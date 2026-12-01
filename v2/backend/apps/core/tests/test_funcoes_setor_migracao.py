@@ -12,8 +12,10 @@ LIB-64 PR 2: carga congelada (migração 0143) e sinal de criação da gerência
 from __future__ import annotations
 
 import importlib
+from io import StringIO
 
 from django.apps import apps as django_apps
+from django.core.management import call_command
 from rest_framework.test import APIClient
 
 import pytest
@@ -21,7 +23,7 @@ import pytest
 from apps.core.models import FuncaoSetor, FuncoesSetorVersao, Gerencia, PermissaoFuncional
 from apps.core.services.funcoes_setor import PAPEIS, capacidades_padrao, estado_canonico
 from apps.core.services.rbac_pacotes import DIREITOS_PAPEL, PACOTE, PAPEIS_COM_PACOTE
-from apps.core.tests.factories import UsuarioFactory, com_pacote_do_dat, com_perfil
+from apps.core.tests.factories import GerenciaFactory, UsuarioFactory, com_pacote_do_dat, com_perfil
 
 pytestmark = [pytest.mark.django_db, pytest.mark.migrations]
 
@@ -124,3 +126,63 @@ def test_mudar_o_perfil_depois_nao_muda_as_funcoes():
     g.perfil = Gerencia.Perfil.ADMIN_OPERACIONAL
     g.save()
     assert estado_canonico(g) == antes
+
+
+# Revisão adversarial de 01/12/2026.
+
+
+def test_post_de_gerencia_e_atomico_com_as_funcoes():
+    """Se as funções falham, a gerência não fica gravada sem elas (a criação é uma transação só)."""
+    superusuario = UsuarioFactory(superuser=True)
+    client = APIClient()
+    client.force_authenticate(superusuario)
+    PermissaoFuncional.objects.filter(codename="publish_setor_solicitacao").delete()
+    with pytest.raises(RuntimeError, match="publish_setor_solicitacao"):
+        client.post("/api/gerencias/", {"nome": "G MIG ATOMICA", "nome_setor": "Mig Atomica"}, format="json")
+    assert not Gerencia.objects.filter(nome="G MIG ATOMICA").exists()
+
+
+def _sem_funcoes(nome: str) -> Gerencia:
+    g = Gerencia.objects.create(nome=nome, nome_setor=nome.title())
+    FuncoesSetorVersao.objects.filter(gerencia=g).delete()
+    FuncaoSetor.objects.filter(gerencia=g).delete()
+    return g
+
+
+def test_semear_funcoes_setor_ensaia_por_padrao():
+    g = _sem_funcoes("G MIG SEMEAR ENSAIO")
+    com = Gerencia.objects.create(nome="G MIG SEMEAR JA TEM", nome_setor="Ja tem")
+    antes = estado_canonico(com)
+    out = StringIO()
+    call_command("semear_funcoes_setor", stdout=out)
+    assert "G MIG SEMEAR ENSAIO" in out.getvalue()
+    assert "ensaio" in out.getvalue()
+    assert not FuncaoSetor.objects.filter(gerencia=g).exists()
+    assert estado_canonico(com) == antes
+
+
+def test_semear_funcoes_setor_aplica_so_onde_falta():
+    g = com_perfil(_sem_funcoes("G MIG SEMEAR DAT"), "ADMIN_OPERACIONAL")
+    FuncoesSetorVersao.objects.filter(gerencia=g).delete()
+    FuncaoSetor.objects.filter(gerencia=g).delete()
+    com = Gerencia.objects.create(nome="G MIG SEMEAR OUTRA", nome_setor="Outra")
+    versoes_da_outra = FuncoesSetorVersao.objects.filter(gerencia=com).count()
+
+    call_command("semear_funcoes_setor", "--aplicar", stdout=StringIO())
+
+    equipe = FuncaoSetor.objects.get(gerencia=g, papel_base="EQUIPE")
+    assert set(equipe.capacidades.values_list("codename", flat=True)) == capacidades_padrao(
+        "ADMIN_OPERACIONAL", "EQUIPE"
+    )
+    versao = FuncoesSetorVersao.objects.get(gerencia=g)
+    assert (versao.numero, versao.origem) == (1, "migracao")
+    assert FuncoesSetorVersao.objects.filter(gerencia=com).count() == versoes_da_outra
+
+
+def test_fabricas_repoem_o_seed_quando_o_banco_foi_limpo():
+    """xdist: um teste transaction=True limpa o banco no meio do worker, e o setUpTestData da classe seguinte
+    roda antes do `ensure_rbac_seed`. As fábricas repõem o seed antes de criar a gerência."""
+    PermissaoFuncional.objects.all().delete()
+    com_pacote_do_dat(UsuarioFactory())
+    GerenciaFactory()
+    assert FuncaoSetor.objects.filter(gerencia__nome="GERENCIA DAT", papel_base="EQUIPE").exists()

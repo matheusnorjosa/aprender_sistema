@@ -17,6 +17,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from django.db import transaction
+
 from apps.core.models import FuncaoSetor, FuncoesSetorVersao, Gerencia, PermissaoFuncional
 from apps.core.services.rbac_pacotes import DIREITOS_PAPEL, PACOTE, PAPEIS_COM_PACOTE, TECNICAS
 
@@ -83,6 +85,7 @@ def gravar_versao_se_mudou(gerencia: Gerencia, *, origem: str, motivo: str = "",
     return True
 
 
+@transaction.atomic
 def criar_funcoes_padrao(gerencia: Gerencia, *, origem: str = FuncoesSetorVersao.Origem.CRIACAO) -> None:
     """Grava as 5 funções padrão com as capacidades do perfil de agora e a versão, se mudou.
 

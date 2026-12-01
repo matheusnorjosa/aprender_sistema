@@ -159,8 +159,9 @@ def _funcoes_padrao_na_criacao(
     raw: bool = False,
     **kwargs: Any,
 ) -> None:
-    # LIB-64 PR 2: gerência nova nasce com as 5 funções padrão (capacidades do perfil) e a versão 1, na mesma
-    # transação. Só na criação: mudar o perfil depois não muda poder. `raw` (loaddata) traz as funções no fixture.
+    # LIB-64 PR 2: gerência nova nasce com as 5 funções padrão (capacidades do perfil) e a versão 1, numa
+    # transação (`criar_funcoes_padrao` é atômica; pela API, a criação da gerência também, `GerenciaSerializer.create`).
+    # Só na criação: mudar o perfil depois não muda poder. `raw` (loaddata) traz as funções no fixture.
     if created and not raw:
         criar_funcoes_padrao(instance)
 

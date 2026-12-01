@@ -109,6 +109,21 @@ class UsuarioFactory(factory.django.DjangoModelFactory[Usuario]):
                 PACOTE_DO_GRUPO_DE_SETOR[name](cast(Usuario, self))
 
 
+def garantir_seed_rbac() -> None:
+    """Repõe o seed de RBAC se o banco foi limpo (a mesma guarda do `ensure_rbac_seed` do conftest).
+
+    LIB-64 PR 2: criar gerência grava as funções padrão, que exigem as capacidades no banco. Sob xdist, um teste
+    `transaction=True` limpa o banco no meio do worker, e o `setUpTestData` da classe seguinte roda antes da
+    fixture de função que repõe o seed. As fábricas que criam gerência chamam isto antes.
+    """
+    from apps.core.models import PermissaoFuncional
+    from apps.core.services.functional_permissions_seed import ensure_base_groups, seed_functional_permissions
+
+    if not PermissaoFuncional.objects.filter(groups__isnull=False).exists():
+        ensure_base_groups()
+        seed_functional_permissions(assign_default_groups=True)
+
+
 class GerenciaFactory(factory.django.DjangoModelFactory[Gerencia]):
     """Gerência neutra: perfil PADRAO (sem pacote) e `setor_canonico` vazio (não define escopo de setor)."""
 
@@ -118,6 +133,11 @@ class GerenciaFactory(factory.django.DjangoModelFactory[Gerencia]):
     nome = factory.Sequence(lambda n: f"GERENCIA TESTE {n}")
     nome_setor = factory.Sequence(lambda n: f"Teste {n}")
     ativo = True
+
+    @classmethod
+    def _create(cls, model_class: type[Gerencia], *args: Any, **kwargs: Any) -> Gerencia:
+        garantir_seed_rbac()
+        return super()._create(model_class, *args, **kwargs)
 
 
 def com_papel(user: Usuario, papel: str, gerencia: Gerencia | None = None, **extra: Any) -> EquipeGerencia:
@@ -147,6 +167,7 @@ def com_perfil(gerencia: Gerencia, perfil: str) -> Gerencia:
     """
     from apps.core.services.funcoes_setor import criar_funcoes_padrao
 
+    garantir_seed_rbac()
     if gerencia.perfil != perfil:
         gerencia.perfil = perfil
         gerencia.save(update_fields=["perfil"])
@@ -163,6 +184,7 @@ def com_pacote_do_dat(user: Usuario) -> EquipeGerencia:
     """
     from apps.core.services.rbac_permissions import invalidate_user_functional_permissions_cache
 
+    garantir_seed_rbac()
     gerencia, _ = Gerencia.objects.get_or_create(nome="GERENCIA DAT", defaults={"nome_setor": "DAT"})
     com_perfil(gerencia, Gerencia.Perfil.ADMIN_OPERACIONAL)
     vinculo = com_papel(user, "EQUIPE", gerencia)
@@ -178,6 +200,7 @@ def com_pacote_do_controle(user: Usuario, papel: str = "EQUIPE") -> EquipeGerenc
     """
     from apps.core.services.rbac_permissions import invalidate_user_functional_permissions_cache
 
+    garantir_seed_rbac()
     gerencia, _ = Gerencia.objects.get_or_create(nome="CONTROLE", defaults={"nome_setor": "Controle"})
     com_perfil(gerencia, Gerencia.Perfil.CONTROLE)
     vinculo = com_papel(user, papel, gerencia)
@@ -194,6 +217,7 @@ def com_pacote_da_diretoria(user: Usuario) -> EquipeGerencia:
     """
     from apps.core.services.rbac_permissions import invalidate_user_functional_permissions_cache
 
+    garantir_seed_rbac()
     gerencia, _ = Gerencia.objects.get_or_create(nome="DIRETORIA", defaults={"nome_setor": "Diretoria"})
     com_perfil(gerencia, Gerencia.Perfil.DIRETORIA)
     vinculo = com_papel(user, "EQUIPE", gerencia)

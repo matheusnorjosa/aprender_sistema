@@ -25,9 +25,17 @@ import { TEXTO_DA_TAG } from '../../components/textoDaTag';
 import { DEFAULT_PAGE_SIZE } from '../../constants';
 import { aposConfirmacaoFechar, dialogoDeExclusaoEmUso, dialogoNaoPodeExcluir } from './excluirEmUso';
 import { errosDosCampos, mensagemDoErro } from './usuario_form_helpers';
+import { useAcesso } from '../../contexts/AcessoContext';
 
 const { Title, Text } = Typography;
 const { Search } = Input;
+
+/** LIB-64 PR 2: ativar, desativar ou excluir estas gerências é só do superusuário (o servidor recusa o resto). */
+function soDoSuperusuario(g: GerenciaRecord): boolean {
+  return Boolean(g.lotacao_reservada) || g.nome === 'SUPERINTENDENCIA';
+}
+
+const SO_O_SUPERUSUARIO_ATIVA = 'Só o superusuário ativa ou desativa esta gerência: ela define permissões de acesso.';
 
 /** Tag que corta com reticências em vez de estourar a coluna. */
 function Etiqueta({ cor, texto }: { cor: string; texto: string }): JSX.Element {
@@ -76,6 +84,8 @@ export default function GerenciasPage(): JSX.Element {
   const [salvando, setSalvando] = useState(false);
   // Celular (< 576 px): as ações da linha vão todas para o menu "Mais ações".
   const acoesCompactas = !Grid.useBreakpoint().sm;
+  const { ehSuperusuario } = useAcesso();
+  const ativoTravado = editingGerencia !== null && soDoSuperusuario(editingGerencia) && !ehSuperusuario;
 
   const [form] = Form.useForm<GerenciaFormValues>();
 
@@ -193,6 +203,15 @@ export default function GerenciasPage(): JSX.Element {
   };
 
   const handleDelete = (gerencia: GerenciaRecord): void => {
+    // Reservada, para quem não é superusuário: nem excluir nem desativar passam no servidor; só o aviso.
+    if (soDoSuperusuario(gerencia) && !ehSuperusuario) {
+      Modal.info({
+        title: 'Não é possível excluir',
+        content: `A gerência "${gerencia.rotulo}" é reservada: só o superusuário exclui ou desativa esta gerência.`,
+        okText: 'Entendi',
+      });
+      return;
+    }
     const projetos = gerencia.projetos_count ?? 0;
     const saida = {
       registro: `a gerência "${gerencia.rotulo}"`,
@@ -203,9 +222,10 @@ export default function GerenciasPage(): JSX.Element {
       // (é por ele que a equipe vê Disponibilidade, Bloqueios e Deslocamentos), e os seletores de Projetos
       // e de Usuários só listam as ativas.
       oQueFica: 'os projetos e a equipe continuam cadastrados',
+      // LIB-64 PR 2: gerência inativa não dá poder (a reservada, quem não é superusuário nem chega aqui).
       aoDesativar:
         'mas a gerência sai das listas de escolha em Projetos e Usuários, a equipe perde o acesso que tem por ela' +
-        ' a Disponibilidade, Bloqueios e Deslocamentos, a situação passa a Inativo',
+        ' a Disponibilidade, Bloqueios e Deslocamentos e as permissões que a função nela dá, a situação passa a Inativo',
       recarregar: () => void fetchGerencias(pagination.current || 1, pagination.pageSize || DEFAULT_PAGE_SIZE),
     };
     // Com projeto ativo, a exclusão já se sabe recusada (PROTECT, 409): o aviso, sem "Sim, excluir",
@@ -447,8 +467,13 @@ export default function GerenciasPage(): JSX.Element {
             <Input.TextArea rows={3} placeholder="Descrição da gerência" />
           </Form.Item>
 
-          <Form.Item name="ativo" valuePropName="checked" initialValue={true}>
-            <Checkbox>Gerência ativa</Checkbox>
+          <Form.Item
+            name="ativo"
+            valuePropName="checked"
+            initialValue={true}
+            extra={ativoTravado ? SO_O_SUPERUSUARIO_ATIVA : undefined}
+          >
+            <Checkbox disabled={ativoTravado}>Gerência ativa</Checkbox>
           </Form.Item>
 
           <Form.Item

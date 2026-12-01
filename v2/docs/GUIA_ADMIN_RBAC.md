@@ -38,8 +38,21 @@ O que a pessoa pode fazer vem da **lotação**: o vínculo vigente com uma gerê
    (protótipo, decisão Q9 de 24/11/2026). Lotar uma aprovadora nova dá a ela as duas coisas. Quem abre a
    Integra e por quê: [rbac.spec, Contratos e invariantes](specs/backend/rbac.spec.md#contratos-e-invariantes).
 
+Desde 01/12/2026 (LIB-64 PR 2) o que cada gerência dá a cada papel está guardado como **funções do setor**:
+a tela **Setores** (`/dat/admin/setores`) lista as gerências e mostra, só para ver, as funções de cada uma e as
+permissões de cada função. Elas começaram iguais aos itens 1 e 2 acima (ninguém ganhou nem perdeu nada). Duas
+regras novas:
+
+- **Gerência inativa não dá as permissões das funções** a quem está lotado nela, nem as telas de escopo do papel
+  (Grade, Disponibilidade, Bloqueios). A exceção é o item 3, que não vem das funções: a gerente da
+  Superintendência aprova os eventos SUPER e abre a Integra pelo vínculo, mesmo com a gerência inativa.
+- Por isso ativar, desativar ou excluir a gerência DAT, CONTROLE, DIRETORIA, SPE ou SUPERINTENDENCIA é só do
+  superusuário (fica registrado). Para quem não é, a tela de Gerências não oferece essas ações.
+
+Editar as funções pela tela vem numa próxima entrega.
+
 Os grupos de Setor e de Função abaixo continuam existindo como etiqueta (e para o escopo de algumas listas,
-até o PR 13), mas não dão capacidade, tela nem aprovação.
+até o PR 13), mas não dão capacidade, tela nem aprovação. A tela Setores deixou de mostrar as etiquetas de setor.
 
 ---
 

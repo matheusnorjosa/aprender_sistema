@@ -65,6 +65,13 @@ existing_schedule.update(
             "schedule": crontab(hour=5, minute=0),
             "options": {"expires": 3600},
         },
+        # LIB-64 PR 2: as funções do setor dão poder. Compara as tabelas com a última versão registrada e
+        # acusa no log (ERROR) mudança feita por fora da tela. 07:00, depois do backup e do probe do Google.
+        "funcoes-setor-auditoria-diaria": {
+            "task": "apps.core.tasks.auditar_funcoes_setor",
+            "schedule": crontab(hour=7, minute=0),
+            "options": {"expires": 3600},
+        },
         # #871: Daily notifications/escalation processing at 08:00 (America/Fortaleza)
         "acoes-notificacoes-diarias": {
             "task": "apps.core.tasks.processar_notificacoes_acoes_diarias",

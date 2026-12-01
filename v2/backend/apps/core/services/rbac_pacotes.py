@@ -1,13 +1,16 @@
 """
-Pacote de capacidades por perfil de gerência (ADR-020) e direitos de evento do papel (PR 8). Só
-constantes; quem lê é a fórmula da união (`rbac_permissions.capacidades_sem_cache`).
+Pacote de capacidades por perfil de gerência (ADR-020) e direitos de evento do papel (PR 8). Só constantes.
+
+CONGELADO desde o LIB-64 PR 2 (01/12/2026): o poder vem das funções do setor (`FuncaoSetor`), e mudar este
+pacote já não muda o poder de quem tem função. Ele só semeia as funções da gerência nova
+(`funcoes_setor.criar_funcoes_padrao`) e alimenta as travas dos importadores (`equipe_gerencia_import`). A
+carga inicial (migração 0143) é uma cópia literal daqui, travada por `test_funcoes_setor_migracao.py`. Sai no PR 5.
 
 DIRETORIA é o **estado de produção de hoje** do grupo de setor correspondente (medição de 02/10/2026),
 para que o PR B (grupos ∪ pacote) não desse poder novo a quem já estava no grupo. O ADMIN_OPERACIONAL é
 o pacote **final** desde o PR 10 (16/10/2026, seção 2.3 do relatório de arquitetura mais a isenção da
 regra da compra): o DAT é o administrador operacional. O CONTROLE é o pacote **final** do Controle desde
-o PR 11 (17/10/2026): o grupo Controle mais a aprovação (D1 de 06/10). Mudar um pacote é mudar poder: PR
-com `rbac_diff` medido.
+o PR 11 (17/10/2026): o grupo Controle mais a aprovação (D1 de 06/10).
 
 Fica fora de `apps/core/rbac/` de propósito: `rbac/__init__` importa `rbac/helpers`, que importa
 `services/rbac_permissions`. Como `rbac_permissions` lê o pacote (PR B), um módulo dentro

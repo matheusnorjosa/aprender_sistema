@@ -11,9 +11,9 @@ Regras que estes testes travam:
 - uma fórmula só: a da API (`get_user_functional_permissions`) e a do simulador
   (`rbac_snapshot.capacidades_de_hoje`) são a mesma função (`capacidades_sem_cache`);
 - FORMADOR, COORDENADOR e APOIO nunca recebem pacote; vínculo inativo, vencido ou futuro também não;
-- o pacote não depende de `Gerencia.ativo` (mesmo critério de `user_is_gerente_superintendencia`);
-- o cache cai quando o vínculo ou o perfil muda, só depois do commit (o ensaio com rollback não mexe
-  no cache).
+- gerência inativa não dá poder, nem o pacote (LIB-64 PR 2, decisão do dono de 30/11/2026);
+- o cache cai quando o vínculo ou a função do setor muda, só depois do commit (o ensaio com rollback não
+  mexe no cache). Desde o LIB-64 PR 2 o pacote do perfil é a carga das funções (`com_perfil`).
 """
 
 # pyright: reportMissingParameterType=false, reportUnknownParameterType=false, reportUnknownArgumentType=false, reportUnknownVariableType=false, reportUnknownMemberType=false, reportAttributeAccessIssue=false
@@ -37,7 +37,7 @@ from apps.core.rbac.policies import PUBLIC_POLICY_KEYS, resolve_public_policies,
 from apps.core.services.rbac_pacotes import DIREITOS_PAPEL, PACOTE
 from apps.core.services.rbac_permissions import get_user_functional_permissions
 from apps.core.services.rbac_snapshot import capacidades_de_hoje, snapshot_de_poder
-from apps.core.tests.factories import UsuarioFactory
+from apps.core.tests.factories import UsuarioFactory, com_perfil
 
 # PR 12 (T5): a fórmula da soma segue valendo como a volta de emergência (`RBAC_FONTE=uniao`).
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("modo_uniao")]
@@ -56,9 +56,7 @@ def _cache_limpo():
 def g19() -> Gerencia:
     """A gerência do DAT de produção (`nome` = código interno), já com o perfil do PR 5."""
     g, _ = Gerencia.objects.get_or_create(nome="GERENCIA DAT", defaults={"nome_setor": "DAT"})
-    g.perfil = Gerencia.Perfil.ADMIN_OPERACIONAL
-    g.save()
-    return g
+    return com_perfil(g, Gerencia.Perfil.ADMIN_OPERACIONAL)
 
 
 def _vincula(usuario: Usuario, gerencia: Gerencia, papel: str, **extra: Any) -> EquipeGerencia:
@@ -119,17 +117,20 @@ class TestFormula:
         for pessoa in (inativo, vencido, futuro):
             assert _caps(pessoa) == set(), pessoa.id
 
-    def test_pacote_independe_de_gerencia_ativo(self, g19):
+    def test_gerencia_inativa_nao_da_pacote(self, g19):
+        """LIB-64 PR 2 (decisão do dono de 30/11/2026): gerência inativa não dá poder, nem o pacote.
+
+        Antes o pacote ignorava `Gerencia.ativo`. Em produção não há gerência inativa (medição de 30/11).
+        """
         g19.ativo = False
         g19.save()
         pessoa = UsuarioFactory()
         _vincula(pessoa, g19, "EQUIPE")
-        assert _caps(pessoa) == set(ADMIN_OPERACIONAL)
+        assert _caps(pessoa) == set()
 
     def test_aprovador_inalterado_com_aprovacao_vazio(self):
         g1, _ = Gerencia.objects.get_or_create(nome=GERENCIA_APROVADORA_NOME, defaults={"nome_setor": "Super"})
-        g1.perfil = Gerencia.Perfil.APROVACAO
-        g1.save()
+        com_perfil(g1, Gerencia.Perfil.APROVACAO)
         gerente = UsuarioFactory()
         _vincula(gerente, g1, "GERENTE")
         assert solicitation_approval_basis(gerente) == "gerente_superintendencia"
@@ -164,7 +165,8 @@ class TestCache:
             vinculo.delete()
         assert get_user_functional_permissions(pessoa) == set()
 
-    def test_cache_invalida_ao_mudar_perfil(self, django_capture_on_commit_callbacks):
+    def test_cache_invalida_ao_mudar_a_funcao_e_o_perfil_sozinho_nao_da_poder(self, django_capture_on_commit_callbacks):
+        """LIB-64 PR 2: o poder vem da função do setor. O perfil só semeia as funções na criação."""
         gerencia = Gerencia.objects.create(nome="GERENCIA UNIAO PERFIL", nome_setor="Perfil")
         pessoa = UsuarioFactory()
         _vincula(pessoa, gerencia, "EQUIPE")
@@ -173,11 +175,14 @@ class TestCache:
         with django_capture_on_commit_callbacks(execute=True):
             gerencia.perfil = Gerencia.Perfil.ADMIN_OPERACIONAL
             gerencia.save()
+        assert get_user_functional_permissions(pessoa) == set()
+
+        with django_capture_on_commit_callbacks(execute=True):
+            com_perfil(gerencia, Gerencia.Perfil.ADMIN_OPERACIONAL)
         assert get_user_functional_permissions(pessoa) == set(ADMIN_OPERACIONAL)
 
         with django_capture_on_commit_callbacks(execute=True):
-            gerencia.perfil = Gerencia.Perfil.PADRAO
-            gerencia.save()
+            com_perfil(gerencia, Gerencia.Perfil.PADRAO)
         assert get_user_functional_permissions(pessoa) == set()
 
     def test_cache_intacto_quando_transacao_faz_rollback(self, g19, django_capture_on_commit_callbacks):

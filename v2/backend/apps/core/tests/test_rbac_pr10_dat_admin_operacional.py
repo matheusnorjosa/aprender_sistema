@@ -57,6 +57,7 @@ from apps.core.tests.factories import (
     UsuarioFactory,
     com_pacote_do_controle,
     com_papel,
+    com_perfil,
     liberar_par,
 )
 
@@ -95,8 +96,7 @@ def _cache_limpo():
 @pytest.fixture
 def g19() -> Gerencia:
     g, _ = Gerencia.objects.get_or_create(nome="GERENCIA DAT", defaults={"nome_setor": "DAT"})
-    g.perfil = Gerencia.Perfil.ADMIN_OPERACIONAL
-    g.save()
+    com_perfil(g, Gerencia.Perfil.ADMIN_OPERACIONAL)
     return g
 
 
@@ -109,8 +109,7 @@ def g1() -> Gerencia:
 @pytest.fixture
 def g27() -> Gerencia:
     g, _ = Gerencia.objects.get_or_create(nome="CONTROLE", defaults={"nome_setor": "Controle"})
-    g.perfil = Gerencia.Perfil.CONTROLE
-    g.save()
+    com_perfil(g, Gerencia.Perfil.CONTROLE)
     return g
 
 

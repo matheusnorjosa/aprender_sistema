@@ -158,15 +158,18 @@ D17_LEGACY_MIGRATIONS_MAX: int = 82
 # Métodos M2M que constituem mutação de atribuição grupo↔permissão.
 M2M_MUTATION_METHODS: frozenset[str] = frozenset({"set", "add", "clear", "remove"})
 
-# Atributos do lado da relação M2M que V003 protege.
-M2M_PROTECTED_ATTRS: frozenset[str] = frozenset({"groups", "permissions"})
+# Atributos do lado da relação M2M que V003 protege. `capacidades` (LIB-64 PR 2): a função do setor dá poder.
+M2M_PROTECTED_ATTRS: frozenset[str] = frozenset({"groups", "permissions", "capacidades"})
 
 
 # V004/V005 (ADR-020, PR A): isentos de V004/V005 (V003 cobre migrations de apps/core/).
 MUTATION_EXEMPT_PATH_SUBSTRINGS: tuple[str, ...] = ("/tests/", "/migrations/", "/apps/dev_tools/")
 
-# V004: lados da M2M de grupo/capacidade (os métodos são os de M2M_MUTATION_METHODS).
-GROUP_MUTATION_ATTRS: frozenset[str] = frozenset({"groups", "user_set", "permissoes_funcionais"})
+# V004: lados da M2M de grupo/capacidade (os métodos são os de M2M_MUTATION_METHODS). `capacidades` e o nome
+# reverso `funcoes_setor`: a M2M `FuncaoSetor.capacidades` (LIB-64 PR 2), que dá poder.
+GROUP_MUTATION_ATTRS: frozenset[str] = frozenset(
+    {"groups", "user_set", "permissoes_funcionais", "capacidades", "funcoes_setor"}
+)
 
 # V004 ratchet: únicos arquivos que hoje mutam grupo ou capacidade (conferido por grep em 14/10/2026).
 V004_ALLOWLIST: tuple[str, ...] = (
@@ -175,6 +178,7 @@ V004_ALLOWLIST: tuple[str, ...] = (
     "apps/core/services/usuarios_import.py",  # coluna `grupos` do import de usuários
     "apps/core/services/export_contract_importer.py",  # papel → grupo no export-contract
     "apps/core/services/functional_permissions_seed.py",  # o seed É a matriz (dev e testes)
+    "apps/core/services/funcoes_setor.py",  # funções do setor (LIB-64 PR 2): o único que grava as capacidades
 )
 
 # V005: métodos que criam EquipeGerencia, e os únicos arquivos que podem chamá-los.

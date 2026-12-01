@@ -366,6 +366,12 @@ def gerencia_reservada(gerencia: Gerencia) -> bool:
     return str(gerencia.perfil) not in ("PADRAO", "APROVACAO") or gerencia.nome in PERFIL_PERMITIDO
 
 
+def gerencia_so_do_superusuario(gerencia: Gerencia) -> bool:
+    """True se ativar, desativar ou excluir a gerência é só do superusuário (LIB-64 PR 2, decisões do dono de
+    30/11 e 01/12/2026): as reservadas (`gerencia_reservada`) e a aprovadora (Superintendência)."""
+    return gerencia_reservada(gerencia) or gerencia.nome == GERENCIA_APROVADORA_NOME
+
+
 def lotacao_reservada(gerencia: Gerencia, papel: str) -> bool:
     """True se o vínculo (gerencia, papel) só o superusuário grava: gerência reservada ou GERENTE na aprovadora.
 

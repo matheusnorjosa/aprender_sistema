@@ -408,6 +408,30 @@ export async function deleteGerencia(id: ID): Promise<void> {
   await fetchWithErrorMapping(`/gerencias/${id}/`, { method: 'DELETE' }, ADMIN_ERROR_MAP);
 }
 
+// ========== FUNÇÕES DO SETOR (LIB-64 PR 2, só leitura) ==========
+
+/** Uma função da gerência: nome, tipo (papel do vínculo) e as permissões que dá. */
+export interface FuncaoDoSetor {
+  id: ID;
+  nome: string;
+  papel_base: 'GERENTE' | 'COORDENADOR' | 'APOIO' | 'FORMADOR' | 'EQUIPE';
+  padrao: boolean;
+  ativa: boolean;
+  ordem: number;
+  capacidades: { codename: string; label: string }[];
+}
+
+export interface FuncoesDoSetorResposta {
+  gerencia: { id: ID; nome: string; rotulo: string; ativo: boolean };
+  /** Número da última versão registrada das funções (null: nenhuma). */
+  versao: number | null;
+  itens: FuncaoDoSetor[];
+}
+
+export async function getFuncoesDoSetor(gerenciaId: ID): Promise<FuncoesDoSetorResposta> {
+  return fetchWithErrorMapping(`/setores/${gerenciaId}/funcoes/`, {}, ADMIN_ERROR_MAP);
+}
+
 // ========== PRODUTOS ==========
 
 export interface ProdutoRecord {

@@ -45,6 +45,7 @@ from apps.core.tests.factories import (
     SolicitacaoFactory,
     TipoEventoFactory,
     UsuarioFactory,
+    com_perfil,
     liberar_par,
 )
 
@@ -762,8 +763,7 @@ class TestGradeEOpcoes:
     def test_opcoes_formadores_global_controle(self, a_b):
         a, b = a_b
         controle, _ = Gerencia.objects.get_or_create(nome="CONTROLE", defaults={"nome_setor": "Controle"})
-        controle.perfil = Gerencia.Perfil.CONTROLE
-        controle.save()
+        com_perfil(controle, Gerencia.Perfil.CONTROLE)
         operador = _pessoa(("EQUIPE", controle))
         formador_a = _pessoa(("FORMADOR", a))
         formador_b = _pessoa(("FORMADOR", b))

@@ -2,7 +2,7 @@
 
 | Campo         | Valor                                                                                     |
 | ------------- | ----------------------------------------------------------------------------------------- |
-| **Status**    | Aceito                                                                                    |
+| **Status**    | Aceito; emendado em 01/12/2026 (funções do setor em tabela, LIB-64)                       |
 | **Data**      | 2026-10-06                                                                                |
 | **Decisor**   | Dono do sistema (meio-termo aprovado em 06/10/2026)                                        |
 | **Relacionado** | [rbac.spec.md](../specs/backend/rbac.spec.md), [ADR-019](ADR-019-metrics-composition-or.md) |
@@ -25,6 +25,9 @@ e some só quando alguém lembra de tirá-la. O seed e a produção já divergem
    (`PADRAO`, `ADMIN_OPERACIONAL`, `CONTROLE`, `APROVACAO`, `DIRETORIA`). Cada perfil tem um
    pacote de capacidades escrito em código, versionado e testado. Gerência pedagógica fica em
    `PADRAO`, de pacote vazio.
+   **Emenda de 01/12/2026 (LIB-64 PR 2): funções em tabela.** O pacote em código virou a carga inicial das
+   funções de cada setor (`FuncaoSetor`, ver "Emenda: funções do setor" abaixo). O perfil só semeia as
+   funções da gerência nova e reserva o nome; mudar o pacote ou o perfil já não muda o poder de ninguém.
 2. **Papel só dá direitos de evento, e só na própria gerência.** FORMADOR, COORDENADOR, APOIO,
    GERENTE e EQUIPE nunca dão poder administrativo nem alcance sobre outra gerência.
 3. **Só EQUIPE e GERENTE recebem o pacote** de uma gerência com perfil.
@@ -41,9 +44,13 @@ Decisões do dono que entram no modelo:
 - **D2** — Segregação por histórico: quem alterou a conta do autor (senha, e-mail, vínculos)
   nos últimos 30 dias não aprova as solicitações dele, e isso fica auditado.
 - **D3** — Só EQUIPE e GERENTE dão o pacote. Formador que aparecer na gerência DAT por
-  planilha não vira administrador.
+  planilha não vira administrador. Generalizada pela emenda de 01/12/2026: a carga inicial põe o pacote só nas
+  funções EQUIPE e GERENTE, e lotar em gerência reservada continua só do superusuário. Quando a função puder
+  ganhar poder pela tela (PR 3), o vínculo com função de poder administrativo também passa a ser só dele.
 - **D4** — Mudar o que um setor pode fazer só por PR revisado (uma linha no pacote), não por
-  clique na tela.
+  clique na tela. **Revogada pelo dono em 23/11/2026** ("pela tela, com trava"). Vale na prática a partir do
+  PR 3 do LIB-64; até lá, a função muda só por migração de dados com versão. A matriz de **grupo** (D21) continua
+  mudando só por PR até o PR 5.
 - **D5** — Escopo só pela própria gerência. Quem precisa de outra ganha um vínculo nela.
 
 ## Sequência (13 PRs, meio-termo)
@@ -85,7 +92,8 @@ Os PRs 1 a 12 entram antes da liberação (o 12 por decisão do dono, B4: o cort
     `rbac_diff --salvar --simular-fonte uniao` (soma os grupos do dia da volta). `PERFIL_PERMITIDO` ganha
     `DIRETORIA`. "Quem é formadora" no painel e no import de bloqueios, avaliáveis e notificações seguem por
     cargo até o 13 (hoje grupo = vínculo).
-13. Limpeza do M2M, dos símbolos e dos grupos, 2 a 4 semanas depois do 12.
+13. Limpeza do M2M, dos símbolos e dos grupos, 2 a 4 semanas depois do 12. O PR 5 do LIB-64 tira também o
+    `Gerencia.perfil`, o pacote congelado e a cópia da conta antiga.
 
 **Recorte A/B (14/10/2026, decisão técnica sem mudar decisão do dono).** Os PRs 3, 4 e 6 viram
 dois PRs de código, cada um com `rbac_diff` = 0 ganhos e 0 perdas:
@@ -108,10 +116,30 @@ dois PRs de código, cada um com `rbac_diff` = 0 ganhos e 0 perdas:
   gerência CONTROLE e o vínculo EQUIPE da u7. A Superintendência como `APROVACAO` e a DIRETORIA
   entram quando tiverem efeito.
 
+## Emenda: funções do setor (LIB-64, 01/12/2026)
+
+Decisões do dono de 23/11 (plano das funções por setor) e de 30/11/2026 (medição em produção):
+
+- Cada setor (= gerência) tem as suas funções em tabela: nome, tipo (um dos 5 papéis do vínculo) e as
+  capacidades. O tipo segue decidindo listas, escopo e a PA-02; a função decide só as capacidades.
+- A conta do acesso soma, por vínculo vigente em gerência **ativa**, as capacidades da função padrão do papel
+  naquela gerência. A carga inicial reproduz a conta de antes (pacote do perfil para EQUIPE e GERENTE mais os
+  direitos do papel, inclusive o perfil SPE e o `access_integra` da DIRETORIA): 0 ganhos e 0 perdas.
+- **Gerência inativa não dá poder**, nem o pacote nem os direitos do papel. Antes o pacote ignorava o `ativo`;
+  em 30/11 não havia gerência inativa em produção. Por isso ativar, desativar ou excluir uma gerência reservada
+  (DAT, Controle, Diretoria, SPE, Superintendência) passou a ser só do superusuário, com registro. A aprovação de
+  SUPER e a Integra da gerente da Superintendência vêm do vínculo, não das funções, e não dependem do `ativo`.
+- Toda mudança de função grava uma versão (histórico que só acrescenta, sem dado pessoal). A auditoria diária e
+  o `rbac_diff --auditar` comparam as tabelas com a última versão e acusam mudança por fora; o `--auditar`
+  também barra capacidade técnica em função e aprovar fora de EQUIPE/GERENTE do DAT e do Controle.
+- Sequência: PR 2 (tabelas, carga, a conta lendo delas, tela só para ver), PR 3 (editar com prévia de quem ganha e
+  quem perde, motivo e desfazer), PR 4 (função nova no setor), PR 5 (limpeza do perfil e do pacote).
+
 ## Regra para todo PR que muda poder
 
 Antes do merge, roda-se `python manage.py rbac_diff` em produção (somente leitura) e o dono vê,
-por pessoa, quem ganha e quem perde. A mudança só segue com o OK dele. O comando lê o banco real,
+por pessoa, quem ganha e quem perde. Na promoção do LIB-64 PR 2 roda-se também o `--paridade` (conta antiga ×
+conta nova no mesmo instante, nas duas fontes), que tem de dar 0 ganhos e 0 perdas. A mudança só segue com o OK dele. O comando lê o banco real,
 não grava nada e não mostra dado pessoal (a pessoa aparece como `u<id>`).
 
 Em produção a raiz do container é só leitura e o `/tmp` some no deploy: grava-se o retrato em
@@ -124,5 +152,6 @@ O passo a passo está no docstring do comando.
 - O poder passa a ter uma resposta por pergunta: onde trabalha (vínculo), o que o lugar permite
   (pacote), o que o papel acrescenta (direitos de evento na própria gerência).
 - Encerrar o vínculo retira o poder sem passo manual.
-- Setor administrativo novo exige PR; setor pedagógico novo continua sendo uma gerência `PADRAO`.
+- Setor administrativo novo exige PR enquanto as funções não se editam pela tela (até o PR 3 do LIB-64);
+  setor pedagógico novo continua sendo uma gerência `PADRAO`, que nasce com as 5 funções padrão.
 - Detalhe, riscos e travas: relatório de arquitetura de permissões de 06/10/2026 (seções 2, 4 e 5).

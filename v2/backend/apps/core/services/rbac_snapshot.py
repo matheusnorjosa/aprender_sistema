@@ -29,9 +29,10 @@ from django.db.models import Q, QuerySet
 from apps.core.constants import SETOR_GROUPS
 from apps.core.models import EquipeGerencia, Gerencia, PermissaoFuncional, Usuario
 from apps.core.rbac.policies import resolve_public_policies
+from apps.core.services.funcoes_setor import divergencias_de_versao, gerencias_sem_funcoes_padrao, travas_violadas
 from apps.core.services.functional_permissions_seed import FUNCTIONAL_PERMISSIONS_SEED
-from apps.core.services.rbac_pacotes import PERFIL_PERMITIDO
-from apps.core.services.rbac_permissions import capacidades_sem_cache
+from apps.core.services.rbac_pacotes import DIREITOS_PAPEL, PACOTE, PAPEIS_COM_PACOTE, PERFIL_PERMITIDO
+from apps.core.services.rbac_permissions import capacidades_dos_grupos, capacidades_sem_cache
 
 Snapshot = dict[str, dict[str, Any]]
 
@@ -39,9 +40,31 @@ Snapshot = dict[str, dict[str, Any]]
 CAMPOS: tuple[str, ...] = ("superusuario", "grupos", "capacidades", "policies", "gerencias_escopo", "vinculos")
 
 
+def capacidades_pelo_perfil(user_id: int, *, fonte: str | None = None) -> set[str]:
+    """Cópia CONGELADA da conta de antes do LIB-64 PR 2 (pacote do perfil ∪ direitos do papel). Sai no PR 5.
+
+    Serve à prova do 0 a 0 (`rbac_diff --paridade` e `test_funcoes_setor_paridade.py`): o pacote vem de cada
+    vínculo vigente EQUIPE/GERENTE em gerência com perfil ≠ PADRAO, sem olhar `Gerencia.ativo`; os direitos do
+    papel, só em gerência ativa; os grupos, só no modo "uniao".
+    """
+    capacidades = capacidades_dos_grupos(user_id, fonte=fonte)
+    vinculos = (
+        EquipeGerencia.vigentes_em()
+        .filter(usuario_id=user_id)
+        .order_by()
+        .values_list("papel", "gerencia__perfil", "gerencia__ativo")
+    )
+    for papel, perfil, gerencia_ativa in vinculos:
+        if papel in PAPEIS_COM_PACOTE and perfil != Gerencia.Perfil.PADRAO:
+            capacidades |= PACOTE.get(perfil, frozenset())
+        if gerencia_ativa:
+            capacidades |= DIREITOS_PAPEL.get(papel, frozenset())
+    return capacidades
+
+
 def capacidades_de_hoje(usuario: Any) -> set[str]:
-    """Capacidades de hoje sem cache: a mesma função da API (pacote do perfil ∪ papel, ADR-020; no modo
-    "uniao", também os grupos).
+    """Capacidades de hoje sem cache: a mesma função da API (funções do setor de cada vínculo vigente em
+    gerência ativa, LIB-64 PR 2; no modo "uniao", também os grupos).
 
     A paridade com `get_user_functional_permissions` vem por construção; o teste
     `test_capacidades_de_hoje_igual_a_fonte_da_api` continua travando.
@@ -220,11 +243,14 @@ def diagnostico_de_lotacao() -> dict[str, Any]:
 
 
 def auditoria_de_matriz() -> dict[str, list[list[str]]]:
-    """`rbac_diff --auditar` (D4 do ADR-020): o que diverge do código. Só leitura, sem dado pessoal.
+    """`rbac_diff --auditar` (ADR-020): o que diverge do código ou do histórico. Só leitura, sem dado pessoal.
 
     - pares (grupo, capacidade) do banco × os do seed (`FUNCTIONAL_PERMISSIONS_SEED`, que é a matriz);
     - gerência com perfil ≠ PADRAO fora de `PERFIL_PERMITIDO` (pelo `nome`, que a tela não muda
-      numa gerência com perfil).
+      numa gerência com perfil);
+    - funções do setor (LIB-64 PR 2): diferentes da última versão (mudança por fora), gerência sem as 5
+      funções padrão, capacidade técnica em função e aprovar fora de EQUIPE/GERENTE do DAT e do Controle.
+      Não compara as funções com o pacote do perfil: isso reprovaria a primeira mudança legítima.
     """
     do_banco = set(PermissaoFuncional.objects.filter(groups__isnull=False).values_list("groups__name", "codename"))
     do_seed = {(grupo, item.codename) for item in FUNCTIONAL_PERMISSIONS_SEED for grupo in item.group_names}
@@ -239,4 +265,7 @@ def auditoria_de_matriz() -> dict[str, list[list[str]]]:
         "so_no_banco": [list(par) for par in sorted(do_banco - do_seed)],
         "so_no_seed": [list(par) for par in sorted(do_seed - do_banco)],
         "perfis_fora_da_lista": perfis_fora,
+        "funcoes_fora_da_versao": divergencias_de_versao(),
+        "gerencias_sem_funcoes_padrao": gerencias_sem_funcoes_padrao(),
+        **travas_violadas(),
     }

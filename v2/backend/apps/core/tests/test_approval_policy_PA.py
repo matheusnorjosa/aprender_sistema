@@ -36,6 +36,7 @@ from apps.core.tests.factories import (
     TipoEventoFactory,
     UsuarioFactory,
     com_papel,
+    com_perfil,
 )
 
 pytestmark = pytest.mark.django_db
@@ -140,8 +141,7 @@ def test_never_auto_approves_on_clean_or_save(solicitacao_pendente):
 
 def _gerencia(nome: str, perfil: str = "PADRAO") -> Gerencia:
     gerencia, _ = Gerencia.objects.get_or_create(nome=nome, defaults={"nome_setor": nome.title()})
-    gerencia.perfil = perfil
-    gerencia.save()
+    com_perfil(gerencia, perfil)
     return gerencia
 
 

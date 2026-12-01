@@ -33,11 +33,12 @@ describe('AdminDATHomePage: textos dos cartões', { timeout: 20000 }, () => {
     vi.mocked(checkAuth).mockResolvedValue({ authenticated: true, user: { is_superuser: false } } as never);
   });
 
-  test('setores e funções são etiquetas que não dão acesso', async () => {
+  // LIB-64 PR 2: Setores lista as gerências e as funções de cada uma; Funções continua sendo etiqueta.
+  test('setores mostram as funções de cada gerência; funções são etiquetas', async () => {
     renderPage();
 
     expect(
-      await screen.findByText('Etiquetas de setor (não dão acesso; o acesso vem da lotação na gerência)'),
+      await screen.findByText('Cada setor é uma gerência: veja as funções e as permissões de cada uma'),
     ).toBeInTheDocument();
     expect(screen.getByText('Etiquetas de função (cargo; não dá acesso)')).toBeInTheDocument();
     expect(screen.queryByText(/o que cada usuário pode fazer/)).not.toBeInTheDocument();

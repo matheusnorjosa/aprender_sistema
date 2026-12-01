@@ -11,6 +11,7 @@ from __future__ import annotations
 from apps.core.views.acoes_notificacao import AcaoInstanciaViewSet, CicloAcoesViewSet, NotificacaoInternaViewSet
 from apps.core.views.admin import (
     AuditLogViewSet,
+    FuncoesDoSetorView,
     GerenciaViewSet,
     GroupViewSet,
     MunicipioViewSet,
@@ -60,6 +61,7 @@ __all__ = [
     "UsuarioAdminViewSet",
     "GroupViewSet",
     "PermissaoFuncionalViewSet",
+    "FuncoesDoSetorView",
     "RBACMetaView",
     "AuditLogViewSet",
     # DAT Registros

@@ -8,10 +8,13 @@ CRUD ViewSets for admin entities (DAT permissions).
 
 from __future__ import annotations
 
+from typing import Any
+
 from django.contrib.auth.models import Group
 from django.db import transaction
-from django.db.models import Count, Q, QuerySet, Value
+from django.db.models import Count, Prefetch, Q, QuerySet, Value
 from django.db.models.functions import Coalesce, NullIf
+from django.shortcuts import get_object_or_404
 from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -27,6 +30,7 @@ from drf_spectacular.utils import extend_schema
 from apps.core.constants import RESERVED_GROUPS, SETOR_GROUPS, SETORES_PRODUTO
 from apps.core.models import (
     AuditLog,
+    FuncaoSetor,
     Gerencia,
     GroupClassificacao,
     Municipio,
@@ -55,6 +59,8 @@ from apps.core.services.audit import (
     auditar_user_delete,
     registrar_auditoria,
 )
+from apps.core.services.equipe_gerencia_import import gerencia_so_do_superusuario
+from apps.core.services.funcoes_setor import ultima_versao
 from apps.core.services.options_cache import invalidate_municipios_options_cache
 from apps.core.services.rbac_service import get_assignable_group_names, nomes_grupos_funcao
 
@@ -300,6 +306,18 @@ class GerenciaViewSet(viewsets.ModelViewSet):  # type: ignore[misc]
         if self.action in ["create", "update", "partial_update", "destroy"]:
             return [IsAuthenticated(), HasPerm("manage_admin_registries")()]
         return [IsAuthenticated()]
+
+    @transaction.atomic
+    def perform_destroy(self, instance: Gerencia) -> None:
+        """LIB-64 PR 2 (decisão do dono de 01/12/2026): excluir gerência reservada (DAT, Controle, Diretoria, SPE,
+        Superintendência) é só do superusuário, como ativar ou desativar. Toda exclusão grava `AuditLog`
+        DELETE (`model_name="Gerencia"`): ela leva junto as funções e o histórico de versões da gerência."""
+        user: Any = self.request.user
+        if gerencia_so_do_superusuario(instance) and not user.is_superuser:
+            raise PermissionDenied("Só o superusuário exclui esta gerência: ela define permissões de acesso.")
+        details = {"gerencia_id": instance.pk, "nome": instance.nome}
+        instance.delete()
+        AuditLog.objects.create(usuario=user, action=AuditLog.Action.DELETE, model_name="Gerencia", details=details)
 
 
 class UsuarioAdminViewSet(viewsets.ModelViewSet):
@@ -680,6 +698,46 @@ class RBACMetaView(APIView):
                 "categories": categories,
             },
             status=status.HTTP_200_OK,
+        )
+
+
+class FuncoesDoSetorView(APIView):
+    """`GET /api/setores/<gerencia_id>/funcoes/` (LIB-64 PR 2): as funções da gerência, só leitura.
+
+    Mesma capacidade da tela de Setores (`manage_admin_registries`). A edição é o PR 3. A resposta evita os
+    nomes `funcoes`, `setores` e `permissions` (o lint do front recusa lê-los).
+    """
+
+    permission_classes = [HasPerm("manage_admin_registries")]
+
+    def get(self, request: Request, gerencia_id: int) -> Response:
+        gerencia = get_object_or_404(Gerencia, pk=gerencia_id)
+        ultima = ultima_versao(gerencia)
+        itens = [
+            {
+                "id": funcao.pk,
+                "nome": funcao.nome,
+                "papel_base": funcao.papel_base,
+                "padrao": funcao.padrao,
+                "ativa": funcao.ativa,
+                "ordem": funcao.ordem,
+                "capacidades": [{"codename": c.codename, "label": c.label} for c in funcao.capacidades.all()],
+            }
+            for funcao in FuncaoSetor.objects.filter(gerencia=gerencia)
+            .prefetch_related(Prefetch("capacidades", queryset=PermissaoFuncional.objects.order_by("label")))
+            .order_by("ordem", "nome")
+        ]
+        return Response(
+            {
+                "gerencia": {
+                    "id": gerencia.pk,
+                    "nome": gerencia.nome,
+                    "rotulo": gerencia.rotulo,
+                    "ativo": gerencia.ativo,
+                },
+                "versao": ultima.numero if ultima is not None else None,
+                "itens": itens,
+            }
         )
 
 

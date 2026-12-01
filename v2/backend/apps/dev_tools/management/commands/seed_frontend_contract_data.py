@@ -45,6 +45,7 @@ from apps.core.models import (
     TipoEvento,
     Usuario,
 )
+from apps.core.services.funcoes_setor import criar_funcoes_padrao
 
 SENHA_E2E = "testpass123"
 
@@ -129,6 +130,8 @@ class Command(BaseCommand):
             nome="GERENCIA DAT",
             defaults={"nome_setor": "DAT", "perfil": Gerencia.Perfil.ADMIN_OPERACIONAL, "ativo": True},
         )
+        # LIB-64 PR 2: o perfil só semeia as funções na criação; a gerência que já existia ganha as do perfil.
+        criar_funcoes_padrao(gerencia_dat, origem="seed")
         EquipeGerencia.objects.update_or_create(
             gerencia=gerencia_dat, usuario=dat_user, papel="EQUIPE", defaults={"ativo": True, "valid_to": None}
         )

@@ -1,11 +1,11 @@
 """
 Signals de invalidação de cache para RBAC funcional.
 
-Grupos, `PermissaoFuncional` e `Group` invalidam na hora. Vínculo (`EquipeGerencia`) e perfil
-(`Gerencia`), que entram na fórmula desde o PR B (grupos ∪ pacote, ADR-020), invalidam só
-depois do commit (`transaction.on_commit`): o ensaio com rollback não mexe no cache, e nenhum
-request repovoa o cache com o estado velho entre a invalidação e o commit. Escrita por
-`.update()`/`bulk_update` não dispara sinal: quem a fizer chama
+Grupos, `PermissaoFuncional` e `Group` invalidam na hora. Vínculo (`EquipeGerencia`), gerência
+(`Gerencia`, que liga e desliga o poder pelo `ativo`) e funções do setor (`FuncaoSetor` e as capacidades
+dela, LIB-64 PR 2), que entram na fórmula, invalidam só depois do commit (`transaction.on_commit`): o
+ensaio com rollback não mexe no cache, e nenhum request repovoa o cache com o estado velho entre a
+invalidação e o commit. Escrita por `.update()`/`bulk_update` não dispara sinal: quem a fizer chama
 `bump_functional_permissions_cache_version()` à mão.
 """
 
@@ -20,7 +20,8 @@ from django.db import transaction
 from django.db.models.signals import m2m_changed, post_delete, post_save, pre_delete
 from django.dispatch import receiver
 
-from apps.core.models import EquipeGerencia, Gerencia, PermissaoFuncional
+from apps.core.models import EquipeGerencia, FuncaoSetor, Gerencia, PermissaoFuncional
+from apps.core.services.funcoes_setor import criar_funcoes_padrao
 from apps.core.services.rbac_permissions import (
     bump_functional_permissions_cache_version,
     invalidate_group_functional_permissions_cache,
@@ -151,11 +152,39 @@ def _invalidate_funcperm_on_vinculo_change(
 
 
 @receiver(post_save, sender=Gerencia)
+def _funcoes_padrao_na_criacao(
+    sender: type[Gerencia],
+    instance: Gerencia,
+    created: bool = False,
+    raw: bool = False,
+    **kwargs: Any,
+) -> None:
+    # LIB-64 PR 2: gerência nova nasce com as 5 funções padrão (capacidades do perfil) e a versão 1, numa
+    # transação (`criar_funcoes_padrao` é atômica; pela API, a criação da gerência também, `GerenciaSerializer.create`).
+    # Só na criação: mudar o perfil depois não muda poder. `raw` (loaddata) traz as funções no fixture.
+    if created and not raw:
+        criar_funcoes_padrao(instance)
+
+
+@receiver(post_save, sender=Gerencia)
 def _invalidate_funcperm_on_gerencia_change(
     sender: type[Gerencia],
     instance: Gerencia,
     **kwargs: Any,
 ) -> None:
-    # PR B (ADR-020): o perfil muda o pacote de todos os vínculos da gerência. Gerência muda
+    # LIB-64 PR 2: o `ativo` da gerência liga e desliga o poder de todos os vínculos dela. Gerência muda
     # raramente; invalidação global (bump de versão), só depois do commit.
     transaction.on_commit(bump_functional_permissions_cache_version)
+
+
+@receiver(post_save, sender=FuncaoSetor)
+@receiver(post_delete, sender=FuncaoSetor)
+def _invalidate_funcperm_on_funcao_change(sender: type[FuncaoSetor], instance: FuncaoSetor, **kwargs: Any) -> None:
+    # LIB-64 PR 2: a função dá o poder. Invalidação global, só depois do commit.
+    transaction.on_commit(bump_functional_permissions_cache_version)
+
+
+@receiver(m2m_changed, sender=FuncaoSetor.capacidades.through)
+def _invalidate_funcperm_on_funcao_capacidades_change(sender: type[Any], action: str, **kwargs: Any) -> None:
+    if action in {"post_add", "post_remove", "post_clear"}:
+        transaction.on_commit(bump_functional_permissions_cache_version)

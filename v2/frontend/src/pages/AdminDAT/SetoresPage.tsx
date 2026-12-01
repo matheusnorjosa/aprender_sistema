@@ -36,8 +36,16 @@ function Situacao({ ativo }: { ativo: boolean }): JSX.Element {
   );
 }
 
+interface PainelProps {
+  gerencia: GerenciaRecord;
+  open: boolean;
+  onFechar: () => void;
+  /** Depois da animação de saída: o Modal já devolveu o foco ao botão que o abriu (WCAG 2.4.3). */
+  afterClose: () => void;
+}
+
 /** As funções da gerência, só leitura. */
-function PainelDeFuncoes({ gerencia, onFechar }: { gerencia: GerenciaRecord; onFechar: () => void }): JSX.Element {
+function PainelDeFuncoes({ gerencia, open, onFechar, afterClose }: PainelProps): JSX.Element {
   const [dados, setDados] = useState<FuncoesDoSetorResposta | null>(null);
   const [erro, setErro] = useState<string | null>(null);
 
@@ -49,9 +57,10 @@ function PainelDeFuncoes({ gerencia, onFechar }: { gerencia: GerenciaRecord; onF
 
   return (
     <Modal
-      open
+      open={open}
       title={`Funções de ${gerencia.rotulo}`}
       onCancel={onFechar}
+      afterClose={afterClose}
       footer={<Button onClick={onFechar}>Fechar</Button>}
       width={640}
     >
@@ -60,7 +69,12 @@ function PainelDeFuncoes({ gerencia, onFechar }: { gerencia: GerenciaRecord; onF
         dela.
       </Paragraph>
       {erro && <Alert type="error" showIcon message={`Não foi possível carregar as funções. ${erro}`} />}
-      {!erro && !dados && <Spin aria-label="Carregando as funções" />}
+      {!erro && !dados && (
+        <div role="status" className="flex items-center gap-2">
+          <Spin size="small" />
+          <Text type="secondary">Carregando as funções</Text>
+        </div>
+      )}
       {dados && (
         <>
           {!dados.gerencia.ativo && (
@@ -69,6 +83,14 @@ function PainelDeFuncoes({ gerencia, onFechar }: { gerencia: GerenciaRecord; onF
               type="warning"
               showIcon
               message="Gerência inativa: ninguém lotado nela recebe estas permissões."
+            />
+          )}
+          {dados.itens.length === 0 && (
+            <Alert
+              className="mb-3"
+              type="warning"
+              showIcon
+              message="Esta gerência não tem funções: ninguém lotado nela recebe permissões. Avise o superusuário."
             />
           )}
           <ul className="m-0 list-none p-0">
@@ -107,7 +129,9 @@ export default function SetoresPage(): JSX.Element {
   const [gerencias, setGerencias] = useState<GerenciaRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  // O painel fica montado até a animação de saída acabar (`afterClose`), para o foco voltar ao lápis.
   const [aberta, setAberta] = useState<GerenciaRecord | null>(null);
+  const [visivel, setVisivel] = useState(false);
   const compacto = !Grid.useBreakpoint().sm;
 
   const carregar = async (): Promise<void> => {
@@ -147,7 +171,10 @@ export default function SetoresPage(): JSX.Element {
             size="small"
             icon={<EditOutlined />}
             aria-label={`Ver as funções de ${g.rotulo}`}
-            onClick={() => setAberta(g)}
+            onClick={() => {
+              setAberta(g);
+              setVisivel(true);
+            }}
           />
         </Tooltip>
       ),
@@ -179,7 +206,15 @@ export default function SetoresPage(): JSX.Element {
           pagination={false}
         />
       </Card>
-      {aberta && <PainelDeFuncoes gerencia={aberta} onFechar={() => setAberta(null)} />}
+      {aberta && (
+        <PainelDeFuncoes
+          key={aberta.id}
+          gerencia={aberta}
+          open={visivel}
+          onFechar={() => setVisivel(false)}
+          afterClose={() => setAberta(null)}
+        />
+      )}
     </section>
   );
 }

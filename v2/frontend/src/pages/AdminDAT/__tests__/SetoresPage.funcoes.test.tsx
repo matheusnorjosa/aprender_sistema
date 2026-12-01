@@ -3,7 +3,7 @@
  * O lápis de cada linha abre as funções daquela gerência, só para ver: o nome, o tipo e as permissões de
  * cada uma. A edição chega no PR 3.
  */
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ConfigProvider } from 'antd';
 import ptBR from 'antd/locale/pt_BR';
@@ -102,5 +102,38 @@ describe('SetoresPage: gerências e as funções de cada uma (só leitura)', { t
     const painel = await screen.findByRole('dialog', {}, { timeout: 10000 });
     expect(within(painel).getByText('Funções de Setor Antigo')).toBeInTheDocument();
     expect(await within(painel).findByText(/Gerência inativa/)).toBeInTheDocument();
+  });
+  // Revisão adversarial de 01/12/2026.
+  test('ao fechar o painel, o foco volta ao botão que o abriu (WCAG 2.4.3)', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const lapis = await screen.findByRole('button', { name: 'Ver as funções de Controle' });
+    await user.click(lapis);
+    const painel = await screen.findByRole('dialog', {}, { timeout: 10000 });
+    await user.click(within(painel).getByRole('button', { name: 'Fechar' }));
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Ver as funções de Controle' })).toHaveFocus(), {
+      timeout: 10000,
+    });
+  });
+
+  test('gerência sem nenhuma função: o painel avisa que ninguém recebe permissões', async () => {
+    vi.mocked(getFuncoesDoSetor).mockResolvedValueOnce({ ...FUNCOES, itens: [] });
+    renderPage();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Ver as funções de Controle' }));
+
+    const painel = await screen.findByRole('dialog', {}, { timeout: 10000 });
+    expect(await within(painel).findByText(/não tem funções: ninguém lotado nela recebe permissões/)).toBeInTheDocument();
+  });
+
+  test('enquanto carrega, o leitor de tela ouve "Carregando as funções"', async () => {
+    vi.mocked(getFuncoesDoSetor).mockReturnValueOnce(new Promise(() => undefined));
+    renderPage();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Ver as funções de Controle' }));
+
+    const painel = await screen.findByRole('dialog', {}, { timeout: 10000 });
+    expect(within(painel).getByRole('status')).toHaveTextContent('Carregando as funções');
   });
 });

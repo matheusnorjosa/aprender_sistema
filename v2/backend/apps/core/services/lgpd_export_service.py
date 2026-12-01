@@ -38,6 +38,7 @@ _CAMPOS_DO_EVENTO = (
     "municipio__nome",
     "projeto__nome",
     "projeto_2__nome",
+    "projeto_3__nome",
     "tipo_evento__nome",
 )
 
@@ -107,6 +108,7 @@ def build_lgpd_export_data(user: Any, *, include_audit: bool = True, include_gca
             "municipio__nome",
             "projeto__nome",
             "projeto_2__nome",  # evento de dois projetos (#2036)
+            "projeto_3__nome",  # VIR-17
             "tipo_evento__nome",
             "created_at",
             "updated_at",
@@ -132,6 +134,7 @@ def build_lgpd_export_data(user: Any, *, include_audit: bool = True, include_gca
             "solicitacao__municipio__nome",
             "solicitacao__projeto__nome",
             "solicitacao__projeto_2__nome",
+            "solicitacao__projeto_3__nome",
             "solicitacao__tipo_evento__nome",
         )
     )

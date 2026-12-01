@@ -185,3 +185,28 @@ def test_combo_leva_os_dois_nomes_na_ordem_das_vagas_como_a_planilha():
     summary = build_event_payload(s, enable_meet=False)["summary"]
 
     assert summary == "MARACANAÚ - CE 6º EF - Presencial [UNI DUNI TÊ / CATAVENTOS 2 a 5 anos]"
+
+
+def test_trio_leva_os_tres_nomes_na_ordem_das_vagas():
+    """VIR-17 C (plano de 23/11/2026): o trio sai "[UNI DUNI TÊ / CATAVENTOS / MIUDEZAS segmento]"."""
+    gerencia = GerenciaFactory()
+    uni = ProjetoFactory(
+        nome="UNI DUNI TÊ", projeto_geral=ProjetoGeral.objects.create(nome="UNI DUNI TÊ"), gerencia=gerencia, super=True
+    )
+    catavento = ProjetoGeral.objects.create(nome="Catavento", nome_na_agenda="CATAVENTOS")
+    cat = ProjetoFactory(nome="Cataventos", projeto_geral=catavento, gerencia=gerencia, super=True)
+    miudezas = ProjetoGeral.objects.create(nome="Miudezas", nome_na_agenda="MIUDEZAS")
+    miu = ProjetoFactory(nome="Miudezas", projeto_geral=miudezas, gerencia=gerencia, super=True)
+    s = SolicitacaoFactory(
+        municipio=MunicipioFactory(nome="Maracanaú", uf="CE"),
+        projeto=uni,
+        projeto_2=cat,
+        projeto_3=miu,
+        tipo_evento=TipoEventoFactory(nome="Presencial"),
+        encontro="6",
+        segmento="2 a 5 anos",
+    )
+
+    summary = build_event_payload(s, enable_meet=False)["summary"]
+
+    assert summary == "MARACANAÚ - CE 6º EF - Presencial [UNI DUNI TÊ / CATAVENTOS / MIUDEZAS 2 a 5 anos]"

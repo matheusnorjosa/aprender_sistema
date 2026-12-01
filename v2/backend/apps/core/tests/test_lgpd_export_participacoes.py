@@ -42,6 +42,7 @@ CHAVES_DA_PARTICIPACAO = {
     "solicitacao__municipio__nome",
     "solicitacao__projeto__nome",
     "solicitacao__projeto_2__nome",
+    "solicitacao__projeto_3__nome",
     "solicitacao__tipo_evento__nome",
 }
 
@@ -86,7 +87,9 @@ def test_dossie_traz_as_participacoes_do_titular_em_todos_os_papeis():
 def test_dossie_traz_os_dados_do_evento_e_da_participacao_e_nada_alem():
     """O conjunto de chaves da linha é fechado: a observação do evento, que pode citar outras pessoas, não entra."""
     titular = UsuarioFactory()
-    sol = SolicitacaoFactory(projeto_2=ProjetoFactory(), observacoes="nota interna do evento")
+    sol = SolicitacaoFactory(
+        projeto_2=ProjetoFactory(), projeto_3=ProjetoFactory(), observacoes="nota interna do evento"
+    )
     _participa(sol, titular, Participation.Role.FORMADOR, ch_horas=Decimal("4.50"), observacao="levou o material")
 
     data = build_lgpd_export_data(titular, include_audit=False)
@@ -99,6 +102,7 @@ def test_dossie_traz_os_dados_do_evento_e_da_participacao_e_nada_alem():
     assert linha["solicitacao__municipio__nome"] == sol.municipio.nome
     assert linha["solicitacao__projeto__nome"] == sol.projeto.nome
     assert linha["solicitacao__projeto_2__nome"] == sol.projeto_2.nome
+    assert linha["solicitacao__projeto_3__nome"] == sol.projeto_3.nome
     assert linha["solicitacao__tipo_evento__nome"] == sol.tipo_evento.nome
     assert linha["ch_horas"] == 4.5
     assert linha["observacao"] == "levou o material"
@@ -114,6 +118,7 @@ def test_campos_vazios_saem_como_nulos():
     assert linha["ch_horas"] is None
     assert linha["observacao"] is None
     assert linha["solicitacao__projeto_2__nome"] is None
+    assert linha["solicitacao__projeto_3__nome"] is None
 
 
 def test_dois_papeis_no_mesmo_evento_saem_em_duas_linhas():
@@ -192,6 +197,7 @@ CAMPOS_DO_EVENTO_NO_DOSSIE = {
     "municipio__nome",
     "projeto__nome",
     "projeto_2__nome",
+    "projeto_3__nome",
     "tipo_evento__nome",
 }
 

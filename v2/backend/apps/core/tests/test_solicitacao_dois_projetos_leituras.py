@@ -439,6 +439,21 @@ def _evento_fixo(projeto: Projeto, projeto_2: Projeto | None = None) -> Solicita
     )
 
 
+def _assert_chaves_do_payload_fechadas(payload) -> None:
+    # Chave nova no payload muda o hash de todo evento e republica a agenda inteira (VIR-17 C).
+    assert set(payload) == {
+        "status",
+        "summary",
+        "description",
+        "start",
+        "end",
+        "location",
+        "extendedProperties",
+        "attendees",
+    }
+    assert set(payload["extendedProperties"]["private"]) == {"solicitation_id", "ssot_version", "last_updated"}
+
+
 def test_descricao_do_google_de_projeto_unico_fica_igual(par):
     a, _ = par
     s = _evento_fixo(a)
@@ -455,6 +470,7 @@ def test_descricao_do_google_de_projeto_unico_fica_igual(par):
         "🌐 Modalidade: Presencial"
     )
     assert payload["summary"] == "CURVELO - MG 4º EF - Presencial [UNI DUNI TESTE]"
+    _assert_chaves_do_payload_fechadas(payload)
 
 
 def test_descricao_e_titulo_do_google_do_combo_levam_os_dois_na_ordem_das_vagas(par):
@@ -463,9 +479,18 @@ def test_descricao_e_titulo_do_google_do_combo_levam_os_dois_na_ordem_das_vagas(
 
     payload = build_event_payload(s, enable_meet=False)
 
-    assert "📂 Projetos: Uni Duni Teste (UDT) / Cataventos Teste (CTV)\n" in payload["description"]
-    assert "📂 Projeto:" not in payload["description"]
+    # Byte a byte (VIR-17 C): o hash do par não pode mudar com a 3ª vaga, senão todo combo seria republicado.
+    assert payload["description"] == (
+        f"📋 Solicitação #{s.pk} — AS v2\n\n"
+        "📍 Município: Curvelo - MG\n"
+        "📂 Projetos: Uni Duni Teste (UDT) / Cataventos Teste (CTV)\n"
+        "🎯 Tipo: Presencial\n"
+        "🔢 Nº da formação: 4\n"
+        "📅 Data: 10/03/2026 08:00 a 10/03/2026 12:00\n"
+        "🌐 Modalidade: Presencial"
+    )
     assert payload["summary"] == "CURVELO - MG 4º EF - Presencial [UNI DUNI TESTE / CATAVENTOS TESTE]"
+    _assert_chaves_do_payload_fechadas(payload)
 
 
 # =============================================================================

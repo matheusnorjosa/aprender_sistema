@@ -1111,6 +1111,13 @@ class TestQuemEditouNaoDecide:
             _campos_materiais(sol, set(), set())
         )
 
+    def test_toda_vaga_de_projeto_esta_no_mapa_por_chave(self):
+        """A paridade acima compara só os valores: esquecer a chave de uma vaga a deixaria verde (VIR-17 B)."""
+        from apps.core.services.solicitacao_projetos import VAGAS
+
+        mapa = solicitacao_approval.CAMPOS_MATERIAIS_NO_AUDITLOG
+        assert {mapa.get(f"{vaga}_id") for vaga in VAGAS} == {"projetos"}
+
     def test_audit_update_solicitacao_dentro_do_atomic(self, g19, g1):
         dat = _dat(g19)
         sol = _pendente_super(g1)

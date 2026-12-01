@@ -135,8 +135,8 @@ class _ExtraParticipantsSerializer(serializers.Serializer):
 def _campos_materiais(
     solicitacao: Solicitacao, formador_ids: set[int | None], coordenador_ids: set[int | None]
 ) -> dict[str, Any]:
-    """O que a aprovação SUPER aprovou: os projetos (M10-02/#1624; o conjunto das duas vagas, #2036: pôr,
-    trocar ou tirar o 2º muda, inverter as vagas não) mais data, horário, município e
+    """O que a aprovação SUPER aprovou: os projetos (M10-02/#1624; o conjunto das vagas, #2036 e VIR-17: pôr,
+    trocar ou tirar o 2º ou o 3º muda, trocar a ordem das vagas não) mais data, horário, município e
     formadores (decisão do dono, 14/10/2026) e os coordenadores além do responsável (ocupam a agenda;
     decisão do dono, 03/11/2026) e o responsável que acompanha (quem ele ocupa na agenda; trocar ou
     passar a acompanhar ou não muda a agenda, decisão do dono de 04/11/2026). Observação, local e evento
@@ -448,7 +448,14 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
     """
 
     queryset = Solicitacao.objects.select_related(
-        "usuario", "municipio", "tipo_evento", "projeto", "projeto_2", "projeto__projeto_geral", "coordenador"
+        "usuario",
+        "municipio",
+        "tipo_evento",
+        "projeto",
+        "projeto_2",
+        "projeto_3",
+        "projeto__projeto_geral",
+        "coordenador",
     )
     serializer_class = SolicitacaoSerializer
     permission_classes = [IsAuthenticated]
@@ -504,6 +511,7 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
                     "tipo_evento",
                     "projeto",
                     "projeto_2",
+                    "projeto_3",
                     "projeto__projeto_geral",
                     "coordenador",
                     "formador_avaliado",
@@ -525,6 +533,7 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
                 "tipo_evento",
                 "projeto",
                 "projeto_2",
+                "projeto_3",
                 "projeto__gerencia",
                 "coordenador",
                 "formador_avaliado",
@@ -665,7 +674,8 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         # PR 9: o projeto tem que ser de uma gerência onde quem cria tem papel G/C/A.
         self._assert_projeto_na_gerencia(projeto)
         self._assert_projeto_no_alcance_da_aprovadora(projeto)
-        self._assert_segundo_projeto(serializer.validated_data.get("projeto_2"))
+        for vaga in ("projeto_2", "projeto_3"):
+            self._assert_outro_projeto(serializer.validated_data.get(vaga), vaga)
         coordenador = self._resolver_coordenador_responsavel(serializer.validated_data.get("coordenador"), projeto)
         sem_compra = getattr(serializer, "par_sem_compra", False)
         return coordenador, resolve_initial_status(projeto=projeto, sem_compra=sem_compra)
@@ -717,9 +727,12 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
                 "sem_compra": False,
             }
         if details is not None:
-            # Evento de dois projetos (#2036): o 2º só entra no registro quando existe (o de um projeto fica igual).
+            # Evento de até três projetos (#2036, VIR-17): o 2º e o 3º só entram no registro quando existem (o de um
+            # projeto fica igual).
             if instance.projeto_2_id is not None:
                 details["projeto_2_id"] = instance.projeto_2_id
+            if instance.projeto_3_id is not None:
+                details["projeto_3_id"] = instance.projeto_3_id
             if lote:
                 details["lote"] = True
             AuditLog.objects.create(
@@ -855,16 +868,17 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         if projeto_fora_do_alcance_da_restrita(user, projeto):
             raise serializers.ValidationError({campo: [self._ESCOPO_APROVADORA_MSG_PROJETO]})
 
-    def _assert_segundo_projeto(self, projeto_2):
-        """Evento de dois projetos (#2036): defesa em profundidade. O poder lê só `projeto`, e a regra do par
-        (mesma gerência e mesmo fluxo, no serializer) já põe o 2º no mesmo escopo; mesmo assim, o 2º que entra
-        passa pela gerência e pelo alcance da aprovadora, com erro em `projeto_2`. O 2º vazio não é conferido:
-        o alcance trata projeto None como fora e daria 400 em todo evento de um projeto (furo 1 do cético).
-        Quem chama só passa o 2º que entra (criação, ou valor novo na edição)."""
-        if projeto_2 is None:
+    def _assert_outro_projeto(self, projeto, campo):
+        """Evento de até três projetos (#2036, VIR-17): defesa em profundidade. O poder lê só `projeto`, e a regra
+        do grupo (mesma gerência e mesmo fluxo, no serializer) já põe o 2º e o 3º no mesmo escopo; mesmo assim, o
+        projeto que entra nessas vagas passa pela gerência e pelo alcance da aprovadora, com erro em `campo`. A vaga
+        vazia não é conferida: o alcance trata projeto None como fora e daria 400 em todo evento de um projeto
+        (furo 1 do cético). Quem chama só passa o projeto que entra no evento (criação, ou na edição o que não estava
+        no evento: mudar de vaga não é entrar)."""
+        if projeto is None:
             return
-        self._assert_projeto_na_gerencia(projeto_2, campo="projeto_2")
-        self._assert_projeto_no_alcance_da_aprovadora(projeto_2, campo="projeto_2")
+        self._assert_projeto_na_gerencia(projeto, campo=campo)
+        self._assert_projeto_no_alcance_da_aprovadora(projeto, campo=campo)
 
     def _create_participants(self, solicitacao, extra):
         """
@@ -1028,9 +1042,11 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
                 mudou_projeto = True
                 self._assert_projeto_na_gerencia(novo_projeto)
                 self._assert_projeto_no_alcance_da_aprovadora(novo_projeto)
-        novo_projeto_2 = serializer.validated_data.get("projeto_2")
-        if getattr(novo_projeto_2, "pk", None) not in (None, instance.projeto_2_id):
-            self._assert_segundo_projeto(novo_projeto_2)
+        ja_no_evento = ids_dos_projetos(instance)
+        for vaga in ("projeto_2", "projeto_3"):
+            novo = serializer.validated_data.get(vaga)
+            if getattr(novo, "pk", None) not in ja_no_evento:
+                self._assert_outro_projeto(novo, vaga)
 
         # Responsável: trocar passa pela gerência do projeto final; não dá para esvaziar.
         coordenador_antigo_id = instance.coordenador_id
@@ -1053,6 +1069,7 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
             "municipio_id": instance.municipio_id,
             "projeto_id": instance.projeto_id,
             "projeto_2_id": instance.projeto_2_id,
+            "projeto_3_id": instance.projeto_3_id,
             "tipo_evento_id": instance.tipo_evento_id,
             "inicio": instance.inicio.isoformat() if instance.inicio else None,
             "fim": instance.fim.isoformat() if instance.fim else None,
@@ -1134,6 +1151,7 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
                 "municipio_id": instance.municipio_id,
                 "projeto_id": instance.projeto_id,
                 "projeto_2_id": instance.projeto_2_id,
+                "projeto_3_id": instance.projeto_3_id,
                 "tipo_evento_id": instance.tipo_evento_id,
                 "inicio": instance.inicio.isoformat() if instance.inicio else None,
                 "fim": instance.fim.isoformat() if instance.fim else None,
@@ -1182,7 +1200,7 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
                     and _campos_materiais(instance, new_formador_ids, new_coord_ids) != materiais_antes
                     and _projeto_saiu_do_super_depois_da_aprovacao(
                         instance,
-                        {old_data["projeto_id"], old_data["projeto_2_id"], instance.projeto_id, instance.projeto_2_id},
+                        set(materiais_antes["projetos"] | ids_dos_projetos(instance)),
                     )
                 ):
                     details["editada_com_fluxo_nao_super"] = True
@@ -1384,6 +1402,8 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
             "projeto_nome": instance.projeto.nome if instance.projeto else None,
             "projeto_2_id": instance.projeto_2_id,
             "projeto_2_nome": instance.projeto_2.nome if instance.projeto_2 else None,
+            "projeto_3_id": instance.projeto_3_id,
+            "projeto_3_nome": instance.projeto_3.nome if instance.projeto_3 else None,
             "tipo_evento_id": instance.tipo_evento_id,
             "inicio": instance.inicio.isoformat() if instance.inicio else None,
             "fim": instance.fim.isoformat() if instance.fim else None,

@@ -4,8 +4,8 @@ VIR-17, entrega A — evento com até três projetos: a 3ª vaga no banco e a re
 Decisões do dono (23/11/2026): o evento tem até três projetos, no máximo três. A 3ª vaga (`projeto_3`) é igual
 à 2ª: só existe com a 2ª, e os três são diferentes, da mesma gerência e do mesmo fluxo. A regra 10 (não mudar
 gerência nem fluxo de projeto em evento conjunto) olha a 3ª vaga. O merge de projetos não deixa vaga vazia no
-meio nem projeto repetido. Gravar pela API, pela tela e pela carga fica para as entregas seguintes: aqui a API
-ainda não escreve `projeto_3`.
+meio nem projeto repetido. A API grava `projeto_3` desde a entrega B (`test_solicitacao_tres_projetos_escrita.py`);
+a tela e a carga ficam para as entregas seguintes.
 """
 
 # pyright: reportMissingParameterType=false, reportUnknownParameterType=false, reportUnknownArgumentType=false, reportUnknownVariableType=false, reportUnknownMemberType=false, reportOptionalMemberAccess=false, reportAttributeAccessIssue=false, reportArgumentType=false, reportMissingTypeArgument=false, reportCallIssue=false, reportIndexIssue=false, reportOptionalSubscript=false
@@ -301,7 +301,7 @@ def test_admin_solicitacao_aceita_trocar_por_projeto_compativel_no_trio(trio, ge
 
 
 # =============================================================================
-# A API ainda não escreve a 3ª vaga (entrega B)
+# Só o `SolicitacaoSerializer` escreve a 3ª vaga (entrega B)
 # =============================================================================
 
 
@@ -318,12 +318,17 @@ def _serializers_de_solicitacao() -> list[type[serializers.ModelSerializer]]:
     return achados
 
 
-def test_nenhum_serializer_de_solicitacao_escreve_projeto_3():
+def test_so_o_solicitacao_serializer_escreve_projeto_3():
+    from apps.core.serializers.solicitacao import SolicitacaoSerializer
+
     encontrados = _serializers_de_solicitacao()
     assert encontrados, "a busca por serializers de Solicitacao não achou nenhum"
+    escrevem = set()
     for cls in encontrados:
         campo = cls().fields.get("projeto_3")
-        assert campo is None or campo.read_only, f"{cls.__name__} aceita projeto_3"
+        if campo is not None and not campo.read_only:
+            escrevem.add(cls)
+    assert escrevem == {SolicitacaoSerializer}
 
 
 # =============================================================================

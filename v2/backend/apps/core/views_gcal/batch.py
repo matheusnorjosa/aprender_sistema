@@ -170,7 +170,7 @@ class GCalPublishBatchView(APIView):
 
         # Buscar solicitações
         solicitacoes = Solicitacao.objects.filter(id__in=solicitacao_ids).select_related(
-            "projeto", "projeto_2", "municipio", "tipo_evento"
+            "projeto", "projeto_2", "projeto_3", "municipio", "tipo_evento"
         )
 
         # Verificar GCAL_CLIENT

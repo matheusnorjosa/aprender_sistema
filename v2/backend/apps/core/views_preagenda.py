@@ -41,7 +41,14 @@ class PreAgendaListView(generics.ListAPIView):
         queryset: QuerySet[Solicitacao] = (
             Solicitacao.objects.filter(status="aprovado")
             .select_related(
-                "usuario", "municipio", "projeto", "projeto_2", "projeto__projeto_geral", "tipo_evento", "coordenador"
+                "usuario",
+                "municipio",
+                "projeto",
+                "projeto_2",
+                "projeto_3",
+                "projeto__projeto_geral",
+                "tipo_evento",
+                "coordenador",
             )
             .prefetch_related("participations__usuario")
         )

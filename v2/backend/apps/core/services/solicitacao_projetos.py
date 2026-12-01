@@ -69,9 +69,10 @@ def grupo_de_projetos_invalido(*projetos: Projeto) -> str | None:
 
 
 def par_de_projetos_invalido(a: Projeto, b: Projeto) -> str | None:
-    """Regra 2 para o par (validação da criação e carga, até as entregas B e D do VIR-17 conferirem o grupo).
+    """Regra 2 para o par (o `/validate` e a carga, até a entrega D do VIR-17 conferir o grupo).
 
-    A edição pela API já confere o grupo com o 3º gravado (`SolicitacaoSerializer._conferir_projetos`).
+    A escrita pela API (criação, edição e lote) já confere o grupo das três vagas
+    (`SolicitacaoSerializer._conferir_projetos`, VIR-17 B).
     """
     return grupo_de_projetos_invalido(a, b)
 

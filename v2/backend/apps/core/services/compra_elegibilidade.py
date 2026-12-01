@@ -96,29 +96,32 @@ def municipios_liberados(qs: QuerySet[Municipio], projeto: Projeto | None) -> Qu
 
 
 def municipios_com_marca_sem_compra(
-    qs: QuerySet[Municipio], projeto: Projeto, projeto_2: Projeto | None = None
+    qs: QuerySet[Municipio], projeto: Projeto, *outros: Projeto | None
 ) -> QuerySet[Municipio]:
     """`qs` inteiro, com `sem_compra` anotado: True no município sem compra que libere `projeto`.
 
-    Evento de dois projetos (#2036): com `projeto_2`, True quando falta a compra de qualquer um dos dois.
+    Evento de até três projetos (#2036, VIR-17): com `outros` (o 2º e o 3º; None é vaga vazia), True quando
+    falta a compra de qualquer um deles.
     """
 
     def falta(p: Projeto) -> Exists:
         return ~Exists(_compras_validas().filter(_q_libera(p), municipio_id=OuterRef("pk")))
 
-    if projeto_2 is None:
+    resto = [p for p in outros if p is not None]
+    if not resto:
         return qs.annotate(sem_compra=falta(projeto))
-    return qs.annotate(
-        sem_compra=ExpressionWrapper(Q(falta(projeto)) | Q(falta(projeto_2)), output_field=BooleanField())
-    )
+    q = Q(falta(projeto))
+    for p in resto:
+        q |= Q(falta(p))
+    return qs.annotate(sem_compra=ExpressionWrapper(q, output_field=BooleanField()))
 
 
 def solicitacoes_com_par_liberado(qs: QuerySet[Solicitacao]) -> QuerySet[Solicitacao]:
     """Solicitações de `qs` cujo par (município, projeto) está liberado, numa consulta (a lista inteira).
 
     A regra de `par_liberado` do lado da solicitação; sem município ou sem projeto, nada casa (NULL).
-    Evento de dois projetos (#2036; decisão do dono de 08/11/2026): liberado só com os DOIS cobertos, cada
-    um pela regra de sempre (a compra `COMBOS` que libera as duas coleções cobre os dois).
+    Evento de até três projetos (#2036 e VIR-17; decisão do dono de 08/11/2026): liberado só com TODOS cobertos,
+    cada um pela regra de sempre (a compra `COMBOS` que libera as coleções cobre todos).
     """
     compras = _compras_validas().filter(municipio_id=OuterRef("municipio_id"))
 
@@ -133,7 +136,11 @@ def solicitacoes_com_par_liberado(qs: QuerySet[Solicitacao]) -> QuerySet[Solicit
             )
         return q
 
-    return qs.filter(libera("projeto") & (Q(projeto_2__isnull=True) | libera("projeto_2")))
+    return qs.filter(
+        libera("projeto")
+        & (Q(projeto_2__isnull=True) | libera("projeto_2"))
+        & (Q(projeto_3__isnull=True) | libera("projeto_3"))
+    )
 
 
 def projeto_em_espera(projeto: Projeto) -> bool:

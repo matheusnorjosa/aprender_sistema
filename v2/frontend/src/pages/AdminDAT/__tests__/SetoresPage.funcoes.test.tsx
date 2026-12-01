@@ -1,6 +1,6 @@
 /**
  * LIB-64 PR 2: a tela Setores lista as gerências (setor = gerência), inclusive as inativas, com a situação.
- * O lápis de cada linha abre as funções daquela gerência, só para ver: o nome, o tipo e as permissões de
+ * O olho de cada linha abre as funções daquela gerência, só para ver: o nome, o tipo e as permissões de
  * cada uma. A edição chega no PR 3.
  */
 import { render, screen, waitFor, within } from '@testing-library/react';
@@ -73,7 +73,7 @@ describe('SetoresPage: gerências e as funções de cada uma (só leitura)', { t
     expect(screen.queryByRole('button', { name: /Excluir/ })).not.toBeInTheDocument();
   });
 
-  test('o lápis abre as funções da gerência, com o tipo e as permissões de cada uma', async () => {
+  test('o olho abre as funções da gerência, com o tipo e as permissões de cada uma', async () => {
     renderPage();
 
     await userEvent.click(await screen.findByRole('button', { name: 'Ver as funções de Controle' }));
@@ -107,8 +107,8 @@ describe('SetoresPage: gerências e as funções de cada uma (só leitura)', { t
   test('ao fechar o painel, o foco volta ao botão que o abriu (WCAG 2.4.3)', async () => {
     const user = userEvent.setup();
     renderPage();
-    const lapis = await screen.findByRole('button', { name: 'Ver as funções de Controle' });
-    await user.click(lapis);
+    const olho = await screen.findByRole('button', { name: 'Ver as funções de Controle' });
+    await user.click(olho);
     const painel = await screen.findByRole('dialog', {}, { timeout: 10000 });
     await user.click(within(painel).getByRole('button', { name: 'Fechar' }));
 
@@ -135,5 +135,12 @@ describe('SetoresPage: gerências e as funções de cada uma (só leitura)', { t
 
     const painel = await screen.findByRole('dialog', {}, { timeout: 10000 });
     expect(within(painel).getByRole('status')).toHaveTextContent('Carregando as funções');
+  });
+  // Decisão do dono de 01/12/2026: olho até o PR 3 liberar a edição (o lápis prometia editar).
+  test('o botão das funções usa o ícone de olho, não o lápis', async () => {
+    renderPage();
+    const botao = await screen.findByRole('button', { name: 'Ver as funções de Controle' });
+    expect(botao.querySelector('[aria-label="eye"]')).not.toBeNull();
+    expect(botao.querySelector('[aria-label="edit"]')).toBeNull();
   });
 });

@@ -1,14 +1,14 @@
 /**
  * Admin DAT - Setores (LIB-64 PR 2): setor = gerência.
  *
- * Lista as gerências, inclusive as inativas, com a situação. O lápis de cada linha abre as funções daquela
+ * Lista as gerências, inclusive as inativas, com a situação. O olho de cada linha abre as funções daquela
  * gerência, só para ver: o nome, o tipo (papel do vínculo) e as permissões de cada uma. É delas que vem o
  * acesso de quem está lotado na gerência. A edição chega no PR 3; criar ou excluir setor é na tela Gerências.
  */
 
 import { useEffect, useState, type JSX } from 'react';
 import { Alert, Button, Card, Grid, Modal, Spin, Tag, Tooltip, Typography } from 'antd';
-import { EditOutlined } from '@ant-design/icons';
+import { EyeOutlined } from '@ant-design/icons';
 import { Link } from 'react-router';
 import { getFuncoesDoSetor, listGerencias } from '../../api/adminDAT';
 import type { FuncoesDoSetorResposta, GerenciaRecord } from '../../api/adminDAT';
@@ -129,7 +129,7 @@ export default function SetoresPage(): JSX.Element {
   const [gerencias, setGerencias] = useState<GerenciaRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
-  // O painel fica montado até a animação de saída acabar (`afterClose`), para o foco voltar ao lápis.
+  // O painel fica montado até a animação de saída acabar (`afterClose`), para o foco voltar ao botão (olho).
   const [aberta, setAberta] = useState<GerenciaRecord | null>(null);
   const [visivel, setVisivel] = useState(false);
   const compacto = !Grid.useBreakpoint().sm;
@@ -169,7 +169,7 @@ export default function SetoresPage(): JSX.Element {
           <Button
             type="link"
             size="small"
-            icon={<EditOutlined />}
+            icon={<EyeOutlined />}
             aria-label={`Ver as funções de ${g.rotulo}`}
             onClick={() => {
               setAberta(g);

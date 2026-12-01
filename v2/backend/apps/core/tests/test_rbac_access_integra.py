@@ -46,7 +46,7 @@ from apps.core.rbac.policies import (
 from apps.core.services.equipe_gerencia_import import gerencia_reservada, vinculo_exige_superusuario
 from apps.core.services.rbac_pacotes import DIREITOS_PAPEL, PACOTE
 from apps.core.services.rbac_permissions import capacidades_sem_cache
-from apps.core.tests.factories import UsuarioFactory
+from apps.core.tests.factories import UsuarioFactory, com_perfil
 
 pytestmark = pytest.mark.django_db
 
@@ -62,8 +62,7 @@ def _cache_limpo():
 
 def _gerencia(nome: str, perfil: str = Gerencia.Perfil.PADRAO) -> Gerencia:
     gerencia, _ = Gerencia.objects.get_or_create(nome=nome, defaults={"nome_setor": nome.title()})
-    gerencia.perfil = perfil
-    gerencia.save()
+    com_perfil(gerencia, perfil)
     return gerencia
 
 

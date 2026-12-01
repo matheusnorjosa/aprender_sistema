@@ -1,12 +1,12 @@
 """
 Servicos RBAC para permissoes funcionais com cache.
 
-Formula (ADR-020): capacidades = pacote do perfil de cada gerencia onde a pessoa tem vinculo VIGENTE
-com papel EQUIPE ou GERENTE ∪ direitos de evento de cada papel vigente em gerencia ativa
-(`DIREITOS_PAPEL`, PR 8; `services/rbac_pacotes.py`). E o modo "lotacao", padrao desde o PR 12 (o
-corte): o grupo Django nao da poder. `settings.RBAC_FONTE = "uniao"` e a volta de emergencia e soma
-tambem os grupos (`grupos_dao_poder`). Uma so funcao calcula: `capacidades_sem_cache`, usada pela
-API (com cache) e pelo simulador `rbac_diff`.
+Formula (ADR-020, emendado pelo LIB-64 PR 2): capacidades = as da funcao padrao (`FuncaoSetor`) do papel
+de cada vinculo VIGENTE em gerencia ATIVA. A carga inicial das funcoes (migracao 0143) reproduz o pacote do
+perfil (EQUIPE e GERENTE) mais os direitos de evento do papel; gerencia inativa nao da poder (decisao do dono
+de 30/11/2026). E o modo "lotacao", padrao desde o PR 12 (o corte): o grupo Django nao da poder.
+`settings.RBAC_FONTE = "uniao"` e a volta de emergencia e soma tambem os grupos (`grupos_dao_poder`). Uma so
+funcao calcula: `capacidades_sem_cache`, usada pela API (com cache) e pelo simulador `rbac_diff`.
 """
 
 # pyright: reportUnknownVariableType=false, reportUnknownMemberType=false, reportUnknownArgumentType=false
@@ -17,9 +17,9 @@ from typing import Iterable
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.db.models import Exists, OuterRef
 
-from apps.core.models import EquipeGerencia, Gerencia, PermissaoFuncional
-from apps.core.services.rbac_pacotes import DIREITOS_PAPEL, PACOTE, PAPEIS_COM_PACOTE
+from apps.core.models import EquipeGerencia, FuncaoSetor, PermissaoFuncional
 
 CACHE_TTL_SECONDS = 300
 _CACHE_VERSION_KEY = "as2:funcperms:version"
@@ -88,36 +88,34 @@ def invalidate_group_functional_permissions_cache(group_ids: Iterable[int]) -> N
     invalidate_users_functional_permissions_cache(impacted_user_ids)
 
 
-def capacidades_sem_cache(user_id: int, *, fonte: str | None = None) -> set[str]:
-    """
-    Capacidades efetivas, por consulta direta: pacote do perfil (ADR-020, D3) ∪ direitos do papel, mais os
-    grupos só no modo "uniao" (`grupos_dao_poder`; `fonte` vale só para o simulador `rbac_diff`).
-
-    O pacote vem de cada vinculo vigente (`EquipeGerencia.vigentes_em`) com papel em
-    `PAPEIS_COM_PACOTE`, numa gerencia com perfil != PADRAO. Nao depende de `Gerencia.ativo`
-    (mesmo criterio de `user_is_gerente_superintendencia`).
-
-    Os direitos do papel (`DIREITOS_PAPEL`, PR 8) vem de cada papel vigente em gerencia ATIVA, em
-    qualquer perfil: a regra de `EquipeGerencia.gerencias_com_papel` (e do `/api/me/`). Uma consulta
-    so de vinculos serve as duas partes (o pacote ignora `Gerencia.ativo`; o papel exige).
-    """
-
+def capacidades_dos_grupos(user_id: int, *, fonte: str | None = None) -> set[str]:
+    """A parcela dos grupos: só no modo "uniao" (`grupos_dao_poder`), vazia no modo "lotacao"."""
     capacidades: set[str] = set()
     if grupos_dao_poder(fonte):
         capacidades |= set(
             PermissaoFuncional.objects.filter(groups__user__id=user_id).order_by().values_list("codename", flat=True)
         )
-    vinculos = (
+    return capacidades
+
+
+def capacidades_sem_cache(user_id: int, *, fonte: str | None = None) -> set[str]:
+    """
+    Capacidades efetivas, por consulta direta: as da funcao padrao do papel de cada vinculo vigente
+    (`EquipeGerencia.vigentes_em`) em gerencia ATIVA (LIB-64 PR 2), mais os grupos so no modo "uniao"
+    (`grupos_dao_poder`; `fonte` vale so para o simulador `rbac_diff`). Uma consulta: as capacidades das
+    funcoes cujo (gerencia, papel) tem vinculo vigente (`Exists` sobre `vigentes_em`, a SSOT da vigencia).
+    """
+
+    capacidades = capacidades_dos_grupos(user_id, fonte=fonte)
+    vinculo_vigente = (
         EquipeGerencia.vigentes_em()
-        .filter(usuario_id=user_id)
-        .order_by()
-        .values_list("papel", "gerencia__perfil", "gerencia__ativo")
+        .filter(usuario_id=user_id, gerencia__ativo=True)
+        .filter(gerencia_id=OuterRef("gerencia_id"), papel=OuterRef("papel_base"))
     )
-    for papel, perfil, gerencia_ativa in vinculos:
-        if papel in PAPEIS_COM_PACOTE and perfil != Gerencia.Perfil.PADRAO:
-            capacidades |= PACOTE.get(perfil, frozenset())
-        if gerencia_ativa:
-            capacidades |= DIREITOS_PAPEL.get(papel, frozenset())
+    funcoes = FuncaoSetor.objects.filter(Exists(vinculo_vigente), padrao=True, ativa=True)
+    capacidades |= set(
+        PermissaoFuncional.objects.filter(funcoes_setor__in=funcoes).order_by().values_list("codename", flat=True)
+    )
     return capacidades
 
 

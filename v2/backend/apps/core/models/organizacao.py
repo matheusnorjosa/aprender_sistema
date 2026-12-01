@@ -196,12 +196,12 @@ class Gerencia(models.Model):
         rotulo (property): `nome_exibicao or nome_setor` — nunca cai para `nome`
         gerente (FK Usuario): Gerente responsavel pela gerencia (nullable)
         ativo (bool): Se a gerencia esta ativa
-        perfil (str): pacote de capacidades do lugar (ADR-020); fora da API, lido pela fórmula da união
+        perfil (str): só semeia as funções do setor na criação e reserva o nome (LIB-64 PR 2); fora da API
         descricao (str): Descricao adicional
     """
 
     class Perfil(models.TextChoices):
-        """Perfil da gerência (ADR-020). O pacote de cada um fica em `services/rbac_pacotes.py`."""
+        """Perfil da gerência (ADR-020). O pacote (congelado) de cada um fica em `services/rbac_pacotes.py`."""
 
         PADRAO = "PADRAO", "Padrão"
         ADMIN_OPERACIONAL = "ADMIN_OPERACIONAL", "Administração operacional"
@@ -272,9 +272,9 @@ class Gerencia(models.Model):
         choices=Perfil.choices,
         default=Perfil.PADRAO,
         help_text=(
-            "Perfil do lugar (ADR-020): define o pacote de capacidades de quem é EQUIPE ou GERENTE "
-            "aqui (`services/rbac_pacotes.py`). Fora da API; só o superusuário grava, por script "
-            "auditado. Nada lê este campo até o PR B (fórmula da união)."
+            "Perfil do lugar (ADR-020). Desde o LIB-64 PR 2 só semeia as funções do setor quando a "
+            "gerência é criada (`services/funcoes_setor.py`) e reserva o nome; mudá-lo depois não muda "
+            "poder. Fora da API; só o superusuário grava, por script auditado."
         ),
     )
     descricao = models.TextField(blank=True)
@@ -332,7 +332,7 @@ class EquipeGerencia(models.Model):
         ("APOIO", "Apoio de Coordenacao"),
         ("FORMADOR", "Formador"),
         # Só diz "trabalha neste setor" (DAT, Controle e outros): nenhum efeito em lista nem escopo,
-        # e não vem nem dá grupo. Dá o pacote do perfil da gerência (ADR-020; vazio em PADRAO).
+        # e não vem nem dá grupo. Recebe as capacidades da função EQUIPE da gerência (LIB-64 PR 2).
         # Ver `specs/backend/rbac.spec.md`.
         ("EQUIPE", "Equipe administrativa"),
     ]

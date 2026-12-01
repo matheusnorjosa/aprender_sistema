@@ -41,7 +41,7 @@ from apps.core.services.rbac_snapshot import (
     diff_snapshots,
     snapshot_de_poder,
 )
-from apps.core.tests.factories import UsuarioFactory
+from apps.core.tests.factories import UsuarioFactory, com_perfil
 
 pytestmark = pytest.mark.django_db
 
@@ -172,8 +172,7 @@ class TestSnapshot:
         # Desde o PR B as duas chamam `capacidades_sem_cache` (grupos ∪ pacote do perfil).
         vidas = _gerencia_real("GERENCIA 2", "Vidas")
         dat = _gerencia_real("GERENCIA DAT", "DAT")
-        dat.perfil = Gerencia.Perfil.ADMIN_OPERACIONAL
-        dat.save()
+        com_perfil(dat, Gerencia.Perfil.ADMIN_OPERACIONAL)
         com_grupo = UsuarioFactory(groups=["DAT", "Coordenador"], groups__vinculo=False)
         sem_grupo = UsuarioFactory()
         com_vinculo = UsuarioFactory(groups=["Formador"])

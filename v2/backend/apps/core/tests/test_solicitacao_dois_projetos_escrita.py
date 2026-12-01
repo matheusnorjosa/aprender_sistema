@@ -44,6 +44,7 @@ from apps.core.tests.factories import (
     TipoEventoFactory,
     UsuarioFactory,
     com_papel,
+    com_perfil,
     liberar_par,
 )
 
@@ -400,8 +401,7 @@ def g1() -> Gerencia:
 def _dat() -> Usuario:
     """Pessoa do DAT como em produção: grupo DAT + vínculo EQUIPE na gerência DAT (o pacote aprova)."""
     g19, _ = Gerencia.objects.get_or_create(nome="GERENCIA DAT", defaults={"nome_setor": "DAT"})
-    g19.perfil = Gerencia.Perfil.ADMIN_OPERACIONAL
-    g19.save()
+    com_perfil(g19, Gerencia.Perfil.ADMIN_OPERACIONAL)
     user = UsuarioFactory(groups=["DAT"], groups__vinculo=False)
     com_papel(user, "EQUIPE", g19)
     cache.clear()

@@ -40,7 +40,7 @@ from apps.core.rbac import policies as modulo_policies
 from apps.core.rbac.matrix import ACTOR_GROUPS, ACTORS, SUPERUSER
 from apps.core.rbac.policies import PUBLIC_POLICY_KEYS, resolve_public_policies
 from apps.core.services.rbac_snapshot import diff_snapshots, snapshot_de_poder
-from apps.core.tests.factories import PACOTE_DO_GRUPO_DE_SETOR, UsuarioFactory
+from apps.core.tests.factories import PACOTE_DO_GRUPO_DE_SETOR, UsuarioFactory, com_perfil
 from apps.core.tests.test_rbac_matrix_living import _make_user_for_actor
 
 pytestmark = pytest.mark.django_db
@@ -121,10 +121,9 @@ def _formula_do_front_sobre_o_me(me: dict[str, Any], policies: list[str]) -> dic
 
 def _gerencia(nome: str, perfil: str = Gerencia.Perfil.PADRAO, ativo: bool = True) -> Gerencia:
     g, _ = Gerencia.objects.get_or_create(nome=nome, defaults={"nome_setor": nome.title()})
-    g.perfil = perfil
     g.ativo = ativo
     g.save()
-    return g
+    return com_perfil(g, perfil)
 
 
 def _vincula(usuario: Usuario, gerencia: Gerencia, papel: str, **extra: Any) -> None:

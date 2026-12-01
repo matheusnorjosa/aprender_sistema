@@ -26,6 +26,7 @@ Estrutura:
     ├── dat_cadastro.py      # DATCadastro
     ├── plano_formacoes.py   # PlanoFormacoes
     ├── permissao_funcional.py # PermissaoFuncional
+    ├── funcao_setor.py      # FuncaoSetor, FuncoesSetorVersao (LIB-64)
     ├── group_classificacao.py # GroupClassificacao
     ├── formacao.py          # Formacao
     ├── acompanhamento.py    # Acompanhamento
@@ -58,6 +59,7 @@ from apps.core.models.dat_coordenador import DATArea, DATCoordenador
 from apps.core.models.dat_registro import DATRegistro
 from apps.core.models.feedback import Feedback
 from apps.core.models.formacao import Formacao
+from apps.core.models.funcao_setor import FuncaoSetor, FuncoesSetorVersao
 from apps.core.models.gcal_copia import GCalCopiaCursor
 from apps.core.models.group_classificacao import GroupClassificacao
 from apps.core.models.import_job import ImportJob
@@ -111,6 +113,9 @@ __all__ = [
     # Plano Formacoes (novo modelo estruturado)
     "PlanoFormacoes",
     "PermissaoFuncional",
+    # Funções de cada setor (LIB-64)
+    "FuncaoSetor",
+    "FuncoesSetorVersao",
     "GroupClassificacao",
     "Formacao",
     "Acompanhamento",

@@ -35,6 +35,7 @@ from django.db import IntegrityError, transaction
 
 from apps.core.constants import FUNCAO_GROUPS, SETOR_GROUPS
 from apps.core.models import DATCompra, EquipeGerencia, Gerencia, Municipio, Projeto, TipoEvento, Usuario
+from apps.core.services.funcoes_setor import criar_funcoes_padrao
 
 User = get_user_model()
 
@@ -161,6 +162,8 @@ class Command(BaseCommand):
                 nome="GERENCIA DAT",
                 defaults={"nome_setor": "DAT", "perfil": Gerencia.Perfil.ADMIN_OPERACIONAL, "ativo": True},
             )
+            # LIB-64 PR 2: o perfil só semeia as funções na criação; a gerência que já existia ganha as do perfil.
+            criar_funcoes_padrao(gerencia_dat, origem="seed")
             self._upsert_equipe_gerencia(usuario=dat_user, gerencia=gerencia_dat, papel="EQUIPE")
 
         # PR 12a: o Controle de produção (u7) tem o vínculo EQUIPE na gerência CONTROLE (perfil CONTROLE).
@@ -171,6 +174,8 @@ class Command(BaseCommand):
                 nome="CONTROLE",
                 defaults={"nome_setor": "Controle", "perfil": Gerencia.Perfil.CONTROLE, "ativo": True},
             )
+            # LIB-64 PR 2: o perfil só semeia as funções na criação; a gerência que já existia ganha as do perfil.
+            criar_funcoes_padrao(gerencia_controle, origem="seed")
             self._upsert_equipe_gerencia(usuario=controle_user, gerencia=gerencia_controle, papel="EQUIPE")
 
         # 4b. Compras (pré-requisito para criação de solicitação: a regra da compra

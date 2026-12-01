@@ -139,6 +139,21 @@ def com_papel(user: Usuario, papel: str, gerencia: Gerencia | None = None, **ext
     return vinculo
 
 
+def com_perfil(gerencia: Gerencia, perfil: str) -> Gerencia:
+    """Grava o perfil e refaz as funções padrão da gerência por ele (LIB-64 PR 2).
+
+    Desde o PR 2 o perfil só semeia as funções na criação; mudar o perfil depois não muda poder. O teste que
+    precisa de uma gerência com perfil passa por aqui: o perfil e as funções (com a versão) andam juntos.
+    """
+    from apps.core.services.funcoes_setor import criar_funcoes_padrao
+
+    if gerencia.perfil != perfil:
+        gerencia.perfil = perfil
+        gerencia.save(update_fields=["perfil"])
+    criar_funcoes_padrao(gerencia, origem="seed")
+    return gerencia
+
+
 def com_pacote_do_dat(user: Usuario) -> EquipeGerencia:
     """Vínculo EQUIPE na `GERENCIA DAT` (perfil ADMIN_OPERACIONAL): o pacote do DAT (PR 10).
 
@@ -149,9 +164,7 @@ def com_pacote_do_dat(user: Usuario) -> EquipeGerencia:
     from apps.core.services.rbac_permissions import invalidate_user_functional_permissions_cache
 
     gerencia, _ = Gerencia.objects.get_or_create(nome="GERENCIA DAT", defaults={"nome_setor": "DAT"})
-    if gerencia.perfil != Gerencia.Perfil.ADMIN_OPERACIONAL:
-        gerencia.perfil = Gerencia.Perfil.ADMIN_OPERACIONAL
-        gerencia.save(update_fields=["perfil"])
+    com_perfil(gerencia, Gerencia.Perfil.ADMIN_OPERACIONAL)
     vinculo = com_papel(user, "EQUIPE", gerencia)
     invalidate_user_functional_permissions_cache(user.pk)
     return vinculo
@@ -166,9 +179,7 @@ def com_pacote_do_controle(user: Usuario, papel: str = "EQUIPE") -> EquipeGerenc
     from apps.core.services.rbac_permissions import invalidate_user_functional_permissions_cache
 
     gerencia, _ = Gerencia.objects.get_or_create(nome="CONTROLE", defaults={"nome_setor": "Controle"})
-    if gerencia.perfil != Gerencia.Perfil.CONTROLE:
-        gerencia.perfil = Gerencia.Perfil.CONTROLE
-        gerencia.save(update_fields=["perfil"])
+    com_perfil(gerencia, Gerencia.Perfil.CONTROLE)
     vinculo = com_papel(user, papel, gerencia)
     invalidate_user_functional_permissions_cache(user.pk)
     return vinculo
@@ -184,9 +195,7 @@ def com_pacote_da_diretoria(user: Usuario) -> EquipeGerencia:
     from apps.core.services.rbac_permissions import invalidate_user_functional_permissions_cache
 
     gerencia, _ = Gerencia.objects.get_or_create(nome="DIRETORIA", defaults={"nome_setor": "Diretoria"})
-    if gerencia.perfil != Gerencia.Perfil.DIRETORIA:
-        gerencia.perfil = Gerencia.Perfil.DIRETORIA
-        gerencia.save(update_fields=["perfil"])
+    com_perfil(gerencia, Gerencia.Perfil.DIRETORIA)
     vinculo = com_papel(user, "EQUIPE", gerencia)
     invalidate_user_functional_permissions_cache(user.pk)
     return vinculo

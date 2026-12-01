@@ -38,7 +38,7 @@ from apps.core.rbac.matrix import (
     expand_matrix,
     format_failure_message,
 )
-from apps.core.tests.factories import UsuarioFactory
+from apps.core.tests.factories import UsuarioFactory, com_perfil
 
 pytestmark = pytest.mark.django_db
 
@@ -91,9 +91,7 @@ def _make_user_for_actor(actor: str) -> Usuario:
     # o ator de teste só teria o grupo.
     if actor == DAT:
         gerencia, _ = Gerencia.objects.get_or_create(nome="GERENCIA DAT", defaults={"nome_setor": "DAT"})
-        if gerencia.perfil != Gerencia.Perfil.ADMIN_OPERACIONAL:
-            gerencia.perfil = Gerencia.Perfil.ADMIN_OPERACIONAL
-            gerencia.save(update_fields=["perfil"])
+        com_perfil(gerencia, Gerencia.Perfil.ADMIN_OPERACIONAL)
         EquipeGerencia.objects.create(gerencia=gerencia, usuario=user, papel="EQUIPE", ativo=True)
 
     # PR 11 das permissões: o Assistente Administrativo do Controle de produção (u7) tem o vínculo EQUIPE
@@ -102,17 +100,13 @@ def _make_user_for_actor(actor: str) -> Usuario:
     # 06/10: todo o Controle aprova). O grupo é etiqueta: no corte (PR 12) ele não dá poder.
     if actor in (CONTROLE, ASST_ADMIN_CONTROLE):
         gerencia, _ = Gerencia.objects.get_or_create(nome="CONTROLE", defaults={"nome_setor": "Controle"})
-        if gerencia.perfil != Gerencia.Perfil.CONTROLE:
-            gerencia.perfil = Gerencia.Perfil.CONTROLE
-            gerencia.save(update_fields=["perfil"])
+        com_perfil(gerencia, Gerencia.Perfil.CONTROLE)
         EquipeGerencia.objects.create(gerencia=gerencia, usuario=user, papel="EQUIPE", ativo=True)
 
     # PR 12a: a Diretoria trabalha na gerência DIRETORIA (perfil DIRETORIA, pacote igual ao grupo do seed).
     if actor == DIRETORIA:
         gerencia, _ = Gerencia.objects.get_or_create(nome="DIRETORIA", defaults={"nome_setor": "Diretoria"})
-        if gerencia.perfil != Gerencia.Perfil.DIRETORIA:
-            gerencia.perfil = Gerencia.Perfil.DIRETORIA
-            gerencia.save(update_fields=["perfil"])
+        com_perfil(gerencia, Gerencia.Perfil.DIRETORIA)
         EquipeGerencia.objects.create(gerencia=gerencia, usuario=user, papel="EQUIPE", ativo=True)
 
     # D8 + D9 + PR 8: Coord/Apoio/Gerente* precisam de vínculo organizacional

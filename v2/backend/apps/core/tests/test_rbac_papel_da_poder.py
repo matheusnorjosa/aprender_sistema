@@ -51,6 +51,7 @@ from apps.core.tests.factories import (
     SolicitacaoFactory,
     TipoEventoFactory,
     UsuarioFactory,
+    com_perfil,
     liberar_par,
 )
 
@@ -589,8 +590,7 @@ def _payload_bloqueio(usuario_id: int | None = None) -> dict[str, Any]:
 def _bruno() -> Usuario:
     """Controle por pacote: EQUIPE na gerência de perfil CONTROLE, sem grupo."""
     controle, _ = Gerencia.objects.get_or_create(nome="CONTROLE", defaults={"nome_setor": "Controle"})
-    controle.perfil = Gerencia.Perfil.CONTROLE
-    controle.save()
+    com_perfil(controle, Gerencia.Perfil.CONTROLE)
     return _so_vinculo("EQUIPE", controle)
 
 

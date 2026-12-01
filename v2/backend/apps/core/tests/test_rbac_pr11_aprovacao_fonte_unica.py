@@ -47,6 +47,7 @@ from apps.core.tests.factories import (
     com_pacote_do_controle,
     com_pacote_do_dat,
     com_papel,
+    com_perfil,
 )
 
 pytestmark = pytest.mark.django_db
@@ -68,8 +69,7 @@ def g1() -> Gerencia:
 @pytest.fixture
 def g27() -> Gerencia:
     g, _ = Gerencia.objects.get_or_create(nome="CONTROLE", defaults={"nome_setor": "Controle"})
-    g.perfil = Gerencia.Perfil.CONTROLE
-    g.save()
+    com_perfil(g, Gerencia.Perfil.CONTROLE)
     return g
 
 

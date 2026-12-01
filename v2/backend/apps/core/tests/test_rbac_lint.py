@@ -534,3 +534,33 @@ def test_v006_nao_vale_fora_dos_arquivos_de_escopo_nem_em_texto(tmp_path):
     )
     result = _run_lint(tmp_path / "apps")
     assert result.returncode == 0, result.stderr
+
+
+# =============================================================================
+# LIB-64 PR 2: as funções do setor dão poder (`FuncaoSetor.capacidades`)
+# =============================================================================
+
+
+@pytest.mark.parametrize("metodo", ["set", "add", "remove", "clear"])
+@pytest.mark.parametrize("lado", ["funcao.capacidades", "perm.funcoes_setor"])
+def test_v004_rejeita_capacidades_da_funcao_fora_da_allowlist(tmp_path, metodo, lado):
+    _write_app_file(tmp_path, "apps/core/views/nova_view.py", f"def f(funcao, perm, x):\n    {lado}.{metodo}(x)\n")
+    result = _run_lint(tmp_path / "apps")
+    assert result.returncode == 1, f"Esperava V004 em {lado}.{metodo}"
+    assert "V004" in result.stderr
+
+
+def test_v004_aceita_capacidades_no_servico_das_funcoes(tmp_path):
+    _write_app_file(
+        tmp_path, "apps/core/services/funcoes_setor.py", "def f(funcao, x):\n    funcao.capacidades.set(x)\n"
+    )
+    result = _run_lint(tmp_path / "apps")
+    assert result.returncode == 0, result.stderr
+
+
+def test_v003_pega_capacidades_da_funcao_em_migracao_nova(tmp_path):
+    body = "from django.db import migrations\ndef forwards(apps, schema_editor):\n    funcao.capacidades.add(perm)\n"
+    _write_fake_migration(tmp_path, 150, body)
+    result = _run_lint(tmp_path / "apps" / "core" / "migrations")
+    assert result.returncode == 1
+    assert "V003" in result.stderr

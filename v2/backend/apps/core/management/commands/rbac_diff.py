@@ -11,6 +11,7 @@ Uso:
     python manage.py rbac_diff --comparar antes.json --depois depois.json
     python manage.py rbac_diff --diagnostico
     python manage.py rbac_diff --auditar                             # exit 1 se divergir do código
+    python manage.py rbac_diff --paridade                            # LIB-64 PR 2: conta antiga × nova
 
 Em produção a raiz do container é só leitura e /tmp (tmpfs) some quando o deploy recria o
 container. Por isso o retrato sai do container antes do deploy e volta depois (o JSON não tem
@@ -29,10 +30,16 @@ mensagem legível e exit 1 (CommandError).
 `--simular-fonte uniao`. Quem entrou num grupo DAT, Controle ou Diretoria depois do corte aparece com `+`.
 O `--diagnostico` imprime a fonte ativa no cabeçalho.
 
-`--auditar` (D4 do ADR-020) é a exceção que sai com exit 1: quando os pares (grupo, capacidade)
-do banco diferem dos do seed (`functional_permissions_seed.py`, que é a matriz) ou quando há
-gerência com perfil ≠ PADRAO fora de `PERFIL_PERMITIDO` (`services/rbac_pacotes.py`). Roda no
-checklist pós-deploy, junto do `--comparar` (`DEPLOY_CHECKLIST.md`).
+`--auditar` (ADR-020) é a exceção que sai com exit 1: quando os pares (grupo, capacidade)
+do banco diferem dos do seed (`functional_permissions_seed.py`, que é a matriz), quando há
+gerência com perfil ≠ PADRAO fora de `PERFIL_PERMITIDO` (`services/rbac_pacotes.py`) ou quando as
+funções do setor (LIB-64 PR 2) diferem da última versão, faltam numa gerência ou quebram uma trava
+(capacidade técnica; aprovar fora de EQUIPE/GERENTE do DAT e do Controle). Roda no checklist pós-deploy,
+junto do `--comparar` (`DEPLOY_CHECKLIST.md`).
+
+`--paridade` (temporário, sai no PR 5): compara, no mesmo instante e nas duas fontes, a conta antiga
+(pacote do perfil, cópia congelada) com a conta nova (funções do setor). Na promoção do PR 2 tem de dar
+`0 ganhos, 0 perdas` nas duas.
 """
 
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false
@@ -50,6 +57,7 @@ from apps.core.services.rbac_permissions import FONTES
 from apps.core.services.rbac_snapshot import (
     CAMPOS,
     auditoria_de_matriz,
+    capacidades_pelo_perfil,
     diagnostico_de_lotacao,
     diff_snapshots,
     snapshot_de_poder,
@@ -83,7 +91,14 @@ class Command(BaseCommand):
         modo.add_argument("--comparar", metavar="ANTES.json", help="Compara ANTES com DEPOIS (ou com o banco)")
         modo.add_argument("--diagnostico", action="store_true", help="Medições do PR 1 (lotação × grupos)")
         modo.add_argument(
-            "--auditar", action="store_true", help="Matriz do banco × seed e perfis de gerência (exit 1 se divergir)"
+            "--auditar",
+            action="store_true",
+            help="Matriz do banco × seed, perfis de gerência e funções do setor (exit 1 se divergir)",
+        )
+        modo.add_argument(
+            "--paridade",
+            action="store_true",
+            help="LIB-64 PR 2: conta antiga (pacote do perfil) × conta nova (funções do setor), nas duas fontes",
         )
         parser.add_argument("--depois", metavar="DEPOIS.json", help="Com --comparar: retrato de depois")
         parser.add_argument(
@@ -105,6 +120,8 @@ class Command(BaseCommand):
             self.stdout.write(self._texto_diff(diff_snapshots(antes, depois)))
         elif options["auditar"]:
             self._auditar()
+        elif options["paridade"]:
+            self._paridade()
         else:
             self.stdout.write(self._texto_diagnostico(diagnostico_de_lotacao()))
 
@@ -114,6 +131,10 @@ class Command(BaseCommand):
             "so_no_banco": "par (grupo, capacidade) no banco e fora do seed",
             "so_no_seed": "par (grupo, capacidade) no seed e fora do banco",
             "perfis_fora_da_lista": "gerência com perfil fora de PERFIL_PERMITIDO",
+            "funcoes_fora_da_versao": "funções do setor diferentes da última versão",
+            "gerencias_sem_funcoes_padrao": "gerência sem função padrão",
+            "trava_tecnica": "capacidade técnica em função do setor",
+            "trava_aprovar": "aprovar fora de EQUIPE/GERENTE do DAT e do Controle",
         }
         total = 0
         for chave, rotulo in rotulos.items():
@@ -124,6 +145,15 @@ class Command(BaseCommand):
         if total:
             raise CommandError(resumo)
         self.stdout.write(resumo)
+
+    def _paridade(self) -> None:
+        """Temporário (sai no PR 5): o mesmo instante lido pelas duas contas, em cada fonte. Relatório, exit 0."""
+        for fonte in FONTES:
+            antiga = snapshot_de_poder(
+                capacidades_de=lambda u, f=fonte: capacidades_pelo_perfil(u.id, fonte=f), fonte=fonte
+            )
+            self.stdout.write(f"fonte {fonte}: conta antiga × conta nova")
+            self.stdout.write(self._texto_diff(diff_snapshots(antiga, snapshot_de_poder(fonte=fonte))))
 
     def _salvar(self, caminho: str, fonte: str | None = None) -> None:
         snapshot = snapshot_de_poder(fonte=fonte)

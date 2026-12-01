@@ -137,7 +137,8 @@ describe('GerenciasPage: salvar e excluir (C2)', () => {
       `A gerência "${SETOR}" tem 5 projeto(s) ativo(s) vinculado(s). Gerência com projetos ou equipes vinculados,` +
         ` mesmo inativos, não pode ser excluída. Você pode desativar a gerência "${SETOR}": os projetos e a equipe` +
         ' continuam cadastrados, mas a gerência sai das listas de escolha em Projetos e Usuários, a equipe perde o' +
-        ' acesso que tem por ela a Disponibilidade, Bloqueios e Deslocamentos, a situação passa a Inativo e dá para' +
+        ' acesso que tem por ela a Disponibilidade, Bloqueios e Deslocamentos e as permissões que a função nela dá,' +
+        ' a situação passa a Inativo e dá para' +
         ' reativar em Editar.',
     );
     // Desativar gerência não é inofensivo: o texto não promete que "os vínculos continuam".

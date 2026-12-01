@@ -203,9 +203,14 @@ export default function GerenciasPage(): JSX.Element {
       // (é por ele que a equipe vê Disponibilidade, Bloqueios e Deslocamentos), e os seletores de Projetos
       // e de Usuários só listam as ativas.
       oQueFica: 'os projetos e a equipe continuam cadastrados',
+      // LIB-64 PR 2: gerência inativa não dá poder; a reservada (DAT, Controle, Diretoria, SPE, Superintendência)
+      // só o superusuário desativa (o servidor recusa o resto com 400 no campo `ativo`).
       aoDesativar:
         'mas a gerência sai das listas de escolha em Projetos e Usuários, a equipe perde o acesso que tem por ela' +
-        ' a Disponibilidade, Bloqueios e Deslocamentos, a situação passa a Inativo',
+        ' a Disponibilidade, Bloqueios e Deslocamentos e as permissões que a função nela dá, a situação passa a Inativo' +
+        (gerencia.lotacao_reservada || gerencia.nome === 'SUPERINTENDENCIA'
+          ? ' (esta gerência é reservada: só o superusuário a desativa)'
+          : ''),
       recarregar: () => void fetchGerencias(pagination.current || 1, pagination.pageSize || DEFAULT_PAGE_SIZE),
     };
     // Com projeto ativo, a exclusão já se sabe recusada (PROTECT, 409): o aviso, sem "Sim, excluir",

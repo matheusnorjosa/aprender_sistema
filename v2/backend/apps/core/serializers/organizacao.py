@@ -282,6 +282,38 @@ class GerenciaSerializer(serializers.ModelSerializer["Gerencia"]):
     def get_lotacao_reservada(self, obj: Gerencia) -> bool:
         return gerencia_reservada(obj)
 
+    def validate_ativo(self, value: bool) -> bool:
+        """LIB-64 PR 2 (decisão do dono de 30/11/2026): gerência inativa não dá poder a ninguém lotado nela.
+
+        Por isso ativar ou desativar uma gerência reservada (DAT, Controle, Diretoria, SPE e a aprovadora,
+        Superintendência) é só do superusuário. Salvar sem mudar o `ativo` passa (a tela reenvia tudo).
+        """
+        instance: Any = self.instance
+        if instance is None or bool(value) == instance.ativo:
+            return value
+        reservada = gerencia_reservada(instance) or instance.nome == GERENCIA_APROVADORA_NOME
+        request: Any = self.context.get("request")
+        if reservada and not getattr(getattr(request, "user", None), "is_superuser", False):
+            raise serializers.ValidationError(
+                "Só o superusuário ativa ou desativa esta gerência: ela define permissões de acesso."
+            )
+        return value
+
+    @transaction.atomic
+    def update(self, instance: Gerencia, validated_data: dict[str, Any]) -> Gerencia:
+        """Toda troca de `ativo` grava `AuditLog` UPDATE (`model_name="Gerencia"`): ela liga e desliga poder."""
+        ativo_antes = instance.ativo
+        gerencia = super().update(instance, validated_data)
+        if gerencia.ativo != ativo_antes:
+            request: Any = self.context.get("request")
+            AuditLog.objects.create(
+                usuario=getattr(request, "user", None),
+                action=AuditLog.Action.UPDATE,
+                model_name="Gerencia",
+                details={"gerencia_id": gerencia.pk, "ativo": {"old": ativo_antes, "new": gerencia.ativo}},
+            )
+        return gerencia
+
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         """Cada setor tem uma gerência só (D03, D74; lote C, 06/11/2026).
 

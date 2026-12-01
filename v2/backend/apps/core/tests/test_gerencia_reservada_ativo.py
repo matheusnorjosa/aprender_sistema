@@ -106,3 +106,34 @@ def test_dat_salva_a_reservada_sem_mexer_no_ativo(nome, django_capture_on_commit
 
     assert resp.status_code == 200, resp.content
     assert _registros(g) == []
+
+
+# Revisão adversarial de 01/12/2026: excluir a reservada é como desativar, só o superusuário e com registro.
+
+
+@pytest.mark.parametrize("nome", RESERVADAS)
+def test_dat_nao_exclui_gerencia_reservada(nome):
+    client = _cliente(_dat())
+    if nome == "GERENCIA DAT":
+        g = Gerencia.objects.get(nome=nome)  # o DAT está lotado nela: a exclusão nem chegaria ao fim
+    else:
+        g = _gerencia(nome)
+
+    resp = client.delete(f"/api/gerencias/{g.id}/")
+
+    assert resp.status_code == 403, resp.content
+    assert Gerencia.objects.filter(pk=g.pk).exists()
+
+
+@pytest.mark.parametrize("nome", ["SPE", "DIRETORIA", "GERENCIA COMUM EXCLUIR"])
+def test_exclusao_permitida_grava_registro(nome, django_capture_on_commit_callbacks):
+    pessoa = UsuarioFactory(superuser=True) if nome != "GERENCIA COMUM EXCLUIR" else _dat()
+    g = _gerencia(nome)
+
+    with django_capture_on_commit_callbacks(execute=True):
+        resp = _cliente(pessoa).delete(f"/api/gerencias/{g.id}/")
+
+    assert resp.status_code == 204, resp.content
+    log = AuditLog.objects.get(model_name="Gerencia", action=AuditLog.Action.DELETE)
+    assert log.details == {"gerencia_id": g.pk, "nome": nome}
+    assert log.usuario_id == pessoa.pk

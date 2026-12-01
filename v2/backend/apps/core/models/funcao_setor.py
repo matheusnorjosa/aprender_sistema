@@ -69,7 +69,8 @@ class FuncaoSetor(models.Model):
 
 
 class FuncoesSetorVersao(models.Model):
-    """Versão das funções de uma gerência. Só acrescenta; nunca é apagada nem alterada."""
+    """Versão das funções de uma gerência. Só acrescenta; nunca é alterada. Sai só junto com a gerência, e
+    excluir gerência grava registro (e, na reservada, é só do superusuário)."""
 
     class Origem(models.TextChoices):
         MIGRACAO = "migracao", "Migração"

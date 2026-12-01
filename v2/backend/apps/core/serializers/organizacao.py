@@ -25,7 +25,7 @@ from apps.core.rbac.helpers import (
 )
 from apps.core.services.compra_elegibilidade import projetos_liberados
 from apps.core.services.equipe_gerencia import SETORES_RESERVADOS, grupos_com_capacidade
-from apps.core.services.equipe_gerencia_import import gerencia_reservada
+from apps.core.services.equipe_gerencia_import import gerencia_reservada, gerencia_so_do_superusuario
 from apps.core.services.rbac_pacotes import PERFIL_PERMITIDO
 from apps.core.services.solicitacao_projetos import mudanca_de_grupo_bloqueada
 
@@ -291,13 +291,17 @@ class GerenciaSerializer(serializers.ModelSerializer["Gerencia"]):
         instance: Any = self.instance
         if instance is None or bool(value) == instance.ativo:
             return value
-        reservada = gerencia_reservada(instance) or instance.nome == GERENCIA_APROVADORA_NOME
         request: Any = self.context.get("request")
-        if reservada and not getattr(getattr(request, "user", None), "is_superuser", False):
+        if gerencia_so_do_superusuario(instance) and not getattr(getattr(request, "user", None), "is_superuser", False):
             raise serializers.ValidationError(
                 "Só o superusuário ativa ou desativa esta gerência: ela define permissões de acesso."
             )
         return value
+
+    @transaction.atomic
+    def create(self, validated_data: dict[str, Any]) -> Gerencia:
+        """A gerência e as 5 funções padrão (sinal de criação) entram juntas ou não entram."""
+        return super().create(validated_data)
 
     @transaction.atomic
     def update(self, instance: Gerencia, validated_data: dict[str, Any]) -> Gerencia:

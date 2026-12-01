@@ -8,6 +8,8 @@ CRUD ViewSets for admin entities (DAT permissions).
 
 from __future__ import annotations
 
+from typing import Any
+
 from django.contrib.auth.models import Group
 from django.db import transaction
 from django.db.models import Count, Prefetch, Q, QuerySet, Value
@@ -57,6 +59,7 @@ from apps.core.services.audit import (
     auditar_user_delete,
     registrar_auditoria,
 )
+from apps.core.services.equipe_gerencia_import import gerencia_so_do_superusuario
 from apps.core.services.funcoes_setor import ultima_versao
 from apps.core.services.options_cache import invalidate_municipios_options_cache
 from apps.core.services.rbac_service import get_assignable_group_names, nomes_grupos_funcao
@@ -303,6 +306,18 @@ class GerenciaViewSet(viewsets.ModelViewSet):  # type: ignore[misc]
         if self.action in ["create", "update", "partial_update", "destroy"]:
             return [IsAuthenticated(), HasPerm("manage_admin_registries")()]
         return [IsAuthenticated()]
+
+    @transaction.atomic
+    def perform_destroy(self, instance: Gerencia) -> None:
+        """LIB-64 PR 2 (decisão do dono de 01/12/2026): excluir gerência reservada (DAT, Controle, Diretoria, SPE,
+        Superintendência) é só do superusuário, como ativar ou desativar. Toda exclusão grava `AuditLog`
+        DELETE (`model_name="Gerencia"`): ela leva junto as funções e o histórico de versões da gerência."""
+        user: Any = self.request.user
+        if gerencia_so_do_superusuario(instance) and not user.is_superuser:
+            raise PermissionDenied("Só o superusuário exclui esta gerência: ela define permissões de acesso.")
+        details = {"gerencia_id": instance.pk, "nome": instance.nome}
+        instance.delete()
+        AuditLog.objects.create(usuario=user, action=AuditLog.Action.DELETE, model_name="Gerencia", details=details)
 
 
 class UsuarioAdminViewSet(viewsets.ModelViewSet):

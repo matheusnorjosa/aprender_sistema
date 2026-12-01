@@ -525,6 +525,14 @@ exigem `manage_purchases_and_materials`; **toda** outra action é `SuperuserOnly
 Relacionados: `GET /api/permissoes-funcionais/` (read-only,
 `manage_admin_registries`) e `GET /api/rbac/meta/` (`manage_admin_registries`).
 
+### Funções do setor (LIB-64 PR 2)
+
+| Método | Endpoint | Status | Descrição | Permissão |
+|--------|----------|--------|-----------|-----------|
+| GET | `/api/setores/{gerencia_id}/funcoes/` | ![Stable](https://img.shields.io/badge/-stable-green) | Funções da gerência, só leitura: `gerencia` (`id`, `nome`, `rotulo`, `ativo`), `versao` (última versão registrada) e `itens` (`id`, `nome`, `papel_base`, `padrao`, `ativa`, `ordem`, `capacidades` com `codename` e `label`). Escrita → 405; gerência inexistente → 404 | `manage_admin_registries` |
+
+`FuncoesDoSetorView` (`views/admin.py`). A edição chega no PR 3. Regra de acesso: [rbac.spec.md](specs/backend/rbac.spec.md), item Funções do setor.
+
 ### Tipos de Evento
 
 **Não existe** ViewSet `/api/tipos-evento/` — não há registro no router

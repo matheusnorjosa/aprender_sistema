@@ -114,15 +114,23 @@ manual, no container `web` novo. Os comandos são só leitura e não mostram dad
       `capacidades`, `gerencias_escopo` ou `vinculos`. As chaves esperadas estão na decisão do PR
       (ex.: D22 em `rbac_authorization_matrix.md`)
 - [ ] `rbac_diff --auditar` termina com exit 0: matriz Grupo × Capability do banco igual à do seed
-      (`functional_permissions_seed.py`) e nenhuma gerência com perfil fora de `PERFIL_PERMITIDO`
-      (`services/rbac_pacotes.py`). Exit 1 lista a divergência (grupo / capacidade, ou gerência / perfil)
+      (`functional_permissions_seed.py`), nenhuma gerência com perfil fora de `PERFIL_PERMITIDO`
+      (`services/rbac_pacotes.py`) e as funções do setor iguais à última versão, completas e dentro das
+      travas (LIB-64 PR 2). Exit 1 lista a divergência (grupo / capacidade, gerência / perfil, ou gerência /
+      função)
+- [ ] Só na promoção do LIB-64 PR 2 (funções do setor): `rbac_diff --paridade` dá `rbac_diff: 0 ganhos,
+      0 perdas` nas duas fontes; `FuncaoSetor` = 5 × gerências e `FuncoesSetorVersao` = gerências. Entre o
+      `--salvar` e o `--comparar`, nenhuma mudança de lotação ou de gerência (ou medir de novo)
+- [ ] Voltar a uma versão de antes do LIB-64 PR 2 depois que as funções mudarem pela tela (PR 3) desfaz esse
+      poder sem aviso: a versão antiga lê o pacote do perfil. Rodar o `--comparar` também depois de uma volta
 - [ ] `rbac_diff --diagnostico` mostra `fonte ativa: lotacao` no cabeçalho (PR 12, o corte). Se mostrar
       `uniao`, a volta de emergência da seção 9 está ligada no Environment da stack
 
 ## 9. Volta do corte (`RBAC_FONTE`, PR 12)
 
-Desde o PR 12 o poder vem só do lugar onde a pessoa trabalha: superusuário, pacote do perfil da gerência
-(vínculo EQUIPE ou GERENTE vigente) e direitos do papel vigente. O grupo Django (DAT, Controle, Diretoria) é
+Desde o PR 12 o poder vem só do lugar onde a pessoa trabalha: superusuário e, desde o LIB-64 PR 2, as funções
+do setor (a função padrão do papel de cada vínculo vigente em gerência ativa; a carga inicial é o antigo pacote
+do perfil mais os direitos do papel). O grupo Django (DAT, Controle, Diretoria) é
 etiqueta. A variável `RBAC_FONTE` escolhe o modo: `lotacao` (padrão, também vazia ou ausente) ou `uniao`, que
 volta a somar os grupos. Valor inválido derruba a subida (o `migrate` falha e nada sobe), de propósito.
 

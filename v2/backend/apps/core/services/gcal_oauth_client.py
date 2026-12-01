@@ -158,7 +158,7 @@ class OAuthCalendarClient(CalendarClientAdapter):
 
     def calendar_accessible(self, calendar_id: str) -> bool:
         """
-        True se esta conta enxerga o calendário (`calendars.get` 200); False em 403/404.
+        True se esta conta enxerga o calendário (`calendars.get` 200); False em 404 e no 403 de acesso.
 
         No `delete`, o Google devolve 404 tanto para "evento já removido" quanto para "esta conta
         não vê o calendário" — e o cancel trata 404 como sucesso. Conferir o acesso antes separa os
@@ -170,7 +170,11 @@ class OAuthCalendarClient(CalendarClientAdapter):
             )
             return True
         except HttpError as e:
-            if e.resp.status in (403, 404):
+            from apps.core.services.gcal.circuit_breaker import limite_do_google
+
+            # O 403 de cota (e o 429) não é falta de acesso: sobe, para a tela dizer "tente de novo" e não
+            # "peça o compartilhamento" (revisão do DEF-32 PR 2).
+            if e.resp.status == 404 or (e.resp.status == 403 and not limite_do_google(e)):
                 return False
             raise
 

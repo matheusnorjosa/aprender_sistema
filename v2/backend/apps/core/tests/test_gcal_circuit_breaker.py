@@ -311,10 +311,100 @@ class TestTextoDoDisjuntor:
 
         assert "pybreaker" not in texto
         assert "circuit breaker" not in texto.lower()
-        assert texto == (
-            "O Google Agenda falhou várias vezes seguidas; o sistema pausou as chamadas por alguns minutos. "
-            "Tente de novo daqui a pouco."
+        # Sem prazo curto (rodada 2 da revisão do DEF-32 PR 2): o limite de uso diário também abre o disjuntor, e aí
+        # "daqui a pouco" levava a repetir e a gastar mais cota.
+        assert (
+            texto
+            == "O Google Agenda falhou várias vezes seguidas, e o sistema pausou as chamadas. Tente de novo mais tarde."
         )
+
+
+_TEXTO_DO_LIMITE = "O Google Agenda limitou os pedidos por um tempo. Tente de novo em alguns minutos."
+
+
+class TestTextoDoLimiteDoGoogle:
+    """DEF-32 PR 2: o 403 de cota e o 429 são o Google pedindo para esperar, não falta de acesso. A tela manda tentar
+    de novo. A lista de cota é explícita: o 403 sem acesso, de outro motivo ou ilegível segue «sem acesso», o lado
+    seguro do texto (no disjuntor, o lado seguro é contar)."""
+
+    @pytest.mark.parametrize("motivo", ["rateLimitExceeded", "userRateLimitExceeded"])
+    def test_403_de_cota_tem_texto_proprio(self, motivo):
+        from apps.core.tasks import _friendly_gcal_error
+
+        assert _friendly_gcal_error(_erro_http(403, motivo)) == _TEXTO_DO_LIMITE
+
+    @pytest.mark.parametrize("motivo", ["dailyLimitExceeded", "quotaExceeded"])
+    def test_limite_de_uso_nao_promete_minutos(self, motivo):
+        """Revisão do PR 2: a cota diária e o limite de uso da Calendar API duram horas ou até o dia seguinte; "tente
+        de novo em alguns minutos" fazia a pessoa gastar mais cota."""
+        from apps.core.tasks import _friendly_gcal_error
+
+        assert _friendly_gcal_error(_erro_http(403, motivo)) == (
+            "O Google Agenda atingiu o limite de uso; tente de novo mais tarde ou amanhã."
+        )
+
+    def test_429_tem_o_texto_da_cota(self):
+        from apps.core.tasks import _friendly_gcal_error
+
+        assert _friendly_gcal_error(_erro_http(429)) == _TEXTO_DO_LIMITE
+
+    @pytest.mark.parametrize(
+        "erro",
+        [
+            _erro_http(403, "forbidden"),
+            _erro_http(403, "requiredAccessLevel"),
+            _erro_http(403, "accessNotConfigured"),  # API desligada no projeto: não é cota
+            _erro_http(403),
+            _erro_http(403, corpo=b"<html>nada de json</html>"),
+            FakeHttpError(403, "forbidden"),
+        ],
+        ids=["forbidden", "requiredAccessLevel", "accessNotConfigured", "sem-motivo", "corpo-ilegivel", "sem-corpo"],
+    )
+    def test_403_sem_acesso_ou_ilegivel_segue_sem_acesso(self, erro):
+        from apps.core.tasks import _MSG_SEM_ACESSO_CALENDARIO, _friendly_gcal_error
+
+        assert _friendly_gcal_error(erro) == _MSG_SEM_ACESSO_CALENDARIO
+
+
+def _cliente_oauth_sobre(status_code: int, motivo: str | None = None):
+    """OAuthCalendarClient de verdade, sem __init__, com o `calendars.get` respondendo o status dado."""
+    from types import SimpleNamespace
+
+    from apps.core.services.gcal_oauth_client import OAuthCalendarClient
+
+    erro: dict[str, object] = {"code": status_code, "message": "x"}
+    if motivo:
+        erro["errors"] = [{"reason": motivo, "domain": "usageLimits"}]
+    respostas = [({"status": str(status_code)}, json.dumps({"error": erro}).encode())]
+    cliente = OAuthCalendarClient.__new__(OAuthCalendarClient)
+    cliente.credential = SimpleNamespace(google_email="operadora@example.invalid")
+    cliente.service = build(
+        "calendar", "v3", http=HttpMockSequence(respostas), static_discovery=True, cache_discovery=False
+    )
+    return cliente
+
+
+class TestAcessoAoCalendarioComCota:
+    """Revisão do PR 2: Excluir, Tirar do Google e Cancelar na agenda conferem o acesso (`calendars.get`) antes de
+    escrever, e a cota estourada vale para toda chamada da conta. O 403 de cota chegava ali primeiro e virava «sem
+    acesso, peça o compartilhamento». Agora só o 403 de acesso e o 404 dizem «sem acesso»; a cota e o 429 sobem.
+
+    RED: `calendar_accessible` devolvia False em qualquer 403."""
+
+    @pytest.fixture(autouse=True)
+    def _sem_repeticao(self, settings):
+        settings.GCAL_REQUEST_MAX_RETRIES = 0  # a biblioteca repetiria o 403 de cota com espera
+
+    @pytest.mark.parametrize(
+        "status_code, motivo", [(403, "rateLimitExceeded"), (403, "dailyLimitExceeded"), (429, None)]
+    )
+    def test_cota_sobe_do_calendars_get(self, status_code, motivo):
+        with pytest.raises(HttpError):
+            _cliente_oauth_sobre(status_code, motivo).calendar_accessible("org@group.calendar.google.com")
+
+    @pytest.mark.parametrize("status_code, motivo", [(403, "forbidden"), (403, None), (404, None)])
+    def test_sem_acesso_segue_false(self, status_code, motivo):
+        assert _cliente_oauth_sobre(status_code, motivo).calendar_accessible("org@group.calendar.google.com") is False
 
 
 def _cliente_sobre(status_ate_o_ok: list[int]):

@@ -241,6 +241,40 @@ def test_google_recusa_403_diz_o_que_fazer_e_nao_apaga(apoio, projeto, google):
     assert Solicitacao.objects.filter(pk=sol.pk, external_event_id="evt-excluir-1").exists()
 
 
+@pytest.mark.parametrize("onde", ["calendar_accessible", "delete"])
+@pytest.mark.parametrize(
+    "motivo, texto",
+    [
+        (
+            "rateLimitExceeded",
+            "Nada foi excluído. O Google Agenda limitou os pedidos por um tempo. Tente de novo " "em alguns minutos.",
+        ),
+        (
+            "dailyLimitExceeded",
+            "Nada foi excluído. O Google Agenda atingiu o limite de uso; tente de novo mais " "tarde ou amanhã.",
+        ),
+    ],
+)
+def test_google_recusa_403_de_cota_pede_para_tentar_de_novo(apoio, projeto, google, onde, motivo, texto):
+    """DEF-32 PR 2: o 403 de cota é o Google pedindo para esperar. Antes saía como «sem acesso» e mandava pedir o
+    compartilhamento ao Controle, que não resolve nada. No cliente real a cota chega primeiro na conferência de acesso
+    (`calendar_accessible`, o `calendars.get`), que agora a deixa subir (revisão do PR 2)."""
+    from googleapiclient.errors import HttpError
+    from httplib2 import Response
+
+    corpo = f'{{"error": {{"code": 403, "errors": [{{"reason": "{motivo}", "domain": "usageLimits"}}]}}}}'.encode()
+    getattr(google, onde).side_effect = HttpError(Response({"status": 403}), corpo)
+    sol = _evento(apoio, projeto)
+
+    response = _delete(apoio, sol)
+
+    assert response.status_code == 400
+    assert response.data["detail"] == texto
+    if onde == "calendar_accessible":
+        google.delete.assert_not_called()
+    assert Solicitacao.objects.filter(pk=sol.pk, external_event_id="evt-excluir-1").exists()
+
+
 def test_sem_acesso_ao_calendario_nao_apaga_nada(apoio, projeto, google):
     google.calendar_accessible.return_value = False
     sol = _evento(apoio, projeto)

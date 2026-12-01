@@ -84,6 +84,40 @@ def test_invalid_grant_remove_credencial_grava_audit_e_levanta_erro():
     assert "invalid_grant" in audit.details["reason"]
 
 
+@pytest.mark.parametrize(
+    "resposta",
+    [
+        pytest.param(requests.exceptions.ConnectionError("rede caiu"), id="queda-de-rede"),
+        pytest.param(requests.exceptions.Timeout("timed out"), id="timeout"),
+        pytest.param(_resposta(503, {"error": "backend_error"}), id="503"),
+        pytest.param(_resposta(429, {"error": "rate_limit"}), id="429"),
+    ],
+)
+def test_falha_passageira_da_renovacao_tem_excecao_propria(resposta):
+    """DEF-32 PR 2, rodada 2 da revisão: a nova tentativa repete só o que passa com o tempo. A rede e o 5xx ou 429 do
+    endpoint de token viram `FalhaPassageiraAoRenovarToken`; a credencial fica."""
+    cred = _conectar(UsuarioFactory())
+    efeito = {"side_effect": resposta} if isinstance(resposta, Exception) else {"return_value": resposta}
+
+    with patch.object(token_manager.requests, "post", **efeito):
+        with pytest.raises(token_manager.FalhaPassageiraAoRenovarToken):
+            token_manager.refresh_access_token_safe(cred)
+
+    assert GoogleOAuthCredential.objects.filter(pk=cred.pk).exists()
+
+
+@pytest.mark.parametrize("status_code, erro", [(401, "invalid_client"), (400, "invalid_request")])
+def test_erro_de_configuracao_da_renovacao_nao_e_passageiro(status_code, erro):
+    """O 401 `invalid_client` e o 400 que não é `invalid_grant` não passam com o tempo: não são passageiros."""
+    cred = _conectar(UsuarioFactory())
+
+    with patch.object(token_manager.requests, "post", return_value=_resposta(status_code, {"error": erro})):
+        with pytest.raises(Exception, match="Falha ao atualizar token Google") as levantou:
+            token_manager.refresh_access_token_safe(cred)
+
+    assert not isinstance(levantou.value, token_manager.FalhaPassageiraAoRenovarToken)
+
+
 def test_refresh_de_credencial_ja_removida_da_erro_de_reconexao_e_nao_de_orm():
     """Corrida: outra task removeu a credencial enquanto esta esperava o lock. A pessoa deve ver a
     mensagem de reconexão, não "GoogleOAuthCredential matching query does not exist."."""

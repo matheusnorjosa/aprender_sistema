@@ -540,7 +540,7 @@ não existe no codebase.)*
 **Fluxo**:
 1. Valida que evento foi publicado (`external_event_id` existe ou `gcal_status == PUBLISHED`)
 2. Numa transação só (DEF-32): faz o pedido (`pedir_operacao_gcal`: trava a linha, confere de novo, grava o identificador e marca `gcal_status = PENDING`, mantendo o hash), enfileira `task_cancel_solicitacao_from_gcal` com o identificador e grava o `AuditLog`
-3. A task só age se o identificador dela ainda é o da linha e a linha segue `PENDING`; senão devolve `SKIP` sem chamar a Agenda do Google e sem gravar na linha (pedido superado por outro mais novo, ou mensagem entregue de novo depois de concluída). No modo OAuth a task monta o cliente antes dessa conferência, e isso pode renovar o token do operador
+3. A task só age se o identificador dela ainda é o da linha e a linha segue `PENDING`; senão devolve `SKIP` sem chamar a Agenda do Google e sem gravar na linha (pedido superado por outro mais novo, ou mensagem entregue de novo depois de concluída). No modo OAuth essa conferência roda também antes de montar o cliente do operador, numa leitura curta sob trava, porque montar o cliente pode renovar o token (DEF-32 PR 2)
 4. Task deleta evento do Calendar (trata 404 como sucesso - idempotência)
 5. Limpa campos: `external_event_id`, `meet_link`, `gcal_payload_hash`
 6. Marca `gcal_status = NONE`, `last_sync_action = DELETE`
@@ -819,7 +819,7 @@ export GOOGLE_SERVICE_ACCOUNT_FILE=/app/secrets/key.json
 export GOOGLE_SERVICE_ACCOUNT_JSON='{"type":"service_account",...}'
 ```
 
-**No modo OAuth (produção) não configure a service account.** Esse erro indica que algum caminho ignorou o cliente do operador. Até a correção de 2026-09-28, o dry-run (`{"dry_run": true}` no `/publish/`) fazia isso. Hoje ele usa o cliente OAuth do operador. O auto-retry depois do circuit breaker (`queue_gcal_sync_retry`) ainda usa a service account (ver a spec, "Pontos de atenção").
+**No modo OAuth (produção) não configure a service account.** Esse erro indica que algum caminho ignorou o cliente do operador. Até a correção de 2026-09-28, o dry-run (`{"dry_run": true}` no `/publish/`) fazia isso. Hoje ele usa o cliente OAuth do operador. A nova tentativa depois do circuit breaker (`queue_gcal_sync_retry`) também fazia, até o DEF-32 PR 2 (#2051): hoje ela recebe o operador do publicar e usa o cliente dele; a mensagem antiga, sem o operador, vira erro "Publicação sem operador identificado. Publique de novo pela tela.", e não cai na service account. Desde o DEF-32 PR 2 o `migrate` também confere a combinação: `GCAL_CLIENT=google` com `GCAL_AUTH_MODE=service_account` e sem a credencial é erro (`core.E004`) e para a subida.
 
 ### Evento *Publicado* no sistema, mas invisível no Google
 
@@ -836,7 +836,7 @@ export GOOGLE_SERVICE_ACCOUNT_JSON='{"type":"service_account",...}'
 **Causa:** desde o DEF-32 o `PENDING` só é gravado junto com a tarefa na fila. Se a fila recusa a tarefa (erro do broker no envio), nada muda e a resposta é 503. Com o Redis inteiro fora, a sessão, que fica no mesmo Redis, não é lida: o pedido é recusado como não autenticado (403), também sem mudar nada. Mesmo assim, a tarefa pode não chegar ao desfecho:
 
 - **O servidor inteiro caiu com a tarefa no meio.** A mensagem não confirmada volta à fila quando vence o prazo do Redis (`visibility_timeout`, 1 hora); se só o processo do worker morreu, volta na hora. A segunda entrega não regrava o que já foi gravado; se o processo morreu entre a escrita no Google e o commit, ela escreve de novo (UPDATE ou ADOPT do mesmo evento, ou DELETE que volta 404/410). O evento não duplica, mas com `GCAL_SEND_UPDATES` diferente de `none` o e-mail pode se repetir.
-- **O banco estava fora quando a tarefa começou** (1ª entrega, reentrega depois de 1 hora, devolução do processo morto). A gravação de `STARTED` falha antes do corpo da tarefa, o Celery confirma a mensagem sem rodar e a linha fica `PENDING` sem nada na fila. O Celery só roda a tarefa de novo (`autoretry_for`, 180 s depois, até 3 vezes) quando a própria marca de `ERROR` falha com `OperationalError` ou `InterfaceError` do Django (na prática, queda de conexão ou statement timeout de 30 s em produção; deadlock é raro). Uma queda curta do banco no meio da tarefa não pede repetição: a marca abre conexão nova e grava `ERROR`. A linha também fica `PENDING` quando as tentativas se esgotam ou quando a marca falha com outro erro de banco (`IntegrityError`, `DataError`, `ProgrammingError`).
+- **O banco ficou fora por mais de uns 35 minutos.** Quando escapa da tarefa um `OperationalError` ou `InterfaceError` do Django (o banco fora quando a mensagem chega, ou a própria marca de `ERROR` que falha por queda de conexão ou statement timeout de 30 s em produção; deadlock é raro), o Celery roda a tarefa de novo, com esperas de 60, 120, 240, 480, 600 e 600 s (cerca de 35 min). Desde o DEF-32 PR 2 publicar, cancelar e cancelar na agenda não gravam `STARTED`: antes, com o banco fora na entrega, essa gravação falhava antes do corpo da tarefa e o Celery confirmava a mensagem sem rodar. Uma queda curta do banco no meio da tarefa não pede repetição: a marca abre conexão nova e grava `ERROR`. Nenhuma repetição automática escreve num evento que já está no Google: na reexecução do publicar, o evento que já está lá (inclusive o que a 1ª execução criou antes de o commit falhar) volta para a pessoa, com "O Google Agenda estava fora do ar. Confira o evento e publique de novo pela tela."; o cancelar e o cancelar na agenda repetem o que a pessoa pediu (o DELETE e a marca no título). A linha fica `PENDING` quando as repetições se esgotam ou quando a marca falha com outro erro de banco (`IntegrityError`, `DataError`, `ProgrammingError`).
 - **Queda dura da VM01 com a tarefa dentro da trava da linha.** A trava fica no PostgreSQL até ele notar o cliente morto (cerca de 2 horas com o padrão do Linux). Nesse intervalo o reenvio responde 409 (`linha_ocupada`; no lote, item em `errors`) e a mensagem devolvida pode se esgotar no `autoretry_for`.
 
 Para achar: linha em `PENDING` há mais de 15 min por `gcal_last_sync_at`, e nada em `unacked` nem na fila no Redis da fila (DB 1, `ZCARD unacked_index` e `LLEN celery` em 0, sem imprimir o conteúdo).
@@ -899,6 +899,36 @@ Erro de rede ou 5xx do Google no job **não** remove a credencial. Aparece só n
 **Causa:** a conta Google de quem agiu recebeu 403/404 no calendário (sem permissão de edição, ou calendário não compartilhado com ela).
 
 **Solução:** compartilhar o calendário da organização com a conta (ou com o Grupo Google dela) com a permissão "Fazer alterações nos eventos" e repetir a ação.
+
+### Erro: "O Google Agenda limitou os pedidos por um tempo" ou "atingiu o limite de uso"
+
+**Causa:** o Google respondeu 429, ou 403 com motivo de cota (`rateLimitExceeded`, `userRateLimitExceeded`, `quotaExceeded`, `dailyLimitExceeded`; o motivo fica em `details.error` do `PUBLISH_GCAL_ERROR`). Não é falta de acesso: antes do DEF-32 PR 2 esse 403 saía como "O Google recusou o acesso ao calendário da organização". Desde a revisão do PR 2 a cota também aparece no Excluir, no Tirar do Google e no Cancelar na agenda, que antes a confundiam com falta de acesso na conferência do calendário. O 403 de outro motivo ou sem motivo legível segue com o texto de acesso.
+
+**Solução:** com "limitou os pedidos" (`rateLimitExceeded`, `userRateLimitExceeded`, 429), esperar alguns minutos e repetir a ação. Com "atingiu o limite de uso" (`dailyLimitExceeded`, `quotaExceeded`), repetir só mais tarde: a cota diária volta no dia seguinte, no horário do Google, e cada tentativa antes disso gasta mais cota. Se acontece com frequência, conferir no Google Cloud Console (APIs e serviços, cotas da Calendar API) o uso do projeto. No Excluir, o mesmo caso responde "Nada foi excluído." com o texto da cota.
+
+### Erro: "O Google Agenda seguiu falhando e o sistema parou de tentar sozinho"
+
+**Causa:** a publicação caiu no disjuntor do Google (falhas seguidas), e a nova tentativa automática (`queue_gcal_sync_retry`) repetiu a cada minuto até o limite (10 repetições) sem o Google voltar. Desde a rodada 2 da revisão do PR 2 ela também repete a queda que chega crua (5xx, 429, timeout, queda de conexão) e a rede ou o 5xx na renovação do token. Se a causa foi o limite de uso diário, que também abre o disjuntor, só volta no dia seguinte. Ela grava o `PUBLISH_GCAL_ERROR` com `details.operation` igual a `retry` e o texto na linha (DEF-32 PR 2; antes desistia sem registro).
+
+**Solução:** publicar de novo mais tarde (no limite de uso diário, só no dia seguinte). A linha está em `ERROR` e aceita o Publicar. Não decida pelo `GET /api/gcal/circuit-breaker/`: ele mostra só o disjuntor do processo web, e a tentativa roda no worker, cada processo com o seu. O sinal do worker está no log dele (`docker compose logs worker`): `Circuit breaker still open` ou `requeing` enquanto ele espera.
+
+### Erro: "A nova tentativa automática não foi feita porque o evento mudou"
+
+**Causa:** depois da falha que enfileirou a nova tentativa, o evento deixou de estar aprovado (a edição de um campo material o devolve para aprovação) ou ficou sem o Nº da formação. A tentativa não chama o Google: antes da revisão do PR 2 ela apagaria lá o evento que ninguém mandou tirar.
+
+**Solução:** conferir o evento, aprovar de novo se for o caso, e publicar pela tela.
+
+### Erro: "A nova tentativa automática não foi feita: o evento já terminou" (ou "foi cancelado na agenda")
+
+**Causa:** o evento terminou durante a espera, ou foi cancelado na agenda. A entrada recusa os dois sempre, então não há o que publicar de novo.
+
+**Solução:** nenhuma pela tela. O Google ficou com a versão de antes da falha. Se ela precisar mudar, a mudança é feita direto no Google Agenda.
+
+### Erro: "O Google Agenda estava fora do ar. Confira o evento e publique de novo pela tela."
+
+**Causa:** uma publicação caiu no disjuntor do Google, e a nova tentativa automática achou um caso que não decide sozinha. Ela só cria evento novo: se o evento já estava no Google (Reenviar, Reaplicar, atualização), se o `asv2{id}` já existe lá (apagado, editado direto no Google ou tirado antes pelo próprio sistema) ou se o Google respondeu que o id já existe (409), ela não escreve nada (recorte das rodadas 3 e 4 da revisão do PR 2).
+
+**Solução:** conferir o evento e publicar de novo pela tela quando o Google voltar.
 
 ### Erro: "403 Forbidden" na Google Calendar API
 

@@ -156,7 +156,7 @@ const SEM_REENVIO = `Indisponível: o evento ${MOTIVO_NAO_PUBLICAVEL.cancelado_n
 // Helper: Determinar cor da timeline baseado na action
 function getTimelineColor(action: string): string {
   if (action.includes('ERROR')) return 'red';
-  if (action.includes('PUBLISH') || action.includes('RESYNC')) return 'green';
+  if (action.includes('PUBLISH') || action.includes('RESYNC') || action === 'GCAL_RETRY_SUCCESS') return 'green';
   if (action.includes('REQUESTED') || action.includes('PENDING')) return 'blue';
   if (action.includes('CANCEL')) return 'orange';
   return 'gray';
@@ -167,6 +167,8 @@ const ACAO_LABELS: Record<string, string> = {
   PUBLISH_GCAL_REQUESTED: 'Publicação pedida',
   PUBLISH_GCAL: 'Publicado no Google',
   PUBLISH_GCAL_ERROR: 'Erro ao publicar no Google',
+  // A nova tentativa automática pode ter publicado, apagado (o evento deixou de estar aprovado) ou não mudado nada.
+  GCAL_RETRY_SUCCESS: 'Nova tentativa automática concluída',
   CANCEL_GCAL_REQUESTED: 'Remoção do Google pedida',
   CANCEL_GCAL: 'Removido do Google',
   // CON-08: o evento de formação fica no Google, com "(CANCELADO) " no título.
@@ -191,6 +193,10 @@ function rotuloDoRegistro(log: { action: string; details?: Record<string, unknow
     return log.details['cancelado_na_agenda_desfeito'] === true
       ? 'Erro ao cancelar na agenda (o cancelamento foi desfeito)'
       : 'Erro ao cancelar na agenda';
+  }
+  // O erro da nova tentativa automática (depois que o Google falhou várias vezes) grava operation=retry.
+  if (log.action === 'PUBLISH_GCAL_ERROR' && log.details?.['operation'] === 'retry') {
+    return 'Erro na nova tentativa automática';
   }
   if (log.action === 'CANCELAR_NA_AGENDA') {
     const resultado = log.details?.['resultado'];

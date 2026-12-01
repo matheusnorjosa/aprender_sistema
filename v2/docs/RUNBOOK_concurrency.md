@@ -18,7 +18,7 @@ Companion to [`ACID_POLICY.md`](ACID_POLICY.md). Tracks how to diagnose and resp
 | **Prometheus counter** `as_db_transaction_retries_total` (`apps/core/services/db_retry.py`) | `/metrics` do serviço `web` (gated). Sem scraper externo configurado, só dá para ler pontualmente | A retry fired. A low, bursty rate is normal; a sustained non-zero rate means a hotspot. |
 | **Log event** `db_retry_exhausted` | `docker compose logs worker web \| grep db_retry_exhausted` | A user actually hit the ceiling on `max_attempts`. A single burst after a deploy can be noise; sustained events are a bug. |
 | **Log event** `solicitacao_batch_approved` over **10 s** | `docker compose logs web \| grep solicitacao_batch_approved` | Batch approvals normally complete in < 1 s. Slowness usually means `skip_locked` is hitting contention somewhere upstream. |
-| **Circuit breaker `state=open`** | `GET /api/gcal/circuit-breaker/` (`apps/core/urls.py`) — autenticado | Google Calendar is rejecting us. Not strictly a concurrency issue, but related: approvals no longer publish, so the retry task **`apps.core.tasks.queue_gcal_sync_retry`** (`apps/core/tasks.py`) deve estar re-agendando (`max_retries=10`, `default_retry_delay=300`). Ela é **enfileirada por evento**, não pelo beat — não há entrada dela em `config/celery.py`. |
+| **Circuit breaker `state=open`** | Log do worker (`docker compose logs worker \| grep -E "Circuit breaker still open\|requeing"`). O `GET /api/gcal/circuit-breaker/` mostra só o disjuntor do processo web; cada processo do worker tem o seu, então ele não diz se a nova tentativa está esperando | Google Calendar is rejecting us. Not strictly a concurrency issue, but related: approvals no longer publish, so the retry task **`apps.core.tasks.queue_gcal_sync_retry`** (`apps/core/tasks.py`) deve estar re-agendando (a cada 60 s, até 10 vezes; na última, desiste e grava o erro na linha e no `PUBLISH_GCAL_ERROR` com `operation=retry`, DEF-32 PR 2; a desistência aparece por esse registro). Ela é **enfileirada por evento**, não pelo beat — não há entrada dela em `config/celery.py`. |
 
 ## Triage — "deadlock_detected in production"
 
@@ -57,8 +57,10 @@ Since DEF-32 (2026-11-19) every publish, resend, reapply and cancel request writ
 (`pedir_operacao_gcal`). The task only acts if the id it carries is still the one on the row and the row is
 still `PENDING` (`ERROR` for the circuit-breaker retry). A superseded request, a request whose transaction was
 rolled back and a message delivered again after the task finished all return `SKIP`: no Calendar call and no
-write on the row. In OAuth mode the task builds the operator's client before the guard, and that may refresh
-the token (a `GOOGLE_REFRESH_TOKEN` AuditLog). Duplicate deliveries are expected: the publish and cancel tasks
+write on the row. In OAuth mode the guard also runs before the operator's client is built (a short read under the
+row lock, DEF-32 PR 2), because building the client may refresh the token (a `GOOGLE_REFRESH_TOKEN` AuditLog);
+only a request that lands between that read and the body's lock leaves a client built for nothing. Duplicate
+deliveries are expected: the publish and cancel tasks
 run with `acks_late` + `reject_on_worker_lost`, so the message comes back when the worker process dies mid-task
 (at once) or when the whole host goes down (after the Redis `visibility_timeout`, 1 h). A redelivery after a
 death between the Google write and the commit finds the row still `PENDING` with the same id and writes again
@@ -71,7 +73,8 @@ death between the Google write and the commit finds the row still `PENDING` with
    [gcal.spec.md](specs/backend/gcal.spec.md) ("Linha parada em `PENDING`"). Three cases do not count,
    because they can be written after a cancel request while the row is still `PENDING`: the preview
    (`details.dry_run` true), the circuit-breaker retry error (`details.operation` = `retry`; the retry only acts
-   on `ERROR` rows, and its `GCAL_RETRY_SUCCESS` is not in the list) and a `PUBLISH_GCAL` with
+   on `ERROR` rows, and its `GCAL_RETRY_SUCCESS` is not in the list; since DEF-32 PR 2 that error is only written
+   under the request guard, on an `ERROR` row, so the exclusion is for older records) and a `PUBLISH_GCAL` with
    `details.action` = `SKIP`, which the version before DEF-32 wrote without taking the row out of `PENDING`.
    Google copy, approval and edit records do not count either. Batches write no `*_REQUESTED`, so a stuck batch
    request may leave no record at all. Read-only, in `python manage.py shell`, with the row id in `ID`:
@@ -104,14 +107,14 @@ death between the Google write and the commit finds the row still `PENDING` with
    the task, the transaction rolls back and the API answers 503 `fila_indisponivel`), but the task may never
    reach an outcome:
    - host crash with the task in flight: the message comes back after the Redis `visibility_timeout` (up to 1 h);
-   - database down when a delivery starts (first delivery, redelivery after 1 h, requeue after the worker
-     process died): the `STARTED` write fails before the task body, Celery acks the message without running it,
-     and the row stays `PENDING`. Celery only runs the task again (`autoretry_for`, 180 s later, up to 3 times)
-     when the `ERROR` mark itself fails with a Django `OperationalError` or `InterfaceError` (in practice a
-     connection drop or the 30 s production statement timeout; a deadlock is rare). A short database drop
-     mid-task needs no retry: the mark opens a new connection and writes `ERROR`. The row also stays `PENDING`
-     when the attempts run out, or when the mark fails with another database error (`IntegrityError`,
-     `DataError`, `ProgrammingError`);
+   - database down for longer than about 35 minutes: when a Django `OperationalError` or `InterfaceError`
+     escapes the task (the database down when the message arrives, or the `ERROR` mark itself failing on a
+     connection drop or the 30 s production statement timeout; a deadlock is rare), Celery runs it again after 60,
+     120, 240, 480, 600 and 600 s. Since DEF-32 PR 2 publish, cancel and cancel-in-calendar do not write
+     `STARTED`: that write used to fail before the task body with the database down, and Celery acked the message
+     without running it. A short database drop mid-task needs no retry: the mark opens a new connection and writes
+     `ERROR`. The row stays `PENDING` when the retries run out, or when the mark fails with another database error
+     (`IntegrityError`, `DataError`, `ProgrammingError`);
    - hard crash of VM01 with the task inside the row lock: PostgreSQL keeps the lock until it notices the dead
      client (about 2 h with Linux defaults). Meanwhile a resend answers 409 `linha_ocupada`, and the returned
      message may run out of `autoretry_for` attempts.
@@ -168,7 +171,7 @@ If you see an import finish with fewer rows persisted than expected:
 ## Escalation
 
 - **Repeated `db_retry_exhausted` on the same operation** for > 5 min → page the on-call backend engineer.
-- **Circuit breaker stays open** (`GET /api/gcal/circuit-breaker/` returns `state=open` for > 10 min) → page OAuth owner to investigate Google API status.
+- **Circuit breaker stays open** (the worker log keeps showing `Circuit breaker still open` or `requeing` for > 10 min, or new `PUBLISH_GCAL_ERROR` with `operation=retry` records show retries giving up) → page OAuth owner to investigate Google API status. Do not decide by `GET /api/gcal/circuit-breaker/`: it shows only the web process breaker, not the worker's.
 - **`pg_stat_activity` shows > 50 connections in `idle in transaction`** → open DB incident; kill the longest-running transactions with `SELECT pg_terminate_backend(pid)` after confirming it is a request, not a migration.
 
 ## Known gaps this runbook does not yet cover

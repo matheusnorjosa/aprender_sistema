@@ -126,8 +126,9 @@ Decisões do dono de 23/11 (plano das funções por setor) e de 30/11/2026 (medi
   naquela gerência. A carga inicial reproduz a conta de antes (pacote do perfil para EQUIPE e GERENTE mais os
   direitos do papel, inclusive o perfil SPE e o `access_integra` da DIRETORIA): 0 ganhos e 0 perdas.
 - **Gerência inativa não dá poder**, nem o pacote nem os direitos do papel. Antes o pacote ignorava o `ativo`;
-  em 30/11 não havia gerência inativa em produção. Por isso ativar ou desativar uma gerência reservada (DAT,
-  Controle, Diretoria, SPE, Superintendência) passou a ser só do superusuário, com registro.
+  em 30/11 não havia gerência inativa em produção. Por isso ativar, desativar ou excluir uma gerência reservada
+  (DAT, Controle, Diretoria, SPE, Superintendência) passou a ser só do superusuário, com registro. A aprovação de
+  SUPER e a Integra da gerente da Superintendência vêm do vínculo, não das funções, e não dependem do `ativo`.
 - Toda mudança de função grava uma versão (histórico que só acrescenta, sem dado pessoal). A auditoria diária e
   o `rbac_diff --auditar` comparam as tabelas com a última versão e acusam mudança por fora; o `--auditar`
   também barra capacidade técnica em função e aprovar fora de EQUIPE/GERENTE do DAT e do Controle.

@@ -123,6 +123,10 @@ manual, no container `web` novo. Os comandos são só leitura e não mostram dad
       `--salvar` e o `--comparar`, nenhuma mudança de lotação ou de gerência (ou medir de novo)
 - [ ] Voltar a uma versão de antes do LIB-64 PR 2 depois que as funções mudarem pela tela (PR 3) desfaz esse
       poder sem aviso: a versão antiga lê o pacote do perfil. Rodar o `--comparar` também depois de uma volta
+- [ ] Durante uma volta para antes do LIB-64 PR 2, não criar nem apagar gerência: a versão antiga cria gerência
+      sem funções e não consegue apagar a que tem funções. Depois de repromover, rodar `rbac_diff --auditar`; se
+      aparecer "sem versão" ou "gerência sem função padrão", rodar `semear_funcoes_setor` (ensaio) e, conferido,
+      `semear_funcoes_setor --aplicar`: grava as funções padrão só nas gerências sem função
 - [ ] `rbac_diff --diagnostico` mostra `fonte ativa: lotacao` no cabeçalho (PR 12, o corte). Se mostrar
       `uniao`, a volta de emergência da seção 9 está ligada no Environment da stack
 

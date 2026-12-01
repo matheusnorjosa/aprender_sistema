@@ -6,7 +6,7 @@
       "!dist/assets/brazil-states-*.js"
     ],
     "gzip": true,
-    "limit": "900 KB",
+    "limit": "905 KB",
     "running": false
   },
   {

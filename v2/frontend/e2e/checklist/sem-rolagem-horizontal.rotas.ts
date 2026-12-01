@@ -366,14 +366,21 @@ export const ROTAS_MEDIDAS: readonly RotaMedida[] = [
     // C2: Tipo (< 576), Usuários (< 768) e Permissões funcionais (< 992) vão para a linha expandida.
     estados: [expandida(T.grupo, 'Capacidades guardadas (não valem hoje)', [360, 768])],
   },
-  // Setores e funções listam só os grupos classificados (seed_rbac): não há texto longo a semear.
+  // LIB-64 PR 2: Setores lista as gerências (a do seed, inativa e de texto longo) e abre as funções num modal.
   {
     path: '/dat/admin/setores',
     perfil: 'dat',
     marco: 'Setores',
-    dados: { em: LINHA, texto: 'Vidas' },
-    estados: [expandida('Vidas', 'Capacidades guardadas (não valem hoje)', [360, 768])],
+    dados: { em: LINHA, texto: T.gerencia },
+    estados: [
+      {
+        nome: 'funcoes',
+        clicar: `${LINHA}:has-text("${T.gerencia}") button[aria-label^="Ver as funções de"]`,
+        dados: { em: '.ant-modal-body', texto: 'Equipe administrativa', foraDeMain: true },
+      },
+    ],
   },
+  // Funções lista só os grupos classificados (seed_rbac): não há texto longo a semear.
   {
     path: '/dat/admin/funcoes',
     perfil: 'dat',

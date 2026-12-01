@@ -61,7 +61,7 @@ export default function AdminDATHomePage(): JSX.Element {
     {
       key: 'setores',
       title: 'Setores',
-      description: 'Etiquetas de setor (não dão acesso; o acesso vem da lotação na gerência)',
+      description: 'Cada setor é uma gerência: veja as funções e as permissões de cada uma',
       icon: <TeamOutlined className="text-5xl text-yellow-500" />,
       path: '/dat/admin/setores',
       status: 'Disponível',

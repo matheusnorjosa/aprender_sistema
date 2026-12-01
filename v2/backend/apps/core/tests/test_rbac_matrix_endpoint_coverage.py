@@ -132,6 +132,7 @@ RBAC_MATRIX_EXEMPT_PREFIXES: dict[str, str] = {
     "/api/solicitacoes/lote/": "Criar vários eventos — mesmo gate do POST /api/solicitacoes/ (create_solicitation); cobertura em test_solicitacao_lote.py e test_solicitacao_action_perms.py",
     "/api/solicitacoes/validate/": "Validation endpoint — gate do UsuarioLookup; cobertura em test_seguranca_validate_participantes.py",
     "/api/rbac/meta/": "RBAC metadata — admin tooling, cobertura via test_admin_api.py",
+    "/api/setores/": "Funções de cada setor (LIB-64 PR 2) — só GET, manage_admin_registries; cobertura em test_funcoes_setor_api.py",
     # ── Admin Registries (DAT-only via manage_admin_registries) ──────────
     "/api/config/": "Configurações do DAT (buffer RD-04, teto de horas) — GET e PUT só com manage_admin_registries; cobertura em test_config_api.py",
     "/api/municipios/": "Admin DAT registry — cobertura via test_admin_api.py",

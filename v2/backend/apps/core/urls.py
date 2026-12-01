@@ -17,9 +17,8 @@ from .views import GroupViewSet  # Criado (Fase 1 Iteração 2, GAP-002)
 from .views import PermissaoFuncionalViewSet  # Issue #829
 from .views import ProdutoViewSet  # Issue #146
 from .views import ProjetoGeralViewSet  # DAT Registros module
-from .views import RBACMetaView  # Issue #829
 from .views import UsuarioAdminViewSet  # Reativado (Fase 1 Iteração 2, GAP-001)
-from .views import (  # ASQ-005: async imports; DAT Module ViewSets; Plano Formacoes (novo modelo estruturado)
+from .views import (  # Issue #829; LIB-64 PR 2; ASQ-005: async imports; DAT Module ViewSets; Plano Formacoes (novo modelo estruturado)
     AcaoInstanciaViewSet,
     AuditLogViewSet,
     CicloAcoesViewSet,
@@ -28,6 +27,7 @@ from .views import (  # ASQ-005: async imports; DAT Module ViewSets; Plano Forma
     DATCadastroViewSet,
     DATCompraViewSet,
     DATCoordenadorViewSet,
+    FuncoesDoSetorView,
     ImportJobBloqueiosUploadView,
     ImportJobDetailView,
     ImportJobListView,
@@ -35,6 +35,7 @@ from .views import (  # ASQ-005: async imports; DAT Module ViewSets; Plano Forma
     NotificacaoInternaViewSet,
     PlanoFormacoesViewSet,
     ProjetoViewSet,
+    RBACMetaView,
 )
 
 # Imports de módulos isolados (GAP-001 fix)
@@ -160,6 +161,8 @@ urlpatterns = [
     path("me/change-password/", ChangePasswordView.as_view(), name="me-change-password"),
     path("me/export/", MeExportView.as_view(), name="me-export"),
     path("rbac/meta/", RBACMetaView.as_view(), name="rbac-meta"),
+    # LIB-64 PR 2: as funções de cada setor (gerência), só leitura.
+    path("setores/<int:gerencia_id>/funcoes/", FuncoesDoSetorView.as_view(), name="funcoes-do-setor"),
     path("stats/home/", HomeStatsView.as_view(), name="stats-home"),
     # CSRF Token (Issue #135)
     path("csrf/", csrf_token, name="csrf-token"),

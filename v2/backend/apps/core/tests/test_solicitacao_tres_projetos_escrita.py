@@ -18,6 +18,7 @@ Decisões do dono (23/11/2026) e escopo do B (01/12/2026):
 from __future__ import annotations
 
 import itertools
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -108,13 +109,13 @@ def _projeto(g: Gerencia | None, fluxo: str, *liberados: Municipio) -> Projeto:
 @pytest.fixture
 def super_(g, m) -> tuple[Projeto, Projeto, Projeto, Projeto]:
     """Quatro projetos SUPER da mesma gerência, com compra em `m`."""
-    return tuple(_projeto(g, "SUPER", m) for _ in range(4))
+    return (_projeto(g, "SUPER", m), _projeto(g, "SUPER", m), _projeto(g, "SUPER", m), _projeto(g, "SUPER", m))
 
 
 @pytest.fixture
 def nao_super(g, m) -> tuple[Projeto, Projeto, Projeto]:
     """Três projetos NAO_SUPER da mesma gerência, com compra em `m`."""
-    return tuple(_projeto(g, "NAO_SUPER", m) for _ in range(3))
+    return (_projeto(g, "NAO_SUPER", m), _projeto(g, "NAO_SUPER", m), _projeto(g, "NAO_SUPER", m))
 
 
 @pytest.fixture
@@ -219,15 +220,18 @@ class TestCriacao:
             ("em_espera", MSG_PROJETO_EM_ESPERA),
         ],
     )
-    def test_terceiro_invalido_da_400_em_projeto_3(self, coord, g, m, tipo, super_, caso, esperado):
+    def test_terceiro_invalido_da_400_em_projeto_3(
+        self, coord, g, m, tipo, super_: tuple[Projeto, Projeto, Projeto, Projeto], caso, esperado
+    ):
         a, b, _, _ = super_
-        terceiro = {
+        fabricas: dict[str, Callable[[], Projeto]] = {
             "repetido": lambda: a,
             "outra_gerencia": lambda: _projeto(GerenciaFactory(), "SUPER", m),
             "outro_fluxo": lambda: _projeto(g, "NAO_SUPER", m),
             "sem_gerencia": lambda: _projeto(None, "SUPER", m),
             "em_espera": lambda: _projeto(g, "SUPER"),
-        }[caso]()
+        }
+        terceiro = fabricas[caso]()
         antes = Solicitacao.objects.count()
 
         resp = _client(coord).post("/api/solicitacoes/", _payload(m, tipo, a, b, terceiro), format="json")

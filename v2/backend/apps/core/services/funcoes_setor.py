@@ -19,7 +19,12 @@ from typing import Any
 
 from django.db import transaction
 
-from apps.core.models import FuncaoSetor, FuncoesSetorVersao, Gerencia, PermissaoFuncional
+from apps.core.models import FuncaoSetor, FuncoesSetorVersao, Gerencia, NotificacaoInterna, PermissaoFuncional, Usuario
+from apps.core.models.acoes_notificacao import (
+    NivelNotificacaoChoices,
+    PrioridadeNotificacaoChoices,
+    TipoNotificacaoChoices,
+)
 from apps.core.services.rbac_pacotes import DIREITOS_PAPEL, PACOTE, PAPEIS_COM_PACOTE, TECNICAS
 
 # Os 5 tipos (papéis do vínculo), com o nome padrão da função e a ordem na tela.
@@ -116,6 +121,37 @@ def divergencias_de_versao() -> list[list[str]]:
         elif ultima.estado != estado_canonico(gerencia):
             saida.append([gerencia.nome, f"difere da versão {ultima.numero}"])
     return saida
+
+
+def notificar_superusuarios(divergencias: list[list[str]]) -> int:
+    """Uma notificação interna por divergência para cada superusuário ativo (decisão do dono de 01/12/2026).
+
+    Mesmo caminho das notificações de ações (`NotificacaoInterna`, `get_or_create`), sem canal novo. A chave é o
+    título, que leva o nome interno da gerência e o tipo da divergência ("difere da versão N"): enquanto a mesma
+    diferença continuar, não repete; registrada a versão nova, a próxima diferença traz outro número e avisa de
+    novo. Sem dado pessoal. Devolve quantas criou.
+    """
+    criadas = 0
+    superusuarios = list(Usuario.objects.filter(is_superuser=True, is_active=True))
+    for nome, motivo in divergencias:
+        titulo = f"Funções do setor mudaram por fora: {nome} ({motivo})"
+        mensagem = (
+            f"As funções da gerência {nome} não batem com a última versão registrada ({motivo}). "
+            "Confira com rbac_diff --auditar."
+        )
+        for usuario in superusuarios:
+            _, criada = NotificacaoInterna.objects.get_or_create(
+                destinatario=usuario,
+                titulo=titulo,
+                defaults={
+                    "mensagem": mensagem,
+                    "tipo": TipoNotificacaoChoices.ESCALONAMENTO,
+                    "nivel": NivelNotificacaoChoices.DAT,
+                    "prioridade": PrioridadeNotificacaoChoices.ALTA,
+                },
+            )
+            criadas += int(criada)
+    return criadas
 
 
 def gerencias_sem_funcoes_padrao() -> list[list[str]]:

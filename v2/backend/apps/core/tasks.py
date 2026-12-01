@@ -159,11 +159,11 @@ def auditar_funcoes_setor() -> dict[str, list[list[str]]]:
     """Auditoria DIÁRIA das funções do setor (LIB-64 PR 2): acusa mudança por fora da tela.
 
     Compara as funções de cada gerência com a última versão registrada (`FuncoesSetorVersao`). Diferença,
-    ou gerência sem versão, sai como ERROR no log (e no Sentry, quando há DSN), só com o nome interno da
-    gerência. Quem muda as funções grava a versão junto (serviço `funcoes_setor`, migração com versão).
+    ou gerência sem versão, sai como ERROR no log (e no Sentry, quando há DSN) e vira notificação interna para
+    cada superusuário ativo (`notificar_superusuarios`, uma por divergência), só com o nome interno da gerência. Quem muda as funções grava a versão junto (serviço `funcoes_setor`, migração com versão).
     Registrada no beat (config/celery.py, 07:00). O `rbac_diff --auditar` faz a mesma conta e mais as travas.
     """
-    from apps.core.services.funcoes_setor import divergencias_de_versao
+    from apps.core.services.funcoes_setor import divergencias_de_versao, notificar_superusuarios
 
     divergencias = divergencias_de_versao()
     if divergencias:
@@ -171,6 +171,7 @@ def auditar_funcoes_setor() -> dict[str, list[list[str]]]:
             "auditar_funcoes_setor: funções do setor mudaram por fora da versão registrada: %s",
             "; ".join(f"{nome} ({motivo})" for nome, motivo in divergencias),
         )
+        notificar_superusuarios(divergencias)
     else:
         logger.info("auditar_funcoes_setor: funções de todas as gerências batem com a última versão")
     return {"divergencias": divergencias}

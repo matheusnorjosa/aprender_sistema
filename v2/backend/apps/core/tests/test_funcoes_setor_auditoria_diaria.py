@@ -11,10 +11,14 @@ from __future__ import annotations
 
 import logging
 
+from rest_framework.test import APIClient
+
 import pytest
 
-from apps.core.models import FuncaoSetor, Gerencia, PermissaoFuncional
+from apps.core.models import FuncaoSetor, Gerencia, NotificacaoInterna, PermissaoFuncional
+from apps.core.services.funcoes_setor import gravar_versao_se_mudou
 from apps.core.tasks import auditar_funcoes_setor
+from apps.core.tests.factories import UsuarioFactory
 from config.celery import app
 
 pytestmark = pytest.mark.django_db
@@ -44,3 +48,75 @@ def test_acusa_mudanca_por_fora(caplog):
     assert resultado == {"divergencias": [["G DIARIA FORA", "difere da versão 1"]]}
     erros = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
     assert erros and "G DIARIA FORA" in erros[0]
+
+
+def _mexe_por_fora(g: Gerencia, codename: str = "view_map_metrics") -> None:
+    FuncaoSetor.objects.get(gerencia=g, papel_base="FORMADOR").capacidades.add(
+        PermissaoFuncional.objects.get(codename=codename)
+    )
+
+
+def test_notifica_cada_superusuario_ativo_sem_dado_pessoal():
+    s1 = UsuarioFactory(superuser=True, first_name="Pessoa", last_name="Sigilosa")
+    s2 = UsuarioFactory(superuser=True)
+    inativo = UsuarioFactory(superuser=True, is_active=False)
+    comum = UsuarioFactory()
+    g = Gerencia.objects.create(nome="G DIARIA NOTIFICA", nome_setor="Diaria notifica")
+    _mexe_por_fora(g)
+
+    auditar_funcoes_setor()
+
+    notas = NotificacaoInterna.objects.filter(titulo__contains="G DIARIA NOTIFICA")
+    assert sorted(n.destinatario_id for n in notas) == sorted([s1.pk, s2.pk])
+    assert not NotificacaoInterna.objects.filter(destinatario__in=[inativo, comum]).exists()
+    nota = notas[0]
+    assert "difere da versão 1" in nota.titulo
+    texto = nota.titulo + nota.mensagem
+    for pessoal in (s1.username, s1.email, "Sigilosa", s1.cpf):
+        assert pessoal not in texto
+
+
+def test_nao_repete_enquanto_a_mesma_divergencia_continua():
+    su = UsuarioFactory(superuser=True)
+    _mexe_por_fora(Gerencia.objects.create(nome="G DIARIA REPETE", nome_setor="Diaria repete"))
+
+    auditar_funcoes_setor()
+    auditar_funcoes_setor()
+
+    assert NotificacaoInterna.objects.filter(destinatario=su).count() == 1
+
+
+def test_avisa_de_novo_quando_aparece_outra_divergencia():
+    su = UsuarioFactory(superuser=True)
+    g = Gerencia.objects.create(nome="G DIARIA DE NOVO", nome_setor="Diaria de novo")
+    _mexe_por_fora(g)
+    auditar_funcoes_setor()
+    gravar_versao_se_mudou(g, origem="tela")  # a diferença some: a versão 2 registra o estado
+    auditar_funcoes_setor()
+    _mexe_por_fora(g, "view_overview_dashboard")
+
+    auditar_funcoes_setor()
+
+    titulos = sorted(NotificacaoInterna.objects.filter(destinatario=su).values_list("titulo", flat=True))
+    assert len(titulos) == 2
+    assert "difere da versão 2" in titulos[1]
+
+
+def test_quieta_nao_notifica():
+    su = UsuarioFactory(superuser=True)
+    Gerencia.objects.create(nome="G DIARIA SEM NOTA", nome_setor="Diaria sem nota")
+    auditar_funcoes_setor()
+    assert not NotificacaoInterna.objects.filter(destinatario=su).exists()
+
+
+def test_superusuario_ve_a_notificacao_na_caixa():
+    su = UsuarioFactory(superuser=True)
+    _mexe_por_fora(Gerencia.objects.create(nome="G DIARIA CAIXA", nome_setor="Diaria caixa"))
+    auditar_funcoes_setor()
+    client = APIClient()
+    client.force_authenticate(su)
+
+    resp = client.get("/api/notificacoes-internas/")
+
+    assert resp.status_code == 200, resp.content
+    assert "G DIARIA CAIXA" in resp.content.decode()

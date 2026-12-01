@@ -735,7 +735,8 @@ class EventDetailSerializer(serializers.ModelSerializer):
         Filtro por actions GCal relevantes:
         - PUBLISH_GCAL_REQUESTED
         - PUBLISH_GCAL
-        - PUBLISH_GCAL_ERROR
+        - PUBLISH_GCAL_ERROR (inclusive o da nova tentativa automática, operation=retry)
+        - GCAL_RETRY_SUCCESS (a nova tentativa automática concluída: publicou, apagou ou não mudou nada)
         - CANCEL_GCAL
         - CANCEL_GCAL_REQUESTED
         - CANCELAR_NA_AGENDA_REQUESTED / CANCELAR_NA_AGENDA (CON-08: título marcado com "(CANCELADO) ")
@@ -753,6 +754,7 @@ class EventDetailSerializer(serializers.ModelSerializer):
             "PUBLISH_GCAL_REQUESTED",
             "PUBLISH_GCAL",
             "PUBLISH_GCAL_ERROR",
+            "GCAL_RETRY_SUCCESS",
             "CANCEL_GCAL",
             "CANCEL_GCAL_REQUESTED",
             "CANCELAR_NA_AGENDA_REQUESTED",

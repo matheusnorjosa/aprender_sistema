@@ -52,6 +52,14 @@ class OAuthNaoConfiguradoError(ValueError):
     """
 
 
+class FalhaPassageiraAoRenovarToken(Exception):
+    """A renovação do token falhou por algo que passa com o tempo: rede, timeout, ou 5xx e 429 do endpoint de token.
+
+    A nova tentativa do disjuntor repete nesse caso; o resto (401 `invalid_client`, 400 que não é `invalid_grant`,
+    defeito de código) não passa com o tempo (rodada 2 da revisão do DEF-32 PR 2).
+    """
+
+
 def _get_fernet_key() -> bytes:
     """
     Retorna chave Fernet dedicada para criptografia de tokens OAuth.
@@ -247,6 +255,9 @@ def refresh_access_token_safe(credential: GoogleOAuthCredential, *, force: bool 
 
             return cred
 
+        except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as e:
+            logger.warning("Renovação do token falhou pela rede: credencial #%s (%s)", cred.pk, type(e).__name__)
+            raise FalhaPassageiraAoRenovarToken(f"Falha de rede ao atualizar token Google: {e}") from e
         except requests.exceptions.HTTPError as e:
             # invalid_grant: refresh_token revogado pelo usuário
             if e.response.status_code == 400 and e.response.json().get("error") == "invalid_grant":
@@ -267,6 +278,11 @@ def refresh_access_token_safe(credential: GoogleOAuthCredential, *, force: bool 
                         "status": AUTO_REMOVED,
                     },
                 )
+            elif e.response.status_code >= 500 or e.response.status_code == 429:
+                logger.warning(
+                    "Renovação do token falhou no Google (%s): credencial #%s", e.response.status_code, cred.pk
+                )
+                raise FalhaPassageiraAoRenovarToken(f"Falha ao atualizar token Google: {str(e)}") from e
             else:
                 logger.error(f"❌ Erro ao refresh access token: {e}")
                 raise Exception(f"Falha ao atualizar token Google: {str(e)}")

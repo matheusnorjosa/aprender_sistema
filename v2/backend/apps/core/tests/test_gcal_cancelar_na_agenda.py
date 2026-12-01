@@ -995,7 +995,9 @@ def test_queue_gcal_sync_retry_nao_reescreve_cancelada(google, settings):
         r = queue_gcal_sync_retry.apply(args=(s.pk,), kwargs={"apply_blocked": True})
 
     assert r.result["action"] == "ERROR"
-    assert "cancelada na agenda" in r.result["error"], "a recusa veio da guarda do `upsert_one`"
+    # Desde a revisão do DEF-32 PR 2 a nova tentativa recusa antes de chamar o sync (`motivo_nao_publicavel`, como a
+    # entrada); a guarda do `upsert_one` segue por baixo, coberta nos testes do sync.
+    assert "cancelado_na_agenda" in r.result["error"], "a recusa veio da guarda da nova tentativa"
     evento = google.get(CAL, s.external_event_id)
     assert (evento["summary"], evento["status"]) == (_MARCADO, "confirmed")
 

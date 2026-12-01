@@ -162,9 +162,11 @@ class TestPedirOperacaoGcal:
             pedir_operacao_gcal(sol.pk, "reaplicar")
 
         assert erro.value.details == {"code": "operacao_em_andamento"}
+        # DEF-32 PR 2: mais curta e sem o nome de um guia que a tela não abre, mas com o aviso que protege o dado: o
+        # Reenviar por cima de um "Tirar do Google" parado traz de volta o evento apagado.
         assert erro.value.message == (
-            "Este evento já tem uma operação no Google em andamento. Espere alguns minutos; se não terminar, siga "
-            "«Evento parado em Publicando…» no GUIDE_GCAL (não reenvie se foi um Tirar do Google)."
+            "Este evento já tem uma operação em andamento no Google. Espere alguns minutos; se não terminar, "
+            "peça ajuda. Não reenvie: se era um Tirar do Google, o evento volta para a agenda."
         )
         assert _linha(sol) == antes
         assert (antes["gcal_pedido"], antes["gcal_payload_hash"]) == (primeiro, _HASH)
@@ -635,22 +637,31 @@ class _EntradaDesfeita(Exception):
 
 
 @pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("modo", ["service_account", "oauth"])
 @pytest.mark.parametrize("desfecho, acao", [("commit", "CREATE"), ("rollback", "SKIP")])
-def test_tarefa_que_chega_antes_do_fim_do_pedido_espera_a_trava(desfecho, acao, settings, monkeypatch):
+def test_tarefa_que_chega_antes_do_fim_do_pedido_espera_a_trava(desfecho, acao, modo, settings, monkeypatch):
     """O worker pode pegar a mensagem antes de a entrada commitar (o `.delay` roda dentro da transação). A
     tarefa espera no FOR UPDATE: se a entrada commita, acha o pedido dela e publica; se a entrada desfaz, a
-    linha volta a ser a de antes, o identificador não confere e a tarefa não faz nada."""
+    linha volta a ser a de antes, o identificador não confere e a tarefa não faz nada.
+
+    No modo OAuth, a guarda roda também antes de montar o cliente (DEF-32 PR 2), e essa leitura espera a trava
+    como a do corpo: sem a trava, a tarefa veria a linha sem o pedido e daria SKIP antes de a entrada commitar."""
+    from types import SimpleNamespace
+
     from apps.core.services import gcal_client_factory
     from apps.core.services.gcal import sync as sync_mod
     from apps.core.services.gcal_fake_client import FakeCalendarClient
     from apps.core.services.solicitacao_publish import pedir_operacao_gcal
     from apps.core.tasks import task_publish_solicitacao_to_gcal
 
-    settings.GCAL_AUTH_MODE = "service_account"
+    settings.GCAL_AUTH_MODE = modo
     settings.GCAL_CLIENT = "fake"
     fake = FakeCalendarClient()
+    fake.credential = SimpleNamespace(google_email="operadora@example.invalid")  # o publicar OAuth lê o e-mail
     monkeypatch.setattr(gcal_client_factory, "get_gcal_client_and_calendar_id", lambda: (fake, "primary"))
+    monkeypatch.setattr(gcal_client_factory, "get_oauth_client_for_user", lambda _operador: (fake, "primary"))
     monkeypatch.setattr(sync_mod, "_retry_with_circuit_breaker", lambda f, **_: f())
+    operador = {"operator_user_id": UsuarioFactory().pk} if modo == "oauth" else {}
     sol = _evento()
     antes = _linha(sol)
     pedido = {}
@@ -672,7 +683,7 @@ def test_tarefa_que_chega_antes_do_fim_do_pedido_espera_a_trava(desfecho, acao, 
 
     def tarefa():
         try:
-            return task_publish_solicitacao_to_gcal(sol.pk, pedido=pedido["id"])
+            return task_publish_solicitacao_to_gcal(sol.pk, pedido=pedido["id"], **operador)
         finally:
             connection.close()
 

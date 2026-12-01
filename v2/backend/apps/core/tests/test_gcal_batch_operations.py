@@ -919,8 +919,8 @@ def test_reaplicar_em_lote_com_o_mesmo_id_duas_vezes_enfileira_uma(api_client, u
         {
             "id": sol.id,
             "detail": (
-                "Este evento já tem uma operação no Google em andamento. Espere alguns minutos; se não terminar, "
-                "siga «Evento parado em Publicando…» no GUIDE_GCAL (não reenvie se foi um Tirar do Google)."
+                "Este evento já tem uma operação em andamento no Google. Espere alguns minutos; se não terminar, "
+                "peça ajuda. Não reenvie: se era um Tirar do Google, o evento volta para a agenda."
             ),
             "code": "operacao_em_andamento",
         }

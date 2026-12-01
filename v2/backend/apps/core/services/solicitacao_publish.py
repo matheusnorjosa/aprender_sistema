@@ -44,9 +44,10 @@ _MSG_FILA_INDISPONIVEL = (
     "Não foi possível enviar o pedido para a fila de publicação. Nada foi alterado. Tente de novo em instantes."
 )
 
+# O aviso protege o dado: o Reenviar por cima de um "Tirar do Google" parado traz o evento apagado de volta.
 _MSG_OPERACAO_EM_ANDAMENTO = (
-    "Este evento já tem uma operação no Google em andamento. Espere alguns minutos; se não terminar, siga "
-    "«Evento parado em Publicando…» no GUIDE_GCAL (não reenvie se foi um Tirar do Google)."
+    "Este evento já tem uma operação em andamento no Google. Espere alguns minutos; se não terminar, peça ajuda. "
+    "Não reenvie: se era um Tirar do Google, o evento volta para a agenda."
 )
 
 # Erros do broker no `.delay`: o Celery embrulha os erros de conexão do Redis no OperationalError do kombu; os
@@ -861,6 +862,7 @@ def remover_do_google_agora(solicitacao: Solicitacao, user: Usuario) -> tuple[st
     """
     from django.db import DatabaseError, transaction
 
+    from apps.core.services.gcal.circuit_breaker import limite_do_google
     from apps.core.services.gcal.sync import EventoAdotadoNaoAchado
     from apps.core.services.gcal_sync_service import (  # pyright: ignore[reportPrivateUsage]
         _event_id_for,
@@ -946,8 +948,9 @@ def remover_do_google_agora(solicitacao: Solicitacao, user: Usuario) -> tuple[st
             mensagem = _MSG_BANCO_DEPOIS_DA_MARCA if marca else _MSG_BANCO_DEPOIS_DO_GOOGLE
         elif isinstance(e, APIError):
             mensagem = e.message
-        elif isinstance(e, ValueError) or _friendly_gcal_error(e) == _MSG_SEM_ACESSO_CALENDARIO:
-            # Sem acesso ao calendário (403/404, ou a checagem do `cancel_solicitacao`): o texto diz o que fazer.
+        elif isinstance(e, ValueError) or limite_do_google(e) or _friendly_gcal_error(e) == _MSG_SEM_ACESSO_CALENDARIO:
+            # Sem acesso ao calendário (403/404, ou a checagem do `cancel_solicitacao`) ou cota do Google (403 de
+            # cota, 429; revisão do DEF-32 PR 2): o texto diz o que fazer.
             mensagem = f"Nada foi excluído. {_friendly_gcal_error(e)}"
         else:
             # Fora de 403/404 (5xx, rede) o texto do Google é técnico: o cru fica só no log acima.

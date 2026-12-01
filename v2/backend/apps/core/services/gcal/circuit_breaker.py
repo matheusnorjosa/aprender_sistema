@@ -34,6 +34,7 @@ from typing import TYPE_CHECKING, Any, Callable, TypeVar
 
 from django.conf import settings
 
+import httplib2
 import pybreaker
 from google.auth.exceptions import RefreshError
 
@@ -110,6 +111,45 @@ def _motivo_do_403(exc: BaseException) -> str | None:
     except Exception:
         return None
     return motivo if isinstance(motivo, str) else None
+
+
+# DEF-32 PR 2: o texto da tela (`_friendly_gcal_error`) separa a cota do «sem acesso». Lista explícita: motivo fora
+# dela ou ilegível segue «sem acesso» na tela, o lado seguro do texto (no disjuntor, o lado seguro é contar). Por isso
+# `accessNotConfigured` (API desligada no projeto) não entra.
+# Os dois últimos duram horas ou até o dia seguinte: a tela não promete "alguns minutos" (revisão do PR 2).
+_MOTIVOS_DE_LIMITE_DE_USO = frozenset({"quotaExceeded", "dailyLimitExceeded"})
+_MOTIVOS_DE_COTA = frozenset({"rateLimitExceeded", "userRateLimitExceeded"}) | _MOTIVOS_DE_LIMITE_DE_USO
+
+
+def limite_do_google(exc: BaseException) -> bool:
+    """429, ou 403 com motivo de cota: o Google limitou os pedidos (não é falta de acesso)."""
+    status = str(getattr(getattr(exc, "resp", None), "status", None))
+    return status == "429" or (status == "403" and _motivo_do_403(exc) in _MOTIVOS_DE_COTA)
+
+
+def limite_de_uso_do_google(exc: BaseException) -> bool:
+    """403 de cota diária ou de limite de uso da Calendar API: só volta mais tarde, às vezes no dia seguinte."""
+    status = str(getattr(getattr(exc, "resp", None), "status", None))
+    return status == "403" and _motivo_do_403(exc) in _MOTIVOS_DE_LIMITE_DE_USO
+
+
+def falha_passageira_do_google(exc: BaseException) -> bool:
+    """O Google fora do ar, que esperar resolve: 5xx, 429, 403 de cota curta, timeout ou queda de conexão.
+
+    É o que o disjuntor conta como falha, menos o limite de uso (volta em horas) e o erro sem resposta HTTP que não é
+    de rede (defeito de código). A nova tentativa repete nesse caso, porque o disjuntor vive em cada processo do
+    worker: no processo com ele fechado, a queda chega crua (rodada 2 da revisão do DEF-32 PR 2).
+    """
+    if isinstance(exc, RefreshError):
+        return bool(getattr(exc, "retryable", False))
+    try:
+        status_bruto: Any = getattr(getattr(exc, "resp", None), "status", None)
+        status = int(status_bruto)
+    except (TypeError, ValueError):
+        return isinstance(exc, (OSError, httplib2.HttpLib2Error))  # timeout, queda de conexão, DNS
+    if status == 429 or status >= 500:
+        return True
+    return status == 403 and limite_do_google(exc) and not limite_de_uso_do_google(exc)
 
 
 def _nao_conta_como_falha(exc: BaseException) -> bool:

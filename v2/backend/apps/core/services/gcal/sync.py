@@ -49,6 +49,12 @@ class EventoAdotadoNaoAchado(ValueError):
     nada lá. A tarefa do Cancelar desfaz a marca do pedido com isso, para a linha não ficar sem saída (CON-08)."""
 
 
+class CriacaoNaoFeita(ValueError):
+    """Modo `somente_criar` (só a nova tentativa automática): o evento `asv2{id}` já existe no Google (o GET o achou,
+    com qualquer status, ou o insert voltou 409). Nada foi escrito lá: quem decide é a pessoa, pela tela (revisão do
+    DEF-32 PR 2, rodada 4)."""
+
+
 def _motivo_para_nao_criar(s: Solicitacao) -> CriacaoRecusada | None:
     """Guarda única do CREATE e do ADOPT (Publicar, lote, Reapply, Resync e `preagenda_to_gcal` passam por aqui)."""
     if s.publicado_fora_do_sistema:
@@ -74,9 +80,12 @@ def apply_one_solicitacao(
     dry_run: bool = False,
     apply_blocked: bool = False,
     client: CalendarClientAdapter | None = None,
+    somente_criar: bool = False,
 ) -> SyncOutcome:
     """
     Aplica uma Solicitacao ao Google Calendar (wrapper sobre upsert_one) - PR14.
+
+    `somente_criar`: só a nova tentativa automática; ver `upsert_one`.
 
     Lógica apply_blocked:
     - Se settings.GCAL_CLIENT está configurado, sempre aplica
@@ -158,6 +167,7 @@ def apply_one_solicitacao(
             dry_run=dry_run,
             no_delete=False,
             payload=payload,
+            somente_criar=somente_criar,
         )
 
         # Marcar status baseado na ação (PR14)
@@ -197,6 +207,7 @@ def upsert_one(
     no_delete: bool = False,
     payload: JsonDict | None = None,
     enable_meet: bool = False,
+    somente_criar: bool = False,
 ) -> SyncOutcome:
     """
     Sincroniza uma Solicitacao com o Google Calendar (idempotente) - PR14, PR19.
@@ -217,6 +228,10 @@ def upsert_one(
         no_delete: Se True, não deleta eventos de solicitações não-aprovadas
         payload: Payload pré-calculado (opcional, default recalcula via _build_payload)
         enable_meet: Se True, adiciona conferenceData para Google Meet (RF06)
+        somente_criar: só a nova tentativa automática, que só age na 1ª publicação (sem id gravado). Ela só cria: o
+            GET do `asv2{id}` que falha levanta; o que acha o evento (qualquer status) e o insert que volta 409 levantam
+            `CriacaoNaoFeita`, em vez do ADOPT, que traria de volta o evento apagado ou apagaria a edição feita no
+            Google. Só o insert que cria de verdade conta.
 
     Returns:
         SyncOutcome com ação executada
@@ -331,8 +346,14 @@ def upsert_one(
             try:
                 existing = client.get(calendar_id, deterministic_eid)
             except Exception as e:
+                if somente_criar:
+                    raise  # sem saber se o evento existe, a nova tentativa não cria às cegas
                 if error_msg is None:
                     error_msg = f"Erro ao buscar evento determinístico: {str(e)}"
+            if somente_criar and existing is not None:
+                # O `asv2{id}` já existe, apagado ou não: criado pela 1ª publicação (a resposta se perdeu) e depois
+                # apagado ou editado no Google, ou tirado pelo próprio sistema antes. A nova tentativa não decide.
+                raise CriacaoNaoFeita(f"Solicitação #{s.id}: o evento já existe no Google; nada foi escrito.")
 
         if existing is None or not s.external_event_id:
             # Publicar (CREATE, ou ADOPT do `asv2{id}` que o GET achou, mesmo cancelado: o DELETE do Google é
@@ -366,6 +387,9 @@ def upsert_one(
                             operation_name=f"GCal INSERT #{s.id}",
                         ),
                     )
+                    if created is None and somente_criar:
+                        # 409/412: o id já existe no Google. A nova tentativa não faz o ADOPT (rodada 4 da revisão).
+                        raise CriacaoNaoFeita(f"Solicitação #{s.id}: o insert voltou 409; nada foi escrito.")
                     if created is None:
                         # 409/412 (tratado como sucesso): o id determinístico já existe no Google,
                         # talvez cancelado (o delete é soft-delete) e o GET acima falhou sem ser 404.

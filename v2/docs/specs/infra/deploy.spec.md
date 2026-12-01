@@ -1,7 +1,7 @@
 ---
 title: Deploy & Produção (spec)
 status: canonical
-last_verified: 2026-11-24
+last_verified: 2026-11-30
 verified_at_commit: 247b74c4cee914c9085019e84780acf2d4905503
 sources_of_truth:
   - v2/infra/docker-compose.prod.yml
@@ -157,8 +157,8 @@ em até 1 hora (o `visibility_timeout` do Redis) se o servidor inteiro é derrub
 o que já foi gravado; se o processo morreu entre a escrita no Google e o commit, ela escreve de novo no mesmo
 evento (sem duplicar; com `GCAL_SEND_UPDATES` diferente de `none`, o e-mail pode se repetir). Na troca de versão,
 vale para as promoções a partir de uma versão que já tem o DEF-32. Na primeira (a que o leva), o worker parado é
-o antigo, sem `acks_late`, e a tarefa em voo se perde como antes. Os limites (banco fora quando a tarefa começa,
-tentativas esgotadas, trava presa numa queda dura da VM01) e a receita para linha parada em `PENDING` estão em
+o antigo, sem `acks_late`, e a tarefa em voo se perde como antes. Os limites (banco fora além das repetições,
+cerca de 35 min desde o DEF-32 PR 2; trava presa numa queda dura da VM01) e a receita para linha parada em `PENDING` estão em
 [`gcal.spec.md`](../backend/gcal.spec.md) («Pedido de operação no Google»); as outras tarefas seguem como antes.
 **Rejeitado:** Redis grátis externo (latência por-request + rate-limit de free tier para sessão/cache/broker).
 VM03 dedicada só se **HA** virar requisito.
@@ -173,6 +173,30 @@ em `PENDING`» de [`gcal.spec.md`](../backend/gcal.spec.md) («Pedido de operaç
 [`GUIDE_GCAL.md`](../../GUIDE_GCAL.md) («Evento parado em *Publicando…*»). A regra tem exceções e um ramo para
 evento passado; não decidir por resumo. O `stop_grace_period` do worker fica como ajuste manual pendente do dono: com ele, quase toda promoção
 vira desligamento educado, em que a tarefa termina antes de o worker parar; sem ele, a tarefa interrompida pela promoção só volta depois de até 1 hora (na primeira promoção do DEF-32, não volta).
+
+**Promoção que cruza o DEF-32 PR 2** (nova tentativa com o OAuth do operador, #2051). A nova tentativa passa a
+escrever sozinha no calendário da organização, até uns 10 min depois do clique, com a conta de quem publicou, mas só
+para criar evento novo (linha sem `external_event_id` e `asv2{id}` que não existe no Google); em qualquer outro caso
+ela só marca `ERROR` e a pessoa publica pela tela. A reexecução automática do publicar por banco fora (até ~35 min)
+segue a mesma regra: nenhuma repetição automática escreve num evento que já está no Google. Com
+`invalid_grant` ela apaga a credencial e grava `GOOGLE_DISCONNECT`, como o publicar. A mensagem da nova tentativa
+enfileirada pela versão anterior (sem o operador) num worker novo marca `ERROR` ("Publicação sem operador
+identificado") e não chama o Google; na volta para uma tag anterior, a mensagem nova (com `operator_user_id`) dá
+`TypeError` no worker antigo e a linha fica em `ERROR`, sem escrita no Google. Antes de promover, além das
+contagens da fila acima: quantas linhas estão em `ERROR` com o texto do disjuntor ("O Google Agenda falhou várias
+vezes seguidas") e sem `external_event_id`, que são as que têm nova tentativa que pode escrever no Google. Depois: contar `GCAL_RETRY_SUCCESS` e
+`PUBLISH_GCAL_ERROR` com `details.operation = retry` (só contagens). Leitura em `TaskResult` com estado `STARTED`
+deixa de valer para publicar, cancelar e cancelar na agenda, que não o gravam mais.
+
+**Configuração do Google conferida no `migrate`** (system check `checar_google_agenda`, DEF-32 PR 2). O serviço
+`migrate` roda os checks do Django antes de migrar: `GCAL_AUTH_MODE` ou `GCAL_CLIENT` com valor inválido (erro de
+digitação, maiúscula, vazio), `oauth` com `google` sem as variáveis do OAuth (em produção, também sem
+`GCAL_ENCRYPTION_KEY`) e `google` com `service_account` sem credencial são erro: o `migrate` sai com falha e o web,
+o worker e o beat não sobem até o Environment da stack ser corrigido. `oauth` com `fake` é só aviso no log do
+`migrate`, e não é modo seguro: o `GCAL_CLIENT` só barra o pedido sem `apply_blocked` no Publicar e nos lotes. A
+Pré-agenda manda `apply_blocked=true` nos lotes de reaplicar e de reenviar, então eles escrevem no calendário real,
+como qualquer pedido com `apply_blocked`, o Reenviar de uma linha, Tirar do Google, Excluir e Cancelar na agenda,
+sempre com a conta de quem age. Regras em [`gcal.spec.md`](../backend/gcal.spec.md) («Modo de cliente vs modo de auth»).
 
 **Volta para uma tag anterior ao CON-08 B** (migração 0139, `cancelado_na_agenda`). A versão antiga não conhece a
 marca: a linha cancelada na agenda volta a ser publicável, reenviável, tirável do Google e editável, e qualquer

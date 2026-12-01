@@ -23,8 +23,11 @@ class CoreConfig(AppConfig):
 
         Admin registrado:
         - Registro explícito de modelos essenciais (Usuario, Projeto, Municipio, etc.)
+
+        System check: a configuração do Google Agenda (`apps.core.checks`, DEF-32 PR 2).
         """
         import apps.core.admin  # noqa: F401
+        import apps.core.checks  # noqa: F401  # pyright: ignore[reportUnusedImport]
         import apps.core.rbac_signals  # noqa: F401  # pyright: ignore[reportUnusedImport]
         import apps.core.signals  # noqa: F401  # pyright: ignore[reportUnusedImport]
         import apps.core.views_auth  # noqa: F401  # pyright: ignore[reportUnusedImport]  # receptor de user_login_failed (bloqueio de login)

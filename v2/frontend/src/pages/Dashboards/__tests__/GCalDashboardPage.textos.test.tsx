@@ -205,3 +205,30 @@ describe('GCalDashboardPage — cancelamento na agenda na linha do tempo', { tim
     expect(screen.getByText('Erro ao publicar no Google')).toBeInTheDocument();
   });
 });
+
+// DEF-32 PR 2 (ART-22 g): a nova tentativa automática (depois que o Google falhou várias vezes) tem frase própria. O
+// sucesso não diz "Publicado": a tentativa pode ter apagado o evento (deixou de estar aprovado) ou não mudado nada.
+describe('GCalDashboardPage — nova tentativa automática na linha do tempo', { timeout: 20000 }, () => {
+  test('o sucesso tem frase neutra e sai em verde', async () => {
+    getEventDetailMock.mockResolvedValue({
+      ...(await getEventDetailMock()),
+      timeline: [log({ id: 9, action: 'GCAL_RETRY_SUCCESS', details: { solicitacao_id: 7, action: 'DELETE' } })],
+    });
+    await abrirDetalhe();
+
+    const frase = screen.getByText('Nova tentativa automática concluída');
+    expect(frase.closest('li')?.querySelector('[class*="item-head-green"]')).not.toBeNull();
+    expect(screen.queryByText('Registro do Google')).not.toBeInTheDocument();
+  });
+
+  test('o erro dela não diz que alguém tentou publicar', async () => {
+    getEventDetailMock.mockResolvedValue({
+      ...(await getEventDetailMock()),
+      timeline: [log({ id: 10, action: 'PUBLISH_GCAL_ERROR', details: { solicitacao_id: 7, operation: 'retry' } })],
+    });
+    await abrirDetalhe();
+
+    expect(screen.getByText('Erro na nova tentativa automática')).toBeInTheDocument();
+    expect(screen.queryByText('Erro ao publicar no Google')).not.toBeInTheDocument();
+  });
+});

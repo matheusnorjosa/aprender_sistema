@@ -253,6 +253,19 @@ def _sincronizou(sol):
     )
 
 
+def _http_error_do_google(status_code: int, motivo: str | None = None):
+    """HttpError de verdade, com o corpo no formato do Calendar v3 (`error.errors[0].reason`)."""
+    import json
+
+    import httplib2
+    from googleapiclient.errors import HttpError
+
+    erro: dict[str, Any] = {"code": status_code, "message": "x"}
+    if motivo:
+        erro["errors"] = [{"reason": motivo, "domain": "usageLimits"}]
+    return HttpError(httplib2.Response({"status": str(status_code)}), json.dumps({"error": erro}).encode())
+
+
 def _grava_e_levanta(erro):
     """Imita o apply_one_solicitacao que falha: marca ERROR na linha e relança."""
 
@@ -264,12 +277,24 @@ def _grava_e_levanta(erro):
 
 
 _ERRO_DO_PUBLISH = "O Google Agenda falhou várias vezes seguidas."
+_ESTAVA_FORA_DO_AR = "O Google Agenda estava fora do ar. Confira o evento e publique de novo pela tela."
+_DESISTIU = "O Google Agenda seguiu falhando e o sistema parou de tentar sozinho. Publique de novo mais tarde."
+_EVENTO_MUDOU = (
+    "A nova tentativa automática não foi feita porque o evento mudou. Confira o evento e publique de novo pela tela."
+)
+_EVENTO_TERMINOU = "A nova tentativa automática não foi feita: o evento já terminou e não vai mais ao Google."
+_EVENTO_CANCELADO_NA_AGENDA = (
+    "A nova tentativa automática não foi feita: o evento foi cancelado na agenda e não vai mais ao Google."
+)
 
 
 @pytest.fixture
 def retry_solicitacao(task_solicitacao):
-    """O estado em que a nova tentativa roda: o publish caiu no breaker aberto, enfileirou a tentativa e marcou ERROR
-    (`_mark_gcal_error`), mantendo o external_event_id."""
+    """O estado em que a nova tentativa age: a 1ª publicação (sem id no Google) caiu no breaker aberto, enfileirou a
+    tentativa e marcou ERROR (`_mark_gcal_error`). Com id gravado, ela não chama o Google (recorte da rodada 3 da
+    revisão do DEF-32 PR 2; `test_com_o_evento_ja_no_google_nao_chama_o_google`)."""
+    task_solicitacao.external_event_id = None
+    task_solicitacao.save(update_fields=["external_event_id"])
     task_solicitacao.mark_gcal(status=Solicitacao.GCalStatus.ERROR, payload_hash=None, error=_ERRO_DO_PUBLISH)
     return task_solicitacao
 
@@ -354,7 +379,7 @@ class TestGcalSyncRetryTask:
         fica na fila e a linha em ERROR) → "Tirar do Google" apaga e desvincula → a tentativa roda.
 
         RED: a tentativa fazia ADOPT do evento apagado, que voltava a "confirmed" no Google, e a linha voltava a
-        PUBLISHED. Latente em produção enquanto a tentativa não tem cliente OAuth (#2051).
+        PUBLISHED. Latente em produção até a tentativa ganhar o cliente OAuth (#2051, DEF-32 PR 2).
         """
         from apps.core.services.gcal.circuit_breaker import gcal_breaker
         from apps.core.services.gcal_fake_client import FakeCalendarClient
@@ -438,19 +463,30 @@ class TestGcalSyncRetryTask:
             "error": "DoesNotExist",
         }
 
-    def test_retry_que_falha_desfaz_a_gravacao_parcial_e_registra_o_erro(self, retry_solicitacao):
-        """O except roda fora do bloco e devolve o mesmo ERROR de antes. O rollback desfaz o que o
-        apply_one_solicitacao gravou antes de levantar, e a linha fica como o publish a deixou: o except não
-        remarca, porque fora da trava a marca poderia apagar o PUBLISHED de um publish concorrente. O erro novo
-        vai para o AuditLog `PUBLISH_GCAL_ERROR` (operation `retry`), que não toca a linha.
+    def test_retry_que_falha_marca_o_proprio_erro_e_registra(self, retry_solicitacao):
+        """ART-22 (e): o except roda fora do bloco e devolve o mesmo ERROR de antes. O rollback desfaz o que o
+        apply_one_solicitacao gravou antes de levantar; depois a marca da tentativa relê a linha sob a trava e, se o
+        pedido ainda vale em ERROR, grava o erro novo em `gcal_last_error` e no `PUBLISH_GCAL_ERROR` (operation
+        `retry`).
 
-        RED: antes do ART-01 a gravação parcial ficava; antes deste ajuste a falha só ia para o log.
+        RED: o except só gravava o AuditLog, e a tela seguia com o texto do publicar.
         """
         from apps.core.tasks import queue_gcal_sync_retry
 
-        antes = _estado_gcal(retry_solicitacao)
-        with patch(_APPLY, side_effect=_grava_e_levanta(RuntimeError("Google fora do ar"))):
-            resultado = queue_gcal_sync_retry(retry_solicitacao.id)
+        pedido = _com_pedido(retry_solicitacao, gcal_status=_ERROR)
+        assert _estado_gcal(retry_solicitacao)["gcal_last_error"] == _ERRO_DO_PUBLISH
+        antes = _linha_do_google(retry_solicitacao)
+        grava_e_levanta = _grava_e_levanta(RuntimeError("Google fora do ar"))
+
+        def grava_campo_que_a_marca_nao_toca_e_levanta(s, **kwargs):
+            # A marca da tentativa regrava status e texto; o rollback é o que desfaz o resto da gravação parcial.
+            Solicitacao.objects.filter(pk=s.pk).update(meet_link="https://meet.google.com/gravacao-parcial")
+            return grava_e_levanta(s, **kwargs)
+
+        with patch(_APPLY, side_effect=grava_campo_que_a_marca_nao_toca_e_levanta):
+            resultado = queue_gcal_sync_retry(retry_solicitacao.id, pedido=pedido)
+
+        assert _linha_do_google(retry_solicitacao)["meet_link"] == antes["meet_link"]
 
         assert resultado == {
             "action": "ERROR",
@@ -459,8 +495,8 @@ class TestGcalSyncRetryTask:
             "summary": "Erro ao sincronizar: Google fora do ar",
             "error": "Google fora do ar",
         }
-        assert _estado_gcal(retry_solicitacao) == antes
-        assert antes["gcal_last_error"] == _ERRO_DO_PUBLISH
+        depois = _estado_gcal(retry_solicitacao)
+        assert (depois["gcal_status"], depois["gcal_last_error"]) == (_ERROR, "Google fora do ar")
         registro = AuditLog.objects.get(
             action=AuditLog.Action.PUBLISH_GCAL_ERROR, details__solicitacao_id=retry_solicitacao.id
         )
@@ -471,8 +507,206 @@ class TestGcalSyncRetryTask:
             "error": "Google fora do ar",
             "dry_run": False,
             "apply_blocked": False,
-            "pedido": None,  # chamada direta, sem identificador (DEF-32)
+            "pedido": pedido,
         }
+
+    def test_skip_da_nova_tentativa_regrava_o_texto_e_nao_grava_o_registro_verde(self, retry_solicitacao):
+        """O sync devolve SKIP sem gravar (aprovado, sem id, e o Google não confirmou): a linha seguiria em ERROR com
+        o texto do disjuntor, que manda tentar de novo, e a linha do tempo diria em verde que a tentativa concluiu.
+        A tentativa regrava o texto como o publicar e registra o erro dela.
+
+        RED: gravava GCAL_RETRY_SUCCESS e deixava o texto antigo."""
+        from apps.core.tasks import queue_gcal_sync_retry
+
+        sol = retry_solicitacao
+        pedido = _com_pedido(sol, gcal_status=_ERROR, external_event_id=None)
+
+        with patch(_APPLY, return_value=_pulou(sol)):
+            resultado = queue_gcal_sync_retry(sol.id, pedido=pedido)
+
+        assert resultado["action"] == "SKIP"
+        linha = _linha_do_google(sol)
+        assert (linha["gcal_status"], linha["gcal_last_error"]) == (
+            _ERROR,
+            "O Google não confirmou a publicação. Publique de novo.",
+        )
+        assert not AuditLog.objects.filter(action=AuditLog.Action.GCAL_RETRY_SUCCESS, details__solicitacao_id=sol.id)
+        assert _erros_auditados(sol).get().details["operation"] == "retry"
+
+    def test_com_o_evento_ja_no_google_nao_chama_o_google(self, settings):
+        """Recorte da rodada 3 da revisão do DEF-32 PR 2: a nova tentativa só age na 1ª publicação. Com id gravado
+        (reenviar, reaplicar, atualização), o evento já está no Google, e escrever nele sozinho, minutos depois, é o que
+        três rodadas de revisão acharam com defeito (evento apagado ou rebaixado na espera, conta sem acesso, cópia
+        Google→sistema). A tentativa marca ERROR, sem chamar o Google e sem o registro verde.
+
+        RED: a tentativa lia e atualizava o evento no Google."""
+        from apps.core.tasks import queue_gcal_sync_retry
+
+        settings.GCAL_AUTH_MODE = "oauth"
+        google = _google_do_operador()
+        sol = _evento_futuro()
+        eid = f"asv2{sol.id}"
+        google.insert("primary", eid, {"summary": "Evento no Google"})
+        pedido = _com_pedido(sol, gcal_status=_ERROR, external_event_id=eid, gcal_last_error=_ERRO_DO_PUBLISH)
+
+        with (
+            patch(_CLIENTE_DO_OPERADOR, return_value=(google, "primary")),
+            patch.object(google, "get", wraps=google.get) as leu,
+            patch.object(google, "insert", wraps=google.insert) as inseriu,
+            patch.object(google, "update", wraps=google.update) as atualizou,
+            patch.object(google, "delete", wraps=google.delete) as apagou,
+        ):
+            resultado = queue_gcal_sync_retry(sol.id, operator_user_id=UsuarioFactory().pk, pedido=pedido)
+
+        for chamada in (leu, inseriu, atualizou, apagou):
+            chamada.assert_not_called()
+        assert resultado["action"] == "ERROR"
+        linha = _linha_do_google(sol)
+        assert (linha["gcal_status"], linha["external_event_id"], linha["gcal_last_error"]) == (
+            _ERROR,
+            eid,
+            "O Google Agenda estava fora do ar. Confira o evento e publique de novo pela tela.",
+        )
+        assert _erros_auditados(sol).get().details["operation"] == "retry"
+        assert not AuditLog.objects.filter(action=AuditLog.Action.GCAL_RETRY_SUCCESS, details__solicitacao_id=sol.id)
+
+    @pytest.mark.parametrize(
+        "erro",
+        [
+            pytest.param(lambda: _http_error_do_google(503), id="503"),
+            pytest.param(lambda: _http_error_do_google(429), id="429"),
+            pytest.param(lambda: _http_error_do_google(403, "rateLimitExceeded"), id="403-cota-curta"),
+            pytest.param(lambda: TimeoutError("timed out"), id="timeout"),
+            pytest.param(lambda: ConnectionResetError("reset"), id="queda-de-conexao"),
+        ],
+    )
+    @pytest.mark.parametrize("repeticoes", [0, 10], ids=["pede_nova_execucao", "na_ultima_desiste"])
+    def test_falha_passageira_do_google_no_corpo_repete_como_o_disjuntor(self, retry_solicitacao, erro, repeticoes):
+        """Rodada 2 da revisão: o disjuntor vive na memória de cada processo do worker. A tentativa que cai num processo
+        com o disjuntor fechado chama o Google, que segue fora, e recebe o erro cru (503, timeout), não o
+        CircuitBreakerError. O que o disjuntor conta como falha do Google repete no mesmo limite; na última, desiste
+        com registro.
+
+        RED: encerrava na 1ª execução, com o texto cru do erro na tela."""
+        from celery.exceptions import Retry
+
+        nova_tentativa = _tarefa("nova_tentativa")
+        sol = retry_solicitacao
+        pedido = _com_pedido(sol, gcal_status=_ERROR, gcal_last_error=_ERRO_DO_PUBLISH)
+        resultado = None
+
+        nova_tentativa.push_request(retries=repeticoes)
+        try:
+            with (
+                patch(_APPLY, side_effect=erro()),
+                patch.object(nova_tentativa, "retry", side_effect=Retry()) as nova_execucao,
+            ):
+                try:
+                    resultado = nova_tentativa.run(sol.id, pedido=pedido)
+                except Retry:
+                    pass
+        finally:
+            nova_tentativa.pop_request()
+
+        linha = _linha_do_google(sol)
+        if repeticoes == 0:
+            nova_execucao.assert_called_once()
+            assert nova_execucao.call_args.kwargs["countdown"] == 60
+            assert linha["gcal_last_error"] == _ERRO_DO_PUBLISH
+        else:
+            nova_execucao.assert_not_called()
+            assert resultado is not None and resultado["action"] == "ERROR"
+            assert linha["gcal_last_error"] == _DESISTIU
+
+    def test_limite_de_uso_do_google_no_corpo_encerra_sem_prometer_minutos(self, retry_solicitacao):
+        """O limite de uso (cota diária) só volta em horas: repetir por 11 min só gasta cota. Encerra na hora, com o
+        texto do limite de uso."""
+        from celery.exceptions import Retry
+
+        nova_tentativa = _tarefa("nova_tentativa")
+        sol = retry_solicitacao
+        pedido = _com_pedido(sol, gcal_status=_ERROR)
+
+        with (
+            patch(_APPLY, side_effect=_http_error_do_google(403, "dailyLimitExceeded")),
+            patch.object(nova_tentativa, "retry", side_effect=Retry()) as nova_execucao,
+        ):
+            resultado = nova_tentativa(sol.id, pedido=pedido)
+
+        nova_execucao.assert_not_called()
+        assert resultado["action"] == "ERROR"
+        assert _linha_do_google(sol)["gcal_last_error"] == (
+            "O Google Agenda atingiu o limite de uso; tente de novo mais tarde ou amanhã."
+        )
+
+    def test_falha_da_nova_tentativa_nao_marca_linha_de_outro_pedido(self, retry_solicitacao):
+        """Outro pedido (um "Tirar do Google" que também falhou, por exemplo) commita entre o rollback da tentativa e a
+        marca do erro: logo antes do FOR UPDATE da marca, a mesma conexão troca o identificador. A marca relê sob a
+        trava e não grava por cima do pedido mais novo."""
+        from apps.core.tasks import queue_gcal_sync_retry
+
+        sol = retry_solicitacao
+        pedido = _com_pedido(sol, gcal_status=_ERROR)
+        mais_novo = uuid4().hex
+        travas = []
+
+        def outro_pedido_antes_da_trava_da_marca(execute, sql, params, many, context):
+            if _travou_a_solicitacao([{"sql": sql}]):
+                travas.append(sql)
+                if len(travas) == 2:  # a 1ª é a da tentativa; a 2ª, a da marca
+                    Solicitacao.objects.filter(pk=sol.pk).update(gcal_pedido=mais_novo)
+            return execute(sql, params, many, context)
+
+        with (
+            connection.execute_wrapper(outro_pedido_antes_da_trava_da_marca),
+            patch(_APPLY, side_effect=RuntimeError("Google fora do ar")),
+        ):
+            resultado = queue_gcal_sync_retry(sol.id, pedido=pedido)
+
+        assert resultado["action"] == "ERROR"
+        assert len(travas) == 2
+        linha = _linha_do_google(sol)
+        assert (linha["gcal_pedido"], linha["gcal_last_error"]) == (mais_novo, _ERRO_DO_PUBLISH)
+        assert not AuditLog.objects.filter(
+            action=AuditLog.Action.PUBLISH_GCAL_ERROR, details__solicitacao_id=sol.id
+        ).exists()
+
+    @pytest.mark.parametrize("onde", ["disjuntor_ainda_em_pausa", "disjuntor_abre_de_novo"])
+    def test_nova_tentativa_que_desiste_marca_e_registra(self, retry_solicitacao, onde):
+        """ART-22 (f): na última repetição a tentativa não pede outra e não some em silêncio: marca ERROR com o texto
+        da desistência e grava `PUBLISH_GCAL_ERROR` (operation `retry`), sob a mesma guarda do pedido.
+
+        RED: o `self.retry` da 11ª execução levantava (MaxRetriesExceeded, ou o próprio erro do disjuntor), sem
+        registro e sem mexer na linha."""
+        from apps.core.services.gcal.circuit_breaker import CircuitBreakerError, gcal_breaker
+
+        nova_tentativa = _tarefa("nova_tentativa")
+        sol = retry_solicitacao
+        pedido = _com_pedido(sol, gcal_status=_ERROR)
+
+        # `run`, e não a chamada: a chamada empilha um pedido novo, com zero repetições.
+        nova_tentativa.push_request(retries=nova_tentativa.max_retries)
+        try:
+            with (
+                patch(
+                    "apps.core.services.gcal.circuit_breaker.bloqueado_agora",
+                    return_value=onde == "disjuntor_ainda_em_pausa",
+                ),
+                patch(_APPLY, side_effect=CircuitBreakerError(gcal_breaker)),
+                patch.object(nova_tentativa, "retry", side_effect=AssertionError("pediu outra repetição")),
+            ):
+                resultado = nova_tentativa.run(sol.id, pedido=pedido)
+        finally:
+            nova_tentativa.pop_request()
+
+        assert resultado["action"] == "ERROR"
+        linha = _linha_do_google(sol)
+        assert (linha["gcal_status"], linha["gcal_last_error"]) == (
+            _ERROR,
+            _DESISTIU,
+        )
+        registro = AuditLog.objects.get(action=AuditLog.Action.PUBLISH_GCAL_ERROR, details__solicitacao_id=sol.id)
+        assert (registro.details["operation"], registro.details["pedido"]) == ("retry", pedido)
 
     def test_retry_que_falha_sem_conseguir_registrar_devolve_o_erro(self, retry_solicitacao, caplog):
         """Se o registro da falha também falha (banco fora do ar), a task devolve o ERROR de sempre em vez de
@@ -585,6 +819,8 @@ class TestTravaDuraAChamadaAoGoogle:
             resposta = SyncOutcome(action="DELETE", solicitation_id=sol.id, external_event_id=None, summary="")
             chamar = partial(task_cancel_solicitacao_from_gcal, sol.id)
         else:
+            sol.external_event_id = None  # a nova tentativa só age na 1ª publicação
+            sol.save(update_fields=["external_event_id"])
             sol.mark_gcal(status=Solicitacao.GCalStatus.ERROR, payload_hash=None, error=_ERRO_DO_PUBLISH)
             alvo = _APPLY
             resposta = _sincronizou(sol)
@@ -640,16 +876,25 @@ def _estado_em_que_age(tarefa: str) -> str:
     return _ERROR if tarefa == "nova_tentativa" else _PENDING
 
 
+def _pedido_em_que_age(sol, tarefa: str) -> str:
+    """O pedido no estado em que a tarefa age. A nova tentativa só age na 1ª publicação, sem id no Google (recorte da
+    rodada 3 da revisão do DEF-32 PR 2)."""
+    extra = {"external_event_id": None} if tarefa == "nova_tentativa" else {}
+    return _com_pedido(sol, gcal_status=_estado_em_que_age(tarefa), **extra)
+
+
 def _tarefa(nome: str) -> Any:
     from apps.core.tasks import (
         queue_gcal_sync_retry,
         task_cancel_solicitacao_from_gcal,
+        task_cancelar_na_agenda,
         task_publish_solicitacao_to_gcal,
     )
 
     tarefas = {
         "publicar": task_publish_solicitacao_to_gcal,
         "cancelar": task_cancel_solicitacao_from_gcal,
+        "cancelar_na_agenda": task_cancelar_na_agenda,
         "nova_tentativa": queue_gcal_sync_retry,
     }
     return tarefas[nome]
@@ -733,7 +978,7 @@ class TestGuardaDoPedido:
     @_TRES_TAREFAS
     def test_mesmo_pedido_no_estado_em_que_age_segue(self, task_solicitacao, tarefa):
         sol = task_solicitacao
-        pedido = _com_pedido(sol, gcal_status=_estado_em_que_age(tarefa))
+        pedido = _pedido_em_que_age(sol, tarefa)
 
         with (
             patch(_APPLY, return_value=_sincronizou(sol)) as aplicar,
@@ -921,6 +1166,28 @@ class TestMarcaDeErroSobTrava:
         assert (linha["gcal_status"], linha["gcal_pedido"]) == (_PENDING, mais_novo)
         assert not _erros_auditados(sol).exists()
 
+    @pytest.mark.parametrize("gcal_status", ["PUBLISHED", "NONE", "PENDING"])
+    def test_marca_da_nova_tentativa_so_grava_sobre_erro(self, task_solicitacao, gcal_status):
+        """A nova tentativa só age sobre ERROR, também na mensagem sem identificador (`pedido` None), em que a guarda
+        de publicar e cancelar não confere o estado. Sem isso, a marca dela apagaria o PUBLISHED de outra operação."""
+        sol = task_solicitacao  # sem pedido
+        Solicitacao.objects.filter(pk=sol.pk).update(gcal_status=gcal_status)
+        antes = _linha_do_google(sol)
+
+        self._marcar(sol, operation="retry", estado=_ERROR)
+
+        assert _linha_do_google(sol) == antes
+        assert not _erros_auditados(sol).exists()
+
+    def test_marca_da_nova_tentativa_grava_sobre_o_erro_do_mesmo_pedido(self, task_solicitacao):
+        sol = task_solicitacao
+        pedido = _com_pedido(sol, gcal_status=_ERROR, gcal_last_error=_ERRO_DO_PUBLISH)
+
+        self._marcar(sol, pedido=pedido, operation="retry", estado=_ERROR)
+
+        assert _linha_do_google(sol)["gcal_last_error"] == "O Google recusou."
+        assert _erros_auditados(sol).get().details["operation"] == "retry"
+
     def test_previa_segue_sem_gravar(self, task_solicitacao):
         from apps.core.tasks import _mark_gcal_error  # pyright: ignore[reportPrivateUsage]
 
@@ -970,7 +1237,11 @@ class TestMarcaDeErroSobTrava:
         self, task_solicitacao, settings, tarefa, operador
     ):
         """As saídas cedo do modo OAuth (sem operador, operador que não existe, sem credencial Google) marcam
-        ERROR antes da trava da tarefa. Com o pedido superado, não mudam a linha."""
+        ERROR antes da trava da tarefa. Com o pedido superado, não mudam a linha.
+
+        Desde o DEF-32 PR 2 o pedido superado nem chega a montar o cliente (TestGuardaAntesDoClienteOAuth). Aqui o
+        pedido mais novo chega depois dessa guarda (trocada para dizer que o antigo ainda valia): é a marca que
+        segura."""
         settings.GCAL_AUTH_MODE = "oauth"
         sol = task_solicitacao
         _com_pedido(sol)  # o pedido mais novo
@@ -978,7 +1249,8 @@ class TestMarcaDeErroSobTrava:
         operadores = {"sem_credencial": UsuarioFactory().pk, "ausente": None, "inexistente": 999_999_999}
         operator_user_id = operadores[operador]
 
-        resultado = _rodar(tarefa, sol.id, operator_user_id=operator_user_id, pedido=uuid4().hex)
+        with patch("apps.core.tasks._pedido_superado", return_value=None):
+            resultado = _rodar(tarefa, sol.id, operator_user_id=operator_user_id, pedido=uuid4().hex)
 
         assert resultado["action"] == "ERROR"
         assert _linha_do_google(sol) == antes
@@ -1021,7 +1293,7 @@ def _pedir(sol, operacao: str) -> str:
         return pedir_operacao_gcal(sol.id, operacao)
 
 
-def _publicar_com_o_disjuntor_aberto(sol, pedido: str):
+def _publicar_com_o_disjuntor_aberto(sol, pedido: str, **kwargs):
     """Roda o publicar com o disjuntor aberto. Devolve (resultado, mock do `apply_async` da nova tentativa)."""
     from apps.core.services.gcal.circuit_breaker import gcal_breaker
     from apps.core.tasks import queue_gcal_sync_retry
@@ -1029,7 +1301,7 @@ def _publicar_com_o_disjuntor_aberto(sol, pedido: str):
     gcal_breaker.open()
     try:
         with patch.object(queue_gcal_sync_retry, "apply_async") as enfileirou:
-            resultado = _rodar("publicar", sol.id, pedido=pedido)
+            resultado = _rodar("publicar", sol.id, pedido=pedido, **kwargs)
     finally:
         gcal_breaker.close()
     return resultado, enfileirou
@@ -1069,7 +1341,9 @@ class TestErroDoPublicarENovaTentativa:
         assert resultado["action"] == "ERROR"
         assert visto == {"gcal_status": _ERROR}
         enfileirou.assert_called_once_with(
-            (sol.id,), kwargs={"dry_run": False, "apply_blocked": False, "pedido": pedido}, countdown=60
+            (sol.id,),
+            kwargs={"dry_run": False, "apply_blocked": False, "operator_user_id": None, "pedido": pedido},
+            countdown=60,
         )
 
     def test_fila_fora_ao_enfileirar_a_nova_tentativa_nao_impede_a_marca_de_erro(self, task_solicitacao, caplog):
@@ -1150,36 +1424,519 @@ class TestErroDoPublicarENovaTentativa:
         assert _linha_do_google(sol) == antes
 
 
-_PUBLICAR_E_CANCELAR = pytest.mark.parametrize("tarefa", ["publicar", "cancelar"])
+_CLIENTE_DO_OPERADOR = "apps.core.services.gcal_client_factory.get_oauth_client_for_user"
+_SEM_OPERADOR = "Publicação sem operador identificado. Publique de novo pela tela."
+
+
+def _google_do_operador():
+    """O Google falso no papel do cliente OAuth do operador (o publicar lê `credential.google_email`)."""
+    from types import SimpleNamespace
+
+    from apps.core.services.gcal_fake_client import FakeCalendarClient
+
+    google = FakeCalendarClient()
+    google.credential = SimpleNamespace(google_email="operadora@example.invalid")
+    return google
+
+
+class TestNovaTentativaOAuth:
+    """#2051 (DEF-32 PR 2): no modo OAuth, o de produção, a nova tentativa usa a conta Google de quem pediu a
+    publicação, como o publicar, e monta o cliente fora da transação. Antes ela não recebia o operador e caía na
+    service account, que não existe em produção: toda tentativa falhava."""
+
+    def test_usa_o_cliente_do_operador(self, settings):
+        """De ponta a ponta, com o Google falso: "Publicar" cai no disjuntor aberto e enfileira a tentativa com o
+        operador; o disjuntor fecha e a tentativa publica com o cliente dele, sem chamar a service account.
+
+        RED: a tentativa não aceitava o operador (TypeError)."""
+        settings.GCAL_AUTH_MODE = "oauth"
+        google = _google_do_operador()
+        operador = UsuarioFactory()
+        sol = _evento_futuro()
+
+        with (
+            patch(_CLIENTE_DO_OPERADOR, return_value=(google, "primary")) as cliente_do_operador,
+            patch(_FABRICA_DO_CLIENTE) as service_account,
+        ):
+            resultado, enfileirou = _publicar_com_o_disjuntor_aberto(
+                sol, _pedir(sol, "publicar"), operator_user_id=operador.pk
+            )
+            assert resultado["action"] == "ERROR"
+            resultado = _rodar_a_nova_tentativa(enfileirou)
+
+        assert resultado["action"] == "CREATE"
+        assert enfileirou.call_args.kwargs["kwargs"]["operator_user_id"] == operador.pk
+        service_account.assert_not_called()
+        assert [c.args for c in cliente_do_operador.call_args_list] == [(operador,), (operador,)]
+        assert google.get("primary", f"asv2{sol.id}")["status"] == "confirmed"
+        assert _linha_do_google(sol)["gcal_status"] == "PUBLISHED"
+        sucesso = AuditLog.objects.get(action=AuditLog.Action.GCAL_RETRY_SUCCESS, details__solicitacao_id=sol.id)
+        assert sucesso.usuario == operador
+
+    def test_monta_o_cliente_fora_da_transacao(self, task_solicitacao, settings):
+        """Montar o cliente pode renovar o token; com `invalid_grant`, a renovação apaga a credencial e grava o
+        GOOGLE_DISCONNECT antes de levantar (M12-10). Dentro do atomic da tarefa, o rollback desfaria as duas."""
+        from apps.core.tasks import queue_gcal_sync_retry
+
+        settings.GCAL_AUTH_MODE = "oauth"
+        sol = task_solicitacao
+        pedido = _com_pedido(sol, gcal_status=_ERROR, external_event_id=None)
+        visto = {}
+
+        def montar(_operador):
+            visto["blocos"] = list(connection.atomic_blocks)
+            return _google_do_operador(), "primary"
+
+        fora = list(connection.atomic_blocks)
+        with patch(_CLIENTE_DO_OPERADOR, side_effect=montar), patch(_APPLY, return_value=_sincronizou(sol)) as aplicar:
+            resultado = queue_gcal_sync_retry(sol.id, operator_user_id=UsuarioFactory().pk, pedido=pedido)
+
+        assert resultado["error"] is None
+        assert "blocos" in visto, "a tentativa não montou o cliente do operador"
+        assert len(visto["blocos"]) == len(fora) and all(
+            a is b for a, b in zip(visto["blocos"], fora)
+        ), "o cliente foi montado dentro de uma transação aberta pela tentativa"
+        assert aplicar.call_args.kwargs["client"] is not None
+
+    def test_sem_credencial_marca_erro_de_reconexao(self, task_solicitacao, settings):
+        """Operador sem conta Google conectada (ou com o acesso revogado): a tela pede para reconectar (#2046), sem
+        chamar o Google nem a service account."""
+        from apps.core.tasks import _MSG_CREDENCIAL_GOOGLE, queue_gcal_sync_retry
+
+        settings.GCAL_AUTH_MODE = "oauth"
+        sol = task_solicitacao
+        pedido = _com_pedido(sol, gcal_status=_ERROR, gcal_last_error=_ERRO_DO_PUBLISH)
+        operador = UsuarioFactory()  # sem GoogleOAuthCredential
+
+        with patch(_APPLY) as aplicar, patch(_FABRICA_DO_CLIENTE) as service_account:
+            resultado = queue_gcal_sync_retry(sol.id, operator_user_id=operador.pk, pedido=pedido)
+
+        aplicar.assert_not_called()
+        service_account.assert_not_called()
+        assert resultado["action"] == "ERROR"
+        linha = _linha_do_google(sol)
+        assert (linha["gcal_status"], linha["gcal_last_error"]) == (_ERROR, _MSG_CREDENCIAL_GOOGLE)
+        registro = _erros_auditados(sol).get()
+        assert (registro.details["operation"], registro.details["pedido"]) == ("retry", pedido)
+        assert registro.usuario == operador
+
+    def test_mensagem_antiga_sem_operador_nao_cai_na_service_account(self, task_solicitacao, settings):
+        """Mensagem enfileirada antes desta mudança, sem o operador: marca ERROR e não publica.
+
+        RED: a tentativa chamava o sync sem cliente, que caía na service account ("Service Account credentials not
+        found" em produção)."""
+        from apps.core.tasks import queue_gcal_sync_retry
+
+        settings.GCAL_AUTH_MODE = "oauth"
+        sol = task_solicitacao
+        pedido = _com_pedido(sol, gcal_status=_ERROR, gcal_last_error=_ERRO_DO_PUBLISH)
+
+        with patch(_APPLY) as aplicar, patch(_FABRICA_DO_CLIENTE) as service_account:
+            resultado = queue_gcal_sync_retry(sol.id, pedido=pedido)
+
+        aplicar.assert_not_called()
+        service_account.assert_not_called()
+        assert resultado["action"] == "ERROR"
+        linha = _linha_do_google(sol)
+        assert (linha["gcal_status"], linha["gcal_last_error"]) == (_ERROR, _SEM_OPERADOR)
+        assert _erros_auditados(sol).get().details["operation"] == "retry"
+
+    @pytest.mark.parametrize(
+        "mudanca, texto",
+        [
+            ("edicao_que_rebaixa", _EVENTO_MUDOU),
+            ("evento_ja_terminou", _EVENTO_TERMINOU),
+            ("cancelado_na_agenda", _EVENTO_CANCELADO_NA_AGENDA),
+        ],
+    )
+    def test_nao_apaga_do_google_o_evento_que_deixou_de_poder_ser_reenviado(self, settings, mudanca, texto):
+        """Revisão do PR 2: evento aprovado no Google; o "Reenviar" cai no disjuntor (ERROR, tentativa na fila com o
+        operador); na espera, a edição devolve o evento para aprovação. A tentativa achava o pedido e o ERROR e
+        mandava o DELETE com a conta do operador: o evento sumia da agenda sem ninguém pedir. Sob a trava ela exige o
+        que a entrada exigiu (aprovado e `motivo_nao_publicavel(reenvio=True)` vazio) e não chama o Google. O texto
+        segue a causa: só manda publicar de novo quando a tela aceita (rodada 2 da revisão).
+
+        RED: `client.delete` era chamado."""
+        from apps.core.tasks import queue_gcal_sync_retry
+
+        settings.GCAL_AUTH_MODE = "oauth"
+        google = _google_do_operador()
+        sol = _evento_futuro()
+        eid = f"asv2{sol.id}"
+        google.insert("primary", eid, {"summary": "Evento no Google"})
+        pedido = _com_pedido(sol, gcal_status=_ERROR, external_event_id=eid, gcal_last_error=_ERRO_DO_PUBLISH)
+        if mudanca == "edicao_que_rebaixa":
+            Solicitacao.objects.filter(pk=sol.pk).update(status="pendente")
+        elif mudanca == "evento_ja_terminou":
+            Solicitacao.objects.filter(pk=sol.pk).update(
+                inicio=timezone.now() - timedelta(hours=3), fim=timezone.now() - timedelta(hours=1)
+            )
+        else:
+            Solicitacao.objects.filter(pk=sol.pk).update(cancelado_na_agenda=True)
+
+        with (
+            patch(_CLIENTE_DO_OPERADOR, return_value=(google, "primary")),
+            patch.object(google, "delete", wraps=google.delete) as apagou,
+            patch.object(google, "update", wraps=google.update) as atualizou,
+        ):
+            resultado = queue_gcal_sync_retry(sol.id, operator_user_id=UsuarioFactory().pk, pedido=pedido)
+
+        apagou.assert_not_called()
+        atualizou.assert_not_called()
+        assert google.get("primary", eid)["status"] == "confirmed"
+        assert resultado["action"] == "ERROR"
+        linha = _linha_do_google(sol)
+        assert (linha["gcal_status"], linha["external_event_id"]) == (_ERROR, eid)
+        assert linha["gcal_last_error"] == texto
+        assert _erros_auditados(sol).get().details["operation"] == "retry"
+        assert not AuditLog.objects.filter(action=AuditLog.Action.GCAL_RETRY_SUCCESS, details__solicitacao_id=sol.id)
+
+    def _rodar_so_criar(self, settings, google, sol, pedido, repeticoes=0):
+        """Roda a nova tentativa OAuth com o Google falso dado; devolve (resultado, mock do `retry`)."""
+        from celery.exceptions import Retry
+
+        settings.GCAL_AUTH_MODE = "oauth"
+        nova_tentativa = _tarefa("nova_tentativa")
+        resultado = None
+        nova_tentativa.push_request(retries=repeticoes)
+        try:
+            with (
+                patch(_CLIENTE_DO_OPERADOR, return_value=(google, "primary")),
+                patch.object(nova_tentativa, "retry", side_effect=Retry()) as nova_execucao,
+            ):
+                try:
+                    resultado = nova_tentativa.run(sol.id, operator_user_id=UsuarioFactory().pk, pedido=pedido)
+                except Retry:
+                    pass
+        finally:
+            nova_tentativa.pop_request()
+        return resultado, nova_execucao
+
+    @pytest.mark.parametrize("status_no_google", ["cancelled", "confirmed"])
+    def test_evento_que_ja_existe_no_google_nao_e_escrito(self, settings, status_no_google):
+        """Rodada 4 da revisão do DEF-32 PR 2: a nova tentativa só cria. O `asv2{id}` que o GET acha, apagado
+        (`cancelled`) ou não, pode ter sido criado pela 1ª publicação (a resposta se perdeu) e depois apagado ou
+        editado no Google, ou tirado pelo próprio sistema antes. Nenhum desses casos se decide sozinho: ela não escreve
+        e devolve para a pessoa.
+
+        RED: o ADOPT mandava o UPDATE (cancelled voltava a confirmed; a edição feita no Google se perdia)."""
+        google = _google_do_operador()
+        sol = _evento_futuro()
+        eid = f"asv2{sol.id}"
+        google.insert("primary", eid, {"summary": "Editado no Google"})
+        if status_no_google == "cancelled":
+            google.delete("primary", eid)
+        pedido = _com_pedido(sol, gcal_status=_ERROR, gcal_last_error=_ERRO_DO_PUBLISH)
+
+        with (
+            patch.object(google, "update", wraps=google.update) as atualizou,
+            patch.object(google, "insert", wraps=google.insert) as inseriu,
+        ):
+            resultado, _ = self._rodar_so_criar(settings, google, sol, pedido)
+
+        atualizou.assert_not_called()
+        inseriu.assert_not_called()
+        assert google.get("primary", eid)["status"] == status_no_google
+        assert google.get("primary", eid)["summary"] == "Editado no Google"
+        assert resultado is not None and resultado["action"] == "ERROR"
+        linha = _linha_do_google(sol)
+        assert (linha["gcal_status"], linha["external_event_id"], linha["gcal_last_error"]) == (
+            _ERROR,
+            None,
+            _ESTAVA_FORA_DO_AR,
+        )
+        assert not AuditLog.objects.filter(action=AuditLog.Action.GCAL_RETRY_SUCCESS, details__solicitacao_id=sol.id)
+
+    def test_insert_que_volta_409_nao_vira_adopt(self, settings):
+        """O GET não acha o evento, mas o insert volta 409 (o id já existe: o GET falhou antes, ou a conta não o via).
+        O `_executar_uma_vez` devolve None e o publicar faria ADOPT com o UPDATE. A nova tentativa não: devolve para a
+        pessoa.
+
+        RED: o `update` era chamado."""
+        google = _google_do_operador()
+        sol = _evento_futuro()
+        pedido = _com_pedido(sol, gcal_status=_ERROR, gcal_last_error=_ERRO_DO_PUBLISH)
+
+        with (
+            patch.object(google, "insert", side_effect=_http_error_do_google(409)),
+            patch.object(google, "update", wraps=google.update) as atualizou,
+        ):
+            resultado, _ = self._rodar_so_criar(settings, google, sol, pedido)
+
+        atualizou.assert_not_called()
+        assert resultado is not None and resultado["action"] == "ERROR"
+        assert _linha_do_google(sol)["gcal_last_error"] == _ESTAVA_FORA_DO_AR
+        assert not AuditLog.objects.filter(action=AuditLog.Action.GCAL_RETRY_SUCCESS, details__solicitacao_id=sol.id)
+
+    def test_get_que_falha_nao_segue_para_o_insert(self, settings):
+        """O GET do `asv2{id}` que levanta (503) sobe: a falha é passageira e a tentativa repete, sem o insert que
+        poderia voltar 409 e virar ADOPT de um evento apagado.
+
+        RED: o erro do GET era engolido, o insert voltava 409 e o UPDATE trazia o evento de volta."""
+        google = _google_do_operador()
+        sol = _evento_futuro()
+        pedido = _com_pedido(sol, gcal_status=_ERROR, gcal_last_error=_ERRO_DO_PUBLISH)
+
+        with (
+            patch.object(google, "get", side_effect=_http_error_do_google(503)),
+            patch.object(google, "insert", side_effect=_http_error_do_google(409)) as inseriu,
+            patch.object(google, "update", wraps=google.update) as atualizou,
+        ):
+            _, nova_execucao = self._rodar_so_criar(settings, google, sol, pedido)
+
+        inseriu.assert_not_called()
+        atualizou.assert_not_called()
+        nova_execucao.assert_called_once()
+        assert _linha_do_google(sol)["gcal_last_error"] == _ERRO_DO_PUBLISH
+
+    def test_evento_que_o_get_nao_acha_e_criado(self, settings):
+        """O caso que a nova tentativa resolve sozinha: o evento não existe, o insert cria, e só aí vale o registro
+        verde."""
+        google = _google_do_operador()
+        sol = _evento_futuro()
+        pedido = _com_pedido(sol, gcal_status=_ERROR, gcal_last_error=_ERRO_DO_PUBLISH)
+
+        resultado, _ = self._rodar_so_criar(settings, google, sol, pedido)
+
+        assert resultado is not None and resultado["action"] == "CREATE"
+        assert google.get("primary", f"asv2{sol.id}")["status"] == "confirmed"
+        assert _linha_do_google(sol)["gcal_status"] == "PUBLISHED"
+        sucesso = AuditLog.objects.get(action=AuditLog.Action.GCAL_RETRY_SUCCESS, details__solicitacao_id=sol.id)
+        assert sucesso.details["action"] == "CREATE"
+
+    @pytest.mark.parametrize("repeticoes", [0, 10], ids=["pede_nova_execucao", "na_ultima_desiste"])
+    def test_falha_passageira_ao_renovar_o_token_repete_como_o_disjuntor(self, task_solicitacao, settings, repeticoes):
+        """Revisão do PR 2: na queda em que a tentativa existe para esperar, o token do operador (1 h) pode vencer, e a
+        renovação falha pela rede ou com 5xx (`FalhaPassageiraAoRenovarToken`, do token_manager). Isso é passageiro: a
+        tentativa pede nova execução, no mesmo limite, e na última desiste com registro.
+
+        RED: a tentativa encerrava na 1ª execução, com o texto cru do erro de rede na tela."""
+        from apps.core.services.oauth.token_manager import FalhaPassageiraAoRenovarToken
+
+        resultado, nova_execucao, linha, sol = self._renovar_e_rodar(
+            task_solicitacao, settings, repeticoes, FalhaPassageiraAoRenovarToken("oauth2.googleapis.com fora do ar")
+        )
+
+        if repeticoes == 0:
+            nova_execucao.assert_called_once()
+            assert nova_execucao.call_args.kwargs["countdown"] == 60
+            assert linha["gcal_last_error"] == _ERRO_DO_PUBLISH
+            assert not _erros_auditados(sol).exists()
+        else:
+            nova_execucao.assert_not_called()
+            assert resultado is not None and resultado["action"] == "ERROR"
+            assert linha["gcal_last_error"] == _DESISTIU
+            assert _erros_auditados(sol).get().details["operation"] == "retry"
+
+    def test_erro_de_configuracao_ao_renovar_o_token_encerra_na_hora(self, task_solicitacao, settings):
+        """Rodada 2 da revisão: o 401 `invalid_client` (segredo do OAuth trocado, cliente desativado) não passa com o
+        tempo. A tentativa encerra na hora, sem culpar o Google.
+
+        RED: repetia por ~11 min e terminava dizendo que o Google seguiu falhando."""
+        resultado, nova_execucao, linha, sol = self._renovar_e_rodar(
+            task_solicitacao,
+            settings,
+            0,
+            Exception("Falha ao atualizar token Google: 401 Client Error: Unauthorized (invalid_client)"),
+        )
+
+        nova_execucao.assert_not_called()
+        assert resultado is not None and resultado["action"] == "ERROR"
+        assert linha["gcal_last_error"] == "Não foi possível renovar o acesso ao Google. Avise o suporte."
+        assert _erros_auditados(sol).get().details["operation"] == "retry"
+
+    def _renovar_e_rodar(self, sol, settings, repeticoes, erro):
+        """Roda a nova tentativa OAuth com o token do operador vencido e a renovação levantando `erro`."""
+        from celery.exceptions import Retry
+
+        from apps.core.models import GoogleOAuthCredential
+        from apps.core.services.google_oauth import _encrypt_token
+
+        settings.GCAL_AUTH_MODE = "oauth"
+        pedido = _com_pedido(sol, gcal_status=_ERROR, gcal_last_error=_ERRO_DO_PUBLISH)
+        operador = UsuarioFactory()
+        GoogleOAuthCredential.objects.create(
+            user=operador,
+            google_email="operadora@example.invalid",
+            access_token_encrypted=_encrypt_token("vencido"),
+            refresh_token_encrypted=_encrypt_token("refresh"),
+            token_expiry=timezone.now() - timedelta(minutes=5),
+        )
+        nova_tentativa = _tarefa("nova_tentativa")
+        resultado = None
+
+        nova_tentativa.push_request(retries=repeticoes)
+        try:
+            with (
+                patch("apps.core.services.google_oauth.refresh_access_token_safe", side_effect=erro),
+                patch(_APPLY) as aplicar,
+                patch.object(nova_tentativa, "retry", side_effect=Retry()) as nova_execucao,
+            ):
+                try:
+                    resultado = nova_tentativa.run(sol.id, operator_user_id=operador.pk, pedido=pedido)
+                except Retry:
+                    pass
+        finally:
+            nova_tentativa.pop_request()
+
+        aplicar.assert_not_called()
+        return resultado, nova_execucao, _linha_do_google(sol), sol
+
+
+def test_publicar_com_falha_passageira_ao_renovar_o_token_tem_texto_proprio(task_solicitacao, settings):
+    """Rodada 2 da revisão: no Publicar com o token do operador vencido, a renovação falha pela rede ou com 5xx (fora
+    do disjuntor). A tela mostrava o erro cru ("HTTPSConnectionPool(host='oauth2.googleapis.com'..."). Agora tem
+    texto próprio, que manda publicar de novo.
+
+    RED: `gcal_last_error` era o `str(e)` do erro de rede."""
+    from apps.core.models import GoogleOAuthCredential
+    from apps.core.services.google_oauth import _encrypt_token
+    from apps.core.services.oauth.token_manager import FalhaPassageiraAoRenovarToken
+
+    settings.GCAL_AUTH_MODE = "oauth"
+    sol = task_solicitacao
+    pedido = _com_pedido(sol)
+    operador = UsuarioFactory()
+    GoogleOAuthCredential.objects.create(
+        user=operador,
+        google_email="operadora@example.invalid",
+        access_token_encrypted=_encrypt_token("vencido"),
+        refresh_token_encrypted=_encrypt_token("refresh"),
+        token_expiry=timezone.now() - timedelta(minutes=5),
+    )
+
+    with (
+        patch(
+            "apps.core.services.google_oauth.refresh_access_token_safe",
+            side_effect=FalhaPassageiraAoRenovarToken("HTTPSConnectionPool(host='oauth2.googleapis.com')"),
+        ),
+        patch(_APPLY) as aplicar,
+    ):
+        resultado = _rodar("publicar", sol.id, operator_user_id=operador.pk, pedido=pedido)
+
+    aplicar.assert_not_called()
+    assert resultado["action"] == "ERROR"
+    assert _linha_do_google(sol)["gcal_last_error"] == (
+        "Não foi possível falar com o Google para renovar o acesso. Publique de novo daqui a pouco."
+    )
+
+
+# As três tarefas que as entradas enfileiram com o pedido; a nova tentativa fica de fora.
+_TAREFAS_DAS_ENTRADAS = pytest.mark.parametrize("tarefa", ["publicar", "cancelar", "cancelar_na_agenda"])
+_MARCAR = "apps.core.services.gcal_sync_service.marcar_cancelado_no_google"
+
+
+class TestGuardaAntesDoClienteOAuth:
+    """TD-N1 (DEF-32 PR 2): no modo OAuth, a guarda do pedido roda também antes de montar o cliente do operador, que
+    pode renovar o token (chamada ao Google, credencial gravada, `GOOGLE_REFRESH_TOKEN`). Pedido superado e mensagem
+    entregue de novo depois de concluída devolvem SKIP sem montar o cliente. A leitura é sob trava, como a do corpo
+    (a tarefa que chega antes do commit da entrada espera; ver test_gcal_pedido_de_operacao)."""
+
+    @pytest.mark.parametrize("situacao", ["superado", "ja_concluido"])
+    @pytest.mark.parametrize("tarefa", ["publicar", "cancelar", "cancelar_na_agenda", "nova_tentativa"])
+    def test_pedido_superado_nao_monta_o_cliente_oauth(self, task_solicitacao, settings, tarefa, situacao):
+        """RED: o cliente era montado antes da trava e da guarda."""
+        settings.GCAL_AUTH_MODE = "oauth"
+        settings.CON08_CANCELAR_NA_AGENDA = True
+        sol = task_solicitacao
+        if situacao == "superado":
+            _com_pedido(sol, gcal_status=_estado_em_que_age(tarefa))  # o pedido mais novo
+            pedido = uuid4().hex  # a mensagem do pedido antigo
+        else:
+            pedido = _com_pedido(sol, gcal_status="PUBLISHED")  # a mesma mensagem, depois de concluída
+        antes = _linha_do_google(sol)
+
+        with (
+            patch(_CLIENTE_DO_OPERADOR) as cliente_do_operador,
+            patch(_APPLY) as aplicar,
+            patch(_CANCEL) as cancelar,
+            patch(_MARCAR) as marcar,
+        ):
+            resultado = _rodar(tarefa, sol.id, operator_user_id=UsuarioFactory().pk, pedido=pedido)
+
+        cliente_do_operador.assert_not_called()
+        aplicar.assert_not_called()
+        cancelar.assert_not_called()
+        marcar.assert_not_called()
+        assert resultado["action"] == "SKIP"
+        assert _linha_do_google(sol) == antes
+        assert not AuditLog.objects.filter(details__solicitacao_id=sol.id).exists()
+
+    @pytest.mark.parametrize("tarefa", ["publicar", "cancelar", "cancelar_na_agenda", "nova_tentativa"])
+    def test_guarda_antes_do_cliente_trava_a_linha(self, task_solicitacao, settings, tarefa):
+        """A guarda antes do cliente lê a linha com FOR UPDATE: sem a trava, a tarefa que chega antes do commit da
+        entrada veria a linha sem o pedido e daria SKIP."""
+        settings.GCAL_AUTH_MODE = "oauth"
+        settings.CON08_CANCELAR_NA_AGENDA = True
+        sol = task_solicitacao
+        pedido = _pedido_em_que_age(sol, tarefa)
+        travou_antes_do_cliente = {}
+
+        def montar(_operador):
+            travou_antes_do_cliente["sim"] = _travou_a_solicitacao(consultas.captured_queries)
+            return _google_do_operador(), "primary"
+
+        with (
+            CaptureQueriesContext(connection) as consultas,
+            patch(_CLIENTE_DO_OPERADOR, side_effect=montar),
+            patch(_APPLY, return_value=_sincronizou(sol)),
+            patch(_CANCEL, return_value=_apagou(sol)),
+            patch(_MARCAR, return_value=_marcou(sol)),
+        ):
+            resultado = _rodar(tarefa, sol.id, operator_user_id=UsuarioFactory().pk, pedido=pedido)
+
+        assert resultado["error"] is None
+        assert travou_antes_do_cliente == {"sim": True}
+
+
+def _marcou(sol):
+    from apps.core.services.gcal.sync import SyncOutcome
+
+    return SyncOutcome(action="UPDATE", solicitation_id=sol.id, external_event_id=sol.external_event_id, summary="")
 
 
 class TestFalhaDeBancoPedeNovaExecucao:
     """DEF-32: OperationalError ou InterfaceError que escapa da tarefa (na prática, a marca de ERROR que falha) faz
-    o Celery rodar a tarefa de novo (180 s depois, até 3 vezes), e a nova execução passa pela guarda do pedido.
-    Os testes trocam o `retry` e chamam a tarefa direto: não cobrem a entrega com o banco fora, que o Celery
-    confirma sem rodar (a gravação de STARTED falha antes do corpo da tarefa) e deixa a linha em PENDING (limite
-    em gcal.spec.md)."""
+    o Celery rodar a tarefa de novo, e a nova execução passa pela guarda do pedido. DEF-32 PR 2: as esperas crescem
+    (60, 120, 240, 480, 600 e 600 s, cerca de 35 min) e a tarefa não grava STARTED, que falhava antes do corpo com o
+    banco fora e fazia o Celery confirmar a mensagem sem rodar a tarefa (CO-1 da revisão do PR 1). Os testes trocam
+    o `retry`: o pedido de nova execução aparece sem um worker de verdade."""
 
-    @_PUBLICAR_E_CANCELAR
+    @_TAREFAS_DAS_ENTRADAS
     def test_tarefa_repete_em_falha_de_conexao_com_o_banco(self, tarefa):
         from django.db import InterfaceError, OperationalError
 
         assert {OperationalError, InterfaceError} <= set(getattr(_tarefa(tarefa), "autoretry_for", ()))
 
-    @_PUBLICAR_E_CANCELAR
-    def test_conexao_que_cai_ao_gravar_o_erro_pede_nova_execucao(self, task_solicitacao, tarefa):
+    @_TAREFAS_DAS_ENTRADAS
+    def test_tarefas_com_pedido_nao_gravam_started_e_repetem_com_espera_crescente(self, tarefa):
+        """O ajuste por tarefa vence o `CELERY_TASK_TRACK_STARTED` global, que segue ligado para as outras."""
+        tarefa_ = _tarefa(tarefa)
+
+        assert tarefa_.track_started is False
+        assert (tarefa_.retry_backoff, tarefa_.retry_backoff_max, tarefa_.retry_jitter, tarefa_.max_retries) == (
+            60,
+            600,
+            False,
+            6,
+        )
+
+    @_TAREFAS_DAS_ENTRADAS
+    def test_conexao_que_cai_ao_gravar_o_erro_pede_nova_execucao(self, task_solicitacao, settings, tarefa):
         """O Google falha e, na hora de marcar ERROR, o banco está fora: a tarefa pede nova execução ao Celery
-        com o erro do banco (aqui o `retry` é trocado para o pedido aparecer sem um worker de verdade)."""
+        com o erro do banco."""
         from django.db import OperationalError
 
         from celery.exceptions import Retry
 
+        settings.CON08_CANCELAR_NA_AGENDA = True
         sol = task_solicitacao
         pedido = _com_pedido(sol)
 
         with (
             patch(_APPLY, side_effect=RuntimeError("Google fora do ar")),
             patch(_CANCEL, side_effect=RuntimeError("Google fora do ar")),
+            patch(_MARCAR, side_effect=RuntimeError("Google fora do ar")),
             patch.object(Solicitacao, "mark_gcal", side_effect=OperationalError("conexão com o banco caiu")),
             patch.object(_tarefa(tarefa), "retry", side_effect=Retry()) as nova_execucao,
             pytest.raises(Retry),
@@ -1188,6 +1945,146 @@ class TestFalhaDeBancoPedeNovaExecucao:
 
         nova_execucao.assert_called_once()
         assert isinstance(nova_execucao.call_args.kwargs["exc"], OperationalError)
+
+    @pytest.mark.parametrize("repeticoes, espera", [(0, 60), (1, 120), (2, 240), (3, 480), (4, 600), (5, 600)])
+    def test_espera_entre_as_execucoes_cresce_ate_dez_minutos(self, task_solicitacao, repeticoes, espera):
+        """Sem sorteio: a 1ª nova execução vem 60 s depois, e a espera dobra até o teto de 600 s."""
+        from django.db import OperationalError
+
+        from celery.exceptions import Retry
+
+        tarefa_ = _tarefa("publicar")
+        sol = task_solicitacao
+        pedido = _com_pedido(sol)
+
+        tarefa_.push_request(retries=repeticoes)  # `run`, e não a chamada, para a tarefa ver as repetições
+        try:
+            with (
+                patch(_APPLY, side_effect=RuntimeError("Google fora do ar")),
+                patch.object(Solicitacao, "mark_gcal", side_effect=OperationalError("conexão com o banco caiu")),
+                patch.object(tarefa_, "retry", side_effect=Retry()) as nova_execucao,
+                pytest.raises(Retry),
+            ):
+                tarefa_.run(sol.id, pedido=pedido)
+        finally:
+            tarefa_.pop_request()
+
+        assert nova_execucao.call_args.kwargs["countdown"] == espera
+
+    def test_reexecucao_do_publicar_nao_ressuscita_o_evento_apagado(self, settings):
+        """Rodada 5 da revisão do DEF-32 PR 2: a 1ª execução cria o evento no Google, mas o commit falha
+        (OperationalError) e a marca de ERROR também; o Celery reexecuta. Entre as execuções alguém apaga o evento no
+        Google. A reexecução achava o `asv2{id}` cancelado e fazia o ADOPT (UPDATE com status confirmed). Agora ela
+        segue a regra da nova tentativa: só cria; o que já existe volta para a pessoa.
+
+        RED: o `update` era chamado e o evento voltava a `confirmed`."""
+        from django.db import OperationalError
+
+        from celery.exceptions import Retry
+
+        from apps.core.services.gcal_fake_client import FakeCalendarClient
+
+        settings.GCAL_AUTH_MODE = "service_account"
+        fake = FakeCalendarClient()
+        sol = _evento_futuro()
+        eid = f"asv2{sol.id}"
+        pedido = _pedir(sol, "publicar")
+        publicar = _tarefa("publicar")
+        marca_original = Solicitacao.mark_gcal
+        registro_original = AuditLog.objects.create
+
+        def marca_falha_no_erro(s, *args, **kwargs):
+            if kwargs.get("status") == _ERROR:
+                raise OperationalError("conexão com o banco caiu")
+            return marca_original(s, *args, **kwargs)
+
+        def commit_falha(*args, **kwargs):
+            if kwargs.get("action") == AuditLog.Action.PUBLISH_GCAL:
+                raise OperationalError("conexão com o banco caiu")
+            return registro_original(*args, **kwargs)
+
+        with patch(_FABRICA_DO_CLIENTE, return_value=(fake, "primary")):
+            with (
+                patch.object(Solicitacao, "mark_gcal", autospec=True, side_effect=marca_falha_no_erro),
+                patch.object(AuditLog.objects, "create", side_effect=commit_falha),
+                patch.object(publicar, "retry", side_effect=Retry()),
+                pytest.raises(Retry),
+            ):
+                _rodar("publicar", sol.id, pedido=pedido)
+            assert fake.get("primary", eid)["status"] == "confirmed", "a 1ª execução criou o evento"
+            assert _linha_do_google(sol)["external_event_id"] is None, "o commit falhou"
+            fake.delete("primary", eid)  # apagado no Google entre as execuções
+
+            publicar.push_request(retries=1)
+            try:
+                with patch.object(fake, "update", wraps=fake.update) as atualizou:
+                    resultado = publicar.run(sol.id, pedido=pedido)
+            finally:
+                publicar.pop_request()
+
+        atualizou.assert_not_called()
+        assert fake.get("primary", eid)["status"] == "cancelled"
+        assert resultado["action"] == "ERROR"
+        linha = _linha_do_google(sol)
+        assert (linha["gcal_status"], linha["gcal_last_error"]) == (_ERROR, _ESTAVA_FORA_DO_AR)
+
+    def test_reexecucao_do_publicar_com_o_evento_ja_no_google_nao_chama_o_google(self, task_solicitacao):
+        """Na reexecução, a linha com id (reenviar, reaplicar) já está no Google: nada de UPDATE sozinho, minutos
+        depois; marca ERROR e devolve para a pessoa."""
+        sol = task_solicitacao  # tem external_event_id
+        pedido = _com_pedido(sol)
+        publicar = _tarefa("publicar")
+
+        publicar.push_request(retries=1)
+        try:
+            with patch(_APPLY) as aplicar:
+                resultado = publicar.run(sol.id, pedido=pedido)
+        finally:
+            publicar.pop_request()
+
+        aplicar.assert_not_called()
+        assert resultado["action"] == "ERROR"
+        linha = _linha_do_google(sol)
+        assert (linha["gcal_status"], linha["external_event_id"], linha["gcal_last_error"]) == (
+            _ERROR,
+            sol.external_event_id,
+            _ESTAVA_FORA_DO_AR,
+        )
+        assert _erros_auditados(sol).get().details["operation"] == "publish"
+
+    @_TAREFAS_DAS_ENTRADAS
+    def test_banco_fora_quando_a_mensagem_chega_nao_impede_a_tarefa_de_rodar(self, task_solicitacao, settings, tarefa):
+        """Com o tracer de verdade do worker e o resultado no banco fora do ar só na gravação de STARTED.
+
+        RED: a gravação de STARTED vinha antes do corpo da tarefa; falhando, o Celery confirmava a mensagem sem rodar
+        a tarefa (o `autoretry_for` só envolve o corpo), e a linha ficava em PENDING."""
+        from django.db import OperationalError
+
+        from celery import states
+        from celery.app.trace import build_tracer  # pyright: ignore[reportMissingImports]
+
+        settings.CON08_CANCELAR_NA_AGENDA = True
+        sol = task_solicitacao
+        pedido = _com_pedido(sol)
+        tarefa_ = _tarefa(tarefa)
+
+        def gravar_resultado(_task_id, _result, state, *_args, **_kwargs):
+            if state == states.STARTED:
+                raise OperationalError("banco fora do ar")
+
+        tracer = build_tracer(tarefa_.name, tarefa_, eager=False, propagate=False, app=tarefa_.app)
+        with (
+            patch.object(tarefa_.backend, "store_result", side_effect=gravar_resultado),
+            patch(_APPLY, return_value=_sincronizou(sol)) as aplicar,
+            patch(_CANCEL, return_value=_apagou(sol)) as cancelar,
+            patch(_MARCAR, return_value=_marcou(sol)) as marcar,
+        ):
+            tracer("id-da-mensagem", (sol.id,), {"pedido": pedido}, {"delivery_info": {}})
+
+        chamou_o_google = {"publicar": aplicar, "cancelar": cancelar, "cancelar_na_agenda": marcar}[tarefa]
+        chamou_o_google.assert_called_once()
+        desfecho = {"publicar": "PUBLISH_GCAL", "cancelar": "CANCEL_GCAL", "cancelar_na_agenda": "CANCELAR_NA_AGENDA"}
+        assert AuditLog.objects.filter(action=desfecho[tarefa], details__pedido=pedido).exists()
 
 
 def _pulou(sol):
@@ -1337,7 +2234,7 @@ class TestDesfechoRegistraOPedido:
     )
     def test_desfecho_leva_o_pedido(self, task_solicitacao, tarefa, google_falha, acao):
         sol = task_solicitacao
-        pedido = _com_pedido(sol, gcal_status=_estado_em_que_age(tarefa))
+        pedido = _pedido_em_que_age(sol, tarefa)
         if google_falha:
             aplicar = cancelar = {"side_effect": RuntimeError("Google fora do ar")}
         else:
@@ -1374,7 +2271,7 @@ def test_limite_brando_global_abaixo_do_duro():
     assert app.conf.task_soft_time_limit == brando
 
 
-@_PUBLICAR_E_CANCELAR
+@_TAREFAS_DAS_ENTRADAS
 def test_publicar_e_cancelar_voltam_a_fila_se_o_processo_morre(tarefa):
     """DEF-32 (ISS-1970): a mensagem só é confirmada depois que a tarefa termina (`acks_late`), e o processo do
     worker que morre no meio a devolve à fila na hora (`reject_on_worker_lost`). A segunda entrega passa pela

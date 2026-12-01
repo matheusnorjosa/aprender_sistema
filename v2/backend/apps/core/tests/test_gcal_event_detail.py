@@ -196,6 +196,30 @@ class TestEventDetail:
 
         assert response.status_code == http_status.HTTP_403_FORBIDDEN
 
+    def test_timeline_inclui_a_nova_tentativa(self, usuario_controle, solicitacao_aprovada):
+        """DEF-32 PR 2 (ART-22 g): o sucesso da nova tentativa automática aparece na linha do tempo, como o erro dela
+        (PUBLISH_GCAL_ERROR com operation=retry) já aparecia."""
+        for acao, details in [
+            ("PUBLISH_GCAL_ERROR", {"operation": "retry"}),
+            ("GCAL_RETRY_SUCCESS", {"action": "UPDATE", "retry_attempt": 2}),
+        ]:
+            AuditLog.objects.create(
+                usuario=None,
+                action=acao,
+                model_name="Solicitacao",
+                details={"solicitacao_id": solicitacao_aprovada.id, **details},
+            )
+        client = APIClient()
+        client.force_authenticate(user=usuario_controle)
+
+        response = client.get(f"/api/gcal/dashboard/events/{solicitacao_aprovada.id}/detail/")
+
+        assert response.status_code == http_status.HTTP_200_OK
+        assert {item["action"] for item in response.json()["timeline"]} == {
+            "PUBLISH_GCAL_ERROR",
+            "GCAL_RETRY_SUCCESS",
+        }
+
     def test_timeline_ordering_desc(self, usuario_controle, solicitacao_aprovada):
         """
         Caso 4: Timeline deve retornar logs ordenados por created_at DESC

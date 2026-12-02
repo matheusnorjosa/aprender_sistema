@@ -77,6 +77,12 @@ import { AcessoContext, montarAcesso } from '../../../contexts/AcessoContext';
 import SetoresPage from '../SetoresPage';
 
 const MOTIVO = 'ajuste pedido pela coordenação';
+
+/** Cola o motivo de uma vez: digitar letra a letra redesenha o modal a cada tecla e estourava o tempo na CI. */
+async function colar(user: ReturnType<typeof userEvent.setup>, campo: HTMLElement, texto: string): Promise<void> {
+  await user.click(campo);
+  await user.paste(texto);
+}
 const METRICAS = { codename: 'view_map_metrics', label: 'Ver métricas do mapa' };
 const TIRA_METRICAS = { funcao_id: 4, nome: 'Formador', ganha: [], perde: ['view_map_metrics'] };
 
@@ -154,7 +160,7 @@ describe('SetoresPage: o superusuário edita as funções', { timeout: 30000 }, 
     expect(within(status).getByText(/sistema inteiro/)).toBeInTheDocument();
     expect(salvar).toBeDisabled(); // falta o motivo
 
-    await user.type(within(painel).getByLabelText('Motivo'), MOTIVO);
+    await colar(user, within(painel).getByLabelText('Motivo'), MOTIVO);
     expect(salvar).toBeEnabled();
 
     await user.click(caixa(painel, 'Gerente', /^Ver métricas do mapa/));
@@ -197,7 +203,7 @@ describe('SetoresPage: o superusuário edita as funções', { timeout: 30000 }, 
     await user.click(caixa(painel, 'Formador', /^Ver métricas do mapa/));
     await user.click(within(painel).getByRole('button', { name: 'Ver quem ganha e quem perde' }));
     await within(painel).findByText('Ana Lima');
-    await user.type(within(painel).getByLabelText('Motivo'), MOTIVO);
+    await colar(user, within(painel).getByLabelText('Motivo'), MOTIVO);
     const salvar = within(painel).getByRole('button', { name: 'Salvar' });
     await user.click(salvar);
 
@@ -263,7 +269,7 @@ describe('SetoresPage: o superusuário edita as funções', { timeout: 30000 }, 
     await user.click(caixa(painel, 'Formador', /^Ver métricas do mapa/));
     await user.click(within(painel).getByRole('button', { name: 'Ver quem ganha e quem perde' }));
     await within(painel).findByText('Ana Lima');
-    await user.type(within(painel).getByLabelText('Motivo'), MOTIVO);
+    await colar(user, within(painel).getByLabelText('Motivo'), MOTIVO);
 
     within(painel).getByRole('button', { name: 'Salvar' }).focus();
     await user.keyboard('{Enter}');
@@ -298,7 +304,7 @@ describe('SetoresPage: o superusuário edita as funções', { timeout: 30000 }, 
     // A10: na janela, só voltar para a versão atual (desfaz o que mudou por fora; não cria versão nova).
     expect(within(lista).getAllByRole('button', { name: /Voltar para a versão/ })).toHaveLength(1);
     await user.click(within(lista).getByRole('button', { name: 'Voltar para a versão 3' }));
-    await user.type(await within(painel).findByLabelText('Motivo'), MOTIVO);
+    await colar(user, await within(painel).findByLabelText('Motivo'), MOTIVO);
     await user.click(within(painel).getByRole('button', { name: 'Salvar' }));
     await waitFor(() =>
       expect(salvarFuncoesDoSetor).toHaveBeenCalledWith(27, {
@@ -324,7 +330,7 @@ describe('SetoresPage: o superusuário edita as funções', { timeout: 30000 }, 
     await user.click(within(painel).getByRole('button', { name: 'Ver o histórico' }));
     const lista = await within(painel).findByRole('list', { name: 'Versões' });
     await user.click(within(lista).getByRole('button', { name: 'Voltar para a versão 3' }));
-    await user.type(within(painel).getByLabelText('Motivo'), MOTIVO);
+    await colar(user, within(painel).getByLabelText('Motivo'), MOTIVO);
     await user.click(within(painel).getByRole('button', { name: 'Salvar' }));
 
     await waitFor(() => expect(getFuncoesDoSetor).toHaveBeenCalledTimes(2));
@@ -369,7 +375,7 @@ describe('SetoresPage: o superusuário edita as funções', { timeout: 30000 }, 
     const ver = within(painel).getByRole('button', { name: 'Ver quem ganha e quem perde' });
     await user.click(ver);
     await within(painel).findByText('Ana Lima');
-    await user.type(within(painel).getByLabelText('Motivo'), MOTIVO);
+    await colar(user, within(painel).getByLabelText('Motivo'), MOTIVO);
     const salvar = within(painel).getByRole('button', { name: 'Salvar' });
     expect(salvar).toBeEnabled();
     vi.mocked(previaDasFuncoes).mockRejectedValueOnce(
@@ -405,7 +411,7 @@ describe('SetoresPage: o superusuário edita as funções', { timeout: 30000 }, 
     await waitFor(() => expect(within(painel).getByRole('status')).toHaveTextContent(/versão 2/));
     // A prévia aparece lá em cima: o foco vai para ela, senão quem está no fim do histórico não vê nem ouve nada.
     expect(within(painel).getByRole('status').contains(document.activeElement)).toBe(true);
-    await user.type(within(painel).getByLabelText('Motivo'), MOTIVO);
+    await colar(user, within(painel).getByLabelText('Motivo'), MOTIVO);
     await user.click(within(painel).getByRole('button', { name: 'Salvar' }));
     await waitFor(() =>
       expect(salvarFuncoesDoSetor).toHaveBeenCalledWith(27, {
@@ -428,7 +434,7 @@ describe('SetoresPage: o superusuário edita as funções', { timeout: 30000 }, 
     await user.click(caixa(painel, 'Formador', /^Ver métricas do mapa/));
     await user.click(within(painel).getByRole('button', { name: 'Ver quem ganha e quem perde' }));
     await within(painel).findByText('Ana Lima');
-    await user.type(within(painel).getByLabelText('Motivo'), MOTIVO);
+    await colar(user, within(painel).getByLabelText('Motivo'), MOTIVO);
     await user.click(within(painel).getByRole('button', { name: 'Salvar' }));
 
     const alerta = await within(painel).findByRole('alert');
@@ -442,7 +448,7 @@ describe('SetoresPage: o superusuário edita as funções', { timeout: 30000 }, 
     await user.click(caixa(painel, 'Gerente', /^Ver métricas do mapa/));
     await user.click(within(painel).getByRole('button', { name: 'Ver quem ganha e quem perde' }));
     await within(painel).findByText('Ana Lima');
-    await user.type(within(painel).getByLabelText('Motivo'), MOTIVO);
+    await colar(user, within(painel).getByLabelText('Motivo'), MOTIVO);
     await user.click(within(painel).getByRole('button', { name: 'Salvar' }));
     await waitFor(() =>
       expect(salvarFuncoesDoSetor).toHaveBeenLastCalledWith(27, expect.objectContaining({ versao_esperada: 4 })),
@@ -481,7 +487,7 @@ describe('SetoresPage: o superusuário edita as funções', { timeout: 30000 }, 
     await user.click(caixa(painel, 'Formador', /^Ver métricas do mapa/));
     await user.click(within(painel).getByRole('button', { name: 'Ver quem ganha e quem perde' }));
     await within(painel).findByText('Ana Lima');
-    await user.type(within(painel).getByLabelText('Motivo'), MOTIVO);
+    await colar(user, within(painel).getByLabelText('Motivo'), MOTIVO);
     await user.click(within(painel).getByRole('button', { name: 'Salvar' }));
 
     await user.click(await within(painel).findByRole('button', { name: 'Recarregar as funções' }));
@@ -505,7 +511,7 @@ describe('SetoresPage: o superusuário edita as funções', { timeout: 30000 }, 
       await user.click(caixa(painel, 'Formador', /^Ver métricas do mapa/));
       await user.click(within(painel).getByRole('button', { name: 'Ver quem ganha e quem perde' }));
       await within(painel).findByText('Ana Lima');
-      await user.type(within(painel).getByLabelText('Motivo'), MOTIVO);
+      await colar(user, within(painel).getByLabelText('Motivo'), MOTIVO);
       await user.click(within(painel).getByRole('button', { name: 'Salvar' }));
       await within(painel).findByRole('button', { name: 'Recarregar as funções' });
 

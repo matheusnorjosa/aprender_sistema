@@ -111,6 +111,10 @@ class DATCompraSerializer(serializers.ModelSerializer["DATCompra"]):
                 f"O produto '{produto}' pertence ao projeto '{produto.projeto}', "
                 f"que não é o projeto da compra ('{projeto}') nem da mesma coleção."
             )
+        # DEF-02: sem o lado do kit a compra conta 0 códigos. Obrigatório ao criar e sem apagar
+        # o de quem já tem; a compra antiga sem lado continua editável (mesmo critério da tela).
+        if not eff("tipo") and (instance is None or instance.tipo):
+            errors["tipo"] = "Informe se o kit é de aluno ou de professor."
 
         if errors:
             raise serializers.ValidationError(errors)

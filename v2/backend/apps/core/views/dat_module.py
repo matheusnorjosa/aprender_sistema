@@ -33,6 +33,7 @@ from django_filters import rest_framework as filters
 from django_filters.rest_framework import DjangoFilterBackend
 
 from apps.core.models import (
+    AuditLog,
     DATAcao,
     DATArea,
     DATCadastro,
@@ -419,11 +420,28 @@ class DATCompraViewSet(LockOnWriteMixin, viewsets.ModelViewSet):
             recompute_registros(c.municipio_id, c.projeto_id)
 
     def perform_update(self, serializer: Any) -> None:
-        """Set updated_by e recalcula nr_codigos (par novo e, se mudou, o antigo)."""
+        """Set updated_by e recalcula nr_codigos (par novo e, se mudou, o antigo).
+
+        DEF-02: o lado do kit (`tipo`) muda o nr_codigos; a troca fica no AuditLog (de/para).
+        """
         with transaction.atomic():
             old_pair = (serializer.instance.municipio_id, serializer.instance.projeto_id)
+            old_tipo = serializer.instance.tipo
             serializer.save(updated_by=self.request.user)
             c = serializer.instance
+            if c.tipo != old_tipo:
+                AuditLog.objects.create(
+                    usuario=self.request.user,
+                    action=AuditLog.Action.UPDATE,
+                    model_name="DATCompra",
+                    details={
+                        "dat_compra_id": c.id,
+                        "origem": "tela_compras",
+                        "campo": "tipo",
+                        "de": old_tipo,
+                        "para": c.tipo,
+                    },
+                )
             recompute_registros(c.municipio_id, c.projeto_id)
             if (c.municipio_id, c.projeto_id) != old_pair:
                 recompute_registros(*old_pair)

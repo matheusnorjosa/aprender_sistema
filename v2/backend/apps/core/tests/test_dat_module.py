@@ -586,6 +586,7 @@ class DATCompraAPITests(DATModuleAPITestCase):
             "municipio": self.municipio.id,
             "projeto": self.projeto.id,
             "descricao_produto": "Kit Pedagógico",
+            "tipo": "Professor",
             "quantidade": 100,
             "valor_unitario": "50.00",
             "ano_uso": 2025,

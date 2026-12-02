@@ -62,6 +62,9 @@ const { Title, Text } = Typography;
 // TYPE DEFINITIONS
 // ============================================================
 
+// DEF-02: o lado do kit (DATCompra.tipo). Sem ele a compra conta 0 códigos.
+type LadoDoKit = 'Aluno' | 'Professor';
+
 interface CompraRecord {
   id: number;
   projeto: number;
@@ -73,6 +76,7 @@ interface CompraRecord {
   codigo_produto: string | null;
   descricao_produto?: string | null;
   tipo_compra?: string | null;
+  tipo?: LadoDoKit | null;
   uf?: string;
   municipio_uf?: string;
   municipio: number;
@@ -90,6 +94,7 @@ interface CompraFormValues {
   produto?: number | null;
   descricao_produto?: string | null;
   tipo_compra?: string | null;
+  tipo?: LadoDoKit | null;
   uf?: string;
   municipio: number;
   quantidade: number;
@@ -175,6 +180,11 @@ const TIPO_COMPRA_OPTIONS = [
   { label: 'Compra adicional 3', value: 'adicional_3', color: 'magenta' },
 ];
 
+const LADO_DO_KIT_OPTIONS: { label: string; value: LadoDoKit }[] = [
+  { label: 'Aluno', value: 'Aluno' },
+  { label: 'Professor', value: 'Professor' },
+];
+
 // Ano de uso options (dinâmico: ano atual ± 1)
 const currentYear = new Date().getFullYear();
 const ANO_OPTIONS = [currentYear - 1, currentYear, currentYear + 1].map(
@@ -233,6 +243,8 @@ export default function ComprasPage(): JSX.Element {
   // (a compra importada não tem, e exigir obrigava a inventar dado para mudar outro campo).
   const exigeTipo = !editingCompra || Boolean(editingCompra.tipo_compra);
   const exigeAno = !editingCompra || editingCompra.ano_uso != null;
+  // DEF-02: mesmo critério para o lado do kit (o servidor recusa criar sem ele e apagá-lo).
+  const exigeLado = !editingCompra || Boolean(editingCompra.tipo);
 
   const {
     data: compras,
@@ -501,6 +513,13 @@ export default function ComprasPage(): JSX.Element {
       key: 'tipo_compra',
       responsive: VISIVEL_A_PARTIR.detalhe,
       render: (tipo: string | null) => renderTipoCompraTag(tipo),
+    },
+    {
+      title: 'Kit de',
+      dataIndex: 'tipo',
+      key: 'tipo',
+      responsive: VISIVEL_A_PARTIR.detalhe,
+      render: (lado: LadoDoKit | null | undefined) => lado ?? 'Não informado',
     },
     {
       title: 'Status',
@@ -857,9 +876,19 @@ export default function ComprasPage(): JSX.Element {
             <Row gutter={16}>
               {/* #1637: codigo_produto saiu do form — e derivado do Produto (read-only,
                   exposto pelo serializer via produto.codigo). A tabela ja mostra "Cod:". */}
-              <Col xs={24}>
+              <Col xs={24} sm={16}>
                 <Form.Item name="descricao_produto" label="Descrição">
                   <Input placeholder="Descrição adicional..." />
+                </Form.Item>
+              </Col>
+              <Col xs={24} sm={8}>
+                {/* DEF-02: sem o lado a compra conta 0 códigos. Sem allowClear: obrigatório não se limpa. */}
+                <Form.Item
+                  name="tipo"
+                  label="Kit de"
+                  rules={[{ required: exigeLado, message: 'Selecione se o kit é de aluno ou de professor' }]}
+                >
+                  <Select placeholder={exigeLado ? 'Selecione...' : 'Não informado'} options={LADO_DO_KIT_OPTIONS} />
                 </Form.Item>
               </Col>
             </Row>

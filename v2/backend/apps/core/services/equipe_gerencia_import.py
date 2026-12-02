@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Any
 
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 
 import pandas as pd
@@ -42,6 +42,7 @@ from apps.core.imports.row_errors import registrar_erro_import
 from apps.core.models import EquipeGerencia, Gerencia, Usuario
 from apps.core.pii import redact_cpf, redact_login_identifier
 from apps.core.rbac.helpers import GERENCIA_APROVADORA_NOME
+from apps.core.services.funcoes_setor import funcao_da_poder_administrativo, funcoes_com_poder_administrativo
 from apps.core.services.rbac_pacotes import PACOTE, PAPEIS_COM_PACOTE, PERFIL_PERMITIDO
 from apps.core.services.resolvers import resolve_user_by_email, resolve_user_by_name
 from apps.core.validators import is_valid_cpf
@@ -348,12 +349,16 @@ def vinculo_exige_superusuario(gerencia: Gerencia, papel: str) -> bool:
     (PADRAO, APROVACAO) nao trava ninguem. O perfil vale pelo nome reservado mesmo antes de gravado
     (`_perfil_da_trava`), e na SPE todo papel trava (`_PERFIS_SEM_IMPORT`). Os importadores nunca criam
     nem reativam esse vinculo; quem concede e o superusuario.
+
+    LIB-64 PR 3 (D3 como dado, decisao A3 de 02/12/2026): tambem a funcao do papel nesta gerencia com poder
+    administrativo (`funcao_da_poder_administrativo`), mesmo em gerencia comum. So aperta.
     """
     perfil = _perfil_da_trava(gerencia)
     return (
         is_vinculo_aprovador(gerencia, papel)
         or perfil in _PERFIS_SEM_IMPORT
         or (papel in PAPEIS_COM_PACOTE and bool(PACOTE.get(perfil)))
+        or funcao_da_poder_administrativo(gerencia, papel)
     )
 
 
@@ -368,22 +373,71 @@ def gerencia_reservada(gerencia: Gerencia) -> bool:
 
 def gerencia_so_do_superusuario(gerencia: Gerencia) -> bool:
     """True se ativar, desativar ou excluir a gerência é só do superusuário (LIB-64 PR 2, decisões do dono de
-    30/11 e 01/12/2026): as reservadas (`gerencia_reservada`) e a aprovadora (Superintendência)."""
-    return gerencia_reservada(gerencia) or gerencia.nome == GERENCIA_APROVADORA_NOME
+    30/11 e 01/12/2026): as reservadas (`gerencia_reservada`) e a aprovadora (Superintendência). Desde o LIB-64 PR 3,
+    também a que tem função com poder administrativo: reativá-la daria esse poder a quem está lotado nela."""
+    return (
+        gerencia_reservada(gerencia)
+        or gerencia.nome == GERENCIA_APROVADORA_NOME
+        or funcao_da_poder_administrativo(gerencia)
+    )
 
 
 def lotacao_reservada(gerencia: Gerencia, papel: str) -> bool:
     """True se o vínculo (gerencia, papel) só o superusuário grava: gerência reservada ou GERENTE na aprovadora.
 
-    O DAT (`manage_lotacao_comum`) lota em todo o resto pela tela de Usuários.
+    O DAT (`manage_lotacao_comum`) lota em todo o resto pela tela de Usuários. Desde o LIB-64 PR 3, também a função
+    do papel com poder administrativo (D3 como dado).
     """
-    return gerencia_reservada(gerencia) or is_vinculo_aprovador(gerencia, papel)
+    return (
+        gerencia_reservada(gerencia)
+        or is_vinculo_aprovador(gerencia, papel)
+        or funcao_da_poder_administrativo(gerencia, papel)
+    )
+
+
+def travar_gerencia(gerencia: Gerencia) -> None:
+    """Trava a linha da gerência até o fim da transação. Quem grava vínculo chama antes de decidir se ele é reservado:
+    `editar_funcoes` trava a mesma linha, então a decisão espera a edição das funções confirmar e lê o poder já
+    gravado (corrida com a A3). Exige transação aberta."""
+    Gerencia.objects.select_for_update().get(pk=gerencia.pk)
+
+
+def travar_gerencias_de(usuario: Any, *outras: Gerencia) -> None:
+    """`travar_gerencia` para as gerências dos vínculos vigentes de `usuario` e as `outras` (o destino), numa consulta
+    em ordem de id (duas transações não se travam em ordem trocada). Quem muda, encerra ou reativa a lotação chama antes
+    de decidir de novo. Exige transação aberta."""
+    ids = set(EquipeGerencia.vigentes_em().filter(usuario=usuario).values_list("gerencia_id", flat=True))
+    list(Gerencia.objects.select_for_update().filter(pk__in=ids | {g.pk for g in outras}).order_by("pk"))
 
 
 def tem_lotacao_reservada(usuario: Any) -> bool:
     """True se `usuario` tem vínculo VIGENTE reservado: a lotação dele (inclusive encerrar) é só do superusuário."""
     vigentes = EquipeGerencia.vigentes_em().filter(usuario=usuario).select_related("gerencia")
-    return any(lotacao_reservada(v.gerencia, v.papel) for v in vigentes)
+    if any(gerencia_reservada(v.gerencia) or is_vinculo_aprovador(v.gerencia, v.papel) for v in vigentes):
+        return True
+    # Função com poder: uma consulta por pessoa, não uma por vínculo (a lista de Usuários chama isto por linha).
+    funcao = funcoes_com_poder_administrativo().filter(
+        gerencia_id=OuterRef("gerencia_id"), papel_base=OuterRef("papel")
+    )
+    return vigentes.filter(Exists(funcao)).exists()
+
+
+def reativar_e_so_do_superusuario(usuario: Any, *, travar: bool = False) -> bool:
+    """True se a conta inativa tem vínculo VIGENTE numa função com poder administrativo de gerência comum (A3).
+
+    Desativar a conta não encerra a lotação: reativá-la dá esse poder, que só o superusuário concede, e a prévia das
+    funções não mostrou a pessoa (filtra ativos). As contas reservadas pelo perfil ou aprovadoras o DAT reativa (S4,
+    decisão do dono de 16/10/2026). Só a reativação chama isto: uma consulta por vínculo basta.
+
+    `travar=True` (quem grava, dentro da transação): decide com as gerências travadas (`travar_gerencias_de`), a
+    mesma linha que `editar_funcoes` trava, para não reativar quem está numa função que acabou de ganhar poder.
+    """
+    if travar:
+        travar_gerencias_de(usuario)
+    vigentes = EquipeGerencia.vigentes_em().filter(usuario=usuario).select_related("gerencia")
+    return any(
+        not gerencia_reservada(v.gerencia) and funcao_da_poder_administrativo(v.gerencia, v.papel) for v in vigentes
+    )
 
 
 def motivo_vinculo_bloqueado(gerencia: Gerencia, papel: str) -> str:
@@ -534,6 +588,7 @@ def _process_row(
     existing = EquipeGerencia.objects.filter(gerencia=gerencia, usuario=usuario, papel=papel).first()
 
     # PR B1 + ADR-020 (anti-escalada): criar ou reativar vinculo que da poder fica fora do import.
+    travar_gerencia(gerencia)
     if is_active and vinculo_exige_superusuario(gerencia, papel) and not (existing and existing.ativo):
         motivo = motivo_vinculo_bloqueado(gerencia, papel)
         stats["skipped"][motivo] += 1

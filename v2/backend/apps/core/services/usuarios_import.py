@@ -37,6 +37,7 @@ from apps.core.imports.row_errors import registrar_erro_import
 from apps.core.models import AuditLog, Usuario
 from apps.core.pii import redact_cpf
 from apps.core.services.audit import registrar_auditoria
+from apps.core.services.equipe_gerencia_import import reativar_e_so_do_superusuario
 from apps.core.validators import CPF_ABSENT, CPF_VALID, classify_cpf
 
 logger = logging.getLogger(__name__)
@@ -423,6 +424,22 @@ def _process_row(
                     {
                         "linha": linha_num,
                         "erro": "Usuario inativo NAO reativado por importacao (reativar e acao humana).",
+                    }
+                )
+            elif (
+                existing.is_active is False
+                and is_active is True
+                and not getattr(actor, "is_superuser", False)
+                and reativar_e_so_do_superusuario(existing, travar=True)
+            ):
+                # LIB-64 PR 3 (A3): a lotação continua com a conta inativa; reativar daria o poder que a função ganhou
+                # pela tela por quem não é superusuário. Mesma regra da tela de Usuários, decidida com a gerência
+                # travada (corrida com `editar_funcoes`).
+                stats["reativacao_bloqueada"] += 1
+                pendencias["reativacao_bloqueada"].append(
+                    {
+                        "linha": linha_num,
+                        "erro": "Usuario inativo em funcao com permissao administrativa NAO reativado (so o superusuario).",
                     }
                 )
             else:

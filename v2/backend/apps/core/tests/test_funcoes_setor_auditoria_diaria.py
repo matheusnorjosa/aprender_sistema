@@ -120,3 +120,53 @@ def test_superusuario_ve_a_notificacao_na_caixa():
 
     assert resp.status_code == 200, resp.content
     assert "G DIARIA CAIXA" in resp.content.decode()
+
+
+@pytest.mark.parametrize(
+    ("papel", "codename", "tipo"),
+    [
+        ("FORMADOR", "import_spreadsheet", "trava_tecnica"),
+        ("COORDENADOR", "approve_solicitation", "trava_aprovar"),
+        ("COORDENADOR", "access_integra", "trava_integra"),
+        ("GERENTE", "publish_setor_solicitacao", "trava_publicar"),
+    ],
+)
+def test_acusa_trava_gravada_por_fora_e_notifica(papel, codename, tipo):
+    """Decisão A11 do dono (02/12/2026): a auditoria das 07:00 acusa também as travas, mesmo com a versão em dia."""
+    su = UsuarioFactory(superuser=True)
+    g = Gerencia.objects.create(nome="G DIARIA TRAVA", nome_setor="Diaria trava")
+    FuncaoSetor.objects.get(gerencia=g, papel_base=papel).capacidades.add(
+        PermissaoFuncional.objects.get(codename=codename)
+    )
+    gravar_versao_se_mudou(g, origem="seed")  # a versão bate: só a trava acusa
+
+    resultado = auditar_funcoes_setor()
+
+    assert [nome for nome, _ in resultado["divergencias"]] == ["G DIARIA TRAVA"]
+    assert tipo in resultado["divergencias"][0][1]
+    assert NotificacaoInterna.objects.filter(destinatario=su, titulo__contains="G DIARIA TRAVA").exists()
+
+
+def test_trava_que_volta_avisa_de_novo_e_nao_culpa_a_versao():
+    """A trava corrigida que volta (com versão nova) avisa de novo, mesmo com o aviso velho lido; e o texto diz que é
+    trava, não divergência de versão."""
+    su = UsuarioFactory(superuser=True)
+    g = Gerencia.objects.create(nome="G DIARIA TRAVA VOLTA", nome_setor="Diaria trava volta")
+    coord = FuncaoSetor.objects.get(gerencia=g, papel_base="COORDENADOR")
+    aprovar = PermissaoFuncional.objects.get(codename="approve_solicitation")
+    coord.capacidades.add(aprovar)
+    gravar_versao_se_mudou(g, origem="seed")
+    auditar_funcoes_setor()
+    [nota] = NotificacaoInterna.objects.filter(destinatario=su)
+    assert "trava" in nota.titulo.lower()
+    assert "não batem com a última versão" not in nota.mensagem
+    nota.marcar_lida()
+    coord.capacidades.remove(aprovar)
+    gravar_versao_se_mudou(g, origem="seed")
+    assert auditar_funcoes_setor() == {"divergencias": []}
+    coord.capacidades.add(aprovar)
+    gravar_versao_se_mudou(g, origem="seed")
+
+    auditar_funcoes_setor()
+
+    assert NotificacaoInterna.objects.filter(destinatario=su, lida=False).count() == 1

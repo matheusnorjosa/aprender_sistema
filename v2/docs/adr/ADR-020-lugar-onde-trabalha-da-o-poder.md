@@ -45,11 +45,15 @@ Decisões do dono que entram no modelo:
   nos últimos 30 dias não aprova as solicitações dele, e isso fica auditado.
 - **D3** — Só EQUIPE e GERENTE dão o pacote. Formador que aparecer na gerência DAT por
   planilha não vira administrador. Generalizada pela emenda de 01/12/2026: a carga inicial põe o pacote só nas
-  funções EQUIPE e GERENTE, e lotar em gerência reservada continua só do superusuário. Quando a função puder
-  ganhar poder pela tela (PR 3), o vínculo com função de poder administrativo também passa a ser só dele.
+  funções EQUIPE e GERENTE, e lotar em gerência reservada continua só do superusuário. Desde o PR 3 (decisão A3
+  de 02/12/2026, regra estrita), o vínculo com função de poder administrativo (qualquer capacidade além de criar,
+  editar e publicar evento) também é só dele, em qualquer gerência, e ativar, desativar ou excluir essa gerência
+  também (`funcao_da_poder_administrativo`).
 - **D4** — Mudar o que um setor pode fazer só por PR revisado (uma linha no pacote), não por
-  clique na tela. **Revogada pelo dono em 23/11/2026** ("pela tela, com trava"). Vale na prática a partir do
-  PR 3 do LIB-64; até lá, a função muda só por migração de dados com versão. A matriz de **grupo** (D21) continua
+  clique na tela. **Revogada pelo dono em 23/11/2026** ("pela tela, com trava"). Vale desde o PR 3 do LIB-64:
+  o superusuário edita as capacidades na tela Setores, com prévia de quem ganha e quem perde, motivo e versão.
+  Travas que a tela não abre (A1, A2, A7): aprovar e abrir a Integra só mudam por PR; publicar no Google só no
+  tipo APOIO; permissão técnica nunca. A matriz de **grupo** (D21) continua
   mudando só por PR até o PR 5.
 - **D5** — Escopo só pela própria gerência. Quem precisa de outra ganha um vínculo nela.
 
@@ -152,6 +156,8 @@ O passo a passo está no docstring do comando.
 - O poder passa a ter uma resposta por pergunta: onde trabalha (vínculo), o que o lugar permite
   (pacote), o que o papel acrescenta (direitos de evento na própria gerência).
 - Encerrar o vínculo retira o poder sem passo manual.
-- Setor administrativo novo exige PR enquanto as funções não se editam pela tela (até o PR 3 do LIB-64);
-  setor pedagógico novo continua sendo uma gerência `PADRAO`, que nasce com as 5 funções padrão.
+- Setor administrativo novo não exige mais PR desde o PR 3 do LIB-64: nasce como gerência `PADRAO`, com as 5
+  funções padrão, e o superusuário dá as permissões na tela Setores. Aprovar e abrir a Integra continuam por PR.
+- Voltar a imagem do PR 3 para o PR 2 mantém as permissões editadas (mesmas tabelas), mas perde a trava do D3
+  como dado: o DAT e a planilha voltariam a lotar em função com poder (ver `DEPLOY_CHECKLIST.md`).
 - Detalhe, riscos e travas: relatório de arquitetura de permissões de 06/10/2026 (seções 2, 4 e 5).

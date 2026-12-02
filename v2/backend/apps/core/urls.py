@@ -27,6 +27,8 @@ from .views import (  # Issue #829; LIB-64 PR 2; ASQ-005: async imports; DAT Mod
     DATCadastroViewSet,
     DATCompraViewSet,
     DATCoordenadorViewSet,
+    FuncoesDoSetorHistoricoView,
+    FuncoesDoSetorPreviaView,
     FuncoesDoSetorView,
     ImportJobBloqueiosUploadView,
     ImportJobDetailView,
@@ -161,8 +163,16 @@ urlpatterns = [
     path("me/change-password/", ChangePasswordView.as_view(), name="me-change-password"),
     path("me/export/", MeExportView.as_view(), name="me-export"),
     path("rbac/meta/", RBACMetaView.as_view(), name="rbac-meta"),
-    # LIB-64 PR 2: as funções de cada setor (gerência), só leitura.
+    # LIB-64 PR 2 e 3: as funções de cada setor (gerência). PUT, prévia e histórico só do superusuário.
     path("setores/<int:gerencia_id>/funcoes/", FuncoesDoSetorView.as_view(), name="funcoes-do-setor"),
+    path(
+        "setores/<int:gerencia_id>/funcoes/previa/", FuncoesDoSetorPreviaView.as_view(), name="funcoes-do-setor-previa"
+    ),
+    path(
+        "setores/<int:gerencia_id>/funcoes/historico/",
+        FuncoesDoSetorHistoricoView.as_view(),
+        name="funcoes-do-setor-historico",
+    ),
     path("stats/home/", HomeStatsView.as_view(), name="stats-home"),
     # CSRF Token (Issue #135)
     path("csrf/", csrf_token, name="csrf-token"),

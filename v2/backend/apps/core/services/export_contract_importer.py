@@ -79,6 +79,7 @@ from apps.core.services.equipe_gerencia_import import (
     _resolve_usuario,
     gerencia_reservada,
     motivo_vinculo_bloqueado,
+    travar_gerencia,
     vinculo_exige_superusuario,
 )
 from apps.core.services.evento_de_formacao import eh_tipo_de_formacao, numero_da_formacao
@@ -2973,6 +2974,7 @@ class ExportContractImporter:
             if gerencia is None:
                 continue
             exists = EquipeGerencia.objects.filter(gerencia=gerencia, usuario=usuario, papel=papel).exists()
+            travar_gerencia(gerencia)  # decide com a gerência travada, como `editar_funcoes` (corrida com a A3)
             # PR B1 + ADR-020 (anti-escalada): vínculo que dá poder não nasce por import — a linha
             # não grava nada (classify reporta `reject_reasons.vinculo_aprovador_bloqueado` ou
             # `vinculo_com_pacote_bloqueado`); concessão = superusuário.

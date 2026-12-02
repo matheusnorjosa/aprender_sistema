@@ -133,6 +133,8 @@ describe('motivoDaLotacaoTravada', () => {
   test('a própria conta e a conta reservada travam com o motivo', () => {
     expect(motivoDaLotacaoTravada({ ...dat, propria: true })).toMatch(/sua própria lotação/i);
     expect(motivoDaLotacaoTravada({ ...dat, reservada: true })).toMatch(/a lotação dela só o superusuário altera/i);
+    // LIB-64 PR 3: a função com permissão administrativa também reserva a lotação (espelha o servidor).
+    expect(motivoDaLotacaoTravada({ ...dat, reservada: true })).toMatch(/função com permissão administrativa/);
     // As reservadas são as de `gerencia_reservada` no backend, com a SPE (PR 2-b da Integra).
     expect(motivoDaLotacaoTravada({ ...dat, reservada: true })).toMatch(/no DAT, no Controle, na Diretoria ou na SPE/);
   });

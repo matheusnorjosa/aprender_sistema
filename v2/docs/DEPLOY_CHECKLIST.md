@@ -116,13 +116,20 @@ manual, no container `web` novo. Os comandos são só leitura e não mostram dad
 - [ ] `rbac_diff --auditar` termina com exit 0: matriz Grupo × Capability do banco igual à do seed
       (`functional_permissions_seed.py`), nenhuma gerência com perfil fora de `PERFIL_PERMITIDO`
       (`services/rbac_pacotes.py`) e as funções do setor iguais à última versão, completas e dentro das
-      travas (LIB-64 PR 2). Exit 1 lista a divergência (grupo / capacidade, gerência / perfil, ou gerência /
-      função)
+      travas (LIB-64 PR 2; desde o PR 3, também Integra e publicar). Exit 1 lista a divergência (grupo /
+      capacidade, gerência / perfil, ou gerência / função)
 - [ ] Só na promoção do LIB-64 PR 2 (funções do setor): `rbac_diff --paridade` dá `rbac_diff: 0 ganhos,
       0 perdas` nas duas fontes; `FuncaoSetor` = 5 × gerências e `FuncoesSetorVersao` = gerências. Entre o
       `--salvar` e o `--comparar`, nenhuma mudança de lotação ou de gerência (ou medir de novo)
 - [ ] Voltar a uma versão de antes do LIB-64 PR 2 depois que as funções mudarem pela tela (PR 3) desfaz esse
       poder sem aviso: a versão antiga lê o pacote do perfil. Rodar o `--comparar` também depois de uma volta
+- [ ] Voltar do LIB-64 PR 3 para o PR 2 mantém as permissões editadas pela tela (mesmas tabelas), mas perde o
+      D3 como dado: o DAT e a planilha voltam a lotar em função com poder administrativo de gerência comum.
+      Antes de voltar, conferir no histórico da tela Setores se alguma função comum ganhou poder
+- [ ] Depois da 1ª edição pela tela (PR 3), `rbac_diff --paridade` mostra diferença: é esperada (compara o
+      pacote congelado com as funções editadas) e não é incidente. A medição da promoção é o `--comparar`
+- [ ] Edição das funções congelada de 21/12/2026 a 04/01/2027 (carga da virada, decisão A10). Para mudar a
+      janela, `FUNCOES_SETOR_CONGELAMENTO=AAAA-MM-DD:AAAA-MM-DD` no Environment da stack; vazio desliga
 - [ ] Durante uma volta para antes do LIB-64 PR 2, não criar nem apagar gerência: a versão antiga cria gerência
       sem funções e não consegue apagar a que tem funções. Depois de repromover, rodar `rbac_diff --auditar`; se
       aparecer "sem versão" ou "gerência sem função padrão", rodar `semear_funcoes_setor` (ensaio) e, conferido,

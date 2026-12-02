@@ -31,6 +31,7 @@ from apps.core.constants import RESERVED_GROUPS, SETOR_GROUPS, SETORES_PRODUTO
 from apps.core.models import (
     AuditLog,
     FuncaoSetor,
+    FuncoesSetorVersao,
     Gerencia,
     GroupClassificacao,
     Municipio,
@@ -59,8 +60,16 @@ from apps.core.services.audit import (
     auditar_user_delete,
     registrar_auditoria,
 )
-from apps.core.services.equipe_gerencia_import import gerencia_so_do_superusuario
-from apps.core.services.funcoes_setor import ultima_versao
+from apps.core.services.equipe_gerencia_import import gerencia_so_do_superusuario, travar_gerencia
+from apps.core.services.funcoes_setor import (
+    MEXEM_NA_AGENDA,
+    ConflitoDeEdicao,
+    EdicaoRecusada,
+    motivo_da_trava,
+    pode_estar,
+    ultima_versao,
+)
+from apps.core.services.funcoes_setor_edicao import congelamento_ativo, editar_funcoes, motivo_curto
 from apps.core.services.options_cache import invalidate_municipios_options_cache
 from apps.core.services.rbac_service import get_assignable_group_names, nomes_grupos_funcao
 
@@ -311,10 +320,23 @@ class GerenciaViewSet(viewsets.ModelViewSet):  # type: ignore[misc]
     def perform_destroy(self, instance: Gerencia) -> None:
         """LIB-64 PR 2 (decisão do dono de 01/12/2026): excluir gerência reservada (DAT, Controle, Diretoria, SPE,
         Superintendência) é só do superusuário, como ativar ou desativar. Toda exclusão grava `AuditLog`
-        DELETE (`model_name="Gerencia"`): ela leva junto as funções e o histórico de versões da gerência."""
+        DELETE (`model_name="Gerencia"`): ela leva junto as funções e o histórico de versões da gerência.
+
+        LIB-64 PR 3: também a gerência com funções editadas pela tela (versão de origem TELA ou RESTAURACAO), cujo
+        histórico é só do superusuário (A8). O DAT decide com a gerência travada, a mesma linha que `editar_funcoes`
+        trava, para não ler a função antes de a edição confirmar."""
         user: Any = self.request.user
-        if gerencia_so_do_superusuario(instance) and not user.is_superuser:
-            raise PermissionDenied("Só o superusuário exclui esta gerência: ela define permissões de acesso.")
+        if not user.is_superuser:
+            travar_gerencia(instance)
+            editada_pela_tela = FuncoesSetorVersao.objects.filter(
+                gerencia=instance,
+                origem__in=[FuncoesSetorVersao.Origem.TELA, FuncoesSetorVersao.Origem.RESTAURACAO],
+            ).exists()
+            if gerencia_so_do_superusuario(instance) or editada_pela_tela:
+                raise PermissionDenied(
+                    "Só o superusuário exclui esta gerência: ela define permissões de acesso ou tem funções "
+                    "editadas pela tela, e o histórico iria junto."
+                )
         details = {"gerencia_id": instance.pk, "nome": instance.nome}
         instance.delete()
         AuditLog.objects.create(usuario=user, action=AuditLog.Action.DELETE, model_name="Gerencia", details=details)
@@ -701,20 +723,73 @@ class RBACMetaView(APIView):
         )
 
 
-class FuncoesDoSetorView(APIView):
-    """`GET /api/setores/<gerencia_id>/funcoes/` (LIB-64 PR 2): as funções da gerência, só leitura.
+class _EdicaoDeFuncoesSerializer(serializers.Serializer):  # type: ignore[type-arg]
+    """Corpo da prévia: as capacidades pedidas por função (`itens`) ou a versão a que se volta (`restaura_versao`)."""
 
-    Mesma capacidade da tela de Setores (`manage_admin_registries`). A edição é o PR 3. A resposta evita os
-    nomes `funcoes`, `setores` e `permissions` (o lint do front recusa lê-los).
+    itens = serializers.ListField(child=serializers.DictField(), required=False)
+    restaura_versao = serializers.IntegerField(required=False, min_value=1)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if ("itens" in attrs) == ("restaura_versao" in attrs):
+            raise serializers.ValidationError("Mande `itens` ou `restaura_versao`, um dos dois.")
+        return attrs
+
+
+class _SalvarFuncoesSerializer(_EdicaoDeFuncoesSerializer):
+    """Corpo do salvar: o da prévia, a versão que a tela leu, o `hash` da prévia mostrada e o motivo (A9)."""
+
+    versao_esperada = serializers.IntegerField(allow_null=True)
+    hash_previa = serializers.CharField()
+    motivo = serializers.CharField(allow_blank=True, max_length=500)
+
+    def validate_motivo(self, value: str) -> str:
+        if motivo_curto(value):
+            raise serializers.ValidationError("Escreva o motivo com pelo menos 10 letras, sem nome nem CPF.")
+        return value
+
+
+def _editar(request: Request, gerencia_id: int, *, gravar: bool) -> Response:
+    """Prévia ou salvar (LIB-64 PR 3): 400 para pedido inválido ou trava; 409 para conflito ou congelamento."""
+    get_object_or_404(Gerencia, pk=gerencia_id)
+    corpo = (_SalvarFuncoesSerializer if gravar else _EdicaoDeFuncoesSerializer)(data=request.data)
+    corpo.is_valid(raise_exception=True)
+    dados: dict[str, Any] = dict(corpo.validated_data)
+    try:
+        resultado = editar_funcoes(gerencia_id, gravar=gravar, autor=request.user, **dados)
+    except EdicaoRecusada as exc:
+        return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+    except ConflitoDeEdicao as exc:
+        return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
+    return Response(resultado)
+
+
+class FuncoesDoSetorView(APIView):
+    """`GET` e `PUT /api/setores/<gerencia_id>/funcoes/` (LIB-64 PR 2 e 3): as funções da gerência.
+
+    GET com a capacidade da tela de Setores (`manage_admin_registries`). Para o superusuário vêm também as
+    capacidades que a tela oferece e as travas de cada função: a regra fica só no servidor. PUT (salvar a edição ou
+    voltar para uma versão) é só do superusuário (decisão de 23/11/2026). A resposta evita os nomes `funcoes`,
+    `setores` e `permissions` (o lint do front recusa lê-los).
     """
 
-    permission_classes = [HasPerm("manage_admin_registries")]
+    def get_permissions(self) -> list[Any]:
+        if self.request.method == "PUT":
+            return [SuperuserOnly()]
+        return [HasPerm("manage_admin_registries")()]
 
     def get(self, request: Request, gerencia_id: int) -> Response:
         gerencia = get_object_or_404(Gerencia, pk=gerencia_id)
         ultima = ultima_versao(gerencia)
-        itens = [
-            {
+        edita = bool(getattr(request.user, "is_superuser", False))
+        todas = list(PermissaoFuncional.objects.order_by("label").values_list("codename", "label"))
+        itens: list[dict[str, Any]] = []
+        for funcao in (
+            FuncaoSetor.objects.filter(gerencia=gerencia)
+            .prefetch_related(Prefetch("capacidades", queryset=PermissaoFuncional.objects.order_by("label")))
+            .order_by("ordem", "nome")
+        ):
+            marcadas = {c.codename for c in funcao.capacidades.all()}
+            item: dict[str, Any] = {
                 "id": funcao.pk,
                 "nome": funcao.nome,
                 "papel_base": funcao.papel_base,
@@ -723,21 +798,72 @@ class FuncoesDoSetorView(APIView):
                 "ordem": funcao.ordem,
                 "capacidades": [{"codename": c.codename, "label": c.label} for c in funcao.capacidades.all()],
             }
-            for funcao in FuncaoSetor.objects.filter(gerencia=gerencia)
-            .prefetch_related(Prefetch("capacidades", queryset=PermissaoFuncional.objects.order_by("label")))
-            .order_by("ordem", "nome")
-        ]
+            if edita:
+                # A caixa marcada onde não pode estar (trava violada por fora) fica livre: desmarcar a desfaz.
+                travas = {
+                    c: motivo_da_trava(funcao.papel_base, c)
+                    for c, _ in todas
+                    if not (c in marcadas and not pode_estar(gerencia.nome, funcao.papel_base, c))
+                }
+                item["travas"] = {c: m for c, m in travas.items() if m}
+            itens.append(item)
+        resposta: dict[str, Any] = {
+            "gerencia": {
+                "id": gerencia.pk,
+                "nome": gerencia.nome,
+                "rotulo": gerencia.rotulo,
+                "ativo": gerencia.ativo,
+            },
+            "versao": ultima.numero if ultima is not None else None,
+            "itens": itens,
+            "congelada": congelamento_ativo(),
+        }
+        if edita:
+            resposta["capacidades_disponiveis"] = [
+                {"codename": c, "label": label, "mexe_na_agenda": c in MEXEM_NA_AGENDA} for c, label in todas
+            ]
+        return Response(resposta)
+
+    def put(self, request: Request, gerencia_id: int) -> Response:
+        return _editar(request, gerencia_id, gravar=True)
+
+
+class FuncoesDoSetorPreviaView(APIView):
+    """`POST /api/setores/<gerencia_id>/funcoes/previa/` (LIB-64 PR 3): quem ganha e quem perde, sem gravar nada.
+
+    Só o superusuário. A resposta traz o nome de cada pessoa (só para a tela, decisão A4) e o `hash` que o PUT confere.
+    """
+
+    permission_classes = [SuperuserOnly]
+
+    def post(self, request: Request, gerencia_id: int) -> Response:
+        return _editar(request, gerencia_id, gravar=False)
+
+
+class FuncoesDoSetorHistoricoView(APIView):
+    """`GET /api/setores/<gerencia_id>/funcoes/historico/` (LIB-64 PR 3): as versões, da mais nova para a mais velha.
+
+    Só o superusuário (decisão A8). Quem salvou aparece pelo nome, nunca pelo username (que é o CPF).
+    """
+
+    permission_classes = [SuperuserOnly]
+
+    def get(self, request: Request, gerencia_id: int) -> Response:
+        gerencia = get_object_or_404(Gerencia, pk=gerencia_id)
+        versoes = FuncoesSetorVersao.objects.filter(gerencia=gerencia).select_related("autor").order_by("-numero")
         return Response(
-            {
-                "gerencia": {
-                    "id": gerencia.pk,
-                    "nome": gerencia.nome,
-                    "rotulo": gerencia.rotulo,
-                    "ativo": gerencia.ativo,
-                },
-                "versao": ultima.numero if ultima is not None else None,
-                "itens": itens,
-            }
+            [
+                {
+                    "numero": v.numero,
+                    "criada_em": v.criada_em,
+                    "autor": (v.autor.get_full_name() or f"u{v.autor_id}") if v.autor is not None else None,
+                    "motivo": v.motivo,
+                    "origem": v.origem,
+                    "origem_label": v.get_origem_display(),
+                    "restaura_versao": v.restaura_versao,
+                }
+                for v in versoes
+            ]
         )
 
 

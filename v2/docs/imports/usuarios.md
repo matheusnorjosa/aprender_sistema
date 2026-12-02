@@ -226,7 +226,12 @@ um campo foi desconsiderado. O frontend as roteia para `warnings[]`
   GERENTE vigente na gerência `SUPERINTENDENCIA` (D18) ou EQUIPE/GERENTE em gerência com pacote
   (DAT, Controle; D25/D26). Este import não cria vínculo; o importador de `EquipeGerencia`
   recusa criar ou reativar esses vínculos (pendências `vinculo_aprovador_bloqueado` e
-  `vinculo_com_pacote_bloqueado`; SSOT `vinculo_exige_superusuario`).
+  `vinculo_com_pacote_bloqueado`; SSOT `vinculo_exige_superusuario`). Desde o LIB-64 PR 3, também o vínculo
+  com função de poder administrativo (qualquer permissão além de criar, editar e publicar evento), em
+  qualquer gerência.
+- Reativar (`is_active` falso → verdadeiro) quem foi desativado no sistema (`desativado_localmente`) ou, sem
+  ator superusuário, quem tem vínculo vigente em função com poder administrativo de gerência comum (LIB-64 PR 3;
+  SSOT `reativar_e_so_do_superusuario`). Os dois casos viram pendência `reativacao_bloqueada`.
 - Remover Setor/Função existente.
 - Capabilities individuais (`PermissaoFuncional.groups`) — mudam só por PR (seed + migration, D21, que substituiu a D17).
 - Senha — a conta importada fica sem senha utilizável e nenhum e-mail é enviado; quem administra
@@ -276,7 +281,7 @@ AuditLog.objects.filter(
 | **Email duplicado** com CPF diferente | Alta | Bloqueante; conflito de identidade |
 | Telefone em formatos heterogêneos | Média | `normalize_phone` aceita variantes; warning se inválido |
 | Cargo/Gerência mapeando errado para grupo | Alta | Whitelist explícita; "Diretor" não vira Função; "Gerente" gera warning |
-| Vínculo de lotação criado em gerência com poder (GERENTE na `SUPERINTENDENCIA`; EQUIPE/GERENTE no DAT ou Controle) → aprovador inesperado. O grupo `Gerente` sozinho não aprova (D26) | **Crítica** | Este import não cria vínculo; o importador de `EquipeGerencia` recusa (`vinculo_exige_superusuario`); grupos só com ator superusuário (§8.1) |
+| Vínculo de lotação criado em gerência com poder (GERENTE na `SUPERINTENDENCIA`; EQUIPE/GERENTE no DAT ou Controle; desde o LIB-64 PR 3, função com poder administrativo em qualquer gerência) → aprovador inesperado. O grupo `Gerente` sozinho não aprova (D26) | **Crítica** | Este import não cria vínculo; o importador de `EquipeGerencia` recusa (`vinculo_exige_superusuario`); grupos só com ator superusuário (§8.1) |
 | Nome com acento variável (ex: "Sá" vs "Sa") | Baixa | `nome` é livre; chave é CPF |
 | Encoding (latin-1 vs utf-8) | Média | Especificar UTF-8 no template; rejeitar se decode falhar |
 

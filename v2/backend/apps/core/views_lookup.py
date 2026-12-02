@@ -87,9 +87,9 @@ class MunicipioLookup(APIView):
       `sem_compra` (o evento ali vai para aprovação; pedido do dono, 03/11/2026) e `projeto_em_espera`
       (o projeto não tem compra em município nenhum: a criação e a edição o recusam)
     - municipio_id=<id>: só esse município (a edição reconfere a marca do par ao trocar o projeto)
-    - projeto_2_id=<id> (com projeto_id): evento de dois projetos (#2036). O filtro pede compra que libere
-      os dois; com `marcar_sem_compra`, `sem_compra` e `projeto_em_espera` valem se valem para qualquer um
-      dos dois. Projeto inexistente devolve lista vazia
+    - projeto_2_id=<id> e projeto_3_id=<id> (com projeto_id): evento de até três projetos (#2036, VIR-17). O
+      filtro pede compra que libere todos; com `marcar_sem_compra`, `sem_compra` e `projeto_em_espera` valem se
+      valem para qualquer um deles. Projeto inexistente devolve lista vazia
 
     Os filtros de compra não valem para quem é isento da regra (superuser ou a capacidade); com
     `marcar_sem_compra`, o isento recebe `sem_compra: false` em tudo (ele cria sem aprovação).
@@ -112,9 +112,15 @@ class MunicipioLookup(APIView):
                 projeto_id = int(projeto_id_raw)
         except ValueError:
             projeto_id = None
-        projeto_2_raw = request.GET.get("projeto_2_id", "").strip()
-        projeto_2: Projeto | None = _projeto_do_parametro(projeto_2_raw) if projeto_2_raw else None
-        projeto_2_invalido = bool(projeto_2_raw) and projeto_2 is None
+        # O 2º e o 3º projeto do evento (#2036, VIR-17): vaga vazia é None; id inválido devolve lista vazia.
+        outros: list[Projeto] = []
+        outro_invalido = False
+        for chave in ("projeto_2_id", "projeto_3_id"):
+            bruto = request.GET.get(chave, "").strip()
+            outro = _projeto_do_parametro(bruto) if bruto else None
+            outro_invalido = outro_invalido or (bool(bruto) and outro is None)
+            if outro is not None:
+                outros.append(outro)
 
         qs: QuerySet[Municipio] = Municipio.objects.filter(ativo=True)
         # Hubs de viagem têm UF vazia (origem/destino de deslocamento, não local de evento). Fora do
@@ -130,21 +136,21 @@ class MunicipioLookup(APIView):
         em_espera = False  # o projeto não recebe evento (sem compra em município nenhum): a tela avisa
         if marcar_sem_compra and projeto_id is not None:
             projeto = Projeto.objects.filter(pk=projeto_id).first()
-            if projeto is None or projeto_2_invalido:
+            if projeto is None or outro_invalido:
                 qs = qs.none()
             elif not isento_da_regra_da_compra(request.user):
                 # Com compra primeiro: o teto da lista sem busca não esconde o município com compra.
-                qs = municipios_com_marca_sem_compra(qs, projeto, projeto_2)
+                qs = municipios_com_marca_sem_compra(qs, projeto, *outros)
                 ordem = ("sem_compra", "nome")
-                em_espera = projeto_em_espera(projeto) or (projeto_2 is not None and projeto_em_espera(projeto_2))
+                em_espera = any(projeto_em_espera(p) for p in (projeto, *outros))
         elif (com_compra or projeto_id is not None) and not isento_da_regra_da_compra(request.user):
             if projeto_id is None:
                 qs = municipios_liberados(qs, None)
             else:
                 projeto = Projeto.objects.filter(pk=projeto_id).first()
-                qs = municipios_liberados(qs, projeto) if projeto is not None and not projeto_2_invalido else qs.none()
-                if projeto_2 is not None:
-                    qs = municipios_liberados(qs, projeto_2)
+                qs = municipios_liberados(qs, projeto) if projeto is not None and not outro_invalido else qs.none()
+                for outro in outros:
+                    qs = municipios_liberados(qs, outro)
 
         if not q:
             # Retornar municípios (max 100)
@@ -177,9 +183,9 @@ class ProjetoLookup(APIView):
     - com_compra=true|false: esconde o projeto "em espera" (sem compra que o libere em município
       nenhum; regra única em `services/compra_elegibilidade`)
     - municipio_id=<id>: só projetos liberados no município informado
-    - mesmo_grupo_de=<id>: evento de dois projetos (#2036). Só os projetos que podem ser o outro projeto
-      do evento: mesma gerência e mesmo fluxo (`par_de_projetos_invalido`), sem o próprio. Projeto sem
-      gerência, inexistente ou id inválido devolve lista vazia
+    - mesmo_grupo_de=<id>[,<id>]: evento de até três projetos (#2036, VIR-17). Só os projetos que podem ser
+      outro projeto do evento: mesma gerência e mesmo fluxo do 1º id (`grupo_de_projetos_invalido`), sem os
+      já escolhidos. Projeto sem gerência, inexistente, id inválido ou mais de 2 ids devolve lista vazia
 
     Os filtros de compra não valem para quem é isento da regra (superuser ou a capacidade).
 
@@ -211,11 +217,17 @@ class ProjetoLookup(APIView):
         qs: QuerySet[Projeto] = Projeto.objects.filter(ativo=True).select_related("gerencia")
         mesmo_grupo_raw = request.GET.get("mesmo_grupo_de", "").strip()
         if mesmo_grupo_raw:
-            par = _projeto_do_parametro(mesmo_grupo_raw)
-            if par is None or par.gerencia_id is None:
+            # No máximo os 2 já escolhidos (o evento tem 3 vagas), numa consulta só.
+            try:
+                ids = [int(valor) for valor in mesmo_grupo_raw.split(",")]
+            except ValueError:
+                ids = []
+            escolhidos: dict[int, Projeto] = Projeto.objects.in_bulk(ids) if len(ids) <= 2 else {}
+            par = escolhidos.get(ids[0]) if ids else None
+            if par is None or par.gerencia_id is None or len(escolhidos) < len(set(ids)):
                 qs = qs.none()
             else:
-                qs = qs.filter(gerencia_id=par.gerencia_id, fluxo=par.fluxo).exclude(pk=par.pk)
+                qs = qs.filter(gerencia_id=par.gerencia_id, fluxo=par.fluxo).exclude(pk__in=ids)
         if (com_compra or municipio_id is not None) and not isento_da_regra_da_compra(request.user):
             qs = projetos_liberados(qs, municipio_id)
         # Os EVENTOS usam o nome-família (ex.: "A COR DA GENTE"); as séries ("A COR DA GENTE 3") são

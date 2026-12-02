@@ -439,6 +439,21 @@ def _evento_fixo(projeto: Projeto, projeto_2: Projeto | None = None) -> Solicita
     )
 
 
+def _assert_chaves_do_payload_fechadas(payload) -> None:
+    # Chave nova no payload muda o hash de todo evento e republica a agenda inteira (VIR-17 C).
+    assert set(payload) == {
+        "status",
+        "summary",
+        "description",
+        "start",
+        "end",
+        "location",
+        "extendedProperties",
+        "attendees",
+    }
+    assert set(payload["extendedProperties"]["private"]) == {"solicitation_id", "ssot_version", "last_updated"}
+
+
 def test_descricao_do_google_de_projeto_unico_fica_igual(par):
     a, _ = par
     s = _evento_fixo(a)
@@ -455,6 +470,7 @@ def test_descricao_do_google_de_projeto_unico_fica_igual(par):
         "🌐 Modalidade: Presencial"
     )
     assert payload["summary"] == "CURVELO - MG 4º EF - Presencial [UNI DUNI TESTE]"
+    _assert_chaves_do_payload_fechadas(payload)
 
 
 def test_descricao_e_titulo_do_google_do_combo_levam_os_dois_na_ordem_das_vagas(par):
@@ -463,9 +479,18 @@ def test_descricao_e_titulo_do_google_do_combo_levam_os_dois_na_ordem_das_vagas(
 
     payload = build_event_payload(s, enable_meet=False)
 
-    assert "📂 Projetos: Uni Duni Teste (UDT) / Cataventos Teste (CTV)\n" in payload["description"]
-    assert "📂 Projeto:" not in payload["description"]
+    # Byte a byte (VIR-17 C): o hash do par não pode mudar com a 3ª vaga, senão todo combo seria republicado.
+    assert payload["description"] == (
+        f"📋 Solicitação #{s.pk} — AS v2\n\n"
+        "📍 Município: Curvelo - MG\n"
+        "📂 Projetos: Uni Duni Teste (UDT) / Cataventos Teste (CTV)\n"
+        "🎯 Tipo: Presencial\n"
+        "🔢 Nº da formação: 4\n"
+        "📅 Data: 10/03/2026 08:00 a 10/03/2026 12:00\n"
+        "🌐 Modalidade: Presencial"
+    )
     assert payload["summary"] == "CURVELO - MG 4º EF - Presencial [UNI DUNI TESTE / CATAVENTOS TESTE]"
+    _assert_chaves_do_payload_fechadas(payload)
 
 
 # =============================================================================
@@ -473,11 +498,12 @@ def test_descricao_e_titulo_do_google_do_combo_levam_os_dois_na_ordem_das_vagas(
 # =============================================================================
 
 
+@pytest.mark.parametrize("vagas", [("projeto_2",), ("projeto_2", "projeto_3")], ids=["par", "trio"])
 @pytest.mark.parametrize(
     "url",
     ["/api/solicitacoes/", "/api/pre-agenda/", "/api/me/events/", "/api/gcal/list/", "/api/gcal/dashboard/events/"],
 )
-def test_listas_com_combo_sem_n_mais_1(url, gerencia):
+def test_listas_com_combo_sem_n_mais_1(url, gerencia, vagas):
     usuario = UsuarioFactory(superuser=True)
     client = APIClient()
     client.force_authenticate(user=usuario)
@@ -492,9 +518,47 @@ def test_listas_com_combo_sem_n_mais_1(url, gerencia):
     with CaptureQueriesContext(connection) as unico:
         assert client.get(url).status_code == 200
     for s in eventos:
-        s.projeto_2 = ProjetoFactory(gerencia=gerencia)
-        s.save(update_fields=["projeto_2"])
+        for vaga in vagas:
+            setattr(s, vaga, ProjetoFactory(gerencia=gerencia))
+        s.save(update_fields=list(vagas))
     with CaptureQueriesContext(connection) as com_combo:
         assert client.get(url).status_code == 200
 
     assert len(com_combo) == len(unico)
+
+
+def test_copia_do_google_le_o_trio_sem_consulta_a_mais(gerencia):
+    """`_linhas_por_event_id` (cópia Google → sistema) traz as três vagas no `select_related`."""
+    from apps.core.services.gcal.copia import _linhas_por_event_id
+
+    SolicitacaoFactory(
+        projeto=ProjetoFactory(gerencia=gerencia),
+        projeto_2=ProjetoFactory(gerencia=gerencia),
+        projeto_3=ProjetoFactory(gerencia=gerencia),
+        external_event_id="evtriocopia",
+    )
+    (s,) = _linhas_por_event_id(["evtriocopia"])["evtriocopia"]
+
+    with CaptureQueriesContext(connection) as leituras:
+        assert all(getattr(s, vaga) is not None for vaga in ("projeto", "projeto_2", "projeto_3"))
+
+    assert len(leituras) == 0
+
+
+def test_publicacao_em_lote_busca_o_trio_junto(gerencia):
+    """`publish-batch` traz as três vagas no `select_related` da lista (o JOIN da 3ª vaga na mesma consulta)."""
+    evento = SolicitacaoFactory(
+        projeto=ProjetoFactory(gerencia=gerencia),
+        projeto_2=ProjetoFactory(gerencia=gerencia),
+        projeto_3=ProjetoFactory(gerencia=gerencia),
+        status="aprovado",
+    )
+    client = APIClient()
+    client.force_authenticate(user=UsuarioFactory(superuser=True))
+
+    with CaptureQueriesContext(connection) as consultas:
+        resp = client.post("/api/gcal/publish-batch/", {"solicitacao_ids": [evento.id], "dry_run": True}, format="json")
+
+    assert resp.status_code in (200, 202), resp.content
+    (lista,) = [q["sql"] for q in consultas.captured_queries if '"core_solicitacao"."id" IN' in q["sql"]]
+    assert '"projeto_3_id" =' in lista

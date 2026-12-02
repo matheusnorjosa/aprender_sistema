@@ -10,6 +10,7 @@ Type-checked with Pyright (strict mode).
 
 from __future__ import annotations
 
+from collections import Counter
 from typing import Any, cast
 
 from django.utils import timezone
@@ -42,6 +43,7 @@ from apps.core.services.solicitacao_exclusao import ids_ja_decididas, motivo_que
 from apps.core.services.solicitacao_projetos import (
     MSG_SEGUNDO_SEM_PRIMEIRO,
     MSG_TERCEIRO_SEM_SEGUNDO,
+    VAGAS,
     grupo_de_projetos_invalido,
     ids_dos_projetos,
     projetos_do_evento,
@@ -52,7 +54,7 @@ from apps.core.services.solicitacao_scope import EscritaEmSolicitacao, scope_pub
 
 
 class ProjetoDoEventoSerializer(serializers.Serializer):
-    """Um projeto do evento (#2036): `projetos` lista os dois, na ordem das vagas."""
+    """Um projeto do evento (#2036, VIR-17): `projetos` lista todos, na ordem das vagas."""
 
     id = serializers.IntegerField()
     nome = serializers.CharField()
@@ -98,11 +100,12 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
     # o CPF; o nome sai em `coordenador_nome` e `str(usuario)` (nome ou "Usuario #id").
     coordenador_nome = serializers.SerializerMethodField()
     municipio_nome = serializers.CharField(source="municipio.nome", read_only=True)
-    # Evento de dois projetos (#2036): `projeto_nome` é o rótulo "A / B" (o nome, com um projeto só) e
-    # `projetos` lista os dois. `projeto_2` é opcional na escrita (regra do par em `validate`); o PATCH sem a
-    # chave não mexe nele.
+    # Evento de até três projetos (#2036, VIR-17): `projeto_nome` é o rótulo "A / B / C" (o nome, com um projeto
+    # só) e `projetos` lista todos. `projeto_2` e `projeto_3` são opcionais na escrita (regra do grupo em
+    # `validate`); o PATCH sem a chave não mexe na vaga.
     projeto_nome = serializers.SerializerMethodField()
     projeto_2 = serializers.PrimaryKeyRelatedField(queryset=Projeto.objects.all(), required=False, allow_null=True)
+    projeto_3 = serializers.PrimaryKeyRelatedField(queryset=Projeto.objects.all(), required=False, allow_null=True)
     projetos = serializers.SerializerMethodField()
     projeto_geral_nome = serializers.CharField(source="projeto.projeto_geral.nome", read_only=True, allow_null=True)
     tipo_evento_nome = serializers.CharField(source="tipo_evento.nome", read_only=True)
@@ -152,6 +155,7 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
             "projeto",
             "projeto_nome",
             "projeto_2",
+            "projeto_3",
             "projetos",
             "projeto_geral_nome",
             "tipo_evento",
@@ -441,8 +445,8 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
            evento antigo sem município não troca de projeto sem informar o município.
         5. Na criação, `coordenador_acompanha` é obrigatório (decisão do dono, 05/10/2026):
            o padrão do model (False) esconderia a falta da resposta. Null o campo já recusa.
-        6. Evento de dois projetos (#2036): a regra do par (`_conferir_projetos`) e, na Regra 4, o conjunto
-           dos projetos no lugar do projeto (os dois cobertos; o 2º "em espera" dá 400 em `projeto_2`).
+        6. Evento de até três projetos (#2036, VIR-17): a regra do grupo (`_conferir_projetos`) e, na Regra 4, o
+           conjunto dos projetos no lugar do projeto (todos cobertos; o 2º ou o 3º "em espera" dá 400 na vaga dele).
         7. Nº da formação (CON-09): `_conferir_numero_da_formacao`.
         """
         instance = getattr(self, "instance", None)
@@ -510,17 +514,17 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
         # antigas cujo par não tem compra. A regra (DATCompra, coleção, nome geral) e a isenção
         # (superuser ou capacidade) moram em `compra_elegibilidade`. Sem compra não recusa: marca
         # (`par_sem_compra`) para a view mandar o evento para aprovação (pedido do dono, 03/11/2026).
-        projeto, projeto_2 = self._conferir_projetos(attrs, instance)
+        projeto, projeto_2, projeto_3 = self._conferir_projetos(attrs, instance)
         self.par_sem_compra = False
         self.par_conferido = False  # o par foi conferido (quem não é isento, par novo): a view grava a marca
         request = cast(Any, self.context.get("request"))
         user = getattr(request, "user", None)
         if not isento_da_regra_da_compra(user):
             municipio = attrs.get("municipio", getattr(instance, "municipio", None))
-            # Evento de dois projetos (#2036): o par muda quando muda o CONJUNTO de projetos (inverter as
-            # vagas não é reatribuir), e o evento só sai sem a marca com os dois cobertos (a leitura da lista,
-            # `solicitacoes_com_par_liberado`, diz o mesmo; decisão do dono de 08/11/2026).
-            projetos = [p for p in (projeto, projeto_2) if p is not None]
+            # Evento de até três projetos (#2036, VIR-17): o par muda quando muda o CONJUNTO de projetos (trocar a
+            # ordem das vagas não é reatribuir), e o evento só sai sem a marca com todos cobertos (a leitura da
+            # lista, `solicitacoes_com_par_liberado`, diz o mesmo; decisão do dono de 08/11/2026).
+            projetos = [p for p in (projeto, projeto_2, projeto_3) if p is not None]
             reatribui_par = (
                 instance is None
                 or getattr(municipio, "pk", None) != instance.municipio_id
@@ -531,7 +535,7 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
                 # sem o par não há o que conferir, então não pula a regra.
                 if municipio is None:
                     raise serializers.ValidationError({"municipio": "Informe o município do evento."})
-                for campo, p in (("projeto", projeto), ("projeto_2", projeto_2)):
+                for campo, p in zip(VAGAS, (projeto, projeto_2, projeto_3)):
                     if p is not None and projeto_em_espera(p):
                         raise serializers.ValidationError({campo: MSG_PROJETO_EM_ESPERA})
                 self.par_sem_compra = not all(par_liberado(municipio.pk, p) for p in projetos)
@@ -575,43 +579,39 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
         if instance is None or fim is None or fim >= timezone.now():
             raise serializers.ValidationError({"encontro": [MSG_NUMERO_DA_FORMACAO]})
 
-    def _conferir_projetos(self, attrs: dict[str, Any], instance: Any) -> tuple[Any, Any]:
-        """Evento de dois projetos (#2036; decisões do dono de 08/11/2026): os projetos finais, conferidos.
+    def _conferir_projetos(self, attrs: dict[str, Any], instance: Any) -> tuple[Any, Any, Any]:
+        """Evento de até três projetos (#2036 e VIR-17; decisões do dono de 08/11 e 23/11/2026): os projetos
+        finais, conferidos, na ordem das vagas.
 
-        - Inverter as vagas não muda nada: o conjunto é o mesmo, e a ordem gravada fica (sem `changed_fields`
-          falso, que impediria quem salvou de decidir, PA-02).
-        - Quando o valor de alguma vaga muda, o 2º passa pela regra do grupo (`grupo_de_projetos_invalido`: o mesmo
-          projeto, gerência vazia, outra gerência ou outro fluxo) e não fica sem o 1º. Erro em `projeto_2`.
-          Vale também para quem é isento da regra da compra.
-        - VIR-17 A (VIR17A-R1): a API ainda não escreve o 3º, mas a regra vê o estado final, com o 3º já
-          gravado (`grupo_de_projetos_invalido`). Tirar o 2º com o 3º gravado, ou repetir o 3º, dá 400 e não
-          o 500 da constraint `solicitacao_projeto_3_valido`.
+        - Trocar a ordem das vagas não muda nada: o conjunto é o mesmo, e a ordem gravada fica (sem `changed_fields`
+          falso, que impediria quem salvou de decidir, PA-02, nem reaprovação, PA-04).
+        - Quando o valor de alguma vaga muda, o grupo passa pela regra (`grupo_de_projetos_invalido`: o mesmo
+          projeto, gerência vazia, outra gerência ou outro fluxo), e o 2º não fica sem o 1º. O par (1º e 2º) é
+          conferido primeiro, com erro em `projeto_2`; com o par válido, o erro do grupo vai em `projeto_3` quando o
+          3º veio no payload e mudou, senão em `projeto_2`. Vale também para quem é isento da compra.
+        - O 3º não fica sem o 2º (erro em `projeto_2`): tirar o 2º com o 3º gravado dá 400, e não o 500 da
+          constraint `solicitacao_projeto_3_valido`. A API é explícita: o cliente manda as duas vagas.
         """
-        projeto = attrs.get("projeto", getattr(instance, "projeto", None))
-        projeto_2 = attrs.get("projeto_2", getattr(instance, "projeto_2", None))
-        projeto_3 = getattr(instance, "projeto_3", None)
+        projetos = tuple(attrs.get(vaga, getattr(instance, vaga, None)) for vaga in VAGAS)
+        projeto, projeto_2, projeto_3 = projetos
         if projeto_3 is not None and projeto_2 is None:
             raise serializers.ValidationError({"projeto_2": MSG_TERCEIRO_SEM_SEGUNDO})
-        if instance is None:
-            mudou = projeto_2 is not None
-        else:
-            if (
-                projeto_2 is not None
-                and getattr(projeto, "pk", None) == instance.projeto_2_id
-                and projeto_2.pk == instance.projeto_id
-            ):
-                attrs["projeto"], attrs["projeto_2"] = instance.projeto, instance.projeto_2
-                return instance.projeto, instance.projeto_2
-            mudou = (getattr(projeto, "pk", None), getattr(projeto_2, "pk", None)) != (
-                instance.projeto_id,
-                instance.projeto_2_id,
-            )
-        if mudou and projeto_2 is not None:
-            grupo = [p for p in (projeto, projeto_2, projeto_3) if p is not None]
-            motivo = MSG_SEGUNDO_SEM_PRIMEIRO if projeto is None else grupo_de_projetos_invalido(*grupo)
+        ids = tuple(getattr(p, "pk", None) for p in projetos)
+        gravados = tuple(getattr(instance, f"{vaga}_id", None) for vaga in VAGAS)
+        if instance is not None and ids != gravados and Counter(ids) == Counter(gravados):
+            for vaga in VAGAS:
+                attrs[vaga] = getattr(instance, vaga)
+            return instance.projeto, instance.projeto_2, instance.projeto_3
+        if ids != gravados and projeto_2 is not None:
+            # O par (1º e 2º) primeiro: o defeito nele é do 2º, mesmo com o 3º no payload.
+            motivo = MSG_SEGUNDO_SEM_PRIMEIRO if projeto is None else grupo_de_projetos_invalido(projeto, projeto_2)
             if motivo:
                 raise serializers.ValidationError({"projeto_2": motivo})
-        return projeto, projeto_2
+            motivo = grupo_de_projetos_invalido(projeto, projeto_2, projeto_3) if projeto_3 is not None else None
+            if motivo:
+                campo = "projeto_3" if "projeto_3" in attrs and ids[2] != gravados[2] else "projeto_2"
+                raise serializers.ValidationError({campo: motivo})
+        return projeto, projeto_2, projeto_3
 
 
 # ================================================================

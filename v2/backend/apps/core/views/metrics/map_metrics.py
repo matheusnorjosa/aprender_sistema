@@ -431,7 +431,7 @@ def metrics_map_coordinators(request: Request) -> Response:
     # Coordenadores do evento (responsável + COORD_ACOMPANHA, uma vez por evento) no estado especificado;
     # eventos e pessoas em consultas fixas, sem N+1
     pares = sorted(coordenadores_do_evento(solicitacoes_filtradas))
-    eventos = solicitacoes_filtradas.select_related("projeto", "projeto_2", "municipio").in_bulk(
+    eventos = solicitacoes_filtradas.select_related("projeto", "projeto_2", "projeto_3", "municipio").in_bulk(
         {sol_id for _, sol_id in pares}
     )
     pessoas = Usuario.objects.in_bulk({user_id for user_id, _ in pares})

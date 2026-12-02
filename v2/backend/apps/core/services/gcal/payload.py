@@ -17,7 +17,7 @@ from django.db.models import Q
 
 from apps.core.models import Solicitacao
 from apps.core.pii import email_de_reserva
-from apps.core.services.solicitacao_projetos import SEPARADOR_DOS_PROJETOS
+from apps.core.services.solicitacao_projetos import SEPARADOR_DOS_PROJETOS, projetos_do_evento
 from apps.core.types import JsonDict, PayloadHash
 
 from .minimize import minimize_free_text
@@ -72,7 +72,8 @@ def _build_payload(s: Solicitacao, *, enable_meet: bool = False) -> JsonDict:
     Constrói payload do evento para Google Calendar API (Fase 3 - Template Padronizado).
 
     Template Format:
-    - Title: "{MUNICÍPIO} - {UF} {N}º EF - {tipo_evento.nome} [{NOME NA AGENDA} {segmento}]" (igual à planilha)
+    - Title: "{MUNICÍPIO} - {UF} {N}º EF - {tipo_evento.nome} [{NOMES NA AGENDA, até três, " / "} {segmento}]"
+      (igual à planilha)
     - Description: Structured multi-line sections (Município, Projeto, Data, Modalidade, Equipe, Links/Observações)
 
     Args:
@@ -124,12 +125,11 @@ def _build_payload(s: Solicitacao, *, enable_meet: bool = False) -> JsonDict:
     title_parts.append("Acompanhamento" if sem_acento.casefold() == "acompanhamento" else f"EF - {nome_tipo}")
 
     # 4. [NOME NA AGENDA segmento]: o da coleção; vazio, a coleção em maiúsculas; sem coleção, o projeto.
-    # Combo (#2036, PR 6): os dois nomes na ordem das vagas, "[UNI DUNI TÊ / CATAVENTOS 2 a 5 anos]".
+    # Combo (#2036; VIR-17 C): os nomes na ordem das vagas, até três,
+    # "[UNI DUNI TÊ / CATAVENTOS / MIUDEZAS 2 a 5 anos]".
     if projeto:
         nomes = []
-        for p in (projeto, getattr(s, "projeto_2", None)):
-            if not p:
-                continue
+        for p in projetos_do_evento(s):
             colecao = getattr(p, "projeto_geral", None)
             nome = (getattr(colecao, "nome_na_agenda", "") or "").strip() or (
                 getattr(colecao, "nome", "") or ""
@@ -177,10 +177,10 @@ def _build_payload(s: Solicitacao, *, enable_meet: bool = False) -> JsonDict:
         mun_display = f"{nome_mun} - {uf_mun}" if (nome_mun and uf_mun) else nome_mun
         description_lines.append(f"📍 Município: {mun_display}")
 
-    # Seção 2: Projeto. Evento de dois projetos (#2036): "Projetos: A / B", na ordem das vagas, como o
-    # rótulo da tela (`rotulo_dos_projetos`). Com um projeto, a linha de sempre.
+    # Seção 2: Projeto. Evento de dois ou três projetos (#2036; VIR-17 C): "Projetos: A / B / C", na ordem das
+    # vagas, como o rótulo da tela (`rotulo_dos_projetos`). Com um projeto, a linha de sempre.
     projetos_display = []
-    for p in (p for p in (projeto, getattr(s, "projeto_2", None)) if p):
+    for p in projetos_do_evento(s):
         projeto_nome = getattr(p, "nome", "")
         projeto_codigo = getattr(p, "codigo", "")
         if projeto_nome:

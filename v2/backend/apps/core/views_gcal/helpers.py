@@ -45,7 +45,9 @@ def _filter_events_queryset(request: Request, base_qs: QuerySet[Solicitacao]) ->
     datetimes UTC derivados da janela local.
     """
     # Base: apenas aprovadas com select_related
-    qs = base_qs.filter(status="aprovado").select_related("usuario", "municipio", "tipo_evento", "projeto", "projeto_2")
+    qs = base_qs.filter(status="aprovado").select_related(
+        "usuario", "municipio", "tipo_evento", "projeto", "projeto_2", "projeto_3"
+    )
 
     # Filtro por status (gcal_status)
     status_param = request.query_params.get("status")

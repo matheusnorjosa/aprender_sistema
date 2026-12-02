@@ -105,7 +105,9 @@ class GCalListView(APIView):
         # Fix N+1: prefetch participations with their users
         qs = (
             Solicitacao.objects.filter(status="aprovado")
-            .select_related("usuario", "municipio", "tipo_evento", "projeto", "projeto_2", "projeto__gerencia")
+            .select_related(
+                "usuario", "municipio", "tipo_evento", "projeto", "projeto_2", "projeto_3", "projeto__gerencia"
+            )
             .prefetch_related("participations__usuario")
         )
 
@@ -204,7 +206,7 @@ class DashboardMetricsView(APIView):
         # Recent errors (top 5, ordenados por updated_at desc)
         error_qs = (
             qs.filter(gcal_status=Solicitacao.GCalStatus.ERROR)
-            .select_related("municipio", "projeto", "projeto_2")
+            .select_related("municipio", "projeto", "projeto_2", "projeto_3")
             .order_by("-updated_at")[:5]
         )
 

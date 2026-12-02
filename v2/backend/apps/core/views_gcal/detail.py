@@ -98,7 +98,14 @@ class DashboardEventsExportView(APIView):
         qs = _filter_events_queryset(
             request,
             Solicitacao.objects.select_related(
-                "municipio", "projeto", "projeto_2", "tipo_evento", "usuario", "coordenador", "projeto__gerencia"
+                "municipio",
+                "projeto",
+                "projeto_2",
+                "projeto_3",
+                "tipo_evento",
+                "usuario",
+                "coordenador",
+                "projeto__gerencia",
             ).prefetch_related("participations__usuario"),
         )
 
@@ -211,7 +218,7 @@ class EventDetailAPIView(APIView):
         try:
             solicitacao = (
                 Solicitacao.objects.select_related(
-                    "usuario", "municipio", "tipo_evento", "projeto", "projeto_2", "coordenador"
+                    "usuario", "municipio", "tipo_evento", "projeto", "projeto_2", "projeto_3", "coordenador"
                 )
                 .prefetch_related("participations__usuario")
                 .get(pk=pk)
@@ -274,7 +281,7 @@ class GCalDriftView(APIView):
         qs = (
             Solicitacao.objects.filter(status="aprovado", gcal_status=Solicitacao.GCalStatus.PUBLISHED)
             .exclude(cancelado_na_agenda=True)
-            .select_related("municipio", "projeto", "projeto_2", "tipo_evento", "usuario", "coordenador")
+            .select_related("municipio", "projeto", "projeto_2", "projeto_3", "tipo_evento", "usuario", "coordenador")
         )
 
         # Aplicar filtros

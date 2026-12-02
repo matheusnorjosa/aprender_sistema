@@ -8,6 +8,7 @@ Type-checked with Pyright (strict mode).
 
 from __future__ import annotations
 
+from datetime import date
 from typing import TYPE_CHECKING, Any
 
 from django.conf import settings
@@ -17,6 +18,10 @@ from django.utils import timezone
 if TYPE_CHECKING:
     from apps.core.models.organizacao import Municipio, Projeto, TipoEvento
     from apps.core.models.usuario import Usuario
+
+# VIR-17 D: último dia do histórico (dado não confiável), no horário de Fortaleza. O roteiro de produção usa esta
+# data (a carga da virada passa a usar no VIR-17 D PR 2).
+HISTORICO_ATE = date(2026, 12, 31)
 
 
 class Solicitacao(models.Model):
@@ -314,6 +319,18 @@ class Solicitacao(models.Model):
             "e nenhum Cancelar anterior terminou."
         ),
     )
+    # VIR-17 D (plano mestre de 30/11/2026): evento até HISTORICO_ATE é histórico, dado não confiável. A marca vem
+    # do roteiro de produção (`.update()`, sem mexer em `updated_at` nem no hash do Google); a carga da virada
+    # passa a marcar no VIR-17 D PR 2.
+    # Fora dos formulários: mexer pelo admin gravaria um LogEntry e travaria o evento na virada.
+    historico_marcado = models.BooleanField(
+        db_default=False,
+        default=False,
+        editable=False,
+        verbose_name="Histórico (não confiável)",
+    )
+    historico_marcado_em = models.DateTimeField(null=True, blank=True, editable=False)
+    historico_marcado_motivo = models.CharField(max_length=40, blank=True, default="", db_default="", editable=False)
     is_online = models.BooleanField(
         default=False,
         verbose_name="Evento online",

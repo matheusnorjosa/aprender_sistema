@@ -412,6 +412,28 @@ def test_07b_script_sem_campo_trava_todos_os_dados_mas_nao_o_status(tmp_path, m)
     assert s.status == "reprovado", "o script não trava o status: cancelado vira reprovado"
 
 
+def test_07c_marca_de_historico_nao_toca_o_evento(tmp_path, m):
+    """VIR-17 D: o roteiro que marca o histórico (por evento e no resumo, com `campos`) não trava nada e não tira
+    o evento de `nao_tocado`; data, hora e formadores ainda entram."""
+    s = _existente(m)
+    Solicitacao.objects.filter(pk=s.pk).update(historico_marcado=True, historico_marcado_motivo="dados_2026")
+    script = {"script": "historico_2026_marcar", "campos": ["historico_marcado"], "ip_address": None}
+    AuditLog.objects.create(
+        action="MARCAR_HISTORICO", model_name="Solicitacao", details={"solicitacao_id": s.id, **script}
+    )
+    AuditLog.objects.create(
+        action="MARCAR_HISTORICO", model_name="Solicitacao", details={"solicitacoes": [s.id], **script}
+    )
+    path = _export(tmp_path, [_sol(hora_inicio="09:00")], [_part("EV1", _CPF_F2)])
+
+    dry = _dry(path)
+    assert (dry["nao_tocado"], dry["tocado_script"]) == (1, 0)
+    _virada(path)
+    assert _hora(s) == (9, 12)
+    assert _formadores(s) == {"form2"}
+    assert s.historico_marcado is True, "a carga não tira a marca"
+
+
 # ---------- 8/28. publicado pelo sistema ----------
 @pytest.mark.parametrize(
     "rastro",

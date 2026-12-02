@@ -1,8 +1,8 @@
 ---
 title: Disponibilidade (serviço)
 status: canonical
-last_verified: 2026-11-24
-verified_at_commit: 563ec1c36c140292129e985073c29d198d7316e2
+last_verified: 2026-12-02
+verified_at_commit: 9aa0431399a91190cf20b9813eb9c4d7ef1e0020
 sources_of_truth:
   - v2/backend/apps/core/services/availability_service.py
   - v2/backend/apps/core/services/solicitacao_availability.py
@@ -46,7 +46,7 @@ O coração é um **serviço puro, sem efeitos colaterais** (`check_conflicts`):
 
 ## Contratos e invariantes
 
-- **RD-01 (X)** — sobreposição com evento aprovado (o cancelado na agenda com o Cancelar confirmado, `cancelado_na_agenda=True` e `gcal_status=PUBLISHED` do CON-08 B, não conta: decisão do dono de 24/11/2026, `cancelado_confirmado_q`; marcado em `PENDING` ou `ERROR`, o evento segue ativo no Google e conta, revisão da rodada 6; vale também para o RD-04 e para o lote): overlap `inicio__lt=fim & fim__gt=inicio` ≥ 1 min gera conflito; intervalos **adjacentes** (`fim == inicio`) **não** conflitam.
+- **RD-01 (X)** — sobreposição com evento aprovado (o cancelado na agenda com o Cancelar confirmado, `cancelado_na_agenda=True` e `gcal_status=PUBLISHED` do CON-08 B, não conta: decisão do dono de 24/11/2026, `cancelado_confirmado_q`; marcado em `PENDING` ou `ERROR`, o evento segue ativo no Google e conta, revisão da rodada 6; vale também para o RD-04 e para o lote; o histórico marcado, `historico_marcado=True` do VIR-17 D, aprovado ocupa como qualquer aprovado: decisão do dono de 30/11/2026, `test_solicitacao_historico_marcado.py`): overlap `inicio__lt=fim & fim__gt=inicio` ≥ 1 min gera conflito; intervalos **adjacentes** (`fim == inicio`) **não** conflitam.
 - **RD-02 (T)** — bloqueio total aprovado que intersecta o intervalo impede qualquer evento.
 - **RD-03 (P)** — bloqueio parcial aprovado impede só dentro do subintervalo.
 - **RD-04 (D)** — buffer de deslocamento entre municípios distintos: exige `>= TRAVEL_BUFFER_MINUTES` (default 120). `municipio=None` é tratado como **cidade diferente** (fix #588) → exige buffer. Buffer **exato** (`== buffer`) passa; só `< buffer` conflita.

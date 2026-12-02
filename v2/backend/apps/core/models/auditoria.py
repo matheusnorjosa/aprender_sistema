@@ -79,6 +79,8 @@ class AuditLog(models.Model):
         # LGPD retencao (arts. 6/16): expurgo dos artefatos de PII de jobs antigos
         # (arquivo submetido + pendencias + traceback). Ver apps.core.tasks.
         IMPORT_ARTIFACT_PURGE = "IMPORT_ARTIFACT_PURGE", "Expurgo de artefatos de import (retencao LGPD)"
+        # VIR-17 D: roteiro de producao que marca o evento ate HISTORICO_ATE; usuario=None, nao trava a virada
+        MARCAR_HISTORICO = "MARCAR_HISTORICO", "Marcado como histórico"
 
         # Deslocamento
         CREATE_DESLOCAMENTO = "CREATE_DESLOCAMENTO", "Criar deslocamento"

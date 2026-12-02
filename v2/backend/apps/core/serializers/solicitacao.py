@@ -202,6 +202,10 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
             "publicado_fora_do_sistema",
             # CON-08: cancelado na agenda ("(CANCELADO) " no título do Google) → a tela não publica nem tira.
             "cancelado_na_agenda",
+            # VIR-17 D: histórico (dado até HISTORICO_ATE, não confiável); marcado pelo roteiro de produção.
+            "historico_marcado",
+            "historico_marcado_em",
+            "historico_marcado_motivo",
             # gcal_payload_hash removed: internal implementation detail
             # PR19/RF06: Google Meet link
             "meet_link",
@@ -222,6 +226,9 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
             "gcal_last_error",
             "publicado_fora_do_sistema",
             "cancelado_na_agenda",
+            "historico_marcado",
+            "historico_marcado_em",
+            "historico_marcado_motivo",
             # gcal_payload_hash removed: internal implementation detail
             # PR19/RF06: Google Meet link (gerado automaticamente)
             "meet_link",

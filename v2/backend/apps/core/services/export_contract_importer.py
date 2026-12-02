@@ -880,6 +880,8 @@ _ACOES_SEM_TRAVA = frozenset(
         "CANCELAR_NA_AGENDA",
         "CELERY_GCAL_SYNC",
         "GCAL_RETRY_SUCCESS",
+        # VIR-17 D: a marca de histórico não é dado da virada; o evento marcado continua `nao_tocado`.
+        "MARCAR_HISTORICO",
     }
 )
 # Campos de dado que a virada atualiza, e o nome com que os scripts os registram no AuditLog.

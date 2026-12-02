@@ -37,6 +37,7 @@ from .models import (
 from .rbac.helpers import MSG_FLUXO_SUPER_SO_NA_SUPERINTENDENCIA, fluxo_super_fora_da_superintendencia
 from .services.solicitacao_projetos import (
     MSG_SEGUNDO_SEM_PRIMEIRO,
+    combo_nao_permitido,
     grupo_de_projetos_invalido,
     mudanca_de_grupo_bloqueada,
 )
@@ -228,8 +229,9 @@ class AvailabilityBlockAdmin(admin.ModelAdmin):
 
 
 class SolicitacaoAdminForm(forms.ModelForm):  # type: ignore[type-arg]
-    """#2036 e VIR-17: trocar o `projeto` de evento de mais de um projeto confere o grupo (regra 2). Sem isso,
-    o mesmo projeto do 2º ou do 3º daria IntegrityError (500) e um projeto de outra gerência furaria a regra.
+    """#2036 e VIR-17: trocar o `projeto` de evento de mais de um projeto confere o grupo (regra 2) e o combo
+    (`combo_nao_permitido`, VIR-17 F). Sem isso, o mesmo projeto do 2º ou do 3º daria IntegrityError (500) e um
+    projeto de outra gerência, ou fora dos combos, furaria a regra.
     `projeto_2` e `projeto_3` são somente leitura aqui; eles mudam pela API ou pela carga da virada."""
 
     class Meta:  # type: ignore[misc]
@@ -242,7 +244,10 @@ class SolicitacaoAdminForm(forms.ModelForm):  # type: ignore[type-arg]
         if not outros or "projeto" not in self.changed_data or "projeto" not in cleaned:
             return cleaned
         projeto = cleaned["projeto"]
-        erro = MSG_SEGUNDO_SEM_PRIMEIRO if projeto is None else grupo_de_projetos_invalido(projeto, *outros)
+        if projeto is None:
+            erro = MSG_SEGUNDO_SEM_PRIMEIRO
+        else:
+            erro = grupo_de_projetos_invalido(projeto, *outros) or combo_nao_permitido(projeto, *outros)
         if erro:
             self.add_error("projeto", erro)
         return cleaned

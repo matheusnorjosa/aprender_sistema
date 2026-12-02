@@ -6,6 +6,10 @@ Decisões do dono (23/11/2026): o evento tem até três projetos, no máximo tr�
 gerência nem fluxo de projeto em evento conjunto) olha a 3ª vaga. O merge de projetos não deixa vaga vazia no
 meio nem projeto repetido. A API grava `projeto_3` desde a entrega B (`test_solicitacao_tres_projetos_escrita.py`);
 a tela e a carga ficam para as entregas seguintes.
+
+VIR-17 F (02/12/2026): o evento passa a ter no máximo dois projetos, num combo da lista
+(`test_solicitacao_combos.py`). A 3ª vaga fica no banco, e a regra do grupo segue sendo a regra estrutural
+(fusão, Regra 10): os testes dela aqui valem. Pela tela, pela API e pelo admin o trio não entra mais.
 """
 
 # pyright: reportMissingParameterType=false, reportUnknownParameterType=false, reportUnknownArgumentType=false, reportUnknownVariableType=false, reportUnknownMemberType=false, reportOptionalMemberAccess=false, reportAttributeAccessIssue=false, reportArgumentType=false, reportMissingTypeArgument=false, reportCallIssue=false, reportIndexIssue=false, reportOptionalSubscript=false
@@ -33,6 +37,7 @@ from apps.core.services.solicitacao_projetos import (
     MSG_GERENCIA_DIFERENTE,
     MSG_MAIS_DE_TRES,
     MSG_MESMO_PROJETO,
+    MSG_NAO_E_COMBO,
     MSG_SEM_GERENCIA,
     MSG_TERCEIRO_SEM_SEGUNDO,
     VAGAS,
@@ -294,10 +299,11 @@ def test_admin_solicitacao_confere_a_gerencia_do_3_gravado(trio, gerencia):
     assert form.errors["projeto"] == [MSG_GERENCIA_DIFERENTE]
 
 
-def test_admin_solicitacao_aceita_trocar_por_projeto_compativel_no_trio(trio, gerencia):
+def test_admin_solicitacao_recusa_trocar_por_projeto_compativel_no_trio(trio, gerencia):
+    """VIR-17 F: o grupo passa, mas o trio não forma combo."""
     form = _solicitacao_admin_form(_trio(*trio), ProjetoFactory(gerencia=gerencia))
 
-    assert "projeto" not in form.errors
+    assert form.errors["projeto"] == [MSG_NAO_E_COMBO]
 
 
 # =============================================================================

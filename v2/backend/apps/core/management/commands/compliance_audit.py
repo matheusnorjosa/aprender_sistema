@@ -218,14 +218,22 @@ class Command(BaseCommand):
         # gerência divergente o evento fica fora do escopo da outra gerência (fechado), mas com fluxo
         # divergente segue o fluxo da vaga 1 e pode escapar da aprovação SUPER (aberto). Este check é o que
         # detecta o grupo quebrado, nas três vagas (o 3º só existe com o 2º). Vale para todo evento, fora do
-        # período. O nome do check fica `EVENTO-2-PROJETOS` para quem já o lê.
-        from apps.core.services.solicitacao_projetos import VAGAS, grupo_de_projetos_invalido, projetos_do_evento
+        # período. O nome do check fica `EVENTO-2-PROJETOS` para quem já o lê. VIR-17 F: lista também os eventos
+        # fora dos combos (`combo_nao_permitido`; o dado antigo nunca regravado), só para informar.
+        from apps.core.services.solicitacao_projetos import (
+            VAGAS,
+            combo_nao_permitido,
+            grupo_de_projetos_invalido,
+            projetos_do_evento,
+        )
 
+        conjuntos = list(Solicitacao.objects.filter(projeto_2__isnull=False).select_related(*VAGAS).order_by("pk"))
         pares_quebrados = [
             s.pk
-            for s in Solicitacao.objects.filter(projeto_2__isnull=False).select_related(*VAGAS).order_by("pk")
+            for s in conjuntos
             if s.projeto is None or s.projeto_2 is None or grupo_de_projetos_invalido(*projetos_do_evento(s))
         ]
+        fora_dos_combos = [s.pk for s in conjuntos if combo_nao_permitido(*projetos_do_evento(s))]
 
         report["checks"].append(
             {
@@ -233,7 +241,11 @@ class Command(BaseCommand):
                 "description": "Events with more than one project have all in the same gerência and the same fluxo",
                 "status": "PASS" if not pares_quebrados else "FAIL",
                 "violations": len(pares_quebrados),
-                "details": f"Found {len(pares_quebrados)} events breaking the rule; ids: {pares_quebrados[:50]}",
+                "details": (
+                    f"Found {len(pares_quebrados)} events breaking the rule; ids: {pares_quebrados[:50]}. "
+                    f"Info: {len(fora_dos_combos)} fora dos combos; ids: {fora_dos_combos[:50]}"
+                ),
+                "fora_dos_combos": fora_dos_combos,
             }
         )
 

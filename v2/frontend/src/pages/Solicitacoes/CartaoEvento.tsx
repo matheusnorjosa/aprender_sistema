@@ -57,6 +57,7 @@ import {
   type LookupItem,
 } from '../../api/lookup';
 import ComboBox from '../../components/ComboBox';
+import { AJUDA_DO_COMBO, useTemParceiroDeCombo } from './combo';
 import logger from '../../utils/logger';
 import type { ErroDoEventoNoLote } from '../../api/solicitacoes';
 import HorarioDoEvento, { type ErrosDoHorario, type HorarioDoEventoHandle, type Problema } from './HorarioDoEvento';
@@ -202,7 +203,8 @@ export default function CartaoEvento({
 
   const handleProjetoChange = (value: ComboBoxValue | null): void => {
     reconferencia.current += 1;
-    // Combo (#2036): tirar o 1º sobe o 2º. É da mesma gerência, então pessoas e município ficam.
+    // Combo (#2036): tirar o 1º sobe o 2º. É da mesma gerência, então pessoas e município ficam. O `null` do 1º
+    // só chega ao sair da caixa vazia (`tiraSoAoSair`): apagar o texto para buscar outro não sobe o 2º.
     if (!value && dados.projeto_2) {
       const sobe = dados.projeto_2;
       mudar({ projeto: sobe, projeto_2: null });
@@ -272,12 +274,14 @@ export default function CartaoEvento({
     (q: string): Promise<LookupItem[]> => lookupProjetos(q, dispensaCompra ? {} : { com_compra: true }),
     [dispensaCompra],
   );
-  // Combo: o 2º só pode ser da mesma gerência e do mesmo fluxo do 1º (o servidor filtra).
+  // Combo (VIR-17 F): o 2º só pode ser o parceiro do combo do 1º (o servidor filtra), e o campo só aparece
+  // quando há parceiro.
   const lookupProjetosCompativeis = useCallback(
     (q: string): Promise<LookupItem[]> =>
       lookupProjetos(q, dispensaCompra ? { mesmo_grupo_de: projetoId } : { com_compra: true, mesmo_grupo_de: projetoId }),
     [dispensaCompra, projetoId],
   );
+  const temParceiroDeCombo = useTemParceiroDeCombo(lookupProjetosCompativeis, projetoId);
 
   // CON-09: com tipo de formação (marca do servidor) o "Nº da formação" é obrigatório. Trocar o tipo reconfere o
   // número que já mostra erro: o obrigatório pode ter saído.
@@ -486,15 +490,15 @@ export default function CartaoEvento({
                 value={dados.projeto}
                 placeholder="Busque ou selecione um projeto"
                 oQueCarrega="os projetos"
+                // Só com 2º a caixa vazia espera a saída (o 2º sobe). Sem 2º, o Combo some enquanto ela digita, não
+                // no Tab que ia para ele.
+                tiraSoAoSair={!!dados.projeto_2}
               />
             </Form.Item>
-            {/* Combo (#2036, decisões do dono de 07/11/2026): os dois projetos juntos, sem principal. */}
-            {dados.projeto && (
-              <Form.Item
-                label="2º projeto (combo)"
-                name="projeto_2"
-                extra="Só quando os dois projetos acontecem juntos. Aparecem os da mesma gerência e do mesmo fluxo."
-              >
+            {/* Combo (#2036; VIR-17 F, decisão do dono de 02/12/2026): os dois projetos juntos, sem principal, só
+                nos combos da lista. */}
+            {dados.projeto && (temParceiroDeCombo || dados.projeto_2) && (
+              <Form.Item label="Combo" name="projeto_2" extra={AJUDA_DO_COMBO}>
                 <ComboBox
                   lookupFunction={lookupProjetosCompativeis}
                   onChange={handleProjeto2Change}

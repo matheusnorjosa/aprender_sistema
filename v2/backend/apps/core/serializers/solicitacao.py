@@ -44,6 +44,7 @@ from apps.core.services.solicitacao_projetos import (
     MSG_SEGUNDO_SEM_PRIMEIRO,
     MSG_TERCEIRO_SEM_SEGUNDO,
     VAGAS,
+    combo_nao_permitido,
     grupo_de_projetos_invalido,
     ids_dos_projetos,
     projetos_do_evento,
@@ -452,7 +453,8 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
            evento antigo sem município não troca de projeto sem informar o município.
         5. Na criação, `coordenador_acompanha` é obrigatório (decisão do dono, 05/10/2026):
            o padrão do model (False) esconderia a falta da resposta. Null o campo já recusa.
-        6. Evento de até três projetos (#2036, VIR-17): a regra do grupo (`_conferir_projetos`) e, na Regra 4, o
+        6. Evento de mais de um projeto (#2036, VIR-17 F: no máximo dois, só nos combos): a regra do grupo e a do
+           combo (`_conferir_projetos`) e, na Regra 4, o
            conjunto dos projetos no lugar do projeto (todos cobertos; o 2º ou o 3º "em espera" dá 400 na vaga dele).
         7. Nº da formação (CON-09): `_conferir_numero_da_formacao`.
         """
@@ -587,8 +589,8 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"encontro": [MSG_NUMERO_DA_FORMACAO]})
 
     def _conferir_projetos(self, attrs: dict[str, Any], instance: Any) -> tuple[Any, Any, Any]:
-        """Evento de até três projetos (#2036 e VIR-17; decisões do dono de 08/11 e 23/11/2026): os projetos
-        finais, conferidos, na ordem das vagas.
+        """Evento de mais de um projeto (#2036 e VIR-17; decisões do dono de 08/11, 23/11 e 02/12/2026): os
+        projetos finais, conferidos, na ordem das vagas.
 
         - Trocar a ordem das vagas não muda nada: o conjunto é o mesmo, e a ordem gravada fica (sem `changed_fields`
           falso, que impediria quem salvou de decidir, PA-02, nem reaprovação, PA-04).
@@ -596,6 +598,9 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
           projeto, gerência vazia, outra gerência ou outro fluxo), e o 2º não fica sem o 1º. O par (1º e 2º) é
           conferido primeiro, com erro em `projeto_2`; com o par válido, o erro do grupo vai em `projeto_3` quando o
           3º veio no payload e mudou, senão em `projeto_2`. Vale também para quem é isento da compra.
+        - Com o grupo válido, os projetos têm de formar um combo da lista (`combo_nao_permitido`, VIR-17 F): no
+          máximo dois, e o par só nos combos. O erro vai em `projeto_3` quando há o 3º, senão em `projeto_2`. O
+          evento antigo com par fora da lista segue editável enquanto o conjunto não muda.
         - O 3º não fica sem o 2º (erro em `projeto_2`): tirar o 2º com o 3º gravado dá 400, e não o 500 da
           constraint `solicitacao_projeto_3_valido`. A API é explícita: o cliente manda as duas vagas.
         """
@@ -618,6 +623,9 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
             if motivo:
                 campo = "projeto_3" if "projeto_3" in attrs and ids[2] != gravados[2] else "projeto_2"
                 raise serializers.ValidationError({campo: motivo})
+            motivo = combo_nao_permitido(*(p for p in projetos if p is not None))
+            if motivo:
+                raise serializers.ValidationError({"projeto_3" if projeto_3 is not None else "projeto_2": motivo})
         return projeto, projeto_2, projeto_3
 
 

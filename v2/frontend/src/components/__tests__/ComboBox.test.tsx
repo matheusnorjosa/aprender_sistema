@@ -221,6 +221,21 @@ describe('ComboBox', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
+  // VIR-17 E: apagar o texto para buscar outro projeto não é tirar o escolhido.
+  test('tiraSoAoSair: a caixa vazia avisa null só ao sair do campo', async () => {
+    const onChange = vi.fn()
+    render(
+      <ComboBox lookupFunction={mockLookupFunction} value={{ id: 1, label: 'Fortaleza' }} onChange={onChange} tiraSoAoSair />
+    )
+    await waitFor(() => expect(mockLookupFunction).toHaveBeenCalled())
+    const campo = screen.getByRole('combobox')
+    fireEvent.change(campo, { target: { value: '' } })
+    expect(campo).toHaveValue('')
+    expect(onChange).not.toHaveBeenCalled()
+    fireEvent.blur(campo)
+    expect(onChange).toHaveBeenCalledWith(null)
+  })
+
   test('falha ao carregar mostra o motivo e "Tentar de novo", não "Nenhum resultado"', async () => {
     const lookup = vi.fn().mockRejectedValueOnce(new Error('Servidor indisponível.')).mockResolvedValue(mockOptions)
     render(<ComboBox lookupFunction={lookup} oQueCarrega="os municípios" />)

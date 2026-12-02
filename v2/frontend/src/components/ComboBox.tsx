@@ -44,6 +44,9 @@ export interface ComboBoxProps {
   oQueCarrega?: string;
   /** Desenha a opção na lista (ex.: uma marca ao lado do nome); o campo segue mostrando o `label`. */
   renderOption?: ((item: LookupItem) => ReactNode) | undefined;
+  /** Caixa vazia só tira o escolhido ao sair dela (avisa `null` no blur), não a cada caixa vazia: apagar o texto
+   *  para buscar outro não é tirar. Para o campo cujo `null` mexe em outros campos ou some com o próprio campo. */
+  tiraSoAoSair?: boolean;
   /** Do Form.Item: liga o rótulo ao campo e o erro ao leitor de tela. */
   id?: string;
   'aria-describedby'?: string | undefined;
@@ -59,6 +62,7 @@ export default function ComboBox({
   notFoundContent = 'Nenhum resultado encontrado',
   oQueCarrega = 'as opções',
   renderOption,
+  tiraSoAoSair = false,
   ...doFormItem
 }: ComboBoxProps): JSX.Element {
   const [options, setOptions] = useState<AutoCompleteOption[]>([]);
@@ -125,14 +129,15 @@ export default function ComboBox({
     setSearchValue(text);
 
     // Se o texto está vazio, limpar seleção
-    if (!text && onChange) {
+    if (!text && onChange && !tiraSoAoSair) {
       onChange(null);
     }
   };
 
   // Texto digitado sem escolher uma opção não vale: ao sair, a caixa volta a mostrar o valor guardado.
   const handleBlur = (): void => {
-    setSearchValue(value?.label ?? '');
+    if (tiraSoAoSair && !searchValue && value && onChange) onChange(null);
+    else setSearchValue(value?.label ?? '');
   };
 
   return (

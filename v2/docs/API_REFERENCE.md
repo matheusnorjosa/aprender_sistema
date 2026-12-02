@@ -146,7 +146,7 @@ Cookie: sessionid=<session_id>
 | Método | Endpoint | Status | Descrição | Permissão |
 |--------|----------|--------|-----------|-----------|
 | GET | `/api/solicitacoes/` | ![Stable](https://img.shields.io/badge/-stable-green) | Listar solicitações (paginado, queryset com escopo) | IsAuthenticated |
-| POST | `/api/solicitacoes/` | ![Stable](https://img.shields.io/badge/-stable-green) | Criar nova solicitação (`projeto` e `municipio` obrigatórios: ausente ou `null` → 400 no campo; `null` no PATCH/PUT também). `projeto_2` e `projeto_3` opcionais e nulos (evento de até três projetos; vale também no PUT, no PATCH e em cada item do `lote`; PATCH sem a chave não mexe na vaga): regra do grupo e reaprovação nos adendos da PA-04 em `specs/domain/politica-aprovacao.spec.md` | `HasPerm("create_solicitation")` |
+| POST | `/api/solicitacoes/` | ![Stable](https://img.shields.io/badge/-stable-green) | Criar nova solicitação (`projeto` e `municipio` obrigatórios: ausente ou `null` → 400 no campo; `null` no PATCH/PUT também). `projeto_2` e `projeto_3` opcionais e nulos (vale também no PUT, no PATCH e em cada item do `lote`; PATCH sem a chave não mexe na vaga). Desde o VIR-17 F (02/12/2026), quando o conjunto muda, só os combos da lista passam, no máximo dois: o par fora da lista dá 400 em `projeto_2`, e o 3º preenchido, 400 em `projeto_3`. Regra do grupo, combos e reaprovação nos adendos da PA-04 em `specs/domain/politica-aprovacao.spec.md` | `HasPerm("create_solicitation")` |
 | GET | `/api/solicitacoes/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Detalhes de uma solicitação (inclui, só leitura, `historico_marcado`, `historico_marcado_em` e `historico_marcado_motivo`: evento até 31/12/2026 marcado como histórico, VIR-17 D; também na lista, fora de Meus Eventos e do CSV do Google) | IsAuthenticated |
 | PUT | `/api/solicitacoes/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Atualizar solicitação completa | `IsOwnerOrPrivileged` |
 | PATCH | `/api/solicitacoes/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Atualizar parcialmente | `IsOwnerOrPrivileged` |
@@ -825,10 +825,11 @@ projeto: o evento vai para aprovação.", desde 03/11/2026). Só o projeto em es
 nenhum) vai para `errors` ("Este projeto não tem compra em município nenhum: fica em espera até a compra
 entrar."). `/api/lookup/municipios/?projeto_id=..&marcar_sem_compra=true` não filtra pela compra: devolve
 também os sem compra (ativos, sem hubs; teto de 100 sem `q` e de 50 com `q`), os com compra primeiro, e
-cada um traz `sem_compra` e `projeto_em_espera`. O isento recebe `sem_compra: false`. Evento de até três
-projetos (#2036, VIR-17 B): `projeto_2_id` e `projeto_3_id`, junto de `projeto_id`, pedem compra para todos
-(id inexistente = lista vazia); `/api/lookup/projetos/?mesmo_grupo_de=<id>[,<id>]` lista só os projetos da
-mesma gerência e do mesmo fluxo do 1º id, sem os já escolhidos.
+cada um traz `sem_compra` e `projeto_em_espera`. O isento recebe `sem_compra: false`. Evento de mais de um
+projeto (#2036, VIR-17 B): `projeto_2_id` e `projeto_3_id`, junto de `projeto_id`, pedem compra para todos
+(id inexistente = lista vazia); `/api/lookup/projetos/?mesmo_grupo_de=<id>` devolve só o parceiro do combo
+do projeto, da mesma gerência e do mesmo fluxo (VIR-17 F, 02/12/2026: lista vazia sem combo ou com mais de
+um id).
 
 ---
 

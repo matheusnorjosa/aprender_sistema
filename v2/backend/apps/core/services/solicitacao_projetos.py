@@ -10,6 +10,10 @@ o 3º só com o 2º, e que nenhum se repete (constraints `solicitacao_projeto_2_
 - **Regra 2:** os projetos do evento são no máximo três, diferentes, da mesma gerência e do mesmo fluxo
   (`grupo_de_projetos_invalido`). Gerência vazia não conta como "a mesma" (fail-closed). Por isso o poder
   (escopo, aprovação, publicação) pode ler só `projeto`: gerência e fluxo são iguais em todas as vagas.
+- **Combos (VIR-17 F, decisão do dono de 02/12/2026):** o evento de mais de um projeto só existe nos pares de
+  `COMBOS_DE_PROJETOS`, no máximo dois projetos (`combo_nao_permitido`). Vale na escrita da tela (API, `/validate`
+  e admin) quando o conjunto muda; a Regra 2 segue sendo a regra estrutural (fusão de projetos, Regra 10 e carga).
+  A vaga `projeto_3` fica no banco, sempre vazia.
 - **Regra 10:** mudar a gerência ou o fluxo de um projeto que está em evento com outro fica bloqueado,
   em qualquer evento, de qualquer status (`mudanca_de_grupo_bloqueada`). Quem chama: `ProjetoSerializer`
   e `ProjetoAdminForm`.
@@ -25,6 +29,7 @@ from typing import Any
 
 from django.db.models import Count, Q, QuerySet
 
+from apps.core.imports.normalization import norm_text
 from apps.core.models import Projeto, Solicitacao
 
 VAGAS = ("projeto", "projeto_2", "projeto_3")
@@ -75,6 +80,40 @@ def par_de_projetos_invalido(a: Projeto, b: Projeto) -> str | None:
     (`SolicitacaoSerializer._conferir_projetos`, VIR-17 B).
     """
     return grupo_de_projetos_invalido(a, b)
+
+
+# Os combos da planilha (decisão do dono de 02/12/2026): os pares exatos, pelos nomes do catálogo de produção. A
+# variante numerada ("Novo Lendo 1", "PROJETO UNI DUNI TÊ 4") não forma combo.
+COMBOS_DE_PROJETOS: tuple[tuple[str, str], ...] = (
+    ("Uni Duni Tê", "Projeto Miudezas e Descobertas"),
+    ("Uni Duni Tê", "Cataventos"),
+    ("Novo Lendo", "PROJETO AMMA"),
+)
+_COMBOS = frozenset(frozenset(norm_text(nome) for nome in par) for par in COMBOS_DE_PROJETOS)
+
+MSG_NAO_E_COMBO = (
+    "Esses projetos não formam um combo. Os combos são: "
+    + "; ".join(f"{a} e {b}" for a, b in COMBOS_DE_PROJETOS)
+    + ". Lance um evento para cada projeto."
+)
+
+
+def combo_nao_permitido(*projetos: Projeto) -> str | None:
+    """Combos: a mensagem quando os projetos não formam um combo da lista, ou None. Um projeto (ou nenhum) passa.
+
+    Compara o nome sem caixa nem acento (`norm_text`), em qualquer ordem. Três projetos nunca formam combo.
+    """
+    if len(projetos) < 2:
+        return None
+    if len(projetos) == 2 and frozenset(norm_text(p.nome) for p in projetos) in _COMBOS:
+        return None
+    return MSG_NAO_E_COMBO
+
+
+def parceiros_de_combo(projeto: Projeto) -> frozenset[str]:
+    """Os nomes normalizados (`norm_text`) que formam combo com `projeto`; vazio quando ele não tem combo."""
+    nome = norm_text(projeto.nome)
+    return frozenset(outro for par in _COMBOS if nome in par for outro in par - {nome})
 
 
 def q_tem_projeto(**lookup: Any) -> Q:

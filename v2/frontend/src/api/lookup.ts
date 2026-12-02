@@ -67,7 +67,7 @@ export async function lookupMunicipiosWithFilters(params: LookupMunicipiosParams
 export type LookupProjetosParams = QueryParams & {
   /** Esconde o projeto "em espera" (sem compra que o libere); o servidor isenta quem é isento. */
   com_compra?: boolean | undefined;
-  /** Combo (#2036): só os projetos que podem ir com este (mesma gerência e mesmo fluxo), sem ele. */
+  /** Combo (#2036; VIR-17 F): só o parceiro do combo deste projeto (lista vazia quando ele não tem combo). */
   mesmo_grupo_de?: ID | undefined;
 };
 

@@ -1,13 +1,14 @@
 ---
 title: Módulo DAT
 status: canonical
-last_verified: 2026-11-05
-verified_at_commit: b59d979087fe568203f2503d6c186a0b6748225b
+last_verified: 2026-12-02
+verified_at_commit: 0d27ed3e392c16ce5f4c3f4276afd4922f4ecf7c
 sources_of_truth:
   - v2/backend/apps/core/services/controle_acoes_import.py
   - v2/backend/apps/core/models/dat_acao.py
   - v2/backend/apps/core/models/dat_cadastro.py
   - v2/backend/apps/core/models/dat_compra.py
+  - v2/backend/apps/core/serializers/dat_module/dat_compra.py
   - v2/backend/apps/core/models/dat_coordenador.py
   - v2/backend/apps/core/models/dat_registro.py
   - v2/backend/apps/core/models/workflow.py
@@ -73,6 +74,7 @@ Roteamento: [`urls.py`](../../../backend/apps/core/urls.py). Serviço de import 
   - `AcaoDAT` (legacy): `external_hash` unique = `SHA1(municipio_id|projeto_id|tipo_acao|responsavel_id)`.
 - **Campos derivados em `DATRegistro.save()`:** `usa_avaliar` espelha `projeto_geral.usa_avaliar`; se `usa_avaliar=False`, os 3 status AVALIAR viram `nao_aplicavel`. UI/import nunca devem gravar esses campos manualmente.
 - **`nr_codigos` = SOMA por linha de compra, por ano de uso (cohort anual)** (contrato v5, `services/dat_codigos.py`): das `DATCompra` do par `(municipio, projeto)` com `conta_para_codigos=True` **e `ano_uso = registro.ano`** — cada ano tem seu número (não soma 2026 + 2027 + sem-ano no mesmo balde); `registro.ano=None` é o **bucket pendente**, conta só as compras `ano_uso IS NULL` (NÃO_CLASSIFICADO). `ceil` **por compra** em Decimal, por kit (`tipo=Aluno` → `ceil(qtde/divisor_aluno)`, `tipo=Professor` → `ceil(qtde*multiplicador)`); `nao_aplicavel`/sem PG → `None`. Difere do agregado quando uma variante tem 2+ compras de professor (~29 códigos, by-design). Recalculado no `save()` do registro, nos `perform_*` do `DATCompraViewSet`, na passada final do importer (`recompute_all`) e pelo command `recalcular_nr_codigos_dat`. `nr_codigos_planilha` guarda o valor cru da planilha para reconciliação (não é autoridade). `DATCompra.tipo`/`conta_para_codigos` (migration 0087) são a base do cálculo, resolvidos pelo Tipo do SKU no export-contract; `DATCompra.ano_uso` (nullable, migration 0090) é o ano de uso da coleção — `NULL` grava como pendente/NÃO_CLASSIFICADO.
+  - O `tipo` (lado do kit, `Aluno`/`Professor`) também é gravado pela tela de Compras (DEF-02, 02/12/2026): o `DATCompraSerializer.validate` recusa compra nova sem `tipo` (nulo ou `""`) e recusa apagar o `tipo` de uma compra que já tem, com 400 no campo `tipo`; a compra antiga sem lado continua editável nos outros campos. `conta_para_codigos` não vai pela tela (nasce `True` e a edição não o envia). A compra só muda `nr_codigos` se já houver `DATRegistro` do par com `ano` igual ao `ano_uso` dela (o recálculo não cria registro). A troca do lado pela API (`perform_update`) grava `AuditLog` `UPDATE` (`model_name=DATCompra`, `details` = `dat_compra_id`, `origem=tela_compras`, `campo=tipo`, `de`, `para`) no mesmo `atomic()` do recálculo; editar sem trocar o lado não grava. Compra lançada ou corrigida pela tela pode virar cópia na carga da virada e contar códigos em dobro: o ensaio conta essas compras antes do `--apply` de `dat_compra` ([imports.spec](./imports.spec.md), "Carga da virada"). Teste: `test_dat_compra_lado_do_kit.py`.
 - **Fatiamento por ano** (`services/dat_registro_split.py`, command `split_dat_registros_por_ano`): converte um `DATRegistro` "plano" (herdado do domínio pré-`ano`) nas linhas por ano das compras do par — reatribui o registro **sem ano**, quando é o único do par, ao ano primário (2026 se houver, senão o maior ano real), cria os anos que faltam e o pendente (`ano=NULL`). Registro que já tem ano (o import grava o ano da planilha desde o export v37) nunca muda de ano, nem o sem ano ao lado dele; o ano de compra sem registro nasce vazio ao lado dele ([`imports.spec.md`](./imports.spec.md)). Idempotente; reporta `compras_sem_registro` (par de compra sem registro correspondente — nunca inventa registro).
 - **Auto-status em `DATCompra.save()`** (`dat_compra.py`): `status_uso` é derivado das quantidades (`quantidade_utilizada >= quantidade` → `esgotado`; `> 0` → `em_uso`; senão `disponivel`) — sobrescrito **a cada save**, então o choice `DEVOLVIDO` (`StatusUso.DEVOLVIDO`) nunca é produzido por este caminho. `disponivel` **não é campo**: é a `@property` `DATCompra.disponivel` (`max(0, quantidade - quantidade_utilizada)`) e portanto não é filtrável/ordenável no ORM.
 - **Workflow de 4 etapas (`DATAcao`):** Carta → Contato → Reunião → Entrega. Cada etapa tem status `pendente|em_andamento|concluido|cancelado`. `progresso` e `etapa_atual` são derivados (primeira não concluída).

@@ -90,6 +90,7 @@ class TestDATCompraRecomputeAtomic:
                     "municipio": municipio.id,
                     "projeto": projeto.id,
                     "descricao_produto": "Nova RA",
+                    "tipo": "Professor",
                     "quantidade": 5,
                     "ano_uso": 2025,
                 },

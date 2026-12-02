@@ -60,6 +60,7 @@ def _lancar_compra(client: APIClient, *, municipio, projeto, descricao: str) -> 
             "municipio": municipio.id,
             "projeto": projeto.id,
             "descricao_produto": descricao,
+            "tipo": "Professor",
             "quantidade": 10,
             "ano_uso": 2026,
         },

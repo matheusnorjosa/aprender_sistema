@@ -39,9 +39,18 @@ O que a pessoa pode fazer vem da **lotação**: o vínculo vigente com uma gerê
    Integra e por quê: [rbac.spec, Contratos e invariantes](specs/backend/rbac.spec.md#contratos-e-invariantes).
 
 Desde 01/12/2026 (LIB-64 PR 2) o que cada gerência dá a cada papel está guardado como **funções do setor**:
-a tela **Setores** (`/dat/admin/setores`) lista as gerências e mostra, só para ver, as funções de cada uma e as
-permissões de cada função. Elas começaram iguais aos itens 1 e 2 acima (ninguém ganhou nem perdeu nada). Duas
-regras novas:
+a tela **Setores** (`/dat/admin/setores`) lista as gerências e mostra as funções de cada uma e as permissões de
+cada função. Elas começaram iguais aos itens 1 e 2 acima (ninguém ganhou nem perdeu nada).
+
+**Editar (LIB-64 PR 3, só o superusuário):** clique no lápis do setor, marque ou desmarque as permissões de cada
+função e clique em "Ver quem ganha e quem perde". Confira a lista e os avisos, escreva o motivo (pelo menos 10
+letras, sem nome nem CPF) e salve. Cada salvar vira uma versão no histórico ("Ver o histórico"), e "Voltar para a
+versão N" desfaz pelo mesmo caminho. A tela não muda aprovar solicitações nem abrir a Integra (só por PR), só deixa
+publicar no Google na função Apoio e nunca dá permissão técnica. Função que ganha qualquer permissão além de criar,
+editar e publicar evento passa a ser lotada só pelo superusuário. Entre o ensaio e a gravação da carga da virada
+(21/12/2026 a 04/01/2027) a edição fica congelada. O DAT vê as funções, mas não edita.
+
+Duas regras do PR 2:
 
 - **Gerência inativa não dá as permissões das funções** a quem está lotado nela, nem as telas de escopo do papel
   (Grade, Disponibilidade, Bloqueios). A exceção é o item 3, que não vem das funções: a gerente da

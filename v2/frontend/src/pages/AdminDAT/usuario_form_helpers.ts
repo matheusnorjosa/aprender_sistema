@@ -133,15 +133,15 @@ interface GerenciaLike {
 }
 
 /**
- * O que o pacote da gerência dá a quem é Equipe ou Gerente nela; espelha `PERFIL_PERMITIDO` e `PACOTE`
- * (`apps/core/services/rbac_pacotes.py`). PR 11: DAT e Controle aprovam; a Diretoria (D20) supervisiona e
- * vê os painéis, sem aprovar. A SPE (PR 2-b da Integra, 24/11/2026) só abre a Integra.
+ * O que a função de Equipe e de Gerente dá nas gerências reservadas (`PERFIL_PERMITIDO`). Desde o LIB-64 PR 3 o
+ * superusuário edita as funções na tela Setores; o aviso aponta para lá e só afirma o que a tela não muda:
+ * aprovar (DAT e Controle) e abrir a Integra (Diretoria e SPE).
  */
 const AVISO_DO_PACOTE: Record<string, string> = {
-  'GERENCIA DAT': 'Nesta gerência, Equipe e Gerente recebem o pacote do setor, inclusive aprovar solicitações.',
-  CONTROLE: 'Nesta gerência, Equipe e Gerente recebem o pacote do setor, inclusive aprovar solicitações.',
-  DIRETORIA: 'Nesta gerência, Equipe e Gerente recebem o pacote da Diretoria: supervisão e painéis, sem aprovar solicitações.',
-  SPE: 'Nesta gerência, Equipe e Gerente recebem o pacote da SPE: dá acesso à Integra, sem aprovar solicitações.',
+  'GERENCIA DAT': 'Nesta gerência, Equipe e Gerente recebem as permissões da função (veja na tela Setores), inclusive aprovar solicitações.',
+  CONTROLE: 'Nesta gerência, Equipe e Gerente recebem as permissões da função (veja na tela Setores), inclusive aprovar solicitações.',
+  DIRETORIA: 'Nesta gerência, Equipe e Gerente recebem as permissões da função (veja na tela Setores), inclusive abrir a Integra, sem aprovar solicitações.',
+  SPE: 'Nesta gerência, Equipe e Gerente recebem as permissões da função (veja na tela Setores), inclusive abrir a Integra, sem aprovar solicitações.',
 };
 
 /** O aviso do pacote que a gerência dá a quem é Equipe ou Gerente nela; null se ela não dá pacote. */
@@ -184,7 +184,7 @@ export function motivoDaLotacaoTravada(opts: {
   if (opts.currentIsSuperuser || !opts.podeLotarComum) return null;
   if (opts.propria) return 'Sua própria lotação só o superusuário altera.';
   if (opts.reservada) {
-    return 'Esta pessoa trabalha no DAT, no Controle, na Diretoria ou na SPE, ou é Gerente da Superintendência: a lotação dela só o superusuário altera.';
+    return 'Esta pessoa trabalha no DAT, no Controle, na Diretoria ou na SPE, é Gerente da Superintendência ou está numa função com permissão administrativa (tela Setores): a lotação dela só o superusuário altera.';
   }
   return null;
 }

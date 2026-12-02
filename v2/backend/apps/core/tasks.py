@@ -161,20 +161,39 @@ def auditar_funcoes_setor() -> dict[str, list[list[str]]]:
     Compara as funções de cada gerência com a última versão registrada (`FuncoesSetorVersao`). Diferença,
     ou gerência sem versão, sai como ERROR no log (e no Sentry, quando há DSN) e vira notificação interna para
     cada superusuário ativo (`notificar_superusuarios`, uma por divergência), só com o nome interno da gerência. Quem muda as funções grava a versão junto (serviço `funcoes_setor`, migração com versão).
-    Registrada no beat (config/celery.py, 07:00). O `rbac_diff --auditar` faz a mesma conta e mais as travas.
-    """
-    from apps.core.services.funcoes_setor import divergencias_de_versao, notificar_superusuarios
+    Registrada no beat (config/celery.py, 07:00). O `rbac_diff --auditar` faz a mesma conta.
 
+    LIB-64 PR 3 (decisão A11 do dono, 02/12/2026): acusa também as travas violadas (`travas_violadas`: técnica,
+    aprovar, Integra e publicar onde não podem estar), com aviso próprio. A trava leva o número da versão: corrigida
+    e gravada de novo (outra versão), avisa de novo.
+    """
+    from django.db.models import Max
+
+    from apps.core.models import Gerencia
+    from apps.core.services.funcoes_setor import divergencias_de_versao, notificar_superusuarios, travas_violadas
+
+    versoes = dict(Gerencia.objects.annotate(n=Max("versoes_funcoes__numero")).values_list("nome", "n"))
     divergencias = divergencias_de_versao()
+    travas = [
+        [nome, f"{tipo}, {detalhe}, versão {versoes.get(nome)}"]
+        for tipo, linhas in travas_violadas().items()
+        for nome, detalhe in linhas
+    ]
     if divergencias:
         logger.error(
             "auditar_funcoes_setor: funções do setor mudaram por fora da versão registrada: %s",
             "; ".join(f"{nome} ({motivo})" for nome, motivo in divergencias),
         )
-        notificar_superusuarios(divergencias)
+    if travas:
+        logger.error(
+            "auditar_funcoes_setor: permissão travada onde não pode estar: %s",
+            "; ".join(f"{nome} ({motivo})" for nome, motivo in travas),
+        )
+    if divergencias or travas:
+        notificar_superusuarios(divergencias, travas)
     else:
         logger.info("auditar_funcoes_setor: funções de todas as gerências batem com a última versão")
-    return {"divergencias": divergencias}
+    return {"divergencias": divergencias + travas}
 
 
 @shared_task

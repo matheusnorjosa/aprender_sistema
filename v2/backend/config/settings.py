@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 import sys
+from datetime import date
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
@@ -703,6 +704,25 @@ def ler_rbac_fonte(valor: str | None) -> str:
 
 
 RBAC_FONTE = ler_rbac_fonte(os.getenv("RBAC_FONTE"))
+
+
+def ler_congelamento(valor: str | None) -> tuple[date, date] | None:
+    """Janela em que a edição das funções do setor fica congelada (LIB-64 PR 3, decisão A10 do dono de 02/12/2026).
+
+    "AAAA-MM-DD:AAAA-MM-DD", inclusive, em datas de Fortaleza. Padrão: do ensaio da carga da virada (21/12/2026) até
+    a gravação (04/01/2027). Vazio desliga (apagar o valor no Portainer). Inválido derruba a subida.
+    """
+    texto = "2026-12-21:2027-01-04" if valor is None else valor.strip()
+    if not texto:
+        return None
+    try:
+        inicio, fim = (date.fromisoformat(parte.strip()) for parte in texto.split(":"))
+    except ValueError as exc:
+        raise ImproperlyConfigured("FUNCOES_SETOR_CONGELAMENTO deve ser 'AAAA-MM-DD:AAAA-MM-DD' ou vazio") from exc
+    return inicio, fim
+
+
+FUNCOES_SETOR_CONGELAMENTO = ler_congelamento(os.getenv("FUNCOES_SETOR_CONGELAMENTO"))
 
 # Celery Beat Schedule (tarefas periódicas)
 from celery.schedules import crontab  # noqa: E402 — usado só pelo beat schedule abaixo

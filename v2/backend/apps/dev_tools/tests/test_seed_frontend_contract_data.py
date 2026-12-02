@@ -218,6 +218,20 @@ class TestSeedFrontendContractDataTextosLongos:
     def test_campo_de_tabela_tem_texto_longo(self, rotulo, valores):
         assert _maior_texto(valores()) >= TEXTO_LONGO_MIN, f"{rotulo}: nenhuma linha com {TEXTO_LONGO_MIN}+ caracteres"
 
+    def test_historico_de_funcoes_da_gerencia_de_largura_tem_motivo_e_autor_longos(self):
+        """O estado 'historico' de Setores mede a lista de versões: motivo perto de 500 letras, com um trecho sem
+        espaço (URL colada), e autor de nome longo. Rodar o seed de novo não empilha versão."""
+        from apps.core.models import FuncoesSetorVersao
+        from apps.core.services.funcoes_setor import divergencias_de_versao
+
+        _run_seed_command()
+        versoes = FuncoesSetorVersao.objects.filter(gerencia__nome="AAA LARGURA E2E", origem="tela")
+        [versao] = versoes.select_related("autor")
+        assert len(versao.motivo) >= 450
+        assert max(len(palavra) for palavra in versao.motivo.split()) >= 60
+        assert len(versao.autor.get_full_name()) >= TEXTO_LONGO_MIN
+        assert not [d for d in divergencias_de_versao() if d[0] == "AAA LARGURA E2E"]
+
     def test_aprovada_futura_para_publicacao_e_dashboards(self):
         """Publicação lista aprovadas com início >= hoje; dashboards olham hoje±30."""
         from django.utils import timezone

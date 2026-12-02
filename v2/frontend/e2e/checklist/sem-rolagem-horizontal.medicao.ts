@@ -318,12 +318,13 @@ export function registrarMatriz(larguras: readonly Largura[]): void {
           });
         }
         for (const estado of (rota.estados ?? []).filter((e) => !e.larguras || e.larguras.includes(largura))) {
-          test(`${chaveDe(rota, estado)} @ ${largura}px (${rota.perfil})`, async ({ page, baseURL }) => {
+          const perfil = estado.perfil ?? rota.perfil;
+          test(`${chaveDe(rota, estado)} @ ${largura}px (${perfil})`, async ({ page, baseURL }) => {
             const rede = vigiarRede(page, baseURL);
-            await entrar(page, rota.perfil, largura);
+            await entrar(page, perfil, largura);
             await abrir(page, rota);
             await garantirTela(page, rota, rede);
-            await page.locator(estado.clicar).first().click();
+            for (const seletor of [estado.clicar].flat()) await page.locator(seletor).first().click();
             await garantirTela(page, { marco: rota.marco, dados: estado.dados }, rede);
             await afirmarSemRolagem(page, chaveDe(rota, estado), largura, rede);
           });

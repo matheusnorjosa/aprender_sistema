@@ -408,7 +408,13 @@ export async function deleteGerencia(id: ID): Promise<void> {
   await fetchWithErrorMapping(`/gerencias/${id}/`, { method: 'DELETE' }, ADMIN_ERROR_MAP);
 }
 
-// ========== FUNÇÕES DO SETOR (LIB-64 PR 2, só leitura) ==========
+// ========== FUNÇÕES DO SETOR (LIB-64 PR 2 e 3) ==========
+
+/** Uma permissão com o nome que a tela mostra. */
+export interface CapacidadeRotulada {
+  codename: string;
+  label: string;
+}
 
 /** Uma função da gerência: nome, tipo (papel do vínculo) e as permissões que dá. */
 export interface FuncaoDoSetor {
@@ -418,7 +424,9 @@ export interface FuncaoDoSetor {
   padrao: boolean;
   ativa: boolean;
   ordem: number;
-  capacidades: { codename: string; label: string }[];
+  capacidades: CapacidadeRotulada[];
+  /** Só para o superusuário: codename → por que a tela não muda essa caixa nesta função. */
+  travas?: Record<string, string>;
 }
 
 export interface FuncoesDoSetorResposta {
@@ -426,10 +434,61 @@ export interface FuncoesDoSetorResposta {
   /** Número da última versão registrada das funções (null: nenhuma). */
   versao: number | null;
   itens: FuncaoDoSetor[];
+  /** Mensagem quando a edição está congelada (carga da virada); null fora da janela. */
+  congelada?: string | null;
+  /** Só para o superusuário: as permissões que a tela oferece. */
+  capacidades_disponiveis?: (CapacidadeRotulada & { mexe_na_agenda: boolean })[];
 }
 
 export async function getFuncoesDoSetor(gerenciaId: ID): Promise<FuncoesDoSetorResposta> {
   return fetchWithErrorMapping(`/setores/${gerenciaId}/funcoes/`, {}, ADMIN_ERROR_MAP);
+}
+
+/** O que a edição pede: as permissões de cada função, ou voltar para uma versão. */
+export type EdicaoDasFuncoes = { itens: { id: ID; capacidades: string[] }[] } | { restaura_versao: number };
+
+/** Quem ganha e quem perde (o nome só vem para o superusuário, na tela). */
+export interface PreviaDasFuncoes {
+  hash: string;
+  mudancas: { funcao_id: ID; nome: string; ganha: string[]; perde: string[] }[];
+  pessoas: { uid: string; nome: string; superusuario: boolean; ganha: CapacidadeRotulada[]; perde: CapacidadeRotulada[] }[];
+  avisos: string[];
+  autoalteracao: boolean;
+}
+
+export interface VersaoDasFuncoes {
+  numero: number;
+  criada_em: string;
+  autor: string | null;
+  motivo: string;
+  origem: string;
+  origem_label: string;
+  restaura_versao: number | null;
+}
+
+/** Prévia: não grava nada (só o superusuário). */
+export async function previaDasFuncoes(gerenciaId: ID, corpo: EdicaoDasFuncoes): Promise<PreviaDasFuncoes> {
+  return fetchWithErrorMapping(
+    `/setores/${gerenciaId}/funcoes/previa/`,
+    { method: 'POST', body: JSON.stringify(corpo) },
+    ADMIN_ERROR_MAP,
+  );
+}
+
+/** Salvar (ou voltar para uma versão): 409 se outra pessoa salvou, se a prévia mudou ou se está congelada. */
+export async function salvarFuncoesDoSetor(
+  gerenciaId: ID,
+  corpo: EdicaoDasFuncoes & { versao_esperada: number | null; motivo: string; hash_previa: string },
+): Promise<PreviaDasFuncoes & { versao: number }> {
+  return fetchWithErrorMapping(
+    `/setores/${gerenciaId}/funcoes/`,
+    { method: 'PUT', body: JSON.stringify(corpo) },
+    ADMIN_ERROR_MAP,
+  );
+}
+
+export async function historicoDasFuncoes(gerenciaId: ID): Promise<VersaoDasFuncoes[]> {
+  return fetchWithErrorMapping(`/setores/${gerenciaId}/funcoes/historico/`, {}, ADMIN_ERROR_MAP);
 }
 
 // ========== PRODUTOS ==========

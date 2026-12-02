@@ -33,6 +33,7 @@ from apps.core.models import (
     DATRegistro,
     Deslocamento,
     EquipeGerencia,
+    FuncoesSetorVersao,
     Gerencia,
     Municipio,
     NotificacaoInterna,
@@ -45,7 +46,7 @@ from apps.core.models import (
     TipoEvento,
     Usuario,
 )
-from apps.core.services.funcoes_setor import criar_funcoes_padrao
+from apps.core.services.funcoes_setor import criar_funcoes_padrao, gravar_versao_se_mudou
 
 SENHA_E2E = "testpass123"
 
@@ -72,6 +73,14 @@ SEGMENTO_LONGO = "Professores Alfabetizadores do 1º ao 3º Ano e Coordenadores 
 LOCAL_LONGO = (
     "Auditório Municipal Professora Maria das Graças Nascimento, Avenida Governador Luiz Viana Filho, "
     "Centro Administrativo, Sala de Formação 2"
+)
+# LIB-64 PR 3: motivo de versão das funções perto do limite da tela (500), com um trecho sem espaço (URL colada).
+MOTIVO_FUNCOES_LONGO = (
+    "Aaa ajuste das permissões pedido pela coordenação pedagógica depois da reunião de alinhamento das gerências, "
+    "para conferir a quebra de linha do histórico de versões da tela Setores em todas as larguras medidas; a ata "
+    "está em https://exemplo.invalid/atas/2026/alinhamento-das-gerencias-e-das-funcoes-do-setor-versao-final "
+    "e o pedido completo segue no chamado interno, com a lista das funções que ganham e que perdem permissão, "
+    "conferida antes de salvar pela prévia de quem ganha e quem perde."
 )
 TEXTO_OBSERVACAO_LONGO = (
     "Observação longa de teste: confirmar com a secretaria municipal a lista de presença, "
@@ -218,10 +227,20 @@ class Command(BaseCommand):
         )
         pessoa_longa.groups.set(Group.objects.filter(name="Formador"))
         Group.objects.get_or_create(name=GRUPO_LONGO)
-        Gerencia.objects.update_or_create(
+        largura, _ = Gerencia.objects.update_or_create(
             nome="AAA LARGURA E2E",
             defaults={"nome_setor": GERENCIA_SETOR_LONGO, "ativo": False, "descricao": TEXTO_OBSERVACAO_LONGO},
         )
+        # LIB-64 PR 3: o histórico de Setores é medido com motivo e autor longos. Uma versão só, pelo serviço (o
+        # estado é o mesmo: a auditoria segue limpa).
+        if not FuncoesSetorVersao.objects.filter(gerencia=largura, motivo=MOTIVO_FUNCOES_LONGO).exists():
+            gravar_versao_se_mudou(
+                largura,
+                origem=FuncoesSetorVersao.Origem.TELA,
+                motivo=MOTIVO_FUNCOES_LONGO,
+                autor=pessoa_longa,
+                forcar=True,
+            )
 
         # Com coordenadas: o Mapa (vista Lista) só mostra município com latitude e longitude.
         municipio, _ = Municipio.objects.update_or_create(

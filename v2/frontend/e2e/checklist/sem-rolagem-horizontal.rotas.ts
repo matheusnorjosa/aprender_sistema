@@ -55,6 +55,8 @@ export const TEXTOS_DO_SEED = {
   acao: 'Aaa Enviar à secretaria municipal',
   notificacao: 'Prazo da ação se aproxima',
   motivoBloqueio: 'Participação no seminário estadual',
+  /** Motivo da versão das funções de "AAA LARGURA E2E" (491 letras, com uma URL sem espaço). */
+  motivoFuncoes: 'Aaa ajuste das permissões pedido',
 } as const;
 const T = TEXTOS_DO_SEED;
 
@@ -70,9 +72,11 @@ export interface DadosDaTela {
 export interface EstadoDaTela {
   /** Chave em PENDENTES: `${path}#${nome}`. */
   nome: string;
-  /** Seletor Playwright do controle que troca a vista. */
-  clicar: string;
+  /** Seletor Playwright do controle que troca a vista; vários, em sequência, quando a vista pede mais de um clique. */
+  clicar: string | readonly string[];
   dados: DadosDaTela;
+  /** Mede esta vista com outro perfil (o da rota é o padrão): o que ele vê ao clicar muda por perfil. */
+  perfil?: Perfil;
   /** Só nestas larguras (a vista não existe nas outras). Sem ele, em todas. */
   larguras?: readonly Largura[];
 }
@@ -367,14 +371,31 @@ export const ROTAS_MEDIDAS: readonly RotaMedida[] = [
     estados: [expandida(T.grupo, 'Capacidades guardadas (não valem hoje)', [360, 768])],
   },
   // LIB-64 PR 2: Setores lista as gerências (a do seed, inativa e de texto longo) e abre as funções num modal.
+  // PR 3: o superusuário abre o modal de edição (caixas, travas, motivo) e o histórico (motivo de até 500 letras);
+  // o DAT, o modal só de leitura, que é outro componente (Tags em linha). A prévia (quem ganha e quem perde) não é
+  // medida aqui: o botão some na janela de congelamento (A10, 21/12 a 04/01), e a medida reprovaria nesses dias.
   {
     path: '/dat/admin/setores',
-    perfil: 'dat',
+    perfil: 'superusuario',
     marco: 'Setores',
     dados: { em: LINHA, texto: T.gerencia },
     estados: [
       {
         nome: 'funcoes',
+        clicar: `${LINHA}:has-text("${T.gerencia}") button[aria-label^="Editar as funções de"]`,
+        dados: { em: '.ant-modal-body', texto: 'Equipe administrativa', foraDeMain: true },
+      },
+      {
+        nome: 'historico',
+        clicar: [
+          `${LINHA}:has-text("${T.gerencia}") button[aria-label^="Editar as funções de"]`,
+          '.ant-modal-body button:has-text("Ver o histórico")',
+        ],
+        dados: { em: '.ant-modal-body ol[aria-label="Versões"]', texto: T.motivoFuncoes, foraDeMain: true },
+      },
+      {
+        nome: 'leitura',
+        perfil: 'dat',
         clicar: `${LINHA}:has-text("${T.gerencia}") button[aria-label^="Ver as funções de"]`,
         dados: { em: '.ant-modal-body', texto: 'Equipe administrativa', foraDeMain: true },
       },

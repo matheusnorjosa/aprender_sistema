@@ -41,12 +41,31 @@ from apps.core.services.equipe_gerencia import (
     sync_user_lotacao,
     tem_equipe_administrativa,
 )
-from apps.core.services.equipe_gerencia_import import gerencia_reservada, lotacao_reservada, tem_lotacao_reservada
+from apps.core.services.equipe_gerencia_import import (
+    gerencia_reservada,
+    lotacao_reservada,
+    reativar_e_so_do_superusuario,
+    tem_lotacao_reservada,
+    travar_gerencias_de,
+)
 from apps.core.services.rbac_permissions import invalidate_user_functional_permissions_cache
 from apps.core.services.rbac_service import get_assignable_group_names, nomes_grupos_funcao
 
 # Sentinela: distingue "campo não enviado" de "enviado como null" no PATCH parcial.
 _UNSET: Any = object()
+
+_LOTAR_SO_SUPERUSUARIO = (
+    "Lotar no DAT, no Controle, na Diretoria, na SPE, como Gerente da Superintendência ou numa função com "
+    "permissão administrativa (tela Setores) só o superusuário pode."
+)
+_LOTACAO_DELA_SO_SUPERUSUARIO = (
+    "Esta pessoa trabalha no DAT, no Controle, na Diretoria ou na SPE, é Gerente da Superintendência ou está numa "
+    "função com permissão administrativa (tela Setores): a lotação dela só o superusuário altera."
+)
+_REATIVAR_SO_SUPERUSUARIO = (
+    "Esta pessoa continua lotada numa função com permissão administrativa (tela Setores): reativar a conta só o "
+    "superusuário pode."
+)
 
 
 def _vinculo_exibido(user: Any) -> Any:
@@ -384,6 +403,17 @@ class UsuarioAdminSerializer(serializers.ModelSerializer):
                         raise serializers.ValidationError({"is_superuser": message})
                     raise serializers.ValidationError({"is_active": message})
 
+        # LIB-64 PR 3 (A3): desativar a conta não encerra a lotação. Reativar quem está numa função que ganhou poder
+        # pela tela daria esse poder por um não superusuário, e a prévia das funções não mostrou a pessoa.
+        if (
+            instance is not None
+            and not current_is_active
+            and target_is_active
+            and not self._actor_is_superuser()
+            and reativar_e_so_do_superusuario(instance)
+        ):
+            raise serializers.ValidationError({"is_active": _REATIVAR_SO_SUPERUSUARIO})
+
         # Decisão do dono de 17/10/2026: o DAT (`manage_lotacao_comum`) lota nas gerências comuns. Sem a
         # policy, a lotação de não-superuser segue ignorada; com ela, a mudança fora da regra é 400.
         self._lotacao_comum = (
@@ -495,12 +525,7 @@ class UsuarioAdminSerializer(serializers.ModelSerializer):
         if instance is not None and instance.pk == getattr(self._actor(), "pk", None):
             raise serializers.ValidationError({"gerencia_id": "A sua própria lotação só o superusuário altera."})
         if instance is not None and tem_lotacao_reservada(instance):
-            raise serializers.ValidationError(
-                {
-                    "gerencia_id": "Esta pessoa trabalha no DAT, no Controle, na Diretoria ou na SPE, ou é Gerente "
-                    "da Superintendência: a lotação dela só o superusuário altera."
-                }
-            )
+            raise serializers.ValidationError({"gerencia_id": _LOTACAO_DELA_SO_SUPERUSUARIO})
         fora = sorted(g.name for g in mexidos if g.name not in PAPEL_POR_FUNCAO)
         if fora:
             raise serializers.ValidationError({"group_ids": f"Só o superusuário dá ou tira: {', '.join(fora)}."})
@@ -510,12 +535,7 @@ class UsuarioAdminSerializer(serializers.ModelSerializer):
             papeis = papeis_de_grupos(enviados if enviados is not None else funcoes_antes)
             papeis |= {PAPEL_EQUIPE} if equipe_depois else set()
             if gerencia_reservada(alvo) or any(lotacao_reservada(alvo, p) for p in papeis):
-                raise serializers.ValidationError(
-                    {
-                        "gerencia_id": "Lotar no DAT, no Controle, na Diretoria, na SPE ou como Gerente da "
-                        "Superintendência só o superusuário pode."
-                    }
-                )
+                raise serializers.ValidationError({"gerencia_id": _LOTAR_SO_SUPERUSUARIO})
         return True
 
     def _apply_lotacao(
@@ -540,10 +560,18 @@ class UsuarioAdminSerializer(serializers.ModelSerializer):
         - Audita a mudança dos vínculos vigentes (`UPDATE` de `Usuario` com `lotacao_antes`/`lotacao_depois`;
           17/10/2026), que entra na segregação da PA-02.
         """
+        has_gerencia = gerencia is not None and gerencia is not _UNSET
+        decide_de_novo = not getattr(actor, "is_superuser", False)
+        if decide_de_novo:
+            # O DAT: a validação leu sem trava. Decide de novo, antes de mexer, com as gerências de antes e a de
+            # destino travadas, as linhas que `editar_funcoes` trava: a função de onde a pessoa sai ou para onde vai
+            # pode ter acabado de ganhar poder (A3).
+            travar_gerencias_de(user, *([gerencia] if has_gerencia else []))
+            if tem_lotacao_reservada(user):
+                raise serializers.ValidationError({"gerencia_id": _LOTACAO_DELA_SO_SUPERUSUARIO})
         base_antes = solicitation_approval_basis(user)
         lotacao_antes = _lotacao_vigente(user)
         aprovava = base_antes is not None
-        has_gerencia = gerencia is not None and gerencia is not _UNSET
         funcoes = nomes_grupos_funcao()
         antes = list(user.groups.all())
         exibido = _vinculo_exibido(user)
@@ -588,6 +616,9 @@ class UsuarioAdminSerializer(serializers.ModelSerializer):
             # o poder de aprovar de quem era GERENTE na gerência aprovadora.
             encerrar_lotacao(user)
         elif has_gerencia and papeis and (nova_lotacao or papeis != papeis_antes or encerrou_gerente):
+            # O destino já está travado (início do método): decide de novo com os papéis finais.
+            if decide_de_novo and (gerencia_reservada(gerencia) or any(lotacao_reservada(gerencia, p) for p in papeis)):
+                raise serializers.ValidationError({"gerencia_id": _LOTAR_SO_SUPERUSUARIO})
             sync_user_lotacao(user, gerencia, papeis)
         lotacao_depois = _lotacao_vigente(user)
         if lotacao_depois != lotacao_antes:
@@ -712,6 +743,15 @@ class UsuarioAdminSerializer(serializers.ModelSerializer):
         # M07-03 (#1618): snapshot dos flags ANTES do super().update (DRF muta a instance
         # in-place — ler depois daria before==after e nada auditaria).
         before_flags = {f: bool(getattr(instance, f)) for f in ("is_superuser", "is_staff", "is_active")}
+        # A3: a validação leu sem trava. Decide de novo com as gerências da pessoa travadas (corrida com
+        # `editar_funcoes`): a função pode ter ganhado poder no meio.
+        if (
+            not before_flags["is_active"]
+            and validated_data.get("is_active")
+            and not self._actor_is_superuser()
+            and reativar_e_so_do_superusuario(instance, travar=True)
+        ):
+            raise serializers.ValidationError({"is_active": _REATIVAR_SO_SUPERUSUARIO})
         cadastrais_antes = {
             k: getattr(instance, k, None) for k in validated_data if k not in ("is_superuser", "is_staff", "is_active")
         }

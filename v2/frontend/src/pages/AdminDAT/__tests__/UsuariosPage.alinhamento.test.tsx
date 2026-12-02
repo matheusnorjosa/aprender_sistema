@@ -8,7 +8,7 @@
  * - Sem lotação vigente, a coluna Setor e o detalhe dizem "Sem lotação": grupo de setor não dá poder (D03).
  * - Sai a soma "Permissões efetivas" (grupos não dão poder desde o PR 12).
  * - Para quem não é superusuário, as funções sem papel na gerência ficam bloqueadas (D10).
- * - O aviso do pacote cobre a Diretoria (supervisão e painéis, sem aprovar).
+ * - O aviso do pacote cobre a Diretoria (abrir a Integra, sem aprovar) e aponta para a tela Setores (LIB-64 PR 3).
  * - Textos: Função é o cargo; "E-mail"; o Redefinir senha diz o que acontece no próximo acesso.
  */
 import { beforeEach, describe, expect, test, vi } from 'vitest';
@@ -119,12 +119,13 @@ describe('helpers — login e e-mail de reserva', () => {
     expect(nomeDe({ email: 'ana@example.invalid' })).toBe('ana@example.invalid');
   });
 
-  test('aviso do pacote: DAT e Controle aprovam; a Diretoria supervisiona sem aprovar; as demais nada', () => {
-    expect(avisoDoPacote({ nome: 'GERENCIA DAT' })).toMatch(/inclusive aprovar solicitações/);
-    expect(avisoDoPacote({ nome: 'CONTROLE' })).toMatch(/inclusive aprovar solicitações/);
-    expect(avisoDoPacote({ nome: 'DIRETORIA' })).toMatch(/supervisão e painéis, sem aprovar/);
-    expect(avisoDoPacote({ nome: 'SPE' })).toMatch(/dá acesso à Integra/);
-    expect(avisoDoPacote({ nome: 'SPE' })).toMatch(/sem aprovar/);
+  test('aviso do pacote: aponta para Setores e só afirma o que é travado (aprovar, Integra); as demais nada', () => {
+    // LIB-64 PR 3: as funções mudam pela tela Setores; o aviso não pode listar o que o superusuário edita.
+    expect(avisoDoPacote({ nome: 'GERENCIA DAT' })).toMatch(/tela Setores.*inclusive aprovar solicitações/);
+    expect(avisoDoPacote({ nome: 'CONTROLE' })).toMatch(/tela Setores.*inclusive aprovar solicitações/);
+    expect(avisoDoPacote({ nome: 'DIRETORIA' })).toMatch(/tela Setores.*abrir a Integra, sem aprovar/);
+    expect(avisoDoPacote({ nome: 'DIRETORIA' })).not.toMatch(/supervisão e painéis/);
+    expect(avisoDoPacote({ nome: 'SPE' })).toMatch(/tela Setores.*abrir a Integra, sem aprovar/);
     expect(avisoDoPacote({ nome: 'GERENCIA 2' })).toBeNull();
     expect(avisoDoPacote(undefined)).toBeNull();
   });
@@ -223,7 +224,7 @@ describe('UsuariosPage — alinhamento (lote C)', { timeout: 45000 }, () => {
     expect(assistente.closest('.ant-select-item-option')).not.toHaveClass('ant-select-item-option-disabled');
   });
 
-  test('escolher a Diretoria mostra o aviso da supervisão sem aprovar', async () => {
+  test('escolher a Diretoria mostra o aviso da Integra sem aprovar', async () => {
     const user = userEvent.setup();
     renderPage();
     const dialog = await editar(user);
@@ -231,7 +232,7 @@ describe('UsuariosPage — alinhamento (lote C)', { timeout: 45000 }, () => {
     await user.click(within(dialog).getByRole('combobox', { name: /gerência \(onde trabalha\)/i }));
     await user.click(await screen.findByTitle('Diretoria'));
 
-    expect(await within(dialog).findByText(/pacote da Diretoria: supervisão e painéis, sem aprovar/)).toBeInTheDocument();
+    expect(await within(dialog).findByText(/tela Setores.*abrir a Integra, sem aprovar/)).toBeInTheDocument();
   });
 
   test('Redefinir senha diz que a pessoa terá de escolher a senha e verá quem redefiniu', async () => {

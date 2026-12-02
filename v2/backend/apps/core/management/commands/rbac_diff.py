@@ -135,6 +135,8 @@ class Command(BaseCommand):
             "gerencias_sem_funcoes_padrao": "gerência sem função padrão",
             "trava_tecnica": "capacidade técnica em função do setor",
             "trava_aprovar": "aprovar fora de EQUIPE/GERENTE do DAT e do Controle",
+            "trava_integra": "abrir a Integra fora de EQUIPE/GERENTE da Diretoria e da SPE",
+            "trava_publicar": "publicar no Google fora do tipo APOIO",
         }
         total = 0
         for chave, rotulo in rotulos.items():

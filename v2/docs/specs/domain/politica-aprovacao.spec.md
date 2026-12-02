@@ -1,7 +1,7 @@
 ---
 title: Política de Aprovação (PA-01..PA-07)
 status: canonical
-last_verified: 2026-12-01
+last_verified: 2026-12-02
 sources_of_truth:
   - v2/backend/apps/core/models/solicitacao.py
   - v2/backend/apps/core/services/solicitacao_create.py
@@ -74,7 +74,7 @@ A política distingue dois fluxos de projeto: `SUPER` (requer aprovação manual
 - **PA-02 — Perfil exigido** (PR B1, 2026-09-29; DAT no PR 10, decisão do dono de 02/10, nº 16; Controle e fonte única no PR 11, D1 de 06/10): aprovar e reprovar exigem, nesta ordem (`solicitation_approval_basis` em [`policies.py`](../../../backend/apps/core/rbac/policies.py), que devolve a base gravada no AuditLog):
   1. **superuser** (`superuser`);
   2. **gerente da Superintendência por vínculo** (`gerente_superintendencia`): `EquipeGerencia` **vigente** (`vigentes_em()`: `ativo` + janela `valid_from`/`valid_to`) com papel `GERENTE` na gerência cujo `Gerencia.nome == "SUPERINTENDENCIA"` (`GERENCIA_APROVADORA_NOME`). Sem grupo e sem checar `Gerencia.ativo` (o vínculo tem o próprio desligamento). A chave é `nome` — técnica e imutável pela API —, não `nome_setor`/rótulo, `setor_canonico` ou id. Decide só no escopo da Superintendência (bullet "Escopo da aprovadora por vínculo" abaixo);
-  3. **capacidade de aprovar** (`capacidade_aprovar`): quem tem `approve_solicitation`. Nenhum grupo a tem (seed e migration 0126); ela vem do pacote do perfil da gerência, por vínculo `EQUIPE` ou `GERENTE` vigente (D3): `ADMIN_OPERACIONAL` (a `GERENCIA DAT`, PR 10) e `CONTROLE` (a gerência `CONTROLE`, D1 de 06/10, PR 11). Decide qualquer gerência e qualquer fluxo.
+  3. **capacidade de aprovar** (`capacidade_aprovar`): quem tem `approve_solicitation`. Nenhum grupo a tem (seed e migration 0126); ela vem do pacote do perfil da gerência, por vínculo `EQUIPE` ou `GERENTE` vigente (D3): `ADMIN_OPERACIONAL` (a `GERENCIA DAT`, PR 10) e `CONTROLE` (a gerência `CONTROLE`, D1 de 06/10, PR 11). Decide qualquer gerência e qualquer fluxo. Desde o LIB-64 PR 3 as funções do setor se editam pela tela, mas `approve_solicitation` é travada nos dois sentidos (decisão A1 do dono, 02/12/2026): a tela não a dá a outra função nem a tira do DAT ou do Controle; muda só por PR. Gravada por fora, a auditoria diária e o `rbac_diff --auditar` acusam (`trava_aprovar`; [`rbac.spec.md`](../backend/rbac.spec.md)).
 
   Até o PR 11 havia mais duas bases por grupo: o par Controle + Assistente Administrativo (`asst_admin_controle`) e o par Superintendência + Gerente (`grupo_superintendencia_gerente`). Os rótulos seguem válidos nos AuditLogs anteriores. **Nenhum grupo dá o poder de aprovar.**
 

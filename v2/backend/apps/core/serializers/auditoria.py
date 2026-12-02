@@ -103,4 +103,8 @@ class AuditLogSerializer(serializers.ModelSerializer):
         if request and hasattr(request, "user") and request.user.is_superuser:  # type: ignore[union-attr]
             return raw  # Superuser sees everything
 
-        return _redact_details(raw)
+        redigido = _redact_details(raw)
+        if obj.action == AuditLog.Action.FUNCOES_SETOR_ALTERADAS and isinstance(redigido, dict):
+            # A8: o motivo e quem ganhou ou perdeu, como o histórico de versões, ficam só para o superusuário.
+            return {k: v for k, v in redigido.items() if k not in ("motivo", "pessoas")}
+        return redigido

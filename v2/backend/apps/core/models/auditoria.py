@@ -101,6 +101,8 @@ class AuditLog(models.Model):
         # Admin
         SYNC_GROUP_MEMBERS = "SYNC_GROUP_MEMBERS", "Sincronizar membros do grupo"
         GROUP_CAPABILITY_CHANGED = "GROUP_CAPABILITY_CHANGED", "Capability de grupo alterada"
+        # LIB-64 PR 3: capacidades das funções do setor editadas pela tela (details com u<id>, sem nome)
+        FUNCOES_SETOR_ALTERADAS = "FUNCOES_SETOR_ALTERADAS", "Funcoes do setor alteradas"
         UPDATE_CONFIG = "UPDATE_CONFIG", "Atualizar configuracao"
 
         # Usuarios / privilegio (#1672) — mutacoes de privilegio fora do Admin

@@ -193,6 +193,14 @@ describe('spec sem-rolagem-horizontal cobre todas as rotas do AppRoutes', () => 
     expect(repetidos).toEqual([]);
   });
 
+  test('Setores mede o modal de edição, o histórico e o modal só de leitura do DAT (LIB-64 PR 3)', () => {
+    const estados = ROTAS_MEDIDAS.find((r) => r.path === '/dat/admin/setores')?.estados ?? [];
+    const cliques = (e: (typeof estados)[number]): string => [e.clicar].flat().join(' > ');
+    expect(estados.some((e) => cliques(e).includes('Editar as funções de'))).toBe(true);
+    expect(estados.some((e) => cliques(e).includes('Ver o histórico'))).toBe(true);
+    expect(estados.some((e) => e.perfil === 'dat' && cliques(e).includes('Ver as funções de'))).toBe(true);
+  });
+
   test('todo texto que o spec procura na tela existe no seed do backend', () => {
     // Se o seed deixar de criar o texto, a pré-condição "dados" reprovaria no Playwright;
     // aqui o aviso chega antes, sem backend.

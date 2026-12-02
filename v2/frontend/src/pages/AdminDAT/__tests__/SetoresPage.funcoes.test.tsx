@@ -1,7 +1,8 @@
 /**
  * LIB-64 PR 2: a tela Setores lista as gerências (setor = gerência), inclusive as inativas, com a situação.
  * O olho de cada linha abre as funções daquela gerência, só para ver: o nome, o tipo e as permissões de
- * cada uma. A edição chega no PR 3.
+ * cada uma. Aqui é o DAT (sem provedor de acesso = não superusuário); a edição do superusuário (PR 3) está em
+ * `SetoresPage.edicao.test.tsx`.
  */
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -136,7 +137,7 @@ describe('SetoresPage: gerências e as funções de cada uma (só leitura)', { t
     const painel = await screen.findByRole('dialog', {}, { timeout: 10000 });
     expect(within(painel).getByRole('status')).toHaveTextContent('Carregando as funções');
   });
-  // Decisão do dono de 01/12/2026: olho até o PR 3 liberar a edição (o lápis prometia editar).
+  // Decisão do dono de 01/12/2026: o lápis promete editar; para o DAT, que só vê, continua o olho (PR 3).
   test('o botão das funções usa o ícone de olho, não o lápis', async () => {
     renderPage();
     const botao = await screen.findByRole('button', { name: 'Ver as funções de Controle' });

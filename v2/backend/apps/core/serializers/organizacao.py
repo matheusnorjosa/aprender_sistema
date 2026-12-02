@@ -25,12 +25,17 @@ from apps.core.rbac.helpers import (
 )
 from apps.core.services.compra_elegibilidade import projetos_liberados
 from apps.core.services.equipe_gerencia import SETORES_RESERVADOS, grupos_com_capacidade
-from apps.core.services.equipe_gerencia_import import gerencia_reservada, gerencia_so_do_superusuario
+from apps.core.services.equipe_gerencia_import import (
+    gerencia_reservada,
+    gerencia_so_do_superusuario,
+    travar_gerencia,
+)
 from apps.core.services.rbac_pacotes import PERFIL_PERMITIDO
 from apps.core.services.solicitacao_projetos import mudanca_de_grupo_bloqueada
 
 # Nomes de `PERFIL_PERMITIDO` sem diferenciar maiúsculas: nem outro `nome` nem outro rótulo de tela os imita.
 _NOMES_RESERVADOS: frozenset[str] = frozenset(nome.casefold() for nome in PERFIL_PERMITIDO)
+_ATIVAR_SO_SUPERUSUARIO = "Só o superusuário ativa ou desativa esta gerência: ela define permissões de acesso."
 
 
 class MunicipioSerializer(serializers.ModelSerializer):
@@ -293,9 +298,7 @@ class GerenciaSerializer(serializers.ModelSerializer["Gerencia"]):
             return value
         request: Any = self.context.get("request")
         if gerencia_so_do_superusuario(instance) and not getattr(getattr(request, "user", None), "is_superuser", False):
-            raise serializers.ValidationError(
-                "Só o superusuário ativa ou desativa esta gerência: ela define permissões de acesso."
-            )
+            raise serializers.ValidationError(_ATIVAR_SO_SUPERUSUARIO)
         return value
 
     @transaction.atomic
@@ -305,11 +308,21 @@ class GerenciaSerializer(serializers.ModelSerializer["Gerencia"]):
 
     @transaction.atomic
     def update(self, instance: Gerencia, validated_data: dict[str, Any]) -> Gerencia:
-        """Toda troca de `ativo` grava `AuditLog` UPDATE (`model_name="Gerencia"`): ela liga e desliga poder."""
+        """Toda troca de `ativo` grava `AuditLog` UPDATE (`model_name="Gerencia"`): ela liga e desliga poder.
+
+        `validate_ativo` leu sem trava. Quem não é superusuário decide de novo com a gerência travada, a mesma linha
+        que `editar_funcoes` trava: reativar logo depois de uma função ganhar poder daria esse poder a quem está
+        lotado nela (corrida com a A3).
+        """
         ativo_antes = instance.ativo
+        request: Any = self.context.get("request")
+        if "ativo" in validated_data and bool(validated_data["ativo"]) != ativo_antes:
+            if not getattr(getattr(request, "user", None), "is_superuser", False):
+                travar_gerencia(instance)
+                if gerencia_so_do_superusuario(instance):
+                    raise serializers.ValidationError({"ativo": [_ATIVAR_SO_SUPERUSUARIO]})
         gerencia = super().update(instance, validated_data)
         if gerencia.ativo != ativo_antes:
-            request: Any = self.context.get("request")
             AuditLog.objects.create(
                 usuario=getattr(request, "user", None),
                 action=AuditLog.Action.UPDATE,

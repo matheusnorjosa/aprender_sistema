@@ -2,8 +2,9 @@
 LIB-64 PR 2: `GET /api/setores/<gerencia_id>/funcoes/`, só leitura (a edição é o PR 3).
 
 Mesma capacidade da tela de Setores (`manage_admin_registries`): DAT e superusuário leem; Controle,
-Coordenador e Formador não. Escrita é 405. Os nomes `funcoes`, `setores` e `permissions` não aparecem na
-resposta (o lint do front recusa lê-los).
+Coordenador e Formador não. POST, PATCH e DELETE são 405 (o PUT é a edição do PR 3, em
+`test_funcoes_setor_edicao.py`). Os nomes `funcoes`, `setores` e `permissions` não aparecem na resposta (o lint do
+front recusa lê-los).
 """
 
 # pyright: reportMissingParameterType=false, reportUnknownParameterType=false, reportUnknownMemberType=false, reportUnknownArgumentType=false, reportUnknownVariableType=false, reportAttributeAccessIssue=false
@@ -69,7 +70,7 @@ def test_outros_nao_leem(persona):
     assert client.get(_url(g)).status_code == 403
 
 
-@pytest.mark.parametrize("metodo", ["post", "put", "patch", "delete"])
+@pytest.mark.parametrize("metodo", ["post", "patch", "delete"])
 def test_escrita_e_405(metodo):
     client = _cliente(_persona("superusuario"))
     g = Gerencia.objects.create(nome="G API ESCRITA", nome_setor="Api Escrita")

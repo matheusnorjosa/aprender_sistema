@@ -93,6 +93,14 @@ class AuditLogSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ["id", "usuario", "action", "details", "created_at"]
 
+    def to_representation(self, instance: AuditLog) -> dict[str, Any]:
+        dados = super().to_representation(instance)
+        request: Any = self.context.get("request")
+        eh_superusuario = bool(getattr(getattr(request, "user", None), "is_superuser", False))
+        if instance.action == AuditLog.Action.FUNCOES_SETOR_ALTERADAS and not eh_superusuario:
+            dados["usuario"] = None  # A8: quem salvou, como o motivo, fica só para o superusuário.
+        return dados
+
     def get_details(self, obj: AuditLog) -> Any:
         """Return details with PII redacted for non-superuser."""
         raw = obj.details

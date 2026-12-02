@@ -622,3 +622,29 @@ def test_dat_le_o_registro_da_edicao_sem_motivo_nem_pessoas(su, g):
     assert (do_dat["versao_de"], do_dat["versao_para"]) == (1, 2)
     do_su = detalhes(su)
     assert do_su["motivo"] == MOTIVO and do_su["pessoas"]
+
+
+def test_dat_nao_ve_quem_salvou_a_edicao(su, g):
+    """Quem salvou a edição, como o motivo, fica só para o superusuário (A8); o DAT lê o registro sem o autor."""
+    assert _salvar(_cliente(su), g, {"itens": [_item(g, "FORMADOR", mais=("view_map_metrics",))]}).status_code == 200
+    url = "/api/audit-logs/?action=FUNCOES_SETOR_ALTERADAS"
+
+    def autor(usuario: Usuario) -> Any:
+        dados = _cliente(usuario).get(url).json()
+        linhas = dados["results"] if isinstance(dados, dict) else dados
+        assert len(linhas) == 1, dados
+        return linhas[0]["usuario"]
+
+    assert autor(_dat()) is None
+    assert autor(su) == su.pk
+
+
+def test_congelamento_com_inicio_depois_do_fim_derruba_a_subida():
+    """Janela invertida desligaria a trava A10 calada; como valor inválido, derruba a subida."""
+    from django.core.exceptions import ImproperlyConfigured
+
+    from config.settings import ler_congelamento
+
+    with pytest.raises(ImproperlyConfigured):
+        ler_congelamento("2027-01-04:2026-12-21")
+    assert ler_congelamento("2026-12-21:2026-12-21") is not None

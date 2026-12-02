@@ -719,6 +719,8 @@ def ler_congelamento(valor: str | None) -> tuple[date, date] | None:
         inicio, fim = (date.fromisoformat(parte.strip()) for parte in texto.split(":"))
     except ValueError as exc:
         raise ImproperlyConfigured("FUNCOES_SETOR_CONGELAMENTO deve ser 'AAAA-MM-DD:AAAA-MM-DD' ou vazio") from exc
+    if inicio > fim:
+        raise ImproperlyConfigured("FUNCOES_SETOR_CONGELAMENTO: o início vem depois do fim")
     return inicio, fim
 
 

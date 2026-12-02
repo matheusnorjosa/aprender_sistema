@@ -37,7 +37,7 @@ vi.mock('../../../components/FormadoresPicker', () => ({ default: () => null }))
 vi.mock('../../../components/CoordenadoresPicker', () => ({ default: () => null }));
 
 const PH_PROJETO = 'Busque ou selecione um projeto';
-const PH_PROJETO_2 = 'Opcional: o outro projeto do combo';
+const PH_PROJETO_2 = 'Opcional: o 2º projeto do combo';
 const PH_MUNICIPIO = 'Busque ou selecione um município';
 
 function MockComboBox({
@@ -96,7 +96,7 @@ describe('NewSolicitacaoWizard — evento de dois projetos', { timeout: 20000 },
     fireEvent.click(botaoDoTexto(PH_PROJETO));
     await waitFor(() => botaoDoTexto(PH_PROJETO_2));
     await waitFor(() =>
-      expect(lookupProjetosMock).toHaveBeenCalledWith('', { com_compra: true, mesmo_grupo_de: 123 }),
+      expect(lookupProjetosMock).toHaveBeenCalledWith('', { com_compra: true, mesmo_grupo_de: '123' }),
     );
   });
 

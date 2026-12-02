@@ -22,7 +22,7 @@ const { getSolicitacaoMock, updateSolicitacaoMock, lookupProjetosMock, escolha }
 }));
 
 const PH_PROJETO = 'Busque ou selecione um projeto';
-const PH_PROJETO_2 = 'Opcional: o outro projeto do combo';
+const PH_PROJETO_2 = 'Opcional: o 2º projeto do combo';
 
 vi.mock('../../../api/solicitacoes', () => ({
   getSolicitacao: getSolicitacaoMock,
@@ -138,7 +138,7 @@ describe('EditSolicitacaoPage — evento de dois projetos', { timeout: 20000 }, 
   test('o 2º lista só os compatíveis com o 1º', async () => {
     await abrir();
     await waitFor(() =>
-      expect(lookupProjetosMock).toHaveBeenCalledWith('', { com_compra: true, mesmo_grupo_de: 123 }),
+      expect(lookupProjetosMock).toHaveBeenCalledWith('', { com_compra: true, mesmo_grupo_de: '123' }),
     );
   });
 

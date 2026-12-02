@@ -104,6 +104,8 @@ interface FormDataType {
   projeto: ComboBoxValue | null;
   /** O outro projeto do combo (#2036): sem principal; mesma gerência e mesmo fluxo do 1º. */
   projeto_2: ComboBoxValue | null;
+  /** O 3º projeto do combo (VIR-17): só com o 2º; mesmo grupo do 1º. */
+  projeto_3: ComboBoxValue | null;
   tipoEvento: ComboBoxValue | null;
   municipio: ComboBoxValue | null;
   inicio: string | null;
@@ -226,7 +228,7 @@ function camposMateriais(d: FormDataType): string {
   const instante = (iso: string | null): number | null => (iso ? dayjs(iso).valueOf() : null);
   return JSON.stringify([
     // Os projetos como conjunto (#2036): inverter as vagas não muda o que foi aprovado.
-    idsDosProjetos(d.projeto?.id, d.projeto_2?.id),
+    idsDosProjetos(d.projeto?.id, d.projeto_2?.id, d.projeto_3?.id),
     d.municipio?.id ?? null,
     instante(d.inicio),
     instante(d.fim),
@@ -247,11 +249,14 @@ export default function EditSolicitacaoPage(): JSX.Element {
   const [error, setError] = useState<string | null>(null);
   // O formulário como veio do servidor: a régua do aviso "volta para aprovação".
   const [carregado, setCarregado] = useState<FormDataType | null>(null);
+  // O erro do servidor no 2º ou no 3º projeto: fica no campo (os Form.Item deles não têm `name`).
+  const [erroDaVaga, setErroDaVaga] = useState<{ projeto_2?: string | undefined; projeto_3?: string | undefined }>({});
 
   // Estado do formulário
   const [formData, setFormData] = useState<FormDataType>({
     projeto: null,
     projeto_2: null,
+    projeto_3: null,
     tipoEvento: null,
     municipio: null,
     inicio: null,
@@ -308,17 +313,16 @@ export default function EditSolicitacaoPage(): JSX.Element {
           ...pessoasDoPapel('COORD_ACOMPANHA').filter(c => c.id !== efetivoId),
         ];
 
-        // Preencher o formData com os dados existentes
+        // Preencher o formData com os dados existentes. Cada campo mostra um projeto: no combo,
+        // `projeto_nome` é o rótulo de todos juntos. A pergunta de avaliar é da gerência, a mesma para o
+        // grupo: vai em todas as vagas, e o projeto que sobe para 1º a leva.
+        const pergunta_avaliar_formador = data.projeto_pergunta_avaliar_formador ?? true;
+        const vaga = (id: ID | null | undefined, i: number): ComboBoxValue | null =>
+          id ? { id, label: data.projetos?.[i]?.nome ?? (i === 0 ? data.projeto_nome || '' : ''), pergunta_avaliar_formador } : null;
         const inicial: FormDataType = {
-          // Cada campo mostra um projeto: no combo, `projeto_nome` é o rótulo dos dois juntos.
-          projeto: data.projeto
-            ? {
-                id: data.projeto,
-                label: data.projetos?.[0]?.nome ?? (data.projeto_nome || ''),
-                pergunta_avaliar_formador: data.projeto_pergunta_avaliar_formador ?? true,
-              }
-            : null,
-          projeto_2: data.projeto_2 ? { id: data.projeto_2, label: data.projetos?.[1]?.nome ?? '' } : null,
+          projeto: vaga(data.projeto, 0),
+          projeto_2: vaga(data.projeto_2, 1),
+          projeto_3: vaga(data.projeto_3, 2),
           tipoEvento: data.tipo_evento
             ? { id: data.tipo_evento, label: data.tipo_evento_nome || '', de_formacao: data.tipo_evento_de_formacao === true }
             : null,
@@ -416,10 +420,18 @@ export default function EditSolicitacaoPage(): JSX.Element {
   );
   const projetoId = formData.projeto?.id;
   const projeto2Id = formData.projeto_2?.id;
-  // Combo: o 2º só pode ser da mesma gerência e do mesmo fluxo do 1º (o servidor filtra).
+  const projeto3Id = formData.projeto_3?.id;
+  // Combo: o 2º e o 3º só podem ser da mesma gerência e do mesmo fluxo do 1º, e cada lista vem sem os
+  // outros já escolhidos (`mesmo_grupo_de`: o 1º dá o grupo; o servidor filtra).
+  const semO3 = [projetoId, projeto3Id].filter(i => i != null).join(',');
+  const semO2 = [projetoId, projeto2Id].filter(i => i != null).join(',');
   const lookupProjetosCompativeis = useCallback(
-    (q: string): Promise<LookupItem[]> => lookupProjetos(q, { com_compra: true, mesmo_grupo_de: projetoId }),
-    [projetoId],
+    (q: string): Promise<LookupItem[]> => lookupProjetos(q, { com_compra: true, mesmo_grupo_de: semO3 }),
+    [semO3],
+  );
+  const lookupProjetosDoTerceiro = useCallback(
+    (q: string): Promise<LookupItem[]> => lookupProjetos(q, { com_compra: true, mesmo_grupo_de: semO2 }),
+    [semO2],
   );
   const lookupMunicipiosElegiveis = useCallback(
     (q: string): Promise<LookupItem[]> =>
@@ -429,8 +441,9 @@ export default function EditSolicitacaoPage(): JSX.Element {
         marcar_sem_compra: true,
         projeto_id: projetoId,
         ...(projeto2Id ? { projeto_2_id: projeto2Id } : {}),
+        ...(projeto3Id ? { projeto_3_id: projeto3Id } : {}),
       }),
-    [projetoId, projeto2Id],
+    [projetoId, projeto2Id, projeto3Id],
   );
   // A marca vem do município escolhido na lista, ou da reconferência ao trocar o projeto. Só avisa
   // quando o par difere do gravado: salvar com o mesmo par não muda o status.
@@ -438,8 +451,8 @@ export default function EditSolicitacaoPage(): JSX.Element {
   const parDiferente =
     solicitacao !== null &&
     (formData.municipio?.id !== solicitacao.municipio ||
-      idsDosProjetos(formData.projeto?.id, formData.projeto_2?.id) !==
-        idsDosProjetos(solicitacao.projeto, solicitacao.projeto_2));
+      idsDosProjetos(formData.projeto?.id, formData.projeto_2?.id, formData.projeto_3?.id) !==
+        idsDosProjetos(solicitacao.projeto, solicitacao.projeto_2, solicitacao.projeto_3));
   // Projeto em espera: o servidor recusa o par novo (não vai para aprovação), e a tela diz isso.
   const emEspera = parDiferente && formData.municipio?.projeto_em_espera === true;
   const semCompra = parDiferente && !emEspera && formData.municipio?.sem_compra === true;
@@ -455,19 +468,38 @@ export default function EditSolicitacaoPage(): JSX.Element {
 
   // Trocar o projeto: a marca era do par antigo. Com município escolhido, reconfere o par novo pelo
   // mesmo lookup (só esse município); a resposta só vale se o par ainda é o mesmo.
-  // Combo (#2036): tirar o 1º sobe o 2º; trocar o 1º limpa o 2º (ele só vale com o 1º que o escolheu).
+  // Combo (#2036, VIR-17): tirar o 1º sobe os de trás; trocar o 1º limpa o 2º e o 3º (só valem com o 1º que
+  // os escolheu); tirar ou trocar o 2º mantém o 3º (é do grupo do 1º). O 3º não sobe ao esvaziar o 2º: o
+  // ComboBox avisa `null` a cada caixa vazia, também quando a pessoa apaga o texto para trocar o 2º. A vaga
+  // vazia fica; o envio junta as vagas. O 1º e o 3º só avisam `null` ao sair da caixa vazia (`tiraSoAoSair`).
   const handleProjetoChange = (value: ComboBoxValue | null): void => {
-    const sobe = !value && formData.projeto_2 ? formData.projeto_2 : null;
-    reconferirPar(sobe ?? value, sobe ? null : value?.id === formData.projeto?.id ? formData.projeto_2 : null);
+    setErroDaVaga({}); // O erro do servidor era dos projetos que estavam nas vagas.
+    if (!value && (formData.projeto_2 || formData.projeto_3)) {
+      return reconferirPar(formData.projeto_2 ?? formData.projeto_3, formData.projeto_2 ? formData.projeto_3 : null, null);
+    }
+    const mesmo = value?.id === formData.projeto?.id;
+    reconferirPar(value, mesmo ? formData.projeto_2 : null, mesmo ? formData.projeto_3 : null);
   };
-  const handleProjeto2Change = (value: ComboBoxValue | null): void => reconferirPar(formData.projeto, value);
+  const handleProjeto2Change = (value: ComboBoxValue | null): void => {
+    setErroDaVaga(e => ({ ...e, projeto_2: undefined }));
+    reconferirPar(formData.projeto, value, formData.projeto_3);
+  };
+  const handleProjeto3Change = (value: ComboBoxValue | null): void => {
+    setErroDaVaga(e => ({ ...e, projeto_3: undefined }));
+    reconferirPar(formData.projeto, formData.projeto_2, value);
+  };
 
-  const reconferirPar = (projeto: ComboBoxValue | null, projeto2: ComboBoxValue | null): void => {
+  const reconferirPar = (
+    projeto: ComboBoxValue | null,
+    projeto2: ComboBoxValue | null,
+    projeto3: ComboBoxValue | null,
+  ): void => {
     const municipioId = formData.municipio?.id;
     setFormData({
       ...formData,
       projeto,
       projeto_2: projeto2,
+      projeto_3: projeto3,
       municipio: formData.municipio && { ...formData.municipio, sem_compra: false, projeto_em_espera: false },
     });
     if (!projeto || municipioId == null) return;
@@ -477,11 +509,15 @@ export default function EditSolicitacaoPage(): JSX.Element {
       marcar_sem_compra: true,
       projeto_id: projeto.id,
       ...(projeto2 ? { projeto_2_id: projeto2.id } : {}),
+      ...(projeto3 ? { projeto_3_id: projeto3.id } : {}),
       municipio_id: municipioId,
     })
       .then(([item]) => {
         setFormData(prev =>
-          prev.projeto?.id === projeto.id && prev.projeto_2?.id === projeto2?.id && prev.municipio?.id === municipioId
+          prev.projeto?.id === projeto.id &&
+          prev.projeto_2?.id === projeto2?.id &&
+          prev.projeto_3?.id === projeto3?.id &&
+          prev.municipio?.id === municipioId
             ? {
                 ...prev,
                 municipio: {
@@ -611,11 +647,16 @@ export default function EditSolicitacaoPage(): JSX.Element {
         return;
       }
 
+      // A vaga do 2º pode ficar vazia com o 3º escolhido (handleProjeto2Change): as vagas se juntam aqui.
+      const projeto2 = formData.projeto_2 ?? formData.projeto_3;
+      const projeto3 = formData.projeto_2 ? formData.projeto_3 : null;
       const payload = {
         municipio: formData.municipio.id,
         projeto: formData.projeto.id,
         // Combo (#2036): manda o 2º quando há ou havia um (null tira); o evento de um projeto não o manda.
-        ...((formData.projeto_2 || solicitacao?.projeto_2) && { projeto_2: formData.projeto_2?.id ?? null }),
+        ...((projeto2 || solicitacao?.projeto_2) && { projeto_2: projeto2?.id ?? null }),
+        // O 3º, do mesmo jeito (VIR-17): a API é explícita, então a vaga que esvaziou vai como null.
+        ...((projeto3 || solicitacao?.projeto_3) && { projeto_3: projeto3?.id ?? null }),
         tipo_evento: formData.tipoEvento.id,
         inicio: dayjs(formData.inicio).utc().format(),
         fim: dayjs(formData.fim).utc().format(),
@@ -674,6 +715,12 @@ export default function EditSolicitacaoPage(): JSX.Element {
       if (Array.isArray(errosDoNumero)) {
         form.setFields([{ name: 'encontro', errors: errosDoNumero.filter((texto): texto is string => typeof texto === 'string') }]);
       }
+      // A recusa do 2º ou do 3º projeto (o grupo, a compra) vai também ao campo da vaga.
+      const erroDe = (vaga: 'projeto_2' | 'projeto_3'): string | undefined => {
+        const erros = data?.errors?.[vaga];
+        return Array.isArray(erros) ? erros.find((texto): texto is string => typeof texto === 'string') : undefined;
+      };
+      setErroDaVaga({ projeto_2: erroDe('projeto_2'), projeto_3: erroDe('projeto_3') });
       if (data?.code === 'availability_conflict' && data.detail) {
         // Conflito de agenda: o motivo está no `detail`. `errors` traz objetos e os e-mails dos
         // convidados externos (`skipped_guests`), que não são a mensagem.
@@ -783,22 +830,56 @@ export default function EditSolicitacaoPage(): JSX.Element {
               onChange={handleProjetoChange}
               value={formData.projeto as unknown as { id: ID; label: string; [key: string]: unknown } | null}
               placeholder="Busque ou selecione um projeto"
+              tiraSoAoSair
             />
           </Form.Item>
 
-          {/* Combo (#2036, decisões do dono de 07/11/2026): os dois projetos juntos, sem principal. */}
+          {/* Combo (#2036, decisões do dono de 07/11/2026; VIR-17): até três projetos juntos, sem principal.
+              Sem `name`, o antd não liga a ajuda nem o erro ao campo: os ids vão no aria-describedby. */}
           {formData.projeto && (
             <Form.Item
               label="2º projeto (combo)"
               htmlFor="edit-projeto-2"
-              extra="Só quando os dois projetos acontecem juntos. Aparecem os da mesma gerência e do mesmo fluxo."
+              validateStatus={erroDaVaga.projeto_2 ? 'error' : ''}
+              help={erroDaVaga.projeto_2 && <span id="edit-projeto-2-erro">{erroDaVaga.projeto_2}</span>}
+              extra={
+                <span id="edit-projeto-2-explica">
+                  Só quando os projetos acontecem juntos. Aparecem os da mesma gerência e do mesmo fluxo.
+                </span>
+              }
             >
               <ComboBox
                 id="edit-projeto-2"
+                aria-describedby={`${erroDaVaga.projeto_2 ? 'edit-projeto-2-erro ' : ''}edit-projeto-2-explica`}
+                aria-invalid={!!erroDaVaga.projeto_2}
                 lookupFunction={lookupProjetosCompativeis}
                 onChange={handleProjeto2Change}
                 value={formData.projeto_2 as LookupItem | null}
-                placeholder="Opcional: o outro projeto do combo"
+                placeholder="Opcional: o 2º projeto do combo"
+              />
+            </Form.Item>
+          )}
+          {(formData.projeto_2 || formData.projeto_3) && (
+            <Form.Item
+              label="3º projeto (combo)"
+              htmlFor="edit-projeto-3"
+              validateStatus={erroDaVaga.projeto_3 ? 'error' : ''}
+              help={erroDaVaga.projeto_3 && <span id="edit-projeto-3-erro">{erroDaVaga.projeto_3}</span>}
+              extra={
+                <span id="edit-projeto-3-explica">
+                  Só quando os três projetos acontecem juntos. Aparecem os da mesma gerência e do mesmo fluxo.
+                </span>
+              }
+            >
+              <ComboBox
+                id="edit-projeto-3"
+                aria-describedby={`${erroDaVaga.projeto_3 ? 'edit-projeto-3-erro ' : ''}edit-projeto-3-explica`}
+                aria-invalid={!!erroDaVaga.projeto_3}
+                lookupFunction={lookupProjetosDoTerceiro}
+                onChange={handleProjeto3Change}
+                value={formData.projeto_3 as LookupItem | null}
+                placeholder="Opcional: o 3º projeto do combo"
+                tiraSoAoSair
               />
             </Form.Item>
           )}

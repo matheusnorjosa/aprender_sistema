@@ -72,10 +72,12 @@ export interface Solicitacao {
   municipio: ID | null;
   municipio_nome: string | null;
   projeto: ID | null;
-  /** O outro projeto do combo (#2036): sem principal; `projeto_nome` junta os dois. */
+  /** O outro projeto do combo (#2036): sem principal; `projeto_nome` junta os projetos. */
   projeto_2?: ID | null;
+  /** O 3º projeto do combo (VIR-17): só com o 2º; mesmo grupo do 1º. */
+  projeto_3?: ID | null;
   projeto_nome: string | null;
-  /** Os projetos do evento, na ordem das vagas (1 ou 2). */
+  /** Os projetos do evento, na ordem das vagas (1 a 3). */
   projetos?: Array<{ id: ID; nome: string }>;
   tipo_evento: ID | null;
   tipo_evento_nome: string | null;
@@ -173,6 +175,7 @@ export interface SolicitacaoPayload {
   municipio?: ID;
   projeto?: ID;
   projeto_2?: ID | null;
+  projeto_3?: ID | null;
   tipo_evento?: ID;
   tipo?: string | null;
   encontro?: string | null;

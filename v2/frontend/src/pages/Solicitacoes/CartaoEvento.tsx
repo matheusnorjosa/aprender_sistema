@@ -183,7 +183,7 @@ export default function CartaoEvento({
   // A marca "sem compra" do município escolhido é dos projetos de antes: com os projetos novos, reconfere
   // só esse município. A resposta só vale se ninguém mexeu em projeto ou município no meio.
   const reconferencia = useRef(0);
-  const reconferirMunicipio = (projeto: ComboBoxValue, projeto2: ComboBoxValue | null): void => {
+  const reconferirMunicipio = (projeto: ComboBoxValue, projeto2: ComboBoxValue | null, projeto3: ComboBoxValue | null): void => {
     const vez = ++reconferencia.current;
     const municipio = dados.municipio;
     if (dispensaCompra || !municipio) return;
@@ -192,6 +192,7 @@ export default function CartaoEvento({
       marcar_sem_compra: true,
       projeto_id: projeto.id,
       ...(projeto2 ? { projeto_2_id: projeto2.id } : {}),
+      ...(projeto3 ? { projeto_3_id: projeto3.id } : {}),
       municipio_id: municipio.id,
     })
       .then(([item]) => {
@@ -202,12 +203,15 @@ export default function CartaoEvento({
 
   const handleProjetoChange = (value: ComboBoxValue | null): void => {
     reconferencia.current += 1;
-    // Combo (#2036): tirar o 1º sobe o 2º. É da mesma gerência, então pessoas e município ficam.
-    if (!value && dados.projeto_2) {
-      const sobe = dados.projeto_2;
-      mudar({ projeto: sobe, projeto_2: null });
-      form.setFieldsValue({ projeto: sobe, projeto_2: null });
-      reconferirMunicipio(sobe, null);
+    // Combo (#2036, VIR-17): tirar o 1º sobe os de trás. São da mesma gerência, então pessoas e município ficam.
+    // A vaga do 2º pode estar vazia (ver handleProjeto2Change): sobem os que há, na ordem. O `null` do 1º só
+    // chega ao sair da caixa vazia (`tiraSoAoSair`): apagar o texto para buscar outro não sobe ninguém.
+    const sobe = dados.projeto_2 ?? dados.projeto_3;
+    if (!value && sobe) {
+      const vagas = { projeto: sobe, projeto_2: dados.projeto_2 ? dados.projeto_3 : null, projeto_3: null };
+      mudar(vagas);
+      form.setFieldsValue(vagas);
+      reconferirMunicipio(vagas.projeto, vagas.projeto_2, null);
       return;
     }
     const projetoChanged = dados.projeto?.id !== value?.id;
@@ -218,8 +222,9 @@ export default function CartaoEvento({
       projeto: value,
       ...(projetoChanged
         ? {
-            // O 2º só vale com o 1º que o escolheu (mesma gerência e mesmo fluxo).
+            // O 2º e o 3º só valem com o 1º que os escolheu (mesma gerência e mesmo fluxo).
             projeto_2: null,
+            projeto_3: null,
             municipio: null,
             horarios: dados.horarios.map((h) => ({
               ...h,
@@ -234,19 +239,27 @@ export default function CartaoEvento({
         : {}),
     });
     if (projetoChanged) {
-      form.setFieldsValue({ municipio: null, projeto_2: null });
+      form.setFieldsValue({ municipio: null, projeto_2: null, projeto_3: null });
       horarios.current.forEach((h) => h.limparPessoas());
       setMunicipioLookupHasResults(null);
     }
   };
 
+  // Tirar ou trocar o 2º mantém o 3º (é do grupo do 1º). O 3º não sobe aqui: o ComboBox avisa `null` a cada
+  // caixa vazia, também quando a pessoa apaga o texto para trocar o 2º. A vaga vazia fica; o envio junta as vagas.
   const handleProjeto2Change = (value: ComboBoxValue | null): void => {
     mudar({ projeto_2: value });
-    if (dados.projeto) reconferirMunicipio(dados.projeto, value);
+    if (dados.projeto) reconferirMunicipio(dados.projeto, value, dados.projeto_3);
+  };
+
+  const handleProjeto3Change = (value: ComboBoxValue | null): void => {
+    mudar({ projeto_3: value });
+    if (dados.projeto) reconferirMunicipio(dados.projeto, dados.projeto_2, value);
   };
 
   const projetoId = dados.projeto?.id;
   const projeto2Id = dados.projeto_2?.id;
+  const projeto3Id = dados.projeto_3?.id;
   const lookupMunicipiosElegiveis = useCallback(async (q: string): Promise<LookupItem[]> => {
     // Para usuário comum, exige projeto: a lista marca os municípios sem compra para ele.
     if (!dispensaCompra && !projetoId) {
@@ -257,14 +270,20 @@ export default function CartaoEvento({
     const results = await lookupMunicipiosWithFilters(
       dispensaCompra
         ? { q }
-        : { q, marcar_sem_compra: true, projeto_id: projetoId, ...(projeto2Id ? { projeto_2_id: projeto2Id } : {}) },
+        : {
+            q,
+            marcar_sem_compra: true,
+            projeto_id: projetoId,
+            ...(projeto2Id ? { projeto_2_id: projeto2Id } : {}),
+            ...(projeto3Id ? { projeto_3_id: projeto3Id } : {}),
+          },
     );
     if (!q.trim()) {
       // Com compra primeiro: se nenhum da lista sem busca tem compra, nenhum tem.
       setMunicipioLookupHasResults(results.some((r) => r['sem_compra'] !== true));
     }
     return results;
-  }, [projetoId, projeto2Id, dispensaCompra]);
+  }, [projetoId, projeto2Id, projeto3Id, dispensaCompra]);
   const semCompra = !dispensaCompra && dados.municipio?.sem_compra === true;
 
   // Regra da compra: projeto sem compra que o libere ("em espera") some da lista.
@@ -272,11 +291,19 @@ export default function CartaoEvento({
     (q: string): Promise<LookupItem[]> => lookupProjetos(q, dispensaCompra ? {} : { com_compra: true }),
     [dispensaCompra],
   );
-  // Combo: o 2º só pode ser da mesma gerência e do mesmo fluxo do 1º (o servidor filtra).
+  // Combo: o 2º e o 3º só podem ser da mesma gerência e do mesmo fluxo do 1º, e cada lista vem sem os
+  // outros já escolhidos (`mesmo_grupo_de`: o 1º dá o grupo; o servidor filtra).
+  const semO3 = [projetoId, projeto3Id].filter((i) => i != null).join(',');
+  const semO2 = [projetoId, projeto2Id].filter((i) => i != null).join(',');
   const lookupProjetosCompativeis = useCallback(
     (q: string): Promise<LookupItem[]> =>
-      lookupProjetos(q, dispensaCompra ? { mesmo_grupo_de: projetoId } : { com_compra: true, mesmo_grupo_de: projetoId }),
-    [dispensaCompra, projetoId],
+      lookupProjetos(q, dispensaCompra ? { mesmo_grupo_de: semO3 } : { com_compra: true, mesmo_grupo_de: semO3 }),
+    [dispensaCompra, semO3],
+  );
+  const lookupProjetosDoTerceiro = useCallback(
+    (q: string): Promise<LookupItem[]> =>
+      lookupProjetos(q, dispensaCompra ? { mesmo_grupo_de: semO2 } : { com_compra: true, mesmo_grupo_de: semO2 }),
+    [dispensaCompra, semO2],
   );
 
   // CON-09: com tipo de formação (marca do servidor) o "Nº da formação" é obrigatório. Trocar o tipo reconfere o
@@ -486,21 +513,40 @@ export default function CartaoEvento({
                 value={dados.projeto}
                 placeholder="Busque ou selecione um projeto"
                 oQueCarrega="os projetos"
+                tiraSoAoSair
               />
             </Form.Item>
-            {/* Combo (#2036, decisões do dono de 07/11/2026): os dois projetos juntos, sem principal. */}
+            {/* Combo (#2036, decisões do dono de 07/11/2026; VIR-17): até três projetos juntos, sem principal. */}
             {dados.projeto && (
               <Form.Item
                 label="2º projeto (combo)"
                 name="projeto_2"
-                extra="Só quando os dois projetos acontecem juntos. Aparecem os da mesma gerência e do mesmo fluxo."
+                extra="Só quando os projetos acontecem juntos. Aparecem os da mesma gerência e do mesmo fluxo."
               >
                 <ComboBox
                   lookupFunction={lookupProjetosCompativeis}
                   onChange={handleProjeto2Change}
                   value={dados.projeto_2}
-                  placeholder="Opcional: o outro projeto do combo"
+                  placeholder="Opcional: o 2º projeto do combo"
                   oQueCarrega="os projetos"
+                />
+              </Form.Item>
+            )}
+            {(dados.projeto_2 || dados.projeto_3) && (
+              <Form.Item
+                label="3º projeto (combo)"
+                name="projeto_3"
+                extra="Só quando os três projetos acontecem juntos. Aparecem os da mesma gerência e do mesmo fluxo."
+              >
+                <ComboBox
+                  lookupFunction={lookupProjetosDoTerceiro}
+                  onChange={handleProjeto3Change}
+                  value={dados.projeto_3}
+                  placeholder="Opcional: o 3º projeto do combo"
+                  oQueCarrega="os projetos"
+                  // Com o 2º vazio, só o valor do 3º mantém o campo à vista: o `null` a cada caixa vazia o
+                  // tiraria da tela com o foco dentro.
+                  tiraSoAoSair
                 />
               </Form.Item>
             )}

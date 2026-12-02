@@ -1,8 +1,9 @@
 /**
  * EditSolicitacaoPage — evento de dois projetos (combo, #2036; decisões do dono de 07 e 08/11/2026).
  *
- * Cada campo mostra um projeto (o seletor não mostra o rótulo "A + B" do evento). O 2º só lista os
- * compatíveis; trocar o 1º limpa o 2º e tirar o 1º sobe o 2º. Ganhar, trocar ou perder o 2º numa SUPER
+ * Cada campo mostra um projeto (o seletor não mostra o rótulo "A + B" do evento). O 2º ("Combo") só lista o
+ * parceiro do combo e só aparece com ele ou com o 2º gravado (VIR-17 F); trocar o 1º limpa o 2º e tirar o 1º
+ * sobe o 2º. Ganhar, trocar ou perder o 2º numa SUPER
  * aprovada volta para aprovação; inverter os dois não muda nada (o servidor compara o conjunto).
  */
 import { useEffect } from 'react';
@@ -22,7 +23,7 @@ const { getSolicitacaoMock, updateSolicitacaoMock, lookupProjetosMock, escolha }
 }));
 
 const PH_PROJETO = 'Busque ou selecione um projeto';
-const PH_PROJETO_2 = 'Opcional: o 2º projeto do combo';
+const PH_PROJETO_2 = 'Opcional: o outro projeto do combo';
 
 vi.mock('../../../api/solicitacoes', () => ({
   getSolicitacao: getSolicitacaoMock,
@@ -124,7 +125,12 @@ describe('EditSolicitacaoPage — evento de dois projetos', { timeout: 20000 }, 
     escolha.projeto2 = { id: 125, label: 'Miudezas', fluxo: 'SUPER' };
     getSolicitacaoMock.mockReset().mockResolvedValue(COMBO);
     updateSolicitacaoMock.mockReset().mockResolvedValue(COMBO);
-    lookupProjetosMock.mockReset().mockResolvedValue([]);
+    // Como o servidor: `mesmo_grupo_de` devolve o parceiro do combo.
+    lookupProjetosMock
+      .mockReset()
+      .mockImplementation(async (_q: string, params?: { mesmo_grupo_de?: number }) =>
+        params?.mesmo_grupo_de ? [escolha.projeto2] : [],
+      );
     vi.spyOn(message, 'success').mockImplementation(vi.fn());
     vi.spyOn(message, 'warning').mockImplementation(vi.fn());
   });
@@ -138,7 +144,7 @@ describe('EditSolicitacaoPage — evento de dois projetos', { timeout: 20000 }, 
   test('o 2º lista só os compatíveis com o 1º', async () => {
     await abrir();
     await waitFor(() =>
-      expect(lookupProjetosMock).toHaveBeenCalledWith('', { com_compra: true, mesmo_grupo_de: '123' }),
+      expect(lookupProjetosMock).toHaveBeenCalledWith('', { com_compra: true, mesmo_grupo_de: 123 }),
     );
   });
 
@@ -182,7 +188,40 @@ describe('EditSolicitacaoPage — evento de dois projetos', { timeout: 20000 }, 
       projetos: [{ id: 123, nome: 'UNI DUNI TÊ' }],
     });
     const user = await abrir();
-    expect(valorDe(PH_PROJETO_2)).toBe('');
+    await waitFor(() => expect(valorDe(PH_PROJETO_2)).toBe(''));
     expect(await salvar(user)).not.toHaveProperty('projeto_2');
+  });
+
+  test('sem parceiro de combo e sem 2º gravado, o campo Combo não aparece', async () => {
+    lookupProjetosMock.mockResolvedValue([]);
+    getSolicitacaoMock.mockResolvedValue({
+      ...COMBO,
+      projeto_2: null,
+      projeto_nome: 'Lendo e Escrevendo',
+      projetos: [{ id: 123, nome: 'Lendo e Escrevendo' }],
+    });
+    await abrir();
+    await waitFor(() =>
+      expect(lookupProjetosMock).toHaveBeenCalledWith('', { com_compra: true, mesmo_grupo_de: 123 }),
+    );
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText(PH_PROJETO_2)).not.toBeInTheDocument();
+  });
+
+  test('evento antigo com par fora dos combos mostra o 2º gravado e salva os mesmos projetos', async () => {
+    lookupProjetosMock.mockResolvedValue([]);
+    getSolicitacaoMock.mockResolvedValue({
+      ...COMBO,
+      projeto_nome: 'Lendo e Escrevendo / Novo Lendo',
+      projetos: [
+        { id: 123, nome: 'Lendo e Escrevendo' },
+        { id: 124, nome: 'Novo Lendo' },
+      ],
+    });
+    const user = await abrir();
+    expect(valorDe(PH_PROJETO_2)).toBe('Novo Lendo');
+    const enviado = await salvar(user);
+    expect(enviado).toMatchObject({ projeto: 123, projeto_2: 124 });
+    expect(enviado).not.toHaveProperty('projeto_3');
   });
 });

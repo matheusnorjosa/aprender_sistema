@@ -477,12 +477,12 @@ export const NAO_MEDIDOS: Readonly<Record<string, string>> = {
   '/solicitacoes/nova (avisos de agenda)':
     'aparecem só depois de escolher projeto, formadores e um horário com conflito na agenda; a pergunta ' +
     'de avaliar o formador é medida desde o G30 (#avaliar, com o lookup interceptado)',
-  '/solicitacoes/nova (2º e 3º projeto do combo)':
-    'aparecem só depois de escolher o 1º e o 2º projeto, e o seed não tem combo; nem a rolagem nem o axe ' +
-    'passam por eles (VIR-17)',
-  '/solicitacoes/:id/editar (3º projeto do combo)':
-    'aparece só num evento com dois ou três projetos, e o seed não tem combo; nem a rolagem nem o axe ' +
-    'passam por ele (VIR-17)',
+  '/solicitacoes/nova (campo Combo)':
+    'aparece só depois de escolher um projeto que tem parceiro de combo, e o seed não tem combo; nem a ' +
+    'rolagem nem o axe passam por ele (VIR-17 F)',
+  '/solicitacoes/:id/editar (campo Combo)':
+    'aparece só num evento de projeto com parceiro de combo ou com dois projetos, e o seed não tem combo; ' +
+    'nem a rolagem nem o axe passam por ele (VIR-17 F)',
   '/mapa-brasil (municípios do estado clicado)': 'exige clicar numa região do mapa',
   '/dat/cadastros (aba AVALIAR)': 'o seed só tem cadastro FORMAR',
   'ImportUploader depois da validação':

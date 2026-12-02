@@ -2,7 +2,8 @@
 #2036, PR 4 — evento de dois projetos: a escrita pela API, a reaprovação e a compra.
 
 Decisões do dono (07/11 e 08/11/2026):
-- o evento tem até 2 projetos iguais (sem principal), da mesma gerência e do mesmo fluxo. A API recusa com 400
+- o evento tem até 2 projetos iguais (sem principal), da mesma gerência e do mesmo fluxo, e desde 02/12/2026 só nos
+  combos da lista (VIR-17 F; os casos dos combos em `test_solicitacao_combos.py`). A API recusa com 400
   em `projeto_2` o par de outra gerência, de outro fluxo, o mesmo projeto e o 2º "em espera"; o 2º sem o 1º
   também é 400;
 - pela tela, pôr, trocar ou tirar o 2º de um SUPER aprovado o faz voltar para aprovação (PA-04). Inverter as
@@ -91,8 +92,8 @@ def coord(g) -> Usuario:
     return user
 
 
-def _projeto(g: Gerencia | None, fluxo: str, *liberados: Municipio) -> Projeto:
-    projeto = ProjetoFactory(gerencia=g, fluxo=fluxo)
+def _projeto(g: Gerencia | None, fluxo: str, *liberados: Municipio, nome: str | None = None) -> Projeto:
+    projeto = ProjetoFactory(gerencia=g, fluxo=fluxo, **({"nome": nome} if nome else {}))
     for municipio in liberados:
         liberar_par(municipio, projeto)
     return projeto
@@ -100,14 +101,18 @@ def _projeto(g: Gerencia | None, fluxo: str, *liberados: Municipio) -> Projeto:
 
 @pytest.fixture
 def super_(g, m) -> tuple[Projeto, Projeto, Projeto]:
-    """Três projetos SUPER da mesma gerência, com compra em `m`."""
-    return (_projeto(g, "SUPER", m), _projeto(g, "SUPER", m), _projeto(g, "SUPER", m))
+    """Três projetos SUPER da mesma gerência, com compra em `m`: o 1º forma combo com o 2º e com o 3º."""
+    return (
+        _projeto(g, "SUPER", m, nome="Uni Duni Tê"),
+        _projeto(g, "SUPER", m, nome="Cataventos"),
+        _projeto(g, "SUPER", m, nome="Projeto Miudezas e Descobertas"),
+    )
 
 
 @pytest.fixture
 def nao_super(g, m) -> tuple[Projeto, Projeto]:
-    """Dois projetos NAO_SUPER da mesma gerência, com compra em `m`."""
-    return (_projeto(g, "NAO_SUPER", m), _projeto(g, "NAO_SUPER", m))
+    """Dois projetos NAO_SUPER da mesma gerência, com compra em `m`, que formam combo."""
+    return (_projeto(g, "NAO_SUPER", m, nome="Novo Lendo"), _projeto(g, "NAO_SUPER", m, nome="PROJETO AMMA"))
 
 
 def _client(user) -> APIClient:
@@ -212,7 +217,7 @@ class TestCriacao:
 
     def test_segundo_em_espera_da_400(self, coord, g, m, tipo, super_):
         a, _, _ = super_
-        em_espera = _projeto(g, "SUPER")  # sem compra em município nenhum
+        em_espera = _projeto(g, "SUPER", nome="CATAVENTOS")  # parceiro do combo, sem compra em município nenhum
 
         resp = _client(coord).post("/api/solicitacoes/", _payload(m, tipo, a, em_espera), format="json")
 
@@ -409,7 +414,7 @@ def _dat() -> Usuario:
 
 
 def test_editou_so_o_segundo_grava_changed_fields_e_nao_decide(g1, m, tipo):
-    a, b = _projeto(g1, "SUPER", m), _projeto(g1, "SUPER", m)
+    a, b = _projeto(g1, "SUPER", m, nome="Uni Duni Tê"), _projeto(g1, "SUPER", m, nome="Cataventos")
     sol = _evento(UsuarioFactory(), m, tipo, a, status="pendente")
     dat = _dat()
 
@@ -457,7 +462,7 @@ class TestDefesaEmProfundidade:
 
     def test_aprovadora_restrita_cria_combo_no_alcance(self, g1, m, tipo):
         aprovadora = _aprovadora(g1)
-        a, b = _projeto(g1, "SUPER", m), _projeto(g1, "SUPER", m)
+        a, b = _projeto(g1, "SUPER", m, nome="Uni Duni Tê"), _projeto(g1, "SUPER", m, nome="Cataventos")
         payload = _payload(m, tipo, a, b, coordenador=UsuarioFactory(groups=["Coordenador"]).id)
 
         resp = _client(aprovadora).post("/api/solicitacoes/", payload, format="json")
@@ -468,7 +473,7 @@ class TestDefesaEmProfundidade:
     def test_quem_perdeu_o_papel_na_gerencia_nao_poe_o_segundo(self, m, tipo):
         """O evento próprio segue editável, mas o 2º projeto passa pelo escopo da gerência como o 1º."""
         g = GerenciaFactory(pergunta_avaliar_formador=False)
-        a, b = _projeto(g, "NAO_SUPER", m), _projeto(g, "NAO_SUPER", m)
+        a, b = _projeto(g, "NAO_SUPER", m, nome="Novo Lendo"), _projeto(g, "NAO_SUPER", m, nome="PROJETO AMMA")
         ex_coord = UsuarioFactory()
         com_papel(ex_coord, "COORDENADOR", GerenciaFactory())  # coordena em outra gerência
         sol = _evento(ex_coord, m, tipo, a, status="pendente")
@@ -489,7 +494,9 @@ class TestDefesaEmProfundidade:
 class TestCompra:
     def test_nao_super_com_o_segundo_sem_compra_vai_para_aprovacao(self, coord, g, m, tipo, nao_super):
         a, _ = nao_super
-        sem_compra_aqui = _projeto(g, "NAO_SUPER", MunicipioFactory(nome="Outra Cidade Combo", uf="CE"))
+        sem_compra_aqui = _projeto(
+            g, "NAO_SUPER", MunicipioFactory(nome="Outra Cidade Combo", uf="CE"), nome="Projeto Amma"
+        )
 
         resp = _client(coord).post("/api/solicitacoes/", _payload(m, tipo, a, sem_compra_aqui), format="json")
 
@@ -501,7 +508,9 @@ class TestCompra:
 
     def test_nao_super_aprovada_que_ganha_o_segundo_sem_compra_volta_com_a_marca(self, coord, g, m, tipo, nao_super):
         a, _ = nao_super
-        sem_compra_aqui = _projeto(g, "NAO_SUPER", MunicipioFactory(nome="Outra Cidade Combo 2", uf="CE"))
+        sem_compra_aqui = _projeto(
+            g, "NAO_SUPER", MunicipioFactory(nome="Outra Cidade Combo 2", uf="CE"), nome="Projeto Amma"
+        )
         sol = _evento(coord, m, tipo, a)
 
         resp = _patch(coord, sol, {"projeto_2": sem_compra_aqui.id})
@@ -631,7 +640,9 @@ class TestValidate:
         assert corpo["canonical"]["projeto_2_id"] == nao_super[1].id
 
     def test_segundo_sem_compra_avisa(self, coord, g, m, tipo, nao_super):
-        sem_compra_aqui = _projeto(g, "NAO_SUPER", MunicipioFactory(nome="Outra Cidade Validate", uf="CE"))
+        sem_compra_aqui = _projeto(
+            g, "NAO_SUPER", MunicipioFactory(nome="Outra Cidade Validate", uf="CE"), nome="Projeto Amma"
+        )
 
         corpo = self._validate(coord, m, tipo, nao_super[0], sem_compra_aqui)
 
@@ -639,7 +650,7 @@ class TestValidate:
         assert any("Sem compra neste município" in w for w in corpo["warnings"])
 
     def test_segundo_em_espera_e_erro(self, coord, g, m, tipo, nao_super):
-        corpo = self._validate(coord, m, tipo, nao_super[0], _projeto(g, "NAO_SUPER"))
+        corpo = self._validate(coord, m, tipo, nao_super[0], _projeto(g, "NAO_SUPER", nome="Projeto Amma"))
 
         assert corpo["ok"] is False
         assert MSG_PROJETO_EM_ESPERA in corpo["errors"]

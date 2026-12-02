@@ -87,8 +87,6 @@ export interface FormDataType {
   projeto: ComboBoxValue | null;
   /** O outro projeto do combo (#2036): sem principal; mesma gerência e mesmo fluxo do 1º. */
   projeto_2: ComboBoxValue | null;
-  /** O 3º projeto do combo (VIR-17): só com o 2º; mesmo grupo do 1º. */
-  projeto_3: ComboBoxValue | null;
   tipoEvento: ComboBoxValue | null;
   municipio: ComboBoxValue | null;
   horarios: Horario[];
@@ -109,7 +107,6 @@ export interface FormDataType {
 export const ORDEM_DO_CARTAO = [
   'projeto',
   'projeto_2',
-  'projeto_3',
   'tipoEvento',
   // "Nº da formação" fica na 1ª linha do cartão, antes do Município (03/11/2026).
   'encontro',
@@ -153,7 +150,6 @@ export function horarioEmBranco(chave: number): Horario {
 export const FORM_INICIAL: FormDataType = {
   projeto: null,
   projeto_2: null,
-  projeto_3: null,
   tipoEvento: null,
   municipio: null,
   horarios: [horarioEmBranco(1)],

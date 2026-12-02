@@ -35,6 +35,7 @@ from apps.core.services.compra_elegibilidade import (
 )
 from apps.core.services.evento_de_formacao import eh_tipo_de_formacao
 from apps.core.services.normalize import norm_text
+from apps.core.services.solicitacao_projetos import parceiros_de_combo
 from apps.core.services.solicitacao_scope import (
     scope_projetos_por_gerencia,
     scope_usuarios_por_gerencia,
@@ -183,9 +184,10 @@ class ProjetoLookup(APIView):
     - com_compra=true|false: esconde o projeto "em espera" (sem compra que o libere em município
       nenhum; regra única em `services/compra_elegibilidade`)
     - municipio_id=<id>: só projetos liberados no município informado
-    - mesmo_grupo_de=<id>[,<id>]: evento de até três projetos (#2036, VIR-17). Só os projetos que podem ser
-      outro projeto do evento: mesma gerência e mesmo fluxo do 1º id (`grupo_de_projetos_invalido`), sem os
-      já escolhidos. Projeto sem gerência, inexistente, id inválido ou mais de 2 ids devolve lista vazia
+    - mesmo_grupo_de=<id>: o 2º campo do evento (#2036; combos do VIR-17 F, decisão do dono de 02/12/2026). Só
+      o parceiro do combo do projeto (`parceiros_de_combo`), da mesma gerência e do mesmo fluxo
+      (`grupo_de_projetos_invalido`). Projeto sem combo ou sem gerência, inexistente, id inválido ou mais de 1 id
+      devolve lista vazia
 
     Os filtros de compra não valem para quem é isento da regra (superuser ou a capacidade).
 
@@ -217,17 +219,16 @@ class ProjetoLookup(APIView):
         qs: QuerySet[Projeto] = Projeto.objects.filter(ativo=True).select_related("gerencia")
         mesmo_grupo_raw = request.GET.get("mesmo_grupo_de", "").strip()
         if mesmo_grupo_raw:
-            # No máximo os 2 já escolhidos (o evento tem 3 vagas), numa consulta só.
-            try:
-                ids = [int(valor) for valor in mesmo_grupo_raw.split(",")]
+            try:  # um id só: o evento tem no máximo dois projetos
+                par = Projeto.objects.filter(pk=int(mesmo_grupo_raw)).first()
             except ValueError:
-                ids = []
-            escolhidos: dict[int, Projeto] = Projeto.objects.in_bulk(ids) if len(ids) <= 2 else {}
-            par = escolhidos.get(ids[0]) if ids else None
-            if par is None or par.gerencia_id is None or len(escolhidos) < len(set(ids)):
+                par = None
+            if par is None or par.gerencia_id is None or not (parceiros := parceiros_de_combo(par)):
                 qs = qs.none()
             else:
-                qs = qs.filter(gerencia_id=par.gerencia_id, fluxo=par.fluxo).exclude(pk__in=ids)
+                # O nome do combo compara sem caixa nem acento: o filtro fino é em Python, na gerência do projeto.
+                qs = qs.filter(gerencia_id=par.gerencia_id, fluxo=par.fluxo).exclude(pk=par.pk)
+                qs = qs.filter(pk__in=[pk for pk, nome in qs.values_list("pk", "nome") if norm_text(nome) in parceiros])
         if (com_compra or municipio_id is not None) and not isento_da_regra_da_compra(request.user):
             qs = projetos_liberados(qs, municipio_id)
         # Os EVENTOS usam o nome-família (ex.: "A COR DA GENTE"); as séries ("A COR DA GENTE 3") são

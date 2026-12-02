@@ -50,10 +50,10 @@ def gerencia() -> Gerencia:
 
 @pytest.fixture
 def par(gerencia):
-    """Dois projetos NAO_SUPER da mesma gerência (par válido)."""
+    """Dois projetos NAO_SUPER da mesma gerência que formam um combo (par válido; VIR-17 F)."""
     return (
-        ProjetoFactory(nome="Uni Duni Teste", gerencia=gerencia),
-        ProjetoFactory(nome="Cataventos Teste", gerencia=gerencia),
+        ProjetoFactory(nome="Uni Duni Tê", gerencia=gerencia),
+        ProjetoFactory(nome="Cataventos", gerencia=gerencia),
     )
 
 
@@ -357,8 +357,11 @@ def test_admin_solicitacao_recusa_tirar_o_primeiro_com_o_2(par):
 
 
 def test_admin_solicitacao_aceita_trocar_por_projeto_compativel(par, gerencia):
+    """VIR-17 F: compatível é da mesma gerência, do mesmo fluxo e do combo (Cataventos fica com o Uni Duni Tê)."""
     a, b = par
-    form = _solicitacao_admin_form(_combo(a, b), ProjetoFactory(gerencia=gerencia))
+    form = _solicitacao_admin_form(
+        _combo(b, a), ProjetoFactory(nome="Projeto Miudezas e Descobertas", gerencia=gerencia)
+    )
 
     assert "projeto" not in form.errors
 

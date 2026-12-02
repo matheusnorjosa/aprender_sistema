@@ -64,8 +64,6 @@ export interface SolicitacaoWizardPayloadInput {
   projetoId: ID;
   /** O outro projeto do combo (#2036); vazio no evento de um projeto. */
   projeto2Id?: ID | null;
-  /** O 3º projeto do combo (VIR-17); só com o 2º. */
-  projeto3Id?: ID | null;
   tipoEventoId: ID;
   inicio: string;
   fim: string;
@@ -91,14 +89,10 @@ export interface SolicitacaoWizardPayloadInput {
  * Em extra_participants: os formadores e os coordenadores além do responsável (03/11/2026).
  */
 export function buildSolicitacaoPayload(input: SolicitacaoWizardPayloadInput): Record<string, unknown> {
-  // A vaga do 2º pode ficar vazia com o 3º escolhido (CartaoEvento): as vagas se juntam aqui.
-  const projeto2 = input.projeto2Id || input.projeto3Id;
-  const projeto3 = input.projeto2Id && input.projeto3Id;
   return {
     municipio: input.municipioId,
     projeto: input.projetoId,
-    ...(projeto2 ? { projeto_2: projeto2 } : {}),
-    ...(projeto3 ? { projeto_3: projeto3 } : {}),
+    ...(input.projeto2Id ? { projeto_2: input.projeto2Id } : {}),
     tipo_evento: input.tipoEventoId,
     inicio: dayjs(input.inicio).utc().format(),
     fim: dayjs(input.fim).utc().format(),
@@ -255,7 +249,6 @@ function payloadDo(dados: EventoDeUmHorario): SolicitacaoPayload | null {
     municipioId: dados.municipio.id,
     projetoId: dados.projeto.id,
     projeto2Id: dados.projeto_2?.id ?? null,
-    projeto3Id: dados.projeto_3?.id ?? null,
     tipoEventoId: dados.tipoEvento.id,
     inicio: dados.inicio,
     fim: dados.fim,

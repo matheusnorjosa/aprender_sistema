@@ -39,8 +39,6 @@ export type LookupMunicipiosParams = QueryParams & {
   municipio_id?: ID | undefined;
   /** Com `projeto_id`: o outro projeto do combo (#2036). A marca e o filtro pedem compra para os dois. */
   projeto_2_id?: ID | undefined;
-  /** Com `projeto_2_id`: o 3º projeto do combo (VIR-17). */
-  projeto_3_id?: ID | undefined;
 };
 
 /**
@@ -69,11 +67,8 @@ export async function lookupMunicipiosWithFilters(params: LookupMunicipiosParams
 export type LookupProjetosParams = QueryParams & {
   /** Esconde o projeto "em espera" (sem compra que o libere); o servidor isenta quem é isento. */
   com_compra?: boolean | undefined;
-  /**
-   * Combo (#2036, VIR-17): um ou dois ids separados por vírgula ("12,34"). O 1º dá o grupo (mesma gerência e
-   * mesmo fluxo); a lista vem sem os ids mandados.
-   */
-  mesmo_grupo_de?: string | undefined;
+  /** Combo (#2036; VIR-17 F): só o parceiro do combo deste projeto (lista vazia quando ele não tem combo). */
+  mesmo_grupo_de?: ID | undefined;
 };
 
 /**

@@ -1,8 +1,8 @@
 /**
  * NewSolicitacaoWizard — evento de dois projetos (combo, #2036; decisões do dono de 07 e 08/11/2026).
  *
- * O combo guarda os dois projetos, sem principal. O 2º campo só aparece depois do 1º e só lista os
- * projetos que podem ir juntos (mesma gerência e mesmo fluxo: `mesmo_grupo_de` do lookup). Trocar o 1º
+ * O combo guarda os dois projetos, sem principal. O 2º campo ("Combo") só aparece depois do 1º e só quando o
+ * 1º tem parceiro de combo (VIR-17 F: o `mesmo_grupo_de` do lookup devolve o parceiro). Não há 3º campo. Trocar o 1º
  * limpa o 2º; tirar o 1º sobe o 2º. A compra precisa cobrir os dois: o município é reconferido com o
  * 2º projeto, e sem compra para ele o evento vai para aprovação. O erro do par vem na chave `projeto_2`.
  */
@@ -37,7 +37,7 @@ vi.mock('../../../components/FormadoresPicker', () => ({ default: () => null }))
 vi.mock('../../../components/CoordenadoresPicker', () => ({ default: () => null }));
 
 const PH_PROJETO = 'Busque ou selecione um projeto';
-const PH_PROJETO_2 = 'Opcional: o 2º projeto do combo';
+const PH_PROJETO_2 = 'Opcional: o outro projeto do combo';
 const PH_MUNICIPIO = 'Busque ou selecione um município';
 
 function MockComboBox({
@@ -81,7 +81,10 @@ const valorDe = (placeholder: string): string =>
 describe('NewSolicitacaoWizard — evento de dois projetos', { timeout: 20000 }, () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    lookupProjetosMock.mockResolvedValue([]);
+    // Como o servidor: `mesmo_grupo_de` devolve o parceiro do combo.
+    lookupProjetosMock.mockImplementation(async (_q: string, params?: { mesmo_grupo_de?: number }) =>
+      params?.mesmo_grupo_de ? [escolha.projeto2] : [],
+    );
     lookupMunicipiosWithFiltersMock.mockResolvedValue([]);
     escolha.projeto = { id: 123, label: 'UNI DUNI TÊ', fluxo: 'SUPER' };
     escolha.projeto2 = { id: 124, label: 'Cataventos', fluxo: 'SUPER' };
@@ -96,8 +99,30 @@ describe('NewSolicitacaoWizard — evento de dois projetos', { timeout: 20000 },
     fireEvent.click(botaoDoTexto(PH_PROJETO));
     await waitFor(() => botaoDoTexto(PH_PROJETO_2));
     await waitFor(() =>
-      expect(lookupProjetosMock).toHaveBeenCalledWith('', { com_compra: true, mesmo_grupo_de: '123' }),
+      expect(lookupProjetosMock).toHaveBeenCalledWith('', { com_compra: true, mesmo_grupo_de: 123 }),
     );
+  });
+
+  test('sem parceiro de combo, o campo Combo não aparece', async () => {
+    lookupProjetosMock.mockResolvedValue([]);
+    renderNoRoteador(<NewSolicitacaoWizard />);
+    fireEvent.click(await waitFor(() => botaoDoTexto(PH_PROJETO)));
+    await waitFor(() =>
+      expect(lookupProjetosMock).toHaveBeenCalledWith('', { com_compra: true, mesmo_grupo_de: 123 }),
+    );
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText(PH_PROJETO_2)).not.toBeInTheDocument();
+    expect(screen.queryByText('Combo')).not.toBeInTheDocument();
+  });
+
+  test('o campo se chama Combo, a ajuda diz quais são os combos e não há 3º projeto', async () => {
+    renderNoRoteador(<NewSolicitacaoWizard />);
+    fireEvent.click(await waitFor(() => botaoDoTexto(PH_PROJETO)));
+    await waitFor(() => botaoDoTexto(PH_PROJETO_2));
+    expect(screen.getByText('Combo')).toBeInTheDocument();
+    expect(screen.getByText(/Uni Duni Tê com Cataventos ou com Projeto Miudezas e Descobertas/)).toBeInTheDocument();
+    expect(screen.getByText(/Novo Lendo com PROJETO AMMA/)).toBeInTheDocument();
+    expect(screen.queryByText(/3º projeto/)).not.toBeInTheDocument();
   });
 
   test('trocar o 1º limpa o 2º', async () => {

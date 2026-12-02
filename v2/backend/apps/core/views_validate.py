@@ -65,7 +65,7 @@ from apps.core.services.compra_elegibilidade import (
     projeto_em_espera,
 )
 from apps.core.services.resolvers import resolve_municipio, resolve_projeto, resolve_tipo_evento
-from apps.core.services.solicitacao_projetos import par_de_projetos_invalido
+from apps.core.services.solicitacao_projetos import combo_nao_permitido, par_de_projetos_invalido
 from apps.core.services.solicitacao_scope import scope_usuarios_por_gerencia
 
 from .models import Municipio, Projeto, TipoEvento, Usuario
@@ -175,7 +175,8 @@ class SolicitationValidateView(APIView):
                 errors.append(f"Projeto não encontrado: {projeto_input}")
 
         # 2.1 Evento de dois projetos (#2036): o 2º é opcional e passa pela regra do par (mesma gerência e
-        # mesmo fluxo; `par_de_projetos_invalido`), como na criação.
+        # mesmo fluxo; `par_de_projetos_invalido`) e pela dos combos (`combo_nao_permitido`, VIR-17 F), como na
+        # criação.
         projeto_2_obj: Projeto | None = None
         projeto_2_input = data.get("projeto_2")
         if projeto_2_input:
@@ -183,7 +184,9 @@ class SolicitationValidateView(APIView):
             if projeto_2_obj is None:
                 errors.append(f"Projeto não encontrado: {projeto_2_input}")
             elif projeto_obj is not None:
-                motivo = par_de_projetos_invalido(projeto_obj, projeto_2_obj)
+                motivo = par_de_projetos_invalido(projeto_obj, projeto_2_obj) or combo_nao_permitido(
+                    projeto_obj, projeto_2_obj
+                )
                 if motivo:
                     errors.append(motivo)
                 else:

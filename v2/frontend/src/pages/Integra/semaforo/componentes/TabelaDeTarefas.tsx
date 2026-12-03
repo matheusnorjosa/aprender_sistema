@@ -104,8 +104,9 @@ export function TabelaDeTarefas({ titulo, linhas, vazio, aoRegistrar, aoCancelar
       ) : null;
     }
     const rotulo = `Registrar: ${daLinha}`;
-    // V2 p14: a observação de formação é da gestora pedagógica (e dos coordenadores). Até a Tela 6 chegar, conclui no
-    // diálogo, com a evidência; o PR M troca o diálogo pelo link para o "Observar" da Tela 6.
+    // V2 p14: a observação de formação é da gestora pedagógica (e dos coordenadores). A Tela 6 registra a observação
+    // inteira; aqui ela ainda conclui no diálogo, com a evidência. Trocar o diálogo pelo link para o "Observar" da Tela 6
+    // ficou pendente na junção com o PR M.
     if (l.resposta?.chave === 'observacao_formacao') {
       return perfil.chave === 'pedagogica' ? (
         <BotaoSecundario block aria-label={rotulo} onClick={() => aoRegistrar(l)}>

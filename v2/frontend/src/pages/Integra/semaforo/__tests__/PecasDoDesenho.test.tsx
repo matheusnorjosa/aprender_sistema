@@ -285,6 +285,17 @@ describe('G5 e L7 — zona e botões', () => {
     expect(screen.queryByRole('table', { name: 'Ranking' })).toBeNull();
   });
 
+  test('a zona de risco com borda rosada (p7 Z5) leva a bolinha vermelha', () => {
+    render(
+      <CartaoZona numero={5} titulo="Resposta aos vermelhos" destaque="rosa">
+        x
+      </CartaoZona>,
+    );
+    const zona = screen.getByRole('region', { name: 'Resposta aos vermelhos' });
+    expect(zona).toHaveStyle({ borderWidth: '2px', borderColor: rgb('#f6d5d3') });
+    expect(within(zona).getByText('5')).toHaveStyle({ background: rgb(VISUAL_SEMAFORO.bolinhaVermelha) });
+  });
+
   test('a zona comum tem borda de 1 px na cor do desenho', () => {
     render(<CartaoZona titulo="Pendências">x</CartaoZona>);
     expect(screen.getByRole('region', { name: 'Pendências' })).toHaveStyle({ borderWidth: '1px', borderColor: rgb(VISUAL_SEMAFORO.borda) });

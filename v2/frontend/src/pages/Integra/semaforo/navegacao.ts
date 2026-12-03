@@ -263,18 +263,18 @@ export const TELAS_DO_DESENHO = {
     pergunta: 'como ajustar limites e prazos sem reprogramar o sistema?',
     pagina: 12,
   },
-} as const satisfies Record<string, DadosDaTela>;
-
-/** As telas da seção 2.1 que ainda não existem no protótipo (o marco vem do plano aprovado, seção 6 da especificação). */
-export const TELAS_POR_VIR = {
   pedagogica: {
     titulo: 'Painel da gestora pedagógica',
     linhaDeCima: 'Tela 6 · Gestora pedagógica',
     pergunta: 'quais formações preciso observar e onde minha presença é necessária?',
     pagina: 7,
-    marco: 4,
   },
-  relatorios: { titulo: 'Relatórios mensais', marco: 4 },
+  // Sem desenho no PDF (X-04): a zona 4 da Tela 6 com todos os meses.
+  relatorios: { titulo: 'Relatórios mensais' },
+} as const satisfies Record<string, DadosDaTela>;
+
+/** As telas da seção 2.1 que ainda não existem no protótipo (o marco vem do plano aprovado, seção 6 da especificação). */
+export const TELAS_POR_VIR = {
   resultados: { titulo: 'Resultados dos meus municípios', marco: 3 },
   devolutiva: { titulo: 'Ler devolutiva', marco: 3 },
 } as const satisfies Record<string, DadosDaTela & { marco: number }>;

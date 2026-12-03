@@ -2,7 +2,7 @@
  * Quem vê cada tela da Integra na versão real: a matriz de cargos × telas.
  *
  * Fonte: o mapa dos cargos de 24/11/2026 (documentos de requisitos do ICA e do Semáforo, ata de 23/11) e
- * as decisões do dono 19 a 22 e 29 (as de 25/11 e 26/11, 30 a 94, entram em `DECIDIDO`). No protótipo vale outra
+ * as decisões do dono 19 a 22 e 29 (as de 25/11 e 26/11, 30 a 93, entram em `DECIDIDO`; a 94 caiu no plano de 02/12). No protótipo vale outra
  * regra (decisão Q8): quem entra na Integra vê tudo. Esta matriz alimenta a seção "Quem vê o quê na versão real" da tela "Para validar no dia 7" e o
  * aviso que cada tela pode mostrar no topo (`QUEM_VE[tela].aviso`).
  *
@@ -64,6 +64,7 @@ export type ChaveTela =
   | 'ocorrencias'
   | 'administracao'
   | 'rede'
+  | 'pedagogica'
   | 'deslocamento'
   | 'dff';
 
@@ -129,7 +130,7 @@ export const PERGUNTAS_EM_ABERTO: readonly { id: IdPergunta; rotulo: string; per
     rotulo: 'P14',
     pergunta: 'Quem faz a observação de formação do amarelo, e quem recebe o alerta do prazo dela?',
     porque:
-      'O PDF do Semáforo põe a observação entre as tarefas do amarelo, com a gestora de referência e os coordenadores (seção 5), e na coleta 6 diz que quem registra é a gestora pedagógica. Pelo plano de 02/12 (pergunta 3), a observação nasce no sistema. É o mesmo ponto do cartão "Observação de formação do amarelo", acima.',
+      'O PDF do Semáforo põe a observação entre as tarefas do amarelo, com a gestora de referência e os coordenadores (seção 5), e na coleta 6 diz que quem registra é a gestora pedagógica. Desde o plano de 02/12 (pergunta 3), a observação nasce no sistema: a gestora pedagógica a registra na Tela 6. É o mesmo ponto do cartão "Observação de formação do amarelo", acima.',
   },
 ];
 
@@ -310,11 +311,8 @@ export const DECIDIDO: readonly { numero: number; texto: string }[] = [
     numero: 93,
     texto: 'A lista de formadores de cada coordenador vem da DFF, e a gerente confirma, acrescenta ou tira, com registro de quem mudou.',
   },
-  {
-    numero: 94,
-    texto:
-      'A observação de formação é registrada na DFF, junto do PDI; o Aprender Sistema lê de lá para o Semáforo. Revista em 02/12 (plano aprovado, pergunta 3): a observação nasce no sistema (Tela 6).',
-  },
+  // A 94 (a observação de formação registrada na DFF) caiu no plano de 02/12, pergunta 3: a queda fica no cartão
+  // "Observação de formação: registrada no Semáforo ou feita na DFF?" e na P14, sem o selo verde de decidida.
 ];
 
 // ---------------------------------------------------------------- a matriz
@@ -544,7 +542,7 @@ const LINHAS: Record<ChaveTela, Linha> = {
       spe: { faz: 've' },
       pedagogica: {
         faz: 'registra',
-        nota: 'a reunião de escuta e a ata na própria carteira; lê o relatório dos coordenadores que respondem a ela; a observação de formação nasce no sistema (Tela 6; decisão 94 revista em 02/12)',
+        nota: 'a reunião de escuta e a ata na própria carteira; lê o relatório dos coordenadores que respondem a ela; a observação de formação nasce no sistema (Tela 6), plano de 02/12',
       },
       coordenador: {
         faz: 'registra',
@@ -622,6 +620,23 @@ const LINHAS: Record<ChaveTela, Linha> = {
     }),
     complemento: 'A gestora de referência vê só a própria carteira (V2, p. 4).',
   },
+  // Tela 6 do desenho V3 (p. 7), pela matriz do V2 (p. 4): observação de formação e relatório mensal.
+  pedagogica: {
+    modulo: 'Semáforo',
+    titulo: 'Painel da gestora pedagógica',
+    quem: quem({
+      spe: { faz: 've' },
+      operacional: OPERACIONAL_VE,
+      pedagogica: {
+        faz: 'registra',
+        nota: 'a observação de formação dos coordenadores que respondem a ela; só ela reabre um relatório mensal enviado',
+      },
+      lider: { faz: 've' },
+      coordenador: COORDENADOR_FORA,
+      diretoria: DIRETORIA_FORA,
+      superusuario: SUPER_VE,
+    }),
+  },
   deslocamento: {
     modulo: 'Deslocamento',
     titulo: 'Tempos de deslocamento',
@@ -645,7 +660,7 @@ const LINHAS: Record<ChaveTela, Linha> = {
     quem: quem({
       pedagogica: {
         aberta: 'P14',
-        nota: 'pelo PDF do Semáforo (coleta 6), registra a observação de formação; a observação nasce no sistema (Tela 6; decisão 94 revista em 02/12)',
+        nota: 'pelo PDF do Semáforo (coleta 6), registra a observação de formação; ela nasce no sistema (Tela 6), plano de 02/12',
       },
       coordenador: { faz: 'registra', nota: 'avalia os formadores' },
     }),

@@ -2,8 +2,9 @@
  * Estado da sessão da demonstração do Semáforo (DADOS SIMULADOS).
  *
  * Fica só na memória da aba: respostas à pesquisa, ocorrências (e a resposta a elas), relatórios mensais,
- * reuniões de escuta (marcadas e com ata), as datas do Comitê e as decisões do Comitê registradas na tela entram
- * aqui, e a cor sugerida é recalculada na hora. Um vermelho na hora (um indicador em vermelho ou três amarelos)
+ * reuniões de escuta (marcadas e com ata), as datas do Comitê, as decisões do Comitê, e as observações de formação e
+ * as reaberturas de relatório da gestora pedagógica (Tela 6) registradas na tela entram aqui, e a cor sugerida é
+ * recalculada na hora. Um vermelho na hora (um indicador em vermelho ou três amarelos)
  * muda também a cor oficial, com as tarefas (decisões 38 e 39). O provider mora nas rotas do Semáforo: sair do
  * Semáforo (ir ao ICA, por exemplo) ou recarregar a página volta ao original. Nada é gravado no banco.
  *
@@ -16,7 +17,8 @@
  * das alterações. Salvar não muda a cor em vigor: quem decide é o Comitê.
  */
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useCallback, useContext, useMemo, useReducer, type JSX, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useMemo, useReducer, useState, type JSX, type ReactNode } from 'react';
+import type { Coordenador } from '../dados/tipos';
 import {
   aplicarVermelhoAutomatico,
   avaliarMunicipio,
@@ -31,6 +33,16 @@ import {
   type SituacaoMunicipio,
 } from './dados';
 import { PARAMETROS_PADRAO, type Parametros } from './parametros';
+import {
+  coordenadoresDaPedagogica,
+  errosDaObservacao,
+  observacoesIniciais,
+  relatoriosEsperados,
+  type CampoObrigatorio,
+  type NovaObservacao,
+  type ObservacaoFormacao,
+  type Reabertura,
+} from './pedagogica';
 import { lista, periodicidadeDaCor, statusDaOcorrencia, tarefaAberta, validarDecisao } from './regras';
 import type { Cor, DecisaoComite, Ocorrencia, RelatorioMensal, RespostaPesquisa, StatusOcorrencia, TipoOcorrencia } from './tipos';
 
@@ -45,6 +57,10 @@ export interface EstadoSemaforoDemo {
   parametros: Parametros;
   /** As alterações dos parâmetros, da mais nova à mais antiga. */
   alteracoes: Alteracao[];
+  /** Tela 6: as observações de formação registradas na sessão (as da demonstração ficam no provider). */
+  observacoes: ObservacaoFormacao[];
+  /** Tela 6: as reaberturas de relatório mensal, que ficam na auditoria. */
+  reaberturas: Reabertura[];
   /** As devolutivas trimestrais registradas na sessão (D8), da mais antiga à mais nova. */
   devolutivas: Devolutiva[];
 }
@@ -100,6 +116,8 @@ export type AcaoSemaforoDemo =
   | { tipo: 'devolutiva'; devolutiva: Devolutiva }
   | { tipo: 'anotacao'; anotacao: Anotacao }
   | { tipo: 'parametros'; parametros: Parametros; alteracoes: readonly Alteracao[] }
+  | { tipo: 'observacao'; observacao: ObservacaoFormacao }
+  | { tipo: 'reabertura'; reabertura: Reabertura }
   | { tipo: 'restaurar' };
 
 /**
@@ -162,15 +180,26 @@ export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemafo
       const { municipio, coordenador, mes } = acao.relatorio;
       const mesmo = (r: RelatorioMensal): boolean => r.municipio === municipio && r.coordenador === coordenador && r.mes === mes;
       const corrigidos = d.relatorios.filter(mesmo).map((r) => ({ ...r, corrigido_em: d.data_referencia }));
-      return comDado(
-        {
-          ...d,
-          relatorios: [...d.relatorios.filter((r) => !mesmo(r)), acao.relatorio],
-          relatorios_corrigidos: [...d.relatorios_corrigidos, ...corrigidos],
-        },
-        municipio,
-        d.data_referencia,
-      );
+      // Tela 6: o reenvio dos relatórios de todos os municípios do coordenador naquele mês (PR B1) fecha a reabertura,
+      // que continua na auditoria.
+      const reaberturas = estado.reaberturas.map((r) => {
+        if (r.coordenador !== acao.relatorio.coordenador || r.mes !== mes || r.reenviado_em) return r;
+        const reenviados = [...new Set([...(r.reenviados ?? []), municipio])];
+        const todos = relatoriosEsperados(d, r.coordenador, mes).every((n) => reenviados.includes(n.municipio));
+        return { ...r, reenviados, ...(todos && { reenviado_em: d.data_referencia }) };
+      });
+      return {
+        ...comDado(
+          {
+            ...d,
+            relatorios: [...d.relatorios.filter((r) => !mesmo(r)), acao.relatorio],
+            relatorios_corrigidos: [...d.relatorios_corrigidos, ...corrigidos],
+          },
+          municipio,
+          d.data_referencia,
+        ),
+        reaberturas,
+      };
     }
     case 'reuniao': {
       const { reuniao } = acao;
@@ -230,8 +259,30 @@ export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemafo
         alteracoes: [...acao.alteracoes, ...estado.alteracoes],
       };
     }
+    case 'observacao': {
+      // V2 p14: a evidência que conclui a tarefa "observação de formação" do município é a observação registrada, no
+      // dia dela (nunca antes de a tarefa nascer, como no gerador).
+      const { municipio, data } = acao.observacao;
+      const tarefas = d.tarefas.map((t) =>
+        t.chave === 'observacao_formacao' && t.municipio === municipio && tarefaAberta(t)
+          ? { ...t, concluida_em: data < t.criada_em ? t.criada_em : data }
+          : t,
+      );
+      return { ...estado, dados: { ...d, tarefas }, observacoes: [...estado.observacoes, acao.observacao] };
+    }
+    case 'reabertura':
+      return { ...estado, reaberturas: [...estado.reaberturas, acao.reabertura] };
     case 'restaurar':
-      return { ...estado, dados: estado.original, anotacoes: [], parametros: PARAMETROS_PADRAO, alteracoes: [...ALTERACOES_DE_EXEMPLO], devolutivas: [] };
+      return {
+        ...estado,
+        dados: estado.original,
+        anotacoes: [],
+        parametros: PARAMETROS_PADRAO,
+        alteracoes: [...ALTERACOES_DE_EXEMPLO],
+        observacoes: [],
+        reaberturas: [],
+        devolutivas: [],
+      };
   }
 }
 
@@ -332,6 +383,24 @@ export interface ValorSemaforoDemo {
    * data de hoje e quem salvou.
    */
   salvarParametros: (parametros: Parametros, mudancas: readonly Omit<Alteracao, 'data' | 'quem'>[], quem: string) => void;
+  /** Tela 6: os coordenadores da gestora pedagógica, fixos na sessão (mesmo que as cores mudem). */
+  coordenadoresDaPedagogica: Coordenador[];
+  /** Tela 6: as observações de formação, as da demonstração e as da sessão. */
+  observacoes: ObservacaoFormacao[];
+  /**
+   * Tela 6: grava a observação, válida a partir de `desde` (o da linha), e conclui a tarefa "observação de formação"
+   * aberta do município (V2 p14). Devolve os erros de cada campo (vazio = gravou).
+   */
+  registrarObservacao: (o: NovaObservacao, desde: string) => Partial<Record<CampoObrigatorio, string>>;
+  /** Tela 6: as reaberturas de relatório mensal (auditoria). */
+  reaberturas: Reabertura[];
+  /** Tela 6: reabre o relatório enviado, com o motivo; devolve o erro, ou `null` quando reabriu. */
+  reabrirRelatorio: (coordenador: number, mes: string, motivo: string) => string | null;
+  /**
+   * Tela 6, rascunho automático (V2 10.7): o que está escrito no registro da observação, por coordenador. Os campos
+   * gravam aqui ao mudar e leem daqui ao abrir; gravar a observação apaga o do coordenador.
+   */
+  rascunhos: Map<number, Partial<NovaObservacao>>;
   restaurar: () => void;
 }
 
@@ -362,7 +431,16 @@ interface SemaforoDemoProviderProps {
 export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderProps): JSX.Element {
   const [estado, dispatch] = useReducer(reducerSemaforoDemo, dados, (d) => {
     const original = d ?? gerarDadosSemaforo();
-    return { original, dados: original, anotacoes: [], parametros: PARAMETROS_PADRAO, alteracoes: [...ALTERACOES_DE_EXEMPLO], devolutivas: [] };
+    return {
+      original,
+      dados: original,
+      anotacoes: [],
+      parametros: PARAMETROS_PADRAO,
+      alteracoes: [...ALTERACOES_DE_EXEMPLO],
+      observacoes: [],
+      reaberturas: [],
+      devolutivas: [],
+    };
   });
   const atual = estado.dados;
   const { parametros } = estado;
@@ -372,6 +450,14 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
   const cicloAtual = useMemo(() => periodoDoCiclo(atual.ciclo_atual), [atual.ciclo_atual]);
 
   const situacoes = useMemo(() => atual.municipios.map((m) => avaliarMunicipio(atual, m.id, parametros)), [atual, parametros]);
+  // Tela 6: a gestora pedagógica e as observações da demonstração saem dos dados de quando a sessão começou.
+  const [pedagogica] = useState(() => {
+    const coordenadores = coordenadoresDaPedagogica(atual, situacoes);
+    return { coordenadores, iniciais: observacoesIniciais(atual, coordenadores) };
+  });
+  const observacoes = useMemo(() => [...pedagogica.iniciais, ...estado.observacoes], [pedagogica, estado.observacoes]);
+  // Mudar o rascunho não redesenha a tela: os campos não são controlados.
+  const [rascunhos] = useState(() => new Map<number, Partial<NovaObservacao>>());
 
   const errosBase = useCallback(
     (municipio: number, data?: string): string[] => {
@@ -693,6 +779,34 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
     [atual.coordenadores, estado.devolutivas, hoje],
   );
 
+  const registrarObservacao = useCallback(
+    (o: NovaObservacao, desde: string): Partial<Record<CampoObrigatorio, string>> => {
+      const erros = errosDaObservacao(o, hoje, desde);
+      if (Object.keys(erros).length > 0) return erros;
+      const observacao = {
+        ...o,
+        formacao: o.formacao.trim(),
+        pontos_fortes: o.pontos_fortes.trim(),
+        aspectos_a_melhorar: o.aspectos_a_melhorar.trim(),
+        devolutiva: o.devolutiva.trim(),
+        id: proximoId(observacoes),
+      };
+      dispatch({ tipo: 'observacao', observacao });
+      rascunhos.delete(o.coordenador);
+      return {};
+    },
+    [hoje, observacoes, rascunhos],
+  );
+
+  const reabrirRelatorio = useCallback(
+    (coordenador: number, mes: string, motivo: string): string | null => {
+      if (motivo.trim() === '') return 'Escreva o motivo: ele fica na auditoria.';
+      dispatch({ tipo: 'reabertura', reabertura: { coordenador, mes, motivo: motivo.trim(), em: hoje } });
+      return null;
+    },
+    [hoje],
+  );
+
   const anotar = useCallback(
     (texto: string, formulario: Anotacao['formulario'], quem: string) =>
       dispatch({ tipo: 'anotacao', anotacao: { formulario, texto, quem } }),
@@ -703,7 +817,10 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       dispatch({ tipo: 'parametros', parametros: novos, alteracoes: mudancas.map((m) => ({ data: hoje, quem, ...m })) }),
     [hoje],
   );
-  const restaurar = useCallback(() => dispatch({ tipo: 'restaurar' }), []);
+  const restaurar = useCallback(() => {
+    rascunhos.clear();
+    dispatch({ tipo: 'restaurar' });
+  }, [rascunhos]);
   const parametrosDaData = useCallback(
     (data: string): Parametros => (data >= cicloAtual.inicio ? parametros : PARAMETROS_PADRAO),
     [cicloAtual, parametros],
@@ -713,7 +830,11 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
     () => ({
       dados: atual,
       situacoes,
-      mudouNaSessao: atual !== estado.original || parametros !== PARAMETROS_PADRAO,
+      mudouNaSessao:
+        atual !== estado.original ||
+        parametros !== PARAMETROS_PADRAO ||
+        estado.observacoes.length > 0 ||
+        estado.reaberturas.length > 0,
       registrarResposta,
       registrarOcorrencia,
       responderOcorrencia,
@@ -736,6 +857,12 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       parametrosDaData,
       alteracoes: estado.alteracoes,
       salvarParametros,
+      coordenadoresDaPedagogica: pedagogica.coordenadores,
+      observacoes,
+      registrarObservacao,
+      reaberturas: estado.reaberturas,
+      reabrirRelatorio,
+      rascunhos,
       restaurar,
     }),
     [
@@ -747,6 +874,13 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       parametrosDaData,
       estado.alteracoes,
       salvarParametros,
+      estado.observacoes.length,
+      estado.reaberturas,
+      pedagogica,
+      observacoes,
+      registrarObservacao,
+      reabrirRelatorio,
+      rascunhos,
       situacoes,
       registrarResposta,
       registrarOcorrencia,

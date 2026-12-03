@@ -458,8 +458,9 @@ function Ficha(): JSX.Element {
   const contamNaCor = new Set(ocorrenciasDoAno(ocorrencias, dados.relatorios.filter((r) => r.municipio === m.id), hoje).map((o) => o.id));
   const reunioes = dados.reunioes.filter((x) => x.municipio === m.id).sort((a, b) => b.data.localeCompare(a.data));
   const ultimaAta = reunioes.find((r) => r.ata_em !== null);
-  // Decisão 94: as observações de formação simuladas são as tarefas do amarelo já feitas, lidas da DFF (a regra do
-  // `RelatorioMensal`). O PR M traz a observação completa.
+  // As observações de formação são as tarefas "observação de formação" concluídas (V2 p14). A decisão 94 (lida da DFF)
+  // caiu no plano de 02/12: a observação nasce na Tela 6. Ler também as da Tela 6 e as da amostra
+  // (`datasDasObservacoes`, como no `RelatorioMensal`) fica pendente, em "Para validar".
   const observacoes = dados.tarefas
     .filter((t) => t.municipio === m.id && t.chave === 'observacao_formacao' && t.concluida_em !== null)
     .sort((a, b) => (b.concluida_em ?? '').localeCompare(a.concluida_em ?? ''));
@@ -621,7 +622,7 @@ function Ficha(): JSX.Element {
 
   const colunasObservacoes: ColunaResponsiva<TarefaResposta>[] = [
     { title: 'Data', key: 'data', width: 64, className: 'tabular-nums', render: (_v, t) => <DiaDaTabela data={t.concluida_em ?? ''} hoje={hoje} /> },
-    { title: 'Origem', key: 'origem', render: () => 'Registrada na DFF, junto do PDI' },
+    { title: 'Origem', key: 'origem', render: () => 'Concluída pela gestora pedagógica' },
   ];
 
   const colunasDecisoes: ColunaResponsiva<DecisaoNaFicha>[] = [

@@ -27,7 +27,8 @@
  * do município, como o relatório mensal (decisão S10: as decisões 46 e 51, por projeto, caíram).
  *
  * Decisões de 26/11/2026: 76, o articulador responde em até 10 dias úteis depois do envio do link; 77, o relatório
- * mensal vence no 5º dia útil do mês seguinte; 94, a observação de formação é registrada na DFF e o sistema lê de lá (revista em 02/12: nasce no sistema, Tela 6).
+ * mensal vence no 5º dia útil do mês seguinte. A 94 (a observação de formação registrada na DFF) caiu no plano de 02/12,
+ * pergunta 3: a observação nasce no sistema, na Tela 6.
  */
 import { formatarDia, formatarNumero } from '../ica/componentes/estilos';
 import { type Faixa, type Parametros, PARAMETROS_PADRAO } from './parametros';
@@ -511,8 +512,9 @@ export function respostaPorCor(p: Parametros = PARAMETROS_PADRAO): Record<Cor, R
       o_que_fazer: 'Conversar com o articulador, observar uma formação e acompanhar o caso no Comitê',
       tarefas: [
         tarefa('contato_articulador', 'Contato com o articulador', true),
-        // Decisão 94 revista em 02/12 (plano, pergunta 3): a observação nasce no sistema (Tela 6, PR M).
-        tarefa('observacao_formacao', 'Observação de uma formação'),
+        // Plano de 02/12 (pergunta 3; a decisão 94 caiu): a gestora pedagógica registra a observação na Tela 6, e ela
+        // conclui esta tarefa (V2 p14). O nome é o da V2 p14.
+        tarefa('observacao_formacao', 'Observação de formação'),
       ],
       rotina: [escuta('amarelo')],
     },

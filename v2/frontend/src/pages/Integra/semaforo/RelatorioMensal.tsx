@@ -1,7 +1,7 @@
 /**
  * Semáforo — Relatório mensal e formulários (coletas 2 a 5 do PDF do Semáforo): o relatório mensal do
  * coordenador, a ocorrência (do fluxo único ou da reunião de escuta) e a reunião de escuta com o
- * momento reservado. As observações de formação só são lidas, como "Devolutivas recebidas" (V3 p. 8, Z4).
+ * momento reservado. As observações de formação (registradas na Tela 6) só são lidas, como "Devolutivas recebidas" (V3 p. 8, Z4).
  *
  * O relatório, a ocorrência e a reunião entram no estado da sessão (`useSemaforoDemo`): a cor sugerida do
  * município é recalculada na hora e a ficha do município lê de lá. A lista "Registrado nesta sessão" fica no
@@ -51,6 +51,7 @@ import {
   textoHoras,
 } from './regras';
 import { caminhoDe, usePerfil } from './navegacao';
+import { datasDasObservacoes } from './pedagogica';
 import { useSemaforoDemo, type Anotacao, type Resultado } from './SemaforoDemoContext';
 import type { OrigemOcorrencia, TipoOcorrencia } from './tipos';
 import { useEstadoDaFicha } from './voltarDaFicha';
@@ -214,6 +215,7 @@ export default function RelatorioMensal(): JSX.Element {
     anotar: anotarNoContexto,
     parametros,
     parametrosDaData,
+    observacoes: observacoesDaTela6,
   } = useSemaforoDemo();
   const estadoDaFicha = useEstadoDaFicha();
   const { perfil } = usePerfil();
@@ -309,18 +311,15 @@ export default function RelatorioMensal(): JSX.Element {
           justificativa: relatorioDoMes?.justificativa ?? '',
         };
   const editar = (parte: Partial<typeof campos>): void => setEdicao({ ...campos, ...parte });
-  // V3 p. 8 (Z4): as observações de formação simuladas são as tarefas do amarelo já feitas. Na porta do coordenador, as
+  // V3 p. 8 (Z4): as observações de formação feitas no município. Na porta do coordenador, as
   // devolutivas são dele: as de todos os municípios dele, sem depender do município escolhido.
   const meusMunicipios =
     fixo === null ? null : new Set(dados.municipios.filter((m) => m.projetos.some((p) => p.coordenador === fixo)).map((m) => m.id));
-  const observacoes = dados.tarefas
-    .filter(
-      (t) =>
-        (meusMunicipios ? meusMunicipios.has(t.municipio) : t.municipio === id) &&
-        t.chave === 'observacao_formacao' &&
-        t.concluida_em !== null,
-    )
-    .sort((a, b) => (a.concluida_em ?? '').localeCompare(b.concluida_em ?? ''));
+  // As datas vêm de `datasDasObservacoes`: as registradas na Tela 6 (também a amostra semestral, sem tarefa) e as
+  // tarefas "observação de formação" concluídas (V2 p14), sem repetir.
+  const observacoes = (meusMunicipios ? [...meusMunicipios] : [id])
+    .flatMap((municipio) => datasDasObservacoes(dados, observacoesDaTela6, municipio).map((data) => ({ municipio, data })))
+    .sort((a, b) => a.data.localeCompare(b.data));
   const nomeDe = (municipioId: number): string => {
     const m = dados.municipios.find((x) => x.id === municipioId);
     return m ? nomeDoMunicipio(m) : '';
@@ -989,11 +988,11 @@ export default function RelatorioMensal(): JSX.Element {
               <p className="m-0 text-sm">Nenhuma devolutiva recebida.</p>
             ) : (
               <ul className="m-0 grid list-none gap-2 p-0 text-sm">
-                {observacoes.map((t) => (
-                  <li key={t.id}>
-                    <strong className="block">Observação de formação · {formatarDia(t.concluida_em ?? '').slice(0, 5)}</strong>
+                {observacoes.map((o) => (
+                  <li key={`${o.municipio}-${o.data}`}>
+                    <strong className="block">Observação de formação · {formatarDia(o.data).slice(0, 5)}</strong>
                     <span className="block" style={{ color: VISUAL_SEMAFORO.tons.neutro.texto }}>
-                      {meusMunicipios && `${nomeDe(t.municipio)} · `}Gestora pedagógica · pontos fortes e aspectos a melhorar
+                      {meusMunicipios && `${nomeDe(o.municipio)} · `}Gestora pedagógica · pontos fortes e aspectos a melhorar
                     </span>
                     {/* O "ler devolutiva" (N41) sai com a Tela 7 antiga (adendo de 03/12, i4); a devolutiva vai para o bloco
                         de "Resultados dos meus municípios" (D21, pendente com o dono). */}

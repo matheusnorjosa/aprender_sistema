@@ -15,7 +15,7 @@
  * protótipo só usa nomes fictícios; a matriz usa só papéis. Só listas e cartões (a matriz também: um
  * cartão por tela), e a página nunca rola para o lado.
  *
- * As perguntas que o dono respondeu em 25/11 e 26/11 (decisões 30 a 94, `liberacao/relatorios/integra_decisoes_2026-11-24.md`)
+ * As perguntas que o dono respondeu em 25/11 e 26/11 (decisões 30 a 94; a 94 caiu no plano de 02/12; `liberacao/relatorios/integra_decisoes_2026-11-24.md`)
  * ficam nos cartões com o selo "Decidido (decisão N)": o par "Para decidir" vira "Decidido", com a resposta. As
  * leituras que o protótipo teve de fazer para aplicar essas respostas continuam como pontos para decidir.
  */
@@ -245,7 +245,7 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'Sete telas estão nos menus ou nos links e não têm desenho: Tarefas, Municípios, Minhas ocorrências, Relatórios mensais, Resultados dos meus municípios, Plano de ação e Ler devolutiva.',
         prototipo:
-          'Cada uma fica marcada como "sem desenho no PDF" e vai ser montada só com as peças do desenho (as mesmas tabelas, pílulas e filtros). Tarefas já chegou, com a marca "Sem desenho no PDF" no topo: é a tabela da Tela 3 com os municípios do perfil (a gestora de referência vê só a carteira dela, e os filtros só oferecem o que há nela; a SPE e a gestora pedagógica, todos), os filtros no topo e a ação de cada perfil (as gestoras registram; a SPE cancela com justificativa). Na versão real, a gestora pedagógica registra só nos municípios dos projetos e coordenadores sob a gestão dela e consulta os outros (V2 p. 4); a demonstração não faz esse recorte. A observação de formação, até a Tela 6 chegar (Marco 4), se conclui no diálogo, com a evidência "observação registrada" (V2 p14). Municípios já chegou: é o modo Lista da Tela 5, com a mesma tabela. Minhas ocorrências já está montada (PR I). O Plano de ação já mostra o prazo e a situação do plano; o cadastro das ações entra no Marco 2, e o "Registrar" do plano de ação leva a ele: a tarefa se conclui ali quando o cadastro chegar. As outras, por enquanto, têm o endereço e dizem em que marco entram. Em "Resultados dos meus municípios", vale o mesmo limite da Tela 7: com menos de 3 respostas, nada aparece, para ninguém adivinhar quem respondeu.',
+          'Cada uma fica marcada como "sem desenho no PDF" e vai ser montada só com as peças do desenho (as mesmas tabelas, pílulas e filtros). Tarefas já chegou, com a marca "Sem desenho no PDF" no topo: é a tabela da Tela 3 com os municípios do perfil (a gestora de referência vê só a carteira dela, e os filtros só oferecem o que há nela; a SPE e a gestora pedagógica, todos), os filtros no topo e a ação de cada perfil (as gestoras registram; a SPE cancela com justificativa). Na versão real, a gestora pedagógica registra só nos municípios dos projetos e coordenadores sob a gestão dela e consulta os outros (V2 p. 4); a demonstração não faz esse recorte. A observação de formação se registra inteira na Tela 6; na tela Tarefas, ela também se conclui no diálogo, com a evidência "observação registrada" (V2 p14). Relatórios mensais já chegou: é a zona 4 da Tela 6 com todos os meses (pedagogica/relatorios). Municípios já chegou: é o modo Lista da Tela 5, com a mesma tabela. Minhas ocorrências já está montada (PR I). O Plano de ação já mostra o prazo e a situação do plano; o cadastro das ações entra no Marco 2, e o "Registrar" do plano de ação leva a ele: a tarefa se conclui ali quando o cadastro chegar. As outras, por enquanto, têm o endereço e dizem em que marco entram. Em "Resultados dos meus municípios", vale o mesmo limite da Tela 7: com menos de 3 respostas, nada aparece, para ninguém adivinhar quem respondeu.',
         paraDecidir: 'Validar cada uma quando chegar, sem um desenho para comparar.',
       },
       {
@@ -403,6 +403,34 @@ const TEMAS: Tema[] = [
         prototipo:
           'Quando o ciclo em andamento já sugere outra cor (nos dados simulados, Maringá-PR está verde e o ciclo atual sugere amarelo), a Ficha não avisa; a cor sugerida aparece na tela do Comitê.',
         paraDecidir: 'A Ficha avisa quando o ciclo em andamento já sugere outra cor? Por exemplo, um selo "C6 · 2026 sugere amarelo: aguarda o Comitê".',
+      },
+      {
+        titulo: 'Tela 6: observações e relatórios mensais da gestora pedagógica',
+        origem: 'Desenho V3 (p. 7) e especificação de fidelidade de 02/12 (T6-01 a T6-07 e D11)',
+        oQueDiz:
+          'A gestora pedagógica observa uma formação por coordenador por semestre, com prioridade para amarelo e vermelho, e registra a observação com roteiro, pontos fortes, aspectos a melhorar e devolutiva, que vai para o PDI na Plataforma DFF. Ela acompanha quem enviou o relatório mensal e é a única que reabre um relatório enviado.',
+        prototipo:
+          'Os coordenadores dela são os de uma gerência (na demonstração, a primeira com município em vermelho). Quem tem município em amarelo ou vermelho precisa de uma observação no ciclo atual e vem primeiro; os outros entram pela amostra do semestre. É uma observação por coordenador, como no plano aprovado e no desenho; a V2 p14 fala em observação por município no alerta, e isso fica como pergunta. Por isso a Z1 conta os municípios em amarelo das linhas que faltam observar (4 na demonstração; o número cai a cada observação concluída) e a Z2 mostra uma linha por coordenador, com o pior município; os outros ficam na lista "Município" do registro. Na amostra do semestre, a observação vale em qualquer formação do coordenador: a linha mostra o primeiro município dele (por nome), e a gestora escolhe no registro em qual observou. Os itens do roteiro não estão no PDF: são sugestão, e a tela diz isso. O "N de M" segue a mesma regra da lista: quem tem observação de agosto, mas está em alerta, só conta depois da observação do ciclo; quem não tem município fica fora da conta. O prazo da linha em alerta é o fim do ciclo, como no desenho ("até 31/12") e na V2 p14 ("no ciclo"); a tarefa "observação de formação" do amarelo vence 2 meses depois da publicação (06/01), e a Tela 3 e a Ficha mostram essa data. Concluir a observação conclui essa tarefa do município (V2 p14), no dia da observação. Concluir a observação do coordenador fecha só a tarefa do município observado; em Sobral e Aquiraz a tarefa do amarelo segue aberta na Tela 3 até alguém observar ali. As tarefas "observação de formação" que os dados simulados já trazem concluídas não contam como observação na Tela 6: São Lourenço-MG, só da Jucélia Montenegro, tem a dela concluída em 07/07/2026, e a Tela 6 ainda põe a Jucélia na amostra do semestre. O que ela escreve no registro fica guardado como rascunho ao trocar de linha ou ir à Ficha (V2 10.7). A Z5 mostra as tarefas abertas do vermelho nos municípios dela, também a visita técnica de Sobral, que saiu do vermelho mas segue aberta até a conclusão (V2 p14, regra 3). Na demonstração, o relatório de outubro de um coordenador não chegou (atrasado, na Z4 com o mês) e o de novembro de um município de outro coordenador vence hoje (07/12). O relatório é por coordenador e município (PR B1): o coordenador fica "enviado" quando chegam os de todos os municípios dele no mês; até lá, embaixo do nome, a linha diz quantos chegaram ("6 de 7 municípios enviados"). Na lista de todos os meses, janeiro não aparece (nas férias não há formação nem relatório), e a tela diz isso. A reabertura pede o motivo, fica registrada na linha e só vale no ciclo em andamento; quando o coordenador reenvia os relatórios de todos os municípios do mês, volta a "enviado" e a reabertura continua na auditoria. Ainda falta o relatório reaberto e a observação no painel do coordenador (Tela 7), que chegam com essa tela.',
+        paraDecidir:
+          'Confirmar os itens do roteiro da observação. No alerta, a observação é uma por coordenador (plano aprovado e desenho) ou uma por município em amarelo ou vermelho (V2 p14)? E o prazo da observação do amarelo é o fim do ciclo (V2 p14) ou 2 meses depois da publicação? A observação feita fora da Tela 6 (a tarefa já concluída) conta como a do semestre?',
+      },
+      {
+        titulo: 'Tela 6: onde o protótipo saiu do desenho',
+        origem: 'Especificação de fidelidade de 02/12, seção 4.2 (sem rolagem horizontal) e WCAG',
+        oQueDiz:
+          'O desenho põe a Z2 e a Z3 à esquerda e a Z4 e a Z5 à direita, e não marca os campos obrigatórios. A Z5 não tem "Registrar".',
+        prototipo:
+          'Abaixo de 1200 px, a direita desce para baixo da esquerda (com a Z4 e a Z5 lado a lado de 992 px para cima): com o menu lateral do sistema, a 1024 px a coluna "Por que observar" ficava com 61 px e partia as palavras. É a mesma exceção mínima da A6 do Comitê. Abaixo de 768 px, cada linha da Z2 vira um cartão com os mesmos rótulos. Na Z2, o nome do coordenador fica numa linha só; só de 1280 a 1314 px, com o menu lateral, a coluna da esquerda fica estreita e o nome quebra em duas linhas (1280 px é a largura da foto ao lado do desenho). Dá para pôr o nome numa linha também ali (tabela compacta), mas o "Por que observar" sobe de 3 para 5 linhas: o protótipo ficou com o nome em duas linhas, e o dono escolhe. Com a fonte do navegador maior que a padrão ("Grande" ou "Muito grande"), a Z2 vira cartões, como no celular: a tabela não cabia e o prazo ficava embaixo do "Observar". A Z3 tem a lista "Município" quando o coordenador tem mais de um município em alerta, ou mais de um município na amostra; o desenho não tem esse campo. O registro diz quais campos são obrigatórios, e o motivo da reabertura também. Na Z4, o "Reabrir" fica embaixo do nome, para o nome e o selo caberem numa linha, e o atrasado de outro mês entra com o mês, para a lista fechar com o número da Z1; "Ver todos os meses" leva aos Relatórios mensais. A Z5 não tem o "Registrar" de cada linha: ele fica na tela Tarefas, e a Z5 tem o link "Tarefas".',
+        paraDecidir: 'Confirmar na prévia.',
+      },
+      {
+        titulo: 'Tela 6: a aba "Observações" da Ficha ainda falta',
+        origem: 'Especificação de fidelidade de 02/12, seção 6 (PR M), e plano aprovado, item M',
+        oQueDiz:
+          'A aba "Observações" da Ficha do município é do mesmo pacote da Tela 6: ela mostra as observações feitas no município, e a gestora pedagógica cria, edita e vê (V2 p4).',
+        prototipo:
+          'Ainda falta, com o editar uma observação já concluída (V2 p4: a gestora pedagógica cria, edita e vê). A aba já veio com a Ficha (PR G), mas lê só as tarefas "observação de formação" concluídas: falta ela ler as observações registradas na Tela 6 (também as da amostra, que não têm tarefa) e dizer que foram registradas pela gestora pedagógica na Tela 6. Até lá, a observação concluída aparece na Ficha só como tarefa concluída, e a da amostra não aparece. A tela Relatório mensal e formulários já mostra as duas, com a data.',
+        paraDecidir: 'Nada a decidir: falta ligar a aba da Ficha às observações da Tela 6.',
       },
     ],
   },
@@ -904,7 +932,7 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'O PDF põe a observação de uma formação entre as tarefas do amarelo, em que agem a gestora de referência e os coordenadores (seção 5). Na coleta 6, quem registra a observação é a gestora pedagógica. A decisão 36 respondeu só pelas tarefas do vermelho.',
         prototipo:
-          'A observação de formação nasce no sistema (plano, pergunta 3) e é da gestora pedagógica (V2 p14): sai das tarefas da gestora de referência (Tela 3 e Tarefas), e o "Registrar" fica com a gestora pedagógica na tela Tarefas. Até a Tela 6 chegar (Marco 4), ela a conclui num diálogo, com a evidência. Quem recebe o alerta do prazo ainda não foi decidido.',
+          'A observação de formação nasce no sistema (plano, pergunta 3), vai como insumo para o PDI na Plataforma DFF e é da gestora pedagógica (V2 p14): sai das tarefas da gestora de referência (Tela 3 e Tarefas), e o "Registrar" fica com a gestora pedagógica na tela Tarefas. Ela registra a observação inteira na Tela 6, o que conclui a tarefa; na tela Tarefas, ainda pode concluí-la num diálogo, com a evidência. Quem recebe o alerta do prazo ainda não foi decidido.',
         paraDecidir: 'Quem recebe o alerta do prazo da observação de formação?',
       },
       {
@@ -1115,16 +1143,12 @@ const TEMAS: Tema[] = [
         titulo: 'Observação de formação: registrada no Semáforo ou feita na DFF?',
         origem: 'O PDF do Semáforo (coleta 6 e seção 9) e o cartão da DFF na Integra dizem coisas diferentes',
         oQueDiz:
-          'Pelo PDF do Semáforo, a gestora pedagógica registra as observações de formação num formulário do sistema, e elas vão para o PDI do coordenador na Plataforma DFF. O cartão da DFF, na página da Integra, diz que a observação de formação é feita lá.',
+          'Pelo PDF do Semáforo, a gestora pedagógica registra as observações de formação num formulário do sistema, e elas vão para o PDI do coordenador na Plataforma DFF. Até 02/12, o cartão da DFF, na página da Integra, dizia que a observação de formação era feita lá.',
         prototipo:
-          'A observação ainda não tem formulário no protótipo: ele chega com a tela da gestora pedagógica (Tela 6, PR M). Na porta do coordenador, as observações (simuladas) aparecem em "Devolutivas recebidas", só para leitura.',
+          'Desde o plano de 02/12 (pergunta 3), a observação nasce no sistema, como nos documentos V2 e V3: a gestora pedagógica a registra na Tela 6 (Observações), e ela iria como insumo para o PDI do coordenador na Plataforma DFF; na demonstração, nada é enviado. A tela Relatório mensal e formulários mostra, só para leitura, as observações já feitas no município, com a data; na porta do coordenador, elas aparecem em "Devolutivas recebidas".',
+        // A decisão 94 (registrada na DFF, lida pelo Aprender Sistema) caiu no plano de 02/12, pergunta 3.
         paraDecidir:
-          'Onde a observação nasce: num formulário novo do Aprender Sistema, que manda para a DFF, ou na DFF, e o Aprender Sistema lê de lá?',
-        decidido: {
-          numero: 94,
-          resposta:
-            'A observação de formação é registrada na DFF, junto do PDI; o Aprender Sistema lê de lá para o Semáforo. Revista em 02/12 (plano aprovado, pergunta 3): a observação nasce no sistema, na tela da gestora pedagógica (Tela 6).',
-        },
+          'Confirmar: a observação nasce no sistema (Tela 6) e vai como insumo para o PDI na Plataforma DFF, como no plano de 02/12 (pergunta 3)?',
       },
     ],
   },
@@ -1244,9 +1268,9 @@ const DADOS_SEMAFORO: Dado[] = [
   },
   {
     dado: 'Observação de formação',
-    onde: ['dff'],
+    onde: ['aprender'],
     detalhe:
-      'Registrada na DFF, junto do PDI do coordenador na Plataforma DFF (decisão 94); o Aprender Sistema lê de lá para o Semáforo. Revista em 02/12 (plano aprovado, pergunta 3): a observação nasce no sistema (Tela 6, PR M). No protótipo, a porta do coordenador mostra as observações simuladas em "Devolutivas recebidas", só para leitura.',
+      'Registrada pela gestora pedagógica na Tela 6 do Semáforo; vai como insumo para o PDI do coordenador na Plataforma DFF (plano de 02/12, pergunta 3). A tela Relatório mensal e formulários mostra as observações já feitas no município, só para leitura, e a porta do coordenador, em "Devolutivas recebidas".',
   },
   {
     dado: 'Vínculo formador × coordenador',
@@ -1306,7 +1330,7 @@ const DESTINOS: Destino[] = [
   {
     resultado: 'Observação de formação e relatório de visita',
     vaiPara:
-      'A observação nasce no sistema (Tela 6, PR M; decisão 94 revista em 02/12). O relatório de visita vai para o PDI (PDF do Semáforo, seção 9).',
+      'A observação nasce no sistema (Tela 6) e vai como insumo para o PDI do coordenador na Plataforma DFF (plano de 02/12, pergunta 3). O relatório de visita vai para o PDI (PDF do Semáforo, seção 9).',
   },
   {
     resultado: 'Tempo de deslocamento de cada município',
@@ -1482,7 +1506,7 @@ function QuemVeOQue(): JSX.Element {
           Já decidido
         </Title>
         <p>
-          Inclui as respostas do dono de 25/11 e 26/11 (decisões 30 a 94); as que respondem a um ponto da primeira
+          Inclui as respostas do dono de 25/11 e 26/11 (decisões 30 a 93; a 94 caiu no plano de 02/12); as que respondem a um ponto da primeira
           parte também aparecem no cartão dele, com o selo &ldquo;Decidido&rdquo;.
         </p>
         <ul className="m-0 grid list-none gap-3 p-0">

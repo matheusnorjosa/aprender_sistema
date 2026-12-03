@@ -16,6 +16,7 @@ const TELAS_SEMAFORO: ChaveTela[] = [
   'ocorrencias',
   'administracao',
   'rede',
+  'pedagogica',
 ];
 
 describe('quem vê cada tela na versão real', () => {
@@ -38,7 +39,7 @@ describe('quem vê cada tela na versão real', () => {
   });
 
   test('decisão 21: o coordenador não vê nenhuma tela do ICA nem da Integra no Semáforo', () => {
-    for (const t of [...TELAS_ICA, 'comite', 'municipio', 'gestora', 'pesquisa', 'lider', 'rede'] as ChaveTela[]) {
+    for (const t of [...TELAS_ICA, 'comite', 'municipio', 'gestora', 'pesquisa', 'lider', 'rede', 'pedagogica'] as ChaveTela[]) {
       expect(QUEM_VE[t].quem.coordenador.faz, t).toBe('nada');
       expect(QUEM_VE[t].aviso, t).not.toMatch(/coordenador/i);
     }
@@ -142,8 +143,8 @@ describe('quem vê cada tela na versão real', () => {
     }
     // Decisão 93 diz "a gerente", sem dizer qual: a célula da gestora pedagógica não leva o selo dela.
     // Quem faz a observação de formação está em aberto (P14, o mesmo ponto do cartão "Observação de formação do
-    // amarelo"): o PDF do Semáforo diz a gestora pedagógica na coleta 6 e outra coisa na seção 5; a decisão 94 só
-    // diz onde a observação fica.
+    // amarelo"): o PDF do Semáforo diz a gestora pedagógica na coleta 6 e outra coisa na seção 5; o plano de 02/12
+    // (pergunta 3) só diz onde a observação nasce (no sistema, na Tela 6).
     const dff = QUEM_VE.dff.quem.pedagogica;
     expect(dff).toMatchObject({ aberta: 'P14' });
     expect(dff.faz).toBeUndefined();
@@ -223,10 +224,10 @@ describe('quem vê cada tela na versão real', () => {
     // A decisão 19 só fala de pesos e do momento reservado; quem grava o remanejamento na carteira está em aberto.
     expect(QUEM_VE.simulador.quem.operacional.decisao).toBeUndefined();
     expect(QUEM_VE.simulador.quem.operacional.nota).toMatch(/Quem grava na carteira o remanejamento aplicado\?/);
-    // A decisão 94 (revista em 02/12) só fala da observação de formação: o selo vai junto dessa parte da nota.
+    // A decisão 94 (a observação fica na DFF) caiu no plano de 02/12, pergunta 3: a observação nasce no sistema.
     const relatorio = QUEM_VE['relatorio-mensal'].quem.pedagogica;
     expect(relatorio.decisao).toBeUndefined();
-    expect(relatorio.nota).toMatch(/a observação de formação nasce no sistema \(Tela 6; decisão 94 revista em 02\/12\)$/);
+    expect(relatorio.nota).toMatch(/a observação de formação nasce no sistema \(Tela 6\), plano de 02\/12$/);
   });
 
   test('as decisões já tomadas sobre acesso estão listadas', () => {
@@ -235,10 +236,12 @@ describe('quem vê cada tela na versão real', () => {
     expect(DECIDIDO.find((d) => d.numero === 22)!.texto).toMatch(/Revista em 02\/12 .*com login \(Tela 8\)/);
   });
 
-  test('as respostas do dono de 25/11 e 26/11 entram como decididas: decisões 30 a 94, uma vez cada, em ordem', () => {
+  test('as respostas do dono de 25/11 e 26/11 entram como decididas: decisões 30 a 93, uma vez cada, em ordem (a 94 caiu)', () => {
     const numeros = DECIDIDO.map((d) => d.numero);
-    const novas = Array.from({ length: 65 }, (_, i) => 30 + i);
+    const novas = Array.from({ length: 64 }, (_, i) => 30 + i);
     expect(numeros.filter((n) => n >= 30)).toEqual(novas);
+    // A decisão 94 caiu no plano de 02/12 (pergunta 3): sem o selo verde de "Decidido"; a queda fica no cartão e na P14.
+    expect(numeros).not.toContain(94);
     for (const d of DECIDIDO) expect(d.texto.trim(), `decisão ${d.numero}`).not.toBe('');
     // Decisão 57: zerar contagem nunca apaga dado.
     expect(DECIDIDO.find((d) => d.numero === 57)!.texto).toMatch(/nunca apaga/);

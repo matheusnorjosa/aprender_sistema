@@ -520,18 +520,18 @@ describe('Ficha do município — Z4, histórico em 6 abas (T2-07 a T2-09, N13)'
     expect(linhas('Ocorrências')).toEqual(['30/11RelacionamentoreclamaçãoQueixa sobre a aplicação do projeto: a formação começou sem o material dos professores.respondida54 h']);
   });
 
-  test('Observações: as observações de formação feitas, lidas da DFF, as mesmas que o Histórico dá como concluídas (decisão 94)', async () => {
+  test('Observações: as observações de formação feitas, as mesmas que o Histórico dá como concluídas (V2 p14)', async () => {
     const user = userEvent.setup();
     const id = DADOS.tarefas.find((t) => t.chave === 'observacao_formacao' && t.concluida_em !== null)!.municipio;
     await abrir(`${R}/municipio/${id}?aba=historico`);
     const concluidas = linhas('Tarefas, as mais recentes primeiro')
-      .filter((l) => l.startsWith('Observação de uma formação'))
+      .filter((l) => l.startsWith('Observação de formação'))
       .flatMap((l) => /concluída em (\d\d)\/(\d\d)\/(\d{4})/.exec(l)?.slice(1) ?? [])
       .join(' ');
     expect(concluidas).not.toBe('');
     await user.click(screen.getByRole('tab', { name: 'Observações' }));
     const lidas = linhas('Observações de formação').map((l) => {
-      const [, dia, mes, ano] = /^(\d\d)\/(\d\d)(\d{4})?Registrada na DFF, junto do PDI$/.exec(l) ?? [];
+      const [, dia, mes, ano] = /^(\d\d)\/(\d\d)(\d{4})?Concluída pela gestora pedagógica$/.exec(l) ?? [];
       return `${dia} ${mes} ${ano ?? '2026'}`;
     });
     expect(lidas.join(' ')).toBe(concluidas);
@@ -645,7 +645,7 @@ describe('Ficha do município — Z5, resposta à cor (T2-10, T2-11, N14)', { ti
   });
 
   test.each([
-    [HISTORIAS_SEMAFORO.em_recuperacao, 'Resposta ao amarelo', ['Contato com o articulador · 10 dias úteis,concluída', 'Observação de uma formação · no bimestre,no prazo', 'Reunião de escuta trimestral,a cada 3 meses']],
+    [HISTORIAS_SEMAFORO.em_recuperacao, 'Resposta ao amarelo', ['Contato com o articulador · 10 dias úteis,concluída', 'Observação de formação · no bimestre,no prazo', 'Reunião de escuta trimestral,a cada 3 meses']],
     [HISTORIAS_SEMAFORO.alterada_pelo_comite, 'Resposta ao verde', ['Pesquisa bimestral,a cada 2 meses', 'Reunião de escuta semestral,a cada 6 meses']],
   ])('D7: no amarelo e no verde, o mesmo cartão com o título da cor (%o)', async (historia, titulo, itens) => {
     await abrir(`${R}/municipio/${idDe(historia)}`);

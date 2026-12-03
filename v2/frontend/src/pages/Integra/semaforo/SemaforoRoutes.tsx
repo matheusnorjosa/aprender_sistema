@@ -37,6 +37,7 @@ import {
   type ChavePerfil,
 } from './navegacao';
 import PainelGestora, { ComoLerGestora, DemonstracaoDaGestora } from './PainelGestora';
+import PainelPedagogica, { ComoLerDaPedagogica, RelatoriosMensaisDaPedagogica } from './PainelPedagogica';
 import PesquisaArticulador from './PesquisaArticulador';
 import PlanoDeAcao from './PlanoDeAcao';
 import RelatorioMensal from './RelatorioMensal';
@@ -85,7 +86,7 @@ export default function SemaforoRoutes({ dados }: SemaforoRoutesProps): JSX.Elem
   // A paleta do desenho só no tema claro, como o desenho do DFF na Integra (`IntegraLayout`). Hoje o sistema força o
   // tema claro (`ThemeContext`); no escuro, o Semáforo ainda não foi conferido.
   const escuro = useContext(ThemeContext)?.isDark ?? false;
-  const { comite, ficha, planoAcao, gestora, tarefas, rede, municipios, coordenador, ocorrencia, ocorrencias, escuta, pesquisa } = TELAS_DO_DESENHO;
+  const { comite, ficha, planoAcao, gestora, tarefas, rede, municipios, coordenador, ocorrencia, ocorrencias, escuta, pesquisa, pedagogica, relatorios } = TELAS_DO_DESENHO;
   return (
     <SemaforoDemoProvider {...(dados && { dados })}>
       <ConfigProvider theme={escuro ? {} : TEMA_DO_SEMAFORO}>
@@ -122,8 +123,11 @@ export default function SemaforoRoutes({ dados }: SemaforoRoutesProps): JSX.Elem
               />
               <Route path="rede" element={<TelaDoDesenho tela={rede} comoLer={<ComoLerARede />}><VisaoDaRede /></TelaDoDesenho>} />
               <Route path="municipios" element={<TelaDoDesenho tela={municipios}><VisaoDaRede somenteLista /></TelaDoDesenho>} />
-              <Route path="pedagogica" element={<TelaPorVir tela={TELAS_POR_VIR.pedagogica} />} />
-              <Route path="pedagogica/relatorios" element={<TelaPorVir tela={TELAS_POR_VIR.relatorios} />} />
+              <Route
+                path="pedagogica"
+                element={<TelaDoDesenho tela={pedagogica} comoLer={<ComoLerDaPedagogica />}><PainelPedagogica /></TelaDoDesenho>}
+              />
+              <Route path="pedagogica/relatorios" element={<TelaDoDesenho tela={relatorios}><RelatoriosMensaisDaPedagogica /></TelaDoDesenho>} />
               <Route path="coordenador/resultados" element={<TelaPorVir tela={TELAS_POR_VIR.resultados} />} />
               <Route path="coordenador/devolutiva/:id" element={<TelaPorVir tela={TELAS_POR_VIR.devolutiva} />} />
               <Route path="administracao/:aba" element={<Administracao />} />

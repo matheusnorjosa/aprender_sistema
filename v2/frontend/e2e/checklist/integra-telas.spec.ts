@@ -15,7 +15,7 @@
  *   SKIP_WEBSERVER=1 BASE_URL=http://127.0.0.1:<porta do vite> \
  *     npx playwright test --project=checklist e2e/checklist/integra-telas
  */
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
 import { entrar, medirAssentada, resumir, temProblema, verificarTela, vigiarRede } from './sem-rolagem-horizontal.medicao';
@@ -820,6 +820,160 @@ test.describe('Integra: a faixa presa no topo não cobre o destino de um link "#
       expect(destino!.y).toBeGreaterThanOrEqual(faixa!.y + faixa!.height);
     });
   }
+});
+
+/** Quantas linhas o texto do elemento ocupa na tela. */
+async function linhasDoTexto(alvo: Locator): Promise<number> {
+  return alvo.evaluate((el) => {
+    const trecho = document.createRange();
+    trecho.selectNodeContents(el);
+    return new Set([...trecho.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size;
+  });
+}
+
+/** Leva o foco por Tab até o alvo e confere o contorno: sólido, 2 px e 3:1 ou mais no branco (WCAG 1.4.11). */
+async function conferirContornoPorTab(page: Page, alvo: Locator, nome: string): Promise<void> {
+  let focado = false;
+  for (let i = 0; i < 150 && !focado; i += 1) {
+    await page.keyboard.press('Tab');
+    focado = await alvo.evaluate((el) => el === document.activeElement);
+  }
+  expect(focado, `o Tab não chegou a ${nome}`).toBe(true);
+  const contorno = await alvo.evaluate((el) => {
+    const s = getComputedStyle(el);
+    return { estilo: s.outlineStyle, largura: s.outlineWidth, cor: s.outlineColor };
+  });
+  expect(contorno.estilo).toBe('solid');
+  expect(contorno.largura).toBe('2px');
+  const [r, g, b] = (contorno.cor.match(/\d+/g) ?? []).map(Number) as [number, number, number];
+  const canal = (c: number) => (c / 255 <= 0.03928 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4);
+  const luminancia = 0.2126 * canal(r) + 0.7152 * canal(g) + 0.0722 * canal(b);
+  expect(1.05 / (luminancia + 0.05), `contraste do contorno ${contorno.cor} no branco`).toBeGreaterThanOrEqual(3);
+}
+
+test.describe('Tela 6 (gestora pedagógica): a Z1 e a Z2 sem palavra partida e o foco dos botões visível', () => {
+  // A 1024 px, a coluna "Por que observar" chegou a 61 px, com "Municí|pio" e "amarel|o" partidos (o menu lateral come
+  // a largura). A medida de rolagem não pega isso: a palavra quebra dentro da célula. A 576 px, a tabela partia
+  // "Coordenad|or"; de 992 a 1004 px, a Z1 partia "observações".
+  for (const largura of [576, 992, 1024, 1280]) {
+    test(`a ${largura}px: nenhuma palavra partida na Z1 e na Z2; na tabela, "Por que observar" com 140 px ou mais e linhas baixas`, async ({ page, baseURL }) => {
+      const rede = vigiarRede(page, baseURL);
+      await entrar(page, 'superusuario', largura);
+      await page.goto('/integra/semaforo/pedagogica');
+      expect(await verificarTela(page, { marco: 'Painel da gestora pedagógica' }, rede)).toEqual([]);
+      const main = page.locator('main#main');
+      const z2 = main.getByRole('region', { name: /^Observações de formação a fazer/ });
+      if (largura >= 1024) {
+        const motivo = await z2.getByRole('columnheader', { name: 'Por que observar' }).boundingBox();
+        expect(motivo).not.toBeNull();
+        expect(motivo!.width).toBeGreaterThanOrEqual(140);
+        const alturas = await z2.locator('tbody tr').evaluateAll((linhas) => linhas.map((l) => l.getBoundingClientRect().height));
+        expect(alturas.length).toBeGreaterThan(0);
+        // No desenho, 1 ou 2 linhas de texto; 3 linhas (~91 px) é o limite a 1280, com o menu lateral aberto.
+        expect(Math.max(...alturas)).toBeLessThanOrEqual(92);
+      }
+      const zonas = main.getByRole('region', { name: /^(Meus projetos e coordenadores|Observações de formação a fazer)/ });
+      expect(await zonas.count()).toBe(2);
+      const partidas = await zonas.evaluateAll((celulas) =>
+        celulas.flatMap((celula) => {
+          const achadas: string[] = [];
+          const textos = document.createTreeWalker(celula, NodeFilter.SHOW_TEXT);
+          for (let no = textos.nextNode(); no; no = textos.nextNode()) {
+            const texto = no as Text;
+            for (const palavra of texto.data.matchAll(/\S+/g)) {
+              const trecho = document.createRange();
+              trecho.setStart(texto, palavra.index);
+              trecho.setEnd(texto, palavra.index + palavra[0].length);
+              const linhas = new Set([...trecho.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)));
+              if (linhas.size > 1) achadas.push(palavra[0]);
+            }
+          }
+          return achadas;
+        }),
+      );
+      expect(partidas, 'palavras partidas entre duas linhas na Z1 e na Z2').toEqual([]);
+    });
+  }
+
+  test('"Observar" por Tab: o contorno de foco tem 3:1 ou mais no branco (WCAG 1.4.11), não o anel claro do antd', async ({ page, baseURL }) => {
+    const rede = vigiarRede(page, baseURL);
+    await entrar(page, 'superusuario', 1280);
+    await page.goto('/integra/semaforo/pedagogica');
+    expect(await verificarTela(page, { marco: 'Painel da gestora pedagógica' }, rede)).toEqual([]);
+    await conferirContornoPorTab(page, page.locator('main#main').getByRole('button', { name: /^Observar / }).first(), 'o primeiro "Observar"');
+  });
+
+  // A Z2 é tabela só de 768 px para cima, com todas as colunas: não há "Expandir linha". O "Reabrir" da Z4 é um botão
+  // com cara de link: o contorno é o dos outros controles, e não o anel padrão do navegador.
+  for (const largura of [360, 1280]) {
+    test(`a ${largura}px: "Reabrir" por Tab, com o contorno de foco dos outros controles (3:1 ou mais)`, async ({ page, baseURL }) => {
+      const rede = vigiarRede(page, baseURL);
+      await entrar(page, 'superusuario', largura);
+      await page.goto('/integra/semaforo/pedagogica');
+      expect(await verificarTela(page, { marco: 'Painel da gestora pedagógica' }, rede)).toEqual([]);
+      await conferirContornoPorTab(page, page.locator('main#main').getByRole('button', { name: /^Reabrir o relatório de / }).first(), 'o primeiro "Reabrir"');
+    });
+  }
+
+  // O nome do coordenador não quebra quando há espaço: só de 1280 a 1314 px, com o menu lateral, a coluna da esquerda
+  // é estreita.
+  for (const largura of [1024, 1200, 1366, 1440, 1920]) {
+    test(`a ${largura}px: o nome do coordenador na Z2 em uma linha só`, async ({ page, baseURL }) => {
+      const rede = vigiarRede(page, baseURL);
+      await entrar(page, 'superusuario', largura);
+      await page.goto('/integra/semaforo/pedagogica');
+      expect(await verificarTela(page, { marco: 'Painel da gestora pedagógica' }, rede)).toEqual([]);
+      const nomes = page.locator('main#main').getByRole('region', { name: /^Observações de formação a fazer/ }).locator('tbody td strong');
+      expect(await nomes.count()).toBeGreaterThan(0);
+      for (const nome of await nomes.all()) expect(await linhasDoTexto(nome), await nome.innerText()).toBe(1);
+    });
+  }
+
+  // Com a fonte do Chrome em "Muito grande" (24 px), as colunas da Z2 em px não cresciam: o selo "até 31/12" ficava
+  // embaixo do "Observar" e o município partia no hífen. Com a fonte maior que a padrão, a Z2 vira cartões.
+  for (const largura of [1024, 1280]) {
+    test(`a ${largura}px com a fonte em 24 px: a Z2 em cartões, com o selo do prazo dentro do cartão`, async ({ page, baseURL }) => {
+      // Uma folha de estilo, e não o style do <html>: a moldura reescreve os atributos do <html>.
+      await page.addInitScript(() => {
+        document.addEventListener('DOMContentLoaded', () => {
+          const estilo = document.createElement('style');
+          estilo.textContent = 'html{font-size:24px}';
+          document.head.prepend(estilo);
+        });
+      });
+      const rede = vigiarRede(page, baseURL);
+      await entrar(page, 'superusuario', largura);
+      await page.goto('/integra/semaforo/pedagogica');
+      expect(await verificarTela(page, { marco: 'Painel da gestora pedagógica' }, rede)).toEqual([]);
+      const z2 = page.locator('main#main').getByRole('region', { name: /^Observações de formação a fazer/ });
+      await expect(z2.locator('table')).toHaveCount(0);
+      const cartoes = z2.locator('ul > li');
+      expect(await cartoes.count()).toBeGreaterThan(0);
+      const vazamentos = await cartoes.evaluateAll((itens) =>
+        itens.flatMap((li) => {
+          const cartao = li.getBoundingClientRect();
+          return [...li.querySelectorAll('.sem-selo')].flatMap((s) => {
+            const r = s.getBoundingClientRect();
+            return r.right > cartao.right || r.left < cartao.left ? [`${s.textContent}: ${Math.round(r.right - cartao.right)} px`] : [];
+          });
+        }),
+      );
+      expect(vazamentos, 'selos que passam da borda do cartão').toEqual([]);
+    });
+  }
+
+  test('a 1280px: na Z4, cada nome em uma linha e os selos alinhados à direita (p7 Z4)', async ({ page, baseURL }) => {
+    const rede = vigiarRede(page, baseURL);
+    await entrar(page, 'superusuario', 1280);
+    await page.goto('/integra/semaforo/pedagogica');
+    expect(await verificarTela(page, { marco: 'Painel da gestora pedagógica' }, rede)).toEqual([]);
+    const z4 = page.locator('main#main').getByRole('region', { name: /^Relatórios mensais · / });
+    const nomes = z4.locator('li > div > span:first-child');
+    expect(await nomes.count()).toBeGreaterThan(0);
+    for (const nome of await nomes.all()) expect(await linhasDoTexto(nome), await nome.innerText()).toBe(1);
+    const direitas = await z4.locator('li .sem-selo').evaluateAll((selos) => selos.map((s) => Math.round(s.getBoundingClientRect().right)));
+    expect(new Set(direitas).size, `bordas direitas dos selos: ${direitas.join(', ')}`).toBe(1);
+  });
 });
 
 test.describe('Integra: telas filhas sem rolagem horizontal e sem violação crítica (axe)', () => {

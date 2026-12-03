@@ -26,6 +26,7 @@ import {
   type ReuniaoEscuta,
   type SituacaoMunicipio,
 } from './dados';
+import { PARAMETROS_PADRAO } from './parametros';
 import { DIAS_ENTRE_REUNIOES, lista, periodicidadeDaCor, validarDecisao } from './regras';
 import type { Cor, DecisaoComite, Ocorrencia, RelatorioMensal, RespostaPesquisa } from './tipos';
 
@@ -180,7 +181,9 @@ const proximoId = (lista: readonly { id: number }[]): number => lista.reduce((ma
 const dataBr = (data: string): string => data.split('-').reverse().join('/');
 
 const naoNegativo = (n: number): boolean => Number.isInteger(n) && n >= 0;
-const notaDeItem = (n: number | undefined): boolean => n !== undefined && Number.isInteger(n) && n >= 1 && n <= 5;
+const { minima: NOTA_MINIMA, maxima: NOTA_MAXIMA } = PARAMETROS_PADRAO.nota_item;
+const notaDeItem = (n: number | undefined): boolean =>
+  n !== undefined && Number.isInteger(n) && n >= NOTA_MINIMA && n <= NOTA_MAXIMA;
 
 const DATA = /^\d{4}-\d{2}-\d{2}$/;
 const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -250,7 +253,7 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       }
       // WCAG 3.3.1: o erro diz qual item falta.
       const faltam = [1, 2, 3, 4, 5, 6].filter((n) => !notaDeItem(r.itens[n - 1]));
-      if (faltam.length > 0) erros.push(`Falta responder, com nota de 1 a 5: ${lista(faltam.map((n) => `item ${n}`))}.`);
+      if (faltam.length > 0) erros.push(`Falta responder, com nota de ${NOTA_MINIMA} a ${NOTA_MAXIMA}: ${lista(faltam.map((n) => `item ${n}`))}.`);
       if (!Number.isInteger(r.nps) || r.nps < 0 || r.nps > 10) erros.push('A nota de recomendação vai de 0 a 10.');
       if (erros.length > 0) return { ok: false, erros };
       const resposta: RespostaPesquisa = {

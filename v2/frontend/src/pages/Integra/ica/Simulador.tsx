@@ -471,7 +471,7 @@ export default function Simulador(): JSX.Element {
           className="mb-3"
           type="info"
           showIcon
-          message="Como na decisão 20: a gestora pedagógica propõe, a SPE aprova e aplica, com data de vigência. A Líder do NFP só consulta. O PDF dizia que a Líder aprovava."
+          message="Como na decisão 20: a gestora pedagógica propõe, a SPE aprova e aplica, com data de vigência. A Líder do NFP só consulta. O PDF dizia que a Líder aprovava. Desde 03/12/2026 a Líder sai do ICA quando existir a marca de cargo (ver Para validar)."
         />
         {daSessao.length === 0 ? (
           <p>

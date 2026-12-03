@@ -1,7 +1,8 @@
 /**
  * "Sem acesso" do ICA (decisão do dono de 03/12/2026, saída A): o que vê quem digita o endereço de uma tela do ICA que
- * a conta não abre. Diz o que aconteceu e dá o caminho de volta, sem listar quem abre (OWASP: a tela não ensina o
- * caminho do acesso). Quem decide é o servidor (`access_ica`, `manage_ica_pesos`); aqui só se mostra.
+ * a conta não abre. Diz o que aconteceu e dá o caminho de volta. A mensagem não lista quem abre; em Pesos e faixas e
+ * no Comparativo, o aviso do protótipo na moldura, acima, continua dizendo quem vê a tela. Quem decide é o servidor
+ * (`access_ica`, `manage_ica_pesos`); aqui só se mostra.
  */
 import type { JSX } from 'react';
 import { Link } from 'react-router';
@@ -23,7 +24,7 @@ export default function SemAcessoIca({ alcance }: SemAcessoIcaProps): JSX.Elemen
       </Title>
       <p>
         {doIca
-          ? 'Sua conta não abre o ICA. Se você precisa dele, fale com a SPE.'
+          ? 'Sua conta não abre o ICA.'
           : 'Sua conta não abre esta tela do ICA. Se você precisa dela, fale com a SPE.'}
       </p>
       <p className="mb-0">

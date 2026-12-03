@@ -168,6 +168,9 @@ describe('quem vê cada tela na versão real', () => {
     }
     // O Histórico é do ICA, de onde a Líder sai (decisão do dono de 03/12/2026). Quem vê a Tela 4 está no teste dela.
     expect(QUEM_VE.historico.quem.lider.faz).toBe('nada');
+    expect(PERGUNTAS_EM_ABERTO.find((p) => p.id === 'P12')!.porque).toMatch(
+      /da SPE e da Líder do NFP \(que sai do Histórico do ICA; decisão do dono de 03\/12\/2026\)/,
+    );
     // Decisão 93 diz "a gerente", sem dizer qual: a célula da gestora pedagógica não leva o selo dela.
     // Quem faz a observação de formação está em aberto (P14, o mesmo ponto do cartão "Observação de formação do
     // amarelo"): o PDF do Semáforo diz a gestora pedagógica na coleta 6 e outra coisa na seção 5; o plano de 02/12
@@ -218,7 +221,11 @@ describe('quem vê cada tela na versão real', () => {
     expect(quem.pedagogica.faz).toBe('ve');
     expect(quem.lider.faz).toBe('ve');
     expect(aviso.split('.')[0]).toBe('Na versão real, quem vê esta tela: SPE e superusuários');
-    expect(aviso).toMatch(/Gerentes Pedagógicas e a Líder do NFP veem o tempo de cada município pela ficha do ICA/);
+    expect(aviso).toMatch(
+      /Gerentes Pedagógicas veem o tempo de cada município pela ficha do ICA \(a Líder do NFP também, até sair do ICA; decisão do dono de 03\/12\/2026\)/,
+    );
+    // A Líder sai do ICA (decisão do dono de 03/12/2026): a célula dela diz isso.
+    expect(quem.lider.nota).toMatch(/pela ficha do ICA; ela sai do ICA quando existir a marca de cargo \(decisão do dono de 03\/12\/2026\)/);
   });
 
   test('as perguntas em aberto do mapa estão todas listadas, e toda pergunta citada numa tela existe', () => {

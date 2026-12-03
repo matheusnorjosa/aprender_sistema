@@ -28,7 +28,8 @@ describe('ICA — trava de acesso', { timeout: 20000 }, () => {
   test.each(TELAS_DO_ICA)('sem access_ica (a Diretoria): %s mostra "sem acesso" e volta para a Integra', async (rota) => {
     const { unmount } = renderTelaIca(rota, DIRETORIA);
     expect(await screen.findByRole('heading', { level: 1, name: 'Sem acesso a esta tela' })).toBeInTheDocument();
-    expect(screen.getByText('Sua conta não abre o ICA. Se você precisa dele, fale com a SPE.')).toBeInTheDocument();
+    // A Diretoria perde o ICA por decisão do dono (03/12/2026): a tela não a manda pedir acesso à SPE.
+    expect(screen.getByText('Sua conta não abre o ICA.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Voltar para a Integra' })).toHaveAttribute('href', '/integra');
     // Nada do ICA aparece: nem o menu local, nem o aviso de quem vê, nem os dados.
     expect(screen.queryByRole('navigation', { name: 'Telas do ICA' })).not.toBeInTheDocument();

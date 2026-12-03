@@ -69,7 +69,7 @@ const TEMAS: Tema[] = [
         prototipo:
           'Desde 03/12/2026 a trava vale de verdade, decidida pelo servidor: o ICA abre para a SPE, as 5 gerentes da Superintendência e os superusuários; Pesos e faixas e o Comparativo, só para a SPE e os superusuários. Quem digita o endereço de uma tela que a conta não abre vê "Sem acesso a esta tela", com o caminho de volta, e o menu do ICA e o cartão da página da Integra somem para quem não abre. A Diretoria perde o ICA e continua com o resto da Integra; na apresentação, quem mostra o ICA usa a própria conta (decisão 17). A Líder do NFP ainda vê o ICA: o sistema não sabe qual das 5 gerentes ela é até existir a marca de cargo (decisão 87).',
         paraDecidir:
-          'Depois de 07/12, a marca de cargo tira a Líder do NFP do ICA. Falta dizer se ela continua recebendo o alerta de Sobrecarga (decisão 69) e consultando o remanejamento (decisão 20), que são do ICA.',
+          'Depois de 07/12, a marca de cargo tira a Líder do NFP do ICA, inclusive da consulta ao remanejamento no Simulador (a decisão de 03/12 vale por cima da decisão 20). Falta dizer se ela continua recebendo, fora do ICA, o alerta de Sobrecarga (decisão 69) e se ela continua vendo o tempo de cada município pela ficha do ICA (decisão 91). Os Indicadores da Líder, no Semáforo, mostram a distribuição do ICA; com a Líder e a Diretoria fora do ICA, falta decidir se esse quadro fica.',
       },
       {
         titulo: 'Quem aprova o remanejamento?',
@@ -1126,7 +1126,7 @@ const TEMAS: Tema[] = [
         origem: 'Ponto em aberto da reunião de 23/11',
         oQueDiz: 'Os gerentes já usam outras ferramentas, como o Formar, o Avaliar e a frequência.',
         prototipo:
-          'A Integra tem 7 cartões: ICA, Semáforo, Deslocamento, DFF, Formar, Avaliar e Tríade (em breve). DFF, Formar e Avaliar são atalhos que abrem a plataforma em outra aba. A frequência e a ferramenta do formador ainda não têm endereço no sistema e ficam de fora por enquanto.',
+          'A Integra tem 7 cartões: ICA, Semáforo, Deslocamento, DFF, Formar, Avaliar e Tríade (em breve). DFF, Formar e Avaliar são atalhos que abrem a plataforma em outra aba. A frequência e a ferramenta do formador ainda não têm endereço no sistema e ficam de fora por enquanto. Desde 03/12/2026, quem não abre o ICA (a Diretoria) vê 6: o cartão do ICA some.',
         paraDecidir: 'Quais entram, e em que ordem?',
         decidido: {
           numero: 84,

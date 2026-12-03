@@ -115,9 +115,9 @@ export const PERGUNTAS_EM_ABERTO: readonly { id: IdPergunta; rotulo: string; per
     id: 'P12',
     rotulo: 'P12',
     pergunta:
-      'A gestora pedagógica vê o Histórico do ICA? E quem vê os Indicadores para a SPE (Tela 4), além da SPE: a Gerente Operacional, a gestora pedagógica e a Líder do NFP?',
+      'Quem vê os Indicadores para a SPE (Tela 4), além da SPE: a Gerente Operacional, a gestora pedagógica e a Líder do NFP?',
     porque:
-      'Pelo documento de 24/11, o Histórico é da SPE e da Líder do NFP. A decisão 87 deu a marca de cargo, mas não disse o que cada marca vê nele. O histórico semestral do ICA também aparece na Ficha do coordenador e no Painel, que a gestora pedagógica vê. Na Tela 4, os documentos se contradizem: o V2 (10.5) diz "Público: SPE"; o V2 (p. 4) diz que a Líder consulta o Semáforo e os painéis e dá à Gerente Operacional o mesmo perfil da SPE. A prova mais direta é a do V2 10.1 (p. 16): o menu da SPE e da gestora operacional tem "Indicadores para a SPE"; os da Líder e da gestora pedagógica não têm.',
+      'Em 03/12/2026 o dono decidiu o Histórico: ele segue o ICA (a Líder do NFP sai dele com a marca de cargo). Na Tela 4, os documentos se contradizem: o V2 (10.5) diz "Público: SPE"; o V2 (p. 4) diz que a Líder consulta o Semáforo e os painéis e dá à Gerente Operacional o mesmo perfil da SPE. A prova mais direta é a do V2 10.1 (p. 16): o menu da SPE e da gestora operacional tem "Indicadores para a SPE"; os da Líder e da gestora pedagógica não têm.',
   },
   {
     id: 'P13',
@@ -682,7 +682,12 @@ const LINHAS: Record<ChaveTela, Linha> = {
     quem: quem({
       spe: { faz: 'aplica', nota: 'cuida do tempo de referência de cada município', decisao: 29 },
       pedagogica: { faz: 've', nota: 'o tempo de cada município, pela ficha do ICA', decisao: 91, foraDaTela: true },
-      lider: { faz: 've', nota: 'o tempo de cada município, pela ficha do ICA', decisao: 91, foraDaTela: true },
+      lider: {
+        faz: 've',
+        nota: 'o tempo de cada município, pela ficha do ICA; ela sai do ICA quando existir a marca de cargo (decisão do dono de 03/12/2026)',
+        decisao: 91,
+        foraDaTela: true,
+      },
       coordenador: {
         faz: 'nada',
         nota: 'registra as próprias viagens na tela de viagens do sistema, fora da Integra, com o tempo esperado ao lado do registrado',
@@ -691,7 +696,7 @@ const LINHAS: Record<ChaveTela, Linha> = {
       superusuario: { faz: 'aplica' },
     }),
     complemento:
-      'Esta tela e a tela de viagens do sistema viram um módulo só. As Gerentes Pedagógicas e a Líder do NFP veem o tempo de cada município pela ficha do ICA. O coordenador registra as próprias viagens na tela de viagens, fora da Integra.',
+      'Esta tela e a tela de viagens do sistema viram um módulo só. As Gerentes Pedagógicas veem o tempo de cada município pela ficha do ICA (a Líder do NFP também, até sair do ICA; decisão do dono de 03/12/2026). O coordenador registra as próprias viagens na tela de viagens, fora da Integra.',
   },
   dff: {
     modulo: 'DFF',

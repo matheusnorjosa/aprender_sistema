@@ -92,6 +92,10 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(trava).toHaveTextContent(/A Diretoria perde o ICA e continua com o resto da Integra/);
     expect(trava).toHaveTextContent(/marca de cargo \(decisão 87\)/);
     expect(trava).toHaveTextContent(/alerta de Sobrecarga \(decisão 69\)/);
+    // A decisão de 03/12 já tira a Líder do Simulador: o ponto não pode dizer que a consulta ainda está em aberto.
+    expect(trava).toHaveTextContent(/inclusive da consulta ao remanejamento no Simulador \(a decisão de 03\/12 vale por cima da decisão 20\)/);
+    expect(trava).toHaveTextContent(/tempo de cada município pela ficha do ICA \(decisão 91\)/);
+    expect(trava).toHaveTextContent(/Indicadores da Líder, no Semáforo, mostram a distribuição do ICA/);
     // A matriz da versão real: o ICA deixou de ser "quem entra vê tudo".
     expect(screen.getByText(/Exceção desde 03\/12\/2026: o ICA/)).toBeInTheDocument();
   });
@@ -283,6 +287,8 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(semResposta).toHaveTextContent(/justificativa/);
     // Decisões 84 e 86: era "5 cartões"; Formar e Avaliar viram atalhos e a Avaliação do Coordenador se chama Tríade.
     expect(await item(/que outras ferramentas/i)).toHaveTextContent(/7 cartões: ICA, Semáforo, Deslocamento, DFF, Formar, Avaliar e Tríade/);
+    // Trava do ICA (03/12/2026): a Diretoria não abre o ICA e vê 6 cartões.
+    expect(await item(/que outras ferramentas/i)).toHaveTextContent(/quem não abre o ICA \(a Diretoria\) vê 6: o cartão do ICA some/);
   });
 
   test('observação de formação: a decisão 94 (registrada na DFF) caiu no plano de 02/12; nasce no sistema, na Tela 6', async () => {

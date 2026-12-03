@@ -4,10 +4,22 @@ import { describe, expect, test } from 'vitest';
 import { DECIDIDO, PAPEIS, PERGUNTAS_EM_ABERTO, QUEM_VE, TELAS, type ChaveTela } from '../quemVe';
 
 const TELAS_ICA: ChaveTela[] = ['painel', 'coordenador', 'simulador', 'pesos', 'gerencias', 'comparativo', 'historico', 'alertas'];
-const TELAS_SEMAFORO: ChaveTela[] = ['comite', 'municipio', 'gestora', 'tarefas', 'pesquisa', 'lider', 'relatorio-mensal', 'administracao', 'rede'];
+const TELAS_SEMAFORO: ChaveTela[] = [
+  'comite',
+  'municipio',
+  'gestora',
+  'tarefas',
+  'pesquisa',
+  'lider',
+  'relatorio-mensal',
+  'ocorrencia',
+  'ocorrencias',
+  'administracao',
+  'rede',
+];
 
 describe('quem vê cada tela na versão real', () => {
-  test('tem as 8 telas do ICA, as 9 do Semáforo, o Deslocamento e a DFF, nessa ordem', () => {
+  test('tem as 8 telas do ICA, as 11 do Semáforo, o Deslocamento e a DFF, nessa ordem', () => {
     expect(TELAS).toEqual([...TELAS_ICA, ...TELAS_SEMAFORO, 'deslocamento', 'dff']);
     for (const t of TELAS_ICA) expect(QUEM_VE[t].modulo).toBe('ICA');
     for (const t of TELAS_SEMAFORO) expect(QUEM_VE[t].modulo).toBe('Semáforo');
@@ -39,9 +51,11 @@ describe('quem vê cada tela na versão real', () => {
     const quemVe = aviso.split('.')[0]!;
     expect(quemVe).toBe('Na versão real, quem vê esta tela: SPE, Gerentes Pedagógicas e superusuários');
     expect(aviso).toMatch(/O coordenador preenche o relatório mensal numa tela à parte, fora da Integra/);
-    expect(aviso).toMatch(/o Relacionamento e o Comercial registram a ocorrência com login \(Tela 8\)/);
     for (const t of TELAS) {
-      expect(QUEM_VE[t].aviso, t).not.toMatch(/Relacionamento e Comercial e|e Relacionamento e Comercial/);
+      // O Relacionamento só entra em "quem vê esta tela" nas telas dele: a Tela 8 e "Minhas ocorrências".
+      const quemVeAqui = QUEM_VE[t].aviso.split('.')[0]!;
+      if (t === 'ocorrencia' || t === 'ocorrencias') expect(quemVeAqui).toMatch(/Relacionamento/);
+      else expect(quemVeAqui, t).not.toMatch(/Relacionamento|Comercial/);
       expect(QUEM_VE[t].aviso.match(/Na versão real/g), t).toHaveLength(1);
     }
   });
@@ -75,13 +89,34 @@ describe('quem vê cada tela na versão real', () => {
     expect(aviso).toBe('Na versão real, quem vê esta tela: SPE e superusuários.');
   });
 
-  test('decisão 22 (revista em 02/12): Relacionamento e Comercial só registram ocorrência, com login', () => {
+  test('plano de 02/12 (pergunta 3): a decisão 22 caiu, e o Relacionamento registra a ocorrência com login, na Tela 8', () => {
     for (const t of TELAS) {
-      const c = QUEM_VE[t].quem.comercial;
-      expect(c.faz, t).toBe(t === 'relatorio-mensal' ? 'registra' : 'nada');
+      expect(QUEM_VE[t].quem.comercial.faz, t).toBe(t === 'ocorrencia' ? 'registra' : t === 'ocorrencias' ? 've' : 'nada');
+      expect(QUEM_VE[t].aviso, t).not.toMatch(/por link, sem conta\./);
     }
-    expect(QUEM_VE['relatorio-mensal'].quem.comercial.nota).toMatch(/com login, na Tela 8 \(decisão 22 revista em 02\/12\)/);
-    expect(QUEM_VE['relatorio-mensal'].quem.comercial.nota).not.toMatch(/link/);
+    const { comercial } = QUEM_VE.ocorrencia.quem;
+    expect(comercial.nota).toMatch(/com login/);
+    expect(comercial.decisao).toBeUndefined();
+    expect(comercial.foraDaTela).toBeUndefined();
+  });
+
+  test('Tela 8 (V2 p4, objeto Ocorrências): o Relacionamento e a gestora de referência registram; os outros veem na Ficha', () => {
+    const { quem, aviso } = QUEM_VE.ocorrencia;
+    expect(quem.pedagogica.faz).toBe('registra');
+    expect(quem.pedagogica.nota).toMatch(/revê o tipo/);
+    for (const p of ['spe', 'operacional', 'lider'] as const) expect(quem[p], p).toMatchObject({ faz: 've', foraDaTela: true });
+    expect(quem.coordenador.faz).toBe('nada');
+    expect(aviso.split('.')[0]).toBe('Na versão real, quem vê esta tela: Gerentes Pedagógicas, Relacionamento e superusuários');
+    expect(aviso).toMatch(/veem as ocorrências na Ficha do município/);
+    expect(aviso).toMatch(/A decisão 22 \(registro por link, sem conta\) caiu no plano de 02\/12/);
+  });
+
+  test('"Minhas ocorrências" (X-03): só o Relacionamento e o superusuário; a gestora de referência vê as dela na zona 5 da Tela 8', () => {
+    const { quem, aviso } = QUEM_VE.ocorrencias;
+    expect(quem.comercial.faz).toBe('ve');
+    expect(quem.pedagogica).toMatchObject({ foraDaTela: true });
+    expect(quem.pedagogica.nota).toMatch(/as que registrou, na zona 5 da Tela 8/);
+    expect(aviso.split('.')[0]).toBe('Na versão real, quem vê esta tela: Relacionamento e superusuários');
   });
 
   test('o que ainda está em aberto aparece no aviso como "em aberto"', () => {
@@ -196,6 +231,8 @@ describe('quem vê cada tela na versão real', () => {
 
   test('as decisões já tomadas sobre acesso estão listadas', () => {
     expect(DECIDIDO.map((d) => d.numero)).toEqual(expect.arrayContaining([19, 20, 21, 22, 29]));
+    // A decisão 22 foi revista no plano de 02/12 (pergunta 3): o Relacionamento registra com login, na Tela 8.
+    expect(DECIDIDO.find((d) => d.numero === 22)!.texto).toMatch(/Revista em 02\/12 .*com login \(Tela 8\)/);
   });
 
   test('as respostas do dono de 25/11 e 26/11 entram como decididas: decisões 30 a 94, uma vez cada, em ordem', () => {

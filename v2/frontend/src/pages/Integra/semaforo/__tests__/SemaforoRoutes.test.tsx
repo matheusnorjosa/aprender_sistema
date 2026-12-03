@@ -135,7 +135,7 @@ describe('Semáforo — rotas da seção 2.1', { timeout: 20000 }, () => {
     ['coordenador/resultados', 'Resultados dos meus municípios', 'Esta tela não tem desenho no PDF e entra no Marco 3, montada só com as peças do desenho.'],
     ['coordenador/devolutiva/1', 'Ler devolutiva', 'Esta tela não tem desenho no PDF e entra no Marco 3, montada só com as peças do desenho.'],
     ['ocorrencia/nova', 'Registro de ocorrência', null],
-    ['ocorrencias', 'Minhas ocorrências', 'Esta tela não tem desenho no PDF e entra no Marco 3, montada só com as peças do desenho.'],
+    ['ocorrencias', 'Minhas ocorrências', null],
     ['escuta/nova?municipio=5', 'Registro da reunião de escuta e do momento reservado', null],
     ['pesquisa', 'Pesquisa de satisfação no celular', null],
     // PR P2: a Tela 11 chegou. As outras 4 abas não têm desenho (D17): o título diz a aba.
@@ -266,7 +266,6 @@ describe('Semáforo — faixa da demonstração (G9 e A11)', { timeout: 20000 },
 describe('Semáforo — D5: quem não abre a Ficha não ganha o link para ela', { timeout: 20000 }, () => {
   test.each([
     ['coordenador', false],
-    ['ocorrencia/nova', false],
     ['escuta/nova', true],
   ] as const)('%s: "Abrir a ficha de …" só para quem abre a Ficha (%s)', async (rota, ve) => {
     const user = userEvent.setup();

@@ -31,8 +31,8 @@ import {
   type SituacaoMunicipio,
 } from './dados';
 import { PARAMETROS_PADRAO, type Parametros } from './parametros';
-import { lista, periodicidadeDaCor, tarefaAberta, validarDecisao } from './regras';
-import type { Cor, DecisaoComite, Ocorrencia, RelatorioMensal, RespostaPesquisa } from './tipos';
+import { lista, periodicidadeDaCor, statusDaOcorrencia, tarefaAberta, validarDecisao } from './regras';
+import type { Cor, DecisaoComite, Ocorrencia, RelatorioMensal, RespostaPesquisa, StatusOcorrencia, TipoOcorrencia } from './tipos';
 
 export interface EstadoSemaforoDemo {
   /** Os dados como vieram do gerador (não mudam na sessão). */
@@ -88,6 +88,8 @@ export type AcaoSemaforoDemo =
   | { tipo: 'resposta'; resposta: RespostaPesquisa }
   | { tipo: 'ocorrencia'; ocorrencia: Ocorrencia }
   | { tipo: 'resposta_ocorrencia'; id: number; respondida_em: string }
+  | { tipo: 'rever_tipo'; id: number; novo: TipoOcorrencia }
+  | { tipo: 'status_ocorrencia'; id: number; status: StatusOcorrencia; respondida_em: string | null; encaminhada_em?: string }
   | { tipo: 'relatorio'; relatorio: RelatorioMensal }
   | { tipo: 'reuniao'; reuniao: ReuniaoEscuta }
   | { tipo: 'ata'; id: number; ata: NovaAta; ata_em: string }
@@ -127,6 +129,31 @@ export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemafo
       return comDado({ ...d, ocorrencias: [...d.ocorrencias, acao.ocorrencia] }, acao.ocorrencia.municipio, acao.ocorrencia.data);
     case 'resposta_ocorrencia': {
       const ocorrencias = d.ocorrencias.map((o) => (o.id === acao.id ? { ...o, respondida_em: acao.respondida_em } : o));
+      return { ...estado, dados: { ...d, ocorrencias } };
+    }
+    case 'rever_tipo': {
+      const o = d.ocorrencias.find((x) => x.id === acao.id);
+      if (!o) return estado;
+      const ocorrencias = d.ocorrencias.map((x) =>
+        x === o
+          ? {
+              ...x,
+              tipo: acao.novo,
+              tipo_original: x.tipo_original ?? x.tipo,
+              tipo_revisto_em: d.data_referencia,
+            }
+          : x,
+      );
+      // Plano, pergunta 16: para leve, a sugerida é recalculada e a cor em vigor fica com o Comitê (o vermelho não cai
+      // sozinho); para reclamação, é dado novo, e o vermelho na hora vale (decisão 38).
+      return comDado({ ...d, ocorrencias }, o.municipio, d.data_referencia);
+    }
+    case 'status_ocorrencia': {
+      // A resposta não muda a cor: só o tempo de resposta (decisão 50). O encaminhamento guarda quando aconteceu.
+      const { status, respondida_em, encaminhada_em } = acao;
+      const ocorrencias = d.ocorrencias.map((o) =>
+        o.id === acao.id ? { ...o, status, respondida_em, ...(encaminhada_em && { encaminhada_em }) } : o,
+      );
       return { ...estado, dados: { ...d, ocorrencias } };
     }
     case 'relatorio': {
@@ -215,9 +242,15 @@ export type NovaResposta = Pick<RespostaPesquisa, 'municipio' | 'funcao_responde
  * Sem `data`, vale hoje; sem `hora` (HH:MM), 09:00. `respondida_em` (AAAA-MM-DDTHH:MM, como o campo de data e
  * hora do navegador) é opcional: a resposta pode vir depois, por `responderOcorrencia`.
  */
-export type NovaOcorrencia = Pick<Ocorrencia, 'municipio' | 'origem' | 'tipo'> & {
+export type NovaOcorrencia = Pick<
+  Ocorrencia,
+  'municipio' | 'origem' | 'tipo' | 'canal' | 'trazida_por' | 'descricao' | 'status' | 'registrada_por' | 'registrada_por_pessoa'
+> & {
   data?: string;
-  /** O dia do registro, quando é outro que o da ocorrência (a queixa do momento reservado chega com a ata). */
+  /**
+   * O dia do registro, quando é outro que o da ocorrência: a queixa do momento reservado chega com a ata; a Tela 8
+   * registra hoje o contato de outro dia.
+   */
   registrada_no_dia?: string;
   hora?: string;
   respondida_em?: string | null;
@@ -241,6 +274,14 @@ export interface ValorSemaforoDemo {
   registrarOcorrencia: (ocorrencia: NovaOcorrencia) => Resultado;
   /** Registra quando a ocorrência foi respondida (AAAA-MM-DDTHH:MM). Decisão 50. */
   responderOcorrencia: (id: number, respondidaEm: string) => Resultado;
+  /** A gestora de referência revê o tipo, só no ciclo atual; o original fica guardado (V2 p8). */
+  reverTipo: (id: number, tipo: TipoOcorrencia) => Resultado;
+  /**
+   * O status da ocorrência (V2 p8: aberta → encaminhada → respondida → encerrada), com o momento da mudança, `em`
+   * (AAAA-MM-DDTHH:MM). Respondida ou encerrada sem resposta registrada pede `em`, que vira a resposta; a encaminhada o
+   * guarda (sem ele, hoje às 09:00). Depois da resposta, o status não volta.
+   */
+  mudarStatus: (id: number, status: StatusOcorrencia, em?: string) => Resultado;
   /**
    * O relatório é do coordenador no município (B1), que tem de coordenar um projeto dele. O do mesmo coordenador e mês
    * substitui o anterior, que fica guardado (decisão 57). Decisão 81: mudar um número que veio do sistema (`doSistema`)
@@ -391,6 +432,7 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       const horaDoRegistro = hora ?? HORA_PADRAO;
       if (!HORA.test(horaDoRegistro)) erros.push('Informe a hora do registro (horas e minutos).');
       const registrada_em = `${registrada_no_dia ?? data}T${horaDoRegistro}${FUSO}`;
+      if ((o.status === 'respondida' || o.status === 'encerrada') && !respondida_em) erros.push('Informe a data da resposta.');
       if (erros.length === 0 && respondida_em) erros.push(...errosDaResposta(respondida_em, registrada_em));
       if (erros.length > 0) return { ok: false, erros };
       const ocorrencia: Ocorrencia = {
@@ -398,6 +440,8 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
         data,
         registrada_em,
         respondida_em: respondida_em ? `${respondida_em}${FUSO}` : null,
+        ...(o.status === 'encaminhada' && { encaminhada_em: registrada_em }),
+        lancada_em: `${hoje}T${horaDoRegistro}${FUSO}`,
         id: proximoId(atual.ocorrencias),
       };
       dispatch({ tipo: 'ocorrencia', ocorrencia });
@@ -417,6 +461,42 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       return { ok: true };
     },
     [atual.ocorrencias, errosDaResposta],
+  );
+
+  const reverTipo = useCallback(
+    (id: number, tipo: TipoOcorrencia): Resultado => {
+      const o = atual.ocorrencias.find((x) => x.id === id);
+      if (!o) return { ok: false, erros: ['Escolha uma ocorrência da lista.'] };
+      if (o.tipo === tipo) return { ok: false, erros: ['A ocorrência já é desse tipo.'] };
+      // O plano (02/12, item 4): o ciclo publicado nunca muda. Rever uma ocorrência dele recalcularia o histórico.
+      if (o.data < cicloAtual.inicio) {
+        return { ok: false, erros: ['Só a ocorrência do ciclo atual pode ser revista: o ciclo publicado não muda.'] };
+      }
+      dispatch({ tipo: 'rever_tipo', id, novo: tipo });
+      return { ok: true };
+    },
+    [atual.ocorrencias, cicloAtual],
+  );
+
+  const mudarStatus = useCallback(
+    (id: number, status: StatusOcorrencia, em?: string): Resultado => {
+      const o = atual.ocorrencias.find((x) => x.id === id);
+      if (!o) return { ok: false, erros: ['Escolha uma ocorrência da lista.'] };
+      if (statusDaOcorrencia(o) === 'encerrada') return { ok: false, erros: ['A ocorrência já foi encerrada.'] };
+      const comResposta = status === 'respondida' || status === 'encerrada';
+      if (!comResposta && o.respondida_em !== null) return { ok: false, erros: ['A ocorrência já foi respondida.'] };
+      if (!comResposta || o.respondida_em !== null) {
+        const encaminhada = status === 'encaminhada' && { encaminhada_em: `${em ?? `${hoje}T${HORA_PADRAO}`}${FUSO}` };
+        dispatch({ tipo: 'status_ocorrencia', id, status, respondida_em: o.respondida_em, ...encaminhada });
+        return { ok: true };
+      }
+      if (!em) return { ok: false, erros: ['Informe a data da resposta.'] };
+      const erros = errosDaResposta(em, o.registrada_em);
+      if (erros.length > 0) return { ok: false, erros };
+      dispatch({ tipo: 'status_ocorrencia', id, status, respondida_em: `${em}${FUSO}` });
+      return { ok: true };
+    },
+    [atual.ocorrencias, errosDaResposta, hoje],
   );
 
   const registrarRelatorio = useCallback(
@@ -637,6 +717,8 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       registrarResposta,
       registrarOcorrencia,
       responderOcorrencia,
+      reverTipo,
+      mudarStatus,
       registrarRelatorio,
       registrarReuniao,
       agendarReuniao,
@@ -669,6 +751,8 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       registrarResposta,
       registrarOcorrencia,
       responderOcorrencia,
+      reverTipo,
+      mudarStatus,
       registrarRelatorio,
       registrarReuniao,
       agendarReuniao,

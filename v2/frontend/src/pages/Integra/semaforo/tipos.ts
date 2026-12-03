@@ -69,17 +69,47 @@ export type TipoOcorrencia = 'leve' | 'reclamacao';
 /** Coletas 3 (fluxo único), 4 (reunião de escuta) e 5 (momento reservado, confidencial). */
 export type OrigemOcorrencia = 'fluxo_unico' | 'reuniao_escuta' | 'momento_reservado';
 
+/** Tela 8 (V2 p8): a situação da ocorrência, nesta ordem. */
+export type StatusOcorrencia = 'aberta' | 'encaminhada' | 'respondida' | 'encerrada';
+
+/** Tela 8: por onde o município fez contato. O PDF só mostra "Telefone"; os outros estão em "Para validar". */
+export type CanalOcorrencia = 'telefone' | 'whatsapp' | 'email' | 'presencial';
+
 export interface Ocorrencia {
   id: number;
   municipio: number;
-  /** Data (AAAA-MM-DD) do registro: o dia de `registrada_em`. */
+  /** Data (AAAA-MM-DD) do contato; o registro pode ser num dia depois (`registrada_em`). */
   data: string;
   /** Data e hora do registro (AAAA-MM-DDTHH:MM:SS-03:00, hora de Fortaleza). Decisão 50. */
   registrada_em: string;
   /** Data e hora da resposta ao município, no mesmo formato; `null` = ainda sem resposta. Decisão 50. */
   respondida_em: string | null;
   origem: OrigemOcorrencia;
+  /** O tipo que vale nas contas: o revisto pela gestora, quando ela reviu (V2 p10). */
   tipo: TipoOcorrencia;
+  // Os campos abaixo vêm da Tela 8 (V2 p5 e p8); as ocorrências registradas antes dela não os têm.
+  canal?: CanalOcorrencia;
+  /** No fluxo único, quem trouxe a ocorrência: o Relacionamento ou um distribuidor (a "Origem" da Tela 8, V2 p10). */
+  trazida_por?: 'relacionamento' | 'distribuidor';
+  /** O que o município relatou, com as palavras dele. */
+  descricao?: string;
+  /** Sem ele, sai da resposta (`statusDaOcorrencia`). */
+  status?: StatusOcorrencia;
+  /** Quem registrou (V2 p4: o Relacionamento e a gestora de referência criam), para "Minhas ocorrências". */
+  registrada_por?: 'relacionamento' | 'gestora_referencia';
+  /** A gestora de referência que registrou (o id em `pessoas`), quando a Tela 8 sabe quem é (`?gestora=`). */
+  registrada_por_pessoa?: number;
+  /** O tipo com que a ocorrência foi registrada, guardado quando a gestora revê o tipo (V2 p8). */
+  tipo_original?: TipoOcorrencia;
+  /** O dia (AAAA-MM-DD) em que a gestora de referência, a única que revê, reviu o tipo (V2 p5: "tipo revisado por"). */
+  tipo_revisto_em?: string;
+  /** Quando foi encaminhada, no formato de `registrada_em`: "tratada em 48 h" é a encaminhada (plano, pergunta 12). */
+  encaminhada_em?: string;
+  /**
+   * Quando o formulário foi salvo, no formato de `registrada_em`. A respondida já no registro fica com `registrada_em`
+   * no dia do contato (o tempo de resposta conta dele); "Minhas ocorrências" acompanha o que acabou de ser registrado.
+   */
+  lancada_em?: string;
 }
 
 /** Os valores dos 5 indicadores de um município no ciclo. `null` = sem dado. */

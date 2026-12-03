@@ -419,6 +419,13 @@ describe('decisão 32: ocorrências desde a 1ª formação do ano; o gerador tem
     expect(dados.ocorrencias.filter((o) => o.municipio === m.id)).toHaveLength(1);
   });
 
+  it('a descrição da leve de Maringá é a da justificativa do Comitê: um pedido de material', () => {
+    const m = municipio(HISTORIAS_SEMAFORO.alterada_pelo_comite);
+    const leve = dados.ocorrencias.find((o) => o.municipio === m.id && o.tipo === 'leve');
+    expect(leve?.descricao).toMatch(/material/);
+    expect(dados.decisoes.find((d) => d.municipio === m.id && d.justificativa?.includes('pedido de material'))).toBeDefined();
+  });
+
   it('decisão 32: no município sem formação no ano (o único projeto sem coordenador), a reclamação fica guardada e o indicador diz que não conta', () => {
     const m = dados.municipios.find((x) => x.coordenador === null)!;
     const com: DadosSemaforo = {
@@ -644,9 +651,11 @@ describe('a história da demonstração', () => {
     const contato = dados.tarefas.find((t) => t.municipio === m.id && t.chave === 'contato_articulador');
     expect(contato).toMatchObject({ prazo_em: '2026-11-20', concluida_em: null, encerramento: null });
     expect(estadoDaTarefa(contato!, REF)).toBe('vencida');
-    // A única tarefa vencida e o único contato em aberto da demonstração.
+    // A única tarefa vencida da demonstração e o único contato em aberto da carteira dela (o encaminhado de Aquiraz,
+    // da zona 5 da Tela 8, é de outra carteira).
     expect(dados.tarefas.filter((t) => estadoDaTarefa(t, REF) === 'vencida')).toEqual([contato]);
-    const abertas = dados.ocorrencias.filter((o) => o.respondida_em === null);
+    const daCarteira = new Set(dados.municipios.filter((x) => x.gestora_referencia === m.gestora_referencia).map((x) => x.id));
+    const abertas = dados.ocorrencias.filter((o) => o.respondida_em === null && daCarteira.has(o.municipio));
     expect(abertas).toEqual([expect.objectContaining({ municipio: m.id, tipo: 'leve', registrada_em: '2026-12-06T02:00:00-03:00' })]);
     expect(horasEntre(abertas[0]!.registrada_em, `${REF}T09:00:00-03:00`)).toBe(31);
     // A ocorrência não muda a cor: o município segue amarelo, e o ciclo atual também sai amarelo.

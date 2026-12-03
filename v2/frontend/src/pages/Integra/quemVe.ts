@@ -10,9 +10,9 @@
  *
  * Desde 02/12/2026 o Semáforo segue o desenho V3 (moldura, menus por perfil e rotas da especificação de fidelidade).
  * As chaves do Semáforo continuam as das telas que já existiam, agora nas rotas novas: `lider` é a tela de
- * `indicadores` (Tela 4) e `relatorio-mensal` é a de `coordenador`, `ocorrencia/nova` e `escuta/nova` (Telas 7, 8
- * e 9). Cada tela refeita no desenho troca a sua linha pela matriz do V2 (p. 4), com o OK do dono; na Tela 4, os
- * documentos se contradizem, e quem vê, além da SPE, fica na P12.
+ * `indicadores` (Tela 4) e `relatorio-mensal` é a de `coordenador` e `escuta/nova` (Telas 7 e 9). Cada tela refeita
+ * no desenho troca a sua linha pela matriz do V2 (p. 4), com o OK do dono: `ocorrencia` é a da Tela 8, e `ocorrencias`
+ * a de "Minhas ocorrências"; na Tela 4, os documentos se contradizem, e quem vê, além da SPE, fica na P12.
  */
 
 export type Papel = 'spe' | 'operacional' | 'pedagogica' | 'lider' | 'coordenador' | 'comercial' | 'diretoria' | 'superusuario';
@@ -60,6 +60,8 @@ export type ChaveTela =
   | 'pesquisa'
   | 'lider'
   | 'relatorio-mensal'
+  | 'ocorrencia'
+  | 'ocorrencias'
   | 'administracao'
   | 'rede'
   | 'deslocamento'
@@ -80,7 +82,8 @@ export const PAPEIS: readonly { chave: Papel; nome: string; naFrase: string }[] 
   { chave: 'pedagogica', nome: 'Gerente Pedagógica', naFrase: 'Gerentes Pedagógicas' },
   { chave: 'lider', nome: 'Líder do NFP', naFrase: 'Líder do NFP' },
   { chave: 'coordenador', nome: 'Coordenador', naFrase: 'coordenadores' },
-  { chave: 'comercial', nome: 'Relacionamento e Comercial', naFrase: 'Relacionamento e Comercial' },
+  // No aviso, o nome do perfil do V2 (p. 4): o Relacionamento só entra em "quem vê" na Tela 8, que é dele.
+  { chave: 'comercial', nome: 'Relacionamento e Comercial', naFrase: 'Relacionamento' },
   { chave: 'diretoria', nome: 'Diretoria', naFrase: 'Diretoria' },
   { chave: 'superusuario', nome: 'Superusuário', naFrase: 'superusuários' },
 ];
@@ -549,16 +552,46 @@ const LINHAS: Record<ChaveTela, Linha> = {
         decisao: 21,
         foraDaTela: true,
       },
+      superusuario: { faz: 'registra' },
+    }),
+    complemento: 'O coordenador preenche o relatório mensal numa tela à parte, fora da Integra.',
+  },
+  // Tela 8 refeita no desenho (PR I): a linha da matriz do V2 (p. 4) para o objeto "Ocorrências".
+  ocorrencia: {
+    modulo: 'Semáforo',
+    titulo: 'Registro de ocorrência',
+    quem: quem({
+      spe: { faz: 've', nota: 'as ocorrências, na Ficha do município', foraDaTela: true },
+      operacional: { faz: 've', nota: 'as ocorrências, na Ficha do município', foraDaTela: true },
+      pedagogica: {
+        faz: 'registra',
+        nota: 'a gestora de referência registra, recebe o aviso e revê o tipo na Ficha (o original fica guardado); as outras veem na Ficha',
+      },
+      lider: { faz: 've', nota: 'as ocorrências, na Ficha do município', foraDaTela: true },
+      coordenador: COORDENADOR_FORA,
+      // Plano de 02/12, pergunta 3: a decisão 22 caiu. V2 p4: "Relacionamento e distribuidores", Ocorrências C e V.
       comercial: {
         faz: 'registra',
-        nota: 'registra a ocorrência com login, na Tela 8 (decisão 22 revista em 02/12); o distribuidor registra pelo Comercial',
-        decisao: 22,
-        foraDaTela: true,
+        nota: 'com login: o Relacionamento e os distribuidores registram e veem só o que registraram ("Minhas ocorrências"), sem a cor do município',
       },
+      diretoria: DIRETORIA_FORA,
       superusuario: { faz: 'registra' },
     }),
     complemento:
-      'O coordenador preenche o relatório mensal numa tela à parte, fora da Integra; o Relacionamento e o Comercial registram a ocorrência com login (Tela 8).',
+      'O Relacionamento entra com login e registra. A decisão 22 (registro por link, sem conta) caiu no plano de 02/12. A SPE, a Gerente Operacional e a Líder do NFP veem as ocorrências na Ficha do município.',
+  },
+  // "Minhas ocorrências" (X-03, sem desenho): pela navegação, só o Relacionamento tem a tela no menu.
+  ocorrencias: {
+    modulo: 'Semáforo',
+    titulo: 'Minhas ocorrências',
+    quem: quem({
+      pedagogica: { faz: 've', nota: 'a gestora de referência vê as que registrou, na zona 5 da Tela 8', foraDaTela: true },
+      coordenador: COORDENADOR_FORA,
+      comercial: { faz: 've', nota: 'só o que registrou, sem a cor do município' },
+      diretoria: DIRETORIA_FORA,
+      superusuario: SUPER_VE,
+    }),
+    complemento: 'A gestora de referência acompanha as que registrou na zona 5 da Tela 8.',
   },
   // Tela 11 (V2 10.8: "restrita à SPE e à gestora operacional"; decisão de 02/12).
   administracao: {

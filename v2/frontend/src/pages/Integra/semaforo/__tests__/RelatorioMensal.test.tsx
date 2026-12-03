@@ -303,27 +303,6 @@ describe('Semáforo — Relatório mensal e formulários', { timeout: 20000 }, (
     expect(screen.queryByLabelText('Coordenador')).not.toBeInTheDocument();
   });
 
-  test('a porta da nova ocorrência mostra só a ocorrência', async () => {
-    renderTelaSemaforo('/integra/semaforo/ocorrencia/nova');
-    expect(await screen.findByRole('region', { name: 'Nova ocorrência' })).toBeInTheDocument();
-    for (const nome of ['Relatório mensal do coordenador', 'Marcar a reunião de escuta', 'Ata da reunião de escuta', 'Devolutivas recebidas']) {
-      expect(screen.queryByRole('region', { name: nome })).not.toBeInTheDocument();
-    }
-    expect(screen.queryByText(/Momento reservado/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/queixa no momento reservado/i)).not.toBeInTheDocument();
-  });
-
-  test('a porta da nova ocorrência (Tela 8): a seção "Nova ocorrência" do desenho, sem o título que repetia o h1 e sem a planilha', async () => {
-    renderTelaSemaforo('/integra/semaforo/ocorrencia/nova');
-    expect(await screen.findByRole('heading', { level: 2, name: 'Nova ocorrência' })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: /Registrar ocorrência|Relatório mensal e formulários/ })).not.toBeInTheDocument();
-    // A decisão 22 caiu (plano de 02/12, pergunta 3): o Relacionamento registra com login.
-    expect(screen.getByText(/^Na versão real, o Relacionamento entra com login/)).toBeInTheDocument();
-    expect(document.body).not.toHaveTextContent(/por link, sem conta|fora da Integra|cor sugerida/);
-    expect(screen.queryByRole('button', { name: /Baixar planilha/ })).not.toBeInTheDocument();
-    expect(screen.queryByText(/A planilha traz/)).not.toBeInTheDocument();
-  });
-
   test('a porta da reunião de escuta (Tela 9): "Reunião de escuta", com marcar a reunião e a ata abaixo dele', async () => {
     renderTelaSemaforo('/integra/semaforo/escuta/nova');
     expect(await screen.findByRole('heading', { level: 2, name: 'Reunião de escuta' })).toBeInTheDocument();
@@ -354,19 +333,15 @@ describe('Semáforo — Relatório mensal e formulários', { timeout: 20000 }, (
     await user.click(within(form).getByRole('button', { name: 'Registrar a ata' }));
     expect(screen.getByRole('list', { name: 'Registrado nesta sessão' })).toHaveTextContent(/com queixa no momento reservado/);
 
-    for (const perfil of ['Coordenador pedagógico', 'Relacionamento e distribuidores']) {
-      await verComo(user, perfil);
-      // Cada porta começa do zero: o município escolhido na outra porta não vem junto.
-      expect(await screen.findByLabelText('Município')).toHaveValue('');
-      expect(screen.queryByText(/queixa no momento reservado/i)).not.toBeInTheDocument();
-      expect(screen.getByText('Nada registrado ainda.')).toBeInTheDocument();
-    }
-    // Na porta do Relacionamento, a queixa do momento reservado também não entra nas ocorrências sem resposta (V2 p. 4).
-    await escolher(user, sobral.id);
-    expect(within(secao('Nova ocorrência')).getByText('Nenhuma ocorrência de Sobral-CE está sem resposta.')).toBeInTheDocument();
+    await verComo(user, 'Coordenador pedagógico');
+    // Cada porta começa do zero: o município escolhido na outra porta não vem junto.
+    expect(await screen.findByLabelText('Município')).toHaveValue('');
+    expect(screen.queryByText(/queixa no momento reservado/i)).not.toBeInTheDocument();
+    expect(screen.getByText('Nada registrado ainda.')).toBeInTheDocument();
   });
 
-  test('V2 p. 4: o coordenador e o Relacionamento não veem a cor do município, nem antes nem depois de registrar', async () => {
+  // O Relacionamento registra na Tela 8, que também não mostra a cor (`Ocorrencias.test.tsx`, N42 e Z4).
+  test('V2 p. 4: o coordenador não vê a cor do município, nem antes nem depois de registrar', async () => {
     const user = userEvent.setup();
     renderTelaSemaforo('/integra/semaforo/coordenador');
     await screen.findByLabelText('Município');
@@ -378,16 +353,6 @@ describe('Semáforo — Relatório mensal e formulários', { timeout: 20000 }, (
     await user.type(within(relatorio).getByLabelText(/^Justificativa/), 'Conferido com a Secretaria.');
     await user.click(within(relatorio).getByRole('button', { name: 'Registrar relatório' }));
     expect(within(relatorio).getByRole('status')).toHaveTextContent(`Relatório de 12/2026 registrado para ${meu.nome}-${meu.uf}, coordenador ${eu.nome}.`);
-    semCor();
-
-    await verComo(user, 'Relacionamento e distribuidores');
-    await escolher(user, VERDE.id);
-    semCor();
-    const ocorrencia = secao('Nova ocorrência');
-    await user.selectOptions(within(ocorrencia).getByLabelText('Tipo'), 'reclamacao');
-    await informarHora(user, ocorrencia);
-    await user.click(within(ocorrencia).getByRole('button', { name: 'Registrar ocorrência' }));
-    expect(within(ocorrencia).getByRole('status')).toHaveTextContent(`Ocorrência registrada para ${NOME}.`);
     semCor();
   });
 

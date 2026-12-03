@@ -47,6 +47,7 @@ import type {
   RelatorioMensal,
   RespostaPesquisa,
   ResultadoCor,
+  StatusOcorrencia,
   TarefaResposta,
   ValoresIndicadores,
 } from './tipos';
@@ -63,10 +64,21 @@ export const ROTULO_INDICADOR: Record<Indicador, string> = {
 
 /** Por onde a ocorrência chegou: o mesmo nome no formulário e na ficha do município. */
 export const ROTULO_ORIGEM: Record<OrigemOcorrencia, string> = {
-  fluxo_unico: 'Relacionamento, Comercial ou distribuidor',
+  fluxo_unico: 'Relacionamento ou distribuidor',
   reuniao_escuta: 'Reunião de escuta (na conversa aberta)',
   momento_reservado: 'Momento reservado (confidencial)',
 };
+
+/** Tela 8 (V2 p10): quem trouxe a ocorrência do fluxo único, a "Origem" do formulário. */
+export const ROTULO_TRAZIDA_POR: Readonly<Record<NonNullable<Ocorrencia['trazida_por']>, string>> = {
+  relacionamento: 'Relacionamento',
+  distribuidor: 'Distribuidor',
+};
+
+/** "Relacionamento", "Distribuidor"; as de antes da Tela 8, pela origem. O mesmo nome na Tela 8, em "Minhas ocorrências" e na Ficha. */
+export function textoOrigem(o: Ocorrencia): string {
+  return o.trazida_por ? ROTULO_TRAZIDA_POR[o.trazida_por] : ROTULO_ORIGEM[o.origem];
+}
 
 export const ROTULO_COR: Record<CorIndicador, string> = {
   verde: 'Verde',
@@ -732,6 +744,15 @@ export function tempoDeResposta(ocorrencias: readonly Ocorrencia[], p: Parametro
     dentro_da_meta: dentro,
     fora_da_meta: horas.length - dentro,
   };
+}
+
+/**
+ * Tela 8 (V2 p8): aberta → encaminhada → respondida → encerrada. A resposta registrada depois (ou a ocorrência de antes
+ * da Tela 8, sem status) já conta como respondida; a encerrada fica encerrada.
+ */
+export function statusDaOcorrencia(o: Ocorrencia): StatusOcorrencia {
+  if (o.status === 'encerrada') return 'encerrada';
+  return o.respondida_em === null ? (o.status ?? 'aberta') : 'respondida';
 }
 
 // ---------------------------------------------------------------- decisão 49: pesquisa × ocorrências

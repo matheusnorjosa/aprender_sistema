@@ -165,6 +165,8 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     // Decisão 87: os cargos na Integra são Gerente Operacional e Gerente Pedagógica. "Gestão Operacional" fica só
     // como nome da gerência, no texto da decisão 19.
     expect(matriz).not.toHaveTextContent(/Gestão Operacional|Gestora pedagógica/);
+    // Plano de 02/12, pergunta 3: o distribuidor registra com login, na Tela 8 (a decisão 22 caiu).
+    expect(document.body).not.toHaveTextContent(/registra ocorrências pelo\s+Comercial/);
   });
 
   test('cada célula diz o que o papel faz por escrito: simulador (decisão 20) e coordenador fora do ICA (decisão 21)', async () => {
@@ -861,6 +863,7 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
       expect(semDesenho, tela).toHaveTextContent(tela);
     }
     expect(semDesenho).toHaveTextContent(/"sem desenho no PDF"/);
+    expect(semDesenho).toHaveTextContent(/Minhas ocorrências já está montada \(PR I\)/);
     expect(within(tema).getByRole('heading', { level: 4, name: 'Sino de alertas na barra' }).closest('article')).toHaveTextContent(
       /link direto para o município ou a tarefa/,
     );
@@ -901,6 +904,16 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     // Desde o B1, a escala é a de 1 a 4 (decisão de 02/12), e a legenda segue os parâmetros.
     expect(tela4).toHaveTextContent(/A escala é a de 1 a 4 do B1 \(verde ≥ 3,25 · amarelo ≥ 2,5\)/);
     expect(tela4).not.toHaveTextContent(/1 a 5/);
+    // PR I: a Tela 8 e o que o desenho não define (os canais, a hora, o rascunho e o resumo da D22).
+    const tela8 = within(tema).getByRole('heading', { level: 4, name: 'Tela 8: registro de ocorrência' }).closest('article')!;
+    expect(tela8).toHaveTextContent(/Telefone, WhatsApp, E-mail e Presencial/);
+    expect(tela8).toHaveTextContent(/não tira o vermelho/);
+    expect(tela8).toHaveTextContent(/rascunho automático e resumo antes de enviar/);
+    // As exceções medidas, o que fica para outro PR e a dúvida da origem quando quem registra é a gestora.
+    expect(tela8).toHaveTextContent(/A 1024 px, os 4 campos da zona 1 ficam em 2 linhas/);
+    expect(tela8).toHaveTextContent(/"Registrar ocorrência" do painel da gestora \(N21\) abre a Tela 8 com o perfil dela/);
+    expect(tela8).toHaveTextContent(/Quando a gestora registra pela Tela 8, qual é a origem\?/);
+    expect(tela8).toHaveTextContent(/encaminhada/);
   });
 
   test('Tela 5 (PR N): Municípios já chegou, os desvios do desenho e o escopo da gestora de referência', async () => {

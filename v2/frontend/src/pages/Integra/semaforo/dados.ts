@@ -545,7 +545,40 @@ const ALTERACAO_DO_COMITE = {
   justificativa: 'A ocorrência foi um pedido de material, entregue na mesma semana. A Secretaria confirmou que está tudo em dia.',
 };
 /** A reclamação de Horizonte: registrada numa segunda-feira e respondida 54 h depois (fora da meta de 48 h). */
-const RECLAMACAO_DA_HISTORIA = { registrada_em: '2026-11-30T10:15:00-03:00', respondida_em: '2026-12-02T16:15:00-03:00' };
+const RECLAMACAO_DA_HISTORIA = {
+  registrada_em: '2026-11-30T10:15:00-03:00',
+  respondida_em: '2026-12-02T16:15:00-03:00',
+  trazida_por: 'relacionamento',
+  descricao: 'Queixa sobre a aplicação do projeto: a formação começou sem o material dos professores.',
+} as const;
+/**
+ * Os dois contatos mais novos do Relacionamento, ainda sem resposta, são os selos âmbar e cinza da zona 5 da Tela 8
+ * (v3_p09, T8-07), em dois municípios diferentes, como os do desenho: a leve aberta de Candeias (06/12, a "ocorrência a
+ * tratar" do painel da gestora, PR H) e esta, encaminhada, em Aquiraz. Aquiraz fica fora das histórias e da pauta do
+ * Comitê: está no amarelo publicado, com todos os indicadores do ciclo atual em verde, e não tem outra ocorrência no ano.
+ * A leve deixa o I4 em amarelo e a cor continua amarela, pela contagem do ano (decisão 32) e pela janela de 3 meses com
+ * todas as origens (plano de 02/12, PR C); a frase da cor diz a verdade ("Amarelo: Ocorrências … em amarelo"). Num
+ * vermelho da pauta, a leve entraria na frase do vermelho e pareceria o motivo dele (Jequié e Mucambo, até a revisão de
+ * 03/12). Em Horizonte ou em Candeias, uma leve a mais daria vermelho (2 leves já são vermelho).
+ */
+const CONTATOS_SEM_RESPOSTA = [
+  {
+    municipio: 'Aquiraz-CE',
+    data: '2026-12-03',
+    registrada_em: '2026-12-03T14:20:00-03:00',
+    encaminhada_em: '2026-12-03T16:05:00-03:00',
+    status: 'encaminhada',
+    trazida_por: 'relacionamento',
+    descricao: 'Pedido de material complementar.',
+  },
+] as const;
+/** As descrições das ocorrências leves simuladas: os exemplos do desenho (v3_p03 e p09). */
+const DESCRICOES_LEVES = [
+  'Pedido de material complementar.',
+  'Ajuste de agenda da formação.',
+  'Dúvida sobre o envio dos kits.',
+  'Pediu para remarcar a formação.',
+] as const;
 
 const ALERTAS_SORTEAVEIS: readonly Indicador[] = ['media_pesquisa', 'nps', 'cronograma', 'ocorrencias', 'resposta_pesquisa'];
 /** O mês em que as formações do ano começam no município (janeiro é férias). */
@@ -711,7 +744,16 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
     for (const r of doCiclo.values()) relatorios.push({ ...r, id: relatorios.length + 1 });
   };
 
-  const registrarOcorrencia = (o: Omit<Ocorrencia, 'id'>) => ocorrencias.push({ ...o, id: ocorrencias.length + 1 });
+  // As ocorrências simuladas são do fluxo único: quem registrou foi o Relacionamento ("Minhas ocorrências" dele, X-03).
+  // Quem trouxe e a descrição saem da posição na lista, sem sorteio, para não mudar o resto dos dados da semente.
+  const registrarOcorrencia = (o: Omit<Ocorrencia, 'id'>) =>
+    ocorrencias.push({
+      trazida_por: ocorrencias.length % 2 === 0 ? 'relacionamento' : 'distribuidor',
+      descricao: DESCRICOES_LEVES[ocorrencias.length % DESCRICOES_LEVES.length]!,
+      ...o,
+      id: ocorrencias.length + 1,
+      registrada_por: 'relacionamento',
+    });
 
   // 1. As coletas de cada município, ciclo a ciclo.
   for (const m of municipios) {
@@ -818,6 +860,21 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
   tirar(respostas, (r) => r.ciclo < entradaDoMunicipio(r.municipio));
   tirar(relatorios, (r) => `${r.mes}-01` < inicioDe(entradaDoMunicipio(r.municipio)));
   tirar(reunioes, (r) => r.data < inicioDe(entradaDoMunicipio(r.municipio)));
+
+  // V2 p8: a leve mais recente já foi encerrada (a resposta fica guardada: o tempo de resposta não muda). As outras
+  // ficam respondidas, menos os dois contatos sem resposta, que entram no fim (os ids e o resto não mudam).
+  const leveMaisRecente = ocorrencias
+    .filter((o) => o.tipo === 'leve' && o.respondida_em !== null)
+    .sort((a, b) => b.registrada_em.localeCompare(a.registrada_em))[0];
+  if (leveMaisRecente) leveMaisRecente.status = 'encerrada';
+  // A leve de Maringá é o pedido de material da justificativa do Comitê (ALTERACAO_DO_COMITE), não o texto do rodízio.
+  const maringa = municipios.find((m) => `${m.nome}-${m.uf}` === ALTERACAO_DO_COMITE.municipio);
+  const leveDeMaringa = ocorrencias.find((o) => o.municipio === maringa?.id && o.tipo === 'leve');
+  if (leveDeMaringa) leveDeMaringa.descricao = 'Pedido de material complementar.';
+  for (const { municipio, ...o } of CONTATOS_SEM_RESPOSTA) {
+    const m = municipios.find((x) => `${x.nome}-${x.uf}` === municipio);
+    if (m) registrarOcorrencia({ ...o, municipio: m.id, respondida_em: null, origem: 'fluxo_unico', tipo: 'leve' });
+  }
 
   // Decisões 81 e 82: o que o sistema traz para o relatório de cada coordenador no município, no ciclo atual. Novembro é
   // o que foi entregue; dezembro segue o ritmo de novembro (sem sorteio, para não mudar o resto dos dados da semente).

@@ -150,6 +150,24 @@
   outline-offset: 2px;
 }
 
+/*
+ * Botões do antd no Semáforo (WCAG 1.4.11): o antd tira o contorno de foco do verde do tema (#7dad88, 2,56:1 no branco).
+ * O verde-escuro do sistema dá 12,75:1. Especificidade 0,4,0, contra 0,3,0 da regra do antd. Vale também para o botão
+ * de expandir a linha da tabela (`ResponsiveTable`): abaixo de 1280 px, é por ele que se chega às colunas escondidas.
+ */
+.integra .integra-semaforo .ant-btn:focus-visible,
+.integra .integra-semaforo .ant-table-row-expand-icon:focus-visible {
+  outline: 2px solid var(--as-primary-dark);
+  outline-offset: 2px;
+}
+
+/* WCAG 2.4.7: no botão do calendário (4ª parada do Tab), o Chromium tira o :focus-visible e até o :focus do campo de
+   data (o foco fica dentro dele); o :focus-within continua valendo. */
+.integra .integra-semaforo input[type='date']:focus-within {
+  outline: 2px solid var(--as-primary-dark);
+  outline-offset: 2px;
+}
+
 /* Na impressão, sem fundo, borda nem sombra: o papel fica como antes. */
 @media print {
   .integra-dff {

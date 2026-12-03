@@ -213,6 +213,24 @@ describe('Semáforo — menu de cada perfil (G2, tabela 1.2)', { timeout: 60000 
     expect(within(screen.getByRole('navigation', { name: 'Telas do Semáforo' })).getByRole('link', { name: item })).toBeInTheDocument();
   });
 
+  // A 1ª carga da página (endereço digitado, recarga, voltar) é navegação POP: o "Abrir" não pode ser desfeito por ela.
+  test.each([
+    ['comite', 4],
+    [`municipio/${FICHA}`, 4],
+    ['rede', 4],
+    ['comite', 3],
+  ] as const)('aberto direto em %s, o "Abrir" troca de perfil (%i) e não volta ao perfil da rota', async (inicio, indice) => {
+    const user = userEvent.setup();
+    abrir(`${R}/${inicio}`);
+    await screen.findByRole('heading', { level: 1 });
+    const [perfil, selo, porta, menu] = MENUS[indice]!;
+    await verComo(user, perfil);
+    expect(endereco()).toBe(`${R}/${porta}`);
+    await screen.findByRole('heading', { level: 1 });
+    conferirMenu(menu, menu.find(([, r]) => r === porta)![0]);
+    expect(screen.getByText(selo, { selector: '.sem-selo span' })).toBeInTheDocument();
+  });
+
   test('o "voltar" do navegador recalcula o perfil quando o de agora não tem a tela', async () => {
     const user = userEvent.setup();
     abrir(`${R}/comite`);

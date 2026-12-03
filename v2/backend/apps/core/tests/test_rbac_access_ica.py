@@ -147,6 +147,28 @@ def test_spe_com_gerencia_inativa_nao_abre():
     assert _poder(pessoa) == (False, False, False)
 
 
+@pytest.mark.parametrize("papel_spe", ["FORMADOR", "COORDENADOR"])
+def test_diretoria_com_vinculo_fraco_na_spe_nao_vira_spe(papel_spe):
+    """`access_integra` vem da Diretoria; o vínculo na SPE sem pacote (`papel__in`) não faz dela a SPE."""
+    pessoa = _com_vinculo("DIRETORIA", "EQUIPE", Gerencia.Perfil.DIRETORIA)
+    EquipeGerencia.objects.create(
+        usuario=pessoa, gerencia=_gerencia("SPE", Gerencia.Perfil.SPE), papel=papel_spe, ativo=True
+    )
+    cache.clear()
+    assert _poder(pessoa) == (True, False, False)
+
+
+def test_diretoria_com_vinculo_em_spe_inativa_nao_vira_spe():
+    """`access_integra` vem da Diretoria; o vínculo numa SPE inativa (`gerencia__ativo`) não faz dela a SPE."""
+    pessoa = _com_vinculo("DIRETORIA", "EQUIPE", Gerencia.Perfil.DIRETORIA)
+    EquipeGerencia.objects.create(
+        usuario=pessoa, gerencia=_gerencia("SPE", Gerencia.Perfil.SPE), papel="EQUIPE", ativo=True
+    )
+    Gerencia.objects.filter(nome="SPE").update(ativo=False)
+    cache.clear()
+    assert _poder(pessoa) == (True, False, False)
+
+
 def test_gerente_da_superintendencia_com_vinculo_encerrado_nao_abre():
     ontem = timezone.localdate() - timedelta(days=1)
     pessoa = _com_vinculo(GERENCIA_APROVADORA_NOME, "GERENTE", valid_from=ontem - timedelta(days=30), valid_to=ontem)

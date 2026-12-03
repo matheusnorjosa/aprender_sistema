@@ -7,7 +7,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { IntegraDemoProvider, useIntegraDemo } from '../../dados/IntegraDemoContext';
 import { gerarDadosSimulados } from '../../dados/gerador';
-import { definirMunicipiosInativos } from '../../dados/municipiosInativos';
+import { definirMunicipiosInativos, marcarInativos } from '../../dados/municipiosInativos';
 import { calcularEquipe } from '../calculo';
 import * as exportar from '../exportar';
 import Historico from '../Historico';
@@ -179,5 +179,20 @@ describe('ICA — Histórico semestral', { timeout: 20000 }, () => {
     expect(within(jatai).getByRole('img', { name: 'Município Inativo' })).toBeInTheDocument();
     const uirauna = within(lista).getByText(/Uiraúna-PB/).closest('li') as HTMLElement;
     expect(within(uirauna).queryByRole('img', { name: 'Município Inativo' })).not.toBeInTheDocument();
+  });
+
+  test('o semestre atual segue a marca do cadastro, com o mesmo ICA da Ficha e do Painel (03/12)', async () => {
+    definirMunicipiosInativos([{ id: 9, nome: 'Milagres', uf: 'CE' }]);
+    const atual = SEMESTRES.at(-1)!;
+    const marcada = marcarInativos(atual.base, (nome, uf) => nome === 'Milagres' && uf === 'CE');
+    const esperado = calcularEquipe(marcada, atual.versao.pesos).coordenadores.find((r) => r.coordenador.id === 114)!.conta;
+    renderizar();
+    const tabela = await screen.findByRole('table', { name: /ICA por coordenador/i });
+    const cabecalhos = within(tabela).getAllByRole('columnheader').map((h) => h.textContent);
+    const coluna = cabecalhos.indexOf(atual.semestre);
+    expect(coluna).toBeGreaterThan(0);
+    const valdir = within(tabela).getByRole('link', { name: 'Valdir Maciel' }).closest('tr') as HTMLElement;
+    expect(within(valdir).getAllByRole('cell')[coluna]).toHaveTextContent(`${esperado.icaExibido} · `);
+    expect(screen.queryByText(/Agora \(nesta demonstração\)/)).not.toBeInTheDocument();
   });
 });

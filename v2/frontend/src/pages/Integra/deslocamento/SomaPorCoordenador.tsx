@@ -86,7 +86,7 @@ const COLUNAS: ColunaResponsiva<SomaDoCoordenador>[] = [
     title: 'Observações',
     key: 'observacoes',
     className: 'break-words',
-    responsive: VISIVEL_A_PARTIR.lg,
+    responsive: VISIVEL_A_PARTIR.md,
     render: (_v, s) => {
       const lista = observacoes(s);
       return lista.length === 0 && s.inativos.length === 0 ? '—' : (

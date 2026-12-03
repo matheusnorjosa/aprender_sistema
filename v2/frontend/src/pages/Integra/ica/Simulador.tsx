@@ -330,12 +330,13 @@ export default function Simulador(): JSX.Element {
                 {disponiveis.map((l) => {
                   const nome = `${l.municipio.nome}-${l.municipio.uf}`;
                   return (
-                    <li key={l.municipio.id} className="flex flex-wrap items-center">
+                    <li key={l.municipio.id} className="flex flex-wrap items-center gap-x-1">
                       <label className="flex items-center gap-2">
                         <input
                           type="checkbox"
                           className="h-4 w-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-dark"
                           checked={marcados.includes(l.municipio.id)}
+                          aria-describedby={l.ativo ? undefined : `inativo-${l.municipio.id}`}
                           onChange={(e) =>
                             setMarcados((atuais) =>
                               e.target.checked ? [...atuais, l.municipio.id] : atuais.filter((x) => x !== l.municipio.id),
@@ -343,9 +344,13 @@ export default function Simulador(): JSX.Element {
                           }
                         />
                         {nome}
-                        {!l.ativo && <span className="text-sm text-[#595959]">(inativo: não conta no ICA)</span>}
                       </label>
                       <MarcaMunicipioInativo nome={l.municipio.nome} uf={l.municipio.uf} />
+                      {!l.ativo && (
+                        <span id={`inativo-${l.municipio.id}`} className="text-sm text-[#595959]">
+                          (inativo: não conta no ICA)
+                        </span>
+                      )}
                     </li>
                   );
                 })}

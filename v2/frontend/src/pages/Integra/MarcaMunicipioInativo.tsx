@@ -8,16 +8,25 @@
  *
  * Na impressão, sai "(inativo)" escrito ao lado, porque o papel não mostra o aviso.
  */
-import { useState, type JSX } from 'react';
+import { useEffect, useState, type JSX } from 'react';
 import { Tooltip } from 'antd';
 
 import { useMunicipiosInativos } from './dados/municipiosInativos';
 
-export const TEXTO_INATIVO = 'Município Inativo';
+const TEXTO_INATIVO = 'Município Inativo';
 
 export default function MarcaMunicipioInativo({ nome, uf }: { nome: string; uf: string }): JSX.Element | null {
   const { ehInativo } = useMunicipiosInativos();
   const [aberto, setAberto] = useState(false);
+  // Esc fecha o aviso aberto pelo mouse também, sem foco no ⚠️ (WCAG 1.4.13); o antd não fecha sozinho.
+  useEffect(() => {
+    if (!aberto) return;
+    const fechar = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') setAberto(false);
+    };
+    document.addEventListener('keydown', fechar);
+    return () => document.removeEventListener('keydown', fechar);
+  }, [aberto]);
   if (!ehInativo(nome, uf)) return null;
   return (
     <>
@@ -26,9 +35,6 @@ export default function MarcaMunicipioInativo({ nome, uf }: { nome: string; uf: 
           role="img"
           aria-label={TEXTO_INATIVO}
           tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') setAberto(false);
-          }}
           className="ml-1 cursor-help rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-dark"
         >
           ⚠️

@@ -5,8 +5,8 @@
  * propor → aprovar → aplicar, e os alertas são recalculados. Recarregar a página volta ao original.
  * Nada é gravado no banco.
  *
- * O status de cada município da carteira de agora vem da marca do cadastro real (`municipiosInativos.ts`): o inativo
- * fica na carteira e não pesa. Os semestres anteriores ficam como foram calculados.
+ * O status de cada município da carteira de agora (e do semestre atual no histórico) vem da marca do cadastro real
+ * (`municipiosInativos.ts`): o inativo fica na carteira e não pesa. Os semestres anteriores ficam como foram calculados.
  */
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useMemo, useReducer, useRef, type JSX, type ReactNode } from 'react';
@@ -193,15 +193,17 @@ export function IntegraDemoProvider({ children, dados }: IntegraDemoProviderProp
     () =>
       estado.dados.historico.map((h) => {
         const versao = versaoPorId(estado.dados.versoes_pesos, h.versao_pesos);
+        // O semestre atual segue a marca do cadastro, como o ICA de agora; os passados ficam como foram calculados.
+        const b = h.semestre === estado.dados.semestre_atual ? marcarInativos(h.base, ehInativo) : h.base;
         return {
           semestre: h.semestre,
           calculado_em: h.calculado_em,
           versao,
           refeitoNoPrototipo: versao.criada_em.slice(0, 10) > h.calculado_em,
-          resultado: calcularEquipe(h.base, versao.pesos),
+          resultado: calcularEquipe(b, versao.pesos),
         };
       }),
-    [estado.dados],
+    [estado.dados, ehInativo],
   );
 
   const mudouNaSessao = estado.base !== estado.dados.base || estado.versaoVigenteId !== estado.dados.versao_vigente;

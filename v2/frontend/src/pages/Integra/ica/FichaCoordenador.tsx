@@ -138,7 +138,12 @@ export default function FichaCoordenador(): JSX.Element {
         <>
           {l.municipio.nome}-{l.municipio.uf}
           <MarcaMunicipioInativo nome={l.municipio.nome} uf={l.municipio.uf} />
-          {!l.ativo && <span className="ml-2 inline-block rounded bg-[#F0F0F0] px-1.5 text-xs font-semibold text-[#3D3D3D]">Inativo</span>}
+          {/* O ⚠️ já diz "Município Inativo" ao leitor de tela e "(inativo)" no papel: a etiqueta é só para a vista. */}
+          {!l.ativo && (
+            <span aria-hidden="true" className="ml-2 inline-block rounded bg-[#F0F0F0] px-1.5 text-xs font-semibold text-[#3D3D3D] print:hidden">
+              Inativo
+            </span>
+          )}
         </>
       ),
     },

@@ -43,10 +43,9 @@ describe('useMunicipiosInativos', () => {
     );
     const primeira = renderHook(() => useMunicipiosInativos());
     const segunda = renderHook(() => useMunicipiosInativos());
-    expect(primeira.result.current.carregado).toBe(false);
+    expect(primeira.result.current.ehInativo('Itagi', 'BA')).toBe(false);
 
-    await waitFor(() => expect(primeira.result.current.carregado).toBe(true));
-    expect(primeira.result.current.ehInativo('ITAGI', 'ba')).toBe(true);
+    await waitFor(() => expect(primeira.result.current.ehInativo('ITAGI', 'ba')).toBe(true));
     expect(segunda.result.current.ehInativo('Itagi', 'BA')).toBe(true);
     expect(primeira.result.current.ehInativo('Fortaleza', 'CE')).toBe(false);
 
@@ -61,7 +60,6 @@ describe('useMunicipiosInativos', () => {
     const { result } = renderHook(() => useMunicipiosInativos());
 
     await waitFor(() => expect(log).toHaveBeenCalled());
-    expect(result.current.carregado).toBe(false);
     expect(result.current.ehInativo('Itagi', 'BA')).toBe(false);
   });
 

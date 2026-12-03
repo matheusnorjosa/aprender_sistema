@@ -70,6 +70,9 @@ describe('Ficha do coordenador', { timeout: 20000 }, () => {
     await abrir('/integra/ica/coordenador/107');
     const capivari = linhasDaTabela('Carteira').find((l) => l.textContent?.includes('Capivari-SP')) as HTMLElement;
     expect(within(capivari).getByText('Inativo')).toBeInTheDocument();
+    // Sem repetir: no papel fica só o "(inativo)" do ⚠️, e o leitor de tela ouve só "Município Inativo".
+    expect(within(capivari).getByText('Inativo')).toHaveClass('print:hidden');
+    expect(within(capivari).getByText('Inativo')).toHaveAttribute('aria-hidden', 'true');
     expect(within(capivari).getByRole('img', { name: 'Município Inativo' })).toBeInTheDocument();
     expect(within(capivari).queryByText('Suspenso')).not.toBeInTheDocument();
     const ativo = linhasDaTabela('Carteira').find((l) => !l.textContent?.includes('Capivari-SP')) as HTMLElement;

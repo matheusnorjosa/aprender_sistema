@@ -6,7 +6,7 @@ import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
 import { formatFortaleza } from '../../../../utils/datetime';
-import { PESOS_REVISADOS } from '../../ica/calculo';
+import { PESOS_REVISADOS, type ResultadoEquipe } from '../../ica/calculo';
 import { PESOS_DE_TESTE } from '../../ica/__tests__/pesosDeTeste';
 import { IntegraDemoProvider, estadoInicial, reducerIntegraDemo, useIntegraDemo } from '../IntegraDemoContext';
 import { gerarDadosSimulados } from '../gerador';
@@ -339,5 +339,20 @@ describe('reducerIntegraDemo', () => {
 
     act(() => definirMunicipiosInativos([]));
     expect(linha('Milagres')?.ativo).toBe(true);
+  });
+
+  it('o semestre atual do histórico segue a mesma marca do cadastro que o ICA de agora', () => {
+    act(() => definirMunicipiosInativos([{ id: 9, nome: 'Milagres', uf: 'CE' }]));
+    const { result } = renderHook(() => useIntegraDemo(), { wrapper });
+    const atual = result.current.historico.at(-1);
+    expect(atual?.semestre).toBe(dados.semestre_atual);
+    const ica = (r: ResultadoEquipe | undefined, id: number) => r?.coordenadores.find((c) => c.coordenador.id === id)?.conta.icaExato;
+    expect(ica(atual?.resultado, 114)).toBe(ica(result.current.resultado, 114));
+    const carteira = atual?.resultado.coordenadores.flatMap((r) => r.carteira);
+    expect(carteira?.find((l) => l.municipio.nome === 'Itagi')?.ativo).toBe(true);
+    expect(carteira?.find((l) => l.municipio.nome === 'Milagres')?.ativo).toBe(false);
+    // Os semestres passados ficam como foram calculados.
+    const anterior = result.current.historico[1]?.resultado.coordenadores.flatMap((r) => r.carteira);
+    expect(anterior?.find((l) => l.municipio.nome === 'Milagres')?.ativo).toBe(true);
   });
 });

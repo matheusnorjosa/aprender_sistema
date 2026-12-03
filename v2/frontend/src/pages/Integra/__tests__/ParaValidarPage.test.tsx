@@ -67,7 +67,9 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
   test('revisão: sem municípios fora dos estratos, alerta de Sobrecarga a cada recálculo e acesso de hoje e da versão real', async () => {
     renderizar();
     const semMunicipios = await item(/sem municípios entra na conta de .Capacidade disponível/i);
-    expect(semMunicipios).toHaveTextContent(/5 com capacidade disponível e 1 sem municípios/);
+    // 03/12: sem número que dependa do cadastro de municípios (com 0 inativos, o Painel mostra 6 com capacidade disponível).
+    expect(semMunicipios).toHaveTextContent(/cartão próprio no Painel \(nos dados simulados, 1 dos 17\)/);
+    expect(semMunicipios).not.toHaveTextContent(/5 com capacidade disponível/);
     expect(within(semMunicipios).getByText(/Como o protótipo resolveu/)).toBeInTheDocument();
     const alerta = await item(/alerta de Sobrecarga: só quem entra/i);
     // Decisão 69: era "compara com o semestre anterior"; agora o alerta sai a cada recálculo.
@@ -160,6 +162,12 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(cartao).toHaveTextContent(/fica na carteira e não pesa/);
     expect(cartao).toHaveTextContent(/Para mostrar na reunião/);
     expect(cartao).toHaveTextContent(/some das listas de escolha/);
+    // A demonstração mexe no cadastro de produção: só com o OK do dono, município combinado antes e desfeito logo depois.
+    expect(cartao).toHaveTextContent(/cadastro de produção/);
+    expect(cartao).toHaveTextContent(/só com o OK do dono na hora/);
+    expect(cartao).toHaveTextContent(/Código IBGE preenchido/);
+    expect(cartao).toHaveTextContent(/conferir que voltou/);
+    expect(cartao).toHaveTextContent(/indicadores da Líder e a lista de municípios do Semáforo/);
   });
 
   test('texto para gestor: nenhum nome de tabela ou de campo do código', async () => {

@@ -8,7 +8,8 @@
  *
  * Casa com os municípios da Integra pelo nome e pela UF, sem acento, sem diferença de maiúscula e de espaço. O que
  * não casa é ativo (ex.: "Amigos do Bem (Mauriti)", que não é linha do cadastro). Se a leitura falhar, todos ficam
- * ativos e o erro vai para o log; a próxima tela que montar tenta de novo.
+ * ativos e o erro vai para o log; a próxima tela que montar tenta de novo. Até a lista chegar, todos contam como ativos:
+ * a primeira pintura do ICA sai sem a marca e é refeita em seguida.
  *
  * Como usar (ICA e Deslocamento hoje; Semáforo, DFF e Tríade depois):
  * - ao lado do nome do município: `<MarcaMunicipioInativo nome={m.nome} uf={m.uf} />` (`../MarcaMunicipioInativo`);
@@ -30,7 +31,7 @@ export interface MunicipioInativo {
   uf: string;
 }
 
-export const URL_MUNICIPIOS_INATIVOS = '/integra/municipios-inativos/';
+const URL_MUNICIPIOS_INATIVOS = '/integra/municipios-inativos/';
 
 /** Nome e UF normalizados: sem acento, minúsculas, um espaço entre as palavras. */
 export function chaveDoMunicipio(nome: string, uf: string): string {
@@ -39,24 +40,22 @@ export function chaveDoMunicipio(nome: string, uf: string): string {
 }
 
 export interface MarcaDeInativos {
-  /** A lista do cadastro já chegou. */
-  carregado: boolean;
   ehInativo: (nome: string, uf: string) => boolean;
 }
 
-function criarMarca(carregado: boolean, lista: readonly MunicipioInativo[]): MarcaDeInativos {
+function criarMarca(lista: readonly MunicipioInativo[]): MarcaDeInativos {
   const chaves = new Set(lista.map((m) => chaveDoMunicipio(m.nome, m.uf)));
-  return { carregado, ehInativo: (nome, uf) => chaves.has(chaveDoMunicipio(nome, uf)) };
+  return { ehInativo: (nome, uf) => chaves.has(chaveDoMunicipio(nome, uf)) };
 }
 
-const VAZIA = criarMarca(false, []);
+const VAZIA = criarMarca([]);
 let marca: MarcaDeInativos = VAZIA;
 let pedido: Promise<void> | null = null;
 const ouvintes = new Set<() => void>();
 
 /** Guarda a lista e avisa as telas abertas. A leitura da API usa; os testes também. */
 export function definirMunicipiosInativos(lista: readonly MunicipioInativo[]): void {
-  marca = criarMarca(true, lista);
+  marca = criarMarca(lista);
   ouvintes.forEach((avisar) => avisar());
 }
 
@@ -68,7 +67,7 @@ export function esquecerMunicipiosInativos(): void {
 }
 
 function carregar(): void {
-  if (marca.carregado || pedido) return;
+  if (marca !== VAZIA || pedido) return;
   pedido = fetchAPI<MunicipioInativo[]>(URL_MUNICIPIOS_INATIVOS).then(definirMunicipiosInativos, (erro: unknown) => {
     logger.error('Integra: não deu para ler os municípios inativos do cadastro; todos ficam ativos.', erro);
     pedido = null;

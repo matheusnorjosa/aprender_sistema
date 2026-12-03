@@ -6,6 +6,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { IntegraDemoProvider } from '../../dados/IntegraDemoContext';
 import { gerarDadosSimulados } from '../../dados/gerador';
+import { definirMunicipiosInativos } from '../../dados/municipiosInativos';
 import { calcularEquipe, gerarAlertas, PESOS_REVISADOS } from '../calculo';
 import AlertasIca from '../AlertasIca';
 import * as exportar from '../exportar';
@@ -89,6 +90,13 @@ describe('ICA — Alertas', { timeout: 20000 }, () => {
     expect(cartao).toHaveTextContent('Aberto: sai quando o projeto tiver um coordenador definido.');
     expect(within(screen.getByLabelText('Mostrar')).getByRole('option', { name: /^Projeto sem coordenador \(\d+\)$/ })).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/contrato/i);
+  });
+
+  test('município inativo no cadastro não entra no "Projeto sem coordenador": os Alertas não mostram nome de inativo (03/12)', async () => {
+    definirMunicipiosInativos([{ id: 1, nome: 'Itaquiraí', uf: 'MS' }]);
+    renderizar();
+    await screen.findByRole('heading', { level: 1 });
+    expect(screen.queryByText(/Itaquiraí-MS/)).not.toBeInTheDocument();
   });
 
   test('no papel, uma linha diz o que a lista filtrada mostra', async () => {

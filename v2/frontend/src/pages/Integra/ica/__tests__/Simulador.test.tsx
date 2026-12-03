@@ -247,10 +247,13 @@ describe('Simulador de remanejamento', { timeout: 20000 }, () => {
     renderTelaIca('/integra/ica/simulador');
     await screen.findByRole('heading', { level: 1, name: 'Simulador de remanejamento' });
     await user.selectOptions(screen.getByLabelText('Coordenador de origem'), '107');
-    const caixa = screen.getByRole('checkbox', { name: /^Capivari-SP\s*\(inativo: não conta no ICA\)$/ });
+    // O ⚠️ fica logo depois do nome; a regra do inativo vem depois dele e é a descrição da caixa.
+    const caixa = screen.getByRole('checkbox', { name: /^Capivari-SP$/ });
+    expect(caixa).toHaveAccessibleDescription('(inativo: não conta no ICA)');
     const item = caixa.closest('li') as HTMLElement;
     const marca = within(item).getByRole('img', { name: 'Município Inativo' });
     expect(caixa.closest('label')).not.toContainElement(marca);
+    expect(item.textContent).toMatch(/^Capivari-SP⚠️/);
     await user.click(marca);
     expect(caixa).not.toBeChecked();
   });

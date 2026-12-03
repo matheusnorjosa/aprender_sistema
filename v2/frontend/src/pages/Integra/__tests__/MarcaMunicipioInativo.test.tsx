@@ -38,4 +38,15 @@ describe('MarcaMunicipioInativo', () => {
     await user.hover(screen.getByRole('img', { name: 'Município Inativo' }));
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Município Inativo');
   });
+
+  test('aberto só pelo mouse, sem foco no ⚠️: Esc também fecha (WCAG 1.4.13)', async () => {
+    const user = userEvent.setup();
+    render(<MarcaMunicipioInativo nome="Itagi" uf="BA" />);
+    const marca = screen.getByRole('img', { name: 'Município Inativo' });
+    await user.hover(marca);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Município Inativo');
+    expect(marca).not.toHaveFocus();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
+  });
 });

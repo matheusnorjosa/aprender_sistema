@@ -16,6 +16,7 @@ import type {
 } from '../tipos';
 import {
   INDICADORES,
+  JANELA_DAS_OCORRENCIAS,
   LIMITES,
   RESPOSTA_POR_COR,
   ROTULO_INDICADOR,
@@ -290,6 +291,15 @@ describe('Seção 3: os 5 indicadores', () => {
         expect(ocorrenciasForaDaContagem(lista, relatorios, '2026-11-24').map((o) => o.data)).toEqual(['2026-02-10']);
         // Sem formação no ano até a data: todas as do ano ficam de fora, nenhuma conta.
         expect(ocorrenciasForaDaContagem([ocorrencia('2026-01-15', 'reclamacao')], relatorios, '2026-02-27')).toHaveLength(1);
+      });
+
+      it('JANELA_DAS_OCORRENCIAS (Tela 11) é o nome desta conta: o ano, desde a 1ª formação, e não 12 meses corridos', () => {
+        // A Tela 11 escreve este valor. A janela de 3 meses (I4, PR C) muda a conta e quebra aqui: o valor muda junto.
+        expect(JANELA_DAS_OCORRENCIAS).toEqual({ meses: 12, nome: 'no ano' });
+        // Dentro de 12 meses corridos de 07/12/2026, mas do ano anterior: fora.
+        expect(ocorrenciasDoAno([ocorrencia('2025-12-15')], relatorios, '2026-12-07')).toEqual([]);
+        // Do ano e depois da 1ª formação (março), 9 meses antes: conta.
+        expect(ocorrenciasDoAno([ocorrencia('2026-03-02')], relatorios, '2026-12-07').map((o) => o.data)).toEqual(['2026-03-02']);
       });
 
       it('decisão 57: zerar a contagem não apaga nada (a lista de entrada fica igual)', () => {

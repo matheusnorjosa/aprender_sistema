@@ -242,8 +242,9 @@ export function inicioDasFormacoesNoAno(relatorios: readonly RelatorioMensal[], 
 }
 
 /**
- * A janela de `ocorrenciasDoAno`, como a Tela 11 a escreve: o ano (12 meses, que zeram em janeiro). A janela de 3 meses
- * do I4 muda a conta e este valor juntos ("no trimestre").
+ * Só o rótulo da janela de `ocorrenciasDoAno` na Tela 11 (Z2 e Z4): a conta não lê este valor. Hoje é o ano (decisão
+ * 32): desde a 1ª formação, zerando em janeiro, e não 12 meses corridos. O PR C (janela de 3 meses do I4) troca este
+ * valor e `ocorrenciasDoAno` juntos ({ meses: 3, nome: 'no trimestre' }); `regras.test.ts` quebra se só a conta mudar.
  */
 export const JANELA_DAS_OCORRENCIAS = { meses: 12, nome: 'no ano' } as const;
 

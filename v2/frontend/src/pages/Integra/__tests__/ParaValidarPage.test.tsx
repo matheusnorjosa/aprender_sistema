@@ -514,16 +514,25 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(await item(/^A volta ao verde depois de um alerta$/)).toHaveTextContent(/um vermelho, ou três amarelos, vale na hora/);
   });
 
-  test('Tela 11: cada corte e cada escolha da tela vira pergunta para o dono (seção 6 da especificação)', async () => {
+  test('Tela 11: cada corte e cada escolha da tela vira pergunta para o dono, uma por cartão (seção 6 da especificação)', async () => {
     renderizar();
-    const tela11 = await item(/^Tela 11: o que a conta ainda não usa$/);
-    // Feriados e mensagens estão no plano como parâmetros; a demonstração os deixa só de consulta.
-    expect(tela11).toHaveTextContent(/Feriados e modelos de mensagem: editáveis já na demonstração .* ou só consulta até a versão real\?/);
-    // Salvar um parâmetro não muda a cor em vigor: o Comitê decide.
-    expect(tela11).toHaveTextContent(/muda a cor em vigor na hora, como faz um dado novo, ou espera o Comitê, como a tela faz hoje\?/);
-    // D13: a contagem do vermelho sai da coluna Contagem para os 4 campos caberem numa linha.
-    expect(tela11).toHaveTextContent(/A contagem do vermelho logo depois dos 4 campos, para eles caberem numa linha \(D13\), pode ficar\?/);
-    expect(tela11).not.toHaveTextContent(/ficam numa linha nas telas largas/);
+    // Um cartão por decisão: cada um guarda o seu "decidido".
+    const perguntas: readonly [RegExp, RegExp][] = [
+      [/^Tela 11: dias corridos ou úteis nos prazos do vermelho e da pesquisa$/, /dias corridos, como no desenho, ou dias úteis com feriado.*a tela pode mostrar "2 dias" e "dias úteis"/],
+      // D13: a contagem do vermelho sai da coluna Contagem para os 4 campos caberem numa linha.
+      [/^Tela 11: a contagem do vermelho depois dos 4 campos \(D13\)$/, /A contagem do vermelho logo depois dos 4 campos, para eles caberem numa linha \(D13\), pode ficar\?/],
+      // Feriados e mensagens estão no plano como parâmetros; a demonstração os deixa só de consulta.
+      [/^Tela 11: feriados e mensagens editáveis já na demonstração\?$/, /Feriados e modelos de mensagem: editáveis já na demonstração .* ou só consulta até a versão real\?/],
+      // Salvar um parâmetro não muda a cor em vigor: o Comitê decide.
+      [/^Tela 11: parâmetro novo muda a cor em vigor na hora\?$/, /muda a cor em vigor na hora, como faz um dado novo, ou espera o Comitê, como a tela faz hoje\?/],
+    ];
+    for (const [titulo, pergunta] of perguntas) {
+      const cartao = await item(titulo);
+      expect(cartao).toHaveTextContent(pergunta);
+      // A pergunta de um cartão não volta em outro.
+      for (const [outro, outraPergunta] of perguntas) if (outro !== titulo) expect(cartao).not.toHaveTextContent(outraPergunta);
+    }
+    expect(screen.queryByRole('heading', { name: /^Tela 11: o que a conta ainda não usa$/ })).toBeNull();
   });
 
   test('decisão 57: corrigir o relatório mensal guarda a versão anterior, e a pauta diz isso', async () => {

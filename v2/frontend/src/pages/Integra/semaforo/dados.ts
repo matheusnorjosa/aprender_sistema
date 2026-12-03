@@ -290,25 +290,25 @@ export function valoresPorProjeto(
   const anterior = cicloAnterior(ciclo);
   // Rodada 4: o projeto só conta a partir do ciclo em que começou (`desde`).
   const projetos = (coletas.municipios.find((m) => m.id === municipio)?.projetos ?? []).filter(
-    (p) => p.desde === undefined || ciclo >= p.desde,
+    (projeto) => projeto.desde === undefined || ciclo >= projeto.desde,
   );
-  return projetos.map((p) => {
+  return projetos.map((projeto) => {
     const respostas = coletas.respostas.filter(
-      (r) => r.municipio === municipio && r.projeto === p.id && r.ciclo === ciclo && r.respondida_em <= dataReferencia,
+      (r) => r.municipio === municipio && r.projeto === projeto.id && r.ciclo === ciclo && r.respondida_em <= dataReferencia,
     );
     return {
-      projeto: p.id,
+      projeto: projeto.id,
       media_pesquisa: mediaDaPesquisa(respostas),
       nps: mediaNps(respostas),
       cronograma: percentualCronograma(
-        coletas.relatorios.filter((r) => r.municipio === municipio && r.projeto === p.id && meses.includes(r.mes)),
+        coletas.relatorios.filter((r) => r.municipio === municipio && r.projeto === projeto.id && meses.includes(r.mes)),
       ),
       resposta_pesquisa: {
         ciclo_atual: respondeuNoPrazo(respostas, dataReferencia > prazo_pesquisa),
         // Antes do primeiro ciclo dos dados, ou do projeto, não se sabe (não é "não respondeu").
-        ciclo_anterior: coletas.ciclos.includes(anterior) && (p.desde === undefined || anterior >= p.desde)
+        ciclo_anterior: coletas.ciclos.includes(anterior) && (projeto.desde === undefined || anterior >= projeto.desde)
           ? respondeuNoPrazo(
-              coletas.respostas.filter((r) => r.municipio === municipio && r.projeto === p.id && r.ciclo === anterior),
+              coletas.respostas.filter((r) => r.municipio === municipio && r.projeto === projeto.id && r.ciclo === anterior),
               true,
             )
           : null,

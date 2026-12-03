@@ -45,6 +45,8 @@ const idDoErro = (campo: IdCampo): string => `adm-${campo}-erro`;
 /** As tabelas do desenho; abaixo de 768 px, uma linha por cartão. */
 const TABELA = 'w-full border-collapse text-left text-sm max-md:block';
 const CABECA = 'max-md:hidden';
+/** O fio de 2 px sob o cabeçalho, na cor da borda (V3 p. 12 e p. 4). */
+const LINHA_DO_CABECALHO = 'border-0 border-b-2 border-solid';
 const CORPO = 'max-md:block';
 const LINHA = 'border-0 border-b border-solid align-top max-md:block max-md:py-3';
 const CELULA = 'px-2 py-2.5 max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-2 max-md:px-0 max-md:py-1';
@@ -93,6 +95,9 @@ function ErroDoCampo({ campo, erro, className = '' }: { campo: IdCampo; erro: st
   );
 }
 
+/** No celular, a letra de 16 px: com menos, o Safari do iPhone dá zoom na página ao tocar no campo. */
+const LETRA_NO_CELULAR = 'max-md:text-base';
+
 /** Campo de número do desenho (o valor com vírgula), com o erro embaixo dele e a borda vermelha (WCAG 3.3.1). */
 function CampoNumero({ campo, rotulo, rascunho, erros, aoMudar, depois, colado, largura = '!w-20', erroFora }: CampoProps): JSX.Element {
   const erro = erros[campo];
@@ -109,7 +114,7 @@ function CampoNumero({ campo, rotulo, rascunho, erros, aoMudar, depois, colado, 
             aria-label={rotulo}
             aria-invalid={erro ? true : undefined}
             aria-describedby={erro ? idDoErro(campo) : undefined}
-            className={`${CLASSE_CAMPO} min-h-10 ${largura} tabular-nums`}
+            className={`${CLASSE_CAMPO} min-h-10 ${largura} tabular-nums ${LETRA_NO_CELULAR}`}
             // Todo campo errado com a borda vermelha, não só o que recebe o foco (7,2:1 no branco).
             style={erro ? { borderColor: tons.vermelho.texto, borderWidth: 2 } : undefined}
             value={valor}
@@ -120,7 +125,7 @@ function CampoNumero({ campo, rotulo, rascunho, erros, aoMudar, depois, colado, 
           {colado && valor !== '' && (
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-[calc(0.5rem+1px)] text-sm tabular-nums text-[#1f1f1f]"
+              className={`pointer-events-none absolute inset-y-0 left-0 flex items-center pl-[calc(0.5rem+1px)] text-sm tabular-nums text-[#1f1f1f] ${LETRA_NO_CELULAR}`}
             >
               <span className="invisible whitespace-pre">{valor}</span>
               {colado}
@@ -165,7 +170,7 @@ function FaixasDeCor({ parametros, ...campos }: PropsDosCampos & { parametros: P
     <CartaoZona numero={2} titulo="Faixas de cor dos indicadores">
       <table className={TABELA}>
         <thead className={CABECA}>
-          <tr>
+          <tr className={LINHA_DO_CABECALHO} style={{ borderColor: borda }}>
             <th scope="col" className="w-[34%] px-2 py-2">
               Indicador
             </th>
@@ -240,7 +245,9 @@ const UNIDADE_CURTA = { dias_uteis: 'dias', meses: 'meses' } as const;
 /**
  * Z3 (T11-04 e T11-05): os 6 prazos; o do vermelho em 4 campos, cada um com a sua unidade, na mesma linha (D13). Os 4
  * não cabiam só na coluna do Valor (o "30 dias" descia sozinho até ~1500 px): nessa linha, a célula do Valor e a da
- * Contagem são uma só, com a contagem logo depois dos campos. Assim cabem numa linha a partir de 992 px.
+ * Contagem são uma só, com a contagem logo depois dos campos. Assim cabem numa linha a partir de 768 px (o cartão do
+ * celular, abaixo disso, põe 2 + 2). Os erros dos 4 vão numa linha própria, embaixo deles: dentro da caixa de cada
+ * campo, alargavam a linha (a página rolava na horizontal a 360 px) e tiravam os campos da mesma linha.
  */
 function Prazos({ parametros, ...campos }: PropsDosCampos & { parametros: Parametros }): JSX.Element {
   const tipos = parametros.prazos_tarefas;
@@ -273,26 +280,40 @@ function Prazos({ parametros, ...campos }: PropsDosCampos & { parametros: Parame
     {
       nome: 'Vermelho: contato · reunião · plano · devolutiva',
       valor: (
-        // No cartão do celular, dois campos por linha (2 + 2, nunca 3 + 1), e a contagem embaixo.
-        <span className="flex flex-wrap items-start gap-x-2 gap-y-2 max-md:grid max-md:grid-cols-[repeat(2,max-content)]">
-          {VERMELHO.map(([campo, chave, nome]) => (
-            <span key={campo}>
-              <CampoNumero
-                campo={campo}
-                rotulo={`Vermelho: prazo ${nome}, em ${UNIDADE_DO_PRAZO[tipos[chave].tipo]}`}
-                depois={UNIDADE_CURTA[tipos[chave].tipo]}
-                largura="!w-12"
-                {...campos}
-              />
+        <>
+          {/* No cartão do celular, dois campos por linha (2 + 2, nunca 3 + 1), e a contagem embaixo. */}
+          <span className="flex flex-wrap items-start gap-x-2 gap-y-2 max-md:grid max-md:grid-cols-[repeat(2,max-content)]">
+            {VERMELHO.map(([campo, chave, nome]) => (
+              <span key={campo}>
+                <CampoNumero
+                  campo={campo}
+                  rotulo={`Vermelho: prazo ${nome}, em ${UNIDADE_DO_PRAZO[tipos[chave].tipo]}`}
+                  depois={UNIDADE_CURTA[tipos[chave].tipo]}
+                  largura="!w-12"
+                  erroFora
+                  {...campos}
+                />
+              </span>
+            ))}
+            {/* Na altura dos campos (min-h-10). "Contagem:" em toda largura: sem ele, lia-se "30 dias dias úteis". */}
+            <span className="inline-flex min-h-10 flex-wrap items-center gap-x-2 max-md:col-span-2">
+              <span className="font-semibold" style={{ color: tons.neutro.texto }}>
+                Contagem:
+              </span>
+              <span>{unidadesDoVermelho}</span>
+              <Sugestao />
             </span>
-          ))}
-          {/* Na altura dos campos (min-h-10), mesmo com o erro embaixo de um deles. */}
-          <span className="inline-flex min-h-10 flex-wrap items-center gap-x-2 max-md:col-span-2">
-            <NoCelular>Contagem</NoCelular>
-            <span>{unidadesDoVermelho}</span>
-            <Sugestao />
           </span>
-        </span>
+          {/* Fora da grade do celular: lá, as colunas do tamanho do conteúdo cresceriam até o erro caber numa linha. */}
+          {VERMELHO.some(([campo]) => campos.erros[campo]) && (
+            <span className="mt-1 block">
+              {VERMELHO.map(([campo, , nome]) => {
+                const erro = campos.erros[campo];
+                return erro ? <ErroDoCampo key={campo} campo={campo} erro={`Prazo ${nome}: ${erro}`} className="block" /> : null;
+              })}
+            </span>
+          )}
+        </>
       ),
     },
     {
@@ -305,7 +326,7 @@ function Prazos({ parametros, ...campos }: PropsDosCampos & { parametros: Parame
     <CartaoZona numero={3} titulo="Prazos">
       <table className={TABELA}>
         <thead className={CABECA}>
-          <tr>
+          <tr className={LINHA_DO_CABECALHO} style={{ borderColor: borda }}>
             <th scope="col" className="w-[30%] px-2 py-2">
               Prazo
             </th>
@@ -369,7 +390,7 @@ function RegrasDoSemaforo({ diasDoCiclo, ...campos }: PropsDosCampos & { diasDoC
         type="text"
         readOnly
         aria-describedby={idNota}
-        className={`${CLASSE_CAMPO} min-h-10 !w-20 cursor-default tabular-nums forced-colors:border-dashed`}
+        className={`${CLASSE_CAMPO} min-h-10 !w-20 cursor-default tabular-nums forced-colors:border-dashed ${LETRA_NO_CELULAR}`}
         style={{ background: tons.neutro.fundo }}
         value={String(valor)}
       />
@@ -389,7 +410,7 @@ function RegrasDoSemaforo({ diasDoCiclo, ...campos }: PropsDosCampos & { diasDoC
   };
   return (
     <CartaoZona numero={4} titulo="Regras do Semáforo">
-      <div className="grid max-w-md grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 text-sm">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 text-sm">
         {soLeitura('adm-ciclos-por-ano', 'Ciclos por ano', CICLOS_POR_ANO)}
         {soLeitura('adm-dias-do-ciclo', 'Duração do ciclo (dias)', diasDoCiclo)}
         {editavel('amarelos_para_vermelho', 'Amarelos que valem vermelho')}
@@ -397,7 +418,8 @@ function RegrasDoSemaforo({ diasDoCiclo, ...campos }: PropsDosCampos & { diasDoC
         {soLeitura('adm-janela', 'Janela das ocorrências (meses)', JANELA_DAS_OCORRENCIAS.meses)}
       </div>
       <p id={idNota} className="m-0 mt-3 text-sm" style={{ color: apoio }}>
-        Sem edição até o calendário novo dos ciclos e a janela de 3 meses das ocorrências.
+        Sem edição até o calendário novo dos ciclos e a janela de 3 meses das ocorrências. Hoje as ocorrências contam no
+        ano, desde a 1ª formação, e zeram em janeiro (decisão 32).
       </p>
     </CartaoZona>
   );

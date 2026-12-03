@@ -241,14 +241,41 @@ const TEMAS: Tema[] = [
         paraDecidir: 'Validar cada uma quando chegar, sem um desenho para comparar.',
       },
       {
-        titulo: 'Tela 11: o que a conta ainda não usa',
+        titulo: 'Tela 11: dias corridos ou úteis nos prazos do vermelho e da pesquisa',
         origem: 'O desenho V3 (p. 12) mostra o ritmo do plano de 02/12; a conta da demonstração ainda é a de antes',
         oQueDiz:
           'A Tela 11 mostra 4 ciclos de 75 dias por ano, a janela de 3 meses das ocorrências ("Ocorrências no trimestre") e os prazos do vermelho em dias corridos ("48 h · 5 · 15 · 30").',
         prototipo:
-          'A tela mostra o que a conta usa hoje: 6 ciclos de 2 meses por ano (o atual tem 61 dias), as ocorrências do ano (janela de 12 meses e "Ocorrências no ano"), e os prazos do vermelho e o da pesquisa em dias úteis, cada um dos 4 prazos do vermelho num campo com a sua unidade (D13). Ciclos por ano, duração do ciclo e janela ficam sem edição até o calendário dos ciclos e o I4 de 3 meses (Marco 1). Um valor salvo vale do ciclo aberto em diante: as ocorrências e as atas dos ciclos já publicados seguem julgadas pelos valores de antes, e o prazo novo da pesquisa vale também para as respostas que já estavam no ciclo aberto. Salvar muda a cor sugerida na hora, mas não a cor em vigor: quem decide é o Comitê. O mesmo número vale para encaminhar a ocorrência e para a meta do tempo médio até a resposta, que a decisão de 02/12 separa; o PR do estado "encaminhada" os separa. Os 4 campos do vermelho ficam numa linha a partir de 768 px: só cabem porque, nessa linha, a célula do Valor e a da Contagem viram uma só, e a contagem ("dias úteis", com o selo "sugestão") vem logo depois dos campos, e não na coluna Contagem do desenho; no celular, ficam em duas linhas de dois. A auditoria junta as alterações dos parâmetros, as cores publicadas e os registros da sessão, com quem registrou; as 2 linhas de exemplo do desenho ("prazo da pesquisa 7 → 10" e "feriado estadual incluído") aparecem lá marcadas como exemplo. As outras abas (cadastro, mensagens e feriados) não têm desenho no PDF e são só consulta.',
+          'A tela mostra o que a conta usa hoje: 6 ciclos de 2 meses por ano (o atual tem 61 dias), as ocorrências do ano (janela de 12 meses e "Ocorrências no ano"), e os prazos do vermelho e o da pesquisa em dias úteis, cada um dos 4 prazos do vermelho num campo com a sua unidade (D13). Ciclos por ano, duração do ciclo e janela ficam sem edição até o calendário dos ciclos e o I4 de 3 meses (Marco 1). O mesmo número vale para encaminhar a ocorrência e para a meta do tempo médio até a resposta, que a decisão de 02/12 separa; o PR do estado "encaminhada" os separa.',
         paraDecidir:
-          'Reunião (5), plano (15) e devolutiva (30) do vermelho, e a resposta à pesquisa (10): dias corridos, como no desenho, ou dias úteis com feriado, como nas regras das tarefas do plano? O contato passa a 48 h corridas no PR F. Até lá, a tela pode mostrar "2 dias" e "dias úteis", que é o que a conta faz? A contagem do vermelho logo depois dos 4 campos, para eles caberem numa linha (D13), pode ficar? Feriados e modelos de mensagem: editáveis já na demonstração (incluir ou tirar um feriado, mudar o texto de uma mensagem) ou só consulta até a versão real? Hoje a conta não desconta feriado. Um parâmetro novo que acende o vermelho num município muda a cor em vigor na hora, como faz um dado novo, ou espera o Comitê, como a tela faz hoje?',
+          'Reunião (5), plano (15) e devolutiva (30) do vermelho, e a resposta à pesquisa (10): dias corridos, como no desenho, ou dias úteis com feriado, como nas regras das tarefas do plano? O contato passa a 48 h corridas no PR F. Até lá, a tela pode mostrar "2 dias" e "dias úteis", que é o que a conta faz?',
+      },
+      {
+        titulo: 'Tela 11: a contagem do vermelho depois dos 4 campos (D13)',
+        origem: 'O desenho V3 (p. 12) × a decisão D13 da especificação de fidelidade',
+        oQueDiz:
+          'O desenho põe os prazos do vermelho num campo só ("48 h · 5 · 15 · 30"), na coluna Valor, e a contagem na coluna Contagem. A D13 separa o campo em 4, cada um com a sua unidade, na mesma linha.',
+        prototipo:
+          'Os 4 campos do vermelho ficam numa linha a partir de 768 px: só cabem porque, nessa linha, a célula do Valor e a da Contagem viram uma só, e a contagem ("Contagem: dias úteis", com o selo "sugestão") vem logo depois dos campos, e não na coluna Contagem do desenho; no celular, ficam em duas linhas de dois. Com erro, as mensagens dos 4 vão numa linha própria, embaixo deles.',
+        paraDecidir: 'A contagem do vermelho logo depois dos 4 campos, para eles caberem numa linha (D13), pode ficar?',
+      },
+      {
+        titulo: 'Tela 11: feriados e mensagens editáveis já na demonstração?',
+        origem: 'Plano de 02/12 (P2); o V3 desenha só a aba de parâmetros (p. 12)',
+        oQueDiz: 'O plano põe os feriados e os modelos de mensagem entre os parâmetros da Tela 11. O V2 (p. 19) pede também a trilha de toda alteração e a exportação das tabelas em planilha.',
+        prototipo:
+          'As abas de cadastro, mensagens, feriados e auditoria não têm desenho no PDF: dizem isso no topo, foram montadas com as peças do desenho e são só consulta. A auditoria junta as alterações dos parâmetros, as cores publicadas e os registros da sessão, com quem registrou, e filtra por tipo; as 2 linhas de exemplo do desenho ("prazo da pesquisa 7 → 10" e "feriado estadual incluído") aparecem lá marcadas como exemplo. O cadastro e a auditoria exportam em PDF e planilha. Hoje a conta não desconta feriado: os dias úteis vão de segunda a sexta (decisão 33).',
+        paraDecidir:
+          'Feriados e modelos de mensagem: editáveis já na demonstração (incluir ou tirar um feriado, mudar o texto de uma mensagem) ou só consulta até a versão real?',
+      },
+      {
+        titulo: 'Tela 11: parâmetro novo muda a cor em vigor na hora?',
+        origem: 'A Z5 do desenho V3 (p. 12): os valores novos valem a partir do ciclo escolhido',
+        oQueDiz: 'A tela da administração ajusta limites e prazos, e o sistema passa a calcular com o valor novo no ciclo escolhido, sem afetar o histórico.',
+        prototipo:
+          'Um valor salvo vale do ciclo aberto em diante: as ocorrências e as atas dos ciclos já publicados seguem julgadas pelos valores de antes, e o prazo novo da pesquisa vale também para as respostas que já estavam no ciclo aberto. Salvar muda a cor sugerida na hora, mas não a cor em vigor: quem decide é o Comitê.',
+        paraDecidir:
+          'Um parâmetro novo que acende o vermelho num município muda a cor em vigor na hora, como faz um dado novo, ou espera o Comitê, como a tela faz hoje?',
       },
       {
         titulo: 'Tela 11: as chaves das sugestões',

@@ -4,21 +4,24 @@
  * desenho no PDF (D17) e seguem o padrão de tabela das Z2 e Z3 (T11-08): o cadastro com a lista, os modelos de mensagem
  * com o texto, os feriados com a data e o nome, e a auditoria com data, quem, o quê, de e para (toda alteração: os
  * parâmetros, as cores publicadas e os registros da sessão). Na demonstração, as 4 são só consulta, e só os Parâmetros
- * têm a pergunta, a bolinha "1" e o "Como ler esta tela" do desenho.
+ * têm a pergunta, a bolinha "1" e o "Como ler esta tela" do desenho. As 4 dizem no topo que não têm desenho; o cadastro
+ * e a auditoria exportam em PDF e planilha (V2 p. 19; L4), e a auditoria filtra por tipo.
  */
-import type { JSX, ReactNode } from 'react';
+import { useState, type JSX, type ReactNode } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 
 import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../../components/ResponsiveTable';
 import { formatarDia } from '../ica/componentes/estilos';
+import { baixarCsv } from '../ica/exportar';
 import { VISUAL_SEMAFORO } from '../visual';
-import { Bolinha, CartaoZona, ComoLerEstaTela, PilulaCor } from './componentes/PecasDoDesenho';
+import { Bolinha, CartaoZona, ComoLerEstaTela, Exportar, LinhaDeFiltros, PilulaCor } from './componentes/PecasDoDesenho';
 import { nomeDoMunicipio } from './componentes/corEAlerta';
 import { TelaDoDesenho } from './componentes/Moldura';
 import { nomeDoCiclo, type MunicipioSemaforo } from './dados';
 import { feriadosDoAno, type Feriado } from './feriados';
 import { ABAS_ADMINISTRACAO, RAIZ, TELAS_DO_DESENHO, usePerfil, type AbaAdministracao } from './navegacao';
 import ParametrosDoSemaforo from './ParametrosDoSemaforo';
+import { ROTULO_COR } from './regras';
 import { ALTERACOES_DE_EXEMPLO, useSemaforoDemo, type Alteracao } from './SemaforoDemoContext';
 import type { Ciclo, Cor, OrigemDecisao } from './tipos';
 import { useEstadoDaFicha } from './voltarDaFicha';
@@ -27,12 +30,15 @@ const { apoio, borda, link, destaque, tons } = VISUAL_SEMAFORO;
 
 /**
  * Z1 (T11-02, L9): as 5 abas; a ativa em verde e negrito, com o sublinhado grosso, e o fio cinza sob todas. A bolinha
- * "1" só nos Parâmetros, onde há o "Como ler esta tela" que a explica (G8).
+ * "1" só nos Parâmetros, onde há o "Como ler esta tela" que a explica (G8). O lugar dela fica em todas as abas (sem ele,
+ * as abas pulavam 32 px ao trocar de aba), na altura da 1ª linha de abas quando elas quebram no celular.
  */
 function AbasDaAdministracao({ ativa }: { ativa: AbaAdministracao }): JSX.Element {
   return (
-    <div className="mb-4 flex items-center gap-2 border-0 border-b border-solid" style={{ borderColor: borda }}>
-      {ativa === 'parametros' && <Bolinha numero={1} />}
+    <div className="mb-4 flex items-start gap-2 border-0 border-b border-solid" style={{ borderColor: borda }}>
+      <span aria-hidden="true" className="flex w-6 shrink-0 pt-2.5">
+        {ativa === 'parametros' && <Bolinha numero={1} />}
+      </span>
       <nav aria-label="Áreas da administração" className="min-w-0 flex-1">
         {/* `role`: sem ele, o VoiceOver não anuncia como lista um `ul` com `list-style: none` (como no `ComoLerEstaTela`). */}
         <ul role="list" className="m-0 flex list-none flex-wrap p-0">
@@ -74,6 +80,7 @@ function Cadastro(): JSX.Element {
   const estadoDaFicha = useEstadoDaFicha();
   const gestora = (id: number): string => dados.pessoas.find((p) => p.id === id)?.nome ?? '—';
   const coordenador = (id: number | null): string => (id === null ? 'sem coordenador' : (dados.coordenadores.find((c) => c.id === id)?.nome ?? '—'));
+  const projetos = (m: MunicipioSemaforo): string => m.projetos.map((p) => `${p.nome} · ${coordenador(p.coordenador)}`).join('; ');
   const colunas: ColunaResponsiva<MunicipioSemaforo>[] = [
     {
       title: 'Município',
@@ -95,15 +102,26 @@ function Cadastro(): JSX.Element {
       key: 'projetos',
       className: 'break-words',
       responsive: VISIVEL_A_PARTIR.md,
-      render: (_v, m) => m.projetos.map((p) => `${p.nome} · ${coordenador(p.coordenador)}`).join('; '),
+      render: (_v, m) => projetos(m),
     },
   ];
+  const baixarPlanilha = (): void =>
+    baixarCsv(
+      'semaforo_cadastro.csv',
+      ['Município', 'Gestora de referência', 'Projetos e coordenadores'],
+      dados.municipios.map((m) => [nomeDoMunicipio(m), gestora(m.gestora_referencia), projetos(m)]),
+    );
   return (
     <CartaoZona titulo="Cadastro único (com o ICA)">
       <Nota>
         Os mesmos municípios, gestoras e coordenadores do ICA: um cadastro só para os dois módulos. Na demonstração, a lista
         é só consulta.
       </Nota>
+      <div className="mb-3">
+        <LinhaDeFiltros filtros={[]}>
+          <Exportar aoBaixarPlanilha={baixarPlanilha} />
+        </LinhaDeFiltros>
+      </div>
       <ResponsiveTable<MunicipioSemaforo>
         columns={colunas}
         dataSource={dados.municipios}
@@ -184,7 +202,7 @@ function Mensagens(): JSX.Element {
 /** "07/12/2026" com o recuo da célula; a tabela tem largura fixa: sem a largura, a data leva metade dela. */
 const LARGURA_DA_DATA = 96;
 
-/** Feriados nacionais e do Ceará do ano de hoje e do seguinte. */
+/** Feriados nacionais e do Ceará do ano de hoje e do seguinte (plano de 02/12: os do `business_calendar_service.py`). */
 function Feriados(): JSX.Element {
   const { dados } = useSemaforoDemo();
   const ano = Number(dados.data_referencia.slice(0, 4));
@@ -198,8 +216,9 @@ function Feriados(): JSX.Element {
   return (
     <CartaoZona titulo="Feriados">
       <Nota>
-        Os feriados nacionais e do Ceará que os prazos em dias úteis vão descontar. Hoje a conta ainda não os desconta: os
-        dias úteis vão de segunda a sexta (decisão 33). Na demonstração, a lista é só consulta.
+        Os feriados nacionais e do Ceará que os prazos em dias úteis vão descontar, os mesmos do calendário do Aprender
+        Sistema (plano de 02/12), para todos os municípios. Hoje a conta ainda não os desconta: os dias úteis vão de segunda
+        a sexta (decisão 33). Na demonstração, a lista é só consulta.
       </Nota>
       <ResponsiveTable<Feriado> columns={colunas} dataSource={lista} rowKey="data" nomeDaLinha={(f) => `${f.nome} de ${f.data.slice(0, 4)}`} pagination={false} />
     </CartaoZona>
@@ -213,8 +232,17 @@ const QUEM_PUBLICOU: Record<OrigemDecisao, string> = {
   vermelho_automatico: 'Sistema (vermelho na hora)',
 };
 
+/** Os tipos de linha da auditoria, no filtro "Tipo"; o primeiro é o "Todos". */
+const TIPOS_DA_AUDITORIA = [
+  ['todos', 'Todos'],
+  ['parametros', 'Parâmetros'],
+  ['cores', 'Cores publicadas'],
+  ['registros', 'Registros'],
+] as const;
+type TipoDaAuditoria = (typeof TIPOS_DA_AUDITORIA)[number][0];
+
 /** Uma linha da auditoria; a da cor publicada guarda o município (o nome abre a Ficha) e as cores (as pílulas). */
-type LinhaDaAuditoria = Alteracao & { cor?: { municipio: number; ciclo: Ciclo; de?: Cor; para: Cor } };
+type LinhaDaAuditoria = Alteracao & { tipo: Exclude<TipoDaAuditoria, 'todos'>; cor?: { municipio: number; ciclo: Ciclo; de?: Cor; para: Cor } };
 
 /** L1: a cor com a pílula e o ●; o resto (um número, um prazo), em texto. */
 const valor = (cor: Cor | undefined, texto: string | undefined): ReactNode => (cor ? <PilulaCor cor={cor} /> : (texto ?? '—'));
@@ -228,6 +256,7 @@ function Auditoria(): JSX.Element {
   const { dados, alteracoes, anotacoes } = useSemaforoDemo();
   const { perfil } = usePerfil();
   const estadoDaFicha = useEstadoDaFicha();
+  const [tipo, setTipo] = useState<TipoDaAuditoria>('todos');
   const nome = (id: number): string => {
     const m = dados.municipios.find((x) => x.id === id);
     return m ? nomeDoMunicipio(m) : String(id);
@@ -238,27 +267,45 @@ function Auditoria(): JSX.Element {
     const de = anterior.get(d.municipio);
     anterior.set(d.municipio, d.cor_publicada);
     return {
+      tipo: 'cores',
       data: d.publicada_em,
       quem: QUEM_PUBLICOU[d.origem],
-      // O ciclo como na Z5 ("Ciclo 6 · 2026"): o código "2026.6" sozinho confunde.
-      oque: `cor de ${nome(d.municipio)} (${nomeDoCiclo(d.ciclo)})`,
+      // "Publicada": a cor confirmada sem mudança ("Verde → Verde") não é uma alteração. O ciclo como na Z5 ("Ciclo 6 ·
+      // 2026"): o código "2026.6" sozinho confunde.
+      oque: `cor publicada de ${nome(d.municipio)} (${nomeDoCiclo(d.ciclo)})`,
       cor: { municipio: d.municipio, ciclo: d.ciclo, ...(de && { de }), para: d.cor_publicada },
     };
   });
-  const exemplo = (a: Alteracao): Alteracao => (ALTERACOES_DE_EXEMPLO.includes(a) ? { ...a, quem: `${a.quem} (exemplo do desenho)` } : a);
+  const parametros = alteracoes.map(
+    (a): LinhaDaAuditoria => ({ ...a, tipo: 'parametros', ...(ALTERACOES_DE_EXEMPLO.includes(a) && { quem: `${a.quem} (exemplo do desenho)` }) }),
+  );
   // Todo registro da sessão entra com o "hoje" da demonstração.
-  const registros = anotacoes.map(({ texto, quem }): Alteracao => ({ data: dados.data_referencia, quem, oque: `registro: ${texto}` }));
+  const registros = anotacoes.map(({ texto, quem }): LinhaDaAuditoria => ({ tipo: 'registros', data: dados.data_referencia, quem, oque: `registro: ${texto}` }));
   // `sort` é estável: no mesmo dia, as alterações, os registros e as cores, cada grupo do mais novo ao mais antigo.
-  const linhas = [...alteracoes.map(exemplo), ...registros, ...cores.reverse()]
+  const linhas = [...parametros, ...registros, ...cores.reverse()]
+    .filter((a) => tipo === 'todos' || a.tipo === tipo)
     .sort((a, b) => b.data.localeCompare(a.data))
     .map((a, i) => ({ ...a, chave: i }));
+  // A planilha leva as linhas do filtro; a cor, pelo nome ("Verde").
+  const baixarPlanilha = (): void =>
+    baixarCsv(
+      'semaforo_auditoria.csv',
+      ['Data', 'Quem', 'O quê', 'De', 'Para'],
+      linhas.map((a) => [
+        formatarDia(a.data),
+        a.quem,
+        a.oque,
+        a.cor ? (a.cor.de ? ROTULO_COR[a.cor.de] : '') : (a.de ?? ''),
+        a.cor ? ROTULO_COR[a.cor.para] : (a.para ?? ''),
+      ]),
+    );
   const de = (a: LinhaDaAuditoria): ReactNode => valor(a.cor?.de, a.de);
   const para = (a: LinhaDaAuditoria): ReactNode => valor(a.cor?.para, a.para);
   // L5: o nome do município abre a Ficha, para quem pode abri-la.
   const oque = ({ cor, oque: texto }: LinhaDaAuditoria): ReactNode =>
     cor && perfil.abreFicha ? (
       <>
-        cor de{' '}
+        cor publicada de{' '}
         <Link to={`${RAIZ}/municipio/${cor.municipio}`} state={estadoDaFicha}>
           {nome(cor.municipio)}
         </Link>{' '}
@@ -296,6 +343,13 @@ function Auditoria(): JSX.Element {
         Toda alteração fica aqui, com a data e quem alterou: os parâmetros, as cores publicadas e o que foi registrado
         nesta sessão. Ciclos já publicados não mudam.
       </Nota>
+      <div className="mb-3">
+        <LinhaDeFiltros
+          filtros={[{ id: 'adm-aud-tipo', rotulo: 'Tipo', valor: tipo, opcoes: TIPOS_DA_AUDITORIA, aoMudar: (v) => setTipo(v as TipoDaAuditoria) }]}
+        >
+          <Exportar aoBaixarPlanilha={baixarPlanilha} />
+        </LinhaDeFiltros>
+      </div>
       <ResponsiveTable<LinhaDaAuditoria & { chave: number }>
         columns={colunas}
         dataSource={linhas}
@@ -347,7 +401,11 @@ export default function Administracao(): JSX.Element {
   return (
     <TelaDoDesenho tela={{ ...semDesenho, titulo: `Administração · ${ABAS_ADMINISTRACAO[ativa].titulo}` }}>
       <AbasDaAdministracao ativa={ativa} />
-      <Conteudo />
+      <Nota>Sem desenho no PDF: montada com as peças do desenho.</Nota>
+      {/* T11-08: o padrão de tabela das Z2 e Z3, com o texto no topo da célula (o antd centraliza na vertical). */}
+      <div className="[&_.ant-table-tbody>tr>td]:align-top">
+        <Conteudo />
+      </div>
     </TelaDoDesenho>
   );
 }

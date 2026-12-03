@@ -73,6 +73,10 @@ export const ROTULO_COR: Record<CorIndicador, string> = {
 
 const EXTENSO = ['nenhuma', 'uma', 'duas', 'três', 'quatro', 'cinco'];
 const porExtenso = (n: number): string => EXTENSO[n] ?? String(n);
+/** "a cada mês", "a cada 3 meses". */
+const cadaMeses = (n: number): string => (n === 1 ? 'a cada mês' : `a cada ${n} meses`);
+/** O nome do período em meses, quando ele tem nome ("trimestral"); senão, `null`. */
+const NOME_DO_PERIODO: Readonly<Record<number, string>> = { 1: 'mensal', 2: 'bimestral', 3: 'trimestral', 6: 'semestral', 12: 'anual' };
 /** "4,0", "3,25", "2,5". */
 const decimal = (n: number): string => n.toLocaleString('pt-BR', { minimumFractionDigits: 1 });
 
@@ -98,7 +102,15 @@ export function limites(p: Parametros = PARAMETROS_PADRAO): Record<Indicador, Re
     cronograma: { verde: `${pct(c.verde)} ou mais`, amarelo: `${pct(c.amarelo)} a menos de ${pct(c.verde)}`, vermelho: `menos de ${pct(c.amarelo)}` },
     ocorrencias: {
       verde: 'Nenhuma',
-      amarelo: leves === 1 ? 'Uma ocorrência leve' : `De uma a ${porExtenso(leves)} ocorrências leves`,
+      // Com 1 leve para o vermelho, não há amarelo; acima de 5, tudo em algarismos ("De 1 a 6"), sem misturar.
+      amarelo:
+        leves < 1
+          ? 'Não há: uma ocorrência leve já dá vermelho'
+          : leves === 1
+            ? 'Uma ocorrência leve'
+            : leves < EXTENSO.length
+              ? `De uma a ${porExtenso(leves)} ocorrências leves`
+              : `De 1 a ${leves} ocorrências leves`,
       vermelho: `Reclamação sobre o coordenador ou os projetos, ou ${porExtenso(p.leves_para_vermelho)} ou mais ocorrências`,
     },
     resposta_pesquisa: {
@@ -109,7 +121,7 @@ export function limites(p: Parametros = PARAMETROS_PADRAO): Record<Indicador, Re
   };
 }
 
-/** A régua com os números padrão (a tela ainda não recebe `Parametros`; PR P2). */
+/** A régua com os números padrão. As telas usam `limites(parametros)`, com os parâmetros do contexto (PR P2). */
 export const LIMITES = limites();
 
 /** O número com 2 casas, como a tela mostra a média, o NPS e o cronograma ("3,95"). Decisão 30. */
@@ -305,13 +317,14 @@ export function avaliarIndicadores(v: ValoresIndicadores, p: Parametros = PARAME
 /**
  * A cor sugerida do ciclo. `historico` são os ciclos já publicados, seguidos, do mais antigo para o último.
  *
- * Ordem das regras: um vermelho → vermelho (imediato); 3 ou mais amarelos → vermelho; algum amarelo →
- * amarelo; ciclo limpo depois de amarelo ou vermelho publicado → amarelo "em recuperação" até somar
- * 2 ciclos limpos seguidos; senão, verde. Indicador sem dado não conta em nenhuma regra.
+ * Ordem das regras: um vermelho → vermelho (imediato); `p.amarelos_para_vermelho` amarelos ou mais (3, no padrão)
+ * → vermelho; algum amarelo → amarelo; ciclo limpo depois de amarelo ou vermelho publicado → amarelo "em
+ * recuperação" até somar `p.ciclos_para_voltar_ao_verde` ciclos limpos seguidos (2, no padrão); senão, verde.
+ * Indicador sem dado não conta em nenhuma regra.
  *
  * "Vermelho imediato": esta função vale a qualquer momento do ciclo, não só no fim; a tela chama de novo
  * quando chega um dado, e `vermelho_imediato` diz que a cor mudou por um indicador em vermelho (decisão 38) ou
- * por três amarelos (decisão 39). A cor oficial muda na hora (`aplicarVermelhoAutomatico`, em `dados.ts`).
+ * pelos amarelos que valem vermelho (decisão 39). A cor oficial muda na hora (`aplicarVermelhoAutomatico`, em `dados.ts`).
  *
  * Ciclo em andamento (`cicloFechado: false`): a cor só muda na hora para piorar (um vermelho, ou um amarelo
  * sobre verde publicado); o ciclo ainda não conta como ciclo sem alerta (a pesquisa pode nem ter fechado).
@@ -440,10 +453,17 @@ export interface RespostaDaCor {
   rotina: readonly string[];
 }
 
-/** "em 2 dias úteis", "em até 10 dias úteis", "no bimestre", "no semestre". */
+/** "em 2 dias úteis", "em até 10 dias úteis", "no bimestre", "no semestre", "em 1 mês". */
 function textoDoPrazo(prazo: Prazo, ate: boolean): string {
   if (prazo.tipo === 'dias_uteis') return `em ${ate ? 'até ' : ''}${prazo.valor} ${prazo.valor === 1 ? 'dia útil' : 'dias úteis'}`;
-  return prazo.valor === 2 ? 'no bimestre' : prazo.valor === 6 ? 'no semestre' : `em ${prazo.valor} meses`;
+  if (prazo.valor === 2) return 'no bimestre';
+  if (prazo.valor === 6) return 'no semestre';
+  return `em ${prazo.valor} ${prazo.valor === 1 ? 'mês' : 'meses'}`;
+}
+
+/** "reunião de escuta trimestral", ou "reunião de escuta a cada 4 meses" quando o período não tem nome. */
+function reuniaoDeEscuta(meses: number): string {
+  return `reunião de escuta ${NOME_DO_PERIODO[meses] ?? cadaMeses(meses)}`;
 }
 
 /** A tabela da seção 5, com os prazos e as reuniões de `p`. */
@@ -452,11 +472,12 @@ export function respostaPorCor(p: Parametros = PARAMETROS_PADRAO): Record<Cor, R
     const prazo = p.prazos_tarefas[chave];
     return { chave, titulo, prazo, prazo_texto: textoDoPrazo(prazo, ate) };
   };
-  const escuta = (cor: Cor): string => `Reunião de escuta a cada ${p.meses_entre_reunioes[cor]} meses`;
+  const escuta = (cor: Cor): string => `Reunião de escuta ${cadaMeses(p.meses_entre_reunioes[cor])}`;
+  const verde = NOME_DO_PERIODO[p.meses_entre_reunioes.verde];
   return {
     verde: {
       quem_age: 'Gestora de referência',
-      o_que_fazer: 'Manter a reunião semestral de escuta e a pesquisa bimestral',
+      o_que_fazer: `Manter a reunião ${verde ? `${verde} de escuta` : `de escuta ${cadaMeses(p.meses_entre_reunioes.verde)}`} e a pesquisa bimestral`,
       tarefas: [],
       rotina: ['Pesquisa a cada 2 meses', escuta('verde')],
     },
@@ -473,7 +494,7 @@ export function respostaPorCor(p: Parametros = PARAMETROS_PADRAO): Record<Cor, R
     vermelho: {
       quem_age: 'Gestora de referência e gestora pedagógica',
       // Rodada 3: na ordem das tarefas, começando pelo contato com o articulador municipal (decisões 34 e 37).
-      o_que_fazer: `Contato com o articulador municipal ${textoDoPrazo(p.prazos_tarefas.contato_48h, false)}, reunião com a Secretaria, plano de ação pactuado, devolutiva, visita técnica no semestre, reunião de escuta trimestral e acompanhamento até a saída do vermelho`,
+      o_que_fazer: `Contato com o articulador municipal ${textoDoPrazo(p.prazos_tarefas.contato_48h, false)}, reunião com a Secretaria, plano de ação pactuado, devolutiva, visita técnica ${textoDoPrazo(p.prazos_tarefas.visita_tecnica, false)}, ${reuniaoDeEscuta(p.meses_entre_reunioes.vermelho)} e acompanhamento até a saída do vermelho`,
       // Decisões 33 e 34: dias úteis; o "contato em 48 h" do PDF vira 2 dias úteis, com o articulador (decisão 37).
       // A chave `contato_48h` é o nome interno de antes; só o texto mudou.
       tarefas: [
@@ -488,7 +509,7 @@ export function respostaPorCor(p: Parametros = PARAMETROS_PADRAO): Record<Cor, R
   };
 }
 
-/** A tabela com os números padrão (a tela ainda não recebe `Parametros`; PR P2). */
+/** A tabela com os números padrão. As telas usam `respostaPorCor(parametros)`, com os parâmetros do contexto (PR P2). */
 export const RESPOSTA_POR_COR = respostaPorCor();
 
 /** Houve reunião de escuta dentro do período da cor (seção 5: `p.meses_entre_reunioes`), contado para trás. */
@@ -567,7 +588,7 @@ export function criarTarefas(
   primeiroId = 1,
   p: Parametros = PARAMETROS_PADRAO,
 ): TarefaResposta[] {
-  return RESPOSTA_POR_COR[cor].tarefas.map((t, i) => ({
+  return respostaPorCor(p)[cor].tarefas.map((t, i) => ({
     id: primeiroId + i,
     chave: t.chave,
     titulo: t.titulo,
@@ -658,7 +679,7 @@ export function textoDaReuniao(
 
 // ---------------------------------------------------------------- decisão 50: o tempo de resposta às ocorrências
 
-/** Meta de resposta à ocorrência, em horas (o padrão; a tela ainda não recebe `Parametros`). */
+/** Meta de resposta à ocorrência, em horas, no padrão. As telas usam `parametros.meta_resposta_horas` (PR P2). */
 export const META_RESPOSTA_HORAS = PARAMETROS_PADRAO.meta_resposta_horas;
 
 /** Horas entre duas datas com hora e fuso (AAAA-MM-DDTHH:MM:SS-03:00). */

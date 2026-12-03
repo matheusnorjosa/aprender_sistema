@@ -34,7 +34,6 @@ import {
   horasEntre,
   lista,
   mediaDaPesquisa,
-  META_RESPOSTA_HORAS,
   mudancaEntreCiclos,
   respondeuNoPrazo,
   resumoNps,
@@ -225,7 +224,9 @@ function TabelaSatisfacao({ legenda, primeira, linhas }: { legenda: string; prim
 }
 
 export default function IndicadoresLider(): JSX.Element {
-  const { dados, situacoes } = useSemaforoDemo();
+  const { dados, situacoes, parametros } = useSemaforoDemo();
+  // A meta da Tela 11 (Administração).
+  const metaHoras = parametros.meta_resposta_horas;
   const estadoDaFicha = useEstadoDaFicha();
   const hoje = dados.data_referencia;
   const fechados = dados.ciclos.slice(0, -1);
@@ -284,7 +285,7 @@ export default function IndicadoresLider(): JSX.Element {
   const respondeu = (id: number): boolean =>
     (municipio(id)?.projetos ?? []).every((p) => respondeuNoPrazo(respostasDosProjetos(new Set([p.id])), true) === true);
   const reuniaoEmDiaDe = (s: SituacaoMunicipio): boolean =>
-    reuniaoEmDia(dados.reunioes.filter((x) => x.municipio === s.municipio).map((x) => x.data), s.cor_vigente, hoje);
+    reuniaoEmDia(dados.reunioes.filter((x) => x.municipio === s.municipio).map((x) => x.data), s.cor_vigente, hoje, parametros);
   const total = situacoes.length;
   const responderam = situacoes.filter((s) => respondeu(s.municipio)).length;
   const reunioesEmDia = situacoes.filter(reuniaoEmDiaDe).length;
@@ -305,10 +306,10 @@ export default function IndicadoresLider(): JSX.Element {
   // (que não contam na cor): a resposta ao município vale para todas. A Para validar diz isso.
   const ano = hoje.slice(0, 4);
   const ocorrenciasDoAno = dados.ocorrencias.filter((o) => o.data.startsWith(`${ano}-`));
-  const tempo = tempoDeResposta(ocorrenciasDoAno);
+  const tempo = tempoDeResposta(ocorrenciasDoAno, parametros);
   const foraDaMeta = ocorrenciasDoAno
     .flatMap((o) => (o.respondida_em === null ? [] : [{ o, horas: horasEntre(o.registrada_em, o.respondida_em) }]))
-    .filter(({ horas }) => horas > META_RESPOSTA_HORAS)
+    .filter(({ horas }) => horas > metaHoras)
     .map(({ o, horas }) => {
       const m = municipio(o.municipio);
       return `${m ? nomeDoMunicipio(m) : o.municipio} (${textoHoras(horas)})`;
@@ -338,11 +339,11 @@ export default function IndicadoresLider(): JSX.Element {
       valor:
         tempo.media_horas === null
           ? `Nenhuma ocorrência respondida em ${ano}; ${tempo.sem_resposta} sem resposta`
-          : `${textoHoras(tempo.media_horas)} em média (${tempo.respondidas} respondidas: ${tempo.dentro_da_meta} em até ${META_RESPOSTA_HORAS} h e ${tempo.fora_da_meta} fora da meta; ${tempo.sem_resposta} sem resposta)`,
+          : `${textoHoras(tempo.media_horas)} em média (${tempo.respondidas} respondidas: ${tempo.dentro_da_meta} em até ${metaHoras} h e ${tempo.fora_da_meta} fora da meta; ${tempo.sem_resposta} sem resposta)`,
       meta:
         tempo.media_horas === null
           ? null
-          : `${META_RESPOSTA_HORAS} h corridas ou menos em média: ${naMeta(tempo.media_horas <= META_RESPOSTA_HORAS)}`,
+          : `${metaHoras} h corridas ou menos em média: ${naMeta(tempo.media_horas <= metaHoras)}`,
       extra: foraDaMeta.length > 0 && <span className="block text-sm">Fora da meta: {foraDaMeta.join(', ')}</span>,
     },
     {

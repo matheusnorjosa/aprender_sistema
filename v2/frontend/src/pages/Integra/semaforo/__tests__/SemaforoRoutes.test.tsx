@@ -138,10 +138,12 @@ describe('Semáforo — rotas da seção 2.1', { timeout: 20000 }, () => {
     ['ocorrencias', 'Minhas ocorrências', 'Esta tela não tem desenho no PDF e entra no Marco 3, montada só com as peças do desenho.'],
     ['escuta/nova?municipio=5', 'Registro da reunião de escuta e do momento reservado', null],
     ['pesquisa', 'Pesquisa de satisfação no celular', null],
-    ['administracao/parametros', 'Administração · parâmetros do Semáforo', 'Esta tela do desenho (V3, página 12) entra no Marco 4.'],
-    // As outras 4 abas não têm desenho (D17): o título diz a aba.
-    ['administracao/cadastro', 'Administração · cadastro único (com o ICA)', 'Esta tela não tem desenho no PDF e entra no Marco 4, montada só com as peças do desenho.'],
-    ['administracao/auditoria', 'Administração · auditoria', 'Esta tela não tem desenho no PDF e entra no Marco 4, montada só com as peças do desenho.'],
+    // PR P2: a Tela 11 chegou. As outras 4 abas não têm desenho (D17): o título diz a aba.
+    ['administracao/parametros', 'Administração · parâmetros do Semáforo', null],
+    ['administracao/cadastro', 'Administração · cadastro único (com o ICA)', null],
+    ['administracao/mensagens', 'Administração · modelos de mensagem', null],
+    ['administracao/feriados', 'Administração · feriados', null],
+    ['administracao/auditoria', 'Administração · auditoria', null],
   ];
 
   test.each(ROTAS)('%s: "%s", na moldura', async (rota, titulo, aviso) => {

@@ -43,7 +43,7 @@ interface LinhaMunicipio {
 const nomeDe = (m: MunicipioSemaforo): string => `${m.nome}-${m.uf}`;
 
 export default function PainelGestora(): JSX.Element {
-  const { dados, situacoes } = useSemaforoDemo();
+  const { dados, situacoes, parametros } = useSemaforoDemo();
   const [busca, setBusca] = useSearchParams();
   const estadoDaFicha = useEstadoDaFicha();
   const hoje = dados.data_referencia;
@@ -95,7 +95,7 @@ export default function PainelGestora(): JSX.Element {
   // Decisão 48: a reunião é marcada antes; a que já está marcada não entra em "a agendar".
   const marcadas = linhas.flatMap(({ m }) =>
     reunioesDa(m)
-      .filter((x) => situacaoDaReuniao(x, hoje) === 'agendada')
+      .filter((x) => situacaoDaReuniao(x, hoje, parametros) === 'agendada')
       .map((x) => ({ m, x })),
   );
   const aAgendar = linhas
@@ -103,10 +103,10 @@ export default function PainelGestora(): JSX.Element {
       const datas = reunioesDa(m).filter((x) => x.data <= hoje).map((x) => x.data);
       return { m, s, datas, ultima: datas.reduce<string | null>((max, d) => (max === null || d > max ? d : max), null) };
     })
-    .filter(({ m, s, datas }) => !marcadas.some((r) => r.m.id === m.id) && !reuniaoEmDia(datas, s.cor_vigente, hoje));
+    .filter(({ m, s, datas }) => !marcadas.some((r) => r.m.id === m.id) && !reuniaoEmDia(datas, s.cor_vigente, hoje, parametros));
   // Decisão 48: a ata vai até 5 dias úteis depois da reunião; a atrasada vem primeiro.
   const atas = linhas
-    .flatMap(({ m }) => reunioesDa(m).map((x) => ({ m, x, situacao: situacaoDaReuniao(x, hoje) })))
+    .flatMap(({ m }) => reunioesDa(m).map((x) => ({ m, x, situacao: situacaoDaReuniao(x, hoje, parametros) })))
     .filter(({ situacao }) => situacao === 'ata_atrasada' || situacao === 'ata_a_registrar')
     .sort((a, b) => (a.situacao === b.situacao ? a.x.data.localeCompare(b.x.data) : a.situacao === 'ata_atrasada' ? -1 : 1));
 
@@ -212,10 +212,10 @@ export default function PainelGestora(): JSX.Element {
               Pesquisa sem resposta
             </Title>
             <p className="mb-2 text-sm">
-              {/* Decisões 73 e 76: a gestora manda o link, sem o coordenador; a resposta vai até 10 dias úteis depois. */}
+              {/* Decisões 73 e 76: a gestora manda o link, sem o coordenador; a resposta vai até 10 dias úteis depois (Tela 11). */}
               Ciclo {dados.ciclo_atual} ({mesesDoCiclo(dados.ciclo_atual)}) · link enviado pela gestora de referência em{' '}
               {formatarDia(periodoDoCiclo(dados.ciclo_atual).envio_pesquisa)} · prazo para responder:{' '}
-              {formatarDia(periodoDoCiclo(dados.ciclo_atual).prazo_pesquisa)} (10 dias úteis).
+              {formatarDia(periodoDoCiclo(dados.ciclo_atual, parametros).prazo_pesquisa)} ({parametros.dias_uteis_pesquisa} {parametros.dias_uteis_pesquisa === 1 ? 'dia útil' : 'dias úteis'}).
             </p>
             {semResposta.length === 0 ? (
               <p>Todos os municípios da carteira já responderam.</p>
@@ -264,7 +264,7 @@ export default function PainelGestora(): JSX.Element {
                 {atas.map(({ m, x }) => (
                   <li key={x.id}>
                     <Link to={`/integra/semaforo/municipio/${m.id}`} state={estadoDaFicha}>{nomeDe(m)}</Link>
-                    {` · reunião de ${formatarDia(x.data)} · ${textoDaReuniao(x, hoje)}`}
+                    {` · reunião de ${formatarDia(x.data)} · ${textoDaReuniao(x, hoje, parametros)}`}
                   </li>
                 ))}
               </ul>

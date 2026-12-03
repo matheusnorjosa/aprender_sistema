@@ -52,6 +52,18 @@ async function montarSimulacao(page: Page): Promise<void> {
   await expect(main.getByRole('heading', { level: 2, name: 'Antes e depois' })).toBeVisible();
 }
 
+/**
+ * Tela 11 com a conferência recusando 3 campos: o erro embaixo de cada um é a parte mais larga das tabelas com campos.
+ */
+async function mostrarErrosDosParametros(page: Page): Promise<void> {
+  const main = page.locator('main#main');
+  await main.getByLabel('NPS (média das notas): amarelo a partir de', { exact: true }).fill('9,5');
+  await main.getByLabel('Vermelho: prazo do plano, em dias úteis', { exact: true }).fill('2,5');
+  await main.getByLabel('Amarelos que valem vermelho', { exact: true }).fill('9');
+  await main.getByRole('button', { name: 'Salvar parâmetros' }).click();
+  await expect(main.getByRole('status').filter({ hasText: 'Não salvou: 3 campos precisam de correção.' })).toBeVisible();
+}
+
 const TELAS: readonly TelaIntegra[] = [
   { path: '/integra/ica', marco: 'Painel do ICA' },
   { path: `/integra/ica/coordenador/${COORDENADORA_MAIS_CARREGADA}`, marco: 'Ficha do coordenador' },
@@ -81,7 +93,11 @@ const TELAS: readonly TelaIntegra[] = [
   { path: '/integra/semaforo/ocorrencias', marco: 'Minhas ocorrências' },
   { path: '/integra/semaforo/escuta/nova', marco: 'Registro da reunião de escuta e do momento reservado' },
   { path: '/integra/semaforo/pesquisa', marco: 'Pesquisa de satisfação no celular' },
-  { path: '/integra/semaforo/administracao/parametros', marco: 'Administração · parâmetros do Semáforo' },
+  { path: '/integra/semaforo/administracao/parametros', marco: 'Administração · parâmetros do Semáforo', preparar: mostrarErrosDosParametros },
+  { path: '/integra/semaforo/administracao/cadastro', marco: 'Administração · cadastro único (com o ICA)' },
+  { path: '/integra/semaforo/administracao/mensagens', marco: 'Administração · modelos de mensagem' },
+  { path: '/integra/semaforo/administracao/feriados', marco: 'Administração · feriados' },
+  { path: '/integra/semaforo/administracao/auditoria', marco: 'Administração · auditoria' },
   { path: '/integra/deslocamento', marco: 'Tempos de deslocamento' },
   { path: '/integra/deslocamento/regras', marco: 'Como o tempo é calculado' },
   { path: '/integra/deslocamento/coordenadores', marco: 'Soma por coordenador' },

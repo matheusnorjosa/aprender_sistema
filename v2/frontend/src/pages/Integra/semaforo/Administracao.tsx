@@ -1,0 +1,264 @@
+/**
+ * Tela 11 · Administração (V3 p. 12; V2 p. 18, seção 10.8): restrita à SPE e à gestora operacional. As 5 abas da Z1
+ * são rotas (`administracao/:aba`, N46); "Parâmetros" é a desenhada (`ParametrosDoSemaforo`). As outras 4 não têm
+ * desenho no PDF (D17) e seguem o padrão de tabela das Z2 e Z3 (T11-08): o cadastro com a lista, os modelos de mensagem
+ * com o texto, os feriados com a data e o nome, e a auditoria com data, quem, o quê, de e para. Na demonstração, as 4
+ * são só consulta.
+ */
+import type { JSX } from 'react';
+import { Link, Navigate, useParams } from 'react-router';
+
+import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../../components/ResponsiveTable';
+import { formatarDia } from '../ica/componentes/estilos';
+import { VISUAL_SEMAFORO } from '../visual';
+import { Bolinha, CartaoZona, ComoLerEstaTela } from './componentes/PecasDoDesenho';
+import { nomeDoMunicipio } from './componentes/corEAlerta';
+import { TelaDoDesenho } from './componentes/Moldura';
+import type { MunicipioSemaforo } from './dados';
+import { feriadosDoAno, type Feriado } from './feriados';
+import { ABAS_ADMINISTRACAO, RAIZ, TELAS_DO_DESENHO, usePerfil, type AbaAdministracao } from './navegacao';
+import ParametrosDoSemaforo from './ParametrosDoSemaforo';
+import { useSemaforoDemo, type Alteracao } from './SemaforoDemoContext';
+import { useEstadoDaFicha } from './voltarDaFicha';
+
+const { apoio, borda, link, destaque, tons } = VISUAL_SEMAFORO;
+
+/** Z1 (T11-02, L9): as 5 abas; a ativa em verde e negrito, com o sublinhado grosso, e o fio cinza sob todas. */
+function AbasDaAdministracao({ ativa }: { ativa: AbaAdministracao }): JSX.Element {
+  return (
+    <div className="mb-4 flex items-center gap-2 border-0 border-b border-solid" style={{ borderColor: borda }}>
+      <Bolinha numero={1} />
+      <nav aria-label="Áreas da administração" className="min-w-0 flex-1">
+        <ul className="m-0 flex list-none flex-wrap p-0">
+          {(Object.keys(ABAS_ADMINISTRACAO) as AbaAdministracao[]).map((chave) => {
+            const atual = chave === ativa;
+            return (
+              <li key={chave}>
+                <Link
+                  to={`${RAIZ}/administracao/${chave}`}
+                  aria-current={atual ? 'page' : undefined}
+                  className={`inline-block px-3 py-2.5 text-[15px] no-underline hover:underline ${atual ? 'font-bold' : ''}`}
+                  style={{ color: atual ? link : tons.neutro.texto, boxShadow: atual ? `inset 0 -3px 0 ${destaque}` : undefined }}
+                >
+                  {ABAS_ADMINISTRACAO[chave].aba}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+    </div>
+  );
+}
+
+/** O aviso das abas sem desenho: o que é e o que a demonstração ainda não faz. */
+function Nota({ children }: { children: string }): JSX.Element {
+  return (
+    <p className="m-0 mb-3 text-sm" style={{ color: apoio }}>
+      {children}
+    </p>
+  );
+}
+
+/** Cadastro único: os municípios com a gestora de referência e os projetos, os mesmos do ICA (V2 p. 19). */
+function Cadastro(): JSX.Element {
+  const { dados } = useSemaforoDemo();
+  const { perfil } = usePerfil();
+  const estadoDaFicha = useEstadoDaFicha();
+  const gestora = (id: number): string => dados.pessoas.find((p) => p.id === id)?.nome ?? '—';
+  const coordenador = (id: number | null): string => (id === null ? 'sem coordenador' : (dados.coordenadores.find((c) => c.id === id)?.nome ?? '—'));
+  const colunas: ColunaResponsiva<MunicipioSemaforo>[] = [
+    {
+      title: 'Município',
+      key: 'municipio',
+      className: 'break-words',
+      // L5: o nome abre a Ficha, para quem pode abri-la.
+      render: (_v, m) =>
+        perfil.abreFicha ? (
+          <Link to={`${RAIZ}/municipio/${m.id}`} state={estadoDaFicha}>
+            {nomeDoMunicipio(m)}
+          </Link>
+        ) : (
+          nomeDoMunicipio(m)
+        ),
+    },
+    { title: 'Gestora de referência', key: 'gestora', className: 'break-words', responsive: VISIVEL_A_PARTIR.sm, render: (_v, m) => gestora(m.gestora_referencia) },
+    {
+      title: 'Projetos e coordenadores',
+      key: 'projetos',
+      className: 'break-words',
+      responsive: VISIVEL_A_PARTIR.md,
+      render: (_v, m) => m.projetos.map((p) => `${p.nome} · ${coordenador(p.coordenador)}`).join('; '),
+    },
+  ];
+  return (
+    <CartaoZona titulo="Cadastro único (com o ICA)">
+      <Nota>
+        Os mesmos municípios, gestoras e coordenadores do ICA: um cadastro só para os dois módulos. Na demonstração, a lista
+        é só consulta.
+      </Nota>
+      <ResponsiveTable<MunicipioSemaforo>
+        columns={colunas}
+        dataSource={dados.municipios}
+        rowKey="id"
+        nomeDaLinha={nomeDoMunicipio}
+        pagination={{ pageSize: 20, showSizeChanger: false }}
+      />
+    </CartaoZona>
+  );
+}
+
+interface Modelo {
+  modelo: string;
+  quem: string;
+  quando: string;
+  texto: string;
+}
+
+/** Modelos de mensagem: as 6 situações de alerta da V2 p. 19, com um texto de exemplo que lê os parâmetros. */
+function Mensagens(): JSX.Element {
+  const { parametros } = useSemaforoDemo();
+  const modelos: Modelo[] = [
+    {
+      modelo: 'Município passa a vermelho',
+      quem: 'Gestora de referência, gestora pedagógica, SPE e Líder do NFP',
+      quando: 'Na hora',
+      texto: '{município} passou a vermelho em {data}: {motivo}. Abra a ficha: {link}',
+    },
+    {
+      modelo: 'Ocorrência registrada',
+      quem: 'Gestora de referência',
+      quando: `Na hora; lembrete se não tratada em ${parametros.meta_resposta_horas} h`,
+      texto: `Nova ocorrência de {município} ({tipo}). Encaminhe em até ${parametros.meta_resposta_horas} h: {link}`,
+    },
+    {
+      modelo: 'Prazo de resposta à cor vencendo ou vencido',
+      quem: 'Responsável pela tarefa e SPE',
+      quando: 'Um dia antes e no vencimento',
+      texto: 'A tarefa "{tarefa}" de {município} vence em {data}: {link}',
+    },
+    {
+      modelo: 'Pesquisa sem resposta',
+      quem: 'Gestora de referência',
+      quando: 'Na metade e no fim do prazo',
+      texto: '{município} ainda não respondeu a pesquisa do ciclo. O prazo vai até {data}: {link}',
+    },
+    {
+      modelo: 'Relatório mensal não enviado',
+      quem: 'Coordenador e gestora pedagógica',
+      quando: 'No dia seguinte ao prazo',
+      texto: `O relatório de {mês} de {município} não chegou até o ${parametros.dia_util_do_relatorio}º dia útil: {link}`,
+    },
+    {
+      modelo: 'Reunião de escuta fora do período',
+      quem: 'Gestora de referência e SPE',
+      quando: '30 dias antes do fim do período',
+      texto: 'A reunião de escuta de {município} precisa acontecer até {data}: {link}',
+    },
+  ];
+  const colunas: ColunaResponsiva<Modelo>[] = [
+    { title: 'Modelo', dataIndex: 'modelo', key: 'modelo', className: 'break-words' },
+    { title: 'Quem recebe', dataIndex: 'quem', key: 'quem', className: 'break-words', responsive: VISIVEL_A_PARTIR.lg },
+    { title: 'Quando', dataIndex: 'quando', key: 'quando', className: 'break-words', responsive: VISIVEL_A_PARTIR.xl },
+    { title: 'Texto', dataIndex: 'texto', key: 'texto', className: 'break-words', responsive: VISIVEL_A_PARTIR.sm },
+  ];
+  return (
+    <CartaoZona titulo="Modelos de mensagem">
+      <Nota>
+        Os alertas vão pelo sino e por e-mail, sempre com o link para o município ou a tarefa. O que está entre chaves o
+        sistema preenche. Na demonstração, os textos são só consulta.
+      </Nota>
+      <ResponsiveTable<Modelo> columns={colunas} dataSource={modelos} rowKey="modelo" nomeDaLinha={(m) => m.modelo} pagination={false} />
+    </CartaoZona>
+  );
+}
+
+/** Feriados nacionais e do Ceará do ano de hoje e do seguinte. */
+function Feriados(): JSX.Element {
+  const { dados } = useSemaforoDemo();
+  const ano = Number(dados.data_referencia.slice(0, 4));
+  const lista = [...feriadosDoAno(ano), ...feriadosDoAno(ano + 1)];
+  const colunas: ColunaResponsiva<Feriado>[] = [
+    { title: 'Data', key: 'data', width: 120, className: 'tabular-nums', render: (_v, f) => formatarDia(f.data) },
+    { title: 'Nome', dataIndex: 'nome', key: 'nome', className: 'break-words' },
+    { title: 'Abrangência', dataIndex: 'abrangencia', key: 'abrangencia', responsive: VISIVEL_A_PARTIR.sm, width: 130 },
+  ];
+  return (
+    <CartaoZona titulo="Feriados">
+      <Nota>
+        Os feriados nacionais e do Ceará que os prazos em dias úteis vão descontar. Hoje a conta ainda não os desconta: os
+        dias úteis vão de segunda a sexta (decisão 33). Na demonstração, a lista é só consulta.
+      </Nota>
+      <ResponsiveTable<Feriado> columns={colunas} dataSource={lista} rowKey="data" nomeDaLinha={(f) => `${f.nome} de ${f.data.slice(0, 4)}`} pagination={false} />
+    </CartaoZona>
+  );
+}
+
+/** Auditoria: toda alteração dos parâmetros, da mais nova à mais antiga. */
+function Auditoria(): JSX.Element {
+  const { alteracoes } = useSemaforoDemo();
+  const linhas = alteracoes.map((a, i) => ({ ...a, chave: alteracoes.length - i }));
+  const colunas: ColunaResponsiva<Alteracao & { chave: number }>[] = [
+    { title: 'Data', key: 'data', width: 110, className: 'tabular-nums', render: (_v, a) => formatarDia(a.data) },
+    { title: 'Quem', dataIndex: 'quem', key: 'quem', width: 90 },
+    { title: 'O quê', dataIndex: 'oque', key: 'oque', className: 'break-words' },
+    { title: 'De', key: 'de', responsive: VISIVEL_A_PARTIR.sm, className: 'break-words', render: (_v, a) => a.de ?? '—' },
+    { title: 'Para', key: 'para', responsive: VISIVEL_A_PARTIR.sm, className: 'break-words', render: (_v, a) => a.para ?? '—' },
+  ];
+  return (
+    <CartaoZona titulo="Auditoria">
+      <Nota>Toda alteração dos parâmetros fica aqui, com a data e quem alterou. Ciclos já publicados não mudam.</Nota>
+      <ResponsiveTable<Alteracao & { chave: number }>
+        columns={colunas}
+        dataSource={linhas}
+        rowKey="chave"
+        nomeDaLinha={(a) => `${a.oque} em ${formatarDia(a.data)}`}
+        pagination={false}
+      />
+    </CartaoZona>
+  );
+}
+
+const ABA: Record<Exclude<AbaAdministracao, 'parametros'>, () => JSX.Element> = { cadastro: Cadastro, mensagens: Mensagens, feriados: Feriados, auditoria: Auditoria };
+
+/** G8: o "Como ler esta tela" e o "Por que assim" da p. 12, com o texto do desenho. */
+const COMO_LER = [
+  { titulo: 'Onde estou:', texto: 'as cinco áreas da administração: cadastro único com o ICA, parâmetros, mensagens, feriados e auditoria.' },
+  { titulo: 'Faixas de cor:', texto: 'os limites de verde e amarelo de cada indicador, editáveis.' },
+  {
+    titulo: 'Prazos:',
+    texto: 'cada prazo com o valor e a forma de contagem. Itens marcados como sugestão esperam validação da gestão.',
+  },
+  {
+    titulo: 'Regras do Semáforo:',
+    texto: 'ciclos por ano, acúmulo de amarelos, ciclos para voltar ao verde e janela das ocorrências.',
+  },
+  { titulo: 'Vigência:', texto: 'quando os novos valores começam a valer, com o histórico de alterações.' },
+] as const;
+
+const POR_QUE =
+  'Quase tudo que ainda está em validação vive aqui. Se a gestão decidir mudar um prazo ou um limite, a SPE ajusta nesta tela e o sistema passa a calcular com o novo valor no ciclo escolhido, sem afetar o histórico.';
+
+/** Tela 11: uma das 5 abas, com o nome dela no título; sem aba, ou com uma que não existe, a de parâmetros. */
+export default function Administracao(): JSX.Element {
+  const { aba = '' } = useParams();
+  if (!Object.hasOwn(ABAS_ADMINISTRACAO, aba)) return <Navigate to={`${RAIZ}/administracao/parametros`} replace />;
+  const ativa = aba as AbaAdministracao;
+  const { administracao } = TELAS_DO_DESENHO;
+  if (ativa === 'parametros') {
+    return (
+      <TelaDoDesenho tela={administracao} comoLer={<ComoLerEstaTela itens={COMO_LER} porQue={POR_QUE} />}>
+        <AbasDaAdministracao ativa={ativa} />
+        <ParametrosDoSemaforo />
+      </TelaDoDesenho>
+    );
+  }
+  const Conteudo = ABA[ativa];
+  // Só a aba de parâmetros tem desenho (p. 12); as outras 4 ficam sem página (D17).
+  return (
+    <TelaDoDesenho tela={{ ...administracao, titulo: `Administração · ${ABAS_ADMINISTRACAO[ativa].titulo}`, pagina: undefined }}>
+      <AbasDaAdministracao ativa={ativa} />
+      <Conteudo />
+    </TelaDoDesenho>
+  );
+}

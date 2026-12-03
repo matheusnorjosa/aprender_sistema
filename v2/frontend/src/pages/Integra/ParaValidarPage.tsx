@@ -241,6 +241,15 @@ const TEMAS: Tema[] = [
         paraDecidir: 'Validar cada uma quando chegar, sem um desenho para comparar.',
       },
       {
+        titulo: 'Tela 11: o que a conta ainda não usa',
+        origem: 'O desenho V3 (p. 12) mostra o ritmo do plano de 02/12; a conta da demonstração ainda é a de antes',
+        oQueDiz:
+          'A Tela 11 mostra 4 ciclos de 75 dias por ano, a janela de 3 meses das ocorrências e os prazos do vermelho em dias corridos ("48 h · 5 · 15 · 30").',
+        prototipo:
+          'A tela mostra o que a conta usa hoje: os prazos do vermelho e o da pesquisa em dias úteis, cada um dos 4 prazos do vermelho num campo com a sua unidade (D13). Ciclos por ano, duração do ciclo e janela das ocorrências aparecem sem edição até a conta passar a usá-los. Um valor salvo vale só no ciclo aberto e entra em "Últimas alterações" e na auditoria. As outras 4 abas (cadastro, mensagens, feriados e auditoria) não têm desenho no PDF e são só consulta.',
+        paraDecidir: 'Nada a decidir agora: o calendário dos ciclos, as ocorrências de 3 meses e os prazos corridos chegam nos Marcos 1 e 2. Conferir na prévia.',
+      },
+      {
         titulo: 'Sino de alertas na barra',
         origem: 'O V2 (p. 3 e p. 19) cita; o V3 não desenha',
         oQueDiz:

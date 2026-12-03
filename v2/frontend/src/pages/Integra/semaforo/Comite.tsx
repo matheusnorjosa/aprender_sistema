@@ -104,7 +104,7 @@ function efeitoNasTarefas(anterior: DecisaoComite | null, ciclo: string, cor: Co
 }
 
 export default function Comite(): JSX.Element {
-  const { dados, situacoes, decidir, marcarComite, convocarExtraordinario } = useSemaforoDemo();
+  const { dados, situacoes, decidir, marcarComite, convocarExtraordinario, parametros } = useSemaforoDemo();
   const estadoDaFicha = useEstadoDaFicha();
   const [filtro, setFiltro] = useState<Filtro>('todas');
   const [alteracao, setAlteracao] = useState<Alteracao | null>(null);
@@ -221,7 +221,7 @@ export default function Comite(): JSX.Element {
           <CorComNome cor={r.cor} rotulo="Sugerida" />
           <Mudanca anterior={anterior} atual={decisao?.cor_publicada ?? r.cor} />
         </p>
-        <p className="m-0 mb-1 text-sm">{explicarCor(r)}</p>
+        <p className="m-0 mb-1 text-sm">{explicarCor(r, parametros)}</p>
         {semDado && <p className="m-0 mb-1 text-sm text-[#3D3D3D]">{semDado}</p>}
         <p className="m-0 mb-2 text-sm">
           {automatico ? (
@@ -355,7 +355,7 @@ export default function Comite(): JSX.Element {
       </p>
       <p className="text-sm">
         Sem dado: o indicador ainda não tem informação neste ciclo (a pesquisa fica aberta até{' '}
-        {formatarDia(periodoDoCiclo(ciclo).prazo_pesquisa)}; sem relatório mensal, o cronograma fica sem dado). Ele fica fora da
+        {formatarDia(periodoDoCiclo(ciclo, parametros).prazo_pesquisa)}; sem relatório mensal, o cronograma fica sem dado). Ele fica fora da
         regra: a cor sai só dos indicadores que têm dado.
       </p>
 

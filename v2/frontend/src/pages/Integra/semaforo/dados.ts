@@ -47,6 +47,7 @@ import {
   somarMeses,
   tarefaAberta,
 } from './regras';
+import { PARAMETROS_PADRAO, type Parametros } from './parametros';
 import type {
   Ciclo,
   CicloPublicado,
@@ -218,7 +219,8 @@ export interface PeriodoCiclo {
   meses: [string, string];
 }
 
-export function periodoDoCiclo(ciclo: Ciclo): PeriodoCiclo {
+/** `p` muda só o prazo da pesquisa (`p.dias_uteis_pesquisa`); sem ele, o padrão. */
+export function periodoDoCiclo(ciclo: Ciclo, p: Parametros = PARAMETROS_PADRAO): PeriodoCiclo {
   const [ano, n] = ciclo.split('.').map(Number) as [number, number];
   const mes = (m: number) => `${ano}-${String(m).padStart(2, '0')}`;
   const meses: [string, string] = [mes(2 * n - 1), mes(2 * n)];
@@ -227,7 +229,7 @@ export function periodoDoCiclo(ciclo: Ciclo): PeriodoCiclo {
     inicio: `${meses[0]}-01`,
     fim: somarDias(somarMeses(`${meses[1]}-01`, 1), -1),
     envio_pesquisa: envio,
-    prazo_pesquisa: prazoDaPesquisa(envio),
+    prazo_pesquisa: prazoDaPesquisa(envio, p),
     meses,
   };
 }
@@ -273,8 +275,9 @@ export function valoresPorProjeto(
   municipio: number,
   ciclo: Ciclo,
   dataReferencia: string,
+  p: Parametros = PARAMETROS_PADRAO,
 ): ValoresProjeto[] {
-  const { meses, prazo_pesquisa } = periodoDoCiclo(ciclo);
+  const { meses, prazo_pesquisa } = periodoDoCiclo(ciclo, p);
   const anterior = cicloAnterior(ciclo);
   // Rodada 4: o projeto só conta a partir do ciclo em que começou (`desde`).
   const projetos = (coletas.municipios.find((m) => m.id === municipio)?.projetos ?? []).filter(
@@ -318,8 +321,9 @@ export function valoresDoCiclo(
   municipio: number,
   ciclo: Ciclo,
   dataReferencia: string,
+  p: Parametros = PARAMETROS_PADRAO,
 ): ValoresIndicadores {
-  const porProjeto = valoresPorProjeto(coletas, municipio, ciclo, dataReferencia);
+  const porProjeto = valoresPorProjeto(coletas, municipio, ciclo, dataReferencia, p);
   const respostas = coletas.respostas.filter(
     (r) => r.municipio === municipio && r.ciclo === ciclo && r.respondida_em <= dataReferencia,
   );
@@ -364,8 +368,11 @@ export interface SituacaoMunicipio {
   aguardando_comite: boolean;
 }
 
-/** A situação do município: a cor sugerida de cada ciclo, o que foi publicado e a cor em vigor. */
-export function avaliarMunicipio(dados: DadosSemaforo, municipio: number): SituacaoMunicipio {
+/**
+ * A situação do município: a cor sugerida de cada ciclo, o que foi publicado e a cor em vigor. `p` (a Tela 11) vale só
+ * no ciclo aberto; os ciclos fechados ficam com o padrão, como foram publicados.
+ */
+export function avaliarMunicipio(dados: DadosSemaforo, municipio: number, p: Parametros = PARAMETROS_PADRAO): SituacaoMunicipio {
   const decisoes = dados.decisoes.filter((d) => d.municipio === municipio);
   const projetos = dados.municipios.find((m) => m.id === municipio)?.projetos ?? [];
   const historico: CicloPublicado[] = [];
@@ -373,7 +380,8 @@ export function avaliarMunicipio(dados: DadosSemaforo, municipio: number): Situa
     const { fim } = periodoDoCiclo(ciclo);
     const cicloFechado = fim < dados.data_referencia;
     const referencia = cicloFechado ? fim : dados.data_referencia;
-    const resultado = classificar(valoresDoCiclo(dados, municipio, ciclo, referencia), historico, { cicloFechado });
+    const doCiclo = cicloFechado ? PARAMETROS_PADRAO : p;
+    const resultado = classificar(valoresDoCiclo(dados, municipio, ciclo, referencia, doCiclo), historico, { cicloFechado }, doCiclo);
     const decisao = decisoes.filter((d) => d.ciclo === ciclo).at(-1) ?? null;
     if (decisao) {
       historico.push({ ciclo, limpo: cicloFechado && cicloSemAlerta(resultado, decisao.cor_publicada), cor_publicada: decisao.cor_publicada });
@@ -409,6 +417,7 @@ export function tarefasDepoisDaPublicacao(
   tarefas: readonly TarefaResposta[],
   anterior: DecisaoComite | null,
   nova: DecisaoComite,
+  p: Parametros = PARAMETROS_PADRAO,
 ): TarefaResposta[] {
   if (anterior && anterior.ciclo === nova.ciclo && anterior.cor_publicada === nova.cor_publicada) return [...tarefas];
   const desfazVermelho =
@@ -428,7 +437,7 @@ export function tarefasDepoisDaPublicacao(
     if (t.cor === nova.cor_publicada) return encerrar(t, 'substituida');
     return t;
   });
-  return [...atualizadas, ...criarTarefas(nova.cor_publicada, nova.municipio, nova.publicada_em, proximoId(tarefas))];
+  return [...atualizadas, ...criarTarefas(nova.cor_publicada, nova.municipio, nova.publicada_em, proximoId(tarefas), p)];
 }
 
 /** Indicador e cor de cada indicador decisivo ("ocorrencias:vermelho"). */
@@ -449,11 +458,12 @@ export function aplicarVermelhoAutomatico(
   depois: DadosSemaforo,
   municipio: number,
   data: string,
+  p: Parametros = PARAMETROS_PADRAO,
 ): DadosSemaforo {
-  const s = avaliarMunicipio(depois, municipio);
+  const s = avaliarMunicipio(depois, municipio, p);
   const atual = s.ciclos.at(-1);
   if (!atual?.resultado.vermelho_imediato || s.cor_vigente === 'vermelho') return depois;
-  const anterior = avaliarMunicipio(antes, municipio).ciclos.at(-1)?.resultado;
+  const anterior = avaliarMunicipio(antes, municipio, p).ciclos.at(-1)?.resultado;
   if (anterior?.vermelho_imediato) {
     const jaHavia = new Set(alertasDecisivos(anterior));
     if (alertasDecisivos(atual.resultado).every((a) => jaHavia.has(a))) return depois;
@@ -473,7 +483,7 @@ export function aplicarVermelhoAutomatico(
   return {
     ...depois,
     decisoes: [...depois.decisoes, decisao],
-    tarefas: tarefasDepoisDaPublicacao(depois.tarefas, s.decisao_vigente, decisao),
+    tarefas: tarefasDepoisDaPublicacao(depois.tarefas, s.decisao_vigente, decisao, p),
   };
 }
 

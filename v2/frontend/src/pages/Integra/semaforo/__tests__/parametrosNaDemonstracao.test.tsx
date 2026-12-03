@@ -187,7 +187,8 @@ describe('os textos das telas seguem os números salvos na Tela 11', { timeout: 
 
   it('painel da gestora: o prazo da ata', async () => {
     mostrar(p, <PainelGestora />);
-    expect(await screen.findByText('A ata vai até 8 dias úteis depois da reunião; passado o prazo, fica atrasada.')).toBeInTheDocument();
+    // Com 8 dias úteis, nenhuma ata da carteira passa do prazo: o selo das atas (Z4) diz o prazo novo.
+    expect(await screen.findByText(/^\d+ · prazo 8 dias úteis$/)).toBeInTheDocument();
   });
 
   it('Comitê e indicadores: "dois amarelos", no masculino', async () => {

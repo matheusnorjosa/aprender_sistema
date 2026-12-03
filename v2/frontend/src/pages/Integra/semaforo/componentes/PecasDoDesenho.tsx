@@ -4,6 +4,7 @@
  * `__tests__/IntegraLayout.test.tsx`. Os ícones ("●", "▲", "🔒") ficam fora do nome lido: o texto diz o que eles dizem.
  */
 import { useId, useState, type JSX, type ReactNode } from 'react';
+import { Link } from 'react-router';
 import { Button, Grid, type ButtonProps } from 'antd';
 
 import { CLASSE_CAMPO } from '../../ica/componentes/estilos';
@@ -90,7 +91,8 @@ export function SetaDaTendencia({ tipo, cor }: { tipo: 'melhorou' | 'piorou'; co
   );
 }
 
-const PRAZO = {
+/** L3: o texto e o tom de cada situação do prazo (a planilha da tela Tarefas usa o mesmo texto). */
+export const PRAZO = {
   no_prazo: { texto: 'no prazo', tom: 'verde' },
   vence_hoje: { texto: 'vence hoje', tom: 'amarelo' },
   vencida: { texto: 'vencida', tom: 'vermelho' },
@@ -244,6 +246,20 @@ export function BotaoSecundario(props: Omit<ButtonProps, 'type' | 'size'>): JSX.
       className={`font-semibold ${props.className ?? ''}`}
       style={{ borderColor: VISUAL_SEMAFORO.caixaBorda, color: VISUAL_SEMAFORO.link, ...props.style }}
     />
+  );
+}
+
+/** L7: o link com cara de botão secundário: leva a outra tela, por isso é link e não botão. */
+export function LinkBotao({ to, rotulo, children }: { to: string; rotulo?: string; children: ReactNode }): JSX.Element {
+  return (
+    <Link
+      to={to}
+      aria-label={rotulo}
+      className="inline-flex min-h-10 w-full items-center justify-center rounded-lg border border-solid bg-white px-4 text-base font-semibold no-underline hover:underline"
+      style={{ borderColor: VISUAL_SEMAFORO.caixaBorda, color: VISUAL_SEMAFORO.link }}
+    >
+      {children}
+    </Link>
   );
 }
 

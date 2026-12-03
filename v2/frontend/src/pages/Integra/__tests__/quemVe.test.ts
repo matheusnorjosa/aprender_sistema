@@ -4,10 +4,10 @@ import { describe, expect, test } from 'vitest';
 import { DECIDIDO, PAPEIS, PERGUNTAS_EM_ABERTO, QUEM_VE, TELAS, type ChaveTela } from '../quemVe';
 
 const TELAS_ICA: ChaveTela[] = ['painel', 'coordenador', 'simulador', 'pesos', 'gerencias', 'comparativo', 'historico', 'alertas'];
-const TELAS_SEMAFORO: ChaveTela[] = ['comite', 'municipio', 'gestora', 'pesquisa', 'lider', 'relatorio-mensal', 'administracao', 'rede'];
+const TELAS_SEMAFORO: ChaveTela[] = ['comite', 'municipio', 'gestora', 'tarefas', 'pesquisa', 'lider', 'relatorio-mensal', 'administracao', 'rede'];
 
 describe('quem vê cada tela na versão real', () => {
-  test('tem as 8 telas do ICA, as 8 do Semáforo, o Deslocamento e a DFF, nessa ordem', () => {
+  test('tem as 8 telas do ICA, as 9 do Semáforo, o Deslocamento e a DFF, nessa ordem', () => {
     expect(TELAS).toEqual([...TELAS_ICA, ...TELAS_SEMAFORO, 'deslocamento', 'dff']);
     for (const t of TELAS_ICA) expect(QUEM_VE[t].modulo).toBe('ICA');
     for (const t of TELAS_SEMAFORO) expect(QUEM_VE[t].modulo).toBe('Semáforo');
@@ -211,6 +211,38 @@ describe('quem vê cada tela na versão real', () => {
     expect(d19).toMatch(/^A SPE e a Gestão Operacional são duas gerências/);
     expect(d19).toMatch(/A Gerente Operacional não mexe em pesos/);
     for (const d of DECIDIDO.filter((x) => x.numero !== 19)) expect(d.texto, `decisão ${d.numero}`).not.toMatch(/Gestão Operacional/);
+  });
+
+  test('Tela 3 (V2 10.4 e matriz da p. 4): o painel é de cada gestora de referência; as outras veem as tarefas por fora', () => {
+    const { quem, aviso } = QUEM_VE.gestora;
+    expect(aviso).toMatch(/^Na versão real, quem vê esta tela: Gerentes Pedagógicas e superusuários\. /);
+    expect(aviso).toMatch(/Cada gestora de referência vê o painel da própria carteira/);
+    expect(quem.pedagogica.faz).toBe('registra');
+    for (const p of ['spe', 'operacional', 'lider'] as const) expect(quem[p], p).toMatchObject({ faz: 've', foraDaTela: true });
+    expect(quem.coordenador.faz).toBe('nada');
+    expect(quem.diretoria.faz).toBe('nada');
+  });
+
+  test('Tarefas (X-01, V2 p4 e p14): só a SPE cancela; as gestoras registram as suas; a Líder vê na Ficha', () => {
+    const { quem, aviso } = QUEM_VE.tarefas;
+    expect(quem.spe).toMatchObject({ faz: 'aplica' });
+    expect(quem.spe.nota).toMatch(/cancela com justificativa/);
+    // V2 p14, regra 3: o cancelamento é da SPE; a linha da Tela 3 diz o mesmo.
+    expect(quem.operacional.faz).toBe('ve');
+    expect(quem.operacional.nota).toMatch(/cancelar é só da SPE/);
+    // Na demonstração, a SPE e a Gerente Operacional são um perfil só: o aviso explica o Cancelar que aparece.
+    expect(aviso).toMatch(/o perfil "SPE e gestora operacional" mostra o Cancelar das duas/);
+    expect(QUEM_VE.gestora.quem.spe.nota).toMatch(/só ela cancela/);
+    expect(quem.pedagogica.faz).toBe('registra');
+    expect(quem.pedagogica.nota).toMatch(/as do vermelho \(decisão 36\) e a observação de formação \(V2 p14\)/);
+    // V2 p4: na versão real, ela registra só nos municípios dos projetos e coordenadores sob a gestão dela.
+    expect(quem.pedagogica.nota).toMatch(/projetos e coordenadores sob a gestão dela/);
+    expect(QUEM_VE.gestora.quem.pedagogica.nota).toMatch(/projetos e coordenadores sob a gestão dela/);
+    expect(quem.lider).toMatchObject({ faz: 've', foraDaTela: true });
+    expect(quem.coordenador.faz).toBe('nada');
+    expect(quem.comercial.faz).toBe('nada');
+    expect(quem.diretoria).toEqual({ faz: 'nada', decisao: 67 });
+    expect(aviso).toMatch(/^Na versão real, quem vê esta tela: SPE, Gerente Operacional, Gerentes Pedagógicas e superusuários\./);
   });
 
   test('decisões 67 e 90: a Diretoria não entra; a Gerente Operacional vê os painéis, nunca o momento reservado', () => {

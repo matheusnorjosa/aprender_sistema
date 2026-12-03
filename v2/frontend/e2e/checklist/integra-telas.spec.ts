@@ -179,7 +179,9 @@ test.describe('Integra: foco visível nos links e aviso em toda folha impressa',
     const main = page.locator('main#main');
     // O preflight do Tailwind (`a { color: inherit; text-decoration: inherit }`) vence o reset do antd: sem regra
     // própria, o link na frase tem a cor e a decoração do texto em volta e some no meio dele.
-    const naFrase = main.getByRole('region', { name: 'Vence hoje' }).getByRole('listitem').first().getByRole('link');
+    // Mede um link sem classe própria (o "Integra" da faixa da demonstração): o das Pendências tem `underline` e passaria
+    // sem a regra.
+    const naFrase = main.locator('[data-faixa-demonstracao]').first().getByRole('link', { name: 'Integra', exact: true });
     await expect(naFrase).toBeVisible();
     expect(await naFrase.evaluate((el) => getComputedStyle(el).textDecorationLine)).toBe('underline');
     const doMenu = main.getByRole('navigation', { name: 'Telas do Semáforo' }).getByRole('link').first();

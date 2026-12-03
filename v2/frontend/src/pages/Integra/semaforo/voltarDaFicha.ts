@@ -15,6 +15,7 @@ import { RAIZ } from './navegacao';
 const ROTULOS: Readonly<Record<string, string>> = {
   [`${RAIZ}/comite`]: 'Voltar ao Comitê',
   [`${RAIZ}/gestora`]: 'Voltar ao painel da gestora',
+  [`${RAIZ}/tarefas`]: 'Voltar às tarefas',
   [`${RAIZ}/indicadores`]: 'Voltar aos indicadores para a SPE',
   [`${RAIZ}/rede`]: 'Voltar ao Semáforo',
   [`${RAIZ}/municipios`]: 'Voltar aos municípios',

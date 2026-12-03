@@ -387,6 +387,14 @@ describe('Integra — paleta do desenho V3 do Semáforo', () => {
     expect(contraste(S.principal, S.caixa)).toBeGreaterThanOrEqual(3);
   });
 
+  test('WCAG 1.4.11: o contorno de foco dos botões do antd (colorPrimaryBorder) tem 3:1 no branco e no fundo da página', () => {
+    // O antd deriva o contorno do colorPrimary: do #218743 sai o #7dad88, 2,56:1 no branco.
+    expect(contraste('#7dad88', BRANCO)).toBeLessThan(3);
+    const contorno = TEMA_DO_SEMAFORO.token?.colorPrimaryBorder;
+    expect(contorno).toMatch(/^#[0-9a-f]{6}$/i);
+    for (const fundo of [BRANCO, S.fundo]) expect(contraste(contorno!, fundo), fundo).toBeGreaterThanOrEqual(3);
+  });
+
   test('o botão principal mantém 4,5:1 com o texto branco com o mouse em cima e apertado (o antd clareia o hover)', () => {
     const { colorPrimary, colorPrimaryHover, colorPrimaryActive } = TEMA_DO_SEMAFORO.token ?? {};
     for (const cor of [colorPrimary, colorPrimaryHover, colorPrimaryActive]) {

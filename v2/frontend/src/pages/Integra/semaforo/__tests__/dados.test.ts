@@ -2,7 +2,8 @@
  * Dados simulados do Semáforo: determinísticos, sobre os municípios reais do relatório de deslocamento,
  * com as pessoas fictícias do ICA, e com a história pronta da demonstração de 07/12/2026:
  * um vermelho com prazo vencendo hoje, um em recuperação, um que não respondeu a pesquisa em dois
- * ciclos, uma cor que o Comitê alterou com justificativa e um município em que pesquisa e ocorrências divergem.
+ * ciclos, uma cor que o Comitê alterou com justificativa, um município em que pesquisa e ocorrências divergem e um
+ * amarelo com o contato vencido e uma ocorrência sem resposta.
  */
 import { describe, expect, it } from 'vitest';
 import { contarNomesReais, guardaDeNomesReaisAtiva } from '../../__tests__/nomesReais';
@@ -34,12 +35,15 @@ import {
   estadoDaTarefa,
   horasEntre,
   inicioDasFormacoesNoAno,
+  reuniaoEmDia,
   situacaoDaReuniao,
   somarDiasUteis,
   tarefaAberta,
   tempoDeResposta,
   validarDecisao,
 } from '../regras';
+import { nomeDoMunicipio } from '../componentes/corEAlerta';
+import { tarefasDaGestora } from '../listaDeTarefas';
 import type { DecisaoComite, RelatorioMensal, RespostaPesquisa } from '../tipos';
 
 const dados = gerarDadosSemaforo();
@@ -204,15 +208,16 @@ describe('gerarDadosSemaforo', () => {
     expect(porCor.vermelho).toBeLessThanOrEqual(5);
   });
 
-  it('tarefas: ids únicos; as de prazo passado que valem foram concluídas; só uma vence hoje', () => {
+  it('tarefas: ids únicos; as de prazo passado que valem foram concluídas (menos o contato de Candeias); só uma vence hoje', () => {
     expect(dados.tarefas.length).toBeGreaterThan(0);
     expect(new Set(dados.tarefas.map((t) => t.id)).size).toBe(dados.tarefas.length);
+    const candeias = municipio(HISTORIAS_SEMAFORO.ocorrencia_a_tratar).id;
     for (const t of dados.tarefas) {
       if (t.encerramento !== null) {
         // Cancelada ou substituída quando ainda estava aberta: fica guardada, sem conclusão (decisão 57).
         expect(t.concluida_em).toBeNull();
         expect(t.encerramento.em >= t.criada_em && t.encerramento.em <= t.prazo_em).toBe(true);
-      } else if (t.prazo_em < REF) {
+      } else if (t.prazo_em < REF && !(t.municipio === candeias && t.chave === 'contato_articulador')) {
         expect(t.concluida_em).not.toBeNull();
         expect(t.concluida_em! >= t.criada_em && t.concluida_em! <= t.prazo_em).toBe(true);
       } else {
@@ -574,6 +579,43 @@ describe('a história da demonstração', () => {
     expect(c.comparados).toBe(comPesquisa.size);
     expect(c.concordam).toBe(c.comparados - 1);
     expect(c.percentual).toBeCloseTo((c.concordam / c.comparados) * 100);
+  });
+
+  it('Candeias (Tela 3): o contato do amarelo venceu em 20/11 e a ocorrência de domingo está sem resposta (31 h de 48 h)', () => {
+    const m = municipio(HISTORIAS_SEMAFORO.ocorrencia_a_tratar);
+    expect(m.gestora_referencia).toBe(municipio(HISTORIAS_SEMAFORO.vermelho_prazo_hoje).gestora_referencia);
+    const contato = dados.tarefas.find((t) => t.municipio === m.id && t.chave === 'contato_articulador');
+    expect(contato).toMatchObject({ prazo_em: '2026-11-20', concluida_em: null, encerramento: null });
+    expect(estadoDaTarefa(contato!, REF)).toBe('vencida');
+    // A única tarefa vencida e o único contato em aberto da demonstração.
+    expect(dados.tarefas.filter((t) => estadoDaTarefa(t, REF) === 'vencida')).toEqual([contato]);
+    const abertas = dados.ocorrencias.filter((o) => o.respondida_em === null);
+    expect(abertas).toEqual([expect.objectContaining({ municipio: m.id, tipo: 'leve', registrada_em: '2026-12-06T02:00:00-03:00' })]);
+    expect(horasEntre(abertas[0]!.registrada_em, `${REF}T09:00:00-03:00`)).toBe(31);
+    // A ocorrência não muda a cor: o município segue amarelo, e o ciclo atual também sai amarelo.
+    const s = avaliarMunicipio(dados, m.id);
+    expect(s.cor_vigente).toBe('amarelo');
+    expect(s.ciclos.at(-1)?.resultado.cor).toBe('amarelo');
+    expect(dados.decisoes.filter((d) => d.municipio === m.id && d.ciclo === CICLO_ATUAL_SEMAFORO)).toEqual([]);
+  });
+
+  it('Alto Santo e Aracati (Tela 3): a trimestral depois do amarelo não foi marcada; a reunião de escuta a agendar vence no ciclo', () => {
+    const gestora = municipio(HISTORIAS_SEMAFORO.vermelho_prazo_hoje).gestora_referencia;
+    const escuta = tarefasDaGestora(dados, situacoes, gestora).filter((l) => l.tipo === 'escuta');
+    // Como no desenho (p4 Z3 e Z4): 2 reuniões a agendar, "Reunião de escuta trimestral", no prazo.
+    expect(escuta.map((l) => [nomeDoMunicipio(l.municipio), l.tarefa, l.prazo, l.situacao])).toEqual([
+      ['Alto Santo-CE', 'Reunião de escuta trimestral', '2026-12-21', 'no_prazo'],
+      ['Aracati-CE', 'Reunião de escuta trimestral', '2026-12-28', 'no_prazo'],
+    ]);
+    for (const h of [HISTORIAS_SEMAFORO.escuta_a_agendar, HISTORIAS_SEMAFORO.escuta_no_fim_do_ciclo]) {
+      const m = municipio(h);
+      expect(m.gestora_referencia).toBe(gestora);
+      expect(avaliarMunicipio(dados, m.id).cor_vigente).toBe('amarelo');
+      // A última é a semestral de setembro, dentro dos 3 meses do amarelo: a Líder (Tela 4) ainda a conta em dia.
+      const datas = dados.reunioes.filter((r) => r.municipio === m.id).map((r) => r.data);
+      expect(datas.filter((d) => d >= '2026-10-01')).toEqual([]);
+      expect(reuniaoEmDia(datas, 'amarelo', REF)).toBe(true);
+    }
   });
 });
 

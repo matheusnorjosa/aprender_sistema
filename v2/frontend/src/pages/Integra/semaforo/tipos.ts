@@ -202,10 +202,10 @@ export interface ModeloTarefa {
 
 /**
  * Por que uma tarefa aberta deixou de valer sem ser feita. Decisão 42: o Comitê desfez a cor (`cancelada_comite`).
- * Decisão 43: a mesma cor publicada de novo reabriu as tarefas da cor (`substituida`). A tarefa fica guardada com
- * o motivo (decisão 57: nada some).
+ * Decisão 43: a mesma cor publicada de novo reabriu as tarefas da cor (`substituida`). V2 p14, regra 3: a SPE
+ * cancelou, com justificativa (`cancelada_spe`). A tarefa fica guardada com o motivo (decisão 57: nada some).
  */
-export type MotivoEncerramento = 'cancelada_comite' | 'substituida';
+export type MotivoEncerramento = 'cancelada_comite' | 'substituida' | 'cancelada_spe';
 
 /** Uma tarefa criada quando a cor é publicada. */
 export interface TarefaResposta {
@@ -221,8 +221,10 @@ export interface TarefaResposta {
   prazo_em: string;
   /** Data (AAAA-MM-DD) da conclusão; `null` = não foi feita. */
   concluida_em: string | null;
-  /** A tarefa aberta que deixou de valer, com o motivo e a data; `null` = vale. */
-  encerramento: { motivo: MotivoEncerramento; em: string } | null;
+  /** A evidência que conclui (V2 p14), escrita por quem registrou a conclusão na tela; o gerador não a preenche. */
+  evidencia?: string;
+  /** A tarefa aberta que deixou de valer, com o motivo e a data (e a justificativa, no cancelamento da SPE); `null` = vale. */
+  encerramento: { motivo: MotivoEncerramento; em: string; justificativa?: string } | null;
 }
 
 export type EstadoTarefa = 'no_prazo' | 'vence_hoje' | 'vencida' | 'concluida' | MotivoEncerramento;

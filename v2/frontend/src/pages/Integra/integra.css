@@ -170,6 +170,9 @@
  */
 html:has(.integra) {
   scroll-padding-top: 7rem;
+  /* O botão Dar feedback é fixo no canto de baixo: sem folga, o Tab para o controle focado embaixo dele (a coluna de
+     ação das tabelas fica nesse canto). */
+  scroll-padding-bottom: 4.5rem;
 }
 
 @media (min-width: 768px) {

@@ -128,7 +128,7 @@ describe('Semáforo — rotas da seção 2.1', { timeout: 20000 }, () => {
     ['indicadores', 'Indicadores para a SPE', null],
     ['rede', 'Semáforo · visão geral da rede', null],
     ['municipios', 'Municípios', null],
-    ['tarefas', 'Tarefas', 'Esta tela não tem desenho no PDF e entra no Marco 2, montada só com as peças do desenho.'],
+    ['tarefas', 'Tarefas', null],
     ['pedagogica', 'Painel da gestora pedagógica', 'Esta tela do desenho (V3, página 7) entra no Marco 4.'],
     ['pedagogica/relatorios', 'Relatórios mensais', 'Esta tela não tem desenho no PDF e entra no Marco 4, montada só com as peças do desenho.'],
     ['coordenador', 'Painel do coordenador', null],
@@ -221,6 +221,17 @@ describe('Semáforo — faixa da demonstração (G9 e A11)', { timeout: 20000 },
       'O que você registrar ou publicar no Semáforo vale só enquanto estiver nele: ir para outra parte da Integra ou recarregar a página volta tudo ao original.',
     );
     expect(faixa.querySelector('.sem-barra')).toBeNull();
+  });
+
+  test('"Ver como" troca o perfil também na tela aberta direto pelo endereço', async () => {
+    abrir(`${R}/gestora`);
+    await screen.findByRole('heading', { level: 1, name: 'Painel da gestora de referência' });
+    await userEvent.selectOptions(screen.getByLabelText('Ver como'), 'spe');
+    await userEvent.click(screen.getByRole('button', { name: 'Abrir' }));
+    await screen.findByRole('heading', { level: 1, name: 'Painel do Comitê de Satisfação' });
+    expect(endereco()).toBe(`${R}/comite`);
+    expect(within(screen.getByRole('navigation', { name: 'Telas do Semáforo' })).getByRole('link', { name: 'Comitê' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Ver como')).toHaveValue('spe');
   });
 
   test('no próprio Mapa, "Semáforo" é texto, marcado como a página atual', async () => {

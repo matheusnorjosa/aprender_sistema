@@ -20,6 +20,7 @@ import {
   perfilPorChave,
   RAIZ,
   usePerfil,
+  type ChaveItem,
   type ChavePerfil,
   type DadosDaTela,
   type Perfil,
@@ -128,6 +129,12 @@ export function BarraDoTopo({ perfil, alertas }: { perfil: Perfil; alertas: read
   const { pathname } = useLocation();
   const caminho = caminhoDe(pathname);
   const ativo = itemAtivo(perfil.menu, caminho);
+  // Na demonstração, a gestora de referência escolhida (guardada na sessão) segue em "Meu painel" e "Tarefas", de
+  // qualquer tela (X-01: a lista dos municípios do perfil). Na versão real, a carteira sai de quem entrou.
+  const { gestoraDaDemo: daSessao } = usePerfil();
+  const gestora = perfil.chave === 'gestora_referencia' ? daSessao : null;
+  const destino = (chave: ChaveItem): string =>
+    `${RAIZ}/${ITENS[chave].rota}${gestora !== null && (chave === 'gestora' || chave === 'tarefas') ? `?gestora=${gestora}` : ''}`;
   // Aberto só no endereço em que foi aberto: trocar de tela fecha a lista.
   const [abertoEm, setAbertoEm] = useState<string | null>(null);
   const aberto = abertoEm === pathname;
@@ -160,12 +167,12 @@ export function BarraDoTopo({ perfil, alertas }: { perfil: Perfil; alertas: read
           <nav aria-label="Telas do Semáforo" className="min-w-48 flex-1">
             <ul className="m-0 flex list-none flex-wrap gap-1 p-0">
               {perfil.menu.map((chave) => {
-                const { rotulo, rota } = ITENS[chave];
+                const { rotulo } = ITENS[chave];
                 const atual = chave === ativo;
                 return (
                   <li key={chave}>
                     <Link
-                      to={`${RAIZ}/${rota}`}
+                      to={destino(chave)}
                       aria-current={atual ? (ehPropriaTela(chave, caminho) ? 'page' : 'true') : undefined}
                       className={`inline-block rounded-md px-3 py-2 text-[15px] leading-6 no-underline hover:underline ${atual ? 'font-bold' : ''}`}
                       style={atual ? { background: VISUAL_SEMAFORO.ativoFundo, color: VISUAL_SEMAFORO.ativoTexto } : { color: '#fff' }}
@@ -288,13 +295,27 @@ interface TelaDoDesenhoProps {
   comoLer?: ReactNode;
   /** Tela 10: a faixa do celular no lugar da barra (G4). */
   celular?: boolean | undefined;
+  /**
+   * O que só existe na demonstração e é desta tela (G9 e A11), como a escolha da gestora da Tela 3: numa faixa como a da
+   * demonstração, acima do cabeçalho e fora do painel, para o painel ficar igual ao desenho.
+   */
+  demonstracao?: ReactNode;
   children: ReactNode;
 }
 
 /** Uma tela do desenho: o cabeçalho, o painel com a barra e, com `comoLer`, o "Como ler esta tela". */
-export function TelaDoDesenho({ tela, comoLer, celular, children }: TelaDoDesenhoProps): JSX.Element {
+export function TelaDoDesenho({ tela, comoLer, celular, demonstracao, children }: TelaDoDesenhoProps): JSX.Element {
   return (
     <>
+      {demonstracao && (
+        <div
+          data-faixa-demonstracao
+          className="mb-4 rounded border-l-4 border-solid p-3 text-sm print:hidden"
+          style={{ background: FAIXA.fundo, color: FAIXA.texto, borderColor: FAIXA.borda }}
+        >
+          {demonstracao}
+        </div>
+      )}
       <CabecalhoDaTela tela={tela} />
       <div className="2xl:grid 2xl:grid-cols-[minmax(0,1fr)_22rem] 2xl:items-start 2xl:gap-6">
         <Painel celular={celular}>{children}</Painel>

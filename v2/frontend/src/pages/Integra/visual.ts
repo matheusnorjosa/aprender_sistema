@@ -82,13 +82,14 @@ export const VARIAVEIS_SEMAFORO = {
 /**
  * Tema do antd no Semáforo (tema claro), por cima do `TEMA_DA_INTEGRA`: botão principal, link e tabela do desenho. O
  * antd clareia o hover do botão (#3b9456, 3,78:1 com o branco): o hover e o apertado ficam mais escuros, 5,38 e 7,56.
+ * O contorno de foco dos botões é o `colorPrimaryBorder`: o derivado do #218743 (#7dad88) dá 2,56:1 no branco (WCAG
+ * 1.4.11 pede 3:1); fica o verde do link, 5,38:1. Vale também nos diálogos, que o antd desenha fora da moldura.
  */
 export const TEMA_DO_SEMAFORO: ThemeConfig = {
   token: {
     colorPrimary: VISUAL_SEMAFORO.principal,
     colorPrimaryHover: VISUAL_SEMAFORO.link,
     colorPrimaryActive: '#12612f',
-    // O anel de foco do antd usa esta cor: a calculada do #218743 dava 2,56:1 no branco (1.4.11 pede 3:1).
     colorPrimaryBorder: VISUAL_SEMAFORO.link,
     colorLink: VISUAL_SEMAFORO.link,
   },

@@ -1,0 +1,322 @@
+/**
+ * Tarefas (`tarefas`, X-01 da especificação de fidelidade de 02/12/2026): sem desenho no PDF, montada só com as peças
+ * dele. É a tabela da Tela 3 (T3-04 e T3-05) sem o recorte da carteira, com os filtros da L4a e o tipo da pendência
+ * (D6). A coluna de ação segue a matriz do V2 (p. 4, "Tarefas de resposta"): as gestoras registram as suas; a SPE vê e
+ * cancela com justificativa (V2 p14, regra 3).
+ */
+import { act, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, test, vi } from 'vitest';
+
+import { definirLarguraTela } from '../../../../test/larguraTela';
+import * as exportar from '../../ica/exportar';
+import { avaliarMunicipio, gerarDadosSemaforo, HISTORIAS_SEMAFORO, type MunicipioSemaforo } from '../dados';
+import type { ChavePerfil } from '../navegacao';
+import { tarefaAberta } from '../regras';
+import { respondeuAPesquisa } from '../listaDeTarefas';
+import { renderTelaSemaforo } from './telaSemaforo';
+
+const DADOS = gerarDadosSemaforo();
+const R = '/integra/semaforo';
+const HORIZONTE = DADOS.municipios.find((m) => m.nome === HISTORIAS_SEMAFORO.vermelho_prazo_hoje.nome)!;
+const GESTORA = HORIZONTE.gestora_referencia;
+const OUTRA_GESTORA = DADOS.pessoas.find((p) => p.id !== GESTORA && DADOS.municipios.some((m) => m.gestora_referencia === p.id))!;
+const respondeu = (id: number) => respondeuAPesquisa(DADOS, DADOS.municipios.find((m) => m.id === id)!);
+const CONTATO = 'Contato com o articulador (10 dias úteis)';
+
+async function abrir(rota = `${R}/tarefas`): Promise<void> {
+  renderTelaSemaforo(rota, DADOS);
+  await screen.findByRole('heading', { level: 1, name: 'Tarefas' });
+}
+
+/** "Ver como" o perfil, "Abrir" e o menu → "Tarefas". */
+async function abrirComo(perfil: ChavePerfil): Promise<void> {
+  const user = userEvent.setup();
+  await abrir();
+  await user.selectOptions(screen.getByLabelText('Ver como'), perfil);
+  await user.click(screen.getByRole('button', { name: 'Abrir' }));
+  await user.click(within(await screen.findByRole('navigation', { name: 'Telas do Semáforo' })).getByRole('link', { name: 'Tarefas' }));
+  await screen.findByRole('heading', { level: 1, name: 'Tarefas' });
+}
+
+/** Meu painel → "Tarefas", com o perfil da gestora de referência e a carteira dela. */
+async function abrirPelaGestora(): Promise<void> {
+  renderTelaSemaforo(`${R}/gestora`, DADOS);
+  await screen.findByRole('heading', { level: 1, name: 'Painel da gestora de referência' });
+  await userEvent.click(within(screen.getByRole('navigation', { name: 'Telas do Semáforo' })).getByRole('link', { name: 'Tarefas' }));
+  await screen.findByRole('heading', { level: 1, name: 'Tarefas' });
+}
+
+const tabela = () => screen.getByRole('table', { name: 'Tarefas em aberto' });
+const linhas = () => within(tabela()).getAllByRole('row').slice(1);
+/** O município de cada linha, pelo link do nome (a SPE e as gestoras abrem a Ficha). */
+const municipiosDasLinhas = (): MunicipioSemaforo[] =>
+  linhas().map((l) => {
+    const nome = within(l).getAllByRole('link')[0]!.textContent;
+    return DADOS.municipios.find((m) => `${m.nome}-${m.uf}` === nome)!;
+  });
+const total = () => screen.getAllByRole('status').find((s) => /tarefas?, ordenadas/.test(s.textContent ?? ''))!;
+
+describe('Tarefas (X-01)', { timeout: 30000 }, () => {
+  test('a tela existe: "Tarefas" ativo no menu, marcada "sem desenho no PDF", sem o aviso de marco', async () => {
+    await abrir();
+    expect(screen.queryByText(/entra no Marco/)).toBeNull();
+    expect(screen.getByText('Sem desenho no PDF · montada com as peças do desenho')).toBeInTheDocument();
+    const menu = screen.getByRole('navigation', { name: 'Telas do Semáforo' });
+    expect(within(menu).getByRole('link', { name: 'Tarefas' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  test('sem filtro, as tarefas de resposta à cor de todas as carteiras, com o mesmo cabeçalho da Tela 3; a pesquisa fica de fora', async () => {
+    await abrir();
+    expect(within(tabela()).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Município', 'Cor', 'Tarefa', 'Prazo', 'Situação', 'Ação']);
+    expect(linhas().length).toBeGreaterThanOrEqual(DADOS.tarefas.filter(tarefaAberta).length);
+    for (const l of linhas()) expect(l).not.toHaveTextContent('Pesquisa sem resposta');
+    expect(linhas()[0]).toHaveTextContent(new RegExp(`^Candeias-BA.*${CONTATO.replace(/[()]/g, '\\$&')}20/11vencida`));
+    const daOutra = DADOS.municipios.find((m) => m.gestora_referencia === OUTRA_GESTORA.id && DADOS.tarefas.some((t) => t.municipio === m.id && tarefaAberta(t)))!;
+    expect(within(tabela()).getAllByRole('link', { name: `${daOutra.nome}-${daOutra.uf}` }).length).toBeGreaterThan(0);
+  });
+
+  test('o tipo "Resposta à cor" mostra só as tarefas do motor', async () => {
+    await abrir(`${R}/tarefas?tipo=resposta`);
+    expect(linhas()).toHaveLength(DADOS.tarefas.filter(tarefaAberta).length);
+  });
+
+  test('L4a e D6: os filtros no topo, cada um com o "Todas" ou "Todos" primeiro; o tipo diz o que a lista mostra', async () => {
+    await abrir();
+    const rotulos = ['Gestora de referência', 'Coordenador', 'Projeto', 'UF', 'Cor'];
+    const primeiras = rotulos.map((r) => within(screen.getByLabelText(r)).getAllByRole('option')[0]!.textContent);
+    expect(primeiras).toEqual(['Todas', 'Todos', 'Todos', 'Todas', 'Todas']);
+    // Um "Todos" que esconde a pesquisa confundia: a primeira opção diz o que entra.
+    expect(within(screen.getByLabelText('Tipo')).getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Tarefas de resposta e escuta',
+      'Resposta à cor',
+      'Reunião de escuta',
+      'Pesquisa sem resposta',
+    ]);
+  });
+
+  test('D6: a pendência "Pesquisa sem resposta" do painel abre a lista filtrada; a linha diz que aguarda o articulador', async () => {
+    await abrir(`${R}/tarefas?gestora=${GESTORA}&tipo=pesquisa`);
+    expect(screen.getByLabelText('Gestora de referência')).toHaveValue(String(GESTORA));
+    expect(screen.getByLabelText('Tipo')).toHaveValue('pesquisa');
+    const esperado = DADOS.municipios.filter((m) => m.gestora_referencia === GESTORA && !respondeu(m.id)).length;
+    expect(linhas()).toHaveLength(esperado);
+    // A pesquisa se conclui com a resposta do articulador: a linha não tem botão.
+    for (const l of linhas()) {
+      expect(l).toHaveTextContent(/Pesquisa sem resposta \(10 dias úteis\)15\/12no prazoaguarda o articulador$/);
+      expect(within(l).queryByRole('button')).toBeNull();
+    }
+  });
+
+  test('WCAG 4.1.3: o total acompanha os filtros e é anunciado (role="status")', async () => {
+    await abrir();
+    expect(total()).toHaveTextContent(`${linhas().length} tarefas, ordenadas pela urgência.`);
+    await userEvent.selectOptions(screen.getByLabelText('Cor'), 'vermelho');
+    expect(total()).toHaveTextContent(`${linhas().length} tarefas, ordenadas pela urgência.`);
+  });
+
+  test('o filtro de cor recorta as linhas e vai para o endereço; "Todas" volta', async () => {
+    await abrir();
+    await userEvent.selectOptions(screen.getByLabelText('Cor'), 'vermelho');
+    const vermelhos = new Set(DADOS.municipios.filter((m) => avaliarMunicipio(DADOS, m.id).cor_vigente === 'vermelho').map((m) => m.id));
+    for (const m of municipiosDasLinhas()) expect(vermelhos.has(m.id)).toBe(true);
+    await userEvent.selectOptions(screen.getByLabelText('Cor'), '');
+    expect(linhas().length).toBeGreaterThan(vermelhos.size);
+  });
+
+  test('os filtros de gestora, coordenador, projeto e UF recortam as linhas', async () => {
+    await abrir();
+    const todas = linhas().length;
+    await userEvent.selectOptions(screen.getByLabelText('Gestora de referência'), String(OUTRA_GESTORA.id));
+    for (const m of municipiosDasLinhas()) expect(m.gestora_referencia).toBe(OUTRA_GESTORA.id);
+    expect(linhas().length).toBeLessThan(todas);
+    await userEvent.selectOptions(screen.getByLabelText('Gestora de referência'), '');
+
+    const coordenador = HORIZONTE.projetos[0]!.coordenador!;
+    await userEvent.selectOptions(screen.getByLabelText('Coordenador'), String(coordenador));
+    expect(municipiosDasLinhas().map((m) => m.id)).toContain(HORIZONTE.id);
+    for (const m of municipiosDasLinhas()) expect(m.projetos.some((p) => p.coordenador === coordenador)).toBe(true);
+    await userEvent.selectOptions(screen.getByLabelText('Coordenador'), '');
+
+    const projeto = HORIZONTE.projetos[0]!.nome;
+    await userEvent.selectOptions(screen.getByLabelText('Projeto'), projeto);
+    for (const m of municipiosDasLinhas()) expect(m.projetos.some((p) => p.nome === projeto)).toBe(true);
+    await userEvent.selectOptions(screen.getByLabelText('Projeto'), '');
+
+    await userEvent.selectOptions(screen.getByLabelText('UF'), 'BA');
+    expect(municipiosDasLinhas().length).toBeGreaterThan(0);
+    for (const m of municipiosDasLinhas()) expect(m.uf).toBe('BA');
+  });
+
+  test('filtro sem resultado diz isso', async () => {
+    await abrir(`${R}/tarefas?gestora=${OUTRA_GESTORA.id}&tipo=escuta`);
+    expect(within(tabela()).getByText('Nenhuma tarefa com estes filtros.')).toBeInTheDocument();
+  });
+
+  test('L4: "Exportar: planilha" baixa as linhas da tela, com as colunas da tabela', async () => {
+    const baixar = vi.spyOn(exportar, 'baixarCsv').mockImplementation(() => undefined);
+    await abrir(`${R}/tarefas?gestora=${GESTORA}`);
+    await userEvent.click(screen.getByRole('button', { name: 'planilha' }));
+    expect(baixar).toHaveBeenCalledTimes(1);
+    const [arquivo, cabecalho, corpo] = baixar.mock.calls[0]!;
+    expect(arquivo).toBe('semaforo_tarefas.csv');
+    expect(cabecalho).toEqual(['Município', 'Cor', 'Tarefa', 'Prazo', 'Situação']);
+    expect(corpo).toHaveLength(linhas().length);
+    expect(corpo[0]).toEqual(['Candeias-BA', 'Amarelo', CONTATO, '20/11/2026', 'vencida']);
+    baixar.mockRestore();
+  });
+
+  test('L4: o prazo com hora sai na planilha com a hora e os minutos, como na tabela', async () => {
+    const baixar = vi.spyOn(exportar, 'baixarCsv').mockImplementation(() => undefined);
+    const hoje = DADOS.data_referencia;
+    const tarefas = DADOS.tarefas.map((t) =>
+      t.municipio === HORIZONTE.id && t.chave === 'visita_tecnica' && tarefaAberta(t) ? { ...t, prazo_em: `${hoje}T17:30:00-03:00` } : t,
+    );
+    renderTelaSemaforo(`${R}/tarefas?gestora=${GESTORA}`, { ...DADOS, tarefas });
+    await screen.findByRole('heading', { level: 1, name: 'Tarefas' });
+    await userEvent.click(screen.getByRole('button', { name: 'planilha' }));
+    const visita = baixar.mock.calls[0]![2].find((l) => l[0] === 'Horizonte-CE' && /^Visita técnica/.test(String(l[2])))!;
+    expect(visita[3]).toBe(`${hoje.slice(8, 10)}/${hoje.slice(5, 7)}/${hoje.slice(0, 4)} 17h30`);
+    baixar.mockRestore();
+  });
+
+  test('matriz do V2 (p. 4): a SPE só vê e cancela; não registra a conclusão', async () => {
+    await abrir();
+    expect(screen.queryAllByRole('button', { name: /^Registrar:/ })).toEqual([]);
+    expect(screen.queryAllByRole('link', { name: /^Registrar:/ })).toEqual([]);
+    expect(screen.getByRole('button', { name: `Cancelar: ${CONTATO}, Candeias-BA` })).toBeInTheDocument();
+    // A reunião de escuta a agendar é calculada (não há tarefa guardada para cancelar): a célula diz quando ela sai.
+    const escuta = linhas().filter((l) => /Reunião de escuta trimestral/.test(l.textContent ?? ''));
+    expect(escuta.length).toBeGreaterThan(0);
+    for (const l of escuta) {
+      expect(within(l).queryByRole('button')).toBeNull();
+      expect(l).toHaveTextContent(/sai quando a reunião for marcada$/);
+    }
+  });
+
+  test('V2 p14, regra 3: a SPE cancela a tarefa só com a justificativa; a tarefa sai da lista e o aviso diz o motivo', async () => {
+    await abrir();
+    await userEvent.click(screen.getByRole('button', { name: `Cancelar: ${CONTATO}, Candeias-BA` }));
+    const dialogo = await screen.findByRole('dialog', { name: 'Cancelar a tarefa' });
+    expect(dialogo).toHaveTextContent(`${CONTATO} · Candeias-BA`);
+    await userEvent.click(within(dialogo).getByRole('button', { name: 'Cancelar a tarefa' }));
+    const campo = within(dialogo).getByLabelText('Justificativa');
+    expect(campo).toHaveAttribute('aria-invalid', 'true');
+    expect(within(dialogo).getByRole('alert')).toHaveTextContent('Escreva por que a tarefa é cancelada.');
+    await userEvent.type(campo, 'O articulador mudou e a Secretaria pediu novo contato no próximo ciclo.');
+    await userEvent.click(within(dialogo).getByRole('button', { name: 'Cancelar a tarefa' }));
+    expect(
+      await screen.findByText(
+        'Tarefa cancelada: Contato com o articulador · Candeias-BA. Justificativa: O articulador mudou e a Secretaria pediu novo contato no próximo ciclo.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: `Cancelar: ${CONTATO}, Candeias-BA` })).toBeNull();
+  });
+
+  test('V2 p14 e plano (pergunta 3): a observação de formação nasce no sistema; a gestora pedagógica a conclui no diálogo', async () => {
+    await abrirComo('pedagogica');
+    const observacoes = linhas().filter((l) => /Observação de formação/.test(l.textContent ?? ''));
+    expect(observacoes.length).toBeGreaterThan(0);
+    for (const l of observacoes) {
+      expect(l).not.toHaveTextContent(/DFF/);
+      expect(within(l).queryByRole('link', { name: /^Registrar:/ })).toBeNull();
+    }
+    // Até a Tela 6 chegar (PR M), o "Registrar" abre o diálogo com a evidência do V2 p14.
+    const botao = within(observacoes[0]!).getByRole('button', { name: /^Registrar: Observação de formação, / });
+    const nome = botao.getAttribute('aria-label')!.replace('Registrar: Observação de formação, ', '');
+    await userEvent.click(botao);
+    const dialogo = await screen.findByRole('dialog', { name: 'Registrar a conclusão da tarefa' });
+    expect(dialogo).toHaveTextContent('Esta tarefa se conclui com: observação registrada.');
+    await userEvent.type(within(dialogo).getByLabelText('Evidência'), 'Observei a formação de 03/12.');
+    await userEvent.click(within(dialogo).getByRole('button', { name: 'Registrar conclusão' }));
+    expect(await screen.findByText(`Tarefa concluída: Observação de formação · ${nome}. Evidência: Observei a formação de 03/12.`)).toHaveFocus();
+    expect(linhas().filter((l) => /Observação de formação/.test(l.textContent ?? ''))).toHaveLength(observacoes.length - 1);
+  });
+
+  test('V2 p14: a observação de formação não é da gestora de referência; a lista dela é a da Tela 3, sem a observação', async () => {
+    await abrirPelaGestora();
+    expect(linhas().length).toBeGreaterThan(0);
+    for (const l of linhas()) expect(l).not.toHaveTextContent(/Observação de formação/);
+    expect(screen.queryByText(/lida da DFF/)).toBeNull();
+  });
+
+  test('V2 p4 ("E (suas)"): a gestora de referência vê e registra só a carteira dela, mesmo vindo da Ficha sem ?gestora=', async () => {
+    renderTelaSemaforo(`${R}/gestora`, DADOS);
+    await screen.findByRole('heading', { level: 1, name: 'Painel da gestora de referência' });
+    await userEvent.click(within(screen.getByRole('region', { name: 'Minha carteira por cor' })).getByRole('link', { name: 'Horizonte-CE' }));
+    await screen.findByRole('heading', { level: 1, name: 'Ficha do município' });
+    await userEvent.click(within(screen.getByRole('navigation', { name: 'Telas do Semáforo' })).getByRole('link', { name: 'Tarefas' }));
+    await screen.findByRole('heading', { level: 1, name: 'Tarefas' });
+    // A carteira é dela: não há filtro de gestora para trocar.
+    expect(screen.queryByLabelText('Gestora de referência')).toBeNull();
+    const carteira = new Set(DADOS.municipios.filter((m) => m.gestora_referencia === GESTORA).map((m) => m.id));
+    expect(linhas().length).toBeGreaterThan(0);
+    for (const m of municipiosDasLinhas()) expect(carteira.has(m.id)).toBe(true);
+    const daOutra = DADOS.municipios.filter((m) => !carteira.has(m.id)).map((m) => `${m.nome}-${m.uf}`);
+    for (const r of screen.queryAllByRole('button', { name: /^Registrar: / })) {
+      expect(daOutra.some((nome) => r.getAttribute('aria-label')!.endsWith(`, ${nome}`))).toBe(false);
+    }
+  });
+
+  test('N18: a gestora de referência registra daqui como na Tela 3', async () => {
+    await abrirPelaGestora();
+    await userEvent.click(screen.getByRole('button', { name: `Registrar: ${CONTATO}, Candeias-BA` }));
+    const dialogo = await screen.findByRole('dialog', { name: 'Registrar a conclusão da tarefa' });
+    await userEvent.type(within(dialogo).getByLabelText('Evidência'), 'Liguei para o articulador.');
+    await userEvent.click(within(dialogo).getByRole('button', { name: 'Registrar conclusão' }));
+    const aviso = await screen.findByText(/^Tarefa concluída: Contato com o articulador · Candeias-BA\./);
+    // O aviso recebe o foco e é lido por ele; com `role="status"`, o leitor de tela o lia duas vezes.
+    expect(aviso).toHaveFocus();
+    expect(aviso).not.toHaveAttribute('role');
+    expect(linhas()[0]).not.toHaveTextContent('Contato com o articulador');
+    expect(screen.queryAllByRole('button', { name: /^Cancelar:/ })).toEqual([]);
+  });
+
+  test('V2 p4 ("Sua carteira"): os filtros da gestora de referência só oferecem o que há na carteira dela', async () => {
+    await abrirPelaGestora();
+    const carteira = DADOS.municipios.filter((m) => m.gestora_referencia === GESTORA);
+    const opcoes = (rotulo: string) =>
+      within(screen.getByLabelText(rotulo))
+        .getAllByRole('option')
+        .slice(1)
+        .map((o) => o.getAttribute('value'));
+    expect(opcoes('UF').sort()).toEqual([...new Set(carteira.map((m) => m.uf))].sort());
+    const coordenadores = new Set(carteira.flatMap((m) => m.projetos.map((p) => String(p.coordenador))));
+    expect(opcoes('Coordenador').length).toBeGreaterThan(0);
+    for (const c of opcoes('Coordenador')) expect(coordenadores.has(c!)).toBe(true);
+    expect(opcoes('Projeto').sort()).toEqual([...new Set(carteira.flatMap((m) => m.projetos.map((p) => p.nome)))].sort());
+  });
+
+  test('decisão 36: a gestora pedagógica registra as tarefas do vermelho (as do amarelo são da gestora de referência)', async () => {
+    await abrirComo('pedagogica');
+    expect(screen.getByRole('link', { name: 'Registrar: Reunião com a Secretaria (5 dias úteis), Horizonte-CE' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Registrar: Plano de ação pactuado (15 dias úteis), Horizonte-CE' })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /^Registrar: Visita técnica \(no semestre\)/ }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: `Registrar: ${CONTATO}, Candeias-BA` })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Registrar: Devolutiva à Secretaria, Horizonte-CE' })).toBeInTheDocument();
+    expect(screen.queryAllByRole('button', { name: /^Cancelar:/ })).toEqual([]);
+  });
+
+  test('4.2: abaixo de 768 px (o zoom de 200% a 1280 dá 640) um cartão por tarefa; a tabela só a partir de 768', async () => {
+    await abrir();
+    act(() => definirLarguraTela(640));
+    expect(screen.queryByRole('table', { name: 'Tarefas em aberto' })).toBeNull();
+    expect(within(screen.getByRole('list', { name: 'Tarefas em aberto' })).getAllByRole('listitem').length).toBeGreaterThan(0);
+    act(() => definirLarguraTela(768));
+    expect(screen.getByRole('table', { name: 'Tarefas em aberto' })).toBeInTheDocument();
+  });
+
+  test('a faixa da demonstração diz quem vê a tela Tarefas na versão real', async () => {
+    await abrir();
+    const faixa = screen.getByText(/^Na versão real, quem vê esta tela:/).closest('[data-faixa-demonstracao]');
+    expect(faixa).not.toBeNull();
+    expect(faixa!.closest('.sem-painel')).toBeNull();
+  });
+
+  test('a ficha aberta daqui volta para as tarefas, com os filtros', async () => {
+    await abrir(`${R}/tarefas?cor=vermelho`);
+    await userEvent.click(within(linhas()[0]!).getByRole('link', { name: 'Horizonte-CE' }));
+    await screen.findByRole('heading', { level: 1, name: 'Ficha do município' });
+    expect(screen.getByRole('link', { name: 'Voltar às tarefas' })).toHaveAttribute('href', `${R}/tarefas?cor=vermelho`);
+  });
+});

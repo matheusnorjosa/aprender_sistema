@@ -61,10 +61,7 @@ export default function PainelGestora(): JSX.Element {
 
   if (!gestora) {
     return (
-      <section aria-labelledby="semaforo-gestora-titulo">
-        <Title level={1} id="semaforo-gestora-titulo" style={{ fontSize: 26, marginBottom: 8 }}>
-          Painel da gestora de referência
-        </Title>
+      <section>
         <p>Nenhuma gestora de referência nos dados.</p>
       </section>
     );
@@ -142,10 +139,8 @@ export default function PainelGestora(): JSX.Element {
   ];
 
   return (
-    <section aria-labelledby="semaforo-gestora-titulo">
-      <Title level={1} id="semaforo-gestora-titulo" style={{ fontSize: 26, marginBottom: 8 }}>
-        Painel da gestora de referência
-      </Title>
+    // O título "Painel da gestora de referência" é o h1 do cabeçalho do desenho (G7, `SemaforoRoutes`).
+    <section>
       <AvisoQuemVe tela="gestora" />
 
       <div className="mb-4 max-w-md">

@@ -341,7 +341,7 @@ export default function Comite(): JSX.Element {
 
   return (
     <section aria-labelledby="semaforo-comite-titulo">
-      <Title level={1} id="semaforo-comite-titulo" style={{ fontSize: 26, marginBottom: 8 }}>
+      <Title level={2} id="semaforo-comite-titulo" style={{ fontSize: 26, marginBottom: 8 }}>
         Comitê de Satisfação
       </Title>
       <AvisoQuemVe tela="comite" />

@@ -57,7 +57,7 @@ describe('Semáforo — Indicadores da Líder', { timeout: 20000 }, () => {
 
   test('título, quem vê na versão real e a contagem por cor em vigor (nome e número)', async () => {
     renderizar();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Indicadores da Líder do NFP' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Indicadores da Líder do NFP' })).toBeInTheDocument();
     expect(screen.getByText(QUEM_VE.lider.aviso)).toBeInTheDocument();
     const lista = screen.getByRole('list', { name: 'Municípios por cor em vigor' });
     const itens = within(lista).getAllByRole('listitem');
@@ -136,7 +136,7 @@ describe('Semáforo — Indicadores da Líder', { timeout: 20000 }, () => {
 
   test('nada rola para o lado: no celular, a tabela por gerência vira lista com as cores escritas, e a dos ciclos sai (o gráfico já escreve os números)', async () => {
     renderizar();
-    await screen.findByRole('heading', { level: 1 });
+    await screen.findByRole('heading', { level: 2, name: 'Indicadores da Líder do NFP' });
     expect(document.querySelector('.overflow-x-auto')).toBeNull();
     const nome = 'Municípios por gerência, pela cor em vigor';
     expect(screen.getByRole('table', { name: nome }).closest('.hidden.sm\\:block')).not.toBeNull();
@@ -263,7 +263,7 @@ describe('Semáforo — Indicadores da Líder', { timeout: 20000 }, () => {
 
   test('o que a seção 7 pede o protótipo agora mede: nada fica como "ainda não medido" (decisões 49 a 51)', async () => {
     renderizar();
-    await screen.findByRole('heading', { level: 1 });
+    await screen.findByRole('heading', { level: 2, name: 'Indicadores da Líder do NFP' });
     expect(screen.queryByRole('list', { name: 'Ainda não medidos no protótipo' })).not.toBeInTheDocument();
     expect(screen.queryByText(/não guardam quando foram respondidas/)).not.toBeInTheDocument();
   });

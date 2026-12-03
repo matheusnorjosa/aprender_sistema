@@ -112,18 +112,12 @@ export default function FichaMunicipio(): JSX.Element {
   const s = situacoes.find((x) => String(x.municipio) === id);
   const m = dados.municipios.find((x) => String(x.id) === id);
 
-  const cabecalho = (
-    <>
-      <Title level={1} id="semaforo-ficha-titulo" style={{ fontSize: 26, marginBottom: 8 }}>
-        Ficha do município
-      </Title>
-      <AvisoQuemVe tela="municipio" />
-    </>
-  );
+  // O título "Ficha do município" é o h1 do cabeçalho do desenho (G7, `SemaforoRoutes`).
+  const cabecalho = <AvisoQuemVe tela="municipio" />;
 
   if (!s || !m) {
     return (
-      <section aria-labelledby="semaforo-ficha-titulo">
+      <section>
         {cabecalho}
         <Alert type="warning" showIcon message="Município não encontrado." />
         <Voltar />
@@ -305,7 +299,7 @@ export default function FichaMunicipio(): JSX.Element {
   ];
 
   return (
-    <section aria-labelledby="semaforo-ficha-titulo">
+    <section>
       {cabecalho}
       <Title level={2} style={{ fontSize: 22, marginTop: 0 }}>
         {nome}

@@ -1,20 +1,23 @@
 /**
- * O link de volta da ficha do município. A ficha abre de seis telas do Semáforo: quem abre passa no `state`
+ * O link de volta da ficha do município. A ficha abre de várias telas do Semáforo: quem abre passa no `state`
  * do link o endereço de onde veio (com a busca, ex.: `?gestora=`), e a ficha volta para lá com o nome da
  * tela. Sem origem conhecida (endereço digitado, recarga da página), volta ao Comitê.
  */
 import { useLocation } from 'react-router';
 
-const RAIZ = '/integra/semaforo';
+import { RAIZ } from './navegacao';
 
-/** As telas que abrem a ficha e o rótulo do link de volta para cada uma. */
+/**
+ * As telas que abrem a ficha e o rótulo do link de volta para cada uma, com o título da tela. O Mapa, a pesquisa
+ * (articulador) e o painel do coordenador não levam à Ficha (D5).
+ */
 const ROTULOS: Readonly<Record<string, string>> = {
-  [RAIZ]: 'Voltar ao início do Semáforo',
   [`${RAIZ}/comite`]: 'Voltar ao Comitê',
   [`${RAIZ}/gestora`]: 'Voltar ao painel da gestora',
-  [`${RAIZ}/pesquisa`]: 'Voltar à pesquisa do articulador',
-  [`${RAIZ}/lider`]: 'Voltar aos indicadores da Líder',
-  [`${RAIZ}/relatorio-mensal`]: 'Voltar ao relatório mensal',
+  [`${RAIZ}/indicadores`]: 'Voltar aos indicadores para a SPE',
+  // A gestora de referência registra a ocorrência e a reunião de escuta ("Registrar", N21).
+  [`${RAIZ}/ocorrencia/nova`]: 'Voltar ao registro de ocorrência',
+  [`${RAIZ}/escuta/nova`]: 'Voltar ao registro da reunião de escuta',
 };
 
 export interface EstadoDaFicha {

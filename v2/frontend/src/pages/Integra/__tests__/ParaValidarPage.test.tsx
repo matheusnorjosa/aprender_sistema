@@ -742,6 +742,36 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(quem).toHaveTextContent(/a agendar/);
   });
 
+  // Especificação de fidelidade de 02/12/2026: o Semáforo segue o desenho V3; as telas sem desenho ficam marcadas.
+  test('o Semáforo segue o desenho V3: a moldura, as telas sem desenho no PDF, o sino e o item ativo do menu', async () => {
+    renderizar();
+    const h3 = await screen.findByRole('heading', { level: 3, name: 'Semáforo: o desenho V3 (documentos de 02/12)' });
+    const tema = h3.closest('section') as HTMLElement;
+    const moldura = within(tema).getByRole('heading', { level: 4, name: 'O Semáforo segue o desenho V3' }).closest('article')!;
+    expect(moldura).toHaveTextContent(/Mapa da plataforma/);
+    expect(moldura).toHaveTextContent(/"Ver como"/);
+    expect(moldura).toHaveTextContent(/em que marco/);
+    const semDesenho = within(tema).getByRole('heading', { level: 4, name: 'Telas sem desenho no PDF' }).closest('article')!;
+    for (const tela of ['Tarefas', 'Municípios', 'Minhas ocorrências', 'Relatórios mensais', 'Resultados dos meus municípios', 'Plano de ação', 'Ler devolutiva']) {
+      expect(semDesenho, tela).toHaveTextContent(tela);
+    }
+    expect(semDesenho).toHaveTextContent(/"sem desenho no PDF"/);
+    expect(within(tema).getByRole('heading', { level: 4, name: 'Sino de alertas na barra' }).closest('article')).toHaveTextContent(
+      /link direto para o município ou a tarefa/,
+    );
+    expect(within(tema).getByRole('heading', { level: 4, name: 'Item ativo do menu' }).closest('article')).toHaveTextContent(/4,74:1/);
+    // O desenho contra as decisões que a página mostra: fica como ponto para decidir, sem mudar a matriz.
+    const comLogin = within(tema).getByRole('heading', { level: 4, name: 'Coordenador e Relacionamento com login no desenho' }).closest('article')!;
+    expect(comLogin).toHaveTextContent(/decisão 21/);
+    expect(comLogin).toHaveTextContent(/decisão 22/);
+    expect(comLogin).toHaveTextContent(/continuam valendo/);
+    expect(within(comLogin).getByText(/^O desenho V3 substitui as decisões 21 e 22\?/)).toBeInTheDocument();
+    const lider = within(tema).getByRole('heading', { level: 4, name: 'A Líder do NFP no Comitê' }).closest('article')!;
+    expect(lider).toHaveTextContent(/P11/);
+    expect(lider).toHaveTextContent(/só para ler/);
+    expect(moldura).toHaveTextContent(/cabeçalho da página do PDF/);
+  });
+
   test('as leituras das regras do Semáforo que ficaram para validar no dia 7', async () => {
     renderizar();
     const h3 = await screen.findByRole('heading', { level: 3, name: 'Semáforo: como o protótipo leu o PDF' });

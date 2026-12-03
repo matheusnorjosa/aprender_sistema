@@ -22,6 +22,7 @@ import { baixarCsv } from '../ica/exportar';
 import { nomeDoMunicipio, sugeridaAgora, type Retorno } from './componentes/corEAlerta';
 import { AvisoQuemVe, CampoMunicipio, EtiquetaCor, RetornoDoRegistro } from './componentes/PecasDoRegistro';
 import { periodoDoCiclo } from './dados';
+import { usePerfil } from './navegacao';
 import { useSemaforoDemo } from './SemaforoDemoContext';
 import { useEstadoDaFicha } from './voltarDaFicha';
 
@@ -109,6 +110,7 @@ function Escolha({ legenda, nome, opcoes, valor, aoEscolher, descricao, semRespo
 export default function PesquisaArticulador(): JSX.Element {
   const { dados, situacoes, registrarResposta } = useSemaforoDemo();
   const estadoDaFicha = useEstadoDaFicha();
+  const { abreFicha } = usePerfil().perfil;
   const [municipio, setMunicipio] = useState('');
   const [projetoEscolhido, setProjetoEscolhido] = useState('');
   const [funcao, setFuncao] = useState<string>(FUNCOES[0]);
@@ -213,7 +215,7 @@ export default function PesquisaArticulador(): JSX.Element {
 
   return (
     <section aria-labelledby="integra-titulo-tela">
-      <Title level={1} id="integra-titulo-tela" style={{ fontSize: 26, marginBottom: 8 }}>
+      <Title level={2} id="integra-titulo-tela" style={{ fontSize: 26, marginBottom: 8 }}>
         Pesquisa do articulador
       </Title>
       <AvisoQuemVe tela="pesquisa" />
@@ -298,7 +300,10 @@ export default function PesquisaArticulador(): JSX.Element {
             <EtiquetaCor cor={situacao.ciclos.at(-1)?.resultado.cor ?? 'verde'} /> e a cor em vigor{' '}
             <EtiquetaCor cor={situacao.cor_vigente} />. Projetos que já responderam no ciclo atual:{' '}
             {projetos.filter((p) => respostaDoProjeto(p.id)).length} de {projetos.length}.{' '}
-            <Link to={`/integra/semaforo/municipio/${id}`} state={estadoDaFicha}>Abrir a ficha de {nomeDoMunicipio(escolhido)}</Link>
+            {/* D5: o articulador não abre a Ficha. */}
+            {abreFicha && (
+              <Link to={`/integra/semaforo/municipio/${id}`} state={estadoDaFicha}>Abrir a ficha de {nomeDoMunicipio(escolhido)}</Link>
+            )}
           </p>
         )}
         <div className="mb-3">

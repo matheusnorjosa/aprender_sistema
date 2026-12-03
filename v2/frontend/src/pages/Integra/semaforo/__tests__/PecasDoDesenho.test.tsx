@@ -1,0 +1,222 @@
+/**
+ * Peças comuns do desenho V3 do Semáforo (especificação de fidelidade, L1 a L10 e G8): o texto exato do desenho, o
+ * nome acessível e o estado de cada peça.
+ */
+import { act, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, test, vi } from 'vitest';
+
+import { definirLarguraTela } from '../../../../test/larguraTela';
+import { VISUAL_SEMAFORO } from '../../visual';
+import {
+  AbaConfidencial,
+  BotaoPrincipal,
+  BotaoSecundario,
+  CartaoZona,
+  ComoLerEstaTela,
+  Exportar,
+  LinhaDeFiltros,
+  PilulaCor,
+  SeloNeutro,
+  SeloPrazo,
+  Tendencia,
+  VerTabela,
+} from '../componentes/PecasDoDesenho';
+
+/** A cor computada (rgb) de um hex, como o jsdom devolve no `style`. */
+function rgb(hex: string): string {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+describe('L1 — cor sempre com nome e ícone', () => {
+  test.each([
+    ['verde', '● Verde', 'verde'],
+    ['amarelo', '● Amarelo', 'amarelo'],
+    ['vermelho', '● Vermelho', 'vermelho'],
+    ['sem_dado', '— Sem dado', 'neutro'],
+  ] as const)('%s: "%s", com o "●" (ou "—") fora do nome lido', (cor, texto, tom) => {
+    render(<PilulaCor cor={cor} />);
+    const pilula = screen.getByText(texto.slice(2));
+    expect(pilula.closest('.sem-selo')).toHaveTextContent(texto);
+    expect(within(pilula.closest('.sem-selo') as HTMLElement).getByText(texto[0]!)).toHaveAttribute('aria-hidden', 'true');
+    expect(pilula.closest('.sem-selo')).toHaveStyle({ background: rgb(VISUAL_SEMAFORO.tons[tom].fundo), color: rgb(VISUAL_SEMAFORO.tons[tom].texto) });
+  });
+
+  test('o nome pode trazer a contagem ("● Verde 38")', () => {
+    render(<PilulaCor cor="verde">Verde 38</PilulaCor>);
+    expect(screen.getByText('Verde 38').closest('.sem-selo')).toHaveTextContent('● Verde 38');
+  });
+});
+
+describe('L2 — tendência', () => {
+  test.each([
+    ['piorou', '▲ piorou', 'vermelho'],
+    ['melhorou', '▼ melhorou', 'verde'],
+    ['recuperacao', 'em recuperação', 'amarelo'],
+  ] as const)('%s: "%s" na pílula da cor', (tipo, texto, tom) => {
+    const { container } = render(<Tendencia tipo={tipo} />);
+    const selo = container.querySelector('.sem-selo')!;
+    expect(selo).toHaveTextContent(texto);
+    expect(selo).toHaveStyle({ background: rgb(VISUAL_SEMAFORO.tons[tom].fundo) });
+  });
+
+  test('comparação no selo cinza: "▲ era 3,8", lido como "piorou, era 3,8" (▲ é piorou mesmo quando o número caiu)', () => {
+    const { container } = render(<Tendencia tipo="piorou" era="3,8" />);
+    const selo = container.querySelector('.sem-selo')!;
+    expect(selo).toHaveStyle({ background: rgb(VISUAL_SEMAFORO.tons.neutro.fundo) });
+    expect(selo.textContent).toBe('▲piorou, era 3,8');
+    expect(within(selo as HTMLElement).getByText('▲')).toHaveAttribute('aria-hidden', 'true');
+    expect(within(selo as HTMLElement).getByText('piorou,')).toHaveClass('sr-only');
+  });
+
+  test('"= era 91%" é lido como "sem mudança, era 91%"', () => {
+    const { container } = render(<Tendencia tipo="igual" era="91%" />);
+    expect(container.querySelector('.sem-selo')!.textContent).toBe('=sem mudança, era 91%');
+  });
+});
+
+describe('L3 — situação do prazo', () => {
+  test.each([
+    ['no_prazo', 'no prazo', 'verde'],
+    ['vence_hoje', 'vence hoje', 'amarelo'],
+    ['vencida', 'vencida', 'vermelho'],
+    ['concluida', 'concluída', 'neutro'],
+  ] as const)('%s: "%s"', (situacao, texto, tom) => {
+    render(<SeloPrazo situacao={situacao} />);
+    expect(screen.getByText(texto)).toHaveStyle({ background: rgb(VISUAL_SEMAFORO.tons[tom].fundo) });
+  });
+
+  test('o texto do selo pode vir do desenho ("contato 48 h vence hoje"); o recorrente vem em cinza', () => {
+    render(
+      <>
+        <SeloPrazo situacao="vence_hoje">contato 48 h vence hoje</SeloPrazo>
+        <SeloNeutro>a cada 15 dias</SeloNeutro>
+      </>,
+    );
+    expect(screen.getByText('contato 48 h vence hoje')).toHaveStyle({ background: rgb(VISUAL_SEMAFORO.tons.amarelo.fundo) });
+    expect(screen.getByText('a cada 15 dias')).toHaveStyle({ background: rgb(VISUAL_SEMAFORO.tons.neutro.fundo) });
+  });
+});
+
+describe('L4 — sempre presentes', () => {
+  test('filtros no topo: rótulo à esquerda e a lista; a escolha avisa a tela', async () => {
+    const user = userEvent.setup();
+    const aoMudar = vi.fn();
+    render(
+      <LinhaDeFiltros
+        filtros={[
+          { id: 'f-gestora', rotulo: 'Gestora de referência', valor: '', opcoes: [['', 'Todas'], ['7', 'Gestora 7']], aoMudar },
+          { id: 'f-uf', rotulo: 'UF', valor: '', opcoes: [['', 'Todas'], ['CE', 'CE']], aoMudar: vi.fn() },
+        ]}
+      >
+        <span>à direita</span>
+      </LinhaDeFiltros>,
+    );
+    await user.selectOptions(screen.getByLabelText('Gestora de referência'), '7');
+    expect(aoMudar).toHaveBeenCalledWith('7');
+    expect(screen.getByLabelText('UF')).toHaveValue('');
+    expect(screen.getByText('à direita')).toBeInTheDocument();
+  });
+
+  test('"Exportar: PDF · planilha", com PDF e planilha como links de texto', async () => {
+    const user = userEvent.setup();
+    const aoBaixarPlanilha = vi.fn();
+    const { container } = render(<Exportar aoBaixarPlanilha={aoBaixarPlanilha} />);
+    expect(container).toHaveTextContent('Exportar: PDF · planilha');
+    await user.click(screen.getByRole('button', { name: 'planilha' }));
+    expect(aoBaixarPlanilha).toHaveBeenCalledOnce();
+    expect(screen.getByRole('button', { name: 'PDF' })).toHaveClass('sem-link');
+  });
+
+  test('"Ver tabela" abre a tabela na mesma tela, com aria-expanded', async () => {
+    const user = userEvent.setup();
+    render(
+      <VerTabela>
+        <table aria-label="Ranking">
+          <tbody>
+            <tr>
+              <td>1</td>
+            </tr>
+          </tbody>
+        </table>
+      </VerTabela>,
+    );
+    const botao = screen.getByRole('button', { name: 'Ver tabela' });
+    expect(botao).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('table', { name: 'Ranking' })).toBeNull();
+    await user.click(botao);
+    expect(botao).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('table', { name: 'Ranking' })).toBeInTheDocument();
+  });
+
+  test('confidencial com cadeado: "🔒" fora do nome lido e o texto em vermelho', () => {
+    render(<AbaConfidencial>Momento reservado · confidencial</AbaConfidencial>);
+    const texto = screen.getByText('Momento reservado · confidencial');
+    expect(texto.parentElement).toHaveStyle({ color: rgb(VISUAL_SEMAFORO.tons.vermelho.texto) });
+    expect(within(texto.parentElement as HTMLElement).getByText('🔒')).toHaveAttribute('aria-hidden', 'true');
+  });
+});
+
+describe('G5 e L7 — zona e botões', () => {
+  test('a zona é uma seção com o título em h2, a bolinha numerada e, em destaque, borda de 2 px', () => {
+    render(
+      <CartaoZona numero={6} titulo="Decisão · Município A" destaque="verde">
+        <p>conteúdo</p>
+      </CartaoZona>,
+    );
+    const zona = screen.getByRole('region', { name: 'Decisão · Município A' });
+    expect(within(zona).getByRole('heading', { level: 2, name: 'Decisão · Município A' })).toBeInTheDocument();
+    expect(within(zona).getByText('6')).toHaveAttribute('aria-hidden', 'true');
+    expect(zona).toHaveStyle({ borderWidth: '2px', borderColor: rgb(VISUAL_SEMAFORO.destaque) });
+  });
+
+  test('a zona comum tem borda de 1 px na cor do desenho', () => {
+    render(<CartaoZona titulo="Pendências">x</CartaoZona>);
+    expect(screen.getByRole('region', { name: 'Pendências' })).toHaveStyle({ borderWidth: '1px', borderColor: rgb(VISUAL_SEMAFORO.borda) });
+  });
+
+  test('botão principal e secundário, de 40 px', () => {
+    render(
+      <>
+        <BotaoPrincipal>Confirmar cor</BotaoPrincipal>
+        <BotaoSecundario>Registrar</BotaoSecundario>
+      </>,
+    );
+    expect(screen.getByRole('button', { name: 'Confirmar cor' })).toHaveClass('ant-btn-primary', 'ant-btn-lg');
+    expect(screen.getByRole('button', { name: 'Registrar' })).toHaveClass('ant-btn-lg');
+    expect(screen.getByRole('button', { name: 'Registrar' })).not.toHaveClass('ant-btn-primary');
+  });
+});
+
+describe('G8 e D1 — "Como ler esta tela"', () => {
+  const ITENS = [
+    { titulo: 'Onde estou:', texto: 'ciclo, tipo de reunião e fase.' },
+    { titulo: 'Visão de um olhar:', texto: 'quantos municípios em cada cor.' },
+  ];
+
+  test('abaixo de 1600 px: fechado, embaixo do painel, num <details>', () => {
+    render(<ComoLerEstaTela itens={ITENS} porQue="O Comitê decide município a município." />);
+    const detalhes = screen.getByText('Como ler esta tela').closest('details');
+    expect(detalhes).not.toBeNull();
+    expect(detalhes).not.toHaveAttribute('open');
+    expect(detalhes).toHaveTextContent('Números e nomes são ilustrativos.');
+    // Fechado embaixo, sem h2 acima: "Por que assim" não vira um h3 solto na última zona.
+    expect(screen.queryByRole('heading', { name: 'Por que assim' })).toBeNull();
+    expect(detalhes).toHaveTextContent('Por que assim');
+    // `list-none` tira a lista do VoiceOver no Safari: o `role="list"` a devolve.
+    expect(detalhes?.querySelector('ol')).toHaveAttribute('role', 'list');
+  });
+
+  test('a partir de 1600 px: coluna ao lado, aberta, com as zonas numeradas, o "Por que assim" e o aviso', () => {
+    act(() => definirLarguraTela(1600));
+    render(<ComoLerEstaTela itens={ITENS} porQue="O Comitê decide município a município." />);
+    const lado = screen.getByRole('complementary', { name: 'Como ler esta tela' });
+    expect(lado.closest('details')).toBeNull();
+    const itens = within(within(lado).getByRole('list')).getAllByRole('listitem');
+    expect(itens.map((i) => i.textContent)).toEqual(['1Onde estou: ciclo, tipo de reunião e fase.', '2Visão de um olhar: quantos municípios em cada cor.']);
+    expect(within(lado).getByRole('heading', { name: 'Por que assim' })).toBeInTheDocument();
+    expect(lado).toHaveTextContent('O Comitê decide município a município.');
+    expect(lado).toHaveTextContent('Números e nomes são ilustrativos.');
+  });
+});

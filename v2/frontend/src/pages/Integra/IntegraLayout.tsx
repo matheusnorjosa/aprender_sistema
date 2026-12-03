@@ -17,12 +17,9 @@ import { ExperimentOutlined } from '@ant-design/icons';
 import ThemeContext from '../../contexts/ThemeContext';
 import { IntegraDemoProvider } from './dados/IntegraDemoContext';
 import IntegraRoutes from './IntegraRoutes';
-import { TEMA_DA_INTEGRA, VARIAVEIS_DFF } from './visual';
+import { FAIXA_DEMONSTRACAO as FAIXA, TEMA_DA_INTEGRA, VARIAVEIS_DFF } from './visual';
 
 import './integra.css';
-
-/** Âmbar escuro sobre âmbar claro: contraste 9:1 (WCAG AA pede 4,5:1). */
-const FAIXA = { fundo: '#FFF4CE', texto: '#5C3B00', borda: '#8A5A00' } as const;
 
 /**
  * Troca de tela dentro da Integra (link, não "voltar" do navegador): a tela nova abre no topo e o foco

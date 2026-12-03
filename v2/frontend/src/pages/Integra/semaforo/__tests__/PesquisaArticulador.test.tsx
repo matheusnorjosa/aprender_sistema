@@ -57,7 +57,7 @@ describe('Semáforo — Pesquisa do articulador', { timeout: 20000 }, () => {
 
   test('mostra quem vê na versão real, o ciclo e o prazo, e que aqui não há link', async () => {
     renderizar();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Pesquisa do articulador' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Pesquisa do articulador' })).toBeInTheDocument();
     expect(screen.getByText(QUEM_VE.pesquisa.aviso)).toBeInTheDocument();
     // Decisão 76: o link sai em 01/12 (1º dia útil do 2º mês) e a resposta vai até 10 dias úteis depois.
     expect(screen.getByText(/Ciclo 2026\.6/)).toHaveTextContent(
@@ -225,7 +225,7 @@ describe('Semáforo — Pesquisa do articulador', { timeout: 20000 }, () => {
 
   test('os 6 itens e a recomendação perguntam o que o PDF do Semáforo pergunta, na ordem dele', async () => {
     renderizar();
-    await screen.findByRole('heading', { level: 1, name: 'Pesquisa do articulador' });
+    await screen.findByRole('heading', { level: 2, name: 'Pesquisa do articulador' });
     // [item do PDF ("Itens da pesquisa do articulador", página 2), frase da tela]: a frase é simples, o objeto é o mesmo.
     const doPdf: [string, string][] = [
       ['Cumprimento do cronograma acordado', 'O cronograma acordado é cumprido.'],

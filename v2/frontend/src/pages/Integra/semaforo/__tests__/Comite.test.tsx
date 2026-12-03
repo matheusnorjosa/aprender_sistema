@@ -27,7 +27,7 @@ const cartao = (nome: string): HTMLElement => screen.getByText(nome, { selector:
 describe('Comitê', { timeout: 20000 }, () => {
   test('título, aviso de quem vê na versão real e o "sem dado" explicado', async () => {
     await abrir();
-    expect(screen.getByRole('heading', { level: 1, name: 'Comitê de Satisfação' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Comitê de Satisfação' })).toBeInTheDocument();
     expect(screen.getByText(QUEM_VE.comite.aviso)).toBeInTheDocument();
     const semDado = screen.getByText(/^Sem dado:/);
     expect(semDado).toHaveTextContent(/fica fora da regra/);

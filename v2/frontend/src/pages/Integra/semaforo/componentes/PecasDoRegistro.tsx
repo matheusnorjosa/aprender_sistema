@@ -118,8 +118,8 @@ function RegistroFeito({ retorno }: { retorno: Extract<Retorno, { ok: true }> })
       <p className="m-0 font-semibold">{retorno.titulo}</p>
       <p className="mb-1 mt-2">
         Cor sugerida do ciclo atual. Antes: <EtiquetaCor cor={antes.cor} /> → Agora: <EtiquetaCor cor={depois.cor} />
-        {mudanca.mudanca === 'piorou' && ' (▲ piorou)'}
-        {mudanca.mudanca === 'melhorou' && ' (▼ melhorou)'}
+        {mudanca.mudanca === 'piorou' && ' (▼ piorou)'}
+        {mudanca.mudanca === 'melhorou' && ' (▲ melhorou)'}
       </p>
       <p className="m-0">{explicarCor(depois, parametros)}</p>
       {semDado && <p className="m-0 text-sm">{semDado}</p>}

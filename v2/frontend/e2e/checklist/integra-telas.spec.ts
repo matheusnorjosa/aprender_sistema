@@ -75,6 +75,13 @@ async function mostrarErrosDosParametros(page: Page): Promise<void> {
   await expect(main.getByRole('status').filter({ hasText: 'Não salvou: 6 campos precisam de correção.' })).toBeVisible();
 }
 
+/** Ficha do município: o balão da decisão do Comitê aberto no último ponto da linha do tempo (N12), pelo foco. */
+async function abrirDecisao(page: Page): Promise<void> {
+  const main = page.locator('main#main');
+  await main.getByRole('list', { name: 'Ciclos publicados' }).getByRole('button').last().focus();
+  await expect(main.locator('[data-balao]')).toBeVisible();
+}
+
 const TELAS: readonly TelaIntegra[] = [
   { path: '/integra/ica', marco: 'Painel do ICA' },
   { path: `/integra/ica/coordenador/${COORDENADORA_MAIS_CARREGADA}`, marco: 'Ficha do coordenador' },
@@ -88,7 +95,13 @@ const TELAS: readonly TelaIntegra[] = [
   // Semáforo: todas as rotas da seção 2.1 da especificação de fidelidade (02/12/2026), com a moldura do desenho V3.
   { path: '/integra/semaforo', marco: 'Mapa da plataforma: quem entra, por qual porta e para quê' },
   { path: '/integra/semaforo/comite', marco: 'Painel do Comitê de Satisfação' },
-  { path: `/integra/semaforo/municipio/${MUNICIPIO_VERMELHO}`, marco: 'Ficha do município' },
+  { path: `/integra/semaforo/municipio/${MUNICIPIO_VERMELHO}`, marco: 'Ficha do município', preparar: abrirDecisao },
+  // As abas da Ficha com tabela (`?aba=`, N13); a de Ocorrências é a do endereço sem aba.
+  { path: `/integra/semaforo/municipio/${MUNICIPIO_VERMELHO}?aba=escutas`, marco: 'Ficha do município' },
+  // A aba de rótulo mais largo, com o aviso confidencial; o endereço aberto direto entra como gestora de referência, que a lê.
+  { path: `/integra/semaforo/municipio/${MUNICIPIO_VERMELHO}?aba=reservado`, marco: 'Ficha do município' },
+  { path: `/integra/semaforo/municipio/${MUNICIPIO_VERMELHO}?aba=pesquisas`, marco: 'Ficha do município' },
+  { path: `/integra/semaforo/municipio/${MUNICIPIO_VERMELHO}?aba=historico`, marco: 'Ficha do município' },
   { path: `/integra/semaforo/municipio/${MUNICIPIO_VERMELHO}/plano-acao`, marco: 'Plano de ação' },
   { path: '/integra/semaforo/gestora', marco: 'Painel da gestora de referência' },
   { path: '/integra/semaforo/indicadores', marco: 'Indicadores para a SPE' },
@@ -136,6 +149,23 @@ test.describe('Integra: foco visível nos links e aviso em toda folha impressa',
     });
     expect(contorno.estilo).not.toBe('none');
     expect(contorno.largura).not.toBe('0px');
+  });
+
+  test('"Expandir linha" da Ficha: o contorno de foco é o verde-escuro, não o do tema (WCAG 1.4.11, 1024 px)', async ({ page, baseURL }) => {
+    const rede = vigiarRede(page, baseURL);
+    await entrar(page, 'superusuario', 1024);
+    // Com a aba no endereço, o foco chega no painel dela (N3); o próximo Tab vai para a tabela.
+    await page.goto(`/integra/semaforo/municipio/${MUNICIPIO_VERMELHO}?aba=escutas`);
+    expect(await verificarTela(page, { marco: 'Ficha do município' }, rede)).toEqual([]);
+    const alvo = page.locator('main#main .ant-table-row-expand-icon').first();
+    let focado = false;
+    for (let i = 0; i < 10 && !focado; i += 1) {
+      await page.keyboard.press('Tab');
+      focado = await alvo.evaluate((el) => el === document.activeElement);
+    }
+    expect(focado, 'o Tab não chegou ao primeiro "Expandir linha"').toBe(true);
+    // O do tema (#7dad88) dá 2,56:1 no branco; o verde-escuro dos links (--as-primary-dark, #033a2d) passa.
+    expect(await alvo.evaluate((el) => getComputedStyle(el).outlineColor)).toBe('rgb(3, 58, 45)');
   });
 
   test('link no meio do texto é sublinhado; os botões do menu não (WCAG 1.4.1)', async ({ page, baseURL }) => {

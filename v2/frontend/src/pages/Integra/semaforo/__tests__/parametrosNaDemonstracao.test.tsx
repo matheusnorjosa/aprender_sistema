@@ -219,11 +219,12 @@ describe('o parâmetro novo não muda o histórico: vale do ciclo aberto em dian
     expect(result.current.parametrosDaData(fechada.data)).toBe(PARAMETROS_PADRAO);
   });
 
-  it('ficha do município: a ocorrência do ciclo fechado continua dentro da meta de 48 h', async () => {
+  it('ficha do município: a ocorrência do ciclo fechado não é julgada pela meta nova', async () => {
     expect(fechada).toBeDefined();
     mostrar(meta1, <FichaMunicipio />, `/integra/semaforo/municipio/${fechada.municipio}`, '/integra/semaforo/municipio/:id');
-    const tabela = await screen.findByRole('table', { name: /Ocorrências de 2026/ });
-    expect(tabela).toHaveTextContent('dentro da meta de 48 h');
+    // No desenho V3 (PR G), a coluna Resposta da Ficha mostra só as horas corridas (decisão 50), sem julgar a meta.
+    const tabela = await screen.findByRole('table', { name: 'Ocorrências' });
+    expect(tabela).not.toHaveTextContent('fora da meta');
     expect(tabela).not.toHaveTextContent('meta de 1 h');
   });
 

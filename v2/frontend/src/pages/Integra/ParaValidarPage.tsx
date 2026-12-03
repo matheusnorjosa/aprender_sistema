@@ -76,7 +76,7 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'O registro é confidencial: a gestora de referência e a SPE veem; a sugestão é que a Líder do NFP também veja. O coordenador do município nunca vê.',
         prototipo:
-          'A queixa do momento reservado entra junto com a reunião de escuta, na tela Relatório mensal e formulários. Ela conta nas ocorrências do município e aparece na ficha dele como "Momento reservado (confidencial)". No protótipo, quem tem acesso à Integra vê tudo (decisão de 24/11). A ata e o alerta dizem que só a gestora de referência principal, a Líder do NFP e a SPE leem.',
+          'A queixa do momento reservado entra junto com a reunião de escuta, na tela Relatório mensal e formulários. Ela conta nas ocorrências do município. Na Ficha do município, a ocorrência aparece com a origem "Momento reservado" e "🔒 confidencial" na descrição; no "Ver como", a aba e a ocorrência só aparecem para a SPE, a gestora de referência e a Líder do NFP (decisões 62 e 78). A ata e o alerta dizem que só a gestora de referência principal, a Líder do NFP e a SPE leem.',
         paraDecidir: 'A Líder do NFP vê o momento reservado?',
         decidido: {
           numero: 78,
@@ -237,7 +237,7 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'Sete telas estão nos menus ou nos links e não têm desenho: Tarefas, Municípios, Minhas ocorrências, Relatórios mensais, Resultados dos meus municípios, Plano de ação e Ler devolutiva.',
         prototipo:
-          'Cada uma fica marcada como "sem desenho no PDF" e vai ser montada só com as peças do desenho (as mesmas tabelas, pílulas e filtros). Por enquanto, o endereço já existe e diz em que marco a tela entra. Em "Resultados dos meus municípios", vale o mesmo limite da Tela 7: com menos de 3 respostas, nada aparece, para ninguém adivinhar quem respondeu.',
+          'Cada uma fica marcada como "sem desenho no PDF" e vai ser montada só com as peças do desenho (as mesmas tabelas, pílulas e filtros). Por enquanto, o endereço já existe e diz em que marco a tela entra. O Plano de ação já mostra o prazo e a situação do plano; o cadastro das ações entra no Marco 2. Em "Resultados dos meus municípios", vale o mesmo limite da Tela 7: com menos de 3 respostas, nada aparece, para ninguém adivinhar quem respondeu.',
         paraDecidir: 'Validar cada uma quando chegar, sem um desenho para comparar.',
       },
       {
@@ -321,6 +321,24 @@ const TEMAS: Tema[] = [
         prototipo:
           'O item ativo fica numa pílula verde bem clara com o texto verde-escuro em negrito, o mesmo par do selo do perfil (4,74:1). O botão principal fica num verde um pouco mais escuro que o do desenho, pelo mesmo motivo.',
         paraDecidir: 'Confirmar na prévia.',
+      },
+      {
+        titulo: 'Ficha do município: a comparação dos cartões segue a cor ou o número?',
+        origem: 'Desenho V3, p. 3 (zona 3): o selo cinza de cada indicador',
+        oQueDiz:
+          'Cada cartão compara com o ciclo anterior num selo cinza ("era 3,8", "= era 91%"). O desenho não diz a regra: marca mudança na média que foi de 3,8 a 3,0 (as duas no amarelo) e "=" no cronograma que foi de 91% a 92%.',
+        prototipo:
+          'A seta compara a cor do indicador com a do ciclo anterior: ▼ quando a cor piorou, ▲ quando melhorou e "=" quando a cor ficou a mesma, mesmo que o número tenha mudado (uma média que cai sem sair do amarelo aparece com "=").',
+        paraDecidir:
+          'Vale a cor, como está, ou o número? Pelo número, a seta aparece sempre que o valor com 2 casas muda: a média, o NPS e o cronograma pioram quando caem, e as ocorrências, quando sobem. A resposta à pesquisa continua pela cor.',
+      },
+      {
+        titulo: 'Ficha do município: avisar a cor que o ciclo em andamento já sugere?',
+        origem: 'Leitura do protótipo: o V2 (seção 10.3) e o desenho V3 (p. 3) mostram só a cor publicada',
+        oQueDiz: 'A Ficha mostra a cor publicada pelo Comitê e os 5 indicadores do ciclo dessa cor.',
+        prototipo:
+          'Quando o ciclo em andamento já sugere outra cor (nos dados simulados, Maringá-PR está verde e o ciclo atual sugere amarelo), a Ficha não avisa; a cor sugerida aparece na tela do Comitê.',
+        paraDecidir: 'A Ficha avisa quando o ciclo em andamento já sugere outra cor? Por exemplo, um selo "C6 · 2026 sugere amarelo: aguarda o Comitê".',
       },
     ],
   },

@@ -48,15 +48,17 @@ export function PilulaCor({ cor, children }: { cor: CorIndicador; children?: Rea
 }
 
 const TENDENCIA = {
-  piorou: { seta: '▲', palavra: 'piorou', tom: 'vermelho' },
-  melhorou: { seta: '▼', palavra: 'melhorou', tom: 'verde' },
+  piorou: { seta: '▼', palavra: 'piorou', tom: 'vermelho' },
+  melhorou: { seta: '▲', palavra: 'melhorou', tom: 'verde' },
   igual: { seta: '=', palavra: 'sem mudança', tom: 'neutro' },
   recuperacao: { seta: null, palavra: 'em recuperação', tom: 'amarelo' },
 } as const;
 
 /**
- * L2: "▲ piorou" (vermelho), "▼ melhorou" (verde) e "em recuperação" (amarelo, sem ícone). Com `era`, a comparação dos
- * cartões da Ficha no selo cinza, "▲ era 3,8", lida "piorou, era 3,8": ▲ é piorou mesmo quando o número caiu.
+ * L2: "▼ piorou" (vermelho), "▲ melhorou" (verde) e "em recuperação" (amarelo, sem ícone). O PDF desenha ▲ piorou; vale a
+ * decisão do dono de 03/12/2026, por cima do PDF: ▲ melhorou, ▼ piorou. Com `era`, a comparação dos
+ * cartões da Ficha no selo cinza, "▼ era 3,8", lida "piorou, era 3,8": a seta é da situação, não do número (▼ é piorou
+ * mesmo quando o número subiu, como nas ocorrências).
  */
 export function Tendencia({ tipo, era }: { tipo: keyof typeof TENDENCIA; era?: string }): JSX.Element {
   const { seta, palavra, tom } = TENDENCIA[tipo];
@@ -182,7 +184,10 @@ export function Bolinha({ numero, vermelha = false }: { numero: number; vermelha
   );
 }
 
-const BORDA_DO_DESTAQUE = { verde: VISUAL_SEMAFORO.destaque, vermelho: tons.vermelho.texto, ambar: tons.amarelo.texto } as const;
+// O vermelho da borda é o da bolinha (#d34340, o #d64541 do desenho com 4,5:1): borda não é texto, e a WCAG 1.4.11 pede
+// 3:1; o vinho do texto da pílula (#a52a26) escurecia sem motivo. Pelo mesmo motivo, o âmbar (#b37d00, 3,59:1 no branco)
+// e não o marrom do texto da pílula amarela (#7a5000).
+const BORDA_DO_DESTAQUE = { verde: VISUAL_SEMAFORO.destaque, vermelho: VISUAL_SEMAFORO.bolinhaVermelha, ambar: '#b37d00' } as const;
 
 interface CartaoZonaProps {
   titulo: ReactNode;
@@ -203,7 +208,8 @@ export function CartaoZona({ titulo, numero, destaque, fundo, children }: Cartao
       className="rounded-[10px] border-solid bg-white p-4"
       style={{ borderWidth: destaque ? 2 : 1, borderColor: destaque ? BORDA_DO_DESTAQUE[destaque] : VISUAL_SEMAFORO.borda, backgroundColor: fundo }}
     >
-      <h2 id={id} className="m-0 mb-3 flex items-center gap-2 text-lg font-bold">
+      {/* Pela linha de base: com o título em várias linhas (no celular), a bolinha fica na primeira. */}
+      <h2 id={id} className="m-0 mb-3 flex items-baseline gap-2 text-lg font-bold">
         {numero !== undefined && <Bolinha numero={numero} vermelha={destaque === 'vermelho'} />}
         {titulo}
       </h2>
@@ -217,10 +223,15 @@ export function BotaoPrincipal(props: Omit<ButtonProps, 'type' | 'size'>): JSX.E
   return <Button {...props} type="primary" size="large" className="font-semibold" />;
 }
 
-/** L7: botão secundário, fundo branco, borda verde-clara e texto verde. */
+/** L7: botão secundário, fundo branco, borda verde-clara e texto verde em semi-negrito. */
 export function BotaoSecundario(props: Omit<ButtonProps, 'type' | 'size'>): JSX.Element {
   return (
-    <Button {...props} size="large" style={{ borderColor: VISUAL_SEMAFORO.caixaBorda, color: VISUAL_SEMAFORO.link, ...props.style }} />
+    <Button
+      {...props}
+      size="large"
+      className={`font-semibold ${props.className ?? ''}`}
+      style={{ borderColor: VISUAL_SEMAFORO.caixaBorda, color: VISUAL_SEMAFORO.link, ...props.style }}
+    />
   );
 }
 

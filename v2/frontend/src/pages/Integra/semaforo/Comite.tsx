@@ -350,7 +350,7 @@ export default function Comite(): JSX.Element {
         A cor sugerida sai da regra do Semáforo, com os dados do ciclo {ciclo} ({mesesDoCiclo(ciclo)}) até hoje
         ({formatarDia(dados.data_referencia)}). Um indicador em vermelho ou {amarelosPorExtenso(parametros.amarelos_para_vermelho)} mudam a cor em vigor para
         vermelho na hora, e as tarefas do vermelho começam; o Comitê confirma ou desfaz depois. Nas outras cores, o
-        Comitê confirma a cor ou a altera. Para alterar ou desfazer, escreve a justificativa. ▲ piorou e ▼ melhorou
+        Comitê confirma a cor ou a altera. Para alterar ou desfazer, escreve a justificativa. ▲ melhorou e ▼ piorou
         comparam com a cor publicada no ciclo {cicloAnterior(ciclo)} ({mesesDoCiclo(cicloAnterior(ciclo))}).
       </p>
       <p className="text-sm">

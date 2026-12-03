@@ -267,8 +267,9 @@ describe('Semáforo — item ativo fora da porta', { timeout: 20000 }, () => {
     expect(ehPropriaTela('municipios', `municipio/${FICHA}/plano-acao`)).toBe(false);
     expect(ehPropriaTela('coordenador', 'coordenador/devolutiva/3')).toBe(false);
     expect(ehPropriaTela('registrar', 'ocorrencia/nova')).toBe(false);
-    // As abas da Administração são a mesma tela.
-    expect(ehPropriaTela('administracao', 'administracao/cadastro')).toBe(true);
+    // A barra leva às Parâmetros: nas outras abas da Administração, "true"; a aba ativa da Z1 fica com o "page".
+    expect(ehPropriaTela('administracao', 'administracao/parametros')).toBe(true);
+    expect(ehPropriaTela('administracao', 'administracao/cadastro')).toBe(false);
   });
 
   test('o articulador não tem menu: a barra fica sem a navegação', () => {

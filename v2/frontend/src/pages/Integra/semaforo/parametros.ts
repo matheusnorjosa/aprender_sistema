@@ -39,14 +39,6 @@ export interface Parametros {
   dias_entre_reunioes: number;
   /** Prazo de cada tarefa, contado da publicação da cor (decisões 33 a 35). */
   prazos_tarefas: Record<ChaveTarefa, Prazo>;
-  /**
-   * O ritmo do plano aprovado de 02/12 (4 ciclos de 75 dias por ano; ocorrências dos últimos 3 meses), que a Tela 11
-   * mostra. Ainda não entram na conta: ela usa o ciclo de 2 meses e as ocorrências do ano até o calendário dos ciclos
-   * (PR B2) e o I4 de 3 meses (PR C) passarem a ler estes números. Por isso a Tela 11 os mostra sem edição.
-   */
-  ciclos_por_ano: number;
-  dias_do_ciclo: number;
-  meses_janela_ocorrencias: number;
 }
 
 /** Congela o objeto e tudo dentro dele: o padrão não muda por engano (revisão do PR A). */
@@ -80,7 +72,4 @@ export const PARAMETROS_PADRAO: Parametros = congelar({
     devolutiva: { tipo: 'dias_uteis', valor: 30 },
     visita_tecnica: { tipo: 'meses', valor: 6 },
   },
-  ciclos_por_ano: 4,
-  dias_do_ciclo: 75,
-  meses_janela_ocorrencias: 3,
 });

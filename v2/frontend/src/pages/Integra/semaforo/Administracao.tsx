@@ -2,8 +2,8 @@
  * Tela 11 · Administração (V3 p. 12; V2 p. 18, seção 10.8): restrita à SPE e à gestora operacional. As 5 abas da Z1
  * são rotas (`administracao/:aba`, N46); "Parâmetros" é a desenhada (`ParametrosDoSemaforo`). As outras 4 não têm
  * desenho no PDF (D17) e seguem o padrão de tabela das Z2 e Z3 (T11-08): o cadastro com a lista, os modelos de mensagem
- * com o texto, os feriados com a data e o nome, e a auditoria com data, quem, o quê, de e para. Na demonstração, as 4
- * são só consulta.
+ * com o texto, os feriados com a data e o nome, e a auditoria com data, quem, o quê, de e para (toda alteração: os
+ * parâmetros, as cores publicadas e os registros da sessão). Na demonstração, as 4 são só consulta.
  */
 import type { JSX } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
@@ -18,7 +18,9 @@ import type { MunicipioSemaforo } from './dados';
 import { feriadosDoAno, type Feriado } from './feriados';
 import { ABAS_ADMINISTRACAO, RAIZ, TELAS_DO_DESENHO, usePerfil, type AbaAdministracao } from './navegacao';
 import ParametrosDoSemaforo from './ParametrosDoSemaforo';
+import { ROTULO_COR } from './regras';
 import { useSemaforoDemo, type Alteracao } from './SemaforoDemoContext';
+import type { Cor, OrigemDecisao } from './tipos';
 import { useEstadoDaFicha } from './voltarDaFicha';
 
 const { apoio, borda, link, destaque, tons } = VISUAL_SEMAFORO;
@@ -29,7 +31,8 @@ function AbasDaAdministracao({ ativa }: { ativa: AbaAdministracao }): JSX.Elemen
     <div className="mb-4 flex items-center gap-2 border-0 border-b border-solid" style={{ borderColor: borda }}>
       <Bolinha numero={1} />
       <nav aria-label="Áreas da administração" className="min-w-0 flex-1">
-        <ul className="m-0 flex list-none flex-wrap p-0">
+        {/* `role`: sem ele, o VoiceOver não anuncia como lista um `ul` com `list-style: none` (como no `ComoLerEstaTela`). */}
+        <ul role="list" className="m-0 flex list-none flex-wrap p-0">
           {(Object.keys(ABAS_ADMINISTRACAO) as AbaAdministracao[]).map((chave) => {
             const atual = chave === ativa;
             return (
@@ -173,13 +176,17 @@ function Mensagens(): JSX.Element {
   );
 }
 
+/** "07/12/2026" com o recuo da célula; a tabela tem largura fixa: sem a largura, a data leva metade dela. */
+const LARGURA_DA_DATA = 96;
+
 /** Feriados nacionais e do Ceará do ano de hoje e do seguinte. */
 function Feriados(): JSX.Element {
   const { dados } = useSemaforoDemo();
   const ano = Number(dados.data_referencia.slice(0, 4));
   const lista = [...feriadosDoAno(ano), ...feriadosDoAno(ano + 1)];
   const colunas: ColunaResponsiva<Feriado>[] = [
-    { title: 'Data', key: 'data', width: 120, className: 'tabular-nums', render: (_v, f) => formatarDia(f.data) },
+    // A data cabe em 96 px; a coluna fixa deixa o resto para o nome ("Confraternização" inteira a 360 px).
+    { title: 'Data', key: 'data', width: LARGURA_DA_DATA, className: 'tabular-nums', render: (_v, f) => formatarDia(f.data) },
     { title: 'Nome', dataIndex: 'nome', key: 'nome', className: 'break-words' },
     { title: 'Abrangência', dataIndex: 'abrangencia', key: 'abrangencia', responsive: VISIVEL_A_PARTIR.sm, width: 130 },
   ];
@@ -194,26 +201,62 @@ function Feriados(): JSX.Element {
   );
 }
 
-/** Auditoria: toda alteração dos parâmetros, da mais nova à mais antiga. */
+/** Quem publicou a cor, na auditoria. */
+const QUEM_PUBLICOU: Record<OrigemDecisao, string> = {
+  comite_ordinario: 'Comitê',
+  comite_extraordinario: 'Comitê extraordinário',
+  vermelho_automatico: 'Sistema (vermelho na hora)',
+};
+
+/**
+ * Auditoria (V2 p. 19: "trilha de toda alteração"): as alterações dos parâmetros, as cores publicadas (de a cor
+ * anterior do município para a nova) e os registros desta sessão, da mais nova à mais antiga.
+ */
 function Auditoria(): JSX.Element {
-  const { alteracoes } = useSemaforoDemo();
-  const linhas = alteracoes.map((a, i) => ({ ...a, chave: alteracoes.length - i }));
+  const { dados, alteracoes, anotacoes } = useSemaforoDemo();
+  const nome = (id: number): string => {
+    const m = dados.municipios.find((x) => x.id === id);
+    return m ? nomeDoMunicipio(m) : String(id);
+  };
+  // As decisões de cada município estão em ordem: a anterior é a última vista.
+  const anterior = new Map<number, Cor>();
+  const cores = dados.decisoes.map((d): Alteracao => {
+    const de = anterior.get(d.municipio);
+    anterior.set(d.municipio, d.cor_publicada);
+    return {
+      data: d.publicada_em,
+      quem: QUEM_PUBLICOU[d.origem],
+      oque: `cor de ${nome(d.municipio)} (ciclo ${d.ciclo})`,
+      ...(de && { de: ROTULO_COR[de] }),
+      para: ROTULO_COR[d.cor_publicada],
+    };
+  });
+  // Todo registro da sessão entra com o "hoje" da demonstração.
+  const registros = anotacoes.map((texto): Alteracao => ({ data: dados.data_referencia, quem: '—', oque: `registro: ${texto}` }));
+  // `sort` é estável: no mesmo dia, as alterações, os registros e as cores, cada grupo do mais novo ao mais antigo.
+  const linhas = [...alteracoes, ...registros, ...cores.reverse()]
+    .sort((a, b) => b.data.localeCompare(a.data))
+    .map((a, i) => ({ ...a, chave: i }));
   const colunas: ColunaResponsiva<Alteracao & { chave: number }>[] = [
-    { title: 'Data', key: 'data', width: 110, className: 'tabular-nums', render: (_v, a) => formatarDia(a.data) },
-    { title: 'Quem', dataIndex: 'quem', key: 'quem', width: 90 },
+    { title: 'Data', key: 'data', width: LARGURA_DA_DATA, className: 'tabular-nums', render: (_v, a) => formatarDia(a.data) },
+    // No celular, quem alterou fica no detalhe da linha, como o de e o para: assim "O quê" não quebra letra por letra.
+    { title: 'Quem', dataIndex: 'quem', key: 'quem', responsive: VISIVEL_A_PARTIR.sm },
     { title: 'O quê', dataIndex: 'oque', key: 'oque', className: 'break-words' },
     { title: 'De', key: 'de', responsive: VISIVEL_A_PARTIR.sm, className: 'break-words', render: (_v, a) => a.de ?? '—' },
     { title: 'Para', key: 'para', responsive: VISIVEL_A_PARTIR.sm, className: 'break-words', render: (_v, a) => a.para ?? '—' },
   ];
   return (
     <CartaoZona titulo="Auditoria">
-      <Nota>Toda alteração dos parâmetros fica aqui, com a data e quem alterou. Ciclos já publicados não mudam.</Nota>
+      <Nota>
+        Toda alteração fica aqui, com a data e quem alterou: os parâmetros, as cores publicadas e o que foi registrado
+        nesta sessão. Ciclos já publicados não mudam.
+      </Nota>
       <ResponsiveTable<Alteracao & { chave: number }>
         columns={colunas}
         dataSource={linhas}
         rowKey="chave"
         nomeDaLinha={(a) => `${a.oque} em ${formatarDia(a.data)}`}
-        pagination={false}
+        pagination={{ pageSize: 20, showSizeChanger: false }}
       />
     </CartaoZona>
   );

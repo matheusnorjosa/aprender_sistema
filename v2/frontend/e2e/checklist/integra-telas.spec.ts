@@ -37,6 +37,8 @@ interface TelaIntegra {
   marco: string;
   /** Monta o estado mais largo da tela antes de medir. */
   preparar?: (page: Page) => Promise<void>;
+  /** Larguras a mais, onde a tela já rolou na horizontal. */
+  larguras?: readonly number[];
 }
 
 /**
@@ -93,7 +95,8 @@ const TELAS: readonly TelaIntegra[] = [
   { path: '/integra/semaforo/ocorrencias', marco: 'Minhas ocorrências' },
   { path: '/integra/semaforo/escuta/nova', marco: 'Registro da reunião de escuta e do momento reservado' },
   { path: '/integra/semaforo/pesquisa', marco: 'Pesquisa de satisfação no celular' },
-  { path: '/integra/semaforo/administracao/parametros', marco: 'Administração · parâmetros do Semáforo', preparar: mostrarErrosDosParametros },
+  // A 600 px, entre o cartão do celular e a tabela, a Z2 rolava 11 px (revisão do P2).
+  { path: '/integra/semaforo/administracao/parametros', marco: 'Administração · parâmetros do Semáforo', preparar: mostrarErrosDosParametros, larguras: [600] },
   { path: '/integra/semaforo/administracao/cadastro', marco: 'Administração · cadastro único (com o ICA)' },
   { path: '/integra/semaforo/administracao/mensagens', marco: 'Administração · modelos de mensagem' },
   { path: '/integra/semaforo/administracao/feriados', marco: 'Administração · feriados' },
@@ -298,7 +301,7 @@ test.describe('Integra: a faixa presa no topo não cobre o destino de um link "#
 
 test.describe('Integra: telas filhas sem rolagem horizontal e sem violação crítica (axe)', () => {
   for (const tela of TELAS) {
-    for (const largura of LARGURAS_INTEGRA) {
+    for (const largura of [...LARGURAS_INTEGRA, ...(tela.larguras ?? [])]) {
       test(`${tela.path} a ${largura}px`, async ({ page, baseURL }) => {
         const rede = vigiarRede(page, baseURL);
         // A Integra só abre para superusuário, Diretoria e gerente da Superintendência; o seed só tem

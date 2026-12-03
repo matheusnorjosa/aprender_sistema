@@ -244,10 +244,20 @@ const TEMAS: Tema[] = [
         titulo: 'Tela 11: o que a conta ainda não usa',
         origem: 'O desenho V3 (p. 12) mostra o ritmo do plano de 02/12; a conta da demonstração ainda é a de antes',
         oQueDiz:
-          'A Tela 11 mostra 4 ciclos de 75 dias por ano, a janela de 3 meses das ocorrências e os prazos do vermelho em dias corridos ("48 h · 5 · 15 · 30").',
+          'A Tela 11 mostra 4 ciclos de 75 dias por ano, a janela de 3 meses das ocorrências ("Ocorrências no trimestre") e os prazos do vermelho em dias corridos ("48 h · 5 · 15 · 30").',
         prototipo:
-          'A tela mostra o que a conta usa hoje: os prazos do vermelho e o da pesquisa em dias úteis, cada um dos 4 prazos do vermelho num campo com a sua unidade (D13). Ciclos por ano, duração do ciclo e janela das ocorrências aparecem sem edição até a conta passar a usá-los. Um valor salvo vale só no ciclo aberto e entra em "Últimas alterações" e na auditoria. As outras 4 abas (cadastro, mensagens, feriados e auditoria) não têm desenho no PDF e são só consulta.',
-        paraDecidir: 'Nada a decidir agora: o calendário dos ciclos, as ocorrências de 3 meses e os prazos corridos chegam nos Marcos 1 e 2. Conferir na prévia.',
+          'A tela mostra o que a conta usa hoje: 6 ciclos de 2 meses por ano (o atual tem 61 dias), as ocorrências do ano (janela de 12 meses e "Ocorrências no ano"), e os prazos do vermelho e o da pesquisa em dias úteis, cada um dos 4 prazos do vermelho num campo com a sua unidade (D13). Ciclos por ano, duração do ciclo e janela ficam sem edição até o calendário dos ciclos e o I4 de 3 meses (Marco 1). Um valor salvo vale do ciclo aberto em diante: as ocorrências e as atas dos ciclos já publicados seguem julgadas pelos valores de antes. O mesmo número vale para encaminhar a ocorrência e para a meta do tempo médio até a resposta, que a decisão de 02/12 separa; o PR do estado "encaminhada" os separa. Os 4 campos do vermelho ficam numa linha nas telas largas; nas menores, quebram linha para não rolar na horizontal. A auditoria junta as alterações dos parâmetros, as cores publicadas e os registros da sessão. As outras abas (cadastro, mensagens e feriados) não têm desenho no PDF e são só consulta.',
+        paraDecidir:
+          'Reunião (5), plano (15) e devolutiva (30) do vermelho, e a resposta à pesquisa (10): dias corridos, como no desenho, ou dias úteis com feriado, como nas regras das tarefas do plano? O contato passa a 48 h corridas no PR F. Até lá, a tela pode mostrar "2 dias" e "dias úteis", que é o que a conta faz?',
+      },
+      {
+        titulo: 'Tela 11: as chaves das sugestões',
+        origem: 'Plano de 02/12 (P2); o V3 p. 12 não desenha',
+        oQueDiz:
+          'O plano põe na Tela 11, como chaves, os comportamentos marcados SUGESTÃO: o NPS como média, o "respondeu" com 1 articulador ou mais e as tarefas na hora no vermelho.',
+        prototipo: 'As 3 chaves ficam fixas no código: o desenho V3 não as desenha, e nenhum corte sai sem o seu OK.',
+        paraDecidir:
+          'As 3 chaves (NPS como média, respondeu com 1 articulador, tarefas na hora no vermelho) entram como linhas a mais na Z4, com o selo "sugestão" e a marca "sem desenho no PDF", ou ficam fora do Marco?',
       },
       {
         titulo: 'Sino de alertas na barra',

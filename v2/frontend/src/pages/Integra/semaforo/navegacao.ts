@@ -138,11 +138,11 @@ export function itemAtivo(menu: readonly ChaveItem[], caminho: string): ChaveIte
 
 /**
  * A rota é a própria tela do item (`aria-current="page"`) ou uma subtela dele (`"true"`): a Ficha e o plano de ação em
- * "Municípios", a devolutiva em "Meus relatórios", a ocorrência da gestora em "Registrar". As abas da Administração
- * são a mesma tela.
+ * "Municípios", a devolutiva em "Meus relatórios", a ocorrência da gestora em "Registrar". "Administração" leva às
+ * Parâmetros: nas outras abas ele fica com o `"true"`, e o `"page"` é da aba ativa da Z1.
  */
 export function ehPropriaTela(chave: ChaveItem, caminho: string): boolean {
-  return caminho === ITENS[chave].rota || (chave === 'administracao' && caminho.startsWith('administracao/'));
+  return caminho === ITENS[chave].rota;
 }
 
 /** As rotas do protótipo anterior e a rota nova para onde elas levam. */

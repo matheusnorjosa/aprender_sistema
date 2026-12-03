@@ -87,6 +87,8 @@ export const TEMA_DO_SEMAFORO: ThemeConfig = {
     colorPrimary: VISUAL_SEMAFORO.principal,
     colorPrimaryHover: VISUAL_SEMAFORO.link,
     colorPrimaryActive: '#12612f',
+    // O anel de foco do antd usa esta cor: a calculada do #218743 dava 2,56:1 no branco (1.4.11 pede 3:1).
+    colorPrimaryBorder: VISUAL_SEMAFORO.link,
     colorLink: VISUAL_SEMAFORO.link,
   },
   components: {

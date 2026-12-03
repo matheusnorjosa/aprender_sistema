@@ -58,9 +58,6 @@ describe('PARAMETROS_PADRAO', () => {
         devolutiva: { tipo: 'dias_uteis', valor: 30 },
         visita_tecnica: { tipo: 'meses', valor: 6 },
       },
-      ciclos_por_ano: 4,
-      dias_do_ciclo: 75,
-      meses_janela_ocorrencias: 3,
     });
   });
 

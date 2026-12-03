@@ -6,7 +6,8 @@
  * sugerida dele, as tarefas que nascem e os prazos dos registros novos. Os ciclos já publicados não mudam. "Salvar"
  * confere tudo (amarelo abaixo do verde, número inteiro nos prazos) e, com erro, leva o foco ao primeiro campo errado.
  *
- * No celular (abaixo de 576 px), cada linha das tabelas vira um cartão, com o nome da coluna junto de cada valor (4.2).
+ * Abaixo de 768 px, cada linha das tabelas vira um cartão, com o nome da coluna junto de cada valor (4.2): entre 576 e
+ * 768 px, a tabela da Z2 não cabia e a página rolava na horizontal.
  */
 import { useEffect, useId, useRef, useState, type FormEvent, type JSX, type ReactNode } from 'react';
 
@@ -24,6 +25,7 @@ import {
   type Rascunho,
 } from './camposDosParametros';
 import { BotaoPrincipal, CartaoZona, PilulaCor, Selo } from './componentes/PecasDoDesenho';
+import { periodoDoCiclo } from './dados';
 import { usePerfil } from './navegacao';
 import type { Parametros } from './parametros';
 import { useSemaforoDemo } from './SemaforoDemoContext';
@@ -39,17 +41,18 @@ function Sugestao(): JSX.Element {
 const idDo = (campo: IdCampo): string => `adm-${campo}`;
 const idDoErro = (campo: IdCampo): string => `adm-${campo}-erro`;
 
-/** As tabelas do desenho; abaixo de 576 px, uma linha por cartão. */
-const TABELA = 'w-full border-collapse text-left text-sm max-sm:block';
-const CABECA = 'max-sm:hidden';
-const LINHA = 'border-0 border-b border-solid align-top max-sm:block max-sm:py-3';
-const CELULA = 'px-2 py-2.5 max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-x-2 max-sm:px-0 max-sm:py-1';
-const ROTULO_DA_LINHA = 'px-2 py-2.5 text-left font-normal max-sm:block max-sm:px-0 max-sm:pb-1 max-sm:font-semibold';
+/** As tabelas do desenho; abaixo de 768 px, uma linha por cartão. */
+const TABELA = 'w-full border-collapse text-left text-sm max-md:block';
+const CABECA = 'max-md:hidden';
+const CORPO = 'max-md:block';
+const LINHA = 'border-0 border-b border-solid align-top max-md:block max-md:py-3';
+const CELULA = 'px-2 py-2.5 max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-2 max-md:px-0 max-md:py-1';
+const ROTULO_DA_LINHA = 'px-2 py-2.5 text-left font-normal max-md:block max-md:px-0 max-md:pb-1 max-md:font-semibold';
 
 /** O nome da coluna junto do valor, só no cartão do celular, onde o cabeçalho da tabela some. */
 function NoCelular({ children }: { children: ReactNode }): JSX.Element {
   return (
-    <span className="font-semibold sm:hidden" style={{ color: tons.neutro.texto }}>
+    <span className="font-semibold md:hidden" style={{ color: tons.neutro.texto }}>
       {children}
     </span>
   );
@@ -61,37 +64,61 @@ interface CampoProps {
   rascunho: Rascunho;
   erros: Partial<Record<IdCampo, string>>;
   aoMudar: (campo: IdCampo, valor: string) => void;
-  /** Escrito colado depois do campo ("º", "dias"). */
+  /** Escrito depois do campo ("dias"). */
   depois?: string;
+  /** Dentro do campo, colado ao número, como o "5º" do desenho; o `rotulo` já o diz ao leitor de tela. */
+  colado?: string;
   /** Com `!`: o `CLASSE_CAMPO` traz `w-full`. */
-  largura?: '!w-20' | '!w-16';
+  largura?: '!w-20' | '!w-12';
+  /** A Z4 mostra o erro numa linha própria da grade, para os rótulos não encolherem. */
+  erroFora?: boolean;
 }
 
-/** Campo de número do desenho (o valor com vírgula), com o erro embaixo dele (WCAG 3.3.1). */
-function CampoNumero({ campo, rotulo, rascunho, erros, aoMudar, depois, largura = '!w-20' }: CampoProps): JSX.Element {
+/** O erro do campo, em vermelho (WCAG 3.3.1); o `id` liga o erro ao campo (`aria-describedby`). */
+function ErroDoCampo({ campo, erro, className = '' }: { campo: IdCampo; erro: string; className?: string }): JSX.Element {
+  return (
+    <span id={idDoErro(campo)} className={`text-sm ${className}`} style={{ color: tons.vermelho.texto }}>
+      {erro}
+    </span>
+  );
+}
+
+/** Campo de número do desenho (o valor com vírgula), com o erro embaixo dele e a borda vermelha (WCAG 3.3.1). */
+function CampoNumero({ campo, rotulo, rascunho, erros, aoMudar, depois, colado, largura = '!w-20', erroFora }: CampoProps): JSX.Element {
   const erro = erros[campo];
+  const valor = rascunho[campo];
   return (
     <span className="inline-flex flex-col">
       <span className="inline-flex items-center gap-1.5">
-        <input
-          id={idDo(campo)}
-          type="text"
-          inputMode="decimal"
-          autoComplete="off"
-          aria-label={rotulo}
-          aria-invalid={erro ? true : undefined}
-          aria-describedby={erro ? idDoErro(campo) : undefined}
-          className={`${CLASSE_CAMPO} min-h-10 ${largura} tabular-nums`}
-          value={rascunho[campo]}
-          onChange={(e) => aoMudar(campo, e.target.value)}
-        />
+        <span className="relative inline-flex">
+          <input
+            id={idDo(campo)}
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
+            aria-label={rotulo}
+            aria-invalid={erro ? true : undefined}
+            aria-describedby={erro ? idDoErro(campo) : undefined}
+            className={`${CLASSE_CAMPO} min-h-10 ${largura} tabular-nums`}
+            // Todo campo errado com a borda vermelha, não só o que recebe o foco (7,2:1 no branco).
+            style={erro ? { borderColor: tons.vermelho.texto, borderWidth: 2 } : undefined}
+            value={valor}
+            onChange={(e) => aoMudar(campo, e.target.value)}
+          />
+          {/* Logo depois dos algarismos: o recuo do campo (px-2 e a borda) mais um "ch" por caractere. */}
+          {colado && (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 -translate-y-1/2 text-sm tabular-nums text-[#1f1f1f]"
+              style={{ left: `calc(0.5rem + 1px + ${valor.length}ch)` }}
+            >
+              {colado}
+            </span>
+          )}
+        </span>
         {depois && <span>{depois}</span>}
       </span>
-      {erro && (
-        <span id={idDoErro(campo)} className="mt-1 max-w-48 text-sm" style={{ color: tons.vermelho.texto }}>
-          {erro}
-        </span>
-      )}
+      {erro && !erroFora && <ErroDoCampo campo={campo} erro={erro} className="mt-1 max-w-48" />}
     </span>
   );
 }
@@ -108,7 +135,6 @@ function abaixoDe(campo: IdCampo, rascunho: Rascunho): string {
 function FaixasDeCor({ parametros, ...campos }: PropsDosCampos & { parametros: Parametros }): JSX.Element {
   const { minima, maxima } = parametros.nota_item;
   const leves = parametros.leves_para_vermelho - 1;
-  const janela = parametros.meses_janela_ocorrencias;
   const linhas = [
     { chave: 'media', nome: `Média da pesquisa (escala de ${minima} a ${maxima})`, sugestao: true },
     { chave: 'nps', nome: 'NPS (média das notas)', sugestao: true },
@@ -116,7 +142,8 @@ function FaixasDeCor({ parametros, ...campos }: PropsDosCampos & { parametros: P
   ] as const;
   const fixas = [
     {
-      nome: `Ocorrências ${janela === 3 ? 'no trimestre' : `nos últimos ${janela} meses`}`,
+      // O desenho diz "no trimestre"; a conta usa o ano até o I4 de 3 meses (PR C), e a Z4 mostra a mesma janela.
+      nome: 'Ocorrências no ano',
       textos: ['nenhuma', leves < 1 ? '—' : leves === 1 ? '1 leve' : `1 a ${leves} leves`, `reclamação ou ${parametros.leves_para_vermelho}+`],
     },
     { nome: 'Resposta à pesquisa', textos: ['respondeu', '1 ciclo sem resposta', '2 ciclos seguidos'] },
@@ -141,7 +168,7 @@ function FaixasDeCor({ parametros, ...campos }: PropsDosCampos & { parametros: P
             </th>
           </tr>
         </thead>
-        <tbody className="max-sm:block">
+        <tbody className={CORPO}>
           {linhas.map(({ chave, nome, sugestao }) => (
             <tr key={chave} className={LINHA} style={{ borderColor: borda }}>
               <th scope="row" className={ROTULO_DA_LINHA}>
@@ -212,7 +239,7 @@ function Prazos({ parametros, ...campos }: PropsDosCampos & { parametros: Parame
     {
       nome: 'Relatório mensal',
       sugestao: true,
-      valor: <CampoNumero campo="prazo_relatorio" rotulo="Relatório mensal: prazo, em dia útil do mês seguinte" depois="º" {...campos} />,
+      valor: <CampoNumero campo="prazo_relatorio" rotulo="Relatório mensal: prazo, em dia útil do mês seguinte" colado="º" {...campos} />,
       contagem: 'dia útil do mês seguinte',
     },
     {
@@ -229,14 +256,14 @@ function Prazos({ parametros, ...campos }: PropsDosCampos & { parametros: Parame
     {
       nome: 'Vermelho: contato · reunião · plano · devolutiva',
       valor: (
-        <span className="flex flex-wrap items-start gap-x-3 gap-y-2">
+        <span className="flex flex-wrap items-start gap-x-2 gap-y-2">
           {VERMELHO.map(([campo, chave, nome]) => (
             <span key={campo}>
               <CampoNumero
                 campo={campo}
                 rotulo={`Vermelho: prazo ${nome}, em ${UNIDADE_DO_PRAZO[tipos[chave].tipo]}`}
                 depois={UNIDADE_CURTA[tipos[chave].tipo]}
-                largura="!w-16"
+                largura="!w-12"
                 {...campos}
               />
             </span>
@@ -260,18 +287,18 @@ function Prazos({ parametros, ...campos }: PropsDosCampos & { parametros: Parame
       <table className={TABELA}>
         <thead className={CABECA}>
           <tr>
-            <th scope="col" className="w-[34%] px-2 py-2">
+            <th scope="col" className="w-[30%] px-2 py-2">
               Prazo
             </th>
             <th scope="col" className="px-2 py-2">
               Valor
             </th>
-            <th scope="col" className="w-[24%] px-2 py-2">
+            <th scope="col" className="w-[20%] px-2 py-2">
               Contagem
             </th>
           </tr>
         </thead>
-        <tbody className="max-sm:block">
+        <tbody className={CORPO}>
           {linhas.map(({ nome, sugestao, valor, contagem }) => (
             <tr key={nome} className={LINHA} style={{ borderColor: borda }}>
               <th scope="row" className={ROTULO_DA_LINHA}>
@@ -299,45 +326,57 @@ function Prazos({ parametros, ...campos }: PropsDosCampos & { parametros: Parame
   );
 }
 
-/** Z4 (T11-06): as 5 regras, com o rótulo em negrito. Ciclos por ano, duração e janela ainda não entram na conta. */
-function RegrasDoSemaforo({ parametros, ...campos }: PropsDosCampos & { parametros: Parametros }): JSX.Element {
+/**
+ * Ciclos por ano e janela das ocorrências como a conta usa hoje: ciclos de 2 meses e as ocorrências do ano. O plano de
+ * 02/12 pede 4 ciclos de 75 dias e 3 meses: entram editáveis com o calendário dos ciclos (PR B2) e o I4 de 3 meses
+ * (PR C), no Marco 1. A Para validar diz isso.
+ */
+const CICLOS_POR_ANO_HOJE = 6;
+const MESES_DA_JANELA_HOJE = 12;
+
+/** Z4 (T11-06): as 5 regras, com o rótulo em negrito. Ciclos por ano, duração e janela, sem edição até o Marco 1. */
+function RegrasDoSemaforo({ diasDoCiclo, ...campos }: PropsDosCampos & { diasDoCiclo: number }): JSX.Element {
   const idNota = useId();
   const soLeitura = (id: string, rotulo: string, valor: number): JSX.Element => (
     <>
       <label htmlFor={id} className="font-semibold">
         {rotulo}
       </label>
+      {/* Fundo neutro e cursor comum: quem vê sabe que não edita (14,4:1 no texto). */}
       <input
         id={id}
         type="text"
         readOnly
         aria-describedby={idNota}
-        className={`${CLASSE_CAMPO} min-h-10 !w-20 tabular-nums`}
+        className={`${CLASSE_CAMPO} min-h-10 !w-20 cursor-default tabular-nums`}
+        style={{ background: tons.neutro.fundo }}
         value={String(valor)}
       />
     </>
   );
-  const editavel = (campo: IdCampo, rotulo: string): JSX.Element => (
-    <>
-      <label htmlFor={idDo(campo)} className="font-semibold">
-        {rotulo}
-      </label>
-      <CampoNumero campo={campo} rotulo={rotulo} {...campos} />
-    </>
-  );
+  const editavel = (campo: IdCampo, rotulo: string): JSX.Element => {
+    const erro = campos.erros[campo];
+    return (
+      <>
+        <label htmlFor={idDo(campo)} className="font-semibold">
+          {rotulo}
+        </label>
+        <CampoNumero campo={campo} rotulo={rotulo} erroFora {...campos} />
+        {erro && <ErroDoCampo campo={campo} erro={erro} className="col-span-2 -mt-1" />}
+      </>
+    );
+  };
   return (
     <CartaoZona numero={4} titulo="Regras do Semáforo">
       <div className="grid max-w-md grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 text-sm">
-        {soLeitura('adm-ciclos-por-ano', 'Ciclos por ano', parametros.ciclos_por_ano)}
-        {soLeitura('adm-dias-do-ciclo', 'Duração do ciclo (dias)', parametros.dias_do_ciclo)}
+        {soLeitura('adm-ciclos-por-ano', 'Ciclos por ano', CICLOS_POR_ANO_HOJE)}
+        {soLeitura('adm-dias-do-ciclo', 'Duração do ciclo (dias)', diasDoCiclo)}
         {editavel('amarelos_para_vermelho', 'Amarelos que valem vermelho')}
         {editavel('ciclos_para_voltar_ao_verde', 'Ciclos limpos para voltar ao verde')}
-        {soLeitura('adm-janela', 'Janela das ocorrências (meses)', parametros.meses_janela_ocorrencias)}
+        {soLeitura('adm-janela', 'Janela das ocorrências (meses)', MESES_DA_JANELA_HOJE)}
       </div>
       <p id={idNota} className="m-0 mt-3 text-sm" style={{ color: apoio }}>
-        Ciclos por ano, duração do ciclo e janela das ocorrências ficam sem edição até a conta passar a usá-los, com o
-        calendário dos ciclos e as ocorrências dos últimos 3 meses (Marco 1). Até lá, a demonstração conta ciclos de 2
-        meses e as ocorrências do ano.
+        Sem edição até o Marco 1.
       </p>
     </CartaoZona>
   );
@@ -368,6 +407,8 @@ export default function ParametrosDoSemaforo(): JSX.Element {
 
   const [ano, numero] = dados.ciclo_atual.split('.');
   const ciclo = `Ciclo ${numero} · ${ano}`;
+  const { inicio, fim } = periodoDoCiclo(dados.ciclo_atual);
+  const diasDoCiclo = (Date.parse(fim) - Date.parse(inicio)) / 86_400_000 + 1;
 
   const aoMudar = (campo: IdCampo, valor: string): void => {
     setRascunho((r) => ({ ...r, [campo]: valor }));
@@ -405,7 +446,7 @@ export default function ParametrosDoSemaforo(): JSX.Element {
           <Prazos parametros={parametros} {...campos} />
         </div>
         <div className="grid min-w-0 gap-4">
-          <RegrasDoSemaforo parametros={parametros} {...campos} />
+          <RegrasDoSemaforo diasDoCiclo={diasDoCiclo} {...campos} />
           <CartaoZona numero={5} titulo="Vigência e registro">
             <label htmlFor="adm-vigencia" className="mb-1 block text-sm font-semibold">
               Novos valores valem a partir do
@@ -418,7 +459,8 @@ export default function ParametrosDoSemaforo(): JSX.Element {
               Ciclos já publicados não mudam. Toda alteração fica na auditoria.
             </p>
             <h3 className="m-0 mt-3 text-sm font-bold">Últimas alterações</h3>
-            <ul className="m-0 mt-1 list-none space-y-1 p-0 text-sm" style={{ color: apoio }}>
+            {/* `role`: sem ele, o VoiceOver não anuncia como lista um `ul` com `list-style: none` (como no `ComoLerEstaTela`). */}
+            <ul role="list" className="m-0 mt-1 list-none space-y-1 p-0 text-sm" style={{ color: apoio }}>
               {alteracoes.slice(0, ULTIMAS).map((a, i) => (
                 <li key={`${alteracoes.length - i}`}>{textoDaAlteracao(a)}</li>
               ))}

@@ -28,7 +28,8 @@ interface Campo {
 }
 
 const escala = (minimo: number, maximo: number) => ({ minimo, maximo, erro: `Use um número de ${minimo} a ${maximo}.` });
-const aPartirDe1 = () => ({ minimo: 1, maximo: Number.POSITIVE_INFINITY, erro: 'Use um número inteiro a partir de 1.' });
+/** O teto de cada prazo: a conta anda um dia útil por vez, e um número sem teto trava a aba. */
+const de1a = (maximo: number) => () => ({ minimo: 1, maximo, erro: `Use um número inteiro de 1 a ${maximo}.` });
 
 function faixaDe(indicador: keyof Parametros['faixas'], cor: 'verde' | 'amarelo', oque: string, extra: Partial<Campo>): Campo {
   return {
@@ -55,20 +56,19 @@ function prazoDe(chave: ChaveTarefa, oque: string): Campo {
       p.prazos_tarefas[chave].valor = v;
     },
     unidade: (p) => UNIDADE_DO_PRAZO[p.prazos_tarefas[chave].tipo],
-    faixa: aPartirDe1,
+    faixa: de1a(90),
   };
 }
 
 type Simples = 'dias_uteis_pesquisa' | 'dia_util_do_relatorio' | 'dias_uteis_ata' | 'meta_resposta_horas' | 'amarelos_para_vermelho' | 'ciclos_para_voltar_ao_verde';
 
-function numeroDe(chave: Simples, oque: string, extra: Partial<Campo> = {}): Campo {
+function numeroDe(chave: Simples, oque: string, extra: Partial<Campo> & Pick<Campo, 'faixa'>): Campo {
   return {
     oque,
     ler: (p) => p[chave],
     gravar: (p, v) => {
       p[chave] = v;
     },
-    faixa: aPartirDe1,
     ...extra,
   };
 }
@@ -81,15 +81,17 @@ export const CAMPOS = {
   nps_amarelo: faixaDe('nps', 'amarelo', 'faixa amarela do NPS', { casas: 1, decimal: true }),
   cronograma_verde: faixaDe('cronograma', 'verde', 'faixa verde do cronograma', { decimal: true, sufixo: '%' }),
   cronograma_amarelo: faixaDe('cronograma', 'amarelo', 'faixa amarela do cronograma', { decimal: true, sufixo: '%' }),
-  prazo_pesquisa: numeroDe('dias_uteis_pesquisa', 'prazo da pesquisa', { unidade: () => 'dias úteis' }),
+  prazo_pesquisa: numeroDe('dias_uteis_pesquisa', 'prazo da pesquisa', { unidade: () => 'dias úteis', faixa: de1a(30) }),
   prazo_relatorio: numeroDe('dia_util_do_relatorio', 'prazo do relatório mensal', {
     sufixo: 'º',
     unidade: () => 'dia útil',
     // Todo mês tem ao menos 20 dias úteis.
     faixa: () => ({ minimo: 1, maximo: 20, erro: 'Use um número inteiro de 1 a 20.' }),
   }),
-  prazo_ata: numeroDe('dias_uteis_ata', 'prazo da ata da reunião de escuta', { unidade: () => 'dias úteis' }),
-  prazo_ocorrencia: numeroDe('meta_resposta_horas', 'prazo de encaminhamento da ocorrência', { unidade: () => 'horas corridas' }),
+  prazo_ata: numeroDe('dias_uteis_ata', 'prazo da ata da reunião de escuta', { unidade: () => 'dias úteis', faixa: de1a(30) }),
+  // Dívida: o mesmo número vale para encaminhar a ocorrência e para a meta do tempo médio até a resposta, que a
+  // decisão de 02/12 separa. Sem o estado "encaminhada", fica um só; o PR I o separa em horas para encaminhar e meta.
+  prazo_ocorrencia: numeroDe('meta_resposta_horas', 'prazo de encaminhamento da ocorrência', { unidade: () => 'horas corridas', faixa: de1a(720) }),
   vermelho_contato: prazoDe('contato_48h', 'prazo do contato com o articulador no vermelho'),
   vermelho_reuniao: prazoDe('reuniao_secretaria', 'prazo da reunião com a Secretaria'),
   vermelho_plano: prazoDe('plano_acao', 'prazo do plano de ação'),
@@ -98,7 +100,7 @@ export const CAMPOS = {
   amarelos_para_vermelho: numeroDe('amarelos_para_vermelho', 'amarelos que valem vermelho', {
     faixa: () => ({ minimo: 2, maximo: 5, erro: 'Use um número inteiro de 2 a 5 (são 5 indicadores).' }),
   }),
-  ciclos_para_voltar_ao_verde: numeroDe('ciclos_para_voltar_ao_verde', 'ciclos limpos para voltar ao verde'),
+  ciclos_para_voltar_ao_verde: numeroDe('ciclos_para_voltar_ao_verde', 'ciclos limpos para voltar ao verde', { faixa: de1a(6) }),
 } satisfies Record<string, Campo>;
 
 export type IdCampo = keyof typeof CAMPOS;
@@ -128,6 +130,8 @@ function erroDoCampo(id: IdCampo, texto: string, p: Parametros): string | null {
   const valor = lerNumero(texto);
   if (!Number.isFinite(valor)) return 'Escreva um número.';
   if (!c.decimal && !Number.isInteger(valor)) return 'Escreva um número inteiro.';
+  // A tela escreve até 2 casas; a 3ª gravaria um número que ninguém vê (D19).
+  if (/[.,]\d{3}/.test(texto)) return 'Use até 2 casas decimais.';
   const { minimo, maximo, erro } = c.faixa(p);
   return valor < minimo || valor > maximo ? erro : null;
 }

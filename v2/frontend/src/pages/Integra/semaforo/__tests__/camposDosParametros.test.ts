@@ -58,8 +58,26 @@ describe('conferirRascunho', () => {
       cronograma_verde: 'Use um número de 0 a 100.',
       media_amarelo: 'Use um número de 1 a 5.',
       prazo_ata: 'Escreva um número inteiro.',
-      prazo_pesquisa: 'Use um número inteiro a partir de 1.',
+      prazo_pesquisa: 'Use um número inteiro de 1 a 30.',
     });
+  });
+
+  it('prazo com limite em cima: um número grande não trava a conta, que anda um dia útil por vez', () => {
+    expect(com({ prazo_pesquisa: '1000000' }).erros).toEqual({ prazo_pesquisa: 'Use um número inteiro de 1 a 30.' });
+    expect(com({ prazo_ata: '31' }).erros).toEqual({ prazo_ata: 'Use um número inteiro de 1 a 30.' });
+    expect(com({ prazo_ocorrencia: '1e9' }).erros).toEqual({ prazo_ocorrencia: 'Use um número inteiro de 1 a 720.' });
+    expect(com({ vermelho_devolutiva: '91', amarelo_contato: '91' }).erros).toEqual({
+      vermelho_devolutiva: 'Use um número inteiro de 1 a 90.',
+      amarelo_contato: 'Use um número inteiro de 1 a 90.',
+    });
+    expect(com({ ciclos_para_voltar_ao_verde: '7' }).erros).toEqual({ ciclos_para_voltar_ao_verde: 'Use um número inteiro de 1 a 6.' });
+    expect(com({ prazo_pesquisa: '30', prazo_ocorrencia: '720', vermelho_devolutiva: '90', ciclos_para_voltar_ao_verde: '6' }).erros).toEqual({});
+  });
+
+  it('número com casas: até 2, como a tela escreve (D19)', () => {
+    expect(com({ media_verde: '3,255' }).erros).toEqual({ media_verde: 'Use até 2 casas decimais.' });
+    expect(com({ cronograma_verde: '90.125' }).erros).toEqual({ cronograma_verde: 'Use até 2 casas decimais.' });
+    expect(com({ media_verde: '3,25', nps_verde: '9.5' }).erros).toEqual({});
   });
 
   it('a escala da média vem da nota do item (1 a 4 depois do B1)', () => {

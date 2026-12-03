@@ -58,6 +58,7 @@ export type ChaveTela =
   | 'pesquisa'
   | 'lider'
   | 'relatorio-mensal'
+  | 'administracao'
   | 'deslocamento'
   | 'dff';
 
@@ -512,6 +513,16 @@ const LINHAS: Record<ChaveTela, Linha> = {
     }),
     complemento:
       'O coordenador preenche o relatório mensal numa tela à parte, fora da Integra; o Relacionamento e o Comercial registram a ocorrência por link, sem conta.',
+  },
+  // Tela 11 (V2 10.8: "restrita à SPE e à gestora operacional"; decisão de 02/12).
+  administracao: {
+    modulo: 'Semáforo',
+    titulo: 'Administração (parâmetros)',
+    quem: quem({
+      spe: { faz: 'aplica' },
+      operacional: { faz: 'aplica', nota: 'edita os parâmetros; não lê o momento reservado' },
+      superusuario: { faz: 'aplica' },
+    }),
   },
   deslocamento: {
     modulo: 'Deslocamento',

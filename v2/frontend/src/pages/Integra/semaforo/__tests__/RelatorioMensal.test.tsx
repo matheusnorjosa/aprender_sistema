@@ -68,7 +68,7 @@ describe('Semáforo — Relatório mensal e formulários', { timeout: 20000 }, (
   test('título, quem vê na versão real, o aviso do momento reservado e o link para a ficha', async () => {
     const user = userEvent.setup();
     renderizar();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Relatório mensal e formulários' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Relatório mensal e formulários' })).toBeInTheDocument();
     expect(screen.getByText(QUEM_VE['relatorio-mensal'].aviso)).toBeInTheDocument();
     // Decisão 78: o momento reservado é lido só pela gestora de referência principal, pela Líder do NFP e pela SPE.
     const reservado = screen.getByText(/o momento reservado é confidencial/);
@@ -573,14 +573,15 @@ describe('Semáforo — Relatório mensal e formulários', { timeout: 20000 }, (
 
   test('a lista do que foi registrado continua depois de ir à ficha e voltar (fica no estado da sessão)', async () => {
     const user = userEvent.setup();
-    renderTelaSemaforo('/integra/semaforo/coordenador');
+    // A gestora de referência (Registrar): o coordenador e o Relacionamento não abrem a Ficha (D5).
+    renderTelaSemaforo('/integra/semaforo/escuta/nova');
     await escolher(user, VERDE.id);
     await informarHora(user, secao('Ocorrência'));
     await user.click(within(secao('Ocorrência')).getByRole('button', { name: 'Registrar ocorrência' }));
 
     await user.click(screen.getByRole('link', { name: `Abrir a ficha de ${NOME}` }));
     await screen.findByRole('heading', { level: 1, name: 'Ficha do município' });
-    await user.click(screen.getAllByRole('link', { name: 'Voltar ao relatório mensal' })[0]!);
+    await user.click(screen.getAllByRole('link', { name: 'Voltar ao registro da reunião de escuta' })[0]!);
 
     const lista = await screen.findByRole('list', { name: 'Registrado nesta sessão' });
     expect(lista).toHaveTextContent(/Ocorrência leve/);

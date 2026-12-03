@@ -64,23 +64,23 @@ const TELAS: readonly TelaIntegra[] = [
   { path: '/integra/para-validar', marco: 'Para validar no dia 7' },
   // Semáforo: todas as rotas da seção 2.1 da especificação de fidelidade (02/12/2026), com a moldura do desenho V3.
   { path: '/integra/semaforo', marco: 'Mapa da plataforma: quem entra, por qual porta e para quê' },
-  { path: '/integra/semaforo/comite', marco: 'Comitê de Satisfação' },
+  { path: '/integra/semaforo/comite', marco: 'Painel do Comitê de Satisfação' },
   { path: `/integra/semaforo/municipio/${MUNICIPIO_VERMELHO}`, marco: 'Ficha do município' },
   { path: `/integra/semaforo/municipio/${MUNICIPIO_VERMELHO}/plano-acao`, marco: 'Plano de ação' },
   { path: '/integra/semaforo/gestora', marco: 'Painel da gestora de referência' },
-  { path: '/integra/semaforo/indicadores', marco: 'Indicadores da Líder do NFP' },
+  { path: '/integra/semaforo/indicadores', marco: 'Indicadores para a SPE' },
   { path: '/integra/semaforo/rede', marco: 'Semáforo · visão geral da rede' },
   { path: '/integra/semaforo/municipios', marco: 'Municípios' },
   { path: '/integra/semaforo/tarefas', marco: 'Tarefas' },
   { path: '/integra/semaforo/pedagogica', marco: 'Painel da gestora pedagógica' },
   { path: '/integra/semaforo/pedagogica/relatorios', marco: 'Relatórios mensais' },
-  { path: '/integra/semaforo/coordenador', marco: 'Relatório mensal e formulários' },
+  { path: '/integra/semaforo/coordenador', marco: 'Painel do coordenador' },
   { path: '/integra/semaforo/coordenador/resultados', marco: 'Resultados dos meus municípios' },
   { path: '/integra/semaforo/coordenador/devolutiva/1', marco: 'Ler devolutiva' },
-  { path: '/integra/semaforo/ocorrencia/nova', marco: 'Relatório mensal e formulários' },
+  { path: '/integra/semaforo/ocorrencia/nova', marco: 'Registro de ocorrência' },
   { path: '/integra/semaforo/ocorrencias', marco: 'Minhas ocorrências' },
-  { path: '/integra/semaforo/escuta/nova', marco: 'Relatório mensal e formulários' },
-  { path: '/integra/semaforo/pesquisa', marco: 'Pesquisa do articulador' },
+  { path: '/integra/semaforo/escuta/nova', marco: 'Registro da reunião de escuta e do momento reservado' },
+  { path: '/integra/semaforo/pesquisa', marco: 'Pesquisa de satisfação no celular' },
   { path: '/integra/semaforo/administracao/parametros', marco: 'Administração · parâmetros do Semáforo' },
   { path: '/integra/deslocamento', marco: 'Tempos de deslocamento' },
   { path: '/integra/deslocamento/regras', marco: 'Como o tempo é calculado' },
@@ -213,20 +213,51 @@ test.describe('Integra: trocar de tela abre a nova no topo, com o foco no títul
   });
 });
 
-test.describe('Semáforo: a barra verde quebra linha no celular (especificação de fidelidade, 4.2)', () => {
-  test('a 360 px, os itens do menu quebram linha e o selo do perfil desce para baixo do primeiro item', async ({ page, baseURL }) => {
-    const rede = vigiarRede(page, baseURL);
-    await entrar(page, 'superusuario', 360);
-    // A porta da gestora pedagógica: o menu mais longo (6 itens).
-    await page.goto('/integra/semaforo/pedagogica');
-    expect(await verificarTela(page, { marco: 'Painel da gestora pedagógica' }, rede)).toEqual([]);
-    const main = page.locator('main#main');
-    const primeiro = await main.getByRole('navigation', { name: 'Telas do Semáforo' }).getByRole('link').first().boundingBox();
-    const selo = await main.locator('.sem-barra .sem-selo').boundingBox();
-    expect(primeiro).not.toBeNull();
-    expect(selo).not.toBeNull();
-    expect(selo!.y).toBeGreaterThanOrEqual(primeiro!.y + primeiro!.height);
-  });
+/** A porta de cada perfil com barra (tabela 1.2) e o h1 dela. Quem abre o endereço direto entra com o perfil da porta. */
+const PORTAS_DO_SEMAFORO: readonly TelaIntegra[] = [
+  { path: '/integra/semaforo/comite', marco: 'Painel do Comitê de Satisfação' },
+  { path: '/integra/semaforo/gestora', marco: 'Painel da gestora de referência' },
+  { path: '/integra/semaforo/pedagogica', marco: 'Painel da gestora pedagógica' },
+  { path: '/integra/semaforo/coordenador', marco: 'Painel do coordenador' },
+  { path: '/integra/semaforo/ocorrencia/nova', marco: 'Registro de ocorrência' },
+  { path: '/integra/semaforo/rede', marco: 'Semáforo · visão geral da rede' },
+];
+
+test.describe('Semáforo: a barra verde quebra linha no celular sem nada por cima (especificação de fidelidade, 4.2)', () => {
+  // 320 px é o zoom de 400% no computador (WCAG 1.4.10). A medida de rolagem não pega um item que passa por baixo do
+  // sino: ele fica dentro da barra. Por isso a medida aqui é das caixas.
+  for (const tela of PORTAS_DO_SEMAFORO) {
+    for (const largura of [320, 360]) {
+      test(`${tela.path} a ${largura}px: o sino e o selo na 2ª linha, sem cobrir item do menu`, async ({ page, baseURL }) => {
+        const rede = vigiarRede(page, baseURL);
+        await entrar(page, 'superusuario', largura);
+        await page.goto(tela.path);
+        expect(await verificarTela(page, tela, rede)).toEqual([]);
+        const barra = page.locator('main#main .sem-barra');
+        const caixas = await barra.locator('nav a, button, .sem-selo').evaluateAll((els) =>
+          els.map((el) => {
+            const r = el.getBoundingClientRect();
+            return { nome: el.textContent ?? '', x: r.x, y: r.y, direita: r.right, baixo: r.bottom };
+          }),
+        );
+        const cruzam = caixas.flatMap((a, i) =>
+          caixas
+            .slice(i + 1)
+            .filter((b) => a.x < b.direita && b.x < a.direita && a.y < b.baixo && b.y < a.baixo)
+            .map((b) => `${a.nome} × ${b.nome}`),
+        );
+        expect(cruzam, 'caixas que se cruzam na barra').toEqual([]);
+        const menu = await barra.getByRole('navigation', { name: 'Telas do Semáforo' }).boundingBox();
+        const sino = await barra.getByRole('button', { name: /^Alertas/ }).boundingBox();
+        expect(menu).not.toBeNull();
+        expect(sino).not.toBeNull();
+        expect(sino!.y, 'o sino desce para baixo do menu').toBeGreaterThanOrEqual(menu!.y + menu!.height);
+        // Alvo de toque (WCAG 2.2, 2.5.8) só na barra: a regra pega o alvo coberto por outro, como o sino em cima do menu.
+        const axe = await new AxeBuilder({ page }).include('main#main .sem-barra').withRules(['target-size']).analyze();
+        expect(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
+      });
+    }
+  }
 });
 
 test.describe('Integra: a faixa presa no topo não cobre o destino de um link "#seção"', () => {

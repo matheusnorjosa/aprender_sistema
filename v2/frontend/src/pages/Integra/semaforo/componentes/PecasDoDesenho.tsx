@@ -37,7 +37,12 @@ const TOM_DA_COR: Record<CorIndicador, TomSemaforo> = { verde: 'verde', amarelo:
 export function PilulaCor({ cor, children }: { cor: CorIndicador; children?: ReactNode }): JSX.Element {
   return (
     <Selo tom={TOM_DA_COR[cor]}>
-      <span aria-hidden="true">{cor === 'sem_dado' ? '—' : '●'}</span> <span>{children ?? ROTULO_COR[cor]}</span>
+      {/* No desenho, a bolinha tem a altura das maiúsculas; na fonte do sistema, o "●" sai com ~0,35 em. A entrelinha
+          zero deixa a bolinha maior sem aumentar a pílula. */}
+      <span aria-hidden="true" className={cor === 'sem_dado' ? undefined : 'text-[1.6em] leading-[0]'}>
+        {cor === 'sem_dado' ? '—' : '●'}
+      </span>{' '}
+      <span>{children ?? ROTULO_COR[cor]}</span>
     </Selo>
   );
 }
@@ -230,9 +235,12 @@ interface ComoLerProps {
 export function ComoLerEstaTela({ itens, porQue }: ComoLerProps): JSX.Element {
   const aoLado = Grid.useBreakpoint().xxl === true;
   const id = useId();
+  // Fechado embaixo, não há h2 acima: "Por que assim" fica em negrito, sem virar um h3 solto na última zona.
+  const TituloPorQue = aoLado ? 'h3' : 'p';
   const conteudo = (
     <>
-      <ol className="m-0 mt-3 list-none space-y-3 p-0">
+      {/* `list-none` tira a numeração do VoiceOver no Safari; o `role="list"` a devolve. */}
+      <ol role="list" className="m-0 mt-3 list-none space-y-3 p-0">
         {itens.map((item, i) => (
           <li key={item.titulo} className="flex gap-3">
             <Bolinha numero={i + 1} />
@@ -243,9 +251,9 @@ export function ComoLerEstaTela({ itens, porQue }: ComoLerProps): JSX.Element {
         ))}
       </ol>
       <div className="mt-4 rounded-[10px] p-4" style={{ background: VISUAL_SEMAFORO.caixa }}>
-        <h3 className="m-0 text-base font-bold" style={{ color: VISUAL_SEMAFORO.link }}>
+        <TituloPorQue className="m-0 text-base font-bold" style={{ color: VISUAL_SEMAFORO.link }}>
           Por que assim
-        </h3>
+        </TituloPorQue>
         <p className="m-0 mt-2">{porQue}</p>
       </div>
       <p className="m-0 mt-3 text-sm" style={{ color: VISUAL_SEMAFORO.apoio }}>

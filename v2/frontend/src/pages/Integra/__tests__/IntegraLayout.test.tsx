@@ -13,7 +13,7 @@ import { EXTERNAL_URLS } from '../../../constants/urls';
 import { BRAND_COLORS } from '../../../contexts/ThemeContext';
 import IntegraLayout from '../IntegraLayout';
 import { QUEM_VE, type ChaveTela } from '../quemVe';
-import { VISUAL_DFF, VISUAL_SEMAFORO } from '../visual';
+import { TEMA_DO_SEMAFORO, VISUAL_DFF, VISUAL_SEMAFORO } from '../visual';
 
 function renderIntegra(rota: string): void {
   render(
@@ -194,25 +194,25 @@ describe('Integra — telas do Semáforo e do Deslocamento', { timeout: 20000 },
    */
   const TELAS: readonly (readonly [string, string, ChaveTela | null])[] = [
     ['/integra/semaforo', 'Mapa da plataforma: quem entra, por qual porta e para quê', null],
-    ['/integra/semaforo/comite', 'Comitê de Satisfação', 'comite'],
+    ['/integra/semaforo/comite', 'Painel do Comitê de Satisfação', 'comite'],
     ['/integra/semaforo/municipio/5', 'Ficha do município', 'municipio'],
     ['/integra/semaforo/municipio/5/plano-acao', 'Plano de ação', null],
     ['/integra/semaforo/gestora', 'Painel da gestora de referência', 'gestora'],
-    ['/integra/semaforo/pesquisa', 'Pesquisa do articulador', 'pesquisa'],
-    ['/integra/semaforo/indicadores', 'Indicadores da Líder do NFP', 'lider'],
-    ['/integra/semaforo/lider', 'Indicadores da Líder do NFP', 'lider'],
+    ['/integra/semaforo/pesquisa', 'Pesquisa de satisfação no celular', 'pesquisa'],
+    ['/integra/semaforo/indicadores', 'Indicadores para a SPE', 'lider'],
+    ['/integra/semaforo/lider', 'Indicadores para a SPE', 'lider'],
     ['/integra/semaforo/rede', 'Semáforo · visão geral da rede', null],
     ['/integra/semaforo/municipios', 'Municípios', null],
     ['/integra/semaforo/tarefas', 'Tarefas', null],
     ['/integra/semaforo/pedagogica', 'Painel da gestora pedagógica', null],
     ['/integra/semaforo/pedagogica/relatorios', 'Relatórios mensais', null],
-    ['/integra/semaforo/coordenador', 'Relatório mensal e formulários', 'relatorio-mensal'],
-    ['/integra/semaforo/relatorio-mensal', 'Relatório mensal e formulários', 'relatorio-mensal'],
+    ['/integra/semaforo/coordenador', 'Painel do coordenador', 'relatorio-mensal'],
+    ['/integra/semaforo/relatorio-mensal', 'Painel do coordenador', 'relatorio-mensal'],
     ['/integra/semaforo/coordenador/resultados', 'Resultados dos meus municípios', null],
     ['/integra/semaforo/coordenador/devolutiva/1', 'Ler devolutiva', null],
-    ['/integra/semaforo/ocorrencia/nova', 'Relatório mensal e formulários', 'relatorio-mensal'],
+    ['/integra/semaforo/ocorrencia/nova', 'Registro de ocorrência', 'relatorio-mensal'],
     ['/integra/semaforo/ocorrencias', 'Minhas ocorrências', null],
-    ['/integra/semaforo/escuta/nova', 'Relatório mensal e formulários', 'relatorio-mensal'],
+    ['/integra/semaforo/escuta/nova', 'Registro da reunião de escuta e do momento reservado', 'relatorio-mensal'],
     ['/integra/semaforo/administracao/parametros', 'Administração · parâmetros do Semáforo', null],
     ['/integra/deslocamento', 'Tempos de deslocamento', 'deslocamento'],
     ['/integra/deslocamento/regras', 'Como o tempo é calculado', 'deslocamento'],
@@ -375,5 +375,16 @@ describe('Integra — paleta do desenho V3 do Semáforo', () => {
     expect(contraste(S.link, BRANCO)).toBeGreaterThanOrEqual(3);
     // O contorno de foco branco na barra (integra.css).
     expect(contraste(BRANCO, S.barra)).toBeGreaterThanOrEqual(3);
+    // O destaque do Mapa ("Comitê decide", "Ponto de encontro") fica no fundo da página e tem a caixa por dentro.
+    expect(contraste(S.principal, S.fundo)).toBeGreaterThanOrEqual(3);
+    expect(contraste(S.principal, S.caixa)).toBeGreaterThanOrEqual(3);
+  });
+
+  test('o botão principal mantém 4,5:1 com o texto branco com o mouse em cima e apertado (o antd clareia o hover)', () => {
+    const { colorPrimary, colorPrimaryHover, colorPrimaryActive } = TEMA_DO_SEMAFORO.token ?? {};
+    for (const cor of [colorPrimary, colorPrimaryHover, colorPrimaryActive]) {
+      expect(cor).toMatch(/^#[0-9a-f]{6}$/i);
+      expect(contraste(BRANCO, cor!), cor).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });

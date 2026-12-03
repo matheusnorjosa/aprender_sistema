@@ -68,32 +68,28 @@
  * Semáforo: a paleta do desenho V3 (02/12/2026), só debaixo de `.integra-semaforo`; o ICA e o Deslocamento continuam
  * no desenho do DFF. As cores vêm de `visual.ts` (`VISUAL_SEMAFORO`) pelas variáveis `--sem-*` que o Semáforo põe no
  * próprio elemento. O fundo da página é a única cor escrita aqui: ele pinta a moldura de fora (`:has`), que não lê as
- * variáveis do Semáforo. O desenho não tem modo escuro: o Semáforo fica sempre claro (o tema do antd também, em
- * `SemaforoRoutes`), e o texto herdado é o escuro do antd, para o contraste conferido valer nos dois temas.
+ * variáveis do Semáforo. Fundo, painel, cartões, tabela e links só no tema claro (`.integra-dff`), como o desenho do
+ * DFF; hoje o sistema força o tema claro (`ThemeContext`), e o Semáforo no escuro ainda não foi conferido.
  */
 @media screen {
-  .integra:has(.integra-semaforo) {
+  .integra-dff:has(.integra-semaforo) {
     background: #f7faf8;
   }
 }
 
-.integra-semaforo {
-  color: rgb(0 0 0 / 0.88);
-}
-
-.integra-semaforo .sem-painel {
+.integra-dff .integra-semaforo .sem-painel {
   background: #fff;
   border: 1px solid var(--sem-borda);
   border-radius: 12px;
 }
 
-.integra-semaforo .ant-card {
+.integra-dff .integra-semaforo .ant-card {
   border-color: var(--sem-borda);
   box-shadow: none;
 }
 
 /* Cabeçalho da tabela do desenho: fundo da página, cinza-escuro semi-negrito, sem caixa alta. */
-.integra-semaforo thead th {
+.integra-dff .integra-semaforo thead th {
   background: var(--sem-fundo);
   color: var(--sem-texto-cabecalho);
   font-size: inherit;
@@ -103,8 +99,8 @@
 }
 
 /* L6: link de texto verde e sublinhado (o sublinhado vem da regra `.integra a:not([class])`, acima). */
-.integra-semaforo a:not([class]),
-.integra-semaforo .sem-link {
+.integra-dff .integra-semaforo a:not([class]),
+.integra-dff .integra-semaforo .sem-link {
   color: var(--sem-link);
 }
 

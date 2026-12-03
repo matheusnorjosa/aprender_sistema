@@ -78,14 +78,25 @@ export const VARIAVEIS_SEMAFORO = {
   '--sem-texto-cabecalho': VISUAL_SEMAFORO.textoCabecalho,
 } as CSSProperties;
 
-/** Tema do antd no Semáforo, por cima do `TEMA_DA_INTEGRA`: botão principal, link e tabela do desenho. */
+/**
+ * Tema do antd no Semáforo (tema claro), por cima do `TEMA_DA_INTEGRA`: botão principal, link e tabela do desenho. O
+ * antd clareia o hover do botão (#3b9456, 3,78:1 com o branco): o hover e o apertado ficam mais escuros, 5,38 e 7,56.
+ */
 export const TEMA_DO_SEMAFORO: ThemeConfig = {
-  token: { colorPrimary: VISUAL_SEMAFORO.principal, colorLink: VISUAL_SEMAFORO.link },
+  token: {
+    colorPrimary: VISUAL_SEMAFORO.principal,
+    colorPrimaryHover: VISUAL_SEMAFORO.link,
+    colorPrimaryActive: '#12612f',
+    colorLink: VISUAL_SEMAFORO.link,
+  },
   components: {
     Card: { colorBorderSecondary: VISUAL_SEMAFORO.borda },
     Table: { headerBg: VISUAL_SEMAFORO.fundo, headerColor: VISUAL_SEMAFORO.textoCabecalho },
   },
 };
+
+/** A faixa da demonstração ("DADOS SIMULADOS" e a do Semáforo): âmbar escuro sobre âmbar claro, 9:1. */
+export const FAIXA_DEMONSTRACAO = { fundo: '#FFF4CE', texto: '#5C3B00', borda: '#8A5A00' } as const;
 
 /** Tema do antd só na moldura (precedente: `TEMA_DA_TABELA` em `Aprovacoes/ApprovalsPage.tsx`). */
 export const TEMA_DA_INTEGRA: ThemeConfig = {

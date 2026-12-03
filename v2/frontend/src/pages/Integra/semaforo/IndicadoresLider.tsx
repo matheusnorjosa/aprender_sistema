@@ -458,7 +458,7 @@ export default function IndicadoresLider(): JSX.Element {
 
   return (
     <section aria-labelledby="integra-titulo-tela">
-      <Title level={1} id="integra-titulo-tela" style={{ fontSize: 26, marginBottom: 8 }}>
+      <Title level={2} id="integra-titulo-tela" style={{ fontSize: 26, marginBottom: 8 }}>
         Indicadores da Líder do NFP
       </Title>
       <AvisoQuemVe tela="lider" />

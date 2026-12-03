@@ -5,19 +5,19 @@
  */
 import { useLocation } from 'react-router';
 
-const RAIZ = '/integra/semaforo';
+import { RAIZ } from './navegacao';
 
-/** As telas que abrem a ficha e o rótulo do link de volta para cada uma. */
+/**
+ * As telas que abrem a ficha e o rótulo do link de volta para cada uma, com o título da tela. O Mapa, a pesquisa
+ * (articulador) e o painel do coordenador não levam à Ficha (D5).
+ */
 const ROTULOS: Readonly<Record<string, string>> = {
-  [RAIZ]: 'Voltar ao início do Semáforo',
   [`${RAIZ}/comite`]: 'Voltar ao Comitê',
   [`${RAIZ}/gestora`]: 'Voltar ao painel da gestora',
-  [`${RAIZ}/pesquisa`]: 'Voltar à pesquisa do articulador',
-  [`${RAIZ}/indicadores`]: 'Voltar aos indicadores da Líder',
-  // As Telas 7, 8 e 9 ainda são a tela do relatório mensal.
-  [`${RAIZ}/coordenador`]: 'Voltar ao relatório mensal',
-  [`${RAIZ}/ocorrencia/nova`]: 'Voltar ao relatório mensal',
-  [`${RAIZ}/escuta/nova`]: 'Voltar ao relatório mensal',
+  [`${RAIZ}/indicadores`]: 'Voltar aos indicadores para a SPE',
+  // A gestora de referência registra a ocorrência e a reunião de escuta ("Registrar", N21).
+  [`${RAIZ}/ocorrencia/nova`]: 'Voltar ao registro de ocorrência',
+  [`${RAIZ}/escuta/nova`]: 'Voltar ao registro da reunião de escuta',
 };
 
 export interface EstadoDaFicha {

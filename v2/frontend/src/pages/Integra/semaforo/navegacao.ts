@@ -136,10 +136,36 @@ export function itemAtivo(menu: readonly ChaveItem[], caminho: string): ChaveIte
   return candidatos.find((c) => menu.includes(c)) ?? null;
 }
 
+/**
+ * A rota é a própria tela do item (`aria-current="page"`) ou uma subtela dele (`"true"`): a Ficha e o plano de ação em
+ * "Municípios", a devolutiva em "Meus relatórios", a ocorrência da gestora em "Registrar". As abas da Administração
+ * são a mesma tela.
+ */
+export function ehPropriaTela(chave: ChaveItem, caminho: string): boolean {
+  return caminho === ITENS[chave].rota || (chave === 'administracao' && caminho.startsWith('administracao/'));
+}
+
+/** As rotas do protótipo anterior e a rota nova para onde elas levam. */
+const ROTAS_ANTIGAS: Readonly<Record<string, string>> = { lider: 'indicadores', 'relatorio-mensal': 'coordenador' };
+
 /** O perfil de quem abre o endereço direto: o dono da porta; senão, o primeiro que tem o item da rota; senão, a SPE. */
-export function perfilDaRota(caminho: string): ChavePerfil {
+export function perfilDaRota(endereco: string): ChavePerfil {
+  const caminho = ROTAS_ANTIGAS[endereco] ?? endereco;
   const perfil = PERFIS.find((p) => p.porta === caminho) ?? PERFIS.find((p) => itemAtivo(p.menu, caminho) !== null);
   return perfil?.chave ?? 'spe';
+}
+
+/**
+ * O perfil continua servindo na rota: o Mapa vale para todos; fora dele, a porta, um item do menu ou a Ficha, para
+ * quem abre a Ficha. Usado no "voltar" do navegador: o perfil que não serve dá lugar ao da rota (`perfilDaRota`).
+ */
+export function perfilServe(perfil: Perfil, caminho: string): boolean {
+  return (
+    caminho === '' ||
+    caminho === perfil.porta ||
+    itemAtivo(perfil.menu, caminho) !== null ||
+    (perfil.abreFicha && caminho.startsWith('municipio/'))
+  );
 }
 
 /** "/integra/semaforo/municipio/5/" → "municipio/5". */
@@ -147,17 +173,72 @@ export function caminhoDe(pathname: string): string {
   return pathname.slice(RAIZ.length).replace(/^\/+|\/+$/g, '');
 }
 
-export interface TelaDoDesenho {
+export interface DadosDaTela {
   titulo: string;
   /** A linha de cima do PDF ("Tela 5 · Líder do NFP e gestoras (consulta)"), em caixa alta na tela. */
   linhaDeCima?: string;
   /** "Pergunta que a tela responde". */
   pergunta?: string;
   /** Página do V3 com o desenho; sem ela, a tela não tem desenho no PDF e é montada só com as peças dele. */
-  pagina?: number;
-  /** Marco do plano em que a tela chega. */
-  marco: 1 | 2 | 3 | 4;
+  pagina?: number | undefined;
+  /** Marco do plano em que a tela chega; sem ele, a tela já existe. */
+  marco?: 1 | 2 | 3 | 4;
 }
+
+/**
+ * O cabeçalho do desenho (G7) das telas que já existiam no protótipo: a linha de cima, o título e a pergunta da página
+ * do PDF. O conteúdo de cada uma continua o de antes até o PR dela (Comitê no E, Ficha no G, e assim por diante).
+ */
+export const TELAS_DO_DESENHO = {
+  comite: {
+    titulo: 'Painel do Comitê de Satisfação',
+    linhaDeCima: 'Tela 1 · SPE e gestora operacional (gestoras pedagógicas participam)',
+    pergunta: 'qual cor cada município recebe neste ciclo, e por quê?',
+    pagina: 2,
+  },
+  ficha: {
+    titulo: 'Ficha do município',
+    linhaDeCima: 'Tela 2 · Gestoras, SPE e Líder do NFP',
+    pergunta: 'o que está acontecendo com este município, desde quando e o que está sendo feito?',
+    pagina: 3,
+  },
+  gestora: {
+    titulo: 'Painel da gestora de referência',
+    linhaDeCima: 'Tela 3 · Gestora de referência (cerca de 15 municípios)',
+    pergunta: 'o que eu preciso fazer, e em qual município, primeiro?',
+    pagina: 4,
+  },
+  indicadores: {
+    titulo: 'Indicadores para a SPE',
+    linhaDeCima: 'Tela 4 · SPE',
+    pergunta: 'o processo de acompanhamento está funcionando como foi combinado?',
+    pagina: 5,
+  },
+  coordenador: {
+    titulo: 'Painel do coordenador',
+    linhaDeCima: 'Tela 7 · Coordenador pedagógico · Sugestão a validar',
+    pergunta: 'o que eu tenho a enviar e como meu trabalho está sendo percebido?',
+    pagina: 8,
+  },
+  ocorrencia: {
+    titulo: 'Registro de ocorrência',
+    linhaDeCima: 'Tela 8 · Relacionamento e distribuidores',
+    pergunta: 'recebi um contato do município: como registro em menos de um minuto?',
+    pagina: 9,
+  },
+  escuta: {
+    titulo: 'Registro da reunião de escuta e do momento reservado',
+    linhaDeCima: 'Tela 9 · Gestora de referência',
+    pergunta: 'o que o município disse na reunião, e o cronograma confere com o que foi relatado?',
+    pagina: 10,
+  },
+  pesquisa: {
+    titulo: 'Pesquisa de satisfação no celular',
+    linhaDeCima: 'Tela 10 · Articuladores municipais (sem acesso ao sistema)',
+    pergunta: 'como o articulador avalia a parceria em poucos minutos, pelo celular?',
+    pagina: 11,
+  },
+} as const satisfies Record<string, DadosDaTela>;
 
 /** As telas da seção 2.1 que ainda não existem no protótipo (o marco vem do plano aprovado, seção 6 da especificação). */
 export const TELAS_POR_VIR = {
@@ -189,10 +270,19 @@ export const TELAS_POR_VIR = {
     pagina: 12,
     marco: 4,
   },
-} as const satisfies Record<string, TelaDoDesenho>;
+} as const satisfies Record<string, DadosDaTela & { marco: number }>;
 
-/** As abas da Tela 11 (`administracao/:aba`); `parametros` é a padrão. */
-export const ABAS_ADMINISTRACAO: readonly string[] = ['cadastro', 'parametros', 'mensagens', 'feriados', 'auditoria'];
+/**
+ * As abas da Tela 11 (`administracao/:aba`, p12 Z1), com o nome que entra no título; `parametros` é a padrão e a única
+ * desenhada. As outras 4 não têm desenho no PDF (D17).
+ */
+export const ABAS_ADMINISTRACAO: Readonly<Record<string, string>> = {
+  cadastro: 'cadastro único (com o ICA)',
+  parametros: 'parâmetros do Semáforo',
+  mensagens: 'modelos de mensagem',
+  feriados: 'feriados',
+  auditoria: 'auditoria',
+};
 
 /** O perfil do "Ver como", escolhido na faixa da demonstração e lido pela barra e pelo Mapa. */
 export const PerfilContext = createContext<{ perfil: Perfil; escolher: (chave: ChavePerfil) => void }>({

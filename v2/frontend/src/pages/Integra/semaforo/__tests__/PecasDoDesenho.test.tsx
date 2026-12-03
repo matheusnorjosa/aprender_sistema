@@ -201,6 +201,11 @@ describe('G8 e D1 — "Como ler esta tela"', () => {
     expect(detalhes).not.toBeNull();
     expect(detalhes).not.toHaveAttribute('open');
     expect(detalhes).toHaveTextContent('Números e nomes são ilustrativos.');
+    // Fechado embaixo, sem h2 acima: "Por que assim" não vira um h3 solto na última zona.
+    expect(screen.queryByRole('heading', { name: 'Por que assim' })).toBeNull();
+    expect(detalhes).toHaveTextContent('Por que assim');
+    // `list-none` tira a lista do VoiceOver no Safari: o `role="list"` a devolve.
+    expect(detalhes?.querySelector('ol')).toHaveAttribute('role', 'list');
   });
 
   test('a partir de 1600 px: coluna ao lado, aberta, com as zonas numeradas, o "Por que assim" e o aviso', () => {

@@ -49,6 +49,7 @@ import {
   textoDataHora,
   textoHoras,
 } from './regras';
+import { usePerfil } from './navegacao';
 import { useSemaforoDemo, type Resultado } from './SemaforoDemoContext';
 import type { OrigemOcorrencia, TipoOcorrencia } from './tipos';
 import { useEstadoDaFicha } from './voltarDaFicha';
@@ -159,6 +160,7 @@ export default function RelatorioMensal(): JSX.Element {
     anotar,
   } = useSemaforoDemo();
   const estadoDaFicha = useEstadoDaFicha();
+  const { abreFicha } = usePerfil().perfil;
   const hoje = dados.data_referencia;
   const periodo = periodoDoCiclo(dados.ciclo_atual);
   const meses = [...periodo.meses].reverse();
@@ -537,7 +539,7 @@ export default function RelatorioMensal(): JSX.Element {
 
   return (
     <section aria-labelledby="integra-titulo-tela">
-      <Title level={1} id="integra-titulo-tela" style={{ fontSize: 26, marginBottom: 8 }}>
+      <Title level={2} id="integra-titulo-tela" style={{ fontSize: 26, marginBottom: 8 }}>
         Relatório mensal e formulários
       </Title>
       <AvisoQuemVe tela="relatorio-mensal" />
@@ -572,9 +574,12 @@ export default function RelatorioMensal(): JSX.Element {
               Cor sugerida agora: <EtiquetaCor cor={situacao.ciclos.at(-1)?.resultado.cor ?? 'verde'} /> · Cor em vigor:{' '}
               <EtiquetaCor cor={situacao.cor_vigente} />
             </p>
-            <p className="m-0">
-              <Link to={`/integra/semaforo/municipio/${id}`} state={estadoDaFicha}>Abrir a ficha de {nome}</Link>
-            </p>
+            {/* D5: o coordenador e o Relacionamento não abrem a Ficha. */}
+            {abreFicha && (
+              <p className="m-0">
+                <Link to={`/integra/semaforo/municipio/${id}`} state={estadoDaFicha}>Abrir a ficha de {nome}</Link>
+              </p>
+            )}
           </div>
         )}
       </div>

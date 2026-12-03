@@ -10,6 +10,7 @@ import { PESOS_REVISADOS } from '../../ica/calculo';
 import { PESOS_DE_TESTE } from '../../ica/__tests__/pesosDeTeste';
 import { IntegraDemoProvider, estadoInicial, reducerIntegraDemo, useIntegraDemo } from '../IntegraDemoContext';
 import { gerarDadosSimulados } from '../gerador';
+import { definirMunicipiosInativos } from '../municipiosInativos';
 
 const dados = gerarDadosSimulados();
 const wrapper = ({ children }: { children: ReactNode }) => <IntegraDemoProvider>{children}</IntegraDemoProvider>;
@@ -321,5 +322,22 @@ describe('reducerIntegraDemo', () => {
     expect(
       reducerIntegraDemo(depoisDeA, { tipo: 'aplicar_remanejamento', id: 'b', em: '2026-11-24T12:00:00-03:00', vigencia_em: '2026-11-24' }),
     ).toBe(depoisDeA);
+  });
+
+  it('a marca do cadastro decide quem está inativo na carteira de agora; o histórico fica como foi', () => {
+    act(() => definirMunicipiosInativos([{ id: 9, nome: 'Milagres', uf: 'CE' }]));
+    const { result } = renderHook(() => useIntegraDemo(), { wrapper });
+    const linha = (nome: string) =>
+      result.current.resultado.coordenadores.flatMap((r) => r.carteira).find((l) => l.municipio.nome === nome);
+    expect(linha('Milagres')?.ativo).toBe(false);
+    // Itagi-BA é inativo só no dado de teste do gerador: fora da marca do cadastro, conta.
+    expect(linha('Itagi')?.ativo).toBe(true);
+    expect(result.current.base.municipios.find((m) => m.nome === 'Milagres')?.status).toBe('suspenso');
+    expect(result.current.mudouNaSessao).toBe(false);
+    const anterior = result.current.historico[1]?.resultado.coordenadores.flatMap((r) => r.carteira);
+    expect(anterior?.find((l) => l.municipio.nome === 'Milagres')?.ativo).toBe(true);
+
+    act(() => definirMunicipiosInativos([]));
+    expect(linha('Milagres')?.ativo).toBe(true);
   });
 });

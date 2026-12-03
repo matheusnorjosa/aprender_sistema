@@ -8,6 +8,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, test } from 'vitest';
 
 import { definirLarguraTela } from '../../../../test/larguraTela';
+import { definirMunicipiosInativos } from '../../dados/municipiosInativos';
 import { renderTelaDeslocamento } from './telaDeslocamento';
 
 async function abrir(): Promise<void> {
@@ -140,5 +141,21 @@ describe('Deslocamento — tempos por município', { timeout: 20000 }, () => {
     expect(within(tabela).queryByRole('columnheader', { name: 'Meio' })).not.toBeInTheDocument();
     expect(within(tabela).getByRole('columnheader', { name: 'Ida e volta' })).toBeInTheDocument();
     expect(within(tabela).getByRole('button', { name: 'Expandir linha de Maracanaú-CE' })).toBeInTheDocument();
+  });
+
+  test('município inativo no cadastro ganha o ⚠️ na tabela e no resumo (03/12)', async () => {
+    definirMunicipiosInativos([
+      { id: 1, nome: 'Itaparica', uf: 'BA' },
+      { id: 2, nome: 'Maracanaú', uf: 'CE' },
+    ]);
+    await abrir();
+    const marca = { name: 'Município Inativo' };
+    const linha = (nome: string) => linhas().find((l) => l.textContent?.includes(nome)) as HTMLElement;
+    expect(within(linha('Itaparica-BA')).getByRole('img', marca)).toBeInTheDocument();
+    expect(within(linha('Petrolina-PE')).queryByRole('img', marca)).not.toBeInTheDocument();
+    const resumo = screen.getByRole('list', { name: 'Resumo, com as correções do dono' });
+    const menor = within(resumo).getByText(/^Menor:/).closest('li') as HTMLElement;
+    expect(menor).toHaveTextContent('Maracanaú-CE');
+    expect(within(menor).getByRole('img', marca)).toBeInTheDocument();
   });
 });

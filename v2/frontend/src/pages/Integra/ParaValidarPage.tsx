@@ -185,6 +185,16 @@ const TEMAS: Tema[] = [
           resposta: 'A SPE confere o cálculo, e o ICA é publicado em até 5 dias úteis depois da conferência.',
         },
       },
+      {
+        titulo: 'Município inativo: ⚠️ ao lado do nome',
+        origem: 'Pedido do dono de 03/12/2026 (itens 7 e 8)',
+        oQueDiz:
+          'O município inativo continua na carteira do coordenador, mas sem peso. Onde ele aparece, um ⚠️ ao lado do nome, com "Município Inativo" ao passar o mouse. Um lugar só para informar, que alimenta todas as ferramentas.',
+        prototipo:
+          'A marca vem do cadastro real: a caixa "Município ativo" em Cadastros > Municípios. Ela alimenta o ICA (o inativo fica na carteira e não pesa) e o Deslocamento (fica fora da soma). O ⚠️ aparece ao lado do nome na Ficha do coordenador, no Simulador, no Histórico, nos Tempos por município e na Soma por coordenador; com o teclado, o aviso aparece ao chegar no ⚠️. O Painel, os Alertas e a visão Por gerência não mostram nome de município inativo. Para mostrar na reunião: em Cadastros > Municípios, desmarque "Município ativo" de um município que está numa carteira (ex.: Milagres-CE) e abra a Ficha do coordenador. Enquanto estiver desmarcado, o município também some das listas de escolha do sistema (ex.: Nova Solicitação): marque de novo logo depois.',
+        paraDecidir:
+          'Nada a decidir: pedido do dono em 03/12. O Semáforo recebe o ⚠️ com as telas novas dele; o DFF e a Tríade, quando existirem dentro do sistema.',
+      },
     ],
   },
   {
@@ -1232,9 +1242,10 @@ const DADOS_ICA: Dado[] = [
   },
   { dado: 'Turmas de formação', onde: ['falta'], detalhe: 'Hoje não há contagem de turmas no sistema.' },
   {
-    dado: 'Status ativo ou suspenso',
-    onde: ['falta'],
-    detalhe: 'O projeto do município não tem status (ativo ou suspenso) nem a data da mudança. Suspenso não conta no ICA.',
+    dado: 'Município ativo ou inativo',
+    onde: ['aprender'],
+    detalhe:
+      'A caixa "Município ativo" em Cadastros > Municípios (03/12). O inativo fica na carteira e não conta no ICA. Ainda não há a data da mudança nem o motivo.',
   },
   {
     dado: 'Gestora de referência',

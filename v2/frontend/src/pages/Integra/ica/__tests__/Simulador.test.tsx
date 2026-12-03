@@ -241,4 +241,17 @@ describe('Simulador de remanejamento', { timeout: 20000 }, () => {
     await user.selectOptions(screen.getByLabelText('Coordenador de origem'), String(LUCINEIA));
     expect(screen.queryByRole('checkbox', { name: 'Ponta Grossa-PR' })).not.toBeInTheDocument();
   });
+
+  test('município inativo no cadastro: "inativo: não conta no ICA" e o ⚠️ fora da caixa de marcar (03/12)', async () => {
+    const user = userEvent.setup();
+    renderTelaIca('/integra/ica/simulador');
+    await screen.findByRole('heading', { level: 1, name: 'Simulador de remanejamento' });
+    await user.selectOptions(screen.getByLabelText('Coordenador de origem'), '107');
+    const caixa = screen.getByRole('checkbox', { name: /^Capivari-SP\s*\(inativo: não conta no ICA\)$/ });
+    const item = caixa.closest('li') as HTMLElement;
+    const marca = within(item).getByRole('img', { name: 'Município Inativo' });
+    expect(caixa.closest('label')).not.toContainElement(marca);
+    await user.click(marca);
+    expect(caixa).not.toBeChecked();
+  });
 });

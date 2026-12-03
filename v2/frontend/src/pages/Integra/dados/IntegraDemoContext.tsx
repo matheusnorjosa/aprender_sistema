@@ -4,6 +4,9 @@
  * Fica só na memória da aba: trocar pesos cria uma versão nova, remanejamentos passam por
  * propor → aprovar → aplicar, e os alertas são recalculados. Recarregar a página volta ao original.
  * Nada é gravado no banco.
+ *
+ * O status de cada município da carteira de agora vem da marca do cadastro real (`municipiosInativos.ts`): o inativo
+ * fica na carteira e não pesa. Os semestres anteriores ficam como foram calculados.
  */
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useMemo, useReducer, useRef, type JSX, type ReactNode } from 'react';
@@ -17,6 +20,7 @@ import {
 } from '../ica/calculo';
 import { formatFortaleza } from '../../../utils/datetime';
 import { carregarDadosIntegra } from './fonte';
+import { marcarInativos, useMunicipiosInativos } from './municipiosInativos';
 import type { BaseIca, DadosIntegra, Movimento, Pesos, Remanejamento, VersaoPesos } from './tipos';
 
 /** Autor fictício das ações feitas na demonstração. */
@@ -132,6 +136,7 @@ export interface SemestreCalculado {
 
 export interface ValorIntegraDemo {
   dados: DadosIntegra;
+  /** A carteira vigente na sessão, com o status de cada município vindo da marca do cadastro. */
   base: BaseIca;
   versoesPesos: VersaoPesos[];
   versaoVigente: VersaoPesos;
@@ -180,7 +185,9 @@ export function IntegraDemoProvider({ children, dados }: IntegraDemoProviderProp
   const versaoVigente = versaoPorId(estado.versoesPesos, estado.versaoVigenteId);
   const pesos = versaoVigente.pesos;
 
-  const resultado = useMemo(() => calcularEquipe(estado.base, pesos), [estado.base, pesos]);
+  const { ehInativo } = useMunicipiosInativos();
+  const base = useMemo(() => marcarInativos(estado.base, ehInativo), [estado.base, ehInativo]);
+  const resultado = useMemo(() => calcularEquipe(base, pesos), [base, pesos]);
 
   const historico = useMemo<SemestreCalculado[]>(
     () =>
@@ -201,12 +208,12 @@ export function IntegraDemoProvider({ children, dados }: IntegraDemoProviderProp
   // Decisão 69: o alerta de Sobrecarga sai a cada recálculo, sem comparar com o cálculo anterior.
   const alertas = useMemo(
     () =>
-      gerarAlertas(estado.base, resultado, {
+      gerarAlertas(base, resultado, {
         gerencias: estado.dados.gerencias,
         pessoas: estado.dados.pessoas,
         colecoes: estado.dados.colecoes,
       }),
-    [estado.base, estado.dados, resultado],
+    [base, estado.dados, resultado],
   );
 
   const trocarPesos = useCallback((novos: Pesos, justificativa: string): Resultado => {
@@ -266,7 +273,7 @@ export function IntegraDemoProvider({ children, dados }: IntegraDemoProviderProp
   const valor = useMemo<ValorIntegraDemo>(
     () => ({
       dados: estado.dados,
-      base: estado.base,
+      base,
       versoesPesos: estado.versoesPesos,
       versaoVigente,
       pesos,
@@ -281,7 +288,7 @@ export function IntegraDemoProvider({ children, dados }: IntegraDemoProviderProp
       aplicarRemanejamento,
       restaurar,
     }),
-    [estado, versaoVigente, pesos, resultado, historico, mudouNaSessao, alertas, trocarPesos, proporRemanejamento, aprovarRemanejamento, aplicarRemanejamento, restaurar],
+    [estado, base, versaoVigente, pesos, resultado, historico, mudouNaSessao, alertas, trocarPesos, proporRemanejamento, aprovarRemanejamento, aplicarRemanejamento, restaurar],
   );
 
   return <IntegraDemoContext.Provider value={valor}>{children}</IntegraDemoContext.Provider>;

@@ -7,6 +7,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { IntegraDemoProvider, useIntegraDemo } from '../../dados/IntegraDemoContext';
 import { gerarDadosSimulados } from '../../dados/gerador';
+import { definirMunicipiosInativos } from '../../dados/municipiosInativos';
 import { calcularEquipe } from '../calculo';
 import * as exportar from '../exportar';
 import Historico from '../Historico';
@@ -168,5 +169,15 @@ describe('ICA — Histórico semestral', { timeout: 20000 }, () => {
     // Pedido do dono (03/12/2026): "Carga" no lugar de "Estrato".
     for (const s of SEMESTRES) expect(cabecalho).toContain(`Carga ${s.semestre}`);
     expect(linhas).toHaveLength(DADOS.base.coordenadores.length);
+  });
+
+  test('no registro, o município hoje inativo no cadastro ganha o ⚠️ (03/12)', async () => {
+    definirMunicipiosInativos([{ id: 1, nome: 'Jataí', uf: 'GO' }]);
+    renderizar();
+    const lista = await screen.findByRole('list', { name: 'Remanejamentos aplicados' });
+    const jatai = within(lista).getByText(/Jataí-GO/).closest('li') as HTMLElement;
+    expect(within(jatai).getByRole('img', { name: 'Município Inativo' })).toBeInTheDocument();
+    const uirauna = within(lista).getByText(/Uiraúna-PB/).closest('li') as HTMLElement;
+    expect(within(uirauna).queryByRole('img', { name: 'Município Inativo' })).not.toBeInTheDocument();
   });
 });

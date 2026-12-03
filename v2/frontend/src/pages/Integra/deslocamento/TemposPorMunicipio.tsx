@@ -19,6 +19,7 @@ import {
 } from '../dados/deslocamento';
 import type { MeioDeslocamento } from '../dados/tipos';
 import { CLASSE_CAMPO, CLASSE_ROTULO } from '../ica/componentes/estilos';
+import MarcaMunicipioInativo from '../MarcaMunicipioInativo';
 import { EtiquetaFaixa } from './componentes';
 import { COR_FAIXA, ROTULO_MEIO } from './estilos';
 import { resumoDoRelatorio } from './contas';
@@ -29,6 +30,13 @@ const RESUMO = resumoDoRelatorio(DESLOCAMENTO_MUNICIPIOS);
 const MAIOR_FAIXA = Math.max(...FAIXAS_DESLOCAMENTO.map((f) => RESUMO.porFaixa[f.faixa]));
 
 const nomeUf = (m: MunicipioDeslocamento): string => `${m.nome}-${m.uf}`;
+/** O nome com o ⚠️ quando o município está inativo no cadastro. */
+const nomeComMarca = (m: MunicipioDeslocamento): JSX.Element => (
+  <>
+    {nomeUf(m)}
+    <MarcaMunicipioInativo nome={m.nome} uf={m.uf} />
+  </>
+);
 
 /** As marcas que o relatório dá ao município, em palavras. */
 function marcas(m: MunicipioDeslocamento): string[] {
@@ -40,7 +48,7 @@ function marcas(m: MunicipioDeslocamento): string[] {
 }
 
 const COLUNAS: ColunaResponsiva<MunicipioDeslocamento>[] = [
-  { title: 'Município', key: 'municipio', className: 'break-words', render: (_v, m) => nomeUf(m) },
+  { title: 'Município', key: 'municipio', className: 'break-words', render: (_v, m) => nomeComMarca(m) },
   { title: 'Ida e volta', key: 'ida_volta', width: 100, render: (_v, m) => m.ida_volta_texto },
   { title: 'Faixa', key: 'faixa', width: 120, responsive: VISIVEL_A_PARTIR.sm, render: (_v, m) => <EtiquetaFaixa faixa={m.faixa} /> },
   { title: 'Meio', key: 'meio', width: 80, responsive: VISIVEL_A_PARTIR.md, render: (_v, m) => ROTULO_MEIO[m.meio] },
@@ -117,11 +125,17 @@ export default function TemposPorMunicipio(): JSX.Element {
           `${RESUMO.porMeio.carro} por terra (carro)`,
           `${RESUMO.porMeio.aviao} de avião (${RESUMO.comConexao} com conexão)`,
           `Mediana: ${RESUMO.medianaDoRelatorio} de ida e volta`,
-          `Menor: ${RESUMO.menor.ida_volta_texto} (${nomeUf(RESUMO.menor)})`,
-          `Maior: ${RESUMO.maior.ida_volta_texto} (${nomeUf(RESUMO.maior)})`,
         ].map((texto) => (
           <li key={texto} className="rounded border border-[#d9d9d9] bg-white p-3 font-semibold">
             {texto}
+          </li>
+        ))}
+        {[
+          { rotulo: 'Menor', m: RESUMO.menor },
+          { rotulo: 'Maior', m: RESUMO.maior },
+        ].map(({ rotulo, m }) => (
+          <li key={rotulo} className="rounded border border-[#d9d9d9] bg-white p-3 font-semibold">
+            {rotulo}: {m.ida_volta_texto} ({nomeComMarca(m)})
           </li>
         ))}
       </ul>

@@ -75,8 +75,8 @@ export interface SomaDoCoordenador {
   porFaixa: Record<FaixaDeslocamento, number>;
   /** "Nome-UF" dos que entram com o tempo do meio (sem tempo no relatório). */
   estimados: string[];
-  /** "Nome-UF" dos suspensos: ficam fora da soma. */
-  suspensos: string[];
+  /** Os inativos no cadastro (status `'suspenso'` da carteira): ficam fora da soma. */
+  inativos: LinhaCarteira['municipio'][];
 }
 
 const nomeUf = (l: LinhaCarteira): string => `${l.municipio.nome}-${l.municipio.uf}`;
@@ -98,7 +98,7 @@ export function somaPorCoordenador(resultado: ResultadoEquipe): SomaDoCoordenado
       maior,
       porFaixa,
       estimados: ativas.filter((l) => l.estimado).map(nomeUf),
-      suspensos: r.carteira.filter((l) => !l.ativo).map(nomeUf),
+      inativos: r.carteira.filter((l) => !l.ativo).map((l) => l.municipio),
     };
   });
   return linhas.sort((a, b) => b.somaHoras - a.somaHoras || a.coordenador.nome.localeCompare(b.coordenador.nome, 'pt-BR'));

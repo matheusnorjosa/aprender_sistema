@@ -12,6 +12,7 @@ import { Alert, Typography } from 'antd';
 
 import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../../components/ResponsiveTable';
 import { useIntegraDemo } from '../dados/IntegraDemoContext';
+import MarcaMunicipioInativo from '../MarcaMunicipioInativo';
 import { ROTULO_ATUACAO } from '../dados/tipos';
 import {
   COMPONENTES,
@@ -136,7 +137,8 @@ export default function FichaCoordenador(): JSX.Element {
       render: (_v, l) => (
         <>
           {l.municipio.nome}-{l.municipio.uf}
-          {!l.ativo && <span className="ml-2 inline-block rounded bg-[#F0F0F0] px-1.5 text-xs font-semibold text-[#3D3D3D]">Suspenso</span>}
+          <MarcaMunicipioInativo nome={l.municipio.nome} uf={l.municipio.uf} />
+          {!l.ativo && <span className="ml-2 inline-block rounded bg-[#F0F0F0] px-1.5 text-xs font-semibold text-[#3D3D3D]">Inativo</span>}
         </>
       ),
     },

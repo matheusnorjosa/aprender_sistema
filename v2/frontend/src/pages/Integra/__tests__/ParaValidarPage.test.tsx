@@ -131,7 +131,10 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(tempo).toHaveTextContent(/cadastro de municípios/);
     expect(tempo).toHaveTextContent(/decisão 29/);
     expect(tempo).not.toHaveTextContent(/relatório da SPE/);
-    expect(await item(/^Status ativo ou suspenso$/)).toHaveTextContent(/Não existe ainda/);
+    // 03/12: a marca de inativo já existe no cadastro de municípios (era "Status ativo ou suspenso", "Não existe ainda").
+    const inativo = await item(/^Município ativo ou inativo$/);
+    expect(inativo).not.toHaveTextContent(/Não existe ainda/);
+    expect(inativo).toHaveTextContent(/Cadastros > Municípios/);
     expect(await item(/^Gestora de referência$/)).toHaveTextContent(/Não existe ainda/);
     expect(await item(/^Pesquisa do articulador$/)).toHaveTextContent(/Não existe ainda/);
     expect(await item(/^Ocorrências$/)).toHaveTextContent(/Não existe ainda/);
@@ -148,6 +151,15 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(observacao).not.toHaveTextContent(/Formulário novo/);
     expect(await item(/^Vínculo formador × coordenador$/)).toHaveTextContent(/decisão 93/);
     expect(await item(/^Cronograma cumprido$/)).toHaveTextContent(/Aprender Sistema/);
+  });
+
+  test('município inativo (03/12): o ⚠️, de onde vem a marca e como mostrar na reunião', async () => {
+    renderizar();
+    const cartao = await item(/^Município inativo: ⚠️ ao lado do nome$/);
+    expect(cartao).toHaveTextContent(/Cadastros > Municípios/);
+    expect(cartao).toHaveTextContent(/fica na carteira e não pesa/);
+    expect(cartao).toHaveTextContent(/Para mostrar na reunião/);
+    expect(cartao).toHaveTextContent(/some das listas de escolha/);
   });
 
   test('texto para gestor: nenhum nome de tabela ou de campo do código', async () => {

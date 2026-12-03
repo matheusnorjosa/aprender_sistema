@@ -66,10 +66,14 @@ describe('Ficha do coordenador', { timeout: 20000 }, () => {
     expect(within(carteira).getByRole('columnheader', { name: 'Frentes' })).toBeInTheDocument();
   });
 
-  test('município com ações suspensas aparece como "Suspenso" na carteira', async () => {
+  test('município inativo no cadastro aparece com o ⚠️ e "Inativo" na carteira (03/12)', async () => {
     await abrir('/integra/ica/coordenador/107');
     const capivari = linhasDaTabela('Carteira').find((l) => l.textContent?.includes('Capivari-SP')) as HTMLElement;
-    expect(within(capivari).getByText('Suspenso')).toBeInTheDocument();
+    expect(within(capivari).getByText('Inativo')).toBeInTheDocument();
+    expect(within(capivari).getByRole('img', { name: 'Município Inativo' })).toBeInTheDocument();
+    expect(within(capivari).queryByText('Suspenso')).not.toBeInTheDocument();
+    const ativo = linhasDaTabela('Carteira').find((l) => !l.textContent?.includes('Capivari-SP')) as HTMLElement;
+    expect(within(ativo).queryByRole('img', { name: 'Município Inativo' })).not.toBeInTheDocument();
   });
 
   test('Amigos do Bem: o tempo é o do local de cada formação; fora do relatório, o tempo do meio estimado (55, 56)', async () => {

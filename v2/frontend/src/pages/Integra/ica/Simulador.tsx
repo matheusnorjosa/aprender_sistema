@@ -16,6 +16,7 @@ import { Alert, Button, Typography } from 'antd';
 import { formatFortaleza } from '../../../utils/datetime';
 import { hojeEmFortaleza, useIntegraDemo } from '../dados/IntegraDemoContext';
 import type { Movimento, Remanejamento, StatusRemanejamento } from '../dados/tipos';
+import MarcaMunicipioInativo from '../MarcaMunicipioInativo';
 import { arredondarIca, nomeDoEstrato, simularRemanejamento, type ComparacaoCoordenador, type ResultadoCoordenador } from './calculo';
 import { BarraIca, escalaDoGrafico } from './componentes/BarraIca';
 import { textoDoEstrato } from './componentes/EtiquetaEstrato';
@@ -99,6 +100,17 @@ export default function Simulador(): JSX.Element {
   };
   const descrever = (m: Movimento): string =>
     `${nomeDoMunicipio(m.municipioId)}: de ${nomeDoCoordenador(m.deCoordenadorId)} para ${nomeDoCoordenador(m.paraCoordenadorId)}`;
+  /** O mesmo texto, com o ⚠️ ao lado do município inativo. */
+  const descreverComMarca = (m: Movimento): JSX.Element => {
+    const municipio = base.municipios.find((x) => x.id === m.municipioId);
+    return (
+      <>
+        {nomeDoMunicipio(m.municipioId)}
+        {municipio && <MarcaMunicipioInativo nome={municipio.nome} uf={municipio.uf} />}: de{' '}
+        {nomeDoCoordenador(m.deCoordenadorId)} para {nomeDoCoordenador(m.paraCoordenadorId)}
+      </>
+    );
+  };
 
   const comCarteira = resultado.coordenadores.filter((r) => r.carteira.length > 0);
   const daOrigem = resultado.coordenadores.find((r) => String(r.coordenador.id) === origem);
@@ -205,7 +217,7 @@ export default function Simulador(): JSX.Element {
       </p>
       <ul className="my-2 pl-5">
         {r.movimentos.map((m) => (
-          <li key={`${m.municipioId}-${m.deCoordenadorId}`}>{descrever(m)}</li>
+          <li key={`${m.municipioId}-${m.deCoordenadorId}`}>{descreverComMarca(m)}</li>
         ))}
       </ul>
       <p className="mb-2">Justificativa: {r.justificativa}</p>
@@ -318,7 +330,7 @@ export default function Simulador(): JSX.Element {
                 {disponiveis.map((l) => {
                   const nome = `${l.municipio.nome}-${l.municipio.uf}`;
                   return (
-                    <li key={l.municipio.id}>
+                    <li key={l.municipio.id} className="flex flex-wrap items-center">
                       <label className="flex items-center gap-2">
                         <input
                           type="checkbox"
@@ -331,8 +343,9 @@ export default function Simulador(): JSX.Element {
                           }
                         />
                         {nome}
-                        {!l.ativo && <span className="text-sm text-[#595959]">(suspenso: não conta no ICA)</span>}
+                        {!l.ativo && <span className="text-sm text-[#595959]">(inativo: não conta no ICA)</span>}
                       </label>
+                      <MarcaMunicipioInativo nome={l.municipio.nome} uf={l.municipio.uf} />
                     </li>
                   );
                 })}
@@ -376,7 +389,7 @@ export default function Simulador(): JSX.Element {
           <ul aria-label="Movimentos da simulação" className="m-0 mb-3 list-none p-0">
             {movimentos.map((m) => (
               <li key={chaveDoMovimento(m)} className="mb-1 flex flex-wrap items-center gap-2">
-                <span>{descrever(m)}</span>
+                <span>{descreverComMarca(m)}</span>
                 <Button id={idDoTirar(m)} size="small" onClick={() => tirar(m)}>
                   <span aria-hidden="true">Tirar</span>
                   <span className="sr-only">Tirar {nomeDoMunicipio(m.municipioId)} da simulação</span>

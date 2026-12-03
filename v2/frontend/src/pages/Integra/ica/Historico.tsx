@@ -14,6 +14,7 @@ import { Typography } from 'antd';
 import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../../components/ResponsiveTable';
 import { formatFortaleza } from '../../../utils/datetime';
 import { useIntegraDemo } from '../dados/IntegraDemoContext';
+import MarcaMunicipioInativo from '../MarcaMunicipioInativo';
 import type { Coordenador, Remanejamento, VersaoPesos } from '../dados/tipos';
 import { arredondarIca, nomeDoEstrato, variacaoDoIca, type ResultadoCoordenador, type ResultadoEquipe } from './calculo';
 import { escalaDoGrafico } from './componentes/BarraIca';
@@ -143,9 +144,15 @@ export default function Historico(): JSX.Element {
 
   const nomeDoCoordenador = (id: number): string =>
     base.coordenadores.find((c) => c.id === id)?.nome ?? `coordenador ${id}`;
-  const nomeDoMunicipio = (id: number): string => {
+  const nomeDoMunicipio = (id: number): JSX.Element | string => {
     const m = base.municipios.find((x) => x.id === id);
-    return m ? `${m.nome}-${m.uf}` : `município ${id}`;
+    if (!m) return `município ${id}`;
+    return (
+      <>
+        {m.nome}-{m.uf}
+        <MarcaMunicipioInativo nome={m.nome} uf={m.uf} />
+      </>
+    );
   };
   const aplicados = remanejamentos
     .filter((r): r is Remanejamento & { aplicado_em: string } => r.status === 'aplicado' && r.aplicado_em !== null)

@@ -1156,3 +1156,40 @@ test.describe('ICA: trava de acesso (gerente da Superintendência)', () => {
     }
   }
 });
+
+/**
+ * Conta que não abre o ICA (a Diretoria, pela decisão do dono de 03/12/2026). O seed não tem conta da Diretoria: a
+ * gerente da Superintendência entra e a resposta de `/api/me/policies/` perde `access_ica` e `manage_ica_pesos`. É só
+ * medida de tela; quem decide o acesso é o servidor (`test_rbac_access_ica.py`).
+ */
+test.describe('ICA: conta sem access_ica', () => {
+  const tirarDoIca = (lista: unknown[]): unknown[] => lista.filter((p) => p !== 'access_ica' && p !== 'manage_ica_pesos');
+
+  for (const largura of LARGURAS_INTEGRA) {
+    test(`/integra/ica a ${largura}px: "Sem acesso a esta tela", sem rolagem e sem violação crítica`, async ({ page, baseURL }) => {
+      await page.route('**/api/me/policies/**', async (rota) => {
+        const resposta = await rota.fetch();
+        const texto = await resposta.text();
+        // Resposta sem corpo (304, navegação cortada): passa como veio.
+        if (!resposta.ok() || texto === '') return rota.fulfill({ response: resposta });
+        const corpo: unknown = JSON.parse(texto);
+        const json = Array.isArray(corpo)
+          ? tirarDoIca(corpo)
+          : Object.fromEntries(
+              Object.entries(corpo as Record<string, unknown>).map(([k, v]) => [k, Array.isArray(v) ? tirarDoIca(v) : v]),
+            );
+        await rota.fulfill({ response: resposta, json });
+      });
+      const rede = vigiarRede(page, baseURL);
+      await entrar(page, 'aprovador', largura);
+      await page.goto('/integra/ica');
+      expect(await verificarTela(page, { marco: 'Sem acesso a esta tela' }, rede)).toEqual([]);
+      await expect(page.locator('main#main').getByRole('link', { name: 'Voltar para a Integra' })).toBeVisible();
+      const medicao = await medirAssentada(page);
+      expect(temProblema(medicao), `[rolagem] /integra/ica @ ${largura}px — ${resumir(medicao)}`).toBe(false);
+      const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+      const criticas = axe.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious');
+      expect(criticas.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+    });
+  }
+});

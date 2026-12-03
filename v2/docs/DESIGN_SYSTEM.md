@@ -1,7 +1,7 @@
 ---
 title: Design System — Cores, Tema e Tokens (Frontend)
 status: active
-last_verified: 2026-11-26
+last_verified: 2026-12-03
 owner: frontend
 related:
   - ./INDEX_DOCUMENTACAO.md
@@ -253,6 +253,17 @@ continua `#8c8c8c`. As cores de cada ferramenta (faixas do ICA, cores do Semáfo
 seguem os documentos de requisitos de cada uma; a cor do documento que falha como texto fica como
 preenchimento e o texto ganha um tom escuro. Testes: `pages/Integra/__tests__/IntegraLayout.test.tsx`,
 `ica/__tests__/componentes.test.tsx`, `deslocamento/__tests__/estilos.test.ts`, `semaforo/__tests__/corEAlerta.test.ts`.
+
+**Semáforo: o desenho V3 (02/12/2026).** Só no Semáforo (classe `.integra-semaforo`) e só no tema claro, a paleta do
+PDF de telas substitui o desenho do DFF: fundo `#f7faf8`; painel branco com borda `#dfece3`, cantos de 12 px e sem
+sombra; barra do topo `#1e7a3d` com o menu em branco (5,38:1); selos e pílulas no par do PDF de cada tom (fundo claro e
+texto escuro); cabeçalho de tabela sem caixa alta. Onde o par do desenho reprova no contraste, fica a menor correção:
+botão principal `#218743` (4,55:1; hover `#1e7a3d` e apertado `#12612f`, porque o antd clareia o hover), item ativo do
+menu e selo do perfil em `#e3f5e9` com texto `#1e7a3d` (4,74:1), borda de seleção `#29aa54` (3:1 no branco), bolinha
+vermelha `#d34340` e nenhum texto de apoio mais claro que `#6b716d`. Rádio e caixa de marcar usam `accent-color`
+`#1e7a3d`. O ICA e o Deslocamento continuam no desenho do DFF. Os tokens ficam em `VISUAL_SEMAFORO` e
+`TEMA_DO_SEMAFORO` ([`pages/Integra/visual.ts`](../frontend/src/pages/Integra/visual.ts)); os pares, em
+`pages/Integra/__tests__/IntegraLayout.test.tsx`.
 
 Número ou texto de erro em tela usa o token (`token.colorErrorText` via `theme.useToken()`, ou
 `<Text type="danger">`), nunca `#ff4d4f`/`#f5222d` à mão: esses reprovam como texto no branco.

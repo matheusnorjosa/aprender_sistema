@@ -10,9 +10,9 @@
  *
  * Desde 02/12/2026 o Semáforo segue o desenho V3 (moldura, menus por perfil e rotas da especificação de fidelidade).
  * As chaves do Semáforo continuam as das telas que já existiam, agora nas rotas novas: `lider` é a tela de
- * `indicadores` (Tela 4) e `relatorio-mensal` é a de `coordenador` e `escuta/nova` (Telas 7 e 9). Cada tela refeita
- * no desenho troca a sua linha pela matriz do V2 (p. 4), com o OK do dono: `ocorrencia` é a da Tela 8, e `ocorrencias`
- * a de "Minhas ocorrências"; na Tela 4, os documentos se contradizem, e quem vê, além da SPE, fica na P12.
+ * `indicadores` (Tela 4) e `relatorio-mensal` é a de `coordenador` (Tela 7). Cada tela refeita no desenho troca a
+ * sua linha pela matriz do V2 (p. 4), com o OK do dono: `ocorrencia` é a da Tela 8, `ocorrencias` a de "Minhas
+ * ocorrências" e `escuta` a da Tela 9; na Tela 4, os documentos se contradizem, e quem vê, além da SPE, fica na P12.
  */
 
 export type Papel = 'spe' | 'operacional' | 'pedagogica' | 'lider' | 'coordenador' | 'comercial' | 'diretoria' | 'superusuario';
@@ -59,6 +59,7 @@ export type ChaveTela =
   | 'tarefas'
   | 'pesquisa'
   | 'lider'
+  | 'escuta'
   | 'relatorio-mensal'
   | 'ocorrencia'
   | 'ocorrencias'
@@ -535,6 +536,30 @@ const LINHAS: Record<ChaveTela, Linha> = {
       superusuario: SUPER_VE,
     }),
   },
+  // Tela 9 refeita no desenho (PR J): a linha da matriz do V2 (p. 4) para a reunião de escuta e o momento reservado.
+  escuta: {
+    modulo: 'Semáforo',
+    titulo: 'Registro da reunião de escuta e do momento reservado',
+    quem: quem({
+      spe: { faz: 've', nota: 'a ata e o momento reservado' },
+      operacional: { faz: 've', nota: 'só a ata; não lê o momento reservado', decisao: 19 },
+      pedagogica: {
+        faz: 'registra',
+        nota: 'a gestora de referência registra a ata e o momento reservado; a gestora pedagógica vê só a ata; escuta só na própria carteira; o momento reservado, só a gestora de referência principal',
+        decisao: 62,
+      },
+      lider: { faz: 've', nota: 'a ata e o momento reservado', decisao: 78 },
+      coordenador: {
+        faz: 've',
+        foraDaTela: true,
+        nota: 'só a parte da ata de que participou, fora desta tela (V2 p. 4, "V (parte)"); nunca o momento reservado',
+      },
+      diretoria: DIRETORIA_FORA,
+      superusuario: { faz: 've', aberta: 'P13' },
+    }),
+    complemento:
+      'Só a gestora de referência registra. O momento reservado é lido só por ela, pela Líder do NFP e pela SPE (decisões 62 e 78).',
+  },
   'relatorio-mensal': {
     modulo: 'Semáforo',
     titulo: 'Relatório mensal e formulários',
@@ -542,7 +567,7 @@ const LINHAS: Record<ChaveTela, Linha> = {
       spe: { faz: 've' },
       pedagogica: {
         faz: 'registra',
-        nota: 'a reunião de escuta e a ata na própria carteira; lê o relatório dos coordenadores que respondem a ela; a observação de formação nasce no sistema (Tela 6), plano de 02/12',
+        nota: 'a reunião de escuta na própria carteira, com a ata e o momento reservado na Tela 9; lê o relatório dos coordenadores que respondem a ela; a observação de formação nasce no sistema (Tela 6), plano de 02/12',
       },
       coordenador: {
         faz: 'registra',

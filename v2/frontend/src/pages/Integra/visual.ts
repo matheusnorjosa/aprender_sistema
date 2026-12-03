@@ -59,6 +59,10 @@ export const VISUAL_SEMAFORO = {
   caixaBorda: '#93d5a9',
   /** Texto do cabeçalho da tabela, sem caixa alta, no fundo da página. */
   textoCabecalho: '#58605b',
+  /** Tela 9: o cartão do momento reservado, rosado (a borda é enfeite), e a linha de cada ocorrência, creme (p10 Z4 e Z6). */
+  reservadoFundo: '#fdf3f2',
+  reservadoBorda: '#f2c3c0',
+  linhaOcorrencia: '#fffbf0',
   /** Selos e pílulas (L1 a L3): fundo claro e texto escuro de cada tom. */
   tons: {
     verde: { fundo: '#e3f5e9', texto: '#1e7a3d' },
@@ -100,6 +104,9 @@ export const TEMA_DO_SEMAFORO: ThemeConfig = {
     colorLink: VISUAL_SEMAFORO.link,
   },
   components: {
+    // O contorno de foco dos botões sai do colorPrimaryBorder, que o antd clareia do principal (#7dad88, 2,56:1 no
+    // branco): com o verde do link, 5,38:1 (WCAG 1.4.11).
+    Button: { colorPrimaryBorder: VISUAL_SEMAFORO.link },
     Card: { colorBorderSecondary: VISUAL_SEMAFORO.borda },
     Table: { headerBg: VISUAL_SEMAFORO.fundo, headerColor: VISUAL_SEMAFORO.textoCabecalho },
   },

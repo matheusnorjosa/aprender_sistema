@@ -159,16 +159,21 @@ export function perfilDaRota(endereco: string): ChavePerfil {
   return perfil?.chave ?? 'spe';
 }
 
+/** V2 p. 4: quem lê a Tela 9 sem registrar (só a gestora de referência registra, pelo "Registrar" do menu). */
+const LEEM_A_ESCUTA: readonly ChavePerfil[] = ['spe', 'lider', 'pedagogica'];
+
 /**
- * O perfil continua servindo na rota: o Mapa vale para todos; fora dele, a porta, um item do menu ou a Ficha, para
- * quem abre a Ficha. Usado no "voltar" do navegador: o perfil que não serve dá lugar ao da rota (`perfilDaRota`).
+ * O perfil continua servindo na rota: o Mapa vale para todos; fora dele, a porta, um item do menu, a Ficha, para
+ * quem abre a Ficha, ou a Tela 9, para quem a lê. Usado no "voltar" do navegador: o perfil que não serve dá lugar ao
+ * da rota (`perfilDaRota`).
  */
 export function perfilServe(perfil: Perfil, caminho: string): boolean {
   return (
     caminho === '' ||
     caminho === perfil.porta ||
     itemAtivo(perfil.menu, caminho) !== null ||
-    (perfil.abreFicha && caminho.startsWith('municipio/'))
+    (perfil.abreFicha && caminho.startsWith('municipio/')) ||
+    (caminho === 'escuta/nova' && LEEM_A_ESCUTA.includes(perfil.chave))
   );
 }
 

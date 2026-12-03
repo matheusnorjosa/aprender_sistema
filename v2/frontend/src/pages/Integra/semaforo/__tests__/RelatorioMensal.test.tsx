@@ -1,17 +1,19 @@
 /**
- * Semáforo — Relatório mensal e formulários (ocorrência, reunião de escuta com o momento reservado) e a
- * observação de formação, que nasce no sistema (decisão 94 revista em 02/12, Tela 6). O que é registrado entra no estado da sessão e muda a cor
- * sugerida na hora. DADOS SIMULADOS.
+ * Semáforo — Relatório mensal e formulários (ocorrência e, para a gestora de referência, a marcação da reunião de
+ * escuta) e a observação de formação, que nasce no sistema (decisão 94 revista em 02/12, Tela 6). A ata da reunião e o
+ * momento reservado são da Tela 9. O que é registrado entra no estado da sessão e muda a cor sugerida na hora.
+ * DADOS SIMULADOS.
  */
 import { MemoryRouter } from 'react-router';
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { QUEM_VE } from '../../quemVe';
 import { VISUAL_SEMAFORO } from '../../visual';
+import { PerfilContext, perfilPorChave, type ChavePerfil } from '../navegacao';
 import RelatorioMensal from '../RelatorioMensal';
-import { SemaforoDemoProvider, useSemaforoDemo } from '../SemaforoDemoContext';
+import { SemaforoDemoProvider, useSemaforoDemo, type ValorSemaforoDemo } from '../SemaforoDemoContext';
 import { avaliarMunicipio, doSistema, gerarDadosSemaforo, periodoDoCiclo } from '../dados';
 import { coordenadoresDaPedagogica, datasDasObservacoes, observacoesIniciais } from '../pedagogica';
 import { renderTelaSemaforo } from './telaSemaforo';
@@ -32,14 +34,28 @@ const NOME = `${VERDE.nome}-${VERDE.uf}`;
 const COORDENADOR = DADOS.coordenadores.find((c) => c.id === VERDE.coordenador)!.nome;
 const SEM_COORDENADOR = DADOS.municipios.find((m) => m.coordenador === null)!;
 
-function renderizar(): void {
+/**
+ * Sem perfil, o padrão do "Ver como" (a SPE); `demo` dá o estado da demonstração, para registrar por fora da tela. Com
+ * `rota`, a tela abre na porta desse endereço (ex.: a do Relacionamento).
+ */
+function renderizar(perfil?: ChavePerfil, rota?: string): { demo: () => ValorSemaforoDemo } {
+  let demo: ValorSemaforoDemo | undefined;
+  function Espiao(): null {
+    demo = useSemaforoDemo();
+    return null;
+  }
+  const tela = (
+    <SemaforoDemoProvider>
+      <Espiao />
+      <RelatorioMensal />
+    </SemaforoDemoProvider>
+  );
   render(
-    <MemoryRouter>
-      <SemaforoDemoProvider>
-        <RelatorioMensal />
-      </SemaforoDemoProvider>
+    <MemoryRouter initialEntries={rota ? [rota] : undefined}>
+      {perfil ? <PerfilContext.Provider value={{ perfil: perfilPorChave(perfil), escolher: () => undefined }}>{tela}</PerfilContext.Provider> : tela}
     </MemoryRouter>,
   );
+  return { demo: () => demo! };
 }
 
 const secao = (nome: string): HTMLElement => screen.getByRole('region', { name: nome });
@@ -53,12 +69,6 @@ async function informarHora(user: UserEvent, form: HTMLElement, hora = '10:00', 
   const campo = within(form).getByLabelText(rotulo);
   await user.clear(campo);
   await user.type(campo, hora);
-}
-
-/** Escolhe o perfil no "Ver como" e abre a porta dele, no mesmo estado da sessão. */
-async function verComo(user: UserEvent, perfil: string): Promise<void> {
-  await user.selectOptions(screen.getByLabelText('Ver como'), perfil);
-  await user.click(screen.getByRole('button', { name: 'Abrir' }));
 }
 
 /** V2 p. 4: nada da cor do município na tela (a lista, a cor sugerida e a em vigor, o "antes → agora", o alerta). */
@@ -91,16 +101,11 @@ describe('Semáforo — Relatório mensal e formulários', { timeout: 20000 }, (
     vi.restoreAllMocks();
   });
 
-  test('título, quem vê na versão real, o aviso do momento reservado e o link para a ficha', async () => {
+  test('título, quem vê na versão real e o link para a ficha', async () => {
     const user = userEvent.setup();
     renderizar();
     expect(await screen.findByRole('heading', { level: 2, name: 'Relatório mensal e formulários' })).toBeInTheDocument();
     expect(screen.getByText(QUEM_VE['relatorio-mensal'].aviso)).toBeInTheDocument();
-    // Decisão 78: o momento reservado é lido só pela gestora de referência principal, pela Líder do NFP e pela SPE.
-    const reservado = screen.getByText(/o momento reservado é confidencial/);
-    expect(reservado).toHaveTextContent(
-      /só a gestora de referência principal do município, a Líder do NFP e a SPE leem o que for registrado aqui; ninguém mais/,
-    );
     await escolher(user, VERDE.id);
     const coordenador = DADOS.coordenadores.find((c) => c.id === VERDE.coordenador)!.nome;
     // Decisão 46: o coordenador é do projeto.
@@ -112,7 +117,7 @@ describe('Semáforo — Relatório mensal e formulários', { timeout: 20000 }, (
   });
 
   test('a abertura diz o que vai para a ficha e o que apaga a demonstração', async () => {
-    renderizar();
+    renderizar('gestora_referencia');
     const abertura = await screen.findByText(/Os formulários que alimentam o Semáforo/);
     expect(abertura).toHaveTextContent(/a cor sugerida do município é recalculada, e o registro aparece na ficha do município/);
     // A decisão 94 caiu (plano de 02/12, pergunta 3): a observação nasce no sistema, e a tela não fala mais da DFF.
@@ -124,9 +129,9 @@ describe('Semáforo — Relatório mensal e formulários', { timeout: 20000 }, (
 
   test('cada formulário diz para qual município vai registrar, ou leva ao campo do município', async () => {
     const user = userEvent.setup();
-    renderizar();
-    // São 4 formulários; as devolutivas recebidas só são lidas.
-    const formularios = ['Relatório mensal do coordenador', 'Nova ocorrência', 'Marcar a reunião de escuta', 'Ata da reunião de escuta'];
+    renderizar('gestora_referencia');
+    // São 3 formulários; as devolutivas recebidas só são lidas, e a ata da reunião é da Tela 9.
+    const formularios = ['Relatório mensal do coordenador', 'Nova ocorrência', 'Marcar a reunião de escuta'];
     await screen.findByRole('region', { name: formularios[0] });
     for (const nome of formularios) {
       expect(within(secao(nome)).getByRole('link', { name: 'Escolha o município no topo da página' })).toHaveAttribute(
@@ -134,7 +139,7 @@ describe('Semáforo — Relatório mensal e formulários', { timeout: 20000 }, (
         '#relatorio-municipio',
       );
     }
-    await user.click(within(secao('Ata da reunião de escuta')).getByRole('link', { name: 'Escolha o município no topo da página' }));
+    await user.click(within(secao('Marcar a reunião de escuta')).getByRole('link', { name: 'Escolha o município no topo da página' }));
     expect(screen.getByLabelText('Município')).toHaveFocus();
 
     await escolher(user, VERDE.id);
@@ -165,7 +170,7 @@ describe('Semáforo — Relatório mensal e formulários', { timeout: 20000 }, (
   });
 
   test('as datas da ocorrência e da reunião ficam no ciclo atual (o ciclo publicado não muda)', async () => {
-    renderizar();
+    renderizar('gestora_referencia');
     const campo = within(await screen.findByRole('region', { name: 'Nova ocorrência' })).getByLabelText('Data');
     expect(campo).toHaveAttribute('min', '2026-11-01');
     expect(campo).toHaveAttribute('max', '2026-12-07');
@@ -304,40 +309,34 @@ describe('Semáforo — Relatório mensal e formulários', { timeout: 20000 }, (
     expect(screen.queryByLabelText('Coordenador')).not.toBeInTheDocument();
   });
 
-  test('a porta da reunião de escuta (Tela 9): "Reunião de escuta", com marcar a reunião e a ata abaixo dele', async () => {
-    renderTelaSemaforo('/integra/semaforo/escuta/nova');
-    expect(await screen.findByRole('heading', { level: 2, name: 'Reunião de escuta' })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Relatório mensal e formulários' })).not.toBeInTheDocument();
-    for (const nome of ['Marcar a reunião de escuta', 'Ata da reunião de escuta']) {
-      expect(screen.getByRole('heading', { level: 3, name: nome })).toBeInTheDocument();
-    }
-    for (const nome of ['Relatório mensal do coordenador', 'Nova ocorrência', 'Devolutivas recebidas']) {
-      expect(screen.queryByRole('region', { name: nome })).not.toBeInTheDocument();
-    }
-    // A abertura fala só dos formulários desta porta.
-    expect(screen.getByText(/^O que você registrar entra na demonstração/)).not.toHaveTextContent(/relatório|ocorrência|DFF/);
-    expect(document.body).not.toHaveTextContent(/por link, sem conta|fora da Integra/);
-  });
-
-  test('V3 p. 10 (Z6) e V2 p. 4: a queixa do momento reservado não chega ao coordenador nem ao Relacionamento pela lista da sessão', async () => {
+  test('V3 p. 10 (Z6) e V2 p. 4: a queixa do momento reservado (Tela 9) não chega ao coordenador', async () => {
     const user = userEvent.setup();
-    const sobral = DADOS.municipios.find((m) => m.nome === 'Sobral')!;
-    renderTelaSemaforo('/integra/semaforo/escuta/nova');
-    await escolher(user, sobral.id);
-    const form = secao('Ata da reunião de escuta');
-    const reuniao = within(form).getByLabelText('Reunião');
-    await user.selectOptions(reuniao, within(reuniao).getByRole('option', { name: /^27\/11\/2026/ }));
-    await user.type(within(form).getByLabelText('O que ficou combinado'), 'Agenda combinada.');
-    const reservado = within(form).getByRole('group', { name: 'Momento reservado' });
-    await user.selectOptions(within(reservado).getByLabelText(/Queixa no momento reservado/), 'reclamacao');
-    await informarHora(user, reservado, '15:20', 'Hora deste registro');
-    await user.click(within(form).getByRole('button', { name: 'Registrar a ata' }));
-    expect(screen.getByRole('list', { name: 'Registrado nesta sessão' })).toHaveTextContent(/com queixa no momento reservado/);
-
-    await verComo(user, 'Coordenador pedagógico');
-    // Cada porta começa do zero: o município escolhido na outra porta não vem junto.
-    expect(await screen.findByLabelText('Município')).toHaveValue('');
-    expect(screen.queryByText(/queixa no momento reservado/i)).not.toBeInTheDocument();
+    const { demo } = renderizar('coordenador', '/integra/semaforo/coordenador');
+    await screen.findByLabelText('Município');
+    // A gestora registra hoje, na Tela 9, o momento reservado de um município do coordenador (o primeiro que aceita
+    // uma reunião nova hoje, sem outra a menos de 30 dias).
+    let municipio: number | undefined;
+    act(() => {
+      for (const m of municipiosDe(coordenadorDaPorta().id)) {
+        const r = demo().registrarMomentoReservado({
+          municipio: m.id,
+          reuniao: null,
+          data: '2026-12-07',
+          hora: '15:20',
+          percepcoes: 'Queixa sobre o coordenador.',
+          ocorrencias: [{ descricao: 'Coordenador faltou a duas formações', tipo: 'reclamacao' }],
+        });
+        if (r.ok) {
+          municipio = m.id;
+          break;
+        }
+      }
+    });
+    expect(municipio).toBeDefined();
+    expect(demo().dados.ocorrencias.some((o) => o.municipio === municipio && o.origem === 'momento_reservado')).toBe(true);
+    await escolher(user, municipio!);
+    // O aviso da porta fala do momento reservado ("sem o momento reservado"); o que não pode aparecer é a queixa.
+    expect(screen.queryByText(/Queixa sobre o coordenador|faltou a duas formações|queixa no momento reservado/i)).not.toBeInTheDocument();
     expect(screen.getByText('Nada registrado ainda.')).toBeInTheDocument();
   });
 
@@ -536,7 +535,7 @@ describe('Semáforo — Relatório mensal e formulários', { timeout: 20000 }, (
   test('rodada 5: a periodicidade da reunião marcada vem da cor em vigor, como nos dados simulados', async () => {
     const user = userEvent.setup();
     const horizonte = DADOS.municipios.find((m) => m.nome === 'Horizonte' && m.uf === 'CE')!;
-    renderizar();
+    renderizar('gestora_referencia');
     const marcar = await screen.findByRole('region', { name: 'Marcar a reunião de escuta' });
     expect(within(marcar).queryByRole('combobox', { name: 'Periodicidade' })).not.toBeInTheDocument();
     await escolher(user, VERDE.id);
@@ -548,9 +547,9 @@ describe('Semáforo — Relatório mensal e formulários', { timeout: 20000 }, (
     expect(within(marcar).getByRole('alert')).toHaveTextContent('Já há uma reunião de escuta em 04/12/2026, a menos de 30 dias desta data.');
   });
 
-  test('decisão 48: a reunião é marcada antes; a ata só depois do dia da reunião', async () => {
+  test('decisão 48: a gestora marca a reunião antes; a ata é registrada na Tela 9', async () => {
     const user = userEvent.setup();
-    renderizar();
+    renderizar('gestora_referencia');
     await escolher(user, VERDE.id);
     const marcar = secao('Marcar a reunião de escuta');
     const data = within(marcar).getByLabelText('Data da reunião');
@@ -558,78 +557,26 @@ describe('Semáforo — Relatório mensal e formulários', { timeout: 20000 }, (
     await user.type(data, '2026-12-15');
     await user.click(within(marcar).getByRole('button', { name: 'Marcar a reunião' }));
     expect(within(marcar).getByRole('status')).toHaveTextContent(`Reunião de escuta marcada para 15/12/2026 (${NOME}). A ata vai até 5 dias úteis depois.`);
-
-    const ata = secao('Ata da reunião de escuta');
-    const reuniao = within(ata).getByLabelText('Reunião');
-    await user.selectOptions(reuniao, within(reuniao).getByRole('option', { name: '15/12/2026 · agendada' }));
-    await user.type(within(ata).getByLabelText('O que ficou combinado'), 'Agenda combinada.');
-    await user.click(within(ata).getByRole('button', { name: 'Registrar a ata' }));
-    expect(within(ata).getByRole('alert')).toHaveTextContent('A ata só pode ser registrada no dia da reunião ou depois (15/12/2026).');
-  });
-
-  test('decisão 48: a reunião sem ata passado o prazo aparece como ata atrasada', async () => {
-    const user = userEvent.setup();
-    const sobral = DADOS.municipios.find((m) => m.nome === 'Sobral')!;
-    renderizar();
-    await escolher(user, sobral.id);
-    const reuniao = within(secao('Ata da reunião de escuta')).getByLabelText('Reunião');
-    expect(within(reuniao).getByRole('option', { name: '27/11/2026 · ata atrasada (o prazo era 04/12/2026)' })).toBeInTheDocument();
-  });
-
-  test('decisões 48 e 50 (rodada 3): a queixa do momento reservado conta o tempo de resposta do registro da ata, não da reunião às 09:00', async () => {
-    const user = userEvent.setup();
-    const sobral = DADOS.municipios.find((m) => m.nome === 'Sobral')!;
-    renderizar();
-    await escolher(user, sobral.id);
-    const form = secao('Ata da reunião de escuta');
-    const reuniao = within(form).getByLabelText('Reunião');
-    await user.selectOptions(reuniao, within(reuniao).getByRole('option', { name: /^27\/11\/2026/ }));
-    await user.type(within(form).getByLabelText('O que ficou combinado'), 'Agenda combinada.');
-    const reservado = within(form).getByRole('group', { name: 'Momento reservado' });
-    // Sem queixa, a hora não aparece; com queixa, ela é pedida e começa vazia.
-    expect(within(reservado).queryByLabelText('Hora deste registro')).not.toBeInTheDocument();
-    await user.selectOptions(within(reservado).getByLabelText(/Queixa no momento reservado/), 'leve');
-    expect(within(reservado).getByLabelText('Hora deste registro')).toHaveValue('');
-    await user.click(within(form).getByRole('button', { name: 'Registrar a ata' }));
-    expect(within(form).getByRole('alert')).toHaveTextContent('Informe a hora deste registro (horas e minutos).');
-    // A ata não entrou sem a hora da queixa: a reunião continua entre as que estão sem ata.
-    expect(within(reuniao).getByRole('option', { name: /^27\/11\/2026/ })).toBeInTheDocument();
-
-    await informarHora(user, reservado, '15:20', 'Hora deste registro');
-    await user.click(within(form).getByRole('button', { name: 'Registrar a ata' }));
-    expect(within(form).getByRole('status')).toHaveTextContent('Ata da reunião de 27/11/2026 registrada para Sobral-CE');
-    // A queixa chega hoje, às 15:20: é daí que conta o tempo de resposta.
-    const pendentes = within(secao('Nova ocorrência')).getByRole('list', { name: 'Ocorrências sem resposta de Sobral-CE' });
-    expect(pendentes).toHaveTextContent('07/12/2026 às 15:20 · Leve');
-    expect(pendentes).not.toHaveTextContent('27/11/2026 às 09:00');
-  });
-
-  test('ata com reclamação no momento reservado: vermelho imediato, e o alerta leva só a cor, sem o que foi dito (rodada 3)', async () => {
-    const user = userEvent.setup();
-    renderizar();
-    await escolher(user, VERDE.id);
-    // Marca para hoje e registra a ata no mesmo dia.
-    await user.click(within(secao('Marcar a reunião de escuta')).getByRole('button', { name: 'Marcar a reunião' }));
-    const form = secao('Ata da reunião de escuta');
-    const reuniao = within(form).getByLabelText('Reunião');
-    await user.selectOptions(reuniao, within(reuniao).getByRole('option', { name: /^07\/12\/2026/ }));
-    await user.type(within(form).getByLabelText('O que ficou combinado'), 'Agenda de 2027 combinada.');
-    const reservado = within(form).getByRole('group', { name: 'Momento reservado' });
-    await user.selectOptions(within(reservado).getByLabelText(/Queixa no momento reservado/), 'reclamacao');
-    await informarHora(user, reservado, '16:10', 'Hora deste registro');
-    await user.click(within(form).getByRole('button', { name: 'Registrar a ata' }));
-
-    const resultado = within(form).getByRole('status');
-    expect(resultado).toHaveTextContent(`Ata da reunião de 07/12/2026 registrada para ${NOME}`);
-    expect(resultado).toHaveTextContent('Antes: Verde → Agora: Vermelho');
-    // Rodada 3: a Gestão Operacional nunca esteve entre os destinatários; o que fica de fora é o conteúdo da queixa.
-    expect(resultado).not.toHaveTextContent(/Gestão Operacional não recebe este alerta/);
-    // Decisão 78: só a gestora de referência principal, a Líder do NFP e a SPE leem a queixa.
-    expect(resultado).toHaveTextContent(
-      'O alerta diz só a cor: o que foi dito no momento reservado não vai junto; a queixa só é lida pela gestora de referência principal, pela Líder do NFP e pela SPE.',
+    expect(within(marcar).getByRole('link', { name: `Registrar a ata da reunião de ${NOME}` })).toHaveAttribute(
+      'href',
+      `/integra/semaforo/escuta/nova?municipio=${VERDE.id}`,
     );
-    // A reunião e a queixa entram no estado da sessão (a ficha lê de lá); a tela lista o que foi feito.
-    expect(screen.getByRole('list', { name: 'Registrado nesta sessão' })).toHaveTextContent(/Ata da reunião de escuta/);
+    expect(screen.queryByRole('region', { name: 'Ata da reunião de escuta' })).not.toBeInTheDocument();
+  });
+
+  test('p10 Z6 e V2 p. 4: o coordenador não vê a reunião de escuta, a ata nem o momento reservado', async () => {
+    const user = userEvent.setup();
+    renderizar('coordenador');
+    await screen.findByRole('heading', { level: 2, name: 'Relatório mensal e formulários' });
+    await escolher(user, VERDE.id);
+    expect(screen.queryByRole('region', { name: 'Marcar a reunião de escuta' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Ata da reunião de escuta' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Queixa no momento reservado/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Momento reservado' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/só a reunião de escuta pode ser marcada/)).not.toBeInTheDocument();
+    // As ocorrências da reunião de escuta e do momento reservado entram pela Tela 9, com a descrição.
+    const origem = within(secao('Nova ocorrência')).getByLabelText('Por onde chegou');
+    expect(within(origem).getAllByRole('option').map((o) => o.getAttribute('value'))).toEqual(['fluxo_unico']);
   });
 
   test('decisão 50 (rodada 3): a hora do registro começa vazia, como a da resposta; sem ela, o registro é recusado', async () => {
@@ -824,23 +771,6 @@ describe('Semáforo — Relatório mensal e formulários', { timeout: 20000 }, (
     await escolher(user, VERDE.id);
     const itens = within(secao('Devolutivas recebidas')).getAllByRole('listitem');
     expect(itens.some((i) => i.textContent?.startsWith('Observação de formação · 07/12'))).toBe(true);
-  });
-
-  test('a lista do que foi registrado continua depois de ir à ficha e voltar (fica no estado da sessão)', async () => {
-    const user = userEvent.setup();
-    // A gestora de referência (Registrar): o coordenador e o Relacionamento não abrem a Ficha (D5).
-    renderTelaSemaforo('/integra/semaforo/escuta/nova');
-    await escolher(user, VERDE.id);
-    await user.click(within(secao('Marcar a reunião de escuta')).getByRole('button', { name: 'Marcar a reunião' }));
-
-    await user.click(screen.getByRole('link', { name: `Abrir a ficha de ${NOME}` }));
-    await screen.findByRole('heading', { level: 1, name: 'Ficha do município' });
-    await user.click(screen.getAllByRole('link', { name: 'Voltar ao registro da reunião de escuta' })[0]!);
-
-    const lista = await screen.findByRole('list', { name: 'Registrado nesta sessão' });
-    expect(lista).toHaveTextContent(/Reunião de escuta semestral marcada/);
-    // Decisão 94: a observação de formação não é registrada nesta tela.
-    expect(lista).not.toHaveTextContent(/Observação de formação/);
   });
 
   test('decisões 81 e 82: o relatório vem pré-preenchido com as formações do sistema; as visitas vêm da Logística e do FRV, só leitura', async () => {

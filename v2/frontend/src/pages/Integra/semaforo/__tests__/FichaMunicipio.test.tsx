@@ -113,7 +113,7 @@ describe('Ficha do município — Z1, quem é o município (T2-02 a T2-04, N11)'
   });
 
   test.each([
-    ['gestora_referencia', ['Ocorrências', 'Escutas', '🔒 Momento reservado · restrito', 'Observações', 'Pesquisas', 'Histórico']],
+    ['gestora_referencia', ['Ocorrências', 'Escutas', 'Momento reservado · restrito', 'Observações', 'Pesquisas', 'Histórico']],
     ['pedagogica', ['Ocorrências', 'Escutas', 'Observações', 'Pesquisas', 'Histórico']],
   ] as const)('N11: na impressão, a Ficha leva todas as abas que o perfil vê, sem a fileira de abas (%s)', (perfil, titulos) => {
     renderComPerfil(perfil);
@@ -121,7 +121,8 @@ describe('Ficha do município — Z1, quem é o município (T2-02 a T2-04, N11)'
       window.dispatchEvent(new Event('beforeprint'));
     });
     expect(screen.queryByRole('tablist')).toBeNull();
-    const h3 = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+    // O cadeado é um ícone (`LockOutlined`), fora do texto.
+    const h3 = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent?.trim());
     expect(h3.filter((t) => !['Cores publicadas', 'Tarefas'].includes(t ?? ''))).toEqual(titulos);
     expect(screen.getByRole('table', { name: 'Reuniões de escuta' })).toBeInTheDocument();
     expect(screen.getByRole('table', { name: 'Respostas à pesquisa' })).toBeInTheDocument();
@@ -396,14 +397,15 @@ describe('Ficha do município — Z3, os 5 indicadores do ciclo (T2-06)', { time
 });
 
 describe('Ficha do município — Z4, histórico em 6 abas (T2-07 a T2-09, N13)', { timeout: 20000 }, () => {
-  const ABAS = ['Ocorrências', 'Escutas', '🔒 Momento reservado · restrito', 'Observações', 'Pesquisas', 'Histórico'];
+  const ABAS = ['Ocorrências', 'Escutas', 'Momento reservado · restrito', 'Observações', 'Pesquisas', 'Histórico'];
 
   test('as 6 abas na ordem do desenho, com o cadeado no momento reservado; Ocorrências aberta', async () => {
     await abrir(HORIZONTE);
     const abas = within(screen.getByRole('tablist', { name: 'Histórico do município' })).getAllByRole('tab');
-    expect(abas.map((a) => a.textContent)).toEqual(ABAS);
+    expect(abas.map((a) => a.textContent?.trim())).toEqual(ABAS);
     expect(abas[0]).toHaveAttribute('aria-selected', 'true');
-    expect(within(abas[2]!).getByText('🔒')).toHaveAttribute('aria-hidden', 'true');
+    // O cadeado de traço do desenho (`AbaConfidencial`), fora do nome lido.
+    expect(abas[2]!.querySelector('.anticon-lock')).toHaveAttribute('aria-hidden', 'true');
   });
 
   test('L9: a aba ativa em verde; as outras no cinza do desenho, não em preto', async () => {
@@ -419,8 +421,8 @@ describe('Ficha do município — Z4, histórico em 6 abas (T2-07 a T2-09, N13)'
     ['pedagogica', false],
   ] as const)('a aba do momento reservado só existe para quem lê o momento reservado: %s → %s', (perfil, ve) => {
     renderComPerfil(perfil, ID_HORIZONTE, '?aba=reservado');
-    const nomes = within(screen.getByRole('tablist')).getAllByRole('tab').map((a) => a.textContent);
-    expect(nomes.includes('🔒 Momento reservado · restrito')).toBe(ve);
+    const nomes = within(screen.getByRole('tablist')).getAllByRole('tab').map((a) => a.textContent?.trim());
+    expect(nomes.includes('Momento reservado · restrito')).toBe(ve);
     // Pedido pelo endereço sem permissão, abre Ocorrências.
     expect(screen.getByRole('tab', { selected: true })).toHaveTextContent(ve ? 'Momento reservado' : 'Ocorrências');
   });
@@ -509,7 +511,7 @@ describe('Ficha do município — Z4, histórico em 6 abas (T2-07 a T2-09, N13)'
   test('a ocorrência do momento reservado entra na lista sem o texto, e na aba dele', async () => {
     const user = userEvent.setup();
     await abrir(HORIZONTE, COM_RESERVADA);
-    expect(linhas('Ocorrências')[0]).toBe('04/12Momento reservadoleve🔒 confidencialaberta—');
+    expect(linhas('Ocorrências')[0]).toBe('04/12Momento reservadoleve confidencialaberta—');
     await user.click(screen.getByRole('tab', { name: 'Momento reservado · restrito' }));
     expect(screen.getByText(/visível só para a gestora de referência, a SPE e a Líder do NFP/)).toBeInTheDocument();
     expect(linhas('Ocorrências do momento reservado')).toEqual(['04/12leveaberta—']);
@@ -729,9 +731,6 @@ describe('Ficha do município — o resto da tela', { timeout: 20000 }, () => {
 describe('Ficha do município: voltar para a tela de origem', { timeout: 20000 }, () => {
   const GESTORA = DADOS.municipios.find((m) => m.id === ID_HORIZONTE)!.gestora_referencia;
   type Usuario = ReturnType<typeof userEvent.setup>;
-  /** O que mostra o link para a Ficha na tela de origem, quando ele não aparece de cara. */
-  const escolherMunicipio = async (user: Usuario): Promise<void> =>
-    user.selectOptions(await screen.findByLabelText('Município'), String(ID_HORIZONTE));
   const verOsVermelhos = async (user: Usuario): Promise<void> =>
     user.click(await screen.findByRole('button', { name: /^ver (os \d+ municípios|o município) em vermelho$/ }));
   const ORIGENS: readonly [string, string, ((user: Usuario) => Promise<void>) | null][] = [
@@ -740,7 +739,7 @@ describe('Ficha do município: voltar para a tela de origem', { timeout: 20000 }
     // Tela 4: os nomes ficam na lista dos vermelhos ("ver os N"), no agrupamento por município e nas tabelas.
     [`${R}/indicadores`, 'Voltar aos indicadores para a SPE', verOsVermelhos],
     // O Mapa não leva à Ficha; o coordenador, o Relacionamento e o articulador não a abrem (D5): o Registrar da gestora, sim.
-    [`${R}/escuta/nova`, 'Voltar ao registro da reunião de escuta', escolherMunicipio],
+    [`${R}/escuta/nova?municipio=${ID_HORIZONTE}`, 'Voltar ao registro da reunião de escuta', null],
     // Tela 11: a SPE volta à aba de onde abriu a Ficha, e não ao Comitê.
     [`${R}/administracao/cadastro`, 'Voltar ao cadastro único', null],
     [`${R}/administracao/auditoria`, 'Voltar à auditoria', null],

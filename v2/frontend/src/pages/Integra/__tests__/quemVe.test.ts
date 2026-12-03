@@ -11,6 +11,7 @@ const TELAS_SEMAFORO: ChaveTela[] = [
   'tarefas',
   'pesquisa',
   'lider',
+  'escuta',
   'relatorio-mensal',
   'ocorrencia',
   'ocorrencias',
@@ -118,6 +119,24 @@ describe('quem vê cada tela na versão real', () => {
     expect(quem.pedagogica).toMatchObject({ foraDaTela: true });
     expect(quem.pedagogica.nota).toMatch(/as que registrou, na zona 5 da Tela 8/);
     expect(aviso.split('.')[0]).toBe('Na versão real, quem vê esta tela: Relacionamento e superusuários');
+  });
+
+  test('Tela 9 (V2 p. 4): só a gestora de referência registra; a Gerente Operacional não lê o momento reservado', () => {
+    const { quem, aviso } = QUEM_VE.escuta;
+    expect(quem.pedagogica.faz).toBe('registra');
+    for (const p of ['spe', 'operacional', 'lider'] as const) expect(quem[p].faz, p).toBe('ve');
+    expect(quem.operacional).toMatchObject({ nota: 'só a ata; não lê o momento reservado', decisao: 19 });
+    // V2 p. 4, "V (parte)": o coordenador vê a parte da ata de que participou, fora desta tela.
+    expect(quem.coordenador).toMatchObject({ faz: 've', foraDaTela: true });
+    expect(quem.coordenador.nota).toMatch(/só a parte da ata de que participou.*nunca o momento reservado/);
+    // Decisão 62: a escuta só na própria carteira; o momento reservado, só a gestora de referência principal.
+    expect(quem.pedagogica).toMatchObject({ faz: 'registra', decisao: 62 });
+    expect(quem.pedagogica.nota).toMatch(/escuta só na própria carteira; o momento reservado, só a gestora de referência principal/);
+    expect(quem.superusuario).toMatchObject({ faz: 've', aberta: 'P13' });
+    expect(aviso.split('.')[0]).toBe(
+      'Na versão real, quem vê esta tela: SPE, Gerente Operacional, Gerentes Pedagógicas, Líder do NFP e superusuários',
+    );
+    expect(aviso).toMatch(/\(decisões 62 e 78\)\.$/);
   });
 
   test('o que ainda está em aberto aparece no aviso como "em aberto"', () => {

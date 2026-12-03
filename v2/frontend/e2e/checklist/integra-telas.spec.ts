@@ -30,6 +30,8 @@ const COORDENADORA_MAIS_CARREGADA = '101';
 const COORDENADORA_SEM_MUNICIPIOS = '117';
 /** `HISTORIAS_SEMAFORO.vermelho_prazo_hoje`: a ficha com mais linhas. O id é conferido em `semaforo/__tests__/dados.test.ts`. */
 const MUNICIPIO_VERMELHO = '5';
+/** Candeias-BA: reunião de escuta em 27/11, com a ata registrada (a Tela 9 abre essa reunião, só para leitura). */
+const MUNICIPIO_REUNIAO_RECENTE = '34';
 
 interface TelaIntegra {
   path: string;
@@ -39,6 +41,8 @@ interface TelaIntegra {
   preparar?: (page: Page) => Promise<void>;
   /** Larguras a mais, onde a tela já rolou na horizontal. */
   larguras?: readonly number[];
+  /** O estado que o `preparar` monta, no nome do teste: o mesmo `path` pode ser medido em mais de um estado. */
+  estado?: string;
 }
 
 /**
@@ -134,6 +138,62 @@ async function conferirColunasDeMinhasOcorrencias(page: Page): Promise<void> {
   expect(colunas.filter((c) => c.largura < 64), 'colunas com menos de 64 px').toEqual([]);
 }
 
+/** Tela 9: a linha nova de ocorrência aberta, com descrição, tipo e "Adicionar" lado a lado (o estado mais largo). */
+async function abrirOcorrenciaNova(page: Page): Promise<void> {
+  const main = page.locator('main#main');
+  await main.getByRole('button', { name: '+ Adicionar ocorrência' }).click();
+  await expect(main.getByLabel('Descrição')).toBeVisible();
+}
+
+/** Tela 9: a aba do momento reservado (D12), com a linha nova de ocorrência aberta. */
+async function abrirMomentoReservado(page: Page): Promise<void> {
+  const main = page.locator('main#main');
+  await main.getByRole('tab', { name: 'Momento reservado · confidencial' }).click();
+  await abrirOcorrenciaNova(page);
+}
+
+/** Tela 9: o momento reservado registrado com um link longo nas percepções (o texto quebra dentro do cartão). */
+async function registrarReservadoComLink(page: Page): Promise<void> {
+  const main = page.locator('main#main');
+  await main.getByRole('tab', { name: 'Momento reservado · confidencial' }).click();
+  await main
+    .getByLabel('Percepções do articulador (confidencial)')
+    .fill('Ela mandou as fotos: https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789');
+  await main.getByRole('button', { name: 'Registrar momento reservado' }).click();
+  await expect(main.getByText(/^Registrado em /)).toBeVisible();
+}
+
+/** Tela 9: a ata registrada, com as Z3 a Z5 só para leitura. */
+async function registrarAta(page: Page): Promise<void> {
+  const main = page.locator('main#main');
+  await main.getByLabel('Ata', { exact: true }).fill('Agenda revista com o município.\nEncaminhamentos combinados.');
+  await main.getByRole('button', { name: 'Registrar ata' }).click();
+  await expect(main.getByText(/^Ata da reunião de .* registrada em /)).toBeVisible();
+}
+
+/**
+ * Tela 9 lida pela Líder do NFP (V2 p. 4: lê as duas partes, sem registrar), na aba do momento reservado. Nenhum link
+ * leva a Líder até aqui ainda (a aba da Ficha chega com o PR G): o "voltar" do navegador, depois do "Ver como", faz
+ * o papel dele.
+ */
+async function verComoLider(page: Page): Promise<void> {
+  const main = page.locator('main#main');
+  await page.getByLabel('Ver como').selectOption('lider');
+  await page.getByRole('button', { name: 'Abrir' }).click();
+  await expect(main.getByRole('heading', { level: 1, name: 'Semáforo · visão geral da rede' })).toBeVisible();
+  await page.goBack();
+  await expect(main.getByText(/aqui você só vê/)).toBeVisible();
+  await main.getByRole('tab', { name: 'Momento reservado · confidencial' }).click();
+  await expect(main.getByRole('region', { name: 'Registro do momento reservado' })).toBeVisible();
+}
+
+/** Tela 9: "Registrar ata" com a ata vazia, com a lista de erros e os campos marcados. */
+async function ataComErro(page: Page): Promise<void> {
+  const main = page.locator('main#main');
+  await main.getByRole('button', { name: 'Registrar ata' }).click();
+  await expect(main.getByRole('alert')).toContainText('Escreva a ata');
+}
+
 const TELAS: readonly TelaIntegra[] = [
   { path: '/integra/ica', marco: 'Painel do ICA' },
   { path: `/integra/ica/coordenador/${COORDENADORA_MAIS_CARREGADA}`, marco: 'Ficha do coordenador' },
@@ -170,7 +230,41 @@ const TELAS: readonly TelaIntegra[] = [
   { path: '/integra/semaforo/coordenador/devolutiva/1', marco: 'Ler devolutiva' },
   { path: '/integra/semaforo/ocorrencia/nova', marco: 'Registro de ocorrência', preparar: montarOcorrencia },
   { path: '/integra/semaforo/ocorrencias', marco: 'Minhas ocorrências', preparar: conferirColunasDeMinhasOcorrencias },
-  { path: '/integra/semaforo/escuta/nova', marco: 'Registro da reunião de escuta e do momento reservado' },
+  { path: '/integra/semaforo/escuta/nova', marco: 'Registro da reunião de escuta e do momento reservado', preparar: abrirOcorrenciaNova },
+  {
+    path: `/integra/semaforo/escuta/nova?municipio=${MUNICIPIO_VERMELHO}`,
+    marco: 'Registro da reunião de escuta e do momento reservado',
+    preparar: abrirMomentoReservado,
+  },
+  {
+    path: `/integra/semaforo/escuta/nova?municipio=${MUNICIPIO_VERMELHO}`,
+    marco: 'Registro da reunião de escuta e do momento reservado',
+    preparar: registrarReservadoComLink,
+    estado: 'momento reservado registrado com um link longo',
+  },
+  {
+    path: `/integra/semaforo/escuta/nova?municipio=${MUNICIPIO_VERMELHO}`,
+    marco: 'Registro da reunião de escuta e do momento reservado',
+    preparar: registrarAta,
+    estado: 'ata registrada, só para leitura',
+  },
+  {
+    path: `/integra/semaforo/escuta/nova?municipio=${MUNICIPIO_VERMELHO}`,
+    marco: 'Registro da reunião de escuta e do momento reservado',
+    preparar: ataComErro,
+    estado: 'erro do "Registrar ata"',
+  },
+  {
+    path: `/integra/semaforo/escuta/nova?municipio=${MUNICIPIO_VERMELHO}`,
+    marco: 'Registro da reunião de escuta e do momento reservado',
+    preparar: verComoLider,
+    estado: 'Ver como Líder do NFP, só para leitura',
+  },
+  {
+    path: `/integra/semaforo/escuta/nova?municipio=${MUNICIPIO_REUNIAO_RECENTE}`,
+    marco: 'Registro da reunião de escuta e do momento reservado',
+    estado: 'reunião a menos de 30 dias, só para leitura',
+  },
   { path: '/integra/semaforo/pesquisa', marco: 'Pesquisa de satisfação no celular', preparar: abrirPesquisa },
   // A 600 px, entre o cartão do celular e a tabela, a Z2 rolava 11 px; a 320 px, com os erros do vermelho, 131 px (revisão do P2).
   { path: '/integra/semaforo/administracao/parametros', marco: 'Administração · parâmetros do Semáforo', preparar: mostrarErrosDosParametros, larguras: [320, 600] },
@@ -976,10 +1070,33 @@ test.describe('Tela 6 (gestora pedagógica): a Z1 e a Z2 sem palavra partida e o
   });
 });
 
+test.describe('Semáforo, Tela 9: a pílula do "Cronograma cumprido" fica em uma linha', () => {
+  for (const largura of [1024, 1280]) {
+    test(`16,67% · vermelho a ${largura}px`, async ({ page, baseURL }) => {
+      const rede = vigiarRede(page, baseURL);
+      await entrar(page, 'superusuario', largura);
+      await page.goto(`/integra/semaforo/escuta/nova?municipio=${MUNICIPIO_VERMELHO}`);
+      expect(await verificarTela(page, { marco: 'Registro da reunião de escuta e do momento reservado' }, rede)).toEqual([]);
+      const main = page.locator('main#main');
+      const numeros = [
+        ['Formações previstas', '4'],
+        ['Formações realizadas', '0'],
+        ['Visitas previstas', '2'],
+        ['Visitas realizadas', '1'],
+      ] as const;
+      for (const [rotulo, valor] of numeros) await main.getByRole('spinbutton', { name: `${rotulo} Confirmado` }).fill(valor);
+      const selo = main.getByRole('region', { name: 'Confirmar o cronograma' }).locator('.sem-selo').filter({ hasText: '16,67%' });
+      await expect(selo).toHaveText('16,67% · vermelho');
+      // 24 px é uma linha; 44 px, duas.
+      expect((await selo.boundingBox())!.height).toBeLessThan(30);
+    });
+  }
+});
+
 test.describe('Integra: telas filhas sem rolagem horizontal e sem violação crítica (axe)', () => {
   for (const tela of TELAS) {
     for (const largura of [...LARGURAS_INTEGRA, ...(tela.larguras ?? [])]) {
-      test(`${tela.path} a ${largura}px`, async ({ page, baseURL }) => {
+      test(`${tela.path}${tela.estado ? ` (${tela.estado})` : ''} a ${largura}px`, async ({ page, baseURL }) => {
         const rede = vigiarRede(page, baseURL);
         // A Integra só abre para superusuário, Diretoria e gerente da Superintendência; o seed só tem
         // o superusuário entre eles.

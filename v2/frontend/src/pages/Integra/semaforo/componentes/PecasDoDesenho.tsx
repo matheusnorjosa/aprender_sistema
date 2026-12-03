@@ -1,9 +1,10 @@
 /**
  * Peças comuns do desenho V3 do Semáforo (especificação de fidelidade de 02/12/2026, L1 a L10, G5 e G8): as mesmas em
  * todas as telas, com o texto do desenho. Cores de `VISUAL_SEMAFORO` (`visual.ts`), com o contraste conferido em
- * `__tests__/IntegraLayout.test.tsx`. Os ícones ("●", "▲", "🔒") ficam fora do nome lido: o texto diz o que eles dizem.
+ * `__tests__/IntegraLayout.test.tsx`. Os ícones ("●", "▲", o cadeado) ficam fora do nome lido: o texto diz o que eles dizem.
  */
 import { useEffect, useId, useRef, useState, type JSX, type ReactNode, type Ref } from 'react';
+import { LockOutlined } from '@ant-design/icons';
 import { Link } from 'react-router';
 import { Button, Grid, type ButtonProps } from 'antd';
 
@@ -209,11 +210,14 @@ export function VerTabela({ children }: { children: ReactNode }): JSX.Element {
   );
 }
 
-/** L4d: o momento reservado sempre com o cadeado e o texto em vermelho ("Momento reservado · confidencial"). */
+/**
+ * L4d: o momento reservado sempre com o cadeado e o texto em vermelho ("Momento reservado · confidencial"). O cadeado é
+ * o de traço do desenho (p10), na cor do texto: o emoji sai dourado e destoa do vermelho.
+ */
 export function AbaConfidencial({ children }: { children: ReactNode }): JSX.Element {
   return (
     <span style={{ color: tons.vermelho.texto }}>
-      <span aria-hidden="true">🔒</span> <span>{children}</span>
+      <LockOutlined aria-hidden="true" /> <span>{children}</span>
     </span>
   );
 }

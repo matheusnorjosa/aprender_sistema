@@ -176,11 +176,12 @@ describe('L4 — sempre presentes', () => {
     expect(screen.getByRole('table', { name: 'Ranking' })).toBeInTheDocument();
   });
 
-  test('confidencial com cadeado: "🔒" fora do nome lido e o texto em vermelho', () => {
+  test('confidencial com cadeado: o cadeado de traço fora do nome lido e o texto em vermelho', () => {
     render(<AbaConfidencial>Momento reservado · confidencial</AbaConfidencial>);
     const texto = screen.getByText('Momento reservado · confidencial');
     expect(texto.parentElement).toHaveStyle({ color: rgb(VISUAL_SEMAFORO.tons.vermelho.texto) });
-    expect(within(texto.parentElement as HTMLElement).getByText('🔒')).toHaveAttribute('aria-hidden', 'true');
+    // O ícone do antd herda a cor do texto (o emoji 🔒 sai dourado e destoa do vermelho).
+    expect(texto.parentElement!.querySelector('.anticon-lock')).toHaveAttribute('aria-hidden', 'true');
   });
 });
 

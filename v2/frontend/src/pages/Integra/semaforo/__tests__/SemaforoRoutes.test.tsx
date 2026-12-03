@@ -168,7 +168,8 @@ describe('Semáforo — rotas da seção 2.1', { timeout: 20000 }, () => {
     // Cada porta tem o título da sua zona no desenho (WCAG 2.4.6). Na ocorrência, a seção "Nova ocorrência" é o próprio
     // formulário: um título acima dele repetiria o h1 (WCAG 1.3.1).
     ['ocorrencia/nova', 'Tela 8 · Relacionamento e distribuidores', 'recebi um contato do município: como registro em menos de um minuto?', null],
-    ['escuta/nova', 'Tela 9 · Gestora de referência', 'o que o município disse na reunião, e o cronograma confere com o que foi relatado?', 'Reunião de escuta'],
+    // A Tela 9 (PR J): o município e as zonas do desenho, sem título acima delas.
+    ['escuta/nova', 'Tela 9 · Gestora de referência', 'o que o município disse na reunião, e o cronograma confere com o que foi relatado?', null],
     // Dentro do celular, só a pesquisa: a faixa já diz "Pesquisa da parceria".
     ['pesquisa', 'Tela 10 · Articuladores municipais (sem acesso ao sistema)', 'como o articulador avalia a parceria em poucos minutos, pelo celular?', null],
   ])('%s: o cabeçalho do desenho por cima da tela que já existia', async (rota, linhaDeCima, pergunta, antigo) => {
@@ -265,9 +266,9 @@ describe('Semáforo — faixa da demonstração (G9 e A11)', { timeout: 20000 },
 });
 
 describe('Semáforo — D5: quem não abre a Ficha não ganha o link para ela', { timeout: 20000 }, () => {
+  // A Tela 9 (`escuta/nova`) leva o nome do município como link para a Ficha: `RegistroEscuta.test.tsx`.
   test.each([
     ['coordenador', false],
-    ['escuta/nova', true],
   ] as const)('%s: "Abrir a ficha de …" só para quem abre a Ficha (%s)', async (rota, ve) => {
     const user = userEvent.setup();
     abrir(`${R}/${rota}`);

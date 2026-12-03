@@ -53,11 +53,13 @@ import type {
   Cor,
   DecisaoComite,
   Indicador,
+  NumerosCronograma,
   Ocorrencia,
   RelatorioMensal,
   RespostaPesquisa,
   ResultadoCor,
   TarefaResposta,
+  TipoOcorrencia,
   ValoresIndicadores,
 } from './tipos';
 
@@ -122,6 +124,36 @@ export interface ReuniaoEscuta {
   cronograma_confirmado: boolean;
   /** O que ficou combinado, sem nomes de pessoas (vem na ata). */
   encaminhamentos: string;
+  // Tela 9 (desenho V3, p. 10): a ata registrada ali traz também estes campos.
+  participantes?: string;
+  coordenadores_presentes?: string;
+  pauta?: string;
+  /** O registro do que foi conversado. */
+  ata?: string;
+  /** Os números confirmados com o município: no cronograma do ciclo, vale o confirmado (`valoresDoCiclo`). */
+  cronograma?: NumerosCronograma;
+  /**
+   * Os relatórios (`chaveDoRelatorio`) da coluna "Relatório" quando a ata foi registrada: o confirmado vale por eles, e
+   * os que chegam depois somam.
+   */
+  relatorios_na_escuta?: string[];
+  /** S9 e D12: o momento reservado, registrado à parte da ata, no dia da reunião. Confidencial (V2 p. 4). */
+  reservado?: MomentoReservado;
+}
+
+/** Uma ocorrência relatada na reunião de escuta ou no momento reservado (N44). */
+export interface OcorrenciaDaEscuta {
+  descricao: string;
+  tipo: TipoOcorrencia;
+}
+
+export interface MomentoReservado {
+  /** Data (AAAA-MM-DD) do registro. */
+  registrado_em: string;
+  /** Percepções do articulador (confidencial). */
+  percepcoes: string;
+  /** Com o texto, só aqui: as ocorrências que entram no indicador não levam a descrição. */
+  ocorrencias: OcorrenciaDaEscuta[];
 }
 
 export type TipoComite = 'ordinario' | 'extraordinario';
@@ -305,7 +337,61 @@ export function mesesCurtosDoCiclo(ciclo: Ciclo): string {
 
 // ---------------------------------------------------------------- a cor de cada ciclo, a partir das coletas
 
-export type ColetasSemaforo = Pick<DadosSemaforo, 'ciclos' | 'municipios' | 'respostas' | 'relatorios' | 'ocorrencias'>;
+/** Sem `reunioes` (o gerador, ao sortear a história), o cronograma é só o dos relatórios. */
+export type ColetasSemaforo = Pick<DadosSemaforo, 'ciclos' | 'municipios' | 'respostas' | 'relatorios' | 'ocorrencias'> &
+  Partial<Pick<DadosSemaforo, 'reunioes'>>;
+
+/** Tela 9, coluna "Relatório": os relatórios mensais do município nos meses do ciclo, somados (todos os projetos). */
+export function relatadoNoCiclo(coletas: Pick<DadosSemaforo, 'relatorios'>, municipio: number, ciclo: Ciclo): NumerosCronograma {
+  const { meses } = periodoDoCiclo(ciclo);
+  const soma: NumerosCronograma = { formacoes_previstas: 0, formacoes_realizadas: 0, visitas_previstas: 0, visitas_realizadas: 0 };
+  for (const r of coletas.relatorios) {
+    if (r.municipio !== municipio || !meses.includes(r.mes)) continue;
+    soma.formacoes_previstas += r.formacoes_previstas;
+    soma.formacoes_realizadas += r.formacoes_realizadas;
+    soma.visitas_previstas += r.visitas_previstas;
+    soma.visitas_realizadas += r.visitas_realizadas;
+  }
+  return soma;
+}
+
+/** O relatório do coordenador no município e no mês (B1): a correção de um relatório (outro `id`) tem a mesma chave. */
+export const chaveDoRelatorio = (r: Pick<RelatorioMensal, 'coordenador' | 'mes'>): string => `${r.coordenador}/${r.mes}`;
+
+/**
+ * "Vale o confirmado" (Tela 9; plano, I3): a última ata do ciclo, registrada até a data de referência, que confirmou o
+ * cronograma com números; sem ela, `undefined`. A ata sem números (a do gerador, a do relatório mensal) não apaga o
+ * confirmado de uma reunião anterior.
+ */
+export function confirmadoNaEscuta(coletas: ColetasSemaforo, municipio: number, ciclo: Ciclo, dataReferencia: string): ReuniaoEscuta | undefined {
+  const { inicio, fim } = periodoDoCiclo(ciclo);
+  return (coletas.reunioes ?? [])
+    .filter(
+      (r) =>
+        r.cronograma !== undefined &&
+        r.municipio === municipio &&
+        r.data >= inicio &&
+        r.data <= fim &&
+        r.ata_em !== null &&
+        r.ata_em <= dataReferencia,
+    )
+    .sort((a, b) => a.data.localeCompare(b.data))
+    .at(-1);
+}
+
+/** Um momento reservado registrado na Tela 9, com a reunião em que entrou. Confidencial (V2 p. 4). */
+export type MomentoReservadoDaReuniao = MomentoReservado & { reuniao: number; data: string };
+
+/**
+ * A aba "Momento reservado" da Ficha (só para quem o lê): os momentos reservados do município, da reunião mais nova à
+ * mais antiga, com as percepções e as ocorrências com o texto. A Tela 9 e a Ficha leem daqui a mesma coisa.
+ */
+export function momentosReservados(coletas: Partial<Pick<DadosSemaforo, 'reunioes'>>, municipio: number): MomentoReservadoDaReuniao[] {
+  return (coletas.reunioes ?? [])
+    .filter((r) => r.municipio === municipio)
+    .sort((a, b) => b.data.localeCompare(a.data))
+    .flatMap((r) => (r.reservado ? [{ reuniao: r.id, data: r.data, ...r.reservado }] : []));
+}
 
 /**
  * Os 5 indicadores do município no ciclo, com o que se sabia na data de referência. Num ciclo fechado,
@@ -313,7 +399,8 @@ export type ColetasSemaforo = Pick<DadosSemaforo, 'ciclos' | 'municipios' | 'res
  *
  * PR B1 (decisão S10 e documentos V2 e V3 de 02/12/2026): tudo por município. A média e o NPS juntam as respostas no
  * prazo de todos os articuladores; o município respondeu quando ao menos um respondeu no prazo; o cronograma soma os relatórios
- * de todos os coordenadores. As ocorrências contam desde a 1ª formação do ano no município (decisão 32). Rodada 4:
+ * de todos os coordenadores, salvo o confirmado na escuta (Tela 9, `confirmadoNaEscuta`), que vale com os relatórios que
+ * chegaram depois da ata. As ocorrências contam desde a 1ª formação do ano no município (decisão 32). Rodada 4:
  * antes do primeiro projeto do município (`ProjetoMunicipio.desde`), a resposta à pesquisa fica sem dado.
  */
 export function valoresDoCiclo(
@@ -333,10 +420,17 @@ export function valoresDoCiclo(
   const relatoriosDoMunicipio = coletas.relatorios.filter((r) => r.municipio === municipio);
   const ocorrencias = coletas.ocorrencias.filter((o) => o.municipio === municipio);
   const fora = ocorrenciasForaDaContagem(ocorrencias, relatoriosDoMunicipio, dataReferencia).length;
+  const doCiclo = relatoriosDoMunicipio.filter((r) => meses.includes(r.mes));
+  // Confirmado na escuta, vale o confirmado (I3 do plano): a escuta confirma os relatórios que viu; os que chegam depois
+  // da ata somam a ele.
+  const escuta = confirmadoNaEscuta(coletas, municipio, ciclo, dataReferencia);
+  const vistos = escuta?.relatorios_na_escuta ?? [];
   return {
     media_pesquisa: mediaDaPesquisa(respostas),
     nps: mediaNps(respostas),
-    cronograma: percentualCronograma(relatoriosDoMunicipio.filter((r) => meses.includes(r.mes))),
+    cronograma: escuta?.cronograma
+      ? percentualCronograma([escuta.cronograma, ...doCiclo.filter((r) => !vistos.includes(chaveDoRelatorio(r)))])
+      : percentualCronograma(doCiclo),
     ocorrencias: { ...contarOcorrencias(ocorrenciasDoAno(ocorrencias, relatoriosDoMunicipio, dataReferencia)), fora_da_contagem: fora },
     resposta_pesquisa: {
       ciclo_atual: comecou(ciclo) ? respondeuNoPrazo(respostas, dataReferencia > prazo_pesquisa) : null,

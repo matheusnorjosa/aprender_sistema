@@ -58,7 +58,7 @@ describe('Comitê', { timeout: 20000 }, () => {
     expect(todos[0]).toBe(cartao('Horizonte-CE'));
     const horizonte = cartao('Horizonte-CE');
     expect(horizonte).toHaveTextContent('Sugerida: Vermelho');
-    expect(horizonte).toHaveTextContent('Ocorrências via Relacionamento ou distribuidor em vermelho');
+    expect(horizonte).toHaveTextContent('Ocorrências em vermelho');
     expect(horizonte).toHaveTextContent('▼ piorou era amarelo');
     expect(horizonte).toHaveTextContent('Decisão deste ciclo: Vermelho, publicada em 02/12/2026');
   });

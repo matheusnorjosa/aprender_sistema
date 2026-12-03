@@ -11,7 +11,7 @@ import { describe, expect, test } from 'vitest';
 
 import { HISTORIAS_SEMAFORO, gerarDadosSemaforo } from '../dados';
 import { BarraDoTopo } from '../componentes/Moldura';
-import { ehPropriaTela, itemAtivo, perfilDaRota, perfilPorChave, PERFIS } from '../navegacao';
+import { ehPropriaTela, itemAtivo, perfilDaRota, perfilPorChave, perfilServe, PERFIS } from '../navegacao';
 import SemaforoRoutes from '../SemaforoRoutes';
 
 const R = '/integra/semaforo';
@@ -254,6 +254,17 @@ describe('Semáforo — menu de cada perfil (G2, tabela 1.2)', { timeout: 60000 
     await user.click(screen.getByRole('button', { name: 'Voltar do navegador' }));
     expect(endereco()).toBe(`${R}/comite`);
     expect(screen.getByLabelText('Ver como')).toHaveValue('lider');
+  });
+
+  test('V2 p. 4: a SPE, a Líder e a gestora pedagógica leem a Tela 9 sem registrar; o "voltar" não as troca pela gestora', () => {
+    for (const chave of ['gestora_referencia', 'spe', 'lider', 'pedagogica'] as const) {
+      expect(perfilServe(perfilPorChave(chave), 'escuta/nova'), chave).toBe(true);
+    }
+    for (const chave of ['coordenador', 'relacionamento', 'articulador'] as const) {
+      expect(perfilServe(perfilPorChave(chave), 'escuta/nova'), chave).toBe(false);
+    }
+    // Quem abre o endereço direto continua entrando como a gestora de referência, a dona do "Registrar".
+    expect(perfilDaRota('escuta/nova')).toBe('gestora_referencia');
   });
 });
 

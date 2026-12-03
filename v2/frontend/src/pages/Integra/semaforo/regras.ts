@@ -42,6 +42,7 @@ import type {
   Indicador,
   ModeloTarefa,
   Mudanca,
+  NumerosCronograma,
   Ocorrencia,
   OrigemOcorrencia,
   Prazo,
@@ -59,7 +60,8 @@ export const ROTULO_INDICADOR: Record<Indicador, string> = {
   media_pesquisa: 'Média da pesquisa do articulador',
   nps: 'Nota NPS do articulador',
   cronograma: 'Cronograma cumprido',
-  ocorrencias: 'Ocorrências via Relacionamento ou distribuidor',
+  // S12 (02/12/2026): conta o fluxo único, a reunião de escuta e o momento reservado.
+  ocorrencias: 'Ocorrências',
   resposta_pesquisa: 'Resposta à pesquisa',
 };
 
@@ -233,7 +235,7 @@ export function respondeuNoPrazo(respostas: readonly RespostaPesquisa[], prazoEn
 }
 
 /** Formações e visitas realizadas ÷ previstas, em %. Nada previsto no período = sem dado. */
-export function percentualCronograma(relatorios: readonly RelatorioMensal[]): number | null {
+export function percentualCronograma(relatorios: readonly NumerosCronograma[]): number | null {
   let previstas = 0;
   let realizadas = 0;
   for (const r of relatorios) {

@@ -228,11 +228,7 @@ describe('Integra — telas do Semáforo e do Deslocamento', { timeout: 20000 },
     ['/integra/semaforo/coordenador/devolutiva/1', 'Ler devolutiva', null],
     ['/integra/semaforo/ocorrencia/nova', 'Registro de ocorrência', 'ocorrencia'],
     ['/integra/semaforo/ocorrencias', 'Minhas ocorrências', 'ocorrencias'],
-    [
-      '/integra/semaforo/escuta/nova',
-      'Registro da reunião de escuta e do momento reservado',
-      { aviso: 'Na versão real, a gestora de referência marca a reunião de escuta e registra a ata dos municípios da carteira dela.' },
-    ],
+    ['/integra/semaforo/escuta/nova', 'Registro da reunião de escuta e do momento reservado', 'escuta'],
     ['/integra/semaforo/administracao/parametros', 'Administração · parâmetros do Semáforo', null],
     ['/integra/deslocamento', 'Tempos de deslocamento', 'deslocamento'],
     ['/integra/deslocamento/regras', 'Como o tempo é calculado', 'deslocamento'],
@@ -381,6 +377,16 @@ describe('Integra — paleta do desenho V3 do Semáforo', () => {
     }
     // O link verde na faixa da demonstração (o âmbar claro da DADOS SIMULADOS).
     expect(contraste(S.link, '#FFF4CE')).toBeGreaterThanOrEqual(4.5);
+  });
+
+  test('Tela 9 (p10 Z4 e Z6): o texto no cartão do momento reservado e na linha da ocorrência, nova ou relatada', () => {
+    const TEXTO = '#1f1f1f';
+    expect(contraste(S.tons.neutro.texto, S.reservadoFundo)).toBeGreaterThanOrEqual(4.5);
+    expect(contraste(TEXTO, S.reservadoFundo)).toBeGreaterThanOrEqual(4.5);
+    // A linha nova traz a ajuda do tipo (apoio) e o erro (vermelho) no fundo creme.
+    for (const cor of [TEXTO, S.apoio, S.tons.vermelho.texto]) {
+      expect(contraste(cor, S.linhaOcorrencia), cor).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   test('pílulas de cor, tendência e prazo (L1 a L3): texto 4,5:1 no fundo do tom', () => {

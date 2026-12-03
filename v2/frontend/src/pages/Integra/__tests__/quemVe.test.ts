@@ -92,6 +92,18 @@ describe('quem vê cada tela na versão real', () => {
     expect(quem.pedagogica.decisao).toBe(20);
   });
 
+  test('decisão do dono de 03/12/2026: Simulador e Histórico seguem o ICA (Gerente Operacional e Gerentes Pedagógicas veem)', () => {
+    const { historico, simulador } = QUEM_VE;
+    expect(historico.quem.pedagogica.faz).toBe('ve');
+    expect(historico.quem.operacional.faz).toBe('ve');
+    expect(historico.aviso).not.toMatch(/Em aberto/);
+    expect(simulador.quem.operacional.faz).toBe('ve');
+    expect(simulador.aviso).toMatch(/Gerente Operacional/);
+    expect(PERGUNTAS_EM_ABERTO.find((p) => p.id === 'P12')!.porque).toMatch(
+      /Em 03\/12\/2026 o dono decidiu o Histórico: ele segue o ICA\. Fica em aberto só os Indicadores da Líder\.$/,
+    );
+  });
+
   test('decisão 19: pesos e faixas só com a SPE; a Gerente Operacional não mexe', () => {
     const { quem, aviso } = QUEM_VE.pesos;
     expect(quem.spe.faz).toBe('aplica');
@@ -156,21 +168,11 @@ describe('quem vê cada tela na versão real', () => {
     // P1 fica só com "quem é quem"; a Líder no Comitê continua em aberto, com pergunta própria (P11).
     expect(QUEM_VE.comite.quem.lider.aberta).toBe('P11');
     expect(QUEM_VE.comite.aviso).toMatch(/Em aberto, para decidir no dia 7: Líder do NFP\./);
-    // Nenhuma decisão diz se a gestora pedagógica vê o Histórico: é leitura do documento de 24/11, em aberto (P12), e
-    // sem selo de decisão. A Tela 4 também está na P12 (teste abaixo).
-    for (const t of ['historico'] as ChaveTela[]) {
-      const c = QUEM_VE[t].quem.pedagogica;
-      expect(c, t).toMatchObject({ aberta: 'P12' });
-      expect(c.faz, t).toBeUndefined();
-      expect(c.decisao, t).toBeUndefined();
-      expect(c.nota, t).toMatch(/documento de 24\/11/);
-      expect(QUEM_VE[t].aviso, t).toMatch(/Em aberto, para decidir no dia 7: Gerentes Pedagógicas\./);
-    }
-    // O Histórico é do ICA, de onde a Líder sai (decisão do dono de 03/12/2026). Quem vê a Tela 4 está no teste dela.
+    // O Histórico segue o ICA (decisão do dono de 03/12/2026): a gestora pedagógica vê, e a Líder sai com a marca de
+    // cargo. Na P12 fica só quem vê a Tela 4 (teste dela, abaixo).
+    expect(QUEM_VE.historico.quem.pedagogica.faz).toBe('ve');
     expect(QUEM_VE.historico.quem.lider.faz).toBe('nada');
-    expect(PERGUNTAS_EM_ABERTO.find((p) => p.id === 'P12')!.porque).toMatch(
-      /da SPE e da Líder do NFP \(que sai do Histórico do ICA; decisão do dono de 03\/12\/2026\)/,
-    );
+    expect(PERGUNTAS_EM_ABERTO.find((p) => p.id === 'P12')!.porque).toMatch(/Em 03\/12\/2026 o dono decidiu o Histórico: ele segue o ICA/);
     // Decisão 93 diz "a gerente", sem dizer qual: a célula da gestora pedagógica não leva o selo dela.
     // Quem faz a observação de formação está em aberto (P14, o mesmo ponto do cartão "Observação de formação do
     // amarelo"): o PDF do Semáforo diz a gestora pedagógica na coleta 6 e outra coisa na seção 5; o plano de 02/12

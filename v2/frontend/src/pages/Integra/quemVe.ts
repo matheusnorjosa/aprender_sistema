@@ -380,7 +380,10 @@ const LINHAS: Record<ChaveTela, Linha> = {
     titulo: 'Simulador',
     quem: quem({
       spe: { faz: 'aplica', nota: 'aplica o remanejamento', decisao: 20 },
-      operacional: { faz: 'nada', nota: 'se é ela quem grava na carteira: em aberto (cartão "Quem grava na carteira o remanejamento aplicado?")' },
+      operacional: {
+        faz: 've',
+        nota: 'o Simulador segue o ICA (decisão do dono de 03/12/2026); se é ela quem grava na carteira: em aberto (cartão "Quem grava na carteira o remanejamento aplicado?")',
+      },
       pedagogica: { faz: 'propoe', nota: 'simula e propõe o remanejamento', decisao: 20 },
       lider: LIDER_FORA_DO_ICA,
       coordenador: COORDENADOR_FORA,
@@ -424,7 +427,8 @@ const LINHAS: Record<ChaveTela, Linha> = {
     titulo: 'Histórico',
     quem: quem({
       spe: { faz: 've' },
-      pedagogica: { aberta: 'P12', nota: 'pelo documento de 24/11, não vê; confirmar no dia 7' },
+      operacional: { faz: 've', nota: 'o Histórico segue o ICA (decisão do dono de 03/12/2026)' },
+      pedagogica: { faz: 've', nota: 'o Histórico segue o ICA (decisão do dono de 03/12/2026)' },
       lider: LIDER_FORA_DO_ICA,
       coordenador: COORDENADOR_FORA,
       superusuario: SUPER_VE,

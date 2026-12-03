@@ -217,11 +217,11 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     }
     const aberto = screen.getByRole('heading', { name: 'Em aberto — decidir no dia 7' }).parentElement as HTMLElement;
     expect(within(aberto).getByText('P1: em aberto — decidir no dia 7')).toBeInTheDocument();
-    // Perguntas que nenhuma decisão de 26/11 respondeu: a Líder no Comitê, a gestora pedagógica no Histórico (e quem vê
-    // a Tela 4) e o superusuário diante do "ninguém mais" da decisão 78.
+    // Perguntas que nenhuma decisão de 26/11 respondeu: a Líder no Comitê, quem vê a Tela 4 (o Histórico segue o ICA
+    // desde 03/12) e o superusuário diante do "ninguém mais" da decisão 78.
     for (const [p, texto, telas] of [
       ['P11', /A Líder do NFP vê o Comitê\?/, /Nos cartões: Comitê \(Semáforo\)\./],
-      ['P12', /A gestora pedagógica vê o Histórico do ICA\? E quem vê os Indicadores para a SPE \(Tela 4\)/, /Nos cartões: Histórico \(ICA\), Indicadores para a SPE \(Semáforo\)\./],
+      ['P12', /Quem vê os Indicadores para a SPE \(Tela 4\), além da SPE/, /Nos cartões: Indicadores para a SPE \(Semáforo\)\./],
       [
         'P13',
         /superusuário .*lê o momento reservado\?/,

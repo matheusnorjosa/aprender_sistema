@@ -146,14 +146,19 @@ export const DECIDIDO: readonly { numero: number; texto: string }[] = [
   },
   {
     numero: 22,
-    texto: 'Relacionamento, Comercial e distribuidores registram ocorrências por link, sem conta. O distribuidor registra pelo Comercial.',
+    texto:
+      'Relacionamento, Comercial e distribuidores registram ocorrências por link, sem conta. O distribuidor registra pelo Comercial. Revista em 02/12 (plano aprovado, pergunta 3): o Relacionamento registra com login (Tela 8).',
   },
   {
     numero: 29,
     texto: 'Deslocamento e a tela de viagens viram um módulo só, com os tempos de referência no cadastro de municípios.',
   },
   // Respostas do dono de 25/11/2026 às perguntas 28 a 41 do guia (`liberacao/relatorios/integra_decisoes_2026-11-24.md`).
-  { numero: 30, texto: 'A cor sai do número exato, não do arredondado: 3,95 é amarelo; 89,5% é amarelo. A tela mostra 2 casas.' },
+  {
+    numero: 30,
+    texto:
+      'A cor sai do número exato, não do arredondado: 3,95 era amarelo na escala de 1 a 5; na de 1 a 4, desde 02/12, 3,24 é amarelo. 89,5% é amarelo. A tela mostra 2 casas.',
+  },
   { numero: 31, texto: 'Nota de recomendação (NPS): a tela mostra a maior nota, a menor e a média; a cor sai da média.' },
   { numero: 32, texto: 'As ocorrências contam desde a 1ª formação do ano no município e zeram no ano seguinte; o histórico fica.' },
   {
@@ -181,7 +186,7 @@ export const DECIDIDO: readonly { numero: number; texto: string }[] = [
   {
     numero: 46,
     texto:
-      'A palavra certa é "projeto": cada projeto da Aprender Editora contratado pelo município tem o seu coordenador, as suas formações e o seu relatório mensal. Cada projeto tem o seu cronograma e a sua cor; na cor do município entra o pior. O critério de cada projeto o dono define depois.',
+      'A palavra certa é "projeto": cada projeto da Aprender Editora contratado pelo município tem o seu coordenador. Revista em 02/12 (documentos V2 e V3): o relatório mensal é do coordenador no município, e o cronograma do município soma todos os coordenadores; não há mais cor por projeto.',
   },
   { numero: 47, texto: 'Formação adiada de comum acordo é só observação: não muda o número do cronograma.' },
   {
@@ -192,7 +197,8 @@ export const DECIDIDO: readonly { numero: number; texto: string }[] = [
   { numero: 50, texto: 'Medir o tempo de resposta às ocorrências: a ocorrência guarda quando foi respondida; a meta é 48 h.' },
   {
     numero: 51,
-    texto: 'A pesquisa é por projeto: cada projeto pode ter o seu articulador; se for o mesmo, ele responde uma por projeto.',
+    texto:
+      'A pesquisa era por projeto. Revista em 02/12 (S10): é do município; todas as respostas no prazo contam, e o município respondeu quando pelo menos um articulador respondeu no prazo.',
   },
   { numero: 52, texto: 'Manter o aviso quando o município piora para amarelo.' },
   { numero: 53, texto: 'Valem os 23 municípios por terra da lista do relatório.' },
@@ -301,7 +307,8 @@ export const DECIDIDO: readonly { numero: number; texto: string }[] = [
   },
   {
     numero: 94,
-    texto: 'A observação de formação é registrada na DFF, junto do PDI; o Aprender Sistema lê de lá para o Semáforo.',
+    texto:
+      'A observação de formação é registrada na DFF, junto do PDI; o Aprender Sistema lê de lá para o Semáforo. Revista em 02/12 (plano aprovado, pergunta 3): a observação nasce no sistema (Tela 6).',
   },
 ];
 
@@ -506,7 +513,7 @@ const LINHAS: Record<ChaveTela, Linha> = {
       coordenador: { faz: 'nada', nota: 'nunca gera o link', decisao: 73 },
       superusuario: SUPER_VE,
     }),
-    complemento: 'O articulador responde por link, sem conta, uma vez por projeto.',
+    complemento: 'Cada articulador do município responde por link, sem conta, uma vez por ciclo.',
   },
   lider: {
     modulo: 'Semáforo',
@@ -526,7 +533,7 @@ const LINHAS: Record<ChaveTela, Linha> = {
       spe: { faz: 've' },
       pedagogica: {
         faz: 'registra',
-        nota: 'a reunião de escuta e a ata na própria carteira; lê o relatório dos coordenadores que respondem a ela; a observação de formação fica na DFF (decisão 94)',
+        nota: 'a reunião de escuta e a ata na própria carteira; lê o relatório dos coordenadores que respondem a ela; a observação de formação nasce no sistema (Tela 6; decisão 94 revista em 02/12)',
       },
       coordenador: {
         faz: 'registra',
@@ -536,14 +543,14 @@ const LINHAS: Record<ChaveTela, Linha> = {
       },
       comercial: {
         faz: 'registra',
-        nota: 'ocorrência por link, sem conta; o distribuidor registra pelo Comercial',
+        nota: 'registra a ocorrência com login, na Tela 8 (decisão 22 revista em 02/12); o distribuidor registra pelo Comercial',
         decisao: 22,
         foraDaTela: true,
       },
       superusuario: { faz: 'registra' },
     }),
     complemento:
-      'O coordenador preenche o relatório mensal numa tela à parte, fora da Integra; o Relacionamento e o Comercial registram a ocorrência por link, sem conta.',
+      'O coordenador preenche o relatório mensal numa tela à parte, fora da Integra; o Relacionamento e o Comercial registram a ocorrência com login (Tela 8).',
   },
   // Tela 11 (V2 10.8: "restrita à SPE e à gestora operacional"; decisão de 02/12).
   administracao: {
@@ -597,7 +604,7 @@ const LINHAS: Record<ChaveTela, Linha> = {
     quem: quem({
       pedagogica: {
         aberta: 'P14',
-        nota: 'pelo PDF do Semáforo (coleta 6), registra a observação de formação; a observação fica na DFF (decisão 94)',
+        nota: 'pelo PDF do Semáforo (coleta 6), registra a observação de formação; a observação nasce no sistema (Tela 6; decisão 94 revista em 02/12)',
       },
       coordenador: { faz: 'registra', nota: 'avalia os formadores' },
     }),

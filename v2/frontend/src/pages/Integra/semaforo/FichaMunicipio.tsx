@@ -417,7 +417,10 @@ export default function FichaMunicipio(): JSX.Element {
   const valoresAntes = anterior ? valoresAte(anterior.ciclo, referenciaDe(anterior.ciclo)) : null;
   const periodo = periodoDoCiclo(doCiclo.ciclo, parametrosDaData(referencia));
   const emAndamento = referencia === hoje;
-  const respostasDoCiclo = dados.respostas.filter((r) => r.municipio === m.id && r.ciclo === doCiclo.ciclo && r.respondida_em <= referencia);
+  // V2 (p. 9 e p. 11): só as respostas no prazo contam, como na média e no NPS do cartão (PR B1).
+  const respostasDoCiclo = dados.respostas.filter(
+    (r) => r.municipio === m.id && r.ciclo === doCiclo.ciclo && r.no_prazo && r.respondida_em <= referencia,
+  );
   const contexto: ContextoDaFonte = {
     respostas: respostasDoCiclo.length,
     notas: resumoNps(respostasDoCiclo),

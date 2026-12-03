@@ -68,8 +68,12 @@ export interface Alteracao {
   para?: string;
 }
 
-/** Um registro da sessão, com quem registrou (o perfil do "Ver como"), para a auditoria da Tela 11. */
+/**
+ * Um registro da sessão: em que formulário (cada porta mostra só as anotações dos formulários dela) e quem registrou
+ * (o perfil do "Ver como"), para a auditoria da Tela 11.
+ */
 export interface Anotacao {
+  formulario: 'relatorio' | 'ocorrencia' | 'marcar' | 'ata';
   texto: string;
   quem: string;
 }
@@ -126,10 +130,10 @@ export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemafo
       return { ...estado, dados: { ...d, ocorrencias } };
     }
     case 'relatorio': {
-      // O relatório do mesmo projeto e mês substitui o anterior nas contas (o coordenador corrigiu). Decisão 57: o
-      // anterior não some; fica em `relatorios_corrigidos`, com o dia da correção.
-      const { municipio, projeto, mes } = acao.relatorio;
-      const mesmo = (r: RelatorioMensal): boolean => r.municipio === municipio && r.projeto === projeto && r.mes === mes;
+      // O relatório do mesmo coordenador, município e mês substitui o anterior nas contas (o coordenador corrigiu).
+      // Decisão 57: o anterior não some; fica em `relatorios_corrigidos`, com o dia da correção.
+      const { municipio, coordenador, mes } = acao.relatorio;
+      const mesmo = (r: RelatorioMensal): boolean => r.municipio === municipio && r.coordenador === coordenador && r.mes === mes;
       const corrigidos = d.relatorios.filter(mesmo).map((r) => ({ ...r, corrigido_em: d.data_referencia }));
       return comDado(
         {
@@ -206,10 +210,7 @@ export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemafo
 
 export type Resultado = { ok: true } | { ok: false; erros: string[] };
 
-export type NovaResposta = Pick<
-  RespostaPesquisa,
-  'municipio' | 'projeto' | 'funcao_respondente' | 'identificacao' | 'itens' | 'nps' | 'comentario'
->;
+export type NovaResposta = Pick<RespostaPesquisa, 'municipio' | 'funcao_respondente' | 'identificacao' | 'itens' | 'nps' | 'comentario'>;
 /**
  * Sem `data`, vale hoje; sem `hora` (HH:MM), 09:00. `respondida_em` (AAAA-MM-DDTHH:MM, como o campo de data e
  * hora do navegador) é opcional: a resposta pode vir depois, por `responderOcorrencia`.
@@ -221,7 +222,7 @@ export type NovaOcorrencia = Pick<Ocorrencia, 'municipio' | 'origem' | 'tipo'> &
   hora?: string;
   respondida_em?: string | null;
 };
-export type NovoRelatorio = Omit<RelatorioMensal, 'id' | 'coordenador'>;
+export type NovoRelatorio = Omit<RelatorioMensal, 'id'>;
 /** Reunião já feita, registrada com a ata de hoje. */
 export type NovaReuniao = Omit<ReuniaoEscuta, 'id' | 'ata_em'>;
 /** Reunião marcada; a ata vem depois (decisão 48). A periodicidade sai da cor em vigor (rodada 5). */
@@ -235,14 +236,15 @@ export interface ValorSemaforoDemo {
   situacoes: SituacaoMunicipio[];
   /** Algo foi registrado na sessão. */
   mudouNaSessao: boolean;
-  /** Entra no ciclo atual com a data de hoje; uma resposta por projeto no ciclo (decisão 51). */
+  /** Entra no ciclo atual com a data de hoje; todas as respostas no prazo do município no ciclo contam (decisão S10). */
   registrarResposta: (resposta: NovaResposta) => Resultado;
   registrarOcorrencia: (ocorrencia: NovaOcorrencia) => Resultado;
   /** Registra quando a ocorrência foi respondida (AAAA-MM-DDTHH:MM). Decisão 50. */
   responderOcorrencia: (id: number, respondidaEm: string) => Resultado;
   /**
-   * O coordenador é o do projeto; o relatório do mesmo projeto e mês substitui o anterior, que fica guardado (decisão 57).
-   * Decisão 81: mudar um número que veio do sistema (`doSistema`) exige a justificativa.
+   * O relatório é do coordenador no município (B1), que tem de coordenar um projeto dele. O do mesmo coordenador e mês
+   * substitui o anterior, que fica guardado (decisão 57). Decisão 81: mudar um número que veio do sistema (`doSistema`)
+   * exige a justificativa.
    */
   registrarRelatorio: (relatorio: NovoRelatorio) => Resultado;
   /** Reunião já feita, com a ata registrada hoje. */
@@ -273,8 +275,8 @@ export interface ValorSemaforoDemo {
   devolutivas: Devolutiva[];
   /** O que foi registrado na tela do relatório mensal, do mais novo ao mais antigo. */
   anotacoes: Anotacao[];
-  /** `quem`: o perfil que registrou, para a auditoria. */
-  anotar: (texto: string, quem: string) => void;
+  /** `formulario`: a porta mostra só as anotações dos formulários dela; `quem`: o perfil que registrou, para a auditoria. */
+  anotar: (texto: string, formulario: Anotacao['formulario'], quem: string) => void;
   /** Os parâmetros do ciclo aberto (Tela 11); o padrão até alguém salvar outros. */
   parametros: Parametros;
   /**
@@ -344,11 +346,6 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
     [atual.municipios, hoje, cicloAtual],
   );
 
-  const projetoDe = useCallback(
-    (municipio: number, projeto: number) => atual.municipios.find((m) => m.id === municipio)?.projetos.find((p) => p.id === projeto),
-    [atual.municipios],
-  );
-
   /** Erros da data e hora da resposta à ocorrência (decisão 50). */
   const errosDaResposta = useCallback(
     (respondidaEm: string, registradaEm: string): string[] => {
@@ -363,17 +360,15 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
   const registrarResposta = useCallback(
     (r: NovaResposta): Resultado => {
       const erros = errosBase(r.municipio);
-      if (erros.length === 0 && !projetoDe(r.municipio, r.projeto)) erros.push('Escolha um projeto do município.');
-      else if (
-        atual.respostas.some((x) => x.municipio === r.municipio && x.projeto === r.projeto && x.ciclo === atual.ciclo_atual)
-      ) {
-        erros.push('Este projeto já tem resposta neste ciclo: a pesquisa é uma por projeto.');
-      }
+      // V2 p. 7: a função de quem responde é um dos campos principais (só a identificação é opcional).
+      if (r.funcao_respondente.trim() === '') erros.push('Escolha a sua função.');
       // WCAG 3.3.1: o erro diz qual item falta.
       const faltam = [1, 2, 3, 4, 5, 6].filter((n) => !notaDeItem(r.itens[n - 1], parametros.nota_item));
       const { minima, maxima } = parametros.nota_item;
       if (faltam.length > 0) erros.push(`Falta responder, com nota de ${minima} a ${maxima}: ${lista(faltam.map((n) => `item ${n}`))}.`);
-      if (!Number.isInteger(r.nps) || r.nps < 0 || r.nps > 10) erros.push('A nota de recomendação vai de 0 a 10.');
+      // -1 é a nota que ainda não foi escolhida: falta de resposta, não nota fora da faixa (WCAG 3.3.1 e 3.3.3).
+      if (r.nps === -1) erros.push('Falta a nota de recomendação, de 0 a 10.');
+      else if (!Number.isInteger(r.nps) || r.nps < 0 || r.nps > 10) erros.push('A nota de recomendação vai de 0 a 10.');
       if (erros.length > 0) return { ok: false, erros };
       const resposta: RespostaPesquisa = {
         ...r,
@@ -386,7 +381,7 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       dispatch({ tipo: 'resposta', resposta });
       return { ok: true };
     },
-    [atual, hoje, errosBase, projetoDe, parametros],
+    [atual, hoje, errosBase, parametros],
   );
 
   const registrarOcorrencia = useCallback(
@@ -427,6 +422,11 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
   const registrarRelatorio = useCallback(
     (r: NovoRelatorio): Resultado => {
       const erros = errosBase(r.municipio);
+      // WCAG 3.3.1: a falta do coordenador vem antes dos números. Sem coordenador, o sistema não traz os números, e o
+      // erro dos campos vazios esconderia a causa.
+      const projetos = atual.municipios.find((m) => m.id === r.municipio)?.projetos ?? [];
+      if (erros.length === 0 && projetos.every((p) => p.coordenador === null)) erros.push('Este município ainda não tem coordenador.');
+      else if (erros.length === 0 && !projetos.some((p) => p.coordenador === r.coordenador)) erros.push('Escolha um coordenador do município.');
       // WCAG 3.3.1: o erro diz qual campo está errado, com o nome que a tela mostra.
       const numeros = [
         ['Formações previstas', r.formacoes_previstas],
@@ -439,11 +439,7 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       }
       if (!/^\d{4}-\d{2}$/.test(r.mes) || r.mes > hoje.slice(0, 7)) erros.push('Escolha um mês até o mês atual.');
       else if (!cicloAtual.meses.includes(r.mes)) erros.push(`Escolha um mês do ciclo atual (${mesesDoCiclo(atual.ciclo_atual)}).`);
-      const projeto = projetoDe(r.municipio, r.projeto);
-      if (erros.length === 0 && !projeto) erros.push('Escolha um projeto do município.');
-      const coordenador = projeto?.coordenador ?? null;
-      if (erros.length === 0 && coordenador === null) erros.push('Este projeto ainda não tem coordenador.');
-      const sistema = doSistema(atual, r.projeto, r.mes);
+      const sistema = doSistema(atual, r.municipio, r.coordenador, r.mes);
       const mudou =
         sistema !== undefined &&
         (r.formacoes_previstas !== sistema.formacoes_previstas ||
@@ -452,14 +448,20 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
           r.visitas_realizadas !== sistema.visitas_realizadas);
       const justificativa = r.justificativa?.trim() ?? '';
       if (erros.length === 0 && mudou && justificativa === '') erros.push('Você mudou um número que veio do sistema: escreva a justificativa.');
-      if (erros.length > 0 || coordenador === null) return { ok: false, erros };
-      const relatorio: RelatorioMensal = { ...r, id: proximoId(atual.relatorios), coordenador };
+      // V3 p. 8 ("Justificativa (realizadas abaixo do previsto)") e V2 p. 7 ("realizadas ≤ previstas, salvo justificativa").
+      // Acima do previsto também pede a justificativa (V2 p. 7); se o cronograma fica limitado a 100% é do motor1.
+      const abaixo = r.formacoes_realizadas < r.formacoes_previstas || r.visitas_realizadas < r.visitas_previstas;
+      if (erros.length === 0 && abaixo && justificativa === '') erros.push('Realizadas abaixo do previsto: escreva a justificativa.');
+      const acima = r.formacoes_realizadas > r.formacoes_previstas || r.visitas_realizadas > r.visitas_previstas;
+      if (erros.length === 0 && acima && justificativa === '') erros.push('Realizadas acima do previsto: escreva a justificativa.');
+      if (erros.length > 0) return { ok: false, erros };
+      const relatorio: RelatorioMensal = { ...r, id: proximoId(atual.relatorios) };
       if (justificativa === '') delete relatorio.justificativa;
       else relatorio.justificativa = justificativa;
       dispatch({ tipo: 'relatorio', relatorio });
       return { ok: true };
     },
-    [atual, cicloAtual, hoje, errosBase, projetoDe],
+    [atual, cicloAtual, hoje, errosBase],
   );
 
   const registrarReuniao = useCallback(
@@ -611,7 +613,11 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
     [atual.coordenadores, estado.devolutivas, hoje],
   );
 
-  const anotar = useCallback((texto: string, quem: string) => dispatch({ tipo: 'anotacao', anotacao: { texto, quem } }), []);
+  const anotar = useCallback(
+    (texto: string, formulario: Anotacao['formulario'], quem: string) =>
+      dispatch({ tipo: 'anotacao', anotacao: { formulario, texto, quem } }),
+    [],
+  );
   const salvarParametros = useCallback(
     (novos: Parametros, mudancas: readonly Omit<Alteracao, 'data' | 'quem'>[], quem: string) =>
       dispatch({ tipo: 'parametros', parametros: novos, alteracoes: mudancas.map((m) => ({ data: hoje, quem, ...m })) }),

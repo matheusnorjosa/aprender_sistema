@@ -5,8 +5,9 @@
  * gerência, a evolução das cores ciclo a ciclo e as tarefas de cada cor (vencidas e que vencem hoje
  * ou amanhã, com para quem iria o alerta: seção 8, um dia antes e no vencimento).
  *
- * Decisões do dono de 25/11: a nota de recomendação com a maior, a menor e a média (31); a taxa de resposta e a
- * satisfação por projeto (46 e 51); a convergência entre a pesquisa e as ocorrências, com a lista dos que
+ * Decisões do dono de 25/11: a nota de recomendação com a maior, a menor e a média (31); a satisfação por projeto
+ * (46; desde o PR B1, com as respostas dos municípios que têm o projeto, porque a pesquisa é do município, decisão
+ * S10); a convergência entre a pesquisa e as ocorrências, com a lista dos que
  * divergem (49); e o tempo médio de resposta às ocorrências contra a meta de 48 h (50). As tarefas canceladas
  * pelo Comitê e as substituídas continuam contadas (57).
  *
@@ -26,8 +27,9 @@ import { BotoesExportar } from '../ica/componentes/c2/BotoesExportar';
 import { formatarDia } from '../ica/componentes/estilos';
 import { baixarCsv } from '../ica/exportar';
 import { COR_SEMAFORO, coordenadoresDoMunicipio, CORES, destinatariosDoPrazo, nasceuNaHora, nomeDoMunicipio } from './componentes/corEAlerta';
+import { Mudanca } from './componentes/PecasDoAcompanhamento';
 import { AvisoQuemVe, EtiquetaCor } from './componentes/PecasDoRegistro';
-import { convergencia, mesesCurtosDoCiclo, mesesDoCiclo, SEMENTE_SEMAFORO, type SituacaoMunicipio } from './dados';
+import { convergencia, mesesCurtosDoCiclo, mesesDoCiclo, SEMENTE_SEMAFORO, type MunicipioSemaforo, type SituacaoMunicipio } from './dados';
 import {
   amarelosPorExtenso,
   duasCasas,
@@ -35,7 +37,6 @@ import {
   horasEntre,
   lista,
   mediaDaPesquisa,
-  mudancaEntreCiclos,
   respondeuNoPrazo,
   resumoNps,
   reuniaoEmDia,
@@ -46,6 +47,7 @@ import {
   textoHoras,
   textoResumoNps,
 } from './regras';
+import { PARAMETROS_PADRAO } from './parametros';
 import { useSemaforoDemo } from './SemaforoDemoContext';
 import type { Cor, EstadoTarefa, RespostaPesquisa } from './tipos';
 import { useEstadoDaFicha } from './voltarDaFicha';
@@ -224,6 +226,12 @@ function TabelaSatisfacao({ legenda, primeira, linhas }: { legenda: string; prim
   );
 }
 
+const numeroBr = (n: number): string => n.toLocaleString('pt-BR');
+const { media_pesquisa: FAIXA_MEDIA, nps: FAIXA_NPS } = PARAMETROS_PADRAO.faixas;
+const { minima: NOTA_MINIMA, maxima: NOTA_MAXIMA } = PARAMETROS_PADRAO.nota_item;
+/** V3 p. 5 (Z2): a escala e as faixas da satisfação, para quem lê "3,70" na tabela. */
+const ESCALA_DA_SATISFACAO = `Escala de ${NOTA_MINIMA} a ${NOTA_MAXIMA} (verde ≥ ${numeroBr(FAIXA_MEDIA.verde)} · amarelo ≥ ${numeroBr(FAIXA_MEDIA.amarelo)}); NPS de 0 a 10 (verde ≥ ${numeroBr(FAIXA_NPS.verde)} · amarelo ≥ ${numeroBr(FAIXA_NPS.amarelo)}).`;
+
 export default function IndicadoresLider(): JSX.Element {
   const { dados, situacoes, parametros, parametrosDaData } = useSemaforoDemo();
   // A meta da Tela 11 (Administração).
@@ -278,13 +286,11 @@ export default function IndicadoresLider(): JSX.Element {
 
   // Seção 7 do PDF, indicadores da Líder. A pesquisa conta no último ciclo fechado: no atual, o prazo ainda corre.
   const fechado = fechados.at(-1) ?? dados.ciclo_atual;
+  // V2 (p. 9 e p. 11): só as respostas no prazo contam.
   const respostasDe = (ids: ReadonlySet<number>): RespostaPesquisa[] =>
-    dados.respostas.filter((r) => r.ciclo === fechado && ids.has(r.municipio));
-  const respostasDosProjetos = (ids: ReadonlySet<number>): RespostaPesquisa[] =>
-    dados.respostas.filter((r) => r.ciclo === fechado && ids.has(r.projeto));
-  // Decisão 51: a pesquisa é por projeto; o município respondeu quando todos os projetos dele responderam no prazo.
-  const respondeu = (id: number): boolean =>
-    (municipio(id)?.projetos ?? []).every((p) => respondeuNoPrazo(respostasDosProjetos(new Set([p.id])), true) === true);
+    dados.respostas.filter((r) => r.ciclo === fechado && r.no_prazo && ids.has(r.municipio));
+  // B1 (S10): o município respondeu quando ao menos um articulador respondeu no prazo.
+  const respondeu = (id: number): boolean => respondeuNoPrazo(respostasDe(new Set([id])), true) === true;
   const reuniaoEmDiaDe = (s: SituacaoMunicipio): boolean =>
     reuniaoEmDia(dados.reunioes.filter((x) => x.municipio === s.municipio).map((x) => x.data), s.cor_vigente, hoje, parametros);
   const total = situacoes.length;
@@ -333,7 +339,7 @@ export default function IndicadoresLider(): JSX.Element {
       meta: `100%: ${naMeta(reunioesEmDia === total)}`,
     },
     {
-      titulo: `Satisfação média e NPS (ciclo ${fechado}, todas as respostas)`,
+      titulo: `Satisfação média e NPS (ciclo ${fechado}, todas as respostas no prazo)`,
       valor: `Média ${mediaDaPesquisa(todasDoCiclo) === null ? 'sem dado' : duasCasas(mediaDaPesquisa(todasDoCiclo)!)} · NPS: ${satisfacaoGeral ? textoResumoNps(satisfacaoGeral) : 'sem dado'}`,
       meta: null,
     },
@@ -399,17 +405,15 @@ export default function IndicadoresLider(): JSX.Element {
 
   const grupoDe = (chave: (m: (typeof dados.municipios)[number]) => number | null, id: number): ReadonlySet<number> =>
     new Set(dados.municipios.filter((m) => chave(m) === id).map((m) => m.id));
-  // Decisão 46: a resposta é de um projeto, e o projeto é que tem o coordenador.
-  const todosOsProjetos = dados.municipios.flatMap((m) => m.projetos);
-  const projetosDe = (filtro: (p: (typeof todosOsProjetos)[number]) => boolean): ReadonlySet<number> =>
-    new Set(todosOsProjetos.filter(filtro).map((p) => p.id));
+  // B1: a resposta é do município; conta para cada coordenador e cada projeto (pelo nome da coleção) do município.
+  const comProjeto = (filtro: (p: MunicipioSemaforo['projetos'][number]) => boolean): ReadonlySet<number> =>
+    new Set(dados.municipios.filter((m) => m.projetos.some(filtro)).map((m) => m.id));
   const satisfacaoPorCoordenador: LinhaSatisfacao[] = [...dados.coordenadores]
     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
-    .map((c) => ({ rotulo: c.nome, respostas: respostasDosProjetos(projetosDe((p) => p.coordenador === c.id)) }));
-  // Decisão 51: a satisfação por projeto junta as respostas dos projetos com o mesmo nome (a mesma coleção).
-  const satisfacaoPorProjeto: LinhaSatisfacao[] = [...new Set(todosOsProjetos.map((p) => p.nome))]
+    .map((c) => ({ rotulo: c.nome, respostas: respostasDe(comProjeto((p) => p.coordenador === c.id)) }));
+  const satisfacaoPorProjeto: LinhaSatisfacao[] = [...new Set(dados.municipios.flatMap((m) => m.projetos.map((p) => p.nome)))]
     .sort((a, b) => a.localeCompare(b, 'pt-BR'))
-    .map((nome) => ({ rotulo: nome, respostas: respostasDosProjetos(projetosDe((p) => p.nome === nome)) }));
+    .map((nome) => ({ rotulo: nome, respostas: respostasDe(comProjeto((p) => p.nome === nome)) }));
   const satisfacaoPorGestora: LinhaSatisfacao[] = [...dados.pessoas]
     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
     .map((p) => ({ rotulo: p.nome, respostas: respostasDe(grupoDe((m) => m.gestora_referencia, p.id)) }));
@@ -512,14 +516,12 @@ export default function IndicadoresLider(): JSX.Element {
               // Rodada 3: a mesma referência da ficha (a decisão do ciclo anterior × a cor deste ciclo), e a tela diz qual.
               const atual = s.ciclos.at(-1)!;
               const anterior = s.ciclos.at(-2) ?? null;
-              const seta = mudancaEntreCiclos(anterior?.decisao?.cor_publicada ?? null, atual.decisao?.cor_publicada ?? atual.resultado.cor);
               return (
                 <li key={s.municipio} className="flex flex-wrap items-center gap-2">
                   <EtiquetaCor cor={s.cor_vigente} />
                   <Link to={`/integra/semaforo/municipio/${s.municipio}`} state={estadoDaFicha}>{m ? nomeDoMunicipio(m) : s.municipio}</Link>
                   <span className="text-sm">
-                    {seta.seta && <span aria-hidden="true">{seta.seta} </span>}
-                    {seta.texto}
+                    <Mudanca anterior={anterior?.decisao?.cor_publicada ?? null} atual={atual.decisao?.cor_publicada ?? atual.resultado.cor} />
                     {anterior && ` desde o ciclo ${anterior.ciclo}`}
                   </span>
                 </li>
@@ -593,10 +595,10 @@ export default function IndicadoresLider(): JSX.Element {
         </Title>
         <p className="mb-2 text-sm">
           Média dos 6 itens da pesquisa e nota de recomendação (NPS: a média, que dá a cor, com a maior e a menor
-          nota), no ciclo {fechado} ({mesesDoCiclo(fechado)}). A pesquisa é por projeto: cada projeto do município
-          tem a sua resposta. Por município, a planilha traz os números.
+          nota), no ciclo {fechado} ({mesesDoCiclo(fechado)}). A pesquisa é do município: as respostas dele contam para
+          cada projeto e cada coordenador que ele tem. Por município, a planilha traz os números. {ESCALA_DA_SATISFACAO}
         </p>
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="grid items-start gap-6 lg:grid-cols-2">
           <TabelaSatisfacao legenda={`Satisfação por projeto, ciclo ${fechado}`} primeira="Projeto" linhas={satisfacaoPorProjeto} />
           <TabelaSatisfacao legenda={`Satisfação por coordenador, ciclo ${fechado}`} primeira="Coordenador" linhas={satisfacaoPorCoordenador} />
           <TabelaSatisfacao

@@ -55,7 +55,10 @@ export interface Perfil {
   /** A tela inicial, relativa a `RAIZ`. */
   porta: string;
   menu: readonly ChaveItem[];
-  /** Pode abrir a Ficha do município (L5): o coordenador e o Relacionamento não (D5). */
+  /**
+   * Pode abrir a Ficha do município (L5) e ver a cor dele: o coordenador, o Relacionamento e o articulador não (D5; V2
+   * p. 4, a matriz tem "—" nas linhas da Ficha e da cor sugerida e publicada para os três).
+   */
   abreFicha: boolean;
 }
 

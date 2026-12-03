@@ -34,12 +34,12 @@ describe('quem vê cada tela na versão real', () => {
     expect(QUEM_VE['relatorio-mensal'].aviso).toMatch(/tela à parte/);
   });
 
-  test('quem registra por fora (tela à parte, link sem conta) não entra em "quem vê esta tela"', () => {
+  test('quem registra por fora (tela à parte) não entra em "quem vê esta tela"', () => {
     const { aviso } = QUEM_VE['relatorio-mensal'];
     const quemVe = aviso.split('.')[0]!;
     expect(quemVe).toBe('Na versão real, quem vê esta tela: SPE, Gerentes Pedagógicas e superusuários');
     expect(aviso).toMatch(/O coordenador preenche o relatório mensal numa tela à parte, fora da Integra/);
-    expect(aviso).toMatch(/o Relacionamento e o Comercial registram a ocorrência por link, sem conta/);
+    expect(aviso).toMatch(/o Relacionamento e o Comercial registram a ocorrência com login \(Tela 8\)/);
     for (const t of TELAS) {
       expect(QUEM_VE[t].aviso, t).not.toMatch(/Relacionamento e Comercial e|e Relacionamento e Comercial/);
       expect(QUEM_VE[t].aviso.match(/Na versão real/g), t).toHaveLength(1);
@@ -75,12 +75,13 @@ describe('quem vê cada tela na versão real', () => {
     expect(aviso).toBe('Na versão real, quem vê esta tela: SPE e superusuários.');
   });
 
-  test('decisão 22: Relacionamento e Comercial só registram ocorrência, por link', () => {
+  test('decisão 22 (revista em 02/12): Relacionamento e Comercial só registram ocorrência, com login', () => {
     for (const t of TELAS) {
       const c = QUEM_VE[t].quem.comercial;
       expect(c.faz, t).toBe(t === 'relatorio-mensal' ? 'registra' : 'nada');
     }
-    expect(QUEM_VE['relatorio-mensal'].quem.comercial.nota).toMatch(/link/);
+    expect(QUEM_VE['relatorio-mensal'].quem.comercial.nota).toMatch(/com login, na Tela 8 \(decisão 22 revista em 02\/12\)/);
+    expect(QUEM_VE['relatorio-mensal'].quem.comercial.nota).not.toMatch(/link/);
   });
 
   test('o que ainda está em aberto aparece no aviso como "em aberto"', () => {
@@ -165,10 +166,10 @@ describe('quem vê cada tela na versão real', () => {
     // A decisão 19 só fala de pesos e do momento reservado; quem grava o remanejamento na carteira está em aberto.
     expect(QUEM_VE.simulador.quem.operacional.decisao).toBeUndefined();
     expect(QUEM_VE.simulador.quem.operacional.nota).toMatch(/Quem grava na carteira o remanejamento aplicado\?/);
-    // A decisão 94 só diz que a observação de formação fica na DFF: o selo vai junto dessa parte da nota.
+    // A decisão 94 (revista em 02/12) só fala da observação de formação: o selo vai junto dessa parte da nota.
     const relatorio = QUEM_VE['relatorio-mensal'].quem.pedagogica;
     expect(relatorio.decisao).toBeUndefined();
-    expect(relatorio.nota).toMatch(/a observação de formação fica na DFF \(decisão 94\)$/);
+    expect(relatorio.nota).toMatch(/a observação de formação nasce no sistema \(Tela 6; decisão 94 revista em 02\/12\)$/);
   });
 
   test('as decisões já tomadas sobre acesso estão listadas', () => {
@@ -188,9 +189,10 @@ describe('quem vê cada tela na versão real', () => {
     );
   });
 
-  test('o Comitê: a SPE marca a data do ordinário e convoca o extraordinário (decisões 40 e 41); a pesquisa é por projeto (51)', () => {
+  test('o Comitê: a SPE marca a data do ordinário e convoca o extraordinário (decisões 40 e 41); a pesquisa é do município (51, revista pela S10)', () => {
     expect(QUEM_VE.comite.quem.spe.nota).toMatch(/marca a data do Comitê ordinário e convoca o extraordinário/);
-    expect(QUEM_VE.pesquisa.aviso).toMatch(/uma vez por projeto/);
+    // Decisão 51, revista em 02/12 (S10): a pesquisa é do município.
+    expect(QUEM_VE.pesquisa.aviso).toMatch(/Cada articulador do município responde por link, sem conta, uma vez por ciclo/);
   });
 
   test('Tela 11 (V2 10.8; decisão de 02/12): a SPE e a Gerente Operacional editam os parâmetros; mais ninguém', () => {

@@ -66,7 +66,7 @@ import {
 /** Tudo verde: o ponto de partida dos testes de regra; cada teste muda só o que importa. */
 function valores(parcial: Partial<ValoresIndicadores> = {}): ValoresIndicadores {
   return {
-    media_pesquisa: 4.5,
+    media_pesquisa: 3.6,
     nps: 9.5,
     cronograma: 95,
     ocorrencias: { leves: 0, reclamacoes: 0 },
@@ -76,7 +76,7 @@ function valores(parcial: Partial<ValoresIndicadores> = {}): ValoresIndicadores 
 }
 
 const AMARELO = {
-  media_pesquisa: 3.5,
+  media_pesquisa: 3,
   nps: 8,
   cronograma: 80,
   ocorrencias: { leves: 1, reclamacoes: 0 },
@@ -92,7 +92,6 @@ function resposta(itens: number[], nps: number, no_prazo = true): RespostaPesqui
   return {
     id: proximoId++,
     municipio: 1,
-    projeto: 1,
     ciclo: '2026.6',
     respondida_em: '2026-11-10',
     no_prazo,
@@ -108,7 +107,6 @@ function relatorio(fp: number, fr: number, vp: number, vr: number, mes = '2026-1
   return {
     id: proximoId++,
     municipio: 1,
-    projeto: 1,
     coordenador: 1,
     mes,
     formacoes_previstas: fp,
@@ -122,6 +120,36 @@ function ocorrencia(data: string, tipo: Ocorrencia['tipo'] = 'leve'): Ocorrencia
   return { id: proximoId++, municipio: 1, data, registrada_em: `${data}T09:00:00-03:00`, respondida_em: null, origem: 'fluxo_unico', tipo };
 }
 
+/**
+ * Documento V2 (Desenho da Plataforma, p. 21), "Testes essenciais do motor de cor", na ordem dele. A volta ao verde
+ * segue a V2 (p. 12 e 13), o plano aprovado e a decisão 45: verde quando o ciclo anterior também foi limpo; até lá, um
+ * ciclo amarelo "em recuperação". A p. 21 fala em "amarelo em recuperação por dois ciclos e depois verde": a diferença
+ * está no Para validar ("Saída do vermelho: um ciclo em recuperação ou dois?") para o dono confirmar.
+ */
+describe('V2 p. 21: os testes essenciais do motor de cor', () => {
+  const vermelhoPublicado = publicado('vermelho', false, '2026.3');
+  it.each([
+    ['um vermelho isolado', { nps: 6.5 }, [], 'vermelho', 'indicador_vermelho'],
+    ['três amarelos', { media_pesquisa: 3, nps: 8, cronograma: 80 }, [], 'vermelho', 'tres_amarelos'],
+    ['dois amarelos', { nps: 8, cronograma: 80 }, [], 'amarelo', 'pior_indicador'],
+    ['indicador sem dado fica fora (2 amarelos e 2 sem dado)', { media_pesquisa: null, nps: 8, cronograma: 80, resposta_pesquisa: { ciclo_atual: null, ciclo_anterior: true } }, [], 'amarelo', 'pior_indicador'],
+    ['saída do vermelho: 1º ciclo limpo', {}, [vermelhoPublicado], 'amarelo', 'em_recuperacao'],
+    ['saída do vermelho: 2º ciclo limpo', {}, [vermelhoPublicado, publicado('amarelo', true, '2026.4')], 'verde', 'sem_alerta'],
+    ['o Comitê publicou verde sobre a sugestão amarelo: vale a cor publicada, e o ciclo limpo seguinte é verde', {}, [publicado('verde', false)], 'verde', 'sem_alerta'],
+    ['média 3,24', { media_pesquisa: 3.24 }, [], 'amarelo', 'pior_indicador'],
+    ['média 3,25', { media_pesquisa: 3.25 }, [], 'verde', 'sem_alerta'],
+    ['NPS 8,5', { nps: 8.5 }, [], 'amarelo', 'pior_indicador'],
+    ['cronograma 89,9%', { cronograma: 89.9 }, [], 'amarelo', 'pior_indicador'],
+  ] as const)('%s → %s', (_caso, parcial, historico, cor, motivo) => {
+    expect(classificar(valores(parcial), historico)).toMatchObject({ cor, motivo });
+  });
+
+  it('o Comitê que altera a cor sugerida precisa da justificativa', () => {
+    expect(validarDecisao('amarelo', 'verde', null).valida).toBe(false);
+    expect(validarDecisao('amarelo', 'verde', 'A Secretaria confirmou o cronograma.')).toEqual({ valida: true, alterada: true, erros: [] });
+  });
+});
+
 describe('Seção 3: os 5 indicadores', () => {
   it('são 5, na ordem da tabela do PDF, com os limites escritos para a tela', () => {
     expect(INDICADORES).toEqual(['media_pesquisa', 'nps', 'cronograma', 'ocorrencias', 'resposta_pesquisa']);
@@ -132,42 +160,42 @@ describe('Seção 3: os 5 indicadores', () => {
       'Ocorrências via Relacionamento ou distribuidor',
       'Resposta à pesquisa',
     ]);
-    // Decisão 30: a cor sai do número exato, então a régua não pode ter buraco entre 3,9 e 4,0.
-    expect(limites().media_pesquisa).toEqual({ verde: '4,0 ou mais', amarelo: '3,0 a menos de 4,0', vermelho: 'menos de 3,0' });
+    // Decisão 30: a cor sai do número exato, então a régua não pode ter buraco entre 3,24 e 3,25.
+    expect(limites().media_pesquisa).toEqual({ verde: '3,25 ou mais', amarelo: '2,5 a menos de 3,25', vermelho: 'menos de 2,5' });
     expect(limites().nps).toEqual({ verde: 'média 9,0 ou mais', amarelo: 'média de 7,0 a menos de 9,0', vermelho: 'média menos de 7,0' });
     expect(limites().cronograma).toEqual({ verde: '90% ou mais', amarelo: '70% a menos de 90%', vermelho: 'menos de 70%' });
     expect(limites().ocorrencias.verde).toBe('Nenhuma');
     expect(limites().resposta_pesquisa.vermelho).toBe('Não respondeu em dois ciclos seguidos');
   });
 
-  describe('Média da pesquisa do articulador: verde 4,0 ou mais · amarelo 3,0 a menos de 4,0 · vermelho menos de 3,0', () => {
+  describe('Média da pesquisa do articulador (escala de 1 a 4): verde 3,25 ou mais · amarelo 2,5 a menos de 3,25 · vermelho menos de 2,5', () => {
     it.each([
-      [5, 'verde'],
       [4, 'verde'],
-      [3.9, 'amarelo'],
-      [3, 'amarelo'],
-      [2.9, 'vermelho'],
+      [3.25, 'verde'],
+      [3.24, 'amarelo'],
+      [2.5, 'amarelo'],
+      [2.49, 'vermelho'],
       [1, 'vermelho'],
       [null, 'sem_dado'],
     ] as const)('%s → %s', (media, cor) => {
       expect(corMediaPesquisa(media)).toBe(cor);
     });
 
-    it('decisão 30: a cor sai do número exato, não do arredondado (3,95 é amarelo; 2,95 é vermelho)', () => {
-      expect(corMediaPesquisa(3.95)).toBe('amarelo');
-      expect(corMediaPesquisa(3.999)).toBe('amarelo');
-      expect(corMediaPesquisa(2.95)).toBe('vermelho');
-      expect(corMediaPesquisa(2.999)).toBe('vermelho');
+    it('decisão 30: a cor sai do número exato, não do arredondado (3,249 é amarelo; 2,499 é vermelho)', () => {
+      expect(corMediaPesquisa(3.249)).toBe('amarelo');
+      expect(corMediaPesquisa(3.2499)).toBe('amarelo');
+      expect(corMediaPesquisa(2.499)).toBe('vermelho');
+      expect(corMediaPesquisa(2.4999)).toBe('vermelho');
     });
 
-    it('decisão 30: a tela mostra 2 casas (3,95 aparece "3,95", não "4,0")', () => {
-      expect(duasCasas(3.95)).toBe('3,95');
+    it('decisão 30: a tela mostra 2 casas (3,24 aparece "3,24", não "3,2")', () => {
+      expect(duasCasas(3.24)).toBe('3,24');
       expect(duasCasas(4)).toBe('4,00');
       expect(duasCasas(8.5)).toBe('8,50');
     });
 
     it('é a média dos 6 itens de todas as respostas do ciclo; sem resposta, sem dado', () => {
-      expect(mediaDaPesquisa([resposta([5, 5, 5, 5, 5, 5], 10), resposta([3, 3, 3, 3, 3, 3], 5)])).toBe(4);
+      expect(mediaDaPesquisa([resposta([4, 4, 4, 4, 4, 4], 10), resposta([2, 2, 2, 2, 2, 2], 5)])).toBe(3);
       expect(mediaDaPesquisa([resposta([4, 4, 4, 3, 3, 3], 8)])).toBe(3.5);
       expect(mediaDaPesquisa([])).toBeNull();
     });
@@ -195,12 +223,12 @@ describe('Seção 3: os 5 indicadores', () => {
     });
 
     it('é a média das notas do ciclo (decisão do PDF para vários respondentes); sem resposta, sem dado', () => {
-      expect(mediaNps([resposta([5, 5, 5, 5, 5, 5], 10), resposta([4, 4, 4, 4, 4, 4], 7)])).toBe(8.5);
+      expect(mediaNps([resposta([4, 4, 4, 4, 4, 4], 10), resposta([4, 4, 4, 4, 4, 4], 7)])).toBe(8.5);
       expect(mediaNps([])).toBeNull();
     });
 
     it('decisão 31: a tela mostra a maior nota, a menor e a média; a cor sai da média (notas 8 e 9 → amarelo)', () => {
-      const r = resumoNps([resposta([5, 5, 5, 5, 5, 5], 8), resposta([5, 5, 5, 5, 5, 5], 9)]);
+      const r = resumoNps([resposta([4, 4, 4, 4, 4, 4], 8), resposta([4, 4, 4, 4, 4, 4], 9)]);
       expect(r).toEqual({ maior: 9, menor: 8, media: 8.5 });
       expect(textoResumoNps(r!)).toBe('Maior 9, menor 8, média 8,50');
       expect(corNps(r!.media)).toBe('amarelo');
@@ -336,14 +364,14 @@ describe('Seção 3: os 5 indicadores', () => {
   it('cada indicador sai com a cor e o valor escrito para a tela, com 2 casas (decisão 30)', () => {
     expect(
       avaliarIndicadores({
-        media_pesquisa: 4.24,
+        media_pesquisa: 3.62,
         nps: 7,
         cronograma: 78.2,
         ocorrencias: { leves: 1, reclamacoes: 1 },
         resposta_pesquisa: { ciclo_atual: false, ciclo_anterior: false },
       }),
     ).toEqual([
-      { indicador: 'media_pesquisa', cor: 'verde', texto: '4,24' },
+      { indicador: 'media_pesquisa', cor: 'verde', texto: '3,62' },
       { indicador: 'nps', cor: 'amarelo', texto: '7,00' },
       { indicador: 'cronograma', cor: 'amarelo', texto: '78,20%' },
       { indicador: 'ocorrencias', cor: 'vermelho', texto: '1 reclamação e 1 leve' },
@@ -379,7 +407,7 @@ describe('Seção 4: regras da cor', () => {
 
   describe('vale o pior indicador', () => {
     it.each([
-      ['media_pesquisa', { media_pesquisa: 3.5 }],
+      ['media_pesquisa', { media_pesquisa: 3 }],
       ['nps', { nps: 8 }],
       ['cronograma', { cronograma: 80 }],
       ['ocorrencias', { ocorrencias: { leves: 1, reclamacoes: 0 } }],
@@ -398,7 +426,7 @@ describe('Seção 4: regras da cor', () => {
 
   describe('vermelho imediato: basta um indicador em vermelho', () => {
     it.each([
-      ['media_pesquisa', { media_pesquisa: 2.5 }],
+      ['media_pesquisa', { media_pesquisa: 2.4 }],
       ['nps', { nps: 6 }],
       ['cronograma', { cronograma: 60 }],
       ['ocorrencias', { ocorrencias: { leves: 0, reclamacoes: 1 } }],
@@ -623,8 +651,8 @@ describe('Seção 5: tarefas e prazos por cor, contados a partir da publicação
       ['observacao_formacao', '2027-01-25'],
     ]);
     expect(tarefas[0]).toMatchObject({ municipio: 7, cor: 'amarelo', criada_em: PUBLICADA, concluida_em: null, encerramento: null });
-    // Decisão 94: a tarefa continua; a observação é registrada na DFF e o sistema lê de lá.
-    expect(tarefas[1]?.titulo).toBe('Observação de uma formação (lida da DFF)');
+    // Decisão 94 revista em 02/12: a tarefa continua; a observação nasce no sistema (Tela 6, PR M).
+    expect(tarefas[1]?.titulo).toBe('Observação de uma formação');
     expect(RESPOSTA_POR_COR.amarelo.quem_age).toBe('Gestora de referência e coordenador(es)');
     expect(RESPOSTA_POR_COR.amarelo.rotina).toEqual(['Reunião de escuta a cada 3 meses']);
   });

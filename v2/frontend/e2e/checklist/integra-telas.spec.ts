@@ -82,6 +82,17 @@ async function abrirDecisao(page: Page): Promise<void> {
   await expect(main.locator('[data-balao]')).toBeVisible();
 }
 
+/**
+ * Pesquisa (Tela 10) recusada: o formulário só aparece depois de "Simular o link do município". O envio vazio monta o
+ * estado mais largo, com os 6 grupos de 1 a 4, o 0 a 10, as bordas vermelhas, o "Falta corrigir" e o botão de largura total.
+ */
+async function abrirPesquisa(page: Page): Promise<void> {
+  const main = page.locator('main#main');
+  await main.locator('#pesquisa-municipio').selectOption({ index: 1 });
+  await main.getByRole('button', { name: 'Enviar respostas' }).click();
+  await expect(main.getByRole('alert')).toBeVisible();
+}
+
 const TELAS: readonly TelaIntegra[] = [
   { path: '/integra/ica', marco: 'Painel do ICA' },
   { path: `/integra/ica/coordenador/${COORDENADORA_MAIS_CARREGADA}`, marco: 'Ficha do coordenador' },
@@ -119,7 +130,7 @@ const TELAS: readonly TelaIntegra[] = [
   { path: '/integra/semaforo/ocorrencia/nova', marco: 'Registro de ocorrência' },
   { path: '/integra/semaforo/ocorrencias', marco: 'Minhas ocorrências' },
   { path: '/integra/semaforo/escuta/nova', marco: 'Registro da reunião de escuta e do momento reservado' },
-  { path: '/integra/semaforo/pesquisa', marco: 'Pesquisa de satisfação no celular' },
+  { path: '/integra/semaforo/pesquisa', marco: 'Pesquisa de satisfação no celular', preparar: abrirPesquisa },
   // A 600 px, entre o cartão do celular e a tabela, a Z2 rolava 11 px; a 320 px, com os erros do vermelho, 131 px (revisão do P2).
   { path: '/integra/semaforo/administracao/parametros', marco: 'Administração · parâmetros do Semáforo', preparar: mostrarErrosDosParametros, larguras: [320, 600] },
   { path: '/integra/semaforo/administracao/cadastro', marco: 'Administração · cadastro único (com o ICA)' },
@@ -274,6 +285,48 @@ test.describe('Integra: trocar de tela abre a nova no topo, com o foco no títul
     await expect(main.getByRole('heading', { level: 1, name: 'Painel do ICA' })).toBeFocused();
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });
+});
+
+test.describe('Semáforo: o "Ver como" troca o perfil logo depois de abrir um endereço direto', () => {
+  // Achado da revisão do B1 (03/12): partindo de um endereço aberto direto (navegação 'POP'), o perfil escolhido voltava ao
+  // perfil do endereço antigo, e a porta do Relacionamento aparecia com a cor e a Ficha. O jsdom não reproduz.
+  test('de /escuta/nova para o Relacionamento: a barra e a lista de municípios ficam do Relacionamento', async ({ page, baseURL }) => {
+    const rede = vigiarRede(page, baseURL);
+    await entrar(page, 'superusuario', 1280);
+    await page.goto('/integra/semaforo/escuta/nova');
+    expect(await verificarTela(page, { marco: 'Registro da reunião de escuta e do momento reservado' }, rede)).toEqual([]);
+    const main = page.locator('main#main');
+    await page.locator('#semaforo-ver-como').selectOption('relacionamento');
+    await page.getByRole('button', { name: 'Abrir', exact: true }).click();
+    await expect(page).toHaveURL(/\/integra\/semaforo\/ocorrencia\/nova$/);
+    await expect(main.getByRole('heading', { level: 1, name: 'Registro de ocorrência' })).toBeVisible();
+    await expect(page.locator('#semaforo-ver-como')).toHaveValue('relacionamento');
+    await expect(main.locator('.sem-barra')).toContainText('Perfil: Relacionamento');
+    await expect(main.locator('#relatorio-municipio option', { hasText: 'em vigor' })).toHaveCount(0);
+  });
+});
+
+test.describe('Semáforo: o "Falta corrigir" da pesquisa não fica embaixo do botão "Dar feedback"', () => {
+  // Revisão do B1: o `scrollIntoView` encostava a caixa no pé da janela, onde fica o botão fixo "Dar feedback".
+  for (const largura of [360, 768]) {
+    test(`pesquisa recusada a ${largura}px: a última linha do erro fica à vista, sem o botão por cima`, async ({ page, baseURL }) => {
+      const rede = vigiarRede(page, baseURL);
+      await entrar(page, 'superusuario', largura);
+      await page.goto('/integra/semaforo/pesquisa');
+      expect(await verificarTela(page, { marco: 'Pesquisa de satisfação no celular' }, rede)).toEqual([]);
+      await abrirPesquisa(page);
+      const ultima = page.locator('main#main [role="alert"] li').last();
+      await expect
+        .poll(() =>
+          ultima.evaluate((el) => {
+            const r = el.getBoundingClientRect();
+            const alvo = document.elementFromPoint(r.right - 2, r.bottom - 2);
+            return alvo === null ? 'fora da janela' : el.contains(alvo) ? 'à vista' : `coberta por ${alvo.tagName} ${alvo.textContent ?? ''}`;
+          }),
+        )
+        .toBe('à vista');
+    });
+  }
 });
 
 /** A porta de cada perfil com barra (tabela 1.2) e o h1 dela. Quem abre o endereço direto entra com o perfil da porta. */

@@ -74,8 +74,9 @@ describe('Integra — moldura e página', { timeout: 20000 }, () => {
     expect(deslocamento).not.toHaveTextContent(/viagens/);
     const dff = screen.getByRole('link', { name: /DFF/ });
     expect(dff).toHaveTextContent(/Observação de formação e PDI/);
-    // Decisão 94: a observação de formação fica na DFF, e o sistema lê de lá.
-    expect(dff).toHaveTextContent(/o sistema lê a observação de lá \(decisão 94\)/);
+    // Decisão 94 revista em 02/12: a observação nasce no sistema e vai para o PDI na DFF.
+    expect(dff).toHaveTextContent(/a observação nasce no sistema e vai para o PDI \(decisão 94 revista em 02\/12\)/);
+    expect(dff).not.toHaveTextContent(/lê a observação de lá/);
     expect(screen.getByRole('link', { name: /^Formar/ })).toHaveAttribute('href', EXTERNAL_URLS.FORMAR_PLATFORM);
     expect(screen.getByRole('link', { name: /^Avaliar/ })).toHaveAttribute('href', EXTERNAL_URLS.AVALIAR_PLATFORM);
     // Decisão 86: era "Avaliação do Coordenador".
@@ -189,16 +190,28 @@ describe('Integra — telas do ICA', { timeout: 20000 }, () => {
 
 describe('Integra — telas do Semáforo e do Deslocamento', { timeout: 20000 }, () => {
   /**
-   * [rota, título, chave do aviso de quem vê]. O Mapa do Semáforo e as telas que ainda não chegaram (D16) não têm
-   * aviso. As rotas antigas `lider` e `relatorio-mensal` levam às novas, `indicadores` e `coordenador`.
+   * [rota, título, chave do aviso de quem vê, ou o próprio aviso]. O Mapa do Semáforo e as telas que ainda não chegaram
+   * (D16) não têm aviso. As rotas antigas `lider` e `relatorio-mensal` levam às novas, `indicadores` e `coordenador`. As
+   * portas do coordenador, da ocorrência e da reunião de escuta dizem quem as usa (V3 p. 8 a 10), e não o aviso da tela
+   * antiga com os 4 formulários.
    */
-  const TELAS: readonly (readonly [string, string, ChaveTela | null])[] = [
+  const COORDENADOR =
+    'Na versão real, o coordenador vê só os próprios relatórios e, em Resultados dos meus municípios, o resultado juntado, sem saber quem respondeu e sem o momento reservado.';
+  const TELAS: readonly (readonly [string, string, ChaveTela | { aviso: string } | null])[] = [
     ['/integra/semaforo', 'Mapa da plataforma: quem entra, por qual porta e para quê', null],
     ['/integra/semaforo/comite', 'Painel do Comitê de Satisfação', 'comite'],
     ['/integra/semaforo/municipio/5', 'Ficha do município', 'municipio'],
     ['/integra/semaforo/municipio/5/plano-acao', 'Plano de ação', null],
     ['/integra/semaforo/gestora', 'Painel da gestora de referência', 'gestora'],
-    ['/integra/semaforo/pesquisa', 'Pesquisa de satisfação no celular', 'pesquisa'],
+    [
+      '/integra/semaforo/pesquisa',
+      'Pesquisa de satisfação no celular',
+      // V3 p. 11: a tela é só de quem responde ("sem acesso ao sistema"); a matriz QUEM_VE.pesquisa fica no Para validar.
+      {
+        aviso:
+          'Na versão real, esta tela é só de quem responde (diretor(a) de ensino, técnico(a) que acompanha os projetos ou secretário(a)): abre pelo link ou QR Code que a gestora de referência envia, sem conta, uma vez por ciclo. A SPE, as gerentes e os superusuários veem as respostas na aba Pesquisas da Ficha (PR K).',
+      },
+    ],
     ['/integra/semaforo/indicadores', 'Indicadores para a SPE', 'lider'],
     ['/integra/semaforo/lider', 'Indicadores para a SPE', 'lider'],
     ['/integra/semaforo/rede', 'Semáforo · visão geral da rede', null],
@@ -206,13 +219,17 @@ describe('Integra — telas do Semáforo e do Deslocamento', { timeout: 20000 },
     ['/integra/semaforo/tarefas', 'Tarefas', null],
     ['/integra/semaforo/pedagogica', 'Painel da gestora pedagógica', null],
     ['/integra/semaforo/pedagogica/relatorios', 'Relatórios mensais', null],
-    ['/integra/semaforo/coordenador', 'Painel do coordenador', 'relatorio-mensal'],
-    ['/integra/semaforo/relatorio-mensal', 'Painel do coordenador', 'relatorio-mensal'],
+    ['/integra/semaforo/coordenador', 'Painel do coordenador', { aviso: COORDENADOR }],
+    ['/integra/semaforo/relatorio-mensal', 'Painel do coordenador', { aviso: COORDENADOR }],
     ['/integra/semaforo/coordenador/resultados', 'Resultados dos meus municípios', null],
     ['/integra/semaforo/coordenador/devolutiva/1', 'Ler devolutiva', null],
-    ['/integra/semaforo/ocorrencia/nova', 'Registro de ocorrência', 'relatorio-mensal'],
+    ['/integra/semaforo/ocorrencia/nova', 'Registro de ocorrência', { aviso: 'Na versão real, o Relacionamento entra com login e registra a ocorrência nesta tela.' }],
     ['/integra/semaforo/ocorrencias', 'Minhas ocorrências', null],
-    ['/integra/semaforo/escuta/nova', 'Registro da reunião de escuta e do momento reservado', 'relatorio-mensal'],
+    [
+      '/integra/semaforo/escuta/nova',
+      'Registro da reunião de escuta e do momento reservado',
+      { aviso: 'Na versão real, a gestora de referência marca a reunião de escuta e registra a ata dos municípios da carteira dela.' },
+    ],
     ['/integra/semaforo/administracao/parametros', 'Administração · parâmetros do Semáforo', null],
     ['/integra/deslocamento', 'Tempos de deslocamento', 'deslocamento'],
     ['/integra/deslocamento/regras', 'Como o tempo é calculado', 'deslocamento'],
@@ -223,7 +240,7 @@ describe('Integra — telas do Semáforo e do Deslocamento', { timeout: 20000 },
     renderIntegra(rota);
     expect(await screen.findByRole('heading', { level: 1, name: titulo })).toBeInTheDocument();
     expect(screen.getByText('DADOS SIMULADOS')).toBeInTheDocument();
-    if (chave) expect(screen.getByText(QUEM_VE[chave].aviso)).toBeInTheDocument();
+    if (chave) expect(screen.getByText(typeof chave === 'string' ? QUEM_VE[chave].aviso : chave.aviso)).toBeInTheDocument();
   });
 
   test('menu local do Deslocamento leva às 3 telas', async () => {

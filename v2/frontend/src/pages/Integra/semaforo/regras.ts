@@ -11,8 +11,8 @@
  *   por cima do PDF: ▲ melhorou, ▼ piorou.
  *
  * Decisões do dono de 25/11/2026 (números de `liberacao/relatorios/integra_decisoes_2026-11-24.md`):
- * - 30: a cor de média, NPS e cronograma sai do número exato (3,95 é amarelo; 89,5% é amarelo); a tela mostra
- *   2 casas, para o número que aparece ser o que deu a cor.
+ * - 30: a cor de média, NPS e cronograma sai do número exato (3,24 é amarelo; 89,9% é amarelo, como nos casos de
+ *   prova do documento V2, p. 21); a tela mostra 2 casas, para o número que aparece ser o que deu a cor.
  * - 31: NPS é a média das notas (decisão do PDF), e a tela mostra também a maior e a menor; 8,5 é amarelo.
  * - 32: as ocorrências contam desde a 1ª formação do ano no município e zeram no ano seguinte; nada é apagado.
  * - 33 e 34: os prazos do vermelho são dias úteis, de segunda a sexta (o dono escolheu essa opção, e não a que
@@ -23,8 +23,11 @@
  * - 42 e 43: tarefa cancelada pelo Comitê ou substituída fica guardada com o estado.
  * - 48: ata da reunião de escuta até 5 dias úteis depois. 49: convergência. 50: tempo de resposta (meta 48 h).
  *
+ * PR B1 (documentos V2 e V3 de 02/12/2026): a pesquisa vai de 1 a 4, com as faixas 3,25 e 2,5 (`parametros.ts`), e é
+ * do município, como o relatório mensal (decisão S10: as decisões 46 e 51, por projeto, caíram).
+ *
  * Decisões de 26/11/2026: 76, o articulador responde em até 10 dias úteis depois do envio do link; 77, o relatório
- * mensal vence no 5º dia útil do mês seguinte; 94, a observação de formação é registrada na DFF e o sistema lê de lá.
+ * mensal vence no 5º dia útil do mês seguinte; 94, a observação de formação é registrada na DFF e o sistema lê de lá (revista em 02/12: nasce no sistema, Tela 6).
  */
 import { formatarDia, formatarNumero } from '../ica/componentes/estilos';
 import { type Faixa, type Parametros, PARAMETROS_PADRAO } from './parametros';
@@ -87,7 +90,7 @@ const decimal = (n: number): string => n.toLocaleString('pt-BR', { minimumFracti
 
 /**
  * Os limites da seção 3 do PDF, para a tela mostrar a régua de cada indicador, escritos a partir dos números de
- * `p`. Sem buraco entre as faixas, porque a cor sai do número exato (decisão 30): 3,95 fica em "3,0 a menos de 4,0".
+ * `p`. Sem buraco entre as faixas, porque a cor sai do número exato (decisão 30): 3,24 fica em "2,5 a menos de 3,25".
  */
 export function limites(p: Parametros = PARAMETROS_PADRAO): Record<Indicador, Record<Cor, string>> {
   const { media_pesquisa: m, nps: n, cronograma: c } = p.faixas;
@@ -126,7 +129,7 @@ export function limites(p: Parametros = PARAMETROS_PADRAO): Record<Indicador, Re
   };
 }
 
-/** O número com 2 casas, como a tela mostra a média, o NPS e o cronograma ("3,95"). Decisão 30. */
+/** O número com 2 casas, como a tela mostra a média, o NPS e o cronograma ("3,24"). Decisão 30. */
 export function duasCasas(valor: number): string {
   return formatarNumero(valor, 2);
 }
@@ -178,7 +181,7 @@ export function corRespostaPesquisa({ ciclo_atual, ciclo_anterior }: ValoresIndi
 
 // ---------------------------------------------------------------- seção 3: valores a partir das coletas
 
-/** Média dos 6 itens de todas as respostas do município no ciclo; sem resposta, sem dado. */
+/** Média dos 6 itens das respostas (as no prazo, escolhidas por quem chama); sem resposta, sem dado. */
 export function mediaDaPesquisa(respostas: readonly RespostaPesquisa[]): number | null {
   return media(respostas.flatMap((r) => r.itens));
 }
@@ -208,8 +211,8 @@ export function textoResumoNps({ maior, menor, media: m }: ResumoNps): string {
 }
 
 /**
- * O projeto respondeu quando houve ao menos uma resposta dele no prazo; o município vale o pior projeto (decisão 51,
- * em `valoresDoCiclo`). Com o prazo ainda aberto e nenhuma resposta no prazo, ainda não se sabe: `null` (sem dado).
+ * O município respondeu quando ao menos um articulador respondeu no prazo (decisão S10). Com o prazo ainda aberto e
+ * nenhuma resposta no prazo, ainda não se sabe: `null` (sem dado).
  */
 export function respondeuNoPrazo(respostas: readonly RespostaPesquisa[], prazoEncerrado: boolean): boolean | null {
   if (respostas.some((r) => r.no_prazo)) return true;
@@ -496,8 +499,8 @@ export function respostaPorCor(p: Parametros = PARAMETROS_PADRAO): Record<Cor, R
       o_que_fazer: 'Conversar com o articulador, observar uma formação e acompanhar o caso no Comitê',
       tarefas: [
         tarefa('contato_articulador', 'Contato com o articulador', true),
-        // Decisão 94: a observação é registrada na DFF, junto do PDI; o sistema lê de lá.
-        tarefa('observacao_formacao', 'Observação de uma formação (lida da DFF)'),
+        // Decisão 94 revista em 02/12 (plano, pergunta 3): a observação nasce no sistema (Tela 6, PR M).
+        tarefa('observacao_formacao', 'Observação de uma formação'),
       ],
       rotina: [escuta('amarelo')],
     },

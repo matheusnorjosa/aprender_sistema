@@ -49,14 +49,15 @@ function congelar<T extends object>(objeto: T): T {
 
 export const PARAMETROS_PADRAO: Parametros = congelar({
   faixas: {
-    media_pesquisa: { verde: 4, amarelo: 3 },
+    // PR B1: a escala de 1 a 4 e as faixas do documento V2 (p. 7 e p. 9).
+    media_pesquisa: { verde: 3.25, amarelo: 2.5 },
     nps: { verde: 9, amarelo: 7 },
     cronograma: { verde: 90, amarelo: 70 },
   },
   leves_para_vermelho: 2,
   amarelos_para_vermelho: 3,
   ciclos_para_voltar_ao_verde: 2,
-  nota_item: { minima: 1, maxima: 5 },
+  nota_item: { minima: 1, maxima: 4 },
   dias_uteis_pesquisa: 10,
   dia_util_do_relatorio: 5,
   dias_uteis_ata: 5,

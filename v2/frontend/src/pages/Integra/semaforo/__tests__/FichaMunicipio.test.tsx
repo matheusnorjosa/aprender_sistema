@@ -1,360 +1,783 @@
 /**
- * Semáforo — Ficha do município (DADOS SIMULADOS): os 5 indicadores do ciclo com valor, limite e cor, o
- * histórico dos 6 ciclos fechados, as tarefas com o prazo (no prazo / vence hoje / vencida), as
- * ocorrências e as reuniões de escuta.
+ * Tela 2 · Ficha do município no desenho V3 (v3_p03; especificação de fidelidade de 02/12/2026, T2-01 a T2-11 e N11 a
+ * N14): quem é o município, a linha do tempo das cores, os 5 indicadores com "era X", o histórico em 6 abas e a resposta
+ * à cor. Seta de tendência pela decisão do dono de 03/12: ▲ melhorou, ▼ piorou.
  */
-import { screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, test } from 'vitest';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router';
+import { describe, expect, test, vi } from 'vitest';
 
 import { definirLarguraTela } from '../../../../test/larguraTela';
 import { QUEM_VE } from '../../quemVe';
-import { avaliarMunicipio, gerarDadosSemaforo, HISTORIAS_SEMAFORO } from '../dados';
+import { avaliarMunicipio, gerarDadosSemaforo, HISTORIAS_SEMAFORO, type DadosSemaforo } from '../dados';
+import FichaMunicipio from '../FichaMunicipio';
+import { PerfilContext, perfilPorChave, type ChavePerfil } from '../navegacao';
+import { SemaforoDemoProvider } from '../SemaforoDemoContext';
+import { voltarDaFicha } from '../voltarDaFicha';
 import { renderTelaSemaforo } from './telaSemaforo';
 
 const DADOS = gerarDadosSemaforo();
 const idDe = (h: { nome: string; uf: string }): number => DADOS.municipios.find((m) => m.nome === h.nome && m.uf === h.uf)!.id;
-const HORIZONTE = `/integra/semaforo/municipio/${idDe(HISTORIAS_SEMAFORO.vermelho_prazo_hoje)}`;
+const R = '/integra/semaforo';
+const ID_HORIZONTE = idDe(HISTORIAS_SEMAFORO.vermelho_prazo_hoje);
+const HORIZONTE = `${R}/municipio/${ID_HORIZONTE}`;
+/** A lista da linha do tempo; o nome segue com a dica das setas para o leitor de tela. */
+const LINHA = /^Ciclos publicados/;
 
-async function abrir(rota: string, dados = DADOS): Promise<void> {
+async function abrir(rota: string, dados: DadosSemaforo = DADOS): Promise<void> {
   renderTelaSemaforo(rota, dados);
-  await screen.findByText('Ficha do município');
+  await screen.findByRole('heading', { level: 1, name: 'Ficha do município' });
+}
+
+/** Horizonte-CE antes do Comitê extraordinário de 02/12: o vermelho na hora de 30/11 ainda aguarda o Comitê. */
+function semOExtraordinario(): DadosSemaforo {
+  const extraordinario = DADOS.decisoes.filter((d) => d.municipio === ID_HORIZONTE).at(-1)!;
+  return { ...DADOS, decisoes: DADOS.decisoes.filter((d) => d !== extraordinario) };
+}
+
+function Endereco(): JSX.Element {
+  const { search } = useLocation();
+  return <output data-testid="endereco">{search}</output>;
+}
+
+/** Horizonte-CE com uma queixa no momento reservado da reunião de 04/12. */
+const COM_RESERVADA: DadosSemaforo = {
+  ...DADOS,
+  ocorrencias: [
+    ...DADOS.ocorrencias,
+    { id: 9101, municipio: ID_HORIZONTE, data: '2026-12-04', registrada_em: '2026-12-04T15:20:00-03:00', respondida_em: null, origem: 'momento_reservado', tipo: 'leve' },
+  ],
+};
+
+/** A Ficha sozinha, com o perfil escolhido (o "Ver como" da demonstração) e o endereço à mostra. */
+function renderComPerfil(chave: ChavePerfil, id = ID_HORIZONTE, busca = '', dados = DADOS): void {
+  render(
+    <MemoryRouter initialEntries={[`/ficha/${id}${busca}`]}>
+      <SemaforoDemoProvider dados={dados}>
+        <PerfilContext.Provider value={{ perfil: perfilPorChave(chave), escolher: () => undefined }}>
+          <Routes>
+            <Route path="/ficha/:id" element={<><FichaMunicipio /><Endereco /></>} />
+          </Routes>
+        </PerfilContext.Provider>
+      </SemaforoDemoProvider>
+    </MemoryRouter>,
+  );
 }
 
 function linhas(nomeDaTabela: string | RegExp): string[] {
-  const tabela = screen.getByRole('table', { name: nomeDaTabela });
-  return within(tabela)
+  return within(screen.getByRole('table', { name: nomeDaTabela }))
     .getAllByRole('row')
     .slice(1)
     .map((l) => l.textContent ?? '');
 }
 
-describe('Ficha do município', { timeout: 20000 }, () => {
-  test('quem responde pelo município, a cor em vigor, a sugerida e a mudança', async () => {
+const cartao = (rotulo: string): HTMLElement => screen.getByText(rotulo, { selector: 'li p' }).closest('li')!;
+
+describe('Ficha do município — Z1, quem é o município (T2-02 a T2-04, N11)', { timeout: 20000 }, () => {
+  test('o nome em h2 com a UF em cinza, a cor atual, o ciclo publicado e a linha da gestora, dos coordenadores e das coleções', async () => {
     await abrir(HORIZONTE);
-    expect(screen.getByText(QUEM_VE.municipio.aviso)).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 2, name: 'Horizonte-CE' })).toBeInTheDocument();
-    const situacao = screen.getByRole('list', { name: 'Situação atual' });
-    expect(situacao).toHaveTextContent('Em vigor: Vermelho');
-    expect(situacao).toHaveTextContent('publicada em 02/12/2026');
-    expect(situacao).toHaveTextContent('Sugerida agora: Vermelho');
-    expect(situacao).toHaveTextContent('▲ Piorou: era amarelo');
-    // O ciclo vem com os meses: no ICA, "2026.2" é semestre.
-    expect(situacao).toHaveTextContent('publicada em 02/12/2026 (ciclo 2026.6, novembro e dezembro de 2026)');
-    expect(situacao).toHaveTextContent('Sugerida agora: Vermelho (ciclo 2026.6, novembro e dezembro de 2026)');
-    expect(situacao).toHaveTextContent('Desde o ciclo 2026.5 (setembro e outubro de 2026)');
-    expect(screen.getByText(/Gestora de referência:/)).toHaveTextContent(DADOS.pessoas.find((p) => p.id === DADOS.municipios.find((m) => m.nome === 'Horizonte')!.gestora_referencia)!.nome);
-  });
-
-  test('os 5 indicadores do ciclo atual com valor, cor escrita e limites', async () => {
-    await abrir(HORIZONTE);
-    const indicadores = linhas(/Indicadores do ciclo 2026\.6/);
-    expect(indicadores).toHaveLength(5);
-    // Horizonte ainda não respondeu a pesquisa do ciclo (sem dado); o cronograma aparece com 2 casas (decisão 30).
-    expect(indicadores[0]).toMatch(/Média da pesquisa do articulador.*Sem dado/);
-    expect(indicadores[2]).toMatch(/Cronograma cumprido.*\d+,\d\d%.*Verde/);
-    expect(indicadores[3]).toMatch(/Ocorrências via Relacionamento ou distribuidor.*1 reclamação.*Vermelho/);
-    expect(indicadores[0]).toMatch(/4,0 ou mais.*3,0 a menos de 4,0.*menos de 3,0/);
-  });
-
-  test('histórico dos 6 ciclos fechados, com a seta de mudança', async () => {
-    await abrir(HORIZONTE);
-    const historico = linhas(/Histórico dos 6 ciclos/);
-    expect(historico).toHaveLength(6);
-    expect(historico[0]).toMatch(/^2025\.6 \(nov–dez 2025\)/);
-    expect(screen.getByRole('heading', { level: 3, name: 'Indicadores do ciclo 2026.6 (novembro e dezembro de 2026)' })).toBeInTheDocument();
-    expect(historico[5]).toMatch(/2026\.5.*Amarelo.*Amarelo.*Piorou: era verde/);
-  });
-
-  test('tarefas: vence hoje primeiro, depois no prazo, e as concluídas com a data', async () => {
-    await abrir(HORIZONTE);
-    const tarefas = linhas(/Tarefas e prazos/);
-    expect(tarefas[0]).toMatch(/Reunião com a Secretaria.*07\/12\/2026.*Vence hoje/);
-    // Decisões 33 e 34: dias úteis contados do vermelho na hora (30/11).
-    expect(tarefas[1]).toMatch(/Plano de ação pactuado.*21\/12\/2026.*No prazo/);
-    expect(tarefas.find((t) => t.includes('Contato com o articulador municipal'))).toMatch(/Concluída em 01\/12\/2026/);
-  });
-
-  test('ocorrências e reuniões de escuta', async () => {
-    await abrir(HORIZONTE);
-    // O mesmo nome da origem que o formulário usa (Relatório mensal), sem o nome interno "Fluxo único".
-    // Decisão 50: a hora do registro e quando foi respondida (54 h: fora da meta de 48 h).
-    expect(linhas(/Ocorrências de 2026/)).toEqual([
-      expect.stringMatching(/30\/11\/2026 às 10:15.*Reclamação.*Relacionamento, Comercial ou distribuidor.*02\/12\/2026 às 16:15, em 54 h: fora da meta de 48 h.*Sim/),
-    ]);
-    expect(screen.queryByText(/Fluxo único/)).not.toBeInTheDocument();
-    const reunioes = linhas(/Reuniões de escuta/);
-    // A de 04/12 ainda está com a ata por registrar (decisão 48): prazo de 5 dias úteis, até 11/12.
-    // Rodada 4: uma reunião por vez; a trimestral de 27/11 (do amarelo) saiu, e fica só a de depois da reclamação.
-    expect(reunioes).toHaveLength(3);
-    expect(reunioes[0]).toMatch(/04\/12\/2026.*Trimestral.*Ata a registrar até 11\/12\/2026/);
-    expect(reunioes[1]).toMatch(/14\/09\/2026.*Semestral.*Ata registrada em/);
-  });
-
-  test('decisão 48: reunião sem ata passado o prazo aparece como ata atrasada', async () => {
-    await abrir(`/integra/semaforo/municipio/${idDe(HISTORIAS_SEMAFORO.em_recuperacao)}`);
-    expect(linhas(/Reuniões de escuta/)[0]).toMatch(/27\/11\/2026.*Ata atrasada: o prazo era 04\/12\/2026/);
-  });
-
-  test('decisões 32 e 57: as ocorrências por ano; o ano anterior não conta na cor, mas fica guardado', async () => {
-    const antiga = DADOS.ocorrencias.find((o) => o.data < '2026-01-01')!;
-    await abrir(`/integra/semaforo/municipio/${antiga.municipio}`);
-    const secao = screen.getByRole('region', { name: 'Ocorrências' });
-    // Rodada 4 (WCAG 2.4.6): o título do ano diz que é de ocorrências; a região herda o nome.
-    expect(within(secao).getByRole('heading', { level: 4, name: 'Ocorrências de 2025' })).toBeInTheDocument();
-    expect(within(secao).getByRole('region', { name: 'Ocorrências de 2025' })).toBeInTheDocument();
-    expect(secao).toHaveTextContent('Ano anterior: não conta mais na cor; fica guardado no histórico.');
-    expect(linhas(/Ocorrências de 2025/)).toEqual([expect.stringMatching(new RegExp(`${antiga.data.split('-').reverse().join('/')}.*Não`))]);
-  });
-
-  test('decisão 32: no ano atual, a ficha diz desde quando as ocorrências contam', async () => {
-    await abrir(HORIZONTE);
-    expect(screen.getByRole('region', { name: 'Ocorrências' })).toHaveTextContent(
-      /Contam na cor desde 01\/\d\d\/2026, o mês da 1ª formação do ano no município\./,
+    const m = DADOS.municipios.find((x) => x.id === ID_HORIZONTE)!;
+    expect(screen.getByRole('heading', { level: 2, name: 'Horizonte CE' })).toBeInTheDocument();
+    const z1 = screen.getByRole('heading', { level: 2, name: 'Horizonte CE' }).parentElement!;
+    expect(z1).toHaveTextContent('● Vermelho');
+    expect(z1).toHaveTextContent('publicado no Ciclo 6 · 2026');
+    const gestora = DADOS.pessoas.find((p) => p.id === m.gestora_referencia)!.nome;
+    const coordenador = DADOS.coordenadores.find((c) => c.id === m.coordenador)!.nome;
+    expect(screen.getByText(/^Gestora de referência:/)).toHaveTextContent(
+      `Gestora de referência: ${gestora} · Coordenador: ${coordenador} · Coleções e projetos: ${m.projetos.map((p) => p.nome).join(', ')}`,
     );
+    // T2-02: a Ficha acende "Municípios" no menu da gestora de referência (subtela: aria-current="true").
+    expect(screen.getByRole('link', { name: 'Municípios' })).toHaveAttribute('aria-current', 'true');
   });
 
-  test('decisões 46 e 51: cada projeto com o seu coordenador, articulador, cronograma e cor', async () => {
-    const sobral = DADOS.municipios.find((m) => m.id === idDe(HISTORIAS_SEMAFORO.em_recuperacao))!;
-    expect(sobral.projetos.length).toBeGreaterThan(1);
-    await abrir(`/integra/semaforo/municipio/${sobral.id}`);
-    const projetos = within(screen.getByRole('list', { name: 'Projetos de Sobral-CE' })).getAllByRole('listitem');
-    expect(projetos).toHaveLength(sobral.projetos.length);
-    sobral.projetos.forEach((p, i) => {
-      const coordenador = DADOS.coordenadores.find((c) => c.id === p.coordenador)!.nome;
-      expect(projetos[i]).toHaveTextContent(p.nome);
-      expect(projetos[i]).toHaveTextContent(`Coordenador: ${coordenador}`);
-      expect(projetos[i]).toHaveTextContent(`Quem responde a pesquisa: ${p.articulador}`);
-      expect(projetos[i]).toHaveTextContent(/Cronograma cumprido: (\d+,\d\d% · (Verde|Amarelo|Vermelho)|Sem dado)/);
+  test('cor provisória: "Vermelho provisório desde 30/11: aguarda o Comitê"', async () => {
+    const dados = semOExtraordinario();
+    expect(avaliarMunicipio(dados, ID_HORIZONTE).aguardando_comite).toBe(true);
+    await abrir(HORIZONTE, dados);
+    expect(screen.getByText('Vermelho provisório desde 30/11: aguarda o Comitê')).toBeInTheDocument();
+    expect(screen.queryByText(/publicado no Ciclo/)).toBeNull();
+  });
+
+  test('o selo "em recuperação" quando é o caso (V2 p17)', async () => {
+    await abrir(`${R}/municipio/${idDe(HISTORIAS_SEMAFORO.em_recuperacao)}`);
+    expect(screen.getByRole('heading', { level: 2, name: 'Sobral CE' }).parentElement).toHaveTextContent('● Amarelopublicado no Ciclo 5 · 2026em recuperação');
+  });
+
+  test('N11: "Exportar ficha (PDF)" abre a impressão do navegador', async () => {
+    const imprimir = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    await abrir(HORIZONTE);
+    await userEvent.click(screen.getByRole('button', { name: 'Exportar ficha (PDF)' }));
+    expect(imprimir).toHaveBeenCalledOnce();
+    imprimir.mockRestore();
+  });
+
+  test.each([
+    ['gestora_referencia', ['Ocorrências', 'Escutas', '🔒 Momento reservado · restrito', 'Observações', 'Pesquisas', 'Histórico']],
+    ['pedagogica', ['Ocorrências', 'Escutas', 'Observações', 'Pesquisas', 'Histórico']],
+  ] as const)('N11: na impressão, a Ficha leva todas as abas que o perfil vê, sem a fileira de abas (%s)', (perfil, titulos) => {
+    renderComPerfil(perfil);
+    act(() => {
+      window.dispatchEvent(new Event('beforeprint'));
     });
-    expect(screen.getByText(/na cor do município entra o pior projeto/)).toBeInTheDocument();
+    expect(screen.queryByRole('tablist')).toBeNull();
+    const h3 = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+    expect(h3.filter((t) => !['Cores publicadas', 'Tarefas'].includes(t ?? ''))).toEqual(titulos);
+    expect(screen.getByRole('table', { name: 'Reuniões de escuta' })).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'Respostas à pesquisa' })).toBeInTheDocument();
+    act(() => {
+      window.dispatchEvent(new Event('afterprint'));
+    });
+    expect(screen.getByRole('tablist')).toBeInTheDocument();
   });
 
-  test('decisão 31: a nota de recomendação mostra a maior, a menor e a média', async () => {
-    await abrir(`/integra/semaforo/municipio/${idDe(HISTORIAS_SEMAFORO.em_recuperacao)}`);
-    expect(linhas(/Indicadores do ciclo 2026\.6/)[1]).toMatch(/Nota NPS do articulador.*Maior \d+, menor \d+, média \d+,\d\d/);
+  test('N11: na impressão com a aba Histórico ativa, nenhum id fica repetido', () => {
+    renderComPerfil('gestora_referencia', ID_HORIZONTE, '?aba=historico');
+    act(() => {
+      window.dispatchEvent(new Event('beforeprint'));
+    });
+    const ids = [...document.querySelectorAll('[id]')].map((e) => e.id);
+    expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([]);
+    act(() => {
+      window.dispatchEvent(new Event('afterprint'));
+    });
   });
 
-  test('decisões 43 e 57: a tarefa substituída fica na lista, com o estado e a data', async () => {
-    const id = DADOS.tarefas.find((t) => t.encerramento?.motivo === 'substituida')!.municipio;
-    await abrir(`/integra/semaforo/municipio/${id}`);
-    expect(linhas(/Tarefas e prazos/).some((t) => /Substituída em \d\d\/\d\d\/\d{4}/.test(t))).toBe(true);
+  test('N11 e WCAG 2.4.3: depois da impressão, o foco fica em "Exportar ficha (PDF)", mesmo com a aba no endereço', () => {
+    renderComPerfil('gestora_referencia', ID_HORIZONTE, '?aba=escutas');
+    const exportar = screen.getByRole('button', { name: 'Exportar ficha (PDF)' });
+    act(() => exportar.focus());
+    act(() => {
+      window.dispatchEvent(new Event('beforeprint'));
+    });
+    act(() => {
+      window.dispatchEvent(new Event('afterprint'));
+    });
+    expect(exportar).toHaveFocus();
   });
+});
 
-  test('tarefa com o prazo passado e em aberto aparece como vencida', async () => {
-    await abrir(HORIZONTE, { ...DADOS, data_referencia: '2026-12-08' });
-    expect(linhas(/Tarefas e prazos/)[0]).toMatch(/Reunião com a Secretaria.*Vencida/);
-  });
-
-  test('a cor que o Comitê alterou aparece com a justificativa', async () => {
-    await abrir(`/integra/semaforo/municipio/${idDe(HISTORIAS_SEMAFORO.alterada_pelo_comite)}`);
-    expect(linhas(/Histórico dos 6 ciclos/)[5]).toMatch(/2026\.5.*Amarelo.*Verde.*pedido de material/);
-  });
-
-  test('município sem coordenador: sem relatório mensal, o cronograma fica sem dado', async () => {
-    await abrir(`/integra/semaforo/municipio/${DADOS.municipios.find((m) => m.coordenador === null)!.id}`);
-    expect(screen.getByRole('heading', { level: 2, name: 'Itaquiraí-MS' })).toBeInTheDocument();
-    // Decisão 46: o projeto é que tem coordenador.
-    expect(screen.getByText(/Sem coordenador: o relatório mensal deste projeto não chega/)).toBeInTheDocument();
-    expect(linhas(/Indicadores do ciclo/)[2]).toMatch(/Cronograma cumprido.*Sem dado/);
-  });
-
-  test('rodada 4: Itaquiraí-MS não mostra cor nos ciclos de antes do projeto (começou em 2026.4)', async () => {
-    await abrir(`/integra/semaforo/municipio/${DADOS.municipios.find((m) => m.coordenador === null)!.id}`);
-    const historico = linhas(/Histórico dos 2 ciclos/);
-    expect(historico.map((l) => l.slice(0, 6))).toEqual(['2026.4', '2026.5']);
-    expect(historico.join(' ')).not.toMatch(/Vermelho/);
-    expect(screen.getByRole('heading', { level: 3, name: 'Histórico dos 2 ciclos' })).toBeInTheDocument();
-    expect(screen.getByText(/O projeto do município começou no ciclo 2026\.4/)).toHaveTextContent(
-      'O projeto do município começou no ciclo 2026.4 (julho e agosto de 2026): os 4 ciclos de antes não têm coleta nem cor.',
-    );
-  });
-
-  test('no celular (400 px), as colunas que não cabem vão para o detalhe da linha', async () => {
-    definirLarguraTela(400);
+describe('Ficha do município — Z2, linha do tempo das cores (T2-05, N12)', { timeout: 20000 }, () => {
+  test('um ponto por ciclo publicado, com o ciclo e o nome da cor; o atual é o último', async () => {
     await abrir(HORIZONTE);
-    const historico = screen.getByRole('table', { name: /Histórico dos 6 ciclos/ });
-    expect(within(historico).getAllByRole('columnheader').map((c) => c.textContent?.trim())).toEqual([
-      'Detalhes',
-      'Ciclo',
-      'Sugerida',
-      'Publicada',
+    expect(screen.getByRole('heading', { level: 2, name: 'Linha do tempo das cores' })).toBeInTheDocument();
+    expect(screen.getByText('passe o mouse para ver a decisão do Comitê')).toBeInTheDocument();
+    const pontos = within(screen.getByRole('list', { name: LINHA })).getAllByRole('button');
+    expect(pontos.map((p) => p.textContent)).toEqual([
+      'C6 · 2025,verde',
+      'C1 · 2026,verde',
+      'C2 · 2026,verde',
+      'C3 · 2026,verde',
+      'C4 · 2026,verde',
+      'C5 · 2026,amarelo',
+      'C6 · 2026,vermelho, cor atual',
     ]);
-    expect(within(historico).getByRole('button', { name: 'Expandir linha de ciclo 2026.5' })).toBeInTheDocument();
   });
 
-  test('no celular, cada tarefa e cada ocorrência tem o botão de expandir com nome próprio (decisões 43, 50 e 57)', async () => {
-    definirLarguraTela(400);
-    // A tarefa substituída fica na lista ao lado da nova, com o mesmo título: o nome do botão diz o prazo.
-    const id = DADOS.tarefas.find((t) => t.encerramento?.motivo === 'substituida')!.municipio;
-    await abrir(`/integra/semaforo/municipio/${id}`);
-    const tarefas = screen.getByRole('table', { name: /Tarefas e prazos/ });
-    const nomes = within(tarefas)
-      .getAllByRole('button', { name: /^Expandir linha de / })
-      .map((b) => b.getAttribute('aria-label'));
-    expect(nomes.length).toBeGreaterThan(1);
-    expect(new Set(nomes).size).toBe(nomes.length);
-  });
-
-  test('no celular, o botão de expandir da ocorrência diz o dia e a hora do registro (decisão 50)', async () => {
-    definirLarguraTela(400);
+  test('a decisão do Comitê é a descrição de cada ponto (leitor de tela), inclusive o vermelho na hora confirmado', async () => {
     await abrir(HORIZONTE);
-    const ocorrencias = screen.getByRole('table', { name: /Ocorrências de 2026/ });
-    expect(within(ocorrencias).getByRole('button', { name: 'Expandir linha de ocorrência de 30/11/2026 às 10:15' })).toBeInTheDocument();
-  });
-
-  test('decisão 57: o vermelho na hora que o Comitê desfez continua visível, com todas as decisões em ordem', async () => {
-    const id = idDe(HISTORIAS_SEMAFORO.vermelho_prazo_hoje);
-    // A história: vermelho na hora em 30/11, confirmado pelo extraordinário em 02/12. Aqui, o extraordinário desfez.
-    const ultima = DADOS.decisoes.filter((d) => d.municipio === id).at(-1)!;
-    const DESFEITO = {
-      ...DADOS,
-      decisoes: DADOS.decisoes.map((d) =>
-        d === ultima ? { ...d, cor_publicada: 'amarelo' as const, justificativa: 'A reclamação foi resolvida.' } : d,
-      ),
-    };
-    await abrir(HORIZONTE, DESFEITO);
-    const itens = within(screen.getByRole('list', { name: 'Todas as decisões, em ordem' }))
-      .getAllByRole('listitem')
-      .map((li) => li.textContent ?? '');
-    expect(itens).toHaveLength(DADOS.decisoes.filter((d) => d.municipio === id).length);
-    expect(itens.at(-2)).toMatch(/^30\/11\/2026 · ciclo 2026\.6.*Vermelho.*vermelho na hora/);
-    expect(itens.at(-1)).toMatch(
-      /^02\/12\/2026 · ciclo 2026\.6.*Amarelo.*Comitê extraordinário, desfez o vermelho na hora.*Justificativa: A reclamação foi resolvida\./,
+    const [primeiro, , , , , , atual] = within(screen.getByRole('list', { name: LINHA })).getAllByRole('button');
+    expect(primeiro).toHaveAccessibleDescription('09/01/2026: Comitê ordinário confirmou a cor sugerida (verde).');
+    expect(atual).toHaveAccessibleDescription(
+      '30/11/2026: vermelho na hora, sem esperar o Comitê. 02/12/2026: Comitê extraordinário confirmou o vermelho na hora.',
     );
   });
 
-  test('a 360 px, as larguras fixas das tabelas cabem nos 312 px úteis (sem rolagem dentro da tabela)', async () => {
-    // 360 px menos o p-6 da moldura da Integra (2 × 24 px). Com `table-layout: fixed`, a tabela fica pelo menos
-    // com a soma das larguras fixas; passando disso, rola para o lado dentro do próprio contêiner.
-    definirLarguraTela(360);
+  test('a decisão aparece no foco do teclado, no toque e no mouse; Esc fecha', async () => {
+    const user = userEvent.setup();
     await abrir(HORIZONTE);
-    for (const tabela of screen.getAllByRole('table')) {
-      const fixas = [...tabela.querySelectorAll('colgroup col')].reduce((soma, col) => soma + (parseFloat((col as HTMLElement).style.width) || 0), 0);
-      expect(fixas, tabela.querySelector('caption')?.textContent ?? '').toBeLessThanOrEqual(312);
+    const lista = screen.getByRole('list', { name: LINHA });
+    const pontos = within(lista).getAllByRole('button');
+    const balao = (): HTMLElement | null => document.querySelector('[data-balao]');
+    expect(balao()).toBeNull();
+
+    act(() => pontos[5]!.focus());
+    expect(balao()).toHaveTextContent('C5 · 2026 · amarelo06/11/2026: Comitê ordinário confirmou a cor sugerida (amarelo).');
+    await user.keyboard('{Escape}');
+    expect(balao()).toBeNull();
+
+    await user.click(pontos[0]!);
+    expect(balao()).toHaveTextContent('C6 · 2025 · verde');
+
+    await user.hover(pontos[6]!);
+    expect(balao()).toHaveTextContent('C6 · 2026 · vermelho');
+  });
+
+  test('clicar ou tocar no balão não o fecha: dá para ler e selecionar o texto da decisão', async () => {
+    const user = userEvent.setup();
+    await abrir(HORIZONTE);
+    const pontos = within(screen.getByRole('list', { name: LINHA })).getAllByRole('button');
+    await user.click(pontos[5]!);
+    await user.click(document.querySelector<HTMLElement>('[data-balao]')!);
+    expect(document.querySelector('[data-balao]')).toHaveTextContent('C5 · 2026 · amarelo');
+  });
+
+  test('no toque, arrastar o dedo para rolar não fecha o balão; tocar fora fecha', async () => {
+    const user = userEvent.setup();
+    await abrir(HORIZONTE);
+    const pontos = within(screen.getByRole('list', { name: LINHA })).getAllByRole('button');
+    await user.click(pontos[5]!);
+    // O começo do arrasto é um pointerdown fora da linha do tempo; rolar não gera click.
+    fireEvent.pointerDown(document.body);
+    expect(document.querySelector('[data-balao]')).toHaveTextContent('C5 · 2026 · amarelo');
+    await user.click(document.body);
+    expect(document.querySelector('[data-balao]')).toBeNull();
+  });
+
+  test('o balão aberto pelo foco ou pelo toque rola para dentro da tela', async () => {
+    const rolar = vi.fn();
+    // O jsdom não tem scrollIntoView.
+    Element.prototype.scrollIntoView = rolar;
+    try {
+      await abrir(HORIZONTE);
+      act(() => within(screen.getByRole('list', { name: LINHA })).getAllByRole('button').at(-1)!.focus());
+      await waitFor(() => expect(rolar).toHaveBeenCalledWith({ block: 'nearest' }));
+      expect((rolar.mock.contexts[0] as HTMLElement).hasAttribute('data-balao')).toBe(true);
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
     }
   });
 
-  test('decisão 38: com o vermelho na hora em vigor, a ficha diz que o Comitê ainda confirma ou desfaz (e não "publicada em")', async () => {
-    // Horizonte-CE antes do extraordinário de 02/12: o vermelho na hora de 30/11 ainda espera o Comitê.
-    const id = idDe(HISTORIAS_SEMAFORO.vermelho_prazo_hoje);
-    const extraordinario = DADOS.decisoes.filter((d) => d.municipio === id).at(-1)!;
-    const SEM_COMITE = { ...DADOS, decisoes: DADOS.decisoes.filter((d) => d !== extraordinario) };
-    expect(avaliarMunicipio(SEM_COMITE, id).aguardando_comite).toBe(true);
-    await abrir(HORIZONTE, SEM_COMITE);
-    const situacao = screen.getByRole('list', { name: 'Situação atual' });
-    expect(situacao).toHaveTextContent(
-      'Em vigor: Vermelho na hora desde 30/11/2026 (ciclo 2026.6, novembro e dezembro de 2026): as tarefas do vermelho começaram; o Comitê confirma ou desfaz.',
+  test('VoiceOver (Safari): a linha do tempo, os cartões da Z3 e a Z5 continuam listas, com role="list"', async () => {
+    await abrir(HORIZONTE);
+    expect(screen.getByRole('list', { name: LINHA })).toHaveAttribute('role', 'list');
+    expect(cartao('Média da pesquisa').parentElement).toHaveAttribute('role', 'list');
+    expect(within(screen.getByRole('region', { name: 'Resposta ao vermelho' })).getByRole('list')).toHaveAttribute('role', 'list');
+  });
+
+  test('WCAG 2.1.1: ao trocar de Ficha sem recarregar a página, o Tab volta a parar no ponto atual', async () => {
+    const user = userEvent.setup();
+    const pontosDe = (id: number): number => avaliarMunicipio(DADOS, id).ciclos.filter((c) => c.decisao && !c.antes_do_projeto).length;
+    const outro = DADOS.municipios.find((m) => pontosDe(m.id) > 1 && pontosDe(m.id) < pontosDe(ID_HORIZONTE))!;
+    function Navegar(): JSX.Element {
+      const navegar = useNavigate();
+      return (
+        <>
+          <button type="button" onClick={() => void navegar(`/ficha/${ID_HORIZONTE}`)}>
+            ir para Horizonte
+          </button>
+          <button type="button" onClick={() => void navegar(-1)}>
+            voltar
+          </button>
+        </>
+      );
+    }
+    render(
+      <MemoryRouter initialEntries={[`/ficha/${outro.id}`]}>
+        <SemaforoDemoProvider dados={DADOS}>
+          <PerfilContext.Provider value={{ perfil: perfilPorChave('gestora_referencia'), escolher: () => undefined }}>
+            <Routes>
+              <Route path="/ficha/:id" element={<><FichaMunicipio /><Navegar /></>} />
+            </Routes>
+          </PerfilContext.Provider>
+        </SemaforoDemoProvider>
+      </MemoryRouter>,
     );
-    expect(situacao).not.toHaveTextContent('publicada em');
+    const pontos = (): HTMLElement[] => within(screen.getByRole('list', { name: LINHA })).getAllByRole('button');
+    const soOAtual = (n: number): number[] => [...Array<number>(n - 1).fill(-1), 0];
+    expect(pontos().map((p) => p.tabIndex)).toEqual(soOAtual(pontosDe(outro.id)));
+    await user.click(screen.getByRole('button', { name: 'ir para Horizonte' }));
+    await screen.findByRole('heading', { level: 2, name: 'Horizonte CE' });
+    expect(pontos().map((p) => p.tabIndex)).toEqual(soOAtual(pontosDe(ID_HORIZONTE)));
+    // A parada vai para o primeiro ponto; na volta, a Ficha de antes para de novo no atual dela.
+    act(() => pontos().at(-1)!.focus());
+    await user.keyboard('{Home}');
+    await user.click(screen.getByRole('button', { name: 'voltar' }));
+    await screen.findByRole('heading', { level: 2, name: `${outro.nome} ${outro.uf}` });
+    expect(pontos().map((p) => p.tabIndex)).toEqual(soOAtual(pontosDe(outro.id)));
   });
 
-  test('a 360 px, a data da ocorrência cabe inteira: "Registrada em" fica com pelo menos 96 px, o dia e a hora em linhas separadas', async () => {
-    definirLarguraTela(360);
+  test('o Tab para num ponto só (o atual); as setas, o Home e o End andam entre os pontos e abrem o balão', async () => {
+    const user = userEvent.setup();
     await abrir(HORIZONTE);
-    const tabela = screen.getByRole('table', { name: /Ocorrências de 2026/ });
-    const fixas = [...tabela.querySelectorAll('colgroup col')].reduce((soma, col) => soma + (parseFloat((col as HTMLElement).style.width) || 0), 0);
-    expect(312 - fixas).toBeGreaterThanOrEqual(96);
-    const linha = within(tabela).getAllByRole('row')[1]!;
-    expect(within(linha).getByText('30/11/2026')).toHaveClass('block');
-    expect(within(linha).getByText('às 10:15')).toHaveClass('block');
-    // Decisão 50 (leitura para o dono): a meta conta horas corridas, com sábado e domingo.
-    expect(screen.getByText(/A contagem zera em janeiro/)).toHaveTextContent('A resposta ao município tem a meta de 48 h corridas (sábado e domingo contam).');
+    const pontos = within(screen.getByRole('list', { name: LINHA })).getAllByRole('button');
+    expect(pontos.map((p) => p.tabIndex)).toEqual([-1, -1, -1, -1, -1, -1, 0]);
+    act(() => pontos[6]!.focus());
+    await user.keyboard('{ArrowLeft}');
+    expect(pontos[5]).toHaveFocus();
+    expect(document.querySelector('[data-balao]')).toHaveTextContent('C5 · 2026 · amarelo');
+    // A parada do Tab vai junto com o foco.
+    expect(pontos.map((p) => p.tabIndex)).toEqual([-1, -1, -1, -1, -1, 0, -1]);
+    await user.keyboard('{Home}');
+    expect(pontos[0]).toHaveFocus();
+    await user.keyboard('{ArrowLeft}');
+    expect(pontos[6]).toHaveFocus();
+    await user.keyboard('{End}');
+    expect(pontos[6]).toHaveFocus();
   });
 
-  test('decisões 42, 43 e 57 (rodada 3): a 360 px, a coluna Situação tem largura fixa para a etiqueta com a data', async () => {
-    // Medido no Chromium a 360 px: "Substituída em 06/03/2026" e "Concluída em 24/09/2026" pedem 88 px (a data
-    // inteira, 74 px, mais a borda e a margem da etiqueta) e vazavam a célula automática de 96 px (80 px úteis).
-    // Rodada 4: abaixo de 576 px, o Prazo sai da linha (vai para a célula da tarefa e para o detalhe), e a Tarefa
-    // fica com o espaço: só sobram a coluna de expandir (40) e a Situação (104).
-    definirLarguraTela(360);
+  test('WCAG 1.4.13: Esc fecha o balão aberto pelo mouse, com o foco fora da linha do tempo', async () => {
+    const user = userEvent.setup();
     await abrir(HORIZONTE);
-    const tabela = screen.getByRole('table', { name: /Tarefas e prazos/ });
-    const larguras = [...tabela.querySelectorAll('colgroup col')]
-      .map((col) => parseFloat((col as HTMLElement).style.width) || 0)
-      .filter((w) => w > 0)
-      .sort((a, b) => a - b);
-    expect(larguras).toEqual([40, 104]);
+    const pontos = within(screen.getByRole('list', { name: LINHA })).getAllByRole('button');
+    await user.hover(pontos[3]!);
+    expect(document.querySelector('[data-balao]')).not.toBeNull();
+    expect(document.body).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(document.querySelector('[data-balao]')).toBeNull();
   });
 
-  test('rodada 4: a 360 px, o nome da tarefa e o do indicador cabem sem quebrar a palavra no meio', async () => {
-    // A palavra mais longa a 14 px: "Relacionamento" (cerca de 105 px) no indicador, "Observação" (cerca de 76 px) na
-    // tarefa; mais 16 px do espaço interno da célula. Cada tabela tem uma só coluna automática a 360 px.
-    definirLarguraTela(360);
+  test('a cor alterada pelo Comitê vem com a justificativa', async () => {
+    await abrir(`${R}/municipio/${idDe(HISTORIAS_SEMAFORO.alterada_pelo_comite)}`);
+    const atual = within(screen.getByRole('list', { name: LINHA })).getAllByRole('button').at(-1)!;
+    expect(atual).toHaveTextContent('C5 · 2026,verde, cor atual');
+    expect(atual).toHaveAccessibleDescription(/^06\/11\/2026: Comitê ordinário alterou a cor sugerida \(amarelo\) para verde\. Justificativa: A ocorrência foi um pedido de material/);
+  });
+
+  test('o vermelho na hora que aguarda o Comitê aparece como "vermelho provisório"', async () => {
+    await abrir(HORIZONTE, semOExtraordinario());
+    const atual = within(screen.getByRole('list', { name: LINHA })).getAllByRole('button').at(-1)!;
+    expect(atual).toHaveTextContent('C6 · 2026,vermelho provisório, cor atual');
+    expect(atual).toHaveAccessibleDescription('30/11/2026: vermelho na hora, sem esperar o Comitê; aguarda o Comitê.');
+  });
+
+  test('o ciclo de antes do projeto não tem ponto (Itaquiraí-MS começou em 2026.4)', async () => {
+    await abrir(`${R}/municipio/${DADOS.municipios.find((m) => m.coordenador === null)!.id}`);
+    const pontos = within(screen.getByRole('list', { name: LINHA })).getAllByRole('button');
+    expect(pontos.map((p) => p.textContent)).toEqual(['C4 · 2026,verde', 'C5 · 2026,verde, cor atual']);
+  });
+});
+
+describe('Ficha do município — Z3, os 5 indicadores do ciclo (T2-06)', { timeout: 20000 }, () => {
+  test('5 cartões na ordem do desenho, do ciclo da cor publicada', async () => {
     await abrir(HORIZONTE);
-    const livre = (nome: RegExp): number => {
-      const tabela = screen.getByRole('table', { name: nome });
-      return 312 - [...tabela.querySelectorAll('colgroup col')].reduce((soma, col) => soma + (parseFloat((col as HTMLElement).style.width) || 0), 0);
-    };
-    expect(livre(/Tarefas e prazos/)).toBeGreaterThanOrEqual(76 + 16);
-    expect(livre(/Indicadores do ciclo/)).toBeGreaterThanOrEqual(105 + 16);
-    const indicadores = screen.getByRole('table', { name: /Indicadores do ciclo/ });
-    expect(within(indicadores).getAllByRole('columnheader').map((c) => c.textContent?.trim())).toEqual(['Detalhes', 'Indicador', 'Cor']);
-    // O prazo e o valor continuam na linha, na célula do nome (só abaixo de 576 px).
-    expect(linhas(/Tarefas e prazos/)[0]).toMatch(/Reunião com a Secretaria\s*Prazo: 07\/12\/2026/);
-    expect(linhas(/Indicadores do ciclo/)[3]).toMatch(/Ocorrências via Relacionamento ou distribuidor\s*Valor: 1 reclamação/);
+    expect(screen.getByRole('heading', { level: 2, name: 'Os 5 indicadores do ciclo C6 · 2026, dados até 07/12' })).toBeInTheDocument();
+    // O desenho (p3 Z3) só escreve "Os 5 indicadores do ciclo": o ciclo fica para o leitor de tela.
+    expect(screen.getByText('C6 · 2026, dados até 07/12')).toHaveClass('sr-only');
+    const rotulos = ['Média da pesquisa', 'NPS do articulador', 'Cronograma cumprido', 'Ocorrências', 'Resposta à pesquisa'];
+    expect(within(cartao('Média da pesquisa').parentElement!).getAllByRole('listitem').map((li) => li.firstChild?.textContent)).toEqual(rotulos);
   });
 
-  test('decisões 48 e 50 (rodada 3): a queixa do momento reservado mostra o dia do registro da ata e o dia da reunião', async () => {
-    const id = idDe(HISTORIAS_SEMAFORO.vermelho_prazo_hoje);
-    const COM_QUEIXA = {
+  test('valor, cor, "era X" com a seta da decisão do dono (▲ melhorou, ▼ piorou) e a fonte', async () => {
+    await abrir(HORIZONTE);
+    // O cronograma foi de amarelo (77,78%) a verde: melhorou.
+    expect(cartao('Cronograma cumprido')).toHaveTextContent('Cronograma cumprido100,00%● Verde▲melhorou, era 77,78%do relatório mensal');
+    // Uma reclamação: de verde (nenhuma) a vermelho, piorou.
+    expect(cartao('Ocorrências')).toHaveTextContent('Ocorrências1● Vermelho▼piorou, era 01 reclamação no ano');
+    // A pesquisa do ciclo atual ainda está aberta: sem dado, com o motivo, e sem comparação.
+    expect(cartao('Média da pesquisa')).toHaveTextContent('Média da pesquisa—— Sem dadopesquisa aberta até 15/12');
+    expect(cartao('Resposta à pesquisa')).toHaveTextContent('Resposta à pesquisa—— Sem dadopesquisa aberta até 15/12');
+  });
+
+  test('"= respondeu", o número de respostas e "no prazo do ciclo" (ciclo publicado e fechado)', async () => {
+    await abrir(`${R}/municipio/${idDe(HISTORIAS_SEMAFORO.em_recuperacao)}`);
+    expect(screen.getByRole('heading', { level: 2, name: 'Os 5 indicadores do ciclo C5 · 2026' })).toBeInTheDocument();
+    expect(cartao('Resposta à pesquisa')).toHaveTextContent('Resposta à pesquisaSim● Verde=sem mudança, respondeuno prazo do ciclo');
+    expect(cartao('Média da pesquisa')).toHaveTextContent(/^Média da pesquisa\d,\d\d● Verde.*2 respostas$/);
+    // Sobral saiu do vermelho (2026.4) para o amarelo em recuperação: a média voltou a verde.
+    expect(cartao('Média da pesquisa')).toHaveTextContent('▲melhorou, era');
+  });
+
+  test('decisão 31: no NPS, a menor e a maior nota junto do número de respostas', async () => {
+    await abrir(`${R}/municipio/${idDe(HISTORIAS_SEMAFORO.alterada_pelo_comite)}`);
+    expect(cartao('NPS do articulador')).toHaveTextContent(/3 respostas, de 9 a 10$/);
+  });
+
+  test('T2-06: sem pesquisa no ciclo, o cartão diz de quem é a pendência (V2 p10)', async () => {
+    const id = idDe(HISTORIAS_SEMAFORO.em_recuperacao);
+    const dados: DadosSemaforo = {
       ...DADOS,
-      ocorrencias: [
-        ...DADOS.ocorrencias,
-        {
-          id: 9101,
-          municipio: id,
-          data: '2026-12-01',
-          registrada_em: '2026-12-04T15:20:00-03:00',
-          respondida_em: null,
-          origem: 'momento_reservado' as const,
-          tipo: 'leve' as const,
-        },
-      ],
+      municipios: DADOS.municipios.map((m) => (m.id === id ? { ...m, projetos: [] } : m)),
+      respostas: DADOS.respostas.filter((r) => r.municipio !== id),
     };
-    await abrir(HORIZONTE, COM_QUEIXA);
-    const linha = linhas(/Ocorrências de 2026/).find((l) => l.includes('às 15:20'))!;
-    expect(linha).toMatch(/^04\/12\/2026 às 15:20 feita em 01\/12\/2026/);
+    await abrir(`${R}/municipio/${id}`, dados);
+    const NAO_ENVIADA = 'pesquisa não enviada: pendência da gestora, não do município';
+    expect(cartao('Média da pesquisa')).toHaveTextContent(NAO_ENVIADA);
+    expect(cartao('Resposta à pesquisa')).toHaveTextContent(NAO_ENVIADA);
   });
 
-  test('município que não existe: avisa e volta ao Comitê', async () => {
-    await abrir('/integra/semaforo/municipio/99999');
+  test('o cronograma confirmado na reunião de escuta diz a origem', async () => {
+    await abrir(`${R}/municipio/${idDe(HISTORIAS_SEMAFORO.sem_resposta_dois_ciclos)}`);
+    expect(cartao('Cronograma cumprido')).toHaveTextContent('do relatório mensal, confirmado na escuta');
+    // O valor não mudou ("Não" nos dois ciclos); a cor piorou no 2º ciclo seguido sem resposta: o "era" é a cor.
+    expect(cartao('Resposta à pesquisa')).toHaveTextContent('Resposta à pesquisaNão● Vermelho▼piorou, era amarelonão respondeu no prazo');
+  });
+});
+
+describe('Ficha do município — Z4, histórico em 6 abas (T2-07 a T2-09, N13)', { timeout: 20000 }, () => {
+  const ABAS = ['Ocorrências', 'Escutas', '🔒 Momento reservado · restrito', 'Observações', 'Pesquisas', 'Histórico'];
+
+  test('as 6 abas na ordem do desenho, com o cadeado no momento reservado; Ocorrências aberta', async () => {
+    await abrir(HORIZONTE);
+    const abas = within(screen.getByRole('tablist', { name: 'Histórico do município' })).getAllByRole('tab');
+    expect(abas.map((a) => a.textContent)).toEqual(ABAS);
+    expect(abas[0]).toHaveAttribute('aria-selected', 'true');
+    expect(within(abas[2]!).getByText('🔒')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  test('L9: a aba ativa em verde; as outras no cinza do desenho, não em preto', async () => {
+    await abrir(HORIZONTE);
+    expect(screen.getByRole('tab', { selected: true })).toHaveStyle({ color: 'rgb(30, 122, 61)' });
+    expect(screen.getByRole('tab', { name: 'Escutas' })).toHaveStyle({ color: 'rgb(88, 96, 91)' });
+  });
+
+  test.each([
+    ['spe', true],
+    ['gestora_referencia', true],
+    ['lider', true],
+    ['pedagogica', false],
+  ] as const)('a aba do momento reservado só existe para quem lê o momento reservado: %s → %s', (perfil, ve) => {
+    renderComPerfil(perfil, ID_HORIZONTE, '?aba=reservado');
+    const nomes = within(screen.getByRole('tablist')).getAllByRole('tab').map((a) => a.textContent);
+    expect(nomes.includes('🔒 Momento reservado · restrito')).toBe(ve);
+    // Pedido pelo endereço sem permissão, abre Ocorrências.
+    expect(screen.getByRole('tab', { selected: true })).toHaveTextContent(ve ? 'Momento reservado' : 'Ocorrências');
+  });
+
+  test('trocar de aba muda o ?aba= do endereço; as setas andam entre as abas', async () => {
+    const user = userEvent.setup();
+    renderComPerfil('gestora_referencia');
+    await user.click(screen.getByRole('tab', { name: 'Escutas' }));
+    expect(screen.getByTestId('endereco')).toHaveTextContent('?aba=escutas');
+    expect(screen.getByRole('tab', { name: 'Escutas' })).toHaveFocus();
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('Momento reservado');
+    expect(screen.getByTestId('endereco')).toHaveTextContent('?aba=reservado');
+    await user.keyboard('{End}');
+    expect(screen.getByRole('tab', { name: 'Histórico' })).toHaveFocus();
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('tab', { name: 'Ocorrências' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('as setas: a aba nova já está selecionada quando recebe o foco, e o passo sai da aba focada', () => {
+    renderComPerfil('gestora_referencia');
+    const abas = within(screen.getByRole('tablist')).getAllByRole('tab');
+    // O leitor de tela anuncia a aba no foco: nesse instante ela já tem de estar selecionada.
+    const noFoco: string[] = [];
+    abas.forEach((a) => a.addEventListener('focus', () => noFoco.push(`${a.textContent} ${a.getAttribute('aria-selected')}`)));
+    act(() => abas[0]!.focus());
+    fireEvent.keyDown(abas[0]!, { key: 'ArrowRight' });
+    expect(noFoco.at(-1)).toBe('Escutas true');
+    // Com a tecla repetida, a seta chega à aba focada antes de o endereço mudar: a próxima é a seguinte à focada.
+    act(() => abas[3]!.focus());
+    fireEvent.keyDown(abas[3]!, { key: 'ArrowRight' });
+    expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('Pesquisas');
+    expect(screen.getByTestId('endereco')).toHaveTextContent('?aba=pesquisas');
+  });
+
+  test('Ocorrências: as colunas do desenho, o tipo e o status em selo e a resposta em horas', async () => {
+    await abrir(HORIZONTE);
+    const tabela = screen.getByRole('table', { name: 'Ocorrências' });
+    expect(within(tabela).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Data', 'Origem', 'Tipo', 'Descrição', 'Status', 'Resposta']);
+    // Decisão 50: 54 h da reclamação de 30/11 até a resposta de 02/12.
+    expect(linhas('Ocorrências')).toEqual(['30/11Relacionamentoreclamação—respondida54 h']);
+  });
+
+  test('T2-08: com a descrição e o encerramento da Tela 8, a Descrição mostra o texto e a encerrada vem no selo cinza', async () => {
+    const daTela8 = {
+      id: 9102,
+      municipio: ID_HORIZONTE,
+      data: '2026-12-03',
+      registrada_em: '2026-12-03T09:00:00-03:00',
+      respondida_em: '2026-12-03T11:00:00-03:00',
+      origem: 'fluxo_unico' as const,
+      tipo: 'leve' as const,
+      descricao: 'Pedido de material complementar',
+      status: 'encerrada' as const,
+    };
+    await abrir(HORIZONTE, { ...DADOS, ocorrencias: [...DADOS.ocorrencias, daTela8] });
+    expect(linhas('Ocorrências')).toEqual(['03/12RelacionamentolevePedido de material complementarencerrada2 h', '30/11Relacionamentoreclamação—respondida54 h']);
+  });
+
+  test('decisão 50: a resposta conta horas corridas, com a meta de 48 h, numa nota fora do "Como ler" e do painel', async () => {
+    await abrir(HORIZONTE);
+    const nota = screen.getByText(/^Na coluna Resposta das ocorrências: as horas corridas/);
+    expect(nota).toHaveTextContent('a meta é de 48 h corridas');
+    expect(nota.closest('details')).toBeNull();
+    expect(screen.getByRole('tabpanel')).not.toHaveTextContent('48 h corridas');
+  });
+
+  test('N3: aberta numa aba pelo endereço ("ata da escuta" do Comitê), o foco vai para o painel da aba', async () => {
+    await abrir(`${HORIZONTE}?aba=escutas`);
+    expect(screen.getByRole('tabpanel')).toHaveFocus();
+  });
+
+  test('N3: sem aba no endereço, o foco fica onde estava', async () => {
+    await abrir(HORIZONTE);
+    expect(screen.getByRole('tabpanel')).not.toHaveFocus();
+  });
+
+  test('decisões 32 e 57: a ocorrência do ano anterior fica na lista, marcada "não conta na cor"', async () => {
+    const antiga = DADOS.ocorrencias.find((o) => o.data < '2026-01-01')!;
+    await abrir(`${R}/municipio/${antiga.municipio}`);
+    const [dia, mes] = antiga.data.split('-').reverse();
+    expect(linhas('Ocorrências').find((l) => l.startsWith(`${dia}/${mes}2025`))).toMatch(/levenão conta na cor/);
+  });
+
+  test('a ocorrência do momento reservado entra na lista sem o texto, e na aba dele', async () => {
+    const user = userEvent.setup();
+    await abrir(HORIZONTE, COM_RESERVADA);
+    expect(linhas('Ocorrências')[0]).toBe('04/12Momento reservadoleve🔒 confidencialaberta—');
+    await user.click(screen.getByRole('tab', { name: 'Momento reservado · restrito' }));
+    expect(screen.getByText(/visível só para a gestora de referência, a SPE e a Líder do NFP/)).toBeInTheDocument();
+    expect(linhas('Ocorrências do momento reservado')).toEqual(['04/12leveaberta—']);
+  });
+
+  test('decisões 62 e 78: quem não lê o momento reservado não vê a ocorrência dele em Ocorrências', () => {
+    renderComPerfil('pedagogica', ID_HORIZONTE, '', COM_RESERVADA);
+    expect(linhas('Ocorrências')).toEqual(['30/11Relacionamentoreclamação—respondida54 h']);
+  });
+
+  test('Observações: as observações de formação feitas, lidas da DFF, as mesmas que o Histórico dá como concluídas (decisão 94)', async () => {
+    const user = userEvent.setup();
+    const id = DADOS.tarefas.find((t) => t.chave === 'observacao_formacao' && t.concluida_em !== null)!.municipio;
+    await abrir(`${R}/municipio/${id}?aba=historico`);
+    const concluidas = linhas('Tarefas, as mais recentes primeiro')
+      .filter((l) => l.startsWith('Observação de uma formação'))
+      .flatMap((l) => /concluída em (\d\d)\/(\d\d)\/(\d{4})/.exec(l)?.slice(1) ?? [])
+      .join(' ');
+    expect(concluidas).not.toBe('');
+    await user.click(screen.getByRole('tab', { name: 'Observações' }));
+    const lidas = linhas('Observações de formação').map((l) => {
+      const [, dia, mes, ano] = /^(\d\d)\/(\d\d)(\d{4})?Registrada na DFF, junto do PDI$/.exec(l) ?? [];
+      return `${dia} ${mes} ${ano ?? '2026'}`;
+    });
+    expect(lidas.join(' ')).toBe(concluidas);
+  });
+
+  test('aba sem registros: "Nenhum registro neste município"', async () => {
+    await abrir(`${HORIZONTE}?aba=observacoes`);
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('Nenhum registro neste município');
+  });
+
+  test('Escutas: a reunião com a situação da ata (decisão 48)', async () => {
+    await abrir(`${HORIZONTE}?aba=escutas`);
+    const reunioes = linhas('Reuniões de escuta');
+    expect(reunioes).toHaveLength(3);
+    expect(reunioes[0]).toMatch(/^04\/12Trimestral.*Ata a registrar até 11\/12\/2026/);
+    expect(reunioes[1]).toMatch(/^14\/09Semestral.*Ata registrada em/);
+  });
+
+  test('N3: chegando por ?aba=escutas, a última ata registrada fica em destaque (L8)', async () => {
+    await abrir(`${HORIZONTE}?aba=escutas`);
+    const linhasDaTabela = within(screen.getByRole('table', { name: 'Reuniões de escuta' })).getAllByRole('row').slice(1);
+    // A de 04/12 ainda não tem ata; a de 14/09 é a última registrada.
+    expect(linhasDaTabela.map((l) => l.classList.contains('linha-destaque'))).toEqual([false, true, false]);
+    // Não só a borda (WCAG 1.3.1 e 1.4.1): o leitor de tela ouve qual é a linha.
+    expect(linhasDaTabela[1]).toHaveTextContent('(última ata registrada)');
+  });
+
+  test('N3: o destaque é de quem chega pelo link; clicar na aba Escutas não o acende', async () => {
+    const user = userEvent.setup();
+    await abrir(HORIZONTE);
+    await user.click(screen.getByRole('tab', { name: 'Escutas' }));
+    const linhasDaTabela = within(screen.getByRole('table', { name: 'Reuniões de escuta' })).getAllByRole('row').slice(1);
+    expect(linhasDaTabela.some((l) => l.classList.contains('linha-destaque'))).toBe(false);
+    expect(screen.queryByText('(última ata registrada)')).toBeNull();
+  });
+
+  test('Pesquisas: cada resposta, com o ciclo, a média dos itens e a nota', async () => {
+    await abrir(`${HORIZONTE}?aba=pesquisas`);
+    const respostas = linhas('Respostas à pesquisa');
+    expect(respostas).toHaveLength(DADOS.respostas.filter((r) => r.municipio === ID_HORIZONTE).length);
+    expect(respostas[0]).toMatch(/^07\/10C5 · 2026\d,\d\d10/);
+    expect(respostas.at(-1)).toMatch(/^11\/122025C6 · 2025/);
+  });
+
+  test('Histórico: todas as cores publicadas e todas as tarefas, com as que deixaram de valer (decisão 57)', async () => {
+    await abrir(`${HORIZONTE}?aba=historico`);
+    const cores = linhas('Cores publicadas, a mais recente primeiro');
+    expect(cores).toHaveLength(DADOS.decisoes.filter((d) => d.municipio === ID_HORIZONTE).length);
+    expect(cores[0]).toBe('02/12C6 · 2026● VermelhoComitê extraordinário confirmou o vermelho na hora—');
+    expect(cores[1]).toBe('30/11C6 · 2026● VermelhoVermelho na hora, sem esperar o Comitê—');
+    expect(linhas('Tarefas, as mais recentes primeiro').find((t) => t.startsWith('Contato com o articulador municipal'))).toMatch(/concluída em 01\/12\/2026/);
+    // O selo leva só a palavra, e a data vai embaixo dele: a pílula não quebra em duas linhas na coluna de 128 px.
+    const linha = within(screen.getByRole('table', { name: 'Tarefas, as mais recentes primeiro' }))
+      .getAllByRole('row')
+      .find((l) => l.textContent?.startsWith('Contato com o articulador municipal'))!;
+    expect(within(linha).getByText('concluída')).toBeInTheDocument();
+    expect(within(linha).getByText('em 01/12/2026')).toBeInTheDocument();
+  });
+
+  test('duas decisões do Comitê no mesmo dia: duas linhas, sem chave repetida, e expandir abre só uma', async () => {
+    const erro = vi.spyOn(console, 'error');
+    const id = idDe(HISTORIAS_SEMAFORO.alterada_pelo_comite);
+    const doMunicipio = DADOS.decisoes.filter((d) => d.municipio === id);
+    const dados: DadosSemaforo = { ...DADOS, decisoes: [...DADOS.decisoes, { ...doMunicipio.at(-1)! }] };
+    definirLarguraTela(360);
+    await abrir(`${R}/municipio/${id}?aba=historico`, dados);
+    const tabela = screen.getByRole('table', { name: 'Cores publicadas, a mais recente primeiro' });
+    expect(linhas('Cores publicadas, a mais recente primeiro')).toHaveLength(doMunicipio.length + 1);
+    await userEvent.click(within(tabela).getAllByRole('button', { name: /^Expandir linha de decisão/ })[0]!);
+    expect(tabela.querySelectorAll('.ant-table-expanded-row')).toHaveLength(1);
+    // O balão do ponto atual lista as duas.
+    act(() => within(screen.getByRole('list', { name: LINHA })).getAllByRole('button').at(-1)!.focus());
+    expect(document.querySelectorAll('[data-balao] li')).toHaveLength(2);
+    expect(erro.mock.calls.flat().join(' ')).not.toMatch(/same key/);
+    erro.mockRestore();
+  });
+
+  test('Histórico: a tarefa substituída fica, com a data (decisões 43 e 57)', async () => {
+    const id = DADOS.tarefas.find((t) => t.encerramento?.motivo === 'substituida')!.municipio;
+    await abrir(`${R}/municipio/${id}?aba=historico`);
+    expect(linhas('Tarefas, as mais recentes primeiro').some((t) => /substituída em \d\d\/\d\d\/\d{4}/.test(t))).toBe(true);
+  });
+});
+
+describe('Ficha do município — Z5, resposta à cor (T2-10, T2-11, N14)', { timeout: 20000 }, () => {
+  test('no vermelho: "Resposta ao vermelho", as tarefas com o prazo-regra e o selo, o que se repete e o plano de ação', async () => {
+    await abrir(HORIZONTE);
+    const z5 = screen.getByRole('region', { name: 'Resposta ao vermelho' });
+    const itens = within(z5).getAllByRole('listitem').map((li) => li.textContent);
+    expect(itens).toEqual([
+      // A vírgula só para o leitor de tela, entre a regra do prazo e a situação.
+      'Contato com o articulador municipal · 2 dias úteis,concluída',
+      'Reunião com a Secretaria · 5 dias úteis,vence hoje',
+      'Plano de ação pactuado · 15 dias úteis,no prazo',
+      'Devolutiva · 30 dias úteis,no prazo',
+      // Na ordem do desenho (p3 Z5), com o adjetivo; a reunião de escuta trimestral é a 7ª da crítica (T2-10).
+      'Acompanhamento quinzenal,a cada 15 dias',
+      'Visita técnica · no semestre,no prazo',
+      'Reunião de escuta trimestral,a cada 3 meses',
+    ]);
+    expect(within(z5).getByRole('link', { name: 'Abrir plano de ação' })).toHaveAttribute('href', `${HORIZONTE}/plano-acao`);
+  });
+
+  test('a tarefa com o prazo passado e em aberto fica "vencida"', async () => {
+    await abrir(HORIZONTE, { ...DADOS, data_referencia: '2026-12-08' });
+    const itens = within(screen.getByRole('region', { name: 'Resposta ao vermelho' })).getAllByRole('listitem');
+    expect(itens.find((li) => li.textContent?.startsWith('Reunião com a Secretaria · 5 dias úteis'))).toHaveTextContent('vencida');
+  });
+
+  test.each([
+    [HISTORIAS_SEMAFORO.em_recuperacao, 'Resposta ao amarelo', ['Contato com o articulador · 10 dias úteis,concluída', 'Observação de uma formação (lida da DFF) · no bimestre,no prazo', 'Reunião de escuta trimestral,a cada 3 meses']],
+    [HISTORIAS_SEMAFORO.alterada_pelo_comite, 'Resposta ao verde', ['Pesquisa bimestral,a cada 2 meses', 'Reunião de escuta semestral,a cada 6 meses']],
+  ])('D7: no amarelo e no verde, o mesmo cartão com o título da cor (%o)', async (historia, titulo, itens) => {
+    await abrir(`${R}/municipio/${idDe(historia)}`);
+    const z5 = screen.getByRole('region', { name: titulo });
+    expect(within(z5).getAllByRole('listitem').map((li) => li.textContent)).toEqual(itens);
+  });
+
+  test('sem vermelho na história, não há plano de ação a abrir', async () => {
+    await abrir(`${R}/municipio/${idDe(HISTORIAS_SEMAFORO.alterada_pelo_comite)}`);
+    expect(screen.queryByRole('link', { name: 'Abrir plano de ação' })).toBeNull();
+  });
+
+  test('N14: "Abrir plano de ação" leva à consulta do plano (X-06), com o prazo do plano e a volta para a Ficha', async () => {
+    const user = userEvent.setup();
+    await abrir(HORIZONTE);
+    await user.click(screen.getByRole('link', { name: 'Abrir plano de ação' }));
+    await screen.findByRole('heading', { level: 1, name: 'Plano de ação' });
+    const plano = screen.getByRole('region', { name: 'Plano de ação · Horizonte-CE' });
+    expect(plano).toHaveTextContent('Prazo para pactuar o plano: 21/12/2026 no prazo');
+    expect(plano).toHaveTextContent(
+      'Nenhuma ação cadastrada: o cadastro do plano (ações, responsável, prazo e data de pactuação) chega com o Marco 2.',
+    );
+    expect(within(plano).queryByRole('table')).toBeNull();
+    expect(screen.getByText(/não tem desenho no PDF/)).toBeInTheDocument();
+    // O público é o da Ficha (a V2 p17 põe o plano dentro dela), com o aviso fora do painel, como na Ficha (A11).
+    expect(screen.getByText(QUEM_VE.municipio.aviso).closest('.sem-painel')).toBeNull();
+    expect(screen.queryByText(/entra no Marco/)).toBeNull();
+    expect(screen.getByRole('link', { name: 'Municípios' })).toHaveAttribute('aria-current', 'true');
+    await user.click(screen.getByRole('link', { name: 'Ficha de Horizonte-CE' }));
+    await screen.findByRole('heading', { level: 1, name: 'Ficha do município' });
+  });
+});
+
+describe('Ficha do município — o resto da tela', { timeout: 20000 }, () => {
+  test('G8: "Como ler esta tela" com os 5 itens e o "Por que assim" da p3', async () => {
+    await abrir(HORIZONTE);
+    const comoLer = screen.getByText('Como ler esta tela').closest('details')!;
+    expect(within(comoLer).getAllByRole('listitem').map((li) => li.querySelector('strong')?.textContent)).toEqual([
+      'Quem é o município:',
+      'De onde vem:',
+      'Por que tem esta cor:',
+      'O que já aconteceu:',
+      'O que está sendo feito:',
+    ]);
+    // O texto da p3, sem nada a mais (a nota da decisão 50 fica à parte).
+    expect(within(comoLer).getAllByRole('listitem')[3]).toHaveTextContent(
+      /^4O que já aconteceu: abas com ocorrências, escutas, observações e pesquisas\. A aba do momento reservado só aparece para quem tem permissão\.$/,
+    );
+    expect(comoLer).toHaveTextContent('A ficha é lida de cima para baixo como uma história');
+  });
+
+  test('A11: o aviso de quem vê na versão real e o "Voltar" ficam fora do painel do desenho, e o "Como ler" não vai para o PDF', async () => {
+    await abrir(HORIZONTE);
+    const aviso = screen.getByText(QUEM_VE.municipio.aviso);
+    expect(aviso.closest('.sem-painel')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Voltar ao painel da gestora' }).closest('.sem-painel')).toBeNull();
+    expect(screen.getByText('Como ler esta tela').closest('.print\\:hidden')).not.toBeNull();
+  });
+
+  test('a 360 px, as larguras fixas de cada tabela cabem nos 310 px do histórico', async () => {
+    definirLarguraTela(360);
+    for (const aba of ['ocorrencias', 'escutas', 'pesquisas', 'historico']) {
+      const { unmount } = renderTelaSemaforo(`${HORIZONTE}?aba=${aba}`, DADOS);
+      await screen.findByRole('heading', { level: 1, name: 'Ficha do município' });
+      for (const tabela of screen.getAllByRole('table')) {
+        const fixas = [...tabela.querySelectorAll('colgroup col')].reduce((soma, col) => soma + (parseFloat((col as HTMLElement).style.width) || 0), 0);
+        expect(fixas, `${aba}: ${tabela.querySelector('caption')?.textContent ?? ''}`).toBeLessThanOrEqual(310);
+      }
+      unmount();
+    }
+  });
+
+  test('município que não existe: avisa e volta à porta do perfil (a gestora de referência, no endereço aberto direto)', async () => {
+    await abrir(`${R}/municipio/99999`);
     expect(screen.getByText('Município não encontrado.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Voltar ao Comitê' })).toHaveAttribute('href', '/integra/semaforo/comite');
+    expect(screen.getByRole('link', { name: 'Voltar ao painel da gestora' })).toHaveAttribute('href', `${R}/gestora`);
   });
 });
 
 /** A ficha abre de várias telas; o link de volta leva à tela de onde ela foi aberta, com o endereço completo. */
 describe('Ficha do município: voltar para a tela de origem', { timeout: 20000 }, () => {
-  const GESTORA = DADOS.municipios.find((m) => m.id === idDe(HISTORIAS_SEMAFORO.vermelho_prazo_hoje))!.gestora_referencia;
+  const GESTORA = DADOS.municipios.find((m) => m.id === ID_HORIZONTE)!.gestora_referencia;
   const ORIGENS: readonly [string, string, boolean][] = [
-    ['/integra/semaforo/comite', 'Voltar ao Comitê', false],
-    [`/integra/semaforo/gestora?gestora=${GESTORA}`, 'Voltar ao painel da gestora', false],
-    ['/integra/semaforo/indicadores', 'Voltar aos indicadores para a SPE', false],
+    [`${R}/comite`, 'Voltar ao Comitê', false],
+    [`${R}/gestora?gestora=${GESTORA}`, 'Voltar ao painel da gestora', false],
+    [`${R}/indicadores`, 'Voltar aos indicadores para a SPE', false],
     // O Mapa não leva à Ficha; o coordenador, o Relacionamento e o articulador não a abrem (D5): o Registrar da gestora, sim.
-    ['/integra/semaforo/escuta/nova', 'Voltar ao registro da reunião de escuta', true],
+    [`${R}/escuta/nova`, 'Voltar ao registro da reunião de escuta', true],
     // Tela 11: a SPE volta à aba de onde abriu a Ficha, e não ao Comitê.
-    ['/integra/semaforo/administracao/cadastro', 'Voltar ao cadastro único', false],
-    ['/integra/semaforo/administracao/auditoria', 'Voltar à auditoria', false],
+    [`${R}/administracao/cadastro`, 'Voltar ao cadastro único', false],
+    [`${R}/administracao/auditoria`, 'Voltar à auditoria', false],
   ];
 
   test.each(ORIGENS)('aberta de %s: "%s"', async (origem, rotulo, escolherMunicipio) => {
     const user = userEvent.setup();
     renderTelaSemaforo(origem, DADOS);
-    if (escolherMunicipio) await user.selectOptions(await screen.findByLabelText('Município'), String(idDe(HISTORIAS_SEMAFORO.vermelho_prazo_hoje)));
+    if (escolherMunicipio) await user.selectOptions(await screen.findByLabelText('Município'), String(ID_HORIZONTE));
     const links = await screen.findAllByRole('link');
     const daFicha = links.find((l) => /^\/integra\/semaforo\/municipio\/\d+$/.test(l.getAttribute('href') ?? ''));
     expect(daFicha, 'a tela não tem link para a ficha').toBeDefined();
     await user.click(daFicha!);
-    await screen.findByText('Ficha do município');
+    await screen.findByRole('heading', { level: 1, name: 'Ficha do município' });
     const voltar = screen.getAllByRole('link', { name: rotulo });
     expect(voltar.length).toBeGreaterThan(0);
     for (const v of voltar) expect(v).toHaveAttribute('href', origem);
     if (rotulo !== 'Voltar ao Comitê') expect(screen.queryByRole('link', { name: 'Voltar ao Comitê' })).toBeNull();
   });
 
-  test('aberta direto pelo endereço (sem origem): volta ao Comitê', async () => {
-    await abrir(HORIZONTE);
-    for (const v of screen.getAllByRole('link', { name: 'Voltar ao Comitê' })) expect(v).toHaveAttribute('href', '/integra/semaforo/comite');
+  test('trocar de aba não perde a tela de origem', async () => {
+    const user = userEvent.setup();
+    renderTelaSemaforo(`${R}/indicadores`, DADOS);
+    const daFicha = (await screen.findAllByRole('link')).find((l) => /^\/integra\/semaforo\/municipio\/\d+$/.test(l.getAttribute('href') ?? ''))!;
+    await user.click(daFicha);
+    await user.click(await screen.findByRole('tab', { name: 'Escutas' }));
+    expect(screen.getByRole('link', { name: 'Voltar aos indicadores para a SPE' })).toHaveAttribute('href', `${R}/indicadores`);
+  });
+
+  test('ida e volta pelo plano de ação não perde a tela de origem', async () => {
+    const user = userEvent.setup();
+    const origem = `${R}/gestora?gestora=${GESTORA}`;
+    renderTelaSemaforo(origem, DADOS);
+    const daFicha = (await screen.findAllByRole('link')).find((l) => l.getAttribute('href') === HORIZONTE)!;
+    await user.click(daFicha);
+    await user.click(await screen.findByRole('link', { name: 'Abrir plano de ação' }));
+    await user.click(await screen.findByRole('link', { name: 'Ficha de Horizonte-CE' }));
+    await screen.findByRole('heading', { level: 1, name: 'Ficha do município' });
+    expect(screen.getByRole('link', { name: 'Voltar ao painel da gestora' })).toHaveAttribute('href', origem);
+  });
+
+  test.each([
+    ['spe', 'Voltar ao Comitê', `${R}/comite`],
+    ['gestora_referencia', 'Voltar ao painel da gestora', `${R}/gestora`],
+  ] as const)('aberta direto pelo endereço (sem origem), com o perfil %s: "%s", a porta do perfil', (perfil, rotulo, para) => {
+    expect(voltarDaFicha(null, perfilPorChave(perfil).porta)).toEqual({ para, rotulo });
+  });
+
+  test('a porta que não está na lista de telas de origem volta ao Comitê', () => {
+    expect(voltarDaFicha(null, 'porta-sem-rotulo')).toEqual({ para: `${R}/comite`, rotulo: 'Voltar ao Comitê' });
   });
 });

@@ -13,6 +13,17 @@
 }
 
 /*
+ * No Semáforo, o anel de foco do antd sai do `colorPrimaryBorder` do tema (#7dad88, 2,56:1 no branco; a WCAG 1.4.11
+ * pede 3:1). O mesmo verde-escuro dos links. Especificidade 0,4,0: vence o `:where(.css-…).ant-btn:…:focus-visible` e o
+ * `:where(.css-…).ant-table-wrapper .ant-table-row-expand-icon:focus-visible` (o "+" das linhas da tabela).
+ */
+.integra-semaforo .ant-btn:not(:disabled):focus-visible,
+.integra-semaforo .ant-table-wrapper .ant-table-row-expand-icon:focus-visible {
+  outline: 2px solid var(--as-primary-dark);
+  outline-offset: 2px;
+}
+
+/*
  * Link de texto sublinhado (WCAG 1.4.1). O preflight do Tailwind (`a { color: inherit; text-decoration: inherit }`)
  * vence o reset do antd, e o link no meio da frase ficava com a cor e sem o sublinhado do texto em volta.
  * Vale para o link sem classe própria: os botões dos menus (NavLink com `no-underline`) e os cartões
@@ -111,6 +122,17 @@
  */
 .integra-dff .integra-semaforo .ant-pagination .ant-pagination-item-container .ant-pagination-item-ellipsis {
   color: var(--sem-apoio);
+}
+
+/* L8: a linha em foco (a última ata da Ficha, N3) com a borda verde de 2 px nos quatro lados. */
+.integra-semaforo .linha-destaque > td {
+  box-shadow: inset 0 2px 0 #29aa54, inset 0 -2px 0 #29aa54;
+}
+.integra-semaforo .linha-destaque > td:first-child {
+  box-shadow: inset 2px 0 0 #29aa54, inset 0 2px 0 #29aa54, inset 0 -2px 0 #29aa54;
+}
+.integra-semaforo .linha-destaque > td:last-child {
+  box-shadow: inset -2px 0 0 #29aa54, inset 0 2px 0 #29aa54, inset 0 -2px 0 #29aa54;
 }
 
 /* A14: rádio e caixa de marcar no verde do desenho, não no azul do navegador (5,38:1 no branco). */

@@ -88,7 +88,7 @@ describe('Semáforo — Pesquisa do articulador', { timeout: 20000 }, () => {
 
     const resultado = await screen.findByRole('status');
     expect(resultado).toHaveTextContent(`Resposta registrada para ${VERDE.nome}-${VERDE.uf}`);
-    expect(resultado).toHaveTextContent('Antes: Verde → Agora: Vermelho');
+    expect(resultado).toHaveTextContent('Antes: Verde → Agora: Vermelho (▼ piorou)');
     expect(resultado).toHaveTextContent(/Vermelho: .*em vermelho\./);
     // Seção 8 do PDF: "Município passa a vermelho" vai para a gestora de referência, a gestora pedagógica, a SPE e a
     // Líder do NFP (a lista inteira, com o ponto final).

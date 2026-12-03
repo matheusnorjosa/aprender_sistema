@@ -56,7 +56,7 @@ describe('Comitê', { timeout: 20000 }, () => {
     const horizonte = cartao('Horizonte-CE');
     expect(horizonte).toHaveTextContent('Sugerida: Vermelho');
     expect(horizonte).toHaveTextContent('Ocorrências via Relacionamento ou distribuidor em vermelho');
-    expect(horizonte).toHaveTextContent('▲ Piorou: era amarelo');
+    expect(horizonte).toHaveTextContent('▼ Piorou: era amarelo');
     expect(horizonte).toHaveTextContent('Decisão deste ciclo: Vermelho, publicada em 02/12/2026');
   });
 
@@ -217,12 +217,14 @@ describe('Comitê', { timeout: 20000 }, () => {
 
       await user.click(within(cartao('Horizonte-CE')).getByRole('link', { name: 'Horizonte-CE' }));
       await screen.findByText('Ficha do município');
-      const tarefas = within(screen.getByRole('table', { name: /Tarefas e prazos/ }))
+      // Na Ficha do desenho V3 (PR G), todas as tarefas ficam na aba Histórico.
+      await user.click(screen.getByRole('tab', { name: 'Histórico' }));
+      const tarefas = within(screen.getByRole('table', { name: 'Tarefas, as mais recentes primeiro' }))
         .getAllByRole('row')
         .slice(1)
         .map((l) => l.textContent ?? '');
-      expect(tarefas.find((t) => t.startsWith('Reunião com a Secretaria'))).toMatch(/Cancelada pelo Comitê em 07\/12\/2026/);
-      expect(tarefas.find((t) => t.startsWith('Contato com o articulador municipal'))).toMatch(/Concluída em 01\/12\/2026/);
+      expect(tarefas.find((t) => t.startsWith('Reunião com a Secretaria'))).toMatch(/cancelada pelo Comitê em 07\/12\/2026/);
+      expect(tarefas.find((t) => t.startsWith('Contato com o articulador municipal'))).toMatch(/concluída em 01\/12\/2026/);
     });
   });
 

@@ -203,6 +203,8 @@ export const TELAS_DO_DESENHO = {
     pergunta: 'o que está acontecendo com este município, desde quando e o que está sendo feito?',
     pagina: 3,
   },
+  // X-06: sem desenho no PDF; a consulta chega com a Ficha (PR G) e o cadastro, no Marco 2.
+  planoAcao: { titulo: 'Plano de ação' },
   gestora: {
     titulo: 'Painel da gestora de referência',
     linhaDeCima: 'Tela 3 · Gestora de referência (cerca de 15 municípios)',
@@ -258,7 +260,6 @@ export const TELAS_POR_VIR = {
   },
   municipios: { titulo: 'Municípios', marco: 2 },
   tarefas: { titulo: 'Tarefas', marco: 2 },
-  planoAcao: { titulo: 'Plano de ação', marco: 2 },
   pedagogica: {
     titulo: 'Painel da gestora pedagógica',
     linhaDeCima: 'Tela 6 · Gestora pedagógica',

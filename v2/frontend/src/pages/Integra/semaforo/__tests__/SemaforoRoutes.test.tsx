@@ -101,7 +101,7 @@ describe('Semáforo — Mapa da plataforma como índice (v3_p01)', { timeout: 20
     const blocos = within(secao).getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
     expect(blocos).toEqual(['Cor sempre com nome e ícone', 'Tendência desde o ciclo anterior', 'Situação de prazos', 'Sempre presentes']);
     expect(secao).toHaveTextContent('● Verde● Amarelo● Vermelho— Sem dado');
-    expect(secao).toHaveTextContent('▲ piorou▼ melhorouem recuperação');
+    expect(secao).toHaveTextContent('▼ piorou▲ melhorouem recuperação');
     expect(secao).toHaveTextContent('no prazovence hojevencidaconcluída');
     expect(secao).toHaveTextContent('Filtros no topo · tabela ao lado de cada gráfico · exportar PDF e planilha · confidencial com cadeado');
   });
@@ -123,7 +123,7 @@ describe('Semáforo — rotas da seção 2.1', { timeout: 20000 }, () => {
   const ROTAS: readonly (readonly [string, string, string | null])[] = [
     ['comite', 'Painel do Comitê de Satisfação', null],
     [`municipio/${FICHA}`, 'Ficha do município', null],
-    [`municipio/${FICHA}/plano-acao`, 'Plano de ação', 'Esta tela não tem desenho no PDF e entra no Marco 2, montada só com as peças do desenho.'],
+    [`municipio/${FICHA}/plano-acao`, 'Plano de ação', null],
     ['gestora', 'Painel da gestora de referência', null],
     ['indicadores', 'Indicadores para a SPE', null],
     ['rede', 'Semáforo · visão geral da rede', 'Esta tela do desenho (V3, página 6) entra no Marco 2.'],

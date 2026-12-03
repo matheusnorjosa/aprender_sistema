@@ -269,8 +269,12 @@ export function CabecalhoDaTela({ tela }: { tela: Pick<DadosDaTela, 'titulo' | '
           </Title>
         </div>
       </div>
+      {/* A caixa encolhe até 20rem para ficar ao lado do título (a 1280 px, como no desenho); com menos espaço, desce. */}
       {tela.pergunta && (
-        <p className="m-0 max-w-xl rounded-[10px] border border-solid p-3" style={{ background: VISUAL_SEMAFORO.caixa, borderColor: VISUAL_SEMAFORO.caixaBorda }}>
+        <p
+          className="m-0 min-w-[min(20rem,100%)] max-w-xl flex-1 rounded-[10px] border border-solid p-3"
+          style={{ background: VISUAL_SEMAFORO.caixa, borderColor: VISUAL_SEMAFORO.caixaBorda }}
+        >
           <strong style={{ color: VISUAL_SEMAFORO.link }}>Pergunta que a tela responde:</strong> {tela.pergunta}
         </p>
       )}

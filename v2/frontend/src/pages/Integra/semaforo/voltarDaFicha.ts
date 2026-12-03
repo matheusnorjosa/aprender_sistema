@@ -1,7 +1,8 @@
 /**
  * O link de volta da ficha do município. A ficha abre de várias telas do Semáforo: quem abre passa no `state`
  * do link o endereço de onde veio (com a busca, ex.: `?gestora=`), e a ficha volta para lá com o nome da
- * tela. Sem origem conhecida (endereço digitado, recarga da página), volta ao Comitê.
+ * tela. Sem origem conhecida (endereço digitado, recarga da página), volta à porta do perfil, se ela estiver na lista
+ * abaixo; senão, ao Comitê.
  */
 import { useLocation } from 'react-router';
 
@@ -33,12 +34,15 @@ export function useEstadoDaFicha(): EstadoDaFicha {
   return { voltar: `${pathname}${search}` };
 }
 
-/** Para onde a ficha volta e com que rótulo. O `state` vem do histórico: só vale uma das telas acima. */
-export function voltarDaFicha(estado: unknown): { para: string; rotulo: string } {
+/**
+ * Para onde a ficha volta e com que rótulo. O `state` vem do histórico: só vale uma das telas acima. Sem ele, a `porta`
+ * do perfil (relativa a `RAIZ`): a gestora de referência, que não tem o Comitê no menu, volta ao painel dela.
+ */
+export function voltarDaFicha(estado: unknown, porta?: string): { para: string; rotulo: string } {
   const voltar = (estado as { voltar?: unknown } | null)?.voltar;
-  if (typeof voltar === 'string') {
-    const rotulo = ROTULOS[(voltar.split('?')[0] ?? '').replace(/\/$/, '')];
-    if (rotulo) return { para: voltar, rotulo };
+  for (const para of [typeof voltar === 'string' ? voltar : '', `${RAIZ}/${porta ?? 'comite'}`]) {
+    const rotulo = ROTULOS[(para.split('?')[0] ?? '').replace(/\/$/, '')];
+    if (rotulo) return { para, rotulo };
   }
   return { para: `${RAIZ}/comite`, rotulo: 'Voltar ao Comitê' };
 }

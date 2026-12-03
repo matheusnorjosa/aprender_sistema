@@ -7,7 +7,8 @@
  * - Seção 4: vale o pior; vermelho imediato; 3 amarelos valem vermelho; volta ao verde só depois de
  *   2 ciclos bimestrais seguidos sem alerta ("em recuperação"); o Comitê confirma a cor e justifica se alterar.
  * - Seção 5: tarefas e prazos por cor, contados a partir da publicação.
- * - Seção 7: ▲ piorou, ▼ melhorou desde o ciclo anterior.
+ * - Seção 7: a seta desde o ciclo anterior. O PDF desenha ▲ piorou e ▼ melhorou; vale a decisão do dono de 03/12/2026,
+ *   por cima do PDF: ▲ melhorou, ▼ piorou.
  *
  * Decisões do dono de 25/11/2026 (números de `liberacao/relatorios/integra_decisoes_2026-11-24.md`):
  * - 30: a cor de média, NPS e cronograma sai do número exato (3,95 é amarelo; 89,5% é amarelo); a tela mostra
@@ -124,9 +125,6 @@ export function limites(p: Parametros = PARAMETROS_PADRAO): Record<Indicador, Re
     },
   };
 }
-
-/** A régua com os números padrão. As telas usam `limites(parametros)`, com os parâmetros do contexto (PR P2). */
-export const LIMITES = limites();
 
 /** O número com 2 casas, como a tela mostra a média, o NPS e o cronograma ("3,95"). Decisão 30. */
 export function duasCasas(valor: number): string {
@@ -430,17 +428,18 @@ export function validarDecisao(
   return { valida: erros.length === 0, alterada, erros };
 }
 
-const GRAVIDADE: Record<Cor, number> = { verde: 0, amarelo: 1, vermelho: 2 };
+/** A ordem das cores, da melhor para a pior: a seta da Ficha e a do Comitê saem dela. */
+export const GRAVIDADE: Record<Cor, number> = { verde: 0, amarelo: 1, vermelho: 2 };
 
-/** Mudança da cor publicada desde o ciclo anterior (seção 7: ▲ piorou, ▼ melhorou), com o texto escrito. */
+/** Mudança da cor publicada desde o ciclo anterior (▲ melhorou, ▼ piorou: decisão do dono de 03/12), com o texto escrito. */
 export function mudancaEntreCiclos(
   anterior: Cor | null,
   atual: Cor,
 ): { mudanca: Mudanca; seta: '▲' | '▼' | ''; texto: string } {
   if (anterior === null) return { mudanca: 'sem_anterior', seta: '', texto: 'Primeiro ciclo' };
   const diferenca = GRAVIDADE[atual] - GRAVIDADE[anterior];
-  if (diferenca > 0) return { mudanca: 'piorou', seta: '▲', texto: `Piorou: era ${anterior}` };
-  if (diferenca < 0) return { mudanca: 'melhorou', seta: '▼', texto: `Melhorou: era ${anterior}` };
+  if (diferenca > 0) return { mudanca: 'piorou', seta: '▼', texto: `Piorou: era ${anterior}` };
+  if (diferenca < 0) return { mudanca: 'melhorou', seta: '▲', texto: `Melhorou: era ${anterior}` };
   return { mudanca: 'igual', seta: '', texto: 'Sem mudança' };
 }
 

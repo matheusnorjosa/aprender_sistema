@@ -3,7 +3,7 @@
  *
  * Fonte: Requisitos_Modulo_Semaforo_Risco_Municipal.pdf (NFP, nov/2026). Cada `it.each` abaixo é uma linha
  * das tabelas do PDF: seção 3 (os 5 indicadores e seus limites), seção 4 (regras da cor), seção 5 (tarefas e
- * prazos por cor) e seção 7 (cor sugerida × confirmada, seta ▲▼ entre ciclos).
+ * prazos por cor) e seção 7 (cor sugerida × confirmada, seta ▲▼ entre ciclos: ▲ melhorou, ▼ piorou).
  */
 import { describe, expect, it } from 'vitest';
 import type {
@@ -17,7 +17,6 @@ import type {
 import {
   INDICADORES,
   JANELA_DAS_OCORRENCIAS,
-  LIMITES,
   RESPOSTA_POR_COR,
   ROTULO_INDICADOR,
   ROTULO_ORIGEM,
@@ -38,6 +37,7 @@ import {
   explicarCor,
   horasEntre,
   inicioDasFormacoesNoAno,
+  limites,
   mediaDaPesquisa,
   mediaNps,
   mudancaEntreCiclos,
@@ -133,11 +133,11 @@ describe('Seção 3: os 5 indicadores', () => {
       'Resposta à pesquisa',
     ]);
     // Decisão 30: a cor sai do número exato, então a régua não pode ter buraco entre 3,9 e 4,0.
-    expect(LIMITES.media_pesquisa).toEqual({ verde: '4,0 ou mais', amarelo: '3,0 a menos de 4,0', vermelho: 'menos de 3,0' });
-    expect(LIMITES.nps).toEqual({ verde: 'média 9,0 ou mais', amarelo: 'média de 7,0 a menos de 9,0', vermelho: 'média menos de 7,0' });
-    expect(LIMITES.cronograma).toEqual({ verde: '90% ou mais', amarelo: '70% a menos de 90%', vermelho: 'menos de 70%' });
-    expect(LIMITES.ocorrencias.verde).toBe('Nenhuma');
-    expect(LIMITES.resposta_pesquisa.vermelho).toBe('Não respondeu em dois ciclos seguidos');
+    expect(limites().media_pesquisa).toEqual({ verde: '4,0 ou mais', amarelo: '3,0 a menos de 4,0', vermelho: 'menos de 3,0' });
+    expect(limites().nps).toEqual({ verde: 'média 9,0 ou mais', amarelo: 'média de 7,0 a menos de 9,0', vermelho: 'média menos de 7,0' });
+    expect(limites().cronograma).toEqual({ verde: '90% ou mais', amarelo: '70% a menos de 90%', vermelho: 'menos de 70%' });
+    expect(limites().ocorrencias.verde).toBe('Nenhuma');
+    expect(limites().resposta_pesquisa.vermelho).toBe('Não respondeu em dois ciclos seguidos');
   });
 
   describe('Média da pesquisa do articulador: verde 4,0 ou mais · amarelo 3,0 a menos de 4,0 · vermelho menos de 3,0', () => {
@@ -584,14 +584,14 @@ describe('Seção 4: cor sugerida × cor confirmada pelo Comitê', () => {
   });
 });
 
-describe('Seção 7: a seta de mudança entre ciclos (▲ piorou, ▼ melhorou)', () => {
+describe('Seção 7: a seta de mudança entre ciclos (▲ melhorou, ▼ piorou: decisão do dono de 03/12, por cima do PDF)', () => {
   it.each([
-    ['verde', 'amarelo', 'piorou', '▲'],
-    ['verde', 'vermelho', 'piorou', '▲'],
-    ['amarelo', 'vermelho', 'piorou', '▲'],
-    ['vermelho', 'amarelo', 'melhorou', '▼'],
-    ['vermelho', 'verde', 'melhorou', '▼'],
-    ['amarelo', 'verde', 'melhorou', '▼'],
+    ['verde', 'amarelo', 'piorou', '▼'],
+    ['verde', 'vermelho', 'piorou', '▼'],
+    ['amarelo', 'vermelho', 'piorou', '▼'],
+    ['vermelho', 'amarelo', 'melhorou', '▲'],
+    ['vermelho', 'verde', 'melhorou', '▲'],
+    ['amarelo', 'verde', 'melhorou', '▲'],
     ['amarelo', 'amarelo', 'igual', ''],
     [null, 'vermelho', 'sem_anterior', ''],
   ] as const)('%s → %s: %s %s', (anterior, atual, mudanca, seta) => {

@@ -51,8 +51,8 @@ describe('L1 — cor sempre com nome e ícone', () => {
 
 describe('L2 — tendência', () => {
   test.each([
-    ['piorou', '▲ piorou', 'vermelho'],
-    ['melhorou', '▼ melhorou', 'verde'],
+    ['piorou', '▼ piorou', 'vermelho'],
+    ['melhorou', '▲ melhorou', 'verde'],
     ['recuperacao', 'em recuperação', 'amarelo'],
   ] as const)('%s: "%s" na pílula da cor', (tipo, texto, tom) => {
     const { container } = render(<Tendencia tipo={tipo} />);
@@ -61,12 +61,12 @@ describe('L2 — tendência', () => {
     expect(selo).toHaveStyle({ background: rgb(VISUAL_SEMAFORO.tons[tom].fundo) });
   });
 
-  test('comparação no selo cinza: "▲ era 3,8", lido como "piorou, era 3,8" (▲ é piorou mesmo quando o número caiu)', () => {
+  test('comparação no selo cinza: "▼ era 3,8", lido como "piorou, era 3,8" (▼ é piorou mesmo quando o número subiu)', () => {
     const { container } = render(<Tendencia tipo="piorou" era="3,8" />);
     const selo = container.querySelector('.sem-selo')!;
     expect(selo).toHaveStyle({ background: rgb(VISUAL_SEMAFORO.tons.neutro.fundo) });
-    expect(selo.textContent).toBe('▲piorou, era 3,8');
-    expect(within(selo as HTMLElement).getByText('▲')).toHaveAttribute('aria-hidden', 'true');
+    expect(selo.textContent).toBe('▼piorou, era 3,8');
+    expect(within(selo as HTMLElement).getByText('▼')).toHaveAttribute('aria-hidden', 'true');
     expect(within(selo as HTMLElement).getByText('piorou,')).toHaveClass('sr-only');
   });
 
@@ -171,6 +171,24 @@ describe('G5 e L7 — zona e botões', () => {
     expect(zona).toHaveStyle({ borderWidth: '2px', borderColor: rgb(VISUAL_SEMAFORO.destaque) });
   });
 
+  test('a zona de risco tem a borda no vermelho do desenho (o da bolinha), não no vinho do texto da pílula', () => {
+    render(
+      <CartaoZona numero={5} titulo="Resposta ao vermelho" destaque="vermelho">
+        x
+      </CartaoZona>,
+    );
+    expect(screen.getByRole('region', { name: 'Resposta ao vermelho' })).toHaveStyle({ borderColor: rgb(VISUAL_SEMAFORO.bolinhaVermelha) });
+  });
+
+  test('D7: a zona do amarelo tem a borda âmbar (3,59:1 no branco, WCAG 1.4.11), não o marrom do texto da pílula', () => {
+    render(
+      <CartaoZona numero={5} titulo="Resposta ao amarelo" destaque="ambar">
+        x
+      </CartaoZona>,
+    );
+    expect(screen.getByRole('region', { name: 'Resposta ao amarelo' })).toHaveStyle({ borderColor: rgb('#b37d00') });
+  });
+
   test('a zona comum tem borda de 1 px na cor do desenho', () => {
     render(<CartaoZona titulo="Pendências">x</CartaoZona>);
     expect(screen.getByRole('region', { name: 'Pendências' })).toHaveStyle({ borderWidth: '1px', borderColor: rgb(VISUAL_SEMAFORO.borda) });
@@ -186,6 +204,9 @@ describe('G5 e L7 — zona e botões', () => {
     expect(screen.getByRole('button', { name: 'Confirmar cor' })).toHaveClass('ant-btn-primary', 'ant-btn-lg');
     expect(screen.getByRole('button', { name: 'Registrar' })).toHaveClass('ant-btn-lg');
     expect(screen.getByRole('button', { name: 'Registrar' })).not.toHaveClass('ant-btn-primary');
+    // O texto dos dois em semi-negrito, como no desenho ("Exportar ficha (PDF)", p3 Z1).
+    expect(screen.getByRole('button', { name: 'Confirmar cor' })).toHaveClass('font-semibold');
+    expect(screen.getByRole('button', { name: 'Registrar' })).toHaveClass('font-semibold');
   });
 });
 

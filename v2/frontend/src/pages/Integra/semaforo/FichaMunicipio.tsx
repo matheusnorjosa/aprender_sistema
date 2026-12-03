@@ -1,514 +1,915 @@
 /**
- * Semáforo — Ficha do município (DADOS SIMULADOS).
- *
- * Quem responde pelo município, a cor em vigor e a sugerida agora; os projetos do município, cada um com o
- * seu coordenador, articulador, cronograma e pesquisa (decisões 46 e 51); os 5 indicadores do ciclo atual com
- * valor, cor e limites (a nota de recomendação com a maior, a menor e a média: decisão 31); o histórico dos 6
- * ciclos fechados (linha do tempo e tabela) e todas as decisões em ordem, inclusive o vermelho na hora que o Comitê
- * confirmou ou desfez (decisão 57); as tarefas com o prazo (vence hoje e vencidas primeiro; as
- * canceladas e as substituídas ficam na lista com o estado: decisões 42, 43 e 57); as ocorrências por ano, com
- * a hora e a resposta (decisões 32, 50 e 57); e as reuniões de escuta com a situação da ata (decisão 48).
- * Requisitos: Requisitos_Modulo_Semaforo_Risco_Municipal.pdf, seções 3 a 7.
+ * Tela 2 · Ficha do município (DADOS SIMULADOS), no desenho V3 (v3_p03; V2 p17; especificação de fidelidade de
+ * 02/12/2026, T2-01 a T2-11 e N11 a N14). A ficha é lida de cima para baixo como uma história:
+ * 1. quem é o município: nome, UF, a cor atual (ou "Vermelho provisório desde dd/mm: aguarda o Comitê"), o ciclo em que
+ *    foi publicada, a gestora de referência, os coordenadores e as coleções; e "Exportar ficha (PDF)";
+ * 2. a linha do tempo das cores, um ponto por ciclo publicado, com a decisão do Comitê no mouse, no foco e no toque;
+ * 3. os 5 indicadores do ciclo da cor publicada, com o valor, a cor, a comparação com o ciclo anterior ("▼ era 0") e a
+ *    fonte do dado. Por decisão do dono (03/12), ▲ é melhorou e ▼ é piorou;
+ * 4. o histórico em 6 abas (`?aba=`): Ocorrências, Escutas, Momento reservado (só para quem lê o momento reservado),
+ *    Observações, Pesquisas e Histórico. Cada aba mostra o que os dados simulados já têm, ou "Nenhum registro neste
+ *    município";
+ * 5. a resposta à cor: o mesmo cartão em todas as cores, com o título e a borda da cor (D7), as tarefas da cor atual com
+ *    o prazo e a situação, o que se repete, e "Abrir plano de ação".
  */
-import type { JSX, ReactNode } from 'react';
-import { Link, useLocation, useParams } from 'react-router';
-import { Alert, Typography } from 'antd';
+import { useEffect, useRef, useState, type JSX } from 'react';
+import { flushSync } from 'react-dom';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router';
+import { Alert } from 'antd';
 
 import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../../components/ResponsiveTable';
 import { formatarDia } from '../ica/componentes/estilos';
+import { imprimirPagina } from '../ica/exportar';
+import { VISUAL_SEMAFORO } from '../visual';
+import { Abas, type Aba } from './componentes/Abas';
+import { coordenadoresDoMunicipio } from './componentes/corEAlerta';
+import { LinhaDoTempoDasCores, type PontoDaLinha } from './componentes/LinhaDoTempoDasCores';
+import {
+  AbaConfidencial,
+  Bolinha,
+  BotaoSecundario,
+  CartaoZona,
+  ComoLerEstaTela,
+  PilulaCor,
+  Selo,
+  SeloNeutro,
+  SeloPrazo,
+  Tendencia,
+} from './componentes/PecasDoDesenho';
 import { AvisoQuemVe } from './componentes/PecasDoRegistro';
-import { CorComNome, EtiquetaPrazo, Mudanca } from './componentes/PecasDoAcompanhamento';
+import { SituacaoDaTarefa } from './componentes/SituacaoDaTarefa';
+import { cicloAnterior, periodoDoCiclo, valoresDoCiclo, type ReuniaoEscuta } from './dados';
+import { RAIZ, usePerfil, type ChavePerfil } from './navegacao';
+import type { Parametros } from './parametros';
 import {
-  cicloAnterior,
-  mesesCurtosDoCiclo,
-  mesesDoCiclo,
-  periodoDoCiclo,
-  valoresPorProjeto,
-  type CicloAvaliado,
-  type ReuniaoEscuta,
-} from './dados';
-import {
-  corCronograma,
   duasCasas,
   estadoDaTarefa,
-  explicarCor,
+  GRAVIDADE,
   horasEntre,
-  inicioDasFormacoesNoAno,
-  limites,
+  lista,
+  mediaDaPesquisa,
   ocorrenciasDoAno,
   respostaPorCor,
   resumoNps,
   ROTULO_COR,
-  ROTULO_INDICADOR,
-  ROTULO_ORIGEM,
   textoDaReuniao,
-  textoDataHora,
-  textoHoras,
-  textoResumoNps,
-  textoSemDado,
 } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
-import type { AvaliacaoIndicador, Cor, DecisaoComite, EstadoTarefa, Ocorrencia, OrigemDecisao, TarefaResposta } from './tipos';
+import type { Ciclo, Cor, CorIndicador, DecisaoComite, Indicador, Ocorrencia, OrigemOcorrencia, RespostaPesquisa, TarefaResposta, ValoresIndicadores } from './tipos';
 import { voltarDaFicha } from './voltarDaFicha';
 
-const { Title } = Typography;
+const APOIO = { color: VISUAL_SEMAFORO.textoCabecalho };
+const VAZIO = 'Nenhum registro neste município';
 
-const TITULO = { fontSize: 20 } as const;
-
-const ORDEM_ESTADO: Record<EstadoTarefa, number> = {
-  vence_hoje: 0,
-  vencida: 1,
-  no_prazo: 2,
-  concluida: 3,
-  cancelada_comite: 4,
-  substituida: 5,
-};
-
-interface LinhaHistorico {
-  c: CicloAvaliado;
-  anterior: Cor | null;
+/** "2026.4" → "C4 · 2026" (a linha do tempo, p3 Z2). */
+function cicloCurto(ciclo: Ciclo): string {
+  const [ano, n] = ciclo.split('.');
+  return `C${n} · ${ano}`;
 }
 
-/** Quem publicou a decisão, na lista de todas as decisões. */
-const POR_QUEM: Record<OrigemDecisao, string> = {
-  vermelho_automatico: 'vermelho na hora',
-  comite_ordinario: 'Comitê ordinário',
-  comite_extraordinario: 'Comitê extraordinário',
-};
+/** "AAAA-MM-DD" → "dd/mm". */
+const diaMes = (data: string): string => formatarDia(data).slice(0, 5);
 
-/** Depois de um vermelho na hora no mesmo ciclo, a decisão do Comitê o confirmou ou o desfez (decisões 38 e 42). */
-function relacaoComAnterior(d: DecisaoComite, anterior: DecisaoComite | undefined): string {
-  if (anterior?.origem !== 'vermelho_automatico' || anterior.ciclo !== d.ciclo || d.origem === 'vermelho_automatico') return '';
-  return d.cor_publicada === 'vermelho' ? ', confirmou o vermelho na hora' : ', desfez o vermelho na hora';
-}
-
-/** Nome visível da tabela fica no título da seção; a legenda da tabela diz o mesmo para o leitor de tela. */
-function Legenda({ children }: { children: ReactNode }): JSX.Element {
-  return <span className="sr-only">{children}</span>;
-}
-
-/** "02/12/2026 às 16:15, em 54 h: fora da meta de 48 h" (decisão 50; a meta vem da Tela 11); sem resposta, "Sem resposta". */
-function textoResposta(o: Ocorrencia, metaHoras: number): string {
-  if (o.respondida_em === null) return 'Sem resposta';
-  const horas = horasEntre(o.registrada_em, o.respondida_em);
-  const meta = horas <= metaHoras ? 'dentro da meta' : 'fora da meta';
-  return `${textoDataHora(o.respondida_em)}, em ${textoHoras(horas)}: ${meta} de ${metaHoras} h`;
-}
-
-/** Volta para a tela de onde a ficha foi aberta (`voltarDaFicha.ts`); sem origem, para o Comitê. */
-function Voltar(): JSX.Element {
-  const { para, rotulo } = voltarDaFicha(useLocation().state);
+/**
+ * Nas tabelas, "dd/mm" como no desenho; nos anos anteriores, o ano embaixo (as abas guardam todos os anos). Em duas
+ * linhas, a coluna da data fica estreita e sobra espaço para a origem e a descrição.
+ */
+function DiaDaTabela({ data, hoje }: { data: string; hoje: string }): JSX.Element {
   return (
-    <p className="mt-4">
+    <>
+      <span className="block">{diaMes(data)}</span>
+      {!data.startsWith(hoje.slice(0, 4)) && <span className="block">{data.slice(0, 4)}</span>}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- as decisões (linha do tempo e aba Histórico)
+
+const QUEM_DECIDIU = { comite_ordinario: 'Comitê ordinário', comite_extraordinario: 'Comitê extraordinário' } as const;
+const corEscrita = (cor: Cor): string => ROTULO_COR[cor].toLowerCase();
+
+/**
+ * O que a decisão fez: o vermelho na hora (decisão 38), ou o Comitê que confirmou, alterou (com a justificativa) ou,
+ * depois do vermelho na hora no mesmo ciclo, o confirmou ou desfez (decisão 42).
+ */
+function oQueDecidiu(d: DecisaoComite, anterior: DecisaoComite | undefined, aguardaComite: boolean): string {
+  if (d.origem === 'vermelho_automatico') return `vermelho na hora, sem esperar o Comitê${aguardaComite ? '; aguarda o Comitê' : ''}`;
+  const depoisDoVermelhoNaHora = anterior?.origem === 'vermelho_automatico' && anterior.ciclo === d.ciclo;
+  const acao = depoisDoVermelhoNaHora
+    ? d.cor_publicada === 'vermelho'
+      ? 'confirmou o vermelho na hora'
+      : `desfez o vermelho na hora e publicou ${corEscrita(d.cor_publicada)}`
+    : d.cor_publicada === d.cor_sugerida
+      ? `confirmou a cor sugerida (${corEscrita(d.cor_publicada)})`
+      : `alterou a cor sugerida (${corEscrita(d.cor_sugerida)}) para ${corEscrita(d.cor_publicada)}`;
+  return `${QUEM_DECIDIU[d.origem]} ${acao}`;
+}
+
+interface DecisaoNaFicha {
+  d: DecisaoComite;
+  /** A posição na lista: a chave da linha. O Comitê pode decidir duas vezes no mesmo dia, com a mesma origem. */
+  i: number;
+  /** "Comitê ordinário confirmou a cor sugerida (verde)". */
+  texto: string;
+}
+
+// ---------------------------------------------------------------- Z3: os 5 cartões
+
+/** Os rótulos dos cartões do desenho (p3 Z3). */
+const ROTULO_DO_CARTAO: Record<Indicador, string> = {
+  media_pesquisa: 'Média da pesquisa',
+  nps: 'NPS do articulador',
+  cronograma: 'Cronograma cumprido',
+  ocorrencias: 'Ocorrências',
+  resposta_pesquisa: 'Resposta à pesquisa',
+};
+
+/** O número do cartão, escrito como na tela ("4,67", "91,67%", "1", "Sim"); `null` quando não há dado. */
+function valorDoCartao(indicador: Indicador, v: ValoresIndicadores): string | null {
+  switch (indicador) {
+    case 'media_pesquisa':
+      return v.media_pesquisa === null ? null : duasCasas(v.media_pesquisa);
+    case 'nps':
+      return v.nps === null ? null : duasCasas(v.nps);
+    case 'cronograma':
+      return v.cronograma === null ? null : `${duasCasas(v.cronograma)}%`;
+    case 'ocorrencias':
+      return String(v.ocorrencias.leves + v.ocorrencias.reclamacoes);
+    case 'resposta_pesquisa':
+      return v.resposta_pesquisa.ciclo_atual === null ? null : v.resposta_pesquisa.ciclo_atual ? 'Sim' : 'Não';
+  }
+}
+
+interface ContextoDaFonte {
+  respostas: number;
+  /** A menor e a maior nota de recomendação do ciclo (decisão 31). */
+  notas: { menor: number; maior: number } | null;
+  /** "15/12" enquanto a pesquisa do ciclo está aberta. */
+  pesquisaAte: string | null;
+  semCoordenador: boolean;
+  confirmadoNaEscuta: boolean;
+}
+
+/** Sem pesquisa no ciclo, o cartão diz de quem é a pendência (crítica T2-06, com o texto do V2 p10). */
+const NAO_ENVIADA = 'pesquisa não enviada: pendência da gestora, não do município';
+
+/** A linha cinza do cartão: de onde vem o dado ("3 respostas", "confirmado na escuta", "1 leve no ano"…). */
+function fonteDoCartao(indicador: Indicador, v: ValoresIndicadores, c: ContextoDaFonte): string {
+  const semResposta = c.pesquisaAte
+    ? `pesquisa aberta até ${c.pesquisaAte}`
+    : v.resposta_pesquisa.ciclo_atual === null
+      ? NAO_ENVIADA
+      : 'nenhuma resposta no ciclo';
+  switch (indicador) {
+    case 'media_pesquisa':
+      return v.media_pesquisa === null ? semResposta : `${c.respostas} ${c.respostas === 1 ? 'resposta' : 'respostas'}`;
+    case 'nps':
+      if (v.nps === null) return semResposta;
+      // Decisão 31: a média dá a cor; a menor e a maior nota vêm junto.
+      return c.notas && c.notas.menor !== c.notas.maior ? `${c.respostas} respostas, de ${c.notas.menor} a ${c.notas.maior}` : `${c.respostas} ${c.respostas === 1 ? 'resposta' : 'respostas'}`;
+    case 'cronograma':
+      // O número vem do relatório mensal; a confirmação da reunião de escuta é dita junto, mas não muda a conta.
+      if (v.cronograma !== null) return c.confirmadoNaEscuta ? 'do relatório mensal, confirmado na escuta' : 'do relatório mensal';
+      return c.semCoordenador ? 'sem coordenador: sem relatório mensal' : 'nada previsto no ciclo';
+    case 'ocorrencias': {
+      const { leves, reclamacoes, fora_da_contagem = 0 } = v.ocorrencias;
+      const partes = [
+        ...(reclamacoes > 0 ? [`${reclamacoes} ${reclamacoes === 1 ? 'reclamação' : 'reclamações'}`] : []),
+        ...(leves > 0 ? [`${leves} ${leves === 1 ? 'leve' : 'leves'}`] : []),
+      ];
+      // Decisão 32: contam as do ano, desde a 1ª formação do ano no município; as de antes ficam guardadas.
+      if (partes.length > 0) return `${lista(partes)} no ano`;
+      return fora_da_contagem === 0 ? 'nenhuma no ano' : `nenhuma que conte (${fora_da_contagem} antes da 1ª formação do ano)`;
+    }
+    case 'resposta_pesquisa': {
+      const { ciclo_atual } = v.resposta_pesquisa;
+      if (ciclo_atual === null) return c.pesquisaAte ? `pesquisa aberta até ${c.pesquisaAte}` : NAO_ENVIADA;
+      return ciclo_atual ? 'no prazo do ciclo' : 'não respondeu no prazo';
+    }
+  }
+}
+
+/** A comparação com o ciclo anterior, pela cor do indicador: "▼ era 3,80" piorou, "▲" melhorou, "=" ficou. */
+function Comparacao({
+  indicador,
+  antes,
+  agora,
+  valor,
+}: {
+  indicador: Indicador;
+  antes: { cor: CorIndicador; v: ValoresIndicadores } | null;
+  agora: CorIndicador;
+  /** O valor do cartão agora, para não repetir "era Não" quando só a cor mudou. */
+  valor: string | null;
+}): JSX.Element | null {
+  if (!antes || antes.cor === 'sem_dado' || agora === 'sem_dado') return null;
+  const diferenca = GRAVIDADE[agora] - GRAVIDADE[antes.cor];
+  const tipo = diferenca > 0 ? 'piorou' : diferenca < 0 ? 'melhorou' : 'igual';
+  if (indicador === 'resposta_pesquisa' && tipo === 'igual') {
+    // O desenho escreve "= respondeu", sem o "era".
+    return (
+      <SeloNeutro>
+        <span aria-hidden="true">=</span>
+        <span className="sr-only">sem mudança,</span> {antes.v.resposta_pesquisa.ciclo_atual ? 'respondeu' : 'não respondeu'}
+      </SeloNeutro>
+    );
+  }
+  const era = valorDoCartao(indicador, antes.v) ?? '';
+  // O mesmo valor com outra cor ("Não" no 2º ciclo seguido sem resposta passa de amarelo a vermelho): o "era" é a cor.
+  return <Tendencia tipo={tipo} era={tipo !== 'igual' && era === valor ? corEscrita(antes.cor) : era} />;
+}
+
+// ---------------------------------------------------------------- Z4 e Z5
+
+type ChaveAba = 'ocorrencias' | 'escutas' | 'reservado' | 'observacoes' | 'pesquisas' | 'historico';
+
+/**
+ * Quem lê o momento reservado (decisões 62 e 78; `quemVe.ts`): a gestora de referência, a SPE e a Líder do NFP. A
+ * gestora pedagógica não (V2 p4). Na demonstração, o perfil "SPE e gestora operacional" é um só e lê; na versão real,
+ * a gestora operacional não lê (decisão 90), e o filtro é do servidor.
+ */
+const LEEM_O_RESERVADO: ReadonlySet<ChavePerfil> = new Set<ChavePerfil>(['spe', 'gestora_referencia', 'lider']);
+
+const ABAS: readonly Aba<ChaveAba>[] = [
+  { chave: 'ocorrencias', rotulo: 'Ocorrências' },
+  { chave: 'escutas', rotulo: 'Escutas' },
+  // L4d: o cadeado também na aba da Ficha.
+  { chave: 'reservado', rotulo: <AbaConfidencial>Momento reservado · restrito</AbaConfidencial> },
+  { chave: 'observacoes', rotulo: 'Observações' },
+  { chave: 'pesquisas', rotulo: 'Pesquisas' },
+  { chave: 'historico', rotulo: 'Histórico' },
+];
+
+/**
+ * Por onde a ocorrência chegou, curto como no desenho ("Escuta"). O desenho escreve "Distribuidor" ou "Relacionamento",
+ * mas a ocorrência simulada não guarda quem a registrou: até a Tela 8 (PR I) gravar isso, o fluxo único sai com o nome
+ * do perfil que registra, o Relacionamento.
+ */
+const ORIGEM: Record<OrigemOcorrencia, string> = {
+  fluxo_unico: 'Relacionamento',
+  reuniao_escuta: 'Escuta',
+  momento_reservado: 'Momento reservado',
+};
+
+/**
+ * A descrição e o status que a Tela 8 (PR I) grava na ocorrência. As ocorrências simuladas de antes dela não os têm: a
+ * Descrição fica com "—" e o status sai da resposta.
+ */
+type OcorrenciaDaFicha = Ocorrencia & { descricao?: string; status?: 'aberta' | 'encaminhada' | 'respondida' | 'encerrada' };
+
+function Vazio(): JSX.Element {
+  return (
+    <p className="m-0 py-3" style={APOIO}>
+      {VAZIO}
+    </p>
+  );
+}
+
+const legenda = (texto: string): JSX.Element => <span className="sr-only">{texto}</span>;
+
+/** O adjetivo do que se repete: "Acompanhamento quinzenal" (p3 Z5), "Reunião de escuta trimestral" (crítica T2-10). */
+const ADJETIVO_DO_INTERVALO: Readonly<Record<string, string>> = {
+  '15 dias': 'quinzenal',
+  '2 meses': 'bimestral',
+  '3 meses': 'trimestral',
+  '6 meses': 'semestral',
+};
+
+/**
+ * O prazo-regra da tarefa, como no nome do desenho ("· 5 dias úteis", "· no semestre"), pelos parâmetros de quando ela
+ * nasceu (Tela 11).
+ */
+function prazoDaRegra(t: TarefaResposta, p: Parametros): string {
+  const modelo = respostaPorCor(p)[t.cor].tarefas.find((x) => x.chave === t.chave);
+  return modelo ? modelo.prazo_texto.replace(/^em (até )?/, '') : '';
+}
+
+/** Volta para a tela de onde a ficha foi aberta (`voltarDaFicha.ts`); sem origem, para a porta do perfil. */
+function Voltar(): JSX.Element {
+  const { para, rotulo } = voltarDaFicha(useLocation().state, usePerfil().perfil.porta);
+  return (
+    <p className="m-0">
       <Link to={para}>{rotulo}</Link>
     </p>
+  );
+}
+
+/** Título de zona sem cartão (Z3 e Z4): h2 com a bolinha do número e, se houver, a ajuda, só para o leitor de tela. */
+function TituloDeZona({ id, numero, children, ajuda }: { id: string; numero: number; children: string; ajuda?: string }): JSX.Element {
+  return (
+    <h2 id={id} className="m-0 mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-lg font-bold">
+      <Bolinha numero={numero} />
+      {children}
+      {/* O desenho (p3 Z3) não escreve o ciclo no título; o selo da Z1 já diz o ciclo publicado. O espaço separa a ajuda
+          no nome lido. */}
+      {ajuda && ' '}
+      {ajuda && <span className="sr-only">{ajuda}</span>}
+    </h2>
+  );
+}
+
+const RESPOSTA_DA_COR = { verde: 'verde', amarelo: 'ambar', vermelho: 'vermelho' } as const;
+
+/**
+ * Fora do painel do desenho (G8 e A11): o "Como ler esta tela" e o "Por que assim", com os textos da p3, e as peças só
+ * da demonstração, o aviso de quem vê na versão real e o "Voltar". Nada disso vai para o PDF da Ficha.
+ */
+export function ForaDoPainelDaFicha(): JSX.Element {
+  const { parametros } = useSemaforoDemo();
+  return (
+    <div className="print:hidden">
+      <ComoLerEstaTela
+        itens={[
+          {
+            titulo: 'Quem é o município:',
+            texto: 'nome, UF, cor atual, gestora de referência, coordenadores e coleções. Tudo o que identifica o caso, em uma linha.',
+          },
+          { titulo: 'De onde vem:', texto: 'um ponto por ciclo publicado. Mostra se o vermelho é novo ou se o município oscila há meses.' },
+          { titulo: 'Por que tem esta cor:', texto: 'os 5 indicadores com valor, cor, comparação com o ciclo anterior e a fonte do dado.' },
+          { titulo: 'O que já aconteceu:', texto: 'abas com ocorrências, escutas, observações e pesquisas. A aba do momento reservado só aparece para quem tem permissão.' },
+          { titulo: 'O que está sendo feito:', texto: 'as tarefas da cor atual, com prazo e situação, e o atalho para o plano de ação.' },
+        ]}
+        porQue="A ficha é lida de cima para baixo como uma história: identidade, trajetória, causa, fatos e ação. Quem chega por qualquer tela encontra o caso inteiro sem montar o quebra-cabeça."
+      />
+      <div className="mt-4 flex flex-col gap-3">
+        {/* Decisão 50: fora do texto da p3 e do painel. */}
+        <p className="m-0">
+          Na coluna Resposta das ocorrências: as horas corridas do registro até a resposta ao município (sábado e domingo
+          contam); a meta é de {parametros.meta_resposta_horas} h corridas.
+        </p>
+        <AvisoQuemVe tela="municipio" />
+        <Voltar />
+      </div>
+    </div>
   );
 }
 
 export default function FichaMunicipio(): JSX.Element {
   const { id } = useParams();
   const { dados, situacoes, parametros, parametrosDaData } = useSemaforoDemo();
+  const { perfil } = usePerfil();
+  const [busca, setBusca] = useSearchParams();
+  // N3: só quem chega por `?aba=escutas` (a "ata da escuta" do Comitê) vê a última ata em destaque (L8); clicar na aba
+  // depois não acende o destaque.
+  const destacarAta = useRef(busca.get('aba') === 'escutas').current;
+  // A tela de origem (`voltarDaFicha`) segue no `state` quando a aba muda.
+  const estado: unknown = useLocation().state;
   const s = situacoes.find((x) => String(x.municipio) === id);
   const m = dados.municipios.find((x) => String(x.id) === id);
+  // N11: na impressão ("Exportar ficha (PDF)" ou a do navegador), todas as abas que o perfil vê, uma embaixo da outra. O
+  // `flushSync` desenha antes de o navegador montar as páginas.
+  const [imprimindo, setImprimindo] = useState(false);
+  useEffect(() => {
+    const antes = (): void => flushSync(() => setImprimindo(true));
+    const depois = (): void => setImprimindo(false);
+    window.addEventListener('beforeprint', antes);
+    window.addEventListener('afterprint', depois);
+    return () => {
+      window.removeEventListener('beforeprint', antes);
+      window.removeEventListener('afterprint', depois);
+    };
+  }, []);
 
-  // O título "Ficha do município" é o h1 do cabeçalho do desenho (G7, `SemaforoRoutes`).
-  const cabecalho = <AvisoQuemVe tela="municipio" />;
-
-  if (!s || !m) {
-    return (
-      <section>
-        {cabecalho}
-        <Alert type="warning" showIcon message="Município não encontrado." />
-        <Voltar />
-      </section>
-    );
-  }
+  // O "Voltar" fica fora do painel (`ForaDoPainelDaFicha`).
+  if (!s || !m) return <Alert type="warning" showIcon message="Município não encontrado." />;
 
   const hoje = dados.data_referencia;
-  const nome = `${m.nome}-${m.uf}`;
   const gestora = dados.pessoas.find((p) => p.id === m.gestora_referencia);
-  const atual = s.ciclos.at(-1)!;
-  // Os parâmetros da Tela 11 valem no ciclo aberto, o atual.
-  const { prazo_pesquisa } = periodoDoCiclo(atual.ciclo, parametros);
-  const respostasDoCiclo = dados.respostas.filter((x) => x.municipio === m.id && x.ciclo === atual.ciclo && x.respondida_em <= hoje);
-  const npsDoMunicipio = resumoNps(respostasDoCiclo);
-  const porProjeto = valoresPorProjeto(dados, m.id, atual.ciclo, hoje, parametros);
-  const r = atual.resultado;
-  const anteriorPublicada = s.ciclos.at(-2)?.decisao?.cor_publicada ?? null;
-  const resposta = respostaPorCor(parametros)[s.cor_vigente];
-  const regua = limites(parametros);
-  const semDado = textoSemDado(r);
+  const coordenadores = coordenadoresDoMunicipio(m, dados.coordenadores).map((c) => c.nome);
+  const colecoes = [...new Set(m.projetos.map((p) => p.nome))];
+  const vigente = s.decisao_vigente;
 
-  // Rodada 4: o ciclo de antes do primeiro projeto do município não tem coleta nem cor, e fica fora do histórico.
-  const antesDoProjeto = s.ciclos.filter((c) => c.antes_do_projeto);
-  const fechados: LinhaHistorico[] = s.ciclos
-    .slice(0, -1)
-    .filter((c) => !c.antes_do_projeto)
-    .map((c, i, todos) => ({ c, anterior: todos[i - 1]?.decisao?.cor_publicada ?? null }));
-  const primeiroCiclo = s.ciclos.find((c) => !c.antes_do_projeto)?.ciclo;
+  // As decisões, em ordem; a última, se for o vermelho na hora, ainda aguarda o Comitê.
+  const decisoesDoMunicipio = dados.decisoes.filter((d) => d.municipio === m.id);
+  const decisoes: DecisaoNaFicha[] = decisoesDoMunicipio.map((d, i) => ({
+    d,
+    i,
+    texto: oQueDecidiu(d, decisoesDoMunicipio[i - 1], s.aguardando_comite && i === decisoesDoMunicipio.length - 1),
+  }));
+  const frase = ({ d, texto }: DecisaoNaFicha): string =>
+    `${formatarDia(d.publicada_em)}: ${texto}.${d.justificativa ? ` Justificativa: ${d.justificativa}` : ''}`;
 
-  const tarefas = dados.tarefas
-    .filter((t) => t.municipio === m.id)
-    .map((t) => ({ t, estado: estadoDaTarefa(t, hoje) }))
-    .sort(
-      (a, b) =>
-        ORDEM_ESTADO[a.estado] - ORDEM_ESTADO[b.estado] ||
-        (a.estado === 'concluida' ? b.t.prazo_em.localeCompare(a.t.prazo_em) : a.t.prazo_em.localeCompare(b.t.prazo_em)),
-    )
-    .map(({ t }) => t);
-  // Decisões 32 e 57: as ocorrências contam desde a 1ª formação do ano; as de antes e as dos anos anteriores ficam na
-  // ficha, só não contam na cor.
+  // Z2: um ponto por ciclo publicado (o de antes do projeto não tem cor).
+  const pontos: PontoDaLinha[] = s.ciclos.flatMap((c) => {
+    if (!c.decisao || c.antes_do_projeto) return [];
+    const provisorio = c.decisao.origem === 'vermelho_automatico';
+    return [
+      {
+        ciclo: cicloCurto(c.ciclo),
+        cor: c.decisao.cor_publicada,
+        nomeDaCor: `${corEscrita(c.decisao.cor_publicada)}${provisorio ? ' provisório' : ''}`,
+        decisoes: decisoes.filter((x) => x.d.ciclo === c.ciclo).map(frase),
+      },
+    ];
+  });
+
+  // Z3: os indicadores do ciclo da cor publicada; sem cor publicada, os do ciclo atual.
+  const doCiclo = s.ciclos.find((c) => c.ciclo === vigente?.ciclo) ?? s.ciclos.at(-1)!;
+  const referenciaDe = (ciclo: Ciclo): string => {
+    const { fim } = periodoDoCiclo(ciclo);
+    return fim < hoje ? fim : hoje;
+  };
+  const referencia = referenciaDe(doCiclo.ciclo);
+  // Como a cor (`avaliarMunicipio`): o ciclo aberto com os parâmetros da Tela 11; o fechado, com o padrão.
+  const valoresAte = (ciclo: Ciclo, ate: string): ValoresIndicadores => valoresDoCiclo(dados, m.id, ciclo, ate, parametrosDaData(ate));
+  const valores = valoresAte(doCiclo.ciclo, referencia);
+  const anterior = s.ciclos.find((c) => c.ciclo === cicloAnterior(doCiclo.ciclo) && !c.antes_do_projeto);
+  const valoresAntes = anterior ? valoresAte(anterior.ciclo, referenciaDe(anterior.ciclo)) : null;
+  const periodo = periodoDoCiclo(doCiclo.ciclo, parametrosDaData(referencia));
+  const emAndamento = referencia === hoje;
+  const respostasDoCiclo = dados.respostas.filter((r) => r.municipio === m.id && r.ciclo === doCiclo.ciclo && r.respondida_em <= referencia);
+  const contexto: ContextoDaFonte = {
+    respostas: respostasDoCiclo.length,
+    notas: resumoNps(respostasDoCiclo),
+    pesquisaAte: emAndamento && hoje <= periodo.prazo_pesquisa ? diaMes(periodo.prazo_pesquisa) : null,
+    semCoordenador: m.coordenador === null,
+    confirmadoNaEscuta: dados.reunioes.some(
+      (r) => r.municipio === m.id && r.data >= periodo.inicio && r.data <= referencia && r.ata_em !== null && r.cronograma_confirmado,
+    ),
+  };
+
+  // Z4
+  const leReservado = LEEM_O_RESERVADO.has(perfil.chave);
+  const abas = ABAS.filter((a) => a.chave !== 'reservado' || leReservado);
+  const ativa = abas.find((a) => a.chave === busca.get('aba'))?.chave ?? 'ocorrencias';
+  const trocarDeAba = (chave: ChaveAba): void => {
+    const nova = new URLSearchParams(busca);
+    nova.set('aba', chave);
+    setBusca(nova, { replace: true, state: estado });
+  };
+  // Decisões 62 e 78: a ocorrência do momento reservado só aparece para quem o lê (a contagem da Z3 não muda).
   const ocorrencias = dados.ocorrencias
-    .filter((o) => o.municipio === m.id)
+    .filter((o) => o.municipio === m.id && (leReservado || o.origem !== 'momento_reservado'))
     .sort((a, b) => b.registrada_em.localeCompare(a.registrada_em));
-  const relatoriosDoMunicipio = dados.relatorios.filter((x) => x.municipio === m.id);
-  const contamNaCor = new Set(ocorrenciasDoAno(ocorrencias, relatoriosDoMunicipio, hoje).map((o) => o.id));
-  const anoAtual = hoje.slice(0, 4);
-  const inicioDoAno = inicioDasFormacoesNoAno(relatoriosDoMunicipio, Number(anoAtual));
-  const anos = [...new Set([anoAtual, ...ocorrencias.map((o) => o.data.slice(0, 4))])].sort().reverse();
+  // Decisões 32 e 57: as que não contam mais na cor ficam na lista, marcadas.
+  const contamNaCor = new Set(ocorrenciasDoAno(ocorrencias, dados.relatorios.filter((r) => r.municipio === m.id), hoje).map((o) => o.id));
   const reunioes = dados.reunioes.filter((x) => x.municipio === m.id).sort((a, b) => b.data.localeCompare(a.data));
-  // Decisão 57: a tabela dos ciclos mostra a última decisão de cada ciclo; esta lista guarda todas, em ordem.
-  const decisoes = dados.decisoes.filter((d) => d.municipio === m.id);
+  const ultimaAta = reunioes.find((r) => r.ata_em !== null);
+  // Decisão 94: as observações de formação simuladas são as tarefas do amarelo já feitas, lidas da DFF (a regra do
+  // `RelatorioMensal`). O PR M traz a observação completa.
+  const observacoes = dados.tarefas
+    .filter((t) => t.municipio === m.id && t.chave === 'observacao_formacao' && t.concluida_em !== null)
+    .sort((a, b) => (b.concluida_em ?? '').localeCompare(a.concluida_em ?? ''));
+  const respostas = dados.respostas.filter((x) => x.municipio === m.id && x.respondida_em <= hoje).sort((a, b) => b.respondida_em.localeCompare(a.respondida_em));
+  const todasAsTarefas = dados.tarefas
+    .filter((t) => t.municipio === m.id)
+    .sort((a, b) => b.criada_em.localeCompare(a.criada_em) || a.prazo_em.localeCompare(b.prazo_em));
 
-  // Decisão 31: a nota de recomendação mostra a maior, a menor e a média; a cor sai da média.
-  const valorDo = (a: AvaliacaoIndicador): string => (a.indicador === 'nps' && npsDoMunicipio ? textoResumoNps(npsDoMunicipio) : a.texto);
-  const colunasIndicadores: ColunaResponsiva<AvaliacaoIndicador>[] = [
-    // Rodada 4: abaixo de 576 px, o Valor vai para a célula do nome, que fica com a linha quase toda: a 360 px,
-    // "Relacionamento" quebrava no meio da palavra.
-    {
-      title: 'Indicador',
-      key: 'indicador',
-      className: 'break-words',
-      render: (_v, a) => (
-        <>
-          <span className="block">{ROTULO_INDICADOR[a.indicador]}</span>
-          <span className="block text-sm sm:hidden">Valor: {valorDo(a)}</span>
-        </>
-      ),
-    },
-    { title: 'Valor', key: 'valor', className: 'break-words', responsive: VISIVEL_A_PARTIR.sm, render: (_v, a) => valorDo(a) },
-    { title: 'Cor', key: 'cor', width: 110, render: (_v, a) => <CorComNome cor={a.cor} /> },
-    {
-      title: 'Limites',
-      key: 'limites',
-      className: 'break-words',
-      responsive: VISIVEL_A_PARTIR.md,
-      render: (_v, a) => (
-        <ul className="m-0 list-none p-0 text-sm">
-          {(['verde', 'amarelo', 'vermelho'] as const).map((c) => (
-            <li key={c}>
-              {ROTULO_COR[c]}: {regua[a.indicador][c]}
-            </li>
-          ))}
-        </ul>
-      ),
-    },
-  ];
+  // Z5 (D7): as tarefas da última leva da cor atual, as que se repetem e o plano de ação.
+  const cor = s.cor_vigente;
+  const daCor = dados.tarefas.filter((t) => t.municipio === m.id && t.cor === cor && t.encerramento === null);
+  const ultimaLeva = daCor.reduce((maior, t) => (t.criada_em > maior ? t.criada_em : maior), '');
+  const tarefasDaCor = daCor.filter((t) => t.criada_em === ultimaLeva).sort((a, b) => a.prazo_em.localeCompare(b.prazo_em));
+  // "Acompanhamento quinzenal" com o selo "a cada 15 dias", como no desenho (p3 Z5).
+  const repetem = respostaPorCor(parametros)[cor].rotina.map((r) => {
+    const [nome = r, cada] = r.split(' a cada ');
+    const adjetivo = cada === undefined ? undefined : ADJETIVO_DO_INTERVALO[cada];
+    return { nome: adjetivo ? `${nome} ${adjetivo}` : nome, cada: cada ? `a cada ${cada}` : null };
+  });
+  // No desenho (p3 Z5), o acompanhamento vem antes da visita técnica; a reunião de escuta fecha a lista.
+  const acompanhamento = repetem.filter((r) => r.nome.startsWith('Acompanhamento'));
+  const linhasDaResposta: (TarefaResposta | (typeof repetem)[number])[] = [...tarefasDaCor];
+  const visita = tarefasDaCor.findIndex((t) => t.chave === 'visita_tecnica');
+  linhasDaResposta.splice(visita === -1 ? linhasDaResposta.length : visita, 0, ...acompanhamento);
+  linhasDaResposta.push(...repetem.filter((r) => !acompanhamento.includes(r)));
+  const temPlano = dados.tarefas.some((t) => t.municipio === m.id && t.chave === 'plano_acao');
 
-  const colunasHistorico: ColunaResponsiva<LinhaHistorico>[] = [
-    // A 360 px sobram 312 px: Ciclo sem largura fixa (quebra a linha) e 40 + 96 + 96 px para o resto.
-    { title: 'Ciclo', key: 'ciclo', className: 'break-words', render: (_v, l) => `${l.c.ciclo} (${mesesCurtosDoCiclo(l.c.ciclo)})` },
-    { title: 'Sugerida', key: 'sugerida', width: 96, render: (_v, l) => <CorComNome cor={l.c.resultado.cor} /> },
-    {
-      title: 'Publicada',
-      key: 'publicada',
-      width: 96,
-      render: (_v, l) => (l.c.decisao ? <CorComNome cor={l.c.decisao.cor_publicada} /> : 'Não publicada'),
-    },
-    {
-      title: 'Mudança',
-      key: 'mudanca',
-      className: 'break-words',
-      responsive: VISIVEL_A_PARTIR.sm,
-      render: (_v, l) => (l.c.decisao ? <Mudanca anterior={l.anterior} atual={l.c.decisao.cor_publicada} /> : '—'),
-    },
-    {
-      title: 'Justificativa do Comitê',
-      key: 'justificativa',
-      className: 'break-words',
-      responsive: VISIVEL_A_PARTIR.md,
-      render: (_v, l) => l.c.decisao?.justificativa ?? '—',
-    },
-  ];
+  const selo = vigente
+    ? s.aguardando_comite
+      ? `${ROTULO_COR[vigente.cor_publicada]} provisório desde ${diaMes(vigente.publicada_em)}: aguarda o Comitê`
+      : `publicado no Ciclo ${vigente.ciclo.split('.')[1]} · ${vigente.ciclo.split('.')[0]}`
+    : 'ainda sem cor publicada';
 
-  const colunasTarefas: ColunaResponsiva<TarefaResposta>[] = [
-    // Rodada 4: abaixo de 576 px, o Prazo vai para a célula da tarefa, que fica com o espaço dele: com 56 px de texto,
-    // "articulador" e "Observação" quebravam no meio da palavra.
+  const colunasOcorrencias: ColunaResponsiva<OcorrenciaDaFicha>[] = [
+    { title: 'Data', key: 'data', width: 64, className: 'tabular-nums', render: (_v, o) => <DiaDaTabela data={o.data} hoje={hoje} /> },
+    // 120 px: "Relacionamento" (99 px) não quebra no meio, nem com a Z5 em 1/3 do painel.
+    { title: 'Origem', key: 'origem', width: 120, responsive: VISIVEL_A_PARTIR.md, render: (_v, o) => ORIGEM[o.origem] },
     {
-      title: 'Tarefa',
-      key: 'tarefa',
-      className: 'break-words',
-      render: (_v, t) => (
-        <>
-          <span className="block">{t.titulo}</span>
-          <span className="block text-sm sm:hidden">Prazo: {formatarDia(t.prazo_em)}</span>
-        </>
-      ),
-    },
-    // Rodada 3, medido a 360 px: a etiqueta com a data ("Substituída em 06/03/2026") pede 88 px e vazava a coluna
-    // automática; Situação fica com 104 px e o Prazo (só a data) com 96 px, e a Tarefa fica com o resto.
-    { title: 'Prazo', key: 'prazo', width: 96, responsive: VISIVEL_A_PARTIR.sm, render: (_v, t) => formatarDia(t.prazo_em) },
-    { title: 'Situação', key: 'situacao', width: 104, render: (_v, t) => <EtiquetaPrazo tarefa={t} hoje={hoje} /> },
-    { title: 'Da cor', key: 'cor', width: 110, responsive: VISIVEL_A_PARTIR.sm, render: (_v, t) => <CorComNome cor={t.cor} /> },
-    { title: 'Criada em', key: 'criada', width: 105, responsive: VISIVEL_A_PARTIR.md, render: (_v, t) => formatarDia(t.criada_em) },
-  ];
-
-  const colunasOcorrencias: ColunaResponsiva<Ocorrencia>[] = [
-    // A 360 px, o dia e a hora em linhas separadas, e 'Tipo' com 96 px: a data cabe inteira, sem quebrar no meio.
-    {
-      title: 'Registrada em',
-      key: 'data',
-      className: 'break-words',
-      // A queixa do momento reservado chega com a ata: o registro pode ser dias depois da reunião (rodada 3).
+      title: 'Tipo',
+      key: 'tipo',
+      width: 112,
       render: (_v, o) => (
         <>
-          <span className="block">{formatarDia(o.registrada_em.slice(0, 10))}</span>{' '}
-          <span className="block">às {o.registrada_em.slice(11, 16)}</span>
-          {o.data !== o.registrada_em.slice(0, 10) && <span className="block text-sm"> feita em {formatarDia(o.data)}</span>}
+          {o.tipo === 'reclamacao' ? <Selo tom="vermelho">reclamação</Selo> : <Selo tom="amarelo">leve</Selo>}
+          {!contamNaCor.has(o.id) && <span className="mt-1 block text-sm">não conta na cor</span>}
         </>
       ),
     },
-    { title: 'Tipo', key: 'tipo', width: 96, render: (_v, o) => (o.tipo === 'reclamacao' ? 'Reclamação' : 'Leve') },
-    { title: 'Origem', key: 'origem', className: 'break-words', responsive: VISIVEL_A_PARTIR.md, render: (_v, o) => ROTULO_ORIGEM[o.origem] },
-    { title: 'Respondida em', key: 'resposta', className: 'break-words', responsive: VISIVEL_A_PARTIR.sm, render: (_v, o) => textoResposta(o, parametrosDaData(o.data).meta_resposta_horas) },
-    { title: 'Conta na cor', key: 'conta', width: 80, render: (_v, o) => (contamNaCor.has(o.id) ? 'Sim' : 'Não') },
+    {
+      title: 'Descrição',
+      key: 'descricao',
+      // As 6 colunas do desenho de 1200 px para cima. A 1024 px, a Z4 divide a linha com a Z5 e tem 539 px; as outras 5
+      // colunas somam 492, e sobrariam 47 px para o texto: a Descrição vai para o "+" (exceção da 4.2, medida em 03/12).
+      responsive: VISIVEL_A_PARTIR.xl,
+      // O texto da ocorrência chega com a Tela 8 (PR I); o do momento reservado nunca aparece aqui (V2 p4).
+      render: (_v, o) => (o.origem === 'momento_reservado' ? <AbaConfidencial>confidencial</AbaConfidencial> : o.descricao || '—'),
+    },
+    {
+      title: 'Status',
+      key: 'status',
+      width: 108,
+      responsive: VISIVEL_A_PARTIR.sm,
+      // A encerrada no selo cinza, como no desenho (T2-08); o encerramento chega com a Tela 8 (PR I).
+      render: (_v, o) =>
+        o.status === 'encerrada' ? (
+          <SeloNeutro>encerrada</SeloNeutro>
+        ) : o.respondida_em ? (
+          <Selo tom="verde">respondida</Selo>
+        ) : (
+          <Selo tom="amarelo">aberta</Selo>
+        ),
+    },
+    {
+      title: 'Resposta',
+      key: 'resposta',
+      width: 88,
+      className: 'tabular-nums',
+      responsive: VISIVEL_A_PARTIR.sm,
+      // Decisão 50: o tempo até a resposta, em horas corridas.
+      render: (_v, o) => (o.respondida_em ? `${Math.round(horasEntre(o.registrada_em, o.respondida_em))} h` : '—'),
+    },
   ];
+  const nomeDaOcorrencia = (o: OcorrenciaDaFicha): string => `ocorrência de ${formatarDia(o.data)} às ${o.registrada_em.slice(11, 16)}`;
 
-  const colunasReunioes: ColunaResponsiva<ReuniaoEscuta>[] = [
-    { title: 'Data', key: 'data', width: 105, render: (_v, x) => formatarDia(x.data) },
+  const colunasEscutas: ColunaResponsiva<ReuniaoEscuta>[] = [
+    { title: 'Data', key: 'data', width: 64, className: 'tabular-nums', render: (_v, x) => <DiaDaTabela data={x.data} hoje={hoje} /> },
     {
       title: 'Periodicidade',
       key: 'periodicidade',
+      width: 120,
       responsive: VISIVEL_A_PARTIR.sm,
       render: (_v, x) => (x.periodicidade === 'semestral' ? 'Semestral' : 'Trimestral'),
     },
     // Decisão 48: marcada antes, ata até 5 dias úteis depois.
-    { title: 'Ata', key: 'ata', className: 'break-words', render: (_v, x) => textoDaReuniao(x, hoje, parametrosDaData(x.data)) },
+    {
+      title: 'Ata',
+      key: 'ata',
+      render: (_v, x) => (
+        <>
+          {textoDaReuniao(x, hoje, parametrosDaData(x.data))}
+          {/* O destaque (L8) não é só a borda: o leitor de tela ouve qual é a linha. */}
+          {destacarAta && x.id === ultimaAta?.id && <span className="sr-only"> (última ata registrada)</span>}
+        </>
+      ),
+    },
     {
       title: 'Cronograma confirmado',
       key: 'cronograma',
+      width: 120,
       responsive: VISIVEL_A_PARTIR.md,
       render: (_v, x) => (x.ata_em === null ? '—' : x.cronograma_confirmado ? 'Sim' : 'Não'),
     },
     {
       title: 'Encaminhamentos',
       key: 'encaminhamentos',
-      className: 'break-words',
-      responsive: VISIVEL_A_PARTIR.md,
+      responsive: VISIVEL_A_PARTIR.xl,
       render: (_v, x) => (x.encaminhamentos === '' ? '—' : x.encaminhamentos),
     },
   ];
 
-  return (
-    <section>
-      {cabecalho}
-      <Title level={2} style={{ fontSize: 22, marginTop: 0 }}>
-        {nome}
-      </Title>
-      <p>Gestora de referência: {gestora?.nome ?? 'não definida'}</p>
+  const colunasPesquisas: ColunaResponsiva<RespostaPesquisa>[] = [
+    {
+      title: 'Data',
+      key: 'data',
+      width: 96,
+      className: 'tabular-nums',
+      render: (_v, r) => (
+        <>
+          <DiaDaTabela data={r.respondida_em} hoje={hoje} />
+          {!r.no_prazo && <span className="block text-sm">fora do prazo</span>}
+        </>
+      ),
+    },
+    { title: 'Ciclo', key: 'ciclo', width: 104, responsive: VISIVEL_A_PARTIR.sm, render: (_v, r) => cicloCurto(r.ciclo) },
+    {
+      title: 'Média dos itens',
+      key: 'media',
+      width: 96,
+      className: 'tabular-nums',
+      responsive: VISIVEL_A_PARTIR.sm,
+      render: (_v, r) => duasCasas(mediaDaPesquisa([r]) ?? 0),
+    },
+    { title: 'NPS', key: 'nps', width: 72, className: 'tabular-nums', render: (_v, r) => r.nps },
+    { title: 'O que precisamos melhorar', key: 'comentario', responsive: VISIVEL_A_PARTIR.xl, render: (_v, r) => r.comentario || '—' },
+  ];
 
-      <ul aria-label="Situação atual" className="m-0 mb-4 grid list-none gap-2 p-0 md:grid-cols-3">
-        <li className="rounded border border-[#d9d9d9] bg-white p-3">
-          <CorComNome cor={s.cor_vigente} rotulo="Em vigor" />
-          {/* Decisão 38: o vermelho na hora já vale, mas o Comitê ainda confirma ou desfaz. */}
-          {s.decisao_vigente &&
-            `${s.aguardando_comite ? ' na hora desde' : ' publicada em'} ${formatarDia(s.decisao_vigente.publicada_em)} (ciclo ${s.decisao_vigente.ciclo}, ${mesesDoCiclo(s.decisao_vigente.ciclo)})`}
-          {s.aguardando_comite && ': as tarefas do vermelho começaram; o Comitê confirma ou desfaz.'}
-        </li>
-        <li className="rounded border border-[#d9d9d9] bg-white p-3">
-          <CorComNome cor={r.cor} rotulo="Sugerida agora" /> (ciclo {atual.ciclo}, {mesesDoCiclo(atual.ciclo)}). {explicarCor(r, parametros)}
-        </li>
-        <li className="rounded border border-[#d9d9d9] bg-white p-3">
-          Desde o ciclo {cicloAnterior(atual.ciclo)} ({mesesDoCiclo(cicloAnterior(atual.ciclo))}):{' '}
-          <Mudanca anterior={anteriorPublicada} atual={atual.decisao?.cor_publicada ?? r.cor} />
-        </li>
-      </ul>
-      <p className="text-sm">
-        Com a cor em vigor, quem age: {resposta.quem_age}. O que fazer: {resposta.o_que_fazer}.
-      </p>
+  const colunasObservacoes: ColunaResponsiva<TarefaResposta>[] = [
+    { title: 'Data', key: 'data', width: 64, className: 'tabular-nums', render: (_v, t) => <DiaDaTabela data={t.concluida_em ?? ''} hoje={hoje} /> },
+    { title: 'Origem', key: 'origem', render: () => 'Registrada na DFF, junto do PDI' },
+  ];
 
-      <section aria-labelledby="semaforo-ficha-projetos" className="mb-6">
-        <Title level={3} id="semaforo-ficha-projetos" style={TITULO}>
-          Projetos
-        </Title>
-        <p className="text-sm">
-          Cada projeto da Aprender Editora contratado pelo município tem o seu coordenador, o seu relatório mensal e a
-          sua pesquisa. Ciclo {atual.ciclo}, com os dados até hoje.
-          {m.projetos.length > 1 &&
-            ' Com mais de um projeto, a média e o NPS do município juntam as respostas de todos; no cronograma e na resposta à pesquisa, na cor do município entra o pior projeto.'}
+  const colunasDecisoes: ColunaResponsiva<DecisaoNaFicha>[] = [
+    { title: 'Data', key: 'data', width: 64, className: 'tabular-nums', render: (_v, x) => <DiaDaTabela data={x.d.publicada_em} hoje={hoje} /> },
+    { title: 'Ciclo', key: 'ciclo', width: 104, responsive: VISIVEL_A_PARTIR.sm, render: (_v, x) => cicloCurto(x.d.ciclo) },
+    { title: 'Cor', key: 'cor', width: 128, render: (_v, x) => <PilulaCor cor={x.d.cor_publicada} /> },
+    { title: 'Decisão', key: 'decisao', responsive: VISIVEL_A_PARTIR.md, render: (_v, x) => `${x.texto.charAt(0).toUpperCase()}${x.texto.slice(1)}` },
+    { title: 'Justificativa', key: 'justificativa', responsive: VISIVEL_A_PARTIR.xl, render: (_v, x) => x.d.justificativa ?? '—' },
+  ];
+
+  const colunasTarefas: ColunaResponsiva<TarefaResposta>[] = [
+    { title: 'Tarefa', key: 'tarefa', render: (_v, t) => t.titulo },
+    { title: 'Da cor', key: 'cor', width: 128, responsive: VISIVEL_A_PARTIR.md, render: (_v, t) => <PilulaCor cor={t.cor} /> },
+    // De 992 a 1199 px, o histórico divide a linha com a resposta à cor: a data de criação desce para o detalhe, e o nome
+    // da tarefa fica com espaço para não quebrar no meio da palavra.
+    { title: 'Criada em', key: 'criada', width: 104, className: 'tabular-nums', responsive: VISIVEL_A_PARTIR.xl, render: (_v, t) => formatarDia(t.criada_em) },
+    { title: 'Prazo', key: 'prazo', width: 104, className: 'tabular-nums', responsive: VISIVEL_A_PARTIR.sm, render: (_v, t) => formatarDia(t.prazo_em) },
+    // 128 px: "concluída" e "em 01/12/2026" cabem numa linha cada, e a 320 px sobra para "Observação" inteira na Tarefa.
+    { title: 'Situação', key: 'situacao', width: 128, render: (_v, t) => <SituacaoDaTarefa tarefa={t} hoje={hoje} /> },
+  ];
+
+  const reservadas = ocorrencias.filter((o) => o.origem === 'momento_reservado');
+  const CONTEUDO_DA_ABA: Record<ChaveAba, () => JSX.Element> = {
+    ocorrencias: () =>
+      ocorrencias.length === 0 ? (
+        <Vazio />
+      ) : (
+        <ResponsiveTable<OcorrenciaDaFicha>
+          caption={legenda('Ocorrências')}
+          rowKey="id"
+          columns={colunasOcorrencias}
+          dataSource={ocorrencias}
+          pagination={false}
+          nomeDaLinha={nomeDaOcorrencia}
+        />
+      ),
+    escutas: () =>
+      reunioes.length === 0 ? (
+        <Vazio />
+      ) : (
+        <ResponsiveTable<ReuniaoEscuta>
+          caption={legenda('Reuniões de escuta')}
+          rowKey="id"
+          columns={colunasEscutas}
+          dataSource={reunioes}
+          pagination={false}
+          rowClassName={(x) => (destacarAta && x.id === ultimaAta?.id ? 'linha-destaque' : '')}
+          nomeDaLinha={(x) => `reunião de ${formatarDia(x.data)}`}
+        />
+      ),
+    reservado: () => (
+      <>
+        <p className="m-0 mb-2 text-sm">
+          <AbaConfidencial>Confidencial:</AbaConfidencial> visível só para a gestora de referência, a SPE e a Líder do NFP. Nunca aparece
+          para o coordenador.
         </p>
-        <ul aria-label={`Projetos de ${nome}`} className="m-0 grid list-none gap-3 p-0 md:grid-cols-2">
-          {m.projetos.map((p) => {
-            const v = porProjeto.find((x) => x.projeto === p.id);
-            const coordenador = dados.coordenadores.find((c) => c.id === p.coordenador);
-            const nps = resumoNps(respostasDoCiclo.filter((x) => x.projeto === p.id));
-            const respondeu = v?.resposta_pesquisa.ciclo_atual ?? null;
+        {reservadas.length === 0 ? (
+          <Vazio />
+        ) : (
+          <ResponsiveTable<OcorrenciaDaFicha>
+            caption={legenda('Ocorrências do momento reservado')}
+            rowKey="id"
+            columns={colunasOcorrencias.filter((c) => c.key !== 'origem' && c.key !== 'descricao')}
+            dataSource={reservadas}
+            pagination={false}
+            nomeDaLinha={nomeDaOcorrencia}
+          />
+        )}
+      </>
+    ),
+    observacoes: () =>
+      observacoes.length === 0 ? (
+        <Vazio />
+      ) : (
+        <ResponsiveTable<TarefaResposta>
+          caption={legenda('Observações de formação')}
+          rowKey="id"
+          columns={colunasObservacoes}
+          dataSource={observacoes}
+          pagination={false}
+          nomeDaLinha={(t) => `observação de ${formatarDia(t.concluida_em ?? '')}`}
+        />
+      ),
+    pesquisas: () =>
+      respostas.length === 0 ? (
+        <Vazio />
+      ) : (
+        <ResponsiveTable<RespostaPesquisa>
+          caption={legenda('Respostas à pesquisa')}
+          rowKey="id"
+          columns={colunasPesquisas}
+          dataSource={respostas}
+          pagination={false}
+          nomeDaLinha={(r) => `resposta de ${formatarDia(r.respondida_em)}, ${cicloCurto(r.ciclo)}`}
+        />
+      ),
+    historico: () =>
+      decisoes.length === 0 && todasAsTarefas.length === 0 ? (
+        <Vazio />
+      ) : (
+        // Sem `section` nem `id`: na impressão, o conteúdo da aba existe duas vezes (o painel escondido e a cópia impressa),
+        // e os ids repetiriam. Os h3 dão a estrutura.
+        <div className="flex flex-col gap-4">
+          <div>
+            <h3 className="m-0 mb-2 text-base font-bold">Cores publicadas</h3>
+            {decisoes.length === 0 ? (
+              <Vazio />
+            ) : (
+              <ResponsiveTable<DecisaoNaFicha>
+                caption={legenda('Cores publicadas, a mais recente primeiro')}
+                rowKey="i"
+                columns={colunasDecisoes}
+                dataSource={[...decisoes].reverse()}
+                pagination={false}
+                nomeDaLinha={(x) => `decisão de ${formatarDia(x.d.publicada_em)}`}
+              />
+            )}
+          </div>
+          <div>
+            <h3 className="m-0 mb-2 text-base font-bold">Tarefas</h3>
+            {/* Decisão 57: nada some; as concluídas, canceladas e substituídas ficam aqui, com a data. */}
+            {todasAsTarefas.length === 0 ? (
+              <Vazio />
+            ) : (
+              <ResponsiveTable<TarefaResposta>
+                caption={legenda('Tarefas, as mais recentes primeiro')}
+                rowKey="id"
+                columns={colunasTarefas}
+                dataSource={todasAsTarefas}
+                pagination={false}
+                nomeDaLinha={(t) => `${t.titulo}, prazo ${formatarDia(t.prazo_em)}`}
+              />
+            )}
+          </div>
+        </div>
+      ),
+  };
+
+  return (
+    <div className="flex flex-col gap-5">
+      {/* Z1: quem é o município. */}
+      {/* O botão fica à direita do nome (p3 Z1); abaixo de 576 px, desce. */}
+      <div className="flex flex-wrap items-start justify-between gap-3 sm:flex-nowrap">
+        <div className="min-w-0 sm:flex-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <h2 className="m-0 flex items-baseline gap-2 text-[28px] font-bold leading-tight">
+              <span className="self-center">
+                <Bolinha numero={1} />
+              </span>
+              {m.nome}{' '}
+              <span className="text-base font-normal" style={APOIO}>
+                {m.uf}
+              </span>
+            </h2>
+            <PilulaCor cor={s.cor_vigente} />
+            <SeloNeutro>{selo}</SeloNeutro>
+            {s.ciclos.at(-1)?.resultado.em_recuperacao && s.cor_vigente === 'amarelo' && <Tendencia tipo="recuperacao" />}
+          </div>
+          {/* Começa embaixo do nome, como no desenho: a bolinha (24 px) e o vão (8 px) ficam pendurados à esquerda. */}
+          <p className="m-0 mt-2 sm:pl-8" style={APOIO}>
+            Gestora de referência: <strong className="text-[#1f1f1f]">{gestora?.nome ?? 'não definida'}</strong> ·{' '}
+            {coordenadores.length === 1 ? 'Coordenador' : 'Coordenadores'}:{' '}
+            <strong className="text-[#1f1f1f]">{coordenadores.length > 0 ? coordenadores.join(', ') : 'nenhum'}</strong> · Coleções e
+            projetos: <strong className="text-[#1f1f1f]">{colecoes.join(', ')}</strong>
+          </p>
+        </div>
+        {/* N11: a impressão do navegador, de onde se salva o PDF. */}
+        <BotaoSecundario className="shrink-0 print:hidden" onClick={imprimirPagina}>
+          Exportar ficha (PDF)
+        </BotaoSecundario>
+      </div>
+
+      {/* Z2 */}
+      <CartaoZona
+        numero={2}
+        titulo={
+          // A ajuda quebra linha embaixo do título no celular, em vez de espremer o título.
+          <span className="flex flex-wrap items-baseline gap-x-2">
+            <span>Linha do tempo das cores</span>
+            <span aria-hidden="true" className="text-sm font-normal" style={APOIO}>
+              passe o mouse para ver a decisão do Comitê
+            </span>
+          </span>
+        }
+      >
+        {pontos.length === 0 ? (
+          <p className="m-0" style={APOIO}>
+            Nenhum ciclo publicado ainda.
+          </p>
+        ) : (
+          // A chave remonta a linha ao trocar de Ficha sem recarregar (o sino, o Voltar do navegador): a parada do Tab
+          // volta ao ponto atual do município novo.
+          <LinhaDoTempoDasCores key={m.id} pontos={pontos} />
+        )}
+      </CartaoZona>
+
+      {/* Z3 */}
+      <section aria-labelledby="ficha-indicadores">
+        <TituloDeZona
+          id="ficha-indicadores"
+          numero={3}
+          ajuda={`${cicloCurto(doCiclo.ciclo)}${emAndamento ? `, dados até ${diaMes(hoje)}` : ''}`}
+        >
+          Os 5 indicadores do ciclo
+        </TituloDeZona>
+        {/* 4.2: em linha a 1024 e 1280 px, 3 por linha a 768 e 2 a 360 (1 a 320, onde 2 não cabem). Cada cartão ocupa 3
+            linhas da grade (subgrade): com o rótulo em 2 linhas num deles, o valor e as pílulas dos outros da fileira descem
+            junto. A fonte vem logo abaixo das pílulas e só desce no cartão em que elas quebram linha, como o NPS do
+            desenho (p3 Z3). O `role="list"` devolve a lista ao VoiceOver do Safari. */}
+        <ul role="list" className="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-3 p-0 md:grid-cols-3 lg:grid-cols-5">
+          {doCiclo.resultado.avaliacoes.map((a) => {
+            const valor = valorDoCartao(a.indicador, valores);
+            const antes = anterior && valoresAntes ? { cor: anterior.resultado.avaliacoes.find((x) => x.indicador === a.indicador)!.cor, v: valoresAntes } : null;
             return (
-              <li key={p.id} className="rounded border border-[#d9d9d9] bg-white p-3 text-sm">
-                <strong className="block text-base">{p.nome}</strong>
-                <span className="block">
-                  {coordenador
-                    ? `Coordenador: ${coordenador.nome}`
-                    : 'Sem coordenador: o relatório mensal deste projeto não chega e o cronograma dele fica sem dado.'}
-                </span>
-                <span className="block">Quem responde a pesquisa: {p.articulador}</span>
-                <span className="block">
-                  Cronograma cumprido:{' '}
-                  {v?.cronograma == null ? (
-                    'Sem dado'
-                  ) : (
-                    <>
-                      {duasCasas(v.cronograma)}% · <CorComNome cor={corCronograma(v.cronograma, parametros)} />
-                    </>
-                  )}
-                </span>
-                <span className="block">
-                  Pesquisa:{' '}
-                  {v?.media_pesquisa == null || !nps
-                    ? `sem resposta neste ciclo${respondeu === false ? ' (não respondeu no prazo)' : ` (prazo até ${formatarDia(prazo_pesquisa)})`}`
-                    : `média ${duasCasas(v.media_pesquisa)} · NPS: ${textoResumoNps(nps)}`}
-                </span>
+              <li
+                key={a.indicador}
+                className="row-span-3 grid grid-rows-subgrid content-start gap-y-0 rounded-[10px] border border-solid bg-white p-3"
+                style={{ borderColor: VISUAL_SEMAFORO.borda }}
+              >
+                <p className="m-0 text-sm" style={APOIO}>
+                  {ROTULO_DO_CARTAO[a.indicador]}
+                </p>
+                <p className="m-0 mt-1 text-[28px] font-bold leading-tight tabular-nums">{valor ?? '—'}</p>
+                <div>
+                  <p className="m-0 mt-2 flex flex-wrap gap-1.5">
+                    <PilulaCor cor={a.cor} />
+                    <Comparacao indicador={a.indicador} antes={antes} agora={a.cor} valor={valor} />
+                  </p>
+                  <p className="m-0 mt-2 text-sm" style={APOIO}>
+                    {fonteDoCartao(a.indicador, valores, contexto)}
+                  </p>
+                </div>
               </li>
             );
           })}
         </ul>
       </section>
 
-      <section aria-labelledby="semaforo-ficha-indicadores" className="mb-6">
-        <Title level={3} id="semaforo-ficha-indicadores" style={TITULO}>
-          Indicadores do ciclo {atual.ciclo} ({mesesDoCiclo(atual.ciclo)})
-        </Title>
-        <p className="text-sm">Com os dados até hoje ({formatarDia(hoje)}).</p>
-        <ResponsiveTable<AvaliacaoIndicador>
-          caption={
-            <Legenda>
-              Indicadores do ciclo {atual.ciclo} ({mesesDoCiclo(atual.ciclo)}), com os dados até {formatarDia(hoje)}
-            </Legenda>
-          }
-          rowKey="indicador"
-          columns={colunasIndicadores}
-          dataSource={r.avaliacoes}
-          pagination={false}
-          nomeDaLinha={(a) => ROTULO_INDICADOR[a.indicador]}
-        />
-        {semDado && <p className="mt-2 text-sm">{semDado}</p>}
-      </section>
+      {/* Z4 à esquerda e Z5 à direita, como no desenho, a 1024 e a 1280 px (regra de ouro 3 e 4.2); sem espaço para os
+          dois (abaixo de 776 px de painel), a Z5 desce. O que sobra das bases vai 3 para 1: a 1280 px a Z4 fica com cerca
+          de 600 px, e as 6 abas (591 px) cabem numa linha. A 1024 px, com o menu lateral, a linha tem 854 px: a Z4 fica com
+          cerca de 540, as abas quebram em 2 linhas e a Descrição das ocorrências vai para o "+" (ela aparece de 1200 px
+          para cima). */}
+      <div className="flex flex-wrap items-start gap-4">
+        <section aria-labelledby="ficha-historico" className="min-w-0 flex-[3_1_30rem]">
+          <TituloDeZona id="ficha-historico" numero={4}>
+            Histórico do município
+          </TituloDeZona>
+          {/* N3: quem chega por um link para a aba ("ata da escuta" do Comitê) cai no painel dela. Na impressão, as abas
+              ficam montadas e só escondidas: ao voltar, o foco fica onde estava (WCAG 2.4.3), sem pular para o painel. */}
+          <div hidden={imprimindo}>
+            <Abas rotulo="Histórico do município" abas={abas} ativa={ativa} aoTrocar={trocarDeAba} focarPainel={busca.has('aba')} espalhar>
+              {CONTEUDO_DA_ABA[ativa]()}
+            </Abas>
+          </div>
+          {imprimindo &&
+            abas.map((a) => (
+              <section key={a.chave} className="mt-4">
+                <h3 className="m-0 mb-2 text-base font-bold">{a.rotulo}</h3>
+                {CONTEUDO_DA_ABA[a.chave]()}
+              </section>
+            ))}
+        </section>
 
-      <section aria-labelledby="semaforo-ficha-historico" className="mb-6">
-        <Title level={3} id="semaforo-ficha-historico" style={TITULO}>
-          Histórico dos {fechados.length} ciclos
-        </Title>
-        {antesDoProjeto.length > 0 && primeiroCiclo && (
-          <p className="text-sm">
-            O projeto do município começou no ciclo {primeiroCiclo} ({mesesDoCiclo(primeiroCiclo)}): os {antesDoProjeto.length} ciclos
-            de antes não têm coleta nem cor.
-          </p>
-        )}
-        <ol aria-hidden="true" className="m-0 mb-3 grid list-none grid-cols-3 gap-1 p-0 sm:grid-cols-6">
-          {fechados.map(({ c }) => (
-            <li key={c.ciclo} className="rounded border border-[#d9d9d9] bg-white p-1 text-center text-xs">
-              <span className="block">{c.ciclo}</span>
-              <span className="mb-1 block">{mesesCurtosDoCiclo(c.ciclo)}</span>
-              <CorComNome cor={c.decisao?.cor_publicada ?? c.resultado.cor} />
-            </li>
-          ))}
-        </ol>
-        <ResponsiveTable<LinhaHistorico>
-          caption={<Legenda>Histórico dos {fechados.length} ciclos fechados: cor sugerida e cor publicada pelo Comitê</Legenda>}
-          rowKey={(l) => l.c.ciclo}
-          columns={colunasHistorico}
-          dataSource={fechados}
-          pagination={false}
-          nomeDaLinha={(l) => `ciclo ${l.c.ciclo}`}
-        />
-        {decisoes.length > 0 && (
-          <>
-            <Title level={4} id="semaforo-ficha-decisoes" style={{ fontSize: 16, marginTop: 16 }}>
-              Todas as decisões, em ordem
-            </Title>
-            <ol aria-labelledby="semaforo-ficha-decisoes" className="m-0 grid list-none gap-1 p-0 text-sm">
-              {decisoes.map((d, i) => (
-                <li key={`${d.publicada_em}-${d.origem}-${i}`}>
-                  {formatarDia(d.publicada_em)} · ciclo {d.ciclo} ({mesesCurtosDoCiclo(d.ciclo)}) · <CorComNome cor={d.cor_publicada} /> ·{' '}
-                  {POR_QUEM[d.origem]}
-                  {relacaoComAnterior(d, decisoes[i - 1])}
-                  {d.justificativa && ` · Justificativa: ${d.justificativa}`}
-                </li>
-              ))}
-            </ol>
-          </>
-        )}
-      </section>
-
-      <section aria-labelledby="semaforo-ficha-tarefas" className="mb-6">
-        <Title level={3} id="semaforo-ficha-tarefas" style={TITULO}>
-          Tarefas e prazos
-        </Title>
-        <ResponsiveTable<TarefaResposta>
-          caption={<Legenda>Tarefas e prazos, o que vence hoje primeiro</Legenda>}
-          rowKey={(t) => t.id}
-          columns={colunasTarefas}
-          dataSource={tarefas}
-          pagination={false}
-          locale={{ emptyText: 'Nenhuma tarefa: o município nunca saiu do verde.' }}
-          // As tarefas substituídas e canceladas ficam ao lado das novas, com o mesmo título (decisões 43 e 57).
-          nomeDaLinha={(t) => `${t.titulo}, prazo ${formatarDia(t.prazo_em)}`}
-        />
-      </section>
-
-      <section aria-labelledby="semaforo-ficha-ocorrencias" className="mb-6">
-        <Title level={3} id="semaforo-ficha-ocorrencias" style={TITULO}>
-          Ocorrências
-        </Title>
-        <p className="text-sm">
-          A contagem zera em janeiro, mas nada é apagado: as ocorrências de todos os anos ficam aqui. A resposta ao
-          município tem a meta de {parametros.meta_resposta_horas} h corridas (sábado e domingo contam).
-        </p>
-        {anos.map((ano) => {
-          const doAno = ocorrencias.filter((o) => o.data.startsWith(`${ano}-`));
-          return (
-            <section key={ano} aria-labelledby={`semaforo-ficha-ocorrencias-${ano}`} className="mb-4">
-              {/* Rodada 4 (WCAG 2.4.6): quem salta pelos títulos ou pelas regiões ouve "Ocorrências de 2026", não só "2026". */}
-              <Title level={4} id={`semaforo-ficha-ocorrencias-${ano}`} style={{ fontSize: 16 }}>
-                <span className="sr-only">Ocorrências de</span> {ano}
-              </Title>
-              <p className="text-sm">
-                {ano !== anoAtual
-                  ? 'Ano anterior: não conta mais na cor; fica guardado no histórico.'
-                  : inicioDoAno
-                    ? `Contam na cor desde ${formatarDia(inicioDoAno)}, o mês da 1ª formação do ano no município.`
-                    : 'Ainda não houve formação neste ano: nenhuma ocorrência conta na cor.'}
+        {/* Cerca de 1/3 do painel, como no desenho (34% a 1280 px e 32% a 1920); empilhada, a largura toda. Os 17,5rem
+            de base guardam "Acompanhamento" inteiro ao lado do selo "a cada 15 dias". */}
+        <div className="min-w-0 flex-[1_1_17.5rem]">
+          <CartaoZona numero={5} destaque={RESPOSTA_DA_COR[cor]} titulo={`Resposta ao ${corEscrita(cor)}`}>
+            <ul role="list" className="m-0 list-none space-y-2.5 p-0">
+              {linhasDaResposta.map((item) => {
+                if (!('id' in item)) {
+                  return (
+                    <li key={item.nome} className="flex items-start justify-between gap-3">
+                      <span>
+                        {item.nome}
+                        {/* Lida entre o nome e o selo; na tela, o vão já separa. */}
+                        {item.cada && <span className="sr-only">,</span>}
+                      </span>
+                      {item.cada && (
+                        <span className="shrink-0">
+                          <SeloNeutro>{item.cada}</SeloNeutro>
+                        </span>
+                      )}
+                    </li>
+                  );
+                }
+                const situacao = estadoDaTarefa(item, hoje);
+                return (
+                  <li key={item.id} className="flex items-start justify-between gap-3">
+                    <span>
+                      {item.titulo} · {prazoDaRegra(item, parametrosDaData(item.criada_em))}
+                      <span className="sr-only">,</span>
+                    </span>
+                    {/* As da última leva não foram canceladas nem substituídas (filtro acima). */}
+                    {situacao !== 'cancelada_comite' && situacao !== 'substituida' && (
+                      <span className="shrink-0">
+                        <SeloPrazo situacao={situacao} />
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+            {temPlano && (
+              <p className="m-0 mt-3">
+                {/* Em negrito, como no desenho; com classe, o verde e o sublinhado vêm de `sem-link` e `underline`. */}
+                <Link to={`${RAIZ}/municipio/${m.id}/plano-acao`} state={estado} className="sem-link font-semibold underline">
+                  Abrir plano de ação
+                </Link>
               </p>
-              <ResponsiveTable<Ocorrencia>
-                caption={<Legenda>Ocorrências de {ano}</Legenda>}
-                rowKey="id"
-                columns={colunasOcorrencias}
-                dataSource={doAno}
-                pagination={false}
-                locale={{ emptyText: `Nenhuma ocorrência registrada em ${ano}.` }}
-                nomeDaLinha={(o) => `ocorrência de ${textoDataHora(o.registrada_em)}`}
-              />
-            </section>
-          );
-        })}
-      </section>
-
-      <section aria-labelledby="semaforo-ficha-reunioes">
-        <Title level={3} id="semaforo-ficha-reunioes" style={TITULO}>
-          Reuniões de escuta
-        </Title>
-        <ResponsiveTable<ReuniaoEscuta>
-          caption={<Legenda>Reuniões de escuta</Legenda>}
-          rowKey="id"
-          columns={colunasReunioes}
-          dataSource={reunioes}
-          pagination={false}
-          locale={{ emptyText: 'Nenhuma reunião de escuta registrada.' }}
-          nomeDaLinha={(x) => `reunião de ${formatarDia(x.data)}`}
-        />
-      </section>
-
-      <Voltar />
-    </section>
+            )}
+          </CartaoZona>
+        </div>
+      </div>
+    </div>
   );
 }

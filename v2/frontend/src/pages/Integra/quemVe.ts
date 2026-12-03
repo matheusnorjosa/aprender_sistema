@@ -329,6 +329,16 @@ const COORDENADOR_FORA: Celula = { faz: 'nada', decisao: 21 };
 const DIRETORIA_FORA: Celula = { faz: 'nada', decisao: 67 };
 const OPERACIONAL_VE: Celula = { faz: 've', decisao: 90 };
 const SUPER_VE: Celula = { faz: 've' };
+/**
+ * Decisão do dono de 03/12/2026 (itens 5 e 6 do pedido de ajustes do ICA): o ICA é da SPE, da Gerente Operacional,
+ * das Gerentes Pedagógicas e dos superusuários; a Líder do NFP e a Diretoria ficam fora. No protótipo a trava já vale
+ * (policy `access_ica`), mas a Líder ainda entra: o sistema não sabe qual das 5 gerentes da Superintendência ela é
+ * até existir a marca de cargo (decisão 87), depois de 07/12.
+ */
+const LIDER_FORA_DO_ICA: Celula = {
+  faz: 'nada',
+  nota: 'sai do ICA quando existir a marca de cargo (decisão do dono de 03/12/2026)',
+};
 
 interface Linha {
   modulo: Modulo;
@@ -346,7 +356,7 @@ const LINHAS: Record<ChaveTela, Linha> = {
       spe: { faz: 've' },
       operacional: OPERACIONAL_VE,
       pedagogica: { faz: 've' },
-      lider: { faz: 've' },
+      lider: LIDER_FORA_DO_ICA,
       coordenador: COORDENADOR_FORA,
       diretoria: DIRETORIA_FORA,
       superusuario: SUPER_VE,
@@ -359,7 +369,7 @@ const LINHAS: Record<ChaveTela, Linha> = {
       spe: { faz: 've' },
       operacional: OPERACIONAL_VE,
       pedagogica: { faz: 've' },
-      lider: { faz: 've' },
+      lider: LIDER_FORA_DO_ICA,
       coordenador: { faz: 'nada', nota: 'nem a própria ficha', decisao: 21 },
       diretoria: DIRETORIA_FORA,
       superusuario: SUPER_VE,
@@ -372,7 +382,7 @@ const LINHAS: Record<ChaveTela, Linha> = {
       spe: { faz: 'aplica', nota: 'aplica o remanejamento', decisao: 20 },
       operacional: { faz: 'nada', nota: 'se é ela quem grava na carteira: em aberto (cartão "Quem grava na carteira o remanejamento aplicado?")' },
       pedagogica: { faz: 'propoe', nota: 'simula e propõe o remanejamento', decisao: 20 },
-      lider: { faz: 've', nota: 'só consulta', decisao: 20 },
+      lider: LIDER_FORA_DO_ICA,
       coordenador: COORDENADOR_FORA,
       superusuario: { faz: 'aplica' },
     }),
@@ -394,7 +404,7 @@ const LINHAS: Record<ChaveTela, Linha> = {
       spe: { faz: 've' },
       operacional: OPERACIONAL_VE,
       pedagogica: { faz: 've' },
-      lider: { faz: 've' },
+      lider: LIDER_FORA_DO_ICA,
       coordenador: COORDENADOR_FORA,
       diretoria: DIRETORIA_FORA,
       superusuario: SUPER_VE,
@@ -415,7 +425,7 @@ const LINHAS: Record<ChaveTela, Linha> = {
     quem: quem({
       spe: { faz: 've' },
       pedagogica: { aberta: 'P12', nota: 'pelo documento de 24/11, não vê; confirmar no dia 7' },
-      lider: { faz: 've', nota: 'pelo documento de 24/11' },
+      lider: LIDER_FORA_DO_ICA,
       coordenador: COORDENADOR_FORA,
       superusuario: SUPER_VE,
     }),
@@ -427,7 +437,11 @@ const LINHAS: Record<ChaveTela, Linha> = {
       spe: { faz: 've', nota: 'todos os alertas' },
       pedagogica: { faz: 've', nota: 'só a Sobrecarga dos coordenadores que respondem a ela', decisao: 69 },
       operacional: { faz: 've', nota: 'recebe os alertas de dado incompleto, dado improvável e projeto sem coordenador' },
-      lider: { faz: 've', nota: 'recebe o alerta de Sobrecarga (decisão 69) e o de coordenador sem municípios' },
+      lider: {
+        faz: 've',
+        nota: 'recebe o alerta de Sobrecarga (decisão 69) e o de coordenador sem municípios, fora do ICA, de onde sai (03/12/2026)',
+        foraDaTela: true,
+      },
       coordenador: COORDENADOR_FORA,
       superusuario: SUPER_VE,
     }),

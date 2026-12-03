@@ -3,6 +3,8 @@
  * dono Q10, 24/11). Sete cartões, no padrão do `AccessCard` da Página Inicial: ICA, Semáforo, Deslocamento,
  * os atalhos DFF, Formar e Avaliar (no endereço de cada plataforma, em outra aba; decisão 84) e Tríade (em breve;
  * decisão 86, o nome da Avaliação do Coordenador).
+ *
+ * O cartão do ICA só aparece para quem abre o ICA (`access_ica`; decisão do dono de 03/12/2026: a Diretoria não abre).
  */
 import { useId, type JSX, type ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -20,6 +22,7 @@ import {
 } from '@ant-design/icons';
 
 import { EXTERNAL_URLS } from '../../constants/urls';
+import { useAcesso } from '../../contexts/AcessoContext';
 import { BRAND_COLORS } from '../../contexts/ThemeContext';
 import { VISUAL_DFF } from './visual';
 
@@ -143,6 +146,8 @@ function CartaoFerramenta({ ferramenta }: { ferramenta: Ferramenta }): JSX.Eleme
 }
 
 export default function IntegraPage(): JSX.Element {
+  const { caps } = useAcesso();
+  const ferramentas = FERRAMENTAS.filter((f) => f.titulo !== 'ICA' || caps.canAccessIca);
   return (
     <div>
       <Title level={1} style={{ fontSize: 26, marginBottom: 4 }}>
@@ -153,7 +158,7 @@ export default function IntegraPage(): JSX.Element {
       </Paragraph>
 
       <Row gutter={[16, 16]} className="mt-4">
-        {FERRAMENTAS.map((ferramenta) => (
+        {ferramentas.map((ferramenta) => (
           <Col key={ferramenta.titulo} xs={24} sm={12} lg={8}>
             <CartaoFerramenta ferramenta={ferramenta} />
           </Col>

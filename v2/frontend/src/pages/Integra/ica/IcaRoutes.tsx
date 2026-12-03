@@ -5,10 +5,17 @@
  * Montado em `/integra/ica/*` por `IntegraRoutes`. O menu é uma lista de links que quebra linha
  * (sem rolagem horizontal em nenhuma largura); a tela atual leva `aria-current="page"`.
  * A ficha do coordenador abre pelo painel (`coordenador/:id`), sem item no menu.
+ *
+ * Trava de verdade (decisão do dono de 03/12/2026, saída A): o ICA inteiro exige a policy `access_ica` (SPE, as 5
+ * gerentes da Superintendência e os superusuários; a Diretoria não) e Pesos e faixas e Comparativo exigem
+ * `manage_ica_pesos` (SPE e superusuários). Quem não tem vê `SemAcessoIca`, e o menu esconde o que a conta não abre.
+ * Quem decide é o servidor (`/api/me/policies/`).
  */
 import type { JSX } from 'react';
 import { Link, Navigate, NavLink, Outlet, Route, Routes, useMatch } from 'react-router';
 
+import { RequirePolicy } from '../../../components/access/RequirePolicy';
+import { useAcesso } from '../../../contexts/AcessoContext';
 import { QUEM_VE, type TelaQuemVe } from '../quemVe';
 import AlertasIca from './AlertasIca';
 import Comparativo from './Comparativo';
@@ -16,32 +23,47 @@ import FichaCoordenador from './FichaCoordenador';
 import Historico from './Historico';
 import PainelIca from './PainelIca';
 import PesosFaixas from './PesosFaixas';
+import SemAcessoIca from './SemAcessoIca';
 import Simulador from './Simulador';
 import VisaoGerencia from './VisaoGerencia';
 
-/** Itens do menu local, na ordem de uso. `fim`: só marca quando o endereço é exatamente esse. */
-const TELAS_DO_ICA: readonly { para: string; rotulo: string; fim?: boolean }[] = [
+/**
+ * Itens do menu local, na ordem de uso. `fim`: só marca quando o endereço é exatamente esse. `daSpe`: só aparece para
+ * quem tem `manage_ica_pesos`.
+ */
+const TELAS_DO_ICA: readonly { para: string; rotulo: string; fim?: boolean; daSpe?: boolean }[] = [
   { para: '/integra/ica', rotulo: 'Painel', fim: true },
   { para: '/integra/ica/simulador', rotulo: 'Simulador' },
-  { para: '/integra/ica/pesos', rotulo: 'Pesos e faixas' },
+  { para: '/integra/ica/pesos', rotulo: 'Pesos e faixas', daSpe: true },
   { para: '/integra/ica/gerencias', rotulo: 'Por gerência' },
-  { para: '/integra/ica/comparativo', rotulo: 'Comparativo' },
+  { para: '/integra/ica/comparativo', rotulo: 'Comparativo', daSpe: true },
   { para: '/integra/ica/historico', rotulo: 'Histórico' },
   { para: '/integra/ica/alertas', rotulo: 'Alertas' },
 ];
 
+/** Quem abre a tela no protótipo, desde a trava de 03/12/2026: vai embaixo do aviso da versão real. */
+const NO_PROTOTIPO = {
+  ica: 'No protótipo, abrem o ICA a SPE, as 5 gerentes da Superintendência e os superusuários; a Diretoria não abre.',
+  daSpe: 'No protótipo, abrem esta tela só a SPE e os superusuários.',
+} as const;
+const TELAS_DA_SPE: ReadonlySet<string> = new Set(['pesos', 'comparativo']);
+
 /**
- * O aviso "Na versão real, quem vê esta tela: …" da tela aberta. A chave de `quemVe.ts` é o primeiro trecho
- * do caminho (o índice é `painel`); endereço desconhecido, que ainda vai voltar para o painel, fica sem aviso.
+ * O aviso "Na versão real, quem vê esta tela: …" da tela aberta e quem a abre no protótipo. A chave de `quemVe.ts` é
+ * o primeiro trecho do caminho (o índice é `painel`); endereço desconhecido, que ainda vai voltar para o painel, fica
+ * sem aviso.
  */
-function useAvisoQuemVe(): string | null {
+function useAvisoQuemVe(): { aviso: string; noPrototipo: string } | null {
   const chave = useMatch('/integra/ica/:tela/*')?.params.tela ?? 'painel';
   const tela = (QUEM_VE as Partial<Record<string, TelaQuemVe>>)[chave];
-  return tela?.modulo === 'ICA' ? tela.aviso : null;
+  if (tela?.modulo !== 'ICA') return null;
+  return { aviso: tela.aviso, noPrototipo: TELAS_DA_SPE.has(chave) ? NO_PROTOTIPO.daSpe : NO_PROTOTIPO.ica };
 }
 
 function MolduraIca(): JSX.Element {
   const aviso = useAvisoQuemVe();
+  const { caps } = useAcesso();
+  const telas = TELAS_DO_ICA.filter((t) => t.daSpe !== true || caps.canManageIcaPesos);
   return (
     <div>
       <p className="mb-2 text-sm">
@@ -50,13 +72,14 @@ function MolduraIca(): JSX.Element {
         <span>ICA</span>
       </p>
       {aviso !== null && (
-        <p role="note" className="mb-3 rounded border-l-4 border-primary-dark bg-[#EEF5F3] p-3 text-sm">
-          {aviso}
-        </p>
+        <div role="note" className="mb-3 rounded border-l-4 border-primary-dark bg-[#EEF5F3] p-3 text-sm">
+          <p className="m-0">{aviso.aviso}</p>
+          <p className="m-0 mt-1">{aviso.noPrototipo}</p>
+        </div>
       )}
       <nav aria-label="Telas do ICA" className="mb-6 print:hidden">
         <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
-          {TELAS_DO_ICA.map(({ para, rotulo, fim }) => (
+          {telas.map(({ para, rotulo, fim }) => (
             <li key={para}>
               <NavLink
                 to={para}
@@ -83,15 +106,27 @@ function MolduraIca(): JSX.Element {
 }
 
 export default function IcaRoutes(): JSX.Element {
+  const { policies } = useAcesso().caps;
+  const soDaSpe = (tela: JSX.Element): JSX.Element => (
+    <RequirePolicy policy="manage_ica_pesos" policies={policies} fallback={<SemAcessoIca alcance="tela" />}>
+      {tela}
+    </RequirePolicy>
+  );
   return (
     <Routes>
-      <Route element={<MolduraIca />}>
+      <Route
+        element={
+          <RequirePolicy policy="access_ica" policies={policies} fallback={<SemAcessoIca alcance="ica" />}>
+            <MolduraIca />
+          </RequirePolicy>
+        }
+      >
         <Route index element={<PainelIca />} />
         <Route path="coordenador/:id" element={<FichaCoordenador />} />
         <Route path="simulador" element={<Simulador />} />
-        <Route path="pesos" element={<PesosFaixas />} />
+        <Route path="pesos" element={soDaSpe(<PesosFaixas />)} />
         <Route path="gerencias" element={<VisaoGerencia />} />
-        <Route path="comparativo" element={<Comparativo />} />
+        <Route path="comparativo" element={soDaSpe(<Comparativo />)} />
         <Route path="historico" element={<Historico />} />
         <Route path="alertas" element={<AlertasIca />} />
         <Route path="*" element={<Navigate to="/integra/ica" replace />} />

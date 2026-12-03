@@ -62,6 +62,16 @@ const TEMAS: Tema[] = [
         paraDecidir: 'Nada: a decisão 21 já fechou este ponto. Ele fica na lista porque tira uma sugestão do PDF.',
       },
       {
+        titulo: 'ICA só para a SPE e as gerentes; Pesos e Comparativo só para a SPE',
+        origem: 'Pedido do dono de 03/12/2026 (itens 5 e 6 dos ajustes do ICA)',
+        oQueDiz:
+          'O ICA é da SPE, da Gerente Operacional, das Gerentes Pedagógicas e dos superusuários; a tela de pesos e configuração, só da SPE. Perdem o ICA a Líder do NFP e a Diretoria; perdem Pesos e faixas e o Comparativo a Gerente Operacional e as Gerentes Pedagógicas.',
+        prototipo:
+          'Desde 03/12/2026 a trava vale de verdade, decidida pelo servidor: o ICA abre para a SPE, as 5 gerentes da Superintendência e os superusuários; Pesos e faixas e o Comparativo, só para a SPE e os superusuários. Quem digita o endereço de uma tela que a conta não abre vê "Sem acesso a esta tela", com o caminho de volta, e o menu do ICA e o cartão da página da Integra somem para quem não abre. A Diretoria perde o ICA e continua com o resto da Integra; na apresentação, quem mostra o ICA usa a própria conta (decisão 17). A Líder do NFP ainda vê o ICA: o sistema não sabe qual das 5 gerentes ela é até existir a marca de cargo (decisão 87).',
+        paraDecidir:
+          'Depois de 07/12, a marca de cargo tira a Líder do NFP do ICA. Falta dizer se ela continua recebendo o alerta de Sobrecarga (decisão 69) e consultando o remanejamento (decisão 20), que são do ICA.',
+      },
+      {
         titulo: 'Quem aprova o remanejamento?',
         origem: 'PDF do ICA (seções 1 e 4) × decisão da reunião de 23/11',
         oQueDiz:
@@ -1495,6 +1505,11 @@ function QuemVeOQue(): JSX.Element {
         decisões do dono já dizem. O que está marcado <strong>Em aberto</strong> é para decidir no dia 7. Os cargos têm
         os nomes da decisão 87; nos textos e nos alertas, a &ldquo;gestora pedagógica&rdquo; de um coordenador é a
         Gerente Pedagógica dele.
+      </p>
+      <p>
+        Exceção desde 03/12/2026: o ICA já tem trava de verdade no protótipo. Abrem o ICA a SPE, as 5 gerentes da
+        Superintendência e os superusuários; Pesos e faixas e o Comparativo, só a SPE e os superusuários. Os cartões do
+        ICA abaixo já tiram a Líder do NFP, que sai quando existir a marca de cargo.
       </p>
       <ul className="m-0 mb-4 grid list-none gap-1 p-0" aria-label="O que quer dizer cada palavra dos cartões">
         {LEGENDA.map((l) => (

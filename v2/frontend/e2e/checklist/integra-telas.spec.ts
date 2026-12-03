@@ -1122,3 +1122,37 @@ test.describe('Integra: telas filhas sem rolagem horizontal e sem violação cr�
     }
   }
 });
+
+/**
+ * Trava do ICA (decisão do dono de 03/12/2026, saída A): a gerente da Superintendência (`aprovador` no seed) abre o ICA,
+ * mas não Pesos e faixas nem o Comparativo. A tela "Sem acesso" também é medida: sem rolagem e sem violação crítica.
+ */
+test.describe('ICA: trava de acesso (gerente da Superintendência)', () => {
+  test('o menu do ICA não mostra Pesos e faixas nem Comparativo', async ({ page, baseURL }) => {
+    const rede = vigiarRede(page, baseURL);
+    await entrar(page, 'aprovador', 1280);
+    await page.goto('/integra/ica');
+    expect(await verificarTela(page, { marco: 'Painel do ICA' }, rede)).toEqual([]);
+    const menu = page.locator('main#main').getByRole('navigation', { name: 'Telas do ICA' });
+    await expect(menu.getByRole('link', { name: 'Painel' })).toBeVisible();
+    await expect(menu.getByRole('link', { name: 'Pesos e faixas' })).toHaveCount(0);
+    await expect(menu.getByRole('link', { name: 'Comparativo' })).toHaveCount(0);
+  });
+
+  for (const path of ['/integra/ica/pesos', '/integra/ica/comparativo']) {
+    for (const largura of LARGURAS_INTEGRA) {
+      test(`${path} a ${largura}px: "Sem acesso a esta tela", sem rolagem e sem violação crítica`, async ({ page, baseURL }) => {
+        const rede = vigiarRede(page, baseURL);
+        await entrar(page, 'aprovador', largura);
+        await page.goto(path);
+        expect(await verificarTela(page, { marco: 'Sem acesso a esta tela' }, rede)).toEqual([]);
+        await expect(page.locator('main#main').getByRole('link', { name: 'Voltar ao Painel do ICA' })).toBeVisible();
+        const medicao = await medirAssentada(page);
+        expect(temProblema(medicao), `[rolagem] ${path} @ ${largura}px — ${resumir(medicao)}`).toBe(false);
+        const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+        const criticas = axe.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious');
+        expect(criticas.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+      });
+    }
+  }
+});

@@ -83,6 +83,19 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(acesso).toHaveTextContent(/decisão 68/);
   });
 
+  test('trava do ICA (decisão do dono de 03/12/2026): quem abre, quem perde e o que falta decidir', async () => {
+    renderizar();
+    const trava = await item(/^ICA só para a SPE e as gerentes; Pesos e Comparativo só para a SPE$/);
+    expect(trava).toHaveTextContent(/Pedido do dono de 03\/12\/2026/);
+    expect(trava).toHaveTextContent(/a SPE, as 5 gerentes da Superintendência e os superusuários/);
+    expect(trava).toHaveTextContent(/Sem acesso a esta tela/);
+    expect(trava).toHaveTextContent(/A Diretoria perde o ICA e continua com o resto da Integra/);
+    expect(trava).toHaveTextContent(/marca de cargo \(decisão 87\)/);
+    expect(trava).toHaveTextContent(/alerta de Sobrecarga \(decisão 69\)/);
+    // A matriz da versão real: o ICA deixou de ser "quem entra vê tudo".
+    expect(screen.getByText(/Exceção desde 03\/12\/2026: o ICA/)).toBeInTheDocument();
+  });
+
   test('as sugestões marcadas nos dois PDFs aparecem como sugestão', async () => {
     renderizar();
     for (const t of [/5 dias úteis.*SPE/i, /10 dias/i, /5º dia útil/i, /ata da reunião de escuta/i, /sem dado/i, /vários articuladores/i, /painel do coordenador/i, /momento reservado/i]) {
@@ -182,7 +195,8 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(celula('Simulador', 'Gerente Pedagógica')).toHaveTextContent(/Propõe/);
     expect(celula('Simulador', 'Gerente Pedagógica')).toHaveTextContent(/decisão 20/);
     expect(celula('Simulador', 'SPE')).toHaveTextContent(/Aplica/);
-    expect(celula('Simulador', 'Líder do NFP')).toHaveTextContent(/Vê/);
+    // Decisão do dono de 03/12/2026: a Líder do NFP sai do ICA (quando existir a marca de cargo).
+    expect(celula('Simulador', 'Líder do NFP')).toHaveTextContent(/Nada.*marca de cargo/);
     expect(celula('Ficha do coordenador', 'Coordenador')).toHaveTextContent(/Nada.*nem a própria ficha/);
     // Decisão 67: a Diretoria não entra (era "Em aberto (P8b)"). Decisão 90: a Gerente Operacional vê os painéis.
     expect(celula('Painel', 'Diretoria')).toHaveTextContent(/Nada.*decisão 67/);

@@ -94,7 +94,7 @@ describe('computeCapabilities — flags nomeadas por ator', () => {
     expect(caps.canUseGcal).toBe(false);
   });
 
-  test('cada uma das 28 flags reflete exatamente sua policy', () => {
+  test('cada uma das 30 flags reflete exatamente sua policy', () => {
     const CASES: ReadonlyArray<readonly [keyof ReturnType<typeof computeCapabilities>, string]> = [
       ['canAccessAuditLogs', 'access_audit_logs'],
       ['canAccessApprovals', 'access_solicitation_approvals'],
@@ -124,9 +124,12 @@ describe('computeCapabilities — flags nomeadas por ator', () => {
       ['canCreateSolicitationWithoutPurchase', 'create_solicitation_without_purchase'],
       ['canManageLotacaoComum', 'manage_lotacao_comum'],
       ['canAccessIntegra', 'access_integra'],
+      // ICA da Integra (03/12/2026).
+      ['canAccessIca', 'access_ica'],
+      ['canManageIcaPesos', 'manage_ica_pesos'],
     ];
-    // Uma flag por PUBLIC_POLICY_KEY do backend (test_rbac_policies_contract.py: 28 chaves).
-    expect(CASES).toHaveLength(28);
+    // Uma flag por PUBLIC_POLICY_KEY do backend (test_rbac_policies_contract.py: 30 chaves).
+    expect(CASES).toHaveLength(30);
     const flags = Object.keys(computeCapabilities([])).filter((k) => k.startsWith('can') && k !== 'can');
     expect(flags.sort()).toEqual(CASES.map(([flag]) => String(flag)).sort());
     for (const [flag, policy] of CASES) {

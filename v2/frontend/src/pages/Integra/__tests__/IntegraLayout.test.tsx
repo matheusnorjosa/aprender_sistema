@@ -10,17 +10,23 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { EXTERNAL_URLS } from '../../../constants/urls';
+import { AcessoContext, montarAcesso } from '../../../contexts/AcessoContext';
 import { BRAND_COLORS } from '../../../contexts/ThemeContext';
 import IntegraLayout from '../IntegraLayout';
 import { QUEM_VE, type ChaveTela } from '../quemVe';
 import { TEMA_DO_SEMAFORO, VISUAL_DFF, VISUAL_SEMAFORO } from '../visual';
 
-function renderIntegra(rota: string): void {
+/** O que o servidor entregaria a quem abre todas as telas do ICA (a SPE); a trava do ICA está em `acessoIca.test.tsx`. */
+const POLICIES_DA_SPE = ['access_integra', 'access_ica', 'manage_ica_pesos'];
+
+function renderIntegra(rota: string, policies: readonly string[] = POLICIES_DA_SPE): void {
   render(
     <MemoryRouter initialEntries={[rota]}>
-      <Routes>
-        <Route path="/integra/*" element={<IntegraLayout />} />
-      </Routes>
+      <AcessoContext.Provider value={montarAcesso(policies, null)}>
+        <Routes>
+          <Route path="/integra/*" element={<IntegraLayout />} />
+        </Routes>
+      </AcessoContext.Provider>
     </MemoryRouter>,
   );
 }
@@ -88,6 +94,14 @@ describe('Integra — moldura e página', { timeout: 20000 }, () => {
     expect(screen.queryByText(/chega na próxima entrega/i)).not.toBeInTheDocument();
     const titulos = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
     expect(titulos).toEqual(['ICA', 'Semáforo de Risco Municipal', 'Deslocamento', 'DFF', 'Formar', 'Avaliar', 'Tríade']);
+  });
+
+  test('sem o ICA (a Diretoria, decisão do dono de 03/12/2026): 6 cartões, sem o do ICA', async () => {
+    renderIntegra('/integra', ['access_integra']);
+    await screen.findByText('Tríade');
+    const titulos = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+    expect(titulos).toEqual(['Semáforo de Risco Municipal', 'Deslocamento', 'DFF', 'Formar', 'Avaliar', 'Tríade']);
+    expect(screen.queryByRole('link', { name: /ICA/ })).not.toBeInTheDocument();
   });
 
   test.each([

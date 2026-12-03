@@ -138,11 +138,12 @@ export function itemAtivo(menu: readonly ChaveItem[], caminho: string): ChaveIte
 
 /**
  * A rota é a própria tela do item (`aria-current="page"`) ou uma subtela dele (`"true"`): a Ficha e o plano de ação em
- * "Municípios", a devolutiva em "Meus relatórios", a ocorrência da gestora em "Registrar". As abas da Administração
- * são a mesma tela.
+ * "Municípios", a devolutiva em "Meus relatórios", a ocorrência da gestora em "Registrar". "Administração" é a seção
+ * em todas as abas, também nas Parâmetros, para onde ele leva: fica com o `"true"`, e o `"page"` é só da aba ativa da Z1
+ * (sem ele, o leitor de tela dizia "página atual" duas vezes).
  */
 export function ehPropriaTela(chave: ChaveItem, caminho: string): boolean {
-  return caminho === ITENS[chave].rota || (chave === 'administracao' && caminho.startsWith('administracao/'));
+  return chave !== 'administracao' && caminho === ITENS[chave].rota;
 }
 
 /** As rotas do protótipo anterior e a rota nova para onde elas levam. */
@@ -238,6 +239,12 @@ export const TELAS_DO_DESENHO = {
     pergunta: 'como o articulador avalia a parceria em poucos minutos, pelo celular?',
     pagina: 11,
   },
+  administracao: {
+    titulo: 'Administração · parâmetros do Semáforo',
+    linhaDeCima: 'Tela 11 · SPE e gestora operacional',
+    pergunta: 'como ajustar limites e prazos sem reprogramar o sistema?',
+    pagina: 12,
+  },
 } as const satisfies Record<string, DadosDaTela>;
 
 /** As telas da seção 2.1 que ainda não existem no protótipo (o marco vem do plano aprovado, seção 6 da especificação). */
@@ -263,26 +270,21 @@ export const TELAS_POR_VIR = {
   resultados: { titulo: 'Resultados dos meus municípios', marco: 3 },
   devolutiva: { titulo: 'Ler devolutiva', marco: 3 },
   ocorrencias: { titulo: 'Minhas ocorrências', marco: 3 },
-  administracao: {
-    titulo: 'Administração · parâmetros do Semáforo',
-    linhaDeCima: 'Tela 11 · SPE e gestora operacional',
-    pergunta: 'como ajustar limites e prazos sem reprogramar o sistema?',
-    pagina: 12,
-    marco: 4,
-  },
 } as const satisfies Record<string, DadosDaTela & { marco: number }>;
 
 /**
- * As abas da Tela 11 (`administracao/:aba`, p12 Z1), com o nome que entra no título; `parametros` é a padrão e a única
- * desenhada. As outras 4 não têm desenho no PDF (D17).
+ * As abas da Tela 11 (`administracao/:aba`, p12 Z1), na ordem do desenho: o texto da aba e o nome que entra no título;
+ * `parametros` é a padrão e a única desenhada. As outras 4 não têm desenho no PDF (D17).
  */
-export const ABAS_ADMINISTRACAO: Readonly<Record<string, string>> = {
-  cadastro: 'cadastro único (com o ICA)',
-  parametros: 'parâmetros do Semáforo',
-  mensagens: 'modelos de mensagem',
-  feriados: 'feriados',
-  auditoria: 'auditoria',
-};
+export const ABAS_ADMINISTRACAO = {
+  cadastro: { aba: 'Cadastro único (com o ICA)', titulo: 'cadastro único (com o ICA)' },
+  parametros: { aba: 'Parâmetros', titulo: 'parâmetros do Semáforo' },
+  mensagens: { aba: 'Modelos de mensagem', titulo: 'modelos de mensagem' },
+  feriados: { aba: 'Feriados', titulo: 'feriados' },
+  auditoria: { aba: 'Auditoria', titulo: 'auditoria' },
+} as const;
+
+export type AbaAdministracao = keyof typeof ABAS_ADMINISTRACAO;
 
 /** O perfil do "Ver como", escolhido na faixa da demonstração e lido pela barra e pelo Mapa. */
 export const PerfilContext = createContext<{ perfil: Perfil; escolher: (chave: ChavePerfil) => void }>({

@@ -10,6 +10,10 @@
  * Tudo o que é registrado leva a data de "hoje" da demonstração (`dados.data_referencia`, 07/12/2026), não
  * a do relógio: assim os prazos e o ciclo batem com a história que está na tela. A data escolhida (ocorrência,
  * reunião) e o mês do relatório ficam no ciclo em andamento: o ciclo já publicado não é recalculado.
+ *
+ * Os parâmetros da Tela 11 (Administração, PR P2) também moram aqui: valem só no ciclo aberto (a cor sugerida dele,
+ * as tarefas que nascem, os prazos dos registros novos e o das respostas à pesquisa que já estavam nele), com a lista
+ * das alterações. Salvar não muda a cor em vigor: quem decide é o Comitê.
  */
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useMemo, useReducer, type JSX, type ReactNode } from 'react';
@@ -26,8 +30,8 @@ import {
   type ReuniaoEscuta,
   type SituacaoMunicipio,
 } from './dados';
-import { PARAMETROS_PADRAO } from './parametros';
-import { DIAS_ENTRE_REUNIOES, lista, periodicidadeDaCor, validarDecisao } from './regras';
+import { PARAMETROS_PADRAO, type Parametros } from './parametros';
+import { lista, periodicidadeDaCor, validarDecisao } from './regras';
 import type { Cor, DecisaoComite, Ocorrencia, RelatorioMensal, RespostaPesquisa } from './tipos';
 
 export interface EstadoSemaforoDemo {
@@ -36,8 +40,34 @@ export interface EstadoSemaforoDemo {
   /** Os dados com o que foi registrado na sessão. */
   dados: DadosSemaforo;
   /** O que foi registrado na tela do relatório mensal, do mais novo ao mais antigo. */
-  anotacoes: string[];
+  anotacoes: Anotacao[];
+  /** Os parâmetros que valem no ciclo aberto (Tela 11). */
+  parametros: Parametros;
+  /** As alterações dos parâmetros, da mais nova à mais antiga. */
+  alteracoes: Alteracao[];
 }
+
+/** Uma linha de "Últimas alterações" e da auditoria: "28/11 · SPE · prazo da pesquisa 7 → 10 dias úteis". */
+export interface Alteracao {
+  /** AAAA-MM-DD. */
+  data: string;
+  quem: string;
+  oque: string;
+  de?: string;
+  para?: string;
+}
+
+/** Um registro da sessão, com quem registrou (o perfil do "Ver como"), para a auditoria da Tela 11. */
+export interface Anotacao {
+  texto: string;
+  quem: string;
+}
+
+/** As duas linhas de exemplo do desenho (V3, p. 12); números e nomes são ilustrativos. */
+export const ALTERACOES_DE_EXEMPLO: readonly Alteracao[] = [
+  { data: '2026-11-28', quem: 'SPE', oque: 'prazo da pesquisa', de: '7 dias úteis', para: '10 dias úteis' },
+  { data: '2026-11-14', quem: 'SPE', oque: 'feriado estadual incluído' },
+];
 
 export type AcaoSemaforoDemo =
   | { tipo: 'resposta'; resposta: RespostaPesquisa }
@@ -48,7 +78,8 @@ export type AcaoSemaforoDemo =
   | { tipo: 'ata'; id: number; ata: NovaAta; ata_em: string }
   | { tipo: 'comite'; comite: ReuniaoComite }
   | { tipo: 'decisao'; decisao: DecisaoComite }
-  | { tipo: 'anotacao'; texto: string }
+  | { tipo: 'anotacao'; anotacao: Anotacao }
+  | { tipo: 'parametros'; parametros: Parametros; alteracoes: readonly Alteracao[] }
   | { tipo: 'restaurar' };
 
 export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemaforoDemo): EstadoSemaforoDemo {
@@ -56,7 +87,7 @@ export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemafo
   // Depois de um dado novo, o vermelho na hora muda a cor oficial na data do dado (decisões 38 e 39).
   const comDado = (depois: DadosSemaforo, municipio: number, data: string): EstadoSemaforoDemo => ({
     ...estado,
-    dados: aplicarVermelhoAutomatico(d, depois, municipio, data),
+    dados: aplicarVermelhoAutomatico(d, depois, municipio, data, estado.parametros),
   });
   switch (acao.tipo) {
     case 'resposta':
@@ -102,13 +133,30 @@ export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemafo
       const anterior = d.decisoes.filter((x) => x.municipio === nova.municipio).at(-1) ?? null;
       return {
         ...estado,
-        dados: { ...d, decisoes: [...d.decisoes, nova], tarefas: tarefasDepoisDaPublicacao(d.tarefas, anterior, nova) },
+        dados: {
+          ...d,
+          decisoes: [...d.decisoes, nova],
+          tarefas: tarefasDepoisDaPublicacao(d.tarefas, anterior, nova, estado.parametros),
+        },
       };
     }
     case 'anotacao':
-      return { ...estado, anotacoes: [acao.texto, ...estado.anotacoes] };
+      return { ...estado, anotacoes: [acao.anotacao, ...estado.anotacoes] };
+    case 'parametros': {
+      // O prazo novo da pesquisa vale também para as respostas que já estavam no ciclo aberto: o `no_prazo` delas é
+      // refeito com ele, e toda tela que o lê julga igual a resposta de antes e a de depois de salvar. Os ciclos
+      // fechados não mudam.
+      const { prazo_pesquisa } = periodoDoCiclo(d.ciclo_atual, acao.parametros);
+      const respostas = d.respostas.map((r) => (r.ciclo === d.ciclo_atual ? { ...r, no_prazo: r.respondida_em <= prazo_pesquisa } : r));
+      return {
+        ...estado,
+        dados: { ...d, respostas },
+        parametros: acao.parametros,
+        alteracoes: [...acao.alteracoes, ...estado.alteracoes],
+      };
+    }
     case 'restaurar':
-      return { ...estado, dados: estado.original, anotacoes: [] };
+      return { ...estado, dados: estado.original, anotacoes: [], parametros: PARAMETROS_PADRAO, alteracoes: [...ALTERACOES_DE_EXEMPLO] };
   }
 }
 
@@ -169,8 +217,23 @@ export interface ValorSemaforoDemo {
    */
   decidir: (municipio: number, cor: Cor, justificativa: string | null) => Resultado;
   /** O que foi registrado na tela do relatório mensal, do mais novo ao mais antigo. */
-  anotacoes: string[];
-  anotar: (texto: string) => void;
+  anotacoes: Anotacao[];
+  /** `quem`: o perfil que registrou, para a auditoria. */
+  anotar: (texto: string, quem: string) => void;
+  /** Os parâmetros do ciclo aberto (Tela 11); o padrão até alguém salvar outros. */
+  parametros: Parametros;
+  /**
+   * Os parâmetros de um registro pela data dele: do início do ciclo aberto em diante, os da Tela 11; antes, o padrão.
+   * Assim a meta nova não julga de novo uma ocorrência ou uma ata de ciclo já publicado.
+   */
+  parametrosDaData: (data: string) => Parametros;
+  /** As alterações dos parâmetros, da mais nova à mais antiga, com as duas de exemplo do desenho no fim. */
+  alteracoes: Alteracao[];
+  /**
+   * A Tela 11 salva os parâmetros (já conferidos por ela) para o ciclo aberto; cada mudança entra nas alterações com a
+   * data de hoje e quem salvou.
+   */
+  salvarParametros: (parametros: Parametros, mudancas: readonly Omit<Alteracao, 'data' | 'quem'>[], quem: string) => void;
   restaurar: () => void;
 }
 
@@ -181,9 +244,8 @@ const proximoId = (lista: readonly { id: number }[]): number => lista.reduce((ma
 const dataBr = (data: string): string => data.split('-').reverse().join('/');
 
 const naoNegativo = (n: number): boolean => Number.isInteger(n) && n >= 0;
-const { minima: NOTA_MINIMA, maxima: NOTA_MAXIMA } = PARAMETROS_PADRAO.nota_item;
-const notaDeItem = (n: number | undefined): boolean =>
-  n !== undefined && Number.isInteger(n) && n >= NOTA_MINIMA && n <= NOTA_MAXIMA;
+const notaDeItem = (n: number | undefined, { minima, maxima }: Parametros['nota_item']): boolean =>
+  n !== undefined && Number.isInteger(n) && n >= minima && n <= maxima;
 
 const DATA = /^\d{4}-\d{2}-\d{2}$/;
 const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -202,15 +264,16 @@ interface SemaforoDemoProviderProps {
 export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderProps): JSX.Element {
   const [estado, dispatch] = useReducer(reducerSemaforoDemo, dados, (d) => {
     const original = d ?? gerarDadosSemaforo();
-    return { original, dados: original, anotacoes: [] };
+    return { original, dados: original, anotacoes: [], parametros: PARAMETROS_PADRAO, alteracoes: [...ALTERACOES_DE_EXEMPLO] };
   });
   const atual = estado.dados;
+  const { parametros } = estado;
   const hoje = atual.data_referencia;
   // O registro só entra no ciclo em andamento: com data de um ciclo já publicado, o histórico seria recalculado
   // (seção 9 do PDF: o ciclo publicado fica como o Comitê o viu).
   const cicloAtual = useMemo(() => periodoDoCiclo(atual.ciclo_atual), [atual.ciclo_atual]);
 
-  const situacoes = useMemo(() => atual.municipios.map((m) => avaliarMunicipio(atual, m.id)), [atual]);
+  const situacoes = useMemo(() => atual.municipios.map((m) => avaliarMunicipio(atual, m.id, parametros)), [atual, parametros]);
 
   const errosBase = useCallback(
     (municipio: number, data?: string): string[] => {
@@ -252,8 +315,9 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
         erros.push('Este projeto já tem resposta neste ciclo: a pesquisa é uma por projeto.');
       }
       // WCAG 3.3.1: o erro diz qual item falta.
-      const faltam = [1, 2, 3, 4, 5, 6].filter((n) => !notaDeItem(r.itens[n - 1]));
-      if (faltam.length > 0) erros.push(`Falta responder, com nota de ${NOTA_MINIMA} a ${NOTA_MAXIMA}: ${lista(faltam.map((n) => `item ${n}`))}.`);
+      const faltam = [1, 2, 3, 4, 5, 6].filter((n) => !notaDeItem(r.itens[n - 1], parametros.nota_item));
+      const { minima, maxima } = parametros.nota_item;
+      if (faltam.length > 0) erros.push(`Falta responder, com nota de ${minima} a ${maxima}: ${lista(faltam.map((n) => `item ${n}`))}.`);
       if (!Number.isInteger(r.nps) || r.nps < 0 || r.nps > 10) erros.push('A nota de recomendação vai de 0 a 10.');
       if (erros.length > 0) return { ok: false, erros };
       const resposta: RespostaPesquisa = {
@@ -262,12 +326,12 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
         id: proximoId(atual.respostas),
         ciclo: atual.ciclo_atual,
         respondida_em: hoje,
-        no_prazo: hoje <= periodoDoCiclo(atual.ciclo_atual).prazo_pesquisa,
+        no_prazo: hoje <= periodoDoCiclo(atual.ciclo_atual, parametros).prazo_pesquisa,
       };
       dispatch({ tipo: 'resposta', resposta });
       return { ok: true };
     },
-    [atual, hoje, errosBase, projetoDe],
+    [atual, hoje, errosBase, projetoDe, parametros],
   );
 
   const registrarOcorrencia = useCallback(
@@ -359,15 +423,16 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       if (!DATA.test(r.data)) erros.push('Informe a data (dia, mês e ano).');
       else if (r.data < cicloAtual.inicio) erros.push(`A data precisa ser a partir do início do ciclo atual (${dataBr(cicloAtual.inicio)}).`);
       // Rodada 5: como nos dados simulados, uma reunião por vez (a 30 dias ou mais da outra; leitura em Para validar).
+      const dias = parametros.dias_entre_reunioes;
       const perto =
         erros.length === 0
           ? atual.reunioes
               .filter((x) => x.municipio === r.municipio)
-              .find((x) => Math.abs(Date.parse(x.data) - Date.parse(r.data)) < DIAS_ENTRE_REUNIOES * 86_400_000)
+              .find((x) => Math.abs(Date.parse(x.data) - Date.parse(r.data)) < dias * 86_400_000)
           : undefined;
       if (perto) {
         erros.push(
-          `Já há uma reunião de escuta em ${dataBr(perto.data)}, a menos de ${DIAS_ENTRE_REUNIOES} dias desta data. A reunião é uma por vez: escolha uma data a ${DIAS_ENTRE_REUNIOES} dias ou mais dela.`,
+          `Já há uma reunião de escuta em ${dataBr(perto.data)}, a menos de ${dias} dias desta data. A reunião é uma por vez: escolha uma data a ${dias} dias ou mais dela.`,
         );
       }
       const situacao = situacoes.find((s) => s.municipio === r.municipio);
@@ -384,7 +449,7 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       dispatch({ tipo: 'reuniao', reuniao });
       return { ok: true };
     },
-    [atual.reunioes, cicloAtual, errosBase, situacoes],
+    [atual.reunioes, cicloAtual, errosBase, situacoes, parametros.dias_entre_reunioes],
   );
 
   const registrarAta = useCallback(
@@ -455,14 +520,23 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
     [situacoes, atual.comites, atual.ciclo_atual, hoje],
   );
 
-  const anotar = useCallback((texto: string) => dispatch({ tipo: 'anotacao', texto }), []);
+  const anotar = useCallback((texto: string, quem: string) => dispatch({ tipo: 'anotacao', anotacao: { texto, quem } }), []);
+  const salvarParametros = useCallback(
+    (novos: Parametros, mudancas: readonly Omit<Alteracao, 'data' | 'quem'>[], quem: string) =>
+      dispatch({ tipo: 'parametros', parametros: novos, alteracoes: mudancas.map((m) => ({ data: hoje, quem, ...m })) }),
+    [hoje],
+  );
   const restaurar = useCallback(() => dispatch({ tipo: 'restaurar' }), []);
+  const parametrosDaData = useCallback(
+    (data: string): Parametros => (data >= cicloAtual.inicio ? parametros : PARAMETROS_PADRAO),
+    [cicloAtual, parametros],
+  );
 
   const valor = useMemo<ValorSemaforoDemo>(
     () => ({
       dados: atual,
       situacoes,
-      mudouNaSessao: atual !== estado.original,
+      mudouNaSessao: atual !== estado.original || parametros !== PARAMETROS_PADRAO,
       registrarResposta,
       registrarOcorrencia,
       responderOcorrencia,
@@ -475,12 +549,20 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       decidir,
       anotacoes: estado.anotacoes,
       anotar,
+      parametros,
+      parametrosDaData,
+      alteracoes: estado.alteracoes,
+      salvarParametros,
       restaurar,
     }),
     [
       atual,
       estado.original,
       estado.anotacoes,
+      parametros,
+      parametrosDaData,
+      estado.alteracoes,
+      salvarParametros,
       situacoes,
       registrarResposta,
       registrarOcorrencia,

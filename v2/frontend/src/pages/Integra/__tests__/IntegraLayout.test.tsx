@@ -387,4 +387,10 @@ describe('Integra — paleta do desenho V3 do Semáforo', () => {
       expect(contraste(BRANCO, cor!), cor).toBeGreaterThanOrEqual(4.5);
     }
   });
+
+  test('o anel de foco do antd (colorPrimaryBorder) dá 3:1 no branco (1.4.11); o calculado do #218743 dava 2,56', () => {
+    const { colorPrimaryBorder } = TEMA_DO_SEMAFORO.token ?? {};
+    expect(colorPrimaryBorder).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(contraste(colorPrimaryBorder!, BRANCO)).toBeGreaterThanOrEqual(3);
+  });
 });

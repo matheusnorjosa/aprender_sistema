@@ -4,10 +4,10 @@ import { describe, expect, test } from 'vitest';
 import { DECIDIDO, PAPEIS, PERGUNTAS_EM_ABERTO, QUEM_VE, TELAS, type ChaveTela } from '../quemVe';
 
 const TELAS_ICA: ChaveTela[] = ['painel', 'coordenador', 'simulador', 'pesos', 'gerencias', 'comparativo', 'historico', 'alertas'];
-const TELAS_SEMAFORO: ChaveTela[] = ['comite', 'municipio', 'gestora', 'pesquisa', 'lider', 'relatorio-mensal'];
+const TELAS_SEMAFORO: ChaveTela[] = ['comite', 'municipio', 'gestora', 'pesquisa', 'lider', 'relatorio-mensal', 'administracao'];
 
 describe('quem vê cada tela na versão real', () => {
-  test('tem as 8 telas do ICA, as 6 do Semáforo, o Deslocamento e a DFF, nessa ordem', () => {
+  test('tem as 8 telas do ICA, as 7 do Semáforo, o Deslocamento e a DFF, nessa ordem', () => {
     expect(TELAS).toEqual([...TELAS_ICA, ...TELAS_SEMAFORO, 'deslocamento', 'dff']);
     for (const t of TELAS_ICA) expect(QUEM_VE[t].modulo).toBe('ICA');
     for (const t of TELAS_SEMAFORO) expect(QUEM_VE[t].modulo).toBe('Semáforo');
@@ -179,6 +179,15 @@ describe('quem vê cada tela na versão real', () => {
   test('o Comitê: a SPE marca a data do ordinário e convoca o extraordinário (decisões 40 e 41); a pesquisa é por projeto (51)', () => {
     expect(QUEM_VE.comite.quem.spe.nota).toMatch(/marca a data do Comitê ordinário e convoca o extraordinário/);
     expect(QUEM_VE.pesquisa.aviso).toMatch(/uma vez por projeto/);
+  });
+
+  test('Tela 11 (V2 10.8; decisão de 02/12): a SPE e a Gerente Operacional editam os parâmetros; mais ninguém', () => {
+    const { quem, aviso } = QUEM_VE.administracao;
+    expect(quem.spe.faz).toBe('aplica');
+    expect(quem.operacional).toMatchObject({ faz: 'aplica', nota: 'edita os parâmetros; não lê o momento reservado' });
+    expect(quem.superusuario.faz).toBe('aplica');
+    for (const p of ['pedagogica', 'lider', 'coordenador', 'comercial', 'diretoria'] as const) expect(quem[p].faz, p).toBe('nada');
+    expect(aviso).toBe('Na versão real, quem vê esta tela: SPE, Gerente Operacional e superusuários.');
   });
 
   test('decisão 87: os cargos na Integra se chamam Gerente Operacional e Gerente Pedagógica', () => {

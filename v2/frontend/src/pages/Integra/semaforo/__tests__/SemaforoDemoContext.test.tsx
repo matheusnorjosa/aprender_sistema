@@ -569,9 +569,9 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
     const id = verdeTranquilo(result.current);
     act(() => {
       result.current.registrarOcorrencia({ municipio: id, origem: 'fluxo_unico', tipo: 'leve' });
-      result.current.anotar('Ocorrência leve');
+      result.current.anotar('Ocorrência leve', 'Coordenador');
     });
-    expect(result.current.anotacoes).toEqual(['Ocorrência leve']);
+    expect(result.current.anotacoes).toEqual([{ texto: 'Ocorrência leve', quem: 'Coordenador' }]);
     const outra = renderHook(() => useSemaforoDemo(), { wrapper });
     expect(outra.result.current.dados).toEqual(original);
     expect(outra.result.current.anotacoes).toEqual([]);

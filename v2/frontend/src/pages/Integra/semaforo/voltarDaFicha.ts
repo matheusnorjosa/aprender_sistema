@@ -18,6 +18,9 @@ const ROTULOS: Readonly<Record<string, string>> = {
   // A gestora de referência registra a ocorrência e a reunião de escuta ("Registrar", N21).
   [`${RAIZ}/ocorrencia/nova`]: 'Voltar ao registro de ocorrência',
   [`${RAIZ}/escuta/nova`]: 'Voltar ao registro da reunião de escuta',
+  // Tela 11: a SPE volta à aba de onde abriu a Ficha.
+  [`${RAIZ}/administracao/cadastro`]: 'Voltar ao cadastro único',
+  [`${RAIZ}/administracao/auditoria`]: 'Voltar à auditoria',
 };
 
 export interface EstadoDaFicha {

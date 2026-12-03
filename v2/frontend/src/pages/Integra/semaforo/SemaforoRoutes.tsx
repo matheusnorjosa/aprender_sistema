@@ -10,11 +10,12 @@
  * a barra e o marco em que entram (D16).
  */
 import { useContext, useEffect, useMemo, useState, type JSX } from 'react';
-import { Navigate, Outlet, Route, Routes, useLocation, useNavigationType, useParams } from 'react-router';
+import { Navigate, Outlet, Route, Routes, useLocation, useNavigationType } from 'react-router';
 import { ConfigProvider } from 'antd';
 
 import ThemeContext from '../../../contexts/ThemeContext';
 import { TEMA_DO_SEMAFORO, VARIAVEIS_SEMAFORO } from '../visual';
+import Administracao from './Administracao';
 import Comite from './Comite';
 import { FaixaDaDemonstracao, TelaDoDesenho, TelaPorVir } from './componentes/Moldura';
 import type { DadosSemaforo } from './dados';
@@ -22,7 +23,6 @@ import FichaMunicipio from './FichaMunicipio';
 import IndicadoresLider from './IndicadoresLider';
 import MapaPlataforma from './MapaPlataforma';
 import {
-  ABAS_ADMINISTRACAO,
   caminhoDe,
   PerfilContext,
   perfilDaRota,
@@ -46,16 +46,6 @@ function MolduraSemaforo(): JSX.Element {
       <Outlet />
     </div>
   );
-}
-
-/** Tela 11: uma das 5 abas, com o nome dela no título; sem aba, ou com uma que não existe, a de parâmetros. */
-function Administracao(): JSX.Element {
-  const { aba = '' } = useParams();
-  const nome = ABAS_ADMINISTRACAO[aba];
-  if (!nome) return <Navigate to={`${RAIZ}/administracao/parametros`} replace />;
-  const { administracao } = TELAS_POR_VIR;
-  // Só a aba de parâmetros tem desenho (p12); as outras 4 ficam sem página (D17).
-  return <TelaPorVir tela={aba === 'parametros' ? administracao : { ...administracao, titulo: `Administração · ${nome}`, pagina: undefined }} />;
 }
 
 interface SemaforoRoutesProps {

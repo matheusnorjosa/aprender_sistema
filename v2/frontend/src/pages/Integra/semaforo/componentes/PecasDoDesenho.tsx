@@ -189,17 +189,19 @@ interface CartaoZonaProps {
   numero?: number;
   /** L8: a zona em foco ganha borda de 2 px (verde na seleção, vermelha no risco, âmbar no mês em destaque). */
   destaque?: keyof typeof BORDA_DO_DESTAQUE;
+  /** O fundo do cartão, quando o desenho não o pinta de branco (a Z5 da Tela 11). */
+  fundo?: string;
   children: ReactNode;
 }
 
 /** G5: zona num cartão branco, borda de 1 px, cantos de 10 px e o título em h2, com a bolinha do número. */
-export function CartaoZona({ titulo, numero, destaque, children }: CartaoZonaProps): JSX.Element {
+export function CartaoZona({ titulo, numero, destaque, fundo, children }: CartaoZonaProps): JSX.Element {
   const id = useId();
   return (
     <section
       aria-labelledby={id}
       className="rounded-[10px] border-solid bg-white p-4"
-      style={{ borderWidth: destaque ? 2 : 1, borderColor: destaque ? BORDA_DO_DESTAQUE[destaque] : VISUAL_SEMAFORO.borda }}
+      style={{ borderWidth: destaque ? 2 : 1, borderColor: destaque ? BORDA_DO_DESTAQUE[destaque] : VISUAL_SEMAFORO.borda, backgroundColor: fundo }}
     >
       <h2 id={id} className="m-0 mb-3 flex items-center gap-2 text-lg font-bold">
         {numero !== undefined && <Bolinha numero={numero} vermelha={destaque === 'vermelho'} />}

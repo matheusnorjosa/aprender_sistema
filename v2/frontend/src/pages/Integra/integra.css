@@ -104,6 +104,15 @@
   color: var(--sem-link);
 }
 
+/*
+ * As reticências da paginação ("•••", que recebem foco: "Próximas 5 páginas") no cinza de apoio (4,99:1 no branco): a do
+ * antd (rgba(0, 0, 0, 0.25)) dá 1,83:1, e a WCAG 1.4.11 pede 3:1. A auditoria da Tela 11 tem mais de 5 páginas.
+ * São 5 classes: a regra do antd tem 4 (o `:where` do hash não conta).
+ */
+.integra-dff .integra-semaforo .ant-pagination .ant-pagination-item-container .ant-pagination-item-ellipsis {
+  color: var(--sem-apoio);
+}
+
 /* A14: rádio e caixa de marcar no verde do desenho, não no azul do navegador (5,38:1 no branco). */
 .integra-semaforo input[type='radio'],
 .integra-semaforo input[type='checkbox'] {

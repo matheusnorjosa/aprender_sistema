@@ -514,6 +514,35 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(await item(/^A volta ao verde depois de um alerta$/)).toHaveTextContent(/um vermelho, ou três amarelos, vale na hora/);
   });
 
+  test('Tela 11: cada corte e cada escolha da tela vira pergunta para o dono, uma por cartão (seção 6 da especificação)', async () => {
+    renderizar();
+    // Um cartão por decisão: cada um guarda o seu "decidido".
+    const perguntas: readonly [RegExp, RegExp][] = [
+      [/^Tela 11: dias corridos ou úteis nos prazos do vermelho e da pesquisa$/, /dias corridos, como no desenho, ou dias úteis com feriado.*a tela pode mostrar "2 dias" e "dias úteis"/],
+      // D13: a contagem do vermelho sai da coluna Contagem para os 4 campos caberem numa linha.
+      [/^Tela 11: a contagem do vermelho depois dos 4 campos \(D13\)$/, /A contagem do vermelho logo depois dos 4 campos, para eles caberem numa linha \(D13\), pode ficar\?/],
+      // Feriados e mensagens estão no plano como parâmetros; a demonstração os deixa só de consulta.
+      [/^Tela 11: feriados e mensagens editáveis já na demonstração\?$/, /Feriados e modelos de mensagem: editáveis já na demonstração .* ou só consulta até a versão real\?/],
+      // Salvar um parâmetro não muda a cor em vigor: o Comitê decide.
+      [/^Tela 11: parâmetro novo muda a cor em vigor na hora\?$/, /muda a cor em vigor na hora, como faz um dado novo, ou espera o Comitê, como a tela faz hoje\?/],
+    ];
+    for (const [titulo, pergunta] of perguntas) {
+      const cartao = await item(titulo);
+      expect(cartao).toHaveTextContent(pergunta);
+      // A pergunta de um cartão não volta em outro.
+      for (const [outro, outraPergunta] of perguntas) if (outro !== titulo) expect(cartao).not.toHaveTextContent(outraPergunta);
+    }
+    expect(screen.queryByRole('heading', { name: /^Tela 11: o que a conta ainda não usa$/ })).toBeNull();
+    const prazos = await item(/^Tela 11: dias corridos ou úteis nos prazos do vermelho e da pesquisa$/);
+    // Decisão 32: as ocorrências contam no ano civil, desde a 1ª formação, e não em 12 meses corridos.
+    expect(prazos).not.toHaveTextContent(/12 meses/);
+    expect(prazos).toHaveTextContent(/desde a 1ª formação, zerando em janeiro \(decisão 32\)/);
+    // A escala da pesquisa difere do desenho até o B1: a pauta diz isso.
+    expect(prazos).toHaveTextContent(/escala de 1 a 5, com faixas 4,0 e 3,0 \(o desenho: 1 a 4, com 3,25 e 2,5\), até o PR B1/);
+    // Feriados e mensagens também exportam: a pauta não diz que só o cadastro e a auditoria.
+    expect(await item(/^Tela 11: feriados e mensagens editáveis já na demonstração\?$/)).toHaveTextContent(/As 4 abas exportam em PDF e planilha/);
+  });
+
   test('decisão 57: corrigir o relatório mensal guarda a versão anterior, e a pauta diz isso', async () => {
     renderizar();
     expect(await item(/^Relatório mensal de cada projeto$/)).toHaveTextContent(/a versão anterior fica guardada/);

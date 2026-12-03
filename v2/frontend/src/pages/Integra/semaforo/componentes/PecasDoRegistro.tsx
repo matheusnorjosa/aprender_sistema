@@ -86,7 +86,7 @@ export function RetornoDoRegistro({ retorno }: { retorno: Retorno | null }): JSX
 }
 
 function RegistroFeito({ retorno }: { retorno: Extract<Retorno, { ok: true }> }): JSX.Element | null {
-  const { dados, situacoes } = useSemaforoDemo();
+  const { dados, situacoes, parametros } = useSemaforoDemo();
   const municipio = dados.municipios.find((m) => m.id === retorno.municipio);
   const situacao = situacoes.find((s) => s.municipio === retorno.municipio);
   const depois = sugeridaAgora(situacoes, retorno.municipio);
@@ -121,7 +121,7 @@ function RegistroFeito({ retorno }: { retorno: Extract<Retorno, { ok: true }> })
         {mudanca.mudanca === 'piorou' && ' (▲ piorou)'}
         {mudanca.mudanca === 'melhorou' && ' (▼ melhorou)'}
       </p>
-      <p className="m-0">{explicarCor(depois)}</p>
+      <p className="m-0">{explicarCor(depois, parametros)}</p>
       {semDado && <p className="m-0 text-sm">{semDado}</p>}
       <p className="m-0 mt-1 text-sm">
         Cor em vigor: {ROTULO_COR[situacao.cor_vigente]}

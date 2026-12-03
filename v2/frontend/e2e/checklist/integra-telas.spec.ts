@@ -37,6 +37,8 @@ interface TelaIntegra {
   marco: string;
   /** Monta o estado mais largo da tela antes de medir. */
   preparar?: (page: Page) => Promise<void>;
+  /** Larguras a mais, onde a tela já rolou na horizontal. */
+  larguras?: readonly number[];
 }
 
 /**
@@ -50,6 +52,27 @@ async function montarSimulacao(page: Page): Promise<void> {
   await main.getByLabel('Coordenador de destino').selectOption(COORDENADORA_SEM_MUNICIPIOS);
   await main.getByRole('button', { name: 'Adicionar à simulação' }).click();
   await expect(main.getByRole('heading', { level: 2, name: 'Antes e depois' })).toBeVisible();
+}
+
+/** Os 4 prazos do vermelho, na ordem da tela, com o valor errado de cada um (os 2 erros mais longos e o do inteiro). */
+const VERMELHO_ERRADO = [
+  ['do contato', '0'],
+  ['da reunião', '0'],
+  ['do plano', '2,5'],
+  ['da devolutiva', '0'],
+] as const;
+
+/**
+ * Tela 11 com a conferência recusando 6 campos: o erro embaixo de cada um é a parte mais larga das tabelas com campos.
+ * Os 4 do vermelho errados juntos: com 2 erros na mesma linha do cartão do celular, a página rolava 91 px a 360 px.
+ */
+async function mostrarErrosDosParametros(page: Page): Promise<void> {
+  const main = page.locator('main#main');
+  await main.getByLabel('NPS (média das notas): amarelo a partir de', { exact: true }).fill('9,5');
+  for (const [nome, valor] of VERMELHO_ERRADO) await main.getByLabel(`Vermelho: prazo ${nome}, em dias úteis`, { exact: true }).fill(valor);
+  await main.getByLabel('Amarelos que valem vermelho', { exact: true }).fill('9');
+  await main.getByRole('button', { name: 'Salvar parâmetros' }).click();
+  await expect(main.getByRole('status').filter({ hasText: 'Não salvou: 6 campos precisam de correção.' })).toBeVisible();
 }
 
 const TELAS: readonly TelaIntegra[] = [
@@ -81,7 +104,12 @@ const TELAS: readonly TelaIntegra[] = [
   { path: '/integra/semaforo/ocorrencias', marco: 'Minhas ocorrências' },
   { path: '/integra/semaforo/escuta/nova', marco: 'Registro da reunião de escuta e do momento reservado' },
   { path: '/integra/semaforo/pesquisa', marco: 'Pesquisa de satisfação no celular' },
-  { path: '/integra/semaforo/administracao/parametros', marco: 'Administração · parâmetros do Semáforo' },
+  // A 600 px, entre o cartão do celular e a tabela, a Z2 rolava 11 px; a 320 px, com os erros do vermelho, 131 px (revisão do P2).
+  { path: '/integra/semaforo/administracao/parametros', marco: 'Administração · parâmetros do Semáforo', preparar: mostrarErrosDosParametros, larguras: [320, 600] },
+  { path: '/integra/semaforo/administracao/cadastro', marco: 'Administração · cadastro único (com o ICA)' },
+  { path: '/integra/semaforo/administracao/mensagens', marco: 'Administração · modelos de mensagem' },
+  { path: '/integra/semaforo/administracao/feriados', marco: 'Administração · feriados' },
+  { path: '/integra/semaforo/administracao/auditoria', marco: 'Administração · auditoria' },
   { path: '/integra/deslocamento', marco: 'Tempos de deslocamento' },
   { path: '/integra/deslocamento/regras', marco: 'Como o tempo é calculado' },
   { path: '/integra/deslocamento/coordenadores', marco: 'Soma por coordenador' },
@@ -260,6 +288,67 @@ test.describe('Semáforo: a barra verde quebra linha no celular sem nada por cim
   }
 });
 
+test.describe('Tela 11: a Z2 e a Z3 não passam por baixo da Z4 e da Z5 perto de 1024 px (especificação de fidelidade, 4.2)', () => {
+  // A medida de rolagem não pega uma zona que passa por baixo de outra (com `minmax(0, 2fr)`, a Z2 entrava 3 px na Z4 a
+  // 1024 px e 25 px a 992 px): a medida aqui é das caixas, com os campos certos e com 6 erros embaixo deles.
+  for (const largura of [992, 1024]) {
+    test(`/integra/semaforo/administracao/parametros a ${largura}px: as zonas lado a lado, sem se cruzar`, async ({ page, baseURL }) => {
+      const rede = vigiarRede(page, baseURL);
+      await entrar(page, 'superusuario', largura);
+      await page.goto('/integra/semaforo/administracao/parametros');
+      expect(await verificarTela(page, { marco: 'Administração · parâmetros do Semáforo' }, rede)).toEqual([]);
+      for (const momento of ['sem erro', 'com 6 erros']) {
+        if (momento === 'com 6 erros') await mostrarErrosDosParametros(page);
+        const caixas = await page.locator('main#main form section[aria-labelledby]').evaluateAll((els) =>
+          els.map((el) => {
+            const r = el.getBoundingClientRect();
+            return { nome: el.querySelector('h2')?.textContent ?? '', x: r.x, y: r.y, direita: r.right, baixo: r.bottom };
+          }),
+        );
+        expect(caixas, momento).toHaveLength(4);
+        const cruzam = caixas.flatMap((a, i) =>
+          caixas
+            .slice(i + 1)
+            .filter((b) => a.x < b.direita && b.x < a.direita && a.y < b.baixo && b.y < a.baixo)
+            .map((b) => `${a.nome} × ${b.nome}`),
+        );
+        expect(cruzam, `zonas que se cruzam, ${momento}`).toEqual([]);
+        // O arranjo lado a lado do desenho, com os 16 px entre as colunas (`gap-4`).
+        const faixas = caixas.find((c) => c.nome.includes('Faixas de cor'))!;
+        const regras = caixas.find((c) => c.nome.includes('Regras do Semáforo'))!;
+        expect(regras.y, `a Z4 ao lado da Z2, ${momento}`).toBeLessThan(faixas.baixo);
+        expect(faixas.direita + 16, `o espaço entre as colunas, ${momento}`).toBeLessThanOrEqual(regras.x + 0.5);
+        // D13: os 4 prazos do vermelho na mesma linha, também com os 4 errados (os erros vão numa linha embaixo deles).
+        const topos = await page
+          .locator('main#main input[id^="adm-vermelho_"]')
+          .evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().y)));
+        expect(topos, `os 4 campos do vermelho, ${momento}`).toHaveLength(4);
+        expect(new Set(topos).size, `os 4 campos do vermelho numa linha, ${momento}: ${topos.join(', ')}`).toBe(1);
+      }
+    });
+  }
+
+  // Com o espaçamento de texto da WCAG 1.4.12 ou a letra padrão do navegador em 20 px (1.4.4), a coluna da esquerda fica
+  // mais larga que a metade da tela: a Z4 e a Z5 descem para baixo da Z2 e da Z3, sem a página rolar para o lado.
+  const AJUSTES = {
+    'espaçamento da WCAG 1.4.12': '* { letter-spacing: .12em !important; word-spacing: .16em !important; line-height: 1.5 !important; } p { margin-bottom: 2em !important; }',
+    'letra de 20 px': 'html { font-size: 20px !important; }',
+  } as const;
+  for (const [ajuste, css] of Object.entries(AJUSTES)) {
+    for (const largura of [992, 1024]) {
+      test(`/integra/semaforo/administracao/parametros a ${largura}px com ${ajuste}: sem rolagem horizontal`, async ({ page, baseURL }) => {
+        const rede = vigiarRede(page, baseURL);
+        await entrar(page, 'superusuario', largura);
+        await page.goto('/integra/semaforo/administracao/parametros');
+        expect(await verificarTela(page, { marco: 'Administração · parâmetros do Semáforo' }, rede)).toEqual([]);
+        await page.addStyleTag({ content: css });
+        const sobra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        expect(sobra, 'px de rolagem horizontal').toBe(0);
+      });
+    }
+  }
+});
+
 test.describe('Integra: a faixa presa no topo não cobre o destino de um link "#seção"', () => {
   for (const largura of [360, 1280]) {
     test(`índice do "Para validar" a ${largura}px: o título de destino fica abaixo da faixa`, async ({ page, baseURL }) => {
@@ -282,7 +371,7 @@ test.describe('Integra: a faixa presa no topo não cobre o destino de um link "#
 
 test.describe('Integra: telas filhas sem rolagem horizontal e sem violação crítica (axe)', () => {
   for (const tela of TELAS) {
-    for (const largura of LARGURAS_INTEGRA) {
+    for (const largura of [...LARGURAS_INTEGRA, ...(tela.larguras ?? [])]) {
       test(`${tela.path} a ${largura}px`, async ({ page, baseURL }) => {
         const rede = vigiarRede(page, baseURL);
         // A Integra só abre para superusuário, Diretoria e gerente da Superintendência; o seed só tem

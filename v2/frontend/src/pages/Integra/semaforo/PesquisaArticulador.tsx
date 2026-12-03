@@ -23,6 +23,7 @@ import { nomeDoMunicipio, sugeridaAgora, type Retorno } from './componentes/corE
 import { AvisoQuemVe, CampoMunicipio, EtiquetaCor, RetornoDoRegistro } from './componentes/PecasDoRegistro';
 import { periodoDoCiclo } from './dados';
 import { usePerfil } from './navegacao';
+import { diasUteis } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
 import { useEstadoDaFicha } from './voltarDaFicha';
 
@@ -108,7 +109,7 @@ function Escolha({ legenda, nome, opcoes, valor, aoEscolher, descricao, semRespo
 }
 
 export default function PesquisaArticulador(): JSX.Element {
-  const { dados, situacoes, registrarResposta } = useSemaforoDemo();
+  const { dados, situacoes, registrarResposta, parametros } = useSemaforoDemo();
   const estadoDaFicha = useEstadoDaFicha();
   const { abreFicha } = usePerfil().perfil;
   const [municipio, setMunicipio] = useState('');
@@ -124,7 +125,7 @@ export default function PesquisaArticulador(): JSX.Element {
   const [acabouDeResponder, setAcabouDeResponder] = useState('');
 
   const ciclo = dados.ciclo_atual;
-  const periodo = periodoDoCiclo(ciclo);
+  const periodo = periodoDoCiclo(ciclo, parametros);
   const id = Number(municipio);
   const escolhido = dados.municipios.find((m) => m.id === id);
   const situacao = situacoes.find((s) => s.municipio === id);
@@ -227,8 +228,8 @@ export default function PesquisaArticulador(): JSX.Element {
       </p>
       <p className="mb-4 text-sm">
         Ciclo {ciclo} ({nomeDoMes(periodo.meses[0])} e {nomeDoMes(periodo.meses[1])}) · link enviado pela gestora de
-        referência em {formatarDia(periodo.envio_pesquisa)} · prazo para responder: {formatarDia(periodo.prazo_pesquisa)} (10
-        dias úteis) · hoje: {formatarDia(dados.data_referencia)}
+        referência em {formatarDia(periodo.envio_pesquisa)} · prazo para responder: {formatarDia(periodo.prazo_pesquisa)} (
+        {diasUteis(parametros.dias_uteis_pesquisa)}) · hoje: {formatarDia(dados.data_referencia)}
       </p>
       <BotoesExportar aoBaixarPlanilha={baixarPlanilha} />
       <p className="mb-4 text-sm">

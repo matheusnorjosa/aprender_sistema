@@ -34,10 +34,9 @@ import {
   explicarCor,
   horasEntre,
   inicioDasFormacoesNoAno,
-  LIMITES,
-  META_RESPOSTA_HORAS,
+  limites,
   ocorrenciasDoAno,
-  RESPOSTA_POR_COR,
+  respostaPorCor,
   resumoNps,
   ROTULO_COR,
   ROTULO_INDICADOR,
@@ -88,12 +87,12 @@ function Legenda({ children }: { children: ReactNode }): JSX.Element {
   return <span className="sr-only">{children}</span>;
 }
 
-/** "02/12/2026 às 16:15, em 54 h: fora da meta de 48 h" (decisão 50); sem resposta, "Sem resposta". */
-function textoResposta(o: Ocorrencia): string {
+/** "02/12/2026 às 16:15, em 54 h: fora da meta de 48 h" (decisão 50; a meta vem da Tela 11); sem resposta, "Sem resposta". */
+function textoResposta(o: Ocorrencia, metaHoras: number): string {
   if (o.respondida_em === null) return 'Sem resposta';
   const horas = horasEntre(o.registrada_em, o.respondida_em);
-  const meta = horas <= META_RESPOSTA_HORAS ? 'dentro da meta' : 'fora da meta';
-  return `${textoDataHora(o.respondida_em)}, em ${textoHoras(horas)}: ${meta} de ${META_RESPOSTA_HORAS} h`;
+  const meta = horas <= metaHoras ? 'dentro da meta' : 'fora da meta';
+  return `${textoDataHora(o.respondida_em)}, em ${textoHoras(horas)}: ${meta} de ${metaHoras} h`;
 }
 
 /** Volta para a tela de onde a ficha foi aberta (`voltarDaFicha.ts`); sem origem, para o Comitê. */
@@ -108,7 +107,7 @@ function Voltar(): JSX.Element {
 
 export default function FichaMunicipio(): JSX.Element {
   const { id } = useParams();
-  const { dados, situacoes } = useSemaforoDemo();
+  const { dados, situacoes, parametros, parametrosDaData } = useSemaforoDemo();
   const s = situacoes.find((x) => String(x.municipio) === id);
   const m = dados.municipios.find((x) => String(x.id) === id);
 
@@ -129,13 +128,15 @@ export default function FichaMunicipio(): JSX.Element {
   const nome = `${m.nome}-${m.uf}`;
   const gestora = dados.pessoas.find((p) => p.id === m.gestora_referencia);
   const atual = s.ciclos.at(-1)!;
-  const { prazo_pesquisa } = periodoDoCiclo(atual.ciclo);
+  // Os parâmetros da Tela 11 valem no ciclo aberto, o atual.
+  const { prazo_pesquisa } = periodoDoCiclo(atual.ciclo, parametros);
   const respostasDoCiclo = dados.respostas.filter((x) => x.municipio === m.id && x.ciclo === atual.ciclo && x.respondida_em <= hoje);
   const npsDoMunicipio = resumoNps(respostasDoCiclo);
-  const porProjeto = valoresPorProjeto(dados, m.id, atual.ciclo, hoje);
+  const porProjeto = valoresPorProjeto(dados, m.id, atual.ciclo, hoje, parametros);
   const r = atual.resultado;
   const anteriorPublicada = s.ciclos.at(-2)?.decisao?.cor_publicada ?? null;
-  const resposta = RESPOSTA_POR_COR[s.cor_vigente];
+  const resposta = respostaPorCor(parametros)[s.cor_vigente];
+  const regua = limites(parametros);
   const semDado = textoSemDado(r);
 
   // Rodada 4: o ciclo de antes do primeiro projeto do município não tem coleta nem cor, e fica fora do histórico.
@@ -196,7 +197,7 @@ export default function FichaMunicipio(): JSX.Element {
         <ul className="m-0 list-none p-0 text-sm">
           {(['verde', 'amarelo', 'vermelho'] as const).map((c) => (
             <li key={c}>
-              {ROTULO_COR[c]}: {LIMITES[a.indicador][c]}
+              {ROTULO_COR[c]}: {regua[a.indicador][c]}
             </li>
           ))}
         </ul>
@@ -269,7 +270,7 @@ export default function FichaMunicipio(): JSX.Element {
     },
     { title: 'Tipo', key: 'tipo', width: 96, render: (_v, o) => (o.tipo === 'reclamacao' ? 'Reclamação' : 'Leve') },
     { title: 'Origem', key: 'origem', className: 'break-words', responsive: VISIVEL_A_PARTIR.md, render: (_v, o) => ROTULO_ORIGEM[o.origem] },
-    { title: 'Respondida em', key: 'resposta', className: 'break-words', responsive: VISIVEL_A_PARTIR.sm, render: (_v, o) => textoResposta(o) },
+    { title: 'Respondida em', key: 'resposta', className: 'break-words', responsive: VISIVEL_A_PARTIR.sm, render: (_v, o) => textoResposta(o, parametrosDaData(o.data).meta_resposta_horas) },
     { title: 'Conta na cor', key: 'conta', width: 80, render: (_v, o) => (contamNaCor.has(o.id) ? 'Sim' : 'Não') },
   ];
 
@@ -282,7 +283,7 @@ export default function FichaMunicipio(): JSX.Element {
       render: (_v, x) => (x.periodicidade === 'semestral' ? 'Semestral' : 'Trimestral'),
     },
     // Decisão 48: marcada antes, ata até 5 dias úteis depois.
-    { title: 'Ata', key: 'ata', className: 'break-words', render: (_v, x) => textoDaReuniao(x, hoje) },
+    { title: 'Ata', key: 'ata', className: 'break-words', render: (_v, x) => textoDaReuniao(x, hoje, parametrosDaData(x.data)) },
     {
       title: 'Cronograma confirmado',
       key: 'cronograma',
@@ -315,7 +316,7 @@ export default function FichaMunicipio(): JSX.Element {
           {s.aguardando_comite && ': as tarefas do vermelho começaram; o Comitê confirma ou desfaz.'}
         </li>
         <li className="rounded border border-[#d9d9d9] bg-white p-3">
-          <CorComNome cor={r.cor} rotulo="Sugerida agora" /> (ciclo {atual.ciclo}, {mesesDoCiclo(atual.ciclo)}). {explicarCor(r)}
+          <CorComNome cor={r.cor} rotulo="Sugerida agora" /> (ciclo {atual.ciclo}, {mesesDoCiclo(atual.ciclo)}). {explicarCor(r, parametros)}
         </li>
         <li className="rounded border border-[#d9d9d9] bg-white p-3">
           Desde o ciclo {cicloAnterior(atual.ciclo)} ({mesesDoCiclo(cicloAnterior(atual.ciclo))}):{' '}
@@ -357,7 +358,7 @@ export default function FichaMunicipio(): JSX.Element {
                     'Sem dado'
                   ) : (
                     <>
-                      {duasCasas(v.cronograma)}% · <CorComNome cor={corCronograma(v.cronograma)} />
+                      {duasCasas(v.cronograma)}% · <CorComNome cor={corCronograma(v.cronograma, parametros)} />
                     </>
                   )}
                 </span>
@@ -461,7 +462,7 @@ export default function FichaMunicipio(): JSX.Element {
         </Title>
         <p className="text-sm">
           A contagem zera em janeiro, mas nada é apagado: as ocorrências de todos os anos ficam aqui. A resposta ao
-          município tem a meta de {META_RESPOSTA_HORAS} h corridas (sábado e domingo contam).
+          município tem a meta de {parametros.meta_resposta_horas} h corridas (sábado e domingo contam).
         </p>
         {anos.map((ano) => {
           const doAno = ocorrencias.filter((o) => o.data.startsWith(`${ano}-`));

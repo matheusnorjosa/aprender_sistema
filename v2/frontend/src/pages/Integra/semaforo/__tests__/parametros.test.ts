@@ -16,6 +16,7 @@ import {
   prazoDaAta,
   prazoDaPesquisa,
   prazoDoRelatorio,
+  respostaPorCor,
   reuniaoEmDia,
   tempoDeResposta,
 } from '../regras';
@@ -58,6 +59,15 @@ describe('PARAMETROS_PADRAO', () => {
         visita_tecnica: { tipo: 'meses', valor: 6 },
       },
     });
+  });
+
+  it('está congelado, até o fundo: ninguém muda o padrão por engano (revisão do PR A)', () => {
+    expect(Object.isFrozen(PARAMETROS_PADRAO)).toBe(true);
+    expect(Object.isFrozen(PARAMETROS_PADRAO.faixas.nps)).toBe(true);
+    expect(Object.isFrozen(PARAMETROS_PADRAO.prazos_tarefas.plano_acao)).toBe(true);
+    expect(() => {
+      (PARAMETROS_PADRAO.faixas.nps as { verde: number }).verde = 1;
+    }).toThrow(TypeError);
   });
 });
 
@@ -123,6 +133,33 @@ describe('outro Parametros muda a regra; sem argumento, nada muda', () => {
     const meses = { verde: 12, amarelo: 3, vermelho: 3 };
     expect(reuniaoEmDia(['2026-01-10'], 'verde', '2026-11-24')).toBe(false);
     expect(reuniaoEmDia(['2026-01-10'], 'verde', '2026-11-24', com({ meses_entre_reunioes: meses }))).toBe(true);
+  });
+
+  it('textos nas bordas: sem "De uma a nenhuma", sem "1 meses", sem número misturado com extenso', () => {
+    expect(limites(com({ leves_para_vermelho: 1 })).ocorrencias.amarelo).toBe('Não há: uma ocorrência leve já dá vermelho');
+    expect(limites(com({ leves_para_vermelho: 7 })).ocorrencias.amarelo).toBe('De 1 a 6 ocorrências leves');
+    expect(limites(com({ leves_para_vermelho: 4 })).ocorrencias.amarelo).toBe('De uma a três ocorrências leves');
+    const mensal = respostaPorCor(com({ meses_entre_reunioes: { verde: 1, amarelo: 1, vermelho: 4 } }));
+    expect(mensal.verde.rotina).toContain('Reunião de escuta a cada mês');
+    expect(mensal.verde.o_que_fazer).toBe('Manter a reunião mensal de escuta e a pesquisa bimestral');
+    expect(mensal.vermelho.o_que_fazer).toContain('reunião de escuta a cada 4 meses e acompanhamento');
+    const prazos = { ...PARAMETROS_PADRAO.prazos_tarefas, observacao_formacao: { tipo: 'meses' as const, valor: 1 } };
+    expect(respostaPorCor(com({ prazos_tarefas: prazos })).amarelo.tarefas[1]?.prazo_texto).toBe('em 1 mês');
+  });
+
+  it('os textos fixos do verde e do vermelho seguem os números (revisão do PR A)', () => {
+    expect(RESPOSTA_POR_COR.verde.o_que_fazer).toBe('Manter a reunião semestral de escuta e a pesquisa bimestral');
+    expect(RESPOSTA_POR_COR.vermelho.o_que_fazer).toContain('visita técnica no semestre, reunião de escuta trimestral e acompanhamento');
+    const p = com({ meses_entre_reunioes: { verde: 12, amarelo: 3, vermelho: 2 } });
+    expect(respostaPorCor(p).verde.o_que_fazer).toBe('Manter a reunião anual de escuta e a pesquisa bimestral');
+    expect(respostaPorCor(p).vermelho.o_que_fazer).toContain('reunião de escuta bimestral e acompanhamento');
+  });
+
+  it('criarTarefas tira os títulos e os prazos de respostaPorCor(p)', () => {
+    const prazos = { ...PARAMETROS_PADRAO.prazos_tarefas, plano_acao: { tipo: 'dias_uteis' as const, valor: 1 } };
+    const tarefas = criarTarefas('vermelho', 7, '2026-11-24', 1, com({ prazos_tarefas: prazos }));
+    expect(tarefas.map((t) => t.titulo)).toEqual(respostaPorCor().vermelho.tarefas.map((t) => t.titulo));
+    expect(tarefas.find((t) => t.chave === 'plano_acao')?.prazo_em).toBe('2026-11-25');
   });
 
   it('meta de resposta à ocorrência', () => {

@@ -1,7 +1,8 @@
 /**
  * Os números das regras do Semáforo num lugar só (PR A do plano de 02/12/2026). As funções de `regras.ts` recebem
- * `p: Parametros = PARAMETROS_PADRAO` como último argumento: sem ele, valem os números de hoje. A tela 11
- * (Administração, PR P2) vai editar estes valores para o ciclo aberto.
+ * `p: Parametros = PARAMETROS_PADRAO` como último argumento: sem ele, valem os números de hoje. A Tela 11
+ * (Administração, PR P2) edita uma cópia destes valores, que vale só no ciclo aberto (`SemaforoDemoContext`); o padrão
+ * fica congelado e é o que vale nos ciclos já fechados.
  *
  * Fica fixo no código, e não aqui: a ordem das regras, "sem dado fica fora" e a faixa fechada embaixo (≥).
  */
@@ -40,7 +41,13 @@ export interface Parametros {
   prazos_tarefas: Record<ChaveTarefa, Prazo>;
 }
 
-export const PARAMETROS_PADRAO: Parametros = {
+/** Congela o objeto e tudo dentro dele: o padrão não muda por engano (revisão do PR A). */
+function congelar<T extends object>(objeto: T): T {
+  for (const valor of Object.values(objeto)) if (typeof valor === 'object' && valor !== null) congelar(valor as object);
+  return Object.freeze(objeto);
+}
+
+export const PARAMETROS_PADRAO: Parametros = congelar({
   faixas: {
     media_pesquisa: { verde: 4, amarelo: 3 },
     nps: { verde: 9, amarelo: 7 },
@@ -65,4 +72,4 @@ export const PARAMETROS_PADRAO: Parametros = {
     devolutiva: { tipo: 'dias_uteis', valor: 30 },
     visita_tecnica: { tipo: 'meses', valor: 6 },
   },
-};
+});

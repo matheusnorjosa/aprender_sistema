@@ -34,11 +34,12 @@ import { nomeDoMunicipio, sugeridaAgora, type Retorno } from './componentes/corE
 import { CorComNome } from './componentes/PecasDoAcompanhamento';
 import { AvisoQuemVe, CampoMunicipio, EtiquetaCor, RetornoDoRegistro } from './componentes/PecasDoRegistro';
 import { doSistema, mesesDoCiclo, periodoDoCiclo, valoresPorProjeto, type ReuniaoEscuta } from './dados';
+import type { Parametros } from './parametros';
 import {
   corCronograma,
+  diasUteis,
   duasCasas,
   horasEntre,
-  META_RESPOSTA_HORAS,
   percentualCronograma,
   periodicidadeDaCor,
   prazoDaAta,
@@ -75,10 +76,10 @@ const numero = (texto: string): number => (texto.trim() === '' ? Number.NaN : Nu
 /** "2026-12" → "12/2026". */
 const mesAno = (mes: string): string => mes.split('-').reverse().join('/');
 
-/** A reunião na lista da ata: "27/11/2026 · ata atrasada (o prazo era 04/12/2026)" (decisão 48). */
-function opcaoDaReuniao(x: ReuniaoEscuta, hoje: string): string {
-  const prazo = formatarDia(prazoDaAta(x.data));
-  const situacao = situacaoDaReuniao(x, hoje);
+/** A reunião na lista da ata: "27/11/2026 · ata atrasada (o prazo era 04/12/2026)" (decisão 48; prazo da Tela 11). */
+function opcaoDaReuniao(x: ReuniaoEscuta, hoje: string, p: Parametros): string {
+  const prazo = formatarDia(prazoDaAta(x.data, p));
+  const situacao = situacaoDaReuniao(x, hoje, p);
   const texto =
     situacao === 'agendada' ? 'agendada' : situacao === 'ata_atrasada' ? `ata atrasada (o prazo era ${prazo})` : `ata a registrar até ${prazo}`;
   return `${formatarDia(x.data)} · ${texto}`;
@@ -157,12 +158,17 @@ export default function RelatorioMensal(): JSX.Element {
     agendarReuniao,
     registrarAta,
     anotacoes,
-    anotar,
+    anotar: anotarNoContexto,
+    parametros,
+    parametrosDaData,
   } = useSemaforoDemo();
   const estadoDaFicha = useEstadoDaFicha();
-  const { abreFicha } = usePerfil().perfil;
+  const { perfil } = usePerfil();
+  const { abreFicha } = perfil;
+  // A auditoria da Tela 11 mostra quem registrou.
+  const anotar = (texto: string): void => anotarNoContexto(texto, perfil.selo ?? perfil.nome);
   const hoje = dados.data_referencia;
-  const periodo = periodoDoCiclo(dados.ciclo_atual);
+  const periodo = periodoDoCiclo(dados.ciclo_atual, parametros);
   const meses = [...periodo.meses].reverse();
 
   const [municipio, setMunicipio] = useState('');
@@ -221,7 +227,7 @@ export default function RelatorioMensal(): JSX.Element {
       : 0;
   const projeto = projetos.find((p) => p.id === projetoId);
   const relatorioDoMes = dados.relatorios.find((r) => r.municipio === id && r.projeto === projetoId && r.mes === mes);
-  const prazoDoMes = prazoDoRelatorio(mes);
+  const prazoDoMes = prazoDoRelatorio(mes, parametros);
   // Decisões 81 e 82: as formações vêm do sistema e o coordenador confere; as visitas, da Logística e do FRV.
   const sistema = doSistema(dados, projetoId, mes);
   const chave = `${projetoId}-${mes}`;
@@ -241,7 +247,7 @@ export default function RelatorioMensal(): JSX.Element {
   const observacoes = dados.tarefas
     .filter((t) => t.municipio === id && t.chave === 'observacao_formacao' && t.concluida_em !== null)
     .sort((a, b) => (a.concluida_em ?? '').localeCompare(b.concluida_em ?? ''));
-  const cronogramas = escolhido ? valoresPorProjeto(dados, id, dados.ciclo_atual, hoje) : [];
+  const cronogramas = escolhido ? valoresPorProjeto(dados, id, dados.ciclo_atual, hoje, parametros) : [];
   const cronogramasComDado = cronogramas.flatMap((c) => (c.cronograma === null ? [] : [c.cronograma]));
   const cronogramaDoMunicipio = cronogramasComDado.length === 0 ? null : Math.min(...cronogramasComDado);
 
@@ -324,7 +330,7 @@ export default function RelatorioMensal(): JSX.Element {
     setHoraResposta('');
   };
 
-  const enviarResposta = (ocorrencia: number, registradaEm: string): void => {
+  const enviarResposta = (ocorrencia: number, registradaEm: string, data: string): void => {
     const { dia, hora } = respostas[ocorrencia] ?? { dia: hoje, hora: '' };
     const r = responderOcorrencia(ocorrencia, `${dia}T${hora}`);
     if (!r.ok) {
@@ -333,9 +339,11 @@ export default function RelatorioMensal(): JSX.Element {
       return;
     }
     const horas = horasEntre(registradaEm, `${dia}T${hora}:00-03:00`);
-    const meta = horas <= META_RESPOSTA_HORAS ? 'dentro' : 'fora';
+    // A meta do ciclo da ocorrência: a nova da Tela 11 não julga de novo a de um ciclo publicado.
+    const metaHoras = parametrosDaData(data).meta_resposta_horas;
+    const meta = horas <= metaHoras ? 'dentro' : 'fora';
     setErrosResposta(null);
-    setAvisoResposta(`Resposta registrada: em ${textoHoras(horas)}, ${meta} da meta de ${META_RESPOSTA_HORAS} h.`);
+    setAvisoResposta(`Resposta registrada: em ${textoHoras(horas)}, ${meta} da meta de ${metaHoras} h.`);
     setFocarAviso(true);
     anotar(`${formatarDia(dia)} · Resposta a uma ocorrência · ${nome}`);
   };
@@ -350,7 +358,7 @@ export default function RelatorioMensal(): JSX.Element {
     mostrar('marcar', {
       ok: true,
       municipio: id,
-      titulo: `Reunião de escuta marcada para ${formatarDia(dataReuniao)} (${nome}). A ata vai até 5 dias úteis depois.`,
+      titulo: `Reunião de escuta marcada para ${formatarDia(dataReuniao)} (${nome}). A ata vai até ${diasUteis(parametros.dias_uteis_ata)} depois.`,
     });
     anotar(`${formatarDia(hoje)} · Reunião de escuta ${periodicidade} marcada para ${formatarDia(dataReuniao)} · ${nome}`);
   };
@@ -447,7 +455,7 @@ export default function RelatorioMensal(): JSX.Element {
               ) : (
                 <>
                   {realizadas} de {previstas} formações e visitas, {duasCasas(v.cronograma)}% ·{' '}
-                  <CorComNome cor={corCronograma(v.cronograma)} />
+                  <CorComNome cor={corCronograma(v.cronograma, parametros)} />
                 </>
               )}
             </li>
@@ -460,7 +468,7 @@ export default function RelatorioMensal(): JSX.Element {
           'sem dado neste ciclo'
         ) : (
           <>
-            {duasCasas(cronogramaDoMunicipio)}% · <CorComNome cor={corCronograma(cronogramaDoMunicipio)} />
+            {duasCasas(cronogramaDoMunicipio)}% · <CorComNome cor={corCronograma(cronogramaDoMunicipio, parametros)} />
           </>
         )}
       </p>
@@ -522,7 +530,7 @@ export default function RelatorioMensal(): JSX.Element {
                     ))}
                   </div>
                 )}
-                <Button onClick={() => enviarResposta(o.id, o.registrada_em)}>
+                <Button onClick={() => enviarResposta(o.id, o.registrada_em, o.data)}>
                   Registrar a resposta{' '}
                   <span className="sr-only">da ocorrência de {quando}</span>
                 </Button>
@@ -623,7 +631,7 @@ export default function RelatorioMensal(): JSX.Element {
             </Campo>
           </div>
           <p className="m-0 text-sm">
-            Prazo do relatório de {mesAno(mes)}: vence em {formatarDia(prazoDoMes)} (5º dia útil do mês seguinte).
+            Prazo do relatório de {mesAno(mes)}: vence em {formatarDia(prazoDoMes)} ({parametros.dia_util_do_relatorio}º dia útil do mês seguinte).
             {projeto && !relatorioDoMes && hoje > prazoDoMes && ' Atrasado: ainda não foi entregue.'}
           </p>
           {relatorioDoMes && (
@@ -680,7 +688,7 @@ export default function RelatorioMensal(): JSX.Element {
         <Secao
           id="form-ocorrencia"
           titulo="Ocorrência"
-          nota={`Na versão real, Relacionamento, Comercial e distribuidores registram por link, sem conta (o distribuidor registra pelo Comercial). Uma reclamação deixa o município vermelho na hora: a cor em vigor muda e as tarefas do vermelho começam, salvo se o Comitê já desfez o vermelho por esse mesmo motivo; o Comitê confirma ou desfaz depois. Registre também quando a ocorrência foi respondida ao município (meta de ${META_RESPOSTA_HORAS} h corridas); a resposta pode entrar depois, na lista abaixo.`}
+          nota={`Na versão real, Relacionamento, Comercial e distribuidores registram por link, sem conta (o distribuidor registra pelo Comercial). Uma reclamação deixa o município vermelho na hora: a cor em vigor muda e as tarefas do vermelho começam, salvo se o Comitê já desfez o vermelho por esse mesmo motivo; o Comitê confirma ou desfaz depois. Registre também quando a ocorrência foi respondida ao município (meta de ${parametros.meta_resposta_horas} h corridas); a resposta pode entrar depois, na lista abaixo.`}
           aoEnviar={enviarOcorrencia}
           botao="Registrar ocorrência"
           retorno={retornos.ocorrencia ?? null}
@@ -765,7 +773,7 @@ export default function RelatorioMensal(): JSX.Element {
         <Secao
           id="form-reuniao-marcar"
           titulo="Marcar a reunião de escuta"
-          nota="A cada 6 meses no verde e a cada 3 meses no amarelo e no vermelho. A reunião é marcada antes (a data pode ser depois de hoje); a ata é registrada depois, até 5 dias úteis após a reunião."
+          nota={`A cada 6 meses no verde e a cada 3 meses no amarelo e no vermelho. A reunião é marcada antes (a data pode ser depois de hoje); a ata é registrada depois, até ${diasUteis(parametros.dias_uteis_ata)} após a reunião.`}
           aoEnviar={enviarMarcacao}
           botao="Marcar a reunião"
           retorno={retornos.marcar ?? null}
@@ -794,7 +802,7 @@ export default function RelatorioMensal(): JSX.Element {
         <Secao
           id="form-reuniao-ata"
           titulo="Ata da reunião de escuta"
-          nota="A ata entra no dia da reunião ou depois, até 5 dias úteis; passado o prazo, a reunião aparece como ata atrasada no painel da gestora. O momento reservado entra junto com a ata."
+          nota={`A ata entra no dia da reunião ou depois, até ${diasUteis(parametros.dias_uteis_ata)}; passado o prazo, a reunião aparece como ata atrasada no painel da gestora. O momento reservado entra junto com a ata.`}
           aoEnviar={enviarAta}
           botao="Registrar a ata"
           retorno={retornos.ata ?? null}
@@ -811,7 +819,7 @@ export default function RelatorioMensal(): JSX.Element {
               </option>
               {reunioesSemAta.map((x) => (
                 <option key={x.id} value={String(x.id)}>
-                  {opcaoDaReuniao(x, hoje)}
+                  {opcaoDaReuniao(x, hoje, parametrosDaData(x.data))}
                 </option>
               ))}
             </select>
@@ -901,7 +909,7 @@ export default function RelatorioMensal(): JSX.Element {
             <p>Nada registrado ainda.</p>
           ) : (
             <ul aria-label="Registrado nesta sessão" className="m-0 pl-5">
-              {anotacoes.map((texto, i) => (
+              {anotacoes.map(({ texto }, i) => (
                 <li key={anotacoes.length - i}>{texto}</li>
               ))}
             </ul>

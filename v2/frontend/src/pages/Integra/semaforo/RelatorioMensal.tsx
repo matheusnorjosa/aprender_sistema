@@ -37,6 +37,7 @@ import { doSistema, mesesDoCiclo, periodoDoCiclo, valoresPorProjeto, type Reunia
 import type { Parametros } from './parametros';
 import {
   corCronograma,
+  diasUteis,
   duasCasas,
   horasEntre,
   percentualCronograma,
@@ -159,6 +160,7 @@ export default function RelatorioMensal(): JSX.Element {
     anotacoes,
     anotar,
     parametros,
+    parametrosDaData,
   } = useSemaforoDemo();
   const estadoDaFicha = useEstadoDaFicha();
   const { abreFicha } = usePerfil().perfil;
@@ -325,7 +327,7 @@ export default function RelatorioMensal(): JSX.Element {
     setHoraResposta('');
   };
 
-  const enviarResposta = (ocorrencia: number, registradaEm: string): void => {
+  const enviarResposta = (ocorrencia: number, registradaEm: string, data: string): void => {
     const { dia, hora } = respostas[ocorrencia] ?? { dia: hoje, hora: '' };
     const r = responderOcorrencia(ocorrencia, `${dia}T${hora}`);
     if (!r.ok) {
@@ -334,9 +336,11 @@ export default function RelatorioMensal(): JSX.Element {
       return;
     }
     const horas = horasEntre(registradaEm, `${dia}T${hora}:00-03:00`);
-    const meta = horas <= parametros.meta_resposta_horas ? 'dentro' : 'fora';
+    // A meta do ciclo da ocorrência: a nova da Tela 11 não julga de novo a de um ciclo publicado.
+    const metaHoras = parametrosDaData(data).meta_resposta_horas;
+    const meta = horas <= metaHoras ? 'dentro' : 'fora';
     setErrosResposta(null);
-    setAvisoResposta(`Resposta registrada: em ${textoHoras(horas)}, ${meta} da meta de ${parametros.meta_resposta_horas} h.`);
+    setAvisoResposta(`Resposta registrada: em ${textoHoras(horas)}, ${meta} da meta de ${metaHoras} h.`);
     setFocarAviso(true);
     anotar(`${formatarDia(dia)} · Resposta a uma ocorrência · ${nome}`);
   };
@@ -351,7 +355,7 @@ export default function RelatorioMensal(): JSX.Element {
     mostrar('marcar', {
       ok: true,
       municipio: id,
-      titulo: `Reunião de escuta marcada para ${formatarDia(dataReuniao)} (${nome}). A ata vai até 5 dias úteis depois.`,
+      titulo: `Reunião de escuta marcada para ${formatarDia(dataReuniao)} (${nome}). A ata vai até ${diasUteis(parametros.dias_uteis_ata)} depois.`,
     });
     anotar(`${formatarDia(hoje)} · Reunião de escuta ${periodicidade} marcada para ${formatarDia(dataReuniao)} · ${nome}`);
   };
@@ -523,7 +527,7 @@ export default function RelatorioMensal(): JSX.Element {
                     ))}
                   </div>
                 )}
-                <Button onClick={() => enviarResposta(o.id, o.registrada_em)}>
+                <Button onClick={() => enviarResposta(o.id, o.registrada_em, o.data)}>
                   Registrar a resposta{' '}
                   <span className="sr-only">da ocorrência de {quando}</span>
                 </Button>
@@ -624,7 +628,7 @@ export default function RelatorioMensal(): JSX.Element {
             </Campo>
           </div>
           <p className="m-0 text-sm">
-            Prazo do relatório de {mesAno(mes)}: vence em {formatarDia(prazoDoMes)} (5º dia útil do mês seguinte).
+            Prazo do relatório de {mesAno(mes)}: vence em {formatarDia(prazoDoMes)} ({parametros.dia_util_do_relatorio}º dia útil do mês seguinte).
             {projeto && !relatorioDoMes && hoje > prazoDoMes && ' Atrasado: ainda não foi entregue.'}
           </p>
           {relatorioDoMes && (
@@ -766,7 +770,7 @@ export default function RelatorioMensal(): JSX.Element {
         <Secao
           id="form-reuniao-marcar"
           titulo="Marcar a reunião de escuta"
-          nota="A cada 6 meses no verde e a cada 3 meses no amarelo e no vermelho. A reunião é marcada antes (a data pode ser depois de hoje); a ata é registrada depois, até 5 dias úteis após a reunião."
+          nota={`A cada 6 meses no verde e a cada 3 meses no amarelo e no vermelho. A reunião é marcada antes (a data pode ser depois de hoje); a ata é registrada depois, até ${diasUteis(parametros.dias_uteis_ata)} após a reunião.`}
           aoEnviar={enviarMarcacao}
           botao="Marcar a reunião"
           retorno={retornos.marcar ?? null}
@@ -795,7 +799,7 @@ export default function RelatorioMensal(): JSX.Element {
         <Secao
           id="form-reuniao-ata"
           titulo="Ata da reunião de escuta"
-          nota="A ata entra no dia da reunião ou depois, até 5 dias úteis; passado o prazo, a reunião aparece como ata atrasada no painel da gestora. O momento reservado entra junto com a ata."
+          nota={`A ata entra no dia da reunião ou depois, até ${diasUteis(parametros.dias_uteis_ata)}; passado o prazo, a reunião aparece como ata atrasada no painel da gestora. O momento reservado entra junto com a ata.`}
           aoEnviar={enviarAta}
           botao="Registrar a ata"
           retorno={retornos.ata ?? null}
@@ -812,7 +816,7 @@ export default function RelatorioMensal(): JSX.Element {
               </option>
               {reunioesSemAta.map((x) => (
                 <option key={x.id} value={String(x.id)}>
-                  {opcaoDaReuniao(x, hoje, parametros)}
+                  {opcaoDaReuniao(x, hoje, parametrosDaData(x.data))}
                 </option>
               ))}
             </select>

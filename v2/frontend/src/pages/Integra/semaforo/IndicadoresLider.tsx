@@ -29,6 +29,7 @@ import { COR_SEMAFORO, coordenadoresDoMunicipio, CORES, destinatariosDoPrazo, na
 import { AvisoQuemVe, EtiquetaCor } from './componentes/PecasDoRegistro';
 import { convergencia, mesesCurtosDoCiclo, mesesDoCiclo, SEMENTE_SEMAFORO, type SituacaoMunicipio } from './dados';
 import {
+  amarelosPorExtenso,
   duasCasas,
   estadoDaTarefa,
   horasEntre,
@@ -224,7 +225,7 @@ function TabelaSatisfacao({ legenda, primeira, linhas }: { legenda: string; prim
 }
 
 export default function IndicadoresLider(): JSX.Element {
-  const { dados, situacoes, parametros } = useSemaforoDemo();
+  const { dados, situacoes, parametros, parametrosDaData } = useSemaforoDemo();
   // A meta da Tela 11 (Administração).
   const metaHoras = parametros.meta_resposta_horas;
   const estadoDaFicha = useEstadoDaFicha();
@@ -306,10 +307,12 @@ export default function IndicadoresLider(): JSX.Element {
   // (que não contam na cor): a resposta ao município vale para todas. A Para validar diz isso.
   const ano = hoje.slice(0, 4);
   const ocorrenciasDoAno = dados.ocorrencias.filter((o) => o.data.startsWith(`${ano}-`));
-  const tempo = tempoDeResposta(ocorrenciasDoAno, parametros);
+  // A média e as contagens; dentro e fora da meta saem da lista abaixo, com a meta do ciclo de cada ocorrência.
+  const tempo = tempoDeResposta(ocorrenciasDoAno);
+  // A meta nova da Tela 11 vale do ciclo aberto em diante: não julga de novo as ocorrências dos ciclos publicados.
   const foraDaMeta = ocorrenciasDoAno
     .flatMap((o) => (o.respondida_em === null ? [] : [{ o, horas: horasEntre(o.registrada_em, o.respondida_em) }]))
-    .filter(({ horas }) => horas > metaHoras)
+    .filter(({ o, horas }) => horas > parametrosDaData(o.data).meta_resposta_horas)
     .map(({ o, horas }) => {
       const m = municipio(o.municipio);
       return `${m ? nomeDoMunicipio(m) : o.municipio} (${textoHoras(horas)})`;
@@ -339,7 +342,7 @@ export default function IndicadoresLider(): JSX.Element {
       valor:
         tempo.media_horas === null
           ? `Nenhuma ocorrência respondida em ${ano}; ${tempo.sem_resposta} sem resposta`
-          : `${textoHoras(tempo.media_horas)} em média (${tempo.respondidas} respondidas: ${tempo.dentro_da_meta} em até ${metaHoras} h e ${tempo.fora_da_meta} fora da meta; ${tempo.sem_resposta} sem resposta)`,
+          : `${textoHoras(tempo.media_horas)} em média (${tempo.respondidas} respondidas: ${tempo.respondidas - foraDaMeta.length} dentro da meta e ${foraDaMeta.length} fora da meta; ${tempo.sem_resposta} sem resposta)`,
       meta:
         tempo.media_horas === null
           ? null
@@ -466,7 +469,7 @@ export default function IndicadoresLider(): JSX.Element {
       <p className="mb-4">
         Retrato de hoje, {formatarDia(hoje)}, com o ciclo {dados.ciclo_atual} ({mesesDoCiclo(dados.ciclo_atual)}) em
         andamento. As cores desta tela são as em vigor: as publicadas pelo Comitê e o vermelho na hora, porque um
-        indicador em vermelho ou três amarelos mudam a cor em vigor assim que o dado chega. As outras mudanças
+        indicador em vermelho ou {amarelosPorExtenso(parametros.amarelos_para_vermelho)} mudam a cor em vigor assim que o dado chega. As outras mudanças
         aparecem como cor sugerida, na ficha do município e na planilha, até o Comitê publicar.
       </p>
       <BotoesExportar aoBaixarPlanilha={baixarPlanilha} />

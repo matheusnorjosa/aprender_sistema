@@ -107,7 +107,7 @@ function Voltar(): JSX.Element {
 
 export default function FichaMunicipio(): JSX.Element {
   const { id } = useParams();
-  const { dados, situacoes, parametros } = useSemaforoDemo();
+  const { dados, situacoes, parametros, parametrosDaData } = useSemaforoDemo();
   const s = situacoes.find((x) => String(x.municipio) === id);
   const m = dados.municipios.find((x) => String(x.id) === id);
 
@@ -270,7 +270,7 @@ export default function FichaMunicipio(): JSX.Element {
     },
     { title: 'Tipo', key: 'tipo', width: 96, render: (_v, o) => (o.tipo === 'reclamacao' ? 'Reclamação' : 'Leve') },
     { title: 'Origem', key: 'origem', className: 'break-words', responsive: VISIVEL_A_PARTIR.md, render: (_v, o) => ROTULO_ORIGEM[o.origem] },
-    { title: 'Respondida em', key: 'resposta', className: 'break-words', responsive: VISIVEL_A_PARTIR.sm, render: (_v, o) => textoResposta(o, parametros.meta_resposta_horas) },
+    { title: 'Respondida em', key: 'resposta', className: 'break-words', responsive: VISIVEL_A_PARTIR.sm, render: (_v, o) => textoResposta(o, parametrosDaData(o.data).meta_resposta_horas) },
     { title: 'Conta na cor', key: 'conta', width: 80, render: (_v, o) => (contamNaCor.has(o.id) ? 'Sim' : 'Não') },
   ];
 
@@ -283,7 +283,7 @@ export default function FichaMunicipio(): JSX.Element {
       render: (_v, x) => (x.periodicidade === 'semestral' ? 'Semestral' : 'Trimestral'),
     },
     // Decisão 48: marcada antes, ata até 5 dias úteis depois.
-    { title: 'Ata', key: 'ata', className: 'break-words', render: (_v, x) => textoDaReuniao(x, hoje, parametros) },
+    { title: 'Ata', key: 'ata', className: 'break-words', render: (_v, x) => textoDaReuniao(x, hoje, parametrosDaData(x.data)) },
     {
       title: 'Cronograma confirmado',
       key: 'cronograma',

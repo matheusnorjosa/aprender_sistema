@@ -2,15 +2,47 @@
  * PR P2: os parâmetros da Tela 11 moram no estado da demonstração e valem só no ciclo aberto. A cor sugerida dele e as
  * tarefas que nascem seguem os números novos; os ciclos fechados ficam como foram publicados.
  */
-import type { ReactNode } from 'react';
-import { act, renderHook } from '@testing-library/react';
+import { useEffect, type ReactNode } from 'react';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { act, render, renderHook, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import Comite from '../Comite';
+import { nomeDoMunicipio } from '../componentes/corEAlerta';
+import { gerarDadosSemaforo, periodoDoCiclo } from '../dados';
+import FichaMunicipio from '../FichaMunicipio';
+import IndicadoresLider from '../IndicadoresLider';
+import PainelGestora from '../PainelGestora';
 import { PARAMETROS_PADRAO, type Parametros } from '../parametros';
-import { somarDiasUteis } from '../regras';
+import { horasEntre, somarDiasUteis, tempoDeResposta } from '../regras';
+import RelatorioMensal from '../RelatorioMensal';
 import { ALTERACOES_DE_EXEMPLO, SemaforoDemoProvider, useSemaforoDemo } from '../SemaforoDemoContext';
 
 const wrapper = ({ children }: { children: ReactNode }) => <SemaforoDemoProvider>{children}</SemaforoDemoProvider>;
+
+const DADOS = gerarDadosSemaforo();
+
+/** Salva `p` como a Tela 11 faria e só depois mostra a tela. */
+function ComOsNovos({ p, children }: { p: Parametros; children: ReactNode }): ReactNode {
+  const { parametros, salvarParametros } = useSemaforoDemo();
+  useEffect(() => salvarParametros(p, [], 'SPE'), [p, salvarParametros]);
+  return parametros === p ? children : null;
+}
+
+function mostrar(p: Parametros, tela: ReactNode, rota = '/tela', caminho = '/tela'): void {
+  render(
+    <MemoryRouter initialEntries={[rota]}>
+      <SemaforoDemoProvider>
+        <ComOsNovos p={p}>
+          <Routes>
+            <Route path={caminho} element={tela} />
+          </Routes>
+        </ComOsNovos>
+      </SemaforoDemoProvider>
+    </MemoryRouter>,
+  );
+}
 
 const com = (mudar: (p: Parametros) => void): Parametros => {
   const p = structuredClone(PARAMETROS_PADRAO);
@@ -94,5 +126,77 @@ describe('parâmetros da Tela 11 na demonstração', () => {
       });
     });
     expect(result.current.dados.respostas.at(-1)).toMatchObject({ municipio: m.id, no_prazo: false });
+  });
+});
+
+describe('os textos das telas seguem os números salvos na Tela 11', { timeout: 20000 }, () => {
+  const p = com((x) => {
+    x.dias_uteis_ata = 8;
+    x.dia_util_do_relatorio = 9;
+    x.amarelos_para_vermelho = 2;
+  });
+
+  it('relatório mensal e reunião de escuta: o prazo do relatório e o da ata', async () => {
+    mostrar(p, <RelatorioMensal />);
+    const m = DADOS.municipios.find((x) => x.coordenador !== null)!;
+    await userEvent.selectOptions(await screen.findByLabelText('Município'), String(m.id));
+    const relatorio = screen.getByRole('region', { name: 'Relatório mensal do coordenador' });
+    expect(within(relatorio).getByText(/^Prazo do relatório de/)).toHaveTextContent('(9º dia útil do mês seguinte)');
+    expect(screen.getByText(/a ata é registrada depois, até 8 dias úteis após a reunião\.$/)).toBeInTheDocument();
+    expect(screen.getByText(/^A ata entra no dia da reunião ou depois, até 8 dias úteis;/)).toBeInTheDocument();
+  });
+
+  it('painel da gestora: o prazo da ata', async () => {
+    mostrar(p, <PainelGestora />);
+    expect(await screen.findByText('A ata vai até 8 dias úteis depois da reunião; passado o prazo, fica atrasada.')).toBeInTheDocument();
+  });
+
+  it('Comitê e indicadores: "dois amarelos", no masculino', async () => {
+    mostrar(p, <Comite />);
+    expect(await screen.findByText(/Um indicador em vermelho ou dois amarelos mudam a cor em vigor para/)).toBeInTheDocument();
+  });
+
+  it('indicadores para a SPE: "dois amarelos"', async () => {
+    mostrar(p, <IndicadoresLider />);
+    expect(await screen.findByText(/indicador em vermelho ou dois amarelos mudam a cor em vigor assim que o dado chega/)).toBeInTheDocument();
+  });
+});
+
+describe('o parâmetro novo não muda o histórico: vale do ciclo aberto em diante', { timeout: 20000 }, () => {
+  const inicio = periodoDoCiclo(DADOS.ciclo_atual).inicio;
+  const respondidas = DADOS.ocorrencias.filter((o) => o.respondida_em !== null);
+  // Uma ocorrência de ciclo fechado, respondida entre 1 h e 48 h, a única respondida do município.
+  const fechada = respondidas.find((o) => {
+    const horas = horasEntre(o.registrada_em, o.respondida_em!);
+    return o.data < inicio && o.data.startsWith('2026-') && horas > 1 && horas <= 48 && respondidas.filter((x) => x.municipio === o.municipio).length === 1;
+  })!;
+  const meta1 = com((x) => void (x.meta_resposta_horas = 1));
+
+  it('parametrosDaData: o salvo a partir do início do ciclo aberto; antes, o padrão', () => {
+    const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
+    act(() => result.current.salvarParametros(meta1, [], 'SPE'));
+    expect(result.current.parametrosDaData(inicio)).toBe(meta1);
+    expect(result.current.parametrosDaData(DADOS.data_referencia)).toBe(meta1);
+    expect(result.current.parametrosDaData(fechada.data)).toBe(PARAMETROS_PADRAO);
+  });
+
+  it('ficha do município: a ocorrência do ciclo fechado continua dentro da meta de 48 h', async () => {
+    expect(fechada).toBeDefined();
+    mostrar(meta1, <FichaMunicipio />, `/integra/semaforo/municipio/${fechada.municipio}`, '/integra/semaforo/municipio/:id');
+    const tabela = await screen.findByRole('table', { name: /Ocorrências de 2026/ });
+    expect(tabela).toHaveTextContent('dentro da meta de 48 h');
+    expect(tabela).not.toHaveTextContent('meta de 1 h');
+  });
+
+  it('indicadores: o tempo de resposta do ano julga cada ocorrência pela meta do ciclo dela', async () => {
+    mostrar(meta1, <IndicadoresLider />);
+    const lista = await screen.findByRole('list', { name: 'Indicadores da seção 7 do PDF' });
+    const tempo = within(lista).getAllByRole('listitem').find((li) => /Tempo médio de resposta/.test(li.textContent ?? ''))!;
+    // A única fora da meta continua sendo a do ciclo aberto (54 h); as dos ciclos fechados seguem dentro das 48 h.
+    const t = tempoDeResposta(DADOS.ocorrencias.filter((o) => o.data.startsWith('2026')));
+    expect(tempo).toHaveTextContent(`${t.respondidas} respondidas: ${t.dentro_da_meta} dentro da meta e ${t.fora_da_meta} fora da meta`);
+    const fora = within(tempo).getByText(/^Fora da meta:/);
+    expect(fora).toHaveTextContent(/^Fora da meta: Horizonte-CE \(54 h\)$/);
+    expect(fora).not.toHaveTextContent(nomeDoMunicipio(DADOS.municipios.find((m) => m.id === fechada.municipio)!));
   });
 });

@@ -203,6 +203,11 @@ export interface ValorSemaforoDemo {
   anotar: (texto: string) => void;
   /** Os parâmetros do ciclo aberto (Tela 11); o padrão até alguém salvar outros. */
   parametros: Parametros;
+  /**
+   * Os parâmetros de um registro pela data dele: do início do ciclo aberto em diante, os da Tela 11; antes, o padrão.
+   * Assim a meta nova não julga de novo uma ocorrência ou uma ata de ciclo já publicado.
+   */
+  parametrosDaData: (data: string) => Parametros;
   /** As alterações dos parâmetros, da mais nova à mais antiga, com as duas de exemplo do desenho no fim. */
   alteracoes: Alteracao[];
   /**
@@ -503,6 +508,10 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
     [hoje],
   );
   const restaurar = useCallback(() => dispatch({ tipo: 'restaurar' }), []);
+  const parametrosDaData = useCallback(
+    (data: string): Parametros => (data >= cicloAtual.inicio ? parametros : PARAMETROS_PADRAO),
+    [cicloAtual, parametros],
+  );
 
   const valor = useMemo<ValorSemaforoDemo>(
     () => ({
@@ -522,6 +531,7 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       anotacoes: estado.anotacoes,
       anotar,
       parametros,
+      parametrosDaData,
       alteracoes: estado.alteracoes,
       salvarParametros,
       restaurar,
@@ -531,6 +541,7 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       estado.original,
       estado.anotacoes,
       parametros,
+      parametrosDaData,
       estado.alteracoes,
       salvarParametros,
       situacoes,

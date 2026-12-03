@@ -73,6 +73,10 @@ export const ROTULO_COR: Record<CorIndicador, string> = {
 
 const EXTENSO = ['nenhuma', 'uma', 'duas', 'três', 'quatro', 'cinco'];
 const porExtenso = (n: number): string => EXTENSO[n] ?? String(n);
+/** "dois amarelos", "três amarelos": no masculino ("duas" é de ocorrência). De 2 a 5 na Tela 11. */
+export const amarelosPorExtenso = (n: number): string => `${n === 2 ? 'dois' : porExtenso(n)} amarelos`;
+/** "1 dia útil", "5 dias úteis". */
+export const diasUteis = (n: number): string => `${n} ${n === 1 ? 'dia útil' : 'dias úteis'}`;
 /** "a cada mês", "a cada 3 meses". */
 const cadaMeses = (n: number): string => (n === 1 ? 'a cada mês' : `a cada ${n} meses`);
 /** O nome do período em meses, quando ele tem nome ("trimestral"); senão, `null`. */

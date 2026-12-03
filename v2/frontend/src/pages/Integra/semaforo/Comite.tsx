@@ -25,7 +25,7 @@ import {
   type MunicipioSemaforo,
   type SituacaoMunicipio,
 } from './dados';
-import { explicarCor, lista, ROTULO_COR, tarefaAberta, textoSemDado } from './regras';
+import { amarelosPorExtenso, explicarCor, lista, ROTULO_COR, tarefaAberta, textoSemDado } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
 import type { Cor, DecisaoComite, OrigemDecisao } from './tipos';
 import { useEstadoDaFicha } from './voltarDaFicha';
@@ -348,7 +348,7 @@ export default function Comite(): JSX.Element {
 
       <p>
         A cor sugerida sai da regra do Semáforo, com os dados do ciclo {ciclo} ({mesesDoCiclo(ciclo)}) até hoje
-        ({formatarDia(dados.data_referencia)}). Um indicador em vermelho ou três amarelos mudam a cor em vigor para
+        ({formatarDia(dados.data_referencia)}). Um indicador em vermelho ou {amarelosPorExtenso(parametros.amarelos_para_vermelho)} mudam a cor em vigor para
         vermelho na hora, e as tarefas do vermelho começam; o Comitê confirma ou desfaz depois. Nas outras cores, o
         Comitê confirma a cor ou a altera. Para alterar ou desfazer, escreve a justificativa. ▲ piorou e ▼ melhorou
         comparam com a cor publicada no ciclo {cicloAnterior(ciclo)} ({mesesDoCiclo(cicloAnterior(ciclo))}).

@@ -238,7 +238,7 @@ describe('Semáforo — Indicadores da Líder', { timeout: 20000 }, () => {
     const t = tempoDeResposta(DADOS.ocorrencias.filter((o) => o.data.startsWith('2026')));
     expect(t.fora_da_meta).toBe(1);
     expect(tempo).toHaveTextContent(
-      `${t.respondidas} respondidas: ${t.dentro_da_meta} em até 48 h e ${t.fora_da_meta} fora da meta; ${t.sem_resposta} sem resposta`,
+      `${t.respondidas} respondidas: ${t.dentro_da_meta} dentro da meta e ${t.fora_da_meta} fora da meta; ${t.sem_resposta} sem resposta`,
     );
     // Leitura para o dono (Para validar): a meta conta horas corridas, com sábado e domingo.
     expect(tempo).toHaveTextContent(/Meta: 48 h corridas ou menos em média: na meta/);

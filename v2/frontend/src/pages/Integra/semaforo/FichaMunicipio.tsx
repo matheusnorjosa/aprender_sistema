@@ -890,7 +890,7 @@ export default function FichaMunicipio(): JSX.Element {
                       <span className="sr-only">,</span>
                     </span>
                     {/* As da última leva não foram canceladas nem substituídas (filtro acima). */}
-                    {situacao !== 'cancelada_comite' && situacao !== 'substituida' && (
+                    {situacao !== 'cancelada_comite' && situacao !== 'substituida' && situacao !== 'cancelada_spe' && (
                       <span className="shrink-0">
                         <SeloPrazo situacao={situacao} />
                       </span>

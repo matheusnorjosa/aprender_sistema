@@ -145,7 +145,7 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     for (const modulo of ['ICA', 'Semáforo', 'Deslocamento', 'DFF']) {
       expect(within(matriz).getByRole('heading', { level: 4, name: modulo })).toBeInTheDocument();
     }
-    for (const tela of ['Painel', 'Ficha do coordenador', 'Simulador', 'Pesos e faixas', 'Por gerência', 'Comparativo', 'Histórico', 'Alertas e exportação', 'Comitê', 'Ficha do município', 'Painel da gestora', 'Pesquisa do articulador', 'Indicadores da Líder', 'Relatório mensal e formulários']) {
+    for (const tela of ['Painel', 'Ficha do coordenador', 'Simulador', 'Pesos e faixas', 'Por gerência', 'Comparativo', 'Histórico', 'Alertas e exportação', 'Comitê', 'Ficha do município', 'Painel da gestora de referência', 'Tarefas', 'Pesquisa do articulador', 'Indicadores da Líder', 'Relatório mensal e formulários']) {
       const cartao = within(matriz).getByRole('heading', { level: 5, name: tela }).closest('li') as HTMLElement;
       const cargos = within(cartao).getAllByRole('term').map((dt) => dt.textContent);
       expect(cargos).toEqual(['SPE', 'Gerente Operacional', 'Gerente Pedagógica', 'Líder do NFP', 'Coordenador', 'Relacionamento e Comercial', 'Diretoria', 'Superusuário']);
@@ -617,9 +617,17 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     const obs = await leitura(/^Observação de formação do amarelo: quem faz e quem recebe o alerta do prazo\?$/);
     expect(obs).toHaveTextContent(/gestora pedagógica/);
     expect(obs).toHaveTextContent(/decisão 36/);
-    // Decisão 94: não há mais formulário da observação no Semáforo.
-    expect(obs).toHaveTextContent(/registrada na DFF \(decisão 94\)/);
-    expect(obs).not.toHaveTextContent(/o formulário da observação/);
+    // Plano de 02/12, pergunta 3: a observação nasce no sistema (a decisão 94, de registrá-la na DFF, caiu).
+    expect(obs).toHaveTextContent(/nasce no sistema \(plano, pergunta 3\)/);
+    expect(obs).not.toHaveTextContent(/decisão 94/);
+    expect(obs).toHaveTextContent(/Quem recebe o alerta do prazo da observação de formação\?/);
+  });
+
+  test('V2 p14: a ata de qualquer reunião conclui a reunião com a Secretaria do vermelho fica como leitura, para decidir', async () => {
+    renderizar();
+    const ata = await leitura(/^Reunião com a Secretaria do vermelho: a ata de qualquer reunião com o município a conclui\?$/);
+    expect(ata).toHaveTextContent(/inclusive a de escuta já marcada/);
+    expect(ata).toHaveTextContent(/Uma reunião só pode cumprir as duas tarefas \(escuta e reunião do vermelho\)\?/);
   });
 
   test('decisão 38: dado registrado com atraso; o vermelho na hora nunca fica antes da decisão em vigor', async () => {

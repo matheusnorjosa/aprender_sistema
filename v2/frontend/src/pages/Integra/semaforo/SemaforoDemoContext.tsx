@@ -31,7 +31,7 @@ import {
   type SituacaoMunicipio,
 } from './dados';
 import { PARAMETROS_PADRAO, type Parametros } from './parametros';
-import { lista, periodicidadeDaCor, validarDecisao } from './regras';
+import { lista, periodicidadeDaCor, tarefaAberta, validarDecisao } from './regras';
 import type { Cor, DecisaoComite, Ocorrencia, RelatorioMensal, RespostaPesquisa } from './tipos';
 
 export interface EstadoSemaforoDemo {
@@ -45,6 +45,17 @@ export interface EstadoSemaforoDemo {
   parametros: Parametros;
   /** As alterações dos parâmetros, da mais nova à mais antiga. */
   alteracoes: Alteracao[];
+  /** As devolutivas trimestrais registradas na sessão (D8), da mais antiga à mais nova. */
+  devolutivas: Devolutiva[];
+}
+
+/** Plano, pergunta 15: a devolutiva trimestral que a gestora de referência registra para um coordenador. */
+export interface Devolutiva {
+  id: number;
+  coordenador: number;
+  /** Data (AAAA-MM-DD) do registro: o "hoje" da demonstração. */
+  data: string;
+  texto: string;
 }
 
 /** Uma linha de "Últimas alterações" e da auditoria: "28/11 · SPE · prazo da pesquisa 7 → 10 dias úteis". */
@@ -78,9 +89,25 @@ export type AcaoSemaforoDemo =
   | { tipo: 'ata'; id: number; ata: NovaAta; ata_em: string }
   | { tipo: 'comite'; comite: ReuniaoComite }
   | { tipo: 'decisao'; decisao: DecisaoComite }
+  | { tipo: 'concluir_tarefa'; id: number; evidencia: string; em: string }
+  | { tipo: 'cancelar_tarefa'; id: number; justificativa: string; em: string }
+  | { tipo: 'devolutiva'; devolutiva: Devolutiva }
   | { tipo: 'anotacao'; anotacao: Anotacao }
   | { tipo: 'parametros'; parametros: Parametros; alteracoes: readonly Alteracao[] }
   | { tipo: 'restaurar' };
+
+/**
+ * V2 p14: a reunião com a Secretaria se conclui com a "Ata registrada". A ata de uma reunião no município (a Tela 9 é
+ * onde ela é registrada), feita do dia em que a tarefa nasceu em diante, conclui a que está aberta.
+ */
+function concluirReuniaoComSecretaria(dados: DadosSemaforo, r: Pick<ReuniaoEscuta, 'municipio' | 'data'>, ataEm: string): DadosSemaforo {
+  const tarefas = dados.tarefas.map((t) =>
+    t.municipio === r.municipio && t.chave === 'reuniao_secretaria' && tarefaAberta(t) && r.data >= t.criada_em
+      ? { ...t, concluida_em: ataEm, evidencia: `Ata da reunião de ${r.data.split('-').reverse().join('/')}` }
+      : t,
+  );
+  return { ...dados, tarefas };
+}
 
 export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemaforoDemo): EstadoSemaforoDemo {
   const d = estado.dados;
@@ -114,11 +141,16 @@ export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemafo
         d.data_referencia,
       );
     }
-    case 'reuniao':
-      return { ...estado, dados: { ...d, reunioes: [...d.reunioes, acao.reuniao] } };
+    case 'reuniao': {
+      const { reuniao } = acao;
+      const dados = { ...d, reunioes: [...d.reunioes, reuniao] };
+      return { ...estado, dados: reuniao.ata_em === null ? dados : concluirReuniaoComSecretaria(dados, reuniao, reuniao.ata_em) };
+    }
     case 'ata': {
       const reunioes = d.reunioes.map((r) => (r.id === acao.id ? { ...r, ...acao.ata, ata_em: acao.ata_em } : r));
-      return { ...estado, dados: { ...d, reunioes } };
+      const reuniao = d.reunioes.find((r) => r.id === acao.id);
+      const dados = { ...d, reunioes };
+      return { ...estado, dados: reuniao ? concluirReuniaoComSecretaria(dados, reuniao, acao.ata_em) : dados };
     }
     case 'comite': {
       const outros = d.comites.filter((c) => c.id !== acao.comite.id);
@@ -140,6 +172,18 @@ export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemafo
         },
       };
     }
+    case 'concluir_tarefa': {
+      const tarefas = d.tarefas.map((t) => (t.id === acao.id ? { ...t, concluida_em: acao.em, evidencia: acao.evidencia } : t));
+      return { ...estado, dados: { ...d, tarefas } };
+    }
+    case 'cancelar_tarefa': {
+      // V2 p14, regra 3: a SPE cancela com justificativa. Decisão 57: a tarefa fica guardada, com o motivo.
+      const { justificativa, em } = acao;
+      const tarefas = d.tarefas.map((t) => (t.id === acao.id ? { ...t, encerramento: { motivo: 'cancelada_spe' as const, em, justificativa } } : t));
+      return { ...estado, dados: { ...d, tarefas } };
+    }
+    case 'devolutiva':
+      return { ...estado, devolutivas: [...estado.devolutivas, acao.devolutiva] };
     case 'anotacao':
       return { ...estado, anotacoes: [acao.anotacao, ...estado.anotacoes] };
     case 'parametros': {
@@ -156,7 +200,7 @@ export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemafo
       };
     }
     case 'restaurar':
-      return { ...estado, dados: estado.original, anotacoes: [], parametros: PARAMETROS_PADRAO, alteracoes: [...ALTERACOES_DE_EXEMPLO] };
+      return { ...estado, dados: estado.original, anotacoes: [], parametros: PARAMETROS_PADRAO, alteracoes: [...ALTERACOES_DE_EXEMPLO], devolutivas: [] };
   }
 }
 
@@ -216,6 +260,17 @@ export interface ValorSemaforoDemo {
    * extraordinário quando a SPE o convocou para hoje; senão, do ordinário.
    */
   decidir: (municipio: number, cor: Cor, justificativa: string | null) => Resultado;
+  /** Conclui hoje a tarefa aberta com a evidência (V2 p14). A tarefa concluída não muda a cor (decisão S4 de 02/12). */
+  concluirTarefa: (id: number, evidencia: string) => Resultado;
+  /** V2 p14, regra 3: a SPE cancela hoje a tarefa aberta, com a justificativa; a tarefa fica guardada (decisão 57). */
+  cancelarTarefa: (id: number, justificativa: string) => Resultado;
+  /**
+   * D8: a gestora de referência registra hoje a devolutiva trimestral para um coordenador. Fica no estado da sessão
+   * (`EstadoSemaforoDemo.devolutivas`) até o painel do coordenador lê-la (PR L).
+   */
+  registrarDevolutiva: (coordenador: number, texto: string) => Resultado;
+  /** As devolutivas trimestrais registradas na sessão (D8), para o painel do coordenador (PR L) ler. */
+  devolutivas: Devolutiva[];
   /** O que foi registrado na tela do relatório mensal, do mais novo ao mais antigo. */
   anotacoes: Anotacao[];
   /** `quem`: o perfil que registrou, para a auditoria. */
@@ -264,7 +319,7 @@ interface SemaforoDemoProviderProps {
 export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderProps): JSX.Element {
   const [estado, dispatch] = useReducer(reducerSemaforoDemo, dados, (d) => {
     const original = d ?? gerarDadosSemaforo();
-    return { original, dados: original, anotacoes: [], parametros: PARAMETROS_PADRAO, alteracoes: [...ALTERACOES_DE_EXEMPLO] };
+    return { original, dados: original, anotacoes: [], parametros: PARAMETROS_PADRAO, alteracoes: [...ALTERACOES_DE_EXEMPLO], devolutivas: [] };
   });
   const atual = estado.dados;
   const { parametros } = estado;
@@ -520,6 +575,42 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
     [situacoes, atual.comites, atual.ciclo_atual, hoje],
   );
 
+  const concluirTarefa = useCallback(
+    (id: number, evidencia: string): Resultado => {
+      const tarefa = atual.tarefas.find((t) => t.id === id);
+      if (!tarefa || !tarefaAberta(tarefa)) return { ok: false, erros: ['Esta tarefa não está mais em aberto.'] };
+      const texto = evidencia.trim();
+      if (texto === '') return { ok: false, erros: ['Descreva a evidência: o que foi feito, quando e com quem.'] };
+      dispatch({ tipo: 'concluir_tarefa', id, evidencia: texto, em: hoje });
+      return { ok: true };
+    },
+    [atual.tarefas, hoje],
+  );
+
+  const cancelarTarefa = useCallback(
+    (id: number, justificativa: string): Resultado => {
+      const tarefa = atual.tarefas.find((t) => t.id === id);
+      if (!tarefa || !tarefaAberta(tarefa)) return { ok: false, erros: ['Esta tarefa não está mais em aberto.'] };
+      const texto = justificativa.trim();
+      if (texto === '') return { ok: false, erros: ['Escreva por que a tarefa é cancelada.'] };
+      dispatch({ tipo: 'cancelar_tarefa', id, justificativa: texto, em: hoje });
+      return { ok: true };
+    },
+    [atual.tarefas, hoje],
+  );
+
+  const registrarDevolutiva = useCallback(
+    (coordenador: number, texto: string): Resultado => {
+      const erros: string[] = [];
+      if (!atual.coordenadores.some((c) => c.id === coordenador)) erros.push('Escolha o coordenador.');
+      if (texto.trim() === '') erros.push('Escreva a devolutiva.');
+      if (erros.length > 0) return { ok: false, erros };
+      dispatch({ tipo: 'devolutiva', devolutiva: { id: proximoId(estado.devolutivas), coordenador, data: hoje, texto: texto.trim() } });
+      return { ok: true };
+    },
+    [atual.coordenadores, estado.devolutivas, hoje],
+  );
+
   const anotar = useCallback((texto: string, quem: string) => dispatch({ tipo: 'anotacao', anotacao: { texto, quem } }), []);
   const salvarParametros = useCallback(
     (novos: Parametros, mudancas: readonly Omit<Alteracao, 'data' | 'quem'>[], quem: string) =>
@@ -547,6 +638,10 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       marcarComite,
       convocarExtraordinario,
       decidir,
+      concluirTarefa,
+      cancelarTarefa,
+      registrarDevolutiva,
+      devolutivas: estado.devolutivas,
       anotacoes: estado.anotacoes,
       anotar,
       parametros,
@@ -558,6 +653,7 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
     [
       atual,
       estado.original,
+      estado.devolutivas,
       estado.anotacoes,
       parametros,
       parametrosDaData,
@@ -574,6 +670,9 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       marcarComite,
       convocarExtraordinario,
       decidir,
+      concluirTarefa,
+      cancelarTarefa,
+      registrarDevolutiva,
       anotar,
       restaurar,
     ],

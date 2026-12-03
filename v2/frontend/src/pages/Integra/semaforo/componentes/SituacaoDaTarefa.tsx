@@ -21,10 +21,10 @@ export function SituacaoDaTarefa({ tarefa, hoje }: { tarefa: TarefaResposta; hoj
       </>
     );
   }
-  if (estado === 'cancelada_comite' || estado === 'substituida') {
+  if (estado === 'cancelada_comite' || estado === 'substituida' || estado === 'cancelada_spe') {
     return (
       <>
-        <SeloNeutro>{estado === 'substituida' ? 'substituída' : 'cancelada pelo Comitê'}</SeloNeutro> <Em data={tarefa.encerramento?.em} />
+        <SeloNeutro>{estado === 'substituida' ? 'substituída' : estado === 'cancelada_spe' ? 'cancelada pela SPE' : 'cancelada pelo Comitê'}</SeloNeutro> <Em data={tarefa.encerramento?.em} />
       </>
     );
   }

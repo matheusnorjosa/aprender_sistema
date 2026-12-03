@@ -49,6 +49,7 @@ import {
 } from './regras';
 import { PARAMETROS_PADRAO, type Parametros } from './parametros';
 import type {
+  ChaveTarefa,
   Ciclo,
   CicloPublicado,
   Cor,
@@ -204,6 +205,19 @@ export const HISTORIAS_SEMAFORO = {
   alterada_pelo_comite: { nome: 'Maringá', uf: 'PR' },
   /** NPS em vermelho em 2026.5 sem nenhuma ocorrência: a pesquisa e as ocorrências divergem (decisão 49). */
   divergente: { nome: 'Mucambo', uf: 'CE' },
+  /**
+   * Amarelo desde 2026.5, na carteira da gestora de Horizonte (Tela 3): o contato com o articulador (10 dias úteis, até
+   * 20/11) ficou por fazer, e uma ocorrência leve registrada no domingo (06/12, 2h) está sem resposta, 31 h de 48 h às
+   * 9h de hoje. A ocorrência não muda a cor: o município já está amarelo.
+   */
+  ocorrencia_a_tratar: { nome: 'Candeias', uf: 'BA' },
+  /**
+   * Amarelos desde 2026.5, na mesma carteira (Tela 3): a reunião de escuta trimestral depois do amarelo ainda não foi
+   * marcada. A última foi a semestral de setembro (21/09 e 28/09), e a próxima vence em 21/12 e 28/12, no prazo: as 2
+   * "Reuniões de escuta a agendar" do desenho.
+   */
+  escuta_a_agendar: { nome: 'Alto Santo', uf: 'CE' },
+  escuta_no_fim_do_ciclo: { nome: 'Aracati', uf: 'CE' },
 } as const satisfies Record<string, { nome: string; uf: UFCode }>;
 
 // ---------------------------------------------------------------- ciclos
@@ -806,6 +820,16 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
     }
   }
 
+  // A ocorrência de Candeias, ainda sem resposta. Entra depois das outras para não mudar o id de nenhuma.
+  registrarOcorrencia({
+    municipio: municipios.find((m) => `${m.nome}-${m.uf}` === chave(H.ocorrencia_a_tratar))!.id,
+    data: '2026-12-06',
+    registrada_em: '2026-12-06T02:00:00-03:00',
+    respondida_em: null,
+    origem: 'fluxo_unico',
+    tipo: 'leve',
+  });
+
   // Rodada 3: o projeto que entrou no ICA depois (Itaquiraí-MS) não tem coleta nem cor antes do ciclo em que
   // começou. As coletas são sorteadas antes e tiradas aqui, para não mudar o resto dos dados da semente.
   // Ciclo vazio = desde sempre (o projeto que está fora do ICA ou que já estava no retrato mais antigo).
@@ -842,10 +866,10 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
     const historico: CicloPublicado[] = [];
     const doMunicipio: DecisaoComite[] = [];
 
-    /** O que venceu antes da data foi feito na véspera do prazo (ou no dia em que nasceu). */
-    const concluirAte = (data: string) => {
+    /** O que venceu antes da data foi feito na véspera do prazo (ou no dia em que nasceu), menos a tarefa `menos`. */
+    const concluirAte = (data: string, menos: ChaveTarefa | null = null) => {
       tarefas = tarefas.map((t) => {
-        if (t.municipio !== m.id || !tarefaAberta(t) || t.prazo_em >= data) return t;
+        if (t.municipio !== m.id || !tarefaAberta(t) || t.prazo_em >= data || t.chave === menos) return t;
         const vespera = somarDias(t.prazo_em, -1);
         return { ...t, concluida_em: vespera < t.criada_em ? t.criada_em : vespera };
       });
@@ -968,8 +992,16 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
       reunioes.push(agendada);
       daHistoria.add(agendada);
     }
-    concluirAte(DATA_REFERENCIA_SEMAFORO);
+    // Candeias deixou o contato com o articulador por fazer: a tarefa vencida da demonstração.
+    concluirAte(DATA_REFERENCIA_SEMAFORO, ehDaHistoria(m, H.ocorrencia_a_tratar) ? 'contato_articulador' : null);
   }
+
+  // A trimestral depois do amarelo de Alto Santo e de Aracati não foi marcada. Sai no fim, para não mudar o id nem o
+  // sorteio de nada.
+  const semTrimestral = new Set(
+    municipios.filter((m) => ehDaHistoria(m, H.escuta_a_agendar) || ehDaHistoria(m, H.escuta_no_fim_do_ciclo)).map((m) => m.id),
+  );
+  tirar(reunioes, (r) => semTrimestral.has(r.municipio) && r.data >= PUBLICACAO['2026.5']!);
 
   // Rodada 4: uma reunião de escuta por vez. A semestral de março e de setembro é sorteada antes das cores; quando
   // duas caem a menos de 30 dias uma da outra, fica a da história, depois a trimestral (a que a cor pediu), depois a

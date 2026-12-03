@@ -5,7 +5,7 @@
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
-import { SemaforoDemoProvider, useSemaforoDemo } from '../SemaforoDemoContext';
+import { reducerSemaforoDemo, SemaforoDemoProvider, useSemaforoDemo } from '../SemaforoDemoContext';
 import { HISTORIAS_SEMAFORO, doSistema, gerarDadosSemaforo } from '../dados';
 import { estadoDaTarefa, tarefaAberta } from '../regras';
 
@@ -562,6 +562,68 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
     });
     expect(r.ok).toBe(true);
     expect(result.current.dados.tarefas.filter((t) => t.municipio === id)).toEqual(antes);
+  });
+
+  it('V2 p14: concluir guarda a evidência; a SPE cancela a tarefa aberta só com justificativa, e a tarefa fica guardada', () => {
+    const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
+    const [primeira, segunda] = result.current.dados.tarefas.filter(tarefaAberta);
+    let r: ReturnType<Valor['concluirTarefa']> = { ok: true };
+    act(() => {
+      r = result.current.concluirTarefa(primeira!.id, '  Ata da reunião de 07/12.  ');
+    });
+    expect(r.ok).toBe(true);
+    expect(result.current.dados.tarefas.find((t) => t.id === primeira!.id)).toMatchObject({ concluida_em: REF, evidencia: 'Ata da reunião de 07/12.' });
+
+    act(() => {
+      r = result.current.cancelarTarefa(segunda!.id, '   ');
+    });
+    expect(r).toEqual({ ok: false, erros: ['Escreva por que a tarefa é cancelada.'] });
+    act(() => {
+      r = result.current.cancelarTarefa(segunda!.id, ' O município trocou de gestora. ');
+    });
+    expect(r.ok).toBe(true);
+    const cancelada = result.current.dados.tarefas.find((t) => t.id === segunda!.id)!;
+    expect(cancelada).toMatchObject({ concluida_em: null, encerramento: { motivo: 'cancelada_spe', em: REF, justificativa: 'O município trocou de gestora.' } });
+    expect(estadoDaTarefa(cancelada, REF)).toBe('cancelada_spe');
+    act(() => {
+      r = result.current.cancelarTarefa(segunda!.id, 'De novo.');
+    });
+    expect(r).toEqual({ ok: false, erros: ['Esta tarefa não está mais em aberto.'] });
+  });
+
+  it('V2 p14: a ata da reunião no município conclui a reunião com a Secretaria aberta, com a ata como evidência', () => {
+    const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
+    const horizonte = idDe(HISTORIAS_SEMAFORO.vermelho_prazo_hoje);
+    const daSecretaria = () => result.current.dados.tarefas.find((t) => t.municipio === horizonte && t.chave === 'reuniao_secretaria')!;
+    expect(tarefaAberta(daSecretaria())).toBe(true);
+    // A reunião de antes da tarefa não a conclui.
+    act(() => {
+      result.current.registrarReuniao({ municipio: horizonte, data: '2026-11-20', periodicidade: 'trimestral', cronograma_confirmado: true, encaminhamentos: 'Antes do vermelho.' });
+    });
+    expect(tarefaAberta(daSecretaria())).toBe(true);
+    // A de 04/12, marcada, com a ata registrada hoje: conclui.
+    const marcada = result.current.dados.reunioes.find((r) => r.municipio === horizonte && r.ata_em === null && r.data <= REF)!;
+    expect(marcada.data).toBe('2026-12-04');
+    act(() => {
+      result.current.registrarAta(marcada.id, { cronograma_confirmado: true, encaminhamentos: 'Plano de ação combinado com a Secretaria.' });
+    });
+    expect(daSecretaria()).toMatchObject({ concluida_em: REF, evidencia: 'Ata da reunião de 04/12/2026' });
+    // As outras tarefas do município seguem abertas.
+    expect(result.current.dados.tarefas.some((t) => t.municipio === horizonte && t.chave === 'plano_acao' && tarefaAberta(t))).toBe(true);
+  });
+
+  it('D8: a devolutiva trimestral fica no estado da sessão até o painel do coordenador lê-la (PR L); restaurar limpa', () => {
+    const inicio = { original, dados: original, anotacoes: [], devolutivas: [] };
+    const devolutiva = { id: 1, coordenador: original.coordenadores[0]!.id, data: REF, texto: 'Formações no prazo.' };
+    const depois = reducerSemaforoDemo(inicio, { tipo: 'devolutiva', devolutiva });
+    expect(depois.devolutivas).toEqual([devolutiva]);
+    // O valor do contexto também a traz, para o painel do coordenador (PR L) ler.
+    const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
+    act(() => {
+      result.current.registrarDevolutiva(devolutiva.coordenador, ' Formações no prazo. ');
+    });
+    expect(result.current.devolutivas).toEqual([devolutiva]);
+    expect(reducerSemaforoDemo(depois, { tipo: 'restaurar' }).devolutivas).toEqual([]);
   });
 
   it('restaurar volta ao original; recarregar a página (provider novo) também', () => {

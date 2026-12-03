@@ -212,6 +212,8 @@ export const TELAS_DO_DESENHO = {
     pergunta: 'o que eu preciso fazer, e em qual município, primeiro?',
     pagina: 4,
   },
+  // X-01: sem desenho no PDF, montada só com as peças dele (marcada assim, como "Para validar" promete).
+  tarefas: { titulo: 'Tarefas', linhaDeCima: 'Sem desenho no PDF · montada com as peças do desenho' },
   indicadores: {
     titulo: 'Indicadores para a SPE',
     linhaDeCima: 'Tela 4 · SPE',
@@ -260,7 +262,6 @@ export const TELAS_DO_DESENHO = {
 
 /** As telas da seção 2.1 que ainda não existem no protótipo (o marco vem do plano aprovado, seção 6 da especificação). */
 export const TELAS_POR_VIR = {
-  tarefas: { titulo: 'Tarefas', marco: 2 },
   pedagogica: {
     titulo: 'Painel da gestora pedagógica',
     linhaDeCima: 'Tela 6 · Gestora pedagógica',
@@ -297,12 +298,15 @@ export interface PerfilDaDemonstracao {
   perfil: Perfil;
   escolher: (chave: ChavePerfil) => void;
   gestoraDaDemo: string | null;
+  /** Grava a gestora escolhida no painel dela ou na tela Tarefas (`useGestoraDaDemo`), para o menu e a Ficha não a trocarem. */
+  escolherGestora: (id: string) => void;
 }
 
 export const PerfilContext = createContext<PerfilDaDemonstracao>({
   perfil: PERFIS[0]!,
   escolher: () => undefined,
   gestoraDaDemo: null,
+  escolherGestora: () => undefined,
 });
 
 export function usePerfil(): PerfilDaDemonstracao {

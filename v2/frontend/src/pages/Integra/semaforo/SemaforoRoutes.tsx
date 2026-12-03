@@ -14,6 +14,7 @@ import { Navigate, Outlet, Route, Routes, useLocation, useNavigationType } from 
 import { ConfigProvider } from 'antd';
 
 import ThemeContext from '../../../contexts/ThemeContext';
+import { QUEM_VE } from '../quemVe';
 import { TEMA_DO_SEMAFORO, VARIAVEIS_SEMAFORO } from '../visual';
 import Administracao from './Administracao';
 import Comite from './Comite';
@@ -34,11 +35,12 @@ import {
   TELAS_POR_VIR,
   type ChavePerfil,
 } from './navegacao';
-import PainelGestora from './PainelGestora';
+import PainelGestora, { ComoLerGestora, DemonstracaoDaGestora } from './PainelGestora';
 import PesquisaArticulador from './PesquisaArticulador';
 import PlanoDeAcao from './PlanoDeAcao';
 import RelatorioMensal from './RelatorioMensal';
 import { SemaforoDemoProvider } from './SemaforoDemoContext';
+import Tarefas from './Tarefas';
 import VisaoDaRede, { ComoLerARede } from './VisaoDaRede';
 
 /** A faixa da demonstração (com o "Ver como") acima de tudo, fora da barra verde (G9). */
@@ -77,11 +79,11 @@ export default function SemaforoRoutes({ dados }: SemaforoRoutesProps): JSX.Elem
   useEffect(() => {
     if (gestoraPedida && chave === 'gestora_referencia' && caminhoDe(pathname) === 'gestora') setGestoraDaDemo(gestoraPedida);
   }, [gestoraPedida, chave, pathname]);
-  const perfil = useMemo(() => ({ perfil: perfilPorChave(chave), escolher: setChave, gestoraDaDemo }), [chave, gestoraDaDemo]);
+  const perfil = useMemo(() => ({ perfil: perfilPorChave(chave), escolher: setChave, gestoraDaDemo, escolherGestora: setGestoraDaDemo }), [chave, gestoraDaDemo]);
   // A paleta do desenho só no tema claro, como o desenho do DFF na Integra (`IntegraLayout`). Hoje o sistema força o
   // tema claro (`ThemeContext`); no escuro, o Semáforo ainda não foi conferido.
   const escuro = useContext(ThemeContext)?.isDark ?? false;
-  const { comite, ficha, planoAcao, gestora, indicadores, rede, municipios, coordenador, ocorrencia, escuta, pesquisa } = TELAS_DO_DESENHO;
+  const { comite, ficha, planoAcao, gestora, tarefas, indicadores, rede, municipios, coordenador, ocorrencia, escuta, pesquisa } = TELAS_DO_DESENHO;
   return (
     <SemaforoDemoProvider {...(dados && { dados })}>
       <ConfigProvider theme={escuro ? {} : TEMA_DO_SEMAFORO}>
@@ -91,7 +93,14 @@ export default function SemaforoRoutes({ dados }: SemaforoRoutesProps): JSX.Elem
               <Route index element={<MapaPlataforma />} />
               <Route path="comite" element={<TelaDoDesenho tela={comite}><Comite /></TelaDoDesenho>} />
               <Route path="municipio/:id" element={<TelaDoDesenho tela={ficha} comoLer={<ForaDoPainelDaFicha />}><FichaMunicipio /></TelaDoDesenho>} />
-              <Route path="gestora" element={<TelaDoDesenho tela={gestora}><PainelGestora /></TelaDoDesenho>} />
+              <Route
+                path="gestora"
+                element={<TelaDoDesenho tela={gestora} comoLer={<ComoLerGestora />} demonstracao={<DemonstracaoDaGestora />}><PainelGestora /></TelaDoDesenho>}
+              />
+              <Route
+                path="tarefas"
+                element={<TelaDoDesenho tela={tarefas} demonstracao={<p className="m-0">{QUEM_VE.tarefas.aviso}</p>}><Tarefas /></TelaDoDesenho>}
+              />
               <Route path="indicadores" element={<TelaDoDesenho tela={indicadores}><IndicadoresLider /></TelaDoDesenho>} />
               {/* O relatório mensal, a ocorrência e a reunião de escuta ainda são a mesma tela (Telas 7, 8 e 9). */}
               <Route path="coordenador" element={<TelaDoDesenho tela={coordenador}><RelatorioMensal /></TelaDoDesenho>} />
@@ -109,7 +118,6 @@ export default function SemaforoRoutes({ dados }: SemaforoRoutesProps): JSX.Elem
               />
               <Route path="rede" element={<TelaDoDesenho tela={rede} comoLer={<ComoLerARede />}><VisaoDaRede /></TelaDoDesenho>} />
               <Route path="municipios" element={<TelaDoDesenho tela={municipios}><VisaoDaRede somenteLista /></TelaDoDesenho>} />
-              <Route path="tarefas" element={<TelaPorVir tela={TELAS_POR_VIR.tarefas} />} />
               <Route path="pedagogica" element={<TelaPorVir tela={TELAS_POR_VIR.pedagogica} />} />
               <Route path="pedagogica/relatorios" element={<TelaPorVir tela={TELAS_POR_VIR.relatorios} />} />
               <Route path="coordenador/resultados" element={<TelaPorVir tela={TELAS_POR_VIR.resultados} />} />

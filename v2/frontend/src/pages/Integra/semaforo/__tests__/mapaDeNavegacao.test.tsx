@@ -135,7 +135,8 @@ const MENUS: readonly (readonly [string, string, string, Menu])[] = [
 function conferirMenu(menu: Menu, ativo: string, atual: 'page' | 'true' = 'page'): void {
   const nav = screen.getByRole('navigation', { name: 'Telas do Semáforo' });
   const links = within(nav).getAllByRole('link');
-  expect(links.map((l) => [l.textContent, l.getAttribute('href')])).toEqual(menu.map(([t, r]) => [t, `${R}/${r}`]));
+  // Na demonstração, "Meu painel" e "Tarefas" da gestora levam a gestora escolhida (`?gestora=`; PainelGestora.test).
+  expect(links.map((l) => [l.textContent, l.getAttribute('href')?.split('?')[0]])).toEqual(menu.map(([t, r]) => [t, `${R}/${r}`]));
   for (const l of links) {
     if (l.textContent === ativo) expect(l, ativo).toHaveAttribute('aria-current', atual);
     else expect(l, l.textContent ?? '').not.toHaveAttribute('aria-current');

@@ -55,6 +55,7 @@ export type ChaveTela =
   | 'comite'
   | 'municipio'
   | 'gestora'
+  | 'tarefas'
   | 'pesquisa'
   | 'lider'
   | 'relatorio-mensal'
@@ -123,7 +124,7 @@ export const PERGUNTAS_EM_ABERTO: readonly { id: IdPergunta; rotulo: string; per
     rotulo: 'P14',
     pergunta: 'Quem faz a observação de formação do amarelo, e quem recebe o alerta do prazo dela?',
     porque:
-      'O PDF do Semáforo põe a observação entre as tarefas do amarelo, com a gestora de referência e os coordenadores (seção 5), e na coleta 6 diz que quem registra é a gestora pedagógica. A decisão 94 só diz que a observação fica na DFF. É o mesmo ponto do cartão "Observação de formação do amarelo", acima.',
+      'O PDF do Semáforo põe a observação entre as tarefas do amarelo, com a gestora de referência e os coordenadores (seção 5), e na coleta 6 diz que quem registra é a gestora pedagógica. Pelo plano de 02/12 (pergunta 3), a observação nasce no sistema. É o mesmo ponto do cartão "Observação de formação do amarelo", acima.',
   },
 ];
 
@@ -456,16 +457,45 @@ const LINHAS: Record<ChaveTela, Linha> = {
     complemento:
       'O momento reservado só é lido pela gestora de referência principal do município, pela Líder do NFP e pela SPE (decisões 62 e 78).',
   },
+  // Tela 3 refeita no desenho (PR H): o V2 10.4 ("Público: cada gestora") e a linha "Tarefas de resposta" da matriz do
+  // V2 (p. 4). Quem só vê as tarefas vê pela tela Tarefas ou pela Ficha, não por este painel.
   gestora: {
     modulo: 'Semáforo',
-    titulo: 'Painel da gestora',
+    titulo: 'Painel da gestora de referência',
     quem: quem({
-      spe: { faz: 've' },
-      pedagogica: { faz: 'registra', nota: 'tarefas de cada cor na própria carteira' },
-      lider: { faz: 've' },
-      coordenador: COORDENADOR_FORA,
+      spe: { faz: 've', nota: 'as tarefas de todas as carteiras, na tela Tarefas; só ela cancela, com justificativa', foraDaTela: true },
+      operacional: { faz: 've', nota: 'as tarefas de todas as carteiras, na tela Tarefas (o mesmo perfil da SPE)', foraDaTela: true },
+      pedagogica: {
+        faz: 'registra',
+        nota: 'a gestora de referência registra as tarefas da própria carteira; a gestora pedagógica registra as do vermelho na tela Tarefas (decisão 36), só nos municípios dos projetos e coordenadores sob a gestão dela, e consulta os outros (V2 p4)',
+      },
+      lider: { faz: 've', nota: 'as tarefas de cada município, na Ficha', foraDaTela: true },
+      coordenador: { faz: 'nada', nota: 'as tarefas dele (a matriz diz "E (suas)") ficam em outra tela, a decidir', decisao: 21 },
+      diretoria: DIRETORIA_FORA,
       superusuario: SUPER_VE,
     }),
+    complemento:
+      'Cada gestora de referência vê o painel da própria carteira (cerca de 15 municípios). A SPE e a Gerente Operacional veem as tarefas de todas as carteiras na tela Tarefas; a Líder do NFP, na Ficha do município.',
+  },
+  // Tarefas (X-01, sem desenho no PDF): a tabela da Tela 3 para os municípios do perfil. Matriz do V2 (p. 4, "Tarefas de
+  // resposta") e coluna "Quem age" do V2 p14.
+  tarefas: {
+    modulo: 'Semáforo',
+    titulo: 'Tarefas',
+    quem: quem({
+      spe: { faz: 'aplica', nota: 'vê as tarefas de todas as carteiras e cancela com justificativa (V2 p14, regra 3)' },
+      operacional: { faz: 've', nota: 'vê as tarefas de todas as carteiras; cancelar é só da SPE (V2 p14, regra 3)' },
+      pedagogica: {
+        faz: 'registra',
+        nota: 'a gestora de referência registra as tarefas da própria carteira; a gestora pedagógica, as do vermelho (decisão 36) e a observação de formação (V2 p14), só nos municípios dos projetos e coordenadores sob a gestão dela, e consulta os outros (V2 p4; a demonstração não faz esse recorte)',
+      },
+      lider: { faz: 've', nota: 'as tarefas de cada município, na Ficha', foraDaTela: true },
+      coordenador: COORDENADOR_FORA,
+      diretoria: DIRETORIA_FORA,
+      superusuario: SUPER_VE,
+    }),
+    complemento:
+      'Cada gestora de referência vê só a própria carteira; a SPE e a Gerente Operacional, todas. Cancelar é só da SPE (V2 p14, regra 3): na demonstração, o perfil "SPE e gestora operacional" mostra o Cancelar das duas.',
   },
   pesquisa: {
     modulo: 'Semáforo',

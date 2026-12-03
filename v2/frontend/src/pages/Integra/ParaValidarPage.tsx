@@ -237,7 +237,7 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'Sete telas estão nos menus ou nos links e não têm desenho: Tarefas, Municípios, Minhas ocorrências, Relatórios mensais, Resultados dos meus municípios, Plano de ação e Ler devolutiva.',
         prototipo:
-          'Cada uma fica marcada como "sem desenho no PDF" e vai ser montada só com as peças do desenho (as mesmas tabelas, pílulas e filtros). Municípios já chegou: é o modo Lista da Tela 5, com a mesma tabela. O Plano de ação já mostra o prazo e a situação do plano; o cadastro das ações entra no Marco 2. As outras, por enquanto, têm o endereço e dizem em que marco entram. Em "Resultados dos meus municípios", vale o mesmo limite da Tela 7: com menos de 3 respostas, nada aparece, para ninguém adivinhar quem respondeu.',
+          'Cada uma fica marcada como "sem desenho no PDF" e vai ser montada só com as peças do desenho (as mesmas tabelas, pílulas e filtros). Tarefas já chegou, com a marca "Sem desenho no PDF" no topo: é a tabela da Tela 3 com os municípios do perfil (a gestora de referência vê só a carteira dela, e os filtros só oferecem o que há nela; a SPE e a gestora pedagógica, todos), os filtros no topo e a ação de cada perfil (as gestoras registram; a SPE cancela com justificativa). Na versão real, a gestora pedagógica registra só nos municípios dos projetos e coordenadores sob a gestão dela e consulta os outros (V2 p. 4); a demonstração não faz esse recorte. A observação de formação, até a Tela 6 chegar (Marco 4), se conclui no diálogo, com a evidência "observação registrada" (V2 p14). Municípios já chegou: é o modo Lista da Tela 5, com a mesma tabela. O Plano de ação já mostra o prazo e a situação do plano; o cadastro das ações entra no Marco 2, e o "Registrar" do plano de ação leva a ele: a tarefa se conclui ali quando o cadastro chegar. As outras, por enquanto, têm o endereço e dizem em que marco entram. Em "Resultados dos meus municípios", vale o mesmo limite da Tela 7: com menos de 3 respostas, nada aparece, para ninguém adivinhar quem respondeu.',
         paraDecidir: 'Validar cada uma quando chegar, sem um desenho para comparar.',
       },
       {
@@ -379,7 +379,7 @@ const TEMAS: Tema[] = [
         origem: 'Sugestão do PDF do Semáforo (seção 2)',
         oQueDiz: 'A pesquisa do articulador é bimestral, e a resposta vale se chegar em até 10 dias depois do envio.',
         prototipo:
-          'O prazo é de 10 dias úteis depois do envio do link. A tela da pesquisa e o painel da gestora mostram a data do envio e o prazo (ver o ponto abaixo).',
+          'O prazo é de 10 dias úteis depois do envio do link. A tela da pesquisa mostra a data do envio e o prazo; o painel da gestora mostra o dia do prazo em Pendências ("dia 4 de 10") e as duas datas no botão "Enviar pesquisa do ciclo" (ver o ponto abaixo).',
         paraDecidir: 'Confirmar os 10 dias a partir do envio.',
         decidido: { numero: 76, resposta: 'O articulador responde a pesquisa em até 10 dias úteis.' },
       },
@@ -559,7 +559,7 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'O PDF diz quem age em cada cor, e não em cada tarefa. No vermelho, o "contato em 48 h" não diz com quem.',
         prototipo:
-          'As tarefas do vermelho ficam com as duas gestoras juntas, a de referência e a pedagógica. A primeira tarefa do vermelho se chama "Contato com o articulador municipal", em 2 dias úteis. A pesquisa a cada 2 meses e o acompanhamento a cada 15 dias aparecem só como texto. A reunião de escuta tem situação: o painel da gestora mostra a que está a agendar pela janela de 6 ou 3 meses, e a Líder mede quem está em dia.',
+          'As tarefas do vermelho ficam com as duas gestoras juntas, a de referência e a pedagógica. Por enquanto, a primeira tarefa do vermelho ainda se chama "Contato com o articulador municipal", em 2 dias úteis, e as outras contam em dias úteis ("Reunião com a Secretaria (5 dias úteis)"). Com o motor novo (PR F), ela passa a ser "Contato com a Secretaria (48 h)", em horas corridas, e a reunião, o plano e a devolutiva contam 5, 15 e 30 dias corridos (V2 p14, regra 1): a tabela de tarefas já mostra a hora do prazo ("hoje 17h") e põe primeiro, entre as que vencem hoje, as que têm hora. A pesquisa a cada 2 meses e o acompanhamento a cada 15 dias aparecem só como texto. A reunião de escuta tem situação: o painel da gestora mostra a próxima a agendar como tarefa, quando vence até o fim do ciclo (6 meses no verde, 3 no amarelo e no vermelho), e a Líder mede quem está em dia.',
         paraDecidir: 'Quem faz cada tarefa? O contato em 48 h é com quem?',
         decidido: {
           numero: 36,
@@ -669,7 +669,7 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'O painel da gestora de referência mostra as pendências da carteira: pesquisas sem resposta, reuniões a agendar e atas a registrar.',
         prototipo:
-          'O painel mostra as pesquisas sem resposta no ciclo atual (por projeto), as reuniões de escuta a agendar e as já marcadas, e as atas a registrar e atrasadas, a atrasada primeiro (a ata vai até 5 dias úteis depois da reunião).',
+          'Em Pendências, o painel mostra quantos municípios da carteira estão sem resposta à pesquisa (com o dia do prazo, "dia 4 de 10"), quantas reuniões de escuta estão a agendar e quantas atas estão a registrar, dizendo quantas já atrasaram (a ata vai até 5 dias úteis depois da reunião). Cada item abre a lista de Tarefas filtrada; as atas abrem o registro da reunião, no município da atrasada.',
         paraDecidir: 'A reunião de escuta é marcada antes e a ata registrada depois (com o prazo de 5 dias úteis)?',
         decidido: {
           numero: 48,
@@ -833,8 +833,17 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'O PDF põe a observação de uma formação entre as tarefas do amarelo, em que agem a gestora de referência e os coordenadores (seção 5). Na coleta 6, quem registra a observação é a gestora pedagógica. A decisão 36 respondeu só pelas tarefas do vermelho.',
         prototipo:
-          'O amarelo fica com a gestora de referência e os coordenadores, e o alerta de prazo da observação vai para eles e para a SPE. A observação em si é registrada na DFF (decisão 94), e o Semáforo lê de lá.',
-        paraDecidir: 'Quem faz a observação de formação do amarelo, e quem recebe o alerta do prazo dela?',
+          'A observação de formação nasce no sistema (plano, pergunta 3) e é da gestora pedagógica (V2 p14): sai das tarefas da gestora de referência (Tela 3 e Tarefas), e o "Registrar" fica com a gestora pedagógica na tela Tarefas. Até a Tela 6 chegar (Marco 4), ela a conclui num diálogo, com a evidência. Quem recebe o alerta do prazo ainda não foi decidido.',
+        paraDecidir: 'Quem recebe o alerta do prazo da observação de formação?',
+      },
+      {
+        titulo: 'Reunião com a Secretaria do vermelho: a ata de qualquer reunião com o município a conclui?',
+        origem: 'Leitura do protótipo: V2 p14 (a reunião com a Secretaria e a reunião de escuta são tarefas separadas)',
+        oQueDiz:
+          'O V2 (p. 14) põe a "Reunião com a Secretaria (5 dias)" do vermelho e a "Reunião de escuta trimestral" como tarefas separadas, e nenhuma decisão diz se uma reunião só cumpre as duas.',
+        prototipo:
+          'A ata de qualquer reunião com o município, inclusive a de escuta já marcada, feita do dia em que a tarefa nasceu em diante, conclui a reunião com a Secretaria do vermelho. Exigir uma reunião marcada depois do vermelho pede guardar o dia em que ela foi marcada, o que fica para o motor (PR F) ou para a Tela 9 (PR J).',
+        paraDecidir: 'Uma reunião só pode cumprir as duas tarefas (escuta e reunião do vermelho)?',
       },
       {
         titulo: 'Dado registrado com atraso: as tarefas contam do dia do dado ou do dia do registro?',

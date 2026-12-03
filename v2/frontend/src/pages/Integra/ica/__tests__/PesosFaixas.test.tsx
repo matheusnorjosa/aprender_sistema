@@ -46,6 +46,10 @@ describe('Pesos e faixas', { timeout: 20000 }, () => {
     expect(screen.queryByRole('button', { name: /configuração original/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: /Comparação com a configuração original/i })).not.toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/v5|Estados|estrato/i);
+    // No protótipo os semestres passados foram refeitos com a revisada: "guardam a versão que usaram" só vale na real.
+    expect(screen.getByText(/Na versão real, os semestres já calculados guardam a versão que usaram/)).toHaveTextContent(
+      /no protótipo, 2025\.2 e 2026\.1 foram refeitos com a revisada \(ver Histórico\)/,
+    );
   });
 
   test('soma diferente de 100% não salva e o resultado espera o ajuste', async () => {

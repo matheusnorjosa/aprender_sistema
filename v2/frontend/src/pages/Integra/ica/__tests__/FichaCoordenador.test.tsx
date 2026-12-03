@@ -97,10 +97,12 @@ describe('Ficha do coordenador', { timeout: 20000 }, () => {
       // do Rogério, baixada para 0,2 (perfil 110 em dados/gerador.ts). Eram 190 e 191.
       // Decisão 59 (frente = cada ano de cada coleção): eram 188, 189 e 169.
       // 03/12/2026: sem a v5, 2025.2 e 2026.1 foram refeitos com os pesos revisados (eram 186 e 187 com a v5).
-      expect.stringMatching(/2025\.2.*191 · Sobrecarga.*revisada/),
-      expect.stringMatching(/2026\.1.*191 · Sobrecarga.*revisada/),
+      expect.stringMatching(/2025\.2.*191 · Sobrecarga.*revisada.*calculado em 15\/12\/2025, refeito no protótipo/),
+      expect.stringMatching(/2026\.1.*191 · Sobrecarga.*revisada.*refeito no protótipo/),
       expect.stringMatching(/2026\.2.*167 · Sobrecarga.*revisada/),
     ]);
+    // A versão revisada é de nov/2026: só o 2026.2 foi calculado com ela de verdade.
+    expect(linhas.at(-1)?.textContent).not.toMatch(/refeito/);
   });
 
   test('depois de mudar os pesos na sessão, 2026.2 continua o retrato publicado e a sessão ganha a linha "Agora"', async () => {

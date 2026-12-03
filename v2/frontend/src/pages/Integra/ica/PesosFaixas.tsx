@@ -131,8 +131,9 @@ export default function PesosFaixas(): JSX.Element {
       </Title>
       <p className="mb-4">
         Os pesos dizem quanto cada componente conta no ICA e somam 100%. Pelo PDF, só a SPE muda os pesos; no protótipo,
-        quem tem acesso pode testar. Cada mudança cria uma versão nova, com data, autor e justificativa, e os semestres já
-        calculados guardam a versão que usaram.
+        quem tem acesso pode testar. Cada mudança cria uma versão nova, com data, autor e justificativa. Na versão real, os
+        semestres já calculados guardam a versão que usaram; no protótipo, 2025.2 e 2026.1 foram refeitos com a revisada
+        (ver Histórico).
       </p>
 
       <section aria-labelledby="ica-pesos-vigente" className="mb-6 rounded border border-[#d9d9d9] bg-white p-3">

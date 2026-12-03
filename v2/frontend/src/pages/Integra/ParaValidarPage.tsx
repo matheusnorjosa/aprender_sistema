@@ -1451,7 +1451,7 @@ export default function ParaValidarPage(): JSX.Element {
       </Title>
       <p>
         Pauta da reunião de validação de 07/12/2026. Aqui estão os itens marcados como <strong>sugestão</strong> nos
-        documentos de requisitos do ICA e do Semáforo (não estavam na proposta v5), os pontos que ficaram em aberto
+        documentos de requisitos do ICA e do Semáforo (não estavam na primeira proposta), os pontos que ficaram em aberto
         na reunião de 23/11 e os lugares em que os documentos não fecham a conta ou se contradizem. Para cada um, o
         que o protótipo fez por enquanto e o que falta decidir. Os cartões com o selo{' '}
         <strong>Decidido</strong> trazem a resposta do dono de 25/11 ou de 26/11 e o que o protótipo já faz com ela.

@@ -2,8 +2,9 @@
  * ICA — Histórico semestral (PDF do ICA, seção 5): evolução semestral do ICA por coordenador e da
  * dispersão da equipe, e o registro dos remanejamentos aplicados.
  *
- * Cada semestre foi calculado com a versão de pesos que valia nele (os resultados antigos ficam
- * preservados). Se a sessão mudou a carteira ou os pesos, entra a coluna "Agora (nesta demonstração)".
+ * Na versão real, cada semestre é calculado com a versão de pesos que vale nele e fica guardado como foi
+ * publicado. No protótipo, 2025.2 e 2026.1 foram refeitos com os pesos revisados (nov/2026), e a tela diz
+ * isso (`refeitoNoPrototipo`). Se a sessão mudou a carteira ou os pesos, entra a coluna "Agora (nesta demonstração)".
  * DADOS SIMULADOS: `useIntegraDemo`.
  */
 import { useMemo, type JSX } from 'react';
@@ -33,6 +34,8 @@ interface Retrato {
   /** Data do cálculo, já formatada. */
   quando: string;
   versao: VersaoPesos;
+  /** Semestre passado recalculado no protótipo com pesos que ainda não existiam na época. */
+  refeito: boolean;
   resultado: ResultadoEquipe;
 }
 
@@ -58,9 +61,10 @@ export default function Historico(): JSX.Element {
       rotulo: h.semestre,
       quando: formatarDia(h.calculado_em),
       versao: h.versao,
+      refeito: h.refeitoNoPrototipo,
       resultado: h.resultado,
     }));
-    if (mudouNaSessao) lista.push({ chave: 'agora', rotulo: AGORA, quando: 'nesta sessão', versao: versaoVigente, resultado });
+    if (mudouNaSessao) lista.push({ chave: 'agora', rotulo: AGORA, quando: 'nesta sessão', versao: versaoVigente, refeito: false, resultado });
     return lista;
   }, [historico, mudouNaSessao, versaoVigente, resultado]);
 
@@ -105,7 +109,12 @@ export default function Historico(): JSX.Element {
 
   const colunasDispersao: ColunaResponsiva<Retrato>[] = [
     { title: 'Semestre', key: 'semestre', render: (_v, rt) => <strong>{rt.rotulo}</strong> },
-    { title: 'Pesos usados', key: 'versao', responsive: VISIVEL_A_PARTIR.md, render: (_v, rt) => rt.versao.nome },
+    {
+      title: 'Pesos usados',
+      key: 'versao',
+      responsive: VISIVEL_A_PARTIR.md,
+      render: (_v, rt) => (rt.refeito ? `${rt.versao.nome} (refeito no protótipo)` : rt.versao.nome),
+    },
     { title: 'Calculado em', key: 'quando', responsive: VISIVEL_A_PARTIR.xl, render: (_v, rt) => rt.quando },
     {
       title: 'Com municípios',
@@ -161,15 +170,16 @@ export default function Historico(): JSX.Element {
         Histórico semestral
       </Title>
       <p className="mb-4">
-        O ICA de cada semestre foi calculado com a versão de pesos que valia na época. No protótipo, os semestres
-        anteriores foram refeitos com a regra de frentes da decisão 59 (cada ano de cada coleção) e, desde 03/12/2026,
-        também com os pesos revisados (nov/2026): os números de 2025.2 e 2026.1 não são os que foram publicados na
-        época. Na versão real, o resultado antigo fica guardado como foi publicado, e a SPE confere o cálculo e o ICA é
-        publicado em até 5 dias úteis depois da conferência (decisão 72).
+        Na versão real, cada semestre é calculado com a versão de pesos que vale na época e fica guardado como foi
+        publicado; a SPE confere o cálculo e o ICA é publicado em até 5 dias úteis depois da conferência (decisão 72).
+        No protótipo, 2025.2 e 2026.1 foram refeitos com a regra de frentes da decisão 59 (cada ano de cada coleção) e,
+        desde 03/12/2026, também com os pesos revisados (nov/2026): esses números não são os que foram publicados na
+        época.
       </p>
       <BotoesExportar aoBaixarPlanilha={baixarPlanilha} />
 
-      <div className="grid gap-6 xl:grid-cols-2">
+      {/* Lado a lado só a partir de 1536 px: a 1280 a tabela de 8 colunas quebrava o nome da versão sílaba por sílaba. */}
+      <div className="grid gap-6 2xl:grid-cols-2">
         <figure aria-labelledby="historico-dispersao-grafico" className="m-0">
           <Title level={2} id="historico-dispersao-grafico" style={{ fontSize: 20 }}>
             Dispersão da equipe

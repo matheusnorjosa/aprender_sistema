@@ -34,6 +34,13 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(screen.getByRole('link', { name: 'Voltar para a Integra' })).toHaveAttribute('href', '/integra');
   });
 
+  test('pedido do dono (03/12/2026): a v5 saiu, e nenhum texto diz "proposta v5"', async () => {
+    renderizar();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Para validar no dia 7' })).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/proposta v5/i);
+    expect(document.body).toHaveTextContent(/não estavam na primeira proposta/);
+  });
+
   test('cada ponto em aberto da ata e cada conflito com o PDF, com como o protótipo resolveu', async () => {
     renderizar();
     const titulos = [

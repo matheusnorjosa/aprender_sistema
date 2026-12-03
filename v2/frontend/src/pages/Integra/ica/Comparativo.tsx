@@ -141,10 +141,12 @@ export default function Comparativo(): JSX.Element {
         aparece primeiro, em destaque.
       </p>
 
-      <div className="mb-4 flex flex-wrap gap-4 print:hidden">
-        {seletor('Versão A', 'comparativo-versao-a', idA, setEscolhaA)}
-        {seletor('Versão B', 'comparativo-versao-b', idB, setEscolhaB)}
-      </div>
+      {versoesPesos.length > 1 && (
+        <div className="mb-4 flex flex-wrap gap-4 print:hidden">
+          {seletor('Versão A', 'comparativo-versao-a', idA, setEscolhaA)}
+          {seletor('Versão B', 'comparativo-versao-b', idB, setEscolhaB)}
+        </div>
+      )}
       <p className="mb-4">
         <strong>A:</strong> {versaoA.nome} · <strong>B:</strong> {versaoB.nome}
       </p>
@@ -154,6 +156,7 @@ export default function Comparativo(): JSX.Element {
             className="mb-4"
             type="info"
             showIcon
+            role="status"
             message={
               <>
                 Só existe uma versão de pesos, a {versaoVigente.nome}. Para comparar, crie outra versão em{' '}

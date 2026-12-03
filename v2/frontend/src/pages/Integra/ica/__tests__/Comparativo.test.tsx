@@ -53,10 +53,14 @@ describe('ICA — Comparativo de pesos', { timeout: 20000 }, () => {
   test('com uma versão só (a v5 saiu em 03/12/2026), A = B e a tela aponta onde criar outra', async () => {
     renderizar();
     expect(await screen.findByRole('heading', { level: 1, name: 'Comparativo de pesos' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Versão A')).toHaveValue('revisada-2026-11');
-    expect(screen.getByLabelText('Versão B')).toHaveValue('revisada-2026-11');
-    expect(within(screen.getByLabelText('Versão A')).getAllByRole('option')).toHaveLength(1);
-    expect(screen.getByText(/Só existe uma versão de pesos/)).toBeInTheDocument();
+    // Sem o que escolher, os campos Versão A e Versão B não aparecem; a linha "A: … · B: …" diz as versões.
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(screen.getByText(/^A:/).closest('p')).toHaveTextContent(
+      'A: Configuração revisada (nov/2026) · B: Configuração revisada (nov/2026)',
+    );
+    // O aviso aparece sempre que a tela abre: status (educado), não alert (interrompe o leitor de tela).
+    expect(screen.getByRole('status')).toHaveTextContent(/Só existe uma versão de pesos/);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Pesos e faixas' })).toHaveAttribute('href', '/integra/ica/pesos');
     expect(document.body).not.toHaveTextContent(/v5|Estados|estrato/i);
   });

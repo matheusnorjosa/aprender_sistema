@@ -59,6 +59,7 @@ from apps.core.rbac.helpers import (
     user_has_any_perm,
     user_is_gerente_superintendencia,
 )
+from apps.core.services.rbac_pacotes import PAPEIS_COM_PACOTE
 from apps.core.services.rbac_permissions import grupos_dao_poder
 
 # ============================================================================
@@ -93,6 +94,8 @@ COMPOSITE_POLICY_KEYS: Final[frozenset[str]] = frozenset(
         "access_availability_blocks",
         "access_travel",
         "access_integra",
+        "access_ica",
+        "manage_ica_pesos",
     }
 )
 
@@ -226,6 +229,11 @@ ACCESS_POLICIES: Final[dict[str, frozenset[str]]] = {
     # --- Integra (decisão do dono de 24/11/2026, Q9): composite, ver `_user_has_integra` ---
     # A capacidade vem dos pacotes DIRETORIA e SPE; a gerente da Superintendência entra pelo vínculo.
     "access_integra": frozenset({"access_integra"}),
+    # --- ICA da Integra (decisão do dono de 03/12/2026, saída A): composite, ver `_user_has_ica` ---
+    # Frozenset vazio é sentinela: nenhuma capacidade sozinha abre. A SPE precisa do vínculo E de `access_integra`;
+    # a gerente da Superintendência entra pelo vínculo.
+    "access_ica": frozenset(),
+    "manage_ica_pesos": frozenset(),
 }
 
 
@@ -402,6 +410,18 @@ class CanAccessIntegra(_PolicyPermission):
     policy = "access_integra"
 
 
+class CanAccessIca(_PolicyPermission):
+    """Telas do ICA (03/12/2026): superusuário, SPE ou GERENTE vigente na Superintendência. Ver `_user_has_ica`."""
+
+    policy = "access_ica"
+
+
+class CanManageIcaPesos(_PolicyPermission):
+    """Pesos e faixas e Comparativo do ICA (03/12/2026): superusuário e SPE. Ver `_user_e_da_spe`."""
+
+    policy = "manage_ica_pesos"
+
+
 class CanAccessSolicitationApprovals(_PolicyPermission):
     """
     Policy composta de aprovação de solicitações (PR 3, 2026-04-29; PR B1, 2026-09-29; PR 11, 2026-10-17).
@@ -483,6 +503,9 @@ PUBLIC_POLICY_KEYS: Final[frozenset[str]] = frozenset(
         "manage_lotacao_comum",
         # Integra (24/11/2026): menu, rota e cartões do protótipo.
         "access_integra",
+        # ICA da Integra (03/12/2026): as telas do ICA e as de Pesos e faixas e Comparativo.
+        "access_ica",
+        "manage_ica_pesos",
     }
 )
 
@@ -631,6 +654,50 @@ def _user_has_integra(
     return user_is_gerente_superintendencia(user)
 
 
+# A gerência da SPE, pelo `nome` (reservado: `PERFIL_PERMITIDO`, `gerencia_reservada`), como a aprovadora.
+GERENCIA_SPE_NOME: Final = "SPE"
+
+
+def _user_e_da_spe(
+    user: AbstractBaseUser | AnonymousUser,
+    capacidades: AbstractSet[str] | None = None,
+) -> bool:
+    """A SPE (decisão do dono de 03/12/2026): vínculo EQUIPE ou GERENTE vigente na gerência `SPE` ativa E a
+    capacidade `access_integra`, que vem da função dela. É a policy `manage_ica_pesos` (Pesos e faixas, Comparativo).
+
+    Sem bypass de superuser (`user_has_policy` decide antes). Sem grupo nem dado novo: o vínculo e a função que já
+    abrem a Integra. `capacidades` vale só para o simulador `rbac_diff`; o vínculo é o de hoje.
+    """
+    if capacidades is not None:
+        tem_integra = "access_integra" in capacidades
+    else:
+        tem_integra = user_has_any_perm(user, "access_integra")
+    return (
+        tem_integra
+        and EquipeGerencia.vigentes_em()
+        .filter(
+            usuario=user,
+            papel__in=PAPEIS_COM_PACOTE,
+            gerencia__ativo=True,
+            gerencia__nome=GERENCIA_SPE_NOME,
+        )
+        .exists()
+    )
+
+
+def _user_has_ica(
+    user: AbstractBaseUser | AnonymousUser,
+    capacidades: AbstractSet[str] | None = None,
+) -> bool:
+    """Telas do ICA (decisão do dono de 03/12/2026, saída A): a SPE OU o vínculo GERENTE vigente na Superintendência.
+
+    As 5 gerentes da Superintendência entram pelo mesmo vínculo de `_user_has_integra`: o sistema ainda não tem a
+    marca de cargo (decisão 87), então a Líder do NFP continua vendo. A Diretoria fica fora (continua na Integra).
+    Toda pessoa com esta policy já tem `access_integra`: ninguém ganha.
+    """
+    return user_is_gerente_superintendencia(user) or _user_e_da_spe(user, capacidades)
+
+
 def _abre_tela_de_escopo(
     user: AbstractBaseUser | AnonymousUser,
     key: str,
@@ -758,6 +825,10 @@ def user_has_policy(
         return _abre_tela_de_escopo(user, key, capacidades, fonte)
     if key == "access_integra":
         return _user_has_integra(user, capacidades)
+    if key == "access_ica":
+        return _user_has_ica(user, capacidades)
+    if key == "manage_ica_pesos":
+        return _user_e_da_spe(user, capacidades)
     codenames = ACCESS_POLICIES.get(key)
     if not codenames:
         return False
@@ -861,4 +932,6 @@ __all__ = [
     "CanCreateSolicitationWithoutPurchase",
     "CanManageLotacaoComum",
     "CanAccessIntegra",
+    "CanAccessIca",
+    "CanManageIcaPesos",
 ]

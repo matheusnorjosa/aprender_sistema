@@ -78,6 +78,7 @@ from .views_import_municipios import ImportMunicipiosView
 from .views_import_produtos import ImportProdutosView
 from .views_import_usuarios import ImportUsuariosView
 from .views_imports import ControleImportAcoesView, DATImportCadastrosView
+from .views_integra import municipios_inativos
 from .views_lookup import MunicipioLookup, ProjetoLookup, TipoEventoLookup, UsuarioLookup
 from .views_metrics import (
     formadores_metrics,
@@ -315,6 +316,8 @@ urlpatterns = [
     path("lookup/projetos/", ProjetoLookup.as_view(), name="lookup-projetos"),
     path("lookup/tipos-evento/", TipoEventoLookup.as_view(), name="lookup-tipos-evento"),
     path("lookup/usuarios/", UsuarioLookup.as_view(), name="lookup-usuarios"),
+    # Integra (03/12/2026): a marca "Município Inativo" das telas vem do cadastro real
+    path("integra/municipios-inativos/", municipios_inativos, name="integra-municipios-inativos"),
     # PR16: Validation API
     path("solicitacoes/validate/", SolicitationValidateView.as_view(), name="solicitacao-validate"),
     # Issue #187: Config API

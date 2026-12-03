@@ -4,17 +4,18 @@
  * desenho no PDF (D17) e seguem o padrão de tabela das Z2 e Z3 (T11-08): o cadastro com a lista, os modelos de mensagem
  * com o texto, os feriados com a data e o nome, e a auditoria com data, quem, o quê, de e para (toda alteração: os
  * parâmetros, as cores publicadas e os registros da sessão). Na demonstração, as 4 são só consulta, e só os Parâmetros
- * têm a pergunta, a bolinha "1" e o "Como ler esta tela" do desenho. As 4 dizem no topo que não têm desenho; o cadastro
- * e a auditoria exportam em PDF e planilha (V2 p. 19; L4), e a auditoria filtra por tipo.
+ * têm a pergunta, a bolinha "1" e o "Como ler esta tela" do desenho. As 4 dizem no topo que não têm desenho e exportam
+ * em PDF e planilha (V2 p. 19; L4); o cadastro filtra por gestora e UF, e a auditoria por tipo, com o filtro no endereço.
  */
-import { useState, type JSX, type ReactNode } from 'react';
-import { Link, Navigate, useParams } from 'react-router';
+import { useEffect, useState, type JSX, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
+import { Link, Navigate, useParams, useSearchParams } from 'react-router';
 
 import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../../components/ResponsiveTable';
 import { formatarDia } from '../ica/componentes/estilos';
 import { baixarCsv } from '../ica/exportar';
 import { VISUAL_SEMAFORO } from '../visual';
-import { Bolinha, CartaoZona, ComoLerEstaTela, Exportar, LinhaDeFiltros, PilulaCor } from './componentes/PecasDoDesenho';
+import { Bolinha, CartaoZona, ComoLerEstaTela, Exportar, LinhaDeFiltros, PilulaCor, Selo, type Filtro } from './componentes/PecasDoDesenho';
 import { nomeDoMunicipio } from './componentes/corEAlerta';
 import { TelaDoDesenho } from './componentes/Moldura';
 import { nomeDoCiclo, type MunicipioSemaforo } from './dados';
@@ -65,11 +66,63 @@ function AbasDaAdministracao({ ativa }: { ativa: AbaAdministracao }): JSX.Elemen
 }
 
 /** O aviso das abas sem desenho: o que é e o que a demonstração ainda não faz. */
-function Nota({ children }: { children: string }): JSX.Element {
+function Nota({ children }: { children: ReactNode }): JSX.Element {
   return (
     <p className="m-0 mb-3 text-sm" style={{ color: apoio }}>
       {children}
     </p>
+  );
+}
+
+/**
+ * Verdadeiro enquanto a página é impressa (o PDF do "Exportar" ou o Ctrl+P): a tabela sai inteira, sem a paginação. O
+ * `flushSync` põe as linhas na página antes de o navegador montar o papel.
+ */
+function useImprimindo(): boolean {
+  const [imprimindo, setImprimindo] = useState(false);
+  useEffect(() => {
+    const antes = (): void => flushSync(() => setImprimindo(true));
+    const depois = (): void => setImprimindo(false);
+    window.addEventListener('beforeprint', antes);
+    window.addEventListener('afterprint', depois);
+    return () => {
+      window.removeEventListener('beforeprint', antes);
+      window.removeEventListener('afterprint', depois);
+    };
+  }, []);
+  return imprimindo;
+}
+
+/** 20 linhas por página na tela; no papel, todas. */
+const paginacao = (imprimindo: boolean) => (imprimindo ? false : { pageSize: 20, showSizeChanger: false });
+
+/**
+ * Um filtro guardado no endereço (`?tipo=cores`): a Ficha leva o endereço com a busca e, na volta, o filtro continua. Valor
+ * fora das opções vale o 1º ("Todos").
+ */
+function useFiltroNoEndereco(chave: string, opcoes: Filtro['opcoes']): [string, (valor: string) => void] {
+  const [busca, setBusca] = useSearchParams();
+  const padrao = opcoes[0]?.[0] ?? '';
+  const pedido = busca.get(chave);
+  const valor = opcoes.find(([v]) => v === pedido)?.[0] ?? padrao;
+  const mudar = (v: string): void =>
+    setBusca(
+      (b) => {
+        if (v === padrao) b.delete(chave);
+        else b.set(chave, v);
+        return b;
+      },
+      { replace: true },
+    );
+  return [valor, mudar];
+}
+
+/** O "Exportar" sozinho, à direita, nas abas sem filtro. */
+function SoExportar({ aoBaixarPlanilha }: { aoBaixarPlanilha: () => void }): JSX.Element {
+  return (
+    <div className="mb-3 flex sm:justify-end">
+      <Exportar aoBaixarPlanilha={aoBaixarPlanilha} />
+    </div>
   );
 }
 
@@ -78,6 +131,18 @@ function Cadastro(): JSX.Element {
   const { dados } = useSemaforoDemo();
   const { perfil } = usePerfil();
   const estadoDaFicha = useEstadoDaFicha();
+  const imprimindo = useImprimindo();
+  // L4a: a gestora de referência e a UF, com as opções que os municípios têm.
+  const opcoesGestora = [
+    ['todas', 'Todas'],
+    ...dados.pessoas.filter((p) => dados.municipios.some((m) => m.gestora_referencia === p.id)).map((p) => [String(p.id), p.nome] as const),
+  ] as const;
+  const opcoesUf = [['todas', 'Todas'], ...[...new Set(dados.municipios.map((m) => m.uf))].sort().map((uf) => [uf, uf] as const)] as const;
+  const [gestoraFiltro, setGestoraFiltro] = useFiltroNoEndereco('gestora', opcoesGestora);
+  const [ufFiltro, setUfFiltro] = useFiltroNoEndereco('uf', opcoesUf);
+  const lista = dados.municipios.filter(
+    (m) => (gestoraFiltro === 'todas' || String(m.gestora_referencia) === gestoraFiltro) && (ufFiltro === 'todas' || m.uf === ufFiltro),
+  );
   const gestora = (id: number): string => dados.pessoas.find((p) => p.id === id)?.nome ?? '—';
   const coordenador = (id: number | null): string => (id === null ? 'sem coordenador' : (dados.coordenadores.find((c) => c.id === id)?.nome ?? '—'));
   const projetos = (m: MunicipioSemaforo): string => m.projetos.map((p) => `${p.nome} · ${coordenador(p.coordenador)}`).join('; ');
@@ -109,7 +174,7 @@ function Cadastro(): JSX.Element {
     baixarCsv(
       'semaforo_cadastro.csv',
       ['Município', 'Gestora de referência', 'Projetos e coordenadores'],
-      dados.municipios.map((m) => [nomeDoMunicipio(m), gestora(m.gestora_referencia), projetos(m)]),
+      lista.map((m) => [nomeDoMunicipio(m), gestora(m.gestora_referencia), projetos(m)]),
     );
   return (
     <CartaoZona titulo="Cadastro único (com o ICA)">
@@ -118,16 +183,21 @@ function Cadastro(): JSX.Element {
         é só consulta.
       </Nota>
       <div className="mb-3">
-        <LinhaDeFiltros filtros={[]}>
+        <LinhaDeFiltros
+          filtros={[
+            { id: 'adm-cad-gestora', rotulo: 'Gestora de referência', valor: gestoraFiltro, opcoes: opcoesGestora, aoMudar: setGestoraFiltro },
+            { id: 'adm-cad-uf', rotulo: 'UF', valor: ufFiltro, opcoes: opcoesUf, aoMudar: setUfFiltro },
+          ]}
+        >
           <Exportar aoBaixarPlanilha={baixarPlanilha} />
         </LinhaDeFiltros>
       </div>
       <ResponsiveTable<MunicipioSemaforo>
         columns={colunas}
-        dataSource={dados.municipios}
+        dataSource={lista}
         rowKey="id"
         nomeDaLinha={nomeDoMunicipio}
-        pagination={{ pageSize: 20, showSizeChanger: false }}
+        pagination={paginacao(imprimindo)}
       />
     </CartaoZona>
   );
@@ -137,6 +207,8 @@ interface Modelo {
   modelo: string;
   quem: string;
   quando: string;
+  /** O "Gatilho técnico" da V2 p. 19. */
+  gatilho: string;
   texto: string;
 }
 
@@ -148,6 +220,8 @@ function Mensagens(): JSX.Element {
       modelo: 'Município passa a vermelho',
       quem: 'Gestora de referência, gestora pedagógica, SPE e Líder do NFP',
       quando: 'Na hora',
+      // O acúmulo de amarelos é parâmetro da Z4: o gatilho segue o valor salvo.
+      gatilho: `Indicador vermelho ou acúmulo de ${parametros.amarelos_para_vermelho} amarelos`,
       texto: '{município} passou a vermelho em {data}: {motivo}. Abra a ficha: {link}',
     },
     {
@@ -155,30 +229,35 @@ function Mensagens(): JSX.Element {
       quem: 'Gestora de referência',
       // Espaço que não quebra: o "h" não desce sozinho para a linha de baixo.
       quando: `Na hora; lembrete se não tratada em ${parametros.meta_resposta_horas}\u00a0h`,
+      gatilho: 'Evento ao salvar + job de hora em hora',
       texto: `Nova ocorrência de {município} ({tipo}). Encaminhe em até ${parametros.meta_resposta_horas}\u00a0h: {link}`,
     },
     {
       modelo: 'Prazo de resposta à cor vencendo ou vencido',
       quem: 'Responsável pela tarefa e SPE',
       quando: 'Um dia antes e no vencimento',
+      gatilho: 'Job diário',
       texto: 'A tarefa "{tarefa}" de {município} vence em {data}: {link}',
     },
     {
       modelo: 'Pesquisa sem resposta',
       quem: 'Gestora de referência',
       quando: 'Na metade e no fim do prazo',
+      gatilho: `Job diário (dias ${Math.round(parametros.dias_uteis_pesquisa / 2)} e ${parametros.dias_uteis_pesquisa})`,
       texto: '{município} ainda não respondeu a pesquisa do ciclo. O prazo vai até {data}: {link}',
     },
     {
       modelo: 'Relatório mensal não enviado',
       quem: 'Coordenador e gestora pedagógica',
       quando: 'No dia seguinte ao prazo',
+      gatilho: `Job diário (${parametros.dia_util_do_relatorio + 1}º dia útil)`,
       texto: `O relatório de {mês} de {município} não chegou até o ${parametros.dia_util_do_relatorio}º dia útil: {link}`,
     },
     {
       modelo: 'Reunião de escuta fora do período',
       quem: 'Gestora de referência e SPE',
       quando: '30 dias antes do fim do período',
+      gatilho: 'Job diário',
       texto: 'A reunião de escuta de {município} precisa acontecer até {data}: {link}',
     },
   ];
@@ -186,14 +265,22 @@ function Mensagens(): JSX.Element {
     { title: 'Modelo', dataIndex: 'modelo', key: 'modelo', className: 'break-words' },
     { title: 'Quem recebe', dataIndex: 'quem', key: 'quem', className: 'break-words', responsive: VISIVEL_A_PARTIR.lg },
     { title: 'Quando', dataIndex: 'quando', key: 'quando', className: 'break-words', responsive: VISIVEL_A_PARTIR.xl },
+    { title: 'Gatilho técnico', dataIndex: 'gatilho', key: 'gatilho', className: 'break-words', responsive: VISIVEL_A_PARTIR.xl },
     { title: 'Texto', dataIndex: 'texto', key: 'texto', className: 'break-words', responsive: VISIVEL_A_PARTIR.sm },
   ];
+  const baixarPlanilha = (): void =>
+    baixarCsv(
+      'semaforo_modelos_de_mensagem.csv',
+      ['Modelo', 'Quem recebe', 'Quando', 'Gatilho técnico', 'Texto'],
+      modelos.map((m) => [m.modelo, m.quem, m.quando, m.gatilho, m.texto]),
+    );
   return (
     <CartaoZona titulo="Modelos de mensagem">
       <Nota>
-        Os alertas vão pelo sino e por e-mail, sempre com o link para o município ou a tarefa. O que está entre chaves o
-        sistema preenche. Na demonstração, os textos são só consulta.
+        Os alertas vão pelo sino e por e-mail <Selo tom="amarelo">sugestão</Selo>, sempre com o link para o município ou a
+        tarefa. O que está entre chaves o sistema preenche. Na demonstração, os textos são só consulta.
       </Nota>
+      <SoExportar aoBaixarPlanilha={baixarPlanilha} />
       <ResponsiveTable<Modelo> columns={colunas} dataSource={modelos} rowKey="modelo" nomeDaLinha={(m) => m.modelo} pagination={false} />
     </CartaoZona>
   );
@@ -220,6 +307,15 @@ function Feriados(): JSX.Element {
         Sistema (plano de 02/12), para todos os municípios. Hoje a conta ainda não os desconta: os dias úteis vão de segunda
         a sexta (decisão 33). Na demonstração, a lista é só consulta.
       </Nota>
+      <SoExportar
+        aoBaixarPlanilha={() =>
+          baixarCsv(
+            'semaforo_feriados.csv',
+            ['Data', 'Nome', 'Abrangência'],
+            lista.map((f) => [formatarDia(f.data), f.nome, f.abrangencia]),
+          )
+        }
+      />
       <ResponsiveTable<Feriado> columns={colunas} dataSource={lista} rowKey="data" nomeDaLinha={(f) => `${f.nome} de ${f.data.slice(0, 4)}`} pagination={false} />
     </CartaoZona>
   );
@@ -256,7 +352,8 @@ function Auditoria(): JSX.Element {
   const { dados, alteracoes, anotacoes } = useSemaforoDemo();
   const { perfil } = usePerfil();
   const estadoDaFicha = useEstadoDaFicha();
-  const [tipo, setTipo] = useState<TipoDaAuditoria>('todos');
+  const imprimindo = useImprimindo();
+  const [tipo, setTipo] = useFiltroNoEndereco('tipo', TIPOS_DA_AUDITORIA);
   const nome = (id: number): string => {
     const m = dados.municipios.find((x) => x.id === id);
     return m ? nomeDoMunicipio(m) : String(id);
@@ -345,7 +442,7 @@ function Auditoria(): JSX.Element {
       </Nota>
       <div className="mb-3">
         <LinhaDeFiltros
-          filtros={[{ id: 'adm-aud-tipo', rotulo: 'Tipo', valor: tipo, opcoes: TIPOS_DA_AUDITORIA, aoMudar: (v) => setTipo(v as TipoDaAuditoria) }]}
+          filtros={[{ id: 'adm-aud-tipo', rotulo: 'Tipo', valor: tipo, opcoes: TIPOS_DA_AUDITORIA, aoMudar: setTipo }]}
         >
           <Exportar aoBaixarPlanilha={baixarPlanilha} />
         </LinhaDeFiltros>
@@ -355,7 +452,7 @@ function Auditoria(): JSX.Element {
         dataSource={linhas}
         rowKey="chave"
         nomeDaLinha={(a) => `${a.oque} em ${formatarDia(a.data)}`}
-        pagination={{ pageSize: 20, showSizeChanger: false }}
+        pagination={paginacao(imprimindo)}
       />
     </CartaoZona>
   );

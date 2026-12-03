@@ -160,7 +160,8 @@ describe('Semáforo — menu de cada perfil (G2, tabela 1.2)', { timeout: 60000 
       await user.click(within(nav).getByRole('link', { name: texto }));
       expect(endereco()).toBe(`${R}/${rota}`);
       await screen.findByRole('heading', { level: 1 });
-      conferirMenu(menu, texto);
+      // "Administração" é a seção: o "page" fica com a aba ativa da Z1.
+      conferirMenu(menu, texto, texto === 'Administração' ? 'true' : 'page');
     }
   });
 
@@ -267,8 +268,8 @@ describe('Semáforo — item ativo fora da porta', { timeout: 20000 }, () => {
     expect(ehPropriaTela('municipios', `municipio/${FICHA}/plano-acao`)).toBe(false);
     expect(ehPropriaTela('coordenador', 'coordenador/devolutiva/3')).toBe(false);
     expect(ehPropriaTela('registrar', 'ocorrencia/nova')).toBe(false);
-    // A barra leva às Parâmetros: nas outras abas da Administração, "true"; a aba ativa da Z1 fica com o "page".
-    expect(ehPropriaTela('administracao', 'administracao/parametros')).toBe(true);
+    // "Administração" é a seção em todas as abas, também nas Parâmetros: o "page" é só da aba ativa da Z1.
+    expect(ehPropriaTela('administracao', 'administracao/parametros')).toBe(false);
     expect(ehPropriaTela('administracao', 'administracao/cadastro')).toBe(false);
   });
 

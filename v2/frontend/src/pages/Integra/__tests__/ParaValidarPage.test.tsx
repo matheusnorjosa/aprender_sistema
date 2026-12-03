@@ -533,6 +533,14 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
       for (const [outro, outraPergunta] of perguntas) if (outro !== titulo) expect(cartao).not.toHaveTextContent(outraPergunta);
     }
     expect(screen.queryByRole('heading', { name: /^Tela 11: o que a conta ainda não usa$/ })).toBeNull();
+    const prazos = await item(/^Tela 11: dias corridos ou úteis nos prazos do vermelho e da pesquisa$/);
+    // Decisão 32: as ocorrências contam no ano civil, desde a 1ª formação, e não em 12 meses corridos.
+    expect(prazos).not.toHaveTextContent(/12 meses/);
+    expect(prazos).toHaveTextContent(/desde a 1ª formação, zerando em janeiro \(decisão 32\)/);
+    // A escala da pesquisa difere do desenho até o B1: a pauta diz isso.
+    expect(prazos).toHaveTextContent(/escala de 1 a 5, com faixas 4,0 e 3,0 \(o desenho: 1 a 4, com 3,25 e 2,5\), até o PR B1/);
+    // Feriados e mensagens também exportam: a pauta não diz que só o cadastro e a auditoria.
+    expect(await item(/^Tela 11: feriados e mensagens editáveis já na demonstração\?$/)).toHaveTextContent(/As 4 abas exportam em PDF e planilha/);
   });
 
   test('decisão 57: corrigir o relatório mensal guarda a versão anterior, e a pauta diz isso', async () => {

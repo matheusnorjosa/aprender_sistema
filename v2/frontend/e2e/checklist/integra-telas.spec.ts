@@ -327,6 +327,26 @@ test.describe('Tela 11: a Z2 e a Z3 não passam por baixo da Z4 e da Z5 perto de
       }
     });
   }
+
+  // Com o espaçamento de texto da WCAG 1.4.12 ou a letra padrão do navegador em 20 px (1.4.4), a coluna da esquerda fica
+  // mais larga que a metade da tela: a Z4 e a Z5 descem para baixo da Z2 e da Z3, sem a página rolar para o lado.
+  const AJUSTES = {
+    'espaçamento da WCAG 1.4.12': '* { letter-spacing: .12em !important; word-spacing: .16em !important; line-height: 1.5 !important; } p { margin-bottom: 2em !important; }',
+    'letra de 20 px': 'html { font-size: 20px !important; }',
+  } as const;
+  for (const [ajuste, css] of Object.entries(AJUSTES)) {
+    for (const largura of [992, 1024]) {
+      test(`/integra/semaforo/administracao/parametros a ${largura}px com ${ajuste}: sem rolagem horizontal`, async ({ page, baseURL }) => {
+        const rede = vigiarRede(page, baseURL);
+        await entrar(page, 'superusuario', largura);
+        await page.goto('/integra/semaforo/administracao/parametros');
+        expect(await verificarTela(page, { marco: 'Administração · parâmetros do Semáforo' }, rede)).toEqual([]);
+        await page.addStyleTag({ content: css });
+        const sobra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        expect(sobra, 'px de rolagem horizontal').toBe(0);
+      });
+    }
+  }
 });
 
 test.describe('Integra: a faixa presa no topo não cobre o destino de um link "#seção"', () => {

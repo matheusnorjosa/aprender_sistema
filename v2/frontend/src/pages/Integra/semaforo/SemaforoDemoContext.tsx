@@ -65,7 +65,7 @@ export interface Anotacao {
 
 /** As duas linhas de exemplo do desenho (V3, p. 12); números e nomes são ilustrativos. */
 export const ALTERACOES_DE_EXEMPLO: readonly Alteracao[] = [
-  { data: '2026-11-28', quem: 'SPE', oque: 'prazo da pesquisa', de: '7', para: '10 dias úteis' },
+  { data: '2026-11-28', quem: 'SPE', oque: 'prazo da pesquisa', de: '7 dias úteis', para: '10 dias úteis' },
   { data: '2026-11-14', quem: 'SPE', oque: 'feriado estadual incluído' },
 ];
 

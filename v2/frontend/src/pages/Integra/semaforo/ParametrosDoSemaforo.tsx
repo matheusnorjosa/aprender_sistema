@@ -425,9 +425,11 @@ function RegrasDoSemaforo({ diasDoCiclo, ...campos }: PropsDosCampos & { diasDoC
   );
 }
 
-/** "28/11 · SPE · prazo da pesquisa 7 → 10 dias úteis". */
+/** "28/11 · SPE · prazo da pesquisa 7 → 10 dias úteis": a unidade, quando é a mesma nos dois lados, só no fim (Z5). */
 function textoDaAlteracao(a: { data: string; quem: string; oque: string; de?: string; para?: string }): string {
-  const mudanca = a.de !== undefined && a.para !== undefined ? ` ${a.de} → ${a.para}` : '';
+  const numero = a.de?.replace(/ .*/, '') ?? '';
+  const de = a.de && a.de !== numero && a.para?.endsWith(a.de.slice(numero.length)) ? numero : a.de;
+  const mudanca = de !== undefined && a.para !== undefined ? ` ${de} → ${a.para}` : '';
   return `${formatarDia(a.data).slice(0, 5)} · ${a.quem} · ${a.oque}${mudanca}`;
 }
 
@@ -484,14 +486,15 @@ export default function ParametrosDoSemaforo(): JSX.Element {
   const erro = Object.keys(erros).length > 0;
   return (
     <form noValidate onSubmit={salvar} aria-label="Parâmetros do Semáforo">
-      {/* A coluna da esquerda nunca abaixo da largura mínima das tabelas (as pílulas do cabeçalho da Z2): perto de 1024 px,
-          com `minmax(0, 2fr)`, a Z2 e a Z3 passavam por baixo da Z4 e da Z5. */}
-      <div className="grid gap-4 lg:grid-cols-[minmax(min-content,2fr)_minmax(0,1fr)] lg:items-start">
-        <div className="grid min-w-0 gap-4">
+      {/* A partir do lg, 2 colunas de 2 para 1. A da esquerda nunca abaixo da largura mínima das tabelas (as pílulas do
+          cabeçalho da Z2): com a letra maior ou o espaçamento da WCAG 1.4.12, a da direita (Z4 e Z5) desce para baixo dela,
+          em vez de a página rolar para o lado. */}
+      <div className="grid gap-4 lg:flex lg:flex-wrap lg:items-start">
+        <div className="grid min-w-0 gap-4 lg:min-w-min lg:flex-[2_1_0]">
           <FaixasDeCor parametros={parametros} {...campos} />
           <Prazos parametros={parametros} {...campos} />
         </div>
-        <div className="grid min-w-0 gap-4">
+        <div className="grid min-w-0 gap-4 lg:min-w-56 lg:flex-[1_1_0]">
           <RegrasDoSemaforo diasDoCiclo={diasDoCiclo} {...campos} />
           {/* No desenho, o cartão da Z5 tem o fundo claro da página; os campos continuam brancos. */}
           <CartaoZona numero={5} titulo="Vigência e registro" fundo={VISUAL_SEMAFORO.fundo}>
@@ -499,11 +502,16 @@ export default function ParametrosDoSemaforo(): JSX.Element {
               Novos valores valem a partir do
             </label>
             {/* Na demonstração, só o ciclo aberto (plano de 02/12): a tabela de parâmetros por ciclo fica para a versão real. */}
-            <select id="adm-vigencia" aria-describedby="adm-vigencia-ajuda" className={`${CLASSE_CAMPO} min-h-10`} defaultValue={dados.ciclo_atual}>
+            <select
+              id="adm-vigencia"
+              aria-describedby="adm-vigencia-ajuda"
+              className={`${CLASSE_CAMPO} min-h-10 ${LETRA_NO_CELULAR}`}
+              defaultValue={dados.ciclo_atual}
+            >
               <option value={dados.ciclo_atual}>{ciclo}</option>
             </select>
             <p id="adm-vigencia-ajuda" className="m-0 mt-2 border-0 border-b border-solid pb-3 text-sm" style={{ color: apoio, borderColor: borda }}>
-              Ciclos já publicados não mudam. Toda alteração fica na auditoria.
+              Ciclos já publicados não mudam. Toda alteração fica na auditoria. Na demonstração, vale só o ciclo aberto.
             </p>
             <h3 className="m-0 mt-3 text-sm font-bold">Últimas alterações</h3>
             {/* `role`: sem ele, o VoiceOver não anuncia como lista um `ul` com `list-style: none` (como no `ComoLerEstaTela`). */}

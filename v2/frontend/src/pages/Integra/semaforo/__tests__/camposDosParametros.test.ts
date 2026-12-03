@@ -93,15 +93,15 @@ describe('conferirRascunho', () => {
 });
 
 describe('mudancas', () => {
-  it('só o que mudou, com o de e o para escritos como na auditoria', () => {
+  it('só o que mudou, com o de e o para escritos como na auditoria, a unidade dos dois lados', () => {
     const depois = com({ media_verde: '3,25', cronograma_amarelo: '60', prazo_relatorio: '6', prazo_ocorrencia: '24', amarelo_contato: '8', amarelos_para_vermelho: '4' }).parametros;
     expect(depois).not.toBeNull();
     expect(mudancas(PARAMETROS_PADRAO, depois!)).toEqual([
       { oque: 'faixa verde da média da pesquisa', de: '4,0', para: '3,25' },
       { oque: 'faixa amarela do cronograma', de: '70%', para: '60%' },
-      { oque: 'prazo do relatório mensal', de: '5º', para: '6º dia útil' },
-      { oque: 'prazo de encaminhamento da ocorrência', de: '48', para: '24 horas corridas' },
-      { oque: 'prazo do contato com o articulador no amarelo', de: '10', para: '8 dias úteis' },
+      { oque: 'prazo do relatório mensal', de: '5º dia útil', para: '6º dia útil' },
+      { oque: 'prazo de encaminhamento da ocorrência', de: '48 horas corridas', para: '24 horas corridas' },
+      { oque: 'prazo do contato com o articulador no amarelo', de: '10 dias úteis', para: '8 dias úteis' },
       { oque: 'amarelos que valem vermelho', de: '3', para: '4' },
     ]);
   });
@@ -109,6 +109,8 @@ describe('mudancas', () => {
   it('no singular quando o valor novo é 1', () => {
     const depois = com({ vermelho_plano: '1', prazo_ocorrencia: '1' }).parametros!;
     expect(mudancas(PARAMETROS_PADRAO, depois).map((m) => m.para)).toEqual(['1 hora corrida', '1 dia útil']);
+    // O "de" também: a volta de 1 para o padrão.
+    expect(mudancas(depois, PARAMETROS_PADRAO).map((m) => m.de)).toEqual(['1 hora corrida', '1 dia útil']);
   });
 
   it('nada mudou: lista vazia', () => {

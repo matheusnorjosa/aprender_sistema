@@ -171,10 +171,13 @@ export function mudancas(antes: Parametros, depois: Parametros): { oque: string;
     const c = campo(id);
     const [de, para] = [c.ler(antes), c.ler(depois)];
     if (de === para) return [];
-    const texto = (n: number): string => `${escreverNumero(id, n)}${c.sufixo ?? ''}`;
-    const unidade = c.unidade?.(depois);
-    // "1 dia útil", não "1 dias úteis".
-    const noSingular = para === 1 && unidade ? (SINGULAR[unidade] ?? unidade) : unidade;
-    return [{ oque: c.oque, de: texto(de), para: noSingular ? `${texto(para)} ${noSingular}` : texto(para) }];
+    // A unidade dos dois lados (nas colunas da auditoria, o "7" sozinho não diz de quê); "1 dia útil", não "1 dias úteis".
+    const escrever = (n: number, p: Parametros): string => {
+      const unidade = c.unidade?.(p);
+      const texto = `${escreverNumero(id, n)}${c.sufixo ?? ''}`;
+      if (!unidade) return texto;
+      return `${texto} ${n === 1 ? (SINGULAR[unidade] ?? unidade) : unidade}`;
+    };
+    return [{ oque: c.oque, de: escrever(de, antes), para: escrever(para, depois) }];
   });
 }

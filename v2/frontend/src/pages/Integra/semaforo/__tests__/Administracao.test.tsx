@@ -5,7 +5,7 @@
  */
 import { useEffect } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router';
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
@@ -42,7 +42,8 @@ describe('Tela 11 · Administração', { timeout: 20000 }, () => {
     expect(screen.getByText('Tela 11 · SPE e gestora operacional')).toBeInTheDocument();
     expect(screen.getByText('como ajustar limites e prazos sem reprogramar o sistema?')).toBeInTheDocument();
     const barra = screen.getByRole('navigation', { name: 'Telas do Semáforo' });
-    expect(within(barra).getByRole('link', { name: 'Administração' })).toHaveAttribute('aria-current', 'page');
+    // "Administração" é a seção ("true") em todas as abas: o "página atual" é só da aba ativa da Z1, sem repetir.
+    expect(within(barra).getByRole('link', { name: 'Administração' })).toHaveAttribute('aria-current', 'true');
     const links = within(abas()).getAllByRole('link');
     expect(links.map((l) => [l.textContent, l.getAttribute('href')])).toEqual([
       ['Cadastro único (com o ICA)', `${R}/cadastro`],
@@ -120,8 +121,14 @@ describe('Tela 11 · Administração', { timeout: 20000 }, () => {
     // No desenho, o cartão da Z5 tem o fundo claro da página; os outros são brancos.
     expect(vigencia).toHaveStyle({ backgroundColor: '#f7faf8' });
     expect(regras.getAttribute('style') ?? '').not.toMatch(/background/);
-    expect(within(vigencia).getByLabelText('Novos valores valem a partir do')).toHaveDisplayValue('Ciclo 6 · 2026');
-    expect(within(vigencia).getByText('Ciclos já publicados não mudam. Toda alteração fica na auditoria.')).toBeInTheDocument();
+    const lista = within(vigencia).getByLabelText('Novos valores valem a partir do');
+    expect(lista).toHaveDisplayValue('Ciclo 6 · 2026');
+    // Uma opção só: a ajuda diz por quê, para a lista não parecer quebrada.
+    expect(lista).toHaveAccessibleDescription(
+      'Ciclos já publicados não mudam. Toda alteração fica na auditoria. Na demonstração, vale só o ciclo aberto.',
+    );
+    // No celular, 16 px, como os outros campos: com menos, o Safari do iPhone dá zoom ao tocar na lista.
+    expect(lista).toHaveClass('max-md:text-base');
     // VoiceOver não anuncia como lista um `ul` com `list-style: none` sem o `role` (como no `ComoLerEstaTela`).
     expect(within(vigencia).getByRole('list')).toHaveAttribute('role', 'list');
     expect(within(abas()).getByRole('list')).toHaveAttribute('role', 'list');
@@ -341,6 +348,93 @@ describe('Tela 11 · Administração', { timeout: 20000 }, () => {
     }
   });
 
+  test('V2 p. 19: o PDF (a impressão) leva a tabela inteira do cadastro e da auditoria, sem a paginação', async () => {
+    await abrir('cadastro');
+    const linhas = () => screen.getAllByRole('row').slice(1);
+    expect(linhas()).toHaveLength(20);
+    act(() => {
+      window.dispatchEvent(new Event('beforeprint'));
+    });
+    expect(linhas()).toHaveLength(DADOS.municipios.length);
+    expect(document.querySelector('.ant-pagination')).toBeNull();
+    act(() => {
+      window.dispatchEvent(new Event('afterprint'));
+    });
+    expect(linhas()).toHaveLength(20);
+
+    await userEvent.click(within(abas()).getByRole('link', { name: 'Auditoria' }));
+    await screen.findByRole('heading', { level: 1, name: 'Administração · auditoria' });
+    await userEvent.selectOptions(screen.getByLabelText('Tipo'), 'parametros');
+    act(() => {
+      window.dispatchEvent(new Event('beforeprint'));
+    });
+    // As linhas do filtro, todas: as 2 alterações de exemplo.
+    expect(linhas()).toHaveLength(2);
+    await userEvent.selectOptions(screen.getByLabelText('Tipo'), 'todos');
+    expect(linhas()).toHaveLength(2 + DADOS.decisoes.length);
+    act(() => {
+      window.dispatchEvent(new Event('afterprint'));
+    });
+  });
+
+  test('L4a: o cadastro filtra por gestora de referência e UF, e a planilha baixa só as linhas filtradas', async () => {
+    const baixar = vi.spyOn(exportar, 'baixarCsv').mockImplementation(() => undefined);
+    await abrir('cadastro');
+    const gestora = screen.getByLabelText<HTMLSelectElement>('Gestora de referência');
+    const uf = screen.getByLabelText<HTMLSelectElement>('UF');
+    expect(gestora.options[0]!.text).toBe('Todas');
+    expect(uf.options[0]!.text).toBe('Todas');
+    const pessoa = DADOS.pessoas.find((p) => DADOS.municipios.some((m) => m.gestora_referencia === p.id))!;
+    await userEvent.selectOptions(gestora, String(pessoa.id));
+    await userEvent.click(screen.getByRole('button', { name: 'planilha' }));
+    const daGestora = DADOS.municipios.filter((m) => m.gestora_referencia === pessoa.id);
+    expect(baixar.mock.lastCall![2].map((l) => l[0])).toEqual(daGestora.map(nomeDoMunicipio));
+
+    const estado = daGestora[0]!.uf;
+    await userEvent.selectOptions(uf, estado);
+    await userEvent.click(screen.getByRole('button', { name: 'planilha' }));
+    expect(baixar.mock.lastCall![2].map((l) => l[0])).toEqual(daGestora.filter((m) => m.uf === estado).map(nomeDoMunicipio));
+  });
+
+  test('V2 p. 19: feriados e modelos de mensagem também exportam a tabela em planilha', async () => {
+    const baixar = vi.spyOn(exportar, 'baixarCsv').mockImplementation(() => undefined);
+    await abrir('feriados');
+    await userEvent.click(screen.getByRole('button', { name: 'planilha' }));
+    const [nome, cabecalho, linhas] = baixar.mock.lastCall!;
+    expect(nome).toBe('semaforo_feriados.csv');
+    expect(cabecalho).toEqual(['Data', 'Nome', 'Abrangência']);
+    expect(linhas).toContainEqual(['25/03/2027', 'Data Magna do Ceará', expect.any(String)]);
+
+    await userEvent.click(within(abas()).getByRole('link', { name: 'Modelos de mensagem' }));
+    await screen.findByRole('heading', { level: 1, name: 'Administração · modelos de mensagem' });
+    await userEvent.click(screen.getByRole('button', { name: 'planilha' }));
+    const [nomeM, cabecalhoM, linhasM] = baixar.mock.lastCall!;
+    expect(nomeM).toBe('semaforo_modelos_de_mensagem.csv');
+    expect(cabecalhoM).toEqual(['Modelo', 'Quem recebe', 'Quando', 'Gatilho técnico', 'Texto']);
+    expect(linhasM).toHaveLength(6);
+  });
+
+  test('V2 p. 19: os modelos de mensagem têm o gatilho, que lê os parâmetros, e o e-mail com o selo "sugestão"', async () => {
+    await abrir('mensagens');
+    expect(screen.getAllByRole('columnheader').map((c) => c.textContent)).toContain('Gatilho técnico');
+    // O acúmulo de amarelos é parâmetro da Z4: a mensagem segue o valor salvo.
+    expect(screen.getByText('Indicador vermelho ou acúmulo de 3 amarelos')).toBeInTheDocument();
+    expect(screen.getByText('Job diário (6º dia útil)')).toBeInTheDocument();
+    const nota = screen.getByText(/^Os alertas vão pelo sino e por e-mail/);
+    expect(within(nota).getByText('sugestão')).toBeInTheDocument();
+  });
+
+  test('o filtro "Tipo" da auditoria fica no endereço e volta com a Ficha', async () => {
+    await abrir('auditoria?tipo=cores');
+    const tipo = () => screen.getByLabelText('Tipo');
+    expect(tipo()).toHaveDisplayValue('Cores publicadas');
+    const ficha = screen.getAllByRole('link').find((l) => l.getAttribute('href')?.startsWith('/integra/semaforo/municipio/'))!;
+    await userEvent.click(ficha);
+    await userEvent.click(await screen.findByRole('link', { name: 'Voltar à auditoria' }));
+    await screen.findByRole('heading', { level: 1, name: 'Administração · auditoria' });
+    expect(tipo()).toHaveDisplayValue('Cores publicadas');
+  });
+
   test('V2 p. 19 e L4: o cadastro exporta a lista em planilha', async () => {
     const baixar = vi.spyOn(exportar, 'baixarCsv').mockImplementation(() => undefined);
     await abrir('cadastro');
@@ -372,7 +466,8 @@ describe('Tela 11 · Administração', { timeout: 20000 }, () => {
       'semaforo_auditoria.csv',
       ['Data', 'Quem', 'O quê', 'De', 'Para'],
       [
-        ['28/11/2026', 'SPE (exemplo do desenho)', 'prazo da pesquisa', '7', '10 dias úteis'],
+        // A unidade dos dois lados: nas colunas, o "7" sozinho não diz de quê.
+        ['28/11/2026', 'SPE (exemplo do desenho)', 'prazo da pesquisa', '7 dias úteis', '10 dias úteis'],
         ['14/11/2026', 'SPE (exemplo do desenho)', 'feriado estadual incluído', '', ''],
       ],
     );

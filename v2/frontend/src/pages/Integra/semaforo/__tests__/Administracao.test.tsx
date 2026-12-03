@@ -11,7 +11,8 @@ import { describe, expect, test } from 'vitest';
 
 import Administracao from '../Administracao';
 import { nomeDoMunicipio } from '../componentes/corEAlerta';
-import { gerarDadosSemaforo } from '../dados';
+import { cicloAnterior, gerarDadosSemaforo } from '../dados';
+import { JANELA_DAS_OCORRENCIAS, ROTULO_COR } from '../regras';
 import { SemaforoDemoProvider, useSemaforoDemo } from '../SemaforoDemoContext';
 import { renderTelaSemaforo } from './telaSemaforo';
 
@@ -24,6 +25,7 @@ async function abrir(aba = 'parametros'): Promise<void> {
 }
 
 const abas = () => screen.getByRole('navigation', { name: 'Áreas da administração' });
+const bolinhaDasAbas = () => abas().parentElement!.querySelector(':scope > [aria-hidden="true"]');
 
 describe('Tela 11 · Administração', { timeout: 20000 }, () => {
   test('T11-01 e T11-02: cabeçalho do desenho, "Administração" ativo na barra e as 5 abas (N46)', async () => {
@@ -42,6 +44,11 @@ describe('Tela 11 · Administração', { timeout: 20000 }, () => {
       ['Auditoria', `${R}/auditoria`],
     ]);
     expect(within(abas()).getByRole('link', { name: 'Parâmetros' })).toHaveAttribute('aria-current', 'page');
+    // No contraste alto do Windows, a sombra some: a aba ativa ganha o sublinhado.
+    expect(within(abas()).getByRole('link', { name: 'Parâmetros' })).toHaveClass('forced-colors:underline');
+    expect(within(abas()).getByRole('link', { name: 'Feriados' })).not.toHaveClass('forced-colors:underline');
+    // G8: a bolinha "1" vem junto com o "Como ler esta tela".
+    expect(bolinhaDasAbas()).toHaveTextContent('1');
     expect(screen.queryByText(/entra no Marco/)).toBeNull();
   });
 
@@ -88,17 +95,20 @@ describe('Tela 11 · Administração', { timeout: 20000 }, () => {
       expect(within(regras).getByLabelText(rotulo)).toBeInTheDocument();
     }
     // O que a conta usa hoje (ciclo de 2 meses, ocorrências do ano), de acordo com o "Ciclo 6 · 2026" da Z5. Sem
-    // edição, e com cara de sem edição: fundo neutro e cursor comum; a nota cabe numa linha.
+    // edição, e com cara de sem edição: fundo neutro e cursor comum (tracejado no contraste alto do Windows).
     const valores = ['Ciclos por ano', 'Duração do ciclo (dias)', 'Janela das ocorrências (meses)'].map((r) => within(regras).getByLabelText(r));
     expect(valores.map((c) => (c as HTMLInputElement).value)).toEqual(['6', '61', '12']);
     for (const c of valores) {
       expect(c).toHaveAttribute('readonly');
       expect(c).toHaveStyle({ backgroundColor: '#eef0ee' });
-      expect(c).toHaveClass('cursor-default');
-      expect(c).toHaveAccessibleDescription('Sem edição até o Marco 1.');
+      expect(c).toHaveClass('cursor-default', 'forced-colors:border-dashed');
+      expect(c).toHaveAccessibleDescription('Sem edição até o calendário novo dos ciclos e a janela de 3 meses das ocorrências.');
     }
 
     const vigencia = screen.getByRole('region', { name: /Vigência e registro/ });
+    // No desenho, o cartão da Z5 tem o fundo claro da página; os outros são brancos.
+    expect(vigencia).toHaveStyle({ backgroundColor: '#f7faf8' });
+    expect(regras.getAttribute('style') ?? '').not.toMatch(/background/);
     expect(within(vigencia).getByLabelText('Novos valores valem a partir do')).toHaveDisplayValue('Ciclo 6 · 2026');
     expect(within(vigencia).getByText('Ciclos já publicados não mudam. Toda alteração fica na auditoria.')).toBeInTheDocument();
     // VoiceOver não anuncia como lista um `ul` com `list-style: none` sem o `role` (como no `ComoLerEstaTela`).
@@ -111,6 +121,39 @@ describe('Tela 11 · Administração', { timeout: 20000 }, () => {
     expect(within(vigencia).getByRole('button', { name: 'Salvar parâmetros' })).toBeInTheDocument();
     // 6 selos "sugestão": média, NPS, pesquisa, relatório, ata e a contagem do vermelho.
     expect(screen.getAllByText('sugestão')).toHaveLength(6);
+  });
+
+  test('Z4 e Z2: ciclos por ano e janela das ocorrências saem da conta, não da tela', async () => {
+    await abrir();
+    const regras = screen.getByRole('region', { name: /Regras do Semáforo/ });
+    const ciclos = Number(within(regras).getByLabelText<HTMLInputElement>('Ciclos por ano').value);
+    // O calendário novo dos ciclos muda a conta e quebra aqui se esquecer a tela.
+    expect(cicloAnterior('2027.1')).toBe(`2026.${ciclos}`);
+    expect(ciclos).toBe(DADOS.ciclos.filter((c) => c.startsWith('2026.')).length);
+    expect(within(regras).getByLabelText('Janela das ocorrências (meses)')).toHaveValue(String(JANELA_DAS_OCORRENCIAS.meses));
+    expect(screen.getByRole('rowheader', { name: `Ocorrências ${JANELA_DAS_OCORRENCIAS.nome}` })).toBeInTheDocument();
+  });
+
+  test('L1: no cartão do celular da Z2, cada cor com a pílula e o ●, como no cabeçalho', async () => {
+    await abrir();
+    const faixas = screen.getByRole('region', { name: /Faixas de cor dos indicadores/ });
+    for (const linha of within(faixas).getAllByRole('rowheader').map((h) => h.closest('tr')!)) {
+      expect(within(linha).getAllByRole('cell').map((c) => c.querySelector('.sem-selo')?.textContent)).toEqual([
+        '● Verde a partir de',
+        '● Amarelo a partir de',
+        '● Vermelho',
+      ]);
+    }
+  });
+
+  test('D13: os 4 prazos do vermelho dividem a célula do Valor e a da Contagem, com a contagem logo depois deles', async () => {
+    await abrir();
+    const prazos = screen.getByRole('region', { name: /Prazos/ });
+    const linha = within(prazos).getByRole('rowheader', { name: /^Vermelho:/ }).closest('tr')!;
+    const celulas = within(linha).getAllByRole('cell');
+    expect(celulas).toHaveLength(1);
+    expect(celulas[0]).toHaveAttribute('colspan', '2');
+    expect(celulas[0]).toHaveTextContent(/Contagem\s*dias úteis\s*sugestão$/);
   });
 
   test('a coluna Vermelho se ajusta sozinha ao amarelo', async () => {
@@ -147,12 +190,18 @@ describe('Tela 11 · Administração', { timeout: 20000 }, () => {
     expect(erro).toHaveClass('col-span-2');
   });
 
-  test('o "º" do relatório mensal fica dentro do campo, colado ao número, como no desenho', async () => {
+  test('o "º" do relatório mensal fica dentro do campo, colado ao número, e some com o campo vazio', async () => {
     await abrir();
     const campo = screen.getByLabelText('Relatório mensal: prazo, em dia útil do mês seguinte');
     const caixa = campo.parentElement!;
     expect(caixa).toHaveClass('relative');
-    expect(within(caixa).getByText('º')).toHaveAttribute('aria-hidden', 'true');
+    // Uma cópia invisível do número empurra o "º": acompanha qualquer espaçamento entre letras (WCAG 1.4.12).
+    const espelho = () => caixa.querySelector('[aria-hidden="true"]');
+    expect(espelho()).toHaveTextContent('5º');
+    expect(espelho()?.firstElementChild).toHaveClass('invisible');
+    expect(espelho()?.firstElementChild).toHaveTextContent('5');
+    await userEvent.clear(campo);
+    expect(espelho()).toBeNull();
   });
 
   test('salvar registra nas últimas alterações e na auditoria, e o valor vale nas outras telas', async () => {
@@ -164,7 +213,9 @@ describe('Tela 11 · Administração', { timeout: 20000 }, () => {
     await userEvent.clear(meta);
     await userEvent.type(meta, '24');
     await userEvent.click(screen.getByRole('button', { name: 'Salvar parâmetros' }));
-    expect(screen.getByRole('status')).toHaveTextContent('Parâmetros salvos: valem a partir do Ciclo 6 · 2026.');
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Parâmetros salvos: valem a partir do Ciclo 6 · 2026. A cor sugerida do ciclo aberto já usa os valores novos. A cor em vigor não muda na hora: quem decide é o Comitê.',
+    );
     const vigencia = screen.getByRole('region', { name: /Vigência e registro/ });
     expect(within(vigencia).getAllByRole('listitem').map((l) => l.textContent).slice(0, 2)).toEqual([
       '07/12 · SPE · prazo de encaminhamento da ocorrência 48 → 24 horas corridas',
@@ -182,16 +233,33 @@ describe('Tela 11 · Administração', { timeout: 20000 }, () => {
     // V2 p. 19: a trilha de toda alteração, não só dos parâmetros. Logo abaixo, a última cor publicada (02/12).
     const ultima = [...DADOS.decisoes].sort((a, b) => b.publicada_em.localeCompare(a.publicada_em))[0]!;
     const municipio = DADOS.municipios.find((m) => m.id === ultima.municipio)!;
-    const linhas = screen.getAllByText(`cor de ${nomeDoMunicipio(municipio)} (ciclo ${ultima.ciclo})`).map((c) => c.closest('tr')!);
+    // O ciclo escrito como na Z5 ("Ciclo 6 · 2026"), não o código "2026.6".
+    const oque = `cor de ${nomeDoMunicipio(municipio)} (Ciclo 6 · 2026)`;
+    const linhas = screen
+      .getAllByText((_, el) => el?.tagName === 'TD' && (el.textContent ?? '').startsWith(oque))
+      .map((c) => c.closest('tr')!);
     // O vermelho na hora (30/11) e a confirmação do Comitê extraordinário (02/12), a mais nova em cima.
     expect(linhas.map((l) => l.textContent?.match(/\d{2}\/\d{2}\/\d{4}/)?.[0])).toEqual(['02/12/2026', '30/11/2026']);
     expect(linhas[0]).toHaveTextContent('Comitê extraordinário');
     expect(linhas[1]).toHaveTextContent('Sistema (vermelho na hora)');
+    // L5: o nome do município abre a Ficha.
+    expect(within(linhas[0]!).getByRole('link', { name: nomeDoMunicipio(municipio) })).toHaveAttribute(
+      'href',
+      `/integra/semaforo/municipio/${municipio.id}`,
+    );
+    // L1: a cor com a pílula e o ●, no De e no Para; abaixo de 576 px, a mudança também no "O quê", sem abrir a linha.
+    const [, , celulaOque, de, para] = within(linhas[1]!).getAllByRole('cell');
+    const anterior = DADOS.decisoes.filter((d) => d.municipio === municipio.id && d.publicada_em < '2026-11-30').at(-1)!;
+    expect(de!.querySelector('.sem-selo')).toHaveTextContent(`● ${ROTULO_COR[anterior.cor_publicada]}`);
+    expect(para!.querySelector('.sem-selo')).toHaveTextContent('● Vermelho');
+    const mudanca = celulaOque!.querySelector('.min-\\[576px\\]\\:hidden')!;
+    expect(mudanca).toHaveTextContent(`● ${ROTULO_COR[anterior.cor_publicada]} → ● Vermelho`);
 
-    // A mensagem do alerta de ocorrência lê a meta nova.
+    // A mensagem do alerta de ocorrência lê a meta nova; o "h" não fica sozinho na linha de baixo.
     await userEvent.click(within(abas()).getByRole('link', { name: 'Modelos de mensagem' }));
     await screen.findByRole('heading', { level: 1, name: 'Administração · modelos de mensagem' });
-    expect(screen.getByText('Nova ocorrência de {município} ({tipo}). Encaminhe em até 24 h: {link}')).toBeInTheDocument();
+    expect(screen.getByText(/^Nova ocorrência de/).textContent).toBe('Nova ocorrência de {município} ({tipo}). Encaminhe em até 24 h: {link}');
+    expect(screen.getByText(/^Na hora; lembrete/).textContent).toBe('Na hora; lembrete se não tratada em 24 h');
   });
 
   test('T11-08: as 4 abas sem desenho, no padrão de tabela', async () => {
@@ -201,6 +269,9 @@ describe('Tela 11 · Administração', { timeout: 20000 }, () => {
     // "Administração" na barra leva às Parâmetros: aqui ele é a seção ("true"), e só a aba da Z1 é a página atual.
     const barra = screen.getByRole('navigation', { name: 'Telas do Semáforo' });
     expect(within(barra).getByRole('link', { name: 'Administração' })).toHaveAttribute('aria-current', 'true');
+    // Sem desenho, sem "Como ler esta tela": sem a bolinha "1" (G8) e sem a pergunta, que é a dos Parâmetros.
+    expect(bolinhaDasAbas()).toBeNull();
+    expect(screen.queryByText(/Pergunta que a tela responde/)).toBeNull();
     const primeiro = DADOS.municipios[0]!;
     // L5: o nome do município abre a Ficha.
     expect(screen.getByRole('link', { name: `${primeiro.nome}-${primeiro.uf}` })).toHaveAttribute('href', `/integra/semaforo/municipio/${primeiro.id}`);
@@ -214,7 +285,7 @@ describe('Tela 11 · Administração', { timeout: 20000 }, () => {
   test('a auditoria junta os registros da sessão às alterações e às cores publicadas, da mais nova à mais antiga', async () => {
     function Anotar(): null {
       const { anotar } = useSemaforoDemo();
-      useEffect(() => anotar('07/12/2026 · Ocorrência leve · Teste'), [anotar]);
+      useEffect(() => anotar('07/12/2026 · Ocorrência leve · Teste', 'Coordenador'), [anotar]);
       return null;
     }
     render(
@@ -229,7 +300,13 @@ describe('Tela 11 · Administração', { timeout: 20000 }, () => {
     );
     const registro = (await screen.findByText('registro: 07/12/2026 · Ocorrência leve · Teste')).closest('tr')!;
     expect(registro).toHaveTextContent('07/12/2026');
+    // Quem registrou, como a nota da aba promete.
+    expect(within(registro).getAllByRole('cell')[1]).toHaveTextContent('Coordenador');
     const datas = screen.getAllByRole('row').slice(1, 6).map((r) => r.textContent?.match(/\d{2}\/\d{2}\/\d{4}/)?.[0]);
     expect(datas).toEqual(['07/12/2026', '02/12/2026', '30/11/2026', '28/11/2026', '14/11/2026']);
+    // As 2 linhas ilustrativas do desenho (Z5) não passam por trilha real.
+    for (const oque of ['prazo da pesquisa', 'feriado estadual incluído']) {
+      expect(within(screen.getByText(oque).closest('tr')!).getAllByRole('cell')[1]).toHaveTextContent('SPE (exemplo do desenho)');
+    }
   });
 });

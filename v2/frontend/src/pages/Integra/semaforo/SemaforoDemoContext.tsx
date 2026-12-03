@@ -12,7 +12,8 @@
  * reunião) e o mês do relatório ficam no ciclo em andamento: o ciclo já publicado não é recalculado.
  *
  * Os parâmetros da Tela 11 (Administração, PR P2) também moram aqui: valem só no ciclo aberto (a cor sugerida dele,
- * as tarefas que nascem e os prazos dos registros novos), com a lista das alterações.
+ * as tarefas que nascem, os prazos dos registros novos e o das respostas à pesquisa que já estavam nele), com a lista
+ * das alterações. Salvar não muda a cor em vigor: quem decide é o Comitê.
  */
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useMemo, useReducer, type JSX, type ReactNode } from 'react';
@@ -39,7 +40,7 @@ export interface EstadoSemaforoDemo {
   /** Os dados com o que foi registrado na sessão. */
   dados: DadosSemaforo;
   /** O que foi registrado na tela do relatório mensal, do mais novo ao mais antigo. */
-  anotacoes: string[];
+  anotacoes: Anotacao[];
   /** Os parâmetros que valem no ciclo aberto (Tela 11). */
   parametros: Parametros;
   /** As alterações dos parâmetros, da mais nova à mais antiga. */
@@ -54,6 +55,12 @@ export interface Alteracao {
   oque: string;
   de?: string;
   para?: string;
+}
+
+/** Um registro da sessão, com quem registrou (o perfil do "Ver como"), para a auditoria da Tela 11. */
+export interface Anotacao {
+  texto: string;
+  quem: string;
 }
 
 /** As duas linhas de exemplo do desenho (V3, p. 12); números e nomes são ilustrativos. */
@@ -71,7 +78,7 @@ export type AcaoSemaforoDemo =
   | { tipo: 'ata'; id: number; ata: NovaAta; ata_em: string }
   | { tipo: 'comite'; comite: ReuniaoComite }
   | { tipo: 'decisao'; decisao: DecisaoComite }
-  | { tipo: 'anotacao'; texto: string }
+  | { tipo: 'anotacao'; anotacao: Anotacao }
   | { tipo: 'parametros'; parametros: Parametros; alteracoes: readonly Alteracao[] }
   | { tipo: 'restaurar' };
 
@@ -134,9 +141,20 @@ export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemafo
       };
     }
     case 'anotacao':
-      return { ...estado, anotacoes: [acao.texto, ...estado.anotacoes] };
-    case 'parametros':
-      return { ...estado, parametros: acao.parametros, alteracoes: [...acao.alteracoes, ...estado.alteracoes] };
+      return { ...estado, anotacoes: [acao.anotacao, ...estado.anotacoes] };
+    case 'parametros': {
+      // O prazo novo da pesquisa vale também para as respostas que já estavam no ciclo aberto: o `no_prazo` delas é
+      // refeito com ele, e toda tela que o lê julga igual a resposta de antes e a de depois de salvar. Os ciclos
+      // fechados não mudam.
+      const { prazo_pesquisa } = periodoDoCiclo(d.ciclo_atual, acao.parametros);
+      const respostas = d.respostas.map((r) => (r.ciclo === d.ciclo_atual ? { ...r, no_prazo: r.respondida_em <= prazo_pesquisa } : r));
+      return {
+        ...estado,
+        dados: { ...d, respostas },
+        parametros: acao.parametros,
+        alteracoes: [...acao.alteracoes, ...estado.alteracoes],
+      };
+    }
     case 'restaurar':
       return { ...estado, dados: estado.original, anotacoes: [], parametros: PARAMETROS_PADRAO, alteracoes: [...ALTERACOES_DE_EXEMPLO] };
   }
@@ -199,8 +217,9 @@ export interface ValorSemaforoDemo {
    */
   decidir: (municipio: number, cor: Cor, justificativa: string | null) => Resultado;
   /** O que foi registrado na tela do relatório mensal, do mais novo ao mais antigo. */
-  anotacoes: string[];
-  anotar: (texto: string) => void;
+  anotacoes: Anotacao[];
+  /** `quem`: o perfil que registrou, para a auditoria. */
+  anotar: (texto: string, quem: string) => void;
   /** Os parâmetros do ciclo aberto (Tela 11); o padrão até alguém salvar outros. */
   parametros: Parametros;
   /**
@@ -501,7 +520,7 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
     [situacoes, atual.comites, atual.ciclo_atual, hoje],
   );
 
-  const anotar = useCallback((texto: string) => dispatch({ tipo: 'anotacao', texto }), []);
+  const anotar = useCallback((texto: string, quem: string) => dispatch({ tipo: 'anotacao', anotacao: { texto, quem } }), []);
   const salvarParametros = useCallback(
     (novos: Parametros, mudancas: readonly Omit<Alteracao, 'data' | 'quem'>[], quem: string) =>
       dispatch({ tipo: 'parametros', parametros: novos, alteracoes: mudancas.map((m) => ({ data: hoje, quem, ...m })) }),

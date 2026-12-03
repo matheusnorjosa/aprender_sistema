@@ -242,6 +242,12 @@ export function inicioDasFormacoesNoAno(relatorios: readonly RelatorioMensal[], 
 }
 
 /**
+ * A janela de `ocorrenciasDoAno`, como a Tela 11 a escreve: o ano (12 meses, que zeram em janeiro). A janela de 3 meses
+ * do I4 muda a conta e este valor juntos ("no trimestre").
+ */
+export const JANELA_DAS_OCORRENCIAS = { meses: 12, nome: 'no ano' } as const;
+
+/**
  * Decisão 32: as ocorrências que contam na data de referência são as do ano dela, desde a 1ª formação do ano no
  * município (`relatorios` são os do município) até a data (inclusive). Em janeiro a contagem zera; antes da 1ª
  * formação do ano, nada conta. Decisão 57: só filtra, nada é apagado (o histórico continua na lista).

@@ -3,33 +3,36 @@
  * são rotas (`administracao/:aba`, N46); "Parâmetros" é a desenhada (`ParametrosDoSemaforo`). As outras 4 não têm
  * desenho no PDF (D17) e seguem o padrão de tabela das Z2 e Z3 (T11-08): o cadastro com a lista, os modelos de mensagem
  * com o texto, os feriados com a data e o nome, e a auditoria com data, quem, o quê, de e para (toda alteração: os
- * parâmetros, as cores publicadas e os registros da sessão). Na demonstração, as 4 são só consulta.
+ * parâmetros, as cores publicadas e os registros da sessão). Na demonstração, as 4 são só consulta, e só os Parâmetros
+ * têm a pergunta, a bolinha "1" e o "Como ler esta tela" do desenho.
  */
-import type { JSX } from 'react';
+import type { JSX, ReactNode } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 
 import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../../components/ResponsiveTable';
 import { formatarDia } from '../ica/componentes/estilos';
 import { VISUAL_SEMAFORO } from '../visual';
-import { Bolinha, CartaoZona, ComoLerEstaTela } from './componentes/PecasDoDesenho';
+import { Bolinha, CartaoZona, ComoLerEstaTela, PilulaCor } from './componentes/PecasDoDesenho';
 import { nomeDoMunicipio } from './componentes/corEAlerta';
 import { TelaDoDesenho } from './componentes/Moldura';
-import type { MunicipioSemaforo } from './dados';
+import { nomeDoCiclo, type MunicipioSemaforo } from './dados';
 import { feriadosDoAno, type Feriado } from './feriados';
 import { ABAS_ADMINISTRACAO, RAIZ, TELAS_DO_DESENHO, usePerfil, type AbaAdministracao } from './navegacao';
 import ParametrosDoSemaforo from './ParametrosDoSemaforo';
-import { ROTULO_COR } from './regras';
-import { useSemaforoDemo, type Alteracao } from './SemaforoDemoContext';
-import type { Cor, OrigemDecisao } from './tipos';
+import { ALTERACOES_DE_EXEMPLO, useSemaforoDemo, type Alteracao } from './SemaforoDemoContext';
+import type { Ciclo, Cor, OrigemDecisao } from './tipos';
 import { useEstadoDaFicha } from './voltarDaFicha';
 
 const { apoio, borda, link, destaque, tons } = VISUAL_SEMAFORO;
 
-/** Z1 (T11-02, L9): as 5 abas; a ativa em verde e negrito, com o sublinhado grosso, e o fio cinza sob todas. */
+/**
+ * Z1 (T11-02, L9): as 5 abas; a ativa em verde e negrito, com o sublinhado grosso, e o fio cinza sob todas. A bolinha
+ * "1" só nos Parâmetros, onde há o "Como ler esta tela" que a explica (G8).
+ */
 function AbasDaAdministracao({ ativa }: { ativa: AbaAdministracao }): JSX.Element {
   return (
     <div className="mb-4 flex items-center gap-2 border-0 border-b border-solid" style={{ borderColor: borda }}>
-      <Bolinha numero={1} />
+      {ativa === 'parametros' && <Bolinha numero={1} />}
       <nav aria-label="Áreas da administração" className="min-w-0 flex-1">
         {/* `role`: sem ele, o VoiceOver não anuncia como lista um `ul` com `list-style: none` (como no `ComoLerEstaTela`). */}
         <ul role="list" className="m-0 flex list-none flex-wrap p-0">
@@ -40,7 +43,8 @@ function AbasDaAdministracao({ ativa }: { ativa: AbaAdministracao }): JSX.Elemen
                 <Link
                   to={`${RAIZ}/administracao/${chave}`}
                   aria-current={atual ? 'page' : undefined}
-                  className={`inline-block px-3 py-2.5 text-[15px] no-underline hover:underline ${atual ? 'font-bold' : ''}`}
+                  // No contraste alto do Windows, a sombra do sublinhado some: lá, a ativa ganha o sublinhado de texto.
+                  className={`inline-block px-3 py-2.5 text-[15px] no-underline hover:underline ${atual ? 'font-bold forced-colors:underline forced-colors:decoration-[3px] forced-colors:underline-offset-8' : ''}`}
                   style={{ color: atual ? link : tons.neutro.texto, boxShadow: atual ? `inset 0 -3px 0 ${destaque}` : undefined }}
                 >
                   {ABAS_ADMINISTRACAO[chave].aba}
@@ -131,8 +135,9 @@ function Mensagens(): JSX.Element {
     {
       modelo: 'Ocorrência registrada',
       quem: 'Gestora de referência',
-      quando: `Na hora; lembrete se não tratada em ${parametros.meta_resposta_horas} h`,
-      texto: `Nova ocorrência de {município} ({tipo}). Encaminhe em até ${parametros.meta_resposta_horas} h: {link}`,
+      // Espaço que não quebra: o "h" não desce sozinho para a linha de baixo.
+      quando: `Na hora; lembrete se não tratada em ${parametros.meta_resposta_horas}\u00a0h`,
+      texto: `Nova ocorrência de {município} ({tipo}). Encaminhe em até ${parametros.meta_resposta_horas}\u00a0h: {link}`,
     },
     {
       modelo: 'Prazo de resposta à cor vencendo ou vencido',
@@ -208,42 +213,82 @@ const QUEM_PUBLICOU: Record<OrigemDecisao, string> = {
   vermelho_automatico: 'Sistema (vermelho na hora)',
 };
 
+/** Uma linha da auditoria; a da cor publicada guarda o município (o nome abre a Ficha) e as cores (as pílulas). */
+type LinhaDaAuditoria = Alteracao & { cor?: { municipio: number; ciclo: Ciclo; de?: Cor; para: Cor } };
+
+/** L1: a cor com a pílula e o ●; o resto (um número, um prazo), em texto. */
+const valor = (cor: Cor | undefined, texto: string | undefined): ReactNode => (cor ? <PilulaCor cor={cor} /> : (texto ?? '—'));
+
 /**
  * Auditoria (V2 p. 19: "trilha de toda alteração"): as alterações dos parâmetros, as cores publicadas (de a cor
- * anterior do município para a nova) e os registros desta sessão, da mais nova à mais antiga.
+ * anterior do município para a nova) e os registros desta sessão, com quem registrou, da mais nova à mais antiga. As 2
+ * linhas de exemplo do desenho (Z5) ficam marcadas como exemplo: não são trilha real.
  */
 function Auditoria(): JSX.Element {
   const { dados, alteracoes, anotacoes } = useSemaforoDemo();
+  const { perfil } = usePerfil();
+  const estadoDaFicha = useEstadoDaFicha();
   const nome = (id: number): string => {
     const m = dados.municipios.find((x) => x.id === id);
     return m ? nomeDoMunicipio(m) : String(id);
   };
   // As decisões de cada município estão em ordem: a anterior é a última vista.
   const anterior = new Map<number, Cor>();
-  const cores = dados.decisoes.map((d): Alteracao => {
+  const cores = dados.decisoes.map((d): LinhaDaAuditoria => {
     const de = anterior.get(d.municipio);
     anterior.set(d.municipio, d.cor_publicada);
     return {
       data: d.publicada_em,
       quem: QUEM_PUBLICOU[d.origem],
-      oque: `cor de ${nome(d.municipio)} (ciclo ${d.ciclo})`,
-      ...(de && { de: ROTULO_COR[de] }),
-      para: ROTULO_COR[d.cor_publicada],
+      // O ciclo como na Z5 ("Ciclo 6 · 2026"): o código "2026.6" sozinho confunde.
+      oque: `cor de ${nome(d.municipio)} (${nomeDoCiclo(d.ciclo)})`,
+      cor: { municipio: d.municipio, ciclo: d.ciclo, ...(de && { de }), para: d.cor_publicada },
     };
   });
+  const exemplo = (a: Alteracao): Alteracao => (ALTERACOES_DE_EXEMPLO.includes(a) ? { ...a, quem: `${a.quem} (exemplo do desenho)` } : a);
   // Todo registro da sessão entra com o "hoje" da demonstração.
-  const registros = anotacoes.map((texto): Alteracao => ({ data: dados.data_referencia, quem: '—', oque: `registro: ${texto}` }));
+  const registros = anotacoes.map(({ texto, quem }): Alteracao => ({ data: dados.data_referencia, quem, oque: `registro: ${texto}` }));
   // `sort` é estável: no mesmo dia, as alterações, os registros e as cores, cada grupo do mais novo ao mais antigo.
-  const linhas = [...alteracoes, ...registros, ...cores.reverse()]
+  const linhas = [...alteracoes.map(exemplo), ...registros, ...cores.reverse()]
     .sort((a, b) => b.data.localeCompare(a.data))
     .map((a, i) => ({ ...a, chave: i }));
-  const colunas: ColunaResponsiva<Alteracao & { chave: number }>[] = [
+  const de = (a: LinhaDaAuditoria): ReactNode => valor(a.cor?.de, a.de);
+  const para = (a: LinhaDaAuditoria): ReactNode => valor(a.cor?.para, a.para);
+  // L5: o nome do município abre a Ficha, para quem pode abri-la.
+  const oque = ({ cor, oque: texto }: LinhaDaAuditoria): ReactNode =>
+    cor && perfil.abreFicha ? (
+      <>
+        cor de{' '}
+        <Link to={`${RAIZ}/municipio/${cor.municipio}`} state={estadoDaFicha}>
+          {nome(cor.municipio)}
+        </Link>{' '}
+        ({nomeDoCiclo(cor.ciclo)})
+      </>
+    ) : (
+      texto
+    );
+  const colunas: ColunaResponsiva<LinhaDaAuditoria & { chave: number }>[] = [
     { title: 'Data', key: 'data', width: LARGURA_DA_DATA, className: 'tabular-nums', render: (_v, a) => formatarDia(a.data) },
-    // No celular, quem alterou fica no detalhe da linha, como o de e o para: assim "O quê" não quebra letra por letra.
+    // No celular, quem alterou fica no detalhe da linha: assim "O quê" não quebra letra por letra.
     { title: 'Quem', dataIndex: 'quem', key: 'quem', responsive: VISIVEL_A_PARTIR.sm },
-    { title: 'O quê', dataIndex: 'oque', key: 'oque', className: 'break-words' },
-    { title: 'De', key: 'de', responsive: VISIVEL_A_PARTIR.sm, className: 'break-words', render: (_v, a) => a.de ?? '—' },
-    { title: 'Para', key: 'para', responsive: VISIVEL_A_PARTIR.sm, className: 'break-words', render: (_v, a) => a.para ?? '—' },
+    {
+      title: 'O quê',
+      key: 'oque',
+      className: 'break-words',
+      // Abaixo de 576 px (o `sm` da tabela), o De e o Para saem da linha: a mudança vem embaixo do "O quê", sem abrir a linha.
+      render: (_v, a) => (
+        <>
+          <span>{oque(a)}</span>
+          {(a.cor || a.para !== undefined) && (
+            <span className="mt-1 block min-[576px]:hidden">
+              {de(a)} → {para(a)}
+            </span>
+          )}
+        </>
+      ),
+    },
+    { title: 'De', key: 'de', responsive: VISIVEL_A_PARTIR.sm, className: 'break-words', render: (_v, a) => de(a) },
+    { title: 'Para', key: 'para', responsive: VISIVEL_A_PARTIR.sm, className: 'break-words', render: (_v, a) => para(a) },
   ];
   return (
     <CartaoZona titulo="Auditoria">
@@ -251,7 +296,7 @@ function Auditoria(): JSX.Element {
         Toda alteração fica aqui, com a data e quem alterou: os parâmetros, as cores publicadas e o que foi registrado
         nesta sessão. Ciclos já publicados não mudam.
       </Nota>
-      <ResponsiveTable<Alteracao & { chave: number }>
+      <ResponsiveTable<LinhaDaAuditoria & { chave: number }>
         columns={colunas}
         dataSource={linhas}
         rowKey="chave"
@@ -297,9 +342,10 @@ export default function Administracao(): JSX.Element {
     );
   }
   const Conteudo = ABA[ativa];
-  // Só a aba de parâmetros tem desenho (p. 12); as outras 4 ficam sem página (D17).
+  // Só a aba de parâmetros tem desenho (p. 12); as outras 4 ficam sem página (D17) e sem a pergunta, que é a dela.
+  const { pagina: _pagina, pergunta: _pergunta, ...semDesenho } = administracao;
   return (
-    <TelaDoDesenho tela={{ ...administracao, titulo: `Administração · ${ABAS_ADMINISTRACAO[ativa].titulo}`, pagina: undefined }}>
+    <TelaDoDesenho tela={{ ...semDesenho, titulo: `Administração · ${ABAS_ADMINISTRACAO[ativa].titulo}` }}>
       <AbasDaAdministracao ativa={ativa} />
       <Conteudo />
     </TelaDoDesenho>

@@ -127,6 +127,45 @@ describe('parâmetros da Tela 11 na demonstração', () => {
     });
     expect(result.current.dados.respostas.at(-1)).toMatchObject({ municipio: m.id, no_prazo: false });
   });
+
+  it('o prazo novo da pesquisa vale também para as respostas que já estavam no ciclo aberto', () => {
+    const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
+    const { dados } = result.current;
+    const p = com((x) => void (x.dias_uteis_pesquisa = 2));
+    const prazo = periodoDoCiclo(dados.ciclo_atual, p).prazo_pesquisa;
+    const i5 = (municipio: number) =>
+      result.current.situacoes
+        .find((s) => s.municipio === municipio)!
+        .ciclos.at(-1)!
+        .resultado.avaliacoes.find((a) => a.indicador === 'resposta_pesquisa')!.cor;
+    // Respondeu no ciclo aberto, mas só depois do prazo novo: com o padrão (10 dias úteis), "respondeu".
+    const doCiclo = (municipio: number) => dados.respostas.filter((r) => r.municipio === municipio && r.ciclo === dados.ciclo_atual);
+    const alvo = dados.municipios.find((m) => doCiclo(m.id).length > 0 && doCiclo(m.id).every((r) => r.respondida_em > prazo) && i5(m.id) === 'verde');
+    expect(alvo).toBeDefined();
+
+    act(() => result.current.salvarParametros(p, [], 'SPE'));
+    expect(i5(alvo!.id)).not.toBe('verde');
+    const depois = result.current.dados.respostas;
+    expect(depois.filter((r) => r.municipio === alvo!.id && r.ciclo === dados.ciclo_atual).map((r) => r.no_prazo)).not.toContain(true);
+    // Os ciclos fechados ficam como foram publicados.
+    expect(depois.filter((r) => r.ciclo !== dados.ciclo_atual)).toEqual(dados.respostas.filter((r) => r.ciclo !== dados.ciclo_atual));
+  });
+
+  it('salvar não muda a cor em vigor na hora, nem com o vermelho imediato sugerido: quem decide é o Comitê', () => {
+    const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
+    const vigentes = result.current.situacoes.map((s) => s.cor_vigente);
+    const { decisoes, tarefas } = result.current.dados;
+    const p = com((x) => {
+      x.faixas.nps = { verde: 10, amarelo: 9.9 };
+      x.faixas.media_pesquisa = { verde: 5, amarelo: 4.5 };
+    });
+    act(() => result.current.salvarParametros(p, [], 'SPE'));
+    const imediatos = result.current.situacoes.filter((s) => s.ciclos.at(-1)!.resultado.vermelho_imediato && s.cor_vigente !== 'vermelho');
+    expect(imediatos.length).toBeGreaterThan(0);
+    expect(result.current.situacoes.map((s) => s.cor_vigente)).toEqual(vigentes);
+    expect(result.current.dados.decisoes).toBe(decisoes);
+    expect(result.current.dados.tarefas).toBe(tarefas);
+  });
 });
 
 describe('os textos das telas seguem os números salvos na Tela 11', { timeout: 20000 }, () => {
@@ -195,6 +234,8 @@ describe('o parâmetro novo não muda o histórico: vale do ciclo aberto em dian
     // A única fora da meta continua sendo a do ciclo aberto (54 h); as dos ciclos fechados seguem dentro das 48 h.
     const t = tempoDeResposta(DADOS.ocorrencias.filter((o) => o.data.startsWith('2026')));
     expect(tempo).toHaveTextContent(`${t.respondidas} respondidas: ${t.dentro_da_meta} dentro da meta e ${t.fora_da_meta} fora da meta`);
+    // A média do ano contra a meta de hoje: a linha diz qual é.
+    expect(tempo).toHaveTextContent(/Meta: 1 h corridas ou menos em média \(a meta do ciclo aberto\): fora da meta/);
     const fora = within(tempo).getByText(/^Fora da meta:/);
     expect(fora).toHaveTextContent(/^Fora da meta: Horizonte-CE \(54 h\)$/);
     expect(fora).not.toHaveTextContent(nomeDoMunicipio(DADOS.municipios.find((m) => m.id === fechada.municipio)!));

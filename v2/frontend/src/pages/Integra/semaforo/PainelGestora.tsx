@@ -215,7 +215,7 @@ export default function PainelGestora(): JSX.Element {
               {/* Decisões 73 e 76: a gestora manda o link, sem o coordenador; a resposta vai até 10 dias úteis depois (Tela 11). */}
               Ciclo {dados.ciclo_atual} ({mesesDoCiclo(dados.ciclo_atual)}) · link enviado pela gestora de referência em{' '}
               {formatarDia(periodoDoCiclo(dados.ciclo_atual).envio_pesquisa)} · prazo para responder:{' '}
-              {formatarDia(periodoDoCiclo(dados.ciclo_atual, parametros).prazo_pesquisa)} ({parametros.dias_uteis_pesquisa} {parametros.dias_uteis_pesquisa === 1 ? 'dia útil' : 'dias úteis'}).
+              {formatarDia(periodoDoCiclo(dados.ciclo_atual, parametros).prazo_pesquisa)} ({diasUteis(parametros.dias_uteis_pesquisa)}).
             </p>
             {semResposta.length === 0 ? (
               <p>Todos os municípios da carteira já responderam.</p>

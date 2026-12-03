@@ -25,9 +25,10 @@ import {
   type Rascunho,
 } from './camposDosParametros';
 import { BotaoPrincipal, CartaoZona, PilulaCor, Selo } from './componentes/PecasDoDesenho';
-import { periodoDoCiclo } from './dados';
+import { CICLOS_POR_ANO, nomeDoCiclo, periodoDoCiclo } from './dados';
 import { usePerfil } from './navegacao';
 import type { Parametros } from './parametros';
+import { JANELA_DAS_OCORRENCIAS } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
 import type { ChaveTarefa } from './tipos';
 
@@ -54,6 +55,15 @@ function NoCelular({ children }: { children: ReactNode }): JSX.Element {
   return (
     <span className="font-semibold md:hidden" style={{ color: tons.neutro.texto }}>
       {children}
+    </span>
+  );
+}
+
+/** Na Z2, o nome da coluna é uma cor: no cartão do celular, com a pílula e o ● do cabeçalho (L1). */
+function CorNoCelular({ cor, children }: { cor: 'verde' | 'amarelo' | 'vermelho'; children: string }): JSX.Element {
+  return (
+    <span className="md:hidden">
+      <PilulaCor cor={cor}>{children}</PilulaCor>
     </span>
   );
 }
@@ -105,13 +115,14 @@ function CampoNumero({ campo, rotulo, rascunho, erros, aoMudar, depois, colado, 
             value={valor}
             onChange={(e) => aoMudar(campo, e.target.value)}
           />
-          {/* Logo depois dos algarismos: o recuo do campo (px-2 e a borda) mais um "ch" por caractere. */}
-          {colado && (
+          {/* Logo depois dos algarismos: uma cópia invisível do número, com o recuo do campo (px-2 e a borda), empurra o
+              "º" e acompanha qualquer espaçamento entre letras (WCAG 1.4.12). Com o campo vazio, nada. */}
+          {colado && valor !== '' && (
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 -translate-y-1/2 text-sm tabular-nums text-[#1f1f1f]"
-              style={{ left: `calc(0.5rem + 1px + ${valor.length}ch)` }}
+              className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-[calc(0.5rem+1px)] text-sm tabular-nums text-[#1f1f1f]"
             >
+              <span className="invisible whitespace-pre">{valor}</span>
               {colado}
             </span>
           )}
@@ -142,13 +153,14 @@ function FaixasDeCor({ parametros, ...campos }: PropsDosCampos & { parametros: P
   ] as const;
   const fixas = [
     {
-      // O desenho diz "no trimestre"; a conta usa o ano até o I4 de 3 meses (PR C), e a Z4 mostra a mesma janela.
-      nome: 'Ocorrências no ano',
+      // O desenho diz "no trimestre"; a conta usa o ano até a janela de 3 meses, e a Z4 mostra a mesma janela.
+      nome: `Ocorrências ${JANELA_DAS_OCORRENCIAS.nome}`,
       textos: ['nenhuma', leves < 1 ? '—' : leves === 1 ? '1 leve' : `1 a ${leves} leves`, `reclamação ou ${parametros.leves_para_vermelho}+`],
     },
     { nome: 'Resposta à pesquisa', textos: ['respondeu', '1 ciclo sem resposta', '2 ciclos seguidos'] },
   ];
   const colunas = ['Verde a partir de', 'Amarelo a partir de', 'Vermelho'] as const;
+  const cores = ['verde', 'amarelo', 'vermelho'] as const;
   return (
     <CartaoZona numero={2} titulo="Faixas de cor dos indicadores">
       <table className={TABELA}>
@@ -181,16 +193,16 @@ function FaixasDeCor({ parametros, ...campos }: PropsDosCampos & { parametros: P
                 )}
               </th>
               <td className={CELULA}>
-                <NoCelular>{colunas[0]}</NoCelular>
+                <CorNoCelular cor="verde">{colunas[0]}</CorNoCelular>
                 <CampoNumero campo={`${chave}_verde`} rotulo={`${nome}: verde a partir de`} {...campos} />
               </td>
               <td className={CELULA}>
-                <NoCelular>{colunas[1]}</NoCelular>
+                <CorNoCelular cor="amarelo">{colunas[1]}</CorNoCelular>
                 <CampoNumero campo={`${chave}_amarelo`} rotulo={`${nome}: amarelo a partir de`} {...campos} />
               </td>
               {/* A coluna Vermelho se ajusta sozinha ao amarelo. */}
               <td className={CELULA}>
-                <NoCelular>{colunas[2]}</NoCelular>
+                <CorNoCelular cor="vermelho">{colunas[2]}</CorNoCelular>
                 <span>{abaixoDe(`${chave}_amarelo`, campos.rascunho)}</span>
               </td>
             </tr>
@@ -202,7 +214,7 @@ function FaixasDeCor({ parametros, ...campos }: PropsDosCampos & { parametros: P
               </th>
               {textos.map((t, i) => (
                 <td key={colunas[i]} className={CELULA}>
-                  <NoCelular>{colunas[i]}</NoCelular>
+                  <CorNoCelular cor={cores[i]!}>{colunas[i]!}</CorNoCelular>
                   <span>{t}</span>
                 </td>
               ))}
@@ -225,11 +237,16 @@ const VERMELHO: readonly (readonly [IdCampo, ChaveTarefa, string])[] = [
 /** "dias" e "meses" ao lado de cada um dos 4 prazos do vermelho (D13); a coluna Contagem diz se são úteis. */
 const UNIDADE_CURTA = { dias_uteis: 'dias', meses: 'meses' } as const;
 
-/** Z3 (T11-04 e T11-05): os 6 prazos; o do vermelho em 4 campos, cada um com a sua unidade (D13). */
+/**
+ * Z3 (T11-04 e T11-05): os 6 prazos; o do vermelho em 4 campos, cada um com a sua unidade, na mesma linha (D13). Os 4
+ * não cabiam só na coluna do Valor (o "30 dias" descia sozinho até ~1500 px): nessa linha, a célula do Valor e a da
+ * Contagem são uma só, com a contagem logo depois dos campos. Assim cabem numa linha a partir de 992 px.
+ */
 function Prazos({ parametros, ...campos }: PropsDosCampos & { parametros: Parametros }): JSX.Element {
   const tipos = parametros.prazos_tarefas;
   const unidadesDoVermelho = [...new Set(VERMELHO.map(([, chave]) => UNIDADE_DO_PRAZO[tipos[chave].tipo]))].join(' · ');
-  const linhas: readonly { nome: string; sugestao?: boolean; valor: ReactNode; contagem: ReactNode }[] = [
+  // Sem `contagem`, a contagem vai dentro do `valor`, que ocupa as duas colunas.
+  const linhas: readonly { nome: string; sugestao?: boolean; valor: ReactNode; contagem?: ReactNode }[] = [
     {
       nome: 'Resposta à pesquisa',
       sugestao: true,
@@ -256,7 +273,8 @@ function Prazos({ parametros, ...campos }: PropsDosCampos & { parametros: Parame
     {
       nome: 'Vermelho: contato · reunião · plano · devolutiva',
       valor: (
-        <span className="flex flex-wrap items-start gap-x-2 gap-y-2">
+        // No cartão do celular, dois campos por linha (2 + 2, nunca 3 + 1), e a contagem embaixo.
+        <span className="flex flex-wrap items-start gap-x-2 gap-y-2 max-md:grid max-md:grid-cols-[repeat(2,max-content)]">
           {VERMELHO.map(([campo, chave, nome]) => (
             <span key={campo}>
               <CampoNumero
@@ -268,12 +286,13 @@ function Prazos({ parametros, ...campos }: PropsDosCampos & { parametros: Parame
               />
             </span>
           ))}
+          {/* Na altura dos campos (min-h-10), mesmo com o erro embaixo de um deles. */}
+          <span className="inline-flex min-h-10 flex-wrap items-center gap-x-2 max-md:col-span-2">
+            <NoCelular>Contagem</NoCelular>
+            <span>{unidadesDoVermelho}</span>
+            <Sugestao />
+          </span>
         </span>
-      ),
-      contagem: (
-        <>
-          {unidadesDoVermelho} <Sugestao />
-        </>
       ),
     },
     {
@@ -293,7 +312,8 @@ function Prazos({ parametros, ...campos }: PropsDosCampos & { parametros: Parame
             <th scope="col" className="px-2 py-2">
               Valor
             </th>
-            <th scope="col" className="w-[20%] px-2 py-2">
+            {/* "dias úteis após o envio" e "dia útil do mês seguinte" numa linha, como no desenho. */}
+            <th scope="col" className="w-[34%] px-2 py-2">
               Contagem
             </th>
           </tr>
@@ -310,14 +330,17 @@ function Prazos({ parametros, ...campos }: PropsDosCampos & { parametros: Parame
                   </>
                 )}
               </th>
-              <td className={CELULA}>
+              {/* Com as duas colunas juntas, no cartão do celular o "Valor" fica numa linha, e os campos embaixo dele. */}
+              <td className={contagem === undefined ? `${CELULA} max-md:!block` : CELULA} colSpan={contagem === undefined ? 2 : undefined}>
                 <NoCelular>Valor</NoCelular>
                 {valor}
               </td>
-              <td className={CELULA}>
-                <NoCelular>Contagem</NoCelular>
-                <span>{contagem}</span>
-              </td>
+              {contagem !== undefined && (
+                <td className={CELULA}>
+                  <NoCelular>Contagem</NoCelular>
+                  <span>{contagem}</span>
+                </td>
+              )}
             </tr>
           ))}
         </tbody>
@@ -327,14 +350,11 @@ function Prazos({ parametros, ...campos }: PropsDosCampos & { parametros: Parame
 }
 
 /**
- * Ciclos por ano e janela das ocorrências como a conta usa hoje: ciclos de 2 meses e as ocorrências do ano. O plano de
- * 02/12 pede 4 ciclos de 75 dias e 3 meses: entram editáveis com o calendário dos ciclos (PR B2) e o I4 de 3 meses
- * (PR C), no Marco 1. A Para validar diz isso.
+ * Z4 (T11-06): as 5 regras, com o rótulo em negrito. Ciclos por ano, duração e janela saem da conta (`CICLOS_POR_ANO`,
+ * `periodoDoCiclo` e `JANELA_DAS_OCORRENCIAS`): hoje, 6 ciclos de 2 meses e as ocorrências do ano. O plano de 02/12 pede
+ * 4 ciclos de 75 dias e 3 meses; ficam sem edição até o calendário novo dos ciclos e a janela de 3 meses entrarem na
+ * conta. A Para validar diz isso.
  */
-const CICLOS_POR_ANO_HOJE = 6;
-const MESES_DA_JANELA_HOJE = 12;
-
-/** Z4 (T11-06): as 5 regras, com o rótulo em negrito. Ciclos por ano, duração e janela, sem edição até o Marco 1. */
 function RegrasDoSemaforo({ diasDoCiclo, ...campos }: PropsDosCampos & { diasDoCiclo: number }): JSX.Element {
   const idNota = useId();
   const soLeitura = (id: string, rotulo: string, valor: number): JSX.Element => (
@@ -342,13 +362,14 @@ function RegrasDoSemaforo({ diasDoCiclo, ...campos }: PropsDosCampos & { diasDoC
       <label htmlFor={id} className="font-semibold">
         {rotulo}
       </label>
-      {/* Fundo neutro e cursor comum: quem vê sabe que não edita (14,4:1 no texto). */}
+      {/* Fundo neutro e cursor comum: quem vê sabe que não edita (14,4:1 no texto). No contraste alto do Windows, o fundo
+          some: a borda tracejada diz o mesmo. */}
       <input
         id={id}
         type="text"
         readOnly
         aria-describedby={idNota}
-        className={`${CLASSE_CAMPO} min-h-10 !w-20 cursor-default tabular-nums`}
+        className={`${CLASSE_CAMPO} min-h-10 !w-20 cursor-default tabular-nums forced-colors:border-dashed`}
         style={{ background: tons.neutro.fundo }}
         value={String(valor)}
       />
@@ -369,14 +390,14 @@ function RegrasDoSemaforo({ diasDoCiclo, ...campos }: PropsDosCampos & { diasDoC
   return (
     <CartaoZona numero={4} titulo="Regras do Semáforo">
       <div className="grid max-w-md grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 text-sm">
-        {soLeitura('adm-ciclos-por-ano', 'Ciclos por ano', CICLOS_POR_ANO_HOJE)}
+        {soLeitura('adm-ciclos-por-ano', 'Ciclos por ano', CICLOS_POR_ANO)}
         {soLeitura('adm-dias-do-ciclo', 'Duração do ciclo (dias)', diasDoCiclo)}
         {editavel('amarelos_para_vermelho', 'Amarelos que valem vermelho')}
         {editavel('ciclos_para_voltar_ao_verde', 'Ciclos limpos para voltar ao verde')}
-        {soLeitura('adm-janela', 'Janela das ocorrências (meses)', MESES_DA_JANELA_HOJE)}
+        {soLeitura('adm-janela', 'Janela das ocorrências (meses)', JANELA_DAS_OCORRENCIAS.meses)}
       </div>
       <p id={idNota} className="m-0 mt-3 text-sm" style={{ color: apoio }}>
-        Sem edição até o Marco 1.
+        Sem edição até o calendário novo dos ciclos e a janela de 3 meses das ocorrências.
       </p>
     </CartaoZona>
   );
@@ -405,8 +426,7 @@ export default function ParametrosDoSemaforo(): JSX.Element {
     focar.current = null;
   });
 
-  const [ano, numero] = dados.ciclo_atual.split('.');
-  const ciclo = `Ciclo ${numero} · ${ano}`;
+  const ciclo = nomeDoCiclo(dados.ciclo_atual);
   const { inicio, fim } = periodoDoCiclo(dados.ciclo_atual);
   const diasDoCiclo = (Date.parse(fim) - Date.parse(inicio)) / 86_400_000 + 1;
 
@@ -433,21 +453,26 @@ export default function ParametrosDoSemaforo(): JSX.Element {
     }
     salvarParametros(conferencia.parametros, lista, perfil.selo ?? perfil.nome);
     setRascunho(rascunhoDe(conferencia.parametros));
-    setAviso(`Parâmetros salvos: valem a partir do ${ciclo}. A cor sugerida do ciclo aberto já usa os valores novos.`);
+    setAviso(
+      `Parâmetros salvos: valem a partir do ${ciclo}. A cor sugerida do ciclo aberto já usa os valores novos. A cor em vigor não muda na hora: quem decide é o Comitê.`,
+    );
   };
 
   const campos = { rascunho, erros, aoMudar };
   const erro = Object.keys(erros).length > 0;
   return (
     <form noValidate onSubmit={salvar} aria-label="Parâmetros do Semáforo">
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-start">
+      {/* A coluna da esquerda nunca abaixo da largura mínima das tabelas (as pílulas do cabeçalho da Z2): perto de 1024 px,
+          com `minmax(0, 2fr)`, a Z2 e a Z3 passavam por baixo da Z4 e da Z5. */}
+      <div className="grid gap-4 lg:grid-cols-[minmax(min-content,2fr)_minmax(0,1fr)] lg:items-start">
         <div className="grid min-w-0 gap-4">
           <FaixasDeCor parametros={parametros} {...campos} />
           <Prazos parametros={parametros} {...campos} />
         </div>
         <div className="grid min-w-0 gap-4">
           <RegrasDoSemaforo diasDoCiclo={diasDoCiclo} {...campos} />
-          <CartaoZona numero={5} titulo="Vigência e registro">
+          {/* No desenho, o cartão da Z5 tem o fundo claro da página; os campos continuam brancos. */}
+          <CartaoZona numero={5} titulo="Vigência e registro" fundo={VISUAL_SEMAFORO.fundo}>
             <label htmlFor="adm-vigencia" className="mb-1 block text-sm font-semibold">
               Novos valores valem a partir do
             </label>

@@ -23,6 +23,7 @@ import { nomeDoMunicipio, sugeridaAgora, type Retorno } from './componentes/corE
 import { AvisoQuemVe, CampoMunicipio, EtiquetaCor, RetornoDoRegistro } from './componentes/PecasDoRegistro';
 import { periodoDoCiclo } from './dados';
 import { usePerfil } from './navegacao';
+import { diasUteis } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
 import { useEstadoDaFicha } from './voltarDaFicha';
 
@@ -228,7 +229,7 @@ export default function PesquisaArticulador(): JSX.Element {
       <p className="mb-4 text-sm">
         Ciclo {ciclo} ({nomeDoMes(periodo.meses[0])} e {nomeDoMes(periodo.meses[1])}) · link enviado pela gestora de
         referência em {formatarDia(periodo.envio_pesquisa)} · prazo para responder: {formatarDia(periodo.prazo_pesquisa)} (
-        {parametros.dias_uteis_pesquisa} {parametros.dias_uteis_pesquisa === 1 ? 'dia útil' : 'dias úteis'}) · hoje: {formatarDia(dados.data_referencia)}
+        {diasUteis(parametros.dias_uteis_pesquisa)}) · hoje: {formatarDia(dados.data_referencia)}
       </p>
       <BotoesExportar aoBaixarPlanilha={baixarPlanilha} />
       <p className="mb-4 text-sm">

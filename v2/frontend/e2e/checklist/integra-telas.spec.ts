@@ -279,6 +279,41 @@ test.describe('Semáforo: a barra verde quebra linha no celular sem nada por cim
   }
 });
 
+test.describe('Tela 11: a Z2 e a Z3 não passam por baixo da Z4 e da Z5 perto de 1024 px (especificação de fidelidade, 4.2)', () => {
+  // A medida de rolagem não pega uma zona que passa por baixo de outra (com `minmax(0, 2fr)`, a Z2 entrava 3 px na Z4 a
+  // 1024 px e 25 px a 992 px): a medida aqui é das caixas, com os campos certos e com 3 erros embaixo deles.
+  for (const largura of [992, 1024]) {
+    test(`/integra/semaforo/administracao/parametros a ${largura}px: as zonas lado a lado, sem se cruzar`, async ({ page, baseURL }) => {
+      const rede = vigiarRede(page, baseURL);
+      await entrar(page, 'superusuario', largura);
+      await page.goto('/integra/semaforo/administracao/parametros');
+      expect(await verificarTela(page, { marco: 'Administração · parâmetros do Semáforo' }, rede)).toEqual([]);
+      for (const momento of ['sem erro', 'com 3 erros']) {
+        if (momento === 'com 3 erros') await mostrarErrosDosParametros(page);
+        const caixas = await page.locator('main#main form section[aria-labelledby]').evaluateAll((els) =>
+          els.map((el) => {
+            const r = el.getBoundingClientRect();
+            return { nome: el.querySelector('h2')?.textContent ?? '', x: r.x, y: r.y, direita: r.right, baixo: r.bottom };
+          }),
+        );
+        expect(caixas, momento).toHaveLength(4);
+        const cruzam = caixas.flatMap((a, i) =>
+          caixas
+            .slice(i + 1)
+            .filter((b) => a.x < b.direita && b.x < a.direita && a.y < b.baixo && b.y < a.baixo)
+            .map((b) => `${a.nome} × ${b.nome}`),
+        );
+        expect(cruzam, `zonas que se cruzam, ${momento}`).toEqual([]);
+        // O arranjo lado a lado do desenho, com os 16 px entre as colunas (`gap-4`).
+        const faixas = caixas.find((c) => c.nome.includes('Faixas de cor'))!;
+        const regras = caixas.find((c) => c.nome.includes('Regras do Semáforo'))!;
+        expect(regras.y, `a Z4 ao lado da Z2, ${momento}`).toBeLessThan(faixas.baixo);
+        expect(faixas.direita + 16, `o espaço entre as colunas, ${momento}`).toBeLessThanOrEqual(regras.x + 0.5);
+      }
+    });
+  }
+});
+
 test.describe('Integra: a faixa presa no topo não cobre o destino de um link "#seção"', () => {
   for (const largura of [360, 1280]) {
     test(`índice do "Para validar" a ${largura}px: o título de destino fica abaixo da faixa`, async ({ page, baseURL }) => {

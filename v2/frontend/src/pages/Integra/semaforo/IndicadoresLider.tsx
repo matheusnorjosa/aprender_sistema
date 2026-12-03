@@ -346,7 +346,8 @@ export default function IndicadoresLider(): JSX.Element {
       meta:
         tempo.media_horas === null
           ? null
-          : `${metaHoras} h corridas ou menos em média: ${naMeta(tempo.media_horas <= metaHoras)}`,
+          : // A média é do ano, e a meta, a da Tela 11 (do ciclo aberto): a linha diz qual meta é.
+            `${metaHoras} h corridas ou menos em média (a meta do ciclo aberto): ${naMeta(tempo.media_horas <= metaHoras)}`,
       extra: foraDaMeta.length > 0 && <span className="block text-sm">Fora da meta: {foraDaMeta.join(', ')}</span>,
     },
     {

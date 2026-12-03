@@ -241,7 +241,7 @@ describe('Semáforo — Indicadores da Líder', { timeout: 20000 }, () => {
       `${t.respondidas} respondidas: ${t.dentro_da_meta} dentro da meta e ${t.fora_da_meta} fora da meta; ${t.sem_resposta} sem resposta`,
     );
     // Leitura para o dono (Para validar): a meta conta horas corridas, com sábado e domingo.
-    expect(tempo).toHaveTextContent(/Meta: 48 h corridas ou menos em média: na meta/);
+    expect(tempo).toHaveTextContent(/Meta: 48 h corridas ou menos em média \(a meta do ciclo aberto\): na meta/);
     expect(tempo).toHaveTextContent('Fora da meta: Horizonte-CE (54 h)');
   });
 

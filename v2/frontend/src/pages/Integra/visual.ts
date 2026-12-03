@@ -76,6 +76,7 @@ export const VARIAVEIS_SEMAFORO = {
   '--sem-borda': VISUAL_SEMAFORO.borda,
   '--sem-link': VISUAL_SEMAFORO.link,
   '--sem-texto-cabecalho': VISUAL_SEMAFORO.textoCabecalho,
+  '--sem-apoio': VISUAL_SEMAFORO.apoio,
 } as CSSProperties;
 
 /**

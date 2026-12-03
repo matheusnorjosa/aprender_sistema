@@ -234,9 +234,18 @@ export function periodoDoCiclo(ciclo: Ciclo, p: Parametros = PARAMETROS_PADRAO):
   };
 }
 
+/** 6 ciclos de 2 meses no ano. A Tela 11 mostra este número: o calendário novo dos ciclos muda aqui e em `periodoDoCiclo`. */
+export const CICLOS_POR_ANO = 6;
+
 export function cicloAnterior(ciclo: Ciclo): Ciclo {
   const [ano, n] = ciclo.split('.').map(Number) as [number, number];
-  return n === 1 ? `${ano - 1}.6` : `${ano}.${n - 1}`;
+  return n === 1 ? `${ano - 1}.${CICLOS_POR_ANO}` : `${ano}.${n - 1}`;
+}
+
+/** O ciclo como o desenho escreve (V3, p. 12): '2026.6' → 'Ciclo 6 · 2026'. */
+export function nomeDoCiclo(ciclo: Ciclo): string {
+  const [ano, n] = ciclo.split('.');
+  return `Ciclo ${n} · ${ano}`;
 }
 
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];

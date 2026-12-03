@@ -158,12 +158,15 @@ export default function RelatorioMensal(): JSX.Element {
     agendarReuniao,
     registrarAta,
     anotacoes,
-    anotar,
+    anotar: anotarNoContexto,
     parametros,
     parametrosDaData,
   } = useSemaforoDemo();
   const estadoDaFicha = useEstadoDaFicha();
-  const { abreFicha } = usePerfil().perfil;
+  const { perfil } = usePerfil();
+  const { abreFicha } = perfil;
+  // A auditoria da Tela 11 mostra quem registrou.
+  const anotar = (texto: string): void => anotarNoContexto(texto, perfil.selo ?? perfil.nome);
   const hoje = dados.data_referencia;
   const periodo = periodoDoCiclo(dados.ciclo_atual, parametros);
   const meses = [...periodo.meses].reverse();
@@ -906,7 +909,7 @@ export default function RelatorioMensal(): JSX.Element {
             <p>Nada registrado ainda.</p>
           ) : (
             <ul aria-label="Registrado nesta sessão" className="m-0 pl-5">
-              {anotacoes.map((texto, i) => (
+              {anotacoes.map(({ texto }, i) => (
                 <li key={anotacoes.length - i}>{texto}</li>
               ))}
             </ul>

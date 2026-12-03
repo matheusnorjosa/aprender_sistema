@@ -192,6 +192,8 @@ describe('versões de pesos e histórico', () => {
     expect(dados.versoes_pesos.map((v) => v.pesos)).toEqual([PESOS_REVISADOS]);
     expect(dados.versao_vigente).toBe(dados.versoes_pesos[0]?.id);
     expect(JSON.stringify(dados.versoes_pesos)).not.toMatch(/v5|Estados/);
+    // Sem a versão anterior na tela, a justificativa não fala do que "entra" em relação a ela.
+    expect(dados.versoes_pesos[0]?.justificativa).toBe('Pesos validados pelas gestoras pedagógicas, com o tempo de deslocamento.');
     for (const v of dados.versoes_pesos) {
       expect(v.autor).not.toBe('');
       expect(v.justificativa).not.toBe('');

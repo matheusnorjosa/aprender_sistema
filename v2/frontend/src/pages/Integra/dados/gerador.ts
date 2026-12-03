@@ -177,7 +177,7 @@ const VERSOES: VersaoPesos[] = [
     pesos: PESOS_REVISADOS,
     criada_em: '2026-11-10T09:00:00-03:00',
     autor: 'SPE',
-    justificativa: 'Entra o tempo de deslocamento; pesos validados pelas gestoras pedagógicas.',
+    justificativa: 'Pesos validados pelas gestoras pedagógicas, com o tempo de deslocamento.',
   },
 ];
 

@@ -39,6 +39,9 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Para validar no dia 7' })).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/proposta v5/i);
     expect(document.body).toHaveTextContent(/não estavam na primeira proposta/);
+    // "Carga" no lugar de "estrato" em todo texto visível.
+    expect(document.body).not.toHaveTextContent(/estrato/i);
+    expect(await item(/sem municípios entra na conta de .Capacidade disponível/i)).toHaveTextContent(/fora das faixas de carga/);
   });
 
   test('cada ponto em aberto da ata e cada conflito com o PDF, com como o protótipo resolveu', async () => {
@@ -61,7 +64,7 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(await item(/quem aprova o remanejamento/i)).toHaveTextContent(/consultiv/i);
   });
 
-  test('revisão: sem municípios fora das faixas de carga, alerta de Sobrecarga a cada recálculo e acesso de hoje e da versão real', async () => {
+  test('revisão: sem municípios fora dos estratos, alerta de Sobrecarga a cada recálculo e acesso de hoje e da versão real', async () => {
     renderizar();
     const semMunicipios = await item(/sem municípios entra na conta de .Capacidade disponível/i);
     expect(semMunicipios).toHaveTextContent(/5 com capacidade disponível e 1 sem municípios/);

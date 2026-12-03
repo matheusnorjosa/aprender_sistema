@@ -5,7 +5,7 @@
  *
  * As versões são as da sessão: a revisada (nov/2026) e as criadas em "Pesos e faixas" (a original, v5,
  * saiu em 03/12/2026 junto com o componente Estados). Por padrão, A é a primeira que não é a vigente e B é a
- * vigente; com uma versão só, A = B e a tela aponta o caminho para criar outra.
+ * vigente; com uma versão só, a tela mostra só o aviso com o caminho para criar outra.
  * DADOS SIMULADOS: lê a carteira vigente na sessão (`useIntegraDemo`).
  */
 import { useMemo, useState, type JSX } from 'react';
@@ -131,8 +131,8 @@ export default function Comparativo(): JSX.Element {
     </div>
   );
 
-  return (
-    <section aria-labelledby="integra-titulo-tela">
+  const cabecalho = (
+    <>
       <Title level={1} id="integra-titulo-tela" style={{ fontSize: 26, marginBottom: 8 }}>
         Comparativo de pesos
       </Title>
@@ -140,33 +140,44 @@ export default function Comparativo(): JSX.Element {
         O ICA de cada coordenador calculado com duas versões de pesos, com a mesma carteira. Quem muda de carga
         aparece primeiro, em destaque.
       </p>
+    </>
+  );
 
-      {versoesPesos.length > 1 && (
-        <div className="mb-4 flex flex-wrap gap-4 print:hidden">
-          {seletor('Versão A', 'comparativo-versao-a', idA, setEscolhaA)}
-          {seletor('Versão B', 'comparativo-versao-b', idB, setEscolhaB)}
-        </div>
-      )}
+  // Com uma versão só não há o que comparar: as tabelas e a planilha repetiriam a versão com ela mesma.
+  if (versoesPesos.length === 1) {
+    return (
+      <section aria-labelledby="integra-titulo-tela">
+        {cabecalho}
+        <Alert
+          className="mb-4"
+          type="info"
+          showIcon
+          role="status"
+          message={
+            <>
+              Só existe uma versão de pesos, a {versaoVigente.nome}. Para comparar, crie outra versão em{' '}
+              <Link to="/integra/ica/pesos">Pesos e faixas</Link>: ela entra aqui como a versão B.
+            </>
+          }
+        />
+      </section>
+    );
+  }
+
+  return (
+    <section aria-labelledby="integra-titulo-tela">
+      {cabecalho}
+
+      <div className="mb-4 flex flex-wrap gap-4 print:hidden">
+        {seletor('Versão A', 'comparativo-versao-a', idA, setEscolhaA)}
+        {seletor('Versão B', 'comparativo-versao-b', idB, setEscolhaB)}
+      </div>
       <p className="mb-4">
         <strong>A:</strong> {versaoA.nome} · <strong>B:</strong> {versaoB.nome}
       </p>
-      {idA === idB &&
-        (versoesPesos.length === 1 ? (
-          <Alert
-            className="mb-4"
-            type="info"
-            showIcon
-            role="status"
-            message={
-              <>
-                Só existe uma versão de pesos, a {versaoVigente.nome}. Para comparar, crie outra versão em{' '}
-                <Link to="/integra/ica/pesos">Pesos e faixas</Link>: ela entra aqui como a versão B.
-              </>
-            }
-          />
-        ) : (
-          <Alert className="mb-4" type="info" showIcon message="As duas versões são a mesma: escolha versões diferentes para comparar." />
-        ))}
+      {idA === idB && (
+        <Alert className="mb-4" type="info" showIcon message="As duas versões são a mesma: escolha versões diferentes para comparar." />
+      )}
       <BotoesExportar aoBaixarPlanilha={baixarPlanilha} />
 
       <div className="grid gap-6 xl:grid-cols-2">

@@ -50,14 +50,19 @@ describe('ICA — Comparativo de pesos', { timeout: 20000 }, () => {
     vi.restoreAllMocks();
   });
 
-  test('com uma versão só (a v5 saiu em 03/12/2026), A = B e a tela aponta onde criar outra', async () => {
+  test('com uma versão só (a v5 saiu em 03/12/2026), a tela só aponta onde criar outra', async () => {
+    const baixar = vi.spyOn(exportar, 'baixarCsv').mockImplementation(() => undefined);
     renderizar();
     expect(await screen.findByRole('heading', { level: 1, name: 'Comparativo de pesos' })).toBeInTheDocument();
-    // Sem o que escolher, os campos Versão A e Versão B não aparecem; a linha "A: … · B: …" diz as versões.
+    // Sem o que comparar, nada da comparação aparece: nem campos, nem a linha "A: … · B: …", nem tabelas,
+    // nem a planilha (que repetiria a versão com ela mesma).
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
-    expect(screen.getByText(/^A:/).closest('p')).toHaveTextContent(
-      'A: Configuração revisada (nov/2026) · B: Configuração revisada (nov/2026)',
-    );
+    expect(screen.queryByText(/^A:/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Quem muda de carga' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Baixar planilha/ })).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/ICA com a versão|Pesos das duas versões|Mesma carga/);
+    expect(baixar).not.toHaveBeenCalled();
     // O aviso aparece sempre que a tela abre: status (educado), não alert (interrompe o leitor de tela).
     expect(screen.getByRole('status')).toHaveTextContent(/Só existe uma versão de pesos/);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();

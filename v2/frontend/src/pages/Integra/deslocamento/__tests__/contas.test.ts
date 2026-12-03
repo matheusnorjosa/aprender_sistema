@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { calcularEquipe, PESOS_REVISADOS } from '../../ica/calculo';
 import { DESLOCAMENTO_MUNICIPIOS } from '../../dados/deslocamento';
 import { gerarDadosSimulados } from '../../dados/gerador';
-import { faixaDoMunicipio, resumoDoRelatorio, somaPorCoordenador, ufsNaOrdemDoRelatorio } from '../contas';
+import { faixaDoMunicipio, resumoDoRelatorio, somaPorCoordenador } from '../contas';
 
 const dados = gerarDadosSimulados();
 const resultado = calcularEquipe(dados.base, PESOS_REVISADOS);
@@ -31,18 +31,6 @@ describe('resumoDoRelatorio', () => {
     const r = resumoDoRelatorio(DESLOCAMENTO_MUNICIPIOS);
     expect(r.medianaDoRelatorio).toBe('17h45');
     expect(r).not.toHaveProperty('medianaCalculada');
-  });
-});
-
-describe('ufsNaOrdemDoRelatorio', () => {
-  it('cada UF uma vez, na ordem do relatório, com a quantidade', () => {
-    const ufs = ufsNaOrdemDoRelatorio(DESLOCAMENTO_MUNICIPIOS);
-    expect(ufs.slice(0, 3)).toEqual([
-      { uf: 'CE', quantidade: 17 },
-      { uf: 'PB', quantidade: 2 },
-      { uf: 'PE', quantidade: 5 },
-    ]);
-    expect(ufs.reduce((s, u) => s + u.quantidade, 0)).toBe(92);
   });
 });
 

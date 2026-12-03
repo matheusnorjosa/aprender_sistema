@@ -2,13 +2,12 @@
  * Deslocamento — tempos por município (dados REAIS do relatório de nov/2026).
  *
  * No topo, os números da página 1 do relatório; depois, as faixas (gráfico de barras com o número
- * escrito e a tabela ao lado) e a tabela dos 92 municípios com filtro por estado, faixa e meio de
- * transporte. A tabela é o `ResponsiveTable`: no celular, as colunas que não cabem vão para a linha
+ * escrito e a tabela ao lado) e a tabela dos 92 municípios com filtro por faixa e meio de transporte
+ * (o filtro por estado saiu em 03/12/2026, a pedido do dono; a sigla depois do nome fica). A tabela é o `ResponsiveTable`: no celular, as colunas que não cabem vão para a linha
  * expandida, sem rolagem horizontal.
  */
 import { useMemo, useState, type JSX } from 'react';
 import { Typography } from 'antd';
-import type { UFCode } from '@/types/organizacao';
 
 import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../../components/ResponsiveTable';
 import {
@@ -22,12 +21,11 @@ import type { MeioDeslocamento } from '../dados/tipos';
 import { CLASSE_CAMPO, CLASSE_ROTULO } from '../ica/componentes/estilos';
 import { EtiquetaFaixa } from './componentes';
 import { COR_FAIXA, ROTULO_MEIO } from './estilos';
-import { resumoDoRelatorio, ufsNaOrdemDoRelatorio } from './contas';
+import { resumoDoRelatorio } from './contas';
 
 const { Title } = Typography;
 
 const RESUMO = resumoDoRelatorio(DESLOCAMENTO_MUNICIPIOS);
-const UFS = ufsNaOrdemDoRelatorio(DESLOCAMENTO_MUNICIPIOS);
 const MAIOR_FAIXA = Math.max(...FAIXAS_DESLOCAMENTO.map((f) => RESUMO.porFaixa[f.faixa]));
 
 const nomeUf = (m: MunicipioDeslocamento): string => `${m.nome}-${m.uf}`;
@@ -86,22 +84,19 @@ const COLUNAS: ColunaResponsiva<MunicipioDeslocamento>[] = [
 const TODOS = '';
 
 export default function TemposPorMunicipio(): JSX.Element {
-  const [uf, setUf] = useState<UFCode | typeof TODOS>(TODOS);
   const [faixa, setFaixa] = useState<FaixaDeslocamento | typeof TODOS>(TODOS);
   const [meio, setMeio] = useState<MeioDeslocamento | typeof TODOS>(TODOS);
 
   const mostrados = useMemo(
     () =>
       filtrarDeslocamento(DESLOCAMENTO_MUNICIPIOS, {
-        ...(uf === TODOS ? {} : { uf }),
         ...(faixa === TODOS ? {} : { faixa }),
         ...(meio === TODOS ? {} : { meio }),
       }),
-    [uf, faixa, meio],
+    [faixa, meio],
   );
 
   const limpar = (): void => {
-    setUf(TODOS);
     setFaixa(TODOS);
     setMeio(TODOS);
   };
@@ -197,20 +192,7 @@ export default function TemposPorMunicipio(): JSX.Element {
       <Title level={2} id="deslocamento-tabela-titulo" style={{ fontSize: 20 }}>
         Tempo de cada município
       </Title>
-      <div className="mb-3 grid gap-3 sm:grid-cols-3 print:hidden">
-        <div>
-          <label htmlFor="deslocamento-uf" className={CLASSE_ROTULO}>
-            Estado
-          </label>
-          <select id="deslocamento-uf" className={CLASSE_CAMPO} value={uf} onChange={(e) => setUf(e.target.value as UFCode | typeof TODOS)}>
-            <option value={TODOS}>Todos os estados</option>
-            {UFS.map((u) => (
-              <option key={u.uf} value={u.uf}>
-                {u.uf} ({u.quantidade})
-              </option>
-            ))}
-          </select>
-        </div>
+      <div className="mb-3 grid gap-3 sm:grid-cols-2 print:hidden">
         <div>
           <label htmlFor="deslocamento-faixa" className={CLASSE_ROTULO}>
             Faixa

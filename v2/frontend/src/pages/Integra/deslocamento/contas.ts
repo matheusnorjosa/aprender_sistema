@@ -7,8 +7,6 @@
  *   local que não está no relatório conta o tempo do meio, 17h45 (estimado). A decisão 55 vale para o município sem
  *   localidade definida; para o local conhecido fora do relatório, é leitura do protótipo (Para validar).
  */
-import type { UFCode } from '@/types/organizacao';
-
 import { formatarHoras, type LinhaCarteira, type ResultadoCoordenador, type ResultadoEquipe } from '../ica/calculo';
 import {
   contarPorFaixa,
@@ -47,17 +45,6 @@ export function resumoDoRelatorio(municipios: readonly MunicipioDeslocamento[]):
     maior,
     medianaDoRelatorio: formatarHoras(TEMPO_DO_MEIO_HORAS),
   };
-}
-
-/** Cada UF uma vez, na ordem em que o relatório as apresenta, com quantos municípios tem. */
-export function ufsNaOrdemDoRelatorio(municipios: readonly MunicipioDeslocamento[]): { uf: UFCode; quantidade: number }[] {
-  const ufs: { uf: UFCode; quantidade: number }[] = [];
-  for (const m of municipios) {
-    const item = ufs.find((u) => u.uf === m.uf);
-    if (item) item.quantidade += 1;
-    else ufs.push({ uf: m.uf, quantidade: 1 });
-  }
-  return ufs;
 }
 
 /**

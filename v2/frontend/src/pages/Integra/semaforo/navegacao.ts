@@ -187,8 +187,9 @@ export interface DadosDaTela {
 }
 
 /**
- * O cabeçalho do desenho (G7) das telas que já existiam no protótipo: a linha de cima, o título e a pergunta da página
- * do PDF. O conteúdo de cada uma continua o de antes até o PR dela (Comitê no E, Ficha no G, e assim por diante).
+ * O cabeçalho do desenho (G7) das telas que já existem: a linha de cima, o título e a pergunta da página do PDF. As
+ * que já existiam no protótipo continuam com o conteúdo de antes até o PR dela (Comitê no E, Ficha no G, e assim por
+ * diante); a Tela 5 e a lista de Municípios chegaram no PR N.
  */
 export const TELAS_DO_DESENHO = {
   comite: {
@@ -217,6 +218,14 @@ export const TELAS_DO_DESENHO = {
     pergunta: 'o processo de acompanhamento está funcionando como foi combinado?',
     pagina: 5,
   },
+  rede: {
+    titulo: 'Semáforo · visão geral da rede',
+    linhaDeCima: 'Tela 5 · Líder do NFP e gestoras (consulta)',
+    pergunta: 'como está cada município da rede agora, e o que mudou?',
+    pagina: 6,
+  },
+  // Sem desenho no PDF: é o modo Lista da Tela 5 (X-02).
+  municipios: { titulo: 'Municípios' },
   coordenador: {
     titulo: 'Painel do coordenador',
     linhaDeCima: 'Tela 7 · Coordenador pedagógico · Sugestão a validar',
@@ -251,14 +260,6 @@ export const TELAS_DO_DESENHO = {
 
 /** As telas da seção 2.1 que ainda não existem no protótipo (o marco vem do plano aprovado, seção 6 da especificação). */
 export const TELAS_POR_VIR = {
-  rede: {
-    titulo: 'Semáforo · visão geral da rede',
-    linhaDeCima: 'Tela 5 · Líder do NFP e gestoras (consulta)',
-    pergunta: 'como está cada município da rede agora, e o que mudou?',
-    pagina: 6,
-    marco: 2,
-  },
-  municipios: { titulo: 'Municípios', marco: 2 },
   tarefas: { titulo: 'Tarefas', marco: 2 },
   pedagogica: {
     titulo: 'Painel da gestora pedagógica',
@@ -287,12 +288,23 @@ export const ABAS_ADMINISTRACAO = {
 
 export type AbaAdministracao = keyof typeof ABAS_ADMINISTRACAO;
 
-/** O perfil do "Ver como", escolhido na faixa da demonstração e lido pela barra e pelo Mapa. */
-export const PerfilContext = createContext<{ perfil: Perfil; escolher: (chave: ChavePerfil) => void }>({
+/**
+ * O perfil do "Ver como", escolhido na faixa da demonstração e lido pela barra e pelo Mapa; e a gestora de referência
+ * da demonstração (o id do último `?gestora=` com o perfil dela), que o painel dela, a Tela 5 e Municípios usam quando
+ * o endereço não traz a gestora: o menu e a Ficha não levam a busca do endereço.
+ */
+export interface PerfilDaDemonstracao {
+  perfil: Perfil;
+  escolher: (chave: ChavePerfil) => void;
+  gestoraDaDemo: string | null;
+}
+
+export const PerfilContext = createContext<PerfilDaDemonstracao>({
   perfil: PERFIS[0]!,
   escolher: () => undefined,
+  gestoraDaDemo: null,
 });
 
-export function usePerfil(): { perfil: Perfil; escolher: (chave: ChavePerfil) => void } {
+export function usePerfil(): PerfilDaDemonstracao {
   return useContext(PerfilContext);
 }

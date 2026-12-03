@@ -126,8 +126,8 @@ describe('Semáforo — rotas da seção 2.1', { timeout: 20000 }, () => {
     [`municipio/${FICHA}/plano-acao`, 'Plano de ação', null],
     ['gestora', 'Painel da gestora de referência', null],
     ['indicadores', 'Indicadores para a SPE', null],
-    ['rede', 'Semáforo · visão geral da rede', 'Esta tela do desenho (V3, página 6) entra no Marco 2.'],
-    ['municipios', 'Municípios', 'Esta tela não tem desenho no PDF e entra no Marco 2, montada só com as peças do desenho.'],
+    ['rede', 'Semáforo · visão geral da rede', null],
+    ['municipios', 'Municípios', null],
     ['tarefas', 'Tarefas', 'Esta tela não tem desenho no PDF e entra no Marco 2, montada só com as peças do desenho.'],
     ['pedagogica', 'Painel da gestora pedagógica', 'Esta tela do desenho (V3, página 7) entra no Marco 4.'],
     ['pedagogica/relatorios', 'Relatórios mensais', 'Esta tela não tem desenho no PDF e entra no Marco 4, montada só com as peças do desenho.'],
@@ -188,11 +188,11 @@ describe('Semáforo — rotas da seção 2.1', { timeout: 20000 }, () => {
   });
 
   test('as telas com desenho que ainda não chegaram trazem a linha de cima e a pergunta do PDF', async () => {
-    abrir(`${R}/rede`);
-    const titulo = await screen.findByRole('heading', { level: 1, name: 'Semáforo · visão geral da rede' });
-    expect(titulo.previousElementSibling).toHaveTextContent('Tela 5 · Líder do NFP e gestoras (consulta)');
+    abrir(`${R}/pedagogica`);
+    const titulo = await screen.findByRole('heading', { level: 1, name: 'Painel da gestora pedagógica' });
+    expect(titulo.previousElementSibling).toHaveTextContent('Tela 6 · Gestora pedagógica');
     expect(screen.getByText('Pergunta que a tela responde:').closest('p')).toHaveTextContent(
-      'Pergunta que a tela responde: como está cada município da rede agora, e o que mudou?',
+      'Pergunta que a tela responde: quais formações preciso observar e onde minha presença é necessária?',
     );
   });
 

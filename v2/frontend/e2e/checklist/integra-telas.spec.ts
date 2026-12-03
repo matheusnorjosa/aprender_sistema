@@ -106,6 +106,9 @@ const TELAS: readonly TelaIntegra[] = [
   { path: '/integra/semaforo/gestora', marco: 'Painel da gestora de referência' },
   { path: '/integra/semaforo/indicadores', marco: 'Indicadores para a SPE' },
   { path: '/integra/semaforo/rede', marco: 'Semáforo · visão geral da rede' },
+  // A Tela 5 com os 88 quadros ("ver todos", N31) e no modo Lista (N33): a tabela de 6 colunas.
+  { path: '/integra/semaforo/rede?todos=1', marco: 'Semáforo · visão geral da rede' },
+  { path: '/integra/semaforo/rede?modo=lista', marco: 'Semáforo · visão geral da rede' },
   { path: '/integra/semaforo/municipios', marco: 'Municípios' },
   { path: '/integra/semaforo/tarefas', marco: 'Tarefas' },
   { path: '/integra/semaforo/pedagogica', marco: 'Painel da gestora pedagógica' },
@@ -377,6 +380,136 @@ test.describe('Tela 11: a Z2 e a Z3 não passam por baixo da Z4 e da Z5 perto de
       });
     }
   }
+});
+
+test.describe('Semáforo · Tela 5: foco visível no Mosaico | Lista e o nome do município inteiro no quadro', () => {
+  test('o botão ativo do Mosaico | Lista mostra o contorno de foco de 2 px ao chegar por Tab (WCAG 2.4.7)', async ({ page, baseURL }) => {
+    const rede = vigiarRede(page, baseURL);
+    await entrar(page, 'superusuario', 1280);
+    await page.goto('/integra/semaforo/rede');
+    expect(await verificarTela(page, { marco: 'Semáforo · visão geral da rede' }, rede)).toEqual([]);
+    const mosaico = page.locator('main#main').getByRole('group', { name: 'Ver a rede em' }).getByRole('button', { name: 'Mosaico' });
+    let focado = false;
+    for (let i = 0; i < 120 && !focado; i += 1) {
+      await page.keyboard.press('Tab');
+      focado = await mosaico.evaluate((el) => el === document.activeElement);
+    }
+    expect(focado, 'o Tab não chegou ao "Mosaico"').toBe(true);
+    const contorno = await mosaico.evaluate((el) => {
+      const s = getComputedStyle(el);
+      // O grupo com overflow-hidden cortava o contorno: só sobrava 1 px na borda direita.
+      return { estilo: s.outlineStyle, largura: s.outlineWidth, grupo: getComputedStyle(el.parentElement!).overflow };
+    });
+    expect(contorno).toEqual({ estilo: 'solid', largura: '2px', grupo: 'visible' });
+  });
+
+  test('"ver os N que faltam" mostra o mesmo contorno de foco dos quadros ao chegar por Tab', async ({ page, baseURL }) => {
+    const rede = vigiarRede(page, baseURL);
+    await entrar(page, 'superusuario', 1280);
+    await page.goto('/integra/semaforo/rede');
+    expect(await verificarTela(page, { marco: 'Semáforo · visão geral da rede' }, rede)).toEqual([]);
+    const mais = page.locator('main#main').getByRole('region', { name: 'Encontros de balanço anual' }).getByRole('button', { name: /^ver os \d+ que faltam$/ });
+    let focado = false;
+    for (let i = 0; i < 150 && !focado; i += 1) {
+      await page.keyboard.press('Tab');
+      focado = await mais.evaluate((el) => el === document.activeElement);
+    }
+    expect(focado, 'o Tab não chegou ao "ver os N que faltam"').toBe(true);
+    const contorno = await mais.evaluate((el) => {
+      const s = getComputedStyle(el);
+      return { estilo: s.outlineStyle, largura: s.outlineWidth, folga: s.outlineOffset };
+    });
+    expect(contorno).toEqual({ estilo: 'solid', largura: '2px', folga: '2px' });
+  });
+
+  // T5-09: o vermelho na hora que aguarda o Comitê põe a marca "Vermelho provisório…" no quadro (3 linhas). Só a linha
+  // dele pode crescer: com `grid-auto-rows: 1fr`, os 88 quadros iam de 90 para 130 px. Os dados da semente não têm
+  // provisório; a marca entra pelo DOM, com as mesmas classes do quadro.
+  for (const largura of [360, 1280]) {
+    test(`a ${largura}px, um quadro provisório não estica os quadros das outras linhas (T5-09)`, async ({ page, baseURL }) => {
+      const rede = vigiarRede(page, baseURL);
+      await entrar(page, 'superusuario', largura);
+      await page.goto('/integra/semaforo/rede?todos=1');
+      expect(await verificarTela(page, { marco: 'Semáforo · visão geral da rede' }, rede)).toEqual([]);
+      // Comparado com a própria página, e não com um número: a altura dos quadros depende da fonte (Segoe UI no
+      // Windows; outra na CI, em Ubuntu).
+      const alturas = await page.locator('main#main ul.grid').evaluate((ul) => {
+        const quadros = [...ul.querySelectorAll<HTMLElement>(':scope > li > a')];
+        const topo = quadros[0]!.getBoundingClientRect().top;
+        const outras = quadros.filter((q) => Math.abs(q.getBoundingClientRect().top - topo) > 1);
+        const medir = () => outras.map((q) => Math.round(q.getBoundingClientRect().height));
+        const antes = medir();
+        const marca = document.createElement('span');
+        marca.className = 'mt-1 block text-[13px] font-semibold';
+        marca.textContent = 'Vermelho provisório desde 03/12: aguarda o Comitê';
+        quadros[0]!.appendChild(marca);
+        return { provisorio: quadros[0]!.getBoundingClientRect().height, antes, depois: medir() };
+      });
+      expect(alturas.antes.length).toBeGreaterThan(0);
+      expect(alturas.depois).toEqual(alturas.antes);
+      expect(alturas.provisorio).toBeGreaterThan(Math.max(...alturas.antes));
+    });
+  }
+
+  // T5-10: "Felixlândia" / "-MG" acontecia a 820, 1100, 1280 e 1920 px, e a 320 em 6 quadros. 320 px é o zoom de 400%.
+  // Também com o espaçamento de texto da WCAG 1.4.12: com o nome em `nowrap`, "Felixlândia-MG" e "Rondonópolis-MT"
+  // empurravam a seta para cima do quadro vizinho (a 320 e a 1280 px).
+  const ESPACAMENTO_1_4_12 = '* { letter-spacing: 0.12em !important; word-spacing: 0.16em !important; line-height: 1.5 !important; } p { margin-bottom: 2em !important; }';
+  const casos = [
+    ...[320, 360, 1280, 1920].map((largura) => ({ largura, espacamento: false })),
+    ...[320, 1280].map((largura) => ({ largura, espacamento: true })),
+  ];
+  for (const { largura, espacamento } of casos) {
+    test(`a ${largura}px${espacamento ? ', com o espaçamento da WCAG 1.4.12' : ''}, nenhum nome de quadro passa da borda do quadro${espacamento ? '' : ' nem quebra no meio da palavra (nem deixa a UF sozinha)'} (T5-10)`, async ({ page, baseURL }) => {
+      const rede = vigiarRede(page, baseURL);
+      await entrar(page, 'superusuario', largura);
+      await page.goto('/integra/semaforo/rede?todos=1');
+      expect(await verificarTela(page, { marco: 'Semáforo · visão geral da rede' }, rede)).toEqual([]);
+      if (espacamento) await page.addStyleTag({ content: ESPACAMENTO_1_4_12 });
+      const problemas = await page.locator('main#main ul.grid > li > a').evaluateAll(
+        (quadros, comEspacamento) =>
+          quadros.flatMap((quadro) => {
+            const nome = quadro.querySelector('span.font-bold')!;
+            const borda = quadro.getBoundingClientRect().right + 1;
+            // O nome e a seta: nada passa da borda do quadro.
+            const fora = [...quadro.querySelectorAll('span')].some((s) => s.getBoundingClientRect().right > borda);
+            // Com o espaçamento, o nome pode quebrar no meio de uma palavra (caso extremo); sem ele, nenhuma palavra quebra
+            // ("Horizont/e-CE"), e a UF, presa à última, não fica sozinha ("Felixlândia" / "-MG").
+            let quebra = false;
+            if (!comEspacamento) {
+              const letras: { c: string; topo: number }[] = [];
+              const andar = document.createTreeWalker(nome, NodeFilter.SHOW_TEXT);
+              for (let no = andar.nextNode() as Text | null; no; no = andar.nextNode() as Text | null) {
+                for (let i = 0; i < no.data.length; i += 1) {
+                  // O word joiner (U+2060) não tem largura: fica fora da conta.
+                  if (no.data.charCodeAt(i) === 0x2060) continue;
+                  const faixa = document.createRange();
+                  faixa.setStart(no, i);
+                  faixa.setEnd(no, i + 1);
+                  letras.push({ c: no.data[i]!, topo: Math.round(faixa.getBoundingClientRect().top) });
+                }
+              }
+              quebra = letras.some((l, i) => i > 0 && l.c !== ' ' && letras[i - 1]!.c !== ' ' && l.topo !== letras[i - 1]!.topo);
+            }
+            return quebra || fora ? [`${nome.textContent}${quebra ? ' (quebra no meio da palavra)' : ''}${fora ? ' (passa da borda)' : ''}`] : [];
+          }),
+        espacamento,
+      );
+      expect(problemas).toEqual([]);
+    });
+  }
+
+  // T5-02: no computador, os 6 filtros numa linha, como no desenho, na largura em que a prévia fica igual ao PDF (com o
+  // Como ler ao lado). As listas de nome têm a largura de "Todas ▾"; de 1024 a ~1800 px, eles quebram em 2 linhas.
+  test('a 1920px, os 6 filtros da Tela 5 ficam numa linha só (T5-02)', async ({ page, baseURL }) => {
+    const rede = vigiarRede(page, baseURL);
+    await entrar(page, 'superusuario', 1920);
+    await page.goto('/integra/semaforo/rede');
+    expect(await verificarTela(page, { marco: 'Semáforo · visão geral da rede' }, rede)).toEqual([]);
+    const topos = await page.locator('main#main select[id^="rede-"]').evaluateAll((listas) => listas.map((l) => Math.round(l.getBoundingClientRect().top)));
+    expect(topos).toHaveLength(6);
+    expect(new Set(topos).size, `topos: ${topos.join(', ')}`).toBe(1);
+  });
 });
 
 test.describe('Integra: a faixa presa no topo não cobre o destino de um link "#seção"', () => {

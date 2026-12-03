@@ -237,7 +237,7 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'Sete telas estão nos menus ou nos links e não têm desenho: Tarefas, Municípios, Minhas ocorrências, Relatórios mensais, Resultados dos meus municípios, Plano de ação e Ler devolutiva.',
         prototipo:
-          'Cada uma fica marcada como "sem desenho no PDF" e vai ser montada só com as peças do desenho (as mesmas tabelas, pílulas e filtros). Por enquanto, o endereço já existe e diz em que marco a tela entra. O Plano de ação já mostra o prazo e a situação do plano; o cadastro das ações entra no Marco 2. Em "Resultados dos meus municípios", vale o mesmo limite da Tela 7: com menos de 3 respostas, nada aparece, para ninguém adivinhar quem respondeu.',
+          'Cada uma fica marcada como "sem desenho no PDF" e vai ser montada só com as peças do desenho (as mesmas tabelas, pílulas e filtros). Municípios já chegou: é o modo Lista da Tela 5, com a mesma tabela. O Plano de ação já mostra o prazo e a situação do plano; o cadastro das ações entra no Marco 2. As outras, por enquanto, têm o endereço e dizem em que marco entram. Em "Resultados dos meus municípios", vale o mesmo limite da Tela 7: com menos de 3 respostas, nada aparece, para ninguém adivinhar quem respondeu.',
         paraDecidir: 'Validar cada uma quando chegar, sem um desenho para comparar.',
       },
       {
@@ -285,6 +285,34 @@ const TEMAS: Tema[] = [
         prototipo: 'As 3 chaves ficam fixas no código: o desenho V3 não as desenha, e nenhum corte sai sem o seu OK.',
         paraDecidir:
           'As 3 chaves (NPS como média, respondeu com 1 articulador, tarefas na hora no vermelho) entram como linhas a mais na Z4, com o selo "sugestão" e a marca "sem desenho no PDF", ou ficam fora do Marco?',
+      },
+      {
+        titulo: 'Tela 5: onde o protótipo saiu do desenho',
+        origem: 'Especificação de fidelidade de 02/12, seção 4.2 (sem rolagem horizontal) e T5-10 (nome sem quebra no meio)',
+        oQueDiz:
+          'O desenho da Tela 5 (p. 6) põe 6 quadros por linha no mosaico, com os encontros de balanço e "Mudaram de cor" ao lado, a 1024 e a 1280 px, e os filtros numa linha só.',
+        prototipo:
+          'Com os nomes reais, 6 quadros por linha e as zonas ao lado dão quadros de 102 px a 1280 px, e 18 dos 24 primeiros nomes quebram no meio da palavra ("Horizont/e-CE"), o que a T5-10 proíbe. O mosaico põe tantos quadros quantos cabem com o nome inteiro, até os 6 do desenho: 3 por linha a 1024 px, 4 a 1280, 5 a 1440 e 6 entre ~1545 e 1599 px; a partir de 1600 px a coluna "Como ler esta tela" vai para o lado e o mosaico volta a 3 (4 a 1700, 5 a 1800 e 6 a 1920). As listas Gestora de referência, Coordenador e Projeto têm, no computador, a largura de "Todas ▾", como no desenho (fechada, a lista corta o fim de um nome longo; aberta, mostra o nome inteiro): os filtros ficam numa linha só a 1920 px, com o Como ler ao lado, e em 2 linhas de 1024 a ~1900 px. No modo Lista, a tabela mostra 24 linhas e "ver todos", como o mosaico, e os encontros de balanço e "Mudaram de cor" vêm logo abaixo; a tela Municípios mostra a lista inteira. A zona 4 mostra os 3 primeiros que faltam e o link "ver os N que faltam", que o desenho não tem (ele mostra 2 e nenhum link). O motivo no quadro tem 2 casas ("NPS 5,80"), pela decisão 30; o desenho mostra 1. Os encontros de balanço anual são os do ano de hoje (2026), também com um ciclo de 2025 escolhido no filtro.',
+        paraDecidir:
+          'Escolher: (a) como está, com as zonas 4 e 5 ao lado e 4 quadros por linha a 1280 px; ou (b) as zonas 4 e 5 abaixo do mosaico, lado a lado, como no modo Lista, e 6 quadros por linha a 1280 px. A 1024 px há um meio-termo: a coluna das zonas mais estreita dá 4 quadros por linha sem nome quebrado, mas em "Mudaram de cor" as pílulas descem para baixo do nome.',
+      },
+      {
+        titulo: 'Escopo da gestora de referência na Tela 5 e em Municípios',
+        origem: 'Desenho V3 (p. 6) e matriz de perfis do V2 (p. 4)',
+        oQueDiz:
+          'O desenho da Tela 5 diz "Líder do NFP e gestoras (consulta)". O V2 (p. 4) dá a cada perfil um escopo: a gestora de referência vê "Sua carteira (cerca de 15 municípios)"; a gestora pedagógica consulta todos os municípios; a SPE e a Líder do NFP, todos.',
+        prototipo:
+          'Na Tela 5 e em Municípios, a gestora de referência vê só a carteira dela (na demonstração, a mesma do painel dela), sem o filtro "Gestora de referência" e sem a coluna "Gestora" na lista, que repetiria o nome dela em todas as linhas; no lugar do filtro, o selo "carteira de" e o nome dela, ao lado do dia da publicação. A SPE, a Líder do NFP e a gestora pedagógica veem a rede inteira.',
+        paraDecidir: 'Confirmar: a gestora de referência consulta só a carteira dela, como diz o V2, ou a rede inteira?',
+      },
+      {
+        titulo: 'Encontro de balanço anual: quem registra e onde',
+        origem: 'V2 (p. 4) e V3 (p. 6)',
+        oQueDiz:
+          'O V2 diz que a Líder do NFP conduz o encontro anual com o(a) secretário(a), junto com a gestora de referência. O V3 mostra na Tela 5 quantos encontros do ano já aconteceram e quais faltam, só para ler. Nenhuma tela do V3 desenha o registro do encontro.',
+        prototipo:
+          'A zona 4 da Tela 5 mostra uma lista simulada, só leitura: o dia do encontro (realizado ou agendado) ou "agendar". No protótipo, ninguém registra o encontro.',
+        paraDecidir: 'Decidir quem registra (a gestora de referência ou a Líder do NFP) e em que tela.',
       },
       {
         titulo: 'Sino de alertas na barra',

@@ -59,6 +59,7 @@ export type ChaveTela =
   | 'lider'
   | 'relatorio-mensal'
   | 'administracao'
+  | 'rede'
   | 'deslocamento'
   | 'dff';
 
@@ -523,6 +524,25 @@ const LINHAS: Record<ChaveTela, Linha> = {
       operacional: { faz: 'aplica', nota: 'edita os parâmetros; não lê o momento reservado' },
       superusuario: { faz: 'aplica' },
     }),
+  },
+  // Tela 5 refeita no desenho (PR N), com a tela Municípios (o modo Lista dela): a linha "Cor sugerida / publicada" da
+  // matriz do V2 (p. 4) e o escopo de cada perfil. O desenho (p. 6) diz "Líder do NFP e gestoras (consulta)".
+  rede: {
+    modulo: 'Semáforo',
+    titulo: 'Semáforo · visão geral da rede e Municípios',
+    quem: quem({
+      spe: { faz: 've' },
+      operacional: { faz: 've', nota: 'o mesmo perfil da SPE no desenho (V2, p. 4)' },
+      pedagogica: {
+        faz: 've',
+        nota: 'a gestora pedagógica consulta todos os municípios; a gestora de referência, só a própria carteira (V2, p. 4; ponto em "Para validar")',
+      },
+      lider: { faz: 've', nota: 'todos os municípios, em consulta' },
+      coordenador: COORDENADOR_FORA,
+      diretoria: DIRETORIA_FORA,
+      superusuario: SUPER_VE,
+    }),
+    complemento: 'A gestora de referência vê só a própria carteira (V2, p. 4).',
   },
   deslocamento: {
     modulo: 'Deslocamento',

@@ -146,7 +146,7 @@ export default function Historico(): JSX.Element {
   const baixarPlanilha = (): void =>
     baixarCsv(
       'ica_historico.csv',
-      ['Coordenador', ...retratos.flatMap((rt) => [`ICA ${rt.rotulo}`, `Estrato ${rt.rotulo}`])],
+      ['Coordenador', ...retratos.flatMap((rt) => [`ICA ${rt.rotulo}`, `Carga ${rt.rotulo}`])],
       linhas.map((l) => [
         l.coordenador.nome,
         ...l.resultados.flatMap((r) =>
@@ -162,9 +162,10 @@ export default function Historico(): JSX.Element {
       </Title>
       <p className="mb-4">
         O ICA de cada semestre foi calculado com a versão de pesos que valia na época. No protótipo, os semestres
-        anteriores foram refeitos com a regra de frentes da decisão 59 (cada ano de cada coleção); na versão real, o
-        resultado antigo fica guardado como foi publicado, e a SPE confere o cálculo e o ICA é publicado em até 5 dias
-        úteis depois da conferência (decisão 72).
+        anteriores foram refeitos com a regra de frentes da decisão 59 (cada ano de cada coleção) e, desde 03/12/2026,
+        também com os pesos revisados (nov/2026): os números de 2025.2 e 2026.1 não são os que foram publicados na
+        época. Na versão real, o resultado antigo fica guardado como foi publicado, e a SPE confere o cálculo e o ICA é
+        publicado em até 5 dias úteis depois da conferência (decisão 72).
       </p>
       <BotoesExportar aoBaixarPlanilha={baixarPlanilha} />
 

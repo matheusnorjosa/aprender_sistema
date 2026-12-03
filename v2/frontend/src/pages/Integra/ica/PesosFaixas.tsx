@@ -3,7 +3,7 @@
  *
  * Editar os pesos (a soma tem de dar 100%) com justificativa obrigatória: cada mudança cria uma versão
  * nova (data, autor e justificativa), que passa a valer na sessão. O resultado é recalculado ao vivo
- * enquanto se edita, e a configuração original (proposta v5) fica ao lado para comparar.
+ * enquanto se edita. A configuração original (proposta v5) saiu em 03/12/2026, junto com o componente Estados.
  * As faixas ficam fixas, também na versão real (decisão 65). Requisitos: Requisitos_Modulo_ICA.pdf, seções 3 e 4.
  */
 import { useEffect, useRef, useState, type JSX } from 'react';
@@ -18,7 +18,6 @@ import {
   compararPesos,
   ESTRATOS,
   formatarPercentual,
-  PESOS_ORIGINAIS_V5,
   ROTULO_COMPONENTE,
   validarPesos,
   type ResultadoCoordenador,
@@ -43,15 +42,6 @@ const paraPesos = (r: Rascunho): Pesos =>
 const iguais = (a: Pesos, b: Pesos): boolean => COMPONENTES.every((c) => a[c] === b[c]);
 
 const etiqueta = (r: ResultadoCoordenador): string => textoDoEstrato(r.conta.estrato, r.conta.icaExibido, r.semMunicipios);
-
-interface LinhaComparacao {
-  componente: Componente;
-  original: number;
-  vigente: number;
-  rascunho: number;
-}
-
-const porcento = (n: number): string => (Number.isFinite(n) ? formatarPercentual(n) : '—');
 
 const ID_SOMA = 'ica-pesos-soma';
 const ID_JUSTIFICATIVA = 'ica-pesos-justificativa';
@@ -108,19 +98,6 @@ export default function PesosFaixas(): JSX.Element {
     setSalvou(true);
   };
 
-  const linhasComparacao: LinhaComparacao[] = COMPONENTES.map((c) => ({
-    componente: c,
-    original: PESOS_ORIGINAIS_V5[c],
-    vigente: pesos[c],
-    rascunho: novos[c],
-  }));
-  const colunasComparacao: ColunaResponsiva<LinhaComparacao>[] = [
-    { title: 'Componente', key: 'componente', className: 'break-words', render: (_v, l) => ROTULO_COMPONENTE[l.componente] },
-    { title: 'Original (v5)', key: 'original', width: 95, render: (_v, l) => porcento(l.original) },
-    { title: 'Em vigor', key: 'vigente', width: 90, render: (_v, l) => porcento(l.vigente) },
-    { title: 'Rascunho', key: 'rascunho', width: 95, responsive: VISIVEL_A_PARTIR.sm, render: (_v, l) => porcento(l.rascunho) },
-  ];
-
   const colunasVersoes: ColunaResponsiva<VersaoPesos>[] = [
     {
       title: 'Versão',
@@ -174,7 +151,6 @@ export default function PesosFaixas(): JSX.Element {
           Mudar os pesos
         </Title>
         <div className="mb-3 flex flex-wrap gap-2">
-          <Button onClick={() => editar(paraRascunho(PESOS_ORIGINAIS_V5))}>Usar a configuração original (v5)</Button>
           <Button onClick={() => editar(paraRascunho(pesos))}>Voltar à versão em vigor</Button>
         </div>
         <div className="grid max-w-3xl gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -257,7 +233,7 @@ export default function PesosFaixas(): JSX.Element {
         {validacao.valido && !previa && <p>Os pesos são os da versão em vigor: nada muda.</p>}
         {previa && (
           <>
-            <ul aria-label="Quantos em cada estrato" className="m-0 mb-3 grid list-none gap-1 p-0 sm:grid-cols-2">
+            <ul aria-label="Quantos em cada carga" className="m-0 mb-3 grid list-none gap-1 p-0 sm:grid-cols-2">
               {ESTRATOS.map((e) => (
                 <li key={e.chave}>
                   {e.nome}: {previa.a.porEstrato[e.chave]} → {previa.b.porEstrato[e.chave]}
@@ -268,10 +244,10 @@ export default function PesosFaixas(): JSX.Element {
               </li>
             </ul>
             {previa.mudaramDeEstrato.length === 0 ? (
-              <p>Ninguém muda de estrato.</p>
+              <p>Ninguém muda de carga.</p>
             ) : (
               <>
-                <p className="mb-1">Mudam de estrato (em vigor → rascunho):</p>
+                <p className="mb-1">Mudam de carga (em vigor → rascunho):</p>
                 <ul className="pl-5">
                   {previa.mudaramDeEstrato.map((l) => (
                     <li key={l.coordenadorId}>
@@ -283,23 +259,6 @@ export default function PesosFaixas(): JSX.Element {
             )}
           </>
         )}
-      </section>
-
-      <section aria-labelledby="ica-pesos-v5" className="mb-6">
-        <Title level={2} id="ica-pesos-v5" style={TITULO}>
-          Comparação com a configuração original (v5)
-        </Title>
-        <p className="text-sm">
-          A revisada (nov/2026) tirou Estados (UFs) e pôs o tempo de deslocamento. O Comparativo mostra quem muda de
-          estrato entre duas versões.
-        </p>
-        <ResponsiveTable<LinhaComparacao>
-          rowKey="componente"
-          columns={colunasComparacao}
-          dataSource={linhasComparacao}
-          pagination={false}
-          nomeDaLinha={(l) => ROTULO_COMPONENTE[l.componente]}
-        />
       </section>
 
       <section aria-labelledby="ica-pesos-versoes" className="mb-6">

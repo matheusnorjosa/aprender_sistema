@@ -100,7 +100,7 @@ export interface BaseIca {
   atendimentos: Atendimento[];
 }
 
-export type Componente = 'municipios' | 'frentes' | 'turmas' | 'professores' | 'deslocamento' | 'estados';
+export type Componente = 'municipios' | 'frentes' | 'turmas' | 'professores' | 'deslocamento';
 
 /** Um número por componente (valores, médias, índices ou contribuições). */
 export type Valores = Record<Componente, number>;

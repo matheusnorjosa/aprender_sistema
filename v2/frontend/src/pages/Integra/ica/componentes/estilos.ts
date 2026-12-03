@@ -42,7 +42,6 @@ export const COR_COMPONENTE: Record<Componente, string> = {
   turmas: '#0F7B6C',
   professores: '#A3480B',
   deslocamento: '#8A1C5C',
-  estados: '#4B5563',
 };
 
 /** Campo de formulário nativo com foco visível na cor da marca. */

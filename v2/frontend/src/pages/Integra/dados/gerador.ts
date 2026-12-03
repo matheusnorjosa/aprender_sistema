@@ -10,7 +10,7 @@
  * gerador garante: 3 Sobrecarga, uma perto de 170; 2 Atenção; 6 Adequada; 5 Capacidade disponível e
  * 1 sem municípios, que fica fora dos estratos; a ata fala em 6 com capacidade: ver "Para validar").
  */
-import { PESOS_ORIGINAIS_V5, PESOS_REVISADOS } from '../ica/calculo';
+import { PESOS_REVISADOS } from '../ica/calculo';
 import { AMIGOS_DO_BEM, MUNICIPIOS_REAIS } from './municipios';
 import type {
   Atendimento,
@@ -166,22 +166,18 @@ const COORDENADOR_IMPROVAVEL = 112;
 /** Coordenadora que chegou em 2026.2. */
 const RECEM_CHEGADA = 117;
 
+/**
+ * Uma versão só desde 03/12/2026: a original (proposta v5) saiu junto com o componente Estados (UFs), que só ela
+ * pesava. Os semestres anteriores foram refeitos com a revisada (o Histórico avisa).
+ */
 const VERSOES: VersaoPesos[] = [
-  {
-    id: 'v5',
-    nome: 'Configuração original (proposta v5)',
-    pesos: PESOS_ORIGINAIS_V5,
-    criada_em: '2025-06-30T09:00:00-03:00',
-    autor: 'SPE',
-    justificativa: 'Proposta de Acompanhamento das Gerências Pedagógicas junto aos Municípios (v5).',
-  },
   {
     id: 'revisada-2026-11',
     nome: 'Configuração revisada (nov/2026)',
     pesos: PESOS_REVISADOS,
     criada_em: '2026-11-10T09:00:00-03:00',
     autor: 'SPE',
-    justificativa: 'Sai Estados (UFs) e entra o tempo de deslocamento; pesos validados pelas gestoras pedagógicas.',
+    justificativa: 'Entra o tempo de deslocamento; pesos validados pelas gestoras pedagógicas.',
   },
 ];
 
@@ -370,8 +366,8 @@ export function gerarDadosSimulados(semente: number = SEMENTE_DEMO): DadosIntegr
     versoes_pesos: VERSOES.map((v) => ({ ...v, pesos: { ...v.pesos } })),
     versao_vigente: 'revisada-2026-11',
     historico: [
-      { semestre: '2025.2', calculado_em: '2025-12-15', versao_pesos: 'v5', base: base2025_2 },
-      { semestre: '2026.1', calculado_em: '2026-06-15', versao_pesos: 'v5', base: base2026_1 },
+      { semestre: '2025.2', calculado_em: '2025-12-15', versao_pesos: 'revisada-2026-11', base: base2025_2 },
+      { semestre: '2026.1', calculado_em: '2026-06-15', versao_pesos: 'revisada-2026-11', base: base2026_1 },
       { semestre: '2026.2', calculado_em: '2026-11-17', versao_pesos: 'revisada-2026-11', base: copiarBase(base) },
     ],
     remanejamentos,

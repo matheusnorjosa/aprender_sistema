@@ -2,7 +2,7 @@
  * ICA — Simulador de remanejamento (DADOS SIMULADOS).
  *
  * Mover um ou mais municípios entre coordenadores e ver, lado a lado, o ICA antes e depois de cada
- * envolvido, a mudança de estrato e a nova dispersão da equipe. A proposta passa por
+ * envolvido, a mudança de carga e a nova dispersão da equipe. A proposta passa por
  * propor → aprovar → aplicar (com data de vigência) no estado da sessão (IntegraDemoContext);
  * recarregar a página volta ao original. Requisitos: Requisitos_Modulo_ICA.pdf, seções 4 e 5.
  *
@@ -63,7 +63,7 @@ function mudanca(l: ComparacaoCoordenador): string {
   if (l.antes.semMunicipios && !l.depois.semMunicipios) return 'Passa a ter carteira e entra na média da equipe.';
   if (!l.antes.semMunicipios && l.depois.semMunicipios) return 'Fica sem municípios: ICA 0, fora da média da equipe.';
   if (l.mudouEstrato) {
-    return `Muda de estrato: de ${nomeDoEstrato(l.antes.conta.estrato)} para ${nomeDoEstrato(l.depois.conta.estrato)}.`;
+    return `Muda de carga: de ${nomeDoEstrato(l.antes.conta.estrato)} para ${nomeDoEstrato(l.depois.conta.estrato)}.`;
   }
   return `Continua em ${nomeDoEstrato(l.depois.conta.estrato)}.`;
 }
@@ -411,7 +411,7 @@ export default function Simulador(): JSX.Element {
           </ul>
           {outrasMudancas.length > 0 && (
             <>
-              <p className="mb-1">Também mudam de estrato, porque a média da equipe mudou:</p>
+              <p className="mb-1">Também mudam de carga, porque a média da equipe mudou:</p>
               <ul className="mb-3 pl-5">
                 {outrasMudancas.map((l) => (
                   <li key={l.coordenadorId}>

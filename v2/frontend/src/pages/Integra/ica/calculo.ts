@@ -28,7 +28,6 @@ export const COMPONENTES: readonly Componente[] = [
   'turmas',
   'professores',
   'deslocamento',
-  'estados',
 ];
 
 export const ROTULO_COMPONENTE: Record<Componente, string> = {
@@ -37,7 +36,6 @@ export const ROTULO_COMPONENTE: Record<Componente, string> = {
   turmas: 'Turmas de formação',
   professores: 'Professores em formação',
   deslocamento: 'Tempo de deslocamento (ida e volta)',
-  estados: 'Estados (UFs)',
 };
 
 /** Configuração revisada (nov/2026). */
@@ -47,21 +45,10 @@ export const PESOS_REVISADOS: Pesos = {
   turmas: 20,
   professores: 20,
   deslocamento: 10,
-  estados: 0,
-};
-
-/** Configuração original (proposta v5): sem deslocamento, com estados. */
-export const PESOS_ORIGINAIS_V5: Pesos = {
-  municipios: 20,
-  frentes: 20,
-  turmas: 25,
-  professores: 25,
-  deslocamento: 0,
-  estados: 10,
 };
 
 export function zerados(): Valores {
-  return { municipios: 0, frentes: 0, turmas: 0, professores: 0, deslocamento: 0, estados: 0 };
+  return { municipios: 0, frentes: 0, turmas: 0, professores: 0, deslocamento: 0 };
 }
 
 export interface ValidacaoPesos {
@@ -322,10 +309,6 @@ function valoresDaCarteira(carteira: readonly LinhaCarteira[]): Valores {
     turmas: ativas.reduce((s, l) => s + l.turmas, 0),
     professores: ativas.reduce((s, l) => s + l.professores, 0),
     deslocamento: ativas.reduce((s, l) => s + l.horas, 0),
-    // Linha sem tempo no relatório (deslocamento estimado) não soma estado: no município sem localidade definida, a UF
-    // é só do formato do cadastro. O local conhecido fora do relatório (Mauriti-CE, do Amigos do Bem) tem UF real e
-    // também fica de fora: leitura do protótipo, em Para validar.
-    estados: new Set(ativas.filter((l) => !l.estimado).map((l) => l.municipio.uf)).size,
   };
 }
 

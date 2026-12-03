@@ -54,7 +54,7 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(await item(/quem aprova o remanejamento/i)).toHaveTextContent(/consultiv/i);
   });
 
-  test('revisão: sem municípios fora dos estratos, alerta de Sobrecarga a cada recálculo e acesso de hoje e da versão real', async () => {
+  test('revisão: sem municípios fora das faixas de carga, alerta de Sobrecarga a cada recálculo e acesso de hoje e da versão real', async () => {
     renderizar();
     const semMunicipios = await item(/sem municípios entra na conta de .Capacidade disponível/i);
     expect(semMunicipios).toHaveTextContent(/5 com capacidade disponível e 1 sem municípios/);
@@ -338,10 +338,10 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     const local = await leitura(/^Local de formação conhecido que não está no relatório: que tempo usar\?$/);
     expect(local).toHaveTextContent(/Mauriti-CE/);
     expect(local).toHaveTextContent(/17h45/);
-    // A exceção da contagem de estados (decisão 56): o CE de Mauriti não conta.
-    expect(local).toHaveTextContent(/não entra na contagem de estados/);
+    // Pedido do dono (03/12/2026): Estados (UFs) saiu do ICA; a exceção da contagem de estados e a pergunta saem junto.
+    expect(local).not.toHaveTextContent(/estado/i);
     const conta = await item(/^Amigos do Bem no ICA: como o protótipo contou$/);
-    expect(conta).toHaveTextContent(/não soma estado/);
+    expect(conta).not.toHaveTextContent(/soma estado/);
   });
 
   test('decisão 56: como o protótipo contou o Amigos do Bem no ICA fica como leitura para o dono validar', async () => {

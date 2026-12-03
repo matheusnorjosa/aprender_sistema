@@ -65,6 +65,11 @@ describe('ICA — Histórico semestral', { timeout: 20000 }, () => {
     expect(screen.getByText(/guardado como foi publicado/)).toHaveTextContent(
       /No protótipo, os semestres anteriores foram refeitos com a regra de frentes da decisão 59/,
     );
+    // 03/12/2026: a v5 saiu; 2025.2 e 2026.1 usam os pesos revisados, e a tela diz que não são os publicados.
+    expect(screen.getByText(/guardado como foi publicado/)).toHaveTextContent(
+      /também com os pesos revisados \(nov\/2026\): os números de 2025\.2 e 2026\.1 não são os que foram publicados na época/,
+    );
+    expect(document.body).not.toHaveTextContent(/v5|Estados|estrato/i);
     const tabela = screen.getByRole('table', { name: /Dispersão da equipe/i });
     for (const s of SEMESTRES) {
       const linha = within(tabela).getByText(s.semestre).closest('tr') as HTMLElement;
@@ -152,6 +157,8 @@ describe('ICA — Histórico semestral', { timeout: 20000 }, () => {
     const [nome, cabecalho, linhas] = baixar.mock.calls[0]!;
     expect(nome).toBe('ica_historico.csv');
     for (const s of SEMESTRES) expect(cabecalho).toContain(`ICA ${s.semestre}`);
+    // Pedido do dono (03/12/2026): "Carga" no lugar de "Estrato".
+    for (const s of SEMESTRES) expect(cabecalho).toContain(`Carga ${s.semestre}`);
     expect(linhas).toHaveLength(DADOS.base.coordenadores.length);
   });
 });

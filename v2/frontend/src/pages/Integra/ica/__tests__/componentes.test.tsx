@@ -130,8 +130,8 @@ describe('ICA — componentes de gráfico', { timeout: 20000 }, () => {
   });
 
   test('tabela de componentes de quem está sem municípios: fora da média, não "Capacidade disponível"', () => {
-    const zero = { municipios: 0, frentes: 0, turmas: 0, professores: 0, deslocamento: 0, estados: 0 };
-    const medias = { municipios: 5.44, frentes: 7.31, turmas: 16.13, professores: 678.19, deslocamento: 75.0333, estados: 2 };
+    const zero = { municipios: 0, frentes: 0, turmas: 0, professores: 0, deslocamento: 0 };
+    const medias = { municipios: 5.44, frentes: 7.31, turmas: 16.13, professores: 678.19, deslocamento: 75.0333 };
     const conta = calcularIca(zero, medias, PESOS_REVISADOS);
     const { container } = render(<TabelaComponentes valores={zero} medias={medias} pesos={PESOS_REVISADOS} conta={conta} semMunicipios />);
     expect(screen.getByText('Sem municípios: ICA 0, fora da média da equipe')).toBeInTheDocument();
@@ -144,8 +144,8 @@ describe('ICA — componentes de gráfico', { timeout: 20000 }, () => {
   });
 
   test('tabela de componentes: valor, média, índice, peso e contribuição, e o ICA no fim', () => {
-    const valores = { municipios: 8, frentes: 14, turmas: 23, professores: 1291, deslocamento: 139, estados: 3 };
-    const medias = { municipios: 5.44, frentes: 7.31, turmas: 16.13, professores: 678.19, deslocamento: 75.0333, estados: 2 };
+    const valores = { municipios: 8, frentes: 14, turmas: 23, professores: 1291, deslocamento: 139 };
+    const medias = { municipios: 5.44, frentes: 7.31, turmas: 16.13, professores: 678.19, deslocamento: 75.0333 };
     const conta = calcularIca(valores, medias, PESOS_REVISADOS);
     render(<TabelaComponentes valores={valores} medias={medias} pesos={PESOS_REVISADOS} conta={conta} />);
     const tabela = screen.getByRole('table');
@@ -153,14 +153,23 @@ describe('ICA — componentes de gráfico', { timeout: 20000 }, () => {
     expect(within(tabela).getByText('139h00')).toBeInTheDocument();
     expect(within(tabela).getByText('1.291')).toBeInTheDocument();
     expect(within(tabela).getAllByText('25%')).toHaveLength(2);
-    // Peso zero (Estados na revisada) aparece como fora da conta.
-    expect(within(tabela).getByText('fora da conta')).toBeInTheDocument();
+    // Na revisada, todos os 5 componentes têm peso: nada fica fora da conta.
+    expect(within(tabela).queryByText('fora da conta')).not.toBeInTheDocument();
     expect(screen.getByText(/ICA: 169,8 → 170 · Sobrecarga/)).toBeInTheDocument();
   });
 
+  test('componente com peso zero numa versão aparece como fora da conta', () => {
+    const valores = { municipios: 8, frentes: 14, turmas: 23, professores: 1291, deslocamento: 139 };
+    const medias = { municipios: 5.44, frentes: 7.31, turmas: 16.13, professores: 678.19, deslocamento: 75.0333 };
+    const pesos = { ...PESOS_REVISADOS, municipios: 35, deslocamento: 0 };
+    render(<TabelaComponentes valores={valores} medias={medias} pesos={pesos} conta={calcularIca(valores, medias, pesos)} />);
+    const deslocamento = within(screen.getByRole('table')).getByText('139h00').closest('tr') as HTMLElement;
+    expect(deslocamento).toHaveTextContent('fora da conta');
+  });
+
   test('o ICA exato não é arredondado antes do inteiro: 148,4758 mostra "148,4 → 148", nunca "148,5"', () => {
-    const valores = { municipios: 8, frentes: 14, turmas: 23, professores: 1291, deslocamento: 139, estados: 3 };
-    const medias = { municipios: 5.44, frentes: 7.31, turmas: 16.13, professores: 678.19, deslocamento: 75.0333, estados: 2 };
+    const valores = { municipios: 8, frentes: 14, turmas: 23, professores: 1291, deslocamento: 139 };
+    const medias = { municipios: 5.44, frentes: 7.31, turmas: 16.13, professores: 678.19, deslocamento: 75.0333 };
     const base = calcularIca(valores, medias, PESOS_REVISADOS);
     const casos: Array<[number, number, string]> = [
       [148.4758, 148, 'ICA: 148,4 → 148 · Sobrecarga'],

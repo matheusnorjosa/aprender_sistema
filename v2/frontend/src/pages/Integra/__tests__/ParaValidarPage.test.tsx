@@ -34,6 +34,16 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(screen.getByRole('link', { name: 'Voltar para a Integra' })).toHaveAttribute('href', '/integra');
   });
 
+  test('pedido do dono (03/12/2026): a v5 saiu, e nenhum texto diz "proposta v5"', async () => {
+    renderizar();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Para validar no dia 7' })).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/proposta v5/i);
+    expect(document.body).toHaveTextContent(/não estavam na primeira proposta/);
+    // "Carga" no lugar de "estrato" em todo texto visível.
+    expect(document.body).not.toHaveTextContent(/estrato/i);
+    expect(await item(/sem municípios entra na conta de .Capacidade disponível/i)).toHaveTextContent(/fora das faixas de carga/);
+  });
+
   test('cada ponto em aberto da ata e cada conflito com o PDF, com como o protótipo resolveu', async () => {
     renderizar();
     const titulos = [
@@ -338,10 +348,10 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     const local = await leitura(/^Local de formação conhecido que não está no relatório: que tempo usar\?$/);
     expect(local).toHaveTextContent(/Mauriti-CE/);
     expect(local).toHaveTextContent(/17h45/);
-    // A exceção da contagem de estados (decisão 56): o CE de Mauriti não conta.
-    expect(local).toHaveTextContent(/não entra na contagem de estados/);
+    // Pedido do dono (03/12/2026): Estados (UFs) saiu do ICA; a exceção da contagem de estados e a pergunta saem junto.
+    expect(local).not.toHaveTextContent(/estado/i);
     const conta = await item(/^Amigos do Bem no ICA: como o protótipo contou$/);
-    expect(conta).toHaveTextContent(/não soma estado/);
+    expect(conta).not.toHaveTextContent(/soma estado/);
   });
 
   test('decisão 56: como o protótipo contou o Amigos do Bem no ICA fica como leitura para o dono validar', async () => {

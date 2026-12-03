@@ -5,12 +5,7 @@
  * mostra 5 em Capacidade disponível + 1 sem municípios. A diferença com a ata está no "Para validar".
  */
 import { describe, expect, it } from 'vitest';
-import {
-  PESOS_ORIGINAIS_V5,
-  PESOS_REVISADOS,
-  calcularEquipe,
-  compararPesos,
-} from '../../ica/calculo';
+import { PESOS_REVISADOS, calcularEquipe } from '../../ica/calculo';
 import { DESLOCAMENTO_MUNICIPIOS, medianaIdaVolta } from '../deslocamento';
 import { carregarDadosIntegra } from '../fonte';
 import { SEMENTE_DEMO, criarPrng, gerarDadosSimulados } from '../gerador';
@@ -193,9 +188,12 @@ describe('gerarDadosSimulados', () => {
 });
 
 describe('versões de pesos e histórico', () => {
-  it('duas versões (v5 e revisada), vigente a revisada, com autor, data e justificativa', () => {
-    expect(dados.versoes_pesos.map((v) => v.pesos)).toEqual([PESOS_ORIGINAIS_V5, PESOS_REVISADOS]);
-    expect(dados.versao_vigente).toBe(dados.versoes_pesos[1]?.id);
+  it('uma versão só (a revisada, vigente), com autor, data e justificativa: a v5 saiu em 03/12/2026', () => {
+    expect(dados.versoes_pesos.map((v) => v.pesos)).toEqual([PESOS_REVISADOS]);
+    expect(dados.versao_vigente).toBe(dados.versoes_pesos[0]?.id);
+    expect(JSON.stringify(dados.versoes_pesos)).not.toMatch(/v5|Estados/);
+    // Sem a versão anterior na tela, a justificativa não fala do que "entra" em relação a ela.
+    expect(dados.versoes_pesos[0]?.justificativa).toBe('Pesos validados pelas gestoras pedagógicas, com o tempo de deslocamento.');
     for (const v of dados.versoes_pesos) {
       expect(v.autor).not.toBe('');
       expect(v.justificativa).not.toBe('');
@@ -203,9 +201,12 @@ describe('versões de pesos e histórico', () => {
     }
   });
 
-  it('o comparativo v5 × revisada tem quem muda de estrato', () => {
-    const c = compararPesos(dados.base, PESOS_ORIGINAIS_V5, PESOS_REVISADOS);
-    expect(c.mudaramDeEstrato.length).toBeGreaterThanOrEqual(1);
+  it('2025.2 e 2026.1 refeitos com a revisada; a história segue: Lucinéia em Sobrecarga desde 2025.2', () => {
+    expect(dados.historico.map((h) => h.versao_pesos)).toEqual(['revisada-2026-11', 'revisada-2026-11', 'revisada-2026-11']);
+    for (const h of dados.historico) {
+      const lucineia = calcularEquipe(h.base, PESOS_REVISADOS).coordenadores.find((c) => c.coordenador.id === 101);
+      expect(lucineia?.conta.estrato).toBe('sobrecarga');
+    }
   });
 
   it('3 semestres; o último é a carteira atual', () => {

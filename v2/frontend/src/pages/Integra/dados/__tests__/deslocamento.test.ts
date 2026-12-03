@@ -155,16 +155,20 @@ describe('deslocamento: textos para a tela', () => {
 });
 
 describe('deslocamento: helpers', () => {
-  it('filtra por UF, faixa e meio (juntos ou separados)', () => {
+  it('filtra por faixa e meio (juntos ou separados)', () => {
     expect(filtrarDeslocamento(todos, {})).toHaveLength(92);
-    expect(filtrarDeslocamento(todos, { uf: 'BA' })).toHaveLength(19);
     expect(filtrarDeslocamento(todos, { meio: 'carro', faixa: 'proximo' })).toHaveLength(7);
-    expect(nomes(filtrarDeslocamento(todos, { uf: 'BA', meio: 'carro' }))).toEqual(['Filadélfia']);
+    expect(nomes(filtrarDeslocamento(todos, { meio: 'carro', faixa: 'muito_longo' }))).toEqual([
+      'Afrânio',
+      'Filadélfia',
+      'Lagoa Grande',
+      'Petrolina',
+    ]);
   });
 
   it('mediana de lista vazia é 0; de lista par é a média dos dois do meio', () => {
     expect(medianaIdaVolta([])).toBe(0);
-    const osDoisDaParaiba = filtrarDeslocamento(todos, { uf: 'PB' });
+    const osDoisDaParaiba = todos.filter((m) => m.uf === 'PB');
     expect(medianaIdaVolta(osDoisDaParaiba)).toBeCloseTo((11 + 50 / 60 + 12 + 5 / 60) / 2, 9);
   });
 

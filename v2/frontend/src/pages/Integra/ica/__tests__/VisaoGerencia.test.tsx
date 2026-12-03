@@ -123,6 +123,7 @@ describe('ICA — Visão por gerência', { timeout: 20000 }, () => {
     const [nome, cabecalho, linhas] = baixar.mock.calls[0]!;
     expect(nome).toBe('ica_por_gerencia.csv');
     expect(cabecalho).toContain('ICA médio');
+    expect(cabecalho).toContain('Carga');
     expect(linhas).toHaveLength(RESUMO.length);
     expect(linhas[0]?.[0]).toBe(RESUMO[0]!.gerencia.nome);
   });

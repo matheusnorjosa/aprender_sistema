@@ -73,7 +73,7 @@ export default function VisaoGerencia(): JSX.Element {
         'Municípios ativos',
         'Professores em formação',
         'ICA médio',
-        'Estrato',
+        'Carga',
       ],
       resumos.map((r) => [
         r.gerencia.nome,

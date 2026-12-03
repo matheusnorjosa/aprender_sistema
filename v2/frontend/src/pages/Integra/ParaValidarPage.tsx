@@ -132,8 +132,8 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'O PDF diz que quem não tem município ativo fica com ICA 0 e aparece como "sem municípios", fora da média da equipe. A ata conta 17 coordenadores: 3 em Sobrecarga, 2 em Atenção, 6 adequados e 6 com capacidade disponível.',
         prototipo:
-          'Segue o PDF: quem está sem municípios fica fora dos estratos e tem um cartão próprio no Painel. Nos dados simulados, um dos 17 está sem municípios, por isso o Painel mostra 5 com capacidade disponível e 1 sem municípios.',
-        paraDecidir: 'Confirmar que quem está sem municípios fica fora dos estratos. Na equipe real, alguém está sem municípios hoje?',
+          'Segue o PDF: quem está sem municípios fica fora das faixas de carga e tem um cartão próprio no Painel. Nos dados simulados, um dos 17 está sem municípios, por isso o Painel mostra 5 com capacidade disponível e 1 sem municípios.',
+        paraDecidir: 'Confirmar que quem está sem municípios fica fora das faixas de carga. Na equipe real, alguém está sem municípios hoje?',
         decidido: {
           numero: 70,
           resposta: 'Coordenador sem municípios fica à parte, fora das faixas e da média, como no protótipo.',
@@ -980,7 +980,7 @@ const TEMAS: Tema[] = [
         origem: 'Leitura do protótipo ao aplicar a decisão 56',
         oQueDiz: 'O tempo do Amigos do Bem é o do local de cada formação, que pode ser em AL, CE ou PE (decisão 56).',
         prototipo:
-          'Na carga do coordenador, cada local de formação conta como um município: entra na contagem de municípios e de frentes e soma uma ida e volta no deslocamento, como qualquer outro município da carteira. A exceção é o local que não está no relatório (Mauriti-CE): entra com o tempo do meio e não soma estado (ver o ponto abaixo).',
+          'Na carga do coordenador, cada local de formação conta como um município: entra na contagem de municípios e de frentes e soma uma ida e volta no deslocamento, como qualquer outro município da carteira. A exceção é o local que não está no relatório (Mauriti-CE): entra com o tempo do meio (ver o ponto abaixo).',
         paraDecidir: 'Cada local de formação do Amigos do Bem conta como um município na carga do coordenador?',
       },
       // Rodada 3 de revisão: a decisão 55 respondeu pelo município sem localidade; o local conhecido ficou sem resposta.
@@ -990,9 +990,9 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'A pergunta 40 era sobre o município sem localidade definida, como um projeto novo ainda sem local, e a resposta foi o tempo do meio, 17h45 (decisão 55). A decisão 56 diz que o tempo do Amigos do Bem depende do local de cada formação. Nenhuma das duas diz que tempo usar quando o local é conhecido, mas não está no relatório.',
         prototipo:
-          'Mauriti-CE, um local (simulado) do Amigos do Bem, não está no relatório. O protótipo usa para ele o tempo do meio, 17h45, marcado como estimado, como para o município sem localidade. Também como ele, o estado desse local não entra na contagem de estados do coordenador no ICA: o CE de Mauriti não conta.',
+          'Mauriti-CE, um local (simulado) do Amigos do Bem, não está no relatório. O protótipo usa para ele o tempo do meio, 17h45, marcado como estimado, como para o município sem localidade.',
         paraDecidir:
-          'Para o local conhecido que não está no relatório, vale o tempo do meio até alguém calcular o tempo real? E o estado dele conta na carga do coordenador?',
+          'Para o local conhecido que não está no relatório, vale o tempo do meio até alguém calcular o tempo real?',
       },
     ],
   },
@@ -1103,7 +1103,6 @@ const DADOS_ICA: Dado[] = [
     onde: ['aprender'],
     detalhe: 'A quantidade de professores por segmento nos Registros de Turmas do DAT. A quantidade de alunos serve para conferir valor improvável.',
   },
-  { dado: 'Estados (UFs)', onde: ['aprender'], detalhe: 'Sai da UF do município. Só a configuração original (v5) usa.' },
   { dado: 'Turmas de formação', onde: ['falta'], detalhe: 'Hoje não há contagem de turmas no sistema.' },
   {
     dado: 'Status ativo ou suspenso',
@@ -1452,7 +1451,7 @@ export default function ParaValidarPage(): JSX.Element {
       </Title>
       <p>
         Pauta da reunião de validação de 07/12/2026. Aqui estão os itens marcados como <strong>sugestão</strong> nos
-        documentos de requisitos do ICA e do Semáforo (não estavam na proposta v5), os pontos que ficaram em aberto
+        documentos de requisitos do ICA e do Semáforo (não estavam na primeira proposta), os pontos que ficaram em aberto
         na reunião de 23/11 e os lugares em que os documentos não fecham a conta ou se contradizem. Para cada um, o
         que o protótipo fez por enquanto e o que falta decidir. Os cartões com o selo{' '}
         <strong>Decidido</strong> trazem a resposta do dono de 25/11 ou de 26/11 e o que o protótipo já faz com ela.

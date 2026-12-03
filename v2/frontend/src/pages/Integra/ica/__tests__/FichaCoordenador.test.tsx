@@ -9,8 +9,8 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, test } from 'vitest';
 
 import { IntegraDemoProvider, useIntegraDemo } from '../../dados/IntegraDemoContext';
-import { PESOS_ORIGINAIS_V5 } from '../calculo';
 import FichaCoordenador from '../FichaCoordenador';
+import { PESOS_DE_TESTE } from './pesosDeTeste';
 import { renderTelaIca } from './telaIca';
 
 const LUCINEIA = '/integra/ica/coordenador/101';
@@ -33,8 +33,8 @@ describe('Ficha do coordenador', { timeout: 20000 }, () => {
     // Decisão 59 (frente = cada ano de cada coleção): era 169, e a variação era −20, de 189.
     expect(situacao).toHaveTextContent('ICA atual: 167 · Sobrecarga');
     // Decisão 56 (rodada 4): quem muda o 2026.1 é a carga do Rogério, baixada para 0,2 (perfil 110 em dados/gerador.ts);
-    // o Amigos do Bem só entra em 2026.2 (era −22, de 191).
-    expect(situacao).toHaveTextContent('Variação desde 2026.1: −20 (era 187 · Sobrecarga)');
+    // o Amigos do Bem só entra em 2026.2. 03/12/2026: o 2026.1 foi refeito com os pesos revisados (era −20, de 187, com a v5).
+    expect(situacao).toHaveTextContent('Variação desde 2026.1: −24 (era 191 · Sobrecarga)');
     expect(situacao).toHaveTextContent('Fora da meta (70 a 130)');
     // Decisões 64 e 87: o cargo tem um nome só, o mesmo dos Alertas e da página Para validar.
     expect(screen.getByText(/gestora pedagógica: /)).toBeInTheDocument();
@@ -45,9 +45,10 @@ describe('Ficha do coordenador', { timeout: 20000 }, () => {
     await abrir(LUCINEIA);
     const legenda = screen.getByRole('list', { name: 'Contribuição por componente' });
     const itens = within(legenda).getAllByRole('listitem');
-    expect(itens).toHaveLength(6);
+    // Pedido do dono (03/12/2026): Estados (UFs) saiu do ICA; ficam 5 componentes.
+    expect(itens).toHaveLength(5);
     expect(itens[0]).toHaveTextContent(/Municípios ativos: \d+,\d pontos/);
-    expect(itens[5]).toHaveTextContent('Estados (UFs): fora da conta');
+    expect(legenda).not.toHaveTextContent(/Estados/);
     // Decisão 59: era 168,9 → 169.
     expect(screen.getByText(/ICA: 166,9 → 167 · Sobrecarga/)).toBeInTheDocument();
   });
@@ -95,17 +96,20 @@ describe('Ficha do coordenador', { timeout: 20000 }, () => {
       // Decisão 56 (rodada 4): em 2025.2 e 2026.1 ainda não há Amigos do Bem; quem muda as médias da equipe é a carga
       // do Rogério, baixada para 0,2 (perfil 110 em dados/gerador.ts). Eram 190 e 191.
       // Decisão 59 (frente = cada ano de cada coleção): eram 188, 189 e 169.
-      expect.stringMatching(/2025\.2.*186 · Sobrecarga.*proposta v5/),
-      expect.stringMatching(/2026\.1.*187 · Sobrecarga.*proposta v5/),
+      // 03/12/2026: sem a v5, 2025.2 e 2026.1 foram refeitos com os pesos revisados (eram 186 e 187 com a v5).
+      expect.stringMatching(/2025\.2.*191 · Sobrecarga.*revisada.*calculado em 15\/12\/2025, refeito no protótipo/),
+      expect.stringMatching(/2026\.1.*191 · Sobrecarga.*revisada.*refeito no protótipo/),
       expect.stringMatching(/2026\.2.*167 · Sobrecarga.*revisada/),
     ]);
+    // A versão revisada é de nov/2026: só o 2026.2 foi calculado com ela de verdade.
+    expect(linhas.at(-1)?.textContent).not.toMatch(/refeito/);
   });
 
   test('depois de mudar os pesos na sessão, 2026.2 continua o retrato publicado e a sessão ganha a linha "Agora"', async () => {
     function TrocarPesos(): JSX.Element {
       const { trocarPesos } = useIntegraDemo();
       return (
-        <button type="button" onClick={() => trocarPesos(PESOS_ORIGINAIS_V5, 'Teste da ficha')}>
+        <button type="button" onClick={() => trocarPesos(PESOS_DE_TESTE, 'Teste da ficha')}>
           trocar pesos
         </button>
       );
@@ -125,7 +129,7 @@ describe('Ficha do coordenador', { timeout: 20000 }, () => {
     expect(linhas).toHaveLength(4);
     // Como no Histórico: o retrato publicado não é trocado pelo cálculo da sessão.
     expect(linhas[2]).toMatch(/2026\.2.*167 · Sobrecarga.*revisada.*calculado em/);
-    expect(linhas[3]).toMatch(/Agora \(nesta demonstração\).*Versão 3 \(demonstração\).*nesta sessão/);
+    expect(linhas[3]).toMatch(/Agora \(nesta demonstração\).*Versão 2 \(demonstração\).*nesta sessão/);
     expect(linhas[3]).not.toMatch(/calculado em/);
     expect(screen.getByRole('list', { name: 'Situação atual' })).toHaveTextContent(/Variação desde 2026\.2: .* \(era 167 · Sobrecarga\)/);
   });

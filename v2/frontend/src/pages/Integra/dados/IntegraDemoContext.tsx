@@ -122,6 +122,11 @@ export interface SemestreCalculado {
   semestre: string;
   calculado_em: string;
   versao: VersaoPesos;
+  /**
+   * A versão de pesos é mais nova que o cálculo: o protótipo refez o semestre com ela (2025.2 e 2026.1, desde que a
+   * original, a v5, saiu em 03/12/2026). Na versão real, o semestre fica como foi publicado.
+   */
+  refeitoNoPrototipo: boolean;
   resultado: ResultadoEquipe;
 }
 
@@ -181,7 +186,13 @@ export function IntegraDemoProvider({ children, dados }: IntegraDemoProviderProp
     () =>
       estado.dados.historico.map((h) => {
         const versao = versaoPorId(estado.dados.versoes_pesos, h.versao_pesos);
-        return { semestre: h.semestre, calculado_em: h.calculado_em, versao, resultado: calcularEquipe(h.base, versao.pesos) };
+        return {
+          semestre: h.semestre,
+          calculado_em: h.calculado_em,
+          versao,
+          refeitoNoPrototipo: versao.criada_em.slice(0, 10) > h.calculado_em,
+          resultado: calcularEquipe(h.base, versao.pesos),
+        };
       }),
     [estado.dados],
   );

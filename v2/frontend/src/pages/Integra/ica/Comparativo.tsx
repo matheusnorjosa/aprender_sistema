@@ -1,10 +1,11 @@
 /**
  * ICA — Comparativo de pesos (PDF do ICA, seção 5): o ICA de cada coordenador calculado com duas
- * versões de pesos, a mesma carteira, e o destaque de quem muda de estrato (como na nota técnica do
+ * versões de pesos, a mesma carteira, e o destaque de quem muda de carga (como na nota técnica do
  * ICA revisado).
  *
- * As versões são as da sessão: a original (v5), a revisada (nov/2026) e as criadas em "Pesos e
- * faixas". Por padrão, A é a primeira que não é a vigente e B é a vigente.
+ * As versões são as da sessão: a revisada (nov/2026) e as criadas em "Pesos e faixas" (a original, v5,
+ * saiu em 03/12/2026 junto com o componente Estados). Por padrão, A é a primeira que não é a vigente e B é a
+ * vigente; com uma versão só, a tela mostra só o aviso com o caminho para criar outra.
  * DADOS SIMULADOS: lê a carteira vigente na sessão (`useIntegraDemo`).
  */
 import { useMemo, useState, type JSX } from 'react';
@@ -30,8 +31,8 @@ function Etiqueta({ r }: { r: ComparacaoCoordenador['antes'] }): JSX.Element {
 
 function textoDoEstrato(l: ComparacaoCoordenador): string {
   return l.mudouEstrato
-    ? `Muda de estrato: ${nomeDoEstrato(l.antes.conta.estrato)} → ${nomeDoEstrato(l.depois.conta.estrato)}`
-    : 'Mesmo estrato';
+    ? `Muda de carga: ${nomeDoEstrato(l.antes.conta.estrato)} → ${nomeDoEstrato(l.depois.conta.estrato)}`
+    : 'Mesma carga';
 }
 
 const COLUNAS: ColunaResponsiva<ComparacaoCoordenador>[] = [
@@ -53,7 +54,7 @@ const COLUNAS: ColunaResponsiva<ComparacaoCoordenador>[] = [
   },
   { title: 'Variação', key: 'variacao', width: 96, responsive: VISIVEL_A_PARTIR.lg, render: (_v, l) => formatarVariacao(l.variacao) },
   {
-    title: 'Estrato',
+    title: 'Carga',
     key: 'estrato',
     responsive: VISIVEL_A_PARTIR.md,
     render: (_v, l) => (l.mudouEstrato ? <strong>{textoDoEstrato(l)}</strong> : textoDoEstrato(l)),
@@ -97,11 +98,11 @@ export default function Comparativo(): JSX.Element {
       [
         'Coordenador',
         `ICA (A: ${versaoA.nome})`,
-        'Estrato (A)',
+        'Carga (A)',
         `ICA (B: ${versaoB.nome})`,
-        'Estrato (B)',
+        'Carga (B)',
         'Variação',
-        'Muda de estrato',
+        'Muda de carga',
       ],
       linhas.map((l) => [
         l.nome,
@@ -130,15 +131,42 @@ export default function Comparativo(): JSX.Element {
     </div>
   );
 
-  return (
-    <section aria-labelledby="integra-titulo-tela">
+  const cabecalho = (
+    <>
       <Title level={1} id="integra-titulo-tela" style={{ fontSize: 26, marginBottom: 8 }}>
         Comparativo de pesos
       </Title>
       <p className="mb-4">
-        O ICA de cada coordenador calculado com duas versões de pesos, com a mesma carteira. Quem muda de estrato
+        O ICA de cada coordenador calculado com duas versões de pesos, com a mesma carteira. Quem muda de carga
         aparece primeiro, em destaque.
       </p>
+    </>
+  );
+
+  // Com uma versão só não há o que comparar: as tabelas e a planilha repetiriam a versão com ela mesma.
+  if (versoesPesos.length === 1) {
+    return (
+      <section aria-labelledby="integra-titulo-tela">
+        {cabecalho}
+        <Alert
+          className="mb-4"
+          type="info"
+          showIcon
+          role="status"
+          message={
+            <>
+              Só existe uma versão de pesos, a {versaoVigente.nome}. Para comparar, crie outra versão em{' '}
+              <Link to="/integra/ica/pesos">Pesos e faixas</Link>: ela entra aqui como a versão B.
+            </>
+          }
+        />
+      </section>
+    );
+  }
+
+  return (
+    <section aria-labelledby="integra-titulo-tela">
+      {cabecalho}
 
       <div className="mb-4 flex flex-wrap gap-4 print:hidden">
         {seletor('Versão A', 'comparativo-versao-a', idA, setEscolhaA)}
@@ -155,12 +183,12 @@ export default function Comparativo(): JSX.Element {
       <div className="grid gap-6 xl:grid-cols-2">
         <section aria-labelledby="comparativo-mudam-titulo">
           <Title level={2} id="comparativo-mudam-titulo" style={{ fontSize: 20 }}>
-            Quem muda de estrato
+            Quem muda de carga
           </Title>
           <p className="mb-3">
             {mudam.length === 0
-              ? 'Nenhum coordenador muda de estrato entre as duas versões.'
-              : `${mudam.length} ${mudam.length === 1 ? 'coordenador muda' : 'coordenadores mudam'} de estrato entre as duas versões.`}
+              ? 'Nenhum coordenador muda de carga entre as duas versões.'
+              : `${mudam.length} ${mudam.length === 1 ? 'coordenador muda' : 'coordenadores mudam'} de carga entre as duas versões.`}
           </p>
           {mudam.length > 0 && <FaixasLegendaCurta />}
           <ul className="m-0 list-none space-y-4 p-0">

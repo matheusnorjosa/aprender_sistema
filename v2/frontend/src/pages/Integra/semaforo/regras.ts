@@ -26,6 +26,7 @@
  * mensal vence no 5º dia útil do mês seguinte; 94, a observação de formação é registrada na DFF e o sistema lê de lá.
  */
 import { formatarDia, formatarNumero } from '../ica/componentes/estilos';
+import { type Faixa, type Parametros, PARAMETROS_PADRAO } from './parametros';
 import type {
   AvaliacaoIndicador,
   ChaveTarefa,
@@ -70,28 +71,46 @@ export const ROTULO_COR: Record<CorIndicador, string> = {
   sem_dado: 'Sem dado',
 };
 
-/**
- * Os limites da seção 3 do PDF, para a tela mostrar a régua de cada indicador. Escritos sem buraco entre as
- * faixas, porque a cor sai do número exato (decisão 30): 3,95 fica em "3,0 a menos de 4,0".
- */
-export const LIMITES: Record<Indicador, Record<Cor, string>> = {
-  media_pesquisa: { verde: '4,0 ou mais', amarelo: '3,0 a menos de 4,0', vermelho: 'menos de 3,0' },
-  nps: { verde: 'média 9,0 ou mais', amarelo: 'média de 7,0 a menos de 9,0', vermelho: 'média menos de 7,0' },
-  cronograma: { verde: '90% ou mais', amarelo: '70% a menos de 90%', vermelho: 'menos de 70%' },
-  ocorrencias: {
-    verde: 'Nenhuma',
-    amarelo: 'Uma ocorrência leve',
-    vermelho: 'Reclamação sobre o coordenador ou os projetos, ou duas ou mais ocorrências',
-  },
-  resposta_pesquisa: {
-    verde: 'Respondeu no prazo',
-    amarelo: 'Não respondeu em um ciclo',
-    vermelho: 'Não respondeu em dois ciclos seguidos',
-  },
-};
+const EXTENSO = ['nenhuma', 'uma', 'duas', 'três', 'quatro', 'cinco'];
+const porExtenso = (n: number): string => EXTENSO[n] ?? String(n);
+/** "4,0", "3,25", "2,5". */
+const decimal = (n: number): string => n.toLocaleString('pt-BR', { minimumFractionDigits: 1 });
 
-/** Ciclos bimestrais seguidos sem alerta para voltar ao verde. */
-export const CICLOS_PARA_VOLTAR_AO_VERDE = 2;
+/**
+ * Os limites da seção 3 do PDF, para a tela mostrar a régua de cada indicador, escritos a partir dos números de
+ * `p`. Sem buraco entre as faixas, porque a cor sai do número exato (decisão 30): 3,95 fica em "3,0 a menos de 4,0".
+ */
+export function limites(p: Parametros = PARAMETROS_PADRAO): Record<Indicador, Record<Cor, string>> {
+  const { media_pesquisa: m, nps: n, cronograma: c } = p.faixas;
+  const pct = (x: number): string => `${x.toLocaleString('pt-BR')}%`;
+  const leves = p.leves_para_vermelho - 1;
+  return {
+    media_pesquisa: {
+      verde: `${decimal(m.verde)} ou mais`,
+      amarelo: `${decimal(m.amarelo)} a menos de ${decimal(m.verde)}`,
+      vermelho: `menos de ${decimal(m.amarelo)}`,
+    },
+    nps: {
+      verde: `média ${decimal(n.verde)} ou mais`,
+      amarelo: `média de ${decimal(n.amarelo)} a menos de ${decimal(n.verde)}`,
+      vermelho: `média menos de ${decimal(n.amarelo)}`,
+    },
+    cronograma: { verde: `${pct(c.verde)} ou mais`, amarelo: `${pct(c.amarelo)} a menos de ${pct(c.verde)}`, vermelho: `menos de ${pct(c.amarelo)}` },
+    ocorrencias: {
+      verde: 'Nenhuma',
+      amarelo: leves === 1 ? 'Uma ocorrência leve' : `De uma a ${porExtenso(leves)} ocorrências leves`,
+      vermelho: `Reclamação sobre o coordenador ou os projetos, ou ${porExtenso(p.leves_para_vermelho)} ou mais ocorrências`,
+    },
+    resposta_pesquisa: {
+      verde: 'Respondeu no prazo',
+      amarelo: 'Não respondeu em um ciclo',
+      vermelho: 'Não respondeu em dois ciclos seguidos',
+    },
+  };
+}
+
+/** A régua com os números padrão (a tela ainda não recebe `Parametros`; PR P2). */
+export const LIMITES = limites();
 
 /** O número com 2 casas, como a tela mostra a média, o NPS e o cronograma ("3,95"). Decisão 30. */
 export function duasCasas(valor: number): string {
@@ -111,25 +130,30 @@ export function lista(itens: readonly string[]): string {
 
 // Decisão 30: as três cores abaixo saem do número exato, sem arredondar.
 
-export function corMediaPesquisa(valor: number | null): CorIndicador {
+function corDaFaixa(valor: number | null, f: Faixa): CorIndicador {
   if (valor === null) return 'sem_dado';
-  return valor >= 4 ? 'verde' : valor >= 3 ? 'amarelo' : 'vermelho';
+  return valor >= f.verde ? 'verde' : valor >= f.amarelo ? 'amarelo' : 'vermelho';
 }
 
-export function corNps(valor: number | null): CorIndicador {
-  if (valor === null) return 'sem_dado';
-  return valor >= 9 ? 'verde' : valor >= 7 ? 'amarelo' : 'vermelho';
+export function corMediaPesquisa(valor: number | null, p: Parametros = PARAMETROS_PADRAO): CorIndicador {
+  return corDaFaixa(valor, p.faixas.media_pesquisa);
 }
 
-export function corCronograma(percentual: number | null): CorIndicador {
-  if (percentual === null) return 'sem_dado';
-  return percentual >= 90 ? 'verde' : percentual >= 70 ? 'amarelo' : 'vermelho';
+export function corNps(valor: number | null, p: Parametros = PARAMETROS_PADRAO): CorIndicador {
+  return corDaFaixa(valor, p.faixas.nps);
+}
+
+export function corCronograma(percentual: number | null, p: Parametros = PARAMETROS_PADRAO): CorIndicador {
+  return corDaFaixa(percentual, p.faixas.cronograma);
 }
 
 /** Ocorrência é contínua: nenhuma no ano é um dado (verde), nunca "sem dado". */
-export function corOcorrencias({ leves, reclamacoes }: ValoresIndicadores['ocorrencias']): Cor {
-  if (reclamacoes > 0 || leves >= 2) return 'vermelho';
-  return leves === 1 ? 'amarelo' : 'verde';
+export function corOcorrencias(
+  { leves, reclamacoes }: ValoresIndicadores['ocorrencias'],
+  p: Parametros = PARAMETROS_PADRAO,
+): Cor {
+  if (reclamacoes > 0 || leves >= p.leves_para_vermelho) return 'vermelho';
+  return leves > 0 ? 'amarelo' : 'verde';
 }
 
 export function corRespostaPesquisa({ ciclo_atual, ciclo_anterior }: ValoresIndicadores['resposta_pesquisa']): CorIndicador {
@@ -254,20 +278,20 @@ function textoResposta({ ciclo_atual, ciclo_anterior }: ValoresIndicadores['resp
 }
 
 /** Os 5 indicadores, na ordem do PDF, com a cor e o valor escrito para a tela. */
-export function avaliarIndicadores(v: ValoresIndicadores): AvaliacaoIndicador[] {
+export function avaliarIndicadores(v: ValoresIndicadores, p: Parametros = PARAMETROS_PADRAO): AvaliacaoIndicador[] {
   return [
     {
       indicador: 'media_pesquisa',
-      cor: corMediaPesquisa(v.media_pesquisa),
+      cor: corMediaPesquisa(v.media_pesquisa, p),
       texto: v.media_pesquisa === null ? 'Sem dado' : duasCasas(v.media_pesquisa),
     },
-    { indicador: 'nps', cor: corNps(v.nps), texto: v.nps === null ? 'Sem dado' : duasCasas(v.nps) },
+    { indicador: 'nps', cor: corNps(v.nps, p), texto: v.nps === null ? 'Sem dado' : duasCasas(v.nps) },
     {
       indicador: 'cronograma',
-      cor: corCronograma(v.cronograma),
+      cor: corCronograma(v.cronograma, p),
       texto: v.cronograma === null ? 'Sem dado' : `${duasCasas(v.cronograma)}%`,
     },
-    { indicador: 'ocorrencias', cor: corOcorrencias(v.ocorrencias), texto: textoOcorrencias(v.ocorrencias) },
+    { indicador: 'ocorrencias', cor: corOcorrencias(v.ocorrencias, p), texto: textoOcorrencias(v.ocorrencias) },
     {
       indicador: 'resposta_pesquisa',
       cor: corRespostaPesquisa(v.resposta_pesquisa),
@@ -297,8 +321,9 @@ export function classificar(
   valores: ValoresIndicadores,
   historico: readonly CicloPublicado[],
   { cicloFechado = true }: { cicloFechado?: boolean } = {},
+  p: Parametros = PARAMETROS_PADRAO,
 ): ResultadoCor {
-  const avaliacoes = avaliarIndicadores(valores);
+  const avaliacoes = avaliarIndicadores(valores, p);
   const com = (cor: CorIndicador) => avaliacoes.filter((a) => a.cor === cor).map((a) => a.indicador);
   const vermelhos = com('vermelho');
   const amarelos = com('amarelo');
@@ -310,12 +335,12 @@ export function classificar(
     for (let i = historico.length - 1; i >= 0 && historico[i]!.limpo; i--) ciclos_limpos++;
   }
 
-  const vermelho_imediato = vermelhos.length > 0 || amarelos.length >= 3;
+  const vermelho_imediato = vermelhos.length > 0 || amarelos.length >= p.amarelos_para_vermelho;
   const base = { avaliacoes, sem_dado: com('sem_dado'), limpo, ciclos_limpos, vermelho_imediato };
   if (vermelhos.length > 0) {
     return { ...base, cor: 'vermelho', motivo: 'indicador_vermelho', decisivos: vermelhos, em_recuperacao: false };
   }
-  if (amarelos.length >= 3) {
+  if (amarelos.length >= p.amarelos_para_vermelho) {
     return { ...base, cor: 'vermelho', motivo: 'tres_amarelos', decisivos: amarelos, em_recuperacao: false };
   }
   const anterior = historico[historico.length - 1]?.cor_publicada;
@@ -330,14 +355,14 @@ export function classificar(
     const em_recuperacao = anterior === 'amarelo' && ciclos_limpos > 0;
     return { ...base, cor: anterior, motivo: 'ciclo_em_andamento', decisivos: [], em_recuperacao };
   }
-  if (anterior !== undefined && anterior !== 'verde' && ciclos_limpos < CICLOS_PARA_VOLTAR_AO_VERDE) {
+  if (anterior !== undefined && anterior !== 'verde' && ciclos_limpos < p.ciclos_para_voltar_ao_verde) {
     return { ...base, cor: 'amarelo', motivo: 'em_recuperacao', decisivos: [], em_recuperacao: true };
   }
   return { ...base, cor: 'verde', motivo: 'sem_alerta', decisivos: [], em_recuperacao: false };
 }
 
 /** Por que a cor, em uma frase para a tela. */
-export function explicarCor(r: ResultadoCor): string {
+export function explicarCor(r: ResultadoCor, p: Parametros = PARAMETROS_PADRAO): string {
   const nomes = lista(r.decisivos.map((i) => ROTULO_INDICADOR[i]));
   switch (r.motivo) {
     case 'indicador_vermelho':
@@ -347,11 +372,11 @@ export function explicarCor(r: ResultadoCor): string {
     case 'pior_indicador':
       return `Amarelo: ${nomes} em amarelo.`;
     case 'em_recuperacao':
-      return `Amarelo, em recuperação: ${r.ciclos_limpos} de ${CICLOS_PARA_VOLTAR_AO_VERDE} ciclos sem alerta para voltar ao verde.`;
+      return `Amarelo, em recuperação: ${r.ciclos_limpos} de ${p.ciclos_para_voltar_ao_verde} ciclos sem alerta para voltar ao verde.`;
     case 'ciclo_em_andamento': {
       const fecho = 'O ciclo em andamento só conta quando fechar.';
       if (r.em_recuperacao) {
-        return `Amarelo, em recuperação: ${r.ciclos_limpos} de ${CICLOS_PARA_VOLTAR_AO_VERDE} ciclos sem alerta para voltar ao verde. ${fecho}`;
+        return `Amarelo, em recuperação: ${r.ciclos_limpos} de ${p.ciclos_para_voltar_ao_verde} ciclos sem alerta para voltar ao verde. ${fecho}`;
       }
       const motivo = r.decisivos.length > 0 ? ` (${nomes} em amarelo)` : '';
       return `${ROTULO_COR[r.cor]}: continua a cor publicada${motivo}. ${fecho}`;
@@ -415,51 +440,65 @@ export interface RespostaDaCor {
   rotina: readonly string[];
 }
 
-function tarefa(chave: ChaveTarefa, titulo: string, prazo: Prazo, prazo_texto: string): ModeloTarefa {
-  return { chave, titulo, prazo, prazo_texto };
+/** "em 2 dias úteis", "em até 10 dias úteis", "no bimestre", "no semestre". */
+function textoDoPrazo(prazo: Prazo, ate: boolean): string {
+  if (prazo.tipo === 'dias_uteis') return `em ${ate ? 'até ' : ''}${prazo.valor} ${prazo.valor === 1 ? 'dia útil' : 'dias úteis'}`;
+  return prazo.valor === 2 ? 'no bimestre' : prazo.valor === 6 ? 'no semestre' : `em ${prazo.valor} meses`;
 }
 
-export const RESPOSTA_POR_COR: Record<Cor, RespostaDaCor> = {
-  verde: {
-    quem_age: 'Gestora de referência',
-    o_que_fazer: 'Manter a reunião semestral de escuta e a pesquisa bimestral',
-    tarefas: [],
-    rotina: ['Pesquisa a cada 2 meses', 'Reunião de escuta a cada 6 meses'],
-  },
-  amarelo: {
-    quem_age: 'Gestora de referência e coordenador(es)',
-    o_que_fazer: 'Conversar com o articulador, observar uma formação e acompanhar o caso no Comitê',
-    tarefas: [
-      tarefa('contato_articulador', 'Contato com o articulador', { tipo: 'dias_uteis', valor: 10 }, 'em até 10 dias úteis'),
-      // Decisão 94: a observação é registrada na DFF, junto do PDI; o sistema lê de lá.
-      tarefa('observacao_formacao', 'Observação de uma formação (lida da DFF)', { tipo: 'meses', valor: 2 }, 'no bimestre'),
-    ],
-    rotina: ['Reunião de escuta a cada 3 meses'],
-  },
-  vermelho: {
-    quem_age: 'Gestora de referência e gestora pedagógica',
-    // Rodada 3: na ordem das tarefas, começando pelo contato com o articulador municipal (decisões 34 e 37).
-    o_que_fazer:
-      'Contato com o articulador municipal em 2 dias úteis, reunião com a Secretaria, plano de ação pactuado, devolutiva, visita técnica no semestre, reunião de escuta trimestral e acompanhamento até a saída do vermelho',
-    // Decisões 33 e 34: dias úteis; o "contato em 48 h" do PDF vira 2 dias úteis, com o articulador (decisão 37).
-    // A chave `contato_48h` é o nome interno de antes; só o texto mudou.
-    tarefas: [
-      tarefa('contato_48h', 'Contato com o articulador municipal', { tipo: 'dias_uteis', valor: 2 }, 'em 2 dias úteis'),
-      tarefa('reuniao_secretaria', 'Reunião com a Secretaria', { tipo: 'dias_uteis', valor: 5 }, 'em 5 dias úteis'),
-      tarefa('plano_acao', 'Plano de ação pactuado', { tipo: 'dias_uteis', valor: 15 }, 'em 15 dias úteis'),
-      tarefa('devolutiva', 'Devolutiva', { tipo: 'dias_uteis', valor: 30 }, 'em 30 dias úteis'),
-      tarefa('visita_tecnica', 'Visita técnica', { tipo: 'meses', valor: 6 }, 'no semestre'),
-    ],
-    rotina: ['Acompanhamento a cada 15 dias', 'Reunião de escuta a cada 3 meses'],
-  },
-};
+/** A tabela da seção 5, com os prazos e as reuniões de `p`. */
+export function respostaPorCor(p: Parametros = PARAMETROS_PADRAO): Record<Cor, RespostaDaCor> {
+  const tarefa = (chave: ChaveTarefa, titulo: string, ate = false): ModeloTarefa => {
+    const prazo = p.prazos_tarefas[chave];
+    return { chave, titulo, prazo, prazo_texto: textoDoPrazo(prazo, ate) };
+  };
+  const escuta = (cor: Cor): string => `Reunião de escuta a cada ${p.meses_entre_reunioes[cor]} meses`;
+  return {
+    verde: {
+      quem_age: 'Gestora de referência',
+      o_que_fazer: 'Manter a reunião semestral de escuta e a pesquisa bimestral',
+      tarefas: [],
+      rotina: ['Pesquisa a cada 2 meses', escuta('verde')],
+    },
+    amarelo: {
+      quem_age: 'Gestora de referência e coordenador(es)',
+      o_que_fazer: 'Conversar com o articulador, observar uma formação e acompanhar o caso no Comitê',
+      tarefas: [
+        tarefa('contato_articulador', 'Contato com o articulador', true),
+        // Decisão 94: a observação é registrada na DFF, junto do PDI; o sistema lê de lá.
+        tarefa('observacao_formacao', 'Observação de uma formação (lida da DFF)'),
+      ],
+      rotina: [escuta('amarelo')],
+    },
+    vermelho: {
+      quem_age: 'Gestora de referência e gestora pedagógica',
+      // Rodada 3: na ordem das tarefas, começando pelo contato com o articulador municipal (decisões 34 e 37).
+      o_que_fazer: `Contato com o articulador municipal ${textoDoPrazo(p.prazos_tarefas.contato_48h, false)}, reunião com a Secretaria, plano de ação pactuado, devolutiva, visita técnica no semestre, reunião de escuta trimestral e acompanhamento até a saída do vermelho`,
+      // Decisões 33 e 34: dias úteis; o "contato em 48 h" do PDF vira 2 dias úteis, com o articulador (decisão 37).
+      // A chave `contato_48h` é o nome interno de antes; só o texto mudou.
+      tarefas: [
+        tarefa('contato_48h', 'Contato com o articulador municipal'),
+        tarefa('reuniao_secretaria', 'Reunião com a Secretaria'),
+        tarefa('plano_acao', 'Plano de ação pactuado'),
+        tarefa('devolutiva', 'Devolutiva'),
+        tarefa('visita_tecnica', 'Visita técnica'),
+      ],
+      rotina: ['Acompanhamento a cada 15 dias', escuta('vermelho')],
+    },
+  };
+}
 
-/** Meses entre as reuniões de escuta (seção 5): a cada 6 no verde, a cada 3 no amarelo e no vermelho. */
-export const MESES_ENTRE_REUNIOES: Record<Cor, number> = { verde: 6, amarelo: 3, vermelho: 3 };
+/** A tabela com os números padrão (a tela ainda não recebe `Parametros`; PR P2). */
+export const RESPOSTA_POR_COR = respostaPorCor();
 
-/** Houve reunião de escuta dentro do período da cor, contado para trás a partir da data de referência. */
-export function reuniaoEmDia(datas: readonly string[], cor: Cor, dataReferencia: string): boolean {
-  const inicio = somarMeses(dataReferencia, -MESES_ENTRE_REUNIOES[cor]);
+/** Houve reunião de escuta dentro do período da cor (seção 5: `p.meses_entre_reunioes`), contado para trás. */
+export function reuniaoEmDia(
+  datas: readonly string[],
+  cor: Cor,
+  dataReferencia: string,
+  p: Parametros = PARAMETROS_PADRAO,
+): boolean {
+  const inicio = somarMeses(dataReferencia, -p.meses_entre_reunioes[cor]);
   return datas.some((d) => d > inicio && d <= dataReferencia);
 }
 
@@ -521,7 +560,13 @@ function prazoEm(prazo: Prazo, publicadaEm: string): string {
  * As tarefas da resposta à cor publicada, com prazo contado a partir da data de publicação. Os ids começam em
  * `primeiroId` (quem guarda a lista passa o próximo id livre).
  */
-export function criarTarefas(cor: Cor, municipio: number, publicadaEm: string, primeiroId = 1): TarefaResposta[] {
+export function criarTarefas(
+  cor: Cor,
+  municipio: number,
+  publicadaEm: string,
+  primeiroId = 1,
+  p: Parametros = PARAMETROS_PADRAO,
+): TarefaResposta[] {
   return RESPOSTA_POR_COR[cor].tarefas.map((t, i) => ({
     id: primeiroId + i,
     chave: t.chave,
@@ -529,7 +574,7 @@ export function criarTarefas(cor: Cor, municipio: number, publicadaEm: string, p
     municipio,
     cor,
     criada_em: publicadaEm,
-    prazo_em: prazoEm(t.prazo, publicadaEm),
+    prazo_em: prazoEm(p.prazos_tarefas[t.chave], publicadaEm),
     concluida_em: null,
     encerramento: null,
   }));
@@ -553,9 +598,6 @@ export function tarefaAberta(t: TarefaResposta): boolean {
 
 // ---------------------------------------------------------------- decisão 48: a ata da reunião de escuta
 
-/** Dias úteis para registrar a ata depois da reunião. */
-export const DIAS_UTEIS_PARA_A_ATA = 5;
-
 export type SituacaoReuniao = 'agendada' | 'ata_a_registrar' | 'ata_atrasada' | 'realizada';
 
 /** A reunião de escuta é semestral no verde e trimestral no amarelo e no vermelho (seção 5 do PDF). */
@@ -564,37 +606,45 @@ export function periodicidadeDaCor(cor: Cor): 'semestral' | 'trimestral' {
 }
 
 /** Rodada 5: uma reunião de escuta por vez; a seguinte fica a 30 dias ou mais (leitura em Para validar). */
-export const DIAS_ENTRE_REUNIOES = 30;
+export const DIAS_ENTRE_REUNIOES = PARAMETROS_PADRAO.dias_entre_reunioes;
 
-/** O último dia para registrar a ata: 5 dias úteis depois da reunião. */
-export function prazoDaAta(dataReuniao: string): string {
-  return somarDiasUteis(dataReuniao, DIAS_UTEIS_PARA_A_ATA);
+/** O último dia para registrar a ata: 5 dias úteis depois da reunião (`p.dias_uteis_ata`). */
+export function prazoDaAta(dataReuniao: string, p: Parametros = PARAMETROS_PADRAO): string {
+  return somarDiasUteis(dataReuniao, p.dias_uteis_ata);
 }
 
 /** Decisão 76: o último dia para o articulador responder, 10 dias úteis depois do envio do link. */
-export function prazoDaPesquisa(envio: string): string {
-  return somarDiasUteis(envio, 10);
+export function prazoDaPesquisa(envio: string, p: Parametros = PARAMETROS_PADRAO): string {
+  return somarDiasUteis(envio, p.dias_uteis_pesquisa);
 }
 
 /** Decisão 77: o relatório do mês (AAAA-MM) vence no 5º dia útil do mês seguinte. */
-export function prazoDoRelatorio(mes: string): string {
-  return somarDiasUteis(somarDias(somarMeses(`${mes}-01`, 1), -1), 5);
+export function prazoDoRelatorio(mes: string, p: Parametros = PARAMETROS_PADRAO): string {
+  return somarDiasUteis(somarDias(somarMeses(`${mes}-01`, 1), -1), p.dia_util_do_relatorio);
 }
 
 /**
  * A reunião é marcada antes e a ata registrada depois: com a ata, realizada; antes do dia, agendada; do dia da
  * reunião até o prazo, ata a registrar; passado o prazo sem ata, ata atrasada.
  */
-export function situacaoDaReuniao(reuniao: { data: string; ata_em: string | null }, hoje: string): SituacaoReuniao {
+export function situacaoDaReuniao(
+  reuniao: { data: string; ata_em: string | null },
+  hoje: string,
+  p: Parametros = PARAMETROS_PADRAO,
+): SituacaoReuniao {
   if (reuniao.ata_em !== null) return 'realizada';
   if (hoje < reuniao.data) return 'agendada';
-  return hoje <= prazoDaAta(reuniao.data) ? 'ata_a_registrar' : 'ata_atrasada';
+  return hoje <= prazoDaAta(reuniao.data, p) ? 'ata_a_registrar' : 'ata_atrasada';
 }
 
 /** A situação da reunião escrita para a tela, com o prazo da ata ("Ata a registrar até 04/12/2026"). */
-export function textoDaReuniao(reuniao: { data: string; ata_em: string | null }, hoje: string): string {
-  const prazo = formatarDia(prazoDaAta(reuniao.data));
-  switch (situacaoDaReuniao(reuniao, hoje)) {
+export function textoDaReuniao(
+  reuniao: { data: string; ata_em: string | null },
+  hoje: string,
+  p: Parametros = PARAMETROS_PADRAO,
+): string {
+  const prazo = formatarDia(prazoDaAta(reuniao.data, p));
+  switch (situacaoDaReuniao(reuniao, hoje, p)) {
     case 'agendada':
       return 'Agendada';
     case 'ata_a_registrar':
@@ -608,8 +658,8 @@ export function textoDaReuniao(reuniao: { data: string; ata_em: string | null },
 
 // ---------------------------------------------------------------- decisão 50: o tempo de resposta às ocorrências
 
-/** Meta de resposta à ocorrência, em horas. */
-export const META_RESPOSTA_HORAS = 48;
+/** Meta de resposta à ocorrência, em horas (o padrão; a tela ainda não recebe `Parametros`). */
+export const META_RESPOSTA_HORAS = PARAMETROS_PADRAO.meta_resposta_horas;
 
 /** Horas entre duas datas com hora e fuso (AAAA-MM-DDTHH:MM:SS-03:00). */
 export function horasEntre(inicio: string, fim: string): number {
@@ -638,9 +688,9 @@ export function textoDataHora(dataHora: string): string {
   return `${formatarDia(dataHora.slice(0, 10))} às ${dataHora.slice(11, 16)}`;
 }
 
-export function tempoDeResposta(ocorrencias: readonly Ocorrencia[]): TempoDeResposta {
+export function tempoDeResposta(ocorrencias: readonly Ocorrencia[], p: Parametros = PARAMETROS_PADRAO): TempoDeResposta {
   const horas = ocorrencias.flatMap((o) => (o.respondida_em === null ? [] : [horasEntre(o.registrada_em, o.respondida_em)]));
-  const dentro = horas.filter((h) => h <= META_RESPOSTA_HORAS).length;
+  const dentro = horas.filter((h) => h <= p.meta_resposta_horas).length;
   return {
     media_horas: media(horas),
     respondidas: horas.length,

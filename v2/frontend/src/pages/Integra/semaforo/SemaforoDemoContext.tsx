@@ -23,9 +23,12 @@ import {
   aplicarVermelhoAutomatico,
   avaliarMunicipio,
   chaveDoRelatorio,
+  destaqueNaFila,
   doSistema,
   gerarDadosSemaforo,
   mesesDoCiclo,
+  NO_COMECO,
+  ordenarFila,
   periodoDoCiclo,
   tarefasDepoisDaPublicacao,
   type DadosSemaforo,
@@ -35,6 +38,7 @@ import {
   type ReuniaoEscuta,
   type SituacaoMunicipio,
 } from './dados';
+import { nomeDoMunicipio } from './componentes/corEAlerta';
 import { PARAMETROS_PADRAO, type Parametros } from './parametros';
 import {
   coordenadoresDaPedagogica,
@@ -59,6 +63,20 @@ import type {
   TipoOcorrencia,
 } from './tipos';
 
+/**
+ * As fases do ciclo (V2 p15). O PR D liga as quatro; até lá, a demonstração está "em Comitê" e passa a "publicado"
+ * quando a SPE publica o Semáforo do ciclo.
+ */
+export type FaseCiclo = 'aberto' | 'consolidacao' | 'comite' | 'publicado';
+
+/** A cor que o Comitê confirmou para o município no ciclo atual, ainda sem publicar. */
+export interface Confirmacao {
+  cor: Cor;
+  justificativa: string | null;
+  /** A cor sugerida que o Comitê viu ao confirmar: se um parâmetro novo a muda, a confirmação cai (`parametros`). */
+  sugerida: Cor;
+}
+
 export interface EstadoSemaforoDemo {
   /** Os dados como vieram do gerador (não mudam na sessão). */
   original: DadosSemaforo;
@@ -74,6 +92,15 @@ export interface EstadoSemaforoDemo {
   observacoes: ObservacaoFormacao[];
   /** Tela 6: as reaberturas de relatório mensal, que ficam na auditoria. */
   reaberturas: Reabertura[];
+  /** As cores confirmadas no Comitê e ainda não publicadas, por município. */
+  confirmacoes: Readonly<Record<number, Confirmacao>>;
+  /**
+   * Os municípios que a SPE convocou para o Comitê extraordinário em curso (P9 e decisão 41); `null` = o Comitê em curso
+   * é o ordinário. A lista é a da convocação: um vermelho imediato que chega depois espera outra convocação.
+   */
+  convocados: readonly number[] | null;
+  /** O Comitê ordinário publicou o Semáforo do ciclo atual. */
+  publicado: boolean;
   /** As devolutivas trimestrais registradas na sessão (D8), da mais antiga à mais nova. */
   devolutivas: Devolutiva[];
   /** "Salvar rascunho" da Tela 9, por município. */
@@ -135,6 +162,11 @@ export type AcaoSemaforoDemo =
   | { tipo: 'reabertura'; reabertura: Reabertura }
   | { tipo: 'escuta'; reuniao: ReuniaoEscuta; ocorrencias: Ocorrencia[] }
   | { tipo: 'rascunho'; municipio: number; rascunho: RascunhoEscuta | null }
+  | { tipo: 'confirmacao'; municipio: number; confirmacao: Confirmacao }
+  /** A SPE convoca o Comitê extraordinário com estes municípios (P9). */
+  | { tipo: 'convocacao'; municipios: readonly number[] }
+  /** Tira as confirmações dos municípios publicados; `ciclo` = foi o Comitê ordinário (o ciclo inteiro). */
+  | { tipo: 'publicacao'; municipios: readonly number[]; ciclo: boolean }
   | { tipo: 'restaurar' };
 
 /**
@@ -150,12 +182,51 @@ function concluirReuniaoComSecretaria(dados: DadosSemaforo, r: Pick<ReuniaoEscut
   return { ...dados, tarefas };
 }
 
+/**
+ * A demonstração abre com o Comitê ordinário pela metade, como o "42 de 60" do desenho: a cor sugerida já vem
+ * confirmada, menos no topo da fila da Tela 1 (quem espera o Comitê, mudou de cor, está em recuperação ou tem tarefa
+ * vencida ou vencendo hoje; `destaqueNaFila`), nos cartões que cada coluna mostra ao abrir (os `NO_COMECO` primeiros,
+ * na ordem de `pesoNaFila`: como no desenho, nenhum deles com o selo "confirmada") e em quem já tem cor publicada neste
+ * ciclo. Assim o "Publicar Semáforo" em lote fica a poucas confirmações.
+ */
+export function estadoInicial(original: DadosSemaforo): EstadoSemaforoDemo {
+  // Com os parâmetros padrão, os do começo da demonstração.
+  const situacoes = original.municipios.map((m) => avaliarMunicipio(original, m.id, PARAMETROS_PADRAO));
+  const nome = new Map(original.municipios.map((m) => [m.id, nomeDoMunicipio(m)]));
+  const confirmacoes: Record<number, Confirmacao> = {};
+  // Quantos de cada cor já passaram na fila: os `NO_COMECO` primeiros são os que a coluna mostra ao abrir.
+  const vistos = new Map<Cor, number>();
+  for (const s of ordenarFila(original, situacoes, (id) => nome.get(id)!)) {
+    const sugerida = s.ciclos.at(-1)!.resultado.cor;
+    const posicao = vistos.get(sugerida) ?? 0;
+    vistos.set(sugerida, posicao + 1);
+    if (posicao < NO_COMECO || Object.values(destaqueNaFila(original, s)).some(Boolean) || corConfirmada(s, {}) !== null) continue;
+    confirmacoes[s.municipio] = { cor: sugerida, justificativa: null, sugerida };
+  }
+  return {
+    original,
+    dados: original,
+    anotacoes: [],
+    parametros: PARAMETROS_PADRAO,
+    alteracoes: [...ALTERACOES_DE_EXEMPLO],
+    confirmacoes,
+    convocados: null,
+    publicado: false,
+    observacoes: [],
+    reaberturas: [],
+    devolutivas: [],
+    rascunhos: {},
+  };
+}
+
 export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemaforoDemo): EstadoSemaforoDemo {
   const d = estado.dados;
-  // Depois de um dado novo, o vermelho na hora muda a cor oficial na data do dado (decisões 38 e 39).
+  // Depois de um dado novo, o vermelho na hora muda a cor oficial na data do dado (decisões 38 e 39). A cor que o Comitê
+  // já tinha confirmado para o município sai: com o dado novo, ele confirma de novo, sobre a sugerida de agora.
   const comDado = (depois: DadosSemaforo, municipio: number, data: string): EstadoSemaforoDemo => ({
     ...estado,
     dados: aplicarVermelhoAutomatico(d, depois, municipio, data, estado.parametros),
+    confirmacoes: Object.fromEntries(Object.entries(estado.confirmacoes).filter(([id]) => Number(id) !== municipio)),
   });
   switch (acao.tipo) {
     case 'resposta':
@@ -269,11 +340,20 @@ export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemafo
       // fechados não mudam.
       const { prazo_pesquisa } = periodoDoCiclo(d.ciclo_atual, acao.parametros);
       const respostas = d.respostas.map((r) => (r.ciclo === d.ciclo_atual ? { ...r, no_prazo: r.respondida_em <= prazo_pesquisa } : r));
+      const dados = { ...d, respostas };
+      // A cor confirmada sobre uma sugerida que o parâmetro novo mudou sai: o Comitê confirma de novo, sobre a de agora
+      // (como depois de um dado novo). Sem isso, a publicação levaria a cor de antes sem a justificativa que a mudança pede.
+      const confirmacoes = Object.fromEntries(
+        Object.entries(estado.confirmacoes).filter(
+          ([id, c]) => avaliarMunicipio(dados, Number(id), acao.parametros).ciclos.at(-1)!.resultado.cor === c.sugerida,
+        ),
+      );
       return {
         ...estado,
-        dados: { ...d, respostas },
+        dados,
         parametros: acao.parametros,
         alteracoes: [...acao.alteracoes, ...estado.alteracoes],
+        confirmacoes,
       };
     }
     case 'observacao': {
@@ -307,18 +387,18 @@ export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemafo
       else delete rascunhos[acao.municipio];
       return { ...estado, rascunhos };
     }
+    case 'confirmacao':
+      return { ...estado, confirmacoes: { ...estado.confirmacoes, [acao.municipio]: acao.confirmacao } };
+    case 'convocacao':
+      return { ...estado, convocados: acao.municipios };
+    case 'publicacao': {
+      const confirmacoes = { ...estado.confirmacoes };
+      for (const m of acao.municipios) delete confirmacoes[m];
+      // Publicado o extraordinário, o Comitê em curso volta a ser o ordinário.
+      return { ...estado, confirmacoes, convocados: acao.ciclo ? estado.convocados : null, publicado: estado.publicado || acao.ciclo };
+    }
     case 'restaurar':
-      return {
-        ...estado,
-        dados: estado.original,
-        anotacoes: [],
-        parametros: PARAMETROS_PADRAO,
-        alteracoes: [...ALTERACOES_DE_EXEMPLO],
-        observacoes: [],
-        reaberturas: [],
-        devolutivas: [],
-        rascunhos: {},
-      };
+      return estadoInicial(estado.original);
   }
 }
 
@@ -444,15 +524,24 @@ export interface ValorSemaforoDemo {
   rascunhosDaEscuta: Readonly<Record<number, RascunhoEscuta>>;
   /** Guarda (ou apaga, com `null`) o rascunho da Tela 9 do município. */
   salvarRascunho: (municipio: number, rascunho: RascunhoEscuta | null) => void;
-  /** A SPE marca a data do Comitê ordinário do ciclo atual (decisão 40). */
-  marcarComite: (data: string) => Resultado;
   /** A SPE convoca o Comitê extraordinário para hoje (decisão 41). */
   convocarExtraordinario: () => Resultado;
+  /** A fase do ciclo atual (ponto de ligação do PR D). */
+  fase: FaseCiclo;
+  /** As cores confirmadas e ainda não publicadas, por município. */
+  confirmacoes: Readonly<Record<number, Confirmacao>>;
   /**
-   * O Comitê confirma ou altera a cor sugerida do ciclo atual; alterar exige justificativa. Vale como do Comitê
-   * extraordinário quando a SPE o convocou para hoje; senão, do ordinário.
+   * O Comitê extraordinário convocado: os municípios do vermelho imediato que esperavam o Comitê na convocação. `null` = o
+   * Comitê em curso é o ordinário, com todos os municípios.
    */
-  decidir: (municipio: number, cor: Cor, justificativa: string | null) => Resultado;
+  convocados: readonly number[] | null;
+  /** O Comitê confirma a cor do município, sem publicar; cor diferente da sugerida exige justificativa. */
+  confirmarCor: (municipio: number, cor: Cor, justificativa: string | null) => Resultado;
+  /**
+   * Publica as cores confirmadas do Comitê em curso, só com todas confirmadas: o ciclo inteiro no ordinário, só os
+   * convocados no extraordinário (P9). As tarefas nascem aqui.
+   */
+  publicarSemaforo: () => Resultado;
   /** Conclui hoje a tarefa aberta com a evidência (V2 p14). A tarefa concluída não muda a cor (decisão S4 de 02/12). */
   concluirTarefa: (id: number, evidencia: string) => Resultado;
   /** V2 p14, regra 3: a SPE cancela hoje a tarefa aberta, com a justificativa; a tarefa fica guardada (decisão 57). */
@@ -504,6 +593,15 @@ export interface ValorSemaforoDemo {
 }
 
 const SemaforoDemoContext = createContext<ValorSemaforoDemo | undefined>(undefined);
+
+/**
+ * A cor confirmada do município no ciclo atual: a confirmação ainda sem publicar ou a decisão de um Comitê já publicada
+ * neste ciclo. O vermelho na hora não conta: ele espera o Comitê. `null` = falta confirmar.
+ */
+export function corConfirmada(s: SituacaoMunicipio, confirmacoes: Readonly<Record<number, Confirmacao>>): Cor | null {
+  const decisao = s.ciclos.at(-1)?.decisao;
+  return confirmacoes[s.municipio]?.cor ?? (decisao && decisao.origem !== 'vermelho_automatico' ? decisao.cor_publicada : null);
+}
 
 const proximoId = (lista: readonly { id: number }[]): number => lista.reduce((max, x) => Math.max(max, x.id), 0) + 1;
 
@@ -572,20 +670,7 @@ interface SemaforoDemoProviderProps {
 }
 
 export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderProps): JSX.Element {
-  const [estado, dispatch] = useReducer(reducerSemaforoDemo, dados, (d) => {
-    const original = d ?? gerarDadosSemaforo();
-    return {
-      original,
-      dados: original,
-      anotacoes: [],
-      parametros: PARAMETROS_PADRAO,
-      alteracoes: [...ALTERACOES_DE_EXEMPLO],
-      observacoes: [],
-      reaberturas: [],
-      devolutivas: [],
-      rascunhos: {},
-    };
-  });
+  const [estado, dispatch] = useReducer(reducerSemaforoDemo, dados, (d) => estadoInicial(d ?? gerarDadosSemaforo()));
   const atual = estado.dados;
   const { parametros } = estado;
   const hoje = atual.data_referencia;
@@ -924,20 +1009,6 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
     [],
   );
 
-  const marcarComite = useCallback(
-    (data: string): Resultado => {
-      if (!DATA.test(data)) return { ok: false, erros: ['Informe a data (dia, mês e ano).'] };
-      if (data < hoje) return { ok: false, erros: [`A SPE marca a data do Comitê a partir de hoje (${dataBr(hoje)}).`] };
-      const ordinario = atual.comites.find((c) => c.ciclo === atual.ciclo_atual && c.tipo === 'ordinario');
-      const comite: ReuniaoComite = ordinario
-        ? { ...ordinario, data }
-        : { id: proximoId(atual.comites), ciclo: atual.ciclo_atual, tipo: 'ordinario', data };
-      dispatch({ tipo: 'comite', comite });
-      return { ok: true };
-    },
-    [atual.comites, atual.ciclo_atual, hoje],
-  );
-
   const convocarExtraordinario = useCallback((): Resultado => {
     const jaConvocado = atual.comites.some((c) => c.ciclo === atual.ciclo_atual && c.tipo === 'extraordinario' && c.data === hoje);
     if (!jaConvocado) {
@@ -946,36 +1017,53 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
         comite: { id: proximoId(atual.comites), ciclo: atual.ciclo_atual, tipo: 'extraordinario', data: hoje },
       });
     }
+    // P9: a lista fica a da convocação (quem espera o Comitê agora).
+    const aguardando = situacoes.filter((s) => s.aguardando_comite).map((s) => s.municipio);
+    if (aguardando.length > 0) dispatch({ tipo: 'convocacao', municipios: aguardando });
     return { ok: true };
-  }, [atual.comites, atual.ciclo_atual, hoje]);
+  }, [atual.comites, atual.ciclo_atual, hoje, situacoes]);
 
-  const decidir = useCallback(
+  const { convocados } = estado;
+
+  const confirmarCor = useCallback(
     (municipio: number, cor: Cor, justificativa: string | null): Resultado => {
-      const situacao = situacoes.find((s) => s.municipio === municipio);
-      const sugerida = situacao?.ciclos.at(-1)?.resultado.cor;
-      if (!situacao || !sugerida) return { ok: false, erros: ['Escolha um município da lista.'] };
+      const sugerida = situacoes.find((s) => s.municipio === municipio)?.ciclos.at(-1)?.resultado.cor;
+      if (!sugerida) return { ok: false, erros: ['Escolha um município da lista.'] };
       const validacao = validarDecisao(sugerida, cor, justificativa);
       if (!validacao.valida) return { ok: false, erros: validacao.erros };
       const texto = justificativa?.trim() ?? '';
-      const extraordinario = atual.comites.some(
-        (c) => c.ciclo === atual.ciclo_atual && c.tipo === 'extraordinario' && c.data === hoje,
-      );
+      dispatch({ tipo: 'confirmacao', municipio, confirmacao: { cor, justificativa: texto === '' ? null : texto, sugerida } });
+      return { ok: true };
+    },
+    [situacoes],
+  );
+
+  const publicarSemaforo = useCallback((): Resultado => {
+    // O ordinário publica uma vez por ciclo; depois dele, só o extraordinário (a Tela 1 também trava o botão).
+    if (convocados === null && estado.publicado) return { ok: false, erros: ['O Semáforo deste ciclo já foi publicado.'] };
+    const doComite = situacoes.filter((s) => convocados === null || convocados.includes(s.municipio));
+    const faltam = doComite.filter((s) => corConfirmada(s, estado.confirmacoes) === null).length;
+    if (faltam > 0) return { ok: false, erros: [`Falta confirmar ${faltam === 1 ? '1 cor' : `${faltam} cores`}.`] };
+    const origem = convocados === null ? 'comite_ordinario' : 'comite_extraordinario';
+    for (const s of doComite) {
+      const confirmacao = estado.confirmacoes[s.municipio];
+      if (!confirmacao) continue;
       dispatch({
         tipo: 'decisao',
         decisao: {
-          municipio,
+          municipio: s.municipio,
           ciclo: atual.ciclo_atual,
-          cor_sugerida: sugerida,
-          cor_publicada: cor,
-          justificativa: texto === '' ? null : texto,
+          cor_sugerida: s.ciclos.at(-1)!.resultado.cor,
+          cor_publicada: confirmacao.cor,
+          justificativa: confirmacao.justificativa,
           publicada_em: hoje,
-          origem: extraordinario ? 'comite_extraordinario' : 'comite_ordinario',
+          origem,
         },
       });
-      return { ok: true };
-    },
-    [situacoes, atual.comites, atual.ciclo_atual, hoje],
-  );
+    }
+    dispatch({ tipo: 'publicacao', municipios: doComite.map((s) => s.municipio), ciclo: convocados === null });
+    return { ok: true };
+  }, [situacoes, convocados, estado.publicado, estado.confirmacoes, atual.ciclo_atual, hoje]);
 
   const concluirTarefa = useCallback(
     (id: number, evidencia: string): Resultado => {
@@ -1082,9 +1170,12 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       registrarMomentoReservado,
       rascunhosDaEscuta: estado.rascunhos,
       salvarRascunho,
-      marcarComite,
       convocarExtraordinario,
-      decidir,
+      fase: estado.publicado ? 'publicado' : 'comite',
+      confirmacoes: estado.confirmacoes,
+      convocados,
+      confirmarCor,
+      publicarSemaforo,
       concluirTarefa,
       cancelarTarefa,
       registrarDevolutiva,
@@ -1123,6 +1214,11 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       registrarAtaDaEscuta,
       registrarMomentoReservado,
       salvarRascunho,
+      estado.publicado,
+      estado.confirmacoes,
+      convocados,
+      confirmarCor,
+      publicarSemaforo,
       situacoes,
       registrarResposta,
       registrarOcorrencia,
@@ -1133,9 +1229,7 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       registrarReuniao,
       agendarReuniao,
       registrarAta,
-      marcarComite,
       convocarExtraordinario,
-      decidir,
       concluirTarefa,
       cancelarTarefa,
       registrarDevolutiva,

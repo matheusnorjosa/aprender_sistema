@@ -19,6 +19,12 @@ const R = '/integra/semaforo';
 const DADOS = gerarDadosSemaforo();
 const idDe = (h: { nome: string; uf: string }): number => DADOS.municipios.find((m) => m.nome === h.nome && m.uf === h.uf)!.id;
 const FICHA = idDe(HISTORIAS_SEMAFORO.vermelho_prazo_hoje);
+/** Sem o vermelho na hora de Chorozinho (03/12), ninguém espera o Comitê: o sino fica sem alerta. */
+const CHOROZINHO = idDe(HISTORIAS_SEMAFORO.vermelho_aguarda_comite);
+const SEM_ALERTA = {
+  ...DADOS,
+  decisoes: DADOS.decisoes.filter((d) => !(d.municipio === CHOROZINHO && d.origem === 'vermelho_automatico')),
+};
 
 function Endereco(): JSX.Element {
   const { pathname } = useLocation();
@@ -166,7 +172,8 @@ describe('Semáforo — rotas da seção 2.1', { timeout: 20000 }, () => {
 
   /** G7: as telas que já existiam ganham o cabeçalho da página do PDF; o título antigo desce para h2 (ou sai, se repetia). */
   test.each([
-    ['comite', 'Tela 1 · SPE e gestora operacional (gestoras pedagógicas participam)', 'qual cor cada município recebe neste ciclo, e por quê?', 'Comitê de Satisfação'],
+    // A Tela 1 já está no desenho (PR E): o título antigo saiu.
+    ['comite', 'Tela 1 · SPE e gestora operacional (gestoras pedagógicas participam)', 'qual cor cada município recebe neste ciclo, e por quê?', null],
     [`municipio/${FICHA}`, 'Tela 2 · Gestoras, SPE e Líder do NFP', 'o que está acontecendo com este município, desde quando e o que está sendo feito?', null],
     ['gestora', 'Tela 3 · Gestora de referência (cerca de 15 municípios)', 'o que eu preciso fazer, e em qual município, primeiro?', null],
     ['coordenador', 'Tela 7 · Coordenador pedagógico · Sugestão a validar', 'o que eu tenho a enviar e como meu trabalho está sendo percebido?', 'Meus relatórios mensais'],
@@ -275,6 +282,25 @@ describe('Semáforo — faixa da demonstração (G9 e A11)', { timeout: 20000 },
   });
 });
 
+describe('Semáforo — "Ver como" depois de abrir um endereço direto', { timeout: 20000 }, () => {
+  // O endereço aberto direto chega como "voltar" (POP): a troca do "Ver como" não pode ser desfeita antes de a
+  // navegação para a porta do novo perfil terminar. Um clique só em "Abrir" basta.
+  test.each([
+    ['ocorrencia/nova', 'spe', 'SPE', 'Painel do Comitê de Satisfação', 'Comitê'],
+    ['comite', 'coordenador', 'Coordenador', 'Painel do coordenador', 'Meus relatórios'],
+  ])('%s → "%s": o perfil escolhido fica, com o menu e o selo dele', async (rota, chave, selo, titulo, ativo) => {
+    const user = userEvent.setup();
+    abrir(`${R}/${rota}`);
+    await user.selectOptions(await screen.findByLabelText('Ver como'), chave);
+    await user.click(screen.getByRole('button', { name: 'Abrir' }));
+    await screen.findByRole('heading', { level: 1, name: titulo });
+    expect(screen.getByText(selo, { selector: '.sem-selo span' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Ver como')).toHaveValue(chave);
+    const nav = screen.getByRole('navigation', { name: 'Telas do Semáforo' });
+    expect(within(nav).getByRole('link', { name: ativo })).toHaveAttribute('aria-current', 'page');
+  });
+});
+
 describe('Semáforo — D5: quem não abre a Ficha não ganha o link para ela', { timeout: 20000 }, () => {
   // A Tela 9 (`escuta/nova`) leva o nome do município como link para a Ficha: `RegistroEscuta.test.tsx`.
   test.each([
@@ -301,7 +327,7 @@ describe('Semáforo — sino de alertas na barra (G10, D18)', { timeout: 20000 }
   test('Esc fecha a lista e devolve o foco ao sino; clicar fora e trocar de tela também fecham', async () => {
     const user = userEvent.setup();
     abrir(`${R}/comite`);
-    const sino = await screen.findByRole('button', { name: 'Alertas, 0 novos' });
+    const sino = await screen.findByRole('button', { name: 'Alertas, 1 novo' });
     await user.click(sino);
     expect(sino).toHaveAttribute('aria-expanded', 'true');
     await user.keyboard('{Escape}');
@@ -315,12 +341,12 @@ describe('Semáforo — sino de alertas na barra (G10, D18)', { timeout: 20000 }
     await user.click(sino);
     await user.click(within(screen.getByRole('navigation', { name: 'Telas do Semáforo' })).getByRole('link', { name: 'Tarefas' }));
     await screen.findByRole('heading', { level: 1, name: 'Tarefas' });
-    expect(screen.getByRole('button', { name: 'Alertas, 0 novos' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: 'Alertas, 1 novo' })).toHaveAttribute('aria-expanded', 'false');
   });
 
   test('com o número escrito no nome; sem vermelho na hora esperando o Comitê, a lista diz que não há alerta', async () => {
     const user = userEvent.setup();
-    abrir(`${R}/comite`);
+    abrir(`${R}/comite`, SEM_ALERTA);
     const sino = await screen.findByRole('button', { name: 'Alertas, 0 novos' });
     expect(sino).toHaveTextContent('0');
     expect(sino).toHaveAttribute('aria-expanded', 'false');
@@ -333,7 +359,7 @@ describe('Semáforo — sino de alertas na barra (G10, D18)', { timeout: 20000 }
     const user = userEvent.setup();
     const id = idDe(HISTORIAS_SEMAFORO.em_recuperacao);
     const comReclamacao = {
-      ...DADOS,
+      ...SEM_ALERTA,
       ocorrencias: [
         ...DADOS.ocorrencias,
         {
@@ -347,7 +373,7 @@ describe('Semáforo — sino de alertas na barra (G10, D18)', { timeout: 20000 }
         },
       ],
     };
-    const dados = aplicarVermelhoAutomatico(DADOS, comReclamacao, id, DADOS.data_referencia);
+    const dados = aplicarVermelhoAutomatico(SEM_ALERTA, comReclamacao, id, DADOS.data_referencia);
     expect(avaliarMunicipio(dados, id).aguardando_comite).toBe(true);
     abrir(`${R}/gestora`, dados);
     await user.click(await screen.findByRole('button', { name: 'Alertas, 1 novo' }));

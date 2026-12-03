@@ -283,8 +283,11 @@ describe('Tela 11 · Configurações', { timeout: 20000 }, () => {
     await screen.findByRole('heading', { level: 1, name: 'Configurações · auditoria' });
     expect(screen.getAllByText('07/12/2026')).toHaveLength(2);
     expect(screen.getByText('ciclos limpos para voltar ao verde')).toBeInTheDocument();
-    // V2 p. 19: a trilha de toda alteração, não só dos parâmetros. Logo abaixo, a última cor publicada (02/12).
-    const ultima = [...DADOS.decisoes].sort((a, b) => b.publicada_em.localeCompare(a.publicada_em))[0]!;
+    // V2 p. 19: a trilha de toda alteração, não só dos parâmetros. Logo abaixo, a última cor publicada por um Comitê (02/12;
+    // o vermelho na hora de Chorozinho, de 03/12, ainda espera o Comitê).
+    const ultima = [...DADOS.decisoes]
+      .filter((d) => d.origem !== 'vermelho_automatico')
+      .sort((a, b) => b.publicada_em.localeCompare(a.publicada_em))[0]!;
     const municipio = DADOS.municipios.find((m) => m.id === ultima.municipio)!;
     // O ciclo escrito como na Z5 ("Ciclo 6 · 2026"), não o código "2026.6".
     const oque = `cor publicada de ${nomeDoMunicipio(municipio)} (Ciclo 6 · 2026)`;
@@ -507,7 +510,8 @@ describe('Tela 11 · Configurações', { timeout: 20000 }, () => {
     // Quem registrou, como a nota da aba promete.
     expect(within(registro).getAllByRole('cell')[1]).toHaveTextContent('Coordenador');
     const datas = screen.getAllByRole('row').slice(1, 6).map((r) => r.textContent?.match(/\d{2}\/\d{2}\/\d{4}/)?.[0]);
-    expect(datas).toEqual(['07/12/2026', '02/12/2026', '30/11/2026', '28/11/2026', '14/11/2026']);
+    // O vermelho na hora de Chorozinho (03/12), a decisão do extraordinário (02/12) e o vermelho na hora de Horizonte (30/11).
+    expect(datas).toEqual(['07/12/2026', '03/12/2026', '02/12/2026', '30/11/2026', '28/11/2026']);
     // As 2 linhas ilustrativas do desenho (Z5) não passam por trilha real.
     for (const oque of ['prazo da pesquisa', 'feriado estadual incluído']) {
       expect(within(screen.getByText(oque).closest('tr')!).getAllByRole('cell')[1]).toHaveTextContent('SPE (exemplo do desenho)');

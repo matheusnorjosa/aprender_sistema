@@ -79,6 +79,18 @@ async function mostrarErrosDosParametros(page: Page): Promise<void> {
   await expect(main.getByRole('status').filter({ hasText: 'Não salvou: 6 campos precisam de correção.' })).toBeVisible();
 }
 
+/**
+ * Comitê (Tela 1) no estado mais largo: a coluna amarela inteira e um cartão dela escolhido. No celular, a decisão abre
+ * logo abaixo do cartão, dentro da coluna (especificação de fidelidade, 4.2).
+ */
+async function abrirDecisaoNoComite(page: Page): Promise<void> {
+  const main = page.locator('main#main');
+  const amarelo = main.getByRole('region', { name: /^Amarelo · \d+$/ });
+  await amarelo.getByRole('button', { name: /^\+ \d+ municípios?$/ }).click();
+  await amarelo.getByRole('button').nth(4).click();
+  await expect(main.getByRole('region', { name: /^Decisão · / })).toBeVisible();
+}
+
 /** Ficha do município: o balão da decisão do Comitê aberto no último ponto da linha do tempo (N12), pelo foco. */
 async function abrirDecisao(page: Page): Promise<void> {
   const main = page.locator('main#main');
@@ -206,7 +218,7 @@ const TELAS: readonly TelaIntegra[] = [
   { path: '/integra/para-validar', marco: 'Para validar no dia 7' },
   // Semáforo: todas as rotas da seção 2.1 da especificação de fidelidade (02/12/2026), com a moldura do desenho V3.
   { path: '/integra/semaforo', marco: 'Mapa da plataforma: quem entra, por qual porta e para quê' },
-  { path: '/integra/semaforo/comite', marco: 'Painel do Comitê de Satisfação' },
+  { path: '/integra/semaforo/comite', marco: 'Painel do Comitê de Satisfação', preparar: abrirDecisaoNoComite },
   { path: `/integra/semaforo/municipio/${MUNICIPIO_VERMELHO}`, marco: 'Ficha do município', preparar: abrirDecisao },
   // As abas da Ficha com tabela (`?aba=`, N13); a de Ocorrências é a do endereço sem aba.
   { path: `/integra/semaforo/municipio/${MUNICIPIO_VERMELHO}?aba=escutas`, marco: 'Ficha do município' },
@@ -895,6 +907,291 @@ test.describe('Semáforo: a Ficha da gestora de referência no celular, com as a
       expect(temProblema(medicao), `[rolagem] Ficha da gestora @ ${largura}px — ${resumir(medicao)}`).toBe(false);
     });
   }
+});
+
+test.describe('Semáforo · Tela 1: as 3 colunas e a decisão no arranjo do desenho (A6 e 4.2)', () => {
+  const MARCO_COMITE = { marco: 'Painel do Comitê de Satisfação' };
+
+  async function caixas(page: Page) {
+    const main = page.locator('main#main');
+    const colunas = await Promise.all(
+      ['Vermelho', 'Amarelo', 'Verde'].map(async (cor) => (await main.getByRole('region', { name: new RegExp(`^${cor} · \\d+$`) }).boundingBox())!),
+    );
+    const z6 = main.getByRole('region', { name: /^Decisão · / });
+    const decisao = (await z6.count()) > 0 ? await z6.boundingBox() : null;
+    return { colunas, decisao };
+  }
+
+  for (const largura of [1280, 1024]) {
+    test(`${largura}px: a decisão ao lado das 3 colunas, como no desenho`, async ({ page, baseURL }) => {
+      const rede = vigiarRede(page, baseURL);
+      await entrar(page, 'superusuario', largura);
+      await page.goto('/integra/semaforo/comite');
+      expect(await verificarTela(page, MARCO_COMITE, rede)).toEqual([]);
+      const { colunas, decisao } = await caixas(page);
+      expect(new Set(colunas.map((c) => Math.round(c.y))).size, 'as 3 colunas na mesma linha').toBe(1);
+      expect(decisao).not.toBeNull();
+      expect(decisao!.x, 'a decisão à direita da coluna verde').toBeGreaterThanOrEqual(colunas[2]!.x + colunas[2]!.width);
+      // A Z6 começa na altura do título da Z4, que cobre só as 3 colunas, como no desenho.
+      const main = page.locator('main#main');
+      const titulo = (await main.locator('#comite-fila').boundingBox())!;
+      // `soft`: as medidas do arranjo saem todas no relatório, e não só a primeira que falhar.
+      expect.soft(Math.abs(decisao!.y - titulo.y), 'a decisão na altura do título da Z4').toBeLessThan(15);
+      expect.soft(titulo.x + titulo.width, 'o título da Z4 só sobre as colunas').toBeLessThanOrEqual(decisao!.x);
+      // 4.2: "Filtros: em linha" a 1024 e a 1280 (o "Exportar" pode descer a 1024).
+      const filtros = await page.locator('main#main select[id^="comite-filtro-"]').evaluateAll((els) =>
+        els.map((el) => Math.round(el.getBoundingClientRect().y)),
+      );
+      expect(filtros).toHaveLength(5);
+      expect(new Set(filtros).size, 'os 5 filtros na mesma linha').toBe(1);
+      if (largura === 1280) {
+        // A 1280, o "Exportar" fica na linha dos filtros, à direita, como no desenho.
+        const cor = (await main.locator('#comite-filtro-cor').boundingBox())!;
+        const exportar = (await main.getByText(/^Exportar:/).boundingBox())!;
+        // Pelo centro: a lista tem 40 px de altura, e o texto, centrado nela, uns 20.
+        const centro = (c: { y: number; height: number }) => c.y + c.height / 2;
+        expect.soft(Math.abs(centro(exportar) - centro(cor)), 'o "Exportar" na linha dos filtros').toBeLessThan(10);
+      }
+      // Na Z6, cada indicador numa linha só: a pílula ("1 reclamação · vermelho") fica ao lado do rótulo, e não embaixo.
+      const linhas = await main
+        .getByRole('list', { name: 'Indicadores' })
+        .locator('li')
+        .evaluateAll((els) =>
+          els.map((li) => {
+            const [rotulo, valor] = [...li.children].map((c) => c.getBoundingClientRect());
+            return { nome: li.textContent ?? '', valorTopo: valor!.top, rotuloBaixo: rotulo!.bottom };
+          }),
+        );
+      expect(linhas).toHaveLength(5);
+      for (const l of linhas) expect.soft(l.valorTopo, `"${l.nome}" numa linha só`).toBeLessThan(l.rotuloBaixo);
+    });
+  }
+
+  test('1280px: o filtro escolhido mostra o nome inteiro, e não "PRIMEIRC"', async ({ page, baseURL }) => {
+    const rede = vigiarRede(page, baseURL);
+    await entrar(page, 'superusuario', 1280);
+    await page.goto('/integra/semaforo/comite');
+    expect(await verificarTela(page, MARCO_COMITE, rede)).toEqual([]);
+    const main = page.locator('main#main');
+    for (const [rotulo, nome] of [
+      ['Projeto', 'PRIMEIROS PASSOS'],
+      ['Coordenador', 'Rosimeire Cavalcante'],
+    ] as const) {
+      const lista = main.getByRole('combobox', { name: rotulo });
+      await lista.selectOption({ label: nome });
+      const { texto, util } = await lista.evaluate((el: HTMLSelectElement) => {
+        const estilo = getComputedStyle(el);
+        const regua = document.createElement('canvas').getContext('2d')!;
+        regua.font = estilo.font;
+        return {
+          texto: regua.measureText(el.selectedOptions[0]!.text).width,
+          util: el.clientWidth - parseFloat(estilo.paddingLeft) - parseFloat(estilo.paddingRight),
+        };
+      });
+      expect(util, `a lista "${rotulo}" mostra "${nome}" inteiro`).toBeGreaterThanOrEqual(texto);
+    }
+  });
+
+  test('1366x650 (notebook): a decisão fica inteira, sem rolar por dentro, com o "Confirmar cor" dentro dela', async ({ page, baseURL }) => {
+    const rede = vigiarRede(page, baseURL);
+    await entrar(page, 'superusuario', 1366);
+    await page.setViewportSize({ width: 1366, height: 650 });
+    await page.goto('/integra/semaforo/comite');
+    expect(await verificarTela(page, MARCO_COMITE, rede)).toEqual([]);
+    const z6 = page.locator('main#main').getByRole('region', { name: /^Decisão · / });
+    expect(await z6.evaluate((el) => el.scrollHeight > el.clientHeight + 1), 'a decisão não rola por dentro').toBe(false);
+    const botao = z6.getByRole('button', { name: 'Confirmar cor' });
+    await botao.scrollIntoViewIfNeeded();
+    const caixaZ6 = (await z6.boundingBox())!;
+    const caixaBotao = (await botao.boundingBox())!;
+    expect(caixaBotao.y + caixaBotao.height, 'o botão dentro da decisão').toBeLessThanOrEqual(caixaZ6.y + caixaZ6.height);
+    expect(caixaBotao.y).toBeGreaterThanOrEqual(0);
+    expect(caixaBotao.y + caixaBotao.height, 'o botão inteiro na tela').toBeLessThanOrEqual(650);
+  });
+
+  test('1280x820: a decisão presa ao rolar mostra o "Confirmar cor" inteiro, também com o erro da justificativa', async ({ page, baseURL }) => {
+    const rede = vigiarRede(page, baseURL);
+    await entrar(page, 'superusuario', 1280);
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await page.goto('/integra/semaforo/comite');
+    expect(await verificarTela(page, MARCO_COMITE, rede)).toEqual([]);
+    const main = page.locator('main#main');
+    // A coluna Verde inteira e um cartão lá embaixo: a página rola, e a decisão fica presa no topo.
+    const verde = main.getByRole('region', { name: /^Verde · \d+$/ });
+    await verde.getByRole('button', { name: /^\+ \d+ municípios?$/ }).click();
+    await verde.getByRole('button', { name: /-[A-Z]{2} / }).last().click();
+    const z6 = main.getByRole('region', { name: /^Decisão · / });
+    await z6.getByRole('radio', { name: 'Vermelho' }).check();
+    const botao = z6.getByRole('button', { name: 'Confirmar cor' });
+    await botao.click();
+    await expect(z6.getByText(/justificativa/i).first()).toBeVisible();
+    expect(await z6.evaluate((el) => getComputedStyle(el).position), 'a decisão presa ao rolar').toBe('sticky');
+    const { baixo, altura } = await botao.evaluate((el) => ({ baixo: el.getBoundingClientRect().bottom, altura: window.innerHeight }));
+    expect(baixo, 'o "Confirmar cor" inteiro na tela').toBeLessThanOrEqual(altura);
+  });
+
+  test('1280x800: o foco do "PDF" (Exportar) não fica embaixo do botão fixo "Dar feedback"', async ({ page, baseURL }) => {
+    const rede = vigiarRede(page, baseURL);
+    await entrar(page, 'superusuario', 1280);
+    await page.goto('/integra/semaforo/comite');
+    expect(await verificarTela(page, MARCO_COMITE, rede)).toEqual([]);
+    const main = page.locator('main#main');
+    await main.getByRole('combobox', { name: 'Cor' }).focus();
+    await page.keyboard.press('Tab');
+    const pdf = main.getByRole('button', { name: 'PDF' });
+    await expect(pdf).toBeFocused();
+    const coberto = await pdf.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const topo = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return !(topo === el || el.contains(topo));
+    });
+    expect(coberto, 'o centro do "PDF" à vista').toBe(false);
+  });
+
+  test('N1: o PDF do "Exportar" leva todos os municípios do recorte, sem o "+ N municípios"', async ({ page, baseURL }) => {
+    const rede = vigiarRede(page, baseURL);
+    await entrar(page, 'superusuario', 1280);
+    await page.goto('/integra/semaforo/comite');
+    expect(await verificarTela(page, MARCO_COMITE, rede)).toEqual([]);
+    const main = page.locator('main#main');
+    const fila = main.getByRole('region', { name: 'Municípios agrupados pela cor sugerida' });
+    const cartoes = fila.getByRole('button', { name: /-[A-Z]{2} / });
+    await expect(cartoes).toHaveCount(9);
+    await page.emulateMedia({ media: 'print' });
+    await expect(cartoes).toHaveCount(88);
+    await expect(fila.getByRole('button', { name: /^\+ \d+ municípios?$/ })).toHaveCount(0);
+    // A fila quebra de folha (sem isso, ela pulava para a folha seguinte e deixava uma quase em branco).
+    expect(await fila.evaluate((el) => getComputedStyle(el).breakInside)).toBe('auto');
+  });
+
+  test('768px: as 3 colunas lado a lado e a decisão embaixo delas', async ({ page, baseURL }) => {
+    const rede = vigiarRede(page, baseURL);
+    await entrar(page, 'superusuario', 768);
+    await page.goto('/integra/semaforo/comite');
+    expect(await verificarTela(page, MARCO_COMITE, rede)).toEqual([]);
+    const { colunas, decisao } = await caixas(page);
+    expect(new Set(colunas.map((c) => Math.round(c.y))).size, 'as 3 colunas na mesma linha').toBe(1);
+    expect(decisao!.y).toBeGreaterThanOrEqual(Math.max(...colunas.map((c) => c.y + c.height)));
+  });
+
+  test('1280px: escolher um cartão longe do topo não leva a página de volta ao começo; a decisão fica presa ao lado', async ({
+    page,
+    baseURL,
+  }) => {
+    const rede = vigiarRede(page, baseURL);
+    await entrar(page, 'superusuario', 1280);
+    await page.goto('/integra/semaforo/comite');
+    expect(await verificarTela(page, MARCO_COMITE, rede)).toEqual([]);
+    const main = page.locator('main#main');
+    const verde = main.getByRole('region', { name: /^Verde · \d+$/ });
+    await verde.getByRole('button', { name: /^\+ \d+ municípios$/ }).click();
+    const longe = verde.getByRole('button', { name: /-[A-Z]{2} / }).nth(40);
+    await longe.scrollIntoViewIfNeeded();
+    await longe.focus();
+    const antes = await page.evaluate(() => window.scrollY);
+    expect(antes, 'o cartão escolhido fica longe do topo').toBeGreaterThan(1000);
+    await page.keyboard.press('Enter');
+    await expect(main.getByRole('heading', { level: 3, name: /^Decisão · / })).toBeFocused();
+    expect(Math.abs((await page.evaluate(() => window.scrollY)) - antes), 'a página não pula').toBeLessThan(50);
+    const decisao = (await main.getByRole('region', { name: /^Decisão · / }).boundingBox())!;
+    expect(decisao.y, 'a decisão à vista').toBeGreaterThanOrEqual(0);
+    expect(decisao.y).toBeLessThan(800);
+  });
+
+  test('320px (zoom de 400%): a faixa do vermelho imediato e o "Convocar Comitê extraordinário" cabem', async ({ page, baseURL }) => {
+    const rede = vigiarRede(page, baseURL);
+    await entrar(page, 'superusuario', 320);
+    await page.goto('/integra/semaforo/comite');
+    expect(await verificarTela(page, MARCO_COMITE, rede)).toEqual([]);
+    const main = page.locator('main#main');
+    const faixa = (await main.locator('[data-zona="5"]').boundingBox())!;
+    const botao = (await main.getByRole('button', { name: 'Convocar Comitê extraordinário' }).boundingBox())!;
+    expect(botao.x).toBeGreaterThanOrEqual(faixa.x);
+    expect(botao.x + botao.width, 'o botão dentro da faixa').toBeLessThanOrEqual(faixa.x + faixa.width);
+    const medicao = await medirAssentada(page);
+    expect(temProblema(medicao), `[rolagem] comite @ 320px — ${resumir(medicao)}`).toBe(false);
+    const axe = await new AxeBuilder({ page }).include('main#main [data-zona="5"]').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+    expect(axe.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious').map((v) => v.id)).toEqual([]);
+    // O "5" fica ao lado do texto, como nas zonas 1 a 4, e não sozinho numa linha.
+    const bolinha = (await main.locator('[data-zona="5"] span[aria-hidden="true"]').first().boundingBox())!;
+    const texto = (await main.locator('[data-zona="5"] p').boundingBox())!;
+    expect(Math.abs(bolinha.y - texto.y), 'o "5" na linha do texto').toBeLessThan(10);
+  });
+
+  test('360px: uma coluna; a decisão abre logo abaixo do cartão escolhido e recebe o foco', async ({ page, baseURL }) => {
+    const rede = vigiarRede(page, baseURL);
+    await entrar(page, 'superusuario', 360);
+    await page.goto('/integra/semaforo/comite');
+    expect(await verificarTela(page, MARCO_COMITE, rede)).toEqual([]);
+    const main = page.locator('main#main');
+    const { colunas } = await caixas(page);
+    expect(new Set(colunas.map((c) => Math.round(c.x))).size, 'uma coluna só').toBe(1);
+    expect(colunas[1]!.y).toBeGreaterThan(colunas[0]!.y);
+    expect(colunas[2]!.y).toBeGreaterThan(colunas[1]!.y);
+    await expect(main.getByRole('region', { name: /^Decisão · / })).toHaveCount(0);
+
+    const cartao = main.getByRole('region', { name: /^Vermelho · \d+$/ }).getByRole('button').nth(1);
+    await cartao.click();
+    // Dentro da coluna (h3), o título da decisão é h4.
+    await expect(main.getByRole('heading', { level: 4, name: /^Decisão · / })).toBeFocused();
+    const doCartao = (await cartao.boundingBox())!;
+    const decisao = (await main.getByRole('region', { name: /^Decisão · / }).boundingBox())!;
+    expect(decisao.y).toBeGreaterThanOrEqual(doCartao.y + doCartao.height);
+    expect(decisao.y - (doCartao.y + doCartao.height), 'logo abaixo do cartão').toBeLessThan(24);
+  });
+});
+
+test.describe('Semáforo · Tela 1: de volta da Ficha, o lugar na fila (N4)', () => {
+  for (const largura of [1280, 360]) {
+    test(`${largura}px: "Voltar ao Comitê" e o "voltar" do navegador levam ao cartão escolhido, com o foco nele`, async ({
+      page,
+      baseURL,
+    }) => {
+      const rede = vigiarRede(page, baseURL);
+      await entrar(page, 'superusuario', largura);
+      await page.goto('/integra/semaforo/comite');
+      expect(await verificarTela(page, { marco: 'Painel do Comitê de Satisfação' }, rede)).toEqual([]);
+      const main = page.locator('main#main');
+      const verde = main.getByRole('region', { name: /^Verde · \d+$/ });
+      await verde.getByRole('button', { name: /^\+ \d+ municípios$/ }).click();
+      const longe = verde.getByRole('button', { name: /-[A-Z]{2} / }).nth(40);
+      const id = (await longe.getAttribute('id'))!;
+      await longe.click();
+      expect(await page.evaluate(() => window.scrollY), 'o cartão escolhido fica longe do topo').toBeGreaterThan(1000);
+      const cartao = main.locator(`#${id}`);
+      const fichaCompleta = main.getByRole('region', { name: /^Decisão · / }).getByRole('link', { name: 'ficha completa' });
+
+      await fichaCompleta.click();
+      await main.getByRole('link', { name: 'Voltar ao Comitê' }).click();
+      await expect(cartao).toBeFocused();
+      await expect(cartao).toBeInViewport();
+
+      await fichaCompleta.click();
+      await expect(main.getByRole('link', { name: 'Voltar ao Comitê' })).toBeVisible();
+      await page.goBack();
+      await expect(cartao).toBeFocused();
+      await expect(cartao).toBeInViewport();
+    });
+  }
+});
+
+test.describe('Semáforo · Tela 1 no alto contraste do Windows (forced-colors)', () => {
+  test('1280px: o "Publicar Semáforo" bloqueado e o cartão escolhido se distinguem sem as cores do desenho', async ({ page, baseURL }) => {
+    const rede = vigiarRede(page, baseURL);
+    await entrar(page, 'superusuario', 1280);
+    await page.emulateMedia({ forcedColors: 'active' });
+    await page.goto('/integra/semaforo/comite');
+    expect(await verificarTela(page, { marco: 'Painel do Comitê de Satisfação' }, rede)).toEqual([]);
+    const main = page.locator('main#main');
+    const cor = (sel: string, prop: 'color' | 'borderTopColor') =>
+      main.locator(sel).first().evaluate((el, p) => getComputedStyle(el)[p], prop);
+    const publicar = await cor('button[aria-disabled="true"]:has-text("Publicar Semáforo")', 'color');
+    const confirmar = await main.getByRole('button', { name: 'Confirmar cor' }).evaluate((el) => getComputedStyle(el).color);
+    expect(publicar, 'o "Publicar" bloqueado não tem a cor de um botão ativo').not.toBe(confirmar);
+    const escolhido = await cor('.sem-comite button[aria-current="true"]', 'borderTopColor');
+    const outro = await cor('.sem-comite button[id^="comite-cartao-"]:not([aria-current])', 'borderTopColor');
+    expect(escolhido, 'o cartão escolhido tem outra borda').not.toBe(outro);
+  });
 });
 
 test.describe('Integra: a faixa presa no topo não cobre o destino de um link "#seção"', () => {

@@ -21,7 +21,7 @@ export type Papel = 'spe' | 'operacional' | 'pedagogica' | 'lider' | 'coordenado
 export type Acao = 've' | 'propoe' | 'aplica' | 'registra' | 'nada';
 
 /** Perguntas do mapa ainda sem resposta do dono (as outras foram respondidas em 26/11). */
-export type IdPergunta = 'P1' | 'P11' | 'P12' | 'P13' | 'P14';
+export type IdPergunta = 'P1' | 'P12' | 'P13' | 'P14';
 
 export interface Celula {
   /** Ausente quando tudo depende da pergunta em aberto. */
@@ -104,12 +104,6 @@ export const PERGUNTAS_EM_ABERTO: readonly { id: IdPergunta; rotulo: string; per
     rotulo: 'P1',
     pergunta: 'Entre as 5 gerentes da Superintendência, quem é gestora pedagógica e quem é a Líder do NFP?',
     porque: 'A marca de cargo na Integra já foi decidida (decisão 87); falta dizer quem fica com cada marca.',
-  },
-  {
-    id: 'P11',
-    rotulo: 'P11',
-    pergunta: 'A Líder do NFP vê o Comitê?',
-    porque: 'O documento de 24/11 não a põe neste painel, e nenhuma decisão de 26/11 falou do Comitê.',
   },
   {
     id: 'P12',
@@ -455,14 +449,11 @@ const LINHAS: Record<ChaveTela, Linha> = {
     modulo: 'Semáforo',
     titulo: 'Comitê',
     quem: quem({
-      spe: {
-        faz: 'aplica',
-        nota: 'conduz, confirma ou desfaz a cor e publica; marca a data do Comitê ordinário e convoca o extraordinário',
-        decisao: 41,
-      },
+      spe: { faz: 'aplica', nota: 'confirma a cor de cada município, publica o ciclo e convoca o extraordinário', decisao: 41 },
       operacional: { faz: 'aplica', nota: 'conduz com a SPE', decisao: 19 },
-      pedagogica: { faz: 've', nota: 'participa do Comitê' },
-      lider: { aberta: 'P11', nota: 'o documento não a põe neste painel' },
+      // D4 do plano de 02/12, aprovada pelo dono: a gestora pedagógica e a Líder veem o Comitê só para ler.
+      pedagogica: { faz: 've', nota: 'participa do Comitê e só lê (D4)' },
+      lider: { faz: 've', nota: 'só lê (D4)' },
       coordenador: COORDENADOR_FORA,
       diretoria: DIRETORIA_FORA,
       superusuario: { faz: 'aplica' },

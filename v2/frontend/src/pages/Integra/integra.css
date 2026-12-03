@@ -168,6 +168,80 @@
   outline-offset: 2px;
 }
 
+/*
+ * Tela 1 (Comitê): as 3 colunas e a decisão (Z4 e Z6). Com o painel largo, lado a lado, como no desenho (A6); com o
+ * painel estreito, a decisão desce para baixo das colunas (4.2). A troca é pela largura do painel, e não da janela: o
+ * menu lateral do sistema come parte dela. Abaixo de 768 px, a tela põe uma coluna só (`Comite.tsx`).
+ */
+.sem-comite {
+  container-type: inline-size;
+}
+
+.sem-comite-grade {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+/* As 3 colunas terminam na mesma linha, como no desenho (o `stretch` da grade iguala as alturas). */
+.sem-comite-colunas {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@container (min-width: 800px) {
+  .sem-comite-grade {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 1.8fr);
+  }
+}
+
+/*
+ * A decisão fica presa ao lado enquanto a fila rola: escolher um cartão longe do topo não leva a página de volta ao
+ * começo. O `top` fica abaixo da faixa DADOS SIMULADOS, como o `scroll-padding-top`. Só na tela com altura para a
+ * decisão inteira: numa tela baixa (notebook, ou 1920 px com a escala de 150% do Windows), ela fica no fluxo, inteira,
+ * como no desenho, em vez de rolar por dentro e cortar o "Confirmar cor". No papel, também no fluxo. A maior decisão
+ * medida, com o erro da justificativa, vai até 72 + 745 = 817 px: com 760 px, metade do "Confirmar cor" ficava fora.
+ */
+@media screen and (min-height: 820px) {
+  @container (min-width: 800px) {
+    .sem-comite-grade > .sem-comite-decisao {
+      position: sticky;
+      top: 4.5rem;
+    }
+  }
+}
+
+/*
+ * Alto contraste do Windows (forced-colors): o modo troca as cores do desenho pelas do sistema, e o "Publicar Semáforo"
+ * bloqueado ficava igual a um botão ativo, e o cartão escolhido, igual aos outros. As cores do sistema (GrayText,
+ * Highlight) o modo não troca; o `!important` vence a cor que a tela põe no `style` do elemento.
+ */
+@media (forced-colors: active) {
+  .integra-semaforo .ant-btn[aria-disabled='true'] {
+    color: GrayText !important;
+    border-color: GrayText !important;
+  }
+
+  .sem-comite button[aria-current='true'],
+  .sem-comite button[aria-expanded='true'] {
+    border-color: Highlight !important;
+  }
+}
+
+/*
+ * No PDF do "Exportar" (N1), a fila e cada coluna quebram de folha: o `break-inside: avoid` das seções na impressão
+ * (`ica/impressao.css`) empurrava a fila inteira para a folha seguinte e deixava uma folha quase em branco. Cada
+ * cartão (`li`) continua inteiro numa folha.
+ */
+@media print {
+  .integra .sem-comite,
+  .integra .sem-comite-colunas > section {
+    break-inside: auto;
+  }
+}
+
 /* Na impressão, sem fundo, borda nem sombra: o papel fica como antes. */
 @media print {
   .integra-dff {
@@ -187,11 +261,11 @@
  * embaixo dela. A folga cobre a faixa com quebra de linha no celular (3 linhas, 78 px, de 320 a 400 px)
  * e é menor a partir de 768 px, onde ela tem uma linha (38 px) ou duas com o menu lateral (58 px).
  * Medidas no Chromium para o texto curto da faixa (IntegraLayout.tsx): texto mais longo pede medir de novo.
+ * Embaixo, a folga é a do botão fixo "Dar feedback" (FeedbackButton: 32 px de altura, a 12 px da borda): sem ela, o
+ * foco que chega por Tab num controle naquela faixa (o "PDF" do "Exportar", a 1280x800) fica todo embaixo do botão.
  */
 html:has(.integra) {
   scroll-padding-top: 7rem;
-  /* O botão Dar feedback é fixo no canto de baixo: sem folga, o Tab para o controle focado embaixo dele (a coluna de
-     ação das tabelas fica nesse canto). */
   scroll-padding-bottom: 4.5rem;
 }
 

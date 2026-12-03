@@ -9,7 +9,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import Comite from '../Comite';
-import { gerarDadosSemaforo, periodoDoCiclo } from '../dados';
+import { aplicarVermelhoAutomatico, gerarDadosSemaforo, periodoDoCiclo, type DadosSemaforo } from '../dados';
 import FichaMunicipio from '../FichaMunicipio';
 import IndicadoresSpe from '../IndicadoresSpe';
 import { PerfilContext, perfilPorChave } from '../navegacao';
@@ -18,7 +18,7 @@ import { PARAMETROS_PADRAO, type Parametros } from '../parametros';
 import { horasEntre, somarDiasUteis } from '../regras';
 import RegistroEscuta from '../RegistroEscuta';
 import RelatorioMensal from '../RelatorioMensal';
-import { ALTERACOES_DE_EXEMPLO, SemaforoDemoProvider, useSemaforoDemo } from '../SemaforoDemoContext';
+import { ALTERACOES_DE_EXEMPLO, corConfirmada, SemaforoDemoProvider, useSemaforoDemo } from '../SemaforoDemoContext';
 
 const wrapper = ({ children }: { children: ReactNode }) => <SemaforoDemoProvider>{children}</SemaforoDemoProvider>;
 
@@ -31,10 +31,10 @@ function ComOsNovos({ p, children }: { p: Parametros; children: ReactNode }): Re
   return parametros === p ? children : null;
 }
 
-function mostrar(p: Parametros, tela: ReactNode, rota = '/tela', caminho = '/tela'): void {
+function mostrar(p: Parametros, tela: ReactNode, rota = '/tela', caminho = '/tela', dados?: DadosSemaforo): void {
   render(
     <MemoryRouter initialEntries={[rota]}>
-      <SemaforoDemoProvider>
+      <SemaforoDemoProvider {...(dados && { dados })}>
         <ComOsNovos p={p}>
           <Routes>
             <Route path={caminho} element={tela} />
@@ -94,10 +94,16 @@ describe('parâmetros da Tela 11 na demonstração', () => {
     });
     act(() => result.current.salvarParametros(p, [{ oque: 'prazo do plano de ação', de: '15', para: '1 dias úteis' }], 'SPE'));
     const s = result.current.situacoes.find((x) => x.cor_vigente !== 'vermelho')!;
-    const sugerida = s.ciclos.at(-1)!.resultado.cor;
+    // A Tela 1: o Comitê confirma todas as cores (esta em vermelho) e publica; as tarefas nascem na publicação.
+    for (const x of result.current.situacoes) {
+      if (x.municipio !== s.municipio && corConfirmada(x, result.current.confirmacoes) !== null) continue;
+      const sugerida = x.ciclos.at(-1)!.resultado.cor;
+      const cor = x.municipio === s.municipio ? 'vermelho' : sugerida;
+      act(() => void result.current.confirmarCor(x.municipio, cor, cor === sugerida ? null : 'Teste do prazo novo'));
+    }
     let ok = false;
     act(() => {
-      ok = result.current.decidir(s.municipio, 'vermelho', sugerida === 'vermelho' ? null : 'Teste do prazo novo').ok;
+      ok = result.current.publicarSemaforo().ok;
     });
     expect(ok).toBe(true);
     const plano = result.current.dados.tarefas.filter((t) => t.municipio === s.municipio && t.chave === 'plano_acao').at(-1)!;
@@ -118,7 +124,6 @@ describe('parâmetros da Tela 11 na demonstração', () => {
     act(() => {
       result.current.registrarResposta({
         municipio: m.id,
-        projeto: m.projetos[0]!.id,
         funcao_respondente: 'Técnico(a)',
         identificacao: null,
         itens: [3, 3, 3, 3, 3, 3],
@@ -150,6 +155,25 @@ describe('parâmetros da Tela 11 na demonstração', () => {
     expect(depois.filter((r) => r.municipio === alvo!.id && r.ciclo === dados.ciclo_atual).map((r) => r.no_prazo)).not.toContain(true);
     // Os ciclos fechados ficam como foram publicados.
     expect(depois.filter((r) => r.ciclo !== dados.ciclo_atual)).toEqual(dados.respostas.filter((r) => r.ciclo !== dados.ciclo_atual));
+  });
+
+  it('a cor já confirmada cuja sugerida muda com o parâmetro novo volta a pedir confirmação; as outras seguem', () => {
+    const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
+    const confirmadas = () => result.current.situacoes.filter((s) => corConfirmada(s, result.current.confirmacoes) !== null);
+    const antes = confirmadas().length;
+    const sugerida = (id: number) => result.current.situacoes.find((s) => s.municipio === id)!.ciclos.at(-1)!.resultado.cor;
+    const de = new Map(result.current.situacoes.map((s) => [s.municipio, s.ciclos.at(-1)!.resultado.cor]));
+    // Cronograma em vermelho abaixo de 999%: quem tem cronograma no ciclo aberto passa a vermelho.
+    act(() => result.current.salvarParametros(com((x) => void (x.faixas.cronograma = { verde: 1000, amarelo: 999 })), [], 'SPE'));
+    const mudou = [...de].filter(([id, cor]) => sugerida(id) !== cor).map(([id]) => id);
+    const confirmadaQueMudou = mudou.filter((id) => result.current.confirmacoes[id] !== undefined);
+    expect(mudou.length).toBeGreaterThan(0);
+    expect(confirmadaQueMudou).toEqual([]);
+    expect(confirmadas().length).toBeLessThan(antes);
+    // Quem não mudou de sugerida segue confirmado.
+    const seguiu = Object.keys(result.current.confirmacoes).map(Number);
+    expect(seguiu.length).toBeGreaterThan(0);
+    for (const id of seguiu) expect(result.current.confirmacoes[id]!.cor).toBe(sugerida(id));
   });
 
   it('salvar não muda a cor em vigor na hora, nem com o vermelho imediato sugerido: quem decide é o Comitê', () => {
@@ -201,9 +225,24 @@ describe('os textos das telas seguem os números salvos na Tela 11', { timeout: 
     expect(await screen.findByText(/^\d+ · prazo 8 dias úteis$/)).toBeInTheDocument();
   });
 
-  it('Comitê: "dois amarelos", no masculino', async () => {
-    mostrar(p, <Comite />);
-    expect(await screen.findByText(/Um indicador em vermelho ou dois amarelos mudam a cor em vigor para/)).toBeInTheDocument();
+  it('Comitê: a faixa do vermelho imediato diz o limite salvo ("NPS abaixo de 6")', async () => {
+    // Acopiara responde com NPS 2: vermelho na hora, à espera do Comitê.
+    const m = DADOS.municipios.find((x) => x.nome === 'Acopiara' && x.uf === 'CE')!;
+    const resposta = {
+      id: Math.max(...DADOS.respostas.map((r) => r.id)) + 1,
+      municipio: m.id,
+      ciclo: DADOS.ciclo_atual,
+      respondida_em: DADOS.data_referencia,
+      no_prazo: true,
+      funcao_respondente: 'Articulador(a) municipal',
+      identificacao: null,
+      itens: [4, 4, 4, 4, 4, 4],
+      nps: 2,
+      comentario: '',
+    };
+    const dados = aplicarVermelhoAutomatico(DADOS, { ...DADOS, respostas: [...DADOS.respostas, resposta] }, m.id, DADOS.data_referencia);
+    mostrar(com((x) => void (x.faixas.nps = { verde: 9, amarelo: 6 })), <Comite />, '/tela', '/tela', dados);
+    expect(await screen.findByText(/passaram a vermelho fora do ciclo/)).toHaveTextContent('Acopiara-CE (NPS abaixo de 6)');
   });
 });
 

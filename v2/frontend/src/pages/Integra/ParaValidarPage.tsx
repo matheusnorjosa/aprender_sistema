@@ -400,12 +400,58 @@ const TEMAS: Tema[] = [
       },
       {
         titulo: 'A Líder do NFP no Comitê',
-        origem: 'O menu da Líder no desenho V3 tem "Comitê"; a pergunta P11 está em aberto',
+        origem: 'O menu da Líder no desenho V3 tem "Comitê"; a D4 do plano de 02/12 respondeu a antiga pergunta P11',
         oQueDiz:
-          'No desenho V3, o menu da Líder do NFP é Semáforo, Comitê e Municípios. Na matriz de quem vê, abaixo, a P11 ("A Líder do NFP vê o Comitê?") ainda está em aberto.',
+          'No desenho V3, o menu da Líder do NFP é Semáforo, Comitê e Municípios. A matriz do documento V2 (p. 4) dá à Líder e à gestora pedagógica o Comitê só para ler.',
         prototipo:
-          'Na demonstração, a Líder abre o Comitê pelo menu, como no desenho. O plano de 02/12 (D4) propõe que ela e a gestora pedagógica vejam o Comitê só para ler, como a matriz do documento V2 (p. 4); o modo só de leitura entra com a tela nova do Comitê.',
-        paraDecidir: 'Fechar a P11: a Líder do NFP vê o Comitê só para ler, como propõe a D4?',
+          'Na tela nova do Comitê, a Líder e a gestora pedagógica só leem: sem os rádios, a justificativa, "Confirmar cor", "Publicar Semáforo" e "Convocar Comitê extraordinário". Na matriz de quem vê, abaixo, as duas ficam com "Vê".',
+        paraDecidir: 'Nada a decidir: o dono aprovou a D4 em 02/12 (a Líder do NFP e a gestora pedagógica veem o Comitê só para ler). Conferir na prévia.',
+      },
+      {
+        titulo: 'A Tela 1 com o ciclo ainda aberto',
+        origem: 'Revisões do PR E (03/12): a data da demonstração cai antes do fim do ciclo',
+        oQueDiz:
+          'No documento V2 (p. 15), o Comitê confirma as cores do ciclo que fechou, com os dados congelados ("Em consolidação" vem antes de "Em Comitê"): com o ciclo aberto, não há "Confirmar cor". O desenho da Tela 1 tem 5 regras para a cor: vermelho imediato, vermelho por acúmulo, pior indicador, em recuperação e todos verdes.',
+        prototipo:
+          'Na demonstração, hoje é 07/12/2026 e o ciclo de novembro e dezembro vai até 31/12, mas a tela já mostra "Fase: em Comitê". Com o ciclo aberto, a cor só muda para pior, e isso aparece de três jeitos. Primeiro, uma 6ª regra, que o desenho não tem: "cor publicada mantida até o ciclo fechar", no município que já estava amarelo ou vermelho e ainda não tem indicador em alerta neste ciclo; o cartão diz o indicador que definiu a cor no ciclo que a publicou, como em "Ciclo 5: sem resposta em 2 ciclos · cor mantida até o ciclo fechar". Segundo, a cor sugerida pode vir sem nenhum alerta no ciclo: Jequié-BA sai vermelho com três indicadores sem dado e dois verdes, e Alto Santo-CE sai amarelo com os 5 verdes. Terceiro, a cor sugerida nunca melhora, e a zona 2 só mostra ▲ quando o Comitê confirma uma cor melhor que a publicada no ciclo anterior. O verde com indicador sem dado diz "Sem alerta · N sem dado" no cartão e "todos verdes com dado (N sem dado)" na regra. Julgar o ciclo fechado entra com as fases do ciclo (PR D) e o calendário dos ciclos (B2).',
+        paraDecidir:
+          'A Tela 1 julga o último ciclo fechado, ou a data da demonstração passa para depois de 31/12, com o ciclo de novembro e dezembro de fato em Comitê?',
+      },
+      {
+        titulo: 'O Comitê da demonstração começa pela metade',
+        origem: 'Revisão do PR E (03/12): com o Comitê começando do zero, o "Publicar Semáforo" em lote só acende depois de 87 confirmações',
+        oQueDiz:
+          'O desenho da Tela 1 mostra o Comitê ordinário no meio do trabalho: "42 de 60 cores confirmadas", com o "Publicar Semáforo" ainda desligado.',
+        prototipo:
+          'A demonstração abre em "80 de 88 cores confirmadas": a cor sugerida já vem confirmada, menos nos cartões que aparecem ao abrir (os 3 primeiros de cada cor, sem o selo "confirmada", como no desenho), no topo da fila (quem espera o Comitê, quem mudou de cor, quem está em recuperação e quem tem tarefa vencida ou vencendo hoje) e em quem já tem a cor publicada no ciclo. Faltam 8: Chorozinho-CE, Mucambo-CE, Maringá-PR, Sobral-CE, Alto Santo-CE, Balsa Nova-PR, Barra Velha-SC e Barreira-CE. Confirmados os oito, o "Publicar Semáforo" acende e publica o ciclo inteiro. Os cartões confirmados atrás do "+ N municípios" mostram o selo "confirmada", e a decisão deles diz "Já confirmada neste Comitê".',
+        paraDecidir: 'Fica assim, para mostrar a publicação no dia 7, ou o Comitê começa do zero ("1 de 88", só com a cor que o extraordinário de 02/12 já publicou para Horizonte-CE)?',
+      },
+      {
+        titulo: 'O nome da cor na pílula da decisão',
+        origem: 'Revisão de acessibilidade do PR E (03/12): no desenho, a cor de cada indicador aparece só pela cor da pílula (WCAG 1.4.1, nível A)',
+        oQueDiz:
+          'Na decisão do Comitê (Tela 1, zona 6), cada indicador traz o valor numa pílula da cor, como "4,33" ou "1 reclamação", sem o nome da cor. Quem não distingue o vermelho do verde não sabe a cor de cada indicador.',
+        prototipo:
+          'A pílula traz o valor e o nome da cor: "100,00% · verde", "1 reclamação · vermelho", "respondeu · verde". É a mesma saída da A1 da especificação de fidelidade, que escreve o nome ao lado do "●". É a única mudança no desenho da zona 6.',
+        paraDecidir: 'Fica o nome da cor escrito na pílula, ou uma forma para cada cor (● ◆ ■)? As formas mudam o desenho e pedem o seu OK, como diz a A1.',
+      },
+      {
+        titulo: 'A decisão embaixo das colunas no tablet',
+        origem: 'Revisão de acessibilidade do PR E (03/12): a especificação de fidelidade (4.2) põe a zona 6 abaixo das 3 colunas a 768 px',
+        oQueDiz: 'A 768 px, a especificação pede as 3 colunas lado a lado e a decisão (zona 6) abaixo delas.',
+        prototipo:
+          'Até uns 865 px de largura (o iPad em pé, por exemplo), a decisão fica no fim das colunas. Com a coluna verde aberta, escolher um cartão leva a página uns 4.000 px para baixo, até a decisão, e "Confirmar cor" devolve o foco ao cartão. Acima dessa largura, a decisão fica presa ao lado e a página não pula.',
+        paraDecidir: 'Fica assim, ou, até essa largura, a decisão abre logo abaixo do cartão, como no celular (uma coluna só a 768 px)?',
+      },
+      {
+        titulo: 'Onde a SPE marca a data do Comitê ordinário',
+        origem: 'Revisão do PR E (03/12): o desenho da Tela 1 não tem esse campo',
+        oQueDiz:
+          'A decisão 40 diz que o Comitê ordinário se reúne em data marcada pela SPE a cada ciclo. O desenho da Tela 1 mostra só o selo "Comitê ordinário", sem a data e sem lugar para marcá-la.',
+        prototipo:
+          'A tela nova do Comitê segue o desenho: o selo diz "Comitê ordinário", sem a data, e saiu o bloco "Datas do Comitê", em que a SPE marcava a data. Nos dados simulados, o ordinário do ciclo atual continua marcado para 08/01/2027.',
+        paraDecidir:
+          'Onde a SPE marca a data: num botão "Marcar data do Comitê" ao lado do selo, na Tela 1, ou no calendário dos ciclos, na Administração (Tela 11)?',
       },
       {
         titulo: 'Tela 4 · Indicadores para a SPE',
@@ -702,7 +748,7 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'O Comitê ordinário se reúne depois que a pesquisa do ciclo fecha. No vermelho imediato, o sistema muda a cor na hora, avisa a gestora de referência e a SPE e permite convocar o Comitê em caráter extraordinário.',
         prototipo:
-          'O Comitê ordinário se reúne na data marcada pela SPE a cada ciclo: na tela do Comitê, a SPE marca a data do próximo. Nos dados simulados, cada ciclo fechado foi publicado numa sexta-feira depois do fim do ciclo (o de setembro e outubro, em 06/11/2026), e o ordinário do ciclo atual está marcado para 08/01/2027. O extraordinário é convocado a critério da SPE, por um botão na tela do Comitê: o vermelho na hora de Horizonte-CE foi confirmado em reunião extraordinária em 02/12/2026.',
+          'O Comitê ordinário se reúne na data marcada pela SPE a cada ciclo (onde ela marca, na tela nova do Comitê, está em "Semáforo: o desenho V3"). Nos dados simulados, cada ciclo fechado foi publicado numa sexta-feira depois do fim do ciclo (o de setembro e outubro, em 06/11/2026), e o ordinário do ciclo atual está marcado para 08/01/2027. O extraordinário é convocado a critério da SPE, por um botão na tela do Comitê: o vermelho na hora de Horizonte-CE foi confirmado em reunião extraordinária em 02/12/2026.',
         paraDecidir: 'Em que dia o Comitê publica? Todo vermelho imediato chama reunião extraordinária?',
         decidido: {
           numero: 40,
@@ -878,7 +924,7 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'Quando o Comitê confirma o vermelho na hora, as tarefas seguem. Quando a mesma cor é confirmada de novo, todas as tarefas da cor reabrem.',
         prototipo:
-          'No mesmo ciclo, confirmar a cor que já vale não mexe nas tarefas (é a confirmação). No ciclo seguinte, a mesma cor publicada de novo reabre todas as tarefas da cor, e as abertas de antes ficam "substituídas". Quando a cor muda de amarelo para vermelho, as tarefas abertas do amarelo continuam abertas, mesmo quando o Comitê muda o amarelo no mesmo ciclo (para vermelho ou para verde): só as do vermelho que o Comitê desfaz ficam canceladas (decisão 42).',
+          'No mesmo ciclo, confirmar a cor que já vale não mexe nas tarefas (é a confirmação). No ciclo seguinte, a mesma cor publicada de novo reabre todas as tarefas da cor, e as abertas de antes ficam "substituídas". Quando a cor muda de amarelo para vermelho, as tarefas abertas do amarelo continuam abertas, mesmo quando o Comitê muda o amarelo no mesmo ciclo (para vermelho ou para verde): só as do vermelho que o Comitê desfaz ficam canceladas (decisão 42). O plano de 02/12 tira esse cancelamento automático: as abertas continuam até serem concluídas ou até a SPE cancelar com justificativa (PR F).',
         paraDecidir:
           'Confirmar as três leituras, em especial as tarefas do amarelo quando o município vai para o vermelho, e quando o Comitê muda o amarelo no mesmo ciclo.',
       },

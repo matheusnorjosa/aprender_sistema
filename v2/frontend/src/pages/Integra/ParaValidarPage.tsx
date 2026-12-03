@@ -359,6 +359,16 @@ const TEMAS: Tema[] = [
         paraDecidir: 'Fechar a P11: a Líder do NFP vê o Comitê só para ler, como propõe a D4?',
       },
       {
+        titulo: 'Tela 4 · Indicadores para a SPE',
+        origem: 'Desenho V3 (p. 5) e V2 10.5 (p. 17 e 18); decisões D9 e D10 do plano de 02/12',
+        oQueDiz:
+          'O V3 desenha 3 zonas: as 4 metas, a satisfação média com o agrupamento e as cores da rede por ciclo, cada gráfico com "Ver tabela", os filtros e "Exportar: PDF · planilha". O V2 cita mais dois indicadores que o V3 não desenha: a convergência entre pesquisa e ocorrências e a distribuição do ICA.',
+        prototipo:
+          'A tela segue o desenho, com o segundo seletor "Média | NPS" (D9) e a convergência e o ICA como zonas 4 e 5, no mesmo padrão (D10). Os vermelhos com plano de ação ganham o "ver os N", com o link de cada nome para a Ficha (V2: "número com a lista"). A média e o NPS aparecem com duas casas, como manda o V2 e a decisão 30; o desenho mostra uma. O filtro "Período" abre no último ciclo fechado (na demonstração, o já publicado), como o desenho; o ciclo aberto aparece como "(aberto)", e nele a cor é a sugerida, como no Comitê, com a marca "a publicar". Como a pesquisa é do município (S10), cada grupo junta as respostas no prazo dos municípios em que ele está, e o filtro Projeto recorta os municípios. Com filtros que não deixam nenhum município, a tela diz isso no lugar das zonas. Com 5 ou 6 ciclos no ano, as contagens da zona 3 ficam uma embaixo da outra, e não em linha ("42 · 14 · 4") como no desenho, que tem 4 ciclos; com os 4 ciclos por ano (B2), voltam a ficar em linha. Na demonstração, a tela abre quase toda verde: a satisfação por coordenador, por gestora e por projeto sai toda verde, porque cada grupo junta vários municípios, e só por município aparecem o âmbar e o vermelho; o desenho mostra coordenadores em âmbar e em vermelho. Com a nota de 1 a 4 (B1), a satisfação por coordenador continua toda verde (de 3,42 a 3,83 no Ciclo 5 · 2026): o âmbar e o vermelho por coordenador, como no desenho, pedem uma história nova nos dados. Na zona 1, o ciclo publicado abre com as 4 metas atingidas; o âmbar aparece no Ciclo 4 · 2026 (reuniões de escuta 98%) e no ciclo aberto (tempo médio 54 h; a taxa de resposta, em 52%, fica com o selo neutro enquanto a pesquisa está aberta). O B1 e o B2 não mudam as reuniões de escuta nem os planos do vermelho: se a tela tiver de abrir com âmbar na zona 1, como no desenho, é uma história nova nos dados. A escala é a de 1 a 4 do B1 (verde ≥ 3,25 · amarelo ≥ 2,5); a legenda e o seletor seguem os parâmetros. Na demonstração, a Líder entra pela Tela 5, como no menu do desenho.',
+        paraDecidir:
+          'Conferir na prévia. A média com duas casas (3,24 e 3,25 não se confundem) ou com uma, como o desenho? A Líder do NFP, a gestora pedagógica e a Gerente Operacional veem a Tela 4 (P12)? O V2 10.5 diz só a SPE; o V2 p. 4 diz que a Líder consulta os painéis.',
+      },
+      {
         titulo: 'Item ativo do menu',
         origem: 'O desenho reprova no contraste (WCAG AA)',
         oQueDiz: 'No desenho, o item ativo é texto branco numa pílula verde-clara: 2,95:1, abaixo do mínimo de 4,5:1.',
@@ -512,7 +522,7 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'O PDF usa a média das notas de 0 a 10, e não o NPS de costume (quem dá 9 ou 10 menos quem dá 0 a 6). As faixas são: 9 ou 10 é verde, 7 ou 8 é amarelo, 0 a 6 é vermelho.',
         prototipo:
-          'Segue a média do PDF, com o número exato: 8,5 é amarelo; 6,9 é vermelho. A ficha do município, os Indicadores da Líder e a planilha mostram a maior nota, a menor e a média.',
+          'Segue a média do PDF, com o número exato: 8,5 é amarelo; 6,9 é vermelho. A ficha do município e a planilha da Tela 4 mostram a maior nota, a menor e a média.',
         paraDecidir: 'Confirmar a média e o corte das notas quebradas.',
         decidido: { numero: 31, resposta: 'A tela mostra a maior nota, a menor e a média; a cor sai da média (8,5 é amarelo).' },
       },
@@ -681,12 +691,12 @@ const TEMAS: Tema[] = [
         decidido: { numero: 47, resposta: 'Formação adiada de comum acordo é só observação: não muda o número do cronograma.' },
       },
       {
-        titulo: 'Os indicadores da Líder do NFP que o protótipo não media',
+        titulo: 'Os indicadores de gestão que o protótipo não media',
         origem: 'Lacuna do protótipo: o PDF do Semáforo (seção 7) lista, o protótipo não calculava',
         oQueDiz:
           'Para a Líder do NFP, o PDF lista: satisfação média e NPS por município, coordenador, gestora e projeto; reuniões de escuta no período (meta 100%); taxa de resposta à pesquisa (meta 80% ou mais); tempo médio de resposta a ocorrências (meta 48 h ou menos); municípios em vermelho com plano de ação no prazo; convergência entre a pesquisa e as ocorrências; e a distribuição do ICA (meta entre 70 e 130).',
         prototipo:
-          'A tela Indicadores da Líder mostra todos: a taxa de resposta (o município respondeu quando pelo menos um articulador respondeu no prazo), as reuniões no período, a satisfação média e o NPS (por projeto, por coordenador e por gestora na tela; por município na planilha), o plano de ação no prazo, a distribuição do ICA, o tempo médio de resposta às ocorrências contra a meta de 48 h (a ocorrência guarda quando foi registrada e quando foi respondida) e a convergência entre a pesquisa e as ocorrências, com a lista dos municípios que divergem.',
+          'A Tela 4 (Indicadores para a SPE, no desenho V3) mostra todos: as 4 metas (as reuniões no período, a taxa de resposta, o tempo médio de resposta a ocorrências contra a meta de 48 h e os vermelhos com o plano de ação no prazo), a satisfação média e o NPS por coordenador, gestora, por projeto e por município, as cores da rede por ciclo, a convergência entre a pesquisa e as ocorrências, numa matriz com a tabela dos municípios que divergem, e a distribuição do ICA. A ocorrência guarda quando foi registrada e quando foi respondida.',
         paraDecidir:
           'Como medir a convergência? A ocorrência passa a guardar quando foi respondida? A pesquisa pergunta o projeto avaliado?',
         decidido: {
@@ -757,7 +767,7 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'No amarelo, agem a gestora de referência e os coordenadores. Cada projeto do município tem o seu coordenador, e há municípios com projetos de coordenadores diferentes.',
         prototipo:
-          'O aviso de piora para amarelo e o alerta de prazo das tarefas do amarelo vão para os coordenadores de todos os projetos do município: a cor e as tarefas são do município. Na tela da Líder, em "Por gerência", o município conta na gerência de cada coordenador dos seus projetos, e a planilha lista todos os coordenadores.',
+          'O aviso de piora para amarelo vai para os coordenadores de todos os projetos do município (o retorno do registro mostra a lista): a cor e as tarefas são do município. O alerta de prazo das tarefas saiu com a tela da Líder e volta com os avisos simulados (PR F2) e a tela Tarefas (PR H). Na planilha da Tela 4 (Indicadores para a SPE), a linha do município lista todos os coordenadores dos seus projetos.',
         paraDecidir: 'O aviso vai para os coordenadores de todos os projetos do município, ou só para o do projeto que piorou?',
         decidido: {
           numero: 46,
@@ -804,13 +814,13 @@ const TEMAS: Tema[] = [
         paraDecidir: 'Na versão real, a tela do Comitê só registra decisões no dia de uma reunião marcada ou convocada?',
       },
       {
-        titulo: 'Indicadores da Líder: como o protótipo fez as contas novas',
-        origem: 'Leitura do protótipo: decisões 46, 50 e 51 (projeto, tempo de resposta e pesquisa por projeto)',
+        titulo: 'Indicadores para a SPE: como o protótipo faz as contas',
+        origem: 'Leitura do protótipo: decisão 50 (tempo de resposta), decisão S10 de 02/12 (a pesquisa é do município) e o filtro "Período" da Tela 4',
         oQueDiz:
-          'A tela da Líder passa a mostrar a satisfação por projeto e o tempo médio de resposta às ocorrências, e a pesquisa é respondida por projeto.',
+          'A Tela 4 mostra a satisfação por coordenador, gestora, projeto e município e o tempo médio de resposta às ocorrências. A pesquisa é do município (S10). O desenho V3 escolhe o ciclo no filtro "Período".',
         prototipo:
-          'A pesquisa é do município: a satisfação por projeto junta, pelo nome do projeto, as respostas de todos os municípios que têm aquele projeto, e a de cada coordenador, as dos municípios em que ele tem projeto. O tempo médio de resposta usa todas as ocorrências do ano do calendário (de 1º de janeiro até hoje), inclusive as de antes da 1ª formação do ano, que não contam na cor. Na taxa de resposta à pesquisa, o município conta como "respondeu" quando pelo menos um articulador respondeu no prazo.',
-        paraDecidir: 'Confirmar as três contas, em especial a satisfação por projeto e por coordenador, que usa a pesquisa do município.',
+          'A satisfação de cada grupo conta só as respostas no prazo dos municípios em que ele está: por projeto, junta, pelo nome do projeto, as de todos os municípios que têm aquele projeto; por coordenador, as dos municípios em que ele tem projeto. O tempo médio de resposta usa as ocorrências registradas no ciclo do Período, do início do ciclo até o fim dele (no ciclo aberto, até hoje), inclusive as de antes da 1ª formação do ano, que não contam na cor. Na taxa de resposta à pesquisa, o município conta como "respondeu" quando ao menos um articulador respondeu no prazo (S10); no ciclo com a pesquisa ainda aberta, conta quem já respondeu, e o cartão diz até quando vai o prazo.',
+        paraDecidir: 'Confirmar as três contas, em especial a do coordenador: as respostas do município contam para cada coordenador que tem projeto nele.',
       },
       {
         titulo: 'Convergência: quem entra na conta e o que é "concordar"',
@@ -828,7 +838,7 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'Quando o Comitê desfaz o vermelho, as tarefas abertas do vermelho ficam "canceladas pelo Comitê" (decisão 42). O amarelo "em recuperação" recebe as tarefas do amarelo (decisão 44). Nenhuma das duas diz o que acontece com as tarefas abertas do vermelho quando o município sai do vermelho pelo ciclo, para o amarelo em recuperação ou para o verde.',
         prototipo:
-          'Ao sair do vermelho pelo ciclo, as tarefas abertas do vermelho continuam abertas até o prazo, e o alerta de prazo delas segue para quem age no vermelho. Nos dados simulados, Sobral-CE (em recuperação, amarelo desde 06/11/2026) ainda tem aberta a visita técnica do vermelho, com prazo em 15/02/2027. Ao publicar uma cor, o aviso do Comitê diz quais tarefas de outra cor continuam abertas. Nada é apagado (decisão 57).',
+          'Ao sair do vermelho pelo ciclo, as tarefas abertas do vermelho continuam abertas até o prazo, e o alerta de prazo delas segue para quem age no vermelho (regra do protótipo; a tela que mostra o alerta volta no PR F2). Nos dados simulados, Sobral-CE (em recuperação, amarelo desde 06/11/2026) ainda tem aberta a visita técnica do vermelho, com prazo em 15/02/2027. Ao publicar uma cor, o aviso do Comitê diz quais tarefas de outra cor continuam abertas. Nada é apagado (decisão 57).',
         paraDecidir:
           'Ao sair do vermelho, as tarefas abertas do vermelho fecham (guardadas com o estado, como manda a decisão 57) ou seguem até o prazo?',
       },
@@ -875,7 +885,7 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'O PDF usa "48 h" em dois lugares. O contato do vermelho virou 2 dias úteis (decisão 34). A meta do tempo de resposta às ocorrências ficou em 48 h (decisão 50).',
         prototipo:
-          'A meta da resposta conta horas corridas, com sábado e domingo; a ficha do município, os Indicadores da Líder e o formulário da ocorrência dizem "48 h corridas". Uma ocorrência registrada na sexta às 16h e respondida na segunda às 10h leva 66 h e fica "fora da meta", mesmo respondida no 1º dia útil.',
+          'A meta da resposta conta horas corridas, com sábado e domingo; a ficha do município e o formulário da ocorrência dizem "48 h corridas", e a Tela 4, "meta ≤ 48 h", como o desenho. Uma ocorrência registrada na sexta às 16h e respondida na segunda às 10h leva 66 h e fica "fora da meta", mesmo respondida no 1º dia útil.',
         paraDecidir: 'A meta de 48 h da resposta conta horas corridas, ou 2 dias úteis, como o contato do vermelho?',
       },
       {
@@ -959,7 +969,7 @@ const TEMAS: Tema[] = [
         origem: 'Leitura do protótipo: decisão 50 (medir o tempo de resposta às ocorrências; meta de 48 h)',
         oQueDiz: 'A ocorrência guarda quando foi respondida, e o tempo de resposta é medido contra a meta de 48 h.',
         prototipo:
-          'A média e o "fora da meta" usam só as ocorrências já respondidas. A ocorrência ainda sem resposta aparece à parte, como "Sem resposta", mesmo registrada há dias: ela não piora a média nem entra na lista "Fora da meta" da tela da Líder.',
+          'A média e o "fora da meta" usam só as ocorrências já respondidas. A ocorrência ainda sem resposta aparece à parte, como "Sem resposta", mesmo registrada há dias: ela não piora a média do tempo de resposta na Tela 4.',
         paraDecidir: 'A ocorrência sem resposta que já passou de 48 h do registro deve contar como fora da meta?',
       },
       {
@@ -1267,7 +1277,7 @@ const DESTINOS: Destino[] = [
   {
     resultado: 'ICA de cada coordenador',
     vaiPara:
-      'Painéis do ICA na Integra; os indicadores da Líder do NFP no Semáforo (distribuição do ICA, meta entre 70 e 130); e, pelo Aprender Sistema, os outros módulos que precisarem.',
+      'Painéis do ICA na Integra; a Tela 4 do Semáforo, Indicadores para a SPE (distribuição do ICA, meta entre 70 e 130); e, pelo Aprender Sistema, os outros módulos que precisarem.',
   },
   {
     resultado: 'Remanejamento aplicado',

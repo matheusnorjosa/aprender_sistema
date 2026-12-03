@@ -157,7 +157,7 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     for (const modulo of ['ICA', 'Semáforo', 'Deslocamento', 'DFF']) {
       expect(within(matriz).getByRole('heading', { level: 4, name: modulo })).toBeInTheDocument();
     }
-    for (const tela of ['Painel', 'Ficha do coordenador', 'Simulador', 'Pesos e faixas', 'Por gerência', 'Comparativo', 'Histórico', 'Alertas e exportação', 'Comitê', 'Ficha do município', 'Painel da gestora de referência', 'Tarefas', 'Pesquisa do articulador', 'Indicadores da Líder', 'Relatório mensal e formulários']) {
+    for (const tela of ['Painel', 'Ficha do coordenador', 'Simulador', 'Pesos e faixas', 'Por gerência', 'Comparativo', 'Histórico', 'Alertas e exportação', 'Comitê', 'Ficha do município', 'Painel da gestora de referência', 'Tarefas', 'Pesquisa do articulador', 'Indicadores para a SPE', 'Relatório mensal e formulários']) {
       const cartao = within(matriz).getByRole('heading', { level: 5, name: tela }).closest('li') as HTMLElement;
       const cargos = within(cartao).getAllByRole('term').map((dt) => dt.textContent);
       expect(cargos).toEqual(['SPE', 'Gerente Operacional', 'Gerente Pedagógica', 'Líder do NFP', 'Coordenador', 'Relacionamento e Comercial', 'Diretoria', 'Superusuário']);
@@ -195,11 +195,11 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     }
     const aberto = screen.getByRole('heading', { name: 'Em aberto — decidir no dia 7' }).parentElement as HTMLElement;
     expect(within(aberto).getByText('P1: em aberto — decidir no dia 7')).toBeInTheDocument();
-    // Perguntas que nenhuma decisão de 26/11 respondeu: a Líder no Comitê, a gestora pedagógica no Histórico e nos
-    // Indicadores da Líder, e o superusuário diante do "ninguém mais" da decisão 78.
+    // Perguntas que nenhuma decisão de 26/11 respondeu: a Líder no Comitê, a gestora pedagógica no Histórico (e quem vê
+    // a Tela 4) e o superusuário diante do "ninguém mais" da decisão 78.
     for (const [p, texto, telas] of [
       ['P11', /A Líder do NFP vê o Comitê\?/, /Nos cartões: Comitê \(Semáforo\)\./],
-      ['P12', /vê o Histórico do ICA e os Indicadores da Líder\?/, /Nos cartões: Histórico \(ICA\), Indicadores da Líder \(Semáforo\)\./],
+      ['P12', /A gestora pedagógica vê o Histórico do ICA\? E quem vê os Indicadores para a SPE \(Tela 4\)/, /Nos cartões: Histórico \(ICA\), Indicadores para a SPE \(Semáforo\)\./],
       ['P13', /superusuário .*lê o momento reservado\?/, /Nos cartões: Ficha do município \(Semáforo\)\./],
       ['P14', /Quem faz a observação de formação do amarelo/, /Nos cartões: DFF \(no link atual\) \(DFF\)\./],
     ] as const) {
@@ -303,7 +303,7 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
 
   test('o que a seção 7 do PDF pedia e o protótipo não media agora está decidido e medido (decisões 49 a 51)', async () => {
     renderizar();
-    const lider = await item(/indicadores da Líder do NFP que o protótipo não media/i);
+    const lider = await item(/indicadores de gestão que o protótipo não media/i);
     expect(lider).toHaveTextContent(/tempo médio de resposta a ocorrências/i);
     expect(lider).toHaveTextContent(/convergência entre a pesquisa e as ocorrências/i);
     expect(lider).toHaveTextContent(/por projeto/);
@@ -401,7 +401,7 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     [/^O .cronograma confirmado. da reunião de escuta entra na conta\?$/, 47],
     [/^Ata da reunião de escuta em até 5 dias úteis$/, 48],
     [/^Painel da gestora: atas a registrar$/, 48],
-    [/^Os indicadores da Líder do NFP que o protótipo não media$/, 49],
+    [/^Os indicadores de gestão que o protótipo não media$/, 49],
     [/^Vários articuladores no mesmo município$/, 51],
     [/^Aviso quando o município piora para amarelo$/, 52],
     [/^16 ou 23 municípios só por terra\?$/, 53],
@@ -457,12 +457,16 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     }
   });
 
-  test('as contas que o protótipo escolheu na tela da Líder ficam como leitura para validar, sem selo de decidido', async () => {
+  test('as contas que o protótipo escolheu na Tela 4 ficam como leitura para validar, sem selo de decidido', async () => {
     renderizar();
-    const artigo = await item(/^Indicadores da Líder: como o protótipo fez as contas novas$/);
+    const artigo = await item(/^Indicadores para a SPE: como o protótipo faz as contas$/);
     expect(artigo).toHaveTextContent(/pelo nome do projeto/);
-    expect(artigo).toHaveTextContent(/ocorrências do ano/);
-    expect(artigo).toHaveTextContent(/pelo menos um articulador respondeu no prazo/);
+    expect(artigo).toHaveTextContent(/registradas no ciclo do Período/);
+    // S10 (02/12): a pesquisa é do município; a regra velha (decisões 46 e 51, por projeto) saiu.
+    expect(artigo).toHaveTextContent(/ao menos um articulador respondeu no prazo \(S10\)/);
+    expect(artigo).toHaveTextContent(/só as respostas no prazo/);
+    expect(artigo).not.toHaveTextContent(/todos os projetos/);
+    expect(artigo).not.toHaveTextContent(/decisões 46, 50 e 51/);
     expect(within(artigo).queryByText(/^Decidido \(decisão/)).not.toBeInTheDocument();
     expect(within(artigo).getByText('Para decidir')).toBeInTheDocument();
   });
@@ -519,7 +523,14 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(aviso).toHaveTextContent(/Revista em 02\/12 \(S10 e plano, pergunta 3\): não há cor por projeto/);
     expect(aviso).not.toHaveTextContent(/e não só para o do projeto que piorou/);
     expect(aviso).toHaveTextContent(/coordenadores de todos os projetos do município/);
-    expect(aviso).toHaveTextContent(/Por gerência/);
+    // A tabela de tarefas da Líder, a única que mostrava o alerta de prazo, saiu: o texto não promete o que a tela não mostra.
+    expect(aviso).not.toHaveTextContent(/o alerta de prazo das tarefas do amarelo vão/);
+    expect(aviso).toHaveTextContent(/O alerta de prazo das tarefas saiu com a tela da Líder e volta com os avisos simulados \(PR F2\) e a tela Tarefas \(PR H\)/);
+    // A observação de formação do amarelo foi reescrita com a tela Tarefas (PR H): o alerta dela segue em aberto lá.
+    expect(await leitura(/^Quando o município sai do vermelho, as tarefas abertas do vermelho continuam\?$/)).toHaveTextContent(
+      /\(regra do protótipo; a tela que mostra o alerta volta no PR F2\)/,
+    );
+    expect(aviso).toHaveTextContent(/planilha da Tela 4 \(Indicadores para a SPE\), a linha do município lista todos os coordenadores/);
     expect(await item(/^Aviso quando o município piora para amarelo$/)).toHaveTextContent(/os coordenadores dos projetos/);
   });
 
@@ -538,11 +549,11 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(sem).toHaveTextContent(/Nenhuma que conte/);
   });
 
-  test('decisão 50: o texto do tempo médio de resposta diz o ano do calendário, como a conta (não "a mesma janela da cor")', async () => {
+  test('decisão 50: o texto do tempo médio de resposta diz o ciclo do Período, como a conta (não "a mesma janela da cor")', async () => {
     renderizar();
-    const lider = await item(/^Indicadores da Líder: como o protótipo fez as contas novas$/);
+    const lider = await item(/^Indicadores para a SPE: como o protótipo faz as contas$/);
     expect(lider).not.toHaveTextContent(/a mesma janela da cor/);
-    expect(lider).toHaveTextContent(/de 1º de janeiro até hoje/);
+    expect(lider).toHaveTextContent(/do início do ciclo até o fim dele \(no ciclo aberto, até hoje\)/);
     expect(lider).toHaveTextContent(/de antes da 1ª formação/);
   });
 
@@ -869,6 +880,27 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(lider).toHaveTextContent(/P11/);
     expect(lider).toHaveTextContent(/só para ler/);
     expect(moldura).toHaveTextContent(/cabeçalho da página do PDF/);
+    // Tela 4 refeita no desenho (PR O): D9 e D10 decididos; o que o desenho não diz fica para conferir.
+    const tela4 = within(tema).getByRole('heading', { level: 4, name: 'Tela 4 · Indicadores para a SPE' }).closest('article')!;
+    expect(tela4).toHaveTextContent(/Média \| NPS/);
+    expect(tela4).toHaveTextContent(/zonas 4 e 5/);
+    expect(tela4).toHaveTextContent(/ver os N/);
+    expect(tela4).toHaveTextContent(/duas casas/);
+    // Quem vê a Tela 4 não muda sem o OK do dono: fica a pergunta, com os dois trechos do V2.
+    expect(tela4).toHaveTextContent(/veem a Tela 4 \(P12\)\? O V2 10\.5 diz só a SPE; o V2 p\. 4 diz que a Líder consulta os painéis/);
+    expect(tela4).toHaveTextContent(/abre no último ciclo fechado \(na demonstração, o já publicado\)/);
+    expect(tela4).toHaveTextContent(/a pesquisa é do município \(S10\)/);
+    expect(tela4).not.toHaveTextContent(/a pesquisa é por projeto/);
+    // Com os 6 ciclos bimestrais, a Z3 não cabe as contagens em linha ("42 · 14 · 4"); com o B2 (4 ciclos), cabe.
+    expect(tela4).toHaveTextContent(/Com 5 ou 6 ciclos no ano, as contagens da zona 3 ficam uma embaixo da outra/);
+    // A demonstração abre quase toda verde na Z2, também com a nota de 1 a 4 (B1): o âmbar por coordenador pede história nova.
+    expect(tela4).toHaveTextContent(/a tela abre quase toda verde/);
+    expect(tela4).toHaveTextContent(/Com a nota de 1 a 4 \(B1\), a satisfação por coordenador continua toda verde/);
+    // A zona 1 abre com as 4 metas atingidas: o B1 e o B2 não mexem nas escutas nem nos planos; o texto diz onde está o âmbar.
+    expect(tela4).toHaveTextContent(/Na zona 1, o ciclo publicado abre com as 4 metas atingidas; o âmbar aparece no Ciclo 4 · 2026 \(reuniões de escuta 98%\) e no ciclo aberto \(tempo médio 54 h; a taxa de resposta, em 52%, fica com o selo neutro enquanto a pesquisa está aberta\)/);
+    // Desde o B1, a escala é a de 1 a 4 (decisão de 02/12), e a legenda segue os parâmetros.
+    expect(tela4).toHaveTextContent(/A escala é a de 1 a 4 do B1 \(verde ≥ 3,25 · amarelo ≥ 2,5\)/);
+    expect(tela4).not.toHaveTextContent(/1 a 5/);
   });
 
   test('Tela 5 (PR N): Municípios já chegou, os desvios do desenho e o escopo da gestora de referência', async () => {
@@ -909,7 +941,7 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
       [/número exato/i, /89,90%/],
       // Decisão 31: maior, menor e média; a cor sai da média.
       [/NPS: média das notas/i, /8,5 é amarelo/],
-      [/NPS: média das notas/i, /a maior nota, a menor e a média/],
+      [/NPS: média das notas/i, /A ficha do município e a planilha da Tela 4 mostram a maior nota, a menor e a média/],
       // Decisão 32: desde a 1ª formação do ano; zera em janeiro; o histórico fica.
       [/ocorrências no trimestre/i, /desde a 1ª formação do ano/],
       [/ocorrências no trimestre/i, /fica guardado/],

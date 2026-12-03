@@ -3,7 +3,7 @@
  * todas as telas, com o texto do desenho. Cores de `VISUAL_SEMAFORO` (`visual.ts`), com o contraste conferido em
  * `__tests__/IntegraLayout.test.tsx`. Os ícones ("●", "▲", "🔒") ficam fora do nome lido: o texto diz o que eles dizem.
  */
-import { useId, useState, type JSX, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type JSX, type ReactNode, type Ref } from 'react';
 import { Link } from 'react-router';
 import { Button, Grid, type ButtonProps } from 'antd';
 
@@ -160,15 +160,48 @@ export function Exportar({ aoBaixarPlanilha }: { aoBaixarPlanilha: () => void })
   );
 }
 
-/** L4b: "Ver tabela" junto de cada gráfico; abre a tabela na mesma tela. */
+/**
+ * Com `descreve` (o id do título da zona), o leitor de tela ouve de qual gráfico é a tabela; o nome fica "Ver tabela".
+ * No papel o botão não tem função e some.
+ */
+function BotaoVerTabela({
+  aberta,
+  controla,
+  descreve,
+  aoClicar,
+  ref,
+}: {
+  aberta: boolean;
+  controla: string;
+  descreve?: string;
+  aoClicar: () => void;
+  ref?: Ref<HTMLButtonElement>;
+}): JSX.Element {
+  return (
+    <button
+      ref={ref}
+      type="button"
+      className={`${CLASSE_LINK} text-sm print:hidden`}
+      aria-expanded={aberta}
+      aria-controls={controla}
+      aria-describedby={descreve}
+      onClick={aoClicar}
+    >
+      Ver tabela
+    </button>
+  );
+}
+
+/**
+ * L4b: "Ver tabela" junto de cada gráfico; abre a tabela na mesma tela. Para o gráfico fora de um `CartaoZona`; dentro
+ * dele, use a `tabela` do cartão, que põe o "Ver tabela" na linha do título.
+ */
 export function VerTabela({ children }: { children: ReactNode }): JSX.Element {
   const [aberta, setAberta] = useState(false);
   const id = useId();
   return (
     <>
-      <button type="button" className={`${CLASSE_LINK} text-sm`} aria-expanded={aberta} aria-controls={id} onClick={() => setAberta((a) => !a)}>
-        Ver tabela
-      </button>
+      <BotaoVerTabela aberta={aberta} controla={id} aoClicar={() => setAberta((a) => !a)} />
       <div id={id} hidden={!aberta}>
         {aberta && children}
       </div>
@@ -186,11 +219,11 @@ export function AbaConfidencial({ children }: { children: ReactNode }): JSX.Elem
 }
 
 /** Bolinha numerada das zonas e do "Como ler" (G8): número branco no verde (ou no vermelho, na zona de risco). */
-export function Bolinha({ numero, vermelha = false }: { numero: number; vermelha?: boolean }): JSX.Element {
+export function Bolinha({ numero, vermelha = false, className = '' }: { numero: number; vermelha?: boolean; className?: string }): JSX.Element {
   return (
     <span
       aria-hidden="true"
-      className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white"
+      className={`inline-flex size-6 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white ${className}`}
       style={{ background: vermelha ? VISUAL_SEMAFORO.bolinhaVermelha : VISUAL_SEMAFORO.principal }}
     >
       {numero}
@@ -210,24 +243,70 @@ interface CartaoZonaProps {
   destaque?: keyof typeof BORDA_DO_DESTAQUE;
   /** O fundo do cartão, quando o desenho não o pinta de branco (a Z5 da Tela 11). */
   fundo?: string;
+  /** Controle na linha do título, logo depois dele (o agrupamento do ranking da Tela 4). */
+  acao?: ReactNode;
+  /** L4b: a tabela do gráfico da zona. O "Ver tabela" fica na ponta direita da linha do título e a tabela, no fim. */
+  tabela?: ReactNode;
+  /** Classes a mais no cartão (a Z3 da Tela 4 vira coluna flex no lg, para o gráfico crescer com o cartão). */
+  className?: string;
   children: ReactNode;
 }
 
-/** G5: zona num cartão branco, borda de 1 px, cantos de 10 px e o título em h2, com a bolinha do número. */
-export function CartaoZona({ titulo, numero, destaque, fundo, children }: CartaoZonaProps): JSX.Element {
+/**
+ * G5: zona num cartão branco, borda de 1 px, cantos de 10 px e o título em h2, com a bolinha do número. Abrir a tabela
+ * leva o foco a ela: a tela rola até lá (no gráfico comprido, ela abre longe do botão) e o leitor de tela lê a legenda.
+ * O Esc dentro da tabela a fecha e devolve o foco ao "Ver tabela", sem voltar link a link pelo gráfico.
+ */
+export function CartaoZona({ titulo, numero, destaque, fundo, acao, tabela, className = '', children }: CartaoZonaProps): JSX.Element {
   const id = useId();
+  const idDaTabela = useId();
+  const [aberta, setAberta] = useState(false);
+  const tabelaRef = useRef<HTMLDivElement>(null);
+  const botaoRef = useRef<HTMLButtonElement>(null);
+  // Só o "Ver tabela" abre a tabela: abriu, o foco vai para ela, com o começo (a legenda) no alto da tela; o `focus()`
+  // sozinho centraliza a tabela comprida e deixa a legenda para trás. O jsdom dos testes não tem `scrollIntoView`.
+  useEffect(() => {
+    const tabelaAberta = tabelaRef.current;
+    if (!aberta || !tabelaAberta) return;
+    tabelaAberta.focus({ preventScroll: true });
+    tabelaAberta.scrollIntoView?.({ block: 'start' });
+  }, [aberta]);
   return (
     <section
       aria-labelledby={id}
-      className="rounded-[10px] border-solid bg-white p-4"
+      className={`rounded-[10px] border-solid bg-white p-4 ${className}`}
       style={{ borderWidth: destaque ? 2 : 1, borderColor: destaque ? BORDA_DO_DESTAQUE[destaque] : VISUAL_SEMAFORO.borda, backgroundColor: fundo }}
     >
-      {/* Pela linha de base: com o título em várias linhas (no celular), a bolinha fica na primeira. */}
-      <h2 id={id} className="m-0 mb-3 flex items-baseline gap-2 text-lg font-bold">
-        {numero !== undefined && <Bolinha numero={numero} vermelha={destaque === 'vermelho'} />}
-        {titulo}
-      </h2>
+      <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+        {/* No alto, centrada na 1ª linha (28 px): se o título quebra, a bolinha não fica entre as duas linhas. */}
+        <h2 id={id} className="m-0 flex items-start gap-2 text-lg font-bold">
+          {numero !== undefined && <Bolinha numero={numero} vermelha={destaque === 'vermelho'} className="mt-0.5" />}
+          {titulo}
+        </h2>
+        {acao}
+        {tabela !== undefined && (
+          <span className="ml-auto">
+            <BotaoVerTabela ref={botaoRef} aberta={aberta} controla={idDaTabela} descreve={id} aoClicar={() => setAberta((a) => !a)} />
+          </span>
+        )}
+      </div>
       {children}
+      {tabela !== undefined && (
+        <div
+          id={idDaTabela}
+          ref={tabelaRef}
+          tabIndex={-1}
+          hidden={!aberta}
+          onKeyDown={(e) => {
+            if (e.key !== 'Escape') return;
+            setAberta(false);
+            botaoRef.current?.focus();
+          }}
+          className="mt-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-dark"
+        >
+          {aberta && tabela}
+        </div>
+      )}
     </section>
   );
 }

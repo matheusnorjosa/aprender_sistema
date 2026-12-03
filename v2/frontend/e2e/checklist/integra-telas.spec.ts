@@ -93,6 +93,19 @@ async function abrirPesquisa(page: Page): Promise<void> {
   await expect(main.getByRole('alert')).toBeVisible();
 }
 
+/**
+ * Tela 4 (Indicadores para a SPE): o ciclo aberto (o 1º do Período, com 6 colunas na Z3 e a lista "Sem resposta"), as
+ * 4 tabelas do "Ver tabela" e a lista "ver os N" abertas, o estado mais largo.
+ */
+async function abrirTabelasDaTela4(page: Page): Promise<void> {
+  const main = page.locator('main#main');
+  await main.getByLabel('Período').selectOption({ index: 0 });
+  await main.getByRole('group', { name: 'Agrupar por' }).getByRole('button', { name: 'Município' }).click();
+  for (const botao of await main.getByRole('button', { name: 'Ver tabela' }).all()) await botao.click();
+  await main.getByRole('button', { name: /^ver (os \d+ municípios|o município) em vermelho$/ }).click();
+  await expect(main.getByRole('table', { name: /^Coordenadores por faixa do ICA/ })).toBeVisible();
+}
+
 const TELAS: readonly TelaIntegra[] = [
   { path: '/integra/ica', marco: 'Painel do ICA' },
   { path: `/integra/ica/coordenador/${COORDENADORA_MAIS_CARREGADA}`, marco: 'Ficha do coordenador' },
@@ -115,7 +128,7 @@ const TELAS: readonly TelaIntegra[] = [
   { path: `/integra/semaforo/municipio/${MUNICIPIO_VERMELHO}?aba=historico`, marco: 'Ficha do município' },
   { path: `/integra/semaforo/municipio/${MUNICIPIO_VERMELHO}/plano-acao`, marco: 'Plano de ação' },
   { path: '/integra/semaforo/gestora', marco: 'Painel da gestora de referência' },
-  { path: '/integra/semaforo/indicadores', marco: 'Indicadores para a SPE' },
+  { path: '/integra/semaforo/indicadores', marco: 'Indicadores para a SPE', preparar: abrirTabelasDaTela4 },
   { path: '/integra/semaforo/rede', marco: 'Semáforo · visão geral da rede' },
   // A Tela 5 com os 88 quadros ("ver todos", N31) e no modo Lista (N33): a tabela de 6 colunas.
   { path: '/integra/semaforo/rede?todos=1', marco: 'Semáforo · visão geral da rede' },
@@ -565,6 +578,49 @@ test.describe('Semáforo · Tela 5: foco visível no Mosaico | Lista e o nome do
     expect(topos).toHaveLength(6);
     expect(new Set(topos).size, `topos: ${topos.join(', ')}`).toBe(1);
   });
+});
+
+test.describe('Semáforo, Tela 4: "Ver tabela" leva à tabela, que abre no fim do cartão, longe do botão', () => {
+  // No agrupamento por município, a tabela abria a 4.700 px do botão a 360 px, fora da janela: parecia que nada acontecia.
+  for (const largura of [360, 1280]) {
+    test(`zona 2 por município a ${largura}px: pelo teclado, a tabela fica na janela e com o foco`, async ({ page, baseURL }) => {
+      const rede = vigiarRede(page, baseURL);
+      await entrar(page, 'superusuario', largura);
+      await page.goto('/integra/semaforo/indicadores');
+      expect(await verificarTela(page, { marco: 'Indicadores para a SPE' }, rede)).toEqual([]);
+      const zona = page.locator('main#main').getByRole('region', { name: /^Satisfação média por/ });
+      await zona.getByRole('group', { name: 'Agrupar por' }).getByRole('button', { name: 'Município' }).click();
+      await zona.getByRole('button', { name: 'Ver tabela' }).press('Enter');
+      const tabela = zona.getByRole('table', { name: /^Satisfação média por município/ });
+      await expect(tabela).toBeInViewport();
+      await expect(tabela.locator('xpath=..')).toBeFocused();
+    });
+  }
+});
+
+test.describe('Semáforo, Tela 4: com as tabelas abertas, sem rolagem a 320 px e com o espaçamento de texto (WCAG 1.4.10 e 1.4.12)', () => {
+  // A 320 px (zoom de 400%), a trilha `auto` da grade das zonas 2 e 3 crescia com a tabela aberta (324/320). Com o
+  // espaçamento de texto da 1.4.12, "Respostas" e "Ciclo 1 · 2026" passavam da coluna (388/360).
+  const ESPACAMENTO =
+    '* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important } p { margin-bottom: 2em !important }';
+  for (const [largura, espacamento] of [
+    [320, false],
+    [320, true],
+    [360, true],
+  ] as const) {
+    test(`/integra/semaforo/indicadores a ${largura}px${espacamento ? ' com o espaçamento de texto' : ''}`, async ({ page, baseURL }) => {
+      const rede = vigiarRede(page, baseURL);
+      await entrar(page, 'superusuario', largura);
+      await page.goto('/integra/semaforo/indicadores');
+      expect(await verificarTela(page, { marco: 'Indicadores para a SPE' }, rede)).toEqual([]);
+      if (espacamento) await page.addStyleTag({ content: ESPACAMENTO });
+      await abrirTabelasDaTela4(page);
+      const [rolagem, janela] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+      // Só a página: abaixo de 360 px, o "Respostas" e o "Ocorrências" inteiros ficam só para o leitor de tela (`sr-only`), e
+      // o `medirAssentada` os contaria como corte.
+      expect(rolagem, `documento ${rolagem}/${janela}`).toBeLessThanOrEqual(janela);
+    });
+  }
 });
 
 test.describe('Integra: a faixa presa no topo não cobre o destino de um link "#seção"', () => {

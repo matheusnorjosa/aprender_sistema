@@ -91,9 +91,9 @@ describe('quem vê cada tela na versão real', () => {
     // P1 fica só com "quem é quem"; a Líder no Comitê continua em aberto, com pergunta própria (P11).
     expect(QUEM_VE.comite.quem.lider.aberta).toBe('P11');
     expect(QUEM_VE.comite.aviso).toMatch(/Em aberto, para decidir no dia 7: Líder do NFP\./);
-    // Nenhuma decisão diz se a gestora pedagógica vê o Histórico e os Indicadores da Líder: é leitura do documento
-    // de 24/11, em aberto (P12), e sem selo de decisão.
-    for (const t of ['historico', 'lider'] as ChaveTela[]) {
+    // Nenhuma decisão diz se a gestora pedagógica vê o Histórico: é leitura do documento de 24/11, em aberto (P12), e
+    // sem selo de decisão. A Tela 4 também está na P12 (teste abaixo).
+    for (const t of ['historico'] as ChaveTela[]) {
       const c = QUEM_VE[t].quem.pedagogica;
       expect(c, t).toMatchObject({ aberta: 'P12' });
       expect(c.faz, t).toBeUndefined();
@@ -101,8 +101,8 @@ describe('quem vê cada tela na versão real', () => {
       expect(c.nota, t).toMatch(/documento de 24\/11/);
       expect(QUEM_VE[t].aviso, t).toMatch(/Em aberto, para decidir no dia 7: Gerentes Pedagógicas\./);
     }
-    // A Líder vê as duas telas pelo documento de 24/11; a decisão 87 só deu a marca de cargo (P12).
-    for (const t of ['historico', 'lider'] as ChaveTela[]) {
+    // A Líder vê o Histórico pelo documento de 24/11; a decisão 87 só deu a marca de cargo (P12).
+    for (const t of ['historico'] as ChaveTela[]) {
       expect(QUEM_VE[t].quem.lider, t).toEqual({ faz: 've', nota: 'pelo documento de 24/11' });
     }
     // Decisão 93 diz "a gerente", sem dizer qual: a célula da gestora pedagógica não leva o selo dela.
@@ -116,6 +116,28 @@ describe('quem vê cada tela na versão real', () => {
     expect(dff.nota).toMatch(/coleta 6/);
     expect(dff.nota).not.toMatch(/PDI/);
     expect(QUEM_VE.dff.aviso).toMatch(/a gerente confirma, acrescenta ou tira \(decisão 93\)/);
+  });
+
+  test('Tela 4 · Indicadores para a SPE: além da SPE, quem vê fica em aberto (P12), porque os documentos se contradizem', () => {
+    const { titulo, quem, aviso } = QUEM_VE.lider;
+    expect(titulo).toBe('Indicadores para a SPE');
+    expect(quem.spe.faz).toBe('ve');
+    // O V2 10.5 diz "Público: SPE"; o V2 p. 4 diz que a Líder consulta os painéis. Mudar quem vê é mudança de poder:
+    // sem o OK do dono, nenhuma das três ganha nem perde a tela.
+    for (const p of ['operacional', 'pedagogica', 'lider'] as const) {
+      expect(quem[p], p).toMatchObject({ aberta: 'P12' });
+      expect(quem[p].faz, p).toBeUndefined();
+    }
+    expect(quem.lider.nota).toMatch(/V2 10\.5.*V2 p\. 4/);
+    expect(quem.coordenador).toEqual({ faz: 'nada', decisao: 21 });
+    expect(aviso).toBe(
+      'Na versão real, quem vê esta tela: SPE e superusuários. Em aberto, para decidir no dia 7: Gerente Operacional, Gerentes Pedagógicas e Líder do NFP.',
+    );
+    expect(PERGUNTAS_EM_ABERTO.find((p) => p.id === 'P12')!.pergunta).toMatch(/Indicadores para a SPE \(Tela 4\)/);
+    // A prova mais direta: o menu da tabela 10.1 do V2 (p. 16). Quem vê continua em aberto até o OK do dono.
+    const menu = /V2 10\.1 \(p\. 16\): o menu da SPE e da gestora operacional tem "Indicadores para a SPE"; os da Líder e da gestora pedagógica não têm/;
+    expect(PERGUNTAS_EM_ABERTO.find((p) => p.id === 'P12')!.porque).toMatch(menu);
+    expect(quem.operacional.nota).toMatch(menu);
   });
 
   test('decisão 29: o Deslocamento junta-se à tela de viagens; a SPE cuida dos tempos de referência', () => {
@@ -140,7 +162,7 @@ describe('quem vê cada tela na versão real', () => {
     const ids = PERGUNTAS_EM_ABERTO.map((p) => p.id);
     // Respondidas em 26/11: P2 (decisão 90), P3 (68), P6 (61 a 64 e 66), P8a (92 e 93), P8b (67), P9 (87), P10 (89).
     // P11 a P13: pontos que as decisões de 26/11 não responderam (a Líder no Comitê; a gestora pedagógica no
-    // Histórico e nos Indicadores da Líder; o superusuário diante do "ninguém mais" da decisão 78).
+    // Histórico, e quem vê a Tela 4; o superusuário diante do "ninguém mais" da decisão 78).
     // P14: quem faz a observação de formação (o PDF do Semáforo diz uma coisa na seção 5 e outra na coleta 6).
     expect(ids).toEqual(['P1', 'P11', 'P12', 'P13', 'P14']);
     expect(PERGUNTAS_EM_ABERTO[0]!.pergunta).toMatch(/quem é a Líder do NFP\?$/);

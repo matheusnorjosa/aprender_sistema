@@ -163,7 +163,6 @@ describe('Semáforo — rotas da seção 2.1', { timeout: 20000 }, () => {
     ['comite', 'Tela 1 · SPE e gestora operacional (gestoras pedagógicas participam)', 'qual cor cada município recebe neste ciclo, e por quê?', 'Comitê de Satisfação'],
     [`municipio/${FICHA}`, 'Tela 2 · Gestoras, SPE e Líder do NFP', 'o que está acontecendo com este município, desde quando e o que está sendo feito?', null],
     ['gestora', 'Tela 3 · Gestora de referência (cerca de 15 municípios)', 'o que eu preciso fazer, e em qual município, primeiro?', null],
-    ['indicadores', 'Tela 4 · SPE', 'o processo de acompanhamento está funcionando como foi combinado?', 'Indicadores da Líder do NFP'],
     ['coordenador', 'Tela 7 · Coordenador pedagógico · Sugestão a validar', 'o que eu tenho a enviar e como meu trabalho está sendo percebido?', 'Meus relatórios mensais'],
     // Cada porta tem o título da sua zona no desenho (WCAG 2.4.6). Na ocorrência, a seção "Nova ocorrência" é o próprio
     // formulário: um título acima dele repetiria o h1 (WCAG 1.3.1).

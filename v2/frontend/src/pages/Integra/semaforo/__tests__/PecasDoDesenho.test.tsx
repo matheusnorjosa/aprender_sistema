@@ -130,7 +130,7 @@ describe('L4 — sempre presentes', () => {
       <LinhaDeFiltros
         filtros={[
           { id: 'f-gestora', rotulo: 'Gestora de referência', valor: '', opcoes: [['', 'Todas'], ['7', 'Gestora 7']], aoMudar },
-          { id: 'f-uf', rotulo: 'UF', valor: '', opcoes: [['', 'Todas'], ['CE', 'CE']], aoMudar: vi.fn() },
+          { id: 'f-uf', rotulo: 'UF', valor: '', opcoes: [['', 'Todas'], ['CE', 'CE']], aoMudar: vi.fn(), classe: 'sm:max-w-[9rem]' },
         ]}
       >
         <span>à direita</span>
@@ -139,6 +139,9 @@ describe('L4 — sempre presentes', () => {
     await user.selectOptions(screen.getByLabelText('Gestora de referência'), '7');
     expect(aoMudar).toHaveBeenCalledWith('7');
     expect(screen.getByLabelText('UF')).toHaveValue('');
+    // A largura é de cada filtro: a lista de nomes longos tem limite; a do Período, não.
+    expect(screen.getByLabelText('UF')).toHaveClass('sm:max-w-[9rem]');
+    expect(screen.getByLabelText('Gestora de referência')).not.toHaveClass('sm:max-w-[9rem]');
     expect(screen.getByText('à direita')).toBeInTheDocument();
   });
 
@@ -210,6 +213,76 @@ describe('G5 e L7 — zona e botões', () => {
       </CartaoZona>,
     );
     expect(screen.getByRole('region', { name: 'Resposta ao amarelo' })).toHaveStyle({ borderColor: rgb('#b37d00') });
+  });
+
+  test('L4b na zona: o controle logo depois do título, o "Ver tabela" na ponta da linha e a tabela no fim do cartão', async () => {
+    const user = userEvent.setup();
+    render(
+      <CartaoZona numero={3} titulo="Cores da rede por ciclo" acao={<button type="button">Média</button>} tabela={<table aria-label="Cores por ciclo" />}>
+        <p>gráfico</p>
+      </CartaoZona>,
+    );
+    const zona = screen.getByRole('region', { name: 'Cores da rede por ciclo' });
+    const titulo = within(zona).getByRole('heading', { level: 2 });
+    const ver = within(zona).getByRole('button', { name: 'Ver tabela' });
+    // Na mesma linha do título: o controle e o "Ver tabela".
+    expect(titulo.parentElement).toContainElement(within(zona).getByRole('button', { name: 'Média' }));
+    expect(titulo.parentElement).toContainElement(ver);
+    expect(ver).toHaveAttribute('aria-expanded', 'false');
+    expect(within(zona).queryByRole('table')).toBeNull();
+    await user.click(ver);
+    const tabela = within(zona).getByRole('table', { name: 'Cores por ciclo' });
+    expect(ver).toHaveAttribute('aria-controls', tabela.parentElement!.id);
+    // A tabela vem depois do gráfico.
+    expect(within(zona).getByText('gráfico').compareDocumentPosition(tabela) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test('L4b na zona: abrir a tabela leva o foco a ela (a tela rola até lá); fechar deixa o foco no botão; no papel, o botão some', async () => {
+    const user = userEvent.setup();
+    render(
+      <CartaoZona titulo="Satisfação média por" tabela={<table aria-label="Ranking" />}>
+        <p>gráfico</p>
+      </CartaoZona>,
+    );
+    const ver = screen.getByRole('button', { name: 'Ver tabela' });
+    expect(ver).toHaveClass('print:hidden');
+    await user.click(ver);
+    const recipiente = screen.getByRole('table', { name: 'Ranking' }).parentElement!;
+    expect(recipiente).toHaveFocus();
+    expect(recipiente).toHaveAttribute('tabindex', '-1');
+    await user.click(ver);
+    expect(ver).toHaveFocus();
+    expect(ver).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('L4b na zona: Esc dentro da tabela a fecha e devolve o foco ao "Ver tabela" (sem voltar link a link)', async () => {
+    const user = userEvent.setup();
+    render(
+      <CartaoZona
+        titulo="Satisfação média por"
+        tabela={
+          <table aria-label="Ranking">
+            <tbody>
+              <tr>
+                <td>
+                  <a href="#horizonte">Horizonte-CE</a>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        }
+      >
+        <p>gráfico</p>
+      </CartaoZona>,
+    );
+    const ver = screen.getByRole('button', { name: 'Ver tabela' });
+    await user.click(ver);
+    await user.tab();
+    expect(screen.getByRole('link', { name: 'Horizonte-CE' })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(ver).toHaveFocus();
+    expect(ver).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('table', { name: 'Ranking' })).toBeNull();
   });
 
   test('a zona comum tem borda de 1 px na cor do desenho', () => {

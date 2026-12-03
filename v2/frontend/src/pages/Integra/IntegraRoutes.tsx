@@ -26,10 +26,11 @@ export default function IntegraRoutes(): JSX.Element {
         }
       >
         <Route path="ica/*" element={<IcaRoutes />} />
-        <Route path="semaforo/*" element={<SemaforoRoutes />} />
         <Route path="deslocamento/*" element={<DeslocamentoRoutes />} />
         <Route path="para-validar" element={<ParaValidarPage />} />
       </Route>
+      {/* O Semáforo segue o desenho V3 (02/12/2026), com moldura e fundo próprios: fica fora do cartão do DFF. */}
+      <Route path="semaforo/*" element={<SemaforoRoutes />} />
       <Route path="*" element={<Navigate to="/integra" replace />} />
     </Routes>
   );

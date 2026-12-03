@@ -573,14 +573,14 @@ describe('Semáforo — Relatório mensal e formulários', { timeout: 20000 }, (
 
   test('a lista do que foi registrado continua depois de ir à ficha e voltar (fica no estado da sessão)', async () => {
     const user = userEvent.setup();
-    renderTelaSemaforo('/integra/semaforo/relatorio-mensal');
+    renderTelaSemaforo('/integra/semaforo/coordenador');
     await escolher(user, VERDE.id);
     await informarHora(user, secao('Ocorrência'));
     await user.click(within(secao('Ocorrência')).getByRole('button', { name: 'Registrar ocorrência' }));
 
     await user.click(screen.getByRole('link', { name: `Abrir a ficha de ${NOME}` }));
     await screen.findByRole('heading', { level: 1, name: 'Ficha do município' });
-    await user.click(screen.getByRole('link', { name: 'Relatório mensal' }));
+    await user.click(screen.getAllByRole('link', { name: 'Voltar ao relatório mensal' })[0]!);
 
     const lista = await screen.findByRole('list', { name: 'Registrado nesta sessão' });
     expect(lista).toHaveTextContent(/Ocorrência leve/);

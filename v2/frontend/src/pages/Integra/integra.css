@@ -64,6 +64,63 @@
   text-transform: uppercase;
 }
 
+/*
+ * Semáforo: a paleta do desenho V3 (02/12/2026), só debaixo de `.integra-semaforo`; o ICA e o Deslocamento continuam
+ * no desenho do DFF. As cores vêm de `visual.ts` (`VISUAL_SEMAFORO`) pelas variáveis `--sem-*` que o Semáforo põe no
+ * próprio elemento. O fundo da página é a única cor escrita aqui: ele pinta a moldura de fora (`:has`), que não lê as
+ * variáveis do Semáforo. O desenho não tem modo escuro: o Semáforo fica sempre claro (o tema do antd também, em
+ * `SemaforoRoutes`), e o texto herdado é o escuro do antd, para o contraste conferido valer nos dois temas.
+ */
+@media screen {
+  .integra:has(.integra-semaforo) {
+    background: #f7faf8;
+  }
+}
+
+.integra-semaforo {
+  color: rgb(0 0 0 / 0.88);
+}
+
+.integra-semaforo .sem-painel {
+  background: #fff;
+  border: 1px solid var(--sem-borda);
+  border-radius: 12px;
+}
+
+.integra-semaforo .ant-card {
+  border-color: var(--sem-borda);
+  box-shadow: none;
+}
+
+/* Cabeçalho da tabela do desenho: fundo da página, cinza-escuro semi-negrito, sem caixa alta. */
+.integra-semaforo thead th {
+  background: var(--sem-fundo);
+  color: var(--sem-texto-cabecalho);
+  font-size: inherit;
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+/* L6: link de texto verde e sublinhado (o sublinhado vem da regra `.integra a:not([class])`, acima). */
+.integra-semaforo a:not([class]),
+.integra-semaforo .sem-link {
+  color: var(--sem-link);
+}
+
+/* A14: rádio e caixa de marcar no verde do desenho, não no azul do navegador (5,38:1 no branco). */
+.integra-semaforo input[type='radio'],
+.integra-semaforo input[type='checkbox'] {
+  accent-color: var(--sem-link);
+}
+
+/* Na barra verde, o contorno de foco é branco (o verde-escuro da regra geral some no verde da barra). */
+.integra .sem-barra a:focus-visible,
+.integra .sem-barra button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
 /* Na impressão, sem fundo, borda nem sombra: o papel fica como antes. */
 @media print {
   .integra-dff {

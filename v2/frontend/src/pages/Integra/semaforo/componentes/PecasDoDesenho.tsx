@@ -1,0 +1,273 @@
+/**
+ * Peças comuns do desenho V3 do Semáforo (especificação de fidelidade de 02/12/2026, L1 a L10, G5 e G8): as mesmas em
+ * todas as telas, com o texto do desenho. Cores de `VISUAL_SEMAFORO` (`visual.ts`), com o contraste conferido em
+ * `__tests__/IntegraLayout.test.tsx`. Os ícones ("●", "▲", "🔒") ficam fora do nome lido: o texto diz o que eles dizem.
+ */
+import { useId, useState, type JSX, type ReactNode } from 'react';
+import { Button, Grid, type ButtonProps } from 'antd';
+
+import { CLASSE_CAMPO } from '../../ica/componentes/estilos';
+import { imprimirPagina } from '../../ica/exportar';
+import { VISUAL_SEMAFORO, type TomSemaforo } from '../../visual';
+import { ROTULO_COR } from '../regras';
+import type { CorIndicador } from '../tipos';
+
+const { tons } = VISUAL_SEMAFORO;
+
+/** Pílula de cor (L1 a L3): fundo claro do tom, texto escuro em negrito. */
+export function Selo({ tom, children }: { tom: TomSemaforo; children: ReactNode }): JSX.Element {
+  return (
+    <span
+      className="sem-selo inline-block rounded-full px-2.5 py-0.5 text-sm font-semibold"
+      style={{ background: tons[tom].fundo, color: tons[tom].texto }}
+    >
+      {children}
+    </span>
+  );
+}
+
+/** Selo cinza: "sugestão", "Comitê ordinário", "a cada 15 dias". */
+export function SeloNeutro({ children }: { children: ReactNode }): JSX.Element {
+  return <Selo tom="neutro">{children}</Selo>;
+}
+
+const TOM_DA_COR: Record<CorIndicador, TomSemaforo> = { verde: 'verde', amarelo: 'amarelo', vermelho: 'vermelho', sem_dado: 'neutro' };
+
+/** L1: "● Verde", "● Amarelo", "● Vermelho" e "— Sem dado". O texto pode trazer a contagem ("Verde 38"). */
+export function PilulaCor({ cor, children }: { cor: CorIndicador; children?: ReactNode }): JSX.Element {
+  return (
+    <Selo tom={TOM_DA_COR[cor]}>
+      <span aria-hidden="true">{cor === 'sem_dado' ? '—' : '●'}</span> <span>{children ?? ROTULO_COR[cor]}</span>
+    </Selo>
+  );
+}
+
+const TENDENCIA = {
+  piorou: { seta: '▲', palavra: 'piorou', tom: 'vermelho' },
+  melhorou: { seta: '▼', palavra: 'melhorou', tom: 'verde' },
+  igual: { seta: '=', palavra: 'sem mudança', tom: 'neutro' },
+  recuperacao: { seta: null, palavra: 'em recuperação', tom: 'amarelo' },
+} as const;
+
+/**
+ * L2: "▲ piorou" (vermelho), "▼ melhorou" (verde) e "em recuperação" (amarelo, sem ícone). Com `era`, a comparação dos
+ * cartões da Ficha no selo cinza, "▲ era 3,8", lida "piorou, era 3,8": ▲ é piorou mesmo quando o número caiu.
+ */
+export function Tendencia({ tipo, era }: { tipo: keyof typeof TENDENCIA; era?: string }): JSX.Element {
+  const { seta, palavra, tom } = TENDENCIA[tipo];
+  const icone = seta && <span aria-hidden="true">{seta}</span>;
+  if (era !== undefined) {
+    return (
+      <Selo tom="neutro">
+        {icone}
+        <span className="sr-only">{palavra},</span> era {era}
+      </Selo>
+    );
+  }
+  return (
+    <Selo tom={tom}>
+      {icone}
+      {seta && ' '}
+      {palavra}
+    </Selo>
+  );
+}
+
+const PRAZO = {
+  no_prazo: { texto: 'no prazo', tom: 'verde' },
+  vence_hoje: { texto: 'vence hoje', tom: 'amarelo' },
+  vencida: { texto: 'vencida', tom: 'vermelho' },
+  concluida: { texto: 'concluída', tom: 'neutro' },
+} as const;
+
+/** L3: "no prazo", "vence hoje", "vencida" e "concluída". O texto pode vir do desenho ("contato 48 h vence hoje"). */
+export function SeloPrazo({ situacao, children }: { situacao: keyof typeof PRAZO; children?: ReactNode }): JSX.Element {
+  return <Selo tom={PRAZO[situacao].tom}>{children ?? PRAZO[situacao].texto}</Selo>;
+}
+
+/** Botão com cara de link de texto (verde, sublinhado; L4c e L4b): baixa arquivo ou abre algo na mesma tela. */
+const CLASSE_LINK = 'sem-link cursor-pointer border-0 bg-transparent p-0 font-[inherit] underline';
+
+export interface Filtro {
+  id: string;
+  rotulo: string;
+  valor: string;
+  /** [valor, texto]; o primeiro é o "Todas" ou "Todos". */
+  opcoes: readonly (readonly [string, string])[];
+  aoMudar: (valor: string) => void;
+}
+
+/**
+ * L4a: filtros no topo, com o rótulo cinza à esquerda e a lista branca. Em linha no computador, quebram linha a 768 px
+ * e ficam um embaixo do outro a 360 px (4.2). `children` vai à direita (o "Exportar").
+ */
+export function LinhaDeFiltros({ filtros, children }: { filtros: readonly Filtro[]; children?: ReactNode }): JSX.Element {
+  return (
+    <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-4">
+      {filtros.map((f) => (
+        <div key={f.id} className="flex items-center gap-2">
+          <label htmlFor={f.id} className="shrink-0 text-sm" style={{ color: tons.neutro.texto }}>
+            {f.rotulo}
+          </label>
+          <select id={f.id} className={`${CLASSE_CAMPO} min-h-10 sm:w-auto`} value={f.valor} onChange={(e) => f.aoMudar(e.target.value)}>
+            {f.opcoes.map(([valor, texto]) => (
+              <option key={valor} value={valor}>
+                {texto}
+              </option>
+            ))}
+          </select>
+        </div>
+      ))}
+      {children && <div className="sm:ml-auto">{children}</div>}
+    </div>
+  );
+}
+
+/** L4c: "Exportar: PDF · planilha". O PDF é a impressão da página; a planilha, a tela monta. Somem na impressão. */
+export function Exportar({ aoBaixarPlanilha }: { aoBaixarPlanilha: () => void }): JSX.Element {
+  return (
+    <p className="m-0 text-sm print:hidden" style={{ color: tons.neutro.texto }}>
+      Exportar:{' '}
+      <button type="button" className={CLASSE_LINK} onClick={() => imprimirPagina()}>
+        PDF
+      </button>
+      {' · '}
+      <button type="button" className={CLASSE_LINK} onClick={aoBaixarPlanilha}>
+        planilha
+      </button>
+    </p>
+  );
+}
+
+/** L4b: "Ver tabela" junto de cada gráfico; abre a tabela na mesma tela. */
+export function VerTabela({ children }: { children: ReactNode }): JSX.Element {
+  const [aberta, setAberta] = useState(false);
+  const id = useId();
+  return (
+    <>
+      <button type="button" className={`${CLASSE_LINK} text-sm`} aria-expanded={aberta} aria-controls={id} onClick={() => setAberta((a) => !a)}>
+        Ver tabela
+      </button>
+      <div id={id} hidden={!aberta}>
+        {aberta && children}
+      </div>
+    </>
+  );
+}
+
+/** L4d: o momento reservado sempre com o cadeado e o texto em vermelho ("Momento reservado · confidencial"). */
+export function AbaConfidencial({ children }: { children: ReactNode }): JSX.Element {
+  return (
+    <span style={{ color: tons.vermelho.texto }}>
+      <span aria-hidden="true">🔒</span> <span>{children}</span>
+    </span>
+  );
+}
+
+/** Bolinha numerada das zonas e do "Como ler" (G8): número branco no verde (ou no vermelho, na zona de risco). */
+export function Bolinha({ numero, vermelha = false }: { numero: number; vermelha?: boolean }): JSX.Element {
+  return (
+    <span
+      aria-hidden="true"
+      className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white"
+      style={{ background: vermelha ? VISUAL_SEMAFORO.bolinhaVermelha : VISUAL_SEMAFORO.principal }}
+    >
+      {numero}
+    </span>
+  );
+}
+
+const BORDA_DO_DESTAQUE = { verde: VISUAL_SEMAFORO.destaque, vermelho: tons.vermelho.texto, ambar: tons.amarelo.texto } as const;
+
+interface CartaoZonaProps {
+  titulo: ReactNode;
+  numero?: number;
+  /** L8: a zona em foco ganha borda de 2 px (verde na seleção, vermelha no risco, âmbar no mês em destaque). */
+  destaque?: keyof typeof BORDA_DO_DESTAQUE;
+  children: ReactNode;
+}
+
+/** G5: zona num cartão branco, borda de 1 px, cantos de 10 px e o título em h2, com a bolinha do número. */
+export function CartaoZona({ titulo, numero, destaque, children }: CartaoZonaProps): JSX.Element {
+  const id = useId();
+  return (
+    <section
+      aria-labelledby={id}
+      className="rounded-[10px] border-solid bg-white p-4"
+      style={{ borderWidth: destaque ? 2 : 1, borderColor: destaque ? BORDA_DO_DESTAQUE[destaque] : VISUAL_SEMAFORO.borda }}
+    >
+      <h2 id={id} className="m-0 mb-3 flex items-center gap-2 text-lg font-bold">
+        {numero !== undefined && <Bolinha numero={numero} vermelha={destaque === 'vermelho'} />}
+        {titulo}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+/** L7: botão principal, cheio no verde com texto branco (o verde do tema do Semáforo, `TEMA_DO_SEMAFORO`). */
+export function BotaoPrincipal(props: Omit<ButtonProps, 'type' | 'size'>): JSX.Element {
+  return <Button {...props} type="primary" size="large" className="font-semibold" />;
+}
+
+/** L7: botão secundário, fundo branco, borda verde-clara e texto verde. */
+export function BotaoSecundario(props: Omit<ButtonProps, 'type' | 'size'>): JSX.Element {
+  return (
+    <Button {...props} size="large" style={{ borderColor: VISUAL_SEMAFORO.caixaBorda, color: VISUAL_SEMAFORO.link, ...props.style }} />
+  );
+}
+
+interface ComoLerProps {
+  /** As zonas numeradas, na ordem: "Onde estou:" e o texto. */
+  itens: readonly { titulo: string; texto: string }[];
+  porQue: string;
+}
+
+/**
+ * G8 e D1: "Como ler esta tela", "Por que assim" e "Números e nomes são ilustrativos.". A partir de 1600 px, numa coluna
+ * ao lado do painel, como no PDF; abaixo disso, embaixo do painel, num "Como ler esta tela" fechado.
+ */
+export function ComoLerEstaTela({ itens, porQue }: ComoLerProps): JSX.Element {
+  const aoLado = Grid.useBreakpoint().xxl === true;
+  const id = useId();
+  const conteudo = (
+    <>
+      <ol className="m-0 mt-3 list-none space-y-3 p-0">
+        {itens.map((item, i) => (
+          <li key={item.titulo} className="flex gap-3">
+            <Bolinha numero={i + 1} />
+            <span>
+              <strong>{item.titulo}</strong> {item.texto}
+            </span>
+          </li>
+        ))}
+      </ol>
+      <div className="mt-4 rounded-[10px] p-4" style={{ background: VISUAL_SEMAFORO.caixa }}>
+        <h3 className="m-0 text-base font-bold" style={{ color: VISUAL_SEMAFORO.link }}>
+          Por que assim
+        </h3>
+        <p className="m-0 mt-2">{porQue}</p>
+      </div>
+      <p className="m-0 mt-3 text-sm" style={{ color: VISUAL_SEMAFORO.apoio }}>
+        Números e nomes são ilustrativos.
+      </p>
+    </>
+  );
+  const caixa = 'rounded-[10px] border border-solid bg-white p-4';
+  if (aoLado) {
+    return (
+      <aside aria-labelledby={id} className={caixa} style={{ borderColor: VISUAL_SEMAFORO.borda }}>
+        <h2 id={id} className="m-0 text-lg font-bold">
+          Como ler esta tela
+        </h2>
+        {conteudo}
+      </aside>
+    );
+  }
+  return (
+    <details className={`${caixa} mt-4`} style={{ borderColor: VISUAL_SEMAFORO.borda }}>
+      <summary className="cursor-pointer text-lg font-bold">Como ler esta tela</summary>
+      {conteudo}
+    </details>
+  );
+}

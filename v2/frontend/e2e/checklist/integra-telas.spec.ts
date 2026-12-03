@@ -7,8 +7,9 @@
  * `semaforo/SemaforoRoutes`, `deslocamento/DeslocamentoRoutes`) e são medidas aqui, com o mesmo verificador do spec de rolagem (`medirAssentada`: página,
  * rolagem interna e corte sem reticências) e o axe com as tags WCAG 2.1 AA.
  *
- * Regra do dono: nenhuma rolagem horizontal em nenhuma largura; 400 px é a largura de teste da
- * Integra (celular comum), ao lado das 360 e 768 do spec de rolagem.
+ * Regra do dono: nenhuma rolagem horizontal em nenhuma largura. Desde o desenho V3 do Semáforo (especificação
+ * de fidelidade de 02/12/2026, seção 4.2), as telas da Integra são medidas a 360, 768, 1024 e 1280 px: a revisão
+ * viu que faltavam 1024 e 1280, onde fica o arranjo do desenho.
  *
  * Rodar local (backend do slot já semeado com `seed_frontend_contract_data`):
  *   SKIP_WEBSERVER=1 BASE_URL=http://127.0.0.1:<porta do vite> \
@@ -22,7 +23,7 @@ import { entrar, medirAssentada, resumir, temProblema, verificarTela, vigiarRede
 // O sw.js (modo offline) esconde as requisições dos eventos de rede que `verificarTela` lê.
 test.use({ serviceWorkers: 'block' });
 
-const LARGURAS_INTEGRA = [360, 400, 768] as const;
+const LARGURAS_INTEGRA = [360, 768, 1024, 1280] as const;
 
 /** Ids do gerador com a semente fixa (pessoas fictícias): o 101 tem carteira cheia; o 117 está sem municípios. */
 const COORDENADORA_MAIS_CARREGADA = '101';
@@ -61,13 +62,26 @@ const TELAS: readonly TelaIntegra[] = [
   { path: '/integra/ica/historico', marco: 'Histórico semestral' },
   { path: '/integra/ica/alertas', marco: 'Alertas' },
   { path: '/integra/para-validar', marco: 'Para validar no dia 7' },
-  { path: '/integra/semaforo', marco: 'Semáforo de Risco Municipal' },
+  // Semáforo: todas as rotas da seção 2.1 da especificação de fidelidade (02/12/2026), com a moldura do desenho V3.
+  { path: '/integra/semaforo', marco: 'Mapa da plataforma: quem entra, por qual porta e para quê' },
   { path: '/integra/semaforo/comite', marco: 'Comitê de Satisfação' },
   { path: `/integra/semaforo/municipio/${MUNICIPIO_VERMELHO}`, marco: 'Ficha do município' },
+  { path: `/integra/semaforo/municipio/${MUNICIPIO_VERMELHO}/plano-acao`, marco: 'Plano de ação' },
   { path: '/integra/semaforo/gestora', marco: 'Painel da gestora de referência' },
+  { path: '/integra/semaforo/indicadores', marco: 'Indicadores da Líder do NFP' },
+  { path: '/integra/semaforo/rede', marco: 'Semáforo · visão geral da rede' },
+  { path: '/integra/semaforo/municipios', marco: 'Municípios' },
+  { path: '/integra/semaforo/tarefas', marco: 'Tarefas' },
+  { path: '/integra/semaforo/pedagogica', marco: 'Painel da gestora pedagógica' },
+  { path: '/integra/semaforo/pedagogica/relatorios', marco: 'Relatórios mensais' },
+  { path: '/integra/semaforo/coordenador', marco: 'Relatório mensal e formulários' },
+  { path: '/integra/semaforo/coordenador/resultados', marco: 'Resultados dos meus municípios' },
+  { path: '/integra/semaforo/coordenador/devolutiva/1', marco: 'Ler devolutiva' },
+  { path: '/integra/semaforo/ocorrencia/nova', marco: 'Relatório mensal e formulários' },
+  { path: '/integra/semaforo/ocorrencias', marco: 'Minhas ocorrências' },
+  { path: '/integra/semaforo/escuta/nova', marco: 'Relatório mensal e formulários' },
   { path: '/integra/semaforo/pesquisa', marco: 'Pesquisa do articulador' },
-  { path: '/integra/semaforo/lider', marco: 'Indicadores da Líder do NFP' },
-  { path: '/integra/semaforo/relatorio-mensal', marco: 'Relatório mensal e formulários' },
+  { path: '/integra/semaforo/administracao/parametros', marco: 'Administração · parâmetros do Semáforo' },
   { path: '/integra/deslocamento', marco: 'Tempos de deslocamento' },
   { path: '/integra/deslocamento/regras', marco: 'Como o tempo é calculado' },
   { path: '/integra/deslocamento/coordenadores', marco: 'Soma por coordenador' },
@@ -196,6 +210,22 @@ test.describe('Integra: trocar de tela abre a nova no topo, com o foco no títul
     await voltar.click();
     await expect(main.getByRole('heading', { level: 1, name: 'Painel do ICA' })).toBeFocused();
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  });
+});
+
+test.describe('Semáforo: a barra verde quebra linha no celular (especificação de fidelidade, 4.2)', () => {
+  test('a 360 px, os itens do menu quebram linha e o selo do perfil desce para baixo do primeiro item', async ({ page, baseURL }) => {
+    const rede = vigiarRede(page, baseURL);
+    await entrar(page, 'superusuario', 360);
+    // A porta da gestora pedagógica: o menu mais longo (6 itens).
+    await page.goto('/integra/semaforo/pedagogica');
+    expect(await verificarTela(page, { marco: 'Painel da gestora pedagógica' }, rede)).toEqual([]);
+    const main = page.locator('main#main');
+    const primeiro = await main.getByRole('navigation', { name: 'Telas do Semáforo' }).getByRole('link').first().boundingBox();
+    const selo = await main.locator('.sem-barra .sem-selo').boundingBox();
+    expect(primeiro).not.toBeNull();
+    expect(selo).not.toBeNull();
+    expect(selo!.y).toBeGreaterThanOrEqual(primeiro!.y + primeiro!.height);
   });
 });
 

@@ -324,7 +324,7 @@ describe('Ficha do município', { timeout: 20000 }, () => {
   });
 });
 
-/** A ficha abre de seis telas; o link de volta leva à tela de onde ela foi aberta, com o endereço completo. */
+/** A ficha abre de várias telas; o link de volta leva à tela de onde ela foi aberta, com o endereço completo. */
 describe('Ficha do município: voltar para a tela de origem', { timeout: 20000 }, () => {
   const GESTORA = DADOS.municipios.find((m) => m.id === idDe(HISTORIAS_SEMAFORO.vermelho_prazo_hoje))!.gestora_referencia;
   const ORIGENS: readonly [string, string, boolean][] = [
@@ -332,8 +332,10 @@ describe('Ficha do município: voltar para a tela de origem', { timeout: 20000 }
     ['/integra/semaforo/comite', 'Voltar ao Comitê', false],
     [`/integra/semaforo/gestora?gestora=${GESTORA}`, 'Voltar ao painel da gestora', false],
     ['/integra/semaforo/pesquisa', 'Voltar à pesquisa do articulador', true],
-    ['/integra/semaforo/lider', 'Voltar aos indicadores da Líder', false],
-    ['/integra/semaforo/relatorio-mensal', 'Voltar ao relatório mensal', true],
+    ['/integra/semaforo/indicadores', 'Voltar aos indicadores da Líder', false],
+    ['/integra/semaforo/coordenador', 'Voltar ao relatório mensal', true],
+    ['/integra/semaforo/ocorrencia/nova', 'Voltar ao relatório mensal', true],
+    ['/integra/semaforo/escuta/nova', 'Voltar ao relatório mensal', true],
   ];
 
   test.each(ORIGENS)('aberta de %s: "%s"', async (origem, rotulo, escolherMunicipio) => {

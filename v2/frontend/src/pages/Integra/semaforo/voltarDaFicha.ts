@@ -1,5 +1,5 @@
 /**
- * O link de volta da ficha do município. A ficha abre de seis telas do Semáforo: quem abre passa no `state`
+ * O link de volta da ficha do município. A ficha abre de várias telas do Semáforo: quem abre passa no `state`
  * do link o endereço de onde veio (com a busca, ex.: `?gestora=`), e a ficha volta para lá com o nome da
  * tela. Sem origem conhecida (endereço digitado, recarga da página), volta ao Comitê.
  */
@@ -13,8 +13,11 @@ const ROTULOS: Readonly<Record<string, string>> = {
   [`${RAIZ}/comite`]: 'Voltar ao Comitê',
   [`${RAIZ}/gestora`]: 'Voltar ao painel da gestora',
   [`${RAIZ}/pesquisa`]: 'Voltar à pesquisa do articulador',
-  [`${RAIZ}/lider`]: 'Voltar aos indicadores da Líder',
-  [`${RAIZ}/relatorio-mensal`]: 'Voltar ao relatório mensal',
+  [`${RAIZ}/indicadores`]: 'Voltar aos indicadores da Líder',
+  // As Telas 7, 8 e 9 ainda são a tela do relatório mensal.
+  [`${RAIZ}/coordenador`]: 'Voltar ao relatório mensal',
+  [`${RAIZ}/ocorrencia/nova`]: 'Voltar ao relatório mensal',
+  [`${RAIZ}/escuta/nova`]: 'Voltar ao relatório mensal',
 };
 
 export interface EstadoDaFicha {

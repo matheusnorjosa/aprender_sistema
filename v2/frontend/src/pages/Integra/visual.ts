@@ -30,6 +30,63 @@ export const VARIAVEIS_DFF = {
   '--integra-texto-cabecalho': VISUAL_DFF.textoCabecalho,
 } as CSSProperties;
 
+/**
+ * Paleta do desenho V3 do Semáforo (PDF de telas de 02/12/2026; especificação de fidelidade, seções 4.1 e 5). Vale só
+ * debaixo de `.integra-semaforo`: o ICA e o Deslocamento continuam no desenho do DFF. Onde o par do desenho reprova no
+ * contraste AA, fica a menor correção da seção 4.1. Contraste conferido em `__tests__/IntegraLayout.test.tsx`.
+ */
+export const VISUAL_SEMAFORO = {
+  /** Barra do topo, com o texto do menu em branco (5,38:1). */
+  barra: '#1e7a3d',
+  fundo: '#f7faf8',
+  /** Borda de 1 px das zonas. */
+  borda: '#dfece3',
+  /** Botão principal e bolinha verde das zonas, com texto branco: o #2aac55 do desenho dá 2,95:1 (C1). */
+  principal: '#218743',
+  /** Borda de 2 px da seleção e sublinhado da aba ativa, 3:1 no branco (o #2aac55 dá 2,95). */
+  destaque: '#29aa54',
+  /** Bolinha vermelha das zonas, com número branco: o #d64541 do desenho dá 4,39 e o #d34440 da especificação, 4,496. */
+  bolinhaVermelha: '#d34340',
+  /** Link de texto (L6) e marcação de rádio e caixa (A14). */
+  link: '#1e7a3d',
+  /** Item ativo do menu e selo do perfil (D2b): o mesmo par, 4,74:1, e a pílula a 4,7:1 contra a barra. */
+  ativoFundo: '#e3f5e9',
+  ativoTexto: '#1e7a3d',
+  /** Texto de apoio: nada mais claro que este (o #939895 do desenho dá 2,93). */
+  apoio: '#6b716d',
+  /** Caixas "Pergunta que a tela responde" e "Por que assim". A borda é enfeite. */
+  caixa: '#eaf7ef',
+  caixaBorda: '#93d5a9',
+  /** Texto do cabeçalho da tabela, sem caixa alta, no fundo da página. */
+  textoCabecalho: '#58605b',
+  /** Selos e pílulas (L1 a L3): fundo claro e texto escuro de cada tom. */
+  tons: {
+    verde: { fundo: '#e3f5e9', texto: '#1e7a3d' },
+    amarelo: { fundo: '#fff3d6', texto: '#7a5000' },
+    vermelho: { fundo: '#fbe4e3', texto: '#a52a26' },
+    neutro: { fundo: '#eef0ee', texto: '#58605b' },
+  },
+} as const;
+
+export type TomSemaforo = keyof typeof VISUAL_SEMAFORO.tons;
+
+/** As cores para as regras `.integra-semaforo` do `integra.css`, no `style` da moldura do Semáforo. */
+export const VARIAVEIS_SEMAFORO = {
+  '--sem-fundo': VISUAL_SEMAFORO.fundo,
+  '--sem-borda': VISUAL_SEMAFORO.borda,
+  '--sem-link': VISUAL_SEMAFORO.link,
+  '--sem-texto-cabecalho': VISUAL_SEMAFORO.textoCabecalho,
+} as CSSProperties;
+
+/** Tema do antd no Semáforo, por cima do `TEMA_DA_INTEGRA`: botão principal, link e tabela do desenho. */
+export const TEMA_DO_SEMAFORO: ThemeConfig = {
+  token: { colorPrimary: VISUAL_SEMAFORO.principal, colorLink: VISUAL_SEMAFORO.link },
+  components: {
+    Card: { colorBorderSecondary: VISUAL_SEMAFORO.borda },
+    Table: { headerBg: VISUAL_SEMAFORO.fundo, headerColor: VISUAL_SEMAFORO.textoCabecalho },
+  },
+};
+
 /** Tema do antd só na moldura (precedente: `TEMA_DA_TABELA` em `Aprovacoes/ApprovalsPage.tsx`). */
 export const TEMA_DA_INTEGRA: ThemeConfig = {
   components: {

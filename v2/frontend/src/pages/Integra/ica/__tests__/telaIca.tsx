@@ -13,7 +13,7 @@ import { IntegraDemoProvider } from '../../dados/IntegraDemoContext';
 import IcaRoutes from '../IcaRoutes';
 
 /** As policies de quem abre todas as telas do ICA. */
-export const POLICIES_DO_ICA: readonly string[] = ['access_integra', 'access_ica', 'manage_ica_pesos'];
+const POLICIES_DO_ICA: readonly string[] = ['access_integra', 'access_ica', 'manage_ica_pesos'];
 
 export function renderTelaIca(rota: string, policies: readonly string[] = POLICIES_DO_ICA): RenderResult {
   return render(

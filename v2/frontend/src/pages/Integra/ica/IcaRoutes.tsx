@@ -29,7 +29,7 @@ import VisaoGerencia from './VisaoGerencia';
 
 /**
  * Itens do menu local, na ordem de uso. `fim`: só marca quando o endereço é exatamente esse. `daSpe`: só aparece para
- * quem tem `manage_ica_pesos`.
+ * quem tem `manage_ica_pesos`; a rota da tela precisa de `soDaSpe(...)` em `IcaRoutes`, senão abre pelo endereço.
  */
 const TELAS_DO_ICA: readonly { para: string; rotulo: string; fim?: boolean; daSpe?: boolean }[] = [
   { para: '/integra/ica', rotulo: 'Painel', fim: true },
@@ -46,7 +46,9 @@ const NO_PROTOTIPO = {
   ica: 'No protótipo, abrem o ICA a SPE, as 5 gerentes da Superintendência e os superusuários; a Diretoria não abre.',
   daSpe: 'No protótipo, abrem esta tela só a SPE e os superusuários.',
 } as const;
-const TELAS_DA_SPE: ReadonlySet<string> = new Set(['pesos', 'comparativo']);
+const TELAS_DA_SPE: ReadonlySet<string> = new Set(
+  TELAS_DO_ICA.filter((t) => t.daSpe === true).map((t) => t.para.slice('/integra/ica/'.length)),
+);
 
 /**
  * O aviso "Na versão real, quem vê esta tela: …" da tela aberta e quem a abre no protótipo. A chave de `quemVe.ts` é

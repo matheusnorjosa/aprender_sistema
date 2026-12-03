@@ -1,7 +1,7 @@
 /**
  * Semáforo — Relatório mensal e formulários (coletas 2 a 5 do PDF do Semáforo): o relatório mensal do
  * coordenador, a ocorrência (Relacionamento, Comercial ou distribuidor) e a reunião de escuta com o
- * momento reservado. A observação de formação só é lida (decisão 94).
+ * momento reservado. As observações de formação só são lidas, como "Devolutivas recebidas" (V3 p. 8, Z4).
  *
  * O relatório, a ocorrência e a reunião entram no estado da sessão (`useSemaforoDemo`): a cor sugerida do
  * município é recalculada na hora e a ficha do município lê de lá. A lista "Registrado nesta sessão" fica no
@@ -10,13 +10,17 @@
  * Decisões do dono de 26/11:
  * - 77: o relatório vence no 5º dia útil do mês seguinte; sem o relatório depois disso, atrasado.
  * - 81 e 82: o relatório vem pré-preenchido com as formações do sistema; o coordenador confere e, se mudar um
- *   número, justifica. As visitas vêm da Logística e do pedido de viagem (FRV), só leitura.
+ *   número, justifica. As visitas vêm da Logística e do pedido de viagem (FRV), só leitura. Desde o B1, a
+ *   justificativa também vale quando as realizadas ficam abaixo do previsto (V3 p. 8; V2 p. 7).
  * - 78: o momento reservado é lido pela gestora de referência principal, pela Líder do NFP e pela SPE.
- * - 94: a observação de formação é registrada na DFF, junto do PDI; aqui ela aparece como lida de lá.
+ * - 94 caiu (plano de 02/12, pergunta 3): a observação nasce no sistema (Tela 6, PR M); aqui ela aparece como devolutiva
+ *   recebida.
  *
  * Decisões do dono de 25/11:
- * - 46: o relatório mensal é de um projeto (cada projeto tem o seu coordenador e o seu cronograma); a tela
- *   mostra o cronograma de cada projeto no ciclo e o do município, que é o do pior projeto.
+ * - 46: cada projeto tem o seu coordenador. Desde o PR B1, o relatório mensal é do coordenador no município (documento
+ *   V3, Tela 7), somando os projetos dele ali; o cronograma do município soma os relatórios de todos os coordenadores,
+ *   e não vale mais o pior projeto. O total do município aparece no indicador Cronograma da Ficha; a planilha dos
+ *   relatórios volta na tela Relatórios mensais (PR L).
  * - 50: a ocorrência guarda a hora do registro e quando foi respondida; a resposta pode entrar depois, na
  *   lista das ocorrências sem resposta.
  * - 48: a reunião de escuta é marcada antes (a data pode ser depois de hoje) e a ata é registrada depois, até
@@ -24,23 +28,19 @@
  * - 38: uma reclamação deixa o município vermelho na hora (a cor em vigor muda, e as tarefas começam).
  */
 import { useEffect, useState, type FormEvent, type JSX, type MouseEvent, type ReactNode } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { Button, Typography } from 'antd';
 
-import { BotoesExportar } from '../ica/componentes/c2/BotoesExportar';
 import { CLASSE_CAMPO, CLASSE_ROTULO, formatarDia } from '../ica/componentes/estilos';
-import { baixarCsv } from '../ica/exportar';
+import { VISUAL_SEMAFORO } from '../visual';
 import { nomeDoMunicipio, sugeridaAgora, type Retorno } from './componentes/corEAlerta';
-import { CorComNome } from './componentes/PecasDoAcompanhamento';
+import { BotaoPrincipal } from './componentes/PecasDoDesenho';
 import { AvisoQuemVe, CampoMunicipio, EtiquetaCor, RetornoDoRegistro } from './componentes/PecasDoRegistro';
-import { doSistema, mesesDoCiclo, periodoDoCiclo, valoresPorProjeto, type ReuniaoEscuta } from './dados';
+import { doSistema, nomeDoMes, periodoDoCiclo, type DadosSemaforo, type ReuniaoEscuta } from './dados';
 import type { Parametros } from './parametros';
 import {
-  corCronograma,
   diasUteis,
-  duasCasas,
   horasEntre,
-  percentualCronograma,
   periodicidadeDaCor,
   prazoDaAta,
   prazoDoRelatorio,
@@ -50,8 +50,8 @@ import {
   textoDataHora,
   textoHoras,
 } from './regras';
-import { usePerfil } from './navegacao';
-import { useSemaforoDemo, type Resultado } from './SemaforoDemoContext';
+import { caminhoDe, usePerfil } from './navegacao';
+import { useSemaforoDemo, type Anotacao, type Resultado } from './SemaforoDemoContext';
 import type { OrigemOcorrencia, TipoOcorrencia } from './tipos';
 import { useEstadoDaFicha } from './voltarDaFicha';
 
@@ -65,7 +65,55 @@ const TIPOS: Record<TipoOcorrencia, string> = {
 const ORIGENS: readonly OrigemOcorrencia[] = ['fluxo_unico', 'reuniao_escuta'];
 const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-type Formulario = 'relatorio' | 'ocorrencia' | 'marcar' | 'ata';
+type Formulario = Anotacao['formulario'];
+type Parte = Formulario | 'observacao';
+
+interface Porta {
+  /** O título da zona no desenho (WCAG 2.4.6); `null` quando o formulário é a própria zona e o título repetiria o h1. */
+  titulo: string | null;
+  /** Quem usa esta porta na versão real (no lugar do aviso da matriz, que é da tela antiga com os 4 formulários). */
+  aviso: string;
+  partes: readonly Parte[];
+}
+
+/**
+ * As 3 portas (fora delas, só nos testes, tudo). V3: o coordenador (p. 8) vê o relatório e as devolutivas, e nunca o
+ * momento reservado (p. 10, Z6); a nova ocorrência (p. 9) é só a ocorrência, na seção "Nova ocorrência"; a reunião de
+ * escuta (p. 10) é marcar a reunião e registrar a ata. As Telas 7, 8 e 9 próprias vêm nos PRs L, I e J.
+ */
+const PORTAS: Readonly<Record<string, Porta>> = {
+  coordenador: {
+    titulo: 'Meus relatórios mensais',
+    aviso:
+      'Na versão real, o coordenador vê só os próprios relatórios e, em Resultados dos meus municípios, o resultado juntado, sem saber quem respondeu e sem o momento reservado.',
+    partes: ['relatorio', 'observacao'],
+  },
+  'ocorrencia/nova': {
+    titulo: null,
+    // Plano de 02/12, pergunta 3: caiu a decisão 22 (registro por link, sem conta).
+    aviso: 'Na versão real, o Relacionamento entra com login e registra a ocorrência nesta tela.',
+    partes: ['ocorrencia'],
+  },
+  'escuta/nova': {
+    titulo: 'Reunião de escuta',
+    aviso: 'Na versão real, a gestora de referência marca a reunião de escuta e registra a ata dos municípios da carteira dela.',
+    partes: ['marcar', 'ata'],
+  },
+};
+
+/**
+ * V3 p. 8 (Z2) e V2 p. 4: na porta do coordenador, ele não escolhe quem é. Na demonstração, é o coordenador com mais
+ * municípios (no empate, o de menor número).
+ */
+function coordenadorDaDemonstracao(dados: DadosSemaforo): number {
+  const municipios = new Map<number, number>();
+  for (const m of dados.municipios) {
+    for (const c of new Set(m.projetos.map((p) => p.coordenador))) {
+      if (c !== null) municipios.set(c, (municipios.get(c) ?? 0) + 1);
+    }
+  }
+  return [...municipios].sort(([a, x], [b, y]) => y - x || a - b)[0]?.[0] ?? 0;
+}
 
 const CLASSE_MARCA =
   'h-4 w-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-dark';
@@ -105,6 +153,8 @@ function Campo({ id, rotulo, children }: CampoProps): JSX.Element {
 interface SecaoProps {
   id: string;
   titulo: string;
+  /** WCAG 1.3.1: um nível abaixo do título do topo; sem ele (a ocorrência), no nível dele. */
+  nivel: 2 | 3;
   nota: string;
   aoEnviar: (e: FormEvent) => void;
   botao: string;
@@ -112,8 +162,10 @@ interface SecaoProps {
   /** Nome do município escolhido no topo da página ('' sem escolha): o formulário diz para quem registra. */
   para: string;
   children: ReactNode;
-  /** O que vem depois do formulário e do retorno (ex.: o cronograma de cada projeto). */
+  /** O que vem depois do formulário e do retorno (ex.: as ocorrências sem resposta). */
   depois?: ReactNode;
+  /** V3 p. 8 (Z2): a faixa do rodapé, junto do botão principal (ex.: o cronograma do mês). */
+  rodape?: ReactNode;
 }
 
 /** Leva o foco ao único campo de município da tela, no topo (o formulário não tem um próprio). */
@@ -122,10 +174,10 @@ function irAoMunicipio(e: MouseEvent<HTMLAnchorElement>): void {
   document.getElementById('relatorio-municipio')?.focus();
 }
 
-function Secao({ id, titulo, nota, aoEnviar, botao, retorno, para, children, depois }: SecaoProps): JSX.Element {
+function Secao({ id, titulo, nivel, nota, aoEnviar, botao, retorno, para, children, depois, rodape }: SecaoProps): JSX.Element {
   return (
     <section aria-labelledby={id} className="rounded border border-[#8c8c8c] bg-white p-4">
-      <Title level={2} id={id} style={{ fontSize: 20 }}>
+      <Title level={nivel} id={id} style={{ fontSize: nivel === 3 ? 18 : 20 }}>
         {titulo}
       </Title>
       <p className="mb-3 text-sm">{nota}</p>
@@ -140,7 +192,14 @@ function Secao({ id, titulo, nota, aoEnviar, botao, retorno, para, children, dep
             </a>
           )}
         </p>
-        <Button htmlType="submit">{botao}</Button>
+        {rodape ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded p-3" style={{ background: VISUAL_SEMAFORO.fundo }}>
+            {rodape}
+            <BotaoPrincipal htmlType="submit">{botao}</BotaoPrincipal>
+          </div>
+        ) : (
+          <Button htmlType="submit">{botao}</Button>
+        )}
       </form>
       <RetornoDoRegistro retorno={retorno} />
       {depois}
@@ -166,7 +225,15 @@ export default function RelatorioMensal(): JSX.Element {
   const { perfil } = usePerfil();
   const { abreFicha } = perfil;
   // A auditoria da Tela 11 mostra quem registrou.
-  const anotar = (texto: string): void => anotarNoContexto(texto, perfil.selo ?? perfil.nome);
+  const anotar = (texto: string, formulario: Formulario): void => anotarNoContexto(texto, formulario, perfil.selo ?? perfil.nome);
+  const caminho = caminhoDe(useLocation().pathname);
+  const porta = PORTAS[caminho];
+  const mostra = (parte: Parte): boolean => !porta || porta.partes.includes(parte);
+  const nivel = porta?.titulo === null ? 2 : 3;
+  const fixo = caminho === 'coordenador' ? coordenadorDaDemonstracao(dados) : null;
+  // A lista da sessão é de todas as portas: cada uma mostra só o que veio dos formulários dela (a ata, com a queixa do
+  // momento reservado, nunca chega ao coordenador nem ao Relacionamento: V3 p. 10, Z6, e V2 p. 4).
+  const daPorta = anotacoes.filter((a) => mostra(a.formulario));
   const hoje = dados.data_referencia;
   const periodo = periodoDoCiclo(dados.ciclo_atual, parametros);
   const meses = [...periodo.meses].reverse();
@@ -174,9 +241,9 @@ export default function RelatorioMensal(): JSX.Element {
   const [municipio, setMunicipio] = useState('');
   const [retornos, setRetornos] = useState<Partial<Record<Formulario, Retorno | null>>>({});
 
-  const [projetoEscolhido, setProjetoEscolhido] = useState('');
+  const [coordenadorEscolhido, setCoordenadorEscolhido] = useState('');
   const [mes, setMes] = useState(meses[0]!);
-  /** Decisão 81: o que o coordenador mudou no relatório do projeto e mês (`chave`); em outro, vale o do sistema. */
+  /** Decisão 81: o que o coordenador mudou no relatório do município e mês (`chave`); em outro, vale o do sistema. */
   const [edicao, setEdicao] = useState<{ chave: string; previstas: string; realizadas: string; justificativa: string } | null>(null);
 
   const [tipo, setTipo] = useState<TipoOcorrencia>('leve');
@@ -219,18 +286,23 @@ export default function RelatorioMensal(): JSX.Element {
     dados.coordenadores.find((c) => c.id === coordenador)?.nome ?? null;
 
   const projetos = escolhido?.projetos ?? [];
-  // Com um projeto só, ele já vem escolhido.
-  const projetoId = projetos.some((p) => String(p.id) === projetoEscolhido)
-    ? Number(projetoEscolhido)
-    : projetos.length === 1
-      ? projetos[0]!.id
-      : 0;
-  const projeto = projetos.find((p) => p.id === projetoId);
-  const relatorioDoMes = dados.relatorios.find((r) => r.municipio === id && r.projeto === projetoId && r.mes === mes);
+  // B1: o relatório é de um coordenador do município; com um só, ele já vem escolhido.
+  const coordenadores = [...new Set(projetos.flatMap((p) => (p.coordenador === null ? [] : [p.coordenador])))];
+  const coordenadorId =
+    fixo !== null
+      ? escolhido
+        ? fixo
+        : 0
+      : coordenadores.some((c) => String(c) === coordenadorEscolhido)
+        ? Number(coordenadorEscolhido)
+        : coordenadores.length === 1
+          ? coordenadores[0]!
+          : 0;
+  const relatorioDoMes = dados.relatorios.find((r) => r.municipio === id && r.coordenador === coordenadorId && r.mes === mes);
   const prazoDoMes = prazoDoRelatorio(mes, parametros);
   // Decisões 81 e 82: as formações vêm do sistema e o coordenador confere; as visitas, da Logística e do FRV.
-  const sistema = doSistema(dados, projetoId, mes);
-  const chave = `${projetoId}-${mes}`;
+  const sistema = doSistema(dados, id, coordenadorId, mes);
+  const chave = `${id}-${coordenadorId}-${mes}`;
   // Mês já entregue: o formulário parte do que foi entregue (e da justificativa), não volta aos números do sistema.
   const base = relatorioDoMes ?? sistema;
   const campos =
@@ -243,16 +315,26 @@ export default function RelatorioMensal(): JSX.Element {
           justificativa: relatorioDoMes?.justificativa ?? '',
         };
   const editar = (parte: Partial<typeof campos>): void => setEdicao({ ...campos, ...parte });
-  // Decisão 94: as observações de formação simuladas são as tarefas do amarelo já feitas, lidas da DFF.
+  // V3 p. 8 (Z4): as observações de formação simuladas são as tarefas do amarelo já feitas. Na porta do coordenador, as
+  // devolutivas são dele: as de todos os municípios dele, sem depender do município escolhido.
+  const meusMunicipios =
+    fixo === null ? null : new Set(dados.municipios.filter((m) => m.projetos.some((p) => p.coordenador === fixo)).map((m) => m.id));
   const observacoes = dados.tarefas
-    .filter((t) => t.municipio === id && t.chave === 'observacao_formacao' && t.concluida_em !== null)
+    .filter(
+      (t) =>
+        (meusMunicipios ? meusMunicipios.has(t.municipio) : t.municipio === id) &&
+        t.chave === 'observacao_formacao' &&
+        t.concluida_em !== null,
+    )
     .sort((a, b) => (a.concluida_em ?? '').localeCompare(b.concluida_em ?? ''));
-  const cronogramas = escolhido ? valoresPorProjeto(dados, id, dados.ciclo_atual, hoje, parametros) : [];
-  const cronogramasComDado = cronogramas.flatMap((c) => (c.cronograma === null ? [] : [c.cronograma]));
-  const cronogramaDoMunicipio = cronogramasComDado.length === 0 ? null : Math.min(...cronogramasComDado);
+  const nomeDe = (municipioId: number): string => {
+    const m = dados.municipios.find((x) => x.id === municipioId);
+    return m ? nomeDoMunicipio(m) : '';
+  };
 
+  // V2 p. 4: o Relacionamento não vê o momento reservado ("—" na matriz); a queixa dele fica fora das portas.
   const semResposta = dados.ocorrencias
-    .filter((o) => o.municipio === id && o.respondida_em === null)
+    .filter((o) => o.municipio === id && o.respondida_em === null && (!porta || o.origem !== 'momento_reservado'))
     .sort((a, b) => a.registrada_em.localeCompare(b.registrada_em));
   const reunioesSemAta = dados.reunioes
     .filter((x) => x.municipio === id && x.ata_em === null)
@@ -263,11 +345,21 @@ export default function RelatorioMensal(): JSX.Element {
   // passaria a mostrar a piora causada por outro registro, como se fosse dele.
   const mostrar = (form: Formulario, retorno: Retorno): void => setRetornos({ [form]: retorno });
 
+  // WCAG 3.3.1: o campo do erro fica marcado e diz o que falta, como na pesquisa.
+  const errosDe = (form: Formulario): string[] => {
+    const r = retornos[form];
+    return r && !r.ok ? r.erros : [];
+  };
+  const semMunicipio = Object.values(retornos).some((r) => r && !r.ok && r.erros.includes('Escolha um município da lista.'));
+  const errosRel = errosDe('relatorio');
+  const errosJustificativa = errosRel.filter((e) => e.includes('justificativa'));
+  const errosDoNumero = (rotulo: string): string[] => errosRel.filter((e) => e.startsWith(rotulo));
+
   const escolherMunicipio = (valor: string): void => {
     setMunicipio(valor);
     // Rodada 5: o retorno era do município anterior (ou um erro que a escolha já resolveu).
     setRetornos({});
-    setProjetoEscolhido('');
+    setCoordenadorEscolhido('');
     setReuniaoDaAta('');
     setAvisoResposta('');
     setErrosResposta(null);
@@ -288,13 +380,14 @@ export default function RelatorioMensal(): JSX.Element {
 
   const enviarRelatorio = (e: FormEvent): void => {
     e.preventDefault();
-    const titulo = `Relatório de ${mesAno(mes)} registrado para ${nome}, projeto ${projeto?.nome ?? ''}.`;
+    const coordenador = coordenadorDe(coordenadorId) ?? '';
+    const titulo = `Relatório de ${mesAno(mes)} registrado para ${nome}, coordenador ${coordenador}.`;
     const ok = registrar(
       'relatorio',
       () =>
         registrarRelatorio({
           municipio: id,
-          projeto: projetoId,
+          coordenador: coordenadorId,
           mes,
           formacoes_previstas: numero(campos.previstas),
           formacoes_realizadas: numero(campos.realizadas),
@@ -305,7 +398,7 @@ export default function RelatorioMensal(): JSX.Element {
       titulo,
     );
     if (!ok) return;
-    anotar(`${formatarDia(hoje)} · Relatório mensal de ${mesAno(mes)} · ${nome} · projeto ${projeto?.nome ?? ''}`);
+    anotar(`${formatarDia(hoje)} · Relatório mensal de ${mesAno(mes)} · ${nome} · coordenador ${coordenador}`, 'relatorio');
     setEdicao(null);
   };
 
@@ -325,7 +418,7 @@ export default function RelatorioMensal(): JSX.Element {
       `Ocorrência registrada para ${nome}.`,
     );
     if (!ok) return;
-    anotar(`${formatarDia(dataOcorrencia)} · Ocorrência ${tipo === 'leve' ? 'leve' : '(reclamação)'} · ${nome}`);
+    anotar(`${formatarDia(dataOcorrencia)} · Ocorrência ${tipo === 'leve' ? 'leve' : '(reclamação)'} · ${nome}`, 'ocorrencia');
     setRespondida(false);
     setHoraResposta('');
   };
@@ -345,7 +438,7 @@ export default function RelatorioMensal(): JSX.Element {
     setErrosResposta(null);
     setAvisoResposta(`Resposta registrada: em ${textoHoras(horas)}, ${meta} da meta de ${metaHoras} h.`);
     setFocarAviso(true);
-    anotar(`${formatarDia(dia)} · Resposta a uma ocorrência · ${nome}`);
+    anotar(`${formatarDia(dia)} · Resposta a uma ocorrência · ${nome}`, 'ocorrencia');
   };
 
   const enviarMarcacao = (e: FormEvent): void => {
@@ -360,7 +453,7 @@ export default function RelatorioMensal(): JSX.Element {
       municipio: id,
       titulo: `Reunião de escuta marcada para ${formatarDia(dataReuniao)} (${nome}). A ata vai até ${diasUteis(parametros.dias_uteis_ata)} depois.`,
     });
-    anotar(`${formatarDia(hoje)} · Reunião de escuta ${periodicidade} marcada para ${formatarDia(dataReuniao)} · ${nome}`);
+    anotar(`${formatarDia(hoje)} · Reunião de escuta ${periodicidade} marcada para ${formatarDia(dataReuniao)} · ${nome}`, 'marcar');
   };
 
   const enviarAta = (e: FormEvent): void => {
@@ -392,6 +485,7 @@ export default function RelatorioMensal(): JSX.Element {
     if (!ok || !reuniao) return;
     anotar(
       `${formatarDia(hoje)} · Ata da reunião de escuta de ${formatarDia(reuniao.data)} · ${nome}${reservado === '' ? '' : ' · com queixa no momento reservado'}`,
+      'ata',
     );
     setReuniaoDaAta('');
     setEncaminhamentos('');
@@ -399,85 +493,28 @@ export default function RelatorioMensal(): JSX.Element {
     setHoraReservado('');
   };
 
-  const relatoriosDoCiclo = dados.relatorios
-    .filter((r) => periodo.meses.includes(r.mes))
-    .sort((a, b) => a.mes.localeCompare(b.mes) || a.municipio - b.municipio || a.projeto - b.projeto);
-  const baixarPlanilha = (): void =>
-    baixarCsv(
-      `semaforo_relatorios_${dados.ciclo_atual}.csv`,
-      [
-        'Mês',
-        'Município',
-        'UF',
-        'Projeto',
-        'Coordenador',
-        'Formações previstas',
-        'Formações realizadas',
-        'Visitas previstas',
-        'Visitas realizadas',
-        'Cumprido (%)',
-        'Justificativa',
-      ],
-      relatoriosDoCiclo.map((r) => {
-        const m = dados.municipios.find((x) => x.id === r.municipio);
-        const cumprido = percentualCronograma([r]);
-        return [
-          mesAno(r.mes),
-          m?.nome ?? '',
-          m?.uf ?? '',
-          m?.projetos.find((p) => p.id === r.projeto)?.nome ?? '',
-          coordenadorDe(r.coordenador) ?? '',
-          r.formacoes_previstas,
-          r.formacoes_realizadas,
-          r.visitas_previstas,
-          r.visitas_realizadas,
-          // Decisão 30: 2 casas, como a tela.
-          cumprido === null ? '' : duasCasas(cumprido),
-          r.justificativa ?? '',
-        ];
-      }),
-    );
-
-  const cronogramaDoCiclo = escolhido && (
-    <div className="mt-4 border-t border-[#d9d9d9] pt-3 text-sm">
-      <ul aria-label={`Cronograma do ciclo ${dados.ciclo_atual} por projeto`} className="m-0 mb-2 grid list-none gap-1 p-0">
-        {projetos.map((p) => {
-          const v = cronogramas.find((c) => c.projeto === p.id);
-          const doProjeto = dados.relatorios.filter((r) => r.municipio === id && r.projeto === p.id && periodo.meses.includes(r.mes));
-          const previstas = doProjeto.reduce((s, r) => s + r.formacoes_previstas + r.visitas_previstas, 0);
-          const realizadas = doProjeto.reduce((s, r) => s + r.formacoes_realizadas + r.visitas_realizadas, 0);
-          const coordenador = coordenadorDe(p.coordenador);
-          return (
-            <li key={p.id}>
-              {p.nome} ({coordenador ? `coordenador ${coordenador}` : 'sem coordenador'}):{' '}
-              {v?.cronograma == null ? (
-                'sem dado neste ciclo'
-              ) : (
-                <>
-                  {realizadas} de {previstas} formações e visitas, {duasCasas(v.cronograma)}% ·{' '}
-                  <CorComNome cor={corCronograma(v.cronograma, parametros)} />
-                </>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      <p className="m-0">
-        Cronograma do município (o pior projeto):{' '}
-        {cronogramaDoMunicipio === null ? (
-          'sem dado neste ciclo'
-        ) : (
-          <>
-            {duasCasas(cronogramaDoMunicipio)}% · <CorComNome cor={corCronograma(cronogramaDoMunicipio, parametros)} />
-          </>
-        )}
-      </p>
+  // V3 p. 8 (T7-05): o cronograma do mês que ele preenche, calculado na hora, em número inteiro (a linha não dá cor: as 2
+  // casas da decisão 30 são do indicador). A região viva fica sempre montada: a que nasce com o texto não é anunciada
+  // (WCAG 4.1.3).
+  const previstasDoMes = numero(campos.previstas) + (sistema?.visitas_previstas ?? 0);
+  const realizadasDoMes = numero(campos.realizadas) + (sistema?.visitas_realizadas ?? 0);
+  const cronogramaDoMes = (
+    // aria-atomic: a frase inteira é lida a cada mudança, e não só o número que mudou.
+    <div id="relatorio-cronograma" aria-live="polite" aria-atomic="true" className="text-sm">
+      {previstasDoMes > 0 && Number.isFinite(realizadasDoMes) && (
+        <p className="m-0">
+          <span className="font-semibold" style={{ color: VISUAL_SEMAFORO.tons.verde.texto }}>
+            Cronograma do mês: {realizadasDoMes} de {previstasDoMes} = {Math.round((realizadasDoMes / previstasDoMes) * 100)}%
+          </span>{' '}
+          calculado automaticamente
+        </p>
+      )}
     </div>
   );
 
   const respostasPendentes = escolhido && (
     <div className="mt-4 border-t border-[#d9d9d9] pt-3">
-      <Title level={3} id="ocorrencias-sem-resposta" style={{ fontSize: 16 }}>
+      <Title level={nivel === 2 ? 3 : 4} id="ocorrencias-sem-resposta" style={{ fontSize: 16 }}>
         Ocorrências sem resposta
       </Title>
       {semResposta.length === 0 ? (
@@ -546,42 +583,65 @@ export default function RelatorioMensal(): JSX.Element {
   );
 
   return (
-    <section aria-labelledby="integra-titulo-tela">
-      <Title level={2} id="integra-titulo-tela" style={{ fontSize: 26, marginBottom: 8 }}>
-        Relatório mensal e formulários
-      </Title>
-      <AvisoQuemVe tela="relatorio-mensal" />
-      <p className="mb-4">
-        Os formulários que alimentam o Semáforo. O que você registrar entra na demonstração na hora: a cor sugerida do
-        município é recalculada, e o relatório, a ocorrência e a reunião aparecem na ficha do município. A observação de
-        formação vem da DFF, só para leitura. As datas ficam no ciclo atual, de{' '}
-        {formatarDia(periodo.inicio)} até hoje; só a reunião de escuta pode ser marcada para depois de hoje. Sair do Semáforo ou recarregar a página apaga tudo.
-      </p>
-      <BotoesExportar aoBaixarPlanilha={baixarPlanilha} />
-      <p className="mb-4 text-sm">
-        A planilha traz os {relatoriosDoCiclo.length} relatórios mensais do ciclo{' '}
-        {dados.ciclo_atual} ({mesesDoCiclo(dados.ciclo_atual)}), um por projeto e mês, com os desta sessão.
-      </p>
+    <section aria-labelledby={porta?.titulo === null ? undefined : 'integra-titulo-tela'}>
+      {/* V3 p. 8 (Z1): o título da zona (o tamanho do h2 do CartaoZona, abaixo do h1) e, ao lado, o prazo em cinza. */}
+      {porta?.titulo !== null && (
+        <div className="flex flex-wrap items-baseline gap-x-3">
+          <Title level={2} id="integra-titulo-tela" style={{ fontSize: 18, marginBottom: 8 }}>
+            {porta?.titulo ?? 'Relatório mensal e formulários'}
+          </Title>
+          {fixo !== null && (
+            <span className="mb-2 text-sm" style={{ color: VISUAL_SEMAFORO.tons.neutro.texto }}>
+              prazo: {parametros.dia_util_do_relatorio}º dia útil do mês seguinte
+            </span>
+          )}
+        </div>
+      )}
+      <AvisoQuemVe tela="relatorio-mensal" texto={porta?.aviso} />
+      {fixo !== null ? null : (
+        // V2 p. 4 e D5: a cor e a Ficha, só para quem as vê.
+        <p className="mb-4">
+          {!porta && 'Os formulários que alimentam o Semáforo. '}O que você registrar entra na demonstração na hora
+          {abreFicha ? ': a cor sugerida do município é recalculada, e o registro aparece na ficha do município.' : '.'} As datas ficam
+          no ciclo atual, de {formatarDia(periodo.inicio)} até hoje
+          {mostra('marcar') && '; só a reunião de escuta pode ser marcada para depois de hoje'}. Sair do Semáforo ou recarregar a
+          página apaga tudo.
+        </p>
+      )}
 
       <div className="mb-6 max-w-xl">
-        <CampoMunicipio id="relatorio-municipio" valor={municipio} aoMudar={escolherMunicipio} />
+        <CampoMunicipio
+          id="relatorio-municipio"
+          valor={municipio}
+          aoMudar={escolherMunicipio}
+          filtro={fixo === null ? undefined : (m) => m.projetos.some((p) => p.coordenador === fixo)}
+          invalido={semMunicipio}
+        />
         {escolhido && situacao && (
           <div className="mt-2 space-y-1 text-sm">
-            <ul aria-label={`Projetos de ${nome}`} className="m-0 pl-5">
-              {projetos.map((p) => {
-                const coordenador = coordenadorDe(p.coordenador);
-                return (
-                  <li key={p.id}>
-                    {p.nome}: {coordenador ? `coordenador ${coordenador}` : 'sem coordenador (não há relatório mensal)'}
-                  </li>
-                );
-              })}
-            </ul>
+            {fixo !== null ? (
+              // V3 p. 8: na porta, o coordenador é ele mesmo; o nome dele não se repete em cada projeto.
+              <p className="m-0">Projetos: {projetos.map((p) => p.nome).join(', ')}</p>
+            ) : (
+              <ul aria-label={`Projetos de ${nome}`} className="m-0 pl-5">
+                {projetos.map((p) => {
+                  const coordenador = coordenadorDe(p.coordenador);
+                  return (
+                    <li key={p.id}>
+                      {p.nome}: {coordenador ? `coordenador ${coordenador}` : 'sem coordenador (não há relatório mensal)'}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
             <p className="m-0">Gestora de referência: {gestora?.nome ?? 'não informada'}</p>
-            <p className="m-0">
-              Cor sugerida agora: <EtiquetaCor cor={situacao.ciclos.at(-1)?.resultado.cor ?? 'verde'} /> · Cor em vigor:{' '}
-              <EtiquetaCor cor={situacao.cor_vigente} />
-            </p>
+            {/* V2 p. 4: o coordenador e o Relacionamento não veem a cor. */}
+            {abreFicha && (
+              <p className="m-0">
+                Cor sugerida agora: <EtiquetaCor cor={situacao.ciclos.at(-1)?.resultado.cor ?? 'verde'} /> · Cor em vigor:{' '}
+                <EtiquetaCor cor={situacao.cor_vigente} />
+              </p>
+            )}
             {/* D5: o coordenador e o Relacionamento não abrem a Ficha. */}
             {abreFicha && (
               <p className="m-0">
@@ -592,270 +652,145 @@ export default function RelatorioMensal(): JSX.Element {
         )}
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Secao
-          id="form-relatorio"
-          titulo="Relatório mensal do coordenador"
-          nota="Na versão real, o coordenador preenche numa tela à parte, fora da Integra; ali ele vê também o resultado juntado da pesquisa dos projetos dele, sem o momento reservado e sem saber quem respondeu. O relatório vem pré-preenchido com as formações do sistema: o coordenador confere e, se mudar um número, escreve a justificativa. As visitas vêm da Logística e do pedido de viagem (FRV). Cada projeto tem o seu relatório e o seu cronograma: formações e visitas realizadas sobre as previstas. Na cor do município entra o pior projeto. Registrar o mesmo projeto e mês de novo substitui o anterior."
-          aoEnviar={enviarRelatorio}
-          botao="Registrar relatório"
-          retorno={retornos.relatorio ?? null}
-          para={nome}
-          depois={cronogramaDoCiclo}
-        >
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Campo id="relatorio-projeto" rotulo="Projeto">
-              <select
-                id="relatorio-projeto"
-                className={CLASSE_CAMPO}
-                value={projetoId === 0 ? '' : String(projetoId)}
-                onChange={(e) => setProjetoEscolhido(e.target.value)}
-              >
-                <option value="">{escolhido ? 'Escolha o projeto' : 'Escolha antes o município'}</option>
-                {projetos.map((p) => (
-                  <option key={p.id} value={String(p.id)}>
-                    {p.nome}
-                    {p.coordenador === null ? ' (sem coordenador)' : ''}
-                  </option>
-                ))}
-              </select>
-            </Campo>
-            <Campo id="relatorio-mes" rotulo="Mês">
-              <select id="relatorio-mes" className={CLASSE_CAMPO} value={mes} onChange={(e) => setMes(e.target.value)}>
-                {meses.map((m) => (
-                  <option key={m} value={m}>
-                    {mesAno(m)}
-                  </option>
-                ))}
-              </select>
-            </Campo>
-          </div>
-          <p className="m-0 text-sm">
-            Prazo do relatório de {mesAno(mes)}: vence em {formatarDia(prazoDoMes)} ({parametros.dia_util_do_relatorio}º dia útil do mês seguinte).
-            {projeto && !relatorioDoMes && hoje > prazoDoMes && ' Atrasado: ainda não foi entregue.'}
-          </p>
-          {relatorioDoMes && (
-            <p className="m-0 text-sm">
-              Já entregue para {mesAno(mes)} neste projeto: {relatorioDoMes.formacoes_realizadas} de{' '}
-              {relatorioDoMes.formacoes_previstas} formações e {relatorioDoMes.visitas_realizadas} de{' '}
-              {relatorioDoMes.visitas_previstas} visitas. Mandar de novo corrige o relatório: vale o novo, e o anterior fica
-              guardado.
-              {relatorioDoMes.justificativa && ` Justificativa: ${relatorioDoMes.justificativa}`}
-            </p>
-          )}
-          <div className="grid gap-3 sm:grid-cols-2">
-            {(
-              [
-                ['relatorio-fp', 'Formações previstas', 'previstas'],
-                ['relatorio-fr', 'Formações realizadas', 'realizadas'],
-              ] as const
-            ).map(([campo, rotulo, parte]) => (
-              <Campo key={campo} id={campo} rotulo={rotulo}>
-                <input
-                  id={campo}
-                  type="number"
-                  min={0}
-                  step={1}
-                  inputMode="numeric"
-                  className={CLASSE_CAMPO}
-                  value={campos[parte]}
-                  onChange={(e) => editar({ [parte]: e.target.value })}
-                />
-              </Campo>
-            ))}
-          </div>
-          <p className="m-0 text-sm">
-            Visitas, da Logística e do pedido de viagem (FRV), só leitura:{' '}
-            {sistema ? `${sistema.visitas_realizadas} de ${sistema.visitas_previstas} realizadas.` : 'sem dado para este projeto e mês.'}
-          </p>
-          <Campo id="relatorio-justificativa" rotulo="Justificativa">
-            <textarea
-              id="relatorio-justificativa"
-              rows={2}
-              aria-describedby="relatorio-justificativa-nota"
-              className={CLASSE_CAMPO}
-              value={campos.justificativa}
-              onChange={(e) => editar({ justificativa: e.target.value })}
-            />
-            <span id="relatorio-justificativa-nota" className="mt-1 block text-sm">
-              {sistema
-                ? `Veio do sistema: ${sistema.formacoes_previstas} formações previstas e ${sistema.formacoes_realizadas} realizadas. A justificativa é obrigatória só se você mudar um número que veio do sistema.`
-                : 'A justificativa é obrigatória só se você mudar um número que veio do sistema.'}
-            </span>
-          </Campo>
-        </Secao>
-
-        <Secao
-          id="form-ocorrencia"
-          titulo="Ocorrência"
-          nota={`Na versão real, Relacionamento, Comercial e distribuidores registram por link, sem conta (o distribuidor registra pelo Comercial). Uma reclamação deixa o município vermelho na hora: a cor em vigor muda e as tarefas do vermelho começam, salvo se o Comitê já desfez o vermelho por esse mesmo motivo; o Comitê confirma ou desfaz depois. Registre também quando a ocorrência foi respondida ao município (meta de ${parametros.meta_resposta_horas} h corridas); a resposta pode entrar depois, na lista abaixo.`}
-          aoEnviar={enviarOcorrencia}
-          botao="Registrar ocorrência"
-          retorno={retornos.ocorrencia ?? null}
-          para={nome}
-          depois={respostasPendentes}
-        >
-          <Campo id="ocorrencia-tipo" rotulo="Tipo">
-            <select id="ocorrencia-tipo" className={CLASSE_CAMPO} value={tipo} onChange={(e) => setTipo(e.target.value as TipoOcorrencia)}>
-              {(Object.keys(TIPOS) as TipoOcorrencia[]).map((t) => (
-                <option key={t} value={t}>
-                  {TIPOS[t]}
-                </option>
-              ))}
-            </select>
-          </Campo>
-          <Campo id="ocorrencia-origem" rotulo="Por onde chegou">
-            <select
-              id="ocorrencia-origem"
-              className={CLASSE_CAMPO}
-              value={origem}
-              onChange={(e) => setOrigem(e.target.value as OrigemOcorrencia)}
-            >
-              {ORIGENS.map((o) => (
-                <option key={o} value={o}>
-                  {ROTULO_ORIGEM[o]}
-                </option>
-              ))}
-            </select>
-          </Campo>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Campo id="ocorrencia-data" rotulo="Data">
-              <input
-                id="ocorrencia-data"
-                type="date"
-                min={periodo.inicio}
-                max={hoje}
-                className={CLASSE_CAMPO}
-                value={dataOcorrencia}
-                onChange={(e) => setDataOcorrencia(e.target.value)}
-              />
-            </Campo>
-            <Campo id="ocorrencia-hora" rotulo="Hora">
-              <input
-                id="ocorrencia-hora"
-                type="time"
-                className={CLASSE_CAMPO}
-                value={horaOcorrencia}
-                onChange={(e) => setHoraOcorrencia(e.target.value)}
-              />
-            </Campo>
-          </div>
-          <label className="flex items-center gap-2">
-            <input type="checkbox" className={CLASSE_MARCA} checked={respondida} onChange={(e) => setRespondida(e.target.checked)} />
-            Já foi respondida
-          </label>
-          {respondida && (
+      {/* Com um formulário só (a ocorrência), o cartão fica numa coluna, sem a outra metade vazia. */}
+      <div className={`grid gap-6 ${porta?.partes.length === 1 ? 'max-w-3xl' : 'lg:grid-cols-2'}`}>
+        {mostra('relatorio') && (
+          <Secao
+            id="form-relatorio"
+            // V3 p. 8 (T7-03): na porta, "Relatório de novembro", com o mês por extenso.
+            titulo={fixo !== null ? `Relatório de ${nomeDoMes(mes)}` : 'Relatório mensal do coordenador'}
+            nivel={nivel}
+            nota="O relatório vem pré-preenchido com as formações do sistema: confira e, se mudar um número, escreva a justificativa. As visitas vêm da Logística e do pedido de viagem (FRV). O relatório é do coordenador no município e no mês, somando os projetos dele ali; mandar o mesmo mês de novo substitui o anterior."
+            aoEnviar={enviarRelatorio}
+            botao="Registrar relatório"
+            retorno={retornos.relatorio ?? null}
+            para={nome}
+            rodape={cronogramaDoMes}
+          >
             <div className="grid gap-3 sm:grid-cols-2">
-              <Campo id="ocorrencia-resposta-dia" rotulo="Dia da resposta">
-                <input
-                  id="ocorrencia-resposta-dia"
-                  type="date"
-                  min={periodo.inicio}
-                  max={hoje}
-                  className={CLASSE_CAMPO}
-                  value={diaResposta}
-                  onChange={(e) => setDiaResposta(e.target.value)}
-                />
-              </Campo>
-              <Campo id="ocorrencia-resposta-hora" rotulo="Hora da resposta">
-                <input
-                  id="ocorrencia-resposta-hora"
-                  type="time"
-                  className={CLASSE_CAMPO}
-                  value={horaResposta}
-                  onChange={(e) => setHoraResposta(e.target.value)}
-                />
+              {fixo !== null ? (
+                <p className="m-0 self-end text-sm">Coordenador: {coordenadorDe(fixo)}</p>
+              ) : (
+                <Campo id="relatorio-coordenador" rotulo="Coordenador">
+                  <select
+                    id="relatorio-coordenador"
+                    className={CLASSE_CAMPO}
+                    value={coordenadorId === 0 ? '' : String(coordenadorId)}
+                    onChange={(e) => setCoordenadorEscolhido(e.target.value)}
+                  >
+                    <option value="">
+                      {!escolhido ? 'Escolha antes o município' : coordenadores.length === 0 ? 'Município sem coordenador' : 'Escolha o coordenador'}
+                    </option>
+                    {coordenadores.map((c) => (
+                      <option key={c} value={String(c)}>
+                        {coordenadorDe(c)}
+                      </option>
+                    ))}
+                  </select>
+                </Campo>
+              )}
+              <Campo id="relatorio-mes" rotulo="Mês">
+                <select id="relatorio-mes" className={CLASSE_CAMPO} value={mes} onChange={(e) => setMes(e.target.value)}>
+                  {meses.map((m) => (
+                    <option key={m} value={m}>
+                      {nomeDoMes(m)} de {m.slice(0, 4)}
+                    </option>
+                  ))}
+                </select>
               </Campo>
             </div>
-          )}
-        </Secao>
-
-        <Secao
-          id="form-reuniao-marcar"
-          titulo="Marcar a reunião de escuta"
-          nota={`A cada 6 meses no verde e a cada 3 meses no amarelo e no vermelho. A reunião é marcada antes (a data pode ser depois de hoje); a ata é registrada depois, até ${diasUteis(parametros.dias_uteis_ata)} após a reunião.`}
-          aoEnviar={enviarMarcacao}
-          botao="Marcar a reunião"
-          retorno={retornos.marcar ?? null}
-          para={nome}
-        >
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Campo id="reuniao-data" rotulo="Data da reunião">
-              <input
-                id="reuniao-data"
-                type="date"
-                min={periodo.inicio}
-                className={CLASSE_CAMPO}
-                value={dataReuniao}
-                onChange={(e) => setDataReuniao(e.target.value)}
-              />
-            </Campo>
-          </div>
-          {/* Rodada 5: a periodicidade sai da cor em vigor, como nos dados simulados (seção 5 do PDF). */}
-          <p className="m-0 mt-2 text-sm">
-            {situacao
-              ? `Periodicidade: ${periodicidade}, pela cor em vigor (${ROTULO_COR[situacao.cor_vigente]}).`
-              : 'Periodicidade: sai da cor em vigor do município (semestral no verde; trimestral no amarelo e no vermelho).'}
-          </p>
-        </Secao>
-
-        <Secao
-          id="form-reuniao-ata"
-          titulo="Ata da reunião de escuta"
-          nota={`A ata entra no dia da reunião ou depois, até ${diasUteis(parametros.dias_uteis_ata)}; passado o prazo, a reunião aparece como ata atrasada no painel da gestora. O momento reservado entra junto com a ata.`}
-          aoEnviar={enviarAta}
-          botao="Registrar a ata"
-          retorno={retornos.ata ?? null}
-          para={nome}
-        >
-          <Campo id="ata-reuniao" rotulo="Reunião">
-            <select id="ata-reuniao" className={CLASSE_CAMPO} value={reuniaoDaAta} onChange={(e) => setReuniaoDaAta(e.target.value)}>
-              <option value="">
-                {!escolhido
-                  ? 'Escolha antes o município'
-                  : reunioesSemAta.length === 0
-                    ? 'Nenhuma reunião sem ata: marque uma acima'
-                    : 'Escolha a reunião'}
-              </option>
-              {reunioesSemAta.map((x) => (
-                <option key={x.id} value={String(x.id)}>
-                  {opcaoDaReuniao(x, hoje, parametrosDaData(x.data))}
-                </option>
-              ))}
-            </select>
-          </Campo>
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              className={CLASSE_MARCA}
-              checked={cronogramaConfirmado}
-              onChange={(e) => setCronogramaConfirmado(e.target.checked)}
-            />
-            O município confirmou o cronograma
-          </label>
-          <Campo id="reuniao-combinado" rotulo="O que ficou combinado">
-            <textarea
-              id="reuniao-combinado"
-              rows={2}
-              className={CLASSE_CAMPO}
-              value={encaminhamentos}
-              onChange={(e) => setEncaminhamentos(e.target.value)}
-            />
-          </Campo>
-          <fieldset className="m-0 rounded border border-[#d9d9d9] p-3">
-            <legend className="px-1 font-semibold">Momento reservado</legend>
-            <p className="mb-2 mt-0 text-sm">
-              Na versão real, o momento reservado é confidencial: só a gestora de referência principal do município, a Líder
-              do NFP e a SPE leem o que for registrado aqui; ninguém mais. No protótipo, quem entra na Integra vê tudo.
+            <p className="m-0 text-sm">
+              Prazo do relatório de {mesAno(mes)}: vence em {formatarDia(prazoDoMes)} ({parametros.dia_util_do_relatorio}º dia útil do mês seguinte).
+              {coordenadorId !== 0 && !relatorioDoMes && hoje > prazoDoMes && ' Atrasado: ainda não foi entregue.'}
             </p>
-            <Campo id="reuniao-reservado" rotulo="Queixa no momento reservado">
-              <select
-                id="reuniao-reservado"
-                className={CLASSE_CAMPO}
-                value={reservado}
-                onChange={(e) => setReservado(e.target.value as TipoOcorrencia | '')}
-              >
-                <option value="">Nenhuma</option>
+            {relatorioDoMes && (
+              <p className="m-0 text-sm">
+                Já entregue para {mesAno(mes)} por este coordenador: {relatorioDoMes.formacoes_realizadas} de{' '}
+                {relatorioDoMes.formacoes_previstas} formações e {relatorioDoMes.visitas_realizadas} de{' '}
+                {relatorioDoMes.visitas_previstas} visitas. Mandar de novo corrige o relatório: vale o novo, e o anterior fica
+                guardado.
+                {relatorioDoMes.justificativa && ` Justificativa: ${relatorioDoMes.justificativa}`}
+              </p>
+            )}
+            <div className="grid gap-3 sm:grid-cols-2">
+              {(
+                [
+                  ['relatorio-fp', 'Formações previstas', 'previstas'],
+                  ['relatorio-fr', 'Formações realizadas', 'realizadas'],
+                ] as const
+              ).map(([campo, rotulo, parte]) => {
+                const erros = errosDoNumero(rotulo);
+                return (
+                  <Campo key={campo} id={campo} rotulo={rotulo}>
+                    <input
+                      id={campo}
+                      type="number"
+                      min={0}
+                      step={1}
+                      inputMode="numeric"
+                      className={`${CLASSE_CAMPO} ${erros.length > 0 ? 'border-2 border-[#D9473B]' : ''}`}
+                      value={campos[parte]}
+                      onChange={(e) => editar({ [parte]: e.target.value })}
+                      {...(erros.length > 0 && { 'aria-invalid': true, 'aria-describedby': `${campo}-erro` })}
+                    />
+                    {erros.length > 0 && (
+                      <p id={`${campo}-erro`} className="m-0 mt-1 text-sm font-semibold text-[#C0392B]">
+                        {erros.join(' ')}
+                      </p>
+                    )}
+                  </Campo>
+                );
+              })}
+            </div>
+            <p className="m-0 text-sm">
+              Visitas, da Logística e do pedido de viagem (FRV), só leitura:{' '}
+              {sistema
+                ? `${sistema.visitas_realizadas} de ${sistema.visitas_previstas} realizadas.`
+                : coordenadorId !== 0
+                  ? 'sem dado para este coordenador e mês.'
+                  : !escolhido
+                    ? 'escolha o município.'
+                    : coordenadores.length === 0
+                      ? 'o município ainda não tem coordenador.'
+                      : 'escolha o coordenador.'}
+            </p>
+            <Campo id="relatorio-justificativa" rotulo="Justificativa (realizadas abaixo do previsto)">
+              <textarea
+                id="relatorio-justificativa"
+                rows={2}
+                aria-describedby={`relatorio-justificativa-nota${errosJustificativa.length > 0 ? ' relatorio-justificativa-erro' : ''}`}
+                aria-invalid={errosJustificativa.length > 0 || undefined}
+                className={`${CLASSE_CAMPO} ${errosJustificativa.length > 0 ? 'border-2 border-[#D9473B]' : ''}`}
+                value={campos.justificativa}
+                onChange={(e) => editar({ justificativa: e.target.value })}
+              />
+              {errosJustificativa.length > 0 && (
+                <p id="relatorio-justificativa-erro" className="m-0 mt-1 text-sm font-semibold text-[#C0392B]">
+                  {errosJustificativa.join(' ')}
+                </p>
+              )}
+              <span id="relatorio-justificativa-nota" className="mt-1 block text-sm">
+                {sistema && `Veio do sistema: ${sistema.formacoes_previstas} formações previstas e ${sistema.formacoes_realizadas} realizadas. `}
+                Obrigatória quando as realizadas ficam abaixo ou acima do previsto, ou quando você muda um número que veio do sistema.
+              </span>
+            </Campo>
+          </Secao>
+        )}
+
+        {mostra('ocorrencia') && (
+          <Secao
+            id="form-ocorrencia"
+            titulo="Nova ocorrência"
+            nivel={nivel}
+            nota={`Uma reclamação deixa o município vermelho na hora: a cor em vigor muda e as tarefas do vermelho começam, salvo se o Comitê já desfez o vermelho por esse mesmo motivo; o Comitê confirma ou desfaz depois. Registre também quando a ocorrência foi respondida ao município (meta de ${parametros.meta_resposta_horas} h corridas); a resposta pode entrar depois, na lista abaixo.`}
+            aoEnviar={enviarOcorrencia}
+            botao="Registrar ocorrência"
+            retorno={retornos.ocorrencia ?? null}
+            para={nome}
+            depois={respostasPendentes}
+          >
+            <Campo id="ocorrencia-tipo" rotulo="Tipo">
+              <select id="ocorrencia-tipo" className={CLASSE_CAMPO} value={tipo} onChange={(e) => setTipo(e.target.value as TipoOcorrencia)}>
                 {(Object.keys(TIPOS) as TipoOcorrencia[]).map((t) => (
                   <option key={t} value={t}>
                     {TIPOS[t]}
@@ -863,54 +798,230 @@ export default function RelatorioMensal(): JSX.Element {
                 ))}
               </select>
             </Campo>
-            {reservado !== '' && (
-              <Campo id="reuniao-reservado-hora" rotulo="Hora deste registro">
+            <Campo id="ocorrencia-origem" rotulo="Por onde chegou">
+              <select
+                id="ocorrencia-origem"
+                className={CLASSE_CAMPO}
+                value={origem}
+                onChange={(e) => setOrigem(e.target.value as OrigemOcorrencia)}
+              >
+                {ORIGENS.map((o) => (
+                  <option key={o} value={o}>
+                    {ROTULO_ORIGEM[o]}
+                  </option>
+                ))}
+              </select>
+            </Campo>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Campo id="ocorrencia-data" rotulo="Data">
                 <input
-                  id="reuniao-reservado-hora"
-                  type="time"
-                  aria-describedby="reuniao-reservado-hora-nota"
+                  id="ocorrencia-data"
+                  type="date"
+                  min={periodo.inicio}
+                  max={hoje}
                   className={CLASSE_CAMPO}
-                  value={horaReservado}
-                  onChange={(e) => setHoraReservado(e.target.value)}
+                  value={dataOcorrencia}
+                  onChange={(e) => setDataOcorrencia(e.target.value)}
                 />
-                <span id="reuniao-reservado-hora-nota" className="mt-1 block text-sm">
-                  A queixa fica com a data da reunião. O tempo de resposta conta de hoje, nesta hora, quando ela chega a
-                  quem responde.
-                </span>
               </Campo>
+              <Campo id="ocorrencia-hora" rotulo="Hora">
+                <input
+                  id="ocorrencia-hora"
+                  type="time"
+                  className={CLASSE_CAMPO}
+                  value={horaOcorrencia}
+                  onChange={(e) => setHoraOcorrencia(e.target.value)}
+                />
+              </Campo>
+            </div>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" className={CLASSE_MARCA} checked={respondida} onChange={(e) => setRespondida(e.target.checked)} />
+              Já foi respondida
+            </label>
+            {respondida && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Campo id="ocorrencia-resposta-dia" rotulo="Dia da resposta">
+                  <input
+                    id="ocorrencia-resposta-dia"
+                    type="date"
+                    min={periodo.inicio}
+                    max={hoje}
+                    className={CLASSE_CAMPO}
+                    value={diaResposta}
+                    onChange={(e) => setDiaResposta(e.target.value)}
+                  />
+                </Campo>
+                <Campo id="ocorrencia-resposta-hora" rotulo="Hora da resposta">
+                  <input
+                    id="ocorrencia-resposta-hora"
+                    type="time"
+                    className={CLASSE_CAMPO}
+                    value={horaResposta}
+                    onChange={(e) => setHoraResposta(e.target.value)}
+                  />
+                </Campo>
+              </div>
             )}
-          </fieldset>
-        </Secao>
+          </Secao>
+        )}
 
-        <section aria-labelledby="observacao-titulo" className="rounded border border-[#8c8c8c] bg-white p-4">
-          <Title level={2} id="observacao-titulo" style={{ fontSize: 20 }}>
-            Observação de formação
-          </Title>
-          <p className="mb-3 text-sm">A observação de formação é registrada na DFF, junto do PDI; o sistema lê de lá.</p>
-          {escolhido &&
-            (observacoes.length === 0 ? (
-              <p className="m-0 text-sm">Nenhuma observação de formação de {nome} lida da DFF.</p>
+        {mostra('marcar') && (
+          <Secao
+            id="form-reuniao-marcar"
+            titulo="Marcar a reunião de escuta"
+            nivel={nivel}
+            nota={`A cada 6 meses no verde e a cada 3 meses no amarelo e no vermelho. A reunião é marcada antes (a data pode ser depois de hoje); a ata é registrada depois, até ${diasUteis(parametros.dias_uteis_ata)} após a reunião.`}
+            aoEnviar={enviarMarcacao}
+            botao="Marcar a reunião"
+            retorno={retornos.marcar ?? null}
+            para={nome}
+          >
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Campo id="reuniao-data" rotulo="Data da reunião">
+                <input
+                  id="reuniao-data"
+                  type="date"
+                  min={periodo.inicio}
+                  className={CLASSE_CAMPO}
+                  value={dataReuniao}
+                  onChange={(e) => setDataReuniao(e.target.value)}
+                />
+              </Campo>
+            </div>
+            {/* Rodada 5: a periodicidade sai da cor em vigor, como nos dados simulados (seção 5 do PDF). */}
+            <p className="m-0 mt-2 text-sm">
+              {situacao
+                ? `Periodicidade: ${periodicidade}, pela cor em vigor (${ROTULO_COR[situacao.cor_vigente]}).`
+                : 'Periodicidade: sai da cor em vigor do município (semestral no verde; trimestral no amarelo e no vermelho).'}
+            </p>
+          </Secao>
+        )}
+
+        {mostra('ata') && (
+          <Secao
+            id="form-reuniao-ata"
+            titulo="Ata da reunião de escuta"
+            nivel={nivel}
+            nota={`A ata entra no dia da reunião ou depois, até ${diasUteis(parametros.dias_uteis_ata)}; passado o prazo, a reunião aparece como ata atrasada no painel da gestora. O momento reservado entra junto com a ata.`}
+            aoEnviar={enviarAta}
+            botao="Registrar a ata"
+            retorno={retornos.ata ?? null}
+            para={nome}
+          >
+            <Campo id="ata-reuniao" rotulo="Reunião">
+              <select id="ata-reuniao" className={CLASSE_CAMPO} value={reuniaoDaAta} onChange={(e) => setReuniaoDaAta(e.target.value)}>
+                <option value="">
+                  {!escolhido
+                    ? 'Escolha antes o município'
+                    : reunioesSemAta.length === 0
+                      ? 'Nenhuma reunião sem ata: marque uma acima'
+                      : 'Escolha a reunião'}
+                </option>
+                {reunioesSemAta.map((x) => (
+                  <option key={x.id} value={String(x.id)}>
+                    {opcaoDaReuniao(x, hoje, parametrosDaData(x.data))}
+                  </option>
+                ))}
+              </select>
+            </Campo>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                className={CLASSE_MARCA}
+                checked={cronogramaConfirmado}
+                onChange={(e) => setCronogramaConfirmado(e.target.checked)}
+              />
+              O município confirmou o cronograma
+            </label>
+            <Campo id="reuniao-combinado" rotulo="O que ficou combinado">
+              <textarea
+                id="reuniao-combinado"
+                rows={2}
+                className={CLASSE_CAMPO}
+                value={encaminhamentos}
+                onChange={(e) => setEncaminhamentos(e.target.value)}
+              />
+            </Campo>
+            <fieldset className="m-0 rounded border border-[#d9d9d9] p-3">
+              <legend className="px-1 font-semibold">Momento reservado</legend>
+              <p className="mb-2 mt-0 text-sm">
+                Na versão real, o momento reservado é confidencial: só a gestora de referência principal do município, a Líder
+                do NFP e a SPE leem o que for registrado aqui; ninguém mais. No protótipo, quem entra na Integra vê tudo.
+              </p>
+              <Campo id="reuniao-reservado" rotulo="Queixa no momento reservado">
+                <select
+                  id="reuniao-reservado"
+                  className={CLASSE_CAMPO}
+                  value={reservado}
+                  onChange={(e) => setReservado(e.target.value as TipoOcorrencia | '')}
+                >
+                  <option value="">Nenhuma</option>
+                  {(Object.keys(TIPOS) as TipoOcorrencia[]).map((t) => (
+                    <option key={t} value={t}>
+                      {TIPOS[t]}
+                    </option>
+                  ))}
+                </select>
+              </Campo>
+              {reservado !== '' && (
+                <Campo id="reuniao-reservado-hora" rotulo="Hora deste registro">
+                  <input
+                    id="reuniao-reservado-hora"
+                    type="time"
+                    aria-describedby="reuniao-reservado-hora-nota"
+                    className={CLASSE_CAMPO}
+                    value={horaReservado}
+                    onChange={(e) => setHoraReservado(e.target.value)}
+                  />
+                  <span id="reuniao-reservado-hora-nota" className="mt-1 block text-sm">
+                    A queixa fica com a data da reunião. O tempo de resposta conta de hoje, nesta hora, quando ela chega a
+                    quem responde.
+                  </span>
+                </Campo>
+              )}
+            </fieldset>
+          </Secao>
+        )}
+
+        {mostra('observacao') && (
+          <section aria-labelledby="observacao-titulo" className="rounded border border-[#8c8c8c] bg-white p-4">
+            <Title level={nivel} id="observacao-titulo" style={{ fontSize: nivel === 3 ? 18 : 20 }}>
+              Devolutivas recebidas
+            </Title>
+            {/* V3 p. 8 (Z4): na porta, as devolutivas aparecem sempre, as de todos os municípios do coordenador. */}
+            {!meusMunicipios && !escolhido ? (
+              <p className="m-0 text-sm">Escolha o município para ver as devolutivas dele.</p>
+            ) : observacoes.length === 0 ? (
+              <p className="m-0 text-sm">Nenhuma devolutiva recebida.</p>
             ) : (
-              <ul aria-label={`Observações de formação de ${nome}, lidas da DFF`} className="m-0 pl-5 text-sm">
+              <ul className="m-0 grid list-none gap-2 p-0 text-sm">
                 {observacoes.map((t) => (
-                  <li key={t.id}>Registrada na DFF em {formatarDia(t.concluida_em ?? '')} (lida da DFF)</li>
+                  <li key={t.id}>
+                    <strong className="block">Observação de formação · {formatarDia(t.concluida_em ?? '').slice(0, 5)}</strong>
+                    <span className="block" style={{ color: VISUAL_SEMAFORO.tons.neutro.texto }}>
+                      {meusMunicipios && `${nomeDe(t.municipio)} · `}Gestora pedagógica · pontos fortes e aspectos a melhorar
+                    </span>
+                    {/* O "ler devolutiva" (N41) sai com a Tela 7 antiga (adendo de 03/12, i4); a devolutiva vai para o bloco
+                        de "Resultados dos meus municípios" (D21, pendente com o dono). */}
+                  </li>
                 ))}
               </ul>
-            ))}
-        </section>
+            )}
+          </section>
+        )}
       </div>
 
       <section aria-labelledby="relatorio-sessao" className="mt-8">
-        <Title level={2} id="relatorio-sessao" style={{ fontSize: 20 }}>
+        <Title level={nivel} id="relatorio-sessao" style={{ fontSize: nivel === 3 ? 18 : 20 }}>
           Registrado nesta sessão
         </Title>
         <div aria-live="polite">
-          {anotacoes.length === 0 ? (
+          {daPorta.length === 0 ? (
             <p>Nada registrado ainda.</p>
           ) : (
             <ul aria-label="Registrado nesta sessão" className="m-0 pl-5">
-              {anotacoes.map(({ texto }, i) => (
-                <li key={anotacoes.length - i}>{texto}</li>
+              {daPorta.map(({ texto }, i) => (
+                <li key={daPorta.length - i}>{texto}</li>
               ))}
             </ul>
           )}

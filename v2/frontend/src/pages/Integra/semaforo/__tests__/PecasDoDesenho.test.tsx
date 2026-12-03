@@ -8,6 +8,7 @@ import { describe, expect, test, vi } from 'vitest';
 
 import { definirLarguraTela } from '../../../../test/larguraTela';
 import { VISUAL_SEMAFORO } from '../../visual';
+import { Mudanca } from '../componentes/PecasDoAcompanhamento';
 import {
   AbaConfidencial,
   BotaoPrincipal,
@@ -73,6 +74,28 @@ describe('L2 — tendência', () => {
   test('"= era 91%" é lido como "sem mudança, era 91%"', () => {
     const { container } = render(<Tendencia tipo="igual" era="91%" />);
     expect(container.querySelector('.sem-selo')!.textContent).toBe('=sem mudança, era 91%');
+  });
+
+  // Decisão do dono de 03/12 e L2 da especificação: a mudança desde o ciclo anterior (Comitê, Ficha, Painel da gestora e
+  // Indicadores) é a pílula "▼ piorou" (vermelha) ou "▲ melhorou" (verde), em minúscula, seguida de "era <cor>".
+  test.each([
+    ['amarelo', 'vermelho', '▼ piorou', 'vermelho', 'era amarelo'],
+    ['vermelho', 'verde', '▲ melhorou', 'verde', 'era vermelho'],
+  ] as const)('mudança de %s para %s: a pílula "%s" (%s) e "%s"', (anterior, atual, pilula, tom, era) => {
+    const { container } = render(<Mudanca anterior={anterior} atual={atual} />);
+    const mudanca = container.firstElementChild as HTMLElement;
+    expect(mudanca).toHaveTextContent(`${pilula} ${era}`);
+    const selo = mudanca.querySelector('.sem-selo') as HTMLElement;
+    expect(selo).toHaveTextContent(pilula);
+    expect(selo).toHaveStyle({ background: rgb(VISUAL_SEMAFORO.tons[tom].fundo), color: rgb(VISUAL_SEMAFORO.tons[tom].texto) });
+    expect(within(selo).getByText(pilula.slice(0, 1))).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  test('sem mudança: na cor do texto, sem seta', () => {
+    const { container } = render(<Mudanca anterior="verde" atual="verde" />);
+    const mudanca = container.firstElementChild as HTMLElement;
+    expect(mudanca).toHaveTextContent('Sem mudança');
+    expect(mudanca.style.color).toBe('');
   });
 });
 

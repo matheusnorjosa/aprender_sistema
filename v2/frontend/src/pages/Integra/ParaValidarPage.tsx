@@ -90,7 +90,7 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'O coordenador veria os relatórios mensais a preencher e o resultado agregado da pesquisa dos seus municípios, sem o momento reservado e sem saber quem respondeu.',
         prototipo:
-          'Segue a decisão 21: o coordenador não entra na Integra; o relatório mensal e as tarefas dele no amarelo ficam numa tela à parte do sistema. Essa tela ainda não existe no protótipo: o relatório mensal está na tela Relatório mensal e formulários, preenchido por quem entra na Integra, e a nota dessa tela diz o que o coordenador verá na tela à parte.',
+          'Segue a decisão 21: o coordenador não entra na Integra; o relatório mensal e as tarefas dele no amarelo ficam numa tela à parte do sistema. Na demonstração, a porta do coordenador (Tela 7 do desenho, sugestão a validar) mostra o relatório mensal dos municípios dele e as devolutivas recebidas; o resultado juntado da pesquisa entra com a tela nova, no PR L.',
         paraDecidir: 'O que mais entra na tela à parte do coordenador? Por exemplo, o resultado agregado da pesquisa dos municípios dele, sem o momento reservado e sem saber quem respondeu.',
         decidido: {
           numero: 80,
@@ -232,6 +232,14 @@ const TEMAS: Tema[] = [
         paraDecidir: 'Nada a decidir: o dono mandou seguir o desenho em 02/12. Conferir na prévia o menu e a porta de cada perfil.',
       },
       {
+        titulo: 'Setas de tendência: ▲ melhorou e ▼ piorou',
+        origem: 'O PDF (V3 p. 1 e p. 2) desenha ▲ piorou e ▼ melhorou',
+        oQueDiz: 'Na legenda do desenho V3 (p. 1 e p. 2), a seta para cima marca o município que piorou, e a seta para baixo, o que melhorou.',
+        prototipo:
+          '▲ melhorou em verde e ▼ piorou em vermelho, em todas as telas do Semáforo: no Comitê, na Ficha, no Painel da gestora, nos Indicadores e no retorno do registro.',
+        paraDecidir: 'Decidido pelo dono em 03/12, por cima do PDF.',
+      },
+      {
         titulo: 'Telas sem desenho no PDF',
         origem: 'Os menus do V3 levam a telas que o PDF não desenha',
         oQueDiz:
@@ -246,7 +254,7 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'A Tela 11 mostra 4 ciclos de 75 dias por ano, a janela de 3 meses das ocorrências ("Ocorrências no trimestre") e os prazos do vermelho em dias corridos ("48 h · 5 · 15 · 30").',
         prototipo:
-          'A tela mostra o que a conta usa hoje: 6 ciclos de 2 meses por ano (o atual tem 61 dias), as ocorrências do ano ("Ocorrências no ano"), desde a 1ª formação, zerando em janeiro (decisão 32), e os prazos do vermelho e o da pesquisa em dias úteis, cada um dos 4 prazos do vermelho num campo com a sua unidade (D13). Ciclos por ano, duração do ciclo e janela ficam sem edição até o calendário dos ciclos e o I4 de 3 meses (Marco 1). A média da pesquisa ainda na escala de 1 a 5, com faixas 4,0 e 3,0 (o desenho: 1 a 4, com 3,25 e 2,5), até o PR B1. O mesmo número vale para encaminhar a ocorrência e para a meta do tempo médio até a resposta, que a decisão de 02/12 separa; o PR do estado "encaminhada" os separa.',
+          'A tela mostra o que a conta usa hoje: 6 ciclos de 2 meses por ano (o atual tem 61 dias), as ocorrências do ano ("Ocorrências no ano"), desde a 1ª formação, zerando em janeiro (decisão 32), e os prazos do vermelho e o da pesquisa em dias úteis, cada um dos 4 prazos do vermelho num campo com a sua unidade (D13). Ciclos por ano, duração do ciclo e janela ficam sem edição até o calendário dos ciclos e o I4 de 3 meses (Marco 1). O mesmo número vale para encaminhar a ocorrência e para a meta do tempo médio até a resposta, que a decisão de 02/12 separa; o PR do estado "encaminhada" os separa.',
         paraDecidir:
           'Reunião (5), plano (15) e devolutiva (30) do vermelho, e a resposta à pesquisa (10): dias corridos, como no desenho, ou dias úteis com feriado, como nas regras das tarefas do plano? O contato passa a 48 h corridas no PR F. Até lá, a tela pode mostrar "2 dias" e "dias úteis", que é o que a conta faz?',
       },
@@ -315,6 +323,15 @@ const TEMAS: Tema[] = [
         paraDecidir: 'Decidir quem registra (a gestora de referência ou a Líder do NFP) e em que tela.',
       },
       {
+        titulo: 'Texto dos 6 itens da pesquisa',
+        origem: 'V3 p. 11 dá só os itens 2 e 3; V2 p. 7 dá os assuntos',
+        oQueDiz:
+          'O V3 escreve só o texto dos itens 2 e 3 ("As formações têm qualidade e são pertinentes à rede." e "O coordenador está presente, disponível e se comunica bem."). O V2 dá o assunto dos outros: cumprimento do cronograma acordado, apoio nas avaliações internas, uso das coleções e materiais em sala e percepção de avanço nas aprendizagens.',
+        prototipo:
+          'Os itens 1, 4, 5 e 6 foram escritos no mesmo jeito de frase: "O cronograma acordado é cumprido.", "A parceria apoia a rede nas avaliações internas.", "Os professores usam as coleções e os materiais em sala." e "Percebemos avanço nas aprendizagens.". O item 4 fala da parceria, como a nota de recomendação (S8).',
+        paraDecidir: 'Aprovar as frases dos itens 1, 4, 5 e 6?',
+      },
+      {
         titulo: 'Sino de alertas na barra',
         origem: 'O V2 (p. 3 e p. 19) cita; o V3 não desenha',
         oQueDiz:
@@ -329,9 +346,8 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'O desenho V3 dá ao coordenador o próprio painel (Tela 7, marcada como sugestão a validar) e ao Relacionamento a Tela 8, os dois com menu, como quem entra no sistema. A decisão 21 diz que o coordenador não entra na Integra, e a decisão 22, que o Relacionamento registra a ocorrência por link, sem conta.',
         prototipo:
-          'Na demonstração, o "Ver como" mostra os dois perfis como no desenho, com o menu de cada um e sem o link para a Ficha do município. Para a versão real, nada mudou: as decisões 21 e 22 continuam valendo, e a matriz de quem vê, abaixo, é a mesma.',
-        paraDecidir:
-          'O desenho V3 substitui as decisões 21 e 22? O plano de 02/12 (pergunta 3) recomenda que sim: o coordenador e o Relacionamento entram com login.',
+          'Na demonstração, o "Ver como" mostra os dois perfis como no desenho, com o menu de cada um, sem o link para a Ficha e sem a cor do município (matriz do V2, p. 4). A decisão 22 caiu com o plano de 02/12 (pergunta 3): o Relacionamento registra a ocorrência com login, e a Tela 8 diz isso. A decisão 21 continua valendo até o dono validar a Tela 7, que o desenho marca como sugestão. A matriz de quem vê, abaixo, troca as linhas do relatório e da ocorrência quando as Telas 7 e 8 forem refeitas (PRs L e I).',
+        paraDecidir: 'O desenho V3 substitui a decisão 21? Com ele, o coordenador entra com login no próprio painel (Tela 7).',
       },
       {
         titulo: 'A Líder do NFP no Comitê',
@@ -381,7 +397,11 @@ const TEMAS: Tema[] = [
         prototipo:
           'O prazo é de 10 dias úteis depois do envio do link. A tela da pesquisa mostra a data do envio e o prazo; o painel da gestora mostra o dia do prazo em Pendências ("dia 4 de 10") e as duas datas no botão "Enviar pesquisa do ciclo" (ver o ponto abaixo).',
         paraDecidir: 'Confirmar os 10 dias a partir do envio.',
-        decidido: { numero: 76, resposta: 'O articulador responde a pesquisa em até 10 dias úteis.' },
+        decidido: {
+          numero: 76,
+          resposta:
+            'O articulador responde a pesquisa em até 10 dias úteis. Revista em 02/12 (plano, pergunta 3): 10 dias após o envio, como nos documentos V2 e V3. A demonstração ainda conta 10 dias úteis; passa a contar 10 dias com o calendário dos ciclos (PR B2), e a pesquisa passa a dizer "(10 dias após o envio)".',
+        },
       },
       {
         titulo: 'Quando a gestora manda o link da pesquisa?',
@@ -435,12 +455,12 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'Com mais de uma resposta no município, o NPS é a média das notas, e o município conta como "respondeu" quando pelo menos um articulador responde no prazo.',
         prototipo:
-          'A pesquisa é por projeto: cada projeto do município tem a sua resposta no ciclo, e o mesmo articulador em dois projetos responde uma vez por projeto (a segunda resposta do mesmo projeto é recusada). Como a média e o NPS do município somam os projetos está no ponto "Média e NPS do município", abaixo. O NPS é a média das notas, e a tela mostra também a maior e a menor. O município respondeu quando cada projeto respondeu no prazo: vale o pior projeto.',
+          'A pesquisa é do município, sem projeto (documentos de 02/12): cada articulador responde uma vez, e todas as respostas no prazo entram. A média dos 6 itens (de 1 a 4) e o NPS são a média das respostas no prazo, e a tela mostra também a maior e a menor nota do NPS. O município respondeu quando pelo menos um articulador respondeu no prazo.',
         paraDecidir: 'Confirmar a média e o "pelo menos um".',
         decidido: {
           numero: 51,
           resposta:
-            'A pesquisa é por projeto: cada projeto pode ter o seu articulador; se for o mesmo, ele responde uma por projeto. O NPS mostra a maior nota, a menor e a média, e a cor sai da média (decisão 31).',
+            'Revista em 02/12 (S10), seguindo os documentos V2 e V3: a pesquisa é do município, e não mais por projeto. Todas as respostas do ciclo entram, com a média dos 6 itens e a média do NPS; o município respondeu quando pelo menos um articulador respondeu no prazo. O NPS mostra a maior nota, a menor e a média, e a cor sai da média (decisão 31).',
         },
       },
       {
@@ -477,11 +497,14 @@ const TEMAS: Tema[] = [
         titulo: 'Média, NPS e cronograma: a cor sai do número exato',
         origem: 'Leitura do protótipo: o PDF do Semáforo (seção 3) não fecha a conta',
         oQueDiz:
-          'O PDF dá as faixas com números redondos (média 4,0 ou mais é verde e 3,0 a 3,9 é amarelo; cronograma 90% ou mais é verde e 70% a 89% é amarelo) e não diz o que fazer com um valor no meio, como 3,95 ou 89,5%.',
+          'O PDF dá as faixas com números redondos (média 4,0 ou mais é verde e 3,0 a 3,9 é amarelo; cronograma 90% ou mais é verde e 70% a 89% é amarelo) e não diz o que fazer com um valor no meio, como 3,95 ou 89,5%. Os documentos de 02/12 (V2) passam a média para a escala de 1 a 4, com as faixas 3,25 e 2,5.',
         prototipo:
-          'A cor sai do número exato, sem arredondar: 3,95 é amarelo e 89,5% é amarelo. A tela mostra 2 casas (3,95 e 89,50%), para o número que aparece ser o que deu a cor. As faixas ficam escritas sem buraco: de 3,0 a menos de 4,0; de 70% a menos de 90%.',
+          'A cor sai do número exato, sem arredondar. Na escala de 1 a 4, 3,24 é amarelo e 3,25 é verde; no cronograma, 89,9% é amarelo (os casos de prova do documento V2). A tela mostra 2 casas (3,24 e 89,90%), para o número que aparece ser o que deu a cor. As faixas ficam escritas sem buraco: de 2,5 a menos de 3,25; de 70% a menos de 90%.',
         paraDecidir: 'Confirmar que vale o número que aparece na tela.',
-        decidido: { numero: 30, resposta: 'A cor sai do número exato, não do arredondado: 3,95 é amarelo; 89,5% é amarelo. A tela mostra 2 casas.' },
+        decidido: {
+          numero: 30,
+          resposta: 'A cor sai do número exato, não do arredondado: 3,95 era amarelo na escala de 1 a 5; na de 1 a 4, desde 02/12, 3,24 é amarelo. 89,5% é amarelo. A tela mostra 2 casas.',
+        },
       },
       {
         titulo: 'NPS: média das notas, e as notas quebradas',
@@ -552,6 +575,15 @@ const TEMAS: Tema[] = [
           resposta:
             'Volta ao verde depois de 2 ciclos fechados seguidos sem alerta, contados da cor publicada; o ciclo em andamento só conta ao fechar.',
         },
+      },
+      {
+        titulo: 'Saída do vermelho: um ciclo "em recuperação" ou dois?',
+        origem: 'Documento V2 de 02/12: a p. 12 e 13 e a p. 21 não dizem o mesmo',
+        oQueDiz:
+          'O pseudocódigo da V2 (p. 13) dá verde quando o ciclo anterior também foi limpo: um ciclo amarelo "em recuperação" e, no 2º ciclo limpo seguido, verde. Os casos de prova da mesma V2 (p. 21) falam em "saída do vermelho (amarelo em recuperação por dois ciclos e depois verde)".',
+        prototipo:
+          'Segue a p. 12 e 13, o plano aprovado e a decisão 45: depois do vermelho, o 1º ciclo limpo fica amarelo "em recuperação" e o 2º ciclo limpo seguido já é verde. O teste do caso da p. 21 usa essa conta.',
+        paraDecidir: 'Confirmar um ciclo "em recuperação" (p. 13), ou passar para dois (p. 21), com o verde só no 3º ciclo limpo?',
       },
       {
         titulo: 'Quem faz cada tarefa de cada cor',
@@ -631,12 +663,12 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'O relatório mensal é do coordenador. Alguns municípios têm mais de um projeto, cada um com o seu coordenador.',
         prototipo:
-          'Cada projeto do município manda o seu relatório mensal, com as formações e as visitas dele; cada projeto tem o seu cronograma e a sua cor, e na cor do município entra o pior projeto. A tela do relatório mostra o cronograma de cada projeto e o do município. Até o critério de cada projeto chegar, todos usam a régua do PDF (ver o ponto "Cronograma por projeto", abaixo).',
+          'O relatório é do coordenador no município e no mês, somando as formações e as visitas dos projetos dele ali. O cronograma do município soma os relatórios de todos os coordenadores: não vale mais o pior projeto. O total do município aparece no indicador Cronograma da Ficha; a planilha dos relatórios volta na tela Relatórios mensais (PR L).',
         paraDecidir: 'Cada coordenador manda o seu relatório? Se sim, como juntar os números no cronograma do município?',
         decidido: {
           numero: 46,
           resposta:
-            'Cada projeto da Aprender Editora contratado pelo município tem o seu coordenador, as suas formações e o seu relatório mensal. Cada projeto tem o seu cronograma e a sua cor; na cor do município entra o pior. O critério de cada projeto o dono define depois.',
+            'Revista em 02/12 (plano aprovado, pergunta 3), seguindo os documentos V2 e V3: cada projeto tem o seu coordenador, mas o relatório mensal é do coordenador no município, e o cronograma do município soma os relatórios de todos os coordenadores. Não há mais cronograma nem cor por projeto.',
         },
       },
       {
@@ -654,13 +686,13 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'Para a Líder do NFP, o PDF lista: satisfação média e NPS por município, coordenador, gestora e projeto; reuniões de escuta no período (meta 100%); taxa de resposta à pesquisa (meta 80% ou mais); tempo médio de resposta a ocorrências (meta 48 h ou menos); municípios em vermelho com plano de ação no prazo; convergência entre a pesquisa e as ocorrências; e a distribuição do ICA (meta entre 70 e 130).',
         prototipo:
-          'A tela Indicadores da Líder mostra todos: a taxa de resposta (por projeto), as reuniões no período, a satisfação média e o NPS (por projeto, por coordenador e por gestora na tela; por município na planilha), o plano de ação no prazo, a distribuição do ICA, o tempo médio de resposta às ocorrências contra a meta de 48 h (a ocorrência guarda quando foi registrada e quando foi respondida) e a convergência entre a pesquisa e as ocorrências, com a lista dos municípios que divergem.',
+          'A tela Indicadores da Líder mostra todos: a taxa de resposta (o município respondeu quando pelo menos um articulador respondeu no prazo), as reuniões no período, a satisfação média e o NPS (por projeto, por coordenador e por gestora na tela; por município na planilha), o plano de ação no prazo, a distribuição do ICA, o tempo médio de resposta às ocorrências contra a meta de 48 h (a ocorrência guarda quando foi registrada e quando foi respondida) e a convergência entre a pesquisa e as ocorrências, com a lista dos municípios que divergem.',
         paraDecidir:
           'Como medir a convergência? A ocorrência passa a guardar quando foi respondida? A pesquisa pergunta o projeto avaliado?',
         decidido: {
           numero: 49,
           resposta:
-            'Medir a convergência e listar os municípios que divergem. Medir o tempo de resposta: a ocorrência guarda quando foi respondida, e a meta é 48 h (decisão 50). A pesquisa é por projeto (decisão 51).',
+            'Medir a convergência e listar os municípios que divergem. Medir o tempo de resposta: a ocorrência guarda quando foi respondida, e a meta é 48 h (decisão 50). A pesquisa era por projeto (decisão 51); desde 02/12, é do município (S10).',
         },
       },
       {
@@ -710,9 +742,14 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'Cada projeto tem o seu cronograma e a sua cor; na cor do município entra o pior (decisão 46). A pesquisa é por projeto (decisão 51).',
         prototipo:
-          'No cronograma e na resposta à pesquisa, vale o pior projeto. Já a média da pesquisa e o NPS do município juntam as respostas de todos os projetos. Isso pode esconder um projeto ruim: notas 10 num projeto e 6 no outro dão média 8 (amarelo), mas o segundo projeto, sozinho, seria vermelho. A pesquisa diz o nome do projeto no título, e a nota de recomendação pergunta pelo projeto avaliado, e não pela parceria com a Aprender Editora, como no PDF: quem responde por dois projetos dá uma nota para cada um.',
+          'Tudo é do município: a média e o NPS juntam as respostas no prazo de todos os articuladores, o cronograma soma os relatórios de todos os coordenadores, e a resposta à pesquisa vale com um articulador no prazo. A nota de recomendação pergunta pela parceria com a Aprender Editora, como no documento V3.',
         paraDecidir:
           'A média e o NPS do município juntam as respostas de todos os projetos, ou vale o pior projeto, como no cronograma (decisão 46)? A nota de recomendação é sobre o projeto ou sobre a parceria inteira?',
+        decidido: {
+          numero: 51,
+          resposta:
+            'Revista em 02/12 (S8 e S10): a média e o NPS juntam todas as respostas no prazo do município, e a nota de recomendação é sobre a parceria. O "pior projeto" da decisão 46 caiu.',
+        },
       },
       {
         titulo: 'Aviso e alerta de prazo: para qual coordenador?',
@@ -720,16 +757,25 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'No amarelo, agem a gestora de referência e os coordenadores. Cada projeto do município tem o seu coordenador, e há municípios com projetos de coordenadores diferentes.',
         prototipo:
-          'O aviso de piora para amarelo e o alerta de prazo das tarefas do amarelo vão para os coordenadores de todos os projetos do município, e não só para o do projeto que piorou: a cor e as tarefas são do município. Na tela da Líder, em "Por gerência", o município conta na gerência de cada coordenador dos seus projetos, e a planilha lista todos os coordenadores.',
+          'O aviso de piora para amarelo e o alerta de prazo das tarefas do amarelo vão para os coordenadores de todos os projetos do município: a cor e as tarefas são do município. Na tela da Líder, em "Por gerência", o município conta na gerência de cada coordenador dos seus projetos, e a planilha lista todos os coordenadores.',
         paraDecidir: 'O aviso vai para os coordenadores de todos os projetos do município, ou só para o do projeto que piorou?',
+        decidido: {
+          numero: 46,
+          resposta:
+            'Revista em 02/12 (S10 e plano, pergunta 3): não há cor por projeto; o aviso é do município e vai aos coordenadores de todos os projetos dele.',
+        },
       },
       {
         titulo: 'Cronograma por projeto: qual régua até o critério de cada projeto?',
         origem: 'Leitura do protótipo: decisão 46 (o critério de cada projeto o dono define depois)',
         oQueDiz: 'Cada projeto tem o seu cronograma e a sua cor; na cor do município entra o pior projeto.',
         prototipo:
-          'Enquanto o critério de cada projeto não vem, todos os projetos usam a régua do PDF: 90% ou mais é verde, de 70% a menos de 90% é amarelo, menos de 70% é vermelho.',
+          'Não há mais cronograma por projeto: o cronograma é do município, somando os relatórios de todos os coordenadores, com a régua do documento V2: 90% ou mais é verde, de 70% a menos de 90% é amarelo, menos de 70% é vermelho.',
         paraDecidir: 'Qual o critério de cada projeto?',
+        decidido: {
+          numero: 46,
+          resposta: 'Revista em 02/12 (plano, pergunta 3): o cronograma é do município, e não há critério por projeto.',
+        },
       },
       {
         titulo: 'Depois que o Comitê desfaz um vermelho, o que faz a cor mudar de novo?',
@@ -763,8 +809,8 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'A tela da Líder passa a mostrar a satisfação por projeto e o tempo médio de resposta às ocorrências, e a pesquisa é respondida por projeto.',
         prototipo:
-          'A satisfação por projeto junta, pelo nome do projeto, as respostas de todos os municípios que têm aquele projeto. O tempo médio de resposta usa todas as ocorrências do ano do calendário (de 1º de janeiro até hoje), inclusive as de antes da 1ª formação do ano, que não contam na cor. Na taxa de resposta à pesquisa, o município conta como "respondeu" só quando todos os projetos dele responderam no prazo.',
-        paraDecidir: 'Confirmar as três contas, em especial a do município com um projeto que não respondeu.',
+          'A pesquisa é do município: a satisfação por projeto junta, pelo nome do projeto, as respostas de todos os municípios que têm aquele projeto, e a de cada coordenador, as dos municípios em que ele tem projeto. O tempo médio de resposta usa todas as ocorrências do ano do calendário (de 1º de janeiro até hoje), inclusive as de antes da 1ª formação do ano, que não contam na cor. Na taxa de resposta à pesquisa, o município conta como "respondeu" quando pelo menos um articulador respondeu no prazo.',
+        paraDecidir: 'Confirmar as três contas, em especial a satisfação por projeto e por coordenador, que usa a pesquisa do município.',
       },
       {
         titulo: 'Convergência: quem entra na conta e o que é "concordar"',
@@ -814,9 +860,14 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'Cada projeto pode ter o seu articulador; se for o mesmo, ele responde uma pesquisa por projeto. A decisão não fala de duas pessoas respondendo pelo mesmo projeto.',
         prototipo:
-          'Só entra uma resposta por projeto no ciclo, e a segunda é recusada, mesmo que venha de outra pessoa. A tela aceita também a resposta do secretário ou da secretária municipal de educação: se o secretário responde primeiro, o articulador do mesmo projeto não consegue mais responder.',
+          'Não há mais recusa: a pesquisa é do município, e cada pessoa que responde (diretor(a) de ensino, técnico(a) que acompanha os projetos ou secretário(a)) entra na média do ciclo.',
         paraDecidir:
           'Pode haver mais de uma resposta por projeto no ciclo (por exemplo, a do articulador e a do secretário), com a média das notas, como sugeria o PDF?',
+        decidido: {
+          numero: 51,
+          resposta:
+            'Revista em 02/12 (S10): todas as respostas no prazo entram, com a média das notas. Na versão real, o link é um por articulador e aceita uma resposta só (documento V2, p. 7).',
+        },
       },
       {
         titulo: 'Meta de 48 h da resposta à ocorrência: horas corridas ou dias úteis?',
@@ -860,7 +911,7 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'A ata da reunião de escuta pode ser registrada até 5 dias úteis depois da reunião (decisão 48). O tempo de resposta às ocorrências tem a meta de 48 h (decisão 50). Nenhuma das duas diz de onde conta o tempo da queixa feita no momento reservado.',
         prototipo:
-          'A queixa fica com a data da reunião, que é quando foi feita e o dia que conta na cor. O tempo de resposta conta do dia e da hora em que a ata é registrada, que é quando a queixa chega a quem responde: a tela da ata pede essa hora. Assim, a ata registrada no prazo não põe a queixa fora da meta antes de alguém saber dela.',
+          'A queixa fica com a data da reunião, que é quando foi feita e o dia que conta na cor. O tempo de resposta conta do dia e da hora em que a ata é registrada, que é quando a queixa chega a quem responde: a tela da ata pede essa hora. Assim, a ata registrada no prazo não põe a queixa fora da meta antes de alguém saber dela. Na demonstração, a resposta à queixa do momento reservado entra na Tela 9 (PR J); até lá, ela fica sem resposta nas portas.',
         paraDecidir: 'O tempo de resposta da queixa do momento reservado conta da reunião ou do registro da ata?',
       },
       // Rodada 4 de revisão: leituras que as decisões de 25/11 não cobrem.
@@ -868,28 +919,30 @@ const TEMAS: Tema[] = [
         titulo: 'Amigos do Bem no Semáforo: entra?',
         origem: 'Leitura do protótipo: decisões 46, 51 e 56 (cada projeto com o seu cronograma e a sua pesquisa; o Amigos do Bem usa o local de cada formação)',
         oQueDiz:
-          'No Semáforo, cada projeto do município tem o seu relatório, o seu cronograma e a sua pesquisa (decisões 46 e 51). O Amigos do Bem é uma ONG, sem articulador municipal, e o local dele é o de cada formação (decisão 56). Nenhuma decisão diz se ele entra no Semáforo.',
+          'No Semáforo, o relatório mensal é do coordenador no município, e a pesquisa e o cronograma são do município (documentos de 02/12, no lugar das decisões 46 e 51). O Amigos do Bem é uma ONG, sem articulador municipal, e o local dele é o de cada formação (decisão 56). Nenhuma decisão diz se ele entra no Semáforo.',
         prototipo:
           'O Amigos do Bem conta na carga do coordenador no ICA, mas fica fora do Semáforo: não tem relatório mensal, pesquisa, cronograma nem cor. Nas fichas de Petrolina-PE e Santana do Ipanema-AL aparecem só os outros projetos do município, e Mauriti-CE não está no Semáforo.',
         paraDecidir: 'O Amigos do Bem entra no Semáforo como um projeto do município de cada local de formação? Quem responderia a pesquisa dele?',
       },
       {
         titulo: 'Relatório mensal com mais formações realizadas que previstas',
-        origem: 'Leitura do protótipo: decisões 46 e 47 (o cronograma de cada projeto; a formação adiada de comum acordo é só observação)',
+        origem: 'Leitura do protótipo: decisões 46 e 47 (o cronograma; a formação adiada de comum acordo é só observação)',
         oQueDiz:
-          'O cronograma cumprido é o realizado dividido pelo previsto no ciclo. A formação adiada pode acontecer num mês seguinte, e as decisões não dizem se o realizado do mês pode passar do previsto.',
+          'O cronograma cumprido é o realizado dividido pelo previsto no ciclo. A formação adiada pode acontecer num mês seguinte, e as decisões não dizem se o realizado do mês pode passar do previsto. O documento V2 (p. 7) diz "realizadas ≤ previstas, salvo justificativa"; o V3 (p. 8) só pede a justificativa abaixo do previsto.',
         prototipo:
-          'Só as formações são digitadas: vêm pré-preenchidas do sistema, e a tela aceita mais realizadas que previstas, sem aviso; quem muda um número que veio do sistema só precisa escrever a justificativa (decisão 81). As visitas vêm da Logística e do pedido de viagem (FRV) (decisão 82) e ficam só para leitura. A conta soma o ciclo inteiro e pode passar de 100%: 2 de 5 em novembro e 8 de 5 em dezembro dão 100% e verde, e o mês fraco some. Um erro de digitação (40 no lugar de 4) também passa, se vier com justificativa.',
-        paraDecidir: 'O realizado pode passar do previsto no mês (reposição)? Se puder, o cronograma fica limitado a 100%? Se não puder, a tela recusa?',
+          'Só as formações são digitadas: vêm pré-preenchidas do sistema, e a tela pede a justificativa quando as realizadas ficam abaixo do previsto (V3, p. 8), quando um número que veio do sistema muda (decisão 81) e também quando as realizadas passam do previsto (V2, p. 7). As visitas vêm da Logística e do pedido de viagem (FRV) (decisão 82) e ficam só para leitura. A conta soma o ciclo inteiro e pode passar de 100%: 2 de 5 em novembro e 8 de 5 em dezembro dão 100% e verde, e o mês fraco some. Um erro de digitação (40 no lugar de 4) também passa, se vier com justificativa.',
+        paraDecidir:
+          'Com a justificativa, o realizado passa do previsto no mês (reposição). Nesse caso, o cronograma fica limitado a 100%?',
       },
       {
         titulo: 'Relatório mensal: quando o coordenador justifica, e as visitas podem ser corrigidas?',
-        origem: 'Leitura do protótipo: decisões 81 e 82',
+        origem: 'Leitura do protótipo: decisões 81 e 82, e o desenho V3 (p. 8)',
         oQueDiz:
-          'O relatório mensal vem pré-preenchido com as formações do sistema, e o coordenador confere e justifica (decisão 81). As visitas vêm da Logística e do pedido de viagem (FRV) (decisão 82). As decisões não dizem quando a justificativa é obrigatória, nem se o coordenador pode corrigir uma visita.',
+          'O relatório mensal vem pré-preenchido com as formações do sistema, e o coordenador confere e justifica (decisão 81). As visitas vêm da Logística e do pedido de viagem (FRV) (decisão 82). O desenho V3 (p. 8) pede a justificativa quando as realizadas ficam abaixo do previsto e desenha as visitas previstas e realizadas como campos.',
         prototipo:
-          'A justificativa é obrigatória só quando o coordenador muda um número que veio do sistema; sem mudança, o relatório entra sem ela. As visitas aparecem só para leitura: o coordenador não muda nem justifica uma visita que veio errada.',
-        paraDecidir: 'A justificativa vale só quando um número muda, ou sempre? O coordenador pode corrigir uma visita que veio errada da FRV? Se puder, com justificativa?',
+          'A justificativa é obrigatória quando as realizadas ficam abaixo do previsto (V3, p. 8) ou quando o coordenador muda um número que veio do sistema (decisão 81); fora disso, o relatório entra sem ela. As visitas aparecem só para leitura: o coordenador não muda uma visita que veio errada.',
+        paraDecidir:
+          'As visitas no relatório mensal ficam só para leitura (decisão 82) ou viram campos, como no V3 (p. 8)? Se forem campos, o coordenador corrige uma visita que veio errada da FRV com justificativa?',
       },
       {
         titulo: 'Alerta de prazo "um dia antes": dia corrido ou dia útil?',
@@ -1044,12 +1097,13 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'Pelo PDF do Semáforo, a gestora pedagógica registra as observações de formação num formulário do sistema, e elas vão para o PDI do coordenador na Plataforma DFF. O cartão da DFF, na página da Integra, diz que a observação de formação é feita lá.',
         prototipo:
-          'A tela Relatório mensal e formulários não tem mais o formulário da observação: ela diz que a observação é registrada na DFF, junto do PDI, e mostra só para leitura as observações (simuladas) lidas da DFF para cada município.',
+          'A observação ainda não tem formulário no protótipo: ele chega com a tela da gestora pedagógica (Tela 6, PR M). Na porta do coordenador, as observações (simuladas) aparecem em "Devolutivas recebidas", só para leitura.',
         paraDecidir:
           'Onde a observação nasce: num formulário novo do Aprender Sistema, que manda para a DFF, ou na DFF, e o Aprender Sistema lê de lá?',
         decidido: {
           numero: 94,
-          resposta: 'A observação de formação é registrada na DFF, junto do PDI; o Aprender Sistema lê de lá para o Semáforo.',
+          resposta:
+            'A observação de formação é registrada na DFF, junto do PDI; o Aprender Sistema lê de lá para o Semáforo. Revista em 02/12 (plano aprovado, pergunta 3): a observação nasce no sistema, na tela da gestora pedagógica (Tela 6).',
         },
       },
     ],
@@ -1134,7 +1188,7 @@ const DADOS_SEMAFORO: Dado[] = [
     dado: 'Pesquisa do articulador',
     onde: ['falta'],
     detalhe:
-      'O projeto avaliado, os 6 itens, a nota NPS e se respondeu no prazo: uma por projeto do município. Na versão real, link sem login; no protótipo, respondida na mesma tela.',
+      'Os 6 itens (de 1 a 4), a nota de recomendação sobre a parceria e se respondeu no prazo: uma por articulador do município. Na versão real, link sem login; no protótipo, respondida na mesma tela. A planilha das respostas volta na aba Pesquisas da Ficha (PR K).',
   },
   {
     dado: 'Cronograma cumprido',
@@ -1147,10 +1201,10 @@ const DADOS_SEMAFORO: Dado[] = [
     detalhe: 'O pedido de viagem da FRV, quando migrar, diz que visitas aconteceram; o relatório mensal mostra esse número só para leitura (decisão 82).',
   },
   {
-    dado: 'Relatório mensal de cada projeto',
+    dado: 'Relatório mensal do coordenador',
     onde: ['falta'],
     detalhe:
-      'Formulário novo, um por projeto e mês, mandado pelo coordenador do projeto. As formações vêm preenchidas com o que o Aprender Sistema já tem, e o coordenador confere e justifica o que mudar (decisão 81). Se o coordenador corrige um mês, vale o novo, e a versão anterior fica guardada.',
+      'Formulário novo, um por coordenador, município e mês, somando os projetos dele no município. As formações vêm preenchidas com o que o Aprender Sistema já tem, e o coordenador confere e justifica o que mudar (decisão 81). Se o coordenador corrige um mês, vale o novo, e a versão anterior fica guardada.',
   },
   {
     dado: 'Ocorrências',
@@ -1172,7 +1226,7 @@ const DADOS_SEMAFORO: Dado[] = [
     dado: 'Observação de formação',
     onde: ['dff'],
     detalhe:
-      'Registrada na DFF, junto do PDI do coordenador na Plataforma DFF (decisão 94); o Aprender Sistema lê de lá para o Semáforo. No protótipo, a tela Relatório mensal e formulários mostra as observações simuladas, só para leitura.',
+      'Registrada na DFF, junto do PDI do coordenador na Plataforma DFF (decisão 94); o Aprender Sistema lê de lá para o Semáforo. Revista em 02/12 (plano aprovado, pergunta 3): a observação nasce no sistema (Tela 6, PR M). No protótipo, a porta do coordenador mostra as observações simuladas em "Devolutivas recebidas", só para leitura.',
   },
   {
     dado: 'Vínculo formador × coordenador',
@@ -1232,7 +1286,7 @@ const DESTINOS: Destino[] = [
   {
     resultado: 'Observação de formação e relatório de visita',
     vaiPara:
-      'A observação nasce na Plataforma DFF, junto do PDI do coordenador, e o Semáforo lê de lá (decisão 94). O relatório de visita vai para o PDI (PDF do Semáforo, seção 9).',
+      'A observação nasce no sistema (Tela 6, PR M; decisão 94 revista em 02/12). O relatório de visita vai para o PDI (PDF do Semáforo, seção 9).',
   },
   {
     resultado: 'Tempo de deslocamento de cada município',

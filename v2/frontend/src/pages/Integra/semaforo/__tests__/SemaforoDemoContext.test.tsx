@@ -23,13 +23,13 @@ type Valor = ReturnType<typeof useSemaforoDemo>;
 
 /**
  * Um município verde, sem nada em aberto no ciclo atual e sem resposta à pesquisa no ciclo: o ponto de partida dos
- * testes de registro. Com `projetos`, um com pelo menos esse número de projetos.
+ * testes de registro.
  */
-function verdeTranquilo(v: Valor, projetos = 1): number {
+function verdeTranquilo(v: Valor): number {
   const respondeu = new Set(v.dados.respostas.filter((r) => r.ciclo === v.dados.ciclo_atual).map((r) => r.municipio));
   const candidatos = new Set(
     v.dados.municipios
-      .filter((m) => m.projetos[0]?.coordenador != null && m.projetos.length >= projetos && !respondeu.has(m.id))
+      .filter((m) => m.projetos[0]?.coordenador != null && !respondeu.has(m.id))
       .map((m) => m.id),
   );
   const s = v.situacoes.find(
@@ -43,7 +43,7 @@ function verdeTranquilo(v: Valor, projetos = 1): number {
   return s.municipio;
 }
 
-const projetoDe = (v: Valor, id: number, k = 0): number => v.dados.municipios.find((m) => m.id === id)!.projetos[k]!.id;
+const coordenadorDe = (v: Valor, id: number): number => v.dados.municipios.find((m) => m.id === id)!.coordenador!;
 
 const situacao = (v: Valor, id: number) => {
   const s = v.situacoes.find((x) => x.municipio === id);
@@ -54,7 +54,7 @@ const situacao = (v: Valor, id: number) => {
 const RESPOSTA = {
   funcao_respondente: 'Articulador(a) municipal',
   identificacao: null,
-  itens: [5, 4, 5, 4, 5, 5],
+  itens: [4, 3, 4, 3, 4, 4],
   nps: 10,
   comentario: 'Manter o ritmo das formações.',
 };
@@ -157,19 +157,22 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
   it('resposta à pesquisa: valida itens e nota; entra no ciclo atual, no prazo, com a data de hoje', () => {
     const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
     const id = idDe(HISTORIAS_SEMAFORO.sem_resposta_dois_ciclos);
-    const projeto = projetoDe(result.current, id);
-    const ruim = result.current.registrarResposta({ ...RESPOSTA, municipio: id, projeto, itens: [5, 4, 6], nps: 11 });
+    const ruim = result.current.registrarResposta({ ...RESPOSTA, municipio: id, itens: [4, 3, 5], nps: 11 });
     expect(ruim).toEqual({
       ok: false,
-      erros: ['Falta responder, com nota de 1 a 5: item 3, item 4, item 5 e item 6.', 'A nota de recomendação vai de 0 a 10.'],
+      erros: ['Falta responder, com nota de 1 a 4: item 3, item 4, item 5 e item 6.', 'A nota de recomendação vai de 0 a 10.'],
     });
     expect(situacao(result.current, id).ciclos.at(-1)?.resultado.avaliacoes.at(-1)?.cor).toBe('sem_dado');
+    // Revisão do B1 (WCAG 3.3.1): sem a nota escolhida (-1), o erro diz que ela falta, não que está fora da faixa.
+    expect(result.current.registrarResposta({ ...RESPOSTA, municipio: id, nps: -1 })).toEqual({
+      ok: false,
+      erros: ['Falta a nota de recomendação, de 0 a 10.'],
+    });
     act(() => {
-      result.current.registrarResposta({ ...RESPOSTA, municipio: id, projeto });
+      result.current.registrarResposta({ ...RESPOSTA, municipio: id });
     });
     expect(result.current.dados.respostas.at(-1)).toMatchObject({
       municipio: id,
-      projeto,
       ciclo: '2026.6',
       respondida_em: REF,
       no_prazo: true,
@@ -179,44 +182,51 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
     expect(resposta?.cor).toBe('verde');
   });
 
-  it('decisão 51: uma resposta por projeto no ciclo; a segunda do mesmo projeto é recusada, a de outro projeto entra', () => {
+  it('V2 p. 7 e V3 p. 11: a função de quem responde é obrigatória', () => {
     const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
-    const id = verdeTranquilo(result.current, 2);
-    const [a, b] = [projetoDe(result.current, id, 0), projetoDe(result.current, id, 1)];
-    expect(result.current.registrarResposta({ ...RESPOSTA, municipio: id, projeto: 999999 })).toEqual({
+    const id = verdeTranquilo(result.current);
+    expect(result.current.registrarResposta({ ...RESPOSTA, municipio: id, funcao_respondente: '' })).toEqual({
       ok: false,
-      erros: ['Escolha um projeto do município.'],
+      erros: ['Escolha a sua função.'],
     });
+  });
+
+  it('B1 (S10): a pesquisa é do município; a segunda resposta no ciclo entra, e a média e o NPS juntam as duas', () => {
+    const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
+    const id = verdeTranquilo(result.current);
+    let r: unknown;
     act(() => {
-      result.current.registrarResposta({ ...RESPOSTA, municipio: id, projeto: a });
+      r = result.current.registrarResposta({ ...RESPOSTA, municipio: id, itens: [4, 4, 4, 4, 4, 4], nps: 10 });
     });
-    expect(result.current.registrarResposta({ ...RESPOSTA, municipio: id, projeto: a })).toEqual({
-      ok: false,
-      erros: ['Este projeto já tem resposta neste ciclo: a pesquisa é uma por projeto.'],
-    });
+    expect(r).toEqual({ ok: true });
     act(() => {
-      result.current.registrarResposta({ ...RESPOSTA, municipio: id, projeto: b });
+      r = result.current.registrarResposta({ ...RESPOSTA, municipio: id, itens: [3, 3, 3, 3, 3, 3], nps: 8 });
     });
-    expect(result.current.dados.respostas.filter((r) => r.municipio === id && r.ciclo === '2026.6').map((r) => r.projeto)).toEqual([a, b]);
+    expect(r).toEqual({ ok: true });
+    expect(result.current.dados.respostas.filter((x) => x.municipio === id && x.ciclo === '2026.6')).toHaveLength(2);
+    const avaliacoes = situacao(result.current, id).ciclos.at(-1)!.resultado.avaliacoes;
+    expect(avaliacoes.slice(0, 2).map((a) => [a.texto, a.cor])).toEqual([
+      ['3,50', 'verde'],
+      ['9,00', 'verde'],
+    ]);
   });
 
   it('decisão 38: uma resposta com nota de recomendação em vermelho muda a cor oficial na hora', () => {
     const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
     const id = verdeTranquilo(result.current);
     act(() => {
-      result.current.registrarResposta({ ...RESPOSTA, municipio: id, projeto: projetoDe(result.current, id), nps: 2 });
+      result.current.registrarResposta({ ...RESPOSTA, municipio: id, nps: 2 });
     });
     expect(situacao(result.current, id)).toMatchObject({ cor_vigente: 'vermelho', aguardando_comite: true });
   });
 
-  it('relatório mensal: o do mesmo mês substitui o anterior; o coordenador é o do município', () => {
+  it('B1: relatório mensal do coordenador no município; o do mesmo coordenador e mês substitui o anterior', () => {
     const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
     const id = verdeTranquilo(result.current);
-    const projeto = original.municipios.find((m) => m.id === id)!.projetos[0]!;
-    const coordenador = projeto.coordenador;
+    const coordenador = coordenadorDe(result.current, id);
     const base = {
       municipio: id,
-      projeto: projeto.id,
+      coordenador,
       mes: '2026-12',
       formacoes_previstas: 4,
       formacoes_realizadas: 1,
@@ -225,7 +235,7 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
       // Decisão 81: os números são outros que os do sistema; a justificativa vai junto.
       justificativa: 'Duas formações foram adiadas pela Secretaria.',
     };
-    expect(result.current.registrarRelatorio({ ...base, projeto: 999999 })).toEqual({ ok: false, erros: ['Escolha um projeto do município.'] });
+    expect(result.current.registrarRelatorio({ ...base, coordenador: 999999 })).toEqual({ ok: false, erros: ['Escolha um coordenador do município.'] });
     // WCAG 3.3.1: o erro diz qual campo está errado, com o nome que a tela mostra.
     expect(result.current.registrarRelatorio({ ...base, visitas_realizadas: -1 })).toEqual({
       ok: false,
@@ -245,18 +255,19 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
       result.current.registrarRelatorio({ ...base, formacoes_realizadas: 4, visitas_realizadas: 2 });
     });
     const dezembro = result.current.dados.relatorios.filter((r) => r.municipio === id && r.mes === '2026-12');
-    expect(dezembro).toEqual([expect.objectContaining({ projeto: projeto.id, coordenador, formacoes_realizadas: 4, visitas_realizadas: 2 })]);
+    expect(dezembro).toEqual([expect.objectContaining({ coordenador, formacoes_realizadas: 4, visitas_realizadas: 2 })]);
+    expect(dezembro[0]).not.toHaveProperty('projeto');
     // Decisão 57: corrigir não apaga. A versão anterior fica guardada, fora das contas, com o dia da correção.
     expect(result.current.dados.relatorios_corrigidos).toEqual([
-      expect.objectContaining({ municipio: id, projeto: projeto.id, mes: '2026-12', formacoes_realizadas: base.formacoes_realizadas, corrigido_em: REF }),
+      expect.objectContaining({ municipio: id, coordenador, mes: '2026-12', formacoes_realizadas: base.formacoes_realizadas, corrigido_em: REF }),
     ]);
   });
 
   it('decisões 81 e 82: o relatório confere o que veio do sistema; mudar um número exige a justificativa', () => {
     const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
     const id = verdeTranquilo(result.current);
-    const projeto = original.municipios.find((m) => m.id === id)!.projetos[0]!.id;
-    const sistema = doSistema(original, projeto, '2026-12')!;
+    const coordenador = coordenadorDe(result.current, id);
+    const sistema = doSistema(original, id, coordenador, '2026-12')!;
     let r: unknown;
     act(() => {
       r = result.current.registrarRelatorio(sistema);
@@ -270,18 +281,67 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
       r = result.current.registrarRelatorio({ ...mudado, justificativa: '  A Secretaria adiou uma formação.  ' });
     });
     expect(r).toEqual({ ok: true });
-    expect(result.current.dados.relatorios.find((x) => x.projeto === projeto && x.mes === '2026-12')).toMatchObject({
+    expect(result.current.dados.relatorios.find((x) => x.municipio === id && x.coordenador === coordenador && x.mes === '2026-12')).toMatchObject({
       formacoes_realizadas: sistema.formacoes_realizadas - 1,
       justificativa: 'A Secretaria adiou uma formação.',
     });
   });
 
-  it('decisão 46: relatório de projeto sem coordenador é recusado', () => {
+  it('V3 p. 8 e V2 p. 7: realizadas abaixo do previsto pedem a justificativa, mesmo sem número do sistema', () => {
+    const semSistema = ({ children }: { children: ReactNode }) => (
+      <SemaforoDemoProvider dados={{ ...original, do_sistema: [] }}>{children}</SemaforoDemoProvider>
+    );
+    const { result } = renderHook(() => useSemaforoDemo(), { wrapper: semSistema });
+    const id = verdeTranquilo(result.current);
+    const relatorio = {
+      municipio: id,
+      coordenador: coordenadorDe(result.current, id),
+      mes: '2026-12',
+      formacoes_previstas: 4,
+      formacoes_realizadas: 3,
+      visitas_previstas: 2,
+      visitas_realizadas: 2,
+    };
+    const erro = 'Realizadas abaixo do previsto: escreva a justificativa.';
+    expect(result.current.registrarRelatorio(relatorio)).toEqual({ ok: false, erros: [erro] });
+    expect(result.current.registrarRelatorio({ ...relatorio, formacoes_realizadas: 4, visitas_realizadas: 1 })).toEqual({ ok: false, erros: [erro] });
+    let r: unknown;
+    act(() => {
+      r = result.current.registrarRelatorio({ ...relatorio, justificativa: 'Uma formação foi adiada pela Secretaria.' });
+    });
+    expect(r).toEqual({ ok: true });
+  });
+
+  it('V2 p. 7 ("realizadas ≤ previstas, salvo justificativa"): realizadas acima do previsto também pedem a justificativa', () => {
+    const semSistema = ({ children }: { children: ReactNode }) => (
+      <SemaforoDemoProvider dados={{ ...original, do_sistema: [] }}>{children}</SemaforoDemoProvider>
+    );
+    const { result } = renderHook(() => useSemaforoDemo(), { wrapper: semSistema });
+    const id = verdeTranquilo(result.current);
+    const relatorio = {
+      municipio: id,
+      coordenador: coordenadorDe(result.current, id),
+      mes: '2026-12',
+      formacoes_previstas: 5,
+      formacoes_realizadas: 8,
+      visitas_previstas: 2,
+      visitas_realizadas: 2,
+    };
+    const erro = 'Realizadas acima do previsto: escreva a justificativa.';
+    expect(result.current.registrarRelatorio(relatorio)).toEqual({ ok: false, erros: [erro] });
+    expect(result.current.registrarRelatorio({ ...relatorio, formacoes_realizadas: 5, visitas_realizadas: 3 })).toEqual({ ok: false, erros: [erro] });
+    let r: unknown;
+    act(() => {
+      r = result.current.registrarRelatorio({ ...relatorio, justificativa: 'Reposição da formação adiada em novembro.' });
+    });
+    expect(r).toEqual({ ok: true });
+  });
+
+  it('B1: município sem coordenador não tem relatório mensal', () => {
     const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
-    const m = original.municipios.find((x) => x.projetos.some((p) => p.coordenador === null))!;
-    const projeto = m.projetos.find((p) => p.coordenador === null)!.id;
-    const relatorio = { municipio: m.id, projeto, mes: '2026-12', formacoes_previstas: 4, formacoes_realizadas: 4, visitas_previstas: 1, visitas_realizadas: 1 };
-    expect(result.current.registrarRelatorio(relatorio)).toEqual({ ok: false, erros: ['Este projeto ainda não tem coordenador.'] });
+    const m = original.municipios.find((x) => x.coordenador === null)!;
+    const relatorio = { municipio: m.id, coordenador: original.coordenadores[0]!.id, mes: '2026-12', formacoes_previstas: 4, formacoes_realizadas: 4, visitas_previstas: 1, visitas_realizadas: 1 };
+    expect(result.current.registrarRelatorio(relatorio)).toEqual({ ok: false, erros: ['Este município ainda não tem coordenador.'] });
   });
 
   it('reunião de escuta já feita: registra com a ata de hoje, com data até hoje', () => {
@@ -376,7 +436,7 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
     expect(result.current.registrarReuniao({ ...reuniao, data: '2026-10-31' })).toEqual({ ok: false, erros: [erro] });
     const relatorio = {
       municipio: id,
-      projeto: projetoDe(result.current, id),
+      coordenador: coordenadorDe(result.current, id),
       formacoes_previstas: 4,
       formacoes_realizadas: 0,
       visitas_previstas: 2,
@@ -631,9 +691,10 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
     const id = verdeTranquilo(result.current);
     act(() => {
       result.current.registrarOcorrencia({ municipio: id, origem: 'fluxo_unico', tipo: 'leve' });
-      result.current.anotar('Ocorrência leve', 'Coordenador');
+      result.current.anotar('Ocorrência leve', 'ocorrencia', 'Coordenador');
     });
-    expect(result.current.anotacoes).toEqual([{ texto: 'Ocorrência leve', quem: 'Coordenador' }]);
+    // Cada anotação guarda o formulário de origem (a porta mostra só as dela; o coordenador nunca vê a ata) e quem registrou.
+    expect(result.current.anotacoes).toEqual([{ formulario: 'ocorrencia', texto: 'Ocorrência leve', quem: 'Coordenador' }]);
     const outra = renderHook(() => useSemaforoDemo(), { wrapper });
     expect(outra.result.current.dados).toEqual(original);
     expect(outra.result.current.anotacoes).toEqual([]);

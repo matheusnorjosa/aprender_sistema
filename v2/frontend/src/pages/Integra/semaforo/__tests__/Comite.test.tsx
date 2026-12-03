@@ -37,6 +37,9 @@ describe('Comitê', { timeout: 20000 }, () => {
     const intro = screen.getByText(/^A cor sugerida sai da regra do Semáforo/);
     expect(intro).toHaveTextContent('com os dados do ciclo 2026.6 (novembro e dezembro de 2026) até hoje');
     expect(intro).toHaveTextContent('publicada no ciclo 2026.5 (setembro e outubro de 2026)');
+    // As setas da frase são as pílulas L2, com a seta fora do nome lido (o leitor de tela não diz "triângulo preto").
+    expect(intro).toHaveTextContent('▲ melhorou e ▼ piorou comparam com a cor publicada');
+    for (const seta of ['▲', '▼']) expect(within(intro).getByText(seta)).toHaveAttribute('aria-hidden', 'true');
   });
 
   test('resumo das cores sugeridas, com o nome e o número', async () => {
@@ -56,7 +59,7 @@ describe('Comitê', { timeout: 20000 }, () => {
     const horizonte = cartao('Horizonte-CE');
     expect(horizonte).toHaveTextContent('Sugerida: Vermelho');
     expect(horizonte).toHaveTextContent('Ocorrências via Relacionamento ou distribuidor em vermelho');
-    expect(horizonte).toHaveTextContent('▼ Piorou: era amarelo');
+    expect(horizonte).toHaveTextContent('▼ piorou era amarelo');
     expect(horizonte).toHaveTextContent('Decisão deste ciclo: Vermelho, publicada em 02/12/2026');
   });
 
@@ -67,7 +70,7 @@ describe('Comitê', { timeout: 20000 }, () => {
     expect(sobral).toHaveTextContent(
       'Amarelo, em recuperação: 1 de 2 ciclos sem alerta para voltar ao verde. O ciclo em andamento só conta quando fechar.',
     );
-    expect(sobral).not.toHaveTextContent('Melhorou');
+    expect(sobral).not.toHaveTextContent('melhorou');
     expect(sobral).toHaveTextContent('Ainda sem decisão neste ciclo. Em vigor: Amarelo');
     // Jequié ainda não respondeu a pesquisa do ciclo (a história): o cartão diz o que ficou sem dado.
     expect(cartao('Jequié-BA')).toHaveTextContent('Sem dado neste ciclo, fora da regra: Média da pesquisa do articulador');

@@ -11,6 +11,7 @@ import type { JSX } from 'react';
 import { mudancaEntreCiclos, ROTULO_COR } from '../regras';
 import type { Cor, CorIndicador } from '../tipos';
 import { COR_SEMAFORO as COR_ETIQUETA } from './corEAlerta';
+import { Tendencia } from './PecasDoDesenho';
 
 const CLASSE_ETIQUETA = 'inline-block rounded border px-1.5 text-sm font-semibold whitespace-nowrap';
 
@@ -25,13 +26,18 @@ export function CorComNome({ cor, rotulo }: { cor: CorIndicador; rotulo?: string
   );
 }
 
-/** "▼ Piorou: era amarelo", "▲ Melhorou: era vermelho", "Sem mudança" (a seta não é lida: o texto diz). */
+/**
+ * L2 da especificação e decisão do dono de 03/12/2026: a pílula "▼ piorou" (vermelha) ou "▲ melhorou" (verde), seguida
+ * de "era amarelo"; "Sem mudança" e "Primeiro ciclo" ficam em texto. A seta não é lida: a palavra diz.
+ */
 export function Mudanca({ anterior, atual }: { anterior: Cor | null; atual: Cor }): JSX.Element {
-  const { seta, texto } = mudancaEntreCiclos(anterior, atual);
-  return (
-    <span>
-      {seta && <span aria-hidden="true">{seta} </span>}
-      {texto}
-    </span>
-  );
+  const { mudanca, texto } = mudancaEntreCiclos(anterior, atual);
+  if ((mudanca === 'piorou' || mudanca === 'melhorou') && anterior !== null) {
+    return (
+      <span>
+        <Tendencia tipo={mudanca} /> era {anterior}
+      </span>
+    );
+  }
+  return <span>{texto}</span>;
 }

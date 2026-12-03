@@ -164,10 +164,13 @@ describe('Semáforo — rotas da seção 2.1', { timeout: 20000 }, () => {
     [`municipio/${FICHA}`, 'Tela 2 · Gestoras, SPE e Líder do NFP', 'o que está acontecendo com este município, desde quando e o que está sendo feito?', null],
     ['gestora', 'Tela 3 · Gestora de referência (cerca de 15 municípios)', 'o que eu preciso fazer, e em qual município, primeiro?', null],
     ['indicadores', 'Tela 4 · SPE', 'o processo de acompanhamento está funcionando como foi combinado?', 'Indicadores da Líder do NFP'],
-    ['coordenador', 'Tela 7 · Coordenador pedagógico · Sugestão a validar', 'o que eu tenho a enviar e como meu trabalho está sendo percebido?', 'Relatório mensal e formulários'],
-    ['ocorrencia/nova', 'Tela 8 · Relacionamento e distribuidores', 'recebi um contato do município: como registro em menos de um minuto?', 'Relatório mensal e formulários'],
-    ['escuta/nova', 'Tela 9 · Gestora de referência', 'o que o município disse na reunião, e o cronograma confere com o que foi relatado?', 'Relatório mensal e formulários'],
-    ['pesquisa', 'Tela 10 · Articuladores municipais (sem acesso ao sistema)', 'como o articulador avalia a parceria em poucos minutos, pelo celular?', 'Pesquisa do articulador'],
+    ['coordenador', 'Tela 7 · Coordenador pedagógico · Sugestão a validar', 'o que eu tenho a enviar e como meu trabalho está sendo percebido?', 'Meus relatórios mensais'],
+    // Cada porta tem o título da sua zona no desenho (WCAG 2.4.6). Na ocorrência, a seção "Nova ocorrência" é o próprio
+    // formulário: um título acima dele repetiria o h1 (WCAG 1.3.1).
+    ['ocorrencia/nova', 'Tela 8 · Relacionamento e distribuidores', 'recebi um contato do município: como registro em menos de um minuto?', null],
+    ['escuta/nova', 'Tela 9 · Gestora de referência', 'o que o município disse na reunião, e o cronograma confere com o que foi relatado?', 'Reunião de escuta'],
+    // Dentro do celular, só a pesquisa: a faixa já diz "Pesquisa da parceria".
+    ['pesquisa', 'Tela 10 · Articuladores municipais (sem acesso ao sistema)', 'como o articulador avalia a parceria em poucos minutos, pelo celular?', null],
   ])('%s: o cabeçalho do desenho por cima da tela que já existia', async (rota, linhaDeCima, pergunta, antigo) => {
     abrir(`${R}/${rota}`);
     const titulo = await screen.findByRole('heading', { level: 1 });
@@ -269,7 +272,9 @@ describe('Semáforo — D5: quem não abre a Ficha não ganha o link para ela', 
   ] as const)('%s: "Abrir a ficha de …" só para quem abre a Ficha (%s)', async (rota, ve) => {
     const user = userEvent.setup();
     abrir(`${R}/${rota}`);
-    await user.selectOptions(await screen.findByLabelText('Município'), String(FICHA));
+    // Na porta do coordenador, a lista tem só os municípios dele: vale o primeiro de cada lista.
+    const municipio = await screen.findByLabelText('Município');
+    await user.selectOptions(municipio, within(municipio).getAllByRole('option')[1]!);
     if (ve) expect(screen.getByRole('link', { name: /^Abrir a ficha de / })).toBeInTheDocument();
     else expect(screen.queryByRole('link', { name: /^Abrir a ficha de / })).toBeNull();
   });
@@ -277,7 +282,7 @@ describe('Semáforo — D5: quem não abre a Ficha não ganha o link para ela', 
   test('pesquisa (articulador): sem o link para a Ficha', async () => {
     const user = userEvent.setup();
     abrir(`${R}/pesquisa`);
-    await user.selectOptions(await screen.findByLabelText('Município'), String(FICHA));
+    await user.selectOptions(await screen.findByLabelText('Simular o link do município'), String(FICHA));
     expect(screen.queryByRole('link', { name: /^Abrir a ficha de / })).toBeNull();
   });
 });

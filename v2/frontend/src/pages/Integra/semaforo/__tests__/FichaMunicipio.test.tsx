@@ -363,14 +363,15 @@ describe('Ficha do município — Z3, os 5 indicadores do ciclo (T2-06)', { time
     await abrir(`${R}/municipio/${idDe(HISTORIAS_SEMAFORO.em_recuperacao)}`);
     expect(screen.getByRole('heading', { level: 2, name: 'Os 5 indicadores do ciclo C5 · 2026' })).toBeInTheDocument();
     expect(cartao('Resposta à pesquisa')).toHaveTextContent('Resposta à pesquisaSim● Verde=sem mudança, respondeuno prazo do ciclo');
-    expect(cartao('Média da pesquisa')).toHaveTextContent(/^Média da pesquisa\d,\d\d● Verde.*2 respostas$/);
+    expect(cartao('Média da pesquisa')).toHaveTextContent(/^Média da pesquisa\d,\d\d● Verde.*1 resposta$/);
     // Sobral saiu do vermelho (2026.4) para o amarelo em recuperação: a média voltou a verde.
     expect(cartao('Média da pesquisa')).toHaveTextContent('▲melhorou, era');
   });
 
   test('decisão 31: no NPS, a menor e a maior nota junto do número de respostas', async () => {
-    await abrir(`${R}/municipio/${idDe(HISTORIAS_SEMAFORO.alterada_pelo_comite)}`);
-    expect(cartao('NPS do articulador')).toHaveTextContent(/3 respostas, de 9 a 10$/);
+    // Desde o B1, só as respostas no prazo contam (V2 p. 9 e p. 11): Pereiro-CE tem 2 no prazo, com 9 e 10.
+    await abrir(`${R}/municipio/${idDe({ nome: 'Pereiro', uf: 'CE' })}`);
+    expect(cartao('NPS do articulador')).toHaveTextContent(/2 respostas, de 9 a 10$/);
   });
 
   test('T2-06: sem pesquisa no ciclo, o cartão diz de quem é a pendência (V2 p10)', async () => {
@@ -640,7 +641,7 @@ describe('Ficha do município — Z5, resposta à cor (T2-10, T2-11, N14)', { ti
   });
 
   test.each([
-    [HISTORIAS_SEMAFORO.em_recuperacao, 'Resposta ao amarelo', ['Contato com o articulador · 10 dias úteis,concluída', 'Observação de uma formação (lida da DFF) · no bimestre,no prazo', 'Reunião de escuta trimestral,a cada 3 meses']],
+    [HISTORIAS_SEMAFORO.em_recuperacao, 'Resposta ao amarelo', ['Contato com o articulador · 10 dias úteis,concluída', 'Observação de uma formação · no bimestre,no prazo', 'Reunião de escuta trimestral,a cada 3 meses']],
     [HISTORIAS_SEMAFORO.alterada_pelo_comite, 'Resposta ao verde', ['Pesquisa bimestral,a cada 2 meses', 'Reunião de escuta semestral,a cada 6 meses']],
   ])('D7: no amarelo e no verde, o mesmo cartão com o título da cor (%o)', async (historia, titulo, itens) => {
     await abrir(`${R}/municipio/${idDe(historia)}`);

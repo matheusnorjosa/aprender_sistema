@@ -67,6 +67,7 @@ export default function SemaforoRoutes({ dados }: SemaforoRoutesProps): JSX.Elem
   // endereço muda: o "Ver como" troca o perfil antes de navegar, e a entrada direta ainda é um POP (a tela antiga
   // devolvia o perfil dela, e o "Abrir" só funcionava na segunda vez).
   useEffect(() => {
+    if (tipo !== 'POP') return;
     const caminho = caminhoDe(pathname);
     if (tipo === 'POP') setChave((atual) => (perfilServe(perfilPorChave(atual), caminho) ? atual : perfilDaRota(caminho)));
   }, [pathname, tipo]);
@@ -102,10 +103,11 @@ export default function SemaforoRoutes({ dados }: SemaforoRoutesProps): JSX.Elem
                 element={<TelaDoDesenho tela={tarefas} demonstracao={<p className="m-0">{QUEM_VE.tarefas.aviso}</p>}><Tarefas /></TelaDoDesenho>}
               />
               <Route path="indicadores" element={<TelaDoDesenho tela={indicadores}><IndicadoresLider /></TelaDoDesenho>} />
-              {/* O relatório mensal, a ocorrência e a reunião de escuta ainda são a mesma tela (Telas 7, 8 e 9). */}
-              <Route path="coordenador" element={<TelaDoDesenho tela={coordenador}><RelatorioMensal /></TelaDoDesenho>} />
-              <Route path="ocorrencia/nova" element={<TelaDoDesenho tela={ocorrencia}><RelatorioMensal /></TelaDoDesenho>} />
-              <Route path="escuta/nova" element={<TelaDoDesenho tela={escuta}><RelatorioMensal /></TelaDoDesenho>} />
+              {/* O relatório mensal, a ocorrência e a reunião de escuta ainda são a mesma tela (Telas 7, 8 e 9). A chave
+                  de cada porta faz a tela começar do zero: o município e o retorno de uma porta não passam para outra. */}
+              <Route path="coordenador" element={<TelaDoDesenho tela={coordenador}><RelatorioMensal key="coordenador" /></TelaDoDesenho>} />
+              <Route path="ocorrencia/nova" element={<TelaDoDesenho tela={ocorrencia}><RelatorioMensal key="ocorrencia" /></TelaDoDesenho>} />
+              <Route path="escuta/nova" element={<TelaDoDesenho tela={escuta}><RelatorioMensal key="escuta" /></TelaDoDesenho>} />
               <Route path="pesquisa" element={<TelaDoDesenho tela={pesquisa} celular><PesquisaArticulador /></TelaDoDesenho>} />
               {/* O público do plano é o da Ficha (V2 p17); o aviso fica fora do painel, como na Ficha (A11). */}
               <Route

@@ -11,6 +11,7 @@ import { gerarDadosSimulados } from '../../dados/gerador';
 import { calcularEquipe } from '../../ica/calculo';
 import * as exportar from '../../ica/exportar';
 import { QUEM_VE } from '../../quemVe';
+import { VISUAL_SEMAFORO } from '../../visual';
 import IndicadoresLider from '../IndicadoresLider';
 import { SemaforoDemoProvider } from '../SemaforoDemoContext';
 import {
@@ -75,10 +76,12 @@ describe('Semáforo — Indicadores da Líder', { timeout: 20000 }, () => {
     // Jequié-BA: amarelo em 2026.4, vermelho em 2026.5, sem decisão em 2026.6. A ficha diz "Sem mudança" desde 2026.5.
     const jequie = within(lista).getByRole('link', { name: 'Jequié-BA' }).closest('li') as HTMLElement;
     expect(jequie).toHaveTextContent('Sem mudança desde o ciclo 2026.5');
-    expect(jequie).not.toHaveTextContent('Piorou');
+    expect(jequie).not.toHaveTextContent('piorou');
     // Horizonte-CE: amarelo em 2026.5 e vermelho em 2026.6.
     const horizonte = within(lista).getByRole('link', { name: 'Horizonte-CE' }).closest('li') as HTMLElement;
-    expect(horizonte).toHaveTextContent('Piorou: era amarelo desde o ciclo 2026.5');
+    expect(horizonte).toHaveTextContent('▼ piorou era amarelo desde o ciclo 2026.5');
+    // Decisão do dono de 03/12: "▼ piorou" em vermelho, como nas outras telas.
+    expect(horizonte.querySelector('.sem-selo')).toHaveStyle({ color: VISUAL_SEMAFORO.tons.vermelho.texto });
   });
 
   test('evolução dos ciclos: gráfico com texto e tabela com caption, uma linha por ciclo publicado e hoje', async () => {
@@ -167,11 +170,9 @@ describe('Semáforo — Indicadores da Líder', { timeout: 20000 }, () => {
     const pct = (n: number, total: number): string => `${Math.round((n * 100) / total)}%`;
     const N = DADOS.municipios.length;
 
-    // Taxa de resposta (meta 80%): o último ciclo fechado, em que o prazo da pesquisa já acabou. Decisão 51: a
-    // pesquisa é por projeto; o município respondeu quando todos os projetos dele responderam no prazo.
-    const responderam = DADOS.municipios.filter((m) =>
-      m.projetos.every((p) => DADOS.respostas.some((r) => r.projeto === p.id && r.ciclo === FECHADO && r.no_prazo)),
-    ).length;
+    // Taxa de resposta (meta 80%): o último ciclo fechado, em que o prazo da pesquisa já acabou. B1 (S10): a pesquisa
+    // é do município, que respondeu quando ao menos um articulador respondeu no prazo.
+    const responderam = DADOS.municipios.filter((m) => DADOS.respostas.some((r) => r.municipio === m.id && r.ciclo === FECHADO && r.no_prazo)).length;
     expect(item(/Taxa de resposta à pesquisa/)).toContain(`${responderam} de ${N} municípios (${pct(responderam, N)})`);
     expect(item(/Taxa de resposta à pesquisa/)).toContain('Meta: 80% ou mais');
 
@@ -211,24 +212,30 @@ describe('Semáforo — Indicadores da Líder', { timeout: 20000 }, () => {
     const porCoordenador = await screen.findByRole('table', { name: `Satisfação por coordenador, ciclo ${FECHADO}` });
     const m = DADOS.municipios.find((x) => x.coordenador !== null)!;
     const coordenador = DADOS.coordenadores.find((c) => c.id === m.coordenador)!;
-    // Decisão 46: a resposta é do projeto, e o projeto tem o coordenador.
-    const projetos = new Set(DADOS.municipios.flatMap((x) => x.projetos).filter((p) => p.coordenador === coordenador.id).map((p) => p.id));
-    const respostas = DADOS.respostas.filter((r) => r.ciclo === FECHADO && projetos.has(r.projeto));
+    // B1: a resposta é do município; conta para cada coordenador que tem projeto nele.
+    const municipios = new Set(DADOS.municipios.filter((x) => x.projetos.some((p) => p.coordenador === coordenador.id)).map((x) => x.id));
+    const respostas = DADOS.respostas.filter((r) => r.ciclo === FECHADO && municipios.has(r.municipio));
     const linha = within(porCoordenador).getByRole('rowheader', { name: coordenador.nome }).closest('tr')!;
     expect(within(linha).getAllByRole('cell').map((c) => c.textContent)).toEqual(celulasEsperadas(respostas));
     const porGestora = screen.getByRole('table', { name: `Satisfação por gestora de referência, ciclo ${FECHADO}` });
     expect(within(porGestora).getAllByRole('row').slice(1)).toHaveLength(DADOS.pessoas.length);
   });
 
-  test('decisão 51: satisfação por projeto, juntando as respostas de cada projeto pelo nome', async () => {
+  test('B1: satisfação por projeto, com as respostas dos municípios que têm o projeto', async () => {
     renderizar();
     const porProjeto = await screen.findByRole('table', { name: `Satisfação por projeto, ciclo ${FECHADO}` });
     const nomes = [...new Set(DADOS.municipios.flatMap((m) => m.projetos.map((p) => p.nome)))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
     expect(within(porProjeto).getAllByRole('rowheader').map((h) => h.textContent)).toEqual(nomes);
-    const ids = new Set(DADOS.municipios.flatMap((m) => m.projetos).filter((p) => p.nome === 'NOVO LENDO').map((p) => p.id));
-    const respostas = DADOS.respostas.filter((r) => r.ciclo === FECHADO && ids.has(r.projeto));
+    const municipios = new Set(DADOS.municipios.filter((m) => m.projetos.some((p) => p.nome === 'NOVO LENDO')).map((m) => m.id));
+    const respostas = DADOS.respostas.filter((r) => r.ciclo === FECHADO && municipios.has(r.municipio));
     const linha = within(porProjeto).getByRole('rowheader', { name: 'NOVO LENDO' }).closest('tr')!;
     expect(within(linha).getAllByRole('cell').map((c) => c.textContent)).toEqual(celulasEsperadas(respostas));
+  });
+
+  test('V3 p. 5 (Z2): a satisfação diz a escala de 1 a 4 e as faixas da média e do NPS', async () => {
+    renderizar();
+    const satisfacao = await screen.findByRole('region', { name: 'Satisfação por projeto, por coordenador e por gestora de referência' });
+    expect(satisfacao).toHaveTextContent('Escala de 1 a 4 (verde ≥ 3,25 · amarelo ≥ 2,5); NPS de 0 a 10 (verde ≥ 9 · amarelo ≥ 7).');
   });
 
   test('decisão 50: o tempo médio de resposta às ocorrências do ano, contra a meta de 48 h, e as que passaram', async () => {

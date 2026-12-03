@@ -19,14 +19,12 @@ export type Indicador = 'media_pesquisa' | 'nps' | 'cronograma' | 'ocorrencias' 
 export type Ciclo = string;
 
 /**
- * Coleta 1: a resposta de um articulador à pesquisa de satisfação do ciclo. A pesquisa é por projeto (decisão 51):
- * uma resposta por projeto no ciclo; o articulador de dois projetos responde duas vezes.
+ * Coleta 1: a resposta de um articulador à pesquisa de satisfação do ciclo. A pesquisa é do município (PR B1, decisão
+ * S10 de 02/12/2026 e documento V2, p. 7): cada articulador responde uma vez, e todas as respostas no prazo contam.
  */
 export interface RespostaPesquisa {
   id: number;
   municipio: number;
-  /** id do projeto do município (`ProjetoMunicipio.id`). */
-  projeto: number;
   ciclo: Ciclo;
   /** Data (AAAA-MM-DD) da resposta. */
   respondida_em: string;
@@ -35,7 +33,7 @@ export interface RespostaPesquisa {
   funcao_respondente: string;
   /** Identificação é opcional na pesquisa (decisão 74). */
   identificacao: string | null;
-  /** Os 6 itens, de 1 a 5, na ordem do PDF (cronograma, formações, coordenador, avaliações, materiais, avanço). */
+  /** Os 6 itens, de 1 a 4 (B1), na ordem do PDF (cronograma, formações, coordenador, avaliações, materiais, avanço). */
   itens: readonly number[];
   /** Nota de 0 a 10. */
   nps: number;
@@ -44,15 +42,13 @@ export interface RespostaPesquisa {
 }
 
 /**
- * Coleta 2: o relatório mensal do coordenador (parte que alimenta o cronograma cumprido). Um por projeto e mês
- * (decisão 46): cada projeto tem o seu cronograma.
+ * Coleta 2: o relatório mensal do coordenador (parte que alimenta o cronograma cumprido). Um por coordenador, município
+ * e mês (PR B1; documento V3, Tela 7, uma aba por município): soma os projetos dele no município.
  */
 export interface RelatorioMensal {
   id: number;
   municipio: number;
-  /** id do projeto do município (`ProjetoMunicipio.id`). */
-  projeto: number;
-  /** O coordenador do projeto. */
+  /** O coordenador que manda o relatório (o de um ou mais projetos do município). */
   coordenador: number;
   /** Mês de referência (AAAA-MM). */
   mes: string;
@@ -88,13 +84,13 @@ export interface Ocorrencia {
 
 /** Os valores dos 5 indicadores de um município no ciclo. `null` = sem dado. */
 export interface ValoresIndicadores {
-  /** Média dos 6 itens de todas as respostas do ciclo, de todos os projetos (1 a 5). */
+  /** Média dos 6 itens de todas as respostas no prazo do município no ciclo (1 a 4). */
   media_pesquisa: number | null;
-  /** Média das notas NPS do ciclo, de todos os projetos (0 a 10). */
+  /** Média das notas NPS de todas as respostas no prazo do município no ciclo (0 a 10). */
   nps: number | null;
   /**
-   * Formações e visitas realizadas ÷ previstas, em %, do projeto com o menor número (decisão 46: na cor do
-   * município entra o pior projeto). Sem nada previsto em nenhum projeto = sem dado.
+   * Formações e visitas realizadas ÷ previstas, em %, somando os relatórios de todos os coordenadores do município
+   * (PR B1; antes valia o pior projeto). Sem nada previsto = sem dado.
    */
   cronograma: number | null;
   /**
@@ -104,8 +100,8 @@ export interface ValoresIndicadores {
    */
   ocorrencias: { leves: number; reclamacoes: number; fora_da_contagem?: number };
   /**
-   * Se o município respondeu no prazo, olhando o projeto com a pior situação (decisão 51); `null` = pesquisa ainda
-   * no prazo ou não enviada.
+   * Se o município respondeu no prazo: ao menos um articulador respondeu (decisão S10); `null` = pesquisa ainda no
+   * prazo ou não enviada.
    */
   resposta_pesquisa: { ciclo_atual: boolean | null; ciclo_anterior: boolean | null };
 }

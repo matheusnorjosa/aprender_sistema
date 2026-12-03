@@ -74,7 +74,7 @@ describe('Tela 11 · Administração', { timeout: 20000 }, () => {
       '● Vermelho',
     ]);
     expect(within(faixas).getAllByRole('rowheader').map((c) => c.textContent)).toEqual([
-      'Média da pesquisa (escala de 1 a 5) sugestão',
+      'Média da pesquisa (escala de 1 a 4) sugestão',
       'NPS (média das notas) sugestão',
       'Cronograma cumprido (%)',
       // A conta usa as ocorrências do ano até o PR C (3 meses): a Z2 diz o mesmo que a Z4.
@@ -211,11 +211,11 @@ describe('Tela 11 · Administração', { timeout: 20000 }, () => {
 
   test('a coluna Vermelho se ajusta sozinha ao amarelo', async () => {
     await abrir();
-    const campo = screen.getByLabelText('Média da pesquisa (escala de 1 a 5): amarelo a partir de');
-    expect(screen.getByText('abaixo de 3,0')).toBeInTheDocument();
-    await userEvent.clear(campo);
-    await userEvent.type(campo, '2,5');
+    const campo = screen.getByLabelText('Média da pesquisa (escala de 1 a 4): amarelo a partir de');
     expect(screen.getByText('abaixo de 2,5')).toBeInTheDocument();
+    await userEvent.clear(campo);
+    await userEvent.type(campo, '2,25');
+    expect(screen.getByText('abaixo de 2,25')).toBeInTheDocument();
   });
 
   test('salvar com o amarelo acima do verde: não salva, diz o erro no campo e leva o foco a ele', async () => {
@@ -489,7 +489,7 @@ describe('Tela 11 · Administração', { timeout: 20000 }, () => {
   test('a auditoria junta os registros da sessão às alterações e às cores publicadas, da mais nova à mais antiga', async () => {
     function Anotar(): null {
       const { anotar } = useSemaforoDemo();
-      useEffect(() => anotar('07/12/2026 · Ocorrência leve · Teste', 'Coordenador'), [anotar]);
+      useEffect(() => anotar('07/12/2026 · Ocorrência leve · Teste', 'ocorrencia', 'Coordenador'), [anotar]);
       return null;
     }
     render(

@@ -62,7 +62,7 @@ const FERRAMENTAS: readonly Ferramenta[] = [
   },
   {
     titulo: 'DFF',
-    descricao: 'Observação de formação e PDI, no endereço de sempre. Na versão real, o sistema lê a observação de lá (decisão 94).',
+    descricao: 'Observação de formação e PDI, no endereço de sempre. Na versão real, a observação nasce no sistema e vai para o PDI (decisão 94 revista em 02/12).',
     icone: <ReadOutlined />,
     destino: { tipo: 'externo', href: EXTERNAL_URLS.DFF_PLATFORM },
   },

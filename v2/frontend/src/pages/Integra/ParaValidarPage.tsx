@@ -218,6 +218,48 @@ const TEMAS: Tema[] = [
     ],
   },
   {
+    // Especificação de fidelidade de 02/12/2026 (liberacao/relatorios/integra_semaforo_fidelidade_especificacao_2026-12-02.md).
+    id: 'tema-semaforo-desenho',
+    titulo: 'Semáforo: o desenho V3 (documentos de 02/12)',
+    pontos: [
+      {
+        titulo: 'O Semáforo segue o desenho V3',
+        origem: 'Documentos do Semáforo de 02/12: Desenho da Plataforma (V2) e Interfaces (V3)',
+        oQueDiz:
+          'O PDF de telas (V3) desenha cada tela com a mesma moldura: a barra verde com o menu de cada perfil e o selo dele, as zonas numeradas, as pílulas de cor e as palavras com link de atalho. O V2 completa as funções que o V3 não desenha.',
+        prototipo:
+          'O índice do Semáforo é o Mapa da plataforma. Cada perfil entra pela sua porta, com o menu do desenho; na demonstração, o "Ver como" troca o perfil. As cores são as do PDF só no Semáforo; o ICA continua com o desenho do DFF. As telas que já existiam continuam como estavam, dentro da moldura nova, até cada uma ser refeita; as que ainda não chegaram mostram a barra e em que marco entram.',
+        paraDecidir: 'Nada a decidir: o dono mandou seguir o desenho em 02/12. Conferir na prévia o menu e a porta de cada perfil.',
+      },
+      {
+        titulo: 'Telas sem desenho no PDF',
+        origem: 'Os menus do V3 levam a telas que o PDF não desenha',
+        oQueDiz:
+          'Sete telas estão nos menus ou nos links e não têm desenho: Tarefas, Municípios, Minhas ocorrências, Relatórios mensais, Resultados dos meus municípios, Plano de ação e Ler devolutiva.',
+        prototipo:
+          'Cada uma fica marcada como "sem desenho no PDF" e vai ser montada só com as peças do desenho (as mesmas tabelas, pílulas e filtros). Por enquanto, o endereço já existe e diz em que marco a tela entra. Em "Resultados dos meus municípios", vale o mesmo limite da Tela 7: com menos de 3 respostas, nada aparece, para ninguém adivinhar quem respondeu.',
+        paraDecidir: 'Validar cada uma quando chegar, sem um desenho para comparar.',
+      },
+      {
+        titulo: 'Sino de alertas na barra',
+        origem: 'O V2 (p. 3 e p. 19) cita; o V3 não desenha',
+        oQueDiz:
+          'Os avisos vão "no sino do sistema e por e-mail, sempre com link direto para o município ou a tarefa".',
+        prototipo:
+          'O sino fica na barra verde, antes do selo do perfil, com o número escrito. Por enquanto, mostra só o vermelho na hora que aguarda o Comitê, com o link para a Ficha do município, e só para quem abre a Ficha; os outros avisos chegam depois. Nada é enviado.',
+        paraDecidir: 'Decidido no plano de 02/12: o sino entra.',
+      },
+      {
+        titulo: 'Item ativo do menu',
+        origem: 'O desenho reprova no contraste (WCAG AA)',
+        oQueDiz: 'No desenho, o item ativo é texto branco numa pílula verde-clara: 2,95:1, abaixo do mínimo de 4,5:1.',
+        prototipo:
+          'O item ativo fica numa pílula verde bem clara com o texto verde-escuro em negrito, o mesmo par do selo do perfil (4,74:1). O botão principal fica num verde um pouco mais escuro que o do desenho, pelo mesmo motivo.',
+        paraDecidir: 'Confirmar na prévia.',
+      },
+    ],
+  },
+  {
     id: 'tema-semaforo-prazos',
     titulo: 'Semáforo: coletas e prazos',
     pontos: [

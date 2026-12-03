@@ -7,6 +7,11 @@
  * aviso que cada tela pode mostrar no topo (`QUEM_VE[tela].aviso`).
  *
  * Só papéis, nunca nomes de pessoa: a ata veio de transcrição automática e erra os nomes.
+ *
+ * Desde 02/12/2026 o Semáforo segue o desenho V3 (moldura, menus por perfil e rotas da especificação de fidelidade).
+ * As chaves do Semáforo continuam as das telas que já existiam, agora nas rotas novas: `lider` é a tela de
+ * `indicadores` (Tela 4) e `relatorio-mensal` é a de `coordenador`, `ocorrencia/nova` e `escuta/nova` (Telas 7, 8
+ * e 9). Cada tela refeita no desenho troca a sua linha pela matriz do V2 (p. 4).
  */
 
 export type Papel = 'spe' | 'operacional' | 'pedagogica' | 'lider' | 'coordenador' | 'comercial' | 'diretoria' | 'superusuario';
@@ -34,7 +39,10 @@ export interface Celula {
 
 export type Modulo = 'ICA' | 'Semáforo' | 'Deslocamento' | 'DFF';
 
-/** ICA: os caminhos de `ica/IcaRoutes.tsx` (`painel` é o índice, `coordenador` a ficha). */
+/**
+ * ICA: os caminhos de `ica/IcaRoutes.tsx` (`painel` é o índice, `coordenador` a ficha). Semáforo: as telas de
+ * `semaforo/SemaforoRoutes.tsx` que já existiam (ver o cabeçalho deste arquivo para `lider` e `relatorio-mensal`).
+ */
 export type ChaveTela =
   | 'painel'
   | 'coordenador'

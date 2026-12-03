@@ -228,7 +228,7 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'O PDF de telas (V3) desenha cada tela com a mesma moldura: a barra verde com o menu de cada perfil e o selo dele, as zonas numeradas, as pílulas de cor e as palavras com link de atalho. O V2 completa as funções que o V3 não desenha.',
         prototipo:
-          'O índice do Semáforo é o Mapa da plataforma. Cada perfil entra pela sua porta, com o menu do desenho; na demonstração, o "Ver como" troca o perfil. As cores são as do PDF só no Semáforo; o ICA continua com o desenho do DFF. As telas que já existiam continuam como estavam, dentro da moldura nova, até cada uma ser refeita; as que ainda não chegaram mostram a barra e em que marco entram.',
+          'O índice do Semáforo é o Mapa da plataforma. Cada perfil entra pela sua porta, com o menu do desenho; na demonstração, o "Ver como" troca o perfil. As cores são as do PDF só no Semáforo; o ICA continua com o desenho do DFF. As telas que já existiam ganharam o cabeçalho da página do PDF (título, linha de cima e pergunta) e continuam com o conteúdo de antes, até cada uma ser refeita; as que ainda não chegaram mostram a barra e em que marco entram.',
         paraDecidir: 'Nada a decidir: o dono mandou seguir o desenho em 02/12. Conferir na prévia o menu e a porta de cada perfil.',
       },
       {
@@ -248,6 +248,25 @@ const TEMAS: Tema[] = [
         prototipo:
           'O sino fica na barra verde, antes do selo do perfil, com o número escrito. Por enquanto, mostra só o vermelho na hora que aguarda o Comitê, com o link para a Ficha do município, e só para quem abre a Ficha; os outros avisos chegam depois. Nada é enviado.',
         paraDecidir: 'Decidido no plano de 02/12: o sino entra.',
+      },
+      {
+        titulo: 'Coordenador e Relacionamento com login no desenho',
+        origem: 'O desenho V3 (Telas 7 e 8) e as decisões 21 e 22 dizem coisas diferentes',
+        oQueDiz:
+          'O desenho V3 dá ao coordenador o próprio painel (Tela 7, marcada como sugestão a validar) e ao Relacionamento a Tela 8, os dois com menu, como quem entra no sistema. A decisão 21 diz que o coordenador não entra na Integra, e a decisão 22, que o Relacionamento registra a ocorrência por link, sem conta.',
+        prototipo:
+          'Na demonstração, o "Ver como" mostra os dois perfis como no desenho, com o menu de cada um e sem o link para a Ficha do município. Para a versão real, nada mudou: as decisões 21 e 22 continuam valendo, e a matriz de quem vê, abaixo, é a mesma.',
+        paraDecidir:
+          'O desenho V3 substitui as decisões 21 e 22? O plano de 02/12 (pergunta 3) recomenda que sim: o coordenador e o Relacionamento entram com login.',
+      },
+      {
+        titulo: 'A Líder do NFP no Comitê',
+        origem: 'O menu da Líder no desenho V3 tem "Comitê"; a pergunta P11 está em aberto',
+        oQueDiz:
+          'No desenho V3, o menu da Líder do NFP é Semáforo, Comitê e Municípios. Na matriz de quem vê, abaixo, a P11 ("A Líder do NFP vê o Comitê?") ainda está em aberto.',
+        prototipo:
+          'Na demonstração, a Líder abre o Comitê pelo menu, como no desenho. O plano de 02/12 (D4) propõe que ela e a gestora pedagógica vejam o Comitê só para ler, como a matriz do documento V2 (p. 4); o modo só de leitura entra com a tela nova do Comitê.',
+        paraDecidir: 'Fechar a P11: a Líder do NFP vê o Comitê só para ler, como propõe a D4?',
       },
       {
         titulo: 'Item ativo do menu',

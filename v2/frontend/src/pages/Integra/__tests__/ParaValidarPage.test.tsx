@@ -760,6 +760,16 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
       /link direto para o município ou a tarefa/,
     );
     expect(within(tema).getByRole('heading', { level: 4, name: 'Item ativo do menu' }).closest('article')).toHaveTextContent(/4,74:1/);
+    // O desenho contra as decisões que a página mostra: fica como ponto para decidir, sem mudar a matriz.
+    const comLogin = within(tema).getByRole('heading', { level: 4, name: 'Coordenador e Relacionamento com login no desenho' }).closest('article')!;
+    expect(comLogin).toHaveTextContent(/decisão 21/);
+    expect(comLogin).toHaveTextContent(/decisão 22/);
+    expect(comLogin).toHaveTextContent(/continuam valendo/);
+    expect(within(comLogin).getByText(/^O desenho V3 substitui as decisões 21 e 22\?/)).toBeInTheDocument();
+    const lider = within(tema).getByRole('heading', { level: 4, name: 'A Líder do NFP no Comitê' }).closest('article')!;
+    expect(lider).toHaveTextContent(/P11/);
+    expect(lider).toHaveTextContent(/só para ler/);
+    expect(moldura).toHaveTextContent(/cabeçalho da página do PDF/);
   });
 
   test('as leituras das regras do Semáforo que ficaram para validar no dia 7', async () => {

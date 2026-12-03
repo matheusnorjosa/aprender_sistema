@@ -47,6 +47,7 @@ export function PilulaCor({ cor, children }: { cor: CorIndicador; children?: Rea
   );
 }
 
+/** Decisão do dono de 03/12, por cima do PDF: "▲ melhorou" e "▼ piorou" (o desenho tem o contrário). */
 const TENDENCIA = {
   piorou: { seta: '▼', palavra: 'piorou', tom: 'vermelho' },
   melhorou: { seta: '▲', palavra: 'melhorou', tom: 'verde' },
@@ -80,6 +81,15 @@ export function Tendencia({ tipo, era }: { tipo: keyof typeof TENDENCIA; era?: s
   );
 }
 
+/** A seta sozinha, fora do nome lido (o quadro do mosaico e a legenda da Tela 5): o texto ao lado diz o que ela diz. */
+export function SetaDaTendencia({ tipo, cor }: { tipo: 'melhorou' | 'piorou'; cor?: string }): JSX.Element {
+  return (
+    <span aria-hidden="true" className="shrink-0" style={cor ? { color: cor } : undefined}>
+      {TENDENCIA[tipo].seta}
+    </span>
+  );
+}
+
 const PRAZO = {
   no_prazo: { texto: 'no prazo', tom: 'verde' },
   vence_hoje: { texto: 'vence hoje', tom: 'amarelo' },
@@ -93,7 +103,7 @@ export function SeloPrazo({ situacao, children }: { situacao: keyof typeof PRAZO
 }
 
 /** Botão com cara de link de texto (verde, sublinhado; L4c e L4b): baixa arquivo ou abre algo na mesma tela. */
-const CLASSE_LINK = 'sem-link cursor-pointer border-0 bg-transparent p-0 font-[inherit] underline';
+export const CLASSE_LINK = 'sem-link cursor-pointer border-0 bg-transparent p-0 font-[inherit] underline';
 
 export interface Filtro {
   id: string;
@@ -102,6 +112,8 @@ export interface Filtro {
   /** [valor, texto]; o primeiro é o "Todas" ou "Todos". */
   opcoes: readonly (readonly [string, string])[];
   aoMudar: (valor: string) => void;
+  /** Classe a mais na lista (ex.: largura máxima no computador). */
+  classe?: string;
 }
 
 /**
@@ -116,7 +128,7 @@ export function LinhaDeFiltros({ filtros, children }: { filtros: readonly Filtro
           <label htmlFor={f.id} className="shrink-0 text-sm" style={{ color: tons.neutro.texto }}>
             {f.rotulo}
           </label>
-          <select id={f.id} className={`${CLASSE_CAMPO} min-h-10 sm:w-auto`} value={f.valor} onChange={(e) => f.aoMudar(e.target.value)}>
+          <select id={f.id} className={`${CLASSE_CAMPO} min-h-10 sm:w-auto ${f.classe ?? ''}`} value={f.valor} onChange={(e) => f.aoMudar(e.target.value)}>
             {f.opcoes.map(([valor, texto]) => (
               <option key={valor} value={valor}>
                 {texto}

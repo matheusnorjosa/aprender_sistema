@@ -4,10 +4,10 @@ import { describe, expect, test } from 'vitest';
 import { DECIDIDO, PAPEIS, PERGUNTAS_EM_ABERTO, QUEM_VE, TELAS, type ChaveTela } from '../quemVe';
 
 const TELAS_ICA: ChaveTela[] = ['painel', 'coordenador', 'simulador', 'pesos', 'gerencias', 'comparativo', 'historico', 'alertas'];
-const TELAS_SEMAFORO: ChaveTela[] = ['comite', 'municipio', 'gestora', 'pesquisa', 'lider', 'relatorio-mensal', 'administracao'];
+const TELAS_SEMAFORO: ChaveTela[] = ['comite', 'municipio', 'gestora', 'pesquisa', 'lider', 'relatorio-mensal', 'administracao', 'rede'];
 
 describe('quem vê cada tela na versão real', () => {
-  test('tem as 8 telas do ICA, as 7 do Semáforo, o Deslocamento e a DFF, nessa ordem', () => {
+  test('tem as 8 telas do ICA, as 8 do Semáforo, o Deslocamento e a DFF, nessa ordem', () => {
     expect(TELAS).toEqual([...TELAS_ICA, ...TELAS_SEMAFORO, 'deslocamento', 'dff']);
     for (const t of TELAS_ICA) expect(QUEM_VE[t].modulo).toBe('ICA');
     for (const t of TELAS_SEMAFORO) expect(QUEM_VE[t].modulo).toBe('Semáforo');
@@ -26,7 +26,7 @@ describe('quem vê cada tela na versão real', () => {
   });
 
   test('decisão 21: o coordenador não vê nenhuma tela do ICA nem da Integra no Semáforo', () => {
-    for (const t of [...TELAS_ICA, 'comite', 'municipio', 'gestora', 'pesquisa', 'lider'] as ChaveTela[]) {
+    for (const t of [...TELAS_ICA, 'comite', 'municipio', 'gestora', 'pesquisa', 'lider', 'rede'] as ChaveTela[]) {
       expect(QUEM_VE[t].quem.coordenador.faz, t).toBe('nada');
       expect(QUEM_VE[t].aviso, t).not.toMatch(/coordenador/i);
     }
@@ -44,6 +44,18 @@ describe('quem vê cada tela na versão real', () => {
       expect(QUEM_VE[t].aviso, t).not.toMatch(/Relacionamento e Comercial e|e Relacionamento e Comercial/);
       expect(QUEM_VE[t].aviso.match(/Na versão real/g), t).toHaveLength(1);
     }
+  });
+
+  test('Tela 5 e Municípios (V2 p4, "Cor sugerida / publicada"): todos veem; a gestora de referência, só a carteira', () => {
+    const { titulo, quem, aviso } = QUEM_VE.rede;
+    expect(titulo).toBe('Semáforo · visão geral da rede e Municípios');
+    for (const p of ['spe', 'operacional', 'lider', 'superusuario'] as const) expect(quem[p].faz, p).toBe('ve');
+    expect(quem.pedagogica).toMatchObject({ faz: 've' });
+    expect(quem.pedagogica.nota).toMatch(/gestora de referência, só a própria carteira/);
+    expect(quem.coordenador).toEqual({ faz: 'nada', decisao: 21 });
+    expect(aviso).toBe(
+      'Na versão real, quem vê esta tela: SPE, Gerente Operacional, Gerentes Pedagógicas, Líder do NFP e superusuários. A gestora de referência vê só a própria carteira (V2, p. 4).',
+    );
   });
 
   test('decisão 20: no simulador a gestora pedagógica propõe, a SPE aplica e a Líder só vê', () => {

@@ -369,6 +369,13 @@ describe('Integra — paleta do desenho V3 do Semáforo', () => {
     }
   });
 
+  test('quadro do mosaico (Tela 5): o motivo em cinza no fundo da cor; o cinza de apoio não serve ali', () => {
+    for (const tom of ['verde', 'amarelo', 'vermelho'] as const) {
+      expect(contraste(S.textoCabecalho, S.tons[tom].fundo), tom).toBeGreaterThanOrEqual(4.5);
+    }
+    // O #6b716d dá 4,11 no rosa e 4,40 no verde-claro.
+  });
+
   test('não texto 3:1: pílula ativa contra a barra, borda de seleção, rádio e caixa de marcar no branco', () => {
     expect(contraste(S.ativoFundo, S.barra)).toBeGreaterThanOrEqual(3);
     expect(contraste(S.destaque, BRANCO)).toBeGreaterThanOrEqual(3);

@@ -801,6 +801,34 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(moldura).toHaveTextContent(/cabeçalho da página do PDF/);
   });
 
+  test('Tela 5 (PR N): Municípios já chegou, os desvios do desenho e o escopo da gestora de referência', async () => {
+    renderizar();
+    const semDesenho = await item(/^Telas sem desenho no PDF$/);
+    expect(semDesenho).toHaveTextContent(/Municípios já chegou: é o modo Lista da Tela 5/);
+    const desvios = await item(/^Tela 5: onde o protótipo saiu do desenho$/);
+    expect(desvios).toHaveTextContent(/18 dos 24 primeiros nomes quebram no meio da palavra/);
+    expect(desvios).toHaveTextContent(/\(a\) como está.*\(b\) as zonas 4 e 5 abaixo do mosaico/);
+    // Medido na prévia: o "Como ler esta tela" abre ao lado a 1600 px (o `2xl` do tailwind e o `xxl` do antd), e não a
+    // 1536; antes disso, o mosaico chega a 6 por linha.
+    expect(desvios).toHaveTextContent(
+      /5 a 1440 e 6 entre ~1545 e 1599 px; a partir de 1600 px a coluna "Como ler esta tela" vai para o lado e o mosaico volta a 3 \(4 a 1700, 5 a 1800 e 6 a 1920\)/,
+    );
+    expect(desvios).not.toHaveTextContent(/1536/);
+    // As listas de nome com a largura de "Todas ▾": os filtros numa linha a 1920 px, como no desenho (medido na prévia).
+    expect(desvios).toHaveTextContent(/os filtros ficam numa linha só a 1920 px, com o Como ler ao lado, e em 2 linhas de 1024 a ~1900 px/);
+    expect(desvios).toHaveTextContent(/No modo Lista, a tabela mostra 24 linhas e "ver todos", como o mosaico/);
+    expect(desvios).toHaveTextContent(/o link "ver os N que faltam", que o desenho não tem \(ele mostra 2 e nenhum link\)/);
+    const escopo = await item(/^Escopo da gestora de referência na Tela 5 e em Municípios$/);
+    expect(escopo).toHaveTextContent(/"Sua carteira \(cerca de 15 municípios\)"/);
+    expect(escopo).toHaveTextContent(/só a carteira dela/);
+    expect(escopo).toHaveTextContent(/sem a coluna "Gestora"/);
+    expect(escopo).toHaveTextContent(/o selo "carteira de" e o nome dela/);
+    const balanco = await item(/^Encontro de balanço anual: quem registra e onde$/);
+    expect(balanco).toHaveTextContent(/V2 \(p\. 4\) e V3 \(p\. 6\)/);
+    expect(balanco).toHaveTextContent(/só leitura/);
+    expect(balanco).toHaveTextContent(/quem registra \(a gestora de referência ou a Líder do NFP\) e em que tela/);
+  });
+
   test('as leituras das regras do Semáforo que ficaram para validar no dia 7', async () => {
     renderizar();
     const h3 = await screen.findByRole('heading', { level: 3, name: 'Semáforo: como o protótipo leu o PDF' });

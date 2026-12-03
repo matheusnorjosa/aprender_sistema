@@ -39,6 +39,7 @@ import PesquisaArticulador from './PesquisaArticulador';
 import PlanoDeAcao from './PlanoDeAcao';
 import RelatorioMensal from './RelatorioMensal';
 import { SemaforoDemoProvider } from './SemaforoDemoContext';
+import VisaoDaRede, { ComoLerARede } from './VisaoDaRede';
 
 /** A faixa da demonstração (com o "Ver como") acima de tudo, fora da barra verde (G9). */
 function MolduraSemaforo(): JSX.Element {
@@ -56,20 +57,31 @@ interface SemaforoRoutesProps {
 }
 
 export default function SemaforoRoutes({ dados }: SemaforoRoutesProps): JSX.Element {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const tipo = useNavigationType();
   // Quem abre um endereço direto entra com o perfil daquela porta; depois, vale o "Ver como".
   const [chave, setChave] = useState<ChavePerfil>(() => perfilDaRota(caminhoDe(pathname)));
-  // No "voltar" e no "avançar" do navegador, o perfil que não tem a tela dá lugar ao perfil da rota.
+  // No "voltar" e no "avançar" do navegador, o perfil que não tem a tela dá lugar ao perfil da rota. Só quando o
+  // endereço muda: o "Ver como" troca o perfil antes de navegar, e a entrada direta ainda é um POP (a tela antiga
+  // devolvia o perfil dela, e o "Abrir" só funcionava na segunda vez).
   useEffect(() => {
     const caminho = caminhoDe(pathname);
-    if (tipo === 'POP' && !perfilServe(perfilPorChave(chave), caminho)) setChave(perfilDaRota(caminho));
-  }, [pathname, tipo, chave]);
-  const perfil = useMemo(() => ({ perfil: perfilPorChave(chave), escolher: setChave }), [chave]);
+    if (tipo === 'POP') setChave((atual) => (perfilServe(perfilPorChave(atual), caminho) ? atual : perfilDaRota(caminho)));
+  }, [pathname, tipo]);
+  // A gestora da demonstração escolhida no painel dela (`?gestora=`) continua enquanto a pessoa anda pelo Semáforo: o
+  // menu e a Ficha não levam a busca do endereço, e a Tela 5 e Municípios mostram a carteira dela (V2 p4). Só o painel
+  // conta: na Tela 5 e em Municípios, o `?gestora=` é o filtro da Líder, que o "Ver como" ainda carrega no render em que
+  // o perfil já é o da gestora e o endereço ainda é o antigo.
+  const [gestoraDaDemo, setGestoraDaDemo] = useState<string | null>(null);
+  const gestoraPedida = new URLSearchParams(search).get('gestora');
+  useEffect(() => {
+    if (gestoraPedida && chave === 'gestora_referencia' && caminhoDe(pathname) === 'gestora') setGestoraDaDemo(gestoraPedida);
+  }, [gestoraPedida, chave, pathname]);
+  const perfil = useMemo(() => ({ perfil: perfilPorChave(chave), escolher: setChave, gestoraDaDemo }), [chave, gestoraDaDemo]);
   // A paleta do desenho só no tema claro, como o desenho do DFF na Integra (`IntegraLayout`). Hoje o sistema força o
   // tema claro (`ThemeContext`); no escuro, o Semáforo ainda não foi conferido.
   const escuro = useContext(ThemeContext)?.isDark ?? false;
-  const { comite, ficha, planoAcao, gestora, indicadores, coordenador, ocorrencia, escuta, pesquisa } = TELAS_DO_DESENHO;
+  const { comite, ficha, planoAcao, gestora, indicadores, rede, municipios, coordenador, ocorrencia, escuta, pesquisa } = TELAS_DO_DESENHO;
   return (
     <SemaforoDemoProvider {...(dados && { dados })}>
       <ConfigProvider theme={escuro ? {} : TEMA_DO_SEMAFORO}>
@@ -95,8 +107,8 @@ export default function SemaforoRoutes({ dados }: SemaforoRoutesProps): JSX.Elem
                   </TelaDoDesenho>
                 }
               />
-              <Route path="rede" element={<TelaPorVir tela={TELAS_POR_VIR.rede} />} />
-              <Route path="municipios" element={<TelaPorVir tela={TELAS_POR_VIR.municipios} />} />
+              <Route path="rede" element={<TelaDoDesenho tela={rede} comoLer={<ComoLerARede />}><VisaoDaRede /></TelaDoDesenho>} />
+              <Route path="municipios" element={<TelaDoDesenho tela={municipios}><VisaoDaRede somenteLista /></TelaDoDesenho>} />
               <Route path="tarefas" element={<TelaPorVir tela={TELAS_POR_VIR.tarefas} />} />
               <Route path="pedagogica" element={<TelaPorVir tela={TELAS_POR_VIR.pedagogica} />} />
               <Route path="pedagogica/relatorios" element={<TelaPorVir tela={TELAS_POR_VIR.relatorios} />} />

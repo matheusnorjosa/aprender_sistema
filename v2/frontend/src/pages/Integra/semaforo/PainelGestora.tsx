@@ -19,6 +19,8 @@ import { AvisoQuemVe } from './componentes/PecasDoRegistro';
 import { nasceuNaHora } from './componentes/corEAlerta';
 import { CorComNome, Mudanca } from './componentes/PecasDoAcompanhamento';
 import { mesesDoCiclo, periodoDoCiclo, type MunicipioSemaforo, type SituacaoMunicipio } from './dados';
+import { usePerfil } from './navegacao';
+import { gestoraDaDemonstracao } from './rede';
 import { diasUteis, estadoDaTarefa, reuniaoEmDia, situacaoDaReuniao, tarefaAberta, textoDaReuniao } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
 import type { Cor, EstadoTarefa, TarefaResposta } from './tipos';
@@ -45,6 +47,7 @@ const nomeDe = (m: MunicipioSemaforo): string => `${m.nome}-${m.uf}`;
 export default function PainelGestora(): JSX.Element {
   const { dados, situacoes, parametros, parametrosDaData } = useSemaforoDemo();
   const [busca, setBusca] = useSearchParams();
+  const { gestoraDaDemo } = usePerfil();
   const estadoDaFicha = useEstadoDaFicha();
   const hoje = dados.data_referencia;
 
@@ -54,10 +57,9 @@ export default function PainelGestora(): JSX.Element {
     return dados.tarefas.filter((t) => ids.has(t.municipio));
   };
   const abertasDe = (gestora: number): TarefaResposta[] => tarefasDe(gestora).filter(tarefaAberta);
-  const urgente = (t: TarefaResposta): boolean => ['vence_hoje', 'vencida'].includes(estadoDaTarefa(t, hoje));
 
-  const pedida = dados.pessoas.find((p) => String(p.id) === busca.get('gestora'));
-  const gestora = pedida ?? dados.pessoas.find((p) => tarefasDe(p.id).some(urgente)) ?? dados.pessoas[0];
+  // Sem `?gestora=` (vindo pelo menu), a última escolhida, a mesma da Tela 5 e de Municípios.
+  const gestora = gestoraDaDemonstracao(dados, busca.get('gestora') ?? gestoraDaDemo);
 
   if (!gestora) {
     return (

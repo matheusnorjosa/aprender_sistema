@@ -16,6 +16,8 @@ const ROTULOS: Readonly<Record<string, string>> = {
   [`${RAIZ}/comite`]: 'Voltar ao Comitê',
   [`${RAIZ}/gestora`]: 'Voltar ao painel da gestora',
   [`${RAIZ}/indicadores`]: 'Voltar aos indicadores para a SPE',
+  [`${RAIZ}/rede`]: 'Voltar ao Semáforo',
+  [`${RAIZ}/municipios`]: 'Voltar aos municípios',
   // A gestora de referência registra a ocorrência e a reunião de escuta ("Registrar", N21).
   [`${RAIZ}/ocorrencia/nova`]: 'Voltar ao registro de ocorrência',
   [`${RAIZ}/escuta/nova`]: 'Voltar ao registro da reunião de escuta',

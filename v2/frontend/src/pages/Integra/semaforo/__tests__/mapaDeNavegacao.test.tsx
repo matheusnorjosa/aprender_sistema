@@ -197,6 +197,21 @@ describe('Semáforo — menu de cada perfil (G2, tabela 1.2)', { timeout: 60000 
     expect(endereco()).toBe(`${R}/coordenador`);
   });
 
+  // A Tela 5 é a porta da Líder: quem abre o endereço direto troca o perfil na primeira tentativa, e não na segunda.
+  test.each([
+    ['rede', 'Coordenador pedagógico', 'coordenador', 'Meus relatórios'],
+    ['comite', 'Coordenador pedagógico', 'coordenador', 'Meus relatórios'],
+    ['comite', 'Relacionamento e distribuidores', 'relacionamento', 'Minhas ocorrências'],
+  ] as const)('aberto %s direto, o "Ver como" troca para %s na primeira tentativa', async (rota, perfil, chave, item) => {
+    const user = userEvent.setup();
+    abrir(`${R}/${rota}`);
+    await screen.findByRole('heading', { level: 1 });
+    await verComo(user, perfil);
+    expect(endereco()).toBe(`${R}/${perfilPorChave(chave).porta}`);
+    expect(screen.getByLabelText('Ver como')).toHaveValue(chave);
+    expect(within(screen.getByRole('navigation', { name: 'Telas do Semáforo' })).getByRole('link', { name: item })).toBeInTheDocument();
+  });
+
   test('o "voltar" do navegador recalcula o perfil quando o de agora não tem a tela', async () => {
     const user = userEvent.setup();
     abrir(`${R}/comite`);

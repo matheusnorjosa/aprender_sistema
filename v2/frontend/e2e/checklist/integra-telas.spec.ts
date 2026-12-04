@@ -142,6 +142,11 @@ async function abrirDecisao(page: Page): Promise<void> {
 /** O link aberto da Tela 10 (PR K): o do Articulador(a) A do município da Ficha, no ciclo atual da demonstração. */
 const LINK_DA_PESQUISA = `/integra/semaforo/pesquisa?link=2026.4-${MUNICIPIO_VERMELHO}-A`;
 
+/** Tela 10 pela porta do perfil, sem link no endereço: abre o primeiro link aberto, já com o celular no passo 1. */
+async function esperarCelular(page: Page): Promise<void> {
+  await expect(page.locator('main#main').getByRole('button', { name: 'Começar' })).toBeVisible();
+}
+
 /** Tela 10, passo 1 recusado: "Começar" sem a função (a lista marcada e o erro embaixo dela). */
 async function recusarIdentificacao(page: Page): Promise<void> {
   const main = page.locator('main#main');
@@ -180,6 +185,17 @@ async function abrirLinksDaPesquisa(page: Page): Promise<void> {
   const dialogo = page.getByRole('dialog', { name: /^Links da pesquisa · / });
   await dialogo.getByRole('button', { name: /^QR Code do link de / }).first().click();
   await expect(dialogo.locator('[data-qr] svg')).toBeVisible();
+  // O diálogo fica fora da moldura (portal do antd): o link do articulador, alcançado pelo teclado, tem de mostrar o
+  // contorno de foco e o sublinhado nele mesmo (WCAG 2.4.7 e 1.4.1). O axe não pega isso.
+  await page.keyboard.press('Shift+Tab');
+  const link = dialogo.getByRole('link').first();
+  await expect(link).toBeFocused();
+  const estilo = await link.evaluate((el) => {
+    const css = getComputedStyle(el);
+    return { contorno: css.outlineStyle, sublinhado: css.textDecorationLine };
+  });
+  expect(estilo.contorno).not.toBe('none');
+  expect(estilo.sublinhado).toBe('underline');
 }
 
 /**
@@ -362,8 +378,8 @@ const TELAS: readonly TelaIntegra[] = [
     marco: 'Registro da reunião de escuta e do momento reservado',
     estado: 'reunião a menos de 30 dias, só para leitura',
   },
-  // Tela 10 (PR K): sem link, com o link aberto em cada passo recusado, o link vencido e os links da gestora (N19).
-  { path: '/integra/semaforo/pesquisa', marco: 'Pesquisa de satisfação no celular' },
+  // Tela 10 (PR K): pela porta (sem link, abre o 1º link aberto), em cada passo recusado, o link vencido e os links da gestora (N19).
+  { path: '/integra/semaforo/pesquisa', marco: 'Pesquisa de satisfação no celular', preparar: esperarCelular },
   { path: LINK_DA_PESQUISA, marco: 'Pesquisa de satisfação no celular', preparar: recusarIdentificacao, larguras: [320], estado: 'identificação recusada' },
   { path: LINK_DA_PESQUISA, marco: 'Pesquisa de satisfação no celular', preparar: recusarItens, larguras: [320], estado: 'itens recusados' },
   { path: LINK_DA_PESQUISA, marco: 'Pesquisa de satisfação no celular', preparar: recusarRecomendacao, larguras: [320], estado: 'recomendação recusada' },

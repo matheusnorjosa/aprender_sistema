@@ -589,7 +589,7 @@ const TEMAS: Tema[] = [
         origem: 'Sugestão do PDF do Semáforo (seção 2)',
         oQueDiz: 'A pesquisa do articulador é uma vez por ciclo, e a resposta vale se chegar em até 10 dias depois do envio.',
         prototipo:
-          'O prazo é de 10 dias úteis depois do envio do link. A tela da pesquisa mostra a data do envio e o prazo; o painel da gestora mostra o dia do prazo em Pendências ("dia 4 de 10") e as duas datas no botão "Enviar pesquisa do ciclo" (ver o ponto abaixo).',
+          'O prazo é de 10 dias úteis depois do envio do link. A tela da pesquisa mostra a data do envio e o prazo; o painel da gestora mostra o dia do prazo em Pendências ("dia 4 de 10") e as duas datas no diálogo que o botão "Enviar pesquisa do ciclo" abre, com um link e um QR Code por articulador (ver o ponto abaixo).',
         paraDecidir: 'Confirmar os 10 dias a partir do envio.',
         decidido: {
           numero: 76,
@@ -603,7 +603,7 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'A gestora de referência manda o link ao articulador, sem o coordenador (decisão 73), e ele responde em até 10 dias úteis (decisão 76). Nenhuma decisão diz em que dia do ciclo o link sai.',
         prototipo:
-          'O protótipo não manda link: considera que a gestora o manda no dia 43 do ciclo (no 1º dia útil a partir dele). No Ciclo 4 · 2026 (20/10/2026 a 02/01/2027), o link sai em 01/12/2026 e o prazo vai até 15/12/2026. O desenho (p. 15, "Abre o ciclo e gera os links", e p. 16, "Aberto: links gerados e pesquisa enviada") manda na abertura do ciclo; o dia 43 deixa a pesquisa aberta na demonstração de 07/12.',
+          'O protótipo gera os links e o QR Code (nada é enviado) e considera que a gestora os manda no dia 43 do ciclo (no 1º dia útil a partir dele). No Ciclo 4 · 2026 (20/10/2026 a 02/01/2027), o link sai em 01/12/2026 e o prazo vai até 15/12/2026. O desenho (p. 15, "Abre o ciclo e gera os links", e p. 16, "Aberto: links gerados e pesquisa enviada") manda na abertura do ciclo; o dia 43 deixa a pesquisa aberta na demonstração de 07/12.',
         paraDecidir: 'O link sai na abertura do ciclo, como no desenho, ou em outro dia? É uma data fixa para todas, ou cada gestora escolhe?',
       },
       {

@@ -21,6 +21,9 @@ export interface LinkDaPesquisa {
 /** Aberto; já usado (uma resposta por link); vencido (de outro ciclo, ou depois do prazo). */
 export type EstadoDoLink = 'aberto' | 'respondido' | 'vencido';
 
+/** O nome da situação do link, o mesmo na faixa da demonstração e no diálogo da gestora. */
+export const NOME_DO_ESTADO: Record<EstadoDoLink, string> = { aberto: 'aguarda resposta', respondido: 'respondido', vencido: 'vencido' };
+
 const PREFIXO = 'Articulador(a) ';
 const TOKEN = /^(\d{4}\.[1-4])-(\d+)-([A-Z])$/;
 
@@ -39,19 +42,22 @@ export const caminhoDoLink = (link: LinkDaPesquisa): string => `${RAIZ}/pesquisa
 /** Os articuladores do município, sem repetir quem acompanha dois projetos. */
 export const articuladoresDe = (m: MunicipioSemaforo): string[] => [...new Set(m.projetos.map((p) => p.articulador))];
 
-/** O link do token, se o município e o articulador existem nos dados. */
+/** O link do token, se o município e o articulador existem nos dados e o ciclo já começou ("AAAA.N" compara como texto). */
 export function linkDoToken(dados: DadosSemaforo, token: string | null): LinkDaPesquisa | null {
   const link = lerToken(token);
-  const m = link && dados.municipios.find((x) => x.id === link.municipio);
-  return link && m && articuladoresDe(m).includes(link.articulador) ? link : null;
+  if (!link || link.ciclo > dados.ciclo_atual) return null;
+  const m = dados.municipios.find((x) => x.id === link.municipio);
+  return m && articuladoresDe(m).includes(link.articulador) ? link : null;
 }
 
 /** Os links do ciclo atual de um município, um por articulador. */
 export const linksDoMunicipio = (dados: DadosSemaforo, m: MunicipioSemaforo): LinkDaPesquisa[] =>
   articuladoresDe(m).map((articulador) => ({ ciclo: dados.ciclo_atual, municipio: m.id, articulador }));
 
+/** O link de outro ciclo venceu; o do ciclo atual já usado fica "respondido", também depois do prazo. */
 export function estadoDoLink(dados: DadosSemaforo, link: LinkDaPesquisa, p: Parametros): EstadoDoLink {
-  if (link.ciclo !== dados.ciclo_atual || dados.data_referencia > periodoDoCiclo(link.ciclo, p).prazo_pesquisa) return 'vencido';
+  if (link.ciclo !== dados.ciclo_atual) return 'vencido';
   const usado = dados.respostas.some((r) => r.municipio === link.municipio && r.ciclo === link.ciclo && r.articulador === link.articulador);
-  return usado ? 'respondido' : 'aberto';
+  if (usado) return 'respondido';
+  return dados.data_referencia > periodoDoCiclo(link.ciclo, p).prazo_pesquisa ? 'vencido' : 'aberto';
 }

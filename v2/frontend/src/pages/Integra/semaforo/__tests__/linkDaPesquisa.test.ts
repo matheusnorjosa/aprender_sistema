@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'vitest';
 
 import { cicloAnterior, gerarDadosSemaforo, periodoDoCiclo } from '../dados';
-import { articuladoresDe, estadoDoLink, lerToken, linkDoToken, linksDoMunicipio, tokenDoLink } from '../linkDaPesquisa';
+import { articuladoresDe, estadoDoLink, lerToken, linkDoToken, linksDoMunicipio, NOME_DO_ESTADO, tokenDoLink } from '../linkDaPesquisa';
 import { PARAMETROS_PADRAO } from '../parametros';
 
 const DADOS = gerarDadosSemaforo();
@@ -29,6 +29,8 @@ describe('link da pesquisa', () => {
     expect(linkDoToken(DADOS, tokenDoLink({ ciclo: CICLO, municipio: DOIS.id, articulador: primeiro! }))).not.toBeNull();
     expect(linkDoToken(DADOS, `${CICLO}-${DOIS.id}-Z`)).toBeNull();
     expect(linkDoToken(DADOS, `${CICLO}-99999-A`)).toBeNull();
+    // Link de um ciclo que ainda não começou não existe (não "venceu" numa data futura).
+    expect(linkDoToken(DADOS, `2027.1-${DOIS.id}-A`)).toBeNull();
   });
 
   test('S10: um link por articulador, sem repetir quem acompanha dois projetos', () => {
@@ -51,6 +53,12 @@ describe('link da pesquisa', () => {
     const depois = { ...DADOS, data_referencia: '2026-12-16' };
     expect(periodoDoCiclo(CICLO).prazo_pesquisa).toBe('2026-12-15');
     expect(estadoDoLink(depois, link, PARAMETROS_PADRAO)).toBe('vencido');
+    // Depois do prazo, o link já usado continua "respondido", e não "vencido".
+    expect(estadoDoLink({ ...comResposta, data_referencia: '2026-12-16' }, link, PARAMETROS_PADRAO)).toBe('respondido');
+  });
+
+  test('a situação do link tem um nome só, na faixa da demonstração e no diálogo da gestora', () => {
+    expect(NOME_DO_ESTADO).toEqual({ aberto: 'aguarda resposta', respondido: 'respondido', vencido: 'vencido' });
   });
 
   test('as respostas simuladas dizem por qual link entraram', () => {

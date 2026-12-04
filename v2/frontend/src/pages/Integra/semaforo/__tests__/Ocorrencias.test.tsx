@@ -955,6 +955,8 @@ describe('T8-08 · a gestora revê o tipo na aba de ocorrências da Ficha', { ti
     const user = userEvent.setup();
     abrir(`${R}/comite`);
     await screen.findByRole('heading', { level: 1, name: 'Painel do Comitê de Satisfação' });
+    // Na Tela 1, o cartão abre a decisão (zona 6), e o nome no título dela leva à Ficha.
+    await user.click(screen.getByRole('button', { name: /^Horizonte-CE / }));
     const daFicha = screen.getAllByRole('link').find((l) => l.getAttribute('href') === `${R}/municipio/${HORIZONTE}`)!;
     await user.click(daFicha);
     await screen.findByRole('heading', { level: 1, name: 'Ficha do município' });

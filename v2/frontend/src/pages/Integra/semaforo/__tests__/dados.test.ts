@@ -255,7 +255,7 @@ describe('gerarDadosSemaforo', () => {
         expect(t.concluida_em).toBeNull();
       }
     }
-    // A reunião com a Secretaria de Horizonte e o contato de Chorozinho.
+    // A reunião com a Secretaria de Horizonte e o contato de Ibaretama.
     expect(dados.tarefas.filter((t) => estadoDaTarefa(t, REF) === 'vence_hoje')).toHaveLength(2);
   });
 
@@ -494,12 +494,13 @@ describe('decisão 50: a ocorrência guarda quando foi registrada e quando foi r
     }
   });
 
-  it('só a reclamação de Horizonte passou da meta (54 h)', () => {
+  it('só as reclamações de Horizonte e de Ibaretama passaram da meta (54 h cada)', () => {
     const t = tempoDeResposta(dados.ocorrencias);
-    expect(t.fora_da_meta).toBe(1);
-    const horizonte = municipio(HISTORIAS_SEMAFORO.vermelho_prazo_hoje);
-    const reclamacao = dados.ocorrencias.find((o) => o.municipio === horizonte.id && o.tipo === 'reclamacao');
-    expect(horasEntre(reclamacao!.registrada_em, reclamacao!.respondida_em!)).toBe(54);
+    expect(t.fora_da_meta).toBe(2);
+    for (const h of [HISTORIAS_SEMAFORO.vermelho_prazo_hoje, HISTORIAS_SEMAFORO.vermelho_aguarda_comite]) {
+      const reclamacao = dados.ocorrencias.find((o) => o.municipio === municipio(h).id && o.tipo === 'reclamacao');
+      expect(horasEntre(reclamacao!.registrada_em, reclamacao!.respondida_em!)).toBe(54);
+    }
   });
 });
 
@@ -638,7 +639,7 @@ describe('a história da demonstração', () => {
     const sobral = avaliarMunicipio(dados, municipio(HISTORIAS_SEMAFORO.em_recuperacao).id).ciclos.at(-1)?.resultado;
     expect(sobral).toMatchObject({ cor: 'amarelo', motivo: 'ciclo_em_andamento', em_recuperacao: true, ciclos_limpos: 1 });
     // Antes das decisões de 25/11 eram 2/8/78. Agora: Mucambo é o 3º vermelho (decisão 49), e quem teve ocorrência
-    // leve no ano segue amarelo até janeiro (decisão 32). Chorozinho (reclamação de 03/12) é o 4º.
+    // leve no ano segue amarelo até janeiro (decisão 32). Ibaretama (reclamação de 03/12) é o 4º.
     const porCor = (cor: string) => situacoes.filter((x) => x.ciclos.at(-1)?.resultado.cor === cor).length;
     expect([porCor('vermelho'), porCor('amarelo'), porCor('verde')]).toEqual([4, 18, 66]);
     const pelaOcorrenciaDoAno = situacoes.filter((x) => {

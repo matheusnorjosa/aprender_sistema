@@ -19,11 +19,11 @@ const R = '/integra/semaforo';
 const DADOS = gerarDadosSemaforo();
 const idDe = (h: { nome: string; uf: string }): number => DADOS.municipios.find((m) => m.nome === h.nome && m.uf === h.uf)!.id;
 const FICHA = idDe(HISTORIAS_SEMAFORO.vermelho_prazo_hoje);
-/** Sem o vermelho na hora de Chorozinho (03/12), ninguém espera o Comitê: o sino fica sem alerta. */
-const CHOROZINHO = idDe(HISTORIAS_SEMAFORO.vermelho_aguarda_comite);
+/** Sem o vermelho na hora de Ibaretama (03/12), ninguém espera o Comitê: o sino fica sem alerta. */
+const IBARETAMA = idDe(HISTORIAS_SEMAFORO.vermelho_aguarda_comite);
 const SEM_ALERTA = {
   ...DADOS,
-  decisoes: DADOS.decisoes.filter((d) => !(d.municipio === CHOROZINHO && d.origem === 'vermelho_automatico')),
+  decisoes: DADOS.decisoes.filter((d) => !(d.municipio === IBARETAMA && d.origem === 'vermelho_automatico')),
 };
 
 function Endereco(): JSX.Element {

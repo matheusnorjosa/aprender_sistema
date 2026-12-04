@@ -296,8 +296,11 @@ export function FaixaDoCelular(): JSX.Element {
   );
 }
 
-/** O painel branco de cada tela: a barra no topo (na Tela 10, nenhuma: a faixa fica no celular) e a tela embaixo. */
-function Painel({ celular = false, children }: { celular?: boolean | undefined; children: ReactNode }): JSX.Element {
+/**
+ * O painel branco de cada tela: a barra no topo (na Tela 10, nenhuma: a faixa fica no celular) e a tela embaixo. Na Tela
+ * 7.2 (`semBarra`), também sem barra: cada celular tem a sua faixa (G4, adendo de 03/12).
+ */
+function Painel({ celular = false, semBarra = false, children }: { celular?: boolean | undefined; semBarra?: boolean | undefined; children: ReactNode }): JSX.Element {
   const { perfil, gestoraDaDemo } = usePerfil();
   const { dados, situacoes, parametros } = useSemaforoDemo();
   const todos = useMemo(() => avisosDaDemonstracao(dados, situacoes, parametros), [dados, situacoes, parametros]);
@@ -313,7 +316,7 @@ function Painel({ celular = false, children }: { celular?: boolean | undefined; 
   const alertas = avisosDoPerfil(todos, perfil.chave, carteira, coordenador);
   return (
     <div className="sem-painel">
-      {!celular && <BarraDoTopo perfil={perfil} alertas={alertas} />}
+      {!celular && !semBarra && <BarraDoTopo perfil={perfil} alertas={alertas} />}
       <div className="p-3 sm:p-5">{children}</div>
     </div>
   );
@@ -363,6 +366,8 @@ interface TelaDoDesenhoProps {
   comoLer?: ReactNode;
   /** Tela 10: sem a barra (G4); a faixa do celular vem dentro do celular, na própria tela. */
   celular?: boolean | undefined;
+  /** Tela 7.2: sem barra e sem menu; a faixa fica dentro de cada celular (G4). */
+  semBarra?: boolean | undefined;
   /**
    * O que só existe na demonstração e é desta tela (G9 e A11), como a escolha da gestora da Tela 3: numa faixa como a da
    * demonstração, acima do cabeçalho e fora do painel, para o painel ficar igual ao desenho.
@@ -372,7 +377,7 @@ interface TelaDoDesenhoProps {
 }
 
 /** Uma tela do desenho: o cabeçalho, o painel com a barra e, com `comoLer`, o "Como ler esta tela". */
-export function TelaDoDesenho({ tela, comoLer, celular, demonstracao, children }: TelaDoDesenhoProps): JSX.Element {
+export function TelaDoDesenho({ tela, comoLer, celular, semBarra, demonstracao, children }: TelaDoDesenhoProps): JSX.Element {
   return (
     <>
       {demonstracao && (
@@ -386,7 +391,9 @@ export function TelaDoDesenho({ tela, comoLer, celular, demonstracao, children }
       )}
       <CabecalhoDaTela tela={tela} />
       <div className="min-[1700px]:grid min-[1700px]:grid-cols-[minmax(0,1fr)_22rem] min-[1700px]:items-start min-[1700px]:gap-6">
-        <Painel celular={celular}>{children}</Painel>
+        <Painel celular={celular} semBarra={semBarra}>
+          {children}
+        </Painel>
         {comoLer}
       </div>
     </>

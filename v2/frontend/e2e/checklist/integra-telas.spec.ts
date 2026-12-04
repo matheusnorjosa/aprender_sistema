@@ -54,6 +54,8 @@ const COORDENADORA_SEM_MUNICIPIOS = '117';
 const MUNICIPIO_VERMELHO = '5';
 /** Candeias-BA: reunião de escuta em 27/11, com a ata registrada (a Tela 9 abre essa reunião, só para leitura). */
 const MUNICIPIO_REUNIAO_RECENTE = '34';
+/** `DEMONSTRACAO_DO_COORDENADOR.municipio_novo` (Campo Largo-PR), a Tela 7.0. Conferido em `semaforo/__tests__/registroDoCoordenador.test.ts`. */
+const MUNICIPIO_NOVO = '72';
 
 interface TelaIntegra {
   path: string;
@@ -98,6 +100,23 @@ async function montarSimulacao(page: Page): Promise<void> {
   await main.getByLabel('Coordenador de destino').selectOption(COORDENADORA_SEM_MUNICIPIOS);
   await main.getByRole('button', { name: 'Adicionar à simulação' }).click();
   await expect(main.getByRole('heading', { level: 2, name: 'Antes e depois' })).toBeVisible();
+}
+
+/** Tela 7.0: a ocorrência aberta e os erros da ficha E, o estado mais alto e mais largo dela. */
+async function errosDaFichaE(page: Page): Promise<void> {
+  const main = page.locator('main#main');
+  await main.getByRole('checkbox', { name: 'Houve ocorrência?' }).check();
+  await main.getByRole('button', { name: 'Registrar e gerar o plano' }).click();
+  await expect(main.getByText('Escolha o tipo da ocorrência.')).toBeVisible();
+}
+
+/** Tela 7.2: a ficha A com a ocorrência aberta e os erros de cada campo, o celular mais alto. */
+async function errosDaFichaA(page: Page): Promise<void> {
+  const main = page.locator('main#main');
+  await main.getByRole('button', { name: 'Registrar esta' }).click();
+  await main.getByRole('checkbox', { name: 'Houve ocorrência?' }).check();
+  await main.getByRole('button', { name: 'Salvar · 2 min' }).click();
+  await expect(main.getByText('Informe quantos se inscreveram.')).toBeVisible();
 }
 
 /**
@@ -338,6 +357,11 @@ const TELAS: readonly TelaIntegra[] = [
   { path: '/integra/semaforo/coordenador/relatorio', marco: 'Relatório do ciclo: conferir e enviar' },
   { path: '/integra/semaforo/coordenador/resultados', marco: 'Resultados dos meus municípios' },
   { path: '/integra/semaforo/coordenador/registros', marco: 'Registros do ciclo' },
+  { path: `/integra/semaforo/coordenador/inicio/${MUNICIPIO_NOVO}`, marco: 'Início no município: articulação com a SME' },
+  // O `#` só separa o nome do teste: a tela é a mesma, no estado preparado.
+  { path: `/integra/semaforo/coordenador/inicio/${MUNICIPIO_NOVO}#ficha-e`, marco: 'Início no município: articulação com a SME', preparar: errosDaFichaE },
+  { path: '/integra/semaforo/coordenador/registrar', marco: 'Registro rápido da atividade' },
+  { path: '/integra/semaforo/coordenador/registrar#ficha-a', marco: 'Registro rápido da atividade', preparar: errosDaFichaA },
   { path: '/integra/semaforo/ocorrencia/nova', marco: 'Registro de ocorrência', preparar: montarOcorrencia },
   { path: '/integra/semaforo/ocorrencias', marco: 'Minhas ocorrências', preparar: conferirColunasDeMinhasOcorrencias },
   { path: '/integra/semaforo/escuta/nova', marco: 'Registro da reunião de escuta e do momento reservado', preparar: abrirOcorrenciaNova },

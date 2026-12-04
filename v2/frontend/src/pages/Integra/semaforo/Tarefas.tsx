@@ -15,7 +15,7 @@
  * na carteira; a gestora vem da sessão (`useGestoraDaDemo`), e não só do endereço.
  */
 import { useEffect, useRef, useState, type JSX } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 
 import { baixarCsv } from '../ica/exportar';
 import { formatarDia } from '../ica/componentes/estilos';
@@ -24,7 +24,8 @@ import { CartaoZona, Exportar, LinhaDeFiltros, PRAZO, type Filtro } from './comp
 import { RespostaACadaCor } from './componentes/RespostaACadaCor';
 import { DialogoDaTarefa, TabelaDeTarefas, type ModoDoDialogo } from './componentes/TabelaDeTarefas';
 import { carteiraDe, DE_OUTROS, horaDoPrazo, linhasDeTarefas, useGestoraDaDemo, type LinhaTarefa } from './listaDeTarefas';
-import { usePerfil } from './navegacao';
+import { RAIZ, usePerfil } from './navegacao';
+import { iniciosEmAndamento } from './registroDoCoordenador';
 import { ROTULO_COR } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
 
@@ -133,6 +134,9 @@ export default function Tarefas(): JSX.Element {
     { id: 'tarefas-tipo', rotulo: 'Tipo', valor: tipo, opcoes: TIPOS, aoMudar: mudar('tipo') },
   ];
 
+  // D27: o caminho de início de cada município novo (Tela 7.0), com o 1º contato; a gestora vê os da carteira dela.
+  const inicios = iniciosEmAndamento(dados).filter((i) => municipios.some((m) => m.id === i.municipio));
+
   const baixarPlanilha = (): void =>
     baixarCsv(
       'semaforo_tarefas.csv',
@@ -163,6 +167,23 @@ export default function Tarefas(): JSX.Element {
           aoCancelar={(linha) => setDialogo({ linha, modo: 'cancelar' })}
         />
       </CartaoZona>
+      {inicios.length > 0 && (
+        <CartaoZona titulo="Início em município novo">
+          <ul className="m-0 list-none space-y-2 p-0">
+            {inicios.map((i) => {
+              const m = dados.municipios.find((x) => x.id === i.municipio)!;
+              const passo = i.contatoFeito === null ? '1º contato com a SME' : 'reunião de articulação com a SME';
+              return (
+                <li key={i.informado.id}>
+                  <Link to={`${RAIZ}/coordenador/inicio/${m.id}`}>1º contato e início no município · {nomeDoMunicipio(m)}</Link>
+                  {' · '}
+                  {dados.coordenadores.find((c) => c.id === i.coordenador)?.nome} · agora: {passo}
+                </li>
+              );
+            })}
+          </ul>
+        </CartaoZona>
+      )}
       <RespostaACadaCor />
       <DialogoDaTarefa linha={dialogo?.linha ?? null} modo={dialogo?.modo ?? 'concluir'} aoFechar={() => setDialogo(null)} aoTerminar={setAviso} />
     </div>

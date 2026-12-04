@@ -164,6 +164,8 @@ const ACENDE: readonly (readonly [RegExp, readonly ChaveItem[]])[] = [
   [/^coordenador\/resultados$/, ['resultados']],
   [/^coordenador\/registrar$/, ['registrarCiclo']],
   [/^coordenador\/(relatorio|registros)$/, ['relatorioCiclo']],
+  // Tela 7.0: do coordenador; a gestora de referência a abre pela lista Tarefas (D27).
+  [/^coordenador\/inicio\//, ['coordenador', 'tarefas']],
   [/^coordenador(\/|$)/, ['coordenador']],
 ];
 
@@ -191,10 +193,17 @@ const ROTAS_ANTIGAS: Readonly<Record<string, string>> = {
   'coordenador/devolutiva': 'coordenador/resultados',
 };
 
-/** O perfil de quem abre o endereço direto: o dono da porta; senão, o primeiro que tem o item da rota; senão, a SPE. */
+/**
+ * O perfil de quem abre o endereço direto: o dono da porta; senão, o primeiro que tem o item preferido da rota (a Tela
+ * 7.0 é do coordenador, mesmo que a SPE também tenha "Tarefas"); senão, o primeiro com algum item dela; senão, a SPE.
+ */
 export function perfilDaRota(endereco: string): ChavePerfil {
   const caminho = ROTAS_ANTIGAS[endereco] ?? ROTAS_ANTIGAS[endereco.replace(/\/[^/]+$/, '')] ?? endereco;
-  const perfil = PERFIS.find((p) => p.porta === caminho) ?? PERFIS.find((p) => itemAtivo(p.menu, caminho) !== null);
+  const preferido = ACENDE.find(([padrao]) => padrao.test(caminho))?.[1][0];
+  const perfil =
+    PERFIS.find((p) => p.porta === caminho) ??
+    PERFIS.find((p) => preferido !== undefined && p.menu.includes(preferido)) ??
+    PERFIS.find((p) => itemAtivo(p.menu, caminho) !== null);
   return perfil?.chave ?? 'spe';
 }
 
@@ -283,6 +292,19 @@ export const TELAS_DO_DESENHO = {
   },
   // Sem desenho no PDF: é o modo Lista da Tela 5 (X-02).
   municipios: { titulo: 'Municípios' },
+  // Telas 7.0 e 7.2 (Interfaces v4, p. 8 e 10; a página é a do i4).
+  inicio: {
+    titulo: 'Início no município: articulação com a SME',
+    linhaDeCima: 'Tela 7.0 · Coordenador e gestora de referência · Início no município',
+    pergunta: 'o que faço primeiro quando recebo um município novo?',
+    pagina: 8,
+  },
+  registrar: {
+    titulo: 'Registro rápido da atividade',
+    linhaDeCima: 'Tela 7.2 · Coordenador e formador · No celular',
+    pergunta: 'como registro o que fiz hoje em menos de 2 minutos?',
+    pagina: 10,
+  },
   // A antiga Tela 7 (v3 p08) saiu (V-08) e virou as telas 7.0 a 7.3 do Interfaces v4. A linha de cima é literal, sem
   // selo de sugestão (D25): o "a validar" fica em "Para validar".
   coordenador: {
@@ -346,9 +368,7 @@ export const TELAS_DO_DESENHO = {
 
 /** As telas da seção 2.1 que ainda não existem no protótipo (o marco vem do plano aprovado, seção 6 da especificação). */
 export const TELAS_POR_VIR = {
-  // As telas 7.0 e 7.2 do Interfaces v4 (i4 p08 e p10) chegam no PR seguinte (frente l2), no mesmo marco.
-  inicio: { titulo: 'Início no município: articulação com a SME', linhaDeCima: 'Tela 7.0 · Coordenador e gestora de referência · Início no município', pagina: 8, marco: 1 },
-  registrar: { titulo: 'Registro rápido da atividade, no celular', linhaDeCima: 'Tela 7.2 · Coordenador e formador · No celular', pagina: 10, marco: 1 },
+  // Nenhuma no Marco 1: as telas 7.0 e 7.2 do Interfaces v4 (i4 p08 e p10) chegaram com a frente l2.
 } as const satisfies Record<string, DadosDaTela & { marco: number }>;
 
 /**

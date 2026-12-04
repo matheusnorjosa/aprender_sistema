@@ -13,6 +13,7 @@ import { EXTERNAL_URLS } from '../../../constants/urls';
 import { AcessoContext, montarAcesso } from '../../../contexts/AcessoContext';
 import { BRAND_COLORS } from '../../../contexts/ThemeContext';
 import IntegraLayout from '../IntegraLayout';
+import { COR_DA_FAMILIA } from '../semaforo/componentes/PecasDoCoordenador';
 import { QUEM_VE, type ChaveTela } from '../quemVe';
 import { TEMA_DO_SEMAFORO, VISUAL_DFF, VISUAL_SEMAFORO } from '../visual';
 
@@ -410,6 +411,11 @@ describe('Integra — paleta do desenho V3 do Semáforo', () => {
     for (const [tom, { fundo, texto }] of Object.entries(S.tons)) {
       expect(contraste(texto, fundo), tom).toBeGreaterThanOrEqual(4.5);
     }
+  });
+
+  test('selo de família (L11, telas 7.0 a 7.3): a letra branca com 4,5:1 em cada cor; o azul, o laranja e o roxo do desenho não chegam', () => {
+    for (const [familia, cor] of Object.entries(COR_DA_FAMILIA)) expect(contraste(BRANCO, cor), familia).toBeGreaterThanOrEqual(4.5);
+    for (const doDesenho of ['#4f86e8', '#e3a008', '#9b5de5']) expect(contraste(BRANCO, doDesenho), doDesenho).toBeLessThan(4.5);
   });
 
   test('quadro do mosaico (Tela 5): o motivo em cinza no fundo da cor; o cinza de apoio não serve ali', () => {

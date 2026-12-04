@@ -427,7 +427,7 @@ export function BotaoPrincipal(props: Omit<ButtonProps, 'type' | 'size'>): JSX.E
   const apagado = props.disabled
     ? { background: VISUAL_SEMAFORO.principalApagado, borderColor: VISUAL_SEMAFORO.principalApagado, color: '#fff', cursor: 'not-allowed' }
     : undefined;
-  return <Button {...props} type="primary" size="large" className="font-semibold" style={{ ...apagado, ...props.style }} />;
+  return <Button {...props} type="primary" size="large" className={`font-semibold ${props.className ?? ''}`} style={{ ...apagado, ...props.style }} />;
 }
 
 /** L7: botão secundário, fundo branco, borda verde-clara e texto verde em semi-negrito, com o peso do principal (p3 e p9). */

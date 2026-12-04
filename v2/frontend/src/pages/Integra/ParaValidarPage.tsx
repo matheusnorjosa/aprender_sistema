@@ -278,6 +278,23 @@ const TEMAS: Tema[] = [
         paraDecidir: 'Validar cada uma quando chegar, sem um desenho para comparar.',
       },
       {
+        titulo: 'Telas 7.0 e 7.2: o que o protótipo fez sem desenho',
+        origem: 'Interfaces v4, p. 8 e 10; Desenho V3, p. 7, 15 e 19; decisões D19 a D27 de 03/12',
+        oQueDiz:
+          'A Tela 7.0 desenha só a ficha E da reunião de articulação, e a Tela 7.2 desenha só a ficha A (formação) e a B (feedback). O desenho mostra a 7.2 com uma atividade "prevista para hoje" e diz que cada pessoa só vê a etapa que é sua.',
+        prototipo:
+          'As fichas C (acompanhamento) e D (avaliação) não têm desenho no PDF: seguem a forma da ficha A, uma etapa do cartão por vez, com a data, uma evidência e "Houve ocorrência?". A ficha E da 7.2 é a mesma da Tela 7.0. Quando nada está previsto para hoje, a caixa mostra a atividade atrasada ("Atrasada · era para dd/mm") ou a próxima ("Próxima · dd/mm"). O formador registra a formação e a compilação do acompanhamento; o coordenador, o resto, com a inserção do professor(a) da rede (D20); o feedback é só do coordenador. A gestora de referência abre a 7.0 pela lista Tarefas ("Início em município novo"), cria a data do alinhamento e registra o 1º contato; o coordenador confirma a data e registra a reunião de articulação, que gera o plano (E-4). A ocorrência marcada numa ficha entra no fluxo único com a origem "ficha do coordenador" e avisa a gestora de referência (D26). A evidência é obrigatória.',
+        paraDecidir: 'Validar as fichas C, D e E e a caixa do "previsto" quando nada está marcado para hoje. A gestora de referência também registra a reunião de articulação, ou só o 1º contato?',
+      },
+      {
+        titulo: 'Município novo e atividade de hoje na demonstração',
+        origem: 'D27 de 03/12: o "coordenador informado" vem do cadastro (na demonstração, do gerador)',
+        oQueDiz: 'O desenho da Tela 7.0 mostra um município novo na carteira, com a data em que o coordenador foi informado pelos gestores de relacionamento e comercial.',
+        prototipo:
+          'Na demonstração, a coordenadora com mais municípios recebe Campo Largo-PR (projeto TEMA): foi informada em 23/11, fez o 1º contato em 26/11 e a gestora de referência marcou o alinhamento de 04/12; a reunião de articulação é o "fazer agora". A atividade de estudo de Canarana-BA ficou para hoje, para a Tela 7.2 abrir com uma atividade prevista. O plano gerado usa as datas do plano de referência (a 1ª formação 20 dias úteis depois do alinhamento; a 2ª, 30 depois da 1ª), com os feriados nacionais e do Ceará: por isso o 10/03 do desenho daria a 1ª formação em 10/04, e não em 08/04.',
+        paraDecidir: 'Nada a decidir: é só a história da demonstração. Os prazos validados do plano entram com o motor das ações.',
+      },
+      {
         titulo: 'Tela 11: dias corridos ou úteis nos prazos do vermelho e da pesquisa',
         origem: 'O desenho V3 (p. 12) mostra o ritmo do plano de 02/12; a conta da demonstração ainda é a de antes',
         oQueDiz:

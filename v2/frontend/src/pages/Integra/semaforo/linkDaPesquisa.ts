@@ -6,7 +6,7 @@
  * Na demonstração, o token é legível ("2026.4-5-A": ciclo, id do município e letra do articulador) e não é segredo.
  * Na versão real, ele é aleatório e fica no servidor.
  */
-import { periodoDoCiclo, type DadosSemaforo, type MunicipioSemaforo } from './dados';
+import { prazoDaPesquisaNoMunicipio, type DadosSemaforo, type MunicipioSemaforo } from './dados';
 import { RAIZ } from './navegacao';
 import type { Parametros } from './parametros';
 import type { Ciclo } from './tipos';
@@ -18,8 +18,11 @@ export interface LinkDaPesquisa {
   articulador: string;
 }
 
-/** Aberto; já usado (uma resposta por link); vencido (passou o prazo do ciclo dele). */
-export type EstadoDoLink = 'aberto' | 'respondido' | 'vencido';
+/**
+ * Aberto; já usado (uma resposta por link); vencido (passou o prazo do município no ciclo); ainda não enviado (a gestora
+ * de referência não registrou o envio da pesquisa do município no ciclo, B1b).
+ */
+export type EstadoDoLink = 'aberto' | 'respondido' | 'vencido' | 'nao_enviado';
 
 const TOKEN = /^(\d{4}\.[1-4])-(\d+)-([A-Z])$/;
 const PREFIXO = 'Articulador(a) ';
@@ -42,13 +45,20 @@ export function articuladoresDe(m: MunicipioSemaforo): string[] {
   return [...new Set(m.projetos.map((p) => p.articulador))];
 }
 
-/** O link de outro ciclo, ou do atual depois do prazo, venceu (respondido ou não); senão, vale uma resposta só. */
+/**
+ * O link de outro ciclo venceu (respondido ou não). No ciclo atual: sem o envio registrado, ainda não foi enviado; usado,
+ * respondido (B1b: a maioria enviou no início do ciclo, e a lista da gestora mostra "respondeu" mesmo depois do prazo);
+ * sem resposta e depois do prazo do município (10 dias depois do envio dele), venceu; senão, vale uma resposta só.
+ */
 export function estadoDoLink(dados: DadosSemaforo, link: LinkDaPesquisa, p: Parametros): EstadoDoLink {
-  if (link.ciclo !== dados.ciclo_atual || dados.data_referencia > periodoDoCiclo(link.ciclo, p).prazo_pesquisa) return 'vencido';
+  if (link.ciclo !== dados.ciclo_atual) return 'vencido';
+  const prazo = prazoDaPesquisaNoMunicipio(dados, link.municipio, link.ciclo, p, dados.data_referencia);
+  if (prazo === null) return 'nao_enviado';
   const usado = dados.respostas.some(
     (r) => r.municipio === link.municipio && r.ciclo === link.ciclo && r.articulador === link.articulador,
   );
-  return usado ? 'respondido' : 'aberto';
+  if (usado) return 'respondido';
+  return dados.data_referencia > prazo ? 'vencido' : 'aberto';
 }
 
 /** O link do token, se o município e o articulador existem nos dados. */

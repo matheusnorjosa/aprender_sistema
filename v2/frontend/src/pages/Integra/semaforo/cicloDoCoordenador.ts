@@ -13,7 +13,7 @@ import {
   VISITAS_NO_I3,
   type PreviaDoIndicador3,
 } from './coordenador';
-import { cicloAnterior, cicloDaData, ETAPAS_DO_CARTAO, periodoDoCiclo, type DadosSemaforo, type MunicipioSemaforo } from './dados';
+import { cicloAnterior, cicloDaData, ETAPAS_DO_CARTAO, periodoDoCiclo, prazoDaPesquisaNoMunicipio, type DadosSemaforo, type MunicipioSemaforo } from './dados';
 import { ehDiaUtil, somarDiasUteisComFeriados } from './feriados';
 import { municipiosDoCoordenador } from './pedagogica';
 import { somarDias } from './regras';
@@ -305,9 +305,14 @@ export interface ResultadoDaPesquisa {
  */
 export function resultadoDaPesquisa(dados: DadosSemaforo, coordenador: number): ResultadoDaPesquisa | null {
   const hoje = dados.data_referencia;
-  const ciclo = [...dados.ciclos].reverse().find((c) => periodoDoCiclo(c).prazo_pesquisa < hoje);
-  if (ciclo === undefined) return null;
   const meus = new Set(municipiosDoCoordenador(dados, coordenador).map((m) => m.id));
+  // B1b: o prazo é de cada município (10 dias depois do envio dele); o ciclo conta quando todos os que enviaram fecharam.
+  const encerrado = (c: Ciclo): boolean => {
+    const prazos = [...meus].flatMap((m) => prazoDaPesquisaNoMunicipio(dados, m, c, undefined, hoje) ?? []);
+    return prazos.length > 0 && prazos.every((prazo) => prazo < hoje);
+  };
+  const ciclo = [...dados.ciclos].reverse().find(encerrado);
+  if (ciclo === undefined) return null;
   const respostas: RespostaPesquisa[] = dados.respostas.filter((r) => r.ciclo === ciclo && r.no_prazo && meus.has(r.municipio));
   if (respostas.length < MINIMO_DE_RESPOSTAS) return { ciclo, respostas: respostas.length, itens: null, nps: null };
   const media = (ns: readonly number[]): number => ns.reduce((s, n) => s + n, 0) / ns.length;

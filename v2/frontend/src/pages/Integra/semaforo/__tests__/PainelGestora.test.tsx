@@ -90,7 +90,7 @@ describe('Tela 3 · Painel da gestora de referência', { timeout: 30000 }, () =>
   test('a escolha da demonstração troca a carteira e limpa os avisos da gestora anterior', async () => {
     await abrir();
     await userEvent.click(within(zona('Ações rápidas')).getByRole('button', { name: 'Enviar pesquisa do ciclo' }));
-    expect(within(zona('Ações rápidas')).getByRole('status')).toHaveTextContent(/Faltam/);
+    expect(within(zona('Ações rápidas')).getByRole('status')).toHaveTextContent(/Ainda sem resposta/);
     await userEvent.selectOptions(screen.getByLabelText('Gestora de referência'), String(JEQUIE.gestora_referencia));
     const outra = DADOS.municipios.filter((m) => m.gestora_referencia === JEQUIE.gestora_referencia).length;
     expect(zona('Bom dia! Esta é a sua semana.')).toHaveTextContent(`Carteira com ${outra} municípios`);
@@ -402,7 +402,7 @@ describe('Tela 3 · Painel da gestora de referência', { timeout: 30000 }, () =>
     await abrir();
     await userEvent.click(within(zona('Ações rápidas')).getByRole('button', { name: 'Enviar pesquisa do ciclo' }));
     expect(within(zona('Ações rápidas')).getByRole('status')).toHaveTextContent(
-      `Pesquisa do Ciclo 4 · 2026: envio em 01/12, resposta até 11/12. Faltam ${SEM_RESPOSTA} municípios da carteira. Os links e o QR Code de cada articulador estão na lista.`,
+      `Pesquisa do Ciclo 4 · 2026: envio registrado em ${CARTEIRA.length} de ${CARTEIRA.length} municípios da carteira. Ainda sem resposta: ${SEM_RESPOSTA} municípios. Os links e o QR Code de cada articulador estão na lista.`,
     );
     const dialogo = await screen.findByRole('dialog', { name: 'Links da pesquisa · Ciclo 4 · 2026' });
     // Um link por articulador da carteira (decisão S10), em ordem alfabética, com quem já respondeu.

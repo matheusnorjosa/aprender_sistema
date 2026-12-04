@@ -21,7 +21,7 @@ import { nomeDoMunicipio } from './componentes/corEAlerta';
 import { TelaDoDesenho } from './componentes/Moldura';
 import { AvisoQuemVe } from './componentes/PecasDoRegistro';
 import { Bolinha, CartaoZona, CLASSE_LINK, ComoLerEstaTela, Exportar, LinhaDeFiltros, PilulaCor, Selo } from './componentes/PecasDoDesenho';
-import { convergencia, periodoDoCiclo, SEMENTE_SEMAFORO, type DadosSemaforo, type MunicipioSemaforo, type ProjetoMunicipio, type SituacaoMunicipio } from './dados';
+import { convergencia, periodoDoCiclo, prazoDaPesquisaNoMunicipio, SEMENTE_SEMAFORO, type DadosSemaforo, type MunicipioSemaforo, type ProjetoMunicipio, type SituacaoMunicipio } from './dados';
 import { RAIZ, TELAS_DO_DESENHO, usePerfil } from './navegacao';
 import {
   corMediaPesquisa,
@@ -381,7 +381,7 @@ export default function IndicadoresSpe(): JSX.Element {
   const { periodo: ciclo, gestora, projeto, agrupar: agrupamento, medida } = filtros;
 
   const hoje = dados.data_referencia;
-  const { inicio, fim, prazo_pesquisa } = periodoDoCiclo(ciclo);
+  const { inicio, fim } = periodoDoCiclo(ciclo);
   // Os parâmetros do ciclo do Período, passados a cada regra: os da Tela 11 valem do ciclo aberto em diante.
   const P = parametrosDaData(inicio);
   /** O que se sabe do ciclo: até o fim dele, ou até hoje no ciclo aberto. */
@@ -412,9 +412,16 @@ export default function IndicadoresSpe(): JSX.Element {
       P,
     );
   const emDia = ativas.filter(reuniaoNoPeriodo).length;
-  const pesquisaAberta = hoje <= prazo_pesquisa;
+  // B1b: cada município tem o seu prazo, 10 dias depois do envio dele; sem envio, não se sabe (I5 sem dado). A pesquisa
+  // está aberta enquanto o prazo de algum município do filtro corre, até o último deles.
+  const prazoDe = (municipio: number): string | null => prazoDaPesquisaNoMunicipio(dados, municipio, ciclo, P, referencia);
+  const abertaAte = ativas.flatMap((s) => prazoDe(s.municipio) ?? []).filter((prazo) => hoje <= prazo).sort().at(-1) ?? null;
+  const pesquisaAberta = abertaAte !== null;
   // S10: respondeu quando ao menos um articulador respondeu no prazo; com o prazo correndo e nada ainda, não se sabe.
-  const respondeu = (s: SituacaoMunicipio): boolean | null => respondeuNoPrazo(respostasDe(new Set([s.municipio])), !pesquisaAberta);
+  const respondeu = (s: SituacaoMunicipio): boolean | null => {
+    const prazo = prazoDe(s.municipio);
+    return prazo === null ? null : respondeuNoPrazo(respostasDe(new Set([s.municipio])), referencia > prazo);
+  };
   const responderam = ativas.filter((s) => respondeu(s) === true).length;
   const ocorrencias = dados.ocorrencias.filter((o) => ids.has(o.municipio) && o.data >= inicio && o.data <= referencia);
   const tempo = tempoDeResposta(ocorrencias, P);
@@ -442,7 +449,7 @@ export default function IndicadoresSpe(): JSX.Element {
       fracao: ativas.length === 0 ? 0 : Math.min(1, (responderam * 100) / (ativas.length * META_RESPOSTA_PCT)),
       extra: pesquisaAberta && (
         <p className="m-0 mt-2 text-sm" style={APOIO}>
-          pesquisa aberta até {formatarDia(prazo_pesquisa).slice(0, 5)}
+          pesquisa aberta até {formatarDia(abertaAte).slice(0, 5)}
         </p>
       ),
     },
@@ -777,7 +784,7 @@ export default function IndicadoresSpe(): JSX.Element {
                   <p className="m-0 mt-3 text-sm" style={APOIO}>
                     {/* Como `lista`, mas com o rótulo: por município, o nome é o link para a Ficha (L5). */}
                     {/* Com a pesquisa aberta, o prazo ainda corre (como o "pesquisa aberta até" da Z1). */}
-                    {pesquisaAberta ? `Ainda sem resposta (pesquisa aberta até ${formatarDia(prazo_pesquisa).slice(0, 5)}):` : 'Sem resposta no ciclo:'}{' '}
+                    {pesquisaAberta ? `Ainda sem resposta (pesquisa aberta até ${formatarDia(abertaAte).slice(0, 5)}):` : 'Sem resposta no ciclo:'}{' '}
                     {semValor.map((l, i) => (
                       <Fragment key={l.chave}>
                         {i === 0 ? '' : i === semValor.length - 1 ? ' e ' : ', '}

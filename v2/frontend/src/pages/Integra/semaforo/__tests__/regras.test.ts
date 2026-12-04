@@ -17,6 +17,7 @@ import {
   INDICADORES,
   JANELA_DAS_OCORRENCIAS,
   RESPOSTA_POR_COR,
+  ENVIO_DA_PESQUISA,
   ROTULO_INDICADOR,
   ROTULO_ORIGEM,
   avaliarIndicadores,
@@ -616,7 +617,16 @@ describe('Seção 5: tarefas e prazos por cor, contados a partir da publicação
 
   it('verde: só o ciclo regular, sem tarefa com prazo', () => {
     expect(criarTarefas('verde', 7, PUBLICADA, 1, undefined, { proximoComite: '2027-01-08' })).toEqual([]);
-    expect(RESPOSTA_POR_COR.verde.rotina).toEqual(['Pesquisa a cada ciclo (75 dias)', 'Reunião de escuta a cada 6 meses']);
+    expect(RESPOSTA_POR_COR.verde.rotina).toEqual(['Enviar a pesquisa a cada ciclo (75 dias)', 'Reunião de escuta a cada 6 meses']);
+  });
+
+  it('a tabela d3 p14 tem a linha "Enviar a pesquisa do ciclo": gestora de referência, no início de cada ciclo, envio registrado', () => {
+    expect(ENVIO_DA_PESQUISA).toEqual({
+      titulo: 'Enviar a pesquisa do ciclo',
+      quem_age: 'Gestora de referência',
+      prazo_texto: 'no início de cada ciclo',
+      evidencia: 'Envio registrado',
+    });
   });
 
   it('amarelo (d3 p14): contato com o articulador em 10 dias úteis, observação no ciclo (75 dias) e acompanhar no Comitê', () => {

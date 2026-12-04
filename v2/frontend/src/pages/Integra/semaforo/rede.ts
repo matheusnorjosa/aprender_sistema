@@ -9,6 +9,7 @@
  */
 import { criarPrng } from '../dados/gerador';
 import type { Pessoa } from '../dados/tipos';
+import type { ChavePerfil } from './navegacao';
 import { SEMENTE_SEMAFORO, type CicloAvaliado, type DadosSemaforo, type MunicipioSemaforo, type SituacaoMunicipio } from './dados';
 import { emDiaUtil, estadoDaTarefa, mudancaEntreCiclos, somarDiasUteis } from './regras';
 import type { Ciclo, Cor, DecisaoComite, Indicador, Mudanca, ResultadoCor } from './tipos';
@@ -59,6 +60,21 @@ export function gestoraDaDemonstracao(
         dados.municipios.some((m) => m.id === t.municipio && m.gestora_referencia === p.id),
     );
   return gestoras.find((p) => String(p.id) === pedida) ?? gestoras.find(urgente) ?? gestoras[0];
+}
+
+/**
+ * Decisão de 04/12: cada município tem 1 gestora de referência, a que faz o contato; as outras gestoras veem todos os
+ * municípios e acompanham. O que é só dela (momento reservado, tarefas, alertas, escuta, envio da pesquisa e tratar
+ * ocorrência) vale quando a gestora da sessão (`gestoraDaSessao`, a do "Ver como") é a do município. Nos outros perfis,
+ * `true`: eles seguem a matriz do d3 p5. Na versão real, quem entrou decide, e o filtro é do servidor.
+ */
+export function daReferencia(
+  dados: Parameters<typeof gestoraDaDemonstracao>[0],
+  perfil: ChavePerfil,
+  gestoraDaSessao: string | null,
+  m: Pick<MunicipioSemaforo, 'gestora_referencia'>,
+): boolean {
+  return perfil !== 'gestora_referencia' || gestoraDaDemonstracao(dados, gestoraDaSessao)?.id === m.gestora_referencia;
 }
 
 /** '2026.4' → 'Ciclo 4 · 2026', como no desenho: o mesmo `nomeDoCiclo` do calendário. */

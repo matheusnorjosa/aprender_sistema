@@ -11,7 +11,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { definirLarguraTela } from '../../../../test/larguraTela';
 import Comite from '../Comite';
-import { aplicarVermelhoAutomatico, avaliarMunicipio, gerarDadosSemaforo, HISTORIAS_SEMAFORO, type DadosSemaforo } from '../dados';
+import { aplicarVermelhoAutomatico, avaliarMunicipio, envioDaPesquisa, gerarDadosSemaforo, HISTORIAS_SEMAFORO, type DadosSemaforo } from '../dados';
 import { SemaforoDemoProvider, useSemaforoDemo } from '../SemaforoDemoContext';
 import type { DecisaoComite } from '../tipos';
 import { renderTelaSemaforo } from './telaSemaforo';
@@ -55,7 +55,19 @@ const FALTA_MARINGA: DadosSemaforo = {
  * Ao abrir, sem cor confirmada (`SemaforoDemoContext`, estado inicial): os 3 primeiros de cada cor, que aparecem ao abrir
  * (Horizonte já tem a cor do extraordinário de 02/12), e o resto do topo da fila (Sobral, em recuperação), na ordem da tela.
  */
-const FALTAM_AO_ABRIR = ['Ibaretama-CE', 'Mucambo-CE', 'Maringá-PR', 'Sobral-CE', 'Candeias-BA', 'Acopiara-CE', 'Balneário Camboriú-SC', 'Barra de São Miguel-AL'];
+// B1b: com a pesquisa respondida no início do ciclo, os 3 primeiros verdes da fila são Acopiara, Aquiraz e Araranguá.
+const FALTAM_AO_ABRIR = ['Ibaretama-CE', 'Mucambo-CE', 'Maringá-PR', 'Sobral-CE', 'Candeias-BA', 'Acopiara-CE', 'Aquiraz-CE', 'Araranguá-SC'];
+
+/**
+ * Um verde que recebeu o link depois do início do ciclo e ainda não respondeu, com a pesquisa aberta (B1b): a média e o
+ * NPS sem dado, o I3 e o I5 pendentes. Era Afrânio-PE até o B1b, quando todos recebiam o link no dia 43.
+ */
+const VERDE_SEM_RESPOSTA = DADOS.municipios.find((m) => {
+  const envio = envioDaPesquisa(DADOS, m.id, DADOS.ciclo_atual);
+  const respondeu = DADOS.respostas.some((r) => r.municipio === m.id && r.ciclo === DADOS.ciclo_atual);
+  return envio !== null && envio > '2026-10-20' && !respondeu && sugerida(DADOS, m.id).cor === 'verde' && avaliarMunicipio(DADOS, m.id).cor_vigente === 'verde';
+})!;
+const NOME_VERDE_SEM_RESPOSTA = `${VERDE_SEM_RESPOSTA.nome}-${VERDE_SEM_RESPOSTA.uf}`;
 
 /** Um verde que respondeu a pesquisa no prazo: o I5 vem como "respondeu". */
 const VERDE_QUE_RESPONDEU = ((m) => `${m.nome}-${m.uf}`)(
@@ -423,8 +435,8 @@ describe('Tela 1 · Comitê', { timeout: 30000 }, () => {
     expect(cartao('Jequié-BA')).toHaveTextContent('Ciclo 3: sem resposta em 2 ciclos · cor mantida até o ciclo fechar');
     expect(cartao('Mucambo-CE')).toHaveTextContent(/Ciclo 3: NPS \d+,\d{2} · cor mantida até o ciclo fechar/);
     // Verde sem resposta com a pesquisa do ciclo aberta: a média e o NPS sem dado; o I3 e o I5 pendentes (d3 p10).
-    expect(cartao('Afrânio-PE')).not.toHaveTextContent('Todos os indicadores verdes');
-    expect(cartao('Afrânio-PE')).toHaveTextContent('Sem alerta · 2 pendentes · 2 sem dado');
+    expect(cartao(NOME_VERDE_SEM_RESPOSTA)).not.toHaveTextContent('Todos os indicadores verdes');
+    expect(cartao(NOME_VERDE_SEM_RESPOSTA)).toHaveTextContent('Sem alerta · 2 pendentes · 2 sem dado');
     // Verde que respondeu a pesquisa, com o I3 pendente (o relatório do ciclo ainda pode chegar): não é "sem dado".
     expect(cartao(VERDE_QUE_RESPONDEU)).toHaveTextContent('Sem alerta · 1 pendente');
     expect(cartao(VERDE_QUE_RESPONDEU)).not.toHaveTextContent('sem dado');
@@ -509,7 +521,7 @@ describe('Tela 1 · Comitê', { timeout: 30000 }, () => {
     expect(decisao()).toHaveTextContent('Regra: cor publicada mantida até o ciclo fechar (ciclo 3: sem resposta em 2 ciclos)');
     // V2 p13: o ciclo limpo é "todos os indicadores com dado em verde".
     await mostrarTudo(user, 'Verde');
-    await user.click(cartao('Afrânio-PE'));
+    await user.click(cartao(NOME_VERDE_SEM_RESPOSTA));
     expect(decisao()).toHaveTextContent('Regra: todos verdes com dado (2 pendentes · 2 sem dado)');
   });
 
@@ -723,7 +735,7 @@ describe('Tela 1 · Comitê', { timeout: 30000 }, () => {
   });
 
   test('T1-05: a regra quebrada só vale para o indicador em vermelho; o NPS que subiu para amarelo vem com o valor', async () => {
-    const m = DADOS.municipios.find((x) => x.nome === 'Afrânio' && x.uf === 'PE')!;
+    const m = VERDE_SEM_RESPOSTA;
     const id = Math.max(...DADOS.respostas.map((r) => r.id)) + 1;
     const resposta = (n: number, nps: number) => ({
       id: id + n,
@@ -744,7 +756,7 @@ describe('Tela 1 · Comitê', { timeout: 30000 }, () => {
     expect(avaliarMunicipio(depois, m.id).aguardando_comite).toBe(true);
     await abrir(depois);
     const faixa = screen.getByText(/passaram a vermelho fora do ciclo/);
-    expect(faixa).toHaveTextContent('Afrânio-PE (NPS 7,00)');
+    expect(faixa).toHaveTextContent(`${NOME_VERDE_SEM_RESPOSTA} (NPS 7,00)`);
     expect(faixa).not.toHaveTextContent('abaixo de');
   });
 

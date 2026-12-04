@@ -25,10 +25,12 @@ import {
   concluirTarefaNaLista,
   destaqueNaFila,
   doSistema,
+  envioDaPesquisa,
   gerarDadosSemaforo,
   NO_COMECO,
   ordenarFila,
   periodoDoCiclo,
+  prazoDaPesquisaNoMunicipio,
   tarefasDepoisDaPublicacao,
   type DadosSemaforo,
   type MomentoReservado,
@@ -60,6 +62,7 @@ import type {
   Cor,
   JustificativaNaoRealizado,
   DecisaoComite,
+  EnvioPesquisa,
   NumerosCronograma,
   Ocorrencia,
   OrigemOcorrencia,
@@ -151,6 +154,8 @@ export const ALTERACOES_DE_EXEMPLO: readonly Alteracao[] = [
 ];
 
 export type AcaoSemaforoDemo =
+  /** B1b: a gestora de referência registra o envio da pesquisa do município (um envio por articulador). */
+  | { tipo: 'envio'; envios: readonly EnvioPesquisa[] }
   | { tipo: 'resposta'; resposta: RespostaPesquisa }
   | { tipo: 'ocorrencia'; ocorrencia: Ocorrencia }
   | { tipo: 'resposta_ocorrencia'; id: number; respondida_em: string }
@@ -249,6 +254,9 @@ export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemafo
     confirmacoes: Object.fromEntries(Object.entries(estado.confirmacoes).filter(([id]) => Number(id) !== municipio)),
   });
   switch (acao.tipo) {
+    // O envio não muda a cor (o I5 passa de sem dado a pendente): não refaz o vermelho na hora nem tira a confirmação.
+    case 'envio':
+      return { ...estado, dados: { ...d, envios: [...d.envios, ...acao.envios] } };
     case 'resposta':
       return comDado({ ...d, respostas: [...d.respostas, acao.resposta] }, acao.resposta.municipio, acao.resposta.respondida_em);
     case 'ocorrencia':
@@ -374,8 +382,12 @@ export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemafo
       // O prazo novo da pesquisa vale também para as respostas que já estavam no ciclo aberto: o `no_prazo` delas é
       // refeito com ele, e toda tela que o lê julga igual a resposta de antes e a de depois de salvar. Os ciclos
       // fechados não mudam.
-      const { prazo_pesquisa } = periodoDoCiclo(d.ciclo_atual, acao.parametros);
-      const respostas = d.respostas.map((r) => (r.ciclo === d.ciclo_atual ? { ...r, no_prazo: r.respondida_em <= prazo_pesquisa } : r));
+      // B1b: o prazo é o do município, 10 dias (ou o número novo) depois do envio dele.
+      const respostas = d.respostas.map((r) => {
+        if (r.ciclo !== d.ciclo_atual) return r;
+        const prazo = prazoDaPesquisaNoMunicipio(d, r.municipio, r.ciclo, acao.parametros);
+        return { ...r, no_prazo: prazo !== null && r.respondida_em <= prazo };
+      });
       const dados = { ...d, respostas };
       // A cor confirmada sobre uma sugerida que o parâmetro novo mudou sai: o Comitê confirma de novo, sobre a de agora
       // (como depois de um dado novo). Sem isso, a publicação levaria a cor de antes sem a justificativa que a mudança pede.
@@ -560,6 +572,11 @@ export interface ValorSemaforoDemo {
   situacoes: SituacaoMunicipio[];
   /** Algo foi registrado na sessão. */
   mudouNaSessao: boolean;
+  /**
+   * B1b (d3 p5 e p14): a gestora de referência registra hoje o envio da pesquisa do ciclo ao município, um link por
+   * articulador. O prazo da resposta conta daqui. Um envio por ciclo.
+   */
+  registrarEnvio: (municipio: number) => Resultado;
   /** Entra no ciclo atual com a data de hoje; todas as respostas no prazo do município no ciclo contam (decisão S10). */
   registrarResposta: (resposta: NovaResposta) => Resultado;
   registrarOcorrencia: (ocorrencia: NovaOcorrencia) => Resultado;
@@ -860,8 +877,10 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
         const estado = estadoDoLink(atual, link, parametros);
         if (estado === 'respondido') erros.push('Este link já foi usado: cada link aceita uma resposta.');
         if (estado === 'vencido') {
-          erros.push(`Este link venceu em ${dataBr(periodoDoCiclo(atual.ciclo_atual, parametros).prazo_pesquisa)}: a pesquisa não aceita mais respostas.`);
+          const prazo = prazoDaPesquisaNoMunicipio(atual, r.municipio, atual.ciclo_atual, parametros)!;
+          erros.push(`Este link venceu em ${dataBr(prazo)}: a pesquisa não aceita mais respostas.`);
         }
+        if (estado === 'nao_enviado') erros.push('Este link ainda não foi enviado: a gestora de referência não registrou o envio da pesquisa.');
       }
       if (erros.length > 0) return { ok: false, erros };
       const resposta: RespostaPesquisa = {
@@ -870,12 +889,32 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
         id: proximoId(atual.respostas),
         ciclo: atual.ciclo_atual,
         respondida_em: hoje,
-        no_prazo: hoje <= periodoDoCiclo(atual.ciclo_atual, parametros).prazo_pesquisa,
+        no_prazo: hoje <= (prazoDaPesquisaNoMunicipio(atual, r.municipio, atual.ciclo_atual, parametros, hoje) ?? ''),
       };
       dispatch({ tipo: 'resposta', resposta });
       return { ok: true };
     },
     [atual, hoje, errosBase, parametros],
+  );
+
+  const registrarEnvio = useCallback(
+    (municipio: number): Resultado => {
+      const erros = errosBase(municipio);
+      const m = atual.municipios.find((x) => x.id === municipio);
+      const ja = envioDaPesquisa(atual, municipio, atual.ciclo_atual, hoje);
+      if (ja !== null) erros.push(`O envio da pesquisa deste ciclo já foi registrado em ${dataBr(ja)}.`);
+      if (erros.length > 0 || !m) return { ok: false, erros };
+      const envios = articuladoresDe(m).map((articulador) => ({
+        municipio,
+        ciclo: atual.ciclo_atual,
+        articulador,
+        enviado_em: hoje,
+        registrado_por: m.gestora_referencia,
+      }));
+      dispatch({ tipo: 'envio', envios });
+      return { ok: true };
+    },
+    [atual, hoje, errosBase],
   );
 
   const registrarOcorrencia = useCallback(
@@ -1352,6 +1391,7 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
         parametros !== PARAMETROS_PADRAO ||
         estado.observacoes.length > 0 ||
         estado.reaberturas.length > 0,
+      registrarEnvio,
       registrarResposta,
       registrarOcorrencia,
       responderOcorrencia,
@@ -1418,6 +1458,7 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       registrarMomentoReservado,
       salvarRascunho,
       situacoes,
+      registrarEnvio,
       registrarResposta,
       registrarOcorrencia,
       responderOcorrencia,

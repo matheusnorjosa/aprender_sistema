@@ -43,6 +43,7 @@ import {
   cicloAnterior,
   momentosReservados,
   periodoDoCiclo,
+  prazoDaPesquisaNoMunicipio,
   referenciaDoCiclo,
   valoresDoCiclo,
   type MomentoReservadoDaReuniao,
@@ -472,6 +473,8 @@ function Ficha(): JSX.Element {
   const valoresAntes = anterior ? valoresAte(anterior.ciclo, referenciaDe(anterior.ciclo)) : null;
   const periodo = periodoDoCiclo(doCiclo.ciclo, parametrosDaData(referencia));
   const emAndamento = referencia === hoje;
+  // B1b: a pesquisa do município vai até 10 dias depois do envio dele; sem envio, "não enviada".
+  const prazoDaPesquisa = prazoDaPesquisaNoMunicipio(dados, m.id, doCiclo.ciclo, parametrosDaData(referencia), referencia);
   // V2 (p. 9 e p. 11): só as respostas no prazo contam, como na média e no NPS do cartão (PR B1).
   const respostasDoCiclo = dados.respostas.filter(
     (r) => r.municipio === m.id && r.ciclo === doCiclo.ciclo && r.no_prazo && r.respondida_em <= referencia,
@@ -479,7 +482,7 @@ function Ficha(): JSX.Element {
   const contexto: ContextoDaFonte = {
     respostas: respostasDoCiclo.length,
     notas: resumoNps(respostasDoCiclo),
-    pesquisaAte: emAndamento && hoje <= periodo.prazo_pesquisa ? diaMes(periodo.prazo_pesquisa) : null,
+    pesquisaAte: emAndamento && prazoDaPesquisa !== null && hoje <= prazoDaPesquisa ? diaMes(prazoDaPesquisa) : null,
     semCoordenador: m.coordenador === null,
     confirmadoNaEscuta: cronogramaDoMunicipio(dados, m.id, doCiclo.ciclo, referencia, periodo.prazo_relatorio).origem === 'confirmado_na_escuta',
     prazoRelatorio: diaMes(periodo.prazo_relatorio),

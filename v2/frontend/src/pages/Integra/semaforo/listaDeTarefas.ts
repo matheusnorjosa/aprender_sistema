@@ -4,23 +4,24 @@
  *
  * As linhas juntam as tarefas do motor (`dados.tarefas`, Desenho V3 p. 14) com as séries que a tela calcula dos dados e
  * de `parametros.ts`: a próxima reunião de escuta, quando vence até o fim do ciclo (semestral no verde, trimestral no
- * amarelo e no vermelho: a série muda de período com a cor, decisão 13), e a pesquisa sem resposta do ciclo, que vale
- * para todas as cores e não é tarefa de cor (pergunta 10). Cada linha diz a evidência que a conclui (d3 p14).
+ * amarelo e no vermelho: a série muda de período com a cor, decisão 13), e a pesquisa do ciclo, que vale para todas as
+ * cores e não é tarefa de cor (pergunta 10): "Enviar a pesquisa do ciclo" no município sem envio registrado (d3 p14,
+ * B1b) e, depois do envio, a pesquisa sem resposta até o prazo. Cada linha diz a evidência que a conclui (d3 p14).
  */
 import { useCallback, useEffect } from 'react';
 import { useSearchParams } from 'react-router';
 
 import type { Pessoa } from '../dados/tipos';
-import { periodoDoCiclo, valoresDoCiclo, type DadosSemaforo, type MunicipioSemaforo, type SituacaoMunicipio } from './dados';
+import { envioDaPesquisa, periodoDoCiclo, valoresDoCiclo, type DadosSemaforo, type MunicipioSemaforo, type SituacaoMunicipio } from './dados';
 import { usePerfil } from './navegacao';
 import { gestoraDaDemonstracao } from './rede';
 import { PARAMETROS_PADRAO, type Parametros } from './parametros';
-import { cadaMeses, diasCorridos, diasUteis, periodicidadeDaCor, respostaPorCor, situacaoDaReuniao, somarMeses, tarefaAberta } from './regras';
+import { cadaMeses, diasCorridos, diasUteis, ENVIO_DA_PESQUISA, periodicidadeDaCor, prazoDaPesquisa, respostaPorCor, situacaoDaReuniao, somarMeses, tarefaAberta } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
 import type { Cor, Prazo, TarefaResposta } from './tipos';
 
 /** `inicio`: o 1º contato com a SME de um município novo, que a gestora de referência abre na Tela 7.0 (D27). */
-export type TipoTarefa = 'resposta' | 'escuta' | 'pesquisa' | 'inicio';
+export type TipoTarefa = 'resposta' | 'escuta' | 'envio' | 'pesquisa' | 'inicio';
 export type SituacaoDoPrazo = 'vencida' | 'vence_hoje' | 'no_prazo';
 
 export interface LinhaTarefa {
@@ -106,7 +107,7 @@ export function linhasDeTarefas(
   const cores = new Map(situacoes.map((s) => [s.municipio, s.cor_vigente]));
   const corDe = (m: MunicipioSemaforo): Cor => cores.get(m.id) ?? 'verde';
   const porId = new Map(municipios.map((m) => [m.id, m]));
-  const { fim, envio_pesquisa, prazo_pesquisa } = periodoDoCiclo(dados.ciclo_atual, p);
+  const { fim, envio_previsto } = periodoDoCiclo(dados.ciclo_atual, p);
   const linhas: LinhaTarefa[] = [];
 
   for (const t of dados.tarefas) {
@@ -131,13 +132,19 @@ export function linhasDeTarefas(
     linhas.push({ chave: `e${m.id}`, tipo: 'escuta', municipio: m, cor, tarefa: `Reunião de escuta ${periodicidadeDaCor(cor)}`, prazo, situacao: situacaoDoPrazo(prazo, hoje), evidencia: 'Ata registrada' });
   }
 
-  // A pesquisa do ciclo, depois do envio do link, enquanto o município não respondeu.
-  if (hoje >= envio_pesquisa) {
-    for (const m of municipios) {
-      if (respondeuAPesquisa(dados, m, p)) continue;
-      const tarefa = `Pesquisa sem resposta (${diasCorridos(p.dias_pesquisa)})`;
-      linhas.push({ chave: `p${m.id}`, tipo: 'pesquisa', municipio: m, cor: corDe(m), tarefa, prazo: prazo_pesquisa, situacao: situacaoDoPrazo(prazo_pesquisa, hoje), evidencia: 'Resposta do articulador' });
+  // A pesquisa do ciclo (B1b): sem envio registrado, "Enviar a pesquisa do ciclo", que vence no início do ciclo (d3 p14);
+  // com o envio, a pesquisa sem resposta, até o prazo do município (10 dias depois do envio dele).
+  for (const m of municipios) {
+    const envio = envioDaPesquisa(dados, m.id, dados.ciclo_atual, hoje);
+    if (envio === null) {
+      const { titulo: tarefa, evidencia } = ENVIO_DA_PESQUISA;
+      linhas.push({ chave: `n${m.id}`, tipo: 'envio', municipio: m, cor: corDe(m), tarefa, prazo: envio_previsto, situacao: situacaoDoPrazo(envio_previsto, hoje), evidencia });
+      continue;
     }
+    const prazo = prazoDaPesquisa(envio, p);
+    if (hoje > prazo || respondeuAPesquisa(dados, m, p)) continue;
+    const tarefa = `Pesquisa sem resposta (${diasCorridos(p.dias_pesquisa)})`;
+    linhas.push({ chave: `p${m.id}`, tipo: 'pesquisa', municipio: m, cor: corDe(m), tarefa, prazo, situacao: situacaoDoPrazo(prazo, hoje), evidencia: 'Resposta do articulador' });
   }
 
   return linhas.sort(porUrgencia);
@@ -159,8 +166,8 @@ export const carteiraDe = (dados: DadosSemaforo, gestora: number): MunicipioSema
   dados.municipios.filter((m) => m.gestora_referencia === gestora);
 
 /**
- * As tarefas da gestora de referência (T3-04): as de resposta à cor e a reunião de escuta da carteira. A pesquisa sem
- * resposta fica nas pendências; a observação de formação é da gestora pedagógica e dos coordenadores, e acompanhar o
+ * As tarefas da gestora de referência (T3-04): as de resposta à cor, a reunião de escuta e o envio da pesquisa (B1b) da
+ * carteira. A pesquisa sem resposta fica nas pendências; a observação de formação é da gestora pedagógica e dos coordenadores, e acompanhar o
  * caso é do Comitê (V2 p14).
  */
 export function tarefasDaGestora(

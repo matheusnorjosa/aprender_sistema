@@ -25,7 +25,7 @@ import { nomeDoMunicipio } from './componentes/corEAlerta';
 import { FaixaDoCelular } from './componentes/Moldura';
 import { Bolinha, BotaoPrincipal, ComoLerEstaTela, SeloNeutro } from './componentes/PecasDoDesenho';
 import { CampoMunicipio } from './componentes/PecasDoRegistro';
-import { datasDoCiclo, FUNCOES_RESPONDENTE, nomeDoCiclo, periodoDoCiclo, type DadosSemaforo } from './dados';
+import { datasDoCiclo, envioDaPesquisa, FUNCOES_RESPONDENTE, nomeDoCiclo, prazoDaPesquisaNoMunicipio, type DadosSemaforo } from './dados';
 import {
   articuladoresDe,
   estadoDoLink,
@@ -35,7 +35,7 @@ import {
   type LinkDaPesquisa,
 } from './linkDaPesquisa';
 import type { Parametros } from './parametros';
-import { diasCorridos } from './regras';
+import { diasCorridos, prazoDaPesquisa } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
 
 /**
@@ -86,13 +86,14 @@ const CLASSE_BOTAO_NOTA =
 const ESTILO_BOTAO = { minHeight: 48 };
 
 /**
- * O primeiro link aberto, pela ordem alfabética dos municípios: o que a pesquisa abre sem `?link=`. Sem nenhum aberto
- * (prazo vencido ou todos respondidos), o primeiro do ciclo, que diz "expirou" ou "já respondida".
+ * O primeiro link aberto, pela ordem alfabética dos municípios: o que a pesquisa abre sem `?link=`. Sem nenhum aberto,
+ * o primeiro vencido ("expirou"); sem vencido, o primeiro do ciclo ("já respondida" ou "ainda não foi enviado").
  */
 function primeiroLink(dados: DadosSemaforo, p: Parametros): LinkDaPesquisa | null {
   const ordenados = [...dados.municipios].sort((a, b) => nomeDoMunicipio(a).localeCompare(nomeDoMunicipio(b), 'pt-BR'));
   const links = linksDoCiclo(dados, ordenados);
-  return links.find((l) => estadoDoLink(dados, l, p) === 'aberto') ?? links[0] ?? null;
+  const noEstado = (estado: string) => links.find((l) => estadoDoLink(dados, l, p) === estado);
+  return noEstado('aberto') ?? noEstado('vencido') ?? links[0] ?? null;
 }
 
 /**
@@ -103,8 +104,9 @@ export function DemonstracaoDaPesquisa(): JSX.Element {
   const { dados, parametros } = useSemaforoDemo();
   const [busca, setBusca] = useSearchParams();
   const ciclo = dados.ciclo_atual;
-  const periodo = periodoDoCiclo(ciclo, parametros);
   const link = linkValido(dados, busca.get('link'));
+  // B1b: o envio e o prazo são do município do link (10 dias depois do envio registrado pela gestora de referência).
+  const envio = link ? envioDaPesquisa(dados, link.municipio, ciclo, dados.data_referencia) : null;
   const municipio = link ? dados.municipios.find((m) => m.id === link.municipio) : undefined;
   const abrir = (l: LinkDaPesquisa): void => setBusca({ link: tokenDoLink(l) }, { replace: true });
   const escolherMunicipio = (valor: string): void => {
@@ -118,7 +120,7 @@ export function DemonstracaoDaPesquisa(): JSX.Element {
         { ciclo: cicloAnterior(ciclo), municipio: municipio.id, articulador: articuladoresDe(municipio)[0]! },
       ]
     : [];
-  const SITUACAO = { aberto: '', respondido: ' (já respondeu)', vencido: ' (expirado)' } as const;
+  const SITUACAO = { aberto: '', respondido: ' (já respondeu)', vencido: ' (expirado)', nao_enviado: ' (não enviado)' } as const;
   return (
     <>
       <p className="m-0">
@@ -128,9 +130,11 @@ export function DemonstracaoDaPesquisa(): JSX.Element {
         NFP, a Diretoria e os superusuários veem as respostas na aba Pesquisas da Ficha.
       </p>
       <p className="m-0 mt-1">
-        {nomeDoCiclo(ciclo)} ({datasDoCiclo(ciclo)}) · link enviado pela gestora de referência em {formatarDia(periodo.envio_pesquisa)} ·
-        prazo para responder: {formatarDia(periodo.prazo_pesquisa)} ({diasCorridos(parametros.dias_pesquisa)}) · hoje:{' '}
-        {formatarDia(dados.data_referencia)}
+        {nomeDoCiclo(ciclo)} ({datasDoCiclo(ciclo)}) ·{' '}
+        {envio === null
+          ? 'link ainda não enviado pela gestora de referência'
+          : `link enviado pela gestora de referência em ${formatarDia(envio)} · prazo para responder: ${formatarDia(prazoDaPesquisa(envio, parametros))} (${diasCorridos(parametros.dias_pesquisa)})`}{' '}
+        · hoje: {formatarDia(dados.data_referencia)}
       </p>
       <p className="m-0 mt-1">
         Na demonstração, escolha o link de quem responde. Os links do ciclo também saem do botão “Enviar pesquisa do
@@ -352,10 +356,18 @@ function Fluxo({ link }: { link: LinkDaPesquisa | null }): JSX.Element {
   } else if (estado === 'respondido') {
     conteudo = <Fim titulo="Esta pesquisa já foi respondida.">Cada link aceita uma resposta só. Obrigado pela participação!</Fim>;
   } else if (estado === 'vencido') {
+    const prazo = prazoDaPesquisaNoMunicipio(dados, link!.municipio, link!.ciclo, parametros);
     conteudo = (
       <Fim titulo="Este link expirou.">
-        A pesquisa do {nomeDoCiclo(link!.ciclo)} aceitava respostas até {formatarDia(periodoDoCiclo(link!.ciclo, parametros).prazo_pesquisa)}. Se
+        A pesquisa do {nomeDoCiclo(link!.ciclo)} {prazo === null ? 'não aceita mais respostas' : `aceitava respostas até ${formatarDia(prazo)}`}. Se
         quiser falar com a Aprender Editora, procure a gestora de referência do município.
+      </Fim>
+    );
+  } else if (estado === 'nao_enviado') {
+    conteudo = (
+      <Fim titulo="Este link ainda não foi enviado.">
+        A gestora de referência ainda não registrou o envio da pesquisa do {nomeDoCiclo(link!.ciclo)} neste município. Confira o
+        endereço que ela enviou.
       </Fim>
     );
   } else if (estado === 'invalido' || !municipio) {

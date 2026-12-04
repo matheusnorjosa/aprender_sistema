@@ -37,6 +37,7 @@ import {
   mudancaEntreCiclos,
   ocorrenciasNaJanela,
   periodicidadeDaCor,
+  prazoDaPesquisa,
   proximaDaSerie,
   respondeuNoPrazo,
   somarDias,
@@ -69,6 +70,7 @@ import type {
   Cor,
   DataAncora,
   DecisaoComite,
+  EnvioPesquisa,
   Indicador,
   NumerosCronograma,
   Ocorrencia,
@@ -239,6 +241,11 @@ export interface DadosSemaforo {
   coordenadores: Coordenador[];
   /** As gestoras de referência. */
   pessoas: Pessoa[];
+  /**
+   * B1b (d3 p5 e p14): o envio da pesquisa de cada município no ciclo, um por articulador, registrado pela gestora de
+   * referência. O prazo da resposta conta dele (`prazoDaPesquisaNoMunicipio`); sem envio, o I5 fica sem dado.
+   */
+  envios: EnvioPesquisa[];
   respostas: RespostaPesquisa[];
   /**
    * Provisório até as Telas 7.0 a 7.3 (frente L): o relatório mensal antigo, que a Tela 6 ainda lê (a tela do
@@ -400,7 +407,7 @@ export {
 
 export type ColetasSemaforo = Pick<
   DadosSemaforo,
-  'ciclos' | 'municipios' | 'respostas' | 'ocorrencias' | 'acoes_plano' | 'registros' | 'cartoes' | 'relatorios_ciclo'
+  'ciclos' | 'municipios' | 'envios' | 'respostas' | 'ocorrencias' | 'acoes_plano' | 'registros' | 'cartoes' | 'relatorios_ciclo'
 > &
   Partial<Pick<DadosSemaforo, 'reunioes'>>;
 
@@ -416,6 +423,40 @@ export function momentosReservados(coletas: Partial<Pick<DadosSemaforo, 'reunioe
     .filter((r) => r.municipio === municipio)
     .sort((a, b) => b.data.localeCompare(a.data))
     .flatMap((r) => (r.reservado ? [{ reuniao: r.id, data: r.data, ...r.reservado }] : []));
+}
+
+/** O primeiro envio de cada município e ciclo, por lista de envios (a lista não muda: o contexto troca por outra). */
+const PRIMEIRO_ENVIO = new WeakMap<readonly EnvioPesquisa[], Map<string, string>>();
+
+/**
+ * O dia (AAAA-MM-DD) em que a gestora de referência registrou o envio da pesquisa do município no ciclo (o primeiro, se
+ * os links saíram em dias diferentes), se foi até `ate`; sem envio, `null` (B1b; d3 p5 e p10).
+ */
+export function envioDaPesquisa(coletas: Pick<DadosSemaforo, 'envios'>, municipio: number, ciclo: Ciclo, ate?: string): string | null {
+  let primeiro = PRIMEIRO_ENVIO.get(coletas.envios);
+  if (!primeiro) {
+    primeiro = new Map();
+    for (const e of coletas.envios) {
+      const chave = `${e.municipio}|${e.ciclo}`;
+      const antes = primeiro.get(chave);
+      if (antes === undefined || e.enviado_em < antes) primeiro.set(chave, e.enviado_em);
+    }
+    PRIMEIRO_ENVIO.set(coletas.envios, primeiro);
+  }
+  const envio = primeiro.get(`${municipio}|${ciclo}`) ?? null;
+  return envio !== null && (ate === undefined || envio <= ate) ? envio : null;
+}
+
+/** O último dia para o município responder a pesquisa do ciclo: 10 dias depois do envio dele (d3 p11); sem envio, `null`. */
+export function prazoDaPesquisaNoMunicipio(
+  coletas: Pick<DadosSemaforo, 'envios'>,
+  municipio: number,
+  ciclo: Ciclo,
+  p: Parametros = PARAMETROS_PADRAO,
+  ate?: string,
+): string | null {
+  const envio = envioDaPesquisa(coletas, municipio, ciclo, ate);
+  return envio === null ? null : prazoDaPesquisa(envio, p);
 }
 
 /**
@@ -445,7 +486,7 @@ export function valoresDoCiclo(
   dataReferencia: string,
   p: Parametros = PARAMETROS_PADRAO,
 ): ValoresIndicadores {
-  const { fim, envio_pesquisa, prazo_pesquisa, prazo_relatorio } = periodoDoCiclo(ciclo, p);
+  const { fim, prazo_relatorio } = periodoDoCiclo(ciclo, p);
   const anterior = cicloAnterior(ciclo);
   const projetos = coletas.municipios.find((m) => m.id === municipio)?.projetos ?? [];
   const comecou = (c: Ciclo): boolean => projetos.some((p) => p.desde === undefined || c >= p.desde);
@@ -454,7 +495,10 @@ export function valoresDoCiclo(
   const respostas = doMunicipio.filter((r) => r.ciclo === ciclo && r.no_prazo && r.respondida_em <= dataReferencia);
   const ocorrencias = coletas.ocorrencias.filter((o) => o.municipio === municipio);
   const cronograma = cronogramaDoMunicipio(coletas, municipio, ciclo, dataReferencia, prazo_relatorio);
-  const enviada = comecou(ciclo) && dataReferencia >= envio_pesquisa;
+  // B1b (d3 p10): a pesquisa conta como enviada só com o envio do município no ciclo, até a data de referência.
+  const prazo = prazoDaPesquisaNoMunicipio(coletas, municipio, ciclo, p, dataReferencia);
+  const enviada = comecou(ciclo) && prazo !== null;
+  const respondeu = enviada ? respondeuNoPrazo(respostas, dataReferencia > prazo) : null;
   return {
     media_pesquisa: mediaDaPesquisa(respostas),
     nps: mediaNps(respostas),
@@ -463,16 +507,16 @@ export function valoresDoCiclo(
     ...(cronograma.pendente && { cronograma_pendente: true }),
     ocorrencias: contarOcorrencias(ocorrenciasNaJanela(ocorrencias, fim, dataReferencia)),
     resposta_pesquisa: {
-      // I5: sem dado antes de a gestora mandar o link (pendência dela, não do município) e antes do projeto.
-      ciclo_atual: enviada ? respondeuNoPrazo(respostas, dataReferencia > prazo_pesquisa) : null,
-      // Antes do primeiro ciclo dos dados, ou do município, não se sabe (não é "não respondeu").
+      // I5: sem dado sem o envio do município (pendência da gestora, não do município) e antes do projeto.
+      ciclo_atual: respondeu,
+      // Antes do primeiro ciclo dos dados, ou do município, ou sem envio nele, não se sabe (não é "não respondeu").
       ciclo_anterior:
-        coletas.ciclos.includes(anterior) && comecou(anterior)
+        coletas.ciclos.includes(anterior) && comecou(anterior) && envioDaPesquisa(coletas, municipio, anterior) !== null
           ? respondeuNoPrazo(doMunicipio.filter((r) => r.ciclo === anterior), true)
           : null,
     },
     // I5 "pendente" (d3 p10): enviada, ainda sem resposta no prazo e com o prazo aberto.
-    ...(enviada && respondeuNoPrazo(respostas, dataReferencia > prazo_pesquisa) === null && { resposta_pendente: true }),
+    ...(enviada && respondeu === null && { resposta_pendente: true }),
   };
 }
 
@@ -1271,6 +1315,16 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
   const doCoordenador = planejarCoordenadores(municipios, criarPrng(semente + 1), cicloDeEntrada);
   const planosDosCiclos = new Map<string, Plano>();
 
+  const envios: EnvioPesquisa[] = [];
+  /** O prazo da pesquisa de cada município e ciclo, pelo envio (B1b): a resposta é "no prazo" até ele. */
+  const prazoDoEnvio = new Map<string, string>();
+  /** A gestora de referência registra o envio do link a cada articulador do município (d3 p5). */
+  const enviar = (m: MunicipioSemaforo, ciclo: Ciclo, enviado_em: string) => {
+    for (const articulador of new Set(m.projetos.map((p) => p.articulador))) {
+      envios.push({ municipio: m.id, ciclo, articulador, enviado_em, registrado_por: m.gestora_referencia });
+    }
+    prazoDoEnvio.set(`${m.id}|${ciclo}`, prazoDaPesquisa(enviado_em));
+  };
   const respostas: RespostaPesquisa[] = [];
   const ocorrencias: Ocorrencia[] = [];
   const reunioes: ReuniaoEscuta[] = [];
@@ -1285,9 +1339,13 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
   /**
    * Uma resposta por articulador do município no ciclo (B1, decisão S10), cada uma num dia sorteado por `quando`. O
    * sorteio continua um por projeto, como antes, para não mudar o resto dos dados da semente: o articulador de dois
-   * projetos fica com a resposta do primeiro.
+   * projetos fica com a resposta do primeiro. `r` é o sorteio usado (B1b: as respostas novas do ciclo atual vêm de outro,
+   * para não mudar o resto dos dados da semente). O envio do município no ciclo vem antes (`enviar`).
    */
-  const responder = (m: MunicipioSemaforo, ciclo: Ciclo, quando: () => string, plano: Plano) => {
+  const responder = (m: MunicipioSemaforo, ciclo: Ciclo, quando: () => string, plano: Plano, r: () => number = rng) => {
+    const inteiro = (min: number, max: number) => min + Math.floor(r() * (max - min + 1));
+    const sortear = <T,>(lista: readonly T[]): T => lista[Math.floor(r() * lista.length)] as T;
+    const prazo = prazoDoEnvio.get(`${m.id}|${ciclo}`)!;
     const media = plano.media_pesquisa ?? 'verde';
     const nps = plano.nps ?? 'verde';
     const responderam = new Set<string>();
@@ -1296,7 +1354,7 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
       // B1: escala de 1 a 4 (faixas 3,25 e 2,5). Verde de 3,33 a 4; amarelo de 2,5 a 3; vermelho de 1,5 a 2. Os
       // sorteios são os de antes (mesma quantidade, na mesma ordem), para não mudar o resto dos dados da semente.
       const itens = Array.from({ length: 6 }, (_, i) =>
-        media === 'verde' ? (rng() < 0.55 || i < 2 ? 4 : 3) : media === 'amarelo' ? (i < 3 || rng() < 0.5 ? 3 : 2) : i < 3 || rng() < 0.5 ? 2 : 1,
+        media === 'verde' ? (r() < 0.55 || i < 2 ? 4 : 3) : media === 'amarelo' ? (i < 3 || r() < 0.5 ? 3 : 2) : i < 3 || r() < 0.5 ? 2 : 1,
       );
       const nota = nps === 'verde' ? inteiro(9, 10) : nps === 'amarelo' ? inteiro(7, 8) : inteiro(5, 6);
       const comentario = sortear(COMENTARIOS[media === 'verde' ? nps : media]);
@@ -1307,7 +1365,7 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
         municipio: m.id,
         ciclo,
         respondida_em: data,
-        no_prazo: data <= periodoDoCiclo(ciclo).prazo_pesquisa,
+        no_prazo: data <= prazo,
         // Pela ordem da resposta, sem sorteio novo: o resto dos dados da semente não muda.
         funcao_respondente: FUNCOES_RESPONDENTE[respostas.length % FUNCOES_RESPONDENTE.length] ?? FUNCOES_RESPONDENTE[0],
         articulador: p.articulador,
@@ -1330,6 +1388,20 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
       id: ocorrencias.length + 1,
     });
 
+  // B1b: a pesquisa do ciclo atual. A maioria mandou o link no início do ciclo (20/10) e respondeu no prazo. Atrasados,
+  // com a pesquisa aberta em 07/12: os municípios das histórias sem resposta sorteada (Jequié, Horizonte…), em 01/12, que
+  // seguem como as histórias contam ("sem dado" na média e no NPS, I5 pendente), e os dois primeiros sem resposta
+  // sorteada na carteira de outra gestora (a primeira que não é a da Tela 3, para o painel da Tela 3 não mudar). O
+  // terceiro dessa carteira não mandou: o I5 dele fica sem dado, e a tarefa "Enviar a pesquisa do ciclo" está vencida. As
+  // respostas que o sorteio de antes não tinha vêm de outro sorteio (`rngDaPesquisa`).
+  const gestoraDaTela3 = municipios.find((m) => chave(m) === chave(H.vermelho_prazo_hoje))!.gestora_referencia;
+  const gestoraDosAtrasos = pessoas.find((p) => p.id !== gestoraDaTela3 && municipios.some((m) => m.gestora_referencia === p.id))!.id;
+  const ENVIO_DAS_HISTORIAS = '2026-12-01';
+  const ENVIOS_ATRASADOS: readonly (string | null)[] = ['2026-11-30', '2026-12-03', null];
+  let atrasados = 0;
+  const rngDaPesquisa = criarPrng(semente + 3);
+  const naHistoria = (m: MunicipioSemaforo): boolean => Object.values(H).some((h) => chave(h) === chave(m));
+
   // 1. As coletas de cada município, ciclo a ciclo.
   for (const m of municipios) {
     const historia = PLANOS_DA_HISTORIA[`${m.nome}-${m.uf}`];
@@ -1337,7 +1409,13 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
     let semRespostaAntes = false;
 
     for (const ciclo of CICLOS_FECHADOS) {
-      const { inicio, envio_pesquisa } = periodoDoCiclo(ciclo);
+      const { inicio } = periodoDoCiclo(ciclo);
+      // B1b: nos ciclos fechados, o envio registrado fica no dia 43, o dia fixo que a demonstração usava. No início do
+      // ciclo, as respostas de 2026.2 viriam antes do Comitê de 2026.1 (05/06), o vermelho na hora de Sobral e de Mucambo
+      // iria para 06/06 e a visita técnica deles venceria hoje: a história da demonstração mudaria. Só o ciclo atual
+      // segue o d3 p14 (início do ciclo).
+      const envio_previsto = emDiaUtil(somarDias(inicio, 42));
+      enviar(m, ciclo, envio_previsto);
       let plano: Plano = historia?.[ciclo] ?? {};
       // Nada sorteado no penúltimo ciclo: um amarelo ali viraria outro "em recuperação" no último publicado,
       // e a história tem um só.
@@ -1354,7 +1432,7 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
       planosDosCiclos.set(`${m.id}|${ciclo}`, plano);
 
       // A resposta fica entre o envio do link e o prazo (10 dias corridos, d3 p11): de 0 a 10 dias depois do envio.
-      if (!semRespostaAntes) responder(m, ciclo, () => somarDias(envio_pesquisa, Math.min(inteiro(3, 18), 13) - 3), plano);
+      if (!semRespostaAntes) responder(m, ciclo, () => somarDias(envio_previsto, Math.min(inteiro(3, 18), 13) - 3), plano);
       if (plano.ocorrencias) {
         // No meio do ciclo (dias 38 a 42): conta no I4 deste ciclo e, pela janela de 3 meses, já não no seguinte.
         const data = somarDias(inicio, 35 + inteiro(2, 6));
@@ -1370,9 +1448,22 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
       }
     }
 
-    // Ciclo atual (2026.4, de 20/10/2026 a 02/01/2027): a pesquisa está aberta até 11/12 (10 dias depois do envio).
+    // Ciclo atual (2026.4, de 20/10/2026 a 02/01/2027): o envio de cada município (ver `ENVIOS_ATRASADOS`).
     const sem_resposta = `${m.nome}-${m.uf}` === chave(H.sem_resposta_dois_ciclos);
-    if (!sem_resposta && rng() < 0.5) responder(m, CICLO_ATUAL_SEMAFORO, () => dia('2026-12', inteiro(1, 7)), {});
+    const sorteado = !sem_resposta && rng() < 0.5;
+    const { envio_previsto } = periodoDoCiclo(CICLO_ATUAL_SEMAFORO);
+    let envio: string | null = envio_previsto;
+    if (!sorteado && naHistoria(m)) envio = ENVIO_DAS_HISTORIAS;
+    else if (!sorteado && m.gestora_referencia === gestoraDosAtrasos && atrasados < ENVIOS_ATRASADOS.length) {
+      envio = ENVIOS_ATRASADOS[atrasados++]!;
+    }
+    if (envio !== null) enviar(m, CICLO_ATUAL_SEMAFORO, envio);
+    // O sorteio de antes continua (a mesma quantidade, na mesma ordem); quem enviou no início e não tinha resposta
+    // sorteada responde no prazo, pelo sorteio da pesquisa.
+    if (sorteado) responder(m, CICLO_ATUAL_SEMAFORO, () => somarDias(envio_previsto, inteiro(1, 7) - 1), {});
+    else if (envio === envio_previsto) {
+      responder(m, CICLO_ATUAL_SEMAFORO, () => somarDias(envio_previsto, Math.floor(rngDaPesquisa() * 10)), {}, rngDaPesquisa);
+    }
     const reclamacao = { [chave(H.vermelho_prazo_hoje)]: RECLAMACAO_DA_HISTORIA, [chave(H.vermelho_aguarda_comite)]: RECLAMACAO_SEM_COMITE }[
       `${m.nome}-${m.uf}`
     ];
@@ -1432,6 +1523,7 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
   const inicioDe = (ciclo: Ciclo): string => (ciclo === '' ? '' : periodoDoCiclo(ciclo).inicio);
   const tirar = <T,>(lista: T[], antes: (x: T) => boolean) => lista.splice(0, lista.length, ...lista.filter((x) => !antes(x)));
   // B1: a pesquisa e o relatório são do município, que começa com o seu primeiro projeto.
+  tirar(envios, (e) => e.ciclo < entradaDoMunicipio(e.municipio));
   tirar(respostas, (r) => r.ciclo < entradaDoMunicipio(r.municipio));
   tirar(reunioes, (r) => r.data < inicioDe(entradaDoMunicipio(r.municipio)));
 
@@ -1496,6 +1588,7 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
   const coletas: ColetasSemaforo = {
     ciclos: [...CICLOS_FECHADOS, CICLO_ATUAL_SEMAFORO],
     municipios,
+    envios,
     respostas,
     ocorrencias,
     acoes_plano: doCoordenador.acoes_plano,
@@ -1554,12 +1647,13 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
     const dataDoVermelhoNaHora = (ciclo: Ciclo, ate: string): string | null => {
       const aberto = { cicloFechado: false };
       if (!classificar(valoresDoCiclo(coletas, m.id, ciclo, ate), historico, aberto).vermelho_imediato) return null;
-      const { inicio, prazo_pesquisa } = periodoDoCiclo(ciclo);
+      const { inicio } = periodoDoCiclo(ciclo);
+      const prazoDaPesquisaDele = prazoDaPesquisaNoMunicipio(coletas, m.id, ciclo);
       const ultima = doMunicipio.at(-1)?.publicada_em;
       const desde = ultima !== undefined && ultima >= inicio ? somarDias(ultima, 1) : inicio;
       const candidatas = [
         desde,
-        somarDias(prazo_pesquisa, 1),
+        ...(prazoDaPesquisaDele === null ? [] : [somarDias(prazoDaPesquisaDele, 1)]),
         ...respostas.filter((r) => r.municipio === m.id && r.ciclo === ciclo).map((r) => r.respondida_em),
         ...ocorrencias.filter((o) => o.municipio === m.id).map((o) => o.data),
       ];
@@ -1718,6 +1812,7 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
     municipios,
     coordenadores: coordenadores.map((c) => ({ ...c })),
     pessoas: pessoas.map((p) => ({ ...p })),
+    envios,
     respostas,
     // A história dos relatórios que não chegaram sai no fim (ver `HISTORIA_DOS_RELATORIOS`), e o que o sistema sabe do
     // mês (`do_sistema`) continua. Só na semente da demonstração, a única em que isso foi conferido.

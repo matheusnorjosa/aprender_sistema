@@ -138,7 +138,8 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
     // Os 3 primeiros de cada cor na fila da Tela 1 (`pesoNaFila`, depois o nome) aparecem ao abrir: sem o selo
     // "confirmada", como no desenho.
     // Mucambo, com a devolutiva vencendo hoje, fica entre os 3 primeiros do vermelho.
-    for (const nome of ['Mucambo', 'Candeias', 'Acopiara', 'Balneário Camboriú', 'Barra de São Miguel']) {
+    // B1b: com a pesquisa respondida no início do ciclo, os 3 primeiros verdes são Acopiara, Aquiraz e Araranguá.
+    for (const nome of ['Mucambo', 'Candeias', 'Acopiara', 'Aquiraz', 'Araranguá']) {
       expect(inicial[original.municipios.find((m) => m.nome === nome)!.id], nome).toBeUndefined();
     }
     // 79 confirmações e a cor que o extraordinário de 02/12 publicou para Horizonte: "80 de 88" na Tela 1.
@@ -297,7 +298,8 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
       <SemaforoDemoProvider dados={{ ...original, data_referencia: '2026-12-12' }}>{children}</SemaforoDemoProvider>
     );
     const { result } = renderHook(() => useSemaforoDemo(), { wrapper: depoisDoPrazo });
-    const id = original.municipios[0]!.id;
+    // B1b: o prazo é o do município, 10 dias depois do envio dele. Jequié enviou em 01/12 e não respondeu.
+    const id = original.municipios.find((m) => m.nome === HISTORIAS_SEMAFORO.sem_resposta_dois_ciclos.nome)!.id;
     expect(result.current.registrarResposta({ ...RESPOSTA, municipio: id, articulador: 'Articulador(a) A' })).toEqual({
       ok: false,
       erros: ['Este link venceu em 11/12/2026: a pesquisa não aceita mais respostas.'],

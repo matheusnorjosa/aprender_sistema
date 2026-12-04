@@ -8,7 +8,8 @@
  * no sistema (d3 p14: quem age é a gestora pedagógica e os coordenadores; plano aprovado, pergunta 3); a SPE só vê e
  * cancela com justificativa (d3 p14, regra 3). O "Registrar" leva à tela da evidência (d3 p14: a ata na Tela 9, o plano
  * na tela do plano de ação) ou abre o diálogo (`DialogoDaTarefa`). A pesquisa se conclui com a resposta do articulador:
- * não tem botão.
+ * não tem botão. "Enviar a pesquisa do ciclo" se conclui com o envio registrado (d3 p14, B1b): o "Registrar envio" é só
+ * da gestora de referência do município (decisão de 04/12).
  */
 import { useId, useState, type JSX, type ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -20,6 +21,7 @@ import { VISUAL_SEMAFORO } from '../../visual';
 import type { MunicipioSemaforo } from '../dados';
 import { horaDoPrazo, type LinhaTarefa } from '../listaDeTarefas';
 import { RAIZ, usePerfil, type ChavePerfil } from '../navegacao';
+import { daReferencia } from '../rede';
 import { useSemaforoDemo, type Resultado } from '../SemaforoDemoContext';
 import { useEstadoDaFicha } from '../voltarDaFicha';
 import { nomeDoMunicipio } from './corEAlerta';
@@ -55,9 +57,10 @@ interface TabelaDeTarefasProps {
 
 /** T3-04: "Município | Cor | Tarefa | Prazo | Situação" e a ação; abaixo de 768 px, um cartão por tarefa. */
 export function TabelaDeTarefas({ titulo, linhas, vazio, aoRegistrar, aoCancelar, comEvidencia = false }: TabelaDeTarefasProps): JSX.Element {
-  const { perfil } = usePerfil();
+  const { perfil, gestoraDaDemo } = usePerfil();
   const estadoDaFicha = useEstadoDaFicha();
-  const hoje = useSemaforoDemo().dados.data_referencia;
+  const { dados, registrarEnvio } = useSemaforoDemo();
+  const hoje = dados.data_referencia;
   const telas = Grid.useBreakpoint();
   // L5 e D5: o nome leva à Ficha para quem pode abri-la. No desenho, o link (L6) vem em semi-negrito; com classe, o
   // link perde o verde e o sublinhado de `.integra a:not([class])`, e os dois vêm de `sem-link` e `underline`.
@@ -92,6 +95,15 @@ export function TabelaDeTarefas({ titulo, linhas, vazio, aoRegistrar, aoCancelar
         <LinkBotao to={`${RAIZ}/coordenador/inicio/${l.municipio.id}`} rotulo={`Registrar: ${daLinha}`}>
           Registrar
         </LinkBotao>
+      );
+    }
+    if (l.tipo === 'envio') {
+      return perfil.chave === 'gestora_referencia' && daReferencia(dados, perfil.chave, gestoraDaDemo, l.municipio) ? (
+        <BotaoSecundario block aria-label={`Registrar envio: ${daLinha}`} onClick={() => registrarEnvio(l.municipio.id)}>
+          Registrar envio
+        </BotaoSecundario>
+      ) : (
+        cinza('a gestora de referência registra o envio')
       );
     }
     // d3 p14: quem age é o Comitê; a decisão registrada conclui (a SPE ainda pode cancelar, abaixo).

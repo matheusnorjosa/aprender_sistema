@@ -6,7 +6,7 @@
 import { formatarDia } from '../ica/componentes/estilos';
 import { somarDiasUteisComFeriados } from './feriados';
 import { PARAMETROS_PADRAO, type Parametros } from './parametros';
-import { emDiaUtil, prazoDaPesquisa, somarDias, somarMeses } from './regras';
+import { emDiaUtil, somarDias, somarMeses } from './regras';
 import type { Ciclo } from './tipos';
 
 /** 4 ciclos de 75 dias por ano (Desenho V3, p. 15; a Tela 11 mostra estes dois números). */
@@ -25,10 +25,12 @@ export interface PeriodoCiclo {
   inicio: string;
   /** O 75º dia: o Ciclo 4 termina no começo de janeiro do ano seguinte. */
   fim: string;
-  /** A gestora de referência manda o link no dia 43 do ciclo (no 1º dia útil a partir dele). */
-  envio_pesquisa: string;
-  /** Último dia para responder a pesquisa no prazo, 10 dias corridos depois do envio do link (d3 p11). */
-  prazo_pesquisa: string;
+  /**
+   * O prazo da tarefa "Enviar a pesquisa do ciclo" (d3 p14: "início de cada ciclo"), no 1º dia útil do ciclo. O envio de
+   * cada município é registrado pela gestora de referência (`DadosSemaforo.envios`), e o prazo da resposta conta dele
+   * (`prazoDaPesquisaNoMunicipio`, em `dados.ts`). O link no dia 43, igual para todos, saiu com o B1b de 04/12.
+   */
+  envio_previsto: string;
   /**
    * O relatório do ciclo do coordenador vence no 5º dia útil depois do fim, contando os feriados nacionais e do Ceará
    * (D31). Até ele, o Indicador 3 fica "pendente".
@@ -49,7 +51,7 @@ function numeroDoCiclo(ciclo: Ciclo): [number, number] {
 /** Com os parâmetros padrão, o período de cada ciclo é calculado uma vez (o gerador pede milhares de vezes). */
 const periodosPadrao = new Map<Ciclo, PeriodoCiclo>();
 
-/** `p` muda só os prazos da pesquisa e do relatório (`p.dias_pesquisa`, `p.dia_util_do_relatorio`). */
+/** `p` muda só o prazo do relatório (`p.dia_util_do_relatorio`). */
 export function periodoDoCiclo(ciclo: Ciclo, p: Parametros = PARAMETROS_PADRAO): PeriodoCiclo {
   if (p === PARAMETROS_PADRAO) {
     let periodo = periodosPadrao.get(ciclo);
@@ -63,14 +65,12 @@ function calcularPeriodo(ciclo: Ciclo, p: Parametros): PeriodoCiclo {
   const [ano, n] = numeroDoCiclo(ciclo);
   const inicio = somarDias(INICIO_DO_CICLO_1[ano] ?? `${ano}-03-09`, (n - 1) * DIAS_DO_CICLO);
   const fim = somarDias(inicio, DIAS_DO_CICLO - 1);
-  const envio = emDiaUtil(somarDias(inicio, 42));
   const meses: string[] = [];
   for (let mes = `${inicio.slice(0, 7)}-15`; mes <= fim; mes = somarMeses(mes, 1)) if (mes >= inicio) meses.push(mes.slice(0, 7));
   return {
     inicio,
     fim,
-    envio_pesquisa: envio,
-    prazo_pesquisa: prazoDaPesquisa(envio, p),
+    envio_previsto: emDiaUtil(inicio),
     prazo_relatorio: somarDiasUteisComFeriados(fim, p.dia_util_do_relatorio),
     meses,
   };

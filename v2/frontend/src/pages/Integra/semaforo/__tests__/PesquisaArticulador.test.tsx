@@ -10,26 +10,34 @@ import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, test } from 'vitest';
 
 import { cicloAnterior } from '../calendario';
-import { avaliarMunicipio, gerarDadosSemaforo } from '../dados';
+import { avaliarMunicipio, envioDaPesquisa, gerarDadosSemaforo } from '../dados';
 import { articuladoresDe, tokenDoLink } from '../linkDaPesquisa';
 import { PerfilContext, perfilPorChave, type ChavePerfil } from '../navegacao';
 import PesquisaArticulador, { DemonstracaoDaPesquisa } from '../PesquisaArticulador';
+import { prazoDaPesquisa, somarDias } from '../regras';
 import { SemaforoDemoProvider, useSemaforoDemo } from '../SemaforoDemoContext';
 import { renderTelaSemaforo } from './telaSemaforo';
 
 const DADOS = gerarDadosSemaforo();
 
-/** Um município verde (em vigor e sugerido) que ainda não respondeu no ciclo: o ponto de partida. */
+/**
+ * Um município verde (em vigor e sugerido) que recebeu o link (B1b: envio registrado) e ainda não respondeu no ciclo: o
+ * ponto de partida.
+ */
 const VERDE = (() => {
   const m = DADOS.municipios.find((x) => {
     const s = avaliarMunicipio(DADOS, x.id);
     const respondeu = DADOS.respostas.some((r) => r.municipio === x.id && r.ciclo === DADOS.ciclo_atual);
-    return !respondeu && s.cor_vigente === 'verde' && s.ciclos.at(-1)?.resultado.cor === 'verde';
+    const enviado = envioDaPesquisa(DADOS, x.id, DADOS.ciclo_atual) !== null;
+    return enviado && !respondeu && s.cor_vigente === 'verde' && s.ciclos.at(-1)?.resultado.cor === 'verde';
   });
   if (!m) throw new Error('sem município verde');
   return m;
 })();
 const NOME = `${VERDE.nome}-${VERDE.uf}`;
+const ENVIO = envioDaPesquisa(DADOS, VERDE.id, DADOS.ciclo_atual)!;
+const PRAZO = prazoDaPesquisa(ENVIO);
+const brasil = (data: string): string => data.split('-').reverse().join('/');
 const ARTICULADOR = articuladoresDe(VERDE)[0]!;
 const LINK = tokenDoLink({ ciclo: DADOS.ciclo_atual, municipio: VERDE.id, articulador: ARTICULADOR });
 const VENCIDO = tokenDoLink({ ciclo: cicloAnterior(DADOS.ciclo_atual), municipio: VERDE.id, articulador: ARTICULADOR });
@@ -127,7 +135,7 @@ describe('Semáforo — Tela 10, Pesquisa de satisfação no celular', { timeout
     expect(faixa).toHaveTextContent(/diretor\(a\) de ensino, técnico\(a\) que acompanha os projetos ou secretário\(a\)/);
     expect(faixa).toHaveTextContent(/sem passar pelo coordenador/);
     expect(faixa).toHaveTextContent(
-      'Ciclo 4 · 2026 (20/10/2026 a 02/01/2027) · link enviado pela gestora de referência em 01/12/2026 · prazo para responder: 11/12/2026 (10 dias) · hoje: 07/12/2026',
+      `Ciclo 4 · 2026 (20/10/2026 a 02/01/2027) · link enviado pela gestora de referência em ${brasil(ENVIO)} · prazo para responder: ${brasil(PRAZO)} (10 dias) · hoje: 07/12/2026`,
     );
     expect(screen.getByLabelText('Município do link')).toHaveValue(String(VERDE.id));
     const link = screen.getByLabelText('Link de quem responde');
@@ -305,14 +313,15 @@ describe('Semáforo — Tela 10, Pesquisa de satisfação no celular', { timeout
     expect(screen.queryByText(/^Depois do envio$/)).toBeNull();
   });
 
-  test('T10-07: o link do ciclo atual expirou no fim do prazo (11/12/2026)', async () => {
-    renderizar(`?link=${LINK}`, 'articulador', '2026-12-12');
+  test('T10-07: o link do ciclo atual expirou no fim do prazo do município (10 dias depois do envio dele)', async () => {
+    renderizar(`?link=${LINK}`, 'articulador', somarDias(PRAZO, 1));
     expect(await screen.findByText('Este link expirou.')).toBeInTheDocument();
-    expect(screen.getByText(/aceitava respostas até/)).toHaveTextContent(/A pesquisa do Ciclo 4 · 2026 aceitava respostas até 11\/12\/2026\./);
+    expect(screen.getByText(/aceitava respostas até/)).toHaveTextContent(`A pesquisa do Ciclo 4 · 2026 aceitava respostas até ${brasil(PRAZO)}.`);
   });
 
   test('sem link no endereço e com todos os links vencidos, diz que o link expirou (e não que não existe)', async () => {
-    renderizar('', 'articulador', '2026-12-12');
+    // B1b: o último envio atrasado é de 03/12, com o prazo em 13/12.
+    renderizar('', 'articulador', '2026-12-14');
     expect(await screen.findByText('Este link expirou.')).toBeInTheDocument();
     expect(screen.queryByText('Link não encontrado.')).toBeNull();
   });

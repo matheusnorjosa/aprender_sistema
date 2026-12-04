@@ -9,7 +9,7 @@
  */
 import { DIAS_DO_CICLO, periodoDoCiclo } from './calendario';
 import { ACOES_DO_PLANO, previaDoIndicador3 } from './coordenador';
-import type { DadosSemaforo, SituacaoMunicipio } from './dados';
+import { envioDaPesquisa, type DadosSemaforo, type SituacaoMunicipio } from './dados';
 import { diaUtilAnterior, somarDiasUteisComFeriados } from './feriados';
 import type { ChavePerfil } from './navegacao';
 import { PARAMETROS_PADRAO, type Parametros } from './parametros';
@@ -188,12 +188,14 @@ export function avisosDaDemonstracao(dados: DadosSemaforo, situacoes: readonly S
     });
   }
 
-  // 4. Pesquisa sem resposta: na metade e no fim do prazo (dias 5 e 10 corridos depois do envio).
+  // 4. Pesquisa sem resposta: na metade e no fim do prazo (dias 5 e 10 corridos depois do envio do município, B1b).
   const ciclo = periodoDoCiclo(dados.ciclo_atual, p);
-  for (const dias of [Math.round(p.dias_pesquisa / 2), p.dias_pesquisa]) {
-    const dia = somarDias(ciclo.envio_pesquisa, dias);
-    if (!naJanela(dia)) continue;
-    for (const m of dados.municipios) {
+  for (const m of dados.municipios) {
+    const envio = envioDaPesquisa(dados, m.id, dados.ciclo_atual, hoje);
+    if (envio === null) continue;
+    for (const dias of [Math.round(p.dias_pesquisa / 2), p.dias_pesquisa]) {
+      const dia = somarDias(envio, dias);
+      if (!naJanela(dia)) continue;
       const respostas = dados.respostas.filter((r) => r.municipio === m.id && r.ciclo === dados.ciclo_atual && r.respondida_em <= dia);
       if (respondeuNoPrazo(respostas, false)) continue;
       avisos.push({

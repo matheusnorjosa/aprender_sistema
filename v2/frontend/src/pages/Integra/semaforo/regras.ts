@@ -490,9 +490,21 @@ function reuniaoDeEscuta(meses: number): string {
 }
 
 /**
+ * A linha "Enviar a pesquisa do ciclo" do d3 p14 (B1b de 04/12): não nasce da publicação da cor. Vale em todo ciclo e
+ * em todas as cores (pergunta 10): a lista de tarefas a mostra no município sem envio registrado (`listaDeTarefas`), e o
+ * envio registrado a conclui.
+ */
+export const ENVIO_DA_PESQUISA = {
+  titulo: 'Enviar a pesquisa do ciclo',
+  quem_age: 'Gestora de referência',
+  prazo_texto: 'no início de cada ciclo',
+  evidencia: 'Envio registrado',
+} as const;
+
+/**
  * A tabela do motor de tarefas (Desenho V3, p. 14), com os prazos e as reuniões de `p`: quem age, a tarefa, o prazo e a
- * evidência que conclui. Enviar a pesquisa do ciclo vale para todas as cores e não é tarefa de cor (pergunta 10): é a
- * rotina do ciclo, e a pesquisa sem resposta aparece na lista de tarefas. A reunião de escuta (semestral no verde,
+ * evidência que conclui. Enviar a pesquisa do ciclo (`ENVIO_DA_PESQUISA`) é a rotina do ciclo, e não tarefa da cor: a
+ * lista de tarefas a mostra no município sem envio, e a pesquisa enviada e sem resposta, até o prazo. A reunião de escuta (semestral no verde,
  * trimestral no amarelo e no vermelho) é a série calculada das reuniões (`listaDeTarefas`), e muda de período quando a
  * cor muda (decisão 13).
  */
@@ -510,7 +522,7 @@ export function respostaPorCor(p: Parametros = PARAMETROS_PADRAO): Record<Cor, R
       quem_age: 'Gestora de referência',
       o_que_fazer: `Manter a reunião ${verde ? `${verde} de escuta` : `de escuta ${cadaMeses(p.meses_entre_reunioes.verde)}`} e a pesquisa a cada ciclo`,
       tarefas: [],
-      rotina: ['Pesquisa a cada ciclo (75 dias)', escuta('verde')],
+      rotina: ['Enviar a pesquisa a cada ciclo (75 dias)', escuta('verde')],
     },
     amarelo: {
       quem_age: 'Gestora de referência e coordenador(es)',

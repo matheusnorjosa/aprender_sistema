@@ -961,7 +961,7 @@ describe('Ficha do município — Z5, resposta à cor (T2-10, T2-11, N14)', { ti
         'Reunião de escuta trimestral,a cada 3 meses',
       ],
     ],
-    [HISTORIAS_SEMAFORO.alterada_pelo_comite, 'Resposta ao verde', ['Pesquisa do ciclo,a cada ciclo (75 dias)', 'Reunião de escuta semestral,a cada 6 meses']],
+    [HISTORIAS_SEMAFORO.alterada_pelo_comite, 'Resposta ao verde', ['Enviar a pesquisa do ciclo,a cada ciclo (75 dias)', 'Reunião de escuta semestral,a cada 6 meses']],
   ])('D7: no amarelo e no verde, o mesmo cartão com o título da cor (%o)', async (historia, titulo, itens) => {
     await abrir(`${R}/municipio/${idDe(historia)}`);
     const z5 = screen.getByRole('region', { name: titulo });

@@ -66,7 +66,7 @@ describe('avisos (d3 p20)', () => {
 
   it('pesquisa sem resposta nos dias 5 e 10 corridos depois do envio (01/12 → 06/12 e 11/12), à gestora de referência', () => {
     const jequie = idDe(HISTORIAS_SEMAFORO.sem_resposta_dois_ciclos);
-    expect(doGatilho('pesquisa', { ...DADOS, data_referencia: '2026-12-05' })).toEqual([]);
+    expect(doGatilho('pesquisa', { ...DADOS, data_referencia: '2026-12-05' }).filter((a) => a.municipio === jequie)).toEqual([]);
     expect(doGatilho('pesquisa').find((a) => a.municipio === jequie)).toMatchObject({
       data: '2026-12-06',
       texto: 'Jequié-BA ainda não respondeu a pesquisa do ciclo (dia 5 de 10).',

@@ -47,6 +47,22 @@ export interface RespostaPesquisa {
 }
 
 /**
+ * O envio da pesquisa do ciclo (d3 p5 e p6, "EnvioPesquisa"; B1b da lista de 04/12): a gestora de referência registra
+ * que mandou o link a cada articulador do município. O prazo da resposta conta deste dia (10 dias, d3 p11). Sem envio no
+ * ciclo, o I5 fica sem dado (d3 p10: "pendência da gestora, não do município").
+ */
+export interface EnvioPesquisa {
+  municipio: number;
+  ciclo: Ciclo;
+  /** O articulador do link ("Articulador(a) A"), como em `RespostaPesquisa.articulador`. */
+  articulador: string;
+  /** Dia (AAAA-MM-DD) do envio. */
+  enviado_em: string;
+  /** Quem registrou: o id da gestora de referência do município. */
+  registrado_por: number;
+}
+
+/**
  * Coleta 2: o relatório mensal do coordenador (parte que alimenta o cronograma cumprido). Um por coordenador, município
  * e mês (PR B1; documento V3, Tela 7, uma aba por município): soma os projetos dele no município.
  */

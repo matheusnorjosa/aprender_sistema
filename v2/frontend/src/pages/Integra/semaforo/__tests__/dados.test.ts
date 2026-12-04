@@ -54,6 +54,7 @@ import {
 } from '../regras';
 import { nomeDoMunicipio } from '../componentes/corEAlerta';
 import { cronogramaDoMunicipio, feitaEm } from '../coordenador';
+import { PARAMETROS_PADRAO } from '../parametros';
 import { somarDiasUteisComFeriados } from '../feriados';
 import { tarefasDaGestora } from '../listaDeTarefas';
 import { coordenadorDaDemonstracao } from '../cicloDoCoordenador';
@@ -695,6 +696,20 @@ describe('a história da demonstração', () => {
       ciclo: '2026.3',
       publicada_em: '2026-09-28',
     });
+  });
+
+  it('B6 (S3 do dono; d3 p13): na consolidação, a sugerida do ciclo atual segue as 5 regras do V3, sem "cor mantida"', () => {
+    const fechado = (id: number) => avaliarMunicipio(dados, id, undefined, { cicloAtualFechado: true }).ciclos.at(-1)!.resultado;
+    for (const m of dados.municipios) expect(fechado(m.id).motivo, m.nome).not.toBe('ciclo_em_andamento');
+    // Jequié: vermelho publicado e sem alerta no ciclo (o I5 ainda pendente): amarelo em recuperação.
+    const jequie = municipio(HISTORIAS_SEMAFORO.sem_resposta_dois_ciclos).id;
+    expect(fechado(jequie)).toMatchObject({ cor: 'amarelo', motivo: 'em_recuperacao', em_recuperacao: true });
+    // Na fase aberta (a prévia), a cor publicada continua até o ciclo fechar.
+    expect(avaliarMunicipio(dados, jequie).ciclos.at(-1)!.resultado.motivo).toBe('ciclo_em_andamento');
+    // Os parâmetros da Tela 11 continuam valendo no ciclo atual (a data diz o que é ciclo fechado).
+    const p = { ...PARAMETROS_PADRAO, faixas: { ...PARAMETROS_PADRAO.faixas, nps: { verde: 11, amarelo: 10.5 } } };
+    const comNps = dados.municipios.find((m) => avaliarMunicipio(dados, m.id).ciclos.at(-1)!.resultado.avaliacoes[1]!.cor === 'verde')!;
+    expect(avaliarMunicipio(dados, comNps.id, p, { cicloAtualFechado: true }).ciclos.at(-1)!.resultado.avaliacoes[1]!.cor).toBe('vermelho');
   });
 
   it('ciclo atual em andamento (pesquisa até 11/12) não conta como ciclo sem alerta', () => {

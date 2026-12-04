@@ -215,7 +215,8 @@ function concluirReuniaoComSecretaria(dados: DadosSemaforo, r: Pick<ReuniaoEscut
  */
 export function estadoInicial(original: DadosSemaforo): EstadoSemaforoDemo {
   // Com os parâmetros padrão, os do começo da demonstração.
-  const situacoes = original.municipios.map((m) => avaliarMunicipio(original, m.id, PARAMETROS_PADRAO));
+  // B6: a demonstração abre em consolidação: a sugerida segue as 5 regras do V3.
+  const situacoes = original.municipios.map((m) => avaliarMunicipio(original, m.id, PARAMETROS_PADRAO, { cicloAtualFechado: true }));
   const nome = new Map(original.municipios.map((m) => [m.id, nomeDoMunicipio(m)]));
   const confirmacoes: Record<number, Confirmacao> = {};
   // Quantos de cada cor já passaram na fila: os `NO_COMECO` primeiros são os que a coluna mostra ao abrir.
@@ -393,7 +394,9 @@ export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemafo
       // (como depois de um dado novo). Sem isso, a publicação levaria a cor de antes sem a justificativa que a mudança pede.
       const confirmacoes = Object.fromEntries(
         Object.entries(estado.confirmacoes).filter(
-          ([id, c]) => avaliarMunicipio(dados, Number(id), acao.parametros).ciclos.at(-1)!.resultado.cor === c.sugerida,
+          ([id, c]) =>
+            avaliarMunicipio(dados, Number(id), acao.parametros, { cicloAtualFechado: estado.marcos.consolidacao_em !== null }).ciclos.at(-1)!.resultado
+              .cor === c.sugerida,
         ),
       );
       return {
@@ -823,7 +826,12 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
   // (seção 9 do PDF: o ciclo publicado fica como o Comitê o viu).
   const cicloAtual = useMemo(() => periodoDoCiclo(atual.ciclo_atual), [atual.ciclo_atual]);
 
-  const situacoes = useMemo(() => atual.municipios.map((m) => avaliarMunicipio(atual, m.id, parametros)), [atual, parametros]);
+  // B6: fora da fase aberta (consolidação, Comitê, publicado), a sugerida do ciclo atual segue as 5 regras do V3.
+  const cicloAtualFechado = estado.marcos.consolidacao_em !== null;
+  const situacoes = useMemo(
+    () => atual.municipios.map((m) => avaliarMunicipio(atual, m.id, parametros, { cicloAtualFechado })),
+    [atual, parametros, cicloAtualFechado],
+  );
   // Tela 6: a gestora pedagógica e as observações da demonstração saem dos dados de quando a sessão começou.
   const [pedagogica] = useState(() => {
     const coordenadores = coordenadoresDaPedagogica(atual, situacoes);

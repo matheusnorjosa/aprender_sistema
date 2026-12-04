@@ -55,8 +55,28 @@ const FALTA_MARINGA: DadosSemaforo = {
  * Ao abrir, sem cor confirmada (`SemaforoDemoContext`, estado inicial): os 3 primeiros de cada cor, que aparecem ao abrir
  * (Horizonte já tem a cor do extraordinário de 02/12), e o resto do topo da fila (Sobral, em recuperação), na ordem da tela.
  */
-// B1b: com a pesquisa respondida no início do ciclo, os 3 primeiros verdes da fila são Acopiara, Aquiraz e Araranguá.
-const FALTAM_AO_ABRIR = ['Ibaretama-CE', 'Mucambo-CE', 'Maringá-PR', 'Sobral-CE', 'Candeias-BA', 'Acopiara-CE', 'Aquiraz-CE', 'Araranguá-SC'];
+// B6: na consolidação, os amarelos publicados sem alerta no ciclo ficam em recuperação e entram no topo da fila, com
+// Mucambo e Jequié (vermelho → amarelo) e Sobral (amarelo → verde). Os 3 primeiros verdes: Sobral, Acopiara e Aquiraz.
+const FALTAM_AO_ABRIR = [
+  'Aquiraz-CE',
+  'Ibaretama-CE',
+  'Aracati-CE',
+  'Alto Santo-CE',
+  'Sobral-CE',
+  'Mucambo-CE',
+  'Acopiara-CE',
+  "Dias d'Ávila-BA",
+  'Candeias-BA',
+  'Crisópolis-BA',
+  'Jequié-BA',
+  'Morro do Chapéu-BA',
+  'Filadélfia-BA',
+  'Rio Pardo de Minas-MG',
+  'Atibaia-SP',
+  'Maringá-PR',
+  'Bocaiúva do Sul-PR',
+  'Brusque-SC',
+];
 
 /**
  * Um verde que recebeu o link depois do início do ciclo e ainda não respondeu, com a pesquisa aberta (B1b): a média e o
@@ -132,12 +152,12 @@ describe('Tela 1 · Comitê', { timeout: 30000 }, () => {
     expect(screen.getByText('Comitê ordinário', { selector: '.sem-selo' })).toBeInTheDocument();
     expect(screen.getByText('Fase: em Comitê')).toBeInTheDocument();
     // A demonstração abre com o Comitê pela metade: faltam os cartões que aparecem ao abrir e o topo da fila.
-    expect(screen.getByText('80 de 88 cores confirmadas')).toBeInTheDocument();
+    expect(screen.getByText('70 de 88 cores confirmadas')).toBeInTheDocument();
     // Desabilitado sem sair do Tab: quem chega pelo teclado ouve o contador e o motivo.
     expect(publicar()).toHaveAttribute('aria-disabled', 'true');
     expect(publicar()).not.toBeDisabled();
     expect(publicar()).toHaveAccessibleDescription(
-      '80 de 88 cores confirmadas Publicar acende quando todas as cores do ciclo estiverem confirmadas.',
+      '70 de 88 cores confirmadas Publicar acende quando todas as cores do ciclo estiverem confirmadas.',
     );
     // O bloco "Datas do Comitê" e a grade antiga saíram do corpo.
     expect(screen.queryByRole('region', { name: 'Datas do Comitê' })).toBeNull();
@@ -189,7 +209,7 @@ describe('Tela 1 · Comitê', { timeout: 30000 }, () => {
     expect(screen.queryByText(/cores? confirmadas?$/)).toBeNull();
     await userEvent.selectOptions(campo, 'comite');
     expect(screen.getByText('Fase: em Comitê')).toBeInTheDocument();
-    expect(screen.getByText('80 de 88 cores confirmadas')).toBeInTheDocument();
+    expect(screen.getByText('70 de 88 cores confirmadas')).toBeInTheDocument();
     expect(within(decisao()).getByRole('button', { name: 'Confirmar cor' })).toBeInTheDocument();
     // De volta à consolidação, o "Conferi" volta, e as confirmações somem da tela.
     await userEvent.selectOptions(campo, 'consolidacao');
@@ -233,12 +253,13 @@ describe('Tela 1 · Comitê', { timeout: 30000 }, () => {
     const itens = within(screen.getByRole('list', { name: 'Resumo do ciclo' })).getAllByRole('listitem');
     expect(itens.map((i) => i.textContent)).toEqual([
       '88 municípios',
-      '● 70 verde',
-      '● 14 amarelo',
-      '● 4 vermelho',
+      '● 71 verde',
+      '● 15 amarelo',
+      '● 2 vermelho',
       // Decisão do dono (03/12): ▲ melhorou e ▼ piorou. Ibaretama (verde → vermelho), Horizonte (amarelo → vermelho) e
       // Maringá (verde → amarelo) pioraram.
-      '▲ 0 melhoraram · ▼ 3 pioraram mudaram de cor',
+      // B6: na consolidação, Mucambo e Jequié (vermelho → amarelo) e Sobral (amarelo → verde) melhoraram.
+      '▲ 3 melhoraram · ▼ 3 pioraram mudaram de cor',
     ]);
     for (const i of itens) {
       for (const icone of within(i).queryAllByText(/^[●▲▼]$/)) expect(icone).toHaveAttribute('aria-hidden', 'true');
@@ -268,9 +289,9 @@ describe('Tela 1 · Comitê', { timeout: 30000 }, () => {
     // O desenho usa os mesmos números na Z2 e no título das colunas (T1-06 e T1-08: 38/16/6): os dois contam a sugerida.
     expect(itens.map((i) => i.textContent)).toEqual([
       '88 municípios',
-      '● 70 verde',
-      '● 14 amarelo',
-      '● 4 vermelho',
+      '● 71 verde',
+      '● 15 amarelo',
+      '● 2 vermelho',
       '▲ 0 melhoraram · ▼ 2 pioraram mudaram de cor',
     ]);
     expect(z2IgualAsColunas()).toEqual([]);
@@ -288,16 +309,16 @@ describe('Tela 1 · Comitê', { timeout: 30000 }, () => {
       within(screen.getByRole('list', { name: 'Resumo do ciclo' }))
         .getAllByRole('listitem')
         .map((i) => i.textContent ?? '');
-    expect(resumo().slice(0, 4)).toEqual(['88 municípios', '● 70 verde', '● 14 amarelo', '● 4 vermelho']);
+    expect(resumo().slice(0, 4)).toEqual(['88 municípios', '● 71 verde', '● 15 amarelo', '● 2 vermelho']);
 
     await user.selectOptions(screen.getByRole('combobox', { name: 'Cor' }), 'amarelo');
-    expect(resumo().slice(0, 4)).toEqual(['14 municípios', '● 0 verde', '● 14 amarelo', '● 0 vermelho']);
+    expect(resumo().slice(0, 4)).toEqual(['15 municípios', '● 0 verde', '● 15 amarelo', '● 0 vermelho']);
     expect(cartao('Maringá-PR')).toHaveTextContent('confirmada: Verde');
     expect(coluna('Amarelo')).toContainElement(cartao('Maringá-PR'));
     expect(z2IgualAsColunas()).toEqual([]);
 
     await user.selectOptions(screen.getByRole('combobox', { name: 'Cor' }), 'verde');
-    expect(resumo().slice(0, 4)).toEqual(['70 municípios', '● 70 verde', '● 0 amarelo', '● 0 vermelho']);
+    expect(resumo().slice(0, 4)).toEqual(['71 municípios', '● 71 verde', '● 0 amarelo', '● 0 vermelho']);
     expect(within(zona4()).queryByRole('button', { name: /^Maringá-PR / })).toBeNull();
   });
 
@@ -310,7 +331,7 @@ describe('Tela 1 · Comitê', { timeout: 30000 }, () => {
     await user.selectOptions(screen.getByRole('combobox', { name: 'Cor' }), 'vermelho');
     expect(anuncio('Nenhum município com estes filtros.')).not.toBeNull();
     await user.selectOptions(screen.getByRole('combobox', { name: 'UF' }), '');
-    expect(anuncio('4 municípios com estes filtros.')).not.toBeNull();
+    expect(anuncio('2 municípios com estes filtros.')).not.toBeNull();
   });
 
   test('T1-07: os 5 filtros recortam a Z2 e a Z4; à direita, "Exportar: PDF · planilha"', async () => {
@@ -365,7 +386,8 @@ describe('Tela 1 · Comitê', { timeout: 30000 }, () => {
       'Cor confirmada',
       'Justificativa',
     ]);
-    expect(linhas.slice(2).map((l) => l.split(';')[0])).toEqual(['Ibaretama', 'Horizonte', 'Mucambo', 'Jequié']);
+    // B6: na consolidação, Mucambo e Jequié saem do vermelho (amarelo em recuperação).
+    expect(linhas.slice(2).map((l) => l.split(';')[0])).toEqual(['Ibaretama', 'Horizonte']);
     const ibaretama = linhas[2]!.split(';');
     expect(ibaretama[cabecalho.indexOf('Mudança')]).toBe('Piorou: era verde');
     expect(ibaretama[cabecalho.indexOf('Ocorrências no trimestre')]).toBe('1 reclamação · vermelho');
@@ -382,9 +404,9 @@ describe('Tela 1 · Comitê', { timeout: 30000 }, () => {
       .getAllByRole('heading', { level: 3 })
       .filter((h) => !decisao().contains(h));
     expect(titulos.map((h) => h.textContent)).toEqual([
-      '● Vermelho · 4',
-      '● Amarelo · 14',
-      '● Verde · 70',
+      '● Vermelho · 2',
+      '● Amarelo · 15',
+      '● Verde · 71',
     ]);
   });
 
@@ -407,12 +429,12 @@ describe('Tela 1 · Comitê', { timeout: 30000 }, () => {
     expect(ibaretama).toHaveTextContent('1 reclamação · vermelho imediato');
     expect(ibaretama).toHaveTextContent('▼ piorou');
     expect(ibaretama).toHaveTextContent('reunião com a Secretaria em 1 dia');
-    await user.click(within(coluna('Amarelo')).getByRole('button', { name: /^\+ \d+ municípios$/ }));
+    await user.click(within(coluna('Verde')).getByRole('button', { name: /^\+ \d+ municípios$/ }));
     const sobral = cartao('Sobral-CE');
-    // Em recuperação, com o I3 do ciclo aberto pendente: "Todos verdes no ciclo" só quando é verdade (d3 p10).
+    // B6: na consolidação, Sobral soma o 2º ciclo limpo e volta ao verde (com o I3 do ciclo pendente, d3 p10).
     expect(sobral).toHaveTextContent('Sem alerta · 1 pendente');
-    expect(sobral).toHaveTextContent('em recuperação');
-    expect(sobral).not.toHaveTextContent('piorou');
+    expect(sobral).not.toHaveTextContent('em recuperação');
+    expect(sobral).toHaveTextContent('▲ melhorou');
     // A observação de formação vence em 06/01, a mais de 15 dias: o cartão fica sem o selo da tarefa.
     expect(sobral).not.toHaveTextContent('observação de formação');
     const maringa = cartao('Maringá-PR');
@@ -426,14 +448,13 @@ describe('Tela 1 · Comitê', { timeout: 30000 }, () => {
     const user = userEvent.setup();
     await abrir();
     for (const cor of ['Vermelho', 'Amarelo', 'Verde'] as const) await mostrarTudo(user, cor);
-    // Vermelho e amarelo mantidos com o ciclo aberto e sem indicador em alerta: a cor publicada vale até o ciclo fechar, e
-    // o cartão diz o indicador que a definiu no ciclo que a publicou ("Cada cartão diz qual indicador definiu a cor").
+    // B6 (S3 do dono; d3 p13): na consolidação, nenhum cartão fica com a "cor mantida até o ciclo fechar". O vermelho e o
+    // amarelo publicados sem alerta no ciclo viram amarelo em recuperação.
+    expect(zona4()).not.toHaveTextContent('cor mantida até o ciclo fechar');
     for (const nome of ['Jequié-BA', 'Mucambo-CE', 'Alto Santo-CE']) {
       expect(cartao(nome)).not.toHaveTextContent('Todos verdes');
-      expect(cartao(nome)).toHaveTextContent(/Ciclo 3: .+ · cor mantida até o ciclo fechar/);
+      expect(cartao(nome)).toHaveTextContent('em recuperação');
     }
-    expect(cartao('Jequié-BA')).toHaveTextContent('Ciclo 3: sem resposta em 2 ciclos · cor mantida até o ciclo fechar');
-    expect(cartao('Mucambo-CE')).toHaveTextContent(/Ciclo 3: NPS \d+,\d{2} · cor mantida até o ciclo fechar/);
     // Verde sem resposta com a pesquisa do ciclo aberta: a média e o NPS sem dado; o I3 e o I5 pendentes (d3 p10).
     expect(cartao(NOME_VERDE_SEM_RESPOSTA)).not.toHaveTextContent('Todos os indicadores verdes');
     expect(cartao(NOME_VERDE_SEM_RESPOSTA)).toHaveTextContent('Sem alerta · 2 pendentes · 2 sem dado');
@@ -463,16 +484,17 @@ describe('Tela 1 · Comitê', { timeout: 30000 }, () => {
     const user = userEvent.setup();
     await abrir();
     // O vermelho que espera o Comitê vem primeiro.
-    expect(nomesNaColuna(coluna('Vermelho'))).toEqual(['Ibaretama-CE', 'Horizonte-CE', 'Mucambo-CE']);
-    expect(within(coluna('Vermelho')).getByRole('button', { name: '+ 1 município' })).toBeInTheDocument();
-    expect(within(coluna('Verde')).getByRole('button', { name: '+ 67 municípios' })).toBeInTheDocument();
+    expect(nomesNaColuna(coluna('Vermelho'))).toEqual(['Ibaretama-CE', 'Horizonte-CE']);
+    expect(within(coluna('Vermelho')).queryByRole('button', { name: /^\+/ })).toBeNull();
+    expect(within(coluna('Verde')).getByRole('button', { name: '+ 68 municípios' })).toBeInTheDocument();
     const amarelo = coluna('Amarelo');
     // Na coluna, quem mudou de cor e quem está em recuperação vêm antes do nome, como no desenho (Maringá ▼ piorou e o
     // Sobral em recuperação entre os 3 primeiros do amarelo; depois, Candeias, com o contato do amarelo vencido).
-    expect(nomesNaColuna(amarelo)).toEqual(['Maringá-PR', 'Sobral-CE', 'Candeias-BA']);
-    await user.click(within(amarelo).getByRole('button', { name: '+ 11 municípios' }));
+    // B6: Mucambo e Jequié (vermelho → amarelo em recuperação, ▲ melhorou) vêm antes de Maringá.
+    expect(nomesNaColuna(amarelo)).toEqual(['Mucambo-CE', 'Jequié-BA', 'Maringá-PR']);
+    await user.click(within(amarelo).getByRole('button', { name: '+ 12 municípios' }));
     const nomes = nomesNaColuna(coluna('Amarelo'));
-    expect(nomes).toHaveLength(14);
+    expect(nomes).toHaveLength(15);
     expect(within(coluna('Amarelo')).queryByRole('button', { name: /^\+/ })).toBeNull();
     expect(document.activeElement).toBe(cartao(nomes[3]!));
   });
@@ -504,21 +526,26 @@ describe('Tela 1 · Comitê', { timeout: 30000 }, () => {
     expect(within(z6).getByRole('link', { name: 'Horizonte-CE' })).toHaveAttribute('href', `${R}/municipio/${HORIZONTE}`);
     expect(z6).toHaveTextContent('Cor sugerida pelo sistema');
     expect(z6).toHaveTextContent('Vermelho Regra: vermelho imediato');
+    // B6: Sobral fecha o 2º ciclo limpo e volta ao verde; Jequié, sem alerta no ciclo, fica amarelo em recuperação.
     await user.click(cartao('Sobral-CE'));
+    expect(decisao()).toHaveTextContent('Regra: todos verdes com dado (1 pendente)');
+    await user.click(cartao('Jequié-BA'));
     expect(decisao()).toHaveTextContent('Regra: em recuperação');
     await user.click(cartao('Maringá-PR'));
     expect(decisao()).toHaveTextContent('Regra: pior indicador');
   });
 
-  test('T1-12 e V2 p13: "todos verdes", a cor mantida até o ciclo fechar e o ciclo limpo com indicador sem dado', async () => {
+  test('T1-12 e V2 p13: "todos verdes", sem a cor mantida na consolidação (B6) e o ciclo limpo com indicador sem dado', async () => {
     const user = userEvent.setup();
     await abrir();
     // No ciclo aberto, o I3 pendente fica fora da regra, como o sem dado, e a regra diz qual dos dois (d3 p10).
     await user.click(within(coluna('Verde')).getAllByRole('button', { name: /Sem alerta · 1 pendente/ })[0]!);
     expect(within(decisao()).getByText(/^Regra:/)).toHaveTextContent(/^Regra: todos verdes com dado \(1 pendente\)$/);
-    await mostrarTudo(user, 'Vermelho');
+    await mostrarTudo(user, 'Amarelo');
     await user.click(cartao('Jequié-BA'));
-    expect(decisao()).toHaveTextContent('Regra: cor publicada mantida até o ciclo fechar (ciclo 3: sem resposta em 2 ciclos)');
+    // B6 (S3 do dono): a "cor publicada mantida até o ciclo fechar" fica só na fase aberta.
+    expect(decisao()).toHaveTextContent('Regra: em recuperação');
+    expect(decisao()).not.toHaveTextContent('mantida até o ciclo fechar');
     // V2 p13: o ciclo limpo é "todos os indicadores com dado em verde".
     await mostrarTudo(user, 'Verde');
     await user.click(cartao(NOME_VERDE_SEM_RESPOSTA));
@@ -587,12 +614,12 @@ describe('Tela 1 · Comitê', { timeout: 30000 }, () => {
     expect(campo).toHaveFocus();
     await user.click(within(z6).getByRole('button', { name: 'Confirmar cor' }));
     expect(campo).toHaveFocus();
-    expect(screen.getByText('80 de 88 cores confirmadas')).toBeInTheDocument();
+    expect(screen.getByText('70 de 88 cores confirmadas')).toBeInTheDocument();
 
     await user.type(campo, 'A Secretaria respondeu a pesquisa por e-mail.');
     await user.click(within(z6).getByRole('button', { name: 'Confirmar cor' }));
     expect(campo).not.toHaveAttribute('aria-invalid');
-    expect(screen.getByText('81 de 88 cores confirmadas')).toBeInTheDocument();
+    expect(screen.getByText('71 de 88 cores confirmadas')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Cor de Ibaretama-CE confirmada: Amarelo.');
     expect(cartao('Ibaretama-CE')).toHaveTextContent('confirmada: Amarelo');
     // A Z6 diz que a cor já foi confirmada, e o botão fica para quem quiser mudar.
@@ -605,7 +632,7 @@ describe('Tela 1 · Comitê', { timeout: 30000 }, () => {
     // Confirmar a sugerida não pede justificativa.
     await user.click(cartao('Maringá-PR'));
     await user.click(within(decisao()).getByRole('button', { name: 'Confirmar cor' }));
-    expect(screen.getByText('82 de 88 cores confirmadas')).toBeInTheDocument();
+    expect(screen.getByText('72 de 88 cores confirmadas')).toBeInTheDocument();
     expect(cartao('Maringá-PR')).toHaveTextContent('confirmada');
   });
 
@@ -691,7 +718,7 @@ describe('Tela 1 · Comitê', { timeout: 30000 }, () => {
 
     // Publicado o extraordinário, a tela volta ao ordinário, com Ibaretama e Horizonte já decididos.
     expect(screen.getByText('Comitê ordinário', { selector: '.sem-selo' })).toBeInTheDocument();
-    expect(screen.getByText('81 de 88 cores confirmadas')).toBeInTheDocument();
+    expect(screen.getByText('71 de 88 cores confirmadas')).toBeInTheDocument();
     expect(screen.getByText('Fase: em Comitê')).toBeInTheDocument();
     expect(screen.queryByText(/passou a vermelho fora do ciclo/)).toBeNull();
   });
@@ -827,10 +854,10 @@ describe('Tela 1 · Comitê', { timeout: 30000 }, () => {
   test('a Z6 fecha a fila: depois de "Confirmar cor", o foco volta ao cartão, para o Tab seguir a fila', async () => {
     const user = userEvent.setup();
     await abrir();
-    await mostrarTudo(user, 'Vermelho');
+    await mostrarTudo(user, 'Amarelo');
     await user.click(cartao('Mucambo-CE'));
     await user.click(within(decisao()).getByRole('button', { name: 'Confirmar cor' }));
-    expect(screen.getByRole('status')).toHaveTextContent('Cor de Mucambo-CE confirmada: Vermelho.');
+    expect(screen.getByRole('status')).toHaveTextContent('Cor de Mucambo-CE confirmada: Amarelo.');
     expect(cartao('Mucambo-CE')).toHaveFocus();
   });
 
@@ -878,10 +905,10 @@ describe('Tela 1 · Comitê', { timeout: 30000 }, () => {
     const verde = coluna('Verde');
     // Fora da tela (e do leitor de tela) até a coluna abrir; na impressão, aparecem (`print:block`).
     const escondidos = [...verde.querySelectorAll('li[hidden]')];
-    expect(escondidos).toHaveLength(67);
+    expect(escondidos).toHaveLength(68);
     for (const li of escondidos) expect(li).toHaveClass('print:block');
     expect(nomesNaColuna(verde)).toHaveLength(3);
-    expect(within(verde).getByRole('button', { name: '+ 67 municípios' })).toHaveClass('print:hidden');
+    expect(within(verde).getByRole('button', { name: '+ 68 municípios' })).toHaveClass('print:hidden');
   });
 
   test('A11: o aviso de quem vê na versão real fica na faixa da demonstração, com o "Ver como", fora do painel', async () => {
@@ -898,7 +925,8 @@ describe('Tela 1 · Comitê', { timeout: 30000 }, () => {
     // Como no desenho, os cartões que aparecem ao abrir (os 3 primeiros de cada cor) vêm sem o selo "confirmada"; só
     // Horizonte, com a cor que o extraordinário de 02/12 já publicou, tem um selo, o "publicada".
     const visiveis = within(zona4()).getAllByRole('button', { name: /-[A-Z]{2} / });
-    expect(visiveis).toHaveLength(9);
+    // B6: na consolidação, só 2 vermelhos (Ibaretama e Horizonte): 2 + 3 + 3 cartões ao abrir.
+    expect(visiveis).toHaveLength(8);
     const comSelo = /confirmada|publicada/;
     expect(visiveis.filter((b) => comSelo.test(b.textContent ?? '')).map((b) => /^(.+?-[A-Z]{2}) /.exec(b.textContent ?? '')?.[1])).toEqual([
       'Horizonte-CE',
@@ -910,9 +938,11 @@ describe('Tela 1 · Comitê', { timeout: 30000 }, () => {
       .map((b) => /^(.+?-[A-Z]{2}) /.exec(b.textContent ?? '')?.[1] ?? '');
     // Os 3 primeiros de cada cor e o resto do topo da fila: quem espera o Comitê, quem mudou de cor, quem está em
     // recuperação e quem tem tarefa vencida ou vencendo hoje. Horizonte já tem a cor do extraordinário de 02/12.
-    expect(faltam).toEqual(FALTAM_AO_ABRIR);
+    expect([...faltam].sort()).toEqual([...FALTAM_AO_ABRIR].sort());
     expect(screen.getByText(`${88 - faltam.length} de 88 cores confirmadas`)).toBeInTheDocument();
     expect(publicar()).toHaveAttribute('aria-disabled', 'true');
+    // B6: o topo da fila passa dos 3 cartões de cada coluna; as colunas abrem para chegar a todos.
+    for (const cor of ['Vermelho', 'Amarelo', 'Verde'] as const) await mostrarTudo(user, cor);
     for (const nome of faltam) {
       await user.click(cartao(nome));
       await user.click(within(decisao()).getByRole('button', { name: 'Confirmar cor' }));

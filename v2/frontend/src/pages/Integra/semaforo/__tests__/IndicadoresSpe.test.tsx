@@ -20,7 +20,8 @@ import { renderTelaSemaforo } from './telaSemaforo';
 
 const R = '/integra/semaforo';
 const DADOS = gerarDadosSemaforo();
-const SITUACOES = DADOS.municipios.map((m) => avaliarMunicipio(DADOS, m.id));
+// B6: a demonstração abre em consolidação, e a sugerida do ciclo atual segue as 5 regras do V3.
+const SITUACOES = DADOS.municipios.map((m) => avaliarMunicipio(DADOS, m.id, undefined, { cicloAtualFechado: true }));
 const TOTAL = DADOS.municipios.length;
 /** O Período abre no último ciclo fechado (o publicado), como o "Ciclo 4 · 2026" do desenho; o ciclo aberto fica na lista. */
 const FECHADO = DADOS.ciclos.filter((c) => periodoDoCiclo(c).fim < DADOS.data_referencia).at(-1)!;

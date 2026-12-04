@@ -125,8 +125,10 @@ describe('Ficha do município — Z1, quem é o município (T2-02 a T2-04, N11)'
   });
 
   test('o selo "em recuperação" quando é o caso (V2 p17)', async () => {
-    await abrir(`${R}/municipio/${idDe(HISTORIAS_SEMAFORO.em_recuperacao)}`);
-    expect(screen.getByRole('heading', { level: 2, name: 'Sobral CE' }).parentElement).toHaveTextContent('● Amarelopublicado no Ciclo 3 · 2026em recuperação');
+    // B6: na consolidação, o amarelo publicado sem alerta no ciclo fica em recuperação (Alto Santo, 1 de 2), e Sobral
+    // soma o 2º ciclo limpo: volta ao verde, sem o selo.
+    await abrir(`${R}/municipio/${idDe(HISTORIAS_SEMAFORO.escuta_a_agendar)}`);
+    expect(screen.getByRole('heading', { level: 2, name: 'Alto Santo CE' }).parentElement).toHaveTextContent('● Amarelopublicado no Ciclo 3 · 2026em recuperação');
   });
 
   test('N11: "Exportar ficha (PDF)" abre a impressão do navegador', async () => {

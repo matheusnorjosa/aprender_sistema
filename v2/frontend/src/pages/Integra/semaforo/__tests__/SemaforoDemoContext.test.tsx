@@ -138,12 +138,13 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
     // Os 3 primeiros de cada cor na fila da Tela 1 (`pesoNaFila`, depois o nome) aparecem ao abrir: sem o selo
     // "confirmada", como no desenho.
     // Mucambo, com a devolutiva vencendo hoje, fica entre os 3 primeiros do vermelho.
-    // B1b: com a pesquisa respondida no início do ciclo, os 3 primeiros verdes são Acopiara, Aquiraz e Araranguá.
-    for (const nome of ['Mucambo', 'Candeias', 'Acopiara', 'Aquiraz', 'Araranguá']) {
+    // B6: na consolidação, Sobral (amarelo → verde) abre a coluna Verde, seguido de Acopiara e Aquiraz; os amarelos
+    // publicados sem alerta no ciclo ficam em recuperação e entram no topo da fila.
+    for (const nome of ['Mucambo', 'Candeias', 'Sobral', 'Acopiara', 'Aquiraz', 'Alto Santo', 'Aracati']) {
       expect(inicial[original.municipios.find((m) => m.nome === nome)!.id], nome).toBeUndefined();
     }
-    // 79 confirmações e a cor que o extraordinário de 02/12 publicou para Horizonte: "80 de 88" na Tela 1.
-    expect(Object.keys(inicial)).toHaveLength(79);
+    // 69 confirmações e a cor que o extraordinário de 02/12 publicou para Horizonte: "70 de 88" na Tela 1.
+    expect(Object.keys(inicial)).toHaveLength(69);
     const id = verdeTranquilo(result.current);
     expect(inicial[id]).toEqual({ cor: 'verde', justificativa: null, sugerida: 'verde' });
     act(() => {

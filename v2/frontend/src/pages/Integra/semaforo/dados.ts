@@ -547,14 +547,24 @@ export interface SituacaoMunicipio {
 /**
  * A situação do município: a cor sugerida de cada ciclo, o que foi publicado e a cor em vigor. `p` (a Tela 11) vale só
  * no ciclo aberto; os ciclos fechados ficam com o padrão, como foram publicados.
+ *
+ * B6 (S3 do dono, de 02/12; d3 p13): `cicloAtualFechado` diz que o ciclo atual já saiu da fase aberta (em consolidação,
+ * em Comitê ou publicado). Aí a sugerida dele segue as 5 regras do V3, como num ciclo fechado; a "cor mantida até o
+ * ciclo fechar" (`ciclo_em_andamento`) fica só na prévia, com o ciclo aberto.
  */
-export function avaliarMunicipio(dados: DadosSemaforo, municipio: number, p: Parametros = PARAMETROS_PADRAO): SituacaoMunicipio {
+export function avaliarMunicipio(
+  dados: DadosSemaforo,
+  municipio: number,
+  p: Parametros = PARAMETROS_PADRAO,
+  { cicloAtualFechado = false }: { cicloAtualFechado?: boolean } = {},
+): SituacaoMunicipio {
   const decisoes = dados.decisoes.filter((d) => d.municipio === municipio);
   const projetos = dados.municipios.find((m) => m.id === municipio)?.projetos ?? [];
   const historico: CicloPublicado[] = [];
   const ciclos = dados.ciclos.map((ciclo): CicloAvaliado => {
-    const cicloFechado = periodoDoCiclo(ciclo).fim < dados.data_referencia;
-    const doCiclo = cicloFechado ? PARAMETROS_PADRAO : p;
+    const cicloFechadoPelaData = periodoDoCiclo(ciclo).fim < dados.data_referencia;
+    const cicloFechado = cicloFechadoPelaData || (ciclo === dados.ciclo_atual && cicloAtualFechado);
+    const doCiclo = cicloFechadoPelaData ? PARAMETROS_PADRAO : p;
     const referencia = referenciaDoCiclo(ciclo, dados.data_referencia, doCiclo);
     const resultado = classificar(valoresDoCiclo(dados, municipio, ciclo, referencia, doCiclo), historico, { cicloFechado }, doCiclo);
     const decisao = decisoes.filter((d) => d.ciclo === ciclo).at(-1) ?? null;

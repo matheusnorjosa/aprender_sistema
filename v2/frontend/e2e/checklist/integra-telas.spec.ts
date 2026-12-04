@@ -252,6 +252,26 @@ async function ataComErro(page: Page): Promise<void> {
   await expect(main.getByRole('alert')).toContainText('Escreva a ata');
 }
 
+/** Pesquisa: o passo da nota de recomendação, com as 6 perguntas respondidas (a linha de 6 botões de 0 a 10). */
+async function abrirNotaDaPesquisa(page: Page): Promise<void> {
+  const main = page.locator('main#main');
+  await main.getByLabel('Sua função').selectOption({ index: 1 });
+  await main.getByRole('button', { name: 'Começar' }).click();
+  for (const tela of [[1], [2, 3], [4, 5], [6]]) {
+    for (const n of tela) await main.getByRole('group', { name: new RegExp(`^Pergunta ${n} de 6`) }).getByText('4', { exact: true }).click();
+    await main.getByRole('button', { name: 'Próxima' }).click();
+  }
+  await expect(main.getByRole('group', { name: /recomendaria/ })).toBeVisible();
+}
+
+/** Painel da gestora: o diálogo "Links da pesquisa" (N19, num portal do antd, fora da moldura) com o primeiro QR Code. */
+async function abrirLinksComQr(page: Page): Promise<void> {
+  await page.locator('main#main').getByRole('button', { name: 'Enviar pesquisa do ciclo' }).click();
+  const dialogo = page.getByRole('dialog', { name: /^Links da pesquisa/ });
+  await dialogo.getByRole('button', { name: /^QR Code de / }).first().click();
+  await expect(dialogo.getByRole('img', { name: /^QR Code do link de / })).toBeVisible();
+}
+
 const TELAS: readonly TelaIntegra[] = [
   { path: '/integra/ica', marco: 'Painel do ICA' },
   { path: `/integra/ica/coordenador/${COORDENADORA_MAIS_CARREGADA}`, marco: 'Ficha do coordenador' },
@@ -624,6 +644,90 @@ test.describe('Semáforo: o erro da pesquisa não fica embaixo do botão "Dar fe
           }),
         )
         .toBe('à vista');
+    });
+  }
+});
+
+test.describe('Semáforo: a pesquisa no celular estreito (Tela 10)', () => {
+  // WCAG 1.4.10: a 320 px, os 6 botões de 44 px da linha da nota (304 px) não cabiam nos 238 px do celular e se cruzavam
+  // sem rolar a página. A medida é das caixas.
+  for (const largura of [320, 360]) {
+    test(`a ${largura}px, os botões de 0 a 10 não se cruzam`, async ({ page, baseURL }) => {
+      const rede = vigiarRede(page, baseURL);
+      await entrar(page, 'superusuario', largura);
+      await page.goto('/integra/semaforo/pesquisa');
+      expect(await verificarTela(page, { marco: 'Pesquisa de satisfação no celular' }, rede)).toEqual([]);
+      await abrirNotaDaPesquisa(page);
+      const caixas = await page
+        .locator('main#main')
+        .getByRole('group', { name: /recomendaria/ })
+        // O quadrado desenhado (o span), e não o label: o label fica na coluna, e o quadrado de 44 px passava dela.
+        .locator('label > span')
+        .evaluateAll((els) =>
+          els.map((el) => {
+            const r = el.getBoundingClientRect();
+            return { nome: el.textContent ?? '', x: r.x, y: r.y, direita: r.right, baixo: r.bottom, largura: r.width };
+          }),
+        );
+      expect(caixas).toHaveLength(11);
+      const cruzam = caixas.flatMap((a, i) =>
+        caixas
+          .slice(i + 1)
+          .filter((b) => a.x < b.direita && b.x < a.direita && a.y < b.baixo && b.y < a.baixo)
+          .map((b) => `${a.nome} × ${b.nome}`),
+      );
+      expect(cruzam, 'botões da nota que se cruzam').toEqual([]);
+      // WCAG 2.5.8 (AA): alvo de pelo menos 24 px.
+      expect(Math.min(...caixas.map((c) => c.largura))).toBeGreaterThanOrEqual(24);
+      const medicao = await medirAssentada(page);
+      expect(temProblema(medicao), `[rolagem] pesquisa na nota @ ${largura}px — ${resumir(medicao)}`).toBe(false);
+    });
+  }
+
+  // T10-01 e N45: depois de "Começar", o foco vai para a pergunta, e a faixa verde e a barra de progresso ficam à vista,
+  // abaixo da faixa fixa "DADOS SIMULADOS" (a 360 px, o foco rolava a página e as escondia embaixo dela).
+  test('a 360px, depois de "Começar", a faixa do celular e a barra de progresso ficam abaixo da faixa fixa', async ({ page, baseURL }) => {
+    const rede = vigiarRede(page, baseURL);
+    await entrar(page, 'superusuario', 360);
+    // A altura do celular em que a revisão viu a faixa escondida (com 800 px, o campo já ficava à vista).
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.goto('/integra/semaforo/pesquisa');
+    expect(await verificarTela(page, { marco: 'Pesquisa de satisfação no celular' }, rede)).toEqual([]);
+    const main = page.locator('main#main');
+    await main.getByLabel('Sua função').selectOption({ index: 1 });
+    await main.getByRole('button', { name: 'Começar' }).click();
+    await expect(main.getByRole('group', { name: /^Pergunta 1 de 6/ })).toBeFocused();
+    const faixa = await main.getByRole('note').filter({ hasText: 'DADOS SIMULADOS' }).boundingBox();
+    const doCelular = await main.getByText('Pesquisa da parceria', { exact: true }).boundingBox();
+    expect(faixa).not.toBeNull();
+    expect(doCelular).not.toBeNull();
+    expect(doCelular!.y).toBeGreaterThanOrEqual(faixa!.y + faixa!.height);
+  });
+});
+
+test.describe('Semáforo: o diálogo "Links da pesquisa" com o QR Code (N19)', () => {
+  for (const largura of [320, 360, 1280]) {
+    test(`a ${largura}px: sem rolagem, sem violação crítica e com o foco visível no link`, async ({ page, baseURL }) => {
+      const rede = vigiarRede(page, baseURL);
+      await entrar(page, 'superusuario', largura);
+      await page.goto('/integra/semaforo/gestora');
+      expect(await verificarTela(page, { marco: 'Painel da gestora de referência' }, rede)).toEqual([]);
+      await abrirLinksComQr(page);
+      const medicao = await medirAssentada(page);
+      expect(temProblema(medicao), `[rolagem] diálogo dos links @ ${largura}px — ${resumir(medicao)}`).toBe(false);
+      const dialogo = page.getByRole('dialog', { name: /^Links da pesquisa/ });
+      const larguraDoDialogo = await dialogo.evaluate((el) => el.scrollWidth - el.clientWidth);
+      expect(larguraDoDialogo, 'rolagem horizontal dentro do diálogo').toBeLessThanOrEqual(0);
+      const axe = await new AxeBuilder({ page }).include('.ant-modal').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+      const criticas = axe.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious');
+      expect(criticas.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
+      // WCAG 2.4.7: o diálogo fica fora de `.integra`; o contorno de 2 px vem das classes do próprio link.
+      // O foco está no "QR Code" do primeiro link; o teclado volta até o "abrir o link" da mesma linha.
+      const link = dialogo.getByRole('link', { name: /^abrir o link de / }).first();
+      for (let i = 0; i < 4 && !(await link.evaluate((el) => el === document.activeElement)); i += 1) await page.keyboard.press('Shift+Tab');
+      await expect(link).toBeFocused();
+      expect(await link.evaluate((el) => getComputedStyle(el).outlineWidth)).toBe('2px');
+      expect(await link.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe('none');
     });
   }
 });

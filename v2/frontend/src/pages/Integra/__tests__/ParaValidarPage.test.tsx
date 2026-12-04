@@ -451,13 +451,13 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     const publica = await item(/quando o Comitê publica/i);
     expect(publica).toHaveTextContent(/permite convocar o Comitê em caráter extraordinário/);
     expect(publica).not.toHaveTextContent(/chama uma reunião extraordinária/);
-    expect(publica).toHaveTextContent(/data marcada pela SPE/);
+    expect(publica).toHaveTextContent(/Conferi: abrir o Comitê/);
     const imediato = await item(/vermelho imediato: a cor em vigor muda na hora/i);
     expect(imediato).toHaveTextContent(/O sistema muda a cor na hora/);
     expect(imediato).toHaveTextContent(/o Comitê confirma e publica/);
     expect(within(imediato).getByText(/Como o protótipo resolveu/)).toBeInTheDocument();
     expect(imediato).toHaveTextContent(/A cor em vigor muda na hora/);
-    expect(imediato).toHaveTextContent(/canceladas pelo Comitê/);
+    expect(imediato).toHaveTextContent(/continuam até a conclusão ou o cancelamento da SPE/);
     expect(imediato).not.toHaveTextContent(/só muda quando o Comitê publica/);
   });
 
@@ -598,7 +598,7 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(aviso).toHaveTextContent(/O alerta de prazo das tarefas saiu com a tela da Líder e volta com os avisos simulados \(PR F2\) e a tela Tarefas \(PR H\)/);
     // A observação de formação do amarelo foi reescrita com a tela Tarefas (PR H): o alerta dela segue em aberto lá.
     expect(await leitura(/^Quando o município sai do vermelho, as tarefas abertas do vermelho continuam\?$/)).toHaveTextContent(
-      /\(regra do protótipo; a tela que mostra o alerta volta no PR F2\)/,
+      /continuam até a conclusão ou o cancelamento justificado pela SPE \(Desenho V3, p\. 14, regra 3\), e o alerta de prazo delas segue/,
     );
     expect(aviso).toHaveTextContent(/planilha da Tela 4 \(Indicadores para a SPE\), a linha do município lista todos os coordenadores/);
     expect(await item(/^Aviso quando o município piora para amarelo$/)).toHaveTextContent(/os coordenadores dos projetos/);
@@ -657,7 +657,7 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     renderizar();
     // Um cartão por decisão: cada um guarda o seu "decidido".
     const perguntas: readonly [RegExp, RegExp][] = [
-      [/^Tela 11: dias corridos ou úteis nos prazos do vermelho e da pesquisa$/, /dias corridos, como no desenho, ou dias úteis com feriado.*a tela pode mostrar "2 dias" e "dias úteis"/],
+      [/^Tela 11: dias corridos ou úteis nos prazos do vermelho e da pesquisa$/, /Falta só a resposta à pesquisa \(10\): dias corridos, como no desenho, ou dias úteis, como hoje\?/],
       // D13: a contagem do vermelho sai da coluna Contagem para os 4 campos caberem numa linha.
       [/^Tela 11: a contagem do vermelho depois dos 4 campos \(D13\)$/, /A contagem do vermelho logo depois dos 4 campos, para eles caberem numa linha \(D13\), pode ficar\?/],
       // Feriados e mensagens estão no plano como parâmetros; a demonstração os deixa só de consulta.
@@ -723,24 +723,21 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     renderizar();
     const sair = await leitura(/^Quando o município sai do vermelho, as tarefas abertas do vermelho continuam\?$/);
     expect(sair).toHaveTextContent(/Sobral-CE/);
-    expect(sair).toHaveTextContent(/15\/02\/2027/);
+    expect(sair).toHaveTextContent(/série do acompanhamento quinzenal/);
     expect(sair).toHaveTextContent(/decisão 57/);
   });
 
-  test('decisão 33 (rodada 3): feriado em dia de semana conta como dia útil por decisão do dono, não por falta de calendário', async () => {
+  test('decisão 33 revista em 02/12 (plano, pergunta 3): 48 h corridas, dias corridos e dias úteis com os feriados', async () => {
     renderizar();
     const prazos = await item(/^Prazos das tarefas: horas, dias corridos e dias úteis$/);
-    expect(prazos).not.toHaveTextContent(/Feriados não entram na conta/);
-    expect(prazos).not.toHaveTextContent(/não tem calendário de feriados/);
-    expect(prazos).toHaveTextContent(/Feriado em dia de semana conta como dia útil/);
-    // A pergunta 29 (a) tinha a opção de descontar os feriados; o dono escolheu dias úteis de segunda a sexta.
+    expect(prazos).toHaveTextContent(/48 h corridas/);
+    expect(prazos).toHaveTextContent(/feriados nacionais e do Ceará/);
+    expect(prazos).toHaveTextContent(/Caem as decisões 33, 34 e 37/);
+    // A pergunta 29 (a) tinha a opção de descontar os feriados; o plano de 02/12 a adotou.
     const feriados = await item(/^Feriados contam como dia útil nos prazos\?$/);
     expect(within(feriados).getByText('Decidido (decisão 33)')).toBeInTheDocument();
-    expect(feriados).not.toHaveTextContent(/sem falar de feriados/);
     expect(feriados).toHaveTextContent(/descontando também os feriados/);
-    expect(feriados).toHaveTextContent(/Horizonte-CE/);
-    expect(feriados).toHaveTextContent(/11\/01\/2027/);
-    expect(feriados).toHaveTextContent(/25\/12 e 01\/01/);
+    expect(feriados).toHaveTextContent(/23\/11/);
   });
 
   test('decisão 51, revista pela S10: a segunda resposta do município entra, mesmo de outra pessoa', async () => {
@@ -802,10 +799,8 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
   test('decisão 42 (rodada 3): só o vermelho desfeito pelo Comitê cancela as tarefas; as do amarelo seguem abertas', async () => {
     renderizar();
     const confirmar = await item(/^Confirmar o vermelho na hora não reabre as tarefas$/);
-    expect(confirmar).toHaveTextContent(/mesmo quando o Comitê muda o amarelo no mesmo ciclo/);
-    expect(confirmar).toHaveTextContent(/só as do vermelho que o Comitê desfaz ficam canceladas/);
-    // O plano de 02/12 tira o cancelamento automático (PR F).
-    expect(confirmar).toHaveTextContent(/até a SPE cancelar com justificativa \(PR F\)/);
+    expect(confirmar).toHaveTextContent(/as abertas de qualquer cor continuam/);
+    expect(confirmar).toHaveTextContent(/a decisão 42 .* e a 43 .* caíram em 02\/12/);
   });
 
   test('decisão 49 (rodada 3): a convergência diz que as ocorrências contam o ano e a pesquisa, só o ciclo', async () => {
@@ -822,7 +817,7 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(fim).toHaveTextContent(/segunda-feira/);
   });
 
-  test('decisão 35 (rodada 4): o exemplo do prazo em meses bate com a conta (31/12/2026 + 2 meses dá domingo, vence na segunda 01/03/2027)', async () => {
+  test('decisão 35 (rodada 4): o exemplo do prazo em meses bate com a conta (31/08/2026 + 6 meses dá domingo, vence na segunda 01/03/2027)', async () => {
     renderizar();
     const bimestre = await item(/^"No bimestre" e "no semestre": a partir de quando\?$/);
     expect(bimestre).toHaveTextContent(/28\/02\/2027, um domingo.*01\/03\/2027/);
@@ -933,8 +928,8 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     renderizar();
     const desfazer = await leitura(/^O Comitê desfaz o vermelho na hora: a tarefa que ele substituiu volta\?$/);
     expect(desfazer).toHaveTextContent(/Sobral-CE/);
-    expect(desfazer).toHaveTextContent(/15\/02\/2027/);
-    expect(desfazer).toHaveTextContent(/volta a ficar aberta/);
+    expect(desfazer).toHaveTextContent(/continua aberta, e não nasce outra/);
+    expect(desfazer).toHaveTextContent(/série encerrada/);
   });
 
   test('decisão 36 (rodada 3): a reunião de escuta tem situação (a agendar e em dia); só a pesquisa e o acompanhamento são texto', async () => {
@@ -1154,22 +1149,21 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
       [/ocorrências no trimestre/i, /Substituída em 02\/12 pelo Desenho V3 \(p\. 11\)/],
       // Decisões 33 e 34: dias úteis; publicada na sexta 04/12, o contato vence na terça 08/12.
       [/prazos das tarefas/i, /dias úteis/],
-      [/prazos das tarefas/i, /04\/12\/2026.*08\/12\/2026.*11\/12\/2026/],
-      [/no bimestre.*no semestre/i, /2 e 6 meses depois da publicação/],
+      [/prazos das tarefas/i, /30\/11\/2026.*02\/12 às 9h.*05\/12, um sábado: vence na segunda, 07\/12/],
+      [/no bimestre.*no semestre/i, /no ciclo \(75 dias.*6 meses depois da publicação/],
       [/três amarelos/i, /vermelho na hora/],
       [/três amarelos/i, /extraordinário/],
       [/volta ao verde/i, /2 ciclos seguidos sem alerta/],
       [/volta ao verde/i, /ciclo em andamento .*não soma/],
       // Seção 4: no meio do ciclo a cor só muda para piorar; um amarelo não tira o município do vermelho.
       [/volta ao verde/i, /só muda na hora para piorar.*Sair do vermelho espera o ciclo fechar/],
-      // Decisões 36 e 37: as duas gestoras juntas; o contato com o articulador municipal caiu no plano de 02/12 (pergunta
-      // 3) e fica na tela até o motor novo, que troca para o contato com a Secretaria em 48 h.
-      [/quem faz cada tarefa/i, /Contato com o articulador municipal/],
-      [/quem faz cada tarefa/i, /decisão 37\) caiu no plano de 02\/12.*"Contato com a Secretaria \(48 h\)"/],
+      // Decisão 36: as duas gestoras juntas; desde 02/12, o contato é com a Secretaria, em 48 h (d3 p14).
+      [/quem faz cada tarefa/i, /contato com a Secretaria \(48 h\)/],
       // Escolhas que os relatórios de implementação mandaram confirmar no dia 7.
       [/quando o Comitê publica/i, /sexta-feira.*02\/12\/2026/],
       // Decisão 43: a mesma cor publicada de novo reabre as tarefas; as abertas de antes ficam substituídas.
-      [/mesma cor confirmada de novo/i, /reabre todas as tarefas da cor/],
+      // Revista em 02/12: sem tarefa repetida aberta (d3 p14, regra 5).
+      [/mesma cor confirmada de novo/i, /sem tarefa repetida/],
       [/em recuperação. recebe as tarefas do amarelo/i, /10 dias úteis/],
       // Decisão 46, revista em 02/12: o relatório é do coordenador no município, e o cronograma soma todos.
       [/um relatório mensal por município ou por coordenador/i, /soma os relatórios de todos os coordenadores/],

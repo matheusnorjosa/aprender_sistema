@@ -274,7 +274,7 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'Sete telas estão nos menus ou nos links e não têm desenho: Tarefas, Municípios, Minhas ocorrências, Relatórios do ciclo, Resultados dos meus municípios, Plano de ação e Ler devolutiva.',
         prototipo:
-          'Cada uma fica marcada como "sem desenho no PDF" e vai ser montada só com as peças do desenho (as mesmas tabelas, pílulas e filtros). Tarefas já chegou, com a marca "Sem desenho no PDF" no topo: é a tabela da Tela 3 com os municípios do perfil (a gestora de referência vê só a carteira dela, e os filtros só oferecem o que há nela; a SPE e a gestora pedagógica, todos), os filtros no topo e a ação de cada perfil (as gestoras registram; a SPE cancela com justificativa). Na versão real, a gestora pedagógica registra só nos municípios dos projetos e coordenadores sob a gestão dela e consulta os outros (V2 p. 4); a demonstração não faz esse recorte. A observação de formação se registra inteira na Tela 6; na tela Tarefas, ela também se conclui no diálogo, com a evidência "observação registrada" (V2 p14). Relatórios do ciclo já chegou: é a zona 4 da Tela 6 com todos os ciclos do ano (pedagogica/relatorios). Municípios já chegou: é o modo Lista da Tela 5, com a mesma tabela. Minhas ocorrências já está montada (PR I). O Plano de ação já mostra o prazo e a situação do plano; o cadastro das ações entra no Marco 2, e o "Registrar" do plano de ação leva a ele: a tarefa se conclui ali quando o cadastro chegar. As outras, por enquanto, têm o endereço e dizem em que marco entram. Em "Resultados dos meus municípios", vale o mesmo limite da Tela 7: com menos de 3 respostas, nada aparece, para ninguém adivinhar quem respondeu.',
+          'Cada uma fica marcada como "sem desenho no PDF" e vai ser montada só com as peças do desenho (as mesmas tabelas, pílulas e filtros). Tarefas já chegou, com a marca "Sem desenho no PDF" no topo: é a tabela da Tela 3 com os municípios do perfil (a gestora de referência vê só a carteira dela, e os filtros só oferecem o que há nela; a SPE e a gestora pedagógica, todos), os filtros no topo e a ação de cada perfil (as gestoras registram; a SPE cancela com justificativa). Na versão real, a gestora pedagógica registra só nos municípios dos projetos e coordenadores sob a gestão dela e consulta os outros (V2 p. 4); a demonstração não faz esse recorte. A observação de formação se registra inteira na Tela 6; na tela Tarefas, ela também se conclui no diálogo, com a evidência "observação registrada" (V2 p14). Relatórios do ciclo já chegou: é a zona 4 da Tela 6 com todos os ciclos do ano (pedagogica/relatorios). Municípios já chegou: é o modo Lista da Tela 5, com a mesma tabela. Minhas ocorrências já está montada (PR I). O Plano de ação é um cadastro próprio (Desenho V3, p. 5 e 15): a data de pactuação e as ações, cada uma com o responsável e o prazo; as gestoras de referência e pedagógica cadastram, e o cadastro conclui a tarefa "Plano de ação pactuado" ("Plano cadastrado", p. 14). Tarefas ganhou a coluna "Evidência que conclui" (p. 14), a partir de 1200 px; abaixo disso, ela vai no cartão e no diálogo de "Registrar". As outras, por enquanto, têm o endereço e dizem em que marco entram. Em "Resultados dos meus municípios", vale o mesmo limite da Tela 7: com menos de 3 respostas, nada aparece, para ninguém adivinhar quem respondeu.',
         paraDecidir: 'Validar cada uma quando chegar, sem um desenho para comparar.',
       },
       {
@@ -285,7 +285,7 @@ const TEMAS: Tema[] = [
         prototipo:
           'A tela mostra o que a conta usa hoje: 4 ciclos de 75 dias por ano, numa tabela de calendário (o exemplo de 2026 é o da D30: 09/03, 23/05, 06/08 e 20/10; a data fora de ciclo, de janeiro ao começo de março, entra no Ciclo 1), as ocorrências dos 3 meses até o fim do ciclo ("Ocorrências no trimestre"), e os prazos do vermelho e o da pesquisa em dias úteis, cada um dos 4 prazos do vermelho num campo com a sua unidade (D13). Os dias úteis vêm das decisões 33 (prazos em dias úteis) e 76 (resposta à pesquisa em 10 dias úteis); o desenho e a E-3 da especificação dizem "dias após o envio", "7 → 10 dias" e, no vermelho, "dias corridos". Ciclos por ano, duração do ciclo e janela ficam sem edição (o calendário é uma tabela; a janela é a do I4). O desenho (p. 15 e 16) gera e envia os links da pesquisa na abertura do ciclo; o protótipo envia no dia 43, para a demonstração de 07/12 ter a pesquisa aberta. O prazo do relatório do ciclo já desconta os feriados (D31); o da pesquisa ainda não. O mesmo número vale para encaminhar a ocorrência e para a meta do tempo médio até a resposta, que a decisão de 02/12 separa; o PR do estado "encaminhada" os separa.',
         paraDecidir:
-          'Reunião (5), plano (15) e devolutiva (30) do vermelho, e a resposta à pesquisa (10): dias corridos, como no desenho, ou dias úteis com feriado, como nas regras das tarefas do plano? O contato passa a 48 h corridas no PR F. Até lá, a tela pode mostrar "2 dias" e "dias úteis", que é o que a conta faz? O link da pesquisa sai na abertura do ciclo, como no desenho, ou em outro dia? E o prazo da pesquisa passa a descontar os feriados, como o do relatório do ciclo (d3 p21, "Dias úteis com feriados")?',
+          'Desde o motor de tarefas (motor2), o vermelho conta como no desenho: o contato em 48 h corridas, e a reunião (5), o plano (15) e a devolutiva (30) em dias corridos. Falta só a resposta à pesquisa (10): dias corridos, como no desenho, ou dias úteis, como hoje? O link da pesquisa sai na abertura do ciclo, como no desenho, ou em outro dia? E o prazo da pesquisa passa a descontar os feriados, como o do relatório do ciclo (d3 p21, "Dias úteis com feriados")?',
       },
       {
         titulo: 'Tela 11: a contagem do vermelho depois dos 4 campos (D13)',
@@ -293,7 +293,7 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'O desenho põe os prazos do vermelho num campo só ("48 h · 5 · 15 · 30"), na coluna Valor, e a contagem na coluna Contagem. A D13 separa o campo em 4, cada um com a sua unidade, na mesma linha.',
         prototipo:
-          'Os 4 campos do vermelho ficam numa linha a partir de 768 px: só cabem porque, nessa linha, a célula do Valor e a da Contagem viram uma só, e a contagem ("Contagem: dias úteis", com o selo "sugestão") vem logo depois dos campos, e não na coluna Contagem do desenho; no celular, ficam em duas linhas de dois. Com erro, as mensagens dos 4 vão numa linha própria, embaixo deles.',
+          'Os 4 campos do vermelho ficam numa linha a partir de 768 px: só cabem porque, nessa linha, a célula do Valor e a da Contagem viram uma só, e a contagem ("Contagem: horas corridas · dias corridos", com o selo "sugestão"; o desenho diz só "dias corridos") vem logo depois dos campos, e não na coluna Contagem do desenho; no celular, ficam em duas linhas de dois. Com erro, as mensagens dos 4 vão numa linha própria, embaixo deles.',
         paraDecidir: 'A contagem do vermelho logo depois dos 4 campos, para eles caberem numa linha (D13), pode ficar?',
       },
       {
@@ -386,8 +386,8 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'Os avisos vão "no sino do sistema e por e-mail, sempre com link direto para o município ou a tarefa".',
         prototipo:
-          'O sino fica na barra verde, antes do selo do perfil, com o número escrito. Por enquanto, mostra só o vermelho na hora que aguarda o Comitê, com o link para a Ficha do município, e só para quem abre a Ficha; os outros avisos chegam depois. Nada é enviado.',
-        paraDecidir: 'Decidido no plano de 02/12: o sino entra.',
+          'O sino fica na barra verde, antes do selo do perfil, com o número escrito ("Alertas, N novos"). Desde o motor2, mostra os avisos das duas últimas semanas que seriam enviados ao perfil do "Ver como" (a gestora de referência, só os da carteira dela; o coordenador, só os dele e dos municípios dele, o mesmo coordenador da Tela 7): as 10 situações do Desenho V3 (p. 20) e a "metade do ciclo" ao coordenador (D29), cada um com "Seria enviado para …, no sino e por e-mail" e o link para a Ficha do município. O coordenador não abre a Ficha (D5): os avisos dele levariam à tela em que ele já está, e ficam como texto, sem link. A ação do plano vem pelo nome ("Feedback da 4ª formação", i4 p09). A lista mostra os 10 mais novos. Leituras a validar: o "um dia antes" do prazo conta o dia útil anterior, e o prazo de 48 h que vence no sábado ou no domingo é avisado na sexta; o aviso da ação do plano sai na véspera, no vencimento (F-7) e, atrasada, no 1º dia útil depois do prazo (d3 p20; na segunda, a que venceu na sexta), com a gestora pedagógica; a prévia do Indicador 3 abaixo de 90% sai uma vez por coordenador, com os municípios; o lembrete da ocorrência "não tratada em 48 h" conta até a resposta, até o PR I trazer o status "encaminhada" (pergunta 12: tratada é a encaminhada). Nada é enviado.',
+        paraDecidir: 'O sino entrou (plano de 02/12, D18). Conferir na prévia as leituras dos avisos acima.',
       },
       {
         titulo: 'Coordenador e Relacionamento com login no desenho',
@@ -542,12 +542,21 @@ const TEMAS: Tema[] = [
         paraDecidir: 'Manter a caixa sempre à direita com o título em 2 linhas, ou o título numa linha com a caixa embaixo dele a 1280 e a 1440 px?',
       },
       {
+        titulo: 'Ficha do município: a zona 5 com a reunião de escuta trimestral',
+        origem: 'Desenho V3: a Ficha (i4 p03, T2-10) e as tarefas por cor (d3 p14) diferem',
+        oQueDiz:
+          'A zona 5 da Ficha, "Resposta ao vermelho", tem 6 linhas (contato 48 h, reunião 5 dias, plano 15 dias, devolutiva 30 dias, acompanhamento quinzenal e visita técnica) e o "Abrir plano de ação". O d3 p14, mais novo, põe também a reunião de escuta trimestral no vermelho.',
+        prototipo:
+          'A zona 5 segue o d3 p14 e ganha a 7ª linha, "Reunião de escuta trimestral · a cada 3 meses", que o desenho da Ficha não mostra (Horizonte-CE, nos dados simulados).',
+        paraDecidir: 'A Ficha mostra a reunião de escuta trimestral na zona 5, como está, ou só na tela Tarefas, como no desenho da Ficha?',
+      },
+      {
         titulo: 'Tela 6: observações e relatórios do ciclo da gestora pedagógica',
         origem: 'Desenho V3 (p. 7) e especificação de fidelidade de 02/12 (T6-01 a T6-07 e D11)',
         oQueDiz:
           'A gestora pedagógica observa uma formação por coordenador por semestre, com prioridade para amarelo e vermelho, e registra a observação com roteiro, pontos fortes, aspectos a melhorar e devolutiva, que vai para o PDI na Plataforma DFF. Ela acompanha os relatórios do ciclo dos coordenadores (quem enviou, quem está atrasado e a prévia do Indicador 3) e é a única que reabre um relatório enviado (i4 p07).',
         prototipo:
-          'Os coordenadores dela são os de uma gerência (na demonstração, a primeira com município em vermelho). Quem tem município em amarelo ou vermelho precisa de uma observação no ciclo atual e vem primeiro; os outros entram pela amostra do semestre. É uma observação por coordenador, como no plano aprovado e no desenho; a V2 p14 fala em observação por município no alerta, e isso fica como pergunta. Por isso a Z1 conta os municípios em amarelo das linhas que faltam observar (7 na demonstração; o número cai a cada observação concluída) e a Z2 mostra uma linha por coordenador, com o pior município; os outros ficam na lista "Município" do registro. Na amostra do semestre, a observação vale em qualquer formação do coordenador: a linha mostra o primeiro município dele (por nome), e a gestora escolhe no registro em qual observou. Os itens do roteiro não estão no PDF: são sugestão, e a tela diz isso. O "N de M" segue a mesma regra da lista: quem tem observação de agosto, mas está em alerta, só conta depois da observação do ciclo; quem não tem município fica fora da conta. O prazo da linha em alerta é o fim do ciclo, como na V2 p14 ("no ciclo"); com o calendário de 75 dias, o Ciclo 4 · 2026 termina em 02/01/2027, e a tela mostra "até 02/01" (o desenho mostra "até 31/12"); a tarefa "observação de formação" do amarelo vence 2 meses depois da publicação (06/01), e a Tela 3 e a Ficha mostram essa data. Concluir a observação conclui essa tarefa do município (V2 p14), no dia da observação. Concluir a observação do coordenador fecha só a tarefa do município observado; em Sobral a tarefa do amarelo segue aberta na Tela 3 até alguém observar ali. As tarefas "observação de formação" que os dados simulados já trazem concluídas não contam como observação na Tela 6: São Lourenço-MG, só da Jucélia Montenegro, tem a dela concluída em 07/07/2026, e a Tela 6 ainda põe a Jucélia na amostra do semestre. O que ela escreve no registro fica guardado como rascunho ao trocar de linha ou ir à Ficha (V2 10.7). A Z5 mostra as tarefas abertas do vermelho nos municípios dela, também a visita técnica de Sobral, que saiu do vermelho mas segue aberta até a conclusão (V2 p14, regra 3). Relatórios do ciclo (i4 p07, adendo de 03/12): um por coordenador e ciclo, gerado pelo sistema a partir dos registros do dia (o relatório do ciclo de cada município dele, montado no último dia do ciclo). A Z4 é o último ciclo fechado, como no desenho: o Ciclo 3 · 2026 (06/08 a 19/10), com o prazo de 26/10 já vencido; na demonstração, quatro "enviado", cada um com o "Reabrir", e um "não enviado" (o coordenador cujo relatório do Ciclo 3 ficou em rascunho). O relatório fica "enviado" quando o coordenador enviou o de todos os municípios dele e "não enviado" passado o prazo (o 5º dia útil após o fim, ou o que a Tela 11 mandar para o ciclo aberto em diante; o texto da Z4 escreve o número que vale para o ciclo); o de um ciclo anterior que não chegou entra na Z4 com o ciclo embaixo do nome. Durante o ciclo, cada coordenador tem a "prévia NN%" do Indicador 3 (formações e visitas realizadas até hoje ÷ previstas no ciclo, pelos registros do coordenador), com a cor pela faixa 90/70 (D23): ela aparece no cartão 2 da Z1, que conta os coordenadores com a prévia abaixo de 90%, e no cartão do ciclo em andamento em "Ver todos os ciclos". Na demonstração, os registros dos 5 coordenadores dela já cobrem tudo o que estava previsto no Ciclo 4 · 2026 (prévia de 100%), e o cartão fica em 0; o desenho mostra 2. No Ciclo 1 de cada ano, o Ciclo 4 do ano anterior continua na lista até o relatório dele ser fechado. Coordenador sem município não aparece: não tem formação nem relatório. A reabertura pede o motivo, fica registrada na linha e só vale no último ciclo fechado; o reenvio do relatório reaberto é da Tela 7.3 (frente L), e até lá ele fica "reaberto". A reabertura entra também na auditoria da Tela 11. O desenho põe uma "prévia 67%" em amarelo no meio do Ciclo 3 já fechado; pela regra (E-7), a prévia só existe durante o ciclo, e 67% seria vermelho na faixa 90/70: no ciclo fechado, o protótipo mostra só enviado e não enviado. Ainda falta a observação no painel do coordenador (Tela 7), que chega com essa tela.',
+          'Os coordenadores dela são os de uma gerência (na demonstração, a primeira com município em vermelho). Quem tem município em amarelo ou vermelho precisa de uma observação no ciclo atual e vem primeiro; os outros entram pela amostra do semestre. É uma observação por coordenador, como no plano aprovado e no desenho; a V2 p14 fala em observação por município no alerta, e isso fica como pergunta. Por isso a Z1 conta os municípios em amarelo das linhas que faltam observar (7 na demonstração; o número cai a cada observação concluída) e a Z2 mostra uma linha por coordenador, com o pior município; os outros ficam na lista "Município" do registro. Na amostra do semestre, a observação vale em qualquer formação do coordenador: a linha mostra o primeiro município dele (por nome), e a gestora escolhe no registro em qual observou. Os itens do roteiro não estão no PDF: são sugestão, e a tela diz isso. O "N de M" segue a mesma regra da lista: quem tem observação de agosto, mas está em alerta, só conta depois da observação do ciclo; quem não tem município fica fora da conta. O prazo da linha em alerta é o fim do ciclo, como na V2 p14 ("no ciclo"); com o calendário de 75 dias, o Ciclo 4 · 2026 termina em 02/01/2027, e a tela mostra "até 02/01" (o desenho mostra "até 31/12"); a tarefa "observação de formação" do amarelo vence no ciclo, 75 dias depois da publicação (20/01, d3 p14), e a Tela 3 e a Ficha mostram essa data. Concluir a observação conclui essa tarefa do município (V2 p14), no dia da observação. Concluir a observação do coordenador fecha só a tarefa do município observado; em Sobral a tarefa do amarelo segue aberta na Tela 3 até alguém observar ali. As tarefas "observação de formação" que os dados simulados já trazem concluídas não contam como observação na Tela 6: São Lourenço-MG, só da Jucélia Montenegro, tem a dela concluída em 07/07/2026, e a Tela 6 ainda põe a Jucélia na amostra do semestre. O que ela escreve no registro fica guardado como rascunho ao trocar de linha ou ir à Ficha (V2 10.7). A Z5 mostra as tarefas abertas do vermelho nos municípios dela, também a visita técnica de Sobral, que saiu do vermelho mas segue aberta até a conclusão (V2 p14, regra 3). Relatórios do ciclo (i4 p07, adendo de 03/12): um por coordenador e ciclo, gerado pelo sistema a partir dos registros do dia (o relatório do ciclo de cada município dele, montado no último dia do ciclo). A Z4 é o último ciclo fechado, como no desenho: o Ciclo 3 · 2026 (06/08 a 19/10), com o prazo de 26/10 já vencido; na demonstração, quatro "enviado", cada um com o "Reabrir", e um "não enviado" (o coordenador cujo relatório do Ciclo 3 ficou em rascunho). O relatório fica "enviado" quando o coordenador enviou o de todos os municípios dele e "não enviado" passado o prazo (o 5º dia útil após o fim, ou o que a Tela 11 mandar para o ciclo aberto em diante; o texto da Z4 escreve o número que vale para o ciclo); o de um ciclo anterior que não chegou entra na Z4 com o ciclo embaixo do nome. Durante o ciclo, cada coordenador tem a "prévia NN%" do Indicador 3 (formações e visitas realizadas até hoje ÷ previstas no ciclo, pelos registros do coordenador), com a cor pela faixa 90/70 (D23): ela aparece no cartão 2 da Z1, que conta os coordenadores com a prévia abaixo de 90%, e no cartão do ciclo em andamento em "Ver todos os ciclos". Na demonstração, os registros dos 5 coordenadores dela já cobrem tudo o que estava previsto no Ciclo 4 · 2026 (prévia de 100%), e o cartão fica em 0; o desenho mostra 2. No Ciclo 1 de cada ano, o Ciclo 4 do ano anterior continua na lista até o relatório dele ser fechado. Coordenador sem município não aparece: não tem formação nem relatório. A reabertura pede o motivo, fica registrada na linha e só vale no último ciclo fechado; o reenvio do relatório reaberto é da Tela 7.3 (frente L), e até lá ele fica "reaberto". A reabertura entra também na auditoria da Tela 11. O desenho põe uma "prévia 67%" em amarelo no meio do Ciclo 3 já fechado; pela regra (E-7), a prévia só existe durante o ciclo, e 67% seria vermelho na faixa 90/70: no ciclo fechado, o protótipo mostra só enviado e não enviado. Ainda falta a observação no painel do coordenador (Tela 7), que chega com essa tela.',
         paraDecidir:
           'Confirmar os itens do roteiro da observação. No alerta, a observação é uma por coordenador (plano aprovado e desenho) ou uma por município em amarelo ou vermelho (V2 p14)? E o prazo da observação do amarelo é o fim do ciclo (V2 p14) ou 2 meses depois da publicação? A observação feita fora da Tela 6 (a tarefa já concluída) conta como a do semestre?',
       },
@@ -724,12 +733,12 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'No vermelho: contato em 48 h, reunião com a Secretaria em 5 dias, plano de ação em 15 dias e devolutiva em 30 dias. No amarelo: contato com o articulador em até 10 dias úteis.',
         prototipo:
-          'Os prazos contam em dias úteis, de segunda a sexta, a partir do dia em que a cor é publicada (que não conta). Feriado em dia de semana conta como dia útil, pela opção que o dono escolheu (ver o ponto "Feriados contam como dia útil nos prazos?", abaixo). O contato com o articulador municipal vence em 2 dias úteis; a reunião com a Secretaria, em 5; o plano de ação, em 15; a devolutiva, em 30. Uma cor publicada na sexta-feira 04/12/2026 dá o contato na terça, 08/12/2026, e a reunião com a Secretaria na sexta, 11/12/2026.',
+          'Desde o motor de tarefas do Desenho V3 (p. 14; motor2), os prazos contam a partir do dia em que a cor é publicada: o contato com a Secretaria em 48 h corridas (com a hora; a publicação conta às 9h); a reunião com a Secretaria em 5 dias, o plano de ação em 15 e a devolutiva em 30 dias corridos; o contato com o articulador do amarelo em 10 dias úteis, descontando os feriados nacionais e do Ceará (os do business_calendar_service.py). O prazo em dias corridos que cai no fim de semana ou no feriado passa para o dia útil seguinte. Nos dados simulados, o vermelho de Horizonte-CE (30/11/2026) dá o contato em 02/12 às 9h e a reunião com a Secretaria em 05/12, um sábado: vence na segunda, 07/12.',
         paraDecidir: 'Os prazos em dias são corridos ou úteis? Feriados contam?',
         decidido: {
           numero: 33,
           resposta:
-            'Prazos em dias úteis (segunda a sexta): reunião com a Secretaria em 5, plano de ação em 15, devolutiva em 30. O "contato em 48 h" vira 2 dias úteis (decisão 34).',
+            'Revista em 02/12 (plano aprovado, pergunta 3), seguindo o Desenho V3 (p. 14): "48 h" em horas corridas, "dias" corridos e "dias úteis" com os feriados nacionais e do Ceará. Caem as decisões 33, 34 e 37: o contato do vermelho é com a Secretaria, em 48 h.',
         },
       },
       {
@@ -737,9 +746,13 @@ const TEMAS: Tema[] = [
         origem: 'Leitura do protótipo: o PDF do Semáforo (seção 5) não fecha a conta',
         oQueDiz: 'A observação de uma formação (amarelo) vale "no bimestre", e a visita técnica (vermelho), "no semestre".',
         prototipo:
-          'Viraram 2 e 6 meses depois da publicação. Quando o dia não existe no mês final, vale o último dia do mês: 31/12/2026 mais 2 meses dá 28/02/2027, um domingo, e o prazo passa para a segunda, 01/03/2027 (ver o ponto do prazo em meses que cai no fim de semana, abaixo).',
+          'A observação de formação vale no ciclo (75 dias, d3 p14); a visita técnica, 6 meses depois da publicação. Quando o dia não existe no mês final, vale o último dia do mês: 31/08/2026 mais 6 meses dá 28/02/2027, um domingo, e o prazo passa para a segunda, 01/03/2027 (ver o ponto do prazo em meses que cai no fim de semana, abaixo).',
         paraDecidir: 'O prazo conta da publicação ou vai até o fim do bimestre ou do semestre do calendário?',
-        decidido: { numero: 35, resposta: '"No bimestre" e "no semestre" contam a partir da publicação da cor (2 e 6 meses).' },
+        decidido: {
+          numero: 35,
+          resposta:
+            '"No bimestre" e "no semestre" contavam a partir da publicação da cor (2 e 6 meses). Revista em 02/12 (plano aprovado, pergunta 3): a observação de formação vale no ciclo (75 dias, d3 p14); a visita técnica continua no semestre.',
+        },
       },
       {
         titulo: 'Três amarelos também mudam a cor na hora?',
@@ -780,12 +793,12 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'O PDF diz quem age em cada cor, e não em cada tarefa. No vermelho, o "contato em 48 h" não diz com quem.',
         prototipo:
-          'As tarefas do vermelho ficam com as duas gestoras juntas, a de referência e a pedagógica. Por enquanto, a primeira tarefa do vermelho ainda se chama "Contato com o articulador municipal", em 2 dias úteis, e as outras contam em dias úteis ("Reunião com a Secretaria (5 dias úteis)"). Com o motor novo (PR F), ela passa a ser "Contato com a Secretaria (48 h)", em horas corridas, e a reunião, o plano e a devolutiva contam 5, 15 e 30 dias corridos (V2 p14, regra 1): a tabela de tarefas já mostra a hora do prazo ("hoje 17h") e põe primeiro, entre as que vencem hoje, as que têm hora. A pesquisa a cada ciclo e o acompanhamento a cada 15 dias aparecem só como texto. A reunião de escuta tem situação: o painel da gestora mostra a próxima a agendar como tarefa, quando vence até o fim do ciclo (6 meses no verde, 3 no amarelo e no vermelho), e a Líder mede quem está em dia.',
+          'Cada tarefa tem "quem age" e a "evidência que conclui" do Desenho V3 (p. 14): no vermelho, o contato com a Secretaria (48 h) e a devolutiva são da gestora de referência; a reunião com a Secretaria, o plano de ação e a visita técnica, das duas gestoras juntas; o acompanhamento quinzenal, da gestora de referência, em série até sair do vermelho. No amarelo, o contato com o articulador é da gestora de referência; a observação de formação, da gestora pedagógica e dos coordenadores; acompanhar o caso, do Comitê (a decisão registrada a conclui). A tabela de tarefas mostra a hora do prazo ("hoje 17h") e põe primeiro, entre as que vencem hoje, as que têm hora. A reunião de escuta tem situação: o painel da gestora mostra a próxima a agendar como tarefa, quando vence até o fim do ciclo (6 meses no verde, 3 no amarelo e no vermelho), e a Líder mede quem está em dia. A evidência que conclui a reunião de escuta é a ata registrada (p. 14); a linha sai da lista de tarefas quando a reunião é marcada, e a ata passa a ser cobrada pelo prazo da ata da Tela 9 (5 dias úteis). Por isso, na tela Tarefas, a SPE lê "sai quando a reunião for marcada; a ata a conclui".',
         paraDecidir: 'Quem faz cada tarefa? O contato em 48 h é com quem?',
         decidido: {
           numero: 36,
           resposta:
-            'As tarefas do vermelho ficam com as duas gestoras juntas, a de referência e a pedagógica. O contato inicial com o articulador municipal (decisão 37) caiu no plano de 02/12 (pergunta 3): com o motor novo, o vermelho passa a "Contato com a Secretaria (48 h)"; até lá, a tela ainda mostra "Contato com o articulador municipal".',
+            'As tarefas do vermelho ficam com as duas gestoras juntas, a de referência e a pedagógica. O contato inicial do vermelho era com o articulador municipal (decisão 37); desde 02/12 (plano aprovado, pergunta 3) é com a Secretaria, em 48 h, como no Desenho V3 (p. 14).',
         },
       },
       {
@@ -804,7 +817,7 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'O Comitê ordinário se reúne depois que a pesquisa do ciclo fecha. No vermelho imediato, o sistema muda a cor na hora, avisa a gestora de referência e a SPE e permite convocar o Comitê em caráter extraordinário.',
         prototipo:
-          'O Comitê ordinário se reúne na data marcada pela SPE a cada ciclo (onde ela marca, na tela nova do Comitê, está em "Semáforo: o desenho V3"). Nos dados simulados, cada ciclo fechado foi publicado numa sexta-feira depois do fim do ciclo (o de setembro e outubro, em 06/11/2026), e o ordinário do ciclo atual está marcado para 08/01/2027. O extraordinário é convocado a critério da SPE, por um botão na tela do Comitê: o vermelho na hora de Horizonte-CE foi confirmado em reunião extraordinária em 02/12/2026.',
+          'O ciclo passa por 4 fases (PR D): aberto; em consolidação, a partir do dia 75 (pergunta 7); em Comitê, depois que a SPE aperta "Conferi: abrir o Comitê", que guarda quem conferiu e quando (pergunta 8); e publicado. Em Comitê, a SPE confirma a cor de cada município (confirmar não publica) e aperta "Publicar Semáforo" uma vez, só com todas as cores confirmadas; as tarefas nascem aí, salvo as do vermelho imediato, e o ciclo publicado não se edita mais. O extraordinário é convocado a critério da SPE, só com os municípios do vermelho imediato que esperam o Comitê, e publica só eles (pergunta 9). Nos dados simulados, cada ciclo fechado foi publicado numa sexta-feira depois do fim do ciclo (o de agosto a outubro, em 06/11/2026), e o vermelho na hora de Horizonte-CE foi confirmado em reunião extraordinária em 02/12/2026. Na demonstração de 07/12, o Ciclo 4 · 2026 ainda estaria aberto (a consolidação começa no dia 75, 02/01/2027): a demonstração abre com o ciclo levado ao dia 75, "em consolidação", com o "Conferi: abrir o Comitê" da SPE e o contador de cores confirmadas. Para o "Publicar Semáforo" ficar a poucas confirmações depois do "Conferi", como o "42 de 60" do desenho, a cor sugerida dos municípios fora do topo da fila já vem confirmada (como no PR E). Os registros novos continuam entrando no ciclo (os dados não ficam congelados).',
         paraDecidir: 'Em que dia o Comitê publica? Todo vermelho imediato chama reunião extraordinária?',
         decidido: {
           numero: 40,
@@ -818,12 +831,12 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'No vermelho imediato, o PDF diz: "O sistema muda a cor na hora, avisa a gestora de referência e a SPE e permite convocar o Comitê em caráter extraordinário". Na atualização da cor, diz: "O sistema calcula uma cor sugerida; o Comitê confirma e publica".',
         prototipo:
-          'A cor em vigor muda na hora para vermelho, na data do dado que disparou (um indicador em vermelho ou três amarelos), e as tarefas do vermelho começam nessa data; nunca antes da decisão que estava em vigor (ver o ponto "Dado registrado com atraso", abaixo). O Comitê confirma (as tarefas seguem) ou desfaz: nesse caso, as tarefas abertas do vermelho ficam "canceladas pelo Comitê", e as feitas continuam registradas.',
+          'A cor em vigor muda na hora para vermelho, na data do dado que disparou (um indicador em vermelho ou três amarelos), e as tarefas do vermelho começam nessa data; nunca antes da decisão que estava em vigor (ver o ponto "Dado registrado com atraso", abaixo). O Comitê confirma (as tarefas seguem) ou desfaz: nesse caso, as tarefas abertas do vermelho continuam até a conclusão ou o cancelamento da SPE, e a série do acompanhamento quinzenal acaba.',
         paraDecidir: 'No vermelho imediato, a cor em vigor muda sozinha, antes do Comitê? Se sim, as tarefas do vermelho já nascem nessa hora?',
         decidido: {
           numero: 38,
           resposta:
-            'O vermelho imediato muda a cor oficial na hora, e as tarefas começam; o Comitê confirma ou desfaz depois. Se desfaz, as tarefas abertas ficam "canceladas pelo Comitê", e as feitas continuam registradas (decisão 42).',
+            'O vermelho imediato muda a cor oficial na hora, e as tarefas começam; o Comitê confirma ou desfaz depois. Se desfaz, as tarefas abertas continuam até a conclusão ou o cancelamento justificado pela SPE (Desenho V3, p. 14, regra 3; a decisão 42, que as cancelava, caiu em 02/12); só a série do acompanhamento quinzenal acaba ao sair do vermelho (pergunta 13).',
         },
       },
       {
@@ -832,9 +845,13 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'O PDF lista as tarefas de cada cor, mas não diz o que acontece quando o Comitê confirma a mesma cor no ciclo seguinte.',
         prototipo:
-          'Quando a mesma cor é publicada de novo num ciclo seguinte, o sistema reabre todas as tarefas da cor, e as abertas da publicação anterior ficam "substituídas", guardadas na ficha do município. No mesmo ciclo, confirmar a cor que já vale não mexe nas tarefas.',
+          'Desde o motor de tarefas (Desenho V3, p. 14, regras 3 e 5): a cor publicada de novo só cria as tarefas da cor que não estão abertas (sem tarefa repetida), e as abertas de antes continuam até a conclusão ou o cancelamento justificado pela SPE. No mesmo ciclo, confirmar a cor que já vale não mexe nas tarefas.',
         paraDecidir: 'Confirmar a mesma cor abre de novo as tarefas da cor?',
-        decidido: { numero: 43, resposta: 'A mesma cor confirmada de novo reabre todas as tarefas da cor.' },
+        decidido: {
+          numero: 43,
+          resposta:
+            'Revista em 02/12 (plano aprovado, pergunta 3), seguindo o Desenho V3 (p. 14): não nasce tarefa repetida enquanto houver outra igual aberta, e as abertas continuam.',
+        },
       },
       {
         titulo: 'O amarelo "em recuperação" recebe as tarefas do amarelo',
@@ -842,7 +859,7 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'O município que sai do vermelho fica amarelo "em recuperação" até somar 2 ciclos sem alerta. O PDF dá as tarefas do amarelo, mas não diz se elas valem também para quem está em recuperação.',
         prototipo:
-          'O amarelo "em recuperação" recebe as mesmas tarefas do amarelo: contato com o articulador em até 10 dias úteis e observação de uma formação no bimestre.',
+          'O amarelo "em recuperação" recebe as mesmas tarefas do amarelo: contato com o articulador em até 10 dias úteis e observação de formação no ciclo (75 dias, d3 p14).',
         paraDecidir: 'O amarelo em recuperação tem as tarefas do amarelo, outras mais leves ou nenhuma?',
         decidido: { numero: 44, resposta: 'O amarelo "em recuperação" recebe as tarefas do amarelo.' },
       },
@@ -975,7 +992,7 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'Quando o Comitê confirma o vermelho na hora, as tarefas seguem. Quando a mesma cor é confirmada de novo, todas as tarefas da cor reabrem.',
         prototipo:
-          'No mesmo ciclo, confirmar a cor que já vale não mexe nas tarefas (é a confirmação). No ciclo seguinte, a mesma cor publicada de novo reabre todas as tarefas da cor, e as abertas de antes ficam "substituídas". Quando a cor muda de amarelo para vermelho, as tarefas abertas do amarelo continuam abertas, mesmo quando o Comitê muda o amarelo no mesmo ciclo (para vermelho ou para verde): só as do vermelho que o Comitê desfaz ficam canceladas (decisão 42). O plano de 02/12 tira esse cancelamento automático: as abertas continuam até serem concluídas ou até a SPE cancelar com justificativa (PR F).',
+          'No mesmo ciclo, confirmar a cor que já vale não mexe nas tarefas (é a confirmação). Em qualquer publicação, nascem só as tarefas da cor que não estão abertas, e as abertas de qualquer cor continuam (Desenho V3, p. 14, regras 3 e 5): a decisão 42 (cancelar as do vermelho desfeito) e a 43 (substituir as da mesma cor) caíram em 02/12.',
         paraDecidir:
           'Confirmar as três leituras, em especial as tarefas do amarelo quando o município vai para o vermelho, e quando o Comitê muda o amarelo no mesmo ciclo.',
       },
@@ -984,7 +1001,7 @@ const TEMAS: Tema[] = [
         origem: 'Leitura do protótipo: decisões 40 e 41 (data marcada pela SPE; extraordinário a critério da SPE)',
         oQueDiz: 'O Comitê ordinário se reúne na data marcada pela SPE; o extraordinário, quando a SPE convoca.',
         prototipo:
-          'Na demonstração, a decisão registrada na tela vale como do Comitê extraordinário quando a SPE o convocou para hoje; senão, vale como do ordinário, com a data de hoje, mesmo que a data marcada seja depois.',
+          'Desde as fases do ciclo (PR D), a tela do Comitê confirma as cores do Comitê em curso e publica em lote: o ordinário, com o ciclo em Comitê ("Conferi: abrir o Comitê"), publica todos os municípios; o extraordinário, convocado pela SPE, só os municípios do vermelho imediato que esperavam o Comitê na convocação (pergunta 9). A data da publicação é a de hoje.',
         paraDecidir: 'Na versão real, a tela do Comitê só registra decisões no dia de uma reunião marcada ou convocada?',
       },
       {
@@ -1012,7 +1029,7 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'Quando o Comitê desfaz o vermelho, as tarefas abertas do vermelho ficam "canceladas pelo Comitê" (decisão 42). O amarelo "em recuperação" recebe as tarefas do amarelo (decisão 44). Nenhuma das duas diz o que acontece com as tarefas abertas do vermelho quando o município sai do vermelho pelo ciclo, para o amarelo em recuperação ou para o verde.',
         prototipo:
-          'Ao sair do vermelho pelo ciclo, as tarefas abertas do vermelho continuam abertas até o prazo, e o alerta de prazo delas segue para quem age no vermelho (regra do protótipo; a tela que mostra o alerta volta no PR F2). Nos dados simulados, Sobral-CE (em recuperação, amarelo desde 06/11/2026) ainda tem aberta a visita técnica do vermelho, com prazo em 15/02/2027. Ao publicar uma cor, o aviso do Comitê diz quais tarefas de outra cor continuam abertas. Nada é apagado (decisão 57).',
+          'Ao sair do vermelho, as tarefas abertas do vermelho continuam até a conclusão ou o cancelamento justificado pela SPE (Desenho V3, p. 14, regra 3), e o alerta de prazo delas segue para quem age no vermelho; só a série do acompanhamento quinzenal acaba (pergunta 13). Nos dados simulados, Sobral-CE (em recuperação, amarelo desde 06/11/2026) ainda tem aberta a visita técnica do vermelho. Nada é apagado (decisão 57).',
         paraDecidir:
           'Ao sair do vermelho, as tarefas abertas do vermelho fecham (guardadas com o estado, como manda a decisão 57) ou seguem até o prazo?',
       },
@@ -1022,20 +1039,21 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'A pergunta tinha quatro opções. A 3 era "Dias úteis (segunda a sexta)"; a 4, "Dias úteis descontando também os feriados". O dono escolheu a 3.',
         prototipo:
-          'O feriado em dia de semana conta como dia útil. Nos dados simulados, a devolutiva de Horizonte-CE, com a cor de 30/11/2026, vence em 11/01/2027, contando 25/12 e 01/01 como dias úteis.',
+          'Desde o motor de tarefas (motor2), os feriados nacionais e do Ceará não contam como dia útil nos prazos das tarefas: o contato com o articulador de uma cor publicada em 06/11/2026 vence em 23/11, e não em 20/11 (Dia da Consciência Negra). Os prazos da pesquisa e da ata ainda contam de segunda a sexta, sem os feriados.',
         paraDecidir: 'Os feriados devem ser descontados dos prazos?',
         decidido: {
           numero: 33,
-          resposta: 'Dias úteis de segunda a sexta (opção 3). A opção 4, que descontava os feriados, ficou de fora.',
+          resposta:
+            'Revista em 02/12 (plano aprovado, pergunta 3): os dias úteis descontam os feriados nacionais e do Ceará, como no Desenho V3 (p. 14, regra 1).',
         },
       },
       {
         titulo: 'Prazo em meses que cai no sábado ou no domingo',
         origem: 'Leitura do protótipo: decisões 33 e 35 (prazos em dias úteis; "no bimestre" e "no semestre" contam da publicação)',
         oQueDiz:
-          'Os prazos em dias são dias úteis (decisão 33). A observação de uma formação (2 meses) e a visita técnica (6 meses) contam da publicação (decisão 35), e a conta em meses pode cair no fim de semana.',
+          'Os prazos em dias são dias úteis (decisão 33). A observação de uma formação (2 meses) e a visita técnica (6 meses) contam da publicação (decisão 35), e a conta em meses pode cair no fim de semana. Revista em 02/12: a observação de formação vale no ciclo; só a visita técnica (6 meses) conta em meses.',
         prototipo:
-          'O prazo em meses que cai no sábado ou no domingo passa para a segunda-feira seguinte. Nos dados simulados, a visita técnica de Horizonte-CE, com a cor de 30/11/2026, vence em 31/05/2027 (30/05 é domingo).',
+          'O prazo em meses ou em dias corridos que cai no sábado, no domingo ou num feriado passa para o dia útil seguinte. Nos dados simulados, a visita técnica de Horizonte-CE, com a cor de 30/11/2026, vence em 31/05/2027 (30/05 é domingo), e a reunião com a Secretaria, em 07/12/2026 (05/12 é sábado).',
         paraDecidir: 'O prazo em meses que cai no fim de semana passa para a segunda-feira, ou fica no próprio dia?',
       },
       {
@@ -1057,10 +1075,10 @@ const TEMAS: Tema[] = [
         titulo: 'Meta de 48 h da resposta à ocorrência: horas corridas ou dias úteis?',
         origem: 'Leitura do protótipo: decisões 34 e 50 (o "contato em 48 h" virou 2 dias úteis; a resposta à ocorrência tem meta de 48 h)',
         oQueDiz:
-          'O PDF usa "48 h" em dois lugares. O contato do vermelho virou 2 dias úteis (decisão 34). A meta do tempo de resposta às ocorrências ficou em 48 h (decisão 50).',
+          'O PDF usa "48 h" em dois lugares. O contato do vermelho virou 2 dias úteis (decisão 34), revista em 02/12: voltou a 48 h corridas (d3 p14). A meta do tempo de resposta às ocorrências ficou em 48 h (decisão 50).',
         prototipo:
           'A meta da resposta conta horas corridas, com sábado e domingo; a ficha do município e o formulário da ocorrência dizem "48 h corridas", e a Tela 4, "meta ≤ 48 h", como o desenho. Uma ocorrência registrada na sexta às 16h e respondida na segunda às 10h leva 66 h e fica "fora da meta", mesmo respondida no 1º dia útil.',
-        paraDecidir: 'A meta de 48 h da resposta conta horas corridas, ou 2 dias úteis, como o contato do vermelho?',
+        paraDecidir: 'A meta de 48 h da resposta conta horas corridas, como o contato do vermelho, ou dias úteis?',
       },
       {
         titulo: 'Observação de formação do amarelo: quem faz e quem recebe o alerta do prazo?',
@@ -1161,7 +1179,7 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'O vermelho na hora reabre todas as tarefas do vermelho, e as abertas de antes ficam "substituídas" (decisão 43). Quando o Comitê desfaz o vermelho, as tarefas abertas dele ficam "canceladas pelo Comitê" (decisão 42). Nenhuma das duas diz o que acontece com a tarefa que o vermelho desfeito tinha substituído.',
         prototipo:
-          'A tarefa substituída pelo vermelho desfeito volta a ficar aberta, como estava antes dele, com o mesmo prazo; a substituição desfeita não fica anotada na tarefa. Sobral-CE mostra isso: com uma reclamação hoje, a visita técnica do vermelho de 14/08/2026 (prazo em 15/02/2027) fica substituída; se o Comitê desfaz esse vermelho, as tarefas novas ficam canceladas e a visita técnica volta a ficar aberta até 15/02/2027. Sem isso, o município ficaria sem nenhuma visita técnica aberta.',
+          'Caiu com o motor de tarefas (Desenho V3, p. 14, regras 3 e 5): o vermelho na hora não substitui mais nenhuma tarefa (não cria a que já está aberta), e desfazer o vermelho não cancela nada. Sobral-CE mostra isso: com uma reclamação hoje, a visita técnica do vermelho de 14/08/2026 continua aberta, e não nasce outra; se o Comitê desfaz esse vermelho, as tarefas novas seguem abertas, e o acompanhamento quinzenal fica "série encerrada".',
         paraDecidir:
           'Confirmar: ao desfazer o vermelho, a tarefa que ele tinha substituído volta a ficar aberta? A substituição desfeita deve ficar anotada no histórico da tarefa (decisão 57)?',
       },

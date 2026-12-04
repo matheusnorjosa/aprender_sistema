@@ -108,9 +108,9 @@ describe('Tela 11 · Configurações', { timeout: 20000 }, () => {
     expect(linhaDe('Relatório do ciclo do coordenador')).toHaveTextContent(/dia útil após o fim do ciclo$/);
     // Nos Prazos, o selo "sugestão" fica embaixo do rótulo (i4 p15).
     expect(within(linhaDe('Resposta à pesquisa sugestão')).getByText('sugestão').closest('span.block')).not.toBeNull();
-    // D13: o prazo do vermelho em 4 campos, cada um com a sua unidade.
-    for (const nome of ['do contato', 'da reunião', 'do plano', 'da devolutiva']) {
-      expect(within(prazos).getByLabelText(`Vermelho: prazo ${nome}, em dias úteis`)).toBeInTheDocument();
+    // D13: o prazo do vermelho em 4 campos, cada um com a sua unidade (motor2, d3 p14: 48 h corridas e dias corridos).
+    for (const [nome, unidade] of [['do contato', 'horas corridas'], ['da reunião', 'dias corridos'], ['do plano', 'dias corridos'], ['da devolutiva', 'dias corridos']]) {
+      expect(within(prazos).getByLabelText(`Vermelho: prazo ${nome}, em ${unidade}`)).toBeInTheDocument();
     }
 
     const regras = screen.getByRole('region', { name: /Regras do Semáforo/ });
@@ -196,23 +196,24 @@ describe('Tela 11 · Configurações', { timeout: 20000 }, () => {
     const celulas = within(linha).getAllByRole('cell');
     expect(celulas).toHaveLength(1);
     expect(celulas[0]).toHaveAttribute('colspan', '2');
-    // "Contagem:" em toda largura: sem ele, a 1280 px lia-se "30 dias dias úteis".
-    expect(celulas[0]).toHaveTextContent(/dias\s*Contagem:\s*dias úteis\s*sugestão$/);
+    // "Contagem:" em toda largura: sem ele, a 1280 px lia-se "30 dias dias corridos".
+    expect(celulas[0]).toHaveTextContent(/dias\s*Contagem:\s*horas corridas · dias corridos\s*sugestão$/);
     expect(within(celulas[0]!).getByText('Contagem:')).not.toHaveClass('md:hidden');
   });
 
   test('D13 com erro: os erros do vermelho numa linha própria, embaixo dos 4 campos (sem rolar e sem tirar os campos da linha)', async () => {
     await abrir();
-    for (const nome of ['do contato', 'da reunião']) {
-      const campo = screen.getByLabelText(`Vermelho: prazo ${nome}, em dias úteis`);
+    for (const [nome, unidade] of [['do contato', 'horas corridas'], ['da reunião', 'dias corridos']]) {
+      const campo = screen.getByLabelText(`Vermelho: prazo ${nome}, em ${unidade}`);
       await userEvent.clear(campo);
       await userEvent.type(campo, '0');
     }
     await userEvent.click(screen.getByRole('button', { name: 'Salvar parâmetros' }));
-    const contato = screen.getByLabelText('Vermelho: prazo do contato, em dias úteis');
-    const reuniao = screen.getByLabelText('Vermelho: prazo da reunião, em dias úteis');
+    const contato = screen.getByLabelText('Vermelho: prazo do contato, em horas corridas');
+    const reuniao = screen.getByLabelText('Vermelho: prazo da reunião, em dias corridos');
     // O nome do prazo vai junto, porque o erro fica longe do campo; o `aria-describedby` continua ligando um ao outro.
-    expect(contato).toHaveAccessibleDescription('Prazo do contato: Use um número inteiro de 1 a 90.');
+    // As 48 h vão até 30 dias delas (720 h).
+    expect(contato).toHaveAccessibleDescription('Prazo do contato: Use um número inteiro de 1 a 720.');
     expect(reuniao).toHaveAccessibleDescription('Prazo da reunião: Use um número inteiro de 1 a 90.');
     const erroDoContato = document.getElementById('adm-vermelho_contato-erro')!;
     const erroDaReuniao = document.getElementById('adm-vermelho_reuniao-erro')!;

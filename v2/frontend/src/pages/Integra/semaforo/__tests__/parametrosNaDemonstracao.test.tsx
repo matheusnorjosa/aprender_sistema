@@ -96,7 +96,9 @@ describe('parâmetros da Tela 11 na demonstração', () => {
     });
     act(() => result.current.salvarParametros(p, [{ oque: 'prazo do plano de ação', de: '15', para: '1 dias úteis' }], 'SPE'));
     const s = result.current.situacoes.find((x) => x.cor_vigente !== 'vermelho')!;
-    // A Tela 1: o Comitê confirma todas as cores (esta em vermelho) e publica; as tarefas nascem na publicação.
+    // A Tela 1: a SPE confere e abre o Comitê, que confirma todas as cores (esta em vermelho) e publica; as tarefas nascem
+    // na publicação.
+    act(() => void result.current.conferirComite('SPE'));
     for (const x of result.current.situacoes) {
       if (x.municipio !== s.municipio && corConfirmada(x, result.current.confirmacoes) !== null) continue;
       const sugerida = x.ciclos.at(-1)!.resultado.cor;

@@ -376,35 +376,51 @@ export interface DecisaoComite {
   origem: OrigemDecisao;
 }
 
+/** As tarefas da resposta à cor (Desenho V3, p. 14). A chave `contato_48h` é o contato com a Secretaria, no vermelho. */
 export type ChaveTarefa =
   | 'contato_articulador'
   | 'observacao_formacao'
+  | 'acompanhar_comite'
   | 'contato_48h'
   | 'reuniao_secretaria'
   | 'plano_acao'
   | 'devolutiva'
+  | 'acompanhamento_quinzenal'
   | 'visita_tecnica';
 
 /**
- * Como o prazo é contado a partir da publicação da cor: dias úteis (segunda a sexta, decisões 33 e 34) ou meses
- * ("no bimestre", "no semestre", decisão 35).
+ * Como o prazo é contado a partir da publicação da cor (d3 p14, regra 1): "48 h" em horas corridas, "dias" em dias
+ * corridos, "dias úteis" com os feriados nacionais e do Ceará, meses ("no semestre") e o próximo Comitê.
  */
-export type Prazo = { tipo: 'dias_uteis'; valor: number } | { tipo: 'meses'; valor: number };
+export type Prazo =
+  | { tipo: 'horas'; valor: number }
+  | { tipo: 'dias'; valor: number }
+  | { tipo: 'dias_uteis'; valor: number }
+  | { tipo: 'meses'; valor: number }
+  /** "Próximo Comitê": o valor é sempre 1. */
+  | { tipo: 'comite'; valor: number };
 
 export interface ModeloTarefa {
   chave: ChaveTarefa;
   titulo: string;
   prazo: Prazo;
-  /** O prazo escrito para a tela ("em 2 dias úteis", "no bimestre"). */
+  /** O prazo escrito para a tela ("em 10 dias úteis", "em 48 h", "a cada 15 dias", "no semestre"). */
   prazo_texto: string;
+  /** "Quem age" (d3 p14). */
+  quem_age: string;
+  /** "Evidência que conclui" (d3 p14). */
+  evidencia: string;
+  /** Gerada em série (d3 p14, regra 4): a concluída abre a seguinte, até a série acabar (decisão 13). */
+  recorrente?: true;
 }
 
 /**
- * Por que uma tarefa aberta deixou de valer sem ser feita. Decisão 42: o Comitê desfez a cor (`cancelada_comite`).
- * Decisão 43: a mesma cor publicada de novo reabriu as tarefas da cor (`substituida`). V2 p14, regra 3: a SPE
- * cancelou, com justificativa (`cancelada_spe`). A tarefa fica guardada com o motivo (decisão 57: nada some).
+ * Por que uma tarefa aberta deixou de valer sem ser feita. V2 p14, regra 3: a SPE cancelou, com justificativa
+ * (`cancelada_spe`); regra 4 e decisão 13: a série do acompanhamento quinzenal acabou ao sair do vermelho
+ * (`serie_encerrada`). A tarefa fica guardada com o motivo (decisão 57: nada some). `cancelada_comite` (decisão 42) e
+ * `substituida` (decisão 43) caíram com o plano de 02/12 (as abertas continuam): só a história antiga os tem.
  */
-export type MotivoEncerramento = 'cancelada_comite' | 'substituida' | 'cancelada_spe';
+export type MotivoEncerramento = 'cancelada_comite' | 'substituida' | 'cancelada_spe' | 'serie_encerrada';
 
 /** Uma tarefa criada quando a cor é publicada. */
 export interface TarefaResposta {
@@ -416,7 +432,7 @@ export interface TarefaResposta {
   cor: Cor;
   /** Data (AAAA-MM-DD) da publicação da cor. */
   criada_em: string;
-  /** Data (AAAA-MM-DD) do prazo. */
+  /** Data (AAAA-MM-DD) do prazo; no prazo em horas ("48 h"), com a hora (AAAA-MM-DDTHH:MM, Fortaleza). */
   prazo_em: string;
   /** Data (AAAA-MM-DD) da conclusão; `null` = não foi feita. */
   concluida_em: string | null;
@@ -429,3 +445,26 @@ export interface TarefaResposta {
 export type EstadoTarefa = 'no_prazo' | 'vence_hoje' | 'vencida' | 'concluida' | MotivoEncerramento;
 
 export type Mudanca = 'piorou' | 'melhorou' | 'igual' | 'sem_anterior';
+
+/** Uma ação do plano de ação do município (d3 p05: "ações, responsáveis, prazos"). */
+export interface AcaoDoPlanoDeAcao {
+  descricao: string;
+  responsavel: string;
+  /** AAAA-MM-DD. */
+  prazo: string;
+}
+
+/**
+ * O plano de ação pactuado com a Secretaria no vermelho (d3 p05 e p15, "entidade própria"; X-06). Cadastrá-lo conclui a
+ * tarefa "Plano de ação pactuado" (evidência "Plano cadastrado", d3 p14).
+ */
+export interface PlanoDeAcao {
+  id: number;
+  municipio: number;
+  /** AAAA-MM-DD da pactuação com a Secretaria. */
+  pactuado_em: string;
+  acoes: AcaoDoPlanoDeAcao[];
+  /** O perfil que cadastrou e o dia (AAAA-MM-DD). */
+  registrado_por: string;
+  registrado_em: string;
+}

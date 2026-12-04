@@ -38,7 +38,8 @@ import { VISUAL_SEMAFORO } from '../visual';
 import { nomeDoMunicipio, sugeridaAgora, type Retorno } from './componentes/corEAlerta';
 import { BotaoPrincipal } from './componentes/PecasDoDesenho';
 import { AvisoQuemVe, CampoMunicipio, EtiquetaCor, RetornoDoRegistro } from './componentes/PecasDoRegistro';
-import { doSistema, nomeDoMes, periodoDoCiclo, type DadosSemaforo } from './dados';
+import { doSistema, nomeDoMes, periodoDoCiclo } from './dados';
+import { coordenadorDaDemonstracao } from './listaDeTarefas';
 import {
   diasUteis,
   horasEntre,
@@ -88,20 +89,6 @@ const PORTAS: Readonly<Record<string, Porta>> = {
     partes: ['relatorio', 'observacao'],
   },
 };
-
-/**
- * V3 p. 8 (Z2) e V2 p. 4: na porta do coordenador, ele não escolhe quem é. Na demonstração, é o coordenador com mais
- * municípios (no empate, o de menor número).
- */
-function coordenadorDaDemonstracao(dados: DadosSemaforo): number {
-  const municipios = new Map<number, number>();
-  for (const m of dados.municipios) {
-    for (const c of new Set(m.projetos.map((p) => p.coordenador))) {
-      if (c !== null) municipios.set(c, (municipios.get(c) ?? 0) + 1);
-    }
-  }
-  return [...municipios].sort(([a, x], [b, y]) => y - x || a - b)[0]?.[0] ?? 0;
-}
 
 const CLASSE_MARCA =
   'h-4 w-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-dark';

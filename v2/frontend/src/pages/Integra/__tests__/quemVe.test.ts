@@ -9,6 +9,7 @@ const TELAS_SEMAFORO: ChaveTela[] = [
   'municipio',
   'gestora',
   'tarefas',
+  'planoAcao',
   'pesquisa',
   'lider',
   'escuta',
@@ -31,7 +32,7 @@ describe('quem vê cada tela na versão real', () => {
     expect(QUEM_VE.painel.quem.lider.nota).toMatch(/marca de cargo/);
   });
 
-  test('tem as 8 telas do ICA, as 11 do Semáforo, o Deslocamento e a DFF, nessa ordem', () => {
+  test('tem as 8 telas do ICA, as 14 do Semáforo, o Deslocamento e a DFF, nessa ordem', () => {
     expect(TELAS).toEqual([...TELAS_ICA, ...TELAS_SEMAFORO, 'deslocamento', 'dff']);
     for (const t of TELAS_ICA) expect(QUEM_VE[t].modulo).toBe('ICA');
     for (const t of TELAS_SEMAFORO) expect(QUEM_VE[t].modulo).toBe('Semáforo');
@@ -295,8 +296,8 @@ describe('quem vê cada tela na versão real', () => {
     );
   });
 
-  test('o Comitê: a SPE confirma, publica e convoca o extraordinário (decisão 41); a pesquisa é do município (51, revista pela S10)', () => {
-    expect(QUEM_VE.comite.quem.spe.nota).toBe('confirma a cor de cada município, publica o ciclo e convoca o extraordinário');
+  test('o Comitê: a SPE confere e abre o Comitê, publica em lote e convoca o extraordinário (PR D e decisão 41); a pesquisa é do município (51, revista pela S10)', () => {
+    expect(QUEM_VE.comite.quem.spe.nota).toMatch(/"Conferi: abrir o Comitê".*publica o Semáforo em lote; convoca o extraordinário/);
     // Decisão 51, revista em 02/12 (S10): a pesquisa é do município.
     expect(QUEM_VE.pesquisa.aviso).toMatch(/Cada articulador do município responde por link, sem conta, uma vez por ciclo/);
   });

@@ -80,12 +80,15 @@ async function montarSimulacao(page: Page): Promise<void> {
   await expect(main.getByRole('heading', { level: 2, name: 'Antes e depois' })).toBeVisible();
 }
 
-/** Os 4 prazos do vermelho, na ordem da tela, com o valor errado de cada um (os 2 erros mais longos e o do inteiro). */
+/**
+ * Os 4 prazos do vermelho, na ordem da tela, com a unidade (motor2: 48 h corridas e dias corridos, d3 p14) e o valor
+ * errado de cada um (os 2 erros mais longos e o do inteiro).
+ */
 const VERMELHO_ERRADO = [
-  ['do contato', '0'],
-  ['da reunião', '0'],
-  ['do plano', '2,5'],
-  ['da devolutiva', '0'],
+  ['do contato', 'horas corridas', '0'],
+  ['da reunião', 'dias corridos', '0'],
+  ['do plano', 'dias corridos', '2,5'],
+  ['da devolutiva', 'dias corridos', '0'],
 ] as const;
 
 /**
@@ -95,22 +98,38 @@ const VERMELHO_ERRADO = [
 async function mostrarErrosDosParametros(page: Page): Promise<void> {
   const main = page.locator('main#main');
   await main.getByLabel('NPS (média das notas): amarelo a partir de', { exact: true }).fill('9,5');
-  for (const [nome, valor] of VERMELHO_ERRADO) await main.getByLabel(`Vermelho: prazo ${nome}, em dias úteis`, { exact: true }).fill(valor);
+  for (const [nome, unidade, valor] of VERMELHO_ERRADO) await main.getByLabel(`Vermelho: prazo ${nome}, em ${unidade}`, { exact: true }).fill(valor);
   await main.getByLabel('Amarelos que valem vermelho', { exact: true }).fill('9');
   await main.getByRole('button', { name: 'Salvar parâmetros' }).click();
   await expect(main.getByRole('status').filter({ hasText: 'Não salvou: 6 campos precisam de correção.' })).toBeVisible();
 }
 
 /**
- * Comitê (Tela 1) no estado mais largo: a coluna amarela inteira e um cartão dela escolhido. No celular, a decisão abre
- * logo abaixo do cartão, dentro da coluna (especificação de fidelidade, 4.2).
+ * Comitê (Tela 1) no estado mais largo: a SPE confere e abre o Comitê (PR D), e a coluna amarela inteira e um cartão
+ * dela escolhido. No celular, a decisão abre logo abaixo do cartão, dentro da coluna (especificação de fidelidade, 4.2).
  */
 async function abrirDecisaoNoComite(page: Page): Promise<void> {
   const main = page.locator('main#main');
+  await main.getByRole('button', { name: 'Conferi: abrir o Comitê' }).click();
   const amarelo = main.getByRole('region', { name: /^Amarelo · \d+$/ });
   await amarelo.getByRole('button', { name: /^\+ \d+ municípios?$/ }).click();
   await amarelo.getByRole('button').nth(4).click();
   await expect(main.getByRole('region', { name: /^Decisão · / })).toBeVisible();
+}
+
+/** Plano de ação (X-06): o cadastro com 2 ações e os erros de todos os campos, o estado mais largo da tela. */
+async function mostrarErrosDoPlano(page: Page): Promise<void> {
+  const main = page.locator('main#main');
+  await main.getByRole('button', { name: '+ Adicionar ação' }).click();
+  await main.getByRole('button', { name: 'Cadastrar plano' }).click();
+  await expect(main.getByText('Corrija para cadastrar:')).toBeVisible();
+}
+
+/** O sino da barra (D18): a lista do que "seria enviado para" o perfil, aberta. */
+async function abrirOSino(page: Page): Promise<void> {
+  const main = page.locator('main#main');
+  await main.getByRole('button', { name: /^Alertas, / }).click();
+  await expect(main.getByRole('region', { name: 'Alertas' })).toBeVisible();
 }
 
 /** Ficha do município: o balão da decisão do Comitê aberto no último ponto da linha do tempo (N12), pelo foco. */
@@ -242,7 +261,13 @@ const TELAS: readonly TelaIntegra[] = [
   { path: '/integra/para-validar', marco: 'Para validar no dia 7' },
   // Semáforo: todas as rotas da seção 2.1 da especificação de fidelidade (02/12/2026), com a moldura do desenho V3.
   { path: '/integra/semaforo', marco: 'Mapa da plataforma: quem entra, por qual porta e para quê' },
-  { path: '/integra/semaforo/comite', marco: 'Painel do Comitê de Satisfação', preparar: abrirDecisaoNoComite },
+  { path: '/integra/semaforo/comite', marco: 'Painel do Comitê de Satisfação', estado: 'em consolidação, com o "Conferi"' },
+  {
+    path: '/integra/semaforo/comite',
+    marco: 'Painel do Comitê de Satisfação',
+    preparar: abrirDecisaoNoComite,
+    estado: 'Comitê aberto, com a decisão de um amarelo',
+  },
   // 1600 e 1920 px: o arranjo do PDF, com o "Como ler" numa coluna à direita (G8); a 1600 a Ficha, a Tela 6 e a Tela 9
   // ficam mais estreitas que a 1599.
   { path: `/integra/semaforo/municipio/${MUNICIPIO_VERMELHO}`, marco: 'Ficha do município', preparar: abrirDecisao, larguras: [1600, 1920] },
@@ -252,8 +277,9 @@ const TELAS: readonly TelaIntegra[] = [
   { path: `/integra/semaforo/municipio/${MUNICIPIO_VERMELHO}?aba=reservado`, marco: 'Ficha do município' },
   { path: `/integra/semaforo/municipio/${MUNICIPIO_VERMELHO}?aba=pesquisas`, marco: 'Ficha do município' },
   { path: `/integra/semaforo/municipio/${MUNICIPIO_VERMELHO}?aba=historico`, marco: 'Ficha do município' },
-  { path: `/integra/semaforo/municipio/${MUNICIPIO_VERMELHO}/plano-acao`, marco: 'Plano de ação' },
+  { path: `/integra/semaforo/municipio/${MUNICIPIO_VERMELHO}/plano-acao`, marco: 'Plano de ação', preparar: mostrarErrosDoPlano },
   { path: '/integra/semaforo/gestora', marco: 'Painel da gestora de referência' },
+  { path: '/integra/semaforo/gestora?sino=1', marco: 'Painel da gestora de referência', preparar: abrirOSino },
   { path: '/integra/semaforo/indicadores', marco: 'Indicadores para a SPE', preparar: abrirTabelasDaTela4 },
   { path: '/integra/semaforo/rede', marco: 'Semáforo · visão geral da rede' },
   // A Tela 5 com os 88 quadros ("ver todos", N31) e no modo Lista (N33): a tabela de 6 colunas.
@@ -1149,6 +1175,8 @@ test.describe('Semáforo · Tela 1: as 3 colunas e a decisão no arranjo do dese
     await page.setViewportSize({ width: 1366, height: 650 });
     await page.goto('/integra/semaforo/comite');
     expect(await verificarTela(page, MARCO_COMITE, rede)).toEqual([]);
+    // A demonstração abre em consolidação (PR D): a SPE confere e abre o Comitê, e a decisão ganha o "Confirmar cor".
+    await page.locator('main#main').getByRole('button', { name: 'Conferi: abrir o Comitê' }).click();
     const z6 = page.locator('main#main').getByRole('region', { name: /^Decisão · / });
     expect(await z6.evaluate((el) => el.scrollHeight > el.clientHeight + 1), 'a decisão não rola por dentro').toBe(false);
     const botao = z6.getByRole('button', { name: 'Confirmar cor' });
@@ -1170,6 +1198,8 @@ test.describe('Semáforo · Tela 1: as 3 colunas e a decisão no arranjo do dese
       await page.goto('/integra/semaforo/comite');
       expect(await verificarTela(page, MARCO_COMITE, rede)).toEqual([]);
       const main = page.locator('main#main');
+      // A demonstração abre em consolidação (PR D): a SPE confere e abre o Comitê.
+      await main.getByRole('button', { name: 'Conferi: abrir o Comitê' }).click();
       // A coluna Verde inteira e um cartão no meio dela: a página rola, e a decisão fica presa no topo (com o último
       // cartão, a página ia ao fim da grade, e a decisão se soltava).
       const verde = main.getByRole('region', { name: /^Verde · \d+$/ });

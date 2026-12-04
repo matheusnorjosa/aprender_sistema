@@ -57,6 +57,7 @@ export type ChaveTela =
   | 'municipio'
   | 'gestora'
   | 'tarefas'
+  | 'planoAcao'
   | 'pesquisa'
   | 'lider'
   | 'escuta'
@@ -168,20 +169,17 @@ export const DECIDIDO: readonly { numero: number; texto: string }[] = [
   },
   {
     numero: 33,
-    texto: 'Prazos em dias úteis (segunda a sexta): reunião com a Secretaria em 5, plano de ação em 15, devolutiva em 30.',
-  },
-  {
-    numero: 34,
     texto:
-      'O "contato em 48 h" vira 2 dias úteis. Caiu no plano de 02/12 (pergunta 3, "Confirmação única"): com o motor novo, o contato do vermelho volta a ser em 48 h corridas.',
+      'Prazos em dias úteis (segunda a sexta): reunião com a Secretaria em 5, plano de ação em 15, devolutiva em 30. Revista em 02/12 (plano aprovado, pergunta 3): "48 h" em horas corridas, "dias" corridos e "dias úteis" com os feriados nacionais e do Ceará (d3 p14, regra 1).',
   },
-  { numero: 35, texto: '"No bimestre" e "no semestre" contam a partir da publicação da cor (2 e 6 meses).' },
+  { numero: 34, texto: 'O "contato em 48 h" vira 2 dias úteis. Revista em 02/12 (plano aprovado, pergunta 3): cai; o contato com a Secretaria é em 48 h corridas (d3 p14).' },
+  {
+    numero: 35,
+    texto:
+      '"No bimestre" e "no semestre" contam a partir da publicação da cor (2 e 6 meses). Revista em 02/12 (plano aprovado, pergunta 3): a observação de formação vale no ciclo (75 dias, d3 p14); a visita técnica continua no semestre (6 meses depois da publicação).',
+  },
   { numero: 36, texto: 'As tarefas do vermelho ficam com as duas gestoras juntas (a de referência e a pedagógica).' },
-  {
-    numero: 37,
-    texto:
-      'O contato inicial do vermelho é com o articulador municipal. Caiu no plano de 02/12 (pergunta 3, "Confirmação única"): com o motor novo, o vermelho passa a "Contato com a Secretaria (48 h)"; até lá, as telas ainda mostram o contato com o articulador.',
-  },
+  { numero: 37, texto: 'O contato inicial do vermelho é com o articulador municipal. Revista em 02/12 (plano aprovado, pergunta 3): cai; o contato é com a Secretaria, em 48 h (d3 p14).' },
   {
     numero: 38,
     texto: 'Vermelho imediato muda a cor oficial na hora, e as tarefas começam; o Comitê confirma ou desfaz depois.',
@@ -191,9 +189,14 @@ export const DECIDIDO: readonly { numero: number; texto: string }[] = [
   { numero: 41, texto: 'O Comitê extraordinário é convocado a critério da SPE.' },
   {
     numero: 42,
-    texto: 'Se o Comitê desfaz um vermelho, as tarefas abertas dele ficam "canceladas pelo Comitê"; as feitas continuam registradas.',
+    texto:
+      'Se o Comitê desfaz um vermelho, as tarefas abertas dele ficam "canceladas pelo Comitê"; as feitas continuam registradas. Revista em 02/12 (plano aprovado, pergunta 3): cai; as abertas continuam até serem concluídas ou canceladas pela SPE, com justificativa (d3 p14, regra 3).',
   },
-  { numero: 43, texto: 'A mesma cor confirmada de novo reabre todas as tarefas da cor.' },
+  {
+    numero: 43,
+    texto:
+      'A mesma cor confirmada de novo reabre todas as tarefas da cor. Revista em 02/12 (plano aprovado, pergunta 3): cai; as abertas continuam até serem concluídas ou canceladas pela SPE (d3 p14, regra 3), e não se cria outra do mesmo tipo (regra 5).',
+  },
   { numero: 44, texto: 'O amarelo "em recuperação" recebe as tarefas do amarelo.' },
   { numero: 45, texto: 'Volta ao verde depois de 2 ciclos fechados seguidos sem alerta, contados da cor publicada.' },
   {
@@ -469,7 +472,11 @@ const LINHAS: Record<ChaveTela, Linha> = {
     modulo: 'Semáforo',
     titulo: 'Comitê',
     quem: quem({
-      spe: { faz: 'aplica', nota: 'confirma a cor de cada município, publica o ciclo e convoca o extraordinário', decisao: 41 },
+      spe: {
+        faz: 'aplica',
+        nota: 'confere o ciclo e abre o Comitê ("Conferi: abrir o Comitê"), confirma ou desfaz cada cor e publica o Semáforo em lote; convoca o extraordinário',
+        decisao: 41,
+      },
       operacional: { faz: 'aplica', nota: 'conduz com a SPE', decisao: 19 },
       // D4 do plano de 02/12, aprovada pelo dono: a gestora pedagógica e a Líder veem o Comitê só para ler.
       pedagogica: { faz: 've', nota: 'participa do Comitê e só lê (D4)' },
@@ -537,6 +544,22 @@ const LINHAS: Record<ChaveTela, Linha> = {
     }),
     complemento:
       'Cada gestora de referência vê só a própria carteira; a SPE e a Gerente Operacional, todas. Cancelar é só da SPE (V2 p14, regra 3): na demonstração, o perfil "SPE e gestora operacional" mostra o Cancelar das duas.',
+  },
+  // Plano de ação (X-06, sem desenho no PDF): d3 p14, "Quem age" do plano de ação pactuado.
+  planoAcao: {
+    modulo: 'Semáforo',
+    titulo: 'Plano de ação',
+    quem: quem({
+      spe: { faz: 've' },
+      operacional: OPERACIONAL_VE,
+      pedagogica: { faz: 'registra', nota: 'a gestora de referência, nos municípios da própria carteira, e a gestora pedagógica cadastram o plano (d3 p14)' },
+      lider: { faz: 've' },
+      coordenador: COORDENADOR_FORA,
+      diretoria: DIRETORIA_FORA,
+      superusuario: SUPER_VE,
+    }),
+    complemento:
+      'A gestora de referência, nos municípios da carteira dela, e a gestora pedagógica cadastram o plano (d3 p14); cadastrar conclui a tarefa "Plano de ação pactuado". A SPE e a Líder do NFP consultam.',
   },
   pesquisa: {
     modulo: 'Semáforo',

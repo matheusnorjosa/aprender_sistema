@@ -8,6 +8,7 @@
  */
 import { cicloAnterior, cicloDaData, periodoDoCiclo } from './calendario';
 import { somarDiasUteisComFeriados } from './feriados';
+import { PARAMETROS_PADRAO, type Parametros } from './parametros';
 import { contarOcorrencias } from './regras';
 import type {
   AcaoPlano,
@@ -90,32 +91,37 @@ export interface AncorasDoAno {
  * depois da aplicação. O resto é a "distribuição de referência" do d3 p21 (a 1ª formação 20 dias úteis depois do
  * alinhamento; as formações seguintes de 25 em 25), que o motor das ações (motor2) troca pelos prazos validados.
  */
-export function planoDeReferencia(a: AncorasDoAno): { acao: number; data: string }[] {
+export function planoDeReferencia(
+  a: AncorasDoAno,
+  prazos: Parametros['prazos_plano'] = PARAMETROS_PADRAO.prazos_plano,
+  formato: 'virtual' | 'presencial' = 'virtual',
+  primeiroContato: number = PARAMETROS_PADRAO.primeiro_contato_sme,
+): { acao: number; data: string }[] {
   const mais = (data: string, dias: number): string => somarDiasUteisComFeriados(data, dias);
   const d: Record<number, string> = {};
-  d[3] = mais(a.coordenador_informado, 5);
-  d[4] = mais(a.reuniao_alinhamento, 5);
+  d[3] = mais(a.coordenador_informado, primeiroContato);
+  d[4] = mais(a.reuniao_alinhamento, formato === 'virtual' ? prazos.articulacao_virtual : prazos.articulacao_presencial);
   d[5] = mais(a.reuniao_alinhamento, 20);
-  d[7] = mais(d[5], 30);
+  d[7] = mais(d[5], prazos.segunda_formacao);
   d[15] = mais(d[7], 25);
   d[17] = mais(d[15], 25);
   d[9] = mais(a.inicio_em_sala, 15);
-  d[10] = mais(d[9], 20);
+  d[10] = mais(d[9], prazos.insercao);
   d[11] = mais(d[10], 5);
   d[12] = mais(a.inicio_em_sala, 25);
-  d[13] = mais(d[12], 15);
+  d[13] = mais(d[12], prazos.compilacao);
   d[14] = mais(d[13], 5);
   d[22] = mais(a.inicio_semestre, 5);
   d[27] = mais(d[22], 25);
   d[29] = mais(d[27], 25);
   d[31] = mais(d[29], 25);
   d[19] = mais(a.inicio_semestre, 20);
-  d[20] = mais(d[19], 15);
+  d[20] = mais(d[19], prazos.compilacao);
   d[21] = mais(d[20], 5);
   d[24] = mais(a.inicio_semestre, 30);
-  d[25] = mais(d[24], 20);
+  d[25] = mais(d[24], prazos.insercao);
   d[26] = mais(d[25], 5);
-  for (const [feedback, formacao] of Object.entries(FORMACAO_DO_FEEDBACK)) d[Number(feedback)] = mais(d[formacao]!, 5);
+  for (const [feedback, formacao] of Object.entries(FORMACAO_DO_FEEDBACK)) d[Number(feedback)] = mais(d[formacao]!, prazos.feedback);
   return Object.keys(ACOES_DO_PLANO).map((n) => ({ acao: Number(n), data: d[Number(n)]! }));
 }
 

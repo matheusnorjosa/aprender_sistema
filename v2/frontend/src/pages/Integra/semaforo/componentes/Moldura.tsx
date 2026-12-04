@@ -4,13 +4,13 @@
  * do perfil, o sino de alertas e o selo, a faixa do celular da Tela 10, o cabeçalho de cada tela (linha de cima, título
  * e pergunta) e o aviso das telas que ainda não chegaram (D16).
  */
-import { useEffect, useRef, useState, type FormEvent, type JSX, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type JSX, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { Button, Typography } from 'antd';
 import { BellOutlined } from '@ant-design/icons';
 
 import { useAcesso } from '../../../../contexts/AcessoContext';
-import { CLASSE_CAMPO, formatarDia } from '../../ica/componentes/estilos';
+import { CLASSE_CAMPO } from '../../ica/componentes/estilos';
 import { FAIXA_DEMONSTRACAO as FAIXA, VISUAL_SEMAFORO } from '../../visual';
 import {
   caminhoDe,
@@ -26,9 +26,10 @@ import {
   type DadosDaTela,
   type Perfil,
 } from '../navegacao';
+import { avisosDaDemonstracao, avisosDoPerfil, GATILHOS, type Aviso, type Destinatario } from '../avisos';
+import { coordenadorDaDemonstracao } from '../listaDeTarefas';
 import { useSemaforoDemo } from '../SemaforoDemoContext';
 import { useEstadoDaFicha } from '../voltarDaFicha';
-import { nomeDoMunicipio } from './corEAlerta';
 
 const { Title } = Typography;
 
@@ -114,11 +115,23 @@ export function FaixaDaDemonstracao({ aviso }: { aviso?: string | undefined }): 
   );
 }
 
-/** Um alerta do sino: o município e o dia em que a cor mudou na hora. */
-interface Alerta {
-  municipio: { id: number; nome: string; uf: string };
-  desde: string;
-}
+/** O nome de quem recebe, na frase "Seria enviado para …". */
+const NOME_DO_DESTINATARIO: Readonly<Record<Destinatario, string>> = {
+  spe: 'SPE',
+  gestora_referencia: 'gestora de referência',
+  pedagogica: 'gestora pedagógica',
+  coordenador: 'coordenador',
+  formador: 'formador',
+  relacionamento: 'Relacionamento',
+  lider: 'Líder do NFP',
+  articulador: 'articulador',
+};
+
+/** "a", "a e b", "a, b e c". */
+const juntar = (itens: readonly string[]): string => (itens.length <= 1 ? (itens[0] ?? '') : `${itens.slice(0, -1).join(', ')} e ${itens.at(-1)}`);
+
+/** O sino mostra os mais novos; o número diz quantos são. */
+const NO_SINO = 10;
 
 /**
  * G1 a G3 e G10: a barra verde-escura com os cantos de cima arredondados, o logo, o menu do perfil (o item ativo numa
@@ -128,10 +141,11 @@ interface Alerta {
  * "Configurações" (a Tela 11) só aparece para quem tem `manage_ica_pesos` (SPE e superusuários; decisão do dono de
  * 03/12/2026): na demonstração, no menu do perfil SPE.
  *
- * O sino abre a lista embaixo da barra; Esc, clicar fora ou trocar de tela fecham. Por enquanto, só o vermelho na hora
- * que aguarda o Comitê, com o link para a Ficha; os outros avisos da V2 p19 vêm depois.
+ * O sino abre a lista embaixo da barra; Esc, clicar fora ou trocar de tela fecham. D18 e d3 p20: os avisos das duas
+ * últimas semanas que seriam enviados ao perfil (`avisos.ts`), cada um com "Seria enviado para …" e o link para o
+ * município (a Ficha, para quem a abre, D5) ou para a tela do perfil.
  */
-export function BarraDoTopo({ perfil, alertas }: { perfil: Perfil; alertas: readonly Alerta[] }): JSX.Element {
+export function BarraDoTopo({ perfil, alertas }: { perfil: Perfil; alertas: readonly Aviso[] }): JSX.Element {
   const { pathname } = useLocation();
   const caminho = caminhoDe(pathname);
   const { canManageIcaPesos } = useAcesso().caps;
@@ -167,7 +181,16 @@ export function BarraDoTopo({ perfil, alertas }: { perfil: Perfil; alertas: read
   };
 
   return (
-    <div ref={caixa} onKeyDown={aoTeclar} className="print:hidden">
+    <div
+      ref={caixa}
+      onKeyDown={aoTeclar}
+      // O Tab que sai da caixa fecha a lista, como o clique fora: sem link na lista (o coordenador), o foco ia para a
+      // tela e o Esc não a fechava mais. Sem `relatedTarget` (clique num texto da lista), quem fecha é o clique fora.
+      onBlur={(e) => {
+        if (aberto && e.relatedTarget !== null && !caixa.current?.contains(e.relatedTarget)) setAbertoEm(null);
+      }}
+      className="print:hidden"
+    >
       <div className="sem-barra flex flex-wrap items-center gap-x-4 gap-y-2 rounded-t-[11px] px-3 py-2.5 sm:px-4" style={{ background: VISUAL_SEMAFORO.barra }}>
         <LogoA tamanho={36} />
         {menu.length > 0 && (
@@ -218,19 +241,35 @@ export function BarraDoTopo({ perfil, alertas }: { perfil: Perfil; alertas: read
         </div>
       </div>
       <section id="semaforo-alertas" aria-label="Alertas" hidden={!aberto} className="border-0 border-b border-solid p-3 sm:px-4" style={{ borderColor: VISUAL_SEMAFORO.borda }}>
-        {n === 0 ? (
+        {/* Fechado, sem conteúdo: a lista só existe aberta (o texto escondido seria lido por quem varre a página). */}
+        {!aberto ? null : n === 0 ? (
           <p className="m-0">Nenhum alerta novo.</p>
         ) : (
           <ul className="m-0 list-none space-y-1 p-0">
-            {alertas.map(({ municipio, desde }) => (
-              <li key={municipio.id}>
-                <Link to={`${RAIZ}/municipio/${municipio.id}`} state={estadoDaFicha}>
-                  {nomeDoMunicipio(municipio)}
-                </Link>{' '}
-                · Vermelho provisório desde {formatarDia(desde).slice(0, 5)}: aguarda o Comitê
-              </li>
-            ))}
+            {alertas.slice(0, NO_SINO).map((a) => {
+              const para = perfil.abreFicha && a.municipio !== undefined ? `${RAIZ}/municipio/${a.municipio}${a.aba ? `?aba=${a.aba}` : ''}` : `${RAIZ}/${perfil.porta}`;
+              return (
+                <li key={a.id}>
+                  {/* O link que levaria à própria tela não leva a lugar nenhum: fica só o texto. Clicar fecha a lista. */}
+                  {para === pathname ? (
+                    <span>{a.texto}</span>
+                  ) : (
+                    <Link to={para} state={estadoDaFicha} onClick={() => setAbertoEm(null)}>
+                      {a.texto}
+                    </Link>
+                  )}{' '}
+                  <span className="text-sm">
+                    · {GATILHOS[a.gatilho].situacao} · Seria enviado para {juntar(a.destinatarios.map((d) => NOME_DO_DESTINATARIO[d]))}, no sino e por e-mail.
+                  </span>
+                </li>
+              );
+            })}
           </ul>
+        )}
+        {aberto && n > NO_SINO && (
+          <p className="m-0 mt-2 text-sm">
+            Mostrando os {NO_SINO} mais novos de {n} avisos das duas últimas semanas.
+          </p>
         )}
       </section>
     </div>
@@ -249,15 +288,19 @@ function FaixaDoCelular(): JSX.Element {
 
 /** O painel branco de cada tela: a barra no topo (ou, na Tela 10, a faixa do celular) e a tela embaixo. */
 function Painel({ celular = false, children }: { celular?: boolean | undefined; children: ReactNode }): JSX.Element {
-  const { perfil } = usePerfil();
-  const { dados, situacoes } = useSemaforoDemo();
-  // Só quem abre a Ficha recebe o alerta com o link para ela (L5 e D5).
-  const alertas: Alerta[] = perfil.abreFicha
-    ? situacoes.flatMap((s) => {
-        const municipio = dados.municipios.find((m) => m.id === s.municipio);
-        return s.aguardando_comite && s.decisao_vigente && municipio ? [{ municipio, desde: s.decisao_vigente.publicada_em }] : [];
-      })
-    : [];
+  const { perfil, gestoraDaDemo } = usePerfil();
+  const { dados, situacoes, parametros } = useSemaforoDemo();
+  const todos = useMemo(() => avisosDaDemonstracao(dados, situacoes, parametros), [dados, situacoes, parametros]);
+  // A gestora de referência da demonstração recebe só os da carteira dela (V2 p4); o coordenador, só os dele e dos
+  // municípios dele (d3 p20), o mesmo coordenador da Tela 7.
+  const coordenador = perfil.chave === 'coordenador' ? coordenadorDaDemonstracao(dados) : null;
+  const carteira =
+    perfil.chave === 'gestora_referencia' && gestoraDaDemo !== null
+      ? new Set(dados.municipios.filter((m) => String(m.gestora_referencia) === gestoraDaDemo).map((m) => m.id))
+      : coordenador !== null
+        ? new Set(dados.municipios.filter((m) => m.projetos.some((p) => p.coordenador === coordenador)).map((m) => m.id))
+        : null;
+  const alertas = avisosDoPerfil(todos, perfil.chave, carteira, coordenador);
   return (
     <div className="sem-painel">
       {celular ? <FaixaDoCelular /> : <BarraDoTopo perfil={perfil} alertas={alertas} />}

@@ -6,6 +6,9 @@
  * resposta só aparece no tipo dela: a tabela da Tela 3 não a tem. A ação de cada linha segue o perfil (`TabelaDeTarefas`):
  * as gestoras registram, a SPE cancela com justificativa.
  *
+ * A tabela é a do motor de tarefas (Desenho V3, p. 14), com a coluna "Evidência que conclui"; "Registrar" conclui a
+ * tarefa de verdade, com a evidência (o plano na tela do plano de ação; a ata na Tela 9; o resto num diálogo).
+ *
  * X-01 pede "todos os municípios do perfil": a gestora de referência vê só a carteira dela (V2 p4, "Sua carteira" e
  * "E (suas)"), sem o filtro de gestora e sem a observação de formação, como na Tela 3, e os filtros só oferecem o que há
  * na carteira; a gestora vem da sessão (`useGestoraDaDemo`), e não só do endereço.
@@ -18,7 +21,7 @@ import { formatarDia } from '../ica/componentes/estilos';
 import { nomeDoMunicipio } from './componentes/corEAlerta';
 import { CartaoZona, Exportar, LinhaDeFiltros, PRAZO, type Filtro } from './componentes/PecasDoDesenho';
 import { DialogoDaTarefa, TabelaDeTarefas, type ModoDoDialogo } from './componentes/TabelaDeTarefas';
-import { carteiraDe, horaDoPrazo, linhasDeTarefas, useGestoraDaDemo, type LinhaTarefa } from './listaDeTarefas';
+import { carteiraDe, DE_OUTROS, horaDoPrazo, linhasDeTarefas, useGestoraDaDemo, type LinhaTarefa } from './listaDeTarefas';
 import { usePerfil } from './navegacao';
 import { ROTULO_COR } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
@@ -74,7 +77,7 @@ export default function Tarefas(): JSX.Element {
       (!cor || cores.get(m.id) === cor),
   );
   const linhas = linhasDeTarefas(dados, situacoes, municipios, parametros).filter(
-    (l) => (tipo ? l.tipo === tipo : l.tipo !== 'pesquisa') && !(daGestora && l.resposta?.chave === 'observacao_formacao'),
+    (l) => (tipo ? l.tipo === tipo : l.tipo !== 'pesquisa') && !(daGestora && DE_OUTROS.has(l.resposta?.chave ?? '')),
   );
 
   // V2 p4, "Sua carteira": as opções da gestora de referência saem da carteira dela, e nenhuma dá lista vazia por ser de fora.
@@ -131,8 +134,8 @@ export default function Tarefas(): JSX.Element {
   const baixarPlanilha = (): void =>
     baixarCsv(
       'semaforo_tarefas.csv',
-      ['Município', 'Cor', 'Tarefa', 'Prazo', 'Situação'],
-      linhas.map((l) => [nomeDoMunicipio(l.municipio), ROTULO_COR[l.cor], l.tarefa, l.prazo ? formatarDia(l.prazo) + horaDoPrazo(l.prazo) : '', PRAZO[l.situacao].texto]),
+      ['Município', 'Cor', 'Tarefa', 'Prazo', 'Situação', 'Evidência que conclui'],
+      linhas.map((l) => [nomeDoMunicipio(l.municipio), ROTULO_COR[l.cor], l.tarefa, l.prazo ? formatarDia(l.prazo) + horaDoPrazo(l.prazo) : '', PRAZO[l.situacao].texto, l.evidencia]),
     );
 
   return (
@@ -153,6 +156,7 @@ export default function Tarefas(): JSX.Element {
           titulo="Tarefas em aberto"
           linhas={linhas}
           vazio="Nenhuma tarefa com estes filtros."
+          comEvidencia
           aoRegistrar={(linha) => setDialogo({ linha, modo: 'concluir' })}
           aoCancelar={(linha) => setDialogo({ linha, modo: 'cancelar' })}
         />

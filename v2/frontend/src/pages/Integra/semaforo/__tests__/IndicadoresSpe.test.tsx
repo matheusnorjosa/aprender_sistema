@@ -3,7 +3,7 @@
  * T4-01 a T4-07 e N25 a N29; decisões D9 e D10; crítica: barras na cor da faixa e "ver os N" dos vermelhos). DADOS
  * SIMULADOS.
  */
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
@@ -13,6 +13,7 @@ import * as exportar from '../../ica/exportar';
 import { VISUAL_SEMAFORO } from '../../visual';
 import { avaliarMunicipio, gerarDadosSemaforo, HISTORIAS_SEMAFORO, periodoDoCiclo, SEMENTE_SEMAFORO, type DadosSemaforo, type SituacaoMunicipio } from '../dados';
 import { PARAMETROS_PADRAO } from '../parametros';
+import { estadoInicial, reducerSemaforoDemo } from '../SemaforoDemoContext';
 import { duasCasas, mediaDaPesquisa, mediaNps, reuniaoEmDia } from '../regras';
 import type { Ciclo, Cor } from '../tipos';
 import { renderTelaSemaforo } from './telaSemaforo';
@@ -437,6 +438,26 @@ describe('Tela 4 · Z1, metas do processo (T4-03)', { timeout: 20000 }, () => {
     await user.click(within(c).getByRole('button', { name: /^ver os / }));
     expect(within(c).getByRole('link', { name: `${atrasado!.nome}-${atrasado!.uf}` }).closest('li')).toHaveTextContent('plano atrasado');
     expect(within(c).getByRole('link', { name: `${semPlano!.nome}-${semPlano!.uf}` }).closest('li')).toHaveTextContent('plano de ação não cadastrado');
+  });
+
+  test('d3 p15, item 6: o plano cadastrado na tela Plano de ação (motor2) conclui a tarefa e conta no prazo', async () => {
+    const user = userEvent.setup();
+    // Em 16/12, o plano de Horizonte (prazo 15/12) venceu sem cadastro; cadastrado em 07/12, ele ficou no prazo.
+    const depois: DadosSemaforo = { ...DADOS, data_referencia: '2026-12-16' };
+    const horizonte = idDe(HISTORIAS_SEMAFORO.vermelho_prazo_hoje);
+    const plano = { id: 1, municipio: horizonte, pactuado_em: '2026-12-04', acoes: [{ descricao: 'Reunião com os diretores', responsavel: 'Gestora de referência', prazo: '2026-12-20' }], registrado_por: 'Gestora de referência', registrado_em: '2026-12-07' };
+    const comPlano = reducerSemaforoDemo(estadoInicial(depois), { tipo: 'plano', plano }).dados;
+    for (const [dados, situacao] of [
+      [depois, 'plano atrasado'],
+      [comPlano, 'plano no prazo'],
+    ] as const) {
+      await abrir(dados);
+      await escolherCiclo(user, ABERTO);
+      const c = cartao('Vermelhos com plano de ação no prazo');
+      await user.click(within(c).getByRole('button', { name: /^ver os / }));
+      expect(within(c).getByRole('link', { name: 'Horizonte-CE' }).closest('li')).toHaveTextContent(situacao);
+      cleanup();
+    }
   });
 });
 

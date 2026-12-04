@@ -57,15 +57,22 @@ describe('PARAMETROS_PADRAO', () => {
       meta_resposta_horas: 48,
       meses_entre_reunioes: { verde: 6, amarelo: 3, vermelho: 3 },
       dias_entre_reunioes: 30,
+      // Motor de tarefas do Desenho V3 (p. 14; motor2): horas e dias corridos, dias úteis com feriados.
       prazos_tarefas: {
         contato_articulador: { tipo: 'dias_uteis', valor: 10 },
-        observacao_formacao: { tipo: 'meses', valor: 2 },
-        contato_48h: { tipo: 'dias_uteis', valor: 2 },
-        reuniao_secretaria: { tipo: 'dias_uteis', valor: 5 },
-        plano_acao: { tipo: 'dias_uteis', valor: 15 },
-        devolutiva: { tipo: 'dias_uteis', valor: 30 },
+        observacao_formacao: { tipo: 'dias', valor: 75 },
+        acompanhar_comite: { tipo: 'comite', valor: 1 },
+        contato_48h: { tipo: 'horas', valor: 48 },
+        reuniao_secretaria: { tipo: 'dias', valor: 5 },
+        plano_acao: { tipo: 'dias', valor: 15 },
+        devolutiva: { tipo: 'dias', valor: 30 },
+        acompanhamento_quinzenal: { tipo: 'dias', valor: 15 },
         visita_tecnica: { tipo: 'meses', valor: 6 },
       },
+      // O motor das ações do coordenador (d3 p15; D28: sem campo na Tela 11, menos os dois de cima).
+      primeiro_contato_sme: 5,
+      acoes_atencao: 5,
+      prazos_plano: { articulacao_virtual: 5, articulacao_presencial: 10, feedback: 5, segunda_formacao: 30, compilacao: 15, insercao: 20 },
     });
   });
 
@@ -116,9 +123,10 @@ describe('outro Parametros muda a regra; sem argumento, nada muda', () => {
     });
     expect(RESPOSTA_POR_COR.amarelo.tarefas.map((t) => [t.prazo, t.prazo_texto])).toEqual([
       [{ tipo: 'dias_uteis', valor: 10 }, 'em até 10 dias úteis'],
-      [{ tipo: 'meses', valor: 2 }, 'no bimestre'],
+      [{ tipo: 'dias', valor: 75 }, 'no ciclo (75 dias)'],
+      [{ tipo: 'comite', valor: 1 }, 'até o próximo Comitê'],
     ]);
-    expect(RESPOSTA_POR_COR.vermelho.o_que_fazer.startsWith('Contato com o articulador municipal em 2 dias úteis, reunião')).toBe(true);
+    expect(RESPOSTA_POR_COR.vermelho.o_que_fazer.startsWith('Contato com a Secretaria em 48 h, reunião')).toBe(true);
   });
 
   it('o texto da régua segue os números', () => {
@@ -173,11 +181,11 @@ describe('outro Parametros muda a regra; sem argumento, nada muda', () => {
     const prazos = {
       ...PARAMETROS_PADRAO.prazos_tarefas,
       contato_articulador: { tipo: 'dias_uteis' as const, valor: 5 },
-      contato_48h: { tipo: 'dias_uteis' as const, valor: 1 },
+      contato_48h: { tipo: 'horas' as const, valor: 24 },
     };
     const r = respostaPorCor(com({ prazos_tarefas: prazos, meses_entre_reunioes: { verde: 12, amarelo: 4, vermelho: 2 } }));
     expect(r.amarelo.tarefas[0]).toMatchObject({ prazo: { tipo: 'dias_uteis', valor: 5 }, prazo_texto: 'em até 5 dias úteis' });
-    expect(r.vermelho.o_que_fazer.startsWith('Contato com o articulador municipal em 1 dia útil, reunião')).toBe(true);
+    expect(r.vermelho.o_que_fazer.startsWith('Contato com a Secretaria em 24 h, reunião')).toBe(true);
     expect([r.verde.rotina.at(-1), r.amarelo.rotina, r.vermelho.rotina.at(-1)]).toEqual([
       'Reunião de escuta a cada 12 meses',
       ['Reunião de escuta a cada 4 meses'],
@@ -190,8 +198,8 @@ describe('outro Parametros muda a regra; sem argumento, nada muda', () => {
     expect(prazoDaPesquisa('2026-03-02', com({ dias_uteis_pesquisa: 5 }))).toBe('2026-03-09');
     expect(prazoDoRelatorio('2026-11', com({ dia_util_do_relatorio: 1 }))).toBe('2026-12-01');
     expect(prazoDaAta('2026-03-02', com({ dias_uteis_ata: 1 }))).toBe('2026-03-03');
-    const prazos = { ...PARAMETROS_PADRAO.prazos_tarefas, contato_48h: { tipo: 'dias_uteis' as const, valor: 1 } };
-    expect(criarTarefas('vermelho', 7, '2026-11-24', 1, com({ prazos_tarefas: prazos }))[0]?.prazo_em).toBe('2026-11-25');
+    const prazos = { ...PARAMETROS_PADRAO.prazos_tarefas, contato_48h: { tipo: 'horas' as const, valor: 24 } };
+    expect(criarTarefas('vermelho', 7, '2026-11-24', 1, com({ prazos_tarefas: prazos }), { proximoComite: '2027-01-08' })[0]?.prazo_em).toBe('2026-11-25T09:00');
     const meses = { verde: 12, amarelo: 3, vermelho: 3 };
     expect(reuniaoEmDia(['2026-01-10'], 'verde', '2026-11-24')).toBe(false);
     expect(reuniaoEmDia(['2026-01-10'], 'verde', '2026-11-24', com({ meses_entre_reunioes: meses }))).toBe(true);
@@ -219,7 +227,7 @@ describe('outro Parametros muda a regra; sem argumento, nada muda', () => {
 
   it('criarTarefas tira os títulos e os prazos de respostaPorCor(p)', () => {
     const prazos = { ...PARAMETROS_PADRAO.prazos_tarefas, plano_acao: { tipo: 'dias_uteis' as const, valor: 1 } };
-    const tarefas = criarTarefas('vermelho', 7, '2026-11-24', 1, com({ prazos_tarefas: prazos }));
+    const tarefas = criarTarefas('vermelho', 7, '2026-11-24', 1, com({ prazos_tarefas: prazos }), { proximoComite: '2027-01-08' });
     expect(tarefas.map((t) => t.titulo)).toEqual(respostaPorCor().vermelho.tarefas.map((t) => t.titulo));
     expect(tarefas.find((t) => t.chave === 'plano_acao')?.prazo_em).toBe('2026-11-25');
   });

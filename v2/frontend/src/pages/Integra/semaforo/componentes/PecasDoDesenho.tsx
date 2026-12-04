@@ -358,7 +358,11 @@ export function CartaoZona({ titulo, numero, destaque, fundo, nivel = 2, ajuda, 
 
 /** L7: botão principal, cheio no verde com texto branco (o verde do tema do Semáforo, `TEMA_DO_SEMAFORO`). */
 export function BotaoPrincipal(props: Omit<ButtonProps, 'type' | 'size'>): JSX.Element {
-  return <Button {...props} type="primary" size="large" className="font-semibold" />;
+  // Desabilitado, verde-claro com o texto branco, como no desenho (i4 p02), e não o cinza do antd.
+  const apagado = props.disabled
+    ? { background: VISUAL_SEMAFORO.principalApagado, borderColor: VISUAL_SEMAFORO.principalApagado, color: '#fff', cursor: 'not-allowed' }
+    : undefined;
+  return <Button {...props} type="primary" size="large" className="font-semibold" style={{ ...apagado, ...props.style }} />;
 }
 
 /** L7: botão secundário, fundo branco, borda verde-clara e texto verde em semi-negrito, com o peso do principal (p3 e p9). */

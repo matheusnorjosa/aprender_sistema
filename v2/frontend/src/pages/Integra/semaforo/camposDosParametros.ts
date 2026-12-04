@@ -6,8 +6,14 @@
 import type { Parametros } from './parametros';
 import type { ChaveTarefa, Prazo } from './tipos';
 
-/** "dias úteis", "meses": a unidade de cada prazo de tarefa, que segue o tipo dele. */
-export const UNIDADE_DO_PRAZO: Record<Prazo['tipo'], string> = { dias_uteis: 'dias úteis', meses: 'meses' };
+/** "horas corridas", "dias corridos", "dias úteis", "meses": a unidade de cada prazo de tarefa, que segue o tipo dele. */
+export const UNIDADE_DO_PRAZO: Record<Prazo['tipo'], string> = {
+  horas: 'horas corridas',
+  dias: 'dias corridos',
+  dias_uteis: 'dias úteis',
+  meses: 'meses',
+  comite: 'Comitê',
+};
 
 interface Campo {
   /** O nome na auditoria: "faixa verde da média da pesquisa". */
@@ -56,7 +62,8 @@ function prazoDe(chave: ChaveTarefa, oque: string): Campo {
       p.prazos_tarefas[chave].valor = v;
     },
     unidade: (p) => UNIDADE_DO_PRAZO[p.prazos_tarefas[chave].tipo],
-    faixa: de1a(90),
+    // O contato do vermelho é em horas (48 h): até 30 dias delas.
+    faixa: (p) => de1a(p.prazos_tarefas[chave].tipo === 'horas' ? 720 : 90)(),
   };
 }
 
@@ -177,7 +184,7 @@ export function conferirRascunho(rascunho: Rascunho, base: Parametros): Conferen
   return { parametros: novos, erros };
 }
 
-const SINGULAR: Readonly<Record<string, string>> = { 'dias úteis': 'dia útil', 'horas corridas': 'hora corrida', meses: 'mês' };
+const SINGULAR: Readonly<Record<string, string>> = { 'dias úteis': 'dia útil', 'dias corridos': 'dia corrido', 'horas corridas': 'hora corrida', meses: 'mês' };
 
 /** As mudanças de `antes` para `depois`, na ordem da tela, escritas para a auditoria. */
 export function mudancas(antes: Parametros, depois: Parametros): { oque: string; de: string; para: string }[] {

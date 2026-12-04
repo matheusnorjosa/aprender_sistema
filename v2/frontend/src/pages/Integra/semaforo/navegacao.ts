@@ -218,8 +218,8 @@ export const TELAS_DO_DESENHO = {
     pergunta: 'o que está acontecendo com este município, desde quando e o que está sendo feito?',
     pagina: 3,
   },
-  // X-06: sem desenho no PDF; a consulta chega com a Ficha (PR G) e o cadastro, no Marco 2.
-  planoAcao: { titulo: 'Plano de ação' },
+  // X-06: sem desenho no PDF; consulta e cadastro (motor2).
+  planoAcao: { titulo: 'Plano de ação', linhaDeCima: 'Sem desenho no PDF · montada com as peças do desenho' },
   gestora: {
     titulo: 'Painel da gestora de referência',
     linhaDeCima: 'Tela 3 · Gestora de referência (cerca de 15 municípios)',

@@ -16,12 +16,13 @@
  * - 31: NPS é a média das notas (decisão do PDF), e a tela mostra também a maior e a menor; 8,5 é amarelo.
  * - 32: as ocorrências contavam desde a 1ª formação do ano; o plano de 02/12 trocou pela janela de 3 meses até o fim do
  *   ciclo (`ocorrenciasNaJanela`). Nada é apagado.
- * - 33 e 34: os prazos do vermelho são dias úteis, de segunda a sexta (o dono escolheu essa opção, e não a que
- *   descontava os feriados: feriado em dia de semana conta como dia útil): contato em 2, Secretaria em 5, plano em
- *   15, devolutiva em 30. 35: "no bimestre" e "no semestre" são 2 e 6 meses depois da publicação (no sábado ou no
- *   domingo, vale a segunda-feira seguinte; leitura em Para validar).
+ * - 33, 34 e 37 caíram com o plano de 02/12 (pergunta 3): os prazos das tarefas seguem o Desenho V3 (p. 14): contato
+ *   com a Secretaria em 48 h corridas, reunião em 5 dias, plano em 15 e devolutiva em 30 dias corridos, e os dias
+ *   úteis com os feriados nacionais e do Ceará. 35: "no semestre" são 6 meses depois da publicação; o prazo em dias ou
+ *   meses que cai no fim de semana ou no feriado passa para o dia útil seguinte (leitura em Para validar).
  * - 38 e 39: um vermelho ou três amarelos mudam a cor na hora (`vermelho_imediato`).
- * - 42 e 43: tarefa cancelada pelo Comitê ou substituída fica guardada com o estado.
+ * - 42 e 43 caíram (d3 p14, regras 3 e 5): as abertas continuam até a conclusão ou o cancelamento justificado pela SPE,
+ *   e não nasce tarefa repetida enquanto houver outra igual aberta.
  * - 48: ata da reunião de escuta até 5 dias úteis depois. 49: convergência. 50: tempo de resposta (meta 48 h).
  *
  * PR B1 (documentos V2 e V3 de 02/12/2026): a pesquisa vai de 1 a 4, com as faixas 3,25 e 2,5 (`parametros.ts`), e é
@@ -32,6 +33,7 @@
  * pergunta 3: a observação nasce no sistema, na Tela 6.
  */
 import { formatarDia } from '../ica/componentes/estilos';
+import { emDiaUtilComFeriados, somarDiasUteisComFeriados } from './feriados';
 import { type Faixa, type Parametros, PARAMETROS_PADRAO } from './parametros';
 import type {
   AvaliacaoIndicador,
@@ -460,12 +462,24 @@ export interface RespostaDaCor {
   rotina: readonly string[];
 }
 
-/** "em 2 dias úteis", "em até 10 dias úteis", "no bimestre", "no semestre", "em 1 mês". */
+/** "em 48 h", "em 5 dias", "em até 10 dias úteis", "no ciclo (75 dias)", "no semestre", "até o próximo Comitê". */
 function textoDoPrazo(prazo: Prazo, ate: boolean): string {
-  if (prazo.tipo === 'dias_uteis') return `em ${ate ? 'até ' : ''}${prazo.valor} ${prazo.valor === 1 ? 'dia útil' : 'dias úteis'}`;
-  if (prazo.valor === 2) return 'no bimestre';
-  if (prazo.valor === 6) return 'no semestre';
-  return `em ${prazo.valor} ${prazo.valor === 1 ? 'mês' : 'meses'}`;
+  const ou = (um: string, varios: string): string => (prazo.valor === 1 ? um : varios);
+  switch (prazo.tipo) {
+    case 'horas':
+      return `em ${prazo.valor} h`;
+    case 'dias':
+      // A observação de formação: "No ciclo (75 dias)" (d3 p14).
+      return prazo.valor === 75 ? 'no ciclo (75 dias)' : `em ${prazo.valor} ${ou('dia', 'dias')}`;
+    case 'dias_uteis':
+      return `em ${ate ? 'até ' : ''}${prazo.valor} ${ou('dia útil', 'dias úteis')}`;
+    case 'comite':
+      return 'até o próximo Comitê';
+    case 'meses':
+      if (prazo.valor === 2) return 'no bimestre';
+      if (prazo.valor === 6) return 'no semestre';
+      return `em ${prazo.valor} ${ou('mês', 'meses')}`;
+  }
 }
 
 /** "reunião de escuta trimestral", ou "reunião de escuta a cada 4 meses" quando o período não tem nome. */
@@ -473,12 +487,20 @@ function reuniaoDeEscuta(meses: number): string {
   return `reunião de escuta ${NOME_DO_PERIODO[meses] ?? cadaMeses(meses)}`;
 }
 
-/** A tabela da seção 5, com os prazos e as reuniões de `p`. */
+/**
+ * A tabela do motor de tarefas (Desenho V3, p. 14), com os prazos e as reuniões de `p`: quem age, a tarefa, o prazo e a
+ * evidência que conclui. Enviar a pesquisa do ciclo vale para todas as cores e não é tarefa de cor (pergunta 10): é a
+ * rotina do ciclo, e a pesquisa sem resposta aparece na lista de tarefas. A reunião de escuta (semestral no verde,
+ * trimestral no amarelo e no vermelho) é a série calculada das reuniões (`listaDeTarefas`), e muda de período quando a
+ * cor muda (decisão 13).
+ */
 export function respostaPorCor(p: Parametros = PARAMETROS_PADRAO): Record<Cor, RespostaDaCor> {
-  const tarefa = (chave: ChaveTarefa, titulo: string, ate = false): ModeloTarefa => {
+  const tarefa = (chave: ChaveTarefa, titulo: string, quem_age: string, evidencia: string, ate = false): ModeloTarefa => {
     const prazo = p.prazos_tarefas[chave];
-    return { chave, titulo, prazo, prazo_texto: textoDoPrazo(prazo, ate) };
+    return { chave, titulo, prazo, prazo_texto: textoDoPrazo(prazo, ate), quem_age, evidencia };
   };
+  const GR = 'Gestora de referência';
+  const DUAS = 'Gestora de ref. e gestora pedagógica';
   const escuta = (cor: Cor): string => `Reunião de escuta ${cadaMeses(p.meses_entre_reunioes[cor])}`;
   const verde = NOME_DO_PERIODO[p.meses_entre_reunioes.verde];
   return {
@@ -492,25 +514,30 @@ export function respostaPorCor(p: Parametros = PARAMETROS_PADRAO): Record<Cor, R
       quem_age: 'Gestora de referência e coordenador(es)',
       o_que_fazer: 'Conversar com o articulador, observar uma formação e acompanhar o caso no Comitê',
       tarefas: [
-        tarefa('contato_articulador', 'Contato com o articulador', true),
+        tarefa('contato_articulador', 'Contato com o articulador', GR, 'Registro do contato', true),
         // Plano de 02/12 (pergunta 3; a decisão 94 caiu): a gestora pedagógica registra a observação na Tela 6, e ela
         // conclui esta tarefa (V2 p14). O nome é o da V2 p14.
-        tarefa('observacao_formacao', 'Observação de formação'),
+        tarefa('observacao_formacao', 'Observação de formação', 'Gestora pedagógica / coordenador(es)', 'Observação registrada'),
+        tarefa('acompanhar_comite', 'Acompanhar o caso no Comitê', 'Comitê', 'Decisão registrada'),
       ],
       rotina: [escuta('amarelo')],
     },
     vermelho: {
       quem_age: 'Gestora de referência e gestora pedagógica',
-      // Rodada 3: na ordem das tarefas, começando pelo contato com o articulador municipal (decisões 34 e 37).
-      o_que_fazer: `Contato com o articulador municipal ${textoDoPrazo(p.prazos_tarefas.contato_48h, false)}, reunião com a Secretaria, plano de ação pactuado, devolutiva, visita técnica ${textoDoPrazo(p.prazos_tarefas.visita_tecnica, false)}, ${reuniaoDeEscuta(p.meses_entre_reunioes.vermelho)} e acompanhamento até a saída do vermelho`,
-      // Decisões 33 e 34: dias úteis; o "contato em 48 h" do PDF vira 2 dias úteis, com o articulador (decisão 37).
-      // A chave `contato_48h` é o nome interno de antes; só o texto mudou.
+      // Plano de 02/12 (pergunta 3): no vermelho vale o "Contato com a Secretaria · 48 h" do desenho; as decisões 34 e
+      // 37 (2 dias úteis, com o articulador) caíram.
+      o_que_fazer: `Contato com a Secretaria ${textoDoPrazo(p.prazos_tarefas.contato_48h, false)}, reunião com a Secretaria, plano de ação pactuado, devolutiva, visita técnica ${textoDoPrazo(p.prazos_tarefas.visita_tecnica, false)}, ${reuniaoDeEscuta(p.meses_entre_reunioes.vermelho)} e acompanhamento até a saída do vermelho`,
       tarefas: [
-        tarefa('contato_48h', 'Contato com o articulador municipal'),
-        tarefa('reuniao_secretaria', 'Reunião com a Secretaria'),
-        tarefa('plano_acao', 'Plano de ação pactuado'),
-        tarefa('devolutiva', 'Devolutiva'),
-        tarefa('visita_tecnica', 'Visita técnica'),
+        tarefa('contato_48h', 'Contato com a Secretaria', GR, 'Registro do contato'),
+        tarefa('reuniao_secretaria', 'Reunião com a Secretaria', DUAS, 'Ata registrada'),
+        tarefa('plano_acao', 'Plano de ação pactuado', DUAS, 'Plano cadastrado'),
+        tarefa('devolutiva', 'Devolutiva', GR, 'Registro da devolutiva'),
+        {
+          ...tarefa('acompanhamento_quinzenal', 'Acompanhamento quinzenal', GR, 'Registro de cada acompanhamento'),
+          prazo_texto: `a cada ${p.prazos_tarefas.acompanhamento_quinzenal.valor} dias, até sair do vermelho`,
+          recorrente: true,
+        },
+        tarefa('visita_tecnica', 'Visita técnica', DUAS, 'Relatório de visita'),
       ],
       rotina: ['Acompanhamento a cada 15 dias', escuta('vermelho')],
     },
@@ -574,20 +601,35 @@ export function somarMeses(data: string, meses: number): string {
   return paraTexto(new Date(Date.UTC(ano!, mes! - 1 + meses, Math.min(dia!, ultimoDia))));
 }
 
-function prazoEm(prazo: Prazo, publicadaEm: string): string {
+/** A hora em que a publicação conta para o prazo em horas: a publicação guarda só o dia (hora de Fortaleza). */
+export const HORA_DA_PUBLICACAO = '09:00';
+
+/**
+ * O prazo a partir da publicação (d3 p14, regra 1): "48 h" em horas corridas, com a hora; "dias" corridos e "meses" que
+ * caem em fim de semana ou feriado passam para o dia útil seguinte (rodada 3, leitura em Para validar); "dias úteis" com
+ * os feriados nacionais e do Ceará. O próximo Comitê vem de quem chama (`proximoComite`).
+ */
+export function prazoEm(prazo: Prazo, publicadaEm: string, proximoComite: string): string {
   switch (prazo.tipo) {
+    case 'horas': {
+      const fim = new Date(Date.parse(`${publicadaEm}T${HORA_DA_PUBLICACAO}:00Z`) + prazo.valor * 3_600_000);
+      return fim.toISOString().slice(0, 16);
+    }
+    case 'dias':
+      return emDiaUtilComFeriados(somarDias(publicadaEm, prazo.valor));
     case 'dias_uteis':
-      return somarDiasUteis(publicadaEm, prazo.valor);
+      return somarDiasUteisComFeriados(publicadaEm, prazo.valor);
     case 'meses':
-      // Rodada 3 (leitura em Para validar): como os outros prazos são em dias úteis (decisão 33), o prazo em meses
-      // que cai no sábado ou no domingo passa para a segunda-feira (30/11/2026 + 6 meses = segunda, 31/05/2027).
-      return emDiaUtil(somarMeses(publicadaEm, prazo.valor));
+      return emDiaUtilComFeriados(somarMeses(publicadaEm, prazo.valor));
+    case 'comite':
+      return proximoComite;
   }
 }
 
 /**
- * As tarefas da resposta à cor publicada, com prazo contado a partir da data de publicação. Os ids começam em
- * `primeiroId` (quem guarda a lista passa o próximo id livre).
+ * As tarefas da resposta à cor publicada, com prazo contado a partir da data de publicação, menos as `jaAbertas` (d3
+ * p14, regra 5: não cria outra tarefa do mesmo tipo se já houver uma aberta). Os ids começam em `primeiroId` (quem
+ * guarda a lista passa o próximo id livre). `proximoComite` é o prazo de "Acompanhar o caso no Comitê".
  */
 export function criarTarefas(
   cor: Cor,
@@ -595,29 +637,48 @@ export function criarTarefas(
   publicadaEm: string,
   primeiroId = 1,
   p: Parametros = PARAMETROS_PADRAO,
+  { jaAbertas = new Set<ChaveTarefa>(), proximoComite }: { jaAbertas?: ReadonlySet<ChaveTarefa>; proximoComite: string },
 ): TarefaResposta[] {
-  return respostaPorCor(p)[cor].tarefas.map((t, i) => ({
-    id: primeiroId + i,
-    chave: t.chave,
-    titulo: t.titulo,
-    municipio,
-    cor,
-    criada_em: publicadaEm,
-    prazo_em: prazoEm(p.prazos_tarefas[t.chave], publicadaEm),
-    concluida_em: null,
-    encerramento: null,
-  }));
+  return respostaPorCor(p)
+    [cor].tarefas.filter((t) => !jaAbertas.has(t.chave))
+    .map((t, i) => ({
+      id: primeiroId + i,
+      chave: t.chave,
+      titulo: t.titulo,
+      municipio,
+      cor,
+      criada_em: publicadaEm,
+      prazo_em: prazoEm(p.prazos_tarefas[t.chave], publicadaEm, proximoComite),
+      concluida_em: null,
+      encerramento: null,
+    }));
 }
 
 /**
- * Situação da tarefa na data de referência: no prazo, vence hoje, vencida, concluída, ou o motivo de ter deixado
- * de valer (cancelada pelo Comitê, substituída). A feita continua feita mesmo depois (decisão 42).
+ * A próxima tarefa da série (d3 p14, regra 4): o acompanhamento quinzenal concluído abre o seguinte, 15 dias depois do
+ * prazo do anterior, criado no dia da conclusão.
+ */
+export function proximaDaSerie(t: TarefaResposta, id: number, concluidaEm: string, p: Parametros = PARAMETROS_PADRAO): TarefaResposta {
+  return {
+    ...t,
+    id,
+    criada_em: concluidaEm,
+    prazo_em: emDiaUtilComFeriados(somarDias(t.prazo_em.slice(0, 10), p.prazos_tarefas[t.chave].valor)),
+    concluida_em: null,
+    encerramento: null,
+  };
+}
+
+/**
+ * Situação da tarefa na data de referência (d3 p14: calculada diariamente): no prazo, vence hoje, vencida, concluída,
+ * ou o motivo de ter deixado de valer. O prazo com hora conta pelo dia. A feita continua feita mesmo depois.
  */
 export function estadoDaTarefa(t: TarefaResposta, dataReferencia: string): EstadoTarefa {
   if (t.concluida_em !== null) return 'concluida';
   if (t.encerramento !== null) return t.encerramento.motivo;
-  if (dataReferencia < t.prazo_em) return 'no_prazo';
-  return dataReferencia === t.prazo_em ? 'vence_hoje' : 'vencida';
+  const dia = t.prazo_em.slice(0, 10);
+  if (dataReferencia < dia) return 'no_prazo';
+  return dataReferencia === dia ? 'vence_hoje' : 'vencida';
 }
 
 /** A tarefa ainda está para fazer: nem concluída, nem cancelada, nem substituída. */

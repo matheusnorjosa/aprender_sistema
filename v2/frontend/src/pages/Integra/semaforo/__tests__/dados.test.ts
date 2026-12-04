@@ -274,17 +274,20 @@ describe('gerarDadosSemaforo', () => {
     const candeias = municipio(HISTORIAS_SEMAFORO.ocorrencia_a_tratar).id;
     for (const t of dados.tarefas) {
       if (t.encerramento !== null) {
-        // Cancelada ou substituída quando ainda estava aberta: fica guardada, sem conclusão (decisão 57).
+        // Encerrada quando ainda estava aberta (a série quinzenal, ao sair do vermelho): fica guardada, sem conclusão (decisão 57).
         expect(t.concluida_em).toBeNull();
         expect(t.encerramento.em >= t.criada_em && t.encerramento.em <= t.prazo_em).toBe(true);
       } else if (t.prazo_em < REF && !(t.municipio === candeias && t.chave === 'contato_articulador')) {
         expect(t.concluida_em).not.toBeNull();
         expect(t.concluida_em! >= t.criada_em && t.concluida_em! <= t.prazo_em).toBe(true);
+      } else if (t.chave === 'acompanhar_comite' && t.concluida_em !== null) {
+        // "Acompanhar o caso no Comitê" se conclui com a decisão do Comitê seguinte, antes do prazo.
+        expect(t.evidencia).toMatch(/^Decisão registrada no Comitê de /);
       } else {
         expect(t.concluida_em).toBeNull();
       }
     }
-    // A reunião com a Secretaria de Horizonte e o contato de Ibaretama.
+    // A reunião com a Secretaria de Horizonte e a devolutiva de Mucambo (06/12 é domingo).
     expect(dados.tarefas.filter((t) => estadoDaTarefa(t, REF) === 'vence_hoje')).toHaveLength(2);
   });
 
@@ -536,14 +539,16 @@ describe('decisões 40 e 41: o Comitê ordinário em data marcada pela SPE; o ex
 });
 
 describe('a história da demonstração', () => {
-  it('vermelho na hora por reclamação em 03/12, ainda sem Comitê: a faixa da Tela 1 e o contato de 48 h vencendo hoje', () => {
+  it('vermelho na hora por reclamação em 03/12, ainda sem Comitê: a faixa da Tela 1 e o contato de 48 h corridas, já feito', () => {
     const m = municipio(HISTORIAS_SEMAFORO.vermelho_aguarda_comite);
     const s = avaliarMunicipio(dados, m.id);
     expect(s.aguardando_comite).toBe(true);
     expect(s.decisao_vigente).toMatchObject({ cor_publicada: 'vermelho', origem: 'vermelho_automatico', publicada_em: '2026-12-03' });
     expect(s.ciclos.at(-1)?.resultado).toMatchObject({ cor: 'vermelho', motivo: 'indicador_vermelho', decisivos: ['ocorrencias'] });
     const contato = dados.tarefas.find((t) => t.municipio === m.id && t.chave === 'contato_48h');
-    expect(contato && estadoDaTarefa(contato, REF)).toBe('vence_hoje');
+    // d3 p14: 48 h corridas de 03/12 vencem em 05/12; a gestora fez o contato em 04/12.
+    expect(contato).toMatchObject({ prazo_em: '2026-12-05T09:00', concluida_em: '2026-12-04' });
+    expect(contato && estadoDaTarefa(contato, REF)).toBe('concluida');
     // O único que espera o Comitê: Horizonte já foi confirmado pelo extraordinário de 02/12.
     expect(situacoes.filter((x) => x.aguardando_comite).map((x) => x.municipio)).toEqual([m.id]);
   });
@@ -572,14 +577,17 @@ describe('a história da demonstração', () => {
       ['reuniao_secretaria', '2026-11-30'],
       ['plano_acao', '2026-11-30'],
       ['devolutiva', '2026-11-30'],
+      ['acompanhamento_quinzenal', '2026-11-30'],
       ['visita_tecnica', '2026-11-30'],
     ]);
+    // d3 p14: 5 dias corridos de 30/11 dão 05/12, um sábado: a reunião vence na segunda, hoje.
     const hoje = dados.tarefas.filter((t) => t.municipio === m.id && estadoDaTarefa(t, REF) === 'vence_hoje');
     expect(hoje).toEqual([
       expect.objectContaining({ municipio: m.id, chave: 'reuniao_secretaria', criada_em: '2026-11-30', prazo_em: REF }),
     ]);
     const contato = doVermelho.find((t) => t.chave === 'contato_48h');
-    expect(contato).toMatchObject({ prazo_em: '2026-12-02', concluida_em: '2026-12-01' });
+    // 48 h corridas, com a hora: feito na véspera.
+    expect(contato).toMatchObject({ prazo_em: '2026-12-02T09:00', concluida_em: '2026-12-01' });
   });
 
   it('em recuperação: vermelho na hora em 2026.2, ciclo limpo em 2026.3, publicado amarelo "em recuperação"', () => {
@@ -681,11 +689,11 @@ describe('a história da demonstração', () => {
     expect(c.pares.every((p) => responderam.has(p.municipio))).toBe(true);
   });
 
-  it('Candeias (Tela 3): o contato do amarelo venceu em 20/11 e a ocorrência de domingo está sem resposta (31 h de 48 h)', () => {
+  it('Candeias (Tela 3): o contato do amarelo venceu em 23/11 (20/11 é feriado) e a ocorrência de domingo está sem resposta (31 h de 48 h)', () => {
     const m = municipio(HISTORIAS_SEMAFORO.ocorrencia_a_tratar);
     expect(m.gestora_referencia).toBe(municipio(HISTORIAS_SEMAFORO.vermelho_prazo_hoje).gestora_referencia);
     const contato = dados.tarefas.find((t) => t.municipio === m.id && t.chave === 'contato_articulador');
-    expect(contato).toMatchObject({ prazo_em: '2026-11-20', concluida_em: null, encerramento: null });
+    expect(contato).toMatchObject({ prazo_em: '2026-11-23', concluida_em: null, encerramento: null });
     expect(estadoDaTarefa(contato!, REF)).toBe('vencida');
     // A única tarefa vencida da demonstração e o único contato em aberto da carteira dela (o encaminhado de Petrolina,
     // da zona 5 da Tela 8, é de outra carteira).
@@ -764,7 +772,8 @@ describe('decisões 38, 39, 42 e 43: a cor oficial e as tarefas', () => {
       ['reuniao_secretaria', '2026-11-30', 2],
       ['plano_acao', '2026-11-30', 3],
       ['devolutiva', '2026-11-30', 4],
-      ['visita_tecnica', '2026-11-30', 5],
+      ['acompanhamento_quinzenal', '2026-11-30', 5],
+      ['visita_tecnica', '2026-11-30', 6],
     ]);
   });
 
@@ -773,47 +782,41 @@ describe('decisões 38, 39, 42 e 43: a cor oficial e as tarefas', () => {
     expect(tarefasDepoisDaPublicacao(tarefasDoVermelho, automatico, confirma)).toEqual(tarefasDoVermelho);
   });
 
-  it('o Comitê desfaz: as abertas ficam "canceladas pelo Comitê", as feitas continuam feitas, e nascem as da cor nova', () => {
+  it('d3 p14, regra 3: o Comitê desfaz o vermelho; as abertas continuam, a série quinzenal acaba e nascem as da cor nova', () => {
     const feita = { ...tarefasDoVermelho[0]!, concluida_em: '2026-12-01' };
     const antes = [feita, ...tarefasDoVermelho.slice(1)];
     const desfaz = decisao({ origem: 'comite_extraordinario', cor_publicada: 'amarelo', justificativa: 'Resolvido.', publicada_em: '2026-12-02' });
     const depois = tarefasDepoisDaPublicacao(antes, automatico, desfaz);
     expect(depois[0]).toEqual(feita);
-    expect(depois.slice(1, 5).every((t) => t.encerramento?.motivo === 'cancelada_comite' && t.encerramento.em === '2026-12-02')).toBe(true);
-    expect(depois.slice(5).map((t) => [t.chave, t.cor, t.id])).toEqual([
-      ['contato_articulador', 'amarelo', 6],
-      ['observacao_formacao', 'amarelo', 7],
+    expect(depois.slice(1, 6).map((t) => [t.chave, t.encerramento?.motivo ?? 'aberta'])).toEqual([
+      ['reuniao_secretaria', 'aberta'],
+      ['plano_acao', 'aberta'],
+      ['devolutiva', 'aberta'],
+      ['acompanhamento_quinzenal', 'serie_encerrada'],
+      ['visita_tecnica', 'aberta'],
+    ]);
+    expect(depois.slice(6).map((t) => [t.chave, t.cor, t.id])).toEqual([
+      ['contato_articulador', 'amarelo', 7],
+      ['observacao_formacao', 'amarelo', 8],
+      ['acompanhar_comite', 'amarelo', 9],
     ]);
     // Nada sumiu (decisão 57).
-    expect(depois).toHaveLength(antes.length + 2);
+    expect(depois).toHaveLength(antes.length + 3);
   });
 
-  it('decisão 42 só cancela as tarefas do vermelho: o Comitê que muda amarelo para vermelho (ou para verde) no mesmo ciclo deixa as do amarelo abertas', () => {
-    const amarelo6 = decisao({ cor_sugerida: 'amarelo', cor_publicada: 'amarelo', origem: 'comite_ordinario', publicada_em: '2026-12-02' });
-    const doAmarelo = tarefasDepoisDaPublicacao([], null, amarelo6);
-    for (const cor of ['vermelho', 'verde'] as const) {
-      const muda = { ...amarelo6, cor_publicada: cor, justificativa: 'Mudou de ideia.', publicada_em: '2026-12-03' };
-      const depois = tarefasDepoisDaPublicacao(doAmarelo, amarelo6, muda);
-      expect(depois.slice(0, 2)).toEqual(doAmarelo);
-      expect(depois.some((t) => t.encerramento?.motivo === 'cancelada_comite')).toBe(false);
-    }
-  });
-
-  it('a mesma cor publicada de novo no ciclo seguinte reabre todas as tarefas; as abertas de antes ficam substituídas', () => {
+  it('d3 p14, regra 5: a mesma cor publicada de novo no ciclo seguinte não repete a tarefa aberta', () => {
     const amarelo5 = decisao({ ciclo: '2026.3', cor_sugerida: 'amarelo', cor_publicada: 'amarelo', origem: 'comite_ordinario', publicada_em: '2026-11-06' });
     const antes = tarefasDepoisDaPublicacao([], null, amarelo5);
     const amarelo6 = { ...amarelo5, ciclo: '2026.4', publicada_em: '2027-01-08' };
     const depois = tarefasDepoisDaPublicacao(antes, amarelo5, amarelo6);
+    // O Comitê de 08/01 conclui o "Acompanhar o caso no Comitê" e abre outro; as outras duas seguem as de antes.
     expect(depois.filter(tarefaAberta).map((t) => [t.chave, t.criada_em])).toEqual([
-      ['contato_articulador', '2027-01-08'],
-      ['observacao_formacao', '2027-01-08'],
+      ['contato_articulador', '2026-11-06'],
+      ['observacao_formacao', '2026-11-06'],
+      ['acompanhar_comite', '2027-01-08'],
     ]);
-    expect(depois.filter((t) => t.encerramento?.motivo === 'substituida').map((t) => t.criada_em)).toEqual(['2026-11-06', '2026-11-06']);
+    expect(depois.find((t) => t.chave === 'acompanhar_comite')).toMatchObject({ concluida_em: '2027-01-08', evidencia: 'Decisão registrada no Comitê de 08/01/2027' });
     expect(new Set(depois.map((t) => t.id)).size).toBe(4);
-  });
-
-  it('as tarefas substituídas aparecem no gerador (amarelo publicado em ciclos seguidos)', () => {
-    expect(dados.tarefas.some((t) => t.encerramento?.motivo === 'substituida')).toBe(true);
   });
 
   describe('aplicarVermelhoAutomatico (o registro de um dado na sessão)', () => {
@@ -839,7 +842,7 @@ describe('decisões 38, 39, 42 e 43: a cor oficial e as tarefas', () => {
       const s = avaliarMunicipio(depois, tranquilo);
       expect(s).toMatchObject({ cor_vigente: 'vermelho', aguardando_comite: true });
       expect(s.decisao_vigente).toMatchObject({ origem: 'vermelho_automatico', publicada_em: '2026-12-03', ciclo: '2026.4' });
-      expect(depois.tarefas.filter((t) => t.municipio === tranquilo && t.criada_em === '2026-12-03')).toHaveLength(5);
+      expect(depois.tarefas.filter((t) => t.municipio === tranquilo && t.criada_em === '2026-12-03')).toHaveLength(6);
     });
 
     it('sem vermelho na hora, nada muda', () => {
@@ -884,7 +887,7 @@ describe('decisões 38, 39, 42 e 43: a cor oficial e as tarefas', () => {
   });
 
   it('criarTarefas e tarefasDepoisDaPublicacao dão ids seguidos a partir do maior', () => {
-    expect(criarTarefas('amarelo', 1, REF, 10).map((t) => t.id)).toEqual([10, 11]);
+    expect(criarTarefas('amarelo', 1, REF, 10, undefined, { proximoComite: '2027-01-08' }).map((t) => t.id)).toEqual([10, 11, 12]);
   });
 });
 
@@ -940,20 +943,19 @@ describe('leitura do protótipo (Para validar): sair do vermelho pelo ciclo não
     expect(r).toMatchObject({ cor: 'vermelho', motivo: 'tres_amarelos' });
   });
 
-  it('feriado em dia de semana conta como dia útil: a devolutiva de Horizonte-CE (30/11) vence em 11/01/2027, passando por 25/12 e 01/01', () => {
-    expect(somarDiasUteis('2026-11-30', 30)).toBe('2027-01-11');
+  it('d3 p14 (plano, pergunta 3): a devolutiva de Horizonte-CE (30/11) vence em 30 dias corridos, 30/12/2026', () => {
     const horizonte = municipio(HISTORIAS_SEMAFORO.vermelho_prazo_hoje);
     const devolutiva = dados.tarefas.find((t) => t.municipio === horizonte.id && t.chave === 'devolutiva' && tarefaAberta(t));
-    expect(devolutiva).toMatchObject({ criada_em: '2026-11-30', prazo_em: '2027-01-11' });
+    expect(devolutiva).toMatchObject({ criada_em: '2026-11-30', prazo_em: '2026-12-30' });
   });
 });
 
 describe('rodada 4: correções dos dados simulados', () => {
   const ITAQUIRAI = { nome: 'Itaquiraí', uf: 'MS' };
 
-  it('decisão 35: a cor publicada em 31/12/2026 dá a observação em 01/03/2027 (28/02/2027 é domingo; passa para a segunda)', () => {
-    const observacao = criarTarefas('amarelo', 1, '2026-12-31').find((t) => t.chave === 'observacao_formacao');
-    expect(observacao?.prazo_em).toBe('2027-03-01');
+  it('d3 p14: a cor publicada em 31/12/2026 dá a observação no ciclo (75 dias): 16/03/2027', () => {
+    const observacao = criarTarefas('amarelo', 1, '2026-12-31', 1, undefined, { proximoComite: '2027-01-08' }).find((t) => t.chave === 'observacao_formacao');
+    expect(observacao?.prazo_em).toBe('2027-03-16');
   });
 
   it('Itaquiraí-MS: antes do 1º ciclo do projeto (2026.2) não há cor sugerida; no 1º ciclo, o ciclo anterior fica sem dado', () => {

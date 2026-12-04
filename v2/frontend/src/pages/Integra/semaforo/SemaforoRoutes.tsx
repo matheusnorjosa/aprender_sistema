@@ -24,7 +24,7 @@ import { QUEM_VE } from '../quemVe';
 import SemAcessoATela from '../SemAcessoATela';
 import { TEMA_DO_SEMAFORO, VARIAVEIS_SEMAFORO } from '../visual';
 import Administracao from './Administracao';
-import Comite, { ComoLerDoComite } from './Comite';
+import Comite, { ComoLerDoComite, DemonstracaoDoComite } from './Comite';
 import { FaixaDaDemonstracao, TelaDoDesenho, TelaPorVir } from './componentes/Moldura';
 import { AvisoQuemVe } from './componentes/PecasDoRegistro';
 import type { DadosSemaforo } from './dados';
@@ -117,7 +117,7 @@ export default function SemaforoRoutes({ dados }: SemaforoRoutesProps): JSX.Elem
               <Route
                 path="comite"
                 element={
-                  <TelaDoDesenho tela={comite} comoLer={<ComoLerDoComite />}>
+                  <TelaDoDesenho tela={comite} comoLer={<ComoLerDoComite />} demonstracao={<DemonstracaoDoComite />}>
                     <Comite />
                   </TelaDoDesenho>
                 }
@@ -138,11 +138,11 @@ export default function SemaforoRoutes({ dados }: SemaforoRoutesProps): JSX.Elem
               <Route path="ocorrencias" element={<TelaDoDesenho tela={ocorrencias} comoLer={<AvisoOcorrencia tela="ocorrencias" />}><MinhasOcorrencias /></TelaDoDesenho>} />
               <Route path="escuta/nova" element={<TelaDoDesenho tela={escuta} comoLer={<ComoLerEscuta />}><RegistroEscuta /></TelaDoDesenho>} />
               <Route path="pesquisa" element={<TelaDoDesenho tela={pesquisa} celular><PesquisaArticulador /></TelaDoDesenho>} />
-              {/* O público do plano é o da Ficha (V2 p17); o aviso fica fora do painel, como na Ficha (A11). */}
+              {/* O aviso de quem vê o plano (d3 p14) fica fora do painel, como na Ficha (A11). */}
               <Route
                 path="municipio/:id/plano-acao"
                 element={
-                  <TelaDoDesenho tela={planoAcao} comoLer={<div className="mt-4 print:hidden"><AvisoQuemVe tela="municipio" /></div>}>
+                  <TelaDoDesenho tela={planoAcao} comoLer={<div className="mt-4 print:hidden"><AvisoQuemVe tela="planoAcao" /></div>}>
                     <PlanoDeAcao />
                   </TelaDoDesenho>
                 }

@@ -68,12 +68,21 @@ describe('Tarefas (X-01)', { timeout: 30000 }, () => {
 
   test('sem filtro, as tarefas de resposta à cor de todas as carteiras, com o mesmo cabeçalho da Tela 3; a pesquisa fica de fora', async () => {
     await abrir();
-    expect(within(tabela()).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Município', 'Cor', 'Tarefa', 'Prazo', 'Situação', 'Ação']);
+    expect(within(tabela()).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Município', 'Cor', 'Tarefa', 'Prazo', 'Situação', 'Evidência que conclui', 'Ação']);
     expect(linhas().length).toBeGreaterThanOrEqual(DADOS.tarefas.filter(tarefaAberta).length);
     for (const l of linhas()) expect(l).not.toHaveTextContent('Pesquisa sem resposta');
-    expect(linhas()[0]).toHaveTextContent(new RegExp(`^Candeias-BA.*${CONTATO.replace(/[()]/g, '\\$&')}20/11vencida`));
+    expect(linhas()[0]).toHaveTextContent(new RegExp(`^Candeias-BA.*${CONTATO.replace(/[()]/g, '\\$&')}23/11vencida`));
     const daOutra = DADOS.municipios.find((m) => m.gestora_referencia === OUTRA_GESTORA.id && DADOS.tarefas.some((t) => t.municipio === m.id && tarefaAberta(t)))!;
     expect(within(tabela()).getAllByRole('link', { name: `${daOutra.nome}-${daOutra.uf}` }).length).toBeGreaterThan(0);
+  });
+
+  test('d3 p14 ("Cor | Quem age | Tarefa criada"): a coluna Cor é a cor que criou a tarefa, e não a cor de agora', async () => {
+    await abrir();
+    // Horizonte está vermelho; a observação de formação é do amarelo de 06/11 e segue aberta (regra 3).
+    const observacao = linhas().find((l) => l.textContent?.startsWith('Horizonte-CE') && /Observação de formação/.test(l.textContent))!;
+    expect(observacao).toHaveTextContent(/^Horizonte-CE● AmareloObservação de formação/);
+    const reuniao = linhas().find((l) => l.textContent?.startsWith('Horizonte-CE') && /Reunião com a Secretaria/.test(l.textContent))!;
+    expect(reuniao).toHaveTextContent(/^Horizonte-CE● Vermelho/);
   });
 
   test('o tipo "Resposta à cor" mostra só as tarefas do motor', async () => {
@@ -103,7 +112,7 @@ describe('Tarefas (X-01)', { timeout: 30000 }, () => {
     expect(linhas()).toHaveLength(esperado);
     // A pesquisa se conclui com a resposta do articulador: a linha não tem botão.
     for (const l of linhas()) {
-      expect(l).toHaveTextContent(/Pesquisa sem resposta \(10 dias úteis\)15\/12no prazoaguarda o articulador$/);
+      expect(l).toHaveTextContent(/Pesquisa sem resposta \(10 dias úteis\)15\/12no prazoResposta do articuladoraguarda o articulador$/);
       expect(within(l).queryByRole('button')).toBeNull();
     }
   });
@@ -160,9 +169,9 @@ describe('Tarefas (X-01)', { timeout: 30000 }, () => {
     expect(baixar).toHaveBeenCalledTimes(1);
     const [arquivo, cabecalho, corpo] = baixar.mock.calls[0]!;
     expect(arquivo).toBe('semaforo_tarefas.csv');
-    expect(cabecalho).toEqual(['Município', 'Cor', 'Tarefa', 'Prazo', 'Situação']);
+    expect(cabecalho).toEqual(['Município', 'Cor', 'Tarefa', 'Prazo', 'Situação', 'Evidência que conclui']);
     expect(corpo).toHaveLength(linhas().length);
-    expect(corpo[0]).toEqual(['Candeias-BA', 'Amarelo', CONTATO, '20/11/2026', 'vencida']);
+    expect(corpo[0]).toEqual(['Candeias-BA', 'Amarelo', CONTATO, '23/11/2026', 'vencida', 'Registro do contato']);
     baixar.mockRestore();
   });
 
@@ -190,7 +199,7 @@ describe('Tarefas (X-01)', { timeout: 30000 }, () => {
     expect(escuta.length).toBeGreaterThan(0);
     for (const l of escuta) {
       expect(within(l).queryByRole('button')).toBeNull();
-      expect(l).toHaveTextContent(/sai quando a reunião for marcada$/);
+      expect(l).toHaveTextContent(/sai quando a reunião for marcada; a ata a conclui$/);
     }
   });
 
@@ -290,8 +299,8 @@ describe('Tarefas (X-01)', { timeout: 30000 }, () => {
   test('decisão 36: a gestora pedagógica registra as tarefas do vermelho (as do amarelo são da gestora de referência)', async () => {
     await abrirComo('pedagogica');
     // A reunião com a Secretaria se registra na Tela 9, que só a gestora de referência registra (V2 p. 4): ela só vê.
-    expect(screen.getByRole('link', { name: 'Ver: Reunião com a Secretaria (5 dias úteis), Horizonte-CE' })).toHaveTextContent(/^Ver$/);
-    expect(screen.getByRole('link', { name: 'Registrar: Plano de ação pactuado (15 dias úteis), Horizonte-CE' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ver: Reunião com a Secretaria (5 dias), Horizonte-CE' })).toHaveTextContent(/^Ver$/);
+    expect(screen.getByRole('link', { name: 'Registrar: Plano de ação pactuado (15 dias), Horizonte-CE' })).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /^Registrar: Visita técnica \(no semestre\)/ }).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: `Registrar: ${CONTATO}, Candeias-BA` })).toBeNull();
     expect(screen.getByRole('button', { name: 'Registrar: Devolutiva à Secretaria, Horizonte-CE' })).toBeInTheDocument();

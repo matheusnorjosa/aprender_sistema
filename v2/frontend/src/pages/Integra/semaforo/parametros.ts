@@ -44,8 +44,27 @@ export interface Parametros {
   meses_entre_reunioes: Record<Cor, number>;
   /** Uma reunião de escuta por vez: a seguinte fica a este número de dias ou mais (rodada 5). */
   dias_entre_reunioes: number;
-  /** Prazo de cada tarefa, contado da publicação da cor (decisões 33 a 35). */
+  /**
+   * Prazo de cada tarefa, contado da publicação da cor (d3 p14, regra 1; plano de 02/12, pergunta 3: caem as decisões
+   * 33, 34 e 37). O acompanhamento quinzenal é o intervalo da série.
+   */
   prazos_tarefas: Record<ChaveTarefa, Prazo>;
+  /** 1º contato com a SME: dias úteis depois de o coordenador ser informado pelos gestores de relacionamento e comercial (i4 p15). */
+  primeiro_contato_sme: number;
+  /** Ações do Plano de Ação: "atenção" a até estes dias úteis do prazo (d3 p15; i4 p15). */
+  acoes_atencao: number;
+  /**
+   * Os prazos do plano do coordenador, em dias úteis (d3 p15 e telas 7.0 a 7.3). D28: ficam aqui, sem campo na Tela 11.
+   * A inserção conta da aplicação da avaliação.
+   */
+  prazos_plano: {
+    articulacao_virtual: number;
+    articulacao_presencial: number;
+    feedback: number;
+    segunda_formacao: number;
+    compilacao: number;
+    insercao: number;
+  };
 }
 
 /** Congela o objeto e tudo dentro dele: o padrão não muda por engano (revisão do PR A). */
@@ -75,11 +94,17 @@ export const PARAMETROS_PADRAO: Parametros = congelar({
   dias_entre_reunioes: 30,
   prazos_tarefas: {
     contato_articulador: { tipo: 'dias_uteis', valor: 10 },
-    observacao_formacao: { tipo: 'meses', valor: 2 },
-    contato_48h: { tipo: 'dias_uteis', valor: 2 },
-    reuniao_secretaria: { tipo: 'dias_uteis', valor: 5 },
-    plano_acao: { tipo: 'dias_uteis', valor: 15 },
-    devolutiva: { tipo: 'dias_uteis', valor: 30 },
+    // "No ciclo (75 dias)".
+    observacao_formacao: { tipo: 'dias', valor: 75 },
+    acompanhar_comite: { tipo: 'comite', valor: 1 },
+    contato_48h: { tipo: 'horas', valor: 48 },
+    reuniao_secretaria: { tipo: 'dias', valor: 5 },
+    plano_acao: { tipo: 'dias', valor: 15 },
+    devolutiva: { tipo: 'dias', valor: 30 },
+    acompanhamento_quinzenal: { tipo: 'dias', valor: 15 },
     visita_tecnica: { tipo: 'meses', valor: 6 },
   },
+  primeiro_contato_sme: 5,
+  acoes_atencao: 5,
+  prazos_plano: { articulacao_virtual: 5, articulacao_presencial: 10, feedback: 5, segunda_formacao: 30, compilacao: 15, insercao: 20 },
 });

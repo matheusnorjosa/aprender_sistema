@@ -245,7 +245,7 @@ const VERMELHO: readonly (readonly [IdCampo, ChaveTarefa, string])[] = [
 ];
 
 /** "dias" e "meses" ao lado de cada um dos 4 prazos do vermelho (D13); a coluna Contagem diz se são úteis. */
-const UNIDADE_CURTA = { dias_uteis: 'dias', meses: 'meses' } as const;
+const UNIDADE_CURTA = { horas: 'h', dias: 'dias', dias_uteis: 'dias', meses: 'meses', comite: '' } as const;
 
 /**
  * Z3 (T11-04 e T11-05; adendo de 03/12, i4 p15): os 8 prazos, na ordem do desenho; o do vermelho em 4 campos, cada um com a sua unidade, na mesma linha (D13). Os 4
@@ -310,8 +310,9 @@ function Prazos({ parametros, ...campos }: PropsDosCampos & { parametros: Parame
       nome: 'Vermelho: contato · reunião · plano · devolutiva',
       valor: (
         <>
+          {/* As colunas encolhem (minmax 0): com "Contagem: horas corridas · dias corridos" (motor2), a de conteúdo alargava a página a 360 px. */}
           {/* No cartão do celular, dois campos por linha (2 + 2, nunca 3 + 1), e a contagem embaixo. */}
-          <span className="flex flex-wrap items-start gap-x-2 gap-y-2 max-md:grid max-md:grid-cols-[repeat(2,max-content)]">
+          <span className="flex flex-wrap items-start gap-x-2 gap-y-2 max-md:grid max-md:grid-cols-[repeat(2,minmax(0,max-content))]">
             {VERMELHO.map(([campo, chave, nome]) => (
               <span key={campo}>
                 <CampoNumero

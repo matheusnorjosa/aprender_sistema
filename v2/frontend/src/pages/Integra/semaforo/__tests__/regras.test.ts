@@ -615,16 +615,17 @@ describe('Seção 5: tarefas e prazos por cor, contados a partir da publicação
   const PUBLICADA = '2026-11-24';
 
   it('verde: só o ciclo regular, sem tarefa com prazo', () => {
-    expect(criarTarefas('verde', 7, PUBLICADA)).toEqual([]);
+    expect(criarTarefas('verde', 7, PUBLICADA, 1, undefined, { proximoComite: '2027-01-08' })).toEqual([]);
     expect(RESPOSTA_POR_COR.verde.rotina).toEqual(['Pesquisa a cada ciclo (75 dias)', 'Reunião de escuta a cada 6 meses']);
   });
 
-  it('amarelo: contato com o articulador em até 10 dias úteis e observação de formação no bimestre', () => {
-    const tarefas = criarTarefas('amarelo', 7, PUBLICADA);
+  it('amarelo (d3 p14): contato com o articulador em 10 dias úteis, observação no ciclo (75 dias) e acompanhar no Comitê', () => {
+    const tarefas = criarTarefas('amarelo', 7, PUBLICADA, 1, undefined, { proximoComite: '2027-01-08' });
     expect(tarefas.map((t) => [t.chave, t.prazo_em])).toEqual([
       ['contato_articulador', '2026-12-08'],
-      // Rodada 3: 24/01/2027 é domingo; o prazo em meses passa para a segunda-feira.
-      ['observacao_formacao', '2027-01-25'],
+      // 07/02/2027 é domingo, e 08 e 09/02 são o Carnaval: o prazo passa para a quarta.
+      ['observacao_formacao', '2027-02-10'],
+      ['acompanhar_comite', '2027-01-08'],
     ]);
     expect(tarefas[0]).toMatchObject({ municipio: 7, cor: 'amarelo', criada_em: PUBLICADA, concluida_em: null, encerramento: null });
     // Plano de 02/12 (pergunta 3): a observação nasce no sistema, na Tela 6; o nome é o da V2 p14.
@@ -633,51 +634,39 @@ describe('Seção 5: tarefas e prazos por cor, contados a partir da publicação
     expect(RESPOSTA_POR_COR.amarelo.rotina).toEqual(['Reunião de escuta a cada 3 meses']);
   });
 
-  it('cada tarefa tem id próprio, a partir do id dado (decisão 43: a mesma chave e data podem se repetir)', () => {
-    expect(criarTarefas('vermelho', 7, PUBLICADA, 40).map((t) => t.id)).toEqual([40, 41, 42, 43, 44]);
-    expect(criarTarefas('amarelo', 7, PUBLICADA).map((t) => t.id)).toEqual([1, 2]);
+  it('cada tarefa tem id próprio, a partir do id dado', () => {
+    expect(criarTarefas('vermelho', 7, PUBLICADA, 40, undefined, { proximoComite: '2027-01-08' }).map((t) => t.id)).toEqual([40, 41, 42, 43, 44, 45]);
+    expect(criarTarefas('amarelo', 7, PUBLICADA, 1, undefined, { proximoComite: '2027-01-08' }).map((t) => t.id)).toEqual([1, 2, 3]);
   });
 
-  it('vermelho (decisões 33, 34 e 37): contato com o articulador em 2 dias úteis, Secretaria em 5, plano em 15, devolutiva em 30, visita no semestre', () => {
-    expect(criarTarefas('vermelho', 7, PUBLICADA).map((t) => [t.chave, t.prazo_em])).toEqual([
-      ['contato_48h', '2026-11-26'],
-      ['reuniao_secretaria', '2026-12-01'],
-      ['plano_acao', '2026-12-15'],
-      ['devolutiva', '2027-01-05'],
+  it('vermelho (d3 p14; plano, pergunta 3): contato com a Secretaria em 48 h, reunião em 5 dias, plano em 15, devolutiva em 30, quinzenal e visita no semestre', () => {
+    expect(criarTarefas('vermelho', 7, PUBLICADA, 1, undefined, { proximoComite: '2027-01-08' }).map((t) => [t.chave, t.prazo_em])).toEqual([
+      ['contato_48h', '2026-11-26T09:00'],
+      // 29/11 é domingo.
+      ['reuniao_secretaria', '2026-11-30'],
+      ['plano_acao', '2026-12-09'],
+      ['devolutiva', '2026-12-24'],
+      ['acompanhamento_quinzenal', '2026-12-09'],
       ['visita_tecnica', '2027-05-24'],
     ]);
-    expect(RESPOSTA_POR_COR.vermelho.tarefas.map((t) => t.prazo_texto)).toEqual([
-      'em 2 dias úteis',
-      'em 5 dias úteis',
-      'em 15 dias úteis',
-      'em 30 dias úteis',
-      'no semestre',
-    ]);
-    expect(RESPOSTA_POR_COR.vermelho.tarefas[0]?.titulo).toBe('Contato com o articulador municipal');
+    expect(RESPOSTA_POR_COR.vermelho.tarefas[0]?.titulo).toBe('Contato com a Secretaria');
     expect(RESPOSTA_POR_COR.vermelho.quem_age).toBe('Gestora de referência e gestora pedagógica');
     expect(RESPOSTA_POR_COR.vermelho.rotina).toEqual(['Acompanhamento a cada 15 dias', 'Reunião de escuta a cada 3 meses']);
   });
 
-  it('decisões 34 e 37 (rodada 3): o "O que fazer" do vermelho segue as tarefas, do contato com o articulador municipal à devolutiva', () => {
+  it('o "O que fazer" do vermelho segue as tarefas, do contato com a Secretaria à devolutiva', () => {
     const texto = RESPOSTA_POR_COR.vermelho.o_que_fazer;
-    expect(texto.startsWith('Contato com o articulador municipal em 2 dias úteis')).toBe(true);
-    const posicoes = ['articulador municipal', 'Secretaria', 'plano de ação', 'devolutiva', 'visita técnica'].map((t) => texto.indexOf(t));
+    expect(texto.startsWith('Contato com a Secretaria em 48 h')).toBe(true);
+    const posicoes = ['Contato com a Secretaria', 'reunião com a Secretaria', 'plano de ação', 'devolutiva', 'visita técnica'].map((t) => texto.indexOf(t));
     expect(posicoes.every((p) => p >= 0)).toBe(true);
     expect([...posicoes].sort((x, y) => x - y)).toEqual(posicoes);
   });
 
-  it('decisões 33 e 35 (rodada 3): o prazo em meses que cai no sábado ou no domingo passa para a segunda-feira', () => {
+  it('decisão 35 (rodada 3): o prazo em meses que cai no fim de semana passa para o dia útil seguinte', () => {
     // 30/11/2026 + 6 meses = 30/05/2027, um domingo (Horizonte-CE); 14/08/2026 + 6 meses = 14/02/2027, outro domingo.
-    const visita = (publicada: string) => criarTarefas('vermelho', 7, publicada).find((t) => t.chave === 'visita_tecnica')!.prazo_em;
+    const visita = (publicada: string) => criarTarefas('vermelho', 7, publicada, 1, undefined, { proximoComite: '2027-01-08' }).find((t) => t.chave === 'visita_tecnica')!.prazo_em;
     expect(visita('2026-11-30')).toBe('2027-05-31');
     expect(visita('2026-08-14')).toBe('2027-02-15');
-    // 06/11/2026 + 2 meses = 06/01/2027, uma quarta: fica.
-    expect(criarTarefas('amarelo', 7, '2026-11-06').find((t) => t.chave === 'observacao_formacao')!.prazo_em).toBe('2027-01-06');
-  });
-
-  it('decisão 34: publicada na sexta, o contato de 2 dias úteis vence na terça', () => {
-    // 27/11/2026 é uma sexta-feira.
-    expect(criarTarefas('vermelho', 7, '2026-11-27')[0]?.prazo_em).toBe('2026-12-01');
   });
 
   describe('dias úteis: segunda a sexta', () => {
@@ -699,7 +688,7 @@ describe('Seção 5: tarefas e prazos por cor, contados a partir da publicação
   });
 
   describe('situação da tarefa a partir da data de referência (no prazo, vence hoje, vencida)', () => {
-    const tarefa: TarefaResposta = criarTarefas('vermelho', 7, PUBLICADA)[0]!;
+    const tarefa: TarefaResposta = criarTarefas('vermelho', 7, PUBLICADA, 1, undefined, { proximoComite: '2027-01-08' })[0]!;
 
     it.each([
       ['2026-11-24', 'no_prazo'],

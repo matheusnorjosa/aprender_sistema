@@ -398,12 +398,31 @@ describe('Tela 3 · Painel da gestora de referência', { timeout: 30000 }, () =>
     expect(within(menu).getByRole('link', { name: 'Registrar' })).toHaveAttribute('aria-current', 'true');
   });
 
-  test('N19: "Enviar pesquisa do ciclo" diz o ciclo como o desenho, as datas e quantos faltam, sem dizer que o link saiu', async () => {
+  test('N19: "Enviar pesquisa do ciclo" diz o ciclo como o desenho, as datas e quantos faltam, e abre os links do ciclo', async () => {
     await abrir();
     await userEvent.click(within(zona('Ações rápidas')).getByRole('button', { name: 'Enviar pesquisa do ciclo' }));
     expect(within(zona('Ações rápidas')).getByRole('status')).toHaveTextContent(
-      `Pesquisa do Ciclo 4 · 2026: envio em 01/12, resposta até 15/12. Faltam ${SEM_RESPOSTA} municípios da carteira. O envio dos links e do QR Code chega com a tela da pesquisa.`,
+      `Pesquisa do Ciclo 4 · 2026: envio em 01/12, resposta até 15/12. Faltam ${SEM_RESPOSTA} municípios da carteira. Os links e o QR Code de cada articulador estão na lista.`,
     );
+    const dialogo = await screen.findByRole('dialog', { name: 'Links da pesquisa · Ciclo 4 · 2026' });
+    // Um link por articulador da carteira (decisão S10), em ordem alfabética, com quem já respondeu.
+    const articuladores = CARTEIRA.flatMap((m) => [...new Set(m.projetos.map((p) => p.articulador))]);
+    const links = within(dialogo).getAllByRole('link', { name: /^abrir o link de / });
+    expect(links).toHaveLength(articuladores.length);
+    const primeiro = [...CARTEIRA].sort((a, b) => `${a.nome}-${a.uf}`.localeCompare(`${b.nome}-${b.uf}`, 'pt-BR'))[0]!;
+    expect(links[0]).toHaveAttribute('href', `${R}/pesquisa?link=${DADOS.ciclo_atual}-${primeiro.id}-A`);
+    expect(within(dialogo).getAllByText('respondeu').length + within(dialogo).getAllByText('aguarda resposta').length).toBe(articuladores.length);
+    // O QR Code do link abre embaixo dele, com nome.
+    const qr = within(dialogo).getAllByRole('button', { name: /^QR Code de / })[0]!;
+    expect(qr).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(qr);
+    expect(qr).toHaveAttribute('aria-expanded', 'true');
+    expect(within(dialogo).getByRole('img', { name: /^QR Code do link de Articulador\(a\) A, / }).querySelector('svg')).not.toBeNull();
+    // O link abre a Tela 10 com o perfil dos articuladores.
+    await userEvent.click(links[0]!);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Pesquisa de satisfação no celular' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Ver como')).toHaveValue('articulador');
+    expect(screen.getByLabelText('Município do link')).toHaveValue(String(primeiro.id));
   });
 
   test('N22: "Registrar contato" abre a conclusão do contato em aberto (o de Candeias, vencido)', async () => {

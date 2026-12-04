@@ -140,14 +140,17 @@ async function abrirDecisao(page: Page): Promise<void> {
 }
 
 /**
- * Pesquisa (Tela 10) recusada: o formulário só aparece depois de "Simular o link do município". O envio vazio monta o
- * estado mais largo, com os 6 grupos de 1 a 4, o 0 a 10, as bordas vermelhas, o "Falta corrigir" e o botão de largura total.
+ * Pesquisa (Tela 10, PR K): sem link no endereço, abre o primeiro link aberto. O estado mais largo é a tela com duas
+ * perguntas (a 2 e a 3, como no desenho) recusada: os dois grupos de 1 a 4 com o erro embaixo de cada título.
  */
 async function abrirPesquisa(page: Page): Promise<void> {
   const main = page.locator('main#main');
-  await main.locator('#pesquisa-municipio').selectOption({ index: 1 });
-  await main.getByRole('button', { name: 'Enviar respostas' }).click();
-  await expect(main.getByRole('alert')).toBeVisible();
+  await main.getByLabel('Sua função').selectOption({ index: 1 });
+  await main.getByRole('button', { name: 'Começar' }).click();
+  await main.getByRole('group', { name: /^Pergunta 1 de 6/ }).getByText('4', { exact: true }).click();
+  await main.getByRole('button', { name: 'Próxima' }).click();
+  await main.getByRole('button', { name: 'Próxima' }).click();
+  await expect(main.getByText('Falta responder esta pergunta.')).toHaveCount(2);
 }
 
 /**
@@ -601,16 +604,17 @@ test.describe('Semáforo: o "Ver como" troca o perfil logo depois de abrir um en
   });
 });
 
-test.describe('Semáforo: o "Falta corrigir" da pesquisa não fica embaixo do botão "Dar feedback"', () => {
-  // Revisão do B1: o `scrollIntoView` encostava a caixa no pé da janela, onde fica o botão fixo "Dar feedback".
+test.describe('Semáforo: o erro da pesquisa não fica embaixo do botão "Dar feedback"', () => {
+  // Revisão do B1: o erro encostava no pé da janela, onde fica o botão fixo "Dar feedback". No PR K, o erro fica embaixo
+  // de cada pergunta, e o foco vai para a primeira sem resposta.
   for (const largura of [360, 768]) {
-    test(`pesquisa recusada a ${largura}px: a última linha do erro fica à vista, sem o botão por cima`, async ({ page, baseURL }) => {
+    test(`pesquisa recusada a ${largura}px: o erro da pergunta fica à vista, sem o botão por cima`, async ({ page, baseURL }) => {
       const rede = vigiarRede(page, baseURL);
       await entrar(page, 'superusuario', largura);
       await page.goto('/integra/semaforo/pesquisa');
       expect(await verificarTela(page, { marco: 'Pesquisa de satisfação no celular' }, rede)).toEqual([]);
       await abrirPesquisa(page);
-      const ultima = page.locator('main#main [role="alert"] li').last();
+      const ultima = page.locator('main#main').getByText('Falta responder esta pergunta.').first();
       await expect
         .poll(() =>
           ultima.evaluate((el) => {

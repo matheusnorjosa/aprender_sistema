@@ -199,18 +199,20 @@
 
 /*
  * A decisão fica presa ao lado enquanto a fila rola: escolher um cartão longe do topo não leva a página de volta ao
- * começo. O `top` fica abaixo da faixa DADOS SIMULADOS, como o `scroll-padding-top`. Só na tela com altura para a
- * decisão inteira: numa tela baixa (notebook, ou 1920 px com a escala de 150% do Windows), ela fica no fluxo, inteira,
- * como no desenho, em vez de rolar por dentro e cortar o "Confirmar cor". No papel, também no fluxo. A maior decisão
- * medida, com o erro da justificativa, vai até 72 + 745 = 817 px: entre 760 e 817 px de altura (1280x800, o notebook
- * mais comum), só ela passa da tela, e rola por dentro para o "Confirmar cor" não ficar fora, preso embaixo da tela.
+ * começo. O `top` fica abaixo da faixa DADOS SIMULADOS, como o `scroll-padding-top`. Uma regra só, pela altura:
+ * - abaixo de 760 px (notebook, ou 1920 px com a escala de 150% do Windows), a decisão fica no fluxo, inteira, como no
+ *   desenho. No papel, também no fluxo;
+ * - de 760 px em diante, ela fica presa e termina 3rem acima da borda de baixo, acima do botão fixo "Dar feedback"
+ *   (FeedbackButton: 32 px de altura, a 12 px da borda). Quando passa dessa altura (a maior decisão medida, com o erro
+ *   da justificativa, tem 745 px), ela rola por dentro, e o "Confirmar cor" aparece inteiro, sem nada em cima dele.
+ *   Antes, a 1280x760, o "Dar feedback" cobria 9 px do "Confirmar cor" (medido em 04/12).
  */
 @media screen and (min-height: 760px) {
   @container (min-width: 800px) {
     .sem-comite-grade > .sem-comite-decisao {
       position: sticky;
       top: 4.5rem;
-      max-height: calc(100vh - 5rem);
+      max-height: calc(100vh - 7.5rem);
       overflow-y: auto;
     }
   }

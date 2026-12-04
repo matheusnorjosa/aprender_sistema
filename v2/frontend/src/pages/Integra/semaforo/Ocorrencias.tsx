@@ -21,7 +21,7 @@ import { BotaoPrincipal, BotaoSecundario, CartaoZona, ComoLerEstaTela, PilulaCor
 import { AvisoQuemVe } from './componentes/PecasDoRegistro';
 import { periodoDoCiclo, type MunicipioSemaforo, type SituacaoMunicipio } from './dados';
 import { RAIZ, usePerfil, type ChavePerfil } from './navegacao';
-import { horasEntre, ROTULO_TRAZIDA_POR, statusDaOcorrencia, textoDataHora, textoHoras, textoOrigem } from './regras';
+import { horasEntre, JANELA_DAS_OCORRENCIAS, ROTULO_TRAZIDA_POR, statusDaOcorrencia, textoDataHora, textoHoras, textoOrigem } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
 import type { CanalOcorrencia, Ocorrencia, StatusOcorrencia, TipoOcorrencia } from './tipos';
 import { useEstadoDaFicha } from './voltarDaFicha';
@@ -63,7 +63,7 @@ const TIPOS: Readonly<
   leve: {
     rotulo: 'Leve',
     exemplo: 'Dúvida, ajuste de agenda ou pedido de material.',
-    efeito: '1 leve no trimestre = amarelo',
+    efeito: `1 leve ${JANELA_DAS_OCORRENCIAS.nome} = amarelo`,
     tom: 'amarelo',
     borda: '#e3a008',
     bordaClara: '#f3d9a0',
@@ -661,7 +661,7 @@ export default function RegistroDeOcorrencia(): JSX.Element {
  */
 export function AvisoOcorrencia({ tela = 'ocorrencia' }: { tela?: Extract<ChaveTela, 'ocorrencia' | 'ocorrencias'> }): JSX.Element {
   return (
-    <div className="mt-4 2xl:mt-0">
+    <div className="mt-4 min-[1700px]:mt-0">
       <AvisoQuemVe tela={tela} />
     </div>
   );

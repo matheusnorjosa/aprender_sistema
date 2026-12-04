@@ -12,7 +12,7 @@
  * 5. a resposta à cor: o mesmo cartão em todas as cores, com o título e a borda da cor (D7), as tarefas da cor atual com
  *    o prazo e a situação, o que se repete, e "Abrir plano de ação".
  */
-import { useEffect, useLayoutEffect, useRef, useState, type JSX } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router';
 import { Alert } from 'antd';
@@ -324,11 +324,12 @@ function TituloDeZona({ id, numero, children, ajuda }: { id: string; numero: num
 const RESPOSTA_DA_COR = { verde: 'verde', amarelo: 'ambar', vermelho: 'vermelho' } as const;
 
 /**
- * As colunas de texto da Z4 aparecem pela largura dela, não pela da janela: a 1600 px o "Como ler" abre a coluna dele à
- * direita (Moldura, G8), e a Z4 fica mais estreita do que a 1440 (591 contra 753 px, medido na prévia em 04/12). A tabela
- * tem cerca de 8 px a menos que a Z4.
+ * As colunas de texto da Z4 aparecem pela largura dela, não pela da janela: o menu lateral do sistema (250 px aberto, 80
+ * recolhido) e o "Como ler" à direita (Moldura, G8, a partir de 1700 px) mudam a largura do painel. A tabela tem cerca de
+ * 8 px a menos que a Z4.
  * - Ocorrências: as outras 5 colunas e o "+" somam 492 px (cada uma com a palavra ou o selo mais longo dela e 16 px de
- *   espaçamento); a Descrição entra com 112 px ou mais, o bastante para "complementar." (93 px) sem partir.
+ *   espaçamento); a Descrição entra com 112 px ou mais, o bastante para "complementar." (93 px) sem partir. Com menos
+ *   (abaixo de cerca de 1125 px, com o menu recolhido de 992 a 1279 px), ela vai para o "+" (medido em 04/12).
  * - Escutas: as 3 colunas de largura fixa somam 304 px; "Encaminhamentos" entra quando ela e a Ata ficam com 136 px cada.
  */
 const Z4_COM_DESCRICAO = 612;
@@ -553,6 +554,12 @@ function Ficha(): JSX.Element {
       : `publicado no Ciclo ${vigente.ciclo.split('.')[1]} · ${vigente.ciclo.split('.')[0]}`
     : 'ainda sem cor publicada';
 
+  // A Descrição na linha (cortada em 2 linhas, com o texto inteiro no "+") ou só no "+". No papel, sempre na linha, inteira.
+  const descricaoNaLinha = imprimindo || larguraDaZ4 >= Z4_COM_DESCRICAO;
+  const cortarDescricao = descricaoNaLinha && !imprimindo;
+  // O texto que a Tela 8 grava; o do momento reservado nunca aparece aqui (V2 p4).
+  const textoDaDescricao = (o: Ocorrencia): ReactNode =>
+    o.origem === 'momento_reservado' ? <AbaConfidencial>confidencial</AbaConfidencial> : o.descricao || '—';
   const colunasOcorrencias: ColunaResponsiva<Ocorrencia>[] = [
     // 56 px ("30/11" e o ano embaixo, 36 px): a 1024 px, com 64, a tabela passava 1 px do contêiner da Z4.
     { title: 'Data', key: 'data', width: 56, className: 'tabular-nums', render: (_v, o) => <DiaDaTabela data={o.data} hoje={hoje} /> },
@@ -573,14 +580,17 @@ function Ficha(): JSX.Element {
     {
       title: 'Descrição',
       key: 'descricao',
-      // As 6 colunas do desenho quando a Z4 tem espaço (`Z4_COM_DESCRICAO`): a 1280 px e de cerca de 1625 px em diante.
-      // Sem ele (a 1024 px, com o menu lateral, e de 1600 a cerca de 1625, com o "Como ler" à direita), o texto ficava
-      // com 23 a 97 px e partia a palavra: a Descrição vai para o "+" (exceção da 4.2, medida em 04/12).
-      // No PDF (N11) a coluna fica sempre: no papel não há o "+" nem a linha expandida.
-      ...(!imprimindo && larguraDaZ4 < Z4_COM_DESCRICAO && { responsive: VISIVEL_A_PARTIR.detalhe }),
-      // O texto que a Tela 8 grava; o do momento reservado nunca aparece aqui (V2 p4).
-      render: (_v, o) => (o.origem === 'momento_reservado' ? <AbaConfidencial>confidencial</AbaConfidencial> : o.descricao || '—'),
+      // As 6 colunas do desenho com a Z4 de 612 px ou mais (`Z4_COM_DESCRICAO`). Com menos (a 1024 px, com o menu lateral,
+      // a Z4 tem 539 px), o texto ficaria com 73 px, partindo a palavra: a Descrição vai para o "+" (exceção da 4.2,
+      // medida em 04/12). No PDF (N11) a coluna fica sempre: no papel não há o "+".
+      ...(!descricaoNaLinha && { responsive: VISIVEL_A_PARTIR.detalhe }),
+      // i4 p03: cada descrição em 1 linha. Na coluna que sobra (173 px a 1280, com o "+" dentro dela) ela ia a 5 a 7
+      // linhas: na linha, até 2, e o texto inteiro no "+". O corte é só visual: o leitor de tela lê o texto todo.
+      render: (_v, o) => (cortarDescricao ? <span className="line-clamp-2">{textoDaDescricao(o)}</span> : textoDaDescricao(o)),
     },
+    ...(cortarDescricao
+      ? [{ title: 'Descrição', key: 'descricao_inteira', responsive: VISIVEL_A_PARTIR.detalhe, render: (_v: unknown, o: Ocorrencia) => textoDaDescricao(o) }]
+      : []),
     {
       title: 'Status',
       key: 'status',
@@ -649,7 +659,7 @@ function Ficha(): JSX.Element {
     {
       title: 'Encaminhamentos',
       key: 'encaminhamentos',
-      // Pela largura da Z4 (`Z4_COM_ENCAMINHAMENTOS`): a 1600 px, com 125 px, a palavra partia. No PDF, sempre.
+      // Pela largura da Z4 (`Z4_COM_ENCAMINHAMENTOS`): com o "Como ler" ao lado, com 125 px, a palavra partia. No PDF, sempre.
       ...(!imprimindo && larguraDaZ4 < Z4_COM_ENCAMINHAMENTOS && { responsive: VISIVEL_A_PARTIR.detalhe }),
       render: (_v, x) => (x.encaminhamentos === '' ? '—' : x.encaminhamentos),
     },
@@ -756,6 +766,9 @@ function Ficha(): JSX.Element {
             caption={legenda('Ocorrências')}
             rowKey="id"
             columns={colunasOcorrencias}
+            // Com a Descrição cortada na linha, o "+" vai para a célula dela: a coluna própria (40 px) não existe no
+            // desenho e tirava largura justamente da Descrição (i4 p03).
+            {...(cortarDescricao && { expandirNaColuna: 'descricao' })}
             dataSource={ocorrencias}
             pagination={false}
             nomeDaLinha={nomeDaOcorrencia}
@@ -816,7 +829,7 @@ function Ficha(): JSX.Element {
             <ResponsiveTable<Ocorrencia>
               caption={legenda('Ocorrências do momento reservado')}
               rowKey="id"
-              columns={colunasOcorrencias.filter((c) => c.key !== 'origem' && c.key !== 'descricao' && c.key !== 'acoes')}
+              columns={colunasOcorrencias.filter((c) => c.key !== 'origem' && c.key !== 'descricao' && c.key !== 'descricao_inteira' && c.key !== 'acoes')}
               dataSource={reservadas}
               pagination={false}
               nomeDaLinha={nomeDaOcorrencia}
@@ -1008,7 +1021,7 @@ function Ficha(): JSX.Element {
 
       {/* Z4 à esquerda e Z5 à direita, como no desenho, a 1024 e a 1280 px (regra de ouro 3 e 4.2); sem espaço para os
           dois (abaixo de 776 px de painel), a Z5 desce. O que sobra das bases vai 3 para 1: a 1280 px a Z4 fica com cerca
-          de 630 px, e as 6 abas (591 px) cabem numa linha, também a 1600 (591 px de Z4). A 1024 px, com o menu lateral, a
+          de 630 px, e as 6 abas (591 px) cabem numa linha, também a 1700, com o "Como ler" ao lado (666 px de Z4, medido em 04/12). A 1024 px, com o menu lateral, a
           linha tem 854 px: a Z4 fica com cerca de 540, as abas quebram em 2 linhas e a Descrição das ocorrências vai para o
           "+" (ela aparece pela largura da Z4, `Z4_COM_DESCRICAO`). */}
       <div className="flex flex-wrap items-start gap-4">
@@ -1035,7 +1048,7 @@ function Ficha(): JSX.Element {
         {/* Cerca de 1/3 do painel, como no desenho (31% a 1280 px e 30% a 1920); empilhada, a largura toda. Os 17,5rem
             de base guardam "Acompanhamento" inteiro ao lado do selo "a cada 15 dias" a 1024 px (com 15rem, a Z5 ficava
             com 270 px, e o selo descia). De 1200 px em diante a base é 15rem: a Z4 ganha cerca de 30 px, o que leva a
-            Descrição a 1280 e as 6 abas numa linha a 1600, e a Z5 fica com 277 px ou mais, com o selo ao lado. */}
+            Descrição a 1280 e as 6 abas numa linha a 1700, e a Z5 fica com 277 px ou mais, com o selo ao lado. */}
         <div className="min-w-0 flex-[1_1_17.5rem] xl:flex-[1_1_15rem]">
           <CartaoZona numero={5} destaque={RESPOSTA_DA_COR[cor]} titulo={`Resposta ao ${corEscrita(cor)}`}>
             <ul role="list" className="m-0 list-none space-y-2.5 p-0">

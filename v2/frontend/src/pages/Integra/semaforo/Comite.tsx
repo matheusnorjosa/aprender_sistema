@@ -35,7 +35,7 @@ import {
 import { NO_COMECO, nomeDoCiclo, ordenarFila, type MunicipioSemaforo, type SituacaoMunicipio } from './dados';
 import { RAIZ, usePerfil } from './navegacao';
 import type { Parametros } from './parametros';
-import { estadoDaTarefa, lista, mudancaEntreCiclos, ROTULO_COR, tarefaAberta } from './regras';
+import { estadoDaTarefa, JANELA_DAS_OCORRENCIAS, lista, mudancaEntreCiclos, ROTULO_COR, tarefaAberta } from './regras';
 import { corConfirmada, useSemaforoDemo, type FaseCiclo } from './SemaforoDemoContext';
 import type { AvaliacaoIndicador, ChaveTarefa, Cor, Indicador, MotivoCor, ResultadoCor, TarefaResposta } from './tipos';
 import { useEstadoDaFicha } from './voltarDaFicha';
@@ -74,7 +74,8 @@ const NA_DECISAO: Record<Indicador, string> = {
   media_pesquisa: 'Média da pesquisa',
   nps: 'NPS do articulador',
   cronograma: 'Cronograma cumprido',
-  ocorrencias: 'Ocorrências no trimestre',
+  // I4 do plano de 02/12: 3 meses até o fim do ciclo; o rótulo acompanha a janela (`JANELA_DAS_OCORRENCIAS`), como na Tela 11.
+  ocorrencias: `Ocorrências ${JANELA_DAS_OCORRENCIAS.nome}`,
   resposta_pesquisa: 'Resposta à pesquisa',
 };
 
@@ -359,9 +360,11 @@ function Decisao({ l, justificativaInicial, editavel, publicada, celular, aoConf
       {/* `list-none` tira a lista do VoiceOver no Safari; o `role="list"` a devolve (como nas outras listas da tela). */}
       <ul role="list" aria-label="Indicadores" className="m-0 list-none space-y-1.5 p-0">
         {l.r.avaliacoes.map((a) => (
-          <li key={a.indicador} className="flex items-center justify-between gap-x-3">
-            {/* Uma linha por indicador, com o valor à direita, como no desenho: sem espaço, quebra o rótulo, não a pílula. */}
-            <span className="min-w-0">{NA_DECISAO[a.indicador]}</span>
+          <li key={a.indicador} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            {/* Uma linha por indicador, com o valor à direita, como no desenho: sem espaço, quebra o rótulo, não a pílula.
+                O rótulo não encolhe abaixo da palavra mais longa (sem `min-w-0`): com o espaçamento da WCAG 1.4.12,
+                "Ocorrências" passava por cima da pílula. Se nem a palavra cabe ao lado dela, a pílula desce, à direita. */}
+            <span className="flex-1">{NA_DECISAO[a.indicador]}</span>
             <span className="ml-auto shrink-0 text-right">
               <ValorNaDecisao a={a} />
             </span>

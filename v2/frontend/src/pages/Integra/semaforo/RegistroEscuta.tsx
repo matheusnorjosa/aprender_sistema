@@ -49,7 +49,7 @@ import {
   type ReuniaoEscuta,
 } from './dados';
 import { RAIZ, usePerfil, type ChavePerfil } from './navegacao';
-import { corCronograma, diasUteis, periodicidadeDaCor, prazoDaAta, ROTULO_COR, somarDias } from './regras';
+import { corCronograma, diasUteis, duasCasas, periodicidadeDaCor, prazoDaAta, ROTULO_COR, somarDias } from './regras';
 import {
   reuniaoEsperandoAta,
   reuniaoFeitaPerto,
@@ -107,7 +107,7 @@ const CAMPO = `${CLASSE_CAMPO} min-h-10 ${DESLIGADO} ${INVALIDO}`;
 /**
  * Na tabela do cronograma, a palavra só parte com o espaçamento de texto da WCAG 1.4.12: a largura mínima (em em) fica
  * um pouco acima da palavra mais longa com a letra normal e abaixo dela com o espaçamento. Sem isso, a tabela passava
- * da borda do cartão (27 px a 1024, 17 a 1600 e 20 a 320 px; medido em 04/12).
+ * da borda do cartão (27 px a 1024 e 20 a 320 px; medido em 04/12).
  */
 const PARTE_SO_ESPACADA = '[overflow-wrap:anywhere]';
 const CAMPO_BLOCO = `${CLASSE_CAMPO} block ${DESLIGADO} ${INVALIDO}`;
@@ -352,10 +352,10 @@ function ZonaCronograma({ id, relatado, confirmado, campo, emVigor }: ZonaCronog
             <tr key={chave} className="border-0 border-t border-solid" style={{ borderColor: VISUAL_SEMAFORO.borda }}>
               <th scope="row" id={`${id}-${chave}`} className={`py-2 pl-0 pr-2 text-left align-top font-normal ${PARTE_SO_ESPACADA} min-w-[5.75em]`}>
                 {/* i4 p13: a coluna dos rótulos mais estreita, "Formações / previstas" em 2 linhas; "Visitas previstas"
-                    cabe numa a 1280 e a 1920 px. A 1024 e a 1600 px, com a coluna do cartão estreita, os 4 rótulos
-                    quebram em 2 linhas (exceção da 4.2): presos numa linha, a tabela passava da borda do cartão. As
-                    colunas "Registros" e "Confirmado" ficam com 4 px de cada lado (o campo, com 56 px), para sobrar
-                    espaço ao rótulo. */}
+                    cabe numa de 1280 px em diante. A 1024 px, com o menu lateral e a
+                    coluna do cartão estreita, os 4 rótulos quebram em 2 linhas (exceção da 4.2): presos numa linha, a
+                    tabela passava da borda do cartão. As colunas "Registros" e "Confirmado" ficam com 4 px de cada lado
+                    (o campo, com 56 px), para sobrar espaço ao rótulo. */}
                 <span className="block max-w-[8.5rem]">{ROTULO_NUMERO[chave]}</span>
               </th>
               {/* No desenho, o rótulo e o número dos registros ficam no alto da linha, lado a lado. */}
@@ -374,7 +374,8 @@ function ZonaCronograma({ id, relatado, confirmado, campo, emVigor }: ZonaCronog
             <PilulaCor cor="sem_dado" />
           ) : (
             <Selo tom={cor}>
-              <span className="tabular-nums">{percentual.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%</span> ·{' '}
+              {/* As 2 casas da decisão 30, como na Ficha e no Comitê ("89,90%"): o número que aparece é o que deu a cor. */}
+              <span className="tabular-nums">{duasCasas(percentual)}%</span> ·{' '}
               {ROTULO_COR[cor].toLowerCase()}
             </Selo>
           )}

@@ -48,6 +48,8 @@ const CABECA = 'max-md:hidden';
 /** O fio de 2 px sob o cabeçalho, na cor da borda (V3 p. 12 e p. 4). */
 const LINHA_DO_CABECALHO = 'border-0 border-b-2 border-solid';
 const CORPO = 'max-md:block';
+/** As colunas das 3 cores da Z2 na largura da pílula, para sobrar espaço ao nome do indicador. */
+const CABECALHO_DA_COR = 'w-px whitespace-nowrap px-1.5 py-2 [&_.sem-selo]:px-2';
 const LINHA = 'border-0 border-b border-solid align-top max-md:block max-md:py-3';
 const CELULA = 'px-2 py-2.5 max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-2 max-md:px-0 max-md:py-1';
 const ROTULO_DA_LINHA = 'px-2 py-2.5 text-left font-normal max-md:block max-md:px-0 max-md:pb-1 max-md:font-semibold';
@@ -171,20 +173,19 @@ function FaixasDeCor({ parametros, ...campos }: PropsDosCampos & { parametros: P
       <table className={TABELA}>
         <thead className={CABECA}>
           <tr className={LINHA_DO_CABECALHO} style={{ borderColor: borda }}>
-            {/* As pílulas do cabeçalho não quebram (i4 p15), e as colunas delas já estão no mínimo. A 1600 px, com o "Como
-                ler" à direita, o Indicador ficava com 94 px ("Média da pesquisa…" em 4 linhas e o selo): com 8rem, 3
-                linhas, e a Z4 ainda ao lado. Com 10rem, a Z4 e a Z5 desciam para baixo da Z2; abaixo de 1600 px, a Z4
-                perdia 35 px e o título dela quebrava (medido em 04/12). */}
-            <th scope="col" className="w-[34%] px-2 py-2 2xl:min-w-[8rem]">
+            {/* As pílulas do cabeçalho não quebram (i4 p15). As 3 colunas delas ficam na largura da pílula (`w-px`), com
+                menos espaço dos lados, e o Indicador fica com o resto: a 1280 px, com 34% fixos, ele tinha 131 px, e
+                "Média da pesquisa (escala de 1 a 4)" ia a 3 linhas e o selo a uma 4ª (medido em 04/12). */}
+            <th scope="col" className="px-2 py-2">
               Indicador
             </th>
-            <th scope="col" className="whitespace-nowrap px-2 py-2">
+            <th scope="col" className={CABECALHO_DA_COR}>
               <PilulaCor cor="verde">{colunas[0]}</PilulaCor>
             </th>
-            <th scope="col" className="whitespace-nowrap px-2 py-2">
+            <th scope="col" className={CABECALHO_DA_COR}>
               <PilulaCor cor="amarelo">{colunas[1]}</PilulaCor>
             </th>
-            <th scope="col" className="whitespace-nowrap px-2 py-2">
+            <th scope="col" className={CABECALHO_DA_COR}>
               <PilulaCor cor="vermelho">{colunas[2]}</PilulaCor>
             </th>
           </tr>
@@ -520,7 +521,8 @@ export default function ParametrosDoSemaforo(): JSX.Element {
       {/* A partir do lg, 2 colunas de 2 para 1. A da esquerda nunca abaixo da largura mínima das tabelas (as pílulas do
           cabeçalho da Z2): com a letra maior ou o espaçamento da WCAG 1.4.12, a da direita (Z4 e Z5) desce para baixo dela,
           em vez de a página rolar para o lado. A da direita também só no mínimo do conteúdo: com 224 px fixos, a 992 px
-          as duas não cabiam lado a lado com a fonte do Linux da CI (591 + 16 + 224 > 822 px) e a Z4 descia. */}
+          as duas não cabiam lado a lado com a fonte do Linux da CI (591 + 16 + 224 > 822 px) e a Z4 descia. No
+          computador, a Z4 e a Z5 ficam sempre à direita, como no desenho. */}
       <div className="grid gap-4 lg:flex lg:flex-wrap lg:items-start">
         <div className="grid min-w-0 gap-4 lg:min-w-min lg:flex-[2_1_0]">
           <FaixasDeCor parametros={parametros} {...campos} />

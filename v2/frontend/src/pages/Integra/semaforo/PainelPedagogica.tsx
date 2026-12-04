@@ -76,9 +76,13 @@ function SeloDoMunicipio({ municipio, cor }: { municipio: MunicipioSemaforo; cor
 function Numero({ numero, tom, rotulo }: { numero: string; tom: TomSemaforo; rotulo: string }): JSX.Element {
   return (
     // O rótulo desce para baixo do número quando a palavra mais longa não cabe ao lado dele (de 992 a 1004 px, com o
-    // menu lateral, "observações" partia), em vez de partir a palavra.
-    <li className="flex flex-col gap-2 rounded-[10px] border border-solid bg-white p-3 sm:flex-row sm:flex-wrap sm:items-center" style={{ borderColor: VISUAL_SEMAFORO.borda }}>
-      <span className="self-start whitespace-nowrap rounded-full px-3 py-1 text-xl font-bold tabular-nums sm:self-auto" style={{ background: tons[tom].fundo, color: tons[tom].texto }}>
+    // menu lateral, "observações" partia), em vez de partir a palavra. Com 10 px de lado no cartão e 8 na pílula, o rótulo
+    // ganha 14 px: "observações feitas no semestre" fica em 2 linhas a 1280 px, como no desenho (em 3, medido em 04/12).
+    <li
+      className="flex flex-col gap-x-1.5 gap-y-2 rounded-[10px] border border-solid bg-white px-2.5 py-3 sm:flex-row sm:flex-wrap sm:items-center"
+      style={{ borderColor: VISUAL_SEMAFORO.borda }}
+    >
+      <span className="self-start whitespace-nowrap rounded-full px-2 py-1 text-xl font-bold tabular-nums sm:self-auto" style={{ background: tons[tom].fundo, color: tons[tom].texto }}>
         {numero}
       </span>
       {/* WCAG 1.4.12: com o espaçamento de texto aumentado, o rótulo quebra dentro do cartão. */}
@@ -675,11 +679,10 @@ export default function PainelPedagogica(): JSX.Element {
       {/* 7:3, a proporção do desenho (p7). A coluna da direita tem no mínimo 18,5rem: o título da Z4 ("Relatórios do ciclo ·
           Ciclo N") fica numa linha, como no desenho; a 1280 px, com o menu lateral, a 3fr dava 277 px e ele quebrava. Com
           esses 18,5rem, a linha do prazo da Z4 quebra antes da data ("(06/11)" na 2ª linha), a 1280 px: exceção medida em
-          04/12, porque alargar a coluna tiraria da Z2 o mínimo do "Por que observar". De 1600 a 1699 px, o "Como ler"
-          abre a coluna dele à direita (Moldura, G8) e o painel fica com menos de 960 px: a Z4 e a Z5 descem para baixo da
-          Z3, lado a lado, como abaixo de 1200 px, e a Z2 ganha a largura toda (o motivo ficava com 90 a 122 px, em até
-          6 linhas). De 1700 px em diante, o motivo tem 147 px ou mais ao lado da Z4. */}
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,7fr)_minmax(18.5rem,3fr)] xl:items-start min-[1600px]:max-[1699px]:!grid-cols-1">
+          04/12, porque alargar a coluna tiraria da Z2 o mínimo do "Por que observar". O "Como ler" só
+          abre a coluna dele à direita a partir de 1700 px (Moldura, G8): a 1600, com ela, o painel ficava com menos de
+          960 px e o motivo, com 90 a 122 px. De 1700 px em diante, o motivo tem 147 px ou mais ao lado da Z4. */}
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,7fr)_minmax(18.5rem,3fr)] xl:items-start">
         <div className="min-w-0 space-y-4">
           <CartaoZona
             numero={2}
@@ -718,6 +721,8 @@ export default function PainelPedagogica(): JSX.Element {
               <ResponsiveTable<ObservacaoAFazer>
                 caption={<span className="sr-only">Observações de formação a fazer no {semestre.texto}</span>}
                 rowKey={(l) => l.coordenador.id}
+                // p7 Z2: o nome, a pílula, o motivo, o prazo e o "Observar" alinhados no alto da linha.
+                className="[&_.ant-table-row>td]:!align-top"
                 columns={colunas}
                 dataSource={aFazer}
                 pagination={false}
@@ -751,7 +756,7 @@ export default function PainelPedagogica(): JSX.Element {
           </div>
         </div>
 
-        <div className="grid min-w-0 gap-4 lg:grid-cols-2 lg:items-start xl:grid-cols-1 min-[1600px]:max-[1699px]:!grid-cols-2">
+        <div className="grid min-w-0 gap-4 lg:grid-cols-2 lg:items-start xl:grid-cols-1">
           {/* i4 p07 (Ciclo 3, prazo 26/10, hoje 03/12) e E-7: o último ciclo fechado, com enviado, não enviado e o "Reabrir";
               a prévia do ciclo em andamento fica no cartão 2 e na X-04. */}
           <RelatoriosDoCiclo ciclo={ultimoFechado} titulo={`Relatórios do ciclo · ${cicloCurto(ultimoFechado)}`} daTela6 />

@@ -184,7 +184,7 @@ function NomeDaCor({ cor }: { cor: Cor }): JSX.Element {
 /**
  * A cor no cabeçalho da matriz: a pílula (L1) quando a matriz tem 28rem ou mais; abaixo, o nome da cor. Quem decide é a
  * largura da matriz (container query), e não a da janela: "● Vermelho" pede ~106 px, e a coluna, com 28rem, tem 112. Com a
- * barra de rolagem a 1280 px, ou com o "Como ler" ao lado de 1600 a 1654 px, a matriz fica abaixo disso.
+ * barra de rolagem a 1280 px, ou com o "Como ler" ao lado (Moldura, G8), a matriz pode ficar abaixo disso.
  */
 function CorDoEixo({ cor }: { cor: Cor }): JSX.Element {
   return (

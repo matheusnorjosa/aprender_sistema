@@ -298,11 +298,11 @@ describe('Tela 9 — Registro da reunião de escuta e do momento reservado', { t
 
     const rodape = within(z5).getByText('Cronograma cumprido').parentElement!;
     await confirmar(user, ['8', '6', '4', '3']);
-    expect(rodape).toHaveTextContent('Cronograma cumprido75% · amarelo');
+    expect(rodape).toHaveTextContent('Cronograma cumprido75,00% · amarelo');
     await confirmar(user, ['8', '2', '4', '3']);
     expect(rodape).toHaveTextContent('Cronograma cumprido41,67% · vermelho');
     await confirmar(user, ['8', '8', '4', '4']);
-    expect(rodape).toHaveTextContent('Cronograma cumprido100% · verde');
+    expect(rodape).toHaveTextContent('Cronograma cumprido100,00% · verde');
     await confirmar(user, ['0', '0', '0', '0']);
     expect(rodape).toHaveTextContent('Cronograma cumprido— Sem dado');
   });
@@ -375,7 +375,7 @@ describe('Tela 9 — Registro da reunião de escuta e do momento reservado', { t
     expect(confirmados).toEqual(['8', '2', '4', '1']);
     expect(z5).toHaveTextContent('Números confirmados com o município na reunião.');
     expect(z5).not.toHaveTextContent('Confirme ou corrija');
-    expect(within(z5).getByText('Cronograma cumprido').parentElement).toHaveTextContent('Cronograma cumprido25% · vermelho');
+    expect(within(z5).getByText('Cronograma cumprido').parentElement).toHaveTextContent('Cronograma cumprido25,00% · vermelho');
     expect(screen.queryByRole('button', { name: 'Registrar ata' })).toBeNull();
     // A reunião é uma por vez: não há "Registrar outra reunião".
     expect(screen.queryByRole('button', { name: 'Registrar outra reunião' })).toBeNull();
@@ -428,7 +428,7 @@ describe('Tela 9 — Registro da reunião de escuta e do momento reservado', { t
     expect(valoresDoCiclo(demo().dados, HORIZONTE.id, DADOS.ciclo_atual, HOJE).cronograma).toBe(i3.valor);
     const z5 = regiao('Confirmar o cronograma');
     const selo = within(z5).getByText('Cronograma cumprido').parentElement!;
-    expect(selo).toHaveTextContent(`Cronograma cumprido${i3.valor!.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`);
+    expect(selo).toHaveTextContent(`Cronograma cumprido${duasCasas(i3.valor!)}%`);
     // A coluna "Registros" continua a que a reunião viu: os registros até a data dela.
     const relatado = relatadoAteAReuniao(DADOS, HORIZONTE.id, DADOS.ciclo_atual, reuniao.data);
     const linhas = within(z5).getAllByRole('row').slice(1);

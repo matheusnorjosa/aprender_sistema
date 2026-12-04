@@ -196,7 +196,7 @@ export interface ContagemDoCronograma extends NumerosCronograma {
 }
 
 /** O dia da ação no ciclo: a nova data, se ela foi reprogramada para este ciclo; senão, a planejada. */
-function diaNoCiclo(a: AcaoPlano, ciclo: Ciclo): string {
+export function diaNoCiclo(a: AcaoPlano, ciclo: Ciclo): string {
   return a.reprogramada_para !== undefined && cicloDaData(a.reprogramada_para) === ciclo ? a.reprogramada_para : a.data_planejada;
 }
 

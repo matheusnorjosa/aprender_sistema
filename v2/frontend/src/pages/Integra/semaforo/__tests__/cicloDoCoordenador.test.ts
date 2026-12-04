@@ -21,7 +21,7 @@ import {
   registrosDoCiclo,
   textoPercentual,
 } from '../cicloDoCoordenador';
-import { periodoDoCiclo } from '../calendario';
+import { cicloDaData, periodoDoCiclo } from '../calendario';
 import { feitaEm, previaDoIndicador3 } from '../coordenador';
 import { gerarDadosSemaforo } from '../dados';
 import { DIA_DO_DESENHO } from '../diaDoDesenho';
@@ -46,6 +46,32 @@ describe('o coordenador da demonstração', () => {
     const nomes = municipiosDoCoordenador(DADOS, EU).map((m) => m.nome);
     expect(nomes).toEqual([...nomes].sort((a, b) => a.localeCompare(b, 'pt-BR')));
     expect(municipiosDoCoordenador(DADOS, EU).map((m) => m.id)).toContain(municipioNovoDaDemonstracao(DADOS, EU));
+  });
+});
+
+describe('voltarNoTempo: o dia do desenho sem o que aconteceu depois dele', () => {
+  const ciclo = NO_DESENHO.ciclo_atual;
+  const depois = DADOS.relatorios_ciclo.filter((r) => r.enviado_em !== null && r.enviado_em >= DIA_DO_DESENHO);
+  const reprogramadasDepois = new Set(depois.flatMap((r) => r.justificativas.filter((j) => j.nova_data !== null).map((j) => j.acao_plano)));
+
+  it('a nova data que só um relatório enviado depois do dia deu some: a ação volta ao prazo do plano', () => {
+    expect(reprogramadasDepois.size).toBeGreaterThan(0);
+    const mantidas = new Map(
+      NO_DESENHO.relatorios_ciclo.flatMap((r) => r.justificativas.flatMap((j) => (j.nova_data === null ? [] : [[j.acao_plano, j.nova_data] as const]))),
+    );
+    for (const a of NO_DESENHO.acoes_plano) expect(a.reprogramada_para, String(a.id)).toBe(mantidas.get(a.id));
+  });
+
+  it('i4 p09: a 6ª formação que depois foi reprogramada aparece nas Próximas ações com o prazo do plano, em "atenção"', () => {
+    const minhas = NO_DESENHO.acoes_plano.filter((a) => a.coordenador === EU && reprogramadasDepois.has(a.id) && cicloDaData(a.prazo) === ciclo);
+    expect(minhas.length).toBeGreaterThan(0);
+    const acoes = proximasAcoes(NO_DESENHO, EU, ciclo);
+    for (const a of minhas) expect(acoes.find((x) => x.id === a.id)).toMatchObject({ prazo: a.prazo, situacao: 'atencao' });
+  });
+
+  it('as ocorrências do dia em diante saem da conta', () => {
+    expect(DADOS.ocorrencias.some((o) => o.data >= DIA_DO_DESENHO)).toBe(true);
+    expect(NO_DESENHO.ocorrencias.every((o) => o.data < DIA_DO_DESENHO)).toBe(true);
   });
 });
 
@@ -138,14 +164,18 @@ describe('Z3 e Z4 da 7.1 no dia do desenho (15/09)', () => {
 });
 
 describe('Z5 da 7.1: as pendências', () => {
-  it('o feedback aberto é o da formação já feita; a visita atrasada é a 12 ou a 19 atrasada', () => {
+  it('o feedback só está aberto depois da formação dele, do mesmo ano: em 15/09 a 6ª formação de 2026 ainda não aconteceu', () => {
     const ciclo = NO_DESENHO.ciclo_atual;
-    const p = pendencias(NO_DESENHO, EU, ciclo);
-    const abertos = NO_DESENHO.acoes_plano.filter(
-      (a) => a.coordenador === EU && a.familia === 'B' && a.situacao !== 'concluida' && prazoDaAcao(a) >= periodoDoCiclo(ciclo).inicio,
-    );
-    expect(p.feedbacks).toBeLessThanOrEqual(abertos.length);
-    expect(p).toMatchObject({ evidencias: 0, justificativas: 0 });
+    // A 6ª formação de 2025 foi feita; ela não abre o feedback da de 2026.
+    expect(pendencias(NO_DESENHO, EU, ciclo)).toMatchObject({ feedbacks: 0, evidencias: 0, justificativas: 0 });
+    const formacoes = NO_DESENHO.acoes_plano.filter((a) => a.coordenador === EU && a.acao === 27 && cicloDaData(a.data_planejada) === ciclo);
+    expect(formacoes.length).toBeGreaterThan(0);
+    const modelo = NO_DESENHO.registros.find((r) => r.coordenador === EU && r.familia === 'A')!;
+    const feitas = {
+      ...NO_DESENHO,
+      registros: [...NO_DESENHO.registros, ...formacoes.map((a, i) => ({ ...modelo, id: -1 - i, acao_plano: a.id, municipio: a.municipio, data: '2026-09-14' }))],
+    };
+    expect(pendencias(feitas, EU, ciclo).feedbacks).toBe(formacoes.length);
   });
 
   it('um registro sem evidência no ciclo vira "evidência faltando"', () => {

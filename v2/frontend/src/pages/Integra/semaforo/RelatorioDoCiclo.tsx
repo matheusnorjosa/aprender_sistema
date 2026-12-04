@@ -25,7 +25,7 @@ import {
   relatorioGravado,
   textoPercentual,
 } from './cicloDoCoordenador';
-import { contarCronograma, montarRelatorioCiclo, percentualDe } from './coordenador';
+import { contarCronograma, diaNoCiclo, montarRelatorioCiclo, percentualDe } from './coordenador';
 import { nomeDoMunicipio } from './componentes/corEAlerta';
 import { VerNoDiaDoDesenho } from './componentes/PecasDoCoordenador';
 import { BotaoPrincipal, Bolinha, CartaoZona, ComoLerEstaTela, Selo, SeloNeutro } from './componentes/PecasDoDesenho';
@@ -33,7 +33,7 @@ import { DIA_DO_DESENHO, useDadosDoDia } from './diaDoDesenho';
 import { RAIZ } from './navegacao';
 import { corCronograma, ROTULO_COR, somarDias } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
-import type { AcaoPlano, Ciclo, RelatorioCiclo } from './tipos';
+import type { RelatorioCiclo } from './tipos';
 
 const { tons } = VISUAL_SEMAFORO;
 const diaMes = (data: string): string => formatarDia(data).slice(0, 5);
@@ -63,11 +63,6 @@ interface Linha {
 function textoOcorrencias({ leves, reclamacoes }: Linha['ocorrencias']): string {
   const partes = [leves > 0 && `${leves} ${leves === 1 ? 'leve' : 'leves'}`, reclamacoes > 0 && `${reclamacoes} ${reclamacoes === 1 ? 'reclamação' : 'reclamações'}`].filter(Boolean);
   return partes.length === 0 ? '0' : partes.join(' e ');
-}
-
-/** O dia em que a ação era prevista no ciclo: a nova data, se foi reprogramada para ele (D24); senão, a do plano. */
-function previstaEm(a: AcaoPlano, ciclo: Ciclo): string {
-  return a.reprogramada_para !== undefined && cicloDaData(a.reprogramada_para) === ciclo ? a.reprogramada_para : a.data_planejada;
 }
 
 /** "03/11/2026 · entra no Ciclo 1 · 2027". */
@@ -131,7 +126,7 @@ export default function RelatorioDoCiclo(): JSX.Element {
   // do ciclo (o relatório enviado conta até o fim, e o "Simular o fim do ciclo" abre antes dele).
   const corte = abriu ? somarDias(fim, 1) : hoje;
   const naoRealizadas = municipios.flatMap((m) =>
-    contarCronograma(dados, m.id, ciclo, abriu ? fim : hoje, coordenador).faltam.filter((a) => previstaEm(a, ciclo) < corte),
+    contarCronograma(dados, m.id, ciclo, abriu ? fim : hoje, coordenador).faltam.filter((a) => diaNoCiclo(a, ciclo) < corte),
   );
   const justificadas = new Map(relatorios.flatMap((r) => r.justificativas.map((j) => [j.acao_plano, j] as const)));
 
@@ -149,6 +144,8 @@ export default function RelatorioDoCiclo(): JSX.Element {
   }, [aviso]);
 
   const faltaJustificar = naoRealizadas.some((a) => (textos[a.id] ?? '').trim() === '');
+  // i4 p11 Z3: a nova data "já entra no ciclo seguinte": o campo começa no dia depois do fim do ciclo (e nunca antes de amanhã).
+  const minimoDaNovaData = somarDias(hoje > fim ? hoje : fim, 1);
   const motivo = enviado
     ? null
     : !abriu
@@ -176,6 +173,7 @@ export default function RelatorioDoCiclo(): JSX.Element {
     }
   };
 
+  // As visitas abrem só as visitas (`i3=1`): sem ele, a compilação e o relatório ao município do cartão C entrariam na lista.
   const numeroComLink = (l: Linha, par: [number, number], familia: 'A' | 'C', rotulo: string): JSX.Element => {
     const texto = `${par[0]} / ${par[1]}`;
     if (l.municipio === null) return <strong className="tabular-nums">{texto}</strong>;
@@ -184,7 +182,7 @@ export default function RelatorioDoCiclo(): JSX.Element {
     // WCAG 2.5.3: o nome do link começa pelo texto visível; o complemento fica só para o leitor de tela.
     return (
       <Link
-        to={`${RAIZ}/coordenador/registros?municipio=${l.municipio}&familia=${familia}${doDia && `&${doDia}`}`}
+        to={`${RAIZ}/coordenador/registros?municipio=${l.municipio}&familia=${familia}${familia === 'C' ? '&i3=1' : ''}${doDia && `&${doDia}`}`}
         className="tabular-nums underline"
         style={{ color: VISUAL_SEMAFORO.link }}
       >
@@ -230,7 +228,10 @@ export default function RelatorioDoCiclo(): JSX.Element {
     },
   ];
 
-  const daOrigem = registros.filter((r) => r.noIndicador3).slice(0, 3);
+  // i4 p11 Z4: a amostra do desenho, até 2 formações e 1 visita; faltando um tipo, o outro completa as 3 linhas.
+  const doI3 = registros.filter((r) => r.noIndicador3);
+  const amostra = [...doI3.filter((r) => r.familia === 'A').slice(0, 2), ...doI3.filter((r) => r.familia === 'C').slice(0, 1)];
+  const daOrigem = [...amostra, ...doI3.filter((r) => !amostra.includes(r))].slice(0, 3).sort((a, b) => b.data.localeCompare(a.data));
   const situacao = enviado ? <Selo tom="verde">enviado</Selo> : reaberto ? <Selo tom="amarelo">reaberto</Selo> : <SeloNeutro>Rascunho do sistema</SeloNeutro>;
   const faltamUteis = diasUteisAte(hoje, prazo_relatorio);
 
@@ -301,7 +302,7 @@ export default function RelatorioDoCiclo(): JSX.Element {
                       <p id={`acao-${a.id}`} className="m-0 mb-2 flex flex-wrap items-center gap-2">
                         <Selo tom="vermelho">{nomeDe(a.municipio)}</Selo>
                         <strong>{nomeBase(a.acao)}{a.familia === 'C' ? ' · visita' : ''}</strong>
-                        <span style={{ color: VISUAL_SEMAFORO.apoio }}>prazo {diaMes(previstaEm(a, ciclo))}</span>
+                        <span style={{ color: VISUAL_SEMAFORO.apoio }}>prazo {diaMes(diaNoCiclo(a, ciclo))}</span>
                       </p>
                       {enviado || gravada ? (
                         <p className="m-0">
@@ -320,11 +321,18 @@ export default function RelatorioDoCiclo(): JSX.Element {
                               required
                               aria-required="true"
                               aria-invalid={semTexto}
-                              aria-describedby={`acao-${a.id}`}
+                              aria-describedby={semTexto ? `acao-${a.id} erro-${a.id}` : `acao-${a.id}`}
+                              style={semTexto ? { borderColor: tons.vermelho.texto, borderWidth: 2 } : undefined}
                               value={textos[a.id] ?? ''}
                               onChange={(e) => setTextos({ ...textos, [a.id]: e.target.value })}
                             />
                           </label>
+                          {/* WCAG 3.3.1: o erro em texto, ao lado do campo, e não só a borda ou o motivo lá embaixo, na Z5. */}
+                          {semTexto && (
+                            <p id={`erro-${a.id}`} className="m-0 text-sm font-semibold" style={{ color: tons.vermelho.texto }}>
+                              Escreva a justificativa desta atividade.
+                            </p>
+                          )}
                           <div className="grid gap-1">
                             <label htmlFor={`nova-${a.id}`} className="font-semibold">
                               Nova data (reprogramação)
@@ -334,7 +342,7 @@ export default function RelatorioDoCiclo(): JSX.Element {
                                 id={`nova-${a.id}`}
                                 type="date"
                                 className={`${CLASSE_CAMPO} sm:w-auto`}
-                                min={somarDias(hoje, 1)}
+                                min={minimoDaNovaData}
                                 value={nova}
                                 aria-describedby={`acao-${a.id} entra-${a.id}`}
                                 onChange={(e) => setNovasDatas({ ...novasDatas, [a.id]: e.target.value })}
@@ -387,11 +395,11 @@ export default function RelatorioDoCiclo(): JSX.Element {
             ) : (
               <div className="grid gap-3">
                 <label className="flex items-center gap-2">
-                  <input type="checkbox" className="size-5" checked={conferi} onChange={(e) => setConferi(e.target.checked)} />
+                  <input type="checkbox" className="size-5 shrink-0" checked={conferi} onChange={(e) => setConferi(e.target.checked)} />
                   Conferi os números com os meus registros
                 </label>
                 <label className="flex items-center gap-2">
-                  <input type="checkbox" className="size-5" checked={justifiquei} onChange={(e) => setJustifiquei(e.target.checked)} />
+                  <input type="checkbox" className="size-5 shrink-0" checked={justifiquei} onChange={(e) => setJustifiquei(e.target.checked)} />
                   Justifiquei tudo o que não foi realizado
                 </label>
                 <BotaoPrincipal htmlType="submit" block disabled={motivo !== null} aria-describedby={motivo ? idMotivo : undefined}>
@@ -443,10 +451,12 @@ export default function RelatorioDoCiclo(): JSX.Element {
 
 /** A faixa da demonstração da 7.3 (G9): "Simular o fim do ciclo", que abre o envio antes do fim, e o dia do desenho. */
 export function DemonstracaoDoRelatorio(): JSX.Element {
-  const { dados } = useDadosDoDia();
+  const { dados, noDesenho } = useDadosDoDia();
   const [busca, setBusca] = useSearchParams();
   const { fim } = periodoDoCiclo(dados.ciclo_atual);
   const id = useId();
+  const simulado = busca.get('simular') === 'fim';
+  const dia = diaMes(DIA_DO_DESENHO);
   return (
     <div className="grid gap-2">
       <p className="m-0">
@@ -454,8 +464,8 @@ export function DemonstracaoDoRelatorio(): JSX.Element {
           <input
             id={id}
             type="checkbox"
-            className="size-5"
-            checked={busca.get('simular') === 'fim'}
+            className="size-5 shrink-0"
+            checked={simulado}
             onChange={(e) => {
               const nova = new URLSearchParams(busca);
               if (e.target.checked) nova.set('simular', 'fim');
@@ -465,8 +475,15 @@ export function DemonstracaoDoRelatorio(): JSX.Element {
           />
           Simular o fim do ciclo
         </label>{' '}
-        A tela está no {nomeDoCiclo(dados.ciclo_atual)}, que termina em {formatarDia(fim)}. Marque para conferir e enviar o relatório antes disso.
+        A tela está no {nomeDoCiclo(dados.ciclo_atual)}, que termina em {formatarDia(fim)}.{' '}
+        {/* WCAG 3.3.2: no dia do desenho o envio fica desligado; a caixa não promete o que a outra bloqueia. */}
+        {noDesenho
+          ? `Marque para ver a conferência como no fim do ciclo; para enviar, desmarque "Ver o ciclo em ${dia}".`
+          : 'Marque para conferir e enviar o relatório antes disso.'}
       </p>
+      <span role="status" className="sr-only">
+        {simulado ? 'Envio aberto como no fim do ciclo.' : ''}
+      </span>
       <VerNoDiaDoDesenho />
     </div>
   );

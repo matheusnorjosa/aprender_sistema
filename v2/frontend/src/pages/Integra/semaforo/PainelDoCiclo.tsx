@@ -31,7 +31,7 @@ import {
   textoPercentual,
   type CartaoEmAndamento,
 } from './cicloDoCoordenador';
-import { previaDoIndicador3, type PreviaDoIndicador3 } from './coordenador';
+import { diaNoCiclo, previaDoIndicador3, type PreviaDoIndicador3 } from './coordenador';
 import type { DadosSemaforo } from './dados';
 import { useDadosDoDia } from './diaDoDesenho';
 import { somarDiasUteisComFeriados } from './feriados';
@@ -121,11 +121,14 @@ function OndeEstou({ ciclo, hoje }: { ciclo: Ciclo; hoje: string }): JSX.Element
   );
 }
 
-/** "Falta: 5ª formação, prevista para 02/10", "… prevista para hoje", "… prazo vencido em 12/09". */
-function textoFalta(previa: PreviaDoIndicador3, hoje: string): string {
-  const proxima = [...previa.faltam].sort((a, b) => prazoDaAcao(a).localeCompare(prazoDaAcao(b)))[0];
+/**
+ * "Falta: 5ª formação, prevista para 02/10", "… prevista para hoje", "… prazo vencido em 12/09". A data é a do ciclo,
+ * como na 7.3: a reprogramada para o ciclo seguinte (D24) continua com o prazo vencido neste.
+ */
+function textoFalta(previa: PreviaDoIndicador3, hoje: string, ciclo: Ciclo): string {
+  const proxima = [...previa.faltam].sort((a, b) => diaNoCiclo(a, ciclo).localeCompare(diaNoCiclo(b, ciclo)))[0];
   if (!proxima) return 'Nada falta: todas as previstas do ciclo já foram registradas.';
-  const data = prazoDaAcao(proxima);
+  const data = diaNoCiclo(proxima, ciclo);
   const quando = data < hoje ? `prazo vencido em ${diaMes(data)}` : data === hoje ? 'prevista para hoje' : `prevista para ${diaMes(data)}`;
   return `Falta: ${nomeCurto(proxima)}, ${quando}`;
 }
@@ -134,9 +137,11 @@ function textoFalta(previa: PreviaDoIndicador3, hoje: string): string {
 function PreviaDoIndicador({
   municipios,
   hoje,
+  ciclo,
 }: {
   municipios: readonly { id: number; nome: string; uf: string; previa: PreviaDoIndicador3 }[];
   hoje: string;
+  ciclo: Ciclo;
 }): JSX.Element {
   const { parametros } = useSemaforoDemo();
   if (municipios.length === 0) return <p className="m-0">Nenhuma formação ou visita prevista neste ciclo.</p>;
@@ -166,7 +171,7 @@ function PreviaDoIndicador({
               <Barra fracao={previstas === 0 ? 0 : realizadas / previstas} cor={COR_FORTE[cor]} />
             </div>
             <p className="m-0 mt-2 text-sm" style={{ color: VISUAL_SEMAFORO.apoio }}>
-              {textoFalta(m.previa, hoje)}
+              {textoFalta(m.previa, hoje, ciclo)}
             </p>
           </li>
         );
@@ -187,7 +192,7 @@ function ProximasAcoes({ acoes, hoje, nomeDe }: { acoes: ReturnType<typeof proxi
           // No computador, uma linha só, como no desenho; no celular, a data, a situação e o botão descem para baixo do nome.
           <li
             key={a.id}
-            className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 border-0 border-b border-solid py-3 sm:grid-cols-[auto_minmax(0,1fr)_3rem_5.5rem_auto]"
+            className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 border-0 border-b border-solid py-3 sm:grid-cols-[auto_minmax(0,1fr)_minmax(3rem,max-content)_minmax(5.5rem,max-content)_auto]"
             style={{ borderColor: VISUAL_SEMAFORO.borda }}
           >
             <SeloFamilia familia={a.familia} />
@@ -345,7 +350,9 @@ function RelatorioMontando({ dados, coordenador }: { dados: DadosSemaforo; coord
           Conferir e enviar
         </Link>
       ) : (
-        <Button size="large" disabled aria-describedby={motivo} className="font-semibold">
+        // i4 p09 Z6: o verde-claro do desenho, com o texto branco (o botão desabilitado fica fora da WCAG 1.4.3; o motivo
+        // está escrito ao lado e na descrição).
+        <Button size="large" disabled aria-describedby={motivo} className="font-semibold" style={{ background: '#a7dcb8', color: '#fff', borderColor: 'transparent' }}>
           Conferir e enviar
         </Button>
       )}
@@ -380,7 +387,7 @@ export default function PainelDoCiclo(): JSX.Element {
       )}
       <OndeEstou ciclo={ciclo} hoje={hoje} />
       <Zona numero={2} titulo="Prévia do Indicador 3 · se o ciclo fechasse hoje" ajuda="formações + visitas realizadas ÷ previstas no ciclo">
-        <PreviaDoIndicador municipios={municipios} hoje={hoje} />
+        <PreviaDoIndicador municipios={municipios} hoje={hoje} ciclo={ciclo} />
       </Zona>
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] xl:items-start">
         <Zona numero={3} titulo="Próximas ações" ajuda="geradas do Plano de Ação, pela ordem do prazo">
@@ -391,7 +398,7 @@ export default function PainelDoCiclo(): JSX.Element {
         </Zona>
       </div>
       {!formador && (
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] lg:items-stretch">
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] lg:items-stretch">
           <section aria-labelledby="pendencias-titulo" className="rounded-[10px] border border-solid bg-white p-4" style={{ borderColor: VISUAL_SEMAFORO.borda }}>
             <h2 id="pendencias-titulo" className="m-0 mb-3 flex items-baseline gap-2 text-lg font-bold">
               <Bolinha numero={5} />

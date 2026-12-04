@@ -28,6 +28,7 @@ import {
 } from '../navegacao';
 import { avisosDaDemonstracao, avisosDoPerfil, GATILHOS, type Aviso, type Destinatario } from '../avisos';
 import { coordenadorDaDemonstracao } from '../listaDeTarefas';
+import { DIA_DO_DESENHO } from '../diaDoDesenho';
 import { useSemaforoDemo } from '../SemaforoDemoContext';
 import { useEstadoDaFicha } from '../voltarDaFicha';
 
@@ -146,7 +147,7 @@ const NO_SINO = 10;
  * município (a Ficha, para quem a abre, D5) ou para a tela do perfil.
  */
 export function BarraDoTopo({ perfil, alertas }: { perfil: Perfil; alertas: readonly Aviso[] }): JSX.Element {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const caminho = caminhoDe(pathname);
   const { canManageIcaPesos } = useAcesso().caps;
   const menu = perfil.menu.filter((chave) => chave !== 'administracao' || canManageIcaPesos);
@@ -155,8 +156,16 @@ export function BarraDoTopo({ perfil, alertas }: { perfil: Perfil; alertas: read
   // qualquer tela (X-01: a lista dos municípios do perfil). Na versão real, a carteira sai de quem entrou.
   const { gestoraDaDemo: daSessao } = usePerfil();
   const gestora = perfil.chave === 'gestora_referencia' ? daSessao : null;
+  // Do mesmo jeito, o dia do desenho (`?dia=`) segue entre "Meu ciclo" e "Relatório do ciclo", as telas que o leem.
+  const noDesenho = new URLSearchParams(search).get('dia') === DIA_DO_DESENHO;
   const destino = (chave: ChaveItem): string =>
-    `${RAIZ}/${ITENS[chave].rota}${gestora !== null && (chave === 'gestora' || chave === 'tarefas') ? `?gestora=${gestora}` : ''}`;
+    `${RAIZ}/${ITENS[chave].rota}${
+      gestora !== null && (chave === 'gestora' || chave === 'tarefas')
+        ? `?gestora=${gestora}`
+        : noDesenho && (chave === 'coordenador' || chave === 'relatorioCiclo')
+          ? `?dia=${DIA_DO_DESENHO}`
+          : ''
+    }`;
   // Aberto só no endereço em que foi aberto: trocar de tela fecha a lista.
   const [abertoEm, setAbertoEm] = useState<string | null>(null);
   const aberto = abertoEm === pathname;

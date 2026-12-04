@@ -46,12 +46,13 @@ import {
   errosDaObservacao,
   nomeDoMes,
   observacoesIniciais,
+  ROTEIRO,
   type CampoObrigatorio,
   type NovaObservacao,
   type ObservacaoFormacao,
   type Reabertura,
 } from './pedagogica';
-import { municipiosDoCoordenador } from './cicloDoCoordenador';
+import { coordenadorDaDemonstracao, municipiosDoCoordenador } from './cicloDoCoordenador';
 import { montarRelatorioCiclo } from './coordenador';
 import { somarDiasUteisComFeriados } from './feriados';
 import { DIAS_ENTRE_REUNIOES, lista, periodicidadeDaCor, statusDaOcorrencia, tarefaAberta, validarDecisao } from './regras';
@@ -757,7 +758,30 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
   // Tela 6: a gestora pedagógica e as observações da demonstração saem dos dados de quando a sessão começou.
   const [pedagogica] = useState(() => {
     const coordenadores = coordenadoresDaPedagogica(atual, situacoes);
-    return { coordenadores, iniciais: observacoesIniciais(atual, coordenadores) };
+    const iniciais = observacoesIniciais(atual, coordenadores);
+    // D21 (N37): a gestora pedagógica da demonstração observa outra gerência. Para "Resultados dos meus municípios" ter a
+    // devolutiva que chega da Tela 6, o coordenador das telas 7.x já foi observado pela gestora pedagógica dele.
+    const eu = coordenadorDaDemonstracao(atual);
+    const municipio = municipiosDoCoordenador(atual, eu)[0];
+    const dele: ObservacaoFormacao[] =
+      municipio === undefined || coordenadores.some((c) => c.id === eu)
+        ? []
+        : [
+            {
+              id: iniciais.reduce((max, o) => Math.max(max, o.id), 0) + 1,
+              coordenador: eu,
+              municipio: municipio.id,
+              data: iniciais[0]?.data ?? atual.data_referencia,
+              formacao: 'Formação de professores do 2º ano',
+              quem_conduziu: 'coordenador',
+              roteiro: [...ROTEIRO],
+              pontos_fortes: 'Boa condução da leitura compartilhada.',
+              aspectos_a_melhorar: 'Fechar a formação com os encaminhamentos para a sala.',
+              devolutiva: 'Conversamos sobre fechar cada formação com o que o professor leva para a sala.',
+              enviar_pdi: false,
+            },
+          ];
+    return { coordenadores, iniciais: [...iniciais, ...dele] };
   });
   const observacoes = useMemo(() => [...pedagogica.iniciais, ...estado.observacoes], [pedagogica, estado.observacoes]);
   // Mudar o rascunho não redesenha a tela: os campos não são controlados.

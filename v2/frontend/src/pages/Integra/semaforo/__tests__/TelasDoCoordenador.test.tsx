@@ -141,6 +141,10 @@ describe('Tela 7.1 · Painel do ciclo do coordenador (i4 p09)', { timeout: 30000
     const previa = screen.getByRole('region', { name: /^Prévia do Indicador 3/ });
     expect(within(previa).getAllByText(/^(Vermelho|Amarelo)$/).length).toBeGreaterThan(0);
     expect(previa).toHaveTextContent(/Falta: .*, prevista para \d{2}\/\d{2}/);
+    // A reprogramação que só veio no relatório de 21/10 não aparece em 15/09: nenhum "Falta:" passa do fim do ciclo (19/10).
+    for (const [, d, m] of (previa.textContent ?? '').matchAll(/prevista para (\d{2})\/(\d{2})/g)) expect(`2026-${m}-${d}` <= '2026-10-19', `${d}/${m}`).toBe(true);
+    // A troca da tela inteira é anunciada a quem usa leitor de tela.
+    expect(screen.getByRole('status')).toHaveTextContent('Mostrando o ciclo como estava em 15/09.');
     const cartoes = screen.getByRole('region', { name: 'Cartões em etapas' });
     expect(within(cartoes).getAllByRole('img', { name: /^Família C, / }).length).toBeGreaterThan(0);
     expect(within(cartoes).getAllByRole('img', { name: /^Família D, / }).length).toBeGreaterThan(0);
@@ -148,6 +152,23 @@ describe('Tela 7.1 · Painel do ciclo do coordenador (i4 p09)', { timeout: 30000
     for (const f of ['A', 'B', 'C', 'D']) expect(within(acoes).getAllByRole('img', { name: new RegExp(`^Família ${f}, `) }).length).toBeGreaterThan(0);
     await user.click(caixa);
     expect(screen.getByRole('heading', { level: 2, name: 'Ciclo 4 · 2026 · dia 49 de 75' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Mostrando o ciclo de hoje.');
+  });
+
+  test('no dia do desenho, o menu leva o dia: "Relatório do ciclo" abre o Ciclo 3, e não o de hoje', async () => {
+    const user = userEvent.setup();
+    renderTelaSemaforo(`${R}/coordenador?dia=${DIA_DO_DESENHO}`, DADOS);
+    await screen.findByRole('heading', { level: 2, name: 'Ciclo 3 · 2026 · dia 41 de 75' });
+    const nav = screen.getByRole('navigation', { name: 'Telas do Semáforo' });
+    expect(within(nav).getByRole('link', { name: 'Meu ciclo' })).toHaveAttribute('href', `${R}/coordenador?dia=${DIA_DO_DESENHO}`);
+    expect(within(nav).getByRole('link', { name: 'Resultados dos meus municípios' })).toHaveAttribute('href', `${R}/coordenador/resultados`);
+    await user.click(within(nav).getByRole('link', { name: 'Relatório do ciclo' }));
+    expect(await screen.findByRole('heading', { level: 2, name: 'Relatório do Ciclo 3 · 2026' })).toBeInTheDocument();
+  });
+
+  test('T7.1-07: o "Conferir e enviar" desabilitado é o verde-claro do desenho, com o motivo na descrição', async () => {
+    renderTelaSemaforo(`${R}/coordenador`, DADOS);
+    expect(await screen.findByRole('button', { name: 'Conferir e enviar' })).toHaveStyle({ background: '#a7dcb8', color: '#fff' });
   });
 
   test('T7.1-07 (N50): "Conferir e enviar" fica desabilitado até o fim do ciclo, com o motivo em texto', async () => {
@@ -228,7 +249,7 @@ describe('Tela 7.3 · Relatório do ciclo: conferir e enviar (i4 p11)', { timeou
     renderTelaSemaforo(`${R}/coordenador/relatorio?dia=${DIA_DO_DESENHO}`, DADOS);
     expect(await screen.findByRole('heading', { level: 2, name: 'Relatório do Ciclo 3 · 2026' })).toBeInTheDocument();
     const visita = within(screen.getByRole('table')).getAllByRole('link', { name: /Visitas em/ })[0]!;
-    expect(visita.getAttribute('href')).toMatch(new RegExp(`familia=C&dia=${DIA_DO_DESENHO}$`));
+    expect(visita.getAttribute('href')).toMatch(new RegExp(`familia=C&i3=1&dia=${DIA_DO_DESENHO}$`));
     expect(screen.getByRole('link', { name: /^ver os \d+ registros do ciclo$/ })).toHaveAttribute('href', `${R}/coordenador/registros?dia=${DIA_DO_DESENHO}`);
   });
 
@@ -290,6 +311,10 @@ describe('Tela 7.3 · Relatório do ciclo: conferir e enviar (i4 p11)', { timeou
     expect(within(relatorio).getByRole('link', { name: 'Ver o relatório' })).toHaveAttribute('href', `${R}/coordenador/relatorio`);
     expect(screen.queryByRole('button', { name: 'Conferir e enviar' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Conferir e enviar' })).toBeNull();
+    // D24: a nova data é do ciclo seguinte; no "Falta:" deste ciclo vale o prazo dele, como na 7.3.
+    const previa = screen.getByRole('region', { name: /^Prévia do Indicador 3/ });
+    expect(previa).not.toHaveTextContent('15/03');
+    expect(previa).toHaveTextContent(/Falta: .*formação.*, prazo vencido em \d{2}\/\d{2}/);
   });
 
   test('T7.3-04 (WCAG 1.3.1 e 3.3.1): os campos de cada atividade dizem o município e a ação; a nova data começa amanhã', async () => {
@@ -302,12 +327,16 @@ describe('Tela 7.3 · Relatório do ciclo: conferir e enviar (i4 p11)', { timeou
     expect(texto).toHaveAccessibleDescription(new RegExp(`${nome}.*formação.*prazo \\d{2}/\\d{2}`));
     const data = within(z3).getByLabelText('Nova data (reprogramação)');
     expect(data).toHaveAccessibleDescription(new RegExp(`^${nome}.*opcional; a nova data entra no ciclo dela$`));
-    // O envio recusa hoje: o campo também.
-    expect(data).toHaveAttribute('min', '2026-12-08');
+    // i4 p11: a nova data já entra no ciclo seguinte; o campo começa no dia depois do fim do ciclo (02/01).
+    expect(data).toHaveAttribute('min', '2027-01-03');
     expect(texto).toHaveAttribute('aria-invalid', 'false');
+    expect(within(z3).queryByText('Escreva a justificativa desta atividade.')).toBeNull();
     await user.click(screen.getByLabelText('Conferi os números com os meus registros'));
     await user.click(screen.getByLabelText('Justifiquei tudo o que não foi realizado'));
     expect(texto).toHaveAttribute('aria-invalid', 'true');
+    // WCAG 3.3.1 e 1.4.1: quem enxerga também vê qual campo falta, em texto ao lado dele.
+    expect(within(z3).getByText('Escreva a justificativa desta atividade.')).toBeVisible();
+    expect(texto).toHaveAccessibleDescription(/Escreva a justificativa desta atividade\.$/);
     // i4 p11: a bolinha da Z3 é âmbar, com o número escuro (o branco no âmbar não chega a 4,5:1).
     const bolinha = within(z3).getByText('3');
     expect(bolinha).toHaveStyle({ background: '#e3a008', color: '#1f1f1f' });
@@ -337,6 +366,27 @@ describe('Tela 7.3 · Relatório do ciclo: conferir e enviar (i4 p11)', { timeou
     expect(screen.getByRole('button', { name: 'Enviar relatório do ciclo' })).toHaveAccessibleDescription(
       'Em 15/09, a tela só mostra como era: desmarque "Ver o ciclo em 15/09" para enviar.',
     );
+    // WCAG 3.3.2: a caixa de cima não promete o envio que a de baixo bloqueia.
+    expect(screen.getByText(/Marque para ver a conferência como no fim do ciclo; para enviar, desmarque "Ver o ciclo em 15\/09"\./)).toBeInTheDocument();
+    expect(screen.queryByText(/Marque para conferir e enviar o relatório antes disso/)).toBeNull();
+    // i4 p11 Z4: a amostra mistura formações e visita (até 2 e 1), e não três linhas da mesma ação.
+    const z4 = screen.getByRole('region', { name: 'De onde vêm os números' });
+    const amostra = within(z4).getAllByRole('listitem').map((l) => l.textContent ?? '');
+    expect(amostra.some((t) => /formação/.test(t))).toBe(true);
+    expect(amostra.some((t) => /acompanhamento/.test(t))).toBe(true);
+  });
+
+  test('N56: o número de visitas abre só as visitas, as que contam no Indicador 3', async () => {
+    const user = userEvent.setup();
+    renderTelaSemaforo(`${R}/coordenador/relatorio?dia=${DIA_DO_DESENHO}`, DADOS);
+    const tabela = await screen.findByRole('table');
+    const visita = within(tabela).getAllByRole('link', { name: /Visitas em/ })[0]!;
+    expect(visita.getAttribute('href')).toContain('i3=1');
+    const realizadas = Number(/^\d+ \/ (\d+)/.exec(visita.textContent ?? '')![1]);
+    await user.click(visita);
+    await screen.findByRole('heading', { level: 1, name: 'Registros do ciclo' });
+    const linhas = within(screen.getByRole('table')).getAllByRole('row').slice(1);
+    expect(linhas).toHaveLength(realizadas);
   });
 
   test('N58 (D24): a ação reprogramada no envio deixa de estar "atrasada"', () => {
@@ -451,9 +501,26 @@ describe('Resultados dos meus municípios (X-05, D21) e Registros do ciclo (X-08
     expect(datas).toEqual([...datas].sort().reverse());
   });
 
+  test('D21: na demonstração, o coordenador já tem uma observação de formação com a devolutiva da gestora pedagógica', async () => {
+    renderTelaSemaforo(`${R}/coordenador/resultados`, DADOS);
+    const zona = await screen.findByRole('region', { name: 'Devolutivas recebidas' });
+    const item = within(zona).getAllByRole('listitem').find((i) => i.textContent?.includes('Observação de formação'));
+    expect(item).toBeDefined();
+    expect(item).toHaveTextContent(/Gestora pedagógica · .+\S/);
+  });
+
   test('o endereço antigo da devolutiva leva a "Resultados dos meus municípios"', async () => {
     renderTelaSemaforo(`${R}/coordenador/devolutiva/1`, DADOS);
     expect(await screen.findByRole('heading', { level: 1, name: 'Resultados dos meus municípios' })).toBeInTheDocument();
+  });
+
+  test('X-08: um município ou família que não é das opções, no endereço, vale "Todos": o filtro na tela é o aplicado', async () => {
+    const fora = DADOS.municipios.find((m) => !MEUS.some((x) => x.id === m.id))!;
+    renderTelaSemaforo(`${R}/coordenador/registros?municipio=${fora.id}&familia=Z&dia=${DIA_DO_DESENHO}`, DADOS);
+    await screen.findByRole('heading', { level: 1, name: 'Registros do ciclo' });
+    expect(screen.getByLabelText('Município')).toHaveValue('');
+    expect(screen.getByLabelText('Família')).toHaveValue('');
+    expect(screen.getByText(/^Ciclo 3 · 2026: (\d+) registros no ciclo; \1 com os filtros\.$/)).toBeInTheDocument();
   });
 
   test('X-08: a tabela dos registros do ciclo, filtrada pelo endereço (N56), com "Relatório do ciclo" aceso como subtela', async () => {

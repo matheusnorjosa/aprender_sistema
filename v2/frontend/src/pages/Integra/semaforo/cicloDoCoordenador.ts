@@ -178,9 +178,16 @@ export function pendencias(c: ColetasDoCoordenador & Pick<DadosSemaforo, 'relato
   const doCoordenador = c.acoes_plano.filter(
     (a) => a.coordenador === coordenador && a.situacao !== 'concluida' && prazoDaAcao(a) >= inicio && prazoDaAcao(a) <= fim,
   );
-  const feitas = (municipio: number, acao: number): boolean =>
-    c.acoes_plano.some((a) => a.coordenador === coordenador && a.municipio === municipio && a.acao === acao && feitaEm(c, a) !== null);
-  const feedbacks = doCoordenador.filter((a) => a.familia === 'B' && feitas(a.municipio, FORMACAO_DO_FEEDBACK[a.acao] ?? 0)).length;
+  // A formação do mesmo plano: a mais recente planejada até o feedback (a do ano passado não abre o feedback deste ano).
+  const formacaoDo = (fb: AcaoPlano): AcaoPlano | undefined =>
+    c.acoes_plano
+      .filter((f) => f.coordenador === coordenador && f.municipio === fb.municipio && f.acao === FORMACAO_DO_FEEDBACK[fb.acao] && f.data_planejada <= fb.data_planejada)
+      .sort((x, y) => x.data_planejada.localeCompare(y.data_planejada))
+      .at(-1);
+  const feedbacks = doCoordenador.filter((a) => {
+    const formacao = a.familia === 'B' ? formacaoDo(a) : undefined;
+    return formacao !== undefined && feitaEm(c, formacao) !== null;
+  }).length;
   const visitas = doCoordenador.filter((a) => (a.acao === 12 || a.acao === 19) && a.situacao === 'atrasada').length;
   const evidencias = c.registros.filter((r) => r.coordenador === coordenador && r.evidencia === null && cicloDaData(r.data) === ciclo).length;
   const justificativas = c.relatorios_ciclo

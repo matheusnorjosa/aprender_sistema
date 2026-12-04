@@ -23,18 +23,23 @@ export default function RegistrosDoCiclo(): JSX.Element {
   const [busca, setBusca] = useSearchParams();
   const coordenador = coordenadorDaDemonstracao(dados);
   const municipios = municipiosDoCoordenador(dados, coordenador);
-  const municipio = busca.get('municipio') ?? '';
-  const familia = busca.get('familia') ?? '';
+  // Só vale o que é uma das opções do filtro: um endereço antigo ou digitado não deixa a tela dizer "Todos" e filtrar outra coisa.
+  const pedido = busca.get('municipio') ?? '';
+  const municipio = municipios.some((m) => String(m.id) === pedido) ? pedido : '';
+  const familia = Object.keys(ROTULO_FAMILIA).find((f) => f === busca.get('familia')) ?? '';
+  // N56: o número de visitas da 7.3 abre só as visitas (as que contam no Indicador 3); mexer num filtro desfaz o recorte.
+  const soI3 = busca.get('i3') === '1';
   const nomeDe = (id: number): string => {
     const m = dados.municipios.find((x) => x.id === id);
     return m ? nomeDoMunicipio(m) : '';
   };
   const todos = registrosDoCiclo(dados, coordenador, dados.ciclo_atual);
-  const linhas = todos.filter((r) => (municipio === '' || String(r.municipio) === municipio) && (familia === '' || r.familia === familia));
+  const linhas = todos.filter((r) => (municipio === '' || String(r.municipio) === municipio) && (familia === '' || r.familia === familia) && (!soI3 || r.noIndicador3));
   const filtrar = (chave: string, valor: string): void => {
     const nova = new URLSearchParams(busca);
     if (valor === '') nova.delete(chave);
     else nova.set(chave, valor);
+    nova.delete('i3');
     setBusca(nova, { replace: true });
   };
 
@@ -56,7 +61,7 @@ export default function RegistrosDoCiclo(): JSX.Element {
   return (
     <div className="grid gap-4">
       <p className="m-0">
-        {nomeDoCiclo(dados.ciclo_atual)}: {todos.length} {todos.length === 1 ? 'registro' : 'registros'} no ciclo; {linhas.length} com os filtros.
+        {nomeDoCiclo(dados.ciclo_atual)}: {todos.length} {todos.length === 1 ? 'registro' : 'registros'} no ciclo; {linhas.length} com os filtros{soI3 ? ' (só as visitas, que contam no Indicador 3)' : ''}.
       </p>
       <LinhaDeFiltros
         filtros={[

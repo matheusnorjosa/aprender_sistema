@@ -123,14 +123,15 @@ export function VerNoDiaDoDesenho(): JSX.Element {
   const id = useId();
   const ciclo = cicloDaData(DIA_DO_DESENHO);
   const dia = formatarDia(DIA_DO_DESENHO).slice(0, 5);
+  const marcado = busca.get('dia') === DIA_DO_DESENHO;
   return (
     <p className="m-0">
       <label htmlFor={id} className="inline-flex items-center gap-2 font-semibold">
         <input
           id={id}
           type="checkbox"
-          className="size-5"
-          checked={busca.get('dia') === DIA_DO_DESENHO}
+          className="size-5 shrink-0"
+          checked={marcado}
           onChange={(e) => {
             const nova = new URLSearchParams(busca);
             if (e.target.checked) nova.set('dia', DIA_DO_DESENHO);
@@ -142,6 +143,10 @@ export function VerNoDiaDoDesenho(): JSX.Element {
       </label>{' '}
       Hoje, na demonstração, tudo o que estava previsto até ontem já foi registrado. Marque para ver a tela como estava em {dia}: os
       registros daquele dia em diante saem da conta, e nada é gravado.
+      {/* A tela inteira muda sem sair do lugar: o leitor de tela fica sabendo (lido só quando muda). */}
+      <span role="status" className="sr-only">
+        {marcado ? `Mostrando o ciclo como estava em ${dia}.` : 'Mostrando o ciclo de hoje.'}
+      </span>
     </p>
   );
 }

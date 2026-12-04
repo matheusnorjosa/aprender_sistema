@@ -9,22 +9,22 @@
  * prazo, "link vencido" (V2 p. 7: uma resposta por token; o link expira no fim do prazo). A cor do município é
  * recalculada na hora (`useSemaforoDemo`), mas quem responde não a vê.
  *
- * Na demonstração, o link vem no endereço (`?link=`, `linkDaPesquisa.ts`) e é escolhido na faixa de cima
- * (`DemonstracaoDaPesquisa`), fora do painel. O painel é o do desenho: o título do fluxo com os selos (T10-02), um
+ * Na demonstração, o link vem no endereço (`?link=`, `linkDaPesquisa.ts`; sem ele, abre o primeiro link aberto) e é
+ * escolhido na faixa de cima (`DemonstracaoDaPesquisa`), fora do painel. O painel é o do desenho: o título do fluxo com os selos (T10-02), um
  * celular de cada vez e, embaixo, a legenda do passo e a Z5. A 360 px, a pesquisa ocupa a tela, sem a moldura do celular
  * (4.2).
  */
 import { useEffect, useId, useRef, useState, type FormEvent, type JSX, type ReactNode } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
 
 import { CLASSE_CAMPO, CLASSE_ROTULO, formatarDia } from '../ica/componentes/estilos';
 import { VISUAL_SEMAFORO } from '../visual';
 import { nomeDoMunicipio } from './componentes/corEAlerta';
 import { FaixaDoCelular } from './componentes/Moldura';
-import { Bolinha, BotaoPrincipal, ComoLerEstaTela, SeloNeutro } from './componentes/PecasDoDesenho';
+import { Bolinha, BotaoPrincipal, CLASSE_LINK, ComoLerEstaTela, SeloNeutro } from './componentes/PecasDoDesenho';
 import { CampoMunicipio } from './componentes/PecasDoRegistro';
 import { cicloAnterior, datasDoCiclo, FUNCOES_RESPONDENTE, nomeDoCiclo, periodoDoCiclo } from './dados';
-import { caminhoDoLink, estadoDoLink, linkDoToken, linksDoMunicipio, type LinkDaPesquisa } from './linkDaPesquisa';
+import { caminhoDoLink, estadoDoLink, linkDoToken, linksDoMunicipio, NOME_DO_ESTADO, type LinkDaPesquisa } from './linkDaPesquisa';
 import { diasUteis } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
 
@@ -110,8 +110,11 @@ function Escala({
               checked={valor === n}
               onChange={() => aoEscolher(n)}
               aria-invalid={semResposta || undefined}
+              aria-label={String(n)}
             />
+            {/* O número já é o nome do rádio: escondido do leitor de tela, que não o lê duas vezes. */}
             <span
+              aria-hidden="true"
               className="flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-solid border-[#8c8c8c] bg-white text-lg font-semibold peer-checked:border-transparent peer-checked:bg-[#218743] peer-checked:text-white peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#1e7a3d]"
             >
               {n}
@@ -177,7 +180,8 @@ function Celular({ link }: { link: LinkDaPesquisa }): JSX.Element {
   const municipio = dados.municipios.find((m) => m.id === link.municipio)!;
   const estado = enviada ? 'enviada' : estadoDoLink(dados, link, parametros);
   const prazo = formatarDia(periodoDoCiclo(link.ciclo, parametros).prazo_pesquisa);
-  const passo = estado === 'aberto' ? PASSO_DA_TELA[tela] ?? 1 : 5;
+  // O link vencido não teve envio: fica sem a legenda do passo.
+  const passo = estado === 'aberto' ? PASSO_DA_TELA[tela] ?? 1 : estado === 'vencido' ? null : 5;
   const pares = tela >= 1 && tela <= 3 ? [tela * 2 - 2, tela * 2 - 1] : [];
   const semFuncao = tentou && funcao === '';
 
@@ -233,7 +237,7 @@ function Celular({ link }: { link: LinkDaPesquisa }): JSX.Element {
     <>
       <div
         ref={raiz}
-        className="sem-celular-moldura mx-auto flex w-full flex-col overflow-hidden bg-white sm:min-h-[40rem] sm:max-w-[23rem] sm:rounded-[2.5rem] sm:border-[10px] sm:border-solid sm:border-[#1f1f1f]"
+        className="mx-auto flex w-full flex-col overflow-hidden bg-white sm:min-h-[40rem] sm:max-w-[23rem] sm:rounded-[2.5rem] sm:border-[10px] sm:border-solid sm:border-[#1f1f1f]"
       >
         <FaixaDoCelular />
         {estado === 'aberto' || estado === 'enviada' ? (
@@ -247,7 +251,8 @@ function Celular({ link }: { link: LinkDaPesquisa }): JSX.Element {
             className="h-1.5"
             style={{ background: VISUAL_SEMAFORO.borda }}
           >
-            <div className="h-full" style={{ width: `${progresso}%`, background: VISUAL_SEMAFORO.destaque }} />
+            {/* O verde do botão: 3:1 no trilho (WCAG 1.4.11; o destaque dava 2,47:1). */}
+            <div className="h-full" style={{ width: `${progresso}%`, background: VISUAL_SEMAFORO.principal }} />
           </div>
         ) : (
           <div aria-hidden="true" className="h-1.5" style={{ background: VISUAL_SEMAFORO.borda }} />
@@ -277,7 +282,8 @@ function Celular({ link }: { link: LinkDaPesquisa }): JSX.Element {
               {tela === 0 && (
                 <>
                   <h3 tabIndex={-1} className="pesquisa-topo m-0 text-xl font-bold outline-none">
-                    {nomeDoMunicipio(municipio)} · {nomeDoCiclo(link.ciclo)}
+                    {/* V3 p. 11: "Município D · Ciclo 4", sem o ano. */}
+                    {nomeDoMunicipio(municipio)} · Ciclo {link.ciclo.split('.')[1]}
                   </h3>
                   <p className="m-0 mt-1" style={{ color: VISUAL_SEMAFORO.apoio }}>
                     Leva cerca de 3 minutos. Sua identificação é opcional.
@@ -319,9 +325,6 @@ function Celular({ link }: { link: LinkDaPesquisa }): JSX.Element {
               )}
               {pares.length > 0 && (
                 <div className="pesquisa-topo space-y-6 outline-none" tabIndex={-1}>
-                  <p id={`${id}-escala`} className="sr-only">
-                    1 = discordo, 4 = concordo.
-                  </p>
                   {pares.map((i) => (
                     <div key={i} id={`${id}-item-${i + 1}`}>
                       <Escala
@@ -339,6 +342,10 @@ function Celular({ link }: { link: LinkDaPesquisa }): JSX.Element {
                       </Escala>
                     </div>
                   ))}
+                  {/* Por último: no começo, o espaço do space-y-6 empurrava a 1ª pergunta para baixo. */}
+                  <p id={`${id}-escala`} className="sr-only">
+                    1 = discordo, 4 = concordo.
+                  </p>
                 </div>
               )}
               {tela === 4 && (
@@ -407,10 +414,12 @@ function Celular({ link }: { link: LinkDaPesquisa }): JSX.Element {
         </div>
       </div>
       {/* V3 p. 11: a legenda embaixo do celular, com a bolinha do passo. */}
-      <p className="m-0 mt-3 flex items-center justify-center gap-2 font-semibold">
-        <Bolinha numero={passo} />
-        <span>{NOME_DO_PASSO[passo - 1]}</span>
-      </p>
+      {passo !== null && (
+        <p className="m-0 mt-3 flex items-center justify-center gap-2 font-semibold">
+          <Bolinha numero={passo} />
+          <span>{NOME_DO_PASSO[passo - 1]}</span>
+        </p>
+      )}
     </>
   );
 }
@@ -419,8 +428,14 @@ function Celular({ link }: { link: LinkDaPesquisa }): JSX.Element {
 export default function PesquisaArticulador(): JSX.Element {
   const { dados, parametros } = useSemaforoDemo();
   const [busca] = useSearchParams();
+  // A cada navegação, um celular novo: o mesmo link clicado de novo depois do envio abre "já respondida".
+  const { key } = useLocation();
   const token = busca.get('link');
   const link = linkDoToken(dados, token);
+  // Sem link (a porta do perfil e o cartão do Mapa), abre o primeiro link aberto: o celular do desenho já no passo 1.
+  const padrao =
+    token === null ? dados.municipios.flatMap((m) => linksDoMunicipio(dados, m)).find((l) => estadoDoLink(dados, l, parametros) === 'aberto') : undefined;
+  if (padrao) return <Navigate replace to={caminhoDoLink(padrao)} />;
   return (
     <div className="pb-16">
       <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -430,7 +445,7 @@ export default function PesquisaArticulador(): JSX.Element {
         <SeloNeutro>prazo de {parametros.dias_uteis_pesquisa} dias</SeloNeutro>
       </div>
       {link ? (
-        <Celular key={token} link={link} />
+        <Celular key={key} link={link} />
       ) : (
         <p className="m-0 rounded-[10px] border border-solid p-4" style={{ borderColor: VISUAL_SEMAFORO.borda }}>
           Escolha, na faixa de cima, o link de um articulador: a pesquisa abre como ele veria no celular.
@@ -455,10 +470,16 @@ export default function PesquisaArticulador(): JSX.Element {
 export function DemonstracaoDaPesquisa(): JSX.Element {
   const { dados, parametros } = useSemaforoDemo();
   const [busca] = useSearchParams();
+  const navigate = useNavigate();
   const token = busca.get('link');
   const aberto = linkDoToken(dados, token);
-  const [municipio, setMunicipio] = useState(aberto ? String(aberto.municipio) : '');
-  const escolhido = dados.municipios.find((m) => m.id === Number(municipio));
+  const escolhido = aberto ? dados.municipios.find((m) => m.id === aberto.municipio) : undefined;
+  /** Trocar o município abre o primeiro link dele, e não deixa no celular a pesquisa do município anterior. */
+  const abrirMunicipio = (id: string): void => {
+    const m = dados.municipios.find((x) => x.id === Number(id));
+    const primeiro = m && linksDoMunicipio(dados, m)[0];
+    if (primeiro) void navigate(caminhoDoLink(primeiro));
+  };
   const ciclo = dados.ciclo_atual;
   const periodo = periodoDoCiclo(ciclo, parametros);
   const links = escolhido ? linksDoMunicipio(dados, escolhido) : [];
@@ -475,17 +496,21 @@ export function DemonstracaoDaPesquisa(): JSX.Element {
         para responder: {formatarDia(periodo.prazo_pesquisa)} ({diasUteis(parametros.dias_uteis_pesquisa)}) · hoje: {formatarDia(dados.data_referencia)}
       </p>
       <div className="mt-2 w-full sm:w-80">
-        <CampoMunicipio id="pesquisa-municipio" rotulo="Município do link" valor={municipio} aoMudar={setMunicipio} />
+        <CampoMunicipio id="pesquisa-municipio" rotulo="Município do link" valor={escolhido ? String(escolhido.id) : ''} aoMudar={abrirMunicipio} />
       </div>
       {escolhido && vencido && (
         <ul aria-label="Links do município" className="m-0 mt-2 flex list-none flex-wrap gap-x-4 gap-y-1 p-0">
           {[...links, vencido].map((l) => {
             const t = caminhoDoLink(l);
+            const naTela = t.endsWith(`=${token ?? ''}`);
             return (
               <li key={t}>
-                <Link to={t} aria-current={t.endsWith(`=${token ?? ''}`) ? 'page' : undefined} className="inline-block py-1 font-semibold">
+                {/* Verde e sublinhado (L6, WCAG 1.4.1), também no foco e no hover, que o reset do antd tirava; o do celular diz
+                    "(na tela)", e não só pela cor. */}
+                <Link to={t} aria-current={naTela ? 'page' : undefined} className={`${CLASSE_LINK} !underline inline-block py-1 font-semibold`}>
                   {l.articulador}
-                  {l.ciclo !== ciclo && ` · ${nomeDoCiclo(l.ciclo)}`} · {estadoDoLink(dados, l, parametros)}
+                  {l.ciclo !== ciclo && ` · ${nomeDoCiclo(l.ciclo)}`} · {NOME_DO_ESTADO[estadoDoLink(dados, l, parametros)]}
+                  {naTela && ' (na tela)'}
                 </Link>
               </li>
             );

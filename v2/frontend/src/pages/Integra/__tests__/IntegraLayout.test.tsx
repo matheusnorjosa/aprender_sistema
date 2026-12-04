@@ -422,6 +422,9 @@ describe('Integra — paleta do desenho V3 do Semáforo', () => {
   test('não texto 3:1: pílula ativa contra a barra, borda de seleção, rádio e caixa de marcar no branco', () => {
     expect(contraste(S.ativoFundo, S.barra)).toBeGreaterThanOrEqual(3);
     expect(contraste(S.destaque, BRANCO)).toBeGreaterThanOrEqual(3);
+    // A barra de progresso da pesquisa (Tela 10): o preenchimento no trilho (o destaque dava 2,47:1).
+    expect(contraste(S.destaque, S.borda)).toBeLessThan(3);
+    expect(contraste(S.principal, S.borda)).toBeGreaterThanOrEqual(3);
     expect(contraste(S.link, BRANCO)).toBeGreaterThanOrEqual(3);
     // O contorno de foco branco na barra (integra.css).
     expect(contraste(BRANCO, S.barra)).toBeGreaterThanOrEqual(3);

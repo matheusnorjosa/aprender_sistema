@@ -1149,6 +1149,34 @@ test.describe('Integra: o ⚠️ do município inativo', () => {
       });
     }
   }
+
+  // Com toque (ex.: tela de toque com mouse, ou o emulador do Chrome), o toque no ⚠️ dispara um mouseleave logo depois do
+  // foco, e o aviso fechava em menos de 100 ms. Ele tem de ficar aberto enquanto o ⚠️ tiver foco.
+  test.describe('com toque, a 360 px', () => {
+    test.use({ hasTouch: true, isMobile: true });
+    test('/integra/deslocamento/coordenadores: tocar no ⚠️ da linha aberta mostra "Município Inativo"', async ({ page }) => {
+      await page.route('**/api/integra/municipios-inativos/', (rota) =>
+        rota.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ id: 1, nome: 'Milagres', uf: 'CE' }]) }),
+      );
+      await entrar(page, 'superusuario', 360);
+      await page.goto('/integra/deslocamento/coordenadores');
+      const main = page.locator('main#main');
+      await expect(main.getByRole('heading', { level: 1, name: 'Soma por coordenador' })).toBeVisible();
+      const marca = main.getByRole('img', { name: 'Município Inativo' }).first();
+      // O ⚠️ mora em Observações, que no celular fica na linha aberta: abre a primeira linha que tem a marca.
+      for (const botao of await main.getByRole('button', { name: /^Expandir linha/ }).all()) {
+        if (await marca.isVisible()) break;
+        await botao.click();
+      }
+      await marca.tap();
+      const aviso = page.getByRole('tooltip').filter({ hasText: 'Município Inativo' });
+      await expect(aviso).toBeVisible();
+      // O aviso continua depois do toque (antes fechava em menos de 100 ms).
+      await page.waitForTimeout(500);
+      await expect(aviso).toBeVisible();
+      await expect(marca).toBeFocused();
+    });
+  });
 });
 
 test.describe('Integra: telas filhas sem rolagem horizontal e sem violação crítica (axe)', () => {

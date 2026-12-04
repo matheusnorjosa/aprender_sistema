@@ -52,6 +52,23 @@ describe('MarcaMunicipioInativo', () => {
     await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
   });
 
+  test('com foco no ⚠️, o mouse passar e sair não fecha o aviso (WCAG 1.4.13; toque no celular)', async () => {
+    const user = userEvent.setup();
+    render(<MarcaMunicipioInativo nome="Itagi" uf="BA" />);
+    await user.tab();
+    const marca = screen.getByRole('img', { name: 'Município Inativo' });
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Município Inativo');
+    await user.hover(marca);
+    await user.unhover(marca);
+    // O antd fecharia aqui; o foco continua no ⚠️, então o aviso fica.
+    await new Promise((r) => setTimeout(r, 300));
+    expect(marca).toHaveFocus();
+    expect(screen.getByRole('tooltip')).toBeVisible();
+    // Sair do foco fecha.
+    await user.tab();
+    await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
+  });
+
   test('com o mouse: passar por cima mostra o aviso', async () => {
     const user = userEvent.setup();
     render(<MarcaMunicipioInativo nome="Itagi" uf="BA" />);

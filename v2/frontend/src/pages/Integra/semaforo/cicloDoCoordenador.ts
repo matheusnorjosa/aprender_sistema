@@ -318,7 +318,12 @@ export function resultadoDaPesquisa(dados: DadosSemaforo, coordenador: number): 
   const hoje = dados.data_referencia;
   const ciclo = [...dados.ciclos].reverse().find((c) => periodoDoCiclo(c).prazo_pesquisa < hoje);
   if (ciclo === undefined) return null;
-  const meus = new Set(municipiosDoCoordenador(dados, coordenador).map((m) => m.id));
+  // Só os municípios em que ele já estava no ciclo: o projeto que chegou depois (`desde`) não traz as respostas de antes.
+  const meus = new Set(
+    municipiosDoCoordenador(dados, coordenador)
+      .filter((m) => m.projetos.some((p) => p.coordenador === coordenador && (p.desde === undefined || p.desde <= ciclo)))
+      .map((m) => m.id),
+  );
   const respostas: RespostaPesquisa[] = dados.respostas.filter((r) => r.ciclo === ciclo && r.no_prazo && meus.has(r.municipio));
   if (respostas.length < MINIMO_DE_RESPOSTAS) return { ciclo, respostas: respostas.length, itens: null, nps: null };
   const media = (ns: readonly number[]): number => ns.reduce((s, n) => s + n, 0) / ns.length;

@@ -329,8 +329,11 @@ export const HISTORIA_DO_COORDENADOR = {
   coordenador: HISTORIA_DOS_RELATORIOS.atrasado.coordenador,
   /** A atividade de estudo de 30/11 não aconteceu: 1 de 2, "prazo vencido". */
   formacao_atrasada: { nome: 'Cianorte', uf: 'PR' },
-  /** A atividade de estudo foi planejada para 16/12, com o feedback 5 dias úteis depois: 1 de 2, "prevista para 16/12". */
-  formacao_prevista: { nome: 'Centenário do Sul', uf: 'PR', data: '2026-12-16' },
+  /**
+   * A atividade de estudo ficou para hoje, com o feedback 5 dias úteis depois: 1 de 2, "prevista para hoje" (7.1, i4
+   * p09) e o "Previsto para hoje" da Tela 7.2 (i4 p10), onde o registro leva a prévia de 50% para 100%.
+   */
+  formacao_prevista: { nome: 'Centenário do Sul', uf: 'PR', data: '2026-12-07' },
   /** O 2º acompanhamento ficou para 23/11 e a visita não aconteceu: "1 visita atrasada", 2 de 3. */
   visita_atrasada: { nome: 'Guarapuava', uf: 'PR', data: '2026-11-23' },
   /** O 2º acompanhamento foi em 19/11: a visita feita e a compilação com o formador (o cartão C em andamento). */
@@ -339,6 +342,22 @@ export const HISTORIA_DO_COORDENADOR = {
   cartao_d: { nome: 'Bom Jesus da Lapa', uf: 'BA', data: '2026-11-17' },
   /** A atividade de estudo de 03/12 foi registrada sem a evidência: "1 evidência faltando". */
   sem_evidencia: { nome: 'Mandaguari', uf: 'PR' },
+
+  /**
+   * Tela 7.0 (D27): Campo Largo entra na carteira dela com um projeto novo (TEMA), que só existe no Semáforo. Ela foi
+   * informada em 23/11 e fez o 1º contato em 26/11; a gestora de referência criou o alinhamento de 04/12, que ela
+   * confirmou em 01/12 (E-4). A reunião de articulação com a SME é o "fazer agora". Entra depois de tudo
+   * (`municipioNovo`): nenhuma coleta, cor ou id de antes muda.
+   */
+  municipio_novo: {
+    nome: 'Campo Largo',
+    uf: 'PR',
+    projeto: { id: 20001, nome: 'TEMA' },
+    informado: '2026-11-23',
+    contato: '2026-11-26',
+    alinhamento: '2026-12-04',
+    confirmado: '2026-12-01',
+  },
   /** D21 e F-5: a devolutiva trimestral que a gestora de referência deixou no fim do Ciclo 3, em "Devolutivas recebidas". */
   devolutiva_trimestral: {
     data: '2026-10-30',
@@ -1669,6 +1688,11 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
     { id: CICLOS_FECHADOS.length + 1, ciclo: CICLO_ATUAL_SEMAFORO, tipo: 'extraordinario', data: EXTRAORDINARIA },
     { id: CICLOS_FECHADOS.length + 2, ciclo: CICLO_ATUAL_SEMAFORO, tipo: 'ordinario', data: ORDINARIO_DO_CICLO_ATUAL },
   ];
+  // O município novo da coordenadora da porta (Tela 7.0), depois de tudo e só na semente da demonstração.
+  const novo =
+    semente === SEMENTE_SEMAFORO
+      ? municipioNovo(municipios, coordenadores.find((c) => c.nome === HISTORIA_DO_COORDENADOR.coordenador)!.id, doCoordenador, registros)
+      : { datas_ancora: [], acoes_plano: [], registros: [] };
 
   return {
     origem: 'simulado',
@@ -1693,9 +1717,9 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
     relatorios_corrigidos: [],
     do_sistema: mensais.do_sistema,
     ocorrencias,
-    datas_ancora: doCoordenador.datas_ancora,
-    acoes_plano: doCoordenador.acoes_plano,
-    registros,
+    datas_ancora: [...doCoordenador.datas_ancora, ...novo.datas_ancora],
+    acoes_plano: [...doCoordenador.acoes_plano, ...novo.acoes_plano],
+    registros: [...registros, ...novo.registros],
     cartoes,
     // A história do relatório do ciclo não enviado (`HISTORIA_DOS_RELATORIOS.atrasado`) sai no fim, como a do mensal: as
     // cores do gerador foram calculadas com ele enviado, e depois do prazo o I3 do ciclo não lê o relatório.
@@ -1711,5 +1735,57 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
     comites,
     decisoes,
     tarefas,
+  };
+}
+
+/**
+ * `HISTORIA_DO_COORDENADOR.municipio_novo` (Tela 7.0, D27): o projeto novo, as datas-âncora (informado e alinhamento),
+ * as ações 3 e 4 do plano e o 1º contato registrado. O resto do plano nasce da ficha E (`gerarPlano`). Os ids vêm depois
+ * dos de antes, e o articulador do projeto novo é o do primeiro projeto: a pesquisa do município não ganha respondente.
+ */
+function municipioNovo(
+  municipios: MunicipioSemaforo[],
+  coordenador: number,
+  c: { datas_ancora: readonly DataAncora[]; acoes_plano: readonly AcaoPlano[] },
+  registros: readonly RegistroAtividade[],
+): { datas_ancora: DataAncora[]; acoes_plano: AcaoPlano[]; registros: RegistroAtividade[] } {
+  const n = HISTORIA_DO_COORDENADOR.municipio_novo;
+  const m = municipios.find((x) => x.nome === n.nome && x.uf === n.uf)!;
+  m.projetos.push({ id: n.projeto.id, nome: n.projeto.nome, coordenador, articulador: m.projetos[0]!.articulador, desde: CICLO_ATUAL_SEMAFORO });
+  const p = PARAMETROS_PADRAO;
+  const acao = (k: number, numero: 3 | 4, prazo: string, feitaEm: string | null): AcaoPlano => ({
+    id: c.acoes_plano.length + k,
+    municipio: m.id,
+    coordenador,
+    acao: numero,
+    familia: 'E',
+    data_planejada: prazo,
+    prazo,
+    situacao: situacaoDaAcao(prazo, feitaEm, DATA_REFERENCIA_SEMAFORO),
+  });
+  const contato = acao(1, 3, somarDiasUteisComFeriados(n.informado, p.primeiro_contato_sme), n.contato);
+  // A articulação vence 5 dias úteis depois do alinhamento, no formato virtual (d3 p19).
+  const articulacao = acao(2, 4, somarDiasUteisComFeriados(n.alinhamento, p.prazos_plano.articulacao_virtual), null);
+  const ancora = (k: number, tipo: DataAncora['tipo'], data: string): DataAncora => ({ id: c.datas_ancora.length + k, municipio: m.id, coordenador, tipo, data });
+  return {
+    datas_ancora: [ancora(1, 'coordenador_informado', n.informado), { ...ancora(2, 'reuniao_alinhamento', n.alinhamento), confirmada_em: n.confirmado }],
+    acoes_plano: [contato, articulacao],
+    registros: [
+      {
+        id: registros.reduce((max, r) => Math.max(max, r.id), 0) + 1,
+        acao_plano: contato.id,
+        municipio: m.id,
+        coordenador,
+        acao: 3,
+        familia: 'E',
+        data: n.contato,
+        modalidade: 'remota',
+        conduzido_por: 'coordenador',
+        inscritos: null,
+        presentes: null,
+        evidencia: 'registro do contato',
+        houve_ocorrencia: false,
+      },
+    ],
   };
 }

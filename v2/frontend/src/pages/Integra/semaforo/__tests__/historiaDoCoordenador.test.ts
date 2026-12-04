@@ -27,7 +27,7 @@ describe('a história da coordenadora da porta (i4 p09), só na semente da demon
     expect(corCronograma(atrasada.percentual, PARAMETROS_PADRAO)).toBe('vermelho');
     expect(atrasada.faltam.map((a) => [a.acao, a.situacao])).toEqual([[31, 'atrasada']]);
     const prevista = previaDe(H.formacao_prevista);
-    expect(prevista.faltam.map((a) => [a.acao, a.data_planejada, a.situacao])).toEqual([[31, H.formacao_prevista.data, 'no_prazo']]);
+    expect(prevista.faltam.map((a) => [a.acao, a.data_planejada, a.situacao])).toEqual([[31, H.formacao_prevista.data, 'atencao']]);
     const visita = previaDe(H.visita_atrasada);
     expect(Math.round(visita.percentual!)).toBe(67);
     expect(visita.faltam.map((a) => [a.acao, a.data_planejada, a.situacao])).toEqual([[19, H.visita_atrasada.data, 'atrasada']]);

@@ -52,6 +52,7 @@ import {
   type ObservacaoFormacao,
   type Reabertura,
 } from './pedagogica';
+import type { ColetasDoRegistro } from './registroDoCoordenador';
 import { DIAS_ENTRE_REUNIOES, lista, periodicidadeDaCor, proximaDaSerie, statusDaOcorrencia, tarefaAberta, validarDecisao } from './regras';
 import type {
   AcaoDoPlanoDeAcao,
@@ -164,6 +165,7 @@ export type AcaoSemaforoDemo =
   | { tipo: 'cancelar_tarefa'; id: number; justificativa: string; em: string }
   | { tipo: 'devolutiva'; devolutiva: Devolutiva }
   | { tipo: 'anotacao'; anotacao: Anotacao }
+  | { tipo: 'coordenador'; mudar: (c: ColetasDoRegistro) => ColetasDoRegistro }
   | { tipo: 'parametros'; parametros: Parametros; alteracoes: readonly Alteracao[] }
   | { tipo: 'observacao'; observacao: ObservacaoFormacao }
   | { tipo: 'reabertura'; reabertura: Reabertura }
@@ -364,6 +366,10 @@ export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemafo
       return { ...estado, devolutivas: [...estado.devolutivas, acao.devolutiva] };
     case 'anotacao':
       return { ...estado, anotacoes: [acao.anotacao, ...estado.anotacoes] };
+    case 'coordenador': {
+      const { acoes_plano, registros, cartoes, datas_ancora } = acao.mudar(d);
+      return { ...estado, dados: { ...d, acoes_plano, registros, cartoes, datas_ancora } };
+    }
     case 'parametros': {
       // O prazo novo da pesquisa vale também para as respostas que já estavam no ciclo aberto: o `no_prazo` delas é
       // refeito com ele, e toda tela que o lê julga igual a resposta de antes e a de depois de salvar. Os ciclos
@@ -643,6 +649,11 @@ export interface ValorSemaforoDemo {
   devolutivas: Devolutiva[];
   /** O que foi registrado na tela do relatório mensal, do mais novo ao mais antigo. */
   anotacoes: Anotacao[];
+  /**
+   * Telas 7.0 e 7.2: o registro do coordenador e do formador (fichas A a E, etapas dos cartões, datas-âncora e o plano
+   * gerado). `mudar` recebe as coletas de agora e devolve as novas (`registroDoCoordenador.ts`, já conferidas pela tela).
+   */
+  registrarDoCoordenador: (mudar: (c: ColetasDoRegistro) => ColetasDoRegistro) => void;
   /** `formulario`: a porta mostra só as anotações dos formulários dela; `quem`: o perfil que registrou, para a auditoria. */
   anotar: (texto: string, formulario: Anotacao['formulario'], quem: string) => void;
   /** Os parâmetros do ciclo aberto (Tela 11); o padrão até alguém salvar outros. */
@@ -1326,6 +1337,7 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
     rascunhos.clear();
     dispatch({ tipo: 'restaurar' });
   }, [rascunhos]);
+  const registrarDoCoordenador = useCallback((mudar: (c: ColetasDoRegistro) => ColetasDoRegistro) => dispatch({ tipo: 'coordenador', mudar }), []);
   const parametrosDaData = useCallback(
     (data: string): Parametros => (data >= cicloAtual.inicio ? parametros : PARAMETROS_PADRAO),
     [cicloAtual, parametros],
@@ -1370,6 +1382,7 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       devolutivas: estado.devolutivas,
       anotacoes: estado.anotacoes,
       anotar,
+      registrarDoCoordenador,
       parametros,
       parametrosDaData,
       alteracoes: estado.alteracoes,
@@ -1429,6 +1442,7 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       cancelarTarefa,
       registrarDevolutiva,
       anotar,
+      registrarDoCoordenador,
       restaurar,
     ],
   );

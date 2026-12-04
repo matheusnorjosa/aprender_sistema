@@ -482,10 +482,13 @@ export default function IndicadoresSpe(): JSX.Element {
   ];
 
   // ---- Z2: satisfação média por agrupamento. A pesquisa é do município (S10): cada grupo junta as respostas dos
-  // municípios em que ele está (o do coordenador, os em que ele tem projeto); o filtro Projeto só recorta os municípios.
+  // municípios em que ele está (o do coordenador, os em que ele tem projeto); o filtro Projeto só recorta os municípios. O
+  // projeto que chegou depois do ciclo (`desde`) não leva para o coordenador e o projeto dele as respostas daquele ciclo.
   const projetosDoFiltro = municipios.flatMap((m) => m.projetos.filter(doProjeto));
   const municipiosCom = (f: (m: MunicipioSemaforo, p: ProjetoMunicipio) => boolean): ReadonlySet<number> =>
-    new Set(municipios.filter((m) => ativosIds.has(m.id) && m.projetos.some((p) => doProjeto(p) && f(m, p))).map((m) => m.id));
+    new Set(
+      municipios.filter((m) => ativosIds.has(m.id) && m.projetos.some((p) => doProjeto(p) && (p.desde === undefined || ciclo >= p.desde) && f(m, p))).map((m) => m.id),
+    );
   const grupos: Grupo[] = {
     coordenador: () =>
       dados.coordenadores.map((c) => ({ chave: String(c.id), rotulo: c.nome, texto: c.nome, municipios: municipiosCom((_, p) => p.coordenador === c.id) })),

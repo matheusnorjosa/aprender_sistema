@@ -295,7 +295,7 @@ describe('Semáforo — "Ver como" depois de abrir um endereço direto', { timeo
   // navegação para a porta do novo perfil terminar. Um clique só em "Abrir" basta.
   test.each([
     ['ocorrencia/nova', 'spe', 'SPE', 'Painel do Comitê de Satisfação', 'Comitê'],
-    ['comite', 'coordenador', 'Coordenador', 'Painel do coordenador', 'Meus relatórios'],
+    ['comite', 'coordenador', 'Coordenador', 'Painel do ciclo do coordenador', 'Meu ciclo'],
   ])('%s → "%s": o perfil escolhido fica, com o menu e o selo dele', async (rota, chave, selo, titulo, ativo) => {
     const user = userEvent.setup();
     abrir(`${R}/${rota}`);
@@ -383,7 +383,7 @@ describe('Semáforo — sino de alertas na barra (G10, D18, d3 p20)', { timeout:
     const sino = screen.getByRole('button', { name: /^Alertas, / });
     await user.click(sino);
     await user.click(within(screen.getByRole('region', { name: 'Alertas' })).getAllByRole('link')[0]!);
-    await screen.findByRole('heading', { level: 1, name: 'Painel do coordenador' });
+    await screen.findByRole('heading', { level: 1, name: 'Painel do ciclo do coordenador' });
     expect(screen.getByRole('button', { name: /^Alertas, / })).toHaveAttribute('aria-expanded', 'false');
   });
 

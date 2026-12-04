@@ -68,6 +68,15 @@ export const ACOES_DO_PLANO: Readonly<Record<number, AcaoDoCatalogo>> = {
   32: { familia: 'B', nome: 'Feedback da atividade de estudo' },
 };
 
+/** O nome de cada família, como a legenda "Famílias de registro" (i4 p08 a p11). */
+export const ROTULO_FAMILIA: Readonly<Record<Familia, string>> = {
+  A: 'Formação',
+  B: 'Feedback da equipe técnica',
+  C: 'Acompanhamento de sala',
+  D: 'Avaliação',
+  E: 'Articulação com a SME',
+};
+
 /** As formações do Indicador 3: as 8 da família A; a atividade de estudo (31) conta como formação (d3 p21). */
 export const FORMACOES_NO_I3: ReadonlySet<number> = new Set([5, 7, 15, 17, 22, 27, 29, 31]);
 /** As visitas do Indicador 3: só a visita dos acompanhamentos (12 e 19); compilação e relatório (13, 14, 20, 21) não contam. */

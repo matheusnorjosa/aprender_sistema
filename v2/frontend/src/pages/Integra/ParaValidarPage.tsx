@@ -628,7 +628,7 @@ const TEMAS: Tema[] = [
         prototipo:
           'O relatório mensal (provisório até as Telas 7.0 a 7.3) entra só para os meses do ciclo atual, os que têm o dia 15 dentro dele: no Ciclo 4 · 2026 (20/10/2026 a 02/01/2027), novembro e dezembro. O de dezembro não entra depois que o ciclo vira, mesmo antes de vencer. A ocorrência de um ciclo que já fechou também não pode ser registrada depois.',
         paraDecidir:
-          'Sem objeto desde 03/12 para o relatório: não há mais relatório mensal (Desenho V3, p. 22), e o relatório do ciclo é conferido depois do fim. Continua a validar: a contagem de formações e visitas pela data dentro de cada ciclo (p. 22), e se a ocorrência de um ciclo que já fechou pode ser registrada depois, se ela conta na cor do ano (decisão 32)?',
+          'Sem objeto desde 03/12 para o relatório: não há mais relatório mensal (Desenho V3, p. 22), e o relatório do ciclo é conferido depois do fim. Continua a validar: a contagem de formações e visitas pela data dentro de cada ciclo (p. 22), e se a ocorrência de um ciclo que já fechou pode ser registrada depois, se ela ainda está na janela de 3 meses do I4?',
       },
       {
         titulo: 'Ata da reunião de escuta em até 5 dias úteis',

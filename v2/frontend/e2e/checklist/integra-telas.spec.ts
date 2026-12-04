@@ -106,6 +106,34 @@ async function abrirTabelasDaTela4(page: Page): Promise<void> {
   await expect(main.getByRole('table', { name: /^Coordenadores por faixa do ICA/ })).toBeVisible();
 }
 
+/**
+ * Tela 8 no estado mais largo: os erros do registro, o cartão "Reclamação" escolhido e a "Data da resposta", que só
+ * aparece com o status respondida ou encerrada.
+ */
+async function montarOcorrencia(page: Page): Promise<void> {
+  const main = page.locator('main#main');
+  await main.getByRole('button', { name: 'Registrar ocorrência' }).click();
+  await expect(main.getByRole('alert')).toBeVisible();
+  await main.getByLabel('Município').fill('Horizonte-CE');
+  await main.getByRole('radio', { name: 'Reclamação' }).check();
+  await main.getByLabel('Status').selectOption('respondida');
+  await expect(main.getByLabel('Data da resposta')).toBeVisible();
+}
+
+/**
+ * Minhas ocorrências: nenhuma coluna espremida. A 360 px, as larguras fixas da Data e do Status deixavam o Município
+ * com 8 px, e o nome saía uma letra por linha; a medida de rolagem não pega isso.
+ */
+async function conferirColunasDeMinhasOcorrencias(page: Page): Promise<void> {
+  const colunas = await page.locator('main#main thead th:not(.ant-table-row-expand-icon-cell)').evaluateAll((els) =>
+    els
+      .filter((el) => getComputedStyle(el).display !== 'none')
+      .map((el) => ({ nome: el.textContent ?? '', largura: Math.round(el.getBoundingClientRect().width) })),
+  );
+  expect(colunas.find((c) => c.nome === 'Município')?.largura ?? 0, 'a coluna Município').toBeGreaterThanOrEqual(80);
+  expect(colunas.filter((c) => c.largura < 64), 'colunas com menos de 64 px').toEqual([]);
+}
+
 const TELAS: readonly TelaIntegra[] = [
   { path: '/integra/ica', marco: 'Painel do ICA' },
   { path: `/integra/ica/coordenador/${COORDENADORA_MAIS_CARREGADA}`, marco: 'Ficha do coordenador' },
@@ -140,8 +168,8 @@ const TELAS: readonly TelaIntegra[] = [
   { path: '/integra/semaforo/coordenador', marco: 'Painel do coordenador' },
   { path: '/integra/semaforo/coordenador/resultados', marco: 'Resultados dos meus municípios' },
   { path: '/integra/semaforo/coordenador/devolutiva/1', marco: 'Ler devolutiva' },
-  { path: '/integra/semaforo/ocorrencia/nova', marco: 'Registro de ocorrência' },
-  { path: '/integra/semaforo/ocorrencias', marco: 'Minhas ocorrências' },
+  { path: '/integra/semaforo/ocorrencia/nova', marco: 'Registro de ocorrência', preparar: montarOcorrencia },
+  { path: '/integra/semaforo/ocorrencias', marco: 'Minhas ocorrências', preparar: conferirColunasDeMinhasOcorrencias },
   { path: '/integra/semaforo/escuta/nova', marco: 'Registro da reunião de escuta e do momento reservado' },
   { path: '/integra/semaforo/pesquisa', marco: 'Pesquisa de satisfação no celular', preparar: abrirPesquisa },
   // A 600 px, entre o cartão do celular e a tabela, a Z2 rolava 11 px; a 320 px, com os erros do vermelho, 131 px (revisão do P2).
@@ -193,6 +221,100 @@ test.describe('Integra: foco visível nos links e aviso em toda folha impressa',
     expect(focado, 'o Tab não chegou ao primeiro "Expandir linha"').toBe(true);
     // O do tema (#7dad88) dá 2,56:1 no branco; o verde-escuro dos links (--as-primary-dark, #033a2d) passa.
     expect(await alvo.evaluate((el) => getComputedStyle(el).outlineColor)).toBe('rgb(3, 58, 45)');
+  });
+
+  test('botão do Semáforo ("Cancelar" da Tela 8) mostra o contorno verde-escuro ao chegar por Tab (WCAG 1.4.11)', async ({ page, baseURL }) => {
+    const rede = vigiarRede(page, baseURL);
+    await entrar(page, 'superusuario', 1280);
+    await page.goto('/integra/semaforo/ocorrencia/nova');
+    expect(await verificarTela(page, { marco: 'Registro de ocorrência' }, rede)).toEqual([]);
+    const main = page.locator('main#main');
+    const alvo = main.getByRole('button', { name: 'Cancelar' });
+    await main.getByLabel('Descrição').focus();
+    let focado = false;
+    for (let i = 0; i < 10 && !focado; i += 1) {
+      await page.keyboard.press('Tab');
+      focado = await alvo.evaluate((el) => el === document.activeElement);
+    }
+    expect(focado, 'o Tab não chegou ao "Cancelar"').toBe(true);
+    // O antd põe 3 px de #7dad88 (2,56:1 no branco); a regra do integra.css troca pelo --as-primary-dark (12,75:1).
+    const contorno = await alvo.evaluate((el) => {
+      const s = getComputedStyle(el);
+      return `${s.outlineStyle} ${s.outlineWidth} ${s.outlineColor}`;
+    });
+    expect(contorno).toBe('solid 2px rgb(3, 58, 45)');
+  });
+
+  test('campo de data da Tela 8 (768 px): o contorno de foco também na 4ª parada do Tab, o botão do calendário (WCAG 2.4.7)', async ({
+    page,
+    baseURL,
+  }) => {
+    const rede = vigiarRede(page, baseURL);
+    await entrar(page, 'superusuario', 768);
+    await page.goto('/integra/semaforo/ocorrencia/nova');
+    expect(await verificarTela(page, { marco: 'Registro de ocorrência' }, rede)).toEqual([]);
+    const main = page.locator('main#main');
+    await main.getByLabel('Município').focus();
+    // Dia, mês, ano e o botão do calendário: as 4 paradas do mesmo <input type="date">.
+    for (let i = 0; i < 4; i += 1) await page.keyboard.press('Tab');
+    const data = main.getByLabel('Data do contato');
+    expect(await data.evaluate((el) => el === document.activeElement), 'o foco saiu da Data do contato').toBe(true);
+    const contorno = await data.evaluate((el) => {
+      const s = getComputedStyle(el);
+      return `${s.outlineStyle} ${s.outlineWidth} ${s.outlineColor}`;
+    });
+    expect(contorno).toBe('solid 2px rgb(3, 58, 45)');
+  });
+
+  test('Tela 8 a 360 px: depois do envio vazio, o erro do campo em foco fica na tela, e a borda dele fica vermelha (WCAG 3.3.1)', async ({
+    page,
+    baseURL,
+  }) => {
+    const rede = vigiarRede(page, baseURL);
+    await entrar(page, 'superusuario', 360);
+    await page.goto('/integra/semaforo/ocorrencia/nova');
+    expect(await verificarTela(page, { marco: 'Registro de ocorrência' }, rede)).toEqual([]);
+    const main = page.locator('main#main');
+    await main.getByRole('button', { name: 'Registrar ocorrência' }).click();
+    const municipio = main.getByLabel('Município');
+    await expect(municipio).toBeFocused();
+    const medida = await municipio.evaluate((el) => {
+      const erro = document.getElementById(el.getAttribute('aria-describedby') ?? '');
+      const r = erro?.getBoundingClientRect();
+      const s = getComputedStyle(el);
+      return {
+        erro: erro?.textContent ?? '',
+        naTela: r !== undefined && r.top >= 0 && r.bottom <= window.innerHeight,
+        borda: `${s.borderTopWidth} ${s.borderTopColor}`,
+        // Os cantos de 8 px do desenho (p9 Z1).
+        canto: s.borderTopLeftRadius,
+      };
+    });
+    expect(medida).toEqual({ erro: 'Escolha um município da lista.', naTela: true, borda: '2px rgb(165, 42, 38)', canto: '8px' });
+  });
+
+  test('botão de expandir linha ("Minhas ocorrências" a 768 px) mostra o contorno verde-escuro ao chegar por Tab (WCAG 1.4.11)', async ({
+    page,
+    baseURL,
+  }) => {
+    const rede = vigiarRede(page, baseURL);
+    await entrar(page, 'superusuario', 768);
+    await page.goto('/integra/semaforo/ocorrencias');
+    expect(await verificarTela(page, { marco: 'Minhas ocorrências' }, rede)).toEqual([]);
+    // Abaixo de 1280 px, é por ele que se chega às colunas escondidas (a Descrição, a Origem, a Resposta).
+    const alvo = page.locator('main#main tbody button.ant-table-row-expand-icon').first();
+    await alvo.scrollIntoViewIfNeeded();
+    let focado = false;
+    for (let i = 0; i < 80 && !focado; i += 1) {
+      await page.keyboard.press('Tab');
+      focado = await alvo.evaluate((el) => el === document.activeElement);
+    }
+    expect(focado, 'o Tab não chegou ao botão de expandir a primeira linha').toBe(true);
+    const contorno = await alvo.evaluate((el) => {
+      const s = getComputedStyle(el);
+      return `${s.outlineStyle} ${s.outlineWidth} ${s.outlineColor}`;
+    });
+    expect(contorno).toBe('solid 2px rgb(3, 58, 45)');
   });
 
   test('link no meio do texto é sublinhado; os botões do menu não (WCAG 1.4.1)', async ({ page, baseURL }) => {
@@ -598,6 +720,27 @@ test.describe('Semáforo, Tela 4: "Ver tabela" leva à tabela, que abre no fim d
   }
 });
 
+test.describe('Tela 8: o responsável pelo encaminhamento com o nome mais longo da lista', () => {
+  // 320 px é o zoom de 400% no computador (WCAG 1.4.10).
+  for (const largura of [320, ...LARGURAS_INTEGRA]) {
+    test(`a ${largura}px: "Presidente Tancredo Neves-BA" quebra a linha, sem rolagem dentro do campo (WCAG 1.4.10)`, async ({
+      page,
+      baseURL,
+    }) => {
+      const rede = vigiarRede(page, baseURL);
+      await entrar(page, 'superusuario', largura);
+      await page.goto('/integra/semaforo/ocorrencia/nova');
+      expect(await verificarTela(page, { marco: 'Registro de ocorrência' }, rede)).toEqual([]);
+      const main = page.locator('main#main');
+      await main.getByLabel('Município').fill('Presidente Tancredo Neves-BA');
+      const responsavel = main.getByLabel('Responsável pelo encaminhamento');
+      await expect(responsavel).toHaveText('Gestora de referência de Presidente Tancredo Neves-BA');
+      const campo = await responsavel.evaluate((el) => ({ rola: el.scrollWidth, cabe: el.clientWidth }));
+      expect(campo.rola, 'o nome fica cortado dentro do campo').toBeLessThanOrEqual(campo.cabe);
+    });
+  }
+});
+
 test.describe('Semáforo, Tela 4: com as tabelas abertas, sem rolagem a 320 px e com o espaçamento de texto (WCAG 1.4.10 e 1.4.12)', () => {
   // A 320 px (zoom de 400%), a trilha `auto` da grade das zonas 2 e 3 crescia com a tabela aberta (324/320). Com o
   // espaçamento de texto da 1.4.12, "Respostas" e "Ciclo 1 · 2026" passavam da coluna (388/360).
@@ -619,6 +762,42 @@ test.describe('Semáforo, Tela 4: com as tabelas abertas, sem rolagem a 320 px e
       // Só a página: abaixo de 360 px, o "Respostas" e o "Ocorrências" inteiros ficam só para o leitor de tela (`sr-only`), e
       // o `medirAssentada` os contaria como corte.
       expect(rolagem, `documento ${rolagem}/${janela}`).toBeLessThanOrEqual(janela);
+    });
+  }
+});
+
+test.describe('Semáforo: a Ficha da gestora de referência no celular, com as ações na linha expandida', () => {
+  // Abaixo de 1600 px, as "Ações da gestora" vão para a linha expandida. O "Rever para reclamação" (o botão mais largo)
+  // só aparece numa leve do ciclo atual, e a medida da Ficha na lista acima não abre a linha nem usa este perfil.
+  for (const largura of [320, 360]) {
+    test(`a ${largura}px: a linha expandida de uma leve cabe na tabela, sem rolagem (WCAG 1.4.10)`, async ({ page, baseURL }) => {
+      const rede = vigiarRede(page, baseURL);
+      await entrar(page, 'superusuario', largura);
+      await page.goto('/integra/semaforo/gestora');
+      expect(await verificarTela(page, { marco: 'Painel da gestora de referência' }, rede)).toEqual([]);
+      const main = page.locator('main#main');
+      // A Tela 8 sem trocar o perfil, pela navegação do próprio app (como o voltar do navegador): abrir o endereço
+      // direto entra com o perfil da porta, o Relacionamento.
+      await page.evaluate(() => {
+        history.pushState(null, '', '/integra/semaforo/ocorrencia/nova');
+        dispatchEvent(new PopStateEvent('popstate'));
+      });
+      await expect(main.getByRole('heading', { level: 1, name: 'Registro de ocorrência' })).toBeVisible();
+      await main.getByLabel('Município').fill('Sobral-CE');
+      await main.getByRole('radio', { name: 'Leve' }).check();
+      await main.getByLabel('Origem').selectOption('distribuidor');
+      await main.getByLabel('Descrição').fill('Pediu para remarcar a formação.');
+      await main.getByRole('button', { name: 'Registrar ocorrência' }).click();
+      await main.getByRole('status', { name: 'Registro da ocorrência' }).getByRole('link', { name: 'Sobral-CE' }).click();
+      await expect(main.getByRole('heading', { level: 1, name: 'Ficha do município' })).toBeVisible();
+      const secao = main.getByRole('tabpanel');
+      const expandir = secao.getByRole('button', { name: /^Expandir linha/ });
+      for (let i = await expandir.count(); i > 0; i -= 1) await expandir.first().click();
+      await expect(secao.getByRole('button', { name: /^Rever para reclamação/ }).first()).toBeVisible();
+      const tabela = await secao.locator('.ant-table-content').first().evaluate((el) => ({ rola: el.scrollWidth, cabe: el.clientWidth }));
+      expect(tabela.rola, 'a tabela de ocorrências rola na horizontal').toBeLessThanOrEqual(tabela.cabe);
+      const medicao = await medirAssentada(page);
+      expect(temProblema(medicao), `[rolagem] Ficha da gestora @ ${largura}px — ${resumir(medicao)}`).toBe(false);
     });
   }
 });

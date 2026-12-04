@@ -879,8 +879,9 @@ describe('Seção 5: a reunião de escuta em dia (a cada 6 meses no verde, a cad
 });
 
 describe('A origem da ocorrência tem um nome só em todas as telas', () => {
-  it('o fluxo único diz quem registra (Relacionamento, Comercial ou distribuidor), sem o nome interno', () => {
-    expect(ROTULO_ORIGEM.fluxo_unico).toBe('Relacionamento, Comercial ou distribuidor');
+  // Plano de 02/12 (pergunta 3): a decisão 22 caiu; o V2 (p. 4) diz "Relacionamento e distribuidores".
+  it('o fluxo único diz quem registra (Relacionamento ou distribuidor), sem o nome interno', () => {
+    expect(ROTULO_ORIGEM.fluxo_unico).toBe('Relacionamento ou distribuidor');
     expect(Object.values(ROTULO_ORIGEM).join(' ')).not.toMatch(/Fluxo único/i);
   });
 });

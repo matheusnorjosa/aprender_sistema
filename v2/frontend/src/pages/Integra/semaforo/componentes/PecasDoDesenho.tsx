@@ -241,7 +241,7 @@ interface CartaoZonaProps {
   numero?: number;
   /** L8: a zona em foco ganha borda de 2 px (verde na seleção, vermelha no risco, âmbar no mês em destaque). */
   destaque?: keyof typeof BORDA_DO_DESTAQUE;
-  /** O fundo do cartão, quando o desenho não o pinta de branco (a Z5 da Tela 11). */
+  /** O fundo do cartão, quando o desenho não o pinta de branco (a Z5 da Tela 11, a zona 4 da Tela 8). */
   fundo?: string;
   /** Controle na linha do título, logo depois dele (o agrupamento do ranking da Tela 4). */
   acao?: ReactNode;
@@ -249,6 +249,8 @@ interface CartaoZonaProps {
   tabela?: ReactNode;
   /** Classes a mais no cartão (a Z3 da Tela 4 vira coluna flex no lg, para o gráfico crescer com o cartão). */
   className?: string;
+  /** O nível do título: 3 para a zona que é parte de outra seção (as zonas do formulário da Tela 8). A aparência não muda. */
+  nivel?: 2 | 3;
   children: ReactNode;
 }
 
@@ -257,8 +259,9 @@ interface CartaoZonaProps {
  * leva o foco a ela: a tela rola até lá (no gráfico comprido, ela abre longe do botão) e o leitor de tela lê a legenda.
  * O Esc dentro da tabela a fecha e devolve o foco ao "Ver tabela", sem voltar link a link pelo gráfico.
  */
-export function CartaoZona({ titulo, numero, destaque, fundo, acao, tabela, className = '', children }: CartaoZonaProps): JSX.Element {
+export function CartaoZona({ titulo, numero, destaque, fundo, nivel = 2, acao, tabela, className = '', children }: CartaoZonaProps): JSX.Element {
   const id = useId();
+  const Titulo = nivel === 3 ? 'h3' : 'h2';
   const idDaTabela = useId();
   const [aberta, setAberta] = useState(false);
   const tabelaRef = useRef<HTMLDivElement>(null);
@@ -279,10 +282,10 @@ export function CartaoZona({ titulo, numero, destaque, fundo, acao, tabela, clas
     >
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
         {/* No alto, centrada na 1ª linha (28 px): se o título quebra, a bolinha não fica entre as duas linhas. */}
-        <h2 id={id} className="m-0 flex items-start gap-2 text-lg font-bold">
+        <Titulo id={id} className="m-0 flex items-start gap-2 text-lg font-bold">
           {numero !== undefined && <Bolinha numero={numero} vermelha={destaque === 'vermelho'} className="mt-0.5" />}
           {titulo}
-        </h2>
+        </Titulo>
         {acao}
         {tabela !== undefined && (
           <span className="ml-auto">
@@ -316,7 +319,7 @@ export function BotaoPrincipal(props: Omit<ButtonProps, 'type' | 'size'>): JSX.E
   return <Button {...props} type="primary" size="large" className="font-semibold" />;
 }
 
-/** L7: botão secundário, fundo branco, borda verde-clara e texto verde em semi-negrito. */
+/** L7: botão secundário, fundo branco, borda verde-clara e texto verde em semi-negrito, com o peso do principal (p3 e p9). */
 export function BotaoSecundario(props: Omit<ButtonProps, 'type' | 'size'>): JSX.Element {
   return (
     <Button

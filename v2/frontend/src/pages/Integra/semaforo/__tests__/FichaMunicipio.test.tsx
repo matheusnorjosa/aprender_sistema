@@ -459,9 +459,10 @@ describe('Ficha do município — Z4, histórico em 6 abas (T2-07 a T2-09, N13)'
   test('Ocorrências: as colunas do desenho, o tipo e o status em selo e a resposta em horas', async () => {
     await abrir(HORIZONTE);
     const tabela = screen.getByRole('table', { name: 'Ocorrências' });
-    expect(within(tabela).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Data', 'Origem', 'Tipo', 'Descrição', 'Status', 'Resposta']);
+    // A Ficha abre com a gestora de referência: abaixo de 1600 px, as ações dela vão para a linha expandida (PR I).
+    expect(within(tabela).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Detalhes', 'Data', 'Origem', 'Tipo', 'Descrição', 'Status', 'Resposta']);
     // Decisão 50: 54 h da reclamação de 30/11 até a resposta de 02/12.
-    expect(linhas('Ocorrências')).toEqual(['30/11Relacionamentoreclamação—respondida54 h']);
+    expect(linhas('Ocorrências')).toEqual(['30/11RelacionamentoreclamaçãoQueixa sobre a aplicação do projeto: a formação começou sem o material dos professores.respondida54 h']);
   });
 
   test('T2-08: com a descrição e o encerramento da Tela 8, a Descrição mostra o texto e a encerrada vem no selo cinza', async () => {
@@ -477,7 +478,7 @@ describe('Ficha do município — Z4, histórico em 6 abas (T2-07 a T2-09, N13)'
       status: 'encerrada' as const,
     };
     await abrir(HORIZONTE, { ...DADOS, ocorrencias: [...DADOS.ocorrencias, daTela8] });
-    expect(linhas('Ocorrências')).toEqual(['03/12RelacionamentolevePedido de material complementarencerrada2 h', '30/11Relacionamentoreclamação—respondida54 h']);
+    expect(linhas('Ocorrências')).toEqual(['03/12RelacionamentolevePedido de material complementarencerrada2 h', '30/11RelacionamentoreclamaçãoQueixa sobre a aplicação do projeto: a formação começou sem o material dos professores.respondida54 h']);
   });
 
   test('decisão 50: a resposta conta horas corridas, com a meta de 48 h, numa nota fora do "Como ler" e do painel', async () => {
@@ -516,7 +517,7 @@ describe('Ficha do município — Z4, histórico em 6 abas (T2-07 a T2-09, N13)'
 
   test('decisões 62 e 78: quem não lê o momento reservado não vê a ocorrência dele em Ocorrências', () => {
     renderComPerfil('pedagogica', ID_HORIZONTE, '', COM_RESERVADA);
-    expect(linhas('Ocorrências')).toEqual(['30/11Relacionamentoreclamação—respondida54 h']);
+    expect(linhas('Ocorrências')).toEqual(['30/11RelacionamentoreclamaçãoQueixa sobre a aplicação do projeto: a formação começou sem o material dos professores.respondida54 h']);
   });
 
   test('Observações: as observações de formação feitas, lidas da DFF, as mesmas que o Histórico dá como concluídas (decisão 94)', async () => {

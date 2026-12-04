@@ -1,6 +1,6 @@
 /**
  * Semáforo — Relatório mensal e formulários (coletas 2 a 5 do PDF do Semáforo): o relatório mensal do
- * coordenador, a ocorrência (Relacionamento, Comercial ou distribuidor) e a reunião de escuta com o
+ * coordenador, a ocorrência (do fluxo único ou da reunião de escuta) e a reunião de escuta com o
  * momento reservado. As observações de formação só são lidas, como "Devolutivas recebidas" (V3 p. 8, Z4).
  *
  * O relatório, a ocorrência e a reunião entram no estado da sessão (`useSemaforoDemo`): a cor sugerida do
@@ -77,9 +77,9 @@ interface Porta {
 }
 
 /**
- * As 3 portas (fora delas, só nos testes, tudo). V3: o coordenador (p. 8) vê o relatório e as devolutivas, e nunca o
- * momento reservado (p. 10, Z6); a nova ocorrência (p. 9) é só a ocorrência, na seção "Nova ocorrência"; a reunião de
- * escuta (p. 10) é marcar a reunião e registrar a ata. As Telas 7, 8 e 9 próprias vêm nos PRs L, I e J.
+ * As 2 portas (fora delas, só nos testes, tudo). V3: o coordenador (p. 8) vê o relatório e as devolutivas, e nunca o
+ * momento reservado (p. 10, Z6); a reunião de escuta (p. 10) é marcar a reunião e registrar a ata. As Telas 7 e 9
+ * próprias vêm nos PRs L e J; a nova ocorrência já é a Tela 8 própria (`Ocorrencias.tsx`, PR I).
  */
 const PORTAS: Readonly<Record<string, Porta>> = {
   coordenador: {
@@ -87,12 +87,6 @@ const PORTAS: Readonly<Record<string, Porta>> = {
     aviso:
       'Na versão real, o coordenador vê só os próprios relatórios e, em Resultados dos meus municípios, o resultado juntado, sem saber quem respondeu e sem o momento reservado.',
     partes: ['relatorio', 'observacao'],
-  },
-  'ocorrencia/nova': {
-    titulo: null,
-    // Plano de 02/12, pergunta 3: caiu a decisão 22 (registro por link, sem conta).
-    aviso: 'Na versão real, o Relacionamento entra com login e registra a ocorrência nesta tela.',
-    partes: ['ocorrencia'],
   },
   'escuta/nova': {
     titulo: 'Reunião de escuta',

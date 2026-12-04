@@ -192,8 +192,8 @@ describe('Integra — telas do Semáforo e do Deslocamento', { timeout: 20000 },
   /**
    * [rota, título, chave do aviso de quem vê, ou o próprio aviso]. O Mapa do Semáforo e as telas que ainda não chegaram
    * (D16) não têm aviso. As rotas antigas `lider` e `relatorio-mensal` levam às novas, `indicadores` e `coordenador`. As
-   * portas do coordenador, da ocorrência e da reunião de escuta dizem quem as usa (V3 p. 8 a 10), e não o aviso da tela
-   * antiga com os 4 formulários.
+   * portas do coordenador e da reunião de escuta dizem quem as usa (V3 p. 8 e p. 10), e não o aviso da tela antiga com os
+   * 4 formulários; a Tela 8 (PR I) tem a matriz própria.
    */
   const COORDENADOR =
     'Na versão real, o coordenador vê só os próprios relatórios e, em Resultados dos meus municípios, o resultado juntado, sem saber quem respondeu e sem o momento reservado.';
@@ -223,8 +223,8 @@ describe('Integra — telas do Semáforo e do Deslocamento', { timeout: 20000 },
     ['/integra/semaforo/relatorio-mensal', 'Painel do coordenador', { aviso: COORDENADOR }],
     ['/integra/semaforo/coordenador/resultados', 'Resultados dos meus municípios', null],
     ['/integra/semaforo/coordenador/devolutiva/1', 'Ler devolutiva', null],
-    ['/integra/semaforo/ocorrencia/nova', 'Registro de ocorrência', { aviso: 'Na versão real, o Relacionamento entra com login e registra a ocorrência nesta tela.' }],
-    ['/integra/semaforo/ocorrencias', 'Minhas ocorrências', null],
+    ['/integra/semaforo/ocorrencia/nova', 'Registro de ocorrência', 'ocorrencia'],
+    ['/integra/semaforo/ocorrencias', 'Minhas ocorrências', 'ocorrencias'],
     [
       '/integra/semaforo/escuta/nova',
       'Registro da reunião de escuta e do momento reservado',
@@ -399,6 +399,10 @@ describe('Integra — paleta do desenho V3 do Semáforo', () => {
     expect(contraste(S.link, BRANCO)).toBeGreaterThanOrEqual(3);
     // O contorno de foco branco na barra (integra.css).
     expect(contraste(BRANCO, S.barra)).toBeGreaterThanOrEqual(3);
+    // O contorno de foco dos botões do antd (integra.css): o verde-escuro do sistema (--as-primary-dark), e não o
+    // #7dad88 que o antd tira do verde do tema, com 2 px de afastamento sobre o branco, o fundo e a caixa verde-clara.
+    expect(contraste('#7dad88', BRANCO)).toBeLessThan(3);
+    for (const fundo of [BRANCO, S.fundo, S.caixa]) expect(contraste('#033a2d', fundo), fundo).toBeGreaterThanOrEqual(3);
     // O destaque do Mapa ("Comitê decide", "Ponto de encontro") fica no fundo da página e tem a caixa por dentro.
     expect(contraste(S.principal, S.fundo)).toBeGreaterThanOrEqual(3);
     expect(contraste(S.principal, S.caixa)).toBeGreaterThanOrEqual(3);

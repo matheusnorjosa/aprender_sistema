@@ -243,6 +243,8 @@ export const TELAS_DO_DESENHO = {
     pergunta: 'recebi um contato do município: como registro em menos de um minuto?',
     pagina: 9,
   },
+  // X-03: sem desenho no PDF, montada só com as peças dele.
+  ocorrencias: { titulo: 'Minhas ocorrências' },
   escuta: {
     titulo: 'Registro da reunião de escuta e do momento reservado',
     linhaDeCima: 'Tela 9 · Gestora de referência',
@@ -275,7 +277,6 @@ export const TELAS_POR_VIR = {
   relatorios: { titulo: 'Relatórios mensais', marco: 4 },
   resultados: { titulo: 'Resultados dos meus municípios', marco: 3 },
   devolutiva: { titulo: 'Ler devolutiva', marco: 3 },
-  ocorrencias: { titulo: 'Minhas ocorrências', marco: 3 },
 } as const satisfies Record<string, DadosDaTela & { marco: number }>;
 
 /**

@@ -52,8 +52,10 @@ import {
   respostaPorCor,
   resumoNps,
   ROTULO_COR,
+  ROTULO_TRAZIDA_POR,
   textoDaReuniao,
 } from './regras';
+import { AvancarStatus, AvisoDaRevisao, ReverTipo, SeloStatus, TipoOriginal, type Revisao } from './Ocorrencias';
 import { useSemaforoDemo } from './SemaforoDemoContext';
 import type { Ciclo, Cor, CorIndicador, DecisaoComite, Indicador, Ocorrencia, OrigemOcorrencia, RespostaPesquisa, TarefaResposta, ValoresIndicadores } from './tipos';
 import { voltarDaFicha } from './voltarDaFicha';
@@ -241,21 +243,14 @@ const ABAS: readonly Aba<ChaveAba>[] = [
 ];
 
 /**
- * Por onde a ocorrência chegou, curto como no desenho ("Escuta"). O desenho escreve "Distribuidor" ou "Relacionamento",
- * mas a ocorrência simulada não guarda quem a registrou: até a Tela 8 (PR I) gravar isso, o fluxo único sai com o nome
- * do perfil que registra, o Relacionamento.
+ * Por onde a ocorrência chegou, curto como no desenho ("Escuta"). A registrada na Tela 8 diz quem a trouxe
+ * ("Relacionamento" ou "Distribuidor", `trazida_por`); a simulada de antes dela, sem isso, sai com o Relacionamento.
  */
 const ORIGEM: Record<OrigemOcorrencia, string> = {
   fluxo_unico: 'Relacionamento',
   reuniao_escuta: 'Escuta',
   momento_reservado: 'Momento reservado',
 };
-
-/**
- * A descrição e o status que a Tela 8 (PR I) grava na ocorrência. As ocorrências simuladas de antes dela não os têm: a
- * Descrição fica com "—" e o status sai da resposta.
- */
-type OcorrenciaDaFicha = Ocorrencia & { descricao?: string; status?: 'aberta' | 'encaminhada' | 'respondida' | 'encerrada' };
 
 function Vazio(): JSX.Element {
   return (
@@ -344,7 +339,16 @@ export function ForaDoPainelDaFicha(): JSX.Element {
   );
 }
 
+/**
+ * A rota `municipio/:id` reaproveita o componente de uma Ficha para outra (pelo sino ou pelo voltar): a chave zera o
+ * estado, e o aviso da revisão e o do status não passam para o município seguinte.
+ */
 export default function FichaMunicipio(): JSX.Element {
+  const { id } = useParams();
+  return <Ficha key={id} />;
+}
+
+function Ficha(): JSX.Element {
   const { id } = useParams();
   const { dados, situacoes, parametros, parametrosDaData } = useSemaforoDemo();
   const { perfil } = usePerfil();
@@ -354,6 +358,10 @@ export default function FichaMunicipio(): JSX.Element {
   const destacarAta = useRef(busca.get('aba') === 'escutas').current;
   // A tela de origem (`voltarDaFicha`) segue no `state` quando a aba muda.
   const estado: unknown = useLocation().state;
+  // T8-08: só a gestora de referência revê o tipo e avança o status da ocorrência (V2 p4: Ocorrências, C, E e V para ela).
+  const trataOcorrencia = perfil.chave === 'gestora_referencia';
+  const [revisao, setRevisao] = useState<Revisao | null>(null);
+  const [avisoDoStatus, setAvisoDoStatus] = useState('');
   const s = situacoes.find((x) => String(x.municipio) === id);
   const m = dados.municipios.find((x) => String(x.id) === id);
   // N11: na impressão ("Exportar ficha (PDF)" ou a do navegador), todas as abas que o perfil vê, uma embaixo da outra. O
@@ -378,6 +386,8 @@ export default function FichaMunicipio(): JSX.Element {
   const coordenadores = coordenadoresDoMunicipio(m, dados.coordenadores).map((c) => c.nome);
   const colecoes = [...new Set(m.projetos.map((p) => p.nome))];
   const vigente = s.decisao_vigente;
+  // O ciclo publicado não muda: só a ocorrência do ciclo aberto é revista (os parâmetros da Tela 11 valem nele).
+  const { inicio: inicioDoCiclo } = periodoDoCiclo(s.ciclos.at(-1)!.ciclo, parametros);
 
   // As decisões, em ordem; a última, se for o vermelho na hora, ainda aguarda o Comitê.
   const decisoesDoMunicipio = dados.decisoes.filter((d) => d.municipio === m.id);
@@ -483,10 +493,10 @@ export default function FichaMunicipio(): JSX.Element {
       : `publicado no Ciclo ${vigente.ciclo.split('.')[1]} · ${vigente.ciclo.split('.')[0]}`
     : 'ainda sem cor publicada';
 
-  const colunasOcorrencias: ColunaResponsiva<OcorrenciaDaFicha>[] = [
+  const colunasOcorrencias: ColunaResponsiva<Ocorrencia>[] = [
     { title: 'Data', key: 'data', width: 64, className: 'tabular-nums', render: (_v, o) => <DiaDaTabela data={o.data} hoje={hoje} /> },
     // 120 px: "Relacionamento" (99 px) não quebra no meio, nem com a Z5 em 1/3 do painel.
-    { title: 'Origem', key: 'origem', width: 120, responsive: VISIVEL_A_PARTIR.md, render: (_v, o) => ORIGEM[o.origem] },
+    { title: 'Origem', key: 'origem', width: 120, responsive: VISIVEL_A_PARTIR.md, render: (_v, o) => (o.trazida_por ? ROTULO_TRAZIDA_POR[o.trazida_por] : ORIGEM[o.origem]) },
     {
       title: 'Tipo',
       key: 'tipo',
@@ -494,6 +504,7 @@ export default function FichaMunicipio(): JSX.Element {
       render: (_v, o) => (
         <>
           {o.tipo === 'reclamacao' ? <Selo tom="vermelho">reclamação</Selo> : <Selo tom="amarelo">leve</Selo>}
+          <TipoOriginal ocorrencia={o} />
           {!contamNaCor.has(o.id) && <span className="mt-1 block text-sm">não conta na cor</span>}
         </>
       ),
@@ -504,7 +515,7 @@ export default function FichaMunicipio(): JSX.Element {
       // As 6 colunas do desenho de 1200 px para cima. A 1024 px, a Z4 divide a linha com a Z5 e tem 539 px; as outras 5
       // colunas somam 492, e sobrariam 47 px para o texto: a Descrição vai para o "+" (exceção da 4.2, medida em 03/12).
       responsive: VISIVEL_A_PARTIR.xl,
-      // O texto da ocorrência chega com a Tela 8 (PR I); o do momento reservado nunca aparece aqui (V2 p4).
+      // O texto que a Tela 8 grava; o do momento reservado nunca aparece aqui (V2 p4).
       render: (_v, o) => (o.origem === 'momento_reservado' ? <AbaConfidencial>confidencial</AbaConfidencial> : o.descricao || '—'),
     },
     {
@@ -512,15 +523,8 @@ export default function FichaMunicipio(): JSX.Element {
       key: 'status',
       width: 108,
       responsive: VISIVEL_A_PARTIR.sm,
-      // A encerrada no selo cinza, como no desenho (T2-08); o encerramento chega com a Tela 8 (PR I).
-      render: (_v, o) =>
-        o.status === 'encerrada' ? (
-          <SeloNeutro>encerrada</SeloNeutro>
-        ) : o.respondida_em ? (
-          <Selo tom="verde">respondida</Selo>
-        ) : (
-          <Selo tom="amarelo">aberta</Selo>
-        ),
+      // O selo da Tela 8 (T2-08): aberta, encaminhada, respondida e, no cinza do desenho, encerrada.
+      render: (_v, o) => <SeloStatus ocorrencia={o} />,
     },
     {
       title: 'Resposta',
@@ -531,8 +535,27 @@ export default function FichaMunicipio(): JSX.Element {
       // Decisão 50: o tempo até a resposta, em horas corridas.
       render: (_v, o) => (o.respondida_em ? `${Math.round(horasEntre(o.registrada_em, o.respondida_em))} h` : '—'),
     },
+    ...(trataOcorrencia
+      ? [
+          {
+            title: 'Ações da gestora',
+            key: 'acoes',
+            // O botão "Rever para reclamação" pede ~190 px: a Z4 só tem espaço para ele a partir de 1600 px (a 1024, as
+            // outras colunas já somam 492 dos 539 px). Mais estreito, as ações vão para a linha expandida.
+            width: 208,
+            responsive: VISIVEL_A_PARTIR.xxl,
+            render: (_v: unknown, o: Ocorrencia) => (
+              // Na linha expandida do celular, as ações encolhem com a célula: o texto do botão quebra a linha (1.4.10).
+              <span className="flex min-w-0 max-w-full flex-col items-start gap-2">
+                <AvancarStatus ocorrencia={o} aoMudar={setAvisoDoStatus} />
+                {o.data >= inicioDoCiclo && <ReverTipo ocorrencia={o} aoRever={setRevisao} />}
+              </span>
+            ),
+          },
+        ]
+      : []),
   ];
-  const nomeDaOcorrencia = (o: OcorrenciaDaFicha): string => `ocorrência de ${formatarDia(o.data)} às ${o.registrada_em.slice(11, 16)}`;
+  const nomeDaOcorrencia = (o: Ocorrencia): string => `ocorrência de ${formatarDia(o.data)} às ${o.registrada_em.slice(11, 16)}`;
 
   const colunasEscutas: ColunaResponsiva<ReuniaoEscuta>[] = [
     { title: 'Data', key: 'data', width: 64, className: 'tabular-nums', render: (_v, x) => <DiaDaTabela data={x.data} hoje={hoje} /> },
@@ -622,19 +645,27 @@ export default function FichaMunicipio(): JSX.Element {
 
   const reservadas = ocorrencias.filter((o) => o.origem === 'momento_reservado');
   const CONTEUDO_DA_ABA: Record<ChaveAba, () => JSX.Element> = {
-    ocorrencias: () =>
-      ocorrencias.length === 0 ? (
-        <Vazio />
-      ) : (
-        <ResponsiveTable<OcorrenciaDaFicha>
-          caption={legenda('Ocorrências')}
-          rowKey="id"
-          columns={colunasOcorrencias}
-          dataSource={ocorrencias}
-          pagination={false}
-          nomeDaLinha={nomeDaOcorrencia}
-        />
-      ),
+    ocorrencias: () => (
+      <>
+        {ocorrencias.length === 0 ? (
+          <Vazio />
+        ) : (
+          <ResponsiveTable<Ocorrencia>
+            caption={legenda('Ocorrências')}
+            rowKey="id"
+            columns={colunasOcorrencias}
+            dataSource={ocorrencias}
+            pagination={false}
+            nomeDaLinha={nomeDaOcorrencia}
+          />
+        )}
+        {/* Sempre montadas: a mudança de status e a revisão do tipo são anunciadas (WCAG 4.1.3). */}
+        <div role="status" aria-label="Status da ocorrência">
+          {avisoDoStatus && <p className="m-0 mt-3">{avisoDoStatus}</p>}
+        </div>
+        <AvisoDaRevisao revisao={revisao} />
+      </>
+    ),
     escutas: () =>
       reunioes.length === 0 ? (
         <Vazio />
@@ -658,10 +689,10 @@ export default function FichaMunicipio(): JSX.Element {
         {reservadas.length === 0 ? (
           <Vazio />
         ) : (
-          <ResponsiveTable<OcorrenciaDaFicha>
+          <ResponsiveTable<Ocorrencia>
             caption={legenda('Ocorrências do momento reservado')}
             rowKey="id"
-            columns={colunasOcorrencias.filter((c) => c.key !== 'origem' && c.key !== 'descricao')}
+            columns={colunasOcorrencias.filter((c) => c.key !== 'origem' && c.key !== 'descricao' && c.key !== 'acoes')}
             dataSource={reservadas}
             pagination={false}
             nomeDaLinha={nomeDaOcorrencia}

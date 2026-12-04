@@ -24,6 +24,7 @@ import type { DadosSemaforo } from './dados';
 import FichaMunicipio, { ForaDoPainelDaFicha } from './FichaMunicipio';
 import IndicadoresSpe from './IndicadoresSpe';
 import MapaPlataforma from './MapaPlataforma';
+import RegistroDeOcorrencia, { AvisoOcorrencia, ComoLerOcorrencia, MinhasOcorrencias } from './Ocorrencias';
 import {
   caminhoDe,
   PerfilContext,
@@ -84,7 +85,7 @@ export default function SemaforoRoutes({ dados }: SemaforoRoutesProps): JSX.Elem
   // A paleta do desenho só no tema claro, como o desenho do DFF na Integra (`IntegraLayout`). Hoje o sistema força o
   // tema claro (`ThemeContext`); no escuro, o Semáforo ainda não foi conferido.
   const escuro = useContext(ThemeContext)?.isDark ?? false;
-  const { comite, ficha, planoAcao, gestora, tarefas, rede, municipios, coordenador, ocorrencia, escuta, pesquisa } = TELAS_DO_DESENHO;
+  const { comite, ficha, planoAcao, gestora, tarefas, rede, municipios, coordenador, ocorrencia, ocorrencias, escuta, pesquisa } = TELAS_DO_DESENHO;
   return (
     <SemaforoDemoProvider {...(dados && { dados })}>
       <ConfigProvider theme={escuro ? {} : TEMA_DO_SEMAFORO}>
@@ -103,10 +104,11 @@ export default function SemaforoRoutes({ dados }: SemaforoRoutesProps): JSX.Elem
                 element={<TelaDoDesenho tela={tarefas} demonstracao={<p className="m-0">{QUEM_VE.tarefas.aviso}</p>}><Tarefas /></TelaDoDesenho>}
               />
               <Route path="indicadores" element={<IndicadoresSpe />} />
-              {/* O relatório mensal, a ocorrência e a reunião de escuta ainda são a mesma tela (Telas 7, 8 e 9). A chave
-                  de cada porta faz a tela começar do zero: o município e o retorno de uma porta não passam para outra. */}
+              {/* O relatório mensal e a reunião de escuta ainda são a mesma tela (Telas 7 e 9). A chave de cada porta faz
+                  a tela começar do zero: o município e o retorno de uma porta não passam para a outra. */}
               <Route path="coordenador" element={<TelaDoDesenho tela={coordenador}><RelatorioMensal key="coordenador" /></TelaDoDesenho>} />
-              <Route path="ocorrencia/nova" element={<TelaDoDesenho tela={ocorrencia}><RelatorioMensal key="ocorrencia" /></TelaDoDesenho>} />
+              <Route path="ocorrencia/nova" element={<TelaDoDesenho tela={ocorrencia} comoLer={<ComoLerOcorrencia />}><RegistroDeOcorrencia /></TelaDoDesenho>} />
+              <Route path="ocorrencias" element={<TelaDoDesenho tela={ocorrencias} comoLer={<AvisoOcorrencia tela="ocorrencias" />}><MinhasOcorrencias /></TelaDoDesenho>} />
               <Route path="escuta/nova" element={<TelaDoDesenho tela={escuta}><RelatorioMensal key="escuta" /></TelaDoDesenho>} />
               <Route path="pesquisa" element={<TelaDoDesenho tela={pesquisa} celular><PesquisaArticulador /></TelaDoDesenho>} />
               {/* O público do plano é o da Ficha (V2 p17); o aviso fica fora do painel, como na Ficha (A11). */}
@@ -124,7 +126,6 @@ export default function SemaforoRoutes({ dados }: SemaforoRoutesProps): JSX.Elem
               <Route path="pedagogica/relatorios" element={<TelaPorVir tela={TELAS_POR_VIR.relatorios} />} />
               <Route path="coordenador/resultados" element={<TelaPorVir tela={TELAS_POR_VIR.resultados} />} />
               <Route path="coordenador/devolutiva/:id" element={<TelaPorVir tela={TELAS_POR_VIR.devolutiva} />} />
-              <Route path="ocorrencias" element={<TelaPorVir tela={TELAS_POR_VIR.ocorrencias} />} />
               <Route path="administracao/:aba" element={<Administracao />} />
               <Route path="administracao" element={<Navigate to={`${RAIZ}/administracao/parametros`} replace />} />
               {/* Rotas do protótipo anterior. */}

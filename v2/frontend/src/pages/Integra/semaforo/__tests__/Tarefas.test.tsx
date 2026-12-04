@@ -66,6 +66,21 @@ describe('Tarefas (X-01)', { timeout: 30000 }, () => {
     expect(within(menu).getByRole('link', { name: 'Tarefas' })).toHaveAttribute('aria-current', 'page');
   });
 
+  test('d3 p14: "Resposta a cada cor: motor de tarefas", só com o texto do desenho, a situação da tarefa e as 5 regras (1 a 3 com o selo de sugestão)', async () => {
+    await abrir();
+    expect(screen.getByRole('heading', { level: 2, name: 'Resposta a cada cor: motor de tarefas' })).toBeInTheDocument();
+    expect(screen.getByText(/^Quando a cor é publicada/)).toHaveTextContent(/^Quando a cor é publicada, o sistema cria automaticamente as tarefas da resposta, com prazos contados a partir da publicação, e acompanha o cumprimento\.$/);
+    const referencia = screen.getByRole('table', { name: 'Resposta a cada cor: tarefas, prazos e evidências' });
+    expect(within(referencia).getAllByRole('row')).toHaveLength(14);
+    expect(screen.getByRole('heading', { level: 3, name: 'Situação da tarefa (calculada diariamente)' }).nextElementSibling).toHaveTextContent(
+      'No prazo (hoje < prazo) · Vence hoje (hoje = prazo) · Vencida (hoje > prazo, não concluída) · Concluída (evidência registrada).',
+    );
+    const regras = screen.getByRole('heading', { level: 3, name: 'Regras do motor' }).nextElementSibling as HTMLElement;
+    const itens = within(regras).getAllByRole('listitem');
+    expect(itens.map((i) => i.textContent?.split(':')[0])).toEqual(['Contagem de prazos', 'Vermelho imediato', 'Mudança de cor', 'Recorrência', 'Sem duplicidade']);
+    expect(itens.map((i) => /sugestão/.test(i.textContent ?? ''))).toEqual([true, true, true, false, false]);
+  });
+
   test('sem filtro, as tarefas de resposta à cor de todas as carteiras, com o mesmo cabeçalho da Tela 3; a pesquisa fica de fora', async () => {
     await abrir();
     expect(within(tabela()).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Município', 'Cor', 'Tarefa', 'Prazo', 'Situação', 'Evidência que conclui', 'Ação']);

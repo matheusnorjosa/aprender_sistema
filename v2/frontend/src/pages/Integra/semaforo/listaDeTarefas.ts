@@ -15,9 +15,9 @@ import { periodoDoCiclo, valoresDoCiclo, type DadosSemaforo, type MunicipioSemaf
 import { usePerfil } from './navegacao';
 import { gestoraDaDemonstracao } from './rede';
 import { PARAMETROS_PADRAO, type Parametros } from './parametros';
-import { diasUteis, periodicidadeDaCor, respostaPorCor, situacaoDaReuniao, somarMeses, tarefaAberta } from './regras';
+import { cadaMeses, diasUteis, periodicidadeDaCor, respostaPorCor, situacaoDaReuniao, somarMeses, tarefaAberta } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
-import type { Cor, TarefaResposta } from './tipos';
+import type { Cor, Prazo, TarefaResposta } from './tipos';
 
 export type TipoTarefa = 'resposta' | 'escuta' | 'pesquisa';
 export type SituacaoDoPrazo = 'vencida' | 'vence_hoje' | 'no_prazo';
@@ -202,3 +202,63 @@ export function useGestoraDaDemo(): { gestoras: Pessoa[]; gestora: Pessoa | unde
 
 // O coordenador da porta (a Tela 7 e o sino usam o mesmo) mora com as contas das telas do coordenador.
 export { coordenadorDaDemonstracao } from './cicloDoCoordenador';
+
+/** Uma linha da tabela "Resposta a cada cor: motor de tarefas" (d3 p14). */
+export interface LinhaDaRespostaACadaCor {
+  cor: Cor;
+  quem: string;
+  tarefa: string;
+  prazo: string;
+  evidencia: string;
+}
+
+/** O prazo como na coluna do d3 p14: "48 h", "5 dias", "10 dias úteis", "No ciclo (75 dias)", "No semestre", "Próximo Comitê". */
+function prazoDaTabela(prazo: Prazo): string {
+  switch (prazo.tipo) {
+    case 'horas':
+      return `${prazo.valor} h`;
+    case 'dias':
+      return prazo.valor === 75 ? 'No ciclo (75 dias)' : `${prazo.valor} ${prazo.valor === 1 ? 'dia' : 'dias'}`;
+    case 'dias_uteis':
+      return diasUteis(prazo.valor);
+    case 'comite':
+      return 'Próximo Comitê';
+    case 'meses':
+      return prazo.valor === 6 ? 'No semestre' : `Em ${prazo.valor} ${prazo.valor === 1 ? 'mês' : 'meses'}`;
+  }
+}
+
+/**
+ * As linhas do d3 p14, na ordem dele, com os prazos e as reuniões de `p` (a Tela 11). A 1ª linha, enviar a pesquisa do
+ * ciclo, vale para todas as cores (pergunta 10) e não é tarefa de cor no motor: a pesquisa sem resposta aparece na lista
+ * de tarefas, no tipo dela. A reunião de escuta é a série calculada (`linhasDeTarefas`); o nome do d3 p14 ("passa a
+ * trimestral", "semestral") só vale com o período do desenho, e com outro a linha diz "a cada N meses".
+ */
+export function linhasDaRespostaACadaCor(p: Parametros = PARAMETROS_PADRAO): LinhaDaRespostaACadaCor[] {
+  const tabela = respostaPorCor(p);
+  const daCor = (cor: Cor): LinhaDaRespostaACadaCor[] =>
+    tabela[cor].tarefas.map((t) => ({
+      cor,
+      quem: t.quem_age,
+      tarefa: t.chave === 'devolutiva' ? 'Devolutiva à Secretaria' : t.titulo,
+      prazo: t.chave === 'acompanhamento_quinzenal' ? `A cada ${prazoDaTabela(t.prazo)}, até sair do vermelho` : prazoDaTabela(t.prazo),
+      evidencia: t.evidencia,
+    }));
+  const escuta = (cor: Cor, doDesenho: string, meses: number): LinhaDaRespostaACadaCor => {
+    const n = p.meses_entre_reunioes[cor];
+    const tarefa = n === meses ? doDesenho : `Reunião de escuta ${cadaMeses(n)}`;
+    const prazo = cor === 'verde' && n === 6 ? 'Dentro do semestre' : `A${cadaMeses(n).slice(1)}`;
+    return { cor, quem: 'Gestora de referência', tarefa, prazo, evidencia: 'Ata registrada' };
+  };
+  const amarelo = daCor('amarelo');
+  const comite = amarelo.filter((l) => l.tarefa === 'Acompanhar o caso no Comitê');
+  return [
+    { cor: 'verde', quem: 'Gestora de referência', tarefa: 'Enviar a pesquisa do ciclo', prazo: 'Início de cada ciclo', evidencia: 'Envio registrado' },
+    escuta('verde', 'Reunião de escuta semestral', 6),
+    ...amarelo.filter((l) => !comite.includes(l)),
+    escuta('amarelo', 'Reunião de escuta passa a trimestral', 3),
+    ...comite,
+    ...daCor('vermelho'),
+    escuta('vermelho', 'Reunião de escuta trimestral', 3),
+  ];
+}

@@ -99,7 +99,7 @@ export const amarelosPorExtenso = (n: number): string => `${n === 2 ? 'dois' : p
 /** "1 dia útil", "5 dias úteis". */
 export const diasUteis = (n: number): string => `${n} ${n === 1 ? 'dia útil' : 'dias úteis'}`;
 /** "a cada mês", "a cada 3 meses". */
-const cadaMeses = (n: number): string => (n === 1 ? 'a cada mês' : `a cada ${n} meses`);
+export const cadaMeses = (n: number): string => (n === 1 ? 'a cada mês' : `a cada ${n} meses`);
 /** O nome do período em meses, quando ele tem nome ("trimestral"); senão, `null`. */
 const NOME_DO_PERIODO: Readonly<Record<number, string>> = { 1: 'mensal', 2: 'bimestral', 3: 'trimestral', 6: 'semestral', 12: 'anual' };
 /** "4,0", "3,25", "2,5". */
@@ -575,8 +575,10 @@ export function somarDias(data: string, dias: number): string {
 }
 
 /**
- * Dias úteis de segunda a sexta; o dia da publicação não conta. O feriado em dia de semana conta como dia útil:
- * decisão 33, o dono escolheu dias úteis de segunda a sexta, e não a opção que descontava os feriados.
+ * Dias úteis de segunda a sexta, sem descontar feriado; o dia de partida não conta. Os prazos das tarefas e da ata
+ * descontam os feriados (`somarDiasUteisComFeriados`, d3 p14, regra 1); esta fica para as datas simuladas da
+ * demonstração, o prazo da pesquisa (`prazoDaPesquisa`, Para validar), o relatório mensal antigo (`prazoDoRelatorio`) e
+ * `emDiaUtil`.
  */
 export function somarDiasUteis(data: string, dias: number): string {
   const d = paraData(data);
@@ -698,9 +700,12 @@ export function periodicidadeDaCor(cor: Cor): 'semestral' | 'trimestral' {
 /** Rodada 5: uma reunião de escuta por vez; a seguinte fica a 30 dias ou mais (leitura em Para validar). */
 export const DIAS_ENTRE_REUNIOES = PARAMETROS_PADRAO.dias_entre_reunioes;
 
-/** O último dia para registrar a ata: 5 dias úteis depois da reunião (`p.dias_uteis_ata`). */
+/**
+ * O último dia para registrar a ata: 5 dias úteis depois da reunião (`p.dias_uteis_ata`), descontando os feriados
+ * nacionais e do Ceará (d3 p14, regra 1: "dias úteis" com feriados).
+ */
 export function prazoDaAta(dataReuniao: string, p: Parametros = PARAMETROS_PADRAO): string {
-  return somarDiasUteis(dataReuniao, p.dias_uteis_ata);
+  return somarDiasUteisComFeriados(dataReuniao, p.dias_uteis_ata);
 }
 
 /** Decisão 76: o último dia para o articulador responder, 10 dias úteis depois do envio do link. */

@@ -429,7 +429,25 @@ describe('Tela 11 · Configurações', { timeout: 20000 }, () => {
     const [nomeM, cabecalhoM, linhasM] = baixar.mock.lastCall!;
     expect(nomeM).toBe('semaforo_modelos_de_mensagem.csv');
     expect(cabecalhoM).toEqual(['Modelo', 'Quem recebe', 'Quando', 'Gatilho técnico', 'Texto']);
-    expect(linhasM).toHaveLength(6);
+    // d3 p20: as 10 situações de alerta, na ordem da tabela 11, as mesmas que o sino da barra mostra.
+    expect((linhasM as string[][]).map((l) => l[0])).toEqual([
+      'Município passa a vermelho',
+      'Ocorrência registrada',
+      'Prazo de resposta à cor vencendo ou vencido',
+      'Pesquisa sem resposta',
+      'Relatório do ciclo não enviado',
+      'Ação do Plano de Ação vencendo ou atrasada',
+      'Prévia do Indicador 3 abaixo de 90%',
+      'Fim do ciclo se aproximando',
+      'Município novo na carteira',
+      'Reunião de escuta fora do período',
+    ]);
+    expect((linhasM as string[][]).slice(5, 9).map((l) => l.slice(1, 4))).toEqual([
+      ['Coordenador ou formador; gestora pedagógica se atrasada', 'Na véspera e no dia seguinte ao prazo', 'Job diário'],
+      ['Coordenador e gestora pedagógica', 'Durante o ciclo', 'Recálculo a cada registro'],
+      ['Coordenador', '5 dias antes do fim do ciclo', 'Job diário'],
+      ['Coordenador', 'Ao ser informado pelos gestores de relacionamento e comercial', 'Evento; inicia o prazo do 1º contato'],
+    ]);
   });
 
   test('V2 p. 19: os modelos de mensagem têm o gatilho, que lê os parâmetros, e o e-mail com o selo "sugestão"', async () => {

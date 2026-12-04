@@ -7,7 +7,8 @@
  * as gestoras registram, a SPE cancela com justificativa.
  *
  * A tabela é a do motor de tarefas (Desenho V3, p. 14), com a coluna "Evidência que conclui"; "Registrar" conclui a
- * tarefa de verdade, com a evidência (o plano na tela do plano de ação; a ata na Tela 9; o resto num diálogo).
+ * tarefa de verdade, com a evidência (o plano na tela do plano de ação; a ata na Tela 9; o resto num diálogo). Embaixo,
+ * a referência do d3 p14: "Resposta a cada cor", a situação da tarefa e as regras do motor (`RespostaACadaCor`).
  *
  * X-01 pede "todos os municípios do perfil": a gestora de referência vê só a carteira dela (V2 p4, "Sua carteira" e
  * "E (suas)"), sem o filtro de gestora e sem a observação de formação, como na Tela 3, e os filtros só oferecem o que há
@@ -20,6 +21,7 @@ import { baixarCsv } from '../ica/exportar';
 import { formatarDia } from '../ica/componentes/estilos';
 import { nomeDoMunicipio } from './componentes/corEAlerta';
 import { CartaoZona, Exportar, LinhaDeFiltros, PRAZO, type Filtro } from './componentes/PecasDoDesenho';
+import { RespostaACadaCor } from './componentes/RespostaACadaCor';
 import { DialogoDaTarefa, TabelaDeTarefas, type ModoDoDialogo } from './componentes/TabelaDeTarefas';
 import { carteiraDe, DE_OUTROS, horaDoPrazo, linhasDeTarefas, useGestoraDaDemo, type LinhaTarefa } from './listaDeTarefas';
 import { usePerfil } from './navegacao';
@@ -161,6 +163,7 @@ export default function Tarefas(): JSX.Element {
           aoCancelar={(linha) => setDialogo({ linha, modo: 'cancelar' })}
         />
       </CartaoZona>
+      <RespostaACadaCor />
       <DialogoDaTarefa linha={dialogo?.linha ?? null} modo={dialogo?.modo ?? 'concluir'} aoFechar={() => setDialogo(null)} aoTerminar={setAviso} />
     </div>
   );

@@ -39,7 +39,7 @@ import { diaDaConsolidacao, ROTULO_FASE } from './fases';
 import { RAIZ, usePerfil } from './navegacao';
 import type { Parametros } from './parametros';
 import { estadoDaTarefa, JANELA_DAS_OCORRENCIAS, lista, mudancaEntreCiclos, ROTULO_COR, tarefaAberta } from './regras';
-import { corConfirmada, useSemaforoDemo, type FaseCiclo } from './SemaforoDemoContext';
+import { corConfirmada, useSemaforoDemo, type FaseCiclo, type FaseDaDemonstracao } from './SemaforoDemoContext';
 import type { AvaliacaoIndicador, ChaveTarefa, Cor, Indicador, MotivoCor, ResultadoCor, TarefaResposta } from './tipos';
 import { useEstadoDaFicha } from './voltarDaFicha';
 
@@ -516,6 +516,9 @@ export default function Comite(): JSX.Element {
 
   const hoje = dados.data_referencia;
   const ciclo = dados.ciclo_atual;
+  // d3 p16: aberto e em consolidação, o Comitê ainda não confirmou nada (as confirmações do começo da demonstração só
+  // aparecem depois do "Conferi"); vale só a cor já publicada no ciclo.
+  const antesDoComite = convocados === null && (fase === 'aberto' || fase === 'consolidacao');
   const linhas: Linha[] = situacoes.map((s, i) => {
     const n = s.ciclos.length;
     return {
@@ -523,7 +526,7 @@ export default function Comite(): JSX.Element {
       s,
       r: s.ciclos[n - 1]!.resultado,
       anterior: s.ciclos[n - 2]?.decisao?.cor_publicada ?? null,
-      confirmada: corConfirmada(s, confirmacoes),
+      confirmada: corConfirmada(s, antesDoComite ? {} : confirmacoes),
     };
   });
   // A ordem da fila, como no desenho (`ordenarFila`, a mesma do começo da demonstração). O Comitê em curso: o ciclo
@@ -830,31 +833,40 @@ export default function Comite(): JSX.Element {
         <h2 className="m-0 text-[26px] font-bold leading-tight">{nomeDoCiclo(ciclo)}</h2>
         <SeloNeutro>{tipoDoComite}</SeloNeutro>
         <Selo tom={TOM_DA_FASE[fase]}>{ROTULO_FASE[fase]}</Selo>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 sm:ml-auto">
-          <p id="comite-contador" className="m-0 tabular-nums" style={{ color: CINZA }}>
-            {`${confirmadas} de ${todas.length} ${todas.length === 1 ? 'cor confirmada' : 'cores confirmadas'}`}
-          </p>
-          {podeDecidir && (
-            <>
-              {motivoPublicar && (
-                <span id="comite-publicar-motivo" className="sr-only">
-                  {motivoPublicar}
-                </span>
-              )}
-              {/* aria-disabled, e não disabled: o botão fica no Tab, e quem chega pelo teclado ouve o contador e o motivo. */}
-              <BotaoPrincipal
-                aria-disabled={desabilitado || undefined}
-                aria-describedby={motivoPublicar ? 'comite-contador comite-publicar-motivo' : 'comite-contador'}
-                onClick={desabilitado ? undefined : publicar}
-                style={desabilitado ? PUBLICAR_DESABILITADO : undefined}
-              >
-                Publicar Semáforo
-              </BotaoPrincipal>
-            </>
-          )}
-        </div>
+        {/* Aberto e em consolidação, o Comitê ainda não confirma nem publica (d3 p16): sem o contador e sem o "Publicar". */}
+        {!antesDoComite && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 sm:ml-auto">
+            <p id="comite-contador" className="m-0 tabular-nums" style={{ color: CINZA }}>
+              {`${confirmadas} de ${todas.length} ${todas.length === 1 ? 'cor confirmada' : 'cores confirmadas'}`}
+            </p>
+            {podeDecidir && (
+              <>
+                {motivoPublicar && (
+                  <span id="comite-publicar-motivo" className="sr-only">
+                    {motivoPublicar}
+                  </span>
+                )}
+                {/* aria-disabled, e não disabled: o botão fica no Tab, e quem chega pelo teclado ouve o contador e o motivo. */}
+                <BotaoPrincipal
+                  aria-disabled={desabilitado || undefined}
+                  aria-describedby={motivoPublicar ? 'comite-contador comite-publicar-motivo' : 'comite-contador'}
+                  onClick={desabilitado ? undefined : publicar}
+                  style={desabilitado ? PUBLICAR_DESABILITADO : undefined}
+                >
+                  Publicar Semáforo
+                </BotaoPrincipal>
+              </>
+            )}
+          </div>
+        )}
       </div>
 
+      {fase === 'aberto' && convocados === null && (
+        <p className="m-0 mt-3">
+          O ciclo está aberto: as coletas entram e os indicadores aparecem como prévia. A consolidação começa no dia 75 (
+          {formatarDia(diaDaConsolidacao(ciclo))}).
+        </p>
+      )}
       {fase === 'consolidacao' && convocados === null && (
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
           <p className="m-0 min-w-0 flex-1 basis-64">
@@ -990,18 +1002,45 @@ export default function Comite(): JSX.Element {
 
 /**
  * A faixa da demonstração do Comitê (fora do painel, A11). Em 07/12 o ciclo ainda está aberto: a demonstração o leva ao
- * dia 75 (d3 p16) para mostrar a consolidação e o Comitê (`estadoInicial`).
+ * dia 75 (d3 p16) para mostrar a consolidação e o Comitê (`estadoInicial`). O campo "Fase do ciclo" mostra as 3 fases
+ * antes da publicação (d3 p16: aberto, em consolidação e em Comitê); publicado, a fase não volta atrás.
  */
 export function DemonstracaoDoComite(): JSX.Element {
-  const { dados } = useSemaforoDemo();
+  const { dados, fase, convocados, verFaseDaDemonstracao } = useSemaforoDemo();
+  const { perfil } = usePerfil();
   const dia75 = diaDaConsolidacao(dados.ciclo_atual);
   if (dados.data_referencia >= dia75) return <p className="m-0">A consolidação começou no dia 75 ({formatarDia(dia75)}).</p>;
   return (
-    <p className="m-0">
-      Simulação: o ciclo foi levado ao dia 75 ({formatarDia(dia75)}) para mostrar a consolidação e o Comitê. Os registros
-      novos continuam entrando no ciclo: na demonstração, os dados não ficam congelados. Conferir e publicar ficam com a
-      data de hoje ({formatarDia(dados.data_referencia)}), e os prazos das tarefas contam dela.
-    </p>
+    <div className="flex flex-col gap-2">
+      <p className="m-0">
+        Simulação: o ciclo foi levado ao dia 75 ({formatarDia(dia75)}) para mostrar a consolidação e o Comitê. Os registros
+        novos continuam entrando no ciclo: na demonstração, os dados não ficam congelados. Conferir e publicar ficam com a
+        data de hoje ({formatarDia(dados.data_referencia)}), e os prazos das tarefas contam dela.
+      </p>
+      {fase === 'publicado' ? (
+        <p className="m-0">O Semáforo deste ciclo já foi publicado: a fase não volta atrás na demonstração.</p>
+      ) : (
+        convocados === null && (
+          <div className="flex flex-wrap items-center gap-2">
+            <label htmlFor="semaforo-fase-demo" className="font-semibold">
+              Fase do ciclo
+            </label>
+            <div className="w-full sm:w-96">
+              <select
+                id="semaforo-fase-demo"
+                className={`${CLASSE_CAMPO} min-h-10`}
+                value={fase}
+                onChange={(e) => verFaseDaDemonstracao(e.target.value as FaseDaDemonstracao, perfil.selo ?? perfil.nome)}
+              >
+                <option value="aberto">{`Aberto (como hoje, ${formatarDia(dados.data_referencia).slice(0, 5)})`}</option>
+                <option value="consolidacao">{`Em consolidação (como no dia 75, ${formatarDia(dia75).slice(0, 5)})`}</option>
+                <option value="comite">Em Comitê (como o desenho)</option>
+              </select>
+            </div>
+          </div>
+        )
+      )}
+    </div>
   );
 }
 

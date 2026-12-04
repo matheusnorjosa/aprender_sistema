@@ -23,8 +23,9 @@ const CADASTRAM: readonly ChavePerfil[] = ['gestora_referencia', 'pedagogica'];
 
 const VAZIA: AcaoDoPlanoDeAcao = { descricao: '', responsavel: '', prazo: '' };
 
+/** X-06: "as colunas ações, responsável, prazo"; a data de pactuação vai na linha de cima, uma vez por plano. */
 const COLUNAS: ColunaResponsiva<AcaoDoPlanoDeAcao & { n: number }>[] = [
-  { title: 'Ação', dataIndex: 'descricao', key: 'descricao', className: 'break-words' },
+  { title: 'Ações', dataIndex: 'descricao', key: 'descricao', className: 'break-words' },
   { title: 'Responsável', dataIndex: 'responsavel', key: 'responsavel', className: 'break-words' },
   { title: 'Prazo', key: 'prazo', width: 112, className: 'tabular-nums', render: (_v, a) => formatarDia(a.prazo) },
 ];
@@ -148,7 +149,7 @@ export default function PlanoDeAcao(): JSX.Element {
                 {plano.acoes.map((a, n) => (
                   <li key={n} className="rounded-[10px] border border-solid bg-white p-3" style={{ borderColor: VISUAL_SEMAFORO.borda }}>
                     <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
-                      <dt className="font-semibold">Ação</dt>
+                      <dt className="font-semibold">Ações</dt>
                       <dd className="m-0 break-words">{a.descricao}</dd>
                       <dt className="font-semibold">Responsável</dt>
                       <dd className="m-0 break-words">{a.responsavel}</dd>

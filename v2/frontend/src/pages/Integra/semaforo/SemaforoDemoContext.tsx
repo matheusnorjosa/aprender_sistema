@@ -52,7 +52,7 @@ import {
   type ObservacaoFormacao,
   type Reabertura,
 } from './pedagogica';
-import { DIAS_ENTRE_REUNIOES, lista, periodicidadeDaCor, statusDaOcorrencia, tarefaAberta, validarDecisao } from './regras';
+import { DIAS_ENTRE_REUNIOES, lista, periodicidadeDaCor, proximaDaSerie, statusDaOcorrencia, tarefaAberta, validarDecisao } from './regras';
 import type {
   AcaoDoPlanoDeAcao,
   Ciclo,
@@ -70,6 +70,9 @@ import type {
 } from './tipos';
 
 export type { FaseCiclo } from './fases';
+
+/** As fases que a faixa da demonstração da Tela 1 deixa escolher (a publicada vem do "Publicar Semáforo"). */
+export type FaseDaDemonstracao = Exclude<FaseCiclo, 'publicado'>;
 
 /** A cor que o Comitê confirmou para o município no ciclo atual, ainda sem publicar (confirmar é separado de publicar). */
 export interface Confirmacao {
@@ -169,6 +172,8 @@ export type AcaoSemaforoDemo =
   | { tipo: 'escuta'; reuniao: ReuniaoEscuta; ocorrencias: Ocorrencia[] }
   | { tipo: 'rascunho'; municipio: number; rascunho: RascunhoEscuta | null }
   | { tipo: 'conferencia'; conferencia: Conferencia }
+  /** Só na demonstração: põe o ciclo aberto, em consolidação ou em Comitê (com `conferencia`, se ainda não houver). */
+  | { tipo: 'fase_da_demonstracao'; fase: FaseDaDemonstracao; conferencia: Conferencia }
   | { tipo: 'plano'; plano: PlanoDeAcao }
   | { tipo: 'confirmacao'; municipio: number; confirmacao: Confirmacao }
   /** A SPE convoca o Comitê extraordinário com estes municípios (pergunta 9). */
@@ -346,6 +351,13 @@ export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemafo
       // V2 p14, regra 3: a SPE cancela com justificativa. Decisão 57: a tarefa fica guardada, com o motivo.
       const { justificativa, em } = acao;
       const tarefas = d.tarefas.map((t) => (t.id === acao.id ? { ...t, encerramento: { motivo: 'cancelada_spe' as const, em, justificativa } } : t));
+      // d3 p14, regra 4: a série do quinzenal só acaba quando o município volta a verde; cancelar um acompanhamento
+      // encerra só aquele, e no vermelho nasce o seguinte, como na conclusão.
+      const cancelada = d.tarefas.find((t) => t.id === acao.id);
+      const emVermelho = d.decisoes.filter((x) => x.municipio === cancelada?.municipio).at(-1)?.cor_publicada === 'vermelho';
+      if (cancelada?.chave === 'acompanhamento_quinzenal' && emVermelho) {
+        tarefas.push(proximaDaSerie(cancelada, proximoId(d.tarefas), em, estado.parametros));
+      }
       return { ...estado, dados: { ...d, tarefas } };
     }
     case 'devolutiva':
@@ -441,6 +453,11 @@ export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemafo
     }
     case 'conferencia':
       return { ...estado, marcos: { ...estado.marcos, conferencia: acao.conferencia } };
+    case 'fase_da_demonstracao': {
+      const { fase } = acao;
+      const conferencia = fase === 'comite' ? (estado.marcos.conferencia ?? acao.conferencia) : null;
+      return { ...estado, marcos: { consolidacao_em: fase === 'aberto' ? null : diaDaConsolidacao(d.ciclo_atual), conferencia, publicado_em: null } };
+    }
     case 'confirmacao':
       return { ...estado, confirmacoes: { ...estado.confirmacoes, [acao.municipio]: acao.confirmacao } };
     case 'convocacao':
@@ -597,6 +614,8 @@ export interface ValorSemaforoDemo {
   conferencia: Conferencia | null;
   /** "Conferi: abrir o Comitê": a SPE confere o ciclo em consolidação e o passa a "em Comitê" (pergunta 8). */
   conferirComite: (quem: string) => Resultado;
+  /** Só na demonstração (faixa da Tela 1): mostra o ciclo aberto, em consolidação ou em Comitê, antes de publicar. */
+  verFaseDaDemonstracao: (fase: FaseDaDemonstracao, quem: string) => void;
   /** As cores confirmadas e ainda não publicadas, por município. */
   confirmacoes: Readonly<Record<number, Confirmacao>>;
   /** Os municípios do Comitê extraordinário convocado; `null` = o Comitê em curso é o ordinário, com todos. */
@@ -1140,7 +1159,10 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
     },
     [fase, hoje],
   );
-
+  const verFaseDaDemonstracao = useCallback(
+    (f: FaseDaDemonstracao, quem: string) => dispatch({ tipo: 'fase_da_demonstracao', fase: f, conferencia: { quem, em: `${hoje}T${HORA_PADRAO}` } }),
+    [hoje],
+  );
 
   const confirmarCor = useCallback(
     (municipio: number, cor: Cor, justificativa: string | null): Resultado => {
@@ -1337,6 +1359,7 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       fase,
       conferencia: estado.marcos.conferencia,
       conferirComite,
+      verFaseDaDemonstracao,
       confirmacoes,
       convocados,
       confirmarCor,
@@ -1397,6 +1420,7 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       fase,
       estado.marcos.conferencia,
       conferirComite,
+      verFaseDaDemonstracao,
       confirmacoes,
       convocados,
       confirmarCor,

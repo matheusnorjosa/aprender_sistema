@@ -759,7 +759,7 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(meta).toHaveTextContent(/2 dias úteis/);
   });
 
-  test('decisão 36: quem faz a observação de formação do amarelo e quem recebe o alerta do prazo fica como leitura', async () => {
+  test('decisão 36: quem faz a observação de formação do amarelo fica como leitura; quem recebe o alerta segue o documento', async () => {
     renderizar();
     const obs = await leitura(/^Observação de formação do amarelo: quem faz e quem recebe o alerta do prazo\?$/);
     expect(obs).toHaveTextContent(/gestora pedagógica/);
@@ -767,7 +767,9 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     // Plano de 02/12, pergunta 3: a observação nasce no sistema (a decisão 94, de registrá-la na DFF, caiu).
     expect(obs).toHaveTextContent(/nasce no sistema \(plano, pergunta 3\)/);
     expect(obs).not.toHaveTextContent(/decisão 94/);
-    expect(obs).toHaveTextContent(/Quem recebe o alerta do prazo da observação de formação\?/);
+    // Releitura de 04/12 (P14): o alerta segue o d3 p20, ao responsável pela tarefa e à SPE; não é mais pergunta.
+    expect(obs).toHaveTextContent('vai à gestora pedagógica, aos coordenadores do município e à SPE, um dia antes e no vencimento.');
+    expect(obs).toHaveTextContent(/Nada a decidir: segue o documento \(releitura de 04\/12\)\./);
     expect(obs).toHaveTextContent(/registra a observação inteira na Tela 6/);
     expect(obs).not.toHaveTextContent(/o formulário da observação/);
   });
@@ -982,8 +984,8 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     );
     // i4 p07 e motor1: "enviado" quando o coordenador enviou o relatório do ciclo de todos os municípios dele.
     expect(tela6).toHaveTextContent(/"enviado" quando o coordenador enviou o de todos os municípios dele/);
-    // O prazo da linha em alerta é o fim do ciclo (p7 e V2 p14); o da tarefa, 2 meses, fica como pergunta.
-    expect(tela6).toHaveTextContent(/o prazo da observação do amarelo é o fim do ciclo \(V2 p14\) ou 2 meses depois da publicação\?/);
+    // Releitura de 04/12 (item 5): a tarefa vale "no ciclo (75 dias)" desde a publicação (d3 p14); o prazo não é mais pergunta.
+    expect(tela6).not.toHaveTextContent(/ou 2 meses depois da publicação\?/);
     // Concluir a observação conclui a tarefa do amarelo; a visita técnica de Sobral (fora do vermelho) fica na Z5.
     expect(tela6).not.toHaveTextContent(/ainda não conclui essa tarefa/);
     expect(tela6).not.toHaveTextContent(/fica em Tarefas/);

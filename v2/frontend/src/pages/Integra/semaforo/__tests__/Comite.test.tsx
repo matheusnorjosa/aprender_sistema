@@ -132,16 +132,15 @@ describe('Tela 1 · Comitê', { timeout: 30000 }, () => {
     expect(screen.queryByRole('article')).toBeNull();
   });
 
-  test('PR D: a demonstração abre em consolidação, com o "Conferi" da SPE, o contador e "Publicar" apagado', async () => {
+  test('PR D: a demonstração abre em consolidação, com o "Conferi" da SPE, sem contador, sem "Publicar" e sem cor confirmada', async () => {
     await abrir(undefined, false);
     expect(screen.getByText('Fase: em consolidação')).toBeInTheDocument();
     expect(screen.getByText(/^O ciclo está em consolidação: os indicadores e a cor sugerida já estão calculados\./)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Conferi: abrir o Comitê' })).toBeInTheDocument();
-    expect(screen.getByText('80 de 88 cores confirmadas')).toBeInTheDocument();
-    expect(publicar()).toHaveAttribute('aria-disabled', 'true');
-    expect(publicar()).toHaveAccessibleDescription(
-      '80 de 88 cores confirmadas Publicar acende com o Comitê aberto (a SPE confere o ciclo) e todas as cores confirmadas.',
-    );
+    // d3 p16: o Comitê ainda não abriu, então nenhuma cor está confirmada (as do começo da demonstração vêm com o "Conferi").
+    expect(screen.queryByText(/cores? confirmadas?$/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Publicar Semáforo' })).toBeNull();
+    expect(within(decisao()).queryByText('Cor confirmada:')).toBeNull();
     // Antes do "Conferi", a decisão só mostra a cor: ninguém confirma.
     expect(within(decisao()).queryByRole('button', { name: 'Confirmar cor' })).toBeNull();
     // A faixa da demonstração diz que o ciclo foi levado ao dia 75 (em 07/12 ele ainda estaria aberto).
@@ -160,6 +159,30 @@ describe('Tela 1 · Comitê', { timeout: 30000 }, () => {
     expect(aviso).toHaveTextContent('Ciclo conferido: o Comitê está aberto para confirmar as cores.');
     expect(aviso).toHaveFocus();
     expect(within(decisao()).getByRole('button', { name: 'Confirmar cor' })).toBeInTheDocument();
+  });
+
+  test('d3 p16: o campo "Fase do ciclo" da faixa mostra o ciclo aberto, em consolidação e em Comitê; publicado, ele sai', async () => {
+    await abrir(undefined, false);
+    const campo = screen.getByRole('combobox', { name: 'Fase do ciclo' });
+    expect(campo).toHaveValue('consolidacao');
+    expect(within(campo).getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Aberto (como hoje, 07/12)',
+      'Em consolidação (como no dia 75, 02/01)',
+      'Em Comitê (como o desenho)',
+    ]);
+    await userEvent.selectOptions(campo, 'aberto');
+    expect(screen.getByText('Fase: aberto')).toBeInTheDocument();
+    expect(screen.getByText('O ciclo está aberto: as coletas entram e os indicadores aparecem como prévia. A consolidação começa no dia 75 (02/01/2027).')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Conferi: abrir o Comitê' })).toBeNull();
+    expect(screen.queryByText(/cores? confirmadas?$/)).toBeNull();
+    await userEvent.selectOptions(campo, 'comite');
+    expect(screen.getByText('Fase: em Comitê')).toBeInTheDocument();
+    expect(screen.getByText('80 de 88 cores confirmadas')).toBeInTheDocument();
+    expect(within(decisao()).getByRole('button', { name: 'Confirmar cor' })).toBeInTheDocument();
+    // De volta à consolidação, o "Conferi" volta, e as confirmações somem da tela.
+    await userEvent.selectOptions(campo, 'consolidacao');
+    expect(screen.getByRole('button', { name: 'Conferi: abrir o Comitê' })).toBeInTheDocument();
+    expect(screen.queryByText(/cores? confirmadas?$/)).toBeNull();
   });
 
   test('D4: a gestora pedagógica e a Líder só leem: sem conferir, confirmar nem publicar', async () => {

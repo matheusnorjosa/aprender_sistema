@@ -30,6 +30,7 @@ import { avisosDaDemonstracao, avisosDoPerfil, GATILHOS, type Aviso, type Destin
 import { coordenadorDaDemonstracao } from '../listaDeTarefas';
 import { useSemaforoDemo } from '../SemaforoDemoContext';
 import { useEstadoDaFicha } from '../voltarDaFicha';
+import { Selo } from './PecasDoDesenho';
 
 const { Title } = Typography;
 
@@ -245,26 +246,32 @@ export function BarraDoTopo({ perfil, alertas }: { perfil: Perfil; alertas: read
         {!aberto ? null : n === 0 ? (
           <p className="m-0">Nenhum alerta novo.</p>
         ) : (
-          <ul className="m-0 list-none space-y-1 p-0">
-            {alertas.slice(0, NO_SINO).map((a) => {
-              const para = perfil.abreFicha && a.municipio !== undefined ? `${RAIZ}/municipio/${a.municipio}${a.aba ? `?aba=${a.aba}` : ''}` : `${RAIZ}/${perfil.porta}`;
-              return (
-                <li key={a.id}>
-                  {/* O link que levaria à própria tela não leva a lugar nenhum: fica só o texto. Clicar fecha a lista. */}
-                  {para === pathname ? (
-                    <span>{a.texto}</span>
-                  ) : (
-                    <Link to={para} state={estadoDaFicha} onClick={() => setAbertoEm(null)}>
-                      {a.texto}
-                    </Link>
-                  )}{' '}
-                  <span className="text-sm">
-                    · {GATILHOS[a.gatilho].situacao} · Seria enviado para {juntar(a.destinatarios.map((d) => NOME_DO_DESTINATARIO[d]))}, no sino e por e-mail.
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
+          <>
+            {/* d3 p20: o e-mail é sugestão do desenho. */}
+            <p className="m-0 mb-2 text-sm">
+              Demonstração: nada é enviado. Cada aviso diz para quem iria, no sino e por e-mail <Selo tom="amarelo">sugestão</Selo>.
+            </p>
+            <ul className="m-0 list-none space-y-1 p-0">
+              {alertas.slice(0, NO_SINO).map((a) => {
+                const para = perfil.abreFicha && a.municipio !== undefined ? `${RAIZ}/municipio/${a.municipio}${a.aba ? `?aba=${a.aba}` : ''}` : `${RAIZ}/${perfil.porta}`;
+                return (
+                  <li key={a.id}>
+                    {/* O link que levaria à própria tela não leva a lugar nenhum: fica só o texto. Clicar fecha a lista. */}
+                    {para === pathname ? (
+                      <span>{a.texto}</span>
+                    ) : (
+                      <Link to={para} state={estadoDaFicha} onClick={() => setAbertoEm(null)}>
+                        {a.texto}
+                      </Link>
+                    )}{' '}
+                    <span className="text-sm">
+                      · {GATILHOS[a.gatilho].situacao} · Seria enviado para {juntar(a.destinatarios.map((d) => NOME_DO_DESTINATARIO[d]))}, no sino e por e-mail.
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
         )}
         {aberto && n > NO_SINO && (
           <p className="m-0 mt-2 text-sm">

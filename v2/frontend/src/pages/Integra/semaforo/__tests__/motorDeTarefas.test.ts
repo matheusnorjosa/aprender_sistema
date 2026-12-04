@@ -7,6 +7,9 @@ import { describe, expect, it } from 'vitest';
 
 import { concluirTarefaNaLista, gerarDadosSemaforo, HISTORIAS_SEMAFORO, proximoComite, tarefasDepoisDaPublicacao } from '../dados';
 import { criarTarefas, estadoDaTarefa, respostaPorCor, tarefaAberta } from '../regras';
+import { estadoInicial, reducerSemaforoDemo } from '../SemaforoDemoContext';
+import { linhasDaRespostaACadaCor } from '../listaDeTarefas';
+import { PARAMETROS_PADRAO } from '../parametros';
 import type { DecisaoComite, TarefaResposta } from '../tipos';
 
 const decisao = (cor: DecisaoComite['cor_publicada'], publicada_em: string, extra: Partial<DecisaoComite> = {}): DecisaoComite => ({
@@ -129,5 +132,56 @@ describe('motor de tarefas (d3 p14)', () => {
     // Uma tarefa aberta de cada tipo, no máximo (regra 5).
     const porMunicipioEChave = dados.tarefas.filter(tarefaAberta).map((t) => `${t.municipio}|${t.chave}`);
     expect(new Set(porMunicipioEChave).size).toBe(porMunicipioEChave.length);
+  });
+
+  it('a tabela "Resposta a cada cor" da tela Tarefas segue o d3 p14, linha a linha, com a coluna "Evidência que conclui"', () => {
+    expect(linhasDaRespostaACadaCor().map((l) => [l.cor, l.quem, l.tarefa, l.prazo, l.evidencia])).toEqual([
+      ['verde', 'Gestora de referência', 'Enviar a pesquisa do ciclo', 'Início de cada ciclo', 'Envio registrado'],
+      ['verde', 'Gestora de referência', 'Reunião de escuta semestral', 'Dentro do semestre', 'Ata registrada'],
+      ['amarelo', 'Gestora de referência', 'Contato com o articulador', '10 dias úteis', 'Registro do contato'],
+      ['amarelo', 'Gestora pedagógica / coordenador(es)', 'Observação de formação', 'No ciclo (75 dias)', 'Observação registrada'],
+      ['amarelo', 'Gestora de referência', 'Reunião de escuta passa a trimestral', 'A cada 3 meses', 'Ata registrada'],
+      ['amarelo', 'Comitê', 'Acompanhar o caso no Comitê', 'Próximo Comitê', 'Decisão registrada'],
+      ['vermelho', 'Gestora de referência', 'Contato com a Secretaria', '48 h', 'Registro do contato'],
+      ['vermelho', 'Gestora de ref. e gestora pedagógica', 'Reunião com a Secretaria', '5 dias', 'Ata registrada'],
+      ['vermelho', 'Gestora de ref. e gestora pedagógica', 'Plano de ação pactuado', '15 dias', 'Plano cadastrado'],
+      ['vermelho', 'Gestora de referência', 'Devolutiva à Secretaria', '30 dias', 'Registro da devolutiva'],
+      ['vermelho', 'Gestora de referência', 'Acompanhamento quinzenal', 'A cada 15 dias, até sair do vermelho', 'Registro de cada acompanhamento'],
+      ['vermelho', 'Gestora de ref. e gestora pedagógica', 'Visita técnica', 'No semestre', 'Relatório de visita'],
+      ['vermelho', 'Gestora de referência', 'Reunião de escuta trimestral', 'A cada 3 meses', 'Ata registrada'],
+    ]);
+  });
+
+  it('com outro período na Tela 11, a reunião de escuta não fica com o nome do desenho ("trimestral" a cada 2 meses)', () => {
+    const p = { ...PARAMETROS_PADRAO, meses_entre_reunioes: { verde: 4, amarelo: 2, vermelho: 1 } };
+    const escutas = linhasDaRespostaACadaCor(p).filter((l) => l.evidencia === 'Ata registrada' && l.tarefa.startsWith('Reunião de escuta'));
+    expect(escutas.map((l) => [l.cor, l.tarefa, l.prazo])).toEqual([
+      ['verde', 'Reunião de escuta a cada 4 meses', 'A cada 4 meses'],
+      ['amarelo', 'Reunião de escuta a cada 2 meses', 'A cada 2 meses'],
+      ['vermelho', 'Reunião de escuta a cada mês', 'A cada mês'],
+    ]);
+  });
+
+  it('regra 4: a SPE cancela um acompanhamento quinzenal no vermelho e só ele sai; o seguinte nasce, 15 dias depois do prazo dele', () => {
+    const dados = gerarDadosSemaforo();
+    const horizonte = dados.municipios.find((m) => m.nome === HISTORIAS_SEMAFORO.vermelho_prazo_hoje.nome)!.id;
+    const quinzenal = (lista: readonly TarefaResposta[]): TarefaResposta[] =>
+      lista.filter((t) => t.municipio === horizonte && t.chave === 'acompanhamento_quinzenal' && tarefaAberta(t));
+    const q = quinzenal(dados.tarefas)[0]!;
+    expect(q.prazo_em).toBe('2026-12-15');
+    const depois = reducerSemaforoDemo(estadoInicial(dados), { tipo: 'cancelar_tarefa', id: q.id, justificativa: 'Secretaria em recesso.', em: '2026-12-07' });
+    expect(depois.dados.tarefas.find((t) => t.id === q.id)!.encerramento).toEqual({ motivo: 'cancelada_spe', em: '2026-12-07', justificativa: 'Secretaria em recesso.' });
+    const [seguinte, ...outras] = quinzenal(depois.dados.tarefas);
+    expect(outras).toEqual([]);
+    // 15/12 + 15 dias = 30/12 (quarta-feira).
+    expect(seguinte).toMatchObject({ criada_em: '2026-12-07', prazo_em: '2026-12-30', concluida_em: null, encerramento: null });
+    expect(seguinte!.id).not.toBe(q.id);
+  });
+
+  it('cancelar outra tarefa do vermelho não abre nada no lugar dela', () => {
+    const dados = gerarDadosSemaforo();
+    const devolutiva = dados.tarefas.find((t) => t.chave === 'devolutiva' && tarefaAberta(t))!;
+    const depois = reducerSemaforoDemo(estadoInicial(dados), { tipo: 'cancelar_tarefa', id: devolutiva.id, justificativa: 'Feita fora do sistema.', em: '2026-12-07' });
+    expect(depois.dados.tarefas).toHaveLength(dados.tarefas.length);
   });
 });

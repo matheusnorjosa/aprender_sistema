@@ -3,7 +3,7 @@
  *
  * Fonte: o mapa dos cargos de 24/11/2026 (documentos de requisitos do ICA e do Semáforo, ata de 23/11) e
  * as decisões do dono 19 a 22 e 29 (as de 25/11 e 26/11, 30 a 93, entram em `DECIDIDO`; a 94 caiu no plano de 02/12). No protótipo vale outra
- * regra (decisão Q8): quem entra na Integra vê tudo. Esta matriz alimenta a seção "Quem vê o quê na versão real" da tela "Para validar no dia 7" e o
+ * regra (decisão Q8): quem entra na Integra vê tudo. Esta matriz alimenta a seção "Quem vê o quê na versão real" da tela "Para validar no dia 21" e o
  * aviso que cada tela pode mostrar no topo (`QUEM_VE[tela].aviso`).
  *
  * Só papéis, nunca nomes de pessoa: a ata veio de transcrição automática e erra os nomes.

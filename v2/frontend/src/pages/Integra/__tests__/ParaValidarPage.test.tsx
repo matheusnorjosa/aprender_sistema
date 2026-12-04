@@ -1,4 +1,4 @@
-/** "Para validar no dia 7": sugestões dos PDFs, pontos em aberto da ata, origem e destino dos dados. */
+/** "Para validar no dia 21": sugestões dos PDFs, pontos em aberto da ata, o que já foi respondido, origem e destino dos dados. */
 import { MemoryRouter } from 'react-router';
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, test } from 'vitest';
@@ -21,11 +21,37 @@ async function item(titulo: RegExp): Promise<HTMLElement> {
   return titulos[0]!.closest('article, li') as HTMLElement;
 }
 
-describe('Para validar no dia 7', { timeout: 20000 }, () => {
-  test('título, as três partes e o índice que leva a elas', async () => {
+/** O cartão de título exato (h4), em qualquer parte da pauta. */
+async function cartao(titulo: string): Promise<HTMLElement> {
+  const titulos = (await screen.findAllByRole('heading', { level: 4, name: titulo })).filter((h) => h.tagName !== 'H5');
+  expect(titulos, titulo).toHaveLength(1);
+  return titulos[0]!.closest('article') as HTMLElement;
+}
+
+/**
+ * O cartão já respondido (D0, releitura do d3 de 04/12): o selo é a fonte (a página do d3 ou a decisão do dono), e o
+ * par "Para decidir" vira "Decidido".
+ */
+async function respondido(titulo: RegExp, fonte: string): Promise<HTMLElement> {
+  const artigo = await item(titulo);
+  expect(within(artigo).getByText(fonte), String(titulo)).toBeInTheDocument();
+  expect(within(artigo).getAllByRole('term').map((t) => t.textContent), String(titulo)).toEqual(['O que dizem', 'Como o protótipo resolveu', 'Decidido']);
+  expect(within(artigo).queryByText('Para decidir'), String(titulo)).not.toBeInTheDocument();
+  return artigo;
+}
+
+describe('Para validar no dia 21', { timeout: 20000 }, () => {
+  test('título, as partes e o índice que leva a elas', async () => {
     renderizar();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Para validar no dia 7' })).toBeInTheDocument();
-    const partes = ['Sugestões e pontos em aberto', 'De onde virá cada dado', 'Para quem vai cada resultado'];
+    // A reunião de validação passou de 07/12 para 21/12/2026 (decisão do dono de 04/12); o "hoje" da demonstração fica 07/12.
+    expect(await screen.findByRole('heading', { level: 1, name: 'Para validar no dia 21' })).toBeInTheDocument();
+    expect(document.body).toHaveTextContent(/Pauta da reunião de validação de 21\/12\/2026 \(era 07\/12/);
+    expect(document.body).not.toHaveTextContent(/validar no dia 7|decidir no dia 7|reunião de validação de 07\/12/);
+    // D6 (S21): os cartões da pauta citam o d3 pela página ("d3 pN"), e não o documento V2 de 02/12.
+    for (const parte of ['Sugestões e pontos em aberto', 'Já respondido (documento ou dono)']) {
+      expect(screen.getByRole('heading', { level: 2, name: parte }).closest('section'), parte).not.toHaveTextContent(/\bV2\b/);
+    }
+    const partes = ['Sugestões e pontos em aberto', 'Já respondido (documento ou dono)', 'De onde virá cada dado', 'Para quem vai cada resultado'];
     const indice = screen.getByRole('navigation', { name: 'Nesta página' });
     for (const parte of partes) {
       const h2 = screen.getByRole('heading', { level: 2, name: parte });
@@ -36,7 +62,7 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
 
   test('pedido do dono (03/12/2026): a v5 saiu, e nenhum texto diz "proposta v5"', async () => {
     renderizar();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Para validar no dia 7' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Para validar no dia 21' })).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/proposta v5/i);
     expect(document.body).toHaveTextContent(/não estavam na primeira proposta/);
     // "Carga" no lugar de "estrato" em todo texto visível.
@@ -75,42 +101,53 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     // Decisão 69: era "compara com o semestre anterior"; agora o alerta sai a cada recálculo.
     expect(alerta).toHaveTextContent(/a cada recálculo/);
     expect(alerta).not.toHaveTextContent(/semestre anterior/);
-    const acesso = await item(/coordenador vê a própria ficha/i);
+    const acesso = await respondido(/coordenador vê a própria ficha/i, 'Decidido (decisão 21)');
     // Decisão 67: a Diretoria não entra na Integra com login próprio; era "entra quando a gerência dela...".
     expect(acesso).not.toHaveTextContent(/Diretoria entra quando/);
     expect(acesso).toHaveTextContent(/a Diretoria não entra com login próprio \(decisão 67\)/);
+    // Decisão de 04/12: a Diretoria segue a Líder do NFP e abre o ICA pelo vínculo na gerência Diretoria (D2, P1).
+    expect(acesso).not.toHaveTextContent(/não precisa ser criada/);
+    expect(acesso).toHaveTextContent(/A Diretoria segue a Líder do NFP e abre o ICA pelo vínculo na gerência Diretoria/);
+    // Decisão 21 revista no Semáforo (d3 p4 e p17): o coordenador e o formador entram com login nas Telas 7.0 a 7.3.
+    expect(acesso).toHaveTextContent(/Revista no Semáforo \(03\/12, D22; d3 p4 e p17\)/);
     expect(acesso).toHaveTextContent(/Equipe ou Gerente na gerência SPE/);
     // Decisões 87 e 68: a marca de cargo na Integra; aprovar eventos fica separado.
     expect(acesso).toHaveTextContent(/marca de cargo na Integra/);
     expect(acesso).toHaveTextContent(/decisão 68/);
   });
 
-  test('trava do ICA (decisão do dono de 03/12/2026): quem abre, quem perde e o que falta decidir', async () => {
+  test('trava do ICA (decisão do dono de 03/12/2026, revista em 04/12): quem abre e o que falta decidir', async () => {
     renderizar();
-    const trava = await item(/^ICA só para a SPE e as gerentes; Pesos e Comparativo só para a SPE$/);
+    const trava = await leitura(/^ICA só para a SPE e as gerentes; Pesos e Comparativo só para a SPE$/);
     expect(trava).toHaveTextContent(/Pedido do dono de 03\/12\/2026/);
-    expect(trava).toHaveTextContent(/a SPE, as 5 gerentes da Superintendência e os superusuários/);
+    expect(trava).toHaveTextContent(/a SPE, as 5 gerentes da Superintendência, a Diretoria e os superusuários/);
     expect(trava).toHaveTextContent(/Sem acesso a esta tela/);
-    expect(trava).toHaveTextContent(/A Diretoria perde o ICA e continua com o resto da Integra/);
+    // 04/12: a Diretoria segue a Líder do NFP; a frase "A Diretoria perde o ICA" saiu (D2, P2).
+    expect(trava).not.toHaveTextContent(/perde o ICA/);
+    expect(trava).toHaveTextContent(/A Diretoria segue a Líder do NFP: abre o ICA, não abre Pesos, Comparativo nem Configurações \(decisão do dono de 04\/12\)/);
     expect(trava).toHaveTextContent(/marca de cargo \(decisão 87\)/);
-    expect(trava).toHaveTextContent(/alerta de Sobrecarga \(decisão 69\)/);
     // A decisão de 03/12 já tira a Líder do Simulador: o ponto não pode dizer que a consulta ainda está em aberto.
     expect(trava).toHaveTextContent(/inclusive da consulta ao remanejamento no Simulador \(a decisão de 03\/12 vale por cima da decisão 20\)/);
-    expect(trava).toHaveTextContent(/tempo de cada município pela ficha do ICA \(decisão 91\)/);
-    // A tela da Líder virou a Tela 4 (PR O-SPE, #2281); a distribuição do ICA fica na zona 5 dela.
-    expect(trava).toHaveTextContent(/A Tela 4 do Semáforo \(Indicadores para a SPE\) mostra a distribuição do ICA na zona 5; quem a vê além da SPE está na P12/);
-    expect(trava).toHaveTextContent(/falta decidir se a Líder e a Diretoria, fora do ICA, continuam vendo essa distribuição/);
+    // O alerta de Sobrecarga e a Tela 4 têm resposta nos documentos: sobra só a Q3 (o tempo de cada município).
+    expect(trava).toHaveTextContent(/Requisitos ICA p\.5, seção 6; decisão 69/);
+    expect(trava).toHaveTextContent(/é só da SPE e da Gerente Operacional \(d3 p18, 10\.5/);
+    expect(trava).not.toHaveTextContent(/P12/);
+    expect(trava).toHaveTextContent(
+      /Para decidirDepois da marca de cargo, a Líder do NFP e a Diretoria \(que segue a Líder, 04\/12\) continuam vendo o tempo de cada município\? Hoje ele só aparece na ficha do ICA \(decisão 91\)\.$/,
+    );
     expect(trava).not.toHaveTextContent(/Indicadores da Líder/);
     // A matriz da versão real: o ICA deixou de ser "quem entra vê tudo".
     expect(screen.getByText(/Exceção desde 03\/12\/2026: o ICA/)).toBeInTheDocument();
   });
 
-  test('Configurações em cada ferramenta (decisão do dono de 03/12/2026): só a SPE e os superusuários editam', async () => {
+  test('Configurações em cada ferramenta (decisão do dono de 03/12/2026, confirmada em 04/12): só a SPE e os superusuários editam', async () => {
     renderizar();
-    const ponto = await item(/^Configurações: quem edita os parâmetros do Semáforo$/);
+    const ponto = await respondido(/^Configurações: quem edita os parâmetros do Semáforo$/, 'Decidido pelo dono (04/12)');
     expect(ponto).toHaveTextContent(
-      'O documento V2 (p. 4) dá a edição dos parâmetros também à gestora operacional; por decisão do dono (03/12), só a SPE e os superusuários editam.',
+      'O d3 (p19, 10.8) dá a Administração (Tela 11), com os parâmetros, também à gestora operacional; por decisão do dono (03/12, confirmada em 04/12), só a SPE e os superusuários editam.',
     );
+    expect(ponto).toHaveTextContent(/DecididoSó a SPE e os superusuários editam, por cima do d3 p19, que dava também à gestora operacional\./);
+    expect(ponto).not.toHaveTextContent(/Confirmar no dia 7/);
     expect(ponto).toHaveTextContent(/Configurações do ICA, do Semáforo e do Deslocamento/);
     expect(ponto).toHaveTextContent(/vale até recarregar a página/);
     expect(screen.getByText(/Também desde 03\/12\/2026, cada ferramenta tem a sua página Configurações/)).toBeInTheDocument();
@@ -249,14 +286,14 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(celula('Ficha do município', 'Líder do NFP')).toHaveTextContent(/Vê.*momento reservado.*decisão 78/);
   });
 
-  test('o que já foi decidido aparece como decidido, e as perguntas abertas como "em aberto — decidir no dia 7"', async () => {
+  test('o que já foi decidido aparece como decidido, e as perguntas abertas como "em aberto — decidir no dia 21"', async () => {
     renderizar();
     const decidido = (await screen.findByRole('heading', { name: 'Já decidido' })).parentElement as HTMLElement;
     for (const n of [19, 20, 21, 22, 29, 58, 67, 78, 87, 90]) {
       expect(within(decidido).getByText(`Decidido (decisão ${n})`)).toBeInTheDocument();
     }
-    const aberto = screen.getByRole('heading', { name: 'Em aberto — decidir no dia 7' }).parentElement as HTMLElement;
-    expect(within(aberto).getByText('P1: em aberto — decidir no dia 7')).toBeInTheDocument();
+    const aberto = screen.getByRole('heading', { name: 'Em aberto — decidir no dia 21' }).parentElement as HTMLElement;
+    expect(within(aberto).getByText('P1: em aberto — decidir no dia 21')).toBeInTheDocument();
     // Pergunta que nenhuma decisão de 26/11 respondeu: o superusuário diante do "ninguém mais" da decisão 78. A Líder no
     // Comitê (antiga P11) foi fechada pela D4 de 02/12; quem vê a Tela 4 (P12) e quem faz a observação de formação (P14)
     // caíram com o d3 (p4, p5, p7 e p17).
@@ -267,16 +304,16 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
         /Nos cartões: Ficha do município \(Semáforo\), Registro da reunião de escuta e do momento reservado \(Semáforo\)\./,
       ],
     ] as const) {
-      const cartao = within(aberto).getByText(`${p}: em aberto — decidir no dia 7`).closest('li') as HTMLElement;
+      const cartao = within(aberto).getByText(`${p}: em aberto — decidir no dia 21`).closest('li') as HTMLElement;
       expect(cartao, p).toHaveTextContent(texto);
       expect(cartao, p).toHaveTextContent(telas);
     }
     // A P1 ficou só com "quem é quem": não aponta mais para o Comitê.
-    const p1 = within(aberto).getByText('P1: em aberto — decidir no dia 7').closest('li') as HTMLElement;
+    const p1 = within(aberto).getByText('P1: em aberto — decidir no dia 21').closest('li') as HTMLElement;
     expect(p1).not.toHaveTextContent(/Nos cartões/);
     // Respondidas em 26/11 (decisões 61 a 68, 87, 89, 90, 92 e 93).
     for (const p of ['P2', 'P3', 'P6', 'P8a', 'P8b', 'P9', 'P10', 'P12', 'P14']) {
-      expect(within(aberto).queryByText(`${p}: em aberto — decidir no dia 7`)).not.toBeInTheDocument();
+      expect(within(aberto).queryByText(`${p}: em aberto — decidir no dia 21`)).not.toBeInTheDocument();
     }
     expect(aberto).toHaveTextContent(/quem é a Líder do NFP\?/);
     expect(aberto).not.toHaveTextContent(/a Diretoria entra na Integra\?/);
@@ -300,13 +337,13 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     // A ata e o momento reservado saíram da tela do relatório mensal: entram só na Tela 9.
     expect(await item(/momento reservado/i)).toHaveTextContent(/na Tela 9 \(Registrar\)/);
     expect(await item(/momento reservado/i)).not.toHaveTextContent(/Relatório mensal e formulários/);
-    // Decisão 76: era "até o dia 20 do segundo mês"; agora 10 dias úteis depois do envio do link.
-    const pesquisa = await item(/10 dias/i);
-    expect(pesquisa).toHaveTextContent(/10 dias úteis/);
-    // Plano de 02/12, pergunta 3: a decisão 76 cai; os documentos V2 e V3 contam 10 dias após o envio.
-    expect(pesquisa).toHaveTextContent(/Revista em 02\/12 \(plano, pergunta 3\): 10 dias após o envio/);
-    // O dia do envio (e daí as datas do ciclo atual) é leitura do protótipo: fica no ponto dele, sem selo.
-    expect(await item(/^Quando a gestora manda o link da pesquisa\?$/)).toHaveTextContent(/01\/12\/2026.*15\/12\/2026/);
+    // Decisão 76: era "até o dia 20 do segundo mês", depois 10 dias úteis; caiu em 02/12 (plano, pergunta 3), e o d3
+    // (p7 e p21) conta 10 dias corridos depois do envio (B1a).
+    const pesquisa = await respondido(/10 dias/i, 'Segue o documento (d3 p7 e p21)');
+    expect(pesquisa).toHaveTextContent(/10 dias corridos depois do envio/);
+    expect(pesquisa).toHaveTextContent(/Os 10 dias úteis da decisão 76 caíram em 02\/12/);
+    // O link sai na abertura do ciclo, e o envio fica registrado por município (B1b; d3 p14 a p16).
+    expect(await item(/^Quando a gestora manda o link da pesquisa\?$/)).toHaveTextContent(/O link sai na abertura do ciclo/);
     expect(pesquisa).not.toHaveTextContent(/dia 20 do segundo mês/);
     // Decisão 77 caiu (D22): o relatório é do ciclo e vence no 5º dia útil depois do fim; o coordenador só justifica o
     // não realizado.
@@ -326,27 +363,27 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(semResposta).toHaveTextContent(/justificativa/);
     // Decisões 84 e 86: era "5 cartões"; Formar e Avaliar viram atalhos e a Avaliação do Coordenador se chama Tríade.
     expect(await item(/que outras ferramentas/i)).toHaveTextContent(/7 cartões: ICA, Semáforo, Deslocamento, DFF, Formar, Avaliar e Tríade/);
-    // Trava do ICA (03/12/2026): a Diretoria não abre o ICA e vê 6 cartões.
+    // Trava do ICA (03/12/2026): quem não abre o ICA vê 6 cartões; desde 04/12, a Diretoria segue a Líder e vê os 7.
     expect(await item(/que outras ferramentas/i)).toHaveTextContent(/quem não abre o ICA \(a Diretoria\) vê 6: o cartão do ICA some/);
+    expect(await item(/que outras ferramentas/i)).toHaveTextContent(/Desde 04\/12\/2026, a Diretoria abre o ICA, como a Líder do NFP, e vê os 7/);
   });
 
   test('observação de formação: a decisão 94 (registrada na DFF) caiu no plano de 02/12; nasce no sistema, na Tela 6', async () => {
     renderizar();
-    const h3 = await screen.findByRole('heading', { level: 3, name: 'A Integra e as outras ferramentas' });
+    const h3 = await screen.findByRole('heading', { level: 3, name: 'A Integra e as outras ferramentas: já respondido' });
     const tema = h3.closest('section') as HTMLElement;
     const artigo = within(tema)
       .getByRole('heading', { level: 4, name: /Observação de formação: registrada no Semáforo ou feita na DFF/ })
       .closest('article') as HTMLElement;
+    expect(within(artigo).getByText('Segue o documento (d3 p3, p6, p8 e p20)')).toBeInTheDocument();
     expect(artigo).toHaveTextContent(/coleta 6/);
     expect(artigo).toHaveTextContent(/Resultados dos meus municípios/);
     expect(artigo).not.toHaveTextContent(/Relatório mensal e formulários/);
     // Plano de 02/12 (pergunta 3): a observação nasce no sistema, na Tela 6.
     expect(artigo).toHaveTextContent(/a gestora pedagógica a registra na Tela 6 \(Observações\)/);
-    // Sem "decidido" no cartão, ele fica em "Para decidir": a pergunta é de confirmação, não "Decidido…".
-    expect(artigo).toHaveTextContent(
-      /Para decidirConfirmar: a observação nasce no sistema \(Tela 6\) e vai como insumo para o PDI na Plataforma DFF, como no plano de 02\/12 \(pergunta 3\)\?/,
-    );
-    expect(artigo).not.toHaveTextContent(/Para decidirDecidido/);
+    // O d3 (p3, p6, p8 e p20) já respondia: a confirmação sai da pauta e o cartão fica em "Já respondido".
+    expect(artigo).toHaveTextContent(/DecididoA observação nasce no Semáforo: a gestora pedagógica a registra \(Tela 6\)/);
+    expect(artigo).not.toHaveTextContent(/Para decidir/);
     // O cartão da DFF mudou no plano de 02/12: o "O que dizem" fala dele no passado.
     expect(artigo).toHaveTextContent(/Até 02\/12, o cartão da DFF, na página da Integra, dizia que a observação de formação era feita lá\./);
     expect(artigo).not.toHaveTextContent(/lidas da DFF/);
@@ -357,7 +394,7 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
 
   test('as duas contradições do relatório de deslocamento, para o dono decidir', async () => {
     renderizar();
-    expect(await screen.findByRole('heading', { level: 3, name: /Deslocamento: o relatório se contradiz/ })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 3, name: 'Deslocamento: o relatório se contradiz ou não diz' })).toBeInTheDocument();
     const terra = await item(/16 ou 23 municípios/);
     expect(terra).toHaveTextContent(/decisão da gestão/);
     expect(terra).toHaveTextContent(/os 23/);
@@ -386,7 +423,7 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(lider).toHaveTextContent(/tempo médio de resposta a ocorrências/i);
     expect(lider).toHaveTextContent(/convergência entre a pesquisa e as ocorrências/i);
     expect(lider).toHaveTextContent(/por projeto/);
-    expect(lider).toHaveTextContent(/Decidido \(decisão 49\)/);
+    expect(within(lider).getByText('Segue o documento (d3 p18 e p19); decisão 49')).toBeInTheDocument();
     expect(within(lider).getByText(/Como o protótipo resolveu/)).toBeInTheDocument();
     const atas = await item(/painel da gestora: atas a registrar/i);
     expect(atas).toHaveTextContent(/pesquisas sem resposta/);
@@ -402,9 +439,13 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     const ficha = await item(/coordenador vê a própria ficha/i);
     expect(ficha).toHaveTextContent(/decisão 21/);
     expect(ficha).not.toHaveTextContent(/Confirmar que a sugestão do PDF sai/);
-    const painel = await item(/painel do coordenador/i);
-    expect(painel).toHaveTextContent(/decisão 21/);
-    expect(painel).toHaveTextContent(/tela à parte/);
+    // D2 (P6): o coordenador entra com login (d3 p17 e p19); o resultado é o dos municípios dele, e o mínimo de 3
+    // respostas é decisão do dono de 02/12, que o d3 não tem.
+    const painel = await respondido(/painel do coordenador/i, 'Decidido (decisão 80)');
+    expect(painel).toHaveTextContent(/decisão 21 foi revista no Semáforo/);
+    expect(painel).toHaveTextContent(/Resultados dos meus municípios/);
+    expect(painel).toHaveTextContent(/o mínimo é decisão do dono de 02\/12, que o d3 não tem/);
+    expect(painel).not.toHaveTextContent(/tela à parte|dos seus projetos/);
     expect(painel).not.toHaveTextContent(/por onde o coordenador entra/);
   });
 
@@ -429,7 +470,8 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     const meio = await item(/^Mediana: coluna Ida \(17h45\) ou coluna Ida e volta \(17h48\)\?$/);
     expect(meio).toHaveTextContent(/para o município sem localidade definida/);
     expect(meio).not.toHaveTextContent(/local de formação que não está no relatório/);
-    const local = await leitura(/^Local de formação conhecido que não está no relatório: que tempo usar\?$/);
+    // O Requisitos do ICA (p.2) responde pelo caso do Amigos do Bem: a mediana, marcada como estimada.
+    const local = await respondido(/^Local de formação conhecido que não está no relatório: que tempo usar\?$/, 'Segue o documento (Requisitos ICA p.2)');
     expect(local).toHaveTextContent(/Mauriti-CE/);
     expect(local).toHaveTextContent(/17h45/);
     // Pedido do dono (03/12/2026): Estados (UFs) saiu do ICA; a exceção da contagem de estados e a pergunta saem junto.
@@ -462,27 +504,12 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(imediato).not.toHaveTextContent(/só muda quando o Comitê publica/);
   });
 
-  /** Os cartões das perguntas que o dono respondeu em 25/11 e 26/11 (decisões 30 a 94). */
+  /** Os cartões das perguntas que o dono respondeu em 25/11 e 26/11 (decisões 21 a 93) e que o d3 não respondia antes. */
   const DECIDIDOS: [RegExp, number][] = [
-    [/^Média, NPS e cronograma: a cor sai do número exato$/, 30],
-    [/^NPS: média das notas/, 31],
-    [/^Ocorrências no trimestre: que trimestre\?$/, 32],
-    [/^Prazos das tarefas/, 33],
-    [/^.No bimestre. e .no semestre./, 35],
-    [/^Quem faz cada tarefa de cada cor$/, 36],
-    [/^Vermelho imediato: a cor em vigor muda na hora/, 38],
-    [/^Três amarelos também mudam a cor na hora\?$/, 39],
-    [/^Quando o Comitê publica a cor$/, 40],
-    [/^Mesma cor confirmada de novo: as tarefas abrem de novo\?$/, 43],
+    [/^O coordenador vê a própria ficha do ICA\?$/, 21],
     [/^O amarelo .em recuperação. recebe as tarefas do amarelo$/, 44],
-    [/^A volta ao verde depois de um alerta$/, 45],
-    [/^Um relatório mensal por município ou por coordenador\?$/, 46],
+    [/^Um relatório por município ou por coordenador\?$/, 46],
     [/^O .cronograma confirmado. da reunião de escuta entra na conta\?$/, 47],
-    [/^Ata da reunião de escuta em até 5 dias úteis$/, 48],
-    [/^Painel da gestora: atas a registrar$/, 48],
-    [/^Os indicadores de gestão que o protótipo não media$/, 49],
-    [/^Vários articuladores no mesmo município$/, 51],
-    [/^Aviso quando o município piora para amarelo$/, 52],
     [/^16 ou 23 municípios só por terra\?$/, 53],
     [/^Craíbas-AL: Longo ou Muito longo\?$/, 54],
     [/^Mediana: coluna Ida/, 55],
@@ -493,38 +520,112 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     [/^Alerta de Sobrecarga: só quem entra/, 69],
     [/^Quem está sem municípios entra na conta/, 70],
     [/^Publicação em até 5 dias úteis/, 72],
-    [/^Município que não responde à pesquisa$/, 75],
-    [/^Pesquisa respondida em até 10 dias/, 76],
-    [/^Relatório do ciclo até o 5º dia útil/, 77],
-    [/^Quem vê o registro do momento reservado/, 78],
-    [/^Indicador sem dado fica fora/, 79],
     [/^Painel do coordenador no Semáforo$/, 80],
     [/^Que outras ferramentas entram na Integra$/, 84],
     [/^Como avaliar a parte subjetiva/, 88],
     [/^Filtrar na DFF os formadores/, 93],
   ];
 
-  test('decisões 30 a 94: cada pergunta respondida pelo dono aparece como decidida, com o selo e a resposta', async () => {
+  /**
+   * D0 (releitura do d3, 04/12): o cartão respondido pelo documento ou por decisão do dono fora das decisões numeradas
+   * leva o selo da fonte. Quando havia decisão numerada, o número fica no selo.
+   */
+  const RESPONDIDOS: [RegExp, string][] = [
+    [/^Configurações: quem edita os parâmetros do Semáforo$/, 'Decidido pelo dono (04/12)'],
+    [/^Quem vê o registro do momento reservado/, 'Segue o documento (d3 p4 e p5) e decisão de 04/12'],
+    [/^Município inativo: ⚠️ ao lado do nome$/, 'Decidido pelo dono (03/12)'],
+    [/^Gestora compartilhada: o que ela faz no município\?$/, 'Decidido pelo dono (04/12)'],
+    [/^O Semáforo segue o desenho V3$/, 'Decidido pelo dono (02/12)'],
+    [/^Setas de tendência/, 'Decidido pelo dono (03/12)'],
+    [/^Tela 11: dias corridos ou úteis nos prazos do vermelho e da pesquisa$/, 'Segue o documento (d3 p7, p14, p15, p16 e p21)'],
+    [/^Tela 11: feriados e mensagens editáveis já na demonstração\?$/, 'Segue o documento (d3 p19, 10.8)'],
+    [/^Tela 11: os prazos das ações e do 1º contato com a SME$/, 'Segue o documento (Interfaces v4 p. 15; d3 p2)'],
+    [/^Escopo da gestora de referência na Tela 5 e em Municípios$/, 'Decidido pelo dono (04/12)'],
+    [/^Sino de alertas na barra$/, 'Segue o documento (d3 p14 e p20)'],
+    [/^Coordenador e Relacionamento com login no desenho$/, 'Segue o documento (d3 p4, p17) e D19 (03/12)'],
+    [/^A Líder do NFP no Comitê$/, 'Segue o documento (d3 p5 e p17) e D4 (02/12)'],
+    [/^A Tela 1 com o ciclo ainda aberto$/, 'Segue o documento (d3 p12, p15 e p16)'],
+    [/^O nome da cor na pílula da decisão$/, 'Segue o documento (d3 p17 e p20)'],
+    [/^Item ativo do menu$/, 'Segue o documento (d3 p20, acessibilidade)'],
+    [/^Ficha do município: avisar a cor/, 'Segue o documento (d3 p16 e p18)'],
+    [/^Ficha do município: a linha do tempo com 7 pontos/, 'Segue o documento (d3 p18, 10.3)'],
+    [/^Ficha do município: a zona 5 com a reunião de escuta trimestral$/, 'Segue o documento (d3 p14)'],
+    [/^Tela 6: editar uma observação já concluída$/, 'Segue o documento (d3 p5)'],
+    [/^Pesquisa respondida em até 10 dias/, 'Segue o documento (d3 p7 e p21)'],
+    [/^Quando a gestora manda o link da pesquisa\?$/, 'Segue o documento (d3 p14, p15 e p16)'],
+    [/^Relatório do ciclo até o 5º dia útil/, 'Segue o documento (d3 p7 e p22)'],
+    [/^Ata da reunião de escuta em até 5 dias úteis$/, 'Segue o documento (d3 p7 e p21)'],
+    [/^Vários articuladores no mesmo município$/, 'Segue o documento (d3 p9 e p10); decisão 51'],
+    [/^Indicador sem dado fica fora/, 'Segue o documento (d3 p12, p13 e p21); decisão 79'],
+    [/^Município que não responde à pesquisa$/, 'Segue o documento (d3 p9); decisão 75'],
+    [/^Média, NPS e cronograma: a cor sai do número exato$/, 'Segue o documento (d3 p9); decisão 30'],
+    [/^NPS: média das notas/, 'Segue o documento (d3 p9); decisão 31'],
+    [/^Ocorrências no trimestre: que trimestre\?$/, 'Segue o documento (d3 p10, p11 e p21)'],
+    [/^Prazos das tarefas/, 'Segue o documento (d3 p14, regra 1)'],
+    [/^Três amarelos também mudam a cor na hora\?$/, 'Segue o documento (d3 p12 e p13); decisão 39'],
+    [/^A volta ao verde depois de um alerta$/, 'Segue o documento (d3 p12 e p13); decisão 45'],
+    [/^Saída do vermelho: um ciclo .em recuperação. ou dois\?$/, 'Segue o documento (d3 p12 e p13)'],
+    [/^Quem faz cada tarefa de cada cor$/, 'Segue o documento (d3 p14, coluna Quem age)'],
+    [/^Aviso quando o município piora para amarelo$/, 'Segue o documento (d3 p20); a decisão 52 caiu em 02/12'],
+    [/^Quando o Comitê publica a cor$/, 'Segue o documento (d3 p12, p13 e p16); decisão 40'],
+    [/^Vermelho imediato: a cor em vigor muda na hora/, 'Segue o documento (d3 p12 a p14); decisão 38'],
+    [/^Mesma cor confirmada de novo: as tarefas abrem de novo\?$/, 'Segue o documento (d3 p14, regras 3 e 5)'],
+    [/^Os indicadores de gestão que o protótipo não media$/, 'Segue o documento (d3 p18 e p19); decisão 49'],
+    [/^Painel da gestora: atas a registrar$/, 'Segue o documento (d3 p7 e p18); decisão 48'],
+    [/^Ocorrências: a janela de 3 meses é maior que o ciclo de 75 dias$/, 'Segue o documento (d3 p10, p11 e p21)'],
+    [/^Média e NPS do município: juntar os projetos ou valer o pior\?$/, 'Segue o documento (d3 p7 e p9); decisão 51'],
+    [/^Aviso e alerta de prazo: para qual coordenador\?$/, 'Segue o documento (d3 p20)'],
+    [/^Cronograma por projeto: qual régua/, 'Segue o documento (d3 p10); decisão 46'],
+    [/^Depois que o Comitê desfaz um vermelho/, 'Segue o documento (d3 p13)'],
+    [/^Confirmar o vermelho na hora não reabre as tarefas$/, 'Segue o documento (d3 p14, regras 3 e 5)'],
+    [/^A decisão registrada na tela do Comitê/, 'Segue o documento (d3 p12 e p16)'],
+    [/^Convergência: quem entra na conta/, 'Segue o documento (d3 p10, p11 e p19)'],
+    [/^Quando o município sai do vermelho/, 'Segue o documento (d3 p14, regras 3 a 5)'],
+    [/^Feriados contam como dia útil nos prazos\?$/, 'Segue o documento (d3 p14, regra 1)'],
+    [/^Uma resposta por projeto/, 'Segue o documento (d3 p7 e p9); decisão 51'],
+    [/^Meta de 48 h da resposta à ocorrência/, 'Segue o documento (d3 p8, p14 e p19)'],
+    [/^Observação de formação do amarelo: quem faz/, 'Segue o documento (d3 p14 e p20)'],
+    [/^Dado registrado com atraso/, 'Segue o documento (d3 p13 e p14, regra 2)'],
+    [/^Queixa feita na reunião e registrada com a ata/, 'Segue o documento (d3 p8)'],
+    [/^Relatório do ciclo: o que vem pronto do sistema/, 'Segue o documento (d3 p8 e p19) e D22 (03/12)'],
+    [/^Alerta de prazo .um dia antes./, 'Segue o documento (d3 p14, regra 1, e p20)'],
+    [/^Reunião de escuta: uma por vez/, 'Segue o documento (d3 p14, regras 4 e 5)'],
+    [/^O Comitê desfaz o vermelho na hora: a tarefa que ele substituiu volta\?$/, 'Segue o documento (d3 p14, regras 3 e 5)'],
+    [/^Local de formação conhecido que não está no relatório/, 'Segue o documento (Requisitos ICA p.2)'],
+    [/^Observação de formação: registrada no Semáforo ou feita na DFF\?$/, 'Segue o documento (d3 p3, p6, p8 e p20)'],
+  ];
+
+  test('decisões 21 a 93: cada pergunta respondida pelo dono aparece como decidida, com o selo e a resposta', async () => {
     renderizar();
-    for (const [titulo, numero] of DECIDIDOS) {
-      const artigo = await item(titulo);
-      expect(within(artigo).getByText(`Decidido (decisão ${numero})`), String(titulo)).toBeInTheDocument();
-      // O par "Para decidir" vira "Decidido"; o rótulo do protótipo continua.
-      const termos = within(artigo).getAllByRole('term').map((t) => t.textContent);
-      expect(termos, String(titulo)).toEqual(['O que dizem', 'Como o protótipo resolveu', 'Decidido']);
+    for (const [titulo, numero] of DECIDIDOS) await respondido(titulo, `Decidido (decisão ${numero})`);
+  });
+
+  test('D0: cartão com fonte mostra o selo da fonte e o termo Decidido, na parte "Já respondido"', async () => {
+    renderizar();
+    const parte = (await screen.findByRole('heading', { level: 2, name: 'Já respondido (documento ou dono)' })).closest('section') as HTMLElement;
+    for (const [titulo, fonte] of RESPONDIDOS) {
+      const artigo = await respondido(titulo, fonte);
+      expect(parte.contains(artigo), String(titulo)).toBe(true);
     }
+    // Nenhum cartão respondido fica na parte "Para decidir", e nenhum aberto fica em "Já respondido".
+    const aberta = screen.getByRole('heading', { level: 2, name: 'Sugestões e pontos em aberto' }).closest('section') as HTMLElement;
+    expect(within(aberta).queryAllByText('Decidido')).toHaveLength(0);
+    expect(within(parte).queryAllByText('Para decidir')).toHaveLength(0);
   });
 
   test('decisões 30 a 57: o selo de decidido usa o verde já conferido em contraste (o mesmo de "Vê")', async () => {
     renderizar();
-    const selo = within(await item(/^Média, NPS e cronograma: a cor sai do número exato$/)).getByText('Decidido (decisão 30)');
+    const selo = within(await item(/^Frente é município × coleção/)).getByText('Decidido (decisão 59)');
     expect(selo).toHaveStyle({ background: '#E3F0EC' });
+    // O selo da fonte usa o mesmo verde.
+    const fonte = within(await item(/^Média, NPS e cronograma: a cor sai do número exato$/)).getByText('Segue o documento (d3 p9); decisão 30');
+    expect(fonte).toHaveStyle({ background: '#E3F0EC' });
   });
 
   test('o que o dono ainda não decidiu continua "para decidir", e as leituras do protótipo ficam sem selo', async () => {
     renderizar();
-    // Decisões 76 e 79: os 10 dias e o "sem dado" saíram desta lista (agora decididos).
-    for (const titulo of [/vai dirigindo/i, /^Peso do Indicador 3 com poucas atividades$/, /Ocorrências: a janela de 3 meses é maior que o ciclo/, /Convergência: quem entra na conta/]) {
+    // D4: as perguntas que o d3 não cobre (Q9, Q10 e Q12) continuam, sem selo.
+    for (const titulo of [/vai dirigindo/i, /^Indicador 3: .pendente., prévia e atividade reprogramada$/, /^Ocorrência de um ciclo já fechado/, /^Indicador 3 acima de 100%: tem teto\?$/]) {
       const artigo = await item(titulo);
       expect(within(artigo).queryByText(/^Decidido \(decisão/)).not.toBeInTheDocument();
       expect(within(artigo).getAllByRole('term').map((t) => t.textContent)).toEqual([
@@ -557,9 +658,10 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     return artigo;
   }
 
-  test('motor1 (I4): a janela de 3 meses até o fim do ciclo, maior que o ciclo de 75 dias, fica como leitura para o dono', async () => {
+  test('motor1 (I4): a janela de 3 meses até o fim do ciclo, maior que o ciclo de 75 dias, segue o d3 (p10, p11 e p21)', async () => {
     renderizar();
-    const janela = await leitura(/^Ocorrências: a janela de 3 meses é maior que o ciclo de 75 dias$/);
+    const janela = await respondido(/^Ocorrências: a janela de 3 meses é maior que o ciclo de 75 dias$/, 'Segue o documento (d3 p10, p11 e p21)');
+    expect(janela).toHaveTextContent(/A sobreposição com o ciclo anterior é do desenho/);
     expect(janela).toHaveTextContent(/conta no seguinte/);
     // Decisão 39: a ocorrência de outro ciclo também entra como um dos três amarelos.
     expect(janela).toHaveTextContent(/três amarelos .no mesmo ciclo./);
@@ -569,8 +671,8 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
   test('B1 (S8 e S10): a média e o NPS juntam as respostas do município, e a recomendação é sobre a parceria', async () => {
     renderizar();
     const media = await item(/^Média e NPS do município: juntar os projetos ou valer o pior\?$/);
-    // A pergunta caiu em 02/12: o cartão leva o selo de decidido, como os das decisões 30, 46 e 51.
-    expect(within(media).getByText('Decidido (decisão 51)')).toBeInTheDocument();
+    // A pergunta caiu em 02/12: o cartão leva o selo do documento, com a decisão 51.
+    expect(within(media).getByText('Segue o documento (d3 p7 e p9); decisão 51')).toBeInTheDocument();
     expect(within(media).queryByText('Para decidir')).not.toBeInTheDocument();
     expect(media).toHaveTextContent(/Revista em 02\/12 \(S8 e S10\)/);
     expect(media).toHaveTextContent(/juntam as respostas no prazo de todos os articuladores/);
@@ -582,33 +684,31 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
   test('B1 (plano, pergunta 3): o cronograma é do município; o cartão do cronograma por projeto fica decidido', async () => {
     renderizar();
     const cronograma = await item(/^Cronograma por projeto: qual régua até o critério de cada projeto\?$/);
-    expect(within(cronograma).getByText('Decidido (decisão 46)')).toBeInTheDocument();
+    expect(within(cronograma).getByText('Segue o documento (d3 p10); decisão 46')).toBeInTheDocument();
     expect(cronograma).toHaveTextContent(/Revista em 02\/12 \(plano, pergunta 3\): o cronograma é do município/);
   });
 
-  test('decisões 46 e 52: o aviso de piora e o alerta de prazo vão para os coordenadores de todos os projetos', async () => {
+  test('D1 (P76 e P88): sem aviso de piora para amarelo; o alerta de prazo vai ao responsável pela tarefa e à SPE (d3 p20)', async () => {
     renderizar();
-    const aviso = await item(/^Aviso e alerta de prazo: para qual coordenador\?$/);
-    // Desde o B1 não há cor por projeto: a pergunta caiu em 02/12, como a do cronograma por projeto.
-    expect(within(aviso).getByText('Decidido (decisão 46)')).toBeInTheDocument();
-    expect(aviso).toHaveTextContent(/Revista em 02\/12 \(S10 e plano, pergunta 3\): não há cor por projeto/);
-    expect(aviso).not.toHaveTextContent(/e não só para o do projeto que piorou/);
-    expect(aviso).toHaveTextContent(/coordenadores de todos os projetos do município/);
-    // A tabela de tarefas da Líder, a única que mostrava o alerta de prazo, saiu: o texto não promete o que a tela não mostra.
-    expect(aviso).not.toHaveTextContent(/o alerta de prazo das tarefas do amarelo vão/);
-    expect(aviso).toHaveTextContent(/O alerta de prazo das tarefas saiu com a tela da Líder e volta com os avisos simulados \(PR F2\) e a tela Tarefas \(PR H\)/);
-    // A observação de formação do amarelo foi reescrita com a tela Tarefas (PR H): o alerta dela segue em aberto lá.
-    expect(await leitura(/^Quando o município sai do vermelho, as tarefas abertas do vermelho continuam\?$/)).toHaveTextContent(
+    const aviso = await respondido(/^Aviso e alerta de prazo: para qual coordenador\?$/, 'Segue o documento (d3 p20)');
+    expect(aviso).toHaveTextContent(/DecididoO alerta de prazo vai ao responsável pela tarefa e à SPE \(d3 p20\); não há aviso de amarelo\./);
+    expect(aviso).not.toHaveTextContent(/O aviso de piora para amarelo vai para os coordenadores/);
+    expect(aviso).not.toHaveTextContent(/PR F2/);
+    expect(aviso).toHaveTextContent(/planilha da Tela 4 \(Indicadores para a SPE\), a linha do município lista todos os coordenadores/);
+    expect(await item(/^Quando o município sai do vermelho, as tarefas abertas do vermelho continuam\?$/)).toHaveTextContent(
       /continuam até a conclusão ou o cancelamento justificado pela SPE \(Desenho V3, p\. 14, regra 3\), e o alerta de prazo delas segue/,
     );
-    expect(aviso).toHaveTextContent(/planilha da Tela 4 \(Indicadores para a SPE\), a linha do município lista todos os coordenadores/);
-    expect(await item(/^Aviso quando o município piora para amarelo$/)).toHaveTextContent(/os coordenadores dos projetos/);
+    // P76: a decisão 52 caiu em 02/12; o aviso de piora é só do vermelho (B3).
+    const amarelo = await respondido(/^Aviso quando o município piora para amarelo$/, 'Segue o documento (d3 p20); a decisão 52 caiu em 02/12');
+    expect(amarelo).toHaveTextContent(/só mostra o aviso quando o município passa a vermelho/);
+    expect(amarelo).not.toHaveTextContent(/os coordenadores dos projetos/);
   });
 
-  test('V2 p. 13 e p. 21: a saída do vermelho com um ou dois ciclos em recuperação fica como leitura para o dono', async () => {
+  test('d3 p12, p13 e p23: a saída do vermelho tem um ciclo em recuperação, como no protótipo', async () => {
     renderizar();
-    const saida = await leitura(/^Saída do vermelho: um ciclo .em recuperação. ou dois\?$/);
-    expect(saida).toHaveTextContent(/p\. 21/);
+    const saida = await respondido(/^Saída do vermelho: um ciclo .em recuperação. ou dois\?$/, 'Segue o documento (d3 p12 e p13)');
+    expect(saida).toHaveTextContent(/p23/);
+    expect(saida).not.toHaveTextContent(/\bV2\b/);
     expect(saida).toHaveTextContent(/por dois ciclos e depois verde/);
     expect(saida).toHaveTextContent(/decisão 45/);
   });
@@ -626,6 +726,16 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(i3).toHaveTextContent(/mostra a prévia como o número do cartão/);
     expect(i3).toHaveTextContent(/"— Sem dado" fica só para a pesquisa não enviada/);
     expect(i3).toHaveTextContent(/A ação feita antes do começo do ciclo previsto \(adiantada\) deveria contar nele\?/);
+    // D4 (Q12): o peso com poucas atividades (d3 p21) entra aqui; o que o d3 já responde (vale o confirmado, a prévia no
+    // ciclo aberto) sai das perguntas.
+    expect(i3).toHaveTextContent(/Com poucas atividades, o Indicador 3 pesa igual\?/);
+    expect(i3).not.toHaveTextContent(/Na Ficha, o cartão pendente mostra a prévia como número/);
+    expect(i3).not.toHaveTextContent(/Com a escuta confirmando os números durante o ciclo, a Ficha mostra/);
+    expect(screen.queryByRole('heading', { name: /^Peso do Indicador 3 com poucas atividades$/ })).toBeNull();
+    // Q10: o teto do I3 é pergunta nova, perto do cartão do I3.
+    expect(await leitura(/^Indicador 3 acima de 100%: tem teto\?$/)).toHaveTextContent(/sem teto/);
+    // Q9: a ocorrência de um ciclo já fechado, registrada depois.
+    expect(await leitura(/ciclo já fechado/)).toHaveTextContent(/A cor já publicada não muda/);
     // Tela 6: o prazo da linha em alerta é o fim do ciclo de 75 dias (02/01/2027), não o 31/12 do desenho.
     const tela6 = await item(/^Tela 6: observações e relatórios do ciclo da gestora pedagógica$/);
     expect(tela6).toHaveTextContent(/o Ciclo 4 · 2026 termina em 02\/01\/2027, e a tela mostra "até 02\/01" \(o desenho mostra "até 31\/12"\)/);
@@ -654,34 +764,40 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(await item(/^A volta ao verde depois de um alerta$/)).toHaveTextContent(/um vermelho, ou três amarelos, vale na hora/);
   });
 
-  test('Tela 11: cada corte e cada escolha da tela vira pergunta para o dono, uma por cartão (seção 6 da especificação)', async () => {
+  test('Tela 11: só o que o d3 deixa em aberto continua pergunta; o resto segue o documento (seção 6 da especificação)', async () => {
     renderizar();
-    // Um cartão por decisão: cada um guarda o seu "decidido".
+    // Um cartão por pergunta: cada um guarda a sua.
     const perguntas: readonly [RegExp, RegExp][] = [
-      [/^Tela 11: dias corridos ou úteis nos prazos do vermelho e da pesquisa$/, /Falta só a resposta à pesquisa \(10\): dias corridos, como no desenho, ou dias úteis, como hoje\?/],
       // D13: a contagem do vermelho sai da coluna Contagem para os 4 campos caberem numa linha.
       [/^Tela 11: a contagem do vermelho depois dos 4 campos \(D13\)$/, /A contagem do vermelho logo depois dos 4 campos, para eles caberem numa linha \(D13\), pode ficar\?/],
-      // Feriados e mensagens estão no plano como parâmetros; a demonstração os deixa só de consulta.
-      [/^Tela 11: feriados e mensagens editáveis já na demonstração\?$/, /Feriados e modelos de mensagem: editáveis já na demonstração .* ou só consulta até a versão real\?/],
-      // Salvar um parâmetro não muda a cor em vigor: o Comitê decide.
-      [/^Tela 11: parâmetro novo muda a cor em vigor na hora\?$/, /muda a cor em vigor na hora, como faz um dado novo, ou espera o Comitê, como a tela faz hoje\?/],
-      // E-3 (i4 p15): as 2 linhas de prazo das ações ficam de fora até a tela do Plano de Ação; os 5 dias úteis estão no código.
-      [/^Tela 11: os prazos das ações e do 1º contato com a SME$/, /As linhas "Ações do Plano de Ação: .atenção." e "1º contato com a SME" entram na zona 3 quando o Plano de Ação ganhar tela/],
+      // Salvar um parâmetro não muda a cor em vigor: o Comitê decide (Q16; Interfaces v4 p. 15 e d3 p13).
+      [/^Tela 11: parâmetro novo muda a cor em vigor na hora\?$/, /muda a cor em vigor na hora, como faz um dado novo, ou espera o Comitê, como a tela faz hoje\? Recomendação: espera o Comitê/],
+      // Q14: onde ficam as chaves das sugestões.
+      [/^Tela 11: as chaves das sugestões$/, /Onde ficam as 3 chaves na Tela 11/],
     ];
     for (const [titulo, pergunta] of perguntas) {
-      const cartao = await item(titulo);
+      const cartao = await leitura(titulo);
       expect(cartao).toHaveTextContent(pergunta);
       // A pergunta de um cartão não volta em outro.
       for (const [outro, outraPergunta] of perguntas) if (outro !== titulo) expect(cartao).not.toHaveTextContent(outraPergunta);
     }
+    expect(await item(/^Tela 11: parâmetro novo muda a cor em vigor na hora\?$/)).toHaveTextContent(/Interfaces v4 \(p\. 15, zona 5/);
     expect(screen.queryByRole('heading', { name: /^Tela 11: o que a conta ainda não usa$/ })).toBeNull();
-    const prazos = await item(/^Tela 11: dias corridos ou úteis nos prazos do vermelho e da pesquisa$/);
+    // Os dias corridos, o link na abertura do ciclo e as 8 linhas da zona 3 já têm resposta no d3 e no Interfaces v4.
+    const prazos = await respondido(/^Tela 11: dias corridos ou úteis nos prazos do vermelho e da pesquisa$/, 'Segue o documento (d3 p7, p14, p15, p16 e p21)');
     // motor1 (Desenho V3, p. 11): as ocorrências contam nos 3 meses até o fim do ciclo; a contagem do ano saiu.
     expect(prazos).not.toHaveTextContent(/12 meses|zerando em janeiro/);
     expect(prazos).toHaveTextContent(/as ocorrências dos 3 meses até o fim do ciclo \("Ocorrências no trimestre"\)/);
-    // O dia do link e os feriados da pesquisa viram pergunta (d3 p15, p16 e p21).
-    expect(prazos).toHaveTextContent(/O link da pesquisa sai na abertura do ciclo, como no desenho, ou em outro dia\?/);
-    expect(prazos).toHaveTextContent(/o da pesquisa ainda não/);
+    expect(prazos).toHaveTextContent(/a resposta à pesquisa em 10 dias corridos depois do envio/);
+    expect(prazos).not.toHaveTextContent(/dia 43/);
+    // M9: a janela editável fica escrita como pendência.
+    expect(prazos).toHaveTextContent(/Pendência: o d3 \(p19\) põe a janela das ocorrências na tabela de parâmetros/);
+    expect(await respondido(/^Tela 11: os prazos das ações e do 1º contato com a SME$/, 'Segue o documento (Interfaces v4 p. 15; d3 p2)')).toHaveTextContent(
+      /A zona 3 tem as 8 linhas do desenho/,
+    );
+    expect(await respondido(/^Tela 11: feriados e mensagens editáveis já na demonstração\?$/, 'Segue o documento (d3 p19, 10.8)')).toHaveTextContent(
+      /Pendência: na demonstração, as duas abas ainda são só consulta/,
+    );
     // Desde o B1, a escala da pesquisa é a do desenho (1 a 4, com 3,25 e 2,5): a pauta não pergunta mais.
     expect(prazos).not.toHaveTextContent(/escala de 1 a 5/);
     // Feriados e mensagens também exportam: a pauta não diz que só o cadastro e a auditoria.
@@ -719,10 +835,10 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(document.body.textContent ?? '').not.toMatch(/contrato/i);
   });
 
-  // Rodada 2 de revisão: leituras que faltavam na pauta (sem selo; o dono decide no dia 7).
+  // Rodada 2 de revisão: leituras que faltavam na pauta (algumas o d3 já respondia; as outras, o dono decide no dia 21).
   test('decisões 42 a 44 e 57: ao sair do vermelho pelo ciclo, as tarefas abertas do vermelho continuam (Sobral-CE)', async () => {
     renderizar();
-    const sair = await leitura(/^Quando o município sai do vermelho, as tarefas abertas do vermelho continuam\?$/);
+    const sair = await respondido(/^Quando o município sai do vermelho, as tarefas abertas do vermelho continuam\?$/, 'Segue o documento (d3 p14, regras 3 a 5)');
     expect(sair).toHaveTextContent(/Sobral-CE/);
     expect(sair).toHaveTextContent(/série do acompanhamento quinzenal/);
     expect(sair).toHaveTextContent(/decisão 57/);
@@ -735,8 +851,10 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(prazos).toHaveTextContent(/feriados nacionais e do Ceará/);
     expect(prazos).toHaveTextContent(/Caem as decisões 33, 34 e 37/);
     // A pergunta 29 (a) tinha a opção de descontar os feriados; o plano de 02/12 a adotou.
-    const feriados = await item(/^Feriados contam como dia útil nos prazos\?$/);
-    expect(within(feriados).getByText('Decidido (decisão 33)')).toBeInTheDocument();
+    const feriados = await respondido(/^Feriados contam como dia útil nos prazos\?$/, 'Segue o documento (d3 p14, regra 1)');
+    // B2: os feriados por UF ficam como pendência escrita.
+    expect(feriados).toHaveTextContent(/Pendência: os feriados estaduais das outras UFs/);
+    expect(feriados).not.toHaveTextContent(/ainda contam de segunda a sexta/);
     expect(feriados).toHaveTextContent(/descontando também os feriados/);
     expect(feriados).toHaveTextContent(/23\/11/);
   });
@@ -744,55 +862,54 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
   test('decisão 51, revista pela S10: a segunda resposta do município entra, mesmo de outra pessoa', async () => {
     renderizar();
     const uma = await item(/^Uma resposta por projeto: e se outra pessoa do mesmo projeto já respondeu\?$/);
-    expect(within(uma).getByText('Decidido (decisão 51)')).toBeInTheDocument();
-    // V2 p. 7: quem responde é o diretor de ensino, o técnico que acompanha os projetos ou o secretário.
+    expect(within(uma).getByText('Segue o documento (d3 p7 e p9); decisão 51')).toBeInTheDocument();
+    expect(uma).toHaveTextContent(/d3 p7: "uma resposta por token"/);
+    // d3 p7: quem responde é o diretor de ensino, o técnico que acompanha os projetos ou o secretário.
     expect(uma).toHaveTextContent(/diretor\(a\) de ensino, técnico\(a\) que acompanha os projetos ou secretário\(a\)/);
     expect(uma).toHaveTextContent(/Não há mais recusa/);
     expect(uma).toHaveTextContent(/Revista em 02\/12 \(S10\)/);
   });
 
-  test('decisões 34 e 50: a meta de 48 h da resposta à ocorrência conta horas corridas; fica como leitura', async () => {
+  test('decisões 34 e 50: a meta de 48 h da resposta à ocorrência conta horas corridas (d3 p8, p14 e p19)', async () => {
     renderizar();
-    const meta = await leitura(/^Meta de 48 h da resposta à ocorrência: horas corridas ou dias úteis\?$/);
+    const meta = await respondido(/^Meta de 48 h da resposta à ocorrência: horas corridas ou dias úteis\?$/, 'Segue o documento (d3 p8, p14 e p19)');
     expect(meta).toHaveTextContent(/66 h/);
     expect(meta).toHaveTextContent(/2 dias úteis/);
   });
 
-  test('decisão 36: quem faz a observação de formação do amarelo fica como leitura; quem recebe o alerta segue o documento', async () => {
+  test('decisão 36: quem faz a observação de formação do amarelo e quem recebe o alerta do prazo seguem o d3 (p14 e p20)', async () => {
     renderizar();
-    const obs = await leitura(/^Observação de formação do amarelo: quem faz e quem recebe o alerta do prazo\?$/);
+    const obs = await respondido(/^Observação de formação do amarelo: quem faz e quem recebe o alerta do prazo\?$/, 'Segue o documento (d3 p14 e p20)');
     expect(obs).toHaveTextContent(/gestora pedagógica/);
     expect(obs).toHaveTextContent(/decisão 36/);
     // Plano de 02/12, pergunta 3: a observação nasce no sistema (a decisão 94, de registrá-la na DFF, caiu).
     expect(obs).toHaveTextContent(/nasce no sistema \(plano, pergunta 3\)/);
     expect(obs).not.toHaveTextContent(/decisão 94/);
-    // Releitura de 04/12 (P14): o alerta segue o d3 p20, ao responsável pela tarefa e à SPE; não é mais pergunta.
-    expect(obs).toHaveTextContent('vai à gestora pedagógica, aos coordenadores do município e à SPE, um dia antes e no vencimento.');
-    expect(obs).toHaveTextContent(/Nada a decidir: segue o documento \(releitura de 04\/12\)\./);
+    expect(obs).toHaveTextContent(/O alerta do prazo vai ao responsável pela tarefa e à SPE, um dia antes e no vencimento \(p20\)/);
+    expect(obs).not.toHaveTextContent(/V2 p14/);
+    expect(obs).toHaveTextContent('à gestora pedagógica, aos coordenadores do município e à SPE, um dia antes e no vencimento.');
     expect(obs).toHaveTextContent(/registra a observação inteira na Tela 6/);
     expect(obs).not.toHaveTextContent(/o formulário da observação/);
   });
 
-  test('V2 p14: a ata de qualquer reunião conclui a reunião com a Secretaria do vermelho fica como leitura, para decidir', async () => {
+  test('d3 p14: a ata de qualquer reunião conclui a reunião com a Secretaria do vermelho fica como leitura, para decidir', async () => {
     renderizar();
     const ata = await leitura(/^Reunião com a Secretaria do vermelho: a ata de qualquer reunião com o município a conclui\?$/);
     expect(ata).toHaveTextContent(/inclusive a de escuta já marcada/);
     expect(ata).toHaveTextContent(/Uma reunião só pode cumprir as duas tarefas \(escuta e reunião do vermelho\)\?/);
   });
 
-  test('decisão 38: dado registrado com atraso; o vermelho na hora nunca fica antes da decisão em vigor', async () => {
+  test('decisão 38 e d3 p13: o dado registrado com atraso conta do registro (B5); nenhuma tarefa nasce vencida', async () => {
     renderizar();
-    const atraso = await leitura(/^Dado registrado com atraso: as tarefas contam do dia do dado ou do dia do registro\?$/);
-    expect(atraso).toHaveTextContent(/Sobral-CE/);
-    expect(atraso).toHaveTextContent(/27\/11/);
-    expect(atraso).toHaveTextContent(/decisão que estava em vigor/);
-    // Rodada 3: uma queixa leve só deixa amarelo; o exemplo do vermelho é com uma reclamação.
-    expect(atraso).toHaveTextContent(/na Tela 9, o momento reservado da reunião de 27\/11 com uma reclamação deixa o município vermelho desde 27\/11/);
+    const atraso = await respondido(/^Dado registrado com atraso: as tarefas contam do dia do dado ou do dia do registro\?$/, 'Segue o documento (d3 p13 e p14, regra 2)');
+    expect(atraso).toHaveTextContent(/contam do dia em que o dado é registrado/);
+    expect(atraso).toHaveTextContent(/DecididoAs tarefas contam do registro/);
+    expect(atraso).not.toHaveTextContent(/já nascem vencidos/);
   });
 
   test('decisões 48 e 50 (rodada 3): a queixa do momento reservado conta o tempo de resposta do registro da ata; fica como leitura', async () => {
     renderizar();
-    const queixa = await leitura(/^Queixa feita na reunião e registrada com a ata: de onde conta o tempo de resposta\?$/);
+    const queixa = await respondido(/^Queixa feita na reunião e registrada com a ata: de onde conta o tempo de resposta\?$/, 'Segue o documento (d3 p8)');
     expect(queixa).toHaveTextContent(/momento reservado/);
     expect(queixa).toHaveTextContent(/conta do dia e da hora em que a ata \(ou o momento reservado\) é registrada na Tela 9/);
     expect(queixa).not.toHaveTextContent(/a tela da ata pede essa hora/);
@@ -806,23 +923,25 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(confirmar).toHaveTextContent(/a decisão 42 .* e a 43 .* caíram em 02\/12/);
   });
 
-  test('decisão 49 (rodada 3): a convergência diz que as ocorrências contam o ano e a pesquisa, só o ciclo', async () => {
+  test('decisão 49 e M17: a convergência cruza a cor da pesquisa com a do I4, das ocorrências dos 3 meses até o fim do ciclo', async () => {
     renderizar();
-    const conv = await leitura(/^Convergência: quem entra na conta e o que é "concordar"$/);
-    expect(conv).toHaveTextContent(/ocorrências do ano até o fim do ciclo \(decisão 32\)/);
-    expect(conv).toHaveTextContent(/a pesquisa é só a do ciclo/);
+    const conv = await respondido(/^Convergência: quem entra na conta e o que é "concordar"$/, 'Segue o documento (d3 p10, p11 e p19)');
+    expect(conv).toHaveTextContent(/3 meses até o fim do ciclo/);
+    expect(conv).toHaveTextContent(/A matriz 3 × 3 cruza essa cor com a da pesquisa \(d3 p19\)/);
+    expect(conv).not.toHaveTextContent(/ocorrências do ano/);
   });
 
-  test('decisões 33 e 35 (rodada 3): o prazo em meses que cai no fim de semana passa para a segunda-feira; fica como leitura', async () => {
+  test('Q17: o prazo em dias corridos ou "no semestre" que cai no fim de semana passa para a segunda-feira; fica como leitura', async () => {
     renderizar();
-    const fim = await leitura(/^Prazo em meses que cai no sábado ou no domingo$/);
+    const fim = await leitura(/^Prazo em dias corridos ou "no semestre" que cai no fim de semana ou feriado: vence no dia ou no dia útil seguinte\?$/);
     expect(fim).toHaveTextContent(/31\/05\/2027/);
     expect(fim).toHaveTextContent(/segunda-feira/);
   });
 
   test('decisão 35 (rodada 4): o exemplo do prazo em meses bate com a conta (31/08/2026 + 6 meses dá domingo, vence na segunda 01/03/2027)', async () => {
     renderizar();
-    const bimestre = await item(/^"No bimestre" e "no semestre": a partir de quando\?$/);
+    // R13: a observação vale no ciclo; fica a pergunta da visita técnica (d3 p14 × p15).
+    const bimestre = await leitura(/^Visita técnica no vermelho: 6 meses depois da publicação ou até o fim do semestre do calendário \(d3 p14 × p15\)\?$/);
     expect(bimestre).toHaveTextContent(/28\/02\/2027, um domingo.*01\/03\/2027/);
     expect(bimestre).not.toHaveTextContent(/31\/12 mais 2 meses dá 28\/02\)/);
   });
@@ -834,28 +953,40 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(fora).toHaveTextContent(/Petrolina-PE e Santana do Ipanema-AL/);
   });
 
-  test('decisões 73 e 76: o dia em que a gestora manda o link é leitura do protótipo, fora do cartão decidido', async () => {
+  test('decisão 73 e d3 p14 a p16: o link sai na abertura do ciclo, com o envio registrado por município (B1b)', async () => {
     renderizar();
-    const envio = await leitura(/^Quando a gestora manda o link da pesquisa\?$/);
-    // motor1: o protótipo manda no dia 43; o desenho (p. 15 e 16), na abertura do ciclo. A pergunta vai ao dono.
-    expect(envio).toHaveTextContent(/no dia 43 do ciclo/);
+    const envio = await respondido(/^Quando a gestora manda o link da pesquisa\?$/, 'Segue o documento (d3 p14, p15 e p16)');
+    // B1b: o dia 43 saiu; a gestora de referência registra o envio de cada município.
+    expect(envio).not.toHaveTextContent(/dia 43/);
     expect(envio).toHaveTextContent(/na abertura do ciclo/);
-    expect(envio).toHaveTextContent(/01\/12\/2026/);
+    expect(envio).toHaveTextContent(/registra o envio de cada município/);
     expect(await item(/^Pesquisa respondida em até 10 dias após o envio$/)).not.toHaveTextContent(/1º dia útil/);
   });
 
   test('decisões 81 e 82, revistas pela D22: as fichas vêm pré-preenchidas e o coordenador só escreve o não realizado', async () => {
     renderizar();
-    const relatorio = await leitura(/^Relatório do ciclo: o que vem pronto do sistema e o que o coordenador escreve\?$/);
+    const relatorio = await respondido(/^Relatório do ciclo: o que vem pronto do sistema e o que o coordenador escreve\?$/, 'Segue o documento (d3 p8 e p19) e D22 (03/12)');
     expect(relatorio).toHaveTextContent(/a ficha A \(formação\) vem pré-preenchida com o evento do sistema/);
     expect(relatorio).toHaveTextContent(/a ficha C \(visita\), com o pedido de viagem/);
     expect(relatorio).toHaveTextContent(/só escreve uma frase por atividade não realizada \(Tela 7\.3\)/);
   });
 
-  test('decisões 61 e 62: o que a gestora compartilhada faz fica como leitura; só o momento reservado foi decidido', async () => {
+  test('decisões 61 e 62, revistas em 04/12: 1 gestora de referência por município; as outras acompanham', async () => {
     renderizar();
-    const compartilhada = await leitura(/^Gestora compartilhada: o que ela faz no município\?$/);
-    expect(compartilhada).toHaveTextContent(/decisão 62/);
+    const compartilhada = await respondido(/^Gestora compartilhada: o que ela faz no município\?$/, 'Decidido pelo dono (04/12)');
+    expect(compartilhada).toHaveTextContent(/substitui a decisão 62/);
+    expect(compartilhada).toHaveTextContent(/propor ajuda fica fora do sistema/);
+    // P13: a resposta da 61 traz a regra de 04/12, sem a gestora compartilhada.
+    const referencia = await respondido(/^Quem é a gestora de referência de cada município/, 'Decidido (decisão 61)');
+    expect(referencia).toHaveTextContent(/Cada município tem 1 gestora de referência \(d3 p5; dono 04\/12\)/);
+    expect(referencia).toHaveTextContent(/As outras gestoras veem os dados de todos os municípios/);
+    expect(referencia).not.toHaveTextContent(/compartilhada/);
+    // P5 (D1): quem lê o momento reservado.
+    const reservado = await respondido(/^Quem vê o registro do momento reservado/, 'Segue o documento (d3 p4 e p5) e decisão de 04/12');
+    expect(reservado).toHaveTextContent(
+      /Leem a gestora de referência do município, a SPE e a Gerente Operacional \(coluna única "SPE \/ Oper\.", d3 p5\), a Líder do NFP e a Diretoria \(04\/12\)\. Nunca o coordenador\. As outras gestoras não leem\./,
+    );
+    expect(reservado).not.toHaveTextContent(/principal/);
   });
 
   test('decisões 20 e 58: quem grava na carteira o remanejamento aplicado fica como leitura', async () => {
@@ -870,15 +1001,16 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     renderizar();
     const secao = (await screen.findByRole('heading', { name: 'Já decidido' })).closest('section') as HTMLElement;
     expect(secao).not.toHaveTextContent(/decisões 30 a 94\), que também aparecem nos cartões/);
-    expect(secao).toHaveTextContent(/as que respondem a um ponto da primeira parte também aparecem no cartão dele/);
+    expect(secao).toHaveTextContent(/as que respondem a um ponto da pauta também aparecem no cartão dele, em “Já respondido \(documento ou dono\)”/);
     // A decisão 94 caiu no plano de 02/12: não aparece com o selo verde de decidida.
     expect(within(secao).queryByText('Decidido (decisão 94)')).toBeNull();
   });
 
-  test('decisões 33 e 34 (rodada 4): o alerta "um dia antes" conta o dia útil; fica como leitura', async () => {
+  test('M23: o alerta "um dia antes" conta o dia corrido (d3 p14, regra 1, e p20; B8)', async () => {
     renderizar();
-    const antes = await leitura(/^Alerta de prazo "um dia antes": dia corrido ou dia útil\?$/);
-    expect(antes).toHaveTextContent(/na sexta-feira, avisa a tarefa que vence na segunda/);
+    const antes = await respondido(/^Alerta de prazo "um dia antes": dia corrido ou dia útil\?$/, 'Segue o documento (d3 p14, regra 1, e p20)');
+    expect(antes).toHaveTextContent(/o aviso da tarefa que vence na segunda sai no domingo/);
+    expect(antes).not.toHaveTextContent(/na sexta-feira, avisa a tarefa que vence na segunda/);
   });
 
   test('rodada 5 (decisão 50): a ocorrência sem resposta passada das 48 h fica fora da conta da meta; fica como leitura', async () => {
@@ -897,31 +1029,28 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(screen.queryByRole('heading', { level: 4, name: /^Relatório do último mês do ciclo/ })).toBeNull();
   });
 
-  test('as linhas novas do Desenho V3 (p. 21) ficam "a validar · Gestão do coordenador"', async () => {
+  test('as propostas do d3 p21 ("a validar · Gestão do coordenador") ficam num cartão só, para validar com a gestão', async () => {
     renderizar();
-    for (const titulo of [
-      /^Telas do coordenador 7\.0 a 7\.3/,
-      /^Visita = acompanhamento de sala\?$/,
-      /^A atividade de estudo \(ação 31\) conta como formação\?$/,
-      /^Prazos das ações 8 e 30/,
-      /^Distribuição das ações nos 4 ciclos$/,
-      /^Peso do Indicador 3 com poucas atividades$/,
-    ]) {
-      expect(await leitura(titulo), String(titulo)).toHaveTextContent(/a validar · Gestão do coordenador/);
+    const propostas = await leitura(/^Gestão do coordenador: as propostas do d3 p21 a validar com a gestão$/);
+    expect(propostas).toHaveTextContent(/a validar · Gestão do coordenador/);
+    expect(propostas).toHaveTextContent(/Sem desenho no PDF/);
+    expect(propostas).toHaveTextContent(/Proposta do documento \(d3 p21\): validar com a gestão/);
+    for (const trecho of [/ações 12 e 19/, /ação 31/, /ações 8 e 30/, /datas-âncora/, /7\.0 a 7\.3/]) expect(propostas, String(trecho)).toHaveTextContent(trecho);
+    for (const antigo of [/^Visita = acompanhamento de sala\?$/, /^A atividade de estudo \(ação 31\) conta como formação\?$/, /^Prazos das ações 8 e 30/, /^Distribuição das ações nos 4 ciclos$/]) {
+      expect(screen.queryByRole('heading', { name: antigo })).toBeNull();
     }
-    expect(await leitura(/^Telas do coordenador 7\.0 a 7\.3/)).toHaveTextContent(/Sem desenho no PDF/);
   });
 
   test('rodada 5: a reunião de escuta marcada na tela é uma por vez, a 30 dias ou mais da outra; fica como leitura', async () => {
     renderizar();
-    const reuniao = await leitura(/^Reunião de escuta: uma por vez, a 30 dias ou mais da outra\?$/);
+    const reuniao = await respondido(/^Reunião de escuta: uma por vez, a 30 dias ou mais da outra\?$/, 'Segue o documento (d3 p14, regras 4 e 5)');
     expect(reuniao).toHaveTextContent(/Jequié-BA/);
     expect(reuniao).toHaveTextContent(/periodicidade sai da cor em vigor/);
   });
 
   test('rodada 5 (decisões 42, 43 e 57): desfazer o vermelho na hora devolve a tarefa que ele tinha substituído; fica como leitura', async () => {
     renderizar();
-    const desfazer = await leitura(/^O Comitê desfaz o vermelho na hora: a tarefa que ele substituiu volta\?$/);
+    const desfazer = await respondido(/^O Comitê desfaz o vermelho na hora: a tarefa que ele substituiu volta\?$/, 'Segue o documento (d3 p14, regras 3 e 5)');
     expect(desfazer).toHaveTextContent(/Sobral-CE/);
     expect(desfazer).toHaveTextContent(/continua aberta, e não nasce outra/);
     expect(desfazer).toHaveTextContent(/série encerrada/);
@@ -937,7 +1066,7 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
   test('revisão do B1: as frases dos itens 1, 4, 5 e 6 da pesquisa foram escritas no protótipo e esperam o dono', async () => {
     renderizar();
     const ponto = await item(/^Texto dos 6 itens da pesquisa$/);
-    expect(ponto).toHaveTextContent('V3 p. 11 dá só os itens 2 e 3; V2 p. 7 dá os assuntos');
+    expect(ponto).toHaveTextContent('V3 p. 11 dá só os itens 2 e 3; d3 p7 dá os assuntos');
     expect(ponto).toHaveTextContent('"A parceria apoia a rede nas avaliações internas."');
     expect(ponto).toHaveTextContent('Aprovar as frases dos itens 1, 4, 5 e 6?');
   });
@@ -945,13 +1074,11 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
   // Especificação de fidelidade de 02/12/2026: o Semáforo segue o desenho V3; as telas sem desenho ficam marcadas.
   test('o Semáforo segue o desenho V3: a moldura, as telas sem desenho no PDF, o sino e o item ativo do menu', async () => {
     renderizar();
-    const h3 = await screen.findByRole('heading', { level: 3, name: 'Semáforo: o desenho V3 (documentos de 02/12)' });
-    const tema = h3.closest('section') as HTMLElement;
-    const moldura = within(tema).getByRole('heading', { level: 4, name: 'O Semáforo segue o desenho V3' }).closest('article')!;
+    const moldura = await cartao('O Semáforo segue o desenho V3');
     expect(moldura).toHaveTextContent(/Mapa da plataforma/);
     expect(moldura).toHaveTextContent(/"Ver como"/);
     expect(moldura).toHaveTextContent(/em que marco/);
-    const semDesenho = within(tema).getByRole('heading', { level: 4, name: 'Telas sem desenho no PDF' }).closest('article')!;
+    const semDesenho = await cartao('Telas sem desenho no PDF');
     for (const tela of ['Tarefas', 'Municípios', 'Minhas ocorrências', 'Relatórios do ciclo', 'Resultados dos meus municípios', 'Plano de ação', 'Ler devolutiva']) {
       expect(semDesenho, tela).toHaveTextContent(tela);
     }
@@ -959,11 +1086,12 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(semDesenho).toHaveTextContent(/Minhas ocorrências já está montada \(PR I\)/);
     expect(semDesenho).toHaveTextContent(/Relatórios do ciclo já chegou/);
     // Tela 6: o que falta (a Tela 7) e onde o protótipo saiu do desenho.
-    const tela6 = within(tema).getByRole('heading', { level: 4, name: 'Tela 6: observações e relatórios do ciclo da gestora pedagógica' }).closest('article')!;
+    const tela6 = await cartao('Tela 6: observações e relatórios do ciclo da gestora pedagógica');
     expect(tela6).toHaveTextContent(/não enviado/);
     // A aba "Observações" da Ficha já lê a Tela 6 (m-pedagogica 0 e 3): o que falta é editar a observação concluída.
-    const aba = within(tema).getByRole('heading', { level: 4, name: 'Tela 6: editar uma observação já concluída' }).closest('article')!;
-    expect(aba).toHaveTextContent(/Ainda falta editar uma observação já concluída \(V2 p4/);
+    const aba = await cartao('Tela 6: editar uma observação já concluída');
+    expect(aba).toHaveTextContent(/Ainda falta editar uma observação já concluída \(d3 p5/);
+    expect(within(aba).getByText('Segue o documento (d3 p5)')).toBeInTheDocument();
     expect(aba).toHaveTextContent(/também as da amostra/);
     expect(aba).toHaveTextContent(/Registrada pela gestora pedagógica \(Tela 6\)/);
     expect(tela6).not.toHaveTextContent(/aba "Observações" da Ficha/);
@@ -974,21 +1102,23 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(tela6).toHaveTextContent(/E-7/);
     // O reenvio do relatório reaberto é da Tela 7.3 (frente L).
     expect(tela6).toHaveTextContent(/Tela 7\.3/);
-    // V2 p14: no alerta, a observação é por município; fica como pergunta para o dia 7.
-    expect(tela6).toHaveTextContent(/por município/);
-    expect(tela6).toHaveTextContent(/V2 p14/);
+    // d3 p7 e p14: a amostra é 1 por coordenador por semestre, e a tarefa do amarelo é do município (já respondido).
+    expect(tela6).toHaveTextContent(/a tarefa do amarelo é do município \(d3 p14\)/);
+    expect(tela6).not.toHaveTextContent(/\bV2\b/);
     // A observação por município, vista na prática: concluir a do coordenador fecha só a tarefa do município observado.
     expect(tela6).toHaveTextContent(
       /Concluir a observação do coordenador fecha só a tarefa do município observado; em Sobral a tarefa do amarelo segue aberta na Tela 3 até alguém observar ali\./,
     );
     // i4 p07 e motor1: "enviado" quando o coordenador enviou o relatório do ciclo de todos os municípios dele.
     expect(tela6).toHaveTextContent(/"enviado" quando o coordenador enviou o de todos os municípios dele/);
-    // Releitura de 04/12 (item 5): a tarefa vale "no ciclo (75 dias)" desde a publicação (d3 p14); o prazo não é mais pergunta.
-    expect(tela6).not.toHaveTextContent(/ou 2 meses depois da publicação\?/);
+    // D4 (Q11 e a amostra): só o roteiro e a observação feita fora da Tela 6 ficam como pergunta.
+    expect(tela6).toHaveTextContent(/Para decidirQuais são os itens do roteiro da observação\?/);
+    expect(tela6).toHaveTextContent(/conta como a da amostra do semestre/);
+    expect(tela6).not.toHaveTextContent(/2 meses depois da publicação\?/);
     // Concluir a observação conclui a tarefa do amarelo; a visita técnica de Sobral (fora do vermelho) fica na Z5.
     expect(tela6).not.toHaveTextContent(/ainda não conclui essa tarefa/);
     expect(tela6).not.toHaveTextContent(/fica em Tarefas/);
-    const foraDoDesenho = within(tema).getByRole('heading', { level: 4, name: 'Tela 6: onde o protótipo saiu do desenho' }).closest('article')!;
+    const foraDoDesenho = await cartao('Tela 6: onde o protótipo saiu do desenho');
     expect(foraDoDesenho).toHaveTextContent(/Abaixo de 1200 px/);
     expect(foraDoDesenho).toHaveTextContent(/A6/);
     // Só de 1280 a 1314 px, com o menu lateral, o nome do coordenador ainda quebra na Z2.
@@ -1003,59 +1133,70 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(foraDoDesenho).toHaveTextContent(/o protótipo ficou com o nome em duas linhas, e o dono escolhe/);
     // WCAG 1.4.4: com a fonte do navegador maior, a Z2 vira cartões.
     expect(foraDoDesenho).toHaveTextContent(/Com a fonte do navegador maior que a padrão .* a Z2 vira cartões/);
-    expect(within(tema).getByRole('heading', { level: 4, name: 'Sino de alertas na barra' }).closest('article')).toHaveTextContent(
-      /link direto para o município ou a tarefa/,
-    );
-    expect(within(tema).getByRole('heading', { level: 4, name: 'Item ativo do menu' }).closest('article')).toHaveTextContent(/4,74:1/);
-    // O desenho contra as decisões que a página mostra: a 22 caiu com o plano de 02/12 (pergunta 3); a 21 fica para decidir.
-    const comLogin = within(tema).getByRole('heading', { level: 4, name: 'Coordenador e Relacionamento com login no desenho' }).closest('article')!;
-    expect(comLogin).toHaveTextContent(/sem o link para a Ficha e sem a cor do município \(matriz do V2, p\. 4\)/);
+    const sino = await cartao('Sino de alertas na barra');
+    expect(sino).toHaveTextContent(/link direto para o município ou a tarefa/);
+    // B8 (d3 p14, regra 1): os avisos contam em dia corrido; o lembrete das 48 h fica como pendência.
+    expect(sino).toHaveTextContent(/os avisos contam em dia corrido/);
+    expect(sino).toHaveTextContent(/Pendência: o lembrete da ocorrência "não tratada em 48 h"/);
+    expect(sino).not.toHaveTextContent(/Leituras a validar/);
+    expect(await cartao('Item ativo do menu')).toHaveTextContent(/4,74:1/);
+    // O desenho contra as decisões que a página mostra: a 22 caiu com o plano de 02/12 (pergunta 3); a 21 foi revista no
+    // Semáforo (d3 p4 e p17, D2 P32).
+    const comLogin = await cartao('Coordenador e Relacionamento com login no desenho');
+    expect(within(comLogin).getByText('Segue o documento (d3 p4, p17) e D19 (03/12)')).toBeInTheDocument();
+    expect(comLogin).toHaveTextContent(/sem o link para a Ficha e sem a cor do município \(matriz do d3, p5\)/);
     expect(comLogin).toHaveTextContent(/A decisão 22 caiu com o plano de 02\/12 \(pergunta 3\): o Relacionamento registra a ocorrência com login/);
-    expect(comLogin).toHaveTextContent(/A decisão 21 continua valendo/);
-    expect(within(comLogin).getByText(/^As telas 7\.0 a 7\.3 substituem a decisão 21\?/)).toBeInTheDocument();
+    expect(comLogin).toHaveTextContent(/A decisão 21 foi revista no Semáforo \(d3 p4 e p17\)/);
+    expect(comLogin).toHaveTextContent(/DecididoNo Semáforo, o coordenador e o formador entram com login; no ICA, a decisão 21 continua\./);
     expect(comLogin).toHaveTextContent(/O formador virou o 8º perfil \(D19\)/);
     // Decisão do dono de 03/12, por cima do PDF: os idealizadores vão comparar as setas com o desenho.
-    const setas = within(tema).getByRole('heading', { level: 4, name: 'Setas de tendência: ▲ melhorou e ▼ piorou' }).closest('article')!;
-    expect(setas).toHaveTextContent(/O PDF \(V3 p\. 1 e p\. 2\) desenha ▲ piorou e ▼ melhorou/);
+    const setas = await cartao('Setas de tendência: ▲ melhorou e ▼ piorou');
+    // D3 (P18): a origem cita o d3 p17 (10.1).
+    expect(setas).toHaveTextContent(/O d3 \(p17, 10\.1, padrão visual\) e o PDF de telas \(p\. 1 e p\. 2\) desenham ▲ piorou e ▼ melhorou/);
     expect(setas).toHaveTextContent(/▲ melhorou em verde e ▼ piorou em vermelho, em todas as telas do Semáforo/);
-    expect(setas).toHaveTextContent(/Decidido pelo dono em 03\/12, por cima do PDF\./);
-    const lider = within(tema).getByRole('heading', { level: 4, name: 'A Líder do NFP no Comitê' }).closest('article')!;
+    expect(within(setas).getByText('Decidido pelo dono (03/12)')).toBeInTheDocument();
+    const lider = await cartao('A Líder do NFP no Comitê');
     expect(lider).toHaveTextContent(/D4/);
     expect(lider).toHaveTextContent(/só para ler/);
-    expect(lider).toHaveTextContent(/Nada a decidir/);
-    // Revisão do PR E (03/12): a Tela 1 com o ciclo aberto mostra uma 6ª regra, e a data do ordinário ficou sem lugar.
-    const cicloAberto = within(tema).getByRole('heading', { level: 4, name: 'A Tela 1 com o ciclo ainda aberto' }).closest('article')!;
+    // D3 (P34): a Diretoria segue a Líder também no Comitê.
+    expect(lider).toHaveTextContent(/a Diretoria \(que segue a Líder, 04\/12\)/);
+    // D3 (P35, M15 e B6): a demonstração abre em consolidação; a trava da 6ª regra vale só na prévia (S3).
+    const cicloAberto = await cartao('A Tela 1 com o ciclo ainda aberto');
+    expect(cicloAberto).toHaveTextContent(/Fase: em consolidação; a trava vale só na prévia \(S3\)/);
     expect(cicloAberto).toHaveTextContent(/cor publicada mantida até o ciclo fechar/);
     expect(cicloAberto).toHaveTextContent(/Ciclo 3: sem resposta em 2 ciclos · cor mantida até o ciclo fechar/);
-    expect(cicloAberto).toHaveTextContent(/sem nenhum alerta no ciclo/);
-    expect(cicloAberto).toHaveTextContent(/a zona 2 só mostra ▲ quando o Comitê confirma uma cor melhor/);
+    expect(cicloAberto).toHaveTextContent(/Fora da fase aberta, a cor sugerida segue as 5 regras do desenho/);
     expect(cicloAberto).toHaveTextContent(/todos verdes com dado \(N sem dado\)/);
-    expect(cicloAberto).toHaveTextContent(/PR D/);
-    expect(cicloAberto).toHaveTextContent(/B2/);
+    expect(cicloAberto).not.toHaveTextContent(/mas a tela já mostra "Fase: em Comitê"/);
+    expect(within(cicloAberto).getByText('Segue o documento (d3 p12, p15 e p16)')).toBeInTheDocument();
     // Revisão de acessibilidade do PR E (03/12): duas saídas do desenho para o dono confirmar.
-    const nomeDaCor = within(tema).getByRole('heading', { level: 4, name: 'O nome da cor na pílula da decisão' }).closest('article')!;
+    const nomeDaCor = await cartao('O nome da cor na pílula da decisão');
     expect(nomeDaCor).toHaveTextContent(/WCAG 1\.4\.1/);
     expect(nomeDaCor).toHaveTextContent(/"1 reclamação · vermelho"/);
     expect(nomeDaCor).toHaveTextContent(/A1/);
-    const tablet = within(tema).getByRole('heading', { level: 4, name: 'A decisão embaixo das colunas no tablet' }).closest('article')!;
+    const tablet = await cartao('A decisão embaixo das colunas no tablet');
     expect(tablet).toHaveTextContent(/865 px/);
     expect(tablet).toHaveTextContent(/"Confirmar cor" devolve o foco ao cartão/);
-    const data = within(tema).getByRole('heading', { level: 4, name: 'Onde a SPE marca a data do Comitê ordinário' }).closest('article')!;
+    const data = await cartao('Onde a SPE marca a data do Comitê ordinário');
     expect(data).toHaveTextContent(/decisão 40/);
     expect(data).toHaveTextContent(/"Comitê ordinário", sem a data/);
-    const pelaMetade = within(tema).getByRole('heading', { level: 4, name: 'O Comitê da demonstração começa pela metade' }).closest('article')!;
+    const pelaMetade = await cartao('O Comitê da demonstração começa pela metade');
     expect(pelaMetade).toHaveTextContent(/"42 de 60 cores confirmadas"/);
     expect(pelaMetade).toHaveTextContent(/80 de 88/);
     expect(pelaMetade).toHaveTextContent(/os 3 primeiros de cada cor, sem o selo "confirmada"/);
     expect(moldura).toHaveTextContent(/cabeçalho da página do PDF/);
     // Tela 4 refeita no desenho (PR O): D9 e D10 decididos; o que o desenho não diz fica para conferir.
-    const tela4 = within(tema).getByRole('heading', { level: 4, name: 'Tela 4 · Indicadores para a SPE' }).closest('article')!;
+    const tela4 = await cartao('Tela 4 · Indicadores para a SPE');
     expect(tela4).toHaveTextContent(/Média \| NPS/);
     expect(tela4).toHaveTextContent(/zonas 4 e 5/);
     expect(tela4).toHaveTextContent(/ver os N/);
     expect(tela4).toHaveTextContent(/duas casas/);
-    // Quem vê a Tela 4 não muda sem o OK do dono: fica a pergunta, com os dois trechos do V2.
-    expect(tela4).toHaveTextContent(/veem a Tela 4 \(P12\)\? O V2 10\.5 diz só a SPE; o V2 p\. 4 diz que a Líder consulta os painéis/);
+    // Quem vê a Tela 4 já tem resposta no d3 (p17 e p18, "Público: SPE"): a pergunta saiu (D2, S12); fica só o ciclo de
+    // abertura (D5).
+    expect(tela4).not.toHaveTextContent(/P12/);
+    expect(tela4).toHaveTextContent(/Só a SPE e a Gerente Operacional abrem a tela \(d3 p17 e p18/);
+    expect(tela4).toHaveTextContent(/Para decidirA tela abre no último ciclo fechado \(Ciclo 3 · 2026, 3 barras na zona 3\) ou no ciclo aberto/);
+    expect(tela4).not.toHaveTextContent(/A média com duas casas \(3,24 e 3,25 não se confundem\) ou com uma/);
     expect(tela4).toHaveTextContent(/abre no último ciclo fechado \(na demonstração, o já publicado\)/);
     expect(tela4).toHaveTextContent(/a pesquisa é do município \(S10\)/);
     expect(tela4).not.toHaveTextContent(/a pesquisa é por projeto/);
@@ -1071,7 +1212,7 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(tela4).toHaveTextContent(/A escala é a de 1 a 4 do B1 \(verde ≥ 3,25 · amarelo ≥ 2,5\)/);
     expect(tela4).not.toHaveTextContent(/1 a 5/);
     // PR I: a Tela 8 e o que o desenho não define (os canais, a hora, o rascunho e o resumo da D22).
-    const tela8 = within(tema).getByRole('heading', { level: 4, name: 'Tela 8: registro de ocorrência' }).closest('article')!;
+    const tela8 = await cartao('Tela 8: registro de ocorrência');
     expect(tela8).toHaveTextContent(/Telefone, WhatsApp, E-mail e Presencial/);
     expect(tela8).toHaveTextContent(/não tira o vermelho/);
     expect(tela8).toHaveTextContent(/rascunho automático e resumo antes de enviar/);
@@ -1081,14 +1222,13 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(tela8).toHaveTextContent(/Quando a gestora registra pela Tela 8, qual é a origem\?/);
     expect(tela8).toHaveTextContent(/encaminhada/);
     // Tela 9: a soma do município foi decidida no plano de 02/12 (pergunta 3); a decisão 46 caiu e não volta como pergunta.
-    const tela9 = within(tema).getByRole('heading', { level: 4, name: 'Tela 9: registro da reunião de escuta' }).closest('article')!;
+    const tela9 = await cartao('Tela 9: registro da reunião de escuta');
     expect(tela9).not.toHaveTextContent(/pior projeto|decisão 46/);
     expect(tela9).toHaveTextContent(/só com a carteira da gestora/);
     expect(tela9).toHaveTextContent(/os que chegam depois da ata somam/);
-    // O corte de uma função do V2 (editar, "E") só com o OK do dono.
-    expect(tela9).toHaveTextContent(/Editar a ata e o momento reservado \(V2 p\. 4, "E"\) fica para depois/);
-    // D22: o resumo antes de enviar (V2 10.7) não entrou; o corte vai ao dono.
-    expect(tela9).toHaveTextContent(/resumo antes de enviar .*a Tela 9 registra direto \(D22\): fica assim\?/);
+    // D5 (R10): editar (d3 p5, "C, E, V") e o resumo antes de enviar (d3 p19, 10.7) viram pendência; fica só o seletor.
+    expect(tela9).toHaveTextContent(/Pendência: editar a ata e o momento reservado \(d3 p5, "C, E, V"\) e o resumo antes de enviar \(d3 p19, 10\.7\) entram na versão real/);
+    expect(tela9).toHaveTextContent(/Para decidirO seletor de município fica \(só com a carteira da gestora\) ou sai\?$/);
     // A reunião é uma por vez, também na Tela 9.
     expect(tela9).toHaveTextContent(/a reunião é uma por vez/);
     expect(tela9).toHaveTextContent(/abre essa reunião, só para leitura, com a data a partir da qual a próxima entra/);
@@ -1096,7 +1236,18 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     // atraso vai ao dono.
     expect(tela9).toHaveTextContent(/\(N20\) leva a carteira dela no endereço/);
     expect(tela9).toHaveTextContent(/chegam pelas abas "Escutas" e "Momento reservado" da Ficha do município/);
-    expect(tela9).toHaveTextContent(/aceitar com atraso \(como agora\) ou recusar\?/);
+    // S9: o d3 (p7) pede o registro no mesmo dia; aceitar com atraso fica como pendência.
+    expect(tela9).toHaveTextContent(/Pendência: o d3 \(p7\) pede o registro do momento reservado no mesmo dia da reunião/);
+    expect(tela9).not.toHaveTextContent(/aceitar com atraso \(como agora\) ou recusar\?/);
+    // C2 (04/12): a gestora que não é a de referência lê sem registrar.
+    expect(tela9).toHaveTextContent(/lê a tela sem registrar e sem a aba do momento reservado/);
+    // D5: os pontos de desenho e de demonstração ficam no tema próprio, longe das regras.
+    const demonstracao = (await screen.findByRole('heading', { level: 3, name: 'Desenho e demonstração' })).closest('section') as HTMLElement;
+    for (const c of [tela4, tela9, tablet, data, pelaMetade, semDesenho, foraDoDesenho]) expect(demonstracao.contains(c)).toBe(true);
+    // D2 (P30): só a Q13 fica como pergunta na Tela 8; o resto vira pendência ou resposta do d3.
+    expect(tela8).toHaveTextContent(/Para decidirQual é a lista de canais \(o d3 p6 só tem o campo "canal"\)\?/);
+    expect(tela8).toHaveTextContent(/Pendência: o d3 \(p8\) conta as 48 h do registro/);
+    expect(tela8).not.toHaveTextContent(/A gestora pode rever o tipo de uma ocorrência de um ciclo já publicado\?/);
   });
 
   test('Tela 5 (PR N): Municípios já chegou, os desvios do desenho e o escopo da gestora de referência', async () => {
@@ -1116,21 +1267,22 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(desvios).toHaveTextContent(/os filtros ficam numa linha só a 1920 px, com o Como ler ao lado, e em 2 linhas de 1024 a ~1900 px/);
     expect(desvios).toHaveTextContent(/No modo Lista, a tabela mostra 24 linhas e "ver todos", como o mosaico/);
     expect(desvios).toHaveTextContent(/o link "ver os N que faltam", que o desenho não tem \(ele mostra 2 e nenhum link\)/);
-    const escopo = await item(/^Escopo da gestora de referência na Tela 5 e em Municípios$/);
+    // Decisão do dono de 04/12 (D2, P27): a gestora de referência consulta a rede inteira (C3); age só na carteira dela.
+    const escopo = await respondido(/^Escopo da gestora de referência na Tela 5 e em Municípios$/, 'Decidido pelo dono (04/12)');
     expect(escopo).toHaveTextContent(/"Sua carteira \(cerca de 15 municípios\)"/);
-    expect(escopo).toHaveTextContent(/só a carteira dela/);
-    expect(escopo).toHaveTextContent(/sem a coluna "Gestora"/);
-    expect(escopo).toHaveTextContent(/o selo "carteira de" e o nome dela/);
-    const balanco = await item(/^Encontro de balanço anual: quem registra e onde$/);
-    expect(balanco).toHaveTextContent(/V2 \(p\. 4\) e V3 \(p\. 6\)/);
+    expect(escopo).toHaveTextContent(/vê a rede inteira, com o filtro "Gestora de referência" e a coluna "Gestora"/);
+    expect(escopo).toHaveTextContent(/DecididoA gestora de referência consulta a rede inteira; ações, tarefas e alertas só na carteira dela\./);
+    expect(escopo).not.toHaveTextContent(/o selo "carteira de"/);
+    // D4 (Q15): a origem cita o d3 (p4 e p16) e o Interfaces v4 (p. 6).
+    const balanco = await leitura(/^Encontro de balanço anual: quem registra e onde$/);
+    expect(balanco).toHaveTextContent(/Desenho V3 p\.4 e p\.16 \(d3\); Interfaces v4 p\.6/);
     expect(balanco).toHaveTextContent(/só leitura/);
     expect(balanco).toHaveTextContent(/quem registra \(a gestora de referência ou a Líder do NFP\) e em que tela/);
   });
 
-  test('as leituras das regras do Semáforo que ficaram para validar no dia 7', async () => {
+  test('as leituras das regras do Semáforo, já respondidas ou para validar no dia 21', async () => {
     renderizar();
-    const h3 = await screen.findByRole('heading', { level: 3, name: 'Semáforo: como o protótipo leu o PDF' });
-    const tema = h3.closest('section') as HTMLElement;
+    await screen.findByRole('heading', { level: 3, name: 'Semáforo: como o protótipo leu o PDF' });
     const esperados: [RegExp, RegExp][] = [
       // Decisão 30: o número exato, com 2 casas na tela.
       [/número exato/i, /3,24 é amarelo e 3,25 é verde/],
@@ -1146,7 +1298,7 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
       // Decisões 33 e 34: dias úteis; publicada na sexta 04/12, o contato vence na terça 08/12.
       [/prazos das tarefas/i, /dias úteis/],
       [/prazos das tarefas/i, /30\/11\/2026.*02\/12 às 9h.*05\/12, um sábado: vence na segunda, 07\/12/],
-      [/no bimestre.*no semestre/i, /no ciclo \(75 dias.*6 meses depois da publicação/],
+      [/^Visita técnica no vermelho/i, /no ciclo \(75 dias.*6 meses depois da publicação/],
       [/três amarelos/i, /vermelho na hora/],
       [/três amarelos/i, /extraordinário/],
       [/volta ao verde/i, /2 ciclos seguidos sem alerta/],
@@ -1155,23 +1307,24 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
       [/volta ao verde/i, /só muda na hora para piorar.*Sair do vermelho espera o ciclo fechar/],
       // Decisão 36: as duas gestoras juntas; desde 02/12, o contato é com a Secretaria, em 48 h (d3 p14).
       [/quem faz cada tarefa/i, /contato com a Secretaria \(48 h\)/],
-      // Escolhas que os relatórios de implementação mandaram confirmar no dia 7.
+      // Escolhas que os relatórios de implementação mandaram confirmar na validação.
       [/quando o Comitê publica/i, /sexta-feira.*02\/12\/2026/],
       // Decisão 43: a mesma cor publicada de novo reabre as tarefas; as abertas de antes ficam substituídas.
       // Revista em 02/12: sem tarefa repetida aberta (d3 p14, regra 5).
       [/mesma cor confirmada de novo/i, /sem tarefa repetida/],
       [/em recuperação. recebe as tarefas do amarelo/i, /10 dias úteis/],
       // Decisão 46, revista em 02/12: o relatório é do coordenador no município, e o cronograma soma todos.
-      [/um relatório mensal por município ou por coordenador/i, /soma os relatórios de todos os coordenadores/],
+      // D3 (P81): "mensal" saiu do título.
+      [/^um relatório por município ou por coordenador/i, /soma os relatórios de todos os coordenadores/],
       // O total do município está no indicador Cronograma da Ficha; o do coordenador, na Tela 7.3.
-      [/um relatório mensal por município ou por coordenador/i, /O total do município aparece no indicador Cronograma da Ficha/],
+      [/^um relatório por município ou por coordenador/i, /O total do município aparece no indicador Cronograma da Ficha/],
       [/cronograma confirmado.*reunião de escuta/i, /coleta 4/],
       // Decisão 47: a formação adiada de comum acordo é só observação.
       [/cronograma confirmado.*reunião de escuta/i, /só observação/],
     ];
+    expect(screen.queryByRole('heading', { name: /um relatório mensal por município/i })).toBeNull();
     for (const [titulo, texto] of esperados) {
-      const h = within(tema).getByRole('heading', { level: 4, name: titulo });
-      const artigo = h.closest('article') as HTMLElement;
+      const artigo = await item(titulo);
       expect(artigo).toHaveTextContent(texto);
       expect(within(artigo).getByText(/Como o protótipo resolveu/)).toBeInTheDocument();
     }

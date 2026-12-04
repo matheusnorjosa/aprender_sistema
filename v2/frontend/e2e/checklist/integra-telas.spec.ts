@@ -337,7 +337,7 @@ const TELAS: readonly TelaIntegra[] = [
   { path: '/integra/ica/comparativo', marco: 'Comparativo de pesos' },
   { path: '/integra/ica/historico', marco: 'Histórico semestral' },
   { path: '/integra/ica/alertas', marco: 'Alertas' },
-  { path: '/integra/para-validar', marco: 'Para validar no dia 7' },
+  { path: '/integra/para-validar', marco: 'Para validar no dia 21' },
   // Semáforo: todas as rotas da seção 2.1 da especificação de fidelidade (02/12/2026), com a moldura do desenho V3.
   { path: '/integra/semaforo', marco: 'Mapa da plataforma: quem entra, por qual porta e para quê' },
   { path: '/integra/semaforo/comite', marco: 'Painel do Comitê de Satisfação', estado: 'em consolidação, com o "Conferi"' },
@@ -1854,7 +1854,7 @@ test.describe('Integra: a faixa presa no topo não cobre o destino de um link "#
       const rede = vigiarRede(page, baseURL);
       await entrar(page, 'superusuario', largura);
       await page.goto('/integra/para-validar');
-      expect(await verificarTela(page, { marco: 'Para validar no dia 7' }, rede)).toEqual([]);
+      expect(await verificarTela(page, { marco: 'Para validar no dia 21' }, rede)).toEqual([]);
       const main = page.locator('main#main');
       await main.getByRole('navigation', { name: 'Nesta página' }).getByRole('link', { name: 'De onde virá cada dado' }).click();
       const titulo = main.getByRole('heading', { level: 2, name: 'De onde virá cada dado' });

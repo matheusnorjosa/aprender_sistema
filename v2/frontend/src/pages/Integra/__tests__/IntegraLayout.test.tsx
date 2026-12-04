@@ -306,10 +306,10 @@ describe('Integra — troca de tela', { timeout: 20000 }, () => {
   });
 });
 
-describe('Integra — Para validar no dia 7', { timeout: 20000 }, () => {
+describe('Integra — Para validar no dia 21', { timeout: 20000 }, () => {
   test('a tela abre com o título', async () => {
     renderIntegra('/integra/para-validar');
-    expect(await screen.findByRole('heading', { level: 1, name: /Para validar no dia 7/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: /Para validar no dia 21/i })).toBeInTheDocument();
   });
 });
 

@@ -4,9 +4,9 @@
  *
  * O articulador abre o link que a gestora de referência mandou (um por articulador do município no ciclo; decisões 73 e
  * S10) e responde sem conta, em 4 passos, com 1 ou 2 perguntas por tela, como no V3: identificação, os 6 itens de 1 a 4
- * (3 telas de 2), a nota de recomendação e o campo aberto. A barra de progresso avança a cada uma das 6 telas (crítica
- * T10-01). Depois do envio, o agradecimento; o mesmo link abre "já respondido", e o link de outro ciclo ou depois do
- * prazo, "link expirado" (V2 p. 7: uma resposta por token; o link expira no fim do prazo). A cor do município é
+ * (1 + 2 + 2 + 1, como no 2º celular do V3, que junta a 2 e a 3), a nota de recomendação e o campo aberto. A barra de
+ * progresso avança a cada uma das 7 telas (crítica T10-01). Depois do envio, o agradecimento; o mesmo link abre "já
+ * respondido", e o link de outro ciclo ou depois do prazo, "link expirado" (V2 p. 7: uma resposta por token; o link expira no fim do prazo). A cor do município é
  * recalculada na hora (`useSemaforoDemo`), mas quem responde não a vê.
  *
  * Na demonstração, o link vem no endereço (`?link=`, `linkDaPesquisa.ts`; sem ele, abre o primeiro link aberto) e é
@@ -15,12 +15,13 @@
  * (4.2).
  */
 import { useEffect, useId, useRef, useState, type FormEvent, type JSX, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
 
 import { CLASSE_CAMPO, CLASSE_ROTULO, formatarDia } from '../ica/componentes/estilos';
 import { VISUAL_SEMAFORO } from '../visual';
 import { nomeDoMunicipio } from './componentes/corEAlerta';
-import { FaixaDoCelular } from './componentes/Moldura';
+import { LogoA } from './componentes/Moldura';
 import { Bolinha, BotaoPrincipal, CLASSE_LINK, ComoLerEstaTela, SeloNeutro } from './componentes/PecasDoDesenho';
 import { CampoMunicipio } from './componentes/PecasDoRegistro';
 import { cicloAnterior, datasDoCiclo, FUNCOES_RESPONDENTE, nomeDoCiclo, periodoDoCiclo } from './dados';
@@ -52,10 +53,13 @@ const NOTAS_ITEM = [1, 2, 3, 4];
 const NOTAS_NPS = Array.from({ length: 11 }, (_, i) => i);
 const SEM_NOTA = -1;
 
-/** As 6 telas: identificação, 3 de itens (2 por tela), recomendação e campo aberto. */
-const TELAS = 6;
+/** As 7 telas: identificação, 4 de itens (`GRUPOS_DE_ITENS`), recomendação e campo aberto. */
+const TELAS = 7;
+/** Os itens (de 0) de cada tela de itens, como no V3 p. 11 (o 2º celular tem a pergunta 2 e a 3): 1 | 2 e 3 | 4 e 5 | 6. */
+const GRUPOS_DE_ITENS = [[0], [1, 2], [3, 4], [5]] as const;
+const TELA_RECOMENDACAO = GRUPOS_DE_ITENS.length + 1;
 /** O passo do desenho (as legendas embaixo dos celulares, V3 p. 11, de 1 a 4) de cada tela; o 5 é só a Z5. */
-const PASSO_DA_TELA = [1, 2, 2, 2, 3, 4] as const;
+const PASSO_DA_TELA = [1, 2, 2, 2, 2, 3, 4] as const;
 const NOME_DO_PASSO = ['Identificação', 'Seis itens de 1 a 4', 'Nota de recomendação', 'Campo aberto e envio'];
 
 /** O texto em versalete acima da pergunta ("PERGUNTA 2 DE 6", "RECOMENDAÇÃO"). */
@@ -144,6 +148,16 @@ function Pontas(): JSX.Element {
   );
 }
 
+/** G4: na Tela 10 não há barra nem menu; no topo de cada celular, a faixa verde, com o logo e "Pesquisa da parceria". */
+function FaixaDoCelular(): JSX.Element {
+  return (
+    <div className="sem-celular flex items-center gap-3 px-4 py-3" style={{ background: VISUAL_SEMAFORO.barra }}>
+      <LogoA tamanho={28} />
+      <span className="text-base font-bold text-white">Pesquisa da parceria</span>
+    </div>
+  );
+}
+
 /** Agradecimento, "já respondido" e "link expirado" (Z5): o título recebe o foco quando a tela muda. */
 function TelaFinal({ titulo, children }: { titulo: string; children: ReactNode }): JSX.Element {
   return (
@@ -175,8 +189,14 @@ function Celular({ link }: { link: LinkDaPesquisa }): JSX.Element {
 
   // A tela troca no mesmo lugar: o foco vai para o começo da tela nova, para o leitor de tela ler a pergunta.
   useEffect(() => {
-    if (!mudou.current) return;
-    raiz.current?.querySelector<HTMLElement>('.pesquisa-topo')?.focus();
+    const celular = raiz.current;
+    if (!mudou.current || !celular) return;
+    // A 360 px, o foco sozinho rolava só até a pergunta, e a faixa verde e a barra de progresso ficavam embaixo da faixa
+    // DADOS SIMULADOS (presa no topo). Com o topo do celular escondido, a página rola até ele; o `scroll-padding-top` da
+    // página (integra.css) desconta a faixa. O jsdom dos testes não tem `scrollIntoView`.
+    const folga = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+    if (celular.getBoundingClientRect().top < folga) celular.scrollIntoView?.({ block: 'start' });
+    celular.querySelector<HTMLElement>('.pesquisa-topo')?.focus({ preventScroll: true });
   }, [tela, enviada]);
 
   const municipio = dados.municipios.find((m) => m.id === link.municipio)!;
@@ -184,7 +204,7 @@ function Celular({ link }: { link: LinkDaPesquisa }): JSX.Element {
   const prazo = formatarDia(periodoDoCiclo(link.ciclo, parametros).prazo_pesquisa);
   // Fora da pesquisa aberta, sem legenda: o "Depois do envio" é a Z5, logo abaixo.
   const passo = estado === 'aberto' ? PASSO_DA_TELA[tela] ?? 1 : null;
-  const pares = tela >= 1 && tela <= 3 ? [tela * 2 - 2, tela * 2 - 1] : [];
+  const pares: readonly number[] = GRUPOS_DE_ITENS[tela - 1] ?? [];
   const semFuncao = tentou && funcao === '';
 
   const irPara = (proxima: number): void => {
@@ -202,11 +222,12 @@ function Celular({ link }: { link: LinkDaPesquisa }): JSX.Element {
         ? `${id}-funcao`
         : faltaItem !== undefined
           ? `${id}-item-${faltaItem + 1}`
-          : tela === 4 && nps === SEM_NOTA
+          : tela === TELA_RECOMENDACAO && nps === SEM_NOTA
             ? `${id}-nps`
             : null;
     if (falta) {
-      setTentou(true);
+      // O erro tem de estar desenhado quando o foco chega: o leitor de tela lê a descrição nesse instante e não a relê.
+      flushSync(() => setTentou(true));
       const alvo = document.getElementById(falta);
       (alvo?.tagName === 'SELECT' ? alvo : alvo?.querySelector<HTMLElement>('input'))?.focus();
       return;
@@ -351,7 +372,7 @@ function Celular({ link }: { link: LinkDaPesquisa }): JSX.Element {
                   </p>
                 </div>
               )}
-              {tela === 4 && (
+              {tela === TELA_RECOMENDACAO && (
                 <div id={`${id}-nps`} className="pesquisa-topo outline-none" tabIndex={-1}>
                   <Escala
                     id={`${id}-recomendacao`}
@@ -371,7 +392,7 @@ function Celular({ link }: { link: LinkDaPesquisa }): JSX.Element {
                   </Escala>
                 </div>
               )}
-              {tela === 5 && (
+              {tela === TELAS - 1 && (
                 <>
                   <p className="pesquisa-topo m-0 outline-none" tabIndex={-1}>
                     <span className={CLASSE_ACIMA} style={{ color: VISUAL_SEMAFORO.textoCabecalho }}>
@@ -440,7 +461,7 @@ export default function PesquisaArticulador(): JSX.Element {
     token === null ? dados.municipios.flatMap((m) => linksDoMunicipio(dados, m)).find((l) => estadoDoLink(dados, l, parametros) === 'aberto') : undefined;
   if (padrao) return <Navigate replace to={caminhoDoLink(padrao)} />;
   return (
-    <div className="pb-16">
+    <div>
       <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-2">
         <h2 className="m-0 text-xl font-bold">Fluxo da pesquisa no celular</h2>
         <SeloNeutro>sem login</SeloNeutro>

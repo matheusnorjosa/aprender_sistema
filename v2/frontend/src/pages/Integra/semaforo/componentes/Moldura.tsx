@@ -1,8 +1,8 @@
 /**
  * A moldura do Semáforo no desenho V3 (especificação de fidelidade de 02/12/2026, G1 a G10 e A11): a faixa da
  * demonstração com o caminho de volta ao Mapa e o "Ver como" (fora da barra verde), a barra do topo com o logo, o menu
- * do perfil, o sino de alertas e o selo, a faixa do celular da Tela 10, o cabeçalho de cada tela (linha de cima, título
- * e pergunta) e o aviso das telas que ainda não chegaram (D16).
+ * do perfil, o sino de alertas e o selo, o cabeçalho de cada tela (linha de cima, título e pergunta) e o aviso das telas
+ * que ainda não chegaram (D16). A faixa do celular da Tela 10 mora em `PesquisaArticulador`.
  */
 import { useEffect, useMemo, useRef, useState, type FormEvent, type JSX, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
@@ -276,19 +276,6 @@ export function BarraDoTopo({ perfil, alertas }: { perfil: Perfil; alertas: read
   );
 }
 
-/**
- * G4: na Tela 10 não há barra nem menu; no topo de cada celular (`PesquisaArticulador`), a faixa verde, com o logo e
- * "Pesquisa da parceria".
- */
-export function FaixaDoCelular(): JSX.Element {
-  return (
-    <div className="sem-celular flex items-center gap-3 px-4 py-3" style={{ background: VISUAL_SEMAFORO.barra }}>
-      <LogoA tamanho={28} />
-      <span className="text-base font-bold text-white">Pesquisa da parceria</span>
-    </div>
-  );
-}
-
 /** O painel branco de cada tela: a barra no topo (na Tela 10, nada: a faixa fica no celular) e a tela embaixo. */
 function Painel({ celular = false, children }: { celular?: boolean | undefined; children: ReactNode }): JSX.Element {
   const { perfil, gestoraDaDemo } = usePerfil();
@@ -354,7 +341,7 @@ interface TelaDoDesenhoProps {
   tela: DadosDaTela;
   /** O "Como ler esta tela" (G8): ao lado do painel a partir de 1700 px e embaixo dele abaixo disso (D1, `ComoLerEstaTela`). */
   comoLer?: ReactNode;
-  /** Tela 10: sem a barra; a faixa fica no topo do celular (G4). */
+  /** Tela 10: sem a barra; a faixa fica no topo do celular (G4, `FaixaDoCelular` em `PesquisaArticulador`). */
   celular?: boolean | undefined;
   /**
    * O que só existe na demonstração e é desta tela (G9 e A11), como a escolha da gestora da Tela 3: numa faixa como a da

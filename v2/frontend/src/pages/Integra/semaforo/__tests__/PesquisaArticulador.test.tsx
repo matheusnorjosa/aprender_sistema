@@ -93,13 +93,37 @@ async function comecar(user: UserEvent): Promise<void> {
   await user.click(botao('Começar'));
 }
 
-/** Os 4 passos: a mesma nota nos 6 itens, a nota de recomendação e, se vier, o comentário. */
-async function responderTudo(user: UserEvent, item: string, nps: string, comentario = ''): Promise<void> {
-  await comecar(user);
-  for (let tela = 0; tela < 3; tela++) {
+/** As perguntas de cada tela de itens, como no V3 p. 11 (o 2º celular junta a 2 e a 3): 1 | 2 e 3 | 4 e 5 | 6. */
+const GRUPOS = [[1], [2, 3], [4, 5], [6]] as const;
+/** Identificação, 4 telas de itens, recomendação e campo aberto. */
+const TELAS = 7;
+
+/** Pula as telas de itens com a mesma nota em todos. */
+async function passarItens(user: UserEvent, item = '4'): Promise<void> {
+  for (let tela = 0; tela < GRUPOS.length; tela++) {
     for (const grupo of screen.getAllByRole('radiogroup')) await user.click(within(grupo).getByRole('radio', { name: item }));
     await user.click(botao('Próxima'));
   }
+}
+
+/**
+ * O que o leitor de tela encontra no campo no instante em que o foco chega: ele lê a descrição nesse momento e não a relê
+ * quando ela aparece depois.
+ */
+function vigiarFoco(): { lido: () => { invalido: string | null; descricao: string | null } | null; parar: () => void } {
+  let lido: { invalido: string | null; descricao: string | null } | null = null;
+  const ouvir = (e: FocusEvent): void => {
+    const alvo = e.target as HTMLElement;
+    lido = { invalido: alvo.getAttribute('aria-invalid'), descricao: alvo.getAttribute('aria-describedby') };
+  };
+  document.addEventListener('focusin', ouvir);
+  return { lido: () => lido, parar: () => document.removeEventListener('focusin', ouvir) };
+}
+
+/** Os 4 passos: a mesma nota nos 6 itens, a nota de recomendação e, se vier, o comentário. */
+async function responderTudo(user: UserEvent, item: string, nps: string, comentario = ''): Promise<void> {
+  await comecar(user);
+  await passarItens(user, item);
   await user.click(within(screen.getByRole('radiogroup', { name: /recomendaria/ })).getByRole('radio', { name: nps }));
   await user.click(botao('Próxima'));
   if (comentario) await user.type(screen.getByLabelText(/O que precisamos melhorar/), comentario);
@@ -144,9 +168,9 @@ describe('Semáforo — Tela 10, pesquisa no celular', { timeout: 30000 }, () =>
     await abrirLink(user);
     const celular = screen.getByText('Pesquisa da parceria').closest('.sem-celular')!;
     expect(celular.querySelector('svg')).not.toBeNull();
-    // Crítica T10-01: 6 telas (1 + 3 + 1 + 1); a barra avança a cada uma.
-    expect(progresso()).toHaveAttribute('aria-valuenow', '17');
-    expect(progresso()).toHaveAttribute('aria-valuetext', 'tela 1 de 6');
+    // Crítica T10-01: 7 telas (1 + 4 + 1 + 1, os itens agrupados como no V3); a barra avança a cada uma.
+    expect(progresso()).toHaveAttribute('aria-valuenow', '14');
+    expect(progresso()).toHaveAttribute('aria-valuetext', `tela 1 de ${TELAS}`);
     // WCAG 1.4.11: o preenchimento no trilho com 3:1 (o verde do botão; o destaque dava 2,47:1).
     expect(progresso().firstElementChild).toHaveStyle({ background: VISUAL_SEMAFORO.principal });
   });
@@ -170,8 +194,12 @@ describe('Semáforo — Tela 10, pesquisa no celular', { timeout: 30000 }, () =>
     // V3 p. 11: o município vem do link; a pessoa não escolhe.
     expect(screen.getByText('Pesquisa da parceria').closest('.sem-celular')!.parentElement!.querySelector('select[id="pesquisa-municipio"]')).toBeNull();
 
-    // A função é obrigatória (V2 p. 7): sem ela, a tela fica e diz o que falta.
+    // A função é obrigatória (V2 p. 7): sem ela, a tela fica e diz o que falta, já quando o foco chega à lista.
+    const foco = vigiarFoco();
     await user.click(botao('Começar'));
+    foco.parar();
+    expect(foco.lido()).toEqual({ invalido: 'true', descricao: funcao.getAttribute('aria-describedby') });
+    expect(funcao.getAttribute('aria-describedby')).toMatch(/-funcao-erro$/);
     expect(funcao).toHaveAttribute('aria-invalid', 'true');
     expect(funcao).toHaveAccessibleDescription('Escolha a sua função.');
     expect(funcao).toHaveFocus();
@@ -179,7 +207,7 @@ describe('Semáforo — Tela 10, pesquisa no celular', { timeout: 30000 }, () =>
     expect(screen.getByText('Pergunta 1 de 6')).toBeInTheDocument();
   });
 
-  test('T10-04: 2 itens por tela, de 1 a 4, com "discordo" e "concordo" nas pontas; os textos do V2 p. 7, e o 2 e o 3 do V3', async () => {
+  test('T10-04: 1 ou 2 itens por tela, agrupados como no V3 (a 2 e a 3 juntas), de 1 a 4, com "discordo" e "concordo" nas pontas; os textos do V2 p. 7', async () => {
     const user = userEvent.setup();
     renderizar(caminhoDoLink(LINK_A));
     await comecar(user);
@@ -191,13 +219,12 @@ describe('Semáforo — Tela 10, pesquisa no celular', { timeout: 30000 }, () =>
       'Os professores usam as coleções e os materiais em sala.',
       'Percebemos avanço nas aprendizagens.',
     ];
-    for (let tela = 0; tela < 3; tela++) {
+    for (let tela = 0; tela < GRUPOS.length; tela++) {
       const grupos = screen.getAllByRole('radiogroup');
-      expect(grupos.map((g) => g.getAttribute('aria-labelledby') && document.getElementById(g.getAttribute('aria-labelledby')!)?.textContent)).toEqual([
-        `Pergunta ${tela * 2 + 1} de 6 ${frases[tela * 2]}`,
-        `Pergunta ${tela * 2 + 2} de 6 ${frases[tela * 2 + 1]}`,
-      ]);
-      expect(progresso()).toHaveAttribute('aria-valuetext', `tela ${tela + 2} de 6`);
+      expect(grupos.map((g) => g.getAttribute('aria-labelledby') && document.getElementById(g.getAttribute('aria-labelledby')!)?.textContent)).toEqual(
+        GRUPOS[tela]!.map((n) => `Pergunta ${n} de 6 ${frases[n - 1]}`),
+      );
+      expect(progresso()).toHaveAttribute('aria-valuetext', `tela ${tela + 2} de ${TELAS}`);
       for (const grupo of grupos) {
         const radios = within(grupo).getAllByRole('radio');
         expect(radios.map((r) => r.getAttribute('value'))).toEqual(['1', '2', '3', '4']);
@@ -211,6 +238,16 @@ describe('Semáforo — Tela 10, pesquisa no celular', { timeout: 30000 }, () =>
       // A 1ª pergunta começa no topo da tela, como no V3 (sem o espaço do texto escondido da escala acima dela).
       expect(grupos[0]!.closest('.pesquisa-topo')!.firstElementChild).toContainElement(grupos[0]!);
       if (tela === 0) {
+        // A 1ª recusa da tela: o erro já está no rádio quando o foco chega a ele (o leitor de tela lê nesse instante).
+        const foco = vigiarFoco();
+        await user.click(botao('Próxima'));
+        foco.parar();
+        const unico = within(grupos[0]!).getAllByRole('radio')[0]!;
+        expect(unico).toHaveFocus();
+        expect(foco.lido()).toEqual({ invalido: 'true', descricao: unico.getAttribute('aria-describedby') });
+        expect(unico).toHaveAccessibleDescription('Falta responder este item.');
+      }
+      if (tela === 1) {
         // Itens obrigatórios: sem resposta, a tela fica, e o grupo que falta diz o que falta (WCAG 3.3.1).
         await user.click(within(grupos[0]!).getByRole('radio', { name: '3' }));
         await user.click(botao('Próxima'));
@@ -230,16 +267,18 @@ describe('Semáforo — Tela 10, pesquisa no celular', { timeout: 30000 }, () =>
     const user = userEvent.setup();
     renderizar(caminhoDoLink(LINK_A));
     await comecar(user);
-    for (let tela = 0; tela < 3; tela++) {
-      for (const grupo of screen.getAllByRole('radiogroup')) await user.click(within(grupo).getByRole('radio', { name: '4' }));
-      await user.click(botao('Próxima'));
-    }
+    await passarItens(user);
     const grupo = screen.getByRole('radiogroup', { name: /^Recomendação De 0 a 10, quanto recomendaria a parceria com a Aprender Editora\?$/ });
     expect(within(grupo).getAllByRole('radio').map((r) => r.getAttribute('value'))).toEqual(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10']);
     expect(grupo).toHaveAccessibleDescription('0 = nada provável 10 = muito provável');
-    expect(progresso()).toHaveAttribute('aria-valuetext', 'tela 5 de 6');
+    expect(progresso()).toHaveAttribute('aria-valuetext', `tela 6 de ${TELAS}`);
+    const foco = vigiarFoco();
     await user.click(botao('Próxima'));
-    expect(within(grupo).getAllByRole('radio')[0]).toHaveFocus();
+    foco.parar();
+    const zero = within(grupo).getAllByRole('radio')[0]!;
+    expect(zero).toHaveFocus();
+    // O erro já está no rádio quando o foco chega.
+    expect(foco.lido()).toEqual({ invalido: 'true', descricao: zero.getAttribute('aria-describedby') });
     expect(within(grupo).getAllByRole('radio')[0]).toHaveAccessibleDescription('Falta responder este item.');
     await user.click(within(grupo).getByRole('radio', { name: '9' }));
     await user.click(botao('Próxima'));
@@ -250,15 +289,12 @@ describe('Semáforo — Tela 10, pesquisa no celular', { timeout: 30000 }, () =>
     const user = userEvent.setup();
     renderizar(caminhoDoLink(LINK_A));
     await comecar(user);
-    for (let tela = 0; tela < 3; tela++) {
-      for (const grupo of screen.getAllByRole('radiogroup')) await user.click(within(grupo).getByRole('radio', { name: '4' }));
-      await user.click(botao('Próxima'));
-    }
+    await passarItens(user);
     await user.click(within(screen.getByRole('radiogroup')).getByRole('radio', { name: '10' }));
     await user.click(botao('Próxima'));
     const campo = screen.getByRole('textbox', { name: 'O que precisamos melhorar com urgência?' });
     expect(campo).toHaveAccessibleDescription('Resposta aberta, opcional.');
-    expect(progresso()).toHaveAttribute('aria-valuetext', 'tela 6 de 6');
+    expect(progresso()).toHaveAttribute('aria-valuetext', `tela ${TELAS} de ${TELAS}`);
     expect(botao('Enviar respostas')).toHaveClass('ant-btn-primary', 'ant-btn-lg', 'ant-btn-block');
   });
 

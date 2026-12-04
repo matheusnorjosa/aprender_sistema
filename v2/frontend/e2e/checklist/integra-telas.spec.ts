@@ -154,11 +154,22 @@ async function recusarIdentificacao(page: Page): Promise<void> {
   await expect(main.getByText('Escolha a sua função.')).toBeVisible();
 }
 
-/** Tela 10, passo 2 recusado: os 2 itens da 1ª tela sem nota (os dois "Falta responder este item."). */
+/** As telas de itens da Tela 10, como no V3 p. 11 (o 2º celular junta a pergunta 2 e a 3): 1 | 2 e 3 | 4 e 5 | 6. */
+const TELAS_DE_ITENS = 4;
+
+/**
+ * Tela 10, passo 2 recusado: a tela das perguntas 2 e 3 (a do 2º celular do V3) sem nota, com os dois "Falta responder
+ * este item.". A pergunta 1 fica sozinha na tela anterior.
+ */
 async function recusarItens(page: Page): Promise<void> {
   const main = page.locator('main#main');
   await main.getByLabel('Sua função').selectOption({ index: 1 });
   await main.getByRole('button', { name: 'Começar' }).click();
+  await expect(main.getByRole('radiogroup')).toHaveCount(1);
+  await main.getByRole('radiogroup').getByRole('radio', { name: '4' }).check({ force: true });
+  await main.getByRole('button', { name: 'Próxima' }).click();
+  await expect(main.getByText('Pergunta 2 de 6')).toBeVisible();
+  await expect(main.getByText('Pergunta 3 de 6')).toBeVisible();
   await main.getByRole('button', { name: 'Próxima' }).click();
   await expect(main.getByText('Falta responder este item.')).toHaveCount(2);
 }
@@ -171,7 +182,7 @@ async function recusarRecomendacao(page: Page): Promise<void> {
   const main = page.locator('main#main');
   await main.getByLabel('Sua função').selectOption({ index: 1 });
   await main.getByRole('button', { name: 'Começar' }).click();
-  for (let tela = 0; tela < 3; tela += 1) {
+  for (let tela = 0; tela < TELAS_DE_ITENS; tela += 1) {
     for (const grupo of await main.getByRole('radiogroup').all()) await grupo.getByRole('radio', { name: '4' }).check({ force: true });
     await main.getByRole('button', { name: 'Próxima' }).click();
   }
@@ -703,6 +714,61 @@ test.describe('Semáforo: na Tela 10, o erro e o "Próxima" não ficam embaixo d
       expect(cortes).toEqual([]);
     });
   }
+});
+
+test.describe('Semáforo: na Tela 10, o "Próxima" recusado deixa o erro no rádio antes do foco', () => {
+  // Revisão a11y do PR K: o foco chegava ao rádio antes do erro ser desenhado. O leitor de tela não lia "Falta responder
+  // este item." e o Tab ia para o rádio "2" do mesmo grupo, em vez de sair dele.
+  test('itens recusados a 360px: o rádio focado já tem o erro, e o Tab vai para a pergunta seguinte', async ({ page, baseURL }) => {
+    const rede = vigiarRede(page, baseURL);
+    await entrar(page, 'superusuario', 360);
+    await page.goto(LINK_DA_PESQUISA);
+    expect(await verificarTela(page, { marco: 'Pesquisa de satisfação no celular' }, rede)).toEqual([]);
+    await page.evaluate(() => {
+      const w = window as unknown as { noFoco: { invalido: string | null; descricao: string | null }[] };
+      w.noFoco = [];
+      document.addEventListener('focusin', (e) => {
+        const alvo = e.target as HTMLElement;
+        w.noFoco.push({ invalido: alvo.getAttribute('aria-invalid'), descricao: alvo.getAttribute('aria-describedby') });
+      });
+    });
+    await recusarItens(page);
+    const main = page.locator('main#main');
+    const [pergunta2, pergunta3] = await main.getByRole('radiogroup').all();
+    await expect(pergunta2!.getByRole('radio', { name: '1', exact: true })).toBeFocused();
+    const noFoco = await page.evaluate(() => (window as unknown as { noFoco: { invalido: string | null; descricao: string | null }[] }).noFoco.at(-1));
+    expect(noFoco?.invalido).toBe('true');
+    expect(noFoco?.descricao).toMatch(/-erro$/);
+    await page.keyboard.press('Tab');
+    await expect(pergunta3!.getByRole('radio', { name: '1', exact: true })).toBeFocused();
+  });
+
+  test('a 360x640, a faixa verde e a barra de progresso ficam à vista a cada passo', async ({ page, baseURL }) => {
+    const rede = vigiarRede(page, baseURL);
+    await entrar(page, 'superusuario', 360);
+    await page.setViewportSize({ width: 360, height: 640 });
+    await page.goto(LINK_DA_PESQUISA);
+    expect(await verificarTela(page, { marco: 'Pesquisa de satisfação no celular' }, rede)).toEqual([]);
+    const main = page.locator('main#main');
+    await main.getByLabel('Sua função').selectOption({ index: 1 });
+    await main.getByRole('button', { name: 'Começar' }).click();
+    for (let tela = 0; tela <= TELAS_DE_ITENS; tela += 1) {
+      for (const alvo of [main.getByText('Pesquisa da parceria'), main.getByRole('progressbar', { name: 'Progresso da pesquisa' })]) {
+        await expect
+          .poll(() =>
+            alvo.evaluate((el) => {
+              const r = el.getBoundingClientRect();
+              const ponto = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+              return ponto === null ? 'fora da janela' : el.contains(ponto) || ponto.contains(el) ? 'à vista' : `coberta por ${ponto.tagName}`;
+            }),
+          )
+          .toBe('à vista');
+      }
+      if (tela === TELAS_DE_ITENS) break;
+      for (const grupo of await main.getByRole('radiogroup').all()) await grupo.getByRole('radio', { name: '4' }).check({ force: true });
+      await main.getByRole('button', { name: 'Próxima' }).click();
+    }
+  });
 });
 
 /** A porta de cada perfil com barra (tabela 1.2) e o h1 dela. Quem abre o endereço direto entra com o perfil da porta. */

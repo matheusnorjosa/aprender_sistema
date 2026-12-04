@@ -55,9 +55,10 @@ export function LogoA({ tamanho }: { tamanho: number }): JSX.Element {
 /**
  * G9 e A11: o caminho de volta (à Integra e ao Mapa, o índice), o aviso da demonstração e o "Ver como" dos 7 perfis. A
  * lista só guarda a escolha: percorrê-la pelas setas não troca de tela (no Chrome, cada seta já dispara o `change`); o
- * "Abrir" leva à porta do perfil.
+ * "Abrir" leva à porta do perfil. `aviso`: outro aviso que só existe na demonstração (ex.: quem vê na versão real),
+ * abaixo do "Ver como".
  */
-export function FaixaDaDemonstracao(): JSX.Element {
+export function FaixaDaDemonstracao({ aviso }: { aviso?: string | undefined }): JSX.Element {
   const { perfil, escolher } = usePerfil();
   const navegar = useNavigate();
   const noMapa = caminhoDe(useLocation().pathname) === '';
@@ -108,6 +109,7 @@ export function FaixaDaDemonstracao(): JSX.Element {
         </Button>
         <span id="semaforo-ver-como-ajuda">Escolha o perfil e clique em Abrir: abre a porta de entrada dele.</span>
       </form>
+      {aviso && <p className="m-0 mt-2">{aviso}</p>}
     </div>
   );
 }

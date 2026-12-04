@@ -16,11 +16,14 @@ import type { CorIndicador } from '../tipos';
 
 const { tons } = VISUAL_SEMAFORO;
 
-/** Pílula de cor (L1 a L3): fundo claro do tom, texto escuro em negrito. */
+/**
+ * Pílula de cor (L1 a L3): fundo claro do tom, texto escuro em negrito. O raio de 14 px faz a pílula numa linha (o
+ * navegador limita o raio à metade da altura) e um retângulo arredondado quando o texto quebra, em vez de uma bolha.
+ */
 export function Selo({ tom, children }: { tom: TomSemaforo; children: ReactNode }): JSX.Element {
   return (
     <span
-      className="sem-selo inline-block rounded-full px-2.5 py-0.5 text-sm font-semibold"
+      className="sem-selo inline-block rounded-[14px] px-2.5 py-0.5 text-sm font-semibold"
       style={{ background: tons[tom].fundo, color: tons[tom].texto }}
     >
       {children}
@@ -115,23 +118,31 @@ export interface Filtro {
   /** [valor, texto]; o primeiro é o "Todas" ou "Todos". */
   opcoes: readonly (readonly [string, string])[];
   aoMudar: (valor: string) => void;
-  /** Classe a mais na lista (ex.: largura máxima no computador). */
+  /** Classe a mais na lista (ex.: largura máxima no computador); no lugar da largura padrão (até 12rem, a do valor). */
   classe?: string;
 }
 
 /**
  * L4a: filtros no topo, com o rótulo cinza à esquerda e a lista branca. Em linha no computador, quebram linha a 768 px
- * e ficam um embaixo do outro a 360 px (4.2). `children` vai à direita (o "Exportar").
+ * e ficam um embaixo do outro a 360 px (4.2). `children` vai à direita (o "Exportar"). Fechada, a lista tem a largura
+ * do valor escolhido (`field-sizing`): estreita no "Todas ▾" do desenho e com o nome inteiro depois de filtrar, para a
+ * pessoa ler o filtro que vale. Sem `field-sizing` (navegador antigo), fica na largura do maior nome, até 12rem, e a
+ * linha quebra, o que a 4.2 aceita.
  */
 export function LinhaDeFiltros({ filtros, children }: { filtros: readonly Filtro[]; children?: ReactNode }): JSX.Element {
   return (
-    <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-4">
+    <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-2">
       {filtros.map((f) => (
         <div key={f.id} className="flex items-center gap-2">
           <label htmlFor={f.id} className="shrink-0 text-sm" style={{ color: tons.neutro.texto }}>
             {f.rotulo}
           </label>
-          <select id={f.id} className={`${CLASSE_CAMPO} min-h-10 sm:w-auto ${f.classe ?? ''}`} value={f.valor} onChange={(e) => f.aoMudar(e.target.value)}>
+          <select
+            id={f.id}
+            className={`${CLASSE_CAMPO} min-h-10 sm:w-auto ${f.classe ?? 'sm:max-w-[12rem] sm:[field-sizing:content]'}`}
+            value={f.valor}
+            onChange={(e) => f.aoMudar(e.target.value)}
+          >
             {f.opcoes.map(([valor, texto]) => (
               <option key={valor} value={valor}>
                 {texto}
@@ -380,52 +391,61 @@ interface ComoLerProps {
 
 /**
  * G8 e D1: "Como ler esta tela", "Por que assim" e "Números e nomes são ilustrativos.". A partir de 1600 px, numa coluna
- * ao lado do painel, como no PDF; abaixo disso, embaixo do painel, num "Como ler esta tela" fechado.
+ * ao lado do painel, como no PDF: o cartão branco do "Como ler", embaixo dele o cartão verde-claro "Por que assim" e, solto,
+ * o aviso. Abaixo disso, embaixo do painel, tudo num "Como ler esta tela" fechado.
  */
 export function ComoLerEstaTela({ itens, porQue }: ComoLerProps): JSX.Element {
   const aoLado = Grid.useBreakpoint().xxl === true;
   const id = useId();
   // Fechado embaixo, não há h2 acima: "Por que assim" fica em negrito, sem virar um h3 solto na última zona.
   const TituloPorQue = aoLado ? 'h3' : 'p';
-  const conteudo = (
-    <>
-      {/* `list-none` tira a numeração do VoiceOver no Safari; o `role="list"` a devolve. */}
-      <ol role="list" className="m-0 mt-3 list-none space-y-3 p-0">
-        {itens.map((item, i) => (
-          <li key={item.titulo} className="flex gap-3">
-            <Bolinha numero={i + 1} />
-            <span>
-              <strong>{item.titulo}</strong> {item.texto}
-            </span>
-          </li>
-        ))}
-      </ol>
-      <div className="mt-4 rounded-[10px] p-4" style={{ background: VISUAL_SEMAFORO.caixa }}>
-        <TituloPorQue className="m-0 text-base font-bold" style={{ color: VISUAL_SEMAFORO.link }}>
-          Por que assim
-        </TituloPorQue>
-        <p className="m-0 mt-2">{porQue}</p>
-      </div>
-      <p className="m-0 mt-3 text-sm" style={{ color: VISUAL_SEMAFORO.apoio }}>
-        Números e nomes são ilustrativos.
-      </p>
-    </>
+  const lista = (
+    // `list-none` tira a numeração do VoiceOver no Safari; o `role="list"` a devolve.
+    <ol role="list" className="m-0 mt-3 list-none space-y-3 p-0">
+      {itens.map((item, i) => (
+        <li key={item.titulo} className="flex gap-3">
+          <Bolinha numero={i + 1} />
+          <span>
+            <strong>{item.titulo}</strong> {item.texto}
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+  const porQueAssim = (
+    <div className={`${aoLado ? '' : 'mt-4 '}rounded-[10px] p-4`} style={{ background: VISUAL_SEMAFORO.caixa }}>
+      <TituloPorQue className="m-0 text-base font-bold" style={{ color: VISUAL_SEMAFORO.link }}>
+        Por que assim
+      </TituloPorQue>
+      <p className="m-0 mt-2">{porQue}</p>
+    </div>
+  );
+  const ilustrativos = (
+    <p className={`m-0 ${aoLado ? '' : 'mt-3 '}text-sm`} style={{ color: VISUAL_SEMAFORO.apoio }}>
+      Números e nomes são ilustrativos.
+    </p>
   );
   const caixa = 'rounded-[10px] border border-solid bg-white p-4';
   if (aoLado) {
     return (
-      <aside aria-labelledby={id} className={caixa} style={{ borderColor: VISUAL_SEMAFORO.borda }}>
-        <h2 id={id} className="m-0 text-lg font-bold">
-          Como ler esta tela
-        </h2>
-        {conteudo}
-      </aside>
+      <div className="flex flex-col gap-4">
+        <aside aria-labelledby={id} className={caixa} style={{ borderColor: VISUAL_SEMAFORO.borda }}>
+          <h2 id={id} className="m-0 text-lg font-bold">
+            Como ler esta tela
+          </h2>
+          {lista}
+        </aside>
+        {porQueAssim}
+        {ilustrativos}
+      </div>
     );
   }
   return (
     <details className={`${caixa} mt-4`} style={{ borderColor: VISUAL_SEMAFORO.borda }}>
       <summary className="cursor-pointer text-lg font-bold">Como ler esta tela</summary>
-      {conteudo}
+      {lista}
+      {porQueAssim}
+      {ilustrativos}
     </details>
   );
 }

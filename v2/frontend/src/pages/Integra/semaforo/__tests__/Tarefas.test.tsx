@@ -315,7 +315,8 @@ describe('Tarefas (X-01)', { timeout: 30000 }, () => {
 
   test('a ficha aberta daqui volta para as tarefas, com os filtros', async () => {
     await abrir(`${R}/tarefas?cor=vermelho`);
-    await userEvent.click(within(linhas()[0]!).getByRole('link', { name: 'Horizonte-CE' }));
+    // Ibaretama (o vermelho que espera o Comitê) vem antes: o contato de 48 h vence hoje.
+    await userEvent.click(within(tabela()).getAllByRole('link', { name: 'Horizonte-CE' })[0]!);
     await screen.findByRole('heading', { level: 1, name: 'Ficha do município' });
     expect(screen.getByRole('link', { name: 'Voltar às tarefas' })).toHaveAttribute('href', `${R}/tarefas?cor=vermelho`);
   });

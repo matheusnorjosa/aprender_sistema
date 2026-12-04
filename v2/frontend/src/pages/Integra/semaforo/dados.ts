@@ -33,8 +33,10 @@ import {
   criarTarefas,
   divergem,
   emDiaUtil,
+  estadoDaTarefa,
   mediaDaPesquisa,
   mediaNps,
+  mudancaEntreCiclos,
   ocorrenciasDoAno,
   percentualCronograma,
   periodicidadeDaCor,
@@ -232,6 +234,14 @@ export const HISTORIAS_SEMAFORO = {
    * respondida em 54 h (fora da meta de 48 h) e a ata da reunião de escuta de 04/12 ainda está por registrar.
    */
   vermelho_prazo_hoje: { nome: 'Horizonte', uf: 'CE' },
+  /**
+   * Reclamação na quinta-feira 03/12, registrada pela gestora de referência e respondida em 54 h, como a de Horizonte
+   * (o tempo médio do ciclo na Tela 4 segue em 54 h): vermelho na hora, ainda sem Comitê (a faixa "Vermelho imediato"
+   * da Tela 1, como no desenho). O contato de 48 h (2 dias úteis) vence hoje; com 48 h corridas (PR F), a data da
+   * história passa a 05/12. Ibaretama (gerência 2, sem outra ocorrência) não cruza com as histórias da Tela 6 (alertas
+   * da gerência 1) nem com as "Minhas ocorrências" do Relacionamento (Tela 8).
+   */
+  vermelho_aguarda_comite: { nome: 'Ibaretama', uf: 'CE' },
   /** Vermelho em 2026.4, ciclo limpo em 2026.5: amarelo "em recuperação" (1 de 2). A ata da reunião de 27/11 está atrasada. */
   em_recuperacao: { nome: 'Sobral', uf: 'CE' },
   /** Sem resposta à pesquisa em 2026.4 e 2026.5: vermelho pela resposta. Tem uma reunião de escuta agendada. */
@@ -498,6 +508,58 @@ export function avaliarMunicipio(dados: DadosSemaforo, municipio: number, p: Par
   };
 }
 
+/** O que põe o município no topo da fila do Comitê (Tela 1), do que pesa mais ao que pesa menos. */
+export interface DestaqueNaFila {
+  aguardando: boolean;
+  /** A cor sugerida agora não é a publicada no ciclo anterior. */
+  mudou: boolean;
+  recuperacao: boolean;
+  /** Tem tarefa aberta vencida ou vencendo hoje. */
+  urgente: boolean;
+}
+
+export function destaqueNaFila(dados: DadosSemaforo, s: SituacaoMunicipio): DestaqueNaFila {
+  const n = s.ciclos.length;
+  const r = s.ciclos[n - 1]!.resultado;
+  const anterior = s.ciclos[n - 2]?.decisao?.cor_publicada ?? null;
+  return {
+    aguardando: s.aguardando_comite,
+    mudou: ['piorou', 'melhorou'].includes(mudancaEntreCiclos(anterior, r.cor).mudanca),
+    recuperacao: r.em_recuperacao,
+    urgente: dados.tarefas.some(
+      (t) => t.municipio === s.municipio && tarefaAberta(t) && ['vence_hoje', 'vencida'].includes(estadoDaTarefa(t, dados.data_referencia)),
+    ),
+  };
+}
+
+/** Quantos cartões cada coluna da Tela 1 mostra antes do "+ N municípios" (A3; o desenho mostra 2 ou 3). */
+export const NO_COMECO = 3;
+
+/**
+ * O peso do município na fila do Comitê (Tela 1; menor vem antes), como no desenho: no topo de cada cor, quem espera o
+ * Comitê, quem mudou de cor, quem está em recuperação e quem tem tarefa vencida ou vencendo hoje, nessa ordem
+ * (`destaqueNaFila`); depois, quem tem todos os indicadores com dado (o verde do desenho abre com "Todos os indicadores
+ * verdes"). O empate fica com o nome. A Tela 1 e o começo da demonstração (`estadoInicial`) usam a mesma ordem.
+ */
+export function pesoNaFila(dados: DadosSemaforo, s: SituacaoMunicipio): number {
+  const d = destaqueNaFila(dados, s);
+  const semDado = s.ciclos.at(-1)!.resultado.sem_dado.length > 0;
+  return (d.aguardando ? 0 : 8) + (d.mudou ? 0 : 4) + (d.recuperacao ? 0 : 2) + (d.urgente ? 0 : 1) + (semDado ? 0.5 : 0);
+}
+
+/**
+ * A fila do Comitê (Tela 1): as situações na ordem de `pesoNaFila` e, no empate, pelo nome (`nome`, pelo id do
+ * município). A Tela 1 e o começo da demonstração (`estadoInicial`) usam esta mesma ordem.
+ */
+export function ordenarFila(
+  dados: DadosSemaforo,
+  situacoes: readonly SituacaoMunicipio[],
+  nome: (municipio: number) => string,
+): SituacaoMunicipio[] {
+  const peso = new Map(situacoes.map((s) => [s.municipio, pesoNaFila(dados, s)]));
+  return [...situacoes].sort((a, b) => peso.get(a.municipio)! - peso.get(b.municipio)! || nome(a.municipio).localeCompare(nome(b.municipio), 'pt-BR'));
+}
+
 const proximoId = (lista: readonly { id: number }[]): number => lista.reduce((max, x) => Math.max(max, x.id), 0) + 1;
 
 /**
@@ -656,6 +718,13 @@ const RECLAMACAO_DA_HISTORIA = {
   respondida_em: '2026-12-02T16:15:00-03:00',
   trazida_por: 'relacionamento',
   descricao: 'Queixa sobre a aplicação do projeto: a formação começou sem o material dos professores.',
+} as const;
+/** A reclamação de Ibaretama, que espera o Comitê: registrada pela gestora de referência, respondida 54 h depois. */
+const RECLAMACAO_SEM_COMITE = {
+  registrada_em: '2026-12-03T09:30:00-03:00',
+  respondida_em: '2026-12-05T15:30:00-03:00',
+  registrada_por: 'gestora_referencia',
+  descricao: 'Queixa sobre a formação: o encontro de 02/12 foi cancelado sem aviso.',
 } as const;
 /**
  * Os dois contatos mais novos do Relacionamento, ainda sem resposta, são os selos âmbar e cinza da zona 5 da Tela 8
@@ -856,9 +925,9 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
     ocorrencias.push({
       trazida_por: ocorrencias.length % 2 === 0 ? 'relacionamento' : 'distribuidor',
       descricao: DESCRICOES_LEVES[ocorrencias.length % DESCRICOES_LEVES.length]!,
+      registrada_por: 'relacionamento',
       ...o,
       id: ocorrencias.length + 1,
-      registrada_por: 'relacionamento',
     });
 
   // 1. As coletas de cada município, ciclo a ciclo.
@@ -919,11 +988,14 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
     relatar(m, {}, ['2026-11']);
     const sem_resposta = `${m.nome}-${m.uf}` === chave(H.sem_resposta_dois_ciclos);
     if (!sem_resposta && rng() < 0.5) responder(m, CICLO_ATUAL_SEMAFORO, () => dia('2026-12', inteiro(1, 7)), {});
-    if (`${m.nome}-${m.uf}` === chave(H.vermelho_prazo_hoje)) {
+    const reclamacao = { [chave(H.vermelho_prazo_hoje)]: RECLAMACAO_DA_HISTORIA, [chave(H.vermelho_aguarda_comite)]: RECLAMACAO_SEM_COMITE }[
+      `${m.nome}-${m.uf}`
+    ];
+    if (reclamacao) {
       registrarOcorrencia({
         municipio: m.id,
-        data: RECLAMACAO_DA_HISTORIA.registrada_em.slice(0, 10),
-        ...RECLAMACAO_DA_HISTORIA,
+        data: reclamacao.registrada_em.slice(0, 10),
+        ...reclamacao,
         origem: 'fluxo_unico',
         tipo: 'reclamacao',
       });

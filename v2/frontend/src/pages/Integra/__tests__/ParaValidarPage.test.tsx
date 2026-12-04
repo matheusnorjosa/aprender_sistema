@@ -257,10 +257,9 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     }
     const aberto = screen.getByRole('heading', { name: 'Em aberto — decidir no dia 7' }).parentElement as HTMLElement;
     expect(within(aberto).getByText('P1: em aberto — decidir no dia 7')).toBeInTheDocument();
-    // Perguntas que nenhuma decisão de 26/11 respondeu: a Líder no Comitê, quem vê a Tela 4 (o Histórico segue o ICA
-    // desde 03/12) e o superusuário diante do "ninguém mais" da decisão 78.
+    // Perguntas que nenhuma decisão de 26/11 respondeu: quem vê a Tela 4 (o Histórico segue o ICA desde 03/12) e o
+    // superusuário diante do "ninguém mais" da decisão 78. A Líder no Comitê (antiga P11) foi fechada pela D4 de 02/12.
     for (const [p, texto, telas] of [
-      ['P11', /A Líder do NFP vê o Comitê\?/, /Nos cartões: Comitê \(Semáforo\)\./],
       ['P12', /Quem vê os Indicadores para a SPE \(Tela 4\), além da SPE/, /Nos cartões: Indicadores para a SPE \(Semáforo\)\./],
       [
         'P13',
@@ -786,6 +785,8 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     const confirmar = await item(/^Confirmar o vermelho na hora não reabre as tarefas$/);
     expect(confirmar).toHaveTextContent(/mesmo quando o Comitê muda o amarelo no mesmo ciclo/);
     expect(confirmar).toHaveTextContent(/só as do vermelho que o Comitê desfaz ficam canceladas/);
+    // O plano de 02/12 tira o cancelamento automático (PR F).
+    expect(confirmar).toHaveTextContent(/até a SPE cancelar com justificativa \(PR F\)/);
   });
 
   test('decisão 49 (rodada 3): a convergência diz que as ocorrências contam o ano e a pesquisa, só o ciclo', async () => {
@@ -1005,8 +1006,33 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(setas).toHaveTextContent(/▲ melhorou em verde e ▼ piorou em vermelho, em todas as telas do Semáforo/);
     expect(setas).toHaveTextContent(/Decidido pelo dono em 03\/12, por cima do PDF\./);
     const lider = within(tema).getByRole('heading', { level: 4, name: 'A Líder do NFP no Comitê' }).closest('article')!;
-    expect(lider).toHaveTextContent(/P11/);
+    expect(lider).toHaveTextContent(/D4/);
     expect(lider).toHaveTextContent(/só para ler/);
+    expect(lider).toHaveTextContent(/Nada a decidir/);
+    // Revisão do PR E (03/12): a Tela 1 com o ciclo aberto mostra uma 6ª regra, e a data do ordinário ficou sem lugar.
+    const cicloAberto = within(tema).getByRole('heading', { level: 4, name: 'A Tela 1 com o ciclo ainda aberto' }).closest('article')!;
+    expect(cicloAberto).toHaveTextContent(/cor publicada mantida até o ciclo fechar/);
+    expect(cicloAberto).toHaveTextContent(/Ciclo 5: sem resposta em 2 ciclos · cor mantida até o ciclo fechar/);
+    expect(cicloAberto).toHaveTextContent(/sem nenhum alerta no ciclo/);
+    expect(cicloAberto).toHaveTextContent(/a zona 2 só mostra ▲ quando o Comitê confirma uma cor melhor/);
+    expect(cicloAberto).toHaveTextContent(/todos verdes com dado \(N sem dado\)/);
+    expect(cicloAberto).toHaveTextContent(/PR D/);
+    expect(cicloAberto).toHaveTextContent(/B2/);
+    // Revisão de acessibilidade do PR E (03/12): duas saídas do desenho para o dono confirmar.
+    const nomeDaCor = within(tema).getByRole('heading', { level: 4, name: 'O nome da cor na pílula da decisão' }).closest('article')!;
+    expect(nomeDaCor).toHaveTextContent(/WCAG 1\.4\.1/);
+    expect(nomeDaCor).toHaveTextContent(/"1 reclamação · vermelho"/);
+    expect(nomeDaCor).toHaveTextContent(/A1/);
+    const tablet = within(tema).getByRole('heading', { level: 4, name: 'A decisão embaixo das colunas no tablet' }).closest('article')!;
+    expect(tablet).toHaveTextContent(/865 px/);
+    expect(tablet).toHaveTextContent(/"Confirmar cor" devolve o foco ao cartão/);
+    const data = within(tema).getByRole('heading', { level: 4, name: 'Onde a SPE marca a data do Comitê ordinário' }).closest('article')!;
+    expect(data).toHaveTextContent(/decisão 40/);
+    expect(data).toHaveTextContent(/"Comitê ordinário", sem a data/);
+    const pelaMetade = within(tema).getByRole('heading', { level: 4, name: 'O Comitê da demonstração começa pela metade' }).closest('article')!;
+    expect(pelaMetade).toHaveTextContent(/"42 de 60 cores confirmadas"/);
+    expect(pelaMetade).toHaveTextContent(/80 de 88/);
+    expect(pelaMetade).toHaveTextContent(/os 3 primeiros de cada cor, sem o selo "confirmada"/);
     expect(moldura).toHaveTextContent(/cabeçalho da página do PDF/);
     // Tela 4 refeita no desenho (PR O): D9 e D10 decididos; o que o desenho não diz fica para conferir.
     const tela4 = within(tema).getByRole('heading', { level: 4, name: 'Tela 4 · Indicadores para a SPE' }).closest('article')!;

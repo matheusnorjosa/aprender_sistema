@@ -24,7 +24,7 @@ import { QUEM_VE } from '../quemVe';
 import SemAcessoATela from '../SemAcessoATela';
 import { TEMA_DO_SEMAFORO, VARIAVEIS_SEMAFORO } from '../visual';
 import Administracao from './Administracao';
-import Comite from './Comite';
+import Comite, { ComoLerDoComite } from './Comite';
 import { FaixaDaDemonstracao, TelaDoDesenho, TelaPorVir } from './componentes/Moldura';
 import { AvisoQuemVe } from './componentes/PecasDoRegistro';
 import type { DadosSemaforo } from './dados';
@@ -53,11 +53,15 @@ import { SemaforoDemoProvider } from './SemaforoDemoContext';
 import Tarefas from './Tarefas';
 import VisaoDaRede, { ComoLerARede } from './VisaoDaRede';
 
-/** A faixa da demonstração (com o "Ver como") acima de tudo, fora da barra verde (G9). */
+/**
+ * A faixa da demonstração (com o "Ver como") acima de tudo, fora da barra verde (G9). Na Tela 1, o aviso de quem vê na
+ * versão real vai nela, como os outros avisos que só existem na demonstração (A11).
+ */
 function MolduraSemaforo(): JSX.Element {
+  const noComite = caminhoDe(useLocation().pathname) === 'comite';
   return (
     <div className="integra-semaforo" style={VARIAVEIS_SEMAFORO}>
-      <FaixaDaDemonstracao />
+      <FaixaDaDemonstracao aviso={noComite ? QUEM_VE.comite.aviso : undefined} />
       <Outlet />
     </div>
   );
@@ -110,7 +114,14 @@ export default function SemaforoRoutes({ dados }: SemaforoRoutesProps): JSX.Elem
           <Routes>
             <Route element={<MolduraSemaforo />}>
               <Route index element={<MapaPlataforma />} />
-              <Route path="comite" element={<TelaDoDesenho tela={comite}><Comite /></TelaDoDesenho>} />
+              <Route
+                path="comite"
+                element={
+                  <TelaDoDesenho tela={comite} comoLer={<ComoLerDoComite />}>
+                    <Comite />
+                  </TelaDoDesenho>
+                }
+              />
               <Route path="municipio/:id" element={<TelaDoDesenho tela={ficha} comoLer={<ForaDoPainelDaFicha />}><FichaMunicipio /></TelaDoDesenho>} />
               <Route
                 path="gestora"

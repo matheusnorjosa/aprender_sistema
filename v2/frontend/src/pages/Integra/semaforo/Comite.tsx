@@ -1,124 +1,467 @@
 /**
- * Semáforo — Comitê de Satisfação (DADOS SIMULADOS).
+ * Tela 1 · Painel do Comitê de Satisfação (DADOS SIMULADOS), no desenho V3 (v3_p02; especificação de fidelidade de
+ * 02/12/2026, T1-01 a T1-17 e N1 a N10). As zonas, na ordem do desenho: Z1 o ciclo, o tipo de Comitê, a fase, o
+ * contador e "Publicar Semáforo"; Z5 a faixa do vermelho imediato; Z2 os números; Z3 os filtros e o "Exportar"; Z4 os
+ * municípios agrupados pela cor sugerida, em 3 colunas; Z6 a decisão do município escolhido.
  *
- * Um cartão por município com a cor que a regra sugere para o ciclo atual (com os dados até "hoje"), o
- * motivo, o que ficou sem dado e a seta de mudança desde a cor publicada no ciclo anterior. O Comitê
- * confirma a cor sugerida ou a altera; alterar exige a justificativa escrita. O pior vem primeiro, e o
- * filtro mostra só uma cor. Requisitos: Requisitos_Modulo_Semaforo_Risco_Municipal.pdf, seções 3, 4 e 7.
+ * Confirmar a cor é separado de publicar: "Publicar Semáforo" só acende com todas as cores do Comitê em curso
+ * confirmadas, e as tarefas nascem na publicação (o vermelho imediato continua mudando a cor na hora). No extraordinário,
+ * só os convocados (P9). A gestora pedagógica e a Líder só leem (D4). As fases são do PR D: aqui, "em Comitê" e
+ * "publicado".
  *
- * Decisões do dono de 25/11: um vermelho (um indicador ou três amarelos) muda a cor em vigor na hora, e o
- * Comitê confirma ou desfaz depois (38, 39 e 42); a SPE marca a data do Comitê ordinário (40) e convoca o
- * extraordinário a critério dela (41). As duas coisas ficam na seção "Datas do Comitê".
+ * Arranjo (A6 e 4.2): com o painel largo, as 3 colunas e a Z6 lado a lado; com o painel estreito, a Z6 desce para baixo
+ * das colunas (`integra.css`, pela largura do painel); abaixo de 768 px, uma coluna, e a Z6 abre logo abaixo do cartão.
  */
-import { useEffect, useState, type FormEvent, type JSX } from 'react';
-import { Link } from 'react-router';
-import { Typography } from 'antd';
+import { Fragment, useEffect, useRef, useState, type FormEvent, type JSX, type ReactNode } from 'react';
+import { Link, useLocation, useSearchParams } from 'react-router';
+import { Button, Grid } from 'antd';
 
-import { CLASSE_CAMPO, CLASSE_ROTULO, formatarDia } from '../ica/componentes/estilos';
-import { AvisoQuemVe } from './componentes/PecasDoRegistro';
-import { CorComNome, Mudanca } from './componentes/PecasDoAcompanhamento';
-import { Tendencia } from './componentes/PecasDoDesenho';
+import { CLASSE_CAMPO, formatarDia } from '../ica/componentes/estilos';
+import { baixarCsv } from '../ica/exportar';
+import { VISUAL_SEMAFORO, type TomSemaforo } from '../visual';
+import { nomeDoMunicipio } from './componentes/corEAlerta';
 import {
-  cicloAnterior,
-  mesesDoCiclo,
-  periodoDoCiclo,
-  type CicloAvaliado,
-  type MunicipioSemaforo,
-  type SituacaoMunicipio,
-} from './dados';
-import { amarelosPorExtenso, explicarCor, lista, ROTULO_COR, tarefaAberta, textoSemDado } from './regras';
-import { useSemaforoDemo } from './SemaforoDemoContext';
-import type { Cor, DecisaoComite, OrigemDecisao } from './tipos';
+  Bolinha,
+  BotaoPrincipal,
+  ComoLerEstaTela,
+  Exportar,
+  LinhaDeFiltros,
+  PilulaCor,
+  Selo,
+  SeloNeutro,
+  SeloPrazo,
+  Tendencia,
+} from './componentes/PecasDoDesenho';
+import { NO_COMECO, nomeDoCiclo, ordenarFila, type MunicipioSemaforo, type SituacaoMunicipio } from './dados';
+import { RAIZ, usePerfil } from './navegacao';
+import type { Parametros } from './parametros';
+import { estadoDaTarefa, lista, mudancaEntreCiclos, ROTULO_COR, tarefaAberta } from './regras';
+import { corConfirmada, useSemaforoDemo, type FaseCiclo } from './SemaforoDemoContext';
+import type { AvaliacaoIndicador, ChaveTarefa, Cor, Indicador, MotivoCor, ResultadoCor, TarefaResposta } from './tipos';
 import { useEstadoDaFicha } from './voltarDaFicha';
 
-const { Title } = Typography;
+const { tons } = VISUAL_SEMAFORO;
+const CINZA = VISUAL_SEMAFORO.textoCabecalho;
 
-const CORES: readonly Cor[] = ['vermelho', 'amarelo', 'verde'];
-const GRAVIDADE: Record<Cor, number> = { vermelho: 0, amarelo: 1, verde: 2 };
+/** A fila de decisão: o vermelho primeiro (T1-08). */
+const COLUNAS: readonly Cor[] = ['vermelho', 'amarelo', 'verde'];
 
-const CLASSE_FOCO = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-dark';
-const CLASSE_BOTAO = `rounded border px-3 py-1 text-sm font-semibold ${CLASSE_FOCO}`;
-const BOTAO_PRINCIPAL = `${CLASSE_BOTAO} border-primary-dark bg-primary-dark text-white hover:bg-primary`;
-const BOTAO_SECUNDARIO = `${CLASSE_BOTAO} border-[#8c8c8c] bg-white text-[#1f1f1f] hover:border-primary-dark`;
+const ID_DECISAO = 'comite-decisao';
+const ID_TITULO_DECISAO = 'comite-decisao-titulo';
+const ID_AVISO = 'comite-aviso';
+const idDoCartao = (m: MunicipioSemaforo): string => `comite-cartao-${m.id}`;
+
+const FASE: Record<FaseCiclo, { texto: string; tom: TomSemaforo }> = {
+  aberto: { texto: 'Fase: aberto', tom: 'neutro' },
+  consolidacao: { texto: 'Fase: em consolidação', tom: 'neutro' },
+  comite: { texto: 'Fase: em Comitê', tom: 'amarelo' },
+  publicado: { texto: 'Fase: publicado', tom: 'verde' },
+};
+
+/** "Regra: …" na Z6 (T1-12). */
+const REGRA: Record<MotivoCor, string> = {
+  indicador_vermelho: 'vermelho imediato',
+  tres_amarelos: 'vermelho por acúmulo',
+  pior_indicador: 'pior indicador',
+  em_recuperacao: 'em recuperação',
+  sem_alerta: 'todos verdes',
+  // O ciclo ainda não fechou e nada piorou: vale a cor publicada (motor de hoje; o Comitê vem depois do ciclo no B2).
+  ciclo_em_andamento: 'cor publicada mantida até o ciclo fechar',
+};
+
+/** Os 5 indicadores na Z6, com o texto do desenho (T1-13). */
+const NA_DECISAO: Record<Indicador, string> = {
+  media_pesquisa: 'Média da pesquisa',
+  nps: 'NPS do articulador',
+  cronograma: 'Cronograma cumprido',
+  ocorrencias: 'Ocorrências no trimestre',
+  resposta_pesquisa: 'Resposta à pesquisa',
+};
+
+/** Os indicadores na ordem do desenho, para a planilha. */
+const INDICADORES = Object.keys(NA_DECISAO) as Indicador[];
+
+/** O I5 em texto, como na Tela 11 (T11-03). */
+const RESPOSTA: Record<Cor, string> = { verde: 'respondeu', amarelo: '1 ciclo sem resposta', vermelho: '2 ciclos seguidos' };
+
+const NO_CARTAO: Partial<Record<Indicador, string>> = {
+  media_pesquisa: 'Média',
+  nps: 'NPS',
+  cronograma: 'Cronograma',
+  ocorrencias: 'Ocorrências:',
+};
+
+/** O indicador que definiu a cor, no cartão: "NPS 5,80", "Ocorrências: 1 leve", "sem resposta em 2 ciclos". */
+function noCartao(a: AvaliacaoIndicador): string {
+  if (a.indicador === 'resposta_pesquisa') return a.cor === 'vermelho' ? 'sem resposta em 2 ciclos' : 'sem resposta no ciclo';
+  const nome = NO_CARTAO[a.indicador];
+  return nome ? `${nome} ${a.texto}` : a.texto;
+}
+
+/**
+ * Na faixa Z5, a regra que o indicador em vermelho quebrou, como no desenho ("NPS abaixo de 7"). O indicador que já
+ * saiu do vermelho (o NPS que subiu para amarelo com outra resposta) vem com o valor, como no cartão; as ocorrências,
+ * só com o texto ("1 reclamação"); a resposta, como no cartão.
+ */
+function quebrou(a: AvaliacaoIndicador, p: Parametros): string {
+  const i = a.indicador;
+  if (i === 'ocorrencias') return a.texto;
+  if (a.cor !== 'vermelho' || i === 'resposta_pesquisa') return noCartao(a);
+  // O limite do ciclo aberto, com os parâmetros da Tela 11.
+  const limite = p.faixas[i].amarelo.toLocaleString('pt-BR');
+  return `${NO_CARTAO[i] ?? ''} abaixo de ${limite}${i === 'cronograma' ? '%' : ''}`;
+}
+
+const decisivos = (r: ResultadoCor): string =>
+  r.avaliacoes
+    .filter((a) => r.decisivos.includes(a.indicador))
+    .map(noCartao)
+    .join(' · ');
 
 interface Linha {
   m: MunicipioSemaforo;
   s: SituacaoMunicipio;
-  atual: CicloAvaliado;
-  /** Cor publicada no ciclo anterior (base da seta). */
+  /** A cor sugerida agora. */
+  r: ResultadoCor;
+  /** A cor publicada no ciclo anterior (base da tendência). */
   anterior: Cor | null;
+  confirmada: Cor | null;
 }
 
 /**
- * O formulário aberto no cartão: alterar a cor sugerida; ou, com o vermelho na hora em vigor (decisão 38), desfazer o
- * vermelho (verde ou amarelo) ou confirmar o vermelho quando a sugerida já é outra (a justificativa é obrigatória).
+ * A cor que vale: a confirmada (ou publicada) pelo Comitê, ou a sugerida enquanto falta confirmar. Só para a seta (a do
+ * cartão, o ▲/▼ da Z2 e a "Mudança" da planilha): os números da Z2, as colunas e o filtro Cor contam a sugerida, como no
+ * desenho (T1-06 e T1-08 com os mesmos números).
  */
-type Modo = 'alterar' | 'desfazer' | 'confirmar';
+const corFinal = (l: Linha): Cor => l.confirmada ?? l.r.cor;
 
-interface Alteracao {
-  municipio: number;
-  modo: Modo;
-  cor: Cor | null;
-  justificativa: string;
-  erros: string[];
+/**
+ * Com o ciclo aberto, a cor mantida vem do ciclo que a publicou: o número do ciclo e o que a definiu lá ("5" e
+ * "NPS 5,80"). `null` quando o Comitê publicou outra cor que não a sugerida, ou a sugerida não teve indicador em alerta.
+ * O Comitê julgar o ciclo fechado é do PR D e do B2 (Para validar, "A Tela 1 com o ciclo ainda aberto").
+ */
+function doCicloQuePublicou(s: SituacaoMunicipio): { ciclo: string; texto: string } | null {
+  const c = s.ciclos
+    .slice(0, -1)
+    .filter((x) => x.decisao !== null)
+    .at(-1);
+  if (!c || c.decisao?.cor_publicada !== c.resultado.cor) return null;
+  const r = c.resultado;
+  const texto =
+    r.motivo === 'tres_amarelos' ? `${r.decisivos.length} indicadores em amarelo` : r.motivo === 'em_recuperacao' ? 'em recuperação' : decisivos(r);
+  return texto ? { ciclo: c.ciclo.split('.')[1] ?? c.ciclo, texto } : null;
 }
 
-type Filtro = Cor | 'todas';
+/**
+ * O motivo da cor no cartão (T1-09), nas palavras do desenho: cada cartão diz o indicador que definiu a cor. "Todos
+ * verdes" só quando é verdade: com os 5 indicadores verdes ("Todos verdes no ciclo" fica para o "em recuperação", como o
+ * Município E do desenho).
+ */
+function motivo({ r, s }: Linha): string {
+  if (r.motivo === 'indicador_vermelho') return `${decisivos(r)} · vermelho imediato`;
+  if (r.motivo === 'tres_amarelos') return `${r.decisivos.length} indicadores em amarelo`;
+  if (r.decisivos.length > 0) return decisivos(r);
+  if (r.motivo === 'ciclo_em_andamento' && !r.em_recuperacao) {
+    const publicou = doCicloQuePublicou(s);
+    return publicou ? `Ciclo ${publicou.ciclo}: ${publicou.texto} · cor mantida até o ciclo fechar` : REGRA.ciclo_em_andamento;
+  }
+  if (r.sem_dado.length > 0) return `Sem alerta · ${r.sem_dado.length} sem dado`;
+  return r.em_recuperacao ? 'Todos verdes no ciclo' : 'Todos os indicadores verdes';
+}
 
-const nomeDe = (m: MunicipioSemaforo): string => `${m.nome}-${m.uf}`;
+/** "Regra: …" na Z6 e na planilha (T1-12). O ciclo limpo é "todos os indicadores com dado em verde" (V2 p13). */
+function regra({ r, s }: Linha): string {
+  if (r.em_recuperacao) return 'em recuperação';
+  if (r.motivo === 'sem_alerta' && r.sem_dado.length > 0) return `todos verdes com dado (${r.sem_dado.length} sem dado)`;
+  const publicou = r.motivo === 'ciclo_em_andamento' && r.decisivos.length === 0 ? doCicloQuePublicou(s) : null;
+  return publicou ? `${REGRA.ciclo_em_andamento} (ciclo ${publicou.ciclo}: ${publicou.texto})` : REGRA[r.motivo];
+}
 
-/** Quem publicou a decisão, para o fim da frase "publicada em 02/12/2026 pelo Comitê extraordinário". */
-const POR_QUEM: Record<OrigemDecisao, string> = {
-  vermelho_automatico: ', na hora',
-  comite_ordinario: ' pelo Comitê ordinário',
-  comite_extraordinario: ' pelo Comitê extraordinário',
+type ChaveFiltro = 'gestora' | 'coordenador' | 'projeto' | 'uf' | 'cor';
+
+/** O recorte guardado no endereço (N4: "Voltar ao Comitê", depois da Ficha, devolve a fila como estava). */
+const lerFiltros = (b: URLSearchParams): Record<ChaveFiltro, string> => ({
+  gestora: b.get('gestora') ?? '',
+  coordenador: b.get('coordenador') ?? '',
+  projeto: b.get('projeto') ?? '',
+  uf: b.get('uf') ?? '',
+  cor: b.get('cor') ?? '',
+});
+
+function passa(l: Linha, f: Record<ChaveFiltro, string>): boolean {
+  return (
+    (f.gestora === '' || String(l.m.gestora_referencia) === f.gestora) &&
+    (f.coordenador === '' || l.m.projetos.some((p) => String(p.coordenador) === f.coordenador)) &&
+    (f.projeto === '' || l.m.projetos.some((p) => p.nome === f.projeto)) &&
+    (f.uf === '' || l.m.uf === f.uf) &&
+    (f.cor === '' || l.r.cor === f.cor)
+  );
+}
+
+const porNome = (a: string, b: string): number => a.localeCompare(b, 'pt-BR');
+
+/** O nome curto da tarefa no cartão, como no desenho ("contato 48 h vence hoje", "plano de ação em 15 dias"). */
+const TAREFA_CURTA: Record<ChaveTarefa, string> = {
+  contato_articulador: 'contato com o articulador',
+  observacao_formacao: 'observação de formação',
+  contato_48h: 'contato 48 h',
+  reuniao_secretaria: 'reunião com a Secretaria',
+  plano_acao: 'plano de ação',
+  devolutiva: 'devolutiva',
+  visita_tecnica: 'visita técnica',
 };
 
+/** O desenho mostra o prazo cinza só quando ele está perto ("plano de ação em 15 dias"). */
+const PRAZO_PERTO = 15;
+
 /**
- * O que acontece com as tarefas quando o Comitê publica `cor` sobre a decisão em vigor (decisões 42 e 43).
- * `abertasDaCor`: o município tem tarefas abertas de `cor` de antes, que ficam substituídas.
+ * O selo da tarefa aberta de prazo mais perto (T1-09): a que vence hoje ou venceu, na cor do prazo; a que vence em até
+ * 15 dias, cinza, com os dias que faltam. Mais longe que isso, o cartão fica sem selo, como os amarelos do desenho.
  */
-function efeitoNasTarefas(anterior: DecisaoComite | null, ciclo: string, cor: Cor, abertasDaCor: boolean): string {
-  const nome = (c: Cor): string => ROTULO_COR[c].toLowerCase();
-  const novas = cor === 'verde' ? '' : ` As tarefas do ${nome(cor)} começam hoje.`;
-  if (anterior?.ciclo === ciclo) {
-    if (anterior.cor_publicada === cor) {
-      return anterior.origem === 'vermelho_automatico'
-        ? ' O Comitê confirmou o vermelho na hora: as tarefas seguem.'
-        : ' A mesma cor já valia neste ciclo: as tarefas seguem.';
-    }
-    // Decisão 42: só o vermelho desfeito cancela as tarefas abertas; as do amarelo seguem (aviso `textoContinuam`).
-    const canceladas =
-      anterior.cor_publicada === 'vermelho'
-        ? ' As tarefas abertas do vermelho ficam canceladas pelo Comitê; as feitas continuam registradas.'
-        : '';
-    const substituidas =
-      cor !== 'verde' && abertasDaCor
-        ? ` As tarefas do ${nome(cor)} começam hoje; as que estavam abertas do ${nome(cor)} ficam substituídas.`
-        : novas;
-    return `${canceladas}${substituidas}`;
-  }
-  if (cor !== 'verde' && anterior?.cor_publicada === cor) {
-    return ` As tarefas do ${nome(cor)} abrem de novo; as que estavam abertas ficam substituídas.`;
-  }
-  return novas;
+function seloDaTarefa(tarefas: readonly TarefaResposta[], hoje: string): JSX.Element | null {
+  const tarefa = tarefas.filter(tarefaAberta).sort((a, b) => a.prazo_em.localeCompare(b.prazo_em))[0];
+  if (!tarefa) return null;
+  const nome = TAREFA_CURTA[tarefa.chave];
+  const estado = estadoDaTarefa(tarefa, hoje);
+  if (estado === 'vence_hoje') return <SeloPrazo situacao="vence_hoje">{`${nome} vence hoje`}</SeloPrazo>;
+  if (estado === 'vencida') return <SeloPrazo situacao="vencida">{`${nome} vencida`}</SeloPrazo>;
+  const dias = Math.round((Date.parse(tarefa.prazo_em) - Date.parse(hoje)) / 86_400_000);
+  if (dias > PRAZO_PERTO) return null;
+  return <SeloNeutro>{`${nome} em ${dias === 1 ? '1 dia' : `${dias} dias`}`}</SeloNeutro>;
 }
 
-export default function Comite(): JSX.Element {
-  const { dados, situacoes, decidir, marcarComite, convocarExtraordinario, parametros } = useSemaforoDemo();
+/** O "●" com a altura dos algarismos, como no desenho (a mesma conta da `PilulaCor`). */
+const BOLINHA_GRANDE = 'text-[1.6em] leading-[0]';
+
+/** L10: o número grande, com o rótulo embaixo; nas cores, o fundo e a bolinha da cor (T1-06). */
+function Numero({ cor, rotulo, largo = false, children }: { cor?: Cor; rotulo: string; largo?: boolean; children: ReactNode }): JSX.Element {
+  const tom = cor ? tons[cor] : null;
+  return (
+    <li
+      // `largo`: no celular, o "▲ 0 · ▼ 2" ocupa a linha toda, sem quebrar.
+      className={`min-w-0 rounded-[10px] border border-solid px-4 py-2.5 ${largo ? 'col-span-2 md:col-span-1' : ''}`}
+      style={{ background: tom?.fundo ?? '#fff', borderColor: tom?.fundo ?? VISUAL_SEMAFORO.borda }}
+    >
+      <span className="block text-[28px] font-bold leading-tight tabular-nums" style={{ color: tom?.texto ?? '#1f1f1f' }}>
+        {cor && (
+          <>
+            <span aria-hidden="true" className={BOLINHA_GRANDE}>
+              ●
+            </span>{' '}
+          </>
+        )}
+        {children}
+      </span>{' '}
+      <span className="block" style={{ color: tom?.texto ?? CINZA }}>
+        {rotulo}
+      </span>
+    </li>
+  );
+}
+
+/** O valor na Z6 e na planilha: "1 reclamação", "92,00%", "respondeu". */
+const valorDoIndicador = (a: AvaliacaoIndicador, cor: Cor): string => (a.indicador === 'resposta_pesquisa' ? RESPOSTA[cor] : a.texto);
+
+/** O indicador na planilha, como na Z6: "1 reclamação · vermelho", "Sem dado". */
+const naPlanilha = (a: AvaliacaoIndicador | undefined): string =>
+  !a || a.cor === 'sem_dado' ? 'Sem dado' : `${valorDoIndicador(a, a.cor)} · ${ROTULO_COR[a.cor].toLowerCase()}`;
+
+/**
+ * A cor de cada indicador na Z6: o valor numa pílula da cor (T1-13), com o nome da cor escrito ao lado, como o "●" da A1:
+ * quem não distingue o vermelho do verde lê a cor (WCAG 1.4.1). Exceção ao desenho registrada na Para validar.
+ */
+function ValorNaDecisao({ a }: { a: AvaliacaoIndicador }): JSX.Element {
+  if (a.cor === 'sem_dado') return <PilulaCor cor="sem_dado" />;
+  return (
+    <Selo tom={a.cor}>
+      <span className="tabular-nums">{valorDoIndicador(a, a.cor)}</span>
+      <span className="font-normal"> · {ROTULO_COR[a.cor].toLowerCase()}</span>
+    </Selo>
+  );
+}
+
+interface DecisaoProps {
+  l: Linha;
+  /** A justificativa já gravada: a da confirmação deste Comitê ou a da cor publicada neste ciclo. */
+  justificativaInicial: string;
+  /** Pode confirmar a cor (SPE, com o Comitê em curso). */
+  editavel: boolean;
+  publicada: boolean;
+  /** No celular, a decisão fica dentro da coluna. */
+  celular: boolean;
+  /** Devolve os erros; vazio = confirmada. */
+  aoConfirmar: (cor: Cor, justificativa: string) => string[];
+}
+
+/** Os links de "Evidências:" não quebram no meio, como no desenho. Estilo, e não classe: o link sem classe ganha a cor e o
+ * sublinhado do desenho (`integra.css`). */
+const SEM_QUEBRA = { whiteSpace: 'nowrap' } as const;
+
+/** Z6: a decisão do município escolhido (T1-12 a T1-16). */
+function Decisao({ l, justificativaInicial, editavel, publicada, celular, aoConfirmar }: DecisaoProps): JSX.Element {
   const estadoDaFicha = useEstadoDaFicha();
-  const [filtro, setFiltro] = useState<Filtro>('todas');
-  const [alteracao, setAlteracao] = useState<Alteracao | null>(null);
+  const [cor, setCor] = useState<Cor>(l.confirmada ?? l.r.cor);
+  const [justificativa, setJustificativa] = useState(justificativaInicial);
+  const [erros, setErros] = useState<string[]>([]);
+  const campo = useRef<HTMLTextAreaElement>(null);
+  // Cada envio com erro leva o foco ao campo, que lê o erro (aria-describedby): no 2º envio, o alerta não muda e o
+  // leitor de tela ficava calado. Cada envio cria uma lista nova, e o efeito roda de novo.
+  useEffect(() => {
+    if (erros.length > 0) campo.current?.focus();
+  }, [erros]);
+  const ficha = `${RAIZ}/municipio/${l.m.id}`;
+  // Dentro da coluna (h3), no celular, o título desce um nível: os cartões seguintes não ficam embaixo da decisão.
+  const Titulo = celular ? 'h4' : 'h3';
+  const enviar = (e: FormEvent): void => {
+    e.preventDefault();
+    setErros(aoConfirmar(cor, justificativa));
+  };
+  const fio = <hr className="my-3 border-0 border-t border-solid" style={{ borderColor: VISUAL_SEMAFORO.borda }} />;
+  return (
+    <section
+      id={ID_DECISAO}
+      aria-labelledby={ID_TITULO_DECISAO}
+      className="sem-comite-decisao min-w-0 rounded-xl border-2 border-solid bg-white p-4 sm:p-5"
+      style={{ borderColor: VISUAL_SEMAFORO.destaque }}
+    >
+      {/* h3: a Z6 fica dentro da Z4 (h2), ao lado das colunas (h3); no celular, h4, dentro da coluna. */}
+      <Titulo id={ID_TITULO_DECISAO} tabIndex={-1} className="m-0 flex items-center gap-2 text-lg font-bold">
+        <Bolinha numero={6} />{' '}
+        <span>
+          Decisão ·{' '}
+          <Link to={ficha} state={estadoDaFicha}>
+            {nomeDoMunicipio(l.m)}
+          </Link>
+        </span>
+      </Titulo>
+      <p className="m-0 mt-3 text-sm" style={{ color: CINZA }}>
+        Cor sugerida pelo sistema
+      </p>
+      <p className="m-0 mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+        <PilulaCor cor={l.r.cor} />{' '}
+        <span className="text-sm" style={{ color: CINZA }}>
+          Regra: {regra(l)}
+        </span>
+      </p>
+      {fio}
+      {/* `list-none` tira a lista do VoiceOver no Safari; o `role="list"` a devolve (como nas outras listas da tela). */}
+      <ul role="list" aria-label="Indicadores" className="m-0 list-none space-y-1.5 p-0">
+        {l.r.avaliacoes.map((a) => (
+          <li key={a.indicador} className="flex items-center justify-between gap-x-3">
+            {/* Uma linha por indicador, com o valor à direita, como no desenho: sem espaço, quebra o rótulo, não a pílula. */}
+            <span className="min-w-0">{NA_DECISAO[a.indicador]}</span>
+            <span className="ml-auto shrink-0 text-right">
+              <ValorNaDecisao a={a} />
+            </span>
+          </li>
+        ))}
+      </ul>
+      {fio}
+      <p className="m-0 text-sm" style={{ color: CINZA }}>
+        <span>Evidências:</span>{' '}
+        <Link to={`${ficha}?aba=escutas`} state={estadoDaFicha} style={SEM_QUEBRA}>
+          ata da escuta
+        </Link>
+        {' · '}
+        <Link to={`${ficha}?aba=observacoes`} state={estadoDaFicha} style={SEM_QUEBRA}>
+          observação de formação
+        </Link>
+        {' · '}
+        <Link to={ficha} state={estadoDaFicha} style={SEM_QUEBRA}>
+          ficha completa
+        </Link>
+      </p>
+      {editavel ? (
+        <form noValidate onSubmit={enviar} className="mt-4">
+          <fieldset className="m-0 border-0 p-0">
+            <legend className="p-0 font-semibold">Cor confirmada</legend>
+            {/* O cartão já confirmado não abre igual a um pendente; o botão fica para quem quiser mudar a cor. */}
+            {l.confirmada && (
+              <p className="m-0 text-sm" style={{ color: CINZA }}>
+                {publicada ? 'Já publicada neste ciclo' : 'Já confirmada neste Comitê'}: {ROTULO_COR[l.confirmada]}.
+              </p>
+            )}
+            <div className="flex flex-wrap gap-x-5">
+              {(['verde', 'amarelo', 'vermelho'] as const).map((c) => (
+                <label key={c} className="flex min-h-10 cursor-pointer items-center gap-2">
+                  <input type="radio" name="comite-cor" value={c} checked={cor === c} onChange={() => setCor(c)} className="size-4" />
+                  {ROTULO_COR[c]}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <label htmlFor="comite-justificativa" className="mt-2 block font-semibold">
+            Justificativa
+          </label>
+          <p id="comite-justificativa-ajuda" className="m-0 text-sm" style={{ color: CINZA }}>
+            obrigatória só se a cor mudar
+          </p>
+          <textarea
+            ref={campo}
+            id="comite-justificativa"
+            rows={2}
+            value={justificativa}
+            onChange={(e) => setJustificativa(e.target.value)}
+            aria-invalid={erros.length > 0 || undefined}
+            aria-describedby={erros.length > 0 ? 'comite-justificativa-ajuda comite-justificativa-erro' : 'comite-justificativa-ajuda'}
+            className={`${CLASSE_CAMPO} mt-1.5`}
+          />
+          {erros.length > 0 && (
+            <p id="comite-justificativa-erro" role="alert" className="m-0 mt-1 text-sm font-semibold" style={{ color: tons.vermelho.texto }}>
+              {erros.join(' ')}
+            </p>
+          )}
+          <div className="mt-4">
+            <BotaoPrincipal htmlType="submit" block>
+              Confirmar cor
+            </BotaoPrincipal>
+          </div>
+        </form>
+      ) : (
+        <>
+          <p className="m-0 mt-4">
+            {l.confirmada ? (
+              <>
+                {publicada ? 'Cor publicada:' : 'Cor confirmada:'} <PilulaCor cor={l.confirmada} />
+              </>
+            ) : (
+              'Ainda sem cor confirmada neste ciclo.'
+            )}
+          </p>
+          {/* O "e por quê?" da tela (V2 p17): quem só lê vê por que o Comitê mudou a cor sugerida. */}
+          {justificativaInicial && <p className="m-0 mt-1 text-sm">Justificativa: {justificativaInicial}</p>}
+        </>
+      )}
+    </section>
+  );
+}
+
+/** "Publicar Semáforo" desabilitado, como no desenho: verde-claro com o texto branco (controle desabilitado; 4.1). */
+const PUBLICAR_DESABILITADO = { background: '#b8dcc4', borderColor: '#b8dcc4', color: '#fff', cursor: 'not-allowed' };
+
+export default function Comite(): JSX.Element {
+  const { dados, situacoes, fase, confirmacoes, convocados, confirmarCor, publicarSemaforo, convocarExtraordinario, parametros } =
+    useSemaforoDemo();
+  const { perfil } = usePerfil();
+  // D4: a gestora pedagógica e a Líder só leem.
+  const podeDecidir = perfil.chave === 'spe';
+  const celular = Grid.useBreakpoint().md === false;
+  // O recorte e o município escolhido moram no estado (a tela responde na hora) e ficam também no endereço (`guardar`):
+  // "Voltar ao Comitê", depois da Ficha, volta ao lugar na fila (N4).
+  const [busca, setBusca] = useSearchParams();
+  const { key } = useLocation();
+  const [filtros, setFiltros] = useState(() => lerFiltros(busca));
+  const [abertas, setAbertas] = useState<readonly Cor[]>([]);
+  // O município que veio no endereço ao abrir a tela (a volta da Ficha) e se a página acabou de abrir (endereço
+  // digitado ou colado: a `key` "default" do React Router).
+  const [doEndereco] = useState(() => Number(busca.get('municipio')) || null);
+  const [primeiraAbertura] = useState(key === 'default');
+  const [escolhido, setEscolhido] = useState<number | null>(doEndereco);
   const [aviso, setAviso] = useState('');
-  const hoje = dados.data_referencia;
-  const ordinario = dados.comites.filter((c) => c.ciclo === dados.ciclo_atual && c.tipo === 'ordinario').at(-1) ?? null;
-  const extraordinarios = dados.comites
-    .filter((c) => c.ciclo === dados.ciclo_atual && c.tipo === 'extraordinario')
-    .map((c) => c.data)
-    .sort();
-  const [dataComite, setDataComite] = useState(ordinario?.data ?? '');
-  const [errosData, setErrosData] = useState<string[]>([]);
-  // Id do elemento que recebe o foco depois da próxima pintura (o formulário que abriu, o botão que ficou).
+  // WCAG 4.1.3: depois de trocar um filtro, o leitor de tela ouve quantos municípios ficaram (região viva sem a caixa
+  // verde do aviso).
+  const [filtrou, setFiltrou] = useState(false);
+  // Id do elemento que recebe o foco depois da próxima pintura (a decisão, o primeiro cartão que apareceu).
   const [foco, setFoco] = useState<string | null>(null);
 
   useEffect(() => {
@@ -127,328 +470,486 @@ export default function Comite(): JSX.Element {
     setFoco(null);
   }, [foco]);
 
-  const ciclo = dados.ciclo_atual;
-  const linhas: Linha[] = situacoes
-    .map((s, i) => {
-      const n = s.ciclos.length;
-      return { m: dados.municipios[i]!, s, atual: s.ciclos[n - 1]!, anterior: s.ciclos[n - 2]?.decisao?.cor_publicada ?? null };
-    })
-    .sort((a, b) => GRAVIDADE[a.atual.resultado.cor] - GRAVIDADE[b.atual.resultado.cor] || a.m.nome.localeCompare(b.m.nome, 'pt-BR'));
-  const porCor = (cor: Cor): number => linhas.filter((l) => l.atual.resultado.cor === cor).length;
-  const visiveis = filtro === 'todas' ? linhas : linhas.filter((l) => l.atual.resultado.cor === filtro);
+  // N4: de volta da Ficha (pelo "Voltar ao Comitê" ou pelo "voltar" do navegador), o foco vai ao cartão escolhido, e a
+  // página rola até ele. Num quadro depois, porque o `useTopoAoTrocarDeTela` (IntegraLayout) é efeito do pai: roda
+  // depois deste, leva a página ao topo e o foco ao h1. Na primeira abertura da página, o foco fica onde está.
+  useEffect(() => {
+    if (doEndereco === null || primeiraAbertura) return;
+    const quadro = requestAnimationFrame(() => document.getElementById(`comite-cartao-${doEndereco}`)?.focus());
+    return () => cancelAnimationFrame(quadro);
+  }, [doEndereco, primeiraAbertura]);
 
-  function publicar(l: Linha, cor: Cor, justificativa: string | null): boolean {
-    const r = decidir(l.m.id, cor, justificativa);
-    if (!r.ok) {
-      setAlteracao((a) => (a ? { ...a, erros: r.erros } : a));
-      return false;
-    }
-    const abertas = dados.tarefas.filter((t) => t.municipio === l.m.id && tarefaAberta(t));
-    const abertasDaCor = abertas.some((t) => t.cor === cor);
-    // Leitura do protótipo (Para validar): as tarefas abertas de outra cor seguem abertas, salvo as do vermelho que o
-    // Comitê desfez no mesmo ciclo (decisão 42, `tarefasDepoisDaPublicacao`). O aviso diz quais.
-    const anterior = l.s.decisao_vigente;
-    const desfeita = anterior?.ciclo === ciclo && anterior.cor_publicada === 'vermelho' ? 'vermelho' : null;
-    const continuam = abertas.filter((t) => t.cor !== cor && t.cor !== desfeita);
-    const textoContinuam = (['vermelho', 'amarelo'] as const)
-      .map((c) => [c, continuam.filter((t) => t.cor === c).map((t) => t.titulo)] as const)
-      .filter(([, titulos]) => titulos.length > 0)
-      .map(([c, titulos]) => ` As tarefas abertas do ${ROTULO_COR[c].toLowerCase()} que vinham de antes continuam abertas: ${lista(titulos)}.`)
-      .join('');
-    setAviso(`Publicado: ${nomeDe(l.m)} em ${ROTULO_COR[cor]}.${efeitoNasTarefas(anterior, ciclo, cor, abertasDaCor)}${textoContinuam}`);
-    return true;
+  // Sem nada no endereço ("Comitê" no menu), a tela volta ao começo, como o endereço diz. O `guardar` só deixa o
+  // endereço vazio com o recorte já vazio e sem município escolhido.
+  useEffect(() => {
+    if (busca.toString() !== '') return;
+    setFiltros(lerFiltros(busca));
+    setEscolhido(null);
+  }, [busca]);
+
+  const hoje = dados.data_referencia;
+  const ciclo = dados.ciclo_atual;
+  const linhas: Linha[] = situacoes.map((s, i) => {
+    const n = s.ciclos.length;
+    return {
+      m: dados.municipios[i]!,
+      s,
+      r: s.ciclos[n - 1]!.resultado,
+      anterior: s.ciclos[n - 2]?.decisao?.cor_publicada ?? null,
+      confirmada: corConfirmada(s, confirmacoes),
+    };
+  });
+  // A ordem da fila, como no desenho (`ordenarFila`, a mesma do começo da demonstração). O Comitê em curso: o ciclo
+  // inteiro no ordinário, só os convocados no extraordinário (P9).
+  const porMunicipio = new Map(linhas.map((l) => [l.m.id, l]));
+  const todas = ordenarFila(dados, situacoes, (id) => nomeDoMunicipio(porMunicipio.get(id)!.m))
+    .map((s) => porMunicipio.get(s.municipio)!)
+    .filter((l) => convocados === null || convocados.includes(l.m.id));
+  const opcoes: Record<ChaveFiltro, readonly (readonly [string, string])[]> = {
+    gestora: dados.pessoas
+      .filter((p) => dados.municipios.some((m) => m.gestora_referencia === p.id))
+      .sort((a, b) => porNome(a.nome, b.nome))
+      .map((p) => [String(p.id), p.nome] as const),
+    coordenador: dados.coordenadores
+      .filter((c) => dados.municipios.some((m) => m.projetos.some((p) => p.coordenador === c.id)))
+      .sort((a, b) => porNome(a.nome, b.nome))
+      .map((c) => [String(c.id), c.nome] as const),
+    projeto: [...new Set(dados.municipios.flatMap((m) => m.projetos.map((p) => p.nome)))].sort(porNome).map((p) => [p, p] as const),
+    uf: [...new Set(dados.municipios.map((m) => m.uf))].sort(porNome).map((uf) => [uf, uf] as const),
+    cor: COLUNAS.map((c) => [c, ROTULO_COR[c]] as const),
+  };
+  // O valor do endereço que não está entre as opções (link antigo, projeto que mudou de nome) não recorta: vale o
+  // "Todas" que a lista mostra.
+  const valendo = Object.fromEntries(
+    Object.entries(filtros).map(([k, v]) => [k, opcoes[k as ChaveFiltro].some(([x]) => x === v) ? v : '']),
+  ) as Record<ChaveFiltro, string>;
+  const recorte = todas.filter((l) => passa(l, valendo));
+  const daCor = (cor: Cor): Linha[] => recorte.filter((l) => l.r.cor === cor);
+  // A coluna aberta no "+ N municípios", ou a do município que veio no endereço quando ele está depois dos 3 primeiros
+  // (N4). O de agora não conta: escolher o 1º cartão fecharia a coluna debaixo da pessoa.
+  const aberta = (cor: Cor): boolean => abertas.includes(cor) || daCor(cor).findIndex((l) => l.m.id === doEndereco) >= NO_COMECO;
+  const mostradas = COLUNAS.flatMap((c) => (aberta(c) ? daCor(c) : daCor(c).slice(0, NO_COMECO)));
+  // O primeiro da fila já vem escolhido, como no desenho; no celular, a decisão só abre no toque.
+  const selecionada = mostradas.find((l) => l.m.id === escolhido) ?? (celular ? null : (mostradas[0] ?? null));
+
+  const confirmadas = todas.filter((l) => l.confirmada !== null).length;
+  const publicado = fase === 'publicado' && convocados === null;
+  const editavel = podeDecidir && (fase === 'comite' || convocados !== null);
+  const motivoPublicar = publicado
+    ? 'O Semáforo deste ciclo já foi publicado.'
+    : confirmadas < todas.length
+      ? `Publicar acende quando todas as cores ${convocados ? 'dos municípios convocados' : 'do ciclo'} estiverem confirmadas.`
+      : null;
+  // O selo do desenho, sem a data (T1-03). Onde a SPE marca a data do ordinário (decisão 40) está em "Para validar".
+  const tipoDoComite = convocados ? 'Comitê extraordinário' : 'Comitê ordinário';
+
+  // A faixa diz quem espera um Comitê fora do que está em curso: com o extraordinário aberto, o vermelho imediato que
+  // chegou depois da convocação fica de fora dele e espera a próxima (P9).
+  const imediatos = linhas.filter((l) => l.s.aguardando_comite && !(convocados ?? []).includes(l.m.id));
+  const porQue = (l: Linha): string =>
+    l.r.motivo === 'tres_amarelos'
+      ? `${l.r.decisivos.length} indicadores em amarelo`
+      : l.r.avaliacoes
+          .filter((a) => l.r.decisivos.includes(a.indicador))
+          .map((a) => quebrou(a, parametros))
+          .join(' · ');
+  const textoDoImediato =
+    imediatos.length === 1
+      ? `${nomeDoMunicipio(imediatos[0]!.m)} passou a vermelho fora do ciclo${porQue(imediatos[0]!) ? ` (${porQue(imediatos[0]!)})` : ''}.`
+      : `${lista(imediatos.map((l) => `${nomeDoMunicipio(l.m)}${porQue(l) ? ` (${porQue(l)})` : ''}`))} passaram a vermelho fora do ciclo.`;
+
+  // O ▲/▼ da Z2 e a seta do cartão comparam a cor que vale (a que o Comitê confirmou ou publicou) com a do ciclo anterior.
+  const mudancas = recorte.map((l) => mudancaEntreCiclos(l.anterior, corFinal(l)).mudanca);
+  const melhoraram = mudancas.filter((m) => m === 'melhorou').length;
+  const pioraram = mudancas.filter((m) => m === 'piorou').length;
+
+  const nomeDaGestora = (m: MunicipioSemaforo): string => dados.pessoas.find((p) => p.id === m.gestora_referencia)?.nome ?? '';
+  const filtro = (chave: ChaveFiltro, rotulo: string, todos: string) => ({
+    id: `comite-filtro-${chave}`,
+    rotulo,
+    valor: valendo[chave],
+    opcoes: [['', todos] as const, ...opcoes[chave]],
+    aoMudar: (valor: string) => {
+      const novos = { ...valendo, [chave]: valor };
+      setFiltros(novos);
+      setFiltrou(true);
+      guardar(novos, escolhido);
+    },
+  });
+
+  /** Copia o recorte e o município escolhido para o endereço, sem nova entrada no histórico. */
+  function guardar(f: Record<ChaveFiltro, string>, municipio: number | null): void {
+    const p = new URLSearchParams(Object.entries(f).filter(([, v]) => v !== ''));
+    if (municipio !== null) p.set('municipio', String(municipio));
+    setBusca(p, { replace: true });
   }
 
-  function enviarData(evento: FormEvent): void {
-    evento.preventDefault();
-    const r = marcarComite(dataComite);
+  /** A justificativa já gravada: a da confirmação deste Comitê ou, sem ela, a da cor publicada neste ciclo. */
+  const justificativaDe = (l: Linha): string => {
+    const confirmacao = confirmacoes[l.m.id];
+    return (confirmacao ? confirmacao.justificativa : l.s.ciclos.at(-1)?.decisao?.justificativa) ?? '';
+  };
+
+  // N2: a planilha leva o que o cartão e a Z6 mostram de cada município do recorte.
+  const baixarPlanilha = (): void =>
+    baixarCsv(
+      `semaforo_comite_${ciclo}.csv`,
+      [
+        'Município',
+        'UF',
+        'Gestora de referência',
+        'Cor sugerida',
+        'Regra',
+        'Motivo',
+        'Mudança',
+        ...INDICADORES.map((i) => NA_DECISAO[i]),
+        'Cor confirmada',
+        'Justificativa',
+      ],
+      COLUNAS.flatMap(daCor).map((l) => [
+        l.m.nome,
+        l.m.uf,
+        nomeDaGestora(l.m),
+        ROTULO_COR[l.r.cor],
+        regra(l),
+        motivo(l),
+        mudancaEntreCiclos(l.anterior, corFinal(l)).texto,
+        ...INDICADORES.map((i) => naPlanilha(l.r.avaliacoes.find((a) => a.indicador === i))),
+        l.confirmada ? ROTULO_COR[l.confirmada] : '',
+        justificativaDe(l),
+      ]),
+    );
+
+  function confirmar(l: Linha, cor: Cor, justificativa: string): string[] {
+    const r = confirmarCor(l.m.id, cor, justificativa);
+    if (!r.ok) return r.erros;
+    setAviso(`Cor de ${nomeDoMunicipio(l.m)} confirmada: ${ROTULO_COR[cor]}.`);
+    // O foco volta ao cartão, para o Tab seguir a fila. No celular, a página rola até ele, que mostra o selo
+    // "confirmada", e a decisão fica aberta embaixo dele: sem isso, o aviso saía no topo, fora da tela.
+    setFoco(idDoCartao(l.m));
+    return [];
+  }
+
+  function publicar(): void {
+    // Lido antes de publicar. A cor que repete a que já vale neste ciclo (o vermelho imediato confirmado) não mexe nas
+    // tarefas: elas nasceram com o vermelho e seguem os prazos (decisões 38 e 43; `tarefasDepoisDaPublicacao`).
+    const publicadas = todas.filter((l) => confirmacoes[l.m.id] !== undefined);
+    const repete = (l: Linha): boolean =>
+      l.s.decisao_vigente?.ciclo === ciclo && l.s.decisao_vigente.cor_publicada === confirmacoes[l.m.id]?.cor;
+    const r = publicarSemaforo();
     if (!r.ok) {
-      setErrosData(r.erros);
+      setAviso(r.erros.join(' '));
       return;
     }
-    setErrosData([]);
-    setAviso(`Comitê ordinário marcado para ${formatarDia(dataComite)}.`);
+    const n = todas.length;
+    const quais = convocados ? `Comitê extraordinário publicado: ${n === 1 ? '1 cor' : `${n} cores`}.` : `Semáforo do ciclo publicado: ${n} cores.`;
+    const tarefas = [
+      publicadas.some((l) => !repete(l)) && `As tarefas começam hoje (${formatarDia(hoje)}).`,
+      publicadas.some(repete) && 'As tarefas do vermelho imediato seguem com os prazos que já correm.',
+    ];
+    setAviso([quais, ...tarefas].filter(Boolean).join(' '));
+    setFoco(ID_AVISO);
   }
 
   function convocar(): void {
     convocarExtraordinario();
-    setAviso(
-      `Comitê extraordinário convocado para hoje (${formatarDia(hoje)}). As decisões registradas hoje valem como dele.`,
-    );
+    setAviso(`Comitê extraordinário convocado para hoje (${formatarDia(hoje)}), só com os municípios do vermelho imediato.`);
+    // O botão some com o foco nele: o foco vai para o aviso, e não para o topo da página.
+    setFoco(ID_AVISO);
   }
 
-  function enviarAlteracao(evento: FormEvent, l: Linha): void {
-    evento.preventDefault();
-    if (!alteracao) return;
-    if (alteracao.cor === null) {
-      setAlteracao({ ...alteracao, erros: ['Escolha a nova cor.'] });
-      return;
-    }
-    if (publicar(l, alteracao.cor, alteracao.justificativa)) {
-      setAlteracao(null);
-      setFoco(`comite-alterar-${l.m.id}`);
-    }
+  const painel = selecionada && (
+    <Decisao
+      key={selecionada.m.id}
+      l={selecionada}
+      justificativaInicial={justificativaDe(selecionada)}
+      editavel={editavel}
+      celular={celular}
+      // Sem confirmação pendente, a cor confirmada é a que um Comitê já publicou neste ciclo.
+      publicada={confirmacoes[selecionada.m.id] === undefined}
+      aoConfirmar={(cor, justificativa) => confirmar(selecionada, cor, justificativa)}
+    />
+  );
+
+  /** "confirmada" neste Comitê ou "publicada" por um Comitê deste ciclo, as palavras da Z6; com a cor quando difere da sugerida. */
+  function seloDaCor(l: Linha): string {
+    const palavra = confirmacoes[l.m.id] === undefined ? 'publicada' : 'confirmada';
+    return l.confirmada === l.r.cor ? palavra : `${palavra}: ${ROTULO_COR[l.confirmada!]}`;
   }
 
   function cartao(l: Linha): JSX.Element {
-    const { m, s, atual, anterior } = l;
-    const r = atual.resultado;
-    const semDado = textoSemDado(r);
-    const decisao = atual.decisao;
-    // Decisão 38: o vermelho na hora já vale como cor em vigor e espera o Comitê confirmar ou desfazer.
-    const automatico = s.aguardando_comite ? s.decisao_vigente : null;
-    const aberta = alteracao?.municipio === m.id ? alteracao : null;
-    const sugerida = ROTULO_COR[r.cor];
-    // Com o vermelho na hora, as ações partem do vermelho em vigor, e não da sugerida (que pode já ter mudado).
-    const opcoes = aberta?.modo === 'desfazer' ? CORES.filter((c) => c !== 'vermelho') : CORES.filter((c) => c !== r.cor);
-    const legenda = aberta?.modo === 'desfazer' ? `Nova cor (a sugerida agora é ${sugerida})` : `Nova cor (a sugerida é ${sugerida})`;
-    const dica =
-      aberta?.modo === 'desfazer' && r.cor !== 'vermelho'
-        ? `Obrigatória se a nova cor for diferente da sugerida (${sugerida}).`
-        : 'Obrigatória: a cor publicada fica diferente da sugerida.';
-    const abrir = (modo: Modo): void => {
-      setAlteracao({ municipio: m.id, modo, cor: modo === 'confirmar' ? 'vermelho' : null, justificativa: '', erros: [] });
-      setFoco(modo === 'confirmar' ? `comite-just-${m.id}` : `comite-cor-${m.id}`);
-    };
-    const idTitulo = `comite-m-${m.id}`;
+    const escolhida = selecionada?.m.id === l.m.id;
+    const { mudanca } = mudancaEntreCiclos(l.anterior, corFinal(l));
+    const selos = [
+      (mudanca === 'piorou' || mudanca === 'melhorou') && <Tendencia tipo={mudanca} />,
+      l.r.em_recuperacao && <Tendencia tipo="recuperacao" />,
+      seloDaTarefa(
+        dados.tarefas.filter((t) => t.municipio === l.m.id),
+        hoje,
+      ),
+      l.confirmada && <SeloNeutro>{seloDaCor(l)}</SeloNeutro>,
+    ].filter(Boolean);
     return (
-      <article aria-labelledby={idTitulo} className="h-full rounded border border-[#d9d9d9] bg-white p-3">
-        <h3 id={idTitulo} className="m-0 mb-2 text-base font-semibold">
-          <Link to={`/integra/semaforo/municipio/${m.id}`} state={estadoDaFicha} className={CLASSE_FOCO}>
-            {nomeDe(m)}
-          </Link>
-        </h3>
-        <p className="m-0 mb-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-          <CorComNome cor={r.cor} rotulo="Sugerida" />
-          <Mudanca anterior={anterior} atual={decisao?.cor_publicada ?? r.cor} />
-        </p>
-        <p className="m-0 mb-1 text-sm">{explicarCor(r, parametros)}</p>
-        {semDado && <p className="m-0 mb-1 text-sm text-[#3D3D3D]">{semDado}</p>}
-        <p className="m-0 mb-2 text-sm">
-          {automatico ? (
-            <>
-              <CorComNome cor={automatico.cor_publicada} rotulo="Em vigor" />{' '}
-              {`Vermelho na hora em ${formatarDia(automatico.publicada_em)}: a cor em vigor mudou e as tarefas do vermelho começaram. O Comitê confirma ou desfaz.`}
-              {r.cor !== 'vermelho' && ` A cor sugerida agora é ${sugerida}.`}
-            </>
-          ) : decisao ? (
-            <>
-              <CorComNome cor={decisao.cor_publicada} rotulo="Decisão deste ciclo" />, publicada em {formatarDia(decisao.publicada_em)}
-              {POR_QUEM[decisao.origem]}
-            </>
-          ) : (
-            <>
-              Ainda sem decisão neste ciclo. <CorComNome cor={s.cor_vigente} rotulo="Em vigor" />
-            </>
-          )}
-        </p>
-        {decisao?.justificativa && <p className="m-0 mb-2 text-sm">Justificativa: {decisao.justificativa}</p>}
-
-        {aberta ? (
-          <form noValidate onSubmit={(e) => enviarAlteracao(e, l)} className="mt-2 border-t border-[#d9d9d9] pt-2">
-            {aberta.modo === 'confirmar' ? (
-              <p className="m-0 mb-2 text-sm">
-                Confirmar o vermelho na hora. A cor sugerida agora é {sugerida}: escreva a justificativa do Comitê.
-              </p>
-            ) : (
-              <fieldset className="m-0 mb-2 border-0 p-0">
-                <legend className={CLASSE_ROTULO}>{legenda}</legend>
-                <div className="flex flex-wrap gap-3">
-                  {opcoes.map((c, i) => (
-                    <label key={c} className="flex items-center gap-1 text-sm">
-                      <input
-                        type="radio"
-                        id={i === 0 ? `comite-cor-${m.id}` : undefined}
-                        name={`comite-cor-${m.id}`}
-                        value={c}
-                        checked={aberta.cor === c}
-                        onChange={() => setAlteracao({ ...aberta, cor: c })}
-                        className={CLASSE_FOCO}
-                      />
-                      {ROTULO_COR[c]}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-            )}
-            <label htmlFor={`comite-just-${m.id}`} className={CLASSE_ROTULO}>
-              Justificativa do Comitê
-            </label>
-            <textarea
-              id={`comite-just-${m.id}`}
-              rows={3}
-              aria-describedby={`comite-just-dica-${m.id}`}
-              value={aberta.justificativa}
-              onChange={(e) => setAlteracao({ ...aberta, justificativa: e.target.value })}
-              className={CLASSE_CAMPO}
-            />
-            <p id={`comite-just-dica-${m.id}`} className="m-0 mb-2 text-xs text-[#3D3D3D]">
-              {dica}
-            </p>
-            {aberta.erros.length > 0 && (
-              <div role="alert" className="mb-2 rounded border border-[#C0392B] bg-[#FBE6E5] p-2 text-sm text-[#C0392B]">
-                {aberta.erros.map((e) => (
-                  <p key={e} className="m-0">
-                    {e}
-                  </p>
-                ))}
-              </div>
-            )}
-            <div className="flex flex-wrap gap-2">
-              <button type="submit" className={BOTAO_PRINCIPAL}>
-                {aberta.modo === 'confirmar' ? 'Publicar o vermelho' : 'Publicar a cor alterada'}
-              </button>
-              <button
-                type="button"
-                className={BOTAO_SECUNDARIO}
-                onClick={() => {
-                  setAlteracao(null);
-                  setFoco(`comite-alterar-${m.id}`);
-                }}
-              >
-                Cancelar
-              </button>
-            </div>
-          </form>
-        ) : (
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              className={BOTAO_PRINCIPAL}
-              onClick={() => {
-                // Confirmar o vermelho na hora com a sugerida já diferente exige a justificativa: abre o formulário.
-                if (automatico && r.cor !== 'vermelho') abrir('confirmar');
-                else publicar(l, automatico ? 'vermelho' : r.cor, null);
-              }}
-            >
-              {/* O espaço fica fora do trecho só para leitor de tela: dentro dele, o nome acessível colava as palavras. */}
-              {automatico ? 'Confirmar o vermelho' : `Confirmar ${sugerida}`}{' '}
-              <span className="sr-only">para {nomeDe(m)}</span>
-            </button>
-            <button
-              type="button"
-              id={`comite-alterar-${m.id}`}
-              className={BOTAO_SECUNDARIO}
-              onClick={() => abrir(automatico ? 'desfazer' : 'alterar')}
-            >
-              {automatico ? 'Desfazer o vermelho' : 'Alterar a cor'}{' '}
-              <span className="sr-only">de {nomeDe(m)}</span>
-            </button>
-          </div>
+      <button
+        type="button"
+        id={idDoCartao(l.m)}
+        // No celular, o cartão abre e fecha a decisão logo abaixo dele; no computador, a decisão é uma só, ao lado, e o
+        // cartão escolhido é o atual.
+        aria-expanded={celular ? escolhida : undefined}
+        aria-current={!celular && escolhida ? 'true' : undefined}
+        // No celular, só o cartão aberto aponta para a decisão: ela fica dentro dele.
+        aria-controls={(celular ? escolhida : selecionada) ? ID_DECISAO : undefined}
+        onClick={() => {
+          // No celular, tocar de novo no cartão escolhido fecha a decisão.
+          const fechar = celular && escolhida;
+          const novo = fechar ? null : l.m.id;
+          setEscolhido(novo);
+          guardar(valendo, novo);
+          if (!fechar) setFoco(ID_TITULO_DECISAO);
+        }}
+        className="block w-full cursor-pointer rounded-lg border-2 border-solid bg-white px-3 py-2.5 text-left text-[#1f1f1f] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1e7a3d]"
+        style={{ borderColor: escolhida ? VISUAL_SEMAFORO.destaque : '#fff' }}
+      >
+        <span className="block font-bold">{nomeDoMunicipio(l.m)}</span>{' '}
+        <span className="block text-sm" style={{ color: CINZA }}>
+          {motivo(l)}
+        </span>
+        {selos.length > 0 && (
+          <span className="mt-1.5 flex flex-wrap gap-1">
+            {selos.map((s, i) => (
+              <Fragment key={i}>
+                {' '}
+                {s}
+              </Fragment>
+            ))}
+          </span>
         )}
-      </article>
+      </button>
     );
   }
 
-  return (
-    <section aria-labelledby="semaforo-comite-titulo">
-      <Title level={2} id="semaforo-comite-titulo" style={{ fontSize: 26, marginBottom: 8 }}>
-        Comitê de Satisfação
-      </Title>
-      <AvisoQuemVe tela="comite" />
-
-      <p>
-        A cor sugerida sai da regra do Semáforo, com os dados do ciclo {ciclo} ({mesesDoCiclo(ciclo)}) até hoje
-        ({formatarDia(dados.data_referencia)}). Um indicador em vermelho ou {amarelosPorExtenso(parametros.amarelos_para_vermelho)} mudam a cor em vigor para
-        vermelho na hora, e as tarefas do vermelho começam; o Comitê confirma ou desfaz depois. Nas outras cores, o
-        Comitê confirma a cor ou a altera. Para alterar ou desfazer, escreve a justificativa. <Tendencia tipo="melhorou" /> e{' '}
-        <Tendencia tipo="piorou" /> comparam com a cor publicada no ciclo {cicloAnterior(ciclo)} ({mesesDoCiclo(cicloAnterior(ciclo))}).
-      </p>
-      <p className="text-sm">
-        Sem dado: o indicador ainda não tem informação neste ciclo (a pesquisa fica aberta até{' '}
-        {formatarDia(periodoDoCiclo(ciclo, parametros).prazo_pesquisa)}; sem relatório mensal, o cronograma fica sem dado). Ele fica fora da
-        regra: a cor sai só dos indicadores que têm dado.
-      </p>
-
-      <section aria-labelledby="comite-datas" className="mb-4 rounded border border-[#d9d9d9] bg-white p-3">
-        <Title level={2} id="comite-datas" style={{ fontSize: 20 }}>
-          Datas do Comitê
-        </Title>
-        <p className="m-0 mb-1">
-          Próximo Comitê ordinário, na data marcada pela SPE: {ordinario ? formatarDia(ordinario.data) : 'ainda sem data'}.
-        </p>
-        <p className="m-0 mb-3">
-          Comitê extraordinário deste ciclo, convocado pela SPE:{' '}
-          {extraordinarios.length === 0 ? 'nenhum' : lista(extraordinarios.map(formatarDia))}.
-        </p>
-        <form noValidate onSubmit={enviarData} className="mb-3 max-w-sm">
-          <label htmlFor="comite-data" className={CLASSE_ROTULO}>
-            Data do próximo Comitê ordinário
-          </label>
-          <input
-            id="comite-data"
-            type="date"
-            min={hoje}
-            value={dataComite}
-            onChange={(e) => setDataComite(e.target.value)}
-            aria-invalid={errosData.length > 0 || undefined}
-            aria-describedby={errosData.length > 0 ? 'comite-data-erro' : undefined}
-            className={`${CLASSE_CAMPO} mb-2`}
-          />
-          {errosData.length > 0 && (
-            <div id="comite-data-erro" role="alert" className="mb-2 rounded border border-[#C0392B] bg-[#FBE6E5] p-2 text-sm text-[#C0392B]">
-              {errosData.map((e) => (
-                <p key={e} className="m-0">
-                  {e}
-                </p>
-              ))}
-            </div>
-          )}
-          <button type="submit" className={BOTAO_PRINCIPAL}>
-            Marcar a data
+  function coluna(cor: Cor): JSX.Element {
+    const linhas = daCor(cor);
+    const toda = aberta(cor);
+    const resto = toda ? 0 : Math.max(0, linhas.length - NO_COMECO);
+    const id = `comite-coluna-${cor}`;
+    return (
+      <section key={cor} aria-labelledby={id} className="min-w-0 rounded-[10px] p-3" style={{ background: tons[cor].fundo }}>
+        <h3 id={id} className="m-0 mb-2 text-base font-bold" style={{ color: tons[cor].texto }}>
+          <span aria-hidden="true" className={BOLINHA_GRANDE}>
+            ●
+          </span>{' '}
+          {ROTULO_COR[cor]} · {linhas.length}
+        </h3>
+        {linhas.length === 0 ? (
+          <p className="m-0 text-sm" style={{ color: tons[cor].texto }}>
+            Nenhum município nesta cor
+          </p>
+        ) : (
+          <ul role="list" className="m-0 flex list-none flex-col gap-2 p-0">
+            {linhas.map((l, i) => {
+              // Fora da tela (e do leitor de tela) até a coluna abrir; no PDF do "Exportar" (N1), a coluna sai inteira.
+              const escondido = !toda && i >= NO_COMECO;
+              return (
+                <li key={l.m.id} hidden={escondido} className={escondido ? 'print:block' : undefined}>
+                  {cartao(l)}
+                  {celular && selecionada?.m.id === l.m.id && painel}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {resto > 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              setAbertas((a) => [...a, cor]);
+              setFoco(idDoCartao(linhas[NO_COMECO]!.m));
+            }}
+            className="mt-1 min-h-10 cursor-pointer border-0 bg-transparent px-1 text-left text-sm hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#1e7a3d] print:hidden"
+            style={{ color: CINZA }}
+          >
+            + {resto} {resto === 1 ? 'município' : 'municípios'}
           </button>
-        </form>
-        <p className="m-0 mb-2 text-sm">
-          O Comitê extraordinário é convocado a critério da SPE, por exemplo depois de um vermelho na hora. Na
-          demonstração, a decisão registrada no dia do extraordinário vale como dele.
-        </p>
-        <button type="button" className={BOTAO_SECUNDARIO} onClick={convocar}>
-          Convocar o Comitê extraordinário para hoje
-        </button>
+        )}
       </section>
+    );
+  }
 
-      <ul aria-label={`Cores sugeridas no ciclo ${ciclo}`} className="m-0 mb-4 flex list-none flex-wrap gap-3 p-0">
-        {CORES.map((c) => (
-          <li key={c}>
-            <CorComNome cor={c} />: {porCor(c)} {porCor(c) === 1 ? 'município' : 'municípios'}
-          </li>
-        ))}
-      </ul>
-
-      <fieldset className="m-0 mb-4 border-0 p-0">
-        <legend className={CLASSE_ROTULO}>Mostrar pela cor sugerida</legend>
-        <div className="flex flex-wrap gap-3">
-          {(['todas', ...CORES] as const).map((f) => (
-            <label key={f} className="flex items-center gap-1 text-sm">
-              <input
-                type="radio"
-                name="comite-filtro"
-                value={f}
-                checked={filtro === f}
-                onChange={() => setFiltro(f)}
-                className={CLASSE_FOCO}
-              />
-              {f === 'todas' ? `Todas (${linhas.length})` : `${ROTULO_COR[f]} (${porCor(f)})`}
-            </label>
-          ))}
+  const desabilitado = publicado || confirmadas < todas.length;
+  const tituloDaFila = (
+    <div className="mb-3 flex items-center gap-3">
+      <Bolinha numero={4} />
+      <h2 id="comite-fila" className="m-0 text-[15px] font-normal" style={{ color: CINZA }}>
+        Municípios agrupados pela cor sugerida
+      </h2>
+    </div>
+  );
+  return (
+    <div>
+      {/* Z1: onde estou. */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <Bolinha numero={1} />
+        <h2 className="m-0 text-[26px] font-bold leading-tight">{nomeDoCiclo(ciclo)}</h2>
+        <SeloNeutro>{tipoDoComite}</SeloNeutro>
+        <Selo tom={FASE[fase].tom}>{FASE[fase].texto}</Selo>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 sm:ml-auto">
+          <p id="comite-contador" className="m-0 tabular-nums" style={{ color: CINZA }}>
+            {`${confirmadas} de ${todas.length} ${todas.length === 1 ? 'cor confirmada' : 'cores confirmadas'}`}
+          </p>
+          {podeDecidir && (
+            <>
+              {motivoPublicar && (
+                <span id="comite-publicar-motivo" className="sr-only">
+                  {motivoPublicar}
+                </span>
+              )}
+              {/* aria-disabled, e não disabled: o botão fica no Tab, e quem chega pelo teclado ouve o contador e o motivo. */}
+              <BotaoPrincipal
+                aria-disabled={desabilitado || undefined}
+                aria-describedby={motivoPublicar ? 'comite-contador comite-publicar-motivo' : 'comite-contador'}
+                onClick={desabilitado ? undefined : publicar}
+                style={desabilitado ? PUBLICAR_DESABILITADO : undefined}
+              >
+                Publicar Semáforo
+              </BotaoPrincipal>
+            </>
+          )}
         </div>
-      </fieldset>
+      </div>
 
-      <p role="status" className={aviso ? 'mb-3 rounded bg-[#E8F5EB] p-2 text-[#1E7B3A]' : 'sr-only'}>
+      <p
+        id={ID_AVISO}
+        role="status"
+        tabIndex={-1}
+        className={aviso ? 'm-0 mt-3 rounded-lg p-2' : 'sr-only'}
+        style={aviso ? { background: tons.verde.fundo, color: tons.verde.texto } : undefined}
+      >
         {aviso}
       </p>
+      <p aria-live="polite" className="sr-only">
+        {filtrou &&
+          (recorte.length === 0
+            ? 'Nenhum município com estes filtros.'
+            : `${recorte.length} ${recorte.length === 1 ? 'município' : 'municípios'} com estes filtros.`)}
+      </p>
 
-      <Title level={2} style={{ fontSize: 20 }}>
-        Municípios
-      </Title>
-      <ul
-        aria-label={`Municípios do ciclo ${ciclo}: ${visiveis.length} na lista`}
-        className="m-0 grid list-none gap-3 p-0 md:grid-cols-2 xl:grid-cols-3"
-      >
-        {visiveis.map((l) => (
-          <li key={l.m.id}>{cartao(l)}</li>
-        ))}
-      </ul>
-    </section>
+      {/* Z5: o vermelho imediato, fora do ciclo (T1-05). */}
+      {imediatos.length > 0 && (
+        <div
+          data-zona="5"
+          className="mt-4 flex flex-wrap items-center gap-3 rounded-[10px] border border-solid px-4 py-3"
+          style={{ background: tons.vermelho.fundo, borderColor: '#efb4b1', color: tons.vermelho.texto }}
+        >
+          {/* A bolinha e o texto não se separam no celular (como na Z3); só o botão desce. */}
+          <div className="flex min-w-0 flex-1 basis-64 items-start gap-3 sm:items-center">
+            <Bolinha numero={5} vermelha />
+            <p className="m-0 min-w-0 flex-1">
+              <strong>Vermelho imediato:</strong> {textoDoImediato} Gestora de referência e SPE já foram avisadas.
+              {convocados !== null && (imediatos.length === 1 ? ' Espera a próxima convocação.' : ' Esperam a próxima convocação.')}
+            </p>
+          </div>
+          {podeDecidir && convocados === null && (
+            <Button
+              size="large"
+              onClick={convocar}
+              className="font-semibold"
+              // O texto quebra linha a 320 px (zoom de 400%), em vez de passar da faixa.
+              style={{ background: '#fff', borderColor: tons.vermelho.texto, color: tons.vermelho.texto, whiteSpace: 'normal', height: 'auto', minHeight: 40 }}
+            >
+              Convocar Comitê extraordinário
+            </Button>
+          )}
+        </div>
+      )}
+
+      {/* Z2: visão de um olhar (T1-06). */}
+      {/* A bolinha fica na altura da 1ª linha de números em qualquer largura, como no desenho: o cartão tem 78 px de altura,
+          e a bolinha, 24 (mt de 27 px). `list-none` tira a lista do VoiceOver no Safari; o `role="list"` a devolve. */}
+      <div className="mt-4 flex items-start gap-3">
+        <span className="mt-[27px] flex shrink-0">
+          <Bolinha numero={2} />
+        </span>
+        <ul role="list" aria-label="Resumo do ciclo" className="m-0 grid min-w-0 flex-1 list-none grid-cols-2 gap-3 p-0 md:grid-cols-3 lg:grid-cols-5">
+          <Numero rotulo={recorte.length === 1 ? 'município' : 'municípios'}>{recorte.length}</Numero>
+          {(['verde', 'amarelo', 'vermelho'] as const).map((c) => (
+            <Numero key={c} cor={c} rotulo={c}>
+              {daCor(c).length}
+            </Numero>
+          ))}
+          <Numero rotulo="mudaram de cor" largo>
+            {/* Decisão do dono (03/12): ▲ melhorou e ▼ piorou. */}
+            <span aria-hidden="true">▲</span> {melhoraram}
+            <span className="sr-only"> melhoraram</span> · <span aria-hidden="true">▼</span> {pioraram}
+            <span className="sr-only"> pioraram</span>
+          </Numero>
+        </ul>
+      </div>
+
+      {/* Z3: recorte (T1-07). A bolinha fica na altura da 1ª linha de filtros em qualquer largura: (40 px do select − 24
+          da bolinha) / 2 = mt de 8 px. */}
+      <div className="mt-4 flex items-start gap-3">
+        <span className="mt-2 flex shrink-0">
+          <Bolinha numero={3} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <LinhaDeFiltros
+            filtros={[
+              filtro('gestora', 'Gestora de referência', 'Todas'),
+              filtro('coordenador', 'Coordenador', 'Todos'),
+              filtro('projeto', 'Projeto', 'Todos'),
+              filtro('uf', 'UF', 'Todas'),
+              filtro('cor', 'Cor', 'Todas'),
+            ]}
+          >
+            <Exportar aoBaixarPlanilha={baixarPlanilha} />
+          </LinhaDeFiltros>
+        </div>
+      </div>
+
+      {/* Z4 e Z6: a fila e a mesa de decisão (T1-08 a T1-15). */}
+      <section aria-labelledby="comite-fila" className="sem-comite mt-5">
+        {recorte.length === 0 ? (
+          <>
+            {tituloDaFila}
+            <p className="m-0 rounded-[10px] border border-solid p-4" style={{ borderColor: VISUAL_SEMAFORO.borda }}>
+              Nenhum município com estes filtros.
+            </p>
+          </>
+        ) : celular ? (
+          <>
+            {tituloDaFila}
+            <div className="grid gap-3">{COLUNAS.map(coluna)}</div>
+          </>
+        ) : (
+          <div className="sem-comite-grade">
+            {/* O título da Z4 cobre só as 3 colunas, e a Z6 começa na altura dele, como no desenho. As 3 colunas terminam
+                na mesma linha; a Z6 fica ao lado, com a altura dela. */}
+            <div className="min-w-0">
+              {tituloDaFila}
+              <div className="sem-comite-colunas">{COLUNAS.map(coluna)}</div>
+            </div>
+            {painel}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+/** D1: o "Como ler esta tela" e o "Por que assim" da p2. */
+export function ComoLerDoComite(): JSX.Element {
+  return (
+    <ComoLerEstaTela
+      itens={[
+        { titulo: 'Onde estou:', texto: 'ciclo, tipo de reunião e fase. “Publicar” só acende quando todas as cores forem confirmadas.' },
+        { titulo: 'Visão de um olhar:', texto: 'quantos municípios em cada cor e quantos mudaram.' },
+        { titulo: 'Recorte:', texto: 'filtros por gestora, coordenador, projeto, UF e cor.' },
+        { titulo: 'Fila de decisão:', texto: 'o vermelho vem primeiro. Cada cartão diz qual indicador definiu a cor.' },
+        { titulo: 'Alerta fora do ciclo:', texto: 'o vermelho imediato aparece no topo e permite convocar reunião extraordinária.' },
+        { titulo: 'Decidir:', texto: 'ao clicar num cartão, abre o painel com cor sugerida, regra, indicadores e evidências.' },
+      ]}
+      porQue="O Comitê decide município a município. Por isso a tela é uma fila (esquerda) e uma mesa de decisão (direita): ninguém precisa sair da página para confirmar uma cor."
+    />
   );
 }

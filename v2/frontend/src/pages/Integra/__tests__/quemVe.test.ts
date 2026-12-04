@@ -169,9 +169,10 @@ describe('quem vê cada tela na versão real', () => {
     // Decisão 67: a Diretoria não entra na Integra; o Painel não tem mais nada em aberto.
     expect(QUEM_VE.painel.quem.diretoria).toEqual({ faz: 'nada', decisao: 67 });
     expect(QUEM_VE.painel.aviso).not.toMatch(/Em aberto/);
-    // P1 fica só com "quem é quem"; a Líder no Comitê continua em aberto, com pergunta própria (P11).
-    expect(QUEM_VE.comite.quem.lider.aberta).toBe('P11');
-    expect(QUEM_VE.comite.aviso).toMatch(/Em aberto, para decidir no dia 7: Líder do NFP\./);
+    // P1 fica só com "quem é quem". A Líder no Comitê (antiga P11) foi fechada pela D4 do plano de 02/12: só lê.
+    expect(QUEM_VE.comite.quem.lider).toEqual({ faz: 've', nota: 'só lê (D4)' });
+    expect(QUEM_VE.comite.quem.pedagogica).toEqual({ faz: 've', nota: 'participa do Comitê e só lê (D4)' });
+    expect(QUEM_VE.comite.aviso).not.toMatch(/Em aberto/);
     // O Histórico segue o ICA (decisão do dono de 03/12/2026): a gestora pedagógica vê, e a Líder sai com a marca de
     // cargo. Na P12 fica só quem vê a Tela 4 (teste dela, abaixo).
     expect(QUEM_VE.historico.quem.pedagogica.faz).toBe('ve');
@@ -240,14 +241,14 @@ describe('quem vê cada tela na versão real', () => {
   test('as perguntas em aberto do mapa estão todas listadas, e toda pergunta citada numa tela existe', () => {
     const ids = PERGUNTAS_EM_ABERTO.map((p) => p.id);
     // Respondidas em 26/11: P2 (decisão 90), P3 (68), P6 (61 a 64 e 66), P8a (92 e 93), P8b (67), P9 (87), P10 (89).
-    // P11 a P13: pontos que as decisões de 26/11 não responderam (a Líder no Comitê; a gestora pedagógica no
-    // Histórico, e quem vê a Tela 4; o superusuário diante do "ninguém mais" da decisão 78).
+    // P12 e P13: pontos que as decisões de 26/11 não responderam (a gestora pedagógica no Histórico, e quem vê a Tela 4;
+    // o superusuário diante do "ninguém mais" da decisão 78). A P11 (a Líder no Comitê) saiu com a D4.
     // P14: quem faz a observação de formação (o PDF do Semáforo diz uma coisa na seção 5 e outra na coleta 6).
-    expect(ids).toEqual(['P1', 'P11', 'P12', 'P13', 'P14']);
+    expect(ids).toEqual(['P1', 'P12', 'P13', 'P14']);
     expect(PERGUNTAS_EM_ABERTO[0]!.pergunta).toMatch(/quem é a Líder do NFP\?$/);
     expect(PERGUNTAS_EM_ABERTO[0]!.pergunta).not.toMatch(/marca/);
     // Toda pergunta em aberto aparece em pelo menos uma célula, menos a P1 (quem é quem).
-    for (const id of ['P11', 'P12', 'P13', 'P14']) {
+    for (const id of ['P12', 'P13', 'P14']) {
       expect(TELAS.some((t) => PAPEIS.some((p) => QUEM_VE[t].quem[p.chave].aberta === id)), id).toBe(true);
     }
     for (const t of TELAS) {
@@ -294,8 +295,8 @@ describe('quem vê cada tela na versão real', () => {
     );
   });
 
-  test('o Comitê: a SPE marca a data do ordinário e convoca o extraordinário (decisões 40 e 41); a pesquisa é do município (51, revista pela S10)', () => {
-    expect(QUEM_VE.comite.quem.spe.nota).toMatch(/marca a data do Comitê ordinário e convoca o extraordinário/);
+  test('o Comitê: a SPE confirma, publica e convoca o extraordinário (decisão 41); a pesquisa é do município (51, revista pela S10)', () => {
+    expect(QUEM_VE.comite.quem.spe.nota).toBe('confirma a cor de cada município, publica o ciclo e convoca o extraordinário');
     // Decisão 51, revista em 02/12 (S10): a pesquisa é do município.
     expect(QUEM_VE.pesquisa.aviso).toMatch(/Cada articulador do município responde por link, sem conta, uma vez por ciclo/);
   });

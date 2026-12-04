@@ -337,15 +337,20 @@ describe('G8 e D1 — "Como ler esta tela"', () => {
     expect(detalhes?.querySelector('ol')).toHaveAttribute('role', 'list');
   });
 
-  test('a partir de 1600 px: coluna ao lado, aberta, com as zonas numeradas, o "Por que assim" e o aviso', () => {
+  test('a partir de 1600 px: coluna ao lado, aberta, com as zonas numeradas; embaixo, soltos, o "Por que assim" e o aviso', () => {
     act(() => definirLarguraTela(1600));
     render(<ComoLerEstaTela itens={ITENS} porQue="O Comitê decide município a município." />);
     const lado = screen.getByRole('complementary', { name: 'Como ler esta tela' });
     expect(lado.closest('details')).toBeNull();
     const itens = within(within(lado).getByRole('list')).getAllByRole('listitem');
     expect(itens.map((i) => i.textContent)).toEqual(['1Onde estou: ciclo, tipo de reunião e fase.', '2Visão de um olhar: quantos municípios em cada cor.']);
-    expect(within(lado).getByRole('heading', { name: 'Por que assim' })).toBeInTheDocument();
-    expect(lado).toHaveTextContent('O Comitê decide município a município.');
-    expect(lado).toHaveTextContent('Números e nomes são ilustrativos.');
+    // Como na v3_p02: o cartão branco só com o "Como ler"; abaixo dele, o cartão verde-claro "Por que assim" e o aviso.
+    const porQue = screen.getByRole('heading', { name: 'Por que assim' });
+    expect(lado.contains(porQue)).toBe(false);
+    expect(lado.compareDocumentPosition(porQue) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(porQue.parentElement).toHaveTextContent('O Comitê decide município a município.');
+    const aviso = screen.getByText('Números e nomes são ilustrativos.');
+    expect(lado.contains(aviso)).toBe(false);
+    expect(porQue.parentElement!.contains(aviso)).toBe(false);
   });
 });

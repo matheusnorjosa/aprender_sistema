@@ -239,7 +239,7 @@ describe('gerarDadosSemaforo', () => {
     expect(porCor.vermelho).toBeLessThanOrEqual(5);
   });
 
-  it('tarefas: ids únicos; as de prazo passado que valem foram concluídas (menos o contato de Candeias); só uma vence hoje', () => {
+  it('tarefas: ids únicos; as de prazo passado que valem foram concluídas (menos o contato de Candeias); duas vencem hoje (as das histórias)', () => {
     expect(dados.tarefas.length).toBeGreaterThan(0);
     expect(new Set(dados.tarefas.map((t) => t.id)).size).toBe(dados.tarefas.length);
     const candeias = municipio(HISTORIAS_SEMAFORO.ocorrencia_a_tratar).id;
@@ -255,7 +255,8 @@ describe('gerarDadosSemaforo', () => {
         expect(t.concluida_em).toBeNull();
       }
     }
-    expect(dados.tarefas.filter((t) => estadoDaTarefa(t, REF) === 'vence_hoje')).toHaveLength(1);
+    // A reunião com a Secretaria de Horizonte e o contato de Ibaretama.
+    expect(dados.tarefas.filter((t) => estadoDaTarefa(t, REF) === 'vence_hoje')).toHaveLength(2);
   });
 
   it('as decisões de cada município estão em ordem de data (a última é a cor em vigor)', () => {
@@ -493,12 +494,13 @@ describe('decisão 50: a ocorrência guarda quando foi registrada e quando foi r
     }
   });
 
-  it('só a reclamação de Horizonte passou da meta (54 h)', () => {
+  it('só as reclamações de Horizonte e de Ibaretama passaram da meta (54 h cada)', () => {
     const t = tempoDeResposta(dados.ocorrencias);
-    expect(t.fora_da_meta).toBe(1);
-    const horizonte = municipio(HISTORIAS_SEMAFORO.vermelho_prazo_hoje);
-    const reclamacao = dados.ocorrencias.find((o) => o.municipio === horizonte.id && o.tipo === 'reclamacao');
-    expect(horasEntre(reclamacao!.registrada_em, reclamacao!.respondida_em!)).toBe(54);
+    expect(t.fora_da_meta).toBe(2);
+    for (const h of [HISTORIAS_SEMAFORO.vermelho_prazo_hoje, HISTORIAS_SEMAFORO.vermelho_aguarda_comite]) {
+      const reclamacao = dados.ocorrencias.find((o) => o.municipio === municipio(h).id && o.tipo === 'reclamacao');
+      expect(horasEntre(reclamacao!.registrada_em, reclamacao!.respondida_em!)).toBe(54);
+    }
   });
 });
 
@@ -544,6 +546,18 @@ describe('decisões 40 e 41: o Comitê ordinário em data marcada pela SPE; o ex
 });
 
 describe('a história da demonstração', () => {
+  it('vermelho na hora por reclamação em 03/12, ainda sem Comitê: a faixa da Tela 1 e o contato de 48 h vencendo hoje', () => {
+    const m = municipio(HISTORIAS_SEMAFORO.vermelho_aguarda_comite);
+    const s = avaliarMunicipio(dados, m.id);
+    expect(s.aguardando_comite).toBe(true);
+    expect(s.decisao_vigente).toMatchObject({ cor_publicada: 'vermelho', origem: 'vermelho_automatico', publicada_em: '2026-12-03' });
+    expect(s.ciclos.at(-1)?.resultado).toMatchObject({ cor: 'vermelho', motivo: 'indicador_vermelho', decisivos: ['ocorrencias'] });
+    const contato = dados.tarefas.find((t) => t.municipio === m.id && t.chave === 'contato_48h');
+    expect(contato && estadoDaTarefa(contato, REF)).toBe('vence_hoje');
+    // O único que espera o Comitê: Horizonte já foi confirmado pelo extraordinário de 02/12.
+    expect(situacoes.filter((x) => x.aguardando_comite).map((x) => x.municipio)).toEqual([m.id]);
+  });
+
   it('vermelho na hora por reclamação em 30/11, confirmado pelo Comitê extraordinário; a reunião com a Secretaria vence hoje', () => {
     const m = municipio(HISTORIAS_SEMAFORO.vermelho_prazo_hoje);
     const s = avaliarMunicipio(dados, m.id);
@@ -570,7 +584,7 @@ describe('a história da demonstração', () => {
       ['devolutiva', '2026-11-30'],
       ['visita_tecnica', '2026-11-30'],
     ]);
-    const hoje = dados.tarefas.filter((t) => estadoDaTarefa(t, REF) === 'vence_hoje');
+    const hoje = dados.tarefas.filter((t) => t.municipio === m.id && estadoDaTarefa(t, REF) === 'vence_hoje');
     expect(hoje).toEqual([
       expect.objectContaining({ municipio: m.id, chave: 'reuniao_secretaria', criada_em: '2026-11-30', prazo_em: REF }),
     ]);
@@ -625,9 +639,9 @@ describe('a história da demonstração', () => {
     const sobral = avaliarMunicipio(dados, municipio(HISTORIAS_SEMAFORO.em_recuperacao).id).ciclos.at(-1)?.resultado;
     expect(sobral).toMatchObject({ cor: 'amarelo', motivo: 'ciclo_em_andamento', em_recuperacao: true, ciclos_limpos: 1 });
     // Antes das decisões de 25/11 eram 2/8/78. Agora: Mucambo é o 3º vermelho (decisão 49), e quem teve ocorrência
-    // leve no ano segue amarelo até janeiro (decisão 32).
+    // leve no ano segue amarelo até janeiro (decisão 32). Ibaretama (reclamação de 03/12) é o 4º.
     const porCor = (cor: string) => situacoes.filter((x) => x.ciclos.at(-1)?.resultado.cor === cor).length;
-    expect([porCor('vermelho'), porCor('amarelo'), porCor('verde')]).toEqual([3, 18, 67]);
+    expect([porCor('vermelho'), porCor('amarelo'), porCor('verde')]).toEqual([4, 18, 66]);
     const pelaOcorrenciaDoAno = situacoes.filter((x) => {
       const r = x.ciclos.at(-1)?.resultado;
       return r?.cor === 'amarelo' && r.decisivos.includes('ocorrencias');

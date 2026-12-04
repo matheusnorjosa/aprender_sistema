@@ -39,7 +39,7 @@ import {
 } from './dados';
 import { nomeDoMunicipio } from './componentes/corEAlerta';
 import { diaDaConsolidacao, faseDoCiclo, type Conferencia, type FaseCiclo, type MarcosDoCiclo } from './fases';
-import { estadoDoLink } from './linkDaPesquisa';
+import { articuladoresDe, estadoDoLink } from './linkDaPesquisa';
 import { PARAMETROS_PADRAO, type Parametros } from './parametros';
 import {
   coordenadoresDaPedagogica,
@@ -774,6 +774,9 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       if (r.nps === -1) erros.push('Falta a nota de recomendação, de 0 a 10.');
       else if (!Number.isInteger(r.nps) || r.nps < 0 || r.nps > 10) erros.push('A nota de recomendação vai de 0 a 10.');
       if (r.articulador !== undefined) {
+        // O link só existe para um articulador do município (a tela confere com `linkValido`, e a regra fica aqui também).
+        const m = atual.municipios.find((x) => x.id === r.municipio);
+        if (m && !articuladoresDe(m).includes(r.articulador)) erros.push('Link não encontrado.');
         const link = { ciclo: atual.ciclo_atual, municipio: r.municipio, articulador: r.articulador };
         const estado = estadoDoLink(atual, link, parametros);
         if (estado === 'respondido') erros.push('Este link já foi usado: cada link aceita uma resposta.');

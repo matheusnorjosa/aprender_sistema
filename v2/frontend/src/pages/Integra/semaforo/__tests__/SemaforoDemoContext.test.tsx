@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { estadoInicial, reducerSemaforoDemo, SemaforoDemoProvider, useSemaforoDemo } from '../SemaforoDemoContext';
 import { cronogramaDoMunicipio, relatadoAteAReuniao } from '../coordenador';
 import { HISTORIAS_SEMAFORO, doSistema, gerarDadosSemaforo, periodoDoCiclo, valoresDoCiclo } from '../dados';
+import { articuladoresDe } from '../linkDaPesquisa';
 import { situacaoDoRelatorio } from '../pedagogica';
 import { estadoDaTarefa, tarefaAberta } from '../regras';
 import type { Cor } from '../tipos';
@@ -272,16 +273,23 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
 
   it('V2 p. 7: uma resposta por link; o mesmo articulador não responde de novo, e outro do município responde', () => {
     const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
-    const id = verdeTranquilo(result.current);
-    const resposta = { ...RESPOSTA, municipio: id, articulador: 'Articulador(a) A' };
+    // Um município com dois articuladores, sem resposta no ciclo.
+    const { dados } = result.current;
+    const m = dados.municipios.find(
+      (x) => articuladoresDe(x).length > 1 && !dados.respostas.some((r) => r.municipio === x.id && r.ciclo === dados.ciclo_atual),
+    )!;
+    const [a, b] = articuladoresDe(m);
+    const resposta = { ...RESPOSTA, municipio: m.id, articulador: a };
     act(() => {
       expect(result.current.registrarResposta(resposta)).toEqual({ ok: true });
     });
-    expect(result.current.dados.respostas.at(-1)?.articulador).toBe('Articulador(a) A');
+    expect(result.current.dados.respostas.at(-1)?.articulador).toBe(a);
     expect(result.current.registrarResposta(resposta)).toEqual({ ok: false, erros: ['Este link já foi usado: cada link aceita uma resposta.'] });
     act(() => {
-      expect(result.current.registrarResposta({ ...resposta, articulador: 'Articulador(a) B' })).toEqual({ ok: true });
+      expect(result.current.registrarResposta({ ...resposta, articulador: b })).toEqual({ ok: true });
     });
+    // O link de um articulador que o município não tem não existe: o contexto recusa, e não só a tela.
+    expect(result.current.registrarResposta({ ...resposta, articulador: 'Articulador(a) Z' })).toEqual({ ok: false, erros: ['Link não encontrado.'] });
   });
 
   it('V2 p. 7: depois do prazo do ciclo, o link venceu e não aceita resposta', () => {

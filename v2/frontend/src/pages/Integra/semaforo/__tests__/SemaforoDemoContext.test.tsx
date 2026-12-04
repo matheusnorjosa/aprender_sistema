@@ -290,6 +290,26 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
     ]);
   });
 
+  it('PR K (V2 p. 7): uma resposta por link; o link de outro ciclo venceu e não aceita resposta', () => {
+    const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
+    const id = verdeTranquilo(result.current);
+    const articulador = result.current.dados.municipios.find((m) => m.id === id)!.projetos[0]!.articulador;
+    let r: unknown;
+    act(() => {
+      r = result.current.registrarResposta({ ...RESPOSTA, municipio: id, articulador });
+    });
+    expect(r).toEqual({ ok: true });
+    expect(result.current.dados.respostas.at(-1)?.articulador).toBe(articulador);
+    act(() => {
+      r = result.current.registrarResposta({ ...RESPOSTA, municipio: id, articulador });
+    });
+    expect(r).toEqual({ ok: false, erros: ['Este link já foi usado: cada link aceita uma resposta só.'] });
+    act(() => {
+      r = result.current.registrarResposta({ ...RESPOSTA, municipio: id, articulador, ciclo: '2026.3' });
+    });
+    expect(r).toEqual({ ok: false, erros: ['Este link venceu em 01/10/2026: o prazo para responder acabou.'] });
+  });
+
   it('decisão 38: uma resposta com nota de recomendação em vermelho muda a cor oficial na hora', () => {
     const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
     const id = verdeTranquilo(result.current);

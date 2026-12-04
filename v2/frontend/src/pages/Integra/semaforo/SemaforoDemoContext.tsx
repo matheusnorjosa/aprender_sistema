@@ -39,6 +39,7 @@ import {
 } from './dados';
 import { nomeDoMunicipio } from './componentes/corEAlerta';
 import { diaDaConsolidacao, faseDoCiclo, type Conferencia, type FaseCiclo, type MarcosDoCiclo } from './fases';
+import { estadoDoLink } from './linkDaPesquisa';
 import { PARAMETROS_PADRAO, type Parametros } from './parametros';
 import {
   coordenadoresDaPedagogica,
@@ -423,7 +424,12 @@ export type Resultado = { ok: true } | { ok: false; erros: string[] };
 /** Tela 9: com a reunião em que o registro entrou (a marcada, ou a nova). */
 export type ResultadoDaEscuta = { ok: true; reuniao: number } | { ok: false; erros: string[] };
 
-export type NovaResposta = Pick<RespostaPesquisa, 'municipio' | 'funcao_respondente' | 'identificacao' | 'itens' | 'nps' | 'comentario'>;
+/**
+ * PR K: com `articulador`, a resposta veio pelo link dele (do `ciclo` do link; sem ele, o atual), que aceita uma resposta
+ * só e vence no fim do prazo (V2 p. 7).
+ */
+export type NovaResposta = Pick<RespostaPesquisa, 'municipio' | 'funcao_respondente' | 'identificacao' | 'itens' | 'nps' | 'comentario'> &
+  Partial<Pick<RespostaPesquisa, 'articulador' | 'ciclo'>>;
 /**
  * Sem `data`, vale hoje; sem `hora` (HH:MM), 09:00. `respondida_em` (AAAA-MM-DDTHH:MM, como o campo de data e
  * hora do navegador) é opcional: a resposta pode vir depois, por `responderOcorrencia`.
@@ -760,7 +766,16 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
   );
 
   const registrarResposta = useCallback(
-    (r: NovaResposta): Resultado => {
+    ({ ciclo: cicloDoLink, ...r }: NovaResposta): Resultado => {
+      if (r.articulador !== undefined) {
+        const link = { ciclo: cicloDoLink ?? atual.ciclo_atual, municipio: r.municipio, articulador: r.articulador };
+        const estado = estadoDoLink(atual, link, parametros);
+        if (estado === 'respondido') return { ok: false, erros: ['Este link já foi usado: cada link aceita uma resposta só.'] };
+        if (estado === 'vencido') {
+          const prazo = dataBr(periodoDoCiclo(link.ciclo, parametros).prazo_pesquisa);
+          return { ok: false, erros: [`Este link venceu em ${prazo}: o prazo para responder acabou.`] };
+        }
+      }
       const erros = errosBase(r.municipio);
       // V2 p. 7: a função de quem responde é um dos campos principais (só a identificação é opcional).
       if (r.funcao_respondente.trim() === '') erros.push('Escolha a sua função.');

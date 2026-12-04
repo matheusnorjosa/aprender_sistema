@@ -31,6 +31,11 @@ export interface RespostaPesquisa {
   /** Respondeu dentro do prazo de resposta do ciclo. */
   no_prazo: boolean;
   funcao_respondente: string;
+  /**
+   * PR K: o articulador do link que trouxe a resposta ("Articulador(a) A"); uma resposta por link (V2 p. 7). Sem ele, a
+   * resposta não veio por link (as respostas montadas à mão nos testes).
+   */
+  articulador?: string;
   /** Identificação é opcional na pesquisa (decisão 74). */
   identificacao: string | null;
   /** Os 6 itens, de 1 a 4 (B1), na ordem do PDF (cronograma, formações, coordenador, avaliações, materiais, avanço). */

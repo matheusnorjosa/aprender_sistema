@@ -651,8 +651,8 @@ describe('Seção 5: tarefas e prazos por cor, contados a partir da publicação
       ['observacao_formacao', '2027-01-25'],
     ]);
     expect(tarefas[0]).toMatchObject({ municipio: 7, cor: 'amarelo', criada_em: PUBLICADA, concluida_em: null, encerramento: null });
-    // Decisão 94 revista em 02/12: a tarefa continua; a observação nasce no sistema (Tela 6, PR M).
-    expect(tarefas[1]?.titulo).toBe('Observação de uma formação');
+    // Plano de 02/12 (pergunta 3): a observação nasce no sistema, na Tela 6; o nome é o da V2 p14.
+    expect(tarefas[1]?.titulo).toBe('Observação de formação');
     expect(RESPOSTA_POR_COR.amarelo.quem_age).toBe('Gestora de referência e coordenador(es)');
     expect(RESPOSTA_POR_COR.amarelo.rotina).toEqual(['Reunião de escuta a cada 3 meses']);
   });

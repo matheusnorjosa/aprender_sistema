@@ -234,12 +234,21 @@ export function Bolinha({ numero, vermelha = false, className = '' }: { numero: 
 // O vermelho da borda é o da bolinha (#d34340, o #d64541 do desenho com 4,5:1): borda não é texto, e a WCAG 1.4.11 pede
 // 3:1; o vinho do texto da pílula (#a52a26) escurecia sem motivo. Pelo mesmo motivo, o âmbar (#b37d00, 3,59:1 no branco)
 // e não o marrom do texto da pílula amarela (#7a5000).
-const BORDA_DO_DESTAQUE = { verde: VISUAL_SEMAFORO.destaque, vermelho: VISUAL_SEMAFORO.bolinhaVermelha, ambar: '#b37d00' } as const;
+const BORDA_DO_DESTAQUE = {
+  verde: VISUAL_SEMAFORO.destaque,
+  vermelho: VISUAL_SEMAFORO.bolinhaVermelha,
+  ambar: '#b37d00',
+  // A zona de risco com borda rosada (p7 Z5): enfeite, como a borda de 1 px; o risco vem na bolinha vermelha e no título.
+  rosa: '#f6d5d3',
+} as const;
 
 interface CartaoZonaProps {
   titulo: ReactNode;
   numero?: number;
-  /** L8: a zona em foco ganha borda de 2 px (verde na seleção, vermelha no risco, âmbar no mês em destaque). */
+  /**
+   * L8: a zona em foco ganha borda de 2 px (verde na seleção, vermelha ou rosada no risco, âmbar no mês em destaque).
+   * No risco, a bolinha do número é vermelha.
+   */
   destaque?: keyof typeof BORDA_DO_DESTAQUE;
   /** O fundo do cartão, quando o desenho não o pinta de branco (a Z5 da Tela 11, a zona 4 da Tela 8). */
   fundo?: string;
@@ -251,6 +260,8 @@ interface CartaoZonaProps {
   className?: string;
   /** O nível do título: 3 para a zona que é parte de outra seção (as zonas do formulário da Tela 8). A aparência não muda. */
   nivel?: 2 | 3;
+  /** A ajuda cinza ao lado do título (p7 Z2), fora do título: o nome da zona fica só o título. */
+  ajuda?: ReactNode;
   children: ReactNode;
 }
 
@@ -259,7 +270,7 @@ interface CartaoZonaProps {
  * leva o foco a ela: a tela rola até lá (no gráfico comprido, ela abre longe do botão) e o leitor de tela lê a legenda.
  * O Esc dentro da tabela a fecha e devolve o foco ao "Ver tabela", sem voltar link a link pelo gráfico.
  */
-export function CartaoZona({ titulo, numero, destaque, fundo, nivel = 2, acao, tabela, className = '', children }: CartaoZonaProps): JSX.Element {
+export function CartaoZona({ titulo, numero, destaque, fundo, nivel = 2, ajuda, acao, tabela, className = '', children }: CartaoZonaProps): JSX.Element {
   const id = useId();
   const Titulo = nivel === 3 ? 'h3' : 'h2';
   const idDaTabela = useId();
@@ -274,6 +285,13 @@ export function CartaoZona({ titulo, numero, destaque, fundo, nivel = 2, acao, t
     tabelaAberta.focus({ preventScroll: true });
     tabelaAberta.scrollIntoView?.({ block: 'start' });
   }, [aberta]);
+  // No alto, centrada na 1ª linha (28 px): se o título quebra, a bolinha não fica entre as duas linhas.
+  const tituloDaZona = (
+    <Titulo id={id} className="m-0 flex items-start gap-2 text-lg font-bold">
+      {numero !== undefined && <Bolinha numero={numero} vermelha={destaque === 'vermelho' || destaque === 'rosa'} className="mt-0.5" />}
+      {titulo}
+    </Titulo>
+  );
   return (
     <section
       aria-labelledby={id}
@@ -281,11 +299,16 @@ export function CartaoZona({ titulo, numero, destaque, fundo, nivel = 2, acao, t
       style={{ borderWidth: destaque ? 2 : 1, borderColor: destaque ? BORDA_DO_DESTAQUE[destaque] : VISUAL_SEMAFORO.borda, backgroundColor: fundo }}
     >
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-        {/* No alto, centrada na 1ª linha (28 px): se o título quebra, a bolinha não fica entre as duas linhas. */}
-        <Titulo id={id} className="m-0 flex items-start gap-2 text-lg font-bold">
-          {numero !== undefined && <Bolinha numero={numero} vermelha={destaque === 'vermelho'} className="mt-0.5" />}
-          {titulo}
-        </Titulo>
+        {ajuda === undefined ? (
+          tituloDaZona
+        ) : (
+          <div className="flex flex-wrap items-baseline gap-x-2">
+            {tituloDaZona}
+            <p className="m-0 text-sm" style={{ color: VISUAL_SEMAFORO.apoio }}>
+              {ajuda}
+            </p>
+          </div>
+        )}
         {acao}
         {tabela !== undefined && (
           <span className="ml-auto">

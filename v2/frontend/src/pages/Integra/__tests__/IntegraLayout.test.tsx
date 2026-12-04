@@ -65,7 +65,8 @@ describe('Integra — moldura e página', { timeout: 20000 }, () => {
     expect(await screen.findByText('ICA')).toBeInTheDocument();
     const ica = screen.getByRole('link', { name: /ICA/ });
     expect(ica).toHaveAttribute('href', '/integra/ica');
-    expect(screen.getByRole('link', { name: /Semáforo/ })).toHaveAttribute('href', '/integra/semaforo');
+    // O cartão da DFF também cita o Semáforo: o do Semáforo é o que começa por ele.
+    expect(screen.getByRole('link', { name: /^Semáforo/ })).toHaveAttribute('href', '/integra/semaforo');
     // Cada link é buscado uma vez só: getByRole calcula o nome de todos os links e pesa na CI.
     const deslocamento = screen.getByRole('link', { name: /Deslocamento/ });
     expect(deslocamento).toHaveAttribute('href', '/integra/deslocamento');
@@ -73,10 +74,12 @@ describe('Integra — moldura e página', { timeout: 20000 }, () => {
     expect(deslocamento).toHaveTextContent(/ida e volta/);
     expect(deslocamento).not.toHaveTextContent(/viagens/);
     const dff = screen.getByRole('link', { name: /DFF/ });
-    expect(dff).toHaveTextContent(/Observação de formação e PDI/);
-    // Decisão 94 revista em 02/12: a observação nasce no sistema e vai para o PDI na DFF.
-    expect(dff).toHaveTextContent(/a observação nasce no sistema e vai para o PDI \(decisão 94 revista em 02\/12\)/);
-    expect(dff).not.toHaveTextContent(/lê a observação de lá/);
+    // A observação de formação não é feita na DFF: o cartão começa pelo PDI.
+    expect(dff).toHaveTextContent(/PDI, no endereço de sempre/);
+    expect(dff).not.toHaveTextContent(/Observação de formação e PDI/);
+    // Plano de 02/12 (pergunta 3): a observação nasce no Semáforo e vai para o PDI na DFF (a decisão 94 caiu).
+    expect(dff).toHaveTextContent(/a observação de formação nasce no Semáforo \(Tela 6\)/);
+    expect(dff).not.toHaveTextContent(/decisão 94/);
     expect(screen.getByRole('link', { name: /^Formar/ })).toHaveAttribute('href', EXTERNAL_URLS.FORMAR_PLATFORM);
     expect(screen.getByRole('link', { name: /^Avaliar/ })).toHaveAttribute('href', EXTERNAL_URLS.AVALIAR_PLATFORM);
     // Decisão 86: era "Avaliação do Coordenador".

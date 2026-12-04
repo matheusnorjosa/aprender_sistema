@@ -227,6 +227,18 @@ export const HISTORIAS_SEMAFORO = {
   escuta_no_fim_do_ciclo: { nome: 'Aracati', uf: 'CE' },
 } as const satisfies Record<string, { nome: string; uf: UFCode }>;
 
+/**
+ * Tela 6 (p7, Z1 e Z4): os relatórios mensais que não chegaram, por coordenador (nome do cadastro simulado do ICA, da
+ * gerência da gestora pedagógica). Os de outubro de um coordenador passaram do prazo (06/11); o de novembro de um
+ * município de outro vence hoje (07/12): o relatório é por coordenador e município (PR B1), e os dos outros municípios
+ * dele em novembro chegaram. Os dois coordenadores só têm municípios em verde: sem outubro, o cronograma de 2026.5 sai
+ * de setembro e a cor não muda. Só na semente da demonstração; garantida por `__tests__/pedagogica.test.ts`.
+ */
+export const HISTORIA_DOS_RELATORIOS = {
+  atrasado: { coordenador: 'Lucinéia Barreto', mes: '2026-10' },
+  vence_hoje: { coordenador: 'Jucélia Montenegro', mes: '2026-11', municipio: { nome: 'São José do Calçado', uf: 'ES' } },
+} as const;
+
 // ---------------------------------------------------------------- ciclos
 
 export interface PeriodoCiclo {
@@ -1093,7 +1105,21 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
     coordenadores: coordenadores.map((c) => ({ ...c })),
     pessoas: pessoas.map((p) => ({ ...p })),
     respostas,
-    relatorios,
+    // A história dos relatórios que não chegaram sai no fim: as cores já calculadas são as mesmas sem eles (ver
+    // `HISTORIA_DOS_RELATORIOS`), e o que o sistema sabe do mês (`do_sistema`) continua. Só na semente da
+    // demonstração, a única em que isso foi conferido.
+    relatorios:
+      semente !== SEMENTE_SEMAFORO
+        ? relatorios
+        : relatorios.filter(
+            (r) =>
+              !Object.values(HISTORIA_DOS_RELATORIOS).some((h) => {
+                if (r.mes !== h.mes || coordenadores.find((c) => c.id === r.coordenador)?.nome !== h.coordenador) return false;
+                if (!('municipio' in h)) return true;
+                const m = municipios.find((x) => x.id === r.municipio);
+                return m !== undefined && chave(m) === chave(h.municipio);
+              }),
+          ),
     relatorios_corrigidos: [],
     do_sistema,
     ocorrencias,

@@ -11,8 +11,9 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { QUEM_VE } from '../../quemVe';
 import { VISUAL_SEMAFORO } from '../../visual';
 import RelatorioMensal from '../RelatorioMensal';
-import { SemaforoDemoProvider } from '../SemaforoDemoContext';
-import { avaliarMunicipio, doSistema, gerarDadosSemaforo } from '../dados';
+import { SemaforoDemoProvider, useSemaforoDemo } from '../SemaforoDemoContext';
+import { avaliarMunicipio, doSistema, gerarDadosSemaforo, periodoDoCiclo } from '../dados';
+import { coordenadoresDaPedagogica, datasDasObservacoes, observacoesIniciais } from '../pedagogica';
 import { renderTelaSemaforo } from './telaSemaforo';
 
 const DADOS = gerarDadosSemaforo();
@@ -747,6 +748,84 @@ describe('Semáforo — Relatório mensal e formulários', { timeout: 20000 }, (
     expect(within(secao('Devolutivas recebidas')).getByText('Nenhuma devolutiva recebida.')).toBeInTheDocument();
   });
 
+  test('a observação concluída na Tela 6 aparece nas devolutivas recebidas, com a data dela, sem falar da DFF', async () => {
+    const user = userEvent.setup();
+    const tarefa = DADOS.tarefas.find((t) => t.chave === 'observacao_formacao' && t.concluida_em === null && t.encerramento === null)!;
+    const municipio = DADOS.municipios.find((m) => m.id === tarefa.municipio)!;
+    const data = tarefa.criada_em < '2026-11-20' ? '2026-11-20' : tarefa.criada_em;
+    function Tela6() {
+      const { registrarObservacao } = useSemaforoDemo();
+      const observacao = {
+        coordenador: municipio.projetos[0]!.coordenador!,
+        municipio: municipio.id,
+        data,
+        formacao: 'Leitura compartilhada',
+        quem_conduziu: 'coordenador' as const,
+        roteiro: [],
+        pontos_fortes: '',
+        aspectos_a_melhorar: '',
+        devolutiva: 'Boa condução.',
+        enviar_pdi: true,
+      };
+      return (
+        <button type="button" onClick={() => registrarObservacao(observacao, periodoDoCiclo(DADOS.ciclo_atual).inicio)}>
+          Concluir na Tela 6
+        </button>
+      );
+    }
+    render(
+      <MemoryRouter>
+        <SemaforoDemoProvider>
+          <Tela6 />
+          <RelatorioMensal />
+        </SemaforoDemoProvider>
+      </MemoryRouter>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Concluir na Tela 6' }));
+    await escolher(user, municipio.id);
+    const devolutivas = secao('Devolutivas recebidas');
+    const dia = data.split('-').reverse().join('/').slice(0, 5);
+    expect(within(devolutivas).getAllByRole('listitem').some((i) => i.textContent?.startsWith(`Observação de formação · ${dia}`))).toBe(true);
+    expect(devolutivas).not.toHaveTextContent(/DFF/);
+  });
+
+  test('a observação da amostra semestral (município verde, sem tarefa a concluir) feita na Tela 6 também aparece aqui', async () => {
+    const user = userEvent.setup();
+    expect(DADOS.tarefas.some((t) => t.municipio === VERDE.id && t.chave === 'observacao_formacao')).toBe(false);
+    function Tela6() {
+      const { registrarObservacao } = useSemaforoDemo();
+      const observacao = {
+        coordenador: VERDE.projetos[0]!.coordenador!,
+        municipio: VERDE.id,
+        data: '2026-12-07',
+        formacao: 'Leitura compartilhada',
+        quem_conduziu: 'coordenador' as const,
+        roteiro: [],
+        pontos_fortes: '',
+        aspectos_a_melhorar: '',
+        devolutiva: 'Boa condução.',
+        enviar_pdi: true,
+      };
+      return (
+        <button type="button" onClick={() => registrarObservacao(observacao, '2026-07-01')}>
+          Concluir na Tela 6
+        </button>
+      );
+    }
+    render(
+      <MemoryRouter>
+        <SemaforoDemoProvider>
+          <Tela6 />
+          <RelatorioMensal />
+        </SemaforoDemoProvider>
+      </MemoryRouter>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Concluir na Tela 6' }));
+    await escolher(user, VERDE.id);
+    const itens = within(secao('Devolutivas recebidas')).getAllByRole('listitem');
+    expect(itens.some((i) => i.textContent?.startsWith('Observação de formação · 07/12'))).toBe(true);
+  });
+
   test('a lista do que foi registrado continua depois de ir à ficha e voltar (fica no estado da sessão)', async () => {
     const user = userEvent.setup();
     // A gestora de referência (Registrar): o coordenador e o Relacionamento não abrem a Ficha (D5).
@@ -865,15 +944,17 @@ describe('Semáforo — Relatório mensal e formulários', { timeout: 20000 }, (
     await screen.findByLabelText('Município');
     const eu = coordenadorDaPorta();
     const meus = municipiosDe(eu.id);
-    const feitas = DADOS.tarefas.filter(
-      (t) => meus.some((m) => m.id === t.municipio) && t.chave === 'observacao_formacao' && t.concluida_em !== null,
-    );
+    // As devolutivas são as observações da Tela 6 (também as da amostra do semestre) e as tarefas concluídas.
+    const situacoes = DADOS.municipios.map((m) => avaliarMunicipio(DADOS, m.id));
+    const daTela6 = observacoesIniciais(DADOS, coordenadoresDaPedagogica(DADOS, situacoes));
+    const feitas = meus
+      .flatMap((m) => datasDasObservacoes(DADOS, daTela6, m.id).map((data) => ({ municipio: m.id, data })))
+      .sort((a, b) => a.data.localeCompare(b.data));
     expect(feitas.length).toBeGreaterThan(0);
     const itens = within(secao('Devolutivas recebidas')).getAllByRole('listitem');
     expect(itens).toHaveLength(feitas.length);
     // Com várias cidades na lista, a linha cinza diz de qual município é a devolutiva.
-    const primeira = [...feitas].sort((a, b) => (a.concluida_em ?? '').localeCompare(b.concluida_em ?? ''))[0]!;
-    const municipio = meus.find((m) => m.id === primeira.municipio)!;
+    const municipio = meus.find((m) => m.id === feitas[0]!.municipio)!;
     expect(itens[0]).toHaveTextContent(`${municipio.nome}-${municipio.uf} · Gestora pedagógica`);
   });
 

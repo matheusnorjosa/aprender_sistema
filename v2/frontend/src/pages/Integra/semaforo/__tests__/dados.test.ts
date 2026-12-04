@@ -13,6 +13,7 @@ import {
   CICLO_ATUAL_SEMAFORO,
   DATA_REFERENCIA_SEMAFORO,
   FUNCOES_RESPONDENTE,
+  HISTORIA_DOS_RELATORIOS,
   HISTORIAS_SEMAFORO,
   aplicarVermelhoAutomatico,
   avaliarMunicipio,
@@ -175,7 +176,20 @@ describe('gerarDadosSemaforo', () => {
   it('decisões 81 e 82: o sistema traz as formações e as visitas de cada coordenador no município nos 2 meses do ciclo atual; novembro bate com o relatório entregue', () => {
     const novembro = dados.relatorios.filter((r) => r.mes === '2026-11');
     expect(novembro.length).toBeGreaterThan(0);
-    expect(dados.do_sistema).toHaveLength(2 * novembro.length);
+    // O sistema sabe o mês também do município cujo relatório de novembro ainda não chegou (vence hoje, na história).
+    const { municipio: h, coordenador } = HISTORIA_DOS_RELATORIOS.vence_hoje;
+    const semRelatorio = dados.municipios.find((m) => m.nome === h.nome && m.uf === h.uf)!.id;
+    const quem = dados.coordenadores.find((c) => c.nome === coordenador)!.id;
+    expect(novembro.some((r) => r.municipio === semRelatorio && r.coordenador === quem)).toBe(false);
+    expect(dados.do_sistema).toHaveLength(2 * (novembro.length + 1));
+    expect(doSistema(dados, semRelatorio, quem, '2026-11')).toBeDefined();
+    // A história dos relatórios só vale na semente da demonstração: a "cor não muda" só foi conferida nela.
+    const outra = gerarDadosSemaforo(3);
+    const nomeEm3 = (id: number) => outra.coordenadores.find((c) => c.id === id)?.nome;
+    const daHistoria = outra.relatorios.filter((r) =>
+      Object.values(HISTORIA_DOS_RELATORIOS).some((h) => r.mes === h.mes && nomeEm3(r.coordenador) === h.coordenador),
+    );
+    expect(daHistoria.length).toBeGreaterThan(0);
     for (const r of novembro) {
       const { municipio, coordenador, formacoes_previstas, formacoes_realizadas, visitas_previstas, visitas_realizadas } = r;
       expect(doSistema(dados, municipio, coordenador, '2026-11')).toMatchObject({ formacoes_previstas, formacoes_realizadas, visitas_previstas, visitas_realizadas });
@@ -394,6 +408,9 @@ describe('decisão 32: ocorrências desde a 1ª formação do ano; o gerador tem
       inicios.add(inicioDasFormacoesNoAno(doMunicipio, 2026));
       expect(doMunicipio.some((r) => r.mes === '2026-01')).toBe(false);
       expect(doMunicipio.some((r) => r.mes === '2025-11')).toBe(true);
+      // O relatório de novembro do município da história (vence hoje) ainda não chegou.
+      const venceHoje = HISTORIA_DOS_RELATORIOS.vence_hoje.municipio;
+      if (m.nome === venceHoje.nome && m.uf === venceHoje.uf) continue;
       expect(doMunicipio.some((r) => r.mes === '2026-11')).toBe(true);
     }
     expect([...inicios].sort()).toEqual(['2026-02-01', '2026-03-01', '2026-04-01']);

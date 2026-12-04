@@ -6,7 +6,8 @@ import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
 import { reducerSemaforoDemo, SemaforoDemoProvider, useSemaforoDemo } from '../SemaforoDemoContext';
-import { HISTORIAS_SEMAFORO, doSistema, gerarDadosSemaforo } from '../dados';
+import { HISTORIAS_SEMAFORO, doSistema, gerarDadosSemaforo, periodoDoCiclo } from '../dados';
+import { situacaoDoRelatorio } from '../pedagogica';
 import { estadoDaTarefa, tarefaAberta } from '../regras';
 
 const original = gerarDadosSemaforo();
@@ -701,6 +702,76 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
     act(() => result.current.restaurar());
     expect(result.current.dados).toEqual(original);
     expect(result.current.anotacoes).toEqual([]);
+    expect(result.current.mudouNaSessao).toBe(false);
+  });
+
+  it('Tela 6: a observação conclui a tarefa "observação de formação" do município (V2 p14); a reabertura fecha com o reenvio; restaurar zera', () => {
+    const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
+    const tarefa = result.current.dados.tarefas.find((t) => t.chave === 'observacao_formacao' && tarefaAberta(t))!;
+    const coordenador = result.current.dados.municipios.find((m) => m.id === tarefa.municipio)!.projetos[0]!.coordenador!;
+    const iniciais = result.current.observacoes.length;
+    expect(iniciais).toBeGreaterThan(0);
+    const nova = {
+      coordenador,
+      municipio: tarefa.municipio,
+      // A observação de um dia do ciclo, antes de hoje: a tarefa conclui nesse dia (nunca antes de ela nascer).
+      data: '2026-11-20',
+      formacao: '  Leitura compartilhada ',
+      quem_conduziu: 'coordenador' as const,
+      roteiro: [],
+      pontos_fortes: '',
+      aspectos_a_melhorar: '',
+      devolutiva: 'Boa condução.',
+      enviar_pdi: true,
+    };
+    const desde = periodoDoCiclo(original.ciclo_atual).inicio;
+    let erros = {};
+    act(() => {
+      erros = result.current.registrarObservacao({ ...nova, devolutiva: ' ' }, desde);
+    });
+    expect(erros).toEqual({ devolutiva: 'Escreva a devolutiva ao coordenador.' });
+    expect(result.current.observacoes).toHaveLength(iniciais);
+    result.current.rascunhos.set(coordenador, { formacao: 'rascunho' });
+    act(() => {
+      erros = result.current.registrarObservacao(nova, desde);
+    });
+    expect(erros).toEqual({});
+    expect(result.current.observacoes.at(-1)).toMatchObject({ formacao: 'Leitura compartilhada', municipio: tarefa.municipio });
+    expect(tarefa.criada_em <= '2026-11-20').toBe(true);
+    expect(result.current.dados.tarefas.find((t) => t.id === tarefa.id)!.concluida_em).toBe('2026-11-20');
+    // Gravou: o rascunho daquele coordenador sai.
+    expect(result.current.rascunhos.has(coordenador)).toBe(false);
+    expect(result.current.mudouNaSessao).toBe(true);
+
+    // PR B1: um relatório por município. Cleidiane Rocha tem 4 municípios; a reabertura só fecha com os 4 reenviados.
+    const dono = result.current.coordenadoresDaPedagogica.find((c) => c.nome === 'Cleidiane Rocha')!.id;
+    const deNovembro = result.current.dados.relatorios.filter((r) => r.coordenador === dono && r.mes === '2026-11');
+    expect(deNovembro).toHaveLength(4);
+    expect(result.current.reabrirRelatorio(dono, '2026-11', ' ')).toBe('Escreva o motivo: ele fica na auditoria.');
+    act(() => {
+      expect(result.current.reabrirRelatorio(dono, '2026-11', ' Faltou a frequência. ')).toBeNull();
+    });
+    expect(result.current.reaberturas).toEqual([{ coordenador: dono, mes: '2026-11', motivo: 'Faltou a frequência.', em: REF }]);
+    const reenviar = (r: (typeof deNovembro)[number]) => {
+      const { id: _id, ...relatorio } = r;
+      act(() => {
+        expect(result.current.registrarRelatorio(relatorio)).toEqual({ ok: true });
+      });
+    };
+    // Reenviou 1 dos 4: continua reaberto.
+    reenviar(deNovembro[0]!);
+    expect(result.current.reaberturas[0]!.reenviado_em).toBeUndefined();
+    expect(situacaoDoRelatorio(result.current.dados, dono, '2026-11', result.current.reaberturas)).toBe('reaberto');
+    // Reenviou os 4: a reabertura fica na auditoria, com o dia do reenvio.
+    for (const r of deNovembro.slice(1)) reenviar(r);
+    expect(result.current.reaberturas[0]!.reenviado_em).toBe(REF);
+    expect(situacaoDoRelatorio(result.current.dados, dono, '2026-11', result.current.reaberturas)).toBe('enviado');
+
+    result.current.rascunhos.set(coordenador, { formacao: 'outro rascunho' });
+    act(() => result.current.restaurar());
+    expect(result.current.observacoes).toHaveLength(iniciais);
+    expect(result.current.reaberturas).toEqual([]);
+    expect(result.current.rascunhos.size).toBe(0);
     expect(result.current.mudouNaSessao).toBe(false);
   });
 });

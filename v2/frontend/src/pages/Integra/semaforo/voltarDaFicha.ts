@@ -16,6 +16,7 @@ const ROTULOS: Readonly<Record<string, string>> = {
   [`${RAIZ}/comite`]: 'Voltar ao Comitê',
   [`${RAIZ}/gestora`]: 'Voltar ao painel da gestora',
   [`${RAIZ}/tarefas`]: 'Voltar às tarefas',
+  [`${RAIZ}/pedagogica`]: 'Voltar ao painel da gestora pedagógica',
   [`${RAIZ}/indicadores`]: 'Voltar aos indicadores para a SPE',
   [`${RAIZ}/rede`]: 'Voltar ao Semáforo',
   [`${RAIZ}/municipios`]: 'Voltar aos municípios',

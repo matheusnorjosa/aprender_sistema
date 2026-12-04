@@ -104,12 +104,14 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(await item(/^Gestora de referência$/)).toHaveTextContent(/Não existe ainda/);
     expect(await item(/^Pesquisa do articulador$/)).toHaveTextContent(/Não existe ainda/);
     expect(await item(/^Ocorrências$/)).toHaveTextContent(/Não existe ainda/);
-    // Decisão 94: a observação nasce na DFF, junto do PDI; o Aprender Sistema lê de lá (era "Não existe ainda").
+    // Plano de 02/12 (pergunta 3): a observação nasce no sistema, na Tela 6, e vai para o PDI na DFF (a decisão 94,
+    // "registrada na DFF", caiu).
     const observacao = await item(/^Observação de formação$/);
     expect(observacao).not.toHaveTextContent(/Não existe ainda/);
-    expect(observacao).toHaveTextContent(/decisão 94/);
-    // A decisão 94 caiu (plano de 02/12, pergunta 3): a observação nasce no sistema; o coordenador a lê nas devolutivas.
-    expect(observacao).toHaveTextContent(/a observação nasce no sistema \(Tela 6, PR M\)/);
+    expect(observacao).toHaveTextContent(/Tela 6 do Semáforo/);
+    expect(observacao).toHaveTextContent(/plano de 02\/12, pergunta 3/);
+    expect(observacao).not.toHaveTextContent(/decisão 94/);
+    expect(observacao).toHaveTextContent(/Relatório mensal e formulários/);
     expect(observacao).toHaveTextContent(/"Devolutivas recebidas"/);
     expect(observacao).toHaveTextContent(/PDI do coordenador na Plataforma DFF/);
     expect(observacao).not.toHaveTextContent(/Formulário novo/);
@@ -192,7 +194,7 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
   test('o que já foi decidido aparece como decidido, e as perguntas abertas como "em aberto — decidir no dia 7"', async () => {
     renderizar();
     const decidido = (await screen.findByRole('heading', { name: 'Já decidido' })).parentElement as HTMLElement;
-    for (const n of [19, 20, 21, 22, 29, 58, 67, 78, 87, 90, 94]) {
+    for (const n of [19, 20, 21, 22, 29, 58, 67, 78, 87, 90]) {
       expect(within(decidido).getByText(`Decidido (decisão ${n})`)).toBeInTheDocument();
     }
     const aberto = screen.getByRole('heading', { name: 'Em aberto — decidir no dia 7' }).parentElement as HTMLElement;
@@ -263,7 +265,7 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(await item(/que outras ferramentas/i)).toHaveTextContent(/7 cartões: ICA, Semáforo, Deslocamento, DFF, Formar, Avaliar e Tríade/);
   });
 
-  test('observação de formação: a decisão 94 caiu (plano de 02/12, pergunta 3); a observação nasce no sistema', async () => {
+  test('observação de formação: a decisão 94 (registrada na DFF) caiu no plano de 02/12; nasce no sistema, na Tela 6', async () => {
     renderizar();
     const h3 = await screen.findByRole('heading', { level: 3, name: 'A Integra e as outras ferramentas' });
     const tema = h3.closest('section') as HTMLElement;
@@ -271,9 +273,18 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
       .getByRole('heading', { level: 4, name: /Observação de formação: registrada no Semáforo ou feita na DFF/ })
       .closest('article') as HTMLElement;
     expect(artigo).toHaveTextContent(/coleta 6/);
-    expect(artigo).toHaveTextContent(/"Devolutivas recebidas"/);
-    expect(artigo).toHaveTextContent(/Revista em 02\/12 \(plano aprovado, pergunta 3\): a observação nasce no sistema/);
-    expect(within(artigo).getByText('Decidido (decisão 94)')).toBeInTheDocument();
+    expect(artigo).toHaveTextContent(/Relatório mensal e formulários/);
+    // Plano de 02/12 (pergunta 3): a observação nasce no sistema, na Tela 6.
+    expect(artigo).toHaveTextContent(/a gestora pedagógica a registra na Tela 6 \(Observações\)/);
+    // Sem "decidido" no cartão, ele fica em "Para decidir": a pergunta é de confirmação, não "Decidido…".
+    expect(artigo).toHaveTextContent(
+      /Para decidirConfirmar: a observação nasce no sistema \(Tela 6\) e vai como insumo para o PDI na Plataforma DFF, como no plano de 02\/12 \(pergunta 3\)\?/,
+    );
+    expect(artigo).not.toHaveTextContent(/Para decidirDecidido/);
+    // O cartão da DFF mudou no plano de 02/12: o "O que dizem" fala dele no passado.
+    expect(artigo).toHaveTextContent(/Até 02\/12, o cartão da DFF, na página da Integra, dizia que a observação de formação era feita lá\./);
+    expect(artigo).not.toHaveTextContent(/lidas da DFF/);
+    expect(within(artigo).queryByText('Decidido (decisão 94)')).toBeNull();
     // Era "Segue o PDF: a observação é registrada na tela Relatório mensal e formulários".
     expect(artigo).not.toHaveTextContent(/Segue o PDF/);
   });
@@ -425,7 +436,6 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     [/^Que outras ferramentas entram na Integra$/, 84],
     [/^Como avaliar a parte subjetiva/, 88],
     [/^Filtrar na DFF os formadores/, 93],
-    [/^Observação de formação: registrada no Semáforo ou feita na DFF\?$/, 94],
   ];
 
   test('decisões 30 a 94: cada pergunta respondida pelo dono aparece como decidida, com o selo e a resposta', async () => {
@@ -675,6 +685,8 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(obs).toHaveTextContent(/nasce no sistema \(plano, pergunta 3\)/);
     expect(obs).not.toHaveTextContent(/decisão 94/);
     expect(obs).toHaveTextContent(/Quem recebe o alerta do prazo da observação de formação\?/);
+    expect(obs).toHaveTextContent(/registra a observação inteira na Tela 6/);
+    expect(obs).not.toHaveTextContent(/o formulário da observação/);
   });
 
   test('V2 p14: a ata de qualquer reunião conclui a reunião com a Secretaria do vermelho fica como leitura, para decidir', async () => {
@@ -790,6 +802,8 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     const secao = (await screen.findByRole('heading', { name: 'Já decidido' })).closest('section') as HTMLElement;
     expect(secao).not.toHaveTextContent(/decisões 30 a 94\), que também aparecem nos cartões/);
     expect(secao).toHaveTextContent(/as que respondem a um ponto da primeira parte também aparecem no cartão dele/);
+    // A decisão 94 caiu no plano de 02/12: não aparece com o selo verde de decidida.
+    expect(within(secao).queryByText('Decidido (decisão 94)')).toBeNull();
   });
 
   test('decisões 33 e 34 (rodada 4): o alerta "um dia antes" conta o dia útil; fica como leitura', async () => {
@@ -864,6 +878,50 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     }
     expect(semDesenho).toHaveTextContent(/"sem desenho no PDF"/);
     expect(semDesenho).toHaveTextContent(/Minhas ocorrências já está montada \(PR I\)/);
+    expect(semDesenho).toHaveTextContent(/Relatórios mensais já chegou/);
+    // Tela 6: o que falta (a Tela 7) e onde o protótipo saiu do desenho.
+    const tela6 = within(tema).getByRole('heading', { level: 4, name: 'Tela 6: observações e relatórios mensais da gestora pedagógica' }).closest('article')!;
+    expect(tela6).toHaveTextContent(/atrasado/);
+    // A aba "Observações" da Ficha (escopo do PR M) é um item separado de "Ainda falta", e não o fim do parágrafo.
+    const aba = within(tema).getByRole('heading', { level: 4, name: 'Tela 6: a aba "Observações" da Ficha ainda falta' }).closest('article')!;
+    expect(aba).toHaveTextContent(/Ainda falta, com o editar uma observação já concluída \(V2 p4/);
+    expect(aba).toHaveTextContent(/também as da amostra/);
+    expect(tela6).not.toHaveTextContent(/aba "Observações" da Ficha/);
+    // Amostra: a gestora escolhe o município; relatório por município: quantos chegaram; janeiro sem relatório.
+    expect(tela6).toHaveTextContent(/escolhe no registro em qual observou/);
+    expect(tela6).toHaveTextContent(/6 de 7 municípios enviados/);
+    expect(tela6).toHaveTextContent(/janeiro não aparece/);
+    // A reabertura ainda não chega ao painel do coordenador (Tela 7).
+    expect(tela6).toHaveTextContent(/relatório reaberto/);
+    // V2 p14: no alerta, a observação é por município; fica como pergunta para o dia 7.
+    expect(tela6).toHaveTextContent(/por município/);
+    expect(tela6).toHaveTextContent(/V2 p14/);
+    // A observação por município, vista na prática: concluir a do coordenador fecha só a tarefa do município observado.
+    expect(tela6).toHaveTextContent(
+      /Concluir a observação do coordenador fecha só a tarefa do município observado; em Sobral e Aquiraz a tarefa do amarelo segue aberta na Tela 3 até alguém observar ali\./,
+    );
+    // PR B1: o relatório é por município; "enviado" quando chegam os de todos os municípios do coordenador no mês.
+    expect(tela6).toHaveTextContent(/o de novembro de um município de outro coordenador vence hoje/);
+    // O prazo da linha em alerta é o fim do ciclo (p7 e V2 p14); o da tarefa, 2 meses, fica como pergunta.
+    expect(tela6).toHaveTextContent(/o prazo da observação do amarelo é o fim do ciclo \(V2 p14\) ou 2 meses depois da publicação\?/);
+    // Concluir a observação conclui a tarefa do amarelo; a visita técnica de Sobral (fora do vermelho) fica na Z5.
+    expect(tela6).not.toHaveTextContent(/ainda não conclui essa tarefa/);
+    expect(tela6).not.toHaveTextContent(/fica em Tarefas/);
+    const foraDoDesenho = within(tema).getByRole('heading', { level: 4, name: 'Tela 6: onde o protótipo saiu do desenho' }).closest('article')!;
+    expect(foraDoDesenho).toHaveTextContent(/Abaixo de 1200 px/);
+    expect(foraDoDesenho).toHaveTextContent(/A6/);
+    // Só de 1280 a 1314 px, com o menu lateral, o nome do coordenador ainda quebra na Z2.
+    expect(foraDoDesenho).toHaveTextContent(/só de 1280 a 1314 px, com o menu lateral/);
+    // O "Registrar" de cada linha fica na tela Tarefas (PR H); a Z5 leva a ela.
+    expect(foraDoDesenho).toHaveTextContent(/A Z5 não tem o "Registrar" de cada linha: ele fica na tela Tarefas/);
+    // A lista "Município" da Z3 não está no desenho.
+    expect(foraDoDesenho).toHaveTextContent(
+      /A Z3 tem a lista "Município" quando o coordenador tem mais de um município em alerta, ou mais de um município na amostra; o desenho não tem esse campo\./,
+    );
+    // A 1280 px, o nome em duas linhas é a exceção registrada; a outra saída (tabela compacta) fica para o dono.
+    expect(foraDoDesenho).toHaveTextContent(/o protótipo ficou com o nome em duas linhas, e o dono escolhe/);
+    // WCAG 1.4.4: com a fonte do navegador maior, a Z2 vira cartões.
+    expect(foraDoDesenho).toHaveTextContent(/Com a fonte do navegador maior que a padrão .* a Z2 vira cartões/);
     expect(within(tema).getByRole('heading', { level: 4, name: 'Sino de alertas na barra' }).closest('article')).toHaveTextContent(
       /link direto para o município ou a tarefa/,
     );

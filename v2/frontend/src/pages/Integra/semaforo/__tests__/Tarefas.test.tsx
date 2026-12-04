@@ -221,7 +221,7 @@ describe('Tarefas (X-01)', { timeout: 30000 }, () => {
       expect(l).not.toHaveTextContent(/DFF/);
       expect(within(l).queryByRole('link', { name: /^Registrar:/ })).toBeNull();
     }
-    // Até a Tela 6 chegar (PR M), o "Registrar" abre o diálogo com a evidência do V2 p14.
+    // O "Registrar" ainda abre o diálogo com a evidência do V2 p14 (o link para o "Observar" da Tela 6 ficou pendente).
     const botao = within(observacoes[0]!).getByRole('button', { name: /^Registrar: Observação de formação, / });
     const nome = botao.getAttribute('aria-label')!.replace('Registrar: Observação de formação, ', '');
     await userEvent.click(botao);

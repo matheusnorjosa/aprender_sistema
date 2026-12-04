@@ -129,8 +129,8 @@ describe('Semáforo — rotas da seção 2.1', { timeout: 20000 }, () => {
     ['rede', 'Semáforo · visão geral da rede', null],
     ['municipios', 'Municípios', null],
     ['tarefas', 'Tarefas', null],
-    ['pedagogica', 'Painel da gestora pedagógica', 'Esta tela do desenho (V3, página 7) entra no Marco 4.'],
-    ['pedagogica/relatorios', 'Relatórios mensais', 'Esta tela não tem desenho no PDF e entra no Marco 4, montada só com as peças do desenho.'],
+    ['pedagogica', 'Painel da gestora pedagógica', null],
+    ['pedagogica/relatorios', 'Relatórios mensais', null],
     ['coordenador', 'Painel do coordenador', null],
     ['coordenador/resultados', 'Resultados dos meus municípios', 'Esta tela não tem desenho no PDF e entra no Marco 3, montada só com as peças do desenho.'],
     ['coordenador/devolutiva/1', 'Ler devolutiva', 'Esta tela não tem desenho no PDF e entra no Marco 3, montada só com as peças do desenho.'],
@@ -155,7 +155,8 @@ describe('Semáforo — rotas da seção 2.1', { timeout: 20000 }, () => {
     if (rota === 'pesquisa') expect(screen.queryByRole('navigation', { name: 'Telas do Semáforo' })).toBeNull();
     else expect(screen.getByRole('navigation', { name: 'Telas do Semáforo' })).toBeInTheDocument();
     if (aviso) expect(screen.getByText(aviso)).toBeInTheDocument();
-    else expect(screen.queryByText(/entra no Marco/)).toBeNull();
+    // O aviso do marco começa por "Esta tela".
+    else expect(screen.queryByText(/^Esta tela .*entra no Marco/)).toBeNull();
   });
 
   /** G7: as telas que já existiam ganham o cabeçalho da página do PDF; o título antigo desce para h2 (ou sai, se repetia). */

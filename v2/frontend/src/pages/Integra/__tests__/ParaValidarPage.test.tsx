@@ -951,7 +951,7 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     const moldura = within(tema).getByRole('heading', { level: 4, name: 'O Semáforo segue o desenho V3' }).closest('article')!;
     expect(moldura).toHaveTextContent(/Mapa da plataforma/);
     expect(moldura).toHaveTextContent(/"Ver como"/);
-    expect(moldura).toHaveTextContent(/em que marco/);
+    expect(moldura).toHaveTextContent(/todas as telas da seção 2.1 já chegaram/);
     const semDesenho = within(tema).getByRole('heading', { level: 4, name: 'Telas sem desenho no PDF' }).closest('article')!;
     for (const tela of ['Tarefas', 'Municípios', 'Minhas ocorrências', 'Relatórios do ciclo', 'Resultados dos meus municípios', 'Plano de ação', 'Ler devolutiva']) {
       expect(semDesenho, tela).toHaveTextContent(tela);

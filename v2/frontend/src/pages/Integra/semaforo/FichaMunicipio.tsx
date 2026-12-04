@@ -529,11 +529,21 @@ function Ficha(): JSX.Element {
     .filter((t) => t.municipio === m.id)
     .sort((a, b) => b.criada_em.localeCompare(a.criada_em) || a.prazo_em.localeCompare(b.prazo_em));
 
-  // Z5 (D7): as tarefas da última leva da cor atual, as que se repetem e o plano de ação.
+  // Z5 (D7): as tarefas da cor atual (a última de cada tipo: as abertas de antes continuam, d3 p14, regra 3), as que se
+  // repetem e o plano de ação. O acompanhamento quinzenal aparece como a linha "a cada 15 dias" do desenho (`repetem`),
+  // e não como cada tarefa da série.
   const cor = s.cor_vigente;
-  const daCor = dados.tarefas.filter((t) => t.municipio === m.id && t.cor === cor && t.encerramento === null);
-  const ultimaLeva = daCor.reduce((maior, t) => (t.criada_em > maior ? t.criada_em : maior), '');
-  const tarefasDaCor = daCor.filter((t) => t.criada_em === ultimaLeva).sort((a, b) => a.prazo_em.localeCompare(b.prazo_em));
+  // Desde a primeira decisão da cor atual (o vermelho na hora, antes do Comitê que o confirmou).
+  const daCorAtual = dados.decisoes.filter((d) => d.municipio === m.id);
+  let inicioDaCor = daCorAtual.length;
+  while (inicioDaCor > 0 && daCorAtual[inicioDaCor - 1]!.cor_publicada === cor) inicioDaCor--;
+  const desde = daCorAtual[inicioDaCor]?.publicada_em ?? '';
+  const ultimaDeCada = new Map<string, TarefaResposta>();
+  for (const t of dados.tarefas) {
+    if (t.municipio !== m.id || t.cor !== cor || t.encerramento !== null || t.chave === 'acompanhamento_quinzenal') continue;
+    if (t.concluida_em === null || t.criada_em >= desde) ultimaDeCada.set(t.chave, t);
+  }
+  const tarefasDaCor = [...ultimaDeCada.values()].sort((a, b) => a.prazo_em.localeCompare(b.prazo_em));
   // "Acompanhamento quinzenal" com o selo "a cada 15 dias", como no desenho (p3 Z5).
   const repetem = respostaPorCor(parametros)[cor].rotina.map((r) => {
     const [nome = r, cada] = r.split(' a cada ');
@@ -1076,11 +1086,12 @@ function Ficha(): JSX.Element {
                 return (
                   <li key={item.id} className="flex items-start justify-between gap-3">
                     <span>
-                      {item.titulo} · {prazoDaRegra(item, parametrosDaData(item.criada_em))}
+                      {/* T2-10 e i4 p03: na Ficha, "Plano de ação · 15 dias"; a tabela do motor e a tela Tarefas ficam com o nome do d3 p14. */}
+                      {item.chave === 'plano_acao' ? 'Plano de ação' : item.titulo} · {prazoDaRegra(item, parametrosDaData(item.criada_em))}
                       <span className="sr-only">,</span>
                     </span>
                     {/* As da última leva não foram canceladas nem substituídas (filtro acima). */}
-                    {situacao !== 'cancelada_comite' && situacao !== 'substituida' && situacao !== 'cancelada_spe' && (
+                    {situacao !== 'cancelada_comite' && situacao !== 'substituida' && situacao !== 'cancelada_spe' && situacao !== 'serie_encerrada' && (
                       <span className="shrink-0">
                         <SeloPrazo situacao={situacao} />
                       </span>

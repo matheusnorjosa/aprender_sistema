@@ -81,6 +81,11 @@ export function cicloAnterior(ciclo: Ciclo): Ciclo {
   return n === 1 ? `${ano - 1}.${CICLOS_POR_ANO}` : `${ano}.${n - 1}`;
 }
 
+export function cicloSeguinte(ciclo: Ciclo): Ciclo {
+  const [ano, n] = numeroDoCiclo(ciclo);
+  return n === CICLOS_POR_ANO ? `${ano + 1}.1` : `${ano}.${n + 1}`;
+}
+
 /**
  * O ciclo de uma data (AAAA-MM-DD). A data fora de ciclo (de janeiro ao começo de março) vai para o ciclo seguinte, o
  * Ciclo 1 do ano (E-5, revisão de 03/12).

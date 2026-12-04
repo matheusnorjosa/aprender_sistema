@@ -323,11 +323,11 @@ describe('Semáforo — D5: quem não abre a Ficha não ganha o link para ela', 
   });
 });
 
-describe('Semáforo — sino de alertas na barra (G10, D18)', { timeout: 20000 }, () => {
+describe('Semáforo — sino de alertas na barra (G10, D18, d3 p20)', { timeout: 20000 }, () => {
   test('Esc fecha a lista e devolve o foco ao sino; clicar fora e trocar de tela também fecham', async () => {
     const user = userEvent.setup();
     abrir(`${R}/comite`);
-    const sino = await screen.findByRole('button', { name: 'Alertas, 1 novo' });
+    const sino = await screen.findByRole('button', { name: /^Alertas, \d+ novos?$/ });
     await user.click(sino);
     expect(sino).toHaveAttribute('aria-expanded', 'true');
     await user.keyboard('{Escape}');
@@ -341,21 +341,56 @@ describe('Semáforo — sino de alertas na barra (G10, D18)', { timeout: 20000 }
     await user.click(sino);
     await user.click(within(screen.getByRole('navigation', { name: 'Telas do Semáforo' })).getByRole('link', { name: 'Tarefas' }));
     await screen.findByRole('heading', { level: 1, name: 'Tarefas' });
-    expect(screen.getByRole('button', { name: 'Alertas, 1 novo' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: /^Alertas, / })).toHaveAttribute('aria-expanded', 'false');
   });
 
-  test('com o número escrito no nome; sem vermelho na hora esperando o Comitê, a lista diz que não há alerta', async () => {
+  test('o número escrito no nome; cada aviso diz para quem seria enviado; sem aviso, a lista diz que não há', async () => {
     const user = userEvent.setup();
-    abrir(`${R}/comite`, SEM_ALERTA);
-    const sino = await screen.findByRole('button', { name: 'Alertas, 0 novos' });
-    expect(sino).toHaveTextContent('0');
-    expect(sino).toHaveAttribute('aria-expanded', 'false');
+    abrir(`${R}/comite`);
+    const sino = await screen.findByRole('button', { name: /^Alertas, \d+ novos?$/ });
+    const n = Number(/(\d+)/.exec(sino.getAttribute('aria-label') ?? '')![1]);
+    expect(n).toBeGreaterThan(0);
+    expect(sino).toHaveTextContent(String(n));
     await user.click(sino);
-    expect(sino).toHaveAttribute('aria-expanded', 'true');
+    const lista = screen.getByRole('region', { name: 'Alertas' });
+    expect(within(lista).getAllByRole('listitem')).toHaveLength(Math.min(n, 10));
+    // A SPE recebe o vermelho (d3 p20, 1ª linha) e o prazo de resposta à cor (3ª linha).
+    expect(lista).toHaveTextContent('Horizonte-CE passou a vermelho em 30/11.');
+    expect(lista).toHaveTextContent('Seria enviado para gestora de referência, gestora pedagógica, SPE e Líder do NFP, no sino e por e-mail.');
+    expect(lista).toHaveTextContent('Reunião com a Secretaria de Horizonte-CE vence hoje.');
+    // O Relacionamento não recebe nenhum dos avisos da tabela.
+    await user.selectOptions(screen.getByLabelText('Ver como'), 'relacionamento');
+    await user.click(screen.getByRole('button', { name: 'Abrir' }));
+    const vazio = await screen.findByRole('button', { name: 'Alertas, 0 novos' });
+    await user.click(vazio);
     expect(screen.getByRole('region', { name: 'Alertas' })).toHaveTextContent('Nenhum alerta novo.');
   });
 
-  test('o vermelho na hora que aguarda o Comitê entra no sino, com o link para a Ficha', async () => {
+  test('o coordenador: só os avisos dele, sem o próprio nome; na tela dele, sem link que não leva a lugar nenhum; de outra tela, o aviso leva a ela e a lista fecha', async () => {
+    const user = userEvent.setup();
+    abrir(`${R}/coordenador`);
+    await user.click(await screen.findByRole('button', { name: /^Alertas, \d+ novos?$/ }));
+    const lista = screen.getByRole('region', { name: 'Alertas' });
+    expect(within(lista).getAllByRole('listitem').length).toBeGreaterThan(0);
+    expect(within(lista).queryAllByRole('link')).toEqual([]);
+    expect(lista).not.toHaveTextContent(/\(coordenador: /);
+    expect(lista).not.toHaveTextContent(/Ação \d+ /);
+    // Sem link na lista, o Tab sai da caixa: a lista fecha, como no clique fora (o Esc ali não a fecharia).
+    const doCoordenador = screen.getByRole('button', { name: /^Alertas, / });
+    expect(doCoordenador).toHaveFocus();
+    await user.tab();
+    expect(doCoordenador).toHaveAttribute('aria-expanded', 'false');
+
+    await user.click(within(screen.getByRole('navigation', { name: 'Telas do Semáforo' })).getByRole('link', { name: 'Resultados dos meus municípios' }));
+    await screen.findByRole('heading', { level: 1, name: 'Resultados dos meus municípios' });
+    const sino = screen.getByRole('button', { name: /^Alertas, / });
+    await user.click(sino);
+    await user.click(within(screen.getByRole('region', { name: 'Alertas' })).getAllByRole('link')[0]!);
+    await screen.findByRole('heading', { level: 1, name: 'Painel do coordenador' });
+    expect(screen.getByRole('button', { name: /^Alertas, / })).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('o vermelho na hora que aguarda o Comitê entra no sino, com o link para a Ficha (pergunta 17)', async () => {
     const user = userEvent.setup();
     const id = idDe(HISTORIAS_SEMAFORO.em_recuperacao);
     const comReclamacao = {
@@ -376,31 +411,11 @@ describe('Semáforo — sino de alertas na barra (G10, D18)', { timeout: 20000 }
     const dados = aplicarVermelhoAutomatico(SEM_ALERTA, comReclamacao, id, DADOS.data_referencia);
     expect(avaliarMunicipio(dados, id).aguardando_comite).toBe(true);
     abrir(`${R}/gestora`, dados);
-    await user.click(await screen.findByRole('button', { name: 'Alertas, 1 novo' }));
+    await user.click(await screen.findByRole('button', { name: /^Alertas, / }));
     const lista = screen.getByRole('region', { name: 'Alertas' });
     const [dia, mes] = DADOS.data_referencia.slice(5).split('-').reverse();
-    expect(lista).toHaveTextContent(`Sobral-CE · Vermelho provisório desde ${dia}/${mes}: aguarda o Comitê`);
-    expect(within(lista).getByRole('link', { name: 'Sobral-CE' })).toHaveAttribute('href', `${R}/municipio/${id}`);
+    const texto = `Sobral-CE: Vermelho provisório desde ${dia}/${mes}: aguarda o Comitê.`;
+    expect(within(lista).getByRole('link', { name: texto })).toHaveAttribute('href', `${R}/municipio/${id}`);
   });
 
-  test('o coordenador e o Relacionamento não abrem a Ficha (D5): o sino deles fica sem esse alerta', async () => {
-    const id = idDe(HISTORIAS_SEMAFORO.em_recuperacao);
-    const comReclamacao = {
-      ...DADOS,
-      ocorrencias: [
-        ...DADOS.ocorrencias,
-        {
-          id: 999_002,
-          municipio: id,
-          data: DADOS.data_referencia,
-          registrada_em: `${DADOS.data_referencia}T09:00:00-03:00`,
-          respondida_em: null,
-          origem: 'fluxo_unico' as const,
-          tipo: 'reclamacao' as const,
-        },
-      ],
-    };
-    abrir(`${R}/ocorrencias`, aplicarVermelhoAutomatico(DADOS, comReclamacao, id, DADOS.data_referencia));
-    expect(await screen.findByRole('button', { name: 'Alertas, 0 novos' })).toBeInTheDocument();
-  });
 });

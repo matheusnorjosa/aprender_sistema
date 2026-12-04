@@ -5,7 +5,7 @@
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
-import { corConfirmada, estadoInicial, reducerSemaforoDemo, SemaforoDemoProvider, useSemaforoDemo } from '../SemaforoDemoContext';
+import { estadoInicial, reducerSemaforoDemo, SemaforoDemoProvider, useSemaforoDemo } from '../SemaforoDemoContext';
 import { cronogramaDoMunicipio, relatadoAteAReuniao } from '../coordenador';
 import { HISTORIAS_SEMAFORO, doSistema, gerarDadosSemaforo, periodoDoCiclo, valoresDoCiclo } from '../dados';
 import { situacaoDoRelatorio } from '../pedagogica';
@@ -47,33 +47,64 @@ function verdeTranquilo(v: Valor): number {
 }
 
 const coordenadorDe = (v: Valor, id: number): number => v.dados.municipios.find((m) => m.id === id)!.coordenador!;
-/**
- * O Comitê em curso decide a cor do município, como na Tela 1: confirma a cor e publica. As outras cores que faltam
- * confirmar no Comitê em curso são confirmadas na sugerida, porque o "Publicar Semáforo" só publica com todas.
- */
-function decidir(result: { current: Valor }, id: number, cor: Cor, justificativa: string | null): void {
-  act(() => {
-    const v = result.current;
-    for (const s of v.situacoes) {
-      const doComite = v.convocados === null || v.convocados.includes(s.municipio);
-      if (s.municipio !== id && doComite && corConfirmada(s, v.confirmacoes) === null) {
-        v.confirmarCor(s.municipio, s.ciclos.at(-1)!.resultado.cor, null);
-      }
-    }
-  });
-  act(() => {
-    expect(result.current.confirmarCor(id, cor, justificativa)).toEqual({ ok: true });
-  });
-  act(() => {
-    expect(result.current.publicarSemaforo()).toEqual({ ok: true });
-  });
-}
-
 const situacao = (v: Valor, id: number) => {
   const s = v.situacoes.find((x) => x.municipio === id);
   if (!s) throw new Error('sem situação');
   return s;
 };
+
+type Retorno = { ok: true } | { ok: false; erros: string[] };
+
+/**
+ * O Comitê extraordinário (decisão 41 e pergunta 9): a SPE convoca quem espera o Comitê, confirma a cor e publica. Os
+ * outros convocados (Ibaretama, que espera o Comitê desde 03/12) ficam com a sugerida, porque o "Publicar Semáforo" só
+ * publica com todas.
+ */
+function decidirNoExtraordinario(result: { current: Valor }, id: number, cor: Cor, justificativa: string | null): Retorno {
+  let r: Retorno = { ok: true };
+  act(() => {
+    r = result.current.convocarExtraordinario();
+  });
+  if (!r.ok) return r;
+  for (const s of result.current.situacoes) {
+    if (s.municipio === id || !result.current.convocados?.includes(s.municipio)) continue;
+    act(() => {
+      result.current.confirmarCor(s.municipio, s.ciclos.at(-1)!.resultado.cor, null);
+    });
+  }
+  act(() => {
+    r = result.current.confirmarCor(id, cor, justificativa);
+  });
+  if (!r.ok) return r;
+  act(() => {
+    r = result.current.publicarSemaforo();
+  });
+  return r;
+}
+
+/**
+ * O Comitê ordinário inteiro: a SPE confere o ciclo em consolidação (a demonstração abre nele), confirma a sugerida de
+ * quem falta (ou a cor de `escolhas`) e publica.
+ */
+function publicarNoOrdinario(result: { current: Valor }, escolhas: Record<number, [Cor, string | null]> = {}): Retorno {
+  if (result.current.fase === 'consolidacao') {
+    act(() => {
+      result.current.conferirComite('SPE');
+    });
+  }
+  for (const s of result.current.situacoes) {
+    const escolha = escolhas[s.municipio];
+    if (!escolha && s.ciclos.at(-1)?.decisao && s.ciclos.at(-1)?.decisao?.origem !== 'vermelho_automatico') continue;
+    act(() => {
+      result.current.confirmarCor(s.municipio, escolha?.[0] ?? (s.aguardando_comite ? 'vermelho' : s.ciclos.at(-1)!.resultado.cor), escolha?.[1] ?? null);
+    });
+  }
+  let r: Retorno = { ok: true };
+  act(() => {
+    r = result.current.publicarSemaforo();
+  });
+  return r;
+}
 
 const RESPOSTA = {
   funcao_respondente: 'Articulador(a) municipal',
@@ -105,7 +136,8 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
     }
     // Os 3 primeiros de cada cor na fila da Tela 1 (`pesoNaFila`, depois o nome) aparecem ao abrir: sem o selo
     // "confirmada", como no desenho.
-    for (const nome of ['Jequié', 'Candeias', 'Acopiara', 'Balneário Camboriú', 'Barra de São Miguel']) {
+    // Mucambo, com a devolutiva vencendo hoje, fica entre os 3 primeiros do vermelho.
+    for (const nome of ['Mucambo', 'Candeias', 'Acopiara', 'Balneário Camboriú', 'Barra de São Miguel']) {
       expect(inicial[original.municipios.find((m) => m.nome === nome)!.id], nome).toBeUndefined();
     }
     // 79 confirmações e a cor que o extraordinário de 02/12 publicou para Horizonte: "80 de 88" na Tela 1.
@@ -147,7 +179,7 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
     expect(s).toMatchObject({ cor_vigente: 'vermelho', aguardando_comite: true });
     expect(s.decisao_vigente).toMatchObject({ origem: 'vermelho_automatico', publicada_em: REF });
     const tarefas = result.current.dados.tarefas.filter((t) => t.municipio === id && t.criada_em === REF);
-    expect(tarefas.map((t) => t.chave)).toEqual(['contato_48h', 'reuniao_secretaria', 'plano_acao', 'devolutiva', 'visita_tecnica']);
+    expect(tarefas.map((t) => t.chave)).toEqual(['contato_48h', 'reuniao_secretaria', 'plano_acao', 'devolutiva', 'acompanhamento_quinzenal', 'visita_tecnica']);
     expect(result.current.mudouNaSessao).toBe(true);
   });
 
@@ -159,9 +191,9 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
     });
     expect(result.current.dados.ocorrencias.at(-1)?.registrada_em).toBe('2026-11-27T14:30:00-03:00');
     expect(situacao(result.current, id).decisao_vigente?.publicada_em).toBe('2026-11-27');
-    // Publicado na sexta, o contato de 2 dias úteis venceu na terça (decisão 34).
+    // d3 p14: o contato com a Secretaria vence em 48 h corridas, com a hora (a publicação conta às 9h).
     const contato = result.current.dados.tarefas.find((t) => t.municipio === id && t.chave === 'contato_48h');
-    expect(contato).toMatchObject({ criada_em: '2026-11-27', prazo_em: '2026-12-01' });
+    expect(contato).toMatchObject({ criada_em: '2026-11-27', prazo_em: '2026-11-29T09:00' });
     expect(contato && estadoDaTarefa(contato, REF)).toBe('vencida');
   });
 
@@ -454,7 +486,7 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
     expect(result.current.agendarReuniao({ municipio: jequie, data: '2026-12-11' }).ok).toBe(false);
   });
 
-  it('rodada 5: o Comitê desfaz o vermelho na hora e a tarefa do vermelho que ele tinha substituído volta a ficar aberta (Sobral-CE)', () => {
+  it('d3 p14, regras 3 e 5: o vermelho na hora não repete a visita aberta de Sobral; desfeito, as abertas continuam e a série quinzenal acaba', () => {
     const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
     const sobral = idDe(HISTORIAS_SEMAFORO.em_recuperacao);
     const visita = result.current.dados.tarefas.find((t) => t.municipio === sobral && t.cor === 'vermelho' && tarefaAberta(t))!;
@@ -462,15 +494,13 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
     act(() => {
       result.current.registrarOcorrencia({ municipio: sobral, origem: 'fluxo_unico', tipo: 'reclamacao' });
     });
-    // O vermelho na hora reabre as tarefas do vermelho (decisão 43): a visita de antes fica substituída.
-    expect(result.current.dados.tarefas.find((t) => t.id === visita.id)?.encerramento).toEqual({ motivo: 'substituida', em: REF });
-    decidir(result, sobral, 'amarelo', 'A reclamação já foi resolvida.');
-    const tarefas = result.current.dados.tarefas;
-    // Decisão 42: as do vermelho desfeito ficam canceladas; a que ele tinha substituído volta como estava.
-    const novas = tarefas.filter((t) => t.municipio === sobral && t.cor === 'vermelho' && t.criada_em === REF);
-    expect(novas).toHaveLength(5);
-    expect(novas.every((t) => t.encerramento?.motivo === 'cancelada_comite')).toBe(true);
-    expect(tarefas.find((t) => t.id === visita.id)).toEqual(visita);
+    // A visita de antes continua aberta, e não nasce outra.
+    const novas = () => result.current.dados.tarefas.filter((t) => t.municipio === sobral && t.cor === 'vermelho' && t.criada_em === REF);
+    expect(novas().map((t) => t.chave)).toEqual(['contato_48h', 'reuniao_secretaria', 'plano_acao', 'devolutiva', 'acompanhamento_quinzenal']);
+    expect(result.current.dados.tarefas.find((t) => t.id === visita.id)).toEqual(visita);
+    expect(decidirNoExtraordinario(result, sobral, 'amarelo', 'A reclamação já foi resolvida.').ok).toBe(true);
+    expect(novas().map((t) => t.encerramento?.motivo ?? 'aberta')).toEqual(['aberta', 'aberta', 'aberta', 'aberta', 'serie_encerrada']);
+    expect(result.current.dados.tarefas.find((t) => t.id === visita.id)).toEqual(visita);
   });
 
   it('data antes do ciclo atual é recusada: o ciclo já publicado não muda (seção 9: histórico preservado)', () => {
@@ -509,11 +539,14 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
     expect(r.ok).toBe(true);
   });
 
-  it('Comitê: alterar a cor exige justificativa; publicar cria as tarefas quando a cor muda', () => {
+  it('Comitê: alterar a cor exige justificativa; publicar o vermelho confirmado não repete as tarefas dele', () => {
     const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
     const id = verdeTranquilo(result.current);
     act(() => {
       result.current.registrarOcorrencia({ municipio: id, origem: 'fluxo_unico', tipo: 'reclamacao' });
+    });
+    act(() => {
+      result.current.convocarExtraordinario();
     });
     expect(result.current.confirmarCor(id, 'amarelo', '  ')).toEqual({
       ok: false,
@@ -522,8 +555,8 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
     // A reclamação já mudou a cor oficial na hora (decisão 38): as tarefas nasceram com ela.
     const doVermelho = () =>
       result.current.dados.tarefas.filter((t) => t.municipio === id && t.criada_em === REF && t.cor === 'vermelho');
-    expect(doVermelho()).toHaveLength(5);
-    decidir(result, id, 'vermelho', null);
+    expect(doVermelho()).toHaveLength(6);
+    expect(decidirNoExtraordinario(result, id, 'vermelho', null).ok).toBe(true);
     const s = situacao(result.current, id);
     expect(s).toMatchObject({ cor_vigente: 'vermelho', aguardando_comite: false });
     expect(s.ciclos.at(-1)?.decisao).toEqual({
@@ -533,60 +566,26 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
       cor_publicada: 'vermelho',
       justificativa: null,
       publicada_em: REF,
-      origem: 'comite_ordinario',
-    });
-    // O Comitê confirmou: as tarefas seguem, sem repetir.
-    const tarefas = doVermelho();
-    expect(tarefas.map((t) => t.chave)).toEqual(['contato_48h', 'reuniao_secretaria', 'plano_acao', 'devolutiva', 'visita_tecnica']);
-    expect(tarefas[0]?.prazo_em).toBe('2026-12-09');
-
-    // O ordinário publica uma vez por ciclo: a tela trava o "Publicar Semáforo", e o estado também.
-    expect(result.current.publicarSemaforo()).toEqual({ ok: false, erros: ['O Semáforo deste ciclo já foi publicado.'] });
-    const doCiclo = result.current.dados.decisoes.filter((d) => d.municipio === id && d.ciclo === '2026.4' && d.origem === 'comite_ordinario');
-    expect(doCiclo).toHaveLength(1);
-  });
-
-  it('decisão 42: o extraordinário altera o vermelho imediato com justificativa; as abertas do vermelho ficam canceladas', () => {
-    const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
-    const id = verdeTranquilo(result.current);
-    act(() => {
-      result.current.registrarOcorrencia({ municipio: id, origem: 'fluxo_unico', tipo: 'reclamacao' });
-    });
-    act(() => {
-      result.current.convocarExtraordinario();
-    });
-    const doVermelho = () =>
-      result.current.dados.tarefas.filter((t) => t.municipio === id && t.criada_em === REF && t.cor === 'vermelho');
-    expect(doVermelho()).toHaveLength(5);
-    // Alterar com justificativa: a justificativa fica guardada, e as tarefas abertas do vermelho ficam canceladas.
-    decidir(result, id, 'amarelo', '  Reclamação já resolvida com a Secretaria.  ');
-    expect(result.current.dados.decisoes.filter((d) => d.municipio === id).at(-1)).toMatchObject({
-      cor_sugerida: 'vermelho',
-      cor_publicada: 'amarelo',
-      justificativa: 'Reclamação já resolvida com a Secretaria.',
       origem: 'comite_extraordinario',
     });
-    expect(situacao(result.current, id).cor_vigente).toBe('amarelo');
-    expect(doVermelho().map((t) => estadoDaTarefa(t, REF))).toEqual(Array(5).fill('cancelada_comite'));
+    // O Comitê confirmou: as tarefas seguem, sem repetir.
+    expect(doVermelho().map((t) => t.chave)).toEqual(['contato_48h', 'reuniao_secretaria', 'plano_acao', 'devolutiva', 'acompanhamento_quinzenal', 'visita_tecnica']);
   });
 
-  it('decisão 42: o Comitê extraordinário desfaz o vermelho na hora; as tarefas abertas ficam "canceladas pelo Comitê"', () => {
+  it('d3 p14, regra 3: o Comitê extraordinário desfaz o vermelho na hora; as tarefas abertas continuam', () => {
     const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
     const id = verdeTranquilo(result.current);
     act(() => {
       result.current.registrarOcorrencia({ municipio: id, origem: 'fluxo_unico', tipo: 'reclamacao', data: '2026-11-27' });
     });
-    act(() => {
-      result.current.convocarExtraordinario();
-    });
-    decidir(result, id, 'verde', 'A reclamação era de outro município.');
+    expect(decidirNoExtraordinario(result, id, 'verde', 'A reclamação era de outro município.').ok).toBe(true);
     const s = situacao(result.current, id);
     expect(s.cor_vigente).toBe('verde');
     expect(s.decisao_vigente).toMatchObject({ origem: 'comite_extraordinario', publicada_em: REF });
     const doVermelho = result.current.dados.tarefas.filter((t) => t.municipio === id && t.cor === 'vermelho');
-    expect(doVermelho).toHaveLength(5);
-    // O contato venceu em 01/12 sem registro de conclusão: na sessão nada é concluído sozinho, então também fica cancelado.
-    expect(doVermelho.every((t) => t.encerramento?.motivo === 'cancelada_comite')).toBe(true);
+    expect(doVermelho).toHaveLength(6);
+    // A decisão 42 caiu: só a série do acompanhamento quinzenal acaba ao sair do vermelho (pergunta 13).
+    expect(doVermelho.filter((t) => t.encerramento !== null).map((t) => [t.chave, t.encerramento?.motivo])).toEqual([['acompanhamento_quinzenal', 'serie_encerrada']]);
     // Uma segunda reclamação do mesmo tipo não refaz o vermelho que o Comitê desfez.
     act(() => {
       result.current.registrarOcorrencia({ municipio: id, origem: 'fluxo_unico', tipo: 'reclamacao' });
@@ -607,13 +606,33 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
     const datas = doMunicipio.map((d) => d.publicada_em);
     expect(datas).toEqual([...datas].sort());
     const doVermelho = result.current.dados.tarefas.filter((t) => t.municipio === id && t.cor === 'vermelho');
-    expect(doVermelho.map((t) => t.criada_em)).toEqual(Array(5).fill('2026-11-06'));
+    expect(doVermelho.map((t) => t.criada_em)).toEqual(Array(6).fill('2026-11-06'));
     // A ocorrência continua com a data em que aconteceu.
     expect(result.current.dados.ocorrencias.at(-1)).toMatchObject({ municipio: id, data: '2026-11-03' });
   });
 
-  it('decisão 41: a SPE convoca o extraordinário uma vez por dia', () => {
+  it('decisão 41 e pergunta 9: a SPE convoca o extraordinário só com quem espera o Comitê, e ele publica só esses', () => {
     const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
+    // Sem vermelho imediato esperando o Comitê, não há o que convocar.
+    const ibaretama = idDe(HISTORIAS_SEMAFORO.vermelho_aguarda_comite);
+    const semImediato = renderHook(() => useSemaforoDemo(), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <SemaforoDemoProvider
+          dados={{ ...original, decisoes: original.decisoes.filter((d) => !(d.municipio === ibaretama && d.origem === 'vermelho_automatico')) }}
+        >
+          {children}
+        </SemaforoDemoProvider>
+      ),
+    }).result;
+    expect(semImediato.current.convocarExtraordinario()).toEqual({
+      ok: false,
+      erros: ['Nenhum município espera o Comitê: não há vermelho imediato a decidir.'],
+    });
+    const id = verdeTranquilo(result.current);
+    const outro = result.current.situacoes.find((s) => s.municipio !== id && !s.aguardando_comite)!.municipio;
+    act(() => {
+      result.current.registrarOcorrencia({ municipio: id, origem: 'fluxo_unico', tipo: 'reclamacao' });
+    });
     act(() => {
       result.current.convocarExtraordinario();
     });
@@ -621,56 +640,132 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
       result.current.convocarExtraordinario();
     });
     expect(result.current.dados.comites.filter((c) => c.tipo === 'extraordinario' && c.data === REF)).toHaveLength(1);
+    // Os dois que esperam o Comitê: Ibaretama (03/12) e o vermelho de agora.
+    const porId = (a: number, b: number): number => a - b;
+    expect([...(result.current.convocados ?? [])].sort(porId)).toEqual([ibaretama, id].sort(porId));
+    // Quem não foi convocado não entra neste Comitê; a fase do ciclo não muda.
+    expect(result.current.confirmarCor(outro, 'verde', null)).toEqual({
+      ok: false,
+      erros: ['Este município não foi convocado para o Comitê extraordinário.'],
+    });
+    expect(result.current.publicarSemaforo()).toEqual({ ok: false, erros: ['Falta confirmar 2 cores.'] });
+    act(() => {
+      result.current.confirmarCor(id, 'vermelho', null);
+    });
+    act(() => {
+      result.current.confirmarCor(ibaretama, 'vermelho', null);
+    });
+    const antes = result.current.dados.decisoes.length;
+    act(() => {
+      result.current.publicarSemaforo();
+    });
+    const publicadas = result.current.dados.decisoes.slice(antes);
+    expect(publicadas.map((d) => d.municipio).sort(porId)).toEqual([ibaretama, id].sort(porId));
+    expect(publicadas.every((d) => d.origem === 'comite_extraordinario')).toBe(true);
+    expect(result.current.convocados).toBeNull();
+    expect(result.current.fase).toBe('consolidacao');
   });
 
-  it('Comitê: mudar a decisão no mesmo ciclo troca as tarefas, sem deixar as da cor anterior nem repetir', () => {
+  it('PR D: em consolidação, a SPE confere e abre o Comitê; confirmar é separado de publicar, e publicar é em lote', () => {
     const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
     const id = verdeTranquilo(result.current);
-    const abertas = () => result.current.dados.tarefas.filter((t) => t.municipio === id && tarefaAberta(t) && t.criada_em === REF);
-
-    // Uma reclamação põe o vermelho na hora, com as 5 tarefas (decisão 38).
-    act(() => {
-      result.current.registrarOcorrencia({ municipio: id, origem: 'fluxo_unico', tipo: 'reclamacao' });
+    // d3 p16: em 07/12 o ciclo ainda estaria aberto; a demonstração abre com ele no dia 75 (02/01/2027), em consolidação.
+    expect(result.current.fase).toBe('consolidacao');
+    expect(result.current.conferencia).toBeNull();
+    // Antes de a SPE conferir, o Comitê não confirma nem publica.
+    expect(result.current.confirmarCor(id, 'verde', null)).toEqual({
+      ok: false,
+      erros: ['O Comitê ainda não foi aberto: a SPE confere e abre o Comitê.'],
     });
-    expect(abertas()).toHaveLength(5);
-
-    // O extraordinário desfaz o vermelho: a cor em vigor volta a verde e as tarefas do vermelho ficam canceladas
-    // (decisão 42: continuam guardadas, com o estado).
+    expect(result.current.publicarSemaforo()).toEqual({ ok: false, erros: ['O Comitê ainda não foi aberto.'] });
     act(() => {
-      result.current.convocarExtraordinario();
+      result.current.conferirComite('SPE');
     });
-    decidir(result, id, 'verde', 'A reclamação era de outro município.');
+    expect(result.current.fase).toBe('comite');
+    expect(result.current.conferencia).toEqual({ quem: 'SPE', em: `${REF}T09:00` });
+    expect(result.current.conferirComite('SPE').ok).toBe(false);
+
+    // Confirmar não publica: a cor em vigor e as tarefas ficam como estavam.
+    const tarefas = result.current.dados.tarefas;
+    act(() => {
+      result.current.confirmarCor(id, 'amarelo', 'Pedido da Secretaria em reunião.');
+    });
+    expect(result.current.confirmacoes[id]).toEqual({ cor: 'amarelo', justificativa: 'Pedido da Secretaria em reunião.', sugerida: 'verde' });
     expect(situacao(result.current, id).cor_vigente).toBe('verde');
-    expect(abertas()).toEqual([]);
-    expect(result.current.dados.tarefas.filter((t) => t.municipio === id && t.encerramento?.motivo === 'cancelada_comite')).toHaveLength(5);
+    expect(result.current.dados.tarefas).toBe(tarefas);
+    expect(result.current.publicarSemaforo().ok).toBe(false);
 
-    // O ordinário publica amarelo: nascem as tarefas do amarelo.
-    decidir(result, id, 'amarelo', 'A Secretaria pediu acompanhamento.');
-    expect(abertas().map((t) => t.chave)).toEqual(['contato_articulador', 'observacao_formacao']);
-
-    // Um vermelho imediato novo (NPS 2) volta ao vermelho: as 5 tarefas do vermelho, uma vez só.
+    // Um dado novo tira a confirmação do município: o Comitê confirma de novo, sobre a sugerida de agora.
     act(() => {
-      result.current.registrarResposta({ ...RESPOSTA, municipio: id, nps: 2 });
+      result.current.registrarOcorrencia({ municipio: id, origem: 'fluxo_unico', tipo: 'leve' });
     });
-    const doVermelho = () => abertas().filter((t) => t.cor === 'vermelho').map((t) => t.chave);
-    expect(doVermelho()).toHaveLength(5);
-    expect(new Set(doVermelho()).size).toBe(5);
+    expect(result.current.confirmacoes[id]).toBeUndefined();
 
-    // O extraordinário troca o vermelho por amarelo: saem as do vermelho, e as do amarelo nascem de novo, no lugar das
-    // abertas do amarelo (decisão 43).
-    act(() => {
-      result.current.convocarExtraordinario();
-    });
-    decidir(result, id, 'amarelo', 'A Secretaria já respondeu.');
-    expect(abertas().map((t) => t.chave)).toEqual(['contato_articulador', 'observacao_formacao']);
+    // Todas confirmadas: publica de uma vez; as tarefas nascem na publicação; depois, nada mais se edita.
+    const antes = result.current.dados.decisoes.length;
+    expect(publicarNoOrdinario(result, { [id]: ['amarelo', null] })).toEqual({ ok: true });
+    expect(result.current.fase).toBe('publicado');
+    expect(result.current.confirmacoes).toEqual({});
+    const novas = result.current.dados.decisoes.slice(antes);
+    expect(novas.every((d) => d.origem === 'comite_ordinario' && d.publicada_em === REF)).toBe(true);
+    expect(situacao(result.current, id).cor_vigente).toBe('amarelo');
+    expect(result.current.dados.tarefas.filter((t) => t.municipio === id && t.criada_em === REF).map((t) => t.cor)).toContain('amarelo');
+    expect(result.current.confirmarCor(id, 'verde', 'Mudou de ideia.').ok).toBe(false);
+    expect(result.current.publicarSemaforo()).toEqual({ ok: false, erros: ['O Semáforo deste ciclo já foi publicado.'] });
+
+    act(() => result.current.restaurar());
+    expect(result.current.fase).toBe('consolidacao');
+    expect(result.current.conferencia).toBeNull();
   });
 
-  it('Comitê: confirmar de novo a cor do vermelho extraordinário não reabre nem apaga as tarefas dele', () => {
+  it('Comitê ordinário: a cor que um Comitê já publicou neste ciclo conta como confirmada e não é publicada de novo', () => {
     const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
     const id = idDe(HISTORIAS_SEMAFORO.vermelho_prazo_hoje);
     const antes = result.current.dados.tarefas.filter((t) => t.municipio === id);
-    decidir(result, id, 'vermelho', 'Confirma o vermelho do Comitê extraordinário.');
+    const decisoes = result.current.dados.decisoes.filter((d) => d.municipio === id);
+    expect(publicarNoOrdinario(result).ok).toBe(true);
+    expect(result.current.dados.decisoes.filter((d) => d.municipio === id)).toEqual(decisoes);
     expect(result.current.dados.tarefas.filter((t) => t.municipio === id)).toEqual(antes);
+  });
+
+  it('X-06 e d3 p14: cadastrar o plano de ação (ações, responsável, prazo, pactuação) conclui a tarefa "Plano de ação pactuado"', () => {
+    const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
+    const horizonte = idDe(HISTORIAS_SEMAFORO.vermelho_prazo_hoje);
+    const tarefa = () => result.current.dados.tarefas.find((t) => t.municipio === horizonte && t.chave === 'plano_acao')!;
+    expect(tarefaAberta(tarefa())).toBe(true);
+    // WCAG 3.3.1: cada erro diz a ação e o campo.
+    expect(result.current.registrarPlanoDeAcao(horizonte, '', [{ descricao: '', responsavel: 'SME', prazo: '2026-12-01' }], 'Gestora de referência')).toEqual({
+      ok: false,
+      erros: ['Data de pactuação: informe a data (dia, mês e ano).', 'Ação 1: escreva a ação.'],
+    });
+    expect(result.current.registrarPlanoDeAcao(horizonte, '2026-12-04', [{ descricao: 'Formar a equipe da SME', responsavel: 'SME', prazo: '2026-12-01' }], 'Gestora de referência').erros).toEqual(['Ação 1: o prazo não pode ser antes da pactuação.']);
+    expect(result.current.registrarPlanoDeAcao(horizonte, '2026-12-04', [], 'Gestora de referência').erros).toEqual(['Escreva pelo menos uma ação.']);
+    act(() => {
+      result.current.registrarPlanoDeAcao(
+        horizonte,
+        '2026-12-04',
+        [
+          { descricao: '  Reunião com os diretores  ', responsavel: 'Gestora de referência', prazo: '2026-12-15' },
+          { descricao: 'Nova formação dos professores', responsavel: 'Coordenador', prazo: '2027-02-10' },
+        ],
+        'Gestora de referência',
+      );
+    });
+    expect(result.current.planos.at(-1)).toMatchObject({ municipio: horizonte, pactuado_em: '2026-12-04', registrado_em: REF, registrado_por: 'Gestora de referência' });
+    expect(result.current.planos.at(-1)!.acoes[0]!.descricao).toBe('Reunião com os diretores');
+    expect(tarefa()).toMatchObject({ concluida_em: REF, evidencia: 'Plano cadastrado: 2 ações, pactuado em 04/12/2026' });
+  });
+
+  it('d3 p14, regra 4: concluir o acompanhamento quinzenal abre o seguinte enquanto o município está no vermelho', () => {
+    const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
+    const horizonte = idDe(HISTORIAS_SEMAFORO.vermelho_prazo_hoje);
+    const abertos = () => result.current.dados.tarefas.filter((t) => t.municipio === horizonte && t.chave === 'acompanhamento_quinzenal' && tarefaAberta(t));
+    const [quinzenal] = abertos();
+    expect(quinzenal).toMatchObject({ prazo_em: '2026-12-15' });
+    act(() => {
+      result.current.concluirTarefa(quinzenal!.id, 'Conversa com a Secretaria sobre a reclamação.');
+    });
+    expect(abertos()).toEqual([expect.objectContaining({ criada_em: REF, prazo_em: '2026-12-30' })]);
   });
 
   it('V2 p14: concluir guarda a evidência; a SPE cancela a tarefa aberta só com justificativa, e a tarefa fica guardada', () => {

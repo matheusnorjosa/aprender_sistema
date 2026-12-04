@@ -6,8 +6,10 @@
  *
  * Confirmar a cor é separado de publicar: "Publicar Semáforo" só acende com todas as cores do Comitê em curso
  * confirmadas, e as tarefas nascem na publicação (o vermelho imediato continua mudando a cor na hora). No extraordinário,
- * só os convocados (P9). A gestora pedagógica e a Líder só leem (D4). As fases são do PR D: aqui, "em Comitê" e
- * "publicado".
+ * só os convocados (P9). A gestora pedagógica e a Líder só leem (D4).
+ *
+ * As fases do ciclo (PR D; `fases.ts`): em consolidação, a SPE aperta "Conferi: abrir o Comitê" (pergunta 8), e só aí
+ * o Comitê confirma as cores; publicado, nada mais se edita. O extraordinário vale em qualquer fase, para os convocados.
  *
  * Arranjo (A6 e 4.2): com o painel largo, as 3 colunas e a Z6 lado a lado; com o painel estreito, a Z6 desce para baixo
  * das colunas (`integra.css`, pela largura do painel); abaixo de 768 px, uma coluna, e a Z6 abre logo abaixo do cartão.
@@ -33,6 +35,7 @@ import {
   Tendencia,
 } from './componentes/PecasDoDesenho';
 import { NO_COMECO, nomeDoCiclo, ordenarFila, type MunicipioSemaforo, type SituacaoMunicipio } from './dados';
+import { diaDaConsolidacao, ROTULO_FASE } from './fases';
 import { RAIZ, usePerfil } from './navegacao';
 import type { Parametros } from './parametros';
 import { estadoDaTarefa, JANELA_DAS_OCORRENCIAS, lista, mudancaEntreCiclos, ROTULO_COR, tarefaAberta } from './regras';
@@ -51,12 +54,8 @@ const ID_TITULO_DECISAO = 'comite-decisao-titulo';
 const ID_AVISO = 'comite-aviso';
 const idDoCartao = (m: MunicipioSemaforo): string => `comite-cartao-${m.id}`;
 
-const FASE: Record<FaseCiclo, { texto: string; tom: TomSemaforo }> = {
-  aberto: { texto: 'Fase: aberto', tom: 'neutro' },
-  consolidacao: { texto: 'Fase: em consolidação', tom: 'neutro' },
-  comite: { texto: 'Fase: em Comitê', tom: 'amarelo' },
-  publicado: { texto: 'Fase: publicado', tom: 'verde' },
-};
+/** O tom do selo de cada fase (T1-03: "Fase: em Comitê" em amarelo); o texto é o `ROTULO_FASE`. */
+const TOM_DA_FASE: Record<FaseCiclo, TomSemaforo> = { aberto: 'neutro', consolidacao: 'neutro', comite: 'amarelo', publicado: 'verde' };
 
 /** "Regra: …" na Z6 (T1-12). */
 const REGRA: Record<MotivoCor, string> = {
@@ -222,6 +221,8 @@ const TAREFA_CURTA: Record<ChaveTarefa, string> = {
   plano_acao: 'plano de ação',
   devolutiva: 'devolutiva',
   visita_tecnica: 'visita técnica',
+  acompanhamento_quinzenal: 'acompanhamento quinzenal',
+  acompanhar_comite: 'acompanhar no Comitê',
 };
 
 /** O desenho mostra o prazo cinza só quando ele está perto ("plano de ação em 15 dias"). */
@@ -455,8 +456,19 @@ function Decisao({ l, justificativaInicial, editavel, publicada, celular, aoConf
 const PUBLICAR_DESABILITADO = { background: '#b8dcc4', borderColor: '#b8dcc4', color: '#fff', cursor: 'not-allowed' };
 
 export default function Comite(): JSX.Element {
-  const { dados, situacoes, fase, confirmacoes, convocados, confirmarCor, publicarSemaforo, convocarExtraordinario, parametros } =
-    useSemaforoDemo();
+  const {
+    dados,
+    situacoes,
+    fase,
+    conferencia,
+    conferirComite,
+    confirmacoes,
+    convocados,
+    confirmarCor,
+    publicarSemaforo,
+    convocarExtraordinario,
+    parametros,
+  } = useSemaforoDemo();
   const { perfil } = usePerfil();
   // D4: a gestora pedagógica e a Líder só leem.
   const podeDecidir = perfil.chave === 'spe';
@@ -552,9 +564,11 @@ export default function Comite(): JSX.Element {
   const editavel = podeDecidir && (fase === 'comite' || convocados !== null);
   const motivoPublicar = publicado
     ? 'O Semáforo deste ciclo já foi publicado.'
-    : confirmadas < todas.length
-      ? `Publicar acende quando todas as cores ${convocados ? 'dos municípios convocados' : 'do ciclo'} estiverem confirmadas.`
-      : null;
+    : !editavel
+      ? 'Publicar acende com o Comitê aberto (a SPE confere o ciclo) e todas as cores confirmadas.'
+      : confirmadas < todas.length
+        ? `Publicar acende quando todas as cores ${convocados ? 'dos municípios convocados' : 'do ciclo'} estiverem confirmadas.`
+        : null;
   // O selo do desenho, sem a data (T1-03). Onde a SPE marca a data do ordinário (decisão 40) está em "Para validar".
   const tipoDoComite = convocados ? 'Comitê extraordinário' : 'Comitê ordinário';
 
@@ -663,6 +677,14 @@ export default function Comite(): JSX.Element {
       publicadas.some(repete) && 'As tarefas do vermelho imediato seguem com os prazos que já correm.',
     ];
     setAviso([quais, ...tarefas].filter(Boolean).join(' '));
+    setFoco(ID_AVISO);
+  }
+
+  // Pergunta 8: a SPE confere o ciclo em consolidação e abre o Comitê. O botão some com o foco nele: o foco vai para o
+  // aviso.
+  function conferir(): void {
+    const r = conferirComite(perfil.selo ?? perfil.nome);
+    setAviso(r.ok ? 'Ciclo conferido: o Comitê está aberto para confirmar as cores.' : r.erros.join(' '));
     setFoco(ID_AVISO);
   }
 
@@ -791,7 +813,7 @@ export default function Comite(): JSX.Element {
     );
   }
 
-  const desabilitado = publicado || confirmadas < todas.length;
+  const desabilitado = motivoPublicar !== null;
   const tituloDaFila = (
     <div className="mb-3 flex items-center gap-3">
       <Bolinha numero={4} />
@@ -807,7 +829,7 @@ export default function Comite(): JSX.Element {
         <Bolinha numero={1} />
         <h2 className="m-0 text-[26px] font-bold leading-tight">{nomeDoCiclo(ciclo)}</h2>
         <SeloNeutro>{tipoDoComite}</SeloNeutro>
-        <Selo tom={FASE[fase].tom}>{FASE[fase].texto}</Selo>
+        <Selo tom={TOM_DA_FASE[fase]}>{ROTULO_FASE[fase]}</Selo>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 sm:ml-auto">
           <p id="comite-contador" className="m-0 tabular-nums" style={{ color: CINZA }}>
             {`${confirmadas} de ${todas.length} ${todas.length === 1 ? 'cor confirmada' : 'cores confirmadas'}`}
@@ -832,6 +854,20 @@ export default function Comite(): JSX.Element {
           )}
         </div>
       </div>
+
+      {fase === 'consolidacao' && convocados === null && (
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <p className="m-0 min-w-0 flex-1 basis-64">
+            O ciclo está em consolidação: os indicadores e a cor sugerida já estão calculados. A SPE confere e abre o Comitê.
+          </p>
+          {podeDecidir && <BotaoPrincipal onClick={conferir}>Conferi: abrir o Comitê</BotaoPrincipal>}
+        </div>
+      )}
+      {conferencia && (
+        <p className="m-0 mt-2 text-sm" style={{ color: CINZA }}>
+          Conferido por {conferencia.quem} em {formatarDia(conferencia.em.slice(0, 10))} às {conferencia.em.slice(11, 16)}.
+        </p>
+      )}
 
       <p
         id={ID_AVISO}
@@ -949,6 +985,23 @@ export default function Comite(): JSX.Element {
         )}
       </section>
     </div>
+  );
+}
+
+/**
+ * A faixa da demonstração do Comitê (fora do painel, A11). Em 07/12 o ciclo ainda está aberto: a demonstração o leva ao
+ * dia 75 (d3 p16) para mostrar a consolidação e o Comitê (`estadoInicial`).
+ */
+export function DemonstracaoDoComite(): JSX.Element {
+  const { dados } = useSemaforoDemo();
+  const dia75 = diaDaConsolidacao(dados.ciclo_atual);
+  if (dados.data_referencia >= dia75) return <p className="m-0">A consolidação começou no dia 75 ({formatarDia(dia75)}).</p>;
+  return (
+    <p className="m-0">
+      Simulação: o ciclo foi levado ao dia 75 ({formatarDia(dia75)}) para mostrar a consolidação e o Comitê. Os registros
+      novos continuam entrando no ciclo: na demonstração, os dados não ficam congelados. Conferir e publicar ficam com a
+      data de hoje ({formatarDia(dados.data_referencia)}), e os prazos das tarefas contam dela.
+    </p>
   );
 }
 

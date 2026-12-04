@@ -481,7 +481,8 @@ describe('Tela 6 · Painel da gestora pedagógica', { timeout: 30000 }, () => {
     expect(itens[0]).toHaveTextContent('Horizonte-CE · reunião com a Secretaria');
     expect(itens[0]).toHaveTextContent('vence hoje');
     expect(within(itens[0]!).getByRole('link', { name: 'Horizonte-CE' })).toHaveAttribute('href', `${R}/municipio/${HORIZONTE.id}`);
-    expect(itens.some((i) => /plano de ação.*21\/12/.test(i.textContent ?? ''))).toBe(true);
+    // Motor2: o plano de ação conta 15 dias corridos do vermelho de 30/11 (d3 p14).
+    expect(itens.some((i) => /plano de ação.*15\/12/.test(i.textContent ?? ''))).toBe(true);
     expect(itens.some((i) => /visita técnica.*no semestre/.test(i.textContent ?? ''))).toBe(true);
     // Sobral saiu do vermelho (em recuperação), mas a visita técnica dele segue aberta até a conclusão (V2 p14, regra 3).
     const sobral = itens.find((i) => i.textContent?.startsWith('Sobral-CE'))!;

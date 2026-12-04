@@ -55,7 +55,7 @@ const FALTA_MARINGA: DadosSemaforo = {
  * Ao abrir, sem cor confirmada (`SemaforoDemoContext`, estado inicial): os 3 primeiros de cada cor, que aparecem ao abrir
  * (Horizonte já tem a cor do extraordinário de 02/12), e o resto do topo da fila (Sobral, em recuperação), na ordem da tela.
  */
-const FALTAM_AO_ABRIR = ['Ibaretama-CE', 'Jequié-BA', 'Maringá-PR', 'Sobral-CE', 'Candeias-BA', 'Acopiara-CE', 'Balneário Camboriú-SC', 'Barra de São Miguel-AL'];
+const FALTAM_AO_ABRIR = ['Ibaretama-CE', 'Mucambo-CE', 'Maringá-PR', 'Sobral-CE', 'Candeias-BA', 'Acopiara-CE', 'Balneário Camboriú-SC', 'Barra de São Miguel-AL'];
 
 /** Um verde que respondeu a pesquisa no prazo: o I5 vem como "respondeu". */
 const VERDE_QUE_RESPONDEU = ((m) => `${m.nome}-${m.uf}`)(
@@ -65,9 +65,14 @@ const VERDE_QUE_RESPONDEU = ((m) => `${m.nome}-${m.uf}`)(
   })!,
 );
 
-async function abrir(dados?: DadosSemaforo): Promise<void> {
+/**
+ * Abre a Tela 1. A demonstração abre em consolidação (PR D); com `conferir`, a SPE confere e abre o Comitê, como a tela
+ * do desenho ("Fase: em Comitê").
+ */
+async function abrir(dados?: DadosSemaforo, conferir = true): Promise<void> {
   renderTelaSemaforo(`${R}/comite`, dados);
   await screen.findByRole('heading', { level: 2, name: 'Ciclo 4 · 2026' });
+  if (conferir) await userEvent.click(screen.getByRole('button', { name: 'Conferi: abrir o Comitê' }));
 }
 
 const zona4 = (): HTMLElement => screen.getByRole('region', { name: 'Municípios agrupados pela cor sugerida' });
@@ -125,6 +130,48 @@ describe('Tela 1 · Comitê', { timeout: 30000 }, () => {
     // O bloco "Datas do Comitê" e a grade antiga saíram do corpo.
     expect(screen.queryByRole('region', { name: 'Datas do Comitê' })).toBeNull();
     expect(screen.queryByRole('article')).toBeNull();
+  });
+
+  test('PR D: a demonstração abre em consolidação, com o "Conferi" da SPE, o contador e "Publicar" apagado', async () => {
+    await abrir(undefined, false);
+    expect(screen.getByText('Fase: em consolidação')).toBeInTheDocument();
+    expect(screen.getByText(/^O ciclo está em consolidação: os indicadores e a cor sugerida já estão calculados\./)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Conferi: abrir o Comitê' })).toBeInTheDocument();
+    expect(screen.getByText('80 de 88 cores confirmadas')).toBeInTheDocument();
+    expect(publicar()).toHaveAttribute('aria-disabled', 'true');
+    expect(publicar()).toHaveAccessibleDescription(
+      '80 de 88 cores confirmadas Publicar acende com o Comitê aberto (a SPE confere o ciclo) e todas as cores confirmadas.',
+    );
+    // Antes do "Conferi", a decisão só mostra a cor: ninguém confirma.
+    expect(within(decisao()).queryByRole('button', { name: 'Confirmar cor' })).toBeNull();
+    // A faixa da demonstração diz que o ciclo foi levado ao dia 75 (em 07/12 ele ainda estaria aberto).
+    expect(screen.getByText(/^Simulação: o ciclo foi levado ao dia 75 \(02\/01\/2027\)/)).toHaveTextContent(
+      'Conferir e publicar ficam com a data de hoje (07/12/2026), e os prazos das tarefas contam dela.',
+    );
+  });
+
+  test('PR D, pergunta 8: "Conferi: abrir o Comitê" diz quem e quando, passa a "em Comitê" e o foco vai para o aviso', async () => {
+    await abrir(undefined, false);
+    await userEvent.click(screen.getByRole('button', { name: 'Conferi: abrir o Comitê' }));
+    expect(screen.getByText('Fase: em Comitê')).toBeInTheDocument();
+    expect(screen.getByText('Conferido por SPE em 07/12/2026 às 09:00.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Conferi: abrir o Comitê' })).toBeNull();
+    const aviso = screen.getByRole('status');
+    expect(aviso).toHaveTextContent('Ciclo conferido: o Comitê está aberto para confirmar as cores.');
+    expect(aviso).toHaveFocus();
+    expect(within(decisao()).getByRole('button', { name: 'Confirmar cor' })).toBeInTheDocument();
+  });
+
+  test('D4: a gestora pedagógica e a Líder só leem: sem conferir, confirmar nem publicar', async () => {
+    renderTelaSemaforo(`${R}/comite`);
+    await screen.findByRole('heading', { level: 2, name: 'Ciclo 4 · 2026' });
+    await userEvent.selectOptions(screen.getByLabelText('Ver como'), 'lider');
+    await userEvent.click(screen.getByRole('button', { name: 'Abrir' }));
+    await userEvent.click(await screen.findByRole('link', { name: 'Comitê' }));
+    await screen.findByRole('heading', { level: 2, name: 'Ciclo 4 · 2026' });
+    expect(screen.getByText('Fase: em consolidação')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Conferi: abrir o Comitê' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Publicar Semáforo' })).toBeNull();
   });
 
   test('T1-05: sem vermelho imediato esperando o Comitê, não há faixa', async () => {
@@ -283,7 +330,7 @@ describe('Tela 1 · Comitê', { timeout: 30000 }, () => {
       'Cor confirmada',
       'Justificativa',
     ]);
-    expect(linhas.slice(2).map((l) => l.split(';')[0])).toEqual(['Ibaretama', 'Horizonte', 'Jequié', 'Mucambo']);
+    expect(linhas.slice(2).map((l) => l.split(';')[0])).toEqual(['Ibaretama', 'Horizonte', 'Mucambo', 'Jequié']);
     const ibaretama = linhas[2]!.split(';');
     expect(ibaretama[cabecalho.indexOf('Mudança')]).toBe('Piorou: era verde');
     expect(ibaretama[cabecalho.indexOf('Ocorrências no trimestre')]).toBe('1 reclamação · vermelho');
@@ -319,11 +366,12 @@ describe('Tela 1 · Comitê', { timeout: 30000 }, () => {
     // A cor do extraordinário de 02/12 já foi publicada: o selo diz "publicada", a mesma palavra da Z6.
     expect(horizonte).toHaveTextContent('publicada');
     expect(horizonte).not.toHaveTextContent('confirmada');
-    // O vermelho na hora que espera o Comitê, como o Município A do desenho: o contato de 48 h com o texto do desenho.
+    // O vermelho na hora que espera o Comitê, como o Município A do desenho. O contato de 48 h corridas já foi feito
+    // (d3 p14): a tarefa mais urgente é a reunião com a Secretaria, que vence amanhã.
     const ibaretama = cartao('Ibaretama-CE');
     expect(ibaretama).toHaveTextContent('1 reclamação · vermelho imediato');
     expect(ibaretama).toHaveTextContent('▼ piorou');
-    expect(ibaretama).toHaveTextContent('contato 48 h vence hoje');
+    expect(ibaretama).toHaveTextContent('reunião com a Secretaria em 1 dia');
     await user.click(within(coluna('Amarelo')).getByRole('button', { name: /^\+ \d+ municípios$/ }));
     const sobral = cartao('Sobral-CE');
     // Em recuperação, com o I3 do ciclo aberto pendente: "Todos verdes no ciclo" só quando é verdade (d3 p10).
@@ -380,7 +428,7 @@ describe('Tela 1 · Comitê', { timeout: 30000 }, () => {
     const user = userEvent.setup();
     await abrir();
     // O vermelho que espera o Comitê vem primeiro.
-    expect(nomesNaColuna(coluna('Vermelho'))).toEqual(['Ibaretama-CE', 'Horizonte-CE', 'Jequié-BA']);
+    expect(nomesNaColuna(coluna('Vermelho'))).toEqual(['Ibaretama-CE', 'Horizonte-CE', 'Mucambo-CE']);
     expect(within(coluna('Vermelho')).getByRole('button', { name: '+ 1 município' })).toBeInTheDocument();
     expect(within(coluna('Verde')).getByRole('button', { name: '+ 67 municípios' })).toBeInTheDocument();
     const amarelo = coluna('Amarelo');
@@ -403,14 +451,14 @@ describe('Tela 1 · Comitê', { timeout: 30000 }, () => {
     expect(cartao('Ibaretama-CE')).not.toHaveAttribute('aria-expanded');
     expect(decisao()).toHaveAccessibleName('Decisão · Ibaretama-CE');
     expect(cartao('Ibaretama-CE')).toHaveAttribute('aria-controls', decisao().id);
-    await user.click(cartao('Jequié-BA'));
-    expect(cartao('Jequié-BA')).toHaveAttribute('aria-current', 'true');
+    await user.click(cartao('Mucambo-CE'));
+    expect(cartao('Mucambo-CE')).toHaveAttribute('aria-current', 'true');
     expect(cartao('Ibaretama-CE')).not.toHaveAttribute('aria-current');
-    expect(decisao()).toHaveAccessibleName('Decisão · Jequié-BA');
+    expect(decisao()).toHaveAccessibleName('Decisão · Mucambo-CE');
     // A Z6 fica dentro da Z4 (h2), ao lado das colunas (h3): o título dela é h3.
     expect(document.activeElement).toBe(within(decisao()).getByRole('heading', { level: 3 }));
     // No computador, a Z6 fica ao lado das colunas, não dentro do cartão.
-    expect(cartao('Jequié-BA').closest('li')!.contains(decisao())).toBe(false);
+    expect(cartao('Mucambo-CE').closest('li')!.contains(decisao())).toBe(false);
   });
 
   test('T1-12 e N5: a Z6 diz a cor sugerida e a regra; o nome no título leva à Ficha', async () => {
@@ -571,7 +619,7 @@ describe('Tela 1 · Comitê', { timeout: 30000 }, () => {
   test('D4 e V2 p17: a Líder lê a cor confirmada e a justificativa do Comitê', async () => {
     const user = userEvent.setup();
     await abrir();
-    await user.click(cartao('Jequié-BA'));
+    await user.click(cartao('Mucambo-CE'));
     await user.click(within(decisao()).getByRole('radio', { name: 'Amarelo' }));
     await user.type(within(decisao()).getByRole('textbox', { name: 'Justificativa' }), 'Teste');
     await user.click(within(decisao()).getByRole('button', { name: 'Confirmar cor' }));
@@ -579,7 +627,7 @@ describe('Tela 1 · Comitê', { timeout: 30000 }, () => {
     await user.click(screen.getByRole('button', { name: 'Abrir' }));
     await user.click(within(await screen.findByRole('navigation', { name: 'Telas do Semáforo' })).getByRole('link', { name: 'Comitê' }));
     await screen.findByRole('heading', { level: 2, name: 'Ciclo 4 · 2026' });
-    await user.click(cartao('Jequié-BA'));
+    await user.click(cartao('Mucambo-CE'));
     expect(decisao()).toHaveTextContent(/Cor confirmada: ● Amarelo/);
     expect(within(decisao()).getByText(/^Justificativa:/)).toHaveTextContent('Justificativa: Teste');
   });
@@ -622,7 +670,7 @@ describe('Tela 1 · Comitê', { timeout: 30000 }, () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'Comitê extraordinário publicado: 1 cor. As tarefas do vermelho imediato seguem com os prazos que já correm.',
     );
-    expect(cartao('Ibaretama-CE')).toHaveTextContent('contato 48 h vence hoje');
+    expect(cartao('Ibaretama-CE')).toHaveTextContent('reunião com a Secretaria em 1 dia');
   });
 
   test('T1-05: a faixa diz a regra do vermelho imediato, e não o valor ("NPS abaixo de 7")', async () => {
@@ -712,21 +760,21 @@ describe('Tela 1 · Comitê', { timeout: 30000 }, () => {
     await abrir();
     expect(within(zona4()).queryAllByRole('button', { expanded: true })).toHaveLength(0);
     expect(screen.queryByRole('region', { name: /^Decisão · / })).toBeNull();
-    await user.click(cartao('Jequié-BA'));
+    await user.click(cartao('Mucambo-CE'));
     const z6 = decisao();
-    expect(cartao('Jequié-BA').closest('li')!.contains(z6)).toBe(true);
-    expect(cartao('Jequié-BA').nextElementSibling).toBe(z6);
+    expect(cartao('Mucambo-CE').closest('li')!.contains(z6)).toBe(true);
+    expect(cartao('Mucambo-CE').nextElementSibling).toBe(z6);
     // Dentro da coluna (h3), o título da decisão desce um nível: os cartões seguintes não ficam embaixo dele.
-    expect(document.activeElement).toBe(within(z6).getByRole('heading', { level: 4, name: 'Decisão · Jequié-BA' }));
+    expect(document.activeElement).toBe(within(z6).getByRole('heading', { level: 4, name: 'Decisão · Mucambo-CE' }));
     // No celular, o cartão abre e fecha a decisão logo abaixo dele (aria-expanded).
-    expect(cartao('Jequié-BA')).toHaveAttribute('aria-expanded', 'true');
-    expect(cartao('Jequié-BA')).not.toHaveAttribute('aria-current');
+    expect(cartao('Mucambo-CE')).toHaveAttribute('aria-expanded', 'true');
+    expect(cartao('Mucambo-CE')).not.toHaveAttribute('aria-current');
     // Só o cartão aberto aponta para a decisão: os fechados não controlam a decisão de outro município.
-    expect(cartao('Jequié-BA')).toHaveAttribute('aria-controls', z6.id);
+    expect(cartao('Mucambo-CE')).toHaveAttribute('aria-controls', z6.id);
     expect(cartao('Ibaretama-CE')).toHaveAttribute('aria-expanded', 'false');
     expect(cartao('Ibaretama-CE')).not.toHaveAttribute('aria-controls');
     // Tocar de novo no cartão fecha a decisão.
-    await user.click(cartao('Jequié-BA'));
+    await user.click(cartao('Mucambo-CE'));
     expect(screen.queryByRole('region', { name: /^Decisão · / })).toBeNull();
   });
 
@@ -734,11 +782,11 @@ describe('Tela 1 · Comitê', { timeout: 30000 }, () => {
     const user = userEvent.setup();
     act(() => definirLarguraTela(360));
     await abrir();
-    await user.click(cartao('Jequié-BA'));
+    await user.click(cartao('Mucambo-CE'));
     await user.click(within(decisao()).getByRole('button', { name: 'Confirmar cor' }));
-    expect(cartao('Jequié-BA')).toHaveFocus();
-    expect(cartao('Jequié-BA')).toHaveTextContent('confirmada');
-    expect(cartao('Jequié-BA').nextElementSibling).toBe(decisao());
+    expect(cartao('Mucambo-CE')).toHaveFocus();
+    expect(cartao('Mucambo-CE')).toHaveTextContent('confirmada');
+    expect(cartao('Mucambo-CE').nextElementSibling).toBe(decisao());
   });
 
   test('a Z6 fecha a fila: depois de "Confirmar cor", o foco volta ao cartão, para o Tab seguir a fila', async () => {

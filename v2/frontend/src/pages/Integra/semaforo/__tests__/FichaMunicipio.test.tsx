@@ -885,11 +885,11 @@ describe('Ficha do município — Z4, histórico em 6 abas (T2-07 a T2-09, N13)'
     expect(cores).toHaveLength(DADOS.decisoes.filter((d) => d.municipio === ID_HORIZONTE).length);
     expect(cores[0]).toBe('02/12C4 · 2026● VermelhoComitê extraordinário confirmou o vermelho na hora—');
     expect(cores[1]).toBe('30/11C4 · 2026● VermelhoVermelho na hora, sem esperar o Comitê—');
-    expect(linhas('Tarefas, as mais recentes primeiro').find((t) => t.startsWith('Contato com o articulador municipal'))).toMatch(/concluída em 01\/12\/2026/);
+    expect(linhas('Tarefas, as mais recentes primeiro').find((t) => t.startsWith('Contato com a Secretaria'))).toMatch(/concluída em 01\/12\/2026/);
     // O selo leva só a palavra, e a data vai embaixo dele: a pílula não quebra em duas linhas na coluna de 128 px.
     const linha = within(screen.getByRole('table', { name: 'Tarefas, as mais recentes primeiro' }))
       .getAllByRole('row')
-      .find((l) => l.textContent?.startsWith('Contato com o articulador municipal'))!;
+      .find((l) => l.textContent?.startsWith('Contato com a Secretaria'))!;
     expect(within(linha).getByText('concluída')).toBeInTheDocument();
     expect(within(linha).getByText('em 01/12/2026')).toBeInTheDocument();
   });
@@ -912,10 +912,10 @@ describe('Ficha do município — Z4, histórico em 6 abas (T2-07 a T2-09, N13)'
     erro.mockRestore();
   });
 
-  test('Histórico: a tarefa substituída fica, com a data (decisões 43 e 57)', async () => {
-    const id = DADOS.tarefas.find((t) => t.encerramento?.motivo === 'substituida')!.municipio;
+  test('Histórico: a série quinzenal encerrada ao sair do vermelho fica, com a data (pergunta 13 e decisão 57)', async () => {
+    const id = DADOS.tarefas.find((t) => t.encerramento?.motivo === 'serie_encerrada')!.municipio;
     await abrir(`${R}/municipio/${id}?aba=historico`);
-    expect(linhas('Tarefas, as mais recentes primeiro').some((t) => /substituída em \d\d\/\d\d\/\d{4}/.test(t))).toBe(true);
+    expect(linhas('Tarefas, as mais recentes primeiro').some((t) => /série encerrada em \d\d\/\d\d\/\d{4}/.test(t))).toBe(true);
   });
 });
 
@@ -926,10 +926,11 @@ describe('Ficha do município — Z5, resposta à cor (T2-10, T2-11, N14)', { ti
     const itens = within(z5).getAllByRole('listitem').map((li) => li.textContent);
     expect(itens).toEqual([
       // A vírgula só para o leitor de tela, entre a regra do prazo e a situação.
-      'Contato com o articulador municipal · 2 dias úteis,concluída',
-      'Reunião com a Secretaria · 5 dias úteis,vence hoje',
-      'Plano de ação pactuado · 15 dias úteis,no prazo',
-      'Devolutiva · 30 dias úteis,no prazo',
+      // T2-10 e d3 p14: "Contato com a Secretaria · 48 h" (plano, pergunta 3), e os dias corridos.
+      'Contato com a Secretaria · 48 h,concluída',
+      'Reunião com a Secretaria · 5 dias,vence hoje',
+      'Plano de ação · 15 dias,no prazo',
+      'Devolutiva · 30 dias,no prazo',
       // Na ordem do desenho (p3 Z5), com o adjetivo; a reunião de escuta trimestral é a 7ª da crítica (T2-10).
       'Acompanhamento quinzenal,a cada 15 dias',
       'Visita técnica · no semestre,no prazo',
@@ -941,11 +942,20 @@ describe('Ficha do município — Z5, resposta à cor (T2-10, T2-11, N14)', { ti
   test('a tarefa com o prazo passado e em aberto fica "vencida"', async () => {
     await abrir(HORIZONTE, { ...DADOS, data_referencia: '2026-12-08' });
     const itens = within(screen.getByRole('region', { name: 'Resposta ao vermelho' })).getAllByRole('listitem');
-    expect(itens.find((li) => li.textContent?.startsWith('Reunião com a Secretaria · 5 dias úteis'))).toHaveTextContent('vencida');
+    expect(itens.find((li) => li.textContent?.startsWith('Reunião com a Secretaria · 5 dias'))).toHaveTextContent('vencida');
   });
 
   test.each([
-    [HISTORIAS_SEMAFORO.em_recuperacao, 'Resposta ao amarelo', ['Contato com o articulador · 10 dias úteis,concluída', 'Observação de formação · no bimestre,no prazo', 'Reunião de escuta trimestral,a cada 3 meses']],
+    [
+      HISTORIAS_SEMAFORO.em_recuperacao,
+      'Resposta ao amarelo',
+      [
+        'Contato com o articulador · 10 dias úteis,concluída',
+        'Acompanhar o caso no Comitê · até o próximo Comitê,no prazo',
+        'Observação de formação · no ciclo (75 dias),no prazo',
+        'Reunião de escuta trimestral,a cada 3 meses',
+      ],
+    ],
     [HISTORIAS_SEMAFORO.alterada_pelo_comite, 'Resposta ao verde', ['Pesquisa do ciclo,a cada ciclo (75 dias)', 'Reunião de escuta semestral,a cada 6 meses']],
   ])('D7: no amarelo e no verde, o mesmo cartão com o título da cor (%o)', async (historia, titulo, itens) => {
     await abrir(`${R}/municipio/${idDe(historia)}`);
@@ -964,14 +974,16 @@ describe('Ficha do município — Z5, resposta à cor (T2-10, T2-11, N14)', { ti
     await user.click(screen.getByRole('link', { name: 'Abrir plano de ação' }));
     await screen.findByRole('heading', { level: 1, name: 'Plano de ação' });
     const plano = screen.getByRole('region', { name: 'Plano de ação · Horizonte-CE' });
-    expect(plano).toHaveTextContent('Prazo para pactuar o plano: 21/12/2026 no prazo');
-    expect(plano).toHaveTextContent(
-      'Nenhuma ação cadastrada: o cadastro do plano (ações, responsável, prazo e data de pactuação) chega com o Marco 2.',
-    );
+    // D3 p14: 15 dias corridos desde o vermelho na hora de 30/11.
+    expect(plano).toHaveTextContent('Prazo para pactuar o plano: 15/12/2026 no prazo');
+    expect(plano).toHaveTextContent('Nenhum plano cadastrado.');
+    // Quem cadastra são as gestoras (d3 p14): a Ficha aberta pelo endereço é a da gestora de referência.
+    expect(screen.getByRole('region', { name: 'Cadastrar o plano' })).toBeInTheDocument();
     expect(within(plano).queryByRole('table')).toBeNull();
-    expect(screen.getByText(/não tem desenho no PDF/)).toBeInTheDocument();
-    // O público é o da Ficha (a V2 p17 põe o plano dentro dela), com o aviso fora do painel, como na Ficha (A11).
-    expect(screen.getByText(QUEM_VE.municipio.aviso).closest('.sem-painel')).toBeNull();
+    // X-06: a mesma linha de cima da tela Tarefas.
+    expect(screen.getByText('Sem desenho no PDF · montada com as peças do desenho')).toBeInTheDocument();
+    // O aviso de quem vê é o do plano (d3 p14: as gestoras registram), fora do painel, como na Ficha (A11).
+    expect(screen.getByText(QUEM_VE.planoAcao.aviso).closest('.sem-painel')).toBeNull();
     expect(screen.queryByText(/entra no Marco/)).toBeNull();
     expect(screen.getByRole('link', { name: 'Municípios' })).toHaveAttribute('aria-current', 'true');
     await user.click(screen.getByRole('link', { name: 'Ficha de Horizonte-CE' }));

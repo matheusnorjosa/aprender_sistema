@@ -325,6 +325,15 @@ describe('G5 e L7 — zona e botões', () => {
     expect(screen.getByRole('button', { name: 'Confirmar cor' })).toHaveClass('font-semibold');
     expect(screen.getByRole('button', { name: 'Registrar' })).toHaveClass('font-semibold');
   });
+
+  test('o principal desabilitado é verde-claro com o texto branco, como no desenho (i4 p02), e não o cinza do antd', () => {
+    render(<BotaoPrincipal disabled>Publicar Semáforo</BotaoPrincipal>);
+    expect(screen.getByRole('button', { name: 'Publicar Semáforo' })).toHaveStyle({
+      backgroundColor: rgb(VISUAL_SEMAFORO.principalApagado),
+      color: 'rgb(255, 255, 255)',
+      cursor: 'not-allowed',
+    });
+  });
 });
 
 describe('G8 e D1 — "Como ler esta tela"', () => {

@@ -11,7 +11,7 @@ import { definirLarguraTela } from '../../../../test/larguraTela';
 import { VISUAL_SEMAFORO } from '../../visual';
 import { aplicarVermelhoAutomatico, avaliarMunicipio, gerarDadosSemaforo, HISTORIAS_SEMAFORO, type DadosSemaforo } from '../dados';
 import { estadoDaTarefa, tarefaAberta } from '../regras';
-import { respondeuAPesquisa } from '../listaDeTarefas';
+import { DE_OUTROS, respondeuAPesquisa } from '../listaDeTarefas';
 import { renderTelaSemaforo } from './telaSemaforo';
 
 const DADOS = gerarDadosSemaforo();
@@ -29,7 +29,8 @@ const CARTEIRA = DADOS.municipios.filter((m) => m.gestora_referencia === GESTORA
 const respondeu = (id: number) => respondeuAPesquisa(DADOS, DADOS.municipios.find((m) => m.id === id)!);
 const SEM_RESPOSTA = CARTEIRA.filter((m) => !respondeu(m.id)).length;
 /** As tarefas do motor que são da gestora de referência: a observação de formação é da gestora pedagógica (V2 p14). */
-const DELA = DADOS.tarefas.filter((t) => tarefaAberta(t) && CARTEIRA.some((m) => m.id === t.municipio) && t.chave !== 'observacao_formacao');
+// D3 p14, "Quem age": a observação de formação e acompanhar o caso no Comitê não são dela.
+const DELA = DADOS.tarefas.filter((t) => tarefaAberta(t) && CARTEIRA.some((m) => m.id === t.municipio) && !DE_OUTROS.has(t.chave));
 const CONTATO = 'Contato com o articulador (10 dias úteis)';
 /** A história da reunião de escuta a agendar (desenho p4, Z3 e Z4): Alto Santo e Aracati, vencendo em 23/12 e 28/12. */
 const PRAZOS_DA_ESCUTA = ['2026-12-23', '2026-12-28'];
@@ -118,7 +119,8 @@ describe('Tela 3 · Painel da gestora de referência', { timeout: 30000 }, () =>
 
   test('T3-02: os 4 números da semana, com o singular e o plural certos', async () => {
     await abrir();
-    expect(resumo()).toEqual(['1tarefa vencida', '1tarefa vence hoje', `${SEM_RESPOSTA}pesquisas sem resposta`, '1ocorrência a tratar']);
+    // Vencem hoje: a reunião com a Secretaria de Horizonte e a devolutiva de Mucambo (06/12 é domingo).
+    expect(resumo()).toEqual(['1tarefa vencida', '2tarefas vencem hoje', `${SEM_RESPOSTA}pesquisas sem resposta`, '1ocorrência a tratar']);
   });
 
   test('T3-02: os rótulos dos números em cinza-escuro, como no desenho (6,6:1 no branco)', async () => {
@@ -129,7 +131,7 @@ describe('Tela 3 · Painel da gestora de referência', { timeout: 30000 }, () =>
 
   test('T3-02: no dia seguinte, a reunião que vencia hoje também é vencida', async () => {
     await abrir(undefined, { ...DADOS, data_referencia: '2026-12-08' });
-    expect(resumo().slice(0, 2)).toEqual(['2tarefas vencidas', '0tarefas vencem hoje']);
+    expect(resumo().slice(0, 2)).toEqual(['3tarefas vencidas', '1tarefa vence hoje']);
   });
 
   test('T3-03 e N16: a carteira em 3 colunas (Vermelho, Amarelo, Verde), com o nome levando à ficha e o indicador da cor', async () => {
@@ -216,12 +218,12 @@ describe('Tela 3 · Painel da gestora de referência', { timeout: 30000 }, () =>
   test('T3-05 e N15: a vencida, depois o que vence hoje, depois o que está no prazo, por data, com o nome do V2 p14', async () => {
     await abrir();
     const [primeira, segunda] = linhasDaTabela();
-    expect(primeira).toHaveTextContent(/^Candeias-BA.*Amarelo.*Contato com o articulador \(10 dias úteis\)20\/11vencidaRegistrar$/);
-    expect(segunda).toHaveTextContent(/^Horizonte-CE.*Vermelho.*Reunião com a Secretaria \(5 dias úteis\)hojevence hojeRegistrar$/);
+    expect(primeira).toHaveTextContent(/^Candeias-BA.*Amarelo.*Contato com o articulador \(10 dias úteis\)23\/11vencidaRegistrar$/);
+    expect(segunda).toHaveTextContent(/^Horizonte-CE.*Vermelho.*Reunião com a Secretaria \(5 dias\)hojevence hojeRegistrar$/);
     expect(within(segunda!).getByRole('link', { name: 'Horizonte-CE' })).toHaveAttribute('href', `${R}/municipio/${HORIZONTE.id}`);
-    // Decisão 33: 15 dias úteis desde o vermelho na hora de 30/11. A devolutiva e a visita como no desenho e no V2 p14.
+    // D3 p14: 15 dias corridos desde o vermelho na hora de 30/11. A devolutiva e a visita como no desenho e no V2 p14.
     const textos = linhasDaTabela().map((l) => within(l).getAllByRole('cell')[2]!.textContent);
-    expect(textos).toContain('Plano de ação pactuado (15 dias úteis)');
+    expect(textos).toContain('Plano de ação pactuado (15 dias)');
     expect(textos).toContain('Devolutiva à Secretaria');
     expect(textos).toContain('Visita técnica (no semestre)');
     // As outras na ordem do prazo (há tarefas que vencem em 2027: a ordem é a da data inteira, não a do dd/mm).
@@ -240,8 +242,8 @@ describe('Tela 3 · Painel da gestora de referência', { timeout: 30000 }, () =>
     await abrir(undefined, { ...DADOS, tarefas });
     const [, segunda, terceira] = linhasDaTabela();
     expect(segunda).toHaveTextContent(/^Horizonte-CE.*Visita técnica \(no semestre\)hoje 17hvence hojeRegistrar$/);
-    expect(terceira).toHaveTextContent(/^Horizonte-CE.*Reunião com a Secretaria \(5 dias úteis\)hojevence hojeRegistrar$/);
-    expect(resumo()[1]).toBe('2tarefas vencem hoje');
+    expect(terceira).toHaveTextContent(/^Horizonte-CE.*Reunião com a Secretaria \(5 dias\)hojevence hojeRegistrar$/);
+    expect(resumo()[1]).toBe('3tarefas vencem hoje');
   });
 
   test('T3-05: o prazo com minutos não perde os minutos ("hoje 17h30")', async () => {
@@ -254,11 +256,11 @@ describe('Tela 3 · Painel da gestora de referência', { timeout: 30000 }, () =>
 
   test('N18: "Registrar" da reunião com a Secretaria leva à Tela 9 (a evidência é a ata); o do plano, à tela do plano', async () => {
     await abrir();
-    expect(screen.getByRole('link', { name: 'Registrar: Reunião com a Secretaria (5 dias úteis), Horizonte-CE' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Registrar: Reunião com a Secretaria (5 dias), Horizonte-CE' })).toHaveAttribute(
       'href',
       `${R}/escuta/nova?municipio=${HORIZONTE.id}`,
     );
-    expect(screen.getByRole('link', { name: 'Registrar: Plano de ação pactuado (15 dias úteis), Horizonte-CE' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Registrar: Plano de ação pactuado (15 dias), Horizonte-CE' })).toHaveAttribute(
       'href',
       `${R}/municipio/${HORIZONTE.id}/plano-acao`,
     );
@@ -471,7 +473,7 @@ describe('Tela 3 · Painel da gestora de referência', { timeout: 30000 }, () =>
     act(() => definirLarguraTela(360));
     expect(screen.queryByRole('table', { name: 'Minhas tarefas de resposta à cor' })).toBeNull();
     const cartoes = within(screen.getByRole('list', { name: 'Minhas tarefas de resposta à cor' })).getAllByRole('listitem');
-    expect(cartoes[0]).toHaveTextContent(/Candeias-BA.*Cor● Amarelo.*TarefaContato com o articulador \(10 dias úteis\)Prazo20\/11Situaçãovencida/);
+    expect(cartoes[0]).toHaveTextContent(/Candeias-BA.*Cor● Amarelo.*TarefaContato com o articulador \(10 dias úteis\)Prazo23\/11Situaçãovencida/);
     expect(within(cartoes[0]!).getByRole('button', { name: `Registrar: ${CONTATO}, Candeias-BA` })).toBeInTheDocument();
   });
 

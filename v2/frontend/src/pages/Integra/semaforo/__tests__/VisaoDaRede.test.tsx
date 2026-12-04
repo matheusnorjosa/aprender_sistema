@@ -272,7 +272,9 @@ describe('Tela 5 — filtros (L4a)', { timeout: 20000 }, () => {
   test('T5-09: uma cor confirmada no Comitê não publica o ciclo em andamento', async () => {
     const user = userEvent.setup();
     abrir(`${R}/comite`);
-    // Na Tela 1, confirmar a cor (zona 6) não publica: quem publica é o "Publicar Semáforo", com todas confirmadas.
+    // Na Tela 1, a SPE confere e abre o Comitê; confirmar a cor (zona 6) não publica: quem publica é o "Publicar
+    // Semáforo", com todas confirmadas.
+    await user.click(await screen.findByRole('button', { name: 'Conferi: abrir o Comitê' }));
     await user.click(await screen.findByRole('button', { name: /^Maringá-PR / }));
     await user.click(within(screen.getByRole('region', { name: 'Decisão · Maringá-PR' })).getByRole('button', { name: 'Confirmar cor' }));
     await user.click(within(screen.getByRole('navigation', { name: 'Telas do Semáforo' })).getByRole('link', { name: 'Semáforo' }));

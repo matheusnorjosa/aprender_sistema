@@ -2,9 +2,10 @@
  * As linhas da tabela de tarefas (desenho V3, p4 Z3; especificação de fidelidade de 02/12/2026, T3-04, T3-05 e X-01) e a
  * gestora de referência da demonstração. A tabela (`componentes/TabelaDeTarefas.tsx`) só desenha.
  *
- * As linhas juntam as tarefas do motor (`dados.tarefas`) com o que o motor ainda não cria e a tela calcula dos dados e
- * de `parametros.ts`: a próxima reunião de escuta, quando vence até o fim do ciclo, e a pesquisa sem resposta do ciclo
- * (o PR F do motor completa, com o acompanhamento quinzenal do vermelho).
+ * As linhas juntam as tarefas do motor (`dados.tarefas`, Desenho V3 p. 14) com as séries que a tela calcula dos dados e
+ * de `parametros.ts`: a próxima reunião de escuta, quando vence até o fim do ciclo (semestral no verde, trimestral no
+ * amarelo e no vermelho: a série muda de período com a cor, decisão 13), e a pesquisa sem resposta do ciclo, que vale
+ * para todas as cores e não é tarefa de cor (pergunta 10). Cada linha diz a evidência que a conclui (d3 p14).
  */
 import { useCallback, useEffect } from 'react';
 import { useSearchParams } from 'react-router';
@@ -32,6 +33,8 @@ export interface LinhaTarefa {
   /** Data (AAAA-MM-DD), ou data e hora (o prazo de 48 h, no motor do PR F); `null` = a reunião de escuta que nunca aconteceu. */
   prazo: string | null;
   situacao: SituacaoDoPrazo;
+  /** "Evidência que conclui" (d3 p14). */
+  evidencia: string;
   /** A tarefa do motor, nas linhas do tipo `resposta`. */
   resposta?: TarefaResposta;
 }
@@ -46,18 +49,26 @@ function situacaoDoPrazo(prazo: string | null, hoje: string): SituacaoDoPrazo {
   return diaDo(prazo) === hoje ? 'vence_hoje' : 'no_prazo';
 }
 
+/** O modelo da tarefa (d3 p14): o prazo-regra e a evidência que conclui. */
+function modeloDaTarefa(t: Pick<TarefaResposta, 'cor' | 'chave'>, p: Parametros = PARAMETROS_PADRAO) {
+  return respostaPorCor(p)[t.cor].tarefas.find((x) => x.chave === t.chave);
+}
+
 /**
  * O texto da coluna Tarefa (T3-05), com o prazo-regra entre parênteses, como no desenho ("(5 dias úteis)", "(48 h)").
  * Só o prazo em meses fica de fora: ele vira "no semestre" na visita técnica (T2-10). A devolutiva leva o nome do
- * desenho e do V2 p14, sem o prazo; a observação de formação, o nome do V2 p14.
+ * desenho e do V2 p14, sem o prazo; a observação de formação, o nome do d3 p14, sem o prazo.
  */
 function textoDaTarefa(t: TarefaResposta, p: Parametros): string {
-  const modelo = respostaPorCor(p)[t.cor].tarefas.find((x) => x.chave === t.chave);
+  const modelo = modeloDaTarefa(t, p);
   switch (t.chave) {
     case 'devolutiva':
       return 'Devolutiva à Secretaria';
     case 'observacao_formacao':
-      return 'Observação de formação';
+    case 'acompanhar_comite':
+      return t.titulo;
+    case 'acompanhamento_quinzenal':
+      return `${t.titulo} (a cada ${p.prazos_tarefas.acompanhamento_quinzenal.valor} dias)`;
     case 'visita_tecnica':
       return modelo ? `${t.titulo} (${modelo.prazo_texto})` : t.titulo;
     default:
@@ -100,7 +111,9 @@ export function linhasDeTarefas(
   for (const t of dados.tarefas) {
     const m = porId.get(t.municipio);
     if (!m || !tarefaAberta(t)) continue;
-    linhas.push({ chave: `t${t.id}`, tipo: 'resposta', municipio: m, cor: corDe(m), tarefa: textoDaTarefa(t, p), prazo: t.prazo_em, situacao: situacaoDoPrazo(t.prazo_em, hoje), resposta: t });
+    const evidencia = modeloDaTarefa(t, p)?.evidencia ?? 'Registro';
+    // d3 p14 ("Cor | Quem age | Tarefa criada"): a cor que criou a tarefa. A aberta segue depois da troca de cor (regra 3).
+    linhas.push({ chave: `t${t.id}`, tipo: 'resposta', municipio: m, cor: t.cor, tarefa: textoDaTarefa(t, p), prazo: t.prazo_em, situacao: situacaoDoPrazo(t.prazo_em, hoje), evidencia, resposta: t });
   }
 
   // V2 p14: a reunião de escuta é recorrente (semestral no verde, trimestral no amarelo e no vermelho). Sem outra
@@ -114,7 +127,7 @@ export function linhasDeTarefas(
     const ultima = reunioes.reduce<string | null>((max, r) => (r.data <= hoje && (max === null || r.data > max) ? r.data : max), null);
     const prazo = ultima === null ? null : somarMeses(ultima, p.meses_entre_reunioes[cor]);
     if (prazo !== null && prazo > limite) continue;
-    linhas.push({ chave: `e${m.id}`, tipo: 'escuta', municipio: m, cor, tarefa: `Reunião de escuta ${periodicidadeDaCor(cor)}`, prazo, situacao: situacaoDoPrazo(prazo, hoje) });
+    linhas.push({ chave: `e${m.id}`, tipo: 'escuta', municipio: m, cor, tarefa: `Reunião de escuta ${periodicidadeDaCor(cor)}`, prazo, situacao: situacaoDoPrazo(prazo, hoje), evidencia: 'Ata registrada' });
   }
 
   // A pesquisa do ciclo, depois do envio do link, enquanto o município não respondeu.
@@ -122,7 +135,7 @@ export function linhasDeTarefas(
     for (const m of municipios) {
       if (respondeuAPesquisa(dados, m, p)) continue;
       const tarefa = `Pesquisa sem resposta (${diasUteis(p.dias_uteis_pesquisa)})`;
-      linhas.push({ chave: `p${m.id}`, tipo: 'pesquisa', municipio: m, cor: corDe(m), tarefa, prazo: prazo_pesquisa, situacao: situacaoDoPrazo(prazo_pesquisa, hoje) });
+      linhas.push({ chave: `p${m.id}`, tipo: 'pesquisa', municipio: m, cor: corDe(m), tarefa, prazo: prazo_pesquisa, situacao: situacaoDoPrazo(prazo_pesquisa, hoje), evidencia: 'Resposta do articulador' });
     }
   }
 
@@ -137,12 +150,16 @@ export function linhasDeTarefas(
   );
 }
 
+/** O que não é da gestora de referência (d3 p14, "Quem age"): a observação de formação e acompanhar o caso no Comitê. */
+export const DE_OUTROS: ReadonlySet<string> = new Set(['observacao_formacao', 'acompanhar_comite']);
+
 export const carteiraDe = (dados: DadosSemaforo, gestora: number): MunicipioSemaforo[] =>
   dados.municipios.filter((m) => m.gestora_referencia === gestora);
 
 /**
  * As tarefas da gestora de referência (T3-04): as de resposta à cor e a reunião de escuta da carteira. A pesquisa sem
- * resposta fica nas pendências; a observação de formação é da gestora pedagógica e dos coordenadores (V2 p14).
+ * resposta fica nas pendências; a observação de formação é da gestora pedagógica e dos coordenadores, e acompanhar o
+ * caso é do Comitê (V2 p14).
  */
 export function tarefasDaGestora(
   dados: DadosSemaforo,
@@ -151,7 +168,7 @@ export function tarefasDaGestora(
   p: Parametros = PARAMETROS_PADRAO,
 ): LinhaTarefa[] {
   return linhasDeTarefas(dados, situacoes, carteiraDe(dados, gestora), p).filter(
-    (l) => l.tipo !== 'pesquisa' && l.resposta?.chave !== 'observacao_formacao',
+    (l) => l.tipo !== 'pesquisa' && !DE_OUTROS.has(l.resposta?.chave ?? ''),
   );
 }
 
@@ -181,4 +198,18 @@ export function useGestoraDaDemo(): { gestoras: Pessoa[]; gestora: Pessoa | unde
     [escolherGestora, setBusca],
   );
   return { gestoras, gestora, escolher };
+}
+
+/**
+ * V3 p. 8 (Z2) e V2 p. 4: na porta do coordenador, ele não escolhe quem é. Na demonstração, é o coordenador com mais
+ * municípios (no empate, o de menor número). A Tela 7 e o sino usam o mesmo.
+ */
+export function coordenadorDaDemonstracao(dados: DadosSemaforo): number {
+  const municipios = new Map<number, number>();
+  for (const m of dados.municipios) {
+    for (const c of new Set(m.projetos.map((p) => p.coordenador))) {
+      if (c !== null) municipios.set(c, (municipios.get(c) ?? 0) + 1);
+    }
+  }
+  return [...municipios].sort(([a, x], [b, y]) => y - x || a - b)[0]?.[0] ?? 0;
 }

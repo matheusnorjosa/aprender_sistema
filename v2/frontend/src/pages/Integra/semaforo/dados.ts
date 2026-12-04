@@ -37,13 +37,14 @@ import {
   mudancaEntreCiclos,
   ocorrenciasNaJanela,
   periodicidadeDaCor,
+  proximaDaSerie,
   respondeuNoPrazo,
   somarDias,
   somarDiasUteis,
   tarefaAberta,
 } from './regras';
 import { PARAMETROS_PADRAO, type Parametros } from './parametros';
-import { cicloAnterior, cicloDaData, periodoDoCiclo } from './calendario';
+import { cicloAnterior, cicloDaData, cicloSeguinte, periodoDoCiclo } from './calendario';
 import {
   ACOES_DO_PLANO,
   contarCronograma,
@@ -57,7 +58,8 @@ import {
   VISITAS_NO_I3,
   type AncorasDoAno,
 } from './coordenador';
-import { somarDiasUteisComFeriados } from './feriados';
+import { situacaoDaAcao } from './acoesDoCoordenador';
+import { diaUtilAnterior, somarDiasUteisComFeriados } from './feriados';
 import type {
   AcaoPlano,
   CartaoEtapas,
@@ -266,9 +268,9 @@ export const HISTORIAS_SEMAFORO = {
   /**
    * Reclamação na quinta-feira 03/12, registrada pela gestora de referência e respondida em 54 h, como a de Horizonte
    * (o tempo médio do ciclo na Tela 4 segue em 54 h): vermelho na hora, ainda sem Comitê (a faixa "Vermelho imediato"
-   * da Tela 1, como no desenho). O contato de 48 h (2 dias úteis) vence hoje; com 48 h corridas (PR F), a data da
-   * história passa a 05/12. Ibaretama (gerência 2, sem outra ocorrência) não cruza com as histórias da Tela 6 (alertas
-   * da gerência 1) nem com as "Minhas ocorrências" do Relacionamento (Tela 8).
+   * da Tela 1, como no desenho). O contato de 48 h corridas (d3 p14) venceu em 05/12 e foi feito em 04/12. Ibaretama
+   * (gerência 2, sem outra ocorrência) não cruza com as histórias da Tela 6 (alertas da gerência 1) nem com as "Minhas
+   * ocorrências" do Relacionamento (Tela 8).
    */
   vermelho_aguarda_comite: { nome: 'Ibaretama', uf: 'CE' },
   /** Vermelho em 2026.2, ciclo limpo em 2026.3: amarelo "em recuperação" (1 de 2). A ata da reunião de 27/11 está atrasada. */
@@ -523,16 +525,24 @@ export function ordenarFila(
 const proximoId = (lista: readonly { id: number }[]): number => lista.reduce((max, x) => Math.max(max, x.id), 0) + 1;
 
 /**
- * As tarefas depois de uma publicação (seção 5). `anterior` é a cor que valia antes (a última decisão do
+ * O prazo de "Acompanhar o caso no Comitê" (d3 p14, "Próximo Comitê"): o Comitê seguinte ao da publicação. Depois do
+ * ordinário, é o do ciclo seguinte; depois do vermelho na hora ou do extraordinário, o ordinário do mesmo ciclo. O
+ * ordinário se reúne depois do prazo do relatório do ciclo, que é o dia usado aqui.
+ */
+export function proximoComite(decisao: Pick<DecisaoComite, 'ciclo' | 'origem'>): string {
+  return periodoDoCiclo(decisao.origem === 'comite_ordinario' ? cicloSeguinte(decisao.ciclo) : decisao.ciclo).prazo_relatorio;
+}
+
+/**
+ * As tarefas depois de uma publicação (Desenho V3, p. 14). `anterior` é a cor que valia antes (a última decisão do
  * município). Nenhuma tarefa é apagada (decisão 57):
- * - mesma cor no mesmo ciclo (o Comitê confirma o vermelho na hora, ou repete a decisão): nada muda;
- * - o Comitê desfaz um vermelho no mesmo ciclo (o vermelho na hora, ou o que ele mesmo publicou): as abertas do
- *   vermelho ficam "canceladas pelo Comitê"; as feitas continuam feitas (decisão 42). A decisão 42 fala só do
- *   vermelho: quando o Comitê muda um amarelo no mesmo ciclo, as abertas do amarelo continuam abertas;
- * - nascem as tarefas da cor publicada, e as abertas da mesma cor que vinham de antes ficam "substituídas": a
- *   mesma cor publicada de novo reabre todas as tarefas da cor (decisão 43).
- * - rodada 5: ao desfazer o vermelho, as tarefas do vermelho que ele tinha substituído voltam a ficar abertas, como
- *   estavam antes dele (leitura em Para validar; o vermelho desfeito não deixa o município sem elas).
+ * - mesma cor no mesmo ciclo (o Comitê confirma o vermelho na hora, ou repete a decisão): nada nasce nem se encerra, e
+ *   só o "Acompanhar o caso no Comitê" se conclui;
+ * - a decisão de um Comitê conclui o "Acompanhar o caso no Comitê" aberto ("Decisão registrada");
+ * - fora do vermelho, a série do acompanhamento quinzenal acaba (regra 4 e decisão 13): a aberta fica "série
+ *   encerrada";
+ * - nascem as tarefas da cor publicada, menos as que já estão abertas (regra 5). As abertas de antes continuam até a
+ *   conclusão ou o cancelamento justificado pela SPE (regra 3): caem as decisões 42 e 43.
  */
 export function tarefasDepoisDaPublicacao(
   tarefas: readonly TarefaResposta[],
@@ -540,25 +550,48 @@ export function tarefasDepoisDaPublicacao(
   nova: DecisaoComite,
   p: Parametros = PARAMETROS_PADRAO,
 ): TarefaResposta[] {
-  if (anterior && anterior.ciclo === nova.ciclo && anterior.cor_publicada === nova.cor_publicada) return [...tarefas];
-  const desfazVermelho =
-    anterior?.ciclo === nova.ciclo && anterior.cor_publicada === 'vermelho' && nova.origem !== 'vermelho_automatico';
-  const corDesfeita = desfazVermelho ? 'vermelho' : null;
-  const encerrar = (t: TarefaResposta, motivo: 'cancelada_comite' | 'substituida'): TarefaResposta => ({
-    ...t,
-    encerramento: { motivo, em: nova.publicada_em },
-  });
-  const substituidaPeloDesfeito = (t: TarefaResposta): boolean =>
-    desfazVermelho && t.cor === 'vermelho' && t.encerramento?.motivo === 'substituida' && t.encerramento.em === anterior.publicada_em;
-  const atualizadas = tarefas.map((t) => {
-    if (t.municipio !== nova.municipio) return t;
-    if (substituidaPeloDesfeito(t)) return { ...t, encerramento: null };
-    if (!tarefaAberta(t)) return t;
-    if (t.cor === corDesfeita) return encerrar(t, 'cancelada_comite');
-    if (t.cor === nova.cor_publicada) return encerrar(t, 'substituida');
+  const dia = nova.publicada_em.split('-').reverse().join('/');
+  // A decisão de um Comitê conclui o "Acompanhar o caso no Comitê", também quando confirma a mesma cor (o vermelho na
+  // hora que o extraordinário confirma).
+  const concluiAcompanhar = (t: TarefaResposta): boolean =>
+    nova.origem !== 'vermelho_automatico' && t.municipio === nova.municipio && tarefaAberta(t) && t.chave === 'acompanhar_comite' && t.criada_em < nova.publicada_em;
+  const concluir = (t: TarefaResposta): TarefaResposta => ({ ...t, concluida_em: nova.publicada_em, evidencia: `Decisão registrada no Comitê de ${dia}` });
+  if (anterior && anterior.ciclo === nova.ciclo && anterior.cor_publicada === nova.cor_publicada) {
+    return tarefas.map((t) => (concluiAcompanhar(t) ? concluir(t) : t));
+  }
+  const atualizadas = tarefas.map((t): TarefaResposta => {
+    if (t.municipio !== nova.municipio || !tarefaAberta(t)) return t;
+    if (concluiAcompanhar(t)) return concluir(t);
+    if (t.chave === 'acompanhamento_quinzenal' && nova.cor_publicada !== 'vermelho') {
+      return { ...t, encerramento: { motivo: 'serie_encerrada', em: nova.publicada_em } };
+    }
     return t;
   });
-  return [...atualizadas, ...criarTarefas(nova.cor_publicada, nova.municipio, nova.publicada_em, proximoId(tarefas), p)];
+  const jaAbertas = new Set(atualizadas.filter((t) => t.municipio === nova.municipio && tarefaAberta(t)).map((t) => t.chave));
+  const novas = criarTarefas(nova.cor_publicada, nova.municipio, nova.publicada_em, proximoId(tarefas), p, {
+    jaAbertas,
+    proximoComite: proximoComite(nova),
+  });
+  return [...atualizadas, ...novas];
+}
+
+/**
+ * Conclui hoje a tarefa com a evidência (V2 p14). A série do acompanhamento quinzenal continua enquanto o município está
+ * no vermelho (`emVermelho`): a concluída abre a seguinte (d3 p14, regra 4).
+ */
+export function concluirTarefaNaLista(
+  tarefas: readonly TarefaResposta[],
+  id: number,
+  evidencia: string | undefined,
+  em: string,
+  emVermelho: boolean,
+  p: Parametros = PARAMETROS_PADRAO,
+): TarefaResposta[] {
+  const t = tarefas.find((x) => x.id === id);
+  if (!t) return [...tarefas];
+  const concluida: TarefaResposta = { ...t, concluida_em: em, ...(evidencia !== undefined && { evidencia }) };
+  const lista = tarefas.map((x) => (x.id === id ? concluida : x));
+  return t.chave === 'acompanhamento_quinzenal' && emVermelho ? [...lista, proximaDaSerie(t, proximoId(tarefas), em, p)] : lista;
 }
 
 /** Indicador e cor de cada indicador decisivo ("ocorrencias:vermelho"). */
@@ -846,6 +879,22 @@ function planejarCoordenadores(municipios: readonly MunicipioSemaforo[], rng: ()
 const ETAPAS_DO_CARTAO: Readonly<Record<number, readonly [number, number]>> = { 12: [13, 14], 19: [20, 21], 9: [10, 11], 24: [25, 26] };
 
 /**
+ * i4 p09 e d3 p20: o coordenador com mais municípios (o da demonstração, `coordenadorDaDemonstracao`) deixa sem fazer o
+ * feedback que venceu no último dia útil antes de hoje, e o sino mostra a ação atrasada (também à gestora pedagógica). O
+ * feedback não entra no Indicador 3: a cor não muda. Sem sorteio, para não mudar o resto dos dados da semente.
+ */
+function feedbackAtrasadoDaHistoria(planos: readonly PlanoDoAno[], hoje: string): number | undefined {
+  const municipios = new Map<number, Set<number>>();
+  for (const p of planos) municipios.set(p.coordenador, (municipios.get(p.coordenador) ?? new Set<number>()).add(p.municipio));
+  const coordenador = [...municipios].sort(([a, x], [b, y]) => y.size - x.size || a - b)[0]?.[0];
+  const vespera = diaUtilAnterior(hoje);
+  return planos
+    .filter((p) => p.coordenador === coordenador)
+    .flatMap((p) => [...p.acoes.values()])
+    .find((a) => a.familia === 'B' && a.prazo === vespera)?.id;
+}
+
+/**
  * Os registros do dia, os cartões e a situação de cada ação, até a véspera de `hoje`. Cada ação é feita na data
  * planejada; no ciclo com o cronograma amarelo, as últimas formações ou visitas previstas não acontecem (as que bastam
  * para o amarelo). Na história, uma delas é reprogramada para o ciclo seguinte e feita lá (`reprogramar`, D24). A ficha
@@ -869,6 +918,7 @@ function registrarCoordenadores(
     if (reprogramar && reprogramar.municipio === Number(municipio) && reprogramar.ciclo === ciclo) faltam[0]!.reprogramada_para = reprogramar.para;
   }
 
+  const feedbackAtrasado = feedbackAtrasadoDaHistoria(doCoordenador.planos, hoje);
   const registros: RegistroAtividade[] = [];
   const cartoes: CartaoEtapas[] = [];
   const feita = new Map<number, string>();
@@ -901,7 +951,7 @@ function registrarCoordenadores(
       } else if (a.familia === 'B') {
         const formacao = acoes.get(FORMACAO_DO_FEEDBACK[a.acao]!);
         const depoisDe = formacao ? feita.get(formacao.id) : undefined;
-        if (depoisDe === undefined || a.data_planejada >= hoje) continue;
+        if (depoisDe === undefined || a.data_planejada >= hoje || a.id === feedbackAtrasado) continue;
         const data = a.data_planejada > depoisDe ? a.data_planejada : depoisDe;
         feita.set(a.id, data);
         registros.push({ id: registros.length + 1, ...base, familia: 'B', data, modalidade: null, conduzido_por: 'coordenador', inscritos: null, presentes: null, evidencia: 'feedback em 3 frases', houve_ocorrencia: false });
@@ -938,12 +988,8 @@ function registrarCoordenadores(
       });
     }
   }
-  // A situação na data de referência (d3 p15): atenção a até 5 dias úteis do prazo. O motor das ações (motor2) a recalcula.
-  const atencaoAte = somarDiasUteisComFeriados(hoje, 5);
-  for (const a of doCoordenador.acoes_plano) {
-    const prazo = a.reprogramada_para ?? a.prazo;
-    a.situacao = feita.has(a.id) ? 'concluida' : prazo < hoje ? 'atrasada' : prazo <= atencaoAte ? 'atencao' : 'no_prazo';
-  }
+  // A situação na data de referência (d3 p15): a rotina diária do motor das ações (`situacaoDaAcao`).
+  for (const a of doCoordenador.acoes_plano) a.situacao = situacaoDaAcao(a.reprogramada_para ?? a.prazo, feita.get(a.id) ?? null, hoje);
   // i4 p09 ("1 evidência faltando", a pendência da 7.1): a formação mais recente fica sem a evidência. Sem sorteio.
   const maisRecente = registros.filter((r) => r.familia === 'A').reduce<RegistroAtividade | undefined>((a, r) => (!a || r.data >= a.data ? r : a), undefined);
   if (maisRecente) maisRecente.evidencia = null;
@@ -1331,13 +1377,21 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
     const historico: CicloPublicado[] = [];
     const doMunicipio: DecisaoComite[] = [];
 
-    /** O que venceu antes da data foi feito na véspera do prazo (ou no dia em que nasceu), menos a tarefa `menos`. */
+    /**
+     * O que venceu antes da data foi feito na véspera do prazo (ou no dia em que nasceu), menos a tarefa `menos`. O
+     * acompanhamento quinzenal feito abre o seguinte enquanto o município está no vermelho (como `concluirTarefaNaLista`).
+     */
     const concluirAte = (data: string, menos: ChaveTarefa | null = null) => {
-      tarefas = tarefas.map((t) => {
-        if (t.municipio !== m.id || !tarefaAberta(t) || t.prazo_em >= data || t.chave === menos) return t;
-        const vespera = somarDias(t.prazo_em, -1);
-        return { ...t, concluida_em: vespera < t.criada_em ? t.criada_em : vespera };
-      });
+      const emVermelho = doMunicipio.at(-1)?.cor_publicada === 'vermelho';
+      // Uma passada: a seguinte da série entra no fim da lista e é vista nesta mesma passada.
+      for (let i = 0; i < tarefas.length; i++) {
+        const t = tarefas[i]!;
+        if (t.municipio !== m.id || !tarefaAberta(t) || t.prazo_em.slice(0, 10) >= data || t.chave === menos) continue;
+        const vespera = somarDias(t.prazo_em.slice(0, 10), -1);
+        const em = vespera < t.criada_em ? t.criada_em : vespera;
+        tarefas[i] = { ...t, concluida_em: em };
+        if (t.chave === 'acompanhamento_quinzenal' && emVermelho) tarefas.push(proximaDaSerie(t, proximoId(tarefas), em));
+      }
     };
 
     const publicar = (decisao: DecisaoComite) => {

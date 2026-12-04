@@ -21,7 +21,6 @@ import type { MunicipioSemaforo } from '../dados';
 import { horaDoPrazo, type LinhaTarefa } from '../listaDeTarefas';
 import { RAIZ, usePerfil, type ChavePerfil } from '../navegacao';
 import { useSemaforoDemo, type Resultado } from '../SemaforoDemoContext';
-import type { ChaveTarefa } from '../tipos';
 import { useEstadoDaFicha } from '../voltarDaFicha';
 import { nomeDoMunicipio } from './corEAlerta';
 import { BotaoSecundario, LinkBotao, PilulaCor, SeloPrazo } from './PecasDoDesenho';
@@ -39,15 +38,6 @@ export function NomeSemQuebrarNoHifen({ m }: { m: Pick<MunicipioSemaforo, 'nome'
   );
 }
 
-/** A evidência que conclui cada tarefa do diálogo (V2 p14); a ata e o plano têm tela própria. */
-const EVIDENCIA: Partial<Record<ChaveTarefa, string>> = {
-  contato_articulador: 'registro do contato',
-  contato_48h: 'registro do contato',
-  devolutiva: 'registro da devolutiva',
-  visita_tecnica: 'relatório de visita',
-  observacao_formacao: 'observação registrada',
-};
-
 /** Quem tem a coluna de ação: as duas gestoras registram (V2 p. 4, "E (suas)"); a SPE cancela (V2 p14, regra 3). */
 const COM_ACAO: readonly ChavePerfil[] = ['gestora_referencia', 'pedagogica', 'spe'];
 
@@ -59,10 +49,12 @@ interface TabelaDeTarefasProps {
   aoRegistrar: (linha: LinhaTarefa) => void;
   /** Só na tela Tarefas: a SPE cancela com justificativa. */
   aoCancelar?: (linha: LinhaTarefa) => void;
+  /** Só na tela Tarefas: a coluna "Evidência que conclui" do motor (d3 p14). A Tela 3 fica com as colunas do desenho. */
+  comEvidencia?: boolean;
 }
 
 /** T3-04: "Município | Cor | Tarefa | Prazo | Situação" e a ação; abaixo de 768 px, um cartão por tarefa. */
-export function TabelaDeTarefas({ titulo, linhas, vazio, aoRegistrar, aoCancelar }: TabelaDeTarefasProps): JSX.Element {
+export function TabelaDeTarefas({ titulo, linhas, vazio, aoRegistrar, aoCancelar, comEvidencia = false }: TabelaDeTarefasProps): JSX.Element {
   const { perfil } = usePerfil();
   const estadoDaFicha = useEstadoDaFicha();
   const hoje = useSemaforoDemo().dados.data_referencia;
@@ -94,8 +86,11 @@ export function TabelaDeTarefas({ titulo, linhas, vazio, aoRegistrar, aoCancelar
       </span>
     );
     if (l.tipo === 'pesquisa') return cinza('aguarda o articulador');
-    // A reunião de escuta a agendar é calculada, sem tarefa guardada para cancelar: sai da lista quando for marcada.
-    if (perfil.chave === 'spe' && l.tipo === 'escuta' && aoCancelar) return cinza('sai quando a reunião for marcada');
+    // d3 p14: quem age é o Comitê; a decisão registrada conclui (a SPE ainda pode cancelar, abaixo).
+    if (l.resposta?.chave === 'acompanhar_comite' && perfil.chave !== 'spe') return cinza('conclui com a decisão do Comitê');
+    // A reunião de escuta a agendar é calculada, sem tarefa guardada para cancelar: sai da lista quando for marcada, e a
+    // ata registrada (a evidência do d3 p14) a conclui, cobrada pelo prazo da ata (Para validar).
+    if (perfil.chave === 'spe' && l.tipo === 'escuta' && aoCancelar) return cinza('sai quando a reunião for marcada; a ata a conclui');
     if (perfil.chave === 'spe') {
       return l.resposta && aoCancelar ? (
         <BotaoSecundario block aria-label={`Cancelar: ${daLinha}`} onClick={() => aoCancelar(l)}>
@@ -164,6 +159,12 @@ export function TabelaDeTarefas({ titulo, linhas, vazio, aoRegistrar, aoCancelar
                 <dd className="m-0">
                   <SeloPrazo situacao={l.situacao} />
                 </dd>
+                {comEvidencia && (
+                  <>
+                    <dt className={rotulo}>Evidência que conclui</dt>
+                    <dd className="m-0">{l.evidencia}</dd>
+                  </>
+                )}
               </dl>
               {daLinha && <div className="mt-2">{daLinha}</div>}
             </li>
@@ -184,6 +185,9 @@ export function TabelaDeTarefas({ titulo, linhas, vazio, aoRegistrar, aoCancelar
     { title: 'Prazo', key: 'prazo', width: 64, className: 'tabular-nums', render: (_v, l) => prazo(l) },
     { title: 'Situação', key: 'situacao', width: 108, render: (_v, l) => <SeloPrazo situacao={l.situacao} /> },
   ];
+  // d3 p14: a evidência que conclui, a partir de 1200 px (abaixo, a tarefa ficaria estreita demais); o cartão do celular
+  // a mostra, e o diálogo de "Registrar" também.
+  if (comEvidencia) colunas.push({ title: 'Evidência que conclui', key: 'evidencia', width: 168, className: 'break-words', responsive: VISIVEL_A_PARTIR.xl, render: (_v, l) => l.evidencia });
   // O desenho deixa a coluna do botão sem título; o leitor de tela ouve "Ação".
   if (temAcao) colunas.push({ title: <span className="sr-only">Ação</span>, key: 'acao', width: 112, render: (_v, l) => acao(l) });
   return (
@@ -264,7 +268,7 @@ export function DialogoDaTarefa({ linha, modo, aoFechar, aoTerminar }: DialogoDa
           </label>
           <p id={`${id}-ajuda`} className="m-0 mb-1 text-sm">
             {modo === 'concluir'
-              ? `Esta tarefa se conclui com: ${EVIDENCIA[tarefa.chave] ?? 'o registro'}.`
+              ? `Esta tarefa se conclui com: ${linha.evidencia.toLowerCase()}.`
               : 'A tarefa sai da lista e fica guardada com o motivo.'}
           </p>
           <textarea

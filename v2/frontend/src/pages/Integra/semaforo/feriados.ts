@@ -1,7 +1,7 @@
 /**
  * Os feriados nacionais e do Ceará do ano, os mesmos de `backend/apps/core/services/business_calendar_service.py`
- * (sem os de Fortaleza): a lista da aba "Feriados" da Tela 11. Os prazos das tarefas ainda não os descontam (decisão 33;
- * entram com as tarefas do plano, PR F); os do ciclo, sim (`somarDiasUteisComFeriados`, D31).
+ * (sem os de Fortaleza): a lista da aba "Feriados" da Tela 11. Os prazos das tarefas da cor (d3 p14, regra 1; motor2) e
+ * os do ciclo (D31) os descontam (`somarDiasUteisComFeriados`).
  */
 export interface Feriado {
   /** AAAA-MM-DD. */
@@ -83,6 +83,19 @@ function calendarioDoAno(ano: number): { uteis: string[]; antes: Map<string, num
   }
   uteisDoAno.set(ano, c);
   return c;
+}
+
+/** O último dia útil antes de `data` (com os feriados): na segunda, a sexta. */
+export function diaUtilAnterior(data: string): string {
+  const dia = new Date(`${data}T00:00:00Z`);
+  do dia.setUTCDate(dia.getUTCDate() - 1);
+  while (!ehDiaUtil(dia.toISOString().slice(0, 10)));
+  return dia.toISOString().slice(0, 10);
+}
+
+/** O próprio dia, se for dia útil; senão, o dia útil seguinte (com os feriados). */
+export function emDiaUtilComFeriados(data: string): string {
+  return ehDiaUtil(data) ? data : somarDiasUteisComFeriados(data, 1);
 }
 
 /**

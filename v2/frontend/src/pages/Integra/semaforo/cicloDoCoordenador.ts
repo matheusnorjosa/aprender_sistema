@@ -17,7 +17,7 @@ import { cicloAnterior, cicloDaData, periodoDoCiclo, type DadosSemaforo, type Mu
 import { ehDiaUtil, somarDiasUteisComFeriados } from './feriados';
 import { municipiosDoCoordenador } from './pedagogica';
 import { somarDias } from './regras';
-import type { AcaoPlano, CartaoEtapas, Ciclo, Familia, RegistroAtividade, RelatorioCiclo, RespostaPesquisa } from './tipos';
+import type { AcaoPlano, CartaoEtapas, Ciclo, Familia, JustificativaNaoRealizado, RegistroAtividade, RelatorioCiclo, RespostaPesquisa } from './tipos';
 
 /**
  * Na demonstração, o coordenador da porta é o que tem mais municípios (no empate, o de menor número), como na tela
@@ -59,7 +59,6 @@ export interface DiaDoCiclo {
   ciclo: Ciclo;
   inicio: string;
   fim: string;
-  prazo_relatorio: string;
   /** 1 a 75. */
   dia: number;
   total: number;
@@ -69,11 +68,16 @@ export interface DiaDoCiclo {
 
 /** 7.1 Z1: onde estou no ciclo. */
 export function diaDoCiclo(ciclo: Ciclo, hoje: string): DiaDoCiclo {
-  const { inicio, fim, prazo_relatorio } = periodoDoCiclo(ciclo);
+  const { inicio, fim } = periodoDoCiclo(ciclo);
   const dias = (a: string, b: string): number => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
   const total = dias(inicio, fim) + 1;
   const dia = Math.min(Math.max(dias(inicio, hoje) + 1, 1), total);
-  return { ciclo, inicio, fim, prazo_relatorio, dia, total, faltam: total - dia };
+  return { ciclo, inicio, fim, dia, total, faltam: total - dia };
+}
+
+/** O fim do prazo de cada etapa do cartão C (7.1 Z4): a compilação vence 15 dias úteis depois da visita (d3 p15). */
+export function prazoDaCompilacao(visita: string): string {
+  return somarDiasUteisComFeriados(visita, 15);
 }
 
 export interface PreviaDoMunicipio {
@@ -232,12 +236,38 @@ export function fontesDoIndicador3(fontes: readonly Fonte[]): Fonte[] {
   return fontes.filter((f) => FORMACOES_NO_I3.has(f.acao) || VISITAS_NO_I3.has(f.acao));
 }
 
+/**
+ * 7.3 Z4: três linhas que mostram as duas origens do Indicador 3, como no desenho: as 2 formações (A) mais recentes e a
+ * visita (C) mais recente; faltando uma família, as outras fontes completam, da mais nova à mais antiga.
+ */
+export function fontesDoResumo(fontes: readonly Fonte[]): Fonte[] {
+  const doI3 = fontesDoIndicador3(fontes);
+  const escolhidas = [...doI3.filter((f) => f.familia === 'A').slice(0, 2), ...doI3.filter((f) => f.familia === 'C').slice(0, 1)];
+  return [...escolhidas, ...doI3.filter((f) => !escolhidas.includes(f))].slice(0, 3);
+}
+
 /** A frequência do ciclo (presentes ÷ inscritos das formações), em %; sem formação com inscritos, `null`. */
 export function frequenciaDoCiclo(dados: DadosSemaforo, coordenador: number, ciclo: Ciclo): number | null {
   const formacoes = dados.registros.filter((r) => r.coordenador === coordenador && r.familia === 'A' && r.inscritos !== null && cicloDaData(r.data) === ciclo);
   const inscritos = formacoes.reduce((s, r) => s + (r.inscritos ?? 0), 0);
   const presentes = formacoes.reduce((s, r) => s + (r.presentes ?? 0), 0);
   return inscritos === 0 ? null : (presentes / inscritos) * 100;
+}
+
+const dia = (data: string): string => data.split('-').reverse().join('/');
+
+/**
+ * N58: o que impede o envio do relatório do ciclo. A nova data (D24) vem depois do fim do ciclo e não antes de hoje: a
+ * ação reprogramada para um dia que já passou nasceria atrasada.
+ */
+export function errosDoRelatorioDoCiclo(ciclo: Ciclo, justificativas: readonly JustificativaNaoRealizado[], hoje: string): string[] {
+  const { fim } = periodoDoCiclo(ciclo);
+  const erros: string[] = [];
+  if (hoje <= fim) erros.push(`O relatório do ciclo só abre para conferência depois do fim do ciclo (${dia(fim)}).`);
+  if (justificativas.some((j) => j.texto.trim() === '')) erros.push('Escreva a justificativa de cada atividade não realizada.');
+  if (justificativas.some((j) => j.nova_data !== null && j.nova_data <= fim)) erros.push(`A nova data precisa ser depois do fim do ciclo (${dia(fim)}).`);
+  if (justificativas.some((j) => j.nova_data !== null && j.nova_data > fim && j.nova_data < hoje)) erros.push(`A nova data não pode ser antes de hoje (${dia(hoje)}).`);
+  return erros;
 }
 
 /** O prazo do relatório em dias úteis a partir de hoje (o selo "faltam N dias úteis"); `null` = vencido. */
@@ -286,9 +316,4 @@ export function resultadoDaPesquisa(dados: DadosSemaforo, coordenador: number): 
     itens: ITENS_DO_RESULTADO.map((_, i) => media(respostas.map((r) => r.itens[i] ?? 0))),
     nps: media(respostas.map((r) => r.nps)),
   };
-}
-
-/** O fim do prazo de cada etapa do cartão C: a compilação vence 15 dias úteis depois da visita (d3 p15). */
-export function prazoDaCompilacao(visita: string): string {
-  return somarDiasUteisComFeriados(visita, 15);
 }

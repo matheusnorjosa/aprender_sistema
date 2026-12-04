@@ -112,7 +112,7 @@ export function SeloPrazo({ situacao, children }: { situacao: keyof typeof PRAZO
 }
 
 /** L12: a situação da ação do plano (d3 p15; i4 p09 Z3). Diferente da L3, que é a das tarefas de resposta à cor. */
-export const SITUACAO_ACAO = {
+const SITUACAO_ACAO = {
   atrasada: { texto: 'atrasada', tom: 'vermelho' },
   atencao: { texto: 'atenção', tom: 'amarelo' },
   no_prazo: { texto: 'no prazo', tom: 'verde' },

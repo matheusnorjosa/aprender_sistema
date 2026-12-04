@@ -627,7 +627,7 @@ const LINHAS: Record<ChaveTela, Linha> = {
     titulo: 'Telas do coordenador (7.1 e 7.3)',
     quem: quem({
       spe: { faz: 've', nota: 'o relatório do ciclo e os registros de cada coordenador' },
-      operacional: { faz: 've', nota: 'o relatório do ciclo e os registros, pela Tela 6 e pela Ficha', foraDaTela: true },
+      operacional: { faz: 've', nota: 'o relatório do ciclo e os registros de cada coordenador (a mesma coluna da SPE na d3 p05)' },
       pedagogica: {
         faz: 've',
         nota: 'a gestora pedagógica lê o relatório dos coordenadores que respondem a ela e é a única que reabre um relatório enviado (Tela 6); a gestora de referência confirma o cronograma na escuta (Tela 9)',

@@ -8,7 +8,7 @@
  * Formações e Visitas levam aos registros do ciclo do município (N56) e o "ver os N registros do ciclo", a todos (N57).
  * Os nomes dos municípios não são link (D5).
  */
-import { useId, useState, type JSX, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type JSX, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { formatarDia } from '../ica/componentes/estilos';
@@ -17,7 +17,7 @@ import {
   cicloDoRelatorio,
   coordenadorDaDemonstracao,
   diasUteisParaOPrazo,
-  fontesDoIndicador3,
+  fontesDoResumo,
   frequenciaDoCiclo,
   naoRealizadas,
   registrosDoCiclo,
@@ -41,6 +41,8 @@ const BORDA = { borderColor: VISUAL_SEMAFORO.borda };
 const diaMes = (data: string): string => formatarDia(data).slice(0, 5);
 const plural = (n: number, um: string, varios: string): string => `${n} ${n === 1 ? um : varios}`;
 const porcento = (v: number | null): string => (v === null ? '—' : `${Math.round(v)}%`);
+/** O botão inativo com o texto escuro sobre o fundo claro (6,48:1), em vez de transparência (a regra do dono é AA duro). */
+const DESABILITADO = { background: tons.neutro.fundo, color: tons.neutro.texto, borderColor: tons.neutro.fundo };
 
 /** "0", "1 leve", "1 reclamação", "1 leve · 2 reclamações". */
 function textoOcorrencias({ leves, reclamacoes }: RelatorioCiclo['ocorrencias']): string {
@@ -61,11 +63,15 @@ function NoCelular({ children }: { children: ReactNode }): JSX.Element {
   );
 }
 
-/** "previstas / realizadas", com o link para os registros do município e da família (N56). */
+/**
+ * "previstas / realizadas", com o link para os registros do município e da família (N56). O contexto vai em texto oculto
+ * em volta do número: o nome do link contém o que aparece ("2 / 2"), para quem usa comando de voz (WCAG 2.5.3).
+ */
 function NumeroComLink({ previstas, realizadas, para, rotulo }: { previstas: number; realizadas: number; para: string; rotulo: string }): JSX.Element {
   return (
-    <Link to={para} aria-label={`${rotulo}: ${previstas} previstas, ${realizadas} realizadas; ver os registros`}>
-      {previstas} / {realizadas}
+    <Link to={para}>
+      <span className="sr-only">{rotulo}, previstas / realizadas:</span> {previstas} / {realizadas}
+      <span className="sr-only">; ver os registros</span>
     </Link>
   );
 }
@@ -83,6 +89,11 @@ export default function RelatorioDoCiclo(): JSX.Element {
   const [frases, setFrases] = useState<Record<number, { texto: string; nova: string }>>({});
   const [erros, setErros] = useState<string[]>([]);
   const [enviadoAgora, setEnviadoAgora] = useState(false);
+  // Com o envio, o botão e as caixas somem: o foco vai para a confirmação, que o leitor de tela lê (WCAG 2.4.3).
+  const refEnviado = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (enviadoAgora) refEnviado.current?.focus();
+  }, [enviadoAgora]);
 
   if (ciclo === null) {
     const { fim } = periodoDoCiclo(dados.ciclo_atual);
@@ -98,7 +109,7 @@ export default function RelatorioDoCiclo(): JSX.Element {
   const linhas = relatoriosDoCoordenador(dados, coordenador, ciclo);
   const faltam = naoRealizadas(dados, coordenador, ciclo);
   const registros = registrosDoCiclo(dados, coordenador, ciclo);
-  const fontes = fontesDoIndicador3(registros).slice(0, 3);
+  const fontes = fontesDoResumo(registros);
   const situacao = situacaoDoRelatorio(dados, coordenador, ciclo, reaberturas, parametrosDaData);
   const enviado = situacao === 'enviado';
   const enviadoEm = linhas.map((l) => l.relatorio.enviado_em).find((e) => e !== null) ?? null;
@@ -155,7 +166,7 @@ export default function RelatorioDoCiclo(): JSX.Element {
             {diaMes(inicio)} a {diaMes(fim)} · montado automaticamente a partir de {plural(registros.length, 'registro', 'registros')}
           </p>
         </div>
-        <p className="m-0 flex flex-wrap gap-2" aria-live="polite">
+        <p className="m-0 flex flex-wrap gap-2">
           {enviado ? (
             <Selo tom="verde">enviado{enviadoEm && ` em ${diaMes(enviadoEm)}`}</Selo>
           ) : (
@@ -277,10 +288,14 @@ export default function RelatorioDoCiclo(): JSX.Element {
                   const idTexto = `rel-just-${a.id}`;
                   const idNova = `rel-nova-${a.id}`;
                   const idCiclo = `rel-nova-ciclo-${a.id}`;
+                  // O cabeçalho do item (município, ação e prazo) descreve os dois campos: com várias atividades, cada
+                  // "Justificativa" diz de qual é (WCAG 1.3.1 e 2.4.6).
+                  const idAcao = `rel-acao-${a.id}`;
+                  const dataValida = /^\d{4}-\d{2}-\d{2}$/.test(f.nova);
                   const mudar = (parte: Partial<typeof f>): void => setFrases((x) => ({ ...x, [a.id]: { ...f, ...parte } }));
                   return (
                     <li key={a.id}>
-                      <p className="m-0 flex flex-wrap items-center gap-2">
+                      <p id={idAcao} className="m-0 flex flex-wrap items-center gap-2">
                         <Selo tom="vermelho">{nomeDe(a.municipio)}</Selo>
                         <strong>{ACOES_DO_PLANO[a.acao]!.nome}</strong>
                         <span style={APOIO}>prazo {diaMes(a.prazo)}</span>
@@ -293,8 +308,9 @@ export default function RelatorioDoCiclo(): JSX.Element {
                         required
                         aria-required="true"
                         readOnly={enviado}
+                        aria-describedby={idAcao}
                         className="mt-1 min-h-10 w-full rounded-md border border-solid border-[#8c8c8c] bg-white px-3"
-                        placeholder="motivo da atividade não realizada"
+                        placeholder={`motivo da ${a.familia === 'C' ? 'visita' : 'formação'} não realizada`}
                         value={f.texto}
                         onChange={(e) => mudar({ texto: e.target.value })}
                       />
@@ -304,18 +320,25 @@ export default function RelatorioDoCiclo(): JSX.Element {
                       <input
                         id={idNova}
                         type="date"
-                        min={somarDias(fim, 1)}
+                        // A nova data vem depois do fim do ciclo e não antes de hoje: a ação não nasce atrasada.
+                        min={hoje > fim ? hoje : somarDias(fim, 1)}
                         readOnly={enviado}
-                        aria-describedby={idCiclo}
+                        aria-describedby={`${idAcao} ${idCiclo}`}
                         className="mt-1 min-h-10 w-full rounded-md border border-solid border-[#8c8c8c] bg-white px-3"
                         value={f.nova}
                         onChange={(e) => mudar({ nova: e.target.value })}
                       />
-                      <p id={idCiclo} className="m-0 mt-1 text-sm" style={APOIO}>
-                        {/^\d{4}-\d{2}-\d{2}$/.test(f.nova) && f.nova > fim
-                          ? `${formatarDia(f.nova)} · entra no ${nomeDoCiclo(cicloDaData(f.nova)).replace(/ · \d+$/, '')}`
-                          : 'A nova data entra no ciclo dela; neste ciclo, a atividade conta como não realizada.'}
-                      </p>
+                      {!enviado && dataValida && f.nova < hoje ? (
+                        <p id={idCiclo} className="m-0 mt-1 text-sm" style={{ color: tons.vermelho.texto }}>
+                          A nova data não pode ser antes de hoje ({formatarDia(hoje)}).
+                        </p>
+                      ) : (
+                        <p id={idCiclo} className="m-0 mt-1 text-sm" style={APOIO}>
+                          {dataValida && f.nova > fim
+                            ? `${formatarDia(f.nova)} · entra no ${nomeDoCiclo(cicloDaData(f.nova)).replace(/ · \d+$/, '')}`
+                            : 'A nova data entra no ciclo dela; neste ciclo, a atividade conta como não realizada.'}
+                        </p>
+                      )}
                     </li>
                   );
                 })}
@@ -329,11 +352,12 @@ export default function RelatorioDoCiclo(): JSX.Element {
             ) : (
               <ul className="m-0 list-none p-0">
                 {fontes.map((f) => (
-                  <li key={f.chave} className="flex flex-wrap items-center justify-between gap-2 border-0 border-b border-solid py-2" style={BORDA}>
+                  // Uma linha só a partir de 768 px, como no desenho: a origem à esquerda e o selo com os presentes à direita.
+                  <li key={f.chave} className="flex flex-wrap items-center justify-between gap-2 border-0 border-b border-solid py-2 md:grid md:grid-cols-[minmax(0,1fr)_auto]" style={BORDA}>
                     <span>
                       {ACOES_DO_PLANO[f.acao]!.nome.split(' · ')[0]} · {nomeDe(f.municipio)} · {diaMes(f.data)}
                     </span>
-                    <span className="flex flex-wrap items-center gap-2">
+                    <span className="flex flex-wrap items-center gap-2 md:shrink-0 md:flex-nowrap md:whitespace-nowrap">
                       {f.evidencia ? <Selo tom="verde">{f.evidencia}</Selo> : <Selo tom="amarelo">evidência faltando</Selo>}
                       {f.detalhe}
                     </span>
@@ -350,7 +374,7 @@ export default function RelatorioDoCiclo(): JSX.Element {
         <div className="space-y-6">
           <CartaoZona numero={5} titulo="Conferir e enviar" destaque="verde">
             {enviado ? (
-              <p className="m-0" role={enviadoAgora ? 'status' : undefined}>
+              <p ref={refEnviado} tabIndex={-1} className="m-0">
                 Relatório enviado{enviadoEm && ` em ${formatarDia(enviadoEm)}`}.
               </p>
             ) : (
@@ -364,7 +388,7 @@ export default function RelatorioDoCiclo(): JSX.Element {
                   <label htmlFor={idJustifiquei}>Justifiquei tudo o que não foi realizado</label>
                 </p>
                 <div className="mt-3">
-                  <BotaoPrincipal block aria-disabled={!pronto} aria-describedby={pronto ? undefined : idMotivo} onClick={enviar} style={pronto ? undefined : { opacity: 0.55 }}>
+                  <BotaoPrincipal block aria-disabled={!pronto} aria-describedby={pronto ? undefined : idMotivo} onClick={enviar} style={pronto ? undefined : DESABILITADO}>
                     Enviar relatório do ciclo
                   </BotaoPrincipal>
                 </div>

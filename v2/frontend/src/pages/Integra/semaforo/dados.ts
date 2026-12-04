@@ -205,8 +205,8 @@ export interface DadosSemaforo {
   pessoas: Pessoa[];
   respostas: RespostaPesquisa[];
   /**
-   * Provisório até as Telas 7.0 a 7.3 (frente L): o relatório mensal antigo, que a Tela 6 e o `RelatorioMensal.tsx` ainda
-   * leem. O gerador o monta dos registros do coordenador (`relatoriosMensaisProvisorios`); nenhuma cor lê daqui (o
+   * Provisório até as Telas 7.0 a 7.3 (frente L): o relatório mensal antigo, que a Tela 6 ainda lê (a tela do
+   * coordenador que o lia saiu no PR l1-coordenador; sai com o motor1). O gerador o monta dos registros do coordenador (`relatoriosMensaisProvisorios`); nenhuma cor lê daqui (o
    * relatório agora é do ciclo, `relatorios_ciclo`).
    */
   relatorios: RelatorioMensal[];
@@ -310,7 +310,7 @@ export const HISTORIAS_SEMAFORO = {
  * - `atrasado`: o relatório do Ciclo 3 · 2026 (06/08 a 19/10) de um coordenador ficou em rascunho, e o prazo (26/10)
  *   passou: "não enviado" na Tela 6 (i4 p07, Z4). O I3 do ciclo já conta pelos registros depois do prazo, e os
  *   municípios dele são verdes: a cor não muda.
- * - `vence_hoje`: o relatório mensal provisório (`RelatorioMensal.tsx`, até as Telas 7.0 a 7.3) de novembro de um
+ * - `vence_hoje`: o relatório mensal provisório (sem tela desde o PR l1-coordenador; sai com o motor1) de novembro de um
  *   município de outro coordenador vence hoje (07/12); os dos outros municípios dele chegaram. Nenhuma cor lê o
  *   relatório mensal.
  */
@@ -997,8 +997,8 @@ function registrarCoordenadores(
 }
 
 /**
- * Provisório até as Telas 7.0 a 7.3 (frente L): os relatórios mensais que a Tela 6 e a tela antiga do coordenador
- * (`RelatorioMensal.tsx`) ainda leem, montados dos registros do coordenador, sem sorteio. Um por coordenador, município e
+ * Provisório até as Telas 7.0 a 7.3 (frente L): os relatórios mensais que a Tela 6 ainda lê (a tela antiga do coordenador
+ * saiu no PR l1-coordenador; sai com o motor1), montados dos registros do coordenador, sem sorteio. Um por coordenador, município e
  * mês de ciclo (`PeriodoCiclo.meses`), do mês da 1ª ação dele no município até o mês antes de `hoje`: as formações e as
  * visitas do Indicador 3 planejadas no mês e as já feitas. `do_sistema` traz os mesmos números nos meses do ciclo atual
  * (decisões 81 e 82). Nenhuma cor lê daqui: o I3 conta os registros (`cronogramaDoMunicipio`).

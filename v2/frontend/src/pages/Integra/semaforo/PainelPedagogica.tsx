@@ -196,6 +196,7 @@ function LinhaDoRelatorio({ coordenador, ciclo, comCiclo = false }: { coordenado
       {reabertura && (
         <p id={`${id}-auditoria`} tabIndex={-1} className="m-0 text-sm" style={{ color: apoio }}>
           Reaberto em {formatarDia(reabertura.em)} pela gestora pedagógica: {reabertura.motivo}
+          {reabertura.reenviado_em && ` · reenviado pelo coordenador em ${formatarDia(reabertura.reenviado_em)}`}
         </p>
       )}
       {aberto && (

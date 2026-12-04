@@ -709,7 +709,7 @@ export function prazoDaPesquisa(envio: string, p: Parametros = PARAMETROS_PADRAO
 }
 
 /**
- * Provisório, só para o relatório mensal antigo (`RelatorioMensal.tsx`, que a Tela 7.3 substitui): a decisão 77 caiu
+ * Provisório, só para o relatório mensal antigo (sem tela desde o PR l1-coordenador, que trouxe a Tela 7.3; sai com o motor1): a decisão 77 caiu
  * (d3 p22); o relatório agora é do ciclo e vence no 5º dia útil depois do fim (`periodoDoCiclo(...).prazo_relatorio`).
  */
 export function prazoDoRelatorio(mes: string, p: Parametros = PARAMETROS_PADRAO): string {

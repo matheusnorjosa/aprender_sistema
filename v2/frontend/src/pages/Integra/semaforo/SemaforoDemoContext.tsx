@@ -37,6 +37,7 @@ import {
   type ReuniaoEscuta,
   type SituacaoMunicipio,
 } from './dados';
+import { errosDoRelatorioDoCiclo } from './cicloDoCoordenador';
 import { nomeDoMunicipio } from './componentes/corEAlerta';
 import { diaDaConsolidacao, faseDoCiclo, type Conferencia, type FaseCiclo, type MarcosDoCiclo } from './fases';
 import { PARAMETROS_PADRAO, type Parametros } from './parametros';
@@ -534,7 +535,10 @@ export interface ValorSemaforoDemo {
   /** Entra no ciclo atual com a data de hoje; todas as respostas no prazo do município no ciclo contam (decisão S10). */
   registrarResposta: (resposta: NovaResposta) => Resultado;
   registrarOcorrencia: (ocorrencia: NovaOcorrencia) => Resultado;
-  /** Registra quando a ocorrência foi respondida (AAAA-MM-DDTHH:MM). Decisão 50. */
+  /**
+   * Registra quando a ocorrência foi respondida (AAAA-MM-DDTHH:MM). Decisão 50. Sobra: sem tela desde o PR
+   * l1-coordenador (só o relatório mensal antigo a chamava); sai com o motor1.
+   */
   responderOcorrencia: (id: number, respondidaEm: string) => Resultado;
   /** A gestora de referência revê o tipo, só no ciclo atual; o original fica guardado (V2 p8). */
   reverTipo: (id: number, tipo: TipoOcorrencia) => Resultado;
@@ -547,12 +551,15 @@ export interface ValorSemaforoDemo {
   /**
    * O relatório é do coordenador no município (B1), que tem de coordenar um projeto dele. O do mesmo coordenador e mês
    * substitui o anterior, que fica guardado (decisão 57). Decisão 81: mudar um número que veio do sistema (`doSistema`)
-   * exige a justificativa.
+   * exige a justificativa. Sobra: sem tela desde o PR l1-coordenador (a antiga Tela 7 saiu); sai com o motor1.
    */
   registrarRelatorio: (relatorio: NovoRelatorio) => Resultado;
   /** Reunião já feita, com a ata registrada hoje. */
   registrarReuniao: (reuniao: NovaReuniao) => Resultado;
-  /** Marca a reunião de escuta (a data pode ser depois de hoje). */
+  /**
+   * Marca a reunião de escuta (a data pode ser depois de hoje). Sobra: sem tela desde o PR l1-coordenador (só o relatório
+   * mensal antigo a chamava); marcar a reunião entra com o painel da gestora. Sai com o motor1.
+   */
   agendarReuniao: (reuniao: NovaAgenda) => Resultado;
   /** Registra a ata (hoje) de uma reunião marcada, no dia dela ou depois. */
   registrarAta: (reuniao: number, ata: NovaAta) => Resultado;
@@ -1258,12 +1265,7 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
 
   const enviarRelatorioDoCiclo = useCallback(
     (coordenador: number, ciclo: Ciclo, justificativas: readonly JustificativaNaoRealizado[]): string[] => {
-      const { fim } = periodoDoCiclo(ciclo);
-      const erros: string[] = [];
-      if (hoje <= fim) erros.push(`O relatório do ciclo só abre para conferência depois do fim do ciclo (${fim.split('-').reverse().join('/')}).`);
-      if (justificativas.some((j) => j.texto.trim() === '')) erros.push('Escreva a justificativa de cada atividade não realizada.');
-      if (justificativas.some((j) => j.nova_data !== null && j.nova_data <= fim))
-        erros.push(`A nova data precisa ser depois do fim do ciclo (${fim.split('-').reverse().join('/')}).`);
+      const erros = errosDoRelatorioDoCiclo(ciclo, justificativas, hoje);
       if (erros.length > 0) return erros;
       const limpas = justificativas.map((j) => ({ ...j, texto: j.texto.trim() }));
       dispatch({ tipo: 'relatorio_ciclo', coordenador, ciclo, justificativas: limpas, em: hoje });

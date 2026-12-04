@@ -62,7 +62,8 @@ describe('quem vê cada tela na versão real', () => {
   test('quem registra por fora (tela à parte) não entra em "quem vê esta tela"', () => {
     const { aviso } = QUEM_VE['ciclo-coordenador'];
     const quemVe = aviso.split('.')[0]!;
-    expect(quemVe).toBe('Na versão real, quem vê esta tela: SPE, Gerentes Pedagógicas e superusuários');
+    // d3 p05: a SPE e a Gerente Operacional dividem a coluna "SPE / Oper." (V no relatório do ciclo do coordenador).
+    expect(quemVe).toBe('Na versão real, quem vê esta tela: SPE, Gerente Operacional, Gerentes Pedagógicas e superusuários');
     expect(aviso).toMatch(/O coordenador registra e envia o relatório do ciclo numa tela à parte do sistema, fora da Integra/);
     for (const t of TELAS) {
       // O Relacionamento só entra em "quem vê esta tela" nas telas dele: a Tela 8 e "Minhas ocorrências".

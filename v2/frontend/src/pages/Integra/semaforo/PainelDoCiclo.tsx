@@ -7,7 +7,8 @@
  *   (famílias A e C); sem pendências e sem relatório, que são do coordenador.
  * - Os nomes dos municípios não são link: o coordenador e o formador não abrem a Ficha (D5).
  * - O "Registrar" de cada ação leva à Tela 7.2 com a ação (N49); o "Conferir e enviar" leva à Tela 7.3 e fica
- *   desabilitado até o fim do ciclo, com o motivo em texto (N50).
+ *   desabilitado até o fim do ciclo, com o motivo em texto (N50). Se o relatório do ciclo que fechou ainda espera o envio
+ *   (no prazo, vencido ou reaberto), a Z6 avisa com o prazo e o botão já leva à 7.3.
  * - O professor(a) da rede não tem login na demonstração (D20): a etapa dele aparece como "aguarda professor(a) da
  *   rede", e o coordenador registra a conclusão.
  */
@@ -36,7 +37,7 @@ import { Bolinha, CartaoZona, ComoLerEstaTela, LegendaDasFamilias, PilulaCor, Se
 import { AvisoQuemVe } from './componentes/PecasDoRegistro';
 import { nomeDoCiclo, periodoDoCiclo } from './dados';
 import { FAMILIAS_DO_FORMADOR, RAIZ, usePerfil } from './navegacao';
-import { situacaoDoRelatorio } from './pedagogica';
+import { parametrosDoRelatorio, prazoDoRelatorioDoCiclo, situacaoDoRelatorio } from './pedagogica';
 import { corCronograma } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
 import type { CartaoEtapas, CorIndicador, ResponsavelEtapa } from './tipos';
@@ -166,10 +167,20 @@ export default function PainelDoCiclo(): JSX.Element {
   const [todas, setTodas] = useState(false);
   const idLista = useId();
   const idMotivo = useId();
-  // As justificativas que faltam: as do relatório do ciclo fechado que ainda espera o envio (Z5, "N justificativas").
+  // O relatório do ciclo fechado que ainda espera o envio: as justificativas que faltam (Z5) e o aviso com o prazo (Z6).
   const cicloFechado = cicloDoRelatorio(dados, coordenador);
-  const esperaEnvio = cicloFechado !== null && ['nao_enviado', 'no_prazo', 'reaberto'].includes(situacaoDoRelatorio(dados, coordenador, cicloFechado, reaberturas, parametrosDaData));
+  const situacaoDoFechado = cicloFechado === null ? null : situacaoDoRelatorio(dados, coordenador, cicloFechado, reaberturas, parametrosDaData);
+  const esperaEnvio = situacaoDoFechado === 'nao_enviado' || situacaoDoFechado === 'no_prazo' || situacaoDoFechado === 'reaberto';
   const p = pendencias(dados, coordenador, esperaEnvio && cicloFechado ? naoRealizadas(dados, coordenador, cicloFechado).length : 0);
+  const avisoDoFechado =
+    esperaEnvio && cicloFechado
+      ? situacaoDoFechado === 'reaberto'
+        ? { tom: tons.amarelo.texto, texto: `Relatório do ${nomeDoCiclo(cicloFechado)} foi reaberto e aguarda o reenvio` }
+        : {
+            tom: situacaoDoFechado === 'nao_enviado' ? tons.vermelho.texto : tons.amarelo.texto,
+            texto: `Relatório do ${nomeDoCiclo(cicloFechado)} aguarda envio · prazo ${situacaoDoFechado === 'nao_enviado' ? 'vencido em' : 'até'} ${diaMes(prazoDoRelatorioDoCiclo(cicloFechado, parametrosDoRelatorio(cicloFechado, parametrosDaData)))}`,
+          }
+      : null;
   const previstas = previas.reduce((s, x) => s + x.previa.formacoes_previstas + x.previa.visitas_previstas, 0);
   const registradas = previas.reduce((s, x) => s + x.previa.formacoes_realizadas + x.previa.visitas_realizadas, 0);
   const abre = hoje > ciclo.fim;
@@ -191,7 +202,7 @@ export default function PainelDoCiclo(): JSX.Element {
           <Barra fracao={ciclo.dia / ciclo.total} cor={forte.verde} marca={0.5} />
           <p className="m-0 mt-1 grid grid-cols-3 text-sm" style={APOIO}>
             <span>início</span>
-            <span className="text-center">metade · revisar prévia</span>
+            <span className="whitespace-nowrap text-center">metade · revisar prévia</span>
             <span className="text-right">faltam {plural(ciclo.faltam, 'dia', 'dias')}</span>
           </p>
         </div>
@@ -322,7 +333,7 @@ export default function PainelDoCiclo(): JSX.Element {
       </div>
 
       {!formador && (
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
           <CartaoZona numero={5} titulo="Pendências">
             <p className="m-0 flex flex-wrap gap-2">
               <Selo tom={p.feedbacks > 0 ? 'amarelo' : 'neutro'}>{plural(p.feedbacks, 'feedback aberto', 'feedbacks abertos')}</Selo>
@@ -341,12 +352,18 @@ export default function PainelDoCiclo(): JSX.Element {
               <h2 id="ciclo-z6" className="m-0 text-lg font-bold">
                 Relatório do ciclo · montando sozinho
               </h2>
+              {/* O relatório do ciclo que fechou e não foi enviado vem primeiro: é o que o coordenador precisa fazer agora. */}
+              {avisoDoFechado && (
+                <p className="m-0 font-semibold" style={{ color: avisoDoFechado.tom }}>
+                  {avisoDoFechado.texto}
+                </p>
+              )}
               <p id={idMotivo} className="m-0 text-sm" style={APOIO}>
                 {registradas} de {previstas} formações e visitas previstas já registradas.{' '}
                 {abre ? 'Já está aberto para conferência.' : `Abre para conferência em ${diaMes(ciclo.fim)}.`}
               </p>
             </div>
-            {abre ? (
+            {abre || avisoDoFechado ? (
               <Link
                 to={`${RAIZ}/coordenador/relatorio`}
                 className="inline-flex min-h-10 items-center rounded-lg px-4 font-semibold text-white no-underline hover:underline"
@@ -361,7 +378,9 @@ export default function PainelDoCiclo(): JSX.Element {
                 aria-disabled="true"
                 aria-describedby={idMotivo}
                 className="min-h-10 cursor-not-allowed rounded-lg border-0 px-4 font-semibold"
-                style={{ background: '#c9e8d3', color: '#ffffff' }}
+                // Fundo claro e texto escuro (6,48:1): o desenho tem a letra branca sobre o verde-claro (1,3:1), e a regra do
+                // dono é AA duro, também no controle inativo.
+                style={{ background: tons.neutro.fundo, color: tons.neutro.texto }}
               >
                 Conferir e enviar
               </button>
@@ -375,20 +394,23 @@ export default function PainelDoCiclo(): JSX.Element {
 
 /** "Como ler esta tela" (i4 p09), a legenda das famílias e o aviso de quem vê, fora do painel. */
 export function ComoLerDoCiclo(): JSX.Element {
+  // O formador não vê as zonas 5 e 6 (D19): o "Como ler" dele para na 4.
+  const { perfil } = usePerfil();
+  const itens = [
+    {
+      titulo: 'Onde estou no ciclo:',
+      texto: 'o número do ciclo, o dia de hoje e a data de entrega do relatório. O marco da metade lembra de revisar a prévia.',
+    },
+    { titulo: 'Prévia do Indicador 3:', texto: 'a cor que cada município teria se o ciclo fechasse hoje, e o que falta para chegar a 90%.' },
+    { titulo: 'Próximas ações:', texto: 'as ações do Plano de Ação em ordem de prazo, com a família (A a E) e o botão para registrar.' },
+    { titulo: 'Cartões em etapas:', texto: 'acompanhamento de sala e avaliação avançam em três passos; mostra quem precisa agir agora.' },
+    { titulo: 'Pendências:', texto: 'feedbacks abertos, atrasos e evidências faltando, em uma linha.' },
+    { titulo: 'Relatório do ciclo:', texto: 'vai se montando sozinho com os registros e só abre para conferência no fim do ciclo.' },
+  ];
   return (
     <div>
       <ComoLerEstaTela
-        itens={[
-          {
-            titulo: 'Onde estou no ciclo:',
-            texto: 'o número do ciclo, o dia de hoje e a data de entrega do relatório. O marco da metade lembra de revisar a prévia.',
-          },
-          { titulo: 'Prévia do Indicador 3:', texto: 'a cor que cada município teria se o ciclo fechasse hoje, e o que falta para chegar a 90%.' },
-          { titulo: 'Próximas ações:', texto: 'as ações do Plano de Ação em ordem de prazo, com a família (A a E) e o botão para registrar.' },
-          { titulo: 'Cartões em etapas:', texto: 'acompanhamento de sala e avaliação avançam em três passos; mostra quem precisa agir agora.' },
-          { titulo: 'Pendências:', texto: 'feedbacks abertos, atrasos e evidências faltando, em uma linha.' },
-          { titulo: 'Relatório do ciclo:', texto: 'vai se montando sozinho com os registros e só abre para conferência no fim do ciclo.' },
-        ]}
+        itens={perfil.chave === 'formador' ? itens.slice(0, 4) : itens}
         porQue="A antiga Tela 7 mostrava o que entregar. Esta mostra o caminho até o verde: o coordenador vê a prévia do indicador durante o ciclo e consegue reagir antes do Comitê. A planilha de controle deixa de existir."
         extra={<LegendaDasFamilias />}
       />

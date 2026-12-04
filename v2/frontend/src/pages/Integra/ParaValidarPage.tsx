@@ -679,7 +679,7 @@ const TEMAS: Tema[] = [
         origem: 'Sugestão do PDF do Semáforo (seção 2)',
         oQueDiz: 'A gestora de referência registra a ata da reunião de escuta em até 5 dias úteis.',
         prototipo:
-          'A reunião é marcada antes (a data pode ser depois de hoje). A ata é registrada na Tela 9, até 5 dias úteis após a reunião; o momento reservado, à parte, no dia da reunião. Passado o prazo, a ficha do município e o painel da gestora mostram "ata atrasada".',
+          'Na demonstração, a reunião marcada para depois de hoje vem dos dados simulados; marcar uma reunião nova ficou sem tela desde que o relatório mensal saiu (entra com o painel da gestora). A ata é registrada na Tela 9, até 5 dias úteis após a reunião; o momento reservado, à parte, no dia da reunião. Passado o prazo, a ficha do município e o painel da gestora mostram "ata atrasada".',
         paraDecidir: 'Confirmar o prazo.',
         decidido: {
           numero: 48,

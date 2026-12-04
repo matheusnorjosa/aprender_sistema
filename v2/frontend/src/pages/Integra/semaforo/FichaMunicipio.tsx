@@ -698,6 +698,19 @@ function Ficha(): JSX.Element {
       render: (_v, r) => duasCasas(mediaDaPesquisa([r]) ?? 0),
     },
     { title: 'NPS', key: 'nps', width: 72, className: 'tabular-nums', render: (_v, r) => r.nps },
+    // V2 p. 7: a função, e o articulador do link (um por articulador); o nome, quando a pessoa o deu. O coordenador não
+    // abre a Ficha (V2 10.6: ele vê o resultado sem identificação).
+    {
+      title: 'Quem respondeu',
+      key: 'quem',
+      responsive: VISIVEL_A_PARTIR.md,
+      render: (_v, r) => (
+        <>
+          {[r.funcao_respondente, r.articulador].filter(Boolean).join(' · ')}
+          {r.identificacao && <span className="block text-sm">{r.identificacao}</span>}
+        </>
+      ),
+    },
     { title: 'O que precisamos melhorar', key: 'comentario', responsive: VISIVEL_A_PARTIR.xl, render: (_v, r) => r.comentario || '—' },
   ];
 

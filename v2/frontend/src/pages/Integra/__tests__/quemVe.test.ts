@@ -13,7 +13,7 @@ const TELAS_SEMAFORO: ChaveTela[] = [
   'pesquisa',
   'lider',
   'escuta',
-  'relatorio-mensal',
+  'ciclo-coordenador',
   'ocorrencia',
   'ocorrencias',
   'administracao',
@@ -55,15 +55,15 @@ describe('quem vê cada tela na versão real', () => {
       expect(QUEM_VE[t].quem.coordenador.faz, t).toBe('nada');
       expect(QUEM_VE[t].aviso, t).not.toMatch(/coordenador/i);
     }
-    expect(QUEM_VE['relatorio-mensal'].quem.coordenador.faz).toBe('registra');
-    expect(QUEM_VE['relatorio-mensal'].aviso).toMatch(/tela à parte/);
+    expect(QUEM_VE['ciclo-coordenador'].quem.coordenador.faz).toBe('registra');
+    expect(QUEM_VE['ciclo-coordenador'].aviso).toMatch(/tela à parte/);
   });
 
   test('quem registra por fora (tela à parte) não entra em "quem vê esta tela"', () => {
-    const { aviso } = QUEM_VE['relatorio-mensal'];
+    const { aviso } = QUEM_VE['ciclo-coordenador'];
     const quemVe = aviso.split('.')[0]!;
     expect(quemVe).toBe('Na versão real, quem vê esta tela: SPE, Gerentes Pedagógicas e superusuários');
-    expect(aviso).toMatch(/O coordenador preenche o relatório mensal numa tela à parte, fora da Integra/);
+    expect(aviso).toMatch(/O coordenador registra e envia o relatório do ciclo numa tela à parte do sistema, fora da Integra/);
     for (const t of TELAS) {
       // O Relacionamento só entra em "quem vê esta tela" nas telas dele: a Tela 8 e "Minhas ocorrências".
       const quemVeAqui = QUEM_VE[t].aviso.split('.')[0]!;
@@ -270,9 +270,10 @@ describe('quem vê cada tela na versão real', () => {
     expect(QUEM_VE.simulador.quem.operacional.decisao).toBeUndefined();
     expect(QUEM_VE.simulador.quem.operacional.nota).toMatch(/Quem grava na carteira o remanejamento aplicado\?/);
     // A decisão 94 (a observação fica na DFF) caiu no plano de 02/12, pergunta 3: a observação nasce no sistema.
-    const relatorio = QUEM_VE['relatorio-mensal'].quem.pedagogica;
+    // Desde o Desenho V3 novo (d3 p05), a gestora pedagógica lê e reabre o relatório do ciclo (Tela 6).
+    const relatorio = QUEM_VE['ciclo-coordenador'].quem.pedagogica;
     expect(relatorio.decisao).toBeUndefined();
-    expect(relatorio.nota).toMatch(/a observação de formação nasce no sistema \(Tela 6\), plano de 02\/12$/);
+    expect(relatorio.nota).toMatch(/é a única que reabre um relatório enviado \(Tela 6\)/);
   });
 
   test('as decisões já tomadas sobre acesso estão listadas', () => {
@@ -290,9 +291,9 @@ describe('quem vê cada tela na versão real', () => {
     for (const d of DECIDIDO) expect(d.texto.trim(), `decisão ${d.numero}`).not.toBe('');
     // Decisão 57: zerar contagem nunca apaga dado.
     expect(DECIDIDO.find((d) => d.numero === 57)!.texto).toMatch(/nunca apaga/);
-    // Decisão 81 com as palavras do documento; "só quando muda um número" é leitura do protótipo, na pauta.
-    expect(DECIDIDO.find((d) => d.numero === 81)!.texto).toBe(
-      'O relatório mensal vem pré-preenchido com as formações do sistema; o coordenador confere e justifica.',
+    // Decisão 81 com as palavras do documento e a revisão da D22 (03/12): a ficha A vem pré-preenchida.
+    expect(DECIDIDO.find((d) => d.numero === 81)!.texto).toMatch(
+      /^O relatório mensal vem pré-preenchido com as formações do sistema; o coordenador confere e justifica\. Revista em 03\/12 \(D22\): a ficha A/,
     );
   });
 

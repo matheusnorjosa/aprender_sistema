@@ -10,7 +10,8 @@
  *
  * Desde 02/12/2026 o Semáforo segue o desenho V3 (moldura, menus por perfil e rotas da especificação de fidelidade).
  * As chaves do Semáforo continuam as das telas que já existiam, agora nas rotas novas: `lider` é a tela de
- * `indicadores` (Tela 4) e `relatorio-mensal` é a de `coordenador` (Tela 7). Cada tela refeita no desenho troca a
+ * `indicadores` (Tela 4); `ciclo-coordenador` é a das telas do coordenador do Interfaces v4 (7.1, 7.3, Resultados dos meus
+ * municípios e Registros do ciclo), no lugar da antiga Tela 7 com o relatório mensal. Cada tela refeita no desenho troca a
  * sua linha pela matriz do V2 (p. 4), com o OK do dono: `ocorrencia` é a da Tela 8, `ocorrencias` a de "Minhas
  * ocorrências" e `escuta` a da Tela 9; na Tela 4, os documentos se contradizem, e quem vê, além da SPE, fica na P12.
  */
@@ -42,7 +43,7 @@ export type Modulo = 'ICA' | 'Semáforo' | 'Deslocamento' | 'DFF';
 
 /**
  * ICA: os caminhos de `ica/IcaRoutes.tsx` (`painel` é o índice, `coordenador` a ficha). Semáforo: as telas de
- * `semaforo/SemaforoRoutes.tsx` que já existiam (ver o cabeçalho deste arquivo para `lider` e `relatorio-mensal`).
+ * `semaforo/SemaforoRoutes.tsx` que já existiam (ver o cabeçalho deste arquivo para `lider` e `ciclo-coordenador`).
  */
 export type ChaveTela =
   | 'painel'
@@ -61,7 +62,7 @@ export type ChaveTela =
   | 'pesquisa'
   | 'lider'
   | 'escuta'
-  | 'relatorio-mensal'
+  | 'ciclo-coordenador'
   | 'ocorrencia'
   | 'ocorrencias'
   | 'administracao'
@@ -202,7 +203,7 @@ export const DECIDIDO: readonly { numero: number; texto: string }[] = [
   {
     numero: 46,
     texto:
-      'A palavra certa é "projeto": cada projeto da Aprender Editora contratado pelo município tem o seu coordenador. Revista em 02/12 (documentos V2 e V3): o relatório mensal é do coordenador no município, e o cronograma do município soma todos os coordenadores; não há mais cor por projeto.',
+      'A palavra certa é "projeto": cada projeto da Aprender Editora contratado pelo município tem o seu coordenador. Revista em 02/12 (documentos V2 e V3) e em 03/12 (Desenho V3 novo): o relatório do ciclo é do coordenador no município, gerado pelo sistema a partir dos registros do dia, e o cronograma do município soma todos os coordenadores; não há mais cor por projeto.',
   },
   {
     numero: 47,
@@ -279,7 +280,7 @@ export const DECIDIDO: readonly { numero: number; texto: string }[] = [
   {
     numero: 77,
     texto:
-      'O relatório mensal vence no 5º dia útil do mês seguinte. Substituída em 02/12 pelo Desenho V3 (p. 8 e 22): o relatório é do ciclo e vence no 5º dia útil depois do fim.',
+      'O relatório mensal vence no 5º dia útil do mês seguinte. Caiu em 03/12 (D22; Desenho V3, p. 22, "decisão já tomada"): não há mais relatório mensal; o relatório é do ciclo, gerado pelo sistema, e vence no 5º dia útil depois do fim (Tela 7.3).',
   },
   {
     numero: 78,
@@ -293,9 +294,14 @@ export const DECIDIDO: readonly { numero: number; texto: string }[] = [
   },
   {
     numero: 81,
-    texto: 'O relatório mensal vem pré-preenchido com as formações do sistema; o coordenador confere e justifica.',
+    texto:
+      'O relatório mensal vem pré-preenchido com as formações do sistema; o coordenador confere e justifica. Revista em 03/12 (D22): a ficha A (formação) vem pré-preenchida com o evento do sistema (data, modalidade, horas, formador), e o coordenador completa inscritos, presentes e a evidência; o relatório do ciclo é montado desses registros.',
   },
-  { numero: 82, texto: 'As visitas do relatório mensal vêm da Logística e do pedido de viagem (FRV).' },
+  {
+    numero: 82,
+    texto:
+      'As visitas do relatório mensal vêm da Logística e do pedido de viagem (FRV). Revista em 03/12 (D22): a ficha C (visita) vem pré-preenchida com o pedido de viagem, e o coordenador completa o registro.',
+  },
   {
     numero: 83,
     texto: 'Os alertas chegam dentro do sistema e por e-mail institucional (o e-mail depende da TI da empresa).',
@@ -613,24 +619,31 @@ const LINHAS: Record<ChaveTela, Linha> = {
     complemento:
       'Só a gestora de referência registra. O momento reservado é lido só por ela, pela Líder do NFP e pela SPE (decisões 62 e 78).',
   },
-  'relatorio-mensal': {
+  // As telas do coordenador do Interfaces v4 (7.1, 7.3, Resultados dos meus municípios e Registros do ciclo), pela matriz
+  // do Desenho V3 novo (d3 p04 e p05, "Relatório do ciclo do coordenador" e "Registros de atividades"). A 7.0 e a 7.2 entram
+  // no PR seguinte; o formador (D19) registra as fichas A e C e não tem relatório.
+  'ciclo-coordenador': {
     modulo: 'Semáforo',
-    titulo: 'Relatório mensal e formulários',
+    titulo: 'Telas do coordenador (7.1 e 7.3)',
     quem: quem({
-      spe: { faz: 've' },
+      spe: { faz: 've', nota: 'o relatório do ciclo e os registros de cada coordenador' },
+      operacional: { faz: 've', nota: 'o relatório do ciclo e os registros, pela Tela 6 e pela Ficha', foraDaTela: true },
       pedagogica: {
-        faz: 'registra',
-        nota: 'a reunião de escuta na própria carteira, com a ata e o momento reservado na Tela 9; lê o relatório dos coordenadores que respondem a ela; a observação de formação nasce no sistema (Tela 6), plano de 02/12',
+        faz: 've',
+        nota: 'a gestora pedagógica lê o relatório dos coordenadores que respondem a ela e é a única que reabre um relatório enviado (Tela 6); a gestora de referência confirma o cronograma na escuta (Tela 9)',
       },
+      lider: { faz: 've', nota: 'o relatório do ciclo e os registros, pela Ficha', foraDaTela: true },
       coordenador: {
         faz: 'registra',
-        nota: 'o relatório mensal, numa tela à parte, fora da Integra',
+        nota: 'registra no dia (fichas A, B, C e E), acompanha a prévia do Indicador 3 e envia o relatório do ciclo, numa tela à parte do sistema, fora da Integra; só os municípios dele, sem a Ficha (D5)',
         decisao: 21,
         foraDaTela: true,
       },
-      superusuario: { faz: 'registra' },
+      diretoria: DIRETORIA_FORA,
+      superusuario: SUPER_VE,
     }),
-    complemento: 'O coordenador preenche o relatório mensal numa tela à parte, fora da Integra.',
+    complemento:
+      'O coordenador registra e envia o relatório do ciclo numa tela à parte do sistema, fora da Integra; o formador registra só as formações e os acompanhamentos que conduz (fichas A e C). Em Resultados dos meus municípios, o coordenador vê o resultado juntado da pesquisa, sem saber quem respondeu e sem o momento reservado.',
   },
   // Tela 8 refeita no desenho (PR I): a linha da matriz do V2 (p. 4) para o objeto "Ocorrências".
   ocorrencia: {

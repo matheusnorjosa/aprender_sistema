@@ -45,8 +45,9 @@ vi.mock('../../../api/datModule', () => ({
 
 import ComprasPage from '../ComprasPage';
 
-// Tela pesada (AntD + filtros + tabela + modal): na CI passa dos 5 s padrão.
-vi.setConfig({ testTimeout: 60_000 });
+// Tela pesada (AntD + filtros + tabela + modal): na CI passa dos 5 s padrão, e o fluxo completo de criação
+// (7 campos) passou de 60 s nos runners em 04/12/2026; localmente o arquivo inteiro leva ~95 s.
+vi.setConfig({ testTimeout: 180_000 });
 
 const DAT = ['view_compras_stats', 'access_controle_section', 'run_daily_operations', 'execute_restricted_operations'];
 const MENSAGEM = 'Selecione se o kit é de aluno ou de professor';

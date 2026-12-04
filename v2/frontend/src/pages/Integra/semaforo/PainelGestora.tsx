@@ -572,7 +572,8 @@ function Painel({ gestora }: { gestora: Pessoa }): JSX.Element {
                 </BotaoPrincipal>
               </li>
               <li>
-                <LinkBotao to={`${RAIZ}/escuta/nova`}>Registrar reunião de escuta</LinkBotao>
+                {/* N20: com a carteira dela no endereço; sem ela, a Tela 9 abria na gestora da ata mais urgente da rede. */}
+                <LinkBotao to={`${RAIZ}/escuta/nova?gestora=${gestora.id}`}>Registrar reunião de escuta</LinkBotao>
               </li>
               <li>
                 <LinkBotao to={`${RAIZ}/ocorrencia/nova`}>Registrar ocorrência</LinkBotao>

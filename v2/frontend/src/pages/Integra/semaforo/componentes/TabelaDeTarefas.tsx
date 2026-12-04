@@ -117,9 +117,11 @@ export function TabelaDeTarefas({ titulo, linhas, vazio, aoRegistrar, aoCancelar
     // Decisão 36: as tarefas do vermelho ficam com as duas gestoras; o resto é da gestora de referência.
     if (perfil.chave === 'pedagogica' && l.resposta?.cor !== 'vermelho') return null;
     if (l.tipo === 'escuta' || l.resposta?.chave === 'reuniao_secretaria') {
+      // V2 p. 4: só a gestora de referência registra a Tela 9; a gestora pedagógica a lê.
+      const soLe = perfil.chave === 'pedagogica';
       return (
-        <LinkBotao to={`${RAIZ}/escuta/nova?municipio=${l.municipio.id}`} rotulo={rotulo}>
-          Registrar
+        <LinkBotao to={`${RAIZ}/escuta/nova?municipio=${l.municipio.id}`} rotulo={soLe ? `Ver: ${daLinha}` : rotulo}>
+          {soLe ? 'Ver' : 'Registrar'}
         </LinkBotao>
       );
     }

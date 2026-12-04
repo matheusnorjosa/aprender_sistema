@@ -3,17 +3,18 @@
  * N14): quem é o município, a linha do tempo das cores, os 5 indicadores com "era X", o histórico em 6 abas e a resposta
  * à cor. Seta de tendência pela decisão do dono de 03/12: ▲ melhorou, ▼ piorou.
  */
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router';
-import { describe, expect, test, vi } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { definirLarguraTela } from '../../../../test/larguraTela';
 import { QUEM_VE } from '../../quemVe';
-import { avaliarMunicipio, gerarDadosSemaforo, HISTORIAS_SEMAFORO, type DadosSemaforo } from '../dados';
+import { avaliarMunicipio, chaveDoRelatorio, gerarDadosSemaforo, HISTORIAS_SEMAFORO, type DadosSemaforo } from '../dados';
 import FichaMunicipio from '../FichaMunicipio';
 import { PerfilContext, perfilPorChave, type ChavePerfil } from '../navegacao';
-import { SemaforoDemoProvider } from '../SemaforoDemoContext';
+import type { NovaObservacao } from '../pedagogica';
+import { SemaforoDemoProvider, useSemaforoDemo } from '../SemaforoDemoContext';
 import { voltarDaFicha } from '../voltarDaFicha';
 import { renderTelaSemaforo } from './telaSemaforo';
 
@@ -74,6 +75,30 @@ function linhas(nomeDaTabela: string | RegExp): string[] {
 
 const cartao = (rotulo: string): HTMLElement => screen.getByText(rotulo, { selector: 'li p' }).closest('li')!;
 
+/** O ResizeObserver do setup (não avisa nada): volta depois de cada teste que mede a Z4. */
+const RESIZE_OBSERVER_DO_SETUP = globalThis.ResizeObserver;
+afterEach(() => {
+  globalThis.ResizeObserver = RESIZE_OBSERVER_DO_SETUP;
+});
+
+/**
+ * A largura da Z4, que escolhe as colunas das tabelas dela (o jsdom não tem layout). Medidas na prévia em 04/12: 539 px a
+ * 1024, 633 a 1280, 753 a 1440 e 591 a 1600, quando o "Como ler" abre a coluna dele à direita.
+ */
+function larguraDaZ4(px: number): void {
+  globalThis.ResizeObserver = class {
+    private readonly avisar: ResizeObserverCallback;
+    constructor(avisar: ResizeObserverCallback) {
+      this.avisar = avisar;
+    }
+    observe(alvo: Element): void {
+      this.avisar([{ target: alvo, contentRect: { width: px } } as unknown as ResizeObserverEntry], this);
+    }
+    unobserve(): void {}
+    disconnect(): void {}
+  };
+}
+
 describe('Ficha do município — Z1, quem é o município (T2-02 a T2-04, N11)', { timeout: 20000 }, () => {
   test('o nome em h2 com a UF em cinza, a cor atual, o ciclo publicado e a linha da gestora, dos coordenadores e das coleções', async () => {
     await abrir(HORIZONTE);
@@ -130,6 +155,24 @@ describe('Ficha do município — Z1, quem é o município (T2-02 a T2-04, N11)'
       window.dispatchEvent(new Event('afterprint'));
     });
     expect(screen.getByRole('tablist')).toBeInTheDocument();
+  });
+
+  test('N11: o PDF leva a Descrição das ocorrências e os Encaminhamentos das escutas, mesmo com a Z4 estreita na tela', () => {
+    // No papel não há "+" nem linha expandida: a coluna escondida pela largura da tela sumiria do PDF.
+    larguraDaZ4(400);
+    renderComPerfil('gestora_referencia', ID_HORIZONTE);
+    act(() => {
+      window.dispatchEvent(new Event('beforeprint'));
+    });
+    const cabecalhos = (nome: string): (string | null)[] =>
+      within(screen.getByRole('table', { name: nome }))
+        .getAllByRole('columnheader')
+        .map((c) => c.textContent);
+    expect(cabecalhos('Ocorrências')).toContain('Descrição');
+    expect(cabecalhos('Reuniões de escuta')).toContain('Encaminhamentos');
+    act(() => {
+      window.dispatchEvent(new Event('afterprint'));
+    });
   });
 
   test('N11: na impressão com a aba Histórico ativa, nenhum id fica repetido', () => {
@@ -352,7 +395,7 @@ describe('Ficha do município — Z3, os 5 indicadores do ciclo (T2-06)', { time
   test('valor, cor, "era X" com a seta da decisão do dono (▲ melhorou, ▼ piorou) e a fonte', async () => {
     await abrir(HORIZONTE);
     // O cronograma foi de amarelo (77,78%) a verde: melhorou.
-    expect(cartao('Cronograma cumprido')).toHaveTextContent('Cronograma cumprido100,00%● Verde▲melhorou, era 77,78%do relatório mensal');
+    expect(cartao('Cronograma cumprido')).toHaveTextContent('Cronograma cumprido100,00%● Verde▲melhorou, era 77,78%dos registros do coordenador (fichas A e C)');
     // Uma reclamação: de verde (nenhuma) a vermelho, piorou.
     expect(cartao('Ocorrências')).toHaveTextContent('Ocorrências1● Vermelho▼piorou, era 01 reclamação no ano');
     // A pesquisa do ciclo atual ainda está aberta: sem dado, com o motivo, e sem comparação.
@@ -388,9 +431,30 @@ describe('Ficha do município — Z3, os 5 indicadores do ciclo (T2-06)', { time
     expect(cartao('Resposta à pesquisa')).toHaveTextContent(NAO_ENVIADA);
   });
 
-  test('o cronograma confirmado na reunião de escuta diz a origem', async () => {
+  test('o cronograma confirmado na reunião de escuta diz a origem, e o número é o confirmado (a mesma regra da conta)', async () => {
+    // Horizonte: a reunião de 04/12 com a ata registrada em 05/12 e os números corrigidos com o município (6 de 8).
+    const reuniao = DADOS.reunioes.find((r) => r.municipio === ID_HORIZONTE && r.data === '2026-12-04')!;
+    const vistos = DADOS.relatorios.filter((r) => r.municipio === ID_HORIZONTE).map(chaveDoRelatorio);
+    const confirmada = {
+      ...reuniao,
+      ata_em: '2026-12-05',
+      cronograma_confirmado: true,
+      cronograma: { formacoes_previstas: 4, formacoes_realizadas: 3, visitas_previstas: 4, visitas_realizadas: 3 },
+      relatorios_na_escuta: vistos,
+    };
+    const dados: DadosSemaforo = { ...DADOS, reunioes: DADOS.reunioes.map((r) => (r.id === reuniao.id ? confirmada : r)) };
+    await abrir(HORIZONTE, dados);
+    expect(cartao('Cronograma cumprido')).toHaveTextContent(/^Cronograma cumprido75,00%● Amarelo.*confirmado na escuta$/);
+    // A ata sem números (a do gerador) não é o confirmado: vale o que os registros trazem, e a fonte diz isso.
+    const semNumeros = { ...confirmada, cronograma: undefined };
+    const outra: DadosSemaforo = { ...DADOS, reunioes: DADOS.reunioes.map((r) => (r.id === reuniao.id ? semNumeros : r)) };
+    cleanup();
+    await abrir(HORIZONTE, outra);
+    expect(cartao('Cronograma cumprido')).toHaveTextContent(/^Cronograma cumprido100,00%.*dos registros do coordenador \(fichas A e C\)$/);
+  });
+
+  test('o valor que não mudou com a cor que piorou: o "era" é a cor', async () => {
     await abrir(`${R}/municipio/${idDe(HISTORIAS_SEMAFORO.sem_resposta_dois_ciclos)}`);
-    expect(cartao('Cronograma cumprido')).toHaveTextContent('do relatório mensal, confirmado na escuta');
     // O valor não mudou ("Não" nos dois ciclos); a cor piorou no 2º ciclo seguido sem resposta: o "era" é a cor.
     expect(cartao('Resposta à pesquisa')).toHaveTextContent('Resposta à pesquisaNão● Vermelho▼piorou, era amarelonão respondeu no prazo');
   });
@@ -458,13 +522,48 @@ describe('Ficha do município — Z4, histórico em 6 abas (T2-07 a T2-09, N13)'
     expect(screen.getByTestId('endereco')).toHaveTextContent('?aba=pesquisas');
   });
 
-  test('Ocorrências: as colunas do desenho, o tipo e o status em selo e a resposta em horas', async () => {
+  test('Ocorrências a 1024 px (menu lateral aberto, Z4 com 539 px): a Descrição vai para o "+", sem partir palavra numa coluna estreita', async () => {
+    definirLarguraTela(1024);
+    larguraDaZ4(539);
     await abrir(HORIZONTE);
     const tabela = screen.getByRole('table', { name: 'Ocorrências' });
-    // A Ficha abre com a gestora de referência: abaixo de 1600 px, as ações dela vão para a linha expandida (PR I).
+    expect(within(tabela).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Detalhes', 'Data', 'Origem', 'Tipo', 'Status', 'Resposta']);
+  });
+
+  test('Ocorrências a 1280 px: as colunas do desenho, o tipo e o status em selo e a resposta em horas', async () => {
+    // As 6 colunas do desenho (4.2): a 1280 px a Z4 tem 633 px, e a Descrição fica com cerca de 130.
+    definirLarguraTela(1280);
+    larguraDaZ4(633);
+    await abrir(HORIZONTE);
+    const tabela = screen.getByRole('table', { name: 'Ocorrências' });
+    // T2-08: só as 6 colunas do desenho; as ações da gestora de referência ficam no "+", em qualquer largura.
     expect(within(tabela).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Detalhes', 'Data', 'Origem', 'Tipo', 'Descrição', 'Status', 'Resposta']);
     // Decisão 50: 54 h da reclamação de 30/11 até a resposta de 02/12.
-    expect(linhas('Ocorrências')).toEqual(['30/11RelacionamentoreclamaçãoQueixa sobre a aplicação do projeto: a formação começou sem o material dos professores.respondida54 h']);
+    expect(linhas('Ocorrências')).toEqual([
+      '30/11RelacionamentoreclamaçãoQueixa sobre a aplicação do projeto: a formação começou sem o material dos professores.respondida54 h',
+    ]);
+  });
+
+  test('Ocorrências: a largura da Z4 é medida antes da pintura, sem esperar o ResizeObserver (a tabela não pula)', () => {
+    // O ResizeObserver do setup nunca avisa: só a 1ª medida, a do `getBoundingClientRect`, traz a Descrição.
+    const medir = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 842 } as DOMRect);
+    renderComPerfil('gestora_referencia', ID_HORIZONTE);
+    expect(within(screen.getByRole('table', { name: 'Ocorrências' })).getByRole('columnheader', { name: 'Descrição' })).toBeInTheDocument();
+    medir.mockRestore();
+  });
+
+  test('Ocorrências a 1600 px: a Z4 fica com 591 px (o "Como ler" vai para a direita), e a Descrição vai para o "+"', async () => {
+    const user = userEvent.setup();
+    // A largura da janela não basta: a 1600 px a Z4 é mais estreita que a 1280 (foto rev3_ficha5_ocorrencias_1600).
+    definirLarguraTela(1600);
+    larguraDaZ4(591);
+    await abrir(HORIZONTE);
+    const tabela = screen.getByRole('table', { name: 'Ocorrências' });
+    expect(within(tabela).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Detalhes', 'Data', 'Origem', 'Tipo', 'Status', 'Resposta']);
+    await user.click(within(tabela).getByRole('button', { name: /^Expandir linha de ocorrência de 30\/11\/2026/ }));
+    const detalhe = within(tabela).getByText('Ações da gestora').closest<HTMLElement>('tr.ant-table-expanded-row')!;
+    expect(detalhe).toHaveTextContent('Queixa sobre a aplicação do projeto');
+    expect(within(detalhe).getByRole('button', { name: /^Rever para leve a ocorrência de 30\/11\/2026/ })).toBeInTheDocument();
   });
 
   test('T2-08: com a descrição e o encerramento da Tela 8, a Descrição mostra o texto e a encerrada vem no selo cinza', async () => {
@@ -479,8 +578,12 @@ describe('Ficha do município — Z4, histórico em 6 abas (T2-07 a T2-09, N13)'
       descricao: 'Pedido de material complementar',
       status: 'encerrada' as const,
     };
+    larguraDaZ4(842);
     await abrir(HORIZONTE, { ...DADOS, ocorrencias: [...DADOS.ocorrencias, daTela8] });
-    expect(linhas('Ocorrências')).toEqual(['03/12RelacionamentolevePedido de material complementarencerrada2 h', '30/11RelacionamentoreclamaçãoQueixa sobre a aplicação do projeto: a formação começou sem o material dos professores.respondida54 h']);
+    expect(linhas('Ocorrências')).toEqual([
+      '03/12RelacionamentolevePedido de material complementarencerrada2 h',
+      '30/11RelacionamentoreclamaçãoQueixa sobre a aplicação do projeto: a formação começou sem o material dos professores.respondida54 h',
+    ]);
   });
 
   test('decisão 50: a resposta conta horas corridas, com a meta de 48 h, numa nota fora do "Como ler" e do painel', async () => {
@@ -510,6 +613,7 @@ describe('Ficha do município — Z4, histórico em 6 abas (T2-07 a T2-09, N13)'
 
   test('a ocorrência do momento reservado entra na lista sem o texto, e na aba dele', async () => {
     const user = userEvent.setup();
+    larguraDaZ4(842);
     await abrir(HORIZONTE, COM_RESERVADA);
     expect(linhas('Ocorrências')[0]).toBe('04/12Momento reservadoleve confidencialaberta—');
     await user.click(screen.getByRole('tab', { name: 'Momento reservado · restrito' }));
@@ -517,9 +621,136 @@ describe('Ficha do município — Z4, histórico em 6 abas (T2-07 a T2-09, N13)'
     expect(linhas('Ocorrências do momento reservado')).toEqual(['04/12leveaberta—']);
   });
 
+  /** Horizonte com o momento reservado registrado na Tela 9 em duas reuniões: a de 14/09 e a de 04/12. */
+  function comMomentos(): DadosSemaforo {
+    const reservado = (data: string, percepcoes: string, descricao: string) => ({
+      registrado_em: data,
+      percepcoes,
+      ocorrencias: [{ descricao, tipo: 'leve' as const }],
+    });
+    return {
+      ...DADOS,
+      reunioes: DADOS.reunioes.map((r) =>
+        r.municipio !== ID_HORIZONTE
+          ? r
+          : r.data === '2026-12-04'
+            ? { ...r, reservado: reservado(r.data, 'O articulador está satisfeito com a pauta nova.', 'Sala sem projetor na última formação.') }
+            : r.data === '2026-09-14'
+              ? { ...r, reservado: reservado(r.data, 'Pediu mais visitas à escola do campo.', 'Material chegou atrasado.') }
+              : r,
+      ),
+    };
+  }
+
+  test('j-escuta 7: a aba "Momento reservado" mostra as percepções e as ocorrências com o texto, da reunião mais nova à mais antiga', async () => {
+    const user = userEvent.setup();
+    await abrir(HORIZONTE, comMomentos());
+    await user.click(screen.getByRole('tab', { name: 'Momento reservado · restrito' }));
+    expect(linhas('Momentos reservados, o mais recente primeiro')).toEqual([
+      '04/12O articulador está satisfeito com a pauta nova.leve Sala sem projetor na última formação.',
+      '14/09Pediu mais visitas à escola do campo.leve Material chegou atrasado.',
+    ]);
+    // A gestora de referência (o perfil de quem abre a Ficha pelo endereço): o momento reservado da reunião de 04/12 já
+    // está registrado, e a próxima reunião só entra daqui a 30 dias; a Tela 9 abre só para leitura, na aba dele.
+    expect(within(screen.getByRole('tabpanel')).getByRole('link', { name: 'Ver o momento reservado' })).toHaveAttribute(
+      'href',
+      `${R}/escuta/nova?municipio=${ID_HORIZONTE}&aba=reservado`,
+    );
+  });
+
+  test.each(['pedagogica', 'coordenador'] as const)('j-escuta 7: %s não vê o texto do momento reservado em lugar nenhum da Ficha', (perfil) => {
+    renderComPerfil(perfil, ID_HORIZONTE, '?aba=reservado', comMomentos());
+    expect(screen.queryByText(/O articulador está satisfeito/)).toBeNull();
+    expect(screen.queryByText(/Sala sem projetor/)).toBeNull();
+  });
+
+  test.each([
+    ['lider', 'reservado', 'Ver o momento reservado', '&aba=reservado'],
+    ['spe', 'reservado', 'Ver o momento reservado', '&aba=reservado'],
+    ['pedagogica', 'escutas', 'Ver a reunião de escuta', ''],
+    ['spe', 'escutas', 'Ver a reunião de escuta', ''],
+  ] as const)('j-escuta 2: a Ficha é a porta da Tela 9 para %s (aba %s), sem o número da tela no nome do link', (perfil, aba, nome, daAba) => {
+    renderComPerfil(perfil, ID_HORIZONTE, `?aba=${aba}`);
+    expect(within(screen.getByRole('tabpanel')).getByRole('link', { name: nome })).toHaveAttribute(
+      'href',
+      `${R}/escuta/nova?municipio=${ID_HORIZONTE}${daAba}`,
+    );
+  });
+
+  test('j-escuta 2 (WCAG 2.4.4): "Registrar…" só quando a Tela 9 deixa registrar; com a reunião de 27/11, "Ver…"', () => {
+    // Município 34: a última reunião (27/11) tem a ata; a próxima só entra a partir de 27/12 (a reunião é uma por vez).
+    const ultima = DADOS.reunioes.filter((r) => r.municipio === 34).sort((a, b) => b.data.localeCompare(a.data))[0]!;
+    expect([ultima.data, ultima.ata_em !== null]).toEqual(['2026-11-27', true]);
+    renderComPerfil('gestora_referencia', 34, '?aba=escutas');
+    expect(within(screen.getByRole('tabpanel')).getByRole('link', { name: 'Ver a reunião de escuta' })).toBeInTheDocument();
+    cleanup();
+    // Sem reunião nos últimos 30 dias, ela registra a reunião nova.
+    const semReuniao: DadosSemaforo = { ...DADOS, reunioes: DADOS.reunioes.filter((r) => r.municipio !== 34) };
+    renderComPerfil('gestora_referencia', 34, '?aba=escutas', semReuniao);
+    expect(within(screen.getByRole('tabpanel')).getByRole('link', { name: 'Registrar reunião de escuta' })).toBeInTheDocument();
+    cleanup();
+    renderComPerfil('gestora_referencia', 34, '?aba=reservado', semReuniao);
+    expect(within(screen.getByRole('tabpanel')).getByRole('link', { name: 'Registrar momento reservado' })).toHaveAttribute(
+      'href',
+      `${R}/escuta/nova?municipio=34&aba=reservado`,
+    );
+  });
+
+  test('WCAG 2.4.4: o link do momento reservado abre a Tela 9 já na aba dele', async () => {
+    const user = userEvent.setup();
+    await abrir(`${HORIZONTE}?aba=reservado`);
+    await user.click(within(screen.getByRole('tabpanel')).getByRole('link', { name: /momento reservado$/ }));
+    await screen.findByRole('heading', { level: 1, name: 'Registro da reunião de escuta e do momento reservado' });
+    expect(screen.getByRole('tab', { name: /Momento reservado/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: /Reunião de escuta/ })).toHaveAttribute('aria-selected', 'false');
+  });
+
   test('decisões 62 e 78: quem não lê o momento reservado não vê a ocorrência dele em Ocorrências', () => {
+    larguraDaZ4(842);
     renderComPerfil('pedagogica', ID_HORIZONTE, '', COM_RESERVADA);
     expect(linhas('Ocorrências')).toEqual(['30/11RelacionamentoreclamaçãoQueixa sobre a aplicação do projeto: a formação começou sem o material dos professores.respondida54 h']);
+  });
+
+  test('m-pedagogica 0 e 3: a observação registrada na Tela 6 num município sem tarefa (a amostra) aparece na aba Observações', async () => {
+    const id = DADOS.municipios.find((m) => !DADOS.tarefas.some((t) => t.municipio === m.id && t.chave === 'observacao_formacao'))!.id;
+    const observacao: NovaObservacao = {
+      coordenador: DADOS.coordenadores[0]!.id,
+      municipio: id,
+      data: '2026-11-18',
+      formacao: 'Formação de professores do 1º ano',
+      quem_conduziu: 'coordenador',
+      roteiro: [],
+      pontos_fortes: '',
+      aspectos_a_melhorar: '',
+      devolutiva: 'Boa condução.',
+      enviar_pdi: true,
+    };
+    /** O "Concluir observação" da Tela 6, sem a tela. */
+    function ConcluirNaTela6(): JSX.Element {
+      const { registrarObservacao } = useSemaforoDemo();
+      return (
+        <button type="button" onClick={() => registrarObservacao(observacao, '2026-07-01')}>
+          concluir
+        </button>
+      );
+    }
+    render(
+      <MemoryRouter initialEntries={[`/ficha/${id}?aba=observacoes`]}>
+        <SemaforoDemoProvider dados={DADOS}>
+          <PerfilContext.Provider value={{ perfil: perfilPorChave('gestora_referencia'), escolher: () => undefined }}>
+            <Routes>
+              <Route path="/ficha/:id" element={<><FichaMunicipio /><ConcluirNaTela6 /></>} />
+            </Routes>
+          </PerfilContext.Provider>
+        </SemaforoDemoProvider>
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('Nenhum registro neste município');
+    await userEvent.click(screen.getByRole('button', { name: 'concluir' }));
+    expect(linhas('Observações de formação')).toEqual([`18/11${DADOS.coordenadores[0]!.nome}Registrada pela gestora pedagógica`]);
+    // Duas observações no mesmo dia são duas linhas (antes, a data repetida virava uma).
+    await userEvent.click(screen.getByRole('button', { name: 'concluir' }));
+    expect(linhas('Observações de formação')).toHaveLength(2);
   });
 
   test('Observações: as observações de formação feitas, as mesmas que o Histórico dá como concluídas (V2 p14)', async () => {
@@ -533,7 +764,7 @@ describe('Ficha do município — Z4, histórico em 6 abas (T2-07 a T2-09, N13)'
     expect(concluidas).not.toBe('');
     await user.click(screen.getByRole('tab', { name: 'Observações' }));
     const lidas = linhas('Observações de formação').map((l) => {
-      const [, dia, mes, ano] = /^(\d\d)\/(\d\d)(\d{4})?Concluída pela gestora pedagógica$/.exec(l) ?? [];
+      const [, dia, mes, ano] = /^(\d\d)\/(\d\d)(\d{4})?.*(Registrada pela gestora pedagógica|Tarefa concluída na tela Tarefas)$/.exec(l) ?? [];
       return `${dia} ${mes} ${ano ?? '2026'}`;
     });
     expect(lidas.join(' ')).toBe(concluidas);
@@ -553,6 +784,30 @@ describe('Ficha do município — Z4, histórico em 6 abas (T2-07 a T2-09, N13)'
     expect(reunioes[0]).toMatch(/^04\/12Trimestral.*Ata a registrar até 11\/12\/2026/);
     expect(reunioes[1]).toMatch(/^14\/09Semestral.*Ata registrada em/);
     expect(reunioes[3]).toMatch(/^08\/092025Semestral.*Ata registrada em 10\/09\/2025/);
+  });
+
+  test('Escutas: "Encaminhamentos" na linha só com espaço na Z4 (a 1024 px, com 539 px, partia a palavra); senão, no "+"', async () => {
+    const cabecalhos = (): (string | null)[] =>
+      within(screen.getByRole('table', { name: 'Reuniões de escuta' }))
+        .getAllByRole('columnheader')
+        .map((c) => c.textContent);
+    definirLarguraTela(1024);
+    larguraDaZ4(539);
+    await abrir(`${HORIZONTE}?aba=escutas`);
+    expect(cabecalhos()).toEqual(['Detalhes', 'Data', 'Periodicidade', 'Ata', 'Cronograma confirmado']);
+    cleanup();
+    definirLarguraTela(1600);
+    larguraDaZ4(591);
+    await abrir(`${HORIZONTE}?aba=escutas`);
+    expect(cabecalhos()).toEqual(['Data', 'Periodicidade', 'Ata', 'Cronograma confirmado', 'Encaminhamentos']);
+  });
+
+  test('WCAG 2.4.4: com a reunião de 04/12 esperando a ata, o link diz que registra a ata dela, e não uma reunião nova', () => {
+    renderComPerfil('gestora_referencia', ID_HORIZONTE, '?aba=escutas');
+    expect(within(screen.getByRole('tabpanel')).getByRole('link', { name: 'Registrar a ata da reunião de 04/12/2026' })).toHaveAttribute(
+      'href',
+      `${R}/escuta/nova?municipio=${ID_HORIZONTE}`,
+    );
   });
 
   test('N3: chegando por ?aba=escutas, a última ata registrada fica em destaque (L8)', async () => {

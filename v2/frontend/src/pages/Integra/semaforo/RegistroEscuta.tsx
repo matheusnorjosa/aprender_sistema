@@ -10,8 +10,9 @@
  *   reunião é uma por vez). O registro prende o município no endereço.
  * - Z2: duas abas; a do momento reservado, com o cadeado, só para quem o lê (V2 p. 4: a gestora de referência, a SPE
  *   e a Líder do NFP). Só a gestora de referência registra; os outros só veem.
- * - Z3 a Z5: a pauta e a ata, as ocorrências da reunião (fluxo único, origem "escuta") e o cronograma, relatório ×
- *   confirmado: vale o confirmado (`valoresDoCiclo`).
+ * - Z3 a Z5: a pauta e a ata, as ocorrências da reunião (fluxo único, origem "escuta") e o cronograma, registros do
+ *   coordenador × confirmado: vale o confirmado (`valoresDoCiclo`). Desde o i4 p13, os números são os dos registros do
+ *   coordenador no ciclo (fichas A e C); até o motor novo (motor1), a conta ainda lê os relatórios mensais.
  * - Z6: a regra do momento reservado, como aviso nas duas abas. Ele é escrito na aba dele (D12) e registrado à parte
  *   da ata, no dia da reunião (S9): o que foi escrito ali e não registrado não entra com a ata.
  * - Registrada a ata, a reunião fica na tela, com as Z3 a Z5 só para leitura (a Z5 com o cronograma em vigor), e o
@@ -51,7 +52,15 @@ import {
 } from './dados';
 import { RAIZ, usePerfil, type ChavePerfil } from './navegacao';
 import { corCronograma, diasUteis, percentualCronograma, periodicidadeDaCor, prazoDaAta, ROTULO_COR, somarDias } from './regras';
-import { reuniaoFeitaPerto, ROTULO_NUMERO, useSemaforoDemo, type RascunhoEscuta, type ResultadoDaEscuta } from './SemaforoDemoContext';
+import {
+  reuniaoEsperandoAta,
+  reuniaoFeitaPerto,
+  reuniaoSoParaLeitura,
+  ROTULO_NUMERO,
+  useSemaforoDemo,
+  type RascunhoEscuta,
+  type ResultadoDaEscuta,
+} from './SemaforoDemoContext';
 import type { NumerosCronograma, TipoOcorrencia } from './tipos';
 import { useEstadoDaFicha } from './voltarDaFicha';
 
@@ -96,6 +105,13 @@ const DESLIGADO = 'disabled:bg-[#eef0ee]';
 /** O campo recusado com a borda vermelha (`tons.vermelho.texto`, 6,9:1 no branco; WCAG 1.4.11), além do aria-invalid. */
 const INVALIDO = 'aria-[invalid=true]:border-2 aria-[invalid=true]:border-[#a52a26]';
 const CAMPO = `${CLASSE_CAMPO} min-h-10 ${DESLIGADO} ${INVALIDO}`;
+
+/**
+ * Na tabela do cronograma, a palavra só parte com o espaçamento de texto da WCAG 1.4.12: a largura mínima (em em) fica
+ * um pouco acima da palavra mais longa com a letra normal e abaixo dela com o espaçamento. Sem isso, a tabela passava
+ * da borda do cartão (27 px a 1024, 17 a 1600 e 20 a 320 px; medido em 04/12).
+ */
+const PARTE_SO_ESPACADA = '[overflow-wrap:anywhere]';
 const CAMPO_BLOCO = `${CLASSE_CAMPO} block ${DESLIGADO} ${INVALIDO}`;
 /** O contorno de foco dos campos e das abas, para o que não tem um (o "Remover" e o aviso que recebe o foco). */
 const FOCO = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-dark';
@@ -272,7 +288,8 @@ function ListaDeOcorrencias({ rotulo, itens, aoMudar, somenteLeitura }: ListaPro
         <BotaoSecundario
           id={`${id}-mais`}
           aria-expanded={aberto}
-          aria-controls={`${id}-nova`}
+          // Só aponta para a linha nova quando ela existe.
+          aria-controls={aberto ? `${id}-nova` : undefined}
           onClick={() => (aberto ? document.getElementById(`${id}-descricao`)?.focus() : setAberto(true))}
         >
           + Adicionar ocorrência
@@ -291,13 +308,13 @@ interface ZonaCronogramaProps {
   /** O campo de cada número; sem ele, a coluna mostra o número registrado, só para leitura. */
   campo?: (chave: keyof NumerosCronograma) => ReactNode;
   /**
-   * Só para leitura: o cronograma em vigor (I3, `valoresDoCiclo`), o confirmado com os relatórios que chegaram depois da
+   * Só para leitura: o cronograma em vigor (I3, `valoresDoCiclo`), o confirmado com os registros que chegaram depois da
    * ata (`depois`), o mesmo que dá a cor.
    */
   emVigor?: { percentual: number | null; depois: number };
 }
 
-/** Z5: relatório × confirmado e o "Cronograma cumprido" do confirmado (vale o confirmado). */
+/** Z5: registros × confirmado e o "Cronograma cumprido" do confirmado (vale o confirmado). */
 function ZonaCronograma({ id, relatado, confirmado, campo, emVigor }: ZonaCronogramaProps): JSX.Element {
   const { parametros } = useSemaforoDemo();
   const percentual = emVigor
@@ -310,10 +327,10 @@ function ZonaCronograma({ id, relatado, confirmado, campo, emVigor }: ZonaCronog
     <CartaoZona numero={5} titulo="Confirmar o cronograma" destaque="verde">
       <p className="m-0 mb-3 text-sm" style={{ color: apoio }}>
         {campo
-          ? 'Números dos relatórios mensais do ciclo. Confirme ou corrija com o município.'
+          ? 'Números dos registros do coordenador no ciclo (fichas A e C). Confirme ou corrija com o município.'
           : confirmado
             ? 'Números confirmados com o município na reunião.'
-            : 'A reunião não confirmou os números: vale o que os relatórios mensais trazem.'}
+            : 'A reunião não confirmou os números: vale o que os registros do coordenador trazem.'}
       </p>
       <table className="w-full border-collapse text-sm">
         <thead>
@@ -321,10 +338,10 @@ function ZonaCronograma({ id, relatado, confirmado, campo, emVigor }: ZonaCronog
             <th scope="col" className="py-2 pl-0 pr-2 text-left">
               <span className="sr-only">Número</span>
             </th>
-            <th scope="col" className="px-1 py-2 text-left sm:p-2">
-              Relatório
+            <th scope="col" className={`px-1 py-2 text-left ${PARTE_SO_ESPACADA} min-w-[5em]`}>
+              Registros
             </th>
-            <th scope="col" id={`${id}-confirmado`} className="px-1 py-2 text-left sm:p-2">
+            <th scope="col" id={`${id}-confirmado`} className={`px-1 py-2 text-left ${PARTE_SO_ESPACADA} min-w-[6.25em]`}>
               Confirmado
             </th>
           </tr>
@@ -332,13 +349,18 @@ function ZonaCronograma({ id, relatado, confirmado, campo, emVigor }: ZonaCronog
         <tbody>
           {CHAVES.map((chave) => (
             <tr key={chave} className="border-0 border-t border-solid" style={{ borderColor: VISUAL_SEMAFORO.borda }}>
-              <th scope="row" id={`${id}-${chave}`} className="py-2 pl-0 pr-2 text-left align-top font-normal">
-                {ROTULO_NUMERO[chave]}
+              <th scope="row" id={`${id}-${chave}`} className={`py-2 pl-0 pr-2 text-left align-top font-normal ${PARTE_SO_ESPACADA} min-w-[5.75em]`}>
+                {/* i4 p13: a coluna dos rótulos mais estreita, "Formações / previstas" em 2 linhas; "Visitas previstas"
+                    cabe numa a 1280 e a 1920 px. A 1024 e a 1600 px, com a coluna do cartão estreita, os 4 rótulos
+                    quebram em 2 linhas (exceção da 4.2): presos numa linha, a tabela passava da borda do cartão. As
+                    colunas "Registros" e "Confirmado" ficam com 4 px de cada lado (o campo, com 56 px), para sobrar
+                    espaço ao rótulo. */}
+                <span className="block max-w-[8.5rem]">{ROTULO_NUMERO[chave]}</span>
               </th>
-              {/* No desenho, o rótulo e o número do relatório ficam no alto da linha, lado a lado. */}
-              <td className="px-1 py-2 align-top tabular-nums sm:p-2">{relatado[chave]}</td>
-              {/* Só para leitura, o confirmado fica no alto, como o relatório. */}
-              <td className={`px-1 py-2 tabular-nums sm:p-2 ${campo ? '' : 'align-top'}`}>{campo ? campo(chave) : (confirmado?.[chave] ?? '—')}</td>
+              {/* No desenho, o rótulo e o número dos registros ficam no alto da linha, lado a lado. */}
+              <td className="px-1 py-2 align-top tabular-nums">{relatado[chave]}</td>
+              {/* Só para leitura, o confirmado fica no alto, como os registros. */}
+              <td className={`px-1 py-2 tabular-nums ${campo ? '' : 'align-top'}`}>{campo ? campo(chave) : (confirmado?.[chave] ?? '—')}</td>
             </tr>
           ))}
         </tbody>
@@ -359,7 +381,7 @@ function ZonaCronograma({ id, relatado, confirmado, campo, emVigor }: ZonaCronog
       </p>
       {emVigor && emVigor.depois > 0 && (
         <p className="m-0 mt-2 text-sm" style={{ color: apoio }}>
-          Inclui {emVigor.depois === 1 ? '1 relatório que chegou' : `${emVigor.depois} relatórios que chegaram`} depois da ata.
+          Inclui {emVigor.depois === 1 ? '1 registro que chegou' : `${emVigor.depois} registros que chegaram`} depois da ata.
         </p>
       )}
     </CartaoZona>
@@ -440,7 +462,9 @@ function FormularioEscuta({ municipio, reuniao: semAta, marcada, retorno, aoRegi
     relatorios_vistos: dados.relatorios.filter((r) => r.municipio === municipio.id).map(chaveDoRelatorio),
   });
   const [form, setForm] = useState<RascunhoEscuta>(() => rascunhosDaEscuta[municipio.id] ?? padrao());
-  const [aba, setAba] = useState<Aba>('reuniao');
+  // O link "momento reservado" da Ficha (`?aba=reservado`) abre a Tela 9 já na aba dele, para quem o lê (WCAG 2.4.4).
+  const [busca] = useSearchParams();
+  const [aba, setAba] = useState<Aba>(() => (busca.get('aba') === 'reservado' && LEEM_O_RESERVADO.includes(perfil.chave) ? 'reservado' : 'reuniao'));
   const [avisoRascunho, setAvisoRascunho] = useState('');
   // O registro recusado (a ata ou o momento reservado): os campos errados ficam marcados enquanto o erro estiver na tela
   // (WCAG 3.3.1).
@@ -448,16 +472,11 @@ function FormularioEscuta({ municipio, reuniao: semAta, marcada, retorno, aoRegi
   // A reunião com a ata de hoje fica na tela, só para leitura: o momento reservado dela ainda entra nela (S9), e outra
   // reunião no município só depois de `dias_entre_reunioes` dias (Tela 11). Sem reunião esperando a ata, a que já aconteceu há
   // menos tempo (com a ata) também abre assim: a reunião nova de hoje seria recusada, e nenhuma data do campo serviria.
-  const [registrada, setRegistrada] = useState<number | null>(
-    () =>
-      (
-        dados.reunioes.filter((r) => r.municipio === municipio.id && r.ata_em === hoje).at(-1) ??
-        (semAta ? undefined : reuniaoFeitaPerto(dados.reunioes, municipio.id, hoje, hoje, dias))
-      )?.id ?? null,
-  );
+  const [registrada, setRegistrada] = useState<number | null>(() => reuniaoSoParaLeitura(dados.reunioes, municipio.id, hoje, dias, semAta)?.id ?? null);
   const reuniao = dados.reunioes.find((r) => r.id === registrada) ?? semAta;
   const ataEm = reuniao?.ata_em ?? null;
-  // A Z5 só para leitura: os relatórios do ciclo que a reunião viu (sem a lista, todos); os outros chegaram depois da ata.
+  // A Z5 só para leitura: os registros do ciclo que a reunião viu (sem a lista, todos); os outros chegaram depois da ata.
+  // Até o motor novo (motor1), os registros do coordenador são os relatórios mensais.
   const { meses } = periodoDoCiclo(dados.ciclo_atual);
   const doCiclo = dados.relatorios.filter((r) => r.municipio === municipio.id && meses.includes(r.mes));
   const vistosNaAta = doCiclo.filter((r) => reuniao?.relatorios_na_escuta?.includes(chaveDoRelatorio(r)) ?? true);
@@ -651,7 +670,7 @@ function FormularioEscuta({ municipio, reuniao: semAta, marcada, retorno, aoRegi
           </CartaoZona>
         </div>
         <div className="min-w-0 space-y-4">
-          {/* A coluna "Relatório" é a que a reunião viu; o selo é o cronograma em vigor, o que dá a cor (I3). */}
+          {/* A coluna "Registros" é a que a reunião viu; o selo é o cronograma em vigor, o que dá a cor (I3). */}
           <ZonaCronograma
             id={id}
             relatado={relatadoNoCiclo({ relatorios: vistosNaAta }, municipio.id, dados.ciclo_atual)}
@@ -721,7 +740,7 @@ function FormularioEscuta({ municipio, reuniao: semAta, marcada, retorno, aoRegi
                   step={1}
                   inputMode="numeric"
                   aria-labelledby={`${id}-${chave} ${id}-confirmado`}
-                  className={`${CAMPO} max-w-[4.5rem] tabular-nums`}
+                  className={`${CAMPO} max-w-14 tabular-nums`}
                   value={form.confirmado[chave]}
                   {...marcado(!numeroValido(numeros[chave]))}
                   onChange={(e) => mudar({ confirmado: { ...form.confirmado, [chave]: e.target.value } })}
@@ -1001,7 +1020,7 @@ export default function RegistroEscuta(): JSX.Element {
         key={municipio.id}
         municipio={municipio}
         // A marcada para depois de hoje não trava a tela: entra uma reunião já feita, e a marcada fica no aviso.
-        reuniao={doMunicipio.find((r) => r.data <= hoje) ?? null}
+        reuniao={reuniaoEsperandoAta(dados.reunioes, municipio.id, hoje)}
         marcada={doMunicipio.find((r) => r.data > hoje)?.data ?? null}
         retorno={retorno?.municipio === municipio.id ? retorno.retorno : null}
         aoRegistrar={(r) => {

@@ -50,6 +50,9 @@ describe('PARAMETROS_PADRAO', () => {
       nota_item: { minima: 1, maxima: 4 },
       dias_uteis_pesquisa: 10,
       dia_util_do_relatorio: 5,
+      // i4 p15 (Tela 11): os dois prazos novos, com o padrão 5.
+      dias_uteis_atencao_do_plano: 5,
+      dias_uteis_primeiro_contato_sme: 5,
       dias_uteis_ata: 5,
       meta_resposta_horas: 48,
       meses_entre_reunioes: { verde: 6, amarelo: 3, vermelho: 3 },

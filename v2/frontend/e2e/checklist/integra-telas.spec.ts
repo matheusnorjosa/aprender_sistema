@@ -23,6 +23,28 @@ import { entrar, medirAssentada, resumir, temProblema, verificarTela, vigiarRede
 // O sw.js (modo offline) esconde as requisições dos eventos de rede que `verificarTela` lê.
 test.use({ serviceWorkers: 'block' });
 
+/**
+ * Só na prévia local (`E2E_BACKEND_ANTIGO=1`), contra um backend de slot anterior ao #2287 e ao #2290 (na CI, desligado):
+ * - sem `/api/integra/municipios-inativos/` (#2290), o 404 entra como lista vazia, e `verificarTela` não acusa a falha;
+ * - sem `manage_ica_pesos` para o superusuário (#2287), as Configurações (Tela 11 e as do ICA) abriam "Sem acesso a esta
+ *   tela": nos testes de Configurações do superusuário, `/me/policies/` ganha a policy (os de trava de acesso ficam de fora).
+ */
+if (process.env.E2E_BACKEND_ANTIGO === '1') {
+  test.beforeEach(async ({ page }, testInfo) => {
+    await page.route('**/api/integra/municipios-inativos/', async (rota) => {
+      const resposta = await rota.fetch();
+      await (resposta.status() === 404 ? rota.fulfill({ status: 200, json: [] }) : rota.fulfill({ response: resposta }));
+    });
+    if (!/\/configuracoes/.test(testInfo.title) || testInfo.titlePath.some((t) => /trava de acesso|sem access_ica/i.test(t))) return;
+    await page.route('**/api/me/policies/**', async (rota) => {
+      const resposta = await rota.fetch();
+      const policies: unknown = await resposta.json();
+      const json = Array.isArray(policies) && !policies.includes('manage_ica_pesos') ? [...policies, 'manage_ica_pesos'] : policies;
+      await rota.fulfill({ response: resposta, json });
+    });
+  });
+}
+
 const LARGURAS_INTEGRA = [360, 768, 1024, 1280] as const;
 
 /** Ids do gerador com a semente fixa (pessoas fictícias): o 101 tem carteira cheia; o 117 está sem municípios. */
@@ -184,18 +206,20 @@ async function registrarAta(page: Page): Promise<void> {
 }
 
 /**
- * Tela 9 lida pela Líder do NFP (V2 p. 4: lê as duas partes, sem registrar), na aba do momento reservado. Nenhum link
- * leva a Líder até aqui ainda (a aba da Ficha chega com o PR G): o "voltar" do navegador, depois do "Ver como", faz
- * o papel dele.
+ * Tela 9 lida pela Líder do NFP (V2 p. 4: lê as duas partes, sem registrar), na aba do momento reservado. A Líder chega
+ * pela porta dela (a Tela 5), a Ficha do município e o link da aba "Momento reservado" (j-escuta 2).
  */
 async function verComoLider(page: Page): Promise<void> {
   const main = page.locator('main#main');
   await page.getByLabel('Ver como').selectOption('lider');
   await page.getByRole('button', { name: 'Abrir' }).click();
   await expect(main.getByRole('heading', { level: 1, name: 'Semáforo · visão geral da rede' })).toBeVisible();
-  await page.goBack();
+  await main.locator(`a[href$="/municipio/${MUNICIPIO_VERMELHO}"]`).first().click();
+  await main.getByRole('tab', { name: 'Momento reservado · restrito' }).click();
+  await main.getByRole('link', { name: 'Ver o momento reservado' }).click();
   await expect(main.getByText(/aqui você só vê/)).toBeVisible();
-  await main.getByRole('tab', { name: 'Momento reservado · confidencial' }).click();
+  // O link abre a Tela 9 já na aba do momento reservado (WCAG 2.4.4).
+  await expect(main.getByRole('tab', { name: 'Momento reservado · confidencial' })).toHaveAttribute('aria-selected', 'true');
   await expect(main.getByRole('region', { name: 'Registro do momento reservado' })).toBeVisible();
 }
 
@@ -219,9 +243,11 @@ const TELAS: readonly TelaIntegra[] = [
   // Semáforo: todas as rotas da seção 2.1 da especificação de fidelidade (02/12/2026), com a moldura do desenho V3.
   { path: '/integra/semaforo', marco: 'Mapa da plataforma: quem entra, por qual porta e para quê' },
   { path: '/integra/semaforo/comite', marco: 'Painel do Comitê de Satisfação', preparar: abrirDecisaoNoComite },
-  { path: `/integra/semaforo/municipio/${MUNICIPIO_VERMELHO}`, marco: 'Ficha do município', preparar: abrirDecisao },
+  // 1600 e 1920 px: o arranjo do PDF, com o "Como ler" numa coluna à direita (G8); a 1600 a Ficha, a Tela 6 e a Tela 9
+  // ficam mais estreitas que a 1599.
+  { path: `/integra/semaforo/municipio/${MUNICIPIO_VERMELHO}`, marco: 'Ficha do município', preparar: abrirDecisao, larguras: [1600, 1920] },
   // As abas da Ficha com tabela (`?aba=`, N13); a de Ocorrências é a do endereço sem aba.
-  { path: `/integra/semaforo/municipio/${MUNICIPIO_VERMELHO}?aba=escutas`, marco: 'Ficha do município' },
+  { path: `/integra/semaforo/municipio/${MUNICIPIO_VERMELHO}?aba=escutas`, marco: 'Ficha do município', larguras: [1600, 1920] },
   // A aba de rótulo mais largo, com o aviso confidencial; o endereço aberto direto entra como gestora de referência, que a lê.
   { path: `/integra/semaforo/municipio/${MUNICIPIO_VERMELHO}?aba=reservado`, marco: 'Ficha do município' },
   { path: `/integra/semaforo/municipio/${MUNICIPIO_VERMELHO}?aba=pesquisas`, marco: 'Ficha do município' },
@@ -235,8 +261,8 @@ const TELAS: readonly TelaIntegra[] = [
   { path: '/integra/semaforo/rede?modo=lista', marco: 'Semáforo · visão geral da rede' },
   { path: '/integra/semaforo/municipios', marco: 'Municípios' },
   { path: '/integra/semaforo/tarefas', marco: 'Tarefas' },
-  { path: '/integra/semaforo/pedagogica', marco: 'Painel da gestora pedagógica' },
-  { path: '/integra/semaforo/pedagogica/relatorios', marco: 'Relatórios mensais' },
+  { path: '/integra/semaforo/pedagogica', marco: 'Painel da gestora pedagógica', larguras: [1600, 1920] },
+  { path: '/integra/semaforo/pedagogica/relatorios', marco: 'Relatórios do ciclo', larguras: [1600, 1920] },
   { path: '/integra/semaforo/coordenador', marco: 'Painel do coordenador' },
   { path: '/integra/semaforo/coordenador/resultados', marco: 'Resultados dos meus municípios' },
   { path: '/integra/semaforo/coordenador/devolutiva/1', marco: 'Ler devolutiva' },
@@ -247,6 +273,7 @@ const TELAS: readonly TelaIntegra[] = [
     path: `/integra/semaforo/escuta/nova?municipio=${MUNICIPIO_VERMELHO}`,
     marco: 'Registro da reunião de escuta e do momento reservado',
     preparar: abrirMomentoReservado,
+    larguras: [1600, 1920],
   },
   {
     path: `/integra/semaforo/escuta/nova?municipio=${MUNICIPIO_VERMELHO}`,
@@ -1183,6 +1210,123 @@ test.describe('Semáforo · Tela 1: de volta da Ficha, o lugar na fila (N4)', ()
   }
 });
 
+/** As palavras partidas entre duas linhas dentro do alvo (o texto só para leitor de tela não conta). */
+async function palavrasPartidas(alvo: Locator): Promise<string[]> {
+  return alvo.evaluateAll((raizes) =>
+    raizes.flatMap((raiz) => {
+      const achadas: string[] = [];
+      const textos = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT);
+      for (let no = textos.nextNode(); no; no = textos.nextNode()) {
+        const texto = no as Text;
+        if (texto.parentElement?.closest('.sr-only')) continue;
+        for (const palavra of texto.data.matchAll(/\S+/g)) {
+          const trecho = document.createRange();
+          trecho.setStart(texto, palavra.index);
+          trecho.setEnd(texto, palavra.index + palavra[0].length);
+          const linhas = new Set([...trecho.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)));
+          if (linhas.size > 1) achadas.push(palavra[0]);
+        }
+      }
+      return achadas;
+    }),
+  );
+}
+
+/**
+ * As tabelas mais largas que o contêiner delas ou que o cartão (`section`) em volta. A página pode não rolar e a tabela
+ * passar por baixo da zona ao lado (a Ficha a 1600 px) ou da borda do cartão (o cronograma da Tela 9).
+ */
+async function tabelasQueVazam(alvo: Locator): Promise<string[]> {
+  return alvo.locator('table').evaluateAll((tabelas) =>
+    tabelas.flatMap((tabela) => {
+      const t = tabela.getBoundingClientRect();
+      if (t.width === 0) return [];
+      const bordas = [tabela.parentElement, tabela.closest('section')].flatMap((el) => (el ? [el.getBoundingClientRect().right] : []));
+      const passa = Math.max(...bordas.map((direita) => t.right - direita));
+      const nome = tabela.querySelector('caption')?.textContent ?? tabela.querySelector('th')?.textContent ?? '?';
+      return passa > 0.5 ? [`${nome}: ${Math.round(passa)} px além da borda`] : [];
+    }),
+  );
+}
+
+test.describe('Semáforo, Ficha: as abas Ocorrências e Escutas sem palavra partida e sem tabela fora da Z4 (i4 p03 Z4)', () => {
+  // A 1280 px, a Descrição tinha 63 px, e "Queixa sobre a aplicação" partia sílaba por sílaba ("Descriç|ão"). A 1600 px,
+  // o "Como ler" abre a coluna dele à direita e a Z4 fica mais estreita que a 1599: a Descrição ficava com 0 px, a tabela
+  // passava 147 px por baixo da Z5 e "Encaminhamentos" partia. A medida de rolagem não pega isso: a página não rola.
+  for (const largura of [1024, 1280, 1600, 1920]) {
+    for (const aba of ['', '?aba=escutas']) {
+      test(`a ${largura}px${aba ? ', aba Escutas' : ''}: nenhuma palavra partida e a tabela dentro da Z4`, async ({ page, baseURL }) => {
+        const rede = vigiarRede(page, baseURL);
+        await entrar(page, 'superusuario', largura);
+        await page.goto(`/integra/semaforo/municipio/${MUNICIPIO_VERMELHO}${aba}`);
+        expect(await verificarTela(page, { marco: 'Ficha do município' }, rede)).toEqual([]);
+        const tabela = page.locator('main#main').getByRole('table', { name: aba ? 'Reuniões de escuta' : 'Ocorrências' });
+        expect(await palavrasPartidas(tabela), 'palavras partidas entre duas linhas na tabela da Ficha').toEqual([]);
+        expect(await tabelasQueVazam(page.locator('main#main').getByRole('region', { name: /Histórico do município$/ }))).toEqual([]);
+        // i4 p03: as 6 abas da Z4 numa linha de 1280 px em diante (a 1600, com o "Como ler" à direita, "Histórico" descia).
+        if (largura >= 1280) {
+          const topos = await page.locator('main#main').getByRole('tab').evaluateAll((abas) => [...new Set(abas.map((a) => Math.round(a.getBoundingClientRect().top)))]);
+          expect(topos, 'as abas da Z4 em mais de uma linha').toHaveLength(1);
+        }
+        // A Descrição das ocorrências na linha a 1280 e a 1920 px (4.2); a 1024 e a 1600, ela fica no "+" (exceção medida).
+        if (!aba && (largura === 1280 || largura === 1920)) {
+          await expect(tabela.getByRole('columnheader', { name: 'Descrição' })).toBeVisible();
+        }
+      });
+    }
+  }
+});
+
+test.describe('Semáforo a 1600 e 1920 px, com o "Como ler" à direita (G8): sem palavra partida, sem tabela fora do cartão', () => {
+  const ROTAS = [
+    [`/integra/semaforo/municipio/${MUNICIPIO_VERMELHO}`, 'Ficha do município'],
+    [`/integra/semaforo/municipio/${MUNICIPIO_VERMELHO}?aba=escutas`, 'Ficha do município'],
+    ['/integra/semaforo/pedagogica', 'Painel da gestora pedagógica'],
+    ['/integra/semaforo/pedagogica/relatorios', 'Relatórios do ciclo'],
+    [`/integra/semaforo/escuta/nova?municipio=${MUNICIPIO_VERMELHO}`, 'Registro da reunião de escuta e do momento reservado'],
+  ] as const;
+  for (const largura of [1600, 1920]) {
+    for (const [rota, marco] of ROTAS) {
+      test(`${rota} a ${largura}px`, async ({ page, baseURL }) => {
+        const rede = vigiarRede(page, baseURL);
+        await entrar(page, 'superusuario', largura);
+        await page.goto(rota);
+        expect(await verificarTela(page, { marco }, rede)).toEqual([]);
+        const main = page.locator('main#main');
+        expect(await palavrasPartidas(main), 'palavras partidas entre duas linhas').toEqual([]);
+        expect(await tabelasQueVazam(main), 'tabelas mais largas que o contêiner ou o cartão').toEqual([]);
+        const medicao = await medirAssentada(page);
+        expect(temProblema(medicao), `[rolagem] ${rota} @ ${largura}px — ${resumir(medicao)}`).toBe(false);
+      });
+    }
+  }
+});
+
+/** O espaçamento de texto da WCAG 1.4.12. */
+const ESPACAMENTO_DA_1_4_12 =
+  '* { letter-spacing: 0.12em !important; word-spacing: 0.16em !important; line-height: 1.5 !important; } p { margin-bottom: 2em !important; }';
+
+test.describe('Semáforo, Tela 9: a tabela "Confirmar o cronograma" dentro do cartão, também com o espaçamento da WCAG 1.4.12', () => {
+  // Com "Visitas realizadas" presa numa linha, a tabela passava da borda verde do cartão (10 px a 320, 16 a 1024, 6 a
+  // 1600) e, com o espaçamento da 1.4.12, a página rolava de lado (9 px a 360, 35 a 1024, 7 a 1280). Depois, com o
+  // espaçamento, a página não rolava, mas a tabela passava da borda do cartão (20 px a 320, 27 a 1024, 17 a 1600).
+  for (const largura of [320, 360, 768, 1024, 1280, 1600]) {
+    test(`a ${largura}px`, async ({ page, baseURL }) => {
+      const rede = vigiarRede(page, baseURL);
+      await entrar(page, 'superusuario', largura);
+      await page.goto(`/integra/semaforo/escuta/nova?municipio=${MUNICIPIO_VERMELHO}`);
+      expect(await verificarTela(page, { marco: 'Registro da reunião de escuta e do momento reservado' }, rede)).toEqual([]);
+      const cartao = page.locator('main#main').getByRole('region', { name: 'Confirmar o cronograma' });
+      await expect(cartao.getByRole('columnheader', { name: 'Confirmado' })).toBeVisible();
+      expect(await tabelasQueVazam(cartao), 'a tabela do cronograma passa da borda do cartão').toEqual([]);
+      await page.addStyleTag({ content: ESPACAMENTO_DA_1_4_12 });
+      const rola = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(rola, 'rolagem horizontal da página com o espaçamento da 1.4.12').toBe(0);
+      expect(await tabelasQueVazam(cartao), 'a tabela do cronograma passa da borda do cartão com o espaçamento da 1.4.12').toEqual([]);
+    });
+  }
+});
+
 test.describe('Semáforo · Tela 1 no alto contraste do Windows (forced-colors)', () => {
   test('1280px: o "Publicar Semáforo" bloqueado e o cartão escolhido se distinguem sem as cores do desenho', async ({ page, baseURL }) => {
     const rede = vigiarRede(page, baseURL);
@@ -1200,6 +1344,21 @@ test.describe('Semáforo · Tela 1 no alto contraste do Windows (forced-colors)'
     const outro = await cor('.sem-comite button[id^="comite-cartao-"]:not([aria-current])', 'borderTopColor');
     expect(escolhido, 'o cartão escolhido tem outra borda').not.toBe(outro);
   });
+});
+
+test.describe('Semáforo, Ficha: a Z5 no celular com o espaçamento da WCAG 1.4.12, sem rolagem horizontal', () => {
+  // A 320 px, o selo "a cada 15 dias" passava da janela (10 px): ele desce para a linha de baixo quando não cabe.
+  for (const largura of [320, 360]) {
+    test(`a ${largura}px`, async ({ page, baseURL }) => {
+      const rede = vigiarRede(page, baseURL);
+      await entrar(page, 'superusuario', largura);
+      await page.goto(`/integra/semaforo/municipio/${MUNICIPIO_VERMELHO}`);
+      expect(await verificarTela(page, { marco: 'Ficha do município' }, rede)).toEqual([]);
+      await page.addStyleTag({ content: ESPACAMENTO_DA_1_4_12 });
+      const rola = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(rola, 'rolagem horizontal da página com o espaçamento da 1.4.12').toBe(0);
+    });
+  }
 });
 
 test.describe('Integra: a faixa presa no topo não cobre o destino de um link "#seção"', () => {
@@ -1254,8 +1413,9 @@ async function conferirContornoPorTab(page: Page, alvo: Locator, nome: string): 
 test.describe('Tela 6 (gestora pedagógica): a Z1 e a Z2 sem palavra partida e o foco dos botões visível', () => {
   // A 1024 px, a coluna "Por que observar" chegou a 61 px, com "Municí|pio" e "amarel|o" partidos (o menu lateral come
   // a largura). A medida de rolagem não pega isso: a palavra quebra dentro da célula. A 576 px, a tabela partia
-  // "Coordenad|or"; de 992 a 1004 px, a Z1 partia "observações".
-  for (const largura of [576, 992, 1024, 1280]) {
+  // "Coordenad|or"; de 992 a 1004 px, a Z1 partia "observações". De 1600 a 1699 px, com o "Como ler" à direita, o
+  // motivo ficava com 90 a 122 px, em até 6 linhas: a Z4 e a Z5 descem, e a Z2 fica com a largura toda (medido em 04/12).
+  for (const largura of [576, 992, 1024, 1280, 1600, 1650, 1700]) {
     test(`a ${largura}px: nenhuma palavra partida na Z1 e na Z2; na tabela, "Por que observar" com 140 px ou mais e linhas baixas`, async ({ page, baseURL }) => {
       const rede = vigiarRede(page, baseURL);
       await entrar(page, 'superusuario', largura);
@@ -1303,15 +1463,43 @@ test.describe('Tela 6 (gestora pedagógica): a Z1 e a Z2 sem palavra partida e o
     await conferirContornoPorTab(page, page.locator('main#main').getByRole('button', { name: /^Observar / }).first(), 'o primeiro "Observar"');
   });
 
-  // A Z2 é tabela só de 768 px para cima, com todas as colunas: não há "Expandir linha". O "Reabrir" da Z4 é um botão
-  // com cara de link: o contorno é o dos outros controles, e não o anel padrão do navegador.
+  // A Z2 é tabela só de 768 px para cima, com todas as colunas: não há "Expandir linha". O "Reabrir" é um botão com cara
+  // de link: o contorno é o dos outros controles, e não o anel padrão do navegador. Desde o i4 p07, o relatório é do
+  // ciclo e só o do último ciclo fechado se reabre: a Z4 da Tela 6 é esse ciclo, como no desenho, e a X-04 o repete.
   for (const largura of [360, 1280]) {
-    test(`a ${largura}px: "Reabrir" por Tab, com o contorno de foco dos outros controles (3:1 ou mais)`, async ({ page, baseURL }) => {
+    for (const [rota, marco] of [
+      ['/integra/semaforo/pedagogica', 'Painel da gestora pedagógica'],
+      ['/integra/semaforo/pedagogica/relatorios', 'Relatórios do ciclo'],
+    ] as const) {
+      test(`${rota} a ${largura}px: "Reabrir" por Tab, com o contorno de foco dos outros controles (3:1 ou mais)`, async ({ page, baseURL }) => {
+        const rede = vigiarRede(page, baseURL);
+        await entrar(page, 'superusuario', largura);
+        await page.goto(rota);
+        expect(await verificarTela(page, { marco }, rede)).toEqual([]);
+        await conferirContornoPorTab(page, page.locator('main#main').getByRole('button', { name: /^Reabrir o relatório de / }).first(), 'o primeiro "Reabrir"');
+      });
+    }
+  }
+
+  // i4 p07: "Relatórios do ciclo · Ciclo 3" numa linha. A 1280 px, com o menu lateral, a coluna da direita (3fr) dava
+  // 277 px, e o título quebrava antes de "Ciclo".
+  for (const largura of [1024, 1280, 1366]) {
+    test(`a ${largura}px: o título da Z4 numa linha só`, async ({ page, baseURL }) => {
       const rede = vigiarRede(page, baseURL);
       await entrar(page, 'superusuario', largura);
       await page.goto('/integra/semaforo/pedagogica');
       expect(await verificarTela(page, { marco: 'Painel da gestora pedagógica' }, rede)).toEqual([]);
-      await conferirContornoPorTab(page, page.locator('main#main').getByRole('button', { name: /^Reabrir o relatório de / }).first(), 'o primeiro "Reabrir"');
+      const titulo = page.locator('main#main').getByRole('region', { name: /^Relatórios do ciclo · Ciclo \d$/ }).getByRole('heading').first();
+      const linhas = await titulo.evaluate((h) =>
+        [...h.childNodes]
+          .filter((n) => n.nodeType === Node.TEXT_NODE)
+          .map((n) => {
+            const trecho = document.createRange();
+            trecho.selectNodeContents(n);
+            return new Set([...trecho.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size;
+          }),
+      );
+      expect(linhas, 'linhas do texto do título da Z4').toEqual([1]);
     });
   }
 
@@ -1367,7 +1555,7 @@ test.describe('Tela 6 (gestora pedagógica): a Z1 e a Z2 sem palavra partida e o
     await entrar(page, 'superusuario', 1280);
     await page.goto('/integra/semaforo/pedagogica');
     expect(await verificarTela(page, { marco: 'Painel da gestora pedagógica' }, rede)).toEqual([]);
-    const z4 = page.locator('main#main').getByRole('region', { name: /^Relatórios mensais · / });
+    const z4 = page.locator('main#main').getByRole('region', { name: /^Relatórios do ciclo · / });
     const nomes = z4.locator('li > div > span:first-child');
     expect(await nomes.count()).toBeGreaterThan(0);
     for (const nome of await nomes.all()) expect(await linhasDoTexto(nome), await nome.innerText()).toBe(1);

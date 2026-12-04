@@ -1,20 +1,23 @@
 /**
- * Tela 6 · Painel da gestora pedagógica (desenho V3, p7) e Relatórios mensais (X-04, sem desenho): o checklist T6-01 a
- * T6-07 da especificação de fidelidade de 02/12/2026, os links N35 a N37 e a D11 (roteiro como lista de verificação).
+ * Tela 6 · Painel da gestora pedagógica (desenho V3, p7; i4 p07) e Relatórios do ciclo (X-04, sem desenho): o checklist
+ * T6-01 a T6-08 da especificação de fidelidade de 02/12/2026 (com o adendo de 03/12), os links N35 a N37 e a D11
+ * (roteiro como lista de verificação).
  */
 import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, test } from 'vitest';
 
 import { definirLarguraTela } from '../../../../test/larguraTela';
+import { VISUAL_SEMAFORO } from '../../visual';
 import { avaliarMunicipio, gerarDadosSemaforo, HISTORIA_DOS_RELATORIOS, HISTORIAS_SEMAFORO, type DadosSemaforo } from '../dados';
 import {
+  coordenadoresComPreviaBaixa,
   coordenadoresDaPedagogica,
   municipiosDoCoordenador,
   observacoesAFazer,
   observacoesIniciais,
-  relatoriosAtrasados,
-  relatoriosEsperados,
+  previaDoCoordenador,
+  relatoriosPendentes,
 } from '../pedagogica';
 import { renderTelaSemaforo } from './telaSemaforo';
 
@@ -57,8 +60,9 @@ describe('Tela 6 · Painel da gestora pedagógica', { timeout: 30000 }, () => {
     expect(within(nav).getByRole('link', { name: 'Observações' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByText('Gestora pedagógica', { selector: '.sem-selo span' })).toBeInTheDocument();
     expect(screen.queryByText(/^Esta tela .*entra no Marco/)).toBeNull();
-    // Como nas outras telas do Semáforo: quem vê esta tela na versão real (matriz de quemVe.ts).
-    expect(screen.getByText(/^Na versão real, quem vê esta tela:/)).toBeInTheDocument();
+    // Como nas outras telas do Semáforo: quem vê esta tela na versão real (matriz de quemVe.ts), fora do painel do
+    // desenho, como na Ficha e na Tela 9 (i4 p07: da barra direto para a Z1).
+    expect(screen.getByText(/^Na versão real, quem vê esta tela:/).closest('.sem-painel')).toBeNull();
   });
 
   test('T6-02: Z1 com os 4 números do semestre, no singular quando o número é 1', async () => {
@@ -66,10 +70,10 @@ describe('Tela 6 · Painel da gestora pedagógica', { timeout: 30000 }, () => {
     const z1 = zona('Meus projetos e coordenadores · 2º semestre de 2026');
     const cartoes = within(z1).getAllByRole('listitem').map((c) => c.textContent);
     expect(cartoes[0]).toBe(`${FEITAS} de ${COORDENADORES.length}observações feitas no semestre`);
-    // A história dos dados: o relatório de outubro de um coordenador não chegou; Horizonte em vermelho; Aquiraz,
-    // Sobral, Candeias e Florestal em amarelo.
-    expect(relatoriosAtrasados(DADOS, COORDENADORES, [])).toHaveLength(1);
-    expect(cartoes[1]).toBe('1relatório mensal atrasado');
+    // i4 p07, cartão 2: os coordenadores com a prévia do Indicador 3 abaixo de 90% no ciclo em andamento. Nos dados da
+    // demonstração, todos estão em 100%. Horizonte em vermelho; Aquiraz, Sobral, Candeias e Florestal em amarelo.
+    expect(coordenadoresComPreviaBaixa(DADOS, COORDENADORES)).toHaveLength(0);
+    expect(cartoes[1]).toBe('0coordenadores com prévia do Indicador 3 abaixo de 90%');
     expect(comCor('vermelho')).toBe(1);
     expect(cartoes[2]).toBe('1município em vermelho nos meus projetos');
     expect(comCor('amarelo')).toBe(4);
@@ -382,8 +386,9 @@ describe('Tela 6 · Painel da gestora pedagógica', { timeout: 30000 }, () => {
     await user.click(within(z3).getByRole('button', { name: 'Concluir observação' }));
 
     const aviso = screen.getByText(/^Observação concluída:/);
+    // N37 (adendo de 03/12; D21): a devolutiva vai para "Resultados dos meus municípios" do coordenador.
     expect(aviso).toHaveTextContent(
-      `Observação concluída: ${umSo.coordenador.nome} · ${nomeDe(umSo.municipios[0]!.municipio)}. Ela seria enviada como insumo para o PDI na Plataforma DFF; nada é enviado na demonstração.`,
+      `Observação concluída: ${umSo.coordenador.nome} · ${nomeDe(umSo.municipios[0]!.municipio)}. A devolutiva vai para "Devolutivas recebidas", em "Resultados dos meus municípios" do coordenador (na demonstração, por enquanto, no Painel do coordenador, em "Meus relatórios"). Ela seria enviada como insumo para o PDI na Plataforma DFF; nada é enviado na demonstração.`,
     );
     // O foco faz a leitura; sem região viva, ela não é lida duas vezes.
     expect(aviso).toHaveFocus();
@@ -400,72 +405,65 @@ describe('Tela 6 · Painel da gestora pedagógica', { timeout: 30000 }, () => {
     expect(screen.queryByText(/^Observação concluída:/)).toBeNull();
   });
 
-  test('T6-06: Z4 com o prazo, os selos e a nota; "Reabrir" pede o motivo e fica na auditoria', async () => {
-    const user = userEvent.setup();
-    await abrirTela6();
-    const z4 = zona('Relatórios mensais · novembro');
-    expect(within(z4).getByText('Prazo: 5º dia útil do mês seguinte')).toBeInTheDocument();
-    expect(
-      within(z4).getByText('Só a gestora pedagógica pode reabrir um relatório enviado (fica na auditoria).'),
-    ).toBeInTheDocument();
-    // Os de novembro, um por coordenador; depois, o atrasado de um mês anterior do semestre (com o mês embaixo do nome).
-    const itens = within(z4).getAllByRole('listitem');
-    expect(itens.map((i) => i.querySelector('span')?.textContent)).toEqual([
-      ...COORDENADORES.map((c) => c.nome),
-      HISTORIA_DOS_RELATORIOS.atrasado.coordenador,
-    ]);
-    expect(itens.at(-1)).toHaveTextContent('relatório de outubro');
-    const doMes = itens.slice(0, COORDENADORES.length);
-    // A história dos dados: o relatório de novembro de um coordenador vence hoje (07/12); os outros chegaram.
-    const venceHoje = doMes.find((i) => i.textContent?.startsWith(HISTORIA_DOS_RELATORIOS.vence_hoje.coordenador))!;
-    expect(venceHoje).toHaveTextContent('vence hoje');
-    expect(within(venceHoje).queryByRole('button', { name: /^Reabrir/ })).toBeNull();
-    for (const i of doMes.filter((x) => x !== venceHoje)) expect(i).toHaveTextContent('enviado');
-    // PR B1 (relatório por município): a gestora vê quantos municípios já chegaram; só falta São José do Calçado-ES.
-    const jucelia = COORDENADORES.find((c) => c.nome === HISTORIA_DOS_RELATORIOS.vence_hoje.coordenador)!;
-    const esperados = relatoriosEsperados(DADOS, jucelia.id, '2026-11').length;
-    expect(esperados).toBeGreaterThan(1);
-    expect(venceHoje).toHaveTextContent(`${esperados - 1} de ${esperados} municípios enviados`);
-    for (const i of doMes.filter((x) => x !== venceHoje)) expect(i).not.toHaveTextContent('municípios enviados');
-
+  test('T6-02 e T6-06 (i4 p07): a prévia abaixo de 90% conta no cartão 2 e aparece na Z4 com a cor da faixa 90/70', async () => {
+    // Um coordenador com 2 de 3 formações realizadas no ciclo em andamento: prévia de 67%, vermelho (D23: abaixo de 70).
     const [primeiro] = COORDENADORES;
-    // O nome do botão leva o mês: na lista de todos os meses, cada "Reabrir" é diferente (WCAG 2.4.6).
-    const reabrir = within(itens[0]!).getByRole('button', { name: `Reabrir o relatório de ${primeiro!.nome} de novembro de 2026` });
-    // aria-controls só aponta para o formulário quando ele existe.
-    expect(reabrir).not.toHaveAttribute('aria-controls');
-    await user.click(reabrir);
-    expect(document.getElementById(reabrir.getAttribute('aria-controls') ?? '')?.tagName).toBe('FORM');
-    const motivo = within(z4).getByLabelText('Motivo da reabertura (obrigatório)');
-    expect(motivo).toHaveAttribute('aria-required', 'true');
-    const aoFocar = invalidoAoFocar();
-    await user.click(within(z4).getByRole('button', { name: 'Reabrir relatório' }));
-    expect(motivo).toHaveFocus();
-    // WCAG 3.3.1 e 4.1.2: inválido já no instante do foco.
-    expect(aoFocar.valor).toBe('true');
-    expect(motivo).toHaveAttribute('aria-invalid', 'true');
-    expect(motivo).toHaveAccessibleDescription('Escreva o motivo: ele fica na auditoria.');
-    await user.type(motivo, 'Faltou a frequência de um município.');
-    await user.click(within(z4).getByRole('button', { name: 'Reabrir relatório' }));
-    const item = within(z4).getAllByRole('listitem')[0]!;
-    expect(item).toHaveTextContent('reaberto');
-    expect(item).toHaveTextContent('Reaberto em 07/12/2026 pela gestora pedagógica: Faltou a frequência de um município.');
-    expect(within(item).queryByRole('button', { name: /^Reabrir/ })).toBeNull();
+    const dados: DadosSemaforo = {
+      ...DADOS,
+      do_sistema: DADOS.do_sistema.map((n) =>
+        n.coordenador === primeiro!.id ? { ...n, formacoes_previstas: 3, formacoes_realizadas: 2, visitas_previstas: 0, visitas_realizadas: 0 } : n,
+      ),
+    };
+    expect(Math.round(previaDoCoordenador(dados, primeiro!.id)!)).toBe(67);
+    await abrirTela6(dados);
+    const z1 = zona('Meus projetos e coordenadores · 2º semestre de 2026');
+    expect(within(z1).getAllByRole('listitem')[1]).toHaveTextContent('1coordenador com prévia do Indicador 3 abaixo de 90%');
+    // A Z4 é o último ciclo fechado: a prévia do ciclo em andamento fica no cartão 2 e no cartão do Ciclo 6 da X-04.
+    expect(within(zona('Relatórios do ciclo · Ciclo 5')).queryByText(/^prévia/)).toBeNull();
+    await userEvent.setup().click(within(zona('Relatórios do ciclo · Ciclo 5')).getByRole('link', { name: 'Ver todos os ciclos' }));
+    await screen.findByRole('heading', { level: 1, name: 'Relatórios do ciclo' });
+    const linha = within(zona('Ciclo 6 · 2026')).getAllByRole('listitem')[0]!;
+    const selo = within(linha).getByText('prévia 67%');
+    expect(selo.closest('span[style]')).toHaveStyle({ color: VISUAL_SEMAFORO.tons.vermelho.texto });
   });
 
-  test('T6-06: o número de "atrasado" da Z4 fecha com a Z1 (o atrasado de outubro aparece na Tela 6)', async () => {
+  test('T6-06 (i4 p07): Z4 "Relatórios do ciclo" do último ciclo fechado, com o prazo, enviado, não enviado, "Reabrir" e a nota', async () => {
     await abrirTela6();
-    const z1 = zona('Meus projetos e coordenadores · 2º semestre de 2026');
-    const numero = Number(within(z1).getAllByRole('listitem')[1]!.querySelector('span')?.textContent);
-    expect(numero).toBe(1);
-    const z4 = zona('Relatórios mensais · novembro');
-    expect(within(z4).getAllByText('atrasado')).toHaveLength(numero);
-    const atrasado = within(z4)
-      .getAllByRole('listitem')
-      .find((i) => i.textContent?.endsWith('relatório de outubro'))!;
-    expect(atrasado).toHaveTextContent(new RegExp(`^${HISTORIA_DOS_RELATORIOS.atrasado.coordenador}`));
-    expect(atrasado).toHaveTextContent('atrasado');
-    expect(within(atrasado).queryByRole('button')).toBeNull();
-    expect(within(z4).getByRole('link', { name: 'Ver todos os meses' })).toHaveAttribute('href', `${R}/pedagogica/relatorios`);
+    // Como no desenho (Ciclo 3, prazo 26/10, hoje 03/12): o ciclo que fechou, com o prazo vencido. O Ciclo 5 (setembro e
+    // outubro) fecha em 31/10: o prazo é o 5º dia útil depois, 06/11.
+    const z4 = zona('Relatórios do ciclo · Ciclo 5');
+    expect(within(z4).getByText('Prazo: 5º dia útil após o fim do ciclo (06/11)')).toBeInTheDocument();
+    expect(
+      within(z4).getByText(
+        'Gerados pelo sistema a partir dos registros do dia. Só a gestora pedagógica reabre um relatório enviado (fica na auditoria).',
+      ),
+    ).toBeInTheDocument();
+    // Um por coordenador com município: o relatório de outubro de um deles não chegou (não enviado); os outros, enviados,
+    // cada um com o "Reabrir" (T6-06).
+    const itens = within(z4).getAllByRole('listitem');
+    expect(itens.map((i) => i.querySelector('span')?.textContent)).toEqual(COORDENADORES.map((c) => c.nome));
+    for (const i of itens) {
+      expect(i).not.toHaveTextContent('prévia');
+      expect(i).not.toHaveTextContent('relatório do');
+      const atrasado = i.textContent?.startsWith(HISTORIA_DOS_RELATORIOS.atrasado.coordenador);
+      expect(i).toHaveTextContent(atrasado ? 'não enviado' : 'enviado');
+      if (!atrasado) expect(i).not.toHaveTextContent('não enviado');
+      expect(within(i).queryAllByRole('button', { name: /^Reabrir o relatório de .* do Ciclo 5 · 2026$/ })).toHaveLength(atrasado ? 0 : 1);
+    }
+    expect(relatoriosPendentes(DADOS, COORDENADORES, [])).toHaveLength(1);
+    expect(within(z4).getByRole('link', { name: 'Ver todos os ciclos' })).toHaveAttribute('href', `${R}/pedagogica/relatorios`);
+  });
+
+  test('T6-06: o não enviado de um ciclo anterior ao último fechado entra na Z4, com o ciclo embaixo do nome', async () => {
+    const [primeiro] = COORDENADORES;
+    const semAgosto: DadosSemaforo = { ...DADOS, relatorios: DADOS.relatorios.filter((r) => !(r.coordenador === primeiro!.id && r.mes === '2026-08')) };
+    await abrirTela6(semAgosto);
+    const pendente = within(zona('Relatórios do ciclo · Ciclo 5')).getAllByRole('listitem').at(-1)!;
+    expect(pendente.querySelector('span')?.textContent).toBe(primeiro!.nome);
+    expect(pendente).toHaveTextContent('não enviado');
+    expect(pendente).toHaveTextContent('relatório do Ciclo 4');
+    // Os de antes do último ciclo fechado ficam como o Comitê os viu: nada a reabrir.
+    expect(within(pendente).queryByRole('button')).toBeNull();
   });
 
   test('T6-07 e N36: Z5 com as tarefas do vermelho, o nome do município como link e o selo do prazo', async () => {
@@ -492,62 +490,88 @@ describe('Tela 6 · Painel da gestora pedagógica', { timeout: 30000 }, () => {
       'Meu semestre em números:',
       'Quem observar:',
       'Registrar a observação:',
-      'Relatórios mensais:',
+      'Relatórios do ciclo:',
       'Resposta aos vermelhos:',
     ]);
+    // T6-08 (i4 p07): o item 4 com o texto novo; os outros ficam literais.
+    expect(comoLer).toHaveTextContent(
+      'Relatórios do ciclo: quem enviou, quem está atrasado e a prévia do Indicador 3 de cada coordenador. Só ela reabre um relatório enviado.',
+    );
+    expect(comoLer).toHaveTextContent('observações feitas, relatórios atrasados e municípios em amarelo ou vermelho nos seus projetos.');
     expect(comoLer).toHaveTextContent('Esta gestora une duas funções');
   });
 });
 
-describe('Relatórios mensais da gestora pedagógica (X-04, sem desenho)', { timeout: 30000 }, () => {
-  test('a Z4 da Tela 6 com todos os meses, do mais novo ao mais antigo, e "Relatórios mensais" ativo', async () => {
+describe('Relatórios do ciclo da gestora pedagógica (X-04, sem desenho)', { timeout: 30000 }, () => {
+  test('a Z4 da Tela 6 com todos os ciclos do ano, do em andamento ao primeiro, e "Relatórios do ciclo" ativo', async () => {
     renderTelaSemaforo(`${R}/pedagogica/relatorios`, DADOS);
-    await screen.findByRole('heading', { level: 1, name: 'Relatórios mensais' });
+    await screen.findByRole('heading', { level: 1, name: 'Relatórios do ciclo' });
     const nav = screen.getByRole('navigation', { name: 'Telas do Semáforo' });
-    expect(within(nav).getByRole('link', { name: 'Relatórios mensais' })).toHaveAttribute('aria-current', 'page');
+    expect(within(nav).getByRole('link', { name: 'Relatórios do ciclo' })).toHaveAttribute('aria-current', 'page');
     // O "sem desenho no PDF" fica em Para validar, como nas outras telas sem desenho; o prazo é dito uma vez só.
     expect(screen.queryByText(/Sem desenho no PDF/)).toBeNull();
     expect(
       screen.getByText(
-        // O buraco de janeiro é dito na tela, para ninguém achar que o sistema perdeu o mês.
-        'Prazo: 5º dia útil do mês seguinte. Só a gestora pedagógica pode reabrir um relatório enviado, e só do ciclo em andamento (fica na auditoria). Janeiro não aparece: nas férias não há formação nem relatório.',
+        'Gerados pelo sistema a partir dos registros do dia; durante o ciclo, a prévia do Indicador 3. Só a gestora pedagógica reabre um relatório enviado, e só do último ciclo fechado (fica na auditoria).',
       ),
     ).toBeInTheDocument();
-    expect(screen.queryByText('Prazo: 5º dia útil do mês seguinte')).toBeNull();
-    const meses = screen.getAllByRole('region').map((r) => r.getAttribute('aria-labelledby') && within(r).getByRole('heading', { level: 2 }).textContent);
-    // O título do cartão é só o mês: "Relatórios mensais" já está no h1.
-    expect(meses[0]).toBe('Novembro de 2026');
-    expect(meses).toContain('Outubro de 2026');
-    expect(meses).not.toContain('Janeiro de 2026');
+    // O prazo em cada ciclo: o parâmetro da Tela 11 vale do ciclo aberto em diante, e cada ciclo pode ter o seu.
+    expect(within(zona('Ciclo 6 · 2026')).getByText('Prazo: 5º dia útil após o fim do ciclo (07/01)')).toBeInTheDocument();
+    expect(within(zona('Ciclo 5 · 2026')).getByText('Prazo: 5º dia útil após o fim do ciclo (06/11)')).toBeInTheDocument();
+    const ciclos = screen.getAllByRole('region').map((r) => within(r).getByRole('heading', { level: 2 }).textContent);
+    expect(ciclos).toEqual(['Ciclo 6 · 2026', 'Ciclo 5 · 2026', 'Ciclo 4 · 2026', 'Ciclo 3 · 2026', 'Ciclo 2 · 2026', 'Ciclo 1 · 2026']);
   });
 
-  test('o atrasado de outubro aparece; "Reabrir" só no ciclo em andamento (o ciclo publicado fica como o Comitê o viu)', async () => {
+  test('o não enviado do Ciclo 5 aparece; "Reabrir" só no último ciclo fechado (os de antes ficam como o Comitê os viu)', async () => {
     renderTelaSemaforo(`${R}/pedagogica/relatorios`, DADOS);
-    await screen.findByRole('heading', { level: 1, name: 'Relatórios mensais' });
-    const outubro = zona('Outubro de 2026');
-    const atrasado = within(outubro)
+    await screen.findByRole('heading', { level: 1, name: 'Relatórios do ciclo' });
+    const ciclo5 = zona('Ciclo 5 · 2026');
+    const naoEnviado = within(ciclo5)
       .getAllByRole('listitem')
       .find((i) => i.textContent?.startsWith(HISTORIA_DOS_RELATORIOS.atrasado.coordenador))!;
-    expect(atrasado).toHaveTextContent('atrasado');
-    // No cartão do mês, o mês não se repete na linha (ele é só para o atrasado de outro mês na Z4 da Tela 6).
-    expect(atrasado).not.toHaveTextContent('relatório de');
-    expect(within(outubro).queryAllByRole('button', { name: /^Reabrir/ })).toHaveLength(0);
-    const novembro = zona('Novembro de 2026');
-    expect(within(novembro).getAllByRole('button', { name: /^Reabrir/ }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole('button', { name: /^Reabrir/ }).every((b) => / de novembro de 2026$/.test(b.getAttribute('aria-label') ?? ''))).toBe(true);
+    expect(naoEnviado).toHaveTextContent('não enviado');
+    // No cartão do ciclo, o ciclo não se repete na linha (ele é só para o pendente de outro ciclo na Z4 da Tela 6).
+    expect(naoEnviado).not.toHaveTextContent('relatório do');
+    const botoes = within(ciclo5).getAllByRole('button', { name: /^Reabrir/ });
+    expect(botoes).toHaveLength(COORDENADORES.length - 1);
+    // O nome do botão leva o ciclo: na lista de todos os ciclos, cada "Reabrir" é diferente (WCAG 2.4.6).
+    expect(screen.getAllByRole('button', { name: /^Reabrir/ }).every((b) => / do Ciclo 5 · 2026$/.test(b.getAttribute('aria-label') ?? ''))).toBe(true);
+    expect(within(zona('Ciclo 4 · 2026')).getAllByText('enviado').length).toBeGreaterThan(0);
   });
 
-  test('a reabertura feita na Tela 6 aparece aqui: o estado é o mesmo nas duas telas', async () => {
+  test('"Reabrir" pede o motivo e fica na auditoria; o reaberto aparece na Z4 da Tela 6 (o estado é o mesmo nas duas telas)', async () => {
     const user = userEvent.setup();
-    await abrirTela6();
-    const z4 = zona('Relatórios mensais · novembro');
+    renderTelaSemaforo(`${R}/pedagogica/relatorios`, DADOS);
+    await screen.findByRole('heading', { level: 1, name: 'Relatórios do ciclo' });
+    const ciclo5 = zona('Ciclo 5 · 2026');
     const [primeiro] = COORDENADORES;
-    await user.click(within(z4).getAllByRole('button', { name: /^Reabrir o relatório/ })[0]!);
-    await user.type(within(z4).getByLabelText('Motivo da reabertura (obrigatório)'), 'Números trocados.');
-    await user.click(within(z4).getByRole('button', { name: 'Reabrir relatório' }));
-    await user.click(within(screen.getByRole('navigation', { name: 'Telas do Semáforo' })).getByRole('link', { name: 'Relatórios mensais' }));
-    await screen.findByRole('heading', { level: 1, name: 'Relatórios mensais' });
-    const novembro = zona('Novembro de 2026');
-    expect(within(novembro).getAllByRole('listitem')[0]).toHaveTextContent(new RegExp(`^${primeiro!.nome}\\s*reaberto`));
+    const reabrir = within(ciclo5).getByRole('button', { name: `Reabrir o relatório de ${primeiro!.nome} do Ciclo 5 · 2026` });
+    // aria-controls só aponta para o formulário quando ele existe.
+    expect(reabrir).not.toHaveAttribute('aria-controls');
+    await user.click(reabrir);
+    expect(document.getElementById(reabrir.getAttribute('aria-controls') ?? '')?.tagName).toBe('FORM');
+    const motivo = within(ciclo5).getByLabelText('Motivo da reabertura (obrigatório)');
+    expect(motivo).toHaveAttribute('aria-required', 'true');
+    const aoFocar = invalidoAoFocar();
+    await user.click(within(ciclo5).getByRole('button', { name: 'Reabrir relatório' }));
+    expect(motivo).toHaveFocus();
+    // WCAG 3.3.1 e 4.1.2: inválido já no instante do foco.
+    expect(aoFocar.valor).toBe('true');
+    expect(motivo).toHaveAttribute('aria-invalid', 'true');
+    expect(motivo).toHaveAccessibleDescription('Escreva o motivo: ele fica na auditoria.');
+    await user.type(motivo, 'Faltou a frequência de um município.');
+    await user.click(within(ciclo5).getByRole('button', { name: 'Reabrir relatório' }));
+    const item = within(ciclo5).getAllByRole('listitem')[0]!;
+    expect(item).toHaveTextContent('reaberto');
+    expect(item).toHaveTextContent('Reaberto em 07/12/2026 pela gestora pedagógica: Faltou a frequência de um município.');
+    expect(within(item).queryByRole('button', { name: /^Reabrir/ })).toBeNull();
+
+    await user.click(within(screen.getByRole('navigation', { name: 'Telas do Semáforo' })).getByRole('link', { name: 'Observações' }));
+    await screen.findByRole('heading', { level: 1, name: 'Painel da gestora pedagógica' });
+    const reaberto = within(zona('Relatórios do ciclo · Ciclo 5'))
+      .getAllByRole('listitem')
+      .find((i) => i.textContent?.startsWith(primeiro!.nome))!;
+    expect(reaberto).toHaveTextContent('reaberto');
+    expect(reaberto).toHaveTextContent('Faltou a frequência de um município.');
   });
 });

@@ -94,12 +94,24 @@ describe('conferirRascunho', () => {
 
 describe('mudancas', () => {
   it('só o que mudou, com o de e o para escritos como na auditoria, a unidade dos dois lados', () => {
-    const depois = com({ media_verde: '3,5', cronograma_amarelo: '60', prazo_relatorio: '6', prazo_ocorrencia: '24', amarelo_contato: '8', amarelos_para_vermelho: '4' }).parametros;
+    const depois = com({
+      media_verde: '3,5',
+      cronograma_amarelo: '60',
+      prazo_relatorio: '6',
+      prazo_atencao_plano: '3',
+      prazo_contato_sme: '7',
+      prazo_ocorrencia: '24',
+      amarelo_contato: '8',
+      amarelos_para_vermelho: '4',
+    }).parametros;
     expect(depois).not.toBeNull();
     expect(mudancas(PARAMETROS_PADRAO, depois!)).toEqual([
       { oque: 'faixa verde da média da pesquisa', de: '3,25', para: '3,5' },
       { oque: 'faixa amarela do cronograma', de: '70%', para: '60%' },
-      { oque: 'prazo do relatório mensal', de: '5º dia útil', para: '6º dia útil' },
+      { oque: 'prazo do relatório do ciclo do coordenador', de: '5º dia útil', para: '6º dia útil' },
+      // i4 p15: os dois prazos novos, com o padrão 5 em `Parametros`.
+      { oque: 'prazo de "atenção" das ações do Plano de Ação', de: '5 dias úteis', para: '3 dias úteis' },
+      { oque: 'prazo do 1º contato com a SME', de: '5 dias úteis', para: '7 dias úteis' },
       { oque: 'prazo de encaminhamento da ocorrência', de: '48 horas corridas', para: '24 horas corridas' },
       { oque: 'prazo do contato com o articulador no amarelo', de: '10 dias úteis', para: '8 dias úteis' },
       { oque: 'amarelos que valem vermelho', de: '3', para: '4' },

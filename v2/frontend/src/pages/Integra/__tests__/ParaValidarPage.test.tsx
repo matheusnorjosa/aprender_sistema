@@ -941,26 +941,28 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(moldura).toHaveTextContent(/"Ver como"/);
     expect(moldura).toHaveTextContent(/em que marco/);
     const semDesenho = within(tema).getByRole('heading', { level: 4, name: 'Telas sem desenho no PDF' }).closest('article')!;
-    for (const tela of ['Tarefas', 'Municípios', 'Minhas ocorrências', 'Relatórios mensais', 'Resultados dos meus municípios', 'Plano de ação', 'Ler devolutiva']) {
+    for (const tela of ['Tarefas', 'Municípios', 'Minhas ocorrências', 'Relatórios do ciclo', 'Resultados dos meus municípios', 'Plano de ação', 'Ler devolutiva']) {
       expect(semDesenho, tela).toHaveTextContent(tela);
     }
     expect(semDesenho).toHaveTextContent(/"sem desenho no PDF"/);
     expect(semDesenho).toHaveTextContent(/Minhas ocorrências já está montada \(PR I\)/);
-    expect(semDesenho).toHaveTextContent(/Relatórios mensais já chegou/);
+    expect(semDesenho).toHaveTextContent(/Relatórios do ciclo já chegou/);
     // Tela 6: o que falta (a Tela 7) e onde o protótipo saiu do desenho.
-    const tela6 = within(tema).getByRole('heading', { level: 4, name: 'Tela 6: observações e relatórios mensais da gestora pedagógica' }).closest('article')!;
-    expect(tela6).toHaveTextContent(/atrasado/);
-    // A aba "Observações" da Ficha (escopo do PR M) é um item separado de "Ainda falta", e não o fim do parágrafo.
-    const aba = within(tema).getByRole('heading', { level: 4, name: 'Tela 6: a aba "Observações" da Ficha ainda falta' }).closest('article')!;
-    expect(aba).toHaveTextContent(/Ainda falta, com o editar uma observação já concluída \(V2 p4/);
+    const tela6 = within(tema).getByRole('heading', { level: 4, name: 'Tela 6: observações e relatórios do ciclo da gestora pedagógica' }).closest('article')!;
+    expect(tela6).toHaveTextContent(/não enviado/);
+    // A aba "Observações" da Ficha já lê a Tela 6 (m-pedagogica 0 e 3): o que falta é editar a observação concluída.
+    const aba = within(tema).getByRole('heading', { level: 4, name: 'Tela 6: editar uma observação já concluída' }).closest('article')!;
+    expect(aba).toHaveTextContent(/Ainda falta editar uma observação já concluída \(V2 p4/);
     expect(aba).toHaveTextContent(/também as da amostra/);
+    expect(aba).toHaveTextContent(/Registrada pela gestora pedagógica \(Tela 6\)/);
     expect(tela6).not.toHaveTextContent(/aba "Observações" da Ficha/);
-    // Amostra: a gestora escolhe o município; relatório por município: quantos chegaram; janeiro sem relatório.
+    // Amostra: a gestora escolhe o município; relatório do ciclo (i4 p07): a prévia, o não enviado e a regra E-7.
     expect(tela6).toHaveTextContent(/escolhe no registro em qual observou/);
-    expect(tela6).toHaveTextContent(/6 de 7 municípios enviados/);
-    expect(tela6).toHaveTextContent(/janeiro não aparece/);
-    // A reabertura ainda não chega ao painel do coordenador (Tela 7).
-    expect(tela6).toHaveTextContent(/relatório reaberto/);
+    expect(tela6).toHaveTextContent(/prévia NN%/);
+    expect(tela6).toHaveTextContent(/faixa 90\/70 \(D23\)/);
+    expect(tela6).toHaveTextContent(/E-7/);
+    // O reenvio do relatório reaberto é da Tela 7.3 (frente L).
+    expect(tela6).toHaveTextContent(/Tela 7\.3/);
     // V2 p14: no alerta, a observação é por município; fica como pergunta para o dia 7.
     expect(tela6).toHaveTextContent(/por município/);
     expect(tela6).toHaveTextContent(/V2 p14/);
@@ -968,8 +970,8 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(tela6).toHaveTextContent(
       /Concluir a observação do coordenador fecha só a tarefa do município observado; em Sobral e Aquiraz a tarefa do amarelo segue aberta na Tela 3 até alguém observar ali\./,
     );
-    // PR B1: o relatório é por município; "enviado" quando chegam os de todos os municípios do coordenador no mês.
-    expect(tela6).toHaveTextContent(/o de novembro de um município de outro coordenador vence hoje/);
+    // PR B1 e i4 p07: "enviado" quando chegam os relatórios de todos os municípios do coordenador nos meses do ciclo.
+    expect(tela6).toHaveTextContent(/de todos os municípios do coordenador nos meses do ciclo/);
     // O prazo da linha em alerta é o fim do ciclo (p7 e V2 p14); o da tarefa, 2 meses, fica como pergunta.
     expect(tela6).toHaveTextContent(/o prazo da observação do amarelo é o fim do ciclo \(V2 p14\) ou 2 meses depois da publicação\?/);
     // Concluir a observação conclui a tarefa do amarelo; a visita técnica de Sobral (fora do vermelho) fica na Z5.
@@ -1077,8 +1079,10 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     // A reunião é uma por vez, também na Tela 9.
     expect(tela9).toHaveTextContent(/a reunião é uma por vez/);
     expect(tela9).toHaveTextContent(/abre essa reunião, só para leitura, com a data a partir da qual a próxima entra/);
-    // N20 e N24 chegam com a Tela 3 (PR H); o S9 com atraso vai ao dono.
-    expect(tela9).toHaveTextContent(/\(N20\) e cada linha do "Atas a registrar" \(N24\) chegam com a Tela 3 \(PR H\)/);
+    // N20 leva a carteira da gestora; a SPE, a Líder e a pedagógica chegam pela Ficha (j-escuta 1 a 3); o S9 com
+    // atraso vai ao dono.
+    expect(tela9).toHaveTextContent(/\(N20\) leva a carteira dela no endereço/);
+    expect(tela9).toHaveTextContent(/chegam pelas abas "Escutas" e "Momento reservado" da Ficha do município/);
     expect(tela9).toHaveTextContent(/aceitar com atraso \(como agora\) ou recusar\?/);
   });
 
@@ -1134,8 +1138,10 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
       [/volta ao verde/i, /ciclo em andamento .*não soma/],
       // Seção 4: no meio do ciclo a cor só muda para piorar; um amarelo não tira o município do vermelho.
       [/volta ao verde/i, /só muda na hora para piorar.*Sair do vermelho espera o ciclo fechar/],
-      // Decisões 36 e 37: as duas gestoras juntas; o contato é com o articulador municipal.
+      // Decisões 36 e 37: as duas gestoras juntas; o contato com o articulador municipal caiu no plano de 02/12 (pergunta
+      // 3) e fica na tela até o motor novo, que troca para o contato com a Secretaria em 48 h.
       [/quem faz cada tarefa/i, /Contato com o articulador municipal/],
+      [/quem faz cada tarefa/i, /decisão 37\) caiu no plano de 02\/12.*"Contato com a Secretaria \(48 h\)"/],
       // Escolhas que os relatórios de implementação mandaram confirmar no dia 7.
       [/quando o Comitê publica/i, /sexta-feira.*02\/12\/2026/],
       // Decisão 43: a mesma cor publicada de novo reabre as tarefas; as abertas de antes ficam substituídas.

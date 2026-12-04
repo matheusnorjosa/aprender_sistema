@@ -100,7 +100,7 @@ const MENUS: readonly (readonly [string, string, string, Menu])[] = [
     'pedagogica',
     [
       ['Observações', 'pedagogica'],
-      ['Relatórios mensais', 'pedagogica/relatorios'],
+      ['Relatórios do ciclo', 'pedagogica/relatorios'],
       ['Tarefas', 'tarefas'],
       ['Comitê', 'comite'],
       ['Semáforo', 'rede'],

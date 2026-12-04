@@ -140,7 +140,7 @@ describe('Semáforo — rotas da seção 2.1', { timeout: 20000 }, () => {
     ['municipios', 'Municípios', null],
     ['tarefas', 'Tarefas', null],
     ['pedagogica', 'Painel da gestora pedagógica', null],
-    ['pedagogica/relatorios', 'Relatórios mensais', null],
+    ['pedagogica/relatorios', 'Relatórios do ciclo', null],
     ['coordenador', 'Painel do coordenador', null],
     ['coordenador/resultados', 'Resultados dos meus municípios', 'Esta tela não tem desenho no PDF e entra no Marco 3, montada só com as peças do desenho.'],
     ['coordenador/devolutiva/1', 'Ler devolutiva', 'Esta tela não tem desenho no PDF e entra no Marco 3, montada só com as peças do desenho.'],

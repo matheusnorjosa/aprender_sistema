@@ -289,7 +289,8 @@ describe('Tarefas (X-01)', { timeout: 30000 }, () => {
 
   test('decisão 36: a gestora pedagógica registra as tarefas do vermelho (as do amarelo são da gestora de referência)', async () => {
     await abrirComo('pedagogica');
-    expect(screen.getByRole('link', { name: 'Registrar: Reunião com a Secretaria (5 dias úteis), Horizonte-CE' })).toBeInTheDocument();
+    // A reunião com a Secretaria se registra na Tela 9, que só a gestora de referência registra (V2 p. 4): ela só vê.
+    expect(screen.getByRole('link', { name: 'Ver: Reunião com a Secretaria (5 dias úteis), Horizonte-CE' })).toHaveTextContent(/^Ver$/);
     expect(screen.getByRole('link', { name: 'Registrar: Plano de ação pactuado (15 dias úteis), Horizonte-CE' })).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /^Registrar: Visita técnica \(no semestre\)/ }).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: `Registrar: ${CONTATO}, Candeias-BA` })).toBeNull();

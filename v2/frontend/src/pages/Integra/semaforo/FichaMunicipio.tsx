@@ -12,7 +12,7 @@
  * 5. a resposta à cor: o mesmo cartão em todas as cores, com o título e a borda da cor (D7), as tarefas da cor atual com
  *    o prazo e a situação, o que se repete, e "Abrir plano de ação".
  */
-import { useEffect, useRef, useState, type JSX } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type JSX } from 'react';
 import { flushSync } from 'react-dom';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router';
 import { Alert } from 'antd';
@@ -38,9 +38,18 @@ import {
 } from './componentes/PecasDoDesenho';
 import { AvisoQuemVe } from './componentes/PecasDoRegistro';
 import { SituacaoDaTarefa } from './componentes/SituacaoDaTarefa';
-import { cicloAnterior, periodoDoCiclo, valoresDoCiclo, type ReuniaoEscuta } from './dados';
+import {
+  cicloAnterior,
+  confirmadoNaEscuta,
+  momentosReservados,
+  periodoDoCiclo,
+  valoresDoCiclo,
+  type MomentoReservadoDaReuniao,
+  type ReuniaoEscuta,
+} from './dados';
 import { RAIZ, usePerfil, type ChavePerfil } from './navegacao';
 import type { Parametros } from './parametros';
+import { observacoesDoMunicipio, type ObservacaoDoMunicipio } from './pedagogica';
 import {
   duasCasas,
   estadoDaTarefa,
@@ -56,7 +65,7 @@ import {
   textoDaReuniao,
 } from './regras';
 import { AvancarStatus, AvisoDaRevisao, ReverTipo, SeloStatus, TipoOriginal, type Revisao } from './Ocorrencias';
-import { useSemaforoDemo } from './SemaforoDemoContext';
+import { reuniaoEsperandoAta, reuniaoSoParaLeitura, useSemaforoDemo } from './SemaforoDemoContext';
 import type { Ciclo, Cor, CorIndicador, DecisaoComite, Indicador, Ocorrencia, OrigemOcorrencia, RespostaPesquisa, TarefaResposta, ValoresIndicadores } from './tipos';
 import { voltarDaFicha } from './voltarDaFicha';
 
@@ -149,7 +158,8 @@ interface ContextoDaFonte {
   /** "15/12" enquanto a pesquisa do ciclo está aberta. */
   pesquisaAte: string | null;
   semCoordenador: boolean;
-  confirmadoNaEscuta: boolean;
+  /** A reunião de escuta que confirmou o cronograma com números: a mesma que a conta usa (`confirmadoNaEscuta`). */
+  escuta: ReuniaoEscuta | undefined;
 }
 
 /** Sem pesquisa no ciclo, o cartão diz de quem é a pendência (crítica T2-06, com o texto do V2 p10). */
@@ -170,9 +180,11 @@ function fonteDoCartao(indicador: Indicador, v: ValoresIndicadores, c: ContextoD
       // Decisão 31: a média dá a cor; a menor e a maior nota vêm junto.
       return c.notas && c.notas.menor !== c.notas.maior ? `${c.respostas} respostas, de ${c.notas.menor} a ${c.notas.maior}` : `${c.respostas} ${c.respostas === 1 ? 'resposta' : 'respostas'}`;
     case 'cronograma':
-      // O número vem do relatório mensal; a confirmação da reunião de escuta é dita junto, mas não muda a conta.
-      if (v.cronograma !== null) return c.confirmadoNaEscuta ? 'do relatório mensal, confirmado na escuta' : 'do relatório mensal';
-      return c.semCoordenador ? 'sem coordenador: sem relatório mensal' : 'nada previsto no ciclo';
+      // i4 p03 Z3 e d3 p10: o número vem dos registros do coordenador (fichas A e C); com a ata que confirmou números, vale
+      // o confirmado na escuta, com o que chegou depois (`valoresDoCiclo`). Até o motor novo (motor1), os registros são
+      // os relatórios mensais.
+      if (v.cronograma !== null) return c.escuta ? 'confirmado na escuta' : 'dos registros do coordenador (fichas A e C)';
+      return c.semCoordenador ? 'sem coordenador: sem registros no ciclo' : 'nada previsto no ciclo';
     case 'ocorrencias': {
       const { leves, reclamacoes, fora_da_contagem = 0 } = v.ocorrencias;
       const partes = [
@@ -306,6 +318,33 @@ function TituloDeZona({ id, numero, children, ajuda }: { id: string; numero: num
 const RESPOSTA_DA_COR = { verde: 'verde', amarelo: 'ambar', vermelho: 'vermelho' } as const;
 
 /**
+ * As colunas de texto da Z4 aparecem pela largura dela, não pela da janela: a 1600 px o "Como ler" abre a coluna dele à
+ * direita (Moldura, G8), e a Z4 fica mais estreita do que a 1440 (591 contra 753 px, medido na prévia em 04/12). A tabela
+ * tem cerca de 8 px a menos que a Z4.
+ * - Ocorrências: as outras 5 colunas e o "+" somam 492 px (cada uma com a palavra ou o selo mais longo dela e 16 px de
+ *   espaçamento); a Descrição entra com 112 px ou mais, o bastante para "complementar." (93 px) sem partir.
+ * - Escutas: as 3 colunas de largura fixa somam 304 px; "Encaminhamentos" entra quando ela e a Ata ficam com 136 px cada.
+ */
+const Z4_COM_DESCRICAO = 612;
+const Z4_COM_ENCAMINHAMENTOS = 584;
+
+/**
+ * A largura do elemento, seguida pelo ResizeObserver (0 antes da primeira medida). A 1ª medida vem antes da pintura: a
+ * tabela já abre com as colunas certas, sem pular.
+ */
+function useLargura(elemento: HTMLElement | null): number {
+  const [largura, setLargura] = useState(0);
+  useLayoutEffect(() => {
+    if (!elemento) return;
+    setLargura(elemento.getBoundingClientRect().width);
+    const observador = new ResizeObserver(([medida]) => setLargura(medida?.contentRect.width ?? 0));
+    observador.observe(elemento);
+    return () => observador.disconnect();
+  }, [elemento]);
+  return largura;
+}
+
+/**
  * Fora do painel do desenho (G8 e A11): o "Como ler esta tela" e o "Por que assim", com os textos da p3, e as peças só
  * da demonstração, o aviso de quem vê na versão real e o "Voltar". Nada disso vai para o PDF da Ficha.
  */
@@ -350,7 +389,7 @@ export default function FichaMunicipio(): JSX.Element {
 
 function Ficha(): JSX.Element {
   const { id } = useParams();
-  const { dados, situacoes, parametros, parametrosDaData } = useSemaforoDemo();
+  const { dados, situacoes, parametros, parametrosDaData, observacoes: observacoesDaTela6 } = useSemaforoDemo();
   const { perfil } = usePerfil();
   const [busca, setBusca] = useSearchParams();
   // N3: só quem chega por `?aba=escutas` (a "ata da escuta" do Comitê) vê a última ata em destaque (L8); clicar na aba
@@ -367,6 +406,8 @@ function Ficha(): JSX.Element {
   // N11: na impressão ("Exportar ficha (PDF)" ou a do navegador), todas as abas que o perfil vê, uma embaixo da outra. O
   // `flushSync` desenha antes de o navegador montar as páginas.
   const [imprimindo, setImprimindo] = useState(false);
+  const [z4, setZ4] = useState<HTMLElement | null>(null);
+  const larguraDaZ4 = useLargura(z4);
   useEffect(() => {
     const antes = (): void => flushSync(() => setImprimindo(true));
     const depois = (): void => setImprimindo(false);
@@ -436,9 +477,7 @@ function Ficha(): JSX.Element {
     notas: resumoNps(respostasDoCiclo),
     pesquisaAte: emAndamento && hoje <= periodo.prazo_pesquisa ? diaMes(periodo.prazo_pesquisa) : null,
     semCoordenador: m.coordenador === null,
-    confirmadoNaEscuta: dados.reunioes.some(
-      (r) => r.municipio === m.id && r.data >= periodo.inicio && r.data <= referencia && r.ata_em !== null && r.cronograma_confirmado,
-    ),
+    escuta: confirmadoNaEscuta(dados, m.id, doCiclo.ciclo, referencia),
   };
 
   // Z4
@@ -458,12 +497,21 @@ function Ficha(): JSX.Element {
   const contamNaCor = new Set(ocorrenciasDoAno(ocorrencias, dados.relatorios.filter((r) => r.municipio === m.id), hoje).map((o) => o.id));
   const reunioes = dados.reunioes.filter((x) => x.municipio === m.id).sort((a, b) => b.data.localeCompare(a.data));
   const ultimaAta = reunioes.find((r) => r.ata_em !== null);
-  // As observações de formação são as tarefas "observação de formação" concluídas (V2 p14). A decisão 94 (lida da DFF)
-  // caiu no plano de 02/12: a observação nasce na Tela 6. Ler também as da Tela 6 e as da amostra
-  // (`datasDasObservacoes`, como no `RelatorioMensal`) fica pendente, em "Para validar".
-  const observacoes = dados.tarefas
-    .filter((t) => t.municipio === m.id && t.chave === 'observacao_formacao' && t.concluida_em !== null)
-    .sort((a, b) => (b.concluida_em ?? '').localeCompare(a.concluida_em ?? ''));
+  // As observações de formação: as registradas na Tela 6 (também as da amostra semestral, sem tarefa) e as tarefas
+  // "observação de formação" concluídas (V2 p14), uma por registro, da mais nova à mais antiga. A decisão 94 (lida da
+  // DFF) caiu no plano de 02/12: a observação nasce na Tela 6.
+  const observacoes = observacoesDoMunicipio(dados, observacoesDaTela6, m.id).reverse();
+  // A aba "Momento reservado": as percepções e as ocorrências com o texto, registradas na Tela 9 (V2 p. 4).
+  const momentos = leReservado ? momentosReservados(dados, m.id) : [];
+  // As duas abas levam à Tela 9 do município: a gestora de referência registra; a SPE, a Líder e a gestora pedagógica só
+  // leem (V2 p. 4). WCAG 2.4.4: "Registrar" só quando a Tela 9 deixa registrar (a mesma regra dela): sem reunião nos
+  // últimos `dias_entre_reunioes` dias (ou com uma esperando a ata) e, no momento reservado, sem ele na reunião.
+  const registraEscuta = perfil.chave === 'gestora_referencia';
+  const esperandoAta = reuniaoEsperandoAta(dados.reunioes, m.id, hoje);
+  const soParaLeitura = reuniaoSoParaLeitura(dados.reunioes, m.id, hoje, parametros.dias_entre_reunioes, esperandoAta);
+  const registraAta = registraEscuta && !soParaLeitura;
+  const registraReservado = registraEscuta && !(soParaLeitura ?? esperandoAta)?.reservado;
+  const paraTela9 = `${RAIZ}/escuta/nova?municipio=${m.id}`;
   const respostas = dados.respostas.filter((x) => x.municipio === m.id && x.respondida_em <= hoje).sort((a, b) => b.respondida_em.localeCompare(a.respondida_em));
   const todasAsTarefas = dados.tarefas
     .filter((t) => t.municipio === m.id)
@@ -495,13 +543,14 @@ function Ficha(): JSX.Element {
     : 'ainda sem cor publicada';
 
   const colunasOcorrencias: ColunaResponsiva<Ocorrencia>[] = [
-    { title: 'Data', key: 'data', width: 64, className: 'tabular-nums', render: (_v, o) => <DiaDaTabela data={o.data} hoje={hoje} /> },
+    // 56 px ("30/11" e o ano embaixo, 36 px): a 1024 px, com 64, a tabela passava 1 px do contêiner da Z4.
+    { title: 'Data', key: 'data', width: 56, className: 'tabular-nums', render: (_v, o) => <DiaDaTabela data={o.data} hoje={hoje} /> },
     // 120 px: "Relacionamento" (99 px) não quebra no meio, nem com a Z5 em 1/3 do painel.
     { title: 'Origem', key: 'origem', width: 120, responsive: VISIVEL_A_PARTIR.md, render: (_v, o) => (o.trazida_por ? ROTULO_TRAZIDA_POR[o.trazida_por] : ORIGEM[o.origem]) },
     {
       title: 'Tipo',
       key: 'tipo',
-      width: 112,
+      width: 96,
       render: (_v, o) => (
         <>
           {o.tipo === 'reclamacao' ? <Selo tom="vermelho">reclamação</Selo> : <Selo tom="amarelo">leve</Selo>}
@@ -513,16 +562,18 @@ function Ficha(): JSX.Element {
     {
       title: 'Descrição',
       key: 'descricao',
-      // As 6 colunas do desenho de 1200 px para cima. A 1024 px, a Z4 divide a linha com a Z5 e tem 539 px; as outras 5
-      // colunas somam 492, e sobrariam 47 px para o texto: a Descrição vai para o "+" (exceção da 4.2, medida em 03/12).
-      responsive: VISIVEL_A_PARTIR.xl,
+      // As 6 colunas do desenho quando a Z4 tem espaço (`Z4_COM_DESCRICAO`): a 1280 px e de cerca de 1625 px em diante.
+      // Sem ele (a 1024 px, com o menu lateral, e de 1600 a cerca de 1625, com o "Como ler" à direita), o texto ficava
+      // com 23 a 97 px e partia a palavra: a Descrição vai para o "+" (exceção da 4.2, medida em 04/12).
+      // No PDF (N11) a coluna fica sempre: no papel não há o "+" nem a linha expandida.
+      ...(!imprimindo && larguraDaZ4 < Z4_COM_DESCRICAO && { responsive: VISIVEL_A_PARTIR.detalhe }),
       // O texto que a Tela 8 grava; o do momento reservado nunca aparece aqui (V2 p4).
       render: (_v, o) => (o.origem === 'momento_reservado' ? <AbaConfidencial>confidencial</AbaConfidencial> : o.descricao || '—'),
     },
     {
       title: 'Status',
       key: 'status',
-      width: 108,
+      width: 104,
       responsive: VISIVEL_A_PARTIR.sm,
       // O selo da Tela 8 (T2-08): aberta, encaminhada, respondida e, no cinza do desenho, encerrada.
       render: (_v, o) => <SeloStatus ocorrencia={o} />,
@@ -530,7 +581,7 @@ function Ficha(): JSX.Element {
     {
       title: 'Resposta',
       key: 'resposta',
-      width: 88,
+      width: 76,
       className: 'tabular-nums',
       responsive: VISIVEL_A_PARTIR.sm,
       // Decisão 50: o tempo até a resposta, em horas corridas.
@@ -541,10 +592,8 @@ function Ficha(): JSX.Element {
           {
             title: 'Ações da gestora',
             key: 'acoes',
-            // O botão "Rever para reclamação" pede ~190 px: a Z4 só tem espaço para ele a partir de 1600 px (a 1024, as
-            // outras colunas já somam 492 dos 539 px). Mais estreito, as ações vão para a linha expandida.
-            width: 208,
-            responsive: VISIVEL_A_PARTIR.xxl,
+            // T2-08: o desenho tem só as 6 colunas; as ações ficam no "+", em qualquer largura.
+            responsive: VISIVEL_A_PARTIR.detalhe,
             render: (_v: unknown, o: Ocorrencia) => (
               // Na linha expandida do celular, as ações encolhem com a célula: o texto do botão quebra a linha (1.4.10).
               <span className="flex min-w-0 max-w-full flex-col items-start gap-2">
@@ -589,7 +638,8 @@ function Ficha(): JSX.Element {
     {
       title: 'Encaminhamentos',
       key: 'encaminhamentos',
-      responsive: VISIVEL_A_PARTIR.xl,
+      // Pela largura da Z4 (`Z4_COM_ENCAMINHAMENTOS`): a 1600 px, com 125 px, a palavra partia. No PDF, sempre.
+      ...(!imprimindo && larguraDaZ4 < Z4_COM_ENCAMINHAMENTOS && { responsive: VISIVEL_A_PARTIR.detalhe }),
       render: (_v, x) => (x.encaminhamentos === '' ? '—' : x.encaminhamentos),
     },
   ];
@@ -620,10 +670,50 @@ function Ficha(): JSX.Element {
     { title: 'O que precisamos melhorar', key: 'comentario', responsive: VISIVEL_A_PARTIR.xl, render: (_v, r) => r.comentario || '—' },
   ];
 
-  const colunasObservacoes: ColunaResponsiva<TarefaResposta>[] = [
-    { title: 'Data', key: 'data', width: 64, className: 'tabular-nums', render: (_v, t) => <DiaDaTabela data={t.concluida_em ?? ''} hoje={hoje} /> },
-    { title: 'Origem', key: 'origem', render: () => 'Concluída pela gestora pedagógica' },
+  const colunasObservacoes: ColunaResponsiva<ObservacaoDoMunicipio>[] = [
+    { title: 'Data', key: 'data', width: 64, className: 'tabular-nums', render: (_v, o) => <DiaDaTabela data={o.data} hoje={hoje} /> },
+    {
+      title: 'Coordenador',
+      key: 'coordenador',
+      render: (_v, o) => dados.coordenadores.find((c) => c.id === o.coordenador)?.nome ?? '—',
+    },
+    {
+      title: 'Origem',
+      key: 'origem',
+      render: (_v, o) => (o.origem === 'tela6' ? 'Registrada pela gestora pedagógica' : 'Tarefa concluída na tela Tarefas'),
+    },
   ];
+
+  const colunasMomentos: ColunaResponsiva<MomentoReservadoDaReuniao>[] = [
+    { title: 'Data', key: 'data', width: 64, className: 'tabular-nums', render: (_v, x) => <DiaDaTabela data={x.data} hoje={hoje} /> },
+    { title: 'Percepções do articulador', key: 'percepcoes', render: (_v, x) => x.percepcoes || '—' },
+    {
+      title: 'Ocorrências',
+      key: 'ocorrencias',
+      responsive: VISIVEL_A_PARTIR.md,
+      render: (_v, x) =>
+        x.ocorrencias.length === 0 ? (
+          'nenhuma'
+        ) : (
+          <ul className="m-0 list-none space-y-1 p-0">
+            {x.ocorrencias.map((o, i) => (
+              <li key={i}>
+                {o.tipo === 'reclamacao' ? <Selo tom="vermelho">reclamação</Selo> : <Selo tom="amarelo">leve</Selo>} {o.descricao}
+              </li>
+            ))}
+          </ul>
+        ),
+    },
+  ];
+
+  /** O link para a Tela 9 do município, no fim das abas Escutas e Momento reservado. */
+  const linkDaTela9 = (para: string, registra: boolean, registrar: string, ver: string): JSX.Element => (
+    <p className="m-0 mt-3">
+      <Link to={para} state={estado}>
+        {registra ? registrar : ver}
+      </Link>
+    </p>
+  );
 
   const colunasDecisoes: ColunaResponsiva<DecisaoNaFicha>[] = [
     { title: 'Data', key: 'data', width: 64, className: 'tabular-nums', render: (_v, x) => <DiaDaTabela data={x.d.publicada_em} hoje={hoje} /> },
@@ -667,51 +757,76 @@ function Ficha(): JSX.Element {
         <AvisoDaRevisao revisao={revisao} />
       </>
     ),
-    escutas: () =>
-      reunioes.length === 0 ? (
-        <Vazio />
-      ) : (
-        <ResponsiveTable<ReuniaoEscuta>
-          caption={legenda('Reuniões de escuta')}
-          rowKey="id"
-          columns={colunasEscutas}
-          dataSource={reunioes}
-          pagination={false}
-          rowClassName={(x) => (destacarAta && x.id === ultimaAta?.id ? 'linha-destaque' : '')}
-          nomeDaLinha={(x) => `reunião de ${formatarDia(x.data)}`}
-        />
-      ),
+    escutas: () => (
+      <>
+        {reunioes.length === 0 ? (
+          <Vazio />
+        ) : (
+          <ResponsiveTable<ReuniaoEscuta>
+            caption={legenda('Reuniões de escuta')}
+            rowKey="id"
+            columns={colunasEscutas}
+            dataSource={reunioes}
+            pagination={false}
+            rowClassName={(x) => (destacarAta && x.id === ultimaAta?.id ? 'linha-destaque' : '')}
+            nomeDaLinha={(x) => `reunião de ${formatarDia(x.data)}`}
+          />
+        )}
+        {/* WCAG 2.4.4: com uma reunião esperando a ata, a Tela 9 abre essa reunião, e não uma nova. */}
+        {linkDaTela9(
+          paraTela9,
+          registraAta,
+          esperandoAta ? `Registrar a ata da reunião de ${formatarDia(esperandoAta.data)}` : 'Registrar reunião de escuta',
+          'Ver a reunião de escuta',
+        )}
+      </>
+    ),
     reservado: () => (
       <>
         <p className="m-0 mb-2 text-sm">
           <AbaConfidencial>Confidencial:</AbaConfidencial> visível só para a gestora de referência, a SPE e a Líder do NFP. Nunca aparece
           para o coordenador.
         </p>
-        {reservadas.length === 0 ? (
-          <Vazio />
-        ) : (
-          <ResponsiveTable<Ocorrencia>
-            caption={legenda('Ocorrências do momento reservado')}
-            rowKey="id"
-            columns={colunasOcorrencias.filter((c) => c.key !== 'origem' && c.key !== 'descricao' && c.key !== 'acoes')}
-            dataSource={reservadas}
+        {momentos.length === 0 && reservadas.length === 0 && <Vazio />}
+        {momentos.length > 0 && (
+          <ResponsiveTable<MomentoReservadoDaReuniao>
+            caption={legenda('Momentos reservados, o mais recente primeiro')}
+            rowKey="reuniao"
+            columns={colunasMomentos}
+            dataSource={momentos}
             pagination={false}
-            nomeDaLinha={nomeDaOcorrencia}
+            nomeDaLinha={(x) => `momento reservado de ${formatarDia(x.data)}`}
           />
         )}
+        {/* As ocorrências do momento reservado no fluxo único, com o status (o texto fica nos momentos acima). */}
+        {reservadas.length > 0 && (
+          <>
+            {momentos.length > 0 && <h3 className="m-0 mb-2 mt-4 text-base font-bold">Ocorrências no fluxo único</h3>}
+            <ResponsiveTable<Ocorrencia>
+              caption={legenda('Ocorrências do momento reservado')}
+              rowKey="id"
+              columns={colunasOcorrencias.filter((c) => c.key !== 'origem' && c.key !== 'descricao' && c.key !== 'acoes')}
+              dataSource={reservadas}
+              pagination={false}
+              nomeDaLinha={nomeDaOcorrencia}
+            />
+          </>
+        )}
+        {/* A Tela 9 abre já na aba do momento reservado. */}
+        {linkDaTela9(`${paraTela9}&aba=reservado`, registraReservado, 'Registrar momento reservado', 'Ver o momento reservado')}
       </>
     ),
     observacoes: () =>
       observacoes.length === 0 ? (
         <Vazio />
       ) : (
-        <ResponsiveTable<TarefaResposta>
+        <ResponsiveTable<ObservacaoDoMunicipio>
           caption={legenda('Observações de formação')}
-          rowKey="id"
+          rowKey="chave"
           columns={colunasObservacoes}
           dataSource={observacoes}
           pagination={false}
-          nomeDaLinha={(t) => `observação de ${formatarDia(t.concluida_em ?? '')}`}
+          nomeDaLinha={(o) => `observação de ${formatarDia(o.data)}`}
         />
       ),
     pesquisas: () =>
@@ -871,11 +986,11 @@ function Ficha(): JSX.Element {
 
       {/* Z4 à esquerda e Z5 à direita, como no desenho, a 1024 e a 1280 px (regra de ouro 3 e 4.2); sem espaço para os
           dois (abaixo de 776 px de painel), a Z5 desce. O que sobra das bases vai 3 para 1: a 1280 px a Z4 fica com cerca
-          de 600 px, e as 6 abas (591 px) cabem numa linha. A 1024 px, com o menu lateral, a linha tem 854 px: a Z4 fica com
-          cerca de 540, as abas quebram em 2 linhas e a Descrição das ocorrências vai para o "+" (ela aparece de 1200 px
-          para cima). */}
+          de 630 px, e as 6 abas (591 px) cabem numa linha, também a 1600 (591 px de Z4). A 1024 px, com o menu lateral, a
+          linha tem 854 px: a Z4 fica com cerca de 540, as abas quebram em 2 linhas e a Descrição das ocorrências vai para o
+          "+" (ela aparece pela largura da Z4, `Z4_COM_DESCRICAO`). */}
       <div className="flex flex-wrap items-start gap-4">
-        <section aria-labelledby="ficha-historico" className="min-w-0 flex-[3_1_30rem]">
+        <section ref={setZ4} aria-labelledby="ficha-historico" className="min-w-0 flex-[3_1_30rem]">
           <TituloDeZona id="ficha-historico" numero={4}>
             Histórico do município
           </TituloDeZona>
@@ -895,16 +1010,21 @@ function Ficha(): JSX.Element {
             ))}
         </section>
 
-        {/* Cerca de 1/3 do painel, como no desenho (34% a 1280 px e 32% a 1920); empilhada, a largura toda. Os 17,5rem
-            de base guardam "Acompanhamento" inteiro ao lado do selo "a cada 15 dias". */}
-        <div className="min-w-0 flex-[1_1_17.5rem]">
+        {/* Cerca de 1/3 do painel, como no desenho (31% a 1280 px e 30% a 1920); empilhada, a largura toda. Os 17,5rem
+            de base guardam "Acompanhamento" inteiro ao lado do selo "a cada 15 dias" a 1024 px (com 15rem, a Z5 ficava
+            com 270 px, e o selo descia). De 1200 px em diante a base é 15rem: a Z4 ganha cerca de 30 px, o que leva a
+            Descrição a 1280 e as 6 abas numa linha a 1600, e a Z5 fica com 277 px ou mais, com o selo ao lado. */}
+        <div className="min-w-0 flex-[1_1_17.5rem] xl:flex-[1_1_15rem]">
           <CartaoZona numero={5} destaque={RESPOSTA_DA_COR[cor]} titulo={`Resposta ao ${corEscrita(cor)}`}>
             <ul role="list" className="m-0 list-none space-y-2.5 p-0">
               {linhasDaResposta.map((item) => {
                 if (!('id' in item)) {
                   return (
-                    <li key={item.nome} className="flex items-start justify-between gap-3">
-                      <span>
+                    // O selo fica ao lado do nome, como no desenho; só desce para a linha de baixo quando nem a palavra mais
+                    // longa do nome cabe ao lado dele (a 320 px com o espaçamento da WCAG 1.4.12, em que ele passava da
+                    // janela).
+                    <li key={item.nome} className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+                      <span className="grow basis-[min-content]">
                         {item.nome}
                         {/* Lida entre o nome e o selo; na tela, o vão já separa. */}
                         {item.cada && <span className="sr-only">,</span>}

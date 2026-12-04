@@ -44,7 +44,6 @@ import {
   coordenadoresDaPedagogica,
   errosDaObservacao,
   observacoesIniciais,
-  relatoriosEsperados,
   type CampoObrigatorio,
   type NovaObservacao,
   type ObservacaoFormacao,
@@ -52,6 +51,7 @@ import {
 } from './pedagogica';
 import { DIAS_ENTRE_REUNIOES, lista, periodicidadeDaCor, statusDaOcorrencia, tarefaAberta, validarDecisao } from './regras';
 import type {
+  Ciclo,
   Cor,
   DecisaoComite,
   NumerosCronograma,
@@ -90,7 +90,7 @@ export interface EstadoSemaforoDemo {
   alteracoes: Alteracao[];
   /** Tela 6: as observações de formação registradas na sessão (as da demonstração ficam no provider). */
   observacoes: ObservacaoFormacao[];
-  /** Tela 6: as reaberturas de relatório mensal, que ficam na auditoria. */
+  /** Tela 6: as reaberturas de relatório do ciclo, que ficam na auditoria. */
   reaberturas: Reabertura[];
   /** As cores confirmadas no Comitê e ainda não publicadas, por município. */
   confirmacoes: Readonly<Record<number, Confirmacao>>;
@@ -268,14 +268,8 @@ export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemafo
       const { municipio, coordenador, mes } = acao.relatorio;
       const mesmo = (r: RelatorioMensal): boolean => r.municipio === municipio && r.coordenador === coordenador && r.mes === mes;
       const corrigidos = d.relatorios.filter(mesmo).map((r) => ({ ...r, corrigido_em: d.data_referencia }));
-      // Tela 6: o reenvio dos relatórios de todos os municípios do coordenador naquele mês (PR B1) fecha a reabertura,
-      // que continua na auditoria.
-      const reaberturas = estado.reaberturas.map((r) => {
-        if (r.coordenador !== acao.relatorio.coordenador || r.mes !== mes || r.reenviado_em) return r;
-        const reenviados = [...new Set([...(r.reenviados ?? []), municipio])];
-        const todos = relatoriosEsperados(d, r.coordenador, mes).every((n) => reenviados.includes(n.municipio));
-        return { ...r, reenviados, ...(todos && { reenviado_em: d.data_referencia }) };
-      });
+      // A reabertura da Tela 6 é do relatório do ciclo (i4 p07): o reenvio dele é da Tela 7.3 (frente L), e não do
+      // relatório mensal.
       return {
         ...comDado(
           {
@@ -286,7 +280,6 @@ export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemafo
           municipio,
           d.data_referencia,
         ),
-        reaberturas,
       };
     }
     case 'reuniao': {
@@ -580,10 +573,10 @@ export interface ValorSemaforoDemo {
    * aberta do município (V2 p14). Devolve os erros de cada campo (vazio = gravou).
    */
   registrarObservacao: (o: NovaObservacao, desde: string) => Partial<Record<CampoObrigatorio, string>>;
-  /** Tela 6: as reaberturas de relatório mensal (auditoria). */
+  /** Tela 6: as reaberturas de relatório do ciclo (auditoria). */
   reaberturas: Reabertura[];
-  /** Tela 6: reabre o relatório enviado, com o motivo; devolve o erro, ou `null` quando reabriu. */
-  reabrirRelatorio: (coordenador: number, mes: string, motivo: string) => string | null;
+  /** Tela 6: reabre o relatório do ciclo enviado, com o motivo; devolve o erro, ou `null` quando reabriu. */
+  reabrirRelatorio: (coordenador: number, ciclo: Ciclo, motivo: string) => string | null;
   /**
    * Tela 6, rascunho automático (V2 10.7): o que está escrito no registro da observação, por coordenador. Os campos
    * gravam aqui ao mudar e leem daqui ao abrir; gravar a observação apaga o do coordenador.
@@ -633,6 +626,29 @@ export function reuniaoFeitaPerto(
   dias: number = DIAS_ENTRE_REUNIOES,
 ): ReuniaoEscuta | undefined {
   return reunioes.find((x) => x.municipio === municipio && x.data <= hoje && Math.abs(Date.parse(x.data) - Date.parse(data)) < dias * DIA);
+}
+
+/** A reunião do município que já aconteceu e espera a ata (a mais antiga): a Tela 9 abre nela. */
+export function reuniaoEsperandoAta(reunioes: readonly ReuniaoEscuta[], municipio: number, hoje: string): ReuniaoEscuta | null {
+  return reunioes.filter((r) => r.municipio === municipio && r.ata_em === null && r.data <= hoje).sort((a, b) => a.data.localeCompare(b.data))[0] ?? null;
+}
+
+/**
+ * A reunião que a Tela 9 do município abre só para leitura, sem reunião nova a registrar: a com a ata de hoje ou, sem
+ * reunião esperando a ata, a feita a menos de `dias` dias (a reunião é uma por vez). A Ficha usa a mesma regra para
+ * dizer "Registrar" ou "Ver" no link da Tela 9 (WCAG 2.4.4).
+ */
+export function reuniaoSoParaLeitura(
+  reunioes: readonly ReuniaoEscuta[],
+  municipio: number,
+  hoje: string,
+  dias: number,
+  esperandoAta: ReuniaoEscuta | null = reuniaoEsperandoAta(reunioes, municipio, hoje),
+): ReuniaoEscuta | undefined {
+  return (
+    reunioes.filter((r) => r.municipio === municipio && r.ata_em === hoje).at(-1) ??
+    (esperandoAta ? undefined : reuniaoFeitaPerto(reunioes, municipio, hoje, hoje, dias))
+  );
 }
 
 const erroReuniaoPerto = (perto: ReuniaoEscuta, dias: number): string =>
@@ -1121,9 +1137,9 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
   );
 
   const reabrirRelatorio = useCallback(
-    (coordenador: number, mes: string, motivo: string): string | null => {
+    (coordenador: number, ciclo: Ciclo, motivo: string): string | null => {
       if (motivo.trim() === '') return 'Escreva o motivo: ele fica na auditoria.';
-      dispatch({ tipo: 'reabertura', reabertura: { coordenador, mes, motivo: motivo.trim(), em: hoje } });
+      dispatch({ tipo: 'reabertura', reabertura: { coordenador, ciclo, motivo: motivo.trim(), em: hoje } });
       return null;
     },
     [hoje],

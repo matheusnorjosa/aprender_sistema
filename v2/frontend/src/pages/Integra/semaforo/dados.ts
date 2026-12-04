@@ -108,6 +108,11 @@ export interface MunicipioSemaforo {
   gestora_referencia: number;
   /** Os projetos do município (pelo menos um). */
   projetos: ProjetoMunicipio[];
+  /**
+   * O mês (AAAA-MM) em que as formações do ano começam no município, pelo cronograma (decisão 32; janeiro é férias).
+   * Antes dele, no mesmo ano, não há formação nem relatório devido. Ausente = desde janeiro.
+   */
+  inicio_das_formacoes?: string;
 }
 
 /**
@@ -936,6 +941,7 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
     const chanceDeAlerta = rng() < 0.7 ? 0.05 : 0.3;
     // Decisão 32: as formações de 2026 começam num mês diferente em cada município.
     const inicio2026 = sortear(INICIO_DAS_FORMACOES_2026);
+    m.inicio_das_formacoes = inicio2026;
     let semRespostaAntes = false;
     // Ocorrências contam o ano todo: uma segunda no mesmo ano daria vermelho (fica para a história).
     const anosComOcorrencia = new Set<string>();

@@ -89,12 +89,25 @@ describe('Tela 11 · Configurações', { timeout: 20000 }, () => {
     expect(within(prazos).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Prazo', 'Valor', 'Contagem']);
     expect(within(prazos).getAllByRole('rowheader').map((c) => c.textContent)).toEqual([
       'Resposta à pesquisa sugestão',
-      'Relatório mensal sugestão',
+      'Relatório do ciclo do coordenador',
+      'Ações do Plano de Ação: “atenção”',
+      '1º contato com a SME',
       'Ata da reunião de escuta sugestão',
       'Encaminhamento de ocorrência',
       'Vermelho: contato · reunião · plano · devolutiva',
       'Amarelo: contato com o articulador',
     ]);
+    // i4 p15: as duas linhas novas, com o padrão 5 e a contagem do desenho.
+    const linhaDe = (nome: string) => within(prazos).getByRole('rowheader', { name: nome }).closest('tr')!;
+    expect(linhaDe('Ações do Plano de Ação: “atenção”')).toHaveTextContent(/dias úteis antes do prazo$/);
+    expect(within(prazos).getByLabelText('Ações do Plano de Ação, atenção: dias úteis antes do prazo')).toHaveValue('5');
+    expect(linhaDe('1º contato com a SME')).toHaveTextContent(/dias úteis após ser informado pelos gestores de relacionamento e comercial$/);
+    expect(
+      within(prazos).getByLabelText('1º contato com a SME: prazo, em dias úteis após ser informado pelos gestores de relacionamento e comercial'),
+    ).toHaveValue('5');
+    expect(linhaDe('Relatório do ciclo do coordenador')).toHaveTextContent(/dia útil após o fim do ciclo$/);
+    // Nos Prazos, o selo "sugestão" fica embaixo do rótulo (i4 p15).
+    expect(within(linhaDe('Resposta à pesquisa sugestão')).getByText('sugestão').closest('span.block')).not.toBeNull();
     // D13: o prazo do vermelho em 4 campos, cada um com a sua unidade.
     for (const nome of ['do contato', 'da reunião', 'do plano', 'da devolutiva']) {
       expect(within(prazos).getByLabelText(`Vermelho: prazo ${nome}, em dias úteis`)).toBeInTheDocument();
@@ -137,8 +150,10 @@ describe('Tela 11 · Configurações', { timeout: 20000 }, () => {
       '14/11 · SPE · feriado estadual incluído',
     ]);
     expect(within(vigencia).getByRole('button', { name: 'Salvar parâmetros' })).toBeInTheDocument();
-    // 6 selos "sugestão": média, NPS, pesquisa, relatório, ata e a contagem do vermelho.
-    expect(screen.getAllByText('sugestão')).toHaveLength(6);
+    // i4 p15: 5 selos "sugestão": média e NPS (Z2); pesquisa, ata e a contagem do vermelho (Z3). O relatório do ciclo
+    // deixou de ser sugestão.
+    expect(screen.getAllByText('sugestão')).toHaveLength(5);
+    expect(within(prazos).getAllByText('sugestão')).toHaveLength(3);
   });
 
   test('Z4: ciclos por ano sai da conta; a nota diz como a janela das ocorrências conta hoje', async () => {
@@ -243,9 +258,9 @@ describe('Tela 11 · Configurações', { timeout: 20000 }, () => {
     expect(erro).toHaveClass('col-span-2');
   });
 
-  test('o "º" do relatório mensal fica dentro do campo, colado ao número, e some com o campo vazio', async () => {
+  test('o "º" do relatório do ciclo fica dentro do campo, colado ao número, e some com o campo vazio', async () => {
     await abrir();
-    const campo = screen.getByLabelText('Relatório mensal: prazo, em dia útil do mês seguinte');
+    const campo = screen.getByLabelText('Relatório do ciclo do coordenador: prazo, em dia útil após o fim do ciclo');
     const caixa = campo.parentElement!;
     expect(caixa).toHaveClass('relative');
     // Uma cópia invisível do número empurra o "º": acompanha qualquer espaçamento entre letras (WCAG 1.4.12).
@@ -422,7 +437,7 @@ describe('Tela 11 · Configurações', { timeout: 20000 }, () => {
     expect(screen.getAllByRole('columnheader').map((c) => c.textContent)).toContain('Gatilho técnico');
     // O acúmulo de amarelos é parâmetro da Z4: a mensagem segue o valor salvo.
     expect(screen.getByText('Indicador vermelho ou acúmulo de 3 amarelos')).toBeInTheDocument();
-    expect(screen.getByText('Job diário (6º dia útil)')).toBeInTheDocument();
+    expect(screen.getByText('Job diário (6º dia útil após o fim do ciclo)')).toBeInTheDocument();
     const nota = screen.getByText(/^Os alertas vão pelo sino e por e-mail/);
     expect(within(nota).getByText('sugestão')).toBeInTheDocument();
   });
@@ -516,5 +531,27 @@ describe('Tela 11 · Configurações', { timeout: 20000 }, () => {
     for (const oque of ['prazo da pesquisa', 'feriado estadual incluído']) {
       expect(within(screen.getByText(oque).closest('tr')!).getAllByRole('cell')[1]).toHaveTextContent('SPE (exemplo do desenho)');
     }
+  });
+
+  test('a reabertura de um relatório do ciclo (Tela 6) entra na auditoria, como a nota da Tela 6 promete', async () => {
+    const coordenador = DADOS.coordenadores[0]!;
+    function Reabrir(): null {
+      const { reabrirRelatorio } = useSemaforoDemo();
+      useEffect(() => void reabrirRelatorio(coordenador.id, cicloAnterior(DADOS.ciclo_atual), 'Faltou a frequência.'), [reabrirRelatorio]);
+      return null;
+    }
+    render(
+      <MemoryRouter initialEntries={[`${R}/auditoria`]}>
+        <SemaforoDemoProvider dados={DADOS}>
+          <Reabrir />
+          <Routes>
+            <Route path="/integra/semaforo/configuracoes/:aba" element={<Administracao />} />
+          </Routes>
+        </SemaforoDemoProvider>
+      </MemoryRouter>,
+    );
+    const linha = (await screen.findByText(`reabertura do relatório de ${coordenador.nome} do Ciclo 5 · 2026: Faltou a frequência.`)).closest('tr')!;
+    expect(linha).toHaveTextContent('07/12/2026');
+    expect(within(linha).getAllByRole('cell')[1]).toHaveTextContent('Gestora pedagógica');
   });
 });

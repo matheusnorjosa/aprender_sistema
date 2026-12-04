@@ -60,7 +60,15 @@ function prazoDe(chave: ChaveTarefa, oque: string): Campo {
   };
 }
 
-type Simples = 'dias_uteis_pesquisa' | 'dia_util_do_relatorio' | 'dias_uteis_ata' | 'meta_resposta_horas' | 'amarelos_para_vermelho' | 'ciclos_para_voltar_ao_verde';
+type Simples =
+  | 'dias_uteis_pesquisa'
+  | 'dia_util_do_relatorio'
+  | 'dias_uteis_atencao_do_plano'
+  | 'dias_uteis_primeiro_contato_sme'
+  | 'dias_uteis_ata'
+  | 'meta_resposta_horas'
+  | 'amarelos_para_vermelho'
+  | 'ciclos_para_voltar_ao_verde';
 
 function numeroDe(chave: Simples, oque: string, extra: Partial<Campo> & Pick<Campo, 'faixa'>): Campo {
   return {
@@ -82,12 +90,17 @@ export const CAMPOS = {
   cronograma_verde: faixaDe('cronograma', 'verde', 'faixa verde do cronograma', { decimal: true, sufixo: '%' }),
   cronograma_amarelo: faixaDe('cronograma', 'amarelo', 'faixa amarela do cronograma', { decimal: true, sufixo: '%' }),
   prazo_pesquisa: numeroDe('dias_uteis_pesquisa', 'prazo da pesquisa', { unidade: () => 'dias úteis', faixa: de1a(30) }),
-  prazo_relatorio: numeroDe('dia_util_do_relatorio', 'prazo do relatório mensal', {
+  prazo_relatorio: numeroDe('dia_util_do_relatorio', 'prazo do relatório do ciclo do coordenador', {
     sufixo: 'º',
     unidade: () => 'dia útil',
     // Todo mês tem ao menos 20 dias úteis.
     faixa: () => ({ minimo: 1, maximo: 20, erro: 'Use um número inteiro de 1 a 20.' }),
   }),
+  prazo_atencao_plano: numeroDe('dias_uteis_atencao_do_plano', 'prazo de "atenção" das ações do Plano de Ação', {
+    unidade: () => 'dias úteis',
+    faixa: de1a(30),
+  }),
+  prazo_contato_sme: numeroDe('dias_uteis_primeiro_contato_sme', 'prazo do 1º contato com a SME', { unidade: () => 'dias úteis', faixa: de1a(30) }),
   prazo_ata: numeroDe('dias_uteis_ata', 'prazo da ata da reunião de escuta', { unidade: () => 'dias úteis', faixa: de1a(30) }),
   // Dívida: o mesmo número vale para encaminhar a ocorrência e para a meta do tempo médio até a resposta, que a
   // decisão de 02/12 separa. Sem o estado "encaminhada", fica um só; o PR I o separa em horas para encaminhar e meta.

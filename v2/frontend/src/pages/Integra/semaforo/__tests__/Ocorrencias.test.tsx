@@ -857,13 +857,19 @@ describe('X-03 · Minhas ocorrências (sem desenho)', { timeout: 30000 }, () => 
 });
 
 describe('T8-08 · a gestora revê o tipo na aba de ocorrências da Ficha', { timeout: 30000 }, () => {
-  // A partir de 1600 px, as "Ações da gestora" ficam na linha (abaixo disso, na linha expandida).
+  // T2-08: as "Ações da gestora" ficam na linha expandida, em qualquer largura (o desenho tem só as 6 colunas).
   beforeEach(() => definirLarguraTela(1600));
+  const DE_30_11 = 'ocorrência de 30/11/2026 às 10:15';
+  /** Abre o "+" da linha da ocorrência, onde ficam as ações da gestora. */
+  async function abrirAcoes(user: ReturnType<typeof userEvent.setup>, de: string | RegExp = DE_30_11): Promise<void> {
+    await user.click(screen.getByRole('button', { name: typeof de === 'string' ? `Expandir linha de ${de}` : de }));
+  }
 
   test('a gestora de referência revê a reclamação para leve: o original fica escrito e o vermelho não cai', async () => {
     const user = userEvent.setup();
     abrir(`${R}/municipio/${HORIZONTE}`);
     await screen.findByRole('heading', { level: 1, name: 'Ficha do município' });
+    await abrirAcoes(user);
     await user.click(screen.getByRole('button', { name: /^Rever para leve a ocorrência de 30\/11\/2026 às 10:15/ }));
     const aviso = screen.getByRole('status', { name: 'Revisão do tipo' });
     expect(aviso).toHaveTextContent('Tipo revisto: a ocorrência de 30/11/2026 às 10:15 era reclamação e agora é leve. O tipo original fica guardado.');
@@ -885,6 +891,7 @@ describe('T8-08 · a gestora revê o tipo na aba de ocorrências da Ficha', { ti
     await user.click(screen.getByRole('button', { name: 'Registrar ocorrência' }));
     await user.click(screen.getByRole('button', { name: 'Ir à Ficha de Sobral' }));
     await screen.findByRole('heading', { level: 1, name: 'Ficha do município' });
+    await abrirAcoes(user, /^Expandir linha de ocorrência de 07\/12\/2026/);
     await user.click(screen.getByRole('button', { name: /^Rever para leve a ocorrência de 07\/12\/2026/ }));
     expect(screen.getByRole('status', { name: 'Revisão do tipo' })).toHaveTextContent(
       'Cor em vigor: Vermelho provisório desde 07/12: aguarda o Comitê. O vermelho não cai sozinho: a SPE seria avisada e o Comitê decide.',
@@ -902,21 +909,24 @@ describe('T8-08 · a gestora revê o tipo na aba de ocorrências da Ficha', { ti
     abrir(`${R}/municipio/${HORIZONTE}`, comHorizonte({ status: 'aberta', respondida_em: null }));
     await screen.findByRole('heading', { level: 1, name: 'Ficha do município' });
     const linha = (): HTMLElement => linhaCom(screen.getByRole('table', { name: 'Ocorrências' }), '30/11');
+    // As ações ficam na linha expandida, logo abaixo da linha.
+    const acoes = (): HTMLElement => linha().nextElementSibling as HTMLElement;
     const de = 'a ocorrência de 30/11/2026 às 10:15';
     // O 1º selo da linha é o do tipo; o 2º, o da coluna Status.
     const status = (): Element | undefined => linha().querySelectorAll('.sem-selo')[1];
-    const resposta = (): HTMLElement => within(linha()).getAllByRole('cell').at(-2)!;
+    const resposta = (): HTMLElement => within(linha()).getAllByRole('cell').at(-1)!;
     expect(status()).toHaveTextContent('aberta');
-    await user.click(within(linha()).getByRole('button', { name: `Encaminhar ${de}` }));
+    await abrirAcoes(user);
+    await user.click(within(acoes()).getByRole('button', { name: `Encaminhar ${de}` }));
     expect(status()).toHaveTextContent('encaminhada');
     expect(resposta()).toHaveTextContent(/^—$/);
-    await user.click(within(linha()).getByRole('button', { name: `Marcar respondida ${de}` }));
+    await user.click(within(acoes()).getByRole('button', { name: `Marcar respondida ${de}` }));
     expect(status()).toHaveTextContent('respondida');
     // Decisão 50: as horas corridas de 30/11 às 10:15 até hoje.
     expect(resposta()).toHaveTextContent(/^\d+ h$/);
-    await user.click(within(linha()).getByRole('button', { name: `Encerrar ${de}` }));
+    await user.click(within(acoes()).getByRole('button', { name: `Encerrar ${de}` }));
     expect(status()).toHaveTextContent('encerrada');
-    expect(within(linha()).queryByRole('button', { name: /^(Encaminhar|Marcar respondida|Encerrar) / })).toBeNull();
+    expect(within(acoes()).queryByRole('button', { name: /^(Encaminhar|Marcar respondida|Encerrar) / })).toBeNull();
   });
 
   test('WCAG 2.4.3 e 4.1.3: pelo teclado, cada mudança de status é anunciada, e o "Encerrar" leva o foco ao selo', async () => {
@@ -926,6 +936,7 @@ describe('T8-08 · a gestora revê o tipo na aba de ocorrências da Ficha', { ti
     const aviso = screen.getByRole('status', { name: 'Status da ocorrência' });
     expect(aviso).toBeEmptyDOMElement();
     const de = 'a ocorrência de 30/11/2026 às 10:15';
+    await abrirAcoes(user);
     screen.getByRole('button', { name: `Encaminhar ${de}` }).focus();
     await user.keyboard('{Enter}');
     expect(aviso).toHaveTextContent('Ocorrência de 30/11/2026 às 10:15: encaminhada.');
@@ -939,14 +950,17 @@ describe('T8-08 · a gestora revê o tipo na aba de ocorrências da Ficha', { ti
     expect(screen.queryByRole('button', { name: `Encerrar ${de}` })).toBeNull();
     expect(document.activeElement).not.toBe(document.body);
     expect(document.activeElement).toHaveTextContent(/^encerrada$/);
-    expect(linhaCom(screen.getByRole('table', { name: 'Ocorrências' }), '30/11')).toContainElement(document.activeElement as HTMLElement);
+    // O selo das ações, na linha expandida da mesma ocorrência.
+    expect(linhaCom(screen.getByRole('table', { name: 'Ocorrências' }), '30/11').nextElementSibling).toContainElement(document.activeElement as HTMLElement);
     expect(aviso).toHaveTextContent('Ocorrência de 30/11/2026 às 10:15: encerrada.');
   });
 
   test('o ciclo publicado nunca muda: a ocorrência de um ciclo fechado não tem "Rever", só o status', async () => {
+    const user = userEvent.setup();
     abrir(`${R}/municipio/${DE_CICLO_FECHADO.municipio}`);
     await screen.findByRole('heading', { level: 1, name: 'Ficha do município' });
     const de = `a ocorrência de ${textoDataHora(DE_CICLO_FECHADO.registrada_em)}`;
+    await abrirAcoes(user, `ocorrência de ${textoDataHora(DE_CICLO_FECHADO.registrada_em)}`);
     expect(screen.getByRole('button', { name: `Encerrar ${de}` })).toBeInTheDocument();
     expect(screen.queryAllByRole('button').filter((b) => /^Rever para /.test(b.getAttribute('aria-label') ?? '') && b.getAttribute('aria-label')!.endsWith(de))).toEqual([]);
   });
@@ -968,6 +982,7 @@ describe('T8-08 · a gestora revê o tipo na aba de ocorrências da Ficha', { ti
     const user = userEvent.setup();
     abrir(`${R}/municipio/${HORIZONTE}`);
     await screen.findByRole('heading', { level: 1, name: 'Ficha do município' });
+    await abrirAcoes(user);
     await user.click(screen.getByRole('button', { name: /^Rever para leve a ocorrência de 30\/11\/2026 às 10:15/ }));
     await user.click(screen.getByRole('button', { name: /^Encerrar a ocorrência de 30\/11\/2026 às 10:15/ }));
     expect(screen.getByRole('status', { name: 'Revisão do tipo' })).not.toBeEmptyDOMElement();
@@ -986,6 +1001,7 @@ describe('T8-08 · a gestora revê o tipo na aba de ocorrências da Ficha', { ti
     try {
       abrir(`${R}/municipio/${HORIZONTE}`, comHorizonte({ status: 'aberta', respondida_em: null }));
       await screen.findByRole('heading', { level: 1, name: 'Ficha do município' });
+      await abrirAcoes(user);
       await user.click(screen.getByRole('button', { name: /^Rever para leve a ocorrência de 30\/11\/2026 às 10:15/ }));
       expect(rolar).toHaveBeenLastCalledWith({ block: 'nearest' });
       expect(rolar.mock.contexts.at(-1)).toBe(screen.getByRole('status', { name: 'Revisão do tipo' }));

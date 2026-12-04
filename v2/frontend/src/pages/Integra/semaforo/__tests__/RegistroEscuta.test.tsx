@@ -217,8 +217,11 @@ describe('Tela 9 — Registro da reunião de escuta e do momento reservado', { t
     expect(within(z4).getByText('Nenhuma ocorrência até agora.')).toHaveClass('sr-only');
     const mais = within(z4).getByRole('button', { name: '+ Adicionar ocorrência' });
     expect(mais).toHaveAttribute('aria-expanded', 'false');
+    // aria-controls só aponta para a linha nova quando ela existe.
+    expect(mais).not.toHaveAttribute('aria-controls');
     await user.click(mais);
     expect(mais).toHaveAttribute('aria-expanded', 'true');
+    expect(document.getElementById(mais.getAttribute('aria-controls') ?? '')).not.toBeNull();
     // N44: a linha nova entra na própria lista, com o fundo creme, e o foco vai para ela.
     const nova = within(within(z4).getByRole('list', { name: 'Ocorrências da reunião' })).getByRole('listitem');
     expect(nova).toHaveStyle({ background: VISUAL_SEMAFORO.linhaOcorrencia });
@@ -267,13 +270,13 @@ describe('Tela 9 — Registro da reunião de escuta e do momento reservado', { t
     expect(mais).toHaveAttribute('aria-expanded', 'true');
   });
 
-  test('T9-06: "Confirmar o cronograma": relatório × confirmado, e o rodapé recalculado com o confirmado', async () => {
+  test('T9-06 (i4 p13): "Confirmar o cronograma": registros × confirmado, e o rodapé recalculado com o confirmado', async () => {
     const user = userEvent.setup();
     await abrir(HORIZONTE.id);
     const z5 = regiao('Confirmar o cronograma');
-    expect(z5).toHaveTextContent('Números dos relatórios mensais do ciclo. Confirme ou corrija com o município.');
+    expect(z5).toHaveTextContent('Números dos registros do coordenador no ciclo (fichas A e C). Confirme ou corrija com o município.');
     const tabela = within(z5).getByRole('table');
-    expect(within(tabela).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Número', 'Relatório', 'Confirmado']);
+    expect(within(tabela).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Número', 'Registros', 'Confirmado']);
     const relatado = relatadoNoCiclo(DADOS, HORIZONTE.id, DADOS.ciclo_atual);
     const esperado = [
       ['Formações previstas', relatado.formacoes_previstas],
@@ -283,7 +286,9 @@ describe('Tela 9 — Registro da reunião de escuta e do momento reservado', { t
     ] as const;
     const linhas = within(tabela).getAllByRole('row').slice(1);
     expect(linhas.map((l) => [within(l).getByRole('rowheader').textContent, Number(within(l).getAllByRole('cell')[0]!.textContent)])).toEqual(esperado);
-    // O confirmado começa igual ao relatório.
+    // i4 p13: o rótulo numa coluna estreita, "Formações / previstas" em 2 linhas.
+    expect(within(linhas[0]!).getByText('Formações previstas')).toHaveClass('block', 'max-w-[8.5rem]');
+    // O confirmado começa igual aos registros.
     for (const [rotulo, valor] of esperado) {
       expect(within(tabela).getByRole('spinbutton', { name: `${rotulo} Confirmado` })).toHaveValue(valor);
     }
@@ -388,7 +393,7 @@ describe('Tela 9 — Registro da reunião de escuta e do momento reservado', { t
     expect(screen.queryByRole('button', { name: 'Registrar ata' })).toBeNull();
     // A reunião dos dados simulados não guardou números: a Z5 não diz que foram confirmados.
     expect(feita.cronograma).toBeUndefined();
-    expect(regiao('Confirmar o cronograma')).toHaveTextContent('A reunião não confirmou os números: vale o que os relatórios mensais trazem.');
+    expect(regiao('Confirmar o cronograma')).toHaveTextContent('A reunião não confirmou os números: vale o que os registros do coordenador trazem.');
     // O momento reservado dela ainda pode entrar (S9), se ainda não entrou.
     await user.click(screen.getByRole('tab', { name: 'Momento reservado · confidencial' }));
     if (feita.reservado) expect(regiao('Registro do momento reservado')).toHaveTextContent('Registrado em');
@@ -431,8 +436,8 @@ describe('Tela 9 — Registro da reunião de escuta e do momento reservado', { t
     });
     expect(selo).toHaveTextContent('Cronograma cumprido77,78% · amarelo');
     expect(valoresDoCiclo(demo().dados, HORIZONTE.id, DADOS.ciclo_atual, HOJE).cronograma).toBeCloseTo(77.78, 2);
-    expect(z5).toHaveTextContent('Inclui 1 relatório que chegou depois da ata.');
-    // A coluna "Relatório" continua a que a reunião viu (novembro): o de dezembro não estava nela.
+    expect(z5).toHaveTextContent('Inclui 1 registro que chegou depois da ata.');
+    // A coluna "Registros" continua a que a reunião viu (novembro): o de dezembro não estava nela.
     const relatado = relatadoNoCiclo(DADOS, HORIZONTE.id, DADOS.ciclo_atual);
     const linhas = within(z5).getAllByRole('row').slice(1);
     expect(linhas.map((l) => Number(within(l).getAllByRole('cell')[0]!.textContent))).toEqual([

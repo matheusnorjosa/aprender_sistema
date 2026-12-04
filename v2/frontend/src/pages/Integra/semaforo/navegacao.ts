@@ -38,7 +38,7 @@ export const ITENS: Record<ChaveItem, { rotulo: string; rota: string }> = {
   // A p10 mostra "Registrar" ativo na Tela 9.
   registrar: { rotulo: 'Registrar', rota: 'escuta/nova' },
   pedagogica: { rotulo: 'Observações', rota: 'pedagogica' },
-  relatorios: { rotulo: 'Relatórios mensais', rota: 'pedagogica/relatorios' },
+  relatorios: { rotulo: 'Relatórios do ciclo', rota: 'pedagogica/relatorios' },
   coordenador: { rotulo: 'Meus relatórios', rota: 'coordenador' },
   resultados: { rotulo: 'Resultados dos meus municípios', rota: 'coordenador/resultados' },
   ocorrencia: { rotulo: 'Nova ocorrência', rota: 'ocorrencia/nova' },
@@ -275,8 +275,8 @@ export const TELAS_DO_DESENHO = {
     pergunta: 'quais formações preciso observar e onde minha presença é necessária?',
     pagina: 7,
   },
-  // Sem desenho no PDF (X-04): a zona 4 da Tela 6 com todos os meses.
-  relatorios: { titulo: 'Relatórios mensais' },
+  // Sem desenho no PDF (X-04): a zona 4 da Tela 6 com todos os ciclos do ano.
+  relatorios: { titulo: 'Relatórios do ciclo' },
 } as const satisfies Record<string, DadosDaTela>;
 
 /** As telas da seção 2.1 que ainda não existem no protótipo (o marco vem do plano aprovado, seção 6 da especificação). */

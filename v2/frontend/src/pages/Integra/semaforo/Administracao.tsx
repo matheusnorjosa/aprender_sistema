@@ -248,11 +248,12 @@ function Mensagens(): JSX.Element {
       texto: '{município} ainda não respondeu a pesquisa do ciclo. O prazo vai até {data}: {link}',
     },
     {
-      modelo: 'Relatório mensal não enviado',
+      // Desenho V3 (d3 p20, tabela 11): o relatório passou a ser do ciclo.
+      modelo: 'Relatório do ciclo não enviado',
       quem: 'Coordenador e gestora pedagógica',
       quando: 'No dia seguinte ao prazo',
-      gatilho: `Job diário (${parametros.dia_util_do_relatorio + 1}º dia útil)`,
-      texto: `O relatório de {mês} de {município} não chegou até o ${parametros.dia_util_do_relatorio}º dia útil: {link}`,
+      gatilho: `Job diário (${parametros.dia_util_do_relatorio + 1}º dia útil após o fim do ciclo)`,
+      texto: `O relatório do {ciclo} de {coordenador} não chegou até o ${parametros.dia_util_do_relatorio}º dia útil após o fim do ciclo: {link}`,
     },
     {
       modelo: 'Reunião de escuta fora do período',
@@ -350,7 +351,7 @@ const valor = (cor: Cor | undefined, texto: string | undefined): ReactNode => (c
  * linhas de exemplo do desenho (Z5) ficam marcadas como exemplo: não são trilha real.
  */
 function Auditoria(): JSX.Element {
-  const { dados, alteracoes, anotacoes } = useSemaforoDemo();
+  const { dados, alteracoes, anotacoes, reaberturas } = useSemaforoDemo();
   const { perfil } = usePerfil();
   const estadoDaFicha = useEstadoDaFicha();
   const imprimindo = useImprimindo();
@@ -379,8 +380,17 @@ function Auditoria(): JSX.Element {
   );
   // Todo registro da sessão entra com o "hoje" da demonstração.
   const registros = anotacoes.map(({ texto, quem }): LinhaDaAuditoria => ({ tipo: 'registros', data: dados.data_referencia, quem, oque: `registro: ${texto}` }));
+  // A reabertura de um relatório do ciclo (Tela 6): a nota de lá diz que ela fica na auditoria.
+  const reabertos = reaberturas.map(
+    (r): LinhaDaAuditoria => ({
+      tipo: 'registros',
+      data: r.em,
+      quem: 'Gestora pedagógica',
+      oque: `reabertura do relatório de ${dados.coordenadores.find((c) => c.id === r.coordenador)?.nome ?? r.coordenador} do ${nomeDoCiclo(r.ciclo)}: ${r.motivo}`,
+    }),
+  );
   // `sort` é estável: no mesmo dia, as alterações, os registros e as cores, cada grupo do mais novo ao mais antigo.
-  const linhas = [...parametros, ...registros, ...cores.reverse()]
+  const linhas = [...parametros, ...reabertos.reverse(), ...registros, ...cores.reverse()]
     .filter((a) => tipo === 'todos' || a.tipo === tipo)
     .sort((a, b) => b.data.localeCompare(a.data))
     .map((a, i) => ({ ...a, chave: i }));

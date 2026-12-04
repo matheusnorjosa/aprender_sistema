@@ -4,9 +4,12 @@
  *
  * - Quem observar: 1 observação de formação por coordenador por semestre do calendário (V2, coleta 6); o coordenador
  *   com município em amarelo ou vermelho precisa de uma no ciclo atual (V2 p14, tarefa do amarelo), e vem primeiro.
- * - Relatórios mensais: um por coordenador e município (PR B1). Enviado quando chegaram os de todos os municípios do
- *   coordenador no mês; faltando algum, no prazo até o 5º dia útil do mês seguinte, "vence hoje" no dia e atrasado depois; "reaberto"
- *   quando a gestora pedagógica o reabriu (só ela reabre).
+ * - Relatórios do ciclo (i4 p07, adendo de 03/12): um por coordenador e ciclo, gerado pelo sistema a partir dos
+ *   registros do dia. Durante o ciclo, a "prévia NN%" do Indicador 3 do coordenador (D23: cor pela faixa 90/70); depois
+ *   do fim, "enviado" quando chegaram os relatórios de todos os municípios dele nos meses do ciclo, e "não enviado"
+ *   passado o 5º dia útil após o fim do ciclo; "reaberto" quando a gestora pedagógica o reabriu (só ela reabre). Até o
+ *   motor novo (motor1: ciclo de 75 dias e o relatório do ciclo), os registros são os números do sistema (`do_sistema`)
+ *   e os relatórios mensais do B1.
  * - Resposta aos vermelhos: as tarefas abertas do vermelho em que ela atua com a gestora de referência (reunião com a
  *   Secretaria, plano de ação e visita técnica), nos municípios dela.
  *
@@ -15,9 +18,10 @@
  */
 import type { Coordenador } from '../dados/tipos';
 import { formatarDia } from '../ica/componentes/estilos';
-import { periodoDoCiclo, type DadosSemaforo, type MunicipioSemaforo, type NumerosDoMes, type SituacaoMunicipio } from './dados';
-import { prazoDoRelatorio, somarDias, somarMeses, tarefaAberta } from './regras';
-import type { Cor, TarefaResposta } from './tipos';
+import { cicloAnterior, periodoDoCiclo, type DadosSemaforo, type MunicipioSemaforo, type NumerosDoMes, type SituacaoMunicipio } from './dados';
+import { PARAMETROS_PADRAO, type Parametros } from './parametros';
+import { percentualCronograma, prazoDoRelatorio, somarDias, tarefaAberta } from './regras';
+import type { Ciclo, Cor, TarefaResposta } from './tipos';
 
 export type QuemConduziu = 'coordenador' | 'formador';
 
@@ -40,21 +44,13 @@ export interface ObservacaoFormacao {
 
 export type NovaObservacao = Omit<ObservacaoFormacao, 'id'>;
 
-/** A reabertura de um relatório enviado, que fica na auditoria. */
+/** A reabertura de um relatório do ciclo enviado (coordenador × ciclo), que fica na auditoria. */
 export interface Reabertura {
   coordenador: number;
-  /** AAAA-MM. */
-  mes: string;
+  ciclo: Ciclo;
   motivo: string;
   /** AAAA-MM-DD. */
   em: string;
-  /** Os municípios cujo relatório o coordenador já reenviou depois da reabertura. */
-  reenviados?: number[];
-  /**
-   * AAAA-MM-DD: o coordenador reenviou os relatórios de todos os municípios (`relatoriosEsperados`) depois da reabertura
-   * (volta a "enviado"; a reabertura fica).
-   */
-  reenviado_em?: string;
 }
 
 /**
@@ -194,23 +190,46 @@ export function observacoesIniciais(dados: DadosSemaforo, coordenadores: readonl
   });
 }
 
+/** Uma observação de formação do município, como a Ficha a lista. */
+export interface ObservacaoDoMunicipio {
+  /** Única na lista: a origem e o id. */
+  chave: string;
+  /** AAAA-MM-DD. */
+  data: string;
+  /** O coordenador observado; a tarefa concluída pela tela Tarefas não diz qual (`null`). */
+  coordenador: number | null;
+  /** `tela6`: registrada na Tela 6; `tarefa`: a tarefa "observação de formação" concluída pela tela Tarefas. */
+  origem: 'tela6' | 'tarefa';
+}
+
 /**
- * As datas (AAAA-MM-DD) das observações de formação do município, da mais antiga à mais nova: as registradas na Tela 6
- * (também as da amostra semestral, que não têm tarefa a concluir) e as tarefas "observação de formação" concluídas
- * (V2 p14). A tarefa que uma observação concluiu não se repete: ela fecha no dia da observação, ou no dia em que nasceu
- * (`SemaforoDemoContext`, ação `observacao`).
+ * As observações de formação do município, da mais antiga à mais nova, uma por registro (duas no mesmo dia são duas):
+ * as registradas na Tela 6 (também as da amostra semestral, que não têm tarefa a concluir) e as tarefas "observação de
+ * formação" concluídas (V2 p14). A tarefa que uma observação concluiu não se repete: ela fecha no dia da observação, ou
+ * no dia em que nasceu (`SemaforoDemoContext`, ação `observacao`).
  */
-export function datasDasObservacoes(dados: DadosSemaforo, observacoes: readonly ObservacaoFormacao[], municipio: number): string[] {
-  const doMunicipio = observacoes.filter((o) => o.municipio === municipio).map((o) => o.data);
-  const tarefas = dados.tarefas.flatMap((t) =>
-    t.municipio === municipio &&
-    t.chave === 'observacao_formacao' &&
-    t.concluida_em !== null &&
-    !doMunicipio.some((d) => (d < t.criada_em ? t.criada_em : d) === t.concluida_em)
-      ? [t.concluida_em]
-      : [],
+export function observacoesDoMunicipio(
+  dados: DadosSemaforo,
+  observacoes: readonly ObservacaoFormacao[],
+  municipio: number,
+): ObservacaoDoMunicipio[] {
+  const daTela6 = observacoes.filter((o) => o.municipio === municipio);
+  const tarefas = dados.tarefas.filter(
+    (t) =>
+      t.municipio === municipio &&
+      t.chave === 'observacao_formacao' &&
+      t.concluida_em !== null &&
+      !daTela6.some((o) => (o.data < t.criada_em ? t.criada_em : o.data) === t.concluida_em),
   );
-  return [...new Set([...tarefas, ...doMunicipio])].sort();
+  return [
+    ...tarefas.map((t): ObservacaoDoMunicipio => ({ chave: `tarefa-${t.id}`, data: t.concluida_em!, coordenador: null, origem: 'tarefa' })),
+    ...daTela6.map((o): ObservacaoDoMunicipio => ({ chave: `tela6-${o.id}`, data: o.data, coordenador: o.coordenador, origem: 'tela6' })),
+  ].sort((a, b) => a.data.localeCompare(b.data));
+}
+
+/** As datas (AAAA-MM-DD) das observações de formação do município, sem repetir, da mais antiga à mais nova. */
+export function datasDasObservacoes(dados: DadosSemaforo, observacoes: readonly ObservacaoFormacao[], municipio: number): string[] {
+  return [...new Set(observacoesDoMunicipio(dados, observacoes, municipio).map((o) => o.data))];
 }
 
 export type CampoObrigatorio = 'data' | 'formacao' | 'devolutiva';
@@ -240,9 +259,9 @@ export function errosDaObservacao(
   return erros;
 }
 
-// ---------------------------------------------------------------- relatórios mensais
+// ---------------------------------------------------------------- relatórios do ciclo
 
-export type SituacaoRelatorio = 'enviado' | 'reaberto' | 'atrasado' | 'vence_hoje' | 'no_prazo';
+export type SituacaoRelatorio = 'previa' | 'enviado' | 'reaberto' | 'nao_enviado' | 'no_prazo';
 
 /**
  * PR B1: os relatórios que o coordenador deve no mês, um por município dele: os que o sistema conhece no mês
@@ -252,61 +271,138 @@ export function relatoriosEsperados(dados: DadosSemaforo, coordenador: number, m
   return dados.do_sistema.filter((n) => n.mes === mes && n.coordenador === coordenador);
 }
 
-/** PR B1: dos relatórios esperados do coordenador no mês (`relatoriosEsperados`), quantos já chegaram. */
-export function municipiosEnviados(dados: DadosSemaforo, coordenador: number, mes: string): { enviados: number; esperados: number } {
-  const chegaram = dados.relatorios.filter((r) => r.coordenador === coordenador && r.mes === mes);
-  const esperados = relatoriosEsperados(dados, coordenador, mes);
-  const enviados = esperados.filter((n) => chegaram.some((r) => r.municipio === n.municipio)).length;
-  // No mês sem esperados (antes do ciclo em andamento), conta o que chegou.
-  return esperados.length > 0 ? { enviados, esperados: esperados.length } : { enviados: chegaram.length, esperados: 0 };
+/** O relatório do ciclo vence no 5º dia útil após o fim do ciclo (i4 p07 e p15; Tela 11, `dia_util_do_relatorio`). */
+export function prazoDoRelatorioDoCiclo(ciclo: Ciclo, p: Parametros = PARAMETROS_PADRAO): string {
+  // O fim do ciclo é o último dia do 2º mês: o prazo do mês é o do ciclo.
+  return prazoDoRelatorio(periodoDoCiclo(ciclo).meses[1], p);
 }
 
 /**
- * O relatório do coordenador no mês (AAAA-MM), na data de referência dos dados. Enviado quando chegou o de cada município
- * esperado (`relatoriosEsperados`); no mês sem esperados (antes do ciclo em andamento), quando chegou algum.
+ * A prévia do Indicador 3 do coordenador "se o ciclo fechasse hoje" (i4 p07 e p09): formações e visitas realizadas ÷
+ * previstas, somando os municípios dele, pelos registros do sistema até o mês de hoje. Sem nada previsto, `null`.
+ */
+export function previaDoCoordenador(dados: DadosSemaforo, coordenador: number, ciclo: Ciclo = dados.ciclo_atual): number | null {
+  const { meses } = periodoDoCiclo(ciclo);
+  const ate = dados.data_referencia.slice(0, 7);
+  return percentualCronograma(dados.do_sistema.filter((n) => n.coordenador === coordenador && meses.includes(n.mes) && n.mes <= ate));
+}
+
+/**
+ * O município tem formação do coordenador no mês: um projeto dele já tinha entrado (`desde`) e as formações do ano já
+ * tinham começado ali (`inicio_das_formacoes`, decisão 32).
+ */
+function comFormacaoNoMes(municipio: MunicipioSemaforo, coordenador: number, mes: string): boolean {
+  const inicio = municipio.inicio_das_formacoes;
+  return (
+    (!inicio || mes.slice(0, 4) !== inicio.slice(0, 4) || mes >= inicio) &&
+    municipio.projetos.some((p) => p.coordenador === coordenador && (!p.desde || `${mes}-01` >= periodoDoCiclo(p.desde).inicio))
+  );
+}
+
+/**
+ * Os meses do ciclo em que o coordenador devia relatório: os que o sistema conhece para ele (`relatoriosEsperados`) ou,
+ * sem os números do sistema, os meses em que algum relatório chegou na rede (o mês de férias, sem formação, fica de
+ * fora) e algum município dele tinha formação (`comFormacaoNoMes`). Vem do cadastro, e não dos relatórios dele: quem
+ * não mandou nenhum continua devendo, e quem tem os municípios começando em março não deve o de fevereiro.
+ */
+function mesesDevidos(dados: DadosSemaforo, coordenador: number, ciclo: Ciclo): string[] {
+  const municipios = municipiosDoCoordenador(dados, coordenador);
+  return periodoDoCiclo(ciclo).meses.filter(
+    (m) =>
+      relatoriosEsperados(dados, coordenador, m).length > 0 ||
+      ((dados.do_sistema.some((n) => n.mes === m) || dados.relatorios.some((r) => r.mes === m)) &&
+        municipios.some((mu) => comFormacaoNoMes(mu, coordenador, m))),
+  );
+}
+
+/** Os parâmetros que valem numa data (`SemaforoDemoContext.parametrosDaData`); sem eles, o padrão. */
+export type ParametrosDaData = (data: string) => Parametros;
+
+const SO_O_PADRAO: ParametrosDaData = () => PARAMETROS_PADRAO;
+
+/**
+ * Os parâmetros do relatório do ciclo: os que valem no fim dele. A Tela 11 vale do ciclo aberto em diante: o relatório
+ * de um ciclo já fechado segue o prazo de antes, e a tela escreve o mesmo número que a conta usa.
+ */
+export function parametrosDoRelatorio(ciclo: Ciclo, parametrosDaData: ParametrosDaData = SO_O_PADRAO): Parametros {
+  return parametrosDaData(periodoDoCiclo(ciclo).fim);
+}
+
+/**
+ * O coordenador deve o relatório do ciclo: o em andamento (a prévia) ou um fechado com algum mês devido. Sem mês devido
+ * (sem formação no ciclo), não há relatório a cobrar, e ele fica fora da lista desse ciclo.
+ */
+export function deveRelatorio(dados: DadosSemaforo, coordenador: number, ciclo: Ciclo): boolean {
+  return dados.data_referencia <= periodoDoCiclo(ciclo).fim || mesesDevidos(dados, coordenador, ciclo).length > 0;
+}
+
+/** Chegaram os relatórios de todos os municípios do coordenador nos meses devidos do ciclo (PR B1: um por município e mês). */
+function chegouTudo(dados: DadosSemaforo, coordenador: number, ciclo: Ciclo): boolean {
+  return mesesDevidos(dados, coordenador, ciclo).every((mes) => {
+    const chegaram = dados.relatorios.filter((r) => r.coordenador === coordenador && r.mes === mes);
+    const esperados = relatoriosEsperados(dados, coordenador, mes);
+    return esperados.length > 0 ? esperados.every((n) => chegaram.some((r) => r.municipio === n.municipio)) : chegaram.length > 0;
+  });
+}
+
+/**
+ * O relatório do ciclo do coordenador, na data de referência dos dados: "prévia" durante o ciclo (E-7: só existe
+ * durante o ciclo); depois do fim, reaberto, enviado, no prazo até o 5º dia útil após o fim e "não enviado" depois.
  */
 export function situacaoDoRelatorio(
   dados: DadosSemaforo,
   coordenador: number,
-  mes: string,
+  ciclo: Ciclo,
   reaberturas: readonly Reabertura[],
+  parametrosDaData: ParametrosDaData = SO_O_PADRAO,
 ): SituacaoRelatorio {
-  if (reaberturas.some((r) => r.coordenador === coordenador && r.mes === mes && !r.reenviado_em)) return 'reaberto';
-  const { enviados, esperados } = municipiosEnviados(dados, coordenador, mes);
-  if (esperados > 0 ? enviados === esperados : enviados > 0) return 'enviado';
-  const prazo = prazoDoRelatorio(mes);
   const hoje = dados.data_referencia;
-  return hoje > prazo ? 'atrasado' : hoje === prazo ? 'vence_hoje' : 'no_prazo';
+  if (hoje <= periodoDoCiclo(ciclo).fim) return 'previa';
+  // O reenvio depois da reabertura é da Tela 7.3 (frente L): até lá, o relatório reaberto fica "reaberto".
+  if (reaberturas.some((r) => r.coordenador === coordenador && r.ciclo === ciclo)) return 'reaberto';
+  if (chegouTudo(dados, coordenador, ciclo)) return 'enviado';
+  return hoje > prazoDoRelatorioDoCiclo(ciclo, parametrosDoRelatorio(ciclo, parametrosDaData)) ? 'nao_enviado' : 'no_prazo';
 }
 
-/** O mês do resumo (T6-06): o anterior ao de hoje. */
-export function mesDoResumo(hoje: string): string {
-  return somarMeses(hoje, -1).slice(0, 7);
+/** Os coordenadores que devem relatório: os que têm município (sem município, sem formação nem relatório). */
+export function comMunicipio(dados: DadosSemaforo, coordenadores: readonly Coordenador[]): Coordenador[] {
+  return coordenadores.filter((c) => municipiosDoCoordenador(dados, c.id).length > 0);
 }
 
 /**
- * X-04: os meses em que algum dos coordenadores mandou relatório, mais o do resumo, do mais novo ao mais antigo. O mês
- * sem relatório de ninguém (as férias de janeiro) fica de fora: sem formação, não há relatório a mandar.
+ * X-04: os ciclos do ano de hoje, do em andamento ao primeiro (i4 p07: "todos os ciclos"). No Ciclo 1, o último ciclo
+ * fechado é do ano anterior e entra também: o relatório dele ainda está em consolidação.
  */
-export function mesesDosRelatorios(dados: DadosSemaforo, coordenadores: readonly Coordenador[]): string[] {
-  const ids = new Set(coordenadores.map((c) => c.id));
-  const resumo = mesDoResumo(dados.data_referencia);
-  const meses = new Set([resumo, ...dados.relatorios.filter((r) => ids.has(r.coordenador)).map((r) => r.mes)]);
-  return [...meses].filter((m) => m <= resumo).sort().reverse();
+export function ciclosDoAno(dados: DadosSemaforo): Ciclo[] {
+  const ano = dados.ciclo_atual.slice(0, 4);
+  const ciclos: Ciclo[] = [];
+  for (let c = dados.ciclo_atual; c.startsWith(ano) || ciclos.length < 2; c = cicloAnterior(c)) ciclos.push(c);
+  return ciclos;
 }
 
-/** "Relatórios mensais atrasados" no semestre de hoje: um por coordenador e mês, do mês mais novo ao mais antigo. */
-export function relatoriosAtrasados(
+/** Os relatórios de ciclos já fechados (`ciclosDoAno`) ainda não enviados (ou reabertos): um por coordenador e ciclo. */
+export function relatoriosPendentes(
   dados: DadosSemaforo,
   coordenadores: readonly Coordenador[],
   reaberturas: readonly Reabertura[],
-): { coordenador: Coordenador; mes: string }[] {
-  const desde = semestreDe(dados.data_referencia).inicio.slice(0, 7);
-  return mesesDosRelatorios(dados, coordenadores)
-    .filter((m) => m >= desde)
-    .flatMap((mes) =>
-      coordenadores.filter((c) => situacaoDoRelatorio(dados, c.id, mes, reaberturas) === 'atrasado').map((coordenador) => ({ coordenador, mes })),
+  parametrosDaData: ParametrosDaData = SO_O_PADRAO,
+): { coordenador: Coordenador; ciclo: Ciclo; situacao: 'nao_enviado' | 'reaberto' }[] {
+  return ciclosDoAno(dados)
+    .slice(1)
+    .flatMap((ciclo) =>
+      comMunicipio(dados, coordenadores).flatMap((coordenador) => {
+        const situacao = situacaoDoRelatorio(dados, coordenador.id, ciclo, reaberturas, parametrosDaData);
+        return situacao === 'nao_enviado' || situacao === 'reaberto' ? [{ coordenador, ciclo, situacao }] : [];
+      }),
     );
+}
+
+/** O cartão 2 da Z1 (i4 p07): os coordenadores com a prévia do Indicador 3 abaixo de 90% no ciclo em andamento. */
+export function coordenadoresComPreviaBaixa(dados: DadosSemaforo, coordenadores: readonly Coordenador[], p: Parametros = PARAMETROS_PADRAO): Coordenador[] {
+  return comMunicipio(dados, coordenadores).filter((c) => {
+    const previa = previaDoCoordenador(dados, c.id);
+    return previa !== null && previa < p.faixas.cronograma.verde;
+  });
 }
 
 // ---------------------------------------------------------------- resposta aos vermelhos

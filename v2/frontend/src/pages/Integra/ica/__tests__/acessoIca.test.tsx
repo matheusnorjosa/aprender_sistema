@@ -78,6 +78,8 @@ describe('ICA — trava de acesso', { timeout: 20000 }, () => {
     unmount();
     renderTelaIca('/integra/ica/comparativo', SPE);
     const notaComparativo = (await screen.findByText(/^Na versão real, quem vê esta tela: /)).closest('[role="note"]');
-    expect(notaComparativo).toHaveTextContent('No protótipo, abrem esta tela só a SPE e os superusuários.');
+    // O aviso da versão real já diz "SPE e superusuários": a segunda frase não repete a primeira.
+    expect(notaComparativo).toHaveTextContent(/^Na versão real, quem vê esta tela: SPE e superusuários\.\s*No protótipo também\.$/);
+    expect(notaComparativo).not.toHaveTextContent(/No protótipo, abrem esta tela/);
   });
 });

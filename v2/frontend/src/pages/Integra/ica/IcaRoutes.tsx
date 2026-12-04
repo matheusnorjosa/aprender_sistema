@@ -41,10 +41,13 @@ const TELAS_DO_ICA: readonly { para: string; rotulo: string; fim?: boolean; daSp
   { para: '/integra/ica/alertas', rotulo: 'Alertas' },
 ];
 
-/** Quem abre a tela no protótipo, desde a trava de 03/12/2026: vai embaixo do aviso da versão real. */
+/**
+ * Quem abre a tela no protótipo, desde a trava de 03/12/2026: vai embaixo do aviso da versão real. Nas telas só da
+ * SPE, o aviso da versão real já diz "SPE e superusuários", e a segunda frase não repete a primeira.
+ */
 const NO_PROTOTIPO = {
   ica: 'No protótipo, abrem o ICA a SPE, as 5 gerentes da Superintendência e os superusuários; a Diretoria não abre.',
-  daSpe: 'No protótipo, abrem esta tela só a SPE e os superusuários.',
+  daSpe: 'No protótipo também.',
 } as const;
 const TELAS_DA_SPE: ReadonlySet<string> = new Set(
   TELAS_DO_ICA.filter((t) => t.daSpe === true).map((t) => t.para.slice('/integra/ica/'.length)),

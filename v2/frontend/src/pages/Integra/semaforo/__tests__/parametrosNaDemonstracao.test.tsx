@@ -119,15 +119,17 @@ describe('parâmetros da Tela 11 na demonstração', () => {
     expect(result.current.alteracoes).toEqual(ALTERACOES_DE_EXEMPLO);
   });
 
-  it('a resposta à pesquisa registrada depois de salvar usa o prazo novo da pesquisa', () => {
+  it('a resposta à pesquisa registrada depois de salvar usa o prazo novo da pesquisa: o link vencido não aceita resposta', () => {
     const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
     const { dados } = result.current;
-    // Hoje (07/12) é depois do 1º dia útil do envio (01/12): com 1 dia útil de prazo, a resposta de hoje chega fora dele.
+    // Hoje (07/12) é depois do 1º dia útil do envio (01/12): com 1 dia útil de prazo, o link já expirou (V2 p. 7).
     act(() => result.current.salvarParametros(com((x) => void (x.dias_uteis_pesquisa = 1)), [], 'SPE'));
     const m = dados.municipios.find((x) => !dados.respostas.some((r) => r.municipio === x.id && r.ciclo === dados.ciclo_atual))!;
+    let r: unknown;
     act(() => {
-      result.current.registrarResposta({
+      r = result.current.registrarResposta({
         municipio: m.id,
+        articulador: m.projetos[0]!.articulador,
         funcao_respondente: 'Técnico(a)',
         identificacao: null,
         itens: [3, 3, 3, 3, 3, 3],
@@ -135,7 +137,8 @@ describe('parâmetros da Tela 11 na demonstração', () => {
         comentario: '',
       });
     });
-    expect(result.current.dados.respostas.at(-1)).toMatchObject({ municipio: m.id, no_prazo: false });
+    expect(r).toEqual({ ok: false, erros: ['Este link expirou em 02/12/2026: o prazo para responder acabou.'] });
+    expect(result.current.dados.respostas).toHaveLength(dados.respostas.length);
   });
 
   it('o prazo novo da pesquisa vale também para as respostas que já estavam no ciclo aberto', () => {

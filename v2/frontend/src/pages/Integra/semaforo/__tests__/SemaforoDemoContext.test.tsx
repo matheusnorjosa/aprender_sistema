@@ -106,7 +106,9 @@ function publicarNoOrdinario(result: { current: Valor }, escolhas: Record<number
   return r;
 }
 
+/** A resposta pelo link do Articulador(a) A: toda resposta vem de um link (uma por link, V2 p. 7). */
 const RESPOSTA = {
+  articulador: 'Articulador(a) A',
   funcao_respondente: 'Articulador(a) municipal',
   identificacao: null,
   itens: [4, 3, 4, 3, 4, 4],
@@ -270,7 +272,7 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
     });
   });
 
-  it('B1 (S10): a pesquisa é do município; a segunda resposta no ciclo entra, e a média e o NPS juntam as duas', () => {
+  it('B1 (S10): a pesquisa é do município; a resposta do segundo articulador no ciclo entra, e a média e o NPS juntam as duas', () => {
     const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
     const id = verdeTranquilo(result.current);
     let r: unknown;
@@ -279,7 +281,7 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
     });
     expect(r).toEqual({ ok: true });
     act(() => {
-      r = result.current.registrarResposta({ ...RESPOSTA, municipio: id, itens: [3, 3, 3, 3, 3, 3], nps: 8 });
+      r = result.current.registrarResposta({ ...RESPOSTA, municipio: id, articulador: 'Articulador(a) B', itens: [3, 3, 3, 3, 3, 3], nps: 8 });
     });
     expect(r).toEqual({ ok: true });
     expect(result.current.dados.respostas.filter((x) => x.municipio === id && x.ciclo === '2026.4')).toHaveLength(2);

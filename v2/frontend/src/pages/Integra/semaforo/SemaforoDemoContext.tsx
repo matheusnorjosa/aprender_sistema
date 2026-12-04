@@ -425,11 +425,12 @@ export type Resultado = { ok: true } | { ok: false; erros: string[] };
 export type ResultadoDaEscuta = { ok: true; reuniao: number } | { ok: false; erros: string[] };
 
 /**
- * PR K: com `articulador`, a resposta veio pelo link dele (do `ciclo` do link; sem ele, o atual), que aceita uma resposta
- * só e expira no fim do prazo (V2 p. 7).
+ * PR K: a resposta vem pelo link do `articulador` (do `ciclo` do link; sem ele, o atual), que aceita uma resposta só e
+ * expira no fim do prazo (V2 p. 7).
  */
-export type NovaResposta = Pick<RespostaPesquisa, 'municipio' | 'funcao_respondente' | 'identificacao' | 'itens' | 'nps' | 'comentario'> &
-  Partial<Pick<RespostaPesquisa, 'articulador' | 'ciclo'>>;
+export type NovaResposta = Pick<RespostaPesquisa, 'municipio' | 'funcao_respondente' | 'identificacao' | 'itens' | 'nps' | 'comentario'> & {
+  articulador: string;
+} & Partial<Pick<RespostaPesquisa, 'ciclo'>>;
 /**
  * Sem `data`, vale hoje; sem `hora` (HH:MM), 09:00. `respondida_em` (AAAA-MM-DDTHH:MM, como o campo de data e
  * hora do navegador) é opcional: a resposta pode vir depois, por `responderOcorrencia`.
@@ -767,14 +768,12 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
 
   const registrarResposta = useCallback(
     ({ ciclo: cicloDoLink, ...r }: NovaResposta): Resultado => {
-      if (r.articulador !== undefined) {
-        const link = { ciclo: cicloDoLink ?? atual.ciclo_atual, municipio: r.municipio, articulador: r.articulador };
-        const estado = estadoDoLink(atual, link, parametros);
-        if (estado === 'respondido') return { ok: false, erros: ['Este link já foi usado: cada link aceita uma resposta só.'] };
-        if (estado === 'vencido') {
-          const prazo = dataBr(periodoDoCiclo(link.ciclo, parametros).prazo_pesquisa);
-          return { ok: false, erros: [`Este link expirou em ${prazo}: o prazo para responder acabou.`] };
-        }
+      const link = { ciclo: cicloDoLink ?? atual.ciclo_atual, municipio: r.municipio, articulador: r.articulador };
+      const estado = estadoDoLink(atual, link, parametros);
+      if (estado === 'respondido') return { ok: false, erros: ['Este link já foi usado: cada link aceita uma resposta só.'] };
+      if (estado === 'vencido') {
+        const prazo = dataBr(periodoDoCiclo(link.ciclo, parametros).prazo_pesquisa);
+        return { ok: false, erros: [`Este link expirou em ${prazo}: o prazo para responder acabou.`] };
       }
       const erros = errosBase(r.municipio);
       // V2 p. 7: a função de quem responde é um dos campos principais (só a identificação é opcional).

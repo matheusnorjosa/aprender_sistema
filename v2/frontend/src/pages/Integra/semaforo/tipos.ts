@@ -32,8 +32,8 @@ export interface RespostaPesquisa {
   no_prazo: boolean;
   funcao_respondente: string;
   /**
-   * PR K: o articulador do link que trouxe a resposta ("Articulador(a) A"); uma resposta por link (V2 p. 7). Sem ele, a
-   * resposta não veio por link (as respostas montadas à mão nos testes).
+   * PR K: o articulador do link que trouxe a resposta ("Articulador(a) A"); uma resposta por link (V2 p. 7). Toda resposta
+   * nova vem de um link (`NovaResposta` o exige); sem ele, só as respostas montadas à mão nos testes.
    */
   articulador?: string;
   /** Identificação é opcional na pesquisa (decisão 74). */

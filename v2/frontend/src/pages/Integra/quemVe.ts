@@ -202,12 +202,12 @@ export const DECIDIDO: readonly { numero: number; texto: string }[] = [
   {
     numero: 46,
     texto:
-      'A palavra certa é "projeto": cada projeto da Aprender Editora contratado pelo município tem o seu coordenador. Revista em 02/12 (documentos V2 e V3): o relatório mensal é do coordenador no município, e o cronograma do município soma todos os coordenadores; não há mais cor por projeto.',
+      'A palavra certa é "projeto": cada projeto da Aprender Editora contratado pelo município tem o seu coordenador. Revista em 02/12 (documentos V2 e V3): o relatório é do coordenador no município, e o cronograma do município soma todos os coordenadores; não há mais cor por projeto. Revista em 03/12 (Desenho V3, p. 22): é o relatório do ciclo, montado pelo sistema com os registros do dia.',
   },
   {
     numero: 47,
     texto:
-      'Formação adiada de comum acordo é só observação: não muda o número do cronograma. Revista em 03/12 (D24): o reprogramado conta como não realizado no ciclo.',
+      'Formação adiada de comum acordo era só observação. Revista em 03/12 (D24, aprovada pelo dono): o reprogramado conta como não realizado no ciclo e entra no seguinte; "reprogramação justificada no mesmo ciclo" fica a validar.',
   },
   {
     numero: 48,
@@ -279,7 +279,7 @@ export const DECIDIDO: readonly { numero: number; texto: string }[] = [
   {
     numero: 77,
     texto:
-      'O relatório mensal vence no 5º dia útil do mês seguinte. Substituída em 02/12 pelo Desenho V3 (p. 8 e 22): o relatório é do ciclo e vence no 5º dia útil depois do fim.',
+      'O relatório mensal vencia no 5º dia útil do mês seguinte. Revista em 03/12 (Desenho V3, p. 22): o relatório é do ciclo, gerado pelo sistema, e vence no 5º dia útil após o fim do ciclo (o prazo continua a validar, p. 21).',
   },
   {
     numero: 78,
@@ -293,9 +293,14 @@ export const DECIDIDO: readonly { numero: number; texto: string }[] = [
   },
   {
     numero: 81,
-    texto: 'O relatório mensal vem pré-preenchido com as formações do sistema; o coordenador confere e justifica.',
+    texto:
+      'O relatório mensal vinha pré-preenchido com as formações do sistema. Revista em 03/12 (D22, aprovada pelo dono): a ficha A vem pré-preenchida com o evento do sistema; o coordenador completa inscritos, presentes e a evidência, e justifica só o não realizado.',
   },
-  { numero: 82, texto: 'As visitas do relatório mensal vêm da Logística e do pedido de viagem (FRV).' },
+  {
+    numero: 82,
+    texto:
+      'As visitas do relatório mensal vinham da Logística e do pedido de viagem (FRV). Revista em 03/12 (D22): a ficha C (a visita) vem pré-preenchida com o pedido de viagem.',
+  },
   {
     numero: 83,
     texto: 'Os alertas chegam dentro do sistema e por e-mail institucional (o e-mail depende da TI da empresa).',
@@ -627,13 +632,13 @@ const LINHAS: Record<ChaveTela, Linha> = {
       },
       coordenador: {
         faz: 'registra',
-        nota: 'o relatório mensal, numa tela à parte, fora da Integra',
+        nota: 'as atividades do dia e o relatório do ciclo (Telas 7.0 a 7.3, desde 03/12), numa tela à parte, fora da Integra; o formador registra as que conduz (D19)',
         decisao: 21,
         foraDaTela: true,
       },
       superusuario: { faz: 'registra' },
     }),
-    complemento: 'O coordenador preenche o relatório mensal numa tela à parte, fora da Integra.',
+    complemento: 'O coordenador registra as atividades do dia e envia o relatório do ciclo numa tela à parte, fora da Integra.',
   },
   // Tela 8 refeita no desenho (PR I): a linha da matriz do V2 (p. 4) para o objeto "Ocorrências".
   ocorrencia: {

@@ -109,7 +109,7 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'O coordenador veria os relatórios mensais a preencher e o resultado agregado da pesquisa dos seus municípios, sem o momento reservado e sem saber quem respondeu.',
         prototipo:
-          'Segue a decisão 21: o coordenador não entra na Integra; o relatório mensal e as tarefas dele no amarelo ficam numa tela à parte do sistema. Na demonstração, a porta do coordenador (Tela 7 do desenho, sugestão a validar) mostra o relatório mensal dos municípios dele e as devolutivas recebidas; o resultado juntado da pesquisa entra com a tela nova, no PR L.',
+          'Segue a decisão 21: o coordenador não entra na Integra; as telas dele ficam à parte do sistema. Desde 03/12 (Interfaces v4), a antiga Tela 7 saiu e virou as Telas 7.0 a 7.3: na demonstração, a porta do coordenador é a 7.1 (Painel do ciclo, com a prévia do Indicador 3), e a 7.3 confere e envia o relatório do ciclo. O resultado juntado da pesquisa dos municípios dele e as devolutivas recebidas ficam em "Resultados dos meus municípios" (D21), só com 3 respostas ou mais.',
         paraDecidir: 'O que mais entra na tela à parte do coordenador? Por exemplo, o resultado agregado da pesquisa dos municípios dele, sem o momento reservado e sem saber quem respondeu.',
         decidido: {
           numero: 80,
@@ -272,9 +272,9 @@ const TEMAS: Tema[] = [
         titulo: 'Telas sem desenho no PDF',
         origem: 'Os menus do V3 levam a telas que o PDF não desenha',
         oQueDiz:
-          'Sete telas estão nos menus ou nos links e não têm desenho: Tarefas, Municípios, Minhas ocorrências, Relatórios do ciclo, Resultados dos meus municípios, Plano de ação e Ler devolutiva.',
+          'Sete telas estão nos menus ou nos links e não têm desenho: Tarefas, Municípios, Minhas ocorrências, Relatórios do ciclo, Resultados dos meus municípios, Registros do ciclo e Plano de ação. A antiga "Ler devolutiva" virou um bloco de "Resultados dos meus municípios" (D21, aprovada pelo dono em 03/12).',
         prototipo:
-          'Cada uma fica marcada como "sem desenho no PDF" e vai ser montada só com as peças do desenho (as mesmas tabelas, pílulas e filtros). Tarefas já chegou, com a marca "Sem desenho no PDF" no topo: é a tabela da Tela 3 com os municípios do perfil (a gestora de referência vê só a carteira dela, e os filtros só oferecem o que há nela; a SPE e a gestora pedagógica, todos), os filtros no topo e a ação de cada perfil (as gestoras registram; a SPE cancela com justificativa). Na versão real, a gestora pedagógica registra só nos municípios dos projetos e coordenadores sob a gestão dela e consulta os outros (V2 p. 4); a demonstração não faz esse recorte. A observação de formação se registra inteira na Tela 6; na tela Tarefas, ela também se conclui no diálogo, com a evidência "observação registrada" (V2 p14). Relatórios do ciclo já chegou: é a zona 4 da Tela 6 com todos os ciclos do ano (pedagogica/relatorios). Municípios já chegou: é o modo Lista da Tela 5, com a mesma tabela. Minhas ocorrências já está montada (PR I). O Plano de ação é um cadastro próprio (Desenho V3, p. 5 e 15): a data de pactuação e as ações, cada uma com o responsável e o prazo; as gestoras de referência e pedagógica cadastram, e o cadastro conclui a tarefa "Plano de ação pactuado" ("Plano cadastrado", p. 14). Tarefas ganhou a coluna "Evidência que conclui" (p. 14), a partir de 1200 px; abaixo disso, ela vai no cartão e no diálogo de "Registrar". As outras, por enquanto, têm o endereço e dizem em que marco entram. Em "Resultados dos meus municípios", vale o mesmo limite da Tela 7: com menos de 3 respostas, nada aparece, para ninguém adivinhar quem respondeu.',
+          'Cada uma fica marcada como "sem desenho no PDF" e vai ser montada só com as peças do desenho (as mesmas tabelas, pílulas e filtros). Tarefas já chegou, com a marca "Sem desenho no PDF" no topo: é a tabela da Tela 3 com os municípios do perfil (a gestora de referência vê só a carteira dela, e os filtros só oferecem o que há nela; a SPE e a gestora pedagógica, todos), os filtros no topo e a ação de cada perfil (as gestoras registram; a SPE cancela com justificativa). Na versão real, a gestora pedagógica registra só nos municípios dos projetos e coordenadores sob a gestão dela e consulta os outros (V2 p. 4); a demonstração não faz esse recorte. A observação de formação se registra inteira na Tela 6; na tela Tarefas, ela também se conclui no diálogo, com a evidência "observação registrada" (V2 p14). Relatórios do ciclo já chegou: é a zona 4 da Tela 6 com todos os ciclos do ano (pedagogica/relatorios). Municípios já chegou: é o modo Lista da Tela 5, com a mesma tabela. Minhas ocorrências já está montada (PR I). O Plano de ação é um cadastro próprio (Desenho V3, p. 5 e 15): a data de pactuação e as ações, cada uma com o responsável e o prazo; as gestoras de referência e pedagógica cadastram, e o cadastro conclui a tarefa "Plano de ação pactuado" ("Plano cadastrado", p. 14). Tarefas ganhou a coluna "Evidência que conclui" (p. 14), a partir de 1200 px; abaixo disso, ela vai no cartão e no diálogo de "Registrar". Resultados dos meus municípios já chegou: o resultado juntado da pesquisa do último ciclo fechado, com as seis barras, o NPS médio e as devolutivas recebidas (a observação de formação, com o texto da devolutiva, e a devolutiva trimestral); com menos de 3 respostas, nada do resultado aparece, para ninguém adivinhar quem respondeu. Registros do ciclo também chegou: a tabela "Data | Família | Ação | Município | Evidência | Presentes", filtrável por município e família, aberta pelos números da Tela 7.3.',
         paraDecidir: 'Validar cada uma quando chegar, sem um desenho para comparar.',
       },
       {
@@ -393,10 +393,10 @@ const TEMAS: Tema[] = [
         titulo: 'Coordenador e Relacionamento com login no desenho',
         origem: 'O desenho V3 (Telas 7 e 8) e as decisões 21 e 22 dizem coisas diferentes',
         oQueDiz:
-          'O desenho V3 dá ao coordenador o próprio painel (Tela 7, marcada como sugestão a validar) e ao Relacionamento a Tela 8, os dois com menu, como quem entra no sistema. A decisão 21 diz que o coordenador não entra na Integra, e a decisão 22, que o Relacionamento registra a ocorrência por link, sem conta.',
+          'O desenho dá ao coordenador as próprias telas (desde 03/12, as Telas 7.0 a 7.3 das Interfaces v4, sem o selo de sugestão, e com o formador como 8º perfil) e ao Relacionamento a Tela 8, os dois com menu, como quem entra no sistema. A decisão 21 diz que o coordenador não entra na Integra, e a decisão 22, que o Relacionamento registra a ocorrência por link, sem conta.',
         prototipo:
-          'Na demonstração, o "Ver como" mostra os dois perfis como no desenho, com o menu de cada um, sem o link para a Ficha e sem a cor do município (matriz do V2, p. 4). A decisão 22 caiu com o plano de 02/12 (pergunta 3): o Relacionamento registra a ocorrência com login, e a Tela 8 e a matriz de quem vê, abaixo, já dizem isso. A decisão 21 continua valendo até o dono validar a Tela 7, que o desenho marca como sugestão. A linha do relatório na matriz muda quando a Tela 7 for refeita (PR L).',
-        paraDecidir: 'O desenho V3 substitui a decisão 21? Com ele, o coordenador entra com login no próprio painel (Tela 7).',
+          'Na demonstração, o "Ver como" mostra os dois perfis como no desenho, com o menu de cada um, sem o link para a Ficha e sem a cor do município (matriz do V2, p. 4). A decisão 22 caiu com o plano de 02/12 (pergunta 3): o Relacionamento registra a ocorrência com login, e a Tela 8 diz isso. A decisão 21 continua valendo até o dono validar as Telas 7.0 a 7.3, que o Desenho V3 (p. 21) ainda põe entre as decisões a validar. A matriz de quem vê, abaixo, troca as linhas do relatório e da ocorrência quando as Telas 7 e 8 forem refeitas (PRs L e I).',
+        paraDecidir: 'O desenho V3 substitui a decisão 21? Com ele, o coordenador (e o formador) entra com login nas próprias telas (Telas 7.0 a 7.3).',
       },
       {
         titulo: 'Tela 9: registro da reunião de escuta',
@@ -607,16 +607,17 @@ const TEMAS: Tema[] = [
         paraDecidir: 'O link sai na abertura do ciclo, como no desenho, ou em outro dia? É uma data fixa para todas, ou cada gestora escolhe?',
       },
       {
-        titulo: 'Relatório mensal até o 5º dia útil do mês seguinte',
-        origem: 'Sugestão do PDF do Semáforo (seção 2)',
-        oQueDiz: 'O coordenador manda o relatório mensal até o 5º dia útil do mês seguinte.',
+        titulo: 'Relatório do ciclo até o 5º dia útil após o fim do ciclo',
+        origem: 'Sugestão do PDF do Semáforo (seção 2), revista nos documentos de 03/12 (Desenho V3, p. 2, p. 21 e p. 22; Interfaces v4, Telas 7.1 e 7.3)',
+        oQueDiz:
+          'Era: o coordenador manda o relatório mensal até o 5º dia útil do mês seguinte. Desde 03/12 a gestão decidiu que o relatório do coordenador passa a ser por ciclo, gerado pelo sistema (Desenho V3, p. 22); o prazo, 5º dia útil após o fim do ciclo, continua a validar (p. 21, origem "Gestão do coordenador").',
         prototipo:
-          'O formulário mostra o prazo de cada mês, até o 5º dia útil do mês seguinte (o de novembro de 2026 vence em 07/12/2026), e avisa "Atrasado" quando o prazo passou sem o relatório. As formações vêm preenchidas com o que o sistema tem, e as visitas vêm da Logística e da FRV (decisões 81 e 82) e ficam só para leitura; quem muda um número que veio do sistema escreve a justificativa. O relatório entra só para os meses do ciclo atual, até o mês corrente: o mês em andamento já pode entrar antes de o mês terminar. A ocorrência tem a mesma trava: a ocorrência de um ciclo que já fechou não pode ser registrada depois (ver o ponto abaixo). As formações e visitas realizadas sobre as previstas dão o cronograma cumprido do ciclo.',
+          'Desde 03/12, a Tela 7.3 mostra "Enviar até" e os dias úteis que faltam (o do Ciclo 4 · 2026 vence em 08/01/2027) e só abre o envio no fim do ciclo; na demonstração, "Simular o fim do ciclo" abre antes. A tela antiga do relatório mensal, que saiu das portas com as Telas 7.1 e 7.3 e os PRs I e J, fazia assim: o formulário mostra o prazo de cada mês, até o 5º dia útil do mês seguinte (o de novembro de 2026 vence em 07/12/2026), e avisa "Atrasado" quando o prazo passou sem o relatório. As formações vêm preenchidas com o que o sistema tem, e as visitas vêm da Logística e da FRV (decisões 81 e 82) e ficam só para leitura; quem muda um número que veio do sistema escreve a justificativa. O relatório entra só para os meses do ciclo atual, até o mês corrente: o mês em andamento já pode entrar antes de o mês terminar. A ocorrência tem a mesma trava: a ocorrência de um ciclo que já fechou não pode ser registrada depois (ver o ponto abaixo). As formações e visitas realizadas sobre as previstas dão o cronograma cumprido do ciclo.',
         paraDecidir: 'Confirmar o prazo.',
         decidido: {
           numero: 77,
           resposta:
-            'O relatório mensal vence no 5º dia útil do mês seguinte. Substituída em 02/12 pelo Desenho V3 (p. 8 e 22) e caiu em 03/12 (D22): o relatório agora é do ciclo e vence no 5º dia útil depois do fim. A tela do relatório mensal fica provisória até as Telas 7.0 a 7.3.',
+            'O relatório mensal vencia no 5º dia útil do mês seguinte. Revista em 03/12 (Desenho V3, p. 22): o relatório é do ciclo, montado pelo sistema com os registros do dia; a Tela 7.3 confere e envia até o 5º dia útil após o fim do ciclo (com os feriados). O prazo continua "a validar · Gestão do coordenador" (p. 21).',
         },
       },
       {
@@ -627,7 +628,7 @@ const TEMAS: Tema[] = [
         prototipo:
           'O relatório mensal (provisório até as Telas 7.0 a 7.3) entra só para os meses do ciclo atual, os que têm o dia 15 dentro dele: no Ciclo 4 · 2026 (20/10/2026 a 02/01/2027), novembro e dezembro. O de dezembro não entra depois que o ciclo vira, mesmo antes de vencer. A ocorrência de um ciclo que já fechou também não pode ser registrada depois.',
         paraDecidir:
-          'O relatório do último mês do ciclo pode entrar no começo do ciclo seguinte, até o prazo? O mês em andamento pode entrar antes de terminar? E a ocorrência de um ciclo que já fechou pode ser registrada depois, se ela ainda está na janela de 3 meses do I4?',
+          'Sem objeto desde 03/12 para o relatório: não há mais relatório mensal (Desenho V3, p. 22), e o relatório do ciclo é conferido depois do fim. Continua a validar: a contagem de formações e visitas pela data dentro de cada ciclo (p. 22), e se a ocorrência de um ciclo que já fechou pode ser registrada depois, se ela conta na cor do ano (decisão 32)?',
       },
       {
         titulo: 'Ata da reunião de escuta em até 5 dias úteis',
@@ -640,6 +641,84 @@ const TEMAS: Tema[] = [
           numero: 48,
           resposta: 'A reunião de escuta é marcada antes, e a ata registrada até 5 dias úteis depois; passado o prazo, "ata atrasada".',
         },
+      },
+    ],
+  },
+  {
+    // Adendo de 03/12/2026 da especificação de fidelidade (Interfaces v4 e Desenho V3; decisões D19 a D31).
+    id: 'tema-semaforo-coordenador',
+    titulo: 'Semáforo: as telas do coordenador (documentos de 03/12)',
+    pontos: [
+      {
+        titulo: 'Telas do coordenador: 7.0 a 7.3, com o resultado agregado da pesquisa sem identificação',
+        origem: 'Desenho V3, p. 21 (decisões a validar, Requisitos, sugestão); Interfaces v4, p. 8 a 11',
+        oQueDiz:
+          'A antiga Tela 7 saiu e virou quatro: 7.0 (início no município), 7.1 (painel do ciclo, a porta), 7.2 (registro no celular) e 7.3 (conferir e enviar o relatório do ciclo). O PDF de telas não tem mais o selo de sugestão, mas o desenho ainda as põe entre as decisões a validar.',
+        prototipo:
+          'As telas seguem o desenho sem selo (D25): a linha de cima é a do PDF ("Proposta potencializada", "Fim do ciclo"). A 7.1 e a 7.3 já chegaram; a 7.0 e a 7.2 entram no PR seguinte, e o menu e o Mapa já levam a elas. Na demonstração, que está no dia 49 do Ciclo 4 · 2026, o coordenador fez tudo o que estava previsto até ontem: a prévia dá 100% nos municípios dele, e não há cartão em andamento. A 7.3 tem "Simular o fim do ciclo" para percorrer a conferência e o envio.',
+        paraDecidir: 'A validar · Gestão do coordenador: as quatro telas e o prazo do relatório do ciclo.',
+      },
+      {
+        titulo: 'Formador como 8º perfil',
+        origem: 'Desenho V3, p. 4 (perfis e matriz) e Interfaces v4, p. 1 e p. 10 (o Mapa e a Tela 7.2)',
+        oQueDiz:
+          'O desenho cria o perfil Formador ("formações e acompanhamentos que conduz"): registra a ficha A e a etapa 2 do cartão C. A navegação (p. 17) não traz menu nem porta para ele.',
+        prototipo:
+          'O "Ver como" tem 8 perfis. O formador entra pela Tela 7.2, com o menu "Meu ciclo · Registrar" e o selo "Formador"; em "Meu ciclo" vê só as ações que conduz (formação e acompanhamento de sala), sem pendências, sem o relatório do ciclo, sem os resultados e sem o link para a Ficha. No Mapa, ele divide o cartão com o coordenador, como no desenho.',
+        paraDecidir: 'Decidido pelo dono em 03/12 (D19).',
+      },
+      {
+        titulo: 'Devolutivas recebidas em "Resultados dos meus municípios"',
+        origem: 'Interfaces v4 (as devolutivas sumiram das telas do coordenador) e plano de 02/12, pergunta 15',
+        oQueDiz: 'A antiga Tela 7 mostrava as devolutivas recebidas com "ler devolutiva". As Telas 7.0 a 7.3 não têm esse bloco.',
+        prototipo:
+          'As devolutivas (a observação de formação da gestora pedagógica e a devolutiva trimestral da gestora de referência) ficam num bloco "Devolutivas recebidas" de "Resultados dos meus municípios", com o título, a data e o autor. O endereço antigo "ler devolutiva" leva para lá.',
+        paraDecidir: 'Decidido pelo dono em 03/12 (D21).',
+      },
+      {
+        titulo: 'Professor(a) da rede na inserção da avaliação',
+        origem: 'Interfaces v4, Telas 7.1 (Z4) e 7.2 (Z5); Desenho V3, p. 15',
+        oQueDiz: 'A etapa "Inserção" do cartão da avaliação é do professor(a) da rede, que não é perfil nem está na matriz.',
+        prototipo:
+          'Sem login na demonstração (D20, adotada pela recomendação): o cartão mostra "aguarda professor(a) da rede", e o coordenador registra a etapa com o arquivo. O perfil real fica para depois do cadastro único.',
+        paraDecidir: 'O professor(a) da rede ganha login depois do cadastro único?',
+      },
+      {
+        titulo: 'Visita = acompanhamento de sala? (ações 12 e 19)',
+        origem: 'Desenho V3, p. 21 (Requisitos, sugestão)',
+        oQueDiz: 'O desenho propõe que só as ações 12 e 19 (a visita dos acompanhamentos) contem como visita no Indicador 3.',
+        prototipo: 'A prévia da 7.1 e o resumo da 7.3 contam como visita só a 12 e a 19; a compilação e o relatório ao município não contam.',
+        paraDecidir: 'A validar: as ações 12 e 19 são as visitas do Indicador 3?',
+      },
+      {
+        titulo: 'A atividade de estudo (ação 31) conta como formação?',
+        origem: 'Desenho V3, p. 21 (Requisitos, sugestão)',
+        oQueDiz: 'O desenho propõe que sim, por ter carga horária (4 h/aula).',
+        prototipo: 'A ação 31 conta como formação na prévia e no relatório do ciclo.',
+        paraDecidir: 'A validar: a atividade de estudo conta como formação?',
+      },
+      {
+        titulo: 'Prazos das ações 8 e 30: o feedback conta da formação imediatamente anterior',
+        origem: 'Desenho V3, p. 21 (Requisitos, sugestão)',
+        oQueDiz: 'O feedback da 2ª e da 7ª formação (ações 8 e 30) conta da formação imediatamente anterior.',
+        prototipo: 'O feedback vence 5 dias úteis depois da formação de que ele vem; na 7.1, ele entra em "Pendências" quando a formação já foi feita.',
+        paraDecidir: 'A validar: os prazos das ações 8 e 30.',
+      },
+      {
+        titulo: 'Distribuição das ações nos 4 ciclos',
+        origem: 'Desenho V3, p. 21 (Gestão do coordenador)',
+        oQueDiz: 'A distribuição das ações nos 4 ciclos é só referência: as datas reais vêm das datas-âncora de cada município.',
+        prototipo: 'O plano de cada coordenador no município sai das datas-âncora do ano; a distribuição de referência só preenche o que os documentos não dão.',
+        paraDecidir: 'A validar: a distribuição de referência e as datas-âncora.',
+      },
+      {
+        titulo: 'Peso do Indicador 3 com poucas atividades: a reprogramação justificada no mesmo ciclo',
+        origem: 'Desenho V3, p. 21 (Gestão do coordenador) e p. 23 (teste "atividade reprogramada para o ciclo seguinte")',
+        oQueDiz:
+          'Com poucas formações e visitas previstas, faltar uma derruba o Indicador 3. O desenho propõe avaliar se a reprogramação justificada no mesmo ciclo deixa de contar como não realizada.',
+        prototipo:
+          'Segue a D24, aprovada pelo dono em 03/12: o reprogramado conta como não realizado no ciclo e entra como previsto no ciclo da nova data. Na 7.3, a nova data diz em que ciclo entra.',
+        paraDecidir: 'A validar: considerar a reprogramação justificada no mesmo ciclo?',
       },
     ],
   },
@@ -869,12 +948,12 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'O relatório mensal é do coordenador. Alguns municípios têm mais de um projeto, cada um com o seu coordenador.',
         prototipo:
-          'O relatório é do coordenador no município e no mês, somando as formações e as visitas dos projetos dele ali. O cronograma do município soma os relatórios de todos os coordenadores: não vale mais o pior projeto. O total do município aparece no indicador Cronograma da Ficha; a planilha dos relatórios volta na tela Relatórios mensais (PR L).',
+          'O relatório é do coordenador no município e no mês, somando as formações e as visitas dos projetos dele ali. O cronograma do município soma os relatórios de todos os coordenadores: não vale mais o pior projeto. O total do município aparece no indicador Cronograma da Ficha; a planilha dos relatórios volta na tela Relatórios do ciclo (Tela 6 / X-04).',
         paraDecidir: 'Cada coordenador manda o seu relatório? Se sim, como juntar os números no cronograma do município?',
         decidido: {
           numero: 46,
           resposta:
-            'Revista em 02/12 (plano aprovado, pergunta 3), seguindo os documentos V2 e V3: cada projeto tem o seu coordenador, mas o relatório mensal é do coordenador no município, e o cronograma do município soma os relatórios de todos os coordenadores. Não há mais cronograma nem cor por projeto.',
+            'Revista em 02/12 (plano aprovado, pergunta 3), seguindo os documentos V2 e V3: cada projeto tem o seu coordenador, mas o relatório é do coordenador no município, e o cronograma do município soma os de todos os coordenadores. Não há mais cronograma nem cor por projeto. Revista de novo em 03/12 (Desenho V3, p. 22): o relatório passa a ser o relatório do ciclo, montado pelo sistema com os registros do dia de cada coordenador no município (Tela 7.3).',
         },
       },
       {
@@ -882,12 +961,12 @@ const TEMAS: Tema[] = [
         origem: 'Leitura do protótipo: o PDF do Semáforo (coleta 4) não fecha a conta',
         oQueDiz: 'Na reunião de escuta (coleta 4), a gestora registra se o cronograma foi confirmado com a Secretaria.',
         prototipo:
-          'Desde a Tela 9 (PR J), vale o confirmado: os números confirmados com o município na reunião de escuta entram no cronograma no lugar dos registros do coordenador, com os que chegam depois da ata, e o cartão da Ficha diz "confirmado na escuta". A formação reprogramada conta como não realizada no ciclo (D24, aprovada em 03/12: a decisão 47 é revista); se a reprogramação justificada no mesmo ciclo conta como realizada fica a validar.',
+          'Desde a Tela 9 (PR J), vale o confirmado: os números confirmados com o município na reunião de escuta entram no cronograma no lugar dos registros do coordenador, com os que chegam depois da ata, e o cartão da Ficha diz "confirmado na escuta". A formação reprogramada conta como não realizada no ciclo dela e entra como prevista no ciclo da nova data (D24, aprovada em 03/12: a decisão 47 é revista); se a reprogramação justificada no mesmo ciclo conta como realizada fica a validar.',
         paraDecidir: 'A reprogramação justificada no mesmo ciclo conta como realizada?',
         decidido: {
           numero: 47,
           resposta:
-            'Formação adiada de comum acordo é só observação: não muda o número do cronograma. Revista em 03/12 (D24): o reprogramado conta como não realizado no ciclo.',
+            'Formação adiada de comum acordo era só observação. Revista em 03/12 (D24, aprovada pelo dono): o reprogramado conta como não realizado no ciclo e entra no seguinte, com a nova data dada na Tela 7.3. "Reprogramação justificada no mesmo ciclo" (Desenho V3, p. 21) fica a validar.',
         },
       },
       {
@@ -1144,7 +1223,7 @@ const TEMAS: Tema[] = [
         prototipo:
           'A justificativa é obrigatória quando as realizadas ficam abaixo do previsto (V3, p. 8) ou quando o coordenador muda um número que veio do sistema (decisão 81); fora disso, o relatório entra sem ela. As visitas aparecem só para leitura: o coordenador não muda uma visita que veio errada.',
         paraDecidir:
-          'As visitas no relatório mensal ficam só para leitura (decisão 82) ou viram campos, como no V3 (p. 8)? Se forem campos, o coordenador corrige uma visita que veio errada da FRV com justificativa?',
+          'Decidido pelo dono em 03/12 (D22): decisões 81 e 82 revistas. Não há mais relatório digitado: a ficha A vem pré-preenchida com o evento do sistema (data, modalidade, horas, formador) e a ficha C (a visita), com o pedido de viagem; o coordenador completa inscritos, presentes e a evidência. A justificativa é só do que não foi realizado, na Tela 7.3. A decisão 77 caiu.',
       },
       {
         titulo: 'Alerta de prazo "um dia antes": dia corrido ou dia útil?',

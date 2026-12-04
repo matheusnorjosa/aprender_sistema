@@ -494,7 +494,7 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     [/^Publicação em até 5 dias úteis/, 72],
     [/^Município que não responde à pesquisa$/, 75],
     [/^Pesquisa respondida em até 10 dias/, 76],
-    [/^Relatório mensal até o 5º dia útil/, 77],
+    [/^Relatório do ciclo até o 5º dia útil após o fim do ciclo$/, 77],
     [/^Quem vê o registro do momento reservado/, 78],
     [/^Indicador sem dado fica fora/, 79],
     [/^Painel do coordenador no Semáforo$/, 80],
@@ -863,8 +863,8 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(relatorio).toHaveTextContent(
       /quando as realizadas ficam abaixo do previsto \(V3, p\. 8\) ou quando o coordenador muda um número que veio do sistema \(decisão 81\)/,
     );
-    // O V3 (p. 8) desenha as visitas como campos; a decisão 82 as deixou só para leitura.
-    expect(relatorio).toHaveTextContent(/ou viram campos, como no V3 \(p\. 8\)\?/);
+    // Desde 03/12 (D22), a pergunta das visitas ficou sem objeto: a visita vem do pedido de viagem na ficha C.
+    expect(relatorio).toHaveTextContent(/a ficha C \(a visita\), com o pedido de viagem/);
   });
 
   test('decisões 61 e 62: o que a gestora compartilhada faz fica como leitura; só o momento reservado foi decidido', async () => {
@@ -905,7 +905,10 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
 
   test('rodada 5: o relatório mensal entra só nos meses do ciclo atual; a virada do ciclo fica para o dono', async () => {
     renderizar();
-    const relatorio = await item(/^Relatório mensal até o 5º dia útil do mês seguinte$/);
+    // Adendo de 03/12: o cartão da decisão 77 virou o do relatório do ciclo; a tela antiga continua descrita nele.
+    const relatorio = await item(/^Relatório do ciclo até o 5º dia útil após o fim do ciclo$/);
+    expect(relatorio).toHaveTextContent(/Tela 7\.3/);
+    expect(relatorio).toHaveTextContent(/08\/01\/2027/);
     expect(relatorio).not.toHaveTextContent(/a qualquer momento/);
     expect(relatorio).toHaveTextContent(/só para os meses do ciclo atual, até o mês corrente/);
     expect(relatorio).toHaveTextContent(/até o 5º dia útil/);
@@ -913,7 +916,9 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(relatorio).toHaveTextContent(/ocorrência de um ciclo que já fechou/);
     // Decisão 77 fechou o prazo; a virada do ciclo continua como leitura num cartão à parte.
     const virada = await leitura(/^Relatório do último mês do ciclo/);
-    expect(virada).toHaveTextContent(/começo do ciclo seguinte/);
+    // Pergunta 4, parte 1: sem objeto desde 03/12 (não há mais relatório mensal); a parte 2 continua a validar.
+    expect(virada).toHaveTextContent(/Sem objeto desde 03\/12/);
+    expect(virada).toHaveTextContent(/pela data dentro de cada ciclo/);
     expect(virada).toHaveTextContent(/ocorrência de um ciclo que já fechou/);
   });
 
@@ -957,7 +962,7 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(moldura).toHaveTextContent(/"Ver como"/);
     expect(moldura).toHaveTextContent(/em que marco/);
     const semDesenho = within(tema).getByRole('heading', { level: 4, name: 'Telas sem desenho no PDF' }).closest('article')!;
-    for (const tela of ['Tarefas', 'Municípios', 'Minhas ocorrências', 'Relatórios do ciclo', 'Resultados dos meus municípios', 'Plano de ação', 'Ler devolutiva']) {
+    for (const tela of ['Tarefas', 'Municípios', 'Minhas ocorrências', 'Relatórios do ciclo', 'Resultados dos meus municípios', 'Registros do ciclo', 'Plano de ação']) {
       expect(semDesenho, tela).toHaveTextContent(tela);
     }
     expect(semDesenho).toHaveTextContent(/"sem desenho no PDF"/);
@@ -1103,6 +1108,30 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(tela9).toHaveTextContent(/aceitar com atraso \(como agora\) ou recusar\?/);
   });
 
+  test('adendo de 03/12: as telas do coordenador, o Formador (D19), as devolutivas (D21) e as linhas novas do Desenho V3 p. 21', async () => {
+    renderizar();
+    const h3 = await screen.findByRole('heading', { level: 3, name: 'Semáforo: as telas do coordenador (documentos de 03/12)' });
+    const tema = h3.closest('section') as HTMLElement;
+    const cartao = (nome: string): HTMLElement => within(tema).getByRole('heading', { level: 4, name: nome }).closest('article')!;
+    expect(cartao('Telas do coordenador: 7.0 a 7.3, com o resultado agregado da pesquisa sem identificação')).toHaveTextContent(
+      /A validar · Gestão do coordenador/,
+    );
+    expect(cartao('Formador como 8º perfil')).toHaveTextContent(/Decidido pelo dono em 03\/12 \(D19\)/);
+    expect(cartao('Devolutivas recebidas em "Resultados dos meus municípios"')).toHaveTextContent(/Decidido pelo dono em 03\/12 \(D21\)/);
+    for (const titulo of [
+      'Visita = acompanhamento de sala? (ações 12 e 19)',
+      'A atividade de estudo (ação 31) conta como formação?',
+      'Prazos das ações 8 e 30: o feedback conta da formação imediatamente anterior',
+      'Distribuição das ações nos 4 ciclos',
+      'Peso do Indicador 3 com poucas atividades: a reprogramação justificada no mesmo ciclo',
+    ]) {
+      expect(cartao(titulo), titulo).toHaveTextContent(/A validar/);
+    }
+    // D22: as decisões 81 e 82 revistas; a 77 caiu.
+    const visitas = await item(/^Relatório mensal: quando o coordenador justifica/);
+    expect(visitas).toHaveTextContent(/Decidido pelo dono em 03\/12 \(D22\)/);
+  });
+
   test('Tela 5 (PR N): Municípios já chegou, os desvios do desenho e o escopo da gestora de referência', async () => {
     renderizar();
     const semDesenho = await item(/^Telas sem desenho no PDF$/);
@@ -1167,7 +1196,7 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
       [/em recuperação. recebe as tarefas do amarelo/i, /10 dias úteis/],
       // Decisão 46, revista em 02/12: o relatório é do coordenador no município, e o cronograma soma todos.
       [/um relatório mensal por município ou por coordenador/i, /soma os relatórios de todos os coordenadores/],
-      // O total do município está no indicador Cronograma da Ficha; a planilha volta com a tela Relatórios mensais (PR L).
+      // O total do município está no indicador Cronograma da Ficha; a planilha volta com a tela Relatórios do ciclo (Tela 6 / X-04).
       [/um relatório mensal por município ou por coordenador/i, /O total do município aparece no indicador Cronograma da Ficha/],
       [/cronograma confirmado.*reunião de escuta/i, /coleta 4/],
       // Decisão 47: a formação adiada de comum acordo é só observação.

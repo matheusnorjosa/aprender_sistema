@@ -63,7 +63,7 @@ describe('quem vê cada tela na versão real', () => {
     const { aviso } = QUEM_VE['relatorio-mensal'];
     const quemVe = aviso.split('.')[0]!;
     expect(quemVe).toBe('Na versão real, quem vê esta tela: SPE, Gerentes Pedagógicas e superusuários');
-    expect(aviso).toMatch(/O coordenador preenche o relatório mensal numa tela à parte, fora da Integra/);
+    expect(aviso).toMatch(/O coordenador registra as atividades do dia e envia o relatório do ciclo numa tela à parte, fora da Integra/);
     for (const t of TELAS) {
       // O Relacionamento só entra em "quem vê esta tela" nas telas dele: a Tela 8 e "Minhas ocorrências".
       const quemVeAqui = QUEM_VE[t].aviso.split('.')[0]!;
@@ -290,10 +290,11 @@ describe('quem vê cada tela na versão real', () => {
     for (const d of DECIDIDO) expect(d.texto.trim(), `decisão ${d.numero}`).not.toBe('');
     // Decisão 57: zerar contagem nunca apaga dado.
     expect(DECIDIDO.find((d) => d.numero === 57)!.texto).toMatch(/nunca apaga/);
-    // Decisão 81 com as palavras do documento; "só quando muda um número" é leitura do protótipo, na pauta.
-    expect(DECIDIDO.find((d) => d.numero === 81)!.texto).toBe(
-      'O relatório mensal vem pré-preenchido com as formações do sistema; o coordenador confere e justifica.',
-    );
+    // Decisão 81 com as palavras do documento, revista em 03/12 pela D22 (a ficha A pré-preenchida pelo evento).
+    expect(DECIDIDO.find((d) => d.numero === 81)!.texto).toMatch(/^O relatório mensal vinha pré-preenchido com as formações do sistema\. Revista em 03\/12 \(D22/);
+    // D24 e o Desenho V3 (p. 22): as decisões 47 e 77 ficam revistas.
+    expect(DECIDIDO.find((d) => d.numero === 47)!.texto).toMatch(/Revista em 03\/12 \(D24/);
+    expect(DECIDIDO.find((d) => d.numero === 77)!.texto).toMatch(/relatório é do ciclo/);
   });
 
   test('o Comitê: a SPE confere e abre o Comitê, publica em lote e convoca o extraordinário (PR D e decisão 41); a pesquisa é do município (51, revista pela S10)', () => {

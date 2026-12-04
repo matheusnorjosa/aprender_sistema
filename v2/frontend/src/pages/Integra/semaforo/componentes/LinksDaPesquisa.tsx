@@ -11,6 +11,7 @@ import { formatarDia } from '../../ica/componentes/estilos';
 import { VISUAL_SEMAFORO } from '../../visual';
 import { nomeDoCiclo, periodoDoCiclo, type MunicipioSemaforo } from '../dados';
 import { caminhoDoLink, estadoDoLink, linksDoMunicipio, NOME_DO_ESTADO, tokenDoLink } from '../linkDaPesquisa';
+import { usePerfil } from '../navegacao';
 import { diasUteis } from '../regras';
 import { useSemaforoDemo } from '../SemaforoDemoContext';
 import { nomeDoMunicipio } from './corEAlerta';
@@ -26,6 +27,7 @@ const COR_DO_LINK = { color: VISUAL_SEMAFORO.link };
 
 export function LinksDaPesquisa({ aberto, carteira, aoFechar }: { aberto: boolean; carteira: readonly MunicipioSemaforo[]; aoFechar: () => void }): JSX.Element {
   const { dados, parametros } = useSemaforoDemo();
+  const { escolher } = usePerfil();
   /** O token do link com o QR Code aberto: um de cada vez. */
   const [qr, setQr] = useState<string | null>(null);
   const ciclo = dados.ciclo_atual;
@@ -55,7 +57,14 @@ export function LinksDaPesquisa({ aberto, carteira, aoFechar }: { aberto: boolea
                 return (
                   <li key={token}>
                     <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                      <Link to={caminho} className={`${CLASSE_LINK_DIALOGO} font-semibold`} style={COR_DO_LINK}>
+                      {/* A Tela 10 é só de quem responde: o link troca o "Ver como" para o articulador antes de navegar, como o
+                          "Abrir" da faixa. No "voltar", a rota devolve a gestora (o articulador não tem o painel dela). */}
+                      <Link
+                        to={caminho}
+                        onClick={() => escolher('articulador')}
+                        className={`${CLASSE_LINK_DIALOGO} font-semibold`}
+                        style={COR_DO_LINK}
+                      >
                         {link.articulador}
                         {/* Vários "Articulador(a) A" na carteira: o nome do link diz o município, como o do QR Code. */}
                         <span className="sr-only">, {nomeDoMunicipio(m)}</span>

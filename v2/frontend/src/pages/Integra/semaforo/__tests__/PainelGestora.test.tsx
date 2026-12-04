@@ -438,8 +438,11 @@ describe('Tela 3 · Painel da gestora de referência', { timeout: 30000 }, () =>
     expect(within(dialogo).getAllByText('respondido').length).toBe(
       DADOS.respostas.filter((r) => r.ciclo === DADOS.ciclo_atual && CARTEIRA.some((m) => m.id === r.municipio)).length,
     );
+    expect(screen.getByLabelText('Ver como')).toHaveValue('gestora_referencia');
     await userEvent.click(links[0]!);
     expect(await screen.findByRole('heading', { level: 1, name: 'Pesquisa de satisfação no celular' })).toBeInTheDocument();
+    // A Tela 10 é só de quem responde: o link troca o "Ver como" para o articulador, como o "Abrir" da faixa.
+    expect(screen.getByLabelText('Ver como')).toHaveValue('articulador');
   });
 
   test('N22: "Registrar contato" abre a conclusão do contato em aberto (o de Candeias, vencido)', async () => {

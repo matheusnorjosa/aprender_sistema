@@ -89,8 +89,12 @@ describe('Tela 3 · Painel da gestora de referência', { timeout: 30000 }, () =>
 
   test('a escolha da demonstração troca a carteira e limpa os avisos da gestora anterior', async () => {
     await abrir();
-    await userEvent.click(within(zona('Ações rápidas')).getByRole('button', { name: 'Enviar pesquisa do ciclo' }));
-    expect(within(zona('Ações rápidas')).getByRole('status')).toHaveTextContent(/Faltam/);
+    await userEvent.click(within(zona('Ações rápidas')).getByRole('button', { name: 'Registrar devolutiva trimestral' }));
+    const dialogo = await screen.findByRole('dialog', { name: 'Registrar devolutiva trimestral' });
+    await userEvent.selectOptions(within(dialogo).getByLabelText('Coordenador'), within(dialogo).getAllByRole('option')[1]!);
+    await userEvent.type(within(dialogo).getByLabelText('Devolutiva'), 'Formações no prazo.');
+    await userEvent.click(within(dialogo).getByRole('button', { name: 'Registrar devolutiva' }));
+    expect(within(zona('Ações rápidas')).getByRole('status')).toHaveTextContent(/Devolutiva trimestral registrada/);
     await userEvent.selectOptions(screen.getByLabelText('Gestora de referência'), String(JEQUIE.gestora_referencia));
     const outra = DADOS.municipios.filter((m) => m.gestora_referencia === JEQUIE.gestora_referencia).length;
     expect(zona('Bom dia! Esta é a sua semana.')).toHaveTextContent(`Carteira com ${outra} municípios`);
@@ -398,12 +402,29 @@ describe('Tela 3 · Painel da gestora de referência', { timeout: 30000 }, () =>
     expect(within(menu).getByRole('link', { name: 'Registrar' })).toHaveAttribute('aria-current', 'true');
   });
 
-  test('N19: "Enviar pesquisa do ciclo" diz o ciclo como o desenho, as datas e quantos faltam, sem dizer que o link saiu', async () => {
+  test('N19 (PR K): "Enviar pesquisa do ciclo" gera um link por articulador da carteira, com o QR Code, e o link abre a Tela 10', async () => {
     await abrir();
     await userEvent.click(within(zona('Ações rápidas')).getByRole('button', { name: 'Enviar pesquisa do ciclo' }));
-    expect(within(zona('Ações rápidas')).getByRole('status')).toHaveTextContent(
-      `Pesquisa do Ciclo 4 · 2026: envio em 01/12, resposta até 15/12. Faltam ${SEM_RESPOSTA} municípios da carteira. O envio dos links e do QR Code chega com a tela da pesquisa.`,
+    const dialogo = await screen.findByRole('dialog', { name: 'Links da pesquisa · Ciclo 4 · 2026' });
+    expect(dialogo).toHaveTextContent('Envio em 01/12/2026, resposta até 15/12/2026 (10 dias úteis).');
+    const articuladores = CARTEIRA.reduce((n, m) => n + new Set(m.projetos.map((p) => p.articulador)).size, 0);
+    const links = within(dialogo).getAllByRole('link', { name: /^Articulador\(a\) [A-Z]$/ });
+    expect(links).toHaveLength(articuladores);
+    expect(links[0]).toHaveAttribute('href', `${R}/pesquisa?link=2026.4-${CARTEIRA[0]!.id}-A`);
+    // O QR Code, um de cada vez, com o nome do link.
+    const [qr] = within(dialogo).getAllByRole('button', { name: /^QR Code do link de / });
+    expect(qr).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(qr!);
+    expect(qr).toHaveAttribute('aria-expanded', 'true');
+    // O QR Code repete o link ao lado (para a câmera): fica fora do leitor de tela, que já tem o link.
+    expect(dialogo.querySelector('[data-qr][aria-hidden="true"] svg')).not.toBeNull();
+    expect(within(dialogo).getByText('Aponte a câmera do celular para abrir o link.')).toBeInTheDocument();
+    // Quem respondeu no ciclo aparece assim na lista.
+    expect(within(dialogo).getAllByText('respondido').length).toBe(
+      DADOS.respostas.filter((r) => r.ciclo === DADOS.ciclo_atual && CARTEIRA.some((m) => m.id === r.municipio)).length,
     );
+    await userEvent.click(links[0]!);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Pesquisa de satisfação no celular' })).toBeInTheDocument();
   });
 
   test('N22: "Registrar contato" abre a conclusão do contato em aberto (o de Candeias, vencido)', async () => {

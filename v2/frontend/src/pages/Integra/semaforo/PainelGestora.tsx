@@ -30,6 +30,7 @@ import {
   Selo,
   SeloNeutro,
 } from './componentes/PecasDoDesenho';
+import { LinksDaPesquisa } from './componentes/LinksDaPesquisa';
 import { DialogoDaTarefa, NomeSemQuebrarNoHifen, TabelaDeTarefas } from './componentes/TabelaDeTarefas';
 import { nomeDoCiclo, periodoDoCiclo, type CicloAvaliado, type MunicipioSemaforo, type SituacaoMunicipio } from './dados';
 import { carteiraDe, respondeuAPesquisa, tarefasDaGestora, useGestoraDaDemo, type LinhaTarefa } from './listaDeTarefas';
@@ -364,6 +365,8 @@ function Painel({ gestora }: { gestora: Pessoa }): JSX.Element {
   // foco ao botão ao fechar o diálogo, e o aviso na Z3 ficava longe dele.
   const [daZ5, setDaZ5] = useState(false);
   const [devolutivaAberta, setDevolutivaAberta] = useState(false);
+  // N19 (PR K): os links e o QR Code do ciclo, um por articulador da carteira.
+  const [linksAbertos, setLinksAbertos] = useState(false);
   const [avisoTarefas, setAvisoTarefas] = useState<string | null>(null);
   const [avisoAcoes, setAvisoAcoes] = useState<string | null>(null);
   const refAvisoTarefas = useRef<HTMLParagraphElement>(null);
@@ -418,17 +421,6 @@ function Painel({ gestora }: { gestora: Pessoa }): JSX.Element {
     ...new Map(carteira.flatMap((m) => coordenadoresDoMunicipio(m, dados.coordenadores)).map((c) => [c.id, c])).values(),
   ].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
 
-  // N19: o envio de verdade (os links e o QR Code) é do PR K; o botão não diz que o link saiu. O ciclo, como no desenho
-  // ("Ciclo 4 · 2026").
-  const enviarPesquisa = (): void => {
-    const faltam = carteira.filter((m) => !respondeuAPesquisa(dados, m, P)).length;
-    const [ano, numero] = dados.ciclo_atual.split('.');
-    const quantos =
-      faltam === 0 ? 'Todos os municípios da carteira responderam.' : `${plural(faltam, 'Falta', 'Faltam')} ${faltam} ${plural(faltam, 'município', 'municípios')} da carteira.`;
-    avisar(
-      `Pesquisa do Ciclo ${numero} · ${ano}: envio em ${formatarDia(envio).slice(0, 5)}, resposta até ${formatarDia(prazoPesquisa).slice(0, 5)}. ${quantos} O envio dos links e do QR Code chega com a tela da pesquisa.`,
-    );
-  };
   // N22: a conclusão da tarefa de contato aberta mais urgente.
   const registrarContato = (): void => {
     const contato = tarefas.find((l) => l.resposta?.chave === 'contato_48h' || l.resposta?.chave === 'contato_articulador');
@@ -567,7 +559,7 @@ function Painel({ gestora }: { gestora: Pessoa }): JSX.Element {
           <CartaoZona numero={5} titulo="Ações rápidas">
             <ul className="m-0 list-none space-y-2 p-0">
               <li>
-                <BotaoPrincipal block style={QUEBRA_LINHA} onClick={enviarPesquisa}>
+                <BotaoPrincipal block style={QUEBRA_LINHA} onClick={() => setLinksAbertos(true)}>
                   Enviar pesquisa do ciclo
                 </BotaoPrincipal>
               </li>
@@ -597,6 +589,7 @@ function Painel({ gestora }: { gestora: Pessoa }): JSX.Element {
       </div>
 
       <DialogoDaTarefa linha={registrando} modo="concluir" aoFechar={() => setRegistrando(null)} aoTerminar={daZ5 ? avisar : setAvisoTarefas} />
+      <LinksDaPesquisa aberto={linksAbertos} carteira={carteira} aoFechar={() => setLinksAbertos(false)} />
       <DialogoDaDevolutiva
         aberto={devolutivaAberta}
         coordenadores={coordenadores}

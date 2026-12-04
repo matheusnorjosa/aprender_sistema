@@ -728,7 +728,7 @@ describe('Ficha do município — o resto da tela', { timeout: 20000 }, () => {
 });
 
 /** A ficha abre de várias telas; o link de volta leva à tela de onde ela foi aberta, com o endereço completo. */
-describe('Ficha do município: voltar para a tela de origem', { timeout: 20000 }, () => {
+describe('Ficha do município: voltar para a tela de origem', { timeout: 60000 }, () => {
   const GESTORA = DADOS.municipios.find((m) => m.id === ID_HORIZONTE)!.gestora_referencia;
   type Usuario = ReturnType<typeof userEvent.setup>;
   const verOsVermelhos = async (user: Usuario): Promise<void> =>

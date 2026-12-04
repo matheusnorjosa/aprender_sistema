@@ -302,6 +302,15 @@ describe('quem vê cada tela na versão real', () => {
     expect(QUEM_VE.pesquisa.aviso).toMatch(/Cada articulador do município responde por link, sem conta, uma vez por ciclo/);
   });
 
+  test('pesquisa: quem abre a Ficha (a Gerente Operacional e a Líder do NFP também) vê as respostas, com quem respondeu, na aba Pesquisas', () => {
+    const { quem, aviso } = QUEM_VE.pesquisa;
+    for (const p of ['operacional', 'lider'] as const) {
+      expect(quem[p], p).toMatchObject({ faz: 've', foraDaTela: true });
+      expect(quem[p].nota, p).toMatch(/com quem respondeu, na aba Pesquisas da Ficha/);
+    }
+    expect(aviso).toMatch(/a Gerente Operacional e a Líder do NFP veem as respostas, com quem respondeu, na aba Pesquisas da Ficha/);
+  });
+
   test('Tela 11, as Configurações do Semáforo (decisão do dono de 03/12/2026): só a SPE e os superusuários editam', () => {
     const { titulo, quem, aviso } = QUEM_VE.administracao;
     expect(titulo).toBe('Configurações do Semáforo');

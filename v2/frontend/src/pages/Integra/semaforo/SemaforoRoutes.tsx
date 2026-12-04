@@ -5,7 +5,7 @@
  * Montado em `/integra/semaforo/*` por `IntegraRoutes`. O estado (`SemaforoDemoProvider`) fica aqui: o que for
  * registrado vale enquanto a pessoa anda pelas telas do Semáforo e volta ao original ao sair dele ou recarregar a
  * página. O índice é o Mapa da plataforma (p1). Cada tela leva o cabeçalho da sua página do PDF e o painel com a barra
- * verde do perfil (G1 e G7); a pesquisa do articulador (Tela 10) leva a faixa do celular no lugar da barra (G4). As
+ * verde do perfil (G1 e G7); a pesquisa do articulador (Tela 10) não tem barra: a faixa verde fica no celular (G4). As
  * telas que já existiam continuam com o conteúdo de antes, com o título antigo em h2; as que ainda não chegaram mostram
  * a barra e o marco em que entram (D16).
  *
@@ -45,7 +45,7 @@ import {
 } from './navegacao';
 import PainelGestora, { ComoLerGestora, DemonstracaoDaGestora } from './PainelGestora';
 import PainelPedagogica, { ComoLerDaPedagogica, RelatoriosDoCicloDaPedagogica } from './PainelPedagogica';
-import PesquisaArticulador from './PesquisaArticulador';
+import PesquisaArticulador, { ComoLerAPesquisa, DemonstracaoDaPesquisa } from './PesquisaArticulador';
 import PlanoDeAcao from './PlanoDeAcao';
 import RegistroEscuta, { ComoLerEscuta } from './RegistroEscuta';
 import RelatorioMensal from './RelatorioMensal';
@@ -137,7 +137,14 @@ export default function SemaforoRoutes({ dados }: SemaforoRoutesProps): JSX.Elem
               <Route path="ocorrencia/nova" element={<TelaDoDesenho tela={ocorrencia} comoLer={<ComoLerOcorrencia />}><RegistroDeOcorrencia /></TelaDoDesenho>} />
               <Route path="ocorrencias" element={<TelaDoDesenho tela={ocorrencias} comoLer={<AvisoOcorrencia tela="ocorrencias" />}><MinhasOcorrencias /></TelaDoDesenho>} />
               <Route path="escuta/nova" element={<TelaDoDesenho tela={escuta} comoLer={<ComoLerEscuta />}><RegistroEscuta /></TelaDoDesenho>} />
-              <Route path="pesquisa" element={<TelaDoDesenho tela={pesquisa} celular><PesquisaArticulador /></TelaDoDesenho>} />
+              <Route
+                path="pesquisa"
+                element={
+                  <TelaDoDesenho tela={pesquisa} celular comoLer={<ComoLerAPesquisa />} demonstracao={<DemonstracaoDaPesquisa />}>
+                    <PesquisaArticulador />
+                  </TelaDoDesenho>
+                }
+              />
               {/* O aviso de quem vê o plano (d3 p14) fica fora do painel, como na Ficha (A11). */}
               <Route
                 path="municipio/:id/plano-acao"

@@ -56,6 +56,13 @@ describe('Deslocamento — soma por coordenador', { timeout: 20000 }, () => {
     expect(linha).toHaveTextContent(`Guarapuava-PR (${formatarHoras(lucineia.maior!.horas)})`);
   });
 
+  test('sem o ICA (a Diretoria, 03/12/2026): o nome do coordenador fica em texto, sem link para a ficha', async () => {
+    renderTelaDeslocamento('/integra/deslocamento/coordenadores', ['access_integra']);
+    const tabela = await screen.findByRole('table', { name: 'Soma de ida e volta por coordenador' });
+    expect(within(tabela).getByText('Lucinéia Barreto')).toBeInTheDocument();
+    expect(within(tabela).queryByRole('link')).not.toBeInTheDocument();
+  });
+
   test('local fora do relatório entra com o tempo do meio (estimado, decisões 55 e 56); suspenso fica fora, e a tela diz', async () => {
     await abrir();
     expect(screen.getByText(/Município com ações suspensas fica fora da soma/)).toHaveTextContent(
@@ -99,7 +106,8 @@ describe('Deslocamento — soma por coordenador', { timeout: 20000 }, () => {
     );
     await userEvent.click(await screen.findByRole('button', { name: 'mover Guarapuava' }));
     const tabela = screen.getByRole('table', { name: 'Soma de ida e volta por coordenador' });
-    const priscila = within(tabela).getByRole('link', { name: 'Priscila Vasconcelos' }).closest('tr') as HTMLElement;
+    // Montado sem as policies: o nome fica em texto (sem `access_ica`), e a soma é a mesma.
+    const priscila = within(tabela).getByText('Priscila Vasconcelos').closest('tr') as HTMLElement;
     expect(priscila).toHaveTextContent('26h30');
   });
 

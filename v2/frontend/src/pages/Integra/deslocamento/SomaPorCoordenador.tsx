@@ -11,6 +11,7 @@ import { Link } from 'react-router';
 import { Typography } from 'antd';
 
 import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../../components/ResponsiveTable';
+import { useAcesso } from '../../../contexts/AcessoContext';
 import { useIntegraDemo } from '../dados/IntegraDemoContext';
 import { FAIXAS_DESLOCAMENTO } from '../dados/deslocamento';
 import { formatarHoras } from '../ica/calculo';
@@ -36,12 +37,19 @@ function observacoes(s: SomaDoCoordenador): string[] {
   ];
 }
 
+/** O nome abre a ficha do ICA só para quem abre o ICA (`access_ica`, 03/12/2026); para os outros, fica em texto. */
+function NomeDoCoordenador({ soma }: { soma: SomaDoCoordenador }): JSX.Element {
+  const { caps } = useAcesso();
+  const { id, nome } = soma.coordenador;
+  return caps.canAccessIca ? <Link to={`/integra/ica/coordenador/${id}`}>{nome}</Link> : <>{nome}</>;
+}
+
 const COLUNAS: ColunaResponsiva<SomaDoCoordenador>[] = [
   {
     title: 'Coordenador',
     key: 'coordenador',
     className: 'break-words',
-    render: (_v, s) => <Link to={`/integra/ica/coordenador/${s.coordenador.id}`}>{s.coordenador.nome}</Link>,
+    render: (_v, s) => <NomeDoCoordenador soma={s} />,
   },
   { title: 'Soma de ida e volta', key: 'soma', width: 110, render: (_v, s) => formatarHoras(s.somaHoras) },
   { title: 'Municípios ativos', key: 'municipios', width: 100, responsive: VISIVEL_A_PARTIR.sm, render: (_v, s) => formatarNumero(s.municipios) },

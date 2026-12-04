@@ -83,6 +83,26 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(acesso).toHaveTextContent(/decisão 68/);
   });
 
+  test('trava do ICA (decisão do dono de 03/12/2026): quem abre, quem perde e o que falta decidir', async () => {
+    renderizar();
+    const trava = await item(/^ICA só para a SPE e as gerentes; Pesos e Comparativo só para a SPE$/);
+    expect(trava).toHaveTextContent(/Pedido do dono de 03\/12\/2026/);
+    expect(trava).toHaveTextContent(/a SPE, as 5 gerentes da Superintendência e os superusuários/);
+    expect(trava).toHaveTextContent(/Sem acesso a esta tela/);
+    expect(trava).toHaveTextContent(/A Diretoria perde o ICA e continua com o resto da Integra/);
+    expect(trava).toHaveTextContent(/marca de cargo \(decisão 87\)/);
+    expect(trava).toHaveTextContent(/alerta de Sobrecarga \(decisão 69\)/);
+    // A decisão de 03/12 já tira a Líder do Simulador: o ponto não pode dizer que a consulta ainda está em aberto.
+    expect(trava).toHaveTextContent(/inclusive da consulta ao remanejamento no Simulador \(a decisão de 03\/12 vale por cima da decisão 20\)/);
+    expect(trava).toHaveTextContent(/tempo de cada município pela ficha do ICA \(decisão 91\)/);
+    // A tela da Líder virou a Tela 4 (PR O-SPE, #2281); a distribuição do ICA fica na zona 5 dela.
+    expect(trava).toHaveTextContent(/A Tela 4 do Semáforo \(Indicadores para a SPE\) mostra a distribuição do ICA na zona 5; quem a vê além da SPE está na P12/);
+    expect(trava).toHaveTextContent(/falta decidir se a Líder e a Diretoria, fora do ICA, continuam vendo essa distribuição/);
+    expect(trava).not.toHaveTextContent(/Indicadores da Líder/);
+    // A matriz da versão real: o ICA deixou de ser "quem entra vê tudo".
+    expect(screen.getByText(/Exceção desde 03\/12\/2026: o ICA/)).toBeInTheDocument();
+  });
+
   test('as sugestões marcadas nos dois PDFs aparecem como sugestão', async () => {
     renderizar();
     for (const t of [/5 dias úteis.*SPE/i, /10 dias/i, /5º dia útil/i, /ata da reunião de escuta/i, /sem dado/i, /vários articuladores/i, /painel do coordenador/i, /momento reservado/i]) {
@@ -182,7 +202,8 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(celula('Simulador', 'Gerente Pedagógica')).toHaveTextContent(/Propõe/);
     expect(celula('Simulador', 'Gerente Pedagógica')).toHaveTextContent(/decisão 20/);
     expect(celula('Simulador', 'SPE')).toHaveTextContent(/Aplica/);
-    expect(celula('Simulador', 'Líder do NFP')).toHaveTextContent(/Vê/);
+    // Decisão do dono de 03/12/2026: a Líder do NFP sai do ICA (quando existir a marca de cargo).
+    expect(celula('Simulador', 'Líder do NFP')).toHaveTextContent(/Nada.*marca de cargo/);
     expect(celula('Ficha do coordenador', 'Coordenador')).toHaveTextContent(/Nada.*nem a própria ficha/);
     // Decisão 67: a Diretoria não entra (era "Em aberto (P8b)"). Decisão 90: a Gerente Operacional vê os painéis.
     expect(celula('Painel', 'Diretoria')).toHaveTextContent(/Nada.*decisão 67/);
@@ -199,11 +220,11 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     }
     const aberto = screen.getByRole('heading', { name: 'Em aberto — decidir no dia 7' }).parentElement as HTMLElement;
     expect(within(aberto).getByText('P1: em aberto — decidir no dia 7')).toBeInTheDocument();
-    // Perguntas que nenhuma decisão de 26/11 respondeu: a Líder no Comitê, a gestora pedagógica no Histórico (e quem vê
-    // a Tela 4) e o superusuário diante do "ninguém mais" da decisão 78.
+    // Perguntas que nenhuma decisão de 26/11 respondeu: a Líder no Comitê, quem vê a Tela 4 (o Histórico segue o ICA
+    // desde 03/12) e o superusuário diante do "ninguém mais" da decisão 78.
     for (const [p, texto, telas] of [
       ['P11', /A Líder do NFP vê o Comitê\?/, /Nos cartões: Comitê \(Semáforo\)\./],
-      ['P12', /A gestora pedagógica vê o Histórico do ICA\? E quem vê os Indicadores para a SPE \(Tela 4\)/, /Nos cartões: Histórico \(ICA\), Indicadores para a SPE \(Semáforo\)\./],
+      ['P12', /Quem vê os Indicadores para a SPE \(Tela 4\), além da SPE/, /Nos cartões: Indicadores para a SPE \(Semáforo\)\./],
       [
         'P13',
         /superusuário .*lê o momento reservado\?/,
@@ -269,6 +290,8 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(semResposta).toHaveTextContent(/justificativa/);
     // Decisões 84 e 86: era "5 cartões"; Formar e Avaliar viram atalhos e a Avaliação do Coordenador se chama Tríade.
     expect(await item(/que outras ferramentas/i)).toHaveTextContent(/7 cartões: ICA, Semáforo, Deslocamento, DFF, Formar, Avaliar e Tríade/);
+    // Trava do ICA (03/12/2026): a Diretoria não abre o ICA e vê 6 cartões.
+    expect(await item(/que outras ferramentas/i)).toHaveTextContent(/quem não abre o ICA \(a Diretoria\) vê 6: o cartão do ICA some/);
   });
 
   test('observação de formação: a decisão 94 (registrada na DFF) caiu no plano de 02/12; nasce no sistema, na Tela 6', async () => {

@@ -67,6 +67,9 @@ async function verComo(user: ReturnType<typeof userEvent.setup>, perfil: string)
 
 type Menu = readonly (readonly [texto: string, rota: string])[];
 
+/** As rotas sem barra nem menu dos perfis com menu (G4): a Tela 7.2, no celular. */
+const SEM_BARRA: ReadonlySet<string> = new Set(['coordenador/registrar']);
+
 /** Tabela 1.2 e 2.2: [perfil no "Ver como", selo, porta, menu na ordem do desenho]. */
 const MENUS: readonly (readonly [string, string, string, Menu])[] = [
   [
@@ -169,15 +172,29 @@ describe('Semáforo — menu de cada perfil (G2, tabela 1.2)', { timeout: 60000 
     await verComo(user, perfil);
 
     expect(endereco()).toBe(`${R}/${porta}`);
-    const ativoNaPorta = menu.find(([, r]) => r === porta)![0];
-    conferirMenu(menu, ativoNaPorta);
+    // G4: a Tela 7.2 não tem barra nem menu; o logo do celular ("Meu ciclo") volta à 7.1.
+    const semBarra = async (): Promise<void> => {
+      await screen.findByRole('heading', { level: 1 });
+      expect(screen.queryByRole('navigation', { name: 'Telas do Semáforo' })).toBeNull();
+      await user.click(screen.getByRole('link', { name: 'Meu ciclo' }));
+      expect(endereco()).toBe(`${R}/coordenador`);
+    };
+    if (SEM_BARRA.has(porta)) await semBarra();
+    else {
+      const ativoNaPorta = menu.find(([, r]) => r === porta)![0];
+      conferirMenu(menu, ativoNaPorta);
+    }
     // G3: o selo do perfil à direita da barra, lido como "Perfil: …".
-    expect(screen.getByText(selo, { selector: '.sem-selo span' }).closest('.sem-selo')).toHaveTextContent(`Perfil: ${selo}`);
+    expect((await screen.findByText(selo, { selector: '.sem-selo span' })).closest('.sem-selo')).toHaveTextContent(`Perfil: ${selo}`);
 
     for (const [texto, rota] of menu) {
       const nav = screen.getByRole('navigation', { name: 'Telas do Semáforo' });
       await user.click(within(nav).getByRole('link', { name: texto }));
       expect(endereco()).toBe(`${R}/${rota}`);
+      if (SEM_BARRA.has(rota)) {
+        await semBarra();
+        continue;
+      }
       await screen.findByRole('heading', { level: 1 });
       // "Configurações" é a seção: o "page" fica com a aba ativa da Z1.
       conferirMenu(menu, texto, texto === 'Configurações' ? 'true' : 'page');
@@ -220,7 +237,8 @@ describe('Semáforo — menu de cada perfil (G2, tabela 1.2)', { timeout: 60000 
   test.each([
     ['rede', 'Coordenador pedagógico', 'coordenador', 'Meu ciclo'],
     ['comite', 'Coordenador pedagógico', 'coordenador', 'Meu ciclo'],
-    ['comite', 'Formador', 'formador', 'Meu ciclo'],
+    // A porta do formador é a Tela 7.2, sem barra nem menu (G4).
+    ['comite', 'Formador', 'formador', null],
     ['comite', 'Relacionamento e distribuidores', 'relacionamento', 'Minhas ocorrências'],
   ] as const)('aberto %s direto, o "Ver como" troca para %s na primeira tentativa', async (rota, perfil, chave, item) => {
     const user = userEvent.setup();
@@ -229,7 +247,8 @@ describe('Semáforo — menu de cada perfil (G2, tabela 1.2)', { timeout: 60000 
     await verComo(user, perfil);
     expect(endereco()).toBe(`${R}/${perfilPorChave(chave).porta}`);
     expect(screen.getByLabelText('Ver como')).toHaveValue(chave);
-    expect(within(screen.getByRole('navigation', { name: 'Telas do Semáforo' })).getByRole('link', { name: item })).toBeInTheDocument();
+    if (item === null) expect(screen.queryByRole('navigation', { name: 'Telas do Semáforo' })).toBeNull();
+    else expect(within(screen.getByRole('navigation', { name: 'Telas do Semáforo' })).getByRole('link', { name: item })).toBeInTheDocument();
   });
 
   // A 1ª carga da página (endereço digitado, recarga, voltar) é navegação POP: o "Abrir" não pode ser desfeito por ela.
@@ -247,6 +266,10 @@ describe('Semáforo — menu de cada perfil (G2, tabela 1.2)', { timeout: 60000 
     await verComo(user, perfil);
     expect(endereco()).toBe(`${R}/${porta}`);
     await screen.findByRole('heading', { level: 1 });
+    if (SEM_BARRA.has(porta)) {
+      expect(screen.queryByRole('navigation', { name: 'Telas do Semáforo' })).toBeNull();
+      return;
+    }
     conferirMenu(menu, menu.find(([, r]) => r === porta)![0]);
     expect(screen.getByText(selo, { selector: '.sem-selo span' })).toBeInTheDocument();
   });

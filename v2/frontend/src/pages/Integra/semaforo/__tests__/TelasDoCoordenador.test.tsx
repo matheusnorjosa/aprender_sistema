@@ -30,7 +30,9 @@ import { renderTelaSemaforo } from './telaSemaforo';
 const R = '/integra/semaforo';
 const DADOS = gerarDadosSemaforo();
 const EU = coordenadorDaDemonstracao(DADOS);
-const MEUS = municipiosDoCoordenador(DADOS, EU);
+/** A carteira dela com o plano do ano: sem o município novo da Tela 7.0, que ainda não tem plano (`municipio_novo`). */
+const NOVO = DADOS.municipios.find((m) => m.nome === HISTORIA_DO_COORDENADOR.municipio_novo.nome && m.uf === HISTORIA_DO_COORDENADOR.municipio_novo.uf)!;
+const MEUS = municipiosDoCoordenador(DADOS, EU).filter((m) => m.id !== NOVO.id);
 const nomeDe = (m: { nome: string; uf: string }): string => `${m.nome}-${m.uf}`;
 const zona = (nome: RegExp | string): HTMLElement => screen.getByRole('region', { name: nome });
 
@@ -259,7 +261,11 @@ describe('Tela 7.1 · Painel do ciclo do coordenador', { timeout: 30000 }, () =>
     renderTelaSemaforo(`${R}/coordenador`, dados);
     const z2 = await screen.findByRole('region', { name: /Prévia do Indicador 3 · se o ciclo fechasse hoje/ });
     const cartoes = within(z2).getAllByRole('listitem');
-    expect(cartoes).toHaveLength(MEUS.length);
+    // E o município novo, sem previsto, que leva à Tela 7.0 (d3 p17).
+    expect(cartoes).toHaveLength(MEUS.length + 1);
+    const novo = within(z2).getByRole('listitem', { name: nomeDe(NOVO) });
+    expect(novo).toHaveTextContent('nada previsto no ciclo');
+    expect(within(novo).getByRole('link', { name: 'início no município' })).toHaveAttribute('href', `${R}/coordenador/inicio/${NOVO.id}`);
     const primeiro = within(z2).getByRole('listitem', { name: nomeDe(MEUS[0]!) });
     const previa = previaDoIndicador3(dados, dados.ciclo_atual, dados.data_referencia, { municipio: MEUS[0]!.id, coordenador: EU });
     expect(previa.formacoes_realizadas).toBe(0);
@@ -276,7 +282,7 @@ describe('Tela 7.1 · Painel do ciclo do coordenador', { timeout: 30000 }, () =>
     const cartao = (h: { nome: string; uf: string }): HTMLElement => within(z2).getByRole('listitem', { name: nomeDe(h) });
     expect(cartao(HISTORIA_DO_COORDENADOR.formacao_atrasada)).toHaveTextContent('● Vermelho50%1 de 2 realizadas');
     expect(cartao(HISTORIA_DO_COORDENADOR.formacao_atrasada)).toHaveTextContent('Falta: Atividade de estudo · remota · 4 h/aula, prazo vencido em 30/11');
-    expect(cartao(HISTORIA_DO_COORDENADOR.formacao_prevista)).toHaveTextContent('prevista para 16/12');
+    expect(cartao(HISTORIA_DO_COORDENADOR.formacao_prevista)).toHaveTextContent('prevista para hoje');
     expect(cartao(HISTORIA_DO_COORDENADOR.visita_atrasada)).toHaveTextContent('67%2 de 3 realizadas');
     expect(cartao(HISTORIA_DO_COORDENADOR.visita_atrasada)).toHaveTextContent('Falta: 2º acompanhamento · visita, prazo vencido em 23/11');
     // Os que saíram do verde vêm primeiro (i4 p09).
@@ -386,8 +392,9 @@ describe('Tela 7.1 · Painel do ciclo do coordenador', { timeout: 30000 }, () =>
     await screen.findByRole('heading', { level: 1, name: 'Painel do ciclo do coordenador' });
     await user.selectOptions(screen.getByLabelText('Ver como'), 'formador');
     await user.click(screen.getByRole('button', { name: 'Abrir' }));
-    await screen.findByRole('heading', { level: 1, name: 'Registro rápido da atividade, no celular' });
-    await user.click(within(screen.getByRole('navigation', { name: 'Telas do Semáforo' })).getByRole('link', { name: 'Meu ciclo' }));
+    await screen.findByRole('heading', { level: 1, name: 'Registro rápido da atividade' });
+    // A 7.2 não tem barra (G4): o logo do celular leva ao "Meu ciclo".
+    await user.click(screen.getByRole('link', { name: 'Meu ciclo' }));
     await screen.findByRole('heading', { level: 1, name: 'Painel do ciclo do coordenador' });
     expect(screen.getByText('Formador', { selector: '.sem-selo span' })).toBeInTheDocument();
     const z4 = zona(/Cartões em etapas/);

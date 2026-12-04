@@ -392,16 +392,3 @@ export function TelaDoDesenho({ tela, comoLer, celular, demonstracao, children }
     </>
   );
 }
-
-/** D16: a tela que ainda não chegou fica com a barra certa e o aviso do marco em que entra. */
-export function TelaPorVir({ tela }: { tela: DadosDaTela & { marco: number } }): JSX.Element {
-  return (
-    <TelaDoDesenho tela={tela}>
-      <p role="note" className="m-0 rounded-[10px] border border-solid p-4" style={{ background: VISUAL_SEMAFORO.caixa, borderColor: VISUAL_SEMAFORO.caixaBorda }}>
-        {tela.pagina
-          ? `Esta tela do desenho (Interfaces v4, página ${tela.pagina}) entra no Marco ${tela.marco}.`
-          : `Esta tela não tem desenho no PDF e entra no Marco ${tela.marco}, montada só com as peças do desenho.`}
-      </p>
-    </TelaDoDesenho>
-  );
-}

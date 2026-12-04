@@ -135,17 +135,23 @@ export const FAMILIAS = {
   E: { nome: 'Articulação com a SME', fundo: '#3f4542' },
 } as const satisfies Record<Familia, { nome: string; fundo: string }>;
 
-/** L11: a letra da família num quadrado na cor dela. O nome lido é "Família A, Formação". */
-export function SeloFamilia({ familia }: { familia: Familia }): JSX.Element {
+/**
+ * L11: a letra da família num quadrado na cor dela. O nome lido é "Família A, Formação"; com `enfeite`, nada é lido (o
+ * texto ao lado já diz a família). `tamanho`, em px, para o cartão do celular da Tela 7.2 (o padrão é 24).
+ */
+export function SeloFamilia({ familia, tamanho, enfeite = false }: { familia: Familia; tamanho?: number; enfeite?: boolean }): JSX.Element {
   return (
     <span
+      {...(enfeite && { 'aria-hidden': true })}
       className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-sm font-bold text-white"
-      style={{ background: FAMILIAS[familia].fundo }}
+      style={{ background: FAMILIAS[familia].fundo, ...(tamanho && { width: tamanho, height: tamanho, fontSize: tamanho / 2 }) }}
     >
       <span aria-hidden="true">{familia}</span>
-      <span className="sr-only">
-        Família {familia}, {FAMILIAS[familia].nome}:
-      </span>
+      {!enfeite && (
+        <span className="sr-only">
+          Família {familia}, {FAMILIAS[familia].nome}:
+        </span>
+      )}
     </span>
   );
 }
@@ -427,7 +433,7 @@ export function BotaoPrincipal(props: Omit<ButtonProps, 'type' | 'size'>): JSX.E
   const apagado = props.disabled
     ? { background: VISUAL_SEMAFORO.principalApagado, borderColor: VISUAL_SEMAFORO.principalApagado, color: '#fff', cursor: 'not-allowed' }
     : undefined;
-  return <Button {...props} type="primary" size="large" className="font-semibold" style={{ ...apagado, ...props.style }} />;
+  return <Button {...props} type="primary" size="large" className={`font-semibold ${props.className ?? ''}`} style={{ ...apagado, ...props.style }} />;
 }
 
 /** L7: botão secundário, fundo branco, borda verde-clara e texto verde em semi-negrito, com o peso do principal (p3 e p9). */

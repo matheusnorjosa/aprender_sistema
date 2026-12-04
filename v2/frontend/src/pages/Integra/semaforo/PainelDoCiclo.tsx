@@ -38,6 +38,7 @@ import { AvisoQuemVe } from './componentes/PecasDoRegistro';
 import { nomeDoCiclo, periodoDoCiclo } from './dados';
 import { FAMILIAS_DO_FORMADOR, RAIZ, usePerfil } from './navegacao';
 import { parametrosDoRelatorio, prazoDoRelatorioDoCiclo, situacaoDoRelatorio } from './pedagogica';
+import { iniciosEmAndamento } from './registroDoCoordenador';
 import { corCronograma } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
 import type { CartaoEtapas, CorIndicador, ResponsavelEtapa } from './tipos';
@@ -166,6 +167,8 @@ export default function PainelDoCiclo(): JSX.Element {
   };
   const ciclo = diaDoCiclo(dados.ciclo_atual, hoje);
   const previas = previasDoCoordenador(dados, coordenador, hoje);
+  // O município novo, ainda sem plano, começa pela Tela 7.0 (d3 p17: "em município novo, Início no município").
+  const emInicio = new Set(formador ? [] : iniciosEmAndamento(dados, { coordenador }).map((i) => i.municipio));
   const acoes = proximasAcoes(dados, coordenador, familias);
   const cartoes = cartoesEmAndamento(dados, coordenador, familias);
   const [todas, setTodas] = useState(false);
@@ -248,9 +251,11 @@ export default function PainelDoCiclo(): JSX.Element {
                 <p className="m-0 mt-2 text-sm" style={{ color: tons.neutro.texto }}>
                   {proxima && data
                     ? `Falta: ${nomeDaAcao(proxima)}${data < hoje ? `, prazo vencido em ${diaMes(data)}` : data === hoje ? ', prevista para hoje' : `, prevista para ${diaMes(data)}`}${previa.faltam.length > 1 ? ` (e mais ${previa.faltam.length - 1})` : ''}`
-                    : total === 0
-                      ? 'Sem formação nem visita prevista neste ciclo.'
-                      : 'Nada falta: tudo o que estava previsto no ciclo foi registrado.'}
+                    : total === 0 && emInicio.has(municipio.id)
+                      ? <>Município novo: comece pelo <Link to={`${RAIZ}/coordenador/inicio/${municipio.id}`}>início no município</Link>.</>
+                      : total === 0
+                        ? 'Sem formação nem visita prevista neste ciclo.'
+                        : 'Nada falta: tudo o que estava previsto no ciclo foi registrado.'}
                 </p>
               </li>
             );

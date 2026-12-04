@@ -1435,7 +1435,8 @@ test.describe('Semáforo · Tela 1: as 3 colunas e a decisão no arranjo do dese
     const main = page.locator('main#main');
     const fila = main.getByRole('region', { name: 'Municípios agrupados pela cor sugerida' });
     const cartoes = fila.getByRole('button', { name: /-[A-Z]{2} / });
-    await expect(cartoes).toHaveCount(9);
+    // 3 + 3 + 2: com o B6, a sugerida segue as 5 regras do V3 em consolidação, e o vermelho tem só 2 municípios.
+    await expect(cartoes).toHaveCount(8);
     await page.emulateMedia({ media: 'print' });
     await expect(cartoes).toHaveCount(88);
     await expect(fila.getByRole('button', { name: /^\+ \d+ municípios?$/ })).toHaveCount(0);

@@ -12,10 +12,10 @@ import { POLICIES_DA_SPE, renderTelaSemaforo } from './telaSemaforo';
 
 const R = '/integra/semaforo';
 const DADOS = gerarDadosSemaforo();
-/** A gerente da Superintendência e a Diretoria: abrem a Integra (e a gerente, o ICA), mas não as Configurações. */
+/** A gerente da Superintendência e a Diretoria: abrem a Integra e o ICA, mas não as Configurações (decisão do dono de 04/12/2026). */
 const SEM_CONFIGURACOES = [
   ['gerente da Superintendência', ['access_integra', 'access_ica']],
-  ['Diretoria', ['access_integra']],
+  ['Diretoria', ['access_integra', 'access_ica']],
 ] as const;
 
 describe('Semáforo — Configurações', { timeout: 20000 }, () => {

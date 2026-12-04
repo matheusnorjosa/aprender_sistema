@@ -4,7 +4,7 @@
  * os atalhos DFF, Formar e Avaliar (no endereço de cada plataforma, em outra aba; decisão 84) e Tríade (em breve;
  * decisão 86, o nome da Avaliação do Coordenador).
  *
- * O cartão do ICA só aparece para quem abre o ICA (`access_ica`; decisão do dono de 03/12/2026: a Diretoria não abre).
+ * O cartão do ICA só aparece para quem abre o ICA (`access_ica`; decisão do dono de 03/12/2026; desde 04/12/2026 a Diretoria abre, como a Líder do NFP).
  */
 import { useId, type JSX, type ReactNode } from 'react';
 import { Link } from 'react-router';

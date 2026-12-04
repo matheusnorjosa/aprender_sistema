@@ -97,7 +97,7 @@ describe('Integra — moldura e página', { timeout: 20000 }, () => {
     expect(titulos).toEqual(['ICA', 'Semáforo de Risco Municipal', 'Deslocamento', 'DFF', 'Formar', 'Avaliar', 'Tríade']);
   });
 
-  test('sem o ICA (a Diretoria, decisão do dono de 03/12/2026): 6 cartões, sem o do ICA', async () => {
+  test('sem o ICA (conta só com a Integra, decisão do dono de 03/12/2026): 6 cartões, sem o do ICA', async () => {
     renderIntegra('/integra', ['access_integra']);
     await screen.findByText('Tríade');
     const titulos = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);

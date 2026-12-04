@@ -2279,9 +2279,9 @@ test.describe('ICA: trava de acesso (gerente da Superintendência)', () => {
 });
 
 /**
- * Conta que não abre o ICA (a Diretoria, pela decisão do dono de 03/12/2026). O seed não tem conta da Diretoria: a
- * gerente da Superintendência entra e a resposta de `/api/me/policies/` perde `access_ica` e `manage_ica_pesos`. É só
- * medida de tela; quem decide o acesso é o servidor (`test_rbac_access_ica.py`).
+ * Conta que não abre o ICA (só com a Integra; a Diretoria abre o ICA desde a decisão do dono de 04/12/2026). O seed
+ * não tem essa conta: a gerente da Superintendência entra e a resposta de `/api/me/policies/` perde `access_ica` e
+ * `manage_ica_pesos`. É só medida de tela; quem decide o acesso é o servidor (`test_rbac_access_ica.py`).
  */
 test.describe('ICA: conta sem access_ica', () => {
   // O service worker do app (/sw.js) atende o fetch antes do page.route: sem bloqueá-lo, a resposta trocada de

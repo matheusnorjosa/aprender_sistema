@@ -6,8 +6,9 @@ Duas policies públicas compostas, sem grupo nem dado novo:
 - `access_ica` (as telas do ICA: Painel, Ficha do coordenador, Simulador, Por gerência, Histórico e Alertas):
   o superusuário, a SPE e as gerentes da Superintendência (vínculo GERENTE vigente). São 5 gerentes, e o sistema
   não sabe qual é a Gerente Operacional, quais são as Gerentes Pedagógicas e qual é a Líder do NFP: a marca de
-  cargo (decisão 87) ainda não existe, então a Líder do NFP continua vendo até depois de 07/12. A Diretoria perde
-  o ICA e continua com o resto da Integra.
+  cargo (decisão 87) ainda não existe, então a Líder do NFP continua vendo até depois de 07/12. A Diretoria segue
+  a Líder do NFP (decisão do dono de 04/12/2026): quem tem vínculo EQUIPE ou GERENTE vigente na gerência
+  `DIRETORIA` ativa abre o ICA, mas não abre Pesos, Comparativo nem Configurações.
 - `manage_ica_pesos` (Pesos e faixas e Comparativo): o superusuário e a SPE.
 
 A SPE é quem tem vínculo EQUIPE ou GERENTE vigente na gerência `SPE` ativa e a capacidade `access_integra` (que
@@ -105,8 +106,8 @@ MATRIZ: list[tuple[str, Any, bool, bool, bool]] = [
         False,
         False,
     ),
-    ("Diretoria, Equipe", lambda: _com_vinculo("DIRETORIA", "EQUIPE", Gerencia.Perfil.DIRETORIA), True, False, False),
-    ("Diretoria, Gerente", lambda: _com_vinculo("DIRETORIA", "GERENTE", Gerencia.Perfil.DIRETORIA), True, False, False),
+    ("Diretoria, Equipe", lambda: _com_vinculo("DIRETORIA", "EQUIPE", Gerencia.Perfil.DIRETORIA), True, True, False),
+    ("Diretoria, Gerente", lambda: _com_vinculo("DIRETORIA", "GERENTE", Gerencia.Perfil.DIRETORIA), True, True, False),
     ("coordenador de outra gerência", lambda: _com_vinculo("GERENCIA 2", "COORDENADOR"), False, False, False),
     ("gerente de outra gerência", lambda: _com_vinculo("GERENCIA 2", "GERENTE"), False, False, False),
     ("usuário sem vínculo", lambda: UsuarioFactory(), False, False, False),
@@ -148,25 +149,42 @@ def test_spe_com_gerencia_inativa_nao_abre():
 
 
 @pytest.mark.parametrize("papel_spe", ["FORMADOR", "COORDENADOR"])
-def test_diretoria_com_vinculo_fraco_na_spe_nao_vira_spe(papel_spe):
-    """`access_integra` vem da Diretoria; o vínculo na SPE sem pacote (`papel__in`) não faz dela a SPE."""
+def test_diretoria_com_vinculo_fraco_na_spe_nao_ganha_pesos(papel_spe):
+    """A Diretoria abre o ICA; o vínculo na SPE sem pacote (`papel__in`) não faz dela a SPE: não ganha Pesos."""
     pessoa = _com_vinculo("DIRETORIA", "EQUIPE", Gerencia.Perfil.DIRETORIA)
     EquipeGerencia.objects.create(
         usuario=pessoa, gerencia=_gerencia("SPE", Gerencia.Perfil.SPE), papel=papel_spe, ativo=True
     )
     cache.clear()
-    assert _poder(pessoa) == (True, False, False)
+    assert _poder(pessoa) == (True, True, False)
 
 
-def test_diretoria_com_vinculo_em_spe_inativa_nao_vira_spe():
-    """`access_integra` vem da Diretoria; o vínculo numa SPE inativa (`gerencia__ativo`) não faz dela a SPE."""
+def test_diretoria_com_vinculo_em_spe_inativa_nao_ganha_pesos():
+    """A Diretoria abre o ICA; o vínculo numa SPE inativa (`gerencia__ativo`) não faz dela a SPE: não ganha Pesos."""
     pessoa = _com_vinculo("DIRETORIA", "EQUIPE", Gerencia.Perfil.DIRETORIA)
     EquipeGerencia.objects.create(
         usuario=pessoa, gerencia=_gerencia("SPE", Gerencia.Perfil.SPE), papel="EQUIPE", ativo=True
     )
     Gerencia.objects.filter(nome="SPE").update(ativo=False)
     cache.clear()
-    assert _poder(pessoa) == (True, False, False)
+    assert _poder(pessoa) == (True, True, False)
+
+
+def test_diretoria_com_vinculo_encerrado_nao_abre_o_ica():
+    ontem = timezone.localdate() - timedelta(days=1)
+    pessoa = _com_vinculo(
+        "DIRETORIA", "EQUIPE", Gerencia.Perfil.DIRETORIA, valid_from=ontem - timedelta(days=30), valid_to=ontem
+    )
+    assert user_has_policy(pessoa, ICA) is False
+    assert user_has_policy(pessoa, PESOS) is False
+
+
+def test_diretoria_com_gerencia_inativa_nao_abre_o_ica():
+    pessoa = _com_vinculo("DIRETORIA", "EQUIPE", Gerencia.Perfil.DIRETORIA)
+    Gerencia.objects.filter(nome="DIRETORIA").update(ativo=False)
+    cache.clear()
+    assert user_has_policy(pessoa, ICA) is False
+    assert user_has_policy(pessoa, PESOS) is False
 
 
 def test_gerente_da_superintendencia_com_vinculo_encerrado_nao_abre():
@@ -218,7 +236,8 @@ def test_classes_drf_seguem_as_policies():
     spe = _request(_com_vinculo("SPE", "EQUIPE", Gerencia.Perfil.SPE))
     diretoria = _request(_com_vinculo("DIRETORIA", "EQUIPE", Gerencia.Perfil.DIRETORIA))
     assert CanAccessIca().has_permission(gerente, None) is True
-    assert CanAccessIca().has_permission(diretoria, None) is False
+    assert CanAccessIca().has_permission(diretoria, None) is True
+    assert CanManageIcaPesos().has_permission(diretoria, None) is False
     assert CanManageIcaPesos().has_permission(spe, None) is True
     assert CanManageIcaPesos().has_permission(gerente, None) is False
 
@@ -235,7 +254,7 @@ def test_me_policies_entrega_as_chaves_so_a_quem_tem():
     gerente = policies(_com_vinculo(GERENCIA_APROVADORA_NOME, "GERENTE"))
     assert ICA in gerente and PESOS not in gerente
     diretoria = policies(_com_vinculo("DIRETORIA", "EQUIPE", Gerencia.Perfil.DIRETORIA))
-    assert INTEGRA in diretoria and ICA not in diretoria and PESOS not in diretoria
+    assert INTEGRA in diretoria and ICA in diretoria and PESOS not in diretoria
 
 
 @pytest.mark.usefixtures("modo_uniao")

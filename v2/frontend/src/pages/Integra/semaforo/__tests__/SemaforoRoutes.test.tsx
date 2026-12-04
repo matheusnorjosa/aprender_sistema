@@ -11,7 +11,9 @@ import { describe, expect, test } from 'vitest';
 
 import { AcessoContext, montarAcesso } from '../../../../contexts/AcessoContext';
 import IntegraLayout from '../../IntegraLayout';
+import { avisosDaDemonstracao, avisosDoPerfil } from '../avisos';
 import { aplicarVermelhoAutomatico, avaliarMunicipio, gerarDadosSemaforo, HISTORIAS_SEMAFORO } from '../dados';
+import { gestoraDaDemonstracao } from '../rede';
 import SemaforoRoutes from '../SemaforoRoutes';
 import { POLICIES_DA_SPE, renderTelaSemaforo } from './telaSemaforo';
 
@@ -432,4 +434,15 @@ describe('Semáforo — sino de alertas na barra (G10, D18, d3 p20)', { timeout:
     expect(within(lista).getByRole('link', { name: texto })).toHaveAttribute('href', `${R}/municipio/${id}`);
   });
 
+  test('decisão de 04/12 (C5): a gestora sem gestora escolhida (a Ficha aberta pelo endereço) recebe só os da carteira da gestora padrão', async () => {
+    const todos = avisosDaDemonstracao(DADOS, DADOS.municipios.map((m) => avaliarMunicipio(DADOS, m.id)));
+    const padrao = gestoraDaDemonstracao(DADOS, null)!;
+    const carteira = new Set(DADOS.municipios.filter((m) => m.gestora_referencia === padrao.id).map((m) => m.id));
+    const daCarteira = avisosDoPerfil(todos, 'gestora_referencia', carteira).length;
+    // Sem o recorte, a gestora receberia também os das outras carteiras.
+    expect(avisosDoPerfil(todos, 'gestora_referencia').length).toBeGreaterThan(daCarteira);
+    abrir(`${R}/municipio/${FICHA}`);
+    await screen.findByRole('heading', { level: 1, name: 'Ficha do município' });
+    expect(screen.getByRole('button', { name: /^Alertas, / })).toHaveAccessibleName(`Alertas, ${daCarteira === 1 ? '1 novo' : `${daCarteira} novos`}`);
+  });
 });

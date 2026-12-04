@@ -12,6 +12,9 @@ import { beforeEach, describe, expect, it, test, vi } from 'vitest';
 import { definirLarguraTela } from '../../../../test/larguraTela';
 
 import { avaliarMunicipio, gerarDadosSemaforo, HISTORIAS_SEMAFORO, periodoDoCiclo, type DadosSemaforo } from '../dados';
+import { PerfilContext, perfilPorChave } from '../navegacao';
+import RegistroDeOcorrencia from '../Ocorrencias';
+import { gestoraDaDemonstracao } from '../rede';
 import { explicarCor, statusDaOcorrencia, textoDataHora } from '../regras';
 import SemaforoRoutes from '../SemaforoRoutes';
 import { SemaforoDemoProvider, useSemaforoDemo } from '../SemaforoDemoContext';
@@ -771,6 +774,26 @@ describe('Tela 8 · Registro de ocorrência (v3_p09)', { timeout: 30000 }, () =>
     const opcoes = [...document.getElementById(lista)!.querySelectorAll('option')].map((o) => o.getAttribute('value'));
     expect([...opcoes].sort()).toEqual([...CARTEIRA_DE_SOBRAL].sort());
   });
+
+  test('decisão de 04/12 (C4): a gestora sem ?gestora e sem painel acha só a carteira da gestora padrão da demonstração', () => {
+    const padrao = gestoraDaDemonstracao(DADOS, null)!;
+    const carteira = DADOS.municipios.filter((m) => m.gestora_referencia === padrao.id).map((m) => `${m.nome}-${m.uf}`);
+    render(
+      <MemoryRouter initialEntries={[`${R}/ocorrencia/nova`]}>
+        <SemaforoDemoProvider dados={DADOS}>
+          <PerfilContext.Provider
+            value={{ perfil: perfilPorChave('gestora_referencia'), escolher: () => undefined, gestoraDaDemo: null, escolherGestora: () => undefined }}
+          >
+            <RegistroDeOcorrencia />
+          </PerfilContext.Provider>
+        </SemaforoDemoProvider>
+      </MemoryRouter>,
+    );
+    const lista = screen.getByLabelText('Município').getAttribute('list')!;
+    const opcoes = [...document.getElementById(lista)!.querySelectorAll('option')].map((o) => o.getAttribute('value'));
+    expect(carteira.length).toBeLessThan(DADOS.municipios.length);
+    expect([...opcoes].sort()).toEqual([...carteira].sort());
+  });
 });
 
 describe('X-03 · Minhas ocorrências (sem desenho)', { timeout: 30000 }, () => {
@@ -957,10 +980,19 @@ describe('T8-08 · a gestora revê o tipo na aba de ocorrências da Ficha', { ti
 
   test('o ciclo publicado nunca muda: a ocorrência de um ciclo fechado não tem "Rever", só o status', async () => {
     const user = userEvent.setup();
-    abrir(`${R}/municipio/${DE_CICLO_FECHADO.municipio}`);
+    // Decisão de 04/12 (C1): as ações são da gestora de referência do município; aqui, a gestora padrão da demonstração.
+    const padrao = gestoraDaDemonstracao(DADOS, null)!.id;
+    const fechada = DADOS.ocorrencias.find(
+      (o) =>
+        o.data < INICIO_DO_CICLO &&
+        o.data.startsWith('2026-') &&
+        o.status !== 'encerrada' &&
+        DADOS.municipios.find((m) => m.id === o.municipio)!.gestora_referencia === padrao,
+    )!;
+    abrir(`${R}/municipio/${fechada.municipio}`);
     await screen.findByRole('heading', { level: 1, name: 'Ficha do município' });
-    const de = `a ocorrência de ${textoDataHora(DE_CICLO_FECHADO.registrada_em)}`;
-    await abrirAcoes(user, `ocorrência de ${textoDataHora(DE_CICLO_FECHADO.registrada_em)}`);
+    const de = `a ocorrência de ${textoDataHora(fechada.registrada_em)}`;
+    await abrirAcoes(user, `ocorrência de ${textoDataHora(fechada.registrada_em)}`);
     expect(screen.getByRole('button', { name: `Encerrar ${de}` })).toBeInTheDocument();
     expect(screen.queryAllByRole('button').filter((b) => /^Rever para /.test(b.getAttribute('aria-label') ?? '') && b.getAttribute('aria-label')!.endsWith(de))).toEqual([]);
   });

@@ -11,6 +11,7 @@ import { definirLarguraTela } from '../../../../test/larguraTela';
 import { gerarDadosSemaforo, HISTORIAS_SEMAFORO } from '../dados';
 import { PerfilContext, perfilPorChave } from '../navegacao';
 import PlanoDeAcao from '../PlanoDeAcao';
+import { gestoraDaDemonstracao } from '../rede';
 import { SemaforoDemoProvider } from '../SemaforoDemoContext';
 import { renderTelaSemaforo } from './telaSemaforo';
 
@@ -132,5 +133,25 @@ describe('Plano de ação (X-06)', { timeout: 20000 }, () => {
     telaComo(HORIZONTE.gestora_referencia);
     expect(screen.getByRole('region', { name: 'Cadastrar o plano' })).toBeInTheDocument();
     expect(screen.queryByText(/^Este município não é da sua carteira/)).not.toBeInTheDocument();
+  });
+
+  test('decisão de 04/12: sem gestora escolhida, vale a gestora padrão da demonstração (a mesma regra da Ficha)', () => {
+    const padrao = gestoraDaDemonstracao(DADOS, null)!.id;
+    const deOutra = DADOS.tarefas.find(
+      (t) => t.chave === 'plano_acao' && DADOS.municipios.find((m) => m.id === t.municipio)!.gestora_referencia !== padrao,
+    )!.municipio;
+    render(
+      <MemoryRouter initialEntries={[`/integra/semaforo/municipio/${deOutra}/plano-acao`]}>
+        <PerfilContext.Provider value={{ perfil: perfilPorChave('gestora_referencia'), escolher: () => undefined, gestoraDaDemo: null, escolherGestora: () => undefined }}>
+          <SemaforoDemoProvider dados={DADOS}>
+            <Routes>
+              <Route path="/integra/semaforo/municipio/:id/plano-acao" element={<PlanoDeAcao />} />
+            </Routes>
+          </SemaforoDemoProvider>
+        </PerfilContext.Provider>
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole('region', { name: 'Cadastrar o plano' })).not.toBeInTheDocument();
+    expect(screen.getByText(/^Este município não é da sua carteira/)).toBeInTheDocument();
   });
 });

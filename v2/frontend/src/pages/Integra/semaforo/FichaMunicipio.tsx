@@ -52,6 +52,7 @@ import {
 import { RAIZ, usePerfil, type ChavePerfil } from './navegacao';
 import type { Parametros } from './parametros';
 import { observacoesDoMunicipio, type ObservacaoDoMunicipio } from './pedagogica';
+import { daReferencia } from './rede';
 import {
   duasCasas,
   estadoDaTarefa,
@@ -243,9 +244,9 @@ function Comparacao({
 type ChaveAba = 'ocorrencias' | 'escutas' | 'reservado' | 'observacoes' | 'pesquisas' | 'historico';
 
 /**
- * Quem lê o momento reservado (decisões 62 e 78; `quemVe.ts`): a gestora de referência, a SPE e a Líder do NFP. A
- * gestora pedagógica não (V2 p4). Na demonstração, o perfil "SPE e gestora operacional" é um só e lê; na versão real,
- * a gestora operacional não lê (decisão 90), e o filtro é do servidor.
+ * Quem lê o momento reservado (d3 p4 e p5; decisões 62 e 78, revistas em 04/12): a gestora de referência do município,
+ * a SPE e a Gerente Operacional (coluna "SPE / Oper.", um perfil só na demonstração), a Líder do NFP e a Diretoria
+ * (perfil "lider"). As outras gestoras não (`daReferencia`). Na versão real, o filtro é do servidor.
  */
 const LEEM_O_RESERVADO: ReadonlySet<ChavePerfil> = new Set<ChavePerfil>(['spe', 'gestora_referencia', 'lider']);
 
@@ -398,15 +399,13 @@ export default function FichaMunicipio(): JSX.Element {
 function Ficha(): JSX.Element {
   const { id } = useParams();
   const { dados, situacoes, parametros, parametrosDaData, observacoes: observacoesDaTela6 } = useSemaforoDemo();
-  const { perfil } = usePerfil();
+  const { perfil, gestoraDaDemo } = usePerfil();
   const [busca, setBusca] = useSearchParams();
   // N3: só quem chega por `?aba=escutas` (a "ata da escuta" do Comitê) vê a última ata em destaque (L8); clicar na aba
   // depois não acende o destaque.
   const destacarAta = useRef(busca.get('aba') === 'escutas').current;
   // A tela de origem (`voltarDaFicha`) segue no `state` quando a aba muda.
   const estado: unknown = useLocation().state;
-  // T8-08: só a gestora de referência revê o tipo e avança o status da ocorrência (V2 p4: Ocorrências, C, E e V para ela).
-  const trataOcorrencia = perfil.chave === 'gestora_referencia';
   const [revisao, setRevisao] = useState<Revisao | null>(null);
   const [avisoDoStatus, setAvisoDoStatus] = useState('');
   const s = situacoes.find((x) => String(x.municipio) === id);
@@ -430,6 +429,12 @@ function Ficha(): JSX.Element {
   // O "Voltar" fica fora do painel (`ForaDoPainelDaFicha`).
   if (!s || !m) return <Alert type="warning" showIcon message="Município não encontrado." />;
 
+  // Decisão de 04/12: a gestora que não é a de referência do município acompanha; o momento reservado, a escuta e o
+  // tratamento das ocorrências ficam com a de referência. Nos outros perfis, `true`.
+  const daRef = daReferencia(dados, perfil.chave, gestoraDaDemo, m);
+  // T8-08: só a gestora de referência do município revê o tipo e avança o status da ocorrência (V2 p4: Ocorrências, C, E
+  // e V para ela).
+  const trataOcorrencia = perfil.chave === 'gestora_referencia' && daRef;
   const hoje = dados.data_referencia;
   const gestora = dados.pessoas.find((p) => p.id === m.gestora_referencia);
   const coordenadores = coordenadoresDoMunicipio(m, dados.coordenadores).map((c) => c.nome);
@@ -490,7 +495,7 @@ function Ficha(): JSX.Element {
   };
 
   // Z4
-  const leReservado = LEEM_O_RESERVADO.has(perfil.chave);
+  const leReservado = LEEM_O_RESERVADO.has(perfil.chave) && daRef;
   const abas = ABAS.filter((a) => a.chave !== 'reservado' || leReservado);
   const ativa = abas.find((a) => a.chave === busca.get('aba'))?.chave ?? 'ocorrencias';
   const trocarDeAba = (chave: ChaveAba): void => {
@@ -521,7 +526,7 @@ function Ficha(): JSX.Element {
   // As duas abas levam à Tela 9 do município: a gestora de referência registra; a SPE, a Líder e a gestora pedagógica só
   // leem (V2 p. 4). WCAG 2.4.4: "Registrar" só quando a Tela 9 deixa registrar (a mesma regra dela): sem reunião nos
   // últimos `dias_entre_reunioes` dias (ou com uma esperando a ata) e, no momento reservado, sem ele na reunião.
-  const registraEscuta = perfil.chave === 'gestora_referencia';
+  const registraEscuta = perfil.chave === 'gestora_referencia' && daRef;
   const esperandoAta = reuniaoEsperandoAta(dados.reunioes, m.id, hoje);
   const soParaLeitura = reuniaoSoParaLeitura(dados.reunioes, m.id, hoje, parametros.dias_entre_reunioes, esperandoAta);
   const registraAta = registraEscuta && !soParaLeitura;
@@ -961,6 +966,12 @@ function Ficha(): JSX.Element {
             <strong className="text-[#1f1f1f]">{coordenadores.length > 0 ? coordenadores.join(', ') : 'nenhum'}</strong> · Coleções e
             projetos: <strong className="text-[#1f1f1f]">{colecoes.join(', ')}</strong>
           </p>
+          {!daRef && (
+            <p role="note" className="m-0 mt-2 sm:pl-8">
+              Gestora de referência: <strong>{gestora?.nome ?? 'não definida'}</strong>. Você acompanha este município: o momento
+              reservado, a escuta e o tratamento das ocorrências ficam com ela.
+            </p>
+          )}
         </div>
         {/* N11: a impressão do navegador, de onde se salva o PDF. */}
         <BotaoSecundario className="shrink-0 print:hidden" onClick={imprimirPagina}>

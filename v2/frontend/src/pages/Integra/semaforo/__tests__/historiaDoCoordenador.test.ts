@@ -5,6 +5,7 @@
 import { describe, expect, test } from 'vitest';
 
 import { cartoesEmAndamento, coordenadorDaDemonstracao, estadosDasEtapas, pendencias, previasDoCoordenador, proximasAcoes } from '../cicloDoCoordenador';
+import { FAMILIAS_DO_FORMADOR } from '../navegacao';
 import { gerarDadosSemaforo, HISTORIA_DO_COORDENADOR, valoresDoCiclo, type DadosSemaforo } from '../dados';
 import { PARAMETROS_PADRAO } from '../parametros';
 import { corCronograma } from '../regras';
@@ -34,12 +35,37 @@ describe('a história da coordenadora da porta (i4 p09), só na semente da demon
     expect(previasDoCoordenador(DADOS, EU, HOJE).filter((p) => p.previa.percentual === 100)).toHaveLength(6);
   });
 
+  test('Z2: os cartões que saíram do verde vêm primeiro, do menor percentual ao maior', () => {
+    const tres = previasDoCoordenador(DADOS, EU, HOJE).slice(0, 3);
+    expect(new Set(tres.map((p) => p.municipio.id))).toEqual(new Set([id(H.formacao_atrasada), id(H.formacao_prevista), id(H.visita_atrasada)]));
+    expect(tres.map((p) => p.previa.percentual)).toEqual([...tres.map((p) => p.previa.percentual)].sort((a, b) => a! - b!));
+  });
+
   test('Z3: as 5 primeiras ações misturam famílias e situações; o formador também tem o que fazer', () => {
     const cinco = proximasAcoes(DADOS, EU).slice(0, 5);
     expect(new Set(cinco.map((a) => a.familia))).toEqual(new Set(['C', 'A', 'B']));
     expect(new Set(cinco.map((a) => a.situacao))).toEqual(new Set(['atrasada', 'atencao']));
     expect(proximasAcoes(DADOS, EU).some((a) => a.situacao === 'no_prazo')).toBe(true);
     expect(proximasAcoes(DADOS, EU, new Set(['A', 'C'])).length).toBeGreaterThan(0);
+  });
+
+  test('Z3: o que depende de uma etapa não feita não entra (o feedback da formação e as etapas 2 e 3 do cartão)', () => {
+    const cianorte = id(H.formacao_atrasada);
+    const guarapuava = id(H.visita_atrasada);
+    const centenario = id(H.formacao_prevista);
+    for (const familias of [undefined, FAMILIAS_DO_FORMADOR]) {
+      const lista = proximasAcoes(DADOS, EU, familias);
+      expect(lista.filter((a) => a.municipio === cianorte && a.familia === 'B')).toEqual([]);
+      expect(lista.filter((a) => a.municipio === centenario && a.familia === 'B')).toEqual([]);
+      expect(lista.filter((a) => a.municipio === guarapuava && [20, 21].includes(a.acao))).toEqual([]);
+    }
+    // A etapa 2 do cartão em andamento entra (a 1 foi feita); a 3, não.
+    const mandaguari = proximasAcoes(DADOS, EU).filter((a) => a.municipio === id(H.cartao_c) && [20, 21].includes(a.acao));
+    expect(mandaguari.map((a) => a.acao)).toEqual([20]);
+  });
+
+  test('Z3 e Z5 contam os mesmos feedbacks', () => {
+    expect(proximasAcoes(DADOS, EU).filter((a) => a.familia === 'B')).toHaveLength(pendencias(DADOS, EU, 0).feedbacks);
   });
 
   test('Z4: um cartão C e um D com a etapa 1 feita e a 2 atual', () => {
@@ -65,6 +91,14 @@ describe('a história da coordenadora da porta (i4 p09), só na semente da demon
   test('outra semente não leva a história', () => {
     const outra: DadosSemaforo = gerarDadosSemaforo(7);
     const eu = outra.coordenadores.find((c) => c.nome === H.coordenador);
-    if (eu) expect(cartoesEmAndamento(outra, eu.id)).toEqual([]);
+    expect(eu).toBeDefined();
+    expect(cartoesEmAndamento(outra, eu!.id)).toEqual([]);
+    // A atividade de estudo de Cianorte segue registrada, e a visita de Guarapuava, na data do plano.
+    const naOutra = (h: { nome: string; uf: string }): number => outra.municipios.find((m) => m.nome === h.nome && m.uf === h.uf)!.id;
+    const acao = (h: { nome: string; uf: string }, n: number) =>
+      outra.acoes_plano.find((a) => a.coordenador === eu!.id && a.municipio === naOutra(h) && a.acao === n && a.data_planejada.startsWith('2026'));
+    const atividade = acao(H.formacao_atrasada, 31);
+    expect(atividade && outra.registros.some((r) => r.acao_plano === atividade.id)).toBe(true);
+    expect(acao(H.visita_atrasada, 19)?.data_planejada).not.toBe(H.visita_atrasada.data);
   });
 });

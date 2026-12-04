@@ -339,6 +339,11 @@ export const HISTORIA_DO_COORDENADOR = {
   cartao_d: { nome: 'Bom Jesus da Lapa', uf: 'BA', data: '2026-11-17' },
   /** A atividade de estudo de 03/12 foi registrada sem a evidência: "1 evidência faltando". */
   sem_evidencia: { nome: 'Mandaguari', uf: 'PR' },
+  /** D21 e F-5: a devolutiva trimestral que a gestora de referência deixou no fim do Ciclo 3, em "Devolutivas recebidas". */
+  devolutiva_trimestral: {
+    data: '2026-10-30',
+    texto: 'Ciclo 3 com as formações no prazo. Para o Ciclo 4, registrar a evidência no mesmo dia da atividade.',
+  },
 } as const;
 
 // ---------------------------------------------------------------- ciclos (o calendário mora em `calendario.ts`)
@@ -898,7 +903,7 @@ function planejarCoordenadores(municipios: readonly MunicipioSemaforo[], rng: ()
 }
 
 /** As etapas 2 e 3 dos cartões C e D, pela ação de que dependem (o feedback de cada formação: `FORMACAO_DO_FEEDBACK`). */
-const ETAPAS_DO_CARTAO: Readonly<Record<number, readonly [number, number]>> = { 12: [13, 14], 19: [20, 21], 9: [10, 11], 24: [25, 26] };
+export const ETAPAS_DO_CARTAO: Readonly<Record<number, readonly [number, number]>> = { 12: [13, 14], 19: [20, 21], 9: [10, 11], 24: [25, 26] };
 
 /**
  * Aplica `HISTORIA_DO_COORDENADOR` depois de `registrarCoordenadores`, sem mexer no sorteio: os registros saem como

@@ -112,7 +112,8 @@ function CartaoEmEtapas({ cartao, nomeDoMunicipioDoCartao }: { cartao: CartaoEta
   return (
     <section aria-labelledby={id} className="rounded-[10px] border border-solid bg-white p-4" style={{ borderColor: VISUAL_SEMAFORO.borda }}>
       <h3 id={id} className="m-0 flex items-center gap-2 text-base font-bold">
-        <SeloFamilia familia={cartao.familia} />
+        {/* O espaço separa, no leitor de tela, o "Família C, …:" do título (o gap só afasta na tela). */}
+        <SeloFamilia familia={cartao.familia} />{' '}
         {nomeDoCartao(cartao.etapas[0].acao)} · {nomeDoMunicipioDoCartao}
       </h3>
       <ol className="m-0 mt-3 grid list-none grid-cols-3 gap-2 p-0 text-center">

@@ -298,7 +298,12 @@ export const TELAS_DO_DESENHO = {
     pagina: 11,
   },
   // X-05: sem desenho no Interfaces v4; a forma da antiga v3 p08 Z3, com as devolutivas (D21).
-  resultados: { titulo: 'Resultados dos meus municípios', linhaDeCima: 'Sem desenho no PDF · montada com as peças do desenho' },
+  // A pergunta é a parte desta tela na da v3 p08 ("o que eu tenho a enviar e como meu trabalho está sendo percebido?").
+  resultados: {
+    titulo: 'Resultados dos meus municípios',
+    linhaDeCima: 'Sem desenho no PDF · montada com as peças do desenho',
+    pergunta: 'como meu trabalho está sendo percebido?',
+  },
   // X-08: sem desenho no PDF; os números da Tela 7.3 levam a ela (N56 e N57).
   registros: { titulo: 'Registros do ciclo', linhaDeCima: 'Sem desenho no PDF · montada com as peças do desenho' },
   ocorrencia: {

@@ -26,7 +26,7 @@ import { ACOES_DO_PLANO } from './coordenador';
 import { nomeDoMunicipio } from './componentes/corEAlerta';
 import { CartaoZona, FAMILIAS, LinhaDeFiltros, PilulaCor, Selo, SeloFamilia } from './componentes/PecasDoDesenho';
 import { AvisoQuemVe } from './componentes/PecasDoRegistro';
-import { nomeDoCiclo, periodoDoCiclo } from './dados';
+import { HISTORIA_DO_COORDENADOR, nomeDoCiclo, periodoDoCiclo } from './dados';
 import { municipiosDoCoordenador } from './pedagogica';
 import { corMediaPesquisa, corNps, duasCasas, ROTULO_COR } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
@@ -54,12 +54,17 @@ export function ResultadosDosMeusMunicipios(): JSX.Element {
     const m = dados.municipios.find((x) => x.id === id);
     return m ? nomeDoMunicipio(m) : '';
   };
+  // A trimestral que a coordenadora da história já recebeu no Ciclo 3 (só na demonstração; as da sessão vêm depois).
+  const daHistoria =
+    dados.coordenadores.find((c) => c.id === coordenador)?.nome === HISTORIA_DO_COORDENADOR.coordenador
+      ? [{ id: 0, coordenador, ...HISTORIA_DO_COORDENADOR.devolutiva_trimestral }]
+      : [];
   // D21 e F-5: as devolutivas da observação de formação (Tela 6) e as trimestrais (Tela 3), da mais nova à mais antiga.
   const recebidas = [
     ...observacoes
       .filter((o) => o.coordenador === coordenador && o.devolutiva.trim() !== '')
       .map((o) => ({ chave: `o${o.id}`, data: o.data, titulo: 'Observação de formação', de: `Gestora pedagógica · ${nomeDe(o.municipio)}`, texto: o.devolutiva })),
-    ...devolutivas
+    ...[...daHistoria, ...devolutivas]
       .filter((d) => d.coordenador === coordenador)
       .map((d) => ({ chave: `t${d.id}`, data: d.data, titulo: 'Devolutiva trimestral', de: 'Gestora de referência', texto: d.texto })),
   ].sort((a, b) => b.data.localeCompare(a.data) || a.chave.localeCompare(b.chave));
@@ -115,7 +120,11 @@ export function ResultadosDosMeusMunicipios(): JSX.Element {
               {ITENS_DO_RESULTADO.map((rotulo, i) => {
                 const cor = corMediaPesquisa(itens[i]!, pCiclo);
                 return (
-                  <li key={rotulo} className="grid grid-cols-[minmax(0,11rem)_minmax(0,1fr)_3rem] items-center gap-2 text-sm">
+                  // No celular, a barra tem ao menos 4rem para comparar as médias; o rótulo fica com o resto e quebra.
+                  <li
+                    key={rotulo}
+                    className="grid grid-cols-[minmax(0,1fr)_minmax(4rem,1fr)_3rem] items-center gap-2 text-sm sm:grid-cols-[minmax(0,11rem)_minmax(0,1fr)_3rem]"
+                  >
                     <span>{rotulo}</span>
                     <span aria-hidden="true" className="h-2.5 rounded-full" style={{ background: tons.neutro.fundo }}>
                       {/* v3 p08 Z3: a barra na escala de 0 a 4 e com a cor da faixa da média da pesquisa. */}

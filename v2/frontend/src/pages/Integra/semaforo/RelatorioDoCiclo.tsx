@@ -238,9 +238,12 @@ export default function RelatorioDoCiclo(): JSX.Element {
                   </td>
                   <td className={CELULA}>
                     <NoCelular>Indicador 3:</NoCelular>
-                    <Selo tom={cor === 'sem_dado' ? 'neutro' : cor}>
-                      {porcento(i3)} · {ROTULO_COR[cor]}
-                    </Selo>
+                    {/* O selo numa linha só (i4 p11): a 768 px, quebrava em "100% ·" e "Verde". */}
+                    <span className="whitespace-nowrap">
+                      <Selo tom={cor === 'sem_dado' ? 'neutro' : cor}>
+                        {porcento(i3)} · {ROTULO_COR[cor]}
+                      </Selo>
+                    </span>
                   </td>
                 </tr>
               );
@@ -278,159 +281,157 @@ export default function RelatorioDoCiclo(): JSX.Element {
         </table>
       </section>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <div className="space-y-6">
-          <CartaoZona numero={3} titulo="Não realizado: uma frase por atividade" destaque="ambar" fundo="#fffaf0">
-            {faltam.length === 0 ? (
-              <p className="m-0">Nada a justificar: tudo o que estava previsto no ciclo foi realizado.</p>
-            ) : (
-              <ul className="m-0 list-none space-y-4 p-0">
-                {faltam.map((a) => {
-                  const f = frase(a.id);
-                  const idTexto = `rel-just-${a.id}`;
-                  const idNova = `rel-nova-${a.id}`;
-                  const idCiclo = `rel-nova-ciclo-${a.id}`;
-                  // O cabeçalho do item (município, ação e prazo) descreve os dois campos: com várias atividades, cada
-                  // "Justificativa" diz de qual é (WCAG 1.3.1 e 2.4.6).
-                  const idAcao = `rel-acao-${a.id}`;
-                  const dataValida = /^\d{4}-\d{2}-\d{2}$/.test(f.nova);
-                  const antesDeHoje = !enviado && dataValida && f.nova < hoje;
-                  const mudar = (parte: Partial<typeof f>): void => setFrases((x) => ({ ...x, [a.id]: { ...f, ...parte } }));
-                  return (
-                    <li key={a.id}>
-                      <p id={idAcao} className="m-0 flex flex-wrap items-center gap-2">
-                        <Selo tom="vermelho">{nomeDe(a.municipio)}</Selo>
-                        <strong>{ACOES_DO_PLANO[a.acao]!.nome}</strong>
-                        <span style={APOIO}>prazo {diaMes(a.prazo)}</span>
+      <div className="grid gap-6 lg:items-start lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        {/* As 4 zonas na grade, na ordem 3, 4, 5, 6 (celular e leitor de tela); na tela larga, 3 e 5 na 1ª linha e 4 e 6 na
+        2ª, com o topo alinhado (i4 p11). */}
+        <CartaoZona numero={3} className="lg:col-start-1 lg:row-start-1" titulo="Não realizado: uma frase por atividade" destaque="ambar" fundo="#fffaf0">
+          {faltam.length === 0 ? (
+            <p className="m-0">Nada a justificar: tudo o que estava previsto no ciclo foi realizado.</p>
+          ) : (
+            <ul className="m-0 list-none space-y-4 p-0">
+              {faltam.map((a) => {
+                const f = frase(a.id);
+                const idTexto = `rel-just-${a.id}`;
+                const idNova = `rel-nova-${a.id}`;
+                const idCiclo = `rel-nova-ciclo-${a.id}`;
+                // O cabeçalho do item (município, ação e prazo) descreve os dois campos: com várias atividades, cada
+                // "Justificativa" diz de qual é (WCAG 1.3.1 e 2.4.6).
+                const idAcao = `rel-acao-${a.id}`;
+                const dataValida = /^\d{4}-\d{2}-\d{2}$/.test(f.nova);
+                const antesDeHoje = !enviado && dataValida && f.nova < hoje;
+                const mudar = (parte: Partial<typeof f>): void => setFrases((x) => ({ ...x, [a.id]: { ...f, ...parte } }));
+                return (
+                  <li key={a.id}>
+                    <p id={idAcao} className="m-0 flex flex-wrap items-center gap-2">
+                      <Selo tom="vermelho">{nomeDe(a.municipio)}</Selo>
+                      <strong>{ACOES_DO_PLANO[a.acao]!.nome}</strong>
+                      <span style={APOIO}>prazo {diaMes(a.prazo)}</span>
+                    </p>
+                    <label htmlFor={idTexto} className="mt-2 block font-semibold">
+                      Justificativa <span aria-hidden="true">*</span>
+                    </label>
+                    <input
+                      id={idTexto}
+                      required
+                      aria-required="true"
+                      readOnly={enviado}
+                      aria-describedby={idAcao}
+                      className="mt-1 min-h-10 w-full rounded-md border border-solid border-[#8c8c8c] bg-white px-3"
+                      placeholder={`motivo da ${a.familia === 'C' ? 'visita' : 'formação'} não realizada`}
+                      value={f.texto}
+                      onChange={(e) => mudar({ texto: e.target.value })}
+                    />
+                    <label htmlFor={idNova} className="mt-2 block font-semibold">
+                      Nova data (reprogramação)
+                    </label>
+                    <input
+                      id={idNova}
+                      type="date"
+                      // A nova data vem depois do fim do ciclo e não antes de hoje: a ação não nasce atrasada.
+                      min={hoje > fim ? hoje : somarDias(fim, 1)}
+                      readOnly={enviado}
+                      aria-describedby={`${idAcao} ${idCiclo}`}
+                      aria-invalid={antesDeHoje ? true : undefined}
+                      className="mt-1 min-h-10 w-full rounded-md border border-solid border-[#8c8c8c] bg-white px-3"
+                      value={f.nova}
+                      onChange={(e) => mudar({ nova: e.target.value })}
+                    />
+                    {antesDeHoje ? (
+                      // O erro é anunciado quando aparece, sem sair do campo.
+                      <p id={idCiclo} role="alert" className="m-0 mt-1 text-sm" style={{ color: tons.vermelho.texto }}>
+                        A nova data não pode ser antes de hoje ({formatarDia(hoje)}).
                       </p>
-                      <label htmlFor={idTexto} className="mt-2 block font-semibold">
-                        Justificativa <span aria-hidden="true">*</span>
-                      </label>
-                      <input
-                        id={idTexto}
-                        required
-                        aria-required="true"
-                        readOnly={enviado}
-                        aria-describedby={idAcao}
-                        className="mt-1 min-h-10 w-full rounded-md border border-solid border-[#8c8c8c] bg-white px-3"
-                        placeholder={`motivo da ${a.familia === 'C' ? 'visita' : 'formação'} não realizada`}
-                        value={f.texto}
-                        onChange={(e) => mudar({ texto: e.target.value })}
-                      />
-                      <label htmlFor={idNova} className="mt-2 block font-semibold">
-                        Nova data (reprogramação)
-                      </label>
-                      <input
-                        id={idNova}
-                        type="date"
-                        // A nova data vem depois do fim do ciclo e não antes de hoje: a ação não nasce atrasada.
-                        min={hoje > fim ? hoje : somarDias(fim, 1)}
-                        readOnly={enviado}
-                        aria-describedby={`${idAcao} ${idCiclo}`}
-                        aria-invalid={antesDeHoje ? true : undefined}
-                        className="mt-1 min-h-10 w-full rounded-md border border-solid border-[#8c8c8c] bg-white px-3"
-                        value={f.nova}
-                        onChange={(e) => mudar({ nova: e.target.value })}
-                      />
-                      {antesDeHoje ? (
-                        // O erro é anunciado quando aparece, sem sair do campo.
-                        <p id={idCiclo} role="alert" className="m-0 mt-1 text-sm" style={{ color: tons.vermelho.texto }}>
-                          A nova data não pode ser antes de hoje ({formatarDia(hoje)}).
-                        </p>
-                      ) : (
-                        <p id={idCiclo} className="m-0 mt-1 text-sm" style={APOIO}>
-                          {dataValida && f.nova > fim
-                            ? `${formatarDia(f.nova)} · entra no ${nomeDoCiclo(cicloDaData(f.nova)).replace(/ · \d+$/, '')}`
-                            : 'A nova data entra no ciclo dela; neste ciclo, a atividade conta como não realizada.'}
-                        </p>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </CartaoZona>
-
-          <CartaoZona numero={4} titulo="De onde vêm os números">
-            {fontes.length === 0 ? (
-              <p className="m-0">Nenhuma formação nem visita registrada no ciclo.</p>
-            ) : (
-              <ul className="m-0 list-none p-0">
-                {fontes.map((f) => (
-                  // Uma linha só a partir de 768 px, como no desenho: a origem à esquerda e o selo com os presentes à direita.
-                  <li key={f.chave} className="flex flex-wrap items-center justify-between gap-2 border-0 border-b border-solid py-2 md:grid md:grid-cols-[minmax(0,1fr)_auto]" style={BORDA}>
-                    <span>
-                      {ACOES_DO_PLANO[f.acao]!.nome.split(' · ')[0]} · {nomeDe(f.municipio)} · {diaMes(f.data)}
-                    </span>
-                    <span className="flex flex-wrap items-center gap-2 md:shrink-0 md:flex-nowrap md:whitespace-nowrap">
-                      {f.evidencia ? <Selo tom="verde">{f.evidencia}</Selo> : <Selo tom="amarelo">evidência faltando</Selo>}
-                      {f.detalhe}
-                    </span>
+                    ) : (
+                      <p id={idCiclo} className="m-0 mt-1 text-sm" style={APOIO}>
+                        {dataValida && f.nova > fim
+                          ? `${formatarDia(f.nova)} · entra no ${nomeDoCiclo(cicloDaData(f.nova)).replace(/ · \d+$/, '')}`
+                          : 'A nova data entra no ciclo dela; neste ciclo, a atividade conta como não realizada.'}
+                      </p>
+                    )}
                   </li>
-                ))}
-              </ul>
-            )}
-            <p className="m-0 mt-3">
-              <Link to={`${RAIZ}/coordenador/registros`}>ver os {plural(registros.length, 'registro', 'registros')} do ciclo</Link>
-            </p>
-          </CartaoZona>
-        </div>
+                );
+              })}
+            </ul>
+          )}
+        </CartaoZona>
 
-        <div className="space-y-6">
-          <CartaoZona numero={5} titulo="Conferir e enviar" destaque="verde">
-            {enviado ? (
-              <p ref={refEnviado} tabIndex={-1} className="m-0">
-                Relatório enviado{enviadoEm && ` em ${formatarDia(enviadoEm)}`}.
-              </p>
-            ) : (
-              <>
-                <p className="m-0 flex items-start gap-2">
-                  <input id={idConferi} type="checkbox" className="mt-1 size-4" checked={conferi} onChange={(e) => setConferi(e.target.checked)} />
-                  <label htmlFor={idConferi}>Conferi os números com os meus registros</label>
-                </p>
-                <p className="m-0 mt-2 flex items-start gap-2">
-                  <input id={idJustifiquei} type="checkbox" className="mt-1 size-4" checked={justifiquei} onChange={(e) => setJustifiquei(e.target.checked)} />
-                  <label htmlFor={idJustifiquei}>Justifiquei tudo o que não foi realizado</label>
-                </p>
-                <div className="mt-3">
-                  <BotaoPrincipal block aria-disabled={!pronto} aria-describedby={pronto ? undefined : idMotivo} onClick={enviar} style={pronto ? undefined : DESABILITADO}>
-                    Enviar relatório do ciclo
-                  </BotaoPrincipal>
-                </div>
-                {!pronto && (
-                  <p id={idMotivo} className="m-0 mt-2 text-sm" style={{ color: tons.neutro.texto }}>
-                    Para enviar, {motivo.join('; ')}.
-                  </p>
-                )}
-                {erros.length > 0 && (
-                  <ul role="alert" className="m-0 mt-2 pl-5 text-sm" style={{ color: tons.vermelho.texto }}>
-                    {erros.map((e) => (
-                      <li key={e}>{e}</li>
-                    ))}
-                  </ul>
-                )}
-              </>
-            )}
-            <p className="m-0 mt-3 text-sm" style={APOIO}>
-              Depois do envio, só a gestora pedagógica reabre (fica registrado na auditoria).
-            </p>
-          </CartaoZona>
-
-          <CartaoZona numero={6} titulo="O que acontece depois" fundo="#f7faf8">
-            <ul className="m-0 list-none space-y-2 p-0">
-              {[
-                'O relatório entra na consolidação do ciclo.',
-                'A gestora de referência pode confirmar ou corrigir o cronograma na escuta; vale o confirmado.',
-                'O Indicador 3 vai para o Comitê, junto com os outros quatro indicadores.',
-              ].map((t) => (
-                <li key={t} className="flex items-start gap-2">
-                  <span aria-hidden="true" className="mt-1.5 inline-block size-2.5 shrink-0 rounded-full" style={{ background: VISUAL_SEMAFORO.principal }} />
-                  {t}
+        <CartaoZona numero={4} className="lg:col-start-1 lg:row-start-2" titulo="De onde vêm os números">
+          {fontes.length === 0 ? (
+            <p className="m-0">Nenhuma formação nem visita registrada no ciclo.</p>
+          ) : (
+            <ul className="m-0 list-none p-0">
+              {fontes.map((f) => (
+                // Uma linha só a partir de 768 px, como no desenho: a origem à esquerda e o selo com os presentes à direita.
+                <li key={f.chave} className="flex flex-wrap items-center justify-between gap-2 border-0 border-b border-solid py-2 md:grid md:grid-cols-[minmax(0,1fr)_auto]" style={BORDA}>
+                  <span>
+                    {ACOES_DO_PLANO[f.acao]!.nome.split(' · ')[0]} · {nomeDe(f.municipio)} · {diaMes(f.data)}
+                  </span>
+                  <span className="flex flex-wrap items-center gap-2 md:shrink-0 md:flex-nowrap md:whitespace-nowrap">
+                    {f.evidencia ? <Selo tom="verde">{f.evidencia}</Selo> : <Selo tom="amarelo">evidência faltando</Selo>}
+                    {f.detalhe}
+                  </span>
                 </li>
               ))}
             </ul>
-          </CartaoZona>
-        </div>
+          )}
+          <p className="m-0 mt-3">
+            <Link to={`${RAIZ}/coordenador/registros`}>ver os {plural(registros.length, 'registro', 'registros')} do ciclo</Link>
+          </p>
+        </CartaoZona>
+
+        <CartaoZona numero={5} className="lg:col-start-2 lg:row-start-1" titulo="Conferir e enviar" destaque="verde">
+          {enviado ? (
+            <p ref={refEnviado} tabIndex={-1} className="m-0">
+              Relatório enviado{enviadoEm && ` em ${formatarDia(enviadoEm)}`}.
+            </p>
+          ) : (
+            <>
+              <p className="m-0 flex items-start gap-2">
+                <input id={idConferi} type="checkbox" className="mt-1 size-4" checked={conferi} onChange={(e) => setConferi(e.target.checked)} />
+                <label htmlFor={idConferi}>Conferi os números com os meus registros</label>
+              </p>
+              <p className="m-0 mt-2 flex items-start gap-2">
+                <input id={idJustifiquei} type="checkbox" className="mt-1 size-4" checked={justifiquei} onChange={(e) => setJustifiquei(e.target.checked)} />
+                <label htmlFor={idJustifiquei}>Justifiquei tudo o que não foi realizado</label>
+              </p>
+              <div className="mt-3">
+                <BotaoPrincipal block aria-disabled={!pronto} aria-describedby={pronto ? undefined : idMotivo} onClick={enviar} style={pronto ? undefined : DESABILITADO}>
+                  Enviar relatório do ciclo
+                </BotaoPrincipal>
+              </div>
+              {!pronto && (
+                <p id={idMotivo} className="m-0 mt-2 text-sm" style={{ color: tons.neutro.texto }}>
+                  Para enviar, {motivo.join('; ')}.
+                </p>
+              )}
+              {erros.length > 0 && (
+                <ul role="alert" className="m-0 mt-2 pl-5 text-sm" style={{ color: tons.vermelho.texto }}>
+                  {erros.map((e) => (
+                    <li key={e}>{e}</li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+          <p className="m-0 mt-3 text-sm" style={APOIO}>
+            Depois do envio, só a gestora pedagógica reabre (fica registrado na auditoria).
+          </p>
+        </CartaoZona>
+
+        <CartaoZona numero={6} className="lg:col-start-2 lg:row-start-2" titulo="O que acontece depois" fundo="#f7faf8">
+          <ul className="m-0 list-none space-y-2 p-0">
+            {[
+              'O relatório entra na consolidação do ciclo.',
+              'A gestora de referência pode confirmar ou corrigir o cronograma na escuta; vale o confirmado.',
+              'O Indicador 3 vai para o Comitê, junto com os outros quatro indicadores.',
+            ].map((t) => (
+              <li key={t} className="flex items-start gap-2">
+                <span aria-hidden="true" className="mt-1.5 inline-block size-2.5 shrink-0 rounded-full" style={{ background: VISUAL_SEMAFORO.principal }} />
+                {t}
+              </li>
+            ))}
+          </ul>
+        </CartaoZona>
       </div>
     </div>
   );

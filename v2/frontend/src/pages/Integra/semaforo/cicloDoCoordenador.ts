@@ -13,7 +13,7 @@ import {
   VISITAS_NO_I3,
   type PreviaDoIndicador3,
 } from './coordenador';
-import { cicloAnterior, cicloDaData, periodoDoCiclo, type DadosSemaforo, type MunicipioSemaforo } from './dados';
+import { cicloAnterior, cicloDaData, ETAPAS_DO_CARTAO, periodoDoCiclo, type DadosSemaforo, type MunicipioSemaforo } from './dados';
 import { ehDiaUtil, somarDiasUteisComFeriados } from './feriados';
 import { municipiosDoCoordenador } from './pedagogica';
 import { somarDias } from './regras';
@@ -85,12 +85,17 @@ export interface PreviaDoMunicipio {
   previa: PreviaDoIndicador3;
 }
 
-/** 7.1 Z2: a prévia do Indicador 3 de cada município do coordenador, se o ciclo fechasse hoje. */
+/**
+ * 7.1 Z2: a prévia do Indicador 3 de cada município do coordenador, se o ciclo fechasse hoje. Do menor percentual ao
+ * maior (os que saíram do verde primeiro, como no i4 p09), sem prévia por último; no empate, pelo nome.
+ */
 export function previasDoCoordenador(dados: DadosSemaforo, coordenador: number, hoje: string): PreviaDoMunicipio[] {
-  return municipiosDoCoordenador(dados, coordenador).map((municipio) => ({
-    municipio,
-    previa: previaDoIndicador3(dados, dados.ciclo_atual, hoje, { municipio: municipio.id, coordenador }),
-  }));
+  return municipiosDoCoordenador(dados, coordenador)
+    .map((municipio) => ({
+      municipio,
+      previa: previaDoIndicador3(dados, dados.ciclo_atual, hoje, { municipio: municipio.id, coordenador }),
+    }))
+    .sort((a, b) => (a.previa.percentual ?? 101) - (b.previa.percentual ?? 101));
 }
 
 /** A ação foi feita: o registro, a etapa 1 do cartão, ou a situação que o motor das ações gravou. */
@@ -99,13 +104,29 @@ function feita(dados: DadosSemaforo, a: AcaoPlano): boolean {
 }
 
 /**
- * 7.1 Z3: as ações do plano do ano ainda não feitas, pela ordem do prazo (as atrasadas primeiro). Só o plano do ano do
- * ciclo em andamento: o do ano anterior fecha com ele. `familias` recorta as ações do formador (D19).
+ * A ação de que cada uma depende: o feedback (B) da formação dele (d3 p21) e as etapas 2 e 3 dos cartões C e D da etapa
+ * anterior (a etapa seguinte só depois da anterior, T7.1-05).
+ */
+const DEPENDE_DE: ReadonlyMap<number, number> = new Map([
+  ...Object.entries(FORMACAO_DO_FEEDBACK).map(([b, formacao]) => [Number(b), formacao] as const),
+  ...Object.entries(ETAPAS_DO_CARTAO).flatMap(([mae, [segunda, terceira]]) => [[segunda, Number(mae)] as const, [terceira, segunda] as const]),
+]);
+
+/**
+ * 7.1 Z3: as ações do plano do ano ainda não feitas, pela ordem do prazo (as atrasadas primeiro), sem as que esperam uma
+ * ação não feita (`DEPENDE_DE`): o feedback da formação que não aconteceu não entra. Só o plano do ano do ciclo em
+ * andamento: o do ano anterior fecha com ele. `familias` recorta as ações do formador (D19).
  */
 export function proximasAcoes(dados: DadosSemaforo, coordenador: number, familias?: ReadonlySet<string>): AcaoPlano[] {
   const ano = dados.ciclo_atual.slice(0, 4);
-  return dados.acoes_plano
-    .filter((a) => a.coordenador === coordenador && a.data_planejada.startsWith(ano) && (!familias || familias.has(a.familia)) && !feita(dados, a))
+  const doAno = dados.acoes_plano.filter((a) => a.coordenador === coordenador && a.data_planejada.startsWith(ano));
+  const feitas = new Set(doAno.filter((a) => feita(dados, a)).map((a) => `${a.municipio}|${a.acao}`));
+  const liberada = (a: AcaoPlano): boolean => {
+    const antes = DEPENDE_DE.get(a.acao);
+    return antes === undefined || feitas.has(`${a.municipio}|${antes}`);
+  };
+  return doAno
+    .filter((a) => (!familias || familias.has(a.familia)) && !feitas.has(`${a.municipio}|${a.acao}`) && liberada(a))
     .sort((a, b) => a.prazo.localeCompare(b.prazo) || a.municipio - b.municipio || a.acao - b.acao);
 }
 
@@ -132,23 +153,14 @@ export interface Pendencias {
 }
 
 /**
- * 7.1 Z5: os feedbacks (B) abertos, os da formação que já aconteceu; as visitas (12 e 19) atrasadas; os registros do
- * ano sem evidência; e as justificativas que faltam no relatório do ciclo que espera o envio (`naoRealizadas`).
+ * 7.1 Z5: os feedbacks (B) abertos (os da Z3: só os da formação que já aconteceu); as visitas (12 e 19) atrasadas; os
+ * registros do ano sem evidência; e as justificativas que faltam no relatório do ciclo que espera o envio (`naoRealizadas`).
  */
 export function pendencias(dados: DadosSemaforo, coordenador: number, naoRealizadas: number): Pendencias {
   const abertas = proximasAcoes(dados, coordenador);
   const ano = dados.ciclo_atual.slice(0, 4);
-  const formacaoFeita = (b: AcaoPlano): boolean =>
-    dados.acoes_plano.some(
-      (a) =>
-        a.coordenador === coordenador &&
-        a.municipio === b.municipio &&
-        a.acao === FORMACAO_DO_FEEDBACK[b.acao] &&
-        a.data_planejada.startsWith(ano) &&
-        feita(dados, a),
-    );
   return {
-    feedbacks: abertas.filter((a) => a.familia === 'B' && formacaoFeita(a)).length,
+    feedbacks: abertas.filter((a) => a.familia === 'B').length,
     visitas_atrasadas: abertas.filter((a) => VISITAS_NO_I3.has(a.acao) && a.situacao === 'atrasada').length,
     evidencias: dados.registros.filter((r) => r.coordenador === coordenador && r.data.startsWith(ano) && r.evidencia === null).length,
     justificativas: naoRealizadas,

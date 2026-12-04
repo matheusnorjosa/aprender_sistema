@@ -279,6 +279,8 @@ describe('Tela 7.1 · Painel do ciclo do coordenador', { timeout: 30000 }, () =>
     expect(cartao(HISTORIA_DO_COORDENADOR.formacao_prevista)).toHaveTextContent('prevista para 16/12');
     expect(cartao(HISTORIA_DO_COORDENADOR.visita_atrasada)).toHaveTextContent('67%2 de 3 realizadas');
     expect(cartao(HISTORIA_DO_COORDENADOR.visita_atrasada)).toHaveTextContent('Falta: 2º acompanhamento · visita, prazo vencido em 23/11');
+    // Os que saíram do verde vêm primeiro (i4 p09).
+    expect(within(z2).getAllByRole('listitem').slice(0, 3).every((li) => li.textContent.includes('● Vermelho'))).toBe(true);
     const z5 = zona(/Pendências/);
     expect(z5).toHaveTextContent('1 visita atrasada');
     expect(z5).toHaveTextContent('1 evidência faltando');
@@ -309,6 +311,10 @@ describe('Tela 7.1 · Painel do ciclo do coordenador', { timeout: 30000 }, () =>
     renderTelaSemaforo(`${R}/coordenador`, DADOS);
     const z4 = await screen.findByRole('region', { name: /Cartões em etapas/ });
     const acompanhamento = within(z4).getByRole('region', { name: /acompanhamento · / });
+    // O leitor de tela lê a família e o título com o espaço entre eles.
+    expect(
+      within(acompanhamento).getByRole('heading', { name: `Família C, ${FAMILIAS.C.nome}: 2º acompanhamento · ${nomeDe(HISTORIA_DO_COORDENADOR.cartao_c)}` }),
+    ).toBeInTheDocument();
     expect(acompanhamento).toHaveTextContent('Visita: feita');
     expect(acompanhamento).toHaveTextContent('Compilação · formador: agora');
     expect(acompanhamento).toHaveTextContent('Relatório ao município: a seguir');
@@ -595,12 +601,13 @@ describe('Resultados dos meus municípios (X-05) e Registros do ciclo (X-08)', {
     expect(within(z1).queryByText('Cumprimento do cronograma')).toBeNull();
   });
 
-  test('D21: as devolutivas da observação de formação chegam com o texto, sem link para a Ficha', async () => {
+  test('D21 e F-5: a devolutiva trimestral e a da observação de formação chegam com o texto, da mais nova à mais antiga, sem link para a Ficha', async () => {
     renderTelaSemaforo(`${R}/coordenador/resultados`, DADOS);
     const z2 = await screen.findByRole('region', { name: /Devolutivas recebidas/ });
     const itens = within(z2).getAllByRole('listitem');
-    expect(itens.length).toBeGreaterThan(0);
-    expect(itens[0]).toHaveTextContent(/^Observação de formação · \d\d\/\d\dGestora pedagógica · /);
+    const { data, texto } = HISTORIA_DO_COORDENADOR.devolutiva_trimestral;
+    expect(itens[0]).toHaveTextContent(`Devolutiva trimestral · ${data.slice(8)}/${data.slice(5, 7)}Gestora de referência${texto}`);
+    expect(itens[1]).toHaveTextContent(/^Observação de formação · \d\d\/\d\dGestora pedagógica · /);
     expect(within(z2).queryByRole('link')).toBeNull();
   });
 

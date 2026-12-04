@@ -138,7 +138,7 @@ const MENUS: readonly (readonly [string, string, string, Menu])[] = [
     ],
   ],
   [
-    'Líder do NFP',
+    'Líder do NFP e Diretoria',
     'Líder do NFP',
     'rede',
     [

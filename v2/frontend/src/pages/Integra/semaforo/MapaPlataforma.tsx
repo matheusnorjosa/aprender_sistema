@@ -60,6 +60,8 @@ const PORTAS: readonly { perfil: ChavePerfil; rotulo?: string; pergunta: string;
   { perfil: 'relacionamento', pergunta: 'Recebi um contato do município. Onde registro?', entra: 'Tela 8 · Registro de ocorrência' },
   {
     perfil: 'lider',
+    // O cartão segue o texto do desenho; no "Ver como" o perfil se chama "Líder do NFP e Diretoria" (decisão de 04/12).
+    rotulo: 'Líder do NFP',
     pergunta: 'Como está a rede como um todo?',
     entra: 'Tela 5 · Semáforo (consulta)',
     segunda: 'Abre a Tela 2 · Ficha do município',

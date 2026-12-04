@@ -201,9 +201,9 @@ function RegistroFeito({ retorno }: { retorno: Extract<Retorno, { ok: true }> })
           </p>
           {retorno.reservado && (
             <p className="m-0">
-              {/* Decisão 78: quem lê o momento reservado. */}
+              {/* Decisões 62 e 78, revistas em 04/12 (d3 p4 e p5): quem lê o momento reservado. */}
               O alerta diz só a cor: o que foi dito no momento reservado não vai junto; a queixa só é lida pela gestora
-              de referência principal, pela Líder do NFP e pela SPE.
+              de referência do município, pela SPE, pela Gerente Operacional, pela Líder do NFP e pela Diretoria.
             </p>
           )}
           <p className="m-0 text-sm">Nada é enviado no protótipo, nem no sistema nem por e-mail: o alerta só aparece aqui.</p>

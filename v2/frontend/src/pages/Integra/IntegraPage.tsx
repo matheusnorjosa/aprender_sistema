@@ -169,7 +169,7 @@ export default function IntegraPage(): JSX.Element {
         <p className="m-0 flex items-start gap-2">
           <CheckSquareOutlined aria-hidden="true" style={{ fontSize: 20, color: BRAND_COLORS.primaryDark }} />
           <span>
-            <Link to="/integra/para-validar">Para validar no dia 7</Link>
+            <Link to="/integra/para-validar">Para validar no dia 21</Link>
             <span style={{ color: COR_TEXTO_APOIO }}>
               : as sugestões e os pontos abertos da reunião, e como o protótipo resolveu cada um.
             </span>

@@ -124,8 +124,8 @@ export function DemonstracaoDaPesquisa(): JSX.Element {
       <p className="m-0">
         Na versão real, esta tela é só de quem responde (diretor(a) de ensino, técnico(a) que acompanha os projetos ou
         secretário(a)): abre pelo link ou QR Code que a gestora de referência envia a cada articulador, sem passar pelo
-        coordenador, e ele responde sem conta, uma vez por ciclo. A SPE, as gestoras, a Líder do NFP e os superusuários
-        veem as respostas na aba Pesquisas da Ficha.
+        coordenador, e ele responde sem conta, uma vez por ciclo. A SPE, a Gerente Operacional, as gestoras, a Líder do
+        NFP, a Diretoria e os superusuários veem as respostas na aba Pesquisas da Ficha.
       </p>
       <p className="m-0 mt-1">
         {nomeDoCiclo(ciclo)} ({datasDoCiclo(ciclo)}) · link enviado pela gestora de referência em {formatarDia(periodo.envio_pesquisa)} ·

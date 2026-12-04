@@ -760,12 +760,6 @@ function FormularioEscuta({ municipio, reuniao: semAta, marcada, retorno, aoRegi
   const abaReservado = (
     <form onSubmit={registrarReservado} noValidate className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-start">
       <div className="min-w-0 space-y-4">
-        {perfil.chave === 'spe' && (
-          // O perfil da demonstração junta a SPE e a gestora operacional; só a SPE lê o momento reservado.
-          <p role="note" className="m-0 text-sm" style={{ color: apoio }}>
-            Na versão real, só a SPE lê esta aba; a gestora operacional não (decisão 19).
-          </p>
-        )}
         <CartaoZona titulo="Registro do momento reservado">
           {registrado ? (
             <div className="space-y-3">

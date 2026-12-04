@@ -634,10 +634,8 @@ describe('Tela 9 — Registro da reunião de escuta e do momento reservado', { t
     expect(within(regiao('Pauta e ata')).getByLabelText('Ata')).toBeDisabled();
     for (const nome of BOTOES_DE_REGISTRO) expect(screen.queryByRole('button', { name: nome }), nome).toBeNull();
     await user.click(abas[1]!);
-    // O perfil da demonstração junta a SPE e a gestora operacional, que não lê o momento reservado.
-    expect(within(screen.getByRole('tabpanel')).getByRole('note')).toHaveTextContent(
-      'Na versão real, só a SPE lê esta aba; a gestora operacional não (decisão 19).',
-    );
+    // d3 p5, coluna "SPE / Oper.": a gestora operacional também lê o momento reservado (decisão do dono de 04/12).
+    expect(within(screen.getByRole('tabpanel')).queryByText(/gestora operacional não/)).toBeNull();
     expect(regiao('Registro do momento reservado')).toHaveTextContent('Nenhum momento reservado registrado nesta reunião.');
     expect(screen.queryByLabelText('Percepções do articulador (confidencial)')).toBeNull();
     for (const nome of BOTOES_DE_REGISTRO) expect(screen.queryByRole('button', { name: nome }), nome).toBeNull();

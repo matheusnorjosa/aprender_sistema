@@ -9,6 +9,9 @@
  * O fator `carga` de cada perfil foi calibrado para a história da ata de 23/11/2026 (o teste do
  * gerador garante: 3 Sobrecarga, uma perto de 170; 2 Atenção; 6 Adequada; 5 Capacidade disponível e
  * 1 sem municípios, que fica fora dos estratos; a ata fala em 6 com capacidade: ver "Para validar").
+ * Essa calibração supõe inativos no cadastro os 4 municípios com ações suspensas no relatório (é o que
+ * `src/test/setup.ts` faz nos testes). Com o cadastro de produção de 03/12/2026 (nenhum inativo), eles
+ * pesam e o Painel mostra 3/4/3/6 + 1 sem municípios.
  */
 import { PESOS_REVISADOS } from '../ica/calculo';
 import { AMIGOS_DO_BEM, MUNICIPIOS_REAIS } from './municipios';
@@ -97,7 +100,8 @@ interface Perfil {
   nome: string;
   atuacao: Atuacao;
   gerencia: number;
-  /** Carteira atual (2026.2), por nome do município; suspensos entram aqui também. */
+  /** Carteira atual (2026.2), por nome do município; os inativos entram aqui também (o status do
+   * gerador é só o ponto de partida: nas telas, quem manda é o cadastro real). */
   municipios: readonly string[];
   /** Quantos municípios ativos recebem a coleção extra (frentes = municípios + extras). */
   extras: number;

@@ -11,6 +11,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest'
 import { LARGURA_PADRAO, definirLarguraTela, matchMediaDeTeste } from './larguraTela'
 import { server } from './mocks/server'
 import { storageKeys } from '../utils/storage'
+import { definirMunicipiosInativos } from '../pages/Integra/dados/municipiosInativos'
 
 // --- MSW lifecycle --------------------------------------------------------
 // `onUnhandledRequest: 'bypass'` during rollout so tests that still rely on
@@ -32,6 +33,18 @@ beforeEach(() => definirLarguraTela(LARGURA_PADRAO))
 // localStorage dura o arquivo de teste inteiro: sem isto, o horário de um teste (às vezes com o
 // relógio falso adiantado horas) valeria no seguinte.
 beforeEach(() => localStorage.removeItem(storageKeys.sessaoUltimaResposta))
+
+// Integra: a marca "Município Inativo" vem do cadastro real (GET /api/integra/municipios-inativos/). Nos testes,
+// inativos são os 4 com ações suspensas no relatório, o mesmo dado de teste do gerador; sem isso, cada tela da
+// Integra iria à rede. Quem testa a leitura chama `esquecerMunicipiosInativos()`.
+beforeEach(() =>
+  definirMunicipiosInativos([
+    { id: 1, nome: 'Itagi', uf: 'BA' },
+    { id: 2, nome: 'Itaparica', uf: 'BA' },
+    { id: 3, nome: 'Tamandaré', uf: 'PE' },
+    { id: 4, nome: 'Capivari', uf: 'SP' },
+  ]),
+)
 
 // Mock scrollTo for components that use it
 Object.defineProperty(window, 'scrollTo', {

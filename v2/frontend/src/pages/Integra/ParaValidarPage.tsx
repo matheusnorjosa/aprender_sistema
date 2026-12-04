@@ -151,7 +151,7 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'O PDF diz que quem não tem município ativo fica com ICA 0 e aparece como "sem municípios", fora da média da equipe. A ata conta 17 coordenadores: 3 em Sobrecarga, 2 em Atenção, 6 adequados e 6 com capacidade disponível.',
         prototipo:
-          'Segue o PDF: quem está sem municípios fica fora das faixas de carga e tem um cartão próprio no Painel. Nos dados simulados, um dos 17 está sem municípios, por isso o Painel mostra 5 com capacidade disponível e 1 sem municípios.',
+          'Segue o PDF: quem está sem municípios fica fora das faixas de carga e tem um cartão próprio no Painel (nos dados simulados, 1 dos 17).',
         paraDecidir: 'Confirmar que quem está sem municípios fica fora das faixas de carga. Na equipe real, alguém está sem municípios hoje?',
         decidido: {
           numero: 70,
@@ -184,6 +184,16 @@ const TEMAS: Tema[] = [
           numero: 72,
           resposta: 'A SPE confere o cálculo, e o ICA é publicado em até 5 dias úteis depois da conferência.',
         },
+      },
+      {
+        titulo: 'Município inativo: ⚠️ ao lado do nome',
+        origem: 'Pedido do dono de 03/12/2026 (itens 7 e 8)',
+        oQueDiz:
+          'O município inativo continua na carteira do coordenador, mas sem peso. Onde ele aparece, um ⚠️ ao lado do nome, com "Município Inativo" ao passar o mouse. Um lugar só para informar, que alimenta todas as ferramentas.',
+        prototipo:
+          'A marca vem do cadastro real: a caixa "Município ativo" em Cadastros > Municípios. Ela alimenta o ICA (o inativo fica na carteira e não pesa) e o Deslocamento (fica fora da soma). O ⚠️ aparece ao lado do nome na Ficha do coordenador, no Simulador, no Histórico, nos Tempos por município e na Soma por coordenador; com o teclado, o aviso aparece ao chegar no ⚠️. O Painel, os Alertas e a visão Por gerência não mostram nome de município inativo. Para mostrar na reunião, é preciso mudar o cadastro de produção, que todos estão usando: só com o OK do dono na hora. Combinar antes qual município (um que esteja numa carteira, sem evento nem pedido no dia e com o Código IBGE preenchido, que o formulário exige, e com o nome e a UF iguais aos da Ficha (o ⚠️ casa pelo nome e pela UF)). Na reunião, desmarcar "Município ativo" dele em Cadastros > Municípios e abrir a Ficha do coordenador. Enquanto estiver desmarcado, ele some das listas de escolha do sistema (ex.: Nova Solicitação): marcar de novo logo depois e conferir que voltou. Os 4 municípios com ações suspensas no relatório (Itagi, Itaparica, Tamandaré e Capivari) só ficam sem peso se estiverem inativos no cadastro. Com o cadastro de produção de 03/12 (nenhum inativo), eles pesam, e o Painel mostra 3 em Sobrecarga, 4 em Atenção, 3 em Adequada, 6 em Capacidade disponível e 1 sem municípios, e não a conta da ata.',
+        paraDecidir:
+          'Nada a decidir: pedido do dono em 03/12. O Semáforo recebe o ⚠️ com as telas novas dele; o DFF e a Tríade, quando existirem dentro do sistema. Até lá, os indicadores da Líder e a lista de municípios do Semáforo seguem as "Ações suspensas" do relatório e podem não bater com o Painel do ICA; passam a seguir o cadastro no mesmo PR do ⚠️ do Semáforo.',
       },
     ],
   },
@@ -1232,9 +1242,10 @@ const DADOS_ICA: Dado[] = [
   },
   { dado: 'Turmas de formação', onde: ['falta'], detalhe: 'Hoje não há contagem de turmas no sistema.' },
   {
-    dado: 'Status ativo ou suspenso',
-    onde: ['falta'],
-    detalhe: 'O projeto do município não tem status (ativo ou suspenso) nem a data da mudança. Suspenso não conta no ICA.',
+    dado: 'Município ativo ou inativo',
+    onde: ['aprender'],
+    detalhe:
+      'A caixa "Município ativo" em Cadastros > Municípios (03/12). O inativo fica na carteira e não conta no ICA. Ainda não há a data da mudança nem o motivo.',
   },
   {
     dado: 'Gestora de referência',

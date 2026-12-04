@@ -12,6 +12,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { definirLarguraTela } from '../../../../test/larguraTela';
 import { gerarDadosSimulados } from '../../dados/gerador';
+import { definirMunicipiosInativos } from '../../dados/municipiosInativos';
 import { IntegraDemoProvider, useIntegraDemo } from '../../dados/IntegraDemoContext';
 import { baixarCsv, imprimirPagina } from '../exportar';
 import PainelIca from '../PainelIca';
@@ -74,7 +75,7 @@ describe('Painel do ICA', { timeout: 20000 }, () => {
     vi.mocked(imprimirPagina).mockClear();
   });
 
-  test('cartões: total, um por estrato, média e dispersão', async () => {
+  test('cartões com os 4 inativos no cadastro (o setup dos testes, não a produção): total, um por estrato, média e dispersão', async () => {
     renderTelaIca('/integra/ica');
     await barras();
     expect(resumo()).toEqual([
@@ -89,6 +90,20 @@ describe('Painel do ICA', { timeout: 20000 }, () => {
       // dados/gerador.ts), mudam as médias da equipe (era desvio 30,9).
       // Decisão 59 (frente = cada ano de cada coleção): era desvio 30,8 · menor 58 · maior 169.
       'Dispersão: desvio 29,5 · menor 64 · maior 167',
+    ]);
+  });
+
+  test('com o cadastro sem inativos (produção em 03/12), os 4 do gerador pesam e os cartões mudam', async () => {
+    definirMunicipiosInativos([]);
+    renderTelaIca('/integra/ica');
+    await barras();
+    expect(resumo().slice(0, 6)).toEqual([
+      '17 coordenadores',
+      '3 em Sobrecarga',
+      '4 em Atenção',
+      '3 em Adequada',
+      '6 em Capacidade disponível',
+      '1 sem municípios',
     ]);
   });
 

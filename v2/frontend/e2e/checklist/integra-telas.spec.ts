@@ -1094,6 +1094,91 @@ test.describe('Semáforo, Tela 9: a pílula do "Cronograma cumprido" fica em uma
   }
 });
 
+/**
+ * Município inativo (03/12/2026): o seed da CI não deixa nenhum município da Integra inativo, então a resposta do
+ * endpoint é simulada aqui (Milagres-CE, da carteira do 114 e do 115). O `serviceWorkers: 'block'` do topo deixa o
+ * `page.route` valer. Confere rolagem, axe, o aviso pelo teclado e, na Soma por coordenador, que a tabela não fica
+ * esmagada ao lado do gráfico (a 1280 px, quatro colunas tinham 34 px).
+ */
+test.describe('Integra: o ⚠️ do município inativo', () => {
+  const COORDENADOR_DE_MILAGRES = '114';
+  const telas = [
+    { path: `/integra/ica/coordenador/${COORDENADOR_DE_MILAGRES}`, marco: 'Ficha do coordenador', larguras: [360, 1280] },
+    { path: '/integra/deslocamento', marco: 'Tempos de deslocamento', larguras: [360, 1280] },
+    // Na Soma, o ⚠️ mora em Observações, que no celular vai para a linha aberta: medida a partir de 768 px.
+    { path: '/integra/deslocamento/coordenadores', marco: 'Soma por coordenador', larguras: [768, 1280, 1440] },
+  ] as const;
+  for (const tela of telas) {
+    for (const largura of tela.larguras) {
+      test(`${tela.path} a ${largura}px`, async ({ page, baseURL }) => {
+        await page.route('**/api/integra/municipios-inativos/', (rota) =>
+          rota.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ id: 1, nome: 'Milagres', uf: 'CE' }]) }),
+        );
+        const rede = vigiarRede(page, baseURL);
+        await entrar(page, 'superusuario', largura);
+        await page.goto(tela.path);
+        expect(await verificarTela(page, { marco: tela.marco }, rede)).toEqual([]);
+        const main = page.locator('main#main');
+        const marca = main.getByRole('img', { name: 'Município Inativo' }).first();
+        await expect(marca).toBeVisible();
+
+        const medicao = await medirAssentada(page);
+        expect(temProblema(medicao), `[rolagem] ${tela.path} @ ${largura}px — ${resumir(medicao)}`).toBe(false);
+        const axe = await new AxeBuilder({ page })
+          .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
+          .exclude('.ant-spin-fullscreen')
+          .exclude('.ant-spin-text')
+          .analyze();
+        const criticas = axe.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious');
+        expect(criticas.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
+
+        // Pelo teclado: o foco no ⚠️ abre o aviso; o nome vem só do aria-label (sem descrição repetida).
+        await marca.focus();
+        await expect(page.getByRole('tooltip').filter({ hasText: 'Município Inativo' })).toBeVisible();
+        await expect(marca).toHaveAccessibleName('Município Inativo');
+        await expect(marca).toHaveAccessibleDescription('');
+
+        if (tela.marco === 'Soma por coordenador' && largura >= 1280) {
+          const apertadas = await main.locator('table td').evaluateAll((celulas) =>
+            celulas
+              .filter((c) => c.getBoundingClientRect().width < 50 && (c.textContent ?? '').trim().length > 3)
+              .map((c) => `${Math.round(c.getBoundingClientRect().width)}px: ${(c.textContent ?? '').trim().slice(0, 30)}`),
+          );
+          expect(apertadas).toEqual([]);
+        }
+      });
+    }
+  }
+
+  // Com toque (ex.: tela de toque com mouse, ou o emulador do Chrome), o toque no ⚠️ dispara um mouseleave logo depois do
+  // foco, e o aviso fechava em menos de 100 ms. Ele tem de ficar aberto enquanto o ⚠️ tiver foco.
+  test.describe('com toque, a 360 px', () => {
+    test.use({ hasTouch: true, isMobile: true });
+    test('/integra/deslocamento/coordenadores: tocar no ⚠️ da linha aberta mostra "Município Inativo"', async ({ page }) => {
+      await page.route('**/api/integra/municipios-inativos/', (rota) =>
+        rota.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ id: 1, nome: 'Milagres', uf: 'CE' }]) }),
+      );
+      await entrar(page, 'superusuario', 360);
+      await page.goto('/integra/deslocamento/coordenadores');
+      const main = page.locator('main#main');
+      await expect(main.getByRole('heading', { level: 1, name: 'Soma por coordenador' })).toBeVisible();
+      const marca = main.getByRole('img', { name: 'Município Inativo' }).first();
+      // O ⚠️ mora em Observações, que no celular fica na linha aberta: abre a primeira linha que tem a marca.
+      for (const botao of await main.getByRole('button', { name: /^Expandir linha/ }).all()) {
+        if (await marca.isVisible()) break;
+        await botao.click();
+      }
+      await marca.tap();
+      const aviso = page.getByRole('tooltip').filter({ hasText: 'Município Inativo' });
+      await expect(aviso).toBeVisible();
+      // O aviso continua depois do toque (antes fechava em menos de 100 ms).
+      await page.waitForTimeout(500);
+      await expect(aviso).toBeVisible();
+      await expect(marca).toBeFocused();
+    });
+  });
+});
+
 test.describe('Integra: telas filhas sem rolagem horizontal e sem violação crítica (axe)', () => {
   for (const tela of TELAS) {
     for (const largura of [...LARGURAS_INTEGRA, ...(tela.larguras ?? [])]) {

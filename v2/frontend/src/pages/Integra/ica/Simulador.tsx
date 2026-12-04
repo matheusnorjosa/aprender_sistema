@@ -16,6 +16,7 @@ import { Alert, Button, Typography } from 'antd';
 import { formatFortaleza } from '../../../utils/datetime';
 import { hojeEmFortaleza, useIntegraDemo } from '../dados/IntegraDemoContext';
 import type { Movimento, Remanejamento, StatusRemanejamento } from '../dados/tipos';
+import MarcaMunicipioInativo from '../MarcaMunicipioInativo';
 import { arredondarIca, nomeDoEstrato, simularRemanejamento, type ComparacaoCoordenador, type ResultadoCoordenador } from './calculo';
 import { BarraIca, escalaDoGrafico } from './componentes/BarraIca';
 import { textoDoEstrato } from './componentes/EtiquetaEstrato';
@@ -97,8 +98,22 @@ export default function Simulador(): JSX.Element {
     const m = base.municipios.find((x) => x.id === id);
     return m ? `${m.nome}-${m.uf}` : `Município ${id}`;
   };
+  /** Para texto corrido (aviso de status, alerta): o inativo vai escrito, sem o ⚠️ focável. */
+  const nomeComInativo = (id: number): string =>
+    `${nomeDoMunicipio(id)}${base.municipios.find((x) => x.id === id)?.status === 'suspenso' ? ' ⚠️ (Município Inativo)' : ''}`;
   const descrever = (m: Movimento): string =>
-    `${nomeDoMunicipio(m.municipioId)}: de ${nomeDoCoordenador(m.deCoordenadorId)} para ${nomeDoCoordenador(m.paraCoordenadorId)}`;
+    `${nomeComInativo(m.municipioId)}: de ${nomeDoCoordenador(m.deCoordenadorId)} para ${nomeDoCoordenador(m.paraCoordenadorId)}`;
+  /** O mesmo texto, com o ⚠️ ao lado do município inativo. */
+  const descreverComMarca = (m: Movimento): JSX.Element => {
+    const municipio = base.municipios.find((x) => x.id === m.municipioId);
+    return (
+      <>
+        {nomeDoMunicipio(m.municipioId)}
+        {municipio && <MarcaMunicipioInativo nome={municipio.nome} uf={municipio.uf} />}: de{' '}
+        {nomeDoCoordenador(m.deCoordenadorId)} para {nomeDoCoordenador(m.paraCoordenadorId)}
+      </>
+    );
+  };
 
   const comCarteira = resultado.coordenadores.filter((r) => r.carteira.length > 0);
   const daOrigem = resultado.coordenadores.find((r) => String(r.coordenador.id) === origem);
@@ -135,7 +150,8 @@ export default function Simulador(): JSX.Element {
     setMarcados([]);
     // "Antes e depois" aparece mais abaixo e o foco fica no botão (para adicionar mais): o aviso conta o
     // que entrou e onde ver (WCAG 4.1.3).
-    const nomes = LISTA.format(marcados.map(nomeDoMunicipio));
+    // O ⚠️ focável não entra no aviso de status: o inativo vai escrito.
+    const nomes = LISTA.format(marcados.map(nomeComInativo));
     const verbo = marcados.length === 1 ? 'adicionado' : 'adicionados';
     setAviso(
       `${nomes} ${verbo} à simulação, de ${nomeDoCoordenador(Number(origem))} para ${nomeDoCoordenador(Number(destino))}. Veja o resultado em "Antes e depois", logo abaixo.`,
@@ -205,7 +221,7 @@ export default function Simulador(): JSX.Element {
       </p>
       <ul className="my-2 pl-5">
         {r.movimentos.map((m) => (
-          <li key={`${m.municipioId}-${m.deCoordenadorId}`}>{descrever(m)}</li>
+          <li key={`${m.municipioId}-${m.deCoordenadorId}`}>{descreverComMarca(m)}</li>
         ))}
       </ul>
       <p className="mb-2">Justificativa: {r.justificativa}</p>
@@ -318,12 +334,13 @@ export default function Simulador(): JSX.Element {
                 {disponiveis.map((l) => {
                   const nome = `${l.municipio.nome}-${l.municipio.uf}`;
                   return (
-                    <li key={l.municipio.id}>
+                    <li key={l.municipio.id} className="flex flex-wrap items-center gap-x-1">
                       <label className="flex items-center gap-2">
                         <input
                           type="checkbox"
                           className="h-4 w-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-dark"
                           checked={marcados.includes(l.municipio.id)}
+                          aria-describedby={l.ativo ? undefined : `inativo-${l.municipio.id}`}
                           onChange={(e) =>
                             setMarcados((atuais) =>
                               e.target.checked ? [...atuais, l.municipio.id] : atuais.filter((x) => x !== l.municipio.id),
@@ -331,8 +348,13 @@ export default function Simulador(): JSX.Element {
                           }
                         />
                         {nome}
-                        {!l.ativo && <span className="text-sm text-[#595959]">(suspenso: não conta no ICA)</span>}
                       </label>
+                      <MarcaMunicipioInativo nome={l.municipio.nome} uf={l.municipio.uf} />
+                      {!l.ativo && (
+                        <span id={`inativo-${l.municipio.id}`} className="text-sm text-[#595959] print:hidden">
+                          (inativo: não conta no ICA)
+                        </span>
+                      )}
                     </li>
                   );
                 })}
@@ -376,7 +398,7 @@ export default function Simulador(): JSX.Element {
           <ul aria-label="Movimentos da simulação" className="m-0 mb-3 list-none p-0">
             {movimentos.map((m) => (
               <li key={chaveDoMovimento(m)} className="mb-1 flex flex-wrap items-center gap-2">
-                <span>{descrever(m)}</span>
+                <span>{descreverComMarca(m)}</span>
                 <Button id={idDoTirar(m)} size="small" onClick={() => tirar(m)}>
                   <span aria-hidden="true">Tirar</span>
                   <span className="sr-only">Tirar {nomeDoMunicipio(m.municipioId)} da simulação</span>

@@ -9,6 +9,7 @@ import { describe, expect, test } from 'vitest';
 
 import { formatFortaleza } from '../../../../utils/datetime';
 import { carregarDadosIntegra } from '../../dados/fonte';
+import { definirMunicipiosInativos } from '../../dados/municipiosInativos';
 import { PESOS_REVISADOS, simularRemanejamento } from '../calculo';
 import { textoDoEstrato } from '../componentes/EtiquetaEstrato';
 import { renderTelaIca } from './telaIca';
@@ -240,5 +241,51 @@ describe('Simulador de remanejamento', { timeout: 20000 }, () => {
     // A carteira de origem já não tem Ponta Grossa.
     await user.selectOptions(screen.getByLabelText('Coordenador de origem'), String(LUCINEIA));
     expect(screen.queryByRole('checkbox', { name: 'Ponta Grossa-PR' })).not.toBeInTheDocument();
+  });
+
+  test('"Fora da conta" com município inativo: a mensagem leva o ⚠️ escrito (03/12)', async () => {
+    definirMunicipiosInativos([{ id: 1, nome: 'Ponta Grossa', uf: 'PR' }]);
+    const user = userEvent.setup();
+    // Proposta aprovada: Ponta Grossa-PR da Lucinéia para a Priscila.
+    await montarMovimento(user);
+    await user.type(screen.getByLabelText('Justificativa'), 'Teste.');
+    await user.click(screen.getByRole('button', { name: 'Propor remanejamento' }));
+    const proposta = within(screen.getByRole('list', { name: 'Propostas desta sessão' })).getAllByRole('listitem')[0] as HTMLElement;
+    await user.click(within(proposta).getByRole('button', { name: 'Aprovar (SPE)' }));
+    // Na simulação, o mesmo município vai para a Heloísa (104); aplicar a proposta tira ele da Lucinéia.
+    await user.selectOptions(screen.getByLabelText('Coordenador de origem'), String(LUCINEIA));
+    await user.click(screen.getByRole('checkbox', { name: 'Ponta Grossa-PR' }));
+    await user.selectOptions(screen.getByLabelText('Coordenador de destino'), '104');
+    await user.click(screen.getByRole('button', { name: 'Adicionar à simulação' }));
+    await user.click(within(proposta).getByRole('button', { name: 'Aplicar' }));
+
+    expect(
+      screen.getByText(/^Fora da conta \(o município já não está com o coordenador de origem\): Ponta Grossa-PR ⚠️ \(Município Inativo\): de Lucinéia Barreto para /),
+    ).toBeInTheDocument();
+  });
+
+  test('município inativo no cadastro: "inativo: não conta no ICA" e o ⚠️ fora da caixa de marcar (03/12)', async () => {
+    const user = userEvent.setup();
+    renderTelaIca('/integra/ica/simulador');
+    await screen.findByRole('heading', { level: 1, name: 'Simulador de remanejamento' });
+    await user.selectOptions(screen.getByLabelText('Coordenador de origem'), '107');
+    // O ⚠️ fica logo depois do nome; a regra do inativo vem depois dele e é a descrição da caixa.
+    const caixa = screen.getByRole('checkbox', { name: /^Capivari-SP$/ });
+    expect(caixa).toHaveAccessibleDescription('(inativo: não conta no ICA)');
+    // No papel, a marca já sai "(inativo)": a regra não se repete (como a etiqueta da Ficha).
+    expect(screen.getByText('(inativo: não conta no ICA)')).toHaveClass('print:hidden');
+    const item = caixa.closest('li') as HTMLElement;
+    const marca = within(item).getByRole('img', { name: 'Município Inativo' });
+    expect(caixa.closest('label')).not.toContainElement(marca);
+    expect(item.textContent).toMatch(/^Capivari-SP ⚠️/);
+    await user.click(marca);
+    expect(caixa).not.toBeChecked();
+    // O aviso de status é lido pelo leitor de tela: o inativo vai escrito, sem o ⚠️ focável.
+    await user.click(caixa);
+    await user.selectOptions(screen.getByLabelText('Coordenador de destino'), String(PRISCILA));
+    await user.click(screen.getByRole('button', { name: 'Adicionar à simulação' }));
+    const aviso = screen.getByRole('status');
+    expect(aviso).toHaveTextContent(/^Capivari-SP ⚠️ \(Município Inativo\) adicionado à simulação, de /);
+    expect(within(aviso).queryByRole('img')).not.toBeInTheDocument();
   });
 });

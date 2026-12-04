@@ -6,7 +6,8 @@
  * relatório (Próximo até 3h, Médio até 10h, Longo até 18h, Muito longo acima). Pernoite e tempo de
  * trabalho no município não entram (regra "Ida e volta" do relatório).
  *
- * Os 4 municípios com ações suspensas no relatório ficam com status "suspenso".
+ * Os 4 municípios com ações suspensas no relatório começam com status "suspenso" no gerador. Esse status é só o
+ * ponto de partida: nas telas, quem manda é o cadastro real (`marcarInativos`, `dados/municipiosInativos.ts`).
  *
  * Amigos do Bem (decisão 56): não tem município fixo; o local é o de cada formação (AL, CE ou PE). Como no
  * Aprender Sistema, cada localidade é uma linha de município ("Amigos do Bem (Localidade)"). O tempo é o da

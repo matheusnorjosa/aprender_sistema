@@ -20,7 +20,7 @@ export interface MunicipioIntegra {
   id: number;
   nome: string;
   uf: UFCode;
-  /** FALTA NO CADASTRO REAL: ativo ou suspenso (suspenso não conta no ICA). */
+  /** Ativo ou inativo: vem do cadastro real (Municipio.ativo) por marcarInativos; o valor interno do inativo é suspenso (não conta no ICA). */
   status: StatusMunicipio;
   /** Data (AAAA-MM-DD) da última mudança de status. */
   status_desde: string;

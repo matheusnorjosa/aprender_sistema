@@ -63,17 +63,18 @@ describe('Deslocamento — soma por coordenador', { timeout: 20000 }, () => {
     expect(within(tabela).queryByRole('link')).not.toBeInTheDocument();
   });
 
-  test('local fora do relatório entra com o tempo do meio (estimado, decisões 55 e 56); suspenso fica fora, e a tela diz', async () => {
+  test('local fora do relatório entra com o tempo do meio (estimado, decisões 55 e 56); inativo fica fora, e a tela diz', async () => {
     await abrir();
-    expect(screen.getByText(/Município com ações suspensas fica fora da soma/)).toHaveTextContent(
-      'O Amigos do Bem não tem município fixo: cada local de formação é uma linha, com o tempo do relatório. O local que não está no relatório entra com o tempo do meio (17h45), marcado como estimado.',
+    expect(screen.getByText(/Município inativo fica fora da soma/)).toHaveTextContent(
+      'Município inativo fica fora da soma. As ações suspensas do relatório não tiram o município da soma: vale a caixa Município ativo do cadastro. O Amigos do Bem não tem município fixo: cada local de formação é uma linha, com o tempo do relatório. O local que não está no relatório entra com o tempo do meio (17h45), marcado como estimado.',
     );
     const tabela = screen.getByRole('table', { name: 'Soma de ida e volta por coordenador' });
     const rogerio = within(tabela).getByRole('link', { name: 'Rogério Assunção' }).closest('tr') as HTMLElement;
     expect(rogerio).toHaveTextContent('Amigos do Bem (Mauriti)-CE com o tempo do meio (estimado)');
     expect(rogerio).not.toHaveTextContent('mediana');
     const jucelia = within(tabela).getByRole('link', { name: 'Jucélia Montenegro' }).closest('tr') as HTMLElement;
-    expect(jucelia).toHaveTextContent('Fora da soma (suspenso): Capivari-SP');
+    expect(jucelia).toHaveTextContent('Fora da soma (inativo): Capivari-SP');
+    expect(within(jucelia).getByRole('img', { name: 'Município Inativo' })).toBeInTheDocument();
   });
 
   test('acompanha a sessão: depois de um remanejamento, a soma muda', async () => {

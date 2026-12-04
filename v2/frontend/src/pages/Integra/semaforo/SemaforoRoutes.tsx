@@ -44,7 +44,7 @@ import {
   type ChavePerfil,
 } from './navegacao';
 import PainelGestora, { ComoLerGestora, DemonstracaoDaGestora } from './PainelGestora';
-import PainelPedagogica, { ComoLerDaPedagogica, RelatoriosMensaisDaPedagogica } from './PainelPedagogica';
+import PainelPedagogica, { ComoLerDaPedagogica, RelatoriosDoCicloDaPedagogica } from './PainelPedagogica';
 import PesquisaArticulador from './PesquisaArticulador';
 import PlanoDeAcao from './PlanoDeAcao';
 import RegistroEscuta, { ComoLerEscuta } from './RegistroEscuta';
@@ -153,7 +153,7 @@ export default function SemaforoRoutes({ dados }: SemaforoRoutesProps): JSX.Elem
                 path="pedagogica"
                 element={<TelaDoDesenho tela={pedagogica} comoLer={<ComoLerDaPedagogica />}><PainelPedagogica /></TelaDoDesenho>}
               />
-              <Route path="pedagogica/relatorios" element={<TelaDoDesenho tela={relatorios}><RelatoriosMensaisDaPedagogica /></TelaDoDesenho>} />
+              <Route path="pedagogica/relatorios" element={<TelaDoDesenho tela={relatorios}><RelatoriosDoCicloDaPedagogica /></TelaDoDesenho>} />
               <Route path="coordenador/resultados" element={<TelaPorVir tela={TELAS_POR_VIR.resultados} />} />
               <Route path="coordenador/devolutiva/:id" element={<TelaPorVir tela={TELAS_POR_VIR.devolutiva} />} />
               <Route

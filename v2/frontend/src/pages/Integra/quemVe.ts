@@ -166,10 +166,18 @@ export const DECIDIDO: readonly { numero: number; texto: string }[] = [
     numero: 33,
     texto: 'Prazos em dias úteis (segunda a sexta): reunião com a Secretaria em 5, plano de ação em 15, devolutiva em 30.',
   },
-  { numero: 34, texto: 'O "contato em 48 h" vira 2 dias úteis.' },
+  {
+    numero: 34,
+    texto:
+      'O "contato em 48 h" vira 2 dias úteis. Caiu no plano de 02/12 (pergunta 3, "Confirmação única"): com o motor novo, o contato do vermelho volta a ser em 48 h corridas.',
+  },
   { numero: 35, texto: '"No bimestre" e "no semestre" contam a partir da publicação da cor (2 e 6 meses).' },
   { numero: 36, texto: 'As tarefas do vermelho ficam com as duas gestoras juntas (a de referência e a pedagógica).' },
-  { numero: 37, texto: 'O contato inicial do vermelho é com o articulador municipal.' },
+  {
+    numero: 37,
+    texto:
+      'O contato inicial do vermelho é com o articulador municipal. Caiu no plano de 02/12 (pergunta 3, "Confirmação única"): com o motor novo, o vermelho passa a "Contato com a Secretaria (48 h)"; até lá, as telas ainda mostram o contato com o articulador.',
+  },
   {
     numero: 38,
     texto: 'Vermelho imediato muda a cor oficial na hora, e as tarefas começam; o Comitê confirma ou desfaz depois.',
@@ -189,7 +197,11 @@ export const DECIDIDO: readonly { numero: number; texto: string }[] = [
     texto:
       'A palavra certa é "projeto": cada projeto da Aprender Editora contratado pelo município tem o seu coordenador. Revista em 02/12 (documentos V2 e V3): o relatório mensal é do coordenador no município, e o cronograma do município soma todos os coordenadores; não há mais cor por projeto.',
   },
-  { numero: 47, texto: 'Formação adiada de comum acordo é só observação: não muda o número do cronograma.' },
+  {
+    numero: 47,
+    texto:
+      'Formação adiada de comum acordo é só observação: não muda o número do cronograma. Revista em 03/12 (D24): o reprogramado conta como não realizado no ciclo.',
+  },
   {
     numero: 48,
     texto: 'A reunião de escuta é marcada antes, e a ata registrada até 5 dias úteis depois; passado o prazo, "ata atrasada".',

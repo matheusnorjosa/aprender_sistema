@@ -14,6 +14,7 @@ import FichaMunicipio from '../FichaMunicipio';
 import IndicadoresSpe from '../IndicadoresSpe';
 import { PerfilContext, perfilPorChave } from '../navegacao';
 import PainelGestora from '../PainelGestora';
+import { RelatoriosDoCicloDaPedagogica } from '../PainelPedagogica';
 import { PARAMETROS_PADRAO, type Parametros } from '../parametros';
 import { horasEntre, somarDiasUteis } from '../regras';
 import RegistroEscuta from '../RegistroEscuta';
@@ -284,5 +285,15 @@ describe('o parâmetro novo não muda o histórico: vale do ciclo aberto em dian
     expect(metaDoTempo()).toMatch(/^meta ≤\s48\sh$/);
     await user.selectOptions(screen.getByRole('combobox', { name: 'Período' }), DADOS.ciclo_atual);
     expect(metaDoTempo()).toMatch(/^meta ≤\s1\sh$/);
+  });
+
+  it('relatórios do ciclo: o prazo novo vale do ciclo aberto em diante; o texto, a data e o selo dizem o mesmo', async () => {
+    const sete = com((x) => void (x.dia_util_do_relatorio = 7));
+    mostrar(sete, <RelatoriosDoCicloDaPedagogica />);
+    // O Ciclo 6 fecha em 31/12: o 7º dia útil é 11/01 (o feriado em dia de semana conta, decisão 33).
+    const ciclo6 = await screen.findByRole('region', { name: 'Ciclo 6 · 2026' });
+    expect(within(ciclo6).getByText('Prazo: 7º dia útil após o fim do ciclo (11/01)')).toBeInTheDocument();
+    // O Ciclo 5 fechou antes do ciclo aberto: segue o prazo de antes.
+    expect(within(screen.getByRole('region', { name: 'Ciclo 5 · 2026' })).getByText('Prazo: 5º dia útil após o fim do ciclo (06/11)')).toBeInTheDocument();
   });
 });

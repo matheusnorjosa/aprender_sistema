@@ -27,8 +27,16 @@ export interface Parametros {
   nota_item: { minima: number; maxima: number };
   /** Dias úteis para o articulador responder, depois do envio do link (decisão 76). */
   dias_uteis_pesquisa: number;
-  /** O relatório do mês vence neste dia útil do mês seguinte (decisão 77). */
+  /**
+   * O relatório do ciclo do coordenador vence neste dia útil após o fim do ciclo (i4 p15; a decisão 77, "do mês
+   * seguinte", caiu com o relatório do ciclo). Até o motor novo (motor1), a tela provisória do relatório mensal (B1)
+   * ainda conta do fim de cada mês.
+   */
   dia_util_do_relatorio: number;
+  /** Ações do Plano de Ação: ficam em "atenção" este número de dias úteis antes do prazo (i4 p15; lido pelo motor2). */
+  dias_uteis_atencao_do_plano: number;
+  /** 1º contato com a SME: dias úteis depois de o coordenador ser informado pelos gestores de relacionamento e comercial (i4 p15; Tela 7.0). */
+  dias_uteis_primeiro_contato_sme: number;
   /** Dias úteis para registrar a ata depois da reunião de escuta (decisão 48). */
   dias_uteis_ata: number;
   /** Meta de resposta à ocorrência, em horas corridas (decisão 50). */
@@ -60,6 +68,8 @@ export const PARAMETROS_PADRAO: Parametros = congelar({
   nota_item: { minima: 1, maxima: 4 },
   dias_uteis_pesquisa: 10,
   dia_util_do_relatorio: 5,
+  dias_uteis_atencao_do_plano: 5,
+  dias_uteis_primeiro_contato_sme: 5,
   dias_uteis_ata: 5,
   meta_resposta_horas: 48,
   meses_entre_reunioes: { verde: 6, amarelo: 3, vermelho: 3 },

@@ -370,8 +370,22 @@ describe('Tela 3 · Painel da gestora de referência', { timeout: 30000 }, () =>
       'Registrar contato',
       'Registrar devolutiva trimestral',
     ]);
-    expect(acoes.getByRole('link', { name: 'Registrar reunião de escuta' })).toHaveAttribute('href', `${R}/escuta/nova`);
+    expect(acoes.getByRole('link', { name: 'Registrar reunião de escuta' })).toHaveAttribute('href', `${R}/escuta/nova?gestora=${GESTORA}`);
     expect(acoes.getByRole('link', { name: 'Registrar ocorrência' })).toHaveAttribute('href', `${R}/ocorrencia/nova`);
+  });
+
+  test('N20: "Registrar reunião de escuta" abre a Tela 9 na carteira da gestora do painel, não na da ata mais urgente da rede', async () => {
+    // A ata mais urgente da rede (a mais antiga sem registro) é de Sobral; a gestora do painel é outra.
+    const urgente = DADOS.reunioes.filter((r) => r.ata_em === null && r.data <= HOJE).sort((a, b) => a.data.localeCompare(b.data))[0]!;
+    const daUrgente = DADOS.municipios.find((m) => m.id === urgente.municipio)!.gestora_referencia;
+    const outra = DADOS.pessoas.find((p) => p.id !== daUrgente && DADOS.municipios.some((m) => m.gestora_referencia === p.id))!;
+    await abrir(`${R}/gestora?gestora=${outra.id}`);
+    await userEvent.click(within(zona('Ações rápidas')).getByRole('link', { name: 'Registrar reunião de escuta' }));
+    await screen.findByRole('heading', { level: 1, name: /Registro da reunião de escuta/ });
+    const daCarteira = DADOS.municipios.filter((m) => m.gestora_referencia === outra.id).map((m) => String(m.id));
+    const opcoes = within(screen.getByLabelText('Município')).getAllByRole('option').map((o) => (o as HTMLOptionElement).value);
+    expect(opcoes.length).toBeGreaterThan(0);
+    expect(opcoes.every((v) => daCarteira.includes(v))).toBe(true);
   });
 
   test('N21: "Registrar ocorrência" abre a Tela 8 com o menu da gestora e "Registrar" ativo', async () => {

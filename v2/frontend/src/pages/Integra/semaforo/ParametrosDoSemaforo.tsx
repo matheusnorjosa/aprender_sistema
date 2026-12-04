@@ -171,7 +171,11 @@ function FaixasDeCor({ parametros, ...campos }: PropsDosCampos & { parametros: P
       <table className={TABELA}>
         <thead className={CABECA}>
           <tr className={LINHA_DO_CABECALHO} style={{ borderColor: borda }}>
-            <th scope="col" className="w-[34%] px-2 py-2">
+            {/* As pílulas do cabeçalho não quebram (i4 p15), e as colunas delas já estão no mínimo. A 1600 px, com o "Como
+                ler" à direita, o Indicador ficava com 94 px ("Média da pesquisa…" em 4 linhas e o selo): com 8rem, 3
+                linhas, e a Z4 ainda ao lado. Com 10rem, a Z4 e a Z5 desciam para baixo da Z2; abaixo de 1600 px, a Z4
+                perdia 35 px e o título dela quebrava (medido em 04/12). */}
+            <th scope="col" className="w-[34%] px-2 py-2 2xl:min-w-[8rem]">
               Indicador
             </th>
             <th scope="col" className="whitespace-nowrap px-2 py-2">
@@ -243,7 +247,7 @@ const VERMELHO: readonly (readonly [IdCampo, ChaveTarefa, string])[] = [
 const UNIDADE_CURTA = { dias_uteis: 'dias', meses: 'meses' } as const;
 
 /**
- * Z3 (T11-04 e T11-05): os 6 prazos; o do vermelho em 4 campos, cada um com a sua unidade, na mesma linha (D13). Os 4
+ * Z3 (T11-04 e T11-05; adendo de 03/12, i4 p15): os 8 prazos, na ordem do desenho; o do vermelho em 4 campos, cada um com a sua unidade, na mesma linha (D13). Os 4
  * não cabiam só na coluna do Valor (o "30 dias" descia sozinho até ~1500 px): nessa linha, a célula do Valor e a da
  * Contagem são uma só, com a contagem logo depois dos campos. Assim cabem numa linha a partir de 768 px (o cartão do
  * celular, abaixo disso, põe 2 + 2). Os erros dos 4 vão numa linha própria, embaixo deles: dentro da caixa de cada
@@ -260,11 +264,35 @@ function Prazos({ parametros, ...campos }: PropsDosCampos & { parametros: Parame
       valor: <CampoNumero campo="prazo_pesquisa" rotulo="Resposta à pesquisa: prazo, em dias úteis após o envio" {...campos} />,
       contagem: 'dias úteis após o envio',
     },
+    // i4 p15: era "Relatório mensal · dia útil do mês seguinte", com o selo; agora é regra, sem selo.
     {
-      nome: 'Relatório mensal',
-      sugestao: true,
-      valor: <CampoNumero campo="prazo_relatorio" rotulo="Relatório mensal: prazo, em dia útil do mês seguinte" colado="º" {...campos} />,
-      contagem: 'dia útil do mês seguinte',
+      nome: 'Relatório do ciclo do coordenador',
+      valor: (
+        <CampoNumero
+          campo="prazo_relatorio"
+          rotulo="Relatório do ciclo do coordenador: prazo, em dia útil após o fim do ciclo"
+          colado="º"
+          {...campos}
+        />
+      ),
+      contagem: 'dia útil após o fim do ciclo',
+    },
+    // i4 p15: as duas linhas novas, sem selo. Os valores ficam em `Parametros` para o motor2 e a Tela 7.0 lerem.
+    {
+      nome: 'Ações do Plano de Ação: “atenção”',
+      valor: <CampoNumero campo="prazo_atencao_plano" rotulo="Ações do Plano de Ação, atenção: dias úteis antes do prazo" {...campos} />,
+      contagem: 'dias úteis antes do prazo',
+    },
+    {
+      nome: '1º contato com a SME',
+      valor: (
+        <CampoNumero
+          campo="prazo_contato_sme"
+          rotulo="1º contato com a SME: prazo, em dias úteis após ser informado pelos gestores de relacionamento e comercial"
+          {...campos}
+        />
+      ),
+      contagem: 'dias úteis após ser informado pelos gestores de relacionamento e comercial',
     },
     {
       nome: 'Ata da reunião de escuta',
@@ -333,8 +361,8 @@ function Prazos({ parametros, ...campos }: PropsDosCampos & { parametros: Parame
             <th scope="col" className="px-2 py-2">
               Valor
             </th>
-            {/* "dias úteis após o envio" e "dia útil do mês seguinte" numa linha, como no desenho. */}
-            <th scope="col" className="w-[34%] px-2 py-2">
+            {/* i4 p15: a Contagem mais larga e o Valor mais estreito; os textos longos quebram linha, como no desenho. */}
+            <th scope="col" className="w-[40%] px-2 py-2">
               Contagem
             </th>
           </tr>
@@ -344,10 +372,13 @@ function Prazos({ parametros, ...campos }: PropsDosCampos & { parametros: Parame
             <tr key={nome} className={LINHA} style={{ borderColor: borda }}>
               <th scope="row" className={ROTULO_DA_LINHA}>
                 {nome}
+                {/* i4 p15: nos Prazos, o selo fica embaixo do rótulo. O espaço separa os dois no nome lido. */}
                 {sugestao && (
                   <>
                     {' '}
-                    <Sugestao />
+                    <span className="mt-1 block">
+                      <Sugestao />
+                    </span>
                   </>
                 )}
               </th>

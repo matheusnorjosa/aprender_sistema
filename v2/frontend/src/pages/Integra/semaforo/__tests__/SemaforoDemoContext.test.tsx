@@ -828,29 +828,21 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
     expect(result.current.rascunhos.has(coordenador)).toBe(false);
     expect(result.current.mudouNaSessao).toBe(true);
 
-    // PR B1: um relatório por município. Cleidiane Rocha tem 4 municípios; a reabertura só fecha com os 4 reenviados.
+    // i4 p07: a reabertura é do relatório do ciclo (coordenador × ciclo). O reenvio é da Tela 7.3 (frente L): o
+    // relatório mensal reenviado não fecha a reabertura.
     const dono = result.current.coordenadoresDaPedagogica.find((c) => c.nome === 'Cleidiane Rocha')!.id;
-    const deNovembro = result.current.dados.relatorios.filter((r) => r.coordenador === dono && r.mes === '2026-11');
-    expect(deNovembro).toHaveLength(4);
-    expect(result.current.reabrirRelatorio(dono, '2026-11', ' ')).toBe('Escreva o motivo: ele fica na auditoria.');
+    expect(situacaoDoRelatorio(result.current.dados, dono, '2026.5', result.current.reaberturas)).toBe('enviado');
+    expect(result.current.reabrirRelatorio(dono, '2026.5', ' ')).toBe('Escreva o motivo: ele fica na auditoria.');
     act(() => {
-      expect(result.current.reabrirRelatorio(dono, '2026-11', ' Faltou a frequência. ')).toBeNull();
+      expect(result.current.reabrirRelatorio(dono, '2026.5', ' Faltou a frequência. ')).toBeNull();
     });
-    expect(result.current.reaberturas).toEqual([{ coordenador: dono, mes: '2026-11', motivo: 'Faltou a frequência.', em: REF }]);
-    const reenviar = (r: (typeof deNovembro)[number]) => {
-      const { id: _id, ...relatorio } = r;
-      act(() => {
-        expect(result.current.registrarRelatorio(relatorio)).toEqual({ ok: true });
-      });
-    };
-    // Reenviou 1 dos 4: continua reaberto.
-    reenviar(deNovembro[0]!);
-    expect(result.current.reaberturas[0]!.reenviado_em).toBeUndefined();
-    expect(situacaoDoRelatorio(result.current.dados, dono, '2026-11', result.current.reaberturas)).toBe('reaberto');
-    // Reenviou os 4: a reabertura fica na auditoria, com o dia do reenvio.
-    for (const r of deNovembro.slice(1)) reenviar(r);
-    expect(result.current.reaberturas[0]!.reenviado_em).toBe(REF);
-    expect(situacaoDoRelatorio(result.current.dados, dono, '2026-11', result.current.reaberturas)).toBe('enviado');
+    expect(result.current.reaberturas).toEqual([{ coordenador: dono, ciclo: '2026.5', motivo: 'Faltou a frequência.', em: REF }]);
+    expect(situacaoDoRelatorio(result.current.dados, dono, '2026.5', result.current.reaberturas)).toBe('reaberto');
+    const { id: _id, ...relatorio } = result.current.dados.relatorios.find((r) => r.coordenador === dono && r.mes === '2026-11')!;
+    act(() => {
+      expect(result.current.registrarRelatorio(relatorio)).toEqual({ ok: true });
+    });
+    expect(situacaoDoRelatorio(result.current.dados, dono, '2026.5', result.current.reaberturas)).toBe('reaberto');
 
     result.current.rascunhos.set(coordenador, { formacao: 'outro rascunho' });
     act(() => result.current.restaurar());

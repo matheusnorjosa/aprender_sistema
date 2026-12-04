@@ -488,13 +488,14 @@ export default function ParametrosDoSemaforo(): JSX.Element {
     <form noValidate onSubmit={salvar} aria-label="Parâmetros do Semáforo">
       {/* A partir do lg, 2 colunas de 2 para 1. A da esquerda nunca abaixo da largura mínima das tabelas (as pílulas do
           cabeçalho da Z2): com a letra maior ou o espaçamento da WCAG 1.4.12, a da direita (Z4 e Z5) desce para baixo dela,
-          em vez de a página rolar para o lado. */}
+          em vez de a página rolar para o lado. A da direita também só no mínimo do conteúdo: com 224 px fixos, a 992 px
+          as duas não cabiam lado a lado com a fonte do Linux da CI (591 + 16 + 224 > 822 px) e a Z4 descia. */}
       <div className="grid gap-4 lg:flex lg:flex-wrap lg:items-start">
         <div className="grid min-w-0 gap-4 lg:min-w-min lg:flex-[2_1_0]">
           <FaixasDeCor parametros={parametros} {...campos} />
           <Prazos parametros={parametros} {...campos} />
         </div>
-        <div className="grid min-w-0 gap-4 lg:min-w-56 lg:flex-[1_1_0]">
+        <div className="grid min-w-0 gap-4 lg:min-w-min lg:flex-[1_1_0]">
           <RegrasDoSemaforo diasDoCiclo={diasDoCiclo} {...campos} />
           {/* No desenho, o cartão da Z5 tem o fundo claro da página; os campos continuam brancos. */}
           <CartaoZona numero={5} titulo="Vigência e registro" fundo={VISUAL_SEMAFORO.fundo}>

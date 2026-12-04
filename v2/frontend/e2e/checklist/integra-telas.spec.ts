@@ -378,12 +378,12 @@ const TELAS: readonly TelaIntegra[] = [
     marco: 'Registro da reunião de escuta e do momento reservado',
     estado: 'reunião a menos de 30 dias, só para leitura',
   },
-  // Tela 10 (PR K): pela porta (sem link, abre o 1º link aberto), em cada passo recusado, o link vencido e os links da gestora (N19).
+  // Tela 10 (PR K): pela porta (sem link, abre o 1º link aberto), em cada passo recusado, o link expirado e os links da gestora (N19).
   { path: '/integra/semaforo/pesquisa', marco: 'Pesquisa de satisfação no celular', preparar: esperarCelular },
   { path: LINK_DA_PESQUISA, marco: 'Pesquisa de satisfação no celular', preparar: recusarIdentificacao, larguras: [320], estado: 'identificação recusada' },
   { path: LINK_DA_PESQUISA, marco: 'Pesquisa de satisfação no celular', preparar: recusarItens, larguras: [320], estado: 'itens recusados' },
   { path: LINK_DA_PESQUISA, marco: 'Pesquisa de satisfação no celular', preparar: recusarRecomendacao, larguras: [320], estado: 'recomendação recusada' },
-  { path: `/integra/semaforo/pesquisa?link=2026.3-${MUNICIPIO_VERMELHO}-A`, marco: 'Pesquisa de satisfação no celular', estado: 'link vencido' },
+  { path: `/integra/semaforo/pesquisa?link=2026.3-${MUNICIPIO_VERMELHO}-A`, marco: 'Pesquisa de satisfação no celular', estado: 'link expirado' },
   { path: '/integra/semaforo/gestora', marco: 'Painel da gestora de referência', preparar: abrirLinksDaPesquisa, estado: 'links da pesquisa (N19)' },
   // A 600 px, entre o cartão do celular e a tabela, a Z2 rolava 11 px; a 320 px, com os erros do vermelho, 131 px (revisão do P2).
   { path: '/integra/semaforo/configuracoes/parametros', marco: 'Configurações · parâmetros do Semáforo', preparar: mostrarErrosDosParametros, larguras: [320, 600] },
@@ -657,7 +657,8 @@ test.describe('Semáforo: o "Ver como" troca o perfil logo depois de abrir um en
 
 test.describe('Semáforo: na Tela 10, o erro e o "Próxima" não ficam embaixo do botão "Dar feedback"', () => {
   // Revisão do B1: o botão fixo "Dar feedback" fica no canto de baixo; o erro da nota que falta e o botão do passo têm
-  // de continuar à vista depois do "Próxima" recusado (o foco vai para a 1ª nota do grupo).
+  // de continuar à vista depois do "Próxima" recusado (o foco vai para a 1ª nota do grupo). Mede a página como o foco a
+  // deixou, sem rolar: é essa rolagem que punha a caixa no pé da janela, embaixo do botão fixo.
   for (const largura of [360, 768]) {
     test(`recomendação recusada a ${largura}px: o erro e o "Próxima" à vista, sem o botão por cima`, async ({ page, baseURL }) => {
       const rede = vigiarRede(page, baseURL);
@@ -667,7 +668,6 @@ test.describe('Semáforo: na Tela 10, o erro e o "Próxima" não ficam embaixo d
       await recusarRecomendacao(page);
       const main = page.locator('main#main');
       for (const alvo of [main.getByText('Falta responder este item.'), main.getByRole('button', { name: 'Próxima' })]) {
-        await alvo.scrollIntoViewIfNeeded();
         await expect
           .poll(() =>
             alvo.evaluate((el) => {
@@ -679,6 +679,28 @@ test.describe('Semáforo: na Tela 10, o erro e o "Próxima" não ficam embaixo d
           )
           .toBe('à vista');
       }
+      // Revisão a11y do PR K: a 360 px o celular não tem borda, e o recorte do canto arredondado cortava o contorno de
+      // foco das notas encostadas na borda. Pelo teclado (o contorno é do :focus-visible), o da nota 0 fica inteiro.
+      await page.keyboard.press('Shift+Tab');
+      await page.keyboard.press('Tab');
+      const nota = main.getByRole('radio', { name: '0', exact: true });
+      await expect(nota).toBeFocused();
+      const cortes = await nota.evaluate((input) => {
+        const quadrado = input.nextElementSibling as HTMLElement;
+        const css = getComputedStyle(quadrado);
+        if (css.outlineStyle === 'none') return ['sem contorno'];
+        const fora = parseFloat(css.outlineWidth) + parseFloat(css.outlineOffset);
+        const r = quadrado.getBoundingClientRect();
+        const achados: string[] = [];
+        for (let el = quadrado.parentElement; el; el = el.parentElement) {
+          const o = getComputedStyle(el);
+          if (o.overflowX === 'visible' && o.overflowY === 'visible') continue;
+          const c = el.getBoundingClientRect();
+          if (r.left - fora < c.left || r.right + fora > c.right) achados.push(`${el.tagName} ${el.className}`);
+        }
+        return achados;
+      });
+      expect(cortes).toEqual([]);
     });
   }
 });

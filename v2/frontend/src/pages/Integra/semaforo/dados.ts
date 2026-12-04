@@ -235,9 +235,10 @@ export const HISTORIAS_SEMAFORO = {
    */
   vermelho_prazo_hoje: { nome: 'Horizonte', uf: 'CE' },
   /**
-   * Reclamação na quinta-feira 03/12, respondida no mesmo dia: vermelho na hora, ainda sem Comitê (a faixa "Vermelho
+   * Reclamação na quinta-feira 03/12, ainda sem resposta: vermelho na hora, ainda sem Comitê (a faixa "Vermelho
    * imediato" da Tela 1, como no desenho). O contato de 48 h (2 dias úteis) vence hoje; com 48 h corridas (PR F), a
-   * data da história passa a 05/12.
+   * data da história passa a 05/12. Sem resposta, ela fica fora do tempo médio de resposta do ciclo (Tela 4), que segue
+   * com os 54 h de Horizonte, fora da meta.
    */
   vermelho_aguarda_comite: { nome: 'Chorozinho', uf: 'CE' },
   /** Vermelho em 2026.4, ciclo limpo em 2026.5: amarelo "em recuperação" (1 de 2). A ata da reunião de 27/11 está atrasada. */
@@ -717,11 +718,10 @@ const RECLAMACAO_DA_HISTORIA = {
   trazida_por: 'relacionamento',
   descricao: 'Queixa sobre a aplicação do projeto: a formação começou sem o material dos professores.',
 } as const;
-/** A reclamação de Chorozinho, que espera o Comitê. */
+/** A reclamação de Chorozinho, que espera o Comitê, ainda sem resposta. */
 const RECLAMACAO_SEM_COMITE = {
   registrada_em: '2026-12-03T09:30:00-03:00',
-  respondida_em: '2026-12-03T14:30:00-03:00',
-  trazida_por: 'relacionamento',
+  respondida_em: null,
   descricao: 'Queixa sobre a formação: o encontro de 02/12 foi cancelado sem aviso.',
 } as const;
 /**

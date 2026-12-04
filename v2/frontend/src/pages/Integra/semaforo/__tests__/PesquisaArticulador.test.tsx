@@ -340,10 +340,28 @@ describe('Semáforo — Tela 10, Pesquisa de satisfação no celular', { timeout
     expect(progresso()).toHaveAttribute('aria-valuetext', 'tela 1 de 7');
   });
 
+  test('o endereço com uma tela adiante é acertado sem entrada nova no histórico: o 1º Voltar sai da pergunta 1', async () => {
+    const user = userEvent.setup();
+    renderizar(`?link=${LINK}&tela=3`);
+    await screen.findByText(`${NOME} · Ciclo 4 · 2026`);
+    expect(screen.getByRole('status', { name: 'Endereço' })).toHaveTextContent(new RegExp(`^\\?link=${LINK}$`));
+    await comecar(user);
+    expect(pergunta(1)).toBeInTheDocument();
+    await user.click(botao('Voltar do navegador'));
+    expect(screen.getByLabelText('Sua função')).toHaveValue('Secretário(a)');
+  });
+
   test('WCAG 1.4.11: a parte cheia da barra de progresso tem 3:1 contra o trilho (o verde do botão escolhido)', async () => {
     renderizar();
     await screen.findByText(`${NOME} · Ciclo 4 · 2026`);
     expect(progresso().firstElementChild).toHaveStyle({ background: '#218743' });
+  });
+
+  test('V3 p. 11: a barra de progresso é uma tira separada da faixa do celular por uma linha branca', async () => {
+    renderizar();
+    await screen.findByText(`${NOME} · Ciclo 4 · 2026`);
+    expect(progresso().previousElementSibling).toHaveTextContent('Pesquisa da parceria');
+    expect(progresso()).toHaveClass('mt-0.5');
   });
 
   test('o link que não existe diz que não foi encontrado', async () => {

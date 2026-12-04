@@ -4,8 +4,8 @@
  *
  * Um celular de cada vez, na moldura do desenho, com os 4 passos dele: 1 identificação; 2 os seis itens de 1 a 4, uma ou
  * duas perguntas por tela (as perguntas 2 e 3 juntas, como no desenho); 3 a nota de recomendação; 4 o campo aberto e o
- * envio. A barra de progresso anda a cada tela (crítica da especificação: 1 + 4 + 1 + 1 telas). Depois do envio, o
- * agradecimento; o link usado mostra "já respondida", e o vencido, "expirou" (V2 p. 7: uma resposta por link, e o link
+ * envio. A barra de progresso anda a cada tela (crítica da especificação, T10-01). Com a 2 e a 3 juntas, como no desenho,
+ * são 1 + 4 + 1 + 1 = 7 telas; a crítica contava 3 telas de itens, com 2 por tela. Depois do envio, o agradecimento; o link usado mostra "já respondida", e o vencido, "expirou" (V2 p. 7: uma resposta por link, e o link
  * expira no fim do prazo). Abaixo de 640 px, a pesquisa ocupa a tela, sem a moldura do celular (seção 4.2).
  *
  * O link já sabe o município, o ciclo e o articulador (`?link=`, `linkDaPesquisa.ts`); a pessoa só informa a função, e o
@@ -124,8 +124,8 @@ export function DemonstracaoDaPesquisa(): JSX.Element {
       <p className="m-0">
         Na versão real, esta tela é só de quem responde (diretor(a) de ensino, técnico(a) que acompanha os projetos ou
         secretário(a)): abre pelo link ou QR Code que a gestora de referência envia a cada articulador, sem passar pelo
-        coordenador, e ele responde sem conta, uma vez por ciclo. A SPE, as gerentes e os superusuários veem as respostas
-        na aba Pesquisas da Ficha.
+        coordenador, e ele responde sem conta, uma vez por ciclo. A SPE, as gestoras, a Líder do NFP e os superusuários
+        veem as respostas na aba Pesquisas da Ficha.
       </p>
       <p className="m-0 mt-1">
         {nomeDoCiclo(ciclo)} ({datasDoCiclo(ciclo)}) · link enviado pela gestora de referência em {formatarDia(periodo.envio_pesquisa)} ·
@@ -252,6 +252,20 @@ function Fluxo({ link }: { link: LinkDaPesquisa | null }): JSX.Element {
   // alcançou com as respostas desta página (a página recarregada começa da identificação).
   const [alcancada, setAlcancada] = useState(0);
   const tela = Math.min(Math.max(Number.parseInt(busca.get('tela') ?? '0', 10) || 0, 0), alcancada);
+  // O endereço que passa da tela mostrada (página recarregada, link trocado) é acertado sem entrada nova no histórico:
+  // senão, o primeiro Voltar cairia nele e mostraria a mesma tela.
+  useEffect(() => {
+    if (!busca.has('tela') || busca.get('tela') === String(tela)) return;
+    setBusca(
+      (atual) => {
+        const nova = new URLSearchParams(atual);
+        if (tela === 0) nova.delete('tela');
+        else nova.set('tela', String(tela));
+        return nova;
+      },
+      { replace: true },
+    );
+  }, [tela, busca, setBusca]);
   // V2 p. 7: a função é escolhida por quem responde; nada vem marcado.
   const [funcao, setFuncao] = useState('');
   const [identificacao, setIdentificacao] = useState('');
@@ -528,7 +542,9 @@ function Fluxo({ link }: { link: LinkDaPesquisa | null }): JSX.Element {
             aria-valuemax={TOTAL_DE_TELAS}
             aria-valuenow={progresso}
             aria-valuetext={`tela ${progresso} de ${TOTAL_DE_TELAS}`}
-            className="h-1.5"
+            // V3 p. 11: uma tira separada da faixa. A linha branca de 2 px (o fundo do celular) evita que a parte cheia, quase
+            // da cor da faixa, pareça um pedaço dela.
+            className="mt-0.5 h-1.5"
             style={{ background: VISUAL_SEMAFORO.borda }}
           >
             {/* WCAG 1.4.11: o verde do botão escolhido (3,7:1 contra o trilho); o #2aac55 do desenho dava 2,4:1. */}

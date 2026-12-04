@@ -31,7 +31,7 @@ const PORTAS: readonly { perfil: ChavePerfil; pergunta: string; entra: string; s
     perfil: 'spe',
     pergunta: 'Qual a cor de cada município neste ciclo?',
     entra: 'Tela 1 · Painel do Comitê',
-    segunda: 'Também usa: Tela 4 · Indicadores para a SPE e Tela 11 · Administração',
+    segunda: 'Também usa: Tela 4 · Indicadores para a SPE e Tela 11 · Configurações',
   },
   {
     perfil: 'gestora_referencia',

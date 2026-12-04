@@ -1,6 +1,6 @@
 /**
  * Trava de acesso do ICA (decisão do dono de 03/12/2026, saída A): as policies `access_ica` (telas do ICA) e
- * `manage_ica_pesos` (Pesos e faixas e Comparativo) vêm do servidor (`/api/me/policies/`). Quem não tem vê uma tela
+ * `manage_ica_pesos` (Configurações do ICA e Comparativo) vêm do servidor (`/api/me/policies/`). Quem não tem vê uma tela
  * de "sem acesso" com o caminho de volta, e o menu esconde o que a pessoa não abre.
  */
 import { screen, within } from '@testing-library/react';
@@ -17,6 +17,7 @@ const TELAS_DO_ICA = [
   '/integra/ica',
   '/integra/ica/coordenador/101',
   '/integra/ica/simulador',
+  '/integra/ica/configuracoes',
   '/integra/ica/pesos',
   '/integra/ica/gerencias',
   '/integra/ica/comparativo',
@@ -51,22 +52,33 @@ describe('ICA — trava de acesso', { timeout: 20000 }, () => {
     ]);
   });
 
-  test.each(['/integra/ica/pesos', '/integra/ica/comparativo'])(
+  test.each(['/integra/ica/configuracoes', '/integra/ica/pesos', '/integra/ica/comparativo'])(
     'gerente da Superintendência: %s mostra "sem acesso" e volta para o Painel do ICA',
     async (rota) => {
       renderTelaIca(rota, GERENTE_DA_SUPERINTENDENCIA);
       expect(await screen.findByRole('heading', { level: 1, name: 'Sem acesso a esta tela' })).toBeInTheDocument();
       expect(screen.getByText('Sua conta não abre esta tela do ICA. Se você precisa dela, fale com a SPE.')).toBeInTheDocument();
       expect(screen.getByRole('link', { name: 'Voltar ao Painel do ICA' })).toHaveAttribute('href', '/integra/ica');
-      expect(screen.queryByRole('heading', { level: 1, name: /Pesos e faixas|Comparativo de pesos/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole('heading', { level: 1, name: /Configurações do ICA|Comparativo de pesos/ })).not.toBeInTheDocument();
     },
   );
 
-  test('SPE: abre Pesos e faixas, e o menu mostra as 7 telas', async () => {
-    renderTelaIca('/integra/ica/pesos', SPE);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Pesos e faixas' })).toBeInTheDocument();
+  test('SPE: abre as Configurações do ICA, e o menu mostra as 7 telas, com Configurações por último', async () => {
+    renderTelaIca('/integra/ica/configuracoes', SPE);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Configurações do ICA' })).toBeInTheDocument();
     const nav = screen.getByRole('navigation', { name: 'Telas do ICA' });
-    expect(within(nav).getAllByRole('link')).toHaveLength(7);
+    const links = within(nav).getAllByRole('link');
+    expect(links).toHaveLength(7);
+    expect(links.at(-1)).toHaveTextContent('Configurações');
+    expect(links.at(-1)).toHaveAttribute('href', '/integra/ica/configuracoes');
+    expect(links.at(-1)).toHaveAttribute('aria-current', 'page');
+  });
+
+  test('o endereço antigo /integra/ica/pesos leva às Configurações do ICA (decisão do dono de 03/12/2026)', async () => {
+    renderTelaIca('/integra/ica/pesos', SPE);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Configurações do ICA' })).toBeInTheDocument();
+    const nav = screen.getByRole('navigation', { name: 'Telas do ICA' });
+    expect(within(nav).getByRole('link', { name: 'Configurações' })).toHaveAttribute('aria-current', 'page');
   });
 
   test('o aviso do topo diz quem abre a tela no protótipo', async () => {

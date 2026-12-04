@@ -103,6 +103,17 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(screen.getByText(/Exceção desde 03\/12\/2026: o ICA/)).toBeInTheDocument();
   });
 
+  test('Configurações em cada ferramenta (decisão do dono de 03/12/2026): só a SPE e os superusuários editam', async () => {
+    renderizar();
+    const ponto = await item(/^Configurações: quem edita os parâmetros do Semáforo$/);
+    expect(ponto).toHaveTextContent(
+      'O documento V2 (p. 4) dá a edição dos parâmetros também à gestora operacional; por decisão do dono (03/12), só a SPE e os superusuários editam.',
+    );
+    expect(ponto).toHaveTextContent(/Configurações do ICA, do Semáforo e do Deslocamento/);
+    expect(ponto).toHaveTextContent(/vale até recarregar a página/);
+    expect(screen.getByText(/Também desde 03\/12\/2026, cada ferramenta tem a sua página Configurações/)).toBeInTheDocument();
+  });
+
   test('as sugestões marcadas nos dois PDFs aparecem como sugestão', async () => {
     renderizar();
     for (const t of [/5 dias úteis.*SPE/i, /10 dias/i, /5º dia útil/i, /ata da reunião de escuta/i, /sem dado/i, /vários articuladores/i, /painel do coordenador/i, /momento reservado/i]) {
@@ -179,7 +190,7 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     for (const modulo of ['ICA', 'Semáforo', 'Deslocamento', 'DFF']) {
       expect(within(matriz).getByRole('heading', { level: 4, name: modulo })).toBeInTheDocument();
     }
-    for (const tela of ['Painel', 'Ficha do coordenador', 'Simulador', 'Pesos e faixas', 'Por gerência', 'Comparativo', 'Histórico', 'Alertas e exportação', 'Comitê', 'Ficha do município', 'Painel da gestora de referência', 'Tarefas', 'Pesquisa do articulador', 'Indicadores para a SPE', 'Relatório mensal e formulários']) {
+    for (const tela of ['Painel', 'Ficha do coordenador', 'Simulador', 'Configurações do ICA', 'Por gerência', 'Comparativo', 'Histórico', 'Alertas e exportação', 'Comitê', 'Ficha do município', 'Painel da gestora de referência', 'Tarefas', 'Pesquisa do articulador', 'Indicadores para a SPE', 'Relatório mensal e formulários']) {
       const cartao = within(matriz).getByRole('heading', { level: 5, name: tela }).closest('li') as HTMLElement;
       const cargos = within(cartao).getAllByRole('term').map((dt) => dt.textContent);
       expect(cargos).toEqual(['SPE', 'Gerente Operacional', 'Gerente Pedagógica', 'Líder do NFP', 'Coordenador', 'Relacionamento e Comercial', 'Diretoria', 'Superusuário']);

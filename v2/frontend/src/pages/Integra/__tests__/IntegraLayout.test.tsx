@@ -160,7 +160,7 @@ describe('Integra — telas do ICA', { timeout: 20000 }, () => {
     ['/integra/ica', 'Painel do ICA', 'painel'],
     ['/integra/ica/coordenador/101', 'Ficha do coordenador', 'coordenador'],
     ['/integra/ica/simulador', 'Simulador de remanejamento', 'simulador'],
-    ['/integra/ica/pesos', 'Pesos e faixas', 'pesos'],
+    ['/integra/ica/configuracoes', 'Configurações do ICA', 'pesos'],
     ['/integra/ica/gerencias', 'Visão por gerência', 'gerencias'],
     ['/integra/ica/comparativo', 'Comparativo de pesos', 'comparativo'],
     ['/integra/ica/historico', 'Histórico semestral', 'historico'],
@@ -183,19 +183,20 @@ describe('Integra — telas do ICA', { timeout: 20000 }, () => {
   });
 
   test('menu local do ICA: um link por tela (a ficha abre pelo painel) e a atual marcada', async () => {
-    renderIntegra('/integra/ica/pesos');
+    renderIntegra('/integra/ica/configuracoes');
     const nav = await screen.findByRole('navigation', { name: 'Telas do ICA' });
     const links = within(nav).getAllByRole('link');
+    // Configurações é o último item em cada ferramenta (decisão do dono de 03/12/2026).
     expect(links.map((l) => l.getAttribute('href'))).toEqual([
       '/integra/ica',
       '/integra/ica/simulador',
-      '/integra/ica/pesos',
       '/integra/ica/gerencias',
       '/integra/ica/comparativo',
       '/integra/ica/historico',
       '/integra/ica/alertas',
+      '/integra/ica/configuracoes',
     ]);
-    expect(within(nav).getByRole('link', { name: 'Pesos e faixas' })).toHaveAttribute('aria-current', 'page');
+    expect(within(nav).getByRole('link', { name: 'Configurações' })).toHaveAttribute('aria-current', 'page');
     expect(within(nav).getByRole('link', { name: 'Painel' })).not.toHaveAttribute('aria-current');
   });
 
@@ -243,10 +244,11 @@ describe('Integra — telas do Semáforo e do Deslocamento', { timeout: 20000 },
     ['/integra/semaforo/ocorrencia/nova', 'Registro de ocorrência', 'ocorrencia'],
     ['/integra/semaforo/ocorrencias', 'Minhas ocorrências', 'ocorrencias'],
     ['/integra/semaforo/escuta/nova', 'Registro da reunião de escuta e do momento reservado', 'escuta'],
-    ['/integra/semaforo/administracao/parametros', 'Administração · parâmetros do Semáforo', null],
+    ['/integra/semaforo/configuracoes/parametros', 'Configurações · parâmetros do Semáforo', null],
     ['/integra/deslocamento', 'Tempos de deslocamento', 'deslocamento'],
     ['/integra/deslocamento/regras', 'Como o tempo é calculado', 'deslocamento'],
     ['/integra/deslocamento/coordenadores', 'Soma por coordenador', 'deslocamento'],
+    ['/integra/deslocamento/configuracoes', 'Configurações do Deslocamento', 'deslocamento'],
   ];
 
   test.each(TELAS)('%s mostra "%s", a faixa e o aviso de quem vê', async (rota, titulo, chave) => {
@@ -256,13 +258,14 @@ describe('Integra — telas do Semáforo e do Deslocamento', { timeout: 20000 },
     if (chave) expect(screen.getByText(typeof chave === 'string' ? QUEM_VE[chave].aviso : chave.aviso)).toBeInTheDocument();
   });
 
-  test('menu local do Deslocamento leva às 3 telas', async () => {
+  test('menu local do Deslocamento leva às 4 telas, com Configurações por último (SPE)', async () => {
     renderIntegra('/integra/deslocamento/regras');
     const nav = await screen.findByRole('navigation', { name: 'Telas do Deslocamento' });
     expect(within(nav).getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual([
       '/integra/deslocamento',
       '/integra/deslocamento/regras',
       '/integra/deslocamento/coordenadores',
+      '/integra/deslocamento/configuracoes',
     ]);
   });
 

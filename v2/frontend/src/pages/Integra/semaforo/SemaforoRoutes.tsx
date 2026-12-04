@@ -8,13 +8,20 @@
  * verde do perfil (G1 e G7); a pesquisa do articulador (Tela 10) leva a faixa do celular no lugar da barra (G4). As
  * telas que já existiam continuam com o conteúdo de antes, com o título antigo em h2; as que ainda não chegaram mostram
  * a barra e o marco em que entram (D16).
+ *
+ * As Configurações (a Tela 11, `configuracoes/:aba`; decisão do dono de 03/12/2026) exigem a policy `manage_ica_pesos`,
+ * a mesma das Configurações do ICA (SPE e superusuários): quem não tem vê `SemAcessoATela`. Os endereços antigos
+ * `administracao[/:aba]` levam a elas, com a aba e o filtro do endereço.
  */
 import { useContext, useEffect, useMemo, useState, type JSX } from 'react';
-import { Navigate, Outlet, Route, Routes, useLocation, useNavigationType } from 'react-router';
+import { Navigate, Outlet, Route, Routes, useLocation, useNavigationType, useParams } from 'react-router';
 import { ConfigProvider } from 'antd';
 
+import { RequirePolicy } from '../../../components/access/RequirePolicy';
+import { useAcesso } from '../../../contexts/AcessoContext';
 import ThemeContext from '../../../contexts/ThemeContext';
 import { QUEM_VE } from '../quemVe';
+import SemAcessoATela from '../SemAcessoATela';
 import { TEMA_DO_SEMAFORO, VARIAVEIS_SEMAFORO } from '../visual';
 import Administracao from './Administracao';
 import Comite from './Comite';
@@ -56,6 +63,13 @@ function MolduraSemaforo(): JSX.Element {
   );
 }
 
+/** `administracao/:aba` (o nome antigo da Tela 11) → `configuracoes/:aba`, com o filtro do endereço (`?tipo=`). */
+function ParaAsConfiguracoes(): JSX.Element {
+  const { aba = 'parametros' } = useParams();
+  const { search } = useLocation();
+  return <Navigate to={{ pathname: `${RAIZ}/configuracoes/${aba}`, search }} replace />;
+}
+
 interface SemaforoRoutesProps {
   /** Para testes; por padrão, os dados do gerador. */
   dados?: DadosSemaforo | undefined;
@@ -87,6 +101,7 @@ export default function SemaforoRoutes({ dados }: SemaforoRoutesProps): JSX.Elem
   // A paleta do desenho só no tema claro, como o desenho do DFF na Integra (`IntegraLayout`). Hoje o sistema força o
   // tema claro (`ThemeContext`); no escuro, o Semáforo ainda não foi conferido.
   const escuro = useContext(ThemeContext)?.isDark ?? false;
+  const { policies } = useAcesso().caps;
   const { comite, ficha, planoAcao, gestora, tarefas, rede, municipios, coordenador, ocorrencia, ocorrencias, escuta, pesquisa, pedagogica, relatorios } = TELAS_DO_DESENHO;
   return (
     <SemaforoDemoProvider {...(dados && { dados })}>
@@ -130,8 +145,21 @@ export default function SemaforoRoutes({ dados }: SemaforoRoutesProps): JSX.Elem
               <Route path="pedagogica/relatorios" element={<TelaDoDesenho tela={relatorios}><RelatoriosMensaisDaPedagogica /></TelaDoDesenho>} />
               <Route path="coordenador/resultados" element={<TelaPorVir tela={TELAS_POR_VIR.resultados} />} />
               <Route path="coordenador/devolutiva/:id" element={<TelaPorVir tela={TELAS_POR_VIR.devolutiva} />} />
-              <Route path="administracao/:aba" element={<Administracao />} />
-              <Route path="administracao" element={<Navigate to={`${RAIZ}/administracao/parametros`} replace />} />
+              <Route
+                path="configuracoes/:aba"
+                element={
+                  <RequirePolicy
+                    policy="manage_ica_pesos"
+                    policies={policies}
+                    fallback={<SemAcessoATela daFerramenta="do Semáforo" voltar={{ para: RAIZ, texto: 'Voltar ao Semáforo' }} />}
+                  >
+                    <Administracao />
+                  </RequirePolicy>
+                }
+              />
+              <Route path="configuracoes" element={<Navigate to={`${RAIZ}/configuracoes/parametros`} replace />} />
+              <Route path="administracao/:aba" element={<ParaAsConfiguracoes />} />
+              <Route path="administracao" element={<ParaAsConfiguracoes />} />
               {/* Rotas do protótipo anterior. */}
               <Route path="lider" element={<Navigate to={`${RAIZ}/indicadores`} replace />} />
               <Route path="relatorio-mensal" element={<Navigate to={`${RAIZ}/coordenador`} replace />} />

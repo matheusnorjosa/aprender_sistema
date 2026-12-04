@@ -65,11 +65,20 @@ const TEMAS: Tema[] = [
         titulo: 'ICA só para a SPE e as gerentes; Pesos e Comparativo só para a SPE',
         origem: 'Pedido do dono de 03/12/2026 (itens 5 e 6 dos ajustes do ICA)',
         oQueDiz:
-          'O ICA é da SPE, da Gerente Operacional, das Gerentes Pedagógicas e dos superusuários; a tela de pesos e configuração, só da SPE. Perdem o ICA a Líder do NFP e a Diretoria; perdem Pesos e faixas e o Comparativo a Gerente Operacional e as Gerentes Pedagógicas.',
+          'O ICA é da SPE, da Gerente Operacional, das Gerentes Pedagógicas e dos superusuários; a tela de pesos e configuração, só da SPE. Perdem o ICA a Líder do NFP e a Diretoria; perdem as Configurações do ICA (pesos e faixas) e o Comparativo a Gerente Operacional e as Gerentes Pedagógicas.',
         prototipo:
-          'Desde 03/12/2026 a trava vale de verdade, decidida pelo servidor: o ICA abre para a SPE, as 5 gerentes da Superintendência e os superusuários; Pesos e faixas e o Comparativo, só para a SPE e os superusuários. Quem digita o endereço de uma tela que a conta não abre vê "Sem acesso a esta tela", com o caminho de volta, e o menu do ICA e o cartão da página da Integra somem para quem não abre. A Diretoria perde o ICA e continua com o resto da Integra; na apresentação, quem mostra o ICA usa a própria conta (decisão 17). A Líder do NFP ainda vê o ICA: o sistema não sabe qual das 5 gerentes ela é até existir a marca de cargo (decisão 87).',
+          'Desde 03/12/2026 a trava vale de verdade, decidida pelo servidor: o ICA abre para a SPE, as 5 gerentes da Superintendência e os superusuários; as Configurações do ICA (pesos e faixas) e o Comparativo, só para a SPE e os superusuários. Quem digita o endereço de uma tela que a conta não abre vê "Sem acesso a esta tela", com o caminho de volta, e o menu do ICA e o cartão da página da Integra somem para quem não abre. A Diretoria perde o ICA e continua com o resto da Integra; na apresentação, quem mostra o ICA usa a própria conta (decisão 17). A Líder do NFP ainda vê o ICA: o sistema não sabe qual das 5 gerentes ela é até existir a marca de cargo (decisão 87).',
         paraDecidir:
           'Depois de 07/12, a marca de cargo tira a Líder do NFP do ICA, inclusive da consulta ao remanejamento no Simulador (a decisão de 03/12 vale por cima da decisão 20). Falta dizer se ela continua recebendo, fora do ICA, o alerta de Sobrecarga (decisão 69) e se ela continua vendo o tempo de cada município pela ficha do ICA (decisão 91). A Tela 4 do Semáforo (Indicadores para a SPE) mostra a distribuição do ICA na zona 5; quem a vê além da SPE está na P12, e falta decidir se a Líder e a Diretoria, fora do ICA, continuam vendo essa distribuição.',
+      },
+      {
+        titulo: 'Configurações: quem edita os parâmetros do Semáforo',
+        origem: 'Decisão do dono de 03/12/2026 (uma página "Configurações" em cada ferramenta) × o documento V2 do Semáforo (p. 4)',
+        oQueDiz:
+          'O documento V2 (p. 4) dá a edição dos parâmetros também à gestora operacional; por decisão do dono (03/12), só a SPE e os superusuários editam.',
+        prototipo:
+          'As Configurações do ICA, do Semáforo e do Deslocamento são o último item do menu de cada ferramenta e abrem só para a SPE e os superusuários; quem digita o endereço sem poder vê "Sem acesso a esta tela". As do Semáforo são a antiga Administração (Tela 11), com as mesmas abas; as do ICA, os pesos e as faixas; as do Deslocamento, só leitura. Na demonstração, a mudança vale até recarregar a página: gravar de verdade entra na versão real.',
+        paraDecidir: 'Confirmar no dia 7 que a gestora operacional fica sem editar os parâmetros do Semáforo, contra o que o V2 diz.',
       },
       {
         titulo: 'Quem aprova o remanejamento?',
@@ -1508,8 +1517,13 @@ function QuemVeOQue(): JSX.Element {
       </p>
       <p>
         Exceção desde 03/12/2026: o ICA já tem trava de verdade no protótipo. Abrem o ICA a SPE, as 5 gerentes da
-        Superintendência e os superusuários; Pesos e faixas e o Comparativo, só a SPE e os superusuários. Os cartões do
+        Superintendência e os superusuários; as Configurações do ICA e o Comparativo, só a SPE e os superusuários. Os cartões do
         ICA abaixo já tiram a Líder do NFP, que sai quando existir a marca de cargo.
+      </p>
+      <p>
+        Também desde 03/12/2026, cada ferramenta tem a sua página Configurações, último item do menu, que só a SPE e os
+        superusuários abrem: as do ICA (pesos e faixas), as do Semáforo (a antiga Administração, Tela 11) e as do
+        Deslocamento (só leitura).
       </p>
       <ul className="m-0 mb-4 grid list-none gap-1 p-0" aria-label="O que quer dizer cada palavra dos cartões">
         {LEGENDA.map((l) => (

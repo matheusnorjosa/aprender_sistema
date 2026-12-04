@@ -1,5 +1,6 @@
 /**
- * ICA — Pesos e faixas (DADOS SIMULADOS).
+ * ICA — Configurações do ICA: os pesos e as faixas (DADOS SIMULADOS). Era "Pesos e faixas" até a decisão do dono de
+ * 03/12/2026 (uma página "Configurações" em cada ferramenta, último item do menu, só para a SPE e os superusuários).
  *
  * Editar os pesos (a soma tem de dar 100%) com justificativa obrigatória: cada mudança cria uma versão
  * nova (data, autor e justificativa), que passa a valer na sessão. O resultado é recalculado ao vivo
@@ -127,8 +128,11 @@ export default function PesosFaixas(): JSX.Element {
   return (
     <section aria-labelledby="ica-pesos-titulo">
       <Title level={1} id="ica-pesos-titulo" style={{ fontSize: 26, marginBottom: 8 }}>
-        Pesos e faixas
+        Configurações do ICA
       </Title>
+      <p className="mb-2 font-semibold">
+        Demonstração: a mudança vale até recarregar a página. Gravar de verdade entra na versão real.
+      </p>
       <p className="mb-4">
         Os pesos dizem quanto cada componente conta no ICA e somam 100%. Pelo PDF, só a SPE muda os pesos; no protótipo,
         quem tem acesso pode testar. Cada mudança cria uma versão nova, com data, autor e justificativa. Na versão real, os

@@ -7,22 +7,34 @@
  * coordenadores e as carteiras são os FICTÍCIOS do gerador. Montado em `/integra/deslocamento/*` por
  * `IntegraRoutes`. O menu é uma lista de links que quebra linha (sem
  * rolagem horizontal); a tela atual leva `aria-current="page"`.
+ *
+ * Configurações (só de leitura) é o último item, como em cada ferramenta da Integra, e só para quem tem
+ * `manage_ica_pesos` (SPE e superusuários; decisão do dono de 03/12/2026). Quem digita o endereço sem poder vê
+ * `SemAcessoATela`. Quem decide é o servidor (`/api/me/policies/`).
  */
 import type { JSX } from 'react';
 import { Link, Navigate, NavLink, Outlet, Route, Routes } from 'react-router';
 
+import { RequirePolicy } from '../../../components/access/RequirePolicy';
+import { useAcesso } from '../../../contexts/AcessoContext';
 import { QUEM_VE } from '../quemVe';
+import SemAcessoATela from '../SemAcessoATela';
+import ConfiguracoesDeslocamento from './ConfiguracoesDeslocamento';
 import RegrasDoCalculo from './RegrasDoCalculo';
 import SomaPorCoordenador from './SomaPorCoordenador';
 import TemposPorMunicipio from './TemposPorMunicipio';
 
-const TELAS_DO_DESLOCAMENTO: readonly { para: string; rotulo: string; fim?: boolean }[] = [
+/** `daSpe`: só aparece para quem tem `manage_ica_pesos`. */
+const TELAS_DO_DESLOCAMENTO: readonly { para: string; rotulo: string; fim?: boolean; daSpe?: boolean }[] = [
   { para: '/integra/deslocamento', rotulo: 'Tempos por município', fim: true },
   { para: '/integra/deslocamento/regras', rotulo: 'Como o tempo é calculado' },
   { para: '/integra/deslocamento/coordenadores', rotulo: 'Soma por coordenador' },
+  { para: '/integra/deslocamento/configuracoes', rotulo: 'Configurações', daSpe: true },
 ];
 
 function MolduraDeslocamento(): JSX.Element {
+  const { caps } = useAcesso();
+  const telas = TELAS_DO_DESLOCAMENTO.filter((t) => t.daSpe !== true || caps.canManageIcaPesos);
   return (
     <div>
       <p className="mb-2 text-sm">
@@ -39,7 +51,7 @@ function MolduraDeslocamento(): JSX.Element {
       </p>
       <nav aria-label="Telas do Deslocamento" className="mb-6 print:hidden">
         <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
-          {TELAS_DO_DESLOCAMENTO.map(({ para, rotulo, fim }) => (
+          {telas.map(({ para, rotulo, fim }) => (
             <li key={para}>
               <NavLink
                 to={para}
@@ -66,12 +78,25 @@ function MolduraDeslocamento(): JSX.Element {
 }
 
 export default function DeslocamentoRoutes(): JSX.Element {
+  const { policies } = useAcesso().caps;
   return (
     <Routes>
       <Route element={<MolduraDeslocamento />}>
         <Route index element={<TemposPorMunicipio />} />
         <Route path="regras" element={<RegrasDoCalculo />} />
         <Route path="coordenadores" element={<SomaPorCoordenador />} />
+        <Route
+          path="configuracoes"
+          element={
+            <RequirePolicy
+              policy="manage_ica_pesos"
+              policies={policies}
+              fallback={<SemAcessoATela daFerramenta="do Deslocamento" voltar={{ para: '/integra/deslocamento', texto: 'Voltar aos tempos por município' }} />}
+            >
+              <ConfiguracoesDeslocamento />
+            </RequirePolicy>
+          }
+        />
         <Route path="*" element={<Navigate to="/integra/deslocamento" replace />} />
       </Route>
     </Routes>

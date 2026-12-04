@@ -198,7 +198,7 @@ const TELAS: readonly TelaIntegra[] = [
   { path: '/integra/ica', marco: 'Painel do ICA' },
   { path: `/integra/ica/coordenador/${COORDENADORA_MAIS_CARREGADA}`, marco: 'Ficha do coordenador' },
   { path: '/integra/ica/simulador', marco: 'Simulador de remanejamento', preparar: montarSimulacao },
-  { path: '/integra/ica/pesos', marco: 'Pesos e faixas' },
+  { path: '/integra/ica/configuracoes', marco: 'Configurações do ICA' },
   { path: '/integra/ica/gerencias', marco: 'Visão por gerência' },
   { path: '/integra/ica/comparativo', marco: 'Comparativo de pesos' },
   { path: '/integra/ica/historico', marco: 'Histórico semestral' },
@@ -267,14 +267,15 @@ const TELAS: readonly TelaIntegra[] = [
   },
   { path: '/integra/semaforo/pesquisa', marco: 'Pesquisa de satisfação no celular', preparar: abrirPesquisa },
   // A 600 px, entre o cartão do celular e a tabela, a Z2 rolava 11 px; a 320 px, com os erros do vermelho, 131 px (revisão do P2).
-  { path: '/integra/semaforo/administracao/parametros', marco: 'Administração · parâmetros do Semáforo', preparar: mostrarErrosDosParametros, larguras: [320, 600] },
-  { path: '/integra/semaforo/administracao/cadastro', marco: 'Administração · cadastro único (com o ICA)' },
-  { path: '/integra/semaforo/administracao/mensagens', marco: 'Administração · modelos de mensagem' },
-  { path: '/integra/semaforo/administracao/feriados', marco: 'Administração · feriados' },
-  { path: '/integra/semaforo/administracao/auditoria', marco: 'Administração · auditoria' },
+  { path: '/integra/semaforo/configuracoes/parametros', marco: 'Configurações · parâmetros do Semáforo', preparar: mostrarErrosDosParametros, larguras: [320, 600] },
+  { path: '/integra/semaforo/configuracoes/cadastro', marco: 'Configurações · cadastro único (com o ICA)' },
+  { path: '/integra/semaforo/configuracoes/mensagens', marco: 'Configurações · modelos de mensagem' },
+  { path: '/integra/semaforo/configuracoes/feriados', marco: 'Configurações · feriados' },
+  { path: '/integra/semaforo/configuracoes/auditoria', marco: 'Configurações · auditoria' },
   { path: '/integra/deslocamento', marco: 'Tempos de deslocamento' },
   { path: '/integra/deslocamento/regras', marco: 'Como o tempo é calculado' },
   { path: '/integra/deslocamento/coordenadores', marco: 'Soma por coordenador' },
+  { path: '/integra/deslocamento/configuracoes', marco: 'Configurações do Deslocamento' },
 ];
 
 test.describe('Integra: foco visível nos links e aviso em toda folha impressa', () => {
@@ -609,11 +610,11 @@ test.describe('Tela 11: a Z2 e a Z3 não passam por baixo da Z4 e da Z5 perto de
   // A medida de rolagem não pega uma zona que passa por baixo de outra (com `minmax(0, 2fr)`, a Z2 entrava 3 px na Z4 a
   // 1024 px e 25 px a 992 px): a medida aqui é das caixas, com os campos certos e com 6 erros embaixo deles.
   for (const largura of [992, 1024]) {
-    test(`/integra/semaforo/administracao/parametros a ${largura}px: as zonas lado a lado, sem se cruzar`, async ({ page, baseURL }) => {
+    test(`/integra/semaforo/configuracoes/parametros a ${largura}px: as zonas lado a lado, sem se cruzar`, async ({ page, baseURL }) => {
       const rede = vigiarRede(page, baseURL);
       await entrar(page, 'superusuario', largura);
-      await page.goto('/integra/semaforo/administracao/parametros');
-      expect(await verificarTela(page, { marco: 'Administração · parâmetros do Semáforo' }, rede)).toEqual([]);
+      await page.goto('/integra/semaforo/configuracoes/parametros');
+      expect(await verificarTela(page, { marco: 'Configurações · parâmetros do Semáforo' }, rede)).toEqual([]);
       for (const momento of ['sem erro', 'com 6 erros']) {
         if (momento === 'com 6 erros') await mostrarErrosDosParametros(page);
         const caixas = await page.locator('main#main form section[aria-labelledby]').evaluateAll((els) =>
@@ -653,11 +654,11 @@ test.describe('Tela 11: a Z2 e a Z3 não passam por baixo da Z4 e da Z5 perto de
   } as const;
   for (const [ajuste, css] of Object.entries(AJUSTES)) {
     for (const largura of [992, 1024]) {
-      test(`/integra/semaforo/administracao/parametros a ${largura}px com ${ajuste}: sem rolagem horizontal`, async ({ page, baseURL }) => {
+      test(`/integra/semaforo/configuracoes/parametros a ${largura}px com ${ajuste}: sem rolagem horizontal`, async ({ page, baseURL }) => {
         const rede = vigiarRede(page, baseURL);
         await entrar(page, 'superusuario', largura);
-        await page.goto('/integra/semaforo/administracao/parametros');
-        expect(await verificarTela(page, { marco: 'Administração · parâmetros do Semáforo' }, rede)).toEqual([]);
+        await page.goto('/integra/semaforo/configuracoes/parametros');
+        expect(await verificarTela(page, { marco: 'Configurações · parâmetros do Semáforo' }, rede)).toEqual([]);
         await page.addStyleTag({ content: css });
         const sobra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
         expect(sobra, 'px de rolagem horizontal').toBe(0);
@@ -1125,21 +1126,21 @@ test.describe('Integra: telas filhas sem rolagem horizontal e sem violação cr�
 
 /**
  * Trava do ICA (decisão do dono de 03/12/2026, saída A): a gerente da Superintendência (`aprovador` no seed) abre o ICA,
- * mas não Pesos e faixas nem o Comparativo. A tela "Sem acesso" também é medida: sem rolagem e sem violação crítica.
+ * mas não as Configurações do ICA nem o Comparativo. A tela "Sem acesso" também é medida: sem rolagem e sem violação crítica.
  */
 test.describe('ICA: trava de acesso (gerente da Superintendência)', () => {
-  test('o menu do ICA não mostra Pesos e faixas nem Comparativo', async ({ page, baseURL }) => {
+  test('o menu do ICA não mostra Configurações nem Comparativo', async ({ page, baseURL }) => {
     const rede = vigiarRede(page, baseURL);
     await entrar(page, 'aprovador', 1280);
     await page.goto('/integra/ica');
     expect(await verificarTela(page, { marco: 'Painel do ICA' }, rede)).toEqual([]);
     const menu = page.locator('main#main').getByRole('navigation', { name: 'Telas do ICA' });
     await expect(menu.getByRole('link', { name: 'Painel' })).toBeVisible();
-    await expect(menu.getByRole('link', { name: 'Pesos e faixas' })).toHaveCount(0);
+    await expect(menu.getByRole('link', { name: 'Configurações' })).toHaveCount(0);
     await expect(menu.getByRole('link', { name: 'Comparativo' })).toHaveCount(0);
   });
 
-  for (const path of ['/integra/ica/pesos', '/integra/ica/comparativo']) {
+  for (const path of ['/integra/ica/configuracoes', '/integra/ica/comparativo']) {
     for (const largura of LARGURAS_INTEGRA) {
       test(`${path} a ${largura}px: "Sem acesso a esta tela", sem rolagem e sem violação crítica`, async ({ page, baseURL }) => {
         const rede = vigiarRede(page, baseURL);
@@ -1194,5 +1195,48 @@ test.describe('ICA: conta sem access_ica', () => {
       const criticas = axe.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious');
       expect(criticas.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
     });
+  }
+});
+
+/**
+ * Configurações do Semáforo e do Deslocamento (decisão do dono de 03/12/2026): só a SPE e os superusuários abrem. A gerente
+ * da Superintendência (`aprovador` no seed) não vê o item no menu e, pelo endereço, vê "Sem acesso a esta tela", também
+ * medida: sem rolagem e sem violação crítica.
+ */
+test.describe('Configurações: trava de acesso no Semáforo e no Deslocamento (gerente da Superintendência)', () => {
+  test('os menus do Semáforo e do Deslocamento não mostram Configurações', async ({ page, baseURL }) => {
+    const rede = vigiarRede(page, baseURL);
+    await entrar(page, 'aprovador', 1280);
+    await page.goto('/integra/semaforo/comite');
+    expect(await verificarTela(page, { marco: 'Painel do Comitê de Satisfação' }, rede)).toEqual([]);
+    const semaforo = page.locator('main#main').getByRole('navigation', { name: 'Telas do Semáforo' });
+    await expect(semaforo.getByRole('link', { name: 'Tarefas' })).toBeVisible();
+    await expect(semaforo.getByRole('link', { name: 'Configurações' })).toHaveCount(0);
+    await page.goto('/integra/deslocamento');
+    expect(await verificarTela(page, { marco: 'Tempos de deslocamento' }, rede)).toEqual([]);
+    const deslocamento = page.locator('main#main').getByRole('navigation', { name: 'Telas do Deslocamento' });
+    await expect(deslocamento.getByRole('link', { name: 'Soma por coordenador' })).toBeVisible();
+    await expect(deslocamento.getByRole('link', { name: 'Configurações' })).toHaveCount(0);
+  });
+
+  const SEM_ACESSO = [
+    ['/integra/semaforo/configuracoes/parametros', 'Voltar ao Semáforo'],
+    ['/integra/deslocamento/configuracoes', 'Voltar aos tempos por município'],
+  ] as const;
+  for (const [path, voltar] of SEM_ACESSO) {
+    for (const largura of LARGURAS_INTEGRA) {
+      test(`${path} a ${largura}px: "Sem acesso a esta tela", sem rolagem e sem violação crítica`, async ({ page, baseURL }) => {
+        const rede = vigiarRede(page, baseURL);
+        await entrar(page, 'aprovador', largura);
+        await page.goto(path);
+        expect(await verificarTela(page, { marco: 'Sem acesso a esta tela' }, rede)).toEqual([]);
+        await expect(page.locator('main#main').getByRole('link', { name: voltar })).toBeVisible();
+        const medicao = await medirAssentada(page);
+        expect(temProblema(medicao), `[rolagem] ${path} @ ${largura}px — ${resumir(medicao)}`).toBe(false);
+        const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+        const criticas = axe.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious');
+        expect(criticas.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+      });
+    }
   }
 });

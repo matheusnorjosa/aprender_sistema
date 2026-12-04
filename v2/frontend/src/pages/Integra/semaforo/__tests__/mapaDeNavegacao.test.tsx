@@ -9,10 +9,12 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, test } from 'vitest';
 
+import { AcessoContext, montarAcesso } from '../../../../contexts/AcessoContext';
 import { HISTORIAS_SEMAFORO, gerarDadosSemaforo } from '../dados';
 import { BarraDoTopo } from '../componentes/Moldura';
 import { ehPropriaTela, itemAtivo, perfilDaRota, perfilPorChave, perfilServe, PERFIS } from '../navegacao';
 import SemaforoRoutes from '../SemaforoRoutes';
+import { POLICIES_DA_SPE } from './telaSemaforo';
 
 const R = '/integra/semaforo';
 const DADOS = gerarDadosSemaforo();
@@ -34,20 +36,23 @@ function Endereco(): JSX.Element {
   );
 }
 
+/** Com as policies da SPE, que abre as Configurações (só ela e os superusuários; `configuracoes.test.tsx`). */
 function abrir(rota: string): void {
   render(
     <MemoryRouter initialEntries={[rota]}>
-      <Routes>
-        <Route
-          path={`${R}/*`}
-          element={
-            <>
-              <SemaforoRoutes dados={DADOS} />
-              <Endereco />
-            </>
-          }
-        />
-      </Routes>
+      <AcessoContext.Provider value={montarAcesso(POLICIES_DA_SPE, null)}>
+        <Routes>
+          <Route
+            path={`${R}/*`}
+            element={
+              <>
+                <SemaforoRoutes dados={DADOS} />
+                <Endereco />
+              </>
+            }
+          />
+        </Routes>
+      </AcessoContext.Provider>
     </MemoryRouter>,
   );
 }
@@ -73,7 +78,8 @@ const MENUS: readonly (readonly [string, string, string, Menu])[] = [
       ['Semáforo', 'rede'],
       ['Indicadores para a SPE', 'indicadores'],
       ['Tarefas', 'tarefas'],
-      ['Administração', 'administracao/parametros'],
+      // Configurações (a Tela 11) é o último item, como em cada ferramenta (decisão do dono de 03/12/2026).
+      ['Configurações', 'configuracoes/parametros'],
     ],
   ],
   [
@@ -161,8 +167,8 @@ describe('Semáforo — menu de cada perfil (G2, tabela 1.2)', { timeout: 60000 
       await user.click(within(nav).getByRole('link', { name: texto }));
       expect(endereco()).toBe(`${R}/${rota}`);
       await screen.findByRole('heading', { level: 1 });
-      // "Administração" é a seção: o "page" fica com a aba ativa da Z1.
-      conferirMenu(menu, texto, texto === 'Administração' ? 'true' : 'page');
+      // "Configurações" é a seção: o "page" fica com a aba ativa da Z1.
+      conferirMenu(menu, texto, texto === 'Configurações' ? 'true' : 'page');
     }
   });
 
@@ -277,7 +283,7 @@ describe('Semáforo — item ativo fora da porta', { timeout: 20000 }, () => {
     // N21: a "Nova ocorrência" aberta pela gestora deixa "Registrar" ativo.
     ['gestora_referencia', 'ocorrencia/nova', 'registrar'],
     ['relacionamento', 'ocorrencia/nova', 'ocorrencia'],
-    ['spe', 'administracao/cadastro', 'administracao'],
+    ['spe', 'configuracoes/cadastro', 'administracao'],
     ['pedagogica', 'pedagogica/relatorios', 'relatorios'],
     ['pedagogica', 'pedagogica', 'pedagogica'],
     ['coordenador', 'coordenador/devolutiva/3', 'coordenador'],
@@ -302,6 +308,7 @@ describe('Semáforo — item ativo fora da porta', { timeout: 20000 }, () => {
     expect(perfilDaRota(`municipio/${FICHA}`)).toBe('gestora_referencia');
     expect(perfilDaRota('pedagogica/relatorios')).toBe('pedagogica');
     expect(perfilDaRota('')).toBe('spe');
+    expect(perfilDaRota('configuracoes/parametros')).toBe('spe');
     // As rotas antigas: o endereço `relatorio-mensal` é a porta do coordenador; `lider`, a tela da SPE.
     expect(perfilDaRota('relatorio-mensal')).toBe('coordenador');
     expect(perfilDaRota('lider')).toBe('spe');
@@ -313,9 +320,9 @@ describe('Semáforo — item ativo fora da porta', { timeout: 20000 }, () => {
     expect(ehPropriaTela('municipios', `municipio/${FICHA}/plano-acao`)).toBe(false);
     expect(ehPropriaTela('coordenador', 'coordenador/devolutiva/3')).toBe(false);
     expect(ehPropriaTela('registrar', 'ocorrencia/nova')).toBe(false);
-    // "Administração" é a seção em todas as abas, também nas Parâmetros: o "page" é só da aba ativa da Z1.
-    expect(ehPropriaTela('administracao', 'administracao/parametros')).toBe(false);
-    expect(ehPropriaTela('administracao', 'administracao/cadastro')).toBe(false);
+    // "Configurações" é a seção em todas as abas, também nas Parâmetros: o "page" é só da aba ativa da Z1.
+    expect(ehPropriaTela('administracao', 'configuracoes/parametros')).toBe(false);
+    expect(ehPropriaTela('administracao', 'configuracoes/cadastro')).toBe(false);
   });
 
   test('o articulador não tem menu: a barra fica sem a navegação', () => {

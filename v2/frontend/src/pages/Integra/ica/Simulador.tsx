@@ -98,8 +98,11 @@ export default function Simulador(): JSX.Element {
     const m = base.municipios.find((x) => x.id === id);
     return m ? `${m.nome}-${m.uf}` : `Município ${id}`;
   };
+  /** Para texto corrido (aviso de status, alerta): o inativo vai escrito, sem o ⚠️ focável. */
+  const nomeComInativo = (id: number): string =>
+    `${nomeDoMunicipio(id)}${base.municipios.find((x) => x.id === id)?.status === 'suspenso' ? ' ⚠️ (Município Inativo)' : ''}`;
   const descrever = (m: Movimento): string =>
-    `${nomeDoMunicipio(m.municipioId)}: de ${nomeDoCoordenador(m.deCoordenadorId)} para ${nomeDoCoordenador(m.paraCoordenadorId)}`;
+    `${nomeComInativo(m.municipioId)}: de ${nomeDoCoordenador(m.deCoordenadorId)} para ${nomeDoCoordenador(m.paraCoordenadorId)}`;
   /** O mesmo texto, com o ⚠️ ao lado do município inativo. */
   const descreverComMarca = (m: Movimento): JSX.Element => {
     const municipio = base.municipios.find((x) => x.id === m.municipioId);
@@ -148,12 +151,7 @@ export default function Simulador(): JSX.Element {
     // "Antes e depois" aparece mais abaixo e o foco fica no botão (para adicionar mais): o aviso conta o
     // que entrou e onde ver (WCAG 4.1.3).
     // O ⚠️ focável não entra no aviso de status: o inativo vai escrito.
-    const nomes = LISTA.format(
-      marcados.map((id) => {
-        const m = base.municipios.find((x) => x.id === id);
-        return `${nomeDoMunicipio(id)}${m?.status === 'suspenso' ? ' ⚠️ (Município Inativo)' : ''}`;
-      }),
-    );
+    const nomes = LISTA.format(marcados.map(nomeComInativo));
     const verbo = marcados.length === 1 ? 'adicionado' : 'adicionados';
     setAviso(
       `${nomes} ${verbo} à simulação, de ${nomeDoCoordenador(Number(origem))} para ${nomeDoCoordenador(Number(destino))}. Veja o resultado em "Antes e depois", logo abaixo.`,
@@ -353,7 +351,7 @@ export default function Simulador(): JSX.Element {
                       </label>
                       <MarcaMunicipioInativo nome={l.municipio.nome} uf={l.municipio.uf} />
                       {!l.ativo && (
-                        <span id={`inativo-${l.municipio.id}`} className="text-sm text-[#595959]">
+                        <span id={`inativo-${l.municipio.id}`} className="text-sm text-[#595959] print:hidden">
                           (inativo: não conta no ICA)
                         </span>
                       )}

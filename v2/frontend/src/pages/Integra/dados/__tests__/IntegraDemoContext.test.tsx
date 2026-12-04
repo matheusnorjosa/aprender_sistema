@@ -223,6 +223,32 @@ describe('useIntegraDemo', { timeout: 20000 }, () => {
     expect(result.current.remanejamentos.find((r) => r.id === b)).toMatchObject({ status: 'aprovado', aplicado_em: null });
   });
 
+  it('proposta velha com município inativo: a mensagem leva o ⚠️ escrito (03/12)', () => {
+    definirMunicipiosInativos([{ id: 1, nome: 'Ponta Grossa', uf: 'PR' }]);
+    const { result } = renderHook(() => useIntegraDemo(), { wrapper });
+    const ids: string[] = [];
+    for (const destino of [104, 105]) {
+      act(() => {
+        const r = result.current.proporRemanejamento([{ municipioId: PONTA_GROSSA, deCoordenadorId: 101, paraCoordenadorId: destino }], 'teste');
+        if (r.ok) ids.push(r.id);
+      });
+    }
+    const [a, b] = ids as [string, string];
+    act(() => result.current.aprovarRemanejamento(a));
+    act(() => result.current.aprovarRemanejamento(b));
+    act(() => {
+      result.current.aplicarRemanejamento(a);
+    });
+    const respostas: ReturnType<typeof result.current.aplicarRemanejamento>[] = [];
+    act(() => {
+      respostas.push(result.current.aplicarRemanejamento(b));
+    });
+    const [resposta] = respostas;
+    expect(resposta && !resposta.ok ? resposta.erros : []).toEqual([
+      'Esta proposta ficou velha: Ponta Grossa-PR ⚠️ (Município Inativo) já não está com Lucinéia Barreto. Proponha de novo a partir da carteira de agora.',
+    ]);
+  });
+
   it('duas propostas no mesmo município em cadeia: a segunda, feita antes da primeira valer, é recusada', () => {
     const { result } = renderHook(() => useIntegraDemo(), { wrapper });
     const beloJardim = dados.base.municipios.find((m) => m.nome === 'Belo Jardim' && m.uf === 'PE')!.id;

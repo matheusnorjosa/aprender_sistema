@@ -253,8 +253,9 @@ export function IntegraDemoProvider({ children, dados }: IntegraDemoProviderProp
       if (invalidos.length > 0) {
         const nome = (cid: number): string => estado.base.coordenadores.find((c) => c.id === cid)?.nome ?? `coordenador ${cid}`;
         const onde = (mid: number): string => {
-          const m = estado.base.municipios.find((x) => x.id === mid);
-          return m ? `${m.nome}-${m.uf}` : `município ${mid}`;
+          // `base` (e não `estado.base`): o status de inativo vem da marca do cadastro.
+          const m = base.municipios.find((x) => x.id === mid);
+          return m ? `${m.nome}-${m.uf}${m.status === 'suspenso' ? ' ⚠️ (Município Inativo)' : ''}` : `município ${mid}`;
         };
         const quais = invalidos
           .map((m) =>
@@ -268,7 +269,7 @@ export function IntegraDemoProvider({ children, dados }: IntegraDemoProviderProp
       dispatch({ tipo: 'aplicar_remanejamento', id, em: agora(), vigencia_em: vigencia });
       return { ok: true };
     },
-    [estado.base, estado.remanejamentos],
+    [estado.base, estado.remanejamentos, base],
   );
   const restaurar = useCallback(() => dispatch({ tipo: 'restaurar' }), []);
 

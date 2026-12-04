@@ -1163,6 +1163,9 @@ test.describe('ICA: trava de acesso (gerente da Superintendência)', () => {
  * medida de tela; quem decide o acesso é o servidor (`test_rbac_access_ica.py`).
  */
 test.describe('ICA: conta sem access_ica', () => {
+  // O service worker do app (/sw.js) atende o fetch antes do page.route: sem bloqueá-lo, a resposta trocada de
+  // /api/me/policies/ pode ser ignorada (mesma armadilha de accessibility.spec.ts).
+  test.use({ serviceWorkers: 'block' });
   const tirarDoIca = (lista: unknown[]): unknown[] => lista.filter((p) => p !== 'access_ica' && p !== 'manage_ica_pesos');
 
   for (const largura of LARGURAS_INTEGRA) {

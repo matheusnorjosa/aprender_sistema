@@ -166,6 +166,7 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(cartao).toHaveTextContent(/cadastro de produção/);
     expect(cartao).toHaveTextContent(/só com o OK do dono na hora/);
     expect(cartao).toHaveTextContent(/Código IBGE preenchido/);
+    expect(cartao).toHaveTextContent(/com o nome e a UF iguais aos da Ficha \(o ⚠️ casa pelo nome e pela UF\)/);
     expect(cartao).toHaveTextContent(/conferir que voltou/);
     expect(cartao).toHaveTextContent(/indicadores da Líder e a lista de municípios do Semáforo/);
     // Com o cadastro de produção (nenhum inativo), o Painel não bate com a conta da ata, e o cartão diz por quê.

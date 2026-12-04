@@ -200,16 +200,5 @@ export function useGestoraDaDemo(): { gestoras: Pessoa[]; gestora: Pessoa | unde
   return { gestoras, gestora, escolher };
 }
 
-/**
- * V3 p. 8 (Z2) e V2 p. 4: na porta do coordenador, ele não escolhe quem é. Na demonstração, é o coordenador com mais
- * municípios (no empate, o de menor número). A Tela 7 e o sino usam o mesmo.
- */
-export function coordenadorDaDemonstracao(dados: DadosSemaforo): number {
-  const municipios = new Map<number, number>();
-  for (const m of dados.municipios) {
-    for (const c of new Set(m.projetos.map((p) => p.coordenador))) {
-      if (c !== null) municipios.set(c, (municipios.get(c) ?? 0) + 1);
-    }
-  }
-  return [...municipios].sort(([a, x], [b, y]) => y - x || a - b)[0]?.[0] ?? 0;
-}
+// O coordenador da porta (a Tela 7 e o sino usam o mesmo) mora com as contas das telas do coordenador.
+export { coordenadorDaDemonstracao } from './cicloDoCoordenador';

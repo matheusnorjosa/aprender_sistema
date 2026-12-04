@@ -12,7 +12,7 @@ import { CLASSE_CAMPO } from '../../ica/componentes/estilos';
 import { imprimirPagina } from '../../ica/exportar';
 import { VISUAL_SEMAFORO, type TomSemaforo } from '../../visual';
 import { ROTULO_COR } from '../regras';
-import type { CorIndicador } from '../tipos';
+import type { CorIndicador, Familia, SituacaoAcao } from '../tipos';
 
 const { tons } = VISUAL_SEMAFORO;
 
@@ -109,6 +109,71 @@ export const PRAZO = {
 /** L3: "no prazo", "vence hoje", "vencida" e "concluída". O texto pode vir do desenho ("contato 48 h vence hoje"). */
 export function SeloPrazo({ situacao, children }: { situacao: keyof typeof PRAZO; children?: ReactNode }): JSX.Element {
   return <Selo tom={PRAZO[situacao].tom}>{children ?? PRAZO[situacao].texto}</Selo>;
+}
+
+/** L12: a situação da ação do plano (d3 p15; i4 p09 Z3). Diferente da L3, que é a das tarefas de resposta à cor. */
+const SITUACAO_ACAO = {
+  atrasada: { texto: 'atrasada', tom: 'vermelho' },
+  atencao: { texto: 'atenção', tom: 'amarelo' },
+  no_prazo: { texto: 'no prazo', tom: 'verde' },
+  concluida: { texto: 'concluída', tom: 'neutro' },
+} as const satisfies Record<SituacaoAcao, { texto: string; tom: TomSemaforo }>;
+
+export function SeloSituacaoAcao({ situacao }: { situacao: SituacaoAcao }): JSX.Element {
+  return <Selo tom={SITUACAO_ACAO[situacao].tom}>{SITUACAO_ACAO[situacao].texto}</Selo>;
+}
+
+/**
+ * L11: as famílias de registro (i4 p08 a p11). O fundo é o tom do desenho escurecido até a letra branca dar 4,5:1 (o
+ * laranja e o verde do PDF davam menos de 3:1); o contraste é conferido nos testes.
+ */
+export const FAMILIAS = {
+  A: { nome: 'Formação', fundo: '#218743' },
+  B: { nome: 'Feedback da equipe técnica', fundo: '#2f6fd6' },
+  C: { nome: 'Acompanhamento de sala', fundo: '#b35c00' },
+  D: { nome: 'Avaliação', fundo: '#7c4dbd' },
+  E: { nome: 'Articulação com a SME', fundo: '#3f4542' },
+} as const satisfies Record<Familia, { nome: string; fundo: string }>;
+
+/** L11: a letra da família num quadrado na cor dela. O nome lido é "Família A, Formação". */
+export function SeloFamilia({ familia }: { familia: Familia }): JSX.Element {
+  return (
+    <span
+      className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-sm font-bold text-white"
+      style={{ background: FAMILIAS[familia].fundo }}
+    >
+      <span aria-hidden="true">{familia}</span>
+      <span className="sr-only">
+        Família {familia}, {FAMILIAS[familia].nome}:
+      </span>
+    </span>
+  );
+}
+
+/** A legenda "Famílias de registro" da coluna de apresentação das telas 7.x (L11, G8). */
+export function LegendaDasFamilias(): JSX.Element {
+  return (
+    <div className="rounded-[10px] border border-solid bg-white p-4" style={{ borderColor: VISUAL_SEMAFORO.borda }}>
+      <p className="m-0 text-base font-bold">Famílias de registro</p>
+      <ul className="m-0 mt-2 list-none space-y-2 p-0">
+        {(Object.keys(FAMILIAS) as Familia[]).map((f) => (
+          <li key={f} className="flex items-center gap-2">
+            <span
+              aria-hidden="true"
+              className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-sm font-bold text-white"
+              style={{ background: FAMILIAS[f].fundo }}
+            >
+              {f}
+            </span>
+            <span>
+              <span className="sr-only">{f}: </span>
+              {FAMILIAS[f].nome}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 /** Botão com cara de link de texto (verde, sublinhado; L4c e L4b): baixa arquivo ou abre algo na mesma tela. */
@@ -415,6 +480,8 @@ interface ComoLerProps {
   /** As zonas numeradas, na ordem: "Onde estou:" e o texto. */
   itens: readonly { titulo: string; texto: string }[];
   porQue: string;
+  /** O que vem depois do "Por que assim" na coluna do PDF (a legenda "Famílias de registro" das telas 7.x). */
+  extra?: ReactNode;
 }
 
 /**
@@ -422,7 +489,7 @@ interface ComoLerProps {
  * ao lado do painel, como no PDF: o cartão branco do "Como ler", embaixo dele o cartão verde-claro "Por que assim" e, solto,
  * o aviso. Abaixo disso, embaixo do painel, tudo num "Como ler esta tela" fechado.
  */
-export function ComoLerEstaTela({ itens, porQue }: ComoLerProps): JSX.Element {
+export function ComoLerEstaTela({ itens, porQue, extra }: ComoLerProps): JSX.Element {
   const aoLado = useComoLerAoLado();
   const id = useId();
   // Fechado embaixo, não há h2 acima: "Por que assim" fica em negrito, sem virar um h3 solto na última zona.
@@ -464,6 +531,7 @@ export function ComoLerEstaTela({ itens, porQue }: ComoLerProps): JSX.Element {
           {lista}
         </aside>
         {porQueAssim}
+        {extra}
         {ilustrativos}
       </div>
     );
@@ -473,6 +541,7 @@ export function ComoLerEstaTela({ itens, porQue }: ComoLerProps): JSX.Element {
       <summary className="cursor-pointer text-lg font-bold">Como ler esta tela</summary>
       {lista}
       {porQueAssim}
+      {extra && <div className="mt-4">{extra}</div>}
       {ilustrativos}
     </details>
   );

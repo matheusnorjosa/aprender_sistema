@@ -35,7 +35,7 @@ export interface PeriodoCiclo {
    */
   prazo_relatorio: string;
   /**
-   * Provisório, só para o relatório mensal antigo (`RelatorioMensal.tsx`, que a Tela 7.3 substitui): os meses (AAAA-MM)
+   * Provisório, só para o relatório mensal antigo (sem tela desde o PR l1-coordenador, que trouxe a Tela 7.3; sai com o motor1): os meses (AAAA-MM)
    * cujo dia 15 cai no ciclo. Assim cada mês fica num ciclo só.
    */
   meses: string[];

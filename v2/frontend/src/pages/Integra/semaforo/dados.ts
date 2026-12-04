@@ -205,8 +205,8 @@ export interface DadosSemaforo {
   pessoas: Pessoa[];
   respostas: RespostaPesquisa[];
   /**
-   * Provisório até as Telas 7.0 a 7.3 (frente L): o relatório mensal antigo, que a Tela 6 e o `RelatorioMensal.tsx` ainda
-   * leem. O gerador o monta dos registros do coordenador (`relatoriosMensaisProvisorios`); nenhuma cor lê daqui (o
+   * Provisório até as Telas 7.0 a 7.3 (frente L): o relatório mensal antigo, que a Tela 6 ainda lê (a tela do
+   * coordenador que o lia saiu no PR l1-coordenador; sai com o motor1). O gerador o monta dos registros do coordenador (`relatoriosMensaisProvisorios`); nenhuma cor lê daqui (o
    * relatório agora é do ciclo, `relatorios_ciclo`).
    */
   relatorios: RelatorioMensal[];
@@ -310,13 +310,40 @@ export const HISTORIAS_SEMAFORO = {
  * - `atrasado`: o relatório do Ciclo 3 · 2026 (06/08 a 19/10) de um coordenador ficou em rascunho, e o prazo (26/10)
  *   passou: "não enviado" na Tela 6 (i4 p07, Z4). O I3 do ciclo já conta pelos registros depois do prazo, e os
  *   municípios dele são verdes: a cor não muda.
- * - `vence_hoje`: o relatório mensal provisório (`RelatorioMensal.tsx`, até as Telas 7.0 a 7.3) de novembro de um
+ * - `vence_hoje`: o relatório mensal provisório (sem tela desde o PR l1-coordenador; sai com o motor1) de novembro de um
  *   município de outro coordenador vence hoje (07/12); os dos outros municípios dele chegaram. Nenhuma cor lê o
  *   relatório mensal.
  */
 export const HISTORIA_DOS_RELATORIOS = {
   atrasado: { coordenador: 'Lucinéia Barreto', ciclo: '2026.3' },
   vence_hoje: { coordenador: 'Jucélia Montenegro', mes: '2026-11', municipio: { nome: 'São José do Calçado', uf: 'ES' } },
+} as const;
+
+/**
+ * A história da coordenadora da porta (a do relatório atrasado; Tela 7.1, i4 p09) no ciclo em andamento, que ainda não
+ * foi publicado: sem ela, a 7.1 da demonstração sai toda verde e sem cartão em andamento. Só na semente da
+ * demonstração; garantida por `__tests__/historiaDoCoordenador.test.ts`. Nenhuma cor publicada muda: as datas que saem
+ * do Ciclo 3 levam uma visita e uma aplicação já feitas, e o I3 do Ciclo 3 desses municípios fica em 100%.
+ */
+export const HISTORIA_DO_COORDENADOR = {
+  coordenador: HISTORIA_DOS_RELATORIOS.atrasado.coordenador,
+  /** A atividade de estudo de 30/11 não aconteceu: 1 de 2, "prazo vencido". */
+  formacao_atrasada: { nome: 'Cianorte', uf: 'PR' },
+  /** A atividade de estudo foi planejada para 16/12, com o feedback 5 dias úteis depois: 1 de 2, "prevista para 16/12". */
+  formacao_prevista: { nome: 'Centenário do Sul', uf: 'PR', data: '2026-12-16' },
+  /** O 2º acompanhamento ficou para 23/11 e a visita não aconteceu: "1 visita atrasada", 2 de 3. */
+  visita_atrasada: { nome: 'Guarapuava', uf: 'PR', data: '2026-11-23' },
+  /** O 2º acompanhamento foi em 19/11: a visita feita e a compilação com o formador (o cartão C em andamento). */
+  cartao_c: { nome: 'Mandaguari', uf: 'PR', data: '2026-11-19' },
+  /** A 2ª avaliação foi aplicada em 17/11: a inserção aguarda o professor(a) da rede (o cartão D em andamento). */
+  cartao_d: { nome: 'Bom Jesus da Lapa', uf: 'BA', data: '2026-11-17' },
+  /** A atividade de estudo de 03/12 foi registrada sem a evidência: "1 evidência faltando". */
+  sem_evidencia: { nome: 'Mandaguari', uf: 'PR' },
+  /** D21 e F-5: a devolutiva trimestral que a gestora de referência deixou no fim do Ciclo 3, em "Devolutivas recebidas". */
+  devolutiva_trimestral: {
+    data: '2026-10-30',
+    texto: 'Ciclo 3 com as formações no prazo. Para o Ciclo 4, registrar a evidência no mesmo dia da atividade.',
+  },
 } as const;
 
 // ---------------------------------------------------------------- ciclos (o calendário mora em `calendario.ts`)
@@ -876,7 +903,59 @@ function planejarCoordenadores(municipios: readonly MunicipioSemaforo[], rng: ()
 }
 
 /** As etapas 2 e 3 dos cartões C e D, pela ação de que dependem (o feedback de cada formação: `FORMACAO_DO_FEEDBACK`). */
-const ETAPAS_DO_CARTAO: Readonly<Record<number, readonly [number, number]>> = { 12: [13, 14], 19: [20, 21], 9: [10, 11], 24: [25, 26] };
+export const ETAPAS_DO_CARTAO: Readonly<Record<number, readonly [number, number]>> = { 12: [13, 14], 19: [20, 21], 9: [10, 11], 24: [25, 26] };
+
+/**
+ * Aplica `HISTORIA_DO_COORDENADOR` depois de `registrarCoordenadores`, sem mexer no sorteio: os registros saem como
+ * antes, e só os da história caem. Muda as datas do plano 2026 da coordenadora, os cartões e a situação das ações tocadas.
+ */
+function aplicarHistoriaDoCoordenador(
+  acoes_plano: readonly AcaoPlano[],
+  registros: readonly RegistroAtividade[],
+  cartoes: CartaoEtapas[],
+  coordenador: number,
+  municipioDe: (h: { nome: string; uf: string }) => number,
+  hoje: string,
+): RegistroAtividade[] {
+  const h = HISTORIA_DO_COORDENADOR;
+  const acao = (municipio: number, n: number): AcaoPlano =>
+    acoes_plano.find((a) => a.coordenador === coordenador && a.municipio === municipio && a.acao === n && a.data_planejada.startsWith('2026'))!;
+  const tocadas: [AcaoPlano, boolean][] = [];
+  const replanejar = (a: AcaoPlano, data: string, feita: boolean): void => {
+    a.data_planejada = data;
+    a.prazo = data;
+    tocadas.push([a, feita]);
+  };
+  const tirar = new Set<number>();
+  const atrasada = acao(municipioDe(h.formacao_atrasada), 31);
+  tirar.add(atrasada.id);
+  tocadas.push([atrasada, false]);
+  const prevista = municipioDe(h.formacao_prevista);
+  for (const [n, data] of [[31, h.formacao_prevista.data], [32, somarDiasUteisComFeriados(h.formacao_prevista.data, 5)]] as const) {
+    const a = acao(prevista, n);
+    tirar.add(a.id);
+    replanejar(a, data, false);
+  }
+  // O cartão: a etapa 1 no dia da história (ou por fazer) e as seguintes nos prazos do plano (d3 p15), por fazer.
+  const replanejarCartao = ({ nome, uf, data }: { nome: string; uf: string; data: string }, mae: 19 | 24, feita: boolean): void => {
+    const municipio = municipioDe({ nome, uf });
+    const [segunda, terceira] = ETAPAS_DO_CARTAO[mae]!;
+    const a = acao(municipio, mae);
+    const dataDaSegunda = somarDiasUteisComFeriados(data, mae === 19 ? 15 : 20);
+    replanejar(a, data, feita);
+    replanejar(acao(municipio, segunda), dataDaSegunda, false);
+    replanejar(acao(municipio, terceira), somarDiasUteisComFeriados(dataDaSegunda, 5), false);
+    const k = cartoes.find((x) => x.acao_plano === a.id)!;
+    k.etapas = [{ ...k.etapas[0], data: feita ? data : null }, { ...k.etapas[1], data: null, arquivo: null }, { ...k.etapas[2], data: null, arquivo: null }];
+  };
+  replanejarCartao(h.visita_atrasada, 19, false);
+  replanejarCartao(h.cartao_c, 19, true);
+  replanejarCartao(h.cartao_d, 24, true);
+  // A situação pelo motor das ações (`situacaoDaAcao`), como em `registrarCoordenadores`.
+  for (const [a, feita] of tocadas) a.situacao = situacaoDaAcao(a.reprogramada_para ?? a.prazo, feita ? a.data_planejada : null, hoje);
+  const semEvidencia = acao(municipioDe(h.sem_evidencia), 31).id;
+  return registros.filter((r) => !tirar.has(r.acao_plano)).map((r) => (r.acao_plano === semEvidencia ? { ...r, evidencia: null } : r));
+}
 
 /**
  * i4 p09 e d3 p20: o coordenador com mais municípios (o da demonstração, `coordenadorDaDemonstracao`) deixa sem fazer o
@@ -997,8 +1076,8 @@ function registrarCoordenadores(
 }
 
 /**
- * Provisório até as Telas 7.0 a 7.3 (frente L): os relatórios mensais que a Tela 6 e a tela antiga do coordenador
- * (`RelatorioMensal.tsx`) ainda leem, montados dos registros do coordenador, sem sorteio. Um por coordenador, município e
+ * Provisório até as Telas 7.0 a 7.3 (frente L): os relatórios mensais que a Tela 6 ainda lê (a tela antiga do coordenador
+ * saiu no PR l1-coordenador; sai com o motor1), montados dos registros do coordenador, sem sorteio. Um por coordenador, município e
  * mês de ciclo (`PeriodoCiclo.meses`), do mês da 1ª ação dele no município até o mês antes de `hoje`: as formações e as
  * visitas do Indicador 3 planejadas no mês e as já feitas. `do_sistema` traz os mesmos números nos meses do ciclo atual
  * (decisões 81 e 82). Nenhuma cor lê daqui: o I3 conta os registros (`cronogramaDoMunicipio`).
@@ -1340,13 +1419,27 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
   // (cronograma amarelo em 2026.3) reprograma a formação que faltou (a 6ª, de 21/09) para 03/11 (D24; o i4 p11 desenha o caso com uma visita).
   const rngDoCoordenador = criarPrng(semente + 2);
   const aracati = municipios.find((m) => `${m.nome}-${m.uf}` === chave(H.escuta_no_fim_do_ciclo))!.id;
-  const { registros, cartoes } = registrarCoordenadores(
+  const registrados = registrarCoordenadores(
     doCoordenador,
     planosDosCiclos,
     { municipio: aracati, ciclo: '2026.3', para: '2026-11-03' },
     DATA_REFERENCIA_SEMAFORO,
     rngDoCoordenador,
   );
+  const { cartoes } = registrados;
+  // A história da coordenadora da porta (`HISTORIA_DO_COORDENADOR`), só na semente da demonstração, antes dos relatórios
+  // e das cores: tudo o que vem depois lê os dados já com ela.
+  const registros =
+    semente !== SEMENTE_SEMAFORO
+      ? registrados.registros
+      : aplicarHistoriaDoCoordenador(
+          doCoordenador.acoes_plano,
+          registrados.registros,
+          cartoes,
+          coordenadores.find((c) => c.nome === HISTORIA_DO_COORDENADOR.coordenador)!.id,
+          (h) => municipios.find((m) => m.nome === h.nome && m.uf === h.uf)!.id,
+          DATA_REFERENCIA_SEMAFORO,
+        );
   const relatorios_ciclo = relatoriosDosCiclos(
     { acoes_plano: doCoordenador.acoes_plano, registros, cartoes, ocorrencias },
     doCoordenador.planos,

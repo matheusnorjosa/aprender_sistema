@@ -196,6 +196,7 @@ function LinhaDoRelatorio({ coordenador, ciclo, comCiclo = false }: { coordenado
       {reabertura && (
         <p id={`${id}-auditoria`} tabIndex={-1} className="m-0 text-sm" style={{ color: apoio }}>
           Reaberto em {formatarDia(reabertura.em)} pela gestora pedagógica: {reabertura.motivo}
+          {reabertura.reenviado_em && ` · reenviado pelo coordenador em ${formatarDia(reabertura.reenviado_em)}`}
         </p>
       )}
       {aberto && (
@@ -329,10 +330,9 @@ function RegistroDaObservacao({ linha, aoConcluir }: RegistroProps): JSX.Element
       (form.elements.namedItem(primeiro) as HTMLElement | null)?.focus();
       return;
     }
-    // N37 (adendo de 03/12; D21): a devolutiva vai para "Resultados dos meus municípios" do coordenador. Essa tela ainda
-    // não chegou (frente L): até lá, o bloco fica no Painel do coordenador ("Meus relatórios").
+    // N37 (adendo de 03/12; D21): a devolutiva vai para "Resultados dos meus municípios" do coordenador.
     aoConcluir(
-      `Observação concluída: ${nome}. A devolutiva vai para "Devolutivas recebidas", em "Resultados dos meus municípios" do coordenador (na demonstração, por enquanto, no Painel do coordenador, em "Meus relatórios").${
+      `Observação concluída: ${nome}. A devolutiva vai para "Devolutivas recebidas", em "Resultados dos meus municípios" do coordenador.${
         nova.enviar_pdi ? ' Ela seria enviada como insumo para o PDI na Plataforma DFF; nada é enviado na demonstração.' : ''
       }`,
     );

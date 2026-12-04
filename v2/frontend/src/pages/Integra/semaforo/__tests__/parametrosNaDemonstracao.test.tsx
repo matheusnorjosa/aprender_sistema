@@ -16,9 +16,11 @@ import { PerfilContext, perfilPorChave } from '../navegacao';
 import PainelGestora from '../PainelGestora';
 import { RelatoriosDoCicloDaPedagogica } from '../PainelPedagogica';
 import { PARAMETROS_PADRAO, type Parametros } from '../parametros';
-import { horasEntre, somarDiasUteis } from '../regras';
+import { corNps, horasEntre, ROTULO_COR, somarDiasUteis } from '../regras';
+import PainelDoCiclo from '../PainelDoCiclo';
 import RegistroEscuta from '../RegistroEscuta';
-import RelatorioMensal from '../RelatorioMensal';
+import RelatorioDoCiclo from '../RelatorioDoCiclo';
+import { ResultadosDosMeusMunicipios } from '../ResultadosDoCoordenador';
 import { ALTERACOES_DE_EXEMPLO, corConfirmada, SemaforoDemoProvider, useSemaforoDemo } from '../SemaforoDemoContext';
 
 const wrapper = ({ children }: { children: ReactNode }) => <SemaforoDemoProvider>{children}</SemaforoDemoProvider>;
@@ -209,13 +211,10 @@ describe('os textos das telas seguem os números salvos na Tela 11', { timeout: 
     <PerfilContext.Provider value={{ perfil: perfilPorChave('gestora_referencia'), escolher: () => undefined }}>{tela}</PerfilContext.Provider>
   );
 
-  it('relatório mensal e reunião de escuta: o prazo do relatório e o da ata', async () => {
-    mostrar(p, daGestora(<RelatorioMensal />));
-    const m = DADOS.municipios.find((x) => x.coordenador !== null)!;
-    await userEvent.selectOptions(await screen.findByLabelText('Município'), String(m.id));
-    const relatorio = screen.getByRole('region', { name: 'Relatório mensal do coordenador' });
-    expect(within(relatorio).getByText(/^Prazo do relatório de/)).toHaveTextContent('(9º dia útil do mês seguinte)');
-    expect(screen.getByText(/a ata é registrada depois, até 8 dias úteis após a reunião, no Registrar \(Tela 9\)/)).toBeInTheDocument();
+  it('Tela 7.1: o prazo do relatório do ciclo em andamento', async () => {
+    mostrar(p, <PainelDoCiclo />);
+    const prazo = periodoDoCiclo(DADOS.ciclo_atual, p).prazo_relatorio.split('-').reverse().join('/').slice(0, 5);
+    expect(await screen.findByText((_, el) => el?.tagName === 'P' && (el.textContent ?? '').includes(`relatório do ciclo até ${prazo} (9º dia útil após o fim)`))).toBeInTheDocument();
   });
 
   it('Tela 9: o prazo da ata da reunião nova', async () => {
@@ -298,5 +297,27 @@ describe('o parâmetro novo não muda o histórico: vale do ciclo aberto em dian
     expect(within(ciclo4).getByText('Prazo: 7º dia útil após o fim do ciclo (12/01)')).toBeInTheDocument();
     // O Ciclo 3 fechou antes do ciclo aberto: segue o prazo de antes.
     expect(within(screen.getByRole('region', { name: 'Ciclo 3 · 2026' })).getByText('Prazo: 5º dia útil após o fim do ciclo (26/10)')).toBeInTheDocument();
+  });
+
+  it('7.3: o Indicador 3 do ciclo fechado segue a faixa de antes', async () => {
+    // Uma faixa que nenhum número alcança: com ela, o 100% do Ciclo 3 sairia do verde.
+    const inalcancavel = com((x) => void (x.faixas.cronograma.verde = 101));
+    mostrar(inalcancavel, <RelatorioDoCiclo />);
+    const resumo = await screen.findByRole('region', { name: /Resumo por município/ });
+    const linhas = within(resumo).getAllByRole('row').filter((r) => /Indicador 3:\d+%/.test(r.textContent ?? ''));
+    expect(linhas.length).toBeGreaterThan(0);
+    for (const l of linhas) expect(l).toHaveTextContent('100% · Verde');
+  });
+
+  it('Resultados: a média e o NPS do ciclo fechado seguem as faixas de antes', async () => {
+    const inalcancavel = com((x) => {
+      x.faixas.nps.verde = 11;
+      x.faixas.nps.amarelo = 10.5;
+    });
+    mostrar(inalcancavel, <ResultadosDosMeusMunicipios />);
+    const z1 = await screen.findByRole('region', { name: /Como meus municípios avaliam/ });
+    const nps = within(z1).getByText(/^(Verde|Amarelo|Vermelho) \d+,\d\d$/);
+    const valor = Number(nps.textContent.split(' ')[1]?.replace(',', '.'));
+    expect(nps.textContent).toMatch(new RegExp(`^${ROTULO_COR[corNps(valor, PARAMETROS_PADRAO)]} `));
   });
 });

@@ -1,6 +1,6 @@
 /**
- * O índice do Semáforo: o Mapa da plataforma do desenho V3 (v3_p01; especificação de fidelidade, M-01 a M-08), com os
- * textos do PDF.
+ * O índice do Semáforo: o Mapa da plataforma do Interfaces v4 (i4_p01; especificação de fidelidade, M-01 a M-08 e o
+ * adendo de 03/12, V-01 e V-02), com os textos do PDF. O cartão do coordenador é também o do formador (D19).
  *
  * Links: a p1 do PDF não tem nenhum (`semaforo_pdf_paginas/links.md`: p1 = 0). Só a linha "Entra em" de cada perfil
  * vira link, pela proposta N47 (M-08): ele troca o "Ver como" para o perfil do cartão e abre a porta dele. A segunda
@@ -12,7 +12,7 @@ import { Link } from 'react-router';
 
 import { VISUAL_SEMAFORO } from '../visual';
 import { CabecalhoDaTela } from './componentes/Moldura';
-import { Bolinha, PilulaCor, SeloNeutro, SeloPrazo, Tendencia } from './componentes/PecasDoDesenho';
+import { Bolinha, PilulaCor, SeloPrazo, Tendencia } from './componentes/PecasDoDesenho';
 import { perfilPorChave, RAIZ, usePerfil, type ChavePerfil } from './navegacao';
 
 /** M-03: o caminho do dado, da escuta à ação; o Comitê decide é o único em destaque. */
@@ -25,8 +25,11 @@ const CAMINHO: readonly { titulo: string; texto: string; destaque?: true }[] = [
   { titulo: 'Painéis', texto: 'Cada perfil vê o que lhe cabe' },
 ];
 
-/** M-04 a M-06: os textos de cada cartão, na ordem do desenho (4 × 2). */
-const PORTAS: readonly { perfil: ChavePerfil; pergunta: string; entra: string; segunda?: string; sugestao?: true }[] = [
+/**
+ * M-04 a M-06: os textos de cada cartão, na ordem do desenho (4 × 2). `rotulo` troca o nome do perfil no cartão (o do
+ * coordenador é também o do formador); `antes`, a linha acima do "Entra em" ("Começa na Tela 7.0").
+ */
+const PORTAS: readonly { perfil: ChavePerfil; rotulo?: string; pergunta: string; antes?: string; entra: string; segunda?: string }[] = [
   {
     perfil: 'spe',
     pergunta: 'Qual a cor de cada município neste ciclo?',
@@ -45,7 +48,15 @@ const PORTAS: readonly { perfil: ChavePerfil; pergunta: string; entra: string; s
     entra: 'Tela 6 · Painel da gestora pedagógica',
     segunda: 'Participa da Tela 1 · Comitê',
   },
-  { perfil: 'coordenador', pergunta: 'O que tenho a enviar e como estou sendo percebido?', entra: 'Tela 7 · Painel do coordenador', sugestao: true },
+  // V-02 (i4 p01): sem o selo "sugestão"; a 7.0 é a porta do município novo, e o "Entra em" leva à 7.1.
+  {
+    perfil: 'coordenador',
+    rotulo: 'Coordenador pedagógico e formador',
+    pergunta: 'O que preciso fazer para meus municípios fecharem o ciclo no verde?',
+    antes: 'Tela 7.0 · Início no município',
+    entra: 'Tela 7.1 · Painel do ciclo',
+    segunda: 'Registra na 7.2 e envia o relatório na 7.3',
+  },
   { perfil: 'relacionamento', pergunta: 'Recebi um contato do município. Onde registro?', entra: 'Tela 8 · Registro de ocorrência' },
   {
     perfil: 'lider',
@@ -123,7 +134,7 @@ export default function MapaPlataforma(): JSX.Element {
 
       <section aria-labelledby="mapa-perfis">
         <TituloDeSecao id="mapa-perfis" numero={2}>
-          Sete perfis, sete portas de entrada
+          Os perfis e suas portas de entrada
         </TituloDeSecao>
         <ul className="m-0 grid list-none gap-3 p-0 md:grid-cols-2 xl:grid-cols-4">
           {PORTAS.map((p) => {
@@ -131,10 +142,15 @@ export default function MapaPlataforma(): JSX.Element {
             return (
               <li key={p.perfil} aria-labelledby={`mapa-perfil-${p.perfil}`} className={CARTAO} style={BORDA}>
                 <h3 id={`mapa-perfil-${p.perfil}`} className={ROTULO_DO_CARTAO} style={{ color: VISUAL_SEMAFORO.link }}>
-                  {nome}
+                  {p.rotulo ?? nome}
                 </h3>
                 <p className="m-0 mt-2 text-lg font-semibold">“{p.pergunta}”</p>
-                <p className="m-0 mt-2" style={APOIO}>
+                {p.antes && (
+                  <p className="m-0 mt-2" style={APOIO}>
+                    Começa na <strong>{p.antes}</strong>
+                  </p>
+                )}
+                <p className={`m-0 ${p.antes ? '' : 'mt-2'}`} style={APOIO}>
                   Entra em:{' '}
                   <Link to={`${RAIZ}/${porta}`} onClick={() => escolher(p.perfil)}>
                     <strong>{p.entra}</strong>
@@ -143,11 +159,6 @@ export default function MapaPlataforma(): JSX.Element {
                 {p.segunda && (
                   <p className="m-0" style={APOIO}>
                     {p.segunda}
-                  </p>
-                )}
-                {p.sugestao && (
-                  <p className="m-0 mt-1">
-                    <SeloNeutro>sugestão</SeloNeutro>
                   </p>
                 )}
               </li>

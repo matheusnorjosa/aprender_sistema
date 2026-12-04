@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { periodoDoCiclo } from '../calendario';
 import { ACOES_DO_PLANO, contarCronograma, montarRelatorioCiclo, planoDeReferencia, type ColetasDoCoordenador } from '../coordenador';
-import { amareloPossivel, DATA_REFERENCIA_SEMAFORO, gerarDadosSemaforo, HISTORIA_DOS_RELATORIOS, HISTORIAS_SEMAFORO } from '../dados';
+import { amareloPossivel, DATA_REFERENCIA_SEMAFORO, gerarDadosSemaforo, HISTORIA_DO_COORDENADOR, HISTORIA_DOS_RELATORIOS, HISTORIAS_SEMAFORO } from '../dados';
 import { somarDiasUteisComFeriados } from '../feriados';
 import type { AcaoPlano, CartaoEtapas, Ocorrencia, RegistroAtividade } from '../tipos';
 
@@ -82,11 +82,16 @@ describe('os registros simulados', () => {
     expect(new Set(dados.cartoes.map((k) => k.familia))).toEqual(new Set(['C', 'D']));
   });
 
-  it('i4 p09: uma evidência faltando, na formação mais recente do ciclo atual (a pendência da 7.1)', () => {
+  it('i4 p09: a evidência faltando na formação mais recente do ciclo atual e na da história da coordenadora (a pendência da 7.1)', () => {
     const faltando = dados.registros.filter((r) => r.evidencia === null);
-    expect(faltando).toHaveLength(1);
-    expect(faltando[0]).toMatchObject({ familia: 'A' });
-    expect(faltando[0]!.data >= periodoDoCiclo(dados.ciclo_atual).inicio).toBe(true);
+    // A formação mais recente de todas e a atividade de estudo de `HISTORIA_DO_COORDENADOR.sem_evidencia`.
+    expect(faltando).toHaveLength(2);
+    for (const r of faltando) {
+      expect(r).toMatchObject({ familia: 'A' });
+      expect(r.data >= periodoDoCiclo(dados.ciclo_atual).inicio).toBe(true);
+    }
+    const daHistoria = dados.coordenadores.find((c) => c.nome === HISTORIA_DO_COORDENADOR.coordenador)!.id;
+    expect(faltando.filter((r) => r.coordenador === daHistoria)).toHaveLength(1);
   });
 
   it('a etapa seguinte do cartão só vem depois da anterior', () => {

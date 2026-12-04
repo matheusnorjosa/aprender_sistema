@@ -386,7 +386,7 @@ function Auditoria(): JSX.Element {
       tipo: 'registros',
       data: r.em,
       quem: 'Gestora pedagógica',
-      oque: `reabertura do relatório de ${dados.coordenadores.find((c) => c.id === r.coordenador)?.nome ?? r.coordenador} do ${nomeDoCiclo(r.ciclo)}: ${r.motivo}`,
+      oque: `reabertura do relatório de ${dados.coordenadores.find((c) => c.id === r.coordenador)?.nome ?? r.coordenador} do ${nomeDoCiclo(r.ciclo)}: ${r.motivo}${r.reenviado_em ? ` · reenviado pelo coordenador em ${formatarDia(r.reenviado_em)}` : ''}`,
     }),
   );
   // `sort` é estável: no mesmo dia, as alterações, os registros e as cores, cada grupo do mais novo ao mais antigo.

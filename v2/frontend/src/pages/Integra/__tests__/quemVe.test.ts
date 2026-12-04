@@ -99,9 +99,13 @@ describe('quem vê cada tela na versão real', () => {
     expect(historico.aviso).not.toMatch(/Em aberto/);
     expect(simulador.quem.operacional.faz).toBe('ve');
     expect(simulador.aviso).toMatch(/Gerente Operacional/);
-    expect(PERGUNTAS_EM_ABERTO.find((p) => p.id === 'P12')!.porque).toMatch(
-      /Em 03\/12\/2026 o dono decidiu o Histórico: ele segue o ICA\. Fica em aberto só os Indicadores da Líder\.$/,
+    // A P12 fica só com quem vê a Tela 4, pelo nome que ela tem desde o PR O-SPE (#2281).
+    const p12 = PERGUNTAS_EM_ABERTO.find((p) => p.id === 'P12')!;
+    expect(p12.porque).toMatch(/^Em 03\/12\/2026 o dono decidiu o Histórico: ele segue o ICA/);
+    expect(p12.pergunta).toBe(
+      'Quem vê os Indicadores para a SPE (Tela 4), além da SPE: a Gerente Operacional, a gestora pedagógica e a Líder do NFP?',
     );
+    for (const texto of [p12.pergunta, p12.porque]) expect(texto).not.toMatch(/Indicadores da Líder/);
   });
 
   test('decisão 19: pesos e faixas só com a SPE; a Gerente Operacional não mexe', () => {
@@ -227,7 +231,10 @@ describe('quem vê cada tela na versão real', () => {
       /Gerentes Pedagógicas veem o tempo de cada município pela ficha do ICA \(a Líder do NFP também, até sair do ICA; decisão do dono de 03\/12\/2026\)/,
     );
     // A Líder sai do ICA (decisão do dono de 03/12/2026): a célula dela diz isso.
-    expect(quem.lider.nota).toMatch(/pela ficha do ICA; ela sai do ICA quando existir a marca de cargo \(decisão do dono de 03\/12\/2026\)/);
+    // Se ela continua vendo pela ficha depois de sair do ICA está em aberto no cartão da trava, não decidido aqui.
+    expect(quem.lider.nota).toMatch(
+      /^hoje vê o tempo de cada município pela ficha do ICA; quando sair do ICA, se continua vendo está em aberto \(cartão "ICA só para a SPE e as gerentes; Pesos e Comparativo só para a SPE"\)$/,
+    );
   });
 
   test('as perguntas em aberto do mapa estão todas listadas, e toda pergunta citada numa tela existe', () => {
@@ -393,6 +400,10 @@ describe('quem vê cada tela na versão real', () => {
     expect(QUEM_VE.alertas.aviso).not.toMatch(/Líder do NFP/);
     expect(QUEM_VE.alertas.quem.lider.decisao).toBeUndefined();
     expect(QUEM_VE.alertas.quem.lider.nota).toMatch(/Sobrecarga \(decisão 69\)/);
+    // Se ela continua recebendo depois de sair do ICA está em aberto no cartão da trava: a célula não dá como decidido.
+    expect(QUEM_VE.alertas.quem.lider.nota).toMatch(
+      /^hoje recebe .*; se continua recebendo depois de sair do ICA está em aberto \(cartão "ICA só para a SPE e as gerentes; Pesos e Comparativo só para a SPE"\)$/,
+    );
     expect(QUEM_VE.alertas.quem.lider.nota).toMatch(/sem municípios/);
     expect(QUEM_VE.pesquisa.quem.pedagogica.decisao).toBe(73);
     expect(QUEM_VE.pesquisa.quem.coordenador).toMatchObject({ faz: 'nada', decisao: 73 });

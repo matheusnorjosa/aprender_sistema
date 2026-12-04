@@ -95,7 +95,10 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     // A decisão de 03/12 já tira a Líder do Simulador: o ponto não pode dizer que a consulta ainda está em aberto.
     expect(trava).toHaveTextContent(/inclusive da consulta ao remanejamento no Simulador \(a decisão de 03\/12 vale por cima da decisão 20\)/);
     expect(trava).toHaveTextContent(/tempo de cada município pela ficha do ICA \(decisão 91\)/);
-    expect(trava).toHaveTextContent(/Indicadores da Líder, no Semáforo, mostram a distribuição do ICA/);
+    // A tela da Líder virou a Tela 4 (PR O-SPE, #2281); a distribuição do ICA fica na zona 5 dela.
+    expect(trava).toHaveTextContent(/A Tela 4 do Semáforo \(Indicadores para a SPE\) mostra a distribuição do ICA na zona 5; quem a vê além da SPE está na P12/);
+    expect(trava).toHaveTextContent(/falta decidir se a Líder e a Diretoria, fora do ICA, continuam vendo essa distribuição/);
+    expect(trava).not.toHaveTextContent(/Indicadores da Líder/);
     // A matriz da versão real: o ICA deixou de ser "quem entra vê tudo".
     expect(screen.getByText(/Exceção desde 03\/12\/2026: o ICA/)).toBeInTheDocument();
   });

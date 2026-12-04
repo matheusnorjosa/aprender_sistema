@@ -443,7 +443,7 @@ const LINHAS: Record<ChaveTela, Linha> = {
       operacional: { faz: 've', nota: 'recebe os alertas de dado incompleto, dado improvável e projeto sem coordenador' },
       lider: {
         faz: 've',
-        nota: 'recebe o alerta de Sobrecarga (decisão 69) e o de coordenador sem municípios, fora do ICA, de onde sai (03/12/2026)',
+        nota: 'hoje recebe o alerta de Sobrecarga (decisão 69) e o de coordenador sem municípios; se continua recebendo depois de sair do ICA está em aberto (cartão "ICA só para a SPE e as gerentes; Pesos e Comparativo só para a SPE")',
         foraDaTela: true,
       },
       coordenador: COORDENADOR_FORA,
@@ -688,7 +688,7 @@ const LINHAS: Record<ChaveTela, Linha> = {
       pedagogica: { faz: 've', nota: 'o tempo de cada município, pela ficha do ICA', decisao: 91, foraDaTela: true },
       lider: {
         faz: 've',
-        nota: 'o tempo de cada município, pela ficha do ICA; ela sai do ICA quando existir a marca de cargo (decisão do dono de 03/12/2026)',
+        nota: 'hoje vê o tempo de cada município pela ficha do ICA; quando sair do ICA, se continua vendo está em aberto (cartão "ICA só para a SPE e as gerentes; Pesos e Comparativo só para a SPE")',
         decisao: 91,
         foraDaTela: true,
       },

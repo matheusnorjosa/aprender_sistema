@@ -12,7 +12,9 @@ import { gerarDadosSimulados } from '../../dados/gerador';
 import {
   CICLO_ATUAL_SEMAFORO,
   DATA_REFERENCIA_SEMAFORO,
+  DEMONSTRACAO_DO_COORDENADOR,
   FUNCOES_RESPONDENTE,
+  HISTORIA_DO_COORDENADOR,
   HISTORIA_DOS_RELATORIOS,
   HISTORIAS_SEMAFORO,
   aplicarVermelhoAutomatico,
@@ -51,6 +53,8 @@ import { nomeDoMunicipio } from '../componentes/corEAlerta';
 import { cronogramaDoMunicipio } from '../coordenador';
 import { somarDiasUteisComFeriados } from '../feriados';
 import { tarefasDaGestora } from '../listaDeTarefas';
+import { coordenadorDaDemonstracao } from '../cicloDoCoordenador';
+import { atividadesARegistrar } from '../registroDoCoordenador';
 import type { DecisaoComite, RespostaPesquisa } from '../tipos';
 
 const dados = gerarDadosSemaforo();
@@ -129,6 +133,33 @@ describe('gerarDadosSemaforo', () => {
   it('é determinístico (semente fixa) e é simulado', () => {
     expect(gerarDadosSemaforo()).toEqual(dados);
     expect(dados.origem).toBe('simulado');
+  });
+
+  it('a demonstração das telas 7.0 e 7.2 (D27) não muda o sorteio: os registros fora dela e os relatórios dos ciclos fechados são os de antes', () => {
+    // Somas da semente da base sem a demonstração (integra/semaforo-marco-1, com o motor1 e a história da 7.1). Canarana
+    // muda pela atividade de hoje, e Campo Largo ganha o 1º contato da coordenadora da demonstração.
+    const novo = municipio(DEMONSTRACAO_DO_COORDENADOR.municipio_novo).id;
+    const fora = dados.registros.filter(
+      (r) => r.municipio !== municipio(DEMONSTRACAO_DO_COORDENADOR.previsto_hoje).id && !(r.municipio === novo && r.familia === 'E' && r.data >= '2026-11-23'),
+    );
+    expect([fora.length, fora.reduce((s, r) => s + (r.inscritos ?? 0), 0), fora.reduce((s, r) => s + (r.presentes ?? 0), 0)]).toEqual([2867, 36896, 33427]);
+    expect(fora.filter((r) => r.conduzido_por === 'formador')).toHaveLength(1094);
+    expect(dados.relatorios_ciclo).toHaveLength(588);
+    // O relatório do ciclo ainda em rascunho (`HISTORIA_DOS_RELATORIOS.atrasado`) não tem envio: soma 0.
+    expect(dados.relatorios_ciclo.reduce((s, r) => s + Number((r.enviado_em ?? '').slice(8, 10)), 0)).toBe(9130);
+    expect(new Set(dados.registros.map((r) => r.id)).size).toBe(dados.registros.length);
+  });
+
+  it('a 7.2 tem o que registrar nas famílias C e D, pela história da coordenadora da porta (a mesma da 7.1)', () => {
+    const demo = coordenadorDaDemonstracao(dados);
+    const H = HISTORIA_DO_COORDENADOR;
+    const onde = (lista: ReturnType<typeof atividadesARegistrar>) => lista.map((a) => [a.cartao!.municipio, a.etapa]);
+    // O coordenador: a visita atrasada do 2º acompanhamento (C) e a inserção da avaliação pelo professor(a) da rede (D, D20).
+    expect(onde(atividadesARegistrar(dados, demo, 'coordenador', 'C'))).toEqual([[municipio(H.visita_atrasada).id, 0]]);
+    expect(onde(atividadesARegistrar(dados, demo, 'coordenador', 'D'))).toEqual([[municipio(H.cartao_d).id, 1]]);
+    // O formador: a compilação do 2º acompanhamento de Mandaguari, depois da visita feita.
+    expect(onde(atividadesARegistrar(dados, demo, 'formador', 'C'))).toEqual([[municipio(H.cartao_c).id, 1]]);
+    for (const a of atividadesARegistrar(dados, demo, 'coordenador')) expect(a.acao.situacao).not.toBe('concluida');
   });
 
   it('a "hoje" da demonstração é 07/12/2026 (segunda-feira), no ciclo 2026.4, depois de 6 ciclos de histórico', () => {
@@ -305,12 +336,16 @@ describe('projetos dentro do município; relatório e pesquisa por município (B
       expect(m.projetos.length).toBeGreaterThan(0);
       const doIca = ica.base.atendimentos.filter((a) => a.municipio === m.id);
       if (doIca.length > 0) {
-        expect(m.projetos.map((p) => [p.id, p.coordenador])).toEqual(doIca.map((a) => [a.id, a.coordenador]));
+        // O projeto novo da demonstração das telas 7.0 e 7.2 (D27) ainda não está no ICA: pôr no gerador do ICA mudaria
+        // o sorteio dele e as carteiras das telas do ICA. A divergência está em "Para validar" (Município novo na demonstração).
+        const doCadastro = m.projetos.filter((p) => p.id !== DEMONSTRACAO_DO_COORDENADOR.municipio_novo.projeto.id);
+        expect(doCadastro.map((p) => [p.id, p.coordenador])).toEqual(doIca.map((a) => [a.id, a.coordenador]));
       }
       expect(m.coordenador).toBe(m.projetos.find((p) => p.coordenador !== null)?.coordenador ?? null);
     }
     const maisDeUmCoordenador = dados.municipios.filter((m) => new Set(m.projetos.map((p) => p.coordenador)).size > 1);
-    expect(maisDeUmCoordenador).toHaveLength(11);
+    // 11 do ICA e Campo Largo-PR, com o projeto novo da demonstração (D27).
+    expect(maisDeUmCoordenador).toHaveLength(12);
     expect(municipio({ nome: 'Maringá', uf: 'PR' }).projetos.map((p) => p.nome)).toEqual(['NOVO LENDO', 'TEMA', 'AMMA']);
   });
 

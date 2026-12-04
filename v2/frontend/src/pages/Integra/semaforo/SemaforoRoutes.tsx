@@ -25,11 +25,12 @@ import SemAcessoATela from '../SemAcessoATela';
 import { TEMA_DO_SEMAFORO, VARIAVEIS_SEMAFORO } from '../visual';
 import Administracao from './Administracao';
 import Comite, { ComoLerDoComite, DemonstracaoDoComite } from './Comite';
-import { FaixaDaDemonstracao, TelaDoDesenho, TelaPorVir } from './componentes/Moldura';
+import { FaixaDaDemonstracao, TelaDoDesenho } from './componentes/Moldura';
 import { AvisoQuemVe } from './componentes/PecasDoRegistro';
 import type { DadosSemaforo } from './dados';
 import FichaMunicipio, { ForaDoPainelDaFicha } from './FichaMunicipio';
 import IndicadoresSpe from './IndicadoresSpe';
+import InicioNoMunicipio, { ComoLerInicio } from './InicioNoMunicipio';
 import MapaPlataforma from './MapaPlataforma';
 import RegistroDeOcorrencia, { AvisoOcorrencia, ComoLerOcorrencia, MinhasOcorrencias } from './Ocorrencias';
 import {
@@ -40,7 +41,6 @@ import {
   perfilServe,
   RAIZ,
   TELAS_DO_DESENHO,
-  TELAS_POR_VIR,
   type ChavePerfil,
 } from './navegacao';
 import PainelDoCiclo, { ComoLerDoCiclo } from './PainelDoCiclo';
@@ -49,6 +49,7 @@ import PainelPedagogica, { ComoLerDaPedagogica, RelatoriosDoCicloDaPedagogica } 
 import PesquisaArticulador, { ComoLerAPesquisa, DemonstracaoDaPesquisa } from './PesquisaArticulador';
 import PlanoDeAcao from './PlanoDeAcao';
 import RegistroEscuta, { ComoLerEscuta } from './RegistroEscuta';
+import RegistroRapido, { ComoLerRegistro } from './RegistroRapido';
 import RelatorioDoCiclo, { ComoLerDoRelatorio } from './RelatorioDoCiclo';
 import { AvisoDoCoordenador, RegistrosDoCiclo, ResultadosDosMeusMunicipios } from './ResultadosDoCoordenador';
 import { SemaforoDemoProvider } from './SemaforoDemoContext';
@@ -108,7 +109,7 @@ export default function SemaforoRoutes({ dados }: SemaforoRoutesProps): JSX.Elem
   // tema claro (`ThemeContext`); no escuro, o Semáforo ainda não foi conferido.
   const escuro = useContext(ThemeContext)?.isDark ?? false;
   const { policies } = useAcesso().caps;
-  const { comite, ficha, planoAcao, gestora, tarefas, rede, municipios, coordenador, relatorioCiclo, resultados, registros, ocorrencia, ocorrencias, escuta, pesquisa, pedagogica, relatorios } =
+  const { comite, ficha, planoAcao, gestora, tarefas, rede, municipios, coordenador, inicio, registrar, relatorioCiclo, resultados, registros, ocorrencia, ocorrencias, escuta, pesquisa, pedagogica, relatorios } =
     TELAS_DO_DESENHO;
   return (
     <SemaforoDemoProvider {...(dados && { dados })}>
@@ -135,13 +136,15 @@ export default function SemaforoRoutes({ dados }: SemaforoRoutesProps): JSX.Elem
                 element={<TelaDoDesenho tela={tarefas} demonstracao={<p className="m-0">{QUEM_VE.tarefas.aviso}</p>}><Tarefas /></TelaDoDesenho>}
               />
               <Route path="indicadores" element={<IndicadoresSpe />} />
-              {/* As telas do coordenador no Interfaces v4 (a antiga Tela 7 saiu, V-08): 7.1 e 7.3 aqui; 7.0 e 7.2 no PR seguinte. */}
+              {/* As telas do coordenador no Interfaces v4 (a antiga Tela 7 saiu, V-08): 7.0 a 7.3. */}
               <Route path="coordenador" element={<TelaDoDesenho tela={coordenador} comoLer={<ComoLerDoCiclo />}><PainelDoCiclo /></TelaDoDesenho>} />
               <Route path="coordenador/relatorio" element={<TelaDoDesenho tela={relatorioCiclo} comoLer={<ComoLerDoRelatorio />}><RelatorioDoCiclo /></TelaDoDesenho>} />
               <Route path="coordenador/resultados" element={<TelaDoDesenho tela={resultados} comoLer={<AvisoDoCoordenador />}><ResultadosDosMeusMunicipios /></TelaDoDesenho>} />
               <Route path="coordenador/registros" element={<TelaDoDesenho tela={registros} comoLer={<AvisoDoCoordenador />}><RegistrosDoCiclo /></TelaDoDesenho>} />
-              <Route path="coordenador/inicio/:id" element={<TelaPorVir tela={TELAS_POR_VIR.inicio} />} />
-              <Route path="coordenador/registrar" element={<TelaPorVir tela={TELAS_POR_VIR.registrar} />} />
+              <Route path="coordenador/inicio/:id" element={<TelaDoDesenho tela={inicio} comoLer={<ComoLerInicio />}><InicioNoMunicipio /></TelaDoDesenho>} />
+              {/* A 7.2 tem a barra com o menu: é o "Registrar" do coordenador e a porta do formador (D19); a faixa do desenho
+                  ("Registrar · Ciclo N · dia D") fica dentro de cada celular. */}
+              <Route path="coordenador/registrar" element={<TelaDoDesenho tela={registrar} comoLer={<ComoLerRegistro />}><RegistroRapido /></TelaDoDesenho>} />
               {/* D21: a devolutiva é lida no bloco "Devolutivas recebidas" de Resultados dos meus municípios. */}
               <Route path="coordenador/devolutiva/:id" element={<Navigate to={`${RAIZ}/coordenador/resultados`} replace />} />
               <Route path="ocorrencia/nova" element={<TelaDoDesenho tela={ocorrencia} comoLer={<ComoLerOcorrencia />}><RegistroDeOcorrencia /></TelaDoDesenho>} />

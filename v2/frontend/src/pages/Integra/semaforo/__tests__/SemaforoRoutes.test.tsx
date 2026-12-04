@@ -146,9 +146,9 @@ describe('Semáforo — rotas da seção 2.1', { timeout: 20000 }, () => {
     ['coordenador/relatorio', 'Relatório do ciclo: conferir e enviar', null],
     ['coordenador/resultados', 'Resultados dos meus municípios', null],
     ['coordenador/registros', 'Registros do ciclo', null],
-    // A 7.0 e a 7.2 chegam no PR seguinte (l2), no mesmo marco.
-    ['coordenador/inicio/1', 'Início no município: articulação com a SME', 'Esta tela do desenho (Interfaces v4, página 8) entra no Marco 1.'],
-    ['coordenador/registrar', 'Registro rápido da atividade, no celular', 'Esta tela do desenho (Interfaces v4, página 10) entra no Marco 1.'],
+    // A 7.0 e a 7.2 chegaram com a frente l2: a tela de verdade, e não o aviso do marco.
+    ['coordenador/inicio/1', 'Início no município: articulação com a SME', null],
+    ['coordenador/registrar', 'Registro rápido da atividade', null],
     ['ocorrencia/nova', 'Registro de ocorrência', null],
     ['ocorrencias', 'Minhas ocorrências', null],
     ['escuta/nova?municipio=5', 'Registro da reunião de escuta e do momento reservado', null],
@@ -166,7 +166,8 @@ describe('Semáforo — rotas da seção 2.1', { timeout: 20000 }, () => {
     abrir(`${R}/${rota}`);
     await screen.findByRole('heading', { level: 1, name: titulo });
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
-    // G9: a faixa da demonstração em toda tela; G1 e G4: a barra em todas, menos na pesquisa (Tela 10).
+    // G9: a faixa da demonstração em toda tela; G1 e G4: a barra em todas, menos na pesquisa (Tela 10). O endereço direto
+    // da 7.2 é a porta do formador (D19), que tem a barra.
     expect(screen.getByLabelText('Ver como')).toBeInTheDocument();
     if (rota === 'pesquisa') expect(screen.queryByRole('navigation', { name: 'Telas do Semáforo' })).toBeNull();
     else expect(screen.getByRole('navigation', { name: 'Telas do Semáforo' })).toBeInTheDocument();
@@ -297,7 +298,8 @@ describe('Semáforo — "Ver como" depois de abrir um endereço direto', { timeo
   test.each([
     ['ocorrencia/nova', 'spe', 'SPE', 'Painel do Comitê de Satisfação', 'Comitê'],
     ['comite', 'coordenador', 'Coordenador', 'Painel do ciclo do coordenador', 'Meu ciclo'],
-    ['comite', 'formador', 'Formador', 'Registro rápido da atividade, no celular', 'Registrar'],
+    // D19: a porta do formador é a 7.2, que para ele tem a barra com o menu dele.
+    ['comite', 'formador', 'Formador', 'Registro rápido da atividade', 'Registrar'],
   ])('%s → "%s": o perfil escolhido fica, com o menu e o selo dele', async (rota, chave, selo, titulo, ativo) => {
     const user = userEvent.setup();
     abrir(`${R}/${rota}`);

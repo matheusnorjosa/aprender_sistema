@@ -19,7 +19,8 @@ import { cadaMeses, diasUteis, periodicidadeDaCor, respostaPorCor, situacaoDaReu
 import { useSemaforoDemo } from './SemaforoDemoContext';
 import type { Cor, Prazo, TarefaResposta } from './tipos';
 
-export type TipoTarefa = 'resposta' | 'escuta' | 'pesquisa';
+/** `inicio`: o 1º contato com a SME de um município novo, que a gestora de referência abre na Tela 7.0 (D27). */
+export type TipoTarefa = 'resposta' | 'escuta' | 'pesquisa' | 'inicio';
 export type SituacaoDoPrazo = 'vencida' | 'vence_hoje' | 'no_prazo';
 
 export interface LinhaTarefa {
@@ -44,7 +45,7 @@ const ORDEM: Record<SituacaoDoPrazo, number> = { vencida: 0, vence_hoje: 1, no_p
 /** A data do prazo, sem a hora. */
 const diaDo = (prazo: string | null): string => (prazo ?? '').slice(0, 10);
 
-function situacaoDoPrazo(prazo: string | null, hoje: string): SituacaoDoPrazo {
+export function situacaoDoPrazo(prazo: string | null, hoje: string): SituacaoDoPrazo {
   if (prazo === null || diaDo(prazo) < hoje) return 'vencida';
   return diaDo(prazo) === hoje ? 'vence_hoje' : 'no_prazo';
 }
@@ -139,19 +140,20 @@ export function linhasDeTarefas(
     }
   }
 
-  return linhas.sort(
-    (a, b) =>
-      ORDEM[a.situacao] - ORDEM[b.situacao] ||
-      diaDo(a.prazo).localeCompare(diaDo(b.prazo)) ||
-      (b.prazo ?? '').length - (a.prazo ?? '').length ||
-      (a.prazo ?? '').localeCompare(b.prazo ?? '') ||
-      a.municipio.nome.localeCompare(b.municipio.nome, 'pt-BR') ||
-      a.tarefa.localeCompare(b.tarefa, 'pt-BR'),
-  );
+  return linhas.sort(porUrgencia);
 }
 
 /** O que não é da gestora de referência (d3 p14, "Quem age"): a observação de formação e acompanhar o caso no Comitê. */
 export const DE_OUTROS: ReadonlySet<string> = new Set(['observacao_formacao', 'acompanhar_comite']);
+
+/** A ordem da lista (T3-05): a situação, o dia do prazo, a hora, o nome do município e o da tarefa. */
+export const porUrgencia = (a: LinhaTarefa, b: LinhaTarefa): number =>
+  ORDEM[a.situacao] - ORDEM[b.situacao] ||
+  diaDo(a.prazo).localeCompare(diaDo(b.prazo)) ||
+  (b.prazo ?? '').length - (a.prazo ?? '').length ||
+  (a.prazo ?? '').localeCompare(b.prazo ?? '') ||
+  a.municipio.nome.localeCompare(b.municipio.nome, 'pt-BR') ||
+  a.tarefa.localeCompare(b.tarefa, 'pt-BR');
 
 export const carteiraDe = (dados: DadosSemaforo, gestora: number): MunicipioSemaforo[] =>
   dados.municipios.filter((m) => m.gestora_referencia === gestora);

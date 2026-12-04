@@ -88,6 +88,42 @@ export const DATA_REFERENCIA_SEMAFORO = '2026-12-07';
 export const CICLO_ATUAL_SEMAFORO: Ciclo = '2026.4';
 
 /**
+ * Na demonstração, o coordenador da porta é o que tem mais municípios (no empate, o de menor número), como na tela
+ * antiga. Na versão real, é quem entrou.
+ */
+export function coordenadorDaDemonstracao(dados: Pick<DadosSemaforo, 'municipios'>): number {
+  const municipios = new Map<number, number>();
+  for (const m of dados.municipios) {
+    for (const c of new Set(m.projetos.map((p) => p.coordenador))) {
+      if (c !== null) municipios.set(c, (municipios.get(c) ?? 0) + 1);
+    }
+  }
+  return [...municipios].sort(([a, x], [b, y]) => y - x || a - b)[0]?.[0] ?? 0;
+}
+
+/**
+ * O que as telas 7.0 e 7.2 mostram na demonstração (D27), na carteira do coordenador da porta, o com mais municípios
+ * (`coordenadorDaDemonstracao`). Sem sorteio, e depois do sorteio dos registros: o resto dos dados da semente não muda.
+ * - `previsto_hoje`: a atividade de estudo de Canarana fica para hoje (i4 p10, "Previsto para hoje"), e o feedback dela,
+ *   5 dias úteis depois. A prévia do Indicador 3 de Canarana sobe de 50% para 100% ao registrar.
+ * - `municipio_novo`: Campo Largo entra na carteira com um projeto novo (TEMA). O coordenador foi informado em 23/11, fez o
+ *   1º contato em 26/11, e a gestora de referência criou o alinhamento de 04/12, que ele confirmou em 01/12 (E-4). A
+ *   articulação com a SME é o "fazer agora" da Tela 7.0.
+ */
+export const DEMONSTRACAO_DO_COORDENADOR = {
+  previsto_hoje: { nome: 'Canarana', uf: 'BA', acao: 31 },
+  municipio_novo: {
+    nome: 'Campo Largo',
+    uf: 'PR',
+    projeto: { id: 20001, nome: 'TEMA' },
+    informado: '2026-11-23',
+    contato: '2026-11-26',
+    alinhamento: '2026-12-04',
+    confirmado: '2026-12-01',
+  },
+} as const;
+
+/**
  * Um projeto da Aprender Editora contratado pelo município, coordenado por um coordenador (decisão 46). Desde o PR B1, o
  * projeto não tem cronograma nem pesquisa próprios: o relatório mensal é do coordenador no município, e a pesquisa é do
  * município (decisão S10).
@@ -1417,6 +1453,7 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
 
   // O que o coordenador fez: os registros do dia, os cartões e o relatório de cada ciclo fechado. A história de Aracati
   // (cronograma amarelo em 2026.3) reprograma a formação que faltou (a 6ª, de 21/09) para 03/11 (D24; o i4 p11 desenha o caso com uma visita).
+  const coordenadorDemo = coordenadorDaDemonstracao({ municipios });
   const rngDoCoordenador = criarPrng(semente + 2);
   const aracati = municipios.find((m) => `${m.nome}-${m.uf}` === chave(H.escuta_no_fim_do_ciclo))!.id;
   const registrados = registrarCoordenadores(
@@ -1440,6 +1477,8 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
           (h) => municipios.find((m) => m.nome === h.nome && m.uf === h.uf)!.id,
           DATA_REFERENCIA_SEMAFORO,
         );
+  // Depois do sorteio dos registros, para não mudar nenhum deles (só o da atividade que fica para hoje sai).
+  adiarParaHoje(doCoordenador.acoes_plano, registros, municipios, coordenadorDemo);
   const relatorios_ciclo = relatoriosDosCiclos(
     { acoes_plano: doCoordenador.acoes_plano, registros, cartoes, ocorrencias },
     doCoordenador.planos,
@@ -1669,6 +1708,8 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
     { id: CICLOS_FECHADOS.length + 1, ciclo: CICLO_ATUAL_SEMAFORO, tipo: 'extraordinario', data: EXTRAORDINARIA },
     { id: CICLOS_FECHADOS.length + 2, ciclo: CICLO_ATUAL_SEMAFORO, tipo: 'ordinario', data: ORDINARIO_DO_CICLO_ATUAL },
   ];
+  // Depois de tudo, para não mudar nenhuma coleta, cor ou id de antes.
+  const novo = municipioNovo(municipios, coordenadorDemo, doCoordenador, registros);
 
   return {
     origem: 'simulado',
@@ -1693,9 +1734,9 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
     relatorios_corrigidos: [],
     do_sistema: mensais.do_sistema,
     ocorrencias,
-    datas_ancora: doCoordenador.datas_ancora,
-    acoes_plano: doCoordenador.acoes_plano,
-    registros,
+    datas_ancora: [...doCoordenador.datas_ancora, ...novo.datas_ancora],
+    acoes_plano: [...doCoordenador.acoes_plano, ...novo.acoes_plano],
+    registros: [...registros, ...novo.registros],
     cartoes,
     // A história do relatório do ciclo não enviado (`HISTORIA_DOS_RELATORIOS.atrasado`) sai no fim, como a do mensal: as
     // cores do gerador foram calculadas com ele enviado, e depois do prazo o I3 do ciclo não lê o relatório.
@@ -1711,5 +1752,84 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
     comites,
     decisoes,
     tarefas,
+  };
+}
+
+/**
+ * `DEMONSTRACAO_DO_COORDENADOR.previsto_hoje`: a ação fica para hoje e o feedback dela, 5 dias úteis depois; os
+ * registros das duas saem, e a situação volta a ser a de uma ação aberta (a mesma conta de `registrarCoordenadores`).
+ * Roda depois do sorteio dos registros: o resto da semente não muda.
+ */
+function adiarParaHoje(acoes: AcaoPlano[], registros: RegistroAtividade[], municipios: readonly MunicipioSemaforo[], coordenador: number): void {
+  const { nome, uf, acao } = DEMONSTRACAO_DO_COORDENADOR.previsto_hoje;
+  const municipio = municipios.find((m) => m.nome === nome && m.uf === uf)?.id;
+  const ano = DATA_REFERENCIA_SEMAFORO.slice(0, 4);
+  const atencaoAte = somarDiasUteisComFeriados(DATA_REFERENCIA_SEMAFORO, 5);
+  for (const a of acoes) {
+    if (a.municipio !== municipio || a.coordenador !== coordenador || !a.data_planejada.startsWith(ano)) continue;
+    if (a.acao !== acao && a.acao !== acao + 1) continue;
+    a.data_planejada = a.prazo = a.acao === acao ? DATA_REFERENCIA_SEMAFORO : atencaoAte;
+    a.situacao = a.prazo <= atencaoAte ? 'atencao' : 'no_prazo';
+    const i = registros.findIndex((r) => r.acao_plano === a.id);
+    if (i >= 0) registros.splice(i, 1);
+  }
+}
+
+/**
+ * `DEMONSTRACAO_DO_COORDENADOR.municipio_novo`: o projeto novo, as datas-âncora (informado e alinhamento), as ações 3 e 4
+ * do plano e o 1º contato registrado. O resto do plano nasce da ficha E (Tela 7.0).
+ */
+function municipioNovo(
+  municipios: MunicipioSemaforo[],
+  coordenador: number,
+  c: { datas_ancora: readonly DataAncora[]; acoes_plano: readonly AcaoPlano[] },
+  registros: readonly RegistroAtividade[],
+): { datas_ancora: DataAncora[]; acoes_plano: AcaoPlano[]; registros: RegistroAtividade[] } {
+  const n = DEMONSTRACAO_DO_COORDENADOR.municipio_novo;
+  const m = municipios.find((x) => x.nome === n.nome && x.uf === n.uf);
+  if (!m) return { datas_ancora: [], acoes_plano: [], registros: [] };
+  // O articulador do projeto novo é o do primeiro projeto: a pesquisa do município não ganha respondente.
+  m.projetos.push({ id: n.projeto.id, nome: n.projeto.nome, coordenador, articulador: m.projetos[0]!.articulador, desde: CICLO_ATUAL_SEMAFORO });
+  const ancora = (k: number, tipo: DataAncora['tipo'], data: string, extra: Partial<DataAncora> = {}): DataAncora => ({
+    id: c.datas_ancora.length + k,
+    municipio: m.id,
+    coordenador,
+    tipo,
+    data,
+    ...extra,
+  });
+  const acao = (k: number, numero: 3 | 4, data: string, situacao: AcaoPlano['situacao']): AcaoPlano => ({
+    id: c.acoes_plano.length + k,
+    municipio: m.id,
+    coordenador,
+    acao: numero,
+    familia: 'E',
+    data_planejada: data,
+    prazo: data,
+    situacao,
+  });
+  const contato = acao(1, 3, somarDiasUteisComFeriados(n.informado, 5), 'concluida');
+  // A articulação vence 5 dias úteis depois do alinhamento (virtual); a 5 dias úteis do prazo, "atenção".
+  const articulacao = acao(2, 4, somarDiasUteisComFeriados(n.alinhamento, 5), 'atencao');
+  return {
+    datas_ancora: [ancora(1, 'coordenador_informado', n.informado), ancora(2, 'reuniao_alinhamento', n.alinhamento, { confirmada_em: n.confirmado })],
+    acoes_plano: [contato, articulacao],
+    registros: [
+      {
+        id: registros.reduce((max, r) => Math.max(max, r.id), 0) + 1,
+        acao_plano: contato.id,
+        municipio: m.id,
+        coordenador,
+        acao: 3,
+        familia: 'E',
+        data: n.contato,
+        modalidade: 'remota',
+        conduzido_por: 'coordenador',
+        inscritos: null,
+        presentes: null,
+        evidencia: 'registro do contato',
+        houve_ocorrencia: false,
+      },
+    ],
   };
 }

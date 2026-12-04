@@ -86,6 +86,14 @@ export function TabelaDeTarefas({ titulo, linhas, vazio, aoRegistrar, aoCancelar
       </span>
     );
     if (l.tipo === 'pesquisa') return cinza('aguarda o articulador');
+    // D27: o 1º contato de um município novo se registra na Tela 7.0 (só a gestora de referência tem a linha).
+    if (l.tipo === 'inicio') {
+      return (
+        <LinkBotao to={`${RAIZ}/coordenador/inicio/${l.municipio.id}`} rotulo={`Registrar: ${daLinha}`}>
+          Registrar
+        </LinkBotao>
+      );
+    }
     // d3 p14: quem age é o Comitê; a decisão registrada conclui (a SPE ainda pode cancelar, abaixo).
     if (l.resposta?.chave === 'acompanhar_comite' && perfil.chave !== 'spe') return cinza('conclui com a decisão do Comitê');
     // A reunião de escuta a agendar é calculada, sem tarefa guardada para cancelar: sai da lista quando for marcada, e a

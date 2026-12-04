@@ -95,6 +95,11 @@ export interface DataAncora {
   tipo: TipoDataAncora;
   /** AAAA-MM-DD. */
   data: string;
+  /**
+   * E-4: o coordenador confirma a data que a gestora de referência criou (Tela 7.0, passo 2). `null` = ainda não
+   * confirmou; sem o campo, a data já veio confirmada (o plano de referência do gerador).
+   */
+  confirmada_em?: string | null;
 }
 
 /** A situação da ação do plano (d3 p15; L12): separada da situação das tarefas de resposta à cor. */

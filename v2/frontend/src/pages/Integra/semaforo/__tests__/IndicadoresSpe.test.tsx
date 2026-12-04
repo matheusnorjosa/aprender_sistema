@@ -595,10 +595,12 @@ describe('Tela 4 · Z2, satisfação média (T4-04, T4-05, N26, N28, N29)', { ti
     const soma = (): number => linhas().reduce((s, l) => s + l[3], 0);
     const texto = (v: number | null): string => (v === null ? '—' : duasCasas(v));
 
-    // Por coordenador: as respostas no prazo dos municípios em que ele tem projeto.
+    // Por coordenador: as respostas no prazo dos municípios em que ele tem projeto (o projeto que chegou depois, não).
     for (const [nome, media, nps, n] of linhas()) {
       const c = DADOS.coordenadores.find((x) => x.nome === nome)!;
-      const municipios = new Set(DADOS.municipios.filter((x) => x.projetos.some((p) => p.coordenador === c.id)).map((x) => x.id));
+      const municipios = new Set(
+        DADOS.municipios.filter((x) => x.projetos.some((p) => p.coordenador === c.id && (p.desde === undefined || FECHADO >= p.desde))).map((x) => x.id),
+      );
       const dele = noPrazo.filter((r) => municipios.has(r.municipio));
       expect([nome, media, nps, n]).toEqual([nome, texto(mediaDaPesquisa(dele)), texto(mediaNps(dele)), dele.length]);
     }
@@ -610,6 +612,33 @@ describe('Tela 4 · Z2, satisfação média (T4-04, T4-05, N26, N28, N29)', { ti
     await user.selectOptions(screen.getByRole('combobox', { name: 'Projeto' }), nome);
     const comProjeto = new Set(DADOS.municipios.filter((x) => x.projetos.some((p) => p.nome === nome)).map((x) => x.id));
     expect(soma()).toBe(noPrazo.filter((r) => comProjeto.has(r.municipio)).length);
+  });
+
+  test('o projeto que chegou depois do ciclo fechado (desde) não leva as respostas do município para o coordenador e o projeto dele', async () => {
+    const user = userEvent.setup();
+    const { fim } = periodoDoCiclo(FECHADO);
+    const novo = DADOS.municipios.find((m) => m.projetos.some((p) => p.desde !== undefined && p.desde > FECHADO) && m.projetos.some((p) => p.desde === undefined))!;
+    const projeto = novo.projetos.find((p) => p.desde !== undefined && p.desde > FECHADO)!;
+    // O município novo respondeu no ciclo fechado, pelos projetos de antes.
+    expect(DADOS.respostas.some((r) => r.ciclo === FECHADO && r.municipio === novo.id && r.no_prazo)).toBe(true);
+    const noPrazo = DADOS.respostas.filter((r) => r.ciclo === FECHADO && r.no_prazo && r.respondida_em <= fim);
+    /** As respostas no prazo dos municípios do grupo; sem município no ciclo, o grupo não tem linha (`undefined`). */
+    const respostasDe = (filtro: (p: (typeof novo.projetos)[number]) => boolean): number | undefined => {
+      const ids = new Set(DADOS.municipios.filter((m) => m.projetos.some((p) => (p.desde === undefined || FECHADO >= p.desde) && filtro(p))).map((m) => m.id));
+      return ids.size === 0 ? undefined : noPrazo.filter((r) => ids.has(r.municipio)).length;
+    };
+    await abrir();
+    const z = zona(Z2);
+    await user.click(within(z).getByRole('button', { name: 'Ver tabela' }));
+    const respostasNaLinha = (nome: string): number | undefined => {
+      const tr = [...z.querySelectorAll('table tbody tr')].find((x) => x.querySelector('th')!.textContent === nome);
+      return tr ? Number([...tr.querySelectorAll('td')].at(-1)!.textContent) : undefined;
+    };
+    const coordenador = DADOS.coordenadores.find((c) => c.id === projeto.coordenador)!;
+    expect(respostasNaLinha(coordenador.nome)).toBe(respostasDe((p) => p.coordenador === coordenador.id));
+    await user.click(within(z).getByRole('button', { name: 'Projeto' }));
+    // No projeto novo, o município não entra: sem outro município com ele no ciclo, a linha do projeto não aparece.
+    expect(respostasNaLinha(projeto.nome)).toBe(respostasDe((p) => p.nome === projeto.nome));
   });
 
   test('N26: "Ver tabela" mostra o ranking em tabela, com a média, o NPS e as respostas', async () => {

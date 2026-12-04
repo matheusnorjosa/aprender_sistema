@@ -8,14 +8,21 @@ import { Link } from 'react-router';
 import { Modal, QRCode } from 'antd';
 
 import { formatarDia } from '../../ica/componentes/estilos';
+import { VISUAL_SEMAFORO } from '../../visual';
 import { nomeDoCiclo, periodoDoCiclo, type MunicipioSemaforo } from '../dados';
-import { caminhoDoLink, estadoDoLink, linksDoMunicipio, tokenDoLink } from '../linkDaPesquisa';
+import { caminhoDoLink, estadoDoLink, linksDoMunicipio, NOME_DO_ESTADO, tokenDoLink } from '../linkDaPesquisa';
 import { diasUteis } from '../regras';
 import { useSemaforoDemo } from '../SemaforoDemoContext';
 import { nomeDoMunicipio } from './corEAlerta';
 import { BotaoSecundario, CLASSE_LINK } from './PecasDoDesenho';
 
-const ESTADO = { aberto: 'aguarda resposta', respondido: 'respondido', vencido: 'vencido' } as const;
+/**
+ * O antd desenha o diálogo fora da moldura (portal no `body`), onde as regras do `integra.css` não chegam: a cor (L6), o
+ * sublinhado (WCAG 1.4.1) e o contorno de foco (2.4.7) vão no próprio elemento. O sublinhado é `!important`: o reset do
+ * antd (`:where(.css-…) a:focus, a:hover { text-decoration: none }`) o tirava no foco.
+ */
+const CLASSE_LINK_DIALOGO = '!underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1e7a3d]';
+const COR_DO_LINK = { color: VISUAL_SEMAFORO.link };
 
 export function LinksDaPesquisa({ aberto, carteira, aoFechar }: { aberto: boolean; carteira: readonly MunicipioSemaforo[]; aoFechar: () => void }): JSX.Element {
   const { dados, parametros } = useSemaforoDemo();
@@ -48,11 +55,14 @@ export function LinksDaPesquisa({ aberto, carteira, aoFechar }: { aberto: boolea
                 return (
                   <li key={token}>
                     <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                      <Link to={caminho}>{link.articulador}</Link>
-                      <span>{ESTADO[estadoDoLink(dados, link, parametros)]}</span>
+                      <Link to={caminho} className={`${CLASSE_LINK_DIALOGO} font-semibold`} style={COR_DO_LINK}>
+                        {link.articulador}
+                      </Link>
+                      <span>{NOME_DO_ESTADO[estadoDoLink(dados, link, parametros)]}</span>
                       <button
                         type="button"
-                        className={`${CLASSE_LINK} min-h-6`}
+                        className={`${CLASSE_LINK} ${CLASSE_LINK_DIALOGO} min-h-6`}
+                        style={COR_DO_LINK}
                         // O nome começa pelo texto visível (WCAG 2.5.3) e diz de qual link é.
                         aria-label={`QR Code do link de ${link.articulador}, ${nomeDoMunicipio(m)}`}
                         aria-expanded={mostrando}
@@ -67,7 +77,10 @@ export function LinksDaPesquisa({ aberto, carteira, aoFechar }: { aberto: boolea
                         <div data-qr aria-hidden="true" className="w-fit">
                           <QRCode value={`${window.location.origin}${caminho}`} type="svg" size={128} bordered={false} />
                         </div>
-                        <p className="m-0 mt-1 text-sm">Aponte a câmera do celular para abrir o link.</p>
+                        {/* A rota pede login e a demonstração vive nesta aba: o QR Code não abre no celular de quem assiste. */}
+                        <p className="m-0 mt-1 text-sm">
+                          Na versão real, o articulador aponta a câmera do celular para este código. Na demonstração, use o link ao lado.
+                        </p>
                       </div>
                     )}
                   </li>

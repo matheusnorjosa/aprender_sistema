@@ -411,6 +411,12 @@ describe('Tela 3 · Painel da gestora de referência', { timeout: 30000 }, () =>
     const links = within(dialogo).getAllByRole('link', { name: /^Articulador\(a\) [A-Z]$/ });
     expect(links).toHaveLength(articuladores);
     expect(links[0]).toHaveAttribute('href', `${R}/pesquisa?link=2026.4-${CARTEIRA[0]!.id}-A`);
+    // O diálogo fica fora da moldura (portal do antd): o link traz a cor, o sublinhado e o contorno de foco nele mesmo
+    // (L6, WCAG 1.4.1 e 2.4.7).
+    for (const l of links) {
+      expect(l).toHaveClass('!underline', 'focus-visible:outline');
+      expect(l).toHaveStyle({ color: VISUAL_SEMAFORO.link });
+    }
     // O QR Code, um de cada vez, com o nome do link.
     const [qr] = within(dialogo).getAllByRole('button', { name: /^QR Code do link de / });
     expect(qr).toHaveAttribute('aria-expanded', 'false');
@@ -418,7 +424,12 @@ describe('Tela 3 · Painel da gestora de referência', { timeout: 30000 }, () =>
     expect(qr).toHaveAttribute('aria-expanded', 'true');
     // O QR Code repete o link ao lado (para a câmera): fica fora do leitor de tela, que já tem o link.
     expect(dialogo.querySelector('[data-qr][aria-hidden="true"] svg')).not.toBeNull();
-    expect(within(dialogo).getByText('Aponte a câmera do celular para abrir o link.')).toBeInTheDocument();
+    // Na demonstração, o QR Code não abre no celular de quem assiste (a rota pede login, e o estado vive na aba).
+    expect(
+      within(dialogo).getByText('Na versão real, o articulador aponta a câmera do celular para este código. Na demonstração, use o link ao lado.'),
+    ).toBeInTheDocument();
+    expect(qr).toHaveClass('!underline', 'focus-visible:outline');
+    expect(qr).toHaveStyle({ color: VISUAL_SEMAFORO.link });
     // Quem respondeu no ciclo aparece assim na lista.
     expect(within(dialogo).getAllByText('respondido').length).toBe(
       DADOS.respostas.filter((r) => r.ciclo === DADOS.ciclo_atual && CARTEIRA.some((m) => m.id === r.municipio)).length,

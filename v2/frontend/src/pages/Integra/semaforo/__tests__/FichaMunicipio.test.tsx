@@ -544,16 +544,19 @@ describe('Ficha do município — Z4, histórico em 6 abas (T2-07 a T2-09, N13)'
   test('Escutas: a reunião com a situação da ata (decisão 48)', async () => {
     await abrir(`${HORIZONTE}?aba=escutas`);
     const reunioes = linhas('Reuniões de escuta');
-    expect(reunioes).toHaveLength(3);
+    // A última é a semestral de setembro de 2025, de quem já estava no projeto (a Tela 4 conta as escutas desde lá); o
+    // dia sai do id do município (Horizonte: 08/09/2025), e não é o mesmo em toda Ficha.
+    expect(reunioes).toHaveLength(4);
     expect(reunioes[0]).toMatch(/^04\/12Trimestral.*Ata a registrar até 11\/12\/2026/);
     expect(reunioes[1]).toMatch(/^14\/09Semestral.*Ata registrada em/);
+    expect(reunioes[3]).toMatch(/^08\/092025Semestral.*Ata registrada em 10\/09\/2025/);
   });
 
   test('N3: chegando por ?aba=escutas, a última ata registrada fica em destaque (L8)', async () => {
     await abrir(`${HORIZONTE}?aba=escutas`);
     const linhasDaTabela = within(screen.getByRole('table', { name: 'Reuniões de escuta' })).getAllByRole('row').slice(1);
-    // A de 04/12 ainda não tem ata; a de 14/09 é a última registrada.
-    expect(linhasDaTabela.map((l) => l.classList.contains('linha-destaque'))).toEqual([false, true, false]);
+    // A de 04/12 ainda não tem ata; a de 14/09 é a última registrada (a semestral de 2025 é a 4ª).
+    expect(linhasDaTabela.map((l) => l.classList.contains('linha-destaque'))).toEqual([false, true, false, false]);
     // Não só a borda (WCAG 1.3.1 e 1.4.1): o leitor de tela ouve qual é a linha.
     expect(linhasDaTabela[1]).toHaveTextContent('(última ata registrada)');
   });
@@ -724,21 +727,28 @@ describe('Ficha do município — o resto da tela', { timeout: 20000 }, () => {
 /** A ficha abre de várias telas; o link de volta leva à tela de onde ela foi aberta, com o endereço completo. */
 describe('Ficha do município: voltar para a tela de origem', { timeout: 20000 }, () => {
   const GESTORA = DADOS.municipios.find((m) => m.id === ID_HORIZONTE)!.gestora_referencia;
-  const ORIGENS: readonly [string, string, boolean][] = [
-    [`${R}/comite`, 'Voltar ao Comitê', false],
-    [`${R}/gestora?gestora=${GESTORA}`, 'Voltar ao painel da gestora', false],
-    [`${R}/indicadores`, 'Voltar aos indicadores para a SPE', false],
+  type Usuario = ReturnType<typeof userEvent.setup>;
+  /** O que mostra o link para a Ficha na tela de origem, quando ele não aparece de cara. */
+  const escolherMunicipio = async (user: Usuario): Promise<void> =>
+    user.selectOptions(await screen.findByLabelText('Município'), String(ID_HORIZONTE));
+  const verOsVermelhos = async (user: Usuario): Promise<void> =>
+    user.click(await screen.findByRole('button', { name: /^ver (os \d+ municípios|o município) em vermelho$/ }));
+  const ORIGENS: readonly [string, string, ((user: Usuario) => Promise<void>) | null][] = [
+    [`${R}/comite`, 'Voltar ao Comitê', null],
+    [`${R}/gestora?gestora=${GESTORA}`, 'Voltar ao painel da gestora', null],
+    // Tela 4: os nomes ficam na lista dos vermelhos ("ver os N"), no agrupamento por município e nas tabelas.
+    [`${R}/indicadores`, 'Voltar aos indicadores para a SPE', verOsVermelhos],
     // O Mapa não leva à Ficha; o coordenador, o Relacionamento e o articulador não a abrem (D5): o Registrar da gestora, sim.
-    [`${R}/escuta/nova`, 'Voltar ao registro da reunião de escuta', true],
+    [`${R}/escuta/nova`, 'Voltar ao registro da reunião de escuta', escolherMunicipio],
     // Tela 11: a SPE volta à aba de onde abriu a Ficha, e não ao Comitê.
-    [`${R}/administracao/cadastro`, 'Voltar ao cadastro único', false],
-    [`${R}/administracao/auditoria`, 'Voltar à auditoria', false],
+    [`${R}/administracao/cadastro`, 'Voltar ao cadastro único', null],
+    [`${R}/administracao/auditoria`, 'Voltar à auditoria', null],
   ];
 
-  test.each(ORIGENS)('aberta de %s: "%s"', async (origem, rotulo, escolherMunicipio) => {
+  test.each(ORIGENS)('aberta de %s: "%s"', async (origem, rotulo, preparar) => {
     const user = userEvent.setup();
     renderTelaSemaforo(origem, DADOS);
-    if (escolherMunicipio) await user.selectOptions(await screen.findByLabelText('Município'), String(ID_HORIZONTE));
+    if (preparar) await preparar(user);
     const links = await screen.findAllByRole('link');
     const daFicha = links.find((l) => /^\/integra\/semaforo\/municipio\/\d+$/.test(l.getAttribute('href') ?? ''));
     expect(daFicha, 'a tela não tem link para a ficha').toBeDefined();
@@ -753,6 +763,7 @@ describe('Ficha do município: voltar para a tela de origem', { timeout: 20000 }
   test('trocar de aba não perde a tela de origem', async () => {
     const user = userEvent.setup();
     renderTelaSemaforo(`${R}/indicadores`, DADOS);
+    await verOsVermelhos(user);
     const daFicha = (await screen.findAllByRole('link')).find((l) => /^\/integra\/semaforo\/municipio\/\d+$/.test(l.getAttribute('href') ?? ''))!;
     await user.click(daFicha);
     await user.click(await screen.findByRole('tab', { name: 'Escutas' }));

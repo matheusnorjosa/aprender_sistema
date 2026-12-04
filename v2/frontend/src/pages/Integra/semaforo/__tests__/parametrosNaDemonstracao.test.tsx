@@ -9,13 +9,12 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import Comite from '../Comite';
-import { nomeDoMunicipio } from '../componentes/corEAlerta';
 import { gerarDadosSemaforo, periodoDoCiclo } from '../dados';
 import FichaMunicipio from '../FichaMunicipio';
-import IndicadoresLider from '../IndicadoresLider';
+import IndicadoresSpe from '../IndicadoresSpe';
 import PainelGestora from '../PainelGestora';
 import { PARAMETROS_PADRAO, type Parametros } from '../parametros';
-import { horasEntre, somarDiasUteis, tempoDeResposta } from '../regras';
+import { horasEntre, somarDiasUteis } from '../regras';
 import RelatorioMensal from '../RelatorioMensal';
 import { ALTERACOES_DE_EXEMPLO, SemaforoDemoProvider, useSemaforoDemo } from '../SemaforoDemoContext';
 
@@ -191,14 +190,9 @@ describe('os textos das telas seguem os números salvos na Tela 11', { timeout: 
     expect(await screen.findByText(/^\d+ · prazo 8 dias úteis$/)).toBeInTheDocument();
   });
 
-  it('Comitê e indicadores: "dois amarelos", no masculino', async () => {
+  it('Comitê: "dois amarelos", no masculino', async () => {
     mostrar(p, <Comite />);
     expect(await screen.findByText(/Um indicador em vermelho ou dois amarelos mudam a cor em vigor para/)).toBeInTheDocument();
-  });
-
-  it('indicadores para a SPE: "dois amarelos"', async () => {
-    mostrar(p, <IndicadoresLider />);
-    expect(await screen.findByText(/indicador em vermelho ou dois amarelos mudam a cor em vigor assim que o dado chega/)).toBeInTheDocument();
   });
 });
 
@@ -229,17 +223,16 @@ describe('o parâmetro novo não muda o histórico: vale do ciclo aberto em dian
     expect(tabela).not.toHaveTextContent('meta de 1 h');
   });
 
-  it('indicadores: o tempo de resposta do ano julga cada ocorrência pela meta do ciclo dela', async () => {
-    mostrar(meta1, <IndicadoresLider />);
-    const lista = await screen.findByRole('list', { name: 'Indicadores da seção 7 do PDF' });
-    const tempo = within(lista).getAllByRole('listitem').find((li) => /Tempo médio de resposta/.test(li.textContent ?? ''))!;
-    // A única fora da meta continua sendo a do ciclo aberto (54 h); as dos ciclos fechados seguem dentro das 48 h.
-    const t = tempoDeResposta(DADOS.ocorrencias.filter((o) => o.data.startsWith('2026')));
-    expect(tempo).toHaveTextContent(`${t.respondidas} respondidas: ${t.dentro_da_meta} dentro da meta e ${t.fora_da_meta} fora da meta`);
-    // A média do ano contra a meta de hoje: a linha diz qual é.
-    expect(tempo).toHaveTextContent(/Meta: 1 h corridas ou menos em média \(a meta do ciclo aberto\): fora da meta/);
-    const fora = within(tempo).getByText(/^Fora da meta:/);
-    expect(fora).toHaveTextContent(/^Fora da meta: Horizonte-CE \(54 h\)$/);
-    expect(fora).not.toHaveTextContent(nomeDoMunicipio(DADOS.municipios.find((m) => m.id === fechada.municipio)!));
+  it('indicadores para a SPE: o ciclo publicado segue a meta de 48 h; o ciclo aberto, a da Tela 11', async () => {
+    const user = userEvent.setup();
+    const rota = '/integra/semaforo/indicadores';
+    mostrar(meta1, <IndicadoresSpe />, rota, rota);
+    const metaDoTempo = (): string | null | undefined =>
+      within(screen.getByRole('region', { name: 'Metas do processo' })).getByText(/^meta ≤/).firstChild?.textContent;
+    // Abre no último ciclo fechado (o publicado): a meta dele é a de antes.
+    expect(await screen.findByRole('region', { name: 'Metas do processo' })).toBeInTheDocument();
+    expect(metaDoTempo()).toMatch(/^meta ≤\s48\sh$/);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Período' }), DADOS.ciclo_atual);
+    expect(metaDoTempo()).toMatch(/^meta ≤\s1\sh$/);
   });
 });

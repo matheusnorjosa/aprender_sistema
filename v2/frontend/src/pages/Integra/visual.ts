@@ -66,6 +66,12 @@ export const VISUAL_SEMAFORO = {
     vermelho: { fundo: '#fbe4e3', texto: '#a52a26' },
     neutro: { fundo: '#eef0ee', texto: '#58605b' },
   },
+  /**
+   * Tom forte das barras dos gráficos (metas, ranking, cores por ciclo e ICA da Tela 4), no trilho `tons.neutro.fundo`.
+   * Ficam como no desenho, abaixo de 3:1 (seção 4.1): o valor vem sempre escrito ao lado, e a barra não é a única
+   * informação.
+   */
+  forte: { verde: '#2aac55', amarelo: '#e3a008', vermelho: '#d64541' },
 } as const;
 
 export type TomSemaforo = keyof typeof VISUAL_SEMAFORO.tons;

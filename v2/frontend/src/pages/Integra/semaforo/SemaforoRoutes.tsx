@@ -22,7 +22,7 @@ import { FaixaDaDemonstracao, TelaDoDesenho, TelaPorVir } from './componentes/Mo
 import { AvisoQuemVe } from './componentes/PecasDoRegistro';
 import type { DadosSemaforo } from './dados';
 import FichaMunicipio, { ForaDoPainelDaFicha } from './FichaMunicipio';
-import IndicadoresLider from './IndicadoresLider';
+import IndicadoresSpe from './IndicadoresSpe';
 import MapaPlataforma from './MapaPlataforma';
 import {
   caminhoDe,
@@ -84,7 +84,7 @@ export default function SemaforoRoutes({ dados }: SemaforoRoutesProps): JSX.Elem
   // A paleta do desenho só no tema claro, como o desenho do DFF na Integra (`IntegraLayout`). Hoje o sistema força o
   // tema claro (`ThemeContext`); no escuro, o Semáforo ainda não foi conferido.
   const escuro = useContext(ThemeContext)?.isDark ?? false;
-  const { comite, ficha, planoAcao, gestora, tarefas, indicadores, rede, municipios, coordenador, ocorrencia, escuta, pesquisa } = TELAS_DO_DESENHO;
+  const { comite, ficha, planoAcao, gestora, tarefas, rede, municipios, coordenador, ocorrencia, escuta, pesquisa } = TELAS_DO_DESENHO;
   return (
     <SemaforoDemoProvider {...(dados && { dados })}>
       <ConfigProvider theme={escuro ? {} : TEMA_DO_SEMAFORO}>
@@ -102,7 +102,7 @@ export default function SemaforoRoutes({ dados }: SemaforoRoutesProps): JSX.Elem
                 path="tarefas"
                 element={<TelaDoDesenho tela={tarefas} demonstracao={<p className="m-0">{QUEM_VE.tarefas.aviso}</p>}><Tarefas /></TelaDoDesenho>}
               />
-              <Route path="indicadores" element={<TelaDoDesenho tela={indicadores}><IndicadoresLider /></TelaDoDesenho>} />
+              <Route path="indicadores" element={<IndicadoresSpe />} />
               {/* O relatório mensal, a ocorrência e a reunião de escuta ainda são a mesma tela (Telas 7, 8 e 9). A chave
                   de cada porta faz a tela começar do zero: o município e o retorno de uma porta não passam para outra. */}
               <Route path="coordenador" element={<TelaDoDesenho tela={coordenador}><RelatorioMensal key="coordenador" /></TelaDoDesenho>} />

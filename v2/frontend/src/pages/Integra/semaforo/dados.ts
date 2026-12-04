@@ -483,37 +483,29 @@ export function aplicarVermelhoAutomatico(
 // ---------------------------------------------------------------- decisão 49: convergência
 
 export interface Convergencia {
-  /** O último ciclo fechado. */
-  ciclo: Ciclo;
   /** Municípios com pesquisa no ciclo (sem pesquisa, não há o que comparar). */
   comparados: number;
-  /** Os que não divergem. */
-  concordam: number;
-  /** % dos comparados que concordam; `null` = nenhum comparado. */
-  percentual: number | null;
+  /** Cada município comparado, com as duas cores (a matriz da Tela 4). */
+  pares: { municipio: number; pesquisa: Cor; ocorrencias: Cor }[];
   /** Pesquisa verde e ocorrências vermelhas, ou o contrário. */
   divergentes: { municipio: number; pesquisa: Cor; ocorrencias: Cor }[];
 }
 
 /**
- * No último ciclo fechado, compara para cada município a cor da pesquisa (a pior entre a média e o NPS) com a
- * cor das ocorrências. Divergem quando uma é verde e a outra vermelha.
+ * No ciclo, compara para cada município a cor da pesquisa (a pior entre a média e o NPS) com a cor das ocorrências.
+ * Divergem quando uma é verde e a outra vermelha.
  */
-export function convergencia(dados: DadosSemaforo, situacoes: readonly SituacaoMunicipio[]): Convergencia {
-  const ciclo = dados.ciclos.filter((c) => periodoDoCiclo(c).fim < dados.data_referencia).at(-1) ?? dados.ciclo_atual;
-  const divergentes: Convergencia['divergentes'] = [];
-  let comparados = 0;
+export function convergencia(situacoes: readonly SituacaoMunicipio[], ciclo: Ciclo): Convergencia {
+  const pares: Convergencia['pares'] = [];
   for (const s of situacoes) {
     const avaliacoes = s.ciclos.find((c) => c.ciclo === ciclo)?.resultado.avaliacoes ?? [];
     const cor = (i: Indicador) => avaliacoes.find((a) => a.indicador === i)?.cor ?? 'sem_dado';
     const pesquisa = corDaPesquisa(cor('media_pesquisa'), cor('nps'));
     const ocorrencias = cor('ocorrencias');
     if (pesquisa === 'sem_dado' || ocorrencias === 'sem_dado') continue;
-    comparados++;
-    if (divergem(pesquisa, ocorrencias)) divergentes.push({ municipio: s.municipio, pesquisa, ocorrencias });
+    pares.push({ municipio: s.municipio, pesquisa, ocorrencias });
   }
-  const concordam = comparados - divergentes.length;
-  return { ciclo, comparados, concordam, percentual: comparados === 0 ? null : (concordam / comparados) * 100, divergentes };
+  return { comparados: pares.length, pares, divergentes: pares.filter((p) => divergem(p.pesquisa, p.ocorrencias)) };
 }
 
 // ---------------------------------------------------------------- o gerador
@@ -987,6 +979,24 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
     municipios.filter((m) => ehDaHistoria(m, H.escuta_a_agendar) || ehDaHistoria(m, H.escuta_no_fim_do_ciclo)).map((m) => m.id),
   );
   tirar(reunioes, (r) => semTrimestral.has(r.municipio) && r.data >= PUBLICACAO['2026.5']!);
+
+  // A semestral de setembro de 2025 de quem já estava no projeto: sem ela, o Período da Tela 4 mostrava as escutas de
+  // Ciclo 6 · 2025 e Ciclo 1 · 2026 a 0% e 10%, por falta de dado. Sem sorteio, para não mudar o resto da semente: o dia
+  // (um dos 20 dias úteis a partir de 01/09) e o encaminhamento saem do id, e a Ficha não repete a mesma reunião em todo
+  // município.
+  for (const m of municipios) {
+    const data = somarDiasUteis('2025-09-01', m.id % 20);
+    if (data < inicioDe(entradaDoMunicipio(m.id))) continue;
+    reunioes.push({
+      id: idDaReuniao(),
+      municipio: m.id,
+      data,
+      periodicidade: 'semestral',
+      ata_em: somarDiasUteis(data, 2),
+      cronograma_confirmado: true,
+      encaminhamentos: ENCAMINHAMENTOS.semestral[m.id % ENCAMINHAMENTOS.semestral.length]!,
+    });
+  }
 
   // Rodada 4: uma reunião de escuta por vez. A semestral de março e de setembro é sorteada antes das cores; quando
   // duas caem a menos de 30 dias uma da outra, fica a da história, depois a trimestral (a que a cor pediu), depois a

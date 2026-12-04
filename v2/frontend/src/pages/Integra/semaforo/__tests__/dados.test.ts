@@ -488,6 +488,16 @@ describe('decisão 48: reunião marcada antes, ata em até 5 dias úteis', () =>
     const contagem = dados.reunioes.map((r) => situacaoDaReuniao(r, REF)).filter((s) => s !== 'realizada');
     expect(contagem.sort()).toEqual(['agendada', 'ata_a_registrar', 'ata_atrasada']);
   });
+
+  it('a semestral de setembro de 2025 (de quem já estava no projeto) não cai no mesmo dia nem com o mesmo encaminhamento em todo município', () => {
+    const setembro = dados.reunioes.filter((r) => r.data.startsWith('2025-09') && r.periodicidade === 'semestral');
+    expect(setembro.length).toBeGreaterThan(20);
+    // Espalhada pelo mês: nenhum dia junta mais de um décimo dos municípios (antes, todos em 15/09/2025).
+    const porDia = new Map<string, number>();
+    for (const r of setembro) porDia.set(r.data, (porDia.get(r.data) ?? 0) + 1);
+    expect(Math.max(...porDia.values())).toBeLessThanOrEqual(Math.ceil(setembro.length / 10));
+    expect(new Set(setembro.map((r) => r.encaminhamentos)).size).toBeGreaterThan(1);
+  });
 });
 
 describe('decisões 40 e 41: o Comitê ordinário em data marcada pela SPE; o extraordinário a critério da SPE', () => {
@@ -606,8 +616,9 @@ describe('a história da demonstração', () => {
   });
 
   it('decisão 49: no último ciclo fechado, só Mucambo diverge (NPS vermelho, nenhuma ocorrência)', () => {
-    const c = convergencia(dados, situacoes);
-    expect(c.ciclo).toBe('2026.5');
+    const fechado = dados.ciclos.filter((x) => periodoDoCiclo(x).fim < dados.data_referencia).at(-1);
+    expect(fechado).toBe('2026.5');
+    const c = convergencia(situacoes, '2026.5');
     expect(c.divergentes).toEqual([
       { municipio: municipio(HISTORIAS_SEMAFORO.divergente).id, pesquisa: 'vermelho', ocorrencias: 'verde' },
     ]);
@@ -615,8 +626,16 @@ describe('a história da demonstração', () => {
     const comPesquisa = new Set(dados.respostas.filter((r) => r.ciclo === '2026.5').map((r) => r.municipio));
     expect(comPesquisa.has(municipio(HISTORIAS_SEMAFORO.sem_resposta_dois_ciclos).id)).toBe(false);
     expect(c.comparados).toBe(comPesquisa.size);
-    expect(c.concordam).toBe(c.comparados - 1);
-    expect(c.percentual).toBeCloseTo((c.concordam / c.comparados) * 100);
+    // Os pares são a matriz da Tela 4: um por município comparado.
+    expect(c.pares).toHaveLength(c.comparados);
+    expect(c.pares).toContainEqual(c.divergentes[0]);
+  });
+
+  it('decisão 49 na Tela 4: o ciclo escolhido no Período; no ciclo aberto, só quem já respondeu entra', () => {
+    const c = convergencia(situacoes, dados.ciclo_atual);
+    const responderam = new Set(dados.respostas.filter((r) => r.ciclo === dados.ciclo_atual).map((r) => r.municipio));
+    expect(c.comparados).toBe(responderam.size);
+    expect(c.pares.every((p) => responderam.has(p.municipio))).toBe(true);
   });
 
   it('Candeias (Tela 3): o contato do amarelo venceu em 20/11 e a ocorrência de domingo está sem resposta (31 h de 48 h)', () => {

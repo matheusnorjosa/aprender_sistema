@@ -1,5 +1,5 @@
 /**
- * Cores e alertas das telas do Semáforo (Pesquisa, Indicadores da Líder, Relatório mensal).
+ * Cores e alertas das telas do Semáforo (Pesquisa, Relatório mensal, Ficha e Painel da gestora).
  *
  * O documento de requisitos do Semáforo usa os mesmos tons do ICA (vermelho, amarelo e verde; ver
  * `__tests__/corEAlerta.test.ts`), então as cores vêm de `ica/componentes/estilos.ts`, com o contraste já conferido
@@ -69,15 +69,6 @@ function quemAge(cor: Cor, gestora: string, coordenadores: readonly string[]): s
  */
 export function destinatariosDaPiora(cor: Cor, gestora: string, coordenadores: readonly string[]): string[] {
   return [...quemAge(cor, gestora, coordenadores), 'SPE', ...(cor === 'vermelho' ? ['Líder do NFP'] : [])];
-}
-
-/**
- * Para quem iria o alerta de prazo da tarefa. Seção 8 do PDF: "Prazo de resposta a cor vencendo ou vencido" vai
- * para o responsável pela tarefa (quem age na cor da tarefa) e a SPE, um dia antes e no vencimento. Na versão real,
- * no sistema e por e-mail institucional (decisão 83).
- */
-export function destinatariosDoPrazo(cor: Cor, gestora: string, coordenadores: readonly string[]): string[] {
-  return [...quemAge(cor, gestora, coordenadores), 'SPE'];
 }
 
 /** O que uma tela guarda depois de tentar registrar: os erros, ou a cor de antes para comparar com a de agora. */

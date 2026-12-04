@@ -5,9 +5,11 @@
 /*
  * Foco visível em todo link da Integra (WCAG 2.4.7). O reset do antd zera o contorno de qualquer link
  * dentro do Layout com `:where(.css-…) a:focus { outline: 0 }` (especificidade 0,1,1); esta regra tem
- * 0,2,1 e vence. Uma regra só, em vez de uma classe em cada Link.
+ * 0,2,1 e vence. Uma regra só, em vez de uma classe em cada Link. O botão com cara de link do Semáforo (`sem-link`:
+ * "PDF", "planilha", "Ver tabela") ganha o mesmo contorno, e não o anel do navegador colado nas letras.
  */
-.integra a:focus-visible {
+.integra a:focus-visible,
+.integra .sem-link:focus-visible {
   outline: 2px solid var(--as-primary-dark);
   outline-offset: 2px;
 }

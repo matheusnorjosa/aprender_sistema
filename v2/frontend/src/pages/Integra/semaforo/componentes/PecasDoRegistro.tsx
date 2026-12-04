@@ -1,5 +1,5 @@
 /**
- * Peças comuns das telas do Semáforo que registram dados (Pesquisa, Relatório mensal) e da tela da Líder:
+ * Peças comuns das telas do Semáforo que registram dados (Pesquisa, Relatório mensal) e dos Indicadores para a SPE:
  * etiqueta de cor, aviso de quem vê na versão real, escolha do município e o retorno do registro
  * ("Antes: Verde → Agora: Vermelho", com o alerta que seria enviado e a cor em vigor, que no vermelho muda na
  * hora: decisões 38 e 39).

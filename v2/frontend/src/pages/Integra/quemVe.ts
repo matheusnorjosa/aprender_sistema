@@ -11,7 +11,8 @@
  * Desde 02/12/2026 o Semáforo segue o desenho V3 (moldura, menus por perfil e rotas da especificação de fidelidade).
  * As chaves do Semáforo continuam as das telas que já existiam, agora nas rotas novas: `lider` é a tela de
  * `indicadores` (Tela 4) e `relatorio-mensal` é a de `coordenador`, `ocorrencia/nova` e `escuta/nova` (Telas 7, 8
- * e 9). Cada tela refeita no desenho troca a sua linha pela matriz do V2 (p. 4).
+ * e 9). Cada tela refeita no desenho troca a sua linha pela matriz do V2 (p. 4), com o OK do dono; na Tela 4, os
+ * documentos se contradizem, e quem vê, além da SPE, fica na P12.
  */
 
 export type Papel = 'spe' | 'operacional' | 'pedagogica' | 'lider' | 'coordenador' | 'comercial' | 'diretoria' | 'superusuario';
@@ -108,9 +109,10 @@ export const PERGUNTAS_EM_ABERTO: readonly { id: IdPergunta; rotulo: string; per
   {
     id: 'P12',
     rotulo: 'P12',
-    pergunta: 'A gestora pedagógica vê o Histórico do ICA e os Indicadores da Líder?',
+    pergunta:
+      'A gestora pedagógica vê o Histórico do ICA? E quem vê os Indicadores para a SPE (Tela 4), além da SPE: a Gerente Operacional, a gestora pedagógica e a Líder do NFP?',
     porque:
-      'Pelo documento de 24/11, essas duas telas são da SPE e da Líder do NFP. A decisão 87 deu a marca de cargo, mas não disse o que cada marca vê nelas. O histórico semestral do ICA também aparece na Ficha do coordenador e no Painel, que a gestora pedagógica vê.',
+      'Pelo documento de 24/11, o Histórico é da SPE e da Líder do NFP. A decisão 87 deu a marca de cargo, mas não disse o que cada marca vê nele. O histórico semestral do ICA também aparece na Ficha do coordenador e no Painel, que a gestora pedagógica vê. Na Tela 4, os documentos se contradizem: o V2 (10.5) diz "Público: SPE"; o V2 (p. 4) diz que a Líder consulta o Semáforo e os painéis e dá à Gerente Operacional o mesmo perfil da SPE. A prova mais direta é a do V2 10.1 (p. 16): o menu da SPE e da gestora operacional tem "Indicadores para a SPE"; os da Líder e da gestora pedagógica não têm.',
   },
   {
     id: 'P13',
@@ -515,13 +517,19 @@ const LINHAS: Record<ChaveTela, Linha> = {
     }),
     complemento: 'Cada articulador do município responde por link, sem conta, uma vez por ciclo.',
   },
+  // Tela 4, refeita no desenho V3. Além da SPE, quem vê fica em aberto (P12): o V2 10.5 diz "Público: SPE", e o V2 p. 4
+  // diz que a Líder consulta os painéis. Mudar quem vê é mudança de poder, com o OK do dono.
   lider: {
     modulo: 'Semáforo',
-    titulo: 'Indicadores da Líder',
+    titulo: 'Indicadores para a SPE',
     quem: quem({
       spe: { faz: 've' },
-      pedagogica: { aberta: 'P12', nota: 'pelo documento de 24/11, não vê; confirmar no dia 7' },
-      lider: { faz: 've', nota: 'pelo documento de 24/11' },
+      operacional: {
+        aberta: 'P12',
+        nota: 'o mesmo perfil da SPE no V2 (p. 4). V2 10.1 (p. 16): o menu da SPE e da gestora operacional tem "Indicadores para a SPE"; os da Líder e da gestora pedagógica não têm. Confirmar no dia 7',
+      },
+      pedagogica: { aberta: 'P12', nota: 'V2 10.5: "Público: SPE"; confirmar no dia 7' },
+      lider: { aberta: 'P12', nota: 'V2 10.5 diz só a SPE; V2 p. 4 diz que a Líder consulta os painéis' },
       coordenador: COORDENADOR_FORA,
       superusuario: SUPER_VE,
     }),

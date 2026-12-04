@@ -204,7 +204,11 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     for (const [p, texto, telas] of [
       ['P11', /A Líder do NFP vê o Comitê\?/, /Nos cartões: Comitê \(Semáforo\)\./],
       ['P12', /A gestora pedagógica vê o Histórico do ICA\? E quem vê os Indicadores para a SPE \(Tela 4\)/, /Nos cartões: Histórico \(ICA\), Indicadores para a SPE \(Semáforo\)\./],
-      ['P13', /superusuário .*lê o momento reservado\?/, /Nos cartões: Ficha do município \(Semáforo\)\./],
+      [
+        'P13',
+        /superusuário .*lê o momento reservado\?/,
+        /Nos cartões: Ficha do município \(Semáforo\), Registro da reunião de escuta e do momento reservado \(Semáforo\)\./,
+      ],
       ['P14', /Quem faz a observação de formação do amarelo/, /Nos cartões: DFF \(no link atual\) \(DFF\)\./],
     ] as const) {
       const cartao = within(aberto).getByText(`${p}: em aberto — decidir no dia 7`).closest('li') as HTMLElement;
@@ -237,7 +241,9 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     renderizar();
     await screen.findByRole('heading', { level: 1 });
     expect(document.body).not.toHaveTextContent(/próxima entrega/i);
-    expect(await item(/momento reservado/i)).toHaveTextContent(/Relatório mensal e formulários/);
+    // A ata e o momento reservado saíram da tela do relatório mensal: entram só na Tela 9.
+    expect(await item(/momento reservado/i)).toHaveTextContent(/na Tela 9 \(Registrar\)/);
+    expect(await item(/momento reservado/i)).not.toHaveTextContent(/Relatório mensal e formulários/);
     // Decisão 76: era "até o dia 20 do segundo mês"; agora 10 dias úteis depois do envio do link.
     const pesquisa = await item(/10 dias/i);
     expect(pesquisa).toHaveTextContent(/10 dias úteis/);
@@ -703,14 +709,15 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(atraso).toHaveTextContent(/27\/11/);
     expect(atraso).toHaveTextContent(/decisão que estava em vigor/);
     // Rodada 3: uma queixa leve só deixa amarelo; o exemplo do vermelho é com uma reclamação.
-    expect(atraso).toHaveTextContent(/uma reclamação no momento reservado deixa o município vermelho desde 27\/11/);
+    expect(atraso).toHaveTextContent(/na Tela 9, o momento reservado da reunião de 27\/11 com uma reclamação deixa o município vermelho desde 27\/11/);
   });
 
   test('decisões 48 e 50 (rodada 3): a queixa do momento reservado conta o tempo de resposta do registro da ata; fica como leitura', async () => {
     renderizar();
     const queixa = await leitura(/^Queixa feita na reunião e registrada com a ata: de onde conta o tempo de resposta\?$/);
     expect(queixa).toHaveTextContent(/momento reservado/);
-    expect(queixa).toHaveTextContent(/conta do dia e da hora em que a ata é registrada/);
+    expect(queixa).toHaveTextContent(/conta do dia e da hora em que a ata \(ou o momento reservado\) é registrada na Tela 9/);
+    expect(queixa).not.toHaveTextContent(/a tela da ata pede essa hora/);
     expect(queixa).toHaveTextContent(/5 dias úteis/);
   });
 
@@ -972,6 +979,21 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(tela8).toHaveTextContent(/"Registrar ocorrência" do painel da gestora \(N21\) abre a Tela 8 com o perfil dela/);
     expect(tela8).toHaveTextContent(/Quando a gestora registra pela Tela 8, qual é a origem\?/);
     expect(tela8).toHaveTextContent(/encaminhada/);
+    // Tela 9: a soma do município foi decidida no plano de 02/12 (pergunta 3); a decisão 46 caiu e não volta como pergunta.
+    const tela9 = within(tema).getByRole('heading', { level: 4, name: 'Tela 9: registro da reunião de escuta' }).closest('article')!;
+    expect(tela9).not.toHaveTextContent(/pior projeto|decisão 46/);
+    expect(tela9).toHaveTextContent(/só com a carteira da gestora/);
+    expect(tela9).toHaveTextContent(/os que chegam depois da ata somam/);
+    // O corte de uma função do V2 (editar, "E") só com o OK do dono.
+    expect(tela9).toHaveTextContent(/Editar a ata e o momento reservado \(V2 p\. 4, "E"\) fica para depois/);
+    // D22: o resumo antes de enviar (V2 10.7) não entrou; o corte vai ao dono.
+    expect(tela9).toHaveTextContent(/resumo antes de enviar .*a Tela 9 registra direto \(D22\): fica assim\?/);
+    // A reunião é uma por vez, também na Tela 9.
+    expect(tela9).toHaveTextContent(/a reunião é uma por vez/);
+    expect(tela9).toHaveTextContent(/abre essa reunião, só para leitura, com a data a partir da qual a próxima entra/);
+    // N20 e N24 chegam com a Tela 3 (PR H); o S9 com atraso vai ao dono.
+    expect(tela9).toHaveTextContent(/\(N20\) e cada linha do "Atas a registrar" \(N24\) chegam com a Tela 3 \(PR H\)/);
+    expect(tela9).toHaveTextContent(/aceitar com atraso \(como agora\) ou recusar\?/);
   });
 
   test('Tela 5 (PR N): Municípios já chegou, os desvios do desenho e o escopo da gestora de referência', async () => {

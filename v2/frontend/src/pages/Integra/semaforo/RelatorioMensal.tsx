@@ -1,7 +1,9 @@
 /**
  * Semáforo — Relatório mensal e formulários (coletas 2 a 5 do PDF do Semáforo): o relatório mensal do
- * coordenador, a ocorrência (do fluxo único ou da reunião de escuta) e a reunião de escuta com o
- * momento reservado. As observações de formação (registradas na Tela 6) só são lidas, como "Devolutivas recebidas" (V3 p. 8, Z4).
+ * coordenador e, para a gestora de referência, a marcação da reunião de escuta. A nova ocorrência já é a Tela 8 própria
+ * (`Ocorrencias.tsx`, PR I). A ata da reunião e o momento reservado saíram daqui: entram na Tela 9 (`RegistroEscuta`),
+ * à parte (S9), e nunca aparecem ao coordenador (p10, Z6). As observações de formação (registradas na Tela 6) só são
+ * lidas, como "Devolutivas recebidas" (V3 p. 8, Z4).
  *
  * O relatório, a ocorrência e a reunião entram no estado da sessão (`useSemaforoDemo`): a cor sugerida do
  * município é recalculada na hora e a ficha do município lê de lá. A lista "Registrado nesta sessão" fica no
@@ -24,7 +26,7 @@
  * - 50: a ocorrência guarda a hora do registro e quando foi respondida; a resposta pode entrar depois, na
  *   lista das ocorrências sem resposta.
  * - 48: a reunião de escuta é marcada antes (a data pode ser depois de hoje) e a ata é registrada depois, até
- *   5 dias úteis; o momento reservado entra com a ata.
+ *   5 dias úteis, na Tela 9.
  * - 38: uma reclamação deixa o município vermelho na hora (a cor em vigor muda, e as tarefas começam).
  */
 import { useEffect, useState, type FormEvent, type JSX, type MouseEvent, type ReactNode } from 'react';
@@ -36,21 +38,18 @@ import { VISUAL_SEMAFORO } from '../visual';
 import { nomeDoMunicipio, sugeridaAgora, type Retorno } from './componentes/corEAlerta';
 import { BotaoPrincipal } from './componentes/PecasDoDesenho';
 import { AvisoQuemVe, CampoMunicipio, EtiquetaCor, RetornoDoRegistro } from './componentes/PecasDoRegistro';
-import { doSistema, nomeDoMes, periodoDoCiclo, type DadosSemaforo, type ReuniaoEscuta } from './dados';
-import type { Parametros } from './parametros';
+import { doSistema, nomeDoMes, periodoDoCiclo, type DadosSemaforo } from './dados';
 import {
   diasUteis,
   horasEntre,
   periodicidadeDaCor,
-  prazoDaAta,
   prazoDoRelatorio,
   ROTULO_COR,
   ROTULO_ORIGEM,
-  situacaoDaReuniao,
   textoDataHora,
   textoHoras,
 } from './regras';
-import { caminhoDe, usePerfil } from './navegacao';
+import { caminhoDe, RAIZ, usePerfil } from './navegacao';
 import { datasDasObservacoes } from './pedagogica';
 import { useSemaforoDemo, type Anotacao, type Resultado } from './SemaforoDemoContext';
 import type { OrigemOcorrencia, TipoOcorrencia } from './tipos';
@@ -62,9 +61,8 @@ const TIPOS: Record<TipoOcorrencia, string> = {
   leve: 'Leve (dúvida, ajuste de agenda, pedido de material)',
   reclamacao: 'Reclamação (sobre o coordenador ou os projetos)',
 };
-/** O momento reservado entra pelo formulário da ata da reunião, não por aqui. */
-const ORIGENS: readonly OrigemOcorrencia[] = ['fluxo_unico', 'reuniao_escuta'];
-const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
+/** As ocorrências da reunião de escuta e do momento reservado entram pela Tela 9, não por aqui (crítica T8-02). */
+const ORIGENS: readonly OrigemOcorrencia[] = ['fluxo_unico'];
 
 type Formulario = Anotacao['formulario'];
 type Parte = Formulario | 'observacao';
@@ -78,9 +76,9 @@ interface Porta {
 }
 
 /**
- * As 2 portas (fora delas, só nos testes, tudo). V3: o coordenador (p. 8) vê o relatório e as devolutivas, e nunca o
- * momento reservado (p. 10, Z6); a reunião de escuta (p. 10) é marcar a reunião e registrar a ata. As Telas 7 e 9
- * próprias vêm nos PRs L e J; a nova ocorrência já é a Tela 8 própria (`Ocorrencias.tsx`, PR I).
+ * A porta do coordenador (fora dela, só nos testes, tudo). V3: o coordenador (p. 8) vê o relatório e as devolutivas,
+ * e nunca o momento reservado (p. 10, Z6). A reunião de escuta (p. 10) é a Tela 9 (`RegistroEscuta`, PR J), e a nova
+ * ocorrência, a Tela 8 (`Ocorrencias.tsx`, PR I). A Tela 7 própria vem no PR L.
  */
 const PORTAS: Readonly<Record<string, Porta>> = {
   coordenador: {
@@ -88,11 +86,6 @@ const PORTAS: Readonly<Record<string, Porta>> = {
     aviso:
       'Na versão real, o coordenador vê só os próprios relatórios e, em Resultados dos meus municípios, o resultado juntado, sem saber quem respondeu e sem o momento reservado.',
     partes: ['relatorio', 'observacao'],
-  },
-  'escuta/nova': {
-    titulo: 'Reunião de escuta',
-    aviso: 'Na versão real, a gestora de referência marca a reunião de escuta e registra a ata dos municípios da carteira dela.',
-    partes: ['marcar', 'ata'],
   },
 };
 
@@ -118,15 +111,6 @@ const numero = (texto: string): number => (texto.trim() === '' ? Number.NaN : Nu
 
 /** "2026-12" → "12/2026". */
 const mesAno = (mes: string): string => mes.split('-').reverse().join('/');
-
-/** A reunião na lista da ata: "27/11/2026 · ata atrasada (o prazo era 04/12/2026)" (decisão 48; prazo da Tela 11). */
-function opcaoDaReuniao(x: ReuniaoEscuta, hoje: string, p: Parametros): string {
-  const prazo = formatarDia(prazoDaAta(x.data, p));
-  const situacao = situacaoDaReuniao(x, hoje, p);
-  const texto =
-    situacao === 'agendada' ? 'agendada' : situacao === 'ata_atrasada' ? `ata atrasada (o prazo era ${prazo})` : `ata a registrar até ${prazo}`;
-  return `${formatarDia(x.data)} · ${texto}`;
-}
 
 interface CampoProps {
   id: string;
@@ -210,7 +194,6 @@ export default function RelatorioMensal(): JSX.Element {
     registrarOcorrencia,
     responderOcorrencia,
     agendarReuniao,
-    registrarAta,
     anotacoes,
     anotar: anotarNoContexto,
     parametros,
@@ -219,9 +202,11 @@ export default function RelatorioMensal(): JSX.Element {
   } = useSemaforoDemo();
   const estadoDaFicha = useEstadoDaFicha();
   const { perfil } = usePerfil();
-  const { abreFicha } = perfil;
+  const { abreFicha, chave: doPerfil } = perfil;
   // A auditoria da Tela 11 mostra quem registrou.
   const anotar = (texto: string, formulario: Formulario): void => anotarNoContexto(texto, formulario, perfil.selo ?? perfil.nome);
+  // V2 p. 4: só a gestora de referência marca a reunião de escuta; o coordenador e o Relacionamento nem a veem.
+  const marcaReuniao = doPerfil === 'gestora_referencia';
   const caminho = caminhoDe(useLocation().pathname);
   const porta = PORTAS[caminho];
   const mostra = (parte: Parte): boolean => !porta || porta.partes.includes(parte);
@@ -264,13 +249,6 @@ export default function RelatorioMensal(): JSX.Element {
   }, [focarAviso]);
 
   const [dataReuniao, setDataReuniao] = useState(hoje);
-
-  const [reuniaoDaAta, setReuniaoDaAta] = useState('');
-  const [cronogramaConfirmado, setCronogramaConfirmado] = useState(true);
-  const [encaminhamentos, setEncaminhamentos] = useState('');
-  const [reservado, setReservado] = useState<TipoOcorrencia | ''>('');
-  /** A hora em que a ata com a queixa é registrada: o tempo de resposta da queixa conta daqui (decisão 50). */
-  const [horaReservado, setHoraReservado] = useState('');
 
   const id = Number(municipio);
   const escolhido = dados.municipios.find((m) => m.id === id);
@@ -329,10 +307,6 @@ export default function RelatorioMensal(): JSX.Element {
   const semResposta = dados.ocorrencias
     .filter((o) => o.municipio === id && o.respondida_em === null && (!porta || o.origem !== 'momento_reservado'))
     .sort((a, b) => a.registrada_em.localeCompare(b.registrada_em));
-  const reunioesSemAta = dados.reunioes
-    .filter((x) => x.municipio === id && x.ata_em === null)
-    .sort((a, b) => a.data.localeCompare(b.data));
-  const reuniaoEscolhida = reunioesSemAta.find((x) => String(x.id) === reuniaoDaAta);
 
   // Rodada 5: fica só o retorno do último registro. O "antes → agora" é calculado na hora; um retorno antigo
   // passaria a mostrar a piora causada por outro registro, como se fosse dele.
@@ -353,13 +327,12 @@ export default function RelatorioMensal(): JSX.Element {
     // Rodada 5: o retorno era do município anterior (ou um erro que a escolha já resolveu).
     setRetornos({});
     setCoordenadorEscolhido('');
-    setReuniaoDaAta('');
     setAvisoResposta('');
     setErrosResposta(null);
   };
 
   /** Registra no estado da sessão guardando a cor de antes, para a tela mostrar "antes → agora". */
-  const registrar = (form: Formulario, acao: () => Resultado, titulo: string, reservadoNaReuniao = false): boolean => {
+  const registrar = (form: Formulario, acao: () => Resultado, titulo: string): boolean => {
     const antes = sugeridaAgora(situacoes, id);
     const aguardandoAntes = situacao?.aguardando_comite ?? false;
     const r = acao();
@@ -367,7 +340,7 @@ export default function RelatorioMensal(): JSX.Element {
       mostrar(form, { ok: false, erros: r.erros });
       return false;
     }
-    if (antes) mostrar(form, { ok: true, municipio: id, titulo, antes, reservado: reservadoNaReuniao, aguardandoAntes });
+    if (antes) mostrar(form, { ok: true, municipio: id, titulo, antes, aguardandoAntes });
     return true;
   };
 
@@ -447,43 +420,6 @@ export default function RelatorioMensal(): JSX.Element {
       titulo: `Reunião de escuta marcada para ${formatarDia(dataReuniao)} (${nome}). A ata vai até ${diasUteis(parametros.dias_uteis_ata)} depois.`,
     });
     anotar(`${formatarDia(hoje)} · Reunião de escuta ${periodicidade} marcada para ${formatarDia(dataReuniao)} · ${nome}`, 'marcar');
-  };
-
-  const enviarAta = (e: FormEvent): void => {
-    e.preventDefault();
-    const reuniao = reuniaoEscolhida;
-    const ok = registrar(
-      'ata',
-      () => {
-        // A hora vem antes da ata: sem ela, nada entra (nem a ata sem a queixa).
-        if (reservado !== '' && !HORA.test(horaReservado)) {
-          return { ok: false, erros: ['Informe a hora deste registro (horas e minutos).'] };
-        }
-        const r = registrarAta(reuniao?.id ?? 0, { cronograma_confirmado: cronogramaConfirmado, encaminhamentos });
-        // A queixa do momento reservado é uma ocorrência própria (coleta 5): a data é a da reunião, quando foi
-        // feita; o registro é hoje, na hora informada, quando chega a quem responde (Para validar).
-        if (!r.ok || reservado === '' || !reuniao) return r;
-        return registrarOcorrencia({
-          municipio: id,
-          origem: 'momento_reservado',
-          tipo: reservado,
-          data: reuniao.data,
-          registrada_no_dia: hoje,
-          hora: horaReservado,
-        });
-      },
-      `Ata da reunião de ${reuniao ? formatarDia(reuniao.data) : ''} registrada para ${nome}.`,
-      reservado !== '',
-    );
-    if (!ok || !reuniao) return;
-    anotar(
-      `${formatarDia(hoje)} · Ata da reunião de escuta de ${formatarDia(reuniao.data)} · ${nome}${reservado === '' ? '' : ' · com queixa no momento reservado'}`,
-      'ata',
-    );
-    setReuniaoDaAta('');
-    setEncaminhamentos('');
-    setReservado('');
-    setHoraReservado('');
   };
 
   // V3 p. 8 (T7-05): o cronograma do mês que ele preenche, calculado na hora, em número inteiro (a linha não dá cor: as 2
@@ -597,7 +533,7 @@ export default function RelatorioMensal(): JSX.Element {
           {!porta && 'Os formulários que alimentam o Semáforo. '}O que você registrar entra na demonstração na hora
           {abreFicha ? ': a cor sugerida do município é recalculada, e o registro aparece na ficha do município.' : '.'} As datas ficam
           no ciclo atual, de {formatarDia(periodo.inicio)} até hoje
-          {mostra('marcar') && '; só a reunião de escuta pode ser marcada para depois de hoje'}. Sair do Semáforo ou recarregar a
+          {mostra('marcar') && marcaReuniao && '; só a reunião de escuta pode ser marcada para depois de hoje'}. Sair do Semáforo ou recarregar a
           página apaga tudo.
         </p>
       )}
@@ -858,16 +794,23 @@ export default function RelatorioMensal(): JSX.Element {
           </Secao>
         )}
 
-        {mostra('marcar') && (
+        {mostra('marcar') && marcaReuniao && (
           <Secao
             id="form-reuniao-marcar"
             titulo="Marcar a reunião de escuta"
             nivel={nivel}
-            nota={`A cada 6 meses no verde e a cada 3 meses no amarelo e no vermelho. A reunião é marcada antes (a data pode ser depois de hoje); a ata é registrada depois, até ${diasUteis(parametros.dias_uteis_ata)} após a reunião.`}
+            nota={`A cada 6 meses no verde e a cada 3 meses no amarelo e no vermelho. A reunião é marcada antes (a data pode ser depois de hoje); a ata é registrada depois, até ${diasUteis(parametros.dias_uteis_ata)} após a reunião, no Registrar (Tela 9), com o momento reservado à parte.`}
             aoEnviar={enviarMarcacao}
             botao="Marcar a reunião"
             retorno={retornos.marcar ?? null}
             para={nome}
+            depois={
+              escolhido && (
+                <p className="m-0 mt-3 text-sm">
+                  <Link to={`${RAIZ}/escuta/nova?municipio=${id}`}>Registrar a ata da reunião de {nome}</Link>
+                </p>
+              )
+            }
           >
             <div className="grid gap-3 sm:grid-cols-2">
               <Campo id="reuniao-data" rotulo="Data da reunião">
@@ -887,92 +830,6 @@ export default function RelatorioMensal(): JSX.Element {
                 ? `Periodicidade: ${periodicidade}, pela cor em vigor (${ROTULO_COR[situacao.cor_vigente]}).`
                 : 'Periodicidade: sai da cor em vigor do município (semestral no verde; trimestral no amarelo e no vermelho).'}
             </p>
-          </Secao>
-        )}
-
-        {mostra('ata') && (
-          <Secao
-            id="form-reuniao-ata"
-            titulo="Ata da reunião de escuta"
-            nivel={nivel}
-            nota={`A ata entra no dia da reunião ou depois, até ${diasUteis(parametros.dias_uteis_ata)}; passado o prazo, a reunião aparece como ata atrasada no painel da gestora. O momento reservado entra junto com a ata.`}
-            aoEnviar={enviarAta}
-            botao="Registrar a ata"
-            retorno={retornos.ata ?? null}
-            para={nome}
-          >
-            <Campo id="ata-reuniao" rotulo="Reunião">
-              <select id="ata-reuniao" className={CLASSE_CAMPO} value={reuniaoDaAta} onChange={(e) => setReuniaoDaAta(e.target.value)}>
-                <option value="">
-                  {!escolhido
-                    ? 'Escolha antes o município'
-                    : reunioesSemAta.length === 0
-                      ? 'Nenhuma reunião sem ata: marque uma acima'
-                      : 'Escolha a reunião'}
-                </option>
-                {reunioesSemAta.map((x) => (
-                  <option key={x.id} value={String(x.id)}>
-                    {opcaoDaReuniao(x, hoje, parametrosDaData(x.data))}
-                  </option>
-                ))}
-              </select>
-            </Campo>
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                className={CLASSE_MARCA}
-                checked={cronogramaConfirmado}
-                onChange={(e) => setCronogramaConfirmado(e.target.checked)}
-              />
-              O município confirmou o cronograma
-            </label>
-            <Campo id="reuniao-combinado" rotulo="O que ficou combinado">
-              <textarea
-                id="reuniao-combinado"
-                rows={2}
-                className={CLASSE_CAMPO}
-                value={encaminhamentos}
-                onChange={(e) => setEncaminhamentos(e.target.value)}
-              />
-            </Campo>
-            <fieldset className="m-0 rounded border border-[#d9d9d9] p-3">
-              <legend className="px-1 font-semibold">Momento reservado</legend>
-              <p className="mb-2 mt-0 text-sm">
-                Na versão real, o momento reservado é confidencial: só a gestora de referência principal do município, a Líder
-                do NFP e a SPE leem o que for registrado aqui; ninguém mais. No protótipo, quem entra na Integra vê tudo.
-              </p>
-              <Campo id="reuniao-reservado" rotulo="Queixa no momento reservado">
-                <select
-                  id="reuniao-reservado"
-                  className={CLASSE_CAMPO}
-                  value={reservado}
-                  onChange={(e) => setReservado(e.target.value as TipoOcorrencia | '')}
-                >
-                  <option value="">Nenhuma</option>
-                  {(Object.keys(TIPOS) as TipoOcorrencia[]).map((t) => (
-                    <option key={t} value={t}>
-                      {TIPOS[t]}
-                    </option>
-                  ))}
-                </select>
-              </Campo>
-              {reservado !== '' && (
-                <Campo id="reuniao-reservado-hora" rotulo="Hora deste registro">
-                  <input
-                    id="reuniao-reservado-hora"
-                    type="time"
-                    aria-describedby="reuniao-reservado-hora-nota"
-                    className={CLASSE_CAMPO}
-                    value={horaReservado}
-                    onChange={(e) => setHoraReservado(e.target.value)}
-                  />
-                  <span id="reuniao-reservado-hora-nota" className="mt-1 block text-sm">
-                    A queixa fica com a data da reunião. O tempo de resposta conta de hoje, nesta hora, quando ela chega a
-                    quem responde.
-                  </span>
-                </Campo>
-              )}
-            </fieldset>
           </Secao>
         )}
 

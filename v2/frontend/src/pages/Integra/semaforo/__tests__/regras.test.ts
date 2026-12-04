@@ -157,7 +157,8 @@ describe('Seção 3: os 5 indicadores', () => {
       'Média da pesquisa do articulador',
       'Nota NPS do articulador',
       'Cronograma cumprido',
-      'Ocorrências via Relacionamento ou distribuidor',
+      // S12 (02/12/2026): o fluxo único, a reunião de escuta e o momento reservado.
+      'Ocorrências',
       'Resposta à pesquisa',
     ]);
     // Decisão 30: a cor sai do número exato, então a régua não pode ter buraco entre 3,24 e 3,25.

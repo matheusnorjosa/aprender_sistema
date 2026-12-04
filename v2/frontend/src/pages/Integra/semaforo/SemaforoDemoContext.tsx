@@ -22,12 +22,15 @@ import type { Coordenador } from '../dados/tipos';
 import {
   aplicarVermelhoAutomatico,
   avaliarMunicipio,
+  chaveDoRelatorio,
   doSistema,
   gerarDadosSemaforo,
   mesesDoCiclo,
   periodoDoCiclo,
   tarefasDepoisDaPublicacao,
   type DadosSemaforo,
+  type MomentoReservado,
+  type OcorrenciaDaEscuta,
   type ReuniaoComite,
   type ReuniaoEscuta,
   type SituacaoMunicipio,
@@ -43,8 +46,18 @@ import {
   type ObservacaoFormacao,
   type Reabertura,
 } from './pedagogica';
-import { lista, periodicidadeDaCor, statusDaOcorrencia, tarefaAberta, validarDecisao } from './regras';
-import type { Cor, DecisaoComite, Ocorrencia, RelatorioMensal, RespostaPesquisa, StatusOcorrencia, TipoOcorrencia } from './tipos';
+import { DIAS_ENTRE_REUNIOES, lista, periodicidadeDaCor, statusDaOcorrencia, tarefaAberta, validarDecisao } from './regras';
+import type {
+  Cor,
+  DecisaoComite,
+  NumerosCronograma,
+  Ocorrencia,
+  OrigemOcorrencia,
+  RelatorioMensal,
+  RespostaPesquisa,
+  StatusOcorrencia,
+  TipoOcorrencia,
+} from './tipos';
 
 export interface EstadoSemaforoDemo {
   /** Os dados como vieram do gerador (não mudam na sessão). */
@@ -63,6 +76,8 @@ export interface EstadoSemaforoDemo {
   reaberturas: Reabertura[];
   /** As devolutivas trimestrais registradas na sessão (D8), da mais antiga à mais nova. */
   devolutivas: Devolutiva[];
+  /** "Salvar rascunho" da Tela 9, por município. */
+  rascunhos: Readonly<Record<number, RascunhoEscuta>>;
 }
 
 /** Plano, pergunta 15: a devolutiva trimestral que a gestora de referência registra para um coordenador. */
@@ -118,6 +133,8 @@ export type AcaoSemaforoDemo =
   | { tipo: 'parametros'; parametros: Parametros; alteracoes: readonly Alteracao[] }
   | { tipo: 'observacao'; observacao: ObservacaoFormacao }
   | { tipo: 'reabertura'; reabertura: Reabertura }
+  | { tipo: 'escuta'; reuniao: ReuniaoEscuta; ocorrencias: Ocorrencia[] }
+  | { tipo: 'rascunho'; municipio: number; rascunho: RascunhoEscuta | null }
   | { tipo: 'restaurar' };
 
 /**
@@ -272,6 +289,24 @@ export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemafo
     }
     case 'reabertura':
       return { ...estado, reaberturas: [...estado.reaberturas, acao.reabertura] };
+    case 'escuta': {
+      // Tela 9: a reunião (marcada, ou nova) com a ata ou o momento reservado, e as ocorrências dela, de uma vez só.
+      const { reuniao, ocorrencias } = acao;
+      const reunioes = d.reunioes.some((r) => r.id === reuniao.id)
+        ? d.reunioes.map((r) => (r.id === reuniao.id ? reuniao : r))
+        : [...d.reunioes, reuniao];
+      const depois = { ...d, reunioes, ocorrencias: [...d.ocorrencias, ...ocorrencias] };
+      // V2 p14: a ata que entra agora (e não o momento reservado sozinho) conclui a reunião com a Secretaria.
+      const ataEm = reuniao.ata_em;
+      const ataNova = ataEm !== null && !d.reunioes.some((r) => r.id === reuniao.id && r.ata_em !== null);
+      return comDado(ataNova ? concluirReuniaoComSecretaria(depois, reuniao, ataEm) : depois, reuniao.municipio, reuniao.data);
+    }
+    case 'rascunho': {
+      const rascunhos: Record<number, RascunhoEscuta> = { ...estado.rascunhos };
+      if (acao.rascunho) rascunhos[acao.municipio] = acao.rascunho;
+      else delete rascunhos[acao.municipio];
+      return { ...estado, rascunhos };
+    }
     case 'restaurar':
       return {
         ...estado,
@@ -282,11 +317,14 @@ export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemafo
         observacoes: [],
         reaberturas: [],
         devolutivas: [],
+        rascunhos: {},
       };
   }
 }
 
 export type Resultado = { ok: true } | { ok: false; erros: string[] };
+/** Tela 9: com a reunião em que o registro entrou (a marcada, ou a nova). */
+export type ResultadoDaEscuta = { ok: true; reuniao: number } | { ok: false; erros: string[] };
 
 export type NovaResposta = Pick<RespostaPesquisa, 'municipio' | 'funcao_respondente' | 'identificacao' | 'itens' | 'nps' | 'comentario'>;
 /**
@@ -312,6 +350,56 @@ export type NovaReuniao = Omit<ReuniaoEscuta, 'id' | 'ata_em'>;
 /** Reunião marcada; a ata vem depois (decisão 48). A periodicidade sai da cor em vigor (rodada 5). */
 export type NovaAgenda = Pick<ReuniaoEscuta, 'municipio' | 'data'>;
 export type NovaAta = Pick<ReuniaoEscuta, 'cronograma_confirmado' | 'encaminhamentos'>;
+
+/** O que as duas partes da Tela 9 têm em comum: a reunião, a hora do registro e as ocorrências relatadas. */
+interface ParteDaEscuta {
+  municipio: number;
+  /** A reunião marcada, ainda sem ata; `null` = a reunião entra agora, com `data`. */
+  reuniao: number | null;
+  data: string;
+  /** HH:MM do registro: o tempo de resposta das ocorrências conta daqui (decisão 50). */
+  hora: string;
+  ocorrencias: readonly OcorrenciaDaEscuta[];
+}
+
+/** A aba "Reunião de escuta" da Tela 9: a ata, com os números do cronograma confirmados com o município. */
+export type NovaAtaDaEscuta = ParteDaEscuta &
+  Pick<ReuniaoEscuta, 'encaminhamentos'> &
+  Required<Pick<ReuniaoEscuta, 'participantes' | 'coordenadores_presentes' | 'pauta' | 'ata' | 'cronograma'>> & {
+    /**
+     * Os relatórios (`chaveDoRelatorio`) que estavam na coluna "Relatório" quando o confirmado foi escrito (o rascunho
+     * guarda); sem eles, os de agora. Os que chegam depois somam ao confirmado (I3).
+     */
+    relatorios_vistos?: readonly string[];
+  };
+
+/** A aba "Momento reservado" da Tela 9 (D12), registrada à parte da ata (S9). */
+export type NovoMomentoReservado = ParteDaEscuta & Pick<MomentoReservado, 'percepcoes'>;
+
+/** "Salvar rascunho" da Tela 9: o formulário como está, até registrar a ata ou sair do Semáforo. */
+export interface RascunhoEscuta {
+  data: string;
+  participantes: string;
+  coordenadores_presentes: string;
+  pauta: string;
+  ata: string;
+  encaminhamentos: string;
+  /** Os números confirmados como estão escritos nos campos. */
+  confirmado: Record<keyof NumerosCronograma, string>;
+  ocorrencias: OcorrenciaDaEscuta[];
+  percepcoes: string;
+  ocorrencias_reservado: OcorrenciaDaEscuta[];
+  /** Os relatórios que o formulário viu ao nascer: o confirmado do rascunho vale por eles (`NovaAtaDaEscuta`). */
+  relatorios_vistos: string[];
+}
+
+/** Os rótulos da Tela 9 para os números do cronograma, na ordem do desenho (p10 Z5). */
+export const ROTULO_NUMERO: Record<keyof NumerosCronograma, string> = {
+  formacoes_previstas: 'Formações previstas',
+  formacoes_realizadas: 'Formações realizadas',
+  visitas_previstas: 'Visitas previstas',
+  visitas_realizadas: 'Visitas realizadas',
+};
 
 export interface ValorSemaforoDemo {
   /** Os dados com o que foi registrado na sessão. */
@@ -345,6 +433,17 @@ export interface ValorSemaforoDemo {
   agendarReuniao: (reuniao: NovaAgenda) => Resultado;
   /** Registra a ata (hoje) de uma reunião marcada, no dia dela ou depois. */
   registrarAta: (reuniao: number, ata: NovaAta) => Resultado;
+  /** Tela 9: a ata (hoje) da reunião marcada, ou de uma nova; as ocorrências entram com origem "escuta". */
+  registrarAtaDaEscuta: (ata: NovaAtaDaEscuta) => ResultadoDaEscuta;
+  /**
+   * Tela 9 (S9 e D12): o momento reservado, à parte da ata (antes ou depois dela, na mesma reunião); as ocorrências
+   * entram sem o texto confidencial.
+   */
+  registrarMomentoReservado: (reservado: NovoMomentoReservado) => ResultadoDaEscuta;
+  /** "Salvar rascunho" da Tela 9, por município (o `rascunhos` é o da Tela 6). */
+  rascunhosDaEscuta: Readonly<Record<number, RascunhoEscuta>>;
+  /** Guarda (ou apaga, com `null`) o rascunho da Tela 9 do município. */
+  salvarRascunho: (municipio: number, rascunho: RascunhoEscuta | null) => void;
   /** A SPE marca a data do Comitê ordinário do ciclo atual (decisão 40). */
   marcarComite: (data: string) => Resultado;
   /** A SPE convoca o Comitê extraordinário para hoje (decisão 41). */
@@ -422,6 +521,50 @@ const FUSO = ':00-03:00';
 /** Só para chamadas sem a hora (os testes do contexto): as telas pedem a hora a quem registra. */
 const HORA_PADRAO = '09:00';
 
+const DIA = 86_400_000;
+
+/**
+ * Rodada 5: a reunião de escuta é uma por vez. A reunião do município que já aconteceu (até hoje) a menos de `dias`
+ * dias da data (`dias_entre_reunioes` da Tela 11); a marcada para depois de hoje não conta aqui (a Tela 9 só a avisa).
+ */
+export function reuniaoFeitaPerto(
+  reunioes: readonly ReuniaoEscuta[],
+  municipio: number,
+  data: string,
+  hoje: string,
+  dias: number = DIAS_ENTRE_REUNIOES,
+): ReuniaoEscuta | undefined {
+  return reunioes.find((x) => x.municipio === municipio && x.data <= hoje && Math.abs(Date.parse(x.data) - Date.parse(data)) < dias * DIA);
+}
+
+const erroReuniaoPerto = (perto: ReuniaoEscuta, dias: number): string =>
+  `Já há uma reunião de escuta em ${dataBr(perto.data)}, a menos de ${dias} dias desta data. A reunião é uma por vez: escolha uma data a ${dias} dias ou mais dela.`;
+
+/** Tela 9: a hora do registro e a descrição de cada ocorrência relatada. */
+function errosDaParte(p: ParteDaEscuta): string[] {
+  const erros: string[] = [];
+  if (!HORA.test(p.hora)) erros.push('Informe a hora do registro (horas e minutos).');
+  if (p.ocorrencias.some((o) => o.descricao.trim() === '')) erros.push('Escreva a descrição de cada ocorrência.');
+  return erros;
+}
+
+/**
+ * As ocorrências relatadas na reunião (ou no momento reservado), com a data da reunião, registradas hoje na hora
+ * informada. A do momento reservado vai sem a descrição: entra no indicador sem o texto confidencial (V2 p. 4).
+ */
+function ocorrenciasDaEscuta(p: ParteDaEscuta, data: string, origem: OrigemOcorrencia, primeiroId: number, hoje: string): Ocorrencia[] {
+  return p.ocorrencias.map((o, i) => ({
+    id: primeiroId + i,
+    municipio: p.municipio,
+    data,
+    registrada_em: `${hoje}T${p.hora}${FUSO}`,
+    respondida_em: null,
+    origem,
+    tipo: o.tipo,
+    ...(origem === 'momento_reservado' ? {} : { descricao: o.descricao.trim() }),
+  }));
+}
+
 interface SemaforoDemoProviderProps {
   children: ReactNode;
   /** Para testes; por padrão, `gerarDadosSemaforo()`. */
@@ -440,6 +583,7 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       observacoes: [],
       reaberturas: [],
       devolutivas: [],
+      rascunhos: {},
     };
   });
   const atual = estado.dados;
@@ -651,13 +795,9 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
         erros.length === 0
           ? atual.reunioes
               .filter((x) => x.municipio === r.municipio)
-              .find((x) => Math.abs(Date.parse(x.data) - Date.parse(r.data)) < dias * 86_400_000)
+              .find((x) => Math.abs(Date.parse(x.data) - Date.parse(r.data)) < dias * DIA)
           : undefined;
-      if (perto) {
-        erros.push(
-          `Já há uma reunião de escuta em ${dataBr(perto.data)}, a menos de ${dias} dias desta data. A reunião é uma por vez: escolha uma data a ${dias} dias ou mais dela.`,
-        );
-      }
+      if (perto) erros.push(erroReuniaoPerto(perto, dias));
       const situacao = situacoes.find((s) => s.municipio === r.municipio);
       if (erros.length > 0 || !situacao) return { ok: false, erros };
       const reuniao: ReuniaoEscuta = {
@@ -688,6 +828,100 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       return { ok: true };
     },
     [atual.reunioes, hoje],
+  );
+
+  /**
+   * A reunião da Tela 9: a marcada (`reuniao`) ou uma nova, com a data escrita (do ciclo atual, até hoje). `parte` é
+   * o que vai entrar nela: a ata ou o momento reservado que já entrou é recusado.
+   */
+  const reuniaoDaEscuta = useCallback(
+    (p: ParteDaEscuta, parte: 'ata' | 'reservado'): { erros: string[]; reuniao: ReuniaoEscuta | null } => {
+      if (p.reuniao === null) {
+        const erros = errosBase(p.municipio, p.data);
+        // Uma reunião por vez, como em "Marcar a reunião" (`agendarReuniao`).
+        const dias = parametros.dias_entre_reunioes;
+        const perto = erros.length === 0 ? reuniaoFeitaPerto(atual.reunioes, p.municipio, p.data, hoje, dias) : undefined;
+        if (perto) erros.push(erroReuniaoPerto(perto, dias));
+        const situacao = situacoes.find((s) => s.municipio === p.municipio);
+        if (erros.length > 0 || !situacao) return { erros: erros.length > 0 ? erros : ['Escolha um município da lista.'], reuniao: null };
+        const nova: ReuniaoEscuta = {
+          id: proximoId(atual.reunioes),
+          municipio: p.municipio,
+          data: p.data,
+          periodicidade: periodicidadeDaCor(situacao.cor_vigente),
+          ata_em: null,
+          cronograma_confirmado: false,
+          encaminhamentos: '',
+        };
+        return { erros, reuniao: nova };
+      }
+      const r = atual.reunioes.find((x) => x.id === p.reuniao && x.municipio === p.municipio);
+      if (!r) return { erros: ['Escolha uma reunião da lista.'], reuniao: null };
+      if (parte === 'ata' && r.ata_em !== null) return { erros: ['A ata desta reunião já foi registrada.'], reuniao: null };
+      if (parte === 'reservado' && r.reservado) return { erros: ['O momento reservado desta reunião já foi registrado.'], reuniao: null };
+      if (r.data > hoje) {
+        const quando = parte === 'ata' ? 'A ata só pode ser registrada no dia da reunião ou depois' : 'O momento reservado é registrado no dia da reunião';
+        return { erros: [`${quando} (${dataBr(r.data)}).`], reuniao: null };
+      }
+      return { erros: [], reuniao: r };
+    },
+    [atual.reunioes, hoje, errosBase, situacoes, parametros.dias_entre_reunioes],
+  );
+
+  const registrarAtaDaEscuta = useCallback(
+    (a: NovaAtaDaEscuta): ResultadoDaEscuta => {
+      const { erros, reuniao } = reuniaoDaEscuta(a, 'ata');
+      if (a.ata.trim() === '') erros.push('Escreva a ata: o registro do que foi conversado.');
+      for (const [chave, rotulo] of Object.entries(ROTULO_NUMERO) as [keyof NumerosCronograma, string][]) {
+        if (!naoNegativo(a.cronograma[chave])) erros.push(`${rotulo} (confirmado): escreva um número inteiro a partir de 0.`);
+      }
+      erros.push(...errosDaParte(a));
+      if (erros.length > 0 || !reuniao) return { ok: false, erros };
+      dispatch({
+        tipo: 'escuta',
+        reuniao: {
+          ...reuniao,
+          participantes: a.participantes.trim(),
+          coordenadores_presentes: a.coordenadores_presentes.trim(),
+          pauta: a.pauta.trim(),
+          ata: a.ata.trim(),
+          encaminhamentos: a.encaminhamentos.trim(),
+          // "Vale o confirmado": o município confirmou ou corrigiu os números dos relatórios que já tinham chegado
+          // quando o confirmado foi escrito (o rascunho guarda quais eram).
+          cronograma: { ...a.cronograma },
+          relatorios_na_escuta: [
+            ...(a.relatorios_vistos ?? atual.relatorios.filter((r) => r.municipio === a.municipio).map(chaveDoRelatorio)),
+          ],
+          cronograma_confirmado: true,
+          ata_em: hoje,
+        },
+        ocorrencias: ocorrenciasDaEscuta(a, reuniao.data, 'reuniao_escuta', proximoId(atual.ocorrencias), hoje),
+      });
+      return { ok: true, reuniao: reuniao.id };
+    },
+    [atual.ocorrencias, atual.relatorios, hoje, reuniaoDaEscuta],
+  );
+
+  const registrarMomentoReservado = useCallback(
+    (m: NovoMomentoReservado): ResultadoDaEscuta => {
+      const { erros, reuniao } = reuniaoDaEscuta(m, 'reservado');
+      if (m.percepcoes.trim() === '') erros.push('Escreva as percepções do articulador.');
+      erros.push(...errosDaParte(m));
+      if (erros.length > 0 || !reuniao) return { ok: false, erros };
+      const relatadas = m.ocorrencias.map((o) => ({ descricao: o.descricao.trim(), tipo: o.tipo }));
+      dispatch({
+        tipo: 'escuta',
+        reuniao: { ...reuniao, reservado: { registrado_em: hoje, percepcoes: m.percepcoes.trim(), ocorrencias: relatadas } },
+        ocorrencias: ocorrenciasDaEscuta(m, reuniao.data, 'momento_reservado', proximoId(atual.ocorrencias), hoje),
+      });
+      return { ok: true, reuniao: reuniao.id };
+    },
+    [atual.ocorrencias, hoje, reuniaoDaEscuta],
+  );
+
+  const salvarRascunho = useCallback(
+    (municipio: number, rascunho: RascunhoEscuta | null) => dispatch({ tipo: 'rascunho', municipio, rascunho }),
+    [],
   );
 
   const marcarComite = useCallback(
@@ -844,6 +1078,10 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       registrarReuniao,
       agendarReuniao,
       registrarAta,
+      registrarAtaDaEscuta,
+      registrarMomentoReservado,
+      rascunhosDaEscuta: estado.rascunhos,
+      salvarRascunho,
       marcarComite,
       convocarExtraordinario,
       decidir,
@@ -881,6 +1119,10 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       registrarObservacao,
       reabrirRelatorio,
       rascunhos,
+      estado.rascunhos,
+      registrarAtaDaEscuta,
+      registrarMomentoReservado,
+      salvarRascunho,
       situacoes,
       registrarResposta,
       registrarOcorrencia,

@@ -63,6 +63,12 @@ export interface RelatorioMensal {
   justificativa?: string;
 }
 
+/** Os números do cronograma: do relatório mensal, somados no ciclo, ou confirmados na reunião de escuta (Tela 9). */
+export type NumerosCronograma = Pick<
+  RelatorioMensal,
+  'formacoes_previstas' | 'formacoes_realizadas' | 'visitas_previstas' | 'visitas_realizadas'
+>;
+
 /** Ocorrência leve: dúvida, ajuste de agenda, pedido de material. Reclamação: sobre o coordenador ou os projetos. */
 export type TipoOcorrencia = 'leve' | 'reclamacao';
 
@@ -91,7 +97,10 @@ export interface Ocorrencia {
   canal?: CanalOcorrencia;
   /** No fluxo único, quem trouxe a ocorrência: o Relacionamento ou um distribuidor (a "Origem" da Tela 8, V2 p10). */
   trazida_por?: 'relacionamento' | 'distribuidor';
-  /** O que o município relatou, com as palavras dele. */
+  /**
+   * O que o município relatou, com as palavras dele (Tela 8; na Tela 9, o que foi relatado na reunião). A do momento
+   * reservado fica sem: o texto é confidencial (V2 p. 4).
+   */
   descricao?: string;
   /** Sem ele, sai da resposta (`statusDaOcorrencia`). */
   status?: StatusOcorrencia;

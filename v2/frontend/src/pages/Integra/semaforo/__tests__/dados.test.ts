@@ -23,15 +23,20 @@ import {
   gerarDadosSemaforo,
   mesesCurtosDoCiclo,
   mesesDoCiclo,
+  momentosReservados,
   periodoDoCiclo,
+  chaveDoRelatorio,
+  relatadoNoCiclo,
   tarefasDepoisDaPublicacao,
   valoresDoCiclo,
   type ColetasSemaforo,
   type DadosSemaforo,
   type MunicipioSemaforo,
+  type ReuniaoEscuta,
 } from '../dados';
 import {
   classificar,
+  corCronograma,
   criarTarefas,
   estadoDaTarefa,
   horasEntre,
@@ -975,5 +980,111 @@ describe('rodada 4: correções dos dados simulados', () => {
     const h = municipio(HISTORIAS_SEMAFORO.vermelho_prazo_hoje);
     const recentes = dados.reunioes.filter((r) => r.municipio === h.id && r.data >= '2026-11-01');
     expect(recentes.map((r) => [r.data, r.ata_em])).toEqual([['2026-12-04', null]]);
+  });
+});
+
+/** Tela 9 (p10 Z5) e o plano (I3): "Vale o confirmado". O município confirma ou corrige na escuta os números do relatório. */
+describe('cronograma: vale o confirmado na reunião de escuta', () => {
+  const projetos = [
+    { id: 1, nome: 'NOVO LENDO', coordenador: 101, articulador: 'Articulador(a) A' },
+    { id: 2, nome: 'TEMA', coordenador: 102, articulador: 'Articulador(a) A' },
+  ];
+  const m: MunicipioSemaforo = { id: 7, nome: 'Teste', uf: 'CE', coordenador: 101, gestora_referencia: 1, projetos };
+  const rel = (projeto: number, mes: string, previstas: number, realizadas: number): RelatorioMensal => ({
+    id: projeto * 100 + Number(mes.slice(5)),
+    municipio: 7,
+    projeto,
+    coordenador: projeto === 1 ? 101 : 102,
+    mes,
+    formacoes_previstas: previstas,
+    formacoes_realizadas: realizadas,
+    visitas_previstas: 2,
+    visitas_realizadas: 2,
+  });
+  const relatorios = [rel(1, '2026-09', 4, 4), rel(2, '2026-10', 4, 4), rel(1, '2026-08', 9, 1)];
+  /** A reunião viu os relatórios que já tinham chegado: os do ciclo, de setembro e outubro. */
+  const escuta = (data: string, ata_em: string | null, vistos = relatorios): ReuniaoEscuta => ({
+    id: 1,
+    municipio: 7,
+    data,
+    periodicidade: 'trimestral',
+    ata_em,
+    cronograma_confirmado: true,
+    encaminhamentos: '',
+    cronograma: { formacoes_previstas: 8, formacoes_realizadas: 6, visitas_previstas: 4, visitas_realizadas: 3 },
+    relatorios_na_escuta: vistos.map(chaveDoRelatorio),
+  });
+  const coletas = (reunioes: ReuniaoEscuta[], todos = relatorios): ColetasSemaforo => ({
+    ciclos: ['2026.4', '2026.5'],
+    municipios: [m],
+    respostas: [],
+    relatorios: todos,
+    ocorrencias: [],
+    reunioes,
+  });
+
+  it('o relatado no ciclo soma os relatórios mensais dos meses do ciclo, de todos os projetos', () => {
+    expect(relatadoNoCiclo(coletas([]), 7, '2026.5')).toEqual({
+      formacoes_previstas: 8,
+      formacoes_realizadas: 8,
+      visitas_previstas: 4,
+      visitas_realizadas: 4,
+    });
+  });
+
+  it('com a ata registrada no ciclo, o cronograma é o confirmado: 9 de 12 = 75%, amarelo', () => {
+    expect(valoresDoCiclo(coletas([]), 7, '2026.5', '2026-10-31').cronograma).toBe(100);
+    const v = valoresDoCiclo(coletas([escuta('2026-10-20', '2026-10-22')]), 7, '2026.5', '2026-10-31');
+    expect(v.cronograma).toBe(75);
+    expect(corCronograma(v.cronograma)).toBe('amarelo');
+  });
+
+  it('o relatório que chega depois da reunião soma ao confirmado: a escuta não apaga o resto do ciclo', () => {
+    // Reunião em setembro, que só viu o relatório de setembro do projeto 1; o de outubro do projeto 2 chega depois, com
+    // 0 de 4 formações: 8 + 4 previstas e 6 + 0 realizadas, mais 4 + 2 visitas previstas e 3 + 2 realizadas = 11 de 18.
+    const outubro = rel(2, '2026-10', 4, 0);
+    const v = valoresDoCiclo(coletas([escuta('2026-09-20', '2026-09-22', [relatorios[0]!])], [relatorios[0]!, outubro]), 7, '2026.5', '2026-10-31');
+    expect(v.cronograma).toBeCloseTo((11 / 18) * 100, 5);
+    expect(corCronograma(v.cronograma)).toBe('vermelho');
+  });
+
+  it('o relatório que a reunião viu e foi corrigido depois não conta de novo: vale o confirmado', () => {
+    const corrigido = { ...rel(1, '2026-09', 4, 0), id: 999 };
+    const v = valoresDoCiclo(coletas([escuta('2026-10-20', '2026-10-22')], [corrigido, relatorios[1]!]), 7, '2026.5', '2026-10-31');
+    expect(v.cronograma).toBe(75);
+  });
+
+  it('uma ata do ciclo sem números, com data depois, não apaga o confirmado de uma reunião anterior', () => {
+    const semNumeros = { ...escuta('2026-10-25', '2026-10-26'), id: 2 };
+    delete semNumeros.cronograma;
+    expect(valoresDoCiclo(coletas([escuta('2026-10-20', '2026-10-22'), semNumeros]), 7, '2026.5', '2026-10-31').cronograma).toBe(75);
+  });
+
+  it('sem a ata, com a ata depois da data de referência ou com a reunião de outro ciclo, vale o relatório', () => {
+    for (const r of [escuta('2026-10-20', null), escuta('2026-10-20', '2026-11-02'), escuta('2026-08-20', '2026-08-21')]) {
+      expect(valoresDoCiclo(coletas([r]), 7, '2026.5', '2026-10-31').cronograma, `${r.data} ${r.ata_em}`).toBe(100);
+    }
+  });
+});
+
+describe('momentosReservados: o que a Tela 9 registrou no momento reservado, para a aba da Ficha', () => {
+  const base = { municipio: 7, periodicidade: 'trimestral', ata_em: null, cronograma_confirmado: false, encaminhamentos: '' } as const;
+  const reservado = (registrado_em: string, percepcoes: string) => ({ registrado_em, percepcoes, ocorrencias: [{ descricao: 'Pediu outro horário', tipo: 'leve' as const }] });
+  const reunioes: ReuniaoEscuta[] = [
+    { ...base, id: 1, data: '2026-08-10', reservado: reservado('2026-08-10', 'Antiga') },
+    { ...base, id: 2, data: '2026-11-20', reservado: reservado('2026-11-20', 'Nova') },
+    { ...base, id: 3, data: '2026-11-25' },
+    { ...base, id: 4, municipio: 8, data: '2026-11-21', reservado: reservado('2026-11-21', 'Outro município') },
+  ];
+
+  it('lista só as reuniões do município com o momento reservado registrado, da mais nova à mais antiga', () => {
+    expect(momentosReservados({ reunioes }, 7)).toEqual([
+      { reuniao: 2, data: '2026-11-20', ...reservado('2026-11-20', 'Nova') },
+      { reuniao: 1, data: '2026-08-10', ...reservado('2026-08-10', 'Antiga') },
+    ]);
+  });
+
+  it('sem reuniões, nada', () => {
+    expect(momentosReservados({}, 7)).toEqual([]);
   });
 });

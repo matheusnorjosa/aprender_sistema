@@ -12,9 +12,11 @@ import Comite from '../Comite';
 import { gerarDadosSemaforo, periodoDoCiclo } from '../dados';
 import FichaMunicipio from '../FichaMunicipio';
 import IndicadoresSpe from '../IndicadoresSpe';
+import { PerfilContext, perfilPorChave } from '../navegacao';
 import PainelGestora from '../PainelGestora';
 import { PARAMETROS_PADRAO, type Parametros } from '../parametros';
 import { horasEntre, somarDiasUteis } from '../regras';
+import RegistroEscuta from '../RegistroEscuta';
 import RelatorioMensal from '../RelatorioMensal';
 import { ALTERACOES_DE_EXEMPLO, SemaforoDemoProvider, useSemaforoDemo } from '../SemaforoDemoContext';
 
@@ -174,14 +176,23 @@ describe('os textos das telas seguem os números salvos na Tela 11', { timeout: 
     x.amarelos_para_vermelho = 2;
   });
 
+  /** A tela com a gestora de referência: só ela marca a reunião de escuta e registra a ata (V2 p. 4). */
+  const daGestora = (tela: ReactNode): ReactNode => (
+    <PerfilContext.Provider value={{ perfil: perfilPorChave('gestora_referencia'), escolher: () => undefined }}>{tela}</PerfilContext.Provider>
+  );
+
   it('relatório mensal e reunião de escuta: o prazo do relatório e o da ata', async () => {
-    mostrar(p, <RelatorioMensal />);
+    mostrar(p, daGestora(<RelatorioMensal />));
     const m = DADOS.municipios.find((x) => x.coordenador !== null)!;
     await userEvent.selectOptions(await screen.findByLabelText('Município'), String(m.id));
     const relatorio = screen.getByRole('region', { name: 'Relatório mensal do coordenador' });
     expect(within(relatorio).getByText(/^Prazo do relatório de/)).toHaveTextContent('(9º dia útil do mês seguinte)');
-    expect(screen.getByText(/a ata é registrada depois, até 8 dias úteis após a reunião\.$/)).toBeInTheDocument();
-    expect(screen.getByText(/^A ata entra no dia da reunião ou depois, até 8 dias úteis;/)).toBeInTheDocument();
+    expect(screen.getByText(/a ata é registrada depois, até 8 dias úteis após a reunião, no Registrar \(Tela 9\)/)).toBeInTheDocument();
+  });
+
+  it('Tela 9: o prazo da ata da reunião nova', async () => {
+    mostrar(p, daGestora(<RegistroEscuta />));
+    expect(await screen.findByText(/^Ata até/)).toHaveTextContent(/\(8 dias úteis\)$/);
   });
 
   it('painel da gestora: o prazo da ata', async () => {

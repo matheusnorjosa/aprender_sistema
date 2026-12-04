@@ -341,7 +341,8 @@ describe('os dados simulados de "Minhas ocorrências" (X-03)', () => {
       const s = avaliarMunicipio(DADOS, id);
       expect(s.cor_vigente).toBe('amarelo');
       expect(s.ciclos.at(-1)!.resultado).toMatchObject({ cor: 'amarelo', motivo: 'pior_indicador', decisivos: ['ocorrencias'] });
-      expect(explicarCor(s.ciclos.at(-1)!.resultado)).toMatch(/^Amarelo: Ocorrências .* em amarelo\.$/);
+      // S12 (PR J): o indicador se chama só "Ocorrências".
+      expect(explicarCor(s.ciclos.at(-1)!.resultado)).toBe('Amarelo: Ocorrências em amarelo.');
     }
   });
 });

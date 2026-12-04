@@ -9,6 +9,7 @@ import { useEffect, useRef, type JSX } from 'react';
 import { CLASSE_CAMPO, CLASSE_ROTULO, formatarDia } from '../../ica/componentes/estilos';
 import { QUEM_VE, type ChaveTela } from '../../quemVe';
 import { usePerfil } from '../navegacao';
+import { VISUAL_SEMAFORO } from '../../visual';
 import { explicarCor, mudancaEntreCiclos, ROTULO_COR, textoSemDado } from '../regras';
 import type { MunicipioSemaforo } from '../dados';
 import { useSemaforoDemo } from '../SemaforoDemoContext';
@@ -89,9 +90,10 @@ export function CampoMunicipio({ id, valor, aoMudar, filtro, rotulo = 'Municípi
  * Erros do registro (role="alert"), ou o "antes → agora" da cor sugerida, com o alerta quando piorou. A
  * região do "antes → agora" (role="status") fica sempre montada, vazia até o registro dar certo: região que
  * nasce já com o texto pode não ser anunciada pelo leitor de tela. Depois do envio, o erro ou a confirmação entra na
- * tela, sem mudar o foco: no celular, ela ficava abaixo da dobra, e quem só olha não via nada acontecer.
+ * tela, sem mudar o foco: no celular, ela ficava abaixo da dobra, e quem só olha não via nada acontecer. `idDoErro` liga
+ * os campos errados à lista de erros (`aria-describedby`).
  */
-export function RetornoDoRegistro({ retorno }: { retorno: Retorno | null }): JSX.Element {
+export function RetornoDoRegistro({ retorno, idDoErro }: { retorno: Retorno | null; idDoErro?: string }): JSX.Element {
   const caixa = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // O jsdom dos testes não tem `scrollIntoView`.
@@ -101,7 +103,7 @@ export function RetornoDoRegistro({ retorno }: { retorno: Retorno | null }): JSX
     // `scroll-mb-16`: o `scrollIntoView` para 64 px acima do pé da janela, onde fica o botão fixo "Dar feedback".
     <div ref={caixa} className="scroll-mb-16">
       {retorno && !retorno.ok && (
-        <div role="alert" className="mt-3 rounded border border-[#D9473B] bg-[#FBE6E5] p-3 text-[#C0392B]">
+        <div id={idDoErro} role="alert" className="mt-3 rounded-[10px] border border-solid p-3" style={ERRO}>
           <p className="m-0 font-semibold">Falta corrigir:</p>
           <ul className="m-0 pl-5">
             {retorno.erros.map((e) => (
@@ -115,6 +117,15 @@ export function RetornoDoRegistro({ retorno }: { retorno: Retorno | null }): JSX
   );
 }
 
+/** Os vermelhos do desenho (L1): o texto escuro no fundo claro, com a borda do texto. */
+const ERRO = {
+  background: VISUAL_SEMAFORO.tons.vermelho.fundo,
+  color: VISUAL_SEMAFORO.tons.vermelho.texto,
+  borderColor: VISUAL_SEMAFORO.tons.vermelho.texto,
+};
+/** A caixa do registro feito: a borda e os cantos das zonas (G5). */
+const CAIXA = 'mt-3 rounded-[10px] border border-solid bg-white p-3';
+
 function RegistroFeito({ retorno }: { retorno: Extract<Retorno, { ok: true }> }): JSX.Element | null {
   const { dados, situacoes, parametros } = useSemaforoDemo();
   const municipio = dados.municipios.find((m) => m.id === retorno.municipio);
@@ -127,7 +138,7 @@ function RegistroFeito({ retorno }: { retorno: Extract<Retorno, { ok: true }> })
   // Registro que não mexe na cor (ex.: marcar uma reunião), ou perfil que não vê a cor: só a frase do que foi feito.
   if (!antes || !veCor) {
     return (
-      <div className="mt-3 rounded border border-[#8c8c8c] bg-white p-3">
+      <div className={CAIXA} style={{ borderColor: VISUAL_SEMAFORO.borda }}>
         <p className="m-0 font-semibold">{retorno.titulo}</p>
       </div>
     );
@@ -146,7 +157,7 @@ function RegistroFeito({ retorno }: { retorno: Extract<Retorno, { ok: true }> })
       : null;
 
   return (
-    <div className="mt-3 rounded border border-[#8c8c8c] bg-white p-3">
+    <div className={CAIXA} style={{ borderColor: VISUAL_SEMAFORO.borda }}>
       <p className="m-0 font-semibold">{retorno.titulo}</p>
       <p className="mb-1 mt-2">
         Cor sugerida do ciclo atual. Antes: <EtiquetaCor cor={antes.cor} /> → Agora: <EtiquetaCor cor={depois.cor} />
@@ -176,7 +187,7 @@ function RegistroFeito({ retorno }: { retorno: Extract<Retorno, { ok: true }> })
             : 'Só o vermelho muda a cor em vigor na hora; as outras mudanças esperam o Comitê.'}
       </p>
       {mudanca.mudanca === 'piorou' && depois.cor !== 'verde' && (
-        <div className="mt-2 rounded border-l-4 border-[#D9473B] bg-[#FBE6E5] p-2 text-[#C0392B]">
+        <div className="mt-2 rounded border-0 border-l-4 border-solid p-2" style={ERRO}>
           <p className="m-0 font-semibold">
             Alerta: {nomeDoMunicipio(municipio)} passou para {ROTULO_COR[depois.cor].toLowerCase()}.
             {/* Decisões 38 a 41 e 52: o vermelho vale na hora e a SPE decide se convoca o extraordinário; o aviso do amarelo continua. */}

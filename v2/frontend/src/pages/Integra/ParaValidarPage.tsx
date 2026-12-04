@@ -76,7 +76,7 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'O registro é confidencial: a gestora de referência e a SPE veem; a sugestão é que a Líder do NFP também veja. O coordenador do município nunca vê.',
         prototipo:
-          'A queixa do momento reservado entra junto com a reunião de escuta, na tela Relatório mensal e formulários. Ela conta nas ocorrências do município. Na Ficha do município, a ocorrência aparece com a origem "Momento reservado" e "🔒 confidencial" na descrição; no "Ver como", a aba e a ocorrência só aparecem para a SPE, a gestora de referência e a Líder do NFP (decisões 62 e 78). A ata e o alerta dizem que só a gestora de referência principal, a Líder do NFP e a SPE leem.',
+          'A queixa do momento reservado entra na Tela 9 (Registrar), na aba "Momento reservado · confidencial", registrada à parte da ata. Ela conta nas ocorrências do município sem o texto. Na Ficha do município, a ocorrência aparece com a origem "Momento reservado" e "confidencial", com o cadeado, na descrição; no "Ver como", a aba e a ocorrência só aparecem para a SPE, a gestora de referência e a Líder do NFP (decisões 62 e 78). A ata e o alerta dizem que só a gestora de referência principal, a Líder do NFP e a SPE leem.',
         paraDecidir: 'A Líder do NFP vê o momento reservado?',
         decidido: {
           numero: 78,
@@ -360,6 +360,16 @@ const TEMAS: Tema[] = [
         paraDecidir: 'O desenho V3 substitui a decisão 21? Com ele, o coordenador entra com login no próprio painel (Tela 7).',
       },
       {
+        titulo: 'Tela 9: registro da reunião de escuta',
+        origem: 'Desenho V3 (p. 10), o documento V2 (p. 4) e o plano de 02/12 (I3)',
+        oQueDiz:
+          'No desenho, a Z1 vem logo abaixo da barra verde, com o município da reunião. Na Z5, "vale o confirmado": os números confirmados com o município valem no lugar dos do relatório (I3 do plano, "somando os coordenadores do município"). Na matriz do V2 (p. 4), a gestora de referência registra e edita ("E") a ata e o momento reservado.',
+        prototipo:
+          'Acima da Z1 há um seletor "Município", fora do desenho, só com a carteira da gestora: a que vem do painel dela ou, sem ela, a da ata mais urgente. Pelo menu "Registrar", a tela abre como na p10: uma reunião nova, com a data de hoje, no primeiro município da carteira sem reunião esperando a ata nem reunião nos últimos 30 dias (a reunião é uma por vez, como em "Marcar a reunião"); o município com reunião nos últimos 30 dias, escolhido no seletor ou vindo pelo endereço, abre essa reunião, só para leitura, com a data a partir da qual a próxima entra. A reunião marcada abre pelo "Atas a registrar". O "Registrar reunião de escuta" do painel da gestora (N20) e cada linha do "Atas a registrar" (N24) chegam com a Tela 3 (PR H), que traz a carteira dela e o município no endereço. A SPE, a Líder do NFP e a gestora pedagógica leem a tela sem registrar (V2 p. 4): chegam por um link, e o "voltar" do navegador não as troca pela gestora; quem abre o endereço direto entra como a gestora. O confirmado vale pelos relatórios que a reunião viu (os do rascunho, quando ele volta); os que chegam depois da ata somam. Registradas, a ata e o momento reservado ficam só para leitura. O momento reservado registrado depois do dia da reunião entra, com o aviso do atraso. A ata e o momento reservado só entram aqui: saíram da tela do relatório mensal.',
+        paraDecidir:
+          'O seletor de município fica (só com a carteira da gestora) ou sai? Editar a ata e o momento reservado (V2 p. 4, "E") fica para depois: aprovar o corte? O V2 (10.7) pede um resumo antes de enviar em todo formulário de registro; a Tela 9 registra direto (D22): fica assim? O S9 pede o registro do momento reservado no mesmo dia da reunião: aceitar com atraso (como agora) ou recusar?',
+      },
+      {
         titulo: 'A Líder do NFP no Comitê',
         origem: 'O menu da Líder no desenho V3 tem "Comitê"; a pergunta P11 está em aberto',
         oQueDiz:
@@ -484,7 +494,7 @@ const TEMAS: Tema[] = [
         origem: 'Sugestão do PDF do Semáforo (seção 2)',
         oQueDiz: 'A gestora de referência registra a ata da reunião de escuta em até 5 dias úteis.',
         prototipo:
-          'A reunião é marcada antes, na tela Relatório mensal e formulários (a data pode ser depois de hoje). A ata, com o que ficou combinado e o momento reservado, é registrada depois, até 5 dias úteis após a reunião. Passado o prazo, a ficha do município e o painel da gestora mostram "ata atrasada".',
+          'A reunião é marcada antes, na tela Relatório mensal e formulários (a data pode ser depois de hoje). A ata é registrada na Tela 9, até 5 dias úteis após a reunião; o momento reservado, à parte, no dia da reunião. Passado o prazo, a ficha do município e o painel da gestora mostram "ata atrasada".',
         paraDecidir: 'Confirmar o prazo.',
         decidido: {
           numero: 48,
@@ -950,7 +960,7 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'O vermelho imediato muda a cor oficial na hora, e as tarefas começam. O PDF e a decisão não dizem de que dia contam as tarefas quando o dado é registrado dias depois de acontecer.',
         prototipo:
-          'As tarefas contam do dia do dado (a data da ocorrência, ou a da reunião, para a queixa do momento reservado), mas nunca antes da decisão que estava em vigor: assim, a lista de decisões do município fica em ordem. Com isso, um dado registrado com atraso pode criar tarefas que já nascem vencidas. Exemplo: em Sobral-CE, registrar hoje a ata atrasada da reunião de 27/11 com uma reclamação no momento reservado deixa o município vermelho desde 27/11, e o contato (01/12) e a reunião com a Secretaria (04/12) já nascem vencidos.',
+          'As tarefas contam do dia do dado (a data da ocorrência, ou a da reunião, para a queixa do momento reservado), mas nunca antes da decisão que estava em vigor: assim, a lista de decisões do município fica em ordem. Com isso, um dado registrado com atraso pode criar tarefas que já nascem vencidas. Exemplo: em Sobral-CE, registrar hoje, na Tela 9, o momento reservado da reunião de 27/11 com uma reclamação deixa o município vermelho desde 27/11, e o contato (01/12) e a reunião com a Secretaria (04/12) já nascem vencidos.',
         paraDecidir: 'Quando o dado é registrado com atraso, as tarefas contam do dia do dado ou do dia em que ele foi registrado?',
       },
       {
@@ -959,7 +969,7 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'A ata da reunião de escuta pode ser registrada até 5 dias úteis depois da reunião (decisão 48). O tempo de resposta às ocorrências tem a meta de 48 h (decisão 50). Nenhuma das duas diz de onde conta o tempo da queixa feita no momento reservado.',
         prototipo:
-          'A queixa fica com a data da reunião, que é quando foi feita e o dia que conta na cor. O tempo de resposta conta do dia e da hora em que a ata é registrada, que é quando a queixa chega a quem responde: a tela da ata pede essa hora. Assim, a ata registrada no prazo não põe a queixa fora da meta antes de alguém saber dela. Na demonstração, a resposta à queixa do momento reservado entra na Tela 9 (PR J); até lá, ela fica sem resposta nas portas.',
+          'A queixa fica com a data da reunião, que é quando foi feita e o dia que conta na cor. O tempo de resposta conta do dia e da hora em que a ata (ou o momento reservado) é registrada na Tela 9, que é quando a queixa chega a quem responde: a tela guarda a hora do registro. Assim, a ata registrada no prazo não põe a queixa fora da meta antes de alguém saber dela. Na demonstração, a queixa do momento reservado ainda fica sem resposta nas portas: a resposta a ela ainda não tem tela.',
         paraDecidir: 'O tempo de resposta da queixa do momento reservado conta da reunião ou do registro da ata?',
       },
       // Rodada 4 de revisão: leituras que as decisões de 25/11 não cobrem.
@@ -1259,7 +1269,7 @@ const DADOS_SEMAFORO: Dado[] = [
     dado: 'Reunião de escuta',
     onde: ['falta'],
     detalhe:
-      'A data marcada e, depois, a ata (até 5 dias úteis após a reunião): participantes, encaminhamentos e o registro confidencial do momento reservado.',
+      'A data marcada e, depois, a ata (até 5 dias úteis após a reunião): participantes, pauta, encaminhamentos e os números do cronograma confirmados com o município, que valem no lugar dos do relatório. O momento reservado, confidencial, é registrado à parte, no dia da reunião.',
   },
   {
     dado: 'Datas do Comitê',

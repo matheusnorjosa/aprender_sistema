@@ -40,6 +40,7 @@ import PainelGestora, { ComoLerGestora, DemonstracaoDaGestora } from './PainelGe
 import PainelPedagogica, { ComoLerDaPedagogica, RelatoriosMensaisDaPedagogica } from './PainelPedagogica';
 import PesquisaArticulador from './PesquisaArticulador';
 import PlanoDeAcao from './PlanoDeAcao';
+import RegistroEscuta, { ComoLerEscuta } from './RegistroEscuta';
 import RelatorioMensal from './RelatorioMensal';
 import { SemaforoDemoProvider } from './SemaforoDemoContext';
 import Tarefas from './Tarefas';
@@ -105,12 +106,11 @@ export default function SemaforoRoutes({ dados }: SemaforoRoutesProps): JSX.Elem
                 element={<TelaDoDesenho tela={tarefas} demonstracao={<p className="m-0">{QUEM_VE.tarefas.aviso}</p>}><Tarefas /></TelaDoDesenho>}
               />
               <Route path="indicadores" element={<IndicadoresSpe />} />
-              {/* O relatório mensal e a reunião de escuta ainda são a mesma tela (Telas 7 e 9). A chave de cada porta faz
-                  a tela começar do zero: o município e o retorno de uma porta não passam para a outra. */}
+              {/* O relatório mensal ainda é a tela antiga (Tela 7); a chave faz a porta começar do zero. */}
               <Route path="coordenador" element={<TelaDoDesenho tela={coordenador}><RelatorioMensal key="coordenador" /></TelaDoDesenho>} />
               <Route path="ocorrencia/nova" element={<TelaDoDesenho tela={ocorrencia} comoLer={<ComoLerOcorrencia />}><RegistroDeOcorrencia /></TelaDoDesenho>} />
               <Route path="ocorrencias" element={<TelaDoDesenho tela={ocorrencias} comoLer={<AvisoOcorrencia tela="ocorrencias" />}><MinhasOcorrencias /></TelaDoDesenho>} />
-              <Route path="escuta/nova" element={<TelaDoDesenho tela={escuta}><RelatorioMensal key="escuta" /></TelaDoDesenho>} />
+              <Route path="escuta/nova" element={<TelaDoDesenho tela={escuta} comoLer={<ComoLerEscuta />}><RegistroEscuta /></TelaDoDesenho>} />
               <Route path="pesquisa" element={<TelaDoDesenho tela={pesquisa} celular><PesquisaArticulador /></TelaDoDesenho>} />
               {/* O público do plano é o da Ficha (V2 p17); o aviso fica fora do painel, como na Ficha (A11). */}
               <Route

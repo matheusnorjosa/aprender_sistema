@@ -6,7 +6,7 @@
  * A decisão do Comitê aparece ao passar o mouse, no foco do teclado e no toque: cada ponto é um botão, e o balão abre
  * embaixo da linha (Esc, tocar fora ou sair com o mouse fecham; clicar no balão não). O leitor de tela ouve a decisão
  * como descrição do botão; a aba Histórico repete todas. O Tab para num ponto só (o atual, de início), e as setas, o
- * Home e o End andam entre eles, como nas abas: o histórico ganha 6 ciclos por ano. Os pontos ficam numa grade que
+ * Home e o End andam entre eles, como nas abas: o histórico ganha 4 ciclos por ano. Os pontos ficam numa grade que
  * quebra linha quando não cabem (a 360 px, três por linha): nada rola para o lado. As cores cheias são as do desenho;
  * o amarelo dá 2,26:1 no branco e fica assim (especificação, 4.1), porque o nome da cor vem escrito embaixo de cada
  * ponto.

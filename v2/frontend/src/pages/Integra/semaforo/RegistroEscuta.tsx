@@ -41,17 +41,15 @@ import {
   SeloPrazo,
 } from './componentes/PecasDoDesenho';
 import { AvisoQuemVe, RetornoDoRegistro } from './componentes/PecasDoRegistro';
+import { cronogramaDoMunicipio, percentualDe, relatadoAteAReuniao } from './coordenador';
 import {
-  chaveDoRelatorio,
   periodoDoCiclo,
-  relatadoNoCiclo,
-  valoresDoCiclo,
   type MunicipioSemaforo,
   type OcorrenciaDaEscuta,
   type ReuniaoEscuta,
 } from './dados';
 import { RAIZ, usePerfil, type ChavePerfil } from './navegacao';
-import { corCronograma, diasUteis, percentualCronograma, periodicidadeDaCor, prazoDaAta, ROTULO_COR, somarDias } from './regras';
+import { corCronograma, diasUteis, periodicidadeDaCor, prazoDaAta, ROTULO_COR, somarDias } from './regras';
 import {
   reuniaoEsperandoAta,
   reuniaoFeitaPerto,
@@ -119,6 +117,9 @@ const FOCO = 'focus-visible:outline focus-visible:outline-2 focus-visible:outlin
 /** A hora de agora em Fortaleza (HH:MM): o registro é feito agora, e o tempo de resposta conta daqui (decisão 50). */
 const horaAgora = (): string =>
   new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Fortaleza', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
+
+/** Quantas formações e visitas a conta prevê. */
+const previstasAte = (n: NumerosCronograma): number => n.formacoes_previstas + n.visitas_previstas;
 
 const comoTexto = (n: NumerosCronograma): RascunhoEscuta['confirmado'] => ({
   formacoes_previstas: String(n.formacoes_previstas),
@@ -308,8 +309,8 @@ interface ZonaCronogramaProps {
   /** O campo de cada número; sem ele, a coluna mostra o número registrado, só para leitura. */
   campo?: (chave: keyof NumerosCronograma) => ReactNode;
   /**
-   * Só para leitura: o cronograma em vigor (I3, `valoresDoCiclo`), o confirmado com os registros que chegaram depois da
-   * ata (`depois`), o mesmo que dá a cor.
+   * Só para leitura: o cronograma em vigor (I3, `cronogramaDoMunicipio`), o confirmado com as formações e visitas
+   * previstas depois da reunião (`depois`), que entram pelos registros do coordenador.
    */
   emVigor?: { percentual: number | null; depois: number };
 }
@@ -320,7 +321,7 @@ function ZonaCronograma({ id, relatado, confirmado, campo, emVigor }: ZonaCronog
   const percentual = emVigor
     ? emVigor.percentual
     : confirmado && Object.values(confirmado).every(numeroValido)
-      ? percentualCronograma([confirmado])
+      ? percentualDe(confirmado)
       : null;
   const cor = corCronograma(percentual, parametros);
   return (
@@ -381,7 +382,8 @@ function ZonaCronograma({ id, relatado, confirmado, campo, emVigor }: ZonaCronog
       </p>
       {emVigor && emVigor.depois > 0 && (
         <p className="m-0 mt-2 text-sm" style={{ color: apoio }}>
-          Inclui {emVigor.depois === 1 ? '1 registro que chegou' : `${emVigor.depois} registros que chegaram`} depois da ata.
+          Inclui {emVigor.depois === 1 ? '1 formação ou visita prevista' : `${emVigor.depois} formações e visitas previstas`} depois da reunião,
+          pelos registros do coordenador.
         </p>
       )}
     </CartaoZona>
@@ -445,7 +447,8 @@ function FormularioEscuta({ municipio, reuniao: semAta, marcada, retorno, aoRegi
   const estadoDaFicha = useEstadoDaFicha();
   const id = useId();
   const hoje = dados.data_referencia;
-  const relatado = relatadoNoCiclo(dados, municipio.id, dados.ciclo_atual);
+  // Z5, coluna "Registros": o que os registros do coordenador trazem até a data da reunião (`relatadoAteAReuniao`).
+  const relatadoEm = (data: string): NumerosCronograma => relatadoAteAReuniao(dados, municipio.id, dados.ciclo_atual, data);
   const padrao = (): RascunhoEscuta => ({
     data: hoje,
     participantes: PARTICIPANTES_PADRAO,
@@ -455,11 +458,10 @@ function FormularioEscuta({ municipio, reuniao: semAta, marcada, retorno, aoRegi
     pauta: PAUTA_PADRAO,
     ata: '',
     encaminhamentos: '',
-    confirmado: comoTexto(relatado),
+    confirmado: comoTexto(relatadoEm(semAta?.data ?? hoje)),
     ocorrencias: [],
     percepcoes: '',
     ocorrencias_reservado: [],
-    relatorios_vistos: dados.relatorios.filter((r) => r.municipio === municipio.id).map(chaveDoRelatorio),
   });
   const [form, setForm] = useState<RascunhoEscuta>(() => rascunhosDaEscuta[municipio.id] ?? padrao());
   // O link "momento reservado" da Ficha (`?aba=reservado`) abre a Tela 9 já na aba dele, para quem o lê (WCAG 2.4.4).
@@ -475,16 +477,10 @@ function FormularioEscuta({ municipio, reuniao: semAta, marcada, retorno, aoRegi
   const [registrada, setRegistrada] = useState<number | null>(() => reuniaoSoParaLeitura(dados.reunioes, municipio.id, hoje, dias, semAta)?.id ?? null);
   const reuniao = dados.reunioes.find((r) => r.id === registrada) ?? semAta;
   const ataEm = reuniao?.ata_em ?? null;
-  // A Z5 só para leitura: os registros do ciclo que a reunião viu (sem a lista, todos); os outros chegaram depois da ata.
-  // Até o motor novo (motor1), os registros do coordenador são os relatórios mensais.
-  const { meses } = periodoDoCiclo(dados.ciclo_atual);
-  const doCiclo = dados.relatorios.filter((r) => r.municipio === municipio.id && meses.includes(r.mes));
-  const vistosNaAta = doCiclo.filter((r) => reuniao?.relatorios_na_escuta?.includes(chaveDoRelatorio(r)) ?? true);
   const mudar = (parte: Partial<RascunhoEscuta>): void => setForm((f) => ({ ...f, ...parte }));
 
   // Sair do município (o filtro, o link da Ficha) guarda o que foi escrito, como o "Salvar rascunho". Sem nada escrito,
-  // não guarda (`mudar` cria outro objeto): o confirmado acompanha o relatório que chegar. O rascunho guarda os
-  // relatórios que viu (`relatorios_vistos`): os que chegam depois somam ao confirmado dele.
+  // não guarda (`mudar` cria outro objeto).
   const inicial = useRef(form);
   const ultimo = useRef(form);
   ultimo.current = form;
@@ -545,7 +541,7 @@ function FormularioEscuta({ municipio, reuniao: semAta, marcada, retorno, aoRegi
       aoRegistrar({ ok: false, erros: ['Registre antes o momento reservado, na aba "Momento reservado · confidencial": ele não entra com a ata.'] });
       return;
     }
-    const { participantes, coordenadores_presentes, pauta, ata, encaminhamentos, ocorrencias, relatorios_vistos } = form;
+    const { participantes, coordenadores_presentes, pauta, ata, encaminhamentos, ocorrencias } = form;
     const feita = registrar(
       () =>
         registrarAtaDaEscuta({
@@ -560,7 +556,6 @@ function FormularioEscuta({ municipio, reuniao: semAta, marcada, retorno, aoRegi
           encaminhamentos,
           cronograma: numeros,
           ocorrencias,
-          relatorios_vistos,
         }),
       `Ata da reunião de ${formatarDia(data)} registrada para ${nome}.`,
       false,
@@ -673,11 +668,12 @@ function FormularioEscuta({ municipio, reuniao: semAta, marcada, retorno, aoRegi
           {/* A coluna "Registros" é a que a reunião viu; o selo é o cronograma em vigor, o que dá a cor (I3). */}
           <ZonaCronograma
             id={id}
-            relatado={relatadoNoCiclo({ relatorios: vistosNaAta }, municipio.id, dados.ciclo_atual)}
+            relatado={relatadoEm(reuniao.data)}
             confirmado={reuniao.cronograma}
             emVigor={{
-              percentual: valoresDoCiclo(dados, municipio.id, dados.ciclo_atual, hoje, parametros).cronograma,
-              depois: doCiclo.length - vistosNaAta.length,
+              percentual: cronogramaDoMunicipio(dados, municipio.id, dados.ciclo_atual, hoje).valor,
+              // As previstas entre a reunião e hoje, que entram pelos registros (`cronogramaDoMunicipio`).
+              depois: previstasAte(relatadoEm(hoje)) - previstasAte(relatadoEm(reuniao.data)),
             }}
           />
           <AvisoReservado />
@@ -731,7 +727,7 @@ function FormularioEscuta({ municipio, reuniao: semAta, marcada, retorno, aoRegi
           <div className="min-w-0 space-y-4">
             <ZonaCronograma
               id={id}
-              relatado={relatado}
+              relatado={relatadoEm(DATA.test(data) ? data : hoje)}
               confirmado={numeros}
               campo={(chave) => (
                 <input

@@ -95,13 +95,13 @@ const SELO_DO_RELATORIO: Record<Exclude<SituacaoRelatorio, 'previa' | 'no_prazo'
   nao_enviado: { texto: 'não enviado', tom: 'vermelho' },
 };
 
-/** "Ciclo 5" (o ano já está no título da tela e da zona). */
+/** "Ciclo 3" (o ano já está no título da tela e da zona). */
 const cicloCurto = (ciclo: Ciclo): string => nomeDoCiclo(ciclo).split(' · ')[0]!;
 
 /**
  * Uma linha da lista de relatórios do ciclo: o coordenador, o selo e, para a gestora pedagógica, o "Reabrir" com o
  * motivo. Só no último ciclo fechado: o relatório em consolidação; os de antes ficam como o Comitê os viu (V2 p15).
- * Com `comCiclo`, o ciclo vai embaixo do nome ("relatório do Ciclo 5"), para o pendente de outro ciclo na lista do
+ * Com `comCiclo`, o ciclo vai embaixo do nome ("relatório do Ciclo 2"), para o pendente de outro ciclo na lista do
  * ciclo em andamento.
  */
 function LinhaDoRelatorio({ coordenador, ciclo, comCiclo = false }: { coordenador: Coordenador; ciclo: Ciclo; comCiclo?: boolean }): JSX.Element {

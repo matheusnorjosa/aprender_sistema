@@ -29,7 +29,7 @@ const CARTEIRA_DE_SOBRAL = DADOS.municipios.filter((m) => m.gestora_referencia =
 const DE_OUTRA_GESTORA = DADOS.municipios.find((m) => m.gestora_referencia !== GESTORA_DE_SOBRAL)!;
 /** Os dois municípios dos contatos sem resposta: amarelos, fora das histórias e da pauta do Comitê. */
 const CANDEIAS = idDe({ nome: 'Candeias', uf: 'BA' });
-const AQUIRAZ = idDe({ nome: 'Aquiraz', uf: 'CE' });
+const PETROLINA = idDe({ nome: 'Petrolina', uf: 'PE' });
 const RECLAMACAO_DE_HORIZONTE = DADOS.ocorrencias.find((o) => o.municipio === HORIZONTE && o.tipo === 'reclamacao')!;
 const INICIO_DO_CICLO = periodoDoCiclo(DADOS.ciclo_atual).inicio;
 /** Uma ocorrência de 2026 num ciclo já publicado, ainda não encerrada. */
@@ -302,14 +302,14 @@ describe('os dados simulados de "Minhas ocorrências" (X-03)', () => {
     const semResposta = DADOS.ocorrencias.filter((o) => o.respondida_em === null);
     expect(semResposta.map((o) => [o.municipio, o.data, statusDaOcorrencia(o), o.registrada_por])).toEqual([
       [CANDEIAS, '2026-12-06', 'aberta', 'relacionamento'],
-      [AQUIRAZ, '2026-12-03', 'encaminhada', 'relacionamento'],
+      [PETROLINA, '2026-12-03', 'encaminhada', 'relacionamento'],
     ]);
     // Tratada em 48 h = encaminhada (plano, pergunta 12).
     expect(semResposta[1]!.encaminhada_em).toBe('2026-12-03T16:05:00-03:00');
-    // A de Candeias é a "ocorrência a tratar" do painel da gestora (PR H); Aquiraz fica fora das histórias.
+    // A de Candeias é a "ocorrência a tratar" do painel da gestora (PR H); Petrolina fica fora das histórias.
     const historias = Object.values(HISTORIAS_SEMAFORO).map(idDe);
     expect(historias).toContain(CANDEIAS);
-    expect(historias).not.toContain(AQUIRAZ);
+    expect(historias).not.toContain(PETROLINA);
     // Não dependem da decisão 32, que o plano derruba (PR C: janela de 3 meses, todas as origens): os dois municípios
     // têm formação no ano, e nenhuma outra ocorrência no ano. 1 leve dá amarelo, e o amarelo publicado continua.
     for (const o of semResposta) {
@@ -337,7 +337,7 @@ describe('os dados simulados de "Minhas ocorrências" (X-03)', () => {
         .map((s) => explicarCor(s.ciclos.at(-1)!.resultado));
     expect(frasesDosVermelhos(DADOS)).toEqual(frasesDosVermelhos(sem));
     // No ciclo em andamento, a leve é o motivo do amarelo, e o amarelo é o que o Comitê já tinha publicado.
-    for (const id of [CANDEIAS, AQUIRAZ]) {
+    for (const id of [CANDEIAS, PETROLINA]) {
       const s = avaliarMunicipio(DADOS, id);
       expect(s.cor_vigente).toBe('amarelo');
       expect(s.ciclos.at(-1)!.resultado).toMatchObject({ cor: 'amarelo', motivo: 'pior_indicador', decisivos: ['ocorrencias'] });
@@ -452,7 +452,7 @@ describe('Tela 8 · Registro de ocorrência (v3_p09)', { timeout: 30000 }, () =>
     const itens = within(z5).getAllByRole('listitem');
     expect(itens.map((li) => li.textContent)).toEqual([
       'Horizonte-CE · 30/11respondida',
-      'Aquiraz-CE · 03/12encaminhada',
+      'Petrolina-PE · 03/12encaminhada',
       'Candeias-BA · 06/12aberta',
     ]);
     // p9 Z5: respondida verde, encaminhada âmbar e aberta cinza, já ao abrir a tela.
@@ -477,8 +477,8 @@ describe('Tela 8 · Registro de ocorrência (v3_p09)', { timeout: 30000 }, () =>
     expect(screen.queryByRole('alert')).toBeNull();
     // As 3 últimas registradas, na ordem da data do contato que a lista mostra.
     expect(within(zona('Minhas ocorrências')).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
-      'Sobral-CE · 01/11respondida',
-      'Aquiraz-CE · 03/12encaminhada',
+      `Sobral-CE · ${INICIO_DO_CICLO.slice(8, 10)}/${INICIO_DO_CICLO.slice(5, 7)}respondida`,
+      'Petrolina-PE · 03/12encaminhada',
       'Candeias-BA · 06/12aberta',
     ]);
   });
@@ -494,7 +494,7 @@ describe('Tela 8 · Registro de ocorrência (v3_p09)', { timeout: 30000 }, () =>
     await user.click(screen.getByRole('button', { name: 'Registrar ocorrência' }));
     expect(within(zona('Minhas ocorrências')).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
       'Sobral-CE · 01/12aberta',
-      'Aquiraz-CE · 03/12encaminhada',
+      'Petrolina-PE · 03/12encaminhada',
       'Candeias-BA · 06/12aberta',
     ]);
     await user.click(within(screen.getByRole('navigation', { name: 'Telas do Semáforo' })).getByRole('link', { name: 'Minhas ocorrências' }));
@@ -790,7 +790,7 @@ describe('X-03 · Minhas ocorrências (sem desenho)', { timeout: 30000 }, () => 
     expect(linhas).toHaveLength(minhas.length);
     // Da data do contato mais nova para a mais antiga (a coluna mostrada).
     expect(linhas[0]).toHaveTextContent('Candeias-BA');
-    expect(linhas[1]).toHaveTextContent('Aquiraz-CE');
+    expect(linhas[1]).toHaveTextContent('Petrolina-PE');
     // D5: o Relacionamento não abre a Ficha.
     expect(within(tabela).queryByRole('link')).toBeNull();
   });

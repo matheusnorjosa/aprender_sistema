@@ -22,11 +22,9 @@ import type { Coordenador } from '../dados/tipos';
 import {
   aplicarVermelhoAutomatico,
   avaliarMunicipio,
-  chaveDoRelatorio,
   destaqueNaFila,
   doSistema,
   gerarDadosSemaforo,
-  mesesDoCiclo,
   NO_COMECO,
   ordenarFila,
   periodoDoCiclo,
@@ -43,6 +41,7 @@ import { PARAMETROS_PADRAO, type Parametros } from './parametros';
 import {
   coordenadoresDaPedagogica,
   errosDaObservacao,
+  nomeDoMes,
   observacoesIniciais,
   type CampoObrigatorio,
   type NovaObservacao,
@@ -438,13 +437,7 @@ interface ParteDaEscuta {
 /** A aba "Reunião de escuta" da Tela 9: a ata, com os números do cronograma confirmados com o município. */
 export type NovaAtaDaEscuta = ParteDaEscuta &
   Pick<ReuniaoEscuta, 'encaminhamentos'> &
-  Required<Pick<ReuniaoEscuta, 'participantes' | 'coordenadores_presentes' | 'pauta' | 'ata' | 'cronograma'>> & {
-    /**
-     * Os relatórios (`chaveDoRelatorio`) que estavam na coluna "Relatório" quando o confirmado foi escrito (o rascunho
-     * guarda); sem eles, os de agora. Os que chegam depois somam ao confirmado (I3).
-     */
-    relatorios_vistos?: readonly string[];
-  };
+  Required<Pick<ReuniaoEscuta, 'participantes' | 'coordenadores_presentes' | 'pauta' | 'ata' | 'cronograma'>>;
 
 /** A aba "Momento reservado" da Tela 9 (D12), registrada à parte da ata (S9). */
 export type NovoMomentoReservado = ParteDaEscuta & Pick<MomentoReservado, 'percepcoes'>;
@@ -462,8 +455,6 @@ export interface RascunhoEscuta {
   ocorrencias: OcorrenciaDaEscuta[];
   percepcoes: string;
   ocorrencias_reservado: OcorrenciaDaEscuta[];
-  /** Os relatórios que o formulário viu ao nascer: o confirmado do rascunho vale por eles (`NovaAtaDaEscuta`). */
-  relatorios_vistos: string[];
 }
 
 /** Os rótulos da Tela 9 para os números do cronograma, na ordem do desenho (p10 Z5). */
@@ -849,7 +840,7 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
         if (!naoNegativo(n)) erros.push(`${rotulo}: escreva um número inteiro a partir de 0.`);
       }
       if (!/^\d{4}-\d{2}$/.test(r.mes) || r.mes > hoje.slice(0, 7)) erros.push('Escolha um mês até o mês atual.');
-      else if (!cicloAtual.meses.includes(r.mes)) erros.push(`Escolha um mês do ciclo atual (${mesesDoCiclo(atual.ciclo_atual)}).`);
+      else if (!cicloAtual.meses.includes(r.mes)) erros.push(`Escolha um mês do ciclo atual (${cicloAtual.meses.map((m) => nomeDoMes(m, true)).join(' ou ')}).`);
       const sistema = doSistema(atual, r.municipio, r.coordenador, r.mes);
       const mudou =
         sistema !== undefined &&
@@ -987,12 +978,9 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
           pauta: a.pauta.trim(),
           ata: a.ata.trim(),
           encaminhamentos: a.encaminhamentos.trim(),
-          // "Vale o confirmado": o município confirmou ou corrigiu os números dos relatórios que já tinham chegado
-          // quando o confirmado foi escrito (o rascunho guarda quais eram).
+          // "Vale o confirmado" (d3 p10): o município confirmou ou corrigiu o que os registros do coordenador traziam até a
+          // data da reunião; as previstas depois dela entram pelos registros (`cronogramaDoMunicipio`).
           cronograma: { ...a.cronograma },
-          relatorios_na_escuta: [
-            ...(a.relatorios_vistos ?? atual.relatorios.filter((r) => r.municipio === a.municipio).map(chaveDoRelatorio)),
-          ],
           cronograma_confirmado: true,
           ata_em: hoje,
         },
@@ -1000,7 +988,7 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       });
       return { ok: true, reuniao: reuniao.id };
     },
-    [atual.ocorrencias, atual.relatorios, hoje, reuniaoDaEscuta],
+    [atual.ocorrencias, hoje, reuniaoDaEscuta],
   );
 
   const registrarMomentoReservado = useCallback(

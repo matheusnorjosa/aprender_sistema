@@ -5,7 +5,7 @@
  * Fonte: Requisitos_Modulo_Semaforo_Risco_Municipal.pdf (NFP, nov/2026).
  * - Seção 3: os 5 indicadores e seus limites; indicador sem dado fica fora da regra do pior (decisão 79).
  * - Seção 4: vale o pior; vermelho imediato; 3 amarelos valem vermelho; volta ao verde só depois de
- *   2 ciclos bimestrais seguidos sem alerta ("em recuperação"); o Comitê confirma a cor e justifica se alterar.
+ *   2 ciclos seguidos sem alerta ("em recuperação"); o Comitê confirma a cor e justifica se alterar.
  * - Seção 5: tarefas e prazos por cor, contados a partir da publicação.
  * - Seção 7: a seta desde o ciclo anterior. O PDF desenha ▲ piorou e ▼ melhorou; vale a decisão do dono de 03/12/2026,
  *   por cima do PDF: ▲ melhorou, ▼ piorou.
@@ -14,7 +14,8 @@
  * - 30: a cor de média, NPS e cronograma sai do número exato (3,24 é amarelo; 89,9% é amarelo, como nos casos de
  *   prova do documento V2, p. 21); a tela mostra 2 casas, para o número que aparece ser o que deu a cor.
  * - 31: NPS é a média das notas (decisão do PDF), e a tela mostra também a maior e a menor; 8,5 é amarelo.
- * - 32: as ocorrências contam desde a 1ª formação do ano no município e zeram no ano seguinte; nada é apagado.
+ * - 32: as ocorrências contavam desde a 1ª formação do ano; o plano de 02/12 trocou pela janela de 3 meses até o fim do
+ *   ciclo (`ocorrenciasNaJanela`). Nada é apagado.
  * - 33 e 34: os prazos do vermelho são dias úteis, de segunda a sexta (o dono escolheu essa opção, e não a que
  *   descontava os feriados: feriado em dia de semana conta como dia útil): contato em 2, Secretaria em 5, plano em
  *   15, devolutiva em 30. 35: "no bimestre" e "no semestre" são 2 e 6 meses depois da publicação (no sábado ou no
@@ -30,7 +31,7 @@
  * mensal vence no 5º dia útil do mês seguinte. A 94 (a observação de formação registrada na DFF) caiu no plano de 02/12,
  * pergunta 3: a observação nasce no sistema, na Tela 6.
  */
-import { formatarDia, formatarNumero } from '../ica/componentes/estilos';
+import { formatarDia } from '../ica/componentes/estilos';
 import { type Faixa, type Parametros, PARAMETROS_PADRAO } from './parametros';
 import type {
   AvaliacaoIndicador,
@@ -42,11 +43,9 @@ import type {
   Indicador,
   ModeloTarefa,
   Mudanca,
-  NumerosCronograma,
   Ocorrencia,
   OrigemOcorrencia,
   Prazo,
-  RelatorioMensal,
   RespostaPesquisa,
   ResultadoCor,
   StatusOcorrencia,
@@ -70,6 +69,7 @@ export const ROTULO_ORIGEM: Record<OrigemOcorrencia, string> = {
   fluxo_unico: 'Relacionamento ou distribuidor',
   reuniao_escuta: 'Reunião de escuta (na conversa aberta)',
   momento_reservado: 'Momento reservado (confidencial)',
+  ficha_coordenador: 'Ficha do coordenador ("Houve ocorrência?")',
 };
 
 /** Tela 8 (V2 p10): quem trouxe a ocorrência do fluxo único, a "Origem" do formulário. */
@@ -144,9 +144,15 @@ export function limites(p: Parametros = PARAMETROS_PADRAO): Record<Indicador, Re
   };
 }
 
-/** O número com 2 casas, como a tela mostra a média, o NPS e o cronograma ("3,24"). Decisão 30. */
+/**
+ * O número com 2 casas, como a tela mostra a média, o NPS e o cronograma ("3,24"). Decisão 30. O mesmo formato de
+ * `formatarNumero(valor, 2)`, criado uma vez: o gerador e a avaliação dos 88 municípios chamam milhares de vezes, e o
+ * `toLocaleString` com opções monta o formato a cada chamada.
+ */
+const DUAS_CASAS = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** Corta na 2ª casa, sem arredondar (decisão 30): 3,245 é amarelo e aparece "3,24", não "3,25". O 1e-9 segura o ponto flutuante (0,29 × 100 = 28,999…). */
 export function duasCasas(valor: number): string {
-  return formatarNumero(valor, 2);
+  return DUAS_CASAS.format(Math.trunc(valor * 100 + 1e-9) / 100);
 }
 
 function media(numeros: readonly number[]): number | null {
@@ -179,7 +185,7 @@ export function corCronograma(percentual: number | null, p: Parametros = PARAMET
   return corDaFaixa(percentual, p.faixas.cronograma);
 }
 
-/** Ocorrência é contínua: nenhuma no ano é um dado (verde), nunca "sem dado". */
+/** Ocorrência é contínua: nenhuma na janela é um dado (verde), nunca "sem dado". */
 export function corOcorrencias(
   { leves, reclamacoes }: ValoresIndicadores['ocorrencias'],
   p: Parametros = PARAMETROS_PADRAO,
@@ -234,63 +240,22 @@ export function respondeuNoPrazo(respostas: readonly RespostaPesquisa[], prazoEn
   return prazoEncerrado ? false : null;
 }
 
-/** Formações e visitas realizadas ÷ previstas, em %. Nada previsto no período = sem dado. */
-export function percentualCronograma(relatorios: readonly NumerosCronograma[]): number | null {
-  let previstas = 0;
-  let realizadas = 0;
-  for (const r of relatorios) {
-    previstas += r.formacoes_previstas + r.visitas_previstas;
-    realizadas += r.formacoes_realizadas + r.visitas_realizadas;
-  }
-  return previstas === 0 ? null : (realizadas / previstas) * 100;
-}
+/**
+ * I4 (Desenho V3, p. 10 e 11): a janela das ocorrências é de 3 meses até o fim do ciclo ("no trimestre"). A Tela 11
+ * mostra este valor sem edição.
+ */
+export const JANELA_DAS_OCORRENCIAS = { meses: 3, nome: 'no trimestre' } as const;
 
 /**
- * O primeiro dia do mês da 1ª formação realizada no ano, pelos relatórios mensais do município (o relatório é
- * mensal, sem o dia da formação); `null` = nenhuma formação no ano.
+ * As ocorrências que contam no I4 do ciclo que termina em `fimDoCiclo`, com o que se sabia em `dataReferencia`: as dos 3
+ * meses até o fim do ciclo (`c.fim - meses(3)` a `c.fim`, d3 p11), de todas as origens, inclusive a ficha do coordenador
+ * (F-6), pelo tipo em vigor (o revisado pela gestora). Nada é apagado (decisão 57): a ocorrência mais antiga só sai da
+ * conta. Substitui a contagem do ano da decisão 32 (plano de 02/12: "ocorrências dos últimos 3 meses").
  */
-export function inicioDasFormacoesNoAno(relatorios: readonly RelatorioMensal[], ano: number): string | null {
-  const meses = relatorios
-    .filter((r) => r.mes.startsWith(`${ano}-`) && r.formacoes_realizadas > 0)
-    .map((r) => r.mes)
-    .sort();
-  return meses.length === 0 ? null : `${meses[0]}-01`;
-}
-
-/**
- * Só o rótulo da janela de `ocorrenciasDoAno` na Tela 11 (Z2 e Z4): a conta não lê este valor. Hoje é o ano (decisão
- * 32): desde a 1ª formação, zerando em janeiro, e não 12 meses corridos. O PR C (janela de 3 meses do I4) troca este
- * valor e `ocorrenciasDoAno` juntos ({ meses: 3, nome: 'no trimestre' }); `regras.test.ts` quebra se só a conta mudar.
- */
-export const JANELA_DAS_OCORRENCIAS = { meses: 12, nome: 'no ano' } as const;
-
-/**
- * Decisão 32: as ocorrências que contam na data de referência são as do ano dela, desde a 1ª formação do ano no
- * município (`relatorios` são os do município) até a data (inclusive). Em janeiro a contagem zera; antes da 1ª
- * formação do ano, nada conta. Decisão 57: só filtra, nada é apagado (o histórico continua na lista).
- */
-export function ocorrenciasDoAno(
-  ocorrencias: readonly Ocorrencia[],
-  relatorios: readonly RelatorioMensal[],
-  dataReferencia: string,
-): Ocorrencia[] {
-  const inicio = inicioDasFormacoesNoAno(relatorios, Number(dataReferencia.slice(0, 4)));
-  if (inicio === null) return [];
-  return ocorrencias.filter((o) => o.data >= inicio && o.data <= dataReferencia);
-}
-
-/**
- * Decisão 32: as ocorrências do ano da data de referência (até ela) que não contam na cor, por serem de antes da 1ª
- * formação do ano no município, ou porque ainda não houve formação no ano. Ficam guardadas (decisão 57).
- */
-export function ocorrenciasForaDaContagem(
-  ocorrencias: readonly Ocorrencia[],
-  relatorios: readonly RelatorioMensal[],
-  dataReferencia: string,
-): Ocorrencia[] {
-  const contam = new Set(ocorrenciasDoAno(ocorrencias, relatorios, dataReferencia));
-  const ano = dataReferencia.slice(0, 4);
-  return ocorrencias.filter((o) => o.data.startsWith(`${ano}-`) && o.data <= dataReferencia && !contam.has(o));
+export function ocorrenciasNaJanela(ocorrencias: readonly Ocorrencia[], fimDoCiclo: string, dataReferencia: string): Ocorrencia[] {
+  const inicio = somarMeses(fimDoCiclo, -JANELA_DAS_OCORRENCIAS.meses);
+  const ate = dataReferencia < fimDoCiclo ? dataReferencia : fimDoCiclo;
+  return ocorrencias.filter((o) => o.data > inicio && o.data <= ate);
 }
 
 export function contarOcorrencias(ocorrencias: readonly Ocorrencia[]): ValoresIndicadores['ocorrencias'] {
@@ -300,14 +265,11 @@ export function contarOcorrencias(ocorrencias: readonly Ocorrencia[]): ValoresIn
 
 // ---------------------------------------------------------------- seção 3: os 5 indicadores juntos
 
-function textoOcorrencias({ leves, reclamacoes, fora_da_contagem = 0 }: ValoresIndicadores['ocorrencias']): string {
+function textoOcorrencias({ leves, reclamacoes }: ValoresIndicadores['ocorrencias']): string {
   const partes: string[] = [];
   if (reclamacoes > 0) partes.push(`${reclamacoes} ${reclamacoes === 1 ? 'reclamação' : 'reclamações'}`);
   if (leves > 0) partes.push(`${leves} ${leves === 1 ? 'leve' : 'leves'}`);
-  if (partes.length > 0) return lista(partes);
-  // "Nenhuma" sozinho esconderia a ocorrência guardada que não conta (decisão 32: antes da 1ª formação do ano).
-  if (fora_da_contagem === 0) return 'Nenhuma';
-  return `Nenhuma que conte (${fora_da_contagem} ${fora_da_contagem === 1 ? 'registrada' : 'registradas'} antes da 1ª formação do ano)`;
+  return partes.length > 0 ? lista(partes) : 'Nenhuma';
 }
 
 function textoResposta({ ciclo_atual, ciclo_anterior }: ValoresIndicadores['resposta_pesquisa']): string {
@@ -325,17 +287,23 @@ export function avaliarIndicadores(v: ValoresIndicadores, p: Parametros = PARAME
       texto: v.media_pesquisa === null ? 'Sem dado' : duasCasas(v.media_pesquisa),
     },
     { indicador: 'nps', cor: corNps(v.nps, p), texto: v.nps === null ? 'Sem dado' : duasCasas(v.nps) },
-    {
-      indicador: 'cronograma',
-      cor: corCronograma(v.cronograma, p),
-      texto: v.cronograma === null ? 'Sem dado' : `${duasCasas(v.cronograma)}%`,
-    },
+    // I3 "pendente" (d3 p10): o relatório do ciclo ainda pode chegar; fica fora da regra, como o sem dado.
+    v.cronograma_pendente
+      ? { indicador: 'cronograma', cor: 'sem_dado', texto: 'Pendente', pendente: true }
+      : {
+          indicador: 'cronograma',
+          cor: corCronograma(v.cronograma, p),
+          texto: v.cronograma === null ? 'Sem dado' : `${duasCasas(v.cronograma)}%`,
+        },
     { indicador: 'ocorrencias', cor: corOcorrencias(v.ocorrencias, p), texto: textoOcorrencias(v.ocorrencias) },
-    {
-      indicador: 'resposta_pesquisa',
-      cor: corRespostaPesquisa(v.resposta_pesquisa),
-      texto: textoResposta(v.resposta_pesquisa),
-    },
+    // I5 "pendente" (d3 p10): a pesquisa foi enviada e o prazo não acabou; o "sem dado" é a pesquisa não enviada.
+    v.resposta_pendente
+      ? { indicador: 'resposta_pesquisa', cor: 'sem_dado', texto: 'Pendente', pendente: true }
+      : {
+          indicador: 'resposta_pesquisa',
+          cor: corRespostaPesquisa(v.resposta_pesquisa),
+          texto: textoResposta(v.resposta_pesquisa),
+        },
   ];
 }
 
@@ -426,10 +394,21 @@ export function explicarCor(r: ResultadoCor, p: Parametros = PARAMETROS_PADRAO):
   }
 }
 
-/** O aviso dos indicadores que ficaram fora da regra; `null` quando todos têm dado. */
+/**
+ * O aviso dos indicadores que ficaram fora da regra; `null` quando todos têm dado. O pendente tem frase própria, com o
+ * que ele espera (o d3 p10 separa "pendente" de "sem dado"): o I3, o relatório do ciclo; o I5, o prazo da pesquisa.
+ */
 export function textoSemDado(r: ResultadoCor): string | null {
-  if (r.sem_dado.length === 0) return null;
-  return `Sem dado neste ciclo, fora da regra: ${lista(r.sem_dado.map((i) => ROTULO_INDICADOR[i]))}.`;
+  const pendente = (i: Indicador): boolean => r.avaliacoes.find((a) => a.indicador === i)?.pendente === true;
+  const rotulos = (de: Indicador[]): string => lista(de.map((i) => ROTULO_INDICADOR[i]));
+  const pendentes = r.sem_dado.filter(pendente);
+  const semDado = r.sem_dado.filter((i) => !pendente(i));
+  const frases = [
+    ...(pendentes.includes('cronograma') ? [`Pendente até o relatório do ciclo, fora da regra: ${ROTULO_INDICADOR.cronograma}.`] : []),
+    ...(pendentes.includes('resposta_pesquisa') ? [`Pendente até o prazo da pesquisa, fora da regra: ${ROTULO_INDICADOR.resposta_pesquisa}.`] : []),
+    ...(semDado.length > 0 ? [`Sem dado neste ciclo, fora da regra: ${rotulos(semDado)}.`] : []),
+  ];
+  return frases.length > 0 ? frases.join(' ') : null;
 }
 
 /** O Comitê confirma a cor sugerida ou a altera; alterar exige justificativa (seção 4, "Atualização"). */
@@ -505,9 +484,9 @@ export function respostaPorCor(p: Parametros = PARAMETROS_PADRAO): Record<Cor, R
   return {
     verde: {
       quem_age: 'Gestora de referência',
-      o_que_fazer: `Manter a reunião ${verde ? `${verde} de escuta` : `de escuta ${cadaMeses(p.meses_entre_reunioes.verde)}`} e a pesquisa bimestral`,
+      o_que_fazer: `Manter a reunião ${verde ? `${verde} de escuta` : `de escuta ${cadaMeses(p.meses_entre_reunioes.verde)}`} e a pesquisa a cada ciclo`,
       tarefas: [],
-      rotina: ['Pesquisa a cada 2 meses', escuta('verde')],
+      rotina: ['Pesquisa a cada ciclo (75 dias)', escuta('verde')],
     },
     amarelo: {
       quem_age: 'Gestora de referência e coordenador(es)',
@@ -668,7 +647,10 @@ export function prazoDaPesquisa(envio: string, p: Parametros = PARAMETROS_PADRAO
   return somarDiasUteis(envio, p.dias_uteis_pesquisa);
 }
 
-/** Decisão 77: o relatório do mês (AAAA-MM) vence no 5º dia útil do mês seguinte. */
+/**
+ * Provisório, só para o relatório mensal antigo (`RelatorioMensal.tsx`, que a Tela 7.3 substitui): a decisão 77 caiu
+ * (d3 p22); o relatório agora é do ciclo e vence no 5º dia útil depois do fim (`periodoDoCiclo(...).prazo_relatorio`).
+ */
 export function prazoDoRelatorio(mes: string, p: Parametros = PARAMETROS_PADRAO): string {
   return somarDiasUteis(somarDias(somarMeses(`${mes}-01`, 1), -1), p.dia_util_do_relatorio);
 }

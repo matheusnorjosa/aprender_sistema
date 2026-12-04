@@ -63,17 +63,18 @@ describe('parâmetros da Tela 11 na demonstração', () => {
   it('a faixa nova muda a cor sugerida do ciclo aberto e não mexe nos ciclos fechados', () => {
     const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
     const antes = result.current.situacoes;
-    // Cronograma em vermelho abaixo de 999%: quem tem cronograma no ciclo aberto fica vermelho.
+    // NPS em vermelho abaixo de 10,5: quem tem NPS no ciclo aberto fica vermelho. (O cronograma do ciclo aberto fica
+    // "pendente" até o relatório do ciclo, d3 p10, e não serve de exemplo.)
     const alvo = antes.find((s) => {
       const atual = s.ciclos.at(-1)!;
-      const cronograma = atual.resultado.avaliacoes.find((a) => a.indicador === 'cronograma');
-      return cronograma && cronograma.cor !== 'sem_dado' && cronograma.cor !== 'vermelho' && atual.resultado.cor !== 'vermelho';
+      const nps = atual.resultado.avaliacoes.find((a) => a.indicador === 'nps');
+      return nps && nps.cor !== 'sem_dado' && nps.cor !== 'vermelho' && atual.resultado.cor !== 'vermelho';
     });
     expect(alvo).toBeDefined();
     const p = com((x) => {
-      x.faixas.cronograma = { verde: 1000, amarelo: 999 };
+      x.faixas.nps = { verde: 11, amarelo: 10.5 };
     });
-    act(() => result.current.salvarParametros(p, [{ oque: 'faixa amarela do cronograma', de: '70%', para: '99,9%' }], 'SPE'));
+    act(() => result.current.salvarParametros(p, [{ oque: 'faixa amarela do NPS', de: '7', para: '10,5' }], 'SPE'));
     const depois = result.current.situacoes.find((s) => s.municipio === alvo!.municipio)!;
     expect(depois.ciclos.at(-1)!.resultado.cor).toBe('vermelho');
     expect(depois.ciclos.slice(0, -1).map((c) => c.resultado)).toEqual(alvo!.ciclos.slice(0, -1).map((c) => c.resultado));
@@ -81,9 +82,9 @@ describe('parâmetros da Tela 11 na demonstração', () => {
     expect(result.current.alteracoes[0]).toEqual({
       data: result.current.dados.data_referencia,
       quem: 'SPE',
-      oque: 'faixa amarela do cronograma',
-      de: '70%',
-      para: '99,9%',
+      oque: 'faixa amarela do NPS',
+      de: '7',
+      para: '10,5',
     });
   });
 
@@ -290,10 +291,10 @@ describe('o parâmetro novo não muda o histórico: vale do ciclo aberto em dian
   it('relatórios do ciclo: o prazo novo vale do ciclo aberto em diante; o texto, a data e o selo dizem o mesmo', async () => {
     const sete = com((x) => void (x.dia_util_do_relatorio = 7));
     mostrar(sete, <RelatoriosDoCicloDaPedagogica />);
-    // O Ciclo 6 fecha em 31/12: o 7º dia útil é 11/01 (o feriado em dia de semana conta, decisão 33).
-    const ciclo6 = await screen.findByRole('region', { name: 'Ciclo 6 · 2026' });
-    expect(within(ciclo6).getByText('Prazo: 7º dia útil após o fim do ciclo (11/01)')).toBeInTheDocument();
-    // O Ciclo 5 fechou antes do ciclo aberto: segue o prazo de antes.
-    expect(within(screen.getByRole('region', { name: 'Ciclo 5 · 2026' })).getByText('Prazo: 5º dia útil após o fim do ciclo (06/11)')).toBeInTheDocument();
+    // O Ciclo 4 · 2026 fecha no sábado 02/01/2027: o 7º dia útil é 12/01.
+    const ciclo4 = await screen.findByRole('region', { name: 'Ciclo 4 · 2026' });
+    expect(within(ciclo4).getByText('Prazo: 7º dia útil após o fim do ciclo (12/01)')).toBeInTheDocument();
+    // O Ciclo 3 fechou antes do ciclo aberto: segue o prazo de antes.
+    expect(within(screen.getByRole('region', { name: 'Ciclo 3 · 2026' })).getByText('Prazo: 5º dia útil após o fim do ciclo (26/10)')).toBeInTheDocument();
   });
 });

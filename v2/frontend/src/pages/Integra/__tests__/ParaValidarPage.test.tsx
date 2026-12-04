@@ -523,7 +523,7 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
   test('o que o dono ainda não decidiu continua "para decidir", e as leituras do protótipo ficam sem selo', async () => {
     renderizar();
     // Decisões 76 e 79: os 10 dias e o "sem dado" saíram desta lista (agora decididos).
-    for (const titulo of [/vai dirigindo/i, /^Relatório do último mês do ciclo/, /Ocorrências do ano: a partir de que dia conta/, /Convergência: quem entra na conta/]) {
+    for (const titulo of [/vai dirigindo/i, /^Relatório do último mês do ciclo/, /Ocorrências: a janela de 3 meses é maior que o ciclo/, /Convergência: quem entra na conta/]) {
       const artigo = await item(titulo);
       expect(within(artigo).queryByText(/^Decidido \(decisão/)).not.toBeInTheDocument();
       expect(within(artigo).getAllByRole('term').map((t) => t.textContent)).toEqual([
@@ -556,20 +556,13 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     return artigo;
   }
 
-  test('decisões 32, 38 e 45: a régua de 1 e 2 ocorrências valendo o ano inteiro fica como leitura para o dono', async () => {
+  test('motor1 (I4): a janela de 3 meses até o fim do ciclo, maior que o ciclo de 75 dias, fica como leitura para o dono', async () => {
     renderizar();
-    const regua = await leitura(/^Ocorrências do ano: a régua de 1 e 2 vale o ano inteiro\?$/);
-    expect(regua).toHaveTextContent(/uma ocorrência leve deixa o indicador amarelo até janeiro/);
-    expect(regua).toHaveTextContent(/duas no ano dão vermelho na hora/);
-    // Decisão 45: enquanto a ocorrência conta, não há "2 ciclos sem alerta".
-    expect(regua).toHaveTextContent(/não acontece enquanto a ocorrência contar/);
-    expect(regua).toHaveTextContent(/Maringá-PR/);
-    expect(regua).toHaveTextContent(/limites de 1 e 2 ocorrências continuam valendo para o ano inteiro/);
-    // Rodada 5 (decisão 39): a ocorrência de outro ciclo também entra como um dos três amarelos (Pereiro-CE).
-    expect(regua).toHaveTextContent(/três amarelos/);
-    expect(regua).toHaveTextContent(/Pereiro-CE/);
-    expect(regua).toHaveTextContent(/06\/06\/2026/);
-    expect(regua).toHaveTextContent(/conta como amarelo .no mesmo ciclo./);
+    const janela = await leitura(/^Ocorrências: a janela de 3 meses é maior que o ciclo de 75 dias$/);
+    expect(janela).toHaveTextContent(/conta no seguinte/);
+    // Decisão 39: a ocorrência de outro ciclo também entra como um dos três amarelos.
+    expect(janela).toHaveTextContent(/três amarelos .no mesmo ciclo./);
+    expect(janela).toHaveTextContent(/03\/10\/2026/);
   });
 
   test('B1 (S8 e S10): a média e o NPS juntam as respostas do município, e a recomendação é sobre a parceria', async () => {
@@ -619,11 +612,31 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(saida).toHaveTextContent(/decisão 45/);
   });
 
-  test('decisão 32: no município sem formação registrada no ano (projeto sem coordenador), nenhuma ocorrência conta', async () => {
+  test('motor1 (I3): "pendente", prévia, visita só 12 e 19, atividade de estudo e reprogramação (D24) ficam como leitura', async () => {
     renderizar();
-    const sem = await leitura(/^Município sem formação registrada no ano: a reclamação não conta\?$/);
-    expect(sem).toHaveTextContent(/projeto sem coordenador/);
-    expect(sem).toHaveTextContent(/Nenhuma que conte/);
+    const i3 = await leitura(/^Indicador 3: .pendente., prévia e atividade reprogramada$/);
+    expect(i3).toHaveTextContent(/5º dia útil depois do fim do ciclo/);
+    expect(i3).toHaveTextContent(/ações 12 e 19/);
+    expect(i3).toHaveTextContent(/o amarelo só existe a partir de 4/);
+    expect(i3).toHaveTextContent(/reprogramação justificada no mesmo ciclo/);
+    // Revisão do motor1: a prevista antes da escuta e feita depois dela, no mesmo ciclo, e a prévia na Ficha viram perguntas.
+    expect(i3).toHaveTextContent(/A formação ou visita prevista antes da reunião de escuta e feita depois dela, no mesmo ciclo, conta como realizada, ou vale o que a reunião confirmou\?/);
+    // Revisão 3: a prévia é o número do cartão, o I5 enviado e no prazo é "pendente", e a ação adiantada vira pergunta.
+    expect(i3).toHaveTextContent(/mostra a prévia como o número do cartão/);
+    expect(i3).toHaveTextContent(/"— Sem dado" fica só para a pesquisa não enviada/);
+    expect(i3).toHaveTextContent(/A ação feita antes do começo do ciclo previsto \(adiantada\) deveria contar nele\?/);
+    // Tela 6: o prazo da linha em alerta é o fim do ciclo de 75 dias (02/01/2027), não o 31/12 do desenho.
+    const tela6 = await item(/^Tela 6: observações e relatórios do ciclo da gestora pedagógica$/);
+    expect(tela6).toHaveTextContent(/o Ciclo 4 · 2026 termina em 02\/01\/2027, e a tela mostra "até 02\/01" \(o desenho mostra "até 31\/12"\)/);
+  });
+
+  test('motor1: nenhum texto fala do ciclo de 2 meses ("ciclo de novembro e dezembro") nem da cor do ano da decisão 32', async () => {
+    renderizar();
+    await screen.findByRole('heading', { level: 3, name: 'Semáforo: o desenho V3 (documentos de 02/12)' });
+    expect(document.body).not.toHaveTextContent(/ciclo de novembro e dezembro/);
+    expect(document.body).not.toHaveTextContent(/cor do ano \(decisão 32\)/);
+    // A Tela 1 abre no Ciclo 4 · 2026, que vai até 02/01/2027; o relatório do ciclo vence em 08/01.
+    expect(await item(/^A Tela 1 com o ciclo ainda aberto$/)).toHaveTextContent(/o Ciclo 4 · 2026 vai até 02\/01\/2027/);
   });
 
   test('decisão 50: o texto do tempo médio de resposta diz o ciclo do Período, como a conta (não "a mesma janela da cor")', async () => {
@@ -631,7 +644,8 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     const lider = await item(/^Indicadores para a SPE: como o protótipo faz as contas$/);
     expect(lider).not.toHaveTextContent(/a mesma janela da cor/);
     expect(lider).toHaveTextContent(/do início do ciclo até o fim dele \(no ciclo aberto, até hoje\)/);
-    expect(lider).toHaveTextContent(/de antes da 1ª formação/);
+    // motor1: a contagem do ano (decisão 32) saiu; o texto não fala mais da 1ª formação do ano.
+    expect(lider).not.toHaveTextContent(/de antes da 1ª formação/);
   });
 
   test('decisões 39 e 45: a volta ao verde cita os três amarelos, que também valem na hora', async () => {
@@ -650,6 +664,8 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
       [/^Tela 11: feriados e mensagens editáveis já na demonstração\?$/, /Feriados e modelos de mensagem: editáveis já na demonstração .* ou só consulta até a versão real\?/],
       // Salvar um parâmetro não muda a cor em vigor: o Comitê decide.
       [/^Tela 11: parâmetro novo muda a cor em vigor na hora\?$/, /muda a cor em vigor na hora, como faz um dado novo, ou espera o Comitê, como a tela faz hoje\?/],
+      // E-3 (i4 p15): as 2 linhas de prazo das ações ficam de fora até a tela do Plano de Ação; os 5 dias úteis estão no código.
+      [/^Tela 11: os prazos das ações e do 1º contato com a SME$/, /As linhas "Ações do Plano de Ação: .atenção." e "1º contato com a SME" entram na zona 3 quando o Plano de Ação ganhar tela/],
     ];
     for (const [titulo, pergunta] of perguntas) {
       const cartao = await item(titulo);
@@ -659,9 +675,12 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     }
     expect(screen.queryByRole('heading', { name: /^Tela 11: o que a conta ainda não usa$/ })).toBeNull();
     const prazos = await item(/^Tela 11: dias corridos ou úteis nos prazos do vermelho e da pesquisa$/);
-    // Decisão 32: as ocorrências contam no ano civil, desde a 1ª formação, e não em 12 meses corridos.
-    expect(prazos).not.toHaveTextContent(/12 meses/);
-    expect(prazos).toHaveTextContent(/desde a 1ª formação, zerando em janeiro \(decisão 32\)/);
+    // motor1 (Desenho V3, p. 11): as ocorrências contam nos 3 meses até o fim do ciclo; a contagem do ano saiu.
+    expect(prazos).not.toHaveTextContent(/12 meses|zerando em janeiro/);
+    expect(prazos).toHaveTextContent(/as ocorrências dos 3 meses até o fim do ciclo \("Ocorrências no trimestre"\)/);
+    // O dia do link e os feriados da pesquisa viram pergunta (d3 p15, p16 e p21).
+    expect(prazos).toHaveTextContent(/O link da pesquisa sai na abertura do ciclo, como no desenho, ou em outro dia\?/);
+    expect(prazos).toHaveTextContent(/o da pesquisa ainda não/);
     // Desde o B1, a escala da pesquisa é a do desenho (1 a 4, com 3,25 e 2,5): a pauta não pergunta mais.
     expect(prazos).not.toHaveTextContent(/escala de 1 a 5/);
     // Feriados e mensagens também exportam: a pauta não diz que só o cadastro e a auditoria.
@@ -836,7 +855,9 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
   test('decisões 73 e 76: o dia em que a gestora manda o link é leitura do protótipo, fora do cartão decidido', async () => {
     renderizar();
     const envio = await leitura(/^Quando a gestora manda o link da pesquisa\?$/);
-    expect(envio).toHaveTextContent(/1º dia útil do segundo mês do ciclo/);
+    // motor1: o protótipo manda no dia 43; o desenho (p. 15 e 16), na abertura do ciclo. A pergunta vai ao dono.
+    expect(envio).toHaveTextContent(/no dia 43 do ciclo/);
+    expect(envio).toHaveTextContent(/na abertura do ciclo/);
     expect(envio).toHaveTextContent(/01\/12\/2026/);
     expect(await item(/^Pesquisa respondida em até 10 dias após o envio$/)).not.toHaveTextContent(/1º dia útil/);
   });
@@ -968,10 +989,10 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(tela6).toHaveTextContent(/V2 p14/);
     // A observação por município, vista na prática: concluir a do coordenador fecha só a tarefa do município observado.
     expect(tela6).toHaveTextContent(
-      /Concluir a observação do coordenador fecha só a tarefa do município observado; em Sobral e Aquiraz a tarefa do amarelo segue aberta na Tela 3 até alguém observar ali\./,
+      /Concluir a observação do coordenador fecha só a tarefa do município observado; em Sobral a tarefa do amarelo segue aberta na Tela 3 até alguém observar ali\./,
     );
-    // PR B1 e i4 p07: "enviado" quando chegam os relatórios de todos os municípios do coordenador nos meses do ciclo.
-    expect(tela6).toHaveTextContent(/de todos os municípios do coordenador nos meses do ciclo/);
+    // i4 p07 e motor1: "enviado" quando o coordenador enviou o relatório do ciclo de todos os municípios dele.
+    expect(tela6).toHaveTextContent(/"enviado" quando o coordenador enviou o de todos os municípios dele/);
     // O prazo da linha em alerta é o fim do ciclo (p7 e V2 p14); o da tarefa, 2 meses, fica como pergunta.
     expect(tela6).toHaveTextContent(/o prazo da observação do amarelo é o fim do ciclo \(V2 p14\) ou 2 meses depois da publicação\?/);
     // Concluir a observação conclui a tarefa do amarelo; a visita técnica de Sobral (fora do vermelho) fica na Z5.
@@ -1014,7 +1035,7 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     // Revisão do PR E (03/12): a Tela 1 com o ciclo aberto mostra uma 6ª regra, e a data do ordinário ficou sem lugar.
     const cicloAberto = within(tema).getByRole('heading', { level: 4, name: 'A Tela 1 com o ciclo ainda aberto' }).closest('article')!;
     expect(cicloAberto).toHaveTextContent(/cor publicada mantida até o ciclo fechar/);
-    expect(cicloAberto).toHaveTextContent(/Ciclo 5: sem resposta em 2 ciclos · cor mantida até o ciclo fechar/);
+    expect(cicloAberto).toHaveTextContent(/Ciclo 3: sem resposta em 2 ciclos · cor mantida até o ciclo fechar/);
     expect(cicloAberto).toHaveTextContent(/sem nenhum alerta no ciclo/);
     expect(cicloAberto).toHaveTextContent(/a zona 2 só mostra ▲ quando o Comitê confirma uma cor melhor/);
     expect(cicloAberto).toHaveTextContent(/todos verdes com dado \(N sem dado\)/);
@@ -1047,13 +1068,14 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(tela4).toHaveTextContent(/abre no último ciclo fechado \(na demonstração, o já publicado\)/);
     expect(tela4).toHaveTextContent(/a pesquisa é do município \(S10\)/);
     expect(tela4).not.toHaveTextContent(/a pesquisa é por projeto/);
-    // Com os 6 ciclos bimestrais, a Z3 não cabe as contagens em linha ("42 · 14 · 4"); com o B2 (4 ciclos), cabe.
-    expect(tela4).toHaveTextContent(/Com 5 ou 6 ciclos no ano, as contagens da zona 3 ficam uma embaixo da outra/);
+    // Com o B2 (4 ciclos por ano), a Z3 cabe as contagens em linha, como no desenho; o Ciclo 5 · 2026 não existe mais.
+    expect(tela4).toHaveTextContent(/Com os 4 ciclos por ano \(B2\), as contagens da zona 3 ficam em linha \("72 · 14 · 2"\), como no desenho/);
+    expect(tela4).not.toHaveTextContent(/5 ou 6 ciclos|Ciclo 5 · 2026/);
     // A demonstração abre quase toda verde na Z2, também com a nota de 1 a 4 (B1): o âmbar por coordenador pede história nova.
     expect(tela4).toHaveTextContent(/a tela abre quase toda verde/);
-    expect(tela4).toHaveTextContent(/Com a nota de 1 a 4 \(B1\), a satisfação por coordenador continua toda verde/);
+    expect(tela4).toHaveTextContent(/Com a nota de 1 a 4 \(B1\), a satisfação por coordenador fica toda verde no ciclo que abre \(de 3,55 a 3,77 no Ciclo 3 · 2026\); o âmbar por coordenador aparece no Ciclo 1 · 2026 \(Joelma Furtado, 3,22\)/);
     // A zona 1 abre com as 4 metas atingidas: o B1 e o B2 não mexem nas escutas nem nos planos; o texto diz onde está o âmbar.
-    expect(tela4).toHaveTextContent(/Na zona 1, o ciclo publicado abre com as 4 metas atingidas; o âmbar aparece no Ciclo 4 · 2026 \(reuniões de escuta 98%\) e no ciclo aberto \(tempo médio 54 h; a taxa de resposta, em 52%, fica com o selo neutro enquanto a pesquisa está aberta\)/);
+    expect(tela4).toHaveTextContent(/Na zona 1, o ciclo publicado \(Ciclo 3 · 2026\) abre com as 4 metas atingidas, e o ciclo aberto também \(a taxa de resposta, em 43%, fica com o selo neutro enquanto a pesquisa está aberta\); fora da meta ficam as reuniões de escuta do Ciclo 2 · 2026 \(99%\) e as do Ciclo 2 · 2025 \(0%/);
     // Desde o B1, a escala é a de 1 a 4 (decisão de 02/12), e a legenda segue os parâmetros.
     expect(tela4).toHaveTextContent(/A escala é a de 1 a 4 do B1 \(verde ≥ 3,25 · amarelo ≥ 2,5\)/);
     expect(tela4).not.toHaveTextContent(/1 a 5/);
@@ -1128,6 +1150,8 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
       // Decisão 32: desde a 1ª formação do ano; zera em janeiro; o histórico fica.
       [/ocorrências no trimestre/i, /desde a 1ª formação do ano/],
       [/ocorrências no trimestre/i, /fica guardado/],
+      // Substituída em 02/12 (Desenho V3, p. 11): a decisão fica, com o aviso (decisão 57).
+      [/ocorrências no trimestre/i, /Substituída em 02\/12 pelo Desenho V3 \(p\. 11\)/],
       // Decisões 33 e 34: dias úteis; publicada na sexta 04/12, o contato vence na terça 08/12.
       [/prazos das tarefas/i, /dias úteis/],
       [/prazos das tarefas/i, /04\/12\/2026.*08\/12\/2026.*11\/12\/2026/],

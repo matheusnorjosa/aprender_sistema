@@ -158,7 +158,7 @@ function FaixasDeCor({ parametros, ...campos }: PropsDosCampos & { parametros: P
   ] as const;
   const fixas = [
     {
-      // O desenho diz "no trimestre"; a conta usa o ano até a janela de 3 meses, e a Z4 mostra a mesma janela.
+      // "No trimestre", como o desenho: a conta usa os 3 meses até o fim do ciclo, e a Z4 mostra a mesma janela.
       nome: `Ocorrências ${JANELA_DAS_OCORRENCIAS.nome}`,
       textos: ['nenhuma', leves < 1 ? '—' : leves === 1 ? '1 leve' : `1 a ${leves} leves`, `reclamação ou ${parametros.leves_para_vermelho}+`],
     },
@@ -403,9 +403,9 @@ function Prazos({ parametros, ...campos }: PropsDosCampos & { parametros: Parame
 
 /**
  * Z4 (T11-06): as 5 regras, com o rótulo em negrito. Ciclos por ano, duração e janela saem da conta (`CICLOS_POR_ANO`,
- * `periodoDoCiclo` e `JANELA_DAS_OCORRENCIAS`): hoje, 6 ciclos de 2 meses e as ocorrências do ano. O plano de 02/12 pede
- * 4 ciclos de 75 dias e 3 meses; ficam sem edição até o calendário novo dos ciclos e a janela de 3 meses entrarem na
- * conta. A Para validar diz isso.
+ * `periodoDoCiclo` e `JANELA_DAS_OCORRENCIAS`): 4 ciclos de 75 dias, numa tabela de calendário (D30), e a janela de 3
+ * meses das ocorrências. Ficam sem edição: o calendário é uma tabela, e a janela muda junto com o I4. A Para validar
+ * diz isso.
  */
 function RegrasDoSemaforo({ diasDoCiclo, ...campos }: PropsDosCampos & { diasDoCiclo: number }): JSX.Element {
   const idNota = useId();
@@ -449,8 +449,8 @@ function RegrasDoSemaforo({ diasDoCiclo, ...campos }: PropsDosCampos & { diasDoC
         {soLeitura('adm-janela', 'Janela das ocorrências (meses)', JANELA_DAS_OCORRENCIAS.meses)}
       </div>
       <p id={idNota} className="m-0 mt-3 text-sm" style={{ color: apoio }}>
-        Sem edição até o calendário novo dos ciclos e a janela de 3 meses das ocorrências. Hoje as ocorrências contam no
-        ano, desde a 1ª formação, e zeram em janeiro (decisão 32).
+        Sem edição: os ciclos seguem a tabela do calendário (4 de 75 dias), e as ocorrências contam nos 3 meses até o fim
+        do ciclo.
       </p>
     </CartaoZona>
   );

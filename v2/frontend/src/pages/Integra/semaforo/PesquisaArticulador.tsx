@@ -27,7 +27,7 @@ import { CLASSE_CAMPO, CLASSE_ROTULO, formatarDia } from '../ica/componentes/est
 import { nomeDoMunicipio, type Retorno } from './componentes/corEAlerta';
 import { BotaoPrincipal, BotaoSecundario } from './componentes/PecasDoDesenho';
 import { AvisoQuemVe, CampoMunicipio, RetornoDoRegistro } from './componentes/PecasDoRegistro';
-import { FUNCOES_RESPONDENTE, nomeDoMes, periodoDoCiclo } from './dados';
+import { datasDoCiclo, FUNCOES_RESPONDENTE, nomeDoCiclo, periodoDoCiclo } from './dados';
 import { PARAMETROS_PADRAO } from './parametros';
 import { diasUteis } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
@@ -63,11 +63,6 @@ const CLASSE_BLOCO = 'm-0 text-sm uppercase tracking-wide';
 
 const CLASSE_RADIO =
   'h-4 w-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-dark';
-
-/** '2026-12' → 'dezembro de 2026'. */
-function mesPorExtenso(mes: string): string {
-  return `${nomeDoMes(mes)} de ${mes.slice(0, 4)}`;
-}
 
 interface EscolhaProps {
   legenda: string;
@@ -218,7 +213,7 @@ export default function PesquisaArticulador(): JSX.Element {
         coordenador, e eles respondem sem conta. Dizer o nome é opcional.
       </p>
       <p className="mb-4 text-sm">
-        Ciclo {ciclo} ({mesPorExtenso(periodo.meses[0])} e {mesPorExtenso(periodo.meses[1])}) · link enviado pela gestora de
+        {nomeDoCiclo(ciclo)} ({datasDoCiclo(ciclo)}) · link enviado pela gestora de
         referência em {formatarDia(periodo.envio_pesquisa)} · prazo para responder: {formatarDia(periodo.prazo_pesquisa)} (
         {diasUteis(parametros.dias_uteis_pesquisa)}) · hoje: {formatarDia(dados.data_referencia)}
       </p>
@@ -235,7 +230,7 @@ export default function PesquisaArticulador(): JSX.Element {
           !enviada && (
             <form onSubmit={enviar} noValidate className="rounded border border-[#8c8c8c] bg-white p-4">
               <p className="m-0 mb-1 text-lg font-bold">
-                {nomeDoMunicipio(escolhido)} · Ciclo {ciclo}
+                {nomeDoMunicipio(escolhido)} · {nomeDoCiclo(ciclo)}
               </p>
               <p className="mb-3 text-sm">Leva cerca de 3 minutos. Sua identificação é opcional.</p>
               <div className="mb-3">

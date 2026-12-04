@@ -369,8 +369,8 @@ function Auditoria(): JSX.Element {
       tipo: 'cores',
       data: d.publicada_em,
       quem: QUEM_PUBLICOU[d.origem],
-      // "Publicada": a cor confirmada sem mudança ("Verde → Verde") não é uma alteração. O ciclo como na Z5 ("Ciclo 6 ·
-      // 2026"): o código "2026.6" sozinho confunde.
+      // "Publicada": a cor confirmada sem mudança ("Verde → Verde") não é uma alteração. O ciclo como na Z5 ("Ciclo 4 ·
+      // 2026"): o código "2026.4" sozinho confunde.
       oque: `cor publicada de ${nome(d.municipio)} (${nomeDoCiclo(d.ciclo)})`,
       cor: { municipio: d.municipio, ciclo: d.ciclo, ...(de && { de }), para: d.cor_publicada },
     };

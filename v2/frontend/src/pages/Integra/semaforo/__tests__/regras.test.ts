@@ -9,7 +9,6 @@ import { describe, expect, it } from 'vitest';
 import type {
   CicloPublicado,
   Ocorrencia,
-  RelatorioMensal,
   RespostaPesquisa,
   TarefaResposta,
   ValoresIndicadores,
@@ -36,14 +35,11 @@ import {
   estadoDaTarefa,
   explicarCor,
   horasEntre,
-  inicioDasFormacoesNoAno,
   limites,
   mediaDaPesquisa,
   mediaNps,
   mudancaEntreCiclos,
-  ocorrenciasDoAno,
-  ocorrenciasForaDaContagem,
-  percentualCronograma,
+  ocorrenciasNaJanela,
   prazoDaAta,
   prazoDaPesquisa,
   prazoDoRelatorio,
@@ -62,6 +58,7 @@ import {
   textoSemDado,
   validarDecisao,
 } from '../regras';
+import { percentualDe } from '../coordenador';
 
 /** Tudo verde: o ponto de partida dos testes de regra; cada teste muda só o que importa. */
 function valores(parcial: Partial<ValoresIndicadores> = {}): ValoresIndicadores {
@@ -100,19 +97,6 @@ function resposta(itens: number[], nps: number, no_prazo = true): RespostaPesqui
     itens,
     nps,
     comentario: '',
-  };
-}
-
-function relatorio(fp: number, fr: number, vp: number, vr: number, mes = '2026-10'): RelatorioMensal {
-  return {
-    id: proximoId++,
-    municipio: 1,
-    coordenador: 1,
-    mes,
-    formacoes_previstas: fp,
-    formacoes_realizadas: fr,
-    visitas_previstas: vp,
-    visitas_realizadas: vr,
   };
 }
 
@@ -195,6 +179,14 @@ describe('Seção 3: os 5 indicadores', () => {
       expect(duasCasas(8.5)).toBe('8,50');
     });
 
+    it('decisão 30 e d3 p21 (faixas contínuas): o número corta, não arredonda; 3,245 é amarelo e aparece "3,24"', () => {
+      expect(duasCasas(3.245)).toBe('3,24');
+      expect(duasCasas(89.995)).toBe('89,99');
+      expect(duasCasas(3.25)).toBe('3,25');
+      // 0,29 em ponto flutuante vira 28,999… quando multiplicado por 100: continua "0,29".
+      expect(duasCasas(0.29)).toBe('0,29');
+    });
+
     it('é a média dos 6 itens de todas as respostas do ciclo; sem resposta, sem dado', () => {
       expect(mediaDaPesquisa([resposta([4, 4, 4, 4, 4, 4], 10), resposta([2, 2, 2, 2, 2, 2], 5)])).toBe(3);
       expect(mediaDaPesquisa([resposta([4, 4, 4, 3, 3, 3], 8)])).toBe(3.5);
@@ -257,9 +249,9 @@ describe('Seção 3: os 5 indicadores', () => {
     });
 
     it('formações e visitas realizadas ÷ previstas no período; nada previsto = sem dado', () => {
-      expect(percentualCronograma([relatorio(8, 6, 2, 2), relatorio(8, 8, 2, 1)])).toBe(85);
-      expect(percentualCronograma([relatorio(0, 0, 0, 0)])).toBeNull();
-      expect(percentualCronograma([])).toBeNull();
+      const n = (fp: number, fr: number, vp: number, vr: number) => ({ formacoes_previstas: fp, formacoes_realizadas: fr, visitas_previstas: vp, visitas_realizadas: vr });
+      expect(percentualDe(n(16, 14, 4, 3))).toBe(85);
+      expect(percentualDe(n(0, 0, 0, 0))).toBeNull();
     });
   });
 
@@ -275,66 +267,34 @@ describe('Seção 3: os 5 indicadores', () => {
       expect(corOcorrencias({ leves, reclamacoes })).toBe(cor);
     });
 
-    describe('decisão 32: contam desde a 1ª formação do ano no município e zeram no ano seguinte', () => {
-      // Formações de 2026 começaram em março (fevereiro previsto, nada realizado).
-      const relatorios = [
-        relatorio(4, 4, 1, 1, '2025-09'),
-        relatorio(3, 0, 1, 0, '2026-02'),
-        relatorio(4, 3, 1, 1, '2026-03'),
-        relatorio(4, 4, 1, 1, '2026-10'),
-      ];
-
-      it('a contagem começa no primeiro dia do mês da 1ª formação realizada no ano (o relatório é mensal)', () => {
-        expect(inicioDasFormacoesNoAno(relatorios, 2026)).toBe('2026-03-01');
-        expect(inicioDasFormacoesNoAno(relatorios, 2025)).toBe('2025-09-01');
-        expect(inicioDasFormacoesNoAno(relatorios, 2024)).toBeNull();
-      });
-
-      it('conta de março até a data de referência, das coletas 3, 4 e 5 (não só os 3 últimos meses)', () => {
+    describe('I4 (d3 p10 e p11): as ocorrências dos 3 meses até o fim do ciclo, de todas as origens', () => {
+      it('a janela é de 3 meses até o fim do ciclo: a do 1º dia fica de fora; no ciclo aberto, até a data da conta', () => {
         const lista = [
-          ocorrencia('2026-02-10'),
-          ocorrencia('2026-03-02'),
-          { ...ocorrencia('2026-05-20', 'reclamacao'), origem: 'momento_reservado' as const },
-          { ...ocorrencia('2026-11-24'), origem: 'reuniao_escuta' as const },
-          ocorrencia('2026-11-25'),
+          ocorrencia('2026-07-19'),
+          ocorrencia('2026-07-20'),
+          { ...ocorrencia('2026-08-20', 'reclamacao'), origem: 'momento_reservado' as const },
+          { ...ocorrencia('2026-09-24'), origem: 'reuniao_escuta' as const },
+          { ...ocorrencia('2026-10-01'), origem: 'ficha_coordenador' as const },
+          ocorrencia('2026-10-20'),
         ];
-        const doAno = ocorrenciasDoAno(lista, relatorios, '2026-11-24');
-        expect(doAno.map((o) => o.data)).toEqual(['2026-03-02', '2026-05-20', '2026-11-24']);
-        expect(contarOcorrencias(doAno)).toEqual({ leves: 2, reclamacoes: 1 });
+        const janela = ocorrenciasNaJanela(lista, '2026-10-19', '2026-12-07');
+        expect(janela.map((o) => o.data)).toEqual(['2026-07-20', '2026-08-20', '2026-09-24', '2026-10-01']);
+        expect(contarOcorrencias(janela)).toEqual({ leves: 3, reclamacoes: 1 });
+        expect(ocorrenciasNaJanela(lista, '2026-10-19', '2026-09-01').map((o) => o.data)).toEqual(['2026-07-20', '2026-08-20']);
       });
 
-      it('reclamação de setembro do ano anterior não conta em fevereiro, nem antes da 1ª formação do ano', () => {
-        const lista = [ocorrencia('2025-09-20', 'reclamacao')];
-        expect(ocorrenciasDoAno(lista, relatorios, '2025-12-31')).toHaveLength(1);
-        expect(ocorrenciasDoAno(lista, relatorios, '2026-02-20')).toEqual([]);
-        expect(ocorrenciasDoAno(lista, relatorios, '2026-03-20')).toEqual([]);
+      it('não zera em janeiro: a reclamação de dezembro conta no ciclo que termina em 02/01', () => {
+        expect(ocorrenciasNaJanela([ocorrencia('2026-12-20', 'reclamacao')], '2027-01-02', '2027-01-10')).toHaveLength(1);
       });
 
-      it('sem formação no ano até a data, nada conta (zero ocorrências: verde)', () => {
-        expect(ocorrenciasDoAno([ocorrencia('2026-01-15', 'reclamacao')], relatorios, '2026-02-27')).toEqual([]);
-        expect(corOcorrencias(contarOcorrencias([]))).toBe('verde');
+      it('JANELA_DAS_OCORRENCIAS (Tela 11) é o nome desta conta: 3 meses, "no trimestre"', () => {
+        expect(JANELA_DAS_OCORRENCIAS).toEqual({ meses: 3, nome: 'no trimestre' });
       });
 
-      it('decisão 32: as do ano de antes da 1ª formação (ou sem formação no ano) ficam guardadas e são contadas à parte', () => {
-        const lista = [ocorrencia('2025-09-20', 'reclamacao'), ocorrencia('2026-02-10'), ocorrencia('2026-03-02'), ocorrencia('2026-11-25')];
-        expect(ocorrenciasForaDaContagem(lista, relatorios, '2026-11-24').map((o) => o.data)).toEqual(['2026-02-10']);
-        // Sem formação no ano até a data: todas as do ano ficam de fora, nenhuma conta.
-        expect(ocorrenciasForaDaContagem([ocorrencia('2026-01-15', 'reclamacao')], relatorios, '2026-02-27')).toHaveLength(1);
-      });
-
-      it('JANELA_DAS_OCORRENCIAS (Tela 11) é o nome desta conta: o ano, desde a 1ª formação, e não 12 meses corridos', () => {
-        // A Tela 11 escreve este valor. A janela de 3 meses (I4, PR C) muda a conta e quebra aqui: o valor muda junto.
-        expect(JANELA_DAS_OCORRENCIAS).toEqual({ meses: 12, nome: 'no ano' });
-        // Dentro de 12 meses corridos de 07/12/2026, mas do ano anterior: fora.
-        expect(ocorrenciasDoAno([ocorrencia('2025-12-15')], relatorios, '2026-12-07')).toEqual([]);
-        // Do ano e depois da 1ª formação (março), 9 meses antes: conta.
-        expect(ocorrenciasDoAno([ocorrencia('2026-03-02')], relatorios, '2026-12-07').map((o) => o.data)).toEqual(['2026-03-02']);
-      });
-
-      it('decisão 57: zerar a contagem não apaga nada (a lista de entrada fica igual)', () => {
+      it('decisão 57: sair da janela não apaga nada (a lista de entrada fica igual)', () => {
         const lista = [ocorrencia('2025-09-20', 'reclamacao'), ocorrencia('2026-03-05')];
         const copia = structuredClone(lista);
-        ocorrenciasDoAno(lista, relatorios, '2026-11-24');
+        ocorrenciasNaJanela(lista, '2026-10-19', '2026-11-24');
         expect(lista).toEqual(copia);
       });
     });
@@ -387,15 +347,20 @@ describe('Seção 3: os 5 indicadores', () => {
     expect(avaliarIndicadores(valores({ ocorrencias: { leves: 2, reclamacoes: 0 } }))[3]!.texto).toBe('2 leves');
   });
 
-  it('decisão 32: sem nenhuma que conte, mas com ocorrência guardada de antes da 1ª formação, o texto não diz só "Nenhuma"', () => {
-    expect(avaliarIndicadores(valores({ ocorrencias: { leves: 0, reclamacoes: 0, fora_da_contagem: 1 } }))[3]).toEqual({
-      indicador: 'ocorrencias',
-      cor: 'verde',
-      texto: 'Nenhuma que conte (1 registrada antes da 1ª formação do ano)',
-    });
-    expect(avaliarIndicadores(valores({ ocorrencias: { leves: 0, reclamacoes: 0, fora_da_contagem: 2 } }))[3]!.texto).toBe(
-      'Nenhuma que conte (2 registradas antes da 1ª formação do ano)',
-    );
+  it('I3 "pendente" (d3 p10): fica fora da regra, como o sem dado, com o texto "Pendente"', () => {
+    const pendente = valores({ cronograma: null, cronograma_pendente: true, media_pesquisa: 3 });
+    // A marca `pendente` é a regra; o texto é só o rótulo da tela (textoSemDado não depende dele).
+    expect(avaliarIndicadores(pendente)[2]).toEqual({ indicador: 'cronograma', cor: 'sem_dado', texto: 'Pendente', pendente: true });
+    expect(classificar(pendente, [])).toMatchObject({ cor: 'amarelo', sem_dado: ['cronograma'] });
+  });
+
+  it('I5 "pendente" (d3 p10): a pesquisa enviada e no prazo fica fora da regra como "Pendente"; a não enviada é "Sem dado"', () => {
+    const aberta = valores({ resposta_pesquisa: { ciclo_atual: null, ciclo_anterior: true }, resposta_pendente: true });
+    expect(avaliarIndicadores(aberta)[4]).toEqual({ indicador: 'resposta_pesquisa', cor: 'sem_dado', texto: 'Pendente', pendente: true });
+    expect(classificar(aberta, [])).toMatchObject({ sem_dado: ['resposta_pesquisa'] });
+    const naoEnviada = valores({ resposta_pesquisa: { ciclo_atual: null, ciclo_anterior: true } });
+    expect(avaliarIndicadores(naoEnviada)[4]).toEqual({ indicador: 'resposta_pesquisa', cor: 'sem_dado', texto: 'Sem dado' });
+    expect(textoSemDado(classificar(aberta, []))).toBe('Pendente até o prazo da pesquisa, fora da regra: Resposta à pesquisa.');
   });
 });
 
@@ -499,6 +464,16 @@ describe('Seção 4: regras da cor', () => {
         [],
       );
       expect(r.cor).toBe('amarelo');
+    });
+
+    it('d3 p10: o I3 pendente tem frase própria, separada do sem dado', () => {
+      const r = classificar(valores({ cronograma: null, cronograma_pendente: true, media_pesquisa: null }), []);
+      expect(textoSemDado(r)).toBe(
+        'Pendente até o relatório do ciclo, fora da regra: Cronograma cumprido. Sem dado neste ciclo, fora da regra: Média da pesquisa do articulador.',
+      );
+      expect(textoSemDado(classificar(valores({ cronograma: null, cronograma_pendente: true }), []))).toBe(
+        'Pendente até o relatório do ciclo, fora da regra: Cronograma cumprido.',
+      );
     });
 
     it('sem nenhum indicador sem dado, não há texto', () => {
@@ -641,7 +616,7 @@ describe('Seção 5: tarefas e prazos por cor, contados a partir da publicação
 
   it('verde: só o ciclo regular, sem tarefa com prazo', () => {
     expect(criarTarefas('verde', 7, PUBLICADA)).toEqual([]);
-    expect(RESPOSTA_POR_COR.verde.rotina).toEqual(['Pesquisa a cada 2 meses', 'Reunião de escuta a cada 6 meses']);
+    expect(RESPOSTA_POR_COR.verde.rotina).toEqual(['Pesquisa a cada ciclo (75 dias)', 'Reunião de escuta a cada 6 meses']);
   });
 
   it('amarelo: contato com o articulador em até 10 dias úteis e observação de formação no bimestre', () => {

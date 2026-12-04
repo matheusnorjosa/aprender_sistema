@@ -203,17 +203,17 @@ describe('outro Parametros muda a regra; sem argumento, nada muda', () => {
     expect(limites(com({ leves_para_vermelho: 4 })).ocorrencias.amarelo).toBe('De uma a três ocorrências leves');
     const mensal = respostaPorCor(com({ meses_entre_reunioes: { verde: 1, amarelo: 1, vermelho: 4 } }));
     expect(mensal.verde.rotina).toContain('Reunião de escuta a cada mês');
-    expect(mensal.verde.o_que_fazer).toBe('Manter a reunião mensal de escuta e a pesquisa bimestral');
+    expect(mensal.verde.o_que_fazer).toBe('Manter a reunião mensal de escuta e a pesquisa a cada ciclo');
     expect(mensal.vermelho.o_que_fazer).toContain('reunião de escuta a cada 4 meses e acompanhamento');
     const prazos = { ...PARAMETROS_PADRAO.prazos_tarefas, observacao_formacao: { tipo: 'meses' as const, valor: 1 } };
     expect(respostaPorCor(com({ prazos_tarefas: prazos })).amarelo.tarefas[1]?.prazo_texto).toBe('em 1 mês');
   });
 
   it('os textos fixos do verde e do vermelho seguem os números (revisão do PR A)', () => {
-    expect(RESPOSTA_POR_COR.verde.o_que_fazer).toBe('Manter a reunião semestral de escuta e a pesquisa bimestral');
+    expect(RESPOSTA_POR_COR.verde.o_que_fazer).toBe('Manter a reunião semestral de escuta e a pesquisa a cada ciclo');
     expect(RESPOSTA_POR_COR.vermelho.o_que_fazer).toContain('visita técnica no semestre, reunião de escuta trimestral e acompanhamento');
     const p = com({ meses_entre_reunioes: { verde: 12, amarelo: 3, vermelho: 2 } });
-    expect(respostaPorCor(p).verde.o_que_fazer).toBe('Manter a reunião anual de escuta e a pesquisa bimestral');
+    expect(respostaPorCor(p).verde.o_que_fazer).toBe('Manter a reunião anual de escuta e a pesquisa a cada ciclo');
     expect(respostaPorCor(p).vermelho.o_que_fazer).toContain('reunião de escuta bimestral e acompanhamento');
   });
 

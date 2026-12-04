@@ -77,8 +77,8 @@ describe('Tela 11 · Configurações', { timeout: 20000 }, () => {
       'Média da pesquisa (escala de 1 a 4) sugestão',
       'NPS (média das notas) sugestão',
       'Cronograma cumprido (%)',
-      // A conta usa as ocorrências do ano até o PR C (3 meses): a Z2 diz o mesmo que a Z4.
-      'Ocorrências no ano',
+      // I4: os 3 meses até o fim do ciclo; a Z2 diz o mesmo que a Z4.
+      'Ocorrências no trimestre',
       'Resposta à pesquisa',
     ]);
     expect(within(faixas).getByText('reclamação ou 2+')).toBeInTheDocument();
@@ -117,16 +117,16 @@ describe('Tela 11 · Configurações', { timeout: 20000 }, () => {
     for (const rotulo of ['Ciclos por ano', 'Duração do ciclo (dias)', 'Amarelos que valem vermelho', 'Ciclos limpos para voltar ao verde', 'Janela das ocorrências (meses)']) {
       expect(within(regras).getByLabelText(rotulo)).toBeInTheDocument();
     }
-    // O que a conta usa hoje (ciclo de 2 meses, ocorrências do ano), de acordo com o "Ciclo 6 · 2026" da Z5. Sem
+    // O que a conta usa hoje (4 ciclos de 75 dias, ocorrências do ano), de acordo com o "Ciclo 4 · 2026" da Z5. Sem
     // edição, e com cara de sem edição: fundo neutro e cursor comum (tracejado no contraste alto do Windows).
     const valores = ['Ciclos por ano', 'Duração do ciclo (dias)', 'Janela das ocorrências (meses)'].map((r) => within(regras).getByLabelText(r));
-    expect(valores.map((c) => (c as HTMLInputElement).value)).toEqual(['6', '61', '12']);
+    expect(valores.map((c) => (c as HTMLInputElement).value)).toEqual(['4', '75', '3']);
     for (const c of valores) {
       expect(c).toHaveAttribute('readonly');
       expect(c).toHaveStyle({ backgroundColor: '#eef0ee' });
       expect(c).toHaveClass('cursor-default', 'forced-colors:border-dashed');
       expect(c).toHaveAccessibleDescription(
-        'Sem edição até o calendário novo dos ciclos e a janela de 3 meses das ocorrências. Hoje as ocorrências contam no ano, desde a 1ª formação, e zeram em janeiro (decisão 32).',
+        'Sem edição: os ciclos seguem a tabela do calendário (4 de 75 dias), e as ocorrências contam nos 3 meses até o fim do ciclo.',
       );
     }
 
@@ -135,7 +135,7 @@ describe('Tela 11 · Configurações', { timeout: 20000 }, () => {
     expect(vigencia).toHaveStyle({ backgroundColor: '#f7faf8' });
     expect(regras.getAttribute('style') ?? '').not.toMatch(/background/);
     const lista = within(vigencia).getByLabelText('Novos valores valem a partir do');
-    expect(lista).toHaveDisplayValue('Ciclo 6 · 2026');
+    expect(lista).toHaveDisplayValue('Ciclo 4 · 2026');
     // Uma opção só: a ajuda diz por quê, para a lista não parecer quebrada.
     expect(lista).toHaveAccessibleDescription(
       'Ciclos já publicados não mudam. Toda alteração fica na auditoria. Na demonstração, vale só o ciclo aberto.',
@@ -163,10 +163,9 @@ describe('Tela 11 · Configurações', { timeout: 20000 }, () => {
     // O calendário novo dos ciclos muda a conta e quebra aqui se esquecer a tela.
     expect(cicloAnterior('2027.1')).toBe(`2026.${ciclos}`);
     expect(ciclos).toBe(DADOS.ciclos.filter((c) => c.startsWith('2026.')).length);
-    // O "12" é o ano da decisão 32, e não 12 meses corridos (a regra está em `regras.test.ts`).
-    expect(within(regras).getByLabelText('Janela das ocorrências (meses)')).toHaveAccessibleDescription(
-      /Hoje as ocorrências contam no ano, desde a 1ª formação, e zeram em janeiro \(decisão 32\)\./,
-    );
+    // A janela de 3 meses do I4 (a regra está em `regras.test.ts`).
+    expect(within(regras).getByLabelText('Janela das ocorrências (meses)')).toHaveValue('3');
+    expect(within(regras).getByLabelText('Janela das ocorrências (meses)')).toHaveAccessibleDescription(/as ocorrências contam nos 3 meses até o fim do ciclo\./);
   });
 
   test('Z2 e Z3: o fio de 2 px sob o cabeçalho das tabelas, como no desenho', async () => {
@@ -282,7 +281,7 @@ describe('Tela 11 · Configurações', { timeout: 20000 }, () => {
     await userEvent.type(meta, '24');
     await userEvent.click(screen.getByRole('button', { name: 'Salvar parâmetros' }));
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Parâmetros salvos: valem a partir do Ciclo 6 · 2026. A cor sugerida do ciclo aberto já usa os valores novos. A cor em vigor não muda na hora: quem decide é o Comitê.',
+      'Parâmetros salvos: valem a partir do Ciclo 4 · 2026. A cor sugerida do ciclo aberto já usa os valores novos. A cor em vigor não muda na hora: quem decide é o Comitê.',
     );
     const vigencia = screen.getByRole('region', { name: /Vigência e registro/ });
     expect(within(vigencia).getAllByRole('listitem').map((l) => l.textContent).slice(0, 2)).toEqual([
@@ -304,8 +303,8 @@ describe('Tela 11 · Configurações', { timeout: 20000 }, () => {
       .filter((d) => d.origem !== 'vermelho_automatico')
       .sort((a, b) => b.publicada_em.localeCompare(a.publicada_em))[0]!;
     const municipio = DADOS.municipios.find((m) => m.id === ultima.municipio)!;
-    // O ciclo escrito como na Z5 ("Ciclo 6 · 2026"), não o código "2026.6".
-    const oque = `cor publicada de ${nomeDoMunicipio(municipio)} (Ciclo 6 · 2026)`;
+    // O ciclo escrito como na Z5 ("Ciclo 4 · 2026"), não o código "2026.4".
+    const oque = `cor publicada de ${nomeDoMunicipio(municipio)} (Ciclo 4 · 2026)`;
     const linhas = screen
       .getAllByText((_, el) => el?.tagName === 'TD' && (el.textContent ?? '').startsWith(oque))
       .map((c) => c.closest('tr')!);
@@ -550,7 +549,7 @@ describe('Tela 11 · Configurações', { timeout: 20000 }, () => {
         </SemaforoDemoProvider>
       </MemoryRouter>,
     );
-    const linha = (await screen.findByText(`reabertura do relatório de ${coordenador.nome} do Ciclo 5 · 2026: Faltou a frequência.`)).closest('tr')!;
+    const linha = (await screen.findByText(`reabertura do relatório de ${coordenador.nome} do Ciclo 3 · 2026: Faltou a frequência.`)).closest('tr')!;
     expect(linha).toHaveTextContent('07/12/2026');
     expect(within(linha).getAllByRole('cell')[1]).toHaveTextContent('Gestora pedagógica');
   });

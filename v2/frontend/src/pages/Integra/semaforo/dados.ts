@@ -9,10 +9,9 @@
  * `gerarDadosSemaforo`). Os articuladores não têm nome ("Articulador(a) A").
  *
  * "Hoje" da demonstração: segunda-feira, 07/12/2026 (`DATA_REFERENCIA_SEMAFORO`), dia da reunião de
- * validação, no meio do ciclo 2026.6 (nov–dez), com a pesquisa ainda no prazo (link enviado em 01/12, resposta até
- * 15/12: decisão 76). O histórico tem
- * 6 ciclos bimestrais fechados (2025.6 a 2026.5), cada um publicado pelo Comitê ordinário numa sexta-feira,
- * na data marcada pela SPE (decisão 40).
+ * validação, no dia 49 do Ciclo 4 · 2026 (20/10/2026 a 02/01/2027), com a pesquisa ainda no prazo (link enviado em
+ * 01/12, resposta até 15/12: decisão 76). O histórico tem 6 ciclos de 75 dias fechados (2025.2 a 2026.3), cada um
+ * publicado pelo Comitê ordinário numa sexta-feira, na data marcada pela SPE (decisão 40).
  *
  * A história pronta (garantida por `__tests__/dados.test.ts`) está em `HISTORIAS_SEMAFORO`. Fora dela, o
  * PRNG sorteia um perfil por município e, em alguns ciclos, um único alerta amarelo; as cores sugeridas
@@ -28,7 +27,6 @@ import {
   classificar,
   DIAS_ENTRE_REUNIOES,
   contarOcorrencias,
-  ocorrenciasForaDaContagem,
   corDaPesquisa,
   criarTarefas,
   divergem,
@@ -37,26 +35,43 @@ import {
   mediaDaPesquisa,
   mediaNps,
   mudancaEntreCiclos,
-  ocorrenciasDoAno,
-  percentualCronograma,
+  ocorrenciasNaJanela,
   periodicidadeDaCor,
-  prazoDaPesquisa,
   respondeuNoPrazo,
   somarDias,
   somarDiasUteis,
-  somarMeses,
   tarefaAberta,
 } from './regras';
 import { PARAMETROS_PADRAO, type Parametros } from './parametros';
+import { cicloAnterior, cicloDaData, periodoDoCiclo } from './calendario';
+import {
+  ACOES_DO_PLANO,
+  contarCronograma,
+  cronogramaDoMunicipio,
+  feitaEm,
+  FORMACAO_DO_FEEDBACK,
+  FORMACOES_NO_I3,
+  montarRelatorioCiclo,
+  planoDeReferencia,
+  relatadoAteAReuniao,
+  VISITAS_NO_I3,
+  type AncorasDoAno,
+} from './coordenador';
+import { somarDiasUteisComFeriados } from './feriados';
 import type {
+  AcaoPlano,
+  CartaoEtapas,
   ChaveTarefa,
   Ciclo,
   CicloPublicado,
   Cor,
+  DataAncora,
   DecisaoComite,
   Indicador,
   NumerosCronograma,
   Ocorrencia,
+  RegistroAtividade,
+  RelatorioCiclo,
   RelatorioMensal,
   RespostaPesquisa,
   ResultadoCor,
@@ -68,7 +83,7 @@ import type {
 export const SEMENTE_SEMAFORO = SEMENTE_DEMO;
 /** O "hoje" fixo da demonstração (segunda-feira da reunião de validação). */
 export const DATA_REFERENCIA_SEMAFORO = '2026-12-07';
-export const CICLO_ATUAL_SEMAFORO: Ciclo = '2026.6';
+export const CICLO_ATUAL_SEMAFORO: Ciclo = '2026.4';
 
 /**
  * Um projeto da Aprender Editora contratado pelo município, coordenado por um coordenador (decisão 46). Desde o PR B1, o
@@ -108,11 +123,6 @@ export interface MunicipioSemaforo {
   gestora_referencia: number;
   /** Os projetos do município (pelo menos um). */
   projetos: ProjetoMunicipio[];
-  /**
-   * O mês (AAAA-MM) em que as formações do ano começam no município, pelo cronograma (decisão 32; janeiro é férias).
-   * Antes dele, no mesmo ano, não há formação nem relatório devido. Ausente = desde janeiro.
-   */
-  inicio_das_formacoes?: string;
 }
 
 /**
@@ -129,6 +139,11 @@ export interface ReuniaoEscuta {
   ata_em: string | null;
   /** O município confirmou o cronograma na reunião (vem na ata). */
   cronograma_confirmado: boolean;
+  /**
+   * Os números do ciclo confirmados ou corrigidos com o município na reunião (Tela 9 Z5): no Indicador 3, vale o
+   * confirmado (`cronogramaDoMunicipio`). Sem eles, valem os registros do coordenador.
+   */
+  cronograma?: NumerosCronograma;
   /** O que ficou combinado, sem nomes de pessoas (vem na ata). */
   encaminhamentos: string;
   // Tela 9 (desenho V3, p. 10): a ata registrada ali traz também estes campos.
@@ -137,13 +152,6 @@ export interface ReuniaoEscuta {
   pauta?: string;
   /** O registro do que foi conversado. */
   ata?: string;
-  /** Os números confirmados com o município: no cronograma do ciclo, vale o confirmado (`valoresDoCiclo`). */
-  cronograma?: NumerosCronograma;
-  /**
-   * Os relatórios (`chaveDoRelatorio`) da coluna "Relatório" quando a ata foi registrada: o confirmado vale por eles, e
-   * os que chegam depois somam.
-   */
-  relatorios_na_escuta?: string[];
   /** S9 e D12: o momento reservado, registrado à parte da ata, no dia da reunião. Confidencial (V2 p. 4). */
   reservado?: MomentoReservado;
 }
@@ -194,6 +202,11 @@ export interface DadosSemaforo {
   /** As gestoras de referência. */
   pessoas: Pessoa[];
   respostas: RespostaPesquisa[];
+  /**
+   * Provisório até as Telas 7.0 a 7.3 (frente L): o relatório mensal antigo, que a Tela 6 e o `RelatorioMensal.tsx` ainda
+   * leem. O gerador o monta dos registros do coordenador (`relatoriosMensaisProvisorios`); nenhuma cor lê daqui (o
+   * relatório agora é do ciclo, `relatorios_ciclo`).
+   */
   relatorios: RelatorioMensal[];
   /**
    * Decisão 57: as versões anteriores dos relatórios corrigidos (mesmo coordenador, município e mês), com o dia da
@@ -201,11 +214,22 @@ export interface DadosSemaforo {
    */
   relatorios_corrigidos: RelatorioCorrigido[];
   /**
-   * Decisões 81 e 82: o que o sistema sabe de cada coordenador em cada município e mês do ciclo atual, e que o relatório
-   * mensal traz pré-preenchido: as formações (do Aprender Sistema) e as visitas (da Logística e do pedido de viagem, FRV).
+   * Provisório (decisões 81 e 82, revistas pela D22): os números do mês que o relatório mensal antigo traz
+   * pré-preenchidos, nos meses do ciclo atual, tirados dos registros do coordenador (`relatoriosMensaisProvisorios`).
    */
   do_sistema: NumerosDoMes[];
   ocorrencias: Ocorrencia[];
+  // O grupo "Coordenador" do modelo de dados (Desenho V3, p. 5 e 6): o plano, os registros do dia e o relatório do ciclo.
+  /** As datas-âncora do plano de cada coordenador no município, um ano por vez. */
+  datas_ancora: DataAncora[];
+  /** As 30 ações do plano de cada coordenador no município, por ano. */
+  acoes_plano: AcaoPlano[];
+  /** Os registros do dia das famílias A, B e E. */
+  registros: RegistroAtividade[];
+  /** Os cartões em 3 etapas das famílias C e D. */
+  cartoes: CartaoEtapas[];
+  /** Os relatórios do ciclo dos ciclos fechados (o do ciclo atual é montado no último dia dele). */
+  relatorios_ciclo: RelatorioCiclo[];
   reunioes: ReuniaoEscuta[];
   /** As reuniões do Comitê marcadas ou convocadas pela SPE. */
   comites: ReuniaoComite[];
@@ -247,26 +271,30 @@ export const HISTORIAS_SEMAFORO = {
    * da gerência 1) nem com as "Minhas ocorrências" do Relacionamento (Tela 8).
    */
   vermelho_aguarda_comite: { nome: 'Ibaretama', uf: 'CE' },
-  /** Vermelho em 2026.4, ciclo limpo em 2026.5: amarelo "em recuperação" (1 de 2). A ata da reunião de 27/11 está atrasada. */
+  /** Vermelho em 2026.2, ciclo limpo em 2026.3: amarelo "em recuperação" (1 de 2). A ata da reunião de 27/11 está atrasada. */
   em_recuperacao: { nome: 'Sobral', uf: 'CE' },
-  /** Sem resposta à pesquisa em 2026.4 e 2026.5: vermelho pela resposta. Tem uma reunião de escuta agendada. */
+  /** Sem resposta à pesquisa em 2026.2 e 2026.3: vermelho pela resposta. Tem uma reunião de escuta agendada. */
   sem_resposta_dois_ciclos: { nome: 'Jequié', uf: 'BA' },
   /**
-   * Um pedido de material em 2026.5 sugeriu amarelo; o Comitê publicou verde, com justificativa. Com a contagem do
-   * ano (decisão 32), a mesma ocorrência continua contando até dezembro: no ciclo atual, a sugerida volta a amarelo, e
-   * o Comitê teria de alterar de novo (ponto "a régua de 1 e 2 vale o ano inteiro?" na Para validar).
+   * Um pedido de material em 2026.3 sugeriu amarelo; o Comitê publicou verde, com justificativa. Pela janela de 3 meses
+   * até o fim do ciclo (I4), a ocorrência de setembro já não conta no ciclo atual; um novo pedido, de 12/11, faz a
+   * sugerida voltar a amarelo.
    */
   alterada_pelo_comite: { nome: 'Maringá', uf: 'PR' },
-  /** NPS em vermelho em 2026.5 sem nenhuma ocorrência: a pesquisa e as ocorrências divergem (decisão 49). */
+  /**
+   * NPS em vermelho em 2026.2 e de novo em 2026.3, sem nenhuma ocorrência: a pesquisa e as ocorrências divergem (decisão
+   * 49). O vermelho publicado de novo reabre as tarefas do vermelho, e a visita técnica de 2026.2, ainda aberta, fica
+   * "substituída" (decisão 43).
+   */
   divergente: { nome: 'Mucambo', uf: 'CE' },
   /**
-   * Amarelo desde 2026.5, na carteira da gestora de Horizonte (Tela 3): o contato com o articulador (10 dias úteis, até
+   * Amarelo desde 2026.3, na carteira da gestora de Horizonte (Tela 3): o contato com o articulador (10 dias úteis, até
    * 20/11) ficou por fazer, e uma ocorrência leve registrada no domingo (06/12, 2h) está sem resposta, 31 h de 48 h às
    * 9h de hoje. A ocorrência não muda a cor: o município já está amarelo.
    */
   ocorrencia_a_tratar: { nome: 'Candeias', uf: 'BA' },
   /**
-   * Amarelos desde 2026.5, na mesma carteira (Tela 3): a reunião de escuta trimestral depois do amarelo ainda não foi
+   * Amarelos desde 2026.3, na mesma carteira (Tela 3): a reunião de escuta trimestral depois do amarelo ainda não foi
    * marcada. A última foi a semestral de setembro (21/09 e 28/09), e a próxima vence em 21/12 e 28/12, no prazo: as 2
    * "Reuniões de escuta a agendar" do desenho.
    */
@@ -275,124 +303,41 @@ export const HISTORIAS_SEMAFORO = {
 } as const satisfies Record<string, { nome: string; uf: UFCode }>;
 
 /**
- * Tela 6 (p7, Z1 e Z4): os relatórios mensais que não chegaram, por coordenador (nome do cadastro simulado do ICA, da
- * gerência da gestora pedagógica). Os de outubro de um coordenador passaram do prazo (06/11); o de novembro de um
- * município de outro vence hoje (07/12): o relatório é por coordenador e município (PR B1), e os dos outros municípios
- * dele em novembro chegaram. Os dois coordenadores só têm municípios em verde: sem outubro, o cronograma de 2026.5 sai
- * de setembro e a cor não muda. Só na semente da demonstração; garantida por `__tests__/pedagogica.test.ts`.
+ * Os relatórios que não chegaram, por coordenador (nome do cadastro simulado do ICA, da gerência da gestora
+ * pedagógica). Só na semente da demonstração; garantida por `__tests__/pedagogica.test.ts`.
+ * - `atrasado`: o relatório do Ciclo 3 · 2026 (06/08 a 19/10) de um coordenador ficou em rascunho, e o prazo (26/10)
+ *   passou: "não enviado" na Tela 6 (i4 p07, Z4). O I3 do ciclo já conta pelos registros depois do prazo, e os
+ *   municípios dele são verdes: a cor não muda.
+ * - `vence_hoje`: o relatório mensal provisório (`RelatorioMensal.tsx`, até as Telas 7.0 a 7.3) de novembro de um
+ *   município de outro coordenador vence hoje (07/12); os dos outros municípios dele chegaram. Nenhuma cor lê o
+ *   relatório mensal.
  */
 export const HISTORIA_DOS_RELATORIOS = {
-  atrasado: { coordenador: 'Lucinéia Barreto', mes: '2026-10' },
+  atrasado: { coordenador: 'Lucinéia Barreto', ciclo: '2026.3' },
   vence_hoje: { coordenador: 'Jucélia Montenegro', mes: '2026-11', municipio: { nome: 'São José do Calçado', uf: 'ES' } },
 } as const;
 
-// ---------------------------------------------------------------- ciclos
+// ---------------------------------------------------------------- ciclos (o calendário mora em `calendario.ts`)
 
-export interface PeriodoCiclo {
-  inicio: string;
-  fim: string;
-  /** Decisões 73 e 76: a gestora de referência manda o link no 1º dia útil do segundo mês. */
-  envio_pesquisa: string;
-  /** Decisão 76: último dia para responder a pesquisa no prazo, 10 dias úteis depois do envio do link. */
-  prazo_pesquisa: string;
-  /** Os dois meses (AAAA-MM) do ciclo. */
-  meses: [string, string];
-}
-
-/** `p` muda só o prazo da pesquisa (`p.dias_uteis_pesquisa`); sem ele, o padrão. */
-export function periodoDoCiclo(ciclo: Ciclo, p: Parametros = PARAMETROS_PADRAO): PeriodoCiclo {
-  const [ano, n] = ciclo.split('.').map(Number) as [number, number];
-  const mes = (m: number) => `${ano}-${String(m).padStart(2, '0')}`;
-  const meses: [string, string] = [mes(2 * n - 1), mes(2 * n)];
-  const envio = emDiaUtil(`${meses[1]}-01`);
-  return {
-    inicio: `${meses[0]}-01`,
-    fim: somarDias(somarMeses(`${meses[1]}-01`, 1), -1),
-    envio_pesquisa: envio,
-    prazo_pesquisa: prazoDaPesquisa(envio, p),
-    meses,
-  };
-}
-
-/** 6 ciclos de 2 meses no ano. A Tela 11 mostra este número: o calendário novo dos ciclos muda aqui e em `periodoDoCiclo`. */
-export const CICLOS_POR_ANO = 6;
-
-export function cicloAnterior(ciclo: Ciclo): Ciclo {
-  const [ano, n] = ciclo.split('.').map(Number) as [number, number];
-  return n === 1 ? `${ano - 1}.${CICLOS_POR_ANO}` : `${ano}.${n - 1}`;
-}
-
-/** O ciclo como o desenho escreve (V3, p. 12): '2026.6' → 'Ciclo 6 · 2026'. */
-export function nomeDoCiclo(ciclo: Ciclo): string {
-  const [ano, n] = ciclo.split('.');
-  return `Ciclo ${n} · ${ano}`;
-}
-
-const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
-
-/** O mês por extenso: '2026-12' → 'dezembro'. */
-export function nomeDoMes(mes: string): string {
-  return MESES[Number(mes.slice(5)) - 1] ?? mes;
-}
-
-/**
- * Os meses do ciclo, para mostrar junto do código: '2026.6' → 'novembro e dezembro de 2026'. Na tela, o código
- * sozinho confunde: no ICA, o mesmo formato 'AAAA.N' é semestre.
- */
-export function mesesDoCiclo(ciclo: Ciclo): string {
-  const [primeiro, segundo] = periodoDoCiclo(ciclo).meses.map((m) => MESES[Number(m.slice(5)) - 1]);
-  return `${primeiro} e ${segundo} de ${ciclo.slice(0, 4)}`;
-}
-
-/** Os meses do ciclo, curtos, para tabela e gráfico: '2026.5' → 'set–out 2026'. */
-export function mesesCurtosDoCiclo(ciclo: Ciclo): string {
-  const [primeiro, segundo] = periodoDoCiclo(ciclo).meses.map((m) => MESES[Number(m.slice(5)) - 1]!.slice(0, 3));
-  return `${primeiro}–${segundo} ${ciclo.slice(0, 4)}`;
-}
+export {
+  CICLOS_POR_ANO,
+  DIAS_DO_CICLO,
+  cicloAnterior,
+  cicloDaData,
+  datasDoCiclo,
+  nomeDoCiclo,
+  nomeDoMes,
+  periodoDoCiclo,
+  type PeriodoCiclo,
+} from './calendario';
 
 // ---------------------------------------------------------------- a cor de cada ciclo, a partir das coletas
 
-/** Sem `reunioes` (o gerador, ao sortear a história), o cronograma é só o dos relatórios. */
-export type ColetasSemaforo = Pick<DadosSemaforo, 'ciclos' | 'municipios' | 'respostas' | 'relatorios' | 'ocorrencias'> &
+export type ColetasSemaforo = Pick<
+  DadosSemaforo,
+  'ciclos' | 'municipios' | 'respostas' | 'ocorrencias' | 'acoes_plano' | 'registros' | 'cartoes' | 'relatorios_ciclo'
+> &
   Partial<Pick<DadosSemaforo, 'reunioes'>>;
-
-/** Tela 9, coluna "Relatório": os relatórios mensais do município nos meses do ciclo, somados (todos os projetos). */
-export function relatadoNoCiclo(coletas: Pick<DadosSemaforo, 'relatorios'>, municipio: number, ciclo: Ciclo): NumerosCronograma {
-  const { meses } = periodoDoCiclo(ciclo);
-  const soma: NumerosCronograma = { formacoes_previstas: 0, formacoes_realizadas: 0, visitas_previstas: 0, visitas_realizadas: 0 };
-  for (const r of coletas.relatorios) {
-    if (r.municipio !== municipio || !meses.includes(r.mes)) continue;
-    soma.formacoes_previstas += r.formacoes_previstas;
-    soma.formacoes_realizadas += r.formacoes_realizadas;
-    soma.visitas_previstas += r.visitas_previstas;
-    soma.visitas_realizadas += r.visitas_realizadas;
-  }
-  return soma;
-}
-
-/** O relatório do coordenador no município e no mês (B1): a correção de um relatório (outro `id`) tem a mesma chave. */
-export const chaveDoRelatorio = (r: Pick<RelatorioMensal, 'coordenador' | 'mes'>): string => `${r.coordenador}/${r.mes}`;
-
-/**
- * "Vale o confirmado" (Tela 9; plano, I3): a última ata do ciclo, registrada até a data de referência, que confirmou o
- * cronograma com números; sem ela, `undefined`. A ata sem números (a do gerador, a do relatório mensal) não apaga o
- * confirmado de uma reunião anterior.
- */
-export function confirmadoNaEscuta(coletas: ColetasSemaforo, municipio: number, ciclo: Ciclo, dataReferencia: string): ReuniaoEscuta | undefined {
-  const { inicio, fim } = periodoDoCiclo(ciclo);
-  return (coletas.reunioes ?? [])
-    .filter(
-      (r) =>
-        r.cronograma !== undefined &&
-        r.municipio === municipio &&
-        r.data >= inicio &&
-        r.data <= fim &&
-        r.ata_em !== null &&
-        r.ata_em <= dataReferencia,
-    )
-    .sort((a, b) => a.data.localeCompare(b.data))
-    .at(-1);
-}
 
 /** Um momento reservado registrado na Tela 9, com a reunião em que entrou. Confidencial (V2 p. 4). */
 export type MomentoReservadoDaReuniao = MomentoReservado & { reuniao: number; data: string };
@@ -409,14 +354,24 @@ export function momentosReservados(coletas: Partial<Pick<DadosSemaforo, 'reunioe
 }
 
 /**
- * Os 5 indicadores do município no ciclo, com o que se sabia na data de referência. Num ciclo fechado,
- * a data de referência é o fim do ciclo; no ciclo atual, é o "hoje" da demonstração.
+ * A data das contas de um ciclo, vista de `hoje`: o próprio hoje enquanto o ciclo está aberto e até o prazo do
+ * relatório do ciclo (o Indicador 3 ainda pode mudar); depois, o dia seguinte a esse prazo, e o ciclo não muda mais.
+ */
+export function referenciaDoCiclo(ciclo: Ciclo, hoje: string, p: Parametros = PARAMETROS_PADRAO): string {
+  const { prazo_relatorio } = periodoDoCiclo(ciclo, p);
+  return hoje <= prazo_relatorio ? hoje : somarDias(prazo_relatorio, 1);
+}
+
+/**
+ * Os 5 indicadores do município no ciclo, com o que se sabia na data de referência (`referenciaDoCiclo`: no ciclo
+ * fechado, o dia seguinte ao prazo do relatório do ciclo; no ciclo atual, o "hoje" da demonstração).
  *
  * PR B1 (decisão S10 e documentos V2 e V3 de 02/12/2026): tudo por município. A média e o NPS juntam as respostas no
- * prazo de todos os articuladores; o município respondeu quando ao menos um respondeu no prazo; o cronograma soma os relatórios
- * de todos os coordenadores, salvo o confirmado na escuta (Tela 9, `confirmadoNaEscuta`), que vale com os relatórios que
- * chegaram depois da ata. As ocorrências contam desde a 1ª formação do ano no município (decisão 32). Rodada 4:
- * antes do primeiro projeto do município (`ProjetoMunicipio.desde`), a resposta à pesquisa fica sem dado.
+ * prazo de todos os articuladores; o município respondeu quando ao menos um respondeu no prazo (e a pesquisa foi enviada).
+ * PR C (motor1, Desenho V3 p. 9 a 11): o cronograma (I3) soma os registros de todos os coordenadores pela data dentro do
+ * ciclo, vale o confirmado na escuta e fica "pendente" até o prazo do relatório do ciclo (`cronogramaDoMunicipio`); as
+ * ocorrências (I4) são as dos 3 meses até o fim do ciclo, de todas as origens. Rodada 4: antes do primeiro projeto do
+ * município (`ProjetoMunicipio.desde`), a resposta à pesquisa fica sem dado.
  */
 export function valoresDoCiclo(
   coletas: ColetasSemaforo,
@@ -425,36 +380,34 @@ export function valoresDoCiclo(
   dataReferencia: string,
   p: Parametros = PARAMETROS_PADRAO,
 ): ValoresIndicadores {
-  const { meses, prazo_pesquisa } = periodoDoCiclo(ciclo, p);
+  const { fim, envio_pesquisa, prazo_pesquisa, prazo_relatorio } = periodoDoCiclo(ciclo, p);
   const anterior = cicloAnterior(ciclo);
   const projetos = coletas.municipios.find((m) => m.id === municipio)?.projetos ?? [];
   const comecou = (c: Ciclo): boolean => projetos.some((p) => p.desde === undefined || c >= p.desde);
   const doMunicipio = coletas.respostas.filter((r) => r.municipio === municipio);
   // V2 (p. 9 e p. 11): só as respostas no prazo contam, na média, no NPS e na resposta à pesquisa.
   const respostas = doMunicipio.filter((r) => r.ciclo === ciclo && r.no_prazo && r.respondida_em <= dataReferencia);
-  const relatoriosDoMunicipio = coletas.relatorios.filter((r) => r.municipio === municipio);
   const ocorrencias = coletas.ocorrencias.filter((o) => o.municipio === municipio);
-  const fora = ocorrenciasForaDaContagem(ocorrencias, relatoriosDoMunicipio, dataReferencia).length;
-  const doCiclo = relatoriosDoMunicipio.filter((r) => meses.includes(r.mes));
-  // Confirmado na escuta, vale o confirmado (I3 do plano): a escuta confirma os relatórios que viu; os que chegam depois
-  // da ata somam a ele.
-  const escuta = confirmadoNaEscuta(coletas, municipio, ciclo, dataReferencia);
-  const vistos = escuta?.relatorios_na_escuta ?? [];
+  const cronograma = cronogramaDoMunicipio(coletas, municipio, ciclo, dataReferencia, prazo_relatorio);
+  const enviada = comecou(ciclo) && dataReferencia >= envio_pesquisa;
   return {
     media_pesquisa: mediaDaPesquisa(respostas),
     nps: mediaNps(respostas),
-    cronograma: escuta?.cronograma
-      ? percentualCronograma([escuta.cronograma, ...doCiclo.filter((r) => !vistos.includes(chaveDoRelatorio(r)))])
-      : percentualCronograma(doCiclo),
-    ocorrencias: { ...contarOcorrencias(ocorrenciasDoAno(ocorrencias, relatoriosDoMunicipio, dataReferencia)), fora_da_contagem: fora },
+    // Pendente não tem valor final: a tela mostra a prévia à parte (`previaDoIndicador3`).
+    cronograma: cronograma.pendente ? null : cronograma.valor,
+    ...(cronograma.pendente && { cronograma_pendente: true }),
+    ocorrencias: contarOcorrencias(ocorrenciasNaJanela(ocorrencias, fim, dataReferencia)),
     resposta_pesquisa: {
-      ciclo_atual: comecou(ciclo) ? respondeuNoPrazo(respostas, dataReferencia > prazo_pesquisa) : null,
+      // I5: sem dado antes de a gestora mandar o link (pendência dela, não do município) e antes do projeto.
+      ciclo_atual: enviada ? respondeuNoPrazo(respostas, dataReferencia > prazo_pesquisa) : null,
       // Antes do primeiro ciclo dos dados, ou do município, não se sabe (não é "não respondeu").
       ciclo_anterior:
         coletas.ciclos.includes(anterior) && comecou(anterior)
           ? respondeuNoPrazo(doMunicipio.filter((r) => r.ciclo === anterior), true)
           : null,
     },
+    // I5 "pendente" (d3 p10): enviada, ainda sem resposta no prazo e com o prazo aberto.
+    ...(enviada && respondeuNoPrazo(respostas, dataReferencia > prazo_pesquisa) === null && { resposta_pendente: true }),
   };
 }
 
@@ -491,10 +444,9 @@ export function avaliarMunicipio(dados: DadosSemaforo, municipio: number, p: Par
   const projetos = dados.municipios.find((m) => m.id === municipio)?.projetos ?? [];
   const historico: CicloPublicado[] = [];
   const ciclos = dados.ciclos.map((ciclo): CicloAvaliado => {
-    const { fim } = periodoDoCiclo(ciclo);
-    const cicloFechado = fim < dados.data_referencia;
-    const referencia = cicloFechado ? fim : dados.data_referencia;
+    const cicloFechado = periodoDoCiclo(ciclo).fim < dados.data_referencia;
     const doCiclo = cicloFechado ? PARAMETROS_PADRAO : p;
+    const referencia = referenciaDoCiclo(ciclo, dados.data_referencia, doCiclo);
     const resultado = classificar(valoresDoCiclo(dados, municipio, ciclo, referencia, doCiclo), historico, { cicloFechado }, doCiclo);
     const decisao = decisoes.filter((d) => d.ciclo === ciclo).at(-1) ?? null;
     if (decisao) {
@@ -544,12 +496,15 @@ export const NO_COMECO = 3;
  * O peso do município na fila do Comitê (Tela 1; menor vem antes), como no desenho: no topo de cada cor, quem espera o
  * Comitê, quem mudou de cor, quem está em recuperação e quem tem tarefa vencida ou vencendo hoje, nessa ordem
  * (`destaqueNaFila`); depois, quem tem todos os indicadores com dado (o verde do desenho abre com "Todos os indicadores
- * verdes"). O empate fica com o nome. A Tela 1 e o começo da demonstração (`estadoInicial`) usam a mesma ordem.
+ * verdes"), quem só tem o I3 "pendente" (o relatório do ciclo ainda pode chegar, d3 p10) e, por último, quem tem
+ * indicador sem dado. O empate fica com o nome. A Tela 1 e o começo da demonstração (`estadoInicial`) usam a mesma ordem.
  */
 export function pesoNaFila(dados: DadosSemaforo, s: SituacaoMunicipio): number {
   const d = destaqueNaFila(dados, s);
-  const semDado = s.ciclos.at(-1)!.resultado.sem_dado.length > 0;
-  return (d.aguardando ? 0 : 8) + (d.mudou ? 0 : 4) + (d.recuperacao ? 0 : 2) + (d.urgente ? 0 : 1) + (semDado ? 0.5 : 0);
+  const r = s.ciclos.at(-1)!.resultado;
+  const pendentes = r.avaliacoes.filter((a) => a.pendente === true).length;
+  const fora = r.sem_dado.length > pendentes ? 0.5 : pendentes > 0 ? 0.25 : 0;
+  return (d.aguardando ? 0 : 8) + (d.mudou ? 0 : 4) + (d.recuperacao ? 0 : 2) + (d.urgente ? 0 : 1) + fora;
 }
 
 /**
@@ -683,20 +638,23 @@ export function convergencia(situacoes: readonly SituacaoMunicipio[], ciclo: Cic
 
 // ---------------------------------------------------------------- o gerador
 
-/** Os ciclos fechados e a sexta-feira em que o Comitê ordinário publicou cada um (data marcada pela SPE). */
+/**
+ * Os ciclos fechados e a sexta-feira em que o Comitê ordinário publicou cada um (data marcada pela SPE), depois do
+ * prazo do relatório do ciclo (5º dia útil depois do fim).
+ */
 const PUBLICACAO: Readonly<Record<Ciclo, string>> = {
-  '2025.6': '2026-01-09',
-  '2026.1': '2026-03-06',
-  '2026.2': '2026-05-08',
-  '2026.3': '2026-07-10',
-  '2026.4': '2026-09-11',
-  '2026.5': '2026-11-06',
+  '2025.2': '2025-08-22',
+  '2025.3': '2025-11-07',
+  '2025.4': '2026-01-16',
+  '2026.1': '2026-06-05',
+  '2026.2': '2026-08-21',
+  '2026.3': '2026-11-06',
 };
 const CICLOS_FECHADOS = Object.keys(PUBLICACAO);
 /** Comitê extraordinário convocado pela SPE para o vermelho na hora de Horizonte (quarta-feira). */
 const EXTRAORDINARIA = '2026-12-02';
-/** O Comitê ordinário do ciclo atual, marcado pela SPE (sexta-feira depois do fim do ciclo). */
-const ORDINARIO_DO_CICLO_ATUAL = '2027-01-08';
+/** O Comitê ordinário do ciclo atual, marcado pela SPE (sexta-feira depois do prazo do relatório, 08/01/2027). */
+const ORDINARIO_DO_CICLO_ATUAL = '2027-01-15';
 
 type Nivel = 'amarelo' | 'vermelho';
 /** O alerta planejado de um município num ciclo; o resto do ciclo sai verde. */
@@ -705,15 +663,19 @@ type Plano = Partial<Record<Indicador, Nivel>>;
 const H = HISTORIAS_SEMAFORO;
 const chave = (h: { nome: string; uf: string }) => `${h.nome}-${h.uf}`;
 const PLANOS_DA_HISTORIA: Record<string, Record<Ciclo, Plano>> = {
-  [chave(H.vermelho_prazo_hoje)]: { '2026.5': { cronograma: 'amarelo' } },
-  [chave(H.em_recuperacao)]: { '2026.4': { media_pesquisa: 'vermelho' } },
-  [chave(H.sem_resposta_dois_ciclos)]: { '2026.4': { resposta_pesquisa: 'amarelo' }, '2026.5': { resposta_pesquisa: 'amarelo' } },
-  [chave(H.alterada_pelo_comite)]: { '2026.5': { ocorrencias: 'amarelo' } },
-  [chave(H.divergente)]: { '2026.5': { nps: 'vermelho' } },
+  // Horizonte tem um coordenador e 3 formações e visitas previstas no ciclo: faltar uma já daria vermelho (`amareloPossivel`).
+  [chave(H.vermelho_prazo_hoje)]: { '2026.3': { nps: 'amarelo' } },
+  [chave(H.em_recuperacao)]: { '2026.2': { media_pesquisa: 'vermelho' } },
+  [chave(H.sem_resposta_dois_ciclos)]: { '2026.2': { resposta_pesquisa: 'amarelo' }, '2026.3': { resposta_pesquisa: 'amarelo' } },
+  [chave(H.alterada_pelo_comite)]: { '2026.3': { ocorrencias: 'amarelo' } },
+  [chave(H.divergente)]: { '2026.2': { nps: 'vermelho' }, '2026.3': { nps: 'vermelho' } },
+  [chave(H.ocorrencia_a_tratar)]: { '2026.3': { nps: 'amarelo' } },
+  [chave(H.escuta_a_agendar)]: { '2026.3': { resposta_pesquisa: 'amarelo' } },
+  [chave(H.escuta_no_fim_do_ciclo)]: { '2026.3': { cronograma: 'amarelo' } },
 };
 const ALTERACAO_DO_COMITE = {
   municipio: chave(H.alterada_pelo_comite),
-  ciclo: '2026.5',
+  ciclo: '2026.3',
   cor: 'verde' as Cor,
   justificativa: 'A ocorrência foi um pedido de material, entregue na mesma semana. A Secretaria confirmou que está tudo em dia.',
 };
@@ -734,16 +696,17 @@ const RECLAMACAO_SEM_COMITE = {
 /**
  * Os dois contatos mais novos do Relacionamento, ainda sem resposta, são os selos âmbar e cinza da zona 5 da Tela 8
  * (v3_p09, T8-07), em dois municípios diferentes, como os do desenho: a leve aberta de Candeias (06/12, a "ocorrência a
- * tratar" do painel da gestora, PR H) e esta, encaminhada, em Aquiraz. Aquiraz fica fora das histórias e da pauta do
- * Comitê: está no amarelo publicado, com todos os indicadores do ciclo atual em verde, e não tem outra ocorrência no ano.
- * A leve deixa o I4 em amarelo e a cor continua amarela, pela contagem do ano (decisão 32) e pela janela de 3 meses com
- * todas as origens (plano de 02/12, PR C); a frase da cor diz a verdade ("Amarelo: Ocorrências … em amarelo"). Num
+ * tratar" do painel da gestora, PR H) e esta, encaminhada, em Petrolina. Petrolina fica fora das histórias e da pauta
+ * do Comitê: está no amarelo publicado, com todos os indicadores do ciclo atual em verde, e não tem outra ocorrência. A
+ * leve deixa o I4 em amarelo e a cor continua amarela, pela janela de 3 meses com todas as origens (plano de 02/12,
+ * PR C); a frase da cor diz a verdade ("Amarelo: Ocorrências … em amarelo"). Era Aquiraz até o motor1: com os ciclos de
+ * 75 dias, Aquiraz ficou no verde publicado e com uma leve em abril, e a leve de dezembro mudaria a cor dele. Num
  * vermelho da pauta, a leve entraria na frase do vermelho e pareceria o motivo dele (Jequié e Mucambo, até a revisão de
  * 03/12). Em Horizonte ou em Candeias, uma leve a mais daria vermelho (2 leves já são vermelho).
  */
 const CONTATOS_SEM_RESPOSTA = [
   {
-    municipio: 'Aquiraz-CE',
+    municipio: 'Petrolina-PE',
     data: '2026-12-03',
     registrada_em: '2026-12-03T14:20:00-03:00',
     encaminhada_em: '2026-12-03T16:05:00-03:00',
@@ -761,8 +724,6 @@ const DESCRICOES_LEVES = [
 ] as const;
 
 const ALERTAS_SORTEAVEIS: readonly Indicador[] = ['media_pesquisa', 'nps', 'cronograma', 'ocorrencias', 'resposta_pesquisa'];
-/** O mês em que as formações do ano começam no município (janeiro é férias). */
-const INICIO_DAS_FORMACOES_2026 = ['2026-02', '2026-03', '2026-04'];
 const LETRAS = ['A', 'B', 'C', 'D', 'E', 'F'];
 
 /** V2 (p. 7, "Com quem") e V3 (p. 11): quem responde a pesquisa escolhe uma destas funções. */
@@ -796,6 +757,302 @@ function somarHoras(dataHora: string, horas: number): string {
   return `${fortaleza.toISOString().slice(0, 19)}-03:00`;
 }
 
+// ---------------------------------------------------------------- o coordenador: plano e registros simulados
+
+/** O primeiro dia dos dados: o do ciclo fechado mais antigo. Ação do plano antes dele fica fora. */
+const INICIO_DOS_DADOS = periodoDoCiclo(CICLOS_FECHADOS[0]!).inicio;
+const ANOS_DO_PLANO = [2025, 2026] as const;
+
+/**
+ * Um cronograma amarelo (de 70% a menos de 90%) só existe deixando de fazer pelo menos uma ação de `previstas`: com 3
+ * previstas ou menos, faltar uma já dá vermelho ("peso do Indicador 3 com poucas atividades", d3 p21).
+ */
+export function amareloPossivel(previstas: number): boolean {
+  const faltam = Math.floor(previstas / 10) + 1;
+  return previstas > 0 && (previstas - faltam) / previstas >= 0.7;
+}
+
+/** As ações do plano de um coordenador num município e ano, pelo número da ação. */
+interface PlanoDoAno {
+  municipio: number;
+  coordenador: number;
+  acoes: Map<number, AcaoPlano>;
+}
+
+/**
+ * O plano de referência de cada coordenador em cada município, para 2025 e 2026 (`planoDeReferencia`), com as
+ * datas-âncora sorteadas: o início do trabalho em sala de fevereiro a abril (janeiro é férias), o alinhamento duas
+ * semanas antes, o coordenador informado três semanas antes dele e o 2º semestre na 1ª semana de agosto. Na versão real,
+ * a gestora de referência cria as datas e o plano nasce da ficha E (motor2).
+ */
+function planejarCoordenadores(municipios: readonly MunicipioSemaforo[], rng: () => number, cicloDeEntrada: ReadonlyMap<number, Ciclo>) {
+  const datas_ancora: DataAncora[] = [];
+  const acoes_plano: AcaoPlano[] = [];
+  const planos: PlanoDoAno[] = [];
+  const doIndicador3 = new Map<string, AcaoPlano[]>();
+  const dia = (n: number): string => String(n).padStart(2, '0');
+  for (const m of municipios) {
+    for (const coordenador of new Set(m.projetos.flatMap((p) => (p.coordenador === null ? [] : [p.coordenador])))) {
+      const entradas = m.projetos.filter((p) => p.coordenador === coordenador).map((p) => cicloDeEntrada.get(p.id) ?? '');
+      const desde = entradas.includes('') ? INICIO_DOS_DADOS : periodoDoCiclo(entradas.sort()[0]!).inicio;
+      for (const ano of ANOS_DO_PLANO) {
+        const inicio_em_sala = emDiaUtil(`${ano}-${dia(2 + Math.floor(rng() * 3))}-${dia(2 + Math.floor(rng() * 19))}`);
+        const reuniao_alinhamento = emDiaUtil(somarDias(inicio_em_sala, -14));
+        const ancoras: AncorasDoAno = {
+          coordenador_informado: emDiaUtil(somarDias(reuniao_alinhamento, -21)),
+          reuniao_alinhamento,
+          inicio_em_sala,
+          inicio_semestre: emDiaUtil(`${ano}-08-${dia(3 + Math.floor(rng() * 5))}`),
+        };
+        for (const tipo of ['coordenador_informado', 'reuniao_alinhamento', 'inicio_em_sala', 'inicio_semestre'] as const) {
+          datas_ancora.push({ id: datas_ancora.length + 1, municipio: m.id, coordenador, tipo, data: ancoras[tipo] });
+        }
+        const doAno: PlanoDoAno = { municipio: m.id, coordenador, acoes: new Map() };
+        for (const { acao, data } of planoDeReferencia(ancoras)) {
+          if (data < desde) continue;
+          const { familia, modalidade, carga_horaria } = ACOES_DO_PLANO[acao]!;
+          const a: AcaoPlano = {
+            id: acoes_plano.length + 1,
+            municipio: m.id,
+            coordenador,
+            acao,
+            familia,
+            data_planejada: data,
+            prazo: data,
+            situacao: 'no_prazo',
+            ...(modalidade && { modalidade, carga_horaria }),
+          };
+          acoes_plano.push(a);
+          doAno.acoes.set(acao, a);
+          if (FORMACOES_NO_I3.has(acao) || VISITAS_NO_I3.has(acao)) {
+            const chave = `${m.id}|${cicloDaData(data)}`;
+            doIndicador3.set(chave, [...(doIndicador3.get(chave) ?? []), a]);
+          }
+        }
+        planos.push(doAno);
+      }
+    }
+  }
+  return {
+    datas_ancora,
+    acoes_plano,
+    planos,
+    /** As formações e visitas do Indicador 3 planejadas no ciclo, no município (todos os coordenadores). */
+    previstasNoCiclo: (municipio: number, ciclo: Ciclo): AcaoPlano[] => doIndicador3.get(`${municipio}|${ciclo}`) ?? [],
+  };
+}
+
+/** As etapas 2 e 3 dos cartões C e D, pela ação de que dependem (o feedback de cada formação: `FORMACAO_DO_FEEDBACK`). */
+const ETAPAS_DO_CARTAO: Readonly<Record<number, readonly [number, number]>> = { 12: [13, 14], 19: [20, 21], 9: [10, 11], 24: [25, 26] };
+
+/**
+ * Os registros do dia, os cartões e a situação de cada ação, até a véspera de `hoje`. Cada ação é feita na data
+ * planejada; no ciclo com o cronograma amarelo, as últimas formações ou visitas previstas não acontecem (as que bastam
+ * para o amarelo). Na história, uma delas é reprogramada para o ciclo seguinte e feita lá (`reprogramar`, D24). A ficha
+ * A vem pré-preenchida pelo evento do Aprender Sistema, e a visita, pelo pedido de viagem (D22).
+ */
+function registrarCoordenadores(
+  doCoordenador: ReturnType<typeof planejarCoordenadores>,
+  planosDosCiclos: ReadonlyMap<string, Plano>,
+  reprogramar: { municipio: number; ciclo: Ciclo; para: string } | null,
+  hoje: string,
+  rng: () => number,
+) {
+  const naoFeitas = new Set<number>();
+  for (const [chave, plano] of planosDosCiclos) {
+    if (plano.cronograma !== 'amarelo') continue;
+    const [municipio, ciclo] = chave.split('|') as [string, Ciclo];
+    const previstas = [...doCoordenador.previstasNoCiclo(Number(municipio), ciclo)].sort((a, b) => a.data_planejada.localeCompare(b.data_planejada));
+    if (!amareloPossivel(previstas.length)) continue;
+    const faltam = previstas.slice(previstas.length - (Math.floor(previstas.length / 10) + 1));
+    for (const a of faltam) naoFeitas.add(a.id);
+    if (reprogramar && reprogramar.municipio === Number(municipio) && reprogramar.ciclo === ciclo) faltam[0]!.reprogramada_para = reprogramar.para;
+  }
+
+  const registros: RegistroAtividade[] = [];
+  const cartoes: CartaoEtapas[] = [];
+  const feita = new Map<number, string>();
+  /** O dia em que a ação foi feita, ou `null`: a data planejada (ou a nova, se reprogramada), antes de hoje. */
+  const dataFeita = (a: AcaoPlano): string | null => {
+    const data = naoFeitas.has(a.id) ? (a.reprogramada_para ?? null) : a.data_planejada;
+    return data !== null && data < hoje ? data : null;
+  };
+  for (const { municipio, coordenador, acoes } of doCoordenador.planos) {
+    for (const a of acoes.values()) {
+      const base = { acao_plano: a.id, municipio, coordenador, acao: a.acao };
+      if (a.familia === 'A' || a.familia === 'E') {
+        const data = dataFeita(a);
+        if (data === null) continue;
+        feita.set(a.id, data);
+        const inscritos = a.familia === 'A' ? 20 + Math.floor(rng() * 15) : null;
+        registros.push({
+          id: registros.length + 1,
+          ...base,
+          familia: a.familia,
+          data,
+          modalidade: a.modalidade ?? 'remota',
+          conduzido_por: a.familia === 'A' && rng() < 0.8 ? 'formador' : 'coordenador',
+          inscritos,
+          presentes: inscritos === null ? null : inscritos - Math.floor(rng() * 6),
+          evidencia: a.familia === 'E' ? (a.acao === 3 ? 'registro do contato' : 'ata da reunião') : a.modalidade === 'remota' ? 'print da sala' : 'foto da lista',
+          houve_ocorrencia: false,
+          ...(a.familia === 'A' && { pre_preenchida_por: 'evento_do_sistema' as const }),
+        });
+      } else if (a.familia === 'B') {
+        const formacao = acoes.get(FORMACAO_DO_FEEDBACK[a.acao]!);
+        const depoisDe = formacao ? feita.get(formacao.id) : undefined;
+        if (depoisDe === undefined || a.data_planejada >= hoje) continue;
+        const data = a.data_planejada > depoisDe ? a.data_planejada : depoisDe;
+        feita.set(a.id, data);
+        registros.push({ id: registros.length + 1, ...base, familia: 'B', data, modalidade: null, conduzido_por: 'coordenador', inscritos: null, presentes: null, evidencia: 'feedback em 3 frases', houve_ocorrencia: false });
+      }
+    }
+    // Os cartões em 3 etapas: a etapa seguinte só depois da anterior.
+    for (const [mae, [segunda, terceira]] of Object.entries(ETAPAS_DO_CARTAO)) {
+      const a = acoes.get(Number(mae));
+      if (!a) continue;
+      const etapa1 = dataFeita(a);
+      const depois = (acao: number, antes: string | null): string | null => {
+        const planejada = acoes.get(acao)?.data_planejada;
+        return antes === null || planejada === undefined || planejada >= hoje ? null : planejada > antes ? planejada : antes;
+      };
+      const etapa2 = depois(segunda, etapa1);
+      const etapa3 = depois(terceira, etapa2);
+      for (const [acao, data] of [[a.acao, etapa1], [segunda, etapa2], [terceira, etapa3]] as const) {
+        const desta = acoes.get(acao);
+        if (desta && data !== null) feita.set(desta.id, data);
+      }
+      const c = a.familia === 'C';
+      cartoes.push({
+        id: cartoes.length + 1,
+        acao_plano: a.id,
+        municipio,
+        coordenador,
+        familia: c ? 'C' : 'D',
+        etapas: [
+          { etapa: 1, acao: a.acao, responsavel: c ? 'coordenador' : 'municipio', data: etapa1, arquivo: null },
+          { etapa: 2, acao: segunda, responsavel: c ? 'formador' : 'professor_rede', data: etapa2, arquivo: etapa2 && (c ? 'compilação da visita' : 'planilha de notas') },
+          { etapa: 3, acao: terceira, responsavel: 'coordenador', data: etapa3, arquivo: etapa3 && 'relatório ao município' },
+        ],
+        ...(c && { pre_preenchida_por: 'pedido_de_viagem' as const }),
+      });
+    }
+  }
+  // A situação na data de referência (d3 p15): atenção a até 5 dias úteis do prazo. O motor das ações (motor2) a recalcula.
+  const atencaoAte = somarDiasUteisComFeriados(hoje, 5);
+  for (const a of doCoordenador.acoes_plano) {
+    const prazo = a.reprogramada_para ?? a.prazo;
+    a.situacao = feita.has(a.id) ? 'concluida' : prazo < hoje ? 'atrasada' : prazo <= atencaoAte ? 'atencao' : 'no_prazo';
+  }
+  // i4 p09 ("1 evidência faltando", a pendência da 7.1): a formação mais recente fica sem a evidência. Sem sorteio.
+  const maisRecente = registros.filter((r) => r.familia === 'A').reduce<RegistroAtividade | undefined>((a, r) => (!a || r.data >= a.data ? r : a), undefined);
+  if (maisRecente) maisRecente.evidencia = null;
+  return { registros, cartoes };
+}
+
+/**
+ * Provisório até as Telas 7.0 a 7.3 (frente L): os relatórios mensais que a Tela 6 e a tela antiga do coordenador
+ * (`RelatorioMensal.tsx`) ainda leem, montados dos registros do coordenador, sem sorteio. Um por coordenador, município e
+ * mês de ciclo (`PeriodoCiclo.meses`), do mês da 1ª ação dele no município até o mês antes de `hoje`: as formações e as
+ * visitas do Indicador 3 planejadas no mês e as já feitas. `do_sistema` traz os mesmos números nos meses do ciclo atual
+ * (decisões 81 e 82). Nenhuma cor lê daqui: o I3 conta os registros (`cronogramaDoMunicipio`).
+ */
+function relatoriosMensaisProvisorios(
+  c: Pick<DadosSemaforo, 'acoes_plano' | 'registros' | 'cartoes'>,
+  ciclos: readonly Ciclo[],
+  cicloAtual: Ciclo,
+  hoje: string,
+): { relatorios: RelatorioMensal[]; do_sistema: NumerosDoMes[] } {
+  const zero = (): NumerosCronograma => ({ formacoes_previstas: 0, formacoes_realizadas: 0, visitas_previstas: 0, visitas_realizadas: 0 });
+  const pares = new Map<string, { municipio: number; coordenador: number; desde: string; meses: Map<string, NumerosCronograma> }>();
+  for (const a of c.acoes_plano) {
+    const chavePar = `${a.coordenador}|${a.municipio}`;
+    let par = pares.get(chavePar);
+    if (!par) pares.set(chavePar, (par = { municipio: a.municipio, coordenador: a.coordenador, desde: a.data_planejada.slice(0, 7), meses: new Map() }));
+    if (a.data_planejada.slice(0, 7) < par.desde) par.desde = a.data_planejada.slice(0, 7);
+    const formacao = FORMACOES_NO_I3.has(a.acao);
+    if (!formacao && !VISITAS_NO_I3.has(a.acao)) continue;
+    const mes = a.data_planejada.slice(0, 7);
+    let n = par.meses.get(mes);
+    if (!n) par.meses.set(mes, (n = zero()));
+    const feita = feitaEm(c, a) !== null;
+    if (formacao) {
+      n.formacoes_previstas++;
+      if (feita) n.formacoes_realizadas++;
+    } else {
+      n.visitas_previstas++;
+      if (feita) n.visitas_realizadas++;
+    }
+  }
+  const mesesDeCiclo = [...new Set(ciclos.flatMap((ciclo) => periodoDoCiclo(ciclo).meses))].sort();
+  const doAtual = periodoDoCiclo(cicloAtual).meses;
+  const relatorios: RelatorioMensal[] = [];
+  const do_sistema: NumerosDoMes[] = [];
+  for (const par of pares.values()) {
+    for (const mes of mesesDeCiclo) {
+      if (mes < par.desde) continue;
+      const numeros = { municipio: par.municipio, coordenador: par.coordenador, mes, ...(par.meses.get(mes) ?? zero()) };
+      if (mes < hoje.slice(0, 7)) relatorios.push({ ...numeros, id: relatorios.length + 1 });
+      if (doAtual.includes(mes)) do_sistema.push(numeros);
+    }
+  }
+  return { relatorios, do_sistema };
+}
+
+/**
+ * Os relatórios do ciclo dos ciclos fechados, de cada coordenador em cada município com ação no ciclo, enviados até o
+ * prazo, com a justificativa de cada não realizado (e a nova data do reprogramado, D24).
+ */
+function relatoriosDosCiclos(
+  coletas: Pick<DadosSemaforo, 'acoes_plano' | 'registros' | 'cartoes' | 'ocorrencias'>,
+  planos: readonly PlanoDoAno[],
+  ciclos: readonly Ciclo[],
+  rng: () => number,
+): RelatorioCiclo[] {
+  const relatorios: RelatorioCiclo[] = [];
+  const pares = new Map<string, { municipio: number; coordenador: number; ciclos: Set<Ciclo> }>();
+  for (const p of planos) {
+    const chave = `${p.municipio}|${p.coordenador}`;
+    const par = pares.get(chave) ?? { municipio: p.municipio, coordenador: p.coordenador, ciclos: new Set<Ciclo>() };
+    for (const a of p.acoes.values()) par.ciclos.add(cicloDaData(a.data_planejada));
+    pares.set(chave, par);
+  }
+  // Os registros, os cartões e as ocorrências separados uma vez por coordenador, município e ciclo (pela data).
+  const juntar = <T,>(mapa: Map<string, T[]>, chave: string, x: T): void => {
+    const lista = mapa.get(chave);
+    if (lista) lista.push(x);
+    else mapa.set(chave, [x]);
+  };
+  const registros = new Map<string, RegistroAtividade[]>();
+  const cartoes = new Map<string, CartaoEtapas[]>();
+  const ocorrencias = new Map<string, Ocorrencia[]>();
+  for (const r of coletas.registros) juntar(registros, `${r.coordenador}|${r.municipio}|${cicloDaData(r.data)}`, r);
+  for (const k of coletas.cartoes) if (k.etapas[0].data !== null) juntar(cartoes, `${k.coordenador}|${k.municipio}|${cicloDaData(k.etapas[0].data)}`, k);
+  for (const o of coletas.ocorrencias) juntar(ocorrencias, `${o.municipio}|${cicloDaData(o.data)}`, o);
+  for (const ciclo of ciclos) {
+    const { fim } = periodoDoCiclo(ciclo);
+    for (const { municipio, coordenador, ciclos: comAcao } of pares.values()) {
+      if (!comAcao.has(ciclo)) continue;
+      const chave = `${coordenador}|${municipio}|${ciclo}`;
+      const r = montarRelatorioCiclo(coletas, coordenador, municipio, ciclo, relatorios.length + 1, {
+        registros: registros.get(chave) ?? [],
+        cartoes: cartoes.get(chave) ?? [],
+        ocorrencias: ocorrencias.get(`${municipio}|${ciclo}`) ?? [],
+      });
+      const { faltam } = contarCronograma(coletas, municipio, ciclo, fim, coordenador);
+      r.justificativas = faltam.map((a) => ({
+        acao_plano: a.id,
+        texto: a.reprogramada_para ? 'O município pediu outra data por causa da agenda da rede.' : 'A Secretaria suspendeu a atividade na semana.',
+        nova_data: a.reprogramada_para ?? null,
+      }));
+      r.situacao = 'enviado';
+      r.enviado_em = somarDiasUteisComFeriados(fim, 1 + Math.floor(rng() * 4));
+      relatorios.push(r);
+    }
+  }
+  return relatorios;
+}
+
 export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSemaforo {
   const rng = criarPrng(semente);
   const inteiro = (min: number, max: number) => min + Math.floor(rng() * (max - min + 1));
@@ -808,12 +1065,13 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
   const pessoas = ica.pessoas.filter((p) => idsGestoras.has(p.id));
   const nomeDaColecao = (id: number) => ica.colecoes.find((c) => c.id === id)?.nome ?? 'Projeto';
 
-  // Rodada 3: o projeto que entrou no ICA depois (Itaquiraí-MS, novo em 2026.2) começa no 1º ciclo do semestre em
-  // que entrou (`desde`). Só fica guardado o de quem entrou depois do primeiro ciclo dos dados.
+  // Rodada 3: o projeto que entrou no ICA depois (Itaquiraí-MS, novo no semestre 2026.2) começa no ciclo do 1º dia do
+  // semestre em que entrou (`desde`; 01/07/2026 cai no Ciclo 2). Só fica guardado o de quem entrou depois do primeiro
+  // ciclo dos dados.
   const cicloDeEntrada = new Map<number, Ciclo>();
   for (const a of ica.base.atendimentos) {
     const semestre = ica.historico.find((h) => h.base.atendimentos.some((x) => x.id === a.id))?.semestre;
-    const ciclo = semestre ? `${semestre.slice(0, 4)}.${semestre.endsWith('.1') ? 1 : 4}` : '';
+    const ciclo = semestre ? cicloDaData(`${semestre.slice(0, 4)}-${semestre.endsWith('.1') ? '01' : '07'}-01`) : '';
     if (ciclo > CICLOS_FECHADOS[0]!) cicloDeEntrada.set(a.id, ciclo);
   }
 
@@ -847,8 +1105,12 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
   });
   const coordenadores = comCarteira.filter((c) => municipios.some((m) => m.projetos.some((p) => p.coordenador === c.id)));
 
+  // O plano de cada coordenador no município (`acoes_plano`), antes das coletas: o cronograma em amarelo só é sorteado
+  // onde o número de formações e visitas previstas no ciclo permite um amarelo (ver `amareloPossivel`).
+  const doCoordenador = planejarCoordenadores(municipios, criarPrng(semente + 1), cicloDeEntrada);
+  const planosDosCiclos = new Map<string, Plano>();
+
   const respostas: RespostaPesquisa[] = [];
-  const relatorios: RelatorioMensal[] = [];
   const ocorrencias: Ocorrencia[] = [];
   const reunioes: ReuniaoEscuta[] = [];
   // Rodada 4: contador próprio. Com `reunioes.length + 1`, a reunião tirada abaixo fazia o id se repetir.
@@ -895,35 +1157,6 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
     }
   };
 
-  /**
-   * Um relatório por coordenador e mês no município (B1; documento V3, Tela 7), somando os projetos dele ali. Os
-   * números continuam sorteados por projeto, como antes, para não mudar o resto dos dados da semente. No cronograma
-   * amarelo, cada projeto deixa de fazer uma formação por mês: 4 a 6 previstas, 1 a menos (75% a 83%).
-   */
-  const relatar = (m: MunicipioSemaforo, plano: Plano, meses: readonly string[]) => {
-    const doCiclo = new Map<string, Omit<RelatorioMensal, 'id'>>();
-    for (const p of m.projetos) {
-      const coordenador = p.coordenador;
-      if (coordenador === null) continue;
-      for (const mes of meses) {
-        const formacoes = inteiro(3, 4);
-        const visitas = inteiro(1, 2);
-        const realizadas = plano.cronograma === 'amarelo' ? formacoes - 1 : formacoes;
-        const r = doCiclo.get(`${coordenador}/${mes}`);
-        doCiclo.set(`${coordenador}/${mes}`, {
-          municipio: m.id,
-          coordenador,
-          mes,
-          formacoes_previstas: (r?.formacoes_previstas ?? 0) + formacoes,
-          formacoes_realizadas: (r?.formacoes_realizadas ?? 0) + realizadas,
-          visitas_previstas: (r?.visitas_previstas ?? 0) + visitas,
-          visitas_realizadas: (r?.visitas_realizadas ?? 0) + visitas,
-        });
-      }
-    }
-    for (const r of doCiclo.values()) relatorios.push({ ...r, id: relatorios.length + 1 });
-  };
-
   // As ocorrências simuladas são do fluxo único: quem registrou foi o Relacionamento ("Minhas ocorrências" dele, X-03).
   // Quem trouxe e a descrição saem da posição na lista, sem sorteio, para não mudar o resto dos dados da semente.
   const registrarOcorrencia = (o: Omit<Ocorrencia, 'id'>) =>
@@ -939,45 +1172,31 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
   for (const m of municipios) {
     const historia = PLANOS_DA_HISTORIA[`${m.nome}-${m.uf}`];
     const chanceDeAlerta = rng() < 0.7 ? 0.05 : 0.3;
-    // Decisão 32: as formações de 2026 começam num mês diferente em cada município.
-    const inicio2026 = sortear(INICIO_DAS_FORMACOES_2026);
-    m.inicio_das_formacoes = inicio2026;
     let semRespostaAntes = false;
-    // Ocorrências contam o ano todo: uma segunda no mesmo ano daria vermelho (fica para a história).
-    const anosComOcorrencia = new Set<string>();
 
     for (const ciclo of CICLOS_FECHADOS) {
-      const { meses } = periodoDoCiclo(ciclo);
+      const { inicio, envio_pesquisa } = periodoDoCiclo(ciclo);
       let plano: Plano = historia?.[ciclo] ?? {};
       // Nada sorteado no penúltimo ciclo: um amarelo ali viraria outro "em recuperação" no último publicado,
       // e a história tem um só.
       if (!historia && ciclo !== CICLOS_FECHADOS.at(-2) && rng() < chanceDeAlerta) {
         // Um só amarelo por ciclo; sem resposta duas vezes seguidas daria vermelho (fica para a história).
         const opcoes = ALERTAS_SORTEAVEIS.filter(
-          (i) => !(semRespostaAntes && i === 'resposta_pesquisa') && !(i === 'ocorrencias' && anosComOcorrencia.has(ciclo.slice(0, 4))),
+          (i) =>
+            !(semRespostaAntes && i === 'resposta_pesquisa') &&
+            !(i === 'cronograma' && !amareloPossivel(doCoordenador.previstasNoCiclo(m.id, ciclo).length)),
         );
         plano = { [sortear(opcoes)]: 'amarelo' };
-        // Decisão 32: antes da 1ª formação do ano, a ocorrência não conta, e o amarelo sorteado sumiria sem aviso. Em
-        // 2026.1, o 2º mês (fevereiro) pode vir antes do início das formações do município; e o município só com
-        // projeto sem coordenador não tem relatório, nem formação. Nesses casos o ciclo fica verde. Não consome
-        // sorteio, para não mudar o resto dos dados da semente.
-        const antesDaFormacao = meses[1].startsWith('2026-') && meses[1] < inicio2026;
-        if (plano.ocorrencias && (antesDaFormacao || m.coordenador === null)) plano = {};
       }
       semRespostaAntes = plano.resposta_pesquisa !== undefined;
+      planosDosCiclos.set(`${m.id}|${ciclo}`, plano);
 
-      // Decisão 76: a resposta fica entre o envio do link (no máximo dia 3) e o prazo (no mínimo dia 15). O dia
-      // sorteado depois do 14 fica no 14: o sorteio não muda, e as datas da história ficam as mesmas.
-      if (!semRespostaAntes) responder(m, ciclo, () => dia(meses[1], Math.min(inteiro(3, 18), 14)), plano);
-      relatar(
-        m,
-        plano,
-        meses.filter((mes) => !mes.startsWith('2026-') || mes >= inicio2026),
-      );
+      // Decisão 76: a resposta fica entre o envio do link e o prazo (10 dias úteis, 14 dias ou mais): de 0 a 11 dias
+      // depois do envio.
+      if (!semRespostaAntes) responder(m, ciclo, () => somarDias(envio_pesquisa, Math.min(inteiro(3, 18), 14) - 3), plano);
       if (plano.ocorrencias) {
-        anosComOcorrencia.add(ciclo.slice(0, 4));
-        // No segundo mês do ciclo, depois do início das formações do ano no município (garantido acima).
-        const data = dia(meses[1], inteiro(2, 6));
+        // No meio do ciclo (dias 38 a 42): conta no I4 deste ciclo e, pela janela de 3 meses, já não no seguinte.
+        const data = somarDias(inicio, 35 + inteiro(2, 6));
         const registrada_em = comHora(data, inteiro(8, 16), sortear([0, 15, 30, 45]));
         registrarOcorrencia({
           municipio: m.id,
@@ -990,8 +1209,7 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
       }
     }
 
-    // Ciclo atual (nov–dez/2026): relatório de novembro entregue; a pesquisa está aberta até 15/12 (decisão 76).
-    relatar(m, {}, ['2026-11']);
+    // Ciclo atual (2026.4, de 20/10/2026 a 02/01/2027): a pesquisa está aberta até 15/12 (decisão 76).
     const sem_resposta = `${m.nome}-${m.uf}` === chave(H.sem_resposta_dois_ciclos);
     if (!sem_resposta && rng() < 0.5) responder(m, CICLO_ATUAL_SEMAFORO, () => dia('2026-12', inteiro(1, 7)), {});
     const reclamacao = { [chave(H.vermelho_prazo_hoje)]: RECLAMACAO_DA_HISTORIA, [chave(H.vermelho_aguarda_comite)]: RECLAMACAO_SEM_COMITE }[
@@ -1004,6 +1222,18 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
         ...reclamacao,
         origem: 'fluxo_unico',
         tipo: 'reclamacao',
+      });
+    }
+    if (`${m.nome}-${m.uf}` === chave(H.alterada_pelo_comite)) {
+      // Um novo pedido de material, já no ciclo atual: a sugerida volta a amarelo.
+      registrarOcorrencia({
+        municipio: m.id,
+        data: '2026-11-12',
+        registrada_em: '2026-11-12T10:30:00-03:00',
+        // Respondido em 30 min: dentro de qualquer meta da Tela 11.
+        respondida_em: '2026-11-12T11:00:00-03:00',
+        origem: 'fluxo_unico',
+        tipo: 'leve',
       });
     }
 
@@ -1042,7 +1272,6 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
   const tirar = <T,>(lista: T[], antes: (x: T) => boolean) => lista.splice(0, lista.length, ...lista.filter((x) => !antes(x)));
   // B1: a pesquisa e o relatório são do município, que começa com o seu primeiro projeto.
   tirar(respostas, (r) => r.ciclo < entradaDoMunicipio(r.municipio));
-  tirar(relatorios, (r) => `${r.mes}-01` < inicioDe(entradaDoMunicipio(r.municipio)));
   tirar(reunioes, (r) => r.data < inicioDe(entradaDoMunicipio(r.municipio)));
 
   // V2 p8: a leve mais recente já foi encerrada (a resposta fica guardada: o tempo de resposta não muda). As outras
@@ -1060,24 +1289,42 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
     if (m) registrarOcorrencia({ ...o, municipio: m.id, respondida_em: null, origem: 'fluxo_unico', tipo: 'leve' });
   }
 
-  // Decisões 81 e 82: o que o sistema traz para o relatório de cada coordenador no município, no ciclo atual. Novembro é
-  // o que foi entregue; dezembro segue o ritmo de novembro (sem sorteio, para não mudar o resto dos dados da semente).
-  const do_sistema: NumerosDoMes[] = relatorios
-    .filter((r) => r.mes === periodoDoCiclo(CICLO_ATUAL_SEMAFORO).meses[0])
-    .flatMap((r) =>
-      periodoDoCiclo(CICLO_ATUAL_SEMAFORO).meses.map((mes) => ({
-        municipio: r.municipio,
-        coordenador: r.coordenador,
-        mes,
-        formacoes_previstas: r.formacoes_previstas,
-        formacoes_realizadas: r.formacoes_realizadas,
-        visitas_previstas: r.visitas_previstas,
-        visitas_realizadas: r.visitas_realizadas,
-      })),
-    );
+  // O que o coordenador fez: os registros do dia, os cartões e o relatório de cada ciclo fechado. A história de Aracati
+  // (cronograma amarelo em 2026.3) reprograma a formação que faltou (a 6ª, de 21/09) para 03/11 (D24; o i4 p11 desenha o caso com uma visita).
+  const rngDoCoordenador = criarPrng(semente + 2);
+  const aracati = municipios.find((m) => `${m.nome}-${m.uf}` === chave(H.escuta_no_fim_do_ciclo))!.id;
+  const { registros, cartoes } = registrarCoordenadores(
+    doCoordenador,
+    planosDosCiclos,
+    { municipio: aracati, ciclo: '2026.3', para: '2026-11-03' },
+    DATA_REFERENCIA_SEMAFORO,
+    rngDoCoordenador,
+  );
+  const relatorios_ciclo = relatoriosDosCiclos(
+    { acoes_plano: doCoordenador.acoes_plano, registros, cartoes, ocorrencias },
+    doCoordenador.planos,
+    CICLOS_FECHADOS,
+    rngDoCoordenador,
+  );
+
+  const mensais = relatoriosMensaisProvisorios(
+    { acoes_plano: doCoordenador.acoes_plano, registros, cartoes },
+    [...CICLOS_FECHADOS, CICLO_ATUAL_SEMAFORO],
+    CICLO_ATUAL_SEMAFORO,
+    DATA_REFERENCIA_SEMAFORO,
+  );
 
   // 2. A cor oficial de cada ciclo: o vermelho na hora, na data do dado, e o Comitê ordinário no fim do ciclo.
-  const coletas: ColetasSemaforo = { ciclos: [...CICLOS_FECHADOS, CICLO_ATUAL_SEMAFORO], municipios, respostas, relatorios, ocorrencias };
+  const coletas: ColetasSemaforo = {
+    ciclos: [...CICLOS_FECHADOS, CICLO_ATUAL_SEMAFORO],
+    municipios,
+    respostas,
+    ocorrencias,
+    acoes_plano: doCoordenador.acoes_plano,
+    registros,
+    cartoes,
+    relatorios_ciclo,
+  };
   const ehDaHistoria = (m: MunicipioSemaforo, h: { nome: string; uf: string }) => `${m.nome}-${m.uf}` === chave(h);
 
   for (const m of municipios) {
@@ -1110,7 +1357,7 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
           data,
           periodicidade: 'trimestral',
           // A ata de Sobral (27/11) passou do prazo de 5 dias úteis sem registro: "ata atrasada".
-          ata_em: (ehDaHistoria(m, H.em_recuperacao) && decisao.ciclo === '2026.5') || ata > DATA_REFERENCIA_SEMAFORO ? null : ata,
+          ata_em: (ehDaHistoria(m, H.em_recuperacao) && decisao.ciclo === '2026.3') || ata > DATA_REFERENCIA_SEMAFORO ? null : ata,
           cronograma_confirmado: true,
           encaminhamentos: sortear(ENCAMINHAMENTOS.trimestral),
         });
@@ -1151,9 +1398,9 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
 
     for (const ciclo of CICLOS_FECHADOS) {
       if (ciclo < entradaDoMunicipio(m.id)) continue;
-      const { fim } = periodoDoCiclo(ciclo);
-      vermelhoNaHora(ciclo, fim);
-      const resultado = classificar(valoresDoCiclo(coletas, m.id, ciclo, fim), historico);
+      vermelhoNaHora(ciclo, periodoDoCiclo(ciclo).fim);
+      // O Comitê ordinário decide depois do prazo do relatório do ciclo, com o Indicador 3 fechado.
+      const resultado = classificar(valoresDoCiclo(coletas, m.id, ciclo, referenciaDoCiclo(ciclo, DATA_REFERENCIA_SEMAFORO)), historico);
       const alterada = ALTERACAO_DO_COMITE.municipio === `${m.nome}-${m.uf}` && ALTERACAO_DO_COMITE.ciclo === ciclo;
       publicar({
         municipio: m.id,
@@ -1219,10 +1466,10 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
   const semTrimestral = new Set(
     municipios.filter((m) => ehDaHistoria(m, H.escuta_a_agendar) || ehDaHistoria(m, H.escuta_no_fim_do_ciclo)).map((m) => m.id),
   );
-  tirar(reunioes, (r) => semTrimestral.has(r.municipio) && r.data >= PUBLICACAO['2026.5']!);
+  tirar(reunioes, (r) => semTrimestral.has(r.municipio) && r.data >= PUBLICACAO['2026.3']!);
 
-  // A semestral de setembro de 2025 de quem já estava no projeto: sem ela, o Período da Tela 4 mostrava as escutas de
-  // Ciclo 6 · 2025 e Ciclo 1 · 2026 a 0% e 10%, por falta de dado. Sem sorteio, para não mudar o resto da semente: o dia
+  // A semestral de setembro de 2025 de quem já estava no projeto: sem ela, o Período da Tela 4 mostrava as escutas dos
+  // ciclos de 2025 e do Ciclo 1 · 2026 quase a 0%, por falta de dado. Sem sorteio, para não mudar o resto da semente: o dia
   // (um dos 20 dias úteis a partir de 01/09) e o encaminhamento saem do id, e a Ficha não repete a mesma reunião em todo
   // município.
   for (const m of municipios) {
@@ -1258,10 +1505,17 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
       // O encaminhamento sorteado troca pelo da mesma posição na lista da periodicidade certa.
       const posicao = ENCAMINHAMENTOS[r.periodicidade].indexOf(r.encaminhamentos);
       const encaminhamentos = posicao < 0 ? r.encaminhamentos : ENCAMINHAMENTOS[periodicidade][posicao]!;
-      return { ...r, periodicidade, encaminhamentos };
+      // d3 p10 ("vale o valor confirmado; o sistema mostra a origem"): a escuta com a ata e o cronograma confirmado
+      // grava os números que os registros do coordenador traziam até a reunião, sem correção (Tela 9 Z5).
+      const confirmado =
+        r.ata_em !== null && r.cronograma_confirmado && r.cronograma === undefined
+          ? { cronograma: relatadoAteAReuniao({ acoes_plano: doCoordenador.acoes_plano, registros, cartoes }, r.municipio, cicloDaData(r.data), r.data) }
+          : {};
+      return { ...r, periodicidade, encaminhamentos, ...confirmado };
     });
   reunioes.splice(0, reunioes.length, ...periodicas);
 
+  const nomeDoCoordenador = (id: number): string | undefined => coordenadores.find((c) => c.id === id)?.nome;
   const comites: ReuniaoComite[] = [
     ...CICLOS_FECHADOS.map((ciclo, i): ReuniaoComite => ({ id: i + 1, ciclo, tipo: 'ordinario', data: PUBLICACAO[ciclo]! })),
     { id: CICLOS_FECHADOS.length + 1, ciclo: CICLO_ATUAL_SEMAFORO, tipo: 'extraordinario', data: EXTRAORDINARIA },
@@ -1277,24 +1531,34 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
     coordenadores: coordenadores.map((c) => ({ ...c })),
     pessoas: pessoas.map((p) => ({ ...p })),
     respostas,
-    // A história dos relatórios que não chegaram sai no fim: as cores já calculadas são as mesmas sem eles (ver
-    // `HISTORIA_DOS_RELATORIOS`), e o que o sistema sabe do mês (`do_sistema`) continua. Só na semente da
-    // demonstração, a única em que isso foi conferido.
+    // A história dos relatórios que não chegaram sai no fim (ver `HISTORIA_DOS_RELATORIOS`), e o que o sistema sabe do
+    // mês (`do_sistema`) continua. Só na semente da demonstração, a única em que isso foi conferido.
     relatorios:
       semente !== SEMENTE_SEMAFORO
-        ? relatorios
-        : relatorios.filter(
-            (r) =>
-              !Object.values(HISTORIA_DOS_RELATORIOS).some((h) => {
-                if (r.mes !== h.mes || coordenadores.find((c) => c.id === r.coordenador)?.nome !== h.coordenador) return false;
-                if (!('municipio' in h)) return true;
-                const m = municipios.find((x) => x.id === r.municipio);
-                return m !== undefined && chave(m) === chave(h.municipio);
-              }),
-          ),
+        ? mensais.relatorios
+        : mensais.relatorios.filter((r) => {
+            const h = HISTORIA_DOS_RELATORIOS.vence_hoje;
+            if (r.mes !== h.mes || nomeDoCoordenador(r.coordenador) !== h.coordenador) return true;
+            const m = municipios.find((x) => x.id === r.municipio);
+            return m === undefined || chave(m) !== chave(h.municipio);
+          }),
     relatorios_corrigidos: [],
-    do_sistema,
+    do_sistema: mensais.do_sistema,
     ocorrencias,
+    datas_ancora: doCoordenador.datas_ancora,
+    acoes_plano: doCoordenador.acoes_plano,
+    registros,
+    cartoes,
+    // A história do relatório do ciclo não enviado (`HISTORIA_DOS_RELATORIOS.atrasado`) sai no fim, como a do mensal: as
+    // cores do gerador foram calculadas com ele enviado, e depois do prazo o I3 do ciclo não lê o relatório.
+    relatorios_ciclo:
+      semente !== SEMENTE_SEMAFORO
+        ? relatorios_ciclo
+        : relatorios_ciclo.map((r) =>
+            r.ciclo === HISTORIA_DOS_RELATORIOS.atrasado.ciclo && nomeDoCoordenador(r.coordenador) === HISTORIA_DOS_RELATORIOS.atrasado.coordenador
+              ? { ...r, situacao: 'rascunho', enviado_em: null }
+              : r,
+          ),
     reunioes,
     comites,
     decisoes,

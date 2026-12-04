@@ -93,7 +93,8 @@ export const CAMPOS = {
   prazo_relatorio: numeroDe('dia_util_do_relatorio', 'prazo do relatório do ciclo do coordenador', {
     sufixo: 'º',
     unidade: () => 'dia útil',
-    // Todo mês tem ao menos 20 dias úteis.
+    // Dias úteis depois do fim do ciclo; o prazo já cai no ciclo seguinte, e 20 (cerca de um mês) é o teto para o I3
+    // não ficar pendente por mais tempo que isso.
     faixa: () => ({ minimo: 1, maximo: 20, erro: 'Use um número inteiro de 1 a 20.' }),
   }),
   prazo_atencao_plano: numeroDe('dias_uteis_atencao_do_plano', 'prazo de "atenção" das ações do Plano de Ação', {

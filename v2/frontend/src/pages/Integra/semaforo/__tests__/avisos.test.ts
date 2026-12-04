@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { avisosDaDemonstracao, avisosDoPerfil, GATILHOS, type Gatilho } from '../avisos';
 import { ACOES_DO_PLANO } from '../coordenador';
 import { avaliarMunicipio, gerarDadosSemaforo, HISTORIAS_SEMAFORO, type DadosSemaforo } from '../dados';
+import { PARAMETROS_PADRAO } from '../parametros';
 import { coordenadorDaDemonstracao } from '../listaDeTarefas';
 
 const DADOS = gerarDadosSemaforo();
@@ -71,6 +72,16 @@ describe('avisos (d3 p20)', () => {
       texto: 'Jequié-BA ainda não respondeu a pesquisa do ciclo (dia 5 de 10).',
       destinatarios: ['gestora_referencia'],
     });
+  });
+
+  it('município novo: o prazo do 1º contato é o da Tela 11, o mesmo da Tela 7.0', () => {
+    const p = { ...PARAMETROS_PADRAO, dias_uteis_primeiro_contato_sme: 3 };
+    // No dia seguinte ao informado (23/11), o aviso está no sino.
+    const d = { ...DADOS, data_referencia: '2026-11-24' };
+    const novo = avisosDaDemonstracao(d, d.municipios.map((m) => avaliarMunicipio(d, m.id)), p).find((a) => a.gatilho === 'municipio_novo')!;
+    // Informado em 23/11 (segunda-feira): 3 dias úteis dão 26/11, e não o 30/11 do padrão (5).
+    expect(novo.texto).toMatch(/1º contato com a SME até 26\/11/);
+    expect(novo.textoDoCoordenador).toMatch(/1º contato com a SME até 26\/11/);
   });
 
   it('fim do ciclo em 5 dias (28/12) ao coordenador', () => {

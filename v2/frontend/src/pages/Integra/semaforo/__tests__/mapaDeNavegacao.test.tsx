@@ -348,7 +348,8 @@ describe('Semáforo — item ativo fora da porta', { timeout: 20000 }, () => {
     expect(perfilDaRota('pedagogica')).toBe('pedagogica');
     expect(perfilDaRota('coordenador')).toBe('coordenador');
     expect(perfilDaRota('coordenador/relatorio')).toBe('coordenador');
-    expect(perfilDaRota('coordenador/registrar')).toBe('formador');
+    // A 7.2 do desenho é a do coordenador (4 famílias e "Fazer agora"); o formador chega pelo "Abrir".
+    expect(perfilDaRota('coordenador/registrar')).toBe('coordenador');
     expect(perfilDaRota('ocorrencia/nova')).toBe('relacionamento');
     expect(perfilDaRota('rede')).toBe('lider');
     expect(perfilDaRota('pesquisa')).toBe('articulador');

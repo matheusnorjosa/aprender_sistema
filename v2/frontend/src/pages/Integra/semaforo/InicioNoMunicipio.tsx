@@ -31,9 +31,11 @@ import {
   passosDoInicio,
   prazosDaArticulacao,
   previaDoPlano,
+  PRAZOS_DO_INICIO,
   type InicioNoMunicipio as Inicio,
   type SituacaoDoPasso,
 } from './registroDoCoordenador';
+import { PARAMETROS_PADRAO } from './parametros';
 import { useSemaforoDemo } from './SemaforoDemoContext';
 
 const curta = (data: string): string => formatarDia(data).slice(0, 5);
@@ -337,7 +339,8 @@ export default function InicioNoMunicipio(): JSX.Element {
           titulo={
             <span className="inline-flex items-center gap-2">
               <SeloFamilia familia="E" tamanho={26} enfeite />
-              Ficha E · Reunião de articulação com a SME
+              {/* O título diz o que a ficha grava: sem o 1º contato, é ele (e o botão "Registrar o 1º contato"). */}
+              Ficha E · {inicio.contatoFeito === null ? '1º contato com a SME' : 'Reunião de articulação com a SME'}
             </span>
           }
         >
@@ -385,14 +388,15 @@ export default function InicioNoMunicipio(): JSX.Element {
                   <li className={ITEM_DA_PREVIA}>
                     <SeloFamilia familia="A" enfeite />
                     <span className={NOME_NA_PREVIA}>
-                      <span className="whitespace-nowrap">1ª formação</span> · <span className="whitespace-nowrap">presencial ou híbrida</span>
+                      {/* O "·" abre o 2º pedaço: quando falta espaço, a linha nova começa nele, e nenhuma termina nele. */}
+                      <span className="whitespace-nowrap">1ª formação</span> <span className="whitespace-nowrap">· presencial ou híbrida</span>
                     </span>
                     <strong className="ml-auto shrink-0">até {curta(previa.primeira)}</strong>
                   </li>
                   <li className={ITEM_DA_PREVIA}>
                     <span className="w-6 shrink-0" />
                     <span className={NOME_NA_PREVIA} style={{ color: VISUAL_SEMAFORO.apoio }}>
-                      <span className="whitespace-nowrap">Feedback</span> · <span className="whitespace-nowrap">5 dias úteis depois</span>
+                      <span className="whitespace-nowrap">Feedback</span> <span className="whitespace-nowrap">· {PRAZOS_DO_INICIO.feedback} dias úteis depois</span>
                     </span>
                     <span className="ml-auto shrink-0" style={{ color: VISUAL_SEMAFORO.apoio }}>
                       automático
@@ -401,10 +405,10 @@ export default function InicioNoMunicipio(): JSX.Element {
                   <li className={ITEM_DA_PREVIA}>
                     <SeloFamilia familia="A" enfeite />
                     <span className={NOME_NA_PREVIA}>
-                      <span className="whitespace-nowrap">2ª formação</span> · <span className="whitespace-nowrap">remota</span>
+                      <span className="whitespace-nowrap">2ª formação</span> <span className="whitespace-nowrap">· remota</span>
                     </span>
                     <span className="ml-auto shrink-0 text-right" style={{ color: VISUAL_SEMAFORO.apoio }}>
-                      30 dias úteis após a 1ª
+                      {PARAMETROS_PADRAO.prazos_plano.segunda_formacao} dias úteis após a 1ª
                     </span>
                   </li>
                 </ul>

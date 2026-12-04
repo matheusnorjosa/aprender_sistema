@@ -82,7 +82,7 @@ type Tela =
   | { passo: 'ficha'; familia: Familia }
   | { passo: 'confirmacao'; atividade: AtividadeARegistrar; data: string; antes: number | null; depois: number | null; aviso: string | null }
   | { passo: 'feedback'; formacao: AcaoPlano; feedback: AcaoPlano; data: string }
-  | { passo: 'feito'; texto: string; familia: Familia };
+  | { passo: 'feito'; texto: string; aviso?: string | null; familia: Familia };
 
 /** O número do passo na legenda dos 4 celulares (1 a 4); o fim de uma ficha sem feedback (a E) acende a confirmação. */
 const NUMERO: Readonly<Record<Tela['passo'], number>> = { escolher: 1, ficha: 2, confirmacao: 3, feedback: 4, feito: 4 };
@@ -237,10 +237,13 @@ function Ficha({
   const lista = atividadesARegistrar(dados, coordenador, perfil.chave, familia);
   // Um registro de antes do ciclo atual mudaria um ciclo já publicado.
   const inicioDoCiclo = periodoDoCiclo(dados.ciclo_atual).inicio;
-  // D22: a ficha A traz a data do evento do sistema, e a visita (C), a do pedido de viagem; fora do ciclo atual ou
-  // depois de hoje, e nas outras etapas, a data começa em hoje.
-  const dataInicial = ({ acao: a, cartao: k, etapa: e }: AtividadeARegistrar): string =>
-    (a.familia === 'A' || (e === 0 && k?.pre_preenchida_por === 'pedido_de_viagem')) && a.data_planejada >= inicioDoCiclo && a.data_planejada <= hoje ? a.data_planejada : hoje;
+  // D22: a ficha A traz a data do evento do sistema, e a visita (C), a do pedido de viagem (a nova data, se a ação foi
+  // reprogramada, D24); fora do ciclo atual ou depois de hoje, e nas outras etapas, a data começa em hoje.
+  const doEvento = (a: AcaoPlano): string => a.reprogramada_para ?? a.data_planejada;
+  const dataInicial = ({ acao: a, cartao: k, etapa: e }: AtividadeARegistrar): string => {
+    const ev = doEvento(a);
+    return (a.familia === 'A' || (e === 0 && k?.pre_preenchida_por === 'pedido_de_viagem')) && ev >= inicioDoCiclo && ev <= hoje ? ev : hoje;
+  };
   const [escolhida, setEscolhida] = useState(atividadeInicial?.acao.id ?? lista[0]?.acao.id);
   const [data, setData] = useState(() => {
     const inicial = atividadeInicial ?? lista[0];
@@ -296,6 +299,8 @@ function Ficha({
   };
   const erro = (campo: string): string | undefined => (tentou ? faltas[campo] : undefined);
   const titulo = formacao ? 'Ficha A · Formação' : `Ficha ${familia} · ${NOME_NO_CARTAO[familia]}`;
+  // A frase do pedido de viagem só aparece quando o campo mostra a data dele (D22).
+  const doPedido = cartao && etapa === 0 && cartao.pre_preenchida_por === 'pedido_de_viagem' && dataInicial(atividade) === doEvento(acao) && data === doEvento(acao);
 
   const salvar = (e: FormEvent<HTMLFormElement>): void => {
     e.preventDefault();
@@ -368,8 +373,8 @@ function Ficha({
       <p className="m-0 text-sm" style={{ color: VISUAL_SEMAFORO.apoio }}>
         {formacao
           ? `Já preenchido pelo plano: ${acao.modalidade ? MODALIDADE[acao.modalidade] : '—'}${acao.carga_horaria !== undefined ? ` · ${acao.carga_horaria} h/aula` : ''}`
-          : cartao && etapa === 0 && cartao.pre_preenchida_por === 'pedido_de_viagem'
-            ? `Já preenchido pelo pedido de viagem: visita de ${curta(acao.data_planejada)}`
+          : doPedido
+            ? `Já preenchido pelo pedido de viagem: visita de ${curta(doEvento(acao))}`
             : cartao && etapa !== null
               ? `Etapa ${etapa + 1} de 3 · ${QUEM_FAZ[cartao.etapas[etapa].responsavel]} · até ${curta(prazoDe(acao))}`
               : ''}
@@ -657,32 +662,44 @@ export default function RegistroRapido(): JSX.Element {
   const familias = familiasDoPerfil(perfil.chave);
   const hoje = dados.data_referencia;
 
-  // N49: `?acao=` abre direto a ficha da ação (a B, o feedback da formação já registrada).
-  const [tela, setTela] = useState<Tela>(() => {
-    const pedida = dados.acoes_plano.find((a) => String(a.id) === busca.get('acao') && a.coordenador === coordenador);
-    if (pedida?.familia === 'B') {
-      const formacao = dados.acoes_plano.find((a) => a.municipio === pedida.municipio && a.coordenador === coordenador && feedbackDa(a.acao) === pedida.acao && a.data_planejada <= pedida.data_planejada);
-      const feita = formacao && dados.registros.find((r) => r.acao_plano === formacao.id);
-      if (formacao && feita && !ehFormador(perfil.chave)) return { passo: 'feedback', formacao, feedback: pedida, data: feita.data };
-    }
-    if (pedida && pedida.familia !== 'B' && familias.includes(pedida.familia)) return { passo: 'ficha', familia: pedida.familia };
-    return { passo: 'escolher' };
-  });
+  // N49: `?acao=` abre direto a ficha da ação, se ela é da pessoa (Z5); senão, o passo 1.
   const [atividadeEscolhida, setAtividadeEscolhida] = useState<AtividadeARegistrar | undefined>(() => {
     const id = Number(busca.get('acao'));
     return atividadesARegistrar(dados, coordenador, perfil.chave).find((x) => x.acao.id === id);
   });
+  const [tela, setTela] = useState<Tela>(() => {
+    const pedida = dados.acoes_plano.find((a) => String(a.id) === busca.get('acao') && a.coordenador === coordenador);
+    if (pedida?.familia === 'B') {
+      // A formação deste feedback é a mais recente antes dele: a do ano anterior não abre o feedback deste (F-8).
+      const formacao = dados.acoes_plano
+        .filter((a) => a.municipio === pedida.municipio && a.coordenador === coordenador && feedbackDa(a.acao) === pedida.acao && a.data_planejada <= pedida.data_planejada)
+        .sort((a, b) => b.data_planejada.localeCompare(a.data_planejada))[0];
+      const feita = formacao && dados.registros.find((r) => r.acao_plano === formacao.id);
+      if (formacao && feita && !ehFormador(perfil.chave)) return { passo: 'feedback', formacao, feedback: pedida, data: feita.data };
+    }
+    if (atividadeEscolhida) return { passo: 'ficha', familia: atividadeEscolhida.acao.familia };
+    return { passo: 'escolher' };
+  });
+  // A ficha E escolhida na lista "Atividade" (o município), quando há mais de um início em andamento.
+  const [municipioE, setMunicipioE] = useState<number | undefined>(undefined);
 
   const previsto = previstoParaHoje(dados, coordenador, perfil.chave, hoje);
   const voltar = (): void => {
     setAtividadeEscolhida(undefined);
+    setMunicipioE(undefined);
     setTela({ passo: 'escolher' });
   };
   const numero = tela.passo === 'feito' && tela.familia !== 'B' ? NUMERO.confirmacao : NUMERO[tela.passo];
   const familiaDaFicha =
     tela.passo === 'ficha' || (tela.passo === 'feito' && tela.familia !== 'B') ? tela.familia : tela.passo === 'confirmacao' ? tela.atividade.acao.familia : 'A';
   const legenda = LEGENDA.map((l, i) => (i === 1 ? `Ficha ${familiaDaFicha} · ${familiaDaFicha === 'A' ? 'Formação' : NOME_NO_CARTAO[familiaDaFicha]}` : l));
-  const inicioE = iniciosEmAndamento(dados, { coordenador })[0];
+  // A ficha E abre o início da ação pedida ("Registrar esta" ou `?acao=`); pela família, o escolhido na lista ou o primeiro.
+  const iniciosE = iniciosEmAndamento(dados, { coordenador });
+  const acaoE = atividadeEscolhida?.acao;
+  const acaoDoInicio = (i: (typeof iniciosE)[number]): AcaoPlano => (i.contatoFeito === null ? i.contato : i.articulacao);
+  const inicioE =
+    iniciosE.find((i) => i.municipio === municipioE) ?? iniciosE.find((i) => i.contato.id === acaoE?.id || i.articulacao.id === acaoE?.id) ?? iniciosE[0];
+  const nomeDe = (municipio: number): string => nomeDoMunicipio(dados.municipios.find((m) => m.id === municipio)!);
   // A cada passo, o foco vai para o título do celular (WCAG 2.4.3): o leitor de tela lê onde a pessoa está.
   const celular = useRef<HTMLDivElement>(null);
   const telaAnterior = useRef(tela);
@@ -718,11 +735,26 @@ export default function RegistroRapido(): JSX.Element {
         </h3>
         {inicioE ? (
           <>
+            {/* Como nas fichas A, C e D: só quem entra pela família escolhe, e só com mais de um município novo. */}
+            {acaoE === undefined && iniciosE.length > 1 && (
+              <div>
+                <label htmlFor="registrar-inicio-e" className={CLASSE_ROTULO}>
+                  Atividade
+                </label>
+                <select id="registrar-inicio-e" className={CAMPO_DA_FICHA} value={inicioE.municipio} onChange={(e) => setMunicipioE(Number(e.target.value))}>
+                  {iniciosE.map((i) => (
+                    <option key={i.municipio} value={i.municipio}>
+                      {nomeNoPlano(acaoDoInicio(i))} · {nomeDe(i.municipio)} · até {curta(prazoDe(acaoDoInicio(i)))}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <p className="m-0 text-sm" style={{ color: VISUAL_SEMAFORO.apoio }}>
-              {nomeDoMunicipio(dados.municipios.find((m) => m.id === inicioE.municipio)!)} ·{' '}
-              <Link to={`${RAIZ}/coordenador/inicio/${inicioE.municipio}`}>ver o caminho de início</Link>
+              {nomeDe(inicioE.municipio)} · <Link to={`${RAIZ}/coordenador/inicio/${inicioE.municipio}`}>ver o caminho de início</Link>
             </p>
             <FichaE
+              key={inicioE.municipio}
               inicio={inicioE}
               soContato={false}
               noCelular
@@ -730,7 +762,9 @@ export default function RegistroRapido(): JSX.Element {
                 setTela({
                   passo: 'feito',
                   familia: 'E',
-                  texto: `${r.tipo === 'reuniao' ? 'Reunião de articulação registrada. O plano do município foi gerado.' : '1º contato com a SME registrado.'}${r.aviso ? ` ${r.aviso}` : ''}`,
+                  texto: r.tipo === 'reuniao' ? 'Reunião de articulação registrada. O plano do município foi gerado.' : '1º contato com a SME registrado.',
+                  // WCAG 2.4.6: o aviso da ocorrência vai num parágrafo, fora do título (como na confirmação).
+                  aviso: r.aviso,
                 })
               }
             />
@@ -767,6 +801,7 @@ export default function RegistroRapido(): JSX.Element {
           </span>
           <h3 className="m-0 text-xl font-bold">{tela.texto}</h3>
         </div>
+        {tela.aviso && <p className="m-0 text-sm">{tela.aviso}</p>}
         <BotaoSecundario className={LARGO} onClick={voltar}>
           Registrar outra atividade
         </BotaoSecundario>

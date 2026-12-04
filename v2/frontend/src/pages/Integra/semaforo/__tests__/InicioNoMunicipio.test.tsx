@@ -175,6 +175,27 @@ describe('Tela 7.0 · Início no município', { timeout: 30000 }, () => {
     expect(screen.getByText('Reunião de articulação com a SME', { selector: 'span' }).closest('li')).toHaveAttribute('aria-current', 'step');
   });
 
+  test('sem o 1º contato feito, a zona 3 é a ficha do 1º contato: título e botão dizem o que ela grava', async () => {
+    const [inicio] = iniciosNoMunicipio(DADOS, { municipio: NOVO.id });
+    await abrir({ ...DADOS, registros: DADOS.registros.filter((r) => r.acao_plano !== inicio!.contato.id) });
+    expect(screen.getByRole('region', { name: 'Ficha E · 1º contato com a SME' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Registrar o 1º contato' })).toBeInTheDocument();
+  });
+
+  test('com o alinhamento confirmado para uma data futura, a ficha diz quando a reunião de articulação abre', async () => {
+    const futura = { ...DADOS, datas_ancora: DADOS.datas_ancora.map((d) => (d.municipio === NOVO.id && d.tipo === 'reuniao_alinhamento' ? { ...d, data: '2026-12-10' } : d)) };
+    await abrir(futura);
+    expect(screen.getByText('A reunião de articulação abre depois da reunião de alinhamento, em 10/12/2026.')).toBeInTheDocument();
+    expect(screen.queryByText(/estiver confirmada/)).not.toBeInTheDocument();
+  });
+
+  test('o exemplo de "Quem participou" e do "Registro" fica escrito embaixo do rótulo, ligado ao campo', async () => {
+    await abrir();
+    expect(screen.getByLabelText('Quem participou pela SME')).toHaveAccessibleDescription('Ex.: secretário(a), diretor(a) de ensino, técnico(a) dos projetos');
+    expect(screen.getByLabelText('Quem participou pela SME')).not.toHaveAttribute('placeholder');
+    expect(screen.getByLabelText('Registro (uma linha)')).toHaveAccessibleDescription('Ex.: cronograma pactuado e início do trabalho em sala');
+  });
+
   test('F-2 e T7.0-02: a SPE e a gestora pedagógica só consultam: sem a ficha, sem "Confirmar a data" e sem "sua carteira"', async () => {
     for (const perfil of ['spe', 'pedagogica'] as const) {
       const rota = perfil === 'spe' ? `${R}/tarefas` : `${R}/pedagogica`;
@@ -198,7 +219,20 @@ describe('Tela 7.0 · Início no município', { timeout: 30000 }, () => {
   });
 
   test('D19: o formador, que entra pela 7.2, não abre a 7.0: vê a nota e volta ao meu ciclo', async () => {
-    await abrirDepoisDe(`${R}/coordenador/registrar`);
+    render(
+      <MemoryRouter initialEntries={[`${R}/coordenador`]}>
+        <Link to={ROTA}>ir para a 7.0</Link>
+        <Routes>
+          <Route path="/integra/semaforo/*" element={<SemaforoRoutes dados={DADOS} />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await screen.findByRole('heading', { level: 1, name: 'Painel do ciclo do coordenador' });
+    await userEvent.selectOptions(screen.getByLabelText('Ver como'), 'formador');
+    await userEvent.click(screen.getByRole('button', { name: 'Abrir' }));
+    await screen.findByRole('heading', { level: 1, name: 'Registro rápido da atividade' });
+    await userEvent.click(screen.getByRole('link', { name: 'ir para a 7.0' }));
+    await screen.findByRole('heading', { level: 1, name: 'Início no município: articulação com a SME' });
     expect(screen.getByText(/^O início no município é do coordenador e da gestora de referência\./)).toHaveAttribute('role', 'note');
     expect(screen.getByRole('link', { name: 'Voltar ao meu ciclo' })).toHaveAttribute('href', `${R}/coordenador`);
     expect(screen.queryByRole('heading', { level: 2, name: /Novo município/ })).not.toBeInTheDocument();

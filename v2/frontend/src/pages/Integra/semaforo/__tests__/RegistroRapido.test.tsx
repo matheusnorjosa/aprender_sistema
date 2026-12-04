@@ -2,17 +2,19 @@
  * Tela 7.2 · Registro rápido da atividade, no celular (i4 p10; checklist T7.2-01 a T7.2-07 e N51 a N55 do adendo de
  * 03/12 da especificação de fidelidade): escolher, ficha A, confirmação com o efeito no Indicador 3, ficha B.
  */
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Link, MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
-import { coordenadorDaDemonstracao } from '../cicloDoCoordenador';
-import { HISTORIA_DO_COORDENADOR, gerarDadosSemaforo } from '../dados';
+import { coordenadorDaDemonstracao, proximasAcoes } from '../cicloDoCoordenador';
+import { HISTORIA_DO_COORDENADOR, gerarDadosSemaforo, type DadosSemaforo, type MunicipioSemaforo } from '../dados';
 import { somarDiasUteisComFeriados } from '../feriados';
 import * as registro from '../registroDoCoordenador';
 import { atividadesARegistrar, prazoDaEtapaSeguinte } from '../registroDoCoordenador';
+import { periodoDoCiclo } from '../calendario';
 import SemaforoRoutes from '../SemaforoRoutes';
+import type { AcaoPlano } from '../tipos';
 import { renderTelaSemaforo } from './telaSemaforo';
 
 const DADOS = gerarDadosSemaforo();
@@ -22,7 +24,8 @@ const DEMO = coordenadorDaDemonstracao(DADOS);
 
 /**
  * O coordenador entra pela porta dele (7.1) e vai à 7.2 por um link de fora da tela, como pelo "Registrar" do menu ou da
- * Z3 (N49). Aberto direto, o endereço da 7.2 é a porta do formador (D19): `abrirComoFormador`.
+ * Z3 (N49). Aberto direto (ou com F5), o endereço da 7.2 também é do coordenador; o formador chega pelo "Abrir" (D19):
+ * `abrirComoFormador`.
  */
 async function abrir(rota = `${R}/coordenador/registrar`): Promise<void> {
   render(
@@ -39,8 +42,32 @@ async function abrir(rota = `${R}/coordenador/registrar`): Promise<void> {
 }
 
 async function abrirComoFormador(): Promise<void> {
-  renderTelaSemaforo(`${R}/coordenador/registrar`, DADOS);
+  renderTelaSemaforo(`${R}/coordenador`, DADOS);
+  await screen.findByRole('heading', { level: 1, name: 'Painel do ciclo do coordenador' });
+  await userEvent.selectOptions(screen.getByLabelText('Ver como'), 'formador');
+  await userEvent.click(screen.getByRole('button', { name: 'Abrir' }));
   await screen.findByRole('heading', { level: 1, name: 'Registro rápido da atividade' });
+}
+
+/**
+ * Um 2º município novo na carteira da coordenadora, com o 1º contato feito e o alinhamento confirmado: uma cópia do
+ * início de Campo Largo em outro município dela. Devolve os dados e o início novo.
+ */
+function comDoisInicios(): { dados: DadosSemaforo; outro: MunicipioSemaforo; articulacao: number } {
+  const [i] = registro.iniciosEmAndamento(DADOS, { coordenador: DEMO });
+  const outro = DADOS.municipios.find((m) => m.id !== i!.municipio && m.projetos.some((p) => p.coordenador === DEMO))!;
+  const max = (l: readonly { id: number }[]): number => l.reduce((x, y) => Math.max(x, y.id), 0);
+  const [a, d, r] = [max(DADOS.acoes_plano), max(DADOS.datas_ancora), max(DADOS.registros)];
+  return {
+    dados: {
+      ...DADOS,
+      acoes_plano: [...DADOS.acoes_plano, { ...i!.contato, id: a + 1, municipio: outro.id }, { ...i!.articulacao, id: a + 2, municipio: outro.id }],
+      datas_ancora: [...DADOS.datas_ancora, { ...i!.informado, id: d + 1, municipio: outro.id }, { ...i!.alinhamento!, id: d + 2, municipio: outro.id }],
+      registros: [...DADOS.registros, { ...i!.contatoFeito!, id: r + 1, acao_plano: a + 1, municipio: outro.id }],
+    },
+    outro,
+    articulacao: a + 2,
+  };
 }
 
 const foto = new File(['x'], 'lista.jpg', { type: 'image/jpeg' });
@@ -192,7 +219,21 @@ describe('Tela 7.2 · Registro rápido da atividade', { timeout: 30000 }, () => 
     );
   });
 
-  test('D19: aberto direto, a 7.2 é a porta do formador: a formação e o acompanhamento, sem o feedback', async () => {
+  test('aberto direto (ou com F5), a 7.2 é a do coordenador: as 4 famílias e o "Fazer agora" do feedback', async () => {
+    const user = userEvent.setup();
+    renderTelaSemaforo(`${R}/coordenador/registrar`, DADOS);
+    await screen.findByRole('heading', { level: 1, name: 'Registro rápido da atividade' });
+    const tipos = screen.getAllByRole('button', { name: /^(Formação|Acompanhamento|Avaliação|Articulação com a SME|Feedback)/ });
+    expect(tipos).toHaveLength(4);
+    await user.click(screen.getByRole('button', { name: 'Registrar esta' }));
+    await user.type(screen.getByLabelText('Inscritos'), '20');
+    await user.type(screen.getByLabelText('Presentes'), '18');
+    await user.upload(screen.getByLabelText('+ Foto da lista ou print da sala'), foto);
+    await user.click(screen.getByRole('button', { name: 'Salvar · 2 min' }));
+    expect(await screen.findByRole('button', { name: 'Fazer agora' })).toBeInTheDocument();
+  });
+
+  test('D19: pelo "Abrir", a 7.2 é a porta do formador: a formação e o acompanhamento, sem o feedback', async () => {
     const user = userEvent.setup();
     await abrirComoFormador();
     const tipos = screen.getAllByRole('button', { name: /^(Formação|Acompanhamento|Avaliação|Articulação com a SME|Feedback)/ });
@@ -257,5 +298,84 @@ describe('Tela 7.2 · Registro rápido da atividade', { timeout: 30000 }, () => 
     const b = DADOS.acoes_plano.find((a) => a.coordenador === DEMO && a.familia === 'B' && a.situacao !== 'concluida' && DADOS.registros.some((r) => r.coordenador === DEMO && r.acao === a.acao - 1 && r.municipio === a.municipio))!;
     await abrir(`${R}/coordenador/registrar?acao=${b.id}`);
     expect(screen.getByRole('button', { name: 'Salvar · 3 min' })).toBeInTheDocument();
+  });
+
+  test('N49 e F-8: o feedback pelo `?acao=` é o da formação deste ano; sem ela feita, a ficha B não abre', async () => {
+    const ano = DADOS.ciclo_atual.slice(0, 4);
+    const feedbackDe = (nome: string) => {
+      const m = DADOS.municipios.find((x) => x.nome === nome)!;
+      return { m, b: DADOS.acoes_plano.find((a) => a.coordenador === DEMO && a.municipio === m.id && a.familia === 'B' && a.situacao !== 'concluida' && a.data_planejada.startsWith(ano))! };
+    };
+    const canarana = feedbackDe('Canarana');
+    const formacao = DADOS.acoes_plano
+      .filter((a) => a.coordenador === DEMO && a.municipio === canarana.m.id && registro.feedbackDa(a.acao) === canarana.b.acao && a.data_planejada <= canarana.b.data_planejada)
+      .sort((x, y) => y.data_planejada.localeCompare(x.data_planejada))[0]!;
+    const feita = DADOS.registros.find((r) => r.acao_plano === formacao.id)!;
+    expect(feita.data.startsWith(ano)).toBe(true);
+    await abrir(`${R}/coordenador/registrar?acao=${canarana.b.id}`);
+    expect(screen.getByText(`${canarana.m.nome}-${canarana.m.uf} · formação de ${curta(feita.data)}`)).toBeInTheDocument();
+    cleanup();
+    // Cianorte: a formação deste ano está atrasada; a do ano passado não abre o feedback deste.
+    const cianorte = feedbackDe(HISTORIA_DO_COORDENADOR.formacao_atrasada.nome);
+    await abrir(`${R}/coordenador/registrar?acao=${cianorte.b.id}`);
+    expect(screen.getByRole('heading', { level: 3, name: 'O que você fez hoje?' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Salvar · 3 min' })).not.toBeInTheDocument();
+  });
+
+  test('N49 e Z5: o `?acao=` de uma etapa do formador (a compilação) não abre a ficha de outra atividade', async () => {
+    const doCoordenador = new Set(atividadesARegistrar(DADOS, DEMO, 'coordenador').map((x) => x.acao.id));
+    const compilacao = proximasAcoes(DADOS, DEMO).find((a) => a.familia === 'C' && !doCoordenador.has(a.id))!;
+    expect(compilacao).toBeDefined();
+    await abrir(`${R}/coordenador/registrar?acao=${compilacao.id}`);
+    expect(screen.getByRole('heading', { level: 3, name: 'O que você fez hoje?' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Salvar · 2 min' })).not.toBeInTheDocument();
+  });
+
+  test('ficha E: o `?acao=` abre o município pedido; pela família, com dois inícios, a pessoa escolhe qual', async () => {
+    const user = userEvent.setup();
+    const { dados, outro, articulacao } = comDoisInicios();
+    const abrirCom = async (rota: string): Promise<void> => {
+      renderTelaSemaforo(rota, dados);
+      await screen.findByRole('heading', { level: 1, name: 'Registro rápido da atividade' });
+    };
+    await abrirCom(`${R}/coordenador/registrar?acao=${articulacao}`);
+    expect(screen.getByText(new RegExp(`^${outro.nome}-${outro.uf} ·`))).toBeInTheDocument();
+    expect(screen.queryByLabelText('Atividade')).not.toBeInTheDocument();
+    cleanup();
+    await abrirCom(`${R}/coordenador/registrar`);
+    await user.click(screen.getByRole('button', { name: /^Articulação com a SME/ }));
+    const atividade = screen.getByLabelText('Atividade');
+    expect(within(atividade).getAllByRole('option')).toHaveLength(2);
+    await user.selectOptions(atividade, within(atividade).getByRole('option', { name: new RegExp(outro.nome) }));
+    expect(screen.getByText(new RegExp(`^${outro.nome}-${outro.uf} ·`))).toBeInTheDocument();
+  });
+
+  test('WCAG 2.4.6: na ficha E, o aviso da ocorrência fica num parágrafo, fora do título da tela final', async () => {
+    const user = userEvent.setup();
+    await abrir();
+    await user.click(screen.getByRole('button', { name: /^Articulação com a SME/ }));
+    await user.type(screen.getByLabelText('Início do trabalho em sala com o material *'), '2027-02-08');
+    await user.click(screen.getByRole('checkbox', { name: 'Houve ocorrência?' }));
+    await user.click(screen.getByRole('radio', { name: /Leve/ }));
+    await user.type(screen.getByLabelText('Descrição'), 'A SME pediu outra data.');
+    await user.click(screen.getByRole('button', { name: 'Registrar e gerar o plano' }));
+    expect(await screen.findByRole('heading', { level: 3, name: 'Reunião de articulação registrada. O plano do município foi gerado.' })).toBeInTheDocument();
+    expect(screen.getByText(/^Ocorrência registrada \(leve\)/).tagName).toBe('P');
+  });
+
+  test('D22: a visita reprogramada abre com a data nova; fora do ciclo, a data volta para hoje e a frase do pedido de viagem some', async () => {
+    const visita = atividadesARegistrar(DADOS, DEMO, 'coordenador', 'C').find((x) => x.etapa === 0 && x.cartao?.pre_preenchida_por === 'pedido_de_viagem')!;
+    const inicioDoCiclo = periodoDoCiclo(DADOS.ciclo_atual).inicio;
+    const com = (mudar: Partial<AcaoPlano>): DadosSemaforo => ({ ...DADOS, acoes_plano: DADOS.acoes_plano.map((a) => (a.id === visita.acao.id ? { ...a, ...mudar } : a)) });
+    const reprogramada = somarDiasUteisComFeriados(inicioDoCiclo, 3);
+    renderTelaSemaforo(`${R}/coordenador/registrar?acao=${visita.acao.id}`, com({ data_planejada: '2026-01-05', reprogramada_para: reprogramada }));
+    await screen.findByRole('heading', { level: 1, name: 'Registro rápido da atividade' });
+    expect(screen.getByLabelText('Data')).toHaveValue(reprogramada);
+    expect(screen.getByText(`Já preenchido pelo pedido de viagem: visita de ${curta(reprogramada)}`)).toBeInTheDocument();
+    cleanup();
+    renderTelaSemaforo(`${R}/coordenador/registrar?acao=${visita.acao.id}`, com({ data_planejada: '2026-01-05' }));
+    await screen.findByRole('heading', { level: 1, name: 'Registro rápido da atividade' });
+    expect(screen.getByLabelText(/^Data/)).toHaveValue(DADOS.data_referencia);
+    expect(screen.queryByText(/Já preenchido pelo pedido de viagem/)).not.toBeInTheDocument();
   });
 });

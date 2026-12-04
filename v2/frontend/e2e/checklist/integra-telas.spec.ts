@@ -123,10 +123,7 @@ async function errosDaFichaA(page: Page): Promise<void> {
   await expect(main.getByText('Informe quantos se inscreveram.')).toBeVisible();
 }
 
-/**
- * Tela 7.2: a ficha D (a inserção do professor(a) da rede, que o coordenador registra) com o erro da evidência. Aberta
- * direto, a 7.2 é a porta do formador (D19), que não registra a D: o coordenador chega pelo "Registrar" do menu.
- */
+/** Tela 7.2: a ficha D (a inserção do professor(a) da rede, que o coordenador registra) com o erro da evidência. */
 async function erroDaFichaD(page: Page): Promise<void> {
   const main = page.locator('main#main');
   await registrarComoCoordenador(page);
@@ -135,7 +132,7 @@ async function erroDaFichaD(page: Page): Promise<void> {
   await expect(main.getByText('Escolha a evidência: uma foto ou um arquivo.')).toBeVisible();
 }
 
-/** Tela 7.2 como o coordenador: entra pelo "Registrar" do menu (aberta direto, a 7.2 é a porta do formador, D19). */
+/** Tela 7.2 como o coordenador: entra pelo "Registrar" do menu, como no uso (aberta direto, a 7.2 também é a dele). */
 async function registrarComoCoordenador(page: Page): Promise<void> {
   const main = page.locator('main#main');
   await main.getByLabel('Ver como').selectOption('coordenador');
@@ -163,6 +160,15 @@ async function errosDaFichaB(page: Page): Promise<void> {
   await main.getByRole('button', { name: 'Fazer agora' }).click();
   await main.getByRole('button', { name: 'Salvar · 3 min' }).click();
   await expect(main.getByText('Escreva o que funcionou.')).toBeVisible();
+}
+
+/** Tela 7.2 como o formador, pelo "Abrir" (D19): só a formação e o acompanhamento. */
+async function registrarComoFormador(page: Page): Promise<void> {
+  const main = page.locator('main#main');
+  await main.getByLabel('Ver como').selectOption('formador');
+  await main.getByRole('button', { name: 'Abrir' }).click();
+  await expect(main.getByRole('button', { name: /^Acompanhamento/ })).toBeVisible();
+  await expect(main.getByRole('button', { name: /^Avaliação/ })).toHaveCount(0);
 }
 
 /** Tela 7.2: a ficha E dentro do celular, a mesma da Tela 7.0. */
@@ -464,6 +470,7 @@ const TELAS: readonly TelaIntegra[] = [
   { path: '/integra/semaforo/coordenador/registrar', marco: 'Registro rápido da atividade', estado: 'confirmação com a prévia do I3 e o feedback', preparar: confirmacaoDaFichaA },
   { path: '/integra/semaforo/coordenador/registrar', marco: 'Registro rápido da atividade', estado: 'erros da ficha B', preparar: errosDaFichaB },
   { path: '/integra/semaforo/coordenador/registrar', marco: 'Registro rápido da atividade', estado: 'ficha E no celular', preparar: fichaENoCelular },
+  { path: '/integra/semaforo/coordenador/registrar', marco: 'Registro rápido da atividade', estado: 'Ver como Formador', preparar: registrarComoFormador },
   {
     path: `/integra/semaforo/gestora?gestora=${GESTORA_DO_MUNICIPIO_NOVO}`,
     marco: 'Painel da gestora de referência',

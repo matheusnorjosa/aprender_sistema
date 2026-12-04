@@ -199,6 +199,8 @@ const ROTAS_ANTIGAS: Readonly<Record<string, string>> = {
  */
 export function perfilDaRota(endereco: string): ChavePerfil {
   const caminho = ROTAS_ANTIGAS[endereco] ?? ROTAS_ANTIGAS[endereco.replace(/\/[^/]+$/, '')] ?? endereco;
+  // A 7.2 do desenho é a do coordenador (4 famílias e "Fazer agora"); o formador chega pelo "Abrir".
+  if (caminho === 'coordenador/registrar') return 'coordenador';
   const preferido = ACENDE.find(([padrao]) => padrao.test(caminho))?.[1][0];
   const perfil =
     PERFIS.find((p) => p.porta === caminho) ??

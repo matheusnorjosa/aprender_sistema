@@ -12,6 +12,7 @@ import { usePerfil } from '../navegacao';
 import {
   gerarPlano,
   passosDoInicio,
+  PRAZOS_DO_INICIO,
   registrarAtividade,
   type InicioNoMunicipio,
 } from '../registroDoCoordenador';
@@ -182,8 +183,8 @@ export function useOcorrenciaDaFicha(): (municipio: number, data: string, o: Oco
 
 type TipoE = 'contato' | 'reuniao';
 const FORMATOS: Readonly<Record<'remota' | 'presencial', string>> = {
-  remota: 'Virtual · prazo 5 dias úteis',
-  presencial: 'Presencial · prazo 10 dias úteis',
+  remota: `Virtual · prazo ${PRAZOS_DO_INICIO.articulacao.remota} dias úteis`,
+  presencial: `Presencial · prazo ${PRAZOS_DO_INICIO.articulacao.presencial} dias úteis`,
 };
 
 /** O que a ficha E grava, para a tela dizer o que aconteceu. */
@@ -234,7 +235,9 @@ export function FichaE({
       <p className="m-0">
         {soContato
           ? 'A reunião de articulação com a SME é registrada pelo coordenador. Aqui você acompanha o caminho e as datas-âncora.'
-          : 'A reunião de articulação abre depois que a data do alinhamento (passo 2) estiver confirmada.'}
+          : inicio.alinhamento?.confirmada_em
+            ? `A reunião de articulação abre depois da reunião de alinhamento, em ${formatarDia(inicio.alinhamento.data)}.`
+            : 'A reunião de articulação abre depois que a data do alinhamento (passo 2) estiver confirmada.'}
       </p>
     );
   }
@@ -327,19 +330,26 @@ export function FichaE({
         <label htmlFor={`${id}-quem`} className={CLASSE_ROTULO}>
           Quem participou pela SME
         </label>
-        <input id={`${id}-quem`} className={CAMPO_DA_FICHA} value={quem} onChange={(e) => setQuem(e.target.value)} placeholder="Secretário(a), diretor(a) de ensino, técnico(a) dos projetos" />
+        {/* O exemplo fica escrito, e não no placeholder: no celular, o campo cortava o texto, que some ao digitar. */}
+        <p id={`${id}-quem-ajuda`} className="m-0 mb-1 text-sm" style={{ color: VISUAL_SEMAFORO.apoio }}>
+          Ex.: secretário(a), diretor(a) de ensino, técnico(a) dos projetos
+        </p>
+        <input id={`${id}-quem`} className={CAMPO_DA_FICHA} value={quem} onChange={(e) => setQuem(e.target.value)} aria-describedby={`${id}-quem-ajuda`} />
       </div>
       <div>
         <label htmlFor={`${id}-linha`} className={CLASSE_ROTULO}>
           Registro (uma linha)
         </label>
+        <p id={`${id}-linha-ajuda`} className="m-0 mb-1 text-sm" style={{ color: VISUAL_SEMAFORO.apoio }}>
+          {reuniao ? 'Ex.: cronograma pactuado e início do trabalho em sala' : 'Ex.: como foi o contato'}
+        </p>
         <input
           id={`${id}-linha`}
           className={CAMPO_DA_FICHA}
           value={linha}
           maxLength={140}
           onChange={(e) => setLinha(e.target.value)}
-          placeholder={reuniao ? 'cronograma pactuado e início do trabalho em sala' : 'como foi o contato'}
+          aria-describedby={`${id}-linha-ajuda`}
         />
       </div>
       <div className={`grid items-start gap-3 ${noCelular ? '' : 'md:grid-cols-[minmax(0,1fr)_auto]'}`}>

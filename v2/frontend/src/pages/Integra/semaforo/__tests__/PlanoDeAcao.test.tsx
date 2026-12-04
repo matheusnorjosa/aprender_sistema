@@ -2,11 +2,12 @@
  * Plano de ação (X-06; motor2): o cadastro próprio do plano (ações, responsável, prazo e data de pactuação, d3 p05), que
  * conclui a tarefa "Plano de ação pactuado" (d3 p14). Sem desenho no PDF.
  */
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { describe, expect, test } from 'vitest';
 
+import { definirLarguraTela } from '../../../../test/larguraTela';
 import { gerarDadosSemaforo, HISTORIAS_SEMAFORO } from '../dados';
 import { PerfilContext, perfilPorChave } from '../navegacao';
 import PlanoDeAcao from '../PlanoDeAcao';
@@ -53,8 +54,19 @@ describe('Plano de ação (X-06)', { timeout: 20000 }, () => {
     expect(screen.getByText('Plano cadastrado para Horizonte-CE. A tarefa "Plano de ação pactuado" foi concluída com ele.')).toHaveFocus();
     expect(plano).toHaveTextContent('Pactuado com a Secretaria em 04/12/2026 · cadastrado por Gestora de referência em 07/12/2026');
     expect(plano).toHaveTextContent('concluída');
-    const linhas = within(within(plano).getByRole('table')).getAllByRole('row').slice(1);
+    const tabela = within(plano).getByRole('table', { name: 'Ações do plano de ação de Horizonte-CE' });
+    // X-06: as colunas ações, responsável e prazo; a data de pactuação fica na linha de cima, uma vez.
+    expect(within(tabela).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Ações', 'Responsável', 'Prazo']);
+    const linhas = within(tabela).getAllByRole('row').slice(1);
     expect(linhas.map((l) => l.textContent)).toEqual(['Reunião com os diretoresGestora de referência15/12/2026', 'Nova formação dos professoresCoordenador10/02/2027']);
+    // 4.2: abaixo de 768 px, uma lista de cartões, sem a tabela.
+    act(() => definirLarguraTela(640));
+    expect(within(plano).queryByRole('table')).not.toBeInTheDocument();
+    const cartoes = within(within(plano).getByRole('list', { name: 'Ações do plano de ação de Horizonte-CE' })).getAllByRole('listitem');
+    expect(cartoes.map((c) => c.textContent)).toEqual([
+      'AçõesReunião com os diretoresResponsávelGestora de referênciaPrazo15/12/2026',
+      'AçõesNova formação dos professoresResponsávelCoordenadorPrazo10/02/2027',
+    ]);
   });
 
   test('um "+ Adicionar ação" a mais não trava o cadastro: a ação em branco sai, ou se remove pelo botão', async () => {

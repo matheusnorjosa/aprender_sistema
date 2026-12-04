@@ -361,6 +361,11 @@ describe('Semáforo — sino de alertas na barra (G10, D18, d3 p20)', { timeout:
     await user.click(sino);
     const lista = screen.getByRole('region', { name: 'Alertas' });
     expect(within(lista).getAllByRole('listitem')).toHaveLength(Math.min(n, 10));
+    // d3 p20: o e-mail é sugestão do desenho, com o selo.
+    expect(within(lista).getByText(/^Demonstração: nada é enviado\./)).toHaveTextContent(
+      'Demonstração: nada é enviado. Cada aviso diz para quem iria, no sino e por e-mail sugestão.',
+    );
+    expect(within(lista).getByText('sugestão')).toBeInTheDocument();
     // A SPE recebe o vermelho (d3 p20, 1ª linha) e o prazo de resposta à cor (3ª linha).
     expect(lista).toHaveTextContent('Horizonte-CE passou a vermelho em 30/11.');
     expect(lista).toHaveTextContent('Seria enviado para gestora de referência, gestora pedagógica, SPE e Líder do NFP, no sino e por e-mail.');

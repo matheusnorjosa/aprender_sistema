@@ -208,12 +208,15 @@ interface Modelo {
   modelo: string;
   quem: string;
   quando: string;
-  /** O "Gatilho técnico" da V2 p. 19. */
+  /** O "Gatilho técnico" do d3 p20. */
   gatilho: string;
   texto: string;
 }
 
-/** Modelos de mensagem: as 6 situações de alerta da V2 p. 19, com um texto de exemplo que lê os parâmetros. */
+/**
+ * Modelos de mensagem: as 10 situações de alerta do d3 p20 (tabela 11), as mesmas do sino da barra (`avisos.ts`), com um
+ * texto de exemplo que lê os parâmetros.
+ */
 function Mensagens(): JSX.Element {
   const { parametros } = useSemaforoDemo();
   const modelos: Modelo[] = [
@@ -254,6 +257,34 @@ function Mensagens(): JSX.Element {
       quando: 'No dia seguinte ao prazo',
       gatilho: `Job diário (${parametros.dia_util_do_relatorio + 1}º dia útil após o fim do ciclo)`,
       texto: `O relatório do {ciclo} de {coordenador} não chegou até o ${parametros.dia_util_do_relatorio}º dia útil após o fim do ciclo: {link}`,
+    },
+    {
+      modelo: 'Ação do Plano de Ação vencendo ou atrasada',
+      quem: 'Coordenador ou formador; gestora pedagógica se atrasada',
+      quando: 'Na véspera e no dia seguinte ao prazo',
+      gatilho: 'Job diário',
+      texto: 'A ação "{ação}" do plano de {município} vence em {data}: {link}',
+    },
+    {
+      modelo: `Prévia do Indicador 3 abaixo de ${parametros.faixas.cronograma.verde}%`,
+      quem: 'Coordenador e gestora pedagógica',
+      quando: 'Durante o ciclo',
+      gatilho: 'Recálculo a cada registro',
+      texto: `A prévia do Indicador 3 de {coordenador} está abaixo de ${parametros.faixas.cronograma.verde}% em {município}: {link}`,
+    },
+    {
+      modelo: 'Fim do ciclo se aproximando',
+      quem: 'Coordenador',
+      quando: '5 dias antes do fim do ciclo',
+      gatilho: 'Job diário',
+      texto: 'Faltam 5 dias para o fim do {ciclo} ({data}): {link}',
+    },
+    {
+      modelo: 'Município novo na carteira',
+      quem: 'Coordenador',
+      quando: 'Ao ser informado pelos gestores de relacionamento e comercial',
+      gatilho: 'Evento; inicia o prazo do 1º contato',
+      texto: '{município} entrou na sua carteira: faça o 1º contato com a SME até {data}: {link}',
     },
     {
       modelo: 'Reunião de escuta fora do período',

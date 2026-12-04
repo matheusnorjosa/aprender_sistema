@@ -726,6 +726,11 @@ describe('Decisão 48: a reunião de escuta é marcada antes e a ata registrada 
     expect(prazoDaAta('2026-11-27')).toBe('2026-12-04');
   });
 
+  it('d3 p14, regra 1: os 5 dias úteis da ata descontam os feriados nacionais e do Ceará (20/11, Consciência Negra)', () => {
+    // Reunião na terça, 17/11/2026: 18, 19, 23, 24 e 25/11 (a sexta, 20/11, é feriado).
+    expect(prazoDaAta('2026-11-17')).toBe('2026-11-25');
+  });
+
   it.each([
     ['2026-11-26', 'agendada'],
     ['2026-11-27', 'ata_a_registrar'],

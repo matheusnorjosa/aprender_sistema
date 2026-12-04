@@ -1753,6 +1753,8 @@ test.describe('Semáforo · Tela 1 no alto contraste do Windows (forced-colors)'
     await page.goto('/integra/semaforo/comite');
     expect(await verificarTela(page, { marco: 'Painel do Comitê de Satisfação' }, rede)).toEqual([]);
     const main = page.locator('main#main');
+    // Em consolidação não há "Publicar" nem "Confirmar cor" (d3 p16): o Comitê abre com o "Conferi".
+    await main.getByRole('button', { name: 'Conferi: abrir o Comitê' }).click();
     const cor = (sel: string, prop: 'color' | 'borderTopColor') =>
       main.locator(sel).first().evaluate((el, p) => getComputedStyle(el)[p], prop);
     const publicar = await cor('button[aria-disabled="true"]:has-text("Publicar Semáforo")', 'color');

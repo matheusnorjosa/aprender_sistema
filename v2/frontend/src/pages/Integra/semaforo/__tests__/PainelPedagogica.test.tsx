@@ -389,7 +389,7 @@ describe('Tela 6 · Painel da gestora pedagógica', { timeout: 30000 }, () => {
     const aviso = screen.getByText(/^Observação concluída:/);
     // N37 (adendo de 03/12; D21): a devolutiva vai para "Resultados dos meus municípios" do coordenador.
     expect(aviso).toHaveTextContent(
-      `Observação concluída: ${umSo.coordenador.nome} · ${nomeDe(umSo.municipios[0]!.municipio)}. A devolutiva vai para "Devolutivas recebidas", em "Resultados dos meus municípios" do coordenador (na demonstração, por enquanto, no Painel do coordenador, em "Meus relatórios"). Ela seria enviada como insumo para o PDI na Plataforma DFF; nada é enviado na demonstração.`,
+      `Observação concluída: ${umSo.coordenador.nome} · ${nomeDe(umSo.municipios[0]!.municipio)}. A devolutiva vai para "Devolutivas recebidas", em "Resultados dos meus municípios" do coordenador. Ela seria enviada como insumo para o PDI na Plataforma DFF; nada é enviado na demonstração.`,
     );
     // O foco faz a leitura; sem região viva, ela não é lida duas vezes.
     expect(aviso).toHaveFocus();

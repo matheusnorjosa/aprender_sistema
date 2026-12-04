@@ -55,6 +55,7 @@ import type {
   AcaoDoPlanoDeAcao,
   Ciclo,
   Cor,
+  JustificativaNaoRealizado,
   DecisaoComite,
   NumerosCronograma,
   Ocorrencia,
@@ -161,6 +162,8 @@ export type AcaoSemaforoDemo =
   | { tipo: 'parametros'; parametros: Parametros; alteracoes: readonly Alteracao[] }
   | { tipo: 'observacao'; observacao: ObservacaoFormacao }
   | { tipo: 'reabertura'; reabertura: Reabertura }
+  /** Tela 7.3: o coordenador envia o relatório do ciclo (todos os municípios dele no ciclo), com as justificativas. */
+  | { tipo: 'relatorio_ciclo'; coordenador: number; ciclo: Ciclo; justificativas: readonly JustificativaNaoRealizado[]; em: string }
   | { tipo: 'escuta'; reuniao: ReuniaoEscuta; ocorrencias: Ocorrencia[] }
   | { tipo: 'rascunho'; municipio: number; rascunho: RascunhoEscuta | null }
   | { tipo: 'conferencia'; conferencia: Conferencia }
@@ -382,6 +385,37 @@ export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemafo
     }
     case 'reabertura':
       return { ...estado, reaberturas: [...estado.reaberturas, acao.reabertura] };
+    case 'relatorio_ciclo': {
+      // Tela 7.3 (N58): os relatórios do coordenador no ciclo ficam "enviados", cada um com as justificativas das ações
+      // dele. A nova data reprograma a ação (D24): ela conta como não realizada neste ciclo e entra no da nova data, o
+      // que pode mudar a cor sugerida; a cor que o Comitê já tinha confirmado nesses municípios sai. O reenvio fecha a
+      // reabertura da gestora pedagógica (ela fica na auditoria, com o dia do reenvio).
+      const { coordenador, ciclo, justificativas, em } = acao;
+      const porAcao = new Map(justificativas.map((j) => [j.acao_plano, j]));
+      const acoesDoMunicipio = new Map(d.acoes_plano.filter((a) => porAcao.has(a.id)).map((a) => [a.id, a.municipio]));
+      const relatorios_ciclo = d.relatorios_ciclo.map((r) =>
+        r.coordenador === coordenador && r.ciclo === ciclo
+          ? {
+              ...r,
+              situacao: 'enviado' as const,
+              enviado_em: em,
+              justificativas: justificativas.filter((j) => acoesDoMunicipio.get(j.acao_plano) === r.municipio),
+            }
+          : r,
+      );
+      const reprogramadas = new Set<number>();
+      const acoes_plano = d.acoes_plano.map((a) => {
+        const nova = porAcao.get(a.id)?.nova_data;
+        if (!nova) return a;
+        reprogramadas.add(a.municipio);
+        return { ...a, reprogramada_para: nova };
+      });
+      const reaberturas = estado.reaberturas.map((r) =>
+        r.coordenador === coordenador && r.ciclo === ciclo && r.reenviado_em === undefined ? { ...r, reenviado_em: em } : r,
+      );
+      const confirmacoes = Object.fromEntries(Object.entries(estado.confirmacoes).filter(([id]) => !reprogramadas.has(Number(id))));
+      return { ...estado, dados: { ...d, relatorios_ciclo, acoes_plano }, reaberturas, confirmacoes };
+    }
     case 'escuta': {
       // Tela 9: a reunião (marcada, ou nova) com a ata ou o momento reservado, e as ocorrências dela, de uma vez só.
       const { reuniao, ocorrencias } = acao;
@@ -571,10 +605,10 @@ export interface ValorSemaforoDemo {
   cancelarTarefa: (id: number, justificativa: string) => Resultado;
   /**
    * D8: a gestora de referência registra hoje a devolutiva trimestral para um coordenador. Fica no estado da sessão
-   * (`EstadoSemaforoDemo.devolutivas`) até o painel do coordenador lê-la (PR L).
+   * (`EstadoSemaforoDemo.devolutivas`); o coordenador a lê em "Devolutivas recebidas", em Resultados dos meus municípios (D21).
    */
   registrarDevolutiva: (coordenador: number, texto: string) => Resultado;
-  /** As devolutivas trimestrais registradas na sessão (D8), para o painel do coordenador (PR L) ler. */
+  /** As devolutivas trimestrais registradas na sessão (D8), lidas em Resultados dos meus municípios (D21). */
   devolutivas: Devolutiva[];
   /** O que foi registrado na tela do relatório mensal, do mais novo ao mais antigo. */
   anotacoes: Anotacao[];
@@ -605,6 +639,11 @@ export interface ValorSemaforoDemo {
   registrarObservacao: (o: NovaObservacao, desde: string) => Partial<Record<CampoObrigatorio, string>>;
   /** Tela 6: as reaberturas de relatório do ciclo (auditoria). */
   reaberturas: Reabertura[];
+  /**
+   * Tela 7.3 (N58): envia hoje o relatório do ciclo do coordenador, com uma justificativa por ação não realizada (a nova
+   * data, quando há, reprograma a ação; D24). Devolve os erros (vazio = enviou).
+   */
+  enviarRelatorioDoCiclo: (coordenador: number, ciclo: Ciclo, justificativas: readonly JustificativaNaoRealizado[]) => string[];
   /** Tela 6: reabre o relatório do ciclo enviado, com o motivo; devolve o erro, ou `null` quando reabriu. */
   reabrirRelatorio: (coordenador: number, ciclo: Ciclo, motivo: string) => string | null;
   /**
@@ -1217,6 +1256,22 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
     [hoje],
   );
 
+  const enviarRelatorioDoCiclo = useCallback(
+    (coordenador: number, ciclo: Ciclo, justificativas: readonly JustificativaNaoRealizado[]): string[] => {
+      const { fim } = periodoDoCiclo(ciclo);
+      const erros: string[] = [];
+      if (hoje <= fim) erros.push(`O relatório do ciclo só abre para conferência depois do fim do ciclo (${fim.split('-').reverse().join('/')}).`);
+      if (justificativas.some((j) => j.texto.trim() === '')) erros.push('Escreva a justificativa de cada atividade não realizada.');
+      if (justificativas.some((j) => j.nova_data !== null && j.nova_data <= fim))
+        erros.push(`A nova data precisa ser depois do fim do ciclo (${fim.split('-').reverse().join('/')}).`);
+      if (erros.length > 0) return erros;
+      const limpas = justificativas.map((j) => ({ ...j, texto: j.texto.trim() }));
+      dispatch({ tipo: 'relatorio_ciclo', coordenador, ciclo, justificativas: limpas, em: hoje });
+      return [];
+    },
+    [hoje],
+  );
+
   const anotar = useCallback(
     (texto: string, formulario: Anotacao['formulario'], quem: string) =>
       dispatch({ tipo: 'anotacao', anotacao: { formulario, texto, quem } }),
@@ -1283,6 +1338,7 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       registrarObservacao,
       reaberturas: estado.reaberturas,
       reabrirRelatorio,
+      enviarRelatorioDoCiclo,
       rascunhos,
       restaurar,
     }),
@@ -1301,6 +1357,7 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       observacoes,
       registrarObservacao,
       reabrirRelatorio,
+      enviarRelatorioDoCiclo,
       rascunhos,
       estado.rascunhos,
       registrarAtaDaEscuta,

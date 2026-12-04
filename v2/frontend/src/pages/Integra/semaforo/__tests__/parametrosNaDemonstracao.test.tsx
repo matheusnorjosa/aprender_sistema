@@ -17,8 +17,8 @@ import PainelGestora from '../PainelGestora';
 import { RelatoriosDoCicloDaPedagogica } from '../PainelPedagogica';
 import { PARAMETROS_PADRAO, type Parametros } from '../parametros';
 import { horasEntre, somarDiasUteis } from '../regras';
+import PainelDoCiclo from '../PainelDoCiclo';
 import RegistroEscuta from '../RegistroEscuta';
-import RelatorioMensal from '../RelatorioMensal';
 import { ALTERACOES_DE_EXEMPLO, corConfirmada, SemaforoDemoProvider, useSemaforoDemo } from '../SemaforoDemoContext';
 
 const wrapper = ({ children }: { children: ReactNode }) => <SemaforoDemoProvider>{children}</SemaforoDemoProvider>;
@@ -209,13 +209,10 @@ describe('os textos das telas seguem os números salvos na Tela 11', { timeout: 
     <PerfilContext.Provider value={{ perfil: perfilPorChave('gestora_referencia'), escolher: () => undefined }}>{tela}</PerfilContext.Provider>
   );
 
-  it('relatório mensal e reunião de escuta: o prazo do relatório e o da ata', async () => {
-    mostrar(p, daGestora(<RelatorioMensal />));
-    const m = DADOS.municipios.find((x) => x.coordenador !== null)!;
-    await userEvent.selectOptions(await screen.findByLabelText('Município'), String(m.id));
-    const relatorio = screen.getByRole('region', { name: 'Relatório mensal do coordenador' });
-    expect(within(relatorio).getByText(/^Prazo do relatório de/)).toHaveTextContent('(9º dia útil do mês seguinte)');
-    expect(screen.getByText(/a ata é registrada depois, até 8 dias úteis após a reunião, no Registrar \(Tela 9\)/)).toBeInTheDocument();
+  it('Tela 7.1: o prazo do relatório do ciclo em andamento', async () => {
+    mostrar(p, <PainelDoCiclo />);
+    const prazo = periodoDoCiclo(DADOS.ciclo_atual, p).prazo_relatorio.split('-').reverse().join('/').slice(0, 5);
+    expect(await screen.findByText((_, el) => el?.tagName === 'P' && (el.textContent ?? '').includes(`relatório do ciclo até ${prazo} (9º dia útil após o fim)`))).toBeInTheDocument();
   });
 
   it('Tela 9: o prazo da ata da reunião nova', async () => {

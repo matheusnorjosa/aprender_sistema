@@ -88,15 +88,16 @@ describe('Semáforo — Mapa da plataforma como índice (v3_p01)', { timeout: 20
     expect(destacados.map((p) => p.textContent?.replace('→', ''))).toEqual(['Comitê decide (em destaque)Confirma, justifica e publica']);
   });
 
-  test('M-04 a M-06: sete perfis e o ponto de encontro, com os textos do desenho', async () => {
+  test('M-04 a M-06 (i4 p01, V-01 e V-02): os perfis e o ponto de encontro, com os textos do desenho', async () => {
     renderTelaSemaforo(R, DADOS);
-    const secao = await screen.findByRole('region', { name: 'Sete perfis, sete portas de entrada' });
+    const secao = await screen.findByRole('region', { name: 'Os perfis e suas portas de entrada' });
     const cartoes = within(within(secao).getByRole('list')).getAllByRole('listitem');
     expect(cartoes.map((c) => c.textContent)).toEqual([
       'SPE e gestora operacional“Qual a cor de cada município neste ciclo?”Entra em: Tela 1 · Painel do ComitêTambém usa: Tela 4 · Indicadores para a SPE e Tela 11 · Configurações',
       'Gestora de referência“O que preciso fazer esta semana na minha carteira?”Entra em: Tela 3 · Painel da gestoraRegistra na Tela 9 · Reunião de escuta',
       'Gestora pedagógica“Quais formações observar e quais coordenadores precisam de apoio?”Entra em: Tela 6 · Painel da gestora pedagógicaParticipa da Tela 1 · Comitê',
-      'Coordenador pedagógico“O que tenho a enviar e como estou sendo percebido?”Entra em: Tela 7 · Painel do coordenadorsugestão',
+      // O cartão do coordenador é também o do formador, sem o selo "sugestão".
+      'Coordenador pedagógico e formador“O que preciso fazer para meus municípios fecharem o ciclo no verde?”Começa na Tela 7.0 · Início no municípioEntra em: Tela 7.1 · Painel do cicloRegistra na 7.2 e envia o relatório na 7.3',
       'Relacionamento e distribuidores“Recebi um contato do município. Onde registro?”Entra em: Tela 8 · Registro de ocorrência',
       'Líder do NFP“Como está a rede como um todo?”Entra em: Tela 5 · Semáforo (consulta)Abre a Tela 2 · Ficha do município',
       'Articuladores municipais“Como avalio a parceria em poucos minutos?”Entra em: Tela 10 · Pesquisa no celularSem login, por link ou QR Code',
@@ -122,7 +123,7 @@ describe('Semáforo — Mapa da plataforma como índice (v3_p01)', { timeout: 20
     const titulos = screen.getAllByRole('heading', { level: 2 });
     expect(titulos.map((t) => t.textContent)).toEqual([
       '1O caminho do dado: da escuta à ação',
-      '2Sete perfis, sete portas de entrada',
+      '2Os perfis e suas portas de entrada',
       '3Uma só linguagem visual em todas as telas',
     ]);
   });
@@ -141,9 +142,13 @@ describe('Semáforo — rotas da seção 2.1', { timeout: 20000 }, () => {
     ['tarefas', 'Tarefas', null],
     ['pedagogica', 'Painel da gestora pedagógica', null],
     ['pedagogica/relatorios', 'Relatórios do ciclo', null],
-    ['coordenador', 'Painel do coordenador', null],
-    ['coordenador/resultados', 'Resultados dos meus municípios', 'Esta tela não tem desenho no PDF e entra no Marco 3, montada só com as peças do desenho.'],
-    ['coordenador/devolutiva/1', 'Ler devolutiva', 'Esta tela não tem desenho no PDF e entra no Marco 3, montada só com as peças do desenho.'],
+    ['coordenador', 'Painel do ciclo do coordenador', null],
+    ['coordenador/relatorio', 'Relatório do ciclo: conferir e enviar', null],
+    ['coordenador/resultados', 'Resultados dos meus municípios', null],
+    ['coordenador/registros', 'Registros do ciclo', null],
+    // A 7.0 e a 7.2 chegam no PR seguinte (l2), no mesmo marco.
+    ['coordenador/inicio/1', 'Início no município: articulação com a SME', 'Esta tela do desenho (Interfaces v4, página 8) entra no Marco 1.'],
+    ['coordenador/registrar', 'Registro rápido da atividade, no celular', 'Esta tela do desenho (Interfaces v4, página 10) entra no Marco 1.'],
     ['ocorrencia/nova', 'Registro de ocorrência', null],
     ['ocorrencias', 'Minhas ocorrências', null],
     ['escuta/nova?municipio=5', 'Registro da reunião de escuta e do momento reservado', null],
@@ -176,7 +181,9 @@ describe('Semáforo — rotas da seção 2.1', { timeout: 20000 }, () => {
     ['comite', 'Tela 1 · SPE e gestora operacional (gestoras pedagógicas participam)', 'qual cor cada município recebe neste ciclo, e por quê?', null],
     [`municipio/${FICHA}`, 'Tela 2 · Gestoras, SPE e Líder do NFP', 'o que está acontecendo com este município, desde quando e o que está sendo feito?', null],
     ['gestora', 'Tela 3 · Gestora de referência (cerca de 15 municípios)', 'o que eu preciso fazer, e em qual município, primeiro?', null],
-    ['coordenador', 'Tela 7 · Coordenador pedagógico · Sugestão a validar', 'o que eu tenho a enviar e como meu trabalho está sendo percebido?', 'Meus relatórios mensais'],
+    // A antiga Tela 7 saiu (V-08): a 7.1 e a 7.3, com a linha de cima literal, sem selo de sugestão (D25).
+    ['coordenador', 'Tela 7.1 · Coordenador pedagógico · Proposta potencializada', 'o que preciso fazer para meus municípios fecharem o ciclo no verde?', null],
+    ['coordenador/relatorio', 'Tela 7.3 · Coordenador pedagógico · Fim do ciclo', 'os números do ciclo estão certos e posso enviar?', null],
     // Cada porta tem o título da sua zona no desenho (WCAG 2.4.6). Na ocorrência, a seção "Nova ocorrência" é o próprio
     // formulário: um título acima dele repetiria o h1 (WCAG 1.3.1).
     ['ocorrencia/nova', 'Tela 8 · Relacionamento e distribuidores', 'recebi um contato do município: como registro em menos de um minuto?', null],
@@ -215,6 +222,8 @@ describe('Semáforo — rotas da seção 2.1', { timeout: 20000 }, () => {
   test.each([
     ['lider', 'indicadores'],
     ['relatorio-mensal', 'coordenador'],
+    // D21: a devolutiva é lida no bloco de Resultados dos meus municípios.
+    ['coordenador/devolutiva/1', 'coordenador/resultados'],
     ['configuracoes', 'configuracoes/parametros'],
     ['configuracoes/nao-existe', 'configuracoes/parametros'],
     // Os endereços antigos da Tela 11 levam às Configurações, com a aba (decisão do dono de 03/12/2026).
@@ -287,7 +296,8 @@ describe('Semáforo — "Ver como" depois de abrir um endereço direto', { timeo
   // navegação para a porta do novo perfil terminar. Um clique só em "Abrir" basta.
   test.each([
     ['ocorrencia/nova', 'spe', 'SPE', 'Painel do Comitê de Satisfação', 'Comitê'],
-    ['comite', 'coordenador', 'Coordenador', 'Painel do coordenador', 'Meus relatórios'],
+    ['comite', 'coordenador', 'Coordenador', 'Painel do ciclo do coordenador', 'Meu ciclo'],
+    ['comite', 'formador', 'Formador', 'Registro rápido da atividade, no celular', 'Registrar'],
   ])('%s → "%s": o perfil escolhido fica, com o menu e o selo dele', async (rota, chave, selo, titulo, ativo) => {
     const user = userEvent.setup();
     abrir(`${R}/${rota}`);
@@ -303,17 +313,14 @@ describe('Semáforo — "Ver como" depois de abrir um endereço direto', { timeo
 
 describe('Semáforo — D5: quem não abre a Ficha não ganha o link para ela', { timeout: 20000 }, () => {
   // A Tela 9 (`escuta/nova`) leva o nome do município como link para a Ficha: `RegistroEscuta.test.tsx`.
-  test.each([
-    ['coordenador', false],
-  ] as const)('%s: "Abrir a ficha de …" só para quem abre a Ficha (%s)', async (rota, ve) => {
-    const user = userEvent.setup();
-    abrir(`${R}/${rota}`);
-    // Na porta do coordenador, a lista tem só os municípios dele: vale o primeiro de cada lista.
-    const municipio = await screen.findByLabelText('Município');
-    await user.selectOptions(municipio, within(municipio).getAllByRole('option')[1]!);
-    if (ve) expect(screen.getByRole('link', { name: /^Abrir a ficha de / })).toBeInTheDocument();
-    else expect(screen.queryByRole('link', { name: /^Abrir a ficha de / })).toBeNull();
-  });
+  test.each(['coordenador', 'coordenador/relatorio', 'coordenador/resultados', 'coordenador/registros'])(
+    '%s (coordenador): os nomes dos municípios não levam à Ficha',
+    async (rota) => {
+      abrir(`${R}/${rota}`);
+      await screen.findByRole('heading', { level: 1 });
+      expect(screen.getAllByRole('link').filter((l) => /\/municipio\//.test(l.getAttribute('href') ?? ''))).toEqual([]);
+    },
+  );
 
   test('pesquisa (articulador): sem o link para a Ficha', async () => {
     const user = userEvent.setup();

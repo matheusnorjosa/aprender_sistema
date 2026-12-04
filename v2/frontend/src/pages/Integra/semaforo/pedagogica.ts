@@ -51,6 +51,8 @@ export interface Reabertura {
   motivo: string;
   /** AAAA-MM-DD. */
   em: string;
+  /** AAAA-MM-DD em que o coordenador reenviou o relatório pela Tela 7.3; até lá, "reaberto". */
+  reenviado_em?: string;
 }
 
 /**
@@ -322,8 +324,8 @@ export function situacaoDoRelatorio(
 ): SituacaoRelatorio {
   const hoje = dados.data_referencia;
   if (hoje <= periodoDoCiclo(ciclo).fim) return 'previa';
-  // O reenvio depois da reabertura é da Tela 7.3 (frente L): até lá, o relatório reaberto fica "reaberto".
-  if (reaberturas.some((r) => r.coordenador === coordenador && r.ciclo === ciclo)) return 'reaberto';
+  // Reaberto até o coordenador reenviar pela Tela 7.3.
+  if (reaberturas.some((r) => r.coordenador === coordenador && r.ciclo === ciclo && r.reenviado_em === undefined)) return 'reaberto';
   if (chegouTudo(dados, coordenador, ciclo)) return 'enviado';
   return hoje > prazoDoRelatorioDoCiclo(ciclo, parametrosDoRelatorio(ciclo, parametrosDaData)) ? 'nao_enviado' : 'no_prazo';
 }

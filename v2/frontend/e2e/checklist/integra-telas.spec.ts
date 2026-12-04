@@ -67,6 +67,12 @@ interface TelaIntegra {
   estado?: string;
 }
 
+/** Tela 7.1: a Z3 com todas as ações abertas (o "+ N ações"), a parte mais comprida da tela. */
+async function abrirTodasAsAcoes(page: Page): Promise<void> {
+  const mais = page.locator('main#main').getByRole('button', { name: /^\+ \d+ aç(ão|ões)$/ });
+  if (await mais.count()) await mais.click();
+}
+
 /**
  * Simulador com um movimento: aparece "Antes e depois", a parte mais larga da tela. Marca o primeiro município da
  * carteira, sem depender do nome: a lista de municípios segue o relatório de deslocamento e pode mudar.
@@ -289,9 +295,12 @@ const TELAS: readonly TelaIntegra[] = [
   { path: '/integra/semaforo/tarefas', marco: 'Tarefas' },
   { path: '/integra/semaforo/pedagogica', marco: 'Painel da gestora pedagógica', larguras: [1600, 1920] },
   { path: '/integra/semaforo/pedagogica/relatorios', marco: 'Relatórios do ciclo', larguras: [1600, 1920] },
-  { path: '/integra/semaforo/coordenador', marco: 'Painel do coordenador' },
+  // As telas do coordenador do Interfaces v4 (PR l1): 7.1, 7.3 (com a Z3 aberta pela história do não realizado, quando há),
+  // Resultados (X-05) e Registros do ciclo (X-08), com a tabela que vira cartões abaixo de 768 px.
+  { path: '/integra/semaforo/coordenador', marco: 'Painel do ciclo do coordenador', preparar: abrirTodasAsAcoes },
+  { path: '/integra/semaforo/coordenador/relatorio', marco: 'Relatório do ciclo: conferir e enviar' },
   { path: '/integra/semaforo/coordenador/resultados', marco: 'Resultados dos meus municípios' },
-  { path: '/integra/semaforo/coordenador/devolutiva/1', marco: 'Ler devolutiva' },
+  { path: '/integra/semaforo/coordenador/registros', marco: 'Registros do ciclo' },
   { path: '/integra/semaforo/ocorrencia/nova', marco: 'Registro de ocorrência', preparar: montarOcorrencia },
   { path: '/integra/semaforo/ocorrencias', marco: 'Minhas ocorrências', preparar: conferirColunasDeMinhasOcorrencias },
   { path: '/integra/semaforo/escuta/nova', marco: 'Registro da reunião de escuta e do momento reservado', preparar: abrirOcorrenciaNova },
@@ -629,7 +638,7 @@ const PORTAS_DO_SEMAFORO: readonly TelaIntegra[] = [
   { path: '/integra/semaforo/comite', marco: 'Painel do Comitê de Satisfação' },
   { path: '/integra/semaforo/gestora', marco: 'Painel da gestora de referência' },
   { path: '/integra/semaforo/pedagogica', marco: 'Painel da gestora pedagógica' },
-  { path: '/integra/semaforo/coordenador', marco: 'Painel do coordenador' },
+  { path: '/integra/semaforo/coordenador', marco: 'Painel do ciclo do coordenador' },
   { path: '/integra/semaforo/ocorrencia/nova', marco: 'Registro de ocorrência' },
   { path: '/integra/semaforo/rede', marco: 'Semáforo · visão geral da rede' },
 ];

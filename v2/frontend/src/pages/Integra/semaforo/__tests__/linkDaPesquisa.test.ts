@@ -58,7 +58,7 @@ describe('link da pesquisa', () => {
   });
 
   test('a situação do link tem um nome só, na faixa da demonstração e no diálogo da gestora', () => {
-    expect(NOME_DO_ESTADO).toEqual({ aberto: 'aguarda resposta', respondido: 'respondido', vencido: 'vencido' });
+    expect(NOME_DO_ESTADO).toEqual({ aberto: 'aguarda resposta', respondido: 'respondido', vencido: 'expirado' });
   });
 
   test('as respostas simuladas dizem por qual link entraram', () => {

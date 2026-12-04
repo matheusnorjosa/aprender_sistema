@@ -3,10 +3,10 @@
  *
  * A pessoa abre o link do articulador (na demonstração, escolhido na faixa de cima) e responde em 4 passos, 1 ou 2
  * perguntas por tela: identificação, os 6 itens de 1 a 4, a nota de recomendação e o campo aberto. Depois do envio,
- * o agradecimento; o link usado mostra "já respondido", e o de um ciclo passado, "link vencido".
+ * o agradecimento; o link usado mostra "já respondido", e o de um ciclo passado, "link expirado".
  */
 import type { JSX } from 'react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useNavigationType } from 'react-router';
 import { render, screen, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, test } from 'vitest';
@@ -51,6 +51,11 @@ function Sonda(): JSX.Element {
   );
 }
 
+/** Como a última navegação entrou no histórico: PUSH cria uma entrada; REPLACE troca a atual. */
+function Navegacao(): JSX.Element {
+  return <output aria-label="Navegação">{useNavigationType()}</output>;
+}
+
 /** A faixa da demonstração e a tela, como a rota monta, abertas no endereço dado. */
 function renderizar(endereco = `${RAIZ}/pesquisa`): void {
   render(
@@ -60,6 +65,7 @@ function renderizar(endereco = `${RAIZ}/pesquisa`): void {
           <DemonstracaoDaPesquisa />
           <PesquisaArticulador />
           <Sonda />
+          <Navegacao />
         </PerfilContext.Provider>
       </SemaforoDemoProvider>
     </MemoryRouter>,
@@ -119,7 +125,7 @@ describe('Semáforo — Tela 10, pesquisa no celular', { timeout: 30000 }, () =>
     const links = within(screen.getByRole('list', { name: 'Links do município' })).getAllByRole('link');
     expect(links.map((l) => l.textContent)).toEqual([
       ...articuladoresDe(VERDE).map((a) => `${a} · aguarda resposta${a === ART_A ? ' (na tela)' : ''}`),
-      `${ART_A} · Ciclo 3 · 2026 · vencido`,
+      `${ART_A} · Ciclo 3 · 2026 · expirado`,
     ]);
     expect(links[0]).toHaveAttribute('aria-current', 'page');
     // L6 e WCAG 1.4.1: verde e sublinhado, como os outros links do Semáforo, e não a cor do texto da faixa.
@@ -208,9 +214,11 @@ describe('Semáforo — Tela 10, pesquisa no celular', { timeout: 30000 }, () =>
         // Itens obrigatórios: sem resposta, a tela fica, e o grupo que falta diz o que falta (WCAG 3.3.1).
         await user.click(within(grupos[0]!).getByRole('radio', { name: '3' }));
         await user.click(botao('Próxima'));
-        expect(grupos[1]).toHaveAccessibleDescription(/Falta responder este item\./);
-        expect(grupos[0]).not.toHaveAccessibleDescription(/Falta responder/);
-        expect(within(grupos[1]!).getAllByRole('radio')[0]).toHaveFocus();
+        // O erro fica no rádio que recebe o foco, como na função do passo 1: o leitor de tela o anuncia ao entrar nele.
+        const primeiro = within(grupos[1]!).getAllByRole('radio')[0];
+        expect(primeiro).toHaveFocus();
+        expect(primeiro).toHaveAccessibleDescription('Falta responder este item.');
+        expect(within(grupos[0]!).getAllByRole('radio')[0]).not.toHaveAccessibleDescription(/Falta responder/);
       }
       for (const grupo of grupos) await user.click(within(grupo).getByRole('radio', { name: '4' }));
       await user.click(botao('Próxima'));
@@ -231,7 +239,8 @@ describe('Semáforo — Tela 10, pesquisa no celular', { timeout: 30000 }, () =>
     expect(grupo).toHaveAccessibleDescription('0 = nada provável 10 = muito provável');
     expect(progresso()).toHaveAttribute('aria-valuetext', 'tela 5 de 6');
     await user.click(botao('Próxima'));
-    expect(grupo).toHaveAccessibleDescription(/Falta responder este item\./);
+    expect(within(grupo).getAllByRole('radio')[0]).toHaveFocus();
+    expect(within(grupo).getAllByRole('radio')[0]).toHaveAccessibleDescription('Falta responder este item.');
     await user.click(within(grupo).getByRole('radio', { name: '9' }));
     await user.click(botao('Próxima'));
     expect(screen.getByText('Última pergunta')).toBeInTheDocument();
@@ -265,6 +274,8 @@ describe('Semáforo — Tela 10, pesquisa no celular', { timeout: 30000 }, () =>
     expect(tela).toHaveTextContent('Sua resposta foi registrada. Este link não aceita segunda resposta.');
     expect(tela).not.toHaveTextContent(/Cor|Alerta|Vermelho|piorou/);
     expect(progresso()).toHaveAttribute('aria-valuenow', '100');
+    // V3 p. 11: as legendas embaixo do celular vão de 1 a 4; o 5 é só a Z5, que não se repete logo acima dela.
+    expect(screen.queryByText('Depois do envio', { selector: 'p > span' })).toBeNull();
   });
 
   test('T10-07: o link usado abre "já respondido"; o do outro articulador continua aberto, e as duas respostas contam (S10)', async () => {
@@ -295,6 +306,7 @@ describe('Semáforo — Tela 10, pesquisa no celular', { timeout: 30000 }, () =>
     await user.click(screen.getByRole('link', { name: linkDoArticulador(ART_A, 'respondido') }));
     expect(await screen.findByRole('heading', { level: 3, name: 'Esta pesquisa já foi respondida' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Começar' })).toBeNull();
+    expect(screen.queryByText('Depois do envio', { selector: 'p > span' })).toBeNull();
   });
 
   test('trocar o município da faixa no meio da pesquisa abre o primeiro link do município novo', async () => {
@@ -304,14 +316,17 @@ describe('Semáforo — Tela 10, pesquisa no celular', { timeout: 30000 }, () =>
     await user.selectOptions(screen.getByLabelText('Município do link'), String(OUTRO.id));
     expect(await screen.findByRole('heading', { level: 3, name: `${OUTRO.nome}-${OUTRO.uf} · Ciclo 4` })).toBeInTheDocument();
     expect(screen.getByLabelText('Município do link')).toHaveValue(String(OUTRO.id));
+    // O select fechado muda a cada seta: trocar o município substitui a entrada do histórico, e não empilha uma por tecla.
+    expect(screen.getByRole('status', { name: 'Navegação' })).toHaveTextContent('REPLACE');
     const atual = within(screen.getByRole('list', { name: 'Links do município' })).getAllByRole('link')[0];
     expect(atual).toHaveAttribute('aria-current', 'page');
     expect(atual).toHaveAttribute('href', caminhoDoLink(linksDoMunicipio(DADOS, OUTRO)[0]!));
   });
 
-  test('T10-07: o link de um ciclo passado abre "link vencido", com o fim do prazo', async () => {
+  test('T10-07: o link de um ciclo passado abre "link expirado", com o fim do prazo', async () => {
     renderizar(caminhoDoLink({ ...LINK_A, ciclo: cicloAnterior(CICLO) }));
-    expect(await screen.findByRole('heading', { level: 3, name: 'Este link venceu' })).toBeInTheDocument();
+    // A palavra do desenho (V3 p. 11, Z5 e Como ler: "o link expira", "link expirado").
+    expect(await screen.findByRole('heading', { level: 3, name: 'Este link expirou' })).toBeInTheDocument();
     expect(screen.getByText(/O prazo para responder a pesquisa do Ciclo 3 · 2026 terminou em 01\/10\/2026\./)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Começar' })).toBeNull();
     // Não houve envio: sem a legenda "5 · Depois do envio" embaixo do celular.
@@ -320,7 +335,11 @@ describe('Semáforo — Tela 10, pesquisa no celular', { timeout: 30000 }, () =>
 
   test('um endereço com link que não existe não abre pesquisa', () => {
     renderizar(`${RAIZ}/pesquisa?link=${tokenDoLink({ ...LINK_A, articulador: 'Articulador(a) Z' })}`);
-    expect(screen.getByText(/Escolha, na faixa de cima, o link de um articulador/)).toBeInTheDocument();
+    // A faixa não lista links sem município escolhido: o texto manda escolher o município, que abre o primeiro link dele.
+    expect(screen.queryByRole('list', { name: 'Links do município' })).toBeNull();
+    expect(
+      screen.getByText('Escolha, na faixa de cima, o município do link: a pesquisa abre no primeiro link dele, como o articulador veria no celular.'),
+    ).toBeInTheDocument();
   });
 
   test('V3 p. 11: a legenda embaixo do celular diz o passo; a Z5 diz o que acontece depois do envio', async () => {

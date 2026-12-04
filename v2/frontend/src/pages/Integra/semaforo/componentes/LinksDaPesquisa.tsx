@@ -40,7 +40,7 @@ export function LinksDaPesquisa({ aberto, carteira, aoFechar }: { aberto: boolea
     >
       <p className="m-0">
         Envio em {formatarDia(envio_pesquisa)}, resposta até {formatarDia(prazo_pesquisa)} ({diasUteis(parametros.dias_uteis_pesquisa)}). Um
-        link por articulador, sem passar pelo coordenador; cada link aceita uma resposta só e vence no fim do prazo.
+        link por articulador, sem passar pelo coordenador; cada link aceita uma resposta só e expira no fim do prazo.
       </p>
       <p className="m-0 mt-1 text-sm">Na demonstração, nada é enviado: o link abre a pesquisa nesta aba, como o articulador veria.</p>
       <ul className="m-0 mt-3 list-none space-y-3 p-0">
@@ -57,6 +57,8 @@ export function LinksDaPesquisa({ aberto, carteira, aoFechar }: { aberto: boolea
                     <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
                       <Link to={caminho} className={`${CLASSE_LINK_DIALOGO} font-semibold`} style={COR_DO_LINK}>
                         {link.articulador}
+                        {/* Vários "Articulador(a) A" na carteira: o nome do link diz o município, como o do QR Code. */}
+                        <span className="sr-only">, {nomeDoMunicipio(m)}</span>
                       </Link>
                       <span>{NOME_DO_ESTADO[estadoDoLink(dados, link, parametros)]}</span>
                       <button

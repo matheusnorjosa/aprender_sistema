@@ -22,7 +22,8 @@ export interface LinkDaPesquisa {
 export type EstadoDoLink = 'aberto' | 'respondido' | 'vencido';
 
 /** O nome da situação do link, o mesmo na faixa da demonstração e no diálogo da gestora. */
-export const NOME_DO_ESTADO: Record<EstadoDoLink, string> = { aberto: 'aguarda resposta', respondido: 'respondido', vencido: 'vencido' };
+// "expirado", a palavra do desenho (V3 p. 11 e V2 p. 7); o tipo continua `vencido` no código.
+export const NOME_DO_ESTADO: Record<EstadoDoLink, string> = { aberto: 'aguarda resposta', respondido: 'respondido', vencido: 'expirado' };
 
 const PREFIXO = 'Articulador(a) ';
 const TOKEN = /^(\d{4}\.[1-4])-(\d+)-([A-Z])$/;

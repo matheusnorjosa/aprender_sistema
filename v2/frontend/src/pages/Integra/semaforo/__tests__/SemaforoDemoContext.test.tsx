@@ -307,7 +307,7 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
     act(() => {
       r = result.current.registrarResposta({ ...RESPOSTA, municipio: id, articulador, ciclo: '2026.3' });
     });
-    expect(r).toEqual({ ok: false, erros: ['Este link venceu em 01/10/2026: o prazo para responder acabou.'] });
+    expect(r).toEqual({ ok: false, erros: ['Este link expirou em 01/10/2026: o prazo para responder acabou.'] });
   });
 
   it('decisão 38: uma resposta com nota de recomendação em vermelho muda a cor oficial na hora', () => {

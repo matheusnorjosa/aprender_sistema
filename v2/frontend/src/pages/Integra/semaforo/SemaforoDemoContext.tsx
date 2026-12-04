@@ -426,7 +426,7 @@ export type ResultadoDaEscuta = { ok: true; reuniao: number } | { ok: false; err
 
 /**
  * PR K: com `articulador`, a resposta veio pelo link dele (do `ciclo` do link; sem ele, o atual), que aceita uma resposta
- * só e vence no fim do prazo (V2 p. 7).
+ * só e expira no fim do prazo (V2 p. 7).
  */
 export type NovaResposta = Pick<RespostaPesquisa, 'municipio' | 'funcao_respondente' | 'identificacao' | 'itens' | 'nps' | 'comentario'> &
   Partial<Pick<RespostaPesquisa, 'articulador' | 'ciclo'>>;
@@ -773,7 +773,7 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
         if (estado === 'respondido') return { ok: false, erros: ['Este link já foi usado: cada link aceita uma resposta só.'] };
         if (estado === 'vencido') {
           const prazo = dataBr(periodoDoCiclo(link.ciclo, parametros).prazo_pesquisa);
-          return { ok: false, erros: [`Este link venceu em ${prazo}: o prazo para responder acabou.`] };
+          return { ok: false, erros: [`Este link expirou em ${prazo}: o prazo para responder acabou.`] };
         }
       }
       const erros = errosBase(r.municipio);

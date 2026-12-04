@@ -6,7 +6,7 @@
  * S10) e responde sem conta, em 4 passos, com 1 ou 2 perguntas por tela, como no V3: identificação, os 6 itens de 1 a 4
  * (3 telas de 2), a nota de recomendação e o campo aberto. A barra de progresso avança a cada uma das 6 telas (crítica
  * T10-01). Depois do envio, o agradecimento; o mesmo link abre "já respondido", e o link de outro ciclo ou depois do
- * prazo, "link vencido" (V2 p. 7: uma resposta por token; o link expira no fim do prazo). A cor do município é
+ * prazo, "link expirado" (V2 p. 7: uma resposta por token; o link expira no fim do prazo). A cor do município é
  * recalculada na hora (`useSemaforoDemo`), mas quem responde não a vê.
  *
  * Na demonstração, o link vem no endereço (`?link=`, `linkDaPesquisa.ts`; sem ele, abre o primeiro link aberto) e é
@@ -54,9 +54,9 @@ const SEM_NOTA = -1;
 
 /** As 6 telas: identificação, 3 de itens (2 por tela), recomendação e campo aberto. */
 const TELAS = 6;
-/** O passo do desenho (as legendas embaixo dos celulares, V3 p. 11) de cada tela; o 5 é depois do envio. */
+/** O passo do desenho (as legendas embaixo dos celulares, V3 p. 11, de 1 a 4) de cada tela; o 5 é só a Z5. */
 const PASSO_DA_TELA = [1, 2, 2, 2, 3, 4] as const;
-const NOME_DO_PASSO = ['Identificação', 'Seis itens de 1 a 4', 'Nota de recomendação', 'Campo aberto e envio', 'Depois do envio'];
+const NOME_DO_PASSO = ['Identificação', 'Seis itens de 1 a 4', 'Nota de recomendação', 'Campo aberto e envio'];
 
 /** O texto em versalete acima da pergunta ("PERGUNTA 2 DE 6", "RECOMENDAÇÃO"). */
 const CLASSE_ACIMA = 'block text-sm font-semibold uppercase tracking-wide';
@@ -92,7 +92,7 @@ function Escala({
 }): JSX.Element {
   const erro = `${id}-erro`;
   return (
-    <div role="radiogroup" aria-labelledby={`${id}-titulo`} aria-describedby={semResposta ? `${descricao} ${erro}` : descricao}>
+    <div role="radiogroup" aria-labelledby={`${id}-titulo`} aria-describedby={descricao}>
       <p id={`${id}-titulo`} className="m-0 mb-3">
         <span className={CLASSE_ACIMA} style={{ color: VISUAL_SEMAFORO.textoCabecalho }}>
           {acima}
@@ -110,6 +110,8 @@ function Escala({
               checked={valor === n}
               onChange={() => aoEscolher(n)}
               aria-invalid={semResposta || undefined}
+              // O erro vai no rádio, que recebe o foco no "Próxima" recusado: a descrição do grupo nem sempre é lida.
+              aria-describedby={semResposta ? erro : undefined}
               aria-label={String(n)}
             />
             {/* O número já é o nome do rádio: escondido do leitor de tela, que não o lê duas vezes. */}
@@ -142,7 +144,7 @@ function Pontas(): JSX.Element {
   );
 }
 
-/** Agradecimento, "já respondido" e "link vencido" (Z5): o título recebe o foco quando a tela muda. */
+/** Agradecimento, "já respondido" e "link expirado" (Z5): o título recebe o foco quando a tela muda. */
 function TelaFinal({ titulo, children }: { titulo: string; children: ReactNode }): JSX.Element {
   return (
     <div>
@@ -180,8 +182,8 @@ function Celular({ link }: { link: LinkDaPesquisa }): JSX.Element {
   const municipio = dados.municipios.find((m) => m.id === link.municipio)!;
   const estado = enviada ? 'enviada' : estadoDoLink(dados, link, parametros);
   const prazo = formatarDia(periodoDoCiclo(link.ciclo, parametros).prazo_pesquisa);
-  // O link vencido não teve envio: fica sem a legenda do passo.
-  const passo = estado === 'aberto' ? PASSO_DA_TELA[tela] ?? 1 : estado === 'vencido' ? null : 5;
+  // Fora da pesquisa aberta, sem legenda: o "Depois do envio" é a Z5, logo abaixo.
+  const passo = estado === 'aberto' ? PASSO_DA_TELA[tela] ?? 1 : null;
   const pares = tela >= 1 && tela <= 3 ? [tela * 2 - 2, tela * 2 - 1] : [];
   const semFuncao = tentou && funcao === '';
 
@@ -237,7 +239,8 @@ function Celular({ link }: { link: LinkDaPesquisa }): JSX.Element {
     <>
       <div
         ref={raiz}
-        className="mx-auto flex w-full flex-col overflow-hidden bg-white sm:min-h-[40rem] sm:max-w-[23rem] sm:rounded-[2.5rem] sm:border-[10px] sm:border-solid sm:border-[#1f1f1f]"
+        // O recorte é só do canto arredondado (sm): a 360 px, sem borda, ele cortava o contorno de foco das notas da ponta.
+        className="mx-auto flex w-full flex-col bg-white sm:min-h-[40rem] sm:overflow-hidden sm:max-w-[23rem] sm:rounded-[2.5rem] sm:border-[10px] sm:border-solid sm:border-[#1f1f1f]"
       >
         <FaixaDoCelular />
         {estado === 'aberto' || estado === 'enviada' ? (
@@ -270,7 +273,7 @@ function Celular({ link }: { link: LinkDaPesquisa }): JSX.Element {
             </TelaFinal>
           )}
           {estado === 'vencido' && (
-            <TelaFinal titulo="Este link venceu">
+            <TelaFinal titulo="Este link expirou">
               <p className="m-0 mt-2">
                 O prazo para responder a pesquisa do {nomeDoCiclo(link.ciclo)} terminou em {prazo}. Para falar da parceria, procure a gestora
                 de referência do seu município.
@@ -448,7 +451,7 @@ export default function PesquisaArticulador(): JSX.Element {
         <Celular key={key} link={link} />
       ) : (
         <p className="m-0 rounded-[10px] border border-solid p-4" style={{ borderColor: VISUAL_SEMAFORO.borda }}>
-          Escolha, na faixa de cima, o link de um articulador: a pesquisa abre como ele veria no celular.
+          Escolha, na faixa de cima, o município do link: a pesquisa abre no primeiro link dele, como o articulador veria no celular.
         </p>
       )}
       {/* V3 p. 11, Z5 (crítica T10-07). */}
@@ -465,7 +468,7 @@ export default function PesquisaArticulador(): JSX.Element {
 
 /**
  * G9 e A11: o que só existe na demonstração, na faixa acima do título. Quem vê a tela, o ciclo e o prazo, e os links do
- * município escolhido: um por articulador, mais um do ciclo passado, para ver o "link vencido".
+ * município escolhido: um por articulador, mais um do ciclo passado, para ver o "link expirado".
  */
 export function DemonstracaoDaPesquisa(): JSX.Element {
   const { dados, parametros } = useSemaforoDemo();
@@ -474,11 +477,14 @@ export function DemonstracaoDaPesquisa(): JSX.Element {
   const token = busca.get('link');
   const aberto = linkDoToken(dados, token);
   const escolhido = aberto ? dados.municipios.find((m) => m.id === aberto.municipio) : undefined;
-  /** Trocar o município abre o primeiro link dele, e não deixa no celular a pesquisa do município anterior. */
+  /**
+   * Trocar o município abre o primeiro link dele, e não deixa no celular a pesquisa do município anterior. Substitui a
+   * entrada do histórico: o select fechado muda a cada seta, e cada tecla empilharia uma.
+   */
   const abrirMunicipio = (id: string): void => {
     const m = dados.municipios.find((x) => x.id === Number(id));
     const primeiro = m && linksDoMunicipio(dados, m)[0];
-    if (primeiro) void navigate(caminhoDoLink(primeiro));
+    if (primeiro) void navigate(caminhoDoLink(primeiro), { replace: true });
   };
   const ciclo = dados.ciclo_atual;
   const periodo = periodoDoCiclo(ciclo, parametros);

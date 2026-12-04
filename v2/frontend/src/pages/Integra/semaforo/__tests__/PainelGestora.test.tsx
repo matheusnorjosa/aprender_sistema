@@ -408,8 +408,12 @@ describe('Tela 3 · Painel da gestora de referência', { timeout: 30000 }, () =>
     const dialogo = await screen.findByRole('dialog', { name: 'Links da pesquisa · Ciclo 4 · 2026' });
     expect(dialogo).toHaveTextContent('Envio em 01/12/2026, resposta até 15/12/2026 (10 dias úteis).');
     const articuladores = CARTEIRA.reduce((n, m) => n + new Set(m.projetos.map((p) => p.articulador)).size, 0);
-    const links = within(dialogo).getAllByRole('link', { name: /^Articulador\(a\) [A-Z]$/ });
+    // O link diz o município ao leitor de tela, como o botão do QR Code ao lado: na carteira, há vários "Articulador(a) A".
+    const links = within(dialogo).getAllByRole('link', { name: /^Articulador\(a\) [A-Z], / });
     expect(links).toHaveLength(articuladores);
+    expect(links[0]).toHaveAccessibleName(`Articulador(a) A, ${CARTEIRA[0]!.nome}-${CARTEIRA[0]!.uf}`);
+    // A palavra do desenho (V2 p. 7 e V3 p. 11): o link expira.
+    expect(dialogo).toHaveTextContent('cada link aceita uma resposta só e expira no fim do prazo.');
     expect(links[0]).toHaveAttribute('href', `${R}/pesquisa?link=2026.4-${CARTEIRA[0]!.id}-A`);
     // O diálogo fica fora da moldura (portal do antd): o link traz a cor, o sublinhado e o contorno de foco nele mesmo
     // (L6, WCAG 1.4.1 e 2.4.7).

@@ -5,7 +5,15 @@
 import { describe, expect, it } from 'vitest';
 import { periodoDoCiclo } from '../calendario';
 import { ACOES_DO_PLANO, contarCronograma, montarRelatorioCiclo, planoDeReferencia, type ColetasDoCoordenador } from '../coordenador';
-import { amareloPossivel, DATA_REFERENCIA_SEMAFORO, gerarDadosSemaforo, HISTORIA_DO_COORDENADOR, HISTORIA_DOS_RELATORIOS, HISTORIAS_SEMAFORO } from '../dados';
+import {
+  amareloPossivel,
+  DATA_REFERENCIA_SEMAFORO,
+  DEMONSTRACAO_DO_COORDENADOR,
+  gerarDadosSemaforo,
+  HISTORIA_DO_COORDENADOR,
+  HISTORIA_DOS_RELATORIOS,
+  HISTORIAS_SEMAFORO,
+} from '../dados';
 import { somarDiasUteisComFeriados } from '../feriados';
 import type { AcaoPlano, CartaoEtapas, Ocorrencia, RegistroAtividade } from '../tipos';
 
@@ -105,7 +113,12 @@ describe('os registros simulados', () => {
   it('as datas-âncora: 4 tipos por coordenador, município e ano', () => {
     const tipos = new Set(dados.datas_ancora.map((d) => d.tipo));
     expect(tipos).toEqual(new Set(['coordenador_informado', 'reuniao_alinhamento', 'inicio_em_sala', 'inicio_semestre']));
-    expect(dados.datas_ancora.length % 4).toBe(0);
+    // O município novo da demonstração (D27) tem só 2 até a ficha E da Tela 7.0: o informado e o alinhamento.
+    const { nome, uf } = DEMONSTRACAO_DO_COORDENADOR.municipio_novo;
+    const novo = dados.municipios.find((m) => m.nome === nome && m.uf === uf)!.projetos.at(-1)!;
+    const doNovo = (d: { municipio: number; coordenador: number }) => d.coordenador === novo.coordenador && dados.municipios.find((m) => m.id === d.municipio)?.nome === nome;
+    expect(dados.datas_ancora.filter(doNovo).map((d) => d.tipo)).toEqual(['coordenador_informado', 'reuniao_alinhamento']);
+    expect(dados.datas_ancora.filter((d) => !doNovo(d)).length % 4).toBe(0);
   });
 
   it('D24: em Aracati-CE, a formação que faltou em 2026.3 foi reprogramada para 03/11 e feita lá', () => {

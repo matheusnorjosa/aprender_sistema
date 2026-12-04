@@ -12,6 +12,7 @@ import { gerarDadosSimulados } from '../../dados/gerador';
 import {
   CICLO_ATUAL_SEMAFORO,
   DATA_REFERENCIA_SEMAFORO,
+  DEMONSTRACAO_DO_COORDENADOR,
   FUNCOES_RESPONDENTE,
   HISTORIA_DOS_RELATORIOS,
   HISTORIAS_SEMAFORO,
@@ -305,12 +306,15 @@ describe('projetos dentro do município; relatório e pesquisa por município (B
       expect(m.projetos.length).toBeGreaterThan(0);
       const doIca = ica.base.atendimentos.filter((a) => a.municipio === m.id);
       if (doIca.length > 0) {
-        expect(m.projetos.map((p) => [p.id, p.coordenador])).toEqual(doIca.map((a) => [a.id, a.coordenador]));
+        // O projeto novo da demonstração das telas 7.0 e 7.2 (D27) ainda não está no ICA.
+        const doCadastro = m.projetos.filter((p) => p.id !== DEMONSTRACAO_DO_COORDENADOR.municipio_novo.projeto.id);
+        expect(doCadastro.map((p) => [p.id, p.coordenador])).toEqual(doIca.map((a) => [a.id, a.coordenador]));
       }
       expect(m.coordenador).toBe(m.projetos.find((p) => p.coordenador !== null)?.coordenador ?? null);
     }
     const maisDeUmCoordenador = dados.municipios.filter((m) => new Set(m.projetos.map((p) => p.coordenador)).size > 1);
-    expect(maisDeUmCoordenador).toHaveLength(11);
+    // 11 do ICA e Campo Largo-PR, com o projeto novo da demonstração (D27).
+    expect(maisDeUmCoordenador).toHaveLength(12);
     expect(municipio({ nome: 'Maringá', uf: 'PR' }).projetos.map((p) => p.nome)).toEqual(['NOVO LENDO', 'TEMA', 'AMMA']);
   });
 

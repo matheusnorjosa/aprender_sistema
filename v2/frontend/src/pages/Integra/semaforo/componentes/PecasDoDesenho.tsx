@@ -226,11 +226,12 @@ export function VerTabela({ children }: { children: ReactNode }): JSX.Element {
 
 /**
  * L4d: o momento reservado sempre com o cadeado e o texto em vermelho ("Momento reservado · confidencial"). O cadeado é
- * o de traço do desenho (p10), na cor do texto: o emoji sai dourado e destoa do vermelho.
+ * o de traço do desenho (p10), na cor do texto: o emoji sai dourado e destoa do vermelho. Com `tom="neutro"`, o cadeado
+ * na cor de quem está em volta: a aba da Ficha fica no cinza das outras abas (i4 p03; T2-07 pede o cadeado, não o vermelho).
  */
-export function AbaConfidencial({ children }: { children: ReactNode }): JSX.Element {
+export function AbaConfidencial({ children, tom = 'vermelho' }: { children: ReactNode; tom?: 'vermelho' | 'neutro' }): JSX.Element {
   return (
-    <span style={{ color: tons.vermelho.texto }}>
+    <span style={tom === 'vermelho' ? { color: tons.vermelho.texto } : undefined}>
       <LockOutlined aria-hidden="true" /> <span>{children}</span>
     </span>
   );

@@ -251,8 +251,8 @@ const LEEM_O_RESERVADO: ReadonlySet<ChavePerfil> = new Set<ChavePerfil>(['spe', 
 const ABAS: readonly Aba<ChaveAba>[] = [
   { chave: 'ocorrencias', rotulo: 'Ocorrências' },
   { chave: 'escutas', rotulo: 'Escutas' },
-  // L4d: o cadeado também na aba da Ficha.
-  { chave: 'reservado', rotulo: <AbaConfidencial>Momento reservado · restrito</AbaConfidencial> },
+  // L4d: o cadeado também na aba da Ficha, no cinza das outras abas (i4 p03): o vermelho é da aba da Tela 9 (T9-03).
+  { chave: 'reservado', rotulo: <AbaConfidencial tom="neutro">Momento reservado · restrito</AbaConfidencial> },
   { chave: 'observacoes', rotulo: 'Observações' },
   { chave: 'pesquisas', rotulo: 'Pesquisas' },
   { chave: 'historico', rotulo: 'Histórico' },

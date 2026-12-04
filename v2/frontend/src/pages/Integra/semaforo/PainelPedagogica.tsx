@@ -626,9 +626,12 @@ export default function PainelPedagogica(): JSX.Element {
     {
       title: 'Coordenador',
       key: 'coordenador',
-      // Sem largura, o nome e o motivo dividem o que sobra, e o nome fica numa linha. Só de 1280 a 1314 px, com o menu
-      // lateral e a Z4 à direita, não há espaço para os dois: o nome fica com 104 px e quebra, e o motivo, com 140 ou mais.
-      className: 'break-words min-[1280px]:max-[1314px]:w-[104px]',
+      // 10.5rem: "Jucélia Montenegro" em negrito numa linha, e o motivo fica com o resto, como no desenho (i4 p07, ~2,7
+      // vezes o nome). Sem largura, os dois dividiam o resto meio a meio, e a 1600 px o "ciclo" de "Município em amarelo:
+      // observação no ciclo" ia sozinho para a 2ª linha (revisão de 04/12). Na célula, e não no `width` da coluna (o
+      // `<col>` venceria a exceção): só de 1280 a 1314 px, com o menu lateral e a Z4 à direita, não há espaço para os
+      // dois, e o nome fica com 104 px e quebra, e o motivo, com 140 ou mais.
+      className: 'break-words w-[10.5rem] min-[1280px]:max-[1314px]:w-[104px]',
       render: (_v, l) => <strong>{l.coordenador.nome}</strong>,
     },
     // A tabela só aparece de 768 px para cima, com todas as colunas: sem "Expandir linha".

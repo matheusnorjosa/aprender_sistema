@@ -104,7 +104,9 @@ export default function ResponsiveTable<T extends AnyObject>({
   const tentouDeNovo = useRef(false);
   const prefixoDaTabela = useContext(ConfigProvider.ConfigContext).getPrefixCls('table');
   const [abertas, setAbertas] = useState<readonly Key[]>([]);
-  const indiceDoBotao = escondidas.length > 0 ? naLinha.findIndex((coluna) => coluna.key === expandirNaColuna) : -1;
+  // Sem `expandirNaColuna`, nenhuma: `coluna.key === undefined` acharia a 1ª coluna sem `key`.
+  const indiceDoBotao =
+    expandirNaColuna !== undefined && escondidas.length > 0 ? naLinha.findIndex((coluna) => coluna.key === expandirNaColuna) : -1;
   const { rowKey } = props;
   const chaveDa = (registro: T, indice: number): Key =>
     typeof rowKey === 'function' ? rowKey(registro, indice) : (lerCampo(registro, rowKey ?? 'key') as Key);

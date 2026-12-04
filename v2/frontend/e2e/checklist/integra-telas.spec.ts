@@ -628,6 +628,48 @@ test.describe('Semáforo: a barra verde numa linha só no computador, em todos o
   }
 });
 
+test.describe('Semáforo: o título e a caixa "Pergunta que a tela responde" no arranjo do desenho (G7)', () => {
+  // A regra da caixa com ao menos 36% da linha (o título longo quebra, T9-01) vale só para as Telas 9 e 11
+  // (`caixaAoLado`). Valendo para todas, a 1280 px o título do Comitê ia a 2 linhas ("Painel do Comitê de / Satisfação"),
+  // e o i4 p02 tem 1 (revisão de 04/12). Nas outras, o título fica numa linha, e de 1280 px para cima a caixa encolhe até
+  // 18rem para ficar à direita (a 1280, sobram 312 px ao lado do Comitê e da Tela 10).
+  const UMA_LINHA = [
+    { path: '/integra/semaforo/comite', titulo: 'Painel do Comitê de Satisfação' },
+    { path: '/integra/semaforo/gestora', titulo: 'Painel da gestora de referência' },
+    { path: '/integra/semaforo/rede', titulo: 'Semáforo · visão geral da rede' },
+    { path: '/integra/semaforo/pesquisa', titulo: 'Pesquisa de satisfação no celular' },
+  ] as const;
+  const CAIXA_AO_LADO = [
+    { path: '/integra/semaforo/escuta/nova', titulo: 'Registro da reunião de escuta e do momento reservado', linhas: 2 },
+    { path: '/integra/semaforo/configuracoes/parametros', titulo: 'Configurações · parâmetros do Semáforo', linhas: undefined },
+  ] as const;
+  const medir = async (page: Page, titulo: string) => {
+    const h1 = page.getByRole('heading', { level: 1, name: titulo });
+    await expect(h1).toBeVisible();
+    const caixa = page.locator('main#main p').filter({ hasText: 'Pergunta que a tela responde:' }).first();
+    const [t, c] = await Promise.all([h1.boundingBox(), caixa.boundingBox()]);
+    return { linhas: await linhasDoTexto(h1), aoLado: c!.x >= t!.x + t!.width && c!.y < t!.y + t!.height };
+  };
+  for (const largura of [1280, 1440]) {
+    for (const tela of UMA_LINHA) {
+      test(`${tela.path} a ${largura}px: o título numa linha e a caixa à direita (i4 p02)`, async ({ page }) => {
+        await entrar(page, 'superusuario', largura);
+        await page.goto(tela.path);
+        expect(await medir(page, tela.titulo)).toEqual({ linhas: 1, aoLado: true });
+      });
+    }
+    for (const tela of CAIXA_AO_LADO) {
+      test(`${tela.path} a ${largura}px: a caixa à direita do título (i4 p13 e p15)`, async ({ page }) => {
+        await entrar(page, 'superusuario', largura);
+        await page.goto(tela.path);
+        const { linhas, aoLado } = await medir(page, tela.titulo);
+        expect(aoLado, 'a caixa à direita do título').toBe(true);
+        if (largura === 1280 && tela.linhas) expect(linhas, 'o título em 2 linhas (T9-01)').toBe(tela.linhas);
+      });
+    }
+  }
+});
+
 test.describe('Semáforo: a barra verde quebra linha no celular sem nada por cima (especificação de fidelidade, 4.2)', () => {
   // 320 px é o zoom de 400% no computador (WCAG 1.4.10). A medida de rolagem não pega um item que passa por baixo do
   // sino: ele fica dentro da barra. Por isso a medida aqui é das caixas.
@@ -1528,7 +1570,16 @@ test.describe('Semáforo, Tela 9: a tabela "Confirmar o cronograma" dentro do ca
         });
         expect(linhas, `"${rotulo}" em linhas`).toBe(1);
       }
+      // T9-06: de 1440 px em diante, "Formações / previstas" em 2 linhas e o campo Confirmado com ~100 px, como no desenho
+      // (a 1600 px, o rótulo ficava numa linha e o campo com 56 px; revisão de 04/12).
+      if (largura >= 1440) {
+        expect(await linhasDoTexto(cartao.getByRole('rowheader', { name: 'Formações previstas' })), '"Formações previstas" em linhas').toBe(2);
+        const campo = await cartao.getByRole('spinbutton').first().boundingBox();
+        expect(campo!.width, 'largura do campo Confirmado').toBeGreaterThanOrEqual(90);
+      }
       expect(await tabelasQueVazam(cartao), 'a tabela do cronograma passa da borda do cartão').toEqual([]);
+      await page.addStyleTag({ content: ESPACAMENTO_DA_1_4_12 });
+      expect(await tabelasQueVazam(cartao), 'a tabela do cronograma passa da borda do cartão com o espaçamento da 1.4.12').toEqual([]);
     });
   }
 });
@@ -1694,6 +1745,22 @@ test.describe('Tela 6 (gestora pedagógica): a Z1 e a Z2 sem palavra partida e o
     });
   }
 
+  // i4 p07: a coluna do motivo é ~2,7 vezes a do Coordenador, e "Município em amarelo: observação no ciclo" cabe numa
+  // linha. Sem largura no Coordenador, as duas dividiam o resto meio a meio, e o "ciclo" ia sozinho para a 2ª linha a
+  // 1600 px (revisão de 04/12).
+  for (const largura of [1600, 1920]) {
+    test(`a ${largura}px: na Z2, o motivo "Município em amarelo: observação no ciclo" numa linha`, async ({ page, baseURL }) => {
+      const rede = vigiarRede(page, baseURL);
+      await entrar(page, 'superusuario', largura);
+      await page.goto('/integra/semaforo/pedagogica');
+      expect(await verificarTela(page, { marco: 'Painel da gestora pedagógica' }, rede)).toEqual([]);
+      const z2 = page.locator('main#main').getByRole('region', { name: /^Observações de formação a fazer/ });
+      const celulas = z2.locator('tbody td').filter({ hasText: /^Município em amarelo: observação no ciclo$/ });
+      expect(await celulas.count(), 'nenhuma linha com o motivo do amarelo').toBeGreaterThan(0);
+      for (const celula of await celulas.all()) expect(await linhasDoTexto(celula)).toBe(1);
+    });
+  }
+
   // i4 p07: a Z1 e a Z2 ficam soltas no painel, sem cartão; os rótulos dos números em 2 linhas, como no desenho (o da
   // prévia do Indicador 3, em 3). A 1280 px, "observações feitas no semestre" ocupava 3 linhas (medido em 04/12).
   for (const largura of [1280, 1600, 1920]) {
@@ -1835,7 +1902,8 @@ test.describe('Tela 6 (gestora pedagógica): a Z1 e a Z2 sem palavra partida e o
 
 test.describe('Semáforo, Tela 9: a pílula do "Cronograma cumprido" fica em uma linha', () => {
   for (const largura of [1024, 1280]) {
-    test(`16,67% · vermelho a ${largura}px`, async ({ page, baseURL }) => {
+    // 1 de 6 = 16,666…%: as 2 casas cortam, sem arredondar (decisão 30, `duasCasas`).
+    test(`16,66% · vermelho a ${largura}px`, async ({ page, baseURL }) => {
       const rede = vigiarRede(page, baseURL);
       await entrar(page, 'superusuario', largura);
       await page.goto(`/integra/semaforo/escuta/nova?municipio=${MUNICIPIO_VERMELHO}`);
@@ -1848,8 +1916,8 @@ test.describe('Semáforo, Tela 9: a pílula do "Cronograma cumprido" fica em uma
         ['Visitas realizadas', '1'],
       ] as const;
       for (const [rotulo, valor] of numeros) await main.getByRole('spinbutton', { name: `${rotulo} Confirmado` }).fill(valor);
-      const selo = main.getByRole('region', { name: 'Confirmar o cronograma' }).locator('.sem-selo').filter({ hasText: '16,67%' });
-      await expect(selo).toHaveText('16,67% · vermelho');
+      const selo = main.getByRole('region', { name: 'Confirmar o cronograma' }).locator('.sem-selo').filter({ hasText: '16,66%' });
+      await expect(selo).toHaveText('16,66% · vermelho');
       // 24 px é uma linha; 44 px, duas.
       expect((await selo.boundingBox())!.height).toBeLessThan(30);
     });

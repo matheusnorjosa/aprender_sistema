@@ -14,6 +14,7 @@ import { coordenadoresDoMunicipio } from '../componentes/corEAlerta';
 import { cronogramaDoMunicipio, relatadoAteAReuniao } from '../coordenador';
 import { avaliarMunicipio, gerarDadosSemaforo, HISTORIAS_SEMAFORO, valoresDoCiclo } from '../dados';
 import { PerfilContext, perfilPorChave, type ChavePerfil } from '../navegacao';
+import { duasCasas } from '../regras';
 import RegistroEscuta from '../RegistroEscuta';
 import { SemaforoDemoProvider, useSemaforoDemo, type ValorSemaforoDemo } from '../SemaforoDemoContext';
 import { renderTelaSemaforo } from './telaSemaforo';
@@ -300,7 +301,8 @@ describe('Tela 9 — Registro da reunião de escuta e do momento reservado', { t
     await confirmar(user, ['8', '6', '4', '3']);
     expect(rodape).toHaveTextContent('Cronograma cumprido75,00% · amarelo');
     await confirmar(user, ['8', '2', '4', '3']);
-    expect(rodape).toHaveTextContent('Cronograma cumprido41,67% · vermelho');
+    // 5 de 12 = 41,666…%: as 2 casas cortam, sem arredondar (decisão 30, `duasCasas`), como na Ficha e no Comitê.
+    expect(rodape).toHaveTextContent('Cronograma cumprido41,66% · vermelho');
     await confirmar(user, ['8', '8', '4', '4']);
     expect(rodape).toHaveTextContent('Cronograma cumprido100,00% · verde');
     await confirmar(user, ['0', '0', '0', '0']);

@@ -467,8 +467,16 @@ describe('Ficha do município — Z4, histórico em 6 abas (T2-07 a T2-09, N13)'
     const abas = within(screen.getByRole('tablist', { name: 'Histórico do município' })).getAllByRole('tab');
     expect(abas.map((a) => a.textContent?.trim())).toEqual(ABAS);
     expect(abas[0]).toHaveAttribute('aria-selected', 'true');
-    // O cadeado de traço do desenho (`AbaConfidencial`), fora do nome lido.
+    // O cadeado de traço do desenho, fora do nome lido.
     expect(abas[2]!.querySelector('.anticon-lock')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  test('i4 p03: a aba do momento reservado no cinza das outras, sem o vermelho da Tela 9', async () => {
+    await abrir(HORIZONTE);
+    const reservado = screen.getByRole('tab', { name: 'Momento reservado · restrito' });
+    expect(reservado).toHaveStyle({ color: 'rgb(88, 96, 91)' });
+    // Nada dentro dela pinta o texto: a cor é a da aba.
+    expect(reservado.querySelector('[style*="color"]')).toBeNull();
   });
 
   test('L9: a aba ativa em verde; as outras no cinza do desenho, não em preto', async () => {

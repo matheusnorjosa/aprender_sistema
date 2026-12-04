@@ -360,6 +360,24 @@ describe('ResponsiveTable', () => {
     expect(botaoExpandir()!.closest('td')).toHaveClass('ant-table-row-expand-icon-cell');
   });
 
+  test('sem expandirNaColuna, colunas sem key: o "+" fica na coluna própria (aba Formações do plano, no celular)', () => {
+    definirLarguraTela(360);
+    render(
+      <ResponsiveTable<Pessoa>
+        columns={[
+          { title: 'Nome', dataIndex: 'nome' },
+          { title: 'Setor', dataIndex: 'setor', responsive: VISIVEL_A_PARTIR.sm },
+        ]}
+        dataSource={PESSOAS}
+        rowKey="id"
+        pagination={false}
+        nomeDaLinha={(pessoa) => pessoa.nome}
+      />,
+    );
+
+    expect(botaoExpandir()!.closest('td')).toHaveClass('ant-table-row-expand-icon-cell');
+  });
+
   test('layout fixo: as colunas cabem na largura da tabela', () => {
     const { container } = renderTabela();
     expect(container.querySelector('table')).toHaveStyle({ tableLayout: 'fixed' });

@@ -193,6 +193,11 @@ export interface DadosDaTela {
   pagina?: number | undefined;
   /** Marco do plano em que a tela chega; sem ele, a tela já existe. */
   marco?: 1 | 2 | 3 | 4;
+  /**
+   * De 1280 px para cima, a caixa da pergunta fica sempre à direita, e é o título longo que quebra (T9-01: "O título vem
+   * em 2 linhas"). Só nas Telas 9 e 11; nas outras, o título fica numa linha e a caixa desce quando não cabe (i4 p02).
+   */
+  caixaAoLado?: boolean;
 }
 
 /**
@@ -256,6 +261,7 @@ export const TELAS_DO_DESENHO = {
     linhaDeCima: 'Tela 9 · Gestora de referência',
     pergunta: 'o que o município disse na reunião, e o cronograma confere com o que foi relatado?',
     pagina: 10,
+    caixaAoLado: true,
   },
   pesquisa: {
     titulo: 'Pesquisa de satisfação no celular',
@@ -268,6 +274,7 @@ export const TELAS_DO_DESENHO = {
     linhaDeCima: 'Tela 11 · SPE e gestora operacional',
     pergunta: 'como ajustar limites e prazos sem reprogramar o sistema?',
     pagina: 12,
+    caixaAoLado: true,
   },
   pedagogica: {
     titulo: 'Painel da gestora pedagógica',

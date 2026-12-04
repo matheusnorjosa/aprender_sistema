@@ -512,7 +512,7 @@ const TEMAS: Tema[] = [
         origem: 'Desenho V3, p. 3 (zona 4) e especificação de fidelidade de 02/12, seção 4.2',
         oQueDiz: 'A tabela de Ocorrências tem 6 colunas (Data, Origem, Tipo, Descrição, Status e Resposta), e as 6 abas ficam numa linha.',
         prototipo:
-          'As 6 colunas aparecem de cerca de 1125 px em diante (com o menu lateral recolhido; aberto, de 1280 px em diante). Na linha, a Descrição fica em até 2 linhas, e o texto inteiro vai para o "+" da linha: numa coluna estreita, ela ia a 7 linhas, e o desenho tem 1. O "+" fica dentro da célula da Descrição, logo depois do texto, e não numa coluna própria de 40 px, que o desenho não tem: a 1280 px a Descrição passou de 133 para 173 px. Exceção medida: com a Descrição cortada em 2 linhas, o "+" aparece para todos os perfis e mostra o texto inteiro; o desenho não tem essa coluna para a SPE e a Líder (sem o "+", o texto cortado ficaria sem acesso). Abaixo de cerca de 1125 px, a Descrição não cabe sem partir palavra (ficaria com 73 px a 1024) e vai para o "+" da linha (exceção da seção 4.2). As 6 abas ficam numa linha de 1280 px em diante; a 1024 px, em duas. No PDF ("Exportar ficha"), a Descrição e os Encaminhamentos das escutas vão sempre.',
+          'As 6 colunas aparecem de cerca de 1125 px em diante (com o menu lateral recolhido; aberto, de 1280 px em diante). Na linha, a Descrição fica em até 2 linhas, e o texto inteiro vai para o "+" da linha: numa coluna estreita, ela ia a 7 linhas, e o desenho tem 1. O "+" fica dentro da célula da Descrição, logo depois do texto, e não numa coluna própria de 40 px, que o desenho não tem: a 1280 px a Descrição passou de 133 para 173 px. Exceção medida: o "+" aparece para todos os perfis sempre que a Descrição está na linha, mesmo quando o texto cabe inteiro (a 1600 e a 1920 px, por exemplo, e aí o detalhe repete o texto da linha), e mostra o texto inteiro; o desenho não tem essa coluna para a SPE e a Líder (sem o "+", o texto cortado ficaria sem acesso). Abaixo de cerca de 1125 px, a Descrição não cabe sem partir palavra (ficaria com 73 px a 1024) e vai para o "+" da linha (exceção da seção 4.2). As 6 abas ficam numa linha de 1280 px em diante; a 1024 px, em duas. No PDF ("Exportar ficha"), a Descrição e os Encaminhamentos das escutas vão sempre.',
         paraDecidir: 'Confirmar na prévia.',
       },
       {
@@ -531,6 +531,15 @@ const TEMAS: Tema[] = [
         prototipo:
           'O botão fixo "Dar feedback", no canto de baixo à direita, cobre o fim da última zona quando ela chega ao pé da tela: a 1280 x 900 px, "pesquisa aberta até 15/12" no 5º cartão da Z3 da Ficha e "Confirme ou corrija com o município" na Z5 da Tela 9. Rolando a página, o texto aparece. Na decisão presa da Tela 1, já não cobre.',
         paraDecidir: 'Dar ao fim das telas da Integra um espaço do tamanho do botão, ou levar o botão para o canto de baixo à esquerda nas telas da Integra?',
+      },
+      {
+        titulo: 'Tela 11: o título em 2 linhas para a caixa da pergunta ficar à direita',
+        origem: 'Desenho V3, p. 15 (cabeçalho), e revisão da prévia de 04/12',
+        oQueDiz:
+          'O título "Administração · parâmetros do Semáforo" fica numa linha, com a caixa "Pergunta que a tela responde" à direita.',
+        prototipo:
+          'O título ("Configurações · parâmetros do Semáforo") vai a 2 linhas a 1280 e a 1440 px, para a caixa ficar à direita, como na Tela 9 (T9-01). Nas outras telas, o título fica numa linha e a caixa encolhe para caber ao lado.',
+        paraDecidir: 'Manter a caixa sempre à direita com o título em 2 linhas, ou o título numa linha com a caixa embaixo dele a 1280 e a 1440 px?',
       },
       {
         titulo: 'Tela 6: observações e relatórios do ciclo da gestora pedagógica',

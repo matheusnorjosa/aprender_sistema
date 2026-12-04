@@ -355,8 +355,9 @@ function ZonaCronograma({ id, relatado, confirmado, campo, emVigor }: ZonaCronog
                     cabe numa de 1280 px em diante. A 1024 px, com o menu lateral e a
                     coluna do cartão estreita, os 4 rótulos quebram em 2 linhas (exceção da 4.2): presos numa linha, a
                     tabela passava da borda do cartão. As colunas "Registros" e "Confirmado" ficam com 4 px de cada lado
-                    (o campo, com 56 px), para sobrar espaço ao rótulo. */}
-                <span className="block max-w-[8.5rem]">{ROTULO_NUMERO[chave]}</span>
+                    (o campo, com 56 px), para sobrar espaço ao rótulo. De 1440 px em diante (T9-06), o rótulo fica com
+                    no máximo 7rem e o campo com 96 px, como no desenho: "Formações / previstas" em 2 linhas. */}
+                <span className="block max-w-[8.5rem] min-[1440px]:max-w-[7rem]">{ROTULO_NUMERO[chave]}</span>
               </th>
               {/* No desenho, o rótulo e o número dos registros ficam no alto da linha, lado a lado. */}
               <td className="px-1 py-2 align-top tabular-nums">{relatado[chave]}</td>
@@ -737,7 +738,7 @@ function FormularioEscuta({ municipio, reuniao: semAta, marcada, retorno, aoRegi
                   step={1}
                   inputMode="numeric"
                   aria-labelledby={`${id}-${chave} ${id}-confirmado`}
-                  className={`${CAMPO} max-w-14 tabular-nums`}
+                  className={`${CAMPO} max-w-14 tabular-nums min-[1440px]:max-w-24`}
                   value={form.confirmado[chave]}
                   {...marcado(!numeroValido(numeros[chave]))}
                   onChange={(e) => mudar({ confirmado: { ...form.confirmado, [chave]: e.target.value } })}

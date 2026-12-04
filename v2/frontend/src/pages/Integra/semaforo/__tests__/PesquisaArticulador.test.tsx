@@ -4,7 +4,7 @@
  * cor do município é recalculada na hora no estado da sessão, sem que quem responde a veja.
  */
 import type { JSX } from 'react';
-import { MemoryRouter, useLocation } from 'react-router';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router';
 import { render, screen, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, test } from 'vitest';
@@ -51,16 +51,27 @@ function Endereco(): JSX.Element {
   return <output aria-label="Endereço">{search}</output>;
 }
 
+/** O Voltar do navegador (ou do Android): uma volta no histórico. */
+function VoltarDoNavegador(): JSX.Element {
+  const navigate = useNavigate();
+  return (
+    <button type="button" onClick={() => void navigate(-1)}>
+      Voltar do navegador
+    </button>
+  );
+}
+
 /** Só o perfil dos articuladores chega à rota da pesquisa (`perfilDaRota`); a faixa da demonstração vem junto. */
-function renderizar(busca = `?link=${LINK}`, perfil: ChavePerfil = 'articulador'): void {
+function renderizar(busca = `?link=${LINK}`, perfil: ChavePerfil = 'articulador', hoje?: string): void {
   render(
-    <MemoryRouter initialEntries={[`/integra/semaforo/pesquisa${busca}`]}>
-      <SemaforoDemoProvider>
+    <MemoryRouter initialEntries={['/integra/semaforo', `/integra/semaforo/pesquisa${busca}`]} initialIndex={1}>
+      <SemaforoDemoProvider dados={hoje ? { ...DADOS, data_referencia: hoje } : undefined}>
         <PerfilContext.Provider value={{ perfil: perfilPorChave(perfil), escolher: () => undefined, gestoraDaDemo: null, escolherGestora: () => undefined }}>
           <DemonstracaoDaPesquisa />
           <PesquisaArticulador />
           <Sonda />
           <Endereco />
+          <VoltarDoNavegador />
         </PerfilContext.Provider>
       </SemaforoDemoProvider>
     </MemoryRouter>,
@@ -121,7 +132,7 @@ describe('Semáforo — Tela 10, Pesquisa de satisfação no celular', { timeout
     expect(screen.getByLabelText('Município do link')).toHaveValue(String(VERDE.id));
     const link = screen.getByLabelText('Link de quem responde');
     expect(link).toHaveValue(LINK);
-    expect(within(link).getAllByRole('option').at(-1)).toHaveTextContent(`${ARTICULADOR} · Ciclo 3 · 2026 (vencido)`);
+    expect(within(link).getAllByRole('option').at(-1)).toHaveTextContent(`${ARTICULADOR} · Ciclo 3 · 2026 (expirado)`);
   });
 
   test('V3 p. 11: o título do fluxo e os 3 selos ficam fora do celular; o Z5 explica o que vem depois do envio', async () => {
@@ -232,6 +243,13 @@ describe('Semáforo — Tela 10, Pesquisa de satisfação no celular', { timeout
     expect(grupo).toHaveFocus();
     expect(within(grupo).getAllByRole('radio').map((r) => r.getAttribute('value'))).toEqual(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10']);
     expect(grupo).toHaveAccessibleDescription('0 = nada provável 10 = muito provável');
+    // V3 p. 11: a legenda numa linha só, à esquerda, e não nas duas pontas.
+    expect(document.getElementById('pesquisa-nps-nota')).not.toHaveClass('justify-between');
+    // WCAG 1.4.10: a 320 px, os 11 botões cabem em 6 colunas sem se cruzar; o botão encolhe só aqui (os de 1 a 4 seguem
+    // com 44 px).
+    const botaoDaNota = within(grupo).getByText('10', { selector: 'span' });
+    expect(botaoDaNota).toHaveClass('min-h-11', 'min-w-0', 'w-full');
+    expect(botaoDaNota).not.toHaveClass('min-w-11');
     await user.click(botao('Próxima'));
     expect(grupo).toHaveAccessibleDescription(/Falta a nota de recomendação\./);
     expect(within(grupo).getByLabelText('0')).toHaveFocus();
@@ -251,8 +269,10 @@ describe('Semáforo — Tela 10, Pesquisa de satisfação no celular', { timeout
     await user.click(botao('Enviar respostas'));
 
     expect(sonda()).toHaveTextContent(/^vermelho \| 1$/);
-    const obrigado = screen.getByText('Obrigado! Sua resposta foi registrada.');
+    // A mensagem de fim é um título: quem navega por títulos chega a ela.
+    const obrigado = screen.getByRole('heading', { level: 3, name: 'Obrigado! Sua resposta foi registrada.' });
     expect(obrigado).toHaveFocus();
+    expect(progresso()).toHaveAttribute('aria-valuetext', 'tela 7 de 7');
     expect(screen.queryByRole('button', { name: 'Enviar respostas' })).toBeNull();
     expect(screen.getByText(/^Depois do envio$/)).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/em vigor|Cor sugerida|piorou/);
@@ -279,7 +299,51 @@ describe('Semáforo — Tela 10, Pesquisa de satisfação no celular', { timeout
     expect(await screen.findByText('Este link expirou.')).toBeInTheDocument();
     expect(screen.getByText(/aceitava respostas até/)).toHaveTextContent(/A pesquisa do Ciclo 3 · 2026 aceitava respostas até \d\d\/\d\d\/2026\./);
     expect(screen.queryByRole('button', { name: 'Começar' })).toBeNull();
-    expect(progresso()).toHaveAttribute('aria-valuetext', 'tela 7 de 7');
+    // Nada foi enviado: sem barra cheia e sem a legenda "Depois do envio".
+    expect(screen.getByRole('heading', { level: 3, name: 'Este link expirou.' })).toBeInTheDocument();
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(screen.queryByText(/^Depois do envio$/)).toBeNull();
+  });
+
+  test('T10-07: o link do ciclo atual expirou no fim do prazo (15/12/2026)', async () => {
+    renderizar(`?link=${LINK}`, 'articulador', '2026-12-16');
+    expect(await screen.findByText('Este link expirou.')).toBeInTheDocument();
+    expect(screen.getByText(/aceitava respostas até/)).toHaveTextContent(/A pesquisa do Ciclo 4 · 2026 aceitava respostas até 15\/12\/2026\./);
+  });
+
+  test('sem link no endereço e com todos os links vencidos, diz que o link expirou (e não que não existe)', async () => {
+    renderizar('', 'articulador', '2026-12-16');
+    expect(await screen.findByText('Este link expirou.')).toBeInTheDocument();
+    expect(screen.queryByText('Link não encontrado.')).toBeNull();
+  });
+
+  test('o Voltar do navegador volta uma tela da pesquisa, com as respostas guardadas', async () => {
+    const user = userEvent.setup();
+    renderizar();
+    await screen.findByText(`${NOME} · Ciclo 4 · 2026`);
+    await comecar(user);
+    await user.click(within(pergunta(1)).getByLabelText('3'));
+    await user.click(botao('Próxima'));
+    expect(pergunta(2)).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: 'Endereço' })).toHaveTextContent(`?link=${LINK}&tela=2`);
+    await user.click(botao('Voltar do navegador'));
+    expect(within(pergunta(1)).getByLabelText('3')).toBeChecked();
+    expect(progresso()).toHaveAttribute('aria-valuetext', 'tela 2 de 7');
+    await user.click(botao('Voltar do navegador'));
+    expect(screen.getByLabelText('Sua função')).toHaveValue('Secretário(a)');
+    expect(screen.getByRole('status', { name: 'Endereço' })).toHaveTextContent(`?link=${LINK}`);
+  });
+
+  test('o endereço com uma tela adiante, sem as respostas de antes (recarregar a página), começa da identificação', async () => {
+    renderizar(`?link=${LINK}&tela=3`);
+    expect(await screen.findByText(`${NOME} · Ciclo 4 · 2026`)).toBeInTheDocument();
+    expect(progresso()).toHaveAttribute('aria-valuetext', 'tela 1 de 7');
+  });
+
+  test('WCAG 1.4.11: a parte cheia da barra de progresso tem 3:1 contra o trilho (o verde do botão escolhido)', async () => {
+    renderizar();
+    await screen.findByText(`${NOME} · Ciclo 4 · 2026`);
+    expect(progresso().firstElementChild).toHaveStyle({ background: '#218743' });
   });
 
   test('o link que não existe diz que não foi encontrado', async () => {

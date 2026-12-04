@@ -10,9 +10,10 @@
  *
  * O link já sabe o município, o ciclo e o articulador (`?link=`, `linkDaPesquisa.ts`); a pessoa só informa a função, e o
  * nome é opcional. Na demonstração, o link é escolhido na faixa acima do título (`DemonstracaoDaPesquisa`) ou aberto
- * pela lista do "Enviar pesquisa do ciclo" da gestora (N19); sem link no endereço, abre o primeiro link aberto. A
- * resposta entra no ciclo atual com a data de "hoje" da demonstração, e a cor do município é recalculada na hora
- * (`useSemaforoDemo`). Quem responde não vê a cor. DADOS SIMULADOS; nada é gravado.
+ * pela lista do "Enviar pesquisa do ciclo" da gestora (N19); sem link no endereço, abre o primeiro link aberto (sem
+ * nenhum aberto, o primeiro do ciclo). Cada "Próxima" guarda a tela no histórico (`&tela=`): o Voltar do navegador ou do
+ * celular volta uma tela, com as respostas. A resposta entra no ciclo atual com a data de "hoje" da demonstração, e a
+ * cor do município é recalculada na hora (`useSemaforoDemo`). Quem responde não vê a cor. DADOS SIMULADOS; nada é gravado.
  */
 import { useEffect, useRef, useState, type FormEvent, type JSX, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
@@ -73,18 +74,25 @@ const { tons, apoio } = VISUAL_SEMAFORO;
 /** V3 p. 11: o nome do bloco em versalete, acima da pergunta ("PERGUNTA 2 DE 6", "RECOMENDAÇÃO"). */
 const CLASSE_BLOCO = 'block text-sm font-semibold uppercase tracking-wide';
 const CLASSE_PERGUNTA = 'mt-1 block text-lg font-bold leading-snug text-[#1f1f1f]';
-/** T10-04: os botões do tamanho do dedo, no mínimo 44 × 44 px; o escolhido, cheio no verde. */
+/**
+ * T10-04: os botões do tamanho do dedo, com 44 px de altura; o escolhido, cheio no verde. A largura vem de `Escala`: 44 px
+ * nos itens, e a da coluna na nota (WCAG 1.4.10: a 320 px, os 6 botões de 44 px da linha se cruzavam).
+ */
 const CLASSE_BOTAO_NOTA =
-  'flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-lg border border-solid border-[#8c8c8c] bg-white text-lg font-semibold ' +
+  'flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-solid border-[#8c8c8c] bg-white text-lg font-semibold ' +
   'peer-checked:border-[#218743] peer-checked:bg-[#218743] peer-checked:text-white ' +
   'peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary-dark';
 /** O botão de cada tela, no pé do celular, com 48 px de altura (T10-04). */
 const ESTILO_BOTAO = { minHeight: 48 };
 
-/** O primeiro link aberto, pela ordem alfabética dos municípios: o que a pesquisa abre sem `?link=`. */
-function primeiroLinkAberto(dados: DadosSemaforo, p: Parametros): LinkDaPesquisa | null {
+/**
+ * O primeiro link aberto, pela ordem alfabética dos municípios: o que a pesquisa abre sem `?link=`. Sem nenhum aberto
+ * (prazo vencido ou todos respondidos), o primeiro do ciclo, que diz "expirou" ou "já respondida".
+ */
+function primeiroLink(dados: DadosSemaforo, p: Parametros): LinkDaPesquisa | null {
   const ordenados = [...dados.municipios].sort((a, b) => nomeDoMunicipio(a).localeCompare(nomeDoMunicipio(b), 'pt-BR'));
-  return linksDoCiclo(dados, ordenados).find((l) => estadoDoLink(dados, l, p) === 'aberto') ?? null;
+  const links = linksDoCiclo(dados, ordenados);
+  return links.find((l) => estadoDoLink(dados, l, p) === 'aberto') ?? links[0] ?? null;
 }
 
 /**
@@ -110,7 +118,7 @@ export function DemonstracaoDaPesquisa(): JSX.Element {
         { ciclo: cicloAnterior(ciclo), municipio: municipio.id, articulador: articuladoresDe(municipio)[0]! },
       ]
     : [];
-  const SITUACAO = { aberto: '', respondido: ' (já respondeu)', vencido: ' (vencido)' } as const;
+  const SITUACAO = { aberto: '', respondido: ' (já respondeu)', vencido: ' (expirado)' } as const;
   return (
     <>
       <p className="m-0">
@@ -178,14 +186,16 @@ interface EscalaProps {
   valor: number;
   aoEscolher: (n: number) => void;
   invalido: boolean;
-  /** As colunas da grade: 4 nos itens; 6 na nota, com o 0 a 5 e o 6 a 10 em duas linhas, como no desenho. */
+  /** As colunas e o espaço da grade: 4 nos itens; 6 na nota, com o 0 a 5 e o 6 a 10 em duas linhas, como no desenho. */
   colunas: string;
+  /** A largura do botão: `min-w-11` (44 px) nos itens; a da coluna na nota. */
+  largura: string;
 }
 
 /** Os botões de nota: rádios de verdade (setas e espaço no teclado), desenhados como os quadrados do desenho. */
-function Escala({ nome, opcoes, valor, aoEscolher, invalido, colunas }: EscalaProps): JSX.Element {
+function Escala({ nome, opcoes, valor, aoEscolher, invalido, colunas, largura }: EscalaProps): JSX.Element {
   return (
-    <div className={`grid gap-2 ${colunas}`}>
+    <div className={`grid ${colunas}`}>
       {opcoes.map((n) => (
         <label key={n} htmlFor={`${nome}-${n}`}>
           <input
@@ -198,7 +208,7 @@ function Escala({ nome, opcoes, valor, aoEscolher, invalido, colunas }: EscalaPr
             onChange={() => aoEscolher(n)}
             aria-invalid={invalido || undefined}
           />
-          <span className={CLASSE_BOTAO_NOTA}>{n}</span>
+          <span className={`${CLASSE_BOTAO_NOTA} ${largura}`}>{n}</span>
         </label>
       ))}
     </div>
@@ -219,15 +229,16 @@ function Falta({ id, children }: { id: string; children: ReactNode }): JSX.Eleme
  * formulário saiu da tela com o botão focado.
  */
 function Fim({ titulo, focar = false, children }: { titulo: string; focar?: boolean; children: ReactNode }): JSX.Element {
-  const ref = useRef<HTMLParagraphElement>(null);
+  const ref = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (focar) ref.current?.focus();
   }, [focar]);
   return (
     <div>
-      <p ref={ref} tabIndex={-1} className="m-0 text-xl font-bold focus:outline-none">
+      {/* Um título: quem navega por títulos chega à mensagem. */}
+      <h3 ref={ref} tabIndex={-1} className="m-0 text-xl font-bold focus:outline-none">
         {titulo}
-      </p>
+      </h3>
       <p className="m-0 mt-2">{children}</p>
     </div>
   );
@@ -236,7 +247,11 @@ function Fim({ titulo, focar = false, children }: { titulo: string; focar?: bool
 /** As telas de um link: o estado dele vem dos dados; o que a pessoa responde fica aqui até o envio. */
 function Fluxo({ link }: { link: LinkDaPesquisa | null }): JSX.Element {
   const { dados, registrarResposta, parametros } = useSemaforoDemo();
-  const [tela, setTela] = useState(0);
+  const [busca, setBusca] = useSearchParams();
+  // A tela vem do endereço (`&tela=`), que cada "Próxima" põe no histórico; nunca passa da mais adiante que a pessoa
+  // alcançou com as respostas desta página (a página recarregada começa da identificação).
+  const [alcancada, setAlcancada] = useState(0);
+  const tela = Math.min(Math.max(Number.parseInt(busca.get('tela') ?? '0', 10) || 0, 0), alcancada);
   // V2 p. 7: a função é escolhida por quem responde; nada vem marcado.
   const [funcao, setFuncao] = useState('');
   const [identificacao, setIdentificacao] = useState('');
@@ -251,7 +266,13 @@ function Fluxo({ link }: { link: LinkDaPesquisa | null }): JSX.Element {
   const topo = useRef<HTMLElement | null>(null);
   const andou = useRef(false);
   useEffect(() => {
-    if (andou.current) topo.current?.focus();
+    if (!andou.current) return;
+    // Sem rolar até o campo: a 360 px, a faixa fixa "DADOS SIMULADOS" cobria a faixa verde e a barra de progresso. Quando o
+    // topo do celular está embaixo dela (a folga do `scroll-padding-top`, integra.css), o celular inteiro volta à vista.
+    topo.current?.focus({ preventScroll: true });
+    const celular = topo.current?.closest('.sem-pesquisa-celular');
+    const folga = Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+    if (celular && celular.getBoundingClientRect().top < folga) celular.scrollIntoView({ block: 'start' });
   }, [tela]);
   const marcarTopo = (el: HTMLElement | null): void => {
     topo.current = el;
@@ -259,6 +280,8 @@ function Fluxo({ link }: { link: LinkDaPesquisa | null }): JSX.Element {
 
   const municipio = link ? dados.municipios.find((m) => m.id === link.municipio) : undefined;
   const estado = enviada ? 'enviada' : link ? estadoDoLink(dados, link, parametros) : 'invalido';
+  // Nos links vencido, usado ou inválido, nada foi enviado: sem barra de progresso e sem a legenda do passo.
+  const comPassos = estado === 'aberto' || estado === 'enviada';
   const passo = estado === 'aberto' ? passoDaTela(tela) : 5;
   const progresso = estado === 'aberto' ? tela + 1 : TOTAL_DE_TELAS;
 
@@ -283,7 +306,12 @@ function Fluxo({ link }: { link: LinkDaPesquisa | null }): JSX.Element {
     setTentou(false);
     if (tela < ULTIMA_TELA) {
       andou.current = true;
-      setTela(tela + 1);
+      setAlcancada(Math.max(alcancada, tela + 1));
+      setBusca((atual) => {
+        const nova = new URLSearchParams(atual);
+        nova.set('tela', String(tela + 1));
+        return nova;
+      });
       return;
     }
     const r = registrarResposta({
@@ -401,7 +429,8 @@ function Fluxo({ link }: { link: LinkDaPesquisa | null }): JSX.Element {
                     valor={itens[i] ?? 0}
                     aoEscolher={(n) => setItens((atuais) => atuais.map((v, j) => (j === i ? n : v)))}
                     invalido={falta}
-                    colunas="grid-cols-4"
+                    colunas="grid-cols-4 gap-2"
+                    largura="min-w-11"
                   />
                 </div>
                 {/* V3 p. 11: "discordo" embaixo do 1 e "concordo" embaixo do 4, para a vista; o leitor de tela ouve a escala
@@ -432,10 +461,10 @@ function Fluxo({ link }: { link: LinkDaPesquisa | null }): JSX.Element {
           </legend>
           {falta && <Falta id="pesquisa-nps-erro">Falta a nota de recomendação.</Falta>}
           <div className="mt-3">
-            <Escala nome="pesquisa-nps" opcoes={NOTAS_NPS} valor={nps} aoEscolher={setNps} invalido={falta} colunas="grid-cols-6" />
+            <Escala nome="pesquisa-nps" opcoes={NOTAS_NPS} valor={nps} aoEscolher={setNps} invalido={falta} colunas="grid-cols-6 gap-1.5" largura="w-full min-w-0" />
           </div>
           {/* V3 p. 11: os extremos explicados embaixo dos botões (WCAG 3.3.2). */}
-          <p id="pesquisa-nps-nota" className="m-0 mt-2 flex flex-wrap justify-between gap-x-3 text-sm" style={{ color: tons.neutro.texto }}>
+          <p id="pesquisa-nps-nota" className="m-0 mt-2 flex flex-wrap gap-x-3 text-sm" style={{ color: tons.neutro.texto }}>
             <span>0 = nada provável</span> <span>10 = muito provável</span>
           </p>
         </fieldset>
@@ -491,26 +520,31 @@ function Fluxo({ link }: { link: LinkDaPesquisa | null }): JSX.Element {
       {/* Seção 4.2: no computador e a 768 px, a moldura do celular do desenho; abaixo de 640 px, a pesquisa ocupa a tela. */}
       <div className="sem-pesquisa-celular mx-auto w-full overflow-hidden bg-white sm:max-w-[23rem] sm:rounded-[2.5rem] sm:border-[10px] sm:border-solid sm:border-[#1f1f1f]">
         <FaixaDoCelular />
-        <div
-          role="progressbar"
-          aria-label="Progresso da pesquisa"
-          aria-valuemin={1}
-          aria-valuemax={TOTAL_DE_TELAS}
-          aria-valuenow={progresso}
-          aria-valuetext={`tela ${progresso} de ${TOTAL_DE_TELAS}`}
-          className="h-1.5"
-          style={{ background: VISUAL_SEMAFORO.borda }}
-        >
-          <div className="h-full" style={{ width: `${(progresso / TOTAL_DE_TELAS) * 100}%`, background: '#2aac55' }} />
-        </div>
+        {comPassos && (
+          <div
+            role="progressbar"
+            aria-label="Progresso da pesquisa"
+            aria-valuemin={1}
+            aria-valuemax={TOTAL_DE_TELAS}
+            aria-valuenow={progresso}
+            aria-valuetext={`tela ${progresso} de ${TOTAL_DE_TELAS}`}
+            className="h-1.5"
+            style={{ background: VISUAL_SEMAFORO.borda }}
+          >
+            {/* WCAG 1.4.11: o verde do botão escolhido (3,7:1 contra o trilho); o #2aac55 do desenho dava 2,4:1. */}
+            <div className="h-full" style={{ width: `${(progresso / TOTAL_DE_TELAS) * 100}%`, background: '#218743' }} />
+          </div>
+        )}
         <div className="flex flex-col p-4 sm:min-h-[34rem] sm:p-5">{conteudo}</div>
       </div>
       {/* V3 p. 11: a legenda embaixo do celular, com a bolinha do passo. */}
-      <p className="m-0 mt-3 flex items-center justify-center gap-2 font-semibold">
-        <Bolinha numero={passo} />
-        {passo <= PASSOS.length && <span className="sr-only">{`Passo ${passo} de ${PASSOS.length}: `}</span>}
-        <span>{PASSOS[passo - 1] ?? 'Depois do envio'}</span>
-      </p>
+      {comPassos && (
+        <p className="m-0 mt-3 flex items-center justify-center gap-2 font-semibold">
+          <Bolinha numero={passo} />
+          {passo <= PASSOS.length && <span className="sr-only">{`Passo ${passo} de ${PASSOS.length}: `}</span>}
+          <span>{PASSOS[passo - 1] ?? 'Depois do envio'}</span>
+        </p>
+      )}
     </>
   );
 }
@@ -519,15 +553,16 @@ export default function PesquisaArticulador(): JSX.Element {
   const { dados, parametros } = useSemaforoDemo();
   const [busca, setBusca] = useSearchParams();
   const token = busca.get('link');
-  // Sem link no endereço, o primeiro link aberto, que passa para o endereço: assim o envio não troca de link sozinho.
-  const padrao = token === null ? primeiroLinkAberto(dados, parametros) : null;
+  // Sem link no endereço, o primeiro link aberto (ou, sem nenhum, o primeiro do ciclo), que passa para o endereço: assim o
+  // envio não troca de link sozinho.
+  const padrao = token === null ? primeiroLink(dados, parametros) : null;
   const tokenPadrao = padrao ? tokenDoLink(padrao) : null;
   useEffect(() => {
     if (tokenPadrao) setBusca({ link: tokenPadrao }, { replace: true });
   }, [tokenPadrao, setBusca]);
   const link = token === null ? padrao : linkValido(dados, token);
   return (
-    <div className="pb-16">
+    <div>
       {/* V3 p. 11 e T10-02: o título do fluxo e os selos da apresentação, fora do celular. */}
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <h2 className="m-0 mr-2 text-lg font-bold">Fluxo da pesquisa no celular</h2>

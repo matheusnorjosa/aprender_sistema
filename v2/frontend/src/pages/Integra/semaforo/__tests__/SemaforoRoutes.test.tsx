@@ -393,7 +393,7 @@ describe('Semáforo — sino de alertas na barra (G10, D18, d3 p20)', { timeout:
     const sino = screen.getByRole('button', { name: /^Alertas, / });
     await user.click(sino);
     await user.click(within(screen.getByRole('region', { name: 'Alertas' })).getAllByRole('link')[0]!);
-    await screen.findByRole('heading', { level: 1, name: 'Painel do coordenador' });
+    await screen.findByRole('heading', { level: 1, name: 'Painel do ciclo do coordenador' });
     expect(screen.getByRole('button', { name: /^Alertas, / })).toHaveAttribute('aria-expanded', 'false');
   });
 

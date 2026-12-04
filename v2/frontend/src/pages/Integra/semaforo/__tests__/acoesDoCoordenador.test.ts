@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { situacaoDaAcao } from '../acoesDoCoordenador';
-import { gerarDadosSemaforo } from '../dados';
+import { gerarDadosSemaforo, HISTORIA_DO_COORDENADOR } from '../dados';
 import { PARAMETROS_PADRAO } from '../parametros';
 
 describe('motor das ações do coordenador (d3 p15)', () => {
@@ -18,6 +18,10 @@ describe('motor das ações do coordenador (d3 p15)', () => {
 
   it('em 07/12, o plano de 2026 está quase todo feito: ficam a atrasada e a de atenção (a ação 32, na véspera)', () => {
     const dados = gerarDadosSemaforo();
-    expect(new Set(dados.acoes_plano.map((a) => a.situacao))).toEqual(new Set(['concluida', 'atrasada', 'atencao']));
+    // A coordenadora da história do Ciclo 4 (`HISTORIA_DO_COORDENADOR`, telas 7.x) também tem ações no prazo.
+    const historia = dados.coordenadores.find((c) => c.nome === HISTORIA_DO_COORDENADOR.coordenador)!.id;
+    const situacoes = (daHistoria: boolean) => new Set(dados.acoes_plano.filter((a) => (a.coordenador === historia) === daHistoria).map((a) => a.situacao));
+    expect(situacoes(false)).toEqual(new Set(['concluida', 'atrasada', 'atencao']));
+    expect(situacoes(true)).toEqual(new Set(['concluida', 'atrasada', 'atencao', 'no_prazo']));
   });
 });

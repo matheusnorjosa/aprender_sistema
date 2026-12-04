@@ -14,7 +14,7 @@ import { useMemo, type JSX } from 'react';
 import { useSearchParams } from 'react-router';
 
 import { formatarDia } from '../ica/componentes/estilos';
-import { VISUAL_SEMAFORO, type TomSemaforo } from '../visual';
+import { VISUAL_SEMAFORO } from '../visual';
 import {
   cicloDoRelatorio,
   coordenadorDaDemonstracao,
@@ -24,22 +24,18 @@ import {
 } from './cicloDoCoordenador';
 import { ACOES_DO_PLANO } from './coordenador';
 import { nomeDoMunicipio } from './componentes/corEAlerta';
-import { CartaoZona, FAMILIAS, LinhaDeFiltros, Selo, SeloFamilia } from './componentes/PecasDoDesenho';
+import { CartaoZona, FAMILIAS, LinhaDeFiltros, PilulaCor, Selo, SeloFamilia } from './componentes/PecasDoDesenho';
 import { AvisoQuemVe } from './componentes/PecasDoRegistro';
-import { nomeDoCiclo } from './dados';
+import { nomeDoCiclo, periodoDoCiclo } from './dados';
 import { municipiosDoCoordenador } from './pedagogica';
-import { corMediaPesquisa, corNps } from './regras';
+import { corMediaPesquisa, corNps, duasCasas, ROTULO_COR } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
 import type { CorIndicador, Familia } from './tipos';
 
 const { tons, forte } = VISUAL_SEMAFORO;
 const APOIO = { color: VISUAL_SEMAFORO.apoio };
 const BORDA = { borderColor: VISUAL_SEMAFORO.borda };
-const UMA_CASA = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-/** 1 casa, como no desenho, cortada sem arredondar (decisão 30): 2,46 aparece "2,4", não "2,5" (o limite do âmbar). */
-const umaCasa = (v: number): string => UMA_CASA.format(Math.trunc(v * 10 + 1e-9) / 10);
 const COR_FORTE: Record<CorIndicador, string> = { verde: forte.verde, amarelo: forte.amarelo, vermelho: forte.vermelho, sem_dado: VISUAL_SEMAFORO.apoio };
-const TOM: Record<CorIndicador, TomSemaforo> = { verde: 'verde', amarelo: 'amarelo', vermelho: 'vermelho', sem_dado: 'neutro' };
 
 /** A caixa cinza do desenho (v3 p08 Z3). */
 function CaixaCinza({ children }: { children: string }): JSX.Element {
@@ -51,7 +47,7 @@ function CaixaCinza({ children }: { children: string }): JSX.Element {
 }
 
 export function ResultadosDosMeusMunicipios(): JSX.Element {
-  const { dados, parametros, observacoes, devolutivas } = useSemaforoDemo();
+  const { dados, parametrosDaData, observacoes, devolutivas } = useSemaforoDemo();
   const coordenador = coordenadorDaDemonstracao(dados);
   const resultado = resultadoDaPesquisa(dados, coordenador);
   const nomeDe = (id: number): string => {
@@ -69,6 +65,9 @@ export function ResultadosDosMeusMunicipios(): JSX.Element {
   ].sort((a, b) => b.data.localeCompare(a.data) || a.chave.localeCompare(b.chave));
 
   const itens = resultado?.itens ?? null;
+  // O ciclo fechado com as faixas da época (as do fim dele), como na Ficha: a Tela 11 vale do ciclo aberto em diante.
+  const pCiclo = parametrosDaData(periodoDoCiclo(resultado?.ciclo ?? dados.ciclo_atual).fim);
+  const faixa = pCiclo.faixas.media_pesquisa;
   const tabela =
     itens && resultado ? (
       <table className="w-full border-collapse text-left text-sm">
@@ -89,14 +88,14 @@ export function ResultadosDosMeusMunicipios(): JSX.Element {
               <th scope="row" className="px-2 py-2 font-normal">
                 {rotulo}
               </th>
-              <td className="px-2 py-2">{umaCasa(itens[i]!)}</td>
+              <td className="px-2 py-2">{duasCasas(itens[i]!)}</td>
             </tr>
           ))}
           <tr>
             <th scope="row" className="px-2 py-2 font-normal">
               NPS médio
             </th>
-            <td className="px-2 py-2">{resultado.nps === null ? '—' : umaCasa(resultado.nps)}</td>
+            <td className="px-2 py-2">{resultado.nps === null ? '—' : duasCasas(resultado.nps)}</td>
           </tr>
         </tbody>
       </table>
@@ -113,27 +112,35 @@ export function ResultadosDosMeusMunicipios(): JSX.Element {
         {itens && resultado ? (
           <>
             <ul className="m-0 list-none space-y-2 p-0">
-              {ITENS_DO_RESULTADO.map((rotulo, i) => (
-                <li key={rotulo} className="grid grid-cols-[minmax(0,11rem)_minmax(0,1fr)_2.5rem] items-center gap-2 text-sm">
-                  <span>{rotulo}</span>
-                  <span aria-hidden="true" className="h-2.5 rounded-full" style={{ background: tons.neutro.fundo }}>
-                    {/* v3 p08 Z3: a barra na escala de 0 a 4 e com a cor da faixa da média da pesquisa. */}
-                    <span className="block h-2.5 rounded-full" style={{ width: `${(itens[i]! / 4) * 100}%`, background: COR_FORTE[corMediaPesquisa(itens[i]!, parametros)] }} />
-                  </span>
-                  <span className="text-right font-semibold tabular-nums">
-                    {umaCasa(itens[i]!)}
-                    <span className="sr-only"> de 4</span>
-                  </span>
-                </li>
-              ))}
+              {ITENS_DO_RESULTADO.map((rotulo, i) => {
+                const cor = corMediaPesquisa(itens[i]!, pCiclo);
+                return (
+                  <li key={rotulo} className="grid grid-cols-[minmax(0,11rem)_minmax(0,1fr)_3rem] items-center gap-2 text-sm">
+                    <span>{rotulo}</span>
+                    <span aria-hidden="true" className="h-2.5 rounded-full" style={{ background: tons.neutro.fundo }}>
+                      {/* v3 p08 Z3: a barra na escala de 0 a 4 e com a cor da faixa da média da pesquisa. */}
+                      <span className="block h-2.5 rounded-full" style={{ width: `${(itens[i]! / 4) * 100}%`, background: COR_FORTE[cor] }} />
+                    </span>
+                    <span className="text-right font-semibold tabular-nums">
+                      {duasCasas(itens[i]!)}
+                      {/* A faixa também em texto (WCAG 1.4.1): a barra é só enfeite. */}
+                      <span className="sr-only"> de 4, {ROTULO_COR[cor]}</span>
+                    </span>
+                  </li>
+                );
+              })}
             </ul>
+            {/* Para quem enxerga, a faixa de cada cor das barras (WCAG 1.4.1: a cor não fica sozinha). */}
+            <p className="m-0 mt-2 text-sm" style={APOIO}>
+              Barras: verde a partir de {duasCasas(faixa.verde)} · amarelo a partir de {duasCasas(faixa.amarelo)} · vermelho abaixo de {duasCasas(faixa.amarelo)}
+            </p>
             {/* v3 p08 Z3: o NPS médio numa pílula com a cor da faixa, à direita. */}
             <p className="m-0 mt-3 flex flex-wrap items-center justify-between gap-2">
               <span>
                 NPS médio <span style={APOIO}>· {resultado.respostas} respostas no prazo</span>
               </span>
               {resultado.nps !== null && (
-                <Selo tom={TOM[corNps(resultado.nps, parametros)]}>{umaCasa(resultado.nps)}</Selo>
+                <PilulaCor cor={corNps(resultado.nps, pCiclo)}>{`${ROTULO_COR[corNps(resultado.nps, pCiclo)]} ${duasCasas(resultado.nps)}`}</PilulaCor>
               )}
             </p>
             <CaixaCinza>Sem identificação dos respondentes e sem o registro do momento reservado.</CaixaCinza>

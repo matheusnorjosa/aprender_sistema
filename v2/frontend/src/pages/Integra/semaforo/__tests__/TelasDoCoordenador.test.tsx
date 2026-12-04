@@ -22,7 +22,7 @@ import {
   resultadoDaPesquisa,
 } from '../cicloDoCoordenador';
 import { ACOES_DO_PLANO, contarCronograma, previaDoIndicador3 } from '../coordenador';
-import { cicloDaData, gerarDadosSemaforo, HISTORIA_DOS_RELATORIOS, periodoDoCiclo, type DadosSemaforo } from '../dados';
+import { cicloDaData, gerarDadosSemaforo, HISTORIA_DO_COORDENADOR, HISTORIA_DOS_RELATORIOS, periodoDoCiclo, type DadosSemaforo } from '../dados';
 import { municipiosDoCoordenador, situacaoDoRelatorio } from '../pedagogica';
 import { estadoInicial, reducerSemaforoDemo, type Confirmacao } from '../SemaforoDemoContext';
 import { renderTelaSemaforo } from './telaSemaforo';
@@ -43,13 +43,18 @@ function semFormacoesNoCiclo(dados: DadosSemaforo): DadosSemaforo {
   };
 }
 
-/** Um cartão C e um D do coordenador voltam para a etapa 2 (a compilação do formador e a inserção do professor(a) da rede). */
-function comCartoesEmAndamento(dados: DadosSemaforo): DadosSemaforo {
-  const meus = dados.cartoes.filter((k) => k.coordenador === EU && k.etapas[0].data !== null);
-  const c = meus.filter((k) => k.familia === 'C').at(-1)!;
-  const d = meus.filter((k) => k.familia === 'D').at(-1)!;
-  const abrir = (k: typeof c): typeof c => ({ ...k, etapas: [k.etapas[0], { ...k.etapas[1], data: null }, { ...k.etapas[2], data: null }] });
-  return { ...dados, cartoes: dados.cartoes.map((k) => (k.id === c.id || k.id === d.id ? abrir(k) : k)) };
+/** O cartão C da história (`HISTORIA_DO_COORDENADOR.cartao_c`) com a compilação feita: a etapa atual é a 3ª. */
+function comCompilacaoFeita(dados: DadosSemaforo): DadosSemaforo {
+  const { nome, uf } = HISTORIA_DO_COORDENADOR.cartao_c;
+  const municipio = dados.municipios.find((m) => m.nome === nome && m.uf === uf)!.id;
+  return {
+    ...dados,
+    cartoes: dados.cartoes.map((k) =>
+      k.coordenador === EU && k.municipio === municipio && k.familia === 'C' && k.etapas[0].data !== null && k.etapas[1].data === null
+        ? { ...k, etapas: [k.etapas[0], { ...k.etapas[1], data: '2026-12-01' }, k.etapas[2]] }
+        : k,
+    ),
+  };
 }
 
 /** Uma formação do ciclo do relatório (Ciclo 3) sem registro: ela vira "não realizado" na 7.3. `municipio` escolhe onde. */
@@ -195,6 +200,38 @@ describe('o envio do relatório do ciclo (N58 e D24), no estado da demonstraçã
     expect(depois.confirmacoes[m2]).toEqual(confirmada);
   });
 
+  test('no reenvio, apagar a nova data desfaz a reprogramação', () => {
+    const reenviado = reducerSemaforoDemo(depois, {
+      tipo: 'relatorio_ciclo',
+      coordenador: EU,
+      ciclo: '2026.3',
+      justificativas: [
+        { acao_plano: reprogramada, texto: 'A Secretaria pediu para adiar.', nova_data: null },
+        { acao_plano: semNovaData, texto: 'Choveu e a escola fechou.', nova_data: null },
+      ],
+      em: hoje,
+    });
+    expect(reenviado.dados.acoes_plano.find((a) => a.id === reprogramada)).not.toHaveProperty('reprogramada_para');
+  });
+
+  test('no reenvio com a mesma data, a cor confirmada fica', () => {
+    const reenviado = reducerSemaforoDemo(
+      { ...depois, confirmacoes: { ...depois.confirmacoes, [m1]: confirmada } },
+      {
+        tipo: 'relatorio_ciclo',
+        coordenador: EU,
+        ciclo: '2026.3',
+        justificativas: [
+          { acao_plano: reprogramada, texto: 'A Secretaria pediu para adiar.', nova_data: '2026-12-10' },
+          { acao_plano: semNovaData, texto: 'Choveu e a escola fechou.', nova_data: null },
+        ],
+        em: hoje,
+      },
+    );
+    expect(reenviado.confirmacoes[m1]).toEqual(confirmada);
+    expect(reenviado.dados.acoes_plano.find((a) => a.id === reprogramada)?.reprogramada_para).toBe('2026-12-10');
+  });
+
   test('cada relatório guarda só as justificativas do próprio município', () => {
     const doCiclo = depois.dados.relatorios_ciclo.filter((r) => r.coordenador === EU && r.ciclo === '2026.3');
     expect(doCiclo.every((r) => r.situacao === 'enviado' && r.enviado_em === hoje)).toBe(true);
@@ -233,6 +270,20 @@ describe('Tela 7.1 · Painel do ciclo do coordenador', { timeout: 30000 }, () =>
     expect(within(z2).getByRole('listitem', { name: nomeDe(MEUS[1]!) })).toHaveTextContent(/● Verde100%.*Nada falta/);
   });
 
+  test('a história da demonstração (i4 p09): prévias vermelhas com o que falta, vencido e previsto, e as pendências', async () => {
+    renderTelaSemaforo(`${R}/coordenador`, DADOS);
+    const z2 = await screen.findByRole('region', { name: /Prévia do Indicador 3 · se o ciclo fechasse hoje/ });
+    const cartao = (h: { nome: string; uf: string }): HTMLElement => within(z2).getByRole('listitem', { name: nomeDe(h) });
+    expect(cartao(HISTORIA_DO_COORDENADOR.formacao_atrasada)).toHaveTextContent('● Vermelho50%1 de 2 realizadas');
+    expect(cartao(HISTORIA_DO_COORDENADOR.formacao_atrasada)).toHaveTextContent('Falta: Atividade de estudo · remota · 4 h/aula, prazo vencido em 30/11');
+    expect(cartao(HISTORIA_DO_COORDENADOR.formacao_prevista)).toHaveTextContent('prevista para 16/12');
+    expect(cartao(HISTORIA_DO_COORDENADOR.visita_atrasada)).toHaveTextContent('67%2 de 3 realizadas');
+    expect(cartao(HISTORIA_DO_COORDENADOR.visita_atrasada)).toHaveTextContent('Falta: 2º acompanhamento · visita, prazo vencido em 23/11');
+    const z5 = zona(/Pendências/);
+    expect(z5).toHaveTextContent('1 visita atrasada');
+    expect(z5).toHaveTextContent('1 evidência faltando');
+  });
+
   test('T7.1-04 e N49: as próximas ações com a família, a situação e o "Registrar" que leva à 7.2 com a ação', async () => {
     const user = userEvent.setup();
     renderTelaSemaforo(`${R}/coordenador`, DADOS);
@@ -255,7 +306,7 @@ describe('Tela 7.1 · Painel do ciclo do coordenador', { timeout: 30000 }, () =>
   });
 
   test('T7.1-05 e D20: os cartões em etapas mostram quem age agora; a inserção aguarda o professor(a) da rede', async () => {
-    renderTelaSemaforo(`${R}/coordenador`, comCartoesEmAndamento(DADOS));
+    renderTelaSemaforo(`${R}/coordenador`, DADOS);
     const z4 = await screen.findByRole('region', { name: /Cartões em etapas/ });
     const acompanhamento = within(z4).getByRole('region', { name: /acompanhamento · / });
     expect(acompanhamento).toHaveTextContent('Visita: feita');
@@ -267,19 +318,28 @@ describe('Tela 7.1 · Painel do ciclo do coordenador', { timeout: 30000 }, () =>
     expect(avaliacao).toHaveTextContent('Inserção até 20 dias úteis após a consolidação · aguarda professor(a) da rede');
   });
 
+  test('T7.1-05: com a compilação feita, a nota fala da etapa atual, o relatório ao município', async () => {
+    renderTelaSemaforo(`${R}/coordenador`, comCompilacaoFeita(DADOS));
+    const z4 = await screen.findByRole('region', { name: /Cartões em etapas/ });
+    const acompanhamento = within(z4).getByRole('region', { name: /acompanhamento · / });
+    expect(acompanhamento).toHaveTextContent('Relatório ao município: agora');
+    expect(acompanhamento).toHaveTextContent('Relatório ao município a fazer');
+    expect(acompanhamento).not.toHaveTextContent('Compilação até');
+  });
+
   test('T7.1-06 e T7.1-07: as pendências com o plural certo e o "Conferir e enviar" desabilitado, com o motivo', async () => {
     renderTelaSemaforo(`${R}/coordenador`, comCiclo3Enviado(DADOS));
     const z5 = await screen.findByRole('region', { name: /Pendências/ });
     expect(z5).toHaveTextContent(/\d+ feedbacks? abertos?/);
-    expect(z5).toHaveTextContent(/0 visitas atrasadas/);
-    expect(z5).toHaveTextContent(/0 evidências faltando/);
+    expect(z5).toHaveTextContent(/1 visita atrasada/);
+    expect(z5).toHaveTextContent(/1 evidência faltando/);
     expect(z5).toHaveTextContent(/0 justificativas/);
     const z6 = zona('Relatório do ciclo · montando sozinho');
     expect(z6).not.toHaveTextContent('aguarda envio');
-    expect(z6).toHaveTextContent(/(\d+) de \1 formações e visitas previstas já registradas\. Abre para conferência em 02\/01\./);
+    expect(z6).toHaveTextContent(/\d+ de \d+ formações e visitas previstas já registradas\. O relatório do Ciclo 4 · 2026 abre para conferência em 02\/01\./);
     const botao = within(z6).getByRole('button', { name: 'Conferir e enviar' });
     expect(botao).toHaveAttribute('aria-disabled', 'true');
-    expect(botao).toHaveAccessibleDescription(/Abre para conferência em 02\/01\./);
+    expect(botao).toHaveAccessibleDescription(/O relatório do Ciclo 4 · 2026 abre para conferência em 02\/01\./);
     // O texto do botão desabilitado com 4,5:1 sobre o fundo claro (a regra do dono é AA duro).
     expect(contraste(VISUAL_SEMAFORO.tons.neutro.texto, VISUAL_SEMAFORO.tons.neutro.fundo)).toBeGreaterThanOrEqual(4.5);
     expect(botao).toHaveStyle({ color: VISUAL_SEMAFORO.tons.neutro.texto, background: VISUAL_SEMAFORO.tons.neutro.fundo });
@@ -291,9 +351,12 @@ describe('Tela 7.1 · Painel do ciclo do coordenador', { timeout: 30000 }, () =>
     const z6 = await screen.findByRole('region', { name: 'Relatório do ciclo · montando sozinho' });
     expect(z6).toHaveTextContent('Relatório do Ciclo 3 · 2026 aguarda envio · prazo vencido em 26/10');
     expect(within(z6).queryByRole('button')).toBeNull();
-    expect(within(z6).getByRole('link', { name: 'Conferir e enviar' })).toHaveAttribute('href', `${R}/coordenador/relatorio`);
-    // O do ciclo atual continua se montando, como linha de apoio.
-    expect(z6).toHaveTextContent(/formações e visitas previstas já registradas\. Abre para conferência em 02\/01\./);
+    const link = within(z6).getByRole('link', { name: 'Conferir e enviar' });
+    expect(link).toHaveAttribute('href', `${R}/coordenador/relatorio`);
+    // O leitor de tela ouve de qual ciclo é o relatório que o botão abre.
+    expect(link).toHaveAccessibleDescription('Relatório do Ciclo 3 · 2026 aguarda envio · prazo vencido em 26/10');
+    // O do ciclo atual continua se montando, como linha de apoio, com o nome do ciclo.
+    expect(z6).toHaveTextContent(/formações e visitas previstas já registradas\. O relatório do Ciclo 4 · 2026 abre para conferência em 02\/01\./);
   });
 
   test('Z6: ainda no prazo, o aviso diz até quando', async () => {
@@ -313,7 +376,7 @@ describe('Tela 7.1 · Painel do ciclo do coordenador', { timeout: 30000 }, () =>
 
   test('D19: o formador vê só as ações e os cartões que conduz, sem pendências e sem relatório', async () => {
     const user = userEvent.setup();
-    renderTelaSemaforo(`${R}/coordenador`, comCartoesEmAndamento(DADOS));
+    renderTelaSemaforo(`${R}/coordenador`, DADOS);
     await screen.findByRole('heading', { level: 1, name: 'Painel do ciclo do coordenador' });
     await user.selectOptions(screen.getByLabelText('Ver como'), 'formador');
     await user.click(screen.getByRole('button', { name: 'Abrir' }));
@@ -399,6 +462,9 @@ describe('Tela 7.3 · Relatório do ciclo: conferir e enviar', { timeout: 30000 
     expect(nova).toHaveAttribute('min', dados.data_referencia);
     await user.type(nova, '2026-11-10');
     expect(nova).toHaveAccessibleDescription(/A nova data não pode ser antes de hoje \(07\/12\/2026\)\./);
+    // O campo fica inválido e o erro é anunciado quando aparece.
+    expect(nova).toHaveAttribute('aria-invalid', 'true');
+    expect(within(z3).getByRole('alert')).toHaveTextContent('A nova data não pode ser antes de hoje (07/12/2026).');
     await user.click(within(z5).getByLabelText('Conferi os números com os meus registros'));
     await user.click(within(z5).getByLabelText('Justifiquei tudo o que não foi realizado'));
     expect(enviar).toHaveAttribute('aria-disabled', 'false');
@@ -409,6 +475,7 @@ describe('Tela 7.3 · Relatório do ciclo: conferir e enviar', { timeout: 30000 
     await user.clear(nova);
     await user.type(nova, '2026-12-10');
     expect(z3).toHaveTextContent('10/12/2026 · entra no Ciclo 4');
+    expect(nova).not.toHaveAttribute('aria-invalid');
     await user.click(enviar);
     // O botão some com o envio: o foco vai para a confirmação, que o leitor de tela lê (WCAG 2.4.3).
     expect(within(z5).getByText('Relatório enviado em 07/12/2026.')).toHaveFocus();
@@ -486,16 +553,16 @@ describe('Resultados dos meus municípios (X-05) e Registros do ciclo (X-08)', {
     for (const rotulo of ['Cumprimento do cronograma', 'Qualidade das formações', 'Presença e comunicação', 'Apoio nas avaliações', 'Uso das coleções', 'Avanço nas aprendizagens']) {
       expect(within(z1).getByText(rotulo)).toBeInTheDocument();
     }
-    expect(z1).toHaveTextContent(/NPS médio · \d+ respostas no prazo\d+,\d/);
+    expect(z1).toHaveTextContent(/NPS médio · \d+ respostas no prazo● (Verde|Amarelo|Vermelho) \d+,\d\d/);
     expect(z1).toHaveTextContent('Sem identificação dos respondentes e sem o registro do momento reservado.');
     expect(within(z1).getByRole('button', { name: 'Ver tabela' })).toBeInTheDocument();
   });
 
-  test('v3 p08 Z3: a barra tem a cor da faixa, o NPS vem numa pílula, e o número é cortado sem arredondar (decisão 30)', async () => {
+  test('v3 p08 Z3: a barra tem a cor da faixa, o NPS vem numa pílula com o nome da cor, e o número tem 2 casas (decisão 30)', async () => {
     const user = userEvent.setup();
     const ids = new Set(MEUS.map((m) => m.id));
     const minhas = DADOS.respostas.filter((r) => ids.has(r.municipio) && r.ciclo === '2026.3' && r.no_prazo).slice(0, 3);
-    // 3 respostas: o 1º item com 3, 3 e 2 (média 2,666…: "2,6", âmbar); os outros com 4 (verde); NPS 8, 8 e 9 (8,333…: âmbar).
+    // 3 respostas: o 1º item com 3, 3 e 2 (média 2,666…: "2,66", âmbar); os outros com 4 (verde); NPS 8, 8 e 9 (8,333…: âmbar).
     const notas = [3, 3, 2];
     const respostas = [
       ...DADOS.respostas.filter((r) => !ids.has(r.municipio) || r.ciclo !== '2026.3'),
@@ -505,16 +572,19 @@ describe('Resultados dos meus municípios (X-05) e Registros do ciclo (X-08)', {
     const z1 = await screen.findByRole('region', { name: /Como meus municípios avaliam/ });
     const item = (rotulo: string): HTMLElement => within(z1).getByText(rotulo).closest('li')!;
     const barra = (rotulo: string): HTMLElement => item(rotulo).querySelector('[aria-hidden="true"] > span')!;
-    expect(item('Cumprimento do cronograma')).toHaveTextContent('2,6 de 4');
+    // A faixa também em texto (WCAG 1.4.1): o leitor de tela ouve "Amarelo".
+    expect(item('Cumprimento do cronograma')).toHaveTextContent('2,66 de 4, Amarelo');
+    expect(item('Qualidade das formações')).toHaveTextContent('4,00 de 4, Verde');
+    expect(z1).toHaveTextContent('Barras: verde a partir de 3,25 · amarelo a partir de 2,50 · vermelho abaixo de 2,50');
     expect(barra('Cumprimento do cronograma')).toHaveStyle({ background: VISUAL_SEMAFORO.forte.amarelo, width: `${(8 / 3 / 4) * 100}%` });
     expect(barra('Qualidade das formações')).toHaveStyle({ background: VISUAL_SEMAFORO.forte.verde, width: '100%' });
-    const nps = within(z1).getByText('8,3');
+    const nps = within(z1).getByText('Amarelo 8,33');
     expect(nps.closest('.sem-selo')).toHaveStyle({ color: VISUAL_SEMAFORO.tons.amarelo.texto });
-    // A tabela do "Ver tabela" corta do mesmo jeito.
+    // A tabela do "Ver tabela" mostra as mesmas 2 casas.
     await user.click(within(z1).getByRole('button', { name: 'Ver tabela' }));
     const tabela = within(z1).getByRole('table');
-    expect(within(tabela).getByRole('row', { name: /^Cumprimento do cronograma/ })).toHaveTextContent('2,6');
-    expect(within(tabela).getByRole('row', { name: /^NPS médio/ })).toHaveTextContent('8,3');
+    expect(within(tabela).getByRole('row', { name: /^Cumprimento do cronograma/ })).toHaveTextContent('2,66');
+    expect(within(tabela).getByRole('row', { name: /^NPS médio/ })).toHaveTextContent('8,33');
   });
 
   test('pergunta 20: com menos de 3 respostas, nada aparece', async () => {

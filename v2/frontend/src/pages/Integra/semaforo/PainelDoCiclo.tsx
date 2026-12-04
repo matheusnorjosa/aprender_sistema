@@ -102,10 +102,13 @@ function CartaoEmEtapas({ cartao, nomeDoMunicipioDoCartao }: { cartao: CartaoEta
   const estados = estadosDasEtapas(cartao);
   const atual = cartao.etapas.find((e) => e.data === null);
   const visita = cartao.etapas[0].data!;
+  // A nota fala da etapa atual: o prazo da 2ª etapa (T7.1-05); na 3ª, o desenho não traz prazo.
   const nota =
-    cartao.familia === 'C'
-      ? `Compilação até ${diaMes(prazoDaCompilacao(visita))} (15 dias úteis)`
-      : 'Inserção até 20 dias úteis após a consolidação';
+    atual?.etapa === 3
+      ? 'Relatório ao município a fazer'
+      : cartao.familia === 'C'
+        ? `Compilação até ${diaMes(prazoDaCompilacao(visita))} (15 dias úteis)`
+        : 'Inserção até 20 dias úteis após a consolidação';
   return (
     <section aria-labelledby={id} className="rounded-[10px] border border-solid bg-white p-4" style={{ borderColor: VISUAL_SEMAFORO.borda }}>
       <h3 id={id} className="m-0 flex items-center gap-2 text-base font-bold">
@@ -167,6 +170,7 @@ export default function PainelDoCiclo(): JSX.Element {
   const [todas, setTodas] = useState(false);
   const idLista = useId();
   const idMotivo = useId();
+  const idAviso = useId();
   // O relatório do ciclo fechado que ainda espera o envio: as justificativas que faltam (Z5) e o aviso com o prazo (Z6).
   const cicloFechado = cicloDoRelatorio(dados, coordenador);
   const situacaoDoFechado = cicloFechado === null ? null : situacaoDoRelatorio(dados, coordenador, cicloFechado, reaberturas, parametrosDaData);
@@ -200,9 +204,10 @@ export default function PainelDoCiclo(): JSX.Element {
         </div>
         <div>
           <Barra fracao={ciclo.dia / ciclo.total} cor={forte.verde} marca={0.5} />
-          <p className="m-0 mt-1 grid grid-cols-3 text-sm" style={APOIO}>
+          {/* A coluna do meio fica com o que sobra e quebra a linha se não couber: no celular, não cobre "faltam N dias". */}
+          <p className="m-0 mt-1 grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-2 text-sm" style={APOIO}>
             <span>início</span>
-            <span className="whitespace-nowrap text-center">metade · revisar prévia</span>
+            <span className="text-center">metade · revisar prévia</span>
             <span className="text-right">faltam {plural(ciclo.faltam, 'dia', 'dias')}</span>
           </p>
         </div>
@@ -347,25 +352,28 @@ export default function PainelDoCiclo(): JSX.Element {
             className="flex flex-wrap items-center gap-4 rounded-[10px] border border-solid p-4"
             style={{ borderColor: VISUAL_SEMAFORO.borda, background: '#f7faf8' }}
           >
-            <Bolinha numero={6} />
             <div className="min-w-0 flex-[1_1_16rem]">
-              <h2 id="ciclo-z6" className="m-0 text-lg font-bold">
+              {/* A bolinha dentro do título, como nas zonas 1 a 5: no celular, não fica sozinha numa linha. */}
+              <h2 id="ciclo-z6" className="m-0 flex items-start gap-2 text-lg font-bold">
+                <Bolinha numero={6} className="mt-0.5" />
                 Relatório do ciclo · montando sozinho
               </h2>
               {/* O relatório do ciclo que fechou e não foi enviado vem primeiro: é o que o coordenador precisa fazer agora. */}
               {avisoDoFechado && (
-                <p className="m-0 font-semibold" style={{ color: avisoDoFechado.tom }}>
+                <p id={idAviso} className="m-0 ml-8 font-semibold" style={{ color: avisoDoFechado.tom }}>
                   {avisoDoFechado.texto}
                 </p>
               )}
-              <p id={idMotivo} className="m-0 text-sm" style={APOIO}>
+              <p id={idMotivo} className="m-0 ml-8 text-sm" style={APOIO}>
                 {registradas} de {previstas} formações e visitas previstas já registradas.{' '}
-                {abre ? 'Já está aberto para conferência.' : `Abre para conferência em ${diaMes(ciclo.fim)}.`}
+                {abre ? 'Já está aberto para conferência.' : `O relatório do ${nomeDoCiclo(ciclo.ciclo)} abre para conferência em ${diaMes(ciclo.fim)}.`}
               </p>
             </div>
             {abre || avisoDoFechado ? (
               <Link
                 to={`${RAIZ}/coordenador/relatorio`}
+                // Com o aviso, o leitor de tela ouve de qual ciclo é o relatório que o botão abre.
+                aria-describedby={avisoDoFechado ? idAviso : undefined}
                 className="inline-flex min-h-10 items-center rounded-lg px-4 font-semibold text-white no-underline hover:underline"
                 style={{ background: VISUAL_SEMAFORO.principal }}
               >
@@ -378,7 +386,7 @@ export default function PainelDoCiclo(): JSX.Element {
                 aria-disabled="true"
                 aria-describedby={idMotivo}
                 className="min-h-10 cursor-not-allowed rounded-lg border-0 px-4 font-semibold"
-                // Fundo claro e texto escuro (6,48:1): o desenho tem a letra branca sobre o verde-claro (1,3:1), e a regra do
+                // Fundo claro e texto escuro (5,66:1): o desenho tem a letra branca sobre o verde-claro (1,3:1), e a regra do
                 // dono é AA duro, também no controle inativo.
                 style={{ background: tons.neutro.fundo, color: tons.neutro.texto }}
               >

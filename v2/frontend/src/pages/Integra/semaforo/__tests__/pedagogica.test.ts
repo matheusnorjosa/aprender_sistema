@@ -10,6 +10,7 @@ import {
   avaliarMunicipio,
   cicloDaData,
   gerarDadosSemaforo,
+  HISTORIA_DO_COORDENADOR,
   HISTORIA_DOS_RELATORIOS,
   HISTORIAS_SEMAFORO,
   periodoDoCiclo,
@@ -268,8 +269,10 @@ describe('T6-06 e X-04 (i4 p07): relatórios do ciclo', () => {
       cartoes: DADOS.cartoes.filter((k) => !(k.coordenador === c!.id && noCiclo(k.etapas[0].data))),
     };
     expect(previaDoCoordenador(semRegistros, c!.id)).toBe(0);
-    expect(coordenadoresComPreviaBaixa(DADOS, COORDENADORES)).toEqual([]);
-    expect(coordenadoresComPreviaBaixa(semRegistros, COORDENADORES).map((x) => x.id)).toEqual([c!.id]);
+    // Na demonstração, só a coordenadora da história do Ciclo 4 (`HISTORIA_DO_COORDENADOR`) já está abaixo de 90%.
+    const daHistoria = COORDENADORES.filter((x) => x.nome === HISTORIA_DO_COORDENADOR.coordenador).map((x) => x.id);
+    expect(coordenadoresComPreviaBaixa(DADOS, COORDENADORES).map((x) => x.id)).toEqual(daHistoria);
+    expect(coordenadoresComPreviaBaixa(semRegistros, COORDENADORES).map((x) => x.id).sort()).toEqual([...daHistoria, c!.id].sort());
   });
 
   test('depois do fim: enviado com o relatório de cada município; sem ele, no prazo e depois "não enviado"', () => {

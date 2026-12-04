@@ -41,7 +41,7 @@ const BORDA = { borderColor: VISUAL_SEMAFORO.borda };
 const diaMes = (data: string): string => formatarDia(data).slice(0, 5);
 const plural = (n: number, um: string, varios: string): string => `${n} ${n === 1 ? um : varios}`;
 const porcento = (v: number | null): string => (v === null ? '—' : `${Math.round(v)}%`);
-/** O botão inativo com o texto escuro sobre o fundo claro (6,48:1), em vez de transparência (a regra do dono é AA duro). */
+/** O botão inativo com o texto escuro sobre o fundo claro (5,66:1), em vez de transparência (a regra do dono é AA duro). */
 const DESABILITADO = { background: tons.neutro.fundo, color: tons.neutro.texto, borderColor: tons.neutro.fundo };
 
 /** "0", "1 leve", "1 reclamação", "1 leve · 2 reclamações". */
@@ -77,7 +77,7 @@ function NumeroComLink({ previstas, realizadas, para, rotulo }: { previstas: num
 }
 
 export default function RelatorioDoCiclo(): JSX.Element {
-  const { dados, parametros, reaberturas, parametrosDaData, enviarRelatorioDoCiclo } = useSemaforoDemo();
+  const { dados, reaberturas, parametrosDaData, enviarRelatorioDoCiclo } = useSemaforoDemo();
   const hoje = dados.data_referencia;
   const coordenador = coordenadorDaDemonstracao(dados);
   const ciclo = cicloDoRelatorio(dados, coordenador);
@@ -105,7 +105,9 @@ export default function RelatorioDoCiclo(): JSX.Element {
   }
 
   const { inicio, fim } = periodoDoCiclo(ciclo);
-  const prazo = periodoDoCiclo(ciclo, parametrosDoRelatorio(ciclo, parametrosDaData)).prazo_relatorio;
+  // O ciclo fechado com os parâmetros da época (os do fim dele): a Tela 11 vale do ciclo aberto em diante, como na Ficha.
+  const pCiclo = parametrosDoRelatorio(ciclo, parametrosDaData);
+  const prazo = periodoDoCiclo(ciclo, pCiclo).prazo_relatorio;
   const linhas = relatoriosDoCoordenador(dados, coordenador, ciclo);
   const faltam = naoRealizadas(dados, coordenador, ciclo);
   const registros = registrosDoCiclo(dados, coordenador, ciclo);
@@ -208,7 +210,7 @@ export default function RelatorioDoCiclo(): JSX.Element {
           <tbody className="max-md:block">
             {linhas.map(({ municipio, relatorio: r }) => {
               const i3 = percentualDe(r);
-              const cor = corCronograma(i3, parametros);
+              const cor = corCronograma(i3, pCiclo);
               return (
                 <tr key={municipio.id} className={LINHA} style={BORDA}>
                   <th scope="row" className="px-2 py-2.5 font-semibold max-md:block max-md:px-0">
@@ -276,7 +278,7 @@ export default function RelatorioDoCiclo(): JSX.Element {
         </table>
       </section>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div className="space-y-6">
           <CartaoZona numero={3} titulo="Não realizado: uma frase por atividade" destaque="ambar" fundo="#fffaf0">
             {faltam.length === 0 ? (
@@ -292,6 +294,7 @@ export default function RelatorioDoCiclo(): JSX.Element {
                   // "Justificativa" diz de qual é (WCAG 1.3.1 e 2.4.6).
                   const idAcao = `rel-acao-${a.id}`;
                   const dataValida = /^\d{4}-\d{2}-\d{2}$/.test(f.nova);
+                  const antesDeHoje = !enviado && dataValida && f.nova < hoje;
                   const mudar = (parte: Partial<typeof f>): void => setFrases((x) => ({ ...x, [a.id]: { ...f, ...parte } }));
                   return (
                     <li key={a.id}>
@@ -324,12 +327,14 @@ export default function RelatorioDoCiclo(): JSX.Element {
                         min={hoje > fim ? hoje : somarDias(fim, 1)}
                         readOnly={enviado}
                         aria-describedby={`${idAcao} ${idCiclo}`}
+                        aria-invalid={antesDeHoje ? true : undefined}
                         className="mt-1 min-h-10 w-full rounded-md border border-solid border-[#8c8c8c] bg-white px-3"
                         value={f.nova}
                         onChange={(e) => mudar({ nova: e.target.value })}
                       />
-                      {!enviado && dataValida && f.nova < hoje ? (
-                        <p id={idCiclo} className="m-0 mt-1 text-sm" style={{ color: tons.vermelho.texto }}>
+                      {antesDeHoje ? (
+                        // O erro é anunciado quando aparece, sem sair do campo.
+                        <p id={idCiclo} role="alert" className="m-0 mt-1 text-sm" style={{ color: tons.vermelho.texto }}>
                           A nova data não pode ser antes de hoje ({formatarDia(hoje)}).
                         </p>
                       ) : (

@@ -67,8 +67,22 @@ interface TelaIntegra {
   estado?: string;
 }
 
-/** Tela 7.1: a Z3 com todas as ações abertas (o "+ N ações"), a parte mais comprida da tela. */
+/**
+ * Tela 7.1: a Z3 com todas as ações abertas (o "+ N ações"), a parte mais comprida da tela. Antes, a legenda da barra da
+ * Z1 ("início", "metade · revisar prévia", "faltam N dias") sem texto por cima de texto, o que a medida da rolagem não pega.
+ */
 async function abrirTodasAsAcoes(page: Page): Promise<void> {
+  const legenda = page.locator('main#main section[aria-labelledby="ciclo-z1"] p.grid > span');
+  const textos = await legenda.evaluateAll((spans) =>
+    spans.map((s) => {
+      const faixa = document.createRange();
+      faixa.selectNodeContents(s);
+      const { left, right } = faixa.getBoundingClientRect();
+      return { left, right };
+    }),
+  );
+  expect(textos).toHaveLength(3);
+  for (let i = 1; i < textos.length; i++) expect(textos[i]!.left, 'legenda da Z1 sem texto por cima de texto').toBeGreaterThanOrEqual(textos[i - 1]!.right);
   const mais = page.locator('main#main').getByRole('button', { name: /^\+ \d+ aç(ão|ões)$/ });
   if (await mais.count()) await mais.click();
 }

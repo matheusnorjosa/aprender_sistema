@@ -9,7 +9,7 @@ import { describe, expect, test } from 'vitest';
 
 import { definirLarguraTela } from '../../../../test/larguraTela';
 import { VISUAL_SEMAFORO } from '../../visual';
-import { avaliarMunicipio, cicloDaData, gerarDadosSemaforo, HISTORIA_DOS_RELATORIOS, HISTORIAS_SEMAFORO, type DadosSemaforo } from '../dados';
+import { avaliarMunicipio, cicloDaData, gerarDadosSemaforo, HISTORIA_DO_COORDENADOR, HISTORIA_DOS_RELATORIOS, HISTORIAS_SEMAFORO, type DadosSemaforo } from '../dados';
 import {
   coordenadoresComPreviaBaixa,
   coordenadoresDaPedagogica,
@@ -71,9 +71,10 @@ describe('Tela 6 · Painel da gestora pedagógica', { timeout: 30000 }, () => {
     const cartoes = within(z1).getAllByRole('listitem').map((c) => c.textContent);
     expect(cartoes[0]).toBe(`${FEITAS} de ${COORDENADORES.length}observações feitas no semestre`);
     // i4 p07, cartão 2: os coordenadores com a prévia do Indicador 3 abaixo de 90% no ciclo em andamento. Nos dados da
-    // demonstração, todos estão em 100%. Horizonte em vermelho; Aquiraz, Sobral, Candeias e Florestal em amarelo.
-    expect(coordenadoresComPreviaBaixa(DADOS, COORDENADORES)).toHaveLength(0);
-    expect(cartoes[1]).toBe('0coordenadores com prévia do Indicador 3 abaixo de 90%');
+    // demonstração, só a coordenadora da história do Ciclo 4 (`HISTORIA_DO_COORDENADOR`); os outros estão em 100%.
+    // Horizonte em vermelho; Aquiraz, Sobral, Candeias e Florestal em amarelo.
+    expect(coordenadoresComPreviaBaixa(DADOS, COORDENADORES).map((c) => c.nome)).toEqual([HISTORIA_DO_COORDENADOR.coordenador]);
+    expect(cartoes[1]).toBe('1coordenador com prévia do Indicador 3 abaixo de 90%');
     expect(comCor('vermelho')).toBe(1);
     expect(cartoes[2]).toBe('1município em vermelho nos meus projetos');
     expect(comCor('amarelo')).toBe(7);
@@ -417,14 +418,19 @@ describe('Tela 6 · Painel da gestora pedagógica', { timeout: 30000 }, () => {
       cartoes: DADOS.cartoes.filter((k) => !(k.coordenador === primeiro!.id && noCiclo(k.etapas[0].data))),
     };
     expect(previaDoCoordenador(dados, primeiro!.id)).toBe(0);
+    const baixas = coordenadoresComPreviaBaixa(dados, COORDENADORES).length;
+    // Ele e, se não for ela, a coordenadora da história do Ciclo 4.
+    expect(baixas).toBe(primeiro!.nome === HISTORIA_DO_COORDENADOR.coordenador ? 1 : 2);
     await abrirTela6(dados);
     const z1 = zona('Meus projetos e coordenadores · 2º semestre de 2026');
-    expect(within(z1).getAllByRole('listitem')[1]).toHaveTextContent('1coordenador com prévia do Indicador 3 abaixo de 90%');
+    expect(within(z1).getAllByRole('listitem')[1]).toHaveTextContent(`${baixas}${baixas === 1 ? 'coordenador' : 'coordenadores'} com prévia do Indicador 3 abaixo de 90%`);
     // A Z4 é o último ciclo fechado: a prévia do ciclo em andamento fica no cartão 2 e no cartão do Ciclo 4 da X-04.
     expect(within(zona('Relatórios do ciclo · Ciclo 3')).queryByText(/^prévia/)).toBeNull();
     await userEvent.setup().click(within(zona('Relatórios do ciclo · Ciclo 3')).getByRole('link', { name: 'Ver todos os ciclos' }));
     await screen.findByRole('heading', { level: 1, name: 'Relatórios do ciclo' });
-    const linha = within(zona('Ciclo 4 · 2026')).getAllByRole('listitem')[0]!;
+    const linha = within(zona('Ciclo 4 · 2026'))
+      .getAllByRole('listitem')
+      .find((i) => i.textContent?.startsWith(primeiro!.nome))!;
     const selo = within(linha).getByText('prévia 0%');
     expect(selo.closest('span[style]')).toHaveStyle({ color: VISUAL_SEMAFORO.tons.vermelho.texto });
   });

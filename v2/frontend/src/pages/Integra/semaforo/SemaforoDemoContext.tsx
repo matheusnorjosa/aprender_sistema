@@ -404,12 +404,15 @@ export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemafo
             }
           : r,
       );
+      // No reenvio, a data apagada desfaz a reprogramação, e a mesma data não mexe na cor confirmada.
       const reprogramadas = new Set<number>();
       const acoes_plano = d.acoes_plano.map((a) => {
-        const nova = porAcao.get(a.id)?.nova_data;
-        if (!nova) return a;
+        if (!porAcao.has(a.id)) return a;
+        const nova = porAcao.get(a.id)?.nova_data ?? undefined;
+        if (nova === a.reprogramada_para) return a;
         reprogramadas.add(a.municipio);
-        return { ...a, reprogramada_para: nova };
+        const { reprogramada_para: _antes, ...semData } = a;
+        return nova === undefined ? semData : { ...semData, reprogramada_para: nova };
       });
       const reaberturas = estado.reaberturas.map((r) =>
         r.coordenador === coordenador && r.ciclo === ciclo && r.reenviado_em === undefined ? { ...r, reenviado_em: em } : r,

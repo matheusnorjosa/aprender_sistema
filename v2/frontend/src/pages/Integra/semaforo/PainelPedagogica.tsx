@@ -629,7 +629,9 @@ export default function PainelPedagogica(): JSX.Element {
     },
     // A tabela só aparece de 768 px para cima, com todas as colunas: sem "Expandir linha".
     // Em rem, para a coluna crescer com a fonte do navegador (com "Muito grande", o selo do prazo passava da coluna).
-    { title: 'Municípios', key: 'municipios', width: '8.75rem', render: (_v, l) => municipioDaLinha(l) },
+    // 9.25rem: a pílula "● Horizonte-CE" tem 126 px com a fonte do Linux da CI; com 8.75rem (124 px por dentro), ela
+    // quebrava no hífen ("Horizonte-" / "CE").
+    { title: 'Municípios', key: 'municipios', width: '9.25rem', render: (_v, l) => municipioDaLinha(l) },
     { title: 'Por que observar', key: 'motivo', render: (_v, l) => motivoDaLinha(l) },
     { title: 'Prazo', key: 'prazo', width: '5.75rem', render: (_v, l) => prazoDaLinha(l) },
     { title: <span className="sr-only">Ação</span>, key: 'acao', width: '7rem', render: (_v, l) => observar(l) },

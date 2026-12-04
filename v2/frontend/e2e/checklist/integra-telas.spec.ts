@@ -121,9 +121,16 @@ async function errosDaFichaA(page: Page): Promise<void> {
   await expect(main.getByText('Informe quantos se inscreveram.')).toBeVisible();
 }
 
-/** Tela 7.2: a ficha D (a inserção do professor(a) da rede, que o coordenador registra) com o erro da evidência. */
+/**
+ * Tela 7.2: a ficha D (a inserção do professor(a) da rede, que o coordenador registra) com o erro da evidência. O endereço
+ * direto é a porta do formador (D19), que não registra a família D: o coordenador chega pelo "Registrar" do menu dele.
+ */
 async function erroDaFichaD(page: Page): Promise<void> {
   const main = page.locator('main#main');
+  await page.getByLabel('Ver como').selectOption('coordenador');
+  await page.getByRole('button', { name: 'Abrir' }).click();
+  await expect(main.getByRole('heading', { level: 1, name: 'Painel do ciclo do coordenador' })).toBeVisible();
+  await page.getByRole('navigation', { name: 'Telas do Semáforo' }).getByRole('link', { name: 'Registrar' }).click();
   await main.getByRole('button', { name: /^Avaliação/ }).click();
   await main.getByRole('button', { name: 'Salvar · 2 min' }).click();
   await expect(main.getByText('Escolha a evidência: uma foto ou um arquivo.')).toBeVisible();

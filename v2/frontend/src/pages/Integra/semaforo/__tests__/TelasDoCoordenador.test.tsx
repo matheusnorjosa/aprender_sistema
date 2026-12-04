@@ -31,12 +31,14 @@ const R = '/integra/semaforo';
 const DADOS = gerarDadosSemaforo();
 const EU = coordenadorDaDemonstracao(DADOS);
 const MEUS = municipiosDoCoordenador(DADOS, EU);
+/** Os municípios dela desde antes do ciclo atual: o município novo da 7.0 (Campo Largo-PR, D27) não tem Ciclo 3. */
+const DE_ANTES = MEUS.filter((m) => m.projetos.some((p) => p.coordenador === EU && p.desde === undefined));
 const nomeDe = (m: { nome: string; uf: string }): string => `${m.nome}-${m.uf}`;
 const zona = (nome: RegExp | string): HTMLElement => screen.getByRole('region', { name: nome });
 
 /** O 1º município dele sem os registros das formações do ciclo em andamento: a prévia cai, e a Z2 diz o que falta. */
 function semFormacoesNoCiclo(dados: DadosSemaforo): DadosSemaforo {
-  const alvo = MEUS[0]!.id;
+  const alvo = DE_ANTES[0]!.id;
   return {
     ...dados,
     registros: dados.registros.filter((r) => !(r.coordenador === EU && r.municipio === alvo && r.familia === 'A' && cicloDaData(r.data) === dados.ciclo_atual)),
@@ -68,8 +70,8 @@ function comNaoRealizado(dados: DadosSemaforo, municipio?: number): { dados: Dad
 
 /** Duas formações não realizadas no Ciclo 3, uma no 1º e outra no 2º município dela. */
 function comDoisNaoRealizados(dados: DadosSemaforo): { dados: DadosSemaforo; acoes: [number, number] } {
-  const um = comNaoRealizado(dados, MEUS[0]!.id);
-  const dois = comNaoRealizado(um.dados, MEUS[1]!.id);
+  const um = comNaoRealizado(dados, DE_ANTES[0]!.id);
+  const dois = comNaoRealizado(um.dados, DE_ANTES[1]!.id);
   return { dados: dois.dados, acoes: [um.acao, dois.acao] };
 }
 
@@ -163,7 +165,7 @@ describe('as contas das telas do coordenador', () => {
 describe('o envio do relatório do ciclo (N58 e D24), no estado da demonstração', () => {
   const { dados, acoes } = comDoisNaoRealizados(DADOS);
   const [reprogramada, semNovaData] = acoes;
-  const [m1, m2] = [MEUS[0]!.id, MEUS[1]!.id];
+  const [m1, m2] = [DE_ANTES[0]!.id, DE_ANTES[1]!.id];
   const hoje = dados.data_referencia;
   const confirmada: Confirmacao = { cor: 'verde', justificativa: null, sugerida: 'verde' };
   const antes = {
@@ -260,14 +262,15 @@ describe('Tela 7.1 · Painel do ciclo do coordenador', { timeout: 30000 }, () =>
     const z2 = await screen.findByRole('region', { name: /Prévia do Indicador 3 · se o ciclo fechasse hoje/ });
     const cartoes = within(z2).getAllByRole('listitem');
     expect(cartoes).toHaveLength(MEUS.length);
-    const primeiro = within(z2).getByRole('listitem', { name: nomeDe(MEUS[0]!) });
-    const previa = previaDoIndicador3(dados, dados.ciclo_atual, dados.data_referencia, { municipio: MEUS[0]!.id, coordenador: EU });
+    const primeiro = within(z2).getByRole('listitem', { name: nomeDe(DE_ANTES[0]!) });
+    const previa = previaDoIndicador3(dados, dados.ciclo_atual, dados.data_referencia, { municipio: DE_ANTES[0]!.id, coordenador: EU });
     expect(previa.formacoes_realizadas).toBe(0);
     expect(primeiro).toHaveTextContent('● Vermelho');
     expect(primeiro).toHaveTextContent(`0%0 de ${previa.formacoes_previstas + previa.visitas_previstas} realizadas`);
     expect(primeiro).toHaveTextContent(/Falta: \d+ª formação · .+, prazo vencido em \d\d\/\d\d/);
-    // Nos outros, tudo o que estava previsto já foi registrado.
-    expect(within(z2).getByRole('listitem', { name: nomeDe(MEUS[1]!) })).toHaveTextContent(/● Verde100%.*Nada falta/);
+    // Nos outros sem pendência da história, tudo o que estava previsto já foi registrado.
+    const emDia = DE_ANTES.slice(1).find((m) => previaDoIndicador3(dados, dados.ciclo_atual, dados.data_referencia, { municipio: m.id, coordenador: EU }).percentual === 100)!;
+    expect(within(z2).getByRole('listitem', { name: nomeDe(emDia) })).toHaveTextContent(/● Verde100%.*Nada falta/);
   });
 
   test('a história da demonstração (i4 p09): prévias vermelhas com o que falta, vencido e previsto, e as pendências', async () => {
@@ -386,7 +389,7 @@ describe('Tela 7.1 · Painel do ciclo do coordenador', { timeout: 30000 }, () =>
     await screen.findByRole('heading', { level: 1, name: 'Painel do ciclo do coordenador' });
     await user.selectOptions(screen.getByLabelText('Ver como'), 'formador');
     await user.click(screen.getByRole('button', { name: 'Abrir' }));
-    await screen.findByRole('heading', { level: 1, name: 'Registro rápido da atividade, no celular' });
+    await screen.findByRole('heading', { level: 1, name: 'Registro rápido da atividade' });
     await user.click(within(screen.getByRole('navigation', { name: 'Telas do Semáforo' })).getByRole('link', { name: 'Meu ciclo' }));
     await screen.findByRole('heading', { level: 1, name: 'Painel do ciclo do coordenador' });
     expect(screen.getByText('Formador', { selector: '.sem-selo span' })).toBeInTheDocument();

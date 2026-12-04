@@ -6,7 +6,7 @@ import { describe, expect, test } from 'vitest';
 
 import { cartoesEmAndamento, coordenadorDaDemonstracao, estadosDasEtapas, pendencias, previasDoCoordenador, proximasAcoes } from '../cicloDoCoordenador';
 import { FAMILIAS_DO_FORMADOR } from '../navegacao';
-import { gerarDadosSemaforo, HISTORIA_DO_COORDENADOR, valoresDoCiclo, type DadosSemaforo } from '../dados';
+import { DEMONSTRACAO_DO_COORDENADOR, gerarDadosSemaforo, HISTORIA_DO_COORDENADOR, valoresDoCiclo, type DadosSemaforo } from '../dados';
 import { PARAMETROS_PADRAO } from '../parametros';
 import { corCronograma } from '../regras';
 
@@ -31,14 +31,20 @@ describe('a história da coordenadora da porta (i4 p09), só na semente da demon
     const visita = previaDe(H.visita_atrasada);
     expect(Math.round(visita.percentual!)).toBe(67);
     expect(visita.faltam.map((a) => [a.acao, a.data_planejada, a.situacao])).toEqual([[19, H.visita_atrasada.data, 'atrasada']]);
-    // Os outros continuam em 100%.
-    expect(previasDoCoordenador(DADOS, EU, HOJE).filter((p) => p.previa.percentual === 100)).toHaveLength(6);
+    // A atividade de estudo de Canarana-BA é o "previsto para hoje" da 7.2 (`DEMONSTRACAO_DO_COORDENADOR`): 1 de 2.
+    const hoje = previaDe(DEMONSTRACAO_DO_COORDENADOR.previsto_hoje);
+    expect(hoje.faltam.map((a) => [a.acao, a.data_planejada])).toEqual([[31, HOJE]]);
+    // Os outros continuam em 100%; o município novo (Campo Largo-PR) ainda não tem formação no ciclo.
+    expect(previasDoCoordenador(DADOS, EU, HOJE).filter((p) => p.previa.percentual === 100)).toHaveLength(5);
   });
 
   test('Z2: os cartões que saíram do verde vêm primeiro, do menor percentual ao maior', () => {
-    const tres = previasDoCoordenador(DADOS, EU, HOJE).slice(0, 3);
-    expect(new Set(tres.map((p) => p.municipio.id))).toEqual(new Set([id(H.formacao_atrasada), id(H.formacao_prevista), id(H.visita_atrasada)]));
-    expect(tres.map((p) => p.previa.percentual)).toEqual([...tres.map((p) => p.previa.percentual)].sort((a, b) => a! - b!));
+    // Os três da história e o "previsto para hoje" da 7.2 (Canarana-BA).
+    const quatro = previasDoCoordenador(DADOS, EU, HOJE).slice(0, 4);
+    expect(new Set(quatro.map((p) => p.municipio.id))).toEqual(
+      new Set([id(H.formacao_atrasada), id(H.formacao_prevista), id(H.visita_atrasada), id(DEMONSTRACAO_DO_COORDENADOR.previsto_hoje)]),
+    );
+    expect(quatro.map((p) => p.previa.percentual)).toEqual([...quatro.map((p) => p.previa.percentual)].sort((a, b) => a! - b!));
   });
 
   test('Z3: as 5 primeiras ações misturam famílias e situações; o formador também tem o que fazer', () => {

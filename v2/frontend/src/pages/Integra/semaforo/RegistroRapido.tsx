@@ -10,7 +10,7 @@
  * Cada pessoa só vê a etapa que é sua (Z5): o formador registra a formação e a compilação do acompanhamento; o
  * coordenador, o resto, com a inserção do professor(a) da rede (D20). As fichas C, D e E não têm desenho próprio: seguem a
  * forma da ficha A, e a E é a mesma da Tela 7.0 (T7.2-07). Na demonstração, a pessoa é o coordenador com mais
- * municípios (`coordenadorComMaisMunicipios`).
+ * municípios (`coordenadorDaDemonstracao`).
  */
 import { useEffect, useId, useRef, useState, type FormEvent, type JSX, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
@@ -30,14 +30,14 @@ import {
   useOcorrenciaDaFicha,
   type OcorrenciaDaFicha,
 } from './componentes/PecasDoCoordenador';
-import { Bolinha, BotaoPrincipal, BotaoSecundario, ComoLerEstaTela, PilulaCor, SeloNeutro } from './componentes/PecasDoDesenho';
-import { FORMACOES_NO_I3, previaDoIndicador3, ROTULO_FAMILIA, VISITAS_NO_I3 } from './coordenador';
+import { Bolinha, BotaoPrincipal, BotaoSecundario, ComoLerEstaTela, FAMILIAS, PilulaCor, SeloNeutro } from './componentes/PecasDoDesenho';
+import { coordenadorDaDemonstracao } from './cicloDoCoordenador';
+import { FORMACOES_NO_I3, previaDoIndicador3, VISITAS_NO_I3 } from './coordenador';
 import { RAIZ, usePerfil } from './navegacao';
 import {
   acaoDaEtapa,
   atividadesARegistrar,
   cicloEDia,
-  coordenadorComMaisMunicipios,
   ehFormador,
   familiasDoPerfil,
   feedbackDa,
@@ -69,7 +69,7 @@ const APOIO_DA_FAMILIA: Readonly<Record<Familia, string>> = {
   E: 'contato ou reunião',
 };
 /** O nome curto da família no cartão: o desenho escreve "Acompanhamento", e não "Acompanhamento de sala". */
-const NOME_NO_CARTAO: Readonly<Record<Familia, string>> = { ...ROTULO_FAMILIA, B: 'Feedback', C: 'Acompanhamento' };
+const NOME_NO_CARTAO: Readonly<Record<Familia, string>> = { A: FAMILIAS.A.nome, B: 'Feedback', C: 'Acompanhamento', D: FAMILIAS.D.nome, E: FAMILIAS.E.nome };
 
 /** A evidência de cada etapa dos cartões C e D (uma por atividade). */
 const EVIDENCIA_DA_ETAPA: Readonly<Record<'C' | 'D', readonly [string, string, string]>> = {
@@ -626,7 +626,7 @@ export default function RegistroRapido(): JSX.Element {
   const { dados } = useSemaforoDemo();
   const { perfil } = usePerfil();
   const [busca] = useSearchParams();
-  const coordenador = coordenadorComMaisMunicipios(dados.municipios);
+  const coordenador = coordenadorDaDemonstracao(dados);
   const familias = familiasDoPerfil(perfil.chave);
   const hoje = dados.data_referencia;
 

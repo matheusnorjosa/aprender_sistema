@@ -18,28 +18,18 @@ import {
 import { useSemaforoDemo } from '../SemaforoDemoContext';
 import type { Familia, Modalidade, TipoOcorrencia } from '../tipos';
 import { nomeDoMunicipio } from './corEAlerta';
-import { BotaoPrincipal, Selo } from './PecasDoDesenho';
+import { BotaoPrincipal, FAMILIAS, Selo } from './PecasDoDesenho';
 
 /**
- * L11: a letra da família num quadrado da cor dela (A verde, B azul, C laranja, D roxo, E cinza-escuro). As cores do
- * desenho com a letra branca não chegam a 4,5:1 no azul, no laranja e no roxo: ficam as mais escuras da mesma
- * tonalidade, conferidas em `__tests__/IntegraLayout.test.tsx`.
+ * O selo de família (L11) só com a letra, na cor de `FAMILIAS` (a mesma das telas 7.1 e 7.3). A letra é enfeite quando o
+ * texto ao lado já diz a família; senão, `rotulo` é lido.
  */
-export const COR_DA_FAMILIA: Readonly<Record<Familia, string>> = {
-  A: VISUAL_SEMAFORO.principal,
-  B: '#3b6fd4',
-  C: '#b45f06',
-  D: '#7c4dcc',
-  E: '#4a4f4c',
-};
-
-/** O selo de família (L11). A letra é enfeite quando o texto ao lado já diz a família; senão, `rotulo` é lido. */
 export function SeloFamilia({ familia, tamanho = 28, rotulo }: { familia: Familia; tamanho?: number; rotulo?: string }): JSX.Element {
   return (
     <span
       {...(rotulo ? { role: 'img', 'aria-label': rotulo } : { 'aria-hidden': true })}
       className="inline-flex shrink-0 items-center justify-center rounded-md font-bold text-white"
-      style={{ width: tamanho, height: tamanho, background: COR_DA_FAMILIA[familia], fontSize: tamanho * 0.5 }}
+      style={{ width: tamanho, height: tamanho, background: FAMILIAS[familia].fundo, fontSize: tamanho * 0.5 }}
     >
       {familia}
     </span>

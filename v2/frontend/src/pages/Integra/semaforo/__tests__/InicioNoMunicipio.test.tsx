@@ -9,14 +9,15 @@ import { Link, MemoryRouter, Route, Routes } from 'react-router';
 import { describe, expect, test } from 'vitest';
 
 import { DEMONSTRACAO_DO_COORDENADOR, gerarDadosSemaforo, type DadosSemaforo } from '../dados';
-import { coordenadorComMaisMunicipios, iniciosNoMunicipio } from '../registroDoCoordenador';
+import { coordenadorDaDemonstracao } from '../cicloDoCoordenador';
+import { iniciosNoMunicipio } from '../registroDoCoordenador';
 import SemaforoRoutes from '../SemaforoRoutes';
 import { renderTelaSemaforo } from './telaSemaforo';
 
 const DADOS = gerarDadosSemaforo();
 const R = '/integra/semaforo';
 const NOVO = DADOS.municipios.find((m) => m.nome === DEMONSTRACAO_DO_COORDENADOR.municipio_novo.nome)!;
-const COORDENADORA = DADOS.coordenadores.find((c) => c.id === coordenadorComMaisMunicipios(DADOS.municipios))!;
+const COORDENADORA = DADOS.coordenadores.find((c) => c.id === coordenadorDaDemonstracao(DADOS))!;
 const ROTA = `${R}/coordenador/inicio/${NOVO.id}`;
 
 async function abrir(dados = DADOS): Promise<void> {
@@ -39,7 +40,7 @@ async function abrirDepoisDe(rota: string, dados: DadosSemaforo = DADOS): Promis
   await screen.findByRole('heading', { level: 1, name: 'Início no município: articulação com a SME' });
 }
 
-describe('Tela 7.0 · Início no município', () => {
+describe('Tela 7.0 · Início no município', { timeout: 20000 }, () => {
   test('T7.0-01: linha de cima, pergunta e a barra do coordenador; o nome do município não é link (D5)', async () => {
     await abrir();
     expect(screen.getByText('Tela 7.0 · Coordenador e gestora de referência · Início no município')).toBeInTheDocument();

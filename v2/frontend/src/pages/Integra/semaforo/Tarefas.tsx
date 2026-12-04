@@ -96,6 +96,7 @@ export default function Tarefas(): JSX.Element {
         tarefa: `1º contato com a SME (${PRAZOS_DO_INICIO.contato} dias úteis)`,
         prazo,
         situacao: situacaoDoPrazo(prazo, dados.data_referencia),
+        evidencia: 'Ficha E do 1º contato registrada',
       };
     });
   const linhas = [...linhasDeTarefas(dados, situacoes, municipios, parametros), ...doPrimeiroContato]

@@ -2,23 +2,49 @@
  * Tela 7.2 · Registro rápido da atividade, no celular (i4 p10; checklist T7.2-01 a T7.2-07 e N51 a N55 do adendo de
  * 03/12 da especificação de fidelidade): escolher, ficha A, confirmação com o efeito no Indicador 3, ficha B.
  */
-import { screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes, useNavigate, type NavigateFunction } from 'react-router';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
+import { AcessoContext, montarAcesso } from '../../../../contexts/AcessoContext';
+
+import { coordenadorDaDemonstracao } from '../cicloDoCoordenador';
 import { DEMONSTRACAO_DO_COORDENADOR, gerarDadosSemaforo } from '../dados';
 import { somarDiasUteisComFeriados } from '../feriados';
 import * as registro from '../registroDoCoordenador';
-import { atividadesARegistrar, coordenadorComMaisMunicipios, PRAZO_DA_ETAPA } from '../registroDoCoordenador';
-import { renderTelaSemaforo } from './telaSemaforo';
+import { atividadesARegistrar, PRAZO_DA_ETAPA } from '../registroDoCoordenador';
+import SemaforoRoutes from '../SemaforoRoutes';
+import { POLICIES_DA_SPE } from './telaSemaforo';
 
 const DADOS = gerarDadosSemaforo();
 const R = '/integra/semaforo';
 const CANARANA = DADOS.municipios.find((m) => m.nome === DEMONSTRACAO_DO_COORDENADOR.previsto_hoje.nome)!;
-const DEMO = coordenadorComMaisMunicipios(DADOS.municipios);
+const DEMO = coordenadorDaDemonstracao(DADOS);
 
+let navegar: NavigateFunction | undefined;
+function Navegador(): null {
+  navegar = useNavigate();
+  return null;
+}
+
+/**
+ * O endereço direto da 7.2 é a porta do formador (D19): o coordenador chega a ela pelo "Meu ciclo" (7.1). O teste entra
+ * pela porta do coordenador e navega, como o menu "Registrar" e os links da 7.1 fazem.
+ */
 async function abrir(rota = `${R}/coordenador/registrar`): Promise<void> {
-  renderTelaSemaforo(rota, DADOS);
+  render(
+    <MemoryRouter initialEntries={[`${R}/coordenador`]}>
+      <AcessoContext.Provider value={montarAcesso(POLICIES_DA_SPE, null)}>
+        <Navegador />
+        <Routes>
+          <Route path="/integra/semaforo/*" element={<SemaforoRoutes dados={DADOS} />} />
+        </Routes>
+      </AcessoContext.Provider>
+    </MemoryRouter>,
+  );
+  await screen.findByRole('heading', { level: 1, name: 'Painel do ciclo do coordenador' });
+  await act(async () => navegar!(rota));
   await screen.findByRole('heading', { level: 1, name: 'Registro rápido da atividade' });
 }
 
@@ -27,12 +53,14 @@ const curta = (data: string): string => data.slice(8, 10) + '/' + data.slice(5, 
 
 afterEach(() => vi.restoreAllMocks());
 
-describe('Tela 7.2 · Registro rápido da atividade', () => {
-  test('T7.2-01: sem barra e sem menu; a faixa do painel com os 3 selos e a faixa do celular com o ciclo e o dia', async () => {
+describe('Tela 7.2 · Registro rápido da atividade', { timeout: 20000 }, () => {
+  test('T7.2-01: a barra com "Registrar" ativo; a faixa do painel com os 3 selos e a faixa do celular com o ciclo e o dia', async () => {
     await abrir();
     expect(screen.getByText('Tela 7.2 · Coordenador e formador · No celular')).toBeInTheDocument();
     expect(screen.getByText('como registro o que fiz hoje em menos de 2 minutos?')).toBeInTheDocument();
-    expect(screen.queryByRole('navigation', { name: 'Telas do Semáforo' })).not.toBeInTheDocument();
+    // O menu do coordenador continua (o "Registrar" dele leva aqui): sem ele, a 7.2 seria um beco sem saída.
+    const nav = screen.getByRole('navigation', { name: 'Telas do Semáforo' });
+    expect(within(nav).getByRole('link', { name: 'Registrar' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('heading', { level: 2, name: 'Registrar no dia, pelo celular' })).toBeInTheDocument();
     for (const selo of ['até 2 minutos', 'uma evidência por atividade', 'sem textos longos']) expect(screen.getByText(selo)).toBeInTheDocument();
     expect(screen.getByText('Ciclo 4 · dia 49')).toBeInTheDocument();
@@ -121,16 +149,20 @@ describe('Tela 7.2 · Registro rápido da atividade', () => {
     );
   });
 
-  test('Z5: na família C, o coordenador tem o relatório ao município (a última etapa: o cartão fecha)', async () => {
+  test('Z5: na família C, a visita do coordenador abre a compilação para o formador (i4 p10, nota 5)', async () => {
     const user = userEvent.setup();
+    // A visita atrasada do 2º acompanhamento de Guarapuava-PR (`HISTORIA_DO_COORDENADOR.visita_atrasada`).
+    const [visita] = atividadesARegistrar(DADOS, DEMO, 'coordenador', 'C');
     await abrir();
     await user.click(screen.getByRole('button', { name: /^Acompanhamento/ }));
-    expect(screen.getByText(/^Etapa 3 de 3 · coordenador · até /)).toBeInTheDocument();
-    await user.upload(screen.getByLabelText('+ Relatório ao município'), new File(['x'], 'relatorio.pdf', { type: 'application/pdf' }));
+    // A visita vem do pedido de viagem (D22): o celular diz de quando ela é.
+    expect(screen.getByText(`Já preenchido pelo pedido de viagem: visita de ${curta(visita!.acao.data_planejada)}`)).toBeInTheDocument();
+    await user.upload(screen.getByLabelText('+ Foto da visita'), new File(['x'], 'visita.jpg', { type: 'image/jpeg' }));
     await user.click(screen.getByRole('button', { name: 'Salvar · 2 min' }));
-    expect(await screen.findByRole('heading', { level: 3, name: 'Etapa registrada' })).toBeInTheDocument();
-    expect(screen.queryByText(/^O cartão abriu a etapa seguinte:/)).not.toBeInTheDocument();
-    expect(screen.getByText('Esta atividade não conta no Indicador 3 (formações e visitas).')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 3, name: 'Visita registrada' })).toBeInTheDocument();
+    expect(screen.getByText(/^O cartão abriu a etapa seguinte:/)).toHaveTextContent(
+      `O cartão abriu a etapa seguinte: ${registro.nomeDaAcao({ acao: visita!.acao.acao + 1 })} · formador · até ${curta(somarDiasUteisComFeriados(DADOS.data_referencia, PRAZO_DA_ETAPA.C))}.`,
+    );
   });
 
   test('B: as 3 frases do feedback ficam no registro', async () => {

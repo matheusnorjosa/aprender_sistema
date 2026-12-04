@@ -20,11 +20,11 @@ import { nomeDoMunicipio } from './componentes/corEAlerta';
 import { FichaE, SeloFamilia, type RegistroDaFichaE } from './componentes/PecasDoCoordenador';
 import { Bolinha, BotaoSecundario, CartaoZona, ComoLerEstaTela, Selo } from './componentes/PecasDoDesenho';
 import { periodoDoCiclo } from './calendario';
+import { coordenadorDaDemonstracao } from './cicloDoCoordenador';
 import { useGestoraDaDemo } from './listaDeTarefas';
 import { RAIZ, usePerfil } from './navegacao';
 import {
   confirmarAlinhamento,
-  coordenadorComMaisMunicipios,
   informarAlinhamento,
   iniciosNoMunicipio,
   passosDoInicio,
@@ -213,7 +213,7 @@ export default function InicioNoMunicipio(): JSX.Element {
   const m = dados.municipios.find((x) => x.id === municipio);
   // O coordenador vê o início dele; os outros, o do município. Só o início em andamento, ou o que terminou neste ciclo (o
   // plano gerado agora): um município da carteira desde antes não é "novo".
-  const coordenador = ehCoordenador ? coordenadorComMaisMunicipios(dados.municipios) : undefined;
+  const coordenador = ehCoordenador ? coordenadorDaDemonstracao(dados) : undefined;
   const inicioDoCiclo = periodoDoCiclo(dados.ciclo_atual).inicio;
   const inicios = iniciosNoMunicipio(dados, { municipio, ...(coordenador !== undefined && { coordenador }) }).filter(
     (i) => i.articulacaoFeita === null || i.articulacaoFeita.data >= inicioDoCiclo,

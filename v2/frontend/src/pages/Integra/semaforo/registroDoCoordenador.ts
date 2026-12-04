@@ -4,13 +4,15 @@
  * cada perfil registra. Funções puras, sem relógio: o "hoje" chega como argumento, e cada registro devolve as coletas
  * novas do coordenador (o contexto da demonstração só as guarda).
  *
- * O plano nasce com o `planoDeReferencia` do motor1; quando o motor das ações (motor2) chegar, `gerarPlano` passa a usar
- * os prazos validados dele, com a mesma assinatura.
+ * O plano nasce com o `planoDeReferencia` do motor1, e a situação de cada ação aberta sai do motor das ações do
+ * coordenador (`situacaoDaAcao`, motor2). O coordenador da porta é o das telas 7.1 e 7.3 (`coordenadorDaDemonstracao`).
  */
-import { periodoDoCiclo } from './calendario';
+import { situacaoDaAcao } from './acoesDoCoordenador';
+import { diaDoCiclo } from './cicloDoCoordenador';
 import { ACOES_DO_PLANO, planoDeReferencia } from './coordenador';
-import type { DadosSemaforo, MunicipioSemaforo } from './dados';
+import { ETAPAS_DO_CARTAO, type DadosSemaforo } from './dados';
 import { somarDiasUteisComFeriados } from './feriados';
+import { FAMILIAS_DO_FORMADOR } from './navegacao';
 import { emDiaUtil } from './regras';
 import type { AcaoPlano, CartaoEtapas, Conducao, DataAncora, Familia, Modalidade, RegistroAtividade, ResponsavelEtapa } from './tipos';
 
@@ -27,29 +29,20 @@ export const PRAZOS_DO_INICIO = {
   feedback: 5,
 } as const;
 
-/**
- * V2 p. 4 e i4 p08: na porta do coordenador, ele não escolhe quem é. Na demonstração, é o coordenador com mais
- * municípios (no empate, o de menor número), o mesmo do relatório mensal antigo.
- */
-export function coordenadorComMaisMunicipios(municipios: readonly Pick<MunicipioSemaforo, 'projetos'>[]): number {
-  const contagem = new Map<number, number>();
-  for (const m of municipios) {
-    for (const c of new Set(m.projetos.map((p) => p.coordenador))) if (c !== null) contagem.set(c, (contagem.get(c) ?? 0) + 1);
-  }
-  return [...contagem].sort(([a, x], [b, y]) => y - x || a - b)[0]?.[0] ?? 0;
-}
-
 // ---------------------------------------------------------------- quem registra o quê
+
+/** As famílias da 7.2 (a B abre pela confirmação da formação, F-8). */
+const FAMILIAS_A_REGISTRAR: readonly Familia[] = ['A', 'C', 'D', 'E'];
 
 /**
  * "Cada pessoa só vê a etapa que é sua" (i4 p10 Z5; d3 p15; F-1). O formador registra a formação (A) e a compilação do
  * acompanhamento (C, etapa 2). O coordenador registra o resto: a visita e o relatório (C), as três etapas da avaliação
  * (D, com a inserção do professor(a) da rede, que não tem login na demonstração, D20) e a articulação (E). O feedback (B)
  * abre pela confirmação da formação (F-8). A chave é texto para valer também com o perfil Formador (D19), que chega com
- * o "Ver como" de 8 perfis.
+ * o "Ver como" de 8 perfis; as famílias do formador são as do "Meu ciclo" dele (`FAMILIAS_DO_FORMADOR`).
  */
 export function familiasDoPerfil(perfil: string): readonly Familia[] {
-  return ehFormador(perfil) ? ['A', 'C'] : ['A', 'C', 'D', 'E'];
+  return ehFormador(perfil) ? FAMILIAS_A_REGISTRAR.filter((f) => FAMILIAS_DO_FORMADOR.has(f)) : FAMILIAS_A_REGISTRAR;
 }
 
 /** O perfil Formador (D19); o feedback (B) é só do coordenador (F-3). */
@@ -58,9 +51,6 @@ export const ehFormador = (perfil: string): boolean => perfil === 'formador';
 function registraEtapa(perfil: string, responsavel: ResponsavelEtapa): boolean {
   return ehFormador(perfil) ? responsavel === 'formador' : responsavel !== 'formador';
 }
-
-/** As etapas 2 e 3 de cada cartão (C: visita → compilação → relatório; D: aplicação → inserção → relatório). */
-const ETAPAS_DO_CARTAO: Readonly<Record<number, readonly [number, number]>> = { 12: [13, 14], 19: [20, 21], 9: [10, 11], 24: [25, 26] };
 
 /** O responsável de cada etapa, como no gerador (d3 p15): a aplicação da avaliação é do município. */
 function responsaveis(familia: 'C' | 'D'): [ResponsavelEtapa, ResponsavelEtapa, ResponsavelEtapa] {
@@ -245,14 +235,9 @@ export interface DadosDoRegistro {
   pre_preenchida_por?: 'evento_do_sistema';
 }
 
-/** A situação da ação ainda aberta no dia (d3 p15): atrasada depois do prazo; atenção a até 5 dias úteis dele. */
-export function situacaoAberta(prazo: string, hoje: string): AcaoPlano['situacao'] {
-  return prazo < hoje ? 'atrasada' : prazo <= somarDiasUteisComFeriados(hoje, 5) ? 'atencao' : 'no_prazo';
-}
-
 /** A ação seguinte ganha o prazo contado do dia do registro (o mesmo que a confirmação mostra), e a situação dele. */
 function comPrazo(acoes: readonly AcaoPlano[], seguinte: AcaoPlano | undefined, prazo: string, hoje: string): AcaoPlano[] {
-  return seguinte ? acoes.map((a) => (a.id === seguinte.id ? { ...a, prazo, situacao: situacaoAberta(prazo, hoje) } : a)) : [...acoes];
+  return seguinte ? acoes.map((a) => (a.id === seguinte.id ? { ...a, prazo, situacao: situacaoDaAcao(prazo, null, hoje) } : a)) : [...acoes];
 }
 
 /** O feedback (B) da formação: a ação seguinte do mesmo plano (o mesmo par, a partir da data da formação). */
@@ -378,8 +363,7 @@ export function gerarPlano(c: ColetasDoRegistro, i: InicioNoMunicipio, inicioEmS
 
 /** "Ciclo 4 · dia 49" (i4 p10, a faixa de cada celular). */
 export function cicloEDia(ciclo: string, hoje: string): string {
-  const dia = Math.round((Date.parse(`${hoje}T00:00:00Z`) - Date.parse(`${periodoDoCiclo(ciclo).inicio}T00:00:00Z`)) / 86_400_000) + 1;
-  return `Ciclo ${ciclo.split('.')[1]} · dia ${dia}`;
+  return `Ciclo ${ciclo.split('.')[1]} · dia ${diaDoCiclo(ciclo, hoje).dia}`;
 }
 
 /** O nome da ação como o celular escreve ("4ª formação", "2º acompanhamento · visita"). */

@@ -142,7 +142,9 @@ export default function SemaforoRoutes({ dados }: SemaforoRoutesProps): JSX.Elem
               <Route path="coordenador/resultados" element={<TelaDoDesenho tela={resultados} comoLer={<AvisoDoCoordenador />}><ResultadosDosMeusMunicipios /></TelaDoDesenho>} />
               <Route path="coordenador/registros" element={<TelaDoDesenho tela={registros} comoLer={<AvisoDoCoordenador />}><RegistrosDoCiclo /></TelaDoDesenho>} />
               <Route path="coordenador/inicio/:id" element={<TelaDoDesenho tela={inicio} comoLer={<ComoLerInicio />}><InicioNoMunicipio /></TelaDoDesenho>} />
-              <Route path="coordenador/registrar" element={<TelaDoDesenho tela={registrar} comoLer={<ComoLerRegistro />} semBarra><RegistroRapido /></TelaDoDesenho>} />
+              {/* A 7.2 tem a barra com o menu: é o "Registrar" do coordenador e a porta do formador (D19); a faixa do desenho
+                  ("Registrar · Ciclo N · dia D") fica dentro de cada celular. */}
+              <Route path="coordenador/registrar" element={<TelaDoDesenho tela={registrar} comoLer={<ComoLerRegistro />}><RegistroRapido /></TelaDoDesenho>} />
               {/* D21: a devolutiva é lida no bloco "Devolutivas recebidas" de Resultados dos meus municípios. */}
               <Route path="coordenador/devolutiva/:id" element={<Navigate to={`${RAIZ}/coordenador/resultados`} replace />} />
               <Route path="ocorrencia/nova" element={<TelaDoDesenho tela={ocorrencia} comoLer={<ComoLerOcorrencia />}><RegistroDeOcorrencia /></TelaDoDesenho>} />

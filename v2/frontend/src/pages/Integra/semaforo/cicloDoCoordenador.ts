@@ -19,19 +19,8 @@ import { municipiosDoCoordenador } from './pedagogica';
 import { somarDias } from './regras';
 import type { AcaoPlano, CartaoEtapas, Ciclo, Familia, JustificativaNaoRealizado, RegistroAtividade, RelatorioCiclo, RespostaPesquisa } from './tipos';
 
-/**
- * Na demonstração, o coordenador da porta é o que tem mais municípios (no empate, o de menor número), como na tela
- * antiga. Na versão real, é quem entrou.
- */
-export function coordenadorDaDemonstracao(dados: Pick<DadosSemaforo, 'municipios'>): number {
-  const municipios = new Map<number, number>();
-  for (const m of dados.municipios) {
-    for (const c of new Set(m.projetos.map((p) => p.coordenador))) {
-      if (c !== null) municipios.set(c, (municipios.get(c) ?? 0) + 1);
-    }
-  }
-  return [...municipios].sort(([a, x], [b, y]) => y - x || a - b)[0]?.[0] ?? 0;
-}
+// O coordenador da porta mora em `dados.ts`, que o usa para a demonstração das telas 7.0 e 7.2 (sem importar daqui).
+export { coordenadorDaDemonstracao } from './dados';
 
 /** O nome da ação como as telas 7.x escrevem: "4ª formação · remota · 3 h/aula" na formação; o nome do plano nas outras. */
 export function nomeDaAcao(a: Pick<AcaoPlano, 'acao' | 'modalidade' | 'carga_horaria'>): string {

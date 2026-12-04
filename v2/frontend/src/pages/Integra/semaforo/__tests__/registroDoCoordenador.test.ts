@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
+import { coordenadorDaDemonstracao } from '../cicloDoCoordenador';
 import { previaDoIndicador3 } from '../coordenador';
 import { DEMONSTRACAO_DO_COORDENADOR, gerarDadosSemaforo } from '../dados';
 import { somarDiasUteisComFeriados } from '../feriados';
@@ -12,7 +13,6 @@ import {
   atividadesARegistrar,
   cicloEDia,
   confirmarAlinhamento,
-  coordenadorComMaisMunicipios,
   familiasDoPerfil,
   feedbackDa,
   gerarPlano,
@@ -32,7 +32,7 @@ import {
 
 const dados = gerarDadosSemaforo();
 const hoje = dados.data_referencia;
-const demo = coordenadorComMaisMunicipios(dados.municipios);
+const demo = coordenadorDaDemonstracao(dados);
 const idDe = ({ nome, uf }: { nome: string; uf: string }): number => dados.municipios.find((m) => m.nome === nome && m.uf === uf)!.id;
 const novo = idDe(DEMONSTRACAO_DO_COORDENADOR.municipio_novo);
 const canarana = idDe(DEMONSTRACAO_DO_COORDENADOR.previsto_hoje);

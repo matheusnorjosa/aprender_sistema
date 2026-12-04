@@ -60,7 +60,6 @@ import {
 } from './coordenador';
 import { situacaoDaAcao } from './acoesDoCoordenador';
 import { diaUtilAnterior, somarDiasUteisComFeriados } from './feriados';
-import { coordenadorComMaisMunicipios } from './registroDoCoordenador';
 import type {
   AcaoPlano,
   CartaoEtapas,
@@ -89,8 +88,22 @@ export const DATA_REFERENCIA_SEMAFORO = '2026-12-07';
 export const CICLO_ATUAL_SEMAFORO: Ciclo = '2026.4';
 
 /**
- * O que as telas 7.0 e 7.2 mostram na demonstração (D27), na carteira do coordenador com mais municípios
- * (`coordenadorComMaisMunicipios`). Sem sorteio, e depois do sorteio dos registros: o resto dos dados da semente não muda.
+ * Na demonstração, o coordenador da porta é o que tem mais municípios (no empate, o de menor número), como na tela
+ * antiga. Na versão real, é quem entrou.
+ */
+export function coordenadorDaDemonstracao(dados: Pick<DadosSemaforo, 'municipios'>): number {
+  const municipios = new Map<number, number>();
+  for (const m of dados.municipios) {
+    for (const c of new Set(m.projetos.map((p) => p.coordenador))) {
+      if (c !== null) municipios.set(c, (municipios.get(c) ?? 0) + 1);
+    }
+  }
+  return [...municipios].sort(([a, x], [b, y]) => y - x || a - b)[0]?.[0] ?? 0;
+}
+
+/**
+ * O que as telas 7.0 e 7.2 mostram na demonstração (D27), na carteira do coordenador da porta, o com mais municípios
+ * (`coordenadorDaDemonstracao`). Sem sorteio, e depois do sorteio dos registros: o resto dos dados da semente não muda.
  * - `previsto_hoje`: a atividade de estudo de Canarana fica para hoje (i4 p10, "Previsto para hoje"), e o feedback dela,
  *   5 dias úteis depois. A prévia do Indicador 3 de Canarana sobe de 50% para 100% ao registrar.
  * - `municipio_novo`: Campo Largo entra na carteira com um projeto novo (TEMA). O coordenador foi informado em 23/11, fez o
@@ -1440,7 +1453,7 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
 
   // O que o coordenador fez: os registros do dia, os cartões e o relatório de cada ciclo fechado. A história de Aracati
   // (cronograma amarelo em 2026.3) reprograma a formação que faltou (a 6ª, de 21/09) para 03/11 (D24; o i4 p11 desenha o caso com uma visita).
-  const coordenadorDemo = coordenadorComMaisMunicipios(municipios);
+  const coordenadorDemo = coordenadorDaDemonstracao({ municipios });
   const rngDoCoordenador = criarPrng(semente + 2);
   const aracati = municipios.find((m) => `${m.nome}-${m.uf}` === chave(H.escuta_no_fim_do_ciclo))!.id;
   const registrados = registrarCoordenadores(

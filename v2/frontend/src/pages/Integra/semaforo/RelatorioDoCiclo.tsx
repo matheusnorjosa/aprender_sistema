@@ -6,9 +6,10 @@
  * gestora pedagógica reabre.
  *
  * O envio abre no fim do ciclo. Na demonstração, que está no meio do Ciclo 4, a faixa da demonstração tem "Simular o
- * fim do ciclo" (`?simular=fim`), para percorrer a conferência e o envio antes.
+ * fim do ciclo" (`?simular=fim`), para percorrer a conferência e o envio antes, e "Ver o ciclo em 15/09" (`?dia=`,
+ * `useDadosDoDia`), para ver a tela com atividades a justificar, como no desenho; nesse dia, o envio fica desligado.
  */
-import { useId, useState, type FormEvent, type JSX } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type JSX } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
 import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../../components/ResponsiveTable';
@@ -26,15 +27,24 @@ import {
 } from './cicloDoCoordenador';
 import { contarCronograma, montarRelatorioCiclo, percentualDe } from './coordenador';
 import { nomeDoMunicipio } from './componentes/corEAlerta';
+import { VerNoDiaDoDesenho } from './componentes/PecasDoCoordenador';
 import { BotaoPrincipal, Bolinha, CartaoZona, ComoLerEstaTela, Selo, SeloNeutro } from './componentes/PecasDoDesenho';
+import { DIA_DO_DESENHO, useDadosDoDia } from './diaDoDesenho';
 import { RAIZ } from './navegacao';
-import { corCronograma, ROTULO_COR } from './regras';
+import { corCronograma, ROTULO_COR, somarDias } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
 import type { AcaoPlano, Ciclo, RelatorioCiclo } from './tipos';
 
 const { tons } = VISUAL_SEMAFORO;
 const diaMes = (data: string): string => formatarDia(data).slice(0, 5);
 const TOM_DA_COR = { verde: 'verde', amarelo: 'amarelo', vermelho: 'vermelho', sem_dado: 'neutro' } as const;
+
+/** i4 p11 Z6: o caminho do relatório depois do envio. */
+const DEPOIS_DO_ENVIO = [
+  'O relatório entra na consolidação do ciclo.',
+  'A gestora de referência pode confirmar ou corrigir o cronograma na escuta; vale o confirmado.',
+  'O Indicador 3 vai para o Comitê, junto com os outros quatro indicadores.',
+] as const;
 
 /** Uma linha da Z2: um município ou o Total. */
 interface Linha {
@@ -66,7 +76,8 @@ function entraNo(data: string): string {
 }
 
 export default function RelatorioDoCiclo(): JSX.Element {
-  const { dados, parametros, enviarRelatorioCiclo } = useSemaforoDemo();
+  const { parametros, enviarRelatorioCiclo } = useSemaforoDemo();
+  const { dados, noDesenho } = useDadosDoDia();
   const [busca] = useSearchParams();
   const hoje = dados.data_referencia;
   const ciclo = dados.ciclo_atual;
@@ -116,9 +127,11 @@ export default function RelatorioDoCiclo(): JSX.Element {
     percentual: null,
   };
 
-  // Z3: as formações e visitas previstas no ciclo que não foram feitas e cujo dia já passou.
+  // Z3: as formações e visitas previstas no ciclo que não foram feitas e cujo dia já passou; com o envio aberto, todas as
+  // do ciclo (o relatório enviado conta até o fim, e o "Simular o fim do ciclo" abre antes dele).
+  const corte = abriu ? somarDias(fim, 1) : hoje;
   const naoRealizadas = municipios.flatMap((m) =>
-    contarCronograma(dados, m.id, ciclo, hoje, coordenador).faltam.filter((a) => previstaEm(a, ciclo) < hoje),
+    contarCronograma(dados, m.id, ciclo, abriu ? fim : hoje, coordenador).faltam.filter((a) => previstaEm(a, ciclo) < corte),
   );
   const justificadas = new Map(relatorios.flatMap((r) => r.justificativas.map((j) => [j.acao_plano, j] as const)));
 
@@ -129,15 +142,23 @@ export default function RelatorioDoCiclo(): JSX.Element {
   const [erros, setErros] = useState<string[]>([]);
   const [aviso, setAviso] = useState<string | null>(null);
   const idMotivo = useId();
+  // WCAG 2.4.3: o botão some com o envio; o foco vai para o aviso, e não volta ao topo da página.
+  const avisoRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (aviso) avisoRef.current?.focus();
+  }, [aviso]);
 
   const faltaJustificar = naoRealizadas.some((a) => (textos[a.id] ?? '').trim() === '');
   const motivo = enviado
     ? null
     : !abriu
       ? `O envio abre no fim do ciclo, em ${formatarDia(fim)}.`
-      : !conferi || !justifiquei || faltaJustificar
-        ? 'Para enviar, marque as duas confirmações e escreva a justificativa de cada atividade não realizada.'
-        : null;
+      : noDesenho
+        ? `Em ${diaMes(DIA_DO_DESENHO)}, a tela só mostra como era: desmarque "Ver o ciclo em ${diaMes(DIA_DO_DESENHO)}" para enviar.`
+        : !conferi || !justifiquei || faltaJustificar
+          ? 'Para enviar, marque as duas confirmações e escreva a justificativa de cada atividade não realizada.'
+          : null;
+  const doDia = noDesenho ? `dia=${DIA_DO_DESENHO}` : '';
 
   const enviar = (e: FormEvent<HTMLFormElement>): void => {
     e.preventDefault();
@@ -158,14 +179,19 @@ export default function RelatorioDoCiclo(): JSX.Element {
   const numeroComLink = (l: Linha, par: [number, number], familia: 'A' | 'C', rotulo: string): JSX.Element => {
     const texto = `${par[0]} / ${par[1]}`;
     if (l.municipio === null) return <strong className="tabular-nums">{texto}</strong>;
+    // "0 / 0" não tem registro para mostrar: fica em texto, sem uma parada de Tab que leva a uma lista vazia.
+    if (par[0] + par[1] === 0) return <span className="tabular-nums">{texto}</span>;
+    // WCAG 2.5.3: o nome do link começa pelo texto visível; o complemento fica só para o leitor de tela.
     return (
       <Link
-        to={`${RAIZ}/coordenador/registros?municipio=${l.municipio}&familia=${familia}`}
-        aria-label={`${rotulo} em ${l.nome}: ${par[0]} previstas, ${par[1]} realizadas. Ver os registros`}
+        to={`${RAIZ}/coordenador/registros?municipio=${l.municipio}&familia=${familia}${doDia && `&${doDia}`}`}
         className="tabular-nums underline"
         style={{ color: VISUAL_SEMAFORO.link }}
       >
         {texto}
+        <span className="sr-only">
+          : {rotulo} em {l.nome}, previstas / realizadas. Ver os registros
+        </span>
       </Link>
     );
   };
@@ -237,13 +263,15 @@ export default function RelatorioDoCiclo(): JSX.Element {
 
       {/* Z2 (T7.3-03) */}
       <section aria-labelledby="resumo-municipio">
-        <h2 id="resumo-municipio" className="m-0 mb-3 flex flex-wrap items-baseline gap-x-2 text-lg font-bold">
-          <Bolinha numero={2} />
-          <span>Resumo por município</span>
-          <span className="text-sm font-normal" style={{ color: VISUAL_SEMAFORO.apoio }}>
+        <div className="mb-3 flex flex-wrap items-baseline gap-x-2">
+          <h2 id="resumo-municipio" className="m-0 flex items-baseline gap-2 text-lg font-bold">
+            <Bolinha numero={2} />
+            <span>Resumo por município</span>
+          </h2>
+          <span className="text-sm" style={{ color: VISUAL_SEMAFORO.apoio }}>
             previstas / realizadas · clique em um número para ver os registros
           </span>
-        </h2>
+        </div>
         <ResponsiveTable<Linha>
           caption={<span className="sr-only">Resumo por município: previstas / realizadas</span>}
           rowKey={(l) => l.chave}
@@ -266,9 +294,11 @@ export default function RelatorioDoCiclo(): JSX.Element {
                 {naoRealizadas.map((a) => {
                   const gravada = justificadas.get(a.id);
                   const nova = novasDatas[a.id] ?? '';
+                  const semTexto = conferi && justifiquei && (textos[a.id] ?? '').trim() === '';
                   return (
                     <li key={a.id}>
-                      <p className="m-0 mb-2 flex flex-wrap items-center gap-2">
+                      {/* O município e a ação dão nome aos dois campos dela (aria-describedby): os rótulos se repetem. */}
+                      <p id={`acao-${a.id}`} className="m-0 mb-2 flex flex-wrap items-center gap-2">
                         <Selo tom="vermelho">{nomeDe(a.municipio)}</Selo>
                         <strong>{nomeBase(a.acao)}{a.familia === 'C' ? ' · visita' : ''}</strong>
                         <span style={{ color: VISUAL_SEMAFORO.apoio }}>prazo {diaMes(previstaEm(a, ciclo))}</span>
@@ -289,6 +319,8 @@ export default function RelatorioDoCiclo(): JSX.Element {
                               className={CLASSE_CAMPO}
                               required
                               aria-required="true"
+                              aria-invalid={semTexto}
+                              aria-describedby={`acao-${a.id}`}
                               value={textos[a.id] ?? ''}
                               onChange={(e) => setTextos({ ...textos, [a.id]: e.target.value })}
                             />
@@ -302,9 +334,9 @@ export default function RelatorioDoCiclo(): JSX.Element {
                                 id={`nova-${a.id}`}
                                 type="date"
                                 className={`${CLASSE_CAMPO} sm:w-auto`}
-                                min={hoje}
+                                min={somarDias(hoje, 1)}
                                 value={nova}
-                                aria-describedby={`entra-${a.id}`}
+                                aria-describedby={`acao-${a.id} entra-${a.id}`}
                                 onChange={(e) => setNovasDatas({ ...novasDatas, [a.id]: e.target.value })}
                               />
                               <span id={`entra-${a.id}`} className="text-sm" style={{ color: VISUAL_SEMAFORO.apoio }}>
@@ -341,7 +373,7 @@ export default function RelatorioDoCiclo(): JSX.Element {
               </ul>
             )}
             <p className="m-0 mt-3">
-              <Link to={`${RAIZ}/coordenador/registros`}>ver os {registros.length} registros do ciclo</Link>
+              <Link to={`${RAIZ}/coordenador/registros${doDia && `?${doDia}`}`}>ver os {registros.length} registros do ciclo</Link>
             </p>
           </CartaoZona>
         </div>
@@ -349,8 +381,9 @@ export default function RelatorioDoCiclo(): JSX.Element {
         <div className="grid gap-4">
           {/* Z5 (T7.3-06) */}
           <CartaoZona numero={5} titulo="Conferir e enviar" destaque="verde">
+            {/* Logo depois do envio, o aviso abaixo já diz a data: a confirmação aparece uma vez só. */}
             {enviado ? (
-              <p className="m-0">Enviado em {formatarDia(enviadoEm ?? hoje)}.</p>
+              !aviso && <p className="m-0">Enviado em {formatarDia(enviadoEm ?? hoje)}.</p>
             ) : (
               <div className="grid gap-3">
                 <label className="flex items-center gap-2">
@@ -373,7 +406,7 @@ export default function RelatorioDoCiclo(): JSX.Element {
             )}
             <div aria-live="polite">
               {aviso && (
-                <p className="m-0 mt-2 font-semibold" style={{ color: tons.verde.texto }}>
+                <p ref={avisoRef} tabIndex={-1} className="m-0 mt-2 font-semibold" style={{ color: tons.verde.texto }}>
                   {aviso}
                 </p>
               )}
@@ -392,10 +425,14 @@ export default function RelatorioDoCiclo(): JSX.Element {
 
           {/* Z6 (T7.3-07) */}
           <CartaoZona numero={6} titulo="O que acontece depois" fundo={VISUAL_SEMAFORO.fundo}>
-            <ul className="m-0 grid gap-2 pl-5" style={{ listStyleType: 'disc' }}>
-              <li>O relatório entra na consolidação do ciclo.</li>
-              <li>A gestora de referência pode confirmar ou corrigir o cronograma na escuta; vale o confirmado.</li>
-              <li>O Indicador 3 vai para o Comitê, junto com os outros quatro indicadores.</li>
+            {/* i4 p11 Z6: as bolinhas verdes do desenho no lugar do disco preto. */}
+            <ul role="list" className="m-0 grid list-none gap-2 p-0">
+              {DEPOIS_DO_ENVIO.map((texto) => (
+                <li key={texto} className="flex items-baseline gap-2">
+                  <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ background: VISUAL_SEMAFORO.principal }} />
+                  {texto}
+                </li>
+              ))}
             </ul>
           </CartaoZona>
         </div>
@@ -404,31 +441,34 @@ export default function RelatorioDoCiclo(): JSX.Element {
   );
 }
 
-/** A faixa da demonstração da 7.3 (G9): "Simular o fim do ciclo", que abre o envio antes do fim. */
+/** A faixa da demonstração da 7.3 (G9): "Simular o fim do ciclo", que abre o envio antes do fim, e o dia do desenho. */
 export function DemonstracaoDoRelatorio(): JSX.Element {
-  const { dados } = useSemaforoDemo();
+  const { dados } = useDadosDoDia();
   const [busca, setBusca] = useSearchParams();
   const { fim } = periodoDoCiclo(dados.ciclo_atual);
   const id = useId();
   return (
-    <p className="m-0">
-      <label htmlFor={id} className="inline-flex items-center gap-2 font-semibold">
-        <input
-          id={id}
-          type="checkbox"
-          className="size-5"
-          checked={busca.get('simular') === 'fim'}
-          onChange={(e) => {
-            const nova = new URLSearchParams(busca);
-            if (e.target.checked) nova.set('simular', 'fim');
-            else nova.delete('simular');
-            setBusca(nova, { replace: true });
-          }}
-        />
-        Simular o fim do ciclo
-      </label>{' '}
-      A demonstração está no {nomeDoCiclo(dados.ciclo_atual)}, que termina em {formatarDia(fim)}. Marque para conferir e enviar o relatório antes disso.
-    </p>
+    <div className="grid gap-2">
+      <p className="m-0">
+        <label htmlFor={id} className="inline-flex items-center gap-2 font-semibold">
+          <input
+            id={id}
+            type="checkbox"
+            className="size-5"
+            checked={busca.get('simular') === 'fim'}
+            onChange={(e) => {
+              const nova = new URLSearchParams(busca);
+              if (e.target.checked) nova.set('simular', 'fim');
+              else nova.delete('simular');
+              setBusca(nova, { replace: true });
+            }}
+          />
+          Simular o fim do ciclo
+        </label>{' '}
+        A tela está no {nomeDoCiclo(dados.ciclo_atual)}, que termina em {formatarDia(fim)}. Marque para conferir e enviar o relatório antes disso.
+      </p>
+      <VerNoDiaDoDesenho />
+    </div>
   );
 }
 

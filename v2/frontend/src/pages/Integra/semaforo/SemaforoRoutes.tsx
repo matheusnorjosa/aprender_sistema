@@ -26,6 +26,7 @@ import { TEMA_DO_SEMAFORO, VARIAVEIS_SEMAFORO } from '../visual';
 import Administracao from './Administracao';
 import Comite, { ComoLerDoComite, DemonstracaoDoComite } from './Comite';
 import { FaixaDaDemonstracao, TelaDoDesenho, TelaPorVir } from './componentes/Moldura';
+import { VerNoDiaDoDesenho } from './componentes/PecasDoCoordenador';
 import { AvisoQuemVe } from './componentes/PecasDoRegistro';
 import type { DadosSemaforo } from './dados';
 import FichaMunicipio, { ForaDoPainelDaFicha } from './FichaMunicipio';
@@ -154,7 +155,14 @@ export default function SemaforoRoutes({ dados }: SemaforoRoutesProps): JSX.Elem
               />
               <Route path="indicadores" element={<IndicadoresSpe />} />
               {/* As telas do coordenador (Interfaces v4): 7.1 e 7.3 aqui; 7.0 e 7.2 chegam no PR L2. */}
-              <Route path="coordenador" element={<TelaDoDesenho tela={coordenador} comoLer={<ComoLerPainelDoCiclo />}><PainelDoCiclo /></TelaDoDesenho>} />
+              <Route
+                path="coordenador"
+                element={
+                  <TelaDoDesenho tela={coordenador} comoLer={<ComoLerPainelDoCiclo />} demonstracao={<VerNoDiaDoDesenho />}>
+                    <PainelDoCiclo />
+                  </TelaDoDesenho>
+                }
+              />
               <Route path="coordenador/inicio/:id" element={<TelaPorVir tela={TELAS_POR_VIR.inicio} />} />
               <Route path="coordenador/registrar" element={<TelaPorVir tela={TELAS_POR_VIR.registrar} />} />
               <Route
@@ -165,7 +173,10 @@ export default function SemaforoRoutes({ dados }: SemaforoRoutesProps): JSX.Elem
                   </TelaDoDesenho>
                 }
               />
-              <Route path="coordenador/registros" element={<TelaDoDesenho tela={registros}><RegistrosDoCiclo /></TelaDoDesenho>} />
+              <Route
+                path="coordenador/registros"
+                element={<TelaDoDesenho tela={registros} demonstracao={<VerNoDiaDoDesenho />}><RegistrosDoCiclo /></TelaDoDesenho>}
+              />
               <Route path="coordenador/resultados" element={<TelaDoDesenho tela={resultados}><ResultadosDoCoordenador /></TelaDoDesenho>} />
               {/* D21: a devolutiva é um bloco de "Resultados dos meus municípios"; o endereço antigo leva para lá. */}
               <Route path="coordenador/devolutiva/:id" element={<Navigate to={`${RAIZ}/coordenador/resultados`} replace />} />

@@ -397,8 +397,9 @@ describe('Semáforo — links do Mapa da plataforma (N47 e M-08)', { timeout: 60
     abrir(R);
     await screen.findByRole('heading', { level: 1, name: /^Mapa da plataforma/ });
     const cartaoEl = screen.getByRole('listitem', { name: cartao });
-    // Um link só por cartão, o da linha "Entra em"; no do coordenador e formador, também as telas 7.0, 7.2 e 7.3.
-    const links = cartao === 'Coordenador pedagógico e formador' ? ['Tela 7.0 · Início no município', link, '7.2', '7.3'] : [link];
+    // Um link só por cartão, o da linha "Entra em"; no do coordenador e formador, também o "Começa na Tela 7.0" (inferido,
+    // em Para validar). "Registra na 7.2 e envia o relatório na 7.3" fica em texto, como no i4 p01.
+    const links = cartao === 'Coordenador pedagógico e formador' ? ['Tela 7.0 · Início no município', link] : [link];
     expect(within(cartaoEl).getAllByRole('link').map((l) => l.textContent)).toEqual(links);
     const alvo = within(cartaoEl).getByRole('link', { name: link });
     expect(alvo).toHaveAttribute('href', `${R}/${rota}`);
@@ -409,19 +410,24 @@ describe('Semáforo — links do Mapa da plataforma (N47 e M-08)', { timeout: 60
     else expect(screen.queryByRole('navigation', { name: 'Telas do Semáforo' })).toBeNull();
   });
 
-  test.each([
-    ['Tela 7.0 · Início no município', /^\/integra\/semaforo\/coordenador\/inicio\/\d+$/],
-    ['7.2', /^\/integra\/semaforo\/coordenador\/registrar$/],
-    ['7.3', /^\/integra\/semaforo\/coordenador\/relatorio$/],
-  ] as const)('cartão do coordenador: "%s" abre a tela com o perfil do coordenador', async (link, rota) => {
+  test('cartão do coordenador: "Tela 7.0 · Início no município" abre a tela com o perfil do coordenador', async () => {
     const user = userEvent.setup();
     abrir(R);
     await screen.findByRole('heading', { level: 1, name: /^Mapa da plataforma/ });
     const cartao = screen.getByRole('listitem', { name: 'Coordenador pedagógico e formador' });
-    await user.click(within(cartao).getByRole('link', { name: link }));
-    expect(endereco()).toMatch(rota);
+    expect(cartao).toHaveTextContent('Registra na 7.2 e envia o relatório na 7.3');
+    await user.click(within(cartao).getByRole('link', { name: 'Tela 7.0 · Início no município' }));
+    expect(endereco()).toMatch(/^\/integra\/semaforo\/coordenador\/inicio\/\d+$/);
     await screen.findByRole('heading', { level: 1 });
     expect(screen.getByLabelText('Ver como')).toHaveValue('coordenador');
+  });
+
+  test('decisão do dono de 03/12: o cartão da SPE diz "Tela 11 · Configurações", por cima do "Administração" do i4 p01', async () => {
+    abrir(R);
+    await screen.findByRole('heading', { level: 1, name: /^Mapa da plataforma/ });
+    const cartao = screen.getByRole('listitem', { name: 'SPE e gestora operacional' });
+    expect(cartao).toHaveTextContent('Também usa: Tela 4 · Indicadores para a SPE e Tela 11 · Configurações');
+    expect(cartao).not.toHaveTextContent('Administração');
   });
 
   test('o ponto de encontro fica em texto: abrir a Ficha sem trocar o perfil feriria a D5', async () => {

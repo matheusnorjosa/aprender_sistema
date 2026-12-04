@@ -5,7 +5,7 @@
  * As contas do Indicador 3 e do relatório do ciclo são as do motor1 (`coordenador.ts`); aqui só se escolhe e se ordena.
  */
 import { cicloDaData, periodoDoCiclo } from './calendario';
-import { ACOES_DO_PLANO, contarCronograma, feitaEm, type ColetasDoCoordenador } from './coordenador';
+import { ACOES_DO_PLANO, contarCronograma, FORMACOES_NO_I3, feitaEm, type ColetasDoCoordenador } from './coordenador';
 import type { DadosSemaforo } from './dados';
 import { ehDiaUtil } from './feriados';
 import { PARAMETROS_PADRAO, type Parametros } from './parametros';
@@ -102,25 +102,32 @@ export const prazoDaAcao = (a: AcaoPlano): string => a.reprogramada_para ?? a.pr
 const ETAPA_DE_OUTRA_PESSOA: ReadonlySet<number> = new Set([10, 13, 20, 25]);
 
 /**
- * D19: o formador vê em "Meu ciclo" só as ações que ele conduz: as formações (A) e o acompanhamento de sala (C) (F-1 e
+ * D19: o formador vê em "Meu ciclo" os cartões do acompanhamento de sala (C), que ele conduz com o coordenador (F-1 e
  * F-3). Se o dono decidir outra coisa, basta esta lista.
  */
 export const FAMILIAS_DO_FORMADOR: readonly Familia[] = ['A', 'C'];
 
 /**
- * 7.1 Z3: as ações do Plano de Ação ainda não feitas, do início do ciclo em diante, pela ordem do prazo (as dos ciclos
- * anteriores já foram justificadas no relatório daquele ciclo). `familias` recorta (o formador, D19).
+ * D19 e T7.2-06: as ações que o formador conduz, e só elas: as formações do Indicador 3 e, do acompanhamento de sala, a
+ * visita (12 e 19) e a compilação (13 e 20), que é a etapa dele. O relatório ao município (14 e 21) é do coordenador.
  */
-export function proximasAcoes(c: Pick<DadosSemaforo, 'acoes_plano'>, coordenador: number, ciclo: Ciclo, familias?: readonly Familia[]): AcaoPlano[] {
-  const { inicio } = periodoDoCiclo(ciclo);
+export const ACOES_DO_FORMADOR: ReadonlySet<number> = new Set([...FORMACOES_NO_I3, 12, 13, 19, 20]);
+
+/**
+ * 7.1 Z3: as ações do Plano de Ação ainda não feitas no ciclo, do início ao fim dele, pela ordem do prazo (as dos ciclos
+ * anteriores já foram justificadas no relatório daquele ciclo; as dos seguintes entram quando ele chegar). `acoes`
+ * recorta por ação (o formador, D19): com ela, a etapa 2 de cada um aparece para quem a faz.
+ */
+export function proximasAcoes(c: Pick<DadosSemaforo, 'acoes_plano'>, coordenador: number, ciclo: Ciclo, acoes?: ReadonlySet<number>): AcaoPlano[] {
+  const { inicio, fim } = periodoDoCiclo(ciclo);
   return c.acoes_plano
     .filter(
       (a) =>
         a.coordenador === coordenador &&
         a.situacao !== 'concluida' &&
-        !ETAPA_DE_OUTRA_PESSOA.has(a.acao) &&
+        (acoes === undefined ? !ETAPA_DE_OUTRA_PESSOA.has(a.acao) : acoes.has(a.acao)) &&
         prazoDaAcao(a) >= inicio &&
-        (familias === undefined || familias.includes(a.familia)),
+        prazoDaAcao(a) <= fim,
     )
     .sort((a, b) => prazoDaAcao(a).localeCompare(prazoDaAcao(b)) || a.municipio - b.municipio || a.acao - b.acao);
 }
@@ -163,12 +170,14 @@ export interface Pendencias {
 }
 
 /**
- * 7.1 Z5: os feedbacks abertos (a formação já foi feita e o feedback não), as visitas atrasadas (ações 12 e 19), as
- * evidências que faltam nos registros do ciclo e as justificativas que faltam nos relatórios do ciclo ainda não enviados.
+ * 7.1 Z5, só do ciclo: os feedbacks abertos (a formação já foi feita e o feedback não), as visitas atrasadas (ações 12
+ * e 19), as evidências que faltam nos registros e as justificativas que faltam nos relatórios do ciclo não enviados.
  */
 export function pendencias(c: ColetasDoCoordenador & Pick<DadosSemaforo, 'relatorios_ciclo'>, coordenador: number, ciclo: Ciclo): Pendencias {
-  const { inicio } = periodoDoCiclo(ciclo);
-  const doCoordenador = c.acoes_plano.filter((a) => a.coordenador === coordenador && a.situacao !== 'concluida' && prazoDaAcao(a) >= inicio);
+  const { inicio, fim } = periodoDoCiclo(ciclo);
+  const doCoordenador = c.acoes_plano.filter(
+    (a) => a.coordenador === coordenador && a.situacao !== 'concluida' && prazoDaAcao(a) >= inicio && prazoDaAcao(a) <= fim,
+  );
   const feitas = (municipio: number, acao: number): boolean =>
     c.acoes_plano.some((a) => a.coordenador === coordenador && a.municipio === municipio && a.acao === acao && feitaEm(c, a) !== null);
   const feedbacks = doCoordenador.filter((a) => a.familia === 'B' && feitas(a.municipio, FORMACAO_DO_FEEDBACK[a.acao] ?? 0)).length;

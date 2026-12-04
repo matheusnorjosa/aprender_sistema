@@ -5,8 +5,9 @@
  * - "Como meus municípios avaliam": as seis barras com os rótulos exatos, o NPS médio e a caixa "Sem identificação dos
  *   respondentes e sem o registro do momento reservado.". Só aparece com 3 respostas ou mais (plano, pergunta 20):
  *   com menos, ninguém pode adivinhar quem respondeu. É o último ciclo fechado, juntando os municípios do coordenador.
- * - "Devolutivas recebidas" (D21, aprovada pelo dono em 03/12): as observações de formação da gestora pedagógica e a
- *   devolutiva trimestral da gestora de referência (F-5, D8), aqui mesmo, sem tela própria de leitura.
+ * - "Devolutivas recebidas" (D21, aprovada pelo dono em 03/12; X-07): as observações de formação que a gestora
+ *   pedagógica fez para este coordenador (Tela 6), com o texto da devolutiva, e a devolutiva trimestral da gestora de
+ *   referência (F-5, D8), aqui mesmo, sem tela própria de leitura. A data vem com o ano: a lista cobre mais de um.
  */
 import type { JSX } from 'react';
 
@@ -16,7 +17,7 @@ import { nomeDoCiclo } from './calendario';
 import { coordenadorDaDemonstracao, municipiosDoCoordenador } from './cicloDoCoordenador';
 import { nomeDoMunicipio } from './componentes/corEAlerta';
 import { CartaoZona, Selo } from './componentes/PecasDoDesenho';
-import { corMediaPesquisa, corNps, duasCasas, mediaNps } from './regras';
+import { corMediaPesquisa, corNps, duasCasas, mediaNps, ROTULO_COR } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
 import type { CorIndicador } from './tipos';
 
@@ -45,7 +46,7 @@ function CaixaCinza({ children }: { children: string }): JSX.Element {
 }
 
 export default function ResultadosDoCoordenador(): JSX.Element {
-  const { dados, parametros, devolutivas } = useSemaforoDemo();
+  const { dados, parametros, devolutivas, observacoes } = useSemaforoDemo();
   const coordenador = coordenadorDaDemonstracao(dados);
   const meus = new Set(municipiosDoCoordenador(dados, coordenador).map((m) => m.id));
   // O último ciclo fechado: o do ciclo em andamento ainda está recebendo respostas.
@@ -53,20 +54,22 @@ export default function ResultadosDoCoordenador(): JSX.Element {
   const respostas = dados.respostas.filter((r) => meus.has(r.municipio) && r.ciclo === ciclo && r.no_prazo);
   const suficiente = respostas.length >= MINIMO_DE_RESPOSTAS;
   const nps = mediaNps(respostas);
+  const corDoNps = corNps(nps, parametros);
 
   const nomeDe = (id: number): string => {
     const m = dados.municipios.find((x) => x.id === id);
     return m ? nomeDoMunicipio(m) : '';
   };
   const devolutivasRecebidas = [
-    ...dados.tarefas
-      .filter((t) => meus.has(t.municipio) && t.chave === 'observacao_formacao' && t.concluida_em !== null)
-      .map((t) => ({
-        chave: `o${t.id}`,
-        data: t.concluida_em ?? '',
+    // As da Tela 6 para este coordenador (as de outro coordenador do mesmo município não são dele).
+    ...observacoes
+      .filter((o) => o.coordenador === coordenador)
+      .map((o) => ({
+        chave: `o${o.id}`,
+        data: o.data,
         titulo: 'Observação de formação',
-        autor: `${nomeDe(t.municipio)} · Gestora pedagógica · pontos fortes e aspectos a melhorar`,
-        texto: null as string | null,
+        autor: `${nomeDe(o.municipio)} · Gestora pedagógica · ${o.formacao}`,
+        texto: o.devolutiva,
       })),
     ...devolutivas
       .filter((d) => d.coordenador === coordenador)
@@ -91,14 +94,24 @@ export default function ResultadosDoCoordenador(): JSX.Element {
                     <span aria-hidden="true" className="h-2 rounded-full" style={{ background: VISUAL_SEMAFORO.tons.neutro.fundo }}>
                       <span className="block h-2 rounded-full" style={{ width: `${(valor / 4) * 100}%`, background: COR_FORTE[cor] }} />
                     </span>
-                    <span className="text-right font-semibold tabular-nums">{duasCasas(valor)}</span>
+                    {/* WCAG 1.4.1: a cor da barra também por escrito, para quem não a vê. */}
+                    <span className="text-right font-semibold tabular-nums">
+                      {duasCasas(valor)}
+                      <span className="sr-only"> · {ROTULO_COR[cor]}</span>
+                    </span>
                   </li>
                 );
               })}
             </ul>
             <p className="m-0 mt-3 flex items-center justify-between gap-2 border-0 border-t border-solid pt-3" style={{ borderColor: VISUAL_SEMAFORO.borda }}>
               <span>NPS médio</span>
-              {nps === null ? <Selo tom="neutro">— Sem dado</Selo> : <Selo tom={TOM[corNps(nps, parametros)]}>{duasCasas(nps)}</Selo>}
+              {nps === null ? (
+                <Selo tom="neutro">— Sem dado</Selo>
+              ) : (
+                <Selo tom={TOM[corDoNps]}>
+                  {duasCasas(nps)} · {ROTULO_COR[corDoNps]}
+                </Selo>
+              )}
             </p>
             <CaixaCinza>Sem identificação dos respondentes e sem o registro do momento reservado.</CaixaCinza>
           </>
@@ -115,7 +128,7 @@ export default function ResultadosDoCoordenador(): JSX.Element {
             {devolutivasRecebidas.map((d) => (
               <li key={d.chave} className="border-0 border-b border-solid py-2 last:border-b-0" style={{ borderColor: VISUAL_SEMAFORO.borda }}>
                 <strong className="block">
-                  {d.titulo} · {formatarDia(d.data).slice(0, 5)}
+                  {d.titulo} · {formatarDia(d.data)}
                 </strong>
                 <span className="block" style={{ color: VISUAL_SEMAFORO.apoio }}>
                   {d.autor}

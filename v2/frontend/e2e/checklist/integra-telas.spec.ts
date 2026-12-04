@@ -319,6 +319,10 @@ const TELAS: readonly TelaIntegra[] = [
   { path: '/integra/semaforo/coordenador/relatorio', marco: 'Relatório do ciclo: conferir e enviar' },
   { path: '/integra/semaforo/coordenador/relatorio?simular=fim', marco: 'Relatório do ciclo: conferir e enviar' },
   { path: '/integra/semaforo/coordenador/registros', marco: 'Registros do ciclo' },
+  // A faixa da demonstração no dia do desenho (15/09): prévias em cor, cartões em etapas e o não realizado a justificar.
+  { path: '/integra/semaforo/coordenador?dia=2026-09-15', marco: 'Painel do ciclo do coordenador' },
+  { path: '/integra/semaforo/coordenador/relatorio?dia=2026-09-15&simular=fim', marco: 'Relatório do ciclo: conferir e enviar' },
+  { path: '/integra/semaforo/coordenador/registros?dia=2026-09-15', marco: 'Registros do ciclo' },
   { path: '/integra/semaforo/coordenador/resultados', marco: 'Resultados dos meus municípios' },
   { path: '/integra/semaforo/ocorrencia/nova', marco: 'Registro de ocorrência', preparar: montarOcorrencia },
   { path: '/integra/semaforo/ocorrencias', marco: 'Minhas ocorrências', preparar: conferirColunasDeMinhasOcorrencias },

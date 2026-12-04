@@ -1,17 +1,23 @@
 /**
  * Peças das telas do coordenador (Interfaces v4, i4 p08 a p11; adendo de 03/12 da especificação de fidelidade): o selo
- * da família (L11), a situação da ação do plano (L12), a legenda "Famílias de registro" e as etapas dos cartões C e D.
+ * da família (L11), a situação da ação do plano (L12), a legenda "Famílias de registro", as etapas dos cartões C e D e
+ * a caixa "Ver o ciclo em 15/09" da faixa da demonstração.
  */
-import type { JSX } from 'react';
+import { useId, type JSX } from 'react';
+import { useSearchParams } from 'react-router';
 
+import { formatarDia } from '../../ica/componentes/estilos';
 import { VISUAL_SEMAFORO } from '../../visual';
+import { diaDoCiclo } from '../cicloDoCoordenador';
+import { cicloDaData, nomeDoCiclo } from '../calendario';
 import { ROTULO_FAMILIA } from '../coordenador';
+import { DIA_DO_DESENHO } from '../diaDoDesenho';
 import type { Familia, SituacaoAcao } from '../tipos';
 import { Selo } from './PecasDoDesenho';
 
 /**
  * L11: a letra branca num quadrado da cor da família. As cores do desenho escurecidas até 4,5:1 com o branco (conferido
- * em `__tests__/PecasDoCoordenador.test.tsx`): A verde, B azul, C laranja, D roxo, E cinza-escuro.
+ * em `src/pages/Integra/__tests__/IntegraLayout.test.tsx`): A verde, B azul, C laranja, D roxo, E cinza-escuro.
  */
 export const COR_FAMILIA = {
   A: VISUAL_SEMAFORO.principal,
@@ -105,5 +111,37 @@ export function EtapasDoCartao({ etapas }: { etapas: readonly { nome: string; es
         </li>
       ))}
     </ol>
+  );
+}
+
+/**
+ * A caixa da faixa da demonstração que mostra as telas do coordenador no dia do desenho (`?dia=`, `useDadosDoDia`). O
+ * "hoje" da demonstração (07/12) tem tudo registrado até ontem: sem ela, a 7.1 sai toda verde e sem cartões.
+ */
+export function VerNoDiaDoDesenho(): JSX.Element {
+  const [busca, setBusca] = useSearchParams();
+  const id = useId();
+  const ciclo = cicloDaData(DIA_DO_DESENHO);
+  const dia = formatarDia(DIA_DO_DESENHO).slice(0, 5);
+  return (
+    <p className="m-0">
+      <label htmlFor={id} className="inline-flex items-center gap-2 font-semibold">
+        <input
+          id={id}
+          type="checkbox"
+          className="size-5"
+          checked={busca.get('dia') === DIA_DO_DESENHO}
+          onChange={(e) => {
+            const nova = new URLSearchParams(busca);
+            if (e.target.checked) nova.set('dia', DIA_DO_DESENHO);
+            else nova.delete('dia');
+            setBusca(nova, { replace: true });
+          }}
+        />
+        Ver o ciclo em {dia} (dia {diaDoCiclo(ciclo, DIA_DO_DESENHO).dia} do {nomeDoCiclo(ciclo)}, como no desenho)
+      </label>{' '}
+      Hoje, na demonstração, tudo o que estava previsto até ontem já foi registrado. Marque para ver a tela como estava em {dia}: os
+      registros daquele dia em diante saem da conta, e nada é gravado.
+    </p>
   );
 }

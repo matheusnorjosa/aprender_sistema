@@ -53,6 +53,7 @@ import {
 } from './pedagogica';
 import { municipiosDoCoordenador } from './cicloDoCoordenador';
 import { montarRelatorioCiclo } from './coordenador';
+import { somarDiasUteisComFeriados } from './feriados';
 import { DIAS_ENTRE_REUNIOES, lista, periodicidadeDaCor, statusDaOcorrencia, tarefaAberta, validarDecisao } from './regras';
 import type {
   AcaoDoPlanoDeAcao,
@@ -353,11 +354,18 @@ export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemafo
       return { ...estado, devolutivas: [...estado.devolutivas, acao.devolutiva] };
     case 'relatorio_ciclo': {
       // Tela 7.3 (N58): o relatório do mesmo coordenador, município e ciclo substitui o rascunho; a nova data de cada
-      // não realizado reprograma a ação, que passa a contar como prevista no ciclo da nova data (D24).
+      // não realizado reprograma a ação, que passa a contar como prevista no ciclo da nova data (D24). A situação é
+      // refeita pela nova data, como o gerador faz: a ação deixa de estar "atrasada".
       const mesmo = (a: RelatorioCiclo, b: RelatorioCiclo): boolean => a.coordenador === b.coordenador && a.municipio === b.municipio && a.ciclo === b.ciclo;
       const relatorios_ciclo = [...d.relatorios_ciclo.filter((r) => !acao.relatorios.some((n) => mesmo(r, n))), ...acao.relatorios];
       const novaData = new Map(acao.relatorios.flatMap((r) => r.justificativas.flatMap((j) => (j.nova_data ? [[j.acao_plano, j.nova_data] as const] : []))));
-      const acoes_plano = d.acoes_plano.map((a) => (novaData.has(a.id) ? { ...a, reprogramada_para: novaData.get(a.id)! } : a));
+      const atencaoAte = somarDiasUteisComFeriados(d.data_referencia, 5);
+      const acoes_plano = d.acoes_plano.map((a) => {
+        const nova = novaData.get(a.id);
+        if (nova === undefined) return a;
+        const situacao = nova < d.data_referencia ? 'atrasada' : nova <= atencaoAte ? 'atencao' : 'no_prazo';
+        return { ...a, reprogramada_para: nova, situacao } as const;
+      });
       return { ...estado, dados: { ...d, relatorios_ciclo, acoes_plano } };
     }
     case 'anotacao':

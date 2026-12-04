@@ -287,7 +287,7 @@ export const TELAS_DO_DESENHO = {
     titulo: 'Registro de ocorrência',
     linhaDeCima: 'Tela 8 · Relacionamento e distribuidores',
     pergunta: 'recebi um contato do município: como registro em menos de um minuto?',
-    pagina: 9,
+    pagina: 12,
   },
   // X-03: sem desenho no PDF, montada só com as peças dele.
   ocorrencias: { titulo: 'Minhas ocorrências' },
@@ -295,20 +295,20 @@ export const TELAS_DO_DESENHO = {
     titulo: 'Registro da reunião de escuta e do momento reservado',
     linhaDeCima: 'Tela 9 · Gestora de referência',
     pergunta: 'o que o município disse na reunião, e o cronograma confere com o que foi relatado?',
-    pagina: 10,
+    pagina: 13,
     caixaAoLado: true,
   },
   pesquisa: {
     titulo: 'Pesquisa de satisfação no celular',
     linhaDeCima: 'Tela 10 · Articuladores municipais (sem acesso ao sistema)',
     pergunta: 'como o articulador avalia a parceria em poucos minutos, pelo celular?',
-    pagina: 11,
+    pagina: 14,
   },
   administracao: {
     titulo: 'Configurações · parâmetros do Semáforo',
     linhaDeCima: 'Tela 11 · SPE e gestora operacional',
     pergunta: 'como ajustar limites e prazos sem reprogramar o sistema?',
-    pagina: 12,
+    pagina: 15,
     caixaAoLado: true,
   },
   pedagogica: {

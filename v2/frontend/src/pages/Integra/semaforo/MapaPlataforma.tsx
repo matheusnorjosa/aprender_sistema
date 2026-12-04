@@ -3,10 +3,10 @@
  * M-08 e o adendo de 03/12, V-01 e V-02), com os textos do PDF.
  *
  * Links: a p1 do PDF não tem nenhum (`links.md`: p1 = 0). A linha "Entra em" de cada perfil vira link, pela proposta
- * N47 (M-08): ele troca o "Ver como" para o perfil do cartão e abre a porta dele. No cartão do coordenador e do
- * formador, também as telas 7.0, 7.2 e 7.3 das outras linhas viram link, com o perfil do coordenador. A segunda linha dos
- * outros cartões ("Também usa", "Registra na"…) e o ponto de encontro ficam em texto, como no desenho: o ponto de
- * encontro abriria a Ficha sem trocar o perfil, e o coordenador, o Relacionamento e o articulador não abrem a Ficha (D5).
+ * N47 (M-08): ele troca o "Ver como" para o perfil do cartão e abre a porta dele. O "Começa na Tela 7.0" do coordenador
+ * segue o mesmo padrão (inferido, em "Para validar"). As outras linhas ("Também usa", "Registra na 7.2 e envia o
+ * relatório na 7.3"…) e o ponto de encontro ficam em texto, como no desenho: o ponto de encontro abriria a Ficha sem
+ * trocar o perfil, e o coordenador, o Relacionamento e o articulador não abrem a Ficha (D5).
  */
 import type { JSX, ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -15,7 +15,7 @@ import { VISUAL_SEMAFORO } from '../visual';
 import { coordenadorDaDemonstracao, municipioNovoDaDemonstracao } from './cicloDoCoordenador';
 import { CabecalhoDaTela } from './componentes/Moldura';
 import { Bolinha, PilulaCor, SeloPrazo, Tendencia } from './componentes/PecasDoDesenho';
-import { ITENS, perfilPorChave, RAIZ, usePerfil, type ChavePerfil } from './navegacao';
+import { perfilPorChave, RAIZ, usePerfil, type ChavePerfil } from './navegacao';
 import { useSemaforoDemo } from './SemaforoDemoContext';
 
 /** M-03: o caminho do dado, da escuta à ação; o Comitê decide é o único em destaque. */
@@ -37,6 +37,7 @@ const PORTAS: readonly { perfil: ChavePerfil; titulo?: string; pergunta: string;
     perfil: 'spe',
     pergunta: 'Qual a cor de cada município neste ciclo?',
     entra: 'Tela 1 · Painel do Comitê',
+    // Decisão do dono de 03/12 (~19h50): a Tela 11 se chama Configurações, por cima do "Administração" do i4 p01.
     segunda: 'Também usa: Tela 4 · Indicadores para a SPE e Tela 11 · Configurações',
   },
   {
@@ -95,11 +96,6 @@ export default function MapaPlataforma(): JSX.Element {
   const { dados } = useSemaforoDemo();
   // A Tela 7.0 é de um município novo do coordenador (D27: na demonstração, o do "coordenador informado" mais recente).
   const novo = municipioNovoDaDemonstracao(dados, coordenadorDaDemonstracao(dados));
-  const doCoordenador = (rota: string, texto: string): JSX.Element => (
-    <Link to={`${RAIZ}/${rota}`} onClick={() => escolher('coordenador')}>
-      <strong>{texto}</strong>
-    </Link>
-  );
 
   return (
     <div className="max-w-[1500px]">
@@ -157,7 +153,10 @@ export default function MapaPlataforma(): JSX.Element {
                 <p className="m-0 mt-2 text-lg font-semibold">“{p.pergunta}”</p>
                 {p.comeca && novo !== null && (
                   <p className="m-0 mt-2" style={APOIO}>
-                    Começa na {doCoordenador(`coordenador/inicio/${novo}`, p.comeca)}
+                    Começa na{' '}
+                    <Link to={`${RAIZ}/coordenador/inicio/${novo}`} onClick={() => escolher('coordenador')}>
+                      <strong>{p.comeca}</strong>
+                    </Link>
                   </p>
                 )}
                 <p className={`m-0 ${p.comeca ? '' : 'mt-2'}`} style={APOIO}>
@@ -173,7 +172,7 @@ export default function MapaPlataforma(): JSX.Element {
                 )}
                 {p.perfil === 'coordenador' && (
                   <p className="m-0" style={APOIO}>
-                    Registra na {doCoordenador(ITENS.registrarCiclo.rota, '7.2')} e envia o relatório na {doCoordenador(ITENS.relatorioCiclo.rota, '7.3')}
+                    Registra na 7.2 e envia o relatório na 7.3
                   </p>
                 )}
               </li>

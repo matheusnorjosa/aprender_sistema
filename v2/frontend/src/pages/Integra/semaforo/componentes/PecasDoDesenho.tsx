@@ -237,13 +237,31 @@ export function AbaConfidencial({ children, tom = 'vermelho' }: { children: Reac
   );
 }
 
-/** Bolinha numerada das zonas e do "Como ler" (G8): número branco no verde (ou no vermelho, na zona de risco). */
-export function Bolinha({ numero, vermelha = false, className = '' }: { numero: number; vermelha?: boolean; className?: string }): JSX.Element {
+/** O âmbar forte do desenho (o da barra amarela da Tela 7.1). */
+const BOLINHA_AMBAR = '#e3a008';
+
+/** Bolinha numerada das zonas e do "Como ler" (G8): número branco no verde (ou no vermelho, na zona de risco; escuro no âmbar, na de atenção). */
+export function Bolinha({
+  numero,
+  vermelha = false,
+  ambar = false,
+  className = '',
+}: {
+  numero: number;
+  vermelha?: boolean;
+  /** A bolinha âmbar da zona de atenção (i4 p11 Z3), com o número escuro: o branco no âmbar não chega a 4,5:1. */
+  ambar?: boolean;
+  className?: string;
+}): JSX.Element {
   return (
     <span
       aria-hidden="true"
-      className={`inline-flex size-6 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white ${className}`}
-      style={{ background: vermelha ? VISUAL_SEMAFORO.bolinhaVermelha : VISUAL_SEMAFORO.principal }}
+      className={`inline-flex size-6 shrink-0 items-center justify-center rounded-full text-sm font-bold ${className}`}
+      style={
+        ambar
+          ? { background: BOLINHA_AMBAR, color: '#1f1f1f' }
+          : { background: vermelha ? VISUAL_SEMAFORO.bolinhaVermelha : VISUAL_SEMAFORO.principal, color: '#fff' }
+      }
     >
       {numero}
     </span>
@@ -307,7 +325,9 @@ export function CartaoZona({ titulo, numero, destaque, fundo, nivel = 2, ajuda, 
   // No alto, centrada na 1ª linha (28 px): se o título quebra, a bolinha não fica entre as duas linhas.
   const tituloDaZona = (
     <Titulo id={id} className="m-0 flex items-start gap-2 text-lg font-bold">
-      {numero !== undefined && <Bolinha numero={numero} vermelha={destaque === 'vermelho' || destaque === 'rosa'} className="mt-0.5" />}
+      {numero !== undefined && (
+        <Bolinha numero={numero} vermelha={destaque === 'vermelho' || destaque === 'rosa'} ambar={destaque === 'ambar'} className="mt-0.5" />
+      )}
       {titulo}
     </Titulo>
   );

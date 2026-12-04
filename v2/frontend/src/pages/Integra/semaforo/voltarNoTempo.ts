@@ -1,13 +1,13 @@
 /**
- * Para os testes das telas do coordenador: os dados da demonstração como estariam num dia anterior ao "hoje" dela
+ * Para a faixa da demonstração e os testes das telas do coordenador: os dados como estariam num dia anterior ao "hoje" dela
  * (07/12/2026). Os registros e as etapas dos cartões feitos de `hoje` em diante somem, a situação de cada ação é
  * refeita para o dia (como o gerador faz) e os relatórios do ciclo enviados depois dele ficam de fora. Assim a Tela 7.1
  * pode ser vista no meio de um ciclo com ações por fazer, como no desenho (i4 p09: dia 41 do Ciclo 3, 15/09).
  */
-import { cicloDaData } from '../calendario';
-import { feitaEm } from '../coordenador';
-import type { DadosSemaforo } from '../dados';
-import { somarDiasUteisComFeriados } from '../feriados';
+import { cicloDaData } from './calendario';
+import { feitaEm } from './coordenador';
+import type { DadosSemaforo } from './dados';
+import { somarDiasUteisComFeriados } from './feriados';
 
 export function voltarNoTempo(dados: DadosSemaforo, hoje: string): DadosSemaforo {
   const registros = dados.registros.filter((r) => r.data < hoje);

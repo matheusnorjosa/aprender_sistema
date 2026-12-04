@@ -4,8 +4,9 @@
  * próximas ações do Plano de Ação, os cartões em etapas, as pendências e o relatório do ciclo que se monta sozinho.
  *
  * Os números saem dos registros do dia (motor1, `coordenador.ts`): nada é digitado aqui. Os nomes dos municípios não
- * são link (D5). O formador (D19) vê a mesma tela recortada no que ele conduz (`FAMILIAS_DO_FORMADOR`), sem as
- * pendências e sem o relatório, que são do coordenador.
+ * são link (D5). O formador (D19) vê a mesma tela recortada no que ele conduz (`ACOES_DO_FORMADOR` e os cartões C), sem
+ * as pendências e sem o relatório, que são do coordenador. Na demonstração, a faixa mostra a tela no dia do desenho
+ * (`useDadosDoDia`).
  */
 import { useId, type JSX, type ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -15,6 +16,7 @@ import { formatarDia } from '../ica/componentes/estilos';
 import { VISUAL_SEMAFORO } from '../visual';
 import { nomeDoCiclo, periodoDoCiclo } from './calendario';
 import {
+  ACOES_DO_FORMADOR,
   cartoesEmAndamento,
   coordenadorDaDemonstracao,
   diaDoCiclo,
@@ -25,13 +27,22 @@ import {
   pendencias,
   prazoDaAcao,
   proximasAcoes,
+  relatorioGravado,
   textoPercentual,
   type CartaoEmAndamento,
 } from './cicloDoCoordenador';
 import { previaDoIndicador3, type PreviaDoIndicador3 } from './coordenador';
+import type { DadosSemaforo } from './dados';
+import { useDadosDoDia } from './diaDoDesenho';
 import { somarDiasUteisComFeriados } from './feriados';
 import { Bolinha, ComoLerEstaTela, PilulaCor, Selo } from './componentes/PecasDoDesenho';
-import { EtapasDoCartao, LegendaFamilias, SeloFamilia, SeloSituacaoDaAcao, type EstadoDaEtapa } from './componentes/PecasDoCoordenador';
+import {
+  EtapasDoCartao,
+  LegendaFamilias,
+  SeloFamilia,
+  SeloSituacaoDaAcao,
+  type EstadoDaEtapa,
+} from './componentes/PecasDoCoordenador';
 import { RAIZ, usePerfil } from './navegacao';
 import { corCronograma } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
@@ -43,20 +54,25 @@ const diaMes = (data: string): string => formatarDia(data).slice(0, 5);
 /** As cores fortes do desenho na barra e na borda de cima do cartão: o número vem escrito ao lado (4.1). */
 const COR_FORTE: Record<CorIndicador, string> = { verde: '#2aac55', amarelo: '#e3a008', vermelho: VISUAL_SEMAFORO.bolinhaVermelha, sem_dado: '#8c8c8c' };
 
-/** Uma zona do painel sem cartão em volta (Z1 a Z4 do desenho): a bolinha, o título em h2 e a ajuda cinza ao lado. */
+/**
+ * Uma zona do painel sem cartão em volta (Z1 a Z4 do desenho): a bolinha e o título em h2 e, ao lado, fora do nome do
+ * título, a ajuda cinza.
+ */
 function Zona({ numero, titulo, ajuda, children }: { numero: number; titulo: string; ajuda?: string; children: ReactNode }): JSX.Element {
   const id = useId();
   return (
     <section aria-labelledby={id} className="min-w-0">
-      <h2 id={id} className="m-0 mb-3 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-lg font-bold">
-        <Bolinha numero={numero} />
-        <span>{titulo}</span>
+      <div className="mb-3 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+        <h2 id={id} className="m-0 flex items-baseline gap-2 text-lg font-bold">
+          <Bolinha numero={numero} />
+          <span>{titulo}</span>
+        </h2>
         {ajuda && (
-          <span className="text-sm font-normal" style={{ color: VISUAL_SEMAFORO.apoio }}>
+          <span className="text-sm" style={{ color: VISUAL_SEMAFORO.apoio }}>
             {ajuda}
           </span>
         )}
-      </h2>
+      </div>
       {children}
     </section>
   );
@@ -94,10 +110,11 @@ function OndeEstou({ ciclo, hoje }: { ciclo: Ciclo; hoje: string }): JSX.Element
       </div>
       <div>
         <Barra fracao={dia / total} cor="#2aac55" marca={0.5} />
-        <p className="m-0 mt-1 flex justify-between gap-2 text-sm" style={{ color: VISUAL_SEMAFORO.apoio }}>
+        {/* Três colunas iguais: o rótulo do meio fica embaixo da marca de 50%, qualquer que seja a largura das pontas. */}
+        <p className="m-0 mt-1 grid grid-cols-3 gap-2 text-sm" style={{ color: VISUAL_SEMAFORO.apoio }}>
           <span>início</span>
-          <span>metade · revisar prévia</span>
-          <span>{faltam === 1 ? 'falta 1 dia' : `faltam ${faltam} dias`}</span>
+          <span className="text-center">metade · revisar prévia</span>
+          <span className="text-right">{faltam === 1 ? 'falta 1 dia' : `faltam ${faltam} dias`}</span>
         </p>
       </div>
     </section>
@@ -114,8 +131,14 @@ function textoFalta(previa: PreviaDoIndicador3, hoje: string): string {
 }
 
 /** T7.1-03: um cartão por município com formação ou visita prevista no ciclo. */
-function PreviaDoIndicador({ municipios }: { municipios: readonly { id: number; nome: string; uf: string; previa: PreviaDoIndicador3 }[] }): JSX.Element {
-  const { dados, parametros } = useSemaforoDemo();
+function PreviaDoIndicador({
+  municipios,
+  hoje,
+}: {
+  municipios: readonly { id: number; nome: string; uf: string; previa: PreviaDoIndicador3 }[];
+  hoje: string;
+}): JSX.Element {
+  const { parametros } = useSemaforoDemo();
   if (municipios.length === 0) return <p className="m-0">Nenhuma formação ou visita prevista neste ciclo.</p>;
   return (
     <ul role="list" className="m-0 grid list-none gap-3 p-0" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(16rem, 100%), 1fr))' }}>
@@ -143,7 +166,7 @@ function PreviaDoIndicador({ municipios }: { municipios: readonly { id: number; 
               <Barra fracao={previstas === 0 ? 0 : realizadas / previstas} cor={COR_FORTE[cor]} />
             </div>
             <p className="m-0 mt-2 text-sm" style={{ color: VISUAL_SEMAFORO.apoio }}>
-              {textoFalta(m.previa, dados.data_referencia)}
+              {textoFalta(m.previa, hoje)}
             </p>
           </li>
         );
@@ -262,14 +285,45 @@ function Pendencias({ p }: { p: ReturnType<typeof pendencias> }): JSX.Element {
   );
 }
 
-/** T7.1-07: o relatório do ciclo que se monta sozinho; o "Conferir e enviar" (N50) só abre no fim do ciclo. */
-function RelatorioMontando({ ciclo, hoje, previa }: { ciclo: Ciclo; hoje: string; previa: PreviaDoIndicador3 }): JSX.Element {
+/**
+ * T7.1-07: o relatório do ciclo que se monta sozinho; o "Conferir e enviar" (N50) só abre no fim do ciclo. Depois do
+ * envio (7.3), ele diz quando foi enviado e leva só a ler: reabrir é da gestora pedagógica.
+ */
+function RelatorioMontando({ dados, coordenador }: { dados: DadosSemaforo; coordenador: number }): JSX.Element {
+  const hoje = dados.data_referencia;
+  const ciclo = dados.ciclo_atual;
   const { fim } = periodoDoCiclo(ciclo);
   const aberto = hoje >= fim;
   const id = useId();
   const motivo = useId();
+  const previa = previaDoIndicador3(dados, ciclo, hoje, { coordenador });
   const registradas = previa.formacoes_realizadas + previa.visitas_realizadas;
   const previstas = previa.formacoes_previstas + previa.visitas_previstas;
+  const gravados = municipiosDoCoordenador(dados, coordenador).map((m) => relatorioGravado(dados, coordenador, m.id, ciclo));
+  const enviadoEm = gravados.length > 0 && gravados.every((r) => r?.situacao === 'enviado') ? gravados.map((r) => r?.enviado_em ?? '').sort().at(-1) : undefined;
+  if (enviadoEm !== undefined) {
+    return (
+      <section aria-labelledby={id} className="flex flex-wrap items-center gap-4 rounded-[10px] border border-solid p-4" style={{ borderColor: VISUAL_SEMAFORO.borda, background: VISUAL_SEMAFORO.fundo }}>
+        <div className="min-w-0 flex-1 basis-64">
+          <h2 id={id} className="m-0 flex flex-wrap items-baseline gap-2 text-lg font-bold">
+            <Bolinha numero={6} />
+            Relatório do ciclo
+            <Selo tom="verde">enviado</Selo>
+          </h2>
+          <p className="m-0 text-sm" style={{ color: VISUAL_SEMAFORO.apoio }}>
+            Enviado em {diaMes(enviadoEm)}. Só a gestora pedagógica reabre.
+          </p>
+        </div>
+        <Link
+          to={`${RAIZ}/coordenador/relatorio`}
+          className="inline-flex min-h-10 items-center rounded-lg border border-solid bg-white px-4 font-semibold no-underline hover:underline"
+          style={{ borderColor: VISUAL_SEMAFORO.caixaBorda, color: VISUAL_SEMAFORO.link }}
+        >
+          Ver o relatório
+        </Link>
+      </section>
+    );
+  }
   return (
     <section aria-labelledby={id} className="flex flex-wrap items-center gap-4 rounded-[10px] border border-solid p-4" style={{ borderColor: VISUAL_SEMAFORO.borda, background: VISUAL_SEMAFORO.fundo }}>
       <div className="min-w-0 flex-1 basis-64">
@@ -300,7 +354,7 @@ function RelatorioMontando({ ciclo, hoje, previa }: { ciclo: Ciclo; hoje: string
 }
 
 export default function PainelDoCiclo(): JSX.Element {
-  const { dados } = useSemaforoDemo();
+  const { dados } = useDadosDoDia();
   const { perfil } = usePerfil();
   const formador = perfil.chave === 'formador';
   const hoje = dados.data_referencia;
@@ -313,7 +367,7 @@ export default function PainelDoCiclo(): JSX.Element {
     const m = dados.municipios.find((x) => x.id === id);
     return m ? nomeDoMunicipio(m) : '';
   };
-  const acoes = proximasAcoes(dados, coordenador, ciclo, formador ? FAMILIAS_DO_FORMADOR : undefined);
+  const acoes = proximasAcoes(dados, coordenador, ciclo, formador ? ACOES_DO_FORMADOR : undefined);
   const cartoes = cartoesEmAndamento(dados, coordenador, ciclo).filter((k) => !formador || FAMILIAS_DO_FORMADOR.includes(k.cartao.familia));
   const nome = dados.coordenadores.find((c) => c.id === coordenador)?.nome;
 
@@ -326,9 +380,9 @@ export default function PainelDoCiclo(): JSX.Element {
       )}
       <OndeEstou ciclo={ciclo} hoje={hoje} />
       <Zona numero={2} titulo="Prévia do Indicador 3 · se o ciclo fechasse hoje" ajuda="formações + visitas realizadas ÷ previstas no ciclo">
-        <PreviaDoIndicador municipios={municipios} />
+        <PreviaDoIndicador municipios={municipios} hoje={hoje} />
       </Zona>
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] xl:items-start">
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] xl:items-start">
         <Zona numero={3} titulo="Próximas ações" ajuda="geradas do Plano de Ação, pela ordem do prazo">
           <ProximasAcoes acoes={acoes} hoje={hoje} nomeDe={nomeDe} />
         </Zona>
@@ -345,41 +399,49 @@ export default function PainelDoCiclo(): JSX.Element {
             </h2>
             <Pendencias p={pendencias(dados, coordenador, ciclo)} />
           </section>
-          <RelatorioMontando ciclo={ciclo} hoje={hoje} previa={previaDoIndicador3(dados, ciclo, hoje, { coordenador })} />
+          <RelatorioMontando dados={dados} coordenador={coordenador} />
         </div>
       )}
     </div>
   );
 }
 
-/** G8: "Como ler esta tela", "Por que assim" e a legenda "Famílias de registro" (i4 p09), com o texto do PDF. */
+/** O "Como ler" da 7.1, zona a zona, com o texto do PDF (i4 p09). */
+const ITENS_DO_COMO_LER = [
+  {
+    titulo: 'Onde estou no ciclo:',
+    texto: 'o número do ciclo, o dia de hoje e a data de entrega do relatório. O marco da metade lembra de revisar a prévia.',
+  },
+  {
+    titulo: 'Prévia do Indicador 3:',
+    texto: 'a cor que cada município teria se o ciclo fechasse hoje, e o que falta para chegar a 90%.',
+  },
+  {
+    titulo: 'Próximas ações:',
+    texto: 'as ações do Plano de Ação em ordem de prazo, com a família (A a E) e o botão para registrar.',
+  },
+  {
+    titulo: 'Cartões em etapas:',
+    texto: 'acompanhamento de sala e avaliação avançam em três passos; mostra quem precisa agir agora.',
+  },
+  { titulo: 'Pendências:', texto: 'feedbacks abertos, atrasos e evidências faltando, em uma linha.' },
+  {
+    titulo: 'Relatório do ciclo:',
+    texto: 'vai se montando sozinho com os registros e só abre para conferência no fim do ciclo.',
+  },
+] as const;
+
+/**
+ * G8: "Como ler esta tela", "Por que assim" e a legenda "Famílias de registro" (i4 p09), com o texto do PDF. O formador
+ * não tem as zonas 5 e 6: o "Como ler" dele para na 4.
+ */
 export function ComoLerPainelDoCiclo(): JSX.Element {
+  const { perfil } = usePerfil();
+  const itens = ITENS_DO_COMO_LER.slice(0, perfil.chave === 'formador' ? 4 : undefined);
   return (
     <div>
       <ComoLerEstaTela
-        itens={[
-          {
-            titulo: 'Onde estou no ciclo:',
-            texto: 'o número do ciclo, o dia de hoje e a data de entrega do relatório. O marco da metade lembra de revisar a prévia.',
-          },
-          {
-            titulo: 'Prévia do Indicador 3:',
-            texto: 'a cor que cada município teria se o ciclo fechasse hoje, e o que falta para chegar a 90%.',
-          },
-          {
-            titulo: 'Próximas ações:',
-            texto: 'as ações do Plano de Ação em ordem de prazo, com a família (A a E) e o botão para registrar.',
-          },
-          {
-            titulo: 'Cartões em etapas:',
-            texto: 'acompanhamento de sala e avaliação avançam em três passos; mostra quem precisa agir agora.',
-          },
-          { titulo: 'Pendências:', texto: 'feedbacks abertos, atrasos e evidências faltando, em uma linha.' },
-          {
-            titulo: 'Relatório do ciclo:',
-            texto: 'vai se montando sozinho com os registros e só abre para conferência no fim do ciclo.',
-          },
-        ]}
+        itens={itens}
         porQue="A antiga Tela 7 mostrava o que entregar. Esta mostra o caminho até o verde: o coordenador vê a prévia do indicador durante o ciclo e consegue reagir antes do Comitê. A planilha de controle deixa de existir."
       />
       <LegendaFamilias />

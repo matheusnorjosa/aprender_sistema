@@ -15,11 +15,11 @@ import { ROTULO_FAMILIA } from './coordenador';
 import { nomeDoMunicipio } from './componentes/corEAlerta';
 import { SeloFamilia } from './componentes/PecasDoCoordenador';
 import { LinhaDeFiltros, Selo } from './componentes/PecasDoDesenho';
-import { useSemaforoDemo } from './SemaforoDemoContext';
+import { useDadosDoDia } from './diaDoDesenho';
 import type { Familia } from './tipos';
 
 export default function RegistrosDoCiclo(): JSX.Element {
-  const { dados } = useSemaforoDemo();
+  const { dados } = useDadosDoDia();
   const [busca, setBusca] = useSearchParams();
   const coordenador = coordenadorDaDemonstracao(dados);
   const municipios = municipiosDoCoordenador(dados, coordenador);

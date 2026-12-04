@@ -5,11 +5,11 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  ACOES_DO_FORMADOR,
   cartoesEmAndamento,
   coordenadorDaDemonstracao,
   diaDoCiclo,
   diasUteisAte,
-  FAMILIAS_DO_FORMADOR,
   municipioNovoDaDemonstracao,
   municipiosDoCoordenador,
   nomeBase,
@@ -22,14 +22,15 @@ import {
   textoPercentual,
 } from '../cicloDoCoordenador';
 import { periodoDoCiclo } from '../calendario';
-import { feitaEm } from '../coordenador';
+import { feitaEm, previaDoIndicador3 } from '../coordenador';
 import { gerarDadosSemaforo } from '../dados';
-import { voltarNoTempo } from './voltarNoTempo';
+import { DIA_DO_DESENHO } from '../diaDoDesenho';
+import { voltarNoTempo } from '../voltarNoTempo';
 
 const DADOS = gerarDadosSemaforo();
 const EU = coordenadorDaDemonstracao(DADOS);
 /** O dia do desenho da 7.1 (i4 p09): dia 41 do Ciclo 3 · 2026. */
-const NO_DESENHO = voltarNoTempo(DADOS, '2026-09-15');
+const NO_DESENHO = voltarNoTempo(DADOS, DIA_DO_DESENHO);
 
 describe('o coordenador da demonstração', () => {
   it('é o que tem o número de municípios mais perto dos 3 do desenho; no empate, o de menor número', () => {
@@ -83,25 +84,40 @@ describe('os nomes das ações como as telas escrevem', () => {
 
 describe('Z3 e Z4 da 7.1 no dia do desenho (15/09)', () => {
   const ciclo = NO_DESENHO.ciclo_atual;
-  const { inicio } = periodoDoCiclo(ciclo);
+  const { inicio, fim } = periodoDoCiclo(ciclo);
 
-  it('próximas ações: só as não feitas, do ciclo em diante, pela ordem do prazo, sem a etapa 2 dos cartões', () => {
+  it('próximas ações: só as não feitas do ciclo, do início ao fim dele, pela ordem do prazo, sem a etapa 2 dos cartões', () => {
     const acoes = proximasAcoes(NO_DESENHO, EU, ciclo);
     expect(acoes.length).toBeGreaterThan(0);
     for (const a of acoes) {
       expect(a.coordenador).toBe(EU);
       expect(a.situacao).not.toBe('concluida');
-      expect(prazoDaAcao(a) >= inicio).toBe(true);
+      // A tela diz "Nenhuma ação a fazer até o fim do ciclo": as do ciclo seguinte (19/10 em diante) ficam de fora.
+      expect(prazoDaAcao(a) >= inicio && prazoDaAcao(a) <= fim, `${a.acao} ${prazoDaAcao(a)}`).toBe(true);
       expect([10, 13, 20, 25]).not.toContain(a.acao);
     }
     const prazos = acoes.map(prazoDaAcao);
     expect(prazos).toEqual([...prazos].sort());
   });
 
-  it('D19: o formador vê só as famílias que conduz (A e C)', () => {
-    const doFormador = proximasAcoes(NO_DESENHO, EU, ciclo, FAMILIAS_DO_FORMADOR);
-    expect(new Set(doFormador.map((a) => a.familia))).toEqual(new Set(['A', 'C'].filter((f) => doFormador.some((a) => a.familia === f))));
-    expect(doFormador.every((a) => FAMILIAS_DO_FORMADOR.includes(a.familia))).toBe(true);
+  it('a demonstração no dia do desenho tem o que o i4 p09 mostra: prévia abaixo de 90%, cartões C e D e as famílias A a D', () => {
+    const previas = municipiosDoCoordenador(NO_DESENHO, EU).map((m) => previaDoIndicador3(NO_DESENHO, ciclo, DIA_DO_DESENHO, { municipio: m.id, coordenador: EU }));
+    expect(previas.some((p) => p.percentual !== null && p.percentual < 90)).toBe(true);
+    const cartoes = cartoesEmAndamento(NO_DESENHO, EU, ciclo).map((k) => k.cartao.familia);
+    expect(cartoes).toContain('C');
+    expect(cartoes).toContain('D');
+    const familias = new Set(proximasAcoes(NO_DESENHO, EU, ciclo).map((a) => a.familia));
+    for (const f of ['A', 'B', 'C', 'D'] as const) expect(familias, f).toContain(f);
+  });
+
+  it('D19 e T7.2-06: o formador vê as ações que conduz, com a compilação (etapa dele) e sem o relatório ao município', () => {
+    const doFormador = proximasAcoes(NO_DESENHO, EU, ciclo, ACOES_DO_FORMADOR);
+    expect(doFormador.length).toBeGreaterThan(0);
+    expect(doFormador.every((a) => ACOES_DO_FORMADOR.has(a.acao))).toBe(true);
+    expect(doFormador.some((a) => a.acao === 14 || a.acao === 21)).toBe(false);
+    // O cartão C do desenho está na compilação: ela aparece para o formador, e não para o coordenador.
+    expect(doFormador.some((a) => a.acao === 13 || a.acao === 20)).toBe(true);
+    expect(proximasAcoes(NO_DESENHO, EU, ciclo).some((a) => a.acao === 13 || a.acao === 20)).toBe(false);
   });
 
   it('cartões em etapas: os abertos, com a etapa de agora sendo a primeira não feita', () => {

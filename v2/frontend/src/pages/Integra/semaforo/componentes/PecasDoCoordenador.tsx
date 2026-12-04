@@ -120,7 +120,8 @@ export function HouveOcorrencia({
                     className="mt-1 size-4 shrink-0"
                     checked={escolhido}
                     onChange={() => aoMudar({ ...valor, tipo })}
-                    aria-describedby={`${id}-${tipo}-ex`}
+                    // Focado pelo "Salvar", o rádio diz o erro: no foco por script, a descrição do grupo não é lida (WCAG 3.3.1).
+                    aria-describedby={`${id}-${tipo}-ex${faltas.tipo ? ` ${id}-tipo-erro` : ''}`}
                     aria-invalid={faltas.tipo ? true : undefined}
                   />
                   <span className="min-w-0">

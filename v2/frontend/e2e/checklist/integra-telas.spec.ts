@@ -56,6 +56,8 @@ const MUNICIPIO_VERMELHO = '5';
 const MUNICIPIO_REUNIAO_RECENTE = '34';
 /** `HISTORIA_DO_COORDENADOR.municipio_novo` (Campo Largo-PR), a Tela 7.0. Conferido em `semaforo/__tests__/registroDoCoordenador.test.ts`. */
 const MUNICIPIO_NOVO = '72';
+/** A gestora de referência de Campo Largo-PR (`MUNICIPIO_NOVO`): a lista Tarefas dela tem o bloco "Início em município novo". */
+const GESTORA_DO_MUNICIPIO_NOVO = '211';
 
 interface TelaIntegra {
   path: string;
@@ -127,12 +129,55 @@ async function errosDaFichaA(page: Page): Promise<void> {
  */
 async function erroDaFichaD(page: Page): Promise<void> {
   const main = page.locator('main#main');
-  await main.getByLabel('Ver como').selectOption('coordenador');
-  await main.getByRole('button', { name: 'Abrir' }).click();
-  await main.getByRole('navigation', { name: 'Telas do Semáforo' }).getByRole('link', { name: 'Registrar' }).click();
+  await registrarComoCoordenador(page);
   await main.getByRole('button', { name: /^Avaliação/ }).click();
   await main.getByRole('button', { name: 'Salvar · 2 min' }).click();
   await expect(main.getByText('Escolha a evidência: uma foto ou um arquivo.')).toBeVisible();
+}
+
+/** Tela 7.2 como o coordenador: entra pelo "Registrar" do menu (aberta direto, a 7.2 é a porta do formador, D19). */
+async function registrarComoCoordenador(page: Page): Promise<void> {
+  const main = page.locator('main#main');
+  await main.getByLabel('Ver como').selectOption('coordenador');
+  await main.getByRole('button', { name: 'Abrir' }).click();
+  await main.getByRole('navigation', { name: 'Telas do Semáforo' }).getByRole('link', { name: 'Registrar' }).click();
+}
+
+/** Tela 7.2: a confirmação da ficha A, com a prévia do Indicador 3 e o cartão do feedback. */
+async function confirmacaoDaFichaA(page: Page): Promise<void> {
+  const main = page.locator('main#main');
+  await registrarComoCoordenador(page);
+  await main.getByRole('button', { name: 'Registrar esta' }).click();
+  await main.getByLabel('Inscritos').fill('20');
+  await main.getByLabel('Presentes').fill('18');
+  await main.getByLabel('+ Foto da lista ou print da sala').setInputFiles({ name: 'lista.png', mimeType: 'image/png', buffer: Buffer.from('x') });
+  await main.getByRole('button', { name: 'Salvar · 2 min' }).click();
+  await expect(main.getByRole('heading', { level: 3, name: 'Formação registrada' })).toBeVisible();
+  await expect(main.getByRole('region', { name: 'Feedback aberto' })).toBeVisible();
+}
+
+/** Tela 7.2: a ficha B (feedback em 3 frases) com os erros. */
+async function errosDaFichaB(page: Page): Promise<void> {
+  const main = page.locator('main#main');
+  await confirmacaoDaFichaA(page);
+  await main.getByRole('button', { name: 'Fazer agora' }).click();
+  await main.getByRole('button', { name: 'Salvar · 3 min' }).click();
+  await expect(main.getByText('Escreva o que funcionou.')).toBeVisible();
+}
+
+/** Tela 7.2: a ficha E dentro do celular, a mesma da Tela 7.0. */
+async function fichaENoCelular(page: Page): Promise<void> {
+  const main = page.locator('main#main');
+  await registrarComoCoordenador(page);
+  await main.getByRole('button', { name: /^Articulação/ }).click();
+  await expect(main.getByRole('button', { name: 'Registrar e gerar o plano' })).toBeVisible();
+}
+
+/** Tarefas da gestora de referência de Campo Largo, com o bloco "Início em município novo" (D27). */
+async function tarefasComInicio(page: Page): Promise<void> {
+  const main = page.locator('main#main');
+  await main.getByRole('navigation', { name: 'Telas do Semáforo' }).getByRole('link', { name: 'Tarefas' }).click();
+  await expect(main.getByRole('link', { name: /^Início no município · / })).toBeVisible();
 }
 
 /**
@@ -416,6 +461,15 @@ const TELAS: readonly TelaIntegra[] = [
   { path: '/integra/semaforo/coordenador/registrar', marco: 'Registro rápido da atividade' },
   { path: '/integra/semaforo/coordenador/registrar', marco: 'Registro rápido da atividade', estado: 'erros da ficha A, com a ocorrência aberta', preparar: errosDaFichaA },
   { path: '/integra/semaforo/coordenador/registrar', marco: 'Registro rápido da atividade', estado: 'erro da evidência na ficha D', preparar: erroDaFichaD },
+  { path: '/integra/semaforo/coordenador/registrar', marco: 'Registro rápido da atividade', estado: 'confirmação com a prévia do I3 e o feedback', preparar: confirmacaoDaFichaA },
+  { path: '/integra/semaforo/coordenador/registrar', marco: 'Registro rápido da atividade', estado: 'erros da ficha B', preparar: errosDaFichaB },
+  { path: '/integra/semaforo/coordenador/registrar', marco: 'Registro rápido da atividade', estado: 'ficha E no celular', preparar: fichaENoCelular },
+  {
+    path: `/integra/semaforo/gestora?gestora=${GESTORA_DO_MUNICIPIO_NOVO}`,
+    marco: 'Painel da gestora de referência',
+    estado: 'Tarefas com o bloco "Início em município novo"',
+    preparar: tarefasComInicio,
+  },
   { path: '/integra/semaforo/pesquisa', marco: 'Pesquisa de satisfação no celular', preparar: abrirPesquisa },
   // A 600 px, entre o cartão do celular e a tabela, a Z2 rolava 11 px; a 320 px, com os erros do vermelho, 131 px (revisão do P2).
   { path: '/integra/semaforo/configuracoes/parametros', marco: 'Configurações · parâmetros do Semáforo', preparar: mostrarErrosDosParametros, larguras: [320, 600] },

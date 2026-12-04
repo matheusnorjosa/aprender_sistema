@@ -56,7 +56,7 @@ describe('a demonstração do gerador (D27)', () => {
     expect(prazosDaArticulacao('2026-12-04')).toEqual({ remota: '2026-12-11', presencial: '2026-12-18' });
   });
 
-  it('a atividade de estudo de Canarana fica para hoje: é o "previsto para hoje" da 7.2', () => {
+  it('a atividade de estudo de Centenário do Sul fica para hoje: é o "previsto para hoje" da 7.2', () => {
     const previsto = previstoParaHoje(dados, demo, 'coordenador', hoje);
     expect(previsto?.quando).toEqual({ tipo: 'hoje' });
     expect(previsto?.atividade.acao).toMatchObject({ municipio: prevista, acao: 31, familia: 'A', modalidade: 'remota', carga_horaria: 4 });

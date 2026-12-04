@@ -9,9 +9,10 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import Comite from '../Comite';
-import { aplicarVermelhoAutomatico, gerarDadosSemaforo, periodoDoCiclo, type DadosSemaforo } from '../dados';
+import { aplicarVermelhoAutomatico, gerarDadosSemaforo, HISTORIA_DO_COORDENADOR, periodoDoCiclo, type DadosSemaforo } from '../dados';
 import FichaMunicipio from '../FichaMunicipio';
 import IndicadoresSpe from '../IndicadoresSpe';
+import InicioNoMunicipio from '../InicioNoMunicipio';
 import { PerfilContext, perfilPorChave } from '../navegacao';
 import PainelGestora from '../PainelGestora';
 import { RelatoriosDoCicloDaPedagogica } from '../PainelPedagogica';
@@ -297,6 +298,14 @@ describe('o parâmetro novo não muda o histórico: vale do ciclo aberto em dian
     expect(within(ciclo4).getByText('Prazo: 7º dia útil após o fim do ciclo (12/01)')).toBeInTheDocument();
     // O Ciclo 3 fechou antes do ciclo aberto: segue o prazo de antes.
     expect(within(screen.getByRole('region', { name: 'Ciclo 3 · 2026' })).getByText('Prazo: 5º dia útil após o fim do ciclo (26/10)')).toBeInTheDocument();
+  });
+
+  it('Tela 7.0: o prazo do 1º contato com a SME é o da Tela 11', async () => {
+    const novo = DADOS.municipios.find((m) => m.nome === HISTORIA_DO_COORDENADOR.municipio_novo.nome)!;
+    const rota = `/integra/semaforo/coordenador/inicio/${novo.id}`;
+    mostrar(com((x) => void (x.dias_uteis_primeiro_contato_sme = 3)), <InicioNoMunicipio />, rota, '/integra/semaforo/coordenador/inicio/:id');
+    // Informado em 23/11 (segunda-feira): 3 dias úteis dão 26/11, e não o 30/11 do padrão (5).
+    expect(await screen.findByText(/^até 26\/11 \(3 dias úteis após ser informado/)).toBeInTheDocument();
   });
 
   it('7.3: o Indicador 3 do ciclo fechado segue a faixa de antes', async () => {

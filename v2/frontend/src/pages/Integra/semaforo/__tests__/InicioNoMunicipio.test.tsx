@@ -153,7 +153,9 @@ describe('Tela 7.0 · Início no município', { timeout: 30000 }, () => {
     expect(screen.queryByRole('button', { name: 'Registrar e gerar o plano' })).not.toBeInTheDocument();
     await user.type(screen.getByLabelText('Data do alinhamento'), '2026-12-04');
     await user.click(screen.getByRole('button', { name: 'Informar a data' }));
-    expect(screen.getByText('Aguarda a confirmação do coordenador.')).toBeInTheDocument();
+    const aguarda = screen.getByText('Aguarda a confirmação do coordenador.');
+    // WCAG 2.4.3: o formulário some, e o foco fica no passo 2, e não no body.
+    await waitFor(() => expect(aguarda.closest('li')).toHaveFocus());
   });
 
   test('E-4: o coordenador confirma a data que a gestora criou; antes disso, o passo 2 é o "fazer agora"', async () => {
@@ -193,6 +195,14 @@ describe('Tela 7.0 · Início no município', { timeout: 30000 }, () => {
     await screen.findByRole('heading', { level: 1, name: 'Início no município: articulação com a SME' });
     expect(screen.getByText(/Este município não tem início no município em andamento na sua carteira\./)).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: /Novo município na sua carteira/ })).not.toBeInTheDocument();
+  });
+
+  test('D19: o formador, que entra pela 7.2, não abre a 7.0: vê a nota e volta ao meu ciclo', async () => {
+    await abrirDepoisDe(`${R}/coordenador/registrar`);
+    expect(screen.getByText(/^O início no município é do coordenador e da gestora de referência\./)).toHaveAttribute('role', 'note');
+    expect(screen.getByRole('link', { name: 'Voltar ao meu ciclo' })).toHaveAttribute('href', `${R}/coordenador`);
+    expect(screen.queryByRole('heading', { level: 2, name: /Novo município/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Ficha E · Reunião de articulação com a SME' })).not.toBeInTheDocument();
   });
 
   test('a gestora de referência de outra carteira não abre o início deste município', async () => {

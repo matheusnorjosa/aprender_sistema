@@ -20,12 +20,13 @@ import type { AcaoPlano, Ciclo, CartaoEtapas, Conducao, DataAncora, Familia, Mod
 /** O que o registro do coordenador muda nos dados. */
 export type ColetasDoRegistro = Pick<DadosSemaforo, 'acoes_plano' | 'registros' | 'cartoes' | 'datas_ancora'>;
 
-const { primeiro_contato_sme, prazos_plano } = PARAMETROS_PADRAO;
+const { prazos_plano } = PARAMETROS_PADRAO;
 
-/** Os prazos do caminho de início, em dias úteis (i4 p08; d3 p19), do `Parametros` (D28). */
+/**
+ * Os prazos do caminho de início, em dias úteis (i4 p08; d3 p19), do `Parametros` (D28). O do 1º contato não fica aqui: a
+ * SPE o muda na Tela 11 (`dias_uteis_primeiro_contato_sme`), e as telas o leem dos parâmetros em vigor.
+ */
 export const PRAZOS_DO_INICIO = {
-  /** 1º contato: depois de ser informado pelos gestores de relacionamento e comercial. */
-  contato: primeiro_contato_sme,
   /** Reunião de articulação: depois do alinhamento, conforme o formato. */
   articulacao: { remota: prazos_plano.articulacao_virtual, presencial: prazos_plano.articulacao_presencial },
   /** Feedback (B): depois da formação. */
@@ -51,7 +52,6 @@ export const ehFormador = (perfil: string): boolean => perfil === 'formador';
 function registraEtapa(perfil: string, responsavel: ResponsavelEtapa): boolean {
   return ehFormador(perfil) ? responsavel === 'formador' : responsavel !== 'formador';
 }
-
 
 /** O responsável de cada etapa, como no gerador (d3 p15): a aplicação da avaliação é do município. */
 function responsaveis(familia: 'C' | 'D'): [ResponsavelEtapa, ResponsavelEtapa, ResponsavelEtapa] {

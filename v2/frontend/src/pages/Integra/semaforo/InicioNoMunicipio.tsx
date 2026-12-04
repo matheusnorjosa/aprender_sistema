@@ -21,6 +21,7 @@ import { FichaE, type RegistroDaFichaE } from './componentes/PecasDoCoordenador'
 import { Bolinha, BotaoSecundario, CartaoZona, ComoLerEstaTela, Selo, SeloFamilia } from './componentes/PecasDoDesenho';
 import { periodoDoCiclo } from './calendario';
 import { coordenadorDaDemonstracao } from './cicloDoCoordenador';
+import { somarDiasUteisComFeriados } from './feriados';
 import { useGestoraDaDemo } from './listaDeTarefas';
 import { RAIZ, usePerfil } from './navegacao';
 import {
@@ -29,7 +30,6 @@ import {
   iniciosNoMunicipio,
   passosDoInicio,
   prazosDaArticulacao,
-  PRAZOS_DO_INICIO,
   previaDoPlano,
   type InicioNoMunicipio as Inicio,
   type SituacaoDoPasso,
@@ -126,12 +126,15 @@ function AcaoDoAlinhamento({ inicio, daGestora }: { inicio: Inicio; daGestora: b
         className="mt-2 space-y-2"
         onSubmit={(e) => {
           e.preventDefault();
+          const passo = e.currentTarget.closest('li');
           if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || data < inicio.informado.data) {
             setErro(`Informe uma data a partir de ${formatarDia(inicio.informado.data)}.`);
             focarDepois(() => document.getElementById('inicio-alinhamento'));
             return;
           }
           registrarDoCoordenador((c) => informarAlinhamento(c, inicio, data));
+          // O formulário some ("Aguarda a confirmação"): o foco fica no passo (WCAG 2.4.3).
+          focarDepois(() => passo);
         }}
       >
         <label htmlFor="inicio-alinhamento" className={CLASSE_ROTULO}>
@@ -203,7 +206,7 @@ export function ComoLerInicio(): JSX.Element {
 }
 
 export default function InicioNoMunicipio(): JSX.Element {
-  const { dados } = useSemaforoDemo();
+  const { dados, parametrosDaData } = useSemaforoDemo();
   const { perfil } = usePerfil();
   const gestoraDaDemo = useGestoraDaDemo().gestora;
   const daGestora = perfil.chave === 'gestora_referencia';
@@ -228,6 +231,14 @@ export default function InicioNoMunicipio(): JSX.Element {
     if (feito) refFeito.current?.focus();
   }, [feito]);
 
+  // D19: o formador registra a formação e a compilação (Tela 7.2); a 7.0 é do coordenador e da gestora de referência.
+  if (perfil.chave === 'formador') {
+    return (
+      <p role="note" className="m-0 rounded-[10px] border border-solid p-4" style={{ background: VISUAL_SEMAFORO.caixa, borderColor: VISUAL_SEMAFORO.caixaBorda }}>
+        O início no município é do coordenador e da gestora de referência. <Link to={`${RAIZ}/coordenador`}>Voltar ao meu ciclo</Link>
+      </p>
+    );
+  }
   if (!m || !inicio) {
     return (
       <p role="note" className="m-0 rounded-[10px] border border-solid p-4" style={{ background: VISUAL_SEMAFORO.caixa, borderColor: VISUAL_SEMAFORO.caixaBorda }}>
@@ -239,6 +250,8 @@ export default function InicioNoMunicipio(): JSX.Element {
 
   const hoje = dados.data_referencia;
   const passos = passosDoInicio(inicio, hoje);
+  // O prazo do 1º contato é o da Tela 11 em vigor no dia em que o coordenador foi informado.
+  const diasDoContato = parametrosDaData(inicio.informado.data).dias_uteis_primeiro_contato_sme;
   const nomeCoordenador = dados.coordenadores.find((c) => c.id === inicio.coordenador)?.nome ?? 'o coordenador';
   const gestora = dados.pessoas.find((p) => p.id === m.gestora_referencia)?.nome ?? '—';
   const projeto = m.projetos.filter((p) => p.coordenador === inicio.coordenador).map((p) => p.nome).join(', ') || '—';
@@ -290,7 +303,7 @@ export default function InicioNoMunicipio(): JSX.Element {
             numero={1}
             titulo="1º contato com a SME"
             quem="Coordenador / gestora de referência"
-            prazo={`até ${curta(inicio.contato.data_planejada)} (${PRAZOS_DO_INICIO.contato} dias úteis após ser informado pelos gestores de relacionamento e comercial)`}
+            prazo={`até ${curta(somarDiasUteisComFeriados(inicio.informado.data, diasDoContato))} (${diasDoContato} dias úteis após ser informado pelos gestores de relacionamento e comercial)`}
             situacao={passos[0]}
           />
           <Seta />

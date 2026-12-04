@@ -622,23 +622,23 @@ const LINHAS: Record<ChaveTela, Linha> = {
     complemento:
       'Só a gestora de referência registra. O momento reservado é lido só por ela, pela Líder do NFP e pela SPE (decisões 62 e 78).',
   },
-  // As telas do coordenador do Interfaces v4 (7.1, 7.3, Resultados dos meus municípios e Registros do ciclo), pela matriz
-  // do Desenho V3 novo (d3 p04 e p05, "Relatório do ciclo do coordenador" e "Registros de atividades"). A 7.0 e a 7.2 entram
-  // no PR seguinte; o formador (D19) registra as fichas A e C e não tem relatório.
+  // As telas do coordenador do Interfaces v4 (7.0 a 7.3, Resultados dos meus municípios e Registros do ciclo), pela matriz
+  // do Desenho V3 novo (d3 p04 e p05, "Relatório do ciclo do coordenador" e "Registros de atividades"); o formador (D19)
+  // registra as fichas A e C e não tem relatório.
   'ciclo-coordenador': {
     modulo: 'Semáforo',
-    titulo: 'Telas do coordenador (7.1 e 7.3)',
+    titulo: 'Telas do coordenador (7.0 a 7.3)',
     quem: quem({
       spe: { faz: 've', nota: 'o relatório do ciclo e os registros de cada coordenador' },
       operacional: { faz: 've', nota: 'o relatório do ciclo e os registros de cada coordenador (a mesma coluna da SPE na d3 p05)' },
       pedagogica: {
         faz: 've',
-        nota: 'a gestora pedagógica lê o relatório dos coordenadores que respondem a ela e é a única que reabre um relatório enviado (Tela 6); a gestora de referência confirma o cronograma na escuta (Tela 9)',
+        nota: 'a gestora pedagógica lê o relatório dos coordenadores que respondem a ela e é a única que reabre um relatório enviado (Tela 6); a gestora de referência confirma o cronograma na escuta (Tela 9); na Tela 7.0, a gestora de referência cria a data do alinhamento e registra o 1º contato com a SME dos municípios da carteira dela (D27, E-4)',
       },
       lider: { faz: 've', nota: 'o relatório do ciclo e os registros, pela Ficha', foraDaTela: true },
       coordenador: {
         faz: 'registra',
-        nota: 'registra no dia (fichas A, B, C e E), acompanha a prévia do Indicador 3 e envia o relatório do ciclo, numa tela à parte do sistema, fora da Integra; só os municípios dele, sem a Ficha (D5)',
+        nota: 'registra no dia (fichas A a E; a D pela inserção do professor(a) da rede, D20), acompanha a prévia do Indicador 3 e envia o relatório do ciclo, numa tela à parte do sistema, fora da Integra; só os municípios dele, sem a Ficha (D5)',
         decisao: 21,
         foraDaTela: true,
       },
@@ -646,7 +646,7 @@ const LINHAS: Record<ChaveTela, Linha> = {
       superusuario: SUPER_VE,
     }),
     complemento:
-      'O coordenador registra e envia o relatório do ciclo numa tela à parte do sistema, fora da Integra; o formador registra só as formações e os acompanhamentos que conduz (fichas A e C). Em Resultados dos meus municípios, o coordenador vê o resultado juntado da pesquisa, sem saber quem respondeu e sem o momento reservado.',
+      'O coordenador registra e envia o relatório do ciclo numa tela à parte do sistema, fora da Integra; o formador registra só as formações e os acompanhamentos que conduz (fichas A e C). Na Tela 7.0, a gestora de referência cria a data do alinhamento e registra o 1º contato; o coordenador confirma a data e registra a reunião de articulação; a SPE e a gestora pedagógica consultam. Em Resultados dos meus municípios, o coordenador vê o resultado juntado da pesquisa, sem saber quem respondeu e sem o momento reservado.',
   },
   // Tela 8 refeita no desenho (PR I): a linha da matriz do V2 (p. 4) para o objeto "Ocorrências".
   ocorrencia: {

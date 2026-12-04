@@ -25,7 +25,8 @@ import { RespostaACadaCor } from './componentes/RespostaACadaCor';
 import { DialogoDaTarefa, TabelaDeTarefas, type ModoDoDialogo } from './componentes/TabelaDeTarefas';
 import { carteiraDe, DE_OUTROS, horaDoPrazo, linhasDeTarefas, porUrgencia, situacaoDoPrazo, useGestoraDaDemo, type LinhaTarefa } from './listaDeTarefas';
 import { RAIZ, usePerfil } from './navegacao';
-import { iniciosEmAndamento, passosDoInicio, prazoDe, PRAZOS_DO_INICIO } from './registroDoCoordenador';
+import { somarDiasUteisComFeriados } from './feriados';
+import { iniciosEmAndamento, passosDoInicio } from './registroDoCoordenador';
 import { ROTULO_COR } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
 
@@ -40,7 +41,7 @@ type Opcao = readonly [valor: string, texto: string];
 const ordenar = (opcoes: Opcao[]): Opcao[] => opcoes.sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'));
 
 export default function Tarefas(): JSX.Element {
-  const { dados, situacoes, parametros } = useSemaforoDemo();
+  const { dados, situacoes, parametros, parametrosDaData } = useSemaforoDemo();
   const daGestora = usePerfil().perfil.chave === 'gestora_referencia';
   const daDemo = useGestoraDaDemo().gestora;
   const [busca, setBusca] = useSearchParams();
@@ -87,13 +88,15 @@ export default function Tarefas(): JSX.Element {
     .filter((i) => i.contatoFeito === null)
     .map((i) => {
       const m = municipios.find((x) => x.id === i.municipio)!;
-      const prazo = prazoDe(i.contato);
+      // O prazo do 1º contato é o da Tela 11 em vigor no dia em que o coordenador foi informado.
+      const dias = parametrosDaData(i.informado.data).dias_uteis_primeiro_contato_sme;
+      const prazo = somarDiasUteisComFeriados(i.informado.data, dias);
       return {
         chave: `i${i.informado.id}`,
         tipo: 'inicio',
         municipio: m,
         cor: cores.get(m.id) ?? 'verde',
-        tarefa: `1º contato com a SME (${PRAZOS_DO_INICIO.contato} dias úteis)`,
+        tarefa: `1º contato com a SME (${dias} dias úteis)`,
         prazo,
         situacao: situacaoDoPrazo(prazo, dados.data_referencia),
         evidencia: 'Registro do 1º contato (Tela 7.0)',

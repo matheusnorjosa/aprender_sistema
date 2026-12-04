@@ -99,7 +99,7 @@ function Celular({ faixa, children }: { faixa: string; children: ReactNode }): J
         <Link
           to={`${RAIZ}/coordenador`}
           aria-label="Meu ciclo"
-          className="-m-2 inline-flex size-11 items-center justify-center rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white"
+          className="-m-2 inline-flex size-11 items-center justify-center rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:!outline-offset-[-2px] focus-visible:!outline-white"
         >
           <LogoA tamanho={28} />
         </Link>
@@ -235,8 +235,17 @@ function Ficha({
   const id = useId();
   const hoje = dados.data_referencia;
   const lista = atividadesARegistrar(dados, coordenador, perfil.chave, familia);
+  // Um registro de antes do ciclo atual mudaria um ciclo já publicado.
+  const inicioDoCiclo = periodoDoCiclo(dados.ciclo_atual).inicio;
+  // D22: a ficha A traz a data do evento do sistema, e a visita (C), a do pedido de viagem; fora do ciclo atual ou
+  // depois de hoje, e nas outras etapas, a data começa em hoje.
+  const dataInicial = ({ acao: a, cartao: k, etapa: e }: AtividadeARegistrar): string =>
+    (a.familia === 'A' || (e === 0 && k?.pre_preenchida_por === 'pedido_de_viagem')) && a.data_planejada >= inicioDoCiclo && a.data_planejada <= hoje ? a.data_planejada : hoje;
   const [escolhida, setEscolhida] = useState(atividadeInicial?.acao.id ?? lista[0]?.acao.id);
-  const [data, setData] = useState(hoje);
+  const [data, setData] = useState(() => {
+    const inicial = atividadeInicial ?? lista[0];
+    return inicial ? dataInicial(inicial) : hoje;
+  });
   // D22: o evento do sistema já diz quem conduziu (o formador, no desenho).
   const [conduziu, setConduziu] = useState<Conducao>('formador');
   const [inscritos, setInscritos] = useState('');
@@ -264,8 +273,6 @@ function Ficha({
   const { acao, cartao, etapa } = atividade;
   const m = dados.municipios.find((x) => x.id === acao.municipio)!;
   const formacao = familia === 'A';
-  // Um registro de antes do ciclo atual mudaria um ciclo já publicado.
-  const inicioDoCiclo = periodoDoCiclo(dados.ciclo_atual).inicio;
   const nInscritos = Number(inscritos);
   const nPresentes = Number(presentes);
   const frequencia = formacao && inscritos !== '' && presentes !== '' && nInscritos > 0 && nPresentes <= nInscritos ? Math.round((nPresentes / nInscritos) * 100) : null;
@@ -333,12 +340,23 @@ function Ficha({
           {nomeNoPlano(acao)} · <span className="whitespace-nowrap">{nomeDoMunicipio(m)}</span>
         </span>
       </h3>
-      {lista.length > 1 && (
+      {/* Só quem entra pela família escolhe a atividade: "Registrar esta" e o `?acao=` já trazem a dela (i4 p10, celular 2). */}
+      {atividadeInicial === undefined && lista.length > 1 && (
         <div>
           <label htmlFor={`${id}-atividade`} className={CLASSE_ROTULO}>
             Atividade
           </label>
-          <select id={`${id}-atividade`} className={CAMPO_DA_FICHA} value={atividade.acao.id} onChange={(e) => setEscolhida(Number(e.target.value))}>
+          <select
+            id={`${id}-atividade`}
+            className={CAMPO_DA_FICHA}
+            value={atividade.acao.id}
+            onChange={(e) => {
+              const nova = lista.find((x) => x.acao.id === Number(e.target.value));
+              if (!nova) return;
+              setEscolhida(nova.acao.id);
+              setData(dataInicial(nova));
+            }}
+          >
             {lista.map((x) => (
               <option key={x.acao.id} value={x.acao.id}>
                 {nomeNoPlano(x.acao)} · {nomeDoMunicipio(dados.municipios.find((y) => y.id === x.acao.municipio)!)} · até {curta(prazoDe(x.acao))}

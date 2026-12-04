@@ -2,7 +2,7 @@
  * Tela 7.2 · Registro rápido da atividade, no celular (i4 p10; checklist T7.2-01 a T7.2-07 e N51 a N55 do adendo de
  * 03/12 da especificação de fidelidade): escolher, ficha A, confirmação com o efeito no Indicador 3, ficha B.
  */
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Link, MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, test, vi } from 'vitest';
@@ -81,6 +81,8 @@ describe('Tela 7.2 · Registro rápido da atividade', { timeout: 30000 }, () => 
     await user.click(screen.getByRole('button', { name: 'Registrar esta' }));
     expect(screen.getByRole('heading', { level: 3, name: `Ficha A · Formação: Atividade de estudo · ${PREVISTA.nome}-${PREVISTA.uf}` })).toHaveFocus();
     expect(screen.getByText('Já preenchido pelo plano: remota · 4 h/aula')).toBeInTheDocument();
+    // i4 p10, celular 2: quem chega por "Registrar esta" não escolhe a atividade de novo.
+    expect(screen.queryByLabelText('Atividade')).not.toBeInTheDocument();
     // O desenho escreve "Hoje, 15/09" no campo da data.
     expect(screen.getByLabelText('Data · hoje, 07/12')).toHaveValue('2026-12-07');
     expect(screen.getByRole('radio', { name: 'Formador' })).toBeChecked();
@@ -117,7 +119,7 @@ describe('Tela 7.2 · Registro rápido da atividade', { timeout: 30000 }, () => 
     const user = userEvent.setup();
     await abrir();
     await user.click(screen.getByRole('button', { name: /^Formação/ }));
-    for (const campo of ['Data · hoje, 07/12', 'Inscritos', 'Presentes']) expect(screen.getByLabelText(campo)).toHaveAttribute('aria-required', 'true');
+    for (const campo of [/^Data/, 'Inscritos', 'Presentes']) expect(screen.getByLabelText(campo)).toHaveAttribute('aria-required', 'true');
     const caixa = screen.getByRole('checkbox', { name: 'Houve ocorrência?' });
     expect(caixa).toHaveAttribute('aria-expanded', 'false');
     await user.click(caixa);
@@ -125,6 +127,35 @@ describe('Tela 7.2 · Registro rápido da atividade', { timeout: 30000 }, () => 
     expect(document.getElementById(caixa.getAttribute('aria-controls')!)).toContainElement(screen.getByLabelText('Descrição'));
     await user.click(screen.getByRole('button', { name: 'Escolher outra atividade' }));
     expect(await screen.findByRole('heading', { level: 3, name: 'O que você fez hoje?' })).toBeInTheDocument();
+  });
+
+  test('pela família, quem tem mais de uma atividade escolhe qual; D22: a data vem do evento do sistema', async () => {
+    const user = userEvent.setup();
+    const atrasada = HISTORIA_DO_COORDENADOR.formacao_atrasada;
+    await abrir();
+    await user.click(screen.getByRole('button', { name: /^Formação/ }));
+    const atividade = screen.getByLabelText('Atividade');
+    expect(within(atividade).getAllByRole('option').map((o) => o.textContent)).toEqual([
+      `Atividade de estudo · ${atrasada.nome}-${atrasada.uf} · até 30/11`,
+      `Atividade de estudo · ${PREVISTA.nome}-${PREVISTA.uf} · até 07/12`,
+    ]);
+    // A atrasada abre com a data do evento (30/11), e não com hoje.
+    expect(screen.getByLabelText('Data')).toHaveValue('2026-11-30');
+    await user.selectOptions(atividade, within(atividade).getByRole('option', { name: new RegExp(PREVISTA.nome) }));
+    expect(screen.getByLabelText('Data · hoje, 07/12')).toHaveValue('2026-12-07');
+  });
+
+  test('WCAG 3.3.1: sem o tipo da ocorrência, o rádio que recebe o foco diz o erro', async () => {
+    const user = userEvent.setup();
+    await abrir();
+    await user.click(screen.getByRole('button', { name: /^Avaliação/ }));
+    await user.upload(screen.getByLabelText('+ Planilha de notas'), new File(['x'], 'notas.pdf', { type: 'application/pdf' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Houve ocorrência?' }));
+    await user.type(screen.getByLabelText('Descrição'), 'A escola pediu outra data.');
+    await user.click(screen.getByRole('button', { name: 'Salvar · 2 min' }));
+    const leve = screen.getByRole('radio', { name: /Leve/ });
+    await waitFor(() => expect(leve).toHaveFocus());
+    expect(leve).toHaveAccessibleDescription(expect.stringContaining('Escolha o tipo da ocorrência.'));
   });
 
   test('Z5: na família D, a inserção do professor(a) da rede (que o coordenador registra, D20) abre o relatório ao município', async () => {
@@ -148,6 +179,8 @@ describe('Tela 7.2 · Registro rápido da atividade', { timeout: 30000 }, () => 
     await abrir();
     await user.click(screen.getByRole('button', { name: /^Acompanhamento/ }));
     expect(screen.getByText(`Já preenchido pelo pedido de viagem: visita de ${curta(visita.data)}`)).toBeInTheDocument();
+    // D22: a data é a do pedido de viagem, e não a de hoje.
+    expect(screen.getByLabelText('Data')).toHaveValue(visita.data);
     await user.upload(screen.getByLabelText('+ Foto da visita'), new File(['x'], 'visita.jpg', { type: 'image/jpeg' }));
     await user.click(screen.getByRole('button', { name: 'Salvar · 2 min' }));
     expect(await screen.findByRole('heading', { level: 3, name: 'Visita registrada' })).toHaveFocus();
@@ -155,7 +188,7 @@ describe('Tela 7.2 · Registro rápido da atividade', { timeout: 30000 }, () => 
     const previa = screen.getByRole('region', { name: `Prévia do Indicador 3 · ${visita.nome}-${visita.uf}` });
     expect(previa).toHaveTextContent(/De● 67% \(vermelho\)→para● 100% \(verde\)/i);
     expect(screen.getByText(/^O cartão abriu a etapa seguinte:/)).toHaveTextContent(
-      `O cartão abriu a etapa seguinte: 2º acompanhamento · compilação · formador · até ${curta(somarDiasUteisComFeriados(DADOS.data_referencia, prazoDaEtapaSeguinte('C', 0)))}.`,
+      `O cartão abriu a etapa seguinte: 2º acompanhamento · compilação · formador · até ${curta(somarDiasUteisComFeriados(visita.data, prazoDaEtapaSeguinte('C', 0)))}.`,
     );
   });
 

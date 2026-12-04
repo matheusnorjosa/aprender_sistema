@@ -1,6 +1,6 @@
 /**
  * Mapa de navegação do Semáforo, no desenho V3 (especificação de fidelidade de 02/12/2026, tabela 1.2 e seções 2.1 a
- * 2.3): para cada um dos 7 perfis, os itens do menu da barra verde na ordem e com o texto do desenho, o destino de cada
+ * 2.3, com o adendo de 03/12 do Interfaces v4): para cada um dos 8 perfis (o Formador entrou pela D19), os itens do menu da barra verde na ordem e com o texto do desenho, o destino de cada
  * um e o item ativo (`aria-current="page"`); a porta de entrada de cada perfil; e os links do Mapa da plataforma (N47).
  */
 import type { JSX } from 'react';
@@ -112,8 +112,20 @@ const MENUS: readonly (readonly [string, string, string, Menu])[] = [
     'Coordenador',
     'coordenador',
     [
-      ['Meus relatórios', 'coordenador'],
+      ['Meu ciclo', 'coordenador'],
+      ['Registrar', 'coordenador/registrar'],
+      ['Relatório do ciclo', 'coordenador/relatorio'],
       ['Resultados dos meus municípios', 'coordenador/resultados'],
+    ],
+  ],
+  // D19: porta na Tela 7.2, menu "Meu ciclo · Registrar", selo "Formador".
+  [
+    'Formador',
+    'Formador',
+    'coordenador/registrar',
+    [
+      ['Meu ciclo', 'coordenador'],
+      ['Registrar', 'coordenador/registrar'],
     ],
   ],
   [
@@ -182,7 +194,7 @@ describe('Semáforo — menu de cada perfil (G2, tabela 1.2)', { timeout: 60000 
     expect(screen.queryByRole('navigation', { name: 'Telas do Semáforo' })).toBeNull();
   });
 
-  test('o "Ver como" fica na faixa da demonstração, fora da barra verde (G9), com os 7 perfis na ordem da tabela 1.2', async () => {
+  test('o "Ver como" fica na faixa da demonstração, fora da barra verde (G9), com os 8 perfis na ordem da tabela 1.2', async () => {
     abrir(`${R}/comite`);
     const verComo = await screen.findByLabelText('Ver como');
     expect(verComo.closest('.sem-barra')).toBeNull();
@@ -206,8 +218,9 @@ describe('Semáforo — menu de cada perfil (G2, tabela 1.2)', { timeout: 60000 
 
   // A Tela 5 é a porta da Líder: quem abre o endereço direto troca o perfil na primeira tentativa, e não na segunda.
   test.each([
-    ['rede', 'Coordenador pedagógico', 'coordenador', 'Meus relatórios'],
-    ['comite', 'Coordenador pedagógico', 'coordenador', 'Meus relatórios'],
+    ['rede', 'Coordenador pedagógico', 'coordenador', 'Meu ciclo'],
+    ['comite', 'Coordenador pedagógico', 'coordenador', 'Meu ciclo'],
+    ['comite', 'Formador', 'formador', 'Meu ciclo'],
     ['comite', 'Relacionamento e distribuidores', 'relacionamento', 'Minhas ocorrências'],
   ] as const)('aberto %s direto, o "Ver como" troca para %s na primeira tentativa', async (rota, perfil, chave, item) => {
     const user = userEvent.setup();
@@ -221,10 +234,11 @@ describe('Semáforo — menu de cada perfil (G2, tabela 1.2)', { timeout: 60000 
 
   // A 1ª carga da página (endereço digitado, recarga, voltar) é navegação POP: o "Abrir" não pode ser desfeito por ela.
   test.each([
-    ['comite', 4],
-    [`municipio/${FICHA}`, 4],
-    ['rede', 4],
+    ['comite', 5],
+    [`municipio/${FICHA}`, 5],
+    ['rede', 5],
     ['comite', 3],
+    ['comite', 4],
   ] as const)('aberto direto em %s, o "Abrir" troca de perfil (%i) e não volta ao perfil da rota', async (inicio, indice) => {
     const user = userEvent.setup();
     abrir(`${R}/${inicio}`);
@@ -242,7 +256,7 @@ describe('Semáforo — menu de cada perfil (G2, tabela 1.2)', { timeout: 60000 
     abrir(`${R}/comite`);
     await screen.findByRole('heading', { level: 1 });
     await verComo(user, 'Coordenador pedagógico');
-    await screen.findByRole('heading', { level: 1, name: 'Painel do coordenador' });
+    await screen.findByRole('heading', { level: 1, name: 'Painel do ciclo do coordenador' });
     await user.click(screen.getByRole('button', { name: 'Voltar do navegador' }));
     expect(endereco()).toBe(`${R}/comite`);
     await screen.findByRole('heading', { level: 1, name: 'Painel do Comitê de Satisfação' });
@@ -266,7 +280,7 @@ describe('Semáforo — menu de cada perfil (G2, tabela 1.2)', { timeout: 60000 
     for (const chave of ['gestora_referencia', 'spe', 'lider', 'pedagogica'] as const) {
       expect(perfilServe(perfilPorChave(chave), 'escuta/nova'), chave).toBe(true);
     }
-    for (const chave of ['coordenador', 'relacionamento', 'articulador'] as const) {
+    for (const chave of ['coordenador', 'formador', 'relacionamento', 'articulador'] as const) {
       expect(perfilServe(perfilPorChave(chave), 'escuta/nova'), chave).toBe(false);
     }
     // Quem abre o endereço direto continua entrando como a gestora de referência, a dona do "Registrar".
@@ -286,8 +300,16 @@ describe('Semáforo — item ativo fora da porta', { timeout: 20000 }, () => {
     ['spe', 'configuracoes/cadastro', 'administracao'],
     ['pedagogica', 'pedagogica/relatorios', 'relatorios'],
     ['pedagogica', 'pedagogica', 'pedagogica'],
-    ['coordenador', 'coordenador/devolutiva/3', 'coordenador'],
     ['coordenador', 'coordenador/resultados', 'resultados'],
+    // O "Registrar" do coordenador e do formador é a Tela 7.2, não a Tela 9 da gestora.
+    ['coordenador', 'coordenador/registrar', 'registrarCiclo'],
+    ['formador', 'coordenador/registrar', 'registrarCiclo'],
+    ['coordenador', 'coordenador/relatorio', 'relatorioCiclo'],
+    // Os registros do ciclo (X-08) abrem dos números da 7.3; o início no município (7.0), do "Meu ciclo".
+    ['coordenador', 'coordenador/registros', 'relatorioCiclo'],
+    ['coordenador', 'coordenador/inicio/3', 'coordenador'],
+    ['formador', 'coordenador', 'coordenador'],
+    ['formador', 'coordenador/relatorio', null],
     ['lider', 'tarefas', null],
     ['spe', '', null],
     ['spe', 'pesquisa', null],
@@ -302,6 +324,8 @@ describe('Semáforo — item ativo fora da porta', { timeout: 20000 }, () => {
     expect(perfilDaRota('gestora')).toBe('gestora_referencia');
     expect(perfilDaRota('pedagogica')).toBe('pedagogica');
     expect(perfilDaRota('coordenador')).toBe('coordenador');
+    expect(perfilDaRota('coordenador/relatorio')).toBe('coordenador');
+    expect(perfilDaRota('coordenador/registrar')).toBe('formador');
     expect(perfilDaRota('ocorrencia/nova')).toBe('relacionamento');
     expect(perfilDaRota('rede')).toBe('lider');
     expect(perfilDaRota('pesquisa')).toBe('articulador');
@@ -311,14 +335,17 @@ describe('Semáforo — item ativo fora da porta', { timeout: 20000 }, () => {
     expect(perfilDaRota('configuracoes/parametros')).toBe('spe');
     // As rotas antigas: o endereço `relatorio-mensal` é a porta do coordenador; `lider`, a tela da SPE.
     expect(perfilDaRota('relatorio-mensal')).toBe('coordenador');
+    // D21: a devolutiva saiu da tela própria; o endereço antigo leva a Resultados dos meus municípios.
+    expect(perfilDaRota('coordenador/devolutiva/3')).toBe('coordenador');
     expect(perfilDaRota('lider')).toBe('spe');
   });
 
-  test('aria-current="page" só na própria tela do item; numa subtela (Ficha, plano, devolutiva, N21), "true"', () => {
+  test('aria-current="page" só na própria tela do item; numa subtela (Ficha, plano, registros do ciclo, N21), "true"', () => {
     expect(ehPropriaTela('municipios', 'municipios')).toBe(true);
     expect(ehPropriaTela('municipios', `municipio/${FICHA}`)).toBe(false);
     expect(ehPropriaTela('municipios', `municipio/${FICHA}/plano-acao`)).toBe(false);
-    expect(ehPropriaTela('coordenador', 'coordenador/devolutiva/3')).toBe(false);
+    expect(ehPropriaTela('relatorioCiclo', 'coordenador/registros')).toBe(false);
+    expect(ehPropriaTela('relatorioCiclo', 'coordenador/relatorio')).toBe(true);
     expect(ehPropriaTela('registrar', 'ocorrencia/nova')).toBe(false);
     // "Configurações" é a seção em todas as abas, também nas Parâmetros: o "page" é só da aba ativa da Z1.
     expect(ehPropriaTela('administracao', 'configuracoes/parametros')).toBe(false);
@@ -360,7 +387,8 @@ describe('Semáforo — links do Mapa da plataforma (N47 e M-08)', { timeout: 60
     ['SPE e gestora operacional', 'Tela 1 · Painel do Comitê', 'comite', 'SPE'],
     ['Gestora de referência', 'Tela 3 · Painel da gestora', 'gestora', 'Gestora de referência'],
     ['Gestora pedagógica', 'Tela 6 · Painel da gestora pedagógica', 'pedagogica', 'Gestora pedagógica'],
-    ['Coordenador pedagógico', 'Tela 7 · Painel do coordenador', 'coordenador', 'Coordenador'],
+    // V-02: o cartão é do coordenador e do formador; o "Entra em" leva à 7.1 com o perfil do coordenador.
+    ['Coordenador pedagógico e formador', 'Tela 7.1 · Painel do ciclo', 'coordenador', 'Coordenador'],
     ['Relacionamento e distribuidores', 'Tela 8 · Registro de ocorrência', 'ocorrencia/nova', 'Relacionamento'],
     ['Líder do NFP', 'Tela 5 · Semáforo (consulta)', 'rede', 'Líder do NFP'],
     ['Articuladores municipais', 'Tela 10 · Pesquisa no celular', 'pesquisa', null],

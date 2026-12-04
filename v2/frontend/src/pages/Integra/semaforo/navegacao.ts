@@ -1,7 +1,7 @@
 /**
- * Navegação do Semáforo no desenho V3 (especificação de fidelidade de 02/12/2026, tabela 1.2 e seções 2.1 e 2.2): os 7
- * perfis, o menu de cada um na ordem do desenho, a porta de entrada, o item ativo de cada rota e as telas que ainda não
- * chegaram, com o marco do plano em que entram (D16).
+ * Navegação do Semáforo no desenho V3 (especificação de fidelidade de 02/12/2026, tabela 1.2 e seções 2.1 e 2.2, com o
+ * adendo de 03/12 do Interfaces v4): os 8 perfis (o Formador entrou pela D19), o menu de cada um na ordem do desenho, a
+ * porta de entrada, o item ativo de cada rota e as telas que ainda não chegaram, com o marco do plano em que entram (D16).
  *
  * O perfil é o do "Ver como" da demonstração (G9). Na versão real, ele sai do papel de quem entrou.
  */
@@ -21,6 +21,8 @@ export type ChaveItem =
   | 'pedagogica'
   | 'relatorios'
   | 'coordenador'
+  | 'registrarCiclo'
+  | 'relatorioCiclo'
   | 'resultados'
   | 'ocorrencia'
   | 'ocorrencias';
@@ -39,13 +41,25 @@ export const ITENS: Record<ChaveItem, { rotulo: string; rota: string }> = {
   registrar: { rotulo: 'Registrar', rota: 'escuta/nova' },
   pedagogica: { rotulo: 'Observações', rota: 'pedagogica' },
   relatorios: { rotulo: 'Relatórios do ciclo', rota: 'pedagogica/relatorios' },
-  coordenador: { rotulo: 'Meus relatórios', rota: 'coordenador' },
+  // O menu do coordenador no Interfaces v4 (i4 p08 a p11; d3 p17): "Meu ciclo · Registrar · Relatório do ciclo ·
+  // Resultados dos meus municípios". O "Registrar" dele leva à Tela 7.2, e não à Tela 9 da gestora.
+  coordenador: { rotulo: 'Meu ciclo', rota: 'coordenador' },
+  registrarCiclo: { rotulo: 'Registrar', rota: 'coordenador/registrar' },
+  relatorioCiclo: { rotulo: 'Relatório do ciclo', rota: 'coordenador/relatorio' },
   resultados: { rotulo: 'Resultados dos meus municípios', rota: 'coordenador/resultados' },
   ocorrencia: { rotulo: 'Nova ocorrência', rota: 'ocorrencia/nova' },
   ocorrencias: { rotulo: 'Minhas ocorrências', rota: 'ocorrencias' },
 };
 
-export type ChavePerfil = 'spe' | 'gestora_referencia' | 'pedagogica' | 'coordenador' | 'relacionamento' | 'lider' | 'articulador';
+export type ChavePerfil =
+  | 'spe'
+  | 'gestora_referencia'
+  | 'pedagogica'
+  | 'coordenador'
+  | 'formador'
+  | 'relacionamento'
+  | 'lider'
+  | 'articulador';
 
 export interface Perfil {
   chave: ChavePerfil;
@@ -57,13 +71,13 @@ export interface Perfil {
   porta: string;
   menu: readonly ChaveItem[];
   /**
-   * Pode abrir a Ficha do município (L5) e ver a cor dele: o coordenador, o Relacionamento e o articulador não (D5; V2
-   * p. 4, a matriz tem "—" nas linhas da Ficha e da cor sugerida e publicada para os três).
+   * Pode abrir a Ficha do município (L5) e ver a cor dele: o coordenador, o formador, o Relacionamento e o articulador
+   * não (D5, estendida ao formador pela D19; V2 p. 4, a matriz tem "—" nas linhas da Ficha e da cor sugerida e publicada).
    */
   abreFicha: boolean;
 }
 
-/** Tabela 1.2, na ordem dela. */
+/** Tabela 1.2, na ordem dela; o Formador (D19) logo depois do coordenador, com quem divide o cartão do Mapa (i4 p01). */
 export const PERFIS: readonly Perfil[] = [
   {
     chave: 'spe',
@@ -94,7 +108,17 @@ export const PERFIS: readonly Perfil[] = [
     nome: 'Coordenador pedagógico',
     selo: 'Coordenador',
     porta: 'coordenador',
-    menu: ['coordenador', 'resultados'],
+    menu: ['coordenador', 'registrarCiclo', 'relatorioCiclo', 'resultados'],
+    abreFicha: false,
+  },
+  // D19 (aprovada em 03/12): porta na Tela 7.2, menu "Meu ciclo · Registrar", selo "Formador", sem a Ficha. No "Meu
+  // ciclo", só as ações que ele conduz (`FAMILIAS_DO_FORMADOR`). Sem "Relatório do ciclo" e sem "Resultados".
+  {
+    chave: 'formador',
+    nome: 'Formador',
+    selo: 'Formador',
+    porta: 'coordenador/registrar',
+    menu: ['coordenador', 'registrarCiclo'],
     abreFicha: false,
   },
   {
@@ -109,13 +133,20 @@ export const PERFIS: readonly Perfil[] = [
   { chave: 'articulador', nome: 'Articuladores municipais', selo: null, porta: 'pesquisa', menu: [], abreFicha: false },
 ];
 
+/**
+ * As famílias de registro que o formador conduz (F-1: a formação, A, e o acompanhamento de sala, C, são "formador /
+ * coordenador"; o feedback, B, é só do coordenador). Na Tela 7.1, o formador vê só as ações e os cartões delas (D19).
+ */
+export const FAMILIAS_DO_FORMADOR: ReadonlySet<string> = new Set(['A', 'C']);
+
 export function perfilPorChave(chave: ChavePerfil): Perfil {
   return PERFIS.find((p) => p.chave === chave) ?? PERFIS[0]!;
 }
 
 /**
  * Que item do menu cada rota acende, na ordem de preferência. A Ficha e o plano de ação acendem "Municípios" (1.2); a
- * "Nova ocorrência" aberta pela gestora acende "Registrar" (N21); a devolutiva é lida a partir de "Meus relatórios".
+ * "Nova ocorrência" aberta pela gestora acende "Registrar" (N21); os registros do ciclo (X-08), abertos dos números da
+ * Tela 7.3, acendem "Relatório do ciclo"; o início no município (7.0) acende "Meu ciclo".
  */
 const ACENDE: readonly (readonly [RegExp, readonly ChaveItem[]])[] = [
   [/^comite$/, ['comite']],
@@ -131,6 +162,8 @@ const ACENDE: readonly (readonly [RegExp, readonly ChaveItem[]])[] = [
   [/^pedagogica\/relatorios$/, ['relatorios']],
   [/^pedagogica$/, ['pedagogica']],
   [/^coordenador\/resultados$/, ['resultados']],
+  [/^coordenador\/registrar$/, ['registrarCiclo']],
+  [/^coordenador\/(relatorio|registros)$/, ['relatorioCiclo']],
   [/^coordenador(\/|$)/, ['coordenador']],
 ];
 
@@ -142,7 +175,7 @@ export function itemAtivo(menu: readonly ChaveItem[], caminho: string): ChaveIte
 
 /**
  * A rota é a própria tela do item (`aria-current="page"`) ou uma subtela dele (`"true"`): a Ficha e o plano de ação em
- * "Municípios", a devolutiva em "Meus relatórios", a ocorrência da gestora em "Registrar". "Configurações" é a seção
+ * "Municípios", os registros do ciclo em "Relatório do ciclo", a ocorrência da gestora em "Registrar". "Configurações" é a seção
  * em todas as abas, também nas Parâmetros, para onde ele leva: fica com o `"true"`, e o `"page"` é só da aba ativa da Z1
  * (sem ele, o leitor de tela dizia "página atual" duas vezes).
  */
@@ -151,11 +184,16 @@ export function ehPropriaTela(chave: ChaveItem, caminho: string): boolean {
 }
 
 /** As rotas do protótipo anterior e a rota nova para onde elas levam. */
-const ROTAS_ANTIGAS: Readonly<Record<string, string>> = { lider: 'indicadores', 'relatorio-mensal': 'coordenador' };
+const ROTAS_ANTIGAS: Readonly<Record<string, string>> = {
+  lider: 'indicadores',
+  'relatorio-mensal': 'coordenador',
+  // D21: a devolutiva é lida no bloco "Devolutivas recebidas" de Resultados dos meus municípios.
+  'coordenador/devolutiva': 'coordenador/resultados',
+};
 
 /** O perfil de quem abre o endereço direto: o dono da porta; senão, o primeiro que tem o item da rota; senão, a SPE. */
 export function perfilDaRota(endereco: string): ChavePerfil {
-  const caminho = ROTAS_ANTIGAS[endereco] ?? endereco;
+  const caminho = ROTAS_ANTIGAS[endereco] ?? ROTAS_ANTIGAS[endereco.replace(/\/[^/]+$/, '')] ?? endereco;
   const perfil = PERFIS.find((p) => p.porta === caminho) ?? PERFIS.find((p) => itemAtivo(p.menu, caminho) !== null);
   return perfil?.chave ?? 'spe';
 }
@@ -189,7 +227,10 @@ export interface DadosDaTela {
   linhaDeCima?: string;
   /** "Pergunta que a tela responde". */
   pergunta?: string;
-  /** Página do V3 com o desenho; sem ela, a tela não tem desenho no PDF e é montada só com as peças dele. */
+  /**
+   * Página do PDF de telas com o desenho (V3; as telas 7.x, do Interfaces v4); sem ela, a tela não tem desenho no PDF e
+   * é montada só com as peças dele.
+   */
   pagina?: number | undefined;
   /** Marco do plano em que a tela chega; sem ele, a tela já existe. */
   marco?: 1 | 2 | 3 | 4;
@@ -242,12 +283,24 @@ export const TELAS_DO_DESENHO = {
   },
   // Sem desenho no PDF: é o modo Lista da Tela 5 (X-02).
   municipios: { titulo: 'Municípios' },
+  // A antiga Tela 7 (v3 p08) saiu (V-08) e virou as telas 7.0 a 7.3 do Interfaces v4. A linha de cima é literal, sem
+  // selo de sugestão (D25): o "a validar" fica em "Para validar".
   coordenador: {
-    titulo: 'Painel do coordenador',
-    linhaDeCima: 'Tela 7 · Coordenador pedagógico · Sugestão a validar',
-    pergunta: 'o que eu tenho a enviar e como meu trabalho está sendo percebido?',
-    pagina: 8,
+    titulo: 'Painel do ciclo do coordenador',
+    linhaDeCima: 'Tela 7.1 · Coordenador pedagógico · Proposta potencializada',
+    pergunta: 'o que preciso fazer para meus municípios fecharem o ciclo no verde?',
+    pagina: 9,
   },
+  relatorioCiclo: {
+    titulo: 'Relatório do ciclo: conferir e enviar',
+    linhaDeCima: 'Tela 7.3 · Coordenador pedagógico · Fim do ciclo',
+    pergunta: 'os números do ciclo estão certos e posso enviar?',
+    pagina: 11,
+  },
+  // X-05: sem desenho no Interfaces v4; a forma da antiga v3 p08 Z3, com as devolutivas (D21).
+  resultados: { titulo: 'Resultados dos meus municípios', linhaDeCima: 'Sem desenho no PDF · montada com as peças do desenho' },
+  // X-08: sem desenho no PDF; os números da Tela 7.3 levam a ela (N56 e N57).
+  registros: { titulo: 'Registros do ciclo', linhaDeCima: 'Sem desenho no PDF · montada com as peças do desenho' },
   ocorrencia: {
     titulo: 'Registro de ocorrência',
     linhaDeCima: 'Tela 8 · Relacionamento e distribuidores',
@@ -288,8 +341,9 @@ export const TELAS_DO_DESENHO = {
 
 /** As telas da seção 2.1 que ainda não existem no protótipo (o marco vem do plano aprovado, seção 6 da especificação). */
 export const TELAS_POR_VIR = {
-  resultados: { titulo: 'Resultados dos meus municípios', marco: 3 },
-  devolutiva: { titulo: 'Ler devolutiva', marco: 3 },
+  // As telas 7.0 e 7.2 do Interfaces v4 (i4 p08 e p10) chegam no PR seguinte (frente l2), no mesmo marco.
+  inicio: { titulo: 'Início no município: articulação com a SME', linhaDeCima: 'Tela 7.0 · Coordenador e gestora de referência · Início no município', pagina: 8, marco: 1 },
+  registrar: { titulo: 'Registro rápido da atividade, no celular', linhaDeCima: 'Tela 7.2 · Coordenador e formador · No celular', pagina: 10, marco: 1 },
 } as const satisfies Record<string, DadosDaTela & { marco: number }>;
 
 /**

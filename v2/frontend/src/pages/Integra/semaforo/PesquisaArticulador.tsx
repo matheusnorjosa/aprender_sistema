@@ -35,7 +35,7 @@ import {
   type LinkDaPesquisa,
 } from './linkDaPesquisa';
 import type { Parametros } from './parametros';
-import { diasUteis } from './regras';
+import { diasCorridos } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
 
 /**
@@ -129,7 +129,7 @@ export function DemonstracaoDaPesquisa(): JSX.Element {
       </p>
       <p className="m-0 mt-1">
         {nomeDoCiclo(ciclo)} ({datasDoCiclo(ciclo)}) · link enviado pela gestora de referência em {formatarDia(periodo.envio_pesquisa)} ·
-        prazo para responder: {formatarDia(periodo.prazo_pesquisa)} ({diasUteis(parametros.dias_uteis_pesquisa)}) · hoje:{' '}
+        prazo para responder: {formatarDia(periodo.prazo_pesquisa)} ({diasCorridos(parametros.dias_pesquisa)}) · hoje:{' '}
         {formatarDia(dados.data_referencia)}
       </p>
       <p className="m-0 mt-1">
@@ -584,7 +584,7 @@ export default function PesquisaArticulador(): JSX.Element {
         <h2 className="m-0 mr-2 text-lg font-bold">Fluxo da pesquisa no celular</h2>
         <SeloNeutro>sem login</SeloNeutro>
         <SeloNeutro>link ou QR Code enviado pela gestora</SeloNeutro>
-        <SeloNeutro>prazo de {parametros.dias_uteis_pesquisa} dias</SeloNeutro>
+        <SeloNeutro>prazo de {parametros.dias_pesquisa} dias</SeloNeutro>
       </div>
       <Fluxo key={token ?? tokenPadrao ?? ''} link={link} />
       {/* V3 p. 11, Z5 (com o texto completo, crítica da especificação, T10-07). */}

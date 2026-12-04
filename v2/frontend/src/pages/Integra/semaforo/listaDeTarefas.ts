@@ -15,7 +15,7 @@ import { periodoDoCiclo, valoresDoCiclo, type DadosSemaforo, type MunicipioSemaf
 import { usePerfil } from './navegacao';
 import { gestoraDaDemonstracao } from './rede';
 import { PARAMETROS_PADRAO, type Parametros } from './parametros';
-import { cadaMeses, diasUteis, periodicidadeDaCor, respostaPorCor, situacaoDaReuniao, somarMeses, tarefaAberta } from './regras';
+import { cadaMeses, diasCorridos, diasUteis, periodicidadeDaCor, respostaPorCor, situacaoDaReuniao, somarMeses, tarefaAberta } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
 import type { Cor, Prazo, TarefaResposta } from './tipos';
 
@@ -135,7 +135,7 @@ export function linhasDeTarefas(
   if (hoje >= envio_pesquisa) {
     for (const m of municipios) {
       if (respondeuAPesquisa(dados, m, p)) continue;
-      const tarefa = `Pesquisa sem resposta (${diasUteis(p.dias_uteis_pesquisa)})`;
+      const tarefa = `Pesquisa sem resposta (${diasCorridos(p.dias_pesquisa)})`;
       linhas.push({ chave: `p${m.id}`, tipo: 'pesquisa', municipio: m, cor: corDe(m), tarefa, prazo: prazo_pesquisa, situacao: situacaoDoPrazo(prazo_pesquisa, hoje), evidencia: 'Resposta do articulador' });
     }
   }

@@ -124,8 +124,8 @@ describe('parâmetros da Tela 11 na demonstração', () => {
   it('a resposta à pesquisa registrada depois de salvar usa o prazo novo da pesquisa', () => {
     const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
     const { dados } = result.current;
-    // Hoje (07/12) é depois do 1º dia útil do envio (01/12): com 1 dia útil de prazo, a resposta de hoje chega fora dele.
-    act(() => result.current.salvarParametros(com((x) => void (x.dias_uteis_pesquisa = 1)), [], 'SPE'));
+    // Hoje (07/12) é depois do dia seguinte ao envio (01/12): com 1 dia de prazo, a resposta de hoje chega fora dele.
+    act(() => result.current.salvarParametros(com((x) => void (x.dias_pesquisa = 1)), [], 'SPE'));
     const m = dados.municipios.find((x) => !dados.respostas.some((r) => r.municipio === x.id && r.ciclo === dados.ciclo_atual))!;
     act(() => {
       result.current.registrarResposta({
@@ -143,7 +143,7 @@ describe('parâmetros da Tela 11 na demonstração', () => {
   it('o prazo novo da pesquisa vale também para as respostas que já estavam no ciclo aberto', () => {
     const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
     const { dados } = result.current;
-    const p = com((x) => void (x.dias_uteis_pesquisa = 2));
+    const p = com((x) => void (x.dias_pesquisa = 2));
     const prazo = periodoDoCiclo(dados.ciclo_atual, p).prazo_pesquisa;
     const i5 = (municipio: number) =>
       result.current.situacoes

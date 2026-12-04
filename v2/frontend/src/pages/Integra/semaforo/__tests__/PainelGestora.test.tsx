@@ -296,7 +296,7 @@ describe('Tela 3 · Painel da gestora de referência', { timeout: 30000 }, () =>
     expect(pendencias()).toEqual([
       'Ocorrência de Candeias-BA31 h de 48 h',
       // Os espaços em volta do "·" não quebram: a 2ª linha não começa com ele.
-      `Pesquisa sem resposta · ${SEM_RESPOSTA} municípiosdia 4 de 10`,
+      `Pesquisa sem resposta · ${SEM_RESPOSTA} municípiosdia 6 de 10`,
       'Reuniões de escuta a agendar2',
       // Decisão 48: a ata de Sobral (27/11) está atrasada e a de Horizonte (04/12), por registrar. WCAG 1.4.1: o atraso
       // vem escrito, não só no vermelho do selo.
@@ -402,7 +402,7 @@ describe('Tela 3 · Painel da gestora de referência', { timeout: 30000 }, () =>
     await abrir();
     await userEvent.click(within(zona('Ações rápidas')).getByRole('button', { name: 'Enviar pesquisa do ciclo' }));
     expect(within(zona('Ações rápidas')).getByRole('status')).toHaveTextContent(
-      `Pesquisa do Ciclo 4 · 2026: envio em 01/12, resposta até 15/12. Faltam ${SEM_RESPOSTA} municípios da carteira. Os links e o QR Code de cada articulador estão na lista.`,
+      `Pesquisa do Ciclo 4 · 2026: envio em 01/12, resposta até 11/12. Faltam ${SEM_RESPOSTA} municípios da carteira. Os links e o QR Code de cada articulador estão na lista.`,
     );
     const dialogo = await screen.findByRole('dialog', { name: 'Links da pesquisa · Ciclo 4 · 2026' });
     // Um link por articulador da carteira (decisão S10), em ordem alfabética, com quem já respondeu.

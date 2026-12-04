@@ -1353,9 +1353,8 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
       semRespostaAntes = plano.resposta_pesquisa !== undefined;
       planosDosCiclos.set(`${m.id}|${ciclo}`, plano);
 
-      // Decisão 76: a resposta fica entre o envio do link e o prazo (10 dias úteis, 14 dias ou mais): de 0 a 11 dias
-      // depois do envio.
-      if (!semRespostaAntes) responder(m, ciclo, () => somarDias(envio_pesquisa, Math.min(inteiro(3, 18), 14) - 3), plano);
+      // A resposta fica entre o envio do link e o prazo (10 dias corridos, d3 p11): de 0 a 10 dias depois do envio.
+      if (!semRespostaAntes) responder(m, ciclo, () => somarDias(envio_pesquisa, Math.min(inteiro(3, 18), 13) - 3), plano);
       if (plano.ocorrencias) {
         // No meio do ciclo (dias 38 a 42): conta no I4 deste ciclo e, pela janela de 3 meses, já não no seguinte.
         const data = somarDias(inicio, 35 + inteiro(2, 6));
@@ -1371,7 +1370,7 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
       }
     }
 
-    // Ciclo atual (2026.4, de 20/10/2026 a 02/01/2027): a pesquisa está aberta até 15/12 (decisão 76).
+    // Ciclo atual (2026.4, de 20/10/2026 a 02/01/2027): a pesquisa está aberta até 11/12 (10 dias depois do envio).
     const sem_resposta = `${m.nome}-${m.uf}` === chave(H.sem_resposta_dois_ciclos);
     if (!sem_resposta && rng() < 0.5) responder(m, CICLO_ATUAL_SEMAFORO, () => dia('2026-12', inteiro(1, 7)), {});
     const reclamacao = { [chave(H.vermelho_prazo_hoje)]: RECLAMACAO_DA_HISTORIA, [chave(H.vermelho_aguarda_comite)]: RECLAMACAO_SEM_COMITE }[

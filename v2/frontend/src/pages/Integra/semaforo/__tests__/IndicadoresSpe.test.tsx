@@ -332,7 +332,7 @@ describe('Tela 4 · Z1, metas do processo (T4-03)', { timeout: 20000 }, () => {
     const c = cartao('Taxa de resposta à pesquisa');
     expect(responderam * 100).toBeLessThan(TOTAL * 80);
     expect(c).toHaveTextContent(`${Math.round((responderam * 100) / TOTAL)}%meta ≥ 80%`);
-    expect(c).toHaveTextContent('pesquisa aberta até 15/12');
+    expect(c).toHaveTextContent('pesquisa aberta até 11/12');
     // Nem "na meta" nem "fora da meta" enquanto o prazo corre.
     expect(fundoDoSelo(c, /^meta ≥ 80%/)).toHaveStyle({ background: rgb(VISUAL_SEMAFORO.tons.neutro.fundo) });
     expect(fundoDoSelo(c, /^meta ≥ 80%/)).toHaveTextContent(/^meta ≥ 80%$/);
@@ -546,12 +546,12 @@ describe('Tela 4 · Z2, satisfação média (T4-04, T4-05, N26, N28, N29)', { ti
     await user.click(within(z).getByRole('button', { name: 'Município' }));
     await user.click(within(within(z).getByRole('group', { name: 'Medida' })).getByRole('button', { name: 'NPS' }));
     // Com a pesquisa aberta, o prazo ainda corre: "ainda sem resposta", como o "pesquisa aberta até" da zona 1.
-    const sem = within(z).getByText(/^Ainda sem resposta \(pesquisa aberta até 15\/12\):/);
+    const sem = within(z).getByText(/^Ainda sem resposta \(pesquisa aberta até 11\/12\):/);
     const links = within(sem).getAllByRole('link');
     expect(links.length).toBeGreaterThan(1);
     const m = DADOS.municipios.find((x) => `${x.nome}-${x.uf}` === links[0]!.textContent)!;
     expect(links[0]).toHaveAttribute('href', `${R}/municipio/${m.id}`);
-    expect(sem).toHaveTextContent(`Ainda sem resposta (pesquisa aberta até 15/12): ${links[0]!.textContent}, ${links[1]!.textContent}`);
+    expect(sem).toHaveTextContent(`Ainda sem resposta (pesquisa aberta até 11/12): ${links[0]!.textContent}, ${links[1]!.textContent}`);
     expect(z).not.toHaveTextContent('Sem resposta no ciclo');
   });
 

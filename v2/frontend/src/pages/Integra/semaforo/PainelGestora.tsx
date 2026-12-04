@@ -35,7 +35,7 @@ import { DialogoDaTarefa, NomeSemQuebrarNoHifen, TabelaDeTarefas } from './compo
 import { nomeDoCiclo, periodoDoCiclo, type CicloAvaliado, type MunicipioSemaforo, type SituacaoMunicipio } from './dados';
 import { carteiraDe, respondeuAPesquisa, tarefasDaGestora, useGestoraDaDemo, type LinhaTarefa } from './listaDeTarefas';
 import { RAIZ } from './navegacao';
-import { diasUteis, horasEntre, ROTULO_COR, situacaoDaReuniao, somarDiasUteis } from './regras';
+import { diasUteis, horasEntre, ROTULO_COR, situacaoDaReuniao, somarDias } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
 import type { AvaliacaoIndicador, Cor } from './tipos';
 import { useEstadoDaFicha } from './voltarDaFicha';
@@ -339,7 +339,7 @@ export function ComoLerGestora(): JSX.Element {
         },
         {
           titulo: 'Pendências:',
-          texto: `itens com relógio correndo: as ${P.meta_resposta_horas} h da ocorrência, os ${P.dias_uteis_pesquisa} dias da pesquisa, as atas por registrar.`,
+          texto: `itens com relógio correndo: as ${P.meta_resposta_horas} h da ocorrência, os ${P.dias_pesquisa} dias da pesquisa, as atas por registrar.`,
         },
         { titulo: 'Ações rápidas:', texto: 'os cinco registros mais comuns a um clique.' },
       ]}
@@ -396,8 +396,8 @@ function Painel({ gestora }: { gestora: Pessoa }): JSX.Element {
     .sort((a, b) => a.registrada_em.localeCompare(b.registrada_em));
   const { envio_pesquisa: envio, prazo_pesquisa: prazoPesquisa } = periodoDoCiclo(dados.ciclo_atual, P);
   const semResposta = hoje >= envio ? carteira.filter((m) => !respondeuAPesquisa(dados, m, P)).length : 0;
-  // O dia útil da pesquisa: o envio é o dia 0; o prazo, o último (decisão 76).
-  const diaDaPesquisa = Array.from({ length: P.dias_uteis_pesquisa }, (_v, i) => i + 1).filter((n) => somarDiasUteis(envio, n) <= hoje).length;
+  // O dia da pesquisa, em dias corridos: o envio é o dia 0; o prazo, o último (d3 p11).
+  const diaDaPesquisa = Array.from({ length: P.dias_pesquisa }, (_v, i) => i + 1).filter((n) => somarDias(envio, n) <= hoje).length;
   const aAgendar = tarefas.filter((l) => l.tipo === 'escuta').length;
   // Decisão 48: a ata vai até 5 dias úteis depois da reunião; a atrasada vem primeiro.
   const atas = dados.reunioes
@@ -534,7 +534,7 @@ function Painel({ gestora }: { gestora: Pessoa }): JSX.Element {
                     hoje > prazoPesquisa ? (
                       <Selo tom="vermelho">prazo encerrado</Selo>
                     ) : (
-                      <Selo tom="amarelo">{`dia ${Math.max(1, diaDaPesquisa)} de ${P.dias_uteis_pesquisa}`}</Selo>
+                      <Selo tom="amarelo">{`dia ${Math.max(1, diaDaPesquisa)} de ${P.dias_pesquisa}`}</Selo>
                     )
                   }
                 />

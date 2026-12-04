@@ -124,7 +124,7 @@ export interface Devolutiva {
   texto: string;
 }
 
-/** Uma linha de "Últimas alterações" e da auditoria: "28/11 · SPE · prazo da pesquisa 7 → 10 dias úteis". */
+/** Uma linha de "Últimas alterações" e da auditoria: "28/11 · SPE · prazo da pesquisa 7 → 10 dias". */
 export interface Alteracao {
   /** AAAA-MM-DD. */
   data: string;
@@ -146,7 +146,7 @@ export interface Anotacao {
 
 /** As duas linhas de exemplo do desenho (V3, p. 12); números e nomes são ilustrativos. */
 export const ALTERACOES_DE_EXEMPLO: readonly Alteracao[] = [
-  { data: '2026-11-28', quem: 'SPE', oque: 'prazo da pesquisa', de: '7 dias úteis', para: '10 dias úteis' },
+  { data: '2026-11-28', quem: 'SPE', oque: 'prazo da pesquisa', de: '7 dias', para: '10 dias' },
   { data: '2026-11-14', quem: 'SPE', oque: 'feriado estadual incluído' },
 ];
 

@@ -127,7 +127,7 @@ describe('Semáforo — Tela 10, Pesquisa de satisfação no celular', { timeout
     expect(faixa).toHaveTextContent(/diretor\(a\) de ensino, técnico\(a\) que acompanha os projetos ou secretário\(a\)/);
     expect(faixa).toHaveTextContent(/sem passar pelo coordenador/);
     expect(faixa).toHaveTextContent(
-      'Ciclo 4 · 2026 (20/10/2026 a 02/01/2027) · link enviado pela gestora de referência em 01/12/2026 · prazo para responder: 15/12/2026 (10 dias úteis) · hoje: 07/12/2026',
+      'Ciclo 4 · 2026 (20/10/2026 a 02/01/2027) · link enviado pela gestora de referência em 01/12/2026 · prazo para responder: 11/12/2026 (10 dias) · hoje: 07/12/2026',
     );
     expect(screen.getByLabelText('Município do link')).toHaveValue(String(VERDE.id));
     const link = screen.getByLabelText('Link de quem responde');
@@ -305,14 +305,14 @@ describe('Semáforo — Tela 10, Pesquisa de satisfação no celular', { timeout
     expect(screen.queryByText(/^Depois do envio$/)).toBeNull();
   });
 
-  test('T10-07: o link do ciclo atual expirou no fim do prazo (15/12/2026)', async () => {
-    renderizar(`?link=${LINK}`, 'articulador', '2026-12-16');
+  test('T10-07: o link do ciclo atual expirou no fim do prazo (11/12/2026)', async () => {
+    renderizar(`?link=${LINK}`, 'articulador', '2026-12-12');
     expect(await screen.findByText('Este link expirou.')).toBeInTheDocument();
-    expect(screen.getByText(/aceitava respostas até/)).toHaveTextContent(/A pesquisa do Ciclo 4 · 2026 aceitava respostas até 15\/12\/2026\./);
+    expect(screen.getByText(/aceitava respostas até/)).toHaveTextContent(/A pesquisa do Ciclo 4 · 2026 aceitava respostas até 11\/12\/2026\./);
   });
 
   test('sem link no endereço e com todos os links vencidos, diz que o link expirou (e não que não existe)', async () => {
-    renderizar('', 'articulador', '2026-12-16');
+    renderizar('', 'articulador', '2026-12-12');
     expect(await screen.findByText('Este link expirou.')).toBeInTheDocument();
     expect(screen.queryByText('Link não encontrado.')).toBeNull();
   });

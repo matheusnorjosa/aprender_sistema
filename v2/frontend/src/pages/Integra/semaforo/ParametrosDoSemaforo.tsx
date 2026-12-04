@@ -262,8 +262,8 @@ function Prazos({ parametros, ...campos }: PropsDosCampos & { parametros: Parame
     {
       nome: 'Resposta à pesquisa',
       sugestao: true,
-      valor: <CampoNumero campo="prazo_pesquisa" rotulo="Resposta à pesquisa: prazo, em dias úteis após o envio" {...campos} />,
-      contagem: 'dias úteis após o envio',
+      valor: <CampoNumero campo="prazo_pesquisa" rotulo="Resposta à pesquisa: prazo, em dias após o envio" {...campos} />,
+      contagem: 'dias após o envio',
     },
     // i4 p15: era "Relatório mensal · dia útil do mês seguinte", com o selo; agora é regra, sem selo.
     {
@@ -458,7 +458,7 @@ function RegrasDoSemaforo({ diasDoCiclo, ...campos }: PropsDosCampos & { diasDoC
   );
 }
 
-/** "28/11 · SPE · prazo da pesquisa 7 → 10 dias úteis": a unidade, quando é a mesma nos dois lados, só no fim (Z5). */
+/** "28/11 · SPE · prazo da pesquisa 7 → 10 dias": a unidade, quando é a mesma nos dois lados, só no fim (Z5). */
 function textoDaAlteracao(a: { data: string; quem: string; oque: string; de?: string; para?: string }): string {
   const numero = a.de?.replace(/ .*/, '') ?? '';
   const de = a.de && a.de !== numero && a.para?.endsWith(a.de.slice(numero.length)) ? numero : a.de;

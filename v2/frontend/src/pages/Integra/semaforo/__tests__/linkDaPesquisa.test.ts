@@ -41,8 +41,8 @@ describe('link da pesquisa', () => {
     const link = { ciclo: DADOS.ciclo_atual, municipio: m.id, articulador };
     expect(estadoDoLink(DADOS, link, P)).toBe('aberto');
     expect(estadoDoLink(DADOS, { ...link, ciclo: '2026.3' }, P)).toBe('vencido');
-    // O prazo do Ciclo 4 · 2026 é 15/12/2026.
-    expect(estadoDoLink({ ...DADOS, data_referencia: '2026-12-15' }, link, P)).toBe('aberto');
-    expect(estadoDoLink({ ...DADOS, data_referencia: '2026-12-16' }, link, P)).toBe('vencido');
+    // O prazo do Ciclo 4 · 2026 é 11/12/2026 (10 dias depois do envio de 01/12).
+    expect(estadoDoLink({ ...DADOS, data_referencia: '2026-12-11' }, link, P)).toBe('aberto');
+    expect(estadoDoLink({ ...DADOS, data_referencia: '2026-12-12' }, link, P)).toBe('vencido');
   });
 });

@@ -14,7 +14,7 @@ import { VISUAL_SEMAFORO } from '../../visual';
 import { nomeDoCiclo, periodoDoCiclo, type MunicipioSemaforo } from '../dados';
 import { caminhoDoLink, estadoDoLink, linksDoCiclo, tokenDoLink } from '../linkDaPesquisa';
 import { usePerfil } from '../navegacao';
-import { diasUteis } from '../regras';
+import { diasCorridos } from '../regras';
 import { useSemaforoDemo } from '../SemaforoDemoContext';
 import { nomeDoMunicipio } from './corEAlerta';
 import { CLASSE_LINK, Selo } from './PecasDoDesenho';
@@ -76,7 +76,7 @@ export function DialogoDosLinks({ aberto, municipios, aoFechar }: DialogoDosLink
     >
       <p className="m-0 mb-3">
         Um link por articulador, enviado direto a ele, sem o coordenador. Resposta até{' '}
-        {formatarDia(periodoDoCiclo(ciclo, parametros).prazo_pesquisa)} ({diasUteis(parametros.dias_uteis_pesquisa)}). Na
+        {formatarDia(periodoDoCiclo(ciclo, parametros).prazo_pesquisa)} ({diasCorridos(parametros.dias_pesquisa)}). Na
         demonstração, nada é enviado: o link abre a pesquisa aqui mesmo.
       </p>
       <ul className="m-0 list-none p-0">

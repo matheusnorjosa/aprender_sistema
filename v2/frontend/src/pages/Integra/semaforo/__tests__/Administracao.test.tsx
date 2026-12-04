@@ -147,7 +147,7 @@ describe('Tela 11 · Configurações', { timeout: 20000 }, () => {
     expect(within(vigencia).getByRole('list')).toHaveAttribute('role', 'list');
     expect(within(abas()).getByRole('list')).toHaveAttribute('role', 'list');
     expect(within(vigencia).getAllByRole('listitem').map((l) => l.textContent)).toEqual([
-      '28/11 · SPE · prazo da pesquisa 7 → 10 dias úteis',
+      '28/11 · SPE · prazo da pesquisa 7 → 10 dias',
       '14/11 · SPE · feriado estadual incluído',
     ]);
     expect(within(vigencia).getByRole('button', { name: 'Salvar parâmetros' })).toBeInTheDocument();
@@ -504,7 +504,7 @@ describe('Tela 11 · Configurações', { timeout: 20000 }, () => {
       ['Data', 'Quem', 'O quê', 'De', 'Para'],
       [
         // A unidade dos dois lados: nas colunas, o "7" sozinho não diz de quê.
-        ['28/11/2026', 'SPE (exemplo do desenho)', 'prazo da pesquisa', '7 dias úteis', '10 dias úteis'],
+        ['28/11/2026', 'SPE (exemplo do desenho)', 'prazo da pesquisa', '7 dias', '10 dias'],
         ['14/11/2026', 'SPE (exemplo do desenho)', 'feriado estadual incluído', '', ''],
       ],
     );

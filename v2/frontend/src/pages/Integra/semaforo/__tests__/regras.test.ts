@@ -755,9 +755,10 @@ describe('Decisão 48: a reunião de escuta é marcada antes e a ata registrada 
   });
 });
 
-describe('Decisões 76 e 77: o prazo da pesquisa e o do relatório mensal, em dias úteis', () => {
-  it('decisão 76: o articulador responde em até 10 dias úteis depois do envio do link (02/03/2026, segunda → 16/03)', () => {
-    expect(prazoDaPesquisa('2026-03-02')).toBe('2026-03-16');
+describe('O prazo da pesquisa (dias corridos) e o do relatório mensal (dias úteis)', () => {
+  it('o articulador responde em até 10 dias corridos depois do envio do link (d3 p11 e p21; a decisão 76 caiu)', () => {
+    expect(prazoDaPesquisa('2026-12-01')).toBe('2026-12-11');
+    expect(prazoDaPesquisa('2026-03-02')).toBe('2026-03-12');
   });
 
   it('decisão 77: o relatório mensal vence no 5º dia útil do mês seguinte', () => {

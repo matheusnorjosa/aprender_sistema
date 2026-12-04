@@ -294,13 +294,13 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
 
   it('V2 p. 7: depois do prazo do ciclo, o link venceu e não aceita resposta', () => {
     const depoisDoPrazo = ({ children }: { children: ReactNode }) => (
-      <SemaforoDemoProvider dados={{ ...original, data_referencia: '2026-12-16' }}>{children}</SemaforoDemoProvider>
+      <SemaforoDemoProvider dados={{ ...original, data_referencia: '2026-12-12' }}>{children}</SemaforoDemoProvider>
     );
     const { result } = renderHook(() => useSemaforoDemo(), { wrapper: depoisDoPrazo });
     const id = original.municipios[0]!.id;
     expect(result.current.registrarResposta({ ...RESPOSTA, municipio: id, articulador: 'Articulador(a) A' })).toEqual({
       ok: false,
-      erros: ['Este link venceu em 15/12/2026: a pesquisa não aceita mais respostas.'],
+      erros: ['Este link venceu em 11/12/2026: a pesquisa não aceita mais respostas.'],
     });
   });
 

@@ -98,6 +98,8 @@ const porExtenso = (n: number): string => EXTENSO[n] ?? String(n);
 export const amarelosPorExtenso = (n: number): string => `${n === 2 ? 'dois' : porExtenso(n)} amarelos`;
 /** "1 dia útil", "5 dias úteis". */
 export const diasUteis = (n: number): string => `${n} ${n === 1 ? 'dia útil' : 'dias úteis'}`;
+/** "1 dia", "10 dias" (dias corridos). */
+export const diasCorridos = (n: number): string => `${n} ${n === 1 ? 'dia' : 'dias'}`;
 /** "a cada mês", "a cada 3 meses". */
 export const cadaMeses = (n: number): string => (n === 1 ? 'a cada mês' : `a cada ${n} meses`);
 /** O nome do período em meses, quando ele tem nome ("trimestral"); senão, `null`. */
@@ -708,9 +710,12 @@ export function prazoDaAta(dataReuniao: string, p: Parametros = PARAMETROS_PADRA
   return somarDiasUteisComFeriados(dataReuniao, p.dias_uteis_ata);
 }
 
-/** Decisão 76: o último dia para o articulador responder, 10 dias úteis depois do envio do link. */
+/**
+ * O último dia para o articulador responder: 10 dias corridos depois do envio do link (d3 p11 e p21, sugestão "10 dias
+ * após o envio"; os 10 dias úteis da decisão 76 caíram na releitura de 04/12).
+ */
 export function prazoDaPesquisa(envio: string, p: Parametros = PARAMETROS_PADRAO): string {
-  return somarDiasUteis(envio, p.dias_uteis_pesquisa);
+  return somarDias(envio, p.dias_pesquisa);
 }
 
 /**

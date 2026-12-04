@@ -27,7 +27,7 @@ export interface PeriodoCiclo {
   fim: string;
   /** A gestora de referência manda o link no dia 43 do ciclo (no 1º dia útil a partir dele). */
   envio_pesquisa: string;
-  /** Decisão 76: último dia para responder a pesquisa no prazo, 10 dias úteis depois do envio do link. */
+  /** Último dia para responder a pesquisa no prazo, 10 dias corridos depois do envio do link (d3 p11). */
   prazo_pesquisa: string;
   /**
    * O relatório do ciclo do coordenador vence no 5º dia útil depois do fim, contando os feriados nacionais e do Ceará
@@ -49,7 +49,7 @@ function numeroDoCiclo(ciclo: Ciclo): [number, number] {
 /** Com os parâmetros padrão, o período de cada ciclo é calculado uma vez (o gerador pede milhares de vezes). */
 const periodosPadrao = new Map<Ciclo, PeriodoCiclo>();
 
-/** `p` muda só os prazos da pesquisa e do relatório (`p.dias_uteis_pesquisa`, `p.dia_util_do_relatorio`). */
+/** `p` muda só os prazos da pesquisa e do relatório (`p.dias_pesquisa`, `p.dia_util_do_relatorio`). */
 export function periodoDoCiclo(ciclo: Ciclo, p: Parametros = PARAMETROS_PADRAO): PeriodoCiclo {
   if (p === PARAMETROS_PADRAO) {
     let periodo = periodosPadrao.get(ciclo);

@@ -84,12 +84,12 @@ describe('B2: 4 ciclos de 75 dias por ano, numa tabela de calendário', () => {
     expect([CICLOS_POR_ANO, DIAS_DO_CICLO]).toEqual([4, 75]);
   });
 
-  it('o ciclo atual: link no dia 43 (01/12), resposta até 10 dias úteis depois e relatório do ciclo no 5º dia útil depois do fim', () => {
+  it('o ciclo atual: link no dia 43 (01/12), resposta até 10 dias depois e relatório do ciclo no 5º dia útil depois do fim', () => {
     expect(periodoDoCiclo('2026.4')).toEqual({
       inicio: '2026-10-20',
       fim: '2027-01-02',
       envio_pesquisa: '2026-12-01',
-      prazo_pesquisa: '2026-12-15',
+      prazo_pesquisa: '2026-12-11',
       prazo_relatorio: '2027-01-08',
       meses: ['2026-11', '2026-12'],
     });
@@ -656,15 +656,15 @@ describe('a história da demonstração', () => {
     expect(c5?.decisivos).toEqual(['resposta_pesquisa']);
     expect(c5?.avaliacoes.find((a) => a.indicador === 'resposta_pesquisa')?.texto).toBe('Não respondeu em dois ciclos seguidos');
     expect(s.cor_vigente).toBe('vermelho');
-    // Decisão 76: o link de 2026.3 saiu no dia 43 do ciclo (17/09, quinta) e o prazo venceu em 01/10 (10 dias úteis); o
-    // vermelho vale no dia seguinte, 02/10.
+    // O link de 2026.3 saiu no dia 43 do ciclo (17/09, quinta) e o prazo venceu em 27/09 (10 dias corridos, d3 p11); o
+    // vermelho vale no dia seguinte, 28/09.
     expect(dados.decisoes.find((d) => d.municipio === m.id && d.origem === 'vermelho_automatico')).toMatchObject({
       ciclo: '2026.3',
-      publicada_em: '2026-10-02',
+      publicada_em: '2026-09-28',
     });
   });
 
-  it('ciclo atual em andamento (pesquisa até 15/12) não conta como ciclo sem alerta', () => {
+  it('ciclo atual em andamento (pesquisa até 11/12) não conta como ciclo sem alerta', () => {
     // Sem resposta em 2026.4 até hoje: segue vermelho, não "melhorou".
     const jequie = avaliarMunicipio(dados, municipio(HISTORIAS_SEMAFORO.sem_resposta_dois_ciclos).id).ciclos.at(-1)?.resultado;
     expect(jequie).toMatchObject({ cor: 'vermelho', motivo: 'ciclo_em_andamento', em_recuperacao: false });

@@ -247,7 +247,7 @@ function Mensagens(): JSX.Element {
       modelo: 'Pesquisa sem resposta',
       quem: 'Gestora de referência',
       quando: 'Na metade e no fim do prazo',
-      gatilho: `Job diário (dias ${Math.round(parametros.dias_uteis_pesquisa / 2)} e ${parametros.dias_uteis_pesquisa})`,
+      gatilho: `Job diário (dias ${Math.round(parametros.dias_pesquisa / 2)} e ${parametros.dias_pesquisa})`,
       texto: '{município} ainda não respondeu a pesquisa do ciclo. O prazo vai até {data}: {link}',
     },
     {

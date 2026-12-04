@@ -48,7 +48,7 @@ describe('PARAMETROS_PADRAO', () => {
       amarelos_para_vermelho: 3,
       ciclos_para_voltar_ao_verde: 2,
       nota_item: { minima: 1, maxima: 4 },
-      dias_uteis_pesquisa: 10,
+      dias_pesquisa: 10,
       dia_util_do_relatorio: 5,
       // i4 p15 (Tela 11): os dois prazos novos, com o padrão 5.
       dias_uteis_atencao_do_plano: 5,
@@ -195,7 +195,8 @@ describe('outro Parametros muda a regra; sem argumento, nada muda', () => {
 
   it('prazos da pesquisa, do relatório, da ata, das tarefas e das reuniões', () => {
     // 02/03/2026 é segunda-feira.
-    expect(prazoDaPesquisa('2026-03-02', com({ dias_uteis_pesquisa: 5 }))).toBe('2026-03-09');
+    // A pesquisa conta dias corridos (d3 p11): 02/03 + 5 = 07/03, um sábado.
+    expect(prazoDaPesquisa('2026-03-02', com({ dias_pesquisa: 5 }))).toBe('2026-03-07');
     expect(prazoDoRelatorio('2026-11', com({ dia_util_do_relatorio: 1 }))).toBe('2026-12-01');
     expect(prazoDaAta('2026-03-02', com({ dias_uteis_ata: 1 }))).toBe('2026-03-03');
     const prazos = { ...PARAMETROS_PADRAO.prazos_tarefas, contato_48h: { tipo: 'horas' as const, valor: 24 } };

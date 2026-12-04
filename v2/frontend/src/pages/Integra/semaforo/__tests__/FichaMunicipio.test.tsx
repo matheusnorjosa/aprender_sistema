@@ -403,11 +403,11 @@ describe('Ficha do município — Z3, os 5 indicadores do ciclo (T2-06)', { time
     expect(cartao('Ocorrências')).toHaveTextContent('Ocorrências1● Vermelho▼piorou, era 01 reclamação no trimestre');
     // A pesquisa do ciclo atual ainda está aberta: a média sem dado, com o motivo, e sem comparação. O "—" grande não é
     // lido como "travessão": o leitor de tela ouve "sem valor".
-    expect(cartao('Média da pesquisa')).toHaveTextContent('Média da pesquisa—sem valor— Sem dadopesquisa aberta até 15/12');
+    expect(cartao('Média da pesquisa')).toHaveTextContent('Média da pesquisa—sem valor— Sem dadopesquisa aberta até 11/12');
     expect(within(cartao('Média da pesquisa')).getAllByText('—')[0]).toHaveAttribute('aria-hidden', 'true');
     expect(within(cartao('Média da pesquisa')).getByText('sem valor')).toHaveClass('sr-only');
     // d3 p10: o I5 com a pesquisa enviada (01/12) e ainda no prazo é "pendente"; "sem dado" é só a pesquisa não enviada.
-    expect(cartao('Resposta à pesquisa')).toHaveTextContent('Resposta à pesquisa—sem valor◷ Pendentepesquisa aberta até 15/12');
+    expect(cartao('Resposta à pesquisa')).toHaveTextContent('Resposta à pesquisa—sem valor◷ Pendentepesquisa aberta até 11/12');
     expect(cartao('Resposta à pesquisa')).not.toHaveTextContent('Sem dado');
   });
 

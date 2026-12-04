@@ -13,7 +13,7 @@ import type { DadosSemaforo, SituacaoMunicipio } from './dados';
 import { diaUtilAnterior, somarDiasUteisComFeriados } from './feriados';
 import type { ChavePerfil } from './navegacao';
 import { PARAMETROS_PADRAO, type Parametros } from './parametros';
-import { horasEntre, respondeuNoPrazo, respostaPorCor, somarDias, somarDiasUteis, somarMeses, tarefaAberta } from './regras';
+import { horasEntre, respondeuNoPrazo, respostaPorCor, somarDias, somarMeses, tarefaAberta } from './regras';
 import type { Cor } from './tipos';
 
 /** Quem recebe: os perfis da demonstração e o formador (8º perfil, D19, que a frente L traz para o "Ver como"). */
@@ -188,10 +188,10 @@ export function avisosDaDemonstracao(dados: DadosSemaforo, situacoes: readonly S
     });
   }
 
-  // 4. Pesquisa sem resposta: na metade e no fim do prazo (dias 5 e 10 depois do envio).
+  // 4. Pesquisa sem resposta: na metade e no fim do prazo (dias 5 e 10 corridos depois do envio).
   const ciclo = periodoDoCiclo(dados.ciclo_atual, p);
-  for (const dias of [Math.round(p.dias_uteis_pesquisa / 2), p.dias_uteis_pesquisa]) {
-    const dia = somarDiasUteis(ciclo.envio_pesquisa, dias);
+  for (const dias of [Math.round(p.dias_pesquisa / 2), p.dias_pesquisa]) {
+    const dia = somarDias(ciclo.envio_pesquisa, dias);
     if (!naJanela(dia)) continue;
     for (const m of dados.municipios) {
       const respostas = dados.respostas.filter((r) => r.municipio === m.id && r.ciclo === dados.ciclo_atual && r.respondida_em <= dia);
@@ -200,7 +200,7 @@ export function avisosDaDemonstracao(dados: DadosSemaforo, situacoes: readonly S
         id: `pesquisa-${m.id}-${dias}`,
         gatilho: 'pesquisa',
         data: dia,
-        texto: `${nome.get(m.id)} ainda não respondeu a pesquisa do ciclo (dia ${dias} de ${p.dias_uteis_pesquisa}).`,
+        texto: `${nome.get(m.id)} ainda não respondeu a pesquisa do ciclo (dia ${dias} de ${p.dias_pesquisa}).`,
         destinatarios: ['gestora_referencia'],
         municipio: m.id,
       });

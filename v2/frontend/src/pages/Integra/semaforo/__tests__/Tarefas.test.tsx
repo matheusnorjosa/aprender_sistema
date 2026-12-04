@@ -128,7 +128,7 @@ describe('Tarefas (X-01)', { timeout: 30000 }, () => {
     expect(linhas()).toHaveLength(esperado);
     // A pesquisa se conclui com a resposta do articulador: a linha não tem botão.
     for (const l of linhas()) {
-      expect(l).toHaveTextContent(/Pesquisa sem resposta \(10 dias úteis\)15\/12no prazoResposta do articuladoraguarda o articulador$/);
+      expect(l).toHaveTextContent(/Pesquisa sem resposta \(10 dias\)11\/12no prazoResposta do articuladoraguarda o articulador$/);
       expect(within(l).queryByRole('button')).toBeNull();
     }
   });

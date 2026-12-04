@@ -276,7 +276,7 @@ describe('I5 · resposta à pesquisa (d3 p10)', () => {
 
   it('sem dado antes de a gestora mandar o link; depois, respondeu se ao menos um articulador respondeu no prazo', () => {
     const { envio_pesquisa, prazo_pesquisa } = periodoDoCiclo(C3);
-    expect([envio_pesquisa, prazo_pesquisa]).toEqual(['2026-09-17', '2026-10-01']);
+    expect([envio_pesquisa, prazo_pesquisa]).toEqual(['2026-09-17', '2026-09-27']);
     const c = coletas({ respostas: [resposta('2026.2', '2026-07-10'), resposta(C3, '2026-09-20', false), resposta(C3, '2026-09-25')] });
     expect(valoresDoCiclo(c, 7, C3, '2026-09-16').resposta_pesquisa.ciclo_atual).toBeNull();
     // Enviada e ainda no prazo, sem resposta: ainda não se sabe, e o I5 fica "pendente" (não "sem dado").

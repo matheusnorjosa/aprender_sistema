@@ -31,7 +31,7 @@ import {
   SeloNeutro,
 } from './componentes/PecasDoDesenho';
 import { DialogoDaTarefa, NomeSemQuebrarNoHifen, TabelaDeTarefas } from './componentes/TabelaDeTarefas';
-import { periodoDoCiclo, type CicloAvaliado, type MunicipioSemaforo, type SituacaoMunicipio } from './dados';
+import { nomeDoCiclo, periodoDoCiclo, type CicloAvaliado, type MunicipioSemaforo, type SituacaoMunicipio } from './dados';
 import { carteiraDe, respondeuAPesquisa, tarefasDaGestora, useGestoraDaDemo, type LinhaTarefa } from './listaDeTarefas';
 import { RAIZ } from './navegacao';
 import { diasUteis, horasEntre, ROTULO_COR, situacaoDaReuniao, somarDiasUteis } from './regras';
@@ -128,7 +128,7 @@ function indicadorDaCor({ ciclo, resultado: r }: CicloAvaliado): string | null {
       return `cronograma ${a.texto}`;
     // A cor em vigor pode ser a de um ciclo anterior, com a pesquisa do atual ainda no prazo: "neste ciclo" enganaria.
     case 'resposta_pesquisa':
-      if (a.texto === 'Não respondeu neste ciclo') return `não respondeu no Ciclo ${ciclo.split('.')[1]}`;
+      if (a.texto === 'Não respondeu neste ciclo') return `não respondeu no ${nomeDoCiclo(ciclo)}`;
       return a.texto.charAt(0).toLowerCase() + a.texto.slice(1);
     default:
       return a.texto.charAt(0).toLowerCase() + a.texto.slice(1);

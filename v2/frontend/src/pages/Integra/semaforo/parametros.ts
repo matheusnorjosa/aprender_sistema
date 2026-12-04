@@ -28,9 +28,8 @@ export interface Parametros {
   /** Dias úteis para o articulador responder, depois do envio do link (decisão 76). */
   dias_uteis_pesquisa: number;
   /**
-   * O relatório do ciclo do coordenador vence neste dia útil após o fim do ciclo (i4 p15; a decisão 77, "do mês
-   * seguinte", caiu com o relatório do ciclo). Até o motor novo (motor1), a tela provisória do relatório mensal (B1)
-   * ainda conta do fim de cada mês.
+   * O relatório do ciclo do coordenador vence neste dia útil depois do fim do ciclo, com feriados (d3 p08 e p21); até
+   * ele, o Indicador 3 fica "pendente". A decisão 77 (5º dia útil do mês seguinte) caiu.
    */
   dia_util_do_relatorio: number;
   /** Ações do Plano de Ação: ficam em "atenção" este número de dias úteis antes do prazo (i4 p15; lido pelo motor2). */

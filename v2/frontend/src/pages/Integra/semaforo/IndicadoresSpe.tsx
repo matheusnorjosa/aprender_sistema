@@ -54,7 +54,7 @@ const META_RESPOSTA_PCT = 80;
 const LARGURA_DA_LISTA = 'sm:max-w-[9rem]';
 /**
  * O Período segue a opção escolhida onde o navegador sabe ajustar a caixa ao texto (`field-sizing`, Chrome e Edge):
- * "Ciclo 6 · 2026 (aberto)" não fica cortado. Nos outros, o limite de 9rem.
+ * "Ciclo 4 · 2026 (aberto)" não fica cortado. Nos outros, o limite de 9rem.
  */
 const LARGURA_DO_PERIODO = `${LARGURA_DA_LISTA} sm:[field-sizing:content] sm:supports-[field-sizing:content]:max-w-none`;
 
@@ -338,8 +338,9 @@ export default function IndicadoresSpe(): JSX.Element {
   const { dados, situacoes, parametrosDaData } = useSemaforoDemo();
   const pessoas = [...dados.pessoas].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   const nomesDeProjeto = [...new Set(dados.municipios.flatMap((m) => m.projetos.map((p) => p.nome)))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
-  // Abre no último ciclo fechado, o já publicado ("Ciclo 4 · 2026", publicado em 28/11, no desenho): no aberto, a
-  // pesquisa ainda corre e a cor é só sugerida (T5-09). O aberto fica na lista, marcado.
+  // Abre no último ciclo fechado, o já publicado: no aberto, a pesquisa ainda corre e a cor é só sugerida (T5-09). O
+  // aberto fica na lista, marcado. O desenho mostra o C4 publicado; no calendário de 75 dias, o C4 · 2026 está aberto em
+  // 07/12, e a zona 3 tem C1 a C3 (pergunta em "Para validar").
   const fechado = dados.ciclos.filter((c) => periodoDoCiclo(c).fim < dados.data_referencia).at(-1) ?? dados.ciclo_atual;
   // Os 5 controles também ficam na busca do endereço (como o `?gestora=` do Painel da gestora): a volta da Ficha, que
   // guarda o endereço, devolve a tela como estava. Sem o parâmetro, ou com um valor desconhecido, vale o padrão. O estado
@@ -586,7 +587,7 @@ export default function IndicadoresSpe(): JSX.Element {
         'Respondeu à pesquisa',
         'Reunião de escuta no período',
         'Ocorrências no ciclo',
-        'Cor das ocorrências (no ano)',
+        'Cor das ocorrências (no trimestre)',
         'Tempo médio de resposta (h)',
         'Plano de ação do vermelho',
       ],
@@ -912,7 +913,7 @@ export default function IndicadoresSpe(): JSX.Element {
                 }
               >
                 <p className="m-0 text-sm" style={APOIO}>
-                  Linhas: a cor da pesquisa (média e NPS) · colunas: a cor das ocorrências, contadas no ano (nº de municípios)
+                  Linhas: a cor da pesquisa (média e NPS) · colunas: a cor das ocorrências, contadas nos 3 meses até o fim do ciclo (nº de municípios)
                 </p>
                 {/* A pílula ou o nome da cor no cabeçalho (`CorDoEixo`) seguem a largura da matriz (container query). */}
                 <div className="[container-type:inline-size]">

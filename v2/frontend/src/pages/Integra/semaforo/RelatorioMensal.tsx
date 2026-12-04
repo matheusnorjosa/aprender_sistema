@@ -589,7 +589,7 @@ export default function RelatorioMensal(): JSX.Element {
             // V3 p. 8 (T7-03): na porta, "Relatório de novembro", com o mês por extenso.
             titulo={fixo !== null ? `Relatório de ${nomeDoMes(mes)}` : 'Relatório mensal do coordenador'}
             nivel={nivel}
-            nota="O relatório vem pré-preenchido com as formações do sistema: confira e, se mudar um número, escreva a justificativa. As visitas vêm da Logística e do pedido de viagem (FRV). O relatório é do coordenador no município e no mês, somando os projetos dele ali; mandar o mesmo mês de novo substitui o anterior."
+            nota="O relatório vem pré-preenchido com as formações do sistema: confira e, se mudar um número, escreva a justificativa. As visitas vêm da Logística e do pedido de viagem (FRV). O relatório é do coordenador no município e no mês, somando os projetos dele ali; mandar o mesmo mês de novo substitui o anterior. Provisório: as Telas 7.0 a 7.3 trocam este relatório pelo relatório do ciclo, que vence no 5º dia útil depois do fim do ciclo (D22), e a cor já não lê o relatório mensal: o cronograma conta os registros do coordenador."
             aoEnviar={enviarRelatorio}
             botao="Registrar relatório"
             retorno={retornos.relatorio ?? null}

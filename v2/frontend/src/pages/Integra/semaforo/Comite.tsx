@@ -153,6 +153,18 @@ function doCicloQuePublicou(s: SituacaoMunicipio): { ciclo: string; texto: strin
 }
 
 /**
+ * Os indicadores fora da regra, separados como o d3 p10 separa: o "pendente" (o I3 até o relatório do ciclo, o I5 com a
+ * pesquisa enviada e no prazo) não é "sem dado". `'1 pendente'`, `'2 sem dado'`, `'2 pendentes · 2 sem dado'`.
+ */
+function foraDaRegra(r: ResultadoCor): string {
+  const pendentes = r.avaliacoes.filter((a) => a.pendente === true).length;
+  const semDado = r.sem_dado.length - pendentes;
+  return [pendentes > 0 ? `${pendentes} ${pendentes === 1 ? 'pendente' : 'pendentes'}` : '', semDado > 0 ? `${semDado} sem dado` : '']
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/**
  * O motivo da cor no cartão (T1-09), nas palavras do desenho: cada cartão diz o indicador que definiu a cor. "Todos
  * verdes" só quando é verdade: com os 5 indicadores verdes ("Todos verdes no ciclo" fica para o "em recuperação", como o
  * Município E do desenho).
@@ -165,14 +177,14 @@ function motivo({ r, s }: Linha): string {
     const publicou = doCicloQuePublicou(s);
     return publicou ? `Ciclo ${publicou.ciclo}: ${publicou.texto} · cor mantida até o ciclo fechar` : REGRA.ciclo_em_andamento;
   }
-  if (r.sem_dado.length > 0) return `Sem alerta · ${r.sem_dado.length} sem dado`;
+  if (r.sem_dado.length > 0) return `Sem alerta · ${foraDaRegra(r)}`;
   return r.em_recuperacao ? 'Todos verdes no ciclo' : 'Todos os indicadores verdes';
 }
 
 /** "Regra: …" na Z6 e na planilha (T1-12). O ciclo limpo é "todos os indicadores com dado em verde" (V2 p13). */
 function regra({ r, s }: Linha): string {
   if (r.em_recuperacao) return 'em recuperação';
-  if (r.motivo === 'sem_alerta' && r.sem_dado.length > 0) return `todos verdes com dado (${r.sem_dado.length} sem dado)`;
+  if (r.motivo === 'sem_alerta' && r.sem_dado.length > 0) return `todos verdes com dado (${foraDaRegra(r)})`;
   const publicou = r.motivo === 'ciclo_em_andamento' && r.decisivos.length === 0 ? doCicloQuePublicou(s) : null;
   return publicou ? `${REGRA.ciclo_em_andamento} (ciclo ${publicou.ciclo}: ${publicou.texto})` : REGRA[r.motivo];
 }
@@ -262,16 +274,16 @@ function Numero({ cor, rotulo, largo = false, children }: { cor?: Cor; rotulo: s
 /** O valor na Z6 e na planilha: "1 reclamação", "92,00%", "respondeu". */
 const valorDoIndicador = (a: AvaliacaoIndicador, cor: Cor): string => (a.indicador === 'resposta_pesquisa' ? RESPOSTA[cor] : a.texto);
 
-/** O indicador na planilha, como na Z6: "1 reclamação · vermelho", "Sem dado". */
+/** O indicador na planilha, como na Z6: "1 reclamação · vermelho", "Pendente" (o I3 do d3 p10), "Sem dado". */
 const naPlanilha = (a: AvaliacaoIndicador | undefined): string =>
-  !a || a.cor === 'sem_dado' ? 'Sem dado' : `${valorDoIndicador(a, a.cor)} · ${ROTULO_COR[a.cor].toLowerCase()}`;
+  !a ? 'Sem dado' : a.pendente ? 'Pendente' : a.cor === 'sem_dado' ? 'Sem dado' : `${valorDoIndicador(a, a.cor)} · ${ROTULO_COR[a.cor].toLowerCase()}`;
 
 /**
  * A cor de cada indicador na Z6: o valor numa pílula da cor (T1-13), com o nome da cor escrito ao lado, como o "●" da A1:
  * quem não distingue o vermelho do verde lê a cor (WCAG 1.4.1). Exceção ao desenho registrada na Para validar.
  */
 function ValorNaDecisao({ a }: { a: AvaliacaoIndicador }): JSX.Element {
-  if (a.cor === 'sem_dado') return <PilulaCor cor="sem_dado" />;
+  if (a.cor === 'sem_dado') return <PilulaCor cor="sem_dado" pendente={a.pendente === true} />;
   return (
     <Selo tom={a.cor}>
       <span className="tabular-nums">{valorDoIndicador(a, a.cor)}</span>

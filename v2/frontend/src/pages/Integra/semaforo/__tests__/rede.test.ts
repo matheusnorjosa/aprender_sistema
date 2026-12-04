@@ -16,21 +16,21 @@ const idDe = (h: { nome: string; uf: string }): number => DADOS.municipios.find(
 describe('ciclos publicados (T5-02: o filtro Ciclo só tem ciclo publicado)', () => {
   test('só os ciclos com a publicação do Comitê ordinário, do mais novo ao mais antigo, com o dia', () => {
     const publicados = ciclosPublicados(DADOS);
-    expect(publicados.map((p) => p.ciclo)).toEqual(['2026.5', '2026.4', '2026.3', '2026.2', '2026.1', '2025.6']);
+    expect(publicados.map((p) => p.ciclo)).toEqual(['2026.3', '2026.2', '2026.1', '2025.4', '2025.3', '2025.2']);
     // O ciclo em andamento tem o vermelho na hora e o Comitê extraordinário, mas ainda não foi publicado.
     expect(publicados.map((p) => p.ciclo)).not.toContain(DADOS.ciclo_atual);
     expect(publicados[0]!.publicado_em).toBe('2026-11-06');
   });
 
   test('"Ciclo N · AAAA", como no desenho', () => {
-    expect(rotuloDoCiclo('2026.5')).toBe('Ciclo 5 · 2026');
-    expect(rotuloDoCiclo('2025.6')).toBe('Ciclo 6 · 2025');
+    expect(rotuloDoCiclo('2026.3')).toBe('Ciclo 3 · 2026');
+    expect(rotuloDoCiclo('2025.2')).toBe('Ciclo 2 · 2025');
   });
 });
 
 describe('retrato da rede', () => {
   const s = situacoes(DADOS);
-  const atual = retratoDaRede(DADOS, s, '2026.5');
+  const atual = retratoDaRede(DADOS, s, '2026.3');
 
   test('no último ciclo publicado vale a cor em vigor agora, com o que o Comitê extraordinário já publicou', () => {
     expect(atual).toHaveLength(DADOS.municipios.length);
@@ -66,9 +66,9 @@ describe('retrato da rede', () => {
   });
 
   test('a tendência compara com a cor em vigor no ciclo publicado anterior; a cor que mudou depois, com a do ciclo mostrado', () => {
-    const anterior = new Map(retratoDaRede(DADOS, s, '2026.4').map((q) => [q.municipio.id, q.cor]));
-    const doCicloMostrado = new Map(DADOS.decisoes.filter((d) => d.ciclo <= '2026.5').map((d) => [d.municipio, d.cor_publicada]));
-    const mudouDepois = new Set(DADOS.decisoes.filter((d) => d.ciclo > '2026.5').map((d) => d.municipio));
+    const anterior = new Map(retratoDaRede(DADOS, s, '2026.2').map((q) => [q.municipio.id, q.cor]));
+    const doCicloMostrado = new Map(DADOS.decisoes.filter((d) => d.ciclo <= '2026.3').map((d) => [d.municipio, d.cor_publicada]));
+    const mudouDepois = new Set(DADOS.decisoes.filter((d) => d.ciclo > '2026.3').map((d) => d.municipio));
     for (const q of atual) {
       const base = mudouDepois.has(q.municipio.id) ? doCicloMostrado : anterior;
       expect(q.anterior, q.municipio.nome).toBe(base.get(q.municipio.id) ?? null);
@@ -86,9 +86,9 @@ describe('retrato da rede', () => {
   });
 
   test('num ciclo antigo vale a cor publicada naquele ciclo; o primeiro publicado não tem tendência', () => {
-    const antigo = retratoDaRede(DADOS, s, '2025.6');
+    const antigo = retratoDaRede(DADOS, s, '2025.2');
     for (const q of antigo) {
-      const publicada = DADOS.decisoes.filter((d) => d.municipio === q.municipio.id && d.ciclo <= '2025.6').at(-1)!;
+      const publicada = DADOS.decisoes.filter((d) => d.municipio === q.municipio.id && d.ciclo <= '2025.2').at(-1)!;
       expect(q.cor).toBe(publicada.cor_publicada);
       expect(q.mudanca).toBe('sem_anterior');
     }
@@ -113,17 +113,17 @@ describe('retrato da rede', () => {
         },
       ],
     };
-    const retrato = retratoDaRede(comProvisorio, situacoes(comProvisorio), '2026.5');
+    const retrato = retratoDaRede(comProvisorio, situacoes(comProvisorio), '2026.3');
     expect(retrato.find((q) => q.municipio.id === alvo)).toMatchObject({ cor: 'vermelho', provisorio_desde: '2026-12-03', mudanca: 'piorou' });
     // No ciclo publicado de antes, a cor é a daquele ciclo, sem a marca.
-    const antes = retratoDaRede(comProvisorio, situacoes(comProvisorio), '2026.4').find((q) => q.municipio.id === alvo)!;
+    const antes = retratoDaRede(comProvisorio, situacoes(comProvisorio), '2026.2').find((q) => q.municipio.id === alvo)!;
     expect(antes.provisorio_desde).toBeNull();
   });
 });
 
 describe('T5-02 e T5-09: a cor que o Comitê ordinário confirma no ciclo em andamento ainda não foi publicada', () => {
   const s = situacoes(DADOS);
-  const atual = retratoDaRede(DADOS, s, '2026.5');
+  const atual = retratoDaRede(DADOS, s, '2026.3');
   const alvo = atual.find((q) => q.cor === 'verde')!.municipio.id;
   const decisao = (cor: 'verde' | 'amarelo' | 'vermelho', origem: 'comite_ordinario' | 'vermelho_automatico', publicada_em: string) => ({
     municipio: alvo,
@@ -138,7 +138,7 @@ describe('T5-02 e T5-09: a cor que o Comitê ordinário confirma no ciclo em and
   test('uma confirmação não publica o ciclo: o último publicado e a rede inteira ficam como estavam', () => {
     const comConfirmacao: DadosSemaforo = { ...DADOS, decisoes: [...DADOS.decisoes, decisao('amarelo', 'comite_ordinario', '2026-12-07')] };
     expect(ciclosPublicados(comConfirmacao)).toEqual(ciclosPublicados(DADOS));
-    expect(retratoDaRede(comConfirmacao, situacoes(comConfirmacao), '2026.5')).toEqual(atual);
+    expect(retratoDaRede(comConfirmacao, situacoes(comConfirmacao), '2026.3')).toEqual(atual);
   });
 
   test('o vermelho na hora que o Comitê já confirmou ou desfez: a cor segue a publicada até o ciclo sair, sem a marca "aguarda o Comitê" (como a Ficha e o sino)', () => {
@@ -147,7 +147,7 @@ describe('T5-02 e T5-09: a cor que o Comitê ordinário confirma no ciclo em and
         ...DADOS,
         decisoes: [...DADOS.decisoes, decisao('vermelho', 'vermelho_automatico', '2026-12-03'), decisao(corDoComite, 'comite_ordinario', '2026-12-07')],
       };
-      const quadro = retratoDaRede(decidido, situacoes(decidido), '2026.5').find((q) => q.municipio.id === alvo);
+      const quadro = retratoDaRede(decidido, situacoes(decidido), '2026.3').find((q) => q.municipio.id === alvo);
       expect(quadro).toMatchObject({ cor: 'vermelho', provisorio_desde: null, anterior: 'verde', mudanca: 'piorou' });
     }
   });

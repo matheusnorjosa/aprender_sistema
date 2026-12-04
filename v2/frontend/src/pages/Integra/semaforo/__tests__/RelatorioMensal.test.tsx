@@ -20,12 +20,24 @@ import { renderTelaSemaforo } from './telaSemaforo';
 
 const DADOS = gerarDadosSemaforo();
 
-/** Verde em vigor e sugerido, com coordenador e sem ocorrência no trimestre. */
+/**
+ * Verde em vigor e sugerido, com coordenador e sem ocorrência no trimestre. motor1: sem tarefa "observação de formação"
+ * (a amostra semestral) e com formação feita em dezembro (o número do sistema que o coordenador corrige, decisão 81): os
+ * números do relatório mensal provisório saem dos registros do coordenador, de 0 a 2 por mês.
+ */
 const VERDE = (() => {
   const m = DADOS.municipios.find((x) => {
     const s = avaliarMunicipio(DADOS, x.id);
     const atual = s.ciclos.at(-1)?.resultado;
-    return x.coordenador !== null && s.cor_vigente === 'verde' && atual?.cor === 'verde' && atual.limpo;
+    return (
+      x.coordenador !== null &&
+      x.projetos.every((p) => p.coordenador === x.coordenador) &&
+      s.cor_vigente === 'verde' &&
+      atual?.cor === 'verde' &&
+      atual.limpo &&
+      !DADOS.tarefas.some((t) => t.municipio === x.id && t.chave === 'observacao_formacao') &&
+      (doSistema(DADOS, x.id, x.coordenador, '2026-12')?.formacoes_realizadas ?? 0) >= 1
+    );
   });
   if (!m) throw new Error('sem município verde');
   return m;
@@ -172,11 +184,11 @@ describe('Semáforo — Relatório mensal e formulários', { timeout: 20000 }, (
   test('as datas da ocorrência e da reunião ficam no ciclo atual (o ciclo publicado não muda)', async () => {
     renderizar('gestora_referencia');
     const campo = within(await screen.findByRole('region', { name: 'Nova ocorrência' })).getByLabelText('Data');
-    expect(campo).toHaveAttribute('min', '2026-11-01');
+    expect(campo).toHaveAttribute('min', '2026-10-20');
     expect(campo).toHaveAttribute('max', '2026-12-07');
     // Decisão 48: a reunião é marcada antes; a data pode ser depois de hoje.
     const marcar = within(screen.getByRole('region', { name: 'Marcar a reunião de escuta' })).getByLabelText('Data da reunião');
-    expect(marcar).toHaveAttribute('min', '2026-11-01');
+    expect(marcar).toHaveAttribute('min', '2026-10-20');
     expect(marcar).not.toHaveAttribute('max');
   });
 
@@ -189,7 +201,7 @@ describe('Semáforo — Relatório mensal e formulários', { timeout: 20000 }, (
     await user.clear(data);
     await user.type(data, '2026-09-03');
     await user.click(within(form).getByRole('button', { name: 'Registrar ocorrência' }));
-    expect(within(form).getByRole('alert')).toHaveTextContent('A data precisa ser do ciclo atual: de 01/11/2026 até hoje (07/12/2026).');
+    expect(within(form).getByRole('alert')).toHaveTextContent('A data precisa ser do ciclo atual: de 20/10/2026 até hoje (07/12/2026).');
   });
 
   test('as devolutivas recebidas não têm formulário aqui (nem data, nem texto, nem botão)', async () => {
@@ -203,11 +215,13 @@ describe('Semáforo — Relatório mensal e formulários', { timeout: 20000 }, (
     expect(screen.queryByRole('button', { name: 'Registrar observação' })).not.toBeInTheDocument();
   });
 
-  test('relatório mensal com formações que não aconteceram: o cronograma cai e a cor muda na hora', async () => {
+  test('provisório (motor1): o relatório mensal com formações que não aconteceram fica guardado e não muda mais a cor; o I3 conta os registros do coordenador', async () => {
     const user = userEvent.setup();
     renderizar();
     await escolher(user, VERDE.id);
     const form = secao('Relatório mensal do coordenador');
+    // D22: a tela diz que é provisória e que o relatório agora é do ciclo.
+    expect(form).toHaveTextContent('Provisório: as Telas 7.0 a 7.3 trocam este relatório pelo relatório do ciclo, que vence no 5º dia útil depois do fim do ciclo (D22)');
     await user.selectOptions(within(form).getByLabelText('Mês'), '2026-12');
     // Decisões 81 e 82: as formações vêm do sistema (o coordenador muda e justifica); as visitas, só leitura.
     await trocarNumero(user, form, 'Formações previstas', '6');
@@ -217,8 +231,7 @@ describe('Semáforo — Relatório mensal e formulários', { timeout: 20000 }, (
 
     const resultado = within(form).getByRole('status');
     expect(resultado).toHaveTextContent(`Relatório de 12/2026 registrado para ${NOME}, coordenador ${COORDENADOR}.`);
-    expect(resultado).toHaveTextContent(/Antes: Verde → Agora: (Amarelo|Vermelho)/);
-    expect(resultado).toHaveTextContent(/Cronograma cumprido/);
+    expect(resultado).toHaveTextContent('Antes: Verde → Agora: Verde');
   });
 
   test('decisão 57: o mês já entregue avisa que mandar de novo corrige, e que a versão anterior fica guardada', async () => {
@@ -447,7 +460,7 @@ describe('Semáforo — Relatório mensal e formulários', { timeout: 20000 }, (
 
   test('decisões 38 e 42: depois que o Comitê desfez o vermelho, o retorno do registro diz que o mesmo alerta não muda a cor de novo', async () => {
     const user = userEvent.setup();
-    const naHora = { municipio: VERDE.id, ciclo: '2026.6', cor_sugerida: 'vermelho' as const, justificativa: null };
+    const naHora = { municipio: VERDE.id, ciclo: '2026.4', cor_sugerida: 'vermelho' as const, justificativa: null };
     const DESFEITO = {
       ...DADOS,
       ocorrencias: [

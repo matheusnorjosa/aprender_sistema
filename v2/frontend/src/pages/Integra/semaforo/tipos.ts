@@ -15,7 +15,7 @@ export type CorIndicador = Cor | 'sem_dado';
 /** Os 5 indicadores, na ordem da tabela da seção 3 do PDF. */
 export type Indicador = 'media_pesquisa' | 'nps' | 'cronograma' | 'ocorrencias' | 'resposta_pesquisa';
 
-/** Ciclo bimestral no formato 'AAAA.N', com N de 1 a 6 (como o semestre '2026.1' do ICA). */
+/** Ciclo de 75 dias no formato 'AAAA.N', com N de 1 a 4 (como o semestre '2026.1' do ICA; calendário em `periodoDoCiclo`). */
 export type Ciclo = string;
 
 /**
@@ -63,17 +63,170 @@ export interface RelatorioMensal {
   justificativa?: string;
 }
 
-/** Os números do cronograma: do relatório mensal, somados no ciclo, ou confirmados na reunião de escuta (Tela 9). */
-export type NumerosCronograma = Pick<
-  RelatorioMensal,
-  'formacoes_previstas' | 'formacoes_realizadas' | 'visitas_previstas' | 'visitas_realizadas'
->;
+/** Formações e visitas previstas e realizadas: o que entra no Indicador 3 (cronograma cumprido). */
+export interface NumerosCronograma {
+  formacoes_previstas: number;
+  formacoes_realizadas: number;
+  visitas_previstas: number;
+  visitas_realizadas: number;
+}
+
+// ---------------------------------------------------------------- o grupo "Coordenador" do modelo de dados
+// Desenho V3, p. 5 e 6 (V-18 e F-4 da comparação de 03/12): o registro do dia substitui o relatório mensal. As telas
+// 7.0 a 7.3 (frente L) e o motor das ações (motor2) usam estes tipos; o Indicador 3 conta por eles (`coordenador.ts`).
+
+/** As 5 famílias de registro do Plano de Ação Pedagógica (d3 p15; selo L11). */
+export type Familia = 'A' | 'B' | 'C' | 'D' | 'E';
+
+/** Os 4 tipos de data-âncora, a base dos prazos do plano (d3 p05). */
+export type TipoDataAncora = 'coordenador_informado' | 'reuniao_alinhamento' | 'inicio_em_sala' | 'inicio_semestre';
+
+/** Na demonstração, a gestora de referência cria as datas-âncora e a SPE edita (E-4, matriz d3 p04). */
+export interface DataAncora {
+  id: number;
+  municipio: number;
+  /** O coordenador do plano que a data ancora (cada coordenador tem o seu plano no município). */
+  coordenador: number;
+  tipo: TipoDataAncora;
+  /** AAAA-MM-DD. */
+  data: string;
+}
+
+/** A situação da ação do plano (d3 p15; L12): separada da situação das tarefas de resposta à cor. */
+export type SituacaoAcao = 'no_prazo' | 'atencao' | 'atrasada' | 'concluida';
+
+/** Como a formação acontece (7.2: "presencial, híbrida ou remota"); a articulação com a SME é presencial ou remota. */
+export type Modalidade = 'presencial' | 'hibrida' | 'remota';
+
+/** Uma das 30 ações do Plano de Ação Pedagógica do coordenador no município (ações 3 a 32; d3 p05 e p15). */
+export interface AcaoPlano {
+  id: number;
+  municipio: number;
+  coordenador: number;
+  /** O número da ação no plano, de 3 a 32 (`ACOES_DO_PLANO`). */
+  acao: number;
+  familia: Familia;
+  /** AAAA-MM-DD. O ciclo desta data é o ciclo em que a ação é prevista (Indicador 3, "pela data dentro do ciclo"). */
+  data_planejada: string;
+  /** AAAA-MM-DD: o prazo calculado a partir das datas-âncora. */
+  prazo: string;
+  /** Gravada pelo motor das ações (motor2) a cada dia; o gerador grava a da data de referência. */
+  situacao: SituacaoAcao;
+  /**
+   * D24: a nova data que o coordenador deu ao não realizado, no relatório do ciclo. A ação conta como não realizada no
+   * ciclo da data planejada e entra como prevista no ciclo da nova data.
+   */
+  reprogramada_para?: string;
+  /** Família A: o que já vem do plano para a ficha (7.2: "Já preenchido pelo plano: presencial · 8 h/aula"). */
+  modalidade?: Modalidade;
+  carga_horaria?: number;
+}
+
+/** Quem conduziu a atividade (ficha A: "Formador | Coordenador"). */
+export type Conducao = 'formador' | 'coordenador';
+
+/**
+ * O registro do dia de uma atividade das famílias A (formação), B (feedback) e E (articulação com a SME): fichas A, B e
+ * E. Uma evidência por atividade.
+ */
+export interface RegistroAtividade {
+  id: number;
+  /** A ação do plano registrada (`AcaoPlano.id`). */
+  acao_plano: number;
+  municipio: number;
+  coordenador: number;
+  /** O número da ação (3 a 32), repetido da ação do plano para filtrar sem buscar. */
+  acao: number;
+  familia: 'A' | 'B' | 'E';
+  /** AAAA-MM-DD: o dia em que a atividade aconteceu. É esta data que põe a formação num ciclo. */
+  data: string;
+  /** A e E; o feedback (B) não tem. */
+  modalidade: Modalidade | null;
+  conduzido_por: Conducao;
+  /** Só na formação (A): a frequência é presentes ÷ inscritos. */
+  inscritos: number | null;
+  presentes: number | null;
+  /** A evidência ("foto da lista", "print da sala"); `null` = evidência faltando (pendência da 7.1). */
+  evidencia: string | null;
+  /** D26: "Houve ocorrência?". Quando sim, a ocorrência entra no fluxo único com a origem `ficha_coordenador`. */
+  houve_ocorrencia: boolean;
+  /** D22: a ficha A veio pré-preenchida com o evento do Aprender Sistema (data, modalidade, horas, formador). */
+  pre_preenchida_por?: 'evento_do_sistema';
+}
+
+/** Quem faz cada etapa do cartão (d3 p15). O professor(a) da rede não tem login na demonstração (D20). */
+export type ResponsavelEtapa = 'coordenador' | 'formador' | 'professor_rede' | 'municipio';
+
+export interface EtapaCartao {
+  etapa: 1 | 2 | 3;
+  /** O número da ação da etapa (12 → 13 → 14; 9 → 10 → 11). */
+  acao: number;
+  responsavel: ResponsavelEtapa;
+  /** AAAA-MM-DD em que a etapa foi feita; `null` = ainda não. */
+  data: string | null;
+  /** O arquivo da etapa (a compilação, o relatório ao município); `null` = sem arquivo. */
+  arquivo: string | null;
+}
+
+/**
+ * O cartão em 3 etapas das famílias C (acompanhamento de sala: visita → compilação → relatório ao município) e D
+ * (avaliação: aplicação → inserção → relatório ao município). A etapa 1 da C é a visita que conta no Indicador 3 (só as
+ * ações 12 e 19); a etapa 1 da D é a avaliação aplicada do relatório do ciclo.
+ */
+export interface CartaoEtapas {
+  id: number;
+  /** A ação-mãe (`AcaoPlano.id` da 12 ou 19, na C; da 9 ou 24, na D). */
+  acao_plano: number;
+  municipio: number;
+  coordenador: number;
+  familia: 'C' | 'D';
+  etapas: [EtapaCartao, EtapaCartao, EtapaCartao];
+  /** D22: a visita (C) veio pré-preenchida com o pedido de viagem. */
+  pre_preenchida_por?: 'pedido_de_viagem';
+}
+
+export type SituacaoRelatorioCiclo = 'rascunho' | 'enviado' | 'reaberto';
+
+/** A frase do não realizado (7.3 Z3): a justificativa é obrigatória, e a nova data reprograma a ação (D24). */
+export interface JustificativaNaoRealizado {
+  acao_plano: number;
+  texto: string;
+  /** AAAA-MM-DD; `null` = sem reprogramação. */
+  nova_data: string | null;
+}
+
+/**
+ * O relatório do ciclo do coordenador no município (no lugar do relatório mensal): montado pelo sistema no último dia do
+ * ciclo a partir dos registros; o coordenador confere, justifica só o não realizado e envia até o 5º dia útil depois do
+ * fim. Depois do envio, só a gestora pedagógica reabre.
+ */
+export interface RelatorioCiclo extends NumerosCronograma {
+  id: number;
+  coordenador: number;
+  municipio: number;
+  ciclo: Ciclo;
+  /** AAAA-MM-DD: o último dia do ciclo. */
+  montado_em: string;
+  /** Presentes ÷ inscritos das formações do ciclo, em %; `null` = nenhuma formação com inscritos. */
+  frequencia: number | null;
+  /** Avaliações aplicadas: a etapa 1 dos cartões D feita no ciclo. */
+  avaliacoes: number;
+  /** As ocorrências do município com data no ciclo. */
+  ocorrencias: { leves: number; reclamacoes: number };
+  justificativas: JustificativaNaoRealizado[];
+  situacao: SituacaoRelatorioCiclo;
+  /** AAAA-MM-DD do envio; `null` = ainda não enviado. */
+  enviado_em: string | null;
+}
 
 /** Ocorrência leve: dúvida, ajuste de agenda, pedido de material. Reclamação: sobre o coordenador ou os projetos. */
 export type TipoOcorrencia = 'leve' | 'reclamacao';
 
-/** Coletas 3 (fluxo único), 4 (reunião de escuta) e 5 (momento reservado, confidencial). */
-export type OrigemOcorrencia = 'fluxo_unico' | 'reuniao_escuta' | 'momento_reservado';
+/**
+ * Coletas 3 (fluxo único), 4 (reunião de escuta) e 5 (momento reservado, confidencial), e a ficha do coordenador ("Houve
+ * ocorrência?" das fichas A a E, D26; F-6: também conta no Indicador 4).
+ */
+export type OrigemOcorrencia = 'fluxo_unico' | 'reuniao_escuta' | 'momento_reservado' | 'ficha_coordenador';
 
 /** Tela 8 (V2 p8): a situação da ocorrência, nesta ordem. */
 export type StatusOcorrencia = 'aberta' | 'encaminhada' | 'respondida' | 'encerrada';
@@ -128,21 +281,27 @@ export interface ValoresIndicadores {
   /** Média das notas NPS de todas as respostas no prazo do município no ciclo (0 a 10). */
   nps: number | null;
   /**
-   * Formações e visitas realizadas ÷ previstas, em %, somando os relatórios de todos os coordenadores do município
-   * (PR B1; antes valia o pior projeto). Sem nada previsto = sem dado.
+   * I3: formações e visitas realizadas ÷ previstas no ciclo, em %, somando os coordenadores do município, pelos
+   * registros do dia (`coordenador.ts`); vale o confirmado na escuta. Nada previsto = sem dado.
    */
   cronograma: number | null;
   /**
-   * Ocorrências desde a 1ª formação do ano no município, por tipo (nenhuma é um dado: verde). Decisão 32.
-   * `fora_da_contagem`: as do ano registradas antes da 1ª formação (ou sem formação no ano), que ficam guardadas e
-   * não contam na cor; a tela diz quantas são.
+   * I3 "pendente" (d3 p10): durante o ciclo e, sem todos os relatórios do ciclo enviados, até o 5º dia útil depois do
+   * fim. Fica fora da regra, como o sem dado; durante o ciclo vale a prévia (`previaDoIndicador3`).
    */
-  ocorrencias: { leves: number; reclamacoes: number; fora_da_contagem?: number };
+  cronograma_pendente?: boolean;
+  /** I4: as ocorrências dos 3 meses até o fim do ciclo, por tipo (nenhuma é um dado: verde). */
+  ocorrencias: { leves: number; reclamacoes: number };
   /**
-   * Se o município respondeu no prazo: ao menos um articulador respondeu (decisão S10); `null` = pesquisa ainda no
-   * prazo ou não enviada.
+   * I5: se o município respondeu no prazo: ao menos um articulador respondeu (decisão S10); `null` = pesquisa ainda não
+   * enviada ou ainda no prazo.
    */
   resposta_pesquisa: { ciclo_atual: boolean | null; ciclo_anterior: boolean | null };
+  /**
+   * I5 "pendente": a pesquisa do ciclo foi enviada e o prazo não acabou. O d3 p10 deixa o "sem dado" só para a pesquisa
+   * não enviada (pendência da gestora, não do município). Fica fora da regra, como o sem dado.
+   */
+  resposta_pendente?: boolean;
 }
 
 /** Um indicador com a cor e o valor escrito para a tela ("4,2", "78%", "1 leve", "Sem dado"). */
@@ -150,6 +309,11 @@ export interface AvaliacaoIndicador {
   indicador: Indicador;
   cor: CorIndicador;
   texto: string;
+  /**
+   * "Pendente" (d3 p10): o I3 enquanto o relatório do ciclo pode chegar e o I5 com a pesquisa enviada e ainda no prazo.
+   * Separa o pendente do sem dado sem ler o texto.
+   */
+  pendente?: boolean;
 }
 
 /** Por que o município ficou com a cor. */

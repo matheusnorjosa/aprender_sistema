@@ -97,14 +97,20 @@ function Quadro({ q }: { q: QuadroDaRede }): JSX.Element {
       className="group block h-full rounded-lg border border-solid border-transparent px-[3px] py-[7px] text-[15px] leading-snug text-[#1f1f1f] no-underline min-[360px]:px-[7px]"
       style={{ background: fundo }}
     >
-      <span className="flex items-start justify-between gap-1">
+      <span className="flex flex-wrap items-start justify-between gap-x-1">
         {/* 14 px: "Rondonópolis-MT" e "Felixlândia-MG", com a seta, cabem numa linha no quadro de 4 por linha a 1280 px.
-            min-w-0 e overflow-wrap: só quando o nome não cabe nem assim (o espaçamento de texto da WCAG 1.4.12), ele
-            quebra dentro do quadro, em vez de empurrar a seta para cima do quadro vizinho. */}
-        <span className="min-w-0 text-[14px] font-bold [overflow-wrap:anywhere] group-hover:underline">
+            Base 0 e crescer: a largura mínima do nome é a da palavra mais longa, então o nome de várias palavras quebra
+            entre as palavras e a seta fica no alto, na 1ª linha, como no desenho. A seta só desce quando a palavra mais
+            longa não cabe com ela ("Indianópolis-MG"). max-w-full e break-word: o nome nunca passa do quadro, e só a
+            palavra que não cabe nem sozinha (o espaçamento de texto da WCAG 1.4.12) parte dentro dele. */}
+        <span className="max-w-full grow basis-0 text-[14px] font-bold [overflow-wrap:break-word] group-hover:underline">
           <NomeComUf municipio={q.municipio} />
         </span>
-        {tendencia && <SetaDaTendencia tipo={tendencia} cor={texto} />}
+        {tendencia && (
+          <span className="ml-auto">
+            <SetaDaTendencia tipo={tendencia} cor={texto} />
+          </span>
+        )}
       </span>
       {/* 13 px, abaixo do nome, como no desenho (o nome é ~1,2 vez a cor e o motivo). */}
       <span className="block text-[13px] font-semibold" style={{ color: texto }}>

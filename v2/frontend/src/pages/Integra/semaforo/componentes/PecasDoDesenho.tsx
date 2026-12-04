@@ -38,16 +38,19 @@ export function SeloNeutro({ children }: { children: ReactNode }): JSX.Element {
 
 const TOM_DA_COR: Record<CorIndicador, TomSemaforo> = { verde: 'verde', amarelo: 'amarelo', vermelho: 'vermelho', sem_dado: 'neutro' };
 
-/** L1: "● Verde", "● Amarelo", "● Vermelho" e "— Sem dado". O texto pode trazer a contagem ("Verde 38"). */
-export function PilulaCor({ cor, children }: { cor: CorIndicador; children?: ReactNode }): JSX.Element {
+/**
+ * L1: "● Verde", "● Amarelo", "● Vermelho" e "— Sem dado". O texto pode trazer a contagem ("Verde 38"). Com `pendente`
+ * (I3, d3 p10: o relatório do ciclo ainda pode chegar), "◷ Pendente", no cinza do sem dado e com ícone próprio.
+ */
+export function PilulaCor({ cor, pendente, children }: { cor: CorIndicador; pendente?: boolean; children?: ReactNode }): JSX.Element {
   return (
-    <Selo tom={TOM_DA_COR[cor]}>
+    <Selo tom={pendente ? 'neutro' : TOM_DA_COR[cor]}>
       {/* No desenho, a bolinha tem a altura das maiúsculas; na fonte do sistema, o "●" sai com ~0,35 em. A entrelinha
           zero deixa a bolinha maior sem aumentar a pílula. */}
-      <span aria-hidden="true" className={cor === 'sem_dado' ? undefined : 'text-[1.6em] leading-[0]'}>
-        {cor === 'sem_dado' ? '—' : '●'}
+      <span aria-hidden="true" className={pendente || cor === 'sem_dado' ? undefined : 'text-[1.6em] leading-[0]'}>
+        {pendente ? '◷' : cor === 'sem_dado' ? '—' : '●'}
       </span>{' '}
-      <span>{children ?? ROTULO_COR[cor]}</span>
+      <span>{children ?? (pendente ? 'Pendente' : ROTULO_COR[cor])}</span>
     </Selo>
   );
 }

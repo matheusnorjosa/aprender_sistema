@@ -31,8 +31,8 @@ const SEM_RESPOSTA = CARTEIRA.filter((m) => !respondeu(m.id)).length;
 /** As tarefas do motor que são da gestora de referência: a observação de formação é da gestora pedagógica (V2 p14). */
 const DELA = DADOS.tarefas.filter((t) => tarefaAberta(t) && CARTEIRA.some((m) => m.id === t.municipio) && t.chave !== 'observacao_formacao');
 const CONTATO = 'Contato com o articulador (10 dias úteis)';
-/** A história da reunião de escuta a agendar (desenho p4, Z3 e Z4): Alto Santo e Aracati, vencendo em 21/12 e 28/12. */
-const PRAZOS_DA_ESCUTA = ['2026-12-21', '2026-12-28'];
+/** A história da reunião de escuta a agendar (desenho p4, Z3 e Z4): Alto Santo e Aracati, vencendo em 23/12 e 28/12. */
+const PRAZOS_DA_ESCUTA = ['2026-12-23', '2026-12-28'];
 
 async function abrir(rota = `${R}/gestora`, dados: DadosSemaforo = DADOS): Promise<void> {
   renderTelaSemaforo(rota, dados);
@@ -145,10 +145,10 @@ describe('Tela 3 · Painel da gestora de referência', { timeout: 30000 }, () =>
     expect(horizonte.closest('li')).toHaveTextContent('Horizonte-CE1 reclamação');
     const amarelo = within(carteira).getByRole('region', { name: /^Amarelo · / });
     // Decisão 30: a tela mostra 2 casas (a cor sai do número exato; 89,5% arredondado seria "90%" em amarelo).
-    expect(within(amarelo).getByRole('link', { name: 'Aracati-CE' }).closest('li')).toHaveTextContent('Aracati-CEcronograma 80,00%');
-    // A cor em vigor é a da última decisão (Ciclo 5): a pesquisa do ciclo atual ainda está no prazo, e o cartão diz de
+    expect(within(amarelo).getByRole('link', { name: 'Aracati-CE' }).closest('li')).toHaveTextContent('Aracati-CEcronograma 83,33%');
+    // A cor em vigor é a da última decisão (Ciclo 3): a pesquisa do ciclo atual ainda está no prazo, e o cartão diz de
     // qual ciclo é a falta de resposta.
-    expect(within(amarelo).getByRole('link', { name: 'Alto Santo-CE' }).closest('li')).toHaveTextContent('Alto Santo-CEnão respondeu no Ciclo 5');
+    expect(within(amarelo).getByRole('link', { name: 'Alto Santo-CE' }).closest('li')).toHaveTextContent('Alto Santo-CEnão respondeu no Ciclo 3 · 2026');
     await userEvent.click(within(amarelo).getByRole('button', { name: /^\+ \d+ municípios?$/ }));
     expect(within(amarelo).getByRole('link', { name: 'Sobral-CE' }).closest('li')).toHaveTextContent('Sobral-CEem recuperação');
   });
@@ -331,7 +331,7 @@ describe('Tela 3 · Painel da gestora de referência', { timeout: 30000 }, () =>
     await abrir();
     const escuta = linhasDaTabela().filter((l) => /Reunião de escuta/.test(l.textContent ?? ''));
     expect(escuta.map((l) => l.textContent)).toEqual([
-      expect.stringMatching(/^Alto Santo-CE.*Reunião de escuta trimestral21\/12no prazoRegistrar$/),
+      expect.stringMatching(/^Alto Santo-CE.*Reunião de escuta trimestral23\/12no prazoRegistrar$/),
       expect.stringMatching(/^Aracati-CE.*Reunião de escuta trimestral28\/12no prazoRegistrar$/),
     ]);
     const altoSanto = municipio(HISTORIAS_SEMAFORO.escuta_a_agendar);
@@ -400,7 +400,7 @@ describe('Tela 3 · Painel da gestora de referência', { timeout: 30000 }, () =>
     await abrir();
     await userEvent.click(within(zona('Ações rápidas')).getByRole('button', { name: 'Enviar pesquisa do ciclo' }));
     expect(within(zona('Ações rápidas')).getByRole('status')).toHaveTextContent(
-      `Pesquisa do Ciclo 6 · 2026: envio em 01/12, resposta até 15/12. Faltam ${SEM_RESPOSTA} municípios da carteira. O envio dos links e do QR Code chega com a tela da pesquisa.`,
+      `Pesquisa do Ciclo 4 · 2026: envio em 01/12, resposta até 15/12. Faltam ${SEM_RESPOSTA} municípios da carteira. O envio dos links e do QR Code chega com a tela da pesquisa.`,
     );
   });
 

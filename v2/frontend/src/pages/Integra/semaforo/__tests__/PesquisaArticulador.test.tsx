@@ -92,9 +92,9 @@ describe('Semáforo — Pesquisa do articulador', { timeout: 20000 }, () => {
     expect(aviso).toHaveTextContent(/aba Pesquisas da Ficha \(PR K\)/);
     expect(aviso).not.toHaveTextContent(/quem vê esta tela: SPE/);
     expect(screen.queryByText(QUEM_VE.pesquisa.aviso)).not.toBeInTheDocument();
-    // Decisão 76: o link sai em 01/12 (1º dia útil do 2º mês) e a resposta vai até 10 dias úteis depois.
-    expect(screen.getByText(/Ciclo 2026\.6 \(/)).toHaveTextContent(
-      'Ciclo 2026.6 (novembro de 2026 e dezembro de 2026) · link enviado pela gestora de referência em 01/12/2026 · prazo para responder: 15/12/2026 (10 dias úteis)',
+    // Decisão 76: o link sai em 01/12 (dia 43 do ciclo) e a resposta vai até 10 dias úteis depois.
+    expect(screen.getByText(/Ciclo 4 · 2026 \(/)).toHaveTextContent(
+      'Ciclo 4 · 2026 (20/10/2026 a 02/01/2027) · link enviado pela gestora de referência em 01/12/2026 · prazo para responder: 15/12/2026 (10 dias úteis)',
     );
     expect(screen.getByText(/sem link/)).toBeInTheDocument();
   });
@@ -121,7 +121,7 @@ describe('Semáforo — Pesquisa do articulador', { timeout: 20000 }, () => {
     await abrirLink(user);
     const formulario = screen.getByRole('button', { name: 'Enviar respostas' }).closest('form')!;
     expect(within(formulario).queryByRole('combobox', { name: /Município/ })).not.toBeInTheDocument();
-    expect(within(formulario).getByText(`${NOME} · Ciclo 2026.6`)).toHaveClass('font-bold');
+    expect(within(formulario).getByText(`${NOME} · Ciclo 4 · 2026`)).toHaveClass('font-bold');
     expect(screen.queryByText('Escolha acima o município do link.')).not.toBeInTheDocument();
   });
 

@@ -38,11 +38,12 @@ import {
 } from './componentes/PecasDoDesenho';
 import { AvisoQuemVe } from './componentes/PecasDoRegistro';
 import { SituacaoDaTarefa } from './componentes/SituacaoDaTarefa';
+import { cronogramaDoMunicipio, previaDoIndicador3 } from './coordenador';
 import {
   cicloAnterior,
-  confirmadoNaEscuta,
   momentosReservados,
   periodoDoCiclo,
+  referenciaDoCiclo,
   valoresDoCiclo,
   type MomentoReservadoDaReuniao,
   type ReuniaoEscuta,
@@ -57,7 +58,8 @@ import {
   horasEntre,
   lista,
   mediaDaPesquisa,
-  ocorrenciasDoAno,
+  JANELA_DAS_OCORRENCIAS,
+  ocorrenciasNaJanela,
   respostaPorCor,
   resumoNps,
   ROTULO_COR,
@@ -143,6 +145,7 @@ function valorDoCartao(indicador: Indicador, v: ValoresIndicadores): string | nu
     case 'nps':
       return v.nps === null ? null : duasCasas(v.nps);
     case 'cronograma':
+      // O pendente não tem valor final: o cartão mostra a prévia (Z3, `contexto.previa`), e a pílula diz "Pendente".
       return v.cronograma === null ? null : `${duasCasas(v.cronograma)}%`;
     case 'ocorrencias':
       return String(v.ocorrencias.leves + v.ocorrencias.reclamacoes);
@@ -158,14 +161,16 @@ interface ContextoDaFonte {
   /** "15/12" enquanto a pesquisa do ciclo está aberta. */
   pesquisaAte: string | null;
   semCoordenador: boolean;
-  /** A reunião de escuta que confirmou o cronograma com números: a mesma que a conta usa (`confirmadoNaEscuta`). */
-  escuta: ReuniaoEscuta | undefined;
+  confirmadoNaEscuta: boolean;
+  /** I3 pendente: o prazo do relatório do ciclo ("08/01") e a prévia "se o ciclo fechasse hoje" (d3 p10). */
+  prazoRelatorio: string;
+  previa: number | null;
 }
 
 /** Sem pesquisa no ciclo, o cartão diz de quem é a pendência (crítica T2-06, com o texto do V2 p10). */
 const NAO_ENVIADA = 'pesquisa não enviada: pendência da gestora, não do município';
 
-/** A linha cinza do cartão: de onde vem o dado ("3 respostas", "confirmado na escuta", "1 leve no ano"…). */
+/** A linha cinza do cartão: de onde vem o dado ("3 respostas", "confirmado na escuta", "1 leve no trimestre"…). */
 function fonteDoCartao(indicador: Indicador, v: ValoresIndicadores, c: ContextoDaFonte): string {
   const semResposta = c.pesquisaAte
     ? `pesquisa aberta até ${c.pesquisaAte}`
@@ -180,20 +185,19 @@ function fonteDoCartao(indicador: Indicador, v: ValoresIndicadores, c: ContextoD
       // Decisão 31: a média dá a cor; a menor e a maior nota vêm junto.
       return c.notas && c.notas.menor !== c.notas.maior ? `${c.respostas} respostas, de ${c.notas.menor} a ${c.notas.maior}` : `${c.respostas} ${c.respostas === 1 ? 'resposta' : 'respostas'}`;
     case 'cronograma':
-      // i4 p03 Z3 e d3 p10: o número vem dos registros do coordenador (fichas A e C); com a ata que confirmou números, vale
-      // o confirmado na escuta, com o que chegou depois (`valoresDoCiclo`). Até o motor novo (motor1), os registros são
-      // os relatórios mensais.
-      if (v.cronograma !== null) return c.escuta ? 'confirmado na escuta' : 'dos registros do coordenador (fichas A e C)';
+      // d3 p10: o número vem dos registros do coordenador, e vale o confirmado na escuta; o sistema mostra a origem.
+      // d3 p16: com o ciclo aberto, o número grande é a prévia; a linha cinza diz que é prévia e até quando.
+      if (v.cronograma_pendente) return `${c.previa === null ? '' : 'prévia · '}relatório do ciclo até ${c.prazoRelatorio}`;
+      if (v.cronograma !== null) return c.confirmadoNaEscuta ? 'confirmado na escuta' : 'dos registros do coordenador (fichas A e C)';
       return c.semCoordenador ? 'sem coordenador: sem registros no ciclo' : 'nada previsto no ciclo';
     case 'ocorrencias': {
-      const { leves, reclamacoes, fora_da_contagem = 0 } = v.ocorrencias;
+      const { leves, reclamacoes } = v.ocorrencias;
       const partes = [
         ...(reclamacoes > 0 ? [`${reclamacoes} ${reclamacoes === 1 ? 'reclamação' : 'reclamações'}`] : []),
         ...(leves > 0 ? [`${leves} ${leves === 1 ? 'leve' : 'leves'}`] : []),
       ];
-      // Decisão 32: contam as do ano, desde a 1ª formação do ano no município; as de antes ficam guardadas.
-      if (partes.length > 0) return `${lista(partes)} no ano`;
-      return fora_da_contagem === 0 ? 'nenhuma no ano' : `nenhuma que conte (${fora_da_contagem} antes da 1ª formação do ano)`;
+      // I4 (d3 p10): contam as dos 3 meses até o fim do ciclo; as de antes ficam guardadas.
+      return partes.length > 0 ? `${lista(partes)} ${JANELA_DAS_OCORRENCIAS.nome}` : `nenhuma ${JANELA_DAS_OCORRENCIAS.nome}`;
     }
     case 'resposta_pesquisa': {
       const { ciclo_atual } = v.resposta_pesquisa;
@@ -262,6 +266,7 @@ const ORIGEM: Record<OrigemOcorrencia, string> = {
   fluxo_unico: 'Relacionamento',
   reuniao_escuta: 'Escuta',
   momento_reservado: 'Momento reservado',
+  ficha_coordenador: 'Ficha do coordenador',
 };
 
 function Vazio(): JSX.Element {
@@ -278,6 +283,7 @@ const legenda = (texto: string): JSX.Element => <span className="sr-only">{texto
 const ADJETIVO_DO_INTERVALO: Readonly<Record<string, string>> = {
   '15 dias': 'quinzenal',
   '2 meses': 'bimestral',
+  'ciclo (75 dias)': 'do ciclo',
   '3 meses': 'trimestral',
   '6 meses': 'semestral',
 };
@@ -456,10 +462,7 @@ function Ficha(): JSX.Element {
 
   // Z3: os indicadores do ciclo da cor publicada; sem cor publicada, os do ciclo atual.
   const doCiclo = s.ciclos.find((c) => c.ciclo === vigente?.ciclo) ?? s.ciclos.at(-1)!;
-  const referenciaDe = (ciclo: Ciclo): string => {
-    const { fim } = periodoDoCiclo(ciclo);
-    return fim < hoje ? fim : hoje;
-  };
+  const referenciaDe = (ciclo: Ciclo): string => referenciaDoCiclo(ciclo, hoje);
   const referencia = referenciaDe(doCiclo.ciclo);
   // Como a cor (`avaliarMunicipio`): o ciclo aberto com os parâmetros da Tela 11; o fechado, com o padrão.
   const valoresAte = (ciclo: Ciclo, ate: string): ValoresIndicadores => valoresDoCiclo(dados, m.id, ciclo, ate, parametrosDaData(ate));
@@ -477,7 +480,9 @@ function Ficha(): JSX.Element {
     notas: resumoNps(respostasDoCiclo),
     pesquisaAte: emAndamento && hoje <= periodo.prazo_pesquisa ? diaMes(periodo.prazo_pesquisa) : null,
     semCoordenador: m.coordenador === null,
-    escuta: confirmadoNaEscuta(dados, m.id, doCiclo.ciclo, referencia),
+    confirmadoNaEscuta: cronogramaDoMunicipio(dados, m.id, doCiclo.ciclo, referencia, periodo.prazo_relatorio).origem === 'confirmado_na_escuta',
+    prazoRelatorio: diaMes(periodo.prazo_relatorio),
+    previa: previaDoIndicador3(dados, doCiclo.ciclo, referencia, { municipio: m.id }).percentual,
   };
 
   // Z4
@@ -493,8 +498,14 @@ function Ficha(): JSX.Element {
   const ocorrencias = dados.ocorrencias
     .filter((o) => o.municipio === m.id && (leReservado || o.origem !== 'momento_reservado'))
     .sort((a, b) => b.registrada_em.localeCompare(a.registrada_em));
-  // Decisões 32 e 57: as que não contam mais na cor ficam na lista, marcadas.
-  const contamNaCor = new Set(ocorrenciasDoAno(ocorrencias, dados.relatorios.filter((r) => r.municipio === m.id), hoje).map((o) => o.id));
+  // I4 e decisão 57: as que saíram da janela de 3 meses ficam na lista, marcadas. Contam as da janela do ciclo que a Z3
+  // mostra (o da cor publicada) e as do ciclo atual: sem a 1ª, a leve que deu a cor publicada pareceria fora da conta.
+  const contamNaCor = new Set(
+    [
+      ...ocorrenciasNaJanela(ocorrencias, periodoDoCiclo(doCiclo.ciclo).fim, referencia),
+      ...ocorrenciasNaJanela(ocorrencias, periodoDoCiclo(dados.ciclo_atual).fim, hoje),
+    ].map((o) => o.id),
+  );
   const reunioes = dados.reunioes.filter((x) => x.municipio === m.id).sort((a, b) => b.data.localeCompare(a.data));
   const ultimaAta = reunioes.find((r) => r.ata_em !== null);
   // As observações de formação: as registradas na Tela 6 (também as da amostra semestral, sem tarefa) e as tarefas
@@ -957,7 +968,11 @@ function Ficha(): JSX.Element {
             desenho (p3 Z3). O `role="list"` devolve a lista ao VoiceOver do Safari. */}
         <ul role="list" className="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-3 p-0 md:grid-cols-3 lg:grid-cols-5">
           {doCiclo.resultado.avaliacoes.map((a) => {
-            const valor = valorDoCartao(a.indicador, valores);
+            // d3 p16 e i4 p03: o I3 pendente mostra a prévia como número (sem ela, nada previsto, fica o "—").
+            const valor =
+              a.indicador === 'cronograma' && valores.cronograma_pendente && contexto.previa !== null
+                ? `${Math.round(contexto.previa)}%`
+                : valorDoCartao(a.indicador, valores);
             const antes = anterior && valoresAntes ? { cor: anterior.resultado.avaliacoes.find((x) => x.indicador === a.indicador)!.cor, v: valoresAntes } : null;
             return (
               <li
@@ -968,10 +983,17 @@ function Ficha(): JSX.Element {
                 <p className="m-0 text-sm" style={APOIO}>
                   {ROTULO_DO_CARTAO[a.indicador]}
                 </p>
-                <p className="m-0 mt-1 text-[28px] font-bold leading-tight tabular-nums">{valor ?? '—'}</p>
+                <p className="m-0 mt-1 text-[28px] font-bold leading-tight tabular-nums">
+                  {valor ?? (
+                    <>
+                      <span aria-hidden="true">—</span>
+                      <span className="sr-only">sem valor</span>
+                    </>
+                  )}
+                </p>
                 <div>
                   <p className="m-0 mt-2 flex flex-wrap gap-1.5">
-                    <PilulaCor cor={a.cor} />
+                    <PilulaCor cor={a.cor} pendente={a.pendente === true} />
                     <Comparacao indicador={a.indicador} antes={antes} agora={a.cor} valor={valor} />
                   </p>
                   <p className="m-0 mt-2 text-sm" style={APOIO}>

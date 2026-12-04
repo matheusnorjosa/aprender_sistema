@@ -6,7 +6,8 @@ import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
 import { corConfirmada, estadoInicial, reducerSemaforoDemo, SemaforoDemoProvider, useSemaforoDemo } from '../SemaforoDemoContext';
-import { HISTORIAS_SEMAFORO, chaveDoRelatorio, doSistema, gerarDadosSemaforo, periodoDoCiclo, relatadoNoCiclo, valoresDoCiclo } from '../dados';
+import { cronogramaDoMunicipio, relatadoAteAReuniao } from '../coordenador';
+import { HISTORIAS_SEMAFORO, doSistema, gerarDadosSemaforo, periodoDoCiclo, valoresDoCiclo } from '../dados';
 import { situacaoDoRelatorio } from '../pedagogica';
 import { estadoDaTarefa, tarefaAberta } from '../regras';
 import type { Cor } from '../tipos';
@@ -104,7 +105,7 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
     }
     // Os 3 primeiros de cada cor na fila da Tela 1 (`pesoNaFila`, depois o nome) aparecem ao abrir: sem o selo
     // "confirmada", como no desenho.
-    for (const nome of ['Mucambo', 'Candeias', 'Balsa Nova', 'Barra Velha', 'Barreira']) {
+    for (const nome of ['Jequié', 'Candeias', 'Acopiara', 'Balneário Camboriú', 'Barra de São Miguel']) {
       expect(inicial[original.municipios.find((m) => m.nome === nome)!.id], nome).toBeUndefined();
     }
     // 79 confirmações e a cor que o extraordinário de 02/12 publicou para Horizonte: "80 de 88" na Tela 1.
@@ -219,7 +220,7 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
     });
     expect(result.current.dados.respostas.at(-1)).toMatchObject({
       municipio: id,
-      ciclo: '2026.6',
+      ciclo: '2026.4',
       respondida_em: REF,
       no_prazo: true,
       nps: 10,
@@ -249,7 +250,7 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
       r = result.current.registrarResposta({ ...RESPOSTA, municipio: id, itens: [3, 3, 3, 3, 3, 3], nps: 8 });
     });
     expect(r).toEqual({ ok: true });
-    expect(result.current.dados.respostas.filter((x) => x.municipio === id && x.ciclo === '2026.6')).toHaveLength(2);
+    expect(result.current.dados.respostas.filter((x) => x.municipio === id && x.ciclo === '2026.4')).toHaveLength(2);
     const avaliacoes = situacao(result.current, id).ciclos.at(-1)!.resultado.avaliacoes;
     expect(avaliacoes.slice(0, 2).map((a) => [a.texto, a.cor])).toEqual([
       ['3,50', 'verde'],
@@ -309,11 +310,17 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
     ]);
   });
 
-  it('decisões 81 e 82: o relatório confere o que veio do sistema; mudar um número exige a justificativa', () => {
-    const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
-    const id = verdeTranquilo(result.current);
-    const coordenador = coordenadorDe(result.current, id);
-    const sistema = doSistema(original, id, coordenador, '2026-12')!;
+  it('decisões 81 e 82 (provisório, até a Tela 7.3): o relatório confere o que veio do sistema; mudar um número exige a justificativa', () => {
+    // O gerador não traz mais os números do mês (motor1): o teste os põe na mão.
+    const primeiro = renderHook(() => useSemaforoDemo(), { wrapper }).result.current;
+    const id = verdeTranquilo(primeiro);
+    const coordenador = coordenadorDe(primeiro, id);
+    const sistema = { municipio: id, coordenador, mes: '2026-12', formacoes_previstas: 4, formacoes_realizadas: 4, visitas_previstas: 1, visitas_realizadas: 1 };
+    const comSistema = ({ children }: { children: ReactNode }) => (
+      <SemaforoDemoProvider dados={{ ...original, do_sistema: [sistema] }}>{children}</SemaforoDemoProvider>
+    );
+    const { result } = renderHook(() => useSemaforoDemo(), { wrapper: comSistema });
+    expect(doSistema(result.current.dados, id, coordenador, '2026-12')).toEqual(sistema);
     let r: unknown;
     act(() => {
       r = result.current.registrarRelatorio(sistema);
@@ -451,7 +458,7 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
     const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
     const sobral = idDe(HISTORIAS_SEMAFORO.em_recuperacao);
     const visita = result.current.dados.tarefas.find((t) => t.municipio === sobral && t.cor === 'vermelho' && tarefaAberta(t))!;
-    expect(visita).toMatchObject({ chave: 'visita_tecnica', prazo_em: '2027-02-15' });
+    expect(visita).toMatchObject({ chave: 'visita_tecnica', prazo_em: '2027-01-14' });
     act(() => {
       result.current.registrarOcorrencia({ municipio: sobral, origem: 'fluxo_unico', tipo: 'reclamacao' });
     });
@@ -470,14 +477,14 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
     const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
     const id = idDe(HISTORIAS_SEMAFORO.em_recuperacao);
     const antes = situacao(result.current, id).ciclos;
-    const erro = 'A data precisa ser do ciclo atual: de 01/11/2026 até hoje (07/12/2026).';
+    const erro = 'A data precisa ser do ciclo atual: de 20/10/2026 até hoje (07/12/2026).';
 
-    // 03/09/2026 fica no ciclo 2026.5, já publicado pelo Comitê.
+    // 03/09/2026 fica no ciclo 2026.3, já publicado pelo Comitê.
     expect(
       result.current.registrarOcorrencia({ municipio: id, origem: 'fluxo_unico', tipo: 'leve', data: '2026-09-03' }),
     ).toEqual({ ok: false, erros: [erro] });
     const reuniao = { municipio: id, periodicidade: 'trimestral' as const, cronograma_confirmado: true, encaminhamentos: 'Datas revistas.' };
-    expect(result.current.registrarReuniao({ ...reuniao, data: '2026-10-31' })).toEqual({ ok: false, erros: [erro] });
+    expect(result.current.registrarReuniao({ ...reuniao, data: '2026-10-19' })).toEqual({ ok: false, erros: [erro] });
     const relatorio = {
       municipio: id,
       coordenador: coordenadorDe(result.current, id),
@@ -488,7 +495,8 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
     };
     expect(result.current.registrarRelatorio({ ...relatorio, mes: '2026-09' })).toEqual({
       ok: false,
-      erros: ['Escolha um mês do ciclo atual (novembro e dezembro de 2026).'],
+      // Os meses aceitos, não as datas do ciclo: outubro tem dias no ciclo, mas o dia 15 dele cai no Ciclo 3.
+      erros: ['Escolha um mês do ciclo atual (novembro de 2026 ou dezembro de 2026).'],
     });
     expect(situacao(result.current, id).ciclos).toEqual(antes);
     expect(result.current.mudouNaSessao).toBe(false);
@@ -496,7 +504,7 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
     // O primeiro dia do ciclo atual vale.
     let r: { ok: boolean } = { ok: false };
     act(() => {
-      r = result.current.registrarReuniao({ ...reuniao, data: '2026-11-01' });
+      r = result.current.registrarReuniao({ ...reuniao, data: '2026-10-20' });
     });
     expect(r.ok).toBe(true);
   });
@@ -520,7 +528,7 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
     expect(s).toMatchObject({ cor_vigente: 'vermelho', aguardando_comite: false });
     expect(s.ciclos.at(-1)?.decisao).toEqual({
       municipio: id,
-      ciclo: '2026.6',
+      ciclo: '2026.4',
       cor_sugerida: 'vermelho',
       cor_publicada: 'vermelho',
       justificativa: null,
@@ -534,7 +542,7 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
 
     // O ordinário publica uma vez por ciclo: a tela trava o "Publicar Semáforo", e o estado também.
     expect(result.current.publicarSemaforo()).toEqual({ ok: false, erros: ['O Semáforo deste ciclo já foi publicado.'] });
-    const doCiclo = result.current.dados.decisoes.filter((d) => d.municipio === id && d.ciclo === '2026.6' && d.origem === 'comite_ordinario');
+    const doCiclo = result.current.dados.decisoes.filter((d) => d.municipio === id && d.ciclo === '2026.4' && d.origem === 'comite_ordinario');
     expect(doCiclo).toHaveLength(1);
   });
 
@@ -831,18 +839,18 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
     // i4 p07: a reabertura é do relatório do ciclo (coordenador × ciclo). O reenvio é da Tela 7.3 (frente L): o
     // relatório mensal reenviado não fecha a reabertura.
     const dono = result.current.coordenadoresDaPedagogica.find((c) => c.nome === 'Cleidiane Rocha')!.id;
-    expect(situacaoDoRelatorio(result.current.dados, dono, '2026.5', result.current.reaberturas)).toBe('enviado');
-    expect(result.current.reabrirRelatorio(dono, '2026.5', ' ')).toBe('Escreva o motivo: ele fica na auditoria.');
+    expect(situacaoDoRelatorio(result.current.dados, dono, '2026.3', result.current.reaberturas)).toBe('enviado');
+    expect(result.current.reabrirRelatorio(dono, '2026.3', ' ')).toBe('Escreva o motivo: ele fica na auditoria.');
     act(() => {
-      expect(result.current.reabrirRelatorio(dono, '2026.5', ' Faltou a frequência. ')).toBeNull();
+      expect(result.current.reabrirRelatorio(dono, '2026.3', ' Faltou a frequência. ')).toBeNull();
     });
-    expect(result.current.reaberturas).toEqual([{ coordenador: dono, ciclo: '2026.5', motivo: 'Faltou a frequência.', em: REF }]);
-    expect(situacaoDoRelatorio(result.current.dados, dono, '2026.5', result.current.reaberturas)).toBe('reaberto');
+    expect(result.current.reaberturas).toEqual([{ coordenador: dono, ciclo: '2026.3', motivo: 'Faltou a frequência.', em: REF }]);
+    expect(situacaoDoRelatorio(result.current.dados, dono, '2026.3', result.current.reaberturas)).toBe('reaberto');
     const { id: _id, ...relatorio } = result.current.dados.relatorios.find((r) => r.coordenador === dono && r.mes === '2026-11')!;
     act(() => {
       expect(result.current.registrarRelatorio(relatorio)).toEqual({ ok: true });
     });
-    expect(situacaoDoRelatorio(result.current.dados, dono, '2026.5', result.current.reaberturas)).toBe('reaberto');
+    expect(situacaoDoRelatorio(result.current.dados, dono, '2026.3', result.current.reaberturas)).toBe('reaberto');
 
     result.current.rascunhos.set(coordenador, { formacao: 'outro rascunho' });
     act(() => result.current.restaurar());
@@ -941,21 +949,22 @@ describe('useSemaforoDemo — reunião de escuta da Tela 9', { timeout: 20000 },
     expect(atual.avaliacoes.find((a) => a.indicador === 'cronograma')).toMatchObject({ cor: 'amarelo' });
   });
 
-  it('vale o confirmado nos relatórios que a reunião viu; o que chega depois da ata soma (I3: o ciclo inteiro)', () => {
+  it('vale o confirmado na reunião; o relatório mensal que chega depois não muda o I3 (motor1: o I3 conta os registros)', () => {
     const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
     const horizonte = idDe(HISTORIAS_SEMAFORO.vermelho_prazo_hoje);
     const d = result.current.dados;
     const marcada = d.reunioes.find((r) => r.municipio === horizonte && r.ata_em === null)!;
-    const relatado = relatadoNoCiclo(d, horizonte, d.ciclo_atual);
+    // A coluna "Relatório" da Tela 9: os registros do coordenador até a data da reunião.
+    const relatado = relatadoAteAReuniao(d, horizonte, d.ciclo_atual, marcada.data);
     act(() => {
       result.current.registrarAtaDaEscuta({ ...ATA, municipio: horizonte, reuniao: marcada.id, data: marcada.data, cronograma: relatado });
     });
-    // A reunião guarda os relatórios (coordenador e mês) que estavam na coluna "Relatório".
-    const vistos = d.relatorios.filter((r) => r.municipio === horizonte).map(chaveDoRelatorio);
-    expect(result.current.dados.reunioes.find((r) => r.id === marcada.id)?.relatorios_na_escuta).toEqual(vistos);
+    expect(result.current.dados.reunioes.find((r) => r.id === marcada.id)?.cronograma).toEqual(relatado);
     const cronograma = (): number | null => valoresDoCiclo(result.current.dados, horizonte, d.ciclo_atual, REF).cronograma;
     const confirmado = cronograma();
-    // O relatório de dezembro chega depois, sem nenhuma formação feita: o cronograma cai.
+    expect(confirmado).not.toBeNull();
+    expect(confirmado).toBe(cronogramaDoMunicipio(result.current.dados, horizonte, d.ciclo_atual, REF).valor);
+    // O relatório mensal antigo (provisório até as Telas 7.x) fica guardado e não entra na conta.
     const coordenador = d.municipios.find((m) => m.id === horizonte)!.projetos[0]!.coordenador!;
     act(() => {
       result.current.registrarRelatorio({
@@ -969,11 +978,7 @@ describe('useSemaforoDemo — reunião de escuta da Tela 9', { timeout: 20000 },
         justificativa: 'Formações de dezembro remarcadas.',
       });
     });
-    const somados = [relatado, { formacoes_previstas: 9, formacoes_realizadas: 0, visitas_previstas: 1, visitas_realizadas: 0 }];
-    const realizadas = somados.reduce((t, n) => t + n.formacoes_realizadas + n.visitas_realizadas, 0);
-    const previstas = somados.reduce((t, n) => t + n.formacoes_previstas + n.visitas_previstas, 0);
-    expect(cronograma()).toBeCloseTo((realizadas / previstas) * 100, 5);
-    expect(cronograma()!).toBeLessThan(confirmado!);
+    expect(cronograma()).toBe(confirmado);
   });
 
   it('recusa com o motivo: ata vazia, número confirmado que não é inteiro, data depois de hoje e reunião ainda por acontecer', () => {

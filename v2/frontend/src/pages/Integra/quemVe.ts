@@ -161,7 +161,11 @@ export const DECIDIDO: readonly { numero: number; texto: string }[] = [
       'A cor sai do número exato, não do arredondado: 3,95 era amarelo na escala de 1 a 5; na de 1 a 4, desde 02/12, 3,24 é amarelo. 89,5% é amarelo. A tela mostra 2 casas.',
   },
   { numero: 31, texto: 'Nota de recomendação (NPS): a tela mostra a maior nota, a menor e a média; a cor sai da média.' },
-  { numero: 32, texto: 'As ocorrências contam desde a 1ª formação do ano no município e zeram no ano seguinte; o histórico fica.' },
+  {
+    numero: 32,
+    texto:
+      'As ocorrências contam desde a 1ª formação do ano no município e zeram no ano seguinte; o histórico fica. Substituída em 02/12 pelo Desenho V3 (p. 11): janela de 3 meses até o fim do ciclo.',
+  },
   {
     numero: 33,
     texto: 'Prazos em dias úteis (segunda a sexta): reunião com a Secretaria em 5, plano de ação em 15, devolutiva em 30.',
@@ -269,7 +273,11 @@ export const DECIDIDO: readonly { numero: number; texto: string }[] = [
     texto: '"Não respondeu": 1 ciclo sem resposta deixa o indicador amarelo; 2 seguidos, vermelho, como no PDF.',
   },
   { numero: 76, texto: 'O articulador responde a pesquisa em até 10 dias úteis.' },
-  { numero: 77, texto: 'O relatório mensal vence no 5º dia útil do mês seguinte.' },
+  {
+    numero: 77,
+    texto:
+      'O relatório mensal vence no 5º dia útil do mês seguinte. Substituída em 02/12 pelo Desenho V3 (p. 8 e 22): o relatório é do ciclo e vence no 5º dia útil depois do fim.',
+  },
   {
     numero: 78,
     texto: 'O momento reservado é lido pela gestora de referência principal, pela Líder do NFP e pela SPE; ninguém mais.',

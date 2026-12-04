@@ -84,7 +84,7 @@ describe('Tela 5 — cabeçalho, Z1 e Z2', { timeout: 20000 }, () => {
     abrir(`${R}/rede`);
     await screen.findByRole('heading', { level: 1 });
     const z1 = screen.getByRole('heading', { level: 2, name: `Semáforo publicado · ${rotuloDoCiclo(ULTIMO!.ciclo)}` });
-    expect(z1).toHaveTextContent('Semáforo publicado · Ciclo 5 · 2026');
+    expect(z1).toHaveTextContent('Semáforo publicado · Ciclo 3 · 2026');
     expect(screen.getByText('publicado em 06/11')).toBeInTheDocument();
     const modo = screen.getByRole('group', { name: 'Ver a rede em' });
     expect(within(modo).getByRole('button', { name: 'Mosaico' })).toHaveAttribute('aria-pressed', 'true');
@@ -276,9 +276,9 @@ describe('Tela 5 — filtros (L4a)', { timeout: 20000 }, () => {
     await user.click(await screen.findByRole('button', { name: /^Maringá-PR / }));
     await user.click(within(screen.getByRole('region', { name: 'Decisão · Maringá-PR' })).getByRole('button', { name: 'Confirmar cor' }));
     await user.click(within(screen.getByRole('navigation', { name: 'Telas do Semáforo' })).getByRole('link', { name: 'Semáforo' }));
-    expect(await screen.findByRole('heading', { level: 2, name: 'Semáforo publicado · Ciclo 5 · 2026' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Semáforo publicado · Ciclo 3 · 2026' })).toBeInTheDocument();
     expect(screen.getByText('publicado em 06/11')).toBeInTheDocument();
-    expect(within(screen.getByLabelText('Ciclo')).getAllByRole('option')[0]).toHaveTextContent('Ciclo 5 · 2026');
+    expect(within(screen.getByLabelText('Ciclo')).getAllByRole('option')[0]).toHaveTextContent('Ciclo 3 · 2026');
   });
 
   test('Ciclo: outro ciclo publicado troca o título, o dia e as cores', async () => {

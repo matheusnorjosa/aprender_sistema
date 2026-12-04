@@ -815,7 +815,24 @@ test.describe('Semáforo · Tela 5: foco visível no Mosaico | Lista e o nome do
               }
               quebra = letras.some((l, i) => i > 0 && l.c !== ' ' && letras[i - 1]!.c !== ' ' && l.topo !== letras[i - 1]!.topo);
             }
-            return quebra || fora ? [`${nome.textContent}${quebra ? ' (quebra no meio da palavra)' : ''}${fora ? ' (passa da borda)' : ''}`] : [];
+            // A seta fica na 1ª linha do nome, como no desenho, sempre que a palavra mais longa cabe com ela ao lado (o nome
+            // de várias palavras quebra entre elas). Só desce quando nem a palavra mais longa cabe com ela (Indianópolis-MG).
+            let setaDesceu = false;
+            const seta = quadro.querySelector('span.ml-auto');
+            if (seta && !comEspacamento) {
+              const linha = nome.parentElement!.getBoundingClientRect().width;
+              const palavras = (nome.textContent ?? '').replace(/⁠/g, '').split(' ');
+              const medida = document.createElement('span');
+              medida.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap';
+              nome.appendChild(medida);
+              const maior = Math.max(...palavras.map((p) => ((medida.textContent = p), medida.getBoundingClientRect().width)));
+              medida.remove();
+              const cabe = maior + 4 + seta.getBoundingClientRect().width <= linha;
+              setaDesceu = cabe && seta.getBoundingClientRect().top > nome.getBoundingClientRect().top + 4;
+            }
+            return quebra || fora || setaDesceu
+              ? [`${nome.textContent}${quebra ? ' (quebra no meio da palavra)' : ''}${fora ? ' (passa da borda)' : ''}${setaDesceu ? ' (seta fora da 1ª linha)' : ''}`]
+              : [];
           }),
         espacamento,
       );
@@ -898,6 +915,21 @@ test.describe('Semáforo, Tela 4: com as tabelas abertas, sem rolagem a 320 px e
       expect(rolagem, `documento ${rolagem}/${janela}`).toBeLessThanOrEqual(janela);
     });
   }
+});
+
+test.describe('Semáforo: a Ficha de um município vermelho (Horizonte-CE)', () => {
+  // A 320 px, com o espaçamento de texto da 1.4.12, o selo "a cada 15 dias" da Z5 passava da borda (330/320).
+  test('a 320px, com o espaçamento de texto da WCAG 1.4.12, sem rolagem horizontal', async ({ page, baseURL }) => {
+    const rede = vigiarRede(page, baseURL);
+    await entrar(page, 'superusuario', 320);
+    await page.goto(`/integra/semaforo/municipio/${MUNICIPIO_VERMELHO}`);
+    expect(await verificarTela(page, { marco: 'Ficha do município' }, rede)).toEqual([]);
+    await page.addStyleTag({
+      content: '* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important } p { margin-bottom: 2em !important }',
+    });
+    const [rolagem, janela] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+    expect(rolagem, `documento ${rolagem}/${janela}`).toBeLessThanOrEqual(janela);
+  });
 });
 
 test.describe('Semáforo: a Ficha da gestora de referência no celular, com as ações na linha expandida', () => {
@@ -1344,6 +1376,31 @@ test.describe('Semáforo · Tela 1 no alto contraste do Windows (forced-colors)'
     const outro = await cor('.sem-comite button[id^="comite-cartao-"]:not([aria-current])', 'borderTopColor');
     expect(escolhido, 'o cartão escolhido tem outra borda').not.toBe(outro);
   });
+});
+
+test.describe('Semáforo, Ficha de um município verde: na Z5, o selo da periodicidade fica ao lado do nome (i4 p03)', () => {
+  // "a cada ciclo (75 dias)" (motor1) é o selo mais longo da Z5. Com o nome em base de 8rem, ele descia para baixo de
+  // "Reunião de escuta semestral" já a 1280 px na Ficha 1, verde; só deve descer quando nem a palavra mais longa do nome
+  // cabe ao lado dele (a 320 px com o espaçamento da 1.4.12, no teste abaixo).
+  for (const largura of [360, 1024, 1280]) {
+    test(`a ${largura}px`, async ({ page, baseURL }) => {
+      const rede = vigiarRede(page, baseURL);
+      await entrar(page, 'superusuario', largura);
+      await page.goto('/integra/semaforo/municipio/1');
+      expect(await verificarTela(page, { marco: 'Ficha do município' }, rede)).toEqual([]);
+      const linhas = page.locator('main#main li.flex-wrap');
+      expect(await linhas.count(), 'linhas da Z5').toBeGreaterThan(0);
+      const desceram = await linhas.evaluateAll((lis) =>
+        lis.flatMap((li) => {
+          const [nome, selo] = [...li.children];
+          if (!nome || !selo) return [];
+          const desce = selo.getBoundingClientRect().top - nome.getBoundingClientRect().top;
+          return desce > 4 ? [`${li.textContent ?? ''} (${Math.round(desce)} px)`] : [];
+        }),
+      );
+      expect(desceram, 'selo abaixo do nome').toEqual([]);
+    });
+  }
 });
 
 test.describe('Semáforo, Ficha: a Z5 no celular com o espaçamento da WCAG 1.4.12, sem rolagem horizontal', () => {

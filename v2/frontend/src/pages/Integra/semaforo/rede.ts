@@ -61,11 +61,8 @@ export function gestoraDaDemonstracao(
   return gestoras.find((p) => String(p.id) === pedida) ?? gestoras.find(urgente) ?? gestoras[0];
 }
 
-/** '2026.5' → 'Ciclo 5 · 2026', como no desenho. */
-export function rotuloDoCiclo(ciclo: Ciclo): string {
-  const [ano, n] = ciclo.split('.');
-  return `Ciclo ${n} · ${ano}`;
-}
+/** '2026.4' → 'Ciclo 4 · 2026', como no desenho: o mesmo `nomeDoCiclo` do calendário. */
+export { nomeDoCiclo as rotuloDoCiclo } from './calendario';
 
 /** Um quadro do mosaico, ou uma linha da lista. */
 export interface QuadroDaRede {

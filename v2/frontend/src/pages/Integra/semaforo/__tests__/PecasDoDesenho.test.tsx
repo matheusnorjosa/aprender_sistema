@@ -48,6 +48,15 @@ describe('L1 — cor sempre com nome e ícone', () => {
     render(<PilulaCor cor="verde">Verde 38</PilulaCor>);
     expect(screen.getByText('Verde 38').closest('.sem-selo')).toHaveTextContent('● Verde 38');
   });
+
+  test('d3 p10: o "Pendente" tem ícone próprio (◷), não o "—" do sem dado, no mesmo cinza', () => {
+    render(<PilulaCor cor="sem_dado" pendente />);
+    const pilula = screen.getByText('Pendente').closest('.sem-selo') as HTMLElement;
+    expect(pilula).toHaveTextContent('◷ Pendente');
+    expect(pilula).not.toHaveTextContent('—');
+    expect(within(pilula).getByText('◷')).toHaveAttribute('aria-hidden', 'true');
+    expect(pilula).toHaveStyle({ background: rgb(VISUAL_SEMAFORO.tons.neutro.fundo), color: rgb(VISUAL_SEMAFORO.tons.neutro.texto) });
+  });
 });
 
 describe('L2 — tendência', () => {

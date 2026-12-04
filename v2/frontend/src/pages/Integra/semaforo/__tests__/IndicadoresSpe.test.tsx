@@ -31,6 +31,18 @@ const corNoCiclo = (s: SituacaoMunicipio, ciclo: Ciclo): Cor | null => {
 };
 const ativasEm = (ciclo: Ciclo): SituacaoMunicipio[] => SITUACOES.filter((s) => corNoCiclo(s, ciclo) !== null);
 const idDe = (h: { nome: string; uf: string }): number => DADOS.municipios.find((m) => m.nome === h.nome && m.uf === h.uf)!.id;
+/**
+ * Com os ciclos de 75 dias (motor1), o ciclo aberto tem também as leves respondidas de outubro e novembro. Para o caso do
+ * tempo fora da meta, fica só a reclamação de Horizonte (54 h) entre as respondidas do ciclo aberto.
+ */
+const soAReclamacaoRespondida = (): DadosSemaforo => {
+  const { inicio } = periodoDoCiclo(ABERTO);
+  const horizonte = idDe(HISTORIAS_SEMAFORO.vermelho_prazo_hoje);
+  return {
+    ...DADOS,
+    ocorrencias: DADOS.ocorrencias.filter((o) => o.data < inicio || o.respondida_em === null || (o.municipio === horizonte && o.tipo === 'reclamacao')),
+  };
+};
 /** "rgb(…)" de "#rrggbb", como o jsdom devolve o estilo. */
 const rgb = (hex: string): string => {
   const n = Number.parseInt(hex.slice(1), 16);
@@ -87,13 +99,13 @@ describe('Tela 4 · cabeçalho e filtros (T4-01, T4-02)', { timeout: 20000 }, ()
     expect(FECHADO).not.toBe(ABERTO);
     expect(periodo).toHaveValue(FECHADO);
     // Do mais novo para o mais antigo, como "Ciclo 4 · 2026" no desenho; o ciclo aberto diz que está aberto. O nome do
-    // ciclo não parte na linha ("Ciclo 5" / "· 2026"): os espaços são inseparáveis.
+    // ciclo não parte na linha ("Ciclo 3" / "· 2026"): os espaços são inseparáveis.
     expect(within(periodo).getAllByRole('option').map((o) => o.textContent)).toEqual(
       [...DADOS.ciclos].reverse().map((c) => `${NOME(c)}${c === ABERTO ? ' (aberto)' : ''}`),
     );
     // Estreito como Gestora e Projeto ("Todas ▾" no desenho): o título e os filtros cabem numa linha a 1920 px.
     for (const nome of ['Período', 'Gestora', 'Projeto']) expect(screen.getByRole('combobox', { name: nome })).toHaveClass('sm:max-w-[9rem]');
-    // O Período não corta "Ciclo 6 · 2026 (aberto)": onde o navegador sabe ajustar a caixa ao texto (field-sizing), ela
+    // O Período não corta "Ciclo 4 · 2026 (aberto)": onde o navegador sabe ajustar a caixa ao texto (field-sizing), ela
     // segue a opção escolhida; nos outros, fica o limite de 9rem.
     expect(periodo).toHaveClass('sm:[field-sizing:content]', 'sm:supports-[field-sizing:content]:max-w-none');
     expect(screen.getByRole('combobox', { name: 'Gestora' })).not.toHaveClass('sm:[field-sizing:content]');
@@ -133,7 +145,7 @@ describe('Tela 4 · cabeçalho e filtros (T4-01, T4-02)', { timeout: 20000 }, ()
       return cabecalho.indexOf(nome);
     };
     const mucambo = linhas.find((l) => l[0] === HISTORIAS_SEMAFORO.divergente.nome && l[1] === HISTORIAS_SEMAFORO.divergente.uf)!;
-    expect([mucambo[col('Cor da pesquisa')], mucambo[col('Cor das ocorrências (no ano)')]]).toEqual(['Vermelho', 'Verde']);
+    expect([mucambo[col('Cor da pesquisa')], mucambo[col('Cor das ocorrências (no trimestre)')]]).toEqual(['Vermelho', 'Verde']);
     const deMucambo = DADOS.respostas.filter((r) => r.ciclo === FECHADO && r.no_prazo && r.respondida_em <= fim && r.municipio === idDe(HISTORIAS_SEMAFORO.divergente));
     expect(mucambo[col('Respostas no prazo')]).toBe(deMucambo.length);
 
@@ -284,7 +296,8 @@ describe('Tela 4 · Z1, metas do processo (T4-03)', { timeout: 20000 }, () => {
   test('reuniões de escuta nos ciclos antigos do Período: a semestral de setembro de 2025 conta (90% ou mais)', async () => {
     const user = userEvent.setup();
     await abrir();
-    for (const ciclo of ['2025.6', '2026.1']) {
+    // motor1: setembro de 2025 é do Ciclo 3 · 2025 (07/08 a 20/10); o ciclo seguinte também a conta.
+    for (const ciclo of ['2025.3', '2025.4']) {
       await escolherCiclo(user, ciclo);
       const texto = cartao('Reuniões de escuta no período previsto').textContent;
       expect(Number(/(\d+)%/.exec(texto)![1]), `${ciclo}: ${texto}`).toBeGreaterThanOrEqual(90);
@@ -339,7 +352,7 @@ describe('Tela 4 · Z1, metas do processo (T4-03)', { timeout: 20000 }, () => {
 
   test('tempo médio: a reclamação de Horizonte, respondida em 54 h, fica fora da meta (âmbar)', async () => {
     const user = userEvent.setup();
-    await abrir();
+    await abrir(soAReclamacaoRespondida());
     await escolherCiclo(user, ABERTO);
     const c = cartao('Tempo médio de resposta a ocorrências');
     expect(c).toHaveTextContent('54 hmeta ≤ 48 h');
@@ -355,7 +368,8 @@ describe('Tela 4 · Z1, metas do processo (T4-03)', { timeout: 20000 }, () => {
     expect(semOcorrencia).toBeDefined();
     // Mais uma reclamação de Horizonte (já em vermelho) no ciclo aberto, ainda sem resposta.
     const reclamacao = DADOS.ocorrencias.find((o) => o.tipo === 'reclamacao' && o.data >= periodoDoCiclo(ABERTO).inicio)!;
-    await abrir({ ...DADOS, ocorrencias: [...DADOS.ocorrencias, { ...reclamacao, id: 9999, respondida_em: null }] });
+    const base = soAReclamacaoRespondida();
+    await abrir({ ...base, ocorrencias: [...base.ocorrencias, { ...reclamacao, id: 9999, respondida_em: null }] });
     await escolherCiclo(user, semOcorrencia);
     const c = cartao('Tempo médio de resposta a ocorrências');
     expect(c).toHaveTextContent('nenhuma ocorrência no ciclo');
@@ -363,16 +377,21 @@ describe('Tela 4 · Z1, metas do processo (T4-03)', { timeout: 20000 }, () => {
     await escolherCiclo(user, ABERTO);
     // As sem resposta do ciclo aberto nos dados simulados (a de Candeias, do PR H) e mais esta.
     const { inicio } = periodoDoCiclo(ABERTO);
-    const semResposta = DADOS.ocorrencias.filter((o) => o.data >= inicio && o.data <= DADOS.data_referencia && o.respondida_em === null).length + 1;
+    const semResposta = base.ocorrencias.filter((o) => o.data >= inicio && o.data <= DADOS.data_referencia && o.respondida_em === null).length + 1;
     expect(cartao('Tempo médio de resposta a ocorrências')).toHaveTextContent(`54 hmeta ≤ 48 h: fora da meta${semResposta} sem resposta`);
   });
 
   test('com 1 vermelho no ciclo, "ver o município" no singular, também para o leitor de tela', async () => {
     const user = userEvent.setup();
-    const ciclo = DADOS.ciclos.find((x) => SITUACOES.filter((s) => corNoCiclo(s, x) === 'vermelho').length === 1)!;
+    // Um ciclo e uma gestora (o filtro "Gestora" recorta os municípios) com um vermelho só.
+    const gestoraDe = (s: SituacaoMunicipio): number => DADOS.municipios.find((m) => m.id === s.municipio)!.gestora_referencia;
+    const [ciclo, gestora] = DADOS.ciclos
+      .flatMap((c) => DADOS.pessoas.map((p) => [c, p.id] as const))
+      .find(([c, g]) => SITUACOES.filter((s) => gestoraDe(s) === g && corNoCiclo(s, c) === 'vermelho').length === 1)!;
     expect(ciclo).toBeDefined();
     await abrir();
     await escolherCiclo(user, ciclo);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Gestora' }), String(gestora));
     const c = cartao('Vermelhos com plano de ação no prazo');
     expect(within(c).getByRole('button', { name: 'ver o município em vermelho' })).toBeInTheDocument();
     expect(c).not.toHaveTextContent('ver os');
@@ -627,7 +646,7 @@ describe('Tela 4 · Z3, cores da rede por ciclo (T4-06, N27)', { timeout: 20000 
     expect(linhas.map((l) => within(l).getAllByRole('cell').map((c) => c.textContent).join(' · '))).toEqual(doAno.map((c) => contagem(c).join(' · ')));
   });
 
-  test('no ciclo aberto, a coluna diz que a cor ainda é sugerida: "C6*" e a nota, também para o leitor de tela', async () => {
+  test('no ciclo aberto, a coluna diz que a cor ainda é sugerida: "C4*" e a nota, também para o leitor de tela', async () => {
     const user = userEvent.setup();
     await abrir();
     const z = zona('Cores da rede por ciclo');
@@ -638,13 +657,13 @@ describe('Tela 4 · Z3, cores da rede por ciclo (T4-06, N27)', { timeout: 20000 
     expect(ultima.querySelector('.sr-only')).toHaveTextContent(/em vermelho \(a publicar: cor sugerida\)$/);
     expect(colunas()[0]!.querySelector('[data-rotulo]')).toHaveTextContent(/^C1$/);
     expect(z).toHaveTextContent('Verde · amarelo · vermelho (nº de municípios) · * a publicar: cor sugerida');
-    // Com mais de 4 ciclos as contagens ficam uma embaixo da outra, na ordem da legenda (verde em cima), ao contrário da
-    // coluna: cada número vai no tom escuro da sua cor (4,5:1 no branco).
+    // motor1: com 4 ciclos no ano, as contagens ficam em linha a partir de sm; no celular, uma embaixo da outra, na ordem
+    // da legenda (verde em cima), cada número no tom escuro da sua cor (4,5:1 no branco).
     const numeros = [...ultima.querySelectorAll<HTMLElement>('[data-contagem] [data-cor]')];
     expect(numeros.map((n) => n.dataset.cor)).toEqual(['verde', 'amarelo', 'vermelho']);
     for (const n of numeros) {
       expect(n.style.getPropertyValue('--tom')).toBe(VISUAL_SEMAFORO.tons[n.dataset.cor as Cor].texto);
-      expect(n).toHaveClass('text-[color:var(--tom)]');
+      expect(n).toHaveClass('max-sm:text-[color:var(--tom)]');
     }
   });
 
@@ -667,10 +686,13 @@ describe('Tela 4 · Z4 e Z5, convergência e ICA (T4-07, D10)', { timeout: 20000
   test('Z4: a matriz cor da pesquisa × cor das ocorrências; no ciclo fechado, Mucambo diverge', async () => {
     const user = userEvent.setup();
     await abrir();
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Período' }), '2026.5');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Período' }), FECHADO);
     const z = zona('Convergência entre pesquisa e ocorrências');
-    // A cor das ocorrências conta o ano (decisão 32), e a Z1 conta só o ciclo: a legenda diz isso.
-    expect(z).toHaveTextContent('Linhas: a cor da pesquisa (média e NPS) · colunas: a cor das ocorrências, contadas no ano (nº de municípios)');
+    // A cor das ocorrências conta os 3 meses até o fim do ciclo (I4, Desenho V3 p. 11), e a Z1 conta só o ciclo: a
+    // legenda diz isso.
+    expect(z).toHaveTextContent(
+      'Linhas: a cor da pesquisa (média e NPS) · colunas: a cor das ocorrências, contadas nos 3 meses até o fim do ciclo (nº de municípios)',
+    );
     const matriz = within(z).getByRole('table', { name: /Cor da pesquisa × cor das ocorrências/ });
     // Cada cabeçalho diz o eixo (WCAG 1.3.1): a linha é a cor da pesquisa e a coluna, a das ocorrências. Com a matriz de
     // 28rem ou mais (container query), a cor vai na pílula (L1); abaixo, o nome da cor, que cabe na coluna. O jsdom não lê

@@ -1,6 +1,6 @@
 /**
  * Mapa de navegação do Semáforo, no desenho V3 (especificação de fidelidade de 02/12/2026, tabela 1.2 e seções 2.1 a
- * 2.3): para cada um dos 7 perfis, os itens do menu da barra verde na ordem e com o texto do desenho, o destino de cada
+ * 2.3, e o adendo de 03/12 com as Interfaces v4): para cada um dos 8 perfis (o Formador é o 8º, D19), os itens do menu da barra verde na ordem e com o texto do desenho, o destino de cada
  * um e o item ativo (`aria-current="page"`); a porta de entrada de cada perfil; e os links do Mapa da plataforma (N47).
  */
 import type { JSX } from 'react';
@@ -112,8 +112,20 @@ const MENUS: readonly (readonly [string, string, string, Menu])[] = [
     'Coordenador',
     'coordenador',
     [
-      ['Meus relatórios', 'coordenador'],
+      ['Meu ciclo', 'coordenador'],
+      ['Registrar', 'coordenador/registrar'],
+      ['Relatório do ciclo', 'coordenador/relatorio'],
       ['Resultados dos meus municípios', 'coordenador/resultados'],
+    ],
+  ],
+  // D19: o Formador entra pela Tela 7.2, com "Meu ciclo · Registrar".
+  [
+    'Formador',
+    'Formador',
+    'coordenador/registrar',
+    [
+      ['Meu ciclo', 'coordenador'],
+      ['Registrar', 'coordenador/registrar'],
     ],
   ],
   [
@@ -182,7 +194,7 @@ describe('Semáforo — menu de cada perfil (G2, tabela 1.2)', { timeout: 60000 
     expect(screen.queryByRole('navigation', { name: 'Telas do Semáforo' })).toBeNull();
   });
 
-  test('o "Ver como" fica na faixa da demonstração, fora da barra verde (G9), com os 7 perfis na ordem da tabela 1.2', async () => {
+  test('o "Ver como" fica na faixa da demonstração, fora da barra verde (G9), com os 8 perfis na ordem da tabela 1.2', async () => {
     abrir(`${R}/comite`);
     const verComo = await screen.findByLabelText('Ver como');
     expect(verComo.closest('.sem-barra')).toBeNull();
@@ -206,8 +218,9 @@ describe('Semáforo — menu de cada perfil (G2, tabela 1.2)', { timeout: 60000 
 
   // A Tela 5 é a porta da Líder: quem abre o endereço direto troca o perfil na primeira tentativa, e não na segunda.
   test.each([
-    ['rede', 'Coordenador pedagógico', 'coordenador', 'Meus relatórios'],
-    ['comite', 'Coordenador pedagógico', 'coordenador', 'Meus relatórios'],
+    ['rede', 'Coordenador pedagógico', 'coordenador', 'Meu ciclo'],
+    ['comite', 'Coordenador pedagógico', 'coordenador', 'Meu ciclo'],
+    ['comite', 'Formador', 'formador', 'Registrar'],
     ['comite', 'Relacionamento e distribuidores', 'relacionamento', 'Minhas ocorrências'],
   ] as const)('aberto %s direto, o "Ver como" troca para %s na primeira tentativa', async (rota, perfil, chave, item) => {
     const user = userEvent.setup();
@@ -242,7 +255,7 @@ describe('Semáforo — menu de cada perfil (G2, tabela 1.2)', { timeout: 60000 
     abrir(`${R}/comite`);
     await screen.findByRole('heading', { level: 1 });
     await verComo(user, 'Coordenador pedagógico');
-    await screen.findByRole('heading', { level: 1, name: 'Painel do coordenador' });
+    await screen.findByRole('heading', { level: 1, name: 'Painel do ciclo do coordenador' });
     await user.click(screen.getByRole('button', { name: 'Voltar do navegador' }));
     expect(endereco()).toBe(`${R}/comite`);
     await screen.findByRole('heading', { level: 1, name: 'Painel do Comitê de Satisfação' });
@@ -286,8 +299,17 @@ describe('Semáforo — item ativo fora da porta', { timeout: 20000 }, () => {
     ['spe', 'configuracoes/cadastro', 'administracao'],
     ['pedagogica', 'pedagogica/relatorios', 'relatorios'],
     ['pedagogica', 'pedagogica', 'pedagogica'],
-    ['coordenador', 'coordenador/devolutiva/3', 'coordenador'],
+    // Adendo de 03/12: a devolutiva é um bloco de Resultados (D21); a 7.0 acende "Meu ciclo"; os registros, o relatório.
+    ['coordenador', 'coordenador/devolutiva/3', 'resultados'],
     ['coordenador', 'coordenador/resultados', 'resultados'],
+    ['coordenador', 'coordenador/inicio/3', 'coordenador'],
+    ['coordenador', 'coordenador/registrar', 'registrarCiclo'],
+    ['coordenador', 'coordenador/relatorio', 'relatorioCiclo'],
+    ['coordenador', 'coordenador/registros', 'relatorioCiclo'],
+    ['formador', 'coordenador/registrar', 'registrarCiclo'],
+    ['formador', 'coordenador', 'coordenador'],
+    ['formador', 'coordenador/relatorio', null],
+    ['formador', 'coordenador/resultados', null],
     ['lider', 'tarefas', null],
     ['spe', '', null],
     ['spe', 'pesquisa', null],
@@ -302,6 +324,8 @@ describe('Semáforo — item ativo fora da porta', { timeout: 20000 }, () => {
     expect(perfilDaRota('gestora')).toBe('gestora_referencia');
     expect(perfilDaRota('pedagogica')).toBe('pedagogica');
     expect(perfilDaRota('coordenador')).toBe('coordenador');
+    expect(perfilDaRota('coordenador/relatorio')).toBe('coordenador');
+    expect(perfilDaRota('coordenador/registrar')).toBe('formador');
     expect(perfilDaRota('ocorrencia/nova')).toBe('relacionamento');
     expect(perfilDaRota('rede')).toBe('lider');
     expect(perfilDaRota('pesquisa')).toBe('articulador');
@@ -314,11 +338,13 @@ describe('Semáforo — item ativo fora da porta', { timeout: 20000 }, () => {
     expect(perfilDaRota('lider')).toBe('spe');
   });
 
-  test('aria-current="page" só na própria tela do item; numa subtela (Ficha, plano, devolutiva, N21), "true"', () => {
+  test('aria-current="page" só na própria tela do item; numa subtela (Ficha, plano, 7.0, registros do ciclo, N21), "true"', () => {
     expect(ehPropriaTela('municipios', 'municipios')).toBe(true);
     expect(ehPropriaTela('municipios', `municipio/${FICHA}`)).toBe(false);
     expect(ehPropriaTela('municipios', `municipio/${FICHA}/plano-acao`)).toBe(false);
-    expect(ehPropriaTela('coordenador', 'coordenador/devolutiva/3')).toBe(false);
+    expect(ehPropriaTela('coordenador', 'coordenador/inicio/3')).toBe(false);
+    expect(ehPropriaTela('relatorioCiclo', 'coordenador/registros')).toBe(false);
+    expect(ehPropriaTela('relatorioCiclo', 'coordenador/relatorio')).toBe(true);
     expect(ehPropriaTela('registrar', 'ocorrencia/nova')).toBe(false);
     // "Configurações" é a seção em todas as abas, também nas Parâmetros: o "page" é só da aba ativa da Z1.
     expect(ehPropriaTela('administracao', 'configuracoes/parametros')).toBe(false);
@@ -360,7 +386,7 @@ describe('Semáforo — links do Mapa da plataforma (N47 e M-08)', { timeout: 60
     ['SPE e gestora operacional', 'Tela 1 · Painel do Comitê', 'comite', 'SPE'],
     ['Gestora de referência', 'Tela 3 · Painel da gestora', 'gestora', 'Gestora de referência'],
     ['Gestora pedagógica', 'Tela 6 · Painel da gestora pedagógica', 'pedagogica', 'Gestora pedagógica'],
-    ['Coordenador pedagógico', 'Tela 7 · Painel do coordenador', 'coordenador', 'Coordenador'],
+    ['Coordenador pedagógico e formador', 'Tela 7.1 · Painel do ciclo', 'coordenador', 'Coordenador'],
     ['Relacionamento e distribuidores', 'Tela 8 · Registro de ocorrência', 'ocorrencia/nova', 'Relacionamento'],
     ['Líder do NFP', 'Tela 5 · Semáforo (consulta)', 'rede', 'Líder do NFP'],
     ['Articuladores municipais', 'Tela 10 · Pesquisa no celular', 'pesquisa', null],
@@ -371,8 +397,9 @@ describe('Semáforo — links do Mapa da plataforma (N47 e M-08)', { timeout: 60
     abrir(R);
     await screen.findByRole('heading', { level: 1, name: /^Mapa da plataforma/ });
     const cartaoEl = screen.getByRole('listitem', { name: cartao });
-    // Um link só por cartão: o da linha "Entra em".
-    expect(within(cartaoEl).getAllByRole('link').map((l) => l.textContent)).toEqual([link]);
+    // Um link só por cartão, o da linha "Entra em"; no do coordenador e formador, também as telas 7.0, 7.2 e 7.3.
+    const links = cartao === 'Coordenador pedagógico e formador' ? ['Tela 7.0 · Início no município', link, '7.2', '7.3'] : [link];
+    expect(within(cartaoEl).getAllByRole('link').map((l) => l.textContent)).toEqual(links);
     const alvo = within(cartaoEl).getByRole('link', { name: link });
     expect(alvo).toHaveAttribute('href', `${R}/${rota}`);
     await user.click(alvo);
@@ -380,6 +407,21 @@ describe('Semáforo — links do Mapa da plataforma (N47 e M-08)', { timeout: 60
     await screen.findByRole('heading', { level: 1 });
     if (selo) expect(screen.getByText(selo, { selector: '.sem-selo span' })).toBeInTheDocument();
     else expect(screen.queryByRole('navigation', { name: 'Telas do Semáforo' })).toBeNull();
+  });
+
+  test.each([
+    ['Tela 7.0 · Início no município', /^\/integra\/semaforo\/coordenador\/inicio\/\d+$/],
+    ['7.2', /^\/integra\/semaforo\/coordenador\/registrar$/],
+    ['7.3', /^\/integra\/semaforo\/coordenador\/relatorio$/],
+  ] as const)('cartão do coordenador: "%s" abre a tela com o perfil do coordenador', async (link, rota) => {
+    const user = userEvent.setup();
+    abrir(R);
+    await screen.findByRole('heading', { level: 1, name: /^Mapa da plataforma/ });
+    const cartao = screen.getByRole('listitem', { name: 'Coordenador pedagógico e formador' });
+    await user.click(within(cartao).getByRole('link', { name: link }));
+    expect(endereco()).toMatch(rota);
+    await screen.findByRole('heading', { level: 1 });
+    expect(screen.getByLabelText('Ver como')).toHaveValue('coordenador');
   });
 
   test('o ponto de encontro fica em texto: abrir a Ficha sem trocar o perfil feriria a D5', async () => {

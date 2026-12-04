@@ -1,7 +1,7 @@
 /**
- * Navegação do Semáforo no desenho V3 (especificação de fidelidade de 02/12/2026, tabela 1.2 e seções 2.1 e 2.2): os 7
- * perfis, o menu de cada um na ordem do desenho, a porta de entrada, o item ativo de cada rota e as telas que ainda não
- * chegaram, com o marco do plano em que entram (D16).
+ * Navegação do Semáforo no desenho V3 (especificação de fidelidade de 02/12/2026, tabela 1.2 e seções 2.1 e 2.2, com o
+ * adendo de 03/12 das Interfaces v4): os 8 perfis (o Formador é o 8º, D19), o menu de cada um na ordem do desenho, a
+ * porta de entrada, o item ativo de cada rota e as telas que ainda não chegaram, com o marco do plano em que entram (D16).
  *
  * O perfil é o do "Ver como" da demonstração (G9). Na versão real, ele sai do papel de quem entrou.
  */
@@ -21,6 +21,8 @@ export type ChaveItem =
   | 'pedagogica'
   | 'relatorios'
   | 'coordenador'
+  | 'registrarCiclo'
+  | 'relatorioCiclo'
   | 'resultados'
   | 'ocorrencia'
   | 'ocorrencias';
@@ -39,13 +41,17 @@ export const ITENS: Record<ChaveItem, { rotulo: string; rota: string }> = {
   registrar: { rotulo: 'Registrar', rota: 'escuta/nova' },
   pedagogica: { rotulo: 'Observações', rota: 'pedagogica' },
   relatorios: { rotulo: 'Relatórios do ciclo', rota: 'pedagogica/relatorios' },
-  coordenador: { rotulo: 'Meus relatórios', rota: 'coordenador' },
+  // Adendo de 03/12 (i4 p08 a p11; d3 p17): o menu do coordenador e do formador. O "Registrar" deles é a Tela 7.2, outra
+  // rota que a do "Registrar" da gestora.
+  coordenador: { rotulo: 'Meu ciclo', rota: 'coordenador' },
+  registrarCiclo: { rotulo: 'Registrar', rota: 'coordenador/registrar' },
+  relatorioCiclo: { rotulo: 'Relatório do ciclo', rota: 'coordenador/relatorio' },
   resultados: { rotulo: 'Resultados dos meus municípios', rota: 'coordenador/resultados' },
   ocorrencia: { rotulo: 'Nova ocorrência', rota: 'ocorrencia/nova' },
   ocorrencias: { rotulo: 'Minhas ocorrências', rota: 'ocorrencias' },
 };
 
-export type ChavePerfil = 'spe' | 'gestora_referencia' | 'pedagogica' | 'coordenador' | 'relacionamento' | 'lider' | 'articulador';
+export type ChavePerfil = 'spe' | 'gestora_referencia' | 'pedagogica' | 'coordenador' | 'formador' | 'relacionamento' | 'lider' | 'articulador';
 
 export interface Perfil {
   chave: ChavePerfil;
@@ -57,13 +63,13 @@ export interface Perfil {
   porta: string;
   menu: readonly ChaveItem[];
   /**
-   * Pode abrir a Ficha do município (L5) e ver a cor dele: o coordenador, o Relacionamento e o articulador não (D5; V2
-   * p. 4, a matriz tem "—" nas linhas da Ficha e da cor sugerida e publicada para os três).
+   * Pode abrir a Ficha do município (L5) e ver a cor dele: o coordenador, o formador, o Relacionamento e o articulador
+   * não (D5, estendida ao formador pela D19; V2 p. 4, a matriz tem "—" nas linhas da Ficha e da cor sugerida e publicada).
    */
   abreFicha: boolean;
 }
 
-/** Tabela 1.2, na ordem dela. */
+/** Tabela 1.2, na ordem dela, com o Formador depois do coordenador (D19). */
 export const PERFIS: readonly Perfil[] = [
   {
     chave: 'spe',
@@ -93,8 +99,19 @@ export const PERFIS: readonly Perfil[] = [
     chave: 'coordenador',
     nome: 'Coordenador pedagógico',
     selo: 'Coordenador',
+    // Adendo de 03/12: a porta é a Tela 7.1; em município novo, a 7.0 (pelo Mapa e pela tarefa "1º contato").
     porta: 'coordenador',
-    menu: ['coordenador', 'resultados'],
+    menu: ['coordenador', 'registrarCiclo', 'relatorioCiclo', 'resultados'],
+    abreFicha: false,
+  },
+  // D19 (aprovada pelo dono em 03/12): porta na Tela 7.2, menu "Meu ciclo · Registrar", sem o relatório do ciclo, sem os
+  // resultados e sem a Ficha. Para mudar, basta esta linha (o "Ver como", a barra e o Mapa leem daqui).
+  {
+    chave: 'formador',
+    nome: 'Formador',
+    selo: 'Formador',
+    porta: 'coordenador/registrar',
+    menu: ['coordenador', 'registrarCiclo'],
     abreFicha: false,
   },
   {
@@ -115,7 +132,9 @@ export function perfilPorChave(chave: ChavePerfil): Perfil {
 
 /**
  * Que item do menu cada rota acende, na ordem de preferência. A Ficha e o plano de ação acendem "Municípios" (1.2); a
- * "Nova ocorrência" aberta pela gestora acende "Registrar" (N21); a devolutiva é lida a partir de "Meus relatórios".
+ * "Nova ocorrência" aberta pela gestora acende "Registrar" (N21). Do coordenador: a 7.0 (início no município) acende
+ * "Meu ciclo" (T7.0-01); os registros do ciclo (X-08) são abertos pelos números da 7.3 (N56 e N57); a devolutiva, desde a
+ * D21, é um bloco de "Resultados dos meus municípios", e o endereço antigo leva para lá.
  */
 const ACENDE: readonly (readonly [RegExp, readonly ChaveItem[]])[] = [
   [/^comite$/, ['comite']],
@@ -130,7 +149,9 @@ const ACENDE: readonly (readonly [RegExp, readonly ChaveItem[]])[] = [
   [/^ocorrencias$/, ['ocorrencias']],
   [/^pedagogica\/relatorios$/, ['relatorios']],
   [/^pedagogica$/, ['pedagogica']],
-  [/^coordenador\/resultados$/, ['resultados']],
+  [/^coordenador\/(resultados|devolutiva)(\/|$)/, ['resultados']],
+  [/^coordenador\/registrar$/, ['registrarCiclo']],
+  [/^coordenador\/(relatorio|registros)$/, ['relatorioCiclo']],
   [/^coordenador(\/|$)/, ['coordenador']],
 ];
 
@@ -142,7 +163,7 @@ export function itemAtivo(menu: readonly ChaveItem[], caminho: string): ChaveIte
 
 /**
  * A rota é a própria tela do item (`aria-current="page"`) ou uma subtela dele (`"true"`): a Ficha e o plano de ação em
- * "Municípios", a devolutiva em "Meus relatórios", a ocorrência da gestora em "Registrar". "Configurações" é a seção
+ * "Municípios", os registros do ciclo em "Relatório do ciclo", a 7.0 em "Meu ciclo", a ocorrência da gestora em "Registrar". "Configurações" é a seção
  * em todas as abas, também nas Parâmetros, para onde ele leva: fica com o `"true"`, e o `"page"` é só da aba ativa da Z1
  * (sem ele, o leitor de tela dizia "página atual" duas vezes).
  */
@@ -189,7 +210,10 @@ export interface DadosDaTela {
   linhaDeCima?: string;
   /** "Pergunta que a tela responde". */
   pergunta?: string;
-  /** Página do V3 com o desenho; sem ela, a tela não tem desenho no PDF e é montada só com as peças dele. */
+  /**
+   * Página do PDF de telas com o desenho (desde 03/12, as Interfaces v4: até a p07 as páginas são as do V3); sem ela, a
+   * tela não tem desenho no PDF e é montada só com as peças dele.
+   */
   pagina?: number | undefined;
   /** Marco do plano em que a tela chega; sem ele, a tela já existe. */
   marco?: 1 | 2 | 3 | 4;
@@ -242,12 +266,23 @@ export const TELAS_DO_DESENHO = {
   },
   // Sem desenho no PDF: é o modo Lista da Tela 5 (X-02).
   municipios: { titulo: 'Municípios' },
+  // A Tela 7 antiga (v3 p08) saiu (V-08); no lugar, as Telas 7.0 a 7.3 das Interfaces v4. A linha de cima é a do
+  // desenho, sem selo de sugestão (D25): o "a validar" fica em "Para validar".
   coordenador: {
-    titulo: 'Painel do coordenador',
-    linhaDeCima: 'Tela 7 · Coordenador pedagógico · Sugestão a validar',
-    pergunta: 'o que eu tenho a enviar e como meu trabalho está sendo percebido?',
-    pagina: 8,
+    titulo: 'Painel do ciclo do coordenador',
+    linhaDeCima: 'Tela 7.1 · Coordenador pedagógico · Proposta potencializada',
+    pergunta: 'o que preciso fazer para meus municípios fecharem o ciclo no verde?',
+    pagina: 9,
   },
+  relatorioCiclo: {
+    titulo: 'Relatório do ciclo: conferir e enviar',
+    linhaDeCima: 'Tela 7.3 · Coordenador pedagógico · Fim do ciclo',
+    pergunta: 'os números do ciclo estão certos e posso enviar?',
+    pagina: 11,
+  },
+  // X-05 e X-08: sem desenho no PDF, montadas só com as peças dele (marcadas assim, como "Para validar" promete).
+  resultados: { titulo: 'Resultados dos meus municípios', linhaDeCima: 'Sem desenho no PDF · montada com as peças do desenho' },
+  registros: { titulo: 'Registros do ciclo', linhaDeCima: 'Sem desenho no PDF · montada com as peças do desenho' },
   ocorrencia: {
     titulo: 'Registro de ocorrência',
     linhaDeCima: 'Tela 8 · Relacionamento e distribuidores',
@@ -282,14 +317,27 @@ export const TELAS_DO_DESENHO = {
     pergunta: 'quais formações preciso observar e onde minha presença é necessária?',
     pagina: 7,
   },
-  // Sem desenho no PDF (X-04): a zona 4 da Tela 6 com todos os ciclos do ano.
+  // Sem desenho no PDF (X-04): a zona 4 da Tela 6 com todos os relatórios do ciclo (o item do menu, desde o i4 p07).
   relatorios: { titulo: 'Relatórios do ciclo' },
 } as const satisfies Record<string, DadosDaTela>;
 
 /** As telas da seção 2.1 que ainda não existem no protótipo (o marco vem do plano aprovado, seção 6 da especificação). */
 export const TELAS_POR_VIR = {
-  resultados: { titulo: 'Resultados dos meus municípios', marco: 3 },
-  devolutiva: { titulo: 'Ler devolutiva', marco: 3 },
+  // As Telas 7.0 e 7.2 chegam no PR seguinte (L2); o menu e o Mapa já levam a elas.
+  inicio: {
+    titulo: 'Início no município: articulação com a SME',
+    linhaDeCima: 'Tela 7.0 · Coordenador e gestora de referência · Início no município',
+    pergunta: 'o que faço primeiro quando recebo um município novo?',
+    pagina: 8,
+    marco: 3,
+  },
+  registrar: {
+    titulo: 'Registro rápido da atividade',
+    linhaDeCima: 'Tela 7.2 · Coordenador e formador · No celular',
+    pergunta: 'como registro o que fiz hoje em menos de 2 minutos?',
+    pagina: 10,
+    marco: 3,
+  },
 } as const satisfies Record<string, DadosDaTela & { marco: number }>;
 
 /**

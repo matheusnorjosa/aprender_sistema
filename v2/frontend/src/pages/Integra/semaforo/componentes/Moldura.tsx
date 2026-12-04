@@ -54,7 +54,7 @@ export function LogoA({ tamanho }: { tamanho: number }): JSX.Element {
 }
 
 /**
- * G9 e A11: o caminho de volta (à Integra e ao Mapa, o índice), o aviso da demonstração e o "Ver como" dos 7 perfis. A
+ * G9 e A11: o caminho de volta (à Integra e ao Mapa, o índice), o aviso da demonstração e o "Ver como" dos 8 perfis. A
  * lista só guarda a escolha: percorrê-la pelas setas não troca de tela (no Chrome, cada seta já dispara o `change`); o
  * "Abrir" leva à porta do perfil. `aviso`: outro aviso que só existe na demonstração (ex.: quem vê na versão real),
  * abaixo do "Ver como".
@@ -392,7 +392,7 @@ export function TelaPorVir({ tela }: { tela: DadosDaTela & { marco: number } }):
     <TelaDoDesenho tela={tela}>
       <p role="note" className="m-0 rounded-[10px] border border-solid p-4" style={{ background: VISUAL_SEMAFORO.caixa, borderColor: VISUAL_SEMAFORO.caixaBorda }}>
         {tela.pagina
-          ? `Esta tela do desenho (V3, página ${tela.pagina}) entra no Marco ${tela.marco}.`
+          ? `Esta tela do desenho (Interfaces v4, página ${tela.pagina}) entra no Marco ${tela.marco}.`
           : `Esta tela não tem desenho no PDF e entra no Marco ${tela.marco}, montada só com as peças do desenho.`}
       </p>
     </TelaDoDesenho>

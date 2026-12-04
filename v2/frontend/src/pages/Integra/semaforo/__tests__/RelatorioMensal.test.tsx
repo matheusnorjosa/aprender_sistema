@@ -5,7 +5,7 @@
  * DADOS SIMULADOS.
  */
 import { MemoryRouter } from 'react-router';
-import { act, render, screen, within } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
@@ -15,8 +15,6 @@ import { PerfilContext, perfilPorChave, type ChavePerfil } from '../navegacao';
 import RelatorioMensal from '../RelatorioMensal';
 import { SemaforoDemoProvider, useSemaforoDemo, type ValorSemaforoDemo } from '../SemaforoDemoContext';
 import { avaliarMunicipio, doSistema, gerarDadosSemaforo, periodoDoCiclo } from '../dados';
-import { coordenadoresDaPedagogica, datasDasObservacoes, observacoesIniciais } from '../pedagogica';
-import { renderTelaSemaforo } from './telaSemaforo';
 
 const DADOS = gerarDadosSemaforo();
 
@@ -81,24 +79,6 @@ async function informarHora(user: UserEvent, form: HTMLElement, hora = '10:00', 
   const campo = within(form).getByLabelText(rotulo);
   await user.clear(campo);
   await user.type(campo, hora);
-}
-
-/** V2 p. 4: nada da cor do município na tela (a lista, a cor sugerida e a em vigor, o "antes → agora", o alerta). */
-function semCor(): void {
-  expect(within(screen.getByLabelText('Município')).queryAllByRole('option', { name: /em vigor/ })).toHaveLength(0);
-  expect(screen.queryAllByText(/Cor sugerida|Cor em vigor|Antes:|Seria enviado|Alerta:/)).toHaveLength(0);
-  expect(screen.queryAllByText(/^(Verde|Amarelo|Vermelho)$/)).toHaveLength(0);
-}
-
-/** Os municípios em que o coordenador tem algum projeto. */
-const municipiosDe = (coordenador: number) => DADOS.municipios.filter((m) => m.projetos.some((p) => p.coordenador === coordenador));
-
-/** O coordenador que a porta do coordenador mostra como texto ("Coordenador: Fulano"). */
-function coordenadorDaPorta(): { id: number; nome: string } {
-  const nome = (screen.getByText(/^Coordenador: /).textContent ?? '').replace('Coordenador: ', '');
-  const coordenador = DADOS.coordenadores.find((c) => c.nome === nome);
-  if (!coordenador) throw new Error(`coordenador "${nome}" fora dos dados`);
-  return coordenador;
 }
 
 /** Decisão 81: o número vem preenchido do sistema; o coordenador apaga e escreve outro. */
@@ -271,137 +251,6 @@ describe('Semáforo — Relatório mensal e formulários', { timeout: 20000 }, (
     expect(within(form).getByText(/^Visitas, da Logística/)).toHaveTextContent('só leitura: escolha o coordenador.');
     await user.click(within(form).getByRole('button', { name: 'Registrar relatório' }));
     expect(within(form).getByRole('alert')).toHaveTextContent('Escolha um coordenador do município.');
-  });
-
-  test('V3 p. 8 e p. 10 (Z6): a porta do coordenador mostra só o relatório e as devolutivas; nunca o momento reservado', async () => {
-    renderTelaSemaforo('/integra/semaforo/coordenador');
-    expect(await screen.findByRole('region', { name: 'Relatório de dezembro' })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Devolutivas recebidas' })).toBeInTheDocument();
-    for (const nome of ['Nova ocorrência', 'Marcar a reunião de escuta', 'Ata da reunião de escuta']) {
-      expect(screen.queryByRole('region', { name: nome })).not.toBeInTheDocument();
-    }
-    expect(screen.queryByText(/Momento reservado/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/queixa no momento reservado/i)).not.toBeInTheDocument();
-    // A planilha traz os relatórios de todos os coordenadores: o coordenador vê só o dele (V2 p. 4).
-    expect(screen.queryByRole('button', { name: /Baixar planilha/ })).not.toBeInTheDocument();
-  });
-
-  test('V3 p. 8 (Z1): a porta do coordenador abre com "Meus relatórios mensais" e o prazo, sem os textos que negavam o desenho', async () => {
-    renderTelaSemaforo('/integra/semaforo/coordenador');
-    const titulo = await screen.findByRole('heading', { level: 2, name: 'Meus relatórios mensais' });
-    // Revisão do B1: o título da zona no tamanho do h2 do CartaoZona (18 px), abaixo do h1; o prazo em cinza ao lado.
-    expect(titulo).toHaveStyle({ fontSize: '18px' });
-    const prazo = screen.getByText('prazo: 5º dia útil do mês seguinte');
-    expect(prazo.parentElement).toContainElement(titulo);
-    expect(prazo).toHaveStyle({ color: VISUAL_SEMAFORO.tons.neutro.texto });
-    // O aviso não promete o resultado juntado nesta tela: ele fica em Resultados dos meus municípios (Marco 3).
-    expect(screen.getByRole('note')).toHaveTextContent(
-      'Na versão real, o coordenador vê só os próprios relatórios e, em Resultados dos meus municípios, o resultado juntado, sem saber quem respondeu e sem o momento reservado.',
-    );
-    expect(document.body).not.toHaveTextContent(/fora da Integra|por link, sem conta|cor sugerida|ficha do município/);
-    // WCAG 1.3.1: os cartões ficam abaixo do título da seção, um nível abaixo dele. V3 p. 8 (T7-03): "Relatório de
-    // novembro", com o mês por extenso (a demonstração abre em dezembro).
-    for (const nome of ['Relatório de dezembro', 'Devolutivas recebidas', 'Registrado nesta sessão']) {
-      // WCAG 1.3.1 visto: o h3 nunca sai maior que o h2 da porta (V3 p. 8: os cartões têm o tamanho do título da zona).
-      const h3 = screen.getByRole('heading', { level: 3, name: nome });
-      expect(parseFloat(h3.style.fontSize)).toBeLessThanOrEqual(parseFloat(titulo.style.fontSize));
-    }
-  });
-
-  test('V3 p. 8 (Z2) e V2 p. 4: na porta do coordenador, ele não escolhe quem é e só vê os municípios dele', async () => {
-    renderTelaSemaforo('/integra/semaforo/coordenador');
-    await screen.findByLabelText('Município');
-    const eu = coordenadorDaPorta();
-    // O coordenador da demonstração é o que tem mais municípios.
-    expect(municipiosDe(eu.id).length).toBe(Math.max(...DADOS.coordenadores.map((c) => municipiosDe(c.id).length)));
-    const opcoes = within(screen.getByLabelText('Município')).getAllByRole('option');
-    expect(opcoes).toHaveLength(municipiosDe(eu.id).length + 1);
-    expect(opcoes.slice(1).map((o) => Number(o.getAttribute('value'))).sort((a, b) => a - b)).toEqual(
-      municipiosDe(eu.id).map((m) => m.id).sort((a, b) => a - b),
-    );
-    expect(screen.queryByLabelText('Coordenador')).not.toBeInTheDocument();
-  });
-
-  test('V3 p. 10 (Z6) e V2 p. 4: a queixa do momento reservado (Tela 9) não chega ao coordenador', async () => {
-    const user = userEvent.setup();
-    const { demo } = renderizar('coordenador', '/integra/semaforo/coordenador');
-    await screen.findByLabelText('Município');
-    // A gestora registra hoje, na Tela 9, o momento reservado de um município do coordenador (o primeiro que aceita
-    // uma reunião nova hoje, sem outra a menos de 30 dias).
-    let municipio: number | undefined;
-    act(() => {
-      for (const m of municipiosDe(coordenadorDaPorta().id)) {
-        const r = demo().registrarMomentoReservado({
-          municipio: m.id,
-          reuniao: null,
-          data: '2026-12-07',
-          hora: '15:20',
-          percepcoes: 'Queixa sobre o coordenador.',
-          ocorrencias: [{ descricao: 'Coordenador faltou a duas formações', tipo: 'reclamacao' }],
-        });
-        if (r.ok) {
-          municipio = m.id;
-          break;
-        }
-      }
-    });
-    expect(municipio).toBeDefined();
-    expect(demo().dados.ocorrencias.some((o) => o.municipio === municipio && o.origem === 'momento_reservado')).toBe(true);
-    await escolher(user, municipio!);
-    // O aviso da porta fala do momento reservado ("sem o momento reservado"); o que não pode aparecer é a queixa.
-    expect(screen.queryByText(/Queixa sobre o coordenador|faltou a duas formações|queixa no momento reservado/i)).not.toBeInTheDocument();
-    expect(screen.getByText('Nada registrado ainda.')).toBeInTheDocument();
-  });
-
-  // O Relacionamento registra na Tela 8, que também não mostra a cor (`Ocorrencias.test.tsx`, N42 e Z4).
-  test('V2 p. 4: o coordenador não vê a cor do município, nem antes nem depois de registrar', async () => {
-    const user = userEvent.setup();
-    renderTelaSemaforo('/integra/semaforo/coordenador');
-    await screen.findByLabelText('Município');
-    const eu = coordenadorDaPorta();
-    const meu = municipiosDe(eu.id)[0]!;
-    await escolher(user, meu.id);
-    semCor();
-    const relatorio = secao('Relatório de dezembro');
-    await user.type(within(relatorio).getByLabelText(/^Justificativa/), 'Conferido com a Secretaria.');
-    await user.click(within(relatorio).getByRole('button', { name: 'Registrar relatório' }));
-    expect(within(relatorio).getByRole('status')).toHaveTextContent(`Relatório de 12/2026 registrado para ${meu.nome}-${meu.uf}, coordenador ${eu.nome}.`);
-    semCor();
-  });
-
-  test('V3 p. 8 (T7-05): o cronograma do mês fica na faixa do botão principal, em número inteiro, e é anunciado ao mudar', async () => {
-    const user = userEvent.setup();
-    renderTelaSemaforo('/integra/semaforo/coordenador');
-    await screen.findByLabelText('Município');
-    const form = secao('Relatório de dezembro');
-    // WCAG 4.1.3: a região viva já está na tela, vazia; a que nasce junto com o texto não é anunciada. Com aria-atomic,
-    // a frase inteira é lida a cada mudança, e não só o número que mudou.
-    const regiao = form.querySelector('#relatorio-cronograma');
-    expect(regiao).toHaveAttribute('aria-live', 'polite');
-    expect(regiao).toHaveAttribute('aria-atomic', 'true');
-    expect(regiao).toBeEmptyDOMElement();
-
-    const eu = coordenadorDaPorta();
-    const meu = municipiosDe(eu.id)[0]!;
-    await escolher(user, meu.id);
-    await user.selectOptions(within(form).getByLabelText('Mês'), '2026-12');
-    await trocarNumero(user, form, 'Formações previstas', '4');
-    await trocarNumero(user, form, 'Formações realizadas', '3');
-    const sistema = doSistema(DADOS, meu.id, eu.id, '2026-12');
-    const previstas = 4 + (sistema?.visitas_previstas ?? 0);
-    const realizadas = 3 + (sistema?.visitas_realizadas ?? 0);
-    const cronograma = within(form).getByText(/^Cronograma do mês:/);
-    // A linha não dá cor: vai sem as 2 casas da decisão 30, como no desenho ("5 de 6 = 83%").
-    expect(cronograma).toHaveTextContent(new RegExp(`^Cronograma do mês: ${realizadas} de ${previstas} = \\d+%$`));
-    expect(cronograma).toHaveTextContent(`= ${Math.round((realizadas / previstas) * 100)}%`);
-    expect(regiao).toContainElement(cronograma);
-    expect(regiao).toHaveTextContent(/calculado automaticamente$/);
-    const botao = within(form).getByRole('button', { name: 'Registrar relatório' });
-    expect(botao).toHaveClass('ant-btn-primary');
-    expect(regiao!.parentElement).toContainElement(botao);
-    expect(botao.closest('form')).toContainElement(regiao as HTMLElement);
-    expect(within(form).queryByText(/^Cronograma do município/)).not.toBeInTheDocument();
-    expect(within(form).queryByRole('list', { name: /por coordenador/ })).not.toBeInTheDocument();
   });
 
   test('ocorrência leve pelo Relacionamento: verde vira amarelo', async () => {
@@ -882,50 +731,9 @@ describe('Semáforo — Relatório mensal e formulários', { timeout: 20000 }, (
     );
   });
 
-  test('revisão do B1 (V3 p. 8, Z4): na porta do coordenador, as devolutivas dele aparecem sem escolher o município', async () => {
-    renderTelaSemaforo('/integra/semaforo/coordenador');
-    await screen.findByLabelText('Município');
-    const eu = coordenadorDaPorta();
-    const meus = municipiosDe(eu.id);
-    // As devolutivas são as observações da Tela 6 (também as da amostra do semestre) e as tarefas concluídas.
-    const situacoes = DADOS.municipios.map((m) => avaliarMunicipio(DADOS, m.id));
-    const daTela6 = observacoesIniciais(DADOS, coordenadoresDaPedagogica(DADOS, situacoes));
-    const feitas = meus
-      .flatMap((m) => datasDasObservacoes(DADOS, daTela6, m.id).map((data) => ({ municipio: m.id, data })))
-      .sort((a, b) => a.data.localeCompare(b.data));
-    expect(feitas.length).toBeGreaterThan(0);
-    const itens = within(secao('Devolutivas recebidas')).getAllByRole('listitem');
-    expect(itens).toHaveLength(feitas.length);
-    // Com várias cidades na lista, a linha cinza diz de qual município é a devolutiva.
-    const municipio = meus.find((m) => m.id === feitas[0]!.municipio)!;
-    expect(itens[0]).toHaveTextContent(`${municipio.nome}-${municipio.uf} · Gestora pedagógica`);
-  });
-
   test('revisão do B1: fora das portas, sem município, as devolutivas dizem o que fazer em vez de um cartão vazio', async () => {
     renderizar();
     expect(within(await screen.findByRole('region', { name: 'Devolutivas recebidas' })).getByText('Escolha o município para ver as devolutivas dele.')).toBeInTheDocument();
-  });
-
-  test('revisão do B1: na porta do coordenador, os projetos do município sem repetir o nome dele em cada um', async () => {
-    const user = userEvent.setup();
-    renderTelaSemaforo('/integra/semaforo/coordenador');
-    await screen.findByLabelText('Município');
-    const eu = coordenadorDaPorta();
-    const meu = municipiosDe(eu.id)[0]!;
-    await escolher(user, meu.id);
-    expect(screen.getByText(/^Projetos: /)).toHaveTextContent(`Projetos: ${meu.projetos.map((p) => p.nome).join(', ')}`);
-    expect(screen.queryByText(new RegExp(`coordenador ${eu.nome}$`))).not.toBeInTheDocument();
-  });
-
-  test('revisão do B1 (V3 p. 8): o mês do relatório vem por extenso; na porta, o título acompanha o mês escolhido', async () => {
-    const user = userEvent.setup();
-    renderTelaSemaforo('/integra/semaforo/coordenador');
-    await screen.findByLabelText('Município');
-    const form = secao('Relatório de dezembro');
-    const mes = within(form).getByLabelText('Mês');
-    expect(within(mes).getAllByRole('option').map((o) => o.textContent)).toEqual(['dezembro de 2026', 'novembro de 2026']);
-    await user.selectOptions(mes, '2026-11');
-    expect(screen.getByRole('region', { name: 'Relatório de novembro' })).toBeInTheDocument();
   });
 
   test('revisão do B1 (WCAG 3.3.1): sem município, o campo do município fica marcado e diz o que falta', async () => {

@@ -51,16 +51,20 @@ import {
   type ObservacaoFormacao,
   type Reabertura,
 } from './pedagogica';
+import { municipiosDoCoordenador } from './cicloDoCoordenador';
+import { montarRelatorioCiclo } from './coordenador';
 import { DIAS_ENTRE_REUNIOES, lista, periodicidadeDaCor, statusDaOcorrencia, tarefaAberta, validarDecisao } from './regras';
 import type {
   AcaoDoPlanoDeAcao,
   Ciclo,
   Cor,
   DecisaoComite,
+  JustificativaNaoRealizado,
   NumerosCronograma,
   Ocorrencia,
   OrigemOcorrencia,
   PlanoDeAcao,
+  RelatorioCiclo,
   RelatorioMensal,
   RespostaPesquisa,
   StatusOcorrencia,
@@ -158,6 +162,7 @@ export type AcaoSemaforoDemo =
   | { tipo: 'concluir_tarefa'; id: number; evidencia: string; em: string }
   | { tipo: 'cancelar_tarefa'; id: number; justificativa: string; em: string }
   | { tipo: 'devolutiva'; devolutiva: Devolutiva }
+  | { tipo: 'relatorio_ciclo'; relatorios: RelatorioCiclo[] }
   | { tipo: 'anotacao'; anotacao: Anotacao }
   | { tipo: 'parametros'; parametros: Parametros; alteracoes: readonly Alteracao[] }
   | { tipo: 'observacao'; observacao: ObservacaoFormacao }
@@ -346,6 +351,15 @@ export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemafo
     }
     case 'devolutiva':
       return { ...estado, devolutivas: [...estado.devolutivas, acao.devolutiva] };
+    case 'relatorio_ciclo': {
+      // Tela 7.3 (N58): o relatório do mesmo coordenador, município e ciclo substitui o rascunho; a nova data de cada
+      // não realizado reprograma a ação, que passa a contar como prevista no ciclo da nova data (D24).
+      const mesmo = (a: RelatorioCiclo, b: RelatorioCiclo): boolean => a.coordenador === b.coordenador && a.municipio === b.municipio && a.ciclo === b.ciclo;
+      const relatorios_ciclo = [...d.relatorios_ciclo.filter((r) => !acao.relatorios.some((n) => mesmo(r, n))), ...acao.relatorios];
+      const novaData = new Map(acao.relatorios.flatMap((r) => r.justificativas.flatMap((j) => (j.nova_data ? [[j.acao_plano, j.nova_data] as const] : []))));
+      const acoes_plano = d.acoes_plano.map((a) => (novaData.has(a.id) ? { ...a, reprogramada_para: novaData.get(a.id)! } : a));
+      return { ...estado, dados: { ...d, relatorios_ciclo, acoes_plano } };
+    }
     case 'anotacao':
       return { ...estado, anotacoes: [acao.anotacao, ...estado.anotacoes] };
     case 'parametros': {
@@ -578,6 +592,11 @@ export interface ValorSemaforoDemo {
   registrarDevolutiva: (coordenador: number, texto: string) => Resultado;
   /** As devolutivas trimestrais registradas na sessão (D8), para o painel do coordenador (PR L) ler. */
   devolutivas: Devolutiva[];
+  /**
+   * Tela 7.3 (N58): o coordenador envia hoje o relatório do ciclo, um por município dele, montado pelo sistema
+   * (`montarRelatorioCiclo`), com a justificativa de cada não realizado e, se houver, a nova data (D24).
+   */
+  enviarRelatorioCiclo: (coordenador: number, ciclo: Ciclo, justificativas: readonly JustificativaNaoRealizado[]) => Resultado;
   /** O que foi registrado na tela do relatório mensal, do mais novo ao mais antigo. */
   anotacoes: Anotacao[];
   /** `formulario`: a porta mostra só as anotações dos formulários dela; `quem`: o perfil que registrou, para a auditoria. */
@@ -1230,6 +1249,29 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
     [hoje],
   );
 
+  const enviarRelatorioCiclo = useCallback(
+    (coordenador: number, ciclo: Ciclo, justificativas: readonly JustificativaNaoRealizado[]): Resultado => {
+      const erros: string[] = [];
+      if (!atual.coordenadores.some((c) => c.id === coordenador)) erros.push('Escolha o coordenador.');
+      if (justificativas.some((j) => j.texto.trim() === '')) erros.push('Escreva a justificativa de cada atividade não realizada.');
+      if (justificativas.some((j) => j.nova_data !== null && (!DATA.test(j.nova_data) || j.nova_data <= hoje))) {
+        erros.push('A nova data tem de ser depois de hoje.');
+      }
+      if (erros.length > 0) return { ok: false, erros };
+      const acoes = new Map(atual.acoes_plano.map((a) => [a.id, a]));
+      let id = proximoId(atual.relatorios_ciclo);
+      const relatorios = municipiosDoCoordenador(atual, coordenador).map((m) => ({
+        ...montarRelatorioCiclo(atual, coordenador, m.id, ciclo, id++),
+        justificativas: justificativas.filter((j) => acoes.get(j.acao_plano)?.municipio === m.id).map((j) => ({ ...j, texto: j.texto.trim() })),
+        situacao: 'enviado' as const,
+        enviado_em: hoje,
+      }));
+      dispatch({ tipo: 'relatorio_ciclo', relatorios });
+      return { ok: true };
+    },
+    [atual, hoje],
+  );
+
   const anotar = useCallback(
     (texto: string, formulario: Anotacao['formulario'], quem: string) =>
       dispatch({ tipo: 'anotacao', anotacao: { formulario, texto, quem } }),
@@ -1285,6 +1327,7 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       cancelarTarefa,
       registrarDevolutiva,
       devolutivas: estado.devolutivas,
+      enviarRelatorioCiclo,
       anotacoes: estado.anotacoes,
       anotar,
       parametros,
@@ -1342,6 +1385,7 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       concluirTarefa,
       cancelarTarefa,
       registrarDevolutiva,
+      enviarRelatorioCiclo,
       anotar,
       restaurar,
     ],

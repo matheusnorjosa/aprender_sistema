@@ -1,19 +1,22 @@
 /**
- * O índice do Semáforo: o Mapa da plataforma do desenho V3 (v3_p01; especificação de fidelidade, M-01 a M-08), com os
- * textos do PDF.
+ * O índice do Semáforo: o Mapa da plataforma do desenho (i4 p01, Interfaces v4; especificação de fidelidade, M-01 a
+ * M-08 e o adendo de 03/12, V-01 e V-02), com os textos do PDF.
  *
- * Links: a p1 do PDF não tem nenhum (`semaforo_pdf_paginas/links.md`: p1 = 0). Só a linha "Entra em" de cada perfil
- * vira link, pela proposta N47 (M-08): ele troca o "Ver como" para o perfil do cartão e abre a porta dele. A segunda
- * linha ("Também usa", "Registra na"…) e o ponto de encontro ficam em texto, como no desenho: o ponto de encontro abriria
- * a Ficha sem trocar o perfil, e o coordenador, o Relacionamento e o articulador não abrem a Ficha (D5).
+ * Links: a p1 do PDF não tem nenhum (`links.md`: p1 = 0). A linha "Entra em" de cada perfil vira link, pela proposta
+ * N47 (M-08): ele troca o "Ver como" para o perfil do cartão e abre a porta dele. No cartão do coordenador e do
+ * formador, também as telas 7.0, 7.2 e 7.3 das outras linhas viram link, com o perfil do coordenador. A segunda linha dos
+ * outros cartões ("Também usa", "Registra na"…) e o ponto de encontro ficam em texto, como no desenho: o ponto de
+ * encontro abriria a Ficha sem trocar o perfil, e o coordenador, o Relacionamento e o articulador não abrem a Ficha (D5).
  */
 import type { JSX, ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { VISUAL_SEMAFORO } from '../visual';
+import { coordenadorDaDemonstracao, municipioNovoDaDemonstracao } from './cicloDoCoordenador';
 import { CabecalhoDaTela } from './componentes/Moldura';
-import { Bolinha, PilulaCor, SeloNeutro, SeloPrazo, Tendencia } from './componentes/PecasDoDesenho';
-import { perfilPorChave, RAIZ, usePerfil, type ChavePerfil } from './navegacao';
+import { Bolinha, PilulaCor, SeloPrazo, Tendencia } from './componentes/PecasDoDesenho';
+import { ITENS, perfilPorChave, RAIZ, usePerfil, type ChavePerfil } from './navegacao';
+import { useSemaforoDemo } from './SemaforoDemoContext';
 
 /** M-03: o caminho do dado, da escuta à ação; o Comitê decide é o único em destaque. */
 const CAMINHO: readonly { titulo: string; texto: string; destaque?: true }[] = [
@@ -25,8 +28,11 @@ const CAMINHO: readonly { titulo: string; texto: string; destaque?: true }[] = [
   { titulo: 'Painéis', texto: 'Cada perfil vê o que lhe cabe' },
 ];
 
-/** M-04 a M-06: os textos de cada cartão, na ordem do desenho (4 × 2). */
-const PORTAS: readonly { perfil: ChavePerfil; pergunta: string; entra: string; segunda?: string; sugestao?: true }[] = [
+/**
+ * M-04 a M-06: os textos de cada cartão, na ordem do desenho (4 × 2). `titulo` quando o cartão junta perfis (o
+ * coordenador e o formador, i4 p01); `comeca` é a linha antes do "Entra em" (a Tela 7.0).
+ */
+const PORTAS: readonly { perfil: ChavePerfil; titulo?: string; pergunta: string; comeca?: string; entra: string; segunda?: string }[] = [
   {
     perfil: 'spe',
     pergunta: 'Qual a cor de cada município neste ciclo?',
@@ -45,7 +51,14 @@ const PORTAS: readonly { perfil: ChavePerfil; pergunta: string; entra: string; s
     entra: 'Tela 6 · Painel da gestora pedagógica',
     segunda: 'Participa da Tela 1 · Comitê',
   },
-  { perfil: 'coordenador', pergunta: 'O que tenho a enviar e como estou sendo percebido?', entra: 'Tela 7 · Painel do coordenador', sugestao: true },
+  // V-02: sem o selo "sugestão"; o formador (D19) entra pelo mesmo cartão.
+  {
+    perfil: 'coordenador',
+    titulo: 'Coordenador pedagógico e formador',
+    pergunta: 'O que preciso fazer para meus municípios fecharem o ciclo no verde?',
+    comeca: 'Tela 7.0 · Início no município',
+    entra: 'Tela 7.1 · Painel do ciclo',
+  },
   { perfil: 'relacionamento', pergunta: 'Recebi um contato do município. Onde registro?', entra: 'Tela 8 · Registro de ocorrência' },
   {
     perfil: 'lider',
@@ -79,6 +92,14 @@ function TituloDeSecao({ id, numero, children }: { id: string; numero: number; c
 
 export default function MapaPlataforma(): JSX.Element {
   const { escolher } = usePerfil();
+  const { dados } = useSemaforoDemo();
+  // A Tela 7.0 é de um município novo do coordenador (D27: na demonstração, o do "coordenador informado" mais recente).
+  const novo = municipioNovoDaDemonstracao(dados, coordenadorDaDemonstracao(dados));
+  const doCoordenador = (rota: string, texto: string): JSX.Element => (
+    <Link to={`${RAIZ}/${rota}`} onClick={() => escolher('coordenador')}>
+      <strong>{texto}</strong>
+    </Link>
+  );
 
   return (
     <div className="max-w-[1500px]">
@@ -123,7 +144,7 @@ export default function MapaPlataforma(): JSX.Element {
 
       <section aria-labelledby="mapa-perfis">
         <TituloDeSecao id="mapa-perfis" numero={2}>
-          Sete perfis, sete portas de entrada
+          Os perfis e suas portas de entrada
         </TituloDeSecao>
         <ul className="m-0 grid list-none gap-3 p-0 md:grid-cols-2 xl:grid-cols-4">
           {PORTAS.map((p) => {
@@ -131,10 +152,15 @@ export default function MapaPlataforma(): JSX.Element {
             return (
               <li key={p.perfil} aria-labelledby={`mapa-perfil-${p.perfil}`} className={CARTAO} style={BORDA}>
                 <h3 id={`mapa-perfil-${p.perfil}`} className={ROTULO_DO_CARTAO} style={{ color: VISUAL_SEMAFORO.link }}>
-                  {nome}
+                  {p.titulo ?? nome}
                 </h3>
                 <p className="m-0 mt-2 text-lg font-semibold">“{p.pergunta}”</p>
-                <p className="m-0 mt-2" style={APOIO}>
+                {p.comeca && novo !== null && (
+                  <p className="m-0 mt-2" style={APOIO}>
+                    Começa na {doCoordenador(`coordenador/inicio/${novo}`, p.comeca)}
+                  </p>
+                )}
+                <p className={`m-0 ${p.comeca ? '' : 'mt-2'}`} style={APOIO}>
                   Entra em:{' '}
                   <Link to={`${RAIZ}/${porta}`} onClick={() => escolher(p.perfil)}>
                     <strong>{p.entra}</strong>
@@ -145,9 +171,9 @@ export default function MapaPlataforma(): JSX.Element {
                     {p.segunda}
                   </p>
                 )}
-                {p.sugestao && (
-                  <p className="m-0 mt-1">
-                    <SeloNeutro>sugestão</SeloNeutro>
+                {p.perfil === 'coordenador' && (
+                  <p className="m-0" style={APOIO}>
+                    Registra na {doCoordenador(ITENS.registrarCiclo.rota, '7.2')} e envia o relatório na {doCoordenador(ITENS.relatorioCiclo.rota, '7.3')}
                   </p>
                 )}
               </li>

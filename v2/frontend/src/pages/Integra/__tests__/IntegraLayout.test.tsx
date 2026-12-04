@@ -14,6 +14,7 @@ import { AcessoContext, montarAcesso } from '../../../contexts/AcessoContext';
 import { BRAND_COLORS } from '../../../contexts/ThemeContext';
 import IntegraLayout from '../IntegraLayout';
 import { QUEM_VE, type ChaveTela } from '../quemVe';
+import { COR_FAMILIA } from '../semaforo/componentes/PecasDoCoordenador';
 import { TEMA_DO_SEMAFORO, VISUAL_DFF, VISUAL_SEMAFORO } from '../visual';
 
 /** O que o servidor entregaria a quem abre todas as telas do ICA (a SPE); a trava do ICA está em `acessoIca.test.tsx`. */
@@ -210,11 +211,9 @@ describe('Integra — telas do Semáforo e do Deslocamento', { timeout: 20000 },
   /**
    * [rota, título, chave do aviso de quem vê, ou o próprio aviso]. O Mapa do Semáforo e as telas que ainda não chegaram
    * (D16) não têm aviso. As rotas antigas `lider` e `relatorio-mensal` levam às novas, `indicadores` e `coordenador`. As
-   * portas do coordenador e da reunião de escuta dizem quem as usa (V3 p. 8 e p. 10), e não o aviso da tela antiga com os
-   * 4 formulários; a Tela 8 (PR I) tem a matriz própria.
+   * portas da ocorrência e da reunião de escuta dizem quem as usa (V3 p. 9 e 10); a Tela 8 (PR I) tem a matriz própria;
+   * as telas do coordenador (7.1 e 7.3) não têm aviso, como o desenho.
    */
-  const COORDENADOR =
-    'Na versão real, o coordenador vê só os próprios relatórios e, em Resultados dos meus municípios, o resultado juntado, sem saber quem respondeu e sem o momento reservado.';
   const TELAS: readonly (readonly [string, string, ChaveTela | { aviso: string } | null])[] = [
     ['/integra/semaforo', 'Mapa da plataforma: quem entra, por qual porta e para quê', null],
     ['/integra/semaforo/comite', 'Painel do Comitê de Satisfação', 'comite'],
@@ -237,10 +236,13 @@ describe('Integra — telas do Semáforo e do Deslocamento', { timeout: 20000 },
     ['/integra/semaforo/tarefas', 'Tarefas', null],
     ['/integra/semaforo/pedagogica', 'Painel da gestora pedagógica', null],
     ['/integra/semaforo/pedagogica/relatorios', 'Relatórios do ciclo', null],
-    ['/integra/semaforo/coordenador', 'Painel do coordenador', { aviso: COORDENADOR }],
-    ['/integra/semaforo/relatorio-mensal', 'Painel do coordenador', { aviso: COORDENADOR }],
+    // Adendo de 03/12: as Telas 7.1 e 7.3 no lugar da Tela 7; a devolutiva é um bloco de Resultados (D21).
+    ['/integra/semaforo/coordenador', 'Painel do ciclo do coordenador', null],
+    ['/integra/semaforo/relatorio-mensal', 'Painel do ciclo do coordenador', null],
+    ['/integra/semaforo/coordenador/relatorio', 'Relatório do ciclo: conferir e enviar', null],
+    ['/integra/semaforo/coordenador/registros', 'Registros do ciclo', null],
     ['/integra/semaforo/coordenador/resultados', 'Resultados dos meus municípios', null],
-    ['/integra/semaforo/coordenador/devolutiva/1', 'Ler devolutiva', null],
+    ['/integra/semaforo/coordenador/devolutiva/1', 'Resultados dos meus municípios', null],
     ['/integra/semaforo/ocorrencia/nova', 'Registro de ocorrência', 'ocorrencia'],
     ['/integra/semaforo/ocorrencias', 'Minhas ocorrências', 'ocorrencias'],
     ['/integra/semaforo/escuta/nova', 'Registro da reunião de escuta e do momento reservado', 'escuta'],
@@ -410,6 +412,14 @@ describe('Integra — paleta do desenho V3 do Semáforo', () => {
     for (const [tom, { fundo, texto }] of Object.entries(S.tons)) {
       expect(contraste(texto, fundo), tom).toBeGreaterThanOrEqual(4.5);
     }
+  });
+
+  test('selo da família (L11, i4 p08 a p11): a letra branca 4,5:1 em cada cor; o apoio na caixa âmbar da 7.3 Z3', () => {
+    for (const [familia, cor] of Object.entries(COR_FAMILIA)) {
+      expect(contraste(BRANCO, cor), familia).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(contraste(S.apoio, '#fffaf0')).toBeGreaterThanOrEqual(4.5);
+    expect(contraste(S.tons.amarelo.texto, BRANCO)).toBeGreaterThanOrEqual(4.5);
   });
 
   test('quadro do mosaico (Tela 5): o motivo em cinza no fundo da cor; o cinza de apoio não serve ali', () => {

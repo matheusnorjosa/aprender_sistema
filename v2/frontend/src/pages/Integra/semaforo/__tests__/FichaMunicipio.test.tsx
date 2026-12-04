@@ -871,12 +871,14 @@ describe('Ficha do município — Z4, histórico em 6 abas (T2-07 a T2-09, N13)'
     expect(screen.queryByText('(última ata registrada)')).toBeNull();
   });
 
-  test('Pesquisas: cada resposta, com o ciclo, a média dos itens e a nota', async () => {
+  test('Pesquisas: cada resposta, com o ciclo, a média dos itens, a nota e quem respondeu', async () => {
     await abrir(`${HORIZONTE}?aba=pesquisas`);
     const respostas = linhas('Respostas à pesquisa');
     expect(respostas).toHaveLength(DADOS.respostas.filter((r) => r.municipio === ID_HORIZONTE).length);
     expect(respostas[0]).toMatch(/^22\/09C3 · 2026\d,\d\d7/);
     expect(respostas.at(-1)).toMatch(/^\d\d\/072025C2 · 2025/);
+    // PR K: quem respondeu (a função; o nome, só quando a pessoa disse).
+    for (const r of respostas) expect(r).toMatch(/(Diretor\(a\) de ensino|Técnico\(a\) que acompanha os projetos|Secretário\(a\))/);
   });
 
   test('Histórico: todas as cores publicadas e todas as tarefas, com as que deixaram de valer (decisão 57)', async () => {

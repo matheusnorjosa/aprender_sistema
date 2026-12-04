@@ -698,6 +698,13 @@ function Ficha(): JSX.Element {
       render: (_v, r) => duasCasas(mediaDaPesquisa([r]) ?? 0),
     },
     { title: 'NPS', key: 'nps', width: 72, className: 'tabular-nums', render: (_v, r) => r.nps },
+    // PR K: a função de quem respondeu pelo link e o nome, quando ele quis dizer (decisão 74).
+    {
+      title: 'Quem respondeu',
+      key: 'quem',
+      responsive: VISIVEL_A_PARTIR.sm,
+      render: (_v, r) => `${r.funcao_respondente}${r.identificacao ? ` · ${r.identificacao}` : ''}`,
+    },
     { title: 'O que precisamos melhorar', key: 'comentario', responsive: VISIVEL_A_PARTIR.xl, render: (_v, r) => r.comentario || '—' },
   ];
 

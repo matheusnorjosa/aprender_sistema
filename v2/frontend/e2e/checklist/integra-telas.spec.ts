@@ -139,15 +139,47 @@ async function abrirDecisao(page: Page): Promise<void> {
   await expect(main.locator('[data-balao]')).toBeVisible();
 }
 
-/**
- * Pesquisa (Tela 10) recusada: o formulário só aparece depois de "Simular o link do município". O envio vazio monta o
- * estado mais largo, com os 6 grupos de 1 a 4, o 0 a 10, as bordas vermelhas, o "Falta corrigir" e o botão de largura total.
- */
-async function abrirPesquisa(page: Page): Promise<void> {
+/** O link aberto da Tela 10 (PR K): o do Articulador(a) A do município da Ficha, no ciclo atual da demonstração. */
+const LINK_DA_PESQUISA = `/integra/semaforo/pesquisa?link=2026.4-${MUNICIPIO_VERMELHO}-A`;
+
+/** Tela 10, passo 1 recusado: "Começar" sem a função (a lista marcada e o erro embaixo dela). */
+async function recusarIdentificacao(page: Page): Promise<void> {
   const main = page.locator('main#main');
-  await main.locator('#pesquisa-municipio').selectOption({ index: 1 });
-  await main.getByRole('button', { name: 'Enviar respostas' }).click();
-  await expect(main.getByRole('alert')).toBeVisible();
+  await main.getByRole('button', { name: 'Começar' }).click();
+  await expect(main.getByText('Escolha a sua função.')).toBeVisible();
+}
+
+/** Tela 10, passo 2 recusado: os 2 itens da 1ª tela sem nota (os dois "Falta responder este item."). */
+async function recusarItens(page: Page): Promise<void> {
+  const main = page.locator('main#main');
+  await main.getByLabel('Sua função').selectOption({ index: 1 });
+  await main.getByRole('button', { name: 'Começar' }).click();
+  await main.getByRole('button', { name: 'Próxima' }).click();
+  await expect(main.getByText('Falta responder este item.')).toHaveCount(2);
+}
+
+/**
+ * Tela 10, passo 3 recusado: o estado mais largo, com as notas de 0 a 10 (6 por linha, 44 px cada) e o erro embaixo.
+ * As notas são rádios escondidos atrás do quadrado; o `check` marca o rádio.
+ */
+async function recusarRecomendacao(page: Page): Promise<void> {
+  const main = page.locator('main#main');
+  await main.getByLabel('Sua função').selectOption({ index: 1 });
+  await main.getByRole('button', { name: 'Começar' }).click();
+  for (let tela = 0; tela < 3; tela += 1) {
+    for (const grupo of await main.getByRole('radiogroup').all()) await grupo.getByRole('radio', { name: '4' }).check({ force: true });
+    await main.getByRole('button', { name: 'Próxima' }).click();
+  }
+  await main.getByRole('button', { name: 'Próxima' }).click();
+  await expect(main.getByText('Falta responder este item.')).toBeVisible();
+}
+
+/** N19: o diálogo dos links da pesquisa da gestora, com o QR Code do primeiro link aberto. */
+async function abrirLinksDaPesquisa(page: Page): Promise<void> {
+  await page.locator('main#main').getByRole('button', { name: 'Enviar pesquisa do ciclo' }).click();
+  const dialogo = page.getByRole('dialog', { name: /^Links da pesquisa · / });
+  await dialogo.getByRole('button', { name: /^QR Code do link de / }).first().click();
+  await expect(dialogo.locator('[data-qr] svg')).toBeVisible();
 }
 
 /**
@@ -330,7 +362,13 @@ const TELAS: readonly TelaIntegra[] = [
     marco: 'Registro da reunião de escuta e do momento reservado',
     estado: 'reunião a menos de 30 dias, só para leitura',
   },
-  { path: '/integra/semaforo/pesquisa', marco: 'Pesquisa de satisfação no celular', preparar: abrirPesquisa },
+  // Tela 10 (PR K): sem link, com o link aberto em cada passo recusado, o link vencido e os links da gestora (N19).
+  { path: '/integra/semaforo/pesquisa', marco: 'Pesquisa de satisfação no celular' },
+  { path: LINK_DA_PESQUISA, marco: 'Pesquisa de satisfação no celular', preparar: recusarIdentificacao, larguras: [320], estado: 'identificação recusada' },
+  { path: LINK_DA_PESQUISA, marco: 'Pesquisa de satisfação no celular', preparar: recusarItens, larguras: [320], estado: 'itens recusados' },
+  { path: LINK_DA_PESQUISA, marco: 'Pesquisa de satisfação no celular', preparar: recusarRecomendacao, larguras: [320], estado: 'recomendação recusada' },
+  { path: `/integra/semaforo/pesquisa?link=2026.3-${MUNICIPIO_VERMELHO}-A`, marco: 'Pesquisa de satisfação no celular', estado: 'link vencido' },
+  { path: '/integra/semaforo/gestora', marco: 'Painel da gestora de referência', preparar: abrirLinksDaPesquisa, estado: 'links da pesquisa (N19)' },
   // A 600 px, entre o cartão do celular e a tabela, a Z2 rolava 11 px; a 320 px, com os erros do vermelho, 131 px (revisão do P2).
   { path: '/integra/semaforo/configuracoes/parametros', marco: 'Configurações · parâmetros do Semáforo', preparar: mostrarErrosDosParametros, larguras: [320, 600] },
   { path: '/integra/semaforo/configuracoes/cadastro', marco: 'Configurações · cadastro único (com o ICA)' },
@@ -601,25 +639,30 @@ test.describe('Semáforo: o "Ver como" troca o perfil logo depois de abrir um en
   });
 });
 
-test.describe('Semáforo: o "Falta corrigir" da pesquisa não fica embaixo do botão "Dar feedback"', () => {
-  // Revisão do B1: o `scrollIntoView` encostava a caixa no pé da janela, onde fica o botão fixo "Dar feedback".
+test.describe('Semáforo: na Tela 10, o erro e o "Próxima" não ficam embaixo do botão "Dar feedback"', () => {
+  // Revisão do B1: o botão fixo "Dar feedback" fica no canto de baixo; o erro da nota que falta e o botão do passo têm
+  // de continuar à vista depois do "Próxima" recusado (o foco vai para a 1ª nota do grupo).
   for (const largura of [360, 768]) {
-    test(`pesquisa recusada a ${largura}px: a última linha do erro fica à vista, sem o botão por cima`, async ({ page, baseURL }) => {
+    test(`recomendação recusada a ${largura}px: o erro e o "Próxima" à vista, sem o botão por cima`, async ({ page, baseURL }) => {
       const rede = vigiarRede(page, baseURL);
       await entrar(page, 'superusuario', largura);
-      await page.goto('/integra/semaforo/pesquisa');
+      await page.goto(LINK_DA_PESQUISA);
       expect(await verificarTela(page, { marco: 'Pesquisa de satisfação no celular' }, rede)).toEqual([]);
-      await abrirPesquisa(page);
-      const ultima = page.locator('main#main [role="alert"] li').last();
-      await expect
-        .poll(() =>
-          ultima.evaluate((el) => {
-            const r = el.getBoundingClientRect();
-            const alvo = document.elementFromPoint(r.right - 2, r.bottom - 2);
-            return alvo === null ? 'fora da janela' : el.contains(alvo) ? 'à vista' : `coberta por ${alvo.tagName} ${alvo.textContent ?? ''}`;
-          }),
-        )
-        .toBe('à vista');
+      await recusarRecomendacao(page);
+      const main = page.locator('main#main');
+      for (const alvo of [main.getByText('Falta responder este item.'), main.getByRole('button', { name: 'Próxima' })]) {
+        await alvo.scrollIntoViewIfNeeded();
+        await expect
+          .poll(() =>
+            alvo.evaluate((el) => {
+              const r = el.getBoundingClientRect();
+              // O meio da borda de baixo: o canto arredondado do botão já é o fundo atrás dele.
+              const ponto = document.elementFromPoint(r.left + r.width / 2, r.bottom - 3);
+              return ponto === null ? 'fora da janela' : el.contains(ponto) ? 'à vista' : `coberta por ${ponto.tagName} ${ponto.textContent ?? ''}`;
+            }),
+          )
+          .toBe('à vista');
+      }
     });
   }
 });

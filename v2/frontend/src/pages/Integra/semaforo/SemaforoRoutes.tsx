@@ -142,8 +142,8 @@ export default function SemaforoRoutes({ dados }: SemaforoRoutesProps): JSX.Elem
               <Route path="coordenador/resultados" element={<TelaDoDesenho tela={resultados} comoLer={<AvisoDoCoordenador />}><ResultadosDosMeusMunicipios /></TelaDoDesenho>} />
               <Route path="coordenador/registros" element={<TelaDoDesenho tela={registros} comoLer={<AvisoDoCoordenador />}><RegistrosDoCiclo /></TelaDoDesenho>} />
               <Route path="coordenador/inicio/:id" element={<TelaDoDesenho tela={inicio} comoLer={<><ComoLerInicio /><AvisoDoCoordenador /></>}><InicioNoMunicipio /></TelaDoDesenho>} />
-              {/* Tela 7.2: sem barra e sem menu (G4); cada celular tem a faixa "Registrar". */}
-              <Route path="coordenador/registrar" element={<TelaDoDesenho tela={registrar} celular comoLer={<><ComoLerRegistro /><AvisoDoCoordenador /></>}><RegistroRapido /></TelaDoDesenho>} />
+              {/* Tela 7.2: sem barra e sem menu (G4); cada celular tem a faixa "Registrar". O `key` recomeça a tela quando o perfil muda (D19). */}
+              <Route path="coordenador/registrar" element={<TelaDoDesenho tela={registrar} celular comoLer={<><ComoLerRegistro /><AvisoDoCoordenador /></>}><RegistroRapido key={chave} /></TelaDoDesenho>} />
               {/* D21: a devolutiva é lida no bloco "Devolutivas recebidas" de Resultados dos meus municípios. */}
               <Route path="coordenador/devolutiva/:id" element={<Navigate to={`${RAIZ}/coordenador/resultados`} replace />} />
               <Route path="ocorrencia/nova" element={<TelaDoDesenho tela={ocorrencia} comoLer={<ComoLerOcorrencia />}><RegistroDeOcorrencia /></TelaDoDesenho>} />

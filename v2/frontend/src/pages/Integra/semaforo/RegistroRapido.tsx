@@ -29,7 +29,7 @@ import {
   useOcorrenciaDaFicha,
   type OcorrenciaDaFicha,
 } from './componentes/PecasDoCoordenador';
-import { Bolinha, BotaoPrincipal, BotaoSecundario, ComoLerEstaTela, FAMILIAS, PilulaCor, SeloFamilia, SeloNeutro } from './componentes/PecasDoDesenho';
+import { Bolinha, BotaoPrincipal, BotaoSecundario, ComoLerEstaTela, FAMILIAS, PilulaCor, SeloFamilia, SeloNeutro, SeloSituacaoAcao } from './componentes/PecasDoDesenho';
 import { coordenadorDaDemonstracao } from './cicloDoCoordenador';
 import { FORMACOES_NO_I3, previaDoIndicador3, VISITAS_NO_I3 } from './coordenador';
 import { RAIZ, usePerfil } from './navegacao';
@@ -131,19 +131,41 @@ function LinkVoltar(): JSX.Element {
 function Escolher({
   previsto,
   familias,
+  aviso,
   aoEscolher,
 }: {
   previsto: ReturnType<typeof previstoParaHoje>;
   familias: readonly Familia[];
+  aviso: string | null;
   aoEscolher: (f: Familia, atividade?: AtividadeARegistrar) => void;
 }): JSX.Element {
   const { dados } = useSemaforoDemo();
   const a = previsto?.atividade.acao;
   const m = a && dados.municipios.find((x) => x.id === a.municipio);
-  const titulo = previsto?.quando.tipo === 'hoje' ? 'Previsto para hoje' : previsto?.quando.tipo === 'atrasada' ? `Atrasada · era para ${curta(previsto.quando.desde)}` : previsto ? `Próxima · ${curta(previsto.quando.em)}` : '';
+  // L12: "atrasada" é vermelho (d3 p15); o selo da 7.1, e não a palavra no verde da caixa.
+  const titulo =
+    previsto?.quando.tipo === 'hoje' ? (
+      'Previsto para hoje'
+    ) : previsto?.quando.tipo === 'atrasada' ? (
+      <>
+        Era para {curta(previsto.quando.desde)}{' '}
+        <span className="normal-case tracking-normal">
+          <SeloSituacaoAcao situacao="atrasada" />
+        </span>
+      </>
+    ) : previsto ? (
+      `Próxima · ${curta(previsto.quando.em)}`
+    ) : (
+      ''
+    );
   return (
     <>
       <h3 className="m-0 text-xl font-bold">O que você fez hoje?</h3>
+      {aviso && (
+        <p className="m-0 rounded-[10px] p-3 text-sm" style={{ background: VISUAL_SEMAFORO.fundo }}>
+          {aviso} Escolha abaixo o que você fez.
+        </p>
+      )}
       {previsto && a && m && (
         <section aria-labelledby="registrar-previsto" className="rounded-[10px] border-2 border-solid p-3" style={{ borderColor: VISUAL_SEMAFORO.destaque, background: VISUAL_SEMAFORO.caixa }}>
           <p id="registrar-previsto" className="m-0 text-sm font-bold uppercase tracking-wide" style={{ color: VISUAL_SEMAFORO.link }}>
@@ -355,6 +377,7 @@ function Ficha({
             id={`${id}-atividade`}
             className={CAMPO_DA_FICHA}
             value={atividade.acao.id}
+            aria-describedby={`${id}-atividade-prazo`}
             onChange={(e) => {
               const nova = lista.find((x) => x.acao.id === Number(e.target.value));
               if (!nova) return;
@@ -364,10 +387,14 @@ function Ficha({
           >
             {lista.map((x) => (
               <option key={x.acao.id} value={x.acao.id}>
-                {nomeNoPlano(x.acao)} · {nomeDoMunicipio(dados.municipios.find((y) => y.id === x.acao.municipio)!)} · até {curta(prazoDe(x.acao))}
+                {nomeNoPlano(x.acao)} · {nomeDoMunicipio(dados.municipios.find((y) => y.id === x.acao.municipio)!)}
               </option>
             ))}
           </select>
+          {/* O prazo fica fora da opção: no celular, a lista fechada cortava o fim do texto. */}
+          <p id={`${id}-atividade-prazo`} className="m-0 mt-1 text-sm" style={{ color: VISUAL_SEMAFORO.apoio }}>
+            Prazo: até {curta(prazoDe(acao))}
+          </p>
         </div>
       )}
       <p className="m-0 text-sm" style={{ color: VISUAL_SEMAFORO.apoio }}>
@@ -675,10 +702,22 @@ export default function RegistroRapido(): JSX.Element {
         .filter((a) => a.municipio === pedida.municipio && a.coordenador === coordenador && feedbackDa(a.acao) === pedida.acao && a.data_planejada <= pedida.data_planejada)
         .sort((a, b) => b.data_planejada.localeCompare(a.data_planejada))[0];
       const feita = formacao && dados.registros.find((r) => r.acao_plano === formacao.id);
-      if (formacao && feita && !ehFormador(perfil.chave)) return { passo: 'feedback', formacao, feedback: pedida, data: feita.data };
+      // Um feedback já registrado cai no passo 1, como as outras famílias: não grava um 2º registro da mesma ação.
+      if (formacao && feita && !ehFormador(perfil.chave) && !dados.registros.some((r) => r.acao_plano === pedida.id)) {
+        return { passo: 'feedback', formacao, feedback: pedida, data: feita.data };
+      }
     }
     if (atividadeEscolhida) return { passo: 'ficha', familia: atividadeEscolhida.acao.familia };
     return { passo: 'escolher' };
+  });
+  // O "Registrar" da 7.1 que não abriu a ficha diz por quê, em vez de levar ao passo 1 sem aviso.
+  const [avisoDaPedida, setAvisoDaPedida] = useState<string | null>(() => {
+    const pedida = busca.get('acao') === null ? undefined : dados.acoes_plano.find((a) => String(a.id) === busca.get('acao'));
+    if (!pedida || tela.passo !== 'escolher') return null;
+    const nome = `${nomeNoPlano(pedida)} · ${nomeDoMunicipio(dados.municipios.find((m) => m.id === pedida.municipio)!)}`;
+    if (dados.registros.some((r) => r.acao_plano === pedida.id)) return `${nome}: esta atividade já foi registrada.`;
+    if (pedida.familia === 'B' && !ehFormador(perfil.chave)) return `${nome}: o feedback abre depois que a formação for registrada.`;
+    return `${nome}: esta atividade não é sua para registrar, ou ainda não abriu.`;
   });
   // A ficha E escolhida na lista "Atividade" (o município), quando há mais de um início em andamento.
   const [municipioE, setMunicipioE] = useState<number | undefined>(undefined);
@@ -720,7 +759,9 @@ export default function RegistroRapido(): JSX.Element {
       <Escolher
         previsto={previsto}
         familias={familias}
+        aviso={avisoDaPedida}
         aoEscolher={(familia, atividade) => {
+          setAvisoDaPedida(null);
           setAtividadeEscolhida(atividade);
           setTela({ passo: 'ficha', familia });
         }}
@@ -729,10 +770,21 @@ export default function RegistroRapido(): JSX.Element {
   } else if (tela.passo === 'ficha' && tela.familia === 'E') {
     conteudo = (
       <>
-        <h3 className="m-0 flex items-center gap-2 text-lg font-bold">
-          <SeloFamilia familia="E" enfeite />
-          Ficha E · Articulação com a SME
-        </h3>
+        {inicioE ? (
+          // T7.2-07: o título segue a forma da ficha A, "[ação] · [município]", com o nome da ficha para o leitor de tela.
+          <h3 className="m-0 flex items-start gap-2 text-lg font-bold">
+            <SeloFamilia familia="E" enfeite />
+            <span>
+              <span className="sr-only">Ficha E · Articulação com a SME:</span> {nomeNoPlano(acaoDoInicio(inicioE))} ·{' '}
+              <span className="whitespace-nowrap">{nomeDe(inicioE.municipio)}</span>
+            </span>
+          </h3>
+        ) : (
+          <h3 className="m-0 flex items-center gap-2 text-lg font-bold">
+            <SeloFamilia familia="E" enfeite />
+            Ficha E · Articulação com a SME
+          </h3>
+        )}
         {inicioE ? (
           <>
             {/* Como nas fichas A, C e D: só quem entra pela família escolhe, e só com mais de um município novo. */}
@@ -741,17 +793,26 @@ export default function RegistroRapido(): JSX.Element {
                 <label htmlFor="registrar-inicio-e" className={CLASSE_ROTULO}>
                   Atividade
                 </label>
-                <select id="registrar-inicio-e" className={CAMPO_DA_FICHA} value={inicioE.municipio} onChange={(e) => setMunicipioE(Number(e.target.value))}>
+                <select
+                  id="registrar-inicio-e"
+                  className={CAMPO_DA_FICHA}
+                  value={inicioE.municipio}
+                  aria-describedby="registrar-inicio-e-prazo"
+                  onChange={(e) => setMunicipioE(Number(e.target.value))}
+                >
                   {iniciosE.map((i) => (
                     <option key={i.municipio} value={i.municipio}>
-                      {nomeNoPlano(acaoDoInicio(i))} · {nomeDe(i.municipio)} · até {curta(prazoDe(acaoDoInicio(i)))}
+                      {nomeNoPlano(acaoDoInicio(i))} · {nomeDe(i.municipio)}
                     </option>
                   ))}
                 </select>
+                <p id="registrar-inicio-e-prazo" className="m-0 mt-1 text-sm" style={{ color: VISUAL_SEMAFORO.apoio }}>
+                  Prazo: até {curta(prazoDe(acaoDoInicio(inicioE)))}
+                </p>
               </div>
             )}
-            <p className="m-0 text-sm" style={{ color: VISUAL_SEMAFORO.apoio }}>
-              {nomeDe(inicioE.municipio)} · <Link to={`${RAIZ}/coordenador/inicio/${inicioE.municipio}`}>ver o caminho de início</Link>
+            <p className="m-0 text-sm">
+              <Link to={`${RAIZ}/coordenador/inicio/${inicioE.municipio}`}>ver o caminho de início</Link>
             </p>
             <FichaE
               key={inicioE.municipio}

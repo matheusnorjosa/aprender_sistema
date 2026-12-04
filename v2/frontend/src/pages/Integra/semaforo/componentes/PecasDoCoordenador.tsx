@@ -121,12 +121,16 @@ export function HouveOcorrencia({
                     className="mt-1 size-4 shrink-0"
                     checked={escolhido}
                     onChange={() => aoMudar({ ...valor, tipo })}
+                    // O nome é só o tipo: o exemplo e o efeito vão uma vez, na descrição (o <label> envolve o cartão inteiro).
+                    aria-labelledby={`${id}-${tipo}-rotulo`}
                     // Focado pelo "Salvar", o rádio diz o erro: no foco por script, a descrição do grupo não é lida (WCAG 3.3.1).
                     aria-describedby={`${id}-${tipo}-ex${faltas.tipo ? ` ${id}-tipo-erro` : ''}`}
                     aria-invalid={faltas.tipo ? true : undefined}
                   />
                   <span className="min-w-0">
-                    <span className="block font-bold">{t.rotulo}</span>
+                    <span id={`${id}-${tipo}-rotulo`} className="block font-bold">
+                      {t.rotulo}
+                    </span>
                     <span id={`${id}-${tipo}-ex`} className="block text-sm" style={{ color: VISUAL_SEMAFORO.apoio }}>
                       {t.exemplo} <Selo tom={t.tom}>{t.efeito}</Selo>
                     </span>
@@ -148,7 +152,8 @@ export function HouveOcorrencia({
               onChange={(e) => aoMudar({ ...valor, descricao: e.target.value })}
               aria-required="true"
               aria-invalid={faltas.descricao ? true : undefined}
-              aria-describedby={`${id}-origem${faltas.descricao ? ` ${id}-descricao-erro` : ''}`}
+              // O erro vem antes da ajuda: focado pelo "Salvar", o campo diz primeiro o que corrigir.
+              aria-describedby={`${faltas.descricao ? `${id}-descricao-erro ` : ''}${id}-origem`}
             />
             {faltas.descricao && <ErroDoCampo id={`${id}-descricao-erro`}>{faltas.descricao}</ErroDoCampo>}
             <p id={`${id}-origem`} className="m-0 mt-1 text-sm" style={{ color: VISUAL_SEMAFORO.apoio }}>

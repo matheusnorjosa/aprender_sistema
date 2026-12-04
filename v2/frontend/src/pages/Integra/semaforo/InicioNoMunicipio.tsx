@@ -40,8 +40,6 @@ import { useSemaforoDemo } from './SemaforoDemoContext';
 
 const curta = (data: string): string => formatarDia(data).slice(0, 5);
 const ITEM_DA_PREVIA = 'flex flex-wrap items-baseline gap-x-2';
-// Base 0: o nome quebra no "·" antes de o prazo descer, e o prazo fica à direita da 1ª linha (i4 p08).
-const NOME_NA_PREVIA = 'flex-[1_1_0]';
 
 /** O estilo de cada situação do passo (i4 p08 Z2): verde feito, âmbar "fazer agora" (destacado) e cinza "a seguir". */
 const SITUACAO: Readonly<Record<SituacaoDoPasso, { texto: string; tom: 'verde' | 'amarelo' | 'neutro'; borda: string; fundo: string }>> = {
@@ -384,10 +382,13 @@ export default function InicioNoMunicipio(): JSX.Element {
                   Datas calculadas a partir do alinhamento ({curta(inicio.alinhamento!.data)}) e do início em sala ({sala ? curta(sala) : 'a informar'})
                 </p>
                 <ul className="m-0 list-none space-y-2 p-0">
-                  {/* Sem caber numa linha, o prazo desce (`flex-wrap`), e o nome só quebra no "·". */}
+                  {/*
+                    Cada nome fica numa linha, como no i4 p08: sem espaço, o prazo curto desce inteiro (`flex-wrap`), o da 2ª
+                    formação quebra à direita, e o nome só quebra no "·" quando nem ele cabe sozinho.
+                  */}
                   <li className={ITEM_DA_PREVIA}>
                     <SeloFamilia familia="A" enfeite />
-                    <span className={NOME_NA_PREVIA}>
+                    <span>
                       {/* O "·" abre o 2º pedaço: quando falta espaço, a linha nova começa nele, e nenhuma termina nele. */}
                       <span className="whitespace-nowrap">1ª formação</span> <span className="whitespace-nowrap">· presencial ou híbrida</span>
                     </span>
@@ -395,7 +396,7 @@ export default function InicioNoMunicipio(): JSX.Element {
                   </li>
                   <li className={ITEM_DA_PREVIA}>
                     <span className="w-6 shrink-0" />
-                    <span className={NOME_NA_PREVIA} style={{ color: VISUAL_SEMAFORO.apoio }}>
+                    <span style={{ color: VISUAL_SEMAFORO.apoio }}>
                       <span className="whitespace-nowrap">Feedback</span> <span className="whitespace-nowrap">· {PRAZOS_DO_INICIO.feedback} dias úteis depois</span>
                     </span>
                     <span className="ml-auto shrink-0" style={{ color: VISUAL_SEMAFORO.apoio }}>
@@ -404,11 +405,12 @@ export default function InicioNoMunicipio(): JSX.Element {
                   </li>
                   <li className={ITEM_DA_PREVIA}>
                     <SeloFamilia familia="A" enfeite />
-                    <span className={NOME_NA_PREVIA}>
+                    <span>
                       <span className="whitespace-nowrap">2ª formação</span> <span className="whitespace-nowrap">· remota</span>
                     </span>
-                    <span className="ml-auto shrink-0 text-right" style={{ color: VISUAL_SEMAFORO.apoio }}>
-                      {PARAMETROS_PADRAO.prazos_plano.segunda_formacao} dias úteis após a 1ª
+                    <span className="min-w-0 flex-1 text-right" style={{ color: VISUAL_SEMAFORO.apoio }}>
+                      {/* Quebra em "após a 1ª", e não deixa o "1ª" sozinho na 2ª linha. */}
+                      {PARAMETROS_PADRAO.prazos_plano.segunda_formacao} dias úteis <span className="whitespace-nowrap">após a 1ª</span>
                     </span>
                   </li>
                 </ul>

@@ -196,6 +196,8 @@ const ROTAS_ANTIGAS: Readonly<Record<string, string>> = {
 /**
  * O perfil de quem abre o endereço direto: o dono da porta; senão, o primeiro que tem o item preferido da rota (a Tela
  * 7.0 é do coordenador, mesmo que a SPE também tenha "Tarefas"); senão, o primeiro com algum item dela; senão, a SPE.
+ * Exceção: `coordenador/registrar`, porta do formador, abre com o coordenador, porque a 7.2 do desenho é a dele; o
+ * formador entra pelo "Abrir".
  */
 export function perfilDaRota(endereco: string): ChavePerfil {
   const caminho = ROTAS_ANTIGAS[endereco] ?? ROTAS_ANTIGAS[endereco.replace(/\/[^/]+$/, '')] ?? endereco;

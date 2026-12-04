@@ -162,14 +162,84 @@ describe('Tela 7.2 · Registro rápido da atividade', { timeout: 30000 }, () => 
     await abrir();
     await user.click(screen.getByRole('button', { name: /^Formação/ }));
     const atividade = screen.getByLabelText('Atividade');
+    // O prazo fica fora da opção, que no celular cortava o fim do texto; ele vai embaixo da lista, ligado a ela.
     expect(within(atividade).getAllByRole('option').map((o) => o.textContent)).toEqual([
-      `Atividade de estudo · ${atrasada.nome}-${atrasada.uf} · até 30/11`,
-      `Atividade de estudo · ${PREVISTA.nome}-${PREVISTA.uf} · até 07/12`,
+      `Atividade de estudo · ${atrasada.nome}-${atrasada.uf}`,
+      `Atividade de estudo · ${PREVISTA.nome}-${PREVISTA.uf}`,
     ]);
+    expect(atividade).toHaveAccessibleDescription('Prazo: até 30/11');
     // A atrasada abre com a data do evento (30/11), e não com hoje.
     expect(screen.getByLabelText('Data')).toHaveValue('2026-11-30');
     await user.selectOptions(atividade, within(atividade).getByRole('option', { name: new RegExp(PREVISTA.nome) }));
     expect(screen.getByLabelText('Data · hoje, 07/12')).toHaveValue('2026-12-07');
+    expect(atividade).toHaveAccessibleDescription('Prazo: até 07/12');
+  });
+
+  test('L12: sem nada previsto para hoje, a atividade atrasada leva o selo vermelho "atrasada", e não a palavra em verde', async () => {
+    const hoje = DADOS.data_referencia;
+    const dados: DadosSemaforo = {
+      ...DADOS,
+      acoes_plano: DADOS.acoes_plano.map((a) => (a.coordenador === DEMO && registro.prazoDe(a) === hoje ? { ...a, reprogramada_para: '2026-12-09' } : a)),
+    };
+    const previsto = registro.previstoParaHoje(dados, DEMO, 'coordenador', hoje)!;
+    expect(previsto.quando.tipo).toBe('atrasada');
+    const desde = previsto.quando.tipo === 'atrasada' ? previsto.quando.desde : '';
+    renderTelaSemaforo(`${R}/coordenador/registrar`, dados);
+    await screen.findByRole('heading', { level: 1, name: 'Registro rápido da atividade' });
+    const caixa = screen.getByRole('region', { name: `Era para ${curta(desde)} atrasada` });
+    expect(within(caixa).getByText('atrasada')).toHaveClass('sem-selo');
+    expect(screen.queryByText(/Atrasada ·/)).not.toBeInTheDocument();
+  });
+
+  test('WCAG 4.1.2: no "Houve ocorrência?", o nome do rádio é só o tipo; o exemplo e o efeito vêm uma vez, na descrição', async () => {
+    const user = userEvent.setup();
+    await abrir();
+    await user.click(screen.getByRole('button', { name: /^Avaliação/ }));
+    await user.click(screen.getByRole('checkbox', { name: 'Houve ocorrência?' }));
+    const leve = screen.getByRole('radio', { name: 'Leve' });
+    expect(leve).toHaveAccessibleDescription(/1 leve no trimestre = amarelo/);
+    expect(screen.getByRole('radio', { name: 'Reclamação' })).toBeInTheDocument();
+  });
+
+  test('WCAG 3.3.1: na Descrição vazia, o leitor de tela ouve o erro antes do texto de ajuda', async () => {
+    const user = userEvent.setup();
+    await abrir();
+    await user.click(screen.getByRole('button', { name: /^Avaliação/ }));
+    await user.click(screen.getByRole('checkbox', { name: 'Houve ocorrência?' }));
+    await user.click(screen.getByRole('button', { name: 'Salvar · 2 min' }));
+    expect(screen.getByLabelText('Descrição')).toHaveAccessibleDescription(/^Descreva a ocorrência em uma frase\./);
+  });
+
+  test('D19: o "Ver como Formador" dentro da 7.2 recomeça no passo 1, sem a ficha B que é do coordenador', async () => {
+    const user = userEvent.setup();
+    renderTelaSemaforo(`${R}/coordenador/registrar`, DADOS);
+    await screen.findByRole('heading', { level: 1, name: 'Registro rápido da atividade' });
+    await user.click(screen.getByRole('button', { name: 'Registrar esta' }));
+    await user.type(screen.getByLabelText('Inscritos'), '20');
+    await user.type(screen.getByLabelText('Presentes'), '18');
+    await user.upload(screen.getByLabelText('+ Foto da lista ou print da sala'), foto);
+    await user.click(screen.getByRole('button', { name: 'Salvar · 2 min' }));
+    await user.click(await screen.findByRole('button', { name: 'Fazer agora' }));
+    expect(screen.getByRole('button', { name: 'Salvar · 3 min' })).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Ver como'), 'formador');
+    await user.click(screen.getByRole('button', { name: 'Abrir' }));
+    expect(await screen.findByRole('heading', { level: 3, name: 'O que você fez hoje?' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Salvar · 3 min' })).not.toBeInTheDocument();
+  });
+
+  test('N49: o feedback (B) já registrado não abre de novo pelo `?acao=`: a tela volta ao passo 1 e diz por quê', async () => {
+    const formacaoFeita = (b: AcaoPlano): boolean => {
+      const formacao = DADOS.acoes_plano
+        .filter((a) => a.coordenador === DEMO && a.municipio === b.municipio && registro.feedbackDa(a.acao) === b.acao && a.data_planejada <= b.data_planejada)
+        .sort((x, y) => y.data_planejada.localeCompare(x.data_planejada))[0];
+      return formacao !== undefined && DADOS.registros.some((r) => r.acao_plano === formacao.id);
+    };
+    const b = DADOS.acoes_plano.find((a) => a.coordenador === DEMO && a.familia === 'B' && DADOS.registros.some((r) => r.acao_plano === a.id) && formacaoFeita(a))!;
+    expect(b).toBeDefined();
+    await abrir(`${R}/coordenador/registrar?acao=${b.id}`);
+    expect(screen.getByRole('heading', { level: 3, name: 'O que você fez hoje?' })).toBeInTheDocument();
+    expect(screen.queryByText('O que funcionou')).not.toBeInTheDocument();
+    expect(screen.getByText(/esta atividade já foi registrada\./)).toBeInTheDocument();
   });
 
   test('WCAG 3.3.1: sem o tipo da ocorrência, o rádio que recebe o foco diz o erro', async () => {
@@ -282,8 +352,13 @@ describe('Tela 7.2 · Registro rápido da atividade', { timeout: 30000 }, () => 
     await abrir();
     await user.click(screen.getByRole('button', { name: /^Articulação com a SME/ }));
     const novo = HISTORIA_DO_COORDENADOR.municipio_novo;
+    const [inicio] = registro.iniciosEmAndamento(DADOS, { coordenador: DEMO });
+    const acaoE = inicio!.contatoFeito === null ? inicio!.contato : inicio!.articulacao;
+    // Como nas fichas A, C e D: "[ação] · [município]" no título, e o nome da ficha só para o leitor de tela.
+    expect(
+      screen.getByRole('heading', { level: 3, name: `Ficha E · Articulação com a SME: ${registro.nomeNoPlano(acaoE)} · ${novo.nome}-${novo.uf}` }),
+    ).toHaveFocus();
     expect(screen.getByRole('link', { name: 'ver o caminho de início' })).toHaveAttribute('href', expect.stringContaining('/coordenador/inicio/'));
-    expect(screen.getByText(new RegExp(`${novo.nome}-${novo.uf}`))).toBeInTheDocument();
     expect(screen.getByLabelText('Tipo *')).toHaveDisplayValue('Reunião de articulação');
     // Depois da ficha E, a legenda acende a confirmação e chama o passo 2 de "Ficha E".
     await user.type(screen.getByLabelText('Início do trabalho em sala com o material *'), '2027-02-08');
@@ -320,6 +395,8 @@ describe('Tela 7.2 · Registro rápido da atividade', { timeout: 30000 }, () => 
     await abrir(`${R}/coordenador/registrar?acao=${cianorte.b.id}`);
     expect(screen.getByRole('heading', { level: 3, name: 'O que você fez hoje?' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Salvar · 3 min' })).not.toBeInTheDocument();
+    // O "Registrar" da 7.1 não leva a outro lugar sem aviso.
+    expect(screen.getByText(/o feedback abre depois que a formação for registrada\./)).toBeInTheDocument();
   });
 
   test('N49 e Z5: o `?acao=` de uma etapa do formador (a compilação) não abre a ficha de outra atividade', async () => {
@@ -329,6 +406,7 @@ describe('Tela 7.2 · Registro rápido da atividade', { timeout: 30000 }, () => 
     await abrir(`${R}/coordenador/registrar?acao=${compilacao.id}`);
     expect(screen.getByRole('heading', { level: 3, name: 'O que você fez hoje?' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Salvar · 2 min' })).not.toBeInTheDocument();
+    expect(screen.getByText(/esta atividade não é sua para registrar, ou ainda não abriu\./)).toBeInTheDocument();
   });
 
   test('ficha E: o `?acao=` abre o município pedido; pela família, com dois inícios, a pessoa escolhe qual', async () => {
@@ -338,16 +416,20 @@ describe('Tela 7.2 · Registro rápido da atividade', { timeout: 30000 }, () => 
       renderTelaSemaforo(rota, dados);
       await screen.findByRole('heading', { level: 1, name: 'Registro rápido da atividade' });
     };
+    const titulo = { level: 3, name: new RegExp(`· ${outro.nome}-${outro.uf}$`) } as const;
     await abrirCom(`${R}/coordenador/registrar?acao=${articulacao}`);
-    expect(screen.getByText(new RegExp(`^${outro.nome}-${outro.uf} ·`))).toBeInTheDocument();
+    expect(screen.getByRole('heading', titulo)).toBeInTheDocument();
     expect(screen.queryByLabelText('Atividade')).not.toBeInTheDocument();
     cleanup();
     await abrirCom(`${R}/coordenador/registrar`);
     await user.click(screen.getByRole('button', { name: /^Articulação com a SME/ }));
     const atividade = screen.getByLabelText('Atividade');
     expect(within(atividade).getAllByRole('option')).toHaveLength(2);
+    // Sem o prazo na opção (cortado no celular): ele vem embaixo, como descrição da lista.
+    expect(within(atividade).getAllByRole('option').every((o) => !o.textContent.includes('até'))).toBe(true);
+    expect(atividade).toHaveAccessibleDescription(/^Prazo: até \d{2}\/\d{2}$/);
     await user.selectOptions(atividade, within(atividade).getByRole('option', { name: new RegExp(outro.nome) }));
-    expect(screen.getByText(new RegExp(`^${outro.nome}-${outro.uf} ·`))).toBeInTheDocument();
+    expect(screen.getByRole('heading', titulo)).toBeInTheDocument();
   });
 
   test('WCAG 2.4.6: na ficha E, o aviso da ocorrência fica num parágrafo, fora do título da tela final', async () => {

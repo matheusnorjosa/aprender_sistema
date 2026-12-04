@@ -25,9 +25,6 @@ export const PRAZOS_DO_INICIO = {
   articulacao: { remota: 5, presencial: 10 },
   /** Feedback (B): depois da formação. */
   feedback: 5,
-  /** 1ª formação depois do alinhamento e 2ª depois da 1ª (`planoDeReferencia`). */
-  primeira_formacao: 20,
-  segunda_formacao: 30,
 } as const;
 
 /**
@@ -207,14 +204,14 @@ export function prazosDaArticulacao(alinhamento: string): { remota: string; pres
   };
 }
 
-/** A prévia do plano (i4 p08 Z4): a 1ª formação 20 dias úteis depois do alinhamento e a 2ª, 30 depois da 1ª. */
-export function previaDoPlano(alinhamento: string): { primeira: string; feedback: string; segunda: string } {
-  const primeira = somarDiasUteisComFeriados(alinhamento, PRAZOS_DO_INICIO.primeira_formacao);
-  return {
-    primeira,
-    feedback: somarDiasUteisComFeriados(primeira, PRAZOS_DO_INICIO.feedback),
-    segunda: somarDiasUteisComFeriados(primeira, PRAZOS_DO_INICIO.segunda_formacao),
-  };
+/**
+ * A prévia do plano (i4 p08 Z4): a 1ª e a 2ª formação do plano de referência, que contam só do alinhamento (a conta é a
+ * mesma de `gerarPlano`).
+ */
+export function previaDoPlano(alinhamento: string): { primeira: string; segunda: string } {
+  const plano = planoDeReferencia({ coordenador_informado: alinhamento, reuniao_alinhamento: alinhamento, inicio_em_sala: alinhamento, inicio_semestre: alinhamento });
+  const data = (acao: number): string => plano.find((p) => p.acao === acao)!.data;
+  return { primeira: data(5), segunda: data(7) };
 }
 
 const proximo = (lista: readonly { id: number }[]): number => lista.reduce((max, x) => Math.max(max, x.id), 0) + 1;
@@ -278,12 +275,14 @@ export function registrarEtapa(c: ColetasDoRegistro, cartao: CartaoEtapas, etapa
 /**
  * N48: a ficha E da reunião de articulação grava o registro, a data do início em sala e gera o plano: as ações 5 a 32 com
  * as datas contadas das datas-âncora (`planoDeReferencia`) e os cartões C e D. O 2º semestre começa na 1ª semana útil
- * de agosto do ano do início em sala, como no gerador.
+ * de agosto, como no gerador: a do ano do início em sala ou, se o início em sala for depois dela, a do ano seguinte (um
+ * plano gerado não nasce com ações no passado).
  */
 export function gerarPlano(c: ColetasDoRegistro, i: InicioNoMunicipio, inicioEmSala: string, r: DadosDoRegistro): ColetasDoRegistro {
   if (!i.alinhamento) throw new Error('O plano precisa da data do alinhamento.');
   const comRegistro = registrarAtividade(c, i.articulacao, r);
-  const inicio_semestre = emDiaUtil(`${inicioEmSala.slice(0, 4)}-08-03`);
+  const ano = Number(inicioEmSala.slice(0, 4)) + (inicioEmSala.slice(5) >= '08-03' ? 1 : 0);
+  const inicio_semestre = emDiaUtil(`${ano}-08-03`);
   const plano = planoDeReferencia({
     coordenador_informado: i.informado.data,
     reuniao_alinhamento: i.alinhamento.data,

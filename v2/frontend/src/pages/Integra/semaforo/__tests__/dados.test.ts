@@ -132,6 +132,20 @@ describe('gerarDadosSemaforo', () => {
     expect(dados.origem).toBe('simulado');
   });
 
+  it('a demonstração das telas 7.0 e 7.2 (D27) não muda o sorteio: os registros fora dela e os relatórios dos ciclos fechados são os de antes', () => {
+    // Somas da semente antes da demonstração (commit 8537b806). Canarana muda pela atividade de hoje, e Campo Largo
+    // ganha o 1º contato da coordenadora da demonstração.
+    const novo = municipio(DEMONSTRACAO_DO_COORDENADOR.municipio_novo).id;
+    const fora = dados.registros.filter(
+      (r) => r.municipio !== municipio(DEMONSTRACAO_DO_COORDENADOR.previsto_hoje).id && !(r.municipio === novo && r.familia === 'E' && r.data >= '2026-11-23'),
+    );
+    expect([fora.length, fora.reduce((s, r) => s + (r.inscritos ?? 0), 0), fora.reduce((s, r) => s + (r.presentes ?? 0), 0)]).toEqual([2870, 36947, 33472]);
+    expect(fora.filter((r) => r.conduzido_por === 'formador')).toHaveLength(1095);
+    expect(dados.relatorios_ciclo).toHaveLength(588);
+    expect(dados.relatorios_ciclo.reduce((s, r) => s + Number(r.enviado_em!.slice(8, 10)), 0)).toBe(9325);
+    expect(new Set(dados.registros.map((r) => r.id)).size).toBe(dados.registros.length);
+  });
+
   it('a "hoje" da demonstração é 07/12/2026 (segunda-feira), no ciclo 2026.4, depois de 6 ciclos de histórico', () => {
     expect(REF).toBe('2026-12-07');
     expect(new Date(`${REF}T00:00:00Z`).getUTCDay()).toBe(1);
@@ -306,7 +320,8 @@ describe('projetos dentro do município; relatório e pesquisa por município (B
       expect(m.projetos.length).toBeGreaterThan(0);
       const doIca = ica.base.atendimentos.filter((a) => a.municipio === m.id);
       if (doIca.length > 0) {
-        // O projeto novo da demonstração das telas 7.0 e 7.2 (D27) ainda não está no ICA.
+        // O projeto novo da demonstração das telas 7.0 e 7.2 (D27) ainda não está no ICA: pôr no gerador do ICA mudaria
+        // o sorteio dele e as carteiras das telas do ICA. A divergência está em "Para validar" (Município novo na demonstração).
         const doCadastro = m.projetos.filter((p) => p.id !== DEMONSTRACAO_DO_COORDENADOR.municipio_novo.projeto.id);
         expect(doCadastro.map((p) => [p.id, p.coordenador])).toEqual(doIca.map((a) => [a.id, a.coordenador]));
       }

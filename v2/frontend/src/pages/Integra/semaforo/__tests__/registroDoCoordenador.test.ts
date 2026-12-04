@@ -63,7 +63,7 @@ describe('o caminho de início (Tela 7.0)', () => {
   it('a prévia do plano conta os dias úteis com os feriados nacionais e do Ceará (D31 e E-6)', () => {
     // No PDF, 10/03/2026 → 08/04 (ilustrativo); com 19/03, 25/03 e a Sexta-feira Santa, 10/04.
     expect(previaDoPlano('2026-03-10').primeira).toBe('2026-04-10');
-    expect(previaDoPlano('2026-12-04')).toEqual({ primeira: '2027-01-05', feedback: '2027-01-12', segunda: '2027-02-18' });
+    expect(previaDoPlano('2026-12-04')).toEqual({ primeira: '2027-01-05', segunda: '2027-02-18' });
   });
 
   it('a gestora cria o alinhamento, o coordenador confirma (E-4); sem confirmar, o passo 2 é o "fazer agora"', () => {
@@ -101,6 +101,22 @@ describe('o caminho de início (Tela 7.0)', () => {
     expect(passosDoInicio(gerado!, hoje)).toEqual(['feito', 'feito', 'feito', 'feito']);
     expect(iniciosEmAndamento(depois)).toEqual([]);
     expect(new Set(depois.acoes_plano.map((a) => a.id)).size).toBe(depois.acoes_plano.length);
+  });
+
+  it('o início em sala depois de agosto leva o 2º semestre para o ano seguinte: nenhuma ação nasce no passado nem pesa no Ciclo 4', () => {
+    const registro = { data: hoje, modalidade: 'remota' as const, conduzido_por: 'coordenador' as const, evidencia: 'ata da reunião', houve_ocorrencia: false };
+    const depois = gerarPlano(dados, inicio!, '2026-12-14', registro);
+    const novas = depois.acoes_plano.filter((a) => a.municipio === novo && a.coordenador === demo && a.acao >= 5);
+    expect(novas).toHaveLength(28);
+    expect(novas.filter((a) => a.data_planejada < hoje)).toEqual([]);
+    const data = (acao: number): string => novas.find((a) => a.acao === acao)!.data_planejada;
+    expect(data(22) > data(17)).toBe(true);
+    expect(depois.datas_ancora.filter((d) => d.municipio === novo && d.coordenador === demo && d.tipo === 'inicio_semestre').map((d) => d.data)).toEqual(['2027-08-03']);
+    const previstas = (c: typeof dados): number => {
+      const p = previaDoIndicador3(c, dados.ciclo_atual, hoje, { municipio: novo });
+      return p.formacoes_previstas + p.visitas_previstas;
+    };
+    expect(previstas({ ...dados, ...depois })).toBe(previstas(dados));
   });
 });
 

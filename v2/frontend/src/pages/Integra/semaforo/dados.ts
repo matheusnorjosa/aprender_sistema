@@ -90,7 +90,7 @@ export const CICLO_ATUAL_SEMAFORO: Ciclo = '2026.4';
 
 /**
  * O que as telas 7.0 e 7.2 mostram na demonstração (D27), na carteira do coordenador com mais municípios
- * (`coordenadorComMaisMunicipios`). Sem sorteio: o resto dos dados da semente não muda.
+ * (`coordenadorComMaisMunicipios`). Sem sorteio, e depois do sorteio dos registros: o resto dos dados da semente não muda.
  * - `previsto_hoje`: a atividade de estudo de Canarana fica para hoje (i4 p10, "Previsto para hoje"), e o feedback dela,
  *   5 dias úteis depois. A prévia do Indicador 3 de Canarana sobe de 50% para 100% ao registrar.
  * - `municipio_novo`: Campo Largo entra na carteira com um projeto novo (TEMA). O coordenador foi informado em 23/11, fez o
@@ -1441,7 +1441,6 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
   // O que o coordenador fez: os registros do dia, os cartões e o relatório de cada ciclo fechado. A história de Aracati
   // (cronograma amarelo em 2026.3) reprograma a formação que faltou (a 6ª, de 21/09) para 03/11 (D24; o i4 p11 desenha o caso com uma visita).
   const coordenadorDemo = coordenadorComMaisMunicipios(municipios);
-  adiarParaHoje(doCoordenador.acoes_plano, municipios, coordenadorDemo);
   const rngDoCoordenador = criarPrng(semente + 2);
   const aracati = municipios.find((m) => `${m.nome}-${m.uf}` === chave(H.escuta_no_fim_do_ciclo))!.id;
   const registrados = registrarCoordenadores(
@@ -1465,6 +1464,8 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
           (h) => municipios.find((m) => m.nome === h.nome && m.uf === h.uf)!.id,
           DATA_REFERENCIA_SEMAFORO,
         );
+  // Depois do sorteio dos registros, para não mudar nenhum deles (só o da atividade que fica para hoje sai).
+  adiarParaHoje(doCoordenador.acoes_plano, registros, municipios, coordenadorDemo);
   const relatorios_ciclo = relatoriosDosCiclos(
     { acoes_plano: doCoordenador.acoes_plano, registros, cartoes, ocorrencias },
     doCoordenador.planos,
@@ -1741,15 +1742,23 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
   };
 }
 
-/** `DEMONSTRACAO_DO_COORDENADOR.previsto_hoje`: a ação fica para hoje e o feedback dela, 5 dias úteis depois. */
-function adiarParaHoje(acoes: AcaoPlano[], municipios: readonly MunicipioSemaforo[], coordenador: number): void {
+/**
+ * `DEMONSTRACAO_DO_COORDENADOR.previsto_hoje`: a ação fica para hoje e o feedback dela, 5 dias úteis depois; os
+ * registros das duas saem, e a situação volta a ser a de uma ação aberta (a mesma conta de `registrarCoordenadores`).
+ * Roda depois do sorteio dos registros: o resto da semente não muda.
+ */
+function adiarParaHoje(acoes: AcaoPlano[], registros: RegistroAtividade[], municipios: readonly MunicipioSemaforo[], coordenador: number): void {
   const { nome, uf, acao } = DEMONSTRACAO_DO_COORDENADOR.previsto_hoje;
   const municipio = municipios.find((m) => m.nome === nome && m.uf === uf)?.id;
   const ano = DATA_REFERENCIA_SEMAFORO.slice(0, 4);
+  const atencaoAte = somarDiasUteisComFeriados(DATA_REFERENCIA_SEMAFORO, 5);
   for (const a of acoes) {
     if (a.municipio !== municipio || a.coordenador !== coordenador || !a.data_planejada.startsWith(ano)) continue;
-    if (a.acao === acao) a.data_planejada = a.prazo = DATA_REFERENCIA_SEMAFORO;
-    if (a.acao === acao + 1) a.data_planejada = a.prazo = somarDiasUteisComFeriados(DATA_REFERENCIA_SEMAFORO, 5);
+    if (a.acao !== acao && a.acao !== acao + 1) continue;
+    a.data_planejada = a.prazo = a.acao === acao ? DATA_REFERENCIA_SEMAFORO : atencaoAte;
+    a.situacao = a.prazo <= atencaoAte ? 'atencao' : 'no_prazo';
+    const i = registros.findIndex((r) => r.acao_plano === a.id);
+    if (i >= 0) registros.splice(i, 1);
   }
 }
 
@@ -1794,7 +1803,7 @@ function municipioNovo(
     acoes_plano: [contato, articulacao],
     registros: [
       {
-        id: registros.length + 1,
+        id: registros.reduce((max, r) => Math.max(max, r.id), 0) + 1,
         acao_plano: contato.id,
         municipio: m.id,
         coordenador,

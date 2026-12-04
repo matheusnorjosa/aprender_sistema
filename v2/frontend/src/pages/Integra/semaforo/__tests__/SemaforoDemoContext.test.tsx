@@ -270,6 +270,32 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
     });
   });
 
+  it('V2 p. 7: uma resposta por link; o mesmo articulador não responde de novo, e outro do município responde', () => {
+    const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
+    const id = verdeTranquilo(result.current);
+    const resposta = { ...RESPOSTA, municipio: id, articulador: 'Articulador(a) A' };
+    act(() => {
+      expect(result.current.registrarResposta(resposta)).toEqual({ ok: true });
+    });
+    expect(result.current.dados.respostas.at(-1)?.articulador).toBe('Articulador(a) A');
+    expect(result.current.registrarResposta(resposta)).toEqual({ ok: false, erros: ['Este link já foi usado: cada link aceita uma resposta.'] });
+    act(() => {
+      expect(result.current.registrarResposta({ ...resposta, articulador: 'Articulador(a) B' })).toEqual({ ok: true });
+    });
+  });
+
+  it('V2 p. 7: depois do prazo do ciclo, o link venceu e não aceita resposta', () => {
+    const depoisDoPrazo = ({ children }: { children: ReactNode }) => (
+      <SemaforoDemoProvider dados={{ ...original, data_referencia: '2026-12-16' }}>{children}</SemaforoDemoProvider>
+    );
+    const { result } = renderHook(() => useSemaforoDemo(), { wrapper: depoisDoPrazo });
+    const id = original.municipios[0]!.id;
+    expect(result.current.registrarResposta({ ...RESPOSTA, municipio: id, articulador: 'Articulador(a) A' })).toEqual({
+      ok: false,
+      erros: ['Este link venceu em 15/12/2026: a pesquisa não aceita mais respostas.'],
+    });
+  });
+
   it('B1 (S10): a pesquisa é do município; a segunda resposta no ciclo entra, e a média e o NPS juntam as duas', () => {
     const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
     const id = verdeTranquilo(result.current);

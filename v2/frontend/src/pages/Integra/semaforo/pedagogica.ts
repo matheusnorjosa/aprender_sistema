@@ -152,7 +152,7 @@ export function observacoesAFazer(
           .filter((t) => t.chave === 'observacao_formacao' && tarefaAberta(t) && alerta.some((x) => x.municipio.id === t.municipio))
           .map((t) => t.prazo_em)
           .sort()[0];
-        // A tarefa vence 2 meses depois da publicação (`parametros.ts`), além do ciclo: a pergunta está em Para validar.
+        // A tarefa vence 75 dias depois da publicação (d3 p14, "No ciclo (75 dias)"; `parametros.ts`).
         const prazo = prazoDaTarefa !== undefined && prazoDaTarefa < ciclo.fim ? prazoDaTarefa : ciclo.fim;
         return [{ coordenador, municipios: alerta, cor, motivo: MOTIVO[cor], prazo, desde: ciclo.inicio }];
       }

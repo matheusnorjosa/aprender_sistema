@@ -35,7 +35,13 @@ describe('avisos (d3 p20)', () => {
     const horizonte = idDe(HISTORIAS_SEMAFORO.vermelho_prazo_hoje);
     expect(doGatilho('vermelho')).toEqual([
       expect.objectContaining({ municipio: idDe(HISTORIAS_SEMAFORO.vermelho_aguarda_comite), data: '2026-12-03', texto: 'Ibaretama-CE: Vermelho provisório desde 03/12: aguarda o Comitê.' }),
-      expect.objectContaining({ municipio: horizonte, data: '2026-11-30', texto: 'Horizonte-CE passou a vermelho em 30/11.', destinatarios: ['gestora_referencia', 'pedagogica', 'spe', 'lider'] }),
+      expect.objectContaining({
+        municipio: horizonte,
+        data: '2026-11-30',
+        texto: 'Horizonte-CE passou a vermelho em 30/11.',
+        // B3: a Diretoria segue a Líder do NFP (decisão de 04/12).
+        destinatarios: ['gestora_referencia', 'pedagogica', 'spe', 'lider', 'diretoria'],
+      }),
     ]);
     // Um dia antes e no vencimento, ao responsável e à SPE: a reunião com a Secretaria é das duas gestoras.
     expect(doGatilho('prazo_da_cor').find((a) => a.municipio === horizonte)).toMatchObject({
@@ -114,15 +120,16 @@ describe('avisos (d3 p20)', () => {
     expect(lista.some((a) => /^Ação \d+ /.test(a.texto))).toBe(false);
   });
 
-  it('ação atrasada: na segunda, sai a que venceu na sexta, ao coordenador e à gestora pedagógica (d3 p20)', () => {
-    // 07/12/2026 é segunda; nenhuma ação vence no domingo, e a da sexta (04/12) seria esquecida.
+  it('B8: a ação vencida na sexta sai como atrasada no sábado, em dia corrido, ao coordenador e à gestora pedagógica (d3 p20)', () => {
+    // 04/12/2026 é sexta; 05/12, sábado.
     const a = { ...DADOS.acoes_plano[0]!, prazo: '2026-12-04', reprogramada_para: undefined, situacao: 'atrasada' as const };
-    const dados = { ...DADOS, acoes_plano: [a] };
-    expect(doGatilho('acao', dados)).toEqual([
+    const sabado = { ...DADOS, data_referencia: '2026-12-05', acoes_plano: [a] };
+    expect(doGatilho('acao', sabado)).toEqual([
       expect.objectContaining({ id: `acao-${a.id}`, texto: expect.stringMatching(/está atrasada/), destinatarios: expect.arrayContaining(['coordenador', 'pedagogica']) }),
     ]);
-    // A de quinta (03/12) já foi avisada na sexta: não repete na segunda.
-    expect(doGatilho('acao', { ...dados, acoes_plano: [{ ...a, prazo: '2026-12-03' }] })).toEqual([]);
+    // Na sexta, ainda não; na segunda, o sino guarda o aviso de sábado (a mesma data), sem outro.
+    expect(doGatilho('acao', { ...sabado, data_referencia: '2026-12-04' }).map((x) => x.texto)).toEqual([expect.stringMatching(/vence hoje/)]);
+    expect(doGatilho('acao', { ...DADOS, acoes_plano: [a] })).toEqual([expect.objectContaining({ id: `acao-${a.id}`, data: '2026-12-05' })]);
   });
 
   it('na demonstração, o coordenador tem um feedback atrasado no sino, e a gestora pedagógica também o recebe (i4 p09)', () => {
@@ -130,14 +137,19 @@ describe('avisos (d3 p20)', () => {
     const eu = coordenadorDaDemonstracao(DADOS);
     const meus = new Set(DADOS.municipios.filter((m) => m.projetos.some((p) => p.coordenador === eu)).map((m) => m.id));
     const atrasadas = avisosDoPerfil(lista, 'coordenador', meus, eu).filter((a) => a.gatilho === 'acao' && /está atrasada/.test(a.texto));
-    expect(atrasadas).toHaveLength(1);
-    expect(avisosDoPerfil(lista, 'pedagogica').map((a) => a.id)).toContain(atrasadas[0]!.id);
+    // B8: o aviso de atrasada sai no dia seguinte ao prazo (dia corrido) e fica no sino as duas semanas: o feedback da
+    // véspera útil (sexta, 04/12) foi avisado no sábado, 05/12.
+    expect(atrasadas.some((a) => a.data === '2026-12-05' && a.texto.startsWith('Feedback'))).toBe(true);
+    const daPedagogica = avisosDoPerfil(lista, 'pedagogica').map((a) => a.id);
+    for (const a of atrasadas) expect(daPedagogica).toContain(a.id);
   });
 
-  it('o prazo de 48 h que vence no domingo é avisado na sexta, a véspera útil', () => {
+  it('B8: o prazo de 48 h que vence no domingo 13/12 às 9h é avisado no sábado 12/12, a véspera em dia corrido', () => {
     const t = DADOS.tarefas.find((x) => x.concluida_em === null && x.encerramento === null)!;
-    // 11/12/2026 é sexta; o prazo, domingo 13/12 às 9h.
-    const dados = { ...DADOS, data_referencia: '2026-12-11', tarefas: [{ ...t, prazo_em: '2026-12-13T09:00' }] };
-    expect(doGatilho('prazo_da_cor', dados).map((a) => a.texto)).toEqual([expect.stringMatching(/vence em 13\/12\.$/)]);
+    const tarefas = [{ ...t, prazo_em: '2026-12-13T09:00' }];
+    expect(doGatilho('prazo_da_cor', { ...DADOS, data_referencia: '2026-12-12', tarefas }).map((a) => a.texto)).toEqual([expect.stringMatching(/vence em 13\/12\.$/)]);
+    expect(doGatilho('prazo_da_cor', { ...DADOS, data_referencia: '2026-12-11', tarefas })).toEqual([]);
+    // Numa sexta (11/12), a tarefa de segunda (14/12) ainda não avisa.
+    expect(doGatilho('prazo_da_cor', { ...DADOS, data_referencia: '2026-12-11', tarefas: [{ ...t, prazo_em: '2026-12-14' }] })).toEqual([]);
   });
 });

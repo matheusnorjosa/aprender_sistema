@@ -52,23 +52,14 @@ export function coordenadoresDoMunicipio<C extends { id: number }>(m: MunicipioS
 }
 
 /**
- * Quem age na cor (seção 5 do PDF): a gestora de referência e, no vermelho, a gestora pedagógica; no amarelo, os
- * coordenadores (de todos os projetos do município: a cor e as tarefas são do município; ver a Para validar).
+ * Para quem iria o alerta de piora: só o "Município passa a vermelho" tem aviso (d3 p20, seção 11, e p13), na hora,
+ * para a gestora de referência, a gestora pedagógica, a SPE, a Líder do NFP e a Diretoria (a Diretoria segue a Líder,
+ * decisão de 04/12). A tabela não tem linha para "passa a amarelo": sem destinatários. Na versão real, o alerta chega no
+ * sistema e por e-mail institucional (decisão 83); no protótipo nada é enviado.
  */
-function quemAge(cor: Cor, gestora: string, coordenadores: readonly string[]): string[] {
-  const ref = `${gestora} (gestora de referência)`;
-  if (cor === 'vermelho') return [ref, 'Gestora pedagógica'];
-  return [ref, ...coordenadores.map((c) => `${c} (coordenador)`)];
-}
-
-/**
- * Para quem iria o alerta de piora. Seção 8 do PDF: "Município passa a vermelho" vai, na hora, para a gestora de
- * referência, a gestora pedagógica, a SPE e a Líder do NFP. A tabela não tem linha para "passa a amarelo": o
- * protótipo avisa quem age no amarelo e a SPE. Na versão real, o alerta chega no sistema e por e-mail institucional
- * (decisão 83); no protótipo nada é enviado.
- */
-export function destinatariosDaPiora(cor: Cor, gestora: string, coordenadores: readonly string[]): string[] {
-  return [...quemAge(cor, gestora, coordenadores), 'SPE', ...(cor === 'vermelho' ? ['Líder do NFP'] : [])];
+export function destinatariosDaPiora(cor: Cor, gestora: string): string[] {
+  if (cor !== 'vermelho') return [];
+  return [`${gestora} (gestora de referência)`, 'Gestora pedagógica', 'SPE', 'Líder do NFP', 'Diretoria'];
 }
 
 /** O que uma tela guarda depois de tentar registrar: os erros, ou a cor de antes para comparar com a de agora. */

@@ -342,6 +342,19 @@ describe('Tela 9 — Registro da reunião de escuta e do momento reservado', { t
     expect(screen.queryByRole('button', { name: 'Registrar ata' })).toBeNull();
   });
 
+  test('B3 (d3 p20 e p13): o registro que leva o município de verde a amarelo não mostra "Alerta:" (só o vermelho avisa)', async () => {
+    const user = userEvent.setup();
+    await abrir(VERDE.id);
+    await user.type(within(regiao('Pauta e ata')).getByLabelText('Ata'), 'A rede pediu a agenda de 2027.');
+    // 9 de 12 = 75%: amarelo.
+    await confirmar(user, ['8', '6', '4', '3']);
+    await user.click(screen.getByRole('button', { name: 'Registrar ata' }));
+    const retorno = screen.getByRole('status');
+    expect(retorno).toHaveTextContent('Antes: Verde → Agora: Amarelo (▼ piorou)');
+    expect(retorno).not.toHaveTextContent('Alerta:');
+    expect(retorno).not.toHaveTextContent('Seria enviado');
+  });
+
   test('Registrar ata: vale o confirmado, e o cronograma corrigido muda a cor do município na hora', async () => {
     const user = userEvent.setup();
     await abrir(VERDE.id);

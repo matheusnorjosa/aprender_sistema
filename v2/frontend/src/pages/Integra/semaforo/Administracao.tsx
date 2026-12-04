@@ -21,7 +21,9 @@ import { nomeDoMunicipio } from './componentes/corEAlerta';
 import { TelaDoDesenho } from './componentes/Moldura';
 import { nomeDoCiclo, type MunicipioSemaforo } from './dados';
 import { feriadosDoAno, type Feriado } from './feriados';
+import { GATILHOS, type Gatilho } from './avisos';
 import { ABAS_ADMINISTRACAO, RAIZ, TELAS_DO_DESENHO, usePerfil, type AbaAdministracao } from './navegacao';
+import type { Parametros } from './parametros';
 import ParametrosDoSemaforo from './ParametrosDoSemaforo';
 import { ROTULO_COR } from './regras';
 import { ALTERACOES_DE_EXEMPLO, useSemaforoDemo, type Alteracao } from './SemaforoDemoContext';
@@ -214,86 +216,52 @@ interface Modelo {
 }
 
 /**
- * Modelos de mensagem: as 10 situações de alerta do d3 p20 (tabela 11), as mesmas do sino da barra (`avisos.ts`), com um
- * texto de exemplo que lê os parâmetros.
+ * Os textos de exemplo de cada situação (d3 p20, tabela 11, e a "metade do ciclo", D29), que leem os parâmetros. Quem
+ * recebe, quando e o gatilho técnico vêm de `GATILHOS` (avisos.ts), a mesma tabela do sino: a aba não diz outra coisa.
  */
-function Mensagens(): JSX.Element {
-  const { parametros } = useSemaforoDemo();
-  const modelos: Modelo[] = [
-    {
-      modelo: 'Município passa a vermelho',
-      quem: 'Gestora de referência, gestora pedagógica, SPE e Líder do NFP',
-      quando: 'Na hora',
-      // O acúmulo de amarelos é parâmetro da Z4: o gatilho segue o valor salvo.
-      gatilho: `Indicador vermelho ou acúmulo de ${parametros.amarelos_para_vermelho} amarelos`,
+function exemplos(p: Parametros): Readonly<Record<Gatilho, Partial<Omit<Modelo, 'modelo' | 'quem'>> & Pick<Modelo, 'texto'>>> {
+  return {
+    // O acúmulo de amarelos é parâmetro da Z4: o gatilho segue o valor salvo.
+    vermelho: {
+      gatilho: `Indicador vermelho ou acúmulo de ${p.amarelos_para_vermelho} amarelos`,
       texto: '{município} passou a vermelho em {data}: {motivo}. Abra a ficha: {link}',
     },
-    {
-      modelo: 'Ocorrência registrada',
-      quem: 'Gestora de referência',
+    ocorrencia: {
       // Espaço que não quebra: o "h" não desce sozinho para a linha de baixo.
-      quando: `Na hora; lembrete se não tratada em ${parametros.meta_resposta_horas}\u00a0h`,
-      gatilho: 'Evento ao salvar + job de hora em hora',
-      texto: `Nova ocorrência de {município} ({tipo}). Encaminhe em até ${parametros.meta_resposta_horas}\u00a0h: {link}`,
+      quando: `Na hora; lembrete se não tratada em ${p.meta_resposta_horas} h`,
+      texto: `Nova ocorrência de {município} ({tipo}). Encaminhe em até ${p.meta_resposta_horas} h: {link}`,
     },
-    {
-      modelo: 'Prazo de resposta à cor vencendo ou vencido',
-      quem: 'Responsável pela tarefa e SPE',
-      quando: 'Um dia antes e no vencimento',
-      gatilho: 'Job diário',
-      texto: 'A tarefa "{tarefa}" de {município} vence em {data}: {link}',
-    },
-    {
-      modelo: 'Pesquisa sem resposta',
-      quem: 'Gestora de referência',
-      quando: 'Na metade e no fim do prazo',
-      gatilho: `Job diário (dias ${Math.round(parametros.dias_pesquisa / 2)} e ${parametros.dias_pesquisa})`,
+    prazo_da_cor: { texto: 'A tarefa "{tarefa}" de {município} vence em {data}: {link}' },
+    pesquisa: {
+      gatilho: `Job diário (dias ${Math.round(p.dias_pesquisa / 2)} e ${p.dias_pesquisa})`,
       texto: '{município} ainda não respondeu a pesquisa do ciclo. O prazo vai até {data}: {link}',
     },
-    {
-      // Desenho V3 (d3 p20, tabela 11): o relatório passou a ser do ciclo.
-      modelo: 'Relatório do ciclo não enviado',
-      quem: 'Coordenador e gestora pedagógica',
-      quando: 'No dia seguinte ao prazo',
-      gatilho: `Job diário (${parametros.dia_util_do_relatorio + 1}º dia útil após o fim do ciclo)`,
-      texto: `O relatório do {ciclo} de {coordenador} não chegou até o ${parametros.dia_util_do_relatorio}º dia útil após o fim do ciclo: {link}`,
+    relatorio: {
+      gatilho: `Job diário (${p.dia_util_do_relatorio + 1}º dia útil após o fim do ciclo)`,
+      texto: `O relatório do {ciclo} de {coordenador} não chegou até o ${p.dia_util_do_relatorio}º dia útil após o fim do ciclo: {link}`,
     },
-    {
-      modelo: 'Ação do Plano de Ação vencendo ou atrasada',
-      quem: 'Coordenador ou formador; gestora pedagógica se atrasada',
-      quando: 'Na véspera e no dia seguinte ao prazo',
-      gatilho: 'Job diário',
-      texto: 'A ação "{ação}" do plano de {município} vence em {data}: {link}',
-    },
-    {
-      modelo: `Prévia do Indicador 3 abaixo de ${parametros.faixas.cronograma.verde}%`,
-      quem: 'Coordenador e gestora pedagógica',
-      quando: 'Durante o ciclo',
-      gatilho: 'Recálculo a cada registro',
-      texto: `A prévia do Indicador 3 de {coordenador} está abaixo de ${parametros.faixas.cronograma.verde}% em {município}: {link}`,
-    },
-    {
-      modelo: 'Fim do ciclo se aproximando',
-      quem: 'Coordenador',
-      quando: '5 dias antes do fim do ciclo',
-      gatilho: 'Job diário',
-      texto: 'Faltam 5 dias para o fim do {ciclo} ({data}): {link}',
-    },
-    {
-      modelo: 'Município novo na carteira',
-      quem: 'Coordenador',
-      quando: 'Ao ser informado pelos gestores de relacionamento e comercial',
-      gatilho: 'Evento; inicia o prazo do 1º contato',
-      texto: '{município} entrou na sua carteira: faça o 1º contato com a SME até {data}: {link}',
-    },
-    {
-      modelo: 'Reunião de escuta fora do período',
-      quem: 'Gestora de referência e SPE',
-      quando: '30 dias antes do fim do período',
-      gatilho: 'Job diário',
-      texto: 'A reunião de escuta de {município} precisa acontecer até {data}: {link}',
-    },
-  ];
+    // d3 p20: "Na véspera e no dia seguinte ao prazo" (o sino também avisa no vencimento, F-7).
+    acao: { quando: 'Na véspera e no dia seguinte ao prazo', texto: 'A ação "{ação}" do plano de {município} vence em {data}: {link}' },
+    previa: { texto: `A prévia do Indicador 3 de {coordenador} está abaixo de ${p.faixas.cronograma.verde}% em {município}: {link}` },
+    fim_do_ciclo: { texto: 'Faltam 5 dias para o fim do {ciclo} ({data}): {link}' },
+    metade_do_ciclo: { texto: 'Metade do {ciclo}: revise a prévia do Indicador 3. O ciclo termina em {data}: {link}' },
+    municipio_novo: { texto: `{município} entrou na sua carteira: 1º contato com a SME até {data} (${p.primeiro_contato_sme} dias úteis): {link}` },
+    escuta: { texto: 'A reunião de escuta de {município} precisa acontecer até {data}: {link}' },
+  };
+}
+
+/** Modelos de mensagem: as 10 situações de alerta do d3 p20 (tabela 11) e a "metade do ciclo" (D29), na ordem do sino. */
+function Mensagens(): JSX.Element {
+  const { parametros } = useSemaforoDemo();
+  const exemplo = exemplos(parametros);
+  const modelos: Modelo[] = (Object.keys(GATILHOS) as Gatilho[]).map((g) => ({
+    // A faixa verde do Indicador 3 é parâmetro (Tela 11): o nome do modelo segue o valor salvo.
+    modelo: g === 'previa' ? `Prévia do Indicador 3 abaixo de ${parametros.faixas.cronograma.verde}%` : GATILHOS[g].situacao,
+    quem: GATILHOS[g].quem,
+    quando: exemplo[g].quando ?? GATILHOS[g].quando,
+    gatilho: exemplo[g].gatilho ?? GATILHOS[g].tecnico,
+    texto: exemplo[g].texto,
+  }));
   const colunas: ColunaResponsiva<Modelo>[] = [
     { title: 'Modelo', dataIndex: 'modelo', key: 'modelo', className: 'break-words' },
     { title: 'Quem recebe', dataIndex: 'quem', key: 'quem', className: 'break-words', responsive: VISIVEL_A_PARTIR.lg },
@@ -336,9 +304,9 @@ function Feriados(): JSX.Element {
   return (
     <CartaoZona titulo="Feriados">
       <Nota>
-        Os feriados nacionais e do Ceará que os prazos em dias úteis vão descontar, os mesmos do calendário do Aprender
-        Sistema (plano de 02/12), para todos os municípios. Hoje a conta ainda não os desconta: os dias úteis vão de segunda
-        a sexta (decisão 33). Na demonstração, a lista é só consulta.
+        Os feriados nacionais e do Ceará que os prazos em dias úteis descontam (d3 p21), os mesmos do calendário do Aprender
+        Sistema (plano de 02/12), para todos os municípios: os feriados de outros estados ainda não entram. Na demonstração,
+        a lista é só consulta.
       </Nota>
       <SoExportar
         aoBaixarPlanilha={() =>

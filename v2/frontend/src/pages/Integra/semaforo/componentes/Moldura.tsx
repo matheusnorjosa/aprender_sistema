@@ -125,6 +125,7 @@ const NOME_DO_DESTINATARIO: Readonly<Record<Destinatario, string>> = {
   formador: 'formador',
   relacionamento: 'Relacionamento',
   lider: 'Líder do NFP',
+  diretoria: 'Diretoria',
   articulador: 'articulador',
 };
 

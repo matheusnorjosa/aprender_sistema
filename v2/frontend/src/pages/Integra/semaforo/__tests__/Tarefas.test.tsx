@@ -316,14 +316,17 @@ describe('Tarefas (X-01)', { timeout: 30000 }, () => {
     expect(opcoes('Projeto').sort()).toEqual([...new Set(carteira.flatMap((m) => m.projetos.map((p) => p.nome)))].sort());
   });
 
-  test('decisão 36: a gestora pedagógica registra as tarefas do vermelho (as do amarelo são da gestora de referência)', async () => {
+  test('B7 (d3 p14, "Quem age"): a gestora pedagógica registra só as tarefas do vermelho que são das duas gestoras', async () => {
     await abrirComo('pedagogica');
     // A reunião com a Secretaria se registra na Tela 9, que só a gestora de referência registra (V2 p. 4): ela só vê.
     expect(screen.getByRole('link', { name: 'Ver: Reunião com a Secretaria (5 dias), Horizonte-CE' })).toHaveTextContent(/^Ver$/);
     expect(screen.getByRole('link', { name: 'Registrar: Plano de ação pactuado (15 dias), Horizonte-CE' })).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /^Registrar: Visita técnica \(no semestre\)/ }).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: `Registrar: ${CONTATO}, Candeias-BA` })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Registrar: Devolutiva à Secretaria, Horizonte-CE' })).toBeInTheDocument();
+    // A devolutiva (e o contato com a Secretaria) é só da gestora de referência: a linha fica sem o "Registrar".
+    expect(screen.getAllByText('Devolutiva à Secretaria').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'Registrar: Devolutiva à Secretaria, Horizonte-CE' })).toBeNull();
+    expect(screen.queryAllByRole('button', { name: /^Registrar: Contato com a Secretaria/ })).toEqual([]);
     expect(screen.queryAllByRole('button', { name: /^Cancelar:/ })).toEqual([]);
   });
 

@@ -18,7 +18,6 @@ import {
   limites,
   prazoDaAta,
   prazoDaPesquisa,
-  prazoDoRelatorio,
   respostaPorCor,
   reuniaoEmDia,
   situacaoDaReuniao,
@@ -197,7 +196,6 @@ describe('outro Parametros muda a regra; sem argumento, nada muda', () => {
     // 02/03/2026 é segunda-feira.
     // A pesquisa conta dias corridos (d3 p11): 02/03 + 5 = 07/03, um sábado.
     expect(prazoDaPesquisa('2026-03-02', com({ dias_pesquisa: 5 }))).toBe('2026-03-07');
-    expect(prazoDoRelatorio('2026-11', com({ dia_util_do_relatorio: 1 }))).toBe('2026-12-01');
     expect(prazoDaAta('2026-03-02', com({ dias_uteis_ata: 1 }))).toBe('2026-03-03');
     const prazos = { ...PARAMETROS_PADRAO.prazos_tarefas, contato_48h: { tipo: 'horas' as const, valor: 24 } };
     expect(criarTarefas('vermelho', 7, '2026-11-24', 1, com({ prazos_tarefas: prazos }), { proximoComite: '2027-01-08' })[0]?.prazo_em).toBe('2026-11-25T09:00');

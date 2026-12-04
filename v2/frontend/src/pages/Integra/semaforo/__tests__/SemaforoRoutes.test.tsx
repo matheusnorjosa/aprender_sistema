@@ -370,7 +370,7 @@ describe('Semáforo — sino de alertas na barra (G10, D18, d3 p20)', { timeout:
     expect(within(lista).getByText('sugestão')).toBeInTheDocument();
     // A SPE recebe o vermelho (d3 p20, 1ª linha) e o prazo de resposta à cor (3ª linha).
     expect(lista).toHaveTextContent('Horizonte-CE passou a vermelho em 30/11.');
-    expect(lista).toHaveTextContent('Seria enviado para gestora de referência, gestora pedagógica, SPE e Líder do NFP, no sino e por e-mail.');
+    expect(lista).toHaveTextContent('Seria enviado para gestora de referência, gestora pedagógica, SPE, Líder do NFP e Diretoria, no sino e por e-mail.');
     expect(lista).toHaveTextContent('Reunião com a Secretaria de Horizonte-CE vence hoje.');
     // O Relacionamento não recebe nenhum dos avisos da tabela.
     await user.selectOptions(screen.getByLabelText('Ver como'), 'relacionamento');
@@ -422,7 +422,7 @@ describe('Semáforo — sino de alertas na barra (G10, D18, d3 p20)', { timeout:
         },
       ],
     };
-    const dados = aplicarVermelhoAutomatico(SEM_ALERTA, comReclamacao, id, DADOS.data_referencia);
+    const dados = aplicarVermelhoAutomatico(comReclamacao, id, DADOS.data_referencia);
     expect(avaliarMunicipio(dados, id).aguardando_comite).toBe(true);
     abrir(`${R}/gestora`, dados);
     await user.click(await screen.findByRole('button', { name: /^Alertas, / }));

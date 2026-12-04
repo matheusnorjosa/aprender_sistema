@@ -728,7 +728,7 @@ describe('Tela 1 · Comitê', { timeout: 30000 }, () => {
         },
       ],
     };
-    await abrir(aplicarVermelhoAutomatico(DADOS, depois, m.id, DADOS.data_referencia));
+    await abrir(aplicarVermelhoAutomatico(depois, m.id, DADOS.data_referencia));
     expect(screen.getByText(/passaram a vermelho fora do ciclo/)).toHaveTextContent(
       'Ibaretama-CE (1 reclamação) e Acopiara-CE (NPS abaixo de 7) passaram a vermelho fora do ciclo.',
     );
@@ -751,7 +751,7 @@ describe('Tela 1 · Comitê', { timeout: 30000 }, () => {
     });
     // NPS 4 na 1ª resposta: vermelho na hora. NPS 10 na 2ª: o NPS vai a 7,00 (amarelo), e o município segue esperando o Comitê.
     const primeira = { ...DADOS, respostas: [...DADOS.respostas, resposta(0, 4)] };
-    const vermelho = aplicarVermelhoAutomatico(DADOS, primeira, m.id, DADOS.data_referencia);
+    const vermelho = aplicarVermelhoAutomatico(primeira, m.id, DADOS.data_referencia);
     const depois: DadosSemaforo = { ...vermelho, respostas: [...vermelho.respostas, resposta(1, 10)] };
     expect(avaliarMunicipio(depois, m.id).aguardando_comite).toBe(true);
     await abrir(depois);

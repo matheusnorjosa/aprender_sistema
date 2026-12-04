@@ -245,7 +245,7 @@ describe('os textos das telas seguem os números salvos na Tela 11', { timeout: 
       comentario: '',
     };
     const outras = DADOS.respostas.filter((r) => !(r.municipio === m.id && r.ciclo === DADOS.ciclo_atual));
-    const dados = aplicarVermelhoAutomatico(DADOS, { ...DADOS, respostas: [...outras, resposta] }, m.id, DADOS.data_referencia);
+    const dados = aplicarVermelhoAutomatico({ ...DADOS, respostas: [...outras, resposta] }, m.id, DADOS.data_referencia);
     mostrar(com((x) => void (x.faixas.nps = { verde: 9, amarelo: 6 })), <Comite />, '/tela', '/tela', dados);
     expect(await screen.findByText(/passaram a vermelho fora do ciclo/)).toHaveTextContent('Acopiara-CE (NPS abaixo de 6)');
   });

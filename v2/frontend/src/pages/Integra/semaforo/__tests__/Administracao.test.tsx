@@ -430,8 +430,15 @@ describe('Tela 11 · Configurações', { timeout: 20000 }, () => {
     const [nomeM, cabecalhoM, linhasM] = baixar.mock.lastCall!;
     expect(nomeM).toBe('semaforo_modelos_de_mensagem.csv');
     expect(cabecalhoM).toEqual(['Modelo', 'Quem recebe', 'Quando', 'Gatilho técnico', 'Texto']);
-    // d3 p20: as 10 situações de alerta, na ordem da tabela 11, as mesmas que o sino da barra mostra.
-    expect((linhasM as string[][]).map((l) => l[0])).toEqual([
+    expect(linhasM).toHaveLength(11);
+  });
+
+  test('B3 (d3 p20): a aba Mensagens tem as 10 situações do desenho e a "Metade do ciclo" (D29), com a lista nova no vermelho', async () => {
+    const baixar = vi.spyOn(exportar, 'baixarCsv').mockImplementation(() => undefined);
+    await abrir('mensagens');
+    await userEvent.click(screen.getByRole('button', { name: 'planilha' }));
+    const linhas = baixar.mock.lastCall![2];
+    expect(linhas.map((l) => l[0])).toEqual([
       'Município passa a vermelho',
       'Ocorrência registrada',
       'Prazo de resposta à cor vencendo ou vencido',
@@ -440,10 +447,12 @@ describe('Tela 11 · Configurações', { timeout: 20000 }, () => {
       'Ação do Plano de Ação vencendo ou atrasada',
       'Prévia do Indicador 3 abaixo de 90%',
       'Fim do ciclo se aproximando',
+      'Metade do ciclo',
       'Município novo na carteira',
       'Reunião de escuta fora do período',
     ]);
-    expect((linhasM as string[][]).slice(5, 9).map((l) => l.slice(1, 4))).toEqual([
+    expect(linhas[0]![1]).toBe('Gestora de referência, gestora pedagógica, SPE, Líder do NFP e Diretoria');
+    expect([5, 6, 7, 9].map((i) => linhas[i]!.slice(1, 4))).toEqual([
       ['Coordenador ou formador; gestora pedagógica se atrasada', 'Na véspera e no dia seguinte ao prazo', 'Job diário'],
       ['Coordenador e gestora pedagógica', 'Durante o ciclo', 'Recálculo a cada registro'],
       ['Coordenador', '5 dias antes do fim do ciclo', 'Job diário'],

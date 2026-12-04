@@ -4,7 +4,8 @@
  * os mesmos rótulos (4.2): de 576 a 767 px a tabela não cabia sem rolar para o lado. As linhas vêm de `../listaDeTarefas`.
  *
  * A coluna de ação segue a matriz do d3 (p5, "Tarefas de resposta"): a gestora de referência registra as da própria
- * carteira ("E (suas)"); a gestora pedagógica registra as do vermelho (decisão 36) e a observação de formação, que nasce
+ * carteira ("E (suas)"); a gestora pedagógica registra as do vermelho em que o d3 p14 diz "Gestora de ref. e gestora
+ * pedagógica" (reunião com a Secretaria, plano de ação e visita técnica; B7) e a observação de formação, que nasce
  * no sistema (d3 p14: quem age é a gestora pedagógica e os coordenadores; plano aprovado, pergunta 3); a SPE só vê e
  * cancela com justificativa (d3 p14, regra 3). O "Registrar" leva à tela da evidência (d3 p14: a ata na Tela 9, o plano
  * na tela do plano de ação) ou abre o diálogo (`DialogoDaTarefa`). A pesquisa se conclui com a resposta do articulador:
@@ -22,6 +23,7 @@ import type { MunicipioSemaforo } from '../dados';
 import { horaDoPrazo, type LinhaTarefa } from '../listaDeTarefas';
 import { RAIZ, usePerfil, type ChavePerfil } from '../navegacao';
 import { daReferencia } from '../rede';
+import { respostaPorCor } from '../regras';
 import { useSemaforoDemo, type Resultado } from '../SemaforoDemoContext';
 import { useEstadoDaFicha } from '../voltarDaFicha';
 import { nomeDoMunicipio } from './corEAlerta';
@@ -59,7 +61,7 @@ interface TabelaDeTarefasProps {
 export function TabelaDeTarefas({ titulo, linhas, vazio, aoRegistrar, aoCancelar, comEvidencia = false }: TabelaDeTarefasProps): JSX.Element {
   const { perfil, gestoraDaDemo } = usePerfil();
   const estadoDaFicha = useEstadoDaFicha();
-  const { dados, registrarEnvio } = useSemaforoDemo();
+  const { dados, parametros, registrarEnvio } = useSemaforoDemo();
   const hoje = dados.data_referencia;
   const telas = Grid.useBreakpoint();
   // L5 e D5: o nome leva à Ficha para quem pode abri-la. No desenho, o link (L6) vem em semi-negrito; com classe, o
@@ -129,8 +131,10 @@ export function TabelaDeTarefas({ titulo, linhas, vazio, aoRegistrar, aoCancelar
         </BotaoSecundario>
       ) : null;
     }
-    // Decisão 36: as tarefas do vermelho ficam com as duas gestoras; o resto é da gestora de referência.
-    if (perfil.chave === 'pedagogica' && l.resposta?.cor !== 'vermelho') return null;
+    // B7 (d3 p14, "Quem age"): a gestora pedagógica age só onde o desenho põe as duas gestoras (reunião com a Secretaria,
+    // plano de ação e visita técnica); o contato, a devolutiva e o acompanhamento são da gestora de referência.
+    const quemAge = l.resposta ? (respostaPorCor(parametros)[l.resposta.cor].tarefas.find((t) => t.chave === l.resposta?.chave)?.quem_age ?? '') : '';
+    if (perfil.chave === 'pedagogica' && !/pedagógica/.test(quemAge)) return null;
     if (l.tipo === 'escuta' || l.resposta?.chave === 'reuniao_secretaria') {
       // d3 p5: só a gestora de referência registra a Tela 9; a gestora pedagógica a lê.
       const soLe = perfil.chave === 'pedagogica';

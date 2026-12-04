@@ -174,7 +174,7 @@ describe('Tela 3 · Painel da gestora de referência', { timeout: 30000 }, () =>
       origem: 'fluxo_unico' as const,
       tipo: 'reclamacao' as const,
     };
-    const dados = aplicarVermelhoAutomatico(DADOS, { ...DADOS, ocorrencias: [...DADOS.ocorrencias, reclamacao] }, verde.id, HOJE);
+    const dados = aplicarVermelhoAutomatico({ ...DADOS, ocorrencias: [...DADOS.ocorrencias, reclamacao] }, verde.id, HOJE);
     await abrir(`${R}/gestora?gestora=${GESTORA}`, dados);
     const vermelho = within(zona('Minha carteira por cor')).getByRole('region', { name: /^Vermelho · / });
     const mais = within(vermelho).queryByRole('button', { name: /^\+ \d+ municípios?$/ });

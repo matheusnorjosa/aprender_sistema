@@ -702,20 +702,16 @@ export function concluirTarefaNaLista(
 }
 
 /** Indicador e cor de cada indicador decisivo ("ocorrencias:vermelho"). */
-function alertasDecisivos(r: ResultadoCor): string[] {
-  return r.avaliacoes.filter((a) => r.decisivos.includes(a.indicador)).map((a) => `${a.indicador}:${a.cor}`);
-}
-
 /**
  * Decisões 38 e 39: um indicador em vermelho ou três amarelos mudam a cor oficial na hora, sem esperar o Comitê.
- * Depois de registrar um dado em `depois` (com a data `data`), publica o vermelho na hora (com as tarefas
- * nascendo nessa data, ou no dia da decisão em vigor, se ela for depois), se a cor em vigor ainda não é vermelho.
+ * Depois de registrar um dado em `depois` (no dia do registro, `data`), publica o vermelho na hora (com as tarefas
+ * nascendo nesse dia, ou no dia da decisão em vigor, se ela for depois), se a cor em vigor ainda não é vermelho.
  *
- * O mesmo alerta que já estava lá antes do registro não volta a disparar: se o Comitê desfez o vermelho, só um
- * alerta novo (outro indicador, ou um indicador que piorou) muda a cor de novo.
+ * B4 (d3 p13): o vermelho provisório volta a cada coleta. Se o Comitê desfez o vermelho e a sugerida continua vermelha,
+ * qualquer registro novo do município refaz o vermelho na hora (a regra das decisões 38 e 42, "só um alerta novo",
+ * caiu na releitura de 04/12).
  */
 export function aplicarVermelhoAutomatico(
-  antes: DadosSemaforo,
   depois: DadosSemaforo,
   municipio: number,
   data: string,
@@ -724,13 +720,8 @@ export function aplicarVermelhoAutomatico(
   const s = avaliarMunicipio(depois, municipio, p);
   const atual = s.ciclos.at(-1);
   if (!atual?.resultado.vermelho_imediato || s.cor_vigente === 'vermelho') return depois;
-  const anterior = avaliarMunicipio(antes, municipio, p).ciclos.at(-1)?.resultado;
-  if (anterior?.vermelho_imediato) {
-    const jaHavia = new Set(alertasDecisivos(anterior));
-    if (alertasDecisivos(atual.resultado).every((a) => jaHavia.has(a))) return depois;
-  }
-  // O dado registrado com atraso não põe o vermelho antes da decisão em vigor: o histórico fica em ordem. Se as
-  // tarefas contam do dia do dado ou do dia do registro fica para o dono (Para validar).
+  // As tarefas contam do registro (d3 p13 e p14, regra 2): quem chama passa o dia do registro. O `vigente > data`
+  // fica só para a ordem das decisões: o vermelho não entra antes da decisão em vigor.
   const vigente = s.decisao_vigente?.publicada_em;
   const decisao: DecisaoComite = {
     municipio,
@@ -1033,8 +1024,10 @@ function aplicarHistoriaDoCoordenador(
   replanejarCartao(h.cartao_d, 24, true);
   // A situação pelo motor das ações (`situacaoDaAcao`), como em `registrarCoordenadores`.
   for (const [a, feita] of tocadas) a.situacao = situacaoDaAcao(a.reprogramada_para ?? a.prazo, feita ? a.data_planejada : null, hoje);
-  const semEvidencia = acao(municipioDe(h.sem_evidencia), 31).id;
-  return registros.filter((r) => !tirar.has(r.acao_plano)).map((r) => (r.acao_plano === semEvidencia ? { ...r, evidencia: null } : r));
+  const semEvidencia = acao(municipioDe(h.sem_evidencia), 31);
+  // B9: sem a evidência, a ação não aparece como concluída (o I3 a conta pelo registro).
+  semEvidencia.situacao = situacaoDaAcao(semEvidencia.reprogramada_para ?? semEvidencia.prazo, null, hoje);
+  return registros.filter((r) => !tirar.has(r.acao_plano)).map((r) => (r.acao_plano === semEvidencia.id ? { ...r, evidencia: null } : r));
 }
 
 /**
@@ -1147,11 +1140,15 @@ function registrarCoordenadores(
       });
     }
   }
-  // A situação na data de referência (d3 p15): a rotina diária do motor das ações (`situacaoDaAcao`).
-  for (const a of doCoordenador.acoes_plano) a.situacao = situacaoDaAcao(a.reprogramada_para ?? a.prazo, feita.get(a.id) ?? null, hoje);
   // i4 p09 ("1 evidência faltando", a pendência da 7.1): a formação mais recente fica sem a evidência. Sem sorteio.
   const maisRecente = registros.filter((r) => r.familia === 'A').reduce<RegistroAtividade | undefined>((a, r) => (!a || r.data >= a.data ? r : a), undefined);
   if (maisRecente) maisRecente.evidencia = null;
+  // A situação na data de referência (d3 p15): a rotina diária do motor das ações (`situacaoDaAcao`). B9: sem a
+  // evidência, a ação não aparece como concluída; o I3 continua contando pelo registro (`coordenador.ts`).
+  const semEvidencia = new Set(registros.filter((r) => r.evidencia === null).map((r) => r.acao_plano));
+  for (const a of doCoordenador.acoes_plano) {
+    a.situacao = situacaoDaAcao(a.reprogramada_para ?? a.prazo, semEvidencia.has(a.id) ? null : (feita.get(a.id) ?? null), hoje);
+  }
   return { registros, cartoes };
 }
 

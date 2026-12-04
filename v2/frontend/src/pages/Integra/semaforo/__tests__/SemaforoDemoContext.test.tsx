@@ -185,18 +185,18 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
     expect(result.current.mudouNaSessao).toBe(true);
   });
 
-  it('ocorrência com data passada do ciclo: o vermelho na hora vale desde a data dela (as tarefas nascem nessa data)', () => {
+  it('B5: ocorrência com data passada do ciclo: o vermelho na hora e as tarefas contam do registro (hoje), e não do dia do fato', () => {
     const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
     const id = verdeTranquilo(result.current);
     act(() => {
       result.current.registrarOcorrencia({ municipio: id, origem: 'fluxo_unico', tipo: 'reclamacao', data: '2026-11-27', hora: '14:30' });
     });
     expect(result.current.dados.ocorrencias.at(-1)?.registrada_em).toBe('2026-11-27T14:30:00-03:00');
-    expect(situacao(result.current, id).decisao_vigente?.publicada_em).toBe('2026-11-27');
-    // d3 p14: o contato com a Secretaria vence em 48 h corridas, com a hora (a publicação conta às 9h).
+    expect(situacao(result.current, id).decisao_vigente?.publicada_em).toBe(REF);
+    // d3 p14: o contato com a Secretaria vence em 48 h corridas, com a hora (a publicação conta às 9h), do registro.
     const contato = result.current.dados.tarefas.find((t) => t.municipio === id && t.chave === 'contato_48h');
-    expect(contato).toMatchObject({ criada_em: '2026-11-27', prazo_em: '2026-11-29T09:00' });
-    expect(contato && estadoDaTarefa(contato, REF)).toBe('vencida');
+    expect(contato).toMatchObject({ criada_em: REF, prazo_em: '2026-12-09T09:00' });
+    expect(contato && estadoDaTarefa(contato, REF)).toBe('no_prazo');
   });
 
   it('decisão 50: a ocorrência guarda quando foi respondida (na hora do registro ou depois)', () => {
@@ -622,14 +622,14 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
     expect(doVermelho).toHaveLength(6);
     // A decisão 42 caiu: só a série do acompanhamento quinzenal acaba ao sair do vermelho (pergunta 13).
     expect(doVermelho.filter((t) => t.encerramento !== null).map((t) => [t.chave, t.encerramento?.motivo])).toEqual([['acompanhamento_quinzenal', 'serie_encerrada']]);
-    // Uma segunda reclamação do mesmo tipo não refaz o vermelho que o Comitê desfez.
+    // B4 (d3 p13): com a sugerida ainda vermelha, a próxima reclamação refaz o vermelho provisório que o Comitê desfez.
     act(() => {
       result.current.registrarOcorrencia({ municipio: id, origem: 'fluxo_unico', tipo: 'reclamacao' });
     });
-    expect(situacao(result.current, id).cor_vigente).toBe('verde');
+    expect(situacao(result.current, id)).toMatchObject({ cor_vigente: 'vermelho', aguardando_comite: true });
   });
 
-  it('dado com data passada: o vermelho na hora não fica antes da decisão em vigor, e o histórico fica em ordem', () => {
+  it('B5: dado com data passada: o vermelho na hora conta do registro (hoje), e o histórico fica em ordem', () => {
     const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
     const id = verdeTranquilo(result.current);
     // A cor em vigor é o verde que o Comitê ordinário publicou em 06/11.
@@ -638,11 +638,11 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
       result.current.registrarOcorrencia({ municipio: id, origem: 'fluxo_unico', tipo: 'reclamacao', data: '2026-11-03' });
     });
     const doMunicipio = result.current.dados.decisoes.filter((d) => d.municipio === id);
-    expect(doMunicipio.at(-1)).toMatchObject({ origem: 'vermelho_automatico', publicada_em: '2026-11-06' });
+    expect(doMunicipio.at(-1)).toMatchObject({ origem: 'vermelho_automatico', publicada_em: REF });
     const datas = doMunicipio.map((d) => d.publicada_em);
     expect(datas).toEqual([...datas].sort());
     const doVermelho = result.current.dados.tarefas.filter((t) => t.municipio === id && t.cor === 'vermelho');
-    expect(doVermelho.map((t) => t.criada_em)).toEqual(Array(6).fill('2026-11-06'));
+    expect(doVermelho.map((t) => t.criada_em)).toEqual(Array(6).fill(REF));
     // A ocorrência continua com a data em que aconteceu.
     expect(result.current.dados.ocorrencias.at(-1)).toMatchObject({ municipio: id, data: '2026-11-03' });
   });
@@ -1139,6 +1139,30 @@ describe('useSemaforoDemo — reunião de escuta da Tela 9', { timeout: 20000 },
       erros: ['A ata só pode ser registrada no dia da reunião ou depois (10/12/2026).'],
     });
     expect(result.current.mudouNaSessao).toBe(false);
+  });
+
+  it('B5 (d3 p13 e p14, regra 2): o reservado da reunião de 27/11 registrado em 04/12 com uma reclamação: as tarefas contam de 04/12', () => {
+    const emQuatro = ({ children }: { children: ReactNode }) => (
+      <SemaforoDemoProvider dados={{ ...original, data_referencia: '2026-12-04' }}>{children}</SemaforoDemoProvider>
+    );
+    const { result } = renderHook(() => useSemaforoDemo(), { wrapper: emQuatro });
+    const id = verdeTranquilo(result.current);
+    act(() => {
+      const r = result.current.registrarMomentoReservado({
+        municipio: id,
+        reuniao: null,
+        data: '2026-11-27',
+        hora: '10:00',
+        percepcoes: 'O articulador relatou a formação cancelada.',
+        ocorrencias: [{ descricao: 'Formação cancelada sem aviso', tipo: 'reclamacao' }],
+      });
+      expect(r.ok).toBe(true);
+    });
+    const s = result.current.situacoes.find((x) => x.municipio === id)!;
+    expect(s.decisao_vigente).toMatchObject({ origem: 'vermelho_automatico', publicada_em: '2026-12-04' });
+    const tarefas = result.current.dados.tarefas.filter((t) => t.municipio === id && t.criada_em === '2026-12-04');
+    expect(tarefas.find((t) => t.chave === 'contato_48h')?.prazo_em).toBe('2026-12-06T09:00');
+    expect(tarefas.filter((t) => estadoDaTarefa(t, '2026-12-04') === 'vencida')).toEqual([]);
   });
 
   it('S9: o momento reservado entra à parte da ata; as ocorrências contam sem o texto confidencial', () => {

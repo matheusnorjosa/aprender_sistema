@@ -250,7 +250,7 @@ export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemafo
   // já tinha confirmado para o município sai: com o dado novo, ele confirma de novo, sobre a sugerida de agora.
   const comDado = (depois: DadosSemaforo, municipio: number, data: string): EstadoSemaforoDemo => ({
     ...estado,
-    dados: aplicarVermelhoAutomatico(d, depois, municipio, data, estado.parametros),
+    dados: aplicarVermelhoAutomatico(depois, municipio, data, estado.parametros),
     confirmacoes: Object.fromEntries(Object.entries(estado.confirmacoes).filter(([id]) => Number(id) !== municipio)),
   });
   switch (acao.tipo) {
@@ -259,8 +259,9 @@ export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemafo
       return { ...estado, dados: { ...d, envios: [...d.envios, ...acao.envios] } };
     case 'resposta':
       return comDado({ ...d, respostas: [...d.respostas, acao.resposta] }, acao.resposta.municipio, acao.resposta.respondida_em);
+    // B5 (d3 p13 e p14, regra 2): o vermelho na hora e as tarefas contam do dia do registro (hoje), não do dia do fato.
     case 'ocorrencia':
-      return comDado({ ...d, ocorrencias: [...d.ocorrencias, acao.ocorrencia] }, acao.ocorrencia.municipio, acao.ocorrencia.data);
+      return comDado({ ...d, ocorrencias: [...d.ocorrencias, acao.ocorrencia] }, acao.ocorrencia.municipio, d.data_referencia);
     case 'resposta_ocorrencia': {
       const ocorrencias = d.ocorrencias.map((o) => (o.id === acao.id ? { ...o, respondida_em: acao.respondida_em } : o));
       return { ...estado, dados: { ...d, ocorrencias } };
@@ -326,10 +327,9 @@ export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemafo
       return { ...estado, dados: { ...d, comites: [...outros, acao.comite] } };
     }
     case 'decisao': {
-      // A decisão nova entra no registro; as tarefas seguem as decisões 42 e 43 (`tarefasDepoisDaPublicacao`):
-      // confirmar a mesma cor no mesmo ciclo não mexe nelas; desfazer o vermelho no mesmo ciclo cancela as abertas do
-      // vermelho (decisão 42); a mesma cor num ciclo seguinte reabre as tarefas e substitui as abertas dela (decisão 43);
-      // as abertas de outra cor seguem abertas (leitura em Para validar).
+      // A decisão nova entra no registro; as tarefas seguem o d3 p14 (`tarefasDepoisDaPublicacao`): confirmar a mesma
+      // cor no mesmo ciclo não mexe nelas; nascem as da cor publicada, menos as que já estão abertas (regra 5); as
+      // abertas seguem até a conclusão ou o cancelamento justificado pela SPE (regra 3).
       const nova = acao.decisao;
       const anterior = d.decisoes.filter((x) => x.municipio === nova.municipio).at(-1) ?? null;
       return {
@@ -461,7 +461,8 @@ export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemafo
       // V2 p14: a ata que entra agora (e não o momento reservado sozinho) conclui a reunião com a Secretaria.
       const ataEm = reuniao.ata_em;
       const ataNova = ataEm !== null && !d.reunioes.some((r) => r.id === reuniao.id && r.ata_em !== null);
-      return comDado(ataNova ? concluirReuniaoComSecretaria(depois, reuniao, ataEm) : depois, reuniao.municipio, reuniao.data);
+      // B5: as tarefas contam do registro (a ata, ou hoje no momento reservado), não do dia da reunião.
+      return comDado(ataNova ? concluirReuniaoComSecretaria(depois, reuniao, ataEm) : depois, reuniao.municipio, ataEm ?? d.data_referencia);
     }
     case 'rascunho': {
       const rascunhos: Record<number, RascunhoEscuta> = { ...estado.rascunhos };

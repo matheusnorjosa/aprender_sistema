@@ -53,7 +53,7 @@ import {
   validarDecisao,
 } from '../regras';
 import { nomeDoMunicipio } from '../componentes/corEAlerta';
-import { cronogramaDoMunicipio } from '../coordenador';
+import { cronogramaDoMunicipio, feitaEm } from '../coordenador';
 import { somarDiasUteisComFeriados } from '../feriados';
 import { tarefasDaGestora } from '../listaDeTarefas';
 import { coordenadorDaDemonstracao } from '../cicloDoCoordenador';
@@ -323,6 +323,17 @@ describe('gerarDadosSemaforo', () => {
     }
     // A reunião com a Secretaria de Horizonte e a devolutiva de Mucambo (06/12 é domingo).
     expect(dados.tarefas.filter((t) => estadoDaTarefa(t, REF) === 'vence_hoje')).toHaveLength(2);
+  });
+
+  it('B9 (i4 p09): a ação com a evidência faltando não aparece como concluída, e o I3 ainda a conta como realizada', () => {
+    const semEvidencia = dados.registros.filter((r) => r.evidencia === null);
+    expect(semEvidencia.length).toBeGreaterThan(0);
+    for (const r of semEvidencia) {
+      const a = dados.acoes_plano.find((x) => x.id === r.acao_plano)!;
+      expect(a.situacao, `ação ${a.id}`).not.toBe('concluida');
+      // coordenador.ts conta pelo registro: a ação feita sem a evidência entra no cronograma.
+      expect(feitaEm(dados, a)).toBe(r.data);
+    }
   });
 
   it('as decisões de cada município estão em ordem de data (a última é a cor em vigor)', () => {
@@ -895,7 +906,7 @@ describe('decisões 38, 39, 42 e 43: a cor oficial e as tarefas', () => {
     });
 
     it('uma reclamação muda a cor oficial na hora, com as tarefas nascendo na data dela', () => {
-      const depois = aplicarVermelhoAutomatico(dados, comReclamacao(dados, '2026-12-03'), tranquilo, '2026-12-03');
+      const depois = aplicarVermelhoAutomatico(comReclamacao(dados, '2026-12-03'), tranquilo, '2026-12-03');
       const s = avaliarMunicipio(depois, tranquilo);
       expect(s).toMatchObject({ cor_vigente: 'vermelho', aguardando_comite: true });
       expect(s.decisao_vigente).toMatchObject({ origem: 'vermelho_automatico', publicada_em: '2026-12-03', ciclo: '2026.4' });
@@ -904,11 +915,11 @@ describe('decisões 38, 39, 42 e 43: a cor oficial e as tarefas', () => {
 
     it('sem vermelho na hora, nada muda', () => {
       const comLeve = comReclamacao(dados, '2026-12-03', 'leve');
-      expect(aplicarVermelhoAutomatico(dados, comLeve, tranquilo, '2026-12-03')).toBe(comLeve);
+      expect(aplicarVermelhoAutomatico(comLeve, tranquilo, '2026-12-03')).toBe(comLeve);
     });
 
-    it('depois que o Comitê desfez, o mesmo alerta não volta sozinho; um alerta novo volta', () => {
-      const vermelho = aplicarVermelhoAutomatico(dados, comReclamacao(dados, '2026-12-03'), tranquilo, '2026-12-03');
+    it('depois que o Comitê desfez, qualquer registro novo com a sugerida vermelha refaz o vermelho provisório (d3 p13)', () => {
+      const vermelho = aplicarVermelhoAutomatico(comReclamacao(dados, '2026-12-03'), tranquilo, '2026-12-03');
       const desfeito: DadosSemaforo = {
         ...vermelho,
         decisoes: [
@@ -916,30 +927,12 @@ describe('decisões 38, 39, 42 e 43: a cor oficial e as tarefas', () => {
           decisao({ municipio: tranquilo, origem: 'comite_extraordinario', cor_publicada: 'amarelo', justificativa: 'Resolvido.', publicada_em: REF }),
         ],
       };
-      // Segunda reclamação: o indicador de ocorrências já estava em vermelho quando o Comitê decidiu.
+      expect(avaliarMunicipio(desfeito, tranquilo).cor_vigente).toBe('amarelo');
+      // Uma ocorrência nova com o I4 ainda vermelho (o mesmo alerta de antes): o vermelho provisório volta, com as tarefas.
       const outra = comReclamacao(desfeito, REF);
-      expect(aplicarVermelhoAutomatico(desfeito, outra, tranquilo, REF)).toBe(outra);
-      // NPS em vermelho é um alerta novo.
-      const comNps: DadosSemaforo = {
-        ...outra,
-        respostas: [
-          ...outra.respostas,
-          {
-            id: 99999,
-            municipio: tranquilo,
-            ciclo: '2026.4',
-            respondida_em: REF,
-            no_prazo: true,
-            funcao_respondente: 'Articulador(a) municipal',
-            identificacao: null,
-            itens: [4, 4, 4, 4, 4, 4],
-            nps: 0,
-            comentario: '',
-          },
-        ],
-      };
-      const deNovo = aplicarVermelhoAutomatico(outra, comNps, tranquilo, REF);
+      const deNovo = aplicarVermelhoAutomatico(outra, tranquilo, REF);
       expect(avaliarMunicipio(deNovo, tranquilo).decisao_vigente).toMatchObject({ origem: 'vermelho_automatico', publicada_em: REF });
+      expect(deNovo.decisoes.filter((d) => d.municipio === tranquilo && d.origem === 'vermelho_automatico')).toHaveLength(2);
     });
   });
 

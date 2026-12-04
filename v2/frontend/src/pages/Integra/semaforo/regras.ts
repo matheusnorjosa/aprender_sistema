@@ -589,10 +589,9 @@ export function somarDias(data: string, dias: number): string {
 }
 
 /**
- * Dias úteis de segunda a sexta, sem descontar feriado; o dia de partida não conta. Os prazos das tarefas e da ata
- * descontam os feriados (`somarDiasUteisComFeriados`, d3 p14, regra 1); esta fica para as datas simuladas da
- * demonstração, o prazo da pesquisa (`prazoDaPesquisa`, Para validar), o relatório mensal antigo (`prazoDoRelatorio`) e
- * `emDiaUtil`.
+ * Dias úteis de segunda a sexta, sem descontar feriado; o dia da publicação não conta. A decisão 33 (feriado conta como
+ * dia útil) caiu: o d3 p21 pede "dias úteis com feriados", e os prazos usam `somarDiasUteisComFeriados` (B2 de 04/12).
+ * Esta conta fica para o que ainda é só de calendário (os dias sorteados do gerador).
  */
 export function somarDiasUteis(data: string, dias: number): string {
   const d = paraData(data);
@@ -605,9 +604,9 @@ export function somarDiasUteis(data: string, dias: number): string {
   return paraTexto(d);
 }
 
-/** O próprio dia, se for de segunda a sexta; senão, a segunda-feira seguinte. */
+/** O próprio dia, se for dia útil (de segunda a sexta, fora dos feriados nacionais e do Ceará); senão, o seguinte (B2). */
 export function emDiaUtil(data: string): string {
-  return somarDiasUteis(somarDias(data, -1), 1);
+  return emDiaUtilComFeriados(data);
 }
 
 /** Soma meses; o dia que não existe no mês de chegada vira o último dia dele (31/12 + 2 meses = 28/02). */
@@ -714,10 +713,7 @@ export function periodicidadeDaCor(cor: Cor): 'semestral' | 'trimestral' {
 /** Rodada 5: uma reunião de escuta por vez; a seguinte fica a 30 dias ou mais (leitura em Para validar). */
 export const DIAS_ENTRE_REUNIOES = PARAMETROS_PADRAO.dias_entre_reunioes;
 
-/**
- * O último dia para registrar a ata: 5 dias úteis depois da reunião (`p.dias_uteis_ata`), descontando os feriados
- * nacionais e do Ceará (d3 p14, regra 1: "dias úteis" com feriados).
- */
+/** O último dia para registrar a ata: 5 dias úteis depois da reunião (`p.dias_uteis_ata`), com os feriados (d3 p21, B2). */
 export function prazoDaAta(dataReuniao: string, p: Parametros = PARAMETROS_PADRAO): string {
   return somarDiasUteisComFeriados(dataReuniao, p.dias_uteis_ata);
 }
@@ -728,14 +724,6 @@ export function prazoDaAta(dataReuniao: string, p: Parametros = PARAMETROS_PADRA
  */
 export function prazoDaPesquisa(envio: string, p: Parametros = PARAMETROS_PADRAO): string {
   return somarDias(envio, p.dias_pesquisa);
-}
-
-/**
- * Provisório, só para o relatório mensal antigo (sem tela desde o PR l1-coordenador, que trouxe a Tela 7.3; sai com o motor1): a decisão 77 caiu
- * (d3 p22); o relatório agora é do ciclo e vence no 5º dia útil depois do fim (`periodoDoCiclo(...).prazo_relatorio`).
- */
-export function prazoDoRelatorio(mes: string, p: Parametros = PARAMETROS_PADRAO): string {
-  return somarDiasUteis(somarDias(somarMeses(`${mes}-01`, 1), -1), p.dia_util_do_relatorio);
 }
 
 /**

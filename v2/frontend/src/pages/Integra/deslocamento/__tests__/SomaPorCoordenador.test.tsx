@@ -66,7 +66,7 @@ describe('Deslocamento — soma por coordenador', { timeout: 20000 }, () => {
   test('local fora do relatório entra com o tempo do meio (estimado, decisões 55 e 56); inativo fica fora, e a tela diz', async () => {
     await abrir();
     expect(screen.getByText(/Município inativo fica fora da soma/)).toHaveTextContent(
-      'O Amigos do Bem não tem município fixo: cada local de formação é uma linha, com o tempo do relatório. O local que não está no relatório entra com o tempo do meio (17h45), marcado como estimado.',
+      'Município inativo fica fora da soma. As ações suspensas do relatório não tiram o município da soma: vale a caixa Município ativo do cadastro. O Amigos do Bem não tem município fixo: cada local de formação é uma linha, com o tempo do relatório. O local que não está no relatório entra com o tempo do meio (17h45), marcado como estimado.',
     );
     const tabela = screen.getByRole('table', { name: 'Soma de ida e volta por coordenador' });
     const rogerio = within(tabela).getByRole('link', { name: 'Rogério Assunção' }).closest('tr') as HTMLElement;

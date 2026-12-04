@@ -147,7 +147,13 @@ export default function Simulador(): JSX.Element {
     setMarcados([]);
     // "Antes e depois" aparece mais abaixo e o foco fica no botão (para adicionar mais): o aviso conta o
     // que entrou e onde ver (WCAG 4.1.3).
-    const nomes = LISTA.format(marcados.map(nomeDoMunicipio));
+    // O ⚠️ focável não entra no aviso de status: o inativo vai escrito.
+    const nomes = LISTA.format(
+      marcados.map((id) => {
+        const m = base.municipios.find((x) => x.id === id);
+        return `${nomeDoMunicipio(id)}${m?.status === 'suspenso' ? ' ⚠️ (Município Inativo)' : ''}`;
+      }),
+    );
     const verbo = marcados.length === 1 ? 'adicionado' : 'adicionados';
     setAviso(
       `${nomes} ${verbo} à simulação, de ${nomeDoCoordenador(Number(origem))} para ${nomeDoCoordenador(Number(destino))}. Veja o resultado em "Antes e depois", logo abaixo.`,

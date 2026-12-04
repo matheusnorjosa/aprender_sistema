@@ -194,5 +194,9 @@ describe('ICA — Histórico semestral', { timeout: 20000 }, () => {
     const valdir = within(tabela).getByRole('link', { name: 'Valdir Maciel' }).closest('tr') as HTMLElement;
     expect(within(valdir).getAllByRole('cell')[coluna]).toHaveTextContent(`${esperado.icaExibido} · `);
     expect(screen.queryByText(/Agora \(nesta demonstração\)/)).not.toBeInTheDocument();
+    // A data "Calculado em" continua a do cálculo; a tela diz que o semestre atual acompanha o cadastro de hoje.
+    expect(screen.getByText(/guardado como foi publicado/)).toHaveTextContent(
+      /O semestre atual acompanha a marca de município inativo do cadastro de hoje\./,
+    );
   });
 });

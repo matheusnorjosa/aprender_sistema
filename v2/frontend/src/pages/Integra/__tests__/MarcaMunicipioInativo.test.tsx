@@ -22,12 +22,32 @@ describe('MarcaMunicipioInativo', () => {
     expect(marca).toHaveTextContent('⚠️');
   });
 
+  test('na tabela, o nome da célula separa o município da marca com espaço', () => {
+    render(
+      <table>
+        <tbody>
+          <tr>
+            <td>
+              Itagi-BA
+              <MarcaMunicipioInativo nome="Itagi" uf="BA" />
+            </td>
+          </tr>
+        </tbody>
+      </table>,
+    );
+    expect(screen.getByRole('cell')).toHaveAccessibleName(/^Itagi-BA Município Inativo/);
+  });
+
   test('pelo teclado: focar mostra o aviso e Esc fecha', async () => {
     const user = userEvent.setup();
     render(<MarcaMunicipioInativo nome="Itagi" uf="BA" />);
     await user.tab();
-    expect(screen.getByRole('img', { name: 'Município Inativo' })).toHaveFocus();
+    const marca = screen.getByRole('img', { name: 'Município Inativo' });
+    expect(marca).toHaveFocus();
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Município Inativo');
+    // Com o aviso aberto, o leitor de tela diz "Município Inativo" uma vez só (o nome), sem repetir na descrição.
+    expect(marca).toHaveAccessibleName('Município Inativo');
+    expect(marca).toHaveAccessibleDescription('');
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
   });

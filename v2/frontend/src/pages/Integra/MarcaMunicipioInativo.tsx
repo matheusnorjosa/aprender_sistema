@@ -30,12 +30,21 @@ export default function MarcaMunicipioInativo({ nome, uf }: { nome: string; uf: 
   if (!ehInativo(nome, uf)) return null;
   return (
     <>
-      <Tooltip title={TEXTO_INATIVO} trigger={['hover', 'focus']} open={aberto} onOpenChange={setAberto}>
+      {/* Espaço de texto, e não margem, para o nome acessível da célula não grudar ("Itagi-BA Município Inativo"). */}
+      {' '}
+      {/* O aviso fica fora do leitor de tela: o nome já vem do aria-label, e o antd o ligaria como descrição repetida. */}
+      <Tooltip
+        title={<span aria-hidden="true">{TEXTO_INATIVO}</span>}
+        trigger={['hover', 'focus']}
+        open={aberto}
+        onOpenChange={setAberto}
+      >
+        {/* Alvo de 24 px para o dedo no celular (WCAG 2.2, 2.5.8), sem mudar o desenho do ícone. */}
         <span
           role="img"
           aria-label={TEXTO_INATIVO}
           tabIndex={0}
-          className="ml-1 cursor-help rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-dark"
+          className="inline-block min-h-6 min-w-6 cursor-help rounded-sm text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-dark"
         >
           ⚠️
         </span>

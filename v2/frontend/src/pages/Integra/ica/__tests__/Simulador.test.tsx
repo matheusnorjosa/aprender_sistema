@@ -253,8 +253,15 @@ describe('Simulador de remanejamento', { timeout: 20000 }, () => {
     const item = caixa.closest('li') as HTMLElement;
     const marca = within(item).getByRole('img', { name: 'Município Inativo' });
     expect(caixa.closest('label')).not.toContainElement(marca);
-    expect(item.textContent).toMatch(/^Capivari-SP⚠️/);
+    expect(item.textContent).toMatch(/^Capivari-SP ⚠️/);
     await user.click(marca);
     expect(caixa).not.toBeChecked();
+    // O aviso de status é lido pelo leitor de tela: o inativo vai escrito, sem o ⚠️ focável.
+    await user.click(caixa);
+    await user.selectOptions(screen.getByLabelText('Coordenador de destino'), String(PRISCILA));
+    await user.click(screen.getByRole('button', { name: 'Adicionar à simulação' }));
+    const aviso = screen.getByRole('status');
+    expect(aviso).toHaveTextContent(/^Capivari-SP ⚠️ \(Município Inativo\) adicionado à simulação, de /);
+    expect(within(aviso).queryByRole('img')).not.toBeInTheDocument();
   });
 });

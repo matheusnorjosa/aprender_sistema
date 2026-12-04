@@ -91,7 +91,7 @@ describe('Deslocamento — tempos por município', { timeout: 20000 }, () => {
   test('marcas do relatório: ações suspensas, travessia de barco e só por terra por decisão da gestão', async () => {
     await abrir();
     const itaparica = linhas().find((l) => l.textContent?.includes('Itaparica-BA')) as HTMLElement;
-    expect(itaparica).toHaveTextContent('Ações suspensas');
+    expect(itaparica).toHaveTextContent('Ações suspensas no relatório');
     expect(itaparica).toHaveTextContent('Travessia de barco');
     const petrolina = linhas().find((l) => l.textContent?.includes('Petrolina-PE')) as HTMLElement;
     expect(petrolina).toHaveTextContent('Só por terra, por decisão da gestão');

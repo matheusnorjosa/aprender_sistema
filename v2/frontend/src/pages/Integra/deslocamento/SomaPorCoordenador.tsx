@@ -4,7 +4,7 @@
  * Tempos REAIS (relatório) sobre as carteiras FICTÍCIAS do gerador, no estado da sessão (um remanejamento
  * feito no Simulador muda a soma). É o mesmo número do componente "Tempo de deslocamento" do ICA:
  * o município inativo no cadastro fica fora e o local que não está no relatório entra com o tempo do meio (estimado). Gráfico de barras com
- * o número escrito e a tabela ao lado (`ResponsiveTable`, sem rolagem horizontal).
+ * o número escrito e a tabela embaixo, com a largura toda (`ResponsiveTable`, sem rolagem horizontal).
  */
 import { useMemo, type JSX } from 'react';
 import { Link } from 'react-router';
@@ -117,13 +117,14 @@ export default function SomaPorCoordenador(): JSX.Element {
       </Title>
       <p className="mb-2">
         Soma do tempo de ida e volta de cada município ativo da carteira. É o mesmo número do componente “Tempo de
-        deslocamento” do ICA. Município inativo fica fora da soma. O Amigos do Bem não tem município fixo:
+        deslocamento” do ICA. Município inativo fica fora da soma. As ações suspensas do relatório não tiram o
+        município da soma: vale a caixa Município ativo do cadastro. O Amigos do Bem não tem município fixo:
         cada local de formação é uma linha, com o tempo do relatório. O local que não está no relatório entra com o tempo
         do meio ({formatarHoras(resultado.mediana)}), marcado como estimado.
       </p>
       <p className="mb-6 text-sm">Coordenadores e carteiras fictícios; os tempos de cada município são os do relatório.</p>
 
-      <div className="grid gap-6 xl:grid-cols-2">
+      <div className="grid gap-6">
         <figure aria-labelledby="deslocamento-soma-grafico" className="m-0">
           <Title level={2} id="deslocamento-soma-grafico" style={{ fontSize: 20 }}>
             Horas de ida e volta somadas

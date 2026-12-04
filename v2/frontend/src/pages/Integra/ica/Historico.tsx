@@ -181,7 +181,7 @@ export default function Historico(): JSX.Element {
         publicado; a SPE confere o cálculo e o ICA é publicado em até 5 dias úteis depois da conferência (decisão 72).
         No protótipo, 2025.2 e 2026.1 foram refeitos com a regra de frentes da decisão 59 (cada ano de cada coleção) e,
         desde 03/12/2026, também com os pesos revisados (nov/2026): esses números não são os que foram publicados na
-        época.
+        época. O semestre atual acompanha a marca de município inativo do cadastro de hoje.
       </p>
       <BotoesExportar aoBaixarPlanilha={baixarPlanilha} />
 

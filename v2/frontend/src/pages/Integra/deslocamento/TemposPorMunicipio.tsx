@@ -41,7 +41,7 @@ const nomeComMarca = (m: MunicipioDeslocamento): JSX.Element => (
 /** As marcas que o relatório dá ao município, em palavras. */
 function marcas(m: MunicipioDeslocamento): string[] {
   const lista: string[] = [];
-  if (m.acoes_suspensas) lista.push('Ações suspensas');
+  if (m.acoes_suspensas) lista.push('Ações suspensas no relatório');
   if (m.travessia_maritima) lista.push('Travessia de barco');
   if (m.terrestre_por_decisao_da_gestao) lista.push('Só por terra, por decisão da gestão');
   return lista;

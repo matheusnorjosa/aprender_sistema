@@ -75,7 +75,7 @@ describe('Painel do ICA', { timeout: 20000 }, () => {
     vi.mocked(imprimirPagina).mockClear();
   });
 
-  test('cartões: total, um por estrato, média e dispersão', async () => {
+  test('cartões com os 4 inativos no cadastro (o setup dos testes, não a produção): total, um por estrato, média e dispersão', async () => {
     renderTelaIca('/integra/ica');
     await barras();
     expect(resumo()).toEqual([

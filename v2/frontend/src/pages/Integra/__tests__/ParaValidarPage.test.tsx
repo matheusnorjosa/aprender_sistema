@@ -168,6 +168,11 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     expect(cartao).toHaveTextContent(/Código IBGE preenchido/);
     expect(cartao).toHaveTextContent(/conferir que voltou/);
     expect(cartao).toHaveTextContent(/indicadores da Líder e a lista de municípios do Semáforo/);
+    // Com o cadastro de produção (nenhum inativo), o Painel não bate com a conta da ata, e o cartão diz por quê.
+    expect(cartao).toHaveTextContent(/só ficam sem peso se estiverem inativos no cadastro/);
+    expect(cartao).toHaveTextContent(
+      /3 em Sobrecarga, 4 em Atenção, 3 em Adequada, 6 em Capacidade disponível e 1 sem municípios, e não a conta da ata/,
+    );
   });
 
   test('texto para gestor: nenhum nome de tabela ou de campo do código', async () => {

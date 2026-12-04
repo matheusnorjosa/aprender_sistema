@@ -4,10 +4,12 @@
  */
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { DEMONSTRACAO_DO_COORDENADOR, gerarDadosSemaforo } from '../dados';
-import { coordenadorComMaisMunicipios } from '../registroDoCoordenador';
+import { somarDiasUteisComFeriados } from '../feriados';
+import * as registro from '../registroDoCoordenador';
+import { atividadesARegistrar, coordenadorComMaisMunicipios, PRAZO_DA_ETAPA } from '../registroDoCoordenador';
 import { renderTelaSemaforo } from './telaSemaforo';
 
 const DADOS = gerarDadosSemaforo();
@@ -21,6 +23,9 @@ async function abrir(rota = `${R}/coordenador/registrar`): Promise<void> {
 }
 
 const foto = new File(['x'], 'lista.jpg', { type: 'image/jpeg' });
+const curta = (data: string): string => data.slice(8, 10) + '/' + data.slice(5, 7);
+
+afterEach(() => vi.restoreAllMocks());
 
 describe('Tela 7.2 · Registro rápido da atividade', () => {
   test('T7.2-01: sem barra e sem menu; a faixa do painel com os 3 selos e a faixa do celular com o ciclo e o dia', async () => {
@@ -69,7 +74,8 @@ describe('Tela 7.2 · Registro rápido da atividade', () => {
     await user.click(screen.getByRole('button', { name: 'Salvar · 2 min' }));
     expect(await screen.findByRole('heading', { level: 3, name: 'Formação registrada' })).toHaveFocus();
     const previa = screen.getByRole('region', { name: `Prévia do Indicador 3 · ${CANARANA.nome}-${CANARANA.uf}` });
-    expect(previa).toHaveTextContent('De● 50%→para● 100%');
+    // WCAG 1.4.1: o nome da cor também é lido, e não só o número.
+    expect(previa).toHaveTextContent(/De● 50% \(vermelho\)→para● 100% \(verde\)/i);
     const feedback = screen.getByRole('region', { name: 'Feedback aberto' });
     expect(feedback).toHaveTextContent('Prazo: 14/12 (5 dias úteis). Três frases curtas.');
     expect(screen.getByRole('link', { name: 'Voltar ao meu ciclo' })).toHaveAttribute('href', `${R}/coordenador`);
@@ -84,6 +90,66 @@ describe('Tela 7.2 · Registro rápido da atividade', () => {
     // A atividade registrada sai do "previsto".
     await user.click(screen.getByRole('button', { name: 'Registrar outra atividade' }));
     expect(screen.queryByText('Atividade de estudo remota')).not.toBeInTheDocument();
+  });
+
+  test('ficha A: Data, Inscritos e Presentes são obrigatórios também para o leitor de tela; "Escolher outra atividade" volta ao passo 1', async () => {
+    const user = userEvent.setup();
+    await abrir();
+    await user.click(screen.getByRole('button', { name: /^Formação/ }));
+    for (const campo of ['Data · hoje, 07/12', 'Inscritos', 'Presentes']) expect(screen.getByLabelText(campo)).toHaveAttribute('aria-required', 'true');
+    const caixa = screen.getByRole('checkbox', { name: 'Houve ocorrência?' });
+    expect(caixa).toHaveAttribute('aria-expanded', 'false');
+    await user.click(caixa);
+    expect(caixa).toHaveAttribute('aria-expanded', 'true');
+    expect(document.getElementById(caixa.getAttribute('aria-controls')!)).toContainElement(screen.getByLabelText('Descrição'));
+    await user.click(screen.getByRole('button', { name: 'Escolher outra atividade' }));
+    expect(await screen.findByRole('heading', { level: 3, name: 'O que você fez hoje?' })).toBeInTheDocument();
+  });
+
+  test('Z5: na família D, a inserção do professor(a) da rede (que o coordenador registra, D20) abre o relatório ao município', async () => {
+    const user = userEvent.setup();
+    const [insercao] = atividadesARegistrar(DADOS, DEMO, 'coordenador', 'D');
+    await abrir();
+    await user.click(screen.getByRole('button', { name: /^Avaliação/ }));
+    expect(screen.queryByText('Nada a registrar nesta família agora.')).not.toBeInTheDocument();
+    expect(screen.getByText(`Etapa 2 de 3 · professor(a) da rede · até ${curta(insercao!.acao.prazo)}`)).toBeInTheDocument();
+    await user.upload(screen.getByLabelText('+ Planilha de notas'), new File(['x'], 'notas.pdf', { type: 'application/pdf' }));
+    await user.click(screen.getByRole('button', { name: 'Salvar · 2 min' }));
+    expect(await screen.findByRole('heading', { level: 3, name: 'Etapa registrada' })).toHaveFocus();
+    expect(screen.getByText(/^O cartão abriu a etapa seguinte:/)).toHaveTextContent(
+      `O cartão abriu a etapa seguinte: ${registro.nomeDaAcao({ acao: insercao!.acao.acao + 1 })} · coordenador · até ${curta(somarDiasUteisComFeriados(DADOS.data_referencia, PRAZO_DA_ETAPA.D))}.`,
+    );
+  });
+
+  test('Z5: na família C, o coordenador tem o relatório ao município (a última etapa: o cartão fecha)', async () => {
+    const user = userEvent.setup();
+    await abrir();
+    await user.click(screen.getByRole('button', { name: /^Acompanhamento/ }));
+    expect(screen.getByText(/^Etapa 3 de 3 · coordenador · até /)).toBeInTheDocument();
+    await user.upload(screen.getByLabelText('+ Relatório ao município'), new File(['x'], 'relatorio.pdf', { type: 'application/pdf' }));
+    await user.click(screen.getByRole('button', { name: 'Salvar · 2 min' }));
+    expect(await screen.findByRole('heading', { level: 3, name: 'Etapa registrada' })).toBeInTheDocument();
+    expect(screen.queryByText(/^O cartão abriu a etapa seguinte:/)).not.toBeInTheDocument();
+    expect(screen.getByText('Esta atividade não conta no Indicador 3 (formações e visitas).')).toBeInTheDocument();
+  });
+
+  test('B: as 3 frases do feedback ficam no registro', async () => {
+    const user = userEvent.setup();
+    const gravar = vi.spyOn(registro, 'registrarAtividade');
+    await abrir();
+    await user.click(screen.getByRole('button', { name: 'Registrar esta' }));
+    await user.type(screen.getByLabelText('Inscritos'), '20');
+    await user.type(screen.getByLabelText('Presentes'), '18');
+    await user.upload(screen.getByLabelText('+ Foto da lista ou print da sala'), foto);
+    await user.click(screen.getByRole('button', { name: 'Salvar · 2 min' }));
+    await user.click(await screen.findByRole('button', { name: 'Fazer agora' }));
+    await user.type(screen.getByLabelText('O que funcionou'), 'A turma participou.');
+    await user.type(screen.getByLabelText('O que ajustar'), ' Mais tempo para a prática. ');
+    await user.type(screen.getByLabelText('Encaminhamento (opcional)'), 'Retomar na próxima.');
+    await user.click(screen.getByRole('button', { name: 'Salvar · 3 min' }));
+    await screen.findByRole('heading', { level: 3, name: 'Feedback registrado.' });
+    const doFeedback = gravar.mock.calls.find(([, acao]) => acao.familia === 'B')!;
+    expect(doFeedback[2].evidencia).toBe('A turma participou. · Mais tempo para a prática. · Retomar na próxima.');
   });
 
   test('D26: "Houve ocorrência?" na ficha grava a ocorrência e diz que a gestora de referência foi avisada', async () => {

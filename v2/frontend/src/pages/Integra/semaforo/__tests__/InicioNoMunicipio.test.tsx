@@ -110,9 +110,10 @@ describe('Tela 7.0 · Início no município', () => {
     await user.type(sala, '2026-12-14');
     expect(screen.getByRole('region', { name: 'Prévia do plano gerado' })).toHaveTextContent('e do início em sala (14/12)');
     await user.click(within(ficha).getByRole('button', { name: 'Registrar e gerar o plano' }));
-    const feito = await screen.findByText('Reunião de articulação registrada em 07/12. O plano do município foi gerado.');
-    // WCAG 2.4.3: a ficha some, e o foco vai para o que ela gravou.
+    const feito = await screen.findByText('Reunião de articulação registrada em 07/12/2026, com o início em sala em 14/12/2026. O plano do município foi gerado.');
+    // WCAG 2.4.3: a ficha some, e o foco vai para o que ela gravou. A frase aparece uma vez só.
     expect(feito.parentElement).toHaveFocus();
+    expect(screen.getAllByText(/Reunião de articulação registrada em/)).toHaveLength(1);
     expect(screen.getByText(/Plano gerado: 28 ações com data\./)).toBeInTheDocument();
     expect(screen.getAllByText('✓', { exact: false }).length).toBeGreaterThanOrEqual(4);
     expect(screen.queryByText('fazer agora')).not.toBeInTheDocument();
@@ -182,6 +183,15 @@ describe('Tela 7.0 · Início no município', () => {
       expect(screen.getByText('A reunião de articulação com a SME é registrada pelo coordenador. Aqui você acompanha o caminho e as datas-âncora.')).toBeInTheDocument();
       cleanup();
     }
+  });
+
+  test('o coordenador num município da carteira dele sem início em andamento vê a nota, e não "Novo município"', async () => {
+    const antigo = DADOS.municipios.find((m) => m.nome === DEMONSTRACAO_DO_COORDENADOR.previsto_hoje.nome)!;
+    expect(iniciosNoMunicipio(DADOS, { municipio: antigo.id, coordenador: COORDENADORA.id }).length).toBeGreaterThan(0);
+    renderTelaSemaforo(`${R}/coordenador/inicio/${antigo.id}`, DADOS);
+    await screen.findByRole('heading', { level: 1, name: 'Início no município: articulação com a SME' });
+    expect(screen.getByText(/Este município não tem início no município em andamento na sua carteira\./)).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /Novo município na sua carteira/ })).not.toBeInTheDocument();
   });
 
   test('a gestora de referência de outra carteira não abre o início deste município', async () => {

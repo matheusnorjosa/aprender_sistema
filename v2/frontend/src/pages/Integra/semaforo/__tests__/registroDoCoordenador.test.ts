@@ -6,17 +6,23 @@ import { describe, expect, it } from 'vitest';
 
 import { previaDoIndicador3 } from '../coordenador';
 import { DEMONSTRACAO_DO_COORDENADOR, gerarDadosSemaforo } from '../dados';
+import { somarDiasUteisComFeriados } from '../feriados';
 import {
+  acaoDaEtapa,
   atividadesARegistrar,
   cicloEDia,
   confirmarAlinhamento,
   coordenadorComMaisMunicipios,
   familiasDoPerfil,
+  feedbackDa,
   gerarPlano,
   iniciosEmAndamento,
   iniciosNoMunicipio,
   informarAlinhamento,
   passosDoInicio,
+  PRAZO_DA_ETAPA,
+  prazoDe,
+  PRAZOS_DO_INICIO,
   prazosDaArticulacao,
   previaDoPlano,
   previstoParaHoje,
@@ -118,6 +124,36 @@ describe('o caminho de início (Tela 7.0)', () => {
     };
     expect(previstas({ ...dados, ...depois })).toBe(previstas(dados));
   });
+
+  it.each(['2027-07-15', '2027-08-02', '2027-08-04'])('início em sala em %s: o 2º semestre começa depois do 1º, na ordem das ações, sem ação no passado', (sala) => {
+    const registro = { data: hoje, modalidade: 'remota' as const, conduzido_por: 'coordenador' as const, evidencia: 'ata da reunião', houve_ocorrencia: false };
+    const depois = gerarPlano(dados, inicio!, sala, registro);
+    const novas = depois.acoes_plano.filter((a) => a.municipio === novo && a.coordenador === demo && a.acao >= 5);
+    const data = (acao: number): string => novas.find((a) => a.acao === acao)!.data_planejada;
+    expect(data(12) < data(19)).toBe(true);
+    expect(data(9) < data(24)).toBe(true);
+    expect(data(17) < data(22)).toBe(true);
+    expect(novas.filter((a) => a.data_planejada < hoje)).toEqual([]);
+    // O 2º semestre começa na 1ª semana útil de agosto seguinte ao fim do 1º: no máximo um ano depois do início em sala.
+    const semestre = depois.datas_ancora.find((d) => d.municipio === novo && d.coordenador === demo && d.tipo === 'inicio_semestre')!.data;
+    expect(semestre.slice(5, 7)).toBe('08');
+    expect(Number(semestre.slice(0, 4)) - Number(sala.slice(0, 4))).toBeLessThanOrEqual(1);
+  });
+
+  it('dois informados do mesmo par: o mais antigo não pega o contato e a articulação do ano seguinte', () => {
+    const informados = dados.datas_ancora.filter((d) => d.tipo === 'coordenador_informado');
+    const doPar = (d: (typeof informados)[number]) => informados.filter((o) => o.municipio === d.municipio && o.coordenador === d.coordenador);
+    const par = informados.find((d) => doPar(d).length > 1)!;
+    const [antigo, novoInformado] = doPar(par).sort((a, b) => a.data.localeCompare(b.data));
+    // O plano do ano do informado antigo não tem as ações 3 e 4: as do ano seguinte são do informado novo.
+    const inicios = iniciosNoMunicipio(dados, { municipio: par.municipio, coordenador: par.coordenador });
+    expect(inicios.map((i) => i.informado.data)).toEqual([novoInformado!.data]);
+    expect(inicios.some((i) => i.informado.id === antigo!.id)).toBe(false);
+    // No conjunto todo: um contato e uma articulação por início, entre o informado e o informado seguinte do par.
+    const todos = iniciosNoMunicipio(dados);
+    expect(new Set(todos.map((i) => i.contato.id)).size).toBe(todos.length);
+    expect(new Set(todos.map((i) => i.articulacao.id)).size).toBe(todos.length);
+  });
 });
 
 describe('o registro rápido (Tela 7.2)', () => {
@@ -127,9 +163,9 @@ describe('o registro rápido (Tela 7.2)', () => {
     const k = dados.cartoes.find((x) => x.coordenador === demo && x.familia === 'C')!;
     const aberto = { ...dados, cartoes: dados.cartoes.map((x) => (x.id === k.id ? { ...x, etapas: [x.etapas[0], { ...x.etapas[1], data: null }, { ...x.etapas[2], data: null }] as typeof x.etapas } : x)) };
     const doFormador = atividadesARegistrar(aberto, demo, 'formador', 'C');
-    expect(doFormador.map((a) => [a.cartao?.id, a.etapa])).toEqual([[k.id, 1]]);
+    expect(doFormador.map((a) => [a.cartao?.id, a.etapa])).toContainEqual([k.id, 1]);
     expect(atividadesARegistrar(aberto, demo, 'coordenador', 'C').some((a) => a.cartao?.id === k.id)).toBe(false);
-    const compilado = registrarEtapa(aberto, k, 1, hoje, 'compilação da visita');
+    const compilado = registrarEtapa(aberto, k, 1, hoje, 'compilação da visita', hoje);
     expect(atividadesARegistrar(compilado, demo, 'coordenador', 'C').find((a) => a.cartao?.id === k.id)?.etapa).toBe(2);
   });
 
@@ -145,11 +181,36 @@ describe('o registro rápido (Tela 7.2)', () => {
       evidencia: 'lista.jpg',
       houve_ocorrencia: false,
       pre_preenchida_por: 'evento_do_sistema',
-    });
+    }, hoje);
     expect(antes.percentual).toBe(50);
     expect(previaDoIndicador3(depois, dados.ciclo_atual, hoje, { municipio: canarana }).percentual).toBe(100);
     expect(depois.registros.at(-1)).toMatchObject({ familia: 'A', inscritos: 32, presentes: 28, pre_preenchida_por: 'evento_do_sistema' });
     expect(atividadesARegistrar(depois, demo, 'coordenador', 'A').some((a) => a.acao.id === atividade.acao.id)).toBe(false);
+  });
+
+  it('a formação registrada noutra data leva o prazo do feedback (B) do plano para 5 dias úteis depois dela', () => {
+    const { atividade } = previstoParaHoje(dados, demo, 'coordenador', hoje)!;
+    const depois = registrarAtividade(dados, atividade.acao, {
+      data: '2026-12-02',
+      modalidade: 'remota',
+      conduzido_por: 'formador',
+      inscritos: 20,
+      presentes: 18,
+      evidencia: 'lista.jpg',
+      houve_ocorrencia: false,
+    }, hoje);
+    const feedback = depois.acoes_plano.find((a) => a.municipio === canarana && a.coordenador === demo && a.acao === feedbackDa(atividade.acao.acao) && a.data_planejada >= atividade.acao.data_planejada)!;
+    expect(prazoDe(feedback)).toBe(somarDiasUteisComFeriados('2026-12-02', PRAZOS_DO_INICIO.feedback));
+    // Na véspera do prazo (5 dias úteis), a situação é "atenção".
+    expect(feedback.situacao).toBe('atencao');
+  });
+
+  it('a etapa registrada leva o prazo da etapa seguinte do cartão para o mesmo prazo que a confirmação mostra', () => {
+    const k = dados.cartoes.find((x) => x.coordenador === demo && x.familia === 'D')!;
+    const aberto = { ...dados, cartoes: dados.cartoes.map((x) => (x.id === k.id ? { ...x, etapas: [x.etapas[0], { ...x.etapas[1], data: null }, { ...x.etapas[2], data: null }] as typeof x.etapas } : x)) };
+    const depois = registrarEtapa(aberto, k, 1, hoje, 'planilha.xlsx', hoje);
+    expect(prazoDe(acaoDaEtapa(depois, k, 2)!)).toBe(somarDiasUteisComFeriados(hoje, PRAZO_DA_ETAPA.D));
+    expect(acaoDaEtapa(depois, k, 2)!.situacao).toBe('no_prazo');
   });
 
   it('a faixa do celular diz o ciclo e o dia', () => {

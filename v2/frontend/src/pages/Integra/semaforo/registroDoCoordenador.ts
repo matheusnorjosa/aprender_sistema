@@ -152,7 +152,8 @@ export interface InicioNoMunicipio {
 
 /**
  * Os inícios do município (um por coordenador e ano do plano), do mais novo ao mais antigo: o dia em que o coordenador
- * foi informado e as ações 3 e 4 do mesmo plano (a primeira de cada uma a partir desse dia).
+ * foi informado e as ações 3 e 4 do mesmo plano (a primeira de cada uma a partir desse dia e antes do informado seguinte
+ * do mesmo par, que abre o início do ano seguinte).
  */
 export function iniciosNoMunicipio(c: ColetasDoRegistro, filtro: { municipio?: number; coordenador?: number } = {}): InicioNoMunicipio[] {
   const lista: InicioNoMunicipio[] = [];
@@ -160,8 +161,13 @@ export function iniciosNoMunicipio(c: ColetasDoRegistro, filtro: { municipio?: n
   for (const informado of c.datas_ancora) {
     if (informado.tipo !== 'coordenador_informado') continue;
     if ((filtro.municipio !== undefined && informado.municipio !== filtro.municipio) || (filtro.coordenador !== undefined && informado.coordenador !== filtro.coordenador)) continue;
+    const seguinte = c.datas_ancora
+      .filter((d) => d.tipo === 'coordenador_informado' && doPar(d, informado) && d.data > informado.data)
+      .reduce<string | null>((min, d) => (min === null || d.data < min ? d.data : min), null);
     const primeira = <T extends { municipio: number; coordenador: number }>(itens: readonly T[], ok: (x: T) => boolean, data: (x: T) => string): T | null =>
-      itens.filter((x) => doPar(x, informado) && ok(x) && data(x) >= informado.data).sort((a, b) => data(a).localeCompare(data(b)))[0] ?? null;
+      itens
+        .filter((x) => doPar(x, informado) && ok(x) && data(x) >= informado.data && (seguinte === null || data(x) < seguinte))
+        .sort((a, b) => data(a).localeCompare(data(b)))[0] ?? null;
     const contato = primeira(c.acoes_plano, (a) => a.acao === 3, (a) => a.data_planejada);
     const articulacao = primeira(c.acoes_plano, (a) => a.acao === 4, (a) => a.data_planejada);
     if (!contato || !articulacao) continue;
@@ -239,8 +245,28 @@ export interface DadosDoRegistro {
   pre_preenchida_por?: 'evento_do_sistema';
 }
 
-/** Grava o registro do dia de uma ação das famílias A, B ou E e marca a ação como concluída. */
-export function registrarAtividade(c: ColetasDoRegistro, acao: AcaoPlano, r: DadosDoRegistro): ColetasDoRegistro {
+/** A situação da ação ainda aberta no dia (d3 p15): atrasada depois do prazo; atenção a até 5 dias úteis dele. */
+export function situacaoAberta(prazo: string, hoje: string): AcaoPlano['situacao'] {
+  return prazo < hoje ? 'atrasada' : prazo <= somarDiasUteisComFeriados(hoje, 5) ? 'atencao' : 'no_prazo';
+}
+
+/** A ação seguinte ganha o prazo contado do dia do registro (o mesmo que a confirmação mostra), e a situação dele. */
+function comPrazo(acoes: readonly AcaoPlano[], seguinte: AcaoPlano | undefined, prazo: string, hoje: string): AcaoPlano[] {
+  return seguinte ? acoes.map((a) => (a.id === seguinte.id ? { ...a, prazo, situacao: situacaoAberta(prazo, hoje) } : a)) : [...acoes];
+}
+
+/** O feedback (B) da formação: a ação seguinte do mesmo plano (o mesmo par, a partir da data da formação). */
+export function feedbackDaFormacao(c: Pick<ColetasDoRegistro, 'acoes_plano'>, formacao: AcaoPlano): AcaoPlano | undefined {
+  return c.acoes_plano
+    .filter((a) => a.municipio === formacao.municipio && a.coordenador === formacao.coordenador && a.acao === feedbackDa(formacao.acao) && a.data_planejada >= formacao.data_planejada)
+    .sort((a, b) => a.data_planejada.localeCompare(b.data_planejada))[0];
+}
+
+/**
+ * Grava o registro do dia de uma ação das famílias A, B ou E e marca a ação como concluída. Na formação (A), o feedback
+ * dela (B) vence 5 dias úteis depois do dia registrado.
+ */
+export function registrarAtividade(c: ColetasDoRegistro, acao: AcaoPlano, r: DadosDoRegistro, hoje: string): ColetasDoRegistro {
   if (acao.familia === 'C' || acao.familia === 'D') throw new Error('As famílias C e D se registram por etapa do cartão.');
   const registro: RegistroAtividade = {
     id: proximo(c.registros),
@@ -258,37 +284,46 @@ export function registrarAtividade(c: ColetasDoRegistro, acao: AcaoPlano, r: Dad
     houve_ocorrencia: r.houve_ocorrencia,
     ...(r.pre_preenchida_por && { pre_preenchida_por: r.pre_preenchida_por }),
   };
-  return { ...c, registros: [...c.registros, registro], acoes_plano: concluir(c.acoes_plano, acao.id) };
+  const acoes = concluir(c.acoes_plano, acao.id);
+  const feedback = acao.familia === 'A' ? feedbackDaFormacao(c, acao) : undefined;
+  return { ...c, registros: [...c.registros, registro], acoes_plano: comPrazo(acoes, feedback, somarDiasUteisComFeriados(r.data, PRAZOS_DO_INICIO.feedback), hoje) };
 }
 
 const concluir = (acoes: readonly AcaoPlano[], id: number): AcaoPlano[] => acoes.map((a) => (a.id === id ? { ...a, situacao: 'concluida' as const } : a));
 
-/** Registra a etapa do cartão C ou D (a visita, a compilação, a aplicação…), com o arquivo dela. */
-export function registrarEtapa(c: ColetasDoRegistro, cartao: CartaoEtapas, etapa: 0 | 1 | 2, data: string, arquivo: string): ColetasDoRegistro {
+/**
+ * Registra a etapa do cartão C ou D (a visita, a compilação, a aplicação…), com o arquivo dela. A etapa seguinte vence
+ * 15 (C) ou 20 (D) dias úteis depois do dia registrado (`PRAZO_DA_ETAPA`).
+ */
+export function registrarEtapa(c: ColetasDoRegistro, cartao: CartaoEtapas, etapa: 0 | 1 | 2, data: string, arquivo: string, hoje: string): ColetasDoRegistro {
   const acao = acaoDaEtapa(c, cartao, etapa);
+  const seguinte = etapa < 2 ? acaoDaEtapa(c, cartao, (etapa + 1) as 1 | 2) : undefined;
   const cartoes = c.cartoes.map((k) =>
     k.id === cartao.id ? { ...k, etapas: k.etapas.map((e, n) => (n === etapa ? { ...e, data, arquivo } : e)) as CartaoEtapas['etapas'] } : k,
   );
-  return { ...c, cartoes, acoes_plano: acao ? concluir(c.acoes_plano, acao.id) : c.acoes_plano };
+  const acoes = acao ? concluir(c.acoes_plano, acao.id) : c.acoes_plano;
+  return { ...c, cartoes, acoes_plano: comPrazo(acoes, seguinte, somarDiasUteisComFeriados(data, PRAZO_DA_ETAPA[cartao.familia]), hoje) };
 }
 
 /**
  * N48: a ficha E da reunião de articulação grava o registro, a data do início em sala e gera o plano: as ações 5 a 32 com
  * as datas contadas das datas-âncora (`planoDeReferencia`) e os cartões C e D. O 2º semestre começa na 1ª semana útil
- * de agosto, como no gerador: a do ano do início em sala ou, se o início em sala for depois dela, a do ano seguinte (um
- * plano gerado não nasce com ações no passado).
+ * de agosto, como no gerador: a primeira depois da última ação do 1º semestre (5 a 18). Assim o 2º acompanhamento vem
+ * depois do 1º, e um plano gerado não nasce com ações no passado.
  */
 export function gerarPlano(c: ColetasDoRegistro, i: InicioNoMunicipio, inicioEmSala: string, r: DadosDoRegistro): ColetasDoRegistro {
   if (!i.alinhamento) throw new Error('O plano precisa da data do alinhamento.');
-  const comRegistro = registrarAtividade(c, i.articulacao, r);
-  const ano = Number(inicioEmSala.slice(0, 4)) + (inicioEmSala.slice(5) >= '08-03' ? 1 : 0);
+  // A articulação é da família E: o registro não muda o prazo de outra ação.
+  const comRegistro = registrarAtividade(c, i.articulacao, r, r.data);
+  const doPlano = { coordenador_informado: i.informado.data, reuniao_alinhamento: i.alinhamento.data, inicio_em_sala: inicioEmSala };
+  // O 1º semestre não depende do início do 2º: conta-se com um início qualquer.
+  const fimDo1o = planoDeReferencia({ ...doPlano, inicio_semestre: inicioEmSala })
+    .filter((p) => p.acao >= 5 && p.acao <= 18)
+    .reduce((max, p) => (p.data > max ? p.data : max), inicioEmSala);
+  let ano = Number(inicioEmSala.slice(0, 4));
+  while (emDiaUtil(`${ano}-08-03`) <= fimDo1o) ano++;
   const inicio_semestre = emDiaUtil(`${ano}-08-03`);
-  const plano = planoDeReferencia({
-    coordenador_informado: i.informado.data,
-    reuniao_alinhamento: i.alinhamento.data,
-    inicio_em_sala: inicioEmSala,
-    inicio_semestre,
-  });
+  const plano = planoDeReferencia({ ...doPlano, inicio_semestre });
   let id = proximo(c.acoes_plano);
   const novas: AcaoPlano[] = plano
     .filter((p) => p.acao !== 3 && p.acao !== 4)

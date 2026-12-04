@@ -19,6 +19,7 @@ import { VISUAL_SEMAFORO } from '../visual';
 import { nomeDoMunicipio } from './componentes/corEAlerta';
 import { FichaE, SeloFamilia, type RegistroDaFichaE } from './componentes/PecasDoCoordenador';
 import { Bolinha, BotaoSecundario, CartaoZona, ComoLerEstaTela, Selo } from './componentes/PecasDoDesenho';
+import { periodoDoCiclo } from './calendario';
 import { useGestoraDaDemo } from './listaDeTarefas';
 import { RAIZ, usePerfil } from './navegacao';
 import {
@@ -36,8 +37,9 @@ import {
 import { useSemaforoDemo } from './SemaforoDemoContext';
 
 const curta = (data: string): string => formatarDia(data).slice(0, 5);
-const ITEM_DA_PREVIA = 'flex flex-wrap items-center gap-x-2';
-const NOME_NA_PREVIA = 'min-w-0 flex-[1_1_auto]';
+const ITEM_DA_PREVIA = 'flex flex-wrap items-baseline gap-x-2';
+// Base 0: o nome quebra no "·" antes de o prazo descer, e o prazo fica à direita da 1ª linha (i4 p08).
+const NOME_NA_PREVIA = 'flex-[1_1_0]';
 
 /** O estilo de cada situação do passo (i4 p08 Z2): verde feito, âmbar "fazer agora" (destacado) e cinza "a seguir". */
 const SITUACAO: Readonly<Record<SituacaoDoPasso, { texto: string; tom: 'verde' | 'amarelo' | 'neutro'; borda: string; fundo: string }>> = {
@@ -209,9 +211,13 @@ export default function InicioNoMunicipio(): JSX.Element {
   const ehCoordenador = perfil.chave === 'coordenador';
   const municipio = Number(useParams()['id']);
   const m = dados.municipios.find((x) => x.id === municipio);
-  // O coordenador vê o início dele; os outros, o início em andamento do município (ou o último).
+  // O coordenador vê o início dele; os outros, o do município. Só o início em andamento, ou o que terminou neste ciclo (o
+  // plano gerado agora): um município da carteira desde antes não é "novo".
   const coordenador = ehCoordenador ? coordenadorComMaisMunicipios(dados.municipios) : undefined;
-  const inicios = iniciosNoMunicipio(dados, { municipio, ...(coordenador !== undefined && { coordenador }) });
+  const inicioDoCiclo = periodoDoCiclo(dados.ciclo_atual).inicio;
+  const inicios = iniciosNoMunicipio(dados, { municipio, ...(coordenador !== undefined && { coordenador }) }).filter(
+    (i) => i.articulacaoFeita === null || i.articulacaoFeita.data >= inicioDoCiclo,
+  );
   // A gestora de referência só abre o início dos municípios da carteira dela (V2 p4, "E (suas)").
   const inicio = daGestora && m?.gestora_referencia !== gestoraDaDemo?.id ? undefined : (inicios.find((i) => i.articulacaoFeita === null) ?? inicios[0]);
   const [inicioEmSala, setInicioEmSala] = useState('');
@@ -239,6 +245,9 @@ export default function InicioNoMunicipio(): JSX.Element {
   const prazos = inicio.alinhamento ? prazosDaArticulacao(inicio.alinhamento.data) : null;
   const sala = inicio.inicioEmSala?.data ?? (inicioEmSala || null);
   const previa = inicio.alinhamento ? previaDoPlano(inicio.alinhamento.data) : null;
+  const articulacaoRegistrada = inicio.articulacaoFeita
+    ? `Reunião de articulação registrada em ${formatarDia(inicio.articulacaoFeita.data)}, com o início em sala em ${inicio.inicioEmSala ? formatarDia(inicio.inicioEmSala.data) : '—'}.`
+    : '';
   // As ações que o N48 gerou (5 a 32): as do par criadas depois da articulação, sem olhar a data delas.
   const plano = inicio.articulacaoFeita
     ? dados.acoes_plano.filter((a) => a.municipio === inicio.municipio && a.coordenador === inicio.coordenador && a.id > inicio.articulacao.id && a.acao >= 5)
@@ -326,18 +335,14 @@ export default function InicioNoMunicipio(): JSX.Element {
           <div ref={refFeito} tabIndex={-1} className="outline-none">
             {feito && (
               <p className="m-0 mb-3 font-semibold">
-                {feito.tipo === 'reuniao'
-                  ? `Reunião de articulação registrada em ${curta(feito.data)}. O plano do município foi gerado.`
-                  : `1º contato com a SME registrado em ${curta(feito.data)}.`}
+                {feito.tipo === 'reuniao' ? `${articulacaoRegistrada} O plano do município foi gerado.` : `1º contato com a SME registrado em ${curta(feito.data)}.`}
                 {feito.aviso && <span className="mt-1 block font-normal">{feito.aviso}</span>}
               </p>
             )}
           </div>
           {inicio.articulacaoFeita ? (
-            <p className="m-0">
-              Reunião de articulação registrada em {formatarDia(inicio.articulacaoFeita.data)}, com o início em sala em{' '}
-              {inicio.inicioEmSala ? formatarDia(inicio.inicioEmSala.data) : '—'}.
-            </p>
+            // Logo depois do registro, a frase já está no aviso de cima (que recebe o foco): uma vez só.
+            feito?.tipo !== 'reuniao' && <p className="m-0">{articulacaoRegistrada}</p>
           ) : !ehCoordenador && !daGestora ? (
             <p className="m-0">
               A reunião de articulação com a SME é registrada pelo coordenador. Aqui você acompanha o caminho e as datas-âncora.

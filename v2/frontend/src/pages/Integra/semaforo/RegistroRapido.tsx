@@ -41,9 +41,9 @@ import {
   ehFormador,
   familiasDoPerfil,
   feedbackDa,
+  feedbackDaFormacao,
   iniciosEmAndamento,
   nomeDaAcao,
-  PRAZO_DA_ETAPA,
   prazoDe,
   PRAZOS_DO_INICIO,
   previstoParaHoje,
@@ -53,9 +53,8 @@ import {
   type ColetasDoRegistro,
 } from './registroDoCoordenador';
 import { periodoDoCiclo } from './calendario';
-import { corCronograma } from './regras';
+import { corCronograma, ROTULO_COR } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
-import { somarDiasUteisComFeriados } from './feriados';
 import type { AcaoPlano, Conducao, Familia } from './tipos';
 
 const curta = (data: string): string => formatarDia(data).slice(0, 5);
@@ -297,7 +296,7 @@ function Ficha({
     }
     const mudar = (c: ColetasDoRegistro): ColetasDoRegistro =>
       cartao && etapa !== null
-        ? registrarEtapa(c, cartao, etapa, data, arquivo)
+        ? registrarEtapa(c, cartao, etapa, data, arquivo, hoje)
         : registrarAtividade(c, acao, {
             data,
             modalidade: acao.modalidade ?? null,
@@ -307,7 +306,7 @@ function Ficha({
             evidencia: arquivo,
             houve_ocorrencia: ocorrencia.houve,
             pre_preenchida_por: 'evento_do_sistema',
-          });
+          }, hoje);
     const contaNoI3 = FORMACOES_NO_I3.has(acao.acao) || (VISITAS_NO_I3.has(acao.acao) && etapa === 0);
     const previa = (c: ColetasDoRegistro): number | null => previaDoIndicador3({ ...c }, dados.ciclo_atual, hoje, { municipio: acao.municipio }).percentual;
     const antes = contaNoI3 ? previa(dados) : null;
@@ -366,6 +365,7 @@ function Ficha({
           value={data}
           max={hoje}
           onChange={(e) => setData(e.target.value)}
+          aria-required="true"
           aria-invalid={erro('data') ? true : undefined}
           aria-describedby={erro('data') ? `${id}-data-erro` : undefined}
         />
@@ -407,6 +407,7 @@ function Ficha({
                   className={CAMPO_DA_FICHA}
                   value={valor}
                   onChange={(e) => mudar(e.target.value)}
+                  aria-required="true"
                   aria-invalid={erro(campo) ? true : undefined}
                   aria-describedby={erro(campo) ? `${id}-${campo}-erro` : undefined}
                 />
@@ -444,6 +445,9 @@ function Ficha({
       <BotaoPrincipal htmlType="submit" className={`${LARGO} mt-auto`}>
         Salvar · 2 min
       </BotaoPrincipal>
+      <BotaoSecundario className={LARGO} onClick={aoVoltar}>
+        Escolher outra atividade
+      </BotaoSecundario>
     </form>
   );
 }
@@ -455,10 +459,8 @@ function Confirmacao({ tela, aoFazerFeedback }: { tela: Extract<Tela, { passo: '
   const { acao, cartao, etapa } = tela.atividade;
   const m = dados.municipios.find((x) => x.id === acao.municipio)!;
   const formacao = acao.familia === 'A';
-  const feedback = formacao
-    ? dados.acoes_plano.find((a) => a.municipio === acao.municipio && a.coordenador === acao.coordenador && a.acao === feedbackDa(acao.acao) && a.data_planejada >= acao.data_planejada)
-    : undefined;
-  const prazoFeedback = somarDiasUteisComFeriados(tela.data, PRAZOS_DO_INICIO.feedback);
+  // Os prazos são os do plano, que o registro acabou de contar a partir do dia registrado.
+  const feedback = formacao ? feedbackDaFormacao(dados, acao) : undefined;
   const titulo = formacao ? 'Formação registrada' : cartao && etapa === 0 && cartao.familia === 'C' ? 'Visita registrada' : 'Etapa registrada';
   const seguinte = cartao && etapa !== null && etapa < 2 ? acaoDaEtapa(dados, cartao, (etapa + 1) as 1 | 2) : undefined;
   const pct = (v: number | null): string => (v === null ? 'sem dado' : `${Math.round(v)}%`);
@@ -477,10 +479,17 @@ function Confirmacao({ tela, aoFazerFeedback }: { tela: Extract<Tela, { passo: '
           </p>
           <p className="m-0 mt-2 flex flex-wrap items-center gap-2">
             <span className="sr-only">De</span>
-            <PilulaCor cor={corCronograma(tela.antes)}>{pct(tela.antes)}</PilulaCor>
+            <PilulaCor cor={corCronograma(tela.antes)}>
+              {pct(tela.antes)}
+              {/* WCAG 1.4.1: o número toma o lugar do nome da cor na pílula; o leitor de tela ouve os dois. */}
+              <span className="sr-only"> ({ROTULO_COR[corCronograma(tela.antes)]})</span>
+            </PilulaCor>
             <span aria-hidden="true">→</span>
             <span className="sr-only">para</span>
-            <PilulaCor cor={corCronograma(tela.depois)}>{pct(tela.depois)}</PilulaCor>
+            <PilulaCor cor={corCronograma(tela.depois)}>
+              {pct(tela.depois)}
+              <span className="sr-only"> ({ROTULO_COR[corCronograma(tela.depois)]})</span>
+            </PilulaCor>
           </p>
         </section>
       ) : (
@@ -492,7 +501,7 @@ function Confirmacao({ tela, aoFazerFeedback }: { tela: Extract<Tela, { passo: '
       {seguinte && cartao && etapa !== null && (
         <p className="m-0 rounded-[10px] p-3 text-sm" style={{ background: VISUAL_SEMAFORO.fundo }}>
           O cartão abriu a etapa seguinte: <strong>{nomeDaAcao(seguinte)}</strong> · {QUEM_FAZ[cartao.etapas[etapa + 1]!.responsavel]} · até{' '}
-          {curta(somarDiasUteisComFeriados(tela.data, PRAZO_DA_ETAPA[cartao.familia]))}.
+          {curta(prazoDe(seguinte))}.
         </p>
       )}
       {feedback && (
@@ -502,7 +511,7 @@ function Confirmacao({ tela, aoFazerFeedback }: { tela: Extract<Tela, { passo: '
             Feedback aberto
           </h4>
           <p className="m-0 mt-1 text-sm">
-            Prazo: {curta(prazoFeedback)} ({PRAZOS_DO_INICIO.feedback} dias úteis). Três frases curtas.
+            Prazo: {curta(prazoDe(feedback))} ({PRAZOS_DO_INICIO.feedback} dias úteis). Três frases curtas.
             {ehFormador(perfil.chave) && ' O feedback é do coordenador.'}
           </p>
           {!ehFormador(perfil.chave) && (
@@ -535,13 +544,18 @@ function Feedback({ tela, aoSalvar }: { tela: Extract<Tela, { passo: 'feedback' 
       return;
     }
     registrarDoCoordenador((c) =>
-      registrarAtividade(c, tela.feedback, {
-        data: dados.data_referencia,
-        modalidade: null,
-        conduzido_por: 'coordenador',
-        evidencia: 'feedback em 3 frases',
-        houve_ocorrencia: false,
-      }),
+      registrarAtividade(
+        c,
+        tela.feedback,
+        {
+          data: dados.data_referencia,
+          modalidade: null,
+          conduzido_por: 'coordenador',
+          evidencia: [funcionou, ajustar, encaminhamento].map((x) => x.trim()).filter(Boolean).join(' · '),
+          houve_ocorrencia: false,
+        },
+        dados.data_referencia,
+      ),
     );
     aoSalvar();
   };

@@ -121,6 +121,14 @@ async function errosDaFichaA(page: Page): Promise<void> {
   await expect(main.getByText('Informe quantos se inscreveram.')).toBeVisible();
 }
 
+/** Tela 7.2: a ficha D (a inserção do professor(a) da rede, que o coordenador registra) com o erro da evidência. */
+async function erroDaFichaD(page: Page): Promise<void> {
+  const main = page.locator('main#main');
+  await main.getByRole('button', { name: /^Avaliação/ }).click();
+  await main.getByRole('button', { name: 'Salvar · 2 min' }).click();
+  await expect(main.getByText('Escolha a evidência: uma foto ou um arquivo.')).toBeVisible();
+}
+
 /**
  * Os 4 prazos do vermelho, na ordem da tela, com a unidade (motor2: 48 h corridas e dias corridos, d3 p14) e o valor
  * errado de cada um (os 2 erros mais longos e o do inteiro).
@@ -364,6 +372,7 @@ const TELAS: readonly TelaIntegra[] = [
   { path: `/integra/semaforo/coordenador/inicio/${MUNICIPIO_NOVO}#ficha-e`, marco: 'Início no município: articulação com a SME', preparar: errosDaFichaE },
   { path: '/integra/semaforo/coordenador/registrar', marco: 'Registro rápido da atividade' },
   { path: '/integra/semaforo/coordenador/registrar#ficha-a', marco: 'Registro rápido da atividade', preparar: errosDaFichaA },
+  { path: '/integra/semaforo/coordenador/registrar#ficha-d', marco: 'Registro rápido da atividade', preparar: erroDaFichaD },
   { path: '/integra/semaforo/ocorrencia/nova', marco: 'Registro de ocorrência', preparar: montarOcorrencia },
   { path: '/integra/semaforo/ocorrencias', marco: 'Minhas ocorrências', preparar: conferirColunasDeMinhasOcorrencias },
   { path: '/integra/semaforo/escuta/nova', marco: 'Registro da reunião de escuta e do momento reservado', preparar: abrirOcorrenciaNova },

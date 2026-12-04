@@ -52,6 +52,7 @@ import { nomeDoMunicipio } from '../componentes/corEAlerta';
 import { cronogramaDoMunicipio } from '../coordenador';
 import { somarDiasUteisComFeriados } from '../feriados';
 import { tarefasDaGestora } from '../listaDeTarefas';
+import { atividadesARegistrar, coordenadorComMaisMunicipios } from '../registroDoCoordenador';
 import type { DecisaoComite, RespostaPesquisa } from '../tipos';
 
 const dados = gerarDadosSemaforo();
@@ -144,6 +145,22 @@ describe('gerarDadosSemaforo', () => {
     expect(dados.relatorios_ciclo).toHaveLength(588);
     expect(dados.relatorios_ciclo.reduce((s, r) => s + Number(r.enviado_em!.slice(8, 10)), 0)).toBe(9325);
     expect(new Set(dados.registros.map((r) => r.id)).size).toBe(dados.registros.length);
+  });
+
+  it('a 7.2 tem o que registrar nas famílias C e D: um relatório e uma inserção do coordenador e uma compilação do formador (D27)', () => {
+    const demo = coordenadorComMaisMunicipios(dados.municipios);
+    const c = atividadesARegistrar(dados, demo, 'coordenador', 'C');
+    const d = atividadesARegistrar(dados, demo, 'coordenador', 'D');
+    const f = atividadesARegistrar(dados, demo, 'formador', 'C');
+    expect(c.map((a) => a.etapa)).toEqual([2]);
+    expect(d.map((a) => a.etapa)).toEqual([1]);
+    expect(f.map((a) => a.etapa)).toEqual([1]);
+    // A etapa 1 (a visita e a aplicação, que o I3 e as avaliações contam) continua feita, e o prazo aberto é de hoje em diante.
+    for (const a of [...c, ...d, ...f]) {
+      expect(a.cartao!.etapas[0].data).not.toBeNull();
+      expect(a.acao.prazo >= dados.data_referencia).toBe(true);
+      expect(a.acao.situacao).not.toBe('concluida');
+    }
   });
 
   it('a "hoje" da demonstração é 07/12/2026 (segunda-feira), no ciclo 2026.4, depois de 6 ciclos de histórico', () => {

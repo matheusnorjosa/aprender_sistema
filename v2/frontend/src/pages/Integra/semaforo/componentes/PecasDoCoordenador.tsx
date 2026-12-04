@@ -108,11 +108,19 @@ export function HouveOcorrencia({
   return (
     <div>
       <label className="inline-flex min-h-11 cursor-pointer items-center gap-2">
-        <input type="checkbox" className="size-4" checked={valor.houve} onChange={(e) => aoMudar({ ...valor, houve: e.target.checked })} />
+        {/* A caixa abre o tipo e a descrição logo embaixo: o leitor de tela ouve que abriu (ARIA 1.2, aria-expanded). */}
+        <input
+          type="checkbox"
+          className="size-4"
+          checked={valor.houve}
+          onChange={(e) => aoMudar({ ...valor, houve: e.target.checked })}
+          aria-expanded={valor.houve}
+          aria-controls={valor.houve ? `${id}-detalhe` : undefined}
+        />
         <span>Houve ocorrência?</span>
       </label>
       {valor.houve && (
-        <div className="mt-2 space-y-3 rounded-lg border border-solid p-3" style={{ borderColor: VISUAL_SEMAFORO.borda }}>
+        <div id={`${id}-detalhe`} className="mt-2 space-y-3 rounded-lg border border-solid p-3" style={{ borderColor: VISUAL_SEMAFORO.borda }}>
           <div
             role="radiogroup"
             aria-labelledby={`${id}-tipo`}
@@ -290,13 +298,14 @@ export function FichaE({
       evidencia: [linha.trim(), quem.trim()].filter(Boolean).join(' · ') || (reuniao ? 'ata da reunião' : 'registro do contato'),
       houve_ocorrencia: ocorrencia.houve,
     };
-    registrarDoCoordenador((c) => (reuniao ? gerarPlano(c, inicio, inicioEmSala, registro) : registrarAtividade(c, inicio.contato, registro)));
+    registrarDoCoordenador((c) => (reuniao ? gerarPlano(c, inicio, inicioEmSala, registro) : registrarAtividade(c, inicio.contato, registro, hoje)));
     aoRegistrar({ tipo, data, aviso: oc.aviso });
   };
 
   return (
     <form noValidate onSubmit={enviar} className="space-y-3">
-      <div className={`grid gap-3 ${noCelular ? '' : 'md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,1.35fr)]'}`}>
+      {/* Três colunas só a partir de 1280 px: entre 768 e 1279, a zona 3 é estreita e as listas cortavam o texto. */}
+      <div className={`grid gap-3 ${noCelular ? '' : 'md:grid-cols-2 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,1.35fr)]'}`}>
         <div>
           <label htmlFor={`${id}-tipo`} className={CLASSE_ROTULO}>
             Tipo *
@@ -326,7 +335,7 @@ export function FichaE({
           />
           {erro('data') && <ErroDoCampo id={`${id}-data-erro`}>{erro('data')}</ErroDoCampo>}
         </div>
-        <div>
+        <div className={noCelular ? '' : 'md:col-span-2 xl:col-span-1'}>
           <label htmlFor={`${id}-formato`} className={CLASSE_ROTULO}>
             Formato *
           </label>

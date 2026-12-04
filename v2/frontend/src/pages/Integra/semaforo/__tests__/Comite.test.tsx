@@ -55,7 +55,7 @@ const FALTA_MARINGA: DadosSemaforo = {
  * Ao abrir, sem cor confirmada (`SemaforoDemoContext`, estado inicial): os 3 primeiros de cada cor, que aparecem ao abrir
  * (Horizonte já tem a cor do extraordinário de 02/12), e o resto do topo da fila (Sobral, em recuperação), na ordem da tela.
  */
-const FALTAM_AO_ABRIR = ['Chorozinho-CE', 'Mucambo-CE', 'Maringá-PR', 'Sobral-CE', 'Alto Santo-CE', 'Balsa Nova-PR', 'Barra Velha-SC', 'Barreira-CE'];
+const FALTAM_AO_ABRIR = ['Chorozinho-CE', 'Mucambo-CE', 'Maringá-PR', 'Sobral-CE', 'Candeias-BA', 'Balsa Nova-PR', 'Barra Velha-SC', 'Barreira-CE'];
 
 /** Um verde que respondeu a pesquisa no prazo: o I5 vem como "respondeu". */
 const VERDE_QUE_RESPONDEU = ((m) => `${m.nome}-${m.uf}`)(
@@ -379,8 +379,8 @@ describe('Tela 1 · Comitê', { timeout: 30000 }, () => {
     expect(within(coluna('Verde')).getByRole('button', { name: '+ 63 municípios' })).toBeInTheDocument();
     const amarelo = coluna('Amarelo');
     // Na coluna, quem mudou de cor e quem está em recuperação vêm antes do nome, como no desenho (Maringá ▼ piorou e o
-    // Sobral em recuperação entre os 3 primeiros do amarelo).
-    expect(nomesNaColuna(amarelo)).toEqual(['Maringá-PR', 'Sobral-CE', 'Alto Santo-CE']);
+    // Sobral em recuperação entre os 3 primeiros do amarelo; depois, Candeias, com o contato do amarelo vencido).
+    expect(nomesNaColuna(amarelo)).toEqual(['Maringá-PR', 'Sobral-CE', 'Candeias-BA']);
     await user.click(within(amarelo).getByRole('button', { name: '+ 15 municípios' }));
     const nomes = nomesNaColuna(coluna('Amarelo'));
     expect(nomes).toHaveLength(18);

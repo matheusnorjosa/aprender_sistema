@@ -104,7 +104,7 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
     }
     // Os 3 primeiros de cada cor na fila da Tela 1 (`pesoNaFila`, depois o nome) aparecem ao abrir: sem o selo
     // "confirmada", como no desenho.
-    for (const nome of ['Mucambo', 'Alto Santo', 'Balsa Nova', 'Barra Velha', 'Barreira']) {
+    for (const nome of ['Mucambo', 'Candeias', 'Balsa Nova', 'Barra Velha', 'Barreira']) {
       expect(inicial[original.municipios.find((m) => m.nome === nome)!.id], nome).toBeUndefined();
     }
     // 79 confirmações e a cor que o extraordinário de 02/12 publicou para Horizonte: "80 de 88" na Tela 1.

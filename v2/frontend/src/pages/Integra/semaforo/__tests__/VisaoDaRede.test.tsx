@@ -272,8 +272,9 @@ describe('Tela 5 — filtros (L4a)', { timeout: 20000 }, () => {
   test('T5-09: uma cor confirmada no Comitê não publica o ciclo em andamento', async () => {
     const user = userEvent.setup();
     abrir(`${R}/comite`);
-    const maringa = (await screen.findByText('Maringá-PR', { selector: 'h3 a' })).closest('article')!;
-    await user.click(within(maringa).getByRole('button', { name: /Confirmar Amarelo/ }));
+    // Na Tela 1, confirmar a cor (zona 6) não publica: quem publica é o "Publicar Semáforo", com todas confirmadas.
+    await user.click(await screen.findByRole('button', { name: /^Maringá-PR / }));
+    await user.click(within(screen.getByRole('region', { name: 'Decisão · Maringá-PR' })).getByRole('button', { name: 'Confirmar cor' }));
     await user.click(within(screen.getByRole('navigation', { name: 'Telas do Semáforo' })).getByRole('link', { name: 'Semáforo' }));
     expect(await screen.findByRole('heading', { level: 2, name: 'Semáforo publicado · Ciclo 5 · 2026' })).toBeInTheDocument();
     expect(screen.getByText('publicado em 06/11')).toBeInTheDocument();

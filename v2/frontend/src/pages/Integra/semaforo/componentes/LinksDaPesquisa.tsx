@@ -1,6 +1,7 @@
 /**
  * N19 (p4 Z5, "Enviar pesquisa do ciclo"): os links e o QR Code simulados do ciclo, um por articulador dos municípios da
- * carteira (decisão S10), com quem já respondeu. O link abre a Tela 10 (`pesquisa?link=`) com o perfil dos
+ * carteira (decisão S10), com quem já respondeu. O endereço fica à vista, com "Copiar link", para a gestora mandar por
+ * mensagem (V2 p. 7: "link único com token, ou QR Code"). O link abre a Tela 10 (`pesquisa?link=`) com o perfil dos
  * articuladores. Na demonstração, nada é enviado; na versão real, a gestora manda cada link direto ao articulador, sem
  * o coordenador (decisão 73).
  */
@@ -21,11 +22,17 @@ import { CLASSE_LINK, Selo } from './PecasDoDesenho';
 const SITUACAO = {
   aberto: { tom: 'amarelo', texto: 'aguarda resposta' },
   respondido: { tom: 'verde', texto: 'respondeu' },
-  vencido: { tom: 'neutro', texto: 'venceu' },
+  // A palavra do desenho ("link expirado", Como ler da p11), a mesma do celular.
+  vencido: { tom: 'neutro', texto: 'expirou' },
 } as const;
 
 /** L6: o diálogo abre fora da moldura do Semáforo (portal do antd), e o link não herda a cor dela. */
 const COR_DO_LINK = { color: VISUAL_SEMAFORO.link };
+/**
+ * WCAG 2.4.7: fora da moldura, a regra `.integra a:focus-visible` não chega, e o reset do antd zera o contorno do link. O
+ * mesmo contorno de 2 px dos botões de nota da pesquisa.
+ */
+const FOCO = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-dark';
 
 interface DialogoDosLinksProps {
   aberto: boolean;
@@ -38,6 +45,17 @@ export function DialogoDosLinks({ aberto, municipios, aoFechar }: DialogoDosLink
   const { dados, parametros } = useSemaforoDemo();
   const { escolher } = usePerfil();
   const [qr, setQr] = useState<string | null>(null);
+  /** O aviso do "Copiar link", na linha do link copiado. */
+  const [aviso, setAviso] = useState<{ token: string; texto: string } | null>(null);
+  const copiar = (token: string, endereco: string): void => {
+    // Sem a área de transferência (endereço sem https, ou o navegador recusou), o endereço segue à vista para selecionar.
+    Promise.resolve()
+      .then(() => navigator.clipboard.writeText(endereco))
+      .then(
+        () => setAviso({ token, texto: 'Link copiado' }),
+        () => setAviso({ token, texto: 'Não foi possível copiar: selecione o endereço acima.' }),
+      );
+  };
   const ciclo = dados.ciclo_atual;
   const ordenados = [...municipios].sort((a, b) => nomeDoMunicipio(a).localeCompare(nomeDoMunicipio(b), 'pt-BR'));
   const links = linksDoCiclo(dados, ordenados);
@@ -65,6 +83,7 @@ export function DialogoDosLinks({ aberto, municipios, aoFechar }: DialogoDosLink
           const nome = nomeDoMunicipio(municipios.find((m) => m.id === l.municipio)!);
           const situacao = SITUACAO[estadoDoLink(dados, l, parametros)];
           const de = `${l.articulador}, ${nome}`;
+          const endereco = `${window.location.origin}${caminhoDoLink(l)}`;
           return (
             <li key={token} className="border-0 border-b border-solid border-[#dfece3] py-2">
               <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -72,19 +91,38 @@ export function DialogoDosLinks({ aberto, municipios, aoFechar }: DialogoDosLink
                 <span>· {l.articulador}</span>
                 <Selo tom={situacao.tom}>{situacao.texto}</Selo>
               </p>
+              <p className="m-0 mt-1 break-all text-sm">{endereco}</p>
               <p className="m-0 mt-1 flex flex-wrap gap-x-4">
-                <Link to={caminhoDoLink(l)} aria-label={`abrir o link de ${de}`} className="underline" style={COR_DO_LINK} onClick={() => escolher('articulador')}>
+                <Link to={caminhoDoLink(l)} aria-label={`abrir o link de ${de}`} className={`underline ${FOCO}`} style={COR_DO_LINK} onClick={() => escolher('articulador')}>
                   abrir o link
                 </Link>
-                <button type="button" className={CLASSE_LINK} style={COR_DO_LINK} aria-label={`QR Code de ${de}`} aria-expanded={qr === token} onClick={() => setQr(qr === token ? null : token)}>
+                <button
+                  type="button"
+                  className={`${CLASSE_LINK} ${FOCO}`}
+                  style={COR_DO_LINK}
+                  aria-label={`Copiar o link de ${de}`}
+                  onClick={() => copiar(token, endereco)}
+                >
+                  Copiar link
+                </button>
+                <button
+                  type="button"
+                  className={`${CLASSE_LINK} ${FOCO}`}
+                  style={COR_DO_LINK}
+                  aria-label={`QR Code de ${de}`}
+                  aria-expanded={qr === token}
+                  aria-controls={`qr-${token}`}
+                  onClick={() => setQr(qr === token ? null : token)}
+                >
                   QR Code
                 </button>
+                <span role="status">{aviso?.token === token ? aviso.texto : ''}</span>
               </p>
               {qr === token && (
-                <div role="img" aria-label={`QR Code do link de ${de}`} className="mt-2 w-fit">
+                <div id={`qr-${token}`} role="img" aria-label={`QR Code do link de ${de}`} className="mt-2 w-fit">
                   {/* O svg do antd tem role="img" sem nome; o nome fica na caixa em volta (axe svg-img-alt). */}
                   <div aria-hidden="true">
-                    <QRCode type="svg" value={`${window.location.origin}${caminhoDoLink(l)}`} size={128} bordered={false} />
+                    <QRCode type="svg" value={endereco} size={128} bordered={false} />
                   </div>
                 </div>
               )}

@@ -49,6 +49,8 @@ export function DialogoDosLinks({ aberto, municipios, aoFechar }: DialogoDosLink
   const [aviso, setAviso] = useState<{ token: string; texto: string } | null>(null);
   const copiar = (token: string, endereco: string): void => {
     // Sem a área de transferência (endereço sem https, ou o navegador recusou), o endereço segue à vista para selecionar.
+    // O aviso é limpo antes: na segunda cópia do mesmo link, o texto muda e o leitor de tela fala de novo.
+    setAviso(null);
     Promise.resolve()
       .then(() => navigator.clipboard.writeText(endereco))
       .then(
@@ -100,7 +102,7 @@ export function DialogoDosLinks({ aberto, municipios, aoFechar }: DialogoDosLink
                   type="button"
                   className={`${CLASSE_LINK} ${FOCO}`}
                   style={COR_DO_LINK}
-                  aria-label={`Copiar o link de ${de}`}
+                  aria-label={`Copiar link de ${de}`}
                   onClick={() => copiar(token, endereco)}
                 >
                   Copiar link

@@ -428,9 +428,21 @@ describe('Tela 3 · Painel da gestora de referência', { timeout: 30000 }, () =>
     expect(within(dialogo).getByText(endereco)).toBeInTheDocument();
     const escrever = vi.fn(() => Promise.resolve());
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: escrever }, configurable: true });
-    await userEvent.click(within(dialogo).getAllByRole('button', { name: /^Copiar o link de / })[0]!);
+    await userEvent.click(within(dialogo).getAllByRole('button', { name: /^Copiar link de / })[0]!);
     expect(escrever).toHaveBeenCalledWith(endereco);
     expect(await within(dialogo).findByText('Link copiado')).toHaveAttribute('role', 'status');
+    // A segunda cópia limpa o aviso antes de dizer de novo: a região viva muda e o leitor de tela fala outra vez.
+    let terminar: () => void = () => undefined;
+    escrever.mockImplementationOnce(() => new Promise<void>((r) => (terminar = r)));
+    await userEvent.click(within(dialogo).getAllByRole('button', { name: /^Copiar link de / })[0]!);
+    expect(within(dialogo).queryByText('Link copiado')).toBeNull();
+    terminar();
+    expect(await within(dialogo).findByText('Link copiado')).toHaveAttribute('role', 'status');
+    // WCAG 2.5.3: o nome de cada controle da linha começa pelo texto visível dele (comando de voz).
+    const linha = within(links[0]!.parentElement!);
+    for (const controle of [...linha.getAllByRole('link'), ...linha.getAllByRole('button')]) {
+      expect(controle.getAttribute('aria-label')!.startsWith(controle.textContent), controle.textContent).toBe(true);
+    }
     // O link abre a Tela 10 com o perfil dos articuladores.
     await userEvent.click(links[0]!);
     expect(await screen.findByRole('heading', { level: 1, name: 'Pesquisa de satisfação no celular' })).toBeInTheDocument();

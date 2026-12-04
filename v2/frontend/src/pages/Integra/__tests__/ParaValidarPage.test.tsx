@@ -242,8 +242,8 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     // Decisão do dono de 03/12/2026: a Líder do NFP sai do ICA (quando existir a marca de cargo).
     expect(celula('Simulador', 'Líder do NFP')).toHaveTextContent(/Nada.*marca de cargo/);
     expect(celula('Ficha do coordenador', 'Coordenador')).toHaveTextContent(/Nada.*nem a própria ficha/);
-    // Decisão 67: a Diretoria não entra (era "Em aberto (P8b)"). Decisão 90: a Gerente Operacional vê os painéis.
-    expect(celula('Painel', 'Diretoria')).toHaveTextContent(/Nada.*decisão 67/);
+    // Decisão 67, revista em 04/12: a Diretoria segue a Líder do NFP. Decisão 90: a Gerente Operacional vê os painéis.
+    expect(celula('Painel', 'Diretoria')).toHaveTextContent(/Nada.*marca de cargo/);
     expect(celula('Painel', 'Gerente Operacional')).toHaveTextContent(/Vê.*decisão 90/);
     // Decisão 78: a Líder do NFP lê o momento reservado.
     expect(celula('Ficha do município', 'Líder do NFP')).toHaveTextContent(/Vê.*momento reservado.*decisão 78/);
@@ -257,16 +257,15 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     }
     const aberto = screen.getByRole('heading', { name: 'Em aberto — decidir no dia 7' }).parentElement as HTMLElement;
     expect(within(aberto).getByText('P1: em aberto — decidir no dia 7')).toBeInTheDocument();
-    // Perguntas que nenhuma decisão de 26/11 respondeu: quem vê a Tela 4 (o Histórico segue o ICA desde 03/12) e o
-    // superusuário diante do "ninguém mais" da decisão 78. A Líder no Comitê (antiga P11) foi fechada pela D4 de 02/12.
+    // Pergunta que nenhuma decisão de 26/11 respondeu: o superusuário diante do "ninguém mais" da decisão 78. A Líder no
+    // Comitê (antiga P11) foi fechada pela D4 de 02/12; quem vê a Tela 4 (P12) e quem faz a observação de formação (P14)
+    // caíram com o d3 (p4, p5, p7 e p17).
     for (const [p, texto, telas] of [
-      ['P12', /Quem vê os Indicadores para a SPE \(Tela 4\), além da SPE/, /Nos cartões: Indicadores para a SPE \(Semáforo\)\./],
       [
         'P13',
         /superusuário .*lê o momento reservado\?/,
         /Nos cartões: Ficha do município \(Semáforo\), Registro da reunião de escuta e do momento reservado \(Semáforo\)\./,
       ],
-      ['P14', /Quem faz a observação de formação do amarelo/, /Nos cartões: DFF \(no link atual\) \(DFF\)\./],
     ] as const) {
       const cartao = within(aberto).getByText(`${p}: em aberto — decidir no dia 7`).closest('li') as HTMLElement;
       expect(cartao, p).toHaveTextContent(texto);
@@ -276,7 +275,7 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     const p1 = within(aberto).getByText('P1: em aberto — decidir no dia 7').closest('li') as HTMLElement;
     expect(p1).not.toHaveTextContent(/Nos cartões/);
     // Respondidas em 26/11 (decisões 61 a 68, 87, 89, 90, 92 e 93).
-    for (const p of ['P2', 'P3', 'P6', 'P8a', 'P8b', 'P9', 'P10']) {
+    for (const p of ['P2', 'P3', 'P6', 'P8a', 'P8b', 'P9', 'P10', 'P12', 'P14']) {
       expect(within(aberto).queryByText(`${p}: em aberto — decidir no dia 7`)).not.toBeInTheDocument();
     }
     expect(aberto).toHaveTextContent(/quem é a Líder do NFP\?/);

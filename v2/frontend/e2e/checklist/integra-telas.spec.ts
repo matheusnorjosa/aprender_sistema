@@ -1009,26 +1009,34 @@ test.describe('Semáforo · Tela 1: as 3 colunas e a decisão no arranjo do dese
     expect(caixaBotao.y + caixaBotao.height, 'o botão inteiro na tela').toBeLessThanOrEqual(650);
   });
 
-  test('1280x820: a decisão presa ao rolar mostra o "Confirmar cor" inteiro, também com o erro da justificativa', async ({ page, baseURL }) => {
-    const rede = vigiarRede(page, baseURL);
-    await entrar(page, 'superusuario', 1280);
-    await page.setViewportSize({ width: 1280, height: 820 });
-    await page.goto('/integra/semaforo/comite');
-    expect(await verificarTela(page, MARCO_COMITE, rede)).toEqual([]);
-    const main = page.locator('main#main');
-    // A coluna Verde inteira e um cartão lá embaixo: a página rola, e a decisão fica presa no topo.
-    const verde = main.getByRole('region', { name: /^Verde · \d+$/ });
-    await verde.getByRole('button', { name: /^\+ \d+ municípios?$/ }).click();
-    await verde.getByRole('button', { name: /-[A-Z]{2} / }).last().click();
-    const z6 = main.getByRole('region', { name: /^Decisão · / });
-    await z6.getByRole('radio', { name: 'Vermelho' }).check();
-    const botao = z6.getByRole('button', { name: 'Confirmar cor' });
-    await botao.click();
-    await expect(z6.getByText(/justificativa/i).first()).toBeVisible();
-    expect(await z6.evaluate((el) => getComputedStyle(el).position), 'a decisão presa ao rolar').toBe('sticky');
-    const { baixo, altura } = await botao.evaluate((el) => ({ baixo: el.getBoundingClientRect().bottom, altura: window.innerHeight }));
-    expect(baixo, 'o "Confirmar cor" inteiro na tela').toBeLessThanOrEqual(altura);
-  });
+  // 1280x800, o notebook mais comum: a decisão com o erro da justificativa passa da tela e rola por dentro; a 820, cabe.
+  for (const altura of [800, 820]) {
+    test(`1280x${altura}: a decisão presa ao rolar mostra o "Confirmar cor" inteiro, também com o erro da justificativa`, async ({ page, baseURL }) => {
+      const rede = vigiarRede(page, baseURL);
+      await entrar(page, 'superusuario', 1280);
+      await page.setViewportSize({ width: 1280, height: altura });
+      await page.goto('/integra/semaforo/comite');
+      expect(await verificarTela(page, MARCO_COMITE, rede)).toEqual([]);
+      const main = page.locator('main#main');
+      // A coluna Verde inteira e um cartão lá embaixo: a página rola, e a decisão fica presa no topo.
+      const verde = main.getByRole('region', { name: /^Verde · \d+$/ });
+      await verde.getByRole('button', { name: /^\+ \d+ municípios?$/ }).click();
+      await verde.getByRole('button', { name: /-[A-Z]{2} / }).last().click();
+      const z6 = main.getByRole('region', { name: /^Decisão · / });
+      await z6.getByRole('radio', { name: 'Vermelho' }).check();
+      const botao = z6.getByRole('button', { name: 'Confirmar cor' });
+      await botao.click();
+      await expect(z6.getByText(/justificativa/i).first()).toBeVisible();
+      expect(await z6.evaluate((el) => getComputedStyle(el).position), 'a decisão presa ao rolar').toBe('sticky');
+      await botao.scrollIntoViewIfNeeded();
+      const caixa = await botao.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return { topo: r.top, baixo: r.bottom, tela: window.innerHeight };
+      });
+      expect(caixa.topo).toBeGreaterThanOrEqual(0);
+      expect(caixa.baixo, 'o "Confirmar cor" inteiro na tela').toBeLessThanOrEqual(caixa.tela);
+    });
+  }
 
   test('1280x800: o foco do "PDF" (Exportar) não fica embaixo do botão fixo "Dar feedback"', async ({ page, baseURL }) => {
     const rede = vigiarRede(page, baseURL);

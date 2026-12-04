@@ -202,13 +202,16 @@
  * começo. O `top` fica abaixo da faixa DADOS SIMULADOS, como o `scroll-padding-top`. Só na tela com altura para a
  * decisão inteira: numa tela baixa (notebook, ou 1920 px com a escala de 150% do Windows), ela fica no fluxo, inteira,
  * como no desenho, em vez de rolar por dentro e cortar o "Confirmar cor". No papel, também no fluxo. A maior decisão
- * medida, com o erro da justificativa, vai até 72 + 745 = 817 px: com 760 px, metade do "Confirmar cor" ficava fora.
+ * medida, com o erro da justificativa, vai até 72 + 745 = 817 px: entre 760 e 817 px de altura (1280x800, o notebook
+ * mais comum), só ela passa da tela, e rola por dentro para o "Confirmar cor" não ficar fora, preso embaixo da tela.
  */
-@media screen and (min-height: 820px) {
+@media screen and (min-height: 760px) {
   @container (min-width: 800px) {
     .sem-comite-grade > .sem-comite-decisao {
       position: sticky;
       top: 4.5rem;
+      max-height: calc(100vh - 5rem);
+      overflow-y: auto;
     }
   }
 }

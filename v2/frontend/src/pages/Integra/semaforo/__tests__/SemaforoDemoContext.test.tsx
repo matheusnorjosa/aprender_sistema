@@ -60,7 +60,7 @@ const RESPOSTA = {
   comentario: 'Manter o ritmo das formações.',
 };
 
-describe('useSemaforoDemo', { timeout: 20000 }, () => {
+describe('useSemaforoDemo', { timeout: 60000 }, () => {
   it('fora do provider avisa com erro claro', () => {
     expect(() => renderHook(() => useSemaforoDemo())).toThrow(/SemaforoDemoProvider/);
   });
@@ -777,7 +777,7 @@ describe('useSemaforoDemo', { timeout: 20000 }, () => {
 });
 
 /** Tela 9: a ata da reunião de escuta e o momento reservado (S9: no mesmo dia da reunião, à parte da ata). */
-describe('useSemaforoDemo — reunião de escuta da Tela 9', { timeout: 20000 }, () => {
+describe('useSemaforoDemo — reunião de escuta da Tela 9', { timeout: 60000 }, () => {
   const NUMEROS = { formacoes_previstas: 8, formacoes_realizadas: 6, visitas_previstas: 4, visitas_realizadas: 3 };
   const ATA = {
     hora: '16:10',

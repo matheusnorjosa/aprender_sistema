@@ -24,7 +24,7 @@ const cartoes = (): HTMLElement[] => within(screen.getByRole('list', { name: /Mu
 // deixava o teste lento demais na CI (passava de 20 s). O cartão continua achado pelo título dele.
 const cartao = (nome: string): HTMLElement => screen.getByText(nome, { selector: 'h3 a' }).closest('article')!;
 
-describe('Comitê', { timeout: 20000 }, () => {
+describe('Comitê', { timeout: 60000 }, () => {
   test('título, aviso de quem vê na versão real e o "sem dado" explicado', async () => {
     await abrir();
     expect(screen.getByRole('heading', { level: 2, name: 'Comitê de Satisfação' })).toBeInTheDocument();

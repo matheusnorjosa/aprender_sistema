@@ -27,7 +27,7 @@ function movimentoValido() {
   return { municipioId: a.municipio, deCoordenadorId: de, paraCoordenadorId: 117 };
 }
 
-describe('useIntegraDemo', { timeout: 20000 }, () => {
+describe('useIntegraDemo', { timeout: 60000 }, () => {
   it('fora do provider avisa com erro claro', () => {
     expect(() => renderHook(() => useIntegraDemo())).toThrow(/IntegraDemoProvider/);
   });

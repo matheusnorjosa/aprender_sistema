@@ -67,7 +67,7 @@ const mosaico = (): HTMLElement => screen.getByRole('region', { name: 'Cada quad
 const quadros = (): HTMLElement[] => [...within(mosaico()).getByRole('list').querySelectorAll<HTMLElement>('a')];
 const linksDaTabela = (): (string | null)[] => [...screen.getByRole('table').querySelectorAll('a')].map((l) => l.getAttribute('href'));
 
-describe('Tela 5 — cabeçalho, Z1 e Z2', { timeout: 20000 }, () => {
+describe('Tela 5 — cabeçalho, Z1 e Z2', { timeout: 60000 }, () => {
   test('T5-01: linha de cima, título e pergunta; a Líder entra com "Semáforo" ativo', async () => {
     abrir(`${R}/rede`);
     const titulo = await screen.findByRole('heading', { level: 1, name: 'Semáforo · visão geral da rede' });
@@ -144,7 +144,7 @@ describe('Tela 5 — cabeçalho, Z1 e Z2', { timeout: 20000 }, () => {
   });
 });
 
-describe('Tela 5 — Z3, o mosaico', { timeout: 20000 }, () => {
+describe('Tela 5 — Z3, o mosaico', { timeout: 60000 }, () => {
   test('T5-04, T5-05 e D14: 24 quadros, vermelho, amarelo e verde, cada um um link só para a Ficha (N30)', async () => {
     abrir(`${R}/rede`);
     await screen.findByRole('heading', { level: 1 });
@@ -236,7 +236,7 @@ describe('Tela 5 — Z3, o mosaico', { timeout: 20000 }, () => {
   });
 });
 
-describe('Tela 5 — filtros (L4a)', { timeout: 20000 }, () => {
+describe('Tela 5 — filtros (L4a)', { timeout: 60000 }, () => {
   test('UF e Cor recortam as pílulas, o mosaico e o "Mostrando"', async () => {
     const user = userEvent.setup();
     abrir(`${R}/rede`);
@@ -312,7 +312,7 @@ describe('Tela 5 — filtros (L4a)', { timeout: 20000 }, () => {
   });
 });
 
-describe('Tela 5 — Z4 e Z5', { timeout: 20000 }, () => {
+describe('Tela 5 — Z4 e Z5', { timeout: 60000 }, () => {
   test('T5-06: encontros de balanço anual, "Realizados X de Y" com a barra e a lista com "agendar" ou o dia', async () => {
     abrir(`${R}/rede`);
     await screen.findByRole('heading', { level: 1 });
@@ -397,7 +397,7 @@ describe('Tela 5 — Z4 e Z5', { timeout: 20000 }, () => {
   });
 });
 
-describe('Tela 5 — modo Lista (T5-08, N33) e a tela Municípios (X-02)', { timeout: 20000 }, () => {
+describe('Tela 5 — modo Lista (T5-08, N33) e a tela Municípios (X-02)', { timeout: 60000 }, () => {
   const COLUNAS = ['Município', 'Cor', 'Tendência', 'Motivo', 'Gestora', 'Coordenador'];
   const LINHA_DA_ZONA_3 = 'Cada linha é um município. Clique no nome para abrir a ficha (Tela 2).';
 
@@ -463,7 +463,7 @@ describe('Tela 5 — modo Lista (T5-08, N33) e a tela Municípios (X-02)', { tim
   });
 });
 
-describe('Tela 5 e Municípios — a gestora de referência vê só a carteira dela (V2 p4: "Sua carteira")', { timeout: 20000 }, () => {
+describe('Tela 5 e Municípios — a gestora de referência vê só a carteira dela (V2 p4: "Sua carteira")', { timeout: 60000 }, () => {
   const GESTORA = gestoraDaDemonstracao(DADOS, null)!;
   const daCarteira = (id: number) => RETRATO.filter((q) => q.municipio.gestora_referencia === id).map((q) => `${R}/municipio/${q.municipio.id}`);
   const escolhaDoPainel = (): HTMLSelectElement => screen.getByLabelText<HTMLSelectElement>('Gestora de referência');

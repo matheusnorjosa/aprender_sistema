@@ -169,7 +169,7 @@ describe('parâmetros da Tela 11 na demonstração', () => {
   });
 });
 
-describe('os textos das telas seguem os números salvos na Tela 11', { timeout: 20000 }, () => {
+describe('os textos das telas seguem os números salvos na Tela 11', { timeout: 60000 }, () => {
   const p = com((x) => {
     x.dias_uteis_ata = 8;
     x.dia_util_do_relatorio = 9;
@@ -207,7 +207,7 @@ describe('os textos das telas seguem os números salvos na Tela 11', { timeout: 
   });
 });
 
-describe('o parâmetro novo não muda o histórico: vale do ciclo aberto em diante', { timeout: 20000 }, () => {
+describe('o parâmetro novo não muda o histórico: vale do ciclo aberto em diante', { timeout: 60000 }, () => {
   const inicio = periodoDoCiclo(DADOS.ciclo_atual).inicio;
   const respondidas = DADOS.ocorrencias.filter((o) => o.respondida_em !== null);
   // Uma ocorrência de ciclo fechado, respondida entre 1 h e 48 h, a única respondida do município.

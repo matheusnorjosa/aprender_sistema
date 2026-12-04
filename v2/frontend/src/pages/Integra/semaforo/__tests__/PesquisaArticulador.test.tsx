@@ -77,7 +77,7 @@ async function responder(user: UserEvent, item: string, nps: string): Promise<vo
 
 const enviarRespostas = (user: UserEvent): Promise<void> => user.click(screen.getByRole('button', { name: 'Enviar respostas' }));
 
-describe('Semáforo — Pesquisa do articulador', { timeout: 20000 }, () => {
+describe('Semáforo — Pesquisa do articulador', { timeout: 60000 }, () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });

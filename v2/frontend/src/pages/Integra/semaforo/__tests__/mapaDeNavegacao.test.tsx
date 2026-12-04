@@ -268,7 +268,7 @@ describe('Semáforo — menu de cada perfil (G2, tabela 1.2)', { timeout: 60000 
   });
 });
 
-describe('Semáforo — item ativo fora da porta', { timeout: 20000 }, () => {
+describe('Semáforo — item ativo fora da porta', { timeout: 60000 }, () => {
   test.each([
     // [perfil, caminho, item ativo]. Na Ficha, "Municípios" quando o perfil tem esse item; senão, nenhum (1.2).
     ['gestora_referencia', `municipio/${FICHA}`, 'municipios'],

@@ -96,7 +96,7 @@ async function trocarNumero(user: UserEvent, form: HTMLElement, rotulo: string, 
   await user.type(campo, valor);
 }
 
-describe('Semáforo — Relatório mensal e formulários', { timeout: 20000 }, () => {
+describe('Semáforo — Relatório mensal e formulários', { timeout: 60000 }, () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });

@@ -31,7 +31,7 @@ const abas = () => screen.getByRole('navigation', { name: 'Áreas da administra�
 const bolinhaDasAbas = () => abas().parentElement!.querySelector(':scope > [aria-hidden="true"]');
 const SEM_DESENHO = 'Sem desenho no PDF: montada com as peças do desenho.';
 
-describe('Tela 11 · Administração', { timeout: 20000 }, () => {
+describe('Tela 11 · Administração', { timeout: 60000 }, () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });

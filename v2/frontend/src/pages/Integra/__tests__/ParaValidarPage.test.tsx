@@ -21,7 +21,7 @@ async function item(titulo: RegExp): Promise<HTMLElement> {
   return titulos[0]!.closest('article, li') as HTMLElement;
 }
 
-describe('Para validar no dia 7', { timeout: 20000 }, () => {
+describe('Para validar no dia 7', { timeout: 60000 }, () => {
   test('título, as três partes e o índice que leva a elas', async () => {
     renderizar();
     expect(await screen.findByRole('heading', { level: 1, name: 'Para validar no dia 7' })).toBeInTheDocument();

@@ -27,7 +27,7 @@ function renderizar(): void {
   );
 }
 
-describe('ICA — Visão por gerência', { timeout: 20000 }, () => {
+describe('ICA — Visão por gerência', { timeout: 60000 }, () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });

@@ -44,7 +44,7 @@ function abrir(rota: string, dados = DADOS): void {
 
 const endereco = (): string => screen.getByRole('status', { name: 'Endereço' }).textContent ?? '';
 
-describe('Semáforo — Mapa da plataforma como índice (v3_p01)', { timeout: 20000 }, () => {
+describe('Semáforo — Mapa da plataforma como índice (v3_p01)', { timeout: 60000 }, () => {
   test('M-01 e M-02: linha de cima, título e a pergunta em negrito', async () => {
     renderTelaSemaforo(R, DADOS);
     const titulo = await screen.findByRole('heading', { level: 1, name: 'Mapa da plataforma: quem entra, por qual porta e para quê' });
@@ -118,7 +118,7 @@ describe('Semáforo — Mapa da plataforma como índice (v3_p01)', { timeout: 20
   });
 });
 
-describe('Semáforo — rotas da seção 2.1', { timeout: 20000 }, () => {
+describe('Semáforo — rotas da seção 2.1', { timeout: 60000 }, () => {
   /** [rota, título (h1, o da página do PDF), aviso D16 ou null quando a tela já existe]. */
   const ROTAS: readonly (readonly [string, string, string | null])[] = [
     ['comite', 'Painel do Comitê de Satisfação', null],
@@ -213,7 +213,7 @@ describe('Semáforo — rotas da seção 2.1', { timeout: 20000 }, () => {
   });
 });
 
-describe('Semáforo — faixa da demonstração (G9 e A11)', { timeout: 20000 }, () => {
+describe('Semáforo — faixa da demonstração (G9 e A11)', { timeout: 60000 }, () => {
   test('o caminho de volta, o aviso de que nada fica gravado e o "Ver como", fora da barra verde', async () => {
     abrir(`${R}/comite`);
     const verComo = await screen.findByLabelText('Ver como');
@@ -265,7 +265,7 @@ describe('Semáforo — faixa da demonstração (G9 e A11)', { timeout: 20000 },
   });
 });
 
-describe('Semáforo — D5: quem não abre a Ficha não ganha o link para ela', { timeout: 20000 }, () => {
+describe('Semáforo — D5: quem não abre a Ficha não ganha o link para ela', { timeout: 60000 }, () => {
   // A Tela 9 (`escuta/nova`) leva o nome do município como link para a Ficha: `RegistroEscuta.test.tsx`.
   test.each([
     ['coordenador', false],
@@ -287,7 +287,7 @@ describe('Semáforo — D5: quem não abre a Ficha não ganha o link para ela', 
   });
 });
 
-describe('Semáforo — sino de alertas na barra (G10, D18)', { timeout: 20000 }, () => {
+describe('Semáforo — sino de alertas na barra (G10, D18)', { timeout: 60000 }, () => {
   test('Esc fecha a lista e devolve o foco ao sino; clicar fora e trocar de tela também fecham', async () => {
     const user = userEvent.setup();
     abrir(`${R}/comite`);

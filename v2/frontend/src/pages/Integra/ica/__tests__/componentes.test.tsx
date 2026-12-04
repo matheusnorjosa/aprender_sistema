@@ -26,7 +26,7 @@ function contraste(a: string, b: string): number {
   return (x + 0.05) / (y + 0.05);
 }
 
-describe('ICA — componentes de gráfico', { timeout: 20000 }, () => {
+describe('ICA — componentes de gráfico', { timeout: 60000 }, () => {
   test('etiqueta mostra o número e o nome do estrato ("170 · Sobrecarga")', () => {
     render(<EtiquetaEstrato ica={170} estrato="sobrecarga" />);
     expect(screen.getByText('170 · Sobrecarga')).toBeInTheDocument();

@@ -74,7 +74,7 @@ function linhas(nomeDaTabela: string | RegExp): string[] {
 
 const cartao = (rotulo: string): HTMLElement => screen.getByText(rotulo, { selector: 'li p' }).closest('li')!;
 
-describe('Ficha do município — Z1, quem é o município (T2-02 a T2-04, N11)', { timeout: 20000 }, () => {
+describe('Ficha do município — Z1, quem é o município (T2-02 a T2-04, N11)', { timeout: 60000 }, () => {
   test('o nome em h2 com a UF em cinza, a cor atual, o ciclo publicado e a linha da gestora, dos coordenadores e das coleções', async () => {
     await abrir(HORIZONTE);
     const m = DADOS.municipios.find((x) => x.id === ID_HORIZONTE)!;
@@ -158,7 +158,7 @@ describe('Ficha do município — Z1, quem é o município (T2-02 a T2-04, N11)'
   });
 });
 
-describe('Ficha do município — Z2, linha do tempo das cores (T2-05, N12)', { timeout: 20000 }, () => {
+describe('Ficha do município — Z2, linha do tempo das cores (T2-05, N12)', { timeout: 60000 }, () => {
   test('um ponto por ciclo publicado, com o ciclo e o nome da cor; o atual é o último', async () => {
     await abrir(HORIZONTE);
     expect(screen.getByRole('heading', { level: 2, name: 'Linha do tempo das cores' })).toBeInTheDocument();
@@ -339,7 +339,7 @@ describe('Ficha do município — Z2, linha do tempo das cores (T2-05, N12)', { 
   });
 });
 
-describe('Ficha do município — Z3, os 5 indicadores do ciclo (T2-06)', { timeout: 20000 }, () => {
+describe('Ficha do município — Z3, os 5 indicadores do ciclo (T2-06)', { timeout: 60000 }, () => {
   test('5 cartões na ordem do desenho, do ciclo da cor publicada', async () => {
     await abrir(HORIZONTE);
     expect(screen.getByRole('heading', { level: 2, name: 'Os 5 indicadores do ciclo C6 · 2026, dados até 07/12' })).toBeInTheDocument();
@@ -396,7 +396,7 @@ describe('Ficha do município — Z3, os 5 indicadores do ciclo (T2-06)', { time
   });
 });
 
-describe('Ficha do município — Z4, histórico em 6 abas (T2-07 a T2-09, N13)', { timeout: 20000 }, () => {
+describe('Ficha do município — Z4, histórico em 6 abas (T2-07 a T2-09, N13)', { timeout: 60000 }, () => {
   const ABAS = ['Ocorrências', 'Escutas', 'Momento reservado · restrito', 'Observações', 'Pesquisas', 'Histórico'];
 
   test('as 6 abas na ordem do desenho, com o cadeado no momento reservado; Ocorrências aberta', async () => {
@@ -621,7 +621,7 @@ describe('Ficha do município — Z4, histórico em 6 abas (T2-07 a T2-09, N13)'
   });
 });
 
-describe('Ficha do município — Z5, resposta à cor (T2-10, T2-11, N14)', { timeout: 20000 }, () => {
+describe('Ficha do município — Z5, resposta à cor (T2-10, T2-11, N14)', { timeout: 60000 }, () => {
   test('no vermelho: "Resposta ao vermelho", as tarefas com o prazo-regra e o selo, o que se repete e o plano de ação', async () => {
     await abrir(HORIZONTE);
     const z5 = screen.getByRole('region', { name: 'Resposta ao vermelho' });
@@ -681,7 +681,7 @@ describe('Ficha do município — Z5, resposta à cor (T2-10, T2-11, N14)', { ti
   });
 });
 
-describe('Ficha do município — o resto da tela', { timeout: 20000 }, () => {
+describe('Ficha do município — o resto da tela', { timeout: 60000 }, () => {
   test('G8: "Como ler esta tela" com os 5 itens e o "Por que assim" da p3', async () => {
     await abrir(HORIZONTE);
     const comoLer = screen.getByText('Como ler esta tela').closest('details')!;

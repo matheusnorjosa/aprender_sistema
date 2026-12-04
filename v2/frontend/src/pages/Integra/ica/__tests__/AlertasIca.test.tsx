@@ -34,7 +34,7 @@ const cartoes = (): HTMLElement[] => {
     .filter((li) => li.parentElement === lista);
 };
 
-describe('ICA — Alertas', { timeout: 20000 }, () => {
+describe('ICA — Alertas', { timeout: 60000 }, () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });

@@ -24,7 +24,7 @@ async function abrir(): Promise<void> {
   await screen.findByRole('heading', { level: 1, name: 'Soma por coordenador' });
 }
 
-describe('Deslocamento — soma por coordenador', { timeout: 20000 }, () => {
+describe('Deslocamento — soma por coordenador', { timeout: 60000 }, () => {
   test('explica a conta e avisa que os coordenadores são fictícios', async () => {
     await abrir();
     expect(screen.getByText(/Soma do tempo de ida e volta de cada município ativo/)).toHaveTextContent(

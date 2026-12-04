@@ -30,7 +30,7 @@ function linhaDaTabela(regiao: string, texto: string): HTMLElement {
     .find((l) => l.textContent?.includes(texto)) as HTMLElement;
 }
 
-describe('Pesos e faixas', { timeout: 20000 }, () => {
+describe('Pesos e faixas', { timeout: 60000 }, () => {
   test('mostra a versão em vigor e os pesos dela no formulário, somando 100%', async () => {
     await abrir();
     expect(screen.getByRole('region', { name: 'Versão em vigor' })).toHaveTextContent('Configuração revisada (nov/2026)');

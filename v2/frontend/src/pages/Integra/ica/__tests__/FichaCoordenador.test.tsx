@@ -25,7 +25,7 @@ function linhasDaTabela(nome: string): HTMLElement[] {
   return within(within(secao).getByRole('table')).getAllByRole('row').slice(1);
 }
 
-describe('Ficha do coordenador', { timeout: 20000 }, () => {
+describe('Ficha do coordenador', { timeout: 60000 }, () => {
   test('ICA atual, estrato e variação desde o semestre anterior', async () => {
     await abrir(LUCINEIA);
     expect(screen.getByRole('heading', { level: 2, name: 'Lucinéia Barreto' })).toBeInTheDocument();

@@ -2,9 +2,10 @@
  * Marca "Município Inativo" da Integra (pedido do dono de 03/12/2026, itens 7 e 8).
  *
  * Um lugar só para informar: o cadastro REAL (`Municipio.ativo`, caixa "Município ativo" em Cadastros > Municípios,
- * `/dat/admin/municipios`). A Integra lê os inativos UMA vez por carga da página em
+ * `/dat/admin/municipios`). A Integra lê os inativos UMA vez por entrada na Integra em
  * `GET /api/integra/municipios-inativos/` (só id, nome e UF; a mesma regra de acesso da Integra) e guarda aqui.
- * Recarregar a página lê de novo.
+ * Trocar de tela dentro da Integra não lê de novo; sair dela (ex.: para Cadastros > Municípios) e voltar pelo menu,
+ * sim, sem precisar recarregar a página.
  *
  * Casa com os municípios da Integra pelo nome e pela UF, sem acento, sem diferença de maiúscula e de espaço. O que
  * não casa é ativo (ex.: "Amigos do Bem (Mauriti)", que não é linha do cadastro). Se a leitura falhar, todos ficam
@@ -50,6 +51,7 @@ function criarMarca(lista: readonly MunicipioInativo[]): MarcaDeInativos {
 
 const VAZIA = criarMarca([]);
 let marca: MarcaDeInativos = VAZIA;
+let lida = false;
 let pedido: Promise<void> | null = null;
 const ouvintes = new Set<() => void>();
 
@@ -62,22 +64,34 @@ export function definirMunicipiosInativos(lista: readonly MunicipioInativo[]): v
 /** Volta ao começo (nada lido). Só para testes. */
 export function esquecerMunicipiosInativos(): void {
   marca = VAZIA;
+  lida = false;
   pedido = null;
   ouvintes.forEach((avisar) => avisar());
 }
 
 function carregar(): void {
-  if (marca !== VAZIA || pedido) return;
-  pedido = fetchAPI<MunicipioInativo[]>(URL_MUNICIPIOS_INATIVOS).then(definirMunicipiosInativos, (erro: unknown) => {
-    logger.error('Integra: não deu para ler os municípios inativos do cadastro; todos ficam ativos.', erro);
-    pedido = null;
-  });
+  if (lida || pedido) return;
+  pedido = fetchAPI<MunicipioInativo[]>(URL_MUNICIPIOS_INATIVOS).then(
+    (lista) => {
+      lida = true;
+      pedido = null;
+      definirMunicipiosInativos(lista);
+    },
+    (erro: unknown) => {
+      logger.error('Integra: não deu para ler os municípios inativos do cadastro; todos ficam ativos.', erro);
+      pedido = null;
+    },
+  );
 }
 
 function assinar(avisar: () => void): () => void {
   ouvintes.add(avisar);
   carregar();
-  return () => ouvintes.delete(avisar);
+  return () => {
+    ouvintes.delete(avisar);
+    // Saiu da Integra (nenhuma tela usando): a próxima entrada lê de novo. A marca atual fica até lá, para não piscar.
+    if (ouvintes.size === 0) lida = false;
+  };
 }
 
 /** A marca do cadastro. A primeira tela que usa dispara a leitura; as outras reaproveitam. */

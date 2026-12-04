@@ -54,6 +54,28 @@ describe('useMunicipiosInativos', () => {
     expect(pedidos).toBe(1);
   });
 
+  it('cada entrada na Integra lê de novo: o que mudou no cadastro aparece ao voltar pelo menu, sem F5', async () => {
+    let pedidos = 0;
+    let lista = [{ id: 7, nome: 'Itagi', uf: 'BA' }];
+    server.use(
+      http.get(URL, () => {
+        pedidos += 1;
+        return HttpResponse.json(lista);
+      }),
+    );
+    const primeira = renderHook(() => useMunicipiosInativos());
+    await waitFor(() => expect(primeira.result.current.ehInativo('Itagi', 'BA')).toBe(true));
+    primeira.unmount();
+
+    // Saiu da Integra (ex.: foi a Cadastros > Municípios e desmarcou Capivari) e voltou pelo menu.
+    lista = [...lista, { id: 9, nome: 'Capivari', uf: 'SP' }];
+    const volta = renderHook(() => useMunicipiosInativos());
+    // Até a nova leitura chegar, a marca de antes continua (a tela não pisca).
+    expect(volta.result.current.ehInativo('Itagi', 'BA')).toBe(true);
+    await waitFor(() => expect(volta.result.current.ehInativo('Capivari', 'SP')).toBe(true));
+    expect(pedidos).toBe(2);
+  });
+
   it('se a leitura falha, ninguém fica inativo e o erro vai para o log', async () => {
     const log = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
     server.use(http.get(URL, () => new HttpResponse(null, { status: 500 })));

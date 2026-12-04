@@ -1,7 +1,7 @@
 /**
  * "Sem acesso" do ICA (decisão do dono de 03/12/2026, saída A): o que vê quem digita o endereço de uma tela do ICA que
- * a conta não abre. Diz o que aconteceu e dá o caminho de volta. A mensagem não lista quem abre; em Pesos e faixas e
- * no Comparativo, o aviso do protótipo na moldura, acima, continua dizendo quem vê a tela. Quem decide é o servidor
+ * a conta não abre. Diz o que aconteceu e dá o caminho de volta. A mensagem não lista quem abre; nas Configurações do
+ * ICA e no Comparativo, o aviso do protótipo na moldura, acima, continua dizendo quem vê a tela. Quem decide é o servidor
  * (`access_ica`, `manage_ica_pesos`); aqui só se mostra.
  */
 import type { JSX } from 'react';
@@ -11,7 +11,7 @@ import { Typography } from 'antd';
 const { Title } = Typography;
 
 interface SemAcessoIcaProps {
-  /** `ica`: a conta não abre o ICA; `tela`: abre o ICA, mas não esta tela (Pesos e faixas, Comparativo). */
+  /** `ica`: a conta não abre o ICA; `tela`: abre o ICA, mas não esta tela (Configurações, Comparativo). */
   alcance: 'ica' | 'tela';
 }
 

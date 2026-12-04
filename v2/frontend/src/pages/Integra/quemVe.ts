@@ -390,9 +390,10 @@ const LINHAS: Record<ChaveTela, Linha> = {
       superusuario: { faz: 'aplica' },
     }),
   },
+  // A tela de pesos e faixas se chama Configurações do ICA desde a decisão do dono de 03/12/2026.
   pesos: {
     modulo: 'ICA',
-    titulo: 'Pesos e faixas',
+    titulo: 'Configurações do ICA',
     quem: quem({
       spe: { faz: 'aplica', nota: 'só a SPE' },
       operacional: { faz: 'nada', decisao: 19 },
@@ -634,13 +635,17 @@ const LINHAS: Record<ChaveTela, Linha> = {
     }),
     complemento: 'A gestora de referência acompanha as que registrou na zona 5 da Tela 8.',
   },
-  // Tela 11 (V2 10.8: "restrita à SPE e à gestora operacional"; decisão de 02/12).
+  // Tela 11 (V2 10.8: "restrita à SPE e à gestora operacional"; decisão de 02/12). Desde a decisão do dono de 03/12/2026
+  // ela se chama Configurações do Semáforo, e só a SPE e os superusuários editam (ponto em "Para validar").
   administracao: {
     modulo: 'Semáforo',
-    titulo: 'Administração (parâmetros)',
+    titulo: 'Configurações do Semáforo',
     quem: quem({
       spe: { faz: 'aplica' },
-      operacional: { faz: 'aplica', nota: 'edita os parâmetros; não lê o momento reservado' },
+      operacional: {
+        faz: 'nada',
+        nota: 'o V2 (p. 4) dá a ela a edição dos parâmetros; por decisão do dono de 03/12/2026, só a SPE e os superusuários editam',
+      },
       superusuario: { faz: 'aplica' },
     }),
   },

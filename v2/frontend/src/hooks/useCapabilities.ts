@@ -56,7 +56,7 @@ export interface Capabilities {
   // Integra (24/11/2026, decisão Q9): superusuário, Diretoria e a gerente da Superintendência.
   canAccessIntegra: boolean;
   // ICA da Integra (decisão do dono de 03/12/2026): as telas do ICA (SPE, gerentes da Superintendência e
-  // superusuário) e as de Pesos e faixas e Comparativo (SPE e superusuário).
+  // superusuário) e as de Configurações (ICA, Semáforo e Deslocamento) e Comparativo (SPE e superusuário).
   canAccessIca: boolean;
   canManageIcaPesos: boolean;
 }

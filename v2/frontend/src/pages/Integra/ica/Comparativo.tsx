@@ -3,7 +3,7 @@
  * versões de pesos, a mesma carteira, e o destaque de quem muda de carga (como na nota técnica do
  * ICA revisado).
  *
- * As versões são as da sessão: a revisada (nov/2026) e as criadas em "Pesos e faixas" (a original, v5,
+ * As versões são as da sessão: a revisada (nov/2026) e as criadas nas Configurações do ICA (a original, v5,
  * saiu em 03/12/2026 junto com o componente Estados). Por padrão, A é a primeira que não é a vigente e B é a
  * vigente; com uma versão só, a tela mostra só o aviso com o caminho para criar outra.
  * DADOS SIMULADOS: lê a carteira vigente na sessão (`useIntegraDemo`).
@@ -156,7 +156,7 @@ export default function Comparativo(): JSX.Element {
           message={
             <>
               Só existe uma versão de pesos, a {versaoVigente.nome}. Para comparar, crie outra versão em{' '}
-              <Link to="/integra/ica/pesos">Pesos e faixas</Link>: ela entra aqui como a versão B.
+              <Link to="/integra/ica/configuracoes">Configurações do ICA</Link>: ela entra aqui como a versão B.
             </>
           }
         />

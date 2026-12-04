@@ -300,13 +300,21 @@ describe('quem vê cada tela na versão real', () => {
     expect(QUEM_VE.pesquisa.aviso).toMatch(/Cada articulador do município responde por link, sem conta, uma vez por ciclo/);
   });
 
-  test('Tela 11 (V2 10.8; decisão de 02/12): a SPE e a Gerente Operacional editam os parâmetros; mais ninguém', () => {
-    const { quem, aviso } = QUEM_VE.administracao;
+  test('Tela 11, as Configurações do Semáforo (decisão do dono de 03/12/2026): só a SPE e os superusuários editam', () => {
+    const { titulo, quem, aviso } = QUEM_VE.administracao;
+    expect(titulo).toBe('Configurações do Semáforo');
     expect(quem.spe.faz).toBe('aplica');
-    expect(quem.operacional).toMatchObject({ faz: 'aplica', nota: 'edita os parâmetros; não lê o momento reservado' });
+    // O V2 (p. 4 e 10.8) dava a edição também à gestora operacional; o ponto fica em "Para validar".
+    expect(quem.operacional.faz).toBe('nada');
+    expect(quem.operacional.nota).toMatch(/V2/);
     expect(quem.superusuario.faz).toBe('aplica');
     for (const p of ['pedagogica', 'lider', 'coordenador', 'comercial', 'diretoria'] as const) expect(quem[p].faz, p).toBe('nada');
-    expect(aviso).toBe('Na versão real, quem vê esta tela: SPE, Gerente Operacional e superusuários.');
+    expect(aviso).toBe('Na versão real, quem vê esta tela: SPE e superusuários.');
+  });
+
+  test('Configurações do ICA (decisão do dono de 03/12/2026): o nome da tela de pesos e faixas', () => {
+    expect(QUEM_VE.pesos.titulo).toBe('Configurações do ICA');
+    expect(QUEM_VE.pesos.aviso).toBe('Na versão real, quem vê esta tela: SPE e superusuários.');
   });
 
   test('decisão 87: os cargos na Integra se chamam Gerente Operacional e Gerente Pedagógica', () => {

@@ -9,6 +9,7 @@ import { Link, useLocation, useNavigate } from 'react-router';
 import { Button, Typography } from 'antd';
 import { BellOutlined } from '@ant-design/icons';
 
+import { useAcesso } from '../../../../contexts/AcessoContext';
 import { CLASSE_CAMPO, formatarDia } from '../../ica/componentes/estilos';
 import { FAIXA_DEMONSTRACAO as FAIXA, VISUAL_SEMAFORO } from '../../visual';
 import {
@@ -122,13 +123,18 @@ interface Alerta {
  * pílula, D2b; `aria-current` "page" na própria tela e "true" numa subtela), o sino com o número escrito e o selo. A
  * 768 e a 360 px os itens quebram linha; abaixo de 576 px o sino e o selo descem para a 2ª linha (4.2).
  *
+ * "Configurações" (a Tela 11) só aparece para quem tem `manage_ica_pesos` (SPE e superusuários; decisão do dono de
+ * 03/12/2026): na demonstração, no menu do perfil SPE.
+ *
  * O sino abre a lista embaixo da barra; Esc, clicar fora ou trocar de tela fecham. Por enquanto, só o vermelho na hora
  * que aguarda o Comitê, com o link para a Ficha; os outros avisos da V2 p19 vêm depois.
  */
 export function BarraDoTopo({ perfil, alertas }: { perfil: Perfil; alertas: readonly Alerta[] }): JSX.Element {
   const { pathname } = useLocation();
   const caminho = caminhoDe(pathname);
-  const ativo = itemAtivo(perfil.menu, caminho);
+  const { canManageIcaPesos } = useAcesso().caps;
+  const menu = perfil.menu.filter((chave) => chave !== 'administracao' || canManageIcaPesos);
+  const ativo = itemAtivo(menu, caminho);
   // Na demonstração, a gestora de referência escolhida (guardada na sessão) segue em "Meu painel" e "Tarefas", de
   // qualquer tela (X-01: a lista dos municípios do perfil). Na versão real, a carteira sai de quem entrou.
   const { gestoraDaDemo: daSessao } = usePerfil();
@@ -162,11 +168,11 @@ export function BarraDoTopo({ perfil, alertas }: { perfil: Perfil; alertas: read
     <div ref={caixa} onKeyDown={aoTeclar} className="print:hidden">
       <div className="sem-barra flex flex-wrap items-center gap-x-4 gap-y-2 rounded-t-[11px] px-3 py-2.5 sm:px-4" style={{ background: VISUAL_SEMAFORO.barra }}>
         <LogoA tamanho={36} />
-        {perfil.menu.length > 0 && (
+        {menu.length > 0 && (
           // Nunca mais estreito que 12rem: sem espaço, o sino e o selo descem, em vez de o menu passar por baixo deles.
           <nav aria-label="Telas do Semáforo" className="min-w-48 flex-1">
             <ul className="m-0 flex list-none flex-wrap gap-1 p-0">
-              {perfil.menu.map((chave) => {
+              {menu.map((chave) => {
                 const { rotulo } = ITENS[chave];
                 const atual = chave === ativo;
                 return (

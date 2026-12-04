@@ -13,8 +13,8 @@ import { renderTelaIca } from './telaIca';
 type Usuario = ReturnType<typeof userEvent.setup>;
 
 async function abrir(): Promise<void> {
-  renderTelaIca('/integra/ica/pesos');
-  await screen.findByRole('heading', { level: 1, name: 'Pesos e faixas' });
+  renderTelaIca('/integra/ica/configuracoes');
+  await screen.findByRole('heading', { level: 1, name: 'Configurações do ICA' });
 }
 
 async function trocarPeso(user: Usuario, rotulo: string, valor: string): Promise<void> {
@@ -31,6 +31,15 @@ function linhaDaTabela(regiao: string, texto: string): HTMLElement {
 }
 
 describe('Pesos e faixas', { timeout: 20000 }, () => {
+  test('Configurações do ICA: os pesos e as faixas, com o aviso de que a mudança não é gravada (decisão de 03/12/2026)', async () => {
+    await abrir();
+    expect(
+      screen.getByText('Demonstração: a mudança vale até recarregar a página. Gravar de verdade entra na versão real.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Versão em vigor' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Faixas' })).toBeInTheDocument();
+  });
+
   test('mostra a versão em vigor e os pesos dela no formulário, somando 100%', async () => {
     await abrir();
     expect(screen.getByRole('region', { name: 'Versão em vigor' })).toHaveTextContent('Configuração revisada (nov/2026)');

@@ -1,5 +1,5 @@
 /**
- * Tela 11 · Administração (V3 p. 12; especificação de fidelidade T11-01 a T11-08, N46 e D13): as 5 abas como rotas,
+ * Tela 11 · Configurações (V3 p. 12; especificação de fidelidade T11-01 a T11-08, N46 e D13): as 5 abas como rotas,
  * as zonas do desenho com o texto exato, a coluna Vermelho que se ajusta sozinha, a conferência ao salvar e o registro
  * nas últimas alterações e na auditoria.
  */
@@ -19,31 +19,31 @@ import { SemaforoDemoProvider, useSemaforoDemo } from '../SemaforoDemoContext';
 import { renderTelaSemaforo } from './telaSemaforo';
 
 const DADOS = gerarDadosSemaforo();
-const R = '/integra/semaforo/administracao';
+const R = '/integra/semaforo/configuracoes';
 
 async function abrir(aba = 'parametros'): Promise<void> {
   renderTelaSemaforo(`${R}/${aba}`, DADOS);
   await screen.findByRole('heading', { level: 1 });
 }
 
-const abas = () => screen.getByRole('navigation', { name: 'Áreas da administração' });
+const abas = () => screen.getByRole('navigation', { name: 'Áreas das configurações' });
 /** O lugar da bolinha "1", à esquerda das abas; nas abas sem desenho, vazio. */
 const bolinhaDasAbas = () => abas().parentElement!.querySelector(':scope > [aria-hidden="true"]');
 const SEM_DESENHO = 'Sem desenho no PDF: montada com as peças do desenho.';
 
-describe('Tela 11 · Administração', { timeout: 20000 }, () => {
+describe('Tela 11 · Configurações', { timeout: 20000 }, () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  test('T11-01 e T11-02: cabeçalho do desenho, "Administração" ativo na barra e as 5 abas (N46)', async () => {
+  test('T11-01 e T11-02: cabeçalho do desenho, "Configurações" ativo na barra e as 5 abas (N46)', async () => {
     await abrir();
-    expect(screen.getByRole('heading', { level: 1, name: 'Administração · parâmetros do Semáforo' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Configurações · parâmetros do Semáforo' })).toBeInTheDocument();
     expect(screen.getByText('Tela 11 · SPE e gestora operacional')).toBeInTheDocument();
     expect(screen.getByText('como ajustar limites e prazos sem reprogramar o sistema?')).toBeInTheDocument();
     const barra = screen.getByRole('navigation', { name: 'Telas do Semáforo' });
-    // "Administração" é a seção ("true") em todas as abas: o "página atual" é só da aba ativa da Z1, sem repetir.
-    expect(within(barra).getByRole('link', { name: 'Administração' })).toHaveAttribute('aria-current', 'true');
+    // "Configurações" é a seção ("true") em todas as abas: o "página atual" é só da aba ativa da Z1, sem repetir.
+    expect(within(barra).getByRole('link', { name: 'Configurações' })).toHaveAttribute('aria-current', 'true');
     const links = within(abas()).getAllByRole('link');
     expect(links.map((l) => [l.textContent, l.getAttribute('href')])).toEqual([
       ['Cadastro único (com o ICA)', `${R}/cadastro`],
@@ -280,7 +280,7 @@ describe('Tela 11 · Administração', { timeout: 20000 }, () => {
     expect(screen.getByRole('status')).toHaveTextContent('Nada mudou: os valores são os que já valem.');
 
     await userEvent.click(within(abas()).getByRole('link', { name: 'Auditoria' }));
-    await screen.findByRole('heading', { level: 1, name: 'Administração · auditoria' });
+    await screen.findByRole('heading', { level: 1, name: 'Configurações · auditoria' });
     expect(screen.getAllByText('07/12/2026')).toHaveLength(2);
     expect(screen.getByText('ciclos limpos para voltar ao verde')).toBeInTheDocument();
     // V2 p. 19: a trilha de toda alteração, não só dos parâmetros. Logo abaixo, a última cor publicada (02/12).
@@ -310,18 +310,18 @@ describe('Tela 11 · Administração', { timeout: 20000 }, () => {
 
     // A mensagem do alerta de ocorrência lê a meta nova; o "h" não fica sozinho na linha de baixo.
     await userEvent.click(within(abas()).getByRole('link', { name: 'Modelos de mensagem' }));
-    await screen.findByRole('heading', { level: 1, name: 'Administração · modelos de mensagem' });
+    await screen.findByRole('heading', { level: 1, name: 'Configurações · modelos de mensagem' });
     expect(screen.getByText(/^Nova ocorrência de/).textContent).toBe('Nova ocorrência de {município} ({tipo}). Encaminhe em até 24 h: {link}');
     expect(screen.getByText(/^Na hora; lembrete/).textContent).toBe('Na hora; lembrete se não tratada em 24 h');
   });
 
   test('T11-08: as 4 abas sem desenho, no padrão de tabela', async () => {
     await abrir('cadastro');
-    expect(screen.getByRole('heading', { level: 1, name: 'Administração · cadastro único (com o ICA)' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Configurações · cadastro único (com o ICA)' })).toBeInTheDocument();
     expect(within(abas()).getByRole('link', { name: 'Cadastro único (com o ICA)' })).toHaveAttribute('aria-current', 'page');
-    // "Administração" na barra leva às Parâmetros: aqui ele é a seção ("true"), e só a aba da Z1 é a página atual.
+    // "Configurações" na barra leva às Parâmetros: aqui ele é a seção ("true"), e só a aba da Z1 é a página atual.
     const barra = screen.getByRole('navigation', { name: 'Telas do Semáforo' });
-    expect(within(barra).getByRole('link', { name: 'Administração' })).toHaveAttribute('aria-current', 'true');
+    expect(within(barra).getByRole('link', { name: 'Configurações' })).toHaveAttribute('aria-current', 'true');
     // Sem desenho, sem "Como ler esta tela": sem a bolinha "1" (G8) e sem a pergunta, que é a dos Parâmetros. O lugar
     // da bolinha fica vazio: as abas não pulam 32 px ao trocar de aba.
     expect(bolinhaDasAbas()).toBeEmptyDOMElement();
@@ -334,13 +334,13 @@ describe('Tela 11 · Administração', { timeout: 20000 }, () => {
     expect(screen.getByRole('link', { name: `${primeiro.nome}-${primeiro.uf}` })).toHaveAttribute('href', `/integra/semaforo/municipio/${primeiro.id}`);
 
     await userEvent.click(within(abas()).getByRole('link', { name: 'Feriados' }));
-    await screen.findByRole('heading', { level: 1, name: 'Administração · feriados' });
+    await screen.findByRole('heading', { level: 1, name: 'Configurações · feriados' });
     expect(screen.getAllByText('Data Magna do Ceará')).toHaveLength(2);
     expect(screen.getByText('25/03/2027')).toBeInTheDocument();
     expect(screen.getByText(SEM_DESENHO)).toBeInTheDocument();
     for (const [aba, titulo] of [
-      ['Modelos de mensagem', 'Administração · modelos de mensagem'],
-      ['Auditoria', 'Administração · auditoria'],
+      ['Modelos de mensagem', 'Configurações · modelos de mensagem'],
+      ['Auditoria', 'Configurações · auditoria'],
     ] as const) {
       await userEvent.click(within(abas()).getByRole('link', { name: aba }));
       await screen.findByRole('heading', { level: 1, name: titulo });
@@ -363,7 +363,7 @@ describe('Tela 11 · Administração', { timeout: 20000 }, () => {
     expect(linhas()).toHaveLength(20);
 
     await userEvent.click(within(abas()).getByRole('link', { name: 'Auditoria' }));
-    await screen.findByRole('heading', { level: 1, name: 'Administração · auditoria' });
+    await screen.findByRole('heading', { level: 1, name: 'Configurações · auditoria' });
     await userEvent.selectOptions(screen.getByLabelText('Tipo'), 'parametros');
     act(() => {
       window.dispatchEvent(new Event('beforeprint'));
@@ -406,7 +406,7 @@ describe('Tela 11 · Administração', { timeout: 20000 }, () => {
     expect(linhas).toContainEqual(['25/03/2027', 'Data Magna do Ceará', expect.any(String)]);
 
     await userEvent.click(within(abas()).getByRole('link', { name: 'Modelos de mensagem' }));
-    await screen.findByRole('heading', { level: 1, name: 'Administração · modelos de mensagem' });
+    await screen.findByRole('heading', { level: 1, name: 'Configurações · modelos de mensagem' });
     await userEvent.click(screen.getByRole('button', { name: 'planilha' }));
     const [nomeM, cabecalhoM, linhasM] = baixar.mock.lastCall!;
     expect(nomeM).toBe('semaforo_modelos_de_mensagem.csv');
@@ -431,7 +431,7 @@ describe('Tela 11 · Administração', { timeout: 20000 }, () => {
     const ficha = screen.getAllByRole('link').find((l) => l.getAttribute('href')?.startsWith('/integra/semaforo/municipio/'))!;
     await userEvent.click(ficha);
     await userEvent.click(await screen.findByRole('link', { name: 'Voltar à auditoria' }));
-    await screen.findByRole('heading', { level: 1, name: 'Administração · auditoria' });
+    await screen.findByRole('heading', { level: 1, name: 'Configurações · auditoria' });
     expect(tipo()).toHaveDisplayValue('Cores publicadas');
   });
 
@@ -497,7 +497,7 @@ describe('Tela 11 · Administração', { timeout: 20000 }, () => {
         <SemaforoDemoProvider dados={DADOS}>
           <Anotar />
           <Routes>
-            <Route path="/integra/semaforo/administracao/:aba" element={<Administracao />} />
+            <Route path="/integra/semaforo/configuracoes/:aba" element={<Administracao />} />
           </Routes>
         </SemaforoDemoProvider>
       </MemoryRouter>,

@@ -233,6 +233,7 @@ ACCESS_POLICIES: Final[dict[str, frozenset[str]]] = {
     # Frozenset vazio é sentinela: nenhuma capacidade sozinha abre. A SPE precisa do vínculo E de `access_integra`;
     # a gerente da Superintendência entra pelo vínculo.
     "access_ica": frozenset(),
+    # Vale também para as Configurações do Semáforo e do Deslocamento (decisão do dono de 03/12/2026).
     "manage_ica_pesos": frozenset(),
 }
 
@@ -663,7 +664,7 @@ def _user_e_da_spe(
     capacidades: AbstractSet[str] | None = None,
 ) -> bool:
     """A SPE (decisão do dono de 03/12/2026): vínculo EQUIPE ou GERENTE vigente na gerência `SPE` ativa E a
-    capacidade `access_integra`, que vem da função dela. É a policy `manage_ica_pesos` (Pesos e faixas, Comparativo).
+    capacidade `access_integra`, que vem da função dela. É a policy `manage_ica_pesos` (Configurações das ferramentas da Integra, Comparativo).
 
     Sem bypass de superuser (`user_has_policy` decide antes). Sem grupo nem dado novo: o vínculo e a função que já
     abrem a Integra. `capacidades` vale só para o simulador `rbac_diff`; o vínculo é o de hoje.

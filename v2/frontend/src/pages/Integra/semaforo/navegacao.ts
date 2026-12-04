@@ -31,7 +31,8 @@ export const ITENS: Record<ChaveItem, { rotulo: string; rota: string }> = {
   rede: { rotulo: 'Semáforo', rota: 'rede' },
   indicadores: { rotulo: 'Indicadores para a SPE', rota: 'indicadores' },
   tarefas: { rotulo: 'Tarefas', rota: 'tarefas' },
-  administracao: { rotulo: 'Administração', rota: 'administracao/parametros' },
+  // A Tela 11 se chama Configurações desde a decisão do dono de 03/12/2026 (o mesmo nome em cada ferramenta da Integra).
+  administracao: { rotulo: 'Configurações', rota: 'configuracoes/parametros' },
   gestora: { rotulo: 'Meu painel', rota: 'gestora' },
   municipios: { rotulo: 'Municípios', rota: 'municipios' },
   // A p10 mostra "Registrar" ativo na Tela 9.
@@ -121,7 +122,7 @@ const ACENDE: readonly (readonly [RegExp, readonly ChaveItem[]])[] = [
   [/^rede$/, ['rede']],
   [/^indicadores$/, ['indicadores']],
   [/^tarefas$/, ['tarefas']],
-  [/^administracao(\/|$)/, ['administracao']],
+  [/^configuracoes(\/|$)/, ['administracao']],
   [/^gestora$/, ['gestora']],
   [/^municipios?(\/|$)/, ['municipios']],
   [/^escuta\/nova$/, ['registrar']],
@@ -141,7 +142,7 @@ export function itemAtivo(menu: readonly ChaveItem[], caminho: string): ChaveIte
 
 /**
  * A rota é a própria tela do item (`aria-current="page"`) ou uma subtela dele (`"true"`): a Ficha e o plano de ação em
- * "Municípios", a devolutiva em "Meus relatórios", a ocorrência da gestora em "Registrar". "Administração" é a seção
+ * "Municípios", a devolutiva em "Meus relatórios", a ocorrência da gestora em "Registrar". "Configurações" é a seção
  * em todas as abas, também nas Parâmetros, para onde ele leva: fica com o `"true"`, e o `"page"` é só da aba ativa da Z1
  * (sem ele, o leitor de tela dizia "página atual" duas vezes).
  */
@@ -263,7 +264,7 @@ export const TELAS_DO_DESENHO = {
     pagina: 11,
   },
   administracao: {
-    titulo: 'Administração · parâmetros do Semáforo',
+    titulo: 'Configurações · parâmetros do Semáforo',
     linhaDeCima: 'Tela 11 · SPE e gestora operacional',
     pergunta: 'como ajustar limites e prazos sem reprogramar o sistema?',
     pagina: 12,
@@ -285,7 +286,7 @@ export const TELAS_POR_VIR = {
 } as const satisfies Record<string, DadosDaTela & { marco: number }>;
 
 /**
- * As abas da Tela 11 (`administracao/:aba`, p12 Z1), na ordem do desenho: o texto da aba e o nome que entra no título;
+ * As abas da Tela 11 (`configuracoes/:aba`, p12 Z1), na ordem do desenho: o texto da aba e o nome que entra no título;
  * `parametros` é a padrão e a única desenhada. As outras 4 não têm desenho no PDF (D17).
  */
 export const ABAS_ADMINISTRACAO = {

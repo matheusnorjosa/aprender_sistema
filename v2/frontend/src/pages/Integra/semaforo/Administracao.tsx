@@ -1,6 +1,7 @@
 /**
- * Tela 11 · Administração (V3 p. 12; V2 p. 18, seção 10.8): restrita à SPE e à gestora operacional. As 5 abas da Z1
- * são rotas (`administracao/:aba`, N46); "Parâmetros" é a desenhada (`ParametrosDoSemaforo`). As outras 4 não têm
+ * Tela 11 · Configurações (V3 p. 12, "Administração"; V2 p. 18, seção 10.8): o V2 a restringe à SPE e à gestora
+ * operacional; por decisão do dono de 03/12/2026, ela se chama Configurações, como em cada ferramenta da Integra, e só a
+ * SPE e os superusuários a abrem (`SemaforoRoutes`). As 5 abas da Z1 são rotas (`configuracoes/:aba`, N46); "Parâmetros" é a desenhada (`ParametrosDoSemaforo`). As outras 4 não têm
  * desenho no PDF (D17) e seguem o padrão de tabela das Z2 e Z3 (T11-08): o cadastro com a lista, os modelos de mensagem
  * com o texto, os feriados com a data e o nome, e a auditoria com data, quem, o quê, de e para (toda alteração: os
  * parâmetros, as cores publicadas e os registros da sessão). Na demonstração, as 4 são só consulta, e só os Parâmetros
@@ -40,7 +41,7 @@ function AbasDaAdministracao({ ativa }: { ativa: AbaAdministracao }): JSX.Elemen
       <span aria-hidden="true" className="flex w-6 shrink-0 pt-2.5">
         {ativa === 'parametros' && <Bolinha numero={1} />}
       </span>
-      <nav aria-label="Áreas da administração" className="min-w-0 flex-1">
+      <nav aria-label="Áreas das configurações" className="min-w-0 flex-1">
         {/* `role`: sem ele, o VoiceOver não anuncia como lista um `ul` com `list-style: none` (como no `ComoLerEstaTela`). */}
         <ul role="list" className="m-0 flex list-none flex-wrap p-0">
           {(Object.keys(ABAS_ADMINISTRACAO) as AbaAdministracao[]).map((chave) => {
@@ -48,7 +49,7 @@ function AbasDaAdministracao({ ativa }: { ativa: AbaAdministracao }): JSX.Elemen
             return (
               <li key={chave}>
                 <Link
-                  to={`${RAIZ}/administracao/${chave}`}
+                  to={`${RAIZ}/configuracoes/${chave}`}
                   aria-current={atual ? 'page' : undefined}
                   // No contraste alto do Windows, a sombra do sublinhado some: lá, a ativa ganha o sublinhado de texto.
                   className={`inline-block px-3 py-2.5 text-[15px] no-underline hover:underline ${atual ? 'font-bold forced-colors:underline forced-colors:decoration-[3px] forced-colors:underline-offset-8' : ''}`}
@@ -462,7 +463,7 @@ const ABA: Record<Exclude<AbaAdministracao, 'parametros'>, () => JSX.Element> = 
 
 /** G8: o "Como ler esta tela" e o "Por que assim" da p. 12, com o texto do desenho. */
 const COMO_LER = [
-  { titulo: 'Onde estou:', texto: 'as cinco áreas da administração: cadastro único com o ICA, parâmetros, mensagens, feriados e auditoria.' },
+  { titulo: 'Onde estou:', texto: 'as cinco áreas das configurações: cadastro único com o ICA, parâmetros, mensagens, feriados e auditoria.' },
   { titulo: 'Faixas de cor:', texto: 'os limites de verde e amarelo de cada indicador, editáveis.' },
   {
     titulo: 'Prazos:',
@@ -481,7 +482,7 @@ const POR_QUE =
 /** Tela 11: uma das 5 abas, com o nome dela no título; sem aba, ou com uma que não existe, a de parâmetros. */
 export default function Administracao(): JSX.Element {
   const { aba = '' } = useParams();
-  if (!Object.hasOwn(ABAS_ADMINISTRACAO, aba)) return <Navigate to={`${RAIZ}/administracao/parametros`} replace />;
+  if (!Object.hasOwn(ABAS_ADMINISTRACAO, aba)) return <Navigate to={`${RAIZ}/configuracoes/parametros`} replace />;
   const ativa = aba as AbaAdministracao;
   const { administracao } = TELAS_DO_DESENHO;
   if (ativa === 'parametros') {
@@ -496,7 +497,7 @@ export default function Administracao(): JSX.Element {
   // Só a aba de parâmetros tem desenho (p. 12); as outras 4 ficam sem página (D17) e sem a pergunta, que é a dela.
   const { pagina: _pagina, pergunta: _pergunta, ...semDesenho } = administracao;
   return (
-    <TelaDoDesenho tela={{ ...semDesenho, titulo: `Administração · ${ABAS_ADMINISTRACAO[ativa].titulo}` }}>
+    <TelaDoDesenho tela={{ ...semDesenho, titulo: `Configurações · ${ABAS_ADMINISTRACAO[ativa].titulo}` }}>
       <AbasDaAdministracao ativa={ativa} />
       <Nota>Sem desenho no PDF: montada com as peças do desenho.</Nota>
       {/* T11-08: o padrão de tabela das Z2 e Z3, com o texto no topo da célula (o antd centraliza na vertical). */}

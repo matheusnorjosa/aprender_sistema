@@ -741,8 +741,8 @@ describe('Ficha do município: voltar para a tela de origem', { timeout: 20000 }
     // O Mapa não leva à Ficha; o coordenador, o Relacionamento e o articulador não a abrem (D5): o Registrar da gestora, sim.
     [`${R}/escuta/nova?municipio=${ID_HORIZONTE}`, 'Voltar ao registro da reunião de escuta', null],
     // Tela 11: a SPE volta à aba de onde abriu a Ficha, e não ao Comitê.
-    [`${R}/administracao/cadastro`, 'Voltar ao cadastro único', null],
-    [`${R}/administracao/auditoria`, 'Voltar à auditoria', null],
+    [`${R}/configuracoes/cadastro`, 'Voltar ao cadastro único', null],
+    [`${R}/configuracoes/auditoria`, 'Voltar à auditoria', null],
   ];
 
   test.each(ORIGENS)('aberta de %s: "%s"', async (origem, rotulo, preparar) => {

@@ -4,10 +4,11 @@
  *
  * Montado em `/integra/ica/*` por `IntegraRoutes`. O menu é uma lista de links que quebra linha
  * (sem rolagem horizontal em nenhuma largura); a tela atual leva `aria-current="page"`.
- * A ficha do coordenador abre pelo painel (`coordenador/:id`), sem item no menu.
+ * A ficha do coordenador abre pelo painel (`coordenador/:id`), sem item no menu. Configurações (os pesos e as faixas) é o
+ * último item, como em cada ferramenta da Integra (decisão do dono de 03/12/2026); o endereço antigo `pesos` leva a ela.
  *
  * Trava de verdade (decisão do dono de 03/12/2026, saída A): o ICA inteiro exige a policy `access_ica` (SPE, as 5
- * gerentes da Superintendência e os superusuários; a Diretoria não) e Pesos e faixas e Comparativo exigem
+ * gerentes da Superintendência e os superusuários; a Diretoria não) e Configurações e Comparativo exigem
  * `manage_ica_pesos` (SPE e superusuários). Quem não tem vê `SemAcessoIca`, e o menu esconde o que a conta não abre.
  * Quem decide é o servidor (`/api/me/policies/`).
  */
@@ -34,11 +35,11 @@ import VisaoGerencia from './VisaoGerencia';
 const TELAS_DO_ICA: readonly { para: string; rotulo: string; fim?: boolean; daSpe?: boolean }[] = [
   { para: '/integra/ica', rotulo: 'Painel', fim: true },
   { para: '/integra/ica/simulador', rotulo: 'Simulador' },
-  { para: '/integra/ica/pesos', rotulo: 'Pesos e faixas', daSpe: true },
   { para: '/integra/ica/gerencias', rotulo: 'Por gerência' },
   { para: '/integra/ica/comparativo', rotulo: 'Comparativo', daSpe: true },
   { para: '/integra/ica/historico', rotulo: 'Histórico' },
   { para: '/integra/ica/alertas', rotulo: 'Alertas' },
+  { para: '/integra/ica/configuracoes', rotulo: 'Configurações', daSpe: true },
 ];
 
 /**
@@ -55,12 +56,12 @@ const TELAS_DA_SPE: ReadonlySet<string> = new Set(
 
 /**
  * O aviso "Na versão real, quem vê esta tela: …" da tela aberta e quem a abre no protótipo. A chave de `quemVe.ts` é
- * o primeiro trecho do caminho (o índice é `painel`); endereço desconhecido, que ainda vai voltar para o painel, fica
- * sem aviso.
+ * o primeiro trecho do caminho (o índice é `painel`; `configuracoes` usa a linha `pesos`); endereço desconhecido, que
+ * ainda vai voltar para o painel, fica sem aviso.
  */
 function useAvisoQuemVe(): { aviso: string; noPrototipo: string } | null {
   const chave = useMatch('/integra/ica/:tela/*')?.params.tela ?? 'painel';
-  const tela = (QUEM_VE as Partial<Record<string, TelaQuemVe>>)[chave];
+  const tela = (QUEM_VE as Partial<Record<string, TelaQuemVe>>)[chave === 'configuracoes' ? 'pesos' : chave];
   if (tela?.modulo !== 'ICA') return null;
   return { aviso: tela.aviso, noPrototipo: TELAS_DA_SPE.has(chave) ? NO_PROTOTIPO.daSpe : NO_PROTOTIPO.ica };
 }
@@ -129,7 +130,8 @@ export default function IcaRoutes(): JSX.Element {
         <Route index element={<PainelIca />} />
         <Route path="coordenador/:id" element={<FichaCoordenador />} />
         <Route path="simulador" element={<Simulador />} />
-        <Route path="pesos" element={soDaSpe(<PesosFaixas />)} />
+        <Route path="configuracoes" element={soDaSpe(<PesosFaixas />)} />
+        <Route path="pesos" element={<Navigate to="/integra/ica/configuracoes" replace />} />
         <Route path="gerencias" element={<VisaoGerencia />} />
         <Route path="comparativo" element={soDaSpe(<Comparativo />)} />
         <Route path="historico" element={<Historico />} />

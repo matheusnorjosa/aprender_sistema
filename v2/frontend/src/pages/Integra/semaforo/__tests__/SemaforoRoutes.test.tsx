@@ -9,10 +9,11 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, test } from 'vitest';
 
+import { AcessoContext, montarAcesso } from '../../../../contexts/AcessoContext';
 import IntegraLayout from '../../IntegraLayout';
 import { aplicarVermelhoAutomatico, avaliarMunicipio, gerarDadosSemaforo, HISTORIAS_SEMAFORO } from '../dados';
 import SemaforoRoutes from '../SemaforoRoutes';
-import { renderTelaSemaforo } from './telaSemaforo';
+import { POLICIES_DA_SPE, renderTelaSemaforo } from './telaSemaforo';
 
 const R = '/integra/semaforo';
 const DADOS = gerarDadosSemaforo();
@@ -24,20 +25,23 @@ function Endereco(): JSX.Element {
   return <output aria-label="Endereço">{pathname}</output>;
 }
 
-function abrir(rota: string, dados = DADOS): void {
+/** `policies`: o que o servidor entregaria; por padrão, a SPE, que abre as Configurações. */
+function abrir(rota: string, dados = DADOS, policies: readonly string[] = POLICIES_DA_SPE): void {
   render(
     <MemoryRouter initialEntries={[rota]}>
-      <Routes>
-        <Route
-          path={`${R}/*`}
-          element={
-            <>
-              <SemaforoRoutes dados={dados} />
-              <Endereco />
-            </>
-          }
-        />
-      </Routes>
+      <AcessoContext.Provider value={montarAcesso(policies, null)}>
+        <Routes>
+          <Route
+            path={`${R}/*`}
+            element={
+              <>
+                <SemaforoRoutes dados={dados} />
+                <Endereco />
+              </>
+            }
+          />
+        </Routes>
+      </AcessoContext.Provider>
     </MemoryRouter>,
   );
 }
@@ -83,7 +87,7 @@ describe('Semáforo — Mapa da plataforma como índice (v3_p01)', { timeout: 20
     const secao = await screen.findByRole('region', { name: 'Sete perfis, sete portas de entrada' });
     const cartoes = within(within(secao).getByRole('list')).getAllByRole('listitem');
     expect(cartoes.map((c) => c.textContent)).toEqual([
-      'SPE e gestora operacional“Qual a cor de cada município neste ciclo?”Entra em: Tela 1 · Painel do ComitêTambém usa: Tela 4 · Indicadores para a SPE e Tela 11 · Administração',
+      'SPE e gestora operacional“Qual a cor de cada município neste ciclo?”Entra em: Tela 1 · Painel do ComitêTambém usa: Tela 4 · Indicadores para a SPE e Tela 11 · Configurações',
       'Gestora de referência“O que preciso fazer esta semana na minha carteira?”Entra em: Tela 3 · Painel da gestoraRegistra na Tela 9 · Reunião de escuta',
       'Gestora pedagógica“Quais formações observar e quais coordenadores precisam de apoio?”Entra em: Tela 6 · Painel da gestora pedagógicaParticipa da Tela 1 · Comitê',
       'Coordenador pedagógico“O que tenho a enviar e como estou sendo percebido?”Entra em: Tela 7 · Painel do coordenadorsugestão',
@@ -138,12 +142,13 @@ describe('Semáforo — rotas da seção 2.1', { timeout: 20000 }, () => {
     ['ocorrencias', 'Minhas ocorrências', null],
     ['escuta/nova?municipio=5', 'Registro da reunião de escuta e do momento reservado', null],
     ['pesquisa', 'Pesquisa de satisfação no celular', null],
-    // PR P2: a Tela 11 chegou. As outras 4 abas não têm desenho (D17): o título diz a aba.
-    ['administracao/parametros', 'Administração · parâmetros do Semáforo', null],
-    ['administracao/cadastro', 'Administração · cadastro único (com o ICA)', null],
-    ['administracao/mensagens', 'Administração · modelos de mensagem', null],
-    ['administracao/feriados', 'Administração · feriados', null],
-    ['administracao/auditoria', 'Administração · auditoria', null],
+    // PR P2: a Tela 11 chegou. As outras 4 abas não têm desenho (D17): o título diz a aba. Desde 03/12/2026 ela se chama
+    // Configurações (decisão do dono: o mesmo nome em cada ferramenta).
+    ['configuracoes/parametros', 'Configurações · parâmetros do Semáforo', null],
+    ['configuracoes/cadastro', 'Configurações · cadastro único (com o ICA)', null],
+    ['configuracoes/mensagens', 'Configurações · modelos de mensagem', null],
+    ['configuracoes/feriados', 'Configurações · feriados', null],
+    ['configuracoes/auditoria', 'Configurações · auditoria', null],
   ];
 
   test.each(ROTAS)('%s: "%s", na moldura', async (rota, titulo, aviso) => {
@@ -203,8 +208,13 @@ describe('Semáforo — rotas da seção 2.1', { timeout: 20000 }, () => {
   test.each([
     ['lider', 'indicadores'],
     ['relatorio-mensal', 'coordenador'],
-    ['administracao', 'administracao/parametros'],
-    ['administracao/nao-existe', 'administracao/parametros'],
+    ['configuracoes', 'configuracoes/parametros'],
+    ['configuracoes/nao-existe', 'configuracoes/parametros'],
+    // Os endereços antigos da Tela 11 levam às Configurações, com a aba (decisão do dono de 03/12/2026).
+    ['administracao', 'configuracoes/parametros'],
+    ['administracao/cadastro', 'configuracoes/cadastro'],
+    ['administracao/auditoria', 'configuracoes/auditoria'],
+    ['administracao/nao-existe', 'configuracoes/parametros'],
     ['nao-existe', ''],
   ])('%s vai para "%s"', async (antiga, nova) => {
     abrir(`${R}/${antiga}`);

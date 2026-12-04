@@ -62,7 +62,7 @@ const FERRAMENTAS: readonly Ferramenta[] = [
   },
   {
     titulo: 'DFF',
-    descricao: 'Observação de formação e PDI, no endereço de sempre. Na versão real, o sistema lê a observação de lá (decisão 94).',
+    descricao: 'PDI, no endereço de sempre. Na versão real, a observação de formação nasce no Semáforo (Tela 6) e vai como insumo para o PDI.',
     icone: <ReadOutlined />,
     destino: { tipo: 'externo', href: EXTERNAL_URLS.DFF_PLATFORM },
   },

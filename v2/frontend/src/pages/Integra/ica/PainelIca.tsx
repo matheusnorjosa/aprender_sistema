@@ -1,9 +1,9 @@
 /**
  * ICA — Painel geral (DADOS SIMULADOS).
  *
- * Leitura rápida no topo (cartões por estrato, média e dispersão), o detalhe logo abaixo (barras por
+ * Leitura rápida no topo (cartões por carga, média e dispersão), o detalhe logo abaixo (barras por
  * coordenador sobre as faixas, com a linha da média 100) e a tabela com todos os componentes.
- * Filtros: gerência, atuação, estrato e semestre (o semestre anterior usa a versão de pesos que valia
+ * Filtros: gerência, atuação, carga e semestre (o semestre anterior usa a versão de pesos que valia
  * nele). Os filtros ficam no endereço (?gerencia=2&estrato=sobrecarga): o "Voltar ao painel" da ficha
  * devolve a tela como estava. O nome abre a ficha do coordenador. Exporta o que está filtrado em
  * planilha e imprime em PDF, com uma linha só do papel que diz os filtros aplicados.
@@ -49,7 +49,7 @@ function avisosDe(r: ResultadoCoordenador): string[] {
   return avisos;
 }
 
-/** Valor do filtro de estrato para quem está sem municípios (fora dos estratos, PDF seção 3). */
+/** Valor do filtro de carga (estrato, no código) para quem está sem municípios (fora das faixas, PDF seção 3). */
 const SEM_MUNICIPIOS = 'sem_municipios';
 
 /** Valor do filtro de semestre para o recálculo da sessão (só existe depois de uma mudança). */
@@ -113,11 +113,11 @@ export default function PainelIca(): JSX.Element {
   const textoDaBusca = busca.toString();
   const estadoDoLink = { buscaDoPainel: textoDaBusca === '' ? '' : `?${textoDaBusca}` };
   const nomeDoEstratoFiltrado =
-    estrato === '' ? 'todos' : estrato === SEM_MUNICIPIOS ? 'Sem municípios' : (ESTRATOS.find((e) => e.chave === estrato)?.nome ?? estrato);
+    estrato === '' ? 'todas' : estrato === SEM_MUNICIPIOS ? 'Sem municípios' : (ESTRATOS.find((e) => e.chave === estrato)?.nome ?? estrato);
   const filtrosAplicados = [
     `Gerência: ${gerencia === '' ? 'todas' : nomeDaGerencia(Number(gerencia))}`,
     `Atuação: ${atuacao === '' ? 'todas' : (ROTULO_ATUACAO[atuacao as Atuacao] ?? atuacao)}`,
-    `Estrato: ${nomeDoEstratoFiltrado}`,
+    `Carga: ${nomeDoEstratoFiltrado}`,
     `Semestre: ${nestaDemonstracao ? ROTULO_AGORA : `${semestre}${atual ? ' (atual)' : ''}`}`,
   ].join(' · ');
 
@@ -164,7 +164,6 @@ export default function PainelIca(): JSX.Element {
       responsive: VISIVEL_A_PARTIR.xl,
       render: (_v, r) => formatarHoras(r.valores.deslocamento),
     },
-    { title: 'Estados', key: 'estados', width: 80, responsive: VISIVEL_A_PARTIR.xxl, render: (_v, r) => r.valores.estados },
     { title: 'Gerência', key: 'gerencia', responsive: VISIVEL_A_PARTIR.xxl, render: (_v, r) => nomeDaGerencia(r.coordenador.gerencia) },
     { title: 'Atuação', key: 'atuacao', responsive: VISIVEL_A_PARTIR.xxl, render: (_v, r) => ROTULO_ATUACAO[r.coordenador.atuacao] },
   ];
@@ -177,13 +176,12 @@ export default function PainelIca(): JSX.Element {
         'Gerência',
         'Atuação',
         'ICA',
-        'Estrato',
+        'Carga',
         'Municípios ativos',
         'Frentes',
         'Turmas',
         'Professores',
         'Deslocamento (horas)',
-        'Estados',
         'Avisos',
       ],
       filtrados.map((r) => [
@@ -197,7 +195,6 @@ export default function PainelIca(): JSX.Element {
         r.valores.turmas,
         r.valores.professores,
         Math.round(r.valores.deslocamento * 100) / 100,
-        r.valores.estados,
         avisosDe(r).join(', '),
       ]),
     );
@@ -210,7 +207,9 @@ export default function PainelIca(): JSX.Element {
       </Title>
       <p className="mb-4">
         {retrato
-          ? `Retrato de ${retrato.semestre}, calculado em ${formatarDia(retrato.calculado_em)} com a ${retrato.versao.nome}.`
+          ? `Retrato de ${retrato.semestre}, calculado em ${formatarDia(retrato.calculado_em)}${
+              retrato.refeitoNoPrototipo ? ' e refeito no protótipo' : ''
+            } com a ${retrato.versao.nome}.`
           : nestaDemonstracao
             ? `Agora, nesta demonstração: semestre ${dados.semestre_atual} recalculado com as mudanças desta sessão e a ${versaoVigente.nome}.`
             : `Semestre ${dados.semestre_atual} (atual), com a ${versaoVigente.nome}.`}{' '}
@@ -246,10 +245,10 @@ export default function PainelIca(): JSX.Element {
         </div>
         <div>
           <label htmlFor="ica-filtro-estrato" className={CLASSE_ROTULO}>
-            Estrato
+            Carga
           </label>
           <select id="ica-filtro-estrato" className={CLASSE_CAMPO} value={estrato} onChange={(e) => filtrar('estrato', e.target.value)}>
-            <option value="">Todos</option>
+            <option value="">Todas</option>
             {ESTRATOS.map((e) => (
               <option key={e.chave} value={e.chave}>
                 {e.nome}

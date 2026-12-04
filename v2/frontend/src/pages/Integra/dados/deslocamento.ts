@@ -53,7 +53,6 @@ export interface RegraDoCalculo {
 }
 
 export interface FiltroDeslocamento {
-  uf?: UFCode;
   faixa?: FaixaDeslocamento;
   meio?: MeioDeslocamento;
 }
@@ -85,14 +84,13 @@ export function contarPorMeio(municipios: readonly MunicipioDeslocamento[]): Rec
   return contagem;
 }
 
-/** Filtra por UF, faixa e meio; o critério ausente não filtra. */
+/** Filtra por faixa e meio; o critério ausente não filtra. */
 export function filtrarDeslocamento(
   municipios: readonly MunicipioDeslocamento[],
   filtro: FiltroDeslocamento,
 ): MunicipioDeslocamento[] {
   return municipios.filter(
     (m) =>
-      (filtro.uf === undefined || m.uf === filtro.uf) &&
       (filtro.faixa === undefined || m.faixa === filtro.faixa) &&
       (filtro.meio === undefined || m.meio === filtro.meio),
   );

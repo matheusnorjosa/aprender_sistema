@@ -5,9 +5,22 @@
 /*
  * Foco visível em todo link da Integra (WCAG 2.4.7). O reset do antd zera o contorno de qualquer link
  * dentro do Layout com `:where(.css-…) a:focus { outline: 0 }` (especificidade 0,1,1); esta regra tem
- * 0,2,1 e vence. Uma regra só, em vez de uma classe em cada Link.
+ * 0,2,1 e vence. Uma regra só, em vez de uma classe em cada Link. O botão com cara de link do Semáforo (`sem-link`:
+ * "PDF", "planilha", "Ver tabela") ganha o mesmo contorno, e não o anel do navegador colado nas letras.
  */
-.integra a:focus-visible {
+.integra a:focus-visible,
+.integra .sem-link:focus-visible {
+  outline: 2px solid var(--as-primary-dark);
+  outline-offset: 2px;
+}
+
+/*
+ * No Semáforo, o anel de foco do antd sai do `colorPrimaryBorder` do tema (#7dad88, 2,56:1 no branco; a WCAG 1.4.11
+ * pede 3:1). O mesmo verde-escuro dos links. Especificidade 0,4,0: vence o `:where(.css-…).ant-btn:…:focus-visible` e o
+ * `:where(.css-…).ant-table-wrapper .ant-table-row-expand-icon:focus-visible` (o "+" das linhas da tabela).
+ */
+.integra-semaforo .ant-btn:not(:disabled):focus-visible,
+.integra-semaforo .ant-table-wrapper .ant-table-row-expand-icon:focus-visible {
   outline: 2px solid var(--as-primary-dark);
   outline-offset: 2px;
 }
@@ -64,6 +77,97 @@
   text-transform: uppercase;
 }
 
+/*
+ * Semáforo: a paleta do desenho V3 (02/12/2026), só debaixo de `.integra-semaforo`; o ICA e o Deslocamento continuam
+ * no desenho do DFF. As cores vêm de `visual.ts` (`VISUAL_SEMAFORO`) pelas variáveis `--sem-*` que o Semáforo põe no
+ * próprio elemento. O fundo da página é a única cor escrita aqui: ele pinta a moldura de fora (`:has`), que não lê as
+ * variáveis do Semáforo. Fundo, painel, cartões, tabela e links só no tema claro (`.integra-dff`), como o desenho do
+ * DFF; hoje o sistema força o tema claro (`ThemeContext`), e o Semáforo no escuro ainda não foi conferido.
+ */
+@media screen {
+  .integra-dff:has(.integra-semaforo) {
+    background: #f7faf8;
+  }
+}
+
+.integra-dff .integra-semaforo .sem-painel {
+  background: #fff;
+  border: 1px solid var(--sem-borda);
+  border-radius: 12px;
+}
+
+.integra-dff .integra-semaforo .ant-card {
+  border-color: var(--sem-borda);
+  box-shadow: none;
+}
+
+/* Cabeçalho da tabela do desenho: fundo da página, cinza-escuro semi-negrito, sem caixa alta. */
+.integra-dff .integra-semaforo thead th {
+  background: var(--sem-fundo);
+  color: var(--sem-texto-cabecalho);
+  font-size: inherit;
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+/* L6: link de texto verde e sublinhado (o sublinhado vem da regra `.integra a:not([class])`, acima). */
+.integra-dff .integra-semaforo a:not([class]),
+.integra-dff .integra-semaforo .sem-link {
+  color: var(--sem-link);
+}
+
+/*
+ * As reticências da paginação ("•••", que recebem foco: "Próximas 5 páginas") no cinza de apoio (4,99:1 no branco): a do
+ * antd (rgba(0, 0, 0, 0.25)) dá 1,83:1, e a WCAG 1.4.11 pede 3:1. A auditoria da Tela 11 tem mais de 5 páginas.
+ * São 5 classes: a regra do antd tem 4 (o `:where` do hash não conta).
+ */
+.integra-dff .integra-semaforo .ant-pagination .ant-pagination-item-container .ant-pagination-item-ellipsis {
+  color: var(--sem-apoio);
+}
+
+/* L8: a linha em foco (a última ata da Ficha, N3) com a borda verde de 2 px nos quatro lados. */
+.integra-semaforo .linha-destaque > td {
+  box-shadow: inset 0 2px 0 #29aa54, inset 0 -2px 0 #29aa54;
+}
+.integra-semaforo .linha-destaque > td:first-child {
+  box-shadow: inset 2px 0 0 #29aa54, inset 0 2px 0 #29aa54, inset 0 -2px 0 #29aa54;
+}
+.integra-semaforo .linha-destaque > td:last-child {
+  box-shadow: inset -2px 0 0 #29aa54, inset 0 2px 0 #29aa54, inset 0 -2px 0 #29aa54;
+}
+
+/* A14: rádio e caixa de marcar no verde do desenho, não no azul do navegador (5,38:1 no branco). */
+.integra-semaforo input[type='radio'],
+.integra-semaforo input[type='checkbox'] {
+  accent-color: var(--sem-link);
+}
+
+/* Na barra verde, o contorno de foco é branco (o verde-escuro da regra geral some no verde da barra). */
+.integra .sem-barra a:focus-visible,
+.integra .sem-barra button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+/*
+ * Botões do antd no Semáforo (WCAG 1.4.11): o antd tira o contorno de foco do verde do tema (#7dad88, 2,56:1 no branco).
+ * O verde-escuro do sistema dá 12,75:1. Especificidade 0,4,0, contra 0,3,0 da regra do antd. Vale também para o botão
+ * de expandir a linha da tabela (`ResponsiveTable`): abaixo de 1280 px, é por ele que se chega às colunas escondidas.
+ */
+.integra .integra-semaforo .ant-btn:focus-visible,
+.integra .integra-semaforo .ant-table-row-expand-icon:focus-visible {
+  outline: 2px solid var(--as-primary-dark);
+  outline-offset: 2px;
+}
+
+/* WCAG 2.4.7: no botão do calendário (4ª parada do Tab), o Chromium tira o :focus-visible e até o :focus do campo de
+   data (o foco fica dentro dele); o :focus-within continua valendo. */
+.integra .integra-semaforo input[type='date']:focus-within {
+  outline: 2px solid var(--as-primary-dark);
+  outline-offset: 2px;
+}
+
 /* Na impressão, sem fundo, borda nem sombra: o papel fica como antes. */
 @media print {
   .integra-dff {
@@ -86,6 +190,9 @@
  */
 html:has(.integra) {
   scroll-padding-top: 7rem;
+  /* O botão Dar feedback é fixo no canto de baixo: sem folga, o Tab para o controle focado embaixo dele (a coluna de
+     ação das tabelas fica nesse canto). */
+  scroll-padding-bottom: 4.5rem;
 }
 
 @media (min-width: 768px) {

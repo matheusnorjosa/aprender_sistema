@@ -2,7 +2,8 @@
  * Dados simulados do Semáforo: determinísticos, sobre os municípios reais do relatório de deslocamento,
  * com as pessoas fictícias do ICA, e com a história pronta da demonstração de 07/12/2026:
  * um vermelho com prazo vencendo hoje, um em recuperação, um que não respondeu a pesquisa em dois
- * ciclos, uma cor que o Comitê alterou com justificativa e um município em que pesquisa e ocorrências divergem.
+ * ciclos, uma cor que o Comitê alterou com justificativa, um município em que pesquisa e ocorrências divergem e um
+ * amarelo com o contato vencido e uma ocorrência sem resposta.
  */
 import { describe, expect, it } from 'vitest';
 import { contarNomesReais, guardaDeNomesReaisAtiva } from '../../__tests__/nomesReais';
@@ -11,6 +12,8 @@ import { gerarDadosSimulados } from '../../dados/gerador';
 import {
   CICLO_ATUAL_SEMAFORO,
   DATA_REFERENCIA_SEMAFORO,
+  FUNCOES_RESPONDENTE,
+  HISTORIA_DOS_RELATORIOS,
   HISTORIAS_SEMAFORO,
   aplicarVermelhoAutomatico,
   avaliarMunicipio,
@@ -20,26 +23,33 @@ import {
   gerarDadosSemaforo,
   mesesCurtosDoCiclo,
   mesesDoCiclo,
+  momentosReservados,
   periodoDoCiclo,
+  chaveDoRelatorio,
+  relatadoNoCiclo,
   tarefasDepoisDaPublicacao,
   valoresDoCiclo,
-  valoresPorProjeto,
   type ColetasSemaforo,
   type DadosSemaforo,
   type MunicipioSemaforo,
+  type ReuniaoEscuta,
 } from '../dados';
 import {
   classificar,
+  corCronograma,
   criarTarefas,
   estadoDaTarefa,
   horasEntre,
   inicioDasFormacoesNoAno,
+  reuniaoEmDia,
   situacaoDaReuniao,
   somarDiasUteis,
   tarefaAberta,
   tempoDeResposta,
   validarDecisao,
 } from '../regras';
+import { nomeDoMunicipio } from '../componentes/corEAlerta';
+import { tarefasDaGestora } from '../listaDeTarefas';
 import type { DecisaoComite, RelatorioMensal, RespostaPesquisa } from '../tipos';
 
 const dados = gerarDadosSemaforo();
@@ -121,6 +131,8 @@ describe('gerarDadosSemaforo', () => {
     }
     // A pesquisa só identifica por função; ninguém assina com nome.
     expect(dados.respostas.every((r) => r.identificacao === null)).toBe(true);
+    // V2 p. 7, "Com quem": as respostas simuladas vêm das 3 funções da pesquisa, e só delas.
+    expect(new Set(dados.respostas.map((r) => r.funcao_respondente))).toEqual(new Set(FUNCOES_RESPONDENTE));
   });
 
   it('cadastro único com o ICA: município que está no ICA tem o mesmo id, coordenador e gestora de referência', () => {
@@ -142,12 +154,12 @@ describe('gerarDadosSemaforo', () => {
     expect(contarNomesReais(JSON.stringify({ ...dados, municipios: dados.municipios.map((m) => m.projetos) }))).toBe(0);
   });
 
-  it('formatos das coletas: datas AAAA-MM-DD, 6 itens de 1 a 5, nota de 0 a 10, nada registrado depois de hoje', () => {
+  it('formatos das coletas: datas AAAA-MM-DD, 6 itens de 1 a 4 (B1), nota de 0 a 10, nada registrado depois de hoje', () => {
     for (const r of dados.respostas) {
       expect(r.respondida_em).toMatch(DATA);
       expect(r.respondida_em <= REF).toBe(true);
       expect(r.itens).toHaveLength(6);
-      expect(r.itens.every((i) => Number.isInteger(i) && i >= 1 && i <= 5)).toBe(true);
+      expect(r.itens.every((i) => Number.isInteger(i) && i >= 1 && i <= 4)).toBe(true);
       expect(Number.isInteger(r.nps) && r.nps >= 0 && r.nps <= 10).toBe(true);
       expect(r.respondida_em <= periodoDoCiclo(r.ciclo).prazo_pesquisa).toBe(r.no_prazo);
       // Decisão 76: ninguém responde antes de a gestora mandar o link.
@@ -166,16 +178,29 @@ describe('gerarDadosSemaforo', () => {
     }
   });
 
-  it('decisões 81 e 82: o sistema traz as formações e as visitas de cada projeto nos 2 meses do ciclo atual; novembro bate com o relatório entregue', () => {
+  it('decisões 81 e 82: o sistema traz as formações e as visitas de cada coordenador no município nos 2 meses do ciclo atual; novembro bate com o relatório entregue', () => {
     const novembro = dados.relatorios.filter((r) => r.mes === '2026-11');
     expect(novembro.length).toBeGreaterThan(0);
-    expect(dados.do_sistema).toHaveLength(2 * novembro.length);
+    // O sistema sabe o mês também do município cujo relatório de novembro ainda não chegou (vence hoje, na história).
+    const { municipio: h, coordenador } = HISTORIA_DOS_RELATORIOS.vence_hoje;
+    const semRelatorio = dados.municipios.find((m) => m.nome === h.nome && m.uf === h.uf)!.id;
+    const quem = dados.coordenadores.find((c) => c.nome === coordenador)!.id;
+    expect(novembro.some((r) => r.municipio === semRelatorio && r.coordenador === quem)).toBe(false);
+    expect(dados.do_sistema).toHaveLength(2 * (novembro.length + 1));
+    expect(doSistema(dados, semRelatorio, quem, '2026-11')).toBeDefined();
+    // A história dos relatórios só vale na semente da demonstração: a "cor não muda" só foi conferida nela.
+    const outra = gerarDadosSemaforo(3);
+    const nomeEm3 = (id: number) => outra.coordenadores.find((c) => c.id === id)?.nome;
+    const daHistoria = outra.relatorios.filter((r) =>
+      Object.values(HISTORIA_DOS_RELATORIOS).some((h) => r.mes === h.mes && nomeEm3(r.coordenador) === h.coordenador),
+    );
+    expect(daHistoria.length).toBeGreaterThan(0);
     for (const r of novembro) {
-      const { formacoes_previstas, formacoes_realizadas, visitas_previstas, visitas_realizadas } = r;
-      expect(doSistema(dados, r.projeto, '2026-11')).toMatchObject({ formacoes_previstas, formacoes_realizadas, visitas_previstas, visitas_realizadas });
-      expect(doSistema(dados, r.projeto, '2026-12')).toMatchObject({ municipio: r.municipio, projeto: r.projeto, mes: '2026-12' });
+      const { municipio, coordenador, formacoes_previstas, formacoes_realizadas, visitas_previstas, visitas_realizadas } = r;
+      expect(doSistema(dados, municipio, coordenador, '2026-11')).toMatchObject({ formacoes_previstas, formacoes_realizadas, visitas_previstas, visitas_realizadas });
+      expect(doSistema(dados, municipio, coordenador, '2026-12')).toMatchObject({ municipio, coordenador, mes: '2026-12' });
     }
-    expect(doSistema(dados, 999999, '2026-12')).toBeUndefined();
+    expect(doSistema(dados, novembro[0]!.municipio, 999999, '2026-12')).toBeUndefined();
   });
 
   it('o Comitê publicou os 6 ciclos fechados de todos; a cor sugerida guardada é a das regras', () => {
@@ -195,6 +220,16 @@ describe('gerarDadosSemaforo', () => {
     }
   });
 
+  it('B1: na escala de 1 a 4, a média da pesquisa dos ciclos fechados tem municípios verdes, amarelos e vermelhos', () => {
+    const fechados = situacoes.flatMap((s) => s.ciclos.slice(0, -1).map((c) => c.resultado.avaliacoes[0]!));
+    for (const cor of ['verde', 'amarelo', 'vermelho'] as const) {
+      expect(fechados.some((a) => a.indicador === 'media_pesquisa' && a.cor === cor), cor).toBe(true);
+    }
+    // E nenhuma média sai da escala.
+    const medias = fechados.filter((a) => a.cor !== 'sem_dado').map((a) => Number(a.texto.replace(',', '.')));
+    expect(medias.every((m) => m >= 1 && m <= 4)).toBe(true);
+  });
+
   it('a maioria fica verde, com alguns amarelos e poucos vermelhos', () => {
     const porCor = { verde: 0, amarelo: 0, vermelho: 0 };
     for (const s of situacoes) porCor[s.cor_vigente] += 1;
@@ -204,15 +239,16 @@ describe('gerarDadosSemaforo', () => {
     expect(porCor.vermelho).toBeLessThanOrEqual(5);
   });
 
-  it('tarefas: ids únicos; as de prazo passado que valem foram concluídas; só uma vence hoje', () => {
+  it('tarefas: ids únicos; as de prazo passado que valem foram concluídas (menos o contato de Candeias); só uma vence hoje', () => {
     expect(dados.tarefas.length).toBeGreaterThan(0);
     expect(new Set(dados.tarefas.map((t) => t.id)).size).toBe(dados.tarefas.length);
+    const candeias = municipio(HISTORIAS_SEMAFORO.ocorrencia_a_tratar).id;
     for (const t of dados.tarefas) {
       if (t.encerramento !== null) {
         // Cancelada ou substituída quando ainda estava aberta: fica guardada, sem conclusão (decisão 57).
         expect(t.concluida_em).toBeNull();
         expect(t.encerramento.em >= t.criada_em && t.encerramento.em <= t.prazo_em).toBe(true);
-      } else if (t.prazo_em < REF) {
+      } else if (t.prazo_em < REF && !(t.municipio === candeias && t.chave === 'contato_articulador')) {
         expect(t.concluida_em).not.toBeNull();
         expect(t.concluida_em! >= t.criada_em && t.concluida_em! <= t.prazo_em).toBe(true);
       } else {
@@ -230,7 +266,7 @@ describe('gerarDadosSemaforo', () => {
   });
 });
 
-describe('projetos dentro do município (decisões 46 e 51)', () => {
+describe('projetos dentro do município; relatório e pesquisa por município (B1)', () => {
   it('cada município tem os seus projetos; no ICA, um por atendimento (município × coleção × coordenador)', () => {
     for (const m of dados.municipios) {
       expect(m.projetos.length).toBeGreaterThan(0);
@@ -254,17 +290,21 @@ describe('projetos dentro do município (decisões 46 e 51)', () => {
     expect(varios.some((m) => !mesmo(m))).toBe(true);
   });
 
-  it('relatório mensal por projeto: um por município, projeto e mês, com o coordenador do projeto', () => {
-    const chaves = dados.relatorios.map((r) => `${r.municipio}/${r.projeto}/${r.mes}`);
+  it('B1: relatório mensal por coordenador: um por coordenador, município e mês, somando os projetos dele no município', () => {
+    const chaves = dados.relatorios.map((r) => `${r.municipio}/${r.coordenador}/${r.mes}`);
     expect(new Set(chaves).size).toBe(chaves.length);
+    expect(dados.relatorios.some((r) => 'projeto' in r)).toBe(false);
     for (const r of dados.relatorios) {
-      const p = dados.municipios.find((m) => m.id === r.municipio)?.projetos.find((x) => x.id === r.projeto);
-      expect(p?.coordenador).toBe(r.coordenador);
+      expect(dados.municipios.find((m) => m.id === r.municipio)?.projetos.some((p) => p.coordenador === r.coordenador)).toBe(true);
     }
-    // Projeto sem coordenador não entrega relatório: o cronograma dele fica "sem dado".
-    const semCoordenador = dados.municipios.flatMap((m) => m.projetos.filter((p) => p.coordenador === null).map((p) => p.id));
+    // Maranguape-CE tem 3 projetos de 2 coordenadores (um deles com 2 projetos): 2 relatórios por mês.
+    const maranguape = municipio({ nome: 'Maranguape', uf: 'CE' });
+    expect(new Set(maranguape.projetos.map((p) => p.coordenador)).size).toBe(2);
+    expect(dados.relatorios.filter((r) => r.municipio === maranguape.id && r.mes === '2026-11')).toHaveLength(2);
+    // Município sem coordenador não entrega relatório: o cronograma dele fica "sem dado".
+    const semCoordenador = dados.municipios.filter((m) => m.coordenador === null).map((m) => m.id);
     expect(semCoordenador.length).toBeGreaterThan(0);
-    expect(dados.relatorios.filter((r) => semCoordenador.includes(r.projeto))).toEqual([]);
+    expect(dados.relatorios.filter((r) => semCoordenador.includes(r.municipio))).toEqual([]);
   });
 
   it('rodada 3: o projeto novo no ICA em 2026.2 (Itaquiraí-MS, sem coordenador) só tem coleta e cor a partir de jul/2026 (ciclo 2026.4)', () => {
@@ -279,42 +319,50 @@ describe('projetos dentro do município (decisões 46 e 51)', () => {
     expect(ciclosPublicados.every((c) => c >= '2026.4')).toBe(true);
   });
 
-  it('pesquisa por projeto: no máximo uma resposta por projeto e ciclo, de um projeto do município', () => {
-    const chaves = dados.respostas.map((r) => `${r.municipio}/${r.projeto}/${r.ciclo}`);
-    expect(new Set(chaves).size).toBe(chaves.length);
-    for (const r of dados.respostas) {
-      expect(dados.municipios.find((m) => m.id === r.municipio)?.projetos.some((p) => p.id === r.projeto)).toBe(true);
+  it('B1 (S10): a pesquisa é do município: uma resposta por articulador no ciclo, sem projeto', () => {
+    expect(dados.respostas.some((r) => 'projeto' in r)).toBe(false);
+    for (const m of dados.municipios) {
+      const articuladores = new Set(m.projetos.map((p) => p.articulador)).size;
+      for (const ciclo of dados.ciclos) {
+        expect(dados.respostas.filter((r) => r.municipio === m.id && r.ciclo === ciclo).length).toBeLessThanOrEqual(articuladores);
+      }
     }
+    // Iracema-CE: dois projetos com o mesmo articulador, que responde uma vez por ciclo.
+    const iracema = municipio({ nome: 'Iracema', uf: 'CE' });
+    expect(iracema.projetos.map((p) => p.articulador)).toEqual(['Articulador(a) A', 'Articulador(a) A']);
+    expect(dados.respostas.filter((r) => r.municipio === iracema.id && r.ciclo === '2026.5')).toHaveLength(1);
+    // Pereiro-CE: dois articuladores, duas respostas no ciclo.
+    const pereiro = municipio({ nome: 'Pereiro', uf: 'CE' });
+    expect(dados.respostas.filter((r) => r.municipio === pereiro.id && r.ciclo === '2026.5')).toHaveLength(2);
   });
 
-  describe('na cor do município entra o pior projeto', () => {
+  describe('B1: o município soma os coordenadores no cronograma e conta qualquer articulador na pesquisa', () => {
     const projetos = [
       { id: 1, nome: 'NOVO LENDO', coordenador: 101, articulador: 'Articulador(a) A' },
-      { id: 2, nome: 'TEMA', coordenador: 102, articulador: 'Articulador(a) A' },
+      { id: 2, nome: 'TEMA', coordenador: 102, articulador: 'Articulador(a) B' },
     ];
     const m: MunicipioSemaforo = { id: 7, nome: 'Teste', uf: 'CE', coordenador: 101, gestora_referencia: 1, projetos };
-    const rel = (projeto: number, mes: string, previstas: number, realizadas: number): RelatorioMensal => ({
-      id: projeto * 100 + Number(mes.slice(5)),
+    const rel = (coordenador: number, mes: string, previstas: number, realizadas: number): RelatorioMensal => ({
+      id: coordenador * 100 + Number(mes.slice(5)),
       municipio: 7,
-      projeto,
-      coordenador: projeto === 1 ? 101 : 102,
+      coordenador,
       mes,
       formacoes_previstas: previstas,
       formacoes_realizadas: realizadas,
       visitas_previstas: 0,
       visitas_realizadas: 0,
     });
-    const resp = (projeto: number, ciclo: string): RespostaPesquisa => ({
-      id: projeto,
+    let id = 0;
+    const resp = (ciclo: string, nota: number, nps: number, no_prazo = true): RespostaPesquisa => ({
+      id: ++id,
       municipio: 7,
-      projeto,
       ciclo,
       respondida_em: '2026-10-10',
-      no_prazo: true,
+      no_prazo,
       funcao_respondente: 'Articulador(a) municipal',
       identificacao: null,
-      itens: [5, 5, 5, 5, 5, 5],
-      nps: 10,
+      itens: [nota, nota, nota, nota, nota, nota],
+      nps,
       comentario: '',
     });
     const coletas = (relatorios: RelatorioMensal[], respostas: RespostaPesquisa[]): ColetasSemaforo => ({
@@ -325,19 +373,33 @@ describe('projetos dentro do município (decisões 46 e 51)', () => {
       ocorrencias: [],
     });
 
-    it('projeto A com 95% (verde) e projeto B com 60% (vermelho): o município fica vermelho', () => {
-      const relatorios = [rel(1, '2026-09', 10, 9), rel(1, '2026-10', 10, 10), rel(2, '2026-09', 5, 3), rel(2, '2026-10', 5, 3)];
-      const v = valoresDoCiclo(coletas(relatorios, [resp(1, '2026.5'), resp(2, '2026.5'), resp(1, '2026.4'), resp(2, '2026.4')]), 7, '2026.5', '2026-10-31');
-      expect(v.cronograma).toBe(60);
-      expect(classificar(v, [])).toMatchObject({ cor: 'vermelho', decisivos: ['cronograma'] });
+    it('coordenador A com 95% e coordenador B com 60%: o cronograma do município é a soma (25 de 30, 83,33%), e não o pior', () => {
+      const relatorios = [rel(101, '2026-09', 10, 9), rel(101, '2026-10', 10, 10), rel(102, '2026-09', 5, 3), rel(102, '2026-10', 5, 3)];
+      const v = valoresDoCiclo(coletas(relatorios, [resp('2026.5', 4, 10), resp('2026.4', 4, 10)]), 7, '2026.5', '2026-10-31');
+      expect(v.cronograma).toBeCloseTo(83.333, 3);
+      expect(classificar(v, [])).toMatchObject({ cor: 'amarelo', decisivos: ['cronograma'] });
     });
 
-    it('resposta à pesquisa olha cada projeto: se um projeto não respondeu, o município não respondeu (o pior conta)', () => {
-      const relatorios = [rel(1, '2026-10', 4, 4), rel(2, '2026-10', 4, 4)];
-      const v = valoresDoCiclo(coletas(relatorios, [resp(1, '2026.5'), resp(1, '2026.4'), resp(2, '2026.4')]), 7, '2026.5', '2026-10-31');
-      expect(v.resposta_pesquisa).toEqual({ ciclo_atual: false, ciclo_anterior: true });
-      // Média e NPS juntam as respostas de todos os projetos.
-      expect(v.media_pesquisa).toBe(5);
+    it('S10: o município respondeu quando ao menos um articulador respondeu no prazo; a média e o NPS são de todas as respostas no prazo', () => {
+      const relatorios = [rel(101, '2026-10', 4, 4), rel(102, '2026-10', 4, 4)];
+      const respostas = [resp('2026.5', 4, 10), resp('2026.5', 2, 6), resp('2026.4', 3, 9, false)];
+      const v = valoresDoCiclo(coletas(relatorios, respostas), 7, '2026.5', '2026-10-31');
+      expect(v.resposta_pesquisa).toEqual({ ciclo_atual: true, ciclo_anterior: false });
+      expect([v.media_pesquisa, v.nps]).toEqual([3, 8]);
+      // Um articulador fora do prazo e outro no prazo: o município respondeu.
+      const umNoPrazo = [resp('2026.5', 4, 10, false), resp('2026.5', 4, 10), resp('2026.4', 4, 10)];
+      expect(valoresDoCiclo(coletas(relatorios, umNoPrazo), 7, '2026.5', '2026-10-31').resposta_pesquisa).toEqual({ ciclo_atual: true, ciclo_anterior: true });
+      expect(valoresDoCiclo(coletas(relatorios, []), 7, '2026.5', '2026-10-31').resposta_pesquisa).toEqual({ ciclo_atual: false, ciclo_anterior: false });
+    });
+
+    it('V2 (p. 9 e p. 11): a resposta fora do prazo não entra na média nem no NPS', () => {
+      const relatorios = [rel(101, '2026-10', 4, 4)];
+      const respostas = [resp('2026.5', 4, 10), resp('2026.5', 1, 0, false)];
+      const v = valoresDoCiclo(coletas(relatorios, respostas), 7, '2026.5', '2026-10-31');
+      expect([v.media_pesquisa, v.nps]).toEqual([4, 10]);
+      // Só fora do prazo: o município não respondeu, e a média e o NPS ficam sem dado.
+      const soAtrasada = valoresDoCiclo(coletas(relatorios, [resp('2026.5', 1, 0, false)]), 7, '2026.5', '2026-10-31');
+      expect([soAtrasada.media_pesquisa, soAtrasada.nps]).toEqual([null, null]);
     });
   });
 });
@@ -351,6 +413,9 @@ describe('decisão 32: ocorrências desde a 1ª formação do ano; o gerador tem
       inicios.add(inicioDasFormacoesNoAno(doMunicipio, 2026));
       expect(doMunicipio.some((r) => r.mes === '2026-01')).toBe(false);
       expect(doMunicipio.some((r) => r.mes === '2025-11')).toBe(true);
+      // O relatório de novembro do município da história (vence hoje) ainda não chegou.
+      const venceHoje = HISTORIA_DOS_RELATORIOS.vence_hoje.municipio;
+      if (m.nome === venceHoje.nome && m.uf === venceHoje.uf) continue;
       expect(doMunicipio.some((r) => r.mes === '2026-11')).toBe(true);
     }
     expect([...inicios].sort()).toEqual(['2026-02-01', '2026-03-01', '2026-04-01']);
@@ -374,6 +439,13 @@ describe('decisão 32: ocorrências desde a 1ª formação do ano; o gerador tem
     const atual = avaliarMunicipio(dados, m.id).ciclos.at(-1)?.resultado;
     expect(atual?.avaliacoes.find((a) => a.indicador === 'ocorrencias')).toMatchObject({ cor: 'amarelo', texto: '1 leve' });
     expect(dados.ocorrencias.filter((o) => o.municipio === m.id)).toHaveLength(1);
+  });
+
+  it('a descrição da leve de Maringá é a da justificativa do Comitê: um pedido de material', () => {
+    const m = municipio(HISTORIAS_SEMAFORO.alterada_pelo_comite);
+    const leve = dados.ocorrencias.find((o) => o.municipio === m.id && o.tipo === 'leve');
+    expect(leve?.descricao).toMatch(/material/);
+    expect(dados.decisoes.find((d) => d.municipio === m.id && d.justificativa?.includes('pedido de material'))).toBeDefined();
   });
 
   it('decisão 32: no município sem formação no ano (o único projeto sem coordenador), a reclamação fica guardada e o indicador diz que não conta', () => {
@@ -445,6 +517,16 @@ describe('decisão 48: reunião marcada antes, ata em até 5 dias úteis', () =>
     const contagem = dados.reunioes.map((r) => situacaoDaReuniao(r, REF)).filter((s) => s !== 'realizada');
     expect(contagem.sort()).toEqual(['agendada', 'ata_a_registrar', 'ata_atrasada']);
   });
+
+  it('a semestral de setembro de 2025 (de quem já estava no projeto) não cai no mesmo dia nem com o mesmo encaminhamento em todo município', () => {
+    const setembro = dados.reunioes.filter((r) => r.data.startsWith('2025-09') && r.periodicidade === 'semestral');
+    expect(setembro.length).toBeGreaterThan(20);
+    // Espalhada pelo mês: nenhum dia junta mais de um décimo dos municípios (antes, todos em 15/09/2025).
+    const porDia = new Map<string, number>();
+    for (const r of setembro) porDia.set(r.data, (porDia.get(r.data) ?? 0) + 1);
+    expect(Math.max(...porDia.values())).toBeLessThanOrEqual(Math.ceil(setembro.length / 10));
+    expect(new Set(setembro.map((r) => r.encaminhamentos)).size).toBeGreaterThan(1);
+  });
 });
 
 describe('decisões 40 e 41: o Comitê ordinário em data marcada pela SPE; o extraordinário a critério da SPE', () => {
@@ -504,7 +586,7 @@ describe('a história da demonstração', () => {
       ['vermelho_automatico', 'vermelho'],
       ['comite_ordinario', 'vermelho'],
     ]);
-    // O vermelho veio da pesquisa: na data da primeira resposta (um projeto por vez), antes do Comitê de 11/09.
+    // O vermelho veio da pesquisa: na data da primeira resposta, antes do Comitê de 11/09.
     const datas = dados.respostas.filter((r) => r.municipio === m.id && r.ciclo === '2026.4').map((r) => r.respondida_em);
     expect(m.projetos).toHaveLength(2);
     expect(de2026_4[0]?.publicada_em).toBe([...datas].sort()[0]);
@@ -563,8 +645,9 @@ describe('a história da demonstração', () => {
   });
 
   it('decisão 49: no último ciclo fechado, só Mucambo diverge (NPS vermelho, nenhuma ocorrência)', () => {
-    const c = convergencia(dados, situacoes);
-    expect(c.ciclo).toBe('2026.5');
+    const fechado = dados.ciclos.filter((x) => periodoDoCiclo(x).fim < dados.data_referencia).at(-1);
+    expect(fechado).toBe('2026.5');
+    const c = convergencia(situacoes, '2026.5');
     expect(c.divergentes).toEqual([
       { municipio: municipio(HISTORIAS_SEMAFORO.divergente).id, pesquisa: 'vermelho', ocorrencias: 'verde' },
     ]);
@@ -572,8 +655,55 @@ describe('a história da demonstração', () => {
     const comPesquisa = new Set(dados.respostas.filter((r) => r.ciclo === '2026.5').map((r) => r.municipio));
     expect(comPesquisa.has(municipio(HISTORIAS_SEMAFORO.sem_resposta_dois_ciclos).id)).toBe(false);
     expect(c.comparados).toBe(comPesquisa.size);
-    expect(c.concordam).toBe(c.comparados - 1);
-    expect(c.percentual).toBeCloseTo((c.concordam / c.comparados) * 100);
+    // Os pares são a matriz da Tela 4: um por município comparado.
+    expect(c.pares).toHaveLength(c.comparados);
+    expect(c.pares).toContainEqual(c.divergentes[0]);
+  });
+
+  it('decisão 49 na Tela 4: o ciclo escolhido no Período; no ciclo aberto, só quem já respondeu entra', () => {
+    const c = convergencia(situacoes, dados.ciclo_atual);
+    const responderam = new Set(dados.respostas.filter((r) => r.ciclo === dados.ciclo_atual).map((r) => r.municipio));
+    expect(c.comparados).toBe(responderam.size);
+    expect(c.pares.every((p) => responderam.has(p.municipio))).toBe(true);
+  });
+
+  it('Candeias (Tela 3): o contato do amarelo venceu em 20/11 e a ocorrência de domingo está sem resposta (31 h de 48 h)', () => {
+    const m = municipio(HISTORIAS_SEMAFORO.ocorrencia_a_tratar);
+    expect(m.gestora_referencia).toBe(municipio(HISTORIAS_SEMAFORO.vermelho_prazo_hoje).gestora_referencia);
+    const contato = dados.tarefas.find((t) => t.municipio === m.id && t.chave === 'contato_articulador');
+    expect(contato).toMatchObject({ prazo_em: '2026-11-20', concluida_em: null, encerramento: null });
+    expect(estadoDaTarefa(contato!, REF)).toBe('vencida');
+    // A única tarefa vencida da demonstração e o único contato em aberto da carteira dela (o encaminhado de Aquiraz,
+    // da zona 5 da Tela 8, é de outra carteira).
+    expect(dados.tarefas.filter((t) => estadoDaTarefa(t, REF) === 'vencida')).toEqual([contato]);
+    const daCarteira = new Set(dados.municipios.filter((x) => x.gestora_referencia === m.gestora_referencia).map((x) => x.id));
+    const abertas = dados.ocorrencias.filter((o) => o.respondida_em === null && daCarteira.has(o.municipio));
+    expect(abertas).toEqual([expect.objectContaining({ municipio: m.id, tipo: 'leve', registrada_em: '2026-12-06T02:00:00-03:00' })]);
+    expect(horasEntre(abertas[0]!.registrada_em, `${REF}T09:00:00-03:00`)).toBe(31);
+    // A ocorrência não muda a cor: o município segue amarelo, e o ciclo atual também sai amarelo.
+    const s = avaliarMunicipio(dados, m.id);
+    expect(s.cor_vigente).toBe('amarelo');
+    expect(s.ciclos.at(-1)?.resultado.cor).toBe('amarelo');
+    expect(dados.decisoes.filter((d) => d.municipio === m.id && d.ciclo === CICLO_ATUAL_SEMAFORO)).toEqual([]);
+  });
+
+  it('Alto Santo e Aracati (Tela 3): a trimestral depois do amarelo não foi marcada; a reunião de escuta a agendar vence no ciclo', () => {
+    const gestora = municipio(HISTORIAS_SEMAFORO.vermelho_prazo_hoje).gestora_referencia;
+    const escuta = tarefasDaGestora(dados, situacoes, gestora).filter((l) => l.tipo === 'escuta');
+    // Como no desenho (p4 Z3 e Z4): 2 reuniões a agendar, "Reunião de escuta trimestral", no prazo.
+    expect(escuta.map((l) => [nomeDoMunicipio(l.municipio), l.tarefa, l.prazo, l.situacao])).toEqual([
+      ['Alto Santo-CE', 'Reunião de escuta trimestral', '2026-12-21', 'no_prazo'],
+      ['Aracati-CE', 'Reunião de escuta trimestral', '2026-12-28', 'no_prazo'],
+    ]);
+    for (const h of [HISTORIAS_SEMAFORO.escuta_a_agendar, HISTORIAS_SEMAFORO.escuta_no_fim_do_ciclo]) {
+      const m = municipio(h);
+      expect(m.gestora_referencia).toBe(gestora);
+      expect(avaliarMunicipio(dados, m.id).cor_vigente).toBe('amarelo');
+      // A última é a semestral de setembro, dentro dos 3 meses do amarelo: a Líder (Tela 4) ainda a conta em dia.
+      const datas = dados.reunioes.filter((r) => r.municipio === m.id).map((r) => r.data);
+      expect(datas.filter((d) => d >= '2026-10-01')).toEqual([]);
+      expect(reuniaoEmDia(datas, 'amarelo', REF)).toBe(true);
+    }
   });
 });
 
@@ -723,13 +853,12 @@ describe('decisões 38, 39, 42 e 43: a cor oficial e as tarefas', () => {
           {
             id: 99999,
             municipio: tranquilo,
-            projeto: dados.municipios.find((x) => x.id === tranquilo)!.projetos[0]!.id,
             ciclo: '2026.6',
             respondida_em: REF,
             no_prazo: true,
             funcao_respondente: 'Articulador(a) municipal',
             identificacao: null,
-            itens: [5, 5, 5, 5, 5, 5],
+            itens: [4, 4, 4, 4, 4, 4],
             nps: 0,
             comentario: '',
           },
@@ -781,7 +910,7 @@ describe('leitura do protótipo (Para validar): sair do vermelho pelo ciclo não
     // A ocorrência de outro ciclo entra como um dos três amarelos "do mesmo ciclo" (Para validar).
     const r = classificar(
       {
-        media_pesquisa: 3.5,
+        media_pesquisa: 3,
         nps: 8,
         cronograma: 100,
         ocorrencias: { leves: 1, reclamacoes: 0 },
@@ -813,9 +942,9 @@ describe('rodada 4: correções dos dados simulados', () => {
     expect(m.projetos.map((p) => p.desde)).toEqual(m.projetos.map(() => '2026.4'));
     const ciclos = avaliarMunicipio(dados, m.id).ciclos;
     expect(ciclos.filter((c) => c.antes_do_projeto).map((c) => c.ciclo)).toEqual(['2025.6', '2026.1', '2026.2', '2026.3']);
-    expect(valoresPorProjeto(dados, m.id, '2026.3', periodoDoCiclo('2026.3').fim)).toEqual([]);
-    const primeiro = valoresPorProjeto(dados, m.id, '2026.4', periodoDoCiclo('2026.4').fim);
-    expect(primeiro.map((p) => p.resposta_pesquisa.ciclo_anterior)).toEqual(m.projetos.map(() => null));
+    // Antes do projeto, não respondeu é "sem dado"; no 1º ciclo, o ciclo anterior também.
+    expect(valoresDoCiclo(dados, m.id, '2026.3', periodoDoCiclo('2026.3').fim).resposta_pesquisa).toEqual({ ciclo_atual: null, ciclo_anterior: null });
+    expect(valoresDoCiclo(dados, m.id, '2026.4', periodoDoCiclo('2026.4').fim).resposta_pesquisa.ciclo_anterior).toBeNull();
     // Os outros municípios têm projeto desde antes do histórico.
     const outros = situacoes.filter((s) => s.municipio !== m.id);
     expect(outros.flatMap((s) => s.ciclos.filter((c) => c.antes_do_projeto))).toEqual([]);
@@ -851,5 +980,111 @@ describe('rodada 4: correções dos dados simulados', () => {
     const h = municipio(HISTORIAS_SEMAFORO.vermelho_prazo_hoje);
     const recentes = dados.reunioes.filter((r) => r.municipio === h.id && r.data >= '2026-11-01');
     expect(recentes.map((r) => [r.data, r.ata_em])).toEqual([['2026-12-04', null]]);
+  });
+});
+
+/** Tela 9 (p10 Z5) e o plano (I3): "Vale o confirmado". O município confirma ou corrige na escuta os números do relatório. */
+describe('cronograma: vale o confirmado na reunião de escuta', () => {
+  const projetos = [
+    { id: 1, nome: 'NOVO LENDO', coordenador: 101, articulador: 'Articulador(a) A' },
+    { id: 2, nome: 'TEMA', coordenador: 102, articulador: 'Articulador(a) A' },
+  ];
+  const m: MunicipioSemaforo = { id: 7, nome: 'Teste', uf: 'CE', coordenador: 101, gestora_referencia: 1, projetos };
+  const rel = (projeto: number, mes: string, previstas: number, realizadas: number): RelatorioMensal => ({
+    id: projeto * 100 + Number(mes.slice(5)),
+    municipio: 7,
+    projeto,
+    coordenador: projeto === 1 ? 101 : 102,
+    mes,
+    formacoes_previstas: previstas,
+    formacoes_realizadas: realizadas,
+    visitas_previstas: 2,
+    visitas_realizadas: 2,
+  });
+  const relatorios = [rel(1, '2026-09', 4, 4), rel(2, '2026-10', 4, 4), rel(1, '2026-08', 9, 1)];
+  /** A reunião viu os relatórios que já tinham chegado: os do ciclo, de setembro e outubro. */
+  const escuta = (data: string, ata_em: string | null, vistos = relatorios): ReuniaoEscuta => ({
+    id: 1,
+    municipio: 7,
+    data,
+    periodicidade: 'trimestral',
+    ata_em,
+    cronograma_confirmado: true,
+    encaminhamentos: '',
+    cronograma: { formacoes_previstas: 8, formacoes_realizadas: 6, visitas_previstas: 4, visitas_realizadas: 3 },
+    relatorios_na_escuta: vistos.map(chaveDoRelatorio),
+  });
+  const coletas = (reunioes: ReuniaoEscuta[], todos = relatorios): ColetasSemaforo => ({
+    ciclos: ['2026.4', '2026.5'],
+    municipios: [m],
+    respostas: [],
+    relatorios: todos,
+    ocorrencias: [],
+    reunioes,
+  });
+
+  it('o relatado no ciclo soma os relatórios mensais dos meses do ciclo, de todos os projetos', () => {
+    expect(relatadoNoCiclo(coletas([]), 7, '2026.5')).toEqual({
+      formacoes_previstas: 8,
+      formacoes_realizadas: 8,
+      visitas_previstas: 4,
+      visitas_realizadas: 4,
+    });
+  });
+
+  it('com a ata registrada no ciclo, o cronograma é o confirmado: 9 de 12 = 75%, amarelo', () => {
+    expect(valoresDoCiclo(coletas([]), 7, '2026.5', '2026-10-31').cronograma).toBe(100);
+    const v = valoresDoCiclo(coletas([escuta('2026-10-20', '2026-10-22')]), 7, '2026.5', '2026-10-31');
+    expect(v.cronograma).toBe(75);
+    expect(corCronograma(v.cronograma)).toBe('amarelo');
+  });
+
+  it('o relatório que chega depois da reunião soma ao confirmado: a escuta não apaga o resto do ciclo', () => {
+    // Reunião em setembro, que só viu o relatório de setembro do projeto 1; o de outubro do projeto 2 chega depois, com
+    // 0 de 4 formações: 8 + 4 previstas e 6 + 0 realizadas, mais 4 + 2 visitas previstas e 3 + 2 realizadas = 11 de 18.
+    const outubro = rel(2, '2026-10', 4, 0);
+    const v = valoresDoCiclo(coletas([escuta('2026-09-20', '2026-09-22', [relatorios[0]!])], [relatorios[0]!, outubro]), 7, '2026.5', '2026-10-31');
+    expect(v.cronograma).toBeCloseTo((11 / 18) * 100, 5);
+    expect(corCronograma(v.cronograma)).toBe('vermelho');
+  });
+
+  it('o relatório que a reunião viu e foi corrigido depois não conta de novo: vale o confirmado', () => {
+    const corrigido = { ...rel(1, '2026-09', 4, 0), id: 999 };
+    const v = valoresDoCiclo(coletas([escuta('2026-10-20', '2026-10-22')], [corrigido, relatorios[1]!]), 7, '2026.5', '2026-10-31');
+    expect(v.cronograma).toBe(75);
+  });
+
+  it('uma ata do ciclo sem números, com data depois, não apaga o confirmado de uma reunião anterior', () => {
+    const semNumeros = { ...escuta('2026-10-25', '2026-10-26'), id: 2 };
+    delete semNumeros.cronograma;
+    expect(valoresDoCiclo(coletas([escuta('2026-10-20', '2026-10-22'), semNumeros]), 7, '2026.5', '2026-10-31').cronograma).toBe(75);
+  });
+
+  it('sem a ata, com a ata depois da data de referência ou com a reunião de outro ciclo, vale o relatório', () => {
+    for (const r of [escuta('2026-10-20', null), escuta('2026-10-20', '2026-11-02'), escuta('2026-08-20', '2026-08-21')]) {
+      expect(valoresDoCiclo(coletas([r]), 7, '2026.5', '2026-10-31').cronograma, `${r.data} ${r.ata_em}`).toBe(100);
+    }
+  });
+});
+
+describe('momentosReservados: o que a Tela 9 registrou no momento reservado, para a aba da Ficha', () => {
+  const base = { municipio: 7, periodicidade: 'trimestral', ata_em: null, cronograma_confirmado: false, encaminhamentos: '' } as const;
+  const reservado = (registrado_em: string, percepcoes: string) => ({ registrado_em, percepcoes, ocorrencias: [{ descricao: 'Pediu outro horário', tipo: 'leve' as const }] });
+  const reunioes: ReuniaoEscuta[] = [
+    { ...base, id: 1, data: '2026-08-10', reservado: reservado('2026-08-10', 'Antiga') },
+    { ...base, id: 2, data: '2026-11-20', reservado: reservado('2026-11-20', 'Nova') },
+    { ...base, id: 3, data: '2026-11-25' },
+    { ...base, id: 4, municipio: 8, data: '2026-11-21', reservado: reservado('2026-11-21', 'Outro município') },
+  ];
+
+  it('lista só as reuniões do município com o momento reservado registrado, da mais nova à mais antiga', () => {
+    expect(momentosReservados({ reunioes }, 7)).toEqual([
+      { reuniao: 2, data: '2026-11-20', ...reservado('2026-11-20', 'Nova') },
+      { reuniao: 1, data: '2026-08-10', ...reservado('2026-08-10', 'Antiga') },
+    ]);
+  });
+
+  it('sem reuniões, nada', () => {
+    expect(momentosReservados({}, 7)).toEqual([]);
   });
 });

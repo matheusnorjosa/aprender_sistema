@@ -40,6 +40,8 @@ interface LinhaHistorico {
   /** Data do cálculo (AAAA-MM-DD); `null` = cálculo desta sessão. */
   calculadoEm: string | null;
   versao: string;
+  /** Semestre passado recalculado no protótipo com pesos que ainda não existiam na época. */
+  refeito: boolean;
   r: ResultadoCoordenador | undefined;
 }
 
@@ -111,9 +113,10 @@ export default function FichaCoordenador(): JSX.Element {
     semestre: h.semestre,
     calculadoEm: h.calculado_em,
     versao: h.versao.nome,
+    refeito: h.refeitoNoPrototipo,
     r: mudouNaSessao || h.semestre !== dados.semestre_atual ? h.resultado.coordenadores.find((x) => x.coordenador.id === c.id) : r,
   }));
-  if (mudouNaSessao) linhasHistorico.push({ semestre: AGORA, calculadoEm: null, versao: versaoVigente.nome, r });
+  if (mudouNaSessao) linhasHistorico.push({ semestre: AGORA, calculadoEm: null, versao: versaoVigente.nome, refeito: false, r });
 
   const anterior = linhasHistorico.at(-2);
   const delta = variacaoDoIca(r, anterior?.r);
@@ -184,7 +187,7 @@ export default function FichaCoordenador(): JSX.Element {
       key: 'versao',
       className: 'break-words',
       responsive: VISIVEL_A_PARTIR.lg,
-      render: (_v, l) => `${l.versao} (${l.calculadoEm === null ? 'nesta sessão' : `calculado em ${formatarDia(l.calculadoEm)}`})`,
+      render: (_v, l) => `${l.versao} (${l.calculadoEm === null ? 'nesta sessão' : `calculado em ${formatarDia(l.calculadoEm)}${l.refeito ? ', refeito no protótipo' : ''}`})`,
     },
   ];
 

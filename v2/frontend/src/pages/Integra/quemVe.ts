@@ -2,11 +2,17 @@
  * Quem vê cada tela da Integra na versão real: a matriz de cargos × telas.
  *
  * Fonte: o mapa dos cargos de 24/11/2026 (documentos de requisitos do ICA e do Semáforo, ata de 23/11) e
- * as decisões do dono 19 a 22 e 29 (as de 25/11 e 26/11, 30 a 94, entram em `DECIDIDO`). No protótipo vale outra
+ * as decisões do dono 19 a 22 e 29 (as de 25/11 e 26/11, 30 a 93, entram em `DECIDIDO`; a 94 caiu no plano de 02/12). No protótipo vale outra
  * regra (decisão Q8): quem entra na Integra vê tudo. Esta matriz alimenta a seção "Quem vê o quê na versão real" da tela "Para validar no dia 7" e o
  * aviso que cada tela pode mostrar no topo (`QUEM_VE[tela].aviso`).
  *
  * Só papéis, nunca nomes de pessoa: a ata veio de transcrição automática e erra os nomes.
+ *
+ * Desde 02/12/2026 o Semáforo segue o desenho V3 (moldura, menus por perfil e rotas da especificação de fidelidade).
+ * As chaves do Semáforo continuam as das telas que já existiam, agora nas rotas novas: `lider` é a tela de
+ * `indicadores` (Tela 4) e `relatorio-mensal` é a de `coordenador` (Tela 7). Cada tela refeita no desenho troca a
+ * sua linha pela matriz do V2 (p. 4), com o OK do dono: `ocorrencia` é a da Tela 8, `ocorrencias` a de "Minhas
+ * ocorrências" e `escuta` a da Tela 9; na Tela 4, os documentos se contradizem, e quem vê, além da SPE, fica na P12.
  */
 
 export type Papel = 'spe' | 'operacional' | 'pedagogica' | 'lider' | 'coordenador' | 'comercial' | 'diretoria' | 'superusuario';
@@ -34,7 +40,10 @@ export interface Celula {
 
 export type Modulo = 'ICA' | 'Semáforo' | 'Deslocamento' | 'DFF';
 
-/** ICA: os caminhos de `ica/IcaRoutes.tsx` (`painel` é o índice, `coordenador` a ficha). */
+/**
+ * ICA: os caminhos de `ica/IcaRoutes.tsx` (`painel` é o índice, `coordenador` a ficha). Semáforo: as telas de
+ * `semaforo/SemaforoRoutes.tsx` que já existiam (ver o cabeçalho deste arquivo para `lider` e `relatorio-mensal`).
+ */
 export type ChaveTela =
   | 'painel'
   | 'coordenador'
@@ -47,9 +56,16 @@ export type ChaveTela =
   | 'comite'
   | 'municipio'
   | 'gestora'
+  | 'tarefas'
   | 'pesquisa'
   | 'lider'
+  | 'escuta'
   | 'relatorio-mensal'
+  | 'ocorrencia'
+  | 'ocorrencias'
+  | 'administracao'
+  | 'rede'
+  | 'pedagogica'
   | 'deslocamento'
   | 'dff';
 
@@ -68,7 +84,8 @@ export const PAPEIS: readonly { chave: Papel; nome: string; naFrase: string }[] 
   { chave: 'pedagogica', nome: 'Gerente Pedagógica', naFrase: 'Gerentes Pedagógicas' },
   { chave: 'lider', nome: 'Líder do NFP', naFrase: 'Líder do NFP' },
   { chave: 'coordenador', nome: 'Coordenador', naFrase: 'coordenadores' },
-  { chave: 'comercial', nome: 'Relacionamento e Comercial', naFrase: 'Relacionamento e Comercial' },
+  // No aviso, o nome do perfil do V2 (p. 4): o Relacionamento só entra em "quem vê" na Tela 8, que é dele.
+  { chave: 'comercial', nome: 'Relacionamento e Comercial', naFrase: 'Relacionamento' },
   { chave: 'diretoria', nome: 'Diretoria', naFrase: 'Diretoria' },
   { chave: 'superusuario', nome: 'Superusuário', naFrase: 'superusuários' },
 ];
@@ -97,9 +114,10 @@ export const PERGUNTAS_EM_ABERTO: readonly { id: IdPergunta; rotulo: string; per
   {
     id: 'P12',
     rotulo: 'P12',
-    pergunta: 'A gestora pedagógica vê o Histórico do ICA e os Indicadores da Líder?',
+    pergunta:
+      'A gestora pedagógica vê o Histórico do ICA? E quem vê os Indicadores para a SPE (Tela 4), além da SPE: a Gerente Operacional, a gestora pedagógica e a Líder do NFP?',
     porque:
-      'Pelo documento de 24/11, essas duas telas são da SPE e da Líder do NFP. A decisão 87 deu a marca de cargo, mas não disse o que cada marca vê nelas. O histórico semestral do ICA também aparece na Ficha do coordenador e no Painel, que a gestora pedagógica vê.',
+      'Pelo documento de 24/11, o Histórico é da SPE e da Líder do NFP. A decisão 87 deu a marca de cargo, mas não disse o que cada marca vê nele. O histórico semestral do ICA também aparece na Ficha do coordenador e no Painel, que a gestora pedagógica vê. Na Tela 4, os documentos se contradizem: o V2 (10.5) diz "Público: SPE"; o V2 (p. 4) diz que a Líder consulta o Semáforo e os painéis e dá à Gerente Operacional o mesmo perfil da SPE. A prova mais direta é a do V2 10.1 (p. 16): o menu da SPE e da gestora operacional tem "Indicadores para a SPE"; os da Líder e da gestora pedagógica não têm.',
   },
   {
     id: 'P13',
@@ -113,7 +131,7 @@ export const PERGUNTAS_EM_ABERTO: readonly { id: IdPergunta; rotulo: string; per
     rotulo: 'P14',
     pergunta: 'Quem faz a observação de formação do amarelo, e quem recebe o alerta do prazo dela?',
     porque:
-      'O PDF do Semáforo põe a observação entre as tarefas do amarelo, com a gestora de referência e os coordenadores (seção 5), e na coleta 6 diz que quem registra é a gestora pedagógica. A decisão 94 só diz que a observação fica na DFF. É o mesmo ponto do cartão "Observação de formação do amarelo", acima.',
+      'O PDF do Semáforo põe a observação entre as tarefas do amarelo, com a gestora de referência e os coordenadores (seção 5), e na coleta 6 diz que quem registra é a gestora pedagógica. Desde o plano de 02/12 (pergunta 3), a observação nasce no sistema: a gestora pedagógica a registra na Tela 6. É o mesmo ponto do cartão "Observação de formação do amarelo", acima.',
   },
 ];
 
@@ -135,14 +153,19 @@ export const DECIDIDO: readonly { numero: number; texto: string }[] = [
   },
   {
     numero: 22,
-    texto: 'Relacionamento, Comercial e distribuidores registram ocorrências por link, sem conta. O distribuidor registra pelo Comercial.',
+    texto:
+      'Relacionamento, Comercial e distribuidores registram ocorrências por link, sem conta. O distribuidor registra pelo Comercial. Revista em 02/12 (plano aprovado, pergunta 3): o Relacionamento registra com login (Tela 8).',
   },
   {
     numero: 29,
     texto: 'Deslocamento e a tela de viagens viram um módulo só, com os tempos de referência no cadastro de municípios.',
   },
   // Respostas do dono de 25/11/2026 às perguntas 28 a 41 do guia (`liberacao/relatorios/integra_decisoes_2026-11-24.md`).
-  { numero: 30, texto: 'A cor sai do número exato, não do arredondado: 3,95 é amarelo; 89,5% é amarelo. A tela mostra 2 casas.' },
+  {
+    numero: 30,
+    texto:
+      'A cor sai do número exato, não do arredondado: 3,95 era amarelo na escala de 1 a 5; na de 1 a 4, desde 02/12, 3,24 é amarelo. 89,5% é amarelo. A tela mostra 2 casas.',
+  },
   { numero: 31, texto: 'Nota de recomendação (NPS): a tela mostra a maior nota, a menor e a média; a cor sai da média.' },
   { numero: 32, texto: 'As ocorrências contam desde a 1ª formação do ano no município e zeram no ano seguinte; o histórico fica.' },
   {
@@ -170,7 +193,7 @@ export const DECIDIDO: readonly { numero: number; texto: string }[] = [
   {
     numero: 46,
     texto:
-      'A palavra certa é "projeto": cada projeto da Aprender Editora contratado pelo município tem o seu coordenador, as suas formações e o seu relatório mensal. Cada projeto tem o seu cronograma e a sua cor; na cor do município entra o pior. O critério de cada projeto o dono define depois.',
+      'A palavra certa é "projeto": cada projeto da Aprender Editora contratado pelo município tem o seu coordenador. Revista em 02/12 (documentos V2 e V3): o relatório mensal é do coordenador no município, e o cronograma do município soma todos os coordenadores; não há mais cor por projeto.',
   },
   { numero: 47, texto: 'Formação adiada de comum acordo é só observação: não muda o número do cronograma.' },
   {
@@ -181,7 +204,8 @@ export const DECIDIDO: readonly { numero: number; texto: string }[] = [
   { numero: 50, texto: 'Medir o tempo de resposta às ocorrências: a ocorrência guarda quando foi respondida; a meta é 48 h.' },
   {
     numero: 51,
-    texto: 'A pesquisa é por projeto: cada projeto pode ter o seu articulador; se for o mesmo, ele responde uma por projeto.',
+    texto:
+      'A pesquisa era por projeto. Revista em 02/12 (S10): é do município; todas as respostas no prazo contam, e o município respondeu quando pelo menos um articulador respondeu no prazo.',
   },
   { numero: 52, texto: 'Manter o aviso quando o município piora para amarelo.' },
   { numero: 53, texto: 'Valem os 23 municípios por terra da lista do relatório.' },
@@ -288,10 +312,8 @@ export const DECIDIDO: readonly { numero: number; texto: string }[] = [
     numero: 93,
     texto: 'A lista de formadores de cada coordenador vem da DFF, e a gerente confirma, acrescenta ou tira, com registro de quem mudou.',
   },
-  {
-    numero: 94,
-    texto: 'A observação de formação é registrada na DFF, junto do PDI; o Aprender Sistema lê de lá para o Semáforo.',
-  },
+  // A 94 (a observação de formação registrada na DFF) caiu no plano de 02/12, pergunta 3: a queda fica no cartão
+  // "Observação de formação: registrada no Semáforo ou feita na DFF?" e na P14, sem o selo verde de decidida.
 ];
 
 // ---------------------------------------------------------------- a matriz
@@ -446,16 +468,45 @@ const LINHAS: Record<ChaveTela, Linha> = {
     complemento:
       'O momento reservado só é lido pela gestora de referência principal do município, pela Líder do NFP e pela SPE (decisões 62 e 78).',
   },
+  // Tela 3 refeita no desenho (PR H): o V2 10.4 ("Público: cada gestora") e a linha "Tarefas de resposta" da matriz do
+  // V2 (p. 4). Quem só vê as tarefas vê pela tela Tarefas ou pela Ficha, não por este painel.
   gestora: {
     modulo: 'Semáforo',
-    titulo: 'Painel da gestora',
+    titulo: 'Painel da gestora de referência',
     quem: quem({
-      spe: { faz: 've' },
-      pedagogica: { faz: 'registra', nota: 'tarefas de cada cor na própria carteira' },
-      lider: { faz: 've' },
-      coordenador: COORDENADOR_FORA,
+      spe: { faz: 've', nota: 'as tarefas de todas as carteiras, na tela Tarefas; só ela cancela, com justificativa', foraDaTela: true },
+      operacional: { faz: 've', nota: 'as tarefas de todas as carteiras, na tela Tarefas (o mesmo perfil da SPE)', foraDaTela: true },
+      pedagogica: {
+        faz: 'registra',
+        nota: 'a gestora de referência registra as tarefas da própria carteira; a gestora pedagógica registra as do vermelho na tela Tarefas (decisão 36), só nos municípios dos projetos e coordenadores sob a gestão dela, e consulta os outros (V2 p4)',
+      },
+      lider: { faz: 've', nota: 'as tarefas de cada município, na Ficha', foraDaTela: true },
+      coordenador: { faz: 'nada', nota: 'as tarefas dele (a matriz diz "E (suas)") ficam em outra tela, a decidir', decisao: 21 },
+      diretoria: DIRETORIA_FORA,
       superusuario: SUPER_VE,
     }),
+    complemento:
+      'Cada gestora de referência vê o painel da própria carteira (cerca de 15 municípios). A SPE e a Gerente Operacional veem as tarefas de todas as carteiras na tela Tarefas; a Líder do NFP, na Ficha do município.',
+  },
+  // Tarefas (X-01, sem desenho no PDF): a tabela da Tela 3 para os municípios do perfil. Matriz do V2 (p. 4, "Tarefas de
+  // resposta") e coluna "Quem age" do V2 p14.
+  tarefas: {
+    modulo: 'Semáforo',
+    titulo: 'Tarefas',
+    quem: quem({
+      spe: { faz: 'aplica', nota: 'vê as tarefas de todas as carteiras e cancela com justificativa (V2 p14, regra 3)' },
+      operacional: { faz: 've', nota: 'vê as tarefas de todas as carteiras; cancelar é só da SPE (V2 p14, regra 3)' },
+      pedagogica: {
+        faz: 'registra',
+        nota: 'a gestora de referência registra as tarefas da própria carteira; a gestora pedagógica, as do vermelho (decisão 36) e a observação de formação (V2 p14), só nos municípios dos projetos e coordenadores sob a gestão dela, e consulta os outros (V2 p4; a demonstração não faz esse recorte)',
+      },
+      lider: { faz: 've', nota: 'as tarefas de cada município, na Ficha', foraDaTela: true },
+      coordenador: COORDENADOR_FORA,
+      diretoria: DIRETORIA_FORA,
+      superusuario: SUPER_VE,
+    }),
+    complemento:
+      'Cada gestora de referência vê só a própria carteira; a SPE e a Gerente Operacional, todas. Cancelar é só da SPE (V2 p14, regra 3): na demonstração, o perfil "SPE e gestora operacional" mostra o Cancelar das duas.',
   },
   pesquisa: {
     modulo: 'Semáforo',
@@ -466,18 +517,48 @@ const LINHAS: Record<ChaveTela, Linha> = {
       coordenador: { faz: 'nada', nota: 'nunca gera o link', decisao: 73 },
       superusuario: SUPER_VE,
     }),
-    complemento: 'O articulador responde por link, sem conta, uma vez por projeto.',
+    complemento: 'Cada articulador do município responde por link, sem conta, uma vez por ciclo.',
   },
+  // Tela 4, refeita no desenho V3. Além da SPE, quem vê fica em aberto (P12): o V2 10.5 diz "Público: SPE", e o V2 p. 4
+  // diz que a Líder consulta os painéis. Mudar quem vê é mudança de poder, com o OK do dono.
   lider: {
     modulo: 'Semáforo',
-    titulo: 'Indicadores da Líder',
+    titulo: 'Indicadores para a SPE',
     quem: quem({
       spe: { faz: 've' },
-      pedagogica: { aberta: 'P12', nota: 'pelo documento de 24/11, não vê; confirmar no dia 7' },
-      lider: { faz: 've', nota: 'pelo documento de 24/11' },
+      operacional: {
+        aberta: 'P12',
+        nota: 'o mesmo perfil da SPE no V2 (p. 4). V2 10.1 (p. 16): o menu da SPE e da gestora operacional tem "Indicadores para a SPE"; os da Líder e da gestora pedagógica não têm. Confirmar no dia 7',
+      },
+      pedagogica: { aberta: 'P12', nota: 'V2 10.5: "Público: SPE"; confirmar no dia 7' },
+      lider: { aberta: 'P12', nota: 'V2 10.5 diz só a SPE; V2 p. 4 diz que a Líder consulta os painéis' },
       coordenador: COORDENADOR_FORA,
       superusuario: SUPER_VE,
     }),
+  },
+  // Tela 9 refeita no desenho (PR J): a linha da matriz do V2 (p. 4) para a reunião de escuta e o momento reservado.
+  escuta: {
+    modulo: 'Semáforo',
+    titulo: 'Registro da reunião de escuta e do momento reservado',
+    quem: quem({
+      spe: { faz: 've', nota: 'a ata e o momento reservado' },
+      operacional: { faz: 've', nota: 'só a ata; não lê o momento reservado', decisao: 19 },
+      pedagogica: {
+        faz: 'registra',
+        nota: 'a gestora de referência registra a ata e o momento reservado; a gestora pedagógica vê só a ata; escuta só na própria carteira; o momento reservado, só a gestora de referência principal',
+        decisao: 62,
+      },
+      lider: { faz: 've', nota: 'a ata e o momento reservado', decisao: 78 },
+      coordenador: {
+        faz: 've',
+        foraDaTela: true,
+        nota: 'só a parte da ata de que participou, fora desta tela (V2 p. 4, "V (parte)"); nunca o momento reservado',
+      },
+      diretoria: DIRETORIA_FORA,
+      superusuario: { faz: 've', aberta: 'P13' },
+    }),
+    complemento:
+      'Só a gestora de referência registra. O momento reservado é lido só por ela, pela Líder do NFP e pela SPE (decisões 62 e 78).',
   },
   'relatorio-mensal': {
     modulo: 'Semáforo',
@@ -486,7 +567,7 @@ const LINHAS: Record<ChaveTela, Linha> = {
       spe: { faz: 've' },
       pedagogica: {
         faz: 'registra',
-        nota: 'a reunião de escuta e a ata na própria carteira; lê o relatório dos coordenadores que respondem a ela; a observação de formação fica na DFF (decisão 94)',
+        nota: 'a reunião de escuta na própria carteira, com a ata e o momento reservado na Tela 9; lê o relatório dos coordenadores que respondem a ela; a observação de formação nasce no sistema (Tela 6), plano de 02/12',
       },
       coordenador: {
         faz: 'registra',
@@ -494,16 +575,92 @@ const LINHAS: Record<ChaveTela, Linha> = {
         decisao: 21,
         foraDaTela: true,
       },
+      superusuario: { faz: 'registra' },
+    }),
+    complemento: 'O coordenador preenche o relatório mensal numa tela à parte, fora da Integra.',
+  },
+  // Tela 8 refeita no desenho (PR I): a linha da matriz do V2 (p. 4) para o objeto "Ocorrências".
+  ocorrencia: {
+    modulo: 'Semáforo',
+    titulo: 'Registro de ocorrência',
+    quem: quem({
+      spe: { faz: 've', nota: 'as ocorrências, na Ficha do município', foraDaTela: true },
+      operacional: { faz: 've', nota: 'as ocorrências, na Ficha do município', foraDaTela: true },
+      pedagogica: {
+        faz: 'registra',
+        nota: 'a gestora de referência registra, recebe o aviso e revê o tipo na Ficha (o original fica guardado); as outras veem na Ficha',
+      },
+      lider: { faz: 've', nota: 'as ocorrências, na Ficha do município', foraDaTela: true },
+      coordenador: COORDENADOR_FORA,
+      // Plano de 02/12, pergunta 3: a decisão 22 caiu. V2 p4: "Relacionamento e distribuidores", Ocorrências C e V.
       comercial: {
         faz: 'registra',
-        nota: 'ocorrência por link, sem conta; o distribuidor registra pelo Comercial',
-        decisao: 22,
-        foraDaTela: true,
+        nota: 'com login: o Relacionamento e os distribuidores registram e veem só o que registraram ("Minhas ocorrências"), sem a cor do município',
       },
+      diretoria: DIRETORIA_FORA,
       superusuario: { faz: 'registra' },
     }),
     complemento:
-      'O coordenador preenche o relatório mensal numa tela à parte, fora da Integra; o Relacionamento e o Comercial registram a ocorrência por link, sem conta.',
+      'O Relacionamento entra com login e registra. A decisão 22 (registro por link, sem conta) caiu no plano de 02/12. A SPE, a Gerente Operacional e a Líder do NFP veem as ocorrências na Ficha do município.',
+  },
+  // "Minhas ocorrências" (X-03, sem desenho): pela navegação, só o Relacionamento tem a tela no menu.
+  ocorrencias: {
+    modulo: 'Semáforo',
+    titulo: 'Minhas ocorrências',
+    quem: quem({
+      pedagogica: { faz: 've', nota: 'a gestora de referência vê as que registrou, na zona 5 da Tela 8', foraDaTela: true },
+      coordenador: COORDENADOR_FORA,
+      comercial: { faz: 've', nota: 'só o que registrou, sem a cor do município' },
+      diretoria: DIRETORIA_FORA,
+      superusuario: SUPER_VE,
+    }),
+    complemento: 'A gestora de referência acompanha as que registrou na zona 5 da Tela 8.',
+  },
+  // Tela 11 (V2 10.8: "restrita à SPE e à gestora operacional"; decisão de 02/12).
+  administracao: {
+    modulo: 'Semáforo',
+    titulo: 'Administração (parâmetros)',
+    quem: quem({
+      spe: { faz: 'aplica' },
+      operacional: { faz: 'aplica', nota: 'edita os parâmetros; não lê o momento reservado' },
+      superusuario: { faz: 'aplica' },
+    }),
+  },
+  // Tela 5 refeita no desenho (PR N), com a tela Municípios (o modo Lista dela): a linha "Cor sugerida / publicada" da
+  // matriz do V2 (p. 4) e o escopo de cada perfil. O desenho (p. 6) diz "Líder do NFP e gestoras (consulta)".
+  rede: {
+    modulo: 'Semáforo',
+    titulo: 'Semáforo · visão geral da rede e Municípios',
+    quem: quem({
+      spe: { faz: 've' },
+      operacional: { faz: 've', nota: 'o mesmo perfil da SPE no desenho (V2, p. 4)' },
+      pedagogica: {
+        faz: 've',
+        nota: 'a gestora pedagógica consulta todos os municípios; a gestora de referência, só a própria carteira (V2, p. 4; ponto em "Para validar")',
+      },
+      lider: { faz: 've', nota: 'todos os municípios, em consulta' },
+      coordenador: COORDENADOR_FORA,
+      diretoria: DIRETORIA_FORA,
+      superusuario: SUPER_VE,
+    }),
+    complemento: 'A gestora de referência vê só a própria carteira (V2, p. 4).',
+  },
+  // Tela 6 do desenho V3 (p. 7), pela matriz do V2 (p. 4): observação de formação e relatório mensal.
+  pedagogica: {
+    modulo: 'Semáforo',
+    titulo: 'Painel da gestora pedagógica',
+    quem: quem({
+      spe: { faz: 've' },
+      operacional: OPERACIONAL_VE,
+      pedagogica: {
+        faz: 'registra',
+        nota: 'a observação de formação dos coordenadores que respondem a ela; só ela reabre um relatório mensal enviado',
+      },
+      lider: { faz: 've' },
+      coordenador: COORDENADOR_FORA,
+      diretoria: DIRETORIA_FORA,
+      superusuario: SUPER_VE,
+    }),
   },
   deslocamento: {
     modulo: 'Deslocamento',
@@ -528,7 +685,7 @@ const LINHAS: Record<ChaveTela, Linha> = {
     quem: quem({
       pedagogica: {
         aberta: 'P14',
-        nota: 'pelo PDF do Semáforo (coleta 6), registra a observação de formação; a observação fica na DFF (decisão 94)',
+        nota: 'pelo PDF do Semáforo (coleta 6), registra a observação de formação; ela nasce no sistema (Tela 6), plano de 02/12',
       },
       coordenador: { faz: 'registra', nota: 'avalia os formadores' },
     }),

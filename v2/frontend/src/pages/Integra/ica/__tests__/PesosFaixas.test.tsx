@@ -1,12 +1,13 @@
 /**
  * Pesos e faixas (DADOS SIMULADOS): editar os pesos (soma 100% obrigatória), justificativa
- * obrigatória, nova versão na lista, resultado recalculado ao vivo e a configuração original (v5)
- * para comparar.
+ * obrigatória, nova versão na lista e resultado recalculado ao vivo. Desde 03/12/2026 não há mais a
+ * configuração original (v5) nem o componente Estados (UFs).
  */
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, test } from 'vitest';
 
+import { PESOS_DE_TESTE } from './pesosDeTeste';
 import { renderTelaIca } from './telaIca';
 
 type Usuario = ReturnType<typeof userEvent.setup>;
@@ -29,14 +30,26 @@ function linhaDaTabela(regiao: string, texto: string): HTMLElement {
     .find((l) => l.textContent?.includes(texto)) as HTMLElement;
 }
 
-describe('Pesos e faixas', { timeout: 20000 }, () => {
+describe('Pesos e faixas', { timeout: 60000 }, () => {
   test('mostra a versão em vigor e os pesos dela no formulário, somando 100%', async () => {
     await abrir();
     expect(screen.getByRole('region', { name: 'Versão em vigor' })).toHaveTextContent('Configuração revisada (nov/2026)');
     expect(screen.getByLabelText('Municípios ativos: peso em %')).toHaveValue(25);
     expect(screen.getByLabelText('Tempo de deslocamento (ida e volta): peso em %')).toHaveValue(10);
-    expect(screen.getByLabelText('Estados (UFs): peso em %')).toHaveValue(0);
     expect(screen.getByRole('status', { name: 'Soma dos pesos' })).toHaveTextContent('Soma: 100%');
+  });
+
+  test('pedido do dono (03/12/2026): sem Estados (UFs) e sem a configuração original (v5)', async () => {
+    await abrir();
+    expect(screen.getAllByRole('spinbutton')).toHaveLength(5);
+    expect(screen.queryByLabelText('Estados (UFs): peso em %')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /configuração original/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: /Comparação com a configuração original/i })).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/v5|Estados|estrato/i);
+    // No protótipo os semestres passados foram refeitos com a revisada: "guardam a versão que usaram" só vale na real.
+    expect(screen.getByText(/Na versão real, os semestres já calculados guardam a versão que usaram/)).toHaveTextContent(
+      /no protótipo, 2025\.2 e 2026\.1 foram refeitos com a revisada \(ver Histórico\)/,
+    );
   });
 
   test('soma diferente de 100% não salva e o resultado espera o ajuste', async () => {
@@ -62,9 +75,9 @@ describe('Pesos e faixas', { timeout: 20000 }, () => {
   test('peso negativo: a soma mostrada é a real e o motivo é o peso fora de 0 a 100', async () => {
     const user = userEvent.setup();
     await abrir();
-    await trocarPeso(user, 'Estados (UFs)', '-5');
-    expect(screen.getByRole('status', { name: 'Soma dos pesos' })).toHaveTextContent('Soma: 95% (há peso fora de 0 a 100)');
-    expect(screen.getByLabelText('Estados (UFs): peso em %')).toHaveAttribute('aria-invalid', 'true');
+    await trocarPeso(user, 'Tempo de deslocamento (ida e volta)', '-5');
+    expect(screen.getByRole('status', { name: 'Soma dos pesos' })).toHaveTextContent('Soma: 85% (há peso fora de 0 a 100)');
+    expect(screen.getByLabelText('Tempo de deslocamento (ida e volta): peso em %')).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByLabelText('Municípios ativos: peso em %')).not.toHaveAttribute('aria-invalid');
   });
 
@@ -91,56 +104,56 @@ describe('Pesos e faixas', { timeout: 20000 }, () => {
     expect(campo).toHaveFocus();
   });
 
-  test('soma errada ao salvar: os seis pesos ficam marcados e o foco vai para a mensagem', async () => {
+  test('soma errada ao salvar: os cinco pesos ficam marcados e o foco vai para a mensagem', async () => {
     const user = userEvent.setup();
     await abrir();
     await trocarPeso(user, 'Municípios ativos', '30');
     await user.type(screen.getByLabelText('Justificativa da mudança'), 'Teste.');
     await user.click(screen.getByRole('button', { name: 'Salvar como nova versão' }));
-    for (const rotulo of ['Municípios ativos', 'Estados (UFs)']) {
+    for (const rotulo of ['Municípios ativos', 'Tempo de deslocamento (ida e volta)']) {
       expect(screen.getByLabelText(`${rotulo}: peso em %`)).toHaveAttribute('aria-invalid', 'true');
     }
     expect(screen.getByLabelText('Justificativa da mudança')).not.toHaveAttribute('aria-invalid');
     expect(screen.getByText('Os pesos precisam somar 100%. Hoje somam 105%.').closest('[tabindex="-1"]')).toHaveFocus();
   });
 
-  test('configuração original (v5) para comparar, componente a componente', async () => {
-    await abrir();
-    const estados = linhaDaTabela('Comparação com a configuração original (v5)', 'Estados (UFs)');
-    expect(within(estados).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Estados (UFs)', '10%', '0%', '0%']);
-  });
-
-  test('usar a v5 recalcula ao vivo; salvar cria a versão nova, em vigor, com autor e justificativa', async () => {
+  test('outros pesos recalculam ao vivo; salvar cria a versão nova, em vigor, com autor e justificativa', async () => {
     const user = userEvent.setup();
     await abrir();
-    await user.click(screen.getByRole('button', { name: 'Usar a configuração original (v5)' }));
+    for (const [rotulo, peso] of [
+      ['Municípios ativos', PESOS_DE_TESTE.municipios],
+      ['Frentes (cada ano de cada coleção)', PESOS_DE_TESTE.frentes],
+      ['Turmas de formação', PESOS_DE_TESTE.turmas],
+      ['Professores em formação', PESOS_DE_TESTE.professores],
+    ] as const) {
+      await trocarPeso(user, rotulo, String(peso));
+    }
     const previa = screen.getByRole('region', { name: 'Como fica com estes pesos' });
-    // Decisão 56: as localidades do Amigos do Bem entram na carteira do Rogério e mudam as médias da equipe (era → 90).
-    // Decisão 59 (frente = cada ano de cada coleção): eram 77 → 89 e 82 → 79.
-    expect(previa).toHaveTextContent('Socorro Bezerra Lins: 73 · Capacidade disponível → 86 · Adequada');
-    expect(previa).toHaveTextContent('Valdir Maciel: 81 · Adequada → 78 · Capacidade disponível');
-    const contagem = within(previa).getByRole('list', { name: 'Quantos em cada estrato' });
+    expect(previa).toHaveTextContent('Mudam de carga (em vigor → rascunho):');
+    expect(previa).toHaveTextContent('Valdir Maciel: 81 · Adequada → 79 · Capacidade disponível');
+    // Pedido do dono (03/12/2026): "Carga" no lugar de "Estrato".
+    const contagem = within(previa).getByRole('list', { name: 'Quantos em cada carga' });
     expect(within(contagem).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
       'Sobrecarga: 3 → 3',
       'Atenção: 2 → 2',
-      'Adequada: 6 → 6',
-      'Capacidade disponível: 5 → 5',
+      'Adequada: 6 → 5',
+      'Capacidade disponível: 5 → 6',
       'Sem municípios: 1 → 1',
     ]);
 
     // O aviso de "salvou" é uma região viva que já está na tela, vazia, antes de salvar.
     const aviso = screen.getByRole('status', { name: '' });
     expect(aviso).toBeEmptyDOMElement();
-    await user.type(screen.getByLabelText('Justificativa da mudança'), 'Comparar com a proposta original.');
+    await user.type(screen.getByLabelText('Justificativa da mudança'), 'Testar outros pesos.');
     await user.click(screen.getByRole('button', { name: 'Salvar como nova versão' }));
-    expect(aviso).toHaveTextContent(/Versão 3 \(demonstração\) criada e em vigor/);
+    expect(aviso).toHaveTextContent(/Versão 2 \(demonstração\) criada e em vigor/);
 
-    const nova = linhaDaTabela('Versões', 'Versão 3 (demonstração)');
+    const nova = linhaDaTabela('Versões', 'Versão 2 (demonstração)');
     expect(nova).toHaveTextContent('Em vigor');
     expect(nova).toHaveTextContent('Você (demonstração)');
-    expect(nova).toHaveTextContent('Comparar com a proposta original.');
+    expect(nova).toHaveTextContent('Testar outros pesos.');
     expect(linhaDaTabela('Versões', 'Configuração revisada (nov/2026)')).not.toHaveTextContent('Em vigor');
-    expect(screen.getByRole('region', { name: 'Versão em vigor' })).toHaveTextContent('Versão 3 (demonstração)');
+    expect(screen.getByRole('region', { name: 'Versão em vigor' })).toHaveTextContent('Versão 2 (demonstração)');
   });
 
   test('faixas: legenda com nome, valores e orientação', async () => {

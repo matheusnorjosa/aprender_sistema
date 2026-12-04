@@ -2,32 +2,62 @@
  * Estado da sessão da demonstração do Semáforo (DADOS SIMULADOS).
  *
  * Fica só na memória da aba: respostas à pesquisa, ocorrências (e a resposta a elas), relatórios mensais,
- * reuniões de escuta (marcadas e com ata), as datas do Comitê e as decisões do Comitê registradas na tela entram
- * aqui, e a cor sugerida é recalculada na hora. Um vermelho na hora (um indicador em vermelho ou três amarelos)
+ * reuniões de escuta (marcadas e com ata), as datas do Comitê, as decisões do Comitê, e as observações de formação e
+ * as reaberturas de relatório da gestora pedagógica (Tela 6) registradas na tela entram aqui, e a cor sugerida é
+ * recalculada na hora. Um vermelho na hora (um indicador em vermelho ou três amarelos)
  * muda também a cor oficial, com as tarefas (decisões 38 e 39). O provider mora nas rotas do Semáforo: sair do
  * Semáforo (ir ao ICA, por exemplo) ou recarregar a página volta ao original. Nada é gravado no banco.
  *
  * Tudo o que é registrado leva a data de "hoje" da demonstração (`dados.data_referencia`, 07/12/2026), não
  * a do relógio: assim os prazos e o ciclo batem com a história que está na tela. A data escolhida (ocorrência,
  * reunião) e o mês do relatório ficam no ciclo em andamento: o ciclo já publicado não é recalculado.
+ *
+ * Os parâmetros da Tela 11 (Administração, PR P2) também moram aqui: valem só no ciclo aberto (a cor sugerida dele,
+ * as tarefas que nascem, os prazos dos registros novos e o das respostas à pesquisa que já estavam nele), com a lista
+ * das alterações. Salvar não muda a cor em vigor: quem decide é o Comitê.
  */
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useCallback, useContext, useMemo, useReducer, type JSX, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useMemo, useReducer, useState, type JSX, type ReactNode } from 'react';
+import type { Coordenador } from '../dados/tipos';
 import {
   aplicarVermelhoAutomatico,
   avaliarMunicipio,
+  chaveDoRelatorio,
   doSistema,
   gerarDadosSemaforo,
   mesesDoCiclo,
   periodoDoCiclo,
   tarefasDepoisDaPublicacao,
   type DadosSemaforo,
+  type MomentoReservado,
+  type OcorrenciaDaEscuta,
   type ReuniaoComite,
   type ReuniaoEscuta,
   type SituacaoMunicipio,
 } from './dados';
-import { DIAS_ENTRE_REUNIOES, lista, periodicidadeDaCor, validarDecisao } from './regras';
-import type { Cor, DecisaoComite, Ocorrencia, RelatorioMensal, RespostaPesquisa } from './tipos';
+import { PARAMETROS_PADRAO, type Parametros } from './parametros';
+import {
+  coordenadoresDaPedagogica,
+  errosDaObservacao,
+  observacoesIniciais,
+  relatoriosEsperados,
+  type CampoObrigatorio,
+  type NovaObservacao,
+  type ObservacaoFormacao,
+  type Reabertura,
+} from './pedagogica';
+import { DIAS_ENTRE_REUNIOES, lista, periodicidadeDaCor, statusDaOcorrencia, tarefaAberta, validarDecisao } from './regras';
+import type {
+  Cor,
+  DecisaoComite,
+  NumerosCronograma,
+  Ocorrencia,
+  OrigemOcorrencia,
+  RelatorioMensal,
+  RespostaPesquisa,
+  StatusOcorrencia,
+  TipoOcorrencia,
+} from './tipos';
 
 export interface EstadoSemaforoDemo {
   /** Os dados como vieram do gerador (não mudam na sessão). */
@@ -35,27 +65,97 @@ export interface EstadoSemaforoDemo {
   /** Os dados com o que foi registrado na sessão. */
   dados: DadosSemaforo;
   /** O que foi registrado na tela do relatório mensal, do mais novo ao mais antigo. */
-  anotacoes: string[];
+  anotacoes: Anotacao[];
+  /** Os parâmetros que valem no ciclo aberto (Tela 11). */
+  parametros: Parametros;
+  /** As alterações dos parâmetros, da mais nova à mais antiga. */
+  alteracoes: Alteracao[];
+  /** Tela 6: as observações de formação registradas na sessão (as da demonstração ficam no provider). */
+  observacoes: ObservacaoFormacao[];
+  /** Tela 6: as reaberturas de relatório mensal, que ficam na auditoria. */
+  reaberturas: Reabertura[];
+  /** As devolutivas trimestrais registradas na sessão (D8), da mais antiga à mais nova. */
+  devolutivas: Devolutiva[];
+  /** "Salvar rascunho" da Tela 9, por município. */
+  rascunhos: Readonly<Record<number, RascunhoEscuta>>;
 }
+
+/** Plano, pergunta 15: a devolutiva trimestral que a gestora de referência registra para um coordenador. */
+export interface Devolutiva {
+  id: number;
+  coordenador: number;
+  /** Data (AAAA-MM-DD) do registro: o "hoje" da demonstração. */
+  data: string;
+  texto: string;
+}
+
+/** Uma linha de "Últimas alterações" e da auditoria: "28/11 · SPE · prazo da pesquisa 7 → 10 dias úteis". */
+export interface Alteracao {
+  /** AAAA-MM-DD. */
+  data: string;
+  quem: string;
+  oque: string;
+  de?: string;
+  para?: string;
+}
+
+/**
+ * Um registro da sessão: em que formulário (cada porta mostra só as anotações dos formulários dela) e quem registrou
+ * (o perfil do "Ver como"), para a auditoria da Tela 11.
+ */
+export interface Anotacao {
+  formulario: 'relatorio' | 'ocorrencia' | 'marcar' | 'ata';
+  texto: string;
+  quem: string;
+}
+
+/** As duas linhas de exemplo do desenho (V3, p. 12); números e nomes são ilustrativos. */
+export const ALTERACOES_DE_EXEMPLO: readonly Alteracao[] = [
+  { data: '2026-11-28', quem: 'SPE', oque: 'prazo da pesquisa', de: '7 dias úteis', para: '10 dias úteis' },
+  { data: '2026-11-14', quem: 'SPE', oque: 'feriado estadual incluído' },
+];
 
 export type AcaoSemaforoDemo =
   | { tipo: 'resposta'; resposta: RespostaPesquisa }
   | { tipo: 'ocorrencia'; ocorrencia: Ocorrencia }
   | { tipo: 'resposta_ocorrencia'; id: number; respondida_em: string }
+  | { tipo: 'rever_tipo'; id: number; novo: TipoOcorrencia }
+  | { tipo: 'status_ocorrencia'; id: number; status: StatusOcorrencia; respondida_em: string | null; encaminhada_em?: string }
   | { tipo: 'relatorio'; relatorio: RelatorioMensal }
   | { tipo: 'reuniao'; reuniao: ReuniaoEscuta }
   | { tipo: 'ata'; id: number; ata: NovaAta; ata_em: string }
   | { tipo: 'comite'; comite: ReuniaoComite }
   | { tipo: 'decisao'; decisao: DecisaoComite }
-  | { tipo: 'anotacao'; texto: string }
+  | { tipo: 'concluir_tarefa'; id: number; evidencia: string; em: string }
+  | { tipo: 'cancelar_tarefa'; id: number; justificativa: string; em: string }
+  | { tipo: 'devolutiva'; devolutiva: Devolutiva }
+  | { tipo: 'anotacao'; anotacao: Anotacao }
+  | { tipo: 'parametros'; parametros: Parametros; alteracoes: readonly Alteracao[] }
+  | { tipo: 'observacao'; observacao: ObservacaoFormacao }
+  | { tipo: 'reabertura'; reabertura: Reabertura }
+  | { tipo: 'escuta'; reuniao: ReuniaoEscuta; ocorrencias: Ocorrencia[] }
+  | { tipo: 'rascunho'; municipio: number; rascunho: RascunhoEscuta | null }
   | { tipo: 'restaurar' };
+
+/**
+ * V2 p14: a reunião com a Secretaria se conclui com a "Ata registrada". A ata de uma reunião no município (a Tela 9 é
+ * onde ela é registrada), feita do dia em que a tarefa nasceu em diante, conclui a que está aberta.
+ */
+function concluirReuniaoComSecretaria(dados: DadosSemaforo, r: Pick<ReuniaoEscuta, 'municipio' | 'data'>, ataEm: string): DadosSemaforo {
+  const tarefas = dados.tarefas.map((t) =>
+    t.municipio === r.municipio && t.chave === 'reuniao_secretaria' && tarefaAberta(t) && r.data >= t.criada_em
+      ? { ...t, concluida_em: ataEm, evidencia: `Ata da reunião de ${r.data.split('-').reverse().join('/')}` }
+      : t,
+  );
+  return { ...dados, tarefas };
+}
 
 export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemaforoDemo): EstadoSemaforoDemo {
   const d = estado.dados;
   // Depois de um dado novo, o vermelho na hora muda a cor oficial na data do dado (decisões 38 e 39).
   const comDado = (depois: DadosSemaforo, municipio: number, data: string): EstadoSemaforoDemo => ({
     ...estado,
-    dados: aplicarVermelhoAutomatico(d, depois, municipio, data),
+    dados: aplicarVermelhoAutomatico(d, depois, municipio, data, estado.parametros),
   });
   switch (acao.tipo) {
     case 'resposta':
@@ -66,27 +166,68 @@ export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemafo
       const ocorrencias = d.ocorrencias.map((o) => (o.id === acao.id ? { ...o, respondida_em: acao.respondida_em } : o));
       return { ...estado, dados: { ...d, ocorrencias } };
     }
-    case 'relatorio': {
-      // O relatório do mesmo projeto e mês substitui o anterior nas contas (o coordenador corrigiu). Decisão 57: o
-      // anterior não some; fica em `relatorios_corrigidos`, com o dia da correção.
-      const { municipio, projeto, mes } = acao.relatorio;
-      const mesmo = (r: RelatorioMensal): boolean => r.municipio === municipio && r.projeto === projeto && r.mes === mes;
-      const corrigidos = d.relatorios.filter(mesmo).map((r) => ({ ...r, corrigido_em: d.data_referencia }));
-      return comDado(
-        {
-          ...d,
-          relatorios: [...d.relatorios.filter((r) => !mesmo(r)), acao.relatorio],
-          relatorios_corrigidos: [...d.relatorios_corrigidos, ...corrigidos],
-        },
-        municipio,
-        d.data_referencia,
+    case 'rever_tipo': {
+      const o = d.ocorrencias.find((x) => x.id === acao.id);
+      if (!o) return estado;
+      const ocorrencias = d.ocorrencias.map((x) =>
+        x === o
+          ? {
+              ...x,
+              tipo: acao.novo,
+              tipo_original: x.tipo_original ?? x.tipo,
+              tipo_revisto_em: d.data_referencia,
+            }
+          : x,
       );
+      // Plano, pergunta 16: para leve, a sugerida é recalculada e a cor em vigor fica com o Comitê (o vermelho não cai
+      // sozinho); para reclamação, é dado novo, e o vermelho na hora vale (decisão 38).
+      return comDado({ ...d, ocorrencias }, o.municipio, d.data_referencia);
     }
-    case 'reuniao':
-      return { ...estado, dados: { ...d, reunioes: [...d.reunioes, acao.reuniao] } };
+    case 'status_ocorrencia': {
+      // A resposta não muda a cor: só o tempo de resposta (decisão 50). O encaminhamento guarda quando aconteceu.
+      const { status, respondida_em, encaminhada_em } = acao;
+      const ocorrencias = d.ocorrencias.map((o) =>
+        o.id === acao.id ? { ...o, status, respondida_em, ...(encaminhada_em && { encaminhada_em }) } : o,
+      );
+      return { ...estado, dados: { ...d, ocorrencias } };
+    }
+    case 'relatorio': {
+      // O relatório do mesmo coordenador, município e mês substitui o anterior nas contas (o coordenador corrigiu).
+      // Decisão 57: o anterior não some; fica em `relatorios_corrigidos`, com o dia da correção.
+      const { municipio, coordenador, mes } = acao.relatorio;
+      const mesmo = (r: RelatorioMensal): boolean => r.municipio === municipio && r.coordenador === coordenador && r.mes === mes;
+      const corrigidos = d.relatorios.filter(mesmo).map((r) => ({ ...r, corrigido_em: d.data_referencia }));
+      // Tela 6: o reenvio dos relatórios de todos os municípios do coordenador naquele mês (PR B1) fecha a reabertura,
+      // que continua na auditoria.
+      const reaberturas = estado.reaberturas.map((r) => {
+        if (r.coordenador !== acao.relatorio.coordenador || r.mes !== mes || r.reenviado_em) return r;
+        const reenviados = [...new Set([...(r.reenviados ?? []), municipio])];
+        const todos = relatoriosEsperados(d, r.coordenador, mes).every((n) => reenviados.includes(n.municipio));
+        return { ...r, reenviados, ...(todos && { reenviado_em: d.data_referencia }) };
+      });
+      return {
+        ...comDado(
+          {
+            ...d,
+            relatorios: [...d.relatorios.filter((r) => !mesmo(r)), acao.relatorio],
+            relatorios_corrigidos: [...d.relatorios_corrigidos, ...corrigidos],
+          },
+          municipio,
+          d.data_referencia,
+        ),
+        reaberturas,
+      };
+    }
+    case 'reuniao': {
+      const { reuniao } = acao;
+      const dados = { ...d, reunioes: [...d.reunioes, reuniao] };
+      return { ...estado, dados: reuniao.ata_em === null ? dados : concluirReuniaoComSecretaria(dados, reuniao, reuniao.ata_em) };
+    }
     case 'ata': {
       const reunioes = d.reunioes.map((r) => (r.id === acao.id ? { ...r, ...acao.ata, ata_em: acao.ata_em } : r));
-      return { ...estado, dados: { ...d, reunioes } };
+      const reuniao = d.reunioes.find((r) => r.id === acao.id);
+      const dados = { ...d, reunioes };
+      return { ...estado, dados: reuniao ? concluirReuniaoComSecretaria(dados, reuniao, acao.ata_em) : dados };
     }
     case 'comite': {
       const outros = d.comites.filter((c) => c.id !== acao.comite.id);
@@ -101,39 +242,164 @@ export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemafo
       const anterior = d.decisoes.filter((x) => x.municipio === nova.municipio).at(-1) ?? null;
       return {
         ...estado,
-        dados: { ...d, decisoes: [...d.decisoes, nova], tarefas: tarefasDepoisDaPublicacao(d.tarefas, anterior, nova) },
+        dados: {
+          ...d,
+          decisoes: [...d.decisoes, nova],
+          tarefas: tarefasDepoisDaPublicacao(d.tarefas, anterior, nova, estado.parametros),
+        },
       };
     }
+    case 'concluir_tarefa': {
+      const tarefas = d.tarefas.map((t) => (t.id === acao.id ? { ...t, concluida_em: acao.em, evidencia: acao.evidencia } : t));
+      return { ...estado, dados: { ...d, tarefas } };
+    }
+    case 'cancelar_tarefa': {
+      // V2 p14, regra 3: a SPE cancela com justificativa. Decisão 57: a tarefa fica guardada, com o motivo.
+      const { justificativa, em } = acao;
+      const tarefas = d.tarefas.map((t) => (t.id === acao.id ? { ...t, encerramento: { motivo: 'cancelada_spe' as const, em, justificativa } } : t));
+      return { ...estado, dados: { ...d, tarefas } };
+    }
+    case 'devolutiva':
+      return { ...estado, devolutivas: [...estado.devolutivas, acao.devolutiva] };
     case 'anotacao':
-      return { ...estado, anotacoes: [acao.texto, ...estado.anotacoes] };
+      return { ...estado, anotacoes: [acao.anotacao, ...estado.anotacoes] };
+    case 'parametros': {
+      // O prazo novo da pesquisa vale também para as respostas que já estavam no ciclo aberto: o `no_prazo` delas é
+      // refeito com ele, e toda tela que o lê julga igual a resposta de antes e a de depois de salvar. Os ciclos
+      // fechados não mudam.
+      const { prazo_pesquisa } = periodoDoCiclo(d.ciclo_atual, acao.parametros);
+      const respostas = d.respostas.map((r) => (r.ciclo === d.ciclo_atual ? { ...r, no_prazo: r.respondida_em <= prazo_pesquisa } : r));
+      return {
+        ...estado,
+        dados: { ...d, respostas },
+        parametros: acao.parametros,
+        alteracoes: [...acao.alteracoes, ...estado.alteracoes],
+      };
+    }
+    case 'observacao': {
+      // V2 p14: a evidência que conclui a tarefa "observação de formação" do município é a observação registrada, no
+      // dia dela (nunca antes de a tarefa nascer, como no gerador).
+      const { municipio, data } = acao.observacao;
+      const tarefas = d.tarefas.map((t) =>
+        t.chave === 'observacao_formacao' && t.municipio === municipio && tarefaAberta(t)
+          ? { ...t, concluida_em: data < t.criada_em ? t.criada_em : data }
+          : t,
+      );
+      return { ...estado, dados: { ...d, tarefas }, observacoes: [...estado.observacoes, acao.observacao] };
+    }
+    case 'reabertura':
+      return { ...estado, reaberturas: [...estado.reaberturas, acao.reabertura] };
+    case 'escuta': {
+      // Tela 9: a reunião (marcada, ou nova) com a ata ou o momento reservado, e as ocorrências dela, de uma vez só.
+      const { reuniao, ocorrencias } = acao;
+      const reunioes = d.reunioes.some((r) => r.id === reuniao.id)
+        ? d.reunioes.map((r) => (r.id === reuniao.id ? reuniao : r))
+        : [...d.reunioes, reuniao];
+      const depois = { ...d, reunioes, ocorrencias: [...d.ocorrencias, ...ocorrencias] };
+      // V2 p14: a ata que entra agora (e não o momento reservado sozinho) conclui a reunião com a Secretaria.
+      const ataEm = reuniao.ata_em;
+      const ataNova = ataEm !== null && !d.reunioes.some((r) => r.id === reuniao.id && r.ata_em !== null);
+      return comDado(ataNova ? concluirReuniaoComSecretaria(depois, reuniao, ataEm) : depois, reuniao.municipio, reuniao.data);
+    }
+    case 'rascunho': {
+      const rascunhos: Record<number, RascunhoEscuta> = { ...estado.rascunhos };
+      if (acao.rascunho) rascunhos[acao.municipio] = acao.rascunho;
+      else delete rascunhos[acao.municipio];
+      return { ...estado, rascunhos };
+    }
     case 'restaurar':
-      return { ...estado, dados: estado.original, anotacoes: [] };
+      return {
+        ...estado,
+        dados: estado.original,
+        anotacoes: [],
+        parametros: PARAMETROS_PADRAO,
+        alteracoes: [...ALTERACOES_DE_EXEMPLO],
+        observacoes: [],
+        reaberturas: [],
+        devolutivas: [],
+        rascunhos: {},
+      };
   }
 }
 
 export type Resultado = { ok: true } | { ok: false; erros: string[] };
+/** Tela 9: com a reunião em que o registro entrou (a marcada, ou a nova). */
+export type ResultadoDaEscuta = { ok: true; reuniao: number } | { ok: false; erros: string[] };
 
-export type NovaResposta = Pick<
-  RespostaPesquisa,
-  'municipio' | 'projeto' | 'funcao_respondente' | 'identificacao' | 'itens' | 'nps' | 'comentario'
->;
+export type NovaResposta = Pick<RespostaPesquisa, 'municipio' | 'funcao_respondente' | 'identificacao' | 'itens' | 'nps' | 'comentario'>;
 /**
  * Sem `data`, vale hoje; sem `hora` (HH:MM), 09:00. `respondida_em` (AAAA-MM-DDTHH:MM, como o campo de data e
  * hora do navegador) é opcional: a resposta pode vir depois, por `responderOcorrencia`.
  */
-export type NovaOcorrencia = Pick<Ocorrencia, 'municipio' | 'origem' | 'tipo'> & {
+export type NovaOcorrencia = Pick<
+  Ocorrencia,
+  'municipio' | 'origem' | 'tipo' | 'canal' | 'trazida_por' | 'descricao' | 'status' | 'registrada_por' | 'registrada_por_pessoa'
+> & {
   data?: string;
-  /** O dia do registro, quando é outro que o da ocorrência (a queixa do momento reservado chega com a ata). */
+  /**
+   * O dia do registro, quando é outro que o da ocorrência: a queixa do momento reservado chega com a ata; a Tela 8
+   * registra hoje o contato de outro dia.
+   */
   registrada_no_dia?: string;
   hora?: string;
   respondida_em?: string | null;
 };
-export type NovoRelatorio = Omit<RelatorioMensal, 'id' | 'coordenador'>;
+export type NovoRelatorio = Omit<RelatorioMensal, 'id'>;
 /** Reunião já feita, registrada com a ata de hoje. */
 export type NovaReuniao = Omit<ReuniaoEscuta, 'id' | 'ata_em'>;
 /** Reunião marcada; a ata vem depois (decisão 48). A periodicidade sai da cor em vigor (rodada 5). */
 export type NovaAgenda = Pick<ReuniaoEscuta, 'municipio' | 'data'>;
 export type NovaAta = Pick<ReuniaoEscuta, 'cronograma_confirmado' | 'encaminhamentos'>;
+
+/** O que as duas partes da Tela 9 têm em comum: a reunião, a hora do registro e as ocorrências relatadas. */
+interface ParteDaEscuta {
+  municipio: number;
+  /** A reunião marcada, ainda sem ata; `null` = a reunião entra agora, com `data`. */
+  reuniao: number | null;
+  data: string;
+  /** HH:MM do registro: o tempo de resposta das ocorrências conta daqui (decisão 50). */
+  hora: string;
+  ocorrencias: readonly OcorrenciaDaEscuta[];
+}
+
+/** A aba "Reunião de escuta" da Tela 9: a ata, com os números do cronograma confirmados com o município. */
+export type NovaAtaDaEscuta = ParteDaEscuta &
+  Pick<ReuniaoEscuta, 'encaminhamentos'> &
+  Required<Pick<ReuniaoEscuta, 'participantes' | 'coordenadores_presentes' | 'pauta' | 'ata' | 'cronograma'>> & {
+    /**
+     * Os relatórios (`chaveDoRelatorio`) que estavam na coluna "Relatório" quando o confirmado foi escrito (o rascunho
+     * guarda); sem eles, os de agora. Os que chegam depois somam ao confirmado (I3).
+     */
+    relatorios_vistos?: readonly string[];
+  };
+
+/** A aba "Momento reservado" da Tela 9 (D12), registrada à parte da ata (S9). */
+export type NovoMomentoReservado = ParteDaEscuta & Pick<MomentoReservado, 'percepcoes'>;
+
+/** "Salvar rascunho" da Tela 9: o formulário como está, até registrar a ata ou sair do Semáforo. */
+export interface RascunhoEscuta {
+  data: string;
+  participantes: string;
+  coordenadores_presentes: string;
+  pauta: string;
+  ata: string;
+  encaminhamentos: string;
+  /** Os números confirmados como estão escritos nos campos. */
+  confirmado: Record<keyof NumerosCronograma, string>;
+  ocorrencias: OcorrenciaDaEscuta[];
+  percepcoes: string;
+  ocorrencias_reservado: OcorrenciaDaEscuta[];
+  /** Os relatórios que o formulário viu ao nascer: o confirmado do rascunho vale por eles (`NovaAtaDaEscuta`). */
+  relatorios_vistos: string[];
+}
+
+/** Os rótulos da Tela 9 para os números do cronograma, na ordem do desenho (p10 Z5). */
+export const ROTULO_NUMERO: Record<keyof NumerosCronograma, string> = {
+  formacoes_previstas: 'Formações previstas',
+  formacoes_realizadas: 'Formações realizadas',
+  visitas_previstas: 'Visitas previstas',
+  visitas_realizadas: 'Visitas realizadas',
+};
 
 export interface ValorSemaforoDemo {
   /** Os dados com o que foi registrado na sessão. */
@@ -142,14 +408,23 @@ export interface ValorSemaforoDemo {
   situacoes: SituacaoMunicipio[];
   /** Algo foi registrado na sessão. */
   mudouNaSessao: boolean;
-  /** Entra no ciclo atual com a data de hoje; uma resposta por projeto no ciclo (decisão 51). */
+  /** Entra no ciclo atual com a data de hoje; todas as respostas no prazo do município no ciclo contam (decisão S10). */
   registrarResposta: (resposta: NovaResposta) => Resultado;
   registrarOcorrencia: (ocorrencia: NovaOcorrencia) => Resultado;
   /** Registra quando a ocorrência foi respondida (AAAA-MM-DDTHH:MM). Decisão 50. */
   responderOcorrencia: (id: number, respondidaEm: string) => Resultado;
+  /** A gestora de referência revê o tipo, só no ciclo atual; o original fica guardado (V2 p8). */
+  reverTipo: (id: number, tipo: TipoOcorrencia) => Resultado;
   /**
-   * O coordenador é o do projeto; o relatório do mesmo projeto e mês substitui o anterior, que fica guardado (decisão 57).
-   * Decisão 81: mudar um número que veio do sistema (`doSistema`) exige a justificativa.
+   * O status da ocorrência (V2 p8: aberta → encaminhada → respondida → encerrada), com o momento da mudança, `em`
+   * (AAAA-MM-DDTHH:MM). Respondida ou encerrada sem resposta registrada pede `em`, que vira a resposta; a encaminhada o
+   * guarda (sem ele, hoje às 09:00). Depois da resposta, o status não volta.
+   */
+  mudarStatus: (id: number, status: StatusOcorrencia, em?: string) => Resultado;
+  /**
+   * O relatório é do coordenador no município (B1), que tem de coordenar um projeto dele. O do mesmo coordenador e mês
+   * substitui o anterior, que fica guardado (decisão 57). Decisão 81: mudar um número que veio do sistema (`doSistema`)
+   * exige a justificativa.
    */
   registrarRelatorio: (relatorio: NovoRelatorio) => Resultado;
   /** Reunião já feita, com a ata registrada hoje. */
@@ -158,6 +433,17 @@ export interface ValorSemaforoDemo {
   agendarReuniao: (reuniao: NovaAgenda) => Resultado;
   /** Registra a ata (hoje) de uma reunião marcada, no dia dela ou depois. */
   registrarAta: (reuniao: number, ata: NovaAta) => Resultado;
+  /** Tela 9: a ata (hoje) da reunião marcada, ou de uma nova; as ocorrências entram com origem "escuta". */
+  registrarAtaDaEscuta: (ata: NovaAtaDaEscuta) => ResultadoDaEscuta;
+  /**
+   * Tela 9 (S9 e D12): o momento reservado, à parte da ata (antes ou depois dela, na mesma reunião); as ocorrências
+   * entram sem o texto confidencial.
+   */
+  registrarMomentoReservado: (reservado: NovoMomentoReservado) => ResultadoDaEscuta;
+  /** "Salvar rascunho" da Tela 9, por município (o `rascunhos` é o da Tela 6). */
+  rascunhosDaEscuta: Readonly<Record<number, RascunhoEscuta>>;
+  /** Guarda (ou apaga, com `null`) o rascunho da Tela 9 do município. */
+  salvarRascunho: (municipio: number, rascunho: RascunhoEscuta | null) => void;
   /** A SPE marca a data do Comitê ordinário do ciclo atual (decisão 40). */
   marcarComite: (data: string) => Resultado;
   /** A SPE convoca o Comitê extraordinário para hoje (decisão 41). */
@@ -167,9 +453,53 @@ export interface ValorSemaforoDemo {
    * extraordinário quando a SPE o convocou para hoje; senão, do ordinário.
    */
   decidir: (municipio: number, cor: Cor, justificativa: string | null) => Resultado;
+  /** Conclui hoje a tarefa aberta com a evidência (V2 p14). A tarefa concluída não muda a cor (decisão S4 de 02/12). */
+  concluirTarefa: (id: number, evidencia: string) => Resultado;
+  /** V2 p14, regra 3: a SPE cancela hoje a tarefa aberta, com a justificativa; a tarefa fica guardada (decisão 57). */
+  cancelarTarefa: (id: number, justificativa: string) => Resultado;
+  /**
+   * D8: a gestora de referência registra hoje a devolutiva trimestral para um coordenador. Fica no estado da sessão
+   * (`EstadoSemaforoDemo.devolutivas`) até o painel do coordenador lê-la (PR L).
+   */
+  registrarDevolutiva: (coordenador: number, texto: string) => Resultado;
+  /** As devolutivas trimestrais registradas na sessão (D8), para o painel do coordenador (PR L) ler. */
+  devolutivas: Devolutiva[];
   /** O que foi registrado na tela do relatório mensal, do mais novo ao mais antigo. */
-  anotacoes: string[];
-  anotar: (texto: string) => void;
+  anotacoes: Anotacao[];
+  /** `formulario`: a porta mostra só as anotações dos formulários dela; `quem`: o perfil que registrou, para a auditoria. */
+  anotar: (texto: string, formulario: Anotacao['formulario'], quem: string) => void;
+  /** Os parâmetros do ciclo aberto (Tela 11); o padrão até alguém salvar outros. */
+  parametros: Parametros;
+  /**
+   * Os parâmetros de um registro pela data dele: do início do ciclo aberto em diante, os da Tela 11; antes, o padrão.
+   * Assim a meta nova não julga de novo uma ocorrência ou uma ata de ciclo já publicado.
+   */
+  parametrosDaData: (data: string) => Parametros;
+  /** As alterações dos parâmetros, da mais nova à mais antiga, com as duas de exemplo do desenho no fim. */
+  alteracoes: Alteracao[];
+  /**
+   * A Tela 11 salva os parâmetros (já conferidos por ela) para o ciclo aberto; cada mudança entra nas alterações com a
+   * data de hoje e quem salvou.
+   */
+  salvarParametros: (parametros: Parametros, mudancas: readonly Omit<Alteracao, 'data' | 'quem'>[], quem: string) => void;
+  /** Tela 6: os coordenadores da gestora pedagógica, fixos na sessão (mesmo que as cores mudem). */
+  coordenadoresDaPedagogica: Coordenador[];
+  /** Tela 6: as observações de formação, as da demonstração e as da sessão. */
+  observacoes: ObservacaoFormacao[];
+  /**
+   * Tela 6: grava a observação, válida a partir de `desde` (o da linha), e conclui a tarefa "observação de formação"
+   * aberta do município (V2 p14). Devolve os erros de cada campo (vazio = gravou).
+   */
+  registrarObservacao: (o: NovaObservacao, desde: string) => Partial<Record<CampoObrigatorio, string>>;
+  /** Tela 6: as reaberturas de relatório mensal (auditoria). */
+  reaberturas: Reabertura[];
+  /** Tela 6: reabre o relatório enviado, com o motivo; devolve o erro, ou `null` quando reabriu. */
+  reabrirRelatorio: (coordenador: number, mes: string, motivo: string) => string | null;
+  /**
+   * Tela 6, rascunho automático (V2 10.7): o que está escrito no registro da observação, por coordenador. Os campos
+   * gravam aqui ao mudar e leem daqui ao abrir; gravar a observação apaga o do coordenador.
+   */
+  rascunhos: Map<number, Partial<NovaObservacao>>;
   restaurar: () => void;
 }
 
@@ -180,7 +510,8 @@ const proximoId = (lista: readonly { id: number }[]): number => lista.reduce((ma
 const dataBr = (data: string): string => data.split('-').reverse().join('/');
 
 const naoNegativo = (n: number): boolean => Number.isInteger(n) && n >= 0;
-const notaDeItem = (n: number | undefined): boolean => n !== undefined && Number.isInteger(n) && n >= 1 && n <= 5;
+const notaDeItem = (n: number | undefined, { minima, maxima }: Parametros['nota_item']): boolean =>
+  n !== undefined && Number.isInteger(n) && n >= minima && n <= maxima;
 
 const DATA = /^\d{4}-\d{2}-\d{2}$/;
 const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -189,6 +520,50 @@ const DATA_HORA = /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/;
 const FUSO = ':00-03:00';
 /** Só para chamadas sem a hora (os testes do contexto): as telas pedem a hora a quem registra. */
 const HORA_PADRAO = '09:00';
+
+const DIA = 86_400_000;
+
+/**
+ * Rodada 5: a reunião de escuta é uma por vez. A reunião do município que já aconteceu (até hoje) a menos de `dias`
+ * dias da data (`dias_entre_reunioes` da Tela 11); a marcada para depois de hoje não conta aqui (a Tela 9 só a avisa).
+ */
+export function reuniaoFeitaPerto(
+  reunioes: readonly ReuniaoEscuta[],
+  municipio: number,
+  data: string,
+  hoje: string,
+  dias: number = DIAS_ENTRE_REUNIOES,
+): ReuniaoEscuta | undefined {
+  return reunioes.find((x) => x.municipio === municipio && x.data <= hoje && Math.abs(Date.parse(x.data) - Date.parse(data)) < dias * DIA);
+}
+
+const erroReuniaoPerto = (perto: ReuniaoEscuta, dias: number): string =>
+  `Já há uma reunião de escuta em ${dataBr(perto.data)}, a menos de ${dias} dias desta data. A reunião é uma por vez: escolha uma data a ${dias} dias ou mais dela.`;
+
+/** Tela 9: a hora do registro e a descrição de cada ocorrência relatada. */
+function errosDaParte(p: ParteDaEscuta): string[] {
+  const erros: string[] = [];
+  if (!HORA.test(p.hora)) erros.push('Informe a hora do registro (horas e minutos).');
+  if (p.ocorrencias.some((o) => o.descricao.trim() === '')) erros.push('Escreva a descrição de cada ocorrência.');
+  return erros;
+}
+
+/**
+ * As ocorrências relatadas na reunião (ou no momento reservado), com a data da reunião, registradas hoje na hora
+ * informada. A do momento reservado vai sem a descrição: entra no indicador sem o texto confidencial (V2 p. 4).
+ */
+function ocorrenciasDaEscuta(p: ParteDaEscuta, data: string, origem: OrigemOcorrencia, primeiroId: number, hoje: string): Ocorrencia[] {
+  return p.ocorrencias.map((o, i) => ({
+    id: primeiroId + i,
+    municipio: p.municipio,
+    data,
+    registrada_em: `${hoje}T${p.hora}${FUSO}`,
+    respondida_em: null,
+    origem,
+    tipo: o.tipo,
+    ...(origem === 'momento_reservado' ? {} : { descricao: o.descricao.trim() }),
+  }));
+}
 
 interface SemaforoDemoProviderProps {
   children: ReactNode;
@@ -199,15 +574,34 @@ interface SemaforoDemoProviderProps {
 export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderProps): JSX.Element {
   const [estado, dispatch] = useReducer(reducerSemaforoDemo, dados, (d) => {
     const original = d ?? gerarDadosSemaforo();
-    return { original, dados: original, anotacoes: [] };
+    return {
+      original,
+      dados: original,
+      anotacoes: [],
+      parametros: PARAMETROS_PADRAO,
+      alteracoes: [...ALTERACOES_DE_EXEMPLO],
+      observacoes: [],
+      reaberturas: [],
+      devolutivas: [],
+      rascunhos: {},
+    };
   });
   const atual = estado.dados;
+  const { parametros } = estado;
   const hoje = atual.data_referencia;
   // O registro só entra no ciclo em andamento: com data de um ciclo já publicado, o histórico seria recalculado
   // (seção 9 do PDF: o ciclo publicado fica como o Comitê o viu).
   const cicloAtual = useMemo(() => periodoDoCiclo(atual.ciclo_atual), [atual.ciclo_atual]);
 
-  const situacoes = useMemo(() => atual.municipios.map((m) => avaliarMunicipio(atual, m.id)), [atual]);
+  const situacoes = useMemo(() => atual.municipios.map((m) => avaliarMunicipio(atual, m.id, parametros)), [atual, parametros]);
+  // Tela 6: a gestora pedagógica e as observações da demonstração saem dos dados de quando a sessão começou.
+  const [pedagogica] = useState(() => {
+    const coordenadores = coordenadoresDaPedagogica(atual, situacoes);
+    return { coordenadores, iniciais: observacoesIniciais(atual, coordenadores) };
+  });
+  const observacoes = useMemo(() => [...pedagogica.iniciais, ...estado.observacoes], [pedagogica, estado.observacoes]);
+  // Mudar o rascunho não redesenha a tela: os campos não são controlados.
+  const [rascunhos] = useState(() => new Map<number, Partial<NovaObservacao>>());
 
   const errosBase = useCallback(
     (municipio: number, data?: string): string[] => {
@@ -221,11 +615,6 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       return erros;
     },
     [atual.municipios, hoje, cicloAtual],
-  );
-
-  const projetoDe = useCallback(
-    (municipio: number, projeto: number) => atual.municipios.find((m) => m.id === municipio)?.projetos.find((p) => p.id === projeto),
-    [atual.municipios],
   );
 
   /** Erros da data e hora da resposta à ocorrência (decisão 50). */
@@ -242,16 +631,15 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
   const registrarResposta = useCallback(
     (r: NovaResposta): Resultado => {
       const erros = errosBase(r.municipio);
-      if (erros.length === 0 && !projetoDe(r.municipio, r.projeto)) erros.push('Escolha um projeto do município.');
-      else if (
-        atual.respostas.some((x) => x.municipio === r.municipio && x.projeto === r.projeto && x.ciclo === atual.ciclo_atual)
-      ) {
-        erros.push('Este projeto já tem resposta neste ciclo: a pesquisa é uma por projeto.');
-      }
+      // V2 p. 7: a função de quem responde é um dos campos principais (só a identificação é opcional).
+      if (r.funcao_respondente.trim() === '') erros.push('Escolha a sua função.');
       // WCAG 3.3.1: o erro diz qual item falta.
-      const faltam = [1, 2, 3, 4, 5, 6].filter((n) => !notaDeItem(r.itens[n - 1]));
-      if (faltam.length > 0) erros.push(`Falta responder, com nota de 1 a 5: ${lista(faltam.map((n) => `item ${n}`))}.`);
-      if (!Number.isInteger(r.nps) || r.nps < 0 || r.nps > 10) erros.push('A nota de recomendação vai de 0 a 10.');
+      const faltam = [1, 2, 3, 4, 5, 6].filter((n) => !notaDeItem(r.itens[n - 1], parametros.nota_item));
+      const { minima, maxima } = parametros.nota_item;
+      if (faltam.length > 0) erros.push(`Falta responder, com nota de ${minima} a ${maxima}: ${lista(faltam.map((n) => `item ${n}`))}.`);
+      // -1 é a nota que ainda não foi escolhida: falta de resposta, não nota fora da faixa (WCAG 3.3.1 e 3.3.3).
+      if (r.nps === -1) erros.push('Falta a nota de recomendação, de 0 a 10.');
+      else if (!Number.isInteger(r.nps) || r.nps < 0 || r.nps > 10) erros.push('A nota de recomendação vai de 0 a 10.');
       if (erros.length > 0) return { ok: false, erros };
       const resposta: RespostaPesquisa = {
         ...r,
@@ -259,12 +647,12 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
         id: proximoId(atual.respostas),
         ciclo: atual.ciclo_atual,
         respondida_em: hoje,
-        no_prazo: hoje <= periodoDoCiclo(atual.ciclo_atual).prazo_pesquisa,
+        no_prazo: hoje <= periodoDoCiclo(atual.ciclo_atual, parametros).prazo_pesquisa,
       };
       dispatch({ tipo: 'resposta', resposta });
       return { ok: true };
     },
-    [atual, hoje, errosBase, projetoDe],
+    [atual, hoje, errosBase, parametros],
   );
 
   const registrarOcorrencia = useCallback(
@@ -274,6 +662,7 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       const horaDoRegistro = hora ?? HORA_PADRAO;
       if (!HORA.test(horaDoRegistro)) erros.push('Informe a hora do registro (horas e minutos).');
       const registrada_em = `${registrada_no_dia ?? data}T${horaDoRegistro}${FUSO}`;
+      if ((o.status === 'respondida' || o.status === 'encerrada') && !respondida_em) erros.push('Informe a data da resposta.');
       if (erros.length === 0 && respondida_em) erros.push(...errosDaResposta(respondida_em, registrada_em));
       if (erros.length > 0) return { ok: false, erros };
       const ocorrencia: Ocorrencia = {
@@ -281,6 +670,8 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
         data,
         registrada_em,
         respondida_em: respondida_em ? `${respondida_em}${FUSO}` : null,
+        ...(o.status === 'encaminhada' && { encaminhada_em: registrada_em }),
+        lancada_em: `${hoje}T${horaDoRegistro}${FUSO}`,
         id: proximoId(atual.ocorrencias),
       };
       dispatch({ tipo: 'ocorrencia', ocorrencia });
@@ -302,9 +693,50 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
     [atual.ocorrencias, errosDaResposta],
   );
 
+  const reverTipo = useCallback(
+    (id: number, tipo: TipoOcorrencia): Resultado => {
+      const o = atual.ocorrencias.find((x) => x.id === id);
+      if (!o) return { ok: false, erros: ['Escolha uma ocorrência da lista.'] };
+      if (o.tipo === tipo) return { ok: false, erros: ['A ocorrência já é desse tipo.'] };
+      // O plano (02/12, item 4): o ciclo publicado nunca muda. Rever uma ocorrência dele recalcularia o histórico.
+      if (o.data < cicloAtual.inicio) {
+        return { ok: false, erros: ['Só a ocorrência do ciclo atual pode ser revista: o ciclo publicado não muda.'] };
+      }
+      dispatch({ tipo: 'rever_tipo', id, novo: tipo });
+      return { ok: true };
+    },
+    [atual.ocorrencias, cicloAtual],
+  );
+
+  const mudarStatus = useCallback(
+    (id: number, status: StatusOcorrencia, em?: string): Resultado => {
+      const o = atual.ocorrencias.find((x) => x.id === id);
+      if (!o) return { ok: false, erros: ['Escolha uma ocorrência da lista.'] };
+      if (statusDaOcorrencia(o) === 'encerrada') return { ok: false, erros: ['A ocorrência já foi encerrada.'] };
+      const comResposta = status === 'respondida' || status === 'encerrada';
+      if (!comResposta && o.respondida_em !== null) return { ok: false, erros: ['A ocorrência já foi respondida.'] };
+      if (!comResposta || o.respondida_em !== null) {
+        const encaminhada = status === 'encaminhada' && { encaminhada_em: `${em ?? `${hoje}T${HORA_PADRAO}`}${FUSO}` };
+        dispatch({ tipo: 'status_ocorrencia', id, status, respondida_em: o.respondida_em, ...encaminhada });
+        return { ok: true };
+      }
+      if (!em) return { ok: false, erros: ['Informe a data da resposta.'] };
+      const erros = errosDaResposta(em, o.registrada_em);
+      if (erros.length > 0) return { ok: false, erros };
+      dispatch({ tipo: 'status_ocorrencia', id, status, respondida_em: `${em}${FUSO}` });
+      return { ok: true };
+    },
+    [atual.ocorrencias, errosDaResposta, hoje],
+  );
+
   const registrarRelatorio = useCallback(
     (r: NovoRelatorio): Resultado => {
       const erros = errosBase(r.municipio);
+      // WCAG 3.3.1: a falta do coordenador vem antes dos números. Sem coordenador, o sistema não traz os números, e o
+      // erro dos campos vazios esconderia a causa.
+      const projetos = atual.municipios.find((m) => m.id === r.municipio)?.projetos ?? [];
+      if (erros.length === 0 && projetos.every((p) => p.coordenador === null)) erros.push('Este município ainda não tem coordenador.');
+      else if (erros.length === 0 && !projetos.some((p) => p.coordenador === r.coordenador)) erros.push('Escolha um coordenador do município.');
       // WCAG 3.3.1: o erro diz qual campo está errado, com o nome que a tela mostra.
       const numeros = [
         ['Formações previstas', r.formacoes_previstas],
@@ -317,11 +749,7 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       }
       if (!/^\d{4}-\d{2}$/.test(r.mes) || r.mes > hoje.slice(0, 7)) erros.push('Escolha um mês até o mês atual.');
       else if (!cicloAtual.meses.includes(r.mes)) erros.push(`Escolha um mês do ciclo atual (${mesesDoCiclo(atual.ciclo_atual)}).`);
-      const projeto = projetoDe(r.municipio, r.projeto);
-      if (erros.length === 0 && !projeto) erros.push('Escolha um projeto do município.');
-      const coordenador = projeto?.coordenador ?? null;
-      if (erros.length === 0 && coordenador === null) erros.push('Este projeto ainda não tem coordenador.');
-      const sistema = doSistema(atual, r.projeto, r.mes);
+      const sistema = doSistema(atual, r.municipio, r.coordenador, r.mes);
       const mudou =
         sistema !== undefined &&
         (r.formacoes_previstas !== sistema.formacoes_previstas ||
@@ -330,14 +758,20 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
           r.visitas_realizadas !== sistema.visitas_realizadas);
       const justificativa = r.justificativa?.trim() ?? '';
       if (erros.length === 0 && mudou && justificativa === '') erros.push('Você mudou um número que veio do sistema: escreva a justificativa.');
-      if (erros.length > 0 || coordenador === null) return { ok: false, erros };
-      const relatorio: RelatorioMensal = { ...r, id: proximoId(atual.relatorios), coordenador };
+      // V3 p. 8 ("Justificativa (realizadas abaixo do previsto)") e V2 p. 7 ("realizadas ≤ previstas, salvo justificativa").
+      // Acima do previsto também pede a justificativa (V2 p. 7); se o cronograma fica limitado a 100% é do motor1.
+      const abaixo = r.formacoes_realizadas < r.formacoes_previstas || r.visitas_realizadas < r.visitas_previstas;
+      if (erros.length === 0 && abaixo && justificativa === '') erros.push('Realizadas abaixo do previsto: escreva a justificativa.');
+      const acima = r.formacoes_realizadas > r.formacoes_previstas || r.visitas_realizadas > r.visitas_previstas;
+      if (erros.length === 0 && acima && justificativa === '') erros.push('Realizadas acima do previsto: escreva a justificativa.');
+      if (erros.length > 0) return { ok: false, erros };
+      const relatorio: RelatorioMensal = { ...r, id: proximoId(atual.relatorios) };
       if (justificativa === '') delete relatorio.justificativa;
       else relatorio.justificativa = justificativa;
       dispatch({ tipo: 'relatorio', relatorio });
       return { ok: true };
     },
-    [atual, cicloAtual, hoje, errosBase, projetoDe],
+    [atual, cicloAtual, hoje, errosBase],
   );
 
   const registrarReuniao = useCallback(
@@ -356,17 +790,14 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       if (!DATA.test(r.data)) erros.push('Informe a data (dia, mês e ano).');
       else if (r.data < cicloAtual.inicio) erros.push(`A data precisa ser a partir do início do ciclo atual (${dataBr(cicloAtual.inicio)}).`);
       // Rodada 5: como nos dados simulados, uma reunião por vez (a 30 dias ou mais da outra; leitura em Para validar).
+      const dias = parametros.dias_entre_reunioes;
       const perto =
         erros.length === 0
           ? atual.reunioes
               .filter((x) => x.municipio === r.municipio)
-              .find((x) => Math.abs(Date.parse(x.data) - Date.parse(r.data)) < DIAS_ENTRE_REUNIOES * 86_400_000)
+              .find((x) => Math.abs(Date.parse(x.data) - Date.parse(r.data)) < dias * DIA)
           : undefined;
-      if (perto) {
-        erros.push(
-          `Já há uma reunião de escuta em ${dataBr(perto.data)}, a menos de ${DIAS_ENTRE_REUNIOES} dias desta data. A reunião é uma por vez: escolha uma data a ${DIAS_ENTRE_REUNIOES} dias ou mais dela.`,
-        );
-      }
+      if (perto) erros.push(erroReuniaoPerto(perto, dias));
       const situacao = situacoes.find((s) => s.municipio === r.municipio);
       if (erros.length > 0 || !situacao) return { ok: false, erros };
       const reuniao: ReuniaoEscuta = {
@@ -381,7 +812,7 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       dispatch({ tipo: 'reuniao', reuniao });
       return { ok: true };
     },
-    [atual.reunioes, cicloAtual, errosBase, situacoes],
+    [atual.reunioes, cicloAtual, errosBase, situacoes, parametros.dias_entre_reunioes],
   );
 
   const registrarAta = useCallback(
@@ -397,6 +828,100 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       return { ok: true };
     },
     [atual.reunioes, hoje],
+  );
+
+  /**
+   * A reunião da Tela 9: a marcada (`reuniao`) ou uma nova, com a data escrita (do ciclo atual, até hoje). `parte` é
+   * o que vai entrar nela: a ata ou o momento reservado que já entrou é recusado.
+   */
+  const reuniaoDaEscuta = useCallback(
+    (p: ParteDaEscuta, parte: 'ata' | 'reservado'): { erros: string[]; reuniao: ReuniaoEscuta | null } => {
+      if (p.reuniao === null) {
+        const erros = errosBase(p.municipio, p.data);
+        // Uma reunião por vez, como em "Marcar a reunião" (`agendarReuniao`).
+        const dias = parametros.dias_entre_reunioes;
+        const perto = erros.length === 0 ? reuniaoFeitaPerto(atual.reunioes, p.municipio, p.data, hoje, dias) : undefined;
+        if (perto) erros.push(erroReuniaoPerto(perto, dias));
+        const situacao = situacoes.find((s) => s.municipio === p.municipio);
+        if (erros.length > 0 || !situacao) return { erros: erros.length > 0 ? erros : ['Escolha um município da lista.'], reuniao: null };
+        const nova: ReuniaoEscuta = {
+          id: proximoId(atual.reunioes),
+          municipio: p.municipio,
+          data: p.data,
+          periodicidade: periodicidadeDaCor(situacao.cor_vigente),
+          ata_em: null,
+          cronograma_confirmado: false,
+          encaminhamentos: '',
+        };
+        return { erros, reuniao: nova };
+      }
+      const r = atual.reunioes.find((x) => x.id === p.reuniao && x.municipio === p.municipio);
+      if (!r) return { erros: ['Escolha uma reunião da lista.'], reuniao: null };
+      if (parte === 'ata' && r.ata_em !== null) return { erros: ['A ata desta reunião já foi registrada.'], reuniao: null };
+      if (parte === 'reservado' && r.reservado) return { erros: ['O momento reservado desta reunião já foi registrado.'], reuniao: null };
+      if (r.data > hoje) {
+        const quando = parte === 'ata' ? 'A ata só pode ser registrada no dia da reunião ou depois' : 'O momento reservado é registrado no dia da reunião';
+        return { erros: [`${quando} (${dataBr(r.data)}).`], reuniao: null };
+      }
+      return { erros: [], reuniao: r };
+    },
+    [atual.reunioes, hoje, errosBase, situacoes, parametros.dias_entre_reunioes],
+  );
+
+  const registrarAtaDaEscuta = useCallback(
+    (a: NovaAtaDaEscuta): ResultadoDaEscuta => {
+      const { erros, reuniao } = reuniaoDaEscuta(a, 'ata');
+      if (a.ata.trim() === '') erros.push('Escreva a ata: o registro do que foi conversado.');
+      for (const [chave, rotulo] of Object.entries(ROTULO_NUMERO) as [keyof NumerosCronograma, string][]) {
+        if (!naoNegativo(a.cronograma[chave])) erros.push(`${rotulo} (confirmado): escreva um número inteiro a partir de 0.`);
+      }
+      erros.push(...errosDaParte(a));
+      if (erros.length > 0 || !reuniao) return { ok: false, erros };
+      dispatch({
+        tipo: 'escuta',
+        reuniao: {
+          ...reuniao,
+          participantes: a.participantes.trim(),
+          coordenadores_presentes: a.coordenadores_presentes.trim(),
+          pauta: a.pauta.trim(),
+          ata: a.ata.trim(),
+          encaminhamentos: a.encaminhamentos.trim(),
+          // "Vale o confirmado": o município confirmou ou corrigiu os números dos relatórios que já tinham chegado
+          // quando o confirmado foi escrito (o rascunho guarda quais eram).
+          cronograma: { ...a.cronograma },
+          relatorios_na_escuta: [
+            ...(a.relatorios_vistos ?? atual.relatorios.filter((r) => r.municipio === a.municipio).map(chaveDoRelatorio)),
+          ],
+          cronograma_confirmado: true,
+          ata_em: hoje,
+        },
+        ocorrencias: ocorrenciasDaEscuta(a, reuniao.data, 'reuniao_escuta', proximoId(atual.ocorrencias), hoje),
+      });
+      return { ok: true, reuniao: reuniao.id };
+    },
+    [atual.ocorrencias, atual.relatorios, hoje, reuniaoDaEscuta],
+  );
+
+  const registrarMomentoReservado = useCallback(
+    (m: NovoMomentoReservado): ResultadoDaEscuta => {
+      const { erros, reuniao } = reuniaoDaEscuta(m, 'reservado');
+      if (m.percepcoes.trim() === '') erros.push('Escreva as percepções do articulador.');
+      erros.push(...errosDaParte(m));
+      if (erros.length > 0 || !reuniao) return { ok: false, erros };
+      const relatadas = m.ocorrencias.map((o) => ({ descricao: o.descricao.trim(), tipo: o.tipo }));
+      dispatch({
+        tipo: 'escuta',
+        reuniao: { ...reuniao, reservado: { registrado_em: hoje, percepcoes: m.percepcoes.trim(), ocorrencias: relatadas } },
+        ocorrencias: ocorrenciasDaEscuta(m, reuniao.data, 'momento_reservado', proximoId(atual.ocorrencias), hoje),
+      });
+      return { ok: true, reuniao: reuniao.id };
+    },
+    [atual.ocorrencias, hoje, reuniaoDaEscuta],
+  );
+
+  const salvarRascunho = useCallback(
+    (municipio: number, rascunho: RascunhoEscuta | null) => dispatch({ tipo: 'rascunho', municipio, rascunho }),
+    [],
   );
 
   const marcarComite = useCallback(
@@ -452,36 +977,158 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
     [situacoes, atual.comites, atual.ciclo_atual, hoje],
   );
 
-  const anotar = useCallback((texto: string) => dispatch({ tipo: 'anotacao', texto }), []);
-  const restaurar = useCallback(() => dispatch({ tipo: 'restaurar' }), []);
+  const concluirTarefa = useCallback(
+    (id: number, evidencia: string): Resultado => {
+      const tarefa = atual.tarefas.find((t) => t.id === id);
+      if (!tarefa || !tarefaAberta(tarefa)) return { ok: false, erros: ['Esta tarefa não está mais em aberto.'] };
+      const texto = evidencia.trim();
+      if (texto === '') return { ok: false, erros: ['Descreva a evidência: o que foi feito, quando e com quem.'] };
+      dispatch({ tipo: 'concluir_tarefa', id, evidencia: texto, em: hoje });
+      return { ok: true };
+    },
+    [atual.tarefas, hoje],
+  );
+
+  const cancelarTarefa = useCallback(
+    (id: number, justificativa: string): Resultado => {
+      const tarefa = atual.tarefas.find((t) => t.id === id);
+      if (!tarefa || !tarefaAberta(tarefa)) return { ok: false, erros: ['Esta tarefa não está mais em aberto.'] };
+      const texto = justificativa.trim();
+      if (texto === '') return { ok: false, erros: ['Escreva por que a tarefa é cancelada.'] };
+      dispatch({ tipo: 'cancelar_tarefa', id, justificativa: texto, em: hoje });
+      return { ok: true };
+    },
+    [atual.tarefas, hoje],
+  );
+
+  const registrarDevolutiva = useCallback(
+    (coordenador: number, texto: string): Resultado => {
+      const erros: string[] = [];
+      if (!atual.coordenadores.some((c) => c.id === coordenador)) erros.push('Escolha o coordenador.');
+      if (texto.trim() === '') erros.push('Escreva a devolutiva.');
+      if (erros.length > 0) return { ok: false, erros };
+      dispatch({ tipo: 'devolutiva', devolutiva: { id: proximoId(estado.devolutivas), coordenador, data: hoje, texto: texto.trim() } });
+      return { ok: true };
+    },
+    [atual.coordenadores, estado.devolutivas, hoje],
+  );
+
+  const registrarObservacao = useCallback(
+    (o: NovaObservacao, desde: string): Partial<Record<CampoObrigatorio, string>> => {
+      const erros = errosDaObservacao(o, hoje, desde);
+      if (Object.keys(erros).length > 0) return erros;
+      const observacao = {
+        ...o,
+        formacao: o.formacao.trim(),
+        pontos_fortes: o.pontos_fortes.trim(),
+        aspectos_a_melhorar: o.aspectos_a_melhorar.trim(),
+        devolutiva: o.devolutiva.trim(),
+        id: proximoId(observacoes),
+      };
+      dispatch({ tipo: 'observacao', observacao });
+      rascunhos.delete(o.coordenador);
+      return {};
+    },
+    [hoje, observacoes, rascunhos],
+  );
+
+  const reabrirRelatorio = useCallback(
+    (coordenador: number, mes: string, motivo: string): string | null => {
+      if (motivo.trim() === '') return 'Escreva o motivo: ele fica na auditoria.';
+      dispatch({ tipo: 'reabertura', reabertura: { coordenador, mes, motivo: motivo.trim(), em: hoje } });
+      return null;
+    },
+    [hoje],
+  );
+
+  const anotar = useCallback(
+    (texto: string, formulario: Anotacao['formulario'], quem: string) =>
+      dispatch({ tipo: 'anotacao', anotacao: { formulario, texto, quem } }),
+    [],
+  );
+  const salvarParametros = useCallback(
+    (novos: Parametros, mudancas: readonly Omit<Alteracao, 'data' | 'quem'>[], quem: string) =>
+      dispatch({ tipo: 'parametros', parametros: novos, alteracoes: mudancas.map((m) => ({ data: hoje, quem, ...m })) }),
+    [hoje],
+  );
+  const restaurar = useCallback(() => {
+    rascunhos.clear();
+    dispatch({ tipo: 'restaurar' });
+  }, [rascunhos]);
+  const parametrosDaData = useCallback(
+    (data: string): Parametros => (data >= cicloAtual.inicio ? parametros : PARAMETROS_PADRAO),
+    [cicloAtual, parametros],
+  );
 
   const valor = useMemo<ValorSemaforoDemo>(
     () => ({
       dados: atual,
       situacoes,
-      mudouNaSessao: atual !== estado.original,
+      mudouNaSessao:
+        atual !== estado.original ||
+        parametros !== PARAMETROS_PADRAO ||
+        estado.observacoes.length > 0 ||
+        estado.reaberturas.length > 0,
       registrarResposta,
       registrarOcorrencia,
       responderOcorrencia,
+      reverTipo,
+      mudarStatus,
       registrarRelatorio,
       registrarReuniao,
       agendarReuniao,
       registrarAta,
+      registrarAtaDaEscuta,
+      registrarMomentoReservado,
+      rascunhosDaEscuta: estado.rascunhos,
+      salvarRascunho,
       marcarComite,
       convocarExtraordinario,
       decidir,
+      concluirTarefa,
+      cancelarTarefa,
+      registrarDevolutiva,
+      devolutivas: estado.devolutivas,
       anotacoes: estado.anotacoes,
       anotar,
+      parametros,
+      parametrosDaData,
+      alteracoes: estado.alteracoes,
+      salvarParametros,
+      coordenadoresDaPedagogica: pedagogica.coordenadores,
+      observacoes,
+      registrarObservacao,
+      reaberturas: estado.reaberturas,
+      reabrirRelatorio,
+      rascunhos,
       restaurar,
     }),
     [
       atual,
       estado.original,
+      estado.devolutivas,
       estado.anotacoes,
+      parametros,
+      parametrosDaData,
+      estado.alteracoes,
+      salvarParametros,
+      estado.observacoes.length,
+      estado.reaberturas,
+      pedagogica,
+      observacoes,
+      registrarObservacao,
+      reabrirRelatorio,
+      rascunhos,
+      estado.rascunhos,
+      registrarAtaDaEscuta,
+      registrarMomentoReservado,
+      salvarRascunho,
       situacoes,
       registrarResposta,
       registrarOcorrencia,
       responderOcorrencia,
+      reverTipo,
+      mudarStatus,
       registrarRelatorio,
       registrarReuniao,
       agendarReuniao,
@@ -489,6 +1136,9 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       marcarComite,
       convocarExtraordinario,
       decidir,
+      concluirTarefa,
+      cancelarTarefa,
+      registrarDevolutiva,
       anotar,
       restaurar,
     ],

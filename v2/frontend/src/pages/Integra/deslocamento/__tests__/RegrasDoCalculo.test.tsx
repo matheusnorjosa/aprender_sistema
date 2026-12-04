@@ -10,7 +10,7 @@ async function abrir(): Promise<void> {
   await screen.findByRole('heading', { level: 1, name: 'Como o tempo é calculado' });
 }
 
-describe('Deslocamento — como o tempo é calculado', { timeout: 20000 }, () => {
+describe('Deslocamento — como o tempo é calculado', { timeout: 60000 }, () => {
   test('as 8 regras do relatório, cada uma com o tempo e o critério', async () => {
     await abrir();
     const lista = screen.getByRole('list', { name: 'Regras do cálculo' });

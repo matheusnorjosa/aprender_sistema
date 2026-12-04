@@ -17,6 +17,7 @@ import { Typography } from 'antd';
 import { CLASSE_CAMPO, CLASSE_ROTULO, formatarDia } from '../ica/componentes/estilos';
 import { AvisoQuemVe } from './componentes/PecasDoRegistro';
 import { CorComNome, Mudanca } from './componentes/PecasDoAcompanhamento';
+import { Tendencia } from './componentes/PecasDoDesenho';
 import {
   cicloAnterior,
   mesesDoCiclo,
@@ -25,7 +26,7 @@ import {
   type MunicipioSemaforo,
   type SituacaoMunicipio,
 } from './dados';
-import { explicarCor, lista, ROTULO_COR, tarefaAberta, textoSemDado } from './regras';
+import { amarelosPorExtenso, explicarCor, lista, ROTULO_COR, tarefaAberta, textoSemDado } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
 import type { Cor, DecisaoComite, OrigemDecisao } from './tipos';
 import { useEstadoDaFicha } from './voltarDaFicha';
@@ -104,7 +105,7 @@ function efeitoNasTarefas(anterior: DecisaoComite | null, ciclo: string, cor: Co
 }
 
 export default function Comite(): JSX.Element {
-  const { dados, situacoes, decidir, marcarComite, convocarExtraordinario } = useSemaforoDemo();
+  const { dados, situacoes, decidir, marcarComite, convocarExtraordinario, parametros } = useSemaforoDemo();
   const estadoDaFicha = useEstadoDaFicha();
   const [filtro, setFiltro] = useState<Filtro>('todas');
   const [alteracao, setAlteracao] = useState<Alteracao | null>(null);
@@ -221,7 +222,7 @@ export default function Comite(): JSX.Element {
           <CorComNome cor={r.cor} rotulo="Sugerida" />
           <Mudanca anterior={anterior} atual={decisao?.cor_publicada ?? r.cor} />
         </p>
-        <p className="m-0 mb-1 text-sm">{explicarCor(r)}</p>
+        <p className="m-0 mb-1 text-sm">{explicarCor(r, parametros)}</p>
         {semDado && <p className="m-0 mb-1 text-sm text-[#3D3D3D]">{semDado}</p>}
         <p className="m-0 mb-2 text-sm">
           {automatico ? (
@@ -341,21 +342,21 @@ export default function Comite(): JSX.Element {
 
   return (
     <section aria-labelledby="semaforo-comite-titulo">
-      <Title level={1} id="semaforo-comite-titulo" style={{ fontSize: 26, marginBottom: 8 }}>
+      <Title level={2} id="semaforo-comite-titulo" style={{ fontSize: 26, marginBottom: 8 }}>
         Comitê de Satisfação
       </Title>
       <AvisoQuemVe tela="comite" />
 
       <p>
         A cor sugerida sai da regra do Semáforo, com os dados do ciclo {ciclo} ({mesesDoCiclo(ciclo)}) até hoje
-        ({formatarDia(dados.data_referencia)}). Um indicador em vermelho ou três amarelos mudam a cor em vigor para
+        ({formatarDia(dados.data_referencia)}). Um indicador em vermelho ou {amarelosPorExtenso(parametros.amarelos_para_vermelho)} mudam a cor em vigor para
         vermelho na hora, e as tarefas do vermelho começam; o Comitê confirma ou desfaz depois. Nas outras cores, o
-        Comitê confirma a cor ou a altera. Para alterar ou desfazer, escreve a justificativa. ▲ piorou e ▼ melhorou
-        comparam com a cor publicada no ciclo {cicloAnterior(ciclo)} ({mesesDoCiclo(cicloAnterior(ciclo))}).
+        Comitê confirma a cor ou a altera. Para alterar ou desfazer, escreve a justificativa. <Tendencia tipo="melhorou" /> e{' '}
+        <Tendencia tipo="piorou" /> comparam com a cor publicada no ciclo {cicloAnterior(ciclo)} ({mesesDoCiclo(cicloAnterior(ciclo))}).
       </p>
       <p className="text-sm">
         Sem dado: o indicador ainda não tem informação neste ciclo (a pesquisa fica aberta até{' '}
-        {formatarDia(periodoDoCiclo(ciclo).prazo_pesquisa)}; sem relatório mensal, o cronograma fica sem dado). Ele fica fora da
+        {formatarDia(periodoDoCiclo(ciclo, parametros).prazo_pesquisa)}; sem relatório mensal, o cronograma fica sem dado). Ele fica fora da
         regra: a cor sai só dos indicadores que têm dado.
       </p>
 

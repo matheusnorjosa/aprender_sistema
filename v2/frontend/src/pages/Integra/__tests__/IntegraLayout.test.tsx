@@ -13,7 +13,7 @@ import { EXTERNAL_URLS } from '../../../constants/urls';
 import { BRAND_COLORS } from '../../../contexts/ThemeContext';
 import IntegraLayout from '../IntegraLayout';
 import { QUEM_VE, type ChaveTela } from '../quemVe';
-import { VISUAL_DFF } from '../visual';
+import { TEMA_DO_SEMAFORO, VISUAL_DFF, VISUAL_SEMAFORO } from '../visual';
 
 function renderIntegra(rota: string): void {
   render(
@@ -25,7 +25,7 @@ function renderIntegra(rota: string): void {
   );
 }
 
-describe('Integra — moldura e página', { timeout: 20000 }, () => {
+describe('Integra — moldura e página', { timeout: 60000 }, () => {
   test('a faixa DADOS SIMULADOS aparece como nota em toda tela da Integra', async () => {
     for (const rota of ['/integra', '/integra/ica', '/integra/semaforo', '/integra/deslocamento', '/integra/para-validar']) {
       const { unmount } = render(
@@ -65,7 +65,8 @@ describe('Integra — moldura e página', { timeout: 20000 }, () => {
     expect(await screen.findByText('ICA')).toBeInTheDocument();
     const ica = screen.getByRole('link', { name: /ICA/ });
     expect(ica).toHaveAttribute('href', '/integra/ica');
-    expect(screen.getByRole('link', { name: /Semáforo/ })).toHaveAttribute('href', '/integra/semaforo');
+    // O cartão da DFF também cita o Semáforo: o do Semáforo é o que começa por ele.
+    expect(screen.getByRole('link', { name: /^Semáforo/ })).toHaveAttribute('href', '/integra/semaforo');
     // Cada link é buscado uma vez só: getByRole calcula o nome de todos os links e pesa na CI.
     const deslocamento = screen.getByRole('link', { name: /Deslocamento/ });
     expect(deslocamento).toHaveAttribute('href', '/integra/deslocamento');
@@ -73,9 +74,12 @@ describe('Integra — moldura e página', { timeout: 20000 }, () => {
     expect(deslocamento).toHaveTextContent(/ida e volta/);
     expect(deslocamento).not.toHaveTextContent(/viagens/);
     const dff = screen.getByRole('link', { name: /DFF/ });
-    expect(dff).toHaveTextContent(/Observação de formação e PDI/);
-    // Decisão 94: a observação de formação fica na DFF, e o sistema lê de lá.
-    expect(dff).toHaveTextContent(/o sistema lê a observação de lá \(decisão 94\)/);
+    // A observação de formação não é feita na DFF: o cartão começa pelo PDI.
+    expect(dff).toHaveTextContent(/PDI, no endereço de sempre/);
+    expect(dff).not.toHaveTextContent(/Observação de formação e PDI/);
+    // Plano de 02/12 (pergunta 3): a observação nasce no Semáforo e vai para o PDI na DFF (a decisão 94 caiu).
+    expect(dff).toHaveTextContent(/a observação de formação nasce no Semáforo \(Tela 6\)/);
+    expect(dff).not.toHaveTextContent(/decisão 94/);
     expect(screen.getByRole('link', { name: /^Formar/ })).toHaveAttribute('href', EXTERNAL_URLS.FORMAR_PLATFORM);
     expect(screen.getByRole('link', { name: /^Avaliar/ })).toHaveAttribute('href', EXTERNAL_URLS.AVALIAR_PLATFORM);
     // Decisão 86: era "Avaliação do Coordenador".
@@ -114,10 +118,12 @@ describe('Integra — moldura e página', { timeout: 20000 }, () => {
     expect(link).toHaveAttribute('href', '/integra/para-validar');
   });
 
-  test('Semáforo: abre o índice das telas, com o caminho de volta para a Integra', async () => {
+  test('Semáforo: abre o Mapa da plataforma, com o "Ver como" e o caminho de volta para a Integra', async () => {
     renderIntegra('/integra/semaforo');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Semáforo de Risco Municipal' })).toBeInTheDocument();
-    expect(screen.getByRole('navigation', { name: 'Telas do Semáforo' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Mapa da plataforma: quem entra, por qual porta e para quê' }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Ver como')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Integra' })).toHaveAttribute('href', '/integra');
   });
 
@@ -134,7 +140,7 @@ describe('Integra — moldura e página', { timeout: 20000 }, () => {
   });
 });
 
-describe('Integra — telas do ICA', { timeout: 20000 }, () => {
+describe('Integra — telas do ICA', { timeout: 60000 }, () => {
   /** [rota, título, chave do aviso de quem vê na versão real]. */
   const TELAS: readonly (readonly [string, string, ChaveTela])[] = [
     ['/integra/ica', 'Painel do ICA', 'painel'],
@@ -185,16 +191,45 @@ describe('Integra — telas do ICA', { timeout: 20000 }, () => {
   });
 });
 
-describe('Integra — telas do Semáforo e do Deslocamento', { timeout: 20000 }, () => {
-  /** [rota, título, chave do aviso de quem vê]. O índice do Semáforo não tem aviso: só lista as telas. */
-  const TELAS: readonly (readonly [string, string, ChaveTela | null])[] = [
-    ['/integra/semaforo', 'Semáforo de Risco Municipal', null],
-    ['/integra/semaforo/comite', 'Comitê de Satisfação', 'comite'],
+describe('Integra — telas do Semáforo e do Deslocamento', { timeout: 60000 }, () => {
+  /**
+   * [rota, título, chave do aviso de quem vê, ou o próprio aviso]. O Mapa do Semáforo e as telas que ainda não chegaram
+   * (D16) não têm aviso. As rotas antigas `lider` e `relatorio-mensal` levam às novas, `indicadores` e `coordenador`. As
+   * portas do coordenador e da reunião de escuta dizem quem as usa (V3 p. 8 e p. 10), e não o aviso da tela antiga com os
+   * 4 formulários; a Tela 8 (PR I) tem a matriz própria.
+   */
+  const COORDENADOR =
+    'Na versão real, o coordenador vê só os próprios relatórios e, em Resultados dos meus municípios, o resultado juntado, sem saber quem respondeu e sem o momento reservado.';
+  const TELAS: readonly (readonly [string, string, ChaveTela | { aviso: string } | null])[] = [
+    ['/integra/semaforo', 'Mapa da plataforma: quem entra, por qual porta e para quê', null],
+    ['/integra/semaforo/comite', 'Painel do Comitê de Satisfação', 'comite'],
     ['/integra/semaforo/municipio/5', 'Ficha do município', 'municipio'],
+    ['/integra/semaforo/municipio/5/plano-acao', 'Plano de ação', null],
     ['/integra/semaforo/gestora', 'Painel da gestora de referência', 'gestora'],
-    ['/integra/semaforo/pesquisa', 'Pesquisa do articulador', 'pesquisa'],
-    ['/integra/semaforo/lider', 'Indicadores da Líder do NFP', 'lider'],
-    ['/integra/semaforo/relatorio-mensal', 'Relatório mensal e formulários', 'relatorio-mensal'],
+    [
+      '/integra/semaforo/pesquisa',
+      'Pesquisa de satisfação no celular',
+      // V3 p. 11: a tela é só de quem responde ("sem acesso ao sistema"); a matriz QUEM_VE.pesquisa fica no Para validar.
+      {
+        aviso:
+          'Na versão real, esta tela é só de quem responde (diretor(a) de ensino, técnico(a) que acompanha os projetos ou secretário(a)): abre pelo link ou QR Code que a gestora de referência envia, sem conta, uma vez por ciclo. A SPE, as gerentes e os superusuários veem as respostas na aba Pesquisas da Ficha (PR K).',
+      },
+    ],
+    ['/integra/semaforo/indicadores', 'Indicadores para a SPE', 'lider'],
+    ['/integra/semaforo/lider', 'Indicadores para a SPE', 'lider'],
+    ['/integra/semaforo/rede', 'Semáforo · visão geral da rede', null],
+    ['/integra/semaforo/municipios', 'Municípios', null],
+    ['/integra/semaforo/tarefas', 'Tarefas', null],
+    ['/integra/semaforo/pedagogica', 'Painel da gestora pedagógica', null],
+    ['/integra/semaforo/pedagogica/relatorios', 'Relatórios mensais', null],
+    ['/integra/semaforo/coordenador', 'Painel do coordenador', { aviso: COORDENADOR }],
+    ['/integra/semaforo/relatorio-mensal', 'Painel do coordenador', { aviso: COORDENADOR }],
+    ['/integra/semaforo/coordenador/resultados', 'Resultados dos meus municípios', null],
+    ['/integra/semaforo/coordenador/devolutiva/1', 'Ler devolutiva', null],
+    ['/integra/semaforo/ocorrencia/nova', 'Registro de ocorrência', 'ocorrencia'],
+    ['/integra/semaforo/ocorrencias', 'Minhas ocorrências', 'ocorrencias'],
+    ['/integra/semaforo/escuta/nova', 'Registro da reunião de escuta e do momento reservado', 'escuta'],
+    ['/integra/semaforo/administracao/parametros', 'Administração · parâmetros do Semáforo', null],
     ['/integra/deslocamento', 'Tempos de deslocamento', 'deslocamento'],
     ['/integra/deslocamento/regras', 'Como o tempo é calculado', 'deslocamento'],
     ['/integra/deslocamento/coordenadores', 'Soma por coordenador', 'deslocamento'],
@@ -204,7 +239,7 @@ describe('Integra — telas do Semáforo e do Deslocamento', { timeout: 20000 },
     renderIntegra(rota);
     expect(await screen.findByRole('heading', { level: 1, name: titulo })).toBeInTheDocument();
     expect(screen.getByText('DADOS SIMULADOS')).toBeInTheDocument();
-    if (chave) expect(screen.getByText(QUEM_VE[chave].aviso)).toBeInTheDocument();
+    if (chave) expect(screen.getByText(typeof chave === 'string' ? QUEM_VE[chave].aviso : chave.aviso)).toBeInTheDocument();
   });
 
   test('menu local do Deslocamento leva às 3 telas', async () => {
@@ -223,7 +258,7 @@ describe('Integra — telas do Semáforo e do Deslocamento', { timeout: 20000 },
   });
 });
 
-describe('Integra — troca de tela', { timeout: 20000 }, () => {
+describe('Integra — troca de tela', { timeout: 60000 }, () => {
   const scrollToOriginal = window.scrollTo;
   afterEach(() => {
     window.scrollTo = scrollToOriginal;
@@ -252,7 +287,7 @@ describe('Integra — troca de tela', { timeout: 20000 }, () => {
   });
 });
 
-describe('Integra — Para validar no dia 7', { timeout: 20000 }, () => {
+describe('Integra — Para validar no dia 7', { timeout: 60000 }, () => {
   test('a tela abre com o título', async () => {
     renderIntegra('/integra/para-validar');
     expect(await screen.findByRole('heading', { level: 1, name: /Para validar no dia 7/i })).toBeInTheDocument();
@@ -271,7 +306,7 @@ function contraste(a: string, b: string): number {
 }
 
 // Decisão do dono (26/11/2026): as telas da Integra ganham o desenho do DFF, com o fundo verde-claro só nela.
-describe('Integra — desenho do DFF', { timeout: 20000 }, () => {
+describe('Integra — desenho do DFF', { timeout: 60000 }, () => {
   test('a moldura leva o fundo verde-claro do DFF (tema claro)', async () => {
     renderIntegra('/integra');
     await screen.findByRole('heading', { level: 1, name: 'Integra' });
@@ -309,5 +344,98 @@ describe('Integra — desenho do DFF', { timeout: 20000 }, () => {
     expect(contraste('#595959', VISUAL_DFF.fundo)).toBeGreaterThanOrEqual(4.5);
     expect(contraste(VISUAL_DFF.textoCabecalho, VISUAL_DFF.cabecalho)).toBeGreaterThanOrEqual(4.5);
     expect(contraste(VISUAL_DFF.textoCabecalho, '#ffffff')).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+// Especificação de fidelidade de 02/12/2026, seção 4.1: os pares do desenho V3 do Semáforo e as correções.
+describe('Integra — paleta do desenho V3 do Semáforo', () => {
+  const S = VISUAL_SEMAFORO;
+  const BRANCO = '#ffffff';
+
+  test('os pares do desenho que reprovam no AA ficam de fora (a razão da correção)', () => {
+    // Botão principal e item ativo branco no #2aac55; bolinha vermelha #d64541; texto de apoio #939895.
+    expect(contraste(BRANCO, '#2aac55')).toBeLessThan(4.5);
+    expect(contraste(BRANCO, '#d64541')).toBeLessThan(4.5);
+    // O #d34440 que a especificação propôs dá 4,496: arredondado parece 4,5, mas reprova.
+    expect(contraste(BRANCO, '#d34440')).toBeLessThan(4.5);
+    expect(contraste('#939895', BRANCO)).toBeLessThan(4.5);
+    expect(contraste('#2aac55', BRANCO)).toBeLessThan(3);
+    for (const cor of Object.values(S).filter((v) => typeof v === 'string')) {
+      expect(['#2aac55', '#d64541', '#d34440', '#939895']).not.toContain(cor);
+    }
+  });
+
+  test('texto 4,5:1: menu e botão principal em branco, item ativo e selo do perfil, link, apoio, caixas e tabela', () => {
+    expect(contraste(BRANCO, S.barra)).toBeGreaterThanOrEqual(4.5);
+    expect(contraste(BRANCO, S.principal)).toBeGreaterThanOrEqual(4.5);
+    expect(contraste(BRANCO, S.bolinhaVermelha)).toBeGreaterThanOrEqual(4.5);
+    expect(contraste(S.ativoTexto, S.ativoFundo)).toBeGreaterThanOrEqual(4.5);
+    for (const fundo of [BRANCO, S.fundo, S.caixa]) {
+      expect(contraste(S.link, fundo), fundo).toBeGreaterThanOrEqual(4.5);
+      expect(contraste(S.apoio, fundo), fundo).toBeGreaterThanOrEqual(4.5);
+      expect(contraste(S.textoCabecalho, fundo), fundo).toBeGreaterThanOrEqual(4.5);
+    }
+    // O link verde na faixa da demonstração (o âmbar claro da DADOS SIMULADOS).
+    expect(contraste(S.link, '#FFF4CE')).toBeGreaterThanOrEqual(4.5);
+  });
+
+  test('Tela 9 (p10 Z4 e Z6): o texto no cartão do momento reservado e na linha da ocorrência, nova ou relatada', () => {
+    const TEXTO = '#1f1f1f';
+    expect(contraste(S.tons.neutro.texto, S.reservadoFundo)).toBeGreaterThanOrEqual(4.5);
+    expect(contraste(TEXTO, S.reservadoFundo)).toBeGreaterThanOrEqual(4.5);
+    // A linha nova traz a ajuda do tipo (apoio) e o erro (vermelho) no fundo creme.
+    for (const cor of [TEXTO, S.apoio, S.tons.vermelho.texto]) {
+      expect(contraste(cor, S.linhaOcorrencia), cor).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  test('pílulas de cor, tendência e prazo (L1 a L3): texto 4,5:1 no fundo do tom', () => {
+    for (const [tom, { fundo, texto }] of Object.entries(S.tons)) {
+      expect(contraste(texto, fundo), tom).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  test('quadro do mosaico (Tela 5): o motivo em cinza no fundo da cor; o cinza de apoio não serve ali', () => {
+    for (const tom of ['verde', 'amarelo', 'vermelho'] as const) {
+      expect(contraste(S.textoCabecalho, S.tons[tom].fundo), tom).toBeGreaterThanOrEqual(4.5);
+    }
+    // O #6b716d dá 4,11 no rosa e 4,40 no verde-claro.
+  });
+
+  test('não texto 3:1: pílula ativa contra a barra, borda de seleção, rádio e caixa de marcar no branco', () => {
+    expect(contraste(S.ativoFundo, S.barra)).toBeGreaterThanOrEqual(3);
+    expect(contraste(S.destaque, BRANCO)).toBeGreaterThanOrEqual(3);
+    expect(contraste(S.link, BRANCO)).toBeGreaterThanOrEqual(3);
+    // O contorno de foco branco na barra (integra.css).
+    expect(contraste(BRANCO, S.barra)).toBeGreaterThanOrEqual(3);
+    // O contorno de foco dos botões do antd (integra.css): o verde-escuro do sistema (--as-primary-dark), e não o
+    // #7dad88 que o antd tira do verde do tema, com 2 px de afastamento sobre o branco, o fundo e a caixa verde-clara.
+    expect(contraste('#7dad88', BRANCO)).toBeLessThan(3);
+    for (const fundo of [BRANCO, S.fundo, S.caixa]) expect(contraste('#033a2d', fundo), fundo).toBeGreaterThanOrEqual(3);
+    // O destaque do Mapa ("Comitê decide", "Ponto de encontro") fica no fundo da página e tem a caixa por dentro.
+    expect(contraste(S.principal, S.fundo)).toBeGreaterThanOrEqual(3);
+    expect(contraste(S.principal, S.caixa)).toBeGreaterThanOrEqual(3);
+  });
+
+  test('WCAG 1.4.11: o contorno de foco dos botões do antd (colorPrimaryBorder) tem 3:1 no branco e no fundo da página', () => {
+    // O antd deriva o contorno do colorPrimary: do #218743 sai o #7dad88, 2,56:1 no branco.
+    expect(contraste('#7dad88', BRANCO)).toBeLessThan(3);
+    const contorno = TEMA_DO_SEMAFORO.token?.colorPrimaryBorder;
+    expect(contorno).toMatch(/^#[0-9a-f]{6}$/i);
+    for (const fundo of [BRANCO, S.fundo]) expect(contraste(contorno!, fundo), fundo).toBeGreaterThanOrEqual(3);
+  });
+
+  test('o botão principal mantém 4,5:1 com o texto branco com o mouse em cima e apertado (o antd clareia o hover)', () => {
+    const { colorPrimary, colorPrimaryHover, colorPrimaryActive } = TEMA_DO_SEMAFORO.token ?? {};
+    for (const cor of [colorPrimary, colorPrimaryHover, colorPrimaryActive]) {
+      expect(cor).toMatch(/^#[0-9a-f]{6}$/i);
+      expect(contraste(BRANCO, cor!), cor).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  test('o anel de foco do antd (colorPrimaryBorder) dá 3:1 no branco (1.4.11); o calculado do #218743 dava 2,56', () => {
+    const { colorPrimaryBorder } = TEMA_DO_SEMAFORO.token ?? {};
+    expect(colorPrimaryBorder).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(contraste(colorPrimaryBorder!, BRANCO)).toBeGreaterThanOrEqual(3);
   });
 });

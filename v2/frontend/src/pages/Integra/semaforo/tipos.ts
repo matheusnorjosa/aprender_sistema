@@ -19,14 +19,12 @@ export type Indicador = 'media_pesquisa' | 'nps' | 'cronograma' | 'ocorrencias' 
 export type Ciclo = string;
 
 /**
- * Coleta 1: a resposta de um articulador à pesquisa de satisfação do ciclo. A pesquisa é por projeto (decisão 51):
- * uma resposta por projeto no ciclo; o articulador de dois projetos responde duas vezes.
+ * Coleta 1: a resposta de um articulador à pesquisa de satisfação do ciclo. A pesquisa é do município (PR B1, decisão
+ * S10 de 02/12/2026 e documento V2, p. 7): cada articulador responde uma vez, e todas as respostas no prazo contam.
  */
 export interface RespostaPesquisa {
   id: number;
   municipio: number;
-  /** id do projeto do município (`ProjetoMunicipio.id`). */
-  projeto: number;
   ciclo: Ciclo;
   /** Data (AAAA-MM-DD) da resposta. */
   respondida_em: string;
@@ -35,7 +33,7 @@ export interface RespostaPesquisa {
   funcao_respondente: string;
   /** Identificação é opcional na pesquisa (decisão 74). */
   identificacao: string | null;
-  /** Os 6 itens, de 1 a 5, na ordem do PDF (cronograma, formações, coordenador, avaliações, materiais, avanço). */
+  /** Os 6 itens, de 1 a 4 (B1), na ordem do PDF (cronograma, formações, coordenador, avaliações, materiais, avanço). */
   itens: readonly number[];
   /** Nota de 0 a 10. */
   nps: number;
@@ -44,15 +42,13 @@ export interface RespostaPesquisa {
 }
 
 /**
- * Coleta 2: o relatório mensal do coordenador (parte que alimenta o cronograma cumprido). Um por projeto e mês
- * (decisão 46): cada projeto tem o seu cronograma.
+ * Coleta 2: o relatório mensal do coordenador (parte que alimenta o cronograma cumprido). Um por coordenador, município
+ * e mês (PR B1; documento V3, Tela 7, uma aba por município): soma os projetos dele no município.
  */
 export interface RelatorioMensal {
   id: number;
   municipio: number;
-  /** id do projeto do município (`ProjetoMunicipio.id`). */
-  projeto: number;
-  /** O coordenador do projeto. */
+  /** O coordenador que manda o relatório (o de um ou mais projetos do município). */
   coordenador: number;
   /** Mês de referência (AAAA-MM). */
   mes: string;
@@ -67,34 +63,73 @@ export interface RelatorioMensal {
   justificativa?: string;
 }
 
+/** Os números do cronograma: do relatório mensal, somados no ciclo, ou confirmados na reunião de escuta (Tela 9). */
+export type NumerosCronograma = Pick<
+  RelatorioMensal,
+  'formacoes_previstas' | 'formacoes_realizadas' | 'visitas_previstas' | 'visitas_realizadas'
+>;
+
 /** Ocorrência leve: dúvida, ajuste de agenda, pedido de material. Reclamação: sobre o coordenador ou os projetos. */
 export type TipoOcorrencia = 'leve' | 'reclamacao';
 
 /** Coletas 3 (fluxo único), 4 (reunião de escuta) e 5 (momento reservado, confidencial). */
 export type OrigemOcorrencia = 'fluxo_unico' | 'reuniao_escuta' | 'momento_reservado';
 
+/** Tela 8 (V2 p8): a situação da ocorrência, nesta ordem. */
+export type StatusOcorrencia = 'aberta' | 'encaminhada' | 'respondida' | 'encerrada';
+
+/** Tela 8: por onde o município fez contato. O PDF só mostra "Telefone"; os outros estão em "Para validar". */
+export type CanalOcorrencia = 'telefone' | 'whatsapp' | 'email' | 'presencial';
+
 export interface Ocorrencia {
   id: number;
   municipio: number;
-  /** Data (AAAA-MM-DD) do registro: o dia de `registrada_em`. */
+  /** Data (AAAA-MM-DD) do contato; o registro pode ser num dia depois (`registrada_em`). */
   data: string;
   /** Data e hora do registro (AAAA-MM-DDTHH:MM:SS-03:00, hora de Fortaleza). Decisão 50. */
   registrada_em: string;
   /** Data e hora da resposta ao município, no mesmo formato; `null` = ainda sem resposta. Decisão 50. */
   respondida_em: string | null;
   origem: OrigemOcorrencia;
+  /** O tipo que vale nas contas: o revisto pela gestora, quando ela reviu (V2 p10). */
   tipo: TipoOcorrencia;
+  // Os campos abaixo vêm da Tela 8 (V2 p5 e p8); as ocorrências registradas antes dela não os têm.
+  canal?: CanalOcorrencia;
+  /** No fluxo único, quem trouxe a ocorrência: o Relacionamento ou um distribuidor (a "Origem" da Tela 8, V2 p10). */
+  trazida_por?: 'relacionamento' | 'distribuidor';
+  /**
+   * O que o município relatou, com as palavras dele (Tela 8; na Tela 9, o que foi relatado na reunião). A do momento
+   * reservado fica sem: o texto é confidencial (V2 p. 4).
+   */
+  descricao?: string;
+  /** Sem ele, sai da resposta (`statusDaOcorrencia`). */
+  status?: StatusOcorrencia;
+  /** Quem registrou (V2 p4: o Relacionamento e a gestora de referência criam), para "Minhas ocorrências". */
+  registrada_por?: 'relacionamento' | 'gestora_referencia';
+  /** A gestora de referência que registrou (o id em `pessoas`), quando a Tela 8 sabe quem é (`?gestora=`). */
+  registrada_por_pessoa?: number;
+  /** O tipo com que a ocorrência foi registrada, guardado quando a gestora revê o tipo (V2 p8). */
+  tipo_original?: TipoOcorrencia;
+  /** O dia (AAAA-MM-DD) em que a gestora de referência, a única que revê, reviu o tipo (V2 p5: "tipo revisado por"). */
+  tipo_revisto_em?: string;
+  /** Quando foi encaminhada, no formato de `registrada_em`: "tratada em 48 h" é a encaminhada (plano, pergunta 12). */
+  encaminhada_em?: string;
+  /**
+   * Quando o formulário foi salvo, no formato de `registrada_em`. A respondida já no registro fica com `registrada_em`
+   * no dia do contato (o tempo de resposta conta dele); "Minhas ocorrências" acompanha o que acabou de ser registrado.
+   */
+  lancada_em?: string;
 }
 
 /** Os valores dos 5 indicadores de um município no ciclo. `null` = sem dado. */
 export interface ValoresIndicadores {
-  /** Média dos 6 itens de todas as respostas do ciclo, de todos os projetos (1 a 5). */
+  /** Média dos 6 itens de todas as respostas no prazo do município no ciclo (1 a 4). */
   media_pesquisa: number | null;
-  /** Média das notas NPS do ciclo, de todos os projetos (0 a 10). */
+  /** Média das notas NPS de todas as respostas no prazo do município no ciclo (0 a 10). */
   nps: number | null;
   /**
-   * Formações e visitas realizadas ÷ previstas, em %, do projeto com o menor número (decisão 46: na cor do
-   * município entra o pior projeto). Sem nada previsto em nenhum projeto = sem dado.
+   * Formações e visitas realizadas ÷ previstas, em %, somando os relatórios de todos os coordenadores do município
+   * (PR B1; antes valia o pior projeto). Sem nada previsto = sem dado.
    */
   cronograma: number | null;
   /**
@@ -104,8 +139,8 @@ export interface ValoresIndicadores {
    */
   ocorrencias: { leves: number; reclamacoes: number; fora_da_contagem?: number };
   /**
-   * Se o município respondeu no prazo, olhando o projeto com a pior situação (decisão 51); `null` = pesquisa ainda
-   * no prazo ou não enviada.
+   * Se o município respondeu no prazo: ao menos um articulador respondeu (decisão S10); `null` = pesquisa ainda no
+   * prazo ou não enviada.
    */
   resposta_pesquisa: { ciclo_atual: boolean | null; ciclo_anterior: boolean | null };
 }
@@ -202,10 +237,10 @@ export interface ModeloTarefa {
 
 /**
  * Por que uma tarefa aberta deixou de valer sem ser feita. Decisão 42: o Comitê desfez a cor (`cancelada_comite`).
- * Decisão 43: a mesma cor publicada de novo reabriu as tarefas da cor (`substituida`). A tarefa fica guardada com
- * o motivo (decisão 57: nada some).
+ * Decisão 43: a mesma cor publicada de novo reabriu as tarefas da cor (`substituida`). V2 p14, regra 3: a SPE
+ * cancelou, com justificativa (`cancelada_spe`). A tarefa fica guardada com o motivo (decisão 57: nada some).
  */
-export type MotivoEncerramento = 'cancelada_comite' | 'substituida';
+export type MotivoEncerramento = 'cancelada_comite' | 'substituida' | 'cancelada_spe';
 
 /** Uma tarefa criada quando a cor é publicada. */
 export interface TarefaResposta {
@@ -221,8 +256,10 @@ export interface TarefaResposta {
   prazo_em: string;
   /** Data (AAAA-MM-DD) da conclusão; `null` = não foi feita. */
   concluida_em: string | null;
-  /** A tarefa aberta que deixou de valer, com o motivo e a data; `null` = vale. */
-  encerramento: { motivo: MotivoEncerramento; em: string } | null;
+  /** A evidência que conclui (V2 p14), escrita por quem registrou a conclusão na tela; o gerador não a preenche. */
+  evidencia?: string;
+  /** A tarefa aberta que deixou de valer, com o motivo e a data (e a justificativa, no cancelamento da SPE); `null` = vale. */
+  encerramento: { motivo: MotivoEncerramento; em: string; justificativa?: string } | null;
 }
 
 export type EstadoTarefa = 'no_prazo' | 'vence_hoje' | 'vencida' | 'concluida' | MotivoEncerramento;

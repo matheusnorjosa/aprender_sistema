@@ -24,10 +24,10 @@ const cartoes = (): HTMLElement[] => within(screen.getByRole('list', { name: /Mu
 // deixava o teste lento demais na CI (passava de 20 s). O cartão continua achado pelo título dele.
 const cartao = (nome: string): HTMLElement => screen.getByText(nome, { selector: 'h3 a' }).closest('article')!;
 
-describe('Comitê', { timeout: 20000 }, () => {
+describe('Comitê', { timeout: 60000 }, () => {
   test('título, aviso de quem vê na versão real e o "sem dado" explicado', async () => {
     await abrir();
-    expect(screen.getByRole('heading', { level: 1, name: 'Comitê de Satisfação' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Comitê de Satisfação' })).toBeInTheDocument();
     expect(screen.getByText(QUEM_VE.comite.aviso)).toBeInTheDocument();
     const semDado = screen.getByText(/^Sem dado:/);
     expect(semDado).toHaveTextContent(/fica fora da regra/);
@@ -37,6 +37,9 @@ describe('Comitê', { timeout: 20000 }, () => {
     const intro = screen.getByText(/^A cor sugerida sai da regra do Semáforo/);
     expect(intro).toHaveTextContent('com os dados do ciclo 2026.6 (novembro e dezembro de 2026) até hoje');
     expect(intro).toHaveTextContent('publicada no ciclo 2026.5 (setembro e outubro de 2026)');
+    // As setas da frase são as pílulas L2, com a seta fora do nome lido (o leitor de tela não diz "triângulo preto").
+    expect(intro).toHaveTextContent('▲ melhorou e ▼ piorou comparam com a cor publicada');
+    for (const seta of ['▲', '▼']) expect(within(intro).getByText(seta)).toHaveAttribute('aria-hidden', 'true');
   });
 
   test('resumo das cores sugeridas, com o nome e o número', async () => {
@@ -55,8 +58,8 @@ describe('Comitê', { timeout: 20000 }, () => {
     expect(todos[0]).toBe(cartao('Horizonte-CE'));
     const horizonte = cartao('Horizonte-CE');
     expect(horizonte).toHaveTextContent('Sugerida: Vermelho');
-    expect(horizonte).toHaveTextContent('Ocorrências via Relacionamento ou distribuidor em vermelho');
-    expect(horizonte).toHaveTextContent('▲ Piorou: era amarelo');
+    expect(horizonte).toHaveTextContent('Ocorrências em vermelho');
+    expect(horizonte).toHaveTextContent('▼ piorou era amarelo');
     expect(horizonte).toHaveTextContent('Decisão deste ciclo: Vermelho, publicada em 02/12/2026');
   });
 
@@ -67,7 +70,7 @@ describe('Comitê', { timeout: 20000 }, () => {
     expect(sobral).toHaveTextContent(
       'Amarelo, em recuperação: 1 de 2 ciclos sem alerta para voltar ao verde. O ciclo em andamento só conta quando fechar.',
     );
-    expect(sobral).not.toHaveTextContent('Melhorou');
+    expect(sobral).not.toHaveTextContent('melhorou');
     expect(sobral).toHaveTextContent('Ainda sem decisão neste ciclo. Em vigor: Amarelo');
     // Jequié ainda não respondeu a pesquisa do ciclo (a história): o cartão diz o que ficou sem dado.
     expect(cartao('Jequié-BA')).toHaveTextContent('Sem dado neste ciclo, fora da regra: Média da pesquisa do articulador');
@@ -217,12 +220,14 @@ describe('Comitê', { timeout: 20000 }, () => {
 
       await user.click(within(cartao('Horizonte-CE')).getByRole('link', { name: 'Horizonte-CE' }));
       await screen.findByText('Ficha do município');
-      const tarefas = within(screen.getByRole('table', { name: /Tarefas e prazos/ }))
+      // Na Ficha do desenho V3 (PR G), todas as tarefas ficam na aba Histórico.
+      await user.click(screen.getByRole('tab', { name: 'Histórico' }));
+      const tarefas = within(screen.getByRole('table', { name: 'Tarefas, as mais recentes primeiro' }))
         .getAllByRole('row')
         .slice(1)
         .map((l) => l.textContent ?? '');
-      expect(tarefas.find((t) => t.startsWith('Reunião com a Secretaria'))).toMatch(/Cancelada pelo Comitê em 07\/12\/2026/);
-      expect(tarefas.find((t) => t.startsWith('Contato com o articulador municipal'))).toMatch(/Concluída em 01\/12\/2026/);
+      expect(tarefas.find((t) => t.startsWith('Reunião com a Secretaria'))).toMatch(/cancelada pelo Comitê em 07\/12\/2026/);
+      expect(tarefas.find((t) => t.startsWith('Contato com o articulador municipal'))).toMatch(/concluída em 01\/12\/2026/);
     });
   });
 

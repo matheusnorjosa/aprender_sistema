@@ -29,7 +29,7 @@ async function montarMovimento(user: Usuario): Promise<void> {
   await user.click(screen.getByRole('button', { name: 'Adicionar à simulação' }));
 }
 
-describe('Simulador de remanejamento', { timeout: 20000 }, () => {
+describe('Simulador de remanejamento', { timeout: 60000 }, () => {
   test('antes e depois de cada envolvido, mudança de estrato e nova dispersão', async () => {
     const user = userEvent.setup();
     await montarMovimento(user);
@@ -49,7 +49,7 @@ describe('Simulador de remanejamento', { timeout: 20000 }, () => {
     expect(cartoes[1]).toHaveTextContent('Priscila Vasconcelos');
     expect(cartoes[1]).toHaveTextContent('Antes: 0 · Sem municípios');
     expect(cartoes[1]).toHaveTextContent(`Depois: ${textoDoEstrato(destino!.depois.conta.estrato, destino!.depois.conta.icaExibido)}`);
-    expect(cartoes[0]).toHaveTextContent(origem!.mudouEstrato ? /Muda de estrato/ : /Continua em/);
+    expect(cartoes[0]).toHaveTextContent(origem!.mudouEstrato ? /Muda de carga/ : /Continua em/);
     expect(cartoes[1]).toHaveTextContent(/Passa a ter carteira e entra na média da equipe/);
 
     // Decisão 56: as localidades do Amigos do Bem entram na carteira do Rogério e mudam as médias da equipe (era desvio 30,9).

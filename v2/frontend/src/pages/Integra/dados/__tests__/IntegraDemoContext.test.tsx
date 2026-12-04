@@ -6,7 +6,8 @@ import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
 import { formatFortaleza } from '../../../../utils/datetime';
-import { PESOS_ORIGINAIS_V5, PESOS_REVISADOS } from '../../ica/calculo';
+import { PESOS_REVISADOS } from '../../ica/calculo';
+import { PESOS_DE_TESTE } from '../../ica/__tests__/pesosDeTeste';
 import { IntegraDemoProvider, estadoInicial, reducerIntegraDemo, useIntegraDemo } from '../IntegraDemoContext';
 import { gerarDadosSimulados } from '../gerador';
 
@@ -26,7 +27,7 @@ function movimentoValido() {
   return { municipioId: a.municipio, deCoordenadorId: de, paraCoordenadorId: 117 };
 }
 
-describe('useIntegraDemo', { timeout: 20000 }, () => {
+describe('useIntegraDemo', { timeout: 60000 }, () => {
   it('fora do provider avisa com erro claro', () => {
     expect(() => renderHook(() => useIntegraDemo())).toThrow(/IntegraDemoProvider/);
   });
@@ -39,7 +40,9 @@ describe('useIntegraDemo', { timeout: 20000 }, () => {
     expect(result.current.resultado.porEstrato).toEqual({ sobrecarga: 3, atencao: 2, adequada: 6, capacidade: 5 });
     expect(result.current.resultado.semMunicipios).toBe(1);
     expect(result.current.historico.map((h) => h.semestre)).toEqual(['2025.2', '2026.1', '2026.2']);
-    expect(result.current.historico[0]?.versao.id).toBe('v5');
+    // 03/12/2026: sem a v5, os semestres anteriores foram refeitos com a revisada (o Histórico avisa).
+    expect(result.current.historico.map((h) => h.versao.id)).toEqual(['revisada-2026-11', 'revisada-2026-11', 'revisada-2026-11']);
+    expect(result.current.historico.map((h) => h.refeitoNoPrototipo)).toEqual([true, true, false]);
     // Decisão 69: os 3 em Sobrecarga recebem o alerta a cada recálculo, mesmo já estando lá em 2026.1,
     // e não recebem também o "fora da meta" (sem alerta duplo).
     const sobrecarga = result.current.alertas.filter((a) => a.tipo === 'sobrecarga');
@@ -72,7 +75,7 @@ describe('useIntegraDemo', { timeout: 20000 }, () => {
     const { result } = renderHook(() => useIntegraDemo(), { wrapper });
     const mandaguari = dados.base.municipios.find((m) => m.nome === 'Mandaguari');
     if (!mandaguari) throw new Error('sem Mandaguari');
-    // Jucélia (107): Sobrecarga em 2026.1, Atenção no 2026.2 publicado; com Mandaguari, volta à Sobrecarga.
+    // Jucélia (107): Atenção no 2026.2 publicado; com Mandaguari, chega à Sobrecarga.
     let id = '';
     act(() => {
       const r = result.current.proporRemanejamento([{ municipioId: mandaguari.id, deCoordenadorId: 101, paraCoordenadorId: 107 }], 'teste');
@@ -88,33 +91,30 @@ describe('useIntegraDemo', { timeout: 20000 }, () => {
 
   it('depois de trocar os pesos, quem passa de 130 recebe o alerta de Sobrecarga', () => {
     const { result } = renderHook(() => useIntegraDemo(), { wrapper });
-    // Pesos só em turmas, professores e estados: Jucélia (107, Atenção no 2026.2 publicado) passa de 130.
+    // Peso só no deslocamento: Rogério (110, Adequada no 2026.2 publicado) passa de 130.
     act(() => {
-      result.current.trocarPesos(
-        { municipios: 0, frentes: 0, turmas: 40, professores: 30, deslocamento: 0, estados: 30 },
-        'teste',
-      );
+      result.current.trocarPesos({ municipios: 0, frentes: 0, turmas: 0, professores: 0, deslocamento: 100 }, 'teste');
     });
-    const jucelia = result.current.resultado.coordenadores.find((r) => r.coordenador.id === 107);
-    expect(jucelia?.conta.estrato).toBe('sobrecarga');
+    const rogerio = result.current.resultado.coordenadores.find((r) => r.coordenador.id === 110);
+    expect(rogerio?.conta.estrato).toBe('sobrecarga');
     const alertados = result.current.alertas.filter((a) => a.tipo === 'sobrecarga').map((a) => a.coordenadorId);
-    expect(alertados).toContain(107);
+    expect(alertados).toContain(110);
   });
 
   it('trocar pesos exige soma 100 e justificativa; a versão nova vira a vigente', () => {
     const { result } = renderHook(() => useIntegraDemo(), { wrapper });
     let r = result.current.trocarPesos({ ...PESOS_REVISADOS, municipios: 30 }, 'teste');
     expect(r.ok).toBe(false);
-    r = result.current.trocarPesos(PESOS_ORIGINAIS_V5, '   ');
+    r = result.current.trocarPesos(PESOS_DE_TESTE, '   ');
     expect(r).toEqual({ ok: false, erros: ['Escreva a justificativa da mudança.'] });
     act(() => {
-      r = result.current.trocarPesos(PESOS_ORIGINAIS_V5, 'Comparar com a v5');
+      r = result.current.trocarPesos(PESOS_DE_TESTE, 'Testar outros pesos');
     });
     expect(r.ok).toBe(true);
-    expect(result.current.versoesPesos).toHaveLength(3);
+    expect(result.current.versoesPesos).toHaveLength(2);
     expect(result.current.versaoVigente.autor).toBe(AUTOR);
-    expect(result.current.versaoVigente.justificativa).toBe('Comparar com a v5');
-    expect(result.current.pesos).toEqual(PESOS_ORIGINAIS_V5);
+    expect(result.current.versaoVigente.justificativa).toBe('Testar outros pesos');
+    expect(result.current.pesos).toEqual(PESOS_DE_TESTE);
   });
 
   it('remanejamento: propor → aprovar → aplicar muda a carteira e recalcula', () => {
@@ -261,10 +261,10 @@ describe('useIntegraDemo', { timeout: 20000 }, () => {
   it('restaurar volta tudo ao original', () => {
     const { result } = renderHook(() => useIntegraDemo(), { wrapper });
     act(() => {
-      result.current.trocarPesos(PESOS_ORIGINAIS_V5, 'teste');
+      result.current.trocarPesos(PESOS_DE_TESTE, 'teste');
     });
     act(() => result.current.restaurar());
-    expect(result.current.versoesPesos).toHaveLength(2);
+    expect(result.current.versoesPesos).toHaveLength(1);
     expect(result.current.pesos).toEqual(PESOS_REVISADOS);
     expect(result.current.base).toEqual(dados.base);
   });

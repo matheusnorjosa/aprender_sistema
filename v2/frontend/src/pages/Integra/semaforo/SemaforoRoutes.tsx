@@ -1,145 +1,58 @@
 /**
- * Semáforo de Risco Municipal (DADOS SIMULADOS): o estado da demonstração, as sub-rotas, o menu local
- * e o índice das 6 telas.
+ * Semáforo de Risco Municipal (DADOS SIMULADOS): o estado da demonstração, o perfil do "Ver como", a moldura do desenho
+ * V3 e as rotas da seção 2.1 da especificação de fidelidade (02/12/2026).
  *
- * Montado em `/integra/semaforo/*` por `IntegraRoutes`. O estado (`SemaforoDemoProvider`) fica aqui:
- * o que for registrado vale enquanto a pessoa anda pelas telas do Semáforo e volta ao original ao sair
- * dele ou recarregar a página. O menu é uma lista de links que quebra linha (sem rolagem horizontal); a
- * tela atual leva `aria-current="page"`. A ficha do município abre pelo nome (`municipio/:id`), sem item
- * no menu.
+ * Montado em `/integra/semaforo/*` por `IntegraRoutes`. O estado (`SemaforoDemoProvider`) fica aqui: o que for
+ * registrado vale enquanto a pessoa anda pelas telas do Semáforo e volta ao original ao sair dele ou recarregar a
+ * página. O índice é o Mapa da plataforma (p1). Cada tela leva o cabeçalho da sua página do PDF e o painel com a barra
+ * verde do perfil (G1 e G7); a pesquisa do articulador (Tela 10) leva a faixa do celular no lugar da barra (G4). As
+ * telas que já existiam continuam com o conteúdo de antes, com o título antigo em h2; as que ainda não chegaram mostram
+ * a barra e o marco em que entram (D16).
  */
-import type { JSX } from 'react';
-import { Link, Navigate, NavLink, Outlet, Route, Routes } from 'react-router';
-import { Typography } from 'antd';
+import { useContext, useEffect, useMemo, useState, type JSX } from 'react';
+import { Navigate, Outlet, Route, Routes, useLocation, useNavigationType } from 'react-router';
+import { ConfigProvider } from 'antd';
 
-import { formatarDia } from '../ica/componentes/estilos';
+import ThemeContext from '../../../contexts/ThemeContext';
+import { QUEM_VE } from '../quemVe';
+import { TEMA_DO_SEMAFORO, VARIAVEIS_SEMAFORO } from '../visual';
+import Administracao from './Administracao';
 import Comite from './Comite';
-import { HISTORIAS_SEMAFORO, type DadosSemaforo } from './dados';
-import FichaMunicipio from './FichaMunicipio';
-import IndicadoresLider from './IndicadoresLider';
-import PainelGestora from './PainelGestora';
+import { FaixaDaDemonstracao, TelaDoDesenho, TelaPorVir } from './componentes/Moldura';
+import { AvisoQuemVe } from './componentes/PecasDoRegistro';
+import type { DadosSemaforo } from './dados';
+import FichaMunicipio, { ForaDoPainelDaFicha } from './FichaMunicipio';
+import IndicadoresSpe from './IndicadoresSpe';
+import MapaPlataforma from './MapaPlataforma';
+import RegistroDeOcorrencia, { AvisoOcorrencia, ComoLerOcorrencia, MinhasOcorrencias } from './Ocorrencias';
+import {
+  caminhoDe,
+  PerfilContext,
+  perfilDaRota,
+  perfilPorChave,
+  perfilServe,
+  RAIZ,
+  TELAS_DO_DESENHO,
+  TELAS_POR_VIR,
+  type ChavePerfil,
+} from './navegacao';
+import PainelGestora, { ComoLerGestora, DemonstracaoDaGestora } from './PainelGestora';
+import PainelPedagogica, { ComoLerDaPedagogica, RelatoriosMensaisDaPedagogica } from './PainelPedagogica';
 import PesquisaArticulador from './PesquisaArticulador';
+import PlanoDeAcao from './PlanoDeAcao';
+import RegistroEscuta, { ComoLerEscuta } from './RegistroEscuta';
 import RelatorioMensal from './RelatorioMensal';
-import { SemaforoDemoProvider, useSemaforoDemo } from './SemaforoDemoContext';
-import { useEstadoDaFicha } from './voltarDaFicha';
+import { SemaforoDemoProvider } from './SemaforoDemoContext';
+import Tarefas from './Tarefas';
+import VisaoDaRede, { ComoLerARede } from './VisaoDaRede';
 
-const { Title } = Typography;
-
-const RAIZ = '/integra/semaforo';
-
-/** Itens do menu local, na ordem de uso. `fim`: só marca quando o endereço é exatamente esse. */
-const MENU: readonly { para: string; rotulo: string; fim?: boolean }[] = [
-  { para: RAIZ, rotulo: 'Início', fim: true },
-  { para: `${RAIZ}/comite`, rotulo: 'Comitê' },
-  { para: `${RAIZ}/gestora`, rotulo: 'Painel da gestora' },
-  { para: `${RAIZ}/pesquisa`, rotulo: 'Pesquisa do articulador' },
-  { para: `${RAIZ}/lider`, rotulo: 'Indicadores da Líder' },
-  { para: `${RAIZ}/relatorio-mensal`, rotulo: 'Relatório mensal' },
-];
-
-const CLASSE_FOCO = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-dark';
-
+/** A faixa da demonstração (com o "Ver como") acima de tudo, fora da barra verde (G9). */
 function MolduraSemaforo(): JSX.Element {
   return (
-    <div>
-      <p className="mb-2 text-sm">
-        <Link to="/integra">Integra</Link>
-        <span aria-hidden="true"> › </span>
-        <span>Semáforo</span>
-      </p>
-      <p className="mb-2 text-sm">
-        O que você registrar ou publicar no Semáforo vale só enquanto estiver nele: ir para outra parte da Integra ou
-        recarregar a página volta tudo ao original.
-      </p>
-      <nav aria-label="Telas do Semáforo" className="mb-6 print:hidden">
-        <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
-          {MENU.map(({ para, rotulo, fim }) => (
-            <li key={para}>
-              <NavLink
-                to={para}
-                end={fim === true}
-                className={({ isActive }) =>
-                  [
-                    'inline-block rounded border px-3 py-1 text-sm no-underline',
-                    CLASSE_FOCO,
-                    isActive
-                      ? 'border-primary-dark bg-primary-dark font-semibold text-white'
-                      : 'border-[#8c8c8c] bg-white text-[#1f1f1f] hover:border-primary-dark',
-                  ].join(' ')
-                }
-              >
-                {rotulo}
-              </NavLink>
-            </li>
-          ))}
-        </ul>
-      </nav>
+    <div className="integra-semaforo" style={VARIAVEIS_SEMAFORO}>
+      <FaixaDaDemonstracao />
       <Outlet />
     </div>
-  );
-}
-
-/** O índice: as 6 telas, com o que cada uma faz. A ficha abre no município da história (vermelho com prazo hoje). */
-function IndiceSemaforo(): JSX.Element {
-  const { dados } = useSemaforoDemo();
-  const estadoDaFicha = useEstadoDaFicha();
-  const { nome, uf } = HISTORIAS_SEMAFORO.vermelho_prazo_hoje;
-  const exemplo = dados.municipios.find((m) => m.nome === nome && m.uf === uf) ?? dados.municipios[0];
-  const telas: readonly { para: string; titulo: string; texto: string }[] = [
-    {
-      para: `${RAIZ}/comite`,
-      titulo: 'Comitê de Satisfação',
-      texto:
-        'A cor que a regra sugere para cada município; o Comitê confirma ou altera, com justificativa. Um indicador em vermelho ou três amarelos: o vermelho muda a cor em vigor na hora, e o Comitê confirma ou desfaz depois.',
-    },
-    {
-      para: `${RAIZ}/municipio/${exemplo?.id ?? ''}`,
-      titulo: 'Ficha do município',
-      texto: `Os projetos, os 5 indicadores, o histórico, as tarefas, as ocorrências e as reuniões. Exemplo: ${exemplo ? `${exemplo.nome}-${exemplo.uf}` : ''}.`,
-    },
-    {
-      para: `${RAIZ}/gestora`,
-      titulo: 'Painel da gestora de referência',
-      texto: 'Os municípios da gestora e as tarefas por prazo, com o que vence hoje primeiro.',
-    },
-    {
-      para: `${RAIZ}/pesquisa`,
-      titulo: 'Pesquisa do articulador',
-      texto: 'A pesquisa de satisfação do ciclo, respondida na tela: uma resposta por projeto.',
-    },
-    {
-      para: `${RAIZ}/lider`,
-      titulo: 'Indicadores da Líder',
-      texto: 'O retrato do Semáforo para a Líder do NFP.',
-    },
-    {
-      para: `${RAIZ}/relatorio-mensal`,
-      titulo: 'Relatório mensal e formulários',
-      texto:
-        'O relatório mensal do coordenador, os registros de ocorrência e de reunião de escuta, e a observação de formação lida da DFF.',
-    },
-  ];
-  return (
-    <section aria-labelledby="semaforo-indice-titulo">
-      <Title level={1} id="semaforo-indice-titulo" style={{ fontSize: 26, marginBottom: 8 }}>
-        Semáforo de Risco Municipal
-      </Title>
-      <p>
-        Cada município ganha uma cor a cada dois meses: verde, amarelo ou vermelho. Um indicador em vermelho, ou três
-        amarelos, muda a cor para vermelho na hora, e o Comitê confirma ou desfaz depois. A cor sai de 5 indicadores e
-        diz quem age e em quanto tempo. Nesta demonstração, hoje é {formatarDia(dados.data_referencia)}.
-      </p>
-      <ul aria-label="As 6 telas do Semáforo" className="m-0 grid list-none gap-3 p-0 md:grid-cols-2">
-        {telas.map((t) => (
-          <li key={t.titulo} className="rounded border border-[#d9d9d9] bg-white p-3">
-            <Link to={t.para} state={estadoDaFicha} className={`font-semibold ${CLASSE_FOCO}`}>
-              {t.titulo}
-            </Link>
-            <p className="m-0 mt-1 text-sm">{t.texto}</p>
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }
 
@@ -149,20 +62,84 @@ interface SemaforoRoutesProps {
 }
 
 export default function SemaforoRoutes({ dados }: SemaforoRoutesProps): JSX.Element {
+  const { pathname, search } = useLocation();
+  const tipo = useNavigationType();
+  // Quem abre um endereço direto entra com o perfil daquela porta; depois, vale o "Ver como".
+  const [chave, setChave] = useState<ChavePerfil>(() => perfilDaRota(caminhoDe(pathname)));
+  // No "voltar" e no "avançar" do navegador, o perfil que não tem a tela dá lugar ao perfil da rota. Só quando o
+  // endereço muda: o "Ver como" troca o perfil antes de navegar, e a entrada direta ainda é um POP (a tela antiga
+  // devolvia o perfil dela, e o "Abrir" só funcionava na segunda vez).
+  useEffect(() => {
+    if (tipo !== 'POP') return;
+    const caminho = caminhoDe(pathname);
+    if (tipo === 'POP') setChave((atual) => (perfilServe(perfilPorChave(atual), caminho) ? atual : perfilDaRota(caminho)));
+  }, [pathname, tipo]);
+  // A gestora da demonstração escolhida no painel dela (`?gestora=`) continua enquanto a pessoa anda pelo Semáforo: o
+  // menu e a Ficha não levam a busca do endereço, e a Tela 5 e Municípios mostram a carteira dela (V2 p4). Só o painel
+  // conta: na Tela 5 e em Municípios, o `?gestora=` é o filtro da Líder, que o "Ver como" ainda carrega no render em que
+  // o perfil já é o da gestora e o endereço ainda é o antigo.
+  const [gestoraDaDemo, setGestoraDaDemo] = useState<string | null>(null);
+  const gestoraPedida = new URLSearchParams(search).get('gestora');
+  useEffect(() => {
+    if (gestoraPedida && chave === 'gestora_referencia' && caminhoDe(pathname) === 'gestora') setGestoraDaDemo(gestoraPedida);
+  }, [gestoraPedida, chave, pathname]);
+  const perfil = useMemo(() => ({ perfil: perfilPorChave(chave), escolher: setChave, gestoraDaDemo, escolherGestora: setGestoraDaDemo }), [chave, gestoraDaDemo]);
+  // A paleta do desenho só no tema claro, como o desenho do DFF na Integra (`IntegraLayout`). Hoje o sistema força o
+  // tema claro (`ThemeContext`); no escuro, o Semáforo ainda não foi conferido.
+  const escuro = useContext(ThemeContext)?.isDark ?? false;
+  const { comite, ficha, planoAcao, gestora, tarefas, rede, municipios, coordenador, ocorrencia, ocorrencias, escuta, pesquisa, pedagogica, relatorios } = TELAS_DO_DESENHO;
   return (
     <SemaforoDemoProvider {...(dados && { dados })}>
-      <Routes>
-        <Route element={<MolduraSemaforo />}>
-          <Route index element={<IndiceSemaforo />} />
-          <Route path="comite" element={<Comite />} />
-          <Route path="municipio/:id" element={<FichaMunicipio />} />
-          <Route path="gestora" element={<PainelGestora />} />
-          <Route path="pesquisa" element={<PesquisaArticulador />} />
-          <Route path="lider" element={<IndicadoresLider />} />
-          <Route path="relatorio-mensal" element={<RelatorioMensal />} />
-          <Route path="*" element={<Navigate to={RAIZ} replace />} />
-        </Route>
-      </Routes>
+      <ConfigProvider theme={escuro ? {} : TEMA_DO_SEMAFORO}>
+        <PerfilContext.Provider value={perfil}>
+          <Routes>
+            <Route element={<MolduraSemaforo />}>
+              <Route index element={<MapaPlataforma />} />
+              <Route path="comite" element={<TelaDoDesenho tela={comite}><Comite /></TelaDoDesenho>} />
+              <Route path="municipio/:id" element={<TelaDoDesenho tela={ficha} comoLer={<ForaDoPainelDaFicha />}><FichaMunicipio /></TelaDoDesenho>} />
+              <Route
+                path="gestora"
+                element={<TelaDoDesenho tela={gestora} comoLer={<ComoLerGestora />} demonstracao={<DemonstracaoDaGestora />}><PainelGestora /></TelaDoDesenho>}
+              />
+              <Route
+                path="tarefas"
+                element={<TelaDoDesenho tela={tarefas} demonstracao={<p className="m-0">{QUEM_VE.tarefas.aviso}</p>}><Tarefas /></TelaDoDesenho>}
+              />
+              <Route path="indicadores" element={<IndicadoresSpe />} />
+              {/* O relatório mensal ainda é a tela antiga (Tela 7); a chave faz a porta começar do zero. */}
+              <Route path="coordenador" element={<TelaDoDesenho tela={coordenador}><RelatorioMensal key="coordenador" /></TelaDoDesenho>} />
+              <Route path="ocorrencia/nova" element={<TelaDoDesenho tela={ocorrencia} comoLer={<ComoLerOcorrencia />}><RegistroDeOcorrencia /></TelaDoDesenho>} />
+              <Route path="ocorrencias" element={<TelaDoDesenho tela={ocorrencias} comoLer={<AvisoOcorrencia tela="ocorrencias" />}><MinhasOcorrencias /></TelaDoDesenho>} />
+              <Route path="escuta/nova" element={<TelaDoDesenho tela={escuta} comoLer={<ComoLerEscuta />}><RegistroEscuta /></TelaDoDesenho>} />
+              <Route path="pesquisa" element={<TelaDoDesenho tela={pesquisa} celular><PesquisaArticulador /></TelaDoDesenho>} />
+              {/* O público do plano é o da Ficha (V2 p17); o aviso fica fora do painel, como na Ficha (A11). */}
+              <Route
+                path="municipio/:id/plano-acao"
+                element={
+                  <TelaDoDesenho tela={planoAcao} comoLer={<div className="mt-4 print:hidden"><AvisoQuemVe tela="municipio" /></div>}>
+                    <PlanoDeAcao />
+                  </TelaDoDesenho>
+                }
+              />
+              <Route path="rede" element={<TelaDoDesenho tela={rede} comoLer={<ComoLerARede />}><VisaoDaRede /></TelaDoDesenho>} />
+              <Route path="municipios" element={<TelaDoDesenho tela={municipios}><VisaoDaRede somenteLista /></TelaDoDesenho>} />
+              <Route
+                path="pedagogica"
+                element={<TelaDoDesenho tela={pedagogica} comoLer={<ComoLerDaPedagogica />}><PainelPedagogica /></TelaDoDesenho>}
+              />
+              <Route path="pedagogica/relatorios" element={<TelaDoDesenho tela={relatorios}><RelatoriosMensaisDaPedagogica /></TelaDoDesenho>} />
+              <Route path="coordenador/resultados" element={<TelaPorVir tela={TELAS_POR_VIR.resultados} />} />
+              <Route path="coordenador/devolutiva/:id" element={<TelaPorVir tela={TELAS_POR_VIR.devolutiva} />} />
+              <Route path="administracao/:aba" element={<Administracao />} />
+              <Route path="administracao" element={<Navigate to={`${RAIZ}/administracao/parametros`} replace />} />
+              {/* Rotas do protótipo anterior. */}
+              <Route path="lider" element={<Navigate to={`${RAIZ}/indicadores`} replace />} />
+              <Route path="relatorio-mensal" element={<Navigate to={`${RAIZ}/coordenador`} replace />} />
+              <Route path="*" element={<Navigate to={RAIZ} replace />} />
+            </Route>
+          </Routes>
+        </PerfilContext.Provider>
+      </ConfigProvider>
     </SemaforoDemoProvider>
   );
 }

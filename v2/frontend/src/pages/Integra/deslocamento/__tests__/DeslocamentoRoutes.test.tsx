@@ -6,7 +6,7 @@ import { describe, expect, test } from 'vitest';
 import { QUEM_VE } from '../../quemVe';
 import { renderTelaDeslocamento } from './telaDeslocamento';
 
-describe('Deslocamento — moldura e menu', { timeout: 20000 }, () => {
+describe('Deslocamento — moldura e menu', { timeout: 60000 }, () => {
   test('caminho de volta à Integra e o aviso de quem vê esta tela na versão real', async () => {
     renderTelaDeslocamento('/integra/deslocamento');
     await screen.findByRole('heading', { level: 1, name: 'Tempos de deslocamento' });

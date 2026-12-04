@@ -8,8 +8,9 @@ import { describe, expect, it } from 'vitest';
 import { TEMPO_DO_MEIO_HORAS } from '../../dados/deslocamento';
 import type { Atendimento, BaseIca, Coordenador, MunicipioIntegra, Valores } from '../../dados/tipos';
 import {
-  PESOS_ORIGINAIS_V5,
+  COMPONENTES,
   PESOS_REVISADOS,
+  ROTULO_COMPONENTE,
   aplicarMovimentos,
   arredondarIca,
   calcularDispersao,
@@ -29,11 +30,12 @@ import {
   validarPesos,
   variacaoDoIca,
 } from '../calculo';
+import { PESOS_DE_TESTE } from './pesosDeTeste';
 
 const umDecimal = (v: number) => Math.round(v * 10) / 10;
 
 function valores(parcial: Partial<Valores>): Valores {
-  return { municipios: 0, frentes: 0, turmas: 0, professores: 0, deslocamento: 0, estados: 0, ...parcial };
+  return { municipios: 0, frentes: 0, turmas: 0, professores: 0, deslocamento: 0, ...parcial };
 }
 
 function municipio(id: number, extra: Partial<MunicipioIntegra> = {}): MunicipioIntegra {
@@ -100,7 +102,6 @@ describe('calcularIca — teste de ouro do PDF (página 4)', () => {
     expect(umDecimal(conta.contribuicoes.turmas)).toBe(28.5);
     expect(umDecimal(conta.contribuicoes.professores)).toBe(38.1);
     expect(umDecimal(conta.contribuicoes.deslocamento)).toBe(18.5);
-    expect(conta.contribuicoes.estados).toBe(0);
   });
 
   it('ICA 169,8 → exibido 170 → Sobrecarga, fora da meta', () => {
@@ -112,15 +113,14 @@ describe('calcularIca — teste de ouro do PDF (página 4)', () => {
 });
 
 describe('pesos', () => {
-  it('configuração revisada (nov/2026) e original (v5) somam 100', () => {
-    expect(PESOS_REVISADOS).toEqual({
-      municipios: 25, frentes: 25, turmas: 20, professores: 20, deslocamento: 10, estados: 0,
-    });
-    expect(PESOS_ORIGINAIS_V5).toEqual({
-      municipios: 20, frentes: 20, turmas: 25, professores: 25, deslocamento: 0, estados: 10,
-    });
+  it('configuração revisada (nov/2026) soma 100', () => {
+    expect(PESOS_REVISADOS).toEqual({ municipios: 25, frentes: 25, turmas: 20, professores: 20, deslocamento: 10 });
     expect(validarPesos(PESOS_REVISADOS)).toEqual({ valido: true, soma: 100, erros: [] });
-    expect(validarPesos(PESOS_ORIGINAIS_V5).valido).toBe(true);
+  });
+
+  it('pedido do dono (03/12/2026): Estados (UFs) saiu do ICA; são 5 componentes', () => {
+    expect(COMPONENTES).toEqual(['municipios', 'frentes', 'turmas', 'professores', 'deslocamento']);
+    expect(Object.values(ROTULO_COMPONENTE).join(' ')).not.toMatch(/Estado/);
   });
 
   it('recusa soma diferente de 100 e peso negativo', () => {
@@ -132,10 +132,10 @@ describe('pesos', () => {
   });
 
   it('a soma conta todo número digitado, negativo também (a tela mostra a soma real)', () => {
-    const v = validarPesos({ ...PESOS_REVISADOS, estados: -5 });
-    expect(v.soma).toBe(95);
+    const v = validarPesos({ ...PESOS_REVISADOS, deslocamento: -5 });
+    expect(v.soma).toBe(85);
     expect(v.valido).toBe(false);
-    expect(v.erros.join(' ')).toMatch(/Estados \(UFs\).*0 a 100/);
+    expect(v.erros.join(' ')).toMatch(/Tempo de deslocamento \(ida e volta\).*0 a 100/);
   });
 
   it('peso acima de 100 também é recusado', () => {
@@ -205,7 +205,7 @@ describe('arredondamento e estratos (o estrato sai do número exibido)', () => {
   });
 
   it('a conta de verdade também arredonda antes de classificar (129,5 vira Sobrecarga)', () => {
-    const pesos = { municipios: 100, frentes: 0, turmas: 0, professores: 0, deslocamento: 0, estados: 0 };
+    const pesos = { municipios: 100, frentes: 0, turmas: 0, professores: 0, deslocamento: 0 };
     const conta = calcularIca(valores({ municipios: 129.5 }), valores({ municipios: 100 }), pesos);
     expect(conta.icaExibido).toBe(130);
     expect(conta.estrato).toBe('sobrecarga');
@@ -225,7 +225,7 @@ describe('arredondamento e estratos (o estrato sai do número exibido)', () => {
     expect(dentroDaMeta(131)).toBe(false);
   });
 
-  it('índice com média zero vale 0 (componente sem peso, como Estados na revisada)', () => {
+  it('índice com média zero vale 0 (componente que ninguém tem)', () => {
     expect(indiceDoComponente(3, 0)).toBe(0);
     expect(indiceDoComponente(5, 4)).toBe(125);
   });
@@ -290,7 +290,7 @@ describe('calcularEquipe — carteiras', () => {
   };
 
   it('soma só os municípios ativos; com 1 ano por segmento, cada coleção em cada município é 1 frente', () => {
-    expect(de(1).valores).toEqual(valores({ municipios: 2, frentes: 3, turmas: 6, professores: 180, deslocamento: 30, estados: 2 }));
+    expect(de(1).valores).toEqual(valores({ municipios: 2, frentes: 3, turmas: 6, professores: 180, deslocamento: 30 }));
   });
 
   it('decisão 59: frente = cada ano de cada coleção no município (Novo Lendo 2 + Tema 2 + Infantil 3 = 7)', () => {
@@ -325,22 +325,9 @@ describe('calcularEquipe — carteiras', () => {
   it('município compartilhado: cada um soma o que é seu', () => {
     // Decisão 55: M3 sem tempo no relatório conta o tempo do meio do relatório (17h45), não a mediana da base (30).
     expect(r.mediana).toBe(17.75);
-    // M3 não tem localidade: a UF dele não conta como estado (só CE, de M1).
-    expect(de(2).valores).toEqual(valores({ municipios: 2, frentes: 2, turmas: 3, professores: 120, deslocamento: 10 + 17.75, estados: 1 }));
+    expect(de(2).valores).toEqual(valores({ municipios: 2, frentes: 2, turmas: 3, professores: 120, deslocamento: 10 + 17.75 }));
     expect(de(2).deslocamentoEstimado).toBe(true);
     expect(de(1).deslocamentoEstimado).toBe(false);
-  });
-
-  it('município sem localidade (deslocamento estimado) não soma estado: a UF dele é só do formato do cadastro', () => {
-    const semLocalidade: BaseIca = {
-      coordenadores: [coordenador(1)],
-      municipios: [municipio(1, { uf: 'CE' }), municipio(2, { uf: 'MG', deslocamento_horas: null, deslocamento_meio: null })],
-      atendimentos: [atendimento(1, 1, 10), atendimento(1, 2, 10)],
-    };
-    const c = calcularEquipe(semLocalidade, PESOS_ORIGINAIS_V5).coordenadores[0];
-    expect(c?.valores.municipios).toBe(2);
-    expect(c?.valores.estados).toBe(1);
-    expect(c?.deslocamentoEstimado).toBe(true);
   });
 
   it('a média conta só quem tem município ativo; quem não tem fica com ICA 0 e "sem municípios"', () => {
@@ -502,8 +489,8 @@ describe('simulador de remanejamento', () => {
 
 describe('comparativo entre duas versões de pesos', () => {
   it('aponta quem muda de estrato', () => {
-    // Ana: 3 municípios em 3 estados, poucas turmas e professores; Bia: o contrário.
-    // v5: Ana 100 (Adequada); revisada: Ana 110 (Atenção). Bia: 100 → 90, segue Adequada.
+    // Ana: 3 municípios, poucas turmas e professores; Bia: o contrário.
+    // Pesos de teste: Ana 100 (Adequada); revisada: Ana 110 (Atenção). Bia: 100 → 90, segue Adequada.
     const base: BaseIca = {
       coordenadores: [coordenador(1, 'Ana'), coordenador(2, 'Bia')],
       municipios: [municipio(1, { uf: 'CE' }), municipio(2, { uf: 'PE' }), municipio(3, { uf: 'PI' }), municipio(4, { uf: 'CE' })],
@@ -514,7 +501,7 @@ describe('comparativo entre duas versões de pesos', () => {
         atendimento(2, 4, 10, 9, 360),
       ],
     };
-    const c = compararPesos(base, PESOS_ORIGINAIS_V5, PESOS_REVISADOS);
+    const c = compararPesos(base, PESOS_DE_TESTE, PESOS_REVISADOS);
     expect(c.linhas).toHaveLength(2);
     expect(c.linhas.map((l) => [l.antes.conta.icaExibido, l.depois.conta.icaExibido])).toEqual([[100, 110], [100, 90]]);
     expect(c.mudaramDeEstrato.map((l) => l.coordenadorId)).toEqual([1]);

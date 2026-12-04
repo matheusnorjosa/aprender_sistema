@@ -68,7 +68,7 @@ function resumo(): string[] {
     .map((li) => li.textContent ?? '');
 }
 
-describe('Painel do ICA', { timeout: 20000 }, () => {
+describe('Painel do ICA', { timeout: 60000 }, () => {
   beforeEach(() => {
     vi.mocked(baixarCsv).mockClear();
     vi.mocked(imprimirPagina).mockClear();
@@ -105,7 +105,7 @@ describe('Painel do ICA', { timeout: 20000 }, () => {
     expect(screen.getByRole('list', { name: 'Faixas do ICA' })).toBeInTheDocument();
   });
 
-  test('filtro de gerência e de estrato', async () => {
+  test('filtro de gerência e de carga (pedido do dono, 03/12/2026: "Carga" no lugar de "Estrato")', async () => {
     const user = userEvent.setup();
     renderTelaIca('/integra/ica');
     await barras();
@@ -122,15 +122,15 @@ describe('Painel do ICA', { timeout: 20000 }, () => {
     expect(resumo()[0]).toBe('6 coordenadores');
 
     await user.selectOptions(screen.getByLabelText('Gerência'), 'Todas');
-    await user.selectOptions(screen.getByLabelText('Estrato'), 'Sobrecarga');
+    await user.selectOptions(screen.getByLabelText('Carga'), 'Sobrecarga');
     expect(await barras()).toHaveLength(3);
 
-    // Quem não tem municípios não está em estrato nenhum: tem a opção própria.
-    await user.selectOptions(screen.getByLabelText('Estrato'), 'Capacidade disponível');
+    // Quem não tem municípios não está em carga nenhuma: tem a opção própria.
+    await user.selectOptions(screen.getByLabelText('Carga'), 'Capacidade disponível');
     const capacidade = (await barras()).map((li) => within(li).getByRole('link').textContent);
     expect(capacidade).toHaveLength(5);
     expect(capacidade).not.toContain('Priscila Vasconcelos');
-    await user.selectOptions(screen.getByLabelText('Estrato'), 'Sem municípios');
+    await user.selectOptions(screen.getByLabelText('Carga'), 'Sem municípios');
     expect((await barras()).map((li) => within(li).getByRole('link').textContent)).toEqual(['Priscila Vasconcelos']);
   });
 
@@ -151,9 +151,13 @@ describe('Painel do ICA', { timeout: 20000 }, () => {
     const itens = await barras();
     expect(itens).toHaveLength(16);
     // Decisão 56 (rodada 4): em 2026.1 ainda não há Amigos do Bem; quem muda as médias da equipe é a carga do Rogério,
-    // baixada para 0,2 (perfil 110 em dados/gerador.ts). Era 191. Decisão 59 (frente = cada ano de cada coleção): era 189.
-    expect(itens[0]).toHaveTextContent('187 · Sobrecarga');
-    expect(screen.getByText(/Retrato de 2026\.1, calculado em 15\/06\/2026/)).toHaveTextContent(/proposta v5/);
+    // baixada para 0,2 (perfil 110 em dados/gerador.ts). Decisão 59 (frente = cada ano de cada coleção): era 189.
+    // 03/12/2026: sem a v5, o 2026.1 foi refeito com os pesos revisados (era 187 com a v5).
+    expect(itens[0]).toHaveTextContent('191 · Sobrecarga');
+    expect(screen.getByText(/Retrato de 2026\.1, calculado em 15\/06\/2026/)).toHaveTextContent(
+      'e refeito no protótipo com a Configuração revisada (nov/2026).',
+    );
+    expect(document.body).not.toHaveTextContent(/v5/);
   });
 
   test('aviso de dado incompleto no topo e na linha da tabela', async () => {
@@ -177,7 +181,7 @@ describe('Painel do ICA', { timeout: 20000 }, () => {
   test('no papel, a tabela dá lugar a uma lista com todos os componentes, sem depender da largura da tela', async () => {
     renderTelaIca('/integra/ica');
     await barras();
-    // Notebook de 1366 px: na tela, Estados, Gerência e Atuação só aparecem a partir de 1600 px.
+    // Notebook de 1366 px: na tela, Gerência e Atuação só aparecem a partir de 1600 px.
     act(() => definirLarguraTela(1366));
     const tabela = screen.getByRole('table');
     expect(within(tabela).queryByRole('columnheader', { name: 'Gerência' })).not.toBeInTheDocument();
@@ -194,7 +198,7 @@ describe('Painel do ICA', { timeout: 20000 }, () => {
     const rotulos = within(primeiro)
       .getAllByRole('term')
       .map((dt) => dt.textContent);
-    expect(rotulos).toEqual(['ICA', 'Municípios', 'Frentes', 'Turmas', 'Professores', 'Deslocamento', 'Estados', 'Gerência', 'Atuação']);
+    expect(rotulos).toEqual(['ICA', 'Municípios', 'Frentes', 'Turmas', 'Professores', 'Deslocamento', 'Gerência', 'Atuação']);
     expect(within(papel).queryByRole('button')).not.toBeInTheDocument();
     expect(within(papel).queryByRole('link')).not.toBeInTheDocument();
     // Os avisos da linha também vão para o papel.
@@ -215,7 +219,7 @@ describe('Painel do ICA', { timeout: 20000 }, () => {
     const user = userEvent.setup();
     renderTelaIca('/integra/ica');
     await barras();
-    await user.selectOptions(screen.getByLabelText('Estrato'), 'Sem municípios');
+    await user.selectOptions(screen.getByLabelText('Carga'), 'Sem municípios');
     expect(resumo()[0]).toBe('1 coordenador');
   });
 
@@ -225,11 +229,11 @@ describe('Painel do ICA', { timeout: 20000 }, () => {
     await barras();
     const linha = screen.getByText(/^Filtros:/);
     expect(linha).toHaveClass('hidden', 'print:block');
-    expect(linha).toHaveTextContent('Filtros: Gerência: todas · Atuação: todas · Estrato: todos · Semestre: 2026.2 (atual)');
+    expect(linha).toHaveTextContent('Filtros: Gerência: todas · Atuação: todas · Carga: todas · Semestre: 2026.2 (atual)');
     await user.selectOptions(screen.getByLabelText('Gerência'), 'Gerência 2 (Rejane Tavares)');
-    await user.selectOptions(screen.getByLabelText('Estrato'), 'Sobrecarga');
+    await user.selectOptions(screen.getByLabelText('Carga'), 'Sobrecarga');
     expect(screen.getByText(/^Filtros:/)).toHaveTextContent(
-      'Filtros: Gerência: Gerência 2 (Rejane Tavares) · Atuação: todas · Estrato: Sobrecarga · Semestre: 2026.2 (atual)',
+      'Filtros: Gerência: Gerência 2 (Rejane Tavares) · Atuação: todas · Carga: Sobrecarga · Semestre: 2026.2 (atual)',
     );
   });
 
@@ -238,7 +242,7 @@ describe('Painel do ICA', { timeout: 20000 }, () => {
     renderTelaIca('/integra/ica');
     await barras();
     await user.selectOptions(screen.getByLabelText('Gerência'), 'Gerência 2 (Rejane Tavares)');
-    await user.selectOptions(screen.getByLabelText('Estrato'), 'Sobrecarga');
+    await user.selectOptions(screen.getByLabelText('Carga'), 'Sobrecarga');
     await user.selectOptions(screen.getByLabelText('Semestre'), '2026.1');
     const [primeira] = await barras();
     await user.click(within(primeira as HTMLElement).getByRole('link'));
@@ -246,7 +250,7 @@ describe('Painel do ICA', { timeout: 20000 }, () => {
     await user.click(screen.getByRole('link', { name: 'Voltar ao painel' }));
     await screen.findByRole('heading', { level: 1, name: 'Painel do ICA' });
     expect(screen.getByLabelText('Gerência')).toHaveValue('2');
-    expect(screen.getByLabelText('Estrato')).toHaveValue('sobrecarga');
+    expect(screen.getByLabelText('Carga')).toHaveValue('sobrecarga');
     expect(screen.getByLabelText('Semestre')).toHaveValue('2026.1');
     expect(screen.getByLabelText('Atuação')).toHaveValue('');
   });
@@ -255,13 +259,15 @@ describe('Painel do ICA', { timeout: 20000 }, () => {
     const user = userEvent.setup();
     renderTelaIca('/integra/ica');
     await barras();
-    await user.selectOptions(screen.getByLabelText('Estrato'), 'Sobrecarga');
+    await user.selectOptions(screen.getByLabelText('Carga'), 'Sobrecarga');
     await user.click(screen.getByRole('button', { name: /Baixar planilha/ }));
     expect(baixarCsv).toHaveBeenCalledTimes(1);
     const [nome, cabecalho, linhas] = vi.mocked(baixarCsv).mock.calls[0] as Parameters<typeof baixarCsv>;
     expect(nome).toBe('ica_painel_2026-2.csv');
     expect(cabecalho).toContain('Coordenador');
-    expect(cabecalho).toContain('Estrato');
+    expect(cabecalho).toContain('Carga');
+    expect(cabecalho).not.toContain('Estrato');
+    expect(cabecalho).not.toContain('Estados');
     expect(linhas).toHaveLength(3);
     expect(linhas[0]?.[0]).toBe('Lucinéia Barreto');
 

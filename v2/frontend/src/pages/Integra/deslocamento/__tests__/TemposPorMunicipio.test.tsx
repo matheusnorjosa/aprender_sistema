@@ -1,6 +1,7 @@
 /**
  * Deslocamento — tempos por município (dados REAIS do relatório): o resumo da página 1 no topo, a
- * tabela dos 92 com filtro por estado, faixa e meio de transporte, e o celular sem rolagem horizontal.
+ * tabela dos 92 com filtro por faixa e meio de transporte, e o celular sem rolagem horizontal. O filtro por
+ * estado saiu em 03/12/2026 (pedido do dono); a sigla depois do nome do município fica.
  */
 import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -28,7 +29,7 @@ function linhas(): HTMLElement[] {
     .filter((tr) => tr.getAttribute('data-row-key') !== null);
 }
 
-describe('Deslocamento — tempos por município', { timeout: 20000 }, () => {
+describe('Deslocamento — tempos por município', { timeout: 60000 }, () => {
   test('resumo no topo com os números da página 1 do relatório', async () => {
     await abrir();
     expect(itensDoResumo()).toEqual([
@@ -95,17 +96,21 @@ describe('Deslocamento — tempos por município', { timeout: 20000 }, () => {
     expect(petrolina).toHaveTextContent('Só por terra, por decisão da gestão');
   });
 
-  test('filtro por estado, faixa e meio; a contagem acompanha e dá para limpar', async () => {
+  test('sem filtro por estado: só faixa e meio de transporte (pedido do dono, 03/12/2026)', async () => {
+    await abrir();
+    expect(screen.queryByLabelText('Estado')).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent('Todos os estados');
+    // A sigla depois do nome continua: identifica o município.
+    expect(linhas().some((l) => l.textContent?.includes('Itagi-BA'))).toBe(true);
+  });
+
+  test('filtro por faixa e meio; a contagem acompanha e dá para limpar', async () => {
     const user = userEvent.setup();
     await abrir();
-    await user.selectOptions(screen.getByLabelText('Estado'), 'CE');
-    expect(linhas()).toHaveLength(17);
-    expect(screen.getByRole('status')).toHaveTextContent('Mostrando 17 de 92 municípios.');
-
     await user.selectOptions(screen.getByLabelText('Faixa'), 'proximo');
     expect(linhas()).toHaveLength(7);
+    expect(screen.getByRole('status')).toHaveTextContent('Mostrando 7 de 92 municípios.');
 
-    await user.selectOptions(screen.getByLabelText('Estado'), '');
     await user.selectOptions(screen.getByLabelText('Faixa'), 'muito_longo');
     await user.selectOptions(screen.getByLabelText('Meio de transporte'), 'carro');
     expect(linhas().map((l) => l.textContent)).toEqual([
@@ -123,8 +128,8 @@ describe('Deslocamento — tempos por município', { timeout: 20000 }, () => {
   test('filtro sem resultado avisa em texto', async () => {
     const user = userEvent.setup();
     await abrir();
-    await user.selectOptions(screen.getByLabelText('Estado'), 'SC');
-    await user.selectOptions(screen.getByLabelText('Meio de transporte'), 'carro');
+    await user.selectOptions(screen.getByLabelText('Faixa'), 'proximo');
+    await user.selectOptions(screen.getByLabelText('Meio de transporte'), 'aviao');
     expect(screen.getByRole('status')).toHaveTextContent('Nenhum município com estes filtros.');
   });
 

@@ -193,8 +193,8 @@ describe('Semáforo — rotas da seção 2.1', { timeout: 20000 }, () => {
     else expect(screen.getAllByText(titulo.textContent ?? '')).toHaveLength(1);
   });
 
-  test('G4: a Pesquisa troca a barra pela faixa verde do celular, com o logo e "Pesquisa da parceria"', async () => {
-    abrir(`${R}/pesquisa`);
+  test('G4: a Pesquisa não tem a barra; a faixa verde do celular, com o logo e "Pesquisa da parceria", fica no topo do celular', async () => {
+    abrir(`${R}/pesquisa?link=2026.4-${FICHA}-A`);
     await screen.findByRole('heading', { level: 1, name: 'Pesquisa de satisfação no celular' });
     const faixa = screen.getByText('Pesquisa da parceria');
     expect(faixa.closest('.sem-celular')).not.toBeNull();
@@ -318,7 +318,9 @@ describe('Semáforo — D5: quem não abre a Ficha não ganha o link para ela', 
   test('pesquisa (articulador): sem o link para a Ficha', async () => {
     const user = userEvent.setup();
     abrir(`${R}/pesquisa`);
-    await user.selectOptions(await screen.findByLabelText('Simular o link do município'), String(FICHA));
+    await user.selectOptions(await screen.findByLabelText('Município do link'), String(FICHA));
+    await user.click(within(screen.getByRole('list', { name: 'Links do município' })).getAllByRole('link')[0]!);
+    await screen.findByRole('button', { name: 'Começar' });
     expect(screen.queryByRole('link', { name: /^Abrir a ficha de / })).toBeNull();
   });
 });

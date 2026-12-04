@@ -276,17 +276,20 @@ export function BarraDoTopo({ perfil, alertas }: { perfil: Perfil; alertas: read
   );
 }
 
-/** G4: na Tela 10 não há barra nem menu; no lugar, a faixa verde do celular, com o logo e "Pesquisa da parceria". */
-function FaixaDoCelular(): JSX.Element {
+/**
+ * G4: na Tela 10 não há barra nem menu; no topo de cada celular (`PesquisaArticulador`), a faixa verde, com o logo e
+ * "Pesquisa da parceria".
+ */
+export function FaixaDoCelular(): JSX.Element {
   return (
-    <div className="sem-celular flex items-center gap-3 rounded-t-[11px] px-4 py-3" style={{ background: VISUAL_SEMAFORO.barra }}>
-      <LogoA tamanho={32} />
+    <div className="sem-celular flex items-center gap-3 px-4 py-3" style={{ background: VISUAL_SEMAFORO.barra }}>
+      <LogoA tamanho={28} />
       <span className="text-base font-bold text-white">Pesquisa da parceria</span>
     </div>
   );
 }
 
-/** O painel branco de cada tela: a barra no topo (ou, na Tela 10, a faixa do celular) e a tela embaixo. */
+/** O painel branco de cada tela: a barra no topo (na Tela 10, nada: a faixa fica no celular) e a tela embaixo. */
 function Painel({ celular = false, children }: { celular?: boolean | undefined; children: ReactNode }): JSX.Element {
   const { perfil, gestoraDaDemo } = usePerfil();
   const { dados, situacoes, parametros } = useSemaforoDemo();
@@ -303,7 +306,7 @@ function Painel({ celular = false, children }: { celular?: boolean | undefined; 
   const alertas = avisosDoPerfil(todos, perfil.chave, carteira, coordenador);
   return (
     <div className="sem-painel">
-      {celular ? <FaixaDoCelular /> : <BarraDoTopo perfil={perfil} alertas={alertas} />}
+      {!celular && <BarraDoTopo perfil={perfil} alertas={alertas} />}
       <div className="p-3 sm:p-5">{children}</div>
     </div>
   );
@@ -351,7 +354,7 @@ interface TelaDoDesenhoProps {
   tela: DadosDaTela;
   /** O "Como ler esta tela" (G8): ao lado do painel a partir de 1700 px e embaixo dele abaixo disso (D1, `ComoLerEstaTela`). */
   comoLer?: ReactNode;
-  /** Tela 10: a faixa do celular no lugar da barra (G4). */
+  /** Tela 10: sem a barra; a faixa fica no topo do celular (G4). */
   celular?: boolean | undefined;
   /**
    * O que só existe na demonstração e é desta tela (G9 e A11), como a escolha da gestora da Tela 3: numa faixa como a da

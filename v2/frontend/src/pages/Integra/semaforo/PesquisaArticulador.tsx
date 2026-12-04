@@ -1,41 +1,37 @@
 /**
- * Semáforo — Pesquisa do articulador (coleta 1 do PDF do Semáforo): os 6 itens de 1 a 4 (B1), a nota de
- * recomendação de 0 a 10 e o campo aberto, como o articulador ou o secretário municipal veria.
+ * Semáforo — Tela 10, a pesquisa de satisfação no celular (PR K; V3 p. 11, V2 p. 7 e p. 18). DADOS SIMULADOS; nada é
+ * gravado.
  *
- * Na versão real, a gestora de referência manda o link, sem o coordenador (decisão 73), e articuladores e
- * secretários municipais respondem sem conta; dizer o nome é opcional (decisão 74). O link sai no 1º dia útil do
- * 2º mês do ciclo e a resposta vai até 10 dias úteis depois (decisão 76). No protótipo não há link: a pesquisa é
- * respondida nesta tela, entra no ciclo atual com a data de "hoje" da demonstração e a cor sugerida do
- * município é recalculada na hora (`useSemaforoDemo`). DADOS SIMULADOS; nada é gravado.
+ * O articulador abre o link que a gestora de referência mandou (um por articulador do município no ciclo; decisões 73 e
+ * S10) e responde sem conta, em 4 passos, com 1 ou 2 perguntas por tela, como no V3: identificação, os 6 itens de 1 a 4
+ * (3 telas de 2), a nota de recomendação e o campo aberto. A barra de progresso avança a cada uma das 6 telas (crítica
+ * T10-01). Depois do envio, o agradecimento; o mesmo link abre "já respondido", e o link de outro ciclo ou depois do
+ * prazo, "link vencido" (V2 p. 7: uma resposta por token; o link expira no fim do prazo). A cor do município é
+ * recalculada na hora (`useSemaforoDemo`), mas quem responde não a vê.
  *
- * Revisão do B1 (03/12): o link já sabe o município e o ciclo (V3 p. 11, passo 1); na demonstração, o município do link é
- * escolhido fora da pesquisa ("Simular o link do município"), e a pesquisa abre com "Município · Ciclo". Só o perfil
- * dos articuladores chega a esta rota: a tela não mostra a cor, a contagem nem a planilha (a planilha das respostas volta
- * na aba Pesquisas da Ficha, no PR K). Depois do envio, fica só o agradecimento: o link não aceita segunda resposta.
- *
- * PR B1 (decisões S8 e S10 de 02/12/2026): a pesquisa é do município, sem projeto. Cada articulador responde uma vez,
- * e todas as respostas no prazo contam (a média e o NPS juntam todas as do prazo, V2 p. 9; o município respondeu quando
- * ao menos um respondeu no prazo). A nota de recomendação pergunta pela parceria, com o texto do documento V3 (p. 11).
- *
- * Dentro do celular, só a pesquisa: o h1 e a faixa ("Pesquisa da parceria") já dizem o que é. A explicação da
- * demonstração e o aviso de quem vê ainda ficam no painel; saem para o texto de apresentação, com os selos do desenho,
- * no PR K (T10-02).
+ * Na demonstração, o link vem no endereço (`?link=`, `linkDaPesquisa.ts`) e é escolhido na faixa de cima
+ * (`DemonstracaoDaPesquisa`), fora do painel. O painel é o do desenho: o título do fluxo com os selos (T10-02), um
+ * celular de cada vez e, embaixo, a legenda do passo e a Z5. A 360 px, a pesquisa ocupa a tela, sem a moldura do celular
+ * (4.2).
  */
-import { useEffect, useState, type FormEvent, type JSX } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type JSX, type ReactNode } from 'react';
+import { Link, useSearchParams } from 'react-router';
 
 import { CLASSE_CAMPO, CLASSE_ROTULO, formatarDia } from '../ica/componentes/estilos';
-import { nomeDoMunicipio, type Retorno } from './componentes/corEAlerta';
-import { BotaoPrincipal, BotaoSecundario } from './componentes/PecasDoDesenho';
-import { AvisoQuemVe, CampoMunicipio, RetornoDoRegistro } from './componentes/PecasDoRegistro';
-import { datasDoCiclo, FUNCOES_RESPONDENTE, nomeDoCiclo, periodoDoCiclo } from './dados';
-import { PARAMETROS_PADRAO } from './parametros';
+import { VISUAL_SEMAFORO } from '../visual';
+import { nomeDoMunicipio } from './componentes/corEAlerta';
+import { FaixaDoCelular } from './componentes/Moldura';
+import { Bolinha, BotaoPrincipal, ComoLerEstaTela, SeloNeutro } from './componentes/PecasDoDesenho';
+import { CampoMunicipio } from './componentes/PecasDoRegistro';
+import { cicloAnterior, datasDoCiclo, FUNCOES_RESPONDENTE, nomeDoCiclo, periodoDoCiclo } from './dados';
+import { caminhoDoLink, estadoDoLink, linkDoToken, linksDoMunicipio, type LinkDaPesquisa } from './linkDaPesquisa';
 import { diasUteis } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
 
 /**
- * Os 6 itens do documento V2 (p. 7, Formulário 1, Tela 2), na ordem dele, escritos como frase para a escala de
- * concordância. Os itens 2 e 3 têm o texto exato do V3 (p. 11); os outros mantêm o objeto do item do V2 (no
- * comentário ao lado), no mesmo jeito de frase, e esperam o dono aprovar (Para validar, "Texto dos 6 itens da pesquisa").
+ * Os 6 itens do V2 (p. 7, Formulário 1, Tela 2), na ordem dele, escritos como frase para a escala de concordância. Os
+ * itens 2 e 3 têm o texto exato do V3 (p. 11); os outros seguem o mesmo jeito de frase, com o objeto do item do V2 (no
+ * comentário ao lado), e esperam o dono aprovar (Para validar, "Texto dos 6 itens da pesquisa").
  */
 const ITENS: readonly string[] = [
   // Cumprimento do cronograma acordado
@@ -51,129 +47,172 @@ const ITENS: readonly string[] = [
   // Percepção de avanço nas aprendizagens
   'Percebemos avanço nas aprendizagens.',
 ];
-const { minima: NOTA_MINIMA, maxima: NOTA_MAXIMA } = PARAMETROS_PADRAO.nota_item;
-const NOTAS_ITEM = Array.from({ length: NOTA_MAXIMA - NOTA_MINIMA + 1 }, (_, i) => NOTA_MINIMA + i);
+const { tons } = VISUAL_SEMAFORO;
+const NOTAS_ITEM = [1, 2, 3, 4];
 const NOTAS_NPS = Array.from({ length: 11 }, (_, i) => i);
+const SEM_NOTA = -1;
 
-/** 0 = item sem resposta; -1 = nota de recomendação sem resposta (o contexto recusa os dois). */
-const ITENS_VAZIOS: readonly number[] = ITENS.map(() => 0);
+/** As 6 telas: identificação, 3 de itens (2 por tela), recomendação e campo aberto. */
+const TELAS = 6;
+/** O passo do desenho (as legendas embaixo dos celulares, V3 p. 11) de cada tela; o 5 é depois do envio. */
+const PASSO_DA_TELA = [1, 2, 2, 2, 3, 4] as const;
+const NOME_DO_PASSO = ['Identificação', 'Seis itens de 1 a 4', 'Nota de recomendação', 'Campo aberto e envio', 'Depois do envio'];
 
-/** V3 p. 11: o nome do bloco em versalete, acima da pergunta ("RECOMENDAÇÃO", "ÚLTIMA PERGUNTA"). */
-const CLASSE_BLOCO = 'm-0 text-sm uppercase tracking-wide';
+/** O texto em versalete acima da pergunta ("PERGUNTA 2 DE 6", "RECOMENDAÇÃO"). */
+const CLASSE_ACIMA = 'block text-sm font-semibold uppercase tracking-wide';
+const CLASSE_PERGUNTA = 'block text-xl font-bold leading-snug';
 
-const CLASSE_RADIO =
-  'h-4 w-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-dark';
-
-interface EscolhaProps {
-  legenda: string;
-  nome: string;
+/**
+ * Os botões de 1 a 4 (ou de 0 a 10) do desenho, com no mínimo 44 × 44 px: rádios de verdade (as setas andam entre eles),
+ * com o quadrado desenhado no lugar da bolinha. O escolhido fica verde com o número branco (C1).
+ */
+function Escala({
+  id,
+  acima,
+  pergunta,
+  opcoes,
+  valor,
+  aoEscolher,
+  descricao,
+  colunas,
+  semResposta,
+  children,
+}: {
+  id: string;
+  acima: string;
+  pergunta: string;
   opcoes: readonly number[];
   valor: number;
   aoEscolher: (n: number) => void;
-  descricao?: string;
-  /** Texto embaixo das opções, dentro do grupo, que também descreve o grupo (V3 p. 11: as pontas do 0 a 10). */
-  nota?: string;
-  /**
-   * V3 p. 11: "discordo" embaixo do 1 e "concordo" embaixo do 4, só para a vista; o leitor de tela ouve a escala pela
-   * `descricao` (WCAG 3.3.2).
-   */
-  pontas?: boolean;
-  /** Depois de um envio recusado, o grupo sem resposta diz que falta (WCAG 3.3.1). */
-  semResposta?: boolean;
-}
-
-function Escolha({ legenda, nome, opcoes, valor, aoEscolher, descricao, nota, pontas = false, semResposta = false }: EscolhaProps): JSX.Element {
-  const idErro = `${nome}-erro`;
-  const idNota = `${nome}-nota`;
-  const descritoPor = [descricao, nota ? idNota : undefined, semResposta ? idErro : undefined].filter(Boolean).join(' ') || undefined;
+  /** O id do texto que explica as pontas da escala. */
+  descricao: string;
+  colunas: string;
+  semResposta: boolean;
+  children?: ReactNode;
+}): JSX.Element {
+  const erro = `${id}-erro`;
   return (
-    <fieldset
-      className={`m-0 rounded border p-3 ${semResposta ? 'border-2 border-[#D9473B]' : 'border-[#d9d9d9]'}`}
-      aria-describedby={descritoPor}
-    >
-      <legend className="px-1 font-semibold">{legenda}</legend>
+    <div role="radiogroup" aria-labelledby={`${id}-titulo`} aria-describedby={semResposta ? `${descricao} ${erro}` : descricao}>
+      <p id={`${id}-titulo`} className="m-0 mb-3">
+        <span className={CLASSE_ACIMA} style={{ color: VISUAL_SEMAFORO.textoCabecalho }}>
+          {acima}
+        </span>{' '}
+        <span className={`${CLASSE_PERGUNTA} mt-2`}>{pergunta}</span>
+      </p>
+      <div className={`grid gap-1.5 ${colunas}`}>
+        {opcoes.map((n) => (
+          <label key={n} className="block cursor-pointer">
+            <input
+              type="radio"
+              name={id}
+              value={n}
+              className="peer sr-only"
+              checked={valor === n}
+              onChange={() => aoEscolher(n)}
+              aria-invalid={semResposta || undefined}
+            />
+            <span
+              className="flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-solid border-[#8c8c8c] bg-white text-lg font-semibold peer-checked:border-transparent peer-checked:bg-[#218743] peer-checked:text-white peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#1e7a3d]"
+            >
+              {n}
+            </span>
+          </label>
+        ))}
+      </div>
+      {children}
       {semResposta && (
-        <p id={idErro} className="mb-2 mt-0 font-semibold text-[#C0392B]">
+        <p id={erro} className="m-0 mt-2 text-sm font-semibold" style={{ color: tons.vermelho.texto }}>
           Falta responder este item.
         </p>
       )}
-      <div className="w-fit">
-        <div className="flex flex-wrap gap-x-4 gap-y-2">
-          {opcoes.map((n) => (
-            <label key={n} className="flex items-center gap-1">
-              <input
-                type="radio"
-                name={nome}
-                value={n}
-                className={CLASSE_RADIO}
-                checked={valor === n}
-                onChange={() => aoEscolher(n)}
-                aria-invalid={semResposta || undefined}
-              />
-              {n}
-            </label>
-          ))}
-        </div>
-        {pontas && (
-          <p aria-hidden="true" className="m-0 mt-1 flex justify-between gap-4 text-sm">
-            <span>discordo</span>
-            <span>concordo</span>
-          </p>
-        )}
-      </div>
-      {nota && (
-        <p id={idNota} className="m-0 mt-2 text-sm">
-          {nota}
-        </p>
-      )}
-    </fieldset>
+    </div>
   );
 }
 
-export default function PesquisaArticulador(): JSX.Element {
-  const { dados, registrarResposta, parametros } = useSemaforoDemo();
-  const [municipio, setMunicipio] = useState('');
-  // V2 p. 7: a função é escolhida por quem responde; nada vem marcado.
+/** "discordo" embaixo do 1 e "concordo" embaixo do 4: só para a vista; o leitor de tela ouve a escala na descrição. */
+function Pontas(): JSX.Element {
+  return (
+    <p aria-hidden="true" className="m-0 mt-1.5 flex justify-between text-sm" style={{ color: VISUAL_SEMAFORO.apoio }}>
+      <span>discordo</span>
+      <span>concordo</span>
+    </p>
+  );
+}
+
+/** Agradecimento, "já respondido" e "link vencido" (Z5): o título recebe o foco quando a tela muda. */
+function TelaFinal({ titulo, children }: { titulo: string; children: ReactNode }): JSX.Element {
+  return (
+    <div>
+      <h3 tabIndex={-1} className="pesquisa-topo m-0 text-xl font-bold outline-none">
+        {titulo}
+      </h3>
+      {children}
+    </div>
+  );
+}
+
+/** Um celular: a faixa verde, a barra de progresso e a tela do passo. Montado de novo a cada link (`key`). */
+function Celular({ link }: { link: LinkDaPesquisa }): JSX.Element {
+  const { dados, parametros, registrarResposta } = useSemaforoDemo();
+  const id = useId();
+  const [tela, setTela] = useState(0);
   const [funcao, setFuncao] = useState('');
   const [identificacao, setIdentificacao] = useState('');
-  const [itens, setItens] = useState<readonly number[]>(ITENS_VAZIOS);
-  const [nps, setNps] = useState(-1);
+  const [itens, setItens] = useState<readonly number[]>(() => ITENS.map(() => SEM_NOTA));
+  const [nps, setNps] = useState(SEM_NOTA);
   const [comentario, setComentario] = useState('');
-  const [retorno, setRetorno] = useState<Retorno | null>(null);
-  const [recusado, setRecusado] = useState(false);
-  /** V3 p. 11 (Z5) e V2 p. 7: uma resposta por link; depois do envio, fica só o agradecimento. */
+  /** Depois de um "Próxima" recusado, o que falta fica marcado (WCAG 3.3.1). */
+  const [tentou, setTentou] = useState(false);
+  const [erros, setErros] = useState<readonly string[]>([]);
   const [enviada, setEnviada] = useState(false);
-  // O formulário sai da tela com o botão focado: o foco vai para "Responder como outro articulador".
+  const raiz = useRef<HTMLDivElement>(null);
+  const mudou = useRef(false);
+
+  // A tela troca no mesmo lugar: o foco vai para o começo da tela nova, para o leitor de tela ler a pergunta.
   useEffect(() => {
-    if (enviada) document.getElementById('pesquisa-outro')?.focus();
-  }, [enviada]);
+    if (!mudou.current) return;
+    raiz.current?.querySelector<HTMLElement>('.pesquisa-topo')?.focus();
+  }, [tela, enviada]);
 
-  const ciclo = dados.ciclo_atual;
-  const periodo = periodoDoCiclo(ciclo, parametros);
-  const id = Number(municipio);
-  const escolhido = dados.municipios.find((m) => m.id === id);
-  const semFuncao = recusado && funcao === '';
+  const municipio = dados.municipios.find((m) => m.id === link.municipio)!;
+  const estado = enviada ? 'enviada' : estadoDoLink(dados, link, parametros);
+  const prazo = formatarDia(periodoDoCiclo(link.ciclo, parametros).prazo_pesquisa);
+  const passo = estado === 'aberto' ? PASSO_DA_TELA[tela] ?? 1 : 5;
+  const pares = tela >= 1 && tela <= 3 ? [tela * 2 - 2, tela * 2 - 1] : [];
+  const semFuncao = tentou && funcao === '';
 
-  const escolherMunicipio = (valor: string): void => {
-    setMunicipio(valor);
-    // Rodada 5: o retorno e as marcas de erro eram do município anterior (ou de um erro que a escolha resolveu).
-    setRetorno(null);
-    setRecusado(false);
-    setEnviada(false);
+  const irPara = (proxima: number): void => {
+    mudou.current = true;
+    setTentou(false);
+    setTela(proxima);
   };
 
-  /** Na demonstração, outra pessoa abre outro link: o município, a função e o nome começam vazios. */
-  const responderOutro = (): void => {
-    escolherMunicipio('');
-    setFuncao('');
-    setIdentificacao('');
-    document.getElementById('pesquisa-municipio')?.focus();
-  };
-
-  const enviar = (e: FormEvent): void => {
+  /** Foca o primeiro campo do que falta; sem falta, segue. */
+  const seguir = (e: FormEvent): void => {
     e.preventDefault();
+    const faltaItem = pares.find((i) => itens[i] === SEM_NOTA);
+    const falta =
+      tela === 0 && funcao === ''
+        ? `${id}-funcao`
+        : faltaItem !== undefined
+          ? `${id}-item-${faltaItem + 1}`
+          : tela === 4 && nps === SEM_NOTA
+            ? `${id}-nps`
+            : null;
+    if (falta) {
+      setTentou(true);
+      const alvo = document.getElementById(falta);
+      (alvo?.tagName === 'SELECT' ? alvo : alvo?.querySelector<HTMLElement>('input'))?.focus();
+      return;
+    }
+    if (tela < TELAS - 1) {
+      irPara(tela + 1);
+      return;
+    }
     const r = registrarResposta({
-      municipio: id,
+      municipio: link.municipio,
+      ciclo: link.ciclo,
+      articulador: link.articulador,
       funcao_respondente: funcao,
       identificacao: identificacao.trim() === '' ? null : identificacao.trim(),
       itens,
@@ -181,159 +220,294 @@ export default function PesquisaArticulador(): JSX.Element {
       comentario: comentario.trim(),
     });
     if (!r.ok) {
-      setRetorno({ ok: false, erros: r.erros });
-      setRecusado(true);
+      setErros(r.erros);
       return;
     }
-    setRecusado(false);
-    // V3 p. 11 (Z5): depois do envio, o agradecimento; a tela própria vem no PR K (T10-07).
-    setRetorno({ ok: true, municipio: id, titulo: 'Obrigado! Sua resposta foi registrada.' });
+    mudou.current = true;
     setEnviada(true);
-    // O nome e a função eram de quem respondeu: não passam para a próxima resposta.
-    setFuncao('');
-    setIdentificacao('');
-    setItens(ITENS_VAZIOS);
-    setNps(-1);
-    setComentario('');
   };
 
-  return (
-    // O título é o h1 do cabeçalho do desenho (Tela 10, `SemaforoRoutes`). O `pb-16` deixa espaço no fim da página: o
-    // "Falta corrigir" é a última coisa dela, e sem esse espaço o botão fixo "Dar feedback" ficava por cima dele.
-    <section className="pb-16">
-      {/* V3 p. 11: "Tela 10 · articuladores municipais (sem acesso ao sistema)". A tela é de quem responde; a matriz
-          do Para validar (`QUEM_VE.pesquisa`) diz quem vê as respostas. */}
-      <AvisoQuemVe
-        tela="pesquisa"
-        texto="Na versão real, esta tela é só de quem responde (diretor(a) de ensino, técnico(a) que acompanha os projetos ou secretário(a)): abre pelo link ou QR Code que a gestora de referência envia, sem conta, uma vez por ciclo. A SPE, as gerentes e os superusuários veem as respostas na aba Pesquisas da Ficha (PR K)."
-      />
-      <p className="mb-2">
-        Na demonstração, sem link: você responde nesta mesma tela, como o articulador ou o secretário municipal veria.
-        Na versão real, a gestora de referência manda o link a articuladores e secretários municipais, sem passar pelo
-        coordenador, e eles respondem sem conta. Dizer o nome é opcional.
-      </p>
-      <p className="mb-4 text-sm">
-        {nomeDoCiclo(ciclo)} ({datasDoCiclo(ciclo)}) · link enviado pela gestora de
-        referência em {formatarDia(periodo.envio_pesquisa)} · prazo para responder: {formatarDia(periodo.prazo_pesquisa)} (
-        {diasUteis(parametros.dias_uteis_pesquisa)}) · hoje: {formatarDia(dados.data_referencia)}
-      </p>
-      {/* V3 p. 11: o link já sabe o município e o ciclo; a pessoa só informa a função. Sem link, a demonstração escolhe
-          o município do link aqui, fora da pesquisa. */}
-      <div className="mb-4 max-w-md">
-        <CampoMunicipio id="pesquisa-municipio" rotulo="Simular o link do município" valor={municipio} aoMudar={escolherMunicipio} />
-      </div>
+  const progresso = estado === 'aberto' ? Math.round(((tela + 1) / TELAS) * 100) : 100;
 
-      <div className="max-w-3xl">
-        {!escolhido ? (
-          <p className="m-0">Escolha acima o município do link.</p>
+  return (
+    <>
+      <div
+        ref={raiz}
+        className="sem-celular-moldura mx-auto flex w-full flex-col overflow-hidden bg-white sm:min-h-[40rem] sm:max-w-[23rem] sm:rounded-[2.5rem] sm:border-[10px] sm:border-solid sm:border-[#1f1f1f]"
+      >
+        <FaixaDoCelular />
+        {estado === 'aberto' || estado === 'enviada' ? (
+          <div
+            role="progressbar"
+            aria-label="Progresso da pesquisa"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={progresso}
+            aria-valuetext={estado === 'aberto' ? `tela ${tela + 1} de ${TELAS}` : 'enviada'}
+            className="h-1.5"
+            style={{ background: VISUAL_SEMAFORO.borda }}
+          >
+            <div className="h-full" style={{ width: `${progresso}%`, background: VISUAL_SEMAFORO.destaque }} />
+          </div>
         ) : (
-          !enviada && (
-            <form onSubmit={enviar} noValidate className="rounded border border-[#8c8c8c] bg-white p-4">
-              <p className="m-0 mb-1 text-lg font-bold">
-                {nomeDoMunicipio(escolhido)} · {nomeDoCiclo(ciclo)}
+          <div aria-hidden="true" className="h-1.5" style={{ background: VISUAL_SEMAFORO.borda }} />
+        )}
+        {/* A 360 px, sem a moldura, o painel já dá a margem: sem a dele, as 6 notas da recomendação cabem numa linha. */}
+        <div className="flex flex-1 flex-col py-5 sm:px-4">
+          {estado === 'enviada' && (
+            <TelaFinal titulo="Obrigado!">
+              <p className="m-0 mt-2">Sua resposta foi registrada. Este link não aceita segunda resposta.</p>
+            </TelaFinal>
+          )}
+          {estado === 'respondido' && (
+            <TelaFinal titulo="Esta pesquisa já foi respondida">
+              <p className="m-0 mt-2">Cada link aceita uma resposta só, e a deste link já chegou. Obrigado pela participação!</p>
+            </TelaFinal>
+          )}
+          {estado === 'vencido' && (
+            <TelaFinal titulo="Este link venceu">
+              <p className="m-0 mt-2">
+                O prazo para responder a pesquisa do {nomeDoCiclo(link.ciclo)} terminou em {prazo}. Para falar da parceria, procure a gestora
+                de referência do seu município.
               </p>
-              <p className="mb-3 text-sm">Leva cerca de 3 minutos. Sua identificação é opcional.</p>
-              <div className="mb-3">
-                <label htmlFor="pesquisa-funcao" className={CLASSE_ROTULO}>
-                  Sua função
-                </label>
-                <select
-                  id="pesquisa-funcao"
-                  className={`${CLASSE_CAMPO} ${semFuncao ? 'border-2 border-[#D9473B]' : ''}`}
-                  value={funcao}
-                  onChange={(e) => setFuncao(e.target.value)}
-                  {...(semFuncao && { 'aria-invalid': true, 'aria-describedby': 'pesquisa-funcao-erro' })}
-                >
-                  <option value="">Escolha a sua função</option>
-                  {FUNCOES_RESPONDENTE.map((f) => (
-                    <option key={f} value={f}>
-                      {f}
-                    </option>
+            </TelaFinal>
+          )}
+          {estado === 'aberto' && (
+            <form onSubmit={seguir} noValidate className="flex flex-1 flex-col">
+              {tela === 0 && (
+                <>
+                  <h3 tabIndex={-1} className="pesquisa-topo m-0 text-xl font-bold outline-none">
+                    {nomeDoMunicipio(municipio)} · {nomeDoCiclo(link.ciclo)}
+                  </h3>
+                  <p className="m-0 mt-1" style={{ color: VISUAL_SEMAFORO.apoio }}>
+                    Leva cerca de 3 minutos. Sua identificação é opcional.
+                  </p>
+                  <label htmlFor={`${id}-funcao`} className={`${CLASSE_ROTULO} mt-4`}>
+                    Sua função
+                  </label>
+                  <select
+                    id={`${id}-funcao`}
+                    className={`${CLASSE_CAMPO} min-h-11 text-base ${semFuncao ? 'border-2 border-[#d34340]' : ''}`}
+                    value={funcao}
+                    onChange={(e) => setFuncao(e.target.value)}
+                    {...(semFuncao && { 'aria-invalid': true, 'aria-describedby': `${id}-funcao-erro` })}
+                  >
+                    <option value="">Escolha a sua função</option>
+                    {FUNCOES_RESPONDENTE.map((f) => (
+                      <option key={f} value={f}>
+                        {f}
+                      </option>
+                    ))}
+                  </select>
+                  {semFuncao && (
+                    <p id={`${id}-funcao-erro`} className="m-0 mt-1 text-sm font-semibold" style={{ color: tons.vermelho.texto }}>
+                      Escolha a sua função.
+                    </p>
+                  )}
+                  <label htmlFor={`${id}-nome`} className={`${CLASSE_ROTULO} mt-4`}>
+                    Nome (opcional)
+                  </label>
+                  <input
+                    id={`${id}-nome`}
+                    type="text"
+                    autoComplete="name"
+                    className={`${CLASSE_CAMPO} min-h-11 text-base`}
+                    value={identificacao}
+                    onChange={(e) => setIdentificacao(e.target.value)}
+                  />
+                </>
+              )}
+              {pares.length > 0 && (
+                <div className="pesquisa-topo space-y-6 outline-none" tabIndex={-1}>
+                  <p id={`${id}-escala`} className="sr-only">
+                    1 = discordo, 4 = concordo.
+                  </p>
+                  {pares.map((i) => (
+                    <div key={i} id={`${id}-item-${i + 1}`}>
+                      <Escala
+                        id={`${id}-i${i + 1}`}
+                        acima={`Pergunta ${i + 1} de ${ITENS.length}`}
+                        pergunta={ITENS[i]!}
+                        opcoes={NOTAS_ITEM}
+                        valor={itens[i] ?? SEM_NOTA}
+                        aoEscolher={(n) => setItens((atuais) => atuais.map((v, k) => (k === i ? n : v)))}
+                        descricao={`${id}-escala`}
+                        colunas="grid-cols-4"
+                        semResposta={tentou && itens[i] === SEM_NOTA}
+                      >
+                        <Pontas />
+                      </Escala>
+                    </div>
                   ))}
-                </select>
-                {semFuncao && (
-                  <p id="pesquisa-funcao-erro" className="m-0 mt-1 text-sm font-semibold text-[#C0392B]">
-                    Escolha a sua função.
+                </div>
+              )}
+              {tela === 4 && (
+                <div id={`${id}-nps`} className="pesquisa-topo outline-none" tabIndex={-1}>
+                  <Escala
+                    id={`${id}-recomendacao`}
+                    acima="Recomendação"
+                    pergunta="De 0 a 10, quanto recomendaria a parceria com a Aprender Editora?"
+                    opcoes={NOTAS_NPS}
+                    valor={nps}
+                    aoEscolher={setNps}
+                    descricao={`${id}-pontas-nps`}
+                    // 0 a 5 e 6 a 10, como no desenho; com menos de 6 × 44 px (320 px, zoom de 400%), quebra em mais linhas.
+                    colunas="grid-cols-[repeat(auto-fill,minmax(2.75rem,1fr))]"
+                    semResposta={tentou && nps === SEM_NOTA}
+                  >
+                    <p id={`${id}-pontas-nps`} className="m-0 mt-1.5 text-sm" style={{ color: VISUAL_SEMAFORO.apoio }}>
+                      <span>0 = nada provável</span> <span>10 = muito provável</span>
+                    </p>
+                  </Escala>
+                </div>
+              )}
+              {tela === 5 && (
+                <>
+                  <p className="pesquisa-topo m-0 outline-none" tabIndex={-1}>
+                    <span className={CLASSE_ACIMA} style={{ color: VISUAL_SEMAFORO.textoCabecalho }}>
+                      Última pergunta
+                    </span>
+                  </p>
+                  <label htmlFor={`${id}-comentario`} className={`${CLASSE_PERGUNTA} mb-3 mt-2`}>
+                    O que precisamos melhorar com urgência?
+                  </label>
+                  <textarea
+                    id={`${id}-comentario`}
+                    rows={5}
+                    aria-describedby={`${id}-comentario-nota`}
+                    className={`${CLASSE_CAMPO} text-base`}
+                    value={comentario}
+                    onChange={(e) => setComentario(e.target.value)}
+                  />
+                  <p id={`${id}-comentario-nota`} className="m-0 mt-2 text-sm" style={{ color: VISUAL_SEMAFORO.apoio }}>
+                    Resposta aberta, opcional.
+                  </p>
+                </>
+              )}
+              <div className="mt-auto pt-6">
+                {tela === 0 && (
+                  <p className="m-0 mb-3 text-sm" style={{ color: VISUAL_SEMAFORO.apoio }}>
+                    Ao continuar, você concorda com o uso das respostas para o acompanhamento da parceria.
                   </p>
                 )}
+                {erros.length > 0 && (
+                  <ul role="alert" className="m-0 mb-3 pl-5 text-sm font-semibold" style={{ color: tons.vermelho.texto }}>
+                    {erros.map((e) => (
+                      <li key={e}>{e}</li>
+                    ))}
+                  </ul>
+                )}
+                {/* 44 px de altura, como os botões das notas (o grande do antd tem 40). */}
+                <BotaoPrincipal htmlType="submit" block style={{ height: 44 }}>
+                  {tela === 0 ? 'Começar' : tela === TELAS - 1 ? 'Enviar respostas' : 'Próxima'}
+                </BotaoPrincipal>
               </div>
-              <div className="mb-3">
-                <label htmlFor="pesquisa-identificacao" className={CLASSE_ROTULO}>
-                  Nome (opcional)
-                </label>
-                <input
-                  id="pesquisa-identificacao"
-                  type="text"
-                  autoComplete="name"
-                  className={CLASSE_CAMPO}
-                  value={identificacao}
-                  onChange={(e) => setIdentificacao(e.target.value)}
-                />
-              </div>
-
-              <p id="pesquisa-escala" className="mb-2">
-                Para cada frase, marque de {NOTA_MINIMA} a {NOTA_MAXIMA}: {NOTA_MINIMA} = discordo, {NOTA_MAXIMA} = concordo.
-              </p>
-              <div className="space-y-3">
-                {ITENS.map((pergunta, i) => (
-                  <Escolha
-                    key={pergunta}
-                    legenda={`${i + 1}. ${pergunta}`}
-                    nome={`pesquisa-item-${i + 1}`}
-                    opcoes={NOTAS_ITEM}
-                    valor={itens[i] ?? 0}
-                    aoEscolher={(n) => setItens((atuais) => atuais.map((v, k) => (k === i ? n : v)))}
-                    descricao="pesquisa-escala"
-                    pontas
-                    semResposta={recusado && (itens[i] ?? 0) === 0}
-                  />
-                ))}
-                {/* V3 p. 11: os blocos "RECOMENDAÇÃO" e "ÚLTIMA PERGUNTA" depois dos 6 itens; a nota não é um 7º item. */}
-                <p className={CLASSE_BLOCO}>Recomendação</p>
-                <Escolha
-                  legenda="De 0 a 10, quanto recomendaria a parceria com a Aprender Editora?"
-                  nome="pesquisa-nps"
-                  opcoes={NOTAS_NPS}
-                  valor={nps}
-                  aoEscolher={setNps}
-                  // V3 (p. 11): os extremos explicados embaixo dos botões (WCAG 3.3.2).
-                  nota="0 = nada provável, 10 = muito provável."
-                  semResposta={recusado && nps === -1}
-                />
-              </div>
-
-              <div className="mb-3 mt-3">
-                <p className={CLASSE_BLOCO}>Última pergunta</p>
-                <label htmlFor="pesquisa-comentario" className={CLASSE_ROTULO}>
-                  O que precisamos melhorar com urgência?
-                </label>
-                <textarea
-                  id="pesquisa-comentario"
-                  rows={3}
-                  aria-describedby="pesquisa-comentario-nota"
-                  className={CLASSE_CAMPO}
-                  value={comentario}
-                  onChange={(e) => setComentario(e.target.value)}
-                />
-                <p id="pesquisa-comentario-nota" className="m-0 mt-1 text-sm">
-                  Resposta aberta, opcional.
-                </p>
-              </div>
-              <p className="text-sm">Ao continuar, você concorda com o uso das respostas para o acompanhamento da parceria.</p>
-              {/* V3 p. 11: o botão principal, da largura do celular. */}
-              <BotaoPrincipal htmlType="submit" block>
-                Enviar respostas
-              </BotaoPrincipal>
             </form>
-          )
-        )}
-        <RetornoDoRegistro retorno={retorno} />
-        {enviada && (
-          <BotaoSecundario id="pesquisa-outro" className="mt-3" onClick={responderOutro}>
-            Responder como outro articulador
-          </BotaoSecundario>
-        )}
+          )}
+        </div>
       </div>
-    </section>
+      {/* V3 p. 11: a legenda embaixo do celular, com a bolinha do passo. */}
+      <p className="m-0 mt-3 flex items-center justify-center gap-2 font-semibold">
+        <Bolinha numero={passo} />
+        <span>{NOME_DO_PASSO[passo - 1]}</span>
+      </p>
+    </>
+  );
+}
+
+/** O painel do desenho: o título do fluxo com os selos, o celular do link e a Z5. */
+export default function PesquisaArticulador(): JSX.Element {
+  const { dados, parametros } = useSemaforoDemo();
+  const [busca] = useSearchParams();
+  const token = busca.get('link');
+  const link = linkDoToken(dados, token);
+  return (
+    <div className="pb-16">
+      <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <h2 className="m-0 text-xl font-bold">Fluxo da pesquisa no celular</h2>
+        <SeloNeutro>sem login</SeloNeutro>
+        <SeloNeutro>link ou QR Code enviado pela gestora</SeloNeutro>
+        <SeloNeutro>prazo de {parametros.dias_uteis_pesquisa} dias</SeloNeutro>
+      </div>
+      {link ? (
+        <Celular key={token} link={link} />
+      ) : (
+        <p className="m-0 rounded-[10px] border border-solid p-4" style={{ borderColor: VISUAL_SEMAFORO.borda }}>
+          Escolha, na faixa de cima, o link de um articulador: a pesquisa abre como ele veria no celular.
+        </p>
+      )}
+      {/* V3 p. 11, Z5 (crítica T10-07). */}
+      <p className="m-0 mt-5 flex gap-3 rounded-[10px] p-4" style={{ background: VISUAL_SEMAFORO.fundo }}>
+        <Bolinha numero={5} />
+        <span>
+          <strong>Depois do envio:</strong> tela de agradecimento; o link expira e não aceita segunda resposta. Para o sistema, o município
+          “respondeu” quando ao menos um articulador responde no prazo.
+        </span>
+      </p>
+    </div>
+  );
+}
+
+/**
+ * G9 e A11: o que só existe na demonstração, na faixa acima do título. Quem vê a tela, o ciclo e o prazo, e os links do
+ * município escolhido: um por articulador, mais um do ciclo passado, para ver o "link vencido".
+ */
+export function DemonstracaoDaPesquisa(): JSX.Element {
+  const { dados, parametros } = useSemaforoDemo();
+  const [busca] = useSearchParams();
+  const token = busca.get('link');
+  const aberto = linkDoToken(dados, token);
+  const [municipio, setMunicipio] = useState(aberto ? String(aberto.municipio) : '');
+  const escolhido = dados.municipios.find((m) => m.id === Number(municipio));
+  const ciclo = dados.ciclo_atual;
+  const periodo = periodoDoCiclo(ciclo, parametros);
+  const links = escolhido ? linksDoMunicipio(dados, escolhido) : [];
+  const vencido = links[0] && { ...links[0], ciclo: cicloAnterior(ciclo) };
+  return (
+    <>
+      <p className="m-0">
+        Na versão real, esta tela é só de quem responde (diretor(a) de ensino, técnico(a) que acompanha os projetos ou secretário(a)): abre
+        pelo link ou QR Code que a gestora de referência envia, sem conta, um por articulador, uma vez por ciclo. As respostas aparecem na
+        aba Pesquisas da Ficha do município.
+      </p>
+      <p className="m-0 mt-1">
+        {nomeDoCiclo(ciclo)} ({datasDoCiclo(ciclo)}) · link enviado pela gestora de referência em {formatarDia(periodo.envio_pesquisa)} · prazo
+        para responder: {formatarDia(periodo.prazo_pesquisa)} ({diasUteis(parametros.dias_uteis_pesquisa)}) · hoje: {formatarDia(dados.data_referencia)}
+      </p>
+      <div className="mt-2 w-full sm:w-80">
+        <CampoMunicipio id="pesquisa-municipio" rotulo="Município do link" valor={municipio} aoMudar={setMunicipio} />
+      </div>
+      {escolhido && vencido && (
+        <ul aria-label="Links do município" className="m-0 mt-2 flex list-none flex-wrap gap-x-4 gap-y-1 p-0">
+          {[...links, vencido].map((l) => {
+            const t = caminhoDoLink(l);
+            return (
+              <li key={t}>
+                <Link to={t} aria-current={t.endsWith(`=${token ?? ''}`) ? 'page' : undefined} className="inline-block py-1 font-semibold">
+                  {l.articulador}
+                  {l.ciclo !== ciclo && ` · ${nomeDoCiclo(l.ciclo)}`} · {estadoDoLink(dados, l, parametros)}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </>
+  );
+}
+
+/** G8: o "Como ler esta tela" e o "Por que assim" da p. 11, com os textos do desenho. */
+export function ComoLerPesquisa(): JSX.Element {
+  return (
+    <ComoLerEstaTela
+      itens={[
+        { titulo: 'Identificação:', texto: 'o link já sabe o município e o ciclo. A pessoa só informa a função, e o nome é opcional.' },
+        { titulo: 'Seis itens:', texto: 'uma ou duas perguntas por tela, botões grandes de 1 a 4 e contador de progresso.' },
+        { titulo: 'Recomendação:', texto: 'a nota de 0 a 10, com os extremos explicados.' },
+        { titulo: 'Campo aberto:', texto: 'o que precisa melhorar com urgência, e o envio.' },
+        { titulo: 'Depois do envio:', texto: 'agradecimento, link expirado e regra de “respondeu”.' },
+      ]}
+      porQue="O articulador não usa o sistema e responde no intervalo de outras tarefas. Cada tela pede uma coisa só, com botões do tamanho do dedo e barra de progresso. Menos atrito, mais resposta: a meta é 80% ou mais."
+    />
   );
 }

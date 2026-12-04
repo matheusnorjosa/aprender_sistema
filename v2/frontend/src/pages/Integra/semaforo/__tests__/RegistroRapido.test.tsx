@@ -55,7 +55,8 @@ describe('Tela 7.2 · Registro rápido da atividade', () => {
     await user.click(screen.getByRole('button', { name: 'Registrar esta' }));
     expect(screen.getByRole('heading', { level: 3, name: `Ficha A · Formação: Atividade de estudo · ${CANARANA.nome}-${CANARANA.uf}` })).toHaveFocus();
     expect(screen.getByText('Já preenchido pelo plano: remota · 4 h/aula')).toBeInTheDocument();
-    expect(screen.getByLabelText('Data')).toHaveValue('2026-12-07');
+    // O desenho escreve "Hoje, 15/09" no campo da data.
+    expect(screen.getByLabelText('Data · hoje, 07/12')).toHaveValue('2026-12-07');
     expect(screen.getByRole('radio', { name: 'Formador' })).toBeChecked();
     // Sem os números e sem a evidência, o erro fica escrito em cada campo.
     await user.click(screen.getByRole('button', { name: 'Salvar · 2 min' }));
@@ -108,6 +109,13 @@ describe('Tela 7.2 · Registro rápido da atividade', () => {
     expect(screen.getByRole('link', { name: 'ver o caminho de início' })).toHaveAttribute('href', expect.stringContaining('/coordenador/inicio/'));
     expect(screen.getByText(new RegExp(`${novo.nome}-${novo.uf}`))).toBeInTheDocument();
     expect(screen.getByLabelText('Tipo *')).toHaveDisplayValue('Reunião de articulação');
+    // Depois da ficha E, a legenda acende a confirmação e chama o passo 2 de "Ficha E".
+    await user.type(screen.getByLabelText('Início do trabalho em sala com o material *'), '2027-02-08');
+    await user.click(screen.getByRole('button', { name: 'Registrar e gerar o plano' }));
+    await screen.findByRole('heading', { level: 3, name: 'Reunião de articulação registrada. O plano do município foi gerado.' });
+    const legenda = within(screen.getByRole('list', { name: 'Passos do registro' })).getAllByRole('listitem');
+    expect(legenda.map((l) => l.textContent)).toEqual(['1Escolher o que registrar', '2Ficha E · Articulação com a SME', '3Confirmação com efeito no ciclo', '4Ficha B · Feedback em 3 frases']);
+    expect(legenda[2]).toHaveAttribute('aria-current', 'step');
   });
 
   test('N49: `?acao=` abre a ficha da ação; o feedback (B) de uma formação feita abre direto a ficha B', async () => {

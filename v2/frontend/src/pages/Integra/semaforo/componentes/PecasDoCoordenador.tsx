@@ -11,6 +11,7 @@ import { VISUAL_SEMAFORO } from '../../visual';
 import { usePerfil } from '../navegacao';
 import {
   gerarPlano,
+  passosDoInicio,
   registrarAtividade,
   type InicioNoMunicipio,
 } from '../registroDoCoordenador';
@@ -212,7 +213,8 @@ export interface RegistroDaFichaE {
 /**
  * A ficha E (i4 p08 Z3). Registra o 1º contato (ação 3) ou a reunião de articulação (ação 4); a reunião grava o início
  * do trabalho em sala e gera o plano (N48). A gestora de referência registra só o 1º contato (o passo 1 é "coordenador /
- * gestora de referência"); a reunião de articulação é do coordenador (matriz d3 p04, F-2).
+ * gestora de referência"); a reunião de articulação é do coordenador (matriz d3 p04, F-2) e só abre com o alinhamento
+ * confirmado (passo 2): o plano conta as datas dele.
  */
 export function FichaE({
   inicio,
@@ -232,7 +234,8 @@ export function FichaE({
   const ocorrenciaDaFicha = useOcorrenciaDaFicha();
   const hoje = dados.data_referencia;
   const id = useId();
-  const tipos: TipoE[] = inicio.contatoFeito === null ? ['contato'] : soContato ? [] : ['reuniao'];
+  const alinhado = passosDoInicio(inicio, hoje)[1] === 'feito';
+  const tipos: TipoE[] = inicio.contatoFeito === null ? ['contato'] : soContato || !alinhado ? [] : ['reuniao'];
   const [tipo, setTipo] = useState<TipoE | undefined>(tipos[0]);
   const [data, setData] = useState(hoje);
   const [formato, setFormato] = useState<Modalidade>('remota');
@@ -246,7 +249,9 @@ export function FichaE({
   if (tipo === undefined) {
     return (
       <p className="m-0">
-        A reunião de articulação com a SME é registrada pelo coordenador. Aqui você acompanha o caminho e as datas-âncora.
+        {soContato
+          ? 'A reunião de articulação com a SME é registrada pelo coordenador. Aqui você acompanha o caminho e as datas-âncora.'
+          : 'A reunião de articulação abre depois que a data do alinhamento (passo 2) estiver confirmada.'}
       </p>
     );
   }
@@ -268,7 +273,9 @@ export function FichaE({
     e.preventDefault();
     setTentou(true);
     if (Object.keys(faltas).length > 0) {
-      e.currentTarget.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+      // O foco vai ao primeiro campo com erro (WCAG 3.3.1), depois que o React marca o `aria-invalid`.
+      const form = e.currentTarget;
+      window.setTimeout(() => form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), 0);
       return;
     }
     const oc = ocorrenciaDaFicha(inicio.municipio, data, ocorrencia);
@@ -280,7 +287,7 @@ export function FichaE({
       data,
       modalidade: formato,
       conduzido_por: 'coordenador' as const,
-      evidencia: linha.trim() || (reuniao ? 'ata da reunião' : 'registro do contato'),
+      evidencia: [linha.trim(), quem.trim()].filter(Boolean).join(' · ') || (reuniao ? 'ata da reunião' : 'registro do contato'),
       houve_ocorrencia: ocorrencia.houve,
     };
     registrarDoCoordenador((c) => (reuniao ? gerarPlano(c, inicio, inicioEmSala, registro) : registrarAtividade(c, inicio.contato, registro)));
@@ -376,14 +383,15 @@ export function FichaE({
         ) : (
           <span />
         )}
-        <div className={noCelular ? '' : 'md:pt-6'}>
+        {/* Aberta, a ocorrência ganha a linha inteira: na coluna `auto`, os cartões dela esmagavam o início em sala. */}
+        <div className={noCelular ? '' : ocorrencia.houve ? 'md:col-span-2' : 'md:pt-6'}>
           <HouveOcorrencia valor={ocorrencia} aoMudar={setOcorrencia} mostrarErros={tentou} />
         </div>
       </div>
       {erroGeral.length > 0 && (
         <div role="alert">
-          {erroGeral.map((x) => (
-            <ErroDoCampo key={x} id={`${id}-geral-${x.length}`}>
+          {erroGeral.map((x, i) => (
+            <ErroDoCampo key={x} id={`${id}-geral-${i}`}>
               {x}
             </ErroDoCampo>
           ))}

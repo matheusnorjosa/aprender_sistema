@@ -23,9 +23,9 @@ import { nomeDoMunicipio } from './componentes/corEAlerta';
 import { CartaoZona, Exportar, LinhaDeFiltros, PRAZO, type Filtro } from './componentes/PecasDoDesenho';
 import { RespostaACadaCor } from './componentes/RespostaACadaCor';
 import { DialogoDaTarefa, TabelaDeTarefas, type ModoDoDialogo } from './componentes/TabelaDeTarefas';
-import { carteiraDe, DE_OUTROS, horaDoPrazo, linhasDeTarefas, useGestoraDaDemo, type LinhaTarefa } from './listaDeTarefas';
+import { carteiraDe, DE_OUTROS, horaDoPrazo, linhasDeTarefas, porUrgencia, situacaoDoPrazo, useGestoraDaDemo, type LinhaTarefa } from './listaDeTarefas';
 import { RAIZ, usePerfil } from './navegacao';
-import { iniciosEmAndamento } from './registroDoCoordenador';
+import { iniciosEmAndamento, passosDoInicio, prazoDe, PRAZOS_DO_INICIO } from './registroDoCoordenador';
 import { ROTULO_COR } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
 
@@ -79,9 +79,28 @@ export default function Tarefas(): JSX.Element {
       (!uf || m.uf === uf) &&
       (!cor || cores.get(m.id) === cor),
   );
-  const linhas = linhasDeTarefas(dados, situacoes, municipios, parametros).filter(
-    (l) => (tipo ? l.tipo === tipo : l.tipo !== 'pesquisa') && !(daGestora && DE_OUTROS.has(l.resposta?.chave ?? '')),
-  );
+  // D27: o caminho de início de cada município novo (Tela 7.0) é da gestora de referência, nos municípios da carteira dela
+  // que os filtros mostram; a SPE e a gestora pedagógica não registram a articulação (F-2). Antes do 1º contato, ele é
+  // uma tarefa da lista, com prazo e situação; depois, o bloco "Início em município novo" leva ao passo de agora.
+  const inicios = daGestora ? iniciosEmAndamento(dados).filter((i) => municipios.some((m) => m.id === i.municipio)) : [];
+  const doPrimeiroContato: LinhaTarefa[] = inicios
+    .filter((i) => i.contatoFeito === null)
+    .map((i) => {
+      const m = municipios.find((x) => x.id === i.municipio)!;
+      const prazo = prazoDe(i.contato);
+      return {
+        chave: `i${i.informado.id}`,
+        tipo: 'inicio',
+        municipio: m,
+        cor: cores.get(m.id) ?? 'verde',
+        tarefa: `1º contato com a SME (${PRAZOS_DO_INICIO.contato} dias úteis)`,
+        prazo,
+        situacao: situacaoDoPrazo(prazo, dados.data_referencia),
+      };
+    });
+  const linhas = [...linhasDeTarefas(dados, situacoes, municipios, parametros), ...doPrimeiroContato]
+    .filter((l) => (tipo ? l.tipo === tipo : l.tipo !== 'pesquisa') && !(daGestora && DE_OUTROS.has(l.resposta?.chave ?? '')))
+    .sort(porUrgencia);
 
   // V2 p4, "Sua carteira": as opções da gestora de referência saem da carteira dela, e nenhuma dá lista vazia por ser de fora.
   const base = daGestora && daDemo ? carteiraDe(dados, daDemo.id) : dados.municipios;
@@ -134,9 +153,6 @@ export default function Tarefas(): JSX.Element {
     { id: 'tarefas-tipo', rotulo: 'Tipo', valor: tipo, opcoes: TIPOS, aoMudar: mudar('tipo') },
   ];
 
-  // D27: o caminho de início de cada município novo (Tela 7.0), com o 1º contato; a gestora vê os da carteira dela.
-  const inicios = iniciosEmAndamento(dados).filter((i) => municipios.some((m) => m.id === i.municipio));
-
   const baixarPlanilha = (): void =>
     baixarCsv(
       'semaforo_tarefas.csv',
@@ -167,15 +183,16 @@ export default function Tarefas(): JSX.Element {
           aoCancelar={(linha) => setDialogo({ linha, modo: 'cancelar' })}
         />
       </CartaoZona>
-      {inicios.length > 0 && (
+      {/* Fora da tabela e da planilha: some com o filtro de tipo, que é das tarefas. */}
+      {!tipo && inicios.some((i) => i.contatoFeito !== null) && (
         <CartaoZona titulo="Início em município novo">
           <ul className="m-0 list-none space-y-2 p-0">
-            {inicios.map((i) => {
+            {inicios.filter((i) => i.contatoFeito !== null).map((i) => {
               const m = dados.municipios.find((x) => x.id === i.municipio)!;
-              const passo = i.contatoFeito === null ? '1º contato com a SME' : 'reunião de articulação com a SME';
+              const passo = passosDoInicio(i, dados.data_referencia)[1] === 'feito' ? 'reunião de articulação com a SME' : 'reunião de alinhamento';
               return (
                 <li key={i.informado.id}>
-                  <Link to={`${RAIZ}/coordenador/inicio/${m.id}`}>1º contato e início no município · {nomeDoMunicipio(m)}</Link>
+                  <Link to={`${RAIZ}/coordenador/inicio/${m.id}`}>Início no município · {nomeDoMunicipio(m)}</Link>
                   {' · '}
                   {dados.coordenadores.find((c) => c.id === i.coordenador)?.nome} · agora: {passo}
                 </li>

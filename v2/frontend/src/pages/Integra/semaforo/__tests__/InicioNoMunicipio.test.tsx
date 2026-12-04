@@ -3,12 +3,14 @@
  * da especificação de fidelidade). A gestora de referência abre pela lista Tarefas (D27) e cria as datas-âncora; o
  * coordenador as confirma (E-4).
  */
-import { screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Link, MemoryRouter, Route, Routes } from 'react-router';
 import { describe, expect, test } from 'vitest';
 
-import { DEMONSTRACAO_DO_COORDENADOR, gerarDadosSemaforo } from '../dados';
+import { DEMONSTRACAO_DO_COORDENADOR, gerarDadosSemaforo, type DadosSemaforo } from '../dados';
 import { coordenadorComMaisMunicipios, iniciosNoMunicipio } from '../registroDoCoordenador';
+import SemaforoRoutes from '../SemaforoRoutes';
 import { renderTelaSemaforo } from './telaSemaforo';
 
 const DADOS = gerarDadosSemaforo();
@@ -19,6 +21,21 @@ const ROTA = `${R}/coordenador/inicio/${NOVO.id}`;
 
 async function abrir(dados = DADOS): Promise<void> {
   renderTelaSemaforo(ROTA, dados);
+  await screen.findByRole('heading', { level: 1, name: 'Início no município: articulação com a SME' });
+}
+
+/** Entra pela `rota` (o perfil dela) e vai à Tela 7.0 por um link de fora da tela, como quem digita o endereço. */
+async function abrirDepoisDe(rota: string, dados: DadosSemaforo = DADOS): Promise<void> {
+  render(
+    <MemoryRouter initialEntries={[rota]}>
+      <Link to={ROTA}>ir para a 7.0</Link>
+      <Routes>
+        <Route path="/integra/semaforo/*" element={<SemaforoRoutes dados={dados} />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+  await screen.findAllByRole('heading', { level: 1 });
+  await userEvent.click(screen.getByRole('link', { name: 'ir para a 7.0' }));
   await screen.findByRole('heading', { level: 1, name: 'Início no município: articulação com a SME' });
 }
 
@@ -87,11 +104,16 @@ describe('Tela 7.0 · Início no município', () => {
     const sala = within(ficha).getByLabelText('Início do trabalho em sala com o material *');
     expect(sala).toHaveAttribute('aria-invalid', 'true');
     expect(sala).toHaveAccessibleDescription('Informe o início do trabalho em sala com o material.');
-    await user.type(sala, '2027-02-08');
-    expect(screen.getByRole('region', { name: 'Prévia do plano gerado' })).toHaveTextContent('e do início em sala (08/02)');
+    // WCAG 3.3.1: já no 1º envio, o foco vai ao campo com erro.
+    await waitFor(() => expect(sala).toHaveFocus());
+    // O início em sala depois de agosto: o 2º semestre vai para o ano seguinte, e o plano tem as 28 ações (5 a 32).
+    await user.type(sala, '2026-12-14');
+    expect(screen.getByRole('region', { name: 'Prévia do plano gerado' })).toHaveTextContent('e do início em sala (14/12)');
     await user.click(within(ficha).getByRole('button', { name: 'Registrar e gerar o plano' }));
-    expect(await screen.findByText('Reunião de articulação registrada em 07/12. O plano do município foi gerado.')).toBeInTheDocument();
-    expect(screen.getByText(/Plano gerado: 28 ações com data/)).toBeInTheDocument();
+    const feito = await screen.findByText('Reunião de articulação registrada em 07/12. O plano do município foi gerado.');
+    // WCAG 2.4.3: a ficha some, e o foco vai para o que ela gravou.
+    expect(feito.parentElement).toHaveFocus();
+    expect(screen.getByText(/Plano gerado: 28 ações com data\./)).toBeInTheDocument();
     expect(screen.getAllByText('✓', { exact: false }).length).toBeGreaterThanOrEqual(4);
     expect(screen.queryByText('fazer agora')).not.toBeInTheDocument();
   });
@@ -119,11 +141,12 @@ describe('Tela 7.0 · Início no município', () => {
     await screen.findByRole('heading', { level: 1, name: 'Painel da gestora de referência' });
     const menu = screen.getByRole('navigation', { name: 'Telas do Semáforo' });
     await user.click(within(menu).getByRole('link', { name: 'Tarefas' }));
-    await user.click(await screen.findByRole('link', { name: `1º contato e início no município · ${NOVO.nome}-${NOVO.uf}` }));
+    await user.click(await screen.findByRole('link', { name: `Início no município · ${NOVO.nome}-${NOVO.uf}` }));
     await screen.findByRole('heading', { level: 1, name: 'Início no município: articulação com a SME' });
     expect(screen.getByText('Gestora de referência', { selector: 'span' })).toBeInTheDocument();
     expect(within(screen.getByRole('navigation', { name: 'Telas do Semáforo' })).getByRole('link', { name: 'Tarefas' })).toHaveAttribute('aria-current', 'true');
     expect(screen.getByRole('heading', { level: 2, name: `Novo município na carteira de ${COORDENADORA.nome}: ${NOVO.nome}-${NOVO.uf}` })).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(`^${COORDENADORA.nome} foi informado\\(a\\) em 23/11/2026`))).toBeInTheDocument();
     // A reunião de articulação é do coordenador: a gestora não tem a ficha dela.
     expect(screen.queryByRole('button', { name: 'Registrar e gerar o plano' })).not.toBeInTheDocument();
     await user.type(screen.getByLabelText('Data do alinhamento'), '2026-12-04');
@@ -137,8 +160,34 @@ describe('Tela 7.0 · Início no município', () => {
     await abrir(aConfirmar);
     const passo2 = screen.getByText('Reunião de alinhamento').closest('li')!;
     expect(passo2).toHaveTextContent('fazer agora');
+    // Sem o alinhamento confirmado, a reunião de articulação ainda não abre.
+    expect(screen.queryByRole('button', { name: 'Registrar e gerar o plano' })).not.toBeInTheDocument();
+    expect(screen.getByText('A reunião de articulação abre depois que a data do alinhamento (passo 2) estiver confirmada.')).toBeInTheDocument();
     await user.click(within(passo2).getByRole('button', { name: 'Confirmar a data' }));
     expect(passo2).toHaveTextContent('✓ feito');
+    // WCAG 2.4.3: o botão some, e o foco fica no passo confirmado.
+    await waitFor(() => expect(passo2).toHaveFocus());
+    expect(screen.getByRole('button', { name: 'Registrar e gerar o plano' })).toBeInTheDocument();
     expect(screen.getByText('Reunião de articulação com a SME', { selector: 'span' }).closest('li')).toHaveAttribute('aria-current', 'step');
+  });
+
+  test('F-2 e T7.0-02: a SPE e a gestora pedagógica só consultam: sem a ficha, sem "Confirmar a data" e sem "sua carteira"', async () => {
+    for (const perfil of ['spe', 'pedagogica'] as const) {
+      const rota = perfil === 'spe' ? `${R}/tarefas` : `${R}/pedagogica`;
+      await abrirDepoisDe(rota);
+      expect(screen.getByRole('heading', { level: 2, name: `Novo município na carteira de ${COORDENADORA.nome}: ${NOVO.nome}-${NOVO.uf}` })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Registrar e gerar o plano' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Registrar o 1º contato' })).not.toBeInTheDocument();
+      expect(screen.queryByText(/^Você foi informado/)).not.toBeInTheDocument();
+      expect(screen.getByText('A reunião de articulação com a SME é registrada pelo coordenador. Aqui você acompanha o caminho e as datas-âncora.')).toBeInTheDocument();
+      cleanup();
+    }
+  });
+
+  test('a gestora de referência de outra carteira não abre o início deste município', async () => {
+    const outra = DADOS.pessoas.find((p) => p.id !== NOVO.gestora_referencia && DADOS.municipios.some((m) => m.gestora_referencia === p.id))!;
+    await abrirDepoisDe(`${R}/gestora?gestora=${outra.id}`);
+    expect(screen.getByText(/Este município não tem início no município em andamento/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Data do alinhamento')).not.toBeInTheDocument();
   });
 });

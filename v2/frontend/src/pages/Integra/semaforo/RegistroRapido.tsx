@@ -44,6 +44,7 @@ import {
   iniciosEmAndamento,
   nomeDaAcao,
   PRAZO_DA_ETAPA,
+  prazoDe,
   PRAZOS_DO_INICIO,
   previstoParaHoje,
   registrarAtividade,
@@ -83,9 +84,9 @@ type Tela =
   | { passo: 'ficha'; familia: Familia }
   | { passo: 'confirmacao'; atividade: AtividadeARegistrar; data: string; antes: number | null; depois: number | null; aviso: string | null }
   | { passo: 'feedback'; formacao: AcaoPlano; feedback: AcaoPlano; data: string }
-  | { passo: 'feito'; texto: string };
+  | { passo: 'feito'; texto: string; familia: Familia };
 
-/** O número do passo na legenda dos 4 celulares (1 a 4). */
+/** O número do passo na legenda dos 4 celulares (1 a 4); o fim de uma ficha sem feedback (a E) acende a confirmação. */
 const NUMERO: Readonly<Record<Tela['passo'], number>> = { escolher: 1, ficha: 2, confirmacao: 3, feedback: 4, feito: 4 };
 
 /** O celular: a moldura do PDF a partir de 640 px; abaixo, a tela inteira, como a Tela 10 (4.2). */
@@ -162,7 +163,7 @@ function Escolher({
             <button
               type="button"
               onClick={() => aoEscolher(f)}
-              className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-[10px] border border-solid bg-white p-3 text-left font-[inherit] hover:bg-[#f7faf8]"
+              className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-[10px] border border-solid bg-white p-3 text-left font-[inherit] hover:bg-[#f7faf8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-dark"
               style={{ borderColor: VISUAL_SEMAFORO.borda }}
             >
               <SeloFamilia familia={f} tamanho={36} />
@@ -332,7 +333,7 @@ function Ficha({
           <select id={`${id}-atividade`} className={CAMPO_DA_FICHA} value={atividade.acao.id} onChange={(e) => setEscolhida(Number(e.target.value))}>
             {lista.map((x) => (
               <option key={x.acao.id} value={x.acao.id}>
-                {nomeDaAcao(x.acao)} · {nomeDoMunicipio(dados.municipios.find((y) => y.id === x.acao.municipio)!)} · até {curta(x.acao.prazo)}
+                {nomeDaAcao(x.acao)} · {nomeDoMunicipio(dados.municipios.find((y) => y.id === x.acao.municipio)!)} · até {curta(prazoDe(x.acao))}
               </option>
             ))}
           </select>
@@ -344,12 +345,19 @@ function Ficha({
           : cartao && etapa === 0 && cartao.pre_preenchida_por === 'pedido_de_viagem'
             ? `Já preenchido pelo pedido de viagem: visita de ${curta(acao.data_planejada)}`
             : cartao && etapa !== null
-              ? `Etapa ${etapa + 1} de 3 · ${QUEM_FAZ[cartao.etapas[etapa].responsavel]} · até ${curta(acao.prazo)}`
+              ? `Etapa ${etapa + 1} de 3 · ${QUEM_FAZ[cartao.etapas[etapa].responsavel]} · até ${curta(prazoDe(acao))}`
               : ''}
       </p>
       <div>
         <label htmlFor={`${id}-data`} className={CLASSE_ROTULO}>
           Data
+          {/* O desenho escreve "Hoje, 15/09" no campo; o campo nativo mostra só a data. */}
+          {data === hoje && (
+            <span className="font-normal" style={{ color: VISUAL_SEMAFORO.apoio }}>
+              {' '}
+              · hoje, {curta(hoje)}
+            </span>
+          )}
         </label>
         <input
           id={`${id}-data`}
@@ -426,8 +434,8 @@ function Ficha({
       <HouveOcorrencia valor={ocorrencia} aoMudar={setOcorrencia} mostrarErros={tentou} />
       {erroGeral.length > 0 && (
         <div role="alert">
-          {erroGeral.map((x) => (
-            <ErroDoCampo key={x} id={`${id}-geral-${x.length}`}>
+          {erroGeral.map((x, i) => (
+            <ErroDoCampo key={x} id={`${id}-geral-${i}`}>
               {x}
             </ErroDoCampo>
           ))}
@@ -629,8 +637,9 @@ export default function RegistroRapido(): JSX.Element {
     setAtividadeEscolhida(undefined);
     setTela({ passo: 'escolher' });
   };
-  const numero = NUMERO[tela.passo];
-  const familiaDaFicha = tela.passo === 'ficha' ? tela.familia : tela.passo === 'confirmacao' ? tela.atividade.acao.familia : 'A';
+  const numero = tela.passo === 'feito' && tela.familia !== 'B' ? NUMERO.confirmacao : NUMERO[tela.passo];
+  const familiaDaFicha =
+    tela.passo === 'ficha' || (tela.passo === 'feito' && tela.familia !== 'B') ? tela.familia : tela.passo === 'confirmacao' ? tela.atividade.acao.familia : 'A';
   const legenda = LEGENDA.map((l, i) => (i === 1 ? `Ficha ${familiaDaFicha} · ${familiaDaFicha === 'A' ? 'Formação' : NOME_NO_CARTAO[familiaDaFicha]}` : l));
   const inicioE = iniciosEmAndamento(dados, { coordenador })[0];
   // A cada passo, o foco vai para o título do celular (WCAG 2.4.3): o leitor de tela lê onde a pessoa está.
@@ -676,7 +685,13 @@ export default function RegistroRapido(): JSX.Element {
               inicio={inicioE}
               soContato={false}
               noCelular
-              aoRegistrar={(r) => setTela({ passo: 'feito', texto: `${r.tipo === 'reuniao' ? 'Reunião de articulação registrada. O plano do município foi gerado.' : '1º contato com a SME registrado.'}${r.aviso ? ` ${r.aviso}` : ''}` })}
+              aoRegistrar={(r) =>
+                setTela({
+                  passo: 'feito',
+                  familia: 'E',
+                  texto: `${r.tipo === 'reuniao' ? 'Reunião de articulação registrada. O plano do município foi gerado.' : '1º contato com a SME registrado.'}${r.aviso ? ` ${r.aviso}` : ''}`,
+                })
+              }
             />
           </>
         ) : (
@@ -701,7 +716,7 @@ export default function RegistroRapido(): JSX.Element {
   } else if (tela.passo === 'confirmacao') {
     conteudo = <Confirmacao tela={tela} aoFazerFeedback={(formacao, feedback) => setTela({ passo: 'feedback', formacao, feedback, data: tela.data })} />;
   } else if (tela.passo === 'feedback') {
-    conteudo = <Feedback tela={tela} aoSalvar={() => setTela({ passo: 'feito', texto: 'Feedback registrado.' })} />;
+    conteudo = <Feedback tela={tela} aoSalvar={() => setTela({ passo: 'feito', texto: 'Feedback registrado.', familia: 'B' })} />;
   } else {
     conteudo = (
       <>

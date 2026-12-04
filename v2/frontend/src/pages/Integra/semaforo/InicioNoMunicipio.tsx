@@ -5,12 +5,13 @@
  * O que o coordenador faz primeiro quando recebe um município novo: os 4 passos do caminho de início (1º contato até 5
  * dias úteis depois de ser informado; reunião de alinhamento; reunião de articulação até 5 dias úteis se virtual ou 10 se
  * presencial; plano gerado), a ficha E, a prévia do plano e "Por que vem primeiro". A gestora de referência cria as
- * datas-âncora e o coordenador as confirma (E-4); ela abre esta tela pela lista Tarefas (D27), com a barra dela.
+ * datas-âncora e o coordenador as confirma (E-4); ela abre esta tela pela lista Tarefas (D27), com a barra dela, só nos
+ * municípios da carteira dela. A SPE e a gestora pedagógica, que também têm "Tarefas", só consultam (F-2).
  *
  * Na demonstração, o município novo e o dia em que o coordenador foi informado vêm do gerador
  * (`DEMONSTRACAO_DO_COORDENADOR`). O nome do município não é link: o coordenador não abre a Ficha (D5).
  */
-import { useState, type JSX, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 
 import { CLASSE_CAMPO, CLASSE_ROTULO, formatarDia } from '../ica/componentes/estilos';
@@ -18,6 +19,7 @@ import { VISUAL_SEMAFORO } from '../visual';
 import { nomeDoMunicipio } from './componentes/corEAlerta';
 import { FichaE, SeloFamilia, type RegistroDaFichaE } from './componentes/PecasDoCoordenador';
 import { Bolinha, BotaoSecundario, CartaoZona, ComoLerEstaTela, Selo } from './componentes/PecasDoDesenho';
+import { useGestoraDaDemo } from './listaDeTarefas';
 import { RAIZ, usePerfil } from './navegacao';
 import {
   confirmarAlinhamento,
@@ -34,6 +36,8 @@ import {
 import { useSemaforoDemo } from './SemaforoDemoContext';
 
 const curta = (data: string): string => formatarDia(data).slice(0, 5);
+const ITEM_DA_PREVIA = 'flex flex-wrap items-center gap-x-2';
+const NOME_NA_PREVIA = 'min-w-0 flex-[1_1_auto]';
 
 /** O estilo de cada situação do passo (i4 p08 Z2): verde feito, âmbar "fazer agora" (destacado) e cinza "a seguir". */
 const SITUACAO: Readonly<Record<SituacaoDoPasso, { texto: string; tom: 'verde' | 'amarelo' | 'neutro'; borda: string; fundo: string }>> = {
@@ -60,6 +64,8 @@ function Passo({
   const s = SITUACAO[situacao];
   return (
     <li
+      // Fora da ordem do Tab: recebe o foco quando o botão dele some (o "Confirmar a data", WCAG 2.4.3).
+      tabIndex={-1}
       className="flex min-w-0 flex-col gap-1 rounded-[10px] border-2 border-solid p-3"
       style={{ borderColor: s.borda, background: s.fundo }}
       {...(situacao === 'fazer_agora' && { 'aria-current': 'step' as const })}
@@ -90,7 +96,7 @@ function Passo({
   );
 }
 
-/** A seta entre os passos: para o lado no computador, para baixo no celular. Enfeite. */
+/** A seta entre os passos: para o lado a partir de 1024 px (a fila de 4), para baixo antes (um passo embaixo do outro). Enfeite. */
 function Seta(): JSX.Element {
   return (
     <li aria-hidden="true" className="flex items-center justify-center text-xl font-bold lg:px-1" style={{ color: VISUAL_SEMAFORO.destaque }}>
@@ -100,12 +106,18 @@ function Seta(): JSX.Element {
   );
 }
 
-/** Passo 2 (E-4): a gestora cria a data do alinhamento; o coordenador confirma a que ela criou. */
+/**
+ * Passo 2 (E-4): a gestora cria a data do alinhamento; o coordenador confirma a que ela criou. O botão some ao
+ * confirmar, e o foco fica no passo (WCAG 2.4.3).
+ */
 function AcaoDoAlinhamento({ inicio, daGestora }: { inicio: Inicio; daGestora: boolean }): JSX.Element | null {
   const { dados, registrarDoCoordenador } = useSemaforoDemo();
   const [data, setData] = useState('');
   const [erro, setErro] = useState<string | null>(null);
   const hoje = dados.data_referencia;
+  const focarDepois = (seletor: () => HTMLElement | null): void => {
+    window.setTimeout(() => seletor()?.focus(), 0);
+  };
   if (inicio.alinhamento === null && daGestora) {
     return (
       <form
@@ -114,6 +126,7 @@ function AcaoDoAlinhamento({ inicio, daGestora }: { inicio: Inicio; daGestora: b
           e.preventDefault();
           if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || data < inicio.informado.data) {
             setErro(`Informe uma data a partir de ${formatarDia(inicio.informado.data)}.`);
+            focarDepois(() => document.getElementById('inicio-alinhamento'));
             return;
           }
           registrarDoCoordenador((c) => informarAlinhamento(c, inicio, data));
@@ -146,7 +159,14 @@ function AcaoDoAlinhamento({ inicio, daGestora }: { inicio: Inicio; daGestora: b
     return daGestora ? (
       <p className="m-0 mt-1 text-sm">Aguarda a confirmação do coordenador.</p>
     ) : (
-      <BotaoSecundario className="mt-2 min-h-11 w-full" onClick={() => registrarDoCoordenador((c) => confirmarAlinhamento(c, inicio, hoje))}>
+      <BotaoSecundario
+        className="mt-2 min-h-11 w-full"
+        onClick={(e) => {
+          const passo = e.currentTarget.closest('li');
+          registrarDoCoordenador((c) => confirmarAlinhamento(c, inicio, hoje));
+          focarDepois(() => passo);
+        }}
+      >
         Confirmar a data
       </BotaoSecundario>
     );
@@ -183,21 +203,30 @@ export function ComoLerInicio(): JSX.Element {
 export default function InicioNoMunicipio(): JSX.Element {
   const { dados } = useSemaforoDemo();
   const { perfil } = usePerfil();
+  const gestoraDaDemo = useGestoraDaDemo().gestora;
   const daGestora = perfil.chave === 'gestora_referencia';
+  // F-2: registra quem é do caminho (o coordenador e a gestora de referência); a SPE e a gestora pedagógica consultam.
+  const ehCoordenador = perfil.chave === 'coordenador';
   const municipio = Number(useParams()['id']);
   const m = dados.municipios.find((x) => x.id === municipio);
-  // O coordenador vê o início dele; a gestora, o início em andamento do município (ou o último).
-  const coordenador = daGestora ? undefined : coordenadorComMaisMunicipios(dados.municipios);
+  // O coordenador vê o início dele; os outros, o início em andamento do município (ou o último).
+  const coordenador = ehCoordenador ? coordenadorComMaisMunicipios(dados.municipios) : undefined;
   const inicios = iniciosNoMunicipio(dados, { municipio, ...(coordenador !== undefined && { coordenador }) });
-  const inicio = inicios.find((i) => i.articulacaoFeita === null) ?? inicios[0];
+  // A gestora de referência só abre o início dos municípios da carteira dela (V2 p4, "E (suas)").
+  const inicio = daGestora && m?.gestora_referencia !== gestoraDaDemo?.id ? undefined : (inicios.find((i) => i.articulacaoFeita === null) ?? inicios[0]);
   const [inicioEmSala, setInicioEmSala] = useState('');
   const [feito, setFeito] = useState<RegistroDaFichaE | null>(null);
+  // WCAG 2.4.3: a ficha some (ou recomeça) ao registrar; o foco vai para o que ela gravou.
+  const refFeito = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (feito) refFeito.current?.focus();
+  }, [feito]);
 
   if (!m || !inicio) {
     return (
       <p role="note" className="m-0 rounded-[10px] border border-solid p-4" style={{ background: VISUAL_SEMAFORO.caixa, borderColor: VISUAL_SEMAFORO.caixaBorda }}>
-        Este município não tem início no município em andamento{daGestora ? '' : ' na sua carteira'}.{' '}
-        <Link to={`${RAIZ}/${daGestora ? 'tarefas' : 'coordenador'}`}>{daGestora ? 'Voltar às Tarefas' : 'Voltar ao meu ciclo'}</Link>
+        Este município não tem início no município em andamento{ehCoordenador || daGestora ? ' na sua carteira' : ''}.{' '}
+        <Link to={`${RAIZ}/${ehCoordenador ? 'coordenador' : 'tarefas'}`}>{ehCoordenador ? 'Voltar ao meu ciclo' : 'Voltar às Tarefas'}</Link>
       </p>
     );
   }
@@ -210,8 +239,9 @@ export default function InicioNoMunicipio(): JSX.Element {
   const prazos = inicio.alinhamento ? prazosDaArticulacao(inicio.alinhamento.data) : null;
   const sala = inicio.inicioEmSala?.data ?? (inicioEmSala || null);
   const previa = inicio.alinhamento ? previaDoPlano(inicio.alinhamento.data) : null;
+  // As ações que o N48 gerou (5 a 32): as do par criadas depois da articulação, sem olhar a data delas.
   const plano = inicio.articulacaoFeita
-    ? dados.acoes_plano.filter((a) => a.municipio === inicio.municipio && a.coordenador === inicio.coordenador && a.data_planejada > inicio.articulacao.data_planejada)
+    ? dados.acoes_plano.filter((a) => a.municipio === inicio.municipio && a.coordenador === inicio.coordenador && a.id > inicio.articulacao.id && a.acao >= 5)
     : [];
 
   return (
@@ -224,11 +254,11 @@ export default function InicioNoMunicipio(): JSX.Element {
           </span>
           <div className="min-w-0">
             <h2 id="inicio-z1" className="m-0 text-xl font-bold">
-              {daGestora ? `Novo município na carteira de ${nomeCoordenador}` : 'Novo município na sua carteira'}: {nomeDoMunicipio(m)}
+              {ehCoordenador ? 'Novo município na sua carteira' : `Novo município na carteira de ${nomeCoordenador}`}: {nomeDoMunicipio(m)}
             </h2>
             <p className="m-0 mt-1 text-sm" style={{ color: VISUAL_SEMAFORO.apoio }}>
-              {daGestora ? 'O coordenador foi informado' : 'Você foi informado'} em {formatarDia(inicio.informado.data)} pelos gestores de relacionamento e
-              comercial · gestora de referência: {gestora} · coleção/projeto: {projeto}
+              {ehCoordenador ? 'Você foi informado' : `${nomeCoordenador} foi informado(a)`} em {formatarDia(inicio.informado.data)} pelos gestores de
+              relacionamento e comercial · gestora de referência: {gestora} · coleção/projeto: {projeto}
             </p>
           </div>
         </div>
@@ -246,7 +276,7 @@ export default function InicioNoMunicipio(): JSX.Element {
             família E · Articulação com a SME (ações 3 e 4 do Plano de Ação)
           </span>
         </h2>
-        <ol className="m-0 grid list-none gap-2 p-0 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)]">
+        <ol className="m-0 grid list-none gap-2 p-0 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)]">
           <Passo
             numero={1}
             titulo="1º contato com a SME"
@@ -262,7 +292,7 @@ export default function InicioNoMunicipio(): JSX.Element {
             prazo={inicio.alinhamento ? curta(inicio.alinhamento.data) : 'a informar'}
             situacao={passos[1]}
           >
-            <AcaoDoAlinhamento inicio={inicio} daGestora={daGestora} />
+            {(ehCoordenador || daGestora) && <AcaoDoAlinhamento inicio={inicio} daGestora={daGestora} />}
           </Passo>
           <Seta />
           <Passo
@@ -289,8 +319,11 @@ export default function InicioNoMunicipio(): JSX.Element {
             </span>
           }
         >
-          {/* WCAG 4.1.3: o que a ficha gravou é lido sem tirar o foco. */}
-          <div role="status">
+          {/*
+            WCAG 2.4.3 e 4.1.3: a ficha some (ou recomeça) ao registrar, e o foco vem para o que ela gravou, que é lido por
+            ele. Sem `role="status"`: com os dois, o leitor de tela lia duas vezes (como o aviso da tela Tarefas).
+          */}
+          <div ref={refFeito} tabIndex={-1} className="outline-none">
             {feito && (
               <p className="m-0 mb-3 font-semibold">
                 {feito.tipo === 'reuniao'
@@ -305,12 +338,16 @@ export default function InicioNoMunicipio(): JSX.Element {
               Reunião de articulação registrada em {formatarDia(inicio.articulacaoFeita.data)}, com o início em sala em{' '}
               {inicio.inicioEmSala ? formatarDia(inicio.inicioEmSala.data) : '—'}.
             </p>
+          ) : !ehCoordenador && !daGestora ? (
+            <p className="m-0">
+              A reunião de articulação com a SME é registrada pelo coordenador. Aqui você acompanha o caminho e as datas-âncora.
+            </p>
           ) : (
             <FichaE
-              // A ficha recomeça quando o passo muda (do 1º contato para a reunião).
-              key={`${inicio.contatoFeito?.id ?? 0}`}
+              // A ficha recomeça quando o passo muda (do 1º contato para a reunião, que abre com o alinhamento confirmado).
+              key={`${inicio.contatoFeito?.id ?? 0}-${passos[1]}`}
               inicio={inicio}
-              soContato={daGestora}
+              soContato={!ehCoordenador}
               aoMudarInicioEmSala={setInicioEmSala}
               aoRegistrar={setFeito}
             />
@@ -326,24 +363,29 @@ export default function InicioNoMunicipio(): JSX.Element {
                   Datas calculadas a partir do alinhamento ({curta(inicio.alinhamento!.data)}) e do início em sala ({sala ? curta(sala) : 'a informar'})
                 </p>
                 <ul className="m-0 list-none space-y-2 p-0">
-                  <li className="flex items-center gap-2">
+                  {/* Sem caber numa linha, o prazo desce (`flex-wrap`), e o nome só quebra no "·". */}
+                  <li className={ITEM_DA_PREVIA}>
                     <SeloFamilia familia="A" tamanho={24} />
-                    <span className="min-w-0 flex-1">1ª formação · presencial ou híbrida</span>
-                    <strong className="shrink-0">até {curta(previa.primeira)}</strong>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <span className="w-6 shrink-0" />
-                    <span className="min-w-0 flex-1" style={{ color: VISUAL_SEMAFORO.apoio }}>
-                      Feedback · 5 dias úteis depois
+                    <span className={NOME_NA_PREVIA}>
+                      <span className="whitespace-nowrap">1ª formação</span> · <span className="whitespace-nowrap">presencial ou híbrida</span>
                     </span>
-                    <span className="shrink-0" style={{ color: VISUAL_SEMAFORO.apoio }}>
+                    <strong className="ml-auto shrink-0">até {curta(previa.primeira)}</strong>
+                  </li>
+                  <li className={ITEM_DA_PREVIA}>
+                    <span className="w-6 shrink-0" />
+                    <span className={NOME_NA_PREVIA} style={{ color: VISUAL_SEMAFORO.apoio }}>
+                      <span className="whitespace-nowrap">Feedback</span> · <span className="whitespace-nowrap">5 dias úteis depois</span>
+                    </span>
+                    <span className="ml-auto shrink-0" style={{ color: VISUAL_SEMAFORO.apoio }}>
                       automático
                     </span>
                   </li>
-                  <li className="flex items-center gap-2">
+                  <li className={ITEM_DA_PREVIA}>
                     <SeloFamilia familia="A" tamanho={24} />
-                    <span className="min-w-0 flex-1">2ª formação · remota</span>
-                    <span className="shrink-0 text-right" style={{ color: VISUAL_SEMAFORO.apoio }}>
+                    <span className={NOME_NA_PREVIA}>
+                      <span className="whitespace-nowrap">2ª formação</span> · <span className="whitespace-nowrap">remota</span>
+                    </span>
+                    <span className="ml-auto shrink-0 text-right" style={{ color: VISUAL_SEMAFORO.apoio }}>
                       30 dias úteis após a 1ª
                     </span>
                   </li>
@@ -354,7 +396,7 @@ export default function InicioNoMunicipio(): JSX.Element {
                 {plano.length > 0 && (
                   <p className="m-0 mt-3 font-semibold">
                     Plano gerado: {plano.length} ações com data.{' '}
-                    {!daGestora && <Link to={`${RAIZ}/coordenador`}>Ver no meu ciclo</Link>}
+                    {ehCoordenador && <Link to={`${RAIZ}/coordenador`}>Ver no meu ciclo</Link>}
                   </p>
                 )}
               </>

@@ -108,6 +108,8 @@ async function errosDaFichaE(page: Page): Promise<void> {
   await main.getByRole('checkbox', { name: 'Houve ocorrência?' }).check();
   await main.getByRole('button', { name: 'Registrar e gerar o plano' }).click();
   await expect(main.getByText('Escolha o tipo da ocorrência.')).toBeVisible();
+  // Com a ocorrência aberta, o campo do início em sala não pode ser esmagado pela coluna dela (revisão de 03/12).
+  expect((await main.getByLabel(/Início do trabalho em sala/).boundingBox())!.width).toBeGreaterThan(150);
 }
 
 /** Tela 7.2: a ficha A com a ocorrência aberta e os erros de cada campo, o celular mais alto. */

@@ -5,7 +5,7 @@
  */
 import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 
 import { definirLarguraTela } from '../../../../test/larguraTela';
 import { VISUAL_SEMAFORO } from '../../visual';
@@ -398,12 +398,56 @@ describe('Tela 3 · Painel da gestora de referência', { timeout: 30000 }, () =>
     expect(within(menu).getByRole('link', { name: 'Registrar' })).toHaveAttribute('aria-current', 'true');
   });
 
-  test('N19: "Enviar pesquisa do ciclo" diz o ciclo como o desenho, as datas e quantos faltam, sem dizer que o link saiu', async () => {
+  test('N19: "Enviar pesquisa do ciclo" diz o ciclo como o desenho, as datas e quantos faltam, e abre os links do ciclo', async () => {
     await abrir();
     await userEvent.click(within(zona('Ações rápidas')).getByRole('button', { name: 'Enviar pesquisa do ciclo' }));
     expect(within(zona('Ações rápidas')).getByRole('status')).toHaveTextContent(
-      `Pesquisa do Ciclo 4 · 2026: envio em 01/12, resposta até 15/12. Faltam ${SEM_RESPOSTA} municípios da carteira. O envio dos links e do QR Code chega com a tela da pesquisa.`,
+      `Pesquisa do Ciclo 4 · 2026: envio em 01/12, resposta até 15/12. Faltam ${SEM_RESPOSTA} municípios da carteira. Os links e o QR Code de cada articulador estão na lista.`,
     );
+    const dialogo = await screen.findByRole('dialog', { name: 'Links da pesquisa · Ciclo 4 · 2026' });
+    // Um link por articulador da carteira (decisão S10), em ordem alfabética, com quem já respondeu.
+    const articuladores = CARTEIRA.flatMap((m) => [...new Set(m.projetos.map((p) => p.articulador))]);
+    const links = within(dialogo).getAllByRole('link', { name: /^abrir o link de / });
+    expect(links).toHaveLength(articuladores.length);
+    const primeiro = [...CARTEIRA].sort((a, b) => `${a.nome}-${a.uf}`.localeCompare(`${b.nome}-${b.uf}`, 'pt-BR'))[0]!;
+    expect(links[0]).toHaveAttribute('href', `${R}/pesquisa?link=${DADOS.ciclo_atual}-${primeiro.id}-A`);
+    expect(within(dialogo).getAllByText('respondeu').length + within(dialogo).getAllByText('aguarda resposta').length).toBe(articuladores.length);
+    // O QR Code do link abre embaixo dele, com nome.
+    const qr = within(dialogo).getAllByRole('button', { name: /^QR Code de / })[0]!;
+    expect(qr).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(qr);
+    expect(qr).toHaveAttribute('aria-expanded', 'true');
+    const imagem = within(dialogo).getByRole('img', { name: /^QR Code do link de Articulador\(a\) A, / });
+    expect(imagem.querySelector('svg')).not.toBeNull();
+    expect(qr).toHaveAttribute('aria-controls', imagem.id);
+    // WCAG 2.4.7: o diálogo abre fora da moldura (portal do antd); o foco visível vem nas classes do próprio link.
+    expect(links[0]).toHaveClass('focus-visible:outline-2', 'focus-visible:outline-primary-dark');
+    expect(qr).toHaveClass('focus-visible:outline-2', 'focus-visible:outline-primary-dark');
+    // N19: o endereço à vista, para a gestora mandar por mensagem, e o "Copiar link" com o aviso.
+    const endereco = `${window.location.origin}${R}/pesquisa?link=${DADOS.ciclo_atual}-${primeiro.id}-A`;
+    expect(within(dialogo).getByText(endereco)).toBeInTheDocument();
+    const escrever = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: escrever }, configurable: true });
+    await userEvent.click(within(dialogo).getAllByRole('button', { name: /^Copiar link de / })[0]!);
+    expect(escrever).toHaveBeenCalledWith(endereco);
+    expect(await within(dialogo).findByText('Link copiado')).toHaveAttribute('role', 'status');
+    // A segunda cópia limpa o aviso antes de dizer de novo: a região viva muda e o leitor de tela fala outra vez.
+    let terminar: () => void = () => undefined;
+    escrever.mockImplementationOnce(() => new Promise<void>((r) => (terminar = r)));
+    await userEvent.click(within(dialogo).getAllByRole('button', { name: /^Copiar link de / })[0]!);
+    expect(within(dialogo).queryByText('Link copiado')).toBeNull();
+    terminar();
+    expect(await within(dialogo).findByText('Link copiado')).toHaveAttribute('role', 'status');
+    // WCAG 2.5.3: o nome de cada controle da linha começa pelo texto visível dele (comando de voz).
+    const linha = within(links[0]!.parentElement!);
+    for (const controle of [...linha.getAllByRole('link'), ...linha.getAllByRole('button')]) {
+      expect(controle.getAttribute('aria-label')!.startsWith(controle.textContent), controle.textContent).toBe(true);
+    }
+    // O link abre a Tela 10 com o perfil dos articuladores.
+    await userEvent.click(links[0]!);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Pesquisa de satisfação no celular' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Ver como')).toHaveValue('articulador');
+    expect(screen.getByLabelText('Município do link')).toHaveValue(String(primeiro.id));
   });
 
   test('N22: "Registrar contato" abre a conclusão do contato em aberto (o de Candeias, vencido)', async () => {

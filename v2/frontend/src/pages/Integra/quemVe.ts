@@ -573,10 +573,13 @@ const LINHAS: Record<ChaveTela, Linha> = {
     quem: quem({
       spe: { faz: 've' },
       pedagogica: { faz: 'registra', nota: 'a gestora de referência manda o link, sem o coordenador', decisao: 73 },
+      operacional: { faz: 've', nota: 'as respostas, com quem respondeu, na aba Pesquisas da Ficha', decisao: 90, foraDaTela: true },
+      lider: { faz: 've', nota: 'as respostas, com quem respondeu, na aba Pesquisas da Ficha', foraDaTela: true },
       coordenador: { faz: 'nada', nota: 'nunca gera o link', decisao: 73 },
       superusuario: SUPER_VE,
     }),
-    complemento: 'Cada articulador do município responde por link, sem conta, uma vez por ciclo.',
+    complemento:
+      'Cada articulador do município responde por link, sem conta, uma vez por ciclo. Fora desta tela, a Gerente Operacional e a Líder do NFP veem as respostas, com quem respondeu, na aba Pesquisas da Ficha.',
   },
   // Tela 4, refeita no desenho V3. Além da SPE, quem vê fica em aberto (P12): o V2 10.5 diz "Público: SPE", e o V2 p. 4
   // diz que a Líder consulta os painéis. Mudar quem vê é mudança de poder, com o OK do dono.

@@ -225,7 +225,7 @@ describe('Integra — telas do Semáforo e do Deslocamento', { timeout: 20000 },
       // V3 p. 11: a tela é só de quem responde ("sem acesso ao sistema"); a matriz QUEM_VE.pesquisa fica no Para validar.
       {
         aviso:
-          'Na versão real, esta tela é só de quem responde (diretor(a) de ensino, técnico(a) que acompanha os projetos ou secretário(a)): abre pelo link ou QR Code que a gestora de referência envia, sem conta, uma vez por ciclo. A SPE, as gerentes e os superusuários veem as respostas na aba Pesquisas da Ficha (PR K).',
+          'Na versão real, esta tela é só de quem responde (diretor(a) de ensino, técnico(a) que acompanha os projetos ou secretário(a)): abre pelo link ou QR Code que a gestora de referência envia a cada articulador, sem passar pelo coordenador, e ele responde sem conta, uma vez por ciclo. A SPE, as gestoras, a Líder do NFP e os superusuários veem as respostas na aba Pesquisas da Ficha.',
       },
     ],
     ['/integra/semaforo/indicadores', 'Indicadores para a SPE', 'lider'],

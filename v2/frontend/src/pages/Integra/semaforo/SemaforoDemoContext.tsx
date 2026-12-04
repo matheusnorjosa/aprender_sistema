@@ -40,6 +40,7 @@ import {
 import { errosDoRelatorioDoCiclo } from './cicloDoCoordenador';
 import { nomeDoMunicipio } from './componentes/corEAlerta';
 import { diaDaConsolidacao, faseDoCiclo, type Conferencia, type FaseCiclo, type MarcosDoCiclo } from './fases';
+import { articuladoresDe, estadoDoLink } from './linkDaPesquisa';
 import { PARAMETROS_PADRAO, type Parametros } from './parametros';
 import {
   coordenadoresDaPedagogica,
@@ -461,7 +462,8 @@ export type Resultado = { ok: true } | { ok: false; erros: string[] };
 /** Tela 9: com a reunião em que o registro entrou (a marcada, ou a nova). */
 export type ResultadoDaEscuta = { ok: true; reuniao: number } | { ok: false; erros: string[] };
 
-export type NovaResposta = Pick<RespostaPesquisa, 'municipio' | 'funcao_respondente' | 'identificacao' | 'itens' | 'nps' | 'comentario'>;
+/** Com `articulador`, a resposta veio do link dele no ciclo atual: uma resposta por link, só no prazo (V2 p. 7). */
+export type NovaResposta = Pick<RespostaPesquisa, 'municipio' | 'articulador' | 'funcao_respondente' | 'identificacao' | 'itens' | 'nps' | 'comentario'>;
 /**
  * Sem `data`, vale hoje; sem `hora` (HH:MM), 09:00. `respondida_em` (AAAA-MM-DDTHH:MM, como o campo de data e
  * hora do navegador) é opcional: a resposta pode vir depois, por `responderOcorrencia`.
@@ -820,6 +822,17 @@ export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderPr
       // -1 é a nota que ainda não foi escolhida: falta de resposta, não nota fora da faixa (WCAG 3.3.1 e 3.3.3).
       if (r.nps === -1) erros.push('Falta a nota de recomendação, de 0 a 10.');
       else if (!Number.isInteger(r.nps) || r.nps < 0 || r.nps > 10) erros.push('A nota de recomendação vai de 0 a 10.');
+      if (r.articulador !== undefined) {
+        // O link só existe para um articulador do município (a tela confere com `linkValido`, e a regra fica aqui também).
+        const m = atual.municipios.find((x) => x.id === r.municipio);
+        if (m && !articuladoresDe(m).includes(r.articulador)) erros.push('Link não encontrado.');
+        const link = { ciclo: atual.ciclo_atual, municipio: r.municipio, articulador: r.articulador };
+        const estado = estadoDoLink(atual, link, parametros);
+        if (estado === 'respondido') erros.push('Este link já foi usado: cada link aceita uma resposta.');
+        if (estado === 'vencido') {
+          erros.push(`Este link venceu em ${dataBr(periodoDoCiclo(atual.ciclo_atual, parametros).prazo_pesquisa)}: a pesquisa não aceita mais respostas.`);
+        }
+      }
       if (erros.length > 0) return { ok: false, erros };
       const resposta: RespostaPesquisa = {
         ...r,

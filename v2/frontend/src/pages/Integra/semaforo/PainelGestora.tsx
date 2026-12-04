@@ -20,6 +20,7 @@ import { CLASSE_CAMPO, CLASSE_ROTULO, formatarDia } from '../ica/componentes/est
 import { QUEM_VE } from '../quemVe';
 import { VISUAL_SEMAFORO } from '../visual';
 import { CORES, coordenadoresDoMunicipio } from './componentes/corEAlerta';
+import { DialogoDosLinks } from './componentes/LinksDaPesquisa';
 import {
   Bolinha,
   BotaoPrincipal,
@@ -364,6 +365,7 @@ function Painel({ gestora }: { gestora: Pessoa }): JSX.Element {
   // foco ao botão ao fechar o diálogo, e o aviso na Z3 ficava longe dele.
   const [daZ5, setDaZ5] = useState(false);
   const [devolutivaAberta, setDevolutivaAberta] = useState(false);
+  const [linksAbertos, setLinksAbertos] = useState(false);
   const [avisoTarefas, setAvisoTarefas] = useState<string | null>(null);
   const [avisoAcoes, setAvisoAcoes] = useState<string | null>(null);
   const refAvisoTarefas = useRef<HTMLParagraphElement>(null);
@@ -418,7 +420,7 @@ function Painel({ gestora }: { gestora: Pessoa }): JSX.Element {
     ...new Map(carteira.flatMap((m) => coordenadoresDoMunicipio(m, dados.coordenadores)).map((c) => [c.id, c])).values(),
   ].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
 
-  // N19: o envio de verdade (os links e o QR Code) é do PR K; o botão não diz que o link saiu. O ciclo, como no desenho
+  // N19: gera os links e o QR Code simulados do ciclo, um por articulador (`DialogoDosLinks`). O ciclo, como no desenho
   // ("Ciclo 4 · 2026").
   const enviarPesquisa = (): void => {
     const faltam = carteira.filter((m) => !respondeuAPesquisa(dados, m, P)).length;
@@ -426,8 +428,9 @@ function Painel({ gestora }: { gestora: Pessoa }): JSX.Element {
     const quantos =
       faltam === 0 ? 'Todos os municípios da carteira responderam.' : `${plural(faltam, 'Falta', 'Faltam')} ${faltam} ${plural(faltam, 'município', 'municípios')} da carteira.`;
     avisar(
-      `Pesquisa do Ciclo ${numero} · ${ano}: envio em ${formatarDia(envio).slice(0, 5)}, resposta até ${formatarDia(prazoPesquisa).slice(0, 5)}. ${quantos} O envio dos links e do QR Code chega com a tela da pesquisa.`,
+      `Pesquisa do Ciclo ${numero} · ${ano}: envio em ${formatarDia(envio).slice(0, 5)}, resposta até ${formatarDia(prazoPesquisa).slice(0, 5)}. ${quantos} Os links e o QR Code de cada articulador estão na lista.`,
     );
+    setLinksAbertos(true);
   };
   // N22: a conclusão da tarefa de contato aberta mais urgente.
   const registrarContato = (): void => {
@@ -597,6 +600,7 @@ function Painel({ gestora }: { gestora: Pessoa }): JSX.Element {
       </div>
 
       <DialogoDaTarefa linha={registrando} modo="concluir" aoFechar={() => setRegistrando(null)} aoTerminar={daZ5 ? avisar : setAvisoTarefas} />
+      <DialogoDosLinks aberto={linksAbertos} municipios={carteira} aoFechar={() => setLinksAbertos(false)} />
       <DialogoDaDevolutiva
         aberto={devolutivaAberta}
         coordenadores={coordenadores}

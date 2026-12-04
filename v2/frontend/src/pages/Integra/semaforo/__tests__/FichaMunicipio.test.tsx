@@ -877,6 +877,11 @@ describe('Ficha do município — Z4, histórico em 6 abas (T2-07 a T2-09, N13)'
     expect(respostas).toHaveLength(DADOS.respostas.filter((r) => r.municipio === ID_HORIZONTE).length);
     expect(respostas[0]).toMatch(/^22\/09C3 · 2026\d,\d\d7/);
     expect(respostas.at(-1)).toMatch(/^\d\d\/072025C2 · 2025/);
+    // Um link por articulador: a função e o articulador do link distinguem as respostas do mesmo ciclo (V2 p. 7).
+    const tabela = screen.getByRole('table', { name: 'Respostas à pesquisa' });
+    expect(within(tabela).getByRole('columnheader', { name: 'Quem respondeu' })).toBeInTheDocument();
+    const primeira = DADOS.respostas.filter((r) => r.municipio === ID_HORIZONTE).at(-1)!;
+    expect(within(tabela).getAllByText(`${primeira.funcao_respondente} · ${primeira.articulador}`).length).toBeGreaterThan(0);
   });
 
   test('Histórico: todas as cores publicadas e todas as tarefas, com as que deixaram de valer (decisão 57)', async () => {

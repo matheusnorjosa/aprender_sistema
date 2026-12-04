@@ -1431,7 +1431,7 @@ const DADOS_SEMAFORO: Dado[] = [
     dado: 'Pesquisa do articulador',
     onde: ['falta'],
     detalhe:
-      'Os 6 itens (de 1 a 4), a nota de recomendação sobre a parceria e se respondeu no prazo: uma por articulador do município. Na versão real, link sem login; no protótipo, respondida na mesma tela. A planilha das respostas volta na aba Pesquisas da Ficha (PR K).',
+      'Os 6 itens (de 1 a 4), a nota de recomendação sobre a parceria e se respondeu no prazo: uma por articulador do município. Na versão real, link sem login, um por articulador; no protótipo, a gestora gera os links e o QR Code simulados ("Enviar pesquisa do ciclo") e a Tela 10 abre cada um. As respostas aparecem na aba Pesquisas da Ficha.',
   },
   {
     dado: 'Cronograma cumprido',

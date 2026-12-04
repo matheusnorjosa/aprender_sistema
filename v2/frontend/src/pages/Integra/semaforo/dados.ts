@@ -1274,6 +1274,7 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
         no_prazo: data <= periodoDoCiclo(ciclo).prazo_pesquisa,
         // Pela ordem da resposta, sem sorteio novo: o resto dos dados da semente não muda.
         funcao_respondente: FUNCOES_RESPONDENTE[respostas.length % FUNCOES_RESPONDENTE.length] ?? FUNCOES_RESPONDENTE[0],
+        articulador: p.articulador,
         identificacao: null,
         itens,
         nps: nota,

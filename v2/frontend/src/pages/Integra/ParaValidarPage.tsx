@@ -655,8 +655,17 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'A antiga Tela 7 saiu e virou quatro: 7.0 (início no município), 7.1 (painel do ciclo, a porta), 7.2 (registro no celular) e 7.3 (conferir e enviar o relatório do ciclo). O PDF de telas não tem mais o selo de sugestão, mas o desenho ainda as põe entre as decisões a validar.',
         prototipo:
-          'As telas seguem o desenho sem selo (D25): a linha de cima é a do PDF ("Proposta potencializada", "Fim do ciclo"). A 7.1 e a 7.3 já chegaram; a 7.0 e a 7.2 entram no PR seguinte, e o menu e o Mapa já levam a elas. Na demonstração, que está no dia 49 do Ciclo 4 · 2026, o coordenador fez tudo o que estava previsto até ontem: a prévia dá 100% nos municípios dele, e não há cartão em andamento. A 7.3 tem "Simular o fim do ciclo" para percorrer a conferência e o envio.',
-        paraDecidir: 'A validar · Gestão do coordenador: as quatro telas e o prazo do relatório do ciclo.',
+          'As telas seguem o desenho sem selo (D25): a linha de cima é a do PDF ("Proposta potencializada", "Fim do ciclo"). A 7.1 e a 7.3 já chegaram; a 7.0 e a 7.2 entram no PR seguinte, e o menu e o Mapa já levam a elas. Na demonstração, que está no dia 49 do Ciclo 4 · 2026, o coordenador fez tudo o que estava previsto até ontem: a prévia dá 100% nos municípios dele, e não há cartão em andamento. Por isso a faixa da demonstração da 7.1, da 7.3 e dos Registros do ciclo tem "Ver o ciclo em 15/09" (o dia do desenho, dia 41 do Ciclo 3): a tela mostra os dados como estavam naquele dia, com as prévias abaixo de 90%, os cartões C e D em etapas e as famílias A a D nas próximas ações; nada é gravado, e o envio fica desligado nesse dia. A 7.3 tem também "Simular o fim do ciclo" para percorrer a conferência e o envio. Mesmo em 15/09 faltam três coisas do desenho, porque o gerador faz cada ação na data planejada: nenhuma ação "atrasada", nenhuma "visita atrasada" e nenhuma "evidência faltando".',
+        paraDecidir:
+          'A validar · Gestão do coordenador: as quatro telas e o prazo do relatório do ciclo. Para a apresentação: o gerador da demonstração (motor1) deve deixar no ciclo uma visita atrasada e um registro sem evidência, como no desenho?',
+      },
+      {
+        titulo: 'Links do Mapa no cartão do coordenador',
+        origem: 'Interfaces v4, p. 1 (links.md: a p1 não tem nenhum link) e proposta N47 (M-08)',
+        oQueDiz: 'A M-08 transforma em link só a linha "Entra em" de cada perfil. O cartão do coordenador tem também "Começa na Tela 7.0 · Início no município" e "Registra na 7.2 e envia o relatório na 7.3".',
+        prototipo:
+          'Além do "Entra em", o "Começa na Tela 7.0" virou link (inferido: mesmo padrão do "Entra em", troca o "Ver como" para o coordenador e abre a 7.0 do município novo). "Registra na 7.2 e envia o relatório na 7.3" fica em texto, como no desenho.',
+        paraDecidir: 'O "Começa na Tela 7.0" fica como link?',
       },
       {
         titulo: 'Formador como 8º perfil',
@@ -664,7 +673,7 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'O desenho cria o perfil Formador ("formações e acompanhamentos que conduz"): registra a ficha A e a etapa 2 do cartão C. A navegação (p. 17) não traz menu nem porta para ele.',
         prototipo:
-          'O "Ver como" tem 8 perfis. O formador entra pela Tela 7.2, com o menu "Meu ciclo · Registrar" e o selo "Formador"; em "Meu ciclo" vê só as ações que conduz (formação e acompanhamento de sala), sem pendências, sem o relatório do ciclo, sem os resultados e sem o link para a Ficha. No Mapa, ele divide o cartão com o coordenador, como no desenho.',
+          'O "Ver como" tem 8 perfis. O formador entra pela Tela 7.2, com o menu "Meu ciclo · Registrar" e o selo "Formador"; em "Meu ciclo" vê só as ações que conduz (as formações e, do acompanhamento de sala, a visita e a compilação, que é a etapa dele; o relatório ao município fica com o coordenador, T7.2-06), sem pendências, sem o relatório do ciclo, sem os resultados e sem o link para a Ficha. No Mapa, ele divide o cartão com o coordenador, como no desenho.',
         paraDecidir: 'Decidido pelo dono em 03/12 (D19).',
       },
       {
@@ -672,7 +681,7 @@ const TEMAS: Tema[] = [
         origem: 'Interfaces v4 (as devolutivas sumiram das telas do coordenador) e plano de 02/12, pergunta 15',
         oQueDiz: 'A antiga Tela 7 mostrava as devolutivas recebidas com "ler devolutiva". As Telas 7.0 a 7.3 não têm esse bloco.',
         prototipo:
-          'As devolutivas (a observação de formação da gestora pedagógica e a devolutiva trimestral da gestora de referência) ficam num bloco "Devolutivas recebidas" de "Resultados dos meus municípios", com o título, a data e o autor. O endereço antigo "ler devolutiva" leva para lá.',
+          'As devolutivas (a observação de formação da gestora pedagógica e a devolutiva trimestral da gestora de referência) ficam num bloco "Devolutivas recebidas" de "Resultados dos meus municípios", com o título, a data com o ano, o autor e o texto da devolutiva (X-07). Só aparecem as observações feitas para o próprio coordenador, também as registradas na Tela 6 durante a sessão. O endereço antigo "ler devolutiva" leva para lá.',
         paraDecidir: 'Decidido pelo dono em 03/12 (D21).',
       },
       {

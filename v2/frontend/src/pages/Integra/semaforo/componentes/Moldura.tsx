@@ -267,9 +267,9 @@ function Painel({ celular = false, children }: { celular?: boolean | undefined; 
 }
 
 /** G7: o logo, a linha de cima em caixa alta, o título da tela (h1) e a caixa "Pergunta que a tela responde". */
-export function CabecalhoDaTela({ tela }: { tela: Pick<DadosDaTela, 'titulo' | 'linhaDeCima' | 'pergunta'> }): JSX.Element {
+export function CabecalhoDaTela({ tela }: { tela: Pick<DadosDaTela, 'titulo' | 'linhaDeCima' | 'pergunta' | 'caixaAoLado'> }): JSX.Element {
   return (
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
+    <div className={`mb-4 flex flex-wrap items-center justify-between gap-4 ${tela.caixaAoLado ? 'xl:flex-nowrap' : ''}`}>
       <div className="flex min-w-0 items-center gap-4">
         <LogoA tamanho={56} />
         <div className="min-w-0">
@@ -284,10 +284,17 @@ export function CabecalhoDaTela({ tela }: { tela: Pick<DadosDaTela, 'titulo' | '
           </Title>
         </div>
       </div>
-      {/* A caixa encolhe até 20rem para ficar ao lado do título (a 1280 px, como no desenho); com menos espaço, desce. */}
+      {/*
+        A caixa encolhe até 20rem para ficar ao lado do título; com menos espaço, desce. Com `caixaAoLado` (Telas 9 e 11),
+        de 1280 px para cima (xl) ela fica sempre à direita, como no desenho (i4 p13 e p15), com ao menos 36% da linha: é o
+        título longo que quebra (T9-01, 2 linhas). Nas outras, o título fica numa linha (valendo para todas, o do Comitê
+        ia a 2 linhas a 1280 px, e o i4 p02 tem 1; revisão de 04/12), e de 1280 px para cima a caixa encolhe até 18rem
+        para ficar à direita, como no desenho: a 1280, sobram 312 px ao lado do Comitê e da Tela 10, e com 20rem ela
+        descia.
+      */}
       {tela.pergunta && (
         <p
-          className="m-0 min-w-[min(20rem,100%)] max-w-xl flex-1 rounded-[10px] border border-solid p-3"
+          className={`m-0 min-w-[min(20rem,100%)] max-w-xl flex-1 rounded-[10px] border border-solid p-3 ${tela.caixaAoLado ? 'xl:min-w-[clamp(20rem,36%,36rem)]' : 'xl:min-w-[18rem]'}`}
           style={{ background: VISUAL_SEMAFORO.caixa, borderColor: VISUAL_SEMAFORO.caixaBorda }}
         >
           <strong style={{ color: VISUAL_SEMAFORO.link }}>Pergunta que a tela responde:</strong> {tela.pergunta}
@@ -299,7 +306,7 @@ export function CabecalhoDaTela({ tela }: { tela: Pick<DadosDaTela, 'titulo' | '
 
 interface TelaDoDesenhoProps {
   tela: DadosDaTela;
-  /** O "Como ler esta tela" (G8): ao lado do painel a partir de 1600 px e embaixo dele abaixo disso (D1). */
+  /** O "Como ler esta tela" (G8): ao lado do painel a partir de 1700 px e embaixo dele abaixo disso (D1, `ComoLerEstaTela`). */
   comoLer?: ReactNode;
   /** Tela 10: a faixa do celular no lugar da barra (G4). */
   celular?: boolean | undefined;
@@ -325,7 +332,7 @@ export function TelaDoDesenho({ tela, comoLer, celular, demonstracao, children }
         </div>
       )}
       <CabecalhoDaTela tela={tela} />
-      <div className="2xl:grid 2xl:grid-cols-[minmax(0,1fr)_22rem] 2xl:items-start 2xl:gap-6">
+      <div className="min-[1700px]:grid min-[1700px]:grid-cols-[minmax(0,1fr)_22rem] min-[1700px]:items-start min-[1700px]:gap-6">
         <Painel celular={celular}>{children}</Painel>
         {comoLer}
       </div>

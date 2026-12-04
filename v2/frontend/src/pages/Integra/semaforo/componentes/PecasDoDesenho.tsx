@@ -3,10 +3,10 @@
  * todas as telas, com o texto do desenho. Cores de `VISUAL_SEMAFORO` (`visual.ts`), com o contraste conferido em
  * `__tests__/IntegraLayout.test.tsx`. Os ícones ("●", "▲", o cadeado) ficam fora do nome lido: o texto diz o que eles dizem.
  */
-import { useEffect, useId, useRef, useState, type JSX, type ReactNode, type Ref } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type JSX, type ReactNode, type Ref } from 'react';
 import { LockOutlined } from '@ant-design/icons';
 import { Link } from 'react-router';
-import { Button, Grid, type ButtonProps } from 'antd';
+import { Button, type ButtonProps } from 'antd';
 
 import { CLASSE_CAMPO } from '../../ica/componentes/estilos';
 import { imprimirPagina } from '../../ica/exportar';
@@ -226,11 +226,12 @@ export function VerTabela({ children }: { children: ReactNode }): JSX.Element {
 
 /**
  * L4d: o momento reservado sempre com o cadeado e o texto em vermelho ("Momento reservado · confidencial"). O cadeado é
- * o de traço do desenho (p10), na cor do texto: o emoji sai dourado e destoa do vermelho.
+ * o de traço do desenho (p10), na cor do texto: o emoji sai dourado e destoa do vermelho. Com `tom="neutro"`, o cadeado
+ * na cor de quem está em volta: a aba da Ficha fica no cinza das outras abas (i4 p03; T2-07 pede o cadeado, não o vermelho).
  */
-export function AbaConfidencial({ children }: { children: ReactNode }): JSX.Element {
+export function AbaConfidencial({ children, tom = 'vermelho' }: { children: ReactNode; tom?: 'vermelho' | 'neutro' }): JSX.Element {
   return (
-    <span style={{ color: tons.vermelho.texto }}>
+    <span style={tom === 'vermelho' ? { color: tons.vermelho.texto } : undefined}>
       <LockOutlined aria-hidden="true" /> <span>{children}</span>
     </span>
   );
@@ -386,6 +387,26 @@ export function LinkBotao({ to, rotulo, children }: { to: string; rotulo?: strin
   );
 }
 
+/**
+ * A coluna do "Como ler" (G8) abre a partir de 1700 px, o `min-[1700px]` da `TelaDoDesenho`, e não a 1600 ("~1600" no D1):
+ * com o menu lateral do sistema, a 1600 px ela deixava o painel com ~925 px, menos que a 1280. As zonas desciam (Telas 6 e
+ * 11), a barra verde quebrava em 2 linhas (Tela 6) e a Descrição saía da tabela da Ficha (medido em 04/12).
+ */
+const COMO_LER_AO_LADO = '(min-width: 1700px)';
+
+// Fora do hook: com a função nova a cada render, o React tirava e punha o ouvinte do matchMedia em toda renderização.
+function assinarComoLer(avisar: () => void): () => void {
+  const midia = window.matchMedia(COMO_LER_AO_LADO);
+  midia.addEventListener('change', avisar);
+  return () => midia.removeEventListener('change', avisar);
+}
+
+const lerComoLer = (): boolean => window.matchMedia(COMO_LER_AO_LADO).matches;
+
+function useComoLerAoLado(): boolean {
+  return useSyncExternalStore(assinarComoLer, lerComoLer);
+}
+
 interface ComoLerProps {
   /** As zonas numeradas, na ordem: "Onde estou:" e o texto. */
   itens: readonly { titulo: string; texto: string }[];
@@ -393,12 +414,12 @@ interface ComoLerProps {
 }
 
 /**
- * G8 e D1: "Como ler esta tela", "Por que assim" e "Números e nomes são ilustrativos.". A partir de 1600 px, numa coluna
+ * G8 e D1: "Como ler esta tela", "Por que assim" e "Números e nomes são ilustrativos.". A partir de 1700 px, numa coluna
  * ao lado do painel, como no PDF: o cartão branco do "Como ler", embaixo dele o cartão verde-claro "Por que assim" e, solto,
  * o aviso. Abaixo disso, embaixo do painel, tudo num "Como ler esta tela" fechado.
  */
 export function ComoLerEstaTela({ itens, porQue }: ComoLerProps): JSX.Element {
-  const aoLado = Grid.useBreakpoint().xxl === true;
+  const aoLado = useComoLerAoLado();
   const id = useId();
   // Fechado embaixo, não há h2 acima: "Por que assim" fica em negrito, sem virar um h3 solto na última zona.
   const TituloPorQue = aoLado ? 'h3' : 'p';

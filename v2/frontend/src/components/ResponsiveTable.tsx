@@ -14,12 +14,14 @@
  *   e sem paginação (o total seria o da carga anterior). Se o "Tentar de novo" carrega, as linhas
  *   tomam o lugar do botão: o foco que estava nele vai para a tabela (tabindex=-1 só nesse instante), não para o body;
  * - vazio da tela (`locale.emptyText`) na cor de texto secundário: a do AntD é a de desabilitado.
+ * - `expandirNaColuna`: o botão de expandir dentro da célula dessa coluna, sem a coluna própria de 40 px (que volta
+ *   quando a coluna sai da linha). Para a coluna de texto cortado que precisa da largura (Ficha do Semáforo).
  * Densidade: `middle` por padrão e `small` no celular (abaixo de `md`), para caber mais
  * colunas na linha antes de mandá-las para o detalhe.
  * Padrão: v2/docs/specs/frontend/pages.spec.md, "Padrão responsivo".
  */
-import { useEffect, useRef, type JSX, type ReactNode } from 'react';
-import { Alert, Button, Descriptions, Grid, Table, theme } from 'antd';
+import { useContext, useEffect, useRef, useState, type JSX, type Key, type MouseEvent, type ReactNode } from 'react';
+import { Alert, Button, ConfigProvider, Descriptions, Grid, Table, theme } from 'antd';
 import type { Breakpoint, TableProps } from 'antd';
 import type { ColumnType } from 'antd/es/table';
 import type { AnyObject } from 'antd/es/_util/type';
@@ -55,6 +57,8 @@ export interface ResponsiveTableProps<T extends AnyObject>
   erro?: string | null;
   /** Com `erro`, o botão "Tentar de novo". */
   onTentarDeNovo?: () => void;
+  /** `key` da coluna que leva o botão de expandir na célula, no lugar da coluna própria (quando ela está na linha). */
+  expandirNaColuna?: Key;
 }
 
 type Telas = Partial<Record<Breakpoint, boolean>>;
@@ -88,6 +92,7 @@ export default function ResponsiveTable<T extends AnyObject>({
   onTentarDeNovo,
   dataSource,
   locale,
+  expandirNaColuna,
   ...props
 }: ResponsiveTableProps<T>): JSX.Element {
   const telas = Grid.useBreakpoint();
@@ -97,6 +102,52 @@ export default function ResponsiveTable<T extends AnyObject>({
   const vazio = locale?.emptyText;
   const tabelaRef = useRef<HTMLDivElement>(null);
   const tentouDeNovo = useRef(false);
+  const prefixoDaTabela = useContext(ConfigProvider.ConfigContext).getPrefixCls('table');
+  const [abertas, setAbertas] = useState<readonly Key[]>([]);
+  // Sem `expandirNaColuna`, nenhuma: `coluna.key === undefined` acharia a 1ª coluna sem `key`.
+  const indiceDoBotao =
+    expandirNaColuna !== undefined && escondidas.length > 0 ? naLinha.findIndex((coluna) => coluna.key === expandirNaColuna) : -1;
+  const { rowKey } = props;
+  const chaveDa = (registro: T, indice: number): Key =>
+    typeof rowKey === 'function' ? rowKey(registro, indice) : (lerCampo(registro, rowKey ?? 'key') as Key);
+
+  // O botão do AntD, com as classes dele (o +/-), mas com o nome da linha: o padrão ("Expandir linha") é o mesmo em
+  // todas e não diz de quem é o detalhe.
+  const botaoDeExpandir = (prefixCls: string, expanded: boolean, record: T, alternar: (evento: MouseEvent<HTMLElement>) => void, classe = '') => (
+    <button
+      type="button"
+      className={`${prefixCls}-row-expand-icon ${prefixCls}-row-expand-icon-${expanded ? 'expanded' : 'collapsed'}${classe}`}
+      aria-label={`Expandir linha de ${nomeDaLinha(record)}`}
+      aria-expanded={expanded}
+      onClick={(evento) => {
+        alternar(evento);
+        evento.stopPropagation();
+      }}
+    />
+  );
+  const colunas =
+    indiceDoBotao < 0
+      ? naLinha
+      : naLinha.map((coluna, posicao) =>
+          posicao !== indiceDoBotao
+            ? coluna
+            : {
+                ...coluna,
+                render: (_valor: unknown, registro: T, indice: number) => {
+                  const chave = chaveDa(registro, indice);
+                  const aberta = abertas.includes(chave);
+                  return (
+                    <div className="flex items-start gap-2">
+                      <div className="min-w-0 flex-1">{conteudo(coluna, registro, indice)}</div>
+                      {botaoDeExpandir(prefixoDaTabela, aberta, registro, () =>
+                        setAbertas((atuais) => (aberta ? atuais.filter((k) => k !== chave) : [...atuais, chave])),
+                        ' mt-0.5 shrink-0',
+                      )}
+                    </div>
+                  );
+                },
+              },
+        );
 
   useEffect(() => {
     if (erro || !tentouDeNovo.current) return;
@@ -156,26 +207,18 @@ export default function ResponsiveTable<T extends AnyObject>({
         {...(erro && { pagination: false })}
         {...(textos && { locale: textos })}
         size={telas.md ? (size ?? 'middle') : 'small'}
-        columns={naLinha}
+        columns={colunas}
         tableLayout="fixed"
         {...(escondidas.length > 0 && {
           expandable: {
-            columnWidth: 40,
-            columnTitle: <span className="sr-only">Detalhes</span>,
-            // O botão do AntD, com as classes dele (o +/-), mas com o nome da linha: o padrão
-            // ("Expandir linha") é o mesmo em todas e não diz de quem é o detalhe.
-            expandIcon: ({ prefixCls, expanded, record, onExpand }) => (
-              <button
-                type="button"
-                className={`${prefixCls}-row-expand-icon ${prefixCls}-row-expand-icon-${expanded ? 'expanded' : 'collapsed'}`}
-                aria-label={`Expandir linha de ${nomeDaLinha(record)}`}
-                aria-expanded={expanded}
-                onClick={(evento) => {
-                  onExpand(record, evento);
-                  evento.stopPropagation();
-                }}
-              />
-            ),
+            ...(indiceDoBotao < 0
+              ? {
+                  columnWidth: 40,
+                  columnTitle: <span className="sr-only">Detalhes</span>,
+                  expandIcon: ({ prefixCls, expanded, record, onExpand }) =>
+                    botaoDeExpandir(prefixCls, expanded, record, (evento) => onExpand(record, evento)),
+                }
+              : { showExpandColumn: false, expandedRowKeys: [...abertas] }),
             expandedRowRender: (registro: T, indice: number) => (
               <Descriptions
                 size="small"

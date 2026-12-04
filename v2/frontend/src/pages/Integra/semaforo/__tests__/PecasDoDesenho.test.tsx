@@ -333,7 +333,8 @@ describe('G8 e D1 — "Como ler esta tela"', () => {
     { titulo: 'Visão de um olhar:', texto: 'quantos municípios em cada cor.' },
   ];
 
-  test('abaixo de 1600 px: fechado, embaixo do painel, num <details>', () => {
+  test('abaixo de 1700 px (também de 1600 a 1699, com o menu lateral): fechado, embaixo do painel, num <details>', () => {
+    act(() => definirLarguraTela(1699));
     render(<ComoLerEstaTela itens={ITENS} porQue="O Comitê decide município a município." />);
     const detalhes = screen.getByText('Como ler esta tela').closest('details');
     expect(detalhes).not.toBeNull();
@@ -346,8 +347,8 @@ describe('G8 e D1 — "Como ler esta tela"', () => {
     expect(detalhes?.querySelector('ol')).toHaveAttribute('role', 'list');
   });
 
-  test('a partir de 1600 px: coluna ao lado, aberta, com as zonas numeradas; embaixo, soltos, o "Por que assim" e o aviso', () => {
-    act(() => definirLarguraTela(1600));
+  test('a partir de 1700 px: coluna ao lado, aberta, com as zonas numeradas; embaixo, soltos, o "Por que assim" e o aviso', () => {
+    act(() => definirLarguraTela(1700));
     render(<ComoLerEstaTela itens={ITENS} porQue="O Comitê decide município a município." />);
     const lado = screen.getByRole('complementary', { name: 'Como ler esta tela' });
     expect(lado.closest('details')).toBeNull();
@@ -361,5 +362,30 @@ describe('G8 e D1 — "Como ler esta tela"', () => {
     const aviso = screen.getByText('Números e nomes são ilustrativos.');
     expect(lado.contains(aviso)).toBe(false);
     expect(porQue.parentElement!.contains(aviso)).toBe(false);
+  });
+
+  test('assina o matchMedia de 1700 px uma vez só, e não a cada render', () => {
+    // Troca a propriedade, e não o mock do setup (um spyOn nele chamaria a si mesmo).
+    const original = window.matchMedia;
+    const assinaturas = vi.fn();
+    window.matchMedia = (query) => {
+      const lista = original(query);
+      const assinar = lista.addEventListener.bind(lista);
+      if (query === '(min-width: 1700px)') {
+        lista.addEventListener = ((...args: Parameters<MediaQueryList['addEventListener']>) => {
+          assinaturas();
+          assinar(...args);
+        }) as MediaQueryList['addEventListener'];
+      }
+      return lista;
+    };
+    try {
+      const { rerender } = render(<ComoLerEstaTela itens={ITENS} porQue="Um." />);
+      rerender(<ComoLerEstaTela itens={ITENS} porQue="Dois." />);
+      rerender(<ComoLerEstaTela itens={ITENS} porQue="Três." />);
+      expect(assinaturas).toHaveBeenCalledTimes(1);
+    } finally {
+      window.matchMedia = original;
+    }
   });
 });

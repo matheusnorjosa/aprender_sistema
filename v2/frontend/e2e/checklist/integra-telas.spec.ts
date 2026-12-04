@@ -608,6 +608,68 @@ const PORTAS_DO_SEMAFORO: readonly TelaIntegra[] = [
   { path: '/integra/semaforo/rede', marco: 'Semáforo · visão geral da rede' },
 ];
 
+test.describe('Semáforo: a barra verde numa linha só no computador, em todos os perfis (i4 p02 a p15)', () => {
+  // A 1600 px, com o "Como ler" à direita, a barra da gestora pedagógica quebrava ("Municípios" numa 2ª linha): ele vai
+  // ao lado só de 1700 px em diante (medido em 04/12).
+  for (const tela of PORTAS_DO_SEMAFORO) {
+    for (const largura of [1280, 1600, 1699, 1700, 1920]) {
+      test(`${tela.path} a ${largura}px`, async ({ page, baseURL }) => {
+        const rede = vigiarRede(page, baseURL);
+        await entrar(page, 'superusuario', largura);
+        await page.goto(tela.path);
+        expect(await verificarTela(page, { marco: tela.marco }, rede)).toEqual([]);
+        const topos = await page
+          .getByRole('navigation', { name: 'Telas do Semáforo' })
+          .getByRole('link')
+          .evaluateAll((itens) => [...new Set(itens.map((a) => Math.round(a.getBoundingClientRect().top)))]);
+        expect(topos, 'os itens do menu em mais de uma linha').toHaveLength(1);
+      });
+    }
+  }
+});
+
+test.describe('Semáforo: o título e a caixa "Pergunta que a tela responde" no arranjo do desenho (G7)', () => {
+  // A regra da caixa com ao menos 36% da linha (o título longo quebra, T9-01) vale só para as Telas 9 e 11
+  // (`caixaAoLado`). Valendo para todas, a 1280 px o título do Comitê ia a 2 linhas ("Painel do Comitê de / Satisfação"),
+  // e o i4 p02 tem 1 (revisão de 04/12). Nas outras, o título fica numa linha, e de 1280 px para cima a caixa encolhe até
+  // 18rem para ficar à direita (a 1280, sobram 312 px ao lado do Comitê e da Tela 10).
+  const UMA_LINHA = [
+    { path: '/integra/semaforo/comite', titulo: 'Painel do Comitê de Satisfação' },
+    { path: '/integra/semaforo/gestora', titulo: 'Painel da gestora de referência' },
+    { path: '/integra/semaforo/rede', titulo: 'Semáforo · visão geral da rede' },
+    { path: '/integra/semaforo/pesquisa', titulo: 'Pesquisa de satisfação no celular' },
+  ] as const;
+  const CAIXA_AO_LADO = [
+    { path: '/integra/semaforo/escuta/nova', titulo: 'Registro da reunião de escuta e do momento reservado', linhas: 2 },
+    { path: '/integra/semaforo/configuracoes/parametros', titulo: 'Configurações · parâmetros do Semáforo', linhas: undefined },
+  ] as const;
+  const medir = async (page: Page, titulo: string) => {
+    const h1 = page.getByRole('heading', { level: 1, name: titulo });
+    await expect(h1).toBeVisible();
+    const caixa = page.locator('main#main p').filter({ hasText: 'Pergunta que a tela responde:' }).first();
+    const [t, c] = await Promise.all([h1.boundingBox(), caixa.boundingBox()]);
+    return { linhas: await linhasDoTexto(h1), aoLado: c!.x >= t!.x + t!.width && c!.y < t!.y + t!.height };
+  };
+  for (const largura of [1280, 1440]) {
+    for (const tela of UMA_LINHA) {
+      test(`${tela.path} a ${largura}px: o título numa linha e a caixa à direita (i4 p02)`, async ({ page }) => {
+        await entrar(page, 'superusuario', largura);
+        await page.goto(tela.path);
+        expect(await medir(page, tela.titulo)).toEqual({ linhas: 1, aoLado: true });
+      });
+    }
+    for (const tela of CAIXA_AO_LADO) {
+      test(`${tela.path} a ${largura}px: a caixa à direita do título (i4 p13 e p15)`, async ({ page }) => {
+        await entrar(page, 'superusuario', largura);
+        await page.goto(tela.path);
+        const { linhas, aoLado } = await medir(page, tela.titulo);
+        expect(aoLado, 'a caixa à direita do título').toBe(true);
+        if (largura === 1280 && tela.linhas) expect(linhas, 'o título em 2 linhas (T9-01)').toBe(tela.linhas);
+      });
+    }
+  }
+});
+
 test.describe('Semáforo: a barra verde quebra linha no celular sem nada por cima (especificação de fidelidade, 4.2)', () => {
   // 320 px é o zoom de 400% no computador (WCAG 1.4.10). A medida de rolagem não pega um item que passa por baixo do
   // sino: ele fica dentro da barra. Por isso a medida aqui é das caixas.
@@ -703,6 +765,36 @@ test.describe('Tela 11: a Z2 e a Z3 não passam por baixo da Z4 e da Z5 perto de
         expect(sobra, 'px de rolagem horizontal').toBe(0);
       });
     }
+  }
+
+  // i4 p15: o nome do indicador em até 2 linhas, mais o selo "sugestão", com a Z4 e a Z5 à direita da Z2 e da Z3. A 1280
+  // px, com 34% fixos, o Indicador tinha 131 px e "Média da pesquisa (escala de 1 a 4)" ocupava 3 linhas; de 1600 a
+  // 1699 px, com o "Como ler" à direita, 128 px e 4 linhas, e a Z4 e a Z5 chegaram a descer (medido em 04/12).
+  for (const largura of [1280, 1600, 1650, 1699, 1700]) {
+    test(`/integra/semaforo/configuracoes/parametros a ${largura}px: o nome de cada indicador da Z2 em até 2 linhas, e a Z4 à direita`, async ({ page, baseURL }) => {
+      const rede = vigiarRede(page, baseURL);
+      await entrar(page, 'superusuario', largura);
+      await page.goto('/integra/semaforo/configuracoes/parametros');
+      expect(await verificarTela(page, { marco: 'Configurações · parâmetros do Semáforo' }, rede)).toEqual([]);
+      const linhas = await page
+        .locator('main#main')
+        .getByRole('region', { name: /Faixas de cor dos indicadores/ })
+        .locator('tbody th[scope="row"]')
+        .evaluateAll((ths) =>
+          ths.map((th) => {
+            // Só o texto do nome (o primeiro nó), sem o selo.
+            const intervalo = document.createRange();
+            intervalo.selectNodeContents(th.firstChild!);
+            return `${th.firstChild!.textContent}: ${new Set([...intervalo.getClientRects()].map((r) => Math.round(r.top))).size}`;
+          }),
+        );
+      expect(linhas).toHaveLength(5);
+      expect(linhas.filter((l) => !/: [12]$/.test(l)), 'nomes em mais de 2 linhas').toEqual([]);
+      const main = page.locator('main#main');
+      const z3 = await main.getByRole('region', { name: /Prazos/ }).boundingBox();
+      const z4 = await main.getByRole('region', { name: /Regras do Semáforo/ }).boundingBox();
+      expect(z4!.x, 'a Z4 à direita da Z3, como no desenho').toBeGreaterThan(z3!.x + z3!.width);
+    });
   }
 });
 
@@ -1069,7 +1161,8 @@ test.describe('Semáforo · Tela 1: as 3 colunas e a decisão no arranjo do dese
   });
 
   // 1280x800, o notebook mais comum: a decisão com o erro da justificativa passa da tela e rola por dentro; a 820, cabe.
-  for (const altura of [800, 820]) {
+  // A 760 px, a menor altura com a decisão presa, é o caso mais apertado.
+  for (const altura of [760, 800, 820]) {
     test(`1280x${altura}: a decisão presa ao rolar mostra o "Confirmar cor" inteiro, também com o erro da justificativa`, async ({ page, baseURL }) => {
       const rede = vigiarRede(page, baseURL);
       await entrar(page, 'superusuario', 1280);
@@ -1077,10 +1170,12 @@ test.describe('Semáforo · Tela 1: as 3 colunas e a decisão no arranjo do dese
       await page.goto('/integra/semaforo/comite');
       expect(await verificarTela(page, MARCO_COMITE, rede)).toEqual([]);
       const main = page.locator('main#main');
-      // A coluna Verde inteira e um cartão lá embaixo: a página rola, e a decisão fica presa no topo.
+      // A coluna Verde inteira e um cartão no meio dela: a página rola, e a decisão fica presa no topo (com o último
+      // cartão, a página ia ao fim da grade, e a decisão se soltava).
       const verde = main.getByRole('region', { name: /^Verde · \d+$/ });
       await verde.getByRole('button', { name: /^\+ \d+ municípios?$/ }).click();
-      await verde.getByRole('button', { name: /-[A-Z]{2} / }).last().click();
+      const cartoes = verde.getByRole('button', { name: /-[A-Z]{2} / });
+      await cartoes.nth(Math.floor((await cartoes.count()) / 2)).click();
       const z6 = main.getByRole('region', { name: /^Decisão · / });
       await z6.getByRole('radio', { name: 'Vermelho' }).check();
       const botao = z6.getByRole('button', { name: 'Confirmar cor' });
@@ -1088,12 +1183,26 @@ test.describe('Semáforo · Tela 1: as 3 colunas e a decisão no arranjo do dese
       await expect(z6.getByText(/justificativa/i).first()).toBeVisible();
       expect(await z6.evaluate((el) => getComputedStyle(el).position), 'a decisão presa ao rolar').toBe('sticky');
       await botao.scrollIntoViewIfNeeded();
+      expect(Math.round(await z6.evaluate((el) => el.getBoundingClientRect().top)), 'a decisão presa no topo').toBe(72);
       const caixa = await botao.evaluate((el) => {
         const r = el.getBoundingClientRect();
         return { topo: r.top, baixo: r.bottom, tela: window.innerHeight };
       });
       expect(caixa.topo).toBeGreaterThanOrEqual(0);
       expect(caixa.baixo, 'o "Confirmar cor" inteiro na tela').toBeLessThanOrEqual(caixa.tela);
+      // O botão fixo "Dar feedback" não cobre o "Confirmar cor": as 4 pontas e o meio dos lados à vista (WCAG 2.4.11).
+      const cobertos = await botao.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return [r.left + 4, r.right - 4].flatMap((x) =>
+          [r.top + 2, r.top + r.height / 2, r.bottom - 2]
+            .filter((y) => {
+              const topo = document.elementFromPoint(x, y);
+              return !(topo === el || el.contains(topo));
+            })
+            .map((y) => `${Math.round(x)},${Math.round(y)}`),
+        );
+      });
+      expect(cobertos, 'pontos do "Confirmar cor" cobertos').toEqual([]);
     });
   }
 
@@ -1242,6 +1351,61 @@ test.describe('Semáforo · Tela 1: de volta da Ficha, o lugar na fila (N4)', ()
   }
 });
 
+test.describe('Semáforo · Tela 1: a Z6 com o espaçamento de texto da WCAG 1.4.12', () => {
+  const ESPACAMENTO_1_4_12 = '* { letter-spacing: 0.12em !important; word-spacing: 0.16em !important; line-height: 1.5 !important; } p { margin-bottom: 2em !important; }';
+  // A 1024 px, "Ocorrências" (92 px com o espaçamento) passava 50 px do rótulo e encostava na pílula do valor; a 1280, o
+  // texto cobria a pílula em 5 x 12 px (revisão de 04/12). O rótulo não encolhe abaixo da palavra mais longa: a pílula desce.
+  for (const largura of [1024, 1280]) {
+    test(`${largura}px: nenhum rótulo de indicador passa por cima do valor`, async ({ page, baseURL }) => {
+      const rede = vigiarRede(page, baseURL);
+      await entrar(page, 'superusuario', largura);
+      await page.goto('/integra/semaforo/comite');
+      expect(await verificarTela(page, { marco: 'Painel do Comitê de Satisfação' }, rede)).toEqual([]);
+      // A decisão que abre com a tela (Ibaretama-CE): o valor de Ocorrências ("1 reclamação · vermelho imediato") é o mais longo.
+      const indicadores = page.locator('main#main').getByRole('region', { name: /^Decisão · / }).getByRole('list', { name: 'Indicadores' });
+      await expect(indicadores).toBeVisible();
+      await page.addStyleTag({ content: ESPACAMENTO_1_4_12 });
+      await expect(indicadores.getByRole('listitem')).toHaveCount(5);
+      const cruzados = await indicadores.getByRole('listitem').evaluateAll((itens) =>
+        itens.flatMap((item) => {
+          const [rotulo, valor] = [...item.children];
+          const pilula = valor!.getBoundingClientRect();
+          const trecho = document.createRange();
+          trecho.selectNodeContents(rotulo!);
+          const cruza = [...trecho.getClientRects()].some(
+            (r) => r.width > 0 && r.right > pilula.left + 0.5 && r.left < pilula.right - 0.5 && r.bottom > pilula.top + 0.5 && r.top < pilula.bottom - 0.5,
+          );
+          return cruza ? [rotulo!.textContent] : [];
+        }),
+      );
+      expect(cruzados, 'rótulos por cima da pílula do valor').toEqual([]);
+    });
+  }
+});
+
+test.describe('Semáforo, Ficha aberta pelo Comitê (SPE): o "+" das Ocorrências mostra a Descrição inteira', () => {
+  // Exceção registrada (Para validar e pages.spec.md): com a Descrição cortada em 2 linhas, o "+" aparece para todos os
+  // perfis e mostra o texto inteiro; o desenho (i4 p03) não tem o "+" para a SPE e a Líder.
+  test('1280px: o "+" tem aria-expanded e abre o detalhe com a Descrição e o texto inteiro', async ({ page, baseURL }) => {
+    const rede = vigiarRede(page, baseURL);
+    await entrar(page, 'superusuario', 1280);
+    await page.goto('/integra/semaforo/comite');
+    expect(await verificarTela(page, { marco: 'Painel do Comitê de Satisfação' }, rede)).toEqual([]);
+    const main = page.locator('main#main');
+    await main.getByRole('region', { name: /^Decisão · / }).getByRole('link', { name: 'ficha completa' }).click();
+    await expect(main.getByRole('heading', { level: 1, name: 'Ficha do município' })).toBeVisible();
+    const tabela = main.getByRole('table', { name: 'Ocorrências' });
+    const mais = tabela.getByRole('button', { name: /^Expandir linha de ocorrência/ }).first();
+    await expect(mais).toHaveAttribute('aria-expanded', 'false');
+    const inteira = (await mais.locator('xpath=ancestor::td[1]').locator('.line-clamp-2').textContent())!.trim();
+    await mais.click();
+    await expect(mais).toHaveAttribute('aria-expanded', 'true');
+    const detalhe = tabela.locator('tr.ant-table-expanded-row').first();
+    await expect(detalhe.getByText('Descrição', { exact: true })).toBeVisible();
+    await expect(detalhe.getByText(inteira, { exact: true })).toBeVisible();
+  });
+});
+
 /** As palavras partidas entre duas linhas dentro do alvo (o texto só para leitor de tela não conta). */
 async function palavrasPartidas(alvo: Locator): Promise<string[]> {
   return alvo.evaluateAll((raizes) =>
@@ -1282,10 +1446,11 @@ async function tabelasQueVazam(alvo: Locator): Promise<string[]> {
 }
 
 test.describe('Semáforo, Ficha: as abas Ocorrências e Escutas sem palavra partida e sem tabela fora da Z4 (i4 p03 Z4)', () => {
-  // A 1280 px, a Descrição tinha 63 px, e "Queixa sobre a aplicação" partia sílaba por sílaba ("Descriç|ão"). A 1600 px,
-  // o "Como ler" abre a coluna dele à direita e a Z4 fica mais estreita que a 1599: a Descrição ficava com 0 px, a tabela
-  // passava 147 px por baixo da Z5 e "Encaminhamentos" partia. A medida de rolagem não pega isso: a página não rola.
-  for (const largura of [1024, 1280, 1600, 1920]) {
+  // A 1280 px, a Descrição tinha 63 px, e "Queixa sobre a aplicação" partia sílaba por sílaba ("Descriç|ão"). Com o "Como
+  // ler" à direita, a Z4 fica mais estreita: a Descrição ficava com 0 px, a tabela passava 147 px por baixo da Z5 e
+  // "Encaminhamentos" partia. A medida de rolagem não pega isso: a página não rola. A 1100 px, com o menu recolhido, a Z4
+  // tem menos de 612 px e a Descrição vai para o "+" (medido em 04/12).
+  for (const largura of [1024, 1100, 1280, 1440, 1600, 1620, 1700, 1920]) {
     for (const aba of ['', '?aba=escutas']) {
       test(`a ${largura}px${aba ? ', aba Escutas' : ''}: nenhuma palavra partida e a tabela dentro da Z4`, async ({ page, baseURL }) => {
         const rede = vigiarRede(page, baseURL);
@@ -1300,16 +1465,46 @@ test.describe('Semáforo, Ficha: as abas Ocorrências e Escutas sem palavra part
           const topos = await page.locator('main#main').getByRole('tab').evaluateAll((abas) => [...new Set(abas.map((a) => Math.round(a.getBoundingClientRect().top)))]);
           expect(topos, 'as abas da Z4 em mais de uma linha').toHaveLength(1);
         }
-        // A Descrição das ocorrências na linha a 1280 e a 1920 px (4.2); a 1024 e a 1600, ela fica no "+" (exceção medida).
-        if (!aba && (largura === 1280 || largura === 1920)) {
-          await expect(tabela.getByRole('columnheader', { name: 'Descrição' })).toBeVisible();
+        // A Descrição das ocorrências na linha de 1280 px em diante (4.2); a 1024, com o menu lateral, ela fica no "+"
+        // (exceção medida: a Z4 tem 539 px, e a Descrição ficaria com 73 px, menos que "complementar.").
+        if (!aba && largura >= 1280) {
+          const descricao = tabela.getByRole('columnheader', { name: 'Descrição' });
+          await expect(descricao).toBeVisible();
+          // i4 p03: a Descrição é a coluna mais larga. O "+" fica na célula dela, sem a coluna própria de 40 px, que o
+          // desenho não tem: a 1280 px ela passou de 133 para 173 px (04/12).
+          expect(await descricao.evaluate((th) => th.getBoundingClientRect().width), 'largura da Descrição').toBeGreaterThanOrEqual(160);
+          // i4 p03: cada descrição em 1 linha; numa coluna estreita ela ia a 5 a 7. Na linha, até 2; o resto, no "+".
+          // Mede a linha da tabela, e não o texto (o `line-clamp-2` já prende o texto em 2 linhas): 2 linhas de texto
+          // mais o espaçamento da célula.
+          const linhas = await tabela.locator('tbody tr.ant-table-row').evaluateAll((trs) =>
+            trs.map((tr) => {
+              const texto = tr.querySelector('.line-clamp-2');
+              if (!texto) return { altura: 0, limite: 0, cortada: false };
+              const celula = getComputedStyle(texto.closest('td')!);
+              const limite = 2 * parseFloat(getComputedStyle(texto).lineHeight) + parseFloat(celula.paddingTop) + parseFloat(celula.paddingBottom) + 2;
+              return { altura: tr.getBoundingClientRect().height, limite, cortada: texto.scrollHeight > texto.clientHeight + 1 };
+            }),
+          );
+          expect(linhas.filter((l) => l.limite > 0).length, 'a Descrição cortada na linha').toBeGreaterThan(0);
+          expect(linhas.filter((l) => l.altura > l.limite), 'linha da tabela com mais de 2 linhas de descrição').toEqual([]);
+          // A 1280 px (a largura da foto do dono), a ocorrência longa é cortada de fato, e o texto inteiro aparece no "+".
+          // Mais largo, ela cabe nas 2 linhas.
+          if (largura !== 1280) return;
+          const indiceCortada = linhas.findIndex((l) => l.cortada);
+          expect(indiceCortada, 'nenhuma descrição cortada: a ficha não tem a ocorrência longa').toBeGreaterThanOrEqual(0);
+          const linhaCortada = tabela.locator('tbody tr.ant-table-row').nth(indiceCortada);
+          const inteira = (await linhaCortada.locator('.line-clamp-2').textContent())!.trim();
+          await linhaCortada.getByRole('button', { name: /^Expandir linha de / }).click();
+          const detalhe = tabela.locator('tr.ant-table-expanded-row').first();
+          await expect(detalhe.getByText('Descrição', { exact: true })).toBeVisible();
+          await expect(detalhe.getByText(inteira, { exact: true })).toBeVisible();
         }
       });
     }
   }
 });
 
-test.describe('Semáforo a 1600 e 1920 px, com o "Como ler" à direita (G8): sem palavra partida, sem tabela fora do cartão', () => {
+test.describe('Semáforo a 1600, 1700 e 1920 px (o "Como ler" à direita a partir de 1700, G8): sem palavra partida, sem tabela fora do cartão', () => {
   const ROTAS = [
     [`/integra/semaforo/municipio/${MUNICIPIO_VERMELHO}`, 'Ficha do município'],
     [`/integra/semaforo/municipio/${MUNICIPIO_VERMELHO}?aba=escutas`, 'Ficha do município'],
@@ -1317,7 +1512,7 @@ test.describe('Semáforo a 1600 e 1920 px, com o "Como ler" à direita (G8): sem
     ['/integra/semaforo/pedagogica/relatorios', 'Relatórios do ciclo'],
     [`/integra/semaforo/escuta/nova?municipio=${MUNICIPIO_VERMELHO}`, 'Registro da reunião de escuta e do momento reservado'],
   ] as const;
-  for (const largura of [1600, 1920]) {
+  for (const largura of [1600, 1700, 1920]) {
     for (const [rota, marco] of ROTAS) {
       test(`${rota} a ${largura}px`, async ({ page, baseURL }) => {
         const rede = vigiarRede(page, baseURL);
@@ -1354,6 +1549,36 @@ test.describe('Semáforo, Tela 9: a tabela "Confirmar o cronograma" dentro do ca
       await page.addStyleTag({ content: ESPACAMENTO_DA_1_4_12 });
       const rola = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(rola, 'rolagem horizontal da página com o espaçamento da 1.4.12').toBe(0);
+      expect(await tabelasQueVazam(cartao), 'a tabela do cronograma passa da borda do cartão com o espaçamento da 1.4.12').toEqual([]);
+    });
+  }
+
+  // i4 p13: só "Formações previstas" e "Formações realizadas" quebram; as visitas ficam numa linha. A 1600 px, com o
+  // "Como ler" à direita, a coluna dos rótulos tinha 88 px e as 2 visitas quebravam (medido em 04/12).
+  for (const largura of [1280, 1440, 1600, 1650, 1700, 1920]) {
+    test(`a ${largura}px: "Visitas previstas" e "Visitas realizadas" numa linha, como no desenho`, async ({ page, baseURL }) => {
+      const rede = vigiarRede(page, baseURL);
+      await entrar(page, 'superusuario', largura);
+      await page.goto(`/integra/semaforo/escuta/nova?municipio=${MUNICIPIO_VERMELHO}`);
+      expect(await verificarTela(page, { marco: 'Registro da reunião de escuta e do momento reservado' }, rede)).toEqual([]);
+      const cartao = page.locator('main#main').getByRole('region', { name: 'Confirmar o cronograma' });
+      for (const rotulo of ['Visitas previstas', 'Visitas realizadas']) {
+        const linhas = await cartao.getByRole('rowheader', { name: rotulo }).evaluate((th) => {
+          const intervalo = document.createRange();
+          intervalo.selectNodeContents(th);
+          return new Set([...intervalo.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size;
+        });
+        expect(linhas, `"${rotulo}" em linhas`).toBe(1);
+      }
+      // T9-06: de 1440 px em diante, "Formações / previstas" em 2 linhas e o campo Confirmado com ~100 px, como no desenho
+      // (a 1600 px, o rótulo ficava numa linha e o campo com 56 px; revisão de 04/12).
+      if (largura >= 1440) {
+        expect(await linhasDoTexto(cartao.getByRole('rowheader', { name: 'Formações previstas' })), '"Formações previstas" em linhas').toBe(2);
+        const campo = await cartao.getByRole('spinbutton').first().boundingBox();
+        expect(campo!.width, 'largura do campo Confirmado').toBeGreaterThanOrEqual(90);
+      }
+      expect(await tabelasQueVazam(cartao), 'a tabela do cronograma passa da borda do cartão').toEqual([]);
+      await page.addStyleTag({ content: ESPACAMENTO_DA_1_4_12 });
       expect(await tabelasQueVazam(cartao), 'a tabela do cronograma passa da borda do cartão com o espaçamento da 1.4.12').toEqual([]);
     });
   }
@@ -1471,8 +1696,9 @@ test.describe('Tela 6 (gestora pedagógica): a Z1 e a Z2 sem palavra partida e o
   // A 1024 px, a coluna "Por que observar" chegou a 61 px, com "Municí|pio" e "amarel|o" partidos (o menu lateral come
   // a largura). A medida de rolagem não pega isso: a palavra quebra dentro da célula. A 576 px, a tabela partia
   // "Coordenad|or"; de 992 a 1004 px, a Z1 partia "observações". De 1600 a 1699 px, com o "Como ler" à direita, o
-  // motivo ficava com 90 a 122 px, em até 6 linhas: a Z4 e a Z5 descem, e a Z2 fica com a largura toda (medido em 04/12).
-  for (const largura of [576, 992, 1024, 1280, 1600, 1650, 1700]) {
+  // motivo ficava com 90 a 122 px, em até 6 linhas, e a Z4 e a Z5 desciam: o "Como ler" vai ao lado só de 1700 px em
+  // diante (medido em 04/12). De 1280 px em diante, a Z4 fica à direita da Z3 e as células da Z2, no alto (i4 p07).
+  for (const largura of [576, 992, 1024, 1280, 1600, 1650, 1699, 1700]) {
     test(`a ${largura}px: nenhuma palavra partida na Z1 e na Z2; na tabela, "Por que observar" com 140 px ou mais e linhas baixas`, async ({ page, baseURL }) => {
       const rede = vigiarRede(page, baseURL);
       await entrar(page, 'superusuario', largura);
@@ -1488,6 +1714,13 @@ test.describe('Tela 6 (gestora pedagógica): a Z1 e a Z2 sem palavra partida e o
         expect(alturas.length).toBeGreaterThan(0);
         // No desenho, 1 ou 2 linhas de texto; 3 linhas (~91 px) é o limite a 1280, com o menu lateral aberto.
         expect(Math.max(...alturas)).toBeLessThanOrEqual(92);
+      }
+      if (largura >= 1280) {
+        const z3 = await main.getByRole('region', { name: /^Registro da observação/ }).boundingBox();
+        const z4 = await main.getByRole('region', { name: /^Relatórios do ciclo/ }).boundingBox();
+        expect(z4!.x, 'a Z4 à direita da Z3, como no desenho').toBeGreaterThan(z3!.x + z3!.width);
+        const alinhamento = await z2.locator('tbody tr.ant-table-row td').evaluateAll((tds) => [...new Set(tds.map((td) => getComputedStyle(td).verticalAlign))]);
+        expect(alinhamento, 'as células da Z2 no alto da linha').toEqual(['top']);
       }
       const zonas = main.getByRole('region', { name: /^(Meus projetos e coordenadores|Observações de formação a fazer)/ });
       expect(await zonas.count()).toBe(2);
@@ -1509,6 +1742,52 @@ test.describe('Tela 6 (gestora pedagógica): a Z1 e a Z2 sem palavra partida e o
         }),
       );
       expect(partidas, 'palavras partidas entre duas linhas na Z1 e na Z2').toEqual([]);
+    });
+  }
+
+  // i4 p07: a coluna do motivo é ~2,7 vezes a do Coordenador, e "Município em amarelo: observação no ciclo" cabe numa
+  // linha. Sem largura no Coordenador, as duas dividiam o resto meio a meio, e o "ciclo" ia sozinho para a 2ª linha a
+  // 1600 px (revisão de 04/12).
+  for (const largura of [1600, 1920]) {
+    test(`a ${largura}px: na Z2, o motivo "Município em amarelo: observação no ciclo" numa linha`, async ({ page, baseURL }) => {
+      const rede = vigiarRede(page, baseURL);
+      await entrar(page, 'superusuario', largura);
+      await page.goto('/integra/semaforo/pedagogica');
+      expect(await verificarTela(page, { marco: 'Painel da gestora pedagógica' }, rede)).toEqual([]);
+      const z2 = page.locator('main#main').getByRole('region', { name: /^Observações de formação a fazer/ });
+      const celulas = z2.locator('tbody td').filter({ hasText: /^Município em amarelo: observação no ciclo$/ });
+      expect(await celulas.count(), 'nenhuma linha com o motivo do amarelo').toBeGreaterThan(0);
+      for (const celula of await celulas.all()) expect(await linhasDoTexto(celula)).toBe(1);
+    });
+  }
+
+  // i4 p07: a Z1 e a Z2 ficam soltas no painel, sem cartão; os rótulos dos números em 2 linhas, como no desenho (o da
+  // prévia do Indicador 3, em 3). A 1280 px, "observações feitas no semestre" ocupava 3 linhas (medido em 04/12).
+  for (const largura of [1280, 1600, 1920]) {
+    test(`a ${largura}px: a Z1 e a Z2 sem cartão em volta e os rótulos da Z1 nas linhas do desenho`, async ({ page, baseURL }) => {
+      const rede = vigiarRede(page, baseURL);
+      await entrar(page, 'superusuario', largura);
+      await page.goto('/integra/semaforo/pedagogica');
+      expect(await verificarTela(page, { marco: 'Painel da gestora pedagógica' }, rede)).toEqual([]);
+      const main = page.locator('main#main');
+      for (const nome of [/^Meus projetos e coordenadores/, /^Observações de formação a fazer/]) {
+        const estilo = await main.getByRole('region', { name: nome }).evaluate((el) => {
+          const cs = getComputedStyle(el);
+          return { borda: cs.borderTopWidth, fundo: cs.backgroundColor, espaco: cs.paddingTop };
+        });
+        expect(estilo, `${nome}`).toEqual({ borda: '0px', fundo: 'rgba(0, 0, 0, 0)', espaco: '0px' });
+      }
+      const linhas = await main
+        .getByRole('region', { name: /^Meus projetos e coordenadores/ })
+        .locator('li > span:last-child')
+        .evaluateAll((rotulos) =>
+          rotulos.map((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight))),
+        );
+      expect(linhas, 'linhas de cada rótulo da Z1').toHaveLength(4);
+      expect(linhas[0], '"observações feitas no semestre"').toBeLessThanOrEqual(2);
+      expect(linhas[1], 'a prévia do Indicador 3 (3 linhas no desenho)').toBeLessThanOrEqual(3);
+      expect(linhas[2], 'os municípios em vermelho').toBeLessThanOrEqual(2);
+      expect(linhas[3], 'os municípios em amarelo').toBeLessThanOrEqual(2);
     });
   }
 
@@ -1623,7 +1902,8 @@ test.describe('Tela 6 (gestora pedagógica): a Z1 e a Z2 sem palavra partida e o
 
 test.describe('Semáforo, Tela 9: a pílula do "Cronograma cumprido" fica em uma linha', () => {
   for (const largura of [1024, 1280]) {
-    test(`16,67% · vermelho a ${largura}px`, async ({ page, baseURL }) => {
+    // 1 de 6 = 16,666…%: as 2 casas cortam, sem arredondar (decisão 30, `duasCasas`).
+    test(`16,66% · vermelho a ${largura}px`, async ({ page, baseURL }) => {
       const rede = vigiarRede(page, baseURL);
       await entrar(page, 'superusuario', largura);
       await page.goto(`/integra/semaforo/escuta/nova?municipio=${MUNICIPIO_VERMELHO}`);
@@ -1636,8 +1916,8 @@ test.describe('Semáforo, Tela 9: a pílula do "Cronograma cumprido" fica em uma
         ['Visitas realizadas', '1'],
       ] as const;
       for (const [rotulo, valor] of numeros) await main.getByRole('spinbutton', { name: `${rotulo} Confirmado` }).fill(valor);
-      const selo = main.getByRole('region', { name: 'Confirmar o cronograma' }).locator('.sem-selo').filter({ hasText: '16,67%' });
-      await expect(selo).toHaveText('16,67% · vermelho');
+      const selo = main.getByRole('region', { name: 'Confirmar o cronograma' }).locator('.sem-selo').filter({ hasText: '16,66%' });
+      await expect(selo).toHaveText('16,66% · vermelho');
       // 24 px é uma linha; 44 px, duas.
       expect((await selo.boundingBox())!.height).toBeLessThan(30);
     });

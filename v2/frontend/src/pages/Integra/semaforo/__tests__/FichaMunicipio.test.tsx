@@ -83,7 +83,7 @@ afterEach(() => {
 
 /**
  * A largura da Z4, que escolhe as colunas das tabelas dela (o jsdom não tem layout). Medidas na prévia em 04/12: 539 px a
- * 1024, 633 a 1280, 753 a 1440 e 591 a 1600, quando o "Como ler" abre a coluna dele à direita.
+ * 1024, 633 a 1280 e 753 a 1440; com o "Como ler" à direita (a partir de 1700 px), a Z4 fica mais estreita.
  */
 function larguraDaZ4(px: number): void {
   globalThis.ResizeObserver = class {
@@ -467,8 +467,16 @@ describe('Ficha do município — Z4, histórico em 6 abas (T2-07 a T2-09, N13)'
     const abas = within(screen.getByRole('tablist', { name: 'Histórico do município' })).getAllByRole('tab');
     expect(abas.map((a) => a.textContent?.trim())).toEqual(ABAS);
     expect(abas[0]).toHaveAttribute('aria-selected', 'true');
-    // O cadeado de traço do desenho (`AbaConfidencial`), fora do nome lido.
+    // O cadeado de traço do desenho, fora do nome lido.
     expect(abas[2]!.querySelector('.anticon-lock')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  test('i4 p03: a aba do momento reservado no cinza das outras, sem o vermelho da Tela 9', async () => {
+    await abrir(HORIZONTE);
+    const reservado = screen.getByRole('tab', { name: 'Momento reservado · restrito' });
+    expect(reservado).toHaveStyle({ color: 'rgb(88, 96, 91)' });
+    // Nada dentro dela pinta o texto: a cor é a da aba.
+    expect(reservado.querySelector('[style*="color"]')).toBeNull();
   });
 
   test('L9: a aba ativa em verde; as outras no cinza do desenho, não em preto', async () => {
@@ -535,8 +543,9 @@ describe('Ficha do município — Z4, histórico em 6 abas (T2-07 a T2-09, N13)'
     larguraDaZ4(633);
     await abrir(HORIZONTE);
     const tabela = screen.getByRole('table', { name: 'Ocorrências' });
-    // T2-08: só as 6 colunas do desenho; as ações da gestora de referência ficam no "+", em qualquer largura.
-    expect(within(tabela).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Detalhes', 'Data', 'Origem', 'Tipo', 'Descrição', 'Status', 'Resposta']);
+    // T2-08: só as 6 colunas do desenho, sem a coluna do "+" (ele fica na célula da Descrição, que ganha a largura dela);
+    // as ações da gestora de referência ficam no "+", em qualquer largura.
+    expect(within(tabela).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Data', 'Origem', 'Tipo', 'Descrição', 'Status', 'Resposta']);
     // Decisão 50: 54 h da reclamação de 30/11 até a resposta de 02/12.
     expect(linhas('Ocorrências')).toEqual([
       '30/11RelacionamentoreclamaçãoQueixa sobre a aplicação do projeto: a formação começou sem o material dos professores.respondida54 h',
@@ -551,17 +560,40 @@ describe('Ficha do município — Z4, histórico em 6 abas (T2-07 a T2-09, N13)'
     medir.mockRestore();
   });
 
-  test('Ocorrências a 1600 px: a Z4 fica com 591 px (o "Como ler" vai para a direita), e a Descrição vai para o "+"', async () => {
+  test('Ocorrências com a Z4 de 612 px ou mais: a Descrição na linha em até 2 linhas, e o texto inteiro no "+" (i4 p03)', async () => {
+    // No desenho cada descrição ocupa 1 linha. Numa coluna estreita ela ia a 5 a 7 linhas (medido na prévia em 04/12):
+    // na linha, até 2 linhas (`line-clamp-2`); o texto inteiro fica no "+", com as ações da gestora.
     const user = userEvent.setup();
-    // A largura da janela não basta: a 1600 px a Z4 é mais estreita que a 1280 (foto rev3_ficha5_ocorrencias_1600).
-    definirLarguraTela(1600);
+    definirLarguraTela(1280);
+    larguraDaZ4(633);
+    await abrir(HORIZONTE);
+    const tabela = screen.getByRole('table', { name: 'Ocorrências' });
+    const texto = /^Queixa sobre a aplicação do projeto: a formação começou sem o material dos professores\.$/;
+    // O jsdom não tem layout: aqui só a classe. Quem mede o corte (2 linhas, texto maior que a caixa) é o e2e da Ficha.
+    expect(within(tabela).getByText(texto)).toHaveClass('line-clamp-2');
+    const mais = within(tabela).getByRole('button', { name: /^Expandir linha de ocorrência de 30\/11\/2026/ });
+    // O "+" na célula da Descrição, logo depois do texto cortado.
+    expect(mais.closest('td')).toHaveTextContent(texto);
+    expect(mais).toHaveAttribute('aria-expanded', 'false');
+    await user.click(mais);
+    expect(mais).toHaveAttribute('aria-expanded', 'true');
+    const detalhe = within(tabela).getByText('Ações da gestora').closest<HTMLElement>('tr.ant-table-expanded-row')!;
+    expect(within(detalhe).getByText('Descrição')).toBeInTheDocument();
+    expect(within(detalhe).getByText(texto)).not.toHaveClass('line-clamp-2');
+  });
+
+  test('Ocorrências com a Z4 abaixo de 612 px (591, com o menu recolhido a ~1100 px): a Descrição vai para o "+", inteira', async () => {
+    const user = userEvent.setup();
+    definirLarguraTela(1100);
     larguraDaZ4(591);
     await abrir(HORIZONTE);
     const tabela = screen.getByRole('table', { name: 'Ocorrências' });
     expect(within(tabela).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Detalhes', 'Data', 'Origem', 'Tipo', 'Status', 'Resposta']);
     await user.click(within(tabela).getByRole('button', { name: /^Expandir linha de ocorrência de 30\/11\/2026/ }));
     const detalhe = within(tabela).getByText('Ações da gestora').closest<HTMLElement>('tr.ant-table-expanded-row')!;
-    expect(detalhe).toHaveTextContent('Queixa sobre a aplicação do projeto');
+    // Uma vez só, sem corte.
+    expect(within(detalhe).getAllByText(/^Queixa sobre a aplicação do projeto/)).toHaveLength(1);
+    expect(within(detalhe).getByText(/^Queixa sobre a aplicação do projeto/)).not.toHaveClass('line-clamp-2');
     expect(within(detalhe).getByRole('button', { name: /^Rever para leve a ocorrência de 30\/11\/2026/ })).toBeInTheDocument();
   });
 

@@ -311,6 +311,73 @@ describe('ResponsiveTable', () => {
     expect(expandida.getByText('Gerência de Formação Continuada')).toBeInTheDocument();
   });
 
+  test('expandirNaColuna: o "+" dentro da célula da coluna, sem a coluna própria (Ficha do Semáforo, i4 p03)', async () => {
+    const user = userEvent.setup();
+    render(
+      <ResponsiveTable<Pessoa>
+        columns={[
+          { title: 'Nome', dataIndex: 'nome', key: 'nome' },
+          { title: 'Setor', dataIndex: 'setor', key: 'setor', responsive: VISIVEL_A_PARTIR.detalhe },
+        ]}
+        expandirNaColuna="nome"
+        dataSource={PESSOAS}
+        rowKey="id"
+        pagination={false}
+        nomeDaLinha={(pessoa) => pessoa.nome}
+      />,
+    );
+
+    // Sem a coluna de 40 px do botão: a largura fica para a coluna indicada.
+    expect(document.querySelector('.ant-table-row-expand-icon-cell')).toBeNull();
+    const maria = botaoExpandir()!;
+    expect(maria.closest('td')).toHaveTextContent('Maria Aparecida');
+    expect(maria).toHaveClass('ant-table-row-expand-icon');
+    expect(maria).toHaveAttribute('aria-expanded', 'false');
+
+    await user.click(maria);
+    expect(maria).toHaveAttribute('aria-expanded', 'true');
+    expect(botaoExpandir('José Ribamar')).toHaveAttribute('aria-expanded', 'false');
+    const expandida = within(document.querySelector<HTMLElement>('.ant-table-expanded-row')!);
+    expect(expandida.getByText('Gerência de Formação Continuada')).toBeInTheDocument();
+
+    await user.click(maria);
+    expect(maria).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('expandirNaColuna com a coluna fora da linha: o "+" volta para a coluna própria', () => {
+    definirLarguraTela(360);
+    render(
+      <ResponsiveTable<Pessoa>
+        columns={COLUNAS}
+        expandirNaColuna="email"
+        dataSource={PESSOAS}
+        rowKey="id"
+        pagination={false}
+        nomeDaLinha={(pessoa) => pessoa.nome}
+      />,
+    );
+
+    expect(botaoExpandir()!.closest('td')).toHaveClass('ant-table-row-expand-icon-cell');
+  });
+
+  test('sem expandirNaColuna, colunas sem key: o "+" fica na coluna própria (aba Formações do plano, no celular)', () => {
+    definirLarguraTela(360);
+    render(
+      <ResponsiveTable<Pessoa>
+        columns={[
+          { title: 'Nome', dataIndex: 'nome' },
+          { title: 'Setor', dataIndex: 'setor', responsive: VISIVEL_A_PARTIR.sm },
+        ]}
+        dataSource={PESSOAS}
+        rowKey="id"
+        pagination={false}
+        nomeDaLinha={(pessoa) => pessoa.nome}
+      />,
+    );
+
+    expect(botaoExpandir()!.closest('td')).toHaveClass('ant-table-row-expand-icon-cell');
+  });
+
   test('layout fixo: as colunas cabem na largura da tabela', () => {
     const { container } = renderTabela();
     expect(container.querySelector('table')).toHaveStyle({ tableLayout: 'fixed' });

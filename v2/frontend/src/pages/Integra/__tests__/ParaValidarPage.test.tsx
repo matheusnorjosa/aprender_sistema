@@ -1115,10 +1115,10 @@ describe('Para validar no dia 7', { timeout: 20000 }, () => {
     const desvios = await item(/^Tela 5: onde o protótipo saiu do desenho$/);
     expect(desvios).toHaveTextContent(/18 dos 24 primeiros nomes quebram no meio da palavra/);
     expect(desvios).toHaveTextContent(/\(a\) como está.*\(b\) as zonas 4 e 5 abaixo do mosaico/);
-    // Medido na prévia: o "Como ler esta tela" abre ao lado a 1600 px (o `2xl` do tailwind e o `xxl` do antd), e não a
-    // 1536; antes disso, o mosaico chega a 6 por linha.
+    // Medido na prévia em 04/12: o "Como ler esta tela" abre ao lado a 1700 px (`COMO_LER_AO_LADO`), e não a 1536 nem a
+    // 1600; antes disso, o mosaico chega a 6 por linha.
     expect(desvios).toHaveTextContent(
-      /5 a 1440 e 6 entre ~1545 e 1599 px; a partir de 1600 px a coluna "Como ler esta tela" vai para o lado e o mosaico volta a 3 \(4 a 1700, 5 a 1800 e 6 a 1920\)/,
+      /5 a 1440 e 6 entre ~1545 e 1699 px; a partir de 1700 px a coluna "Como ler esta tela" vai para o lado e o mosaico volta a 4 \(5 a 1800 e 6 a 1920\)/,
     );
     expect(desvios).not.toHaveTextContent(/1536/);
     // As listas de nome com a largura de "Todas ▾": os filtros numa linha a 1920 px, como no desenho (medido na prévia).

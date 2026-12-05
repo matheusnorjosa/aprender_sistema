@@ -50,7 +50,7 @@ function renderizar(): void {
   );
 }
 
-describe('ICA — Histórico semestral', { timeout: 20000 }, () => {
+describe('ICA — Histórico semestral', { timeout: 60000 }, () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });

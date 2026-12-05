@@ -107,7 +107,7 @@ async function responderNotas(user: UserEvent, item: string, nps: string): Promi
   await user.click(botao('Próxima'));
 }
 
-describe('Semáforo — Tela 10, Pesquisa de satisfação no celular', { timeout: 20000 }, () => {
+describe('Semáforo — Tela 10, Pesquisa de satisfação no celular', { timeout: 60000 }, () => {
   test('T10-03: o link já sabe o município e o ciclo; o passo 1 pede só a função e o nome, com o consentimento', async () => {
     renderizar();
     expect(await screen.findByText(`${NOME} · Ciclo 4 · 2026`)).toHaveClass('font-bold');

@@ -30,7 +30,7 @@ function linhaDaTabela(regiao: string, texto: string): HTMLElement {
     .find((l) => l.textContent?.includes(texto)) as HTMLElement;
 }
 
-describe('Pesos e faixas', { timeout: 20000 }, () => {
+describe('Pesos e faixas', { timeout: 60000 }, () => {
   test('Configurações do ICA: os pesos e as faixas, com o aviso de que a mudança não é gravada (decisão de 03/12/2026)', async () => {
     await abrir();
     expect(

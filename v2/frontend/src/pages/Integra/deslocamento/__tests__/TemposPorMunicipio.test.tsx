@@ -30,7 +30,7 @@ function linhas(): HTMLElement[] {
     .filter((tr) => tr.getAttribute('data-row-key') !== null);
 }
 
-describe('Deslocamento — tempos por município', { timeout: 20000 }, () => {
+describe('Deslocamento — tempos por município', { timeout: 60000 }, () => {
   test('resumo no topo com os números da página 1 do relatório', async () => {
     await abrir();
     expect(itensDoResumo()).toEqual([

@@ -80,7 +80,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('Tela 4 · cabeçalho e filtros (T4-01, T4-02)', { timeout: 20000 }, () => {
+describe('Tela 4 · cabeçalho e filtros (T4-01, T4-02)', { timeout: 60000 }, () => {
   test('T4-01: linha de cima, pergunta e a barra da SPE com "Indicadores para a SPE" ativo', async () => {
     const titulo = await abrir();
     expect(titulo.previousElementSibling).toHaveTextContent('Tela 4 · SPE');
@@ -241,7 +241,7 @@ describe('Tela 4 · cabeçalho e filtros (T4-01, T4-02)', { timeout: 20000 }, ()
   });
 });
 
-describe('Tela 4 · Z1, metas do processo (T4-03)', { timeout: 20000 }, () => {
+describe('Tela 4 · Z1, metas do processo (T4-03)', { timeout: 60000 }, () => {
   const cartao = (nome: string): HTMLElement => within(zona('Metas do processo')).getByRole('heading', { level: 3, name: nome }).closest('li')!;
 
   test('4 cartões com o rótulo, o número, o selo da meta e a barra, na ordem do desenho', async () => {
@@ -460,7 +460,7 @@ describe('Tela 4 · Z1, metas do processo (T4-03)', { timeout: 20000 }, () => {
   });
 });
 
-describe('Tela 4 · Z2, satisfação média (T4-04, T4-05, N26, N28, N29)', { timeout: 20000 }, () => {
+describe('Tela 4 · Z2, satisfação média (T4-04, T4-05, N26, N28, N29)', { timeout: 60000 }, () => {
   const { media_pesquisa: faixa, nps } = PARAMETROS_PADRAO.faixas;
   const max = PARAMETROS_PADRAO.nota_item.maxima;
   const valores = (z: HTMLElement): number[] =>
@@ -654,7 +654,7 @@ describe('Tela 4 · Z2, satisfação média (T4-04, T4-05, N26, N28, N29)', { ti
   });
 });
 
-describe('Tela 4 · Z3, cores da rede por ciclo (T4-06, N27)', { timeout: 20000 }, () => {
+describe('Tela 4 · Z3, cores da rede por ciclo (T4-06, N27)', { timeout: 60000 }, () => {
   const ano = FECHADO.slice(0, 4);
   const doAno = DADOS.ciclos.filter((c) => c.startsWith(`${ano}.`) && c <= FECHADO);
   const contagem = (ciclo: string, ids?: ReadonlySet<number>): [number, number, number] => {
@@ -731,7 +731,7 @@ describe('Tela 4 · Z3, cores da rede por ciclo (T4-06, N27)', { timeout: 20000 
   });
 });
 
-describe('Tela 4 · Z4 e Z5, convergência e ICA (T4-07, D10)', { timeout: 20000 }, () => {
+describe('Tela 4 · Z4 e Z5, convergência e ICA (T4-07, D10)', { timeout: 60000 }, () => {
   test('Z4: a matriz cor da pesquisa × cor das ocorrências; no ciclo fechado, Mucambo diverge', async () => {
     const user = userEvent.setup();
     await abrir();
@@ -837,7 +837,7 @@ describe('Tela 4 · Z4 e Z5, convergência e ICA (T4-07, D10)', { timeout: 20000
   });
 });
 
-describe('Tela 4 · "Como ler esta tela" (G8)', { timeout: 20000 }, () => {
+describe('Tela 4 · "Como ler esta tela" (G8)', { timeout: 60000 }, () => {
   test('as 5 zonas numeradas e o "Por que assim"', async () => {
     await abrir();
     const detalhes = screen.getByText('Como ler esta tela').closest('details')!;

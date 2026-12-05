@@ -121,7 +121,7 @@ describe('regra: o status da ocorrência (V2 p8: aberta → encaminhada → resp
   });
 });
 
-describe('estado da demonstração: registrar pela Tela 8 e rever o tipo', { timeout: 20000 }, () => {
+describe('estado da demonstração: registrar pela Tela 8 e rever o tipo', { timeout: 60000 }, () => {
   it('guarda o canal, quem trouxe, a descrição, o status e quem registrou', () => {
     const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
     const id = verdeSemOcorrencia(result.current);

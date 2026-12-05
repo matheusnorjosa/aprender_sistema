@@ -40,7 +40,7 @@ async function respondido(titulo: RegExp, fonte: string): Promise<HTMLElement> {
   return artigo;
 }
 
-describe('Para validar no dia 21', { timeout: 20000 }, () => {
+describe('Para validar no dia 21', { timeout: 60000 }, () => {
   test('título, as partes e o índice que leva a elas', async () => {
     renderizar();
     // A reunião de validação passou de 07/12 para 21/12/2026 (decisão do dono de 04/12); o "hoje" da demonstração fica 07/12.

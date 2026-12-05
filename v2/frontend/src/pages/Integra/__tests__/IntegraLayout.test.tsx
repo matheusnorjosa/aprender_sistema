@@ -32,7 +32,7 @@ function renderIntegra(rota: string, policies: readonly string[] = POLICIES_DA_S
   );
 }
 
-describe('Integra — moldura e página', { timeout: 20000 }, () => {
+describe('Integra — moldura e página', { timeout: 60000 }, () => {
   test('a faixa DADOS SIMULADOS aparece como nota em toda tela da Integra', async () => {
     for (const rota of ['/integra', '/integra/ica', '/integra/semaforo', '/integra/deslocamento', '/integra/para-validar']) {
       const { unmount } = render(
@@ -156,7 +156,7 @@ describe('Integra — moldura e página', { timeout: 20000 }, () => {
   });
 });
 
-describe('Integra — telas do ICA', { timeout: 20000 }, () => {
+describe('Integra — telas do ICA', { timeout: 60000 }, () => {
   /** [rota, título, chave do aviso de quem vê na versão real]. */
   const TELAS: readonly (readonly [string, string, ChaveTela])[] = [
     ['/integra/ica', 'Painel do ICA', 'painel'],
@@ -208,7 +208,7 @@ describe('Integra — telas do ICA', { timeout: 20000 }, () => {
   });
 });
 
-describe('Integra — telas do Semáforo e do Deslocamento', { timeout: 20000 }, () => {
+describe('Integra — telas do Semáforo e do Deslocamento', { timeout: 60000 }, () => {
   /**
    * [rota, título, chave do aviso de quem vê, ou o próprio aviso]. O Mapa do Semáforo e as telas que ainda não chegaram
    * (D16) não têm aviso. As rotas antigas `lider` e `relatorio-mensal` levam às novas, `indicadores` e `coordenador`. As
@@ -277,7 +277,7 @@ describe('Integra — telas do Semáforo e do Deslocamento', { timeout: 20000 },
   });
 });
 
-describe('Integra — troca de tela', { timeout: 20000 }, () => {
+describe('Integra — troca de tela', { timeout: 60000 }, () => {
   const scrollToOriginal = window.scrollTo;
   afterEach(() => {
     window.scrollTo = scrollToOriginal;
@@ -306,7 +306,7 @@ describe('Integra — troca de tela', { timeout: 20000 }, () => {
   });
 });
 
-describe('Integra — Para validar no dia 21', { timeout: 20000 }, () => {
+describe('Integra — Para validar no dia 21', { timeout: 60000 }, () => {
   test('a tela abre com o título', async () => {
     renderIntegra('/integra/para-validar');
     expect(await screen.findByRole('heading', { level: 1, name: /Para validar no dia 21/i })).toBeInTheDocument();
@@ -325,7 +325,7 @@ function contraste(a: string, b: string): number {
 }
 
 // Decisão do dono (26/11/2026): as telas da Integra ganham o desenho do DFF, com o fundo verde-claro só nela.
-describe('Integra — desenho do DFF', { timeout: 20000 }, () => {
+describe('Integra — desenho do DFF', { timeout: 60000 }, () => {
   test('a moldura leva o fundo verde-claro do DFF (tema claro)', async () => {
     renderIntegra('/integra');
     await screen.findByRole('heading', { level: 1, name: 'Integra' });

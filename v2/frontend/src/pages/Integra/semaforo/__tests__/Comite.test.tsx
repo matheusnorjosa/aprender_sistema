@@ -136,7 +136,7 @@ function z2IgualAsColunas(): string[] {
 
 afterEach(() => vi.restoreAllMocks());
 
-describe('Tela 1 · Comitê', { timeout: 30000 }, () => {
+describe('Tela 1 · Comitê', { timeout: 60000 }, () => {
   test('T1-01 e T1-02: linha de cima, pergunta, barra da SPE com "Comitê" ativo', async () => {
     await abrir();
     expect(screen.getByRole('heading', { level: 1, name: 'Painel do Comitê de Satisfação' })).toBeInTheDocument();

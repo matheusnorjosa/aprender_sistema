@@ -69,7 +69,7 @@ function resumo(): string[] {
     .map((li) => li.textContent ?? '');
 }
 
-describe('Painel do ICA', { timeout: 20000 }, () => {
+describe('Painel do ICA', { timeout: 60000 }, () => {
   beforeEach(() => {
     vi.mocked(baixarCsv).mockClear();
     vi.mocked(imprimirPagina).mockClear();

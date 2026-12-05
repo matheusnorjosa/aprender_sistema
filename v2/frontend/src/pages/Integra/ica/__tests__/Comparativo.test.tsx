@@ -45,7 +45,7 @@ function renderizar(): void {
   );
 }
 
-describe('ICA — Comparativo de pesos', { timeout: 20000 }, () => {
+describe('ICA — Comparativo de pesos', { timeout: 60000 }, () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });

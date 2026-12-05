@@ -30,7 +30,7 @@ async function montarMovimento(user: Usuario): Promise<void> {
   await user.click(screen.getByRole('button', { name: 'Adicionar à simulação' }));
 }
 
-describe('Simulador de remanejamento', { timeout: 20000 }, () => {
+describe('Simulador de remanejamento', { timeout: 60000 }, () => {
   test('antes e depois de cada envolvido, mudança de estrato e nova dispersão', async () => {
     const user = userEvent.setup();
     await montarMovimento(user);

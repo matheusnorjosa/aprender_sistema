@@ -133,7 +133,8 @@ export function linhasDeTarefas(
   }
 
   // A pesquisa do ciclo (B1b): sem envio registrado, "Enviar a pesquisa do ciclo", que vence no início do ciclo (d3 p14);
-  // com o envio, a pesquisa sem resposta, até o prazo do município (10 dias depois do envio dele).
+  // com o envio, a pesquisa sem resposta, com o prazo do município (10 dias depois do envio dele); depois do prazo, a
+  // linha fica, vencida, como o painel da gestora conta ("prazo encerrado").
   for (const m of municipios) {
     const envio = envioDaPesquisa(dados, m.id, dados.ciclo_atual, hoje);
     if (envio === null) {
@@ -142,7 +143,7 @@ export function linhasDeTarefas(
       continue;
     }
     const prazo = prazoDaPesquisa(envio, p);
-    if (hoje > prazo || respondeuAPesquisa(dados, m, p)) continue;
+    if (respondeuAPesquisa(dados, m, p)) continue;
     const tarefa = `Pesquisa sem resposta (${diasCorridos(p.dias_pesquisa)})`;
     linhas.push({ chave: `p${m.id}`, tipo: 'pesquisa', municipio: m, cor: corDe(m), tarefa, prazo, situacao: situacaoDoPrazo(prazo, hoje), evidencia: 'Resposta do articulador' });
   }

@@ -464,8 +464,11 @@ export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemafo
       // V2 p14: a ata que entra agora (e não o momento reservado sozinho) conclui a reunião com a Secretaria.
       const ataEm = reuniao.ata_em;
       const ataNova = ataEm !== null && !d.reunioes.some((r) => r.id === reuniao.id && r.ata_em !== null);
-      // B5: as tarefas contam do registro (a ata, ou hoje no momento reservado), não do dia da reunião.
-      return comDado(ataNova ? concluirReuniaoComSecretaria(depois, reuniao, ataEm) : depois, reuniao.municipio, ataEm ?? d.data_referencia);
+      // B5: as tarefas contam do registro (a ata nova, ou hoje no momento reservado), não do dia da reunião nem da ata
+      // que já estava registrada.
+      return ataNova
+        ? comDado(concluirReuniaoComSecretaria(depois, reuniao, ataEm), reuniao.municipio, ataEm)
+        : comDado(depois, reuniao.municipio, d.data_referencia);
     }
     case 'rascunho': {
       const rascunhos: Record<number, RascunhoEscuta> = { ...estado.rascunhos };

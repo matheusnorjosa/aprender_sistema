@@ -1166,6 +1166,32 @@ describe('useSemaforoDemo — reunião de escuta da Tela 9', { timeout: 20000 },
     expect(tarefas.filter((t) => estadoDaTarefa(t, '2026-12-04') === 'vencida')).toEqual([]);
   });
 
+  it('B5 (d3 p13 e p14, regra 2): o reservado de uma reunião com a ata de 27/11 registrado hoje: o vermelho e as tarefas contam de hoje, não da ata', () => {
+    const id = verdeTranquilo(renderHook(() => useSemaforoDemo(), { wrapper }).result.current);
+    const { reservado: _sem, ...modelo } = original.reunioes.find((r) => r.ata_em !== null)!;
+    const comAta = { ...modelo, id: Math.max(...original.reunioes.map((r) => r.id)) + 1, municipio: id, data: '2026-11-27', ata_em: '2026-11-27' };
+    const comAAta = ({ children }: { children: ReactNode }) => (
+      <SemaforoDemoProvider dados={{ ...original, reunioes: [...original.reunioes, comAta] }}>{children}</SemaforoDemoProvider>
+    );
+    const { result } = renderHook(() => useSemaforoDemo(), { wrapper: comAAta });
+    act(() => {
+      const r = result.current.registrarMomentoReservado({
+        municipio: id,
+        reuniao: comAta.id,
+        data: '2026-11-27',
+        hora: '10:00',
+        percepcoes: 'O articulador relatou a formação cancelada.',
+        ocorrencias: [{ descricao: 'Formação cancelada sem aviso', tipo: 'reclamacao' }],
+      });
+      expect(r.ok).toBe(true);
+    });
+    const s = result.current.situacoes.find((x) => x.municipio === id)!;
+    expect(s.decisao_vigente).toMatchObject({ origem: 'vermelho_automatico', publicada_em: REF });
+    const tarefas = result.current.dados.tarefas.filter((t) => t.municipio === id && t.criada_em === REF);
+    expect(tarefas.find((t) => t.chave === 'contato_48h')?.prazo_em).toBeDefined();
+    expect(tarefas.filter((t) => estadoDaTarefa(t, REF) === 'vencida')).toEqual([]);
+  });
+
   it('S9: o momento reservado entra à parte da ata; as ocorrências contam sem o texto confidencial', () => {
     const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
     const id = verdeTranquilo(result.current);

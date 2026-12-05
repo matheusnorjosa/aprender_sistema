@@ -57,6 +57,17 @@ describe('B1b: envio da pesquisa por município', () => {
     }
   });
 
+  it('depois do prazo do município, a pesquisa sem resposta continua na lista, vencida: o painel conta o município e o link dele leva a ela', () => {
+    // Jequié enviou em 01/12 e não respondeu: o prazo acaba em 11/12. Em 12/12, a linha fica, como "vencida".
+    const jequie = DADOS.municipios.find((m) => m.nome === HISTORIAS_SEMAFORO.sem_resposta_dois_ciclos.nome)!;
+    const depoisDoPrazo = ({ children }: { children: ReactNode }) => (
+      <SemaforoDemoProvider dados={{ ...DADOS, data_referencia: '2026-12-12' }}>{children}</SemaforoDemoProvider>
+    );
+    const { result } = renderHook(() => useSemaforoDemo(), { wrapper: depoisDoPrazo });
+    const linhas = linhasDeTarefas(result.current.dados, result.current.situacoes, [jequie]);
+    expect(linhas.find((l) => l.tipo === 'pesquisa')).toMatchObject({ prazo: '2026-12-11', situacao: 'vencida' });
+  });
+
   it('"Enviar a pesquisa do ciclo" vence no início do ciclo; registrar o envio conclui a tarefa e abre o prazo de 10 dias', () => {
     const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
     const m = SEM_ENVIO[0]!;

@@ -1178,6 +1178,10 @@ describe('Ficha do município — a gestora que não é a de referência acompan
     const aviso = screen.getByRole('note');
     expect(aviso).toHaveTextContent(AVISO);
     expect(aviso).toHaveTextContent(`Gestora de referência: ${NOME_DE_B}.`);
+    // A lista inteira da decisão de 04/12 (item 2): o que fica só com a gestora de referência.
+    expect(aviso).toHaveTextContent(
+      'Você acompanha este município: o momento reservado, a reunião de escuta, as tarefas, os alertas, o envio da pesquisa e o tratamento das ocorrências ficam com ela.',
+    );
     // Sem a aba do momento reservado (pedida pelo endereço, abre Ocorrências).
     const abas = within(screen.getByRole('tablist')).getAllByRole('tab').map((a) => a.textContent?.trim());
     expect(abas).toEqual(['Ocorrências', 'Escutas', 'Observações', 'Pesquisas', 'Histórico']);

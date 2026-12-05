@@ -969,7 +969,8 @@ function Ficha(): JSX.Element {
           {!daRef && (
             <p role="note" className="m-0 mt-2 sm:pl-8">
               Gestora de referência: <strong>{gestora?.nome ?? 'não definida'}</strong>. Você acompanha este município: o momento
-              reservado, a escuta e o tratamento das ocorrências ficam com ela.
+              reservado, a reunião de escuta, as tarefas, os alertas, o envio da pesquisa e o tratamento das ocorrências ficam
+              com ela.
             </p>
           )}
         </div>

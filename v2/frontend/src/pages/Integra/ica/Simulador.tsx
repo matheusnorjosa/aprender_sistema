@@ -493,7 +493,7 @@ export default function Simulador(): JSX.Element {
           className="mb-3"
           type="info"
           showIcon
-          message="Como na decisão 20: a gestora pedagógica propõe, a SPE aprova e aplica, com data de vigência. O PDF dizia que a Líder aprovava. A Líder do NFP só consulta até existir a marca de cargo; depois de 07/12 ela sai do ICA (decisão do dono de 03/12/2026, ver Para validar)."
+          message="Como na decisão 20: a gestora pedagógica propõe, a SPE aprova e aplica, com data de vigência. O PDF dizia que a Líder aprovava. A Líder do NFP só consulta até existir a marca de cargo; depois da validação de 21/12, a marca de cargo tira do ICA a Líder e a Diretoria, que segue a Líder (decisões do dono de 03/12 e 04/12/2026, ver Para validar)."
         />
         {daSessao.length === 0 ? (
           <p>

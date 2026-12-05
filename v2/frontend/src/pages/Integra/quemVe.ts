@@ -257,7 +257,7 @@ export const DECIDIDO: readonly { numero: number; texto: string }[] = [
   {
     numero: 68,
     texto:
-      'Depois da remodelagem das gerências, só a Gerente Operacional aprova os eventos da Superintendência. Isso muda o poder de aprovar no sistema inteiro: plano próprio, com a medição de quem perde, depois de 07/12.',
+      'Depois da remodelagem das gerências, só a Gerente Operacional aprova os eventos da Superintendência. Isso muda o poder de aprovar no sistema inteiro: plano próprio, com a medição de quem perde, depois da validação de 21/12.',
   },
   {
     numero: 69,

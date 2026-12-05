@@ -304,6 +304,9 @@ describe('quem vê cada tela na versão real', () => {
     // Revistas em 04/12/2026 (decisões do dono e releitura do d3).
     for (const n of [19, 36, 52, 62, 76, 78, 90]) expect(DECIDIDO.find((d) => d.numero === n)!.texto, `decisão ${n}`).toMatch(/Revista em 04\/12/);
     for (const d of DECIDIDO) expect(d.texto.trim(), `decisão ${d.numero}`).not.toBe('');
+    // A reunião de validação passou de 07/12 para 21/12 (decisão do dono de 04/12): o plano da decisão 68 vem depois dela.
+    expect(DECIDIDO.find((d) => d.numero === 68)!.texto).toMatch(/depois da validação de 21\/12\.$/);
+    for (const d of DECIDIDO) expect(d.texto, `decisão ${d.numero}`).not.toMatch(/depois de 07\/12/);
     // Decisão 57: zerar contagem nunca apaga dado.
     expect(DECIDIDO.find((d) => d.numero === 57)!.texto).toMatch(/nunca apaga/);
     // Decisão 81 com as palavras do documento e a revisão da D22 (03/12): a ficha A vem pré-preenchida.

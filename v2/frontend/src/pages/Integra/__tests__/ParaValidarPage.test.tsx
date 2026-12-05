@@ -1330,6 +1330,14 @@ describe('Para validar no dia 21', { timeout: 20000 }, () => {
     }
   });
 
+  test('a linha do tempo da Ficha: o C1 · 2025 entra depois da demonstração na reunião de 21/12 (a reunião saiu de 07/12)', async () => {
+    renderizar();
+    const artigo = await item(/^Ficha do município: a linha do tempo com 7 pontos/);
+    expect(artigo).toHaveTextContent('que as histórias da demonstração na reunião de 21/12 usam');
+    expect(artigo).toHaveTextContent('Pendência: o C1 · 2025 entra depois da demonstração na reunião de 21/12');
+    expect(artigo).not.toHaveTextContent('07/12');
+  });
+
   // Guarda local: a lista dos nomes reais fica fora do git (ver `nomesReais.ts`); sem ela, o teste é pulado.
   test.skipIf(!guardaDeNomesReaisAtiva)('não usa nomes de pessoas reais da ata nem dos PDFs', async () => {
     renderizar();

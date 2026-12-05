@@ -507,12 +507,12 @@ const TEMAS: Tema[] = [
         origem: 'Desenho V3 (i4 p03, zona 2) e o calendário de 4 ciclos por ano (motor1)',
         oQueDiz: 'A linha do tempo das cores tem 8 pontos, de C1 · 2025 a C4 · 2026: dois anos.',
         prototipo:
-          'Os dados simulados começam no Ciclo 2 · 2025, e a linha do tempo tem 7 pontos (C2 · 2025 a C4 · 2026). Acrescentar o Ciclo 1 · 2025 muda o sorteio de toda a história simulada (as cores, as ocorrências e as tarefas de todos os municípios), que as histórias da demonstração de 07/12 usam; por isso fica para depois.',
-        paraDecidir: 'Acrescentar o C1 · 2025 depois de 07/12, para a linha do tempo ter os dois anos do desenho?',
+          'Os dados simulados começam no Ciclo 2 · 2025, e a linha do tempo tem 7 pontos (C2 · 2025 a C4 · 2026). Acrescentar o Ciclo 1 · 2025 muda o sorteio de toda a história simulada (as cores, as ocorrências e as tarefas de todos os municípios), que as histórias da demonstração na reunião de 21/12 usam; por isso fica para depois.',
+        paraDecidir: 'Acrescentar o C1 · 2025 depois de 21/12, para a linha do tempo ter os dois anos do desenho?',
         decidido: {
           fonte: 'Segue o documento (d3 p18, 10.3)',
           resposta:
-            'Um marcador por ciclo publicado, com a decisão do Comitê. Pendência: o C1 · 2025 entra depois da demonstração de 07/12, para a linha do tempo ter os dois anos do desenho.',
+            'Um marcador por ciclo publicado, com a decisão do Comitê. Pendência: o C1 · 2025 entra depois da demonstração na reunião de 21/12, para a linha do tempo ter os dois anos do desenho.',
         },
       },
       {

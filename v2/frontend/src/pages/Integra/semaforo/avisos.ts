@@ -107,7 +107,6 @@ function perfisDeQuemAge(quem: string): Destinatario[] {
   return lista;
 }
 
-
 /**
  * Os avisos que as rotinas e os eventos teriam mandado de `hoje − DIAS_DO_SINO` até `hoje`, do mais novo ao mais antigo.
  * `situacoes` dá a cor em vigor; `p`, os parâmetros do ciclo aberto.

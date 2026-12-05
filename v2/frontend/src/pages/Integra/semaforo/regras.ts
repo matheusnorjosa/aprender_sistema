@@ -496,8 +496,6 @@ function reuniaoDeEscuta(meses: number): string {
  */
 export const ENVIO_DA_PESQUISA = {
   titulo: 'Enviar a pesquisa do ciclo',
-  quem_age: 'Gestora de referência',
-  prazo_texto: 'no início de cada ciclo',
   evidencia: 'Envio registrado',
 } as const;
 

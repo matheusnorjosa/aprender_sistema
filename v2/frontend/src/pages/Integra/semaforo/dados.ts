@@ -8,9 +8,11 @@
  * projetos (um por atendimento: município × coleção × coordenador) e a gestora de referência de lá (ver
  * `gerarDadosSemaforo`). Os articuladores não têm nome ("Articulador(a) A").
  *
- * "Hoje" da demonstração: segunda-feira, 07/12/2026 (`DATA_REFERENCIA_SEMAFORO`), dia da reunião de
- * validação, no dia 49 do Ciclo 4 · 2026 (20/10/2026 a 02/01/2027), com a pesquisa ainda no prazo (link enviado em
- * 01/12, resposta até 15/12: decisão 76). O histórico tem 6 ciclos de 75 dias fechados (2025.2 a 2026.3), cada um
+ * "Hoje" da demonstração: segunda-feira, 07/12/2026 (`DATA_REFERENCIA_SEMAFORO`), no dia 49 do Ciclo 4 · 2026
+ * (20/10/2026 a 02/01/2027). A reunião de validação passou para 21/12/2026 (decisão do dono de 04/12); o "hoje" da
+ * demonstração continua 07/12. O envio da pesquisa é registrado por município (B1b): a maioria em 20/10, alguns
+ * atrasados (30/11, 01/12 e 03/12) e um sem envio; o prazo é de 10 dias corridos depois do envio de cada um
+ * (`prazoDaPesquisa`). O histórico tem 6 ciclos de 75 dias fechados (2025.2 a 2026.3), cada um
  * publicado pelo Comitê ordinário numa sexta-feira, na data marcada pela SPE (decisão 40).
  *
  * A história pronta (garantida por `__tests__/dados.test.ts`) está em `HISTORIAS_SEMAFORO`. Fora dela, o
@@ -711,7 +713,6 @@ export function concluirTarefaNaLista(
   return t.chave === 'acompanhamento_quinzenal' && emVermelho ? [...lista, proximaDaSerie(t, proximoId(tarefas), em, p)] : lista;
 }
 
-/** Indicador e cor de cada indicador decisivo ("ocorrencias:vermelho"). */
 /**
  * Decisões 38 e 39: um indicador em vermelho ou três amarelos mudam a cor oficial na hora, sem esperar o Comitê.
  * Depois de registrar um dado em `depois` (no dia do registro, `data`), publica o vermelho na hora (com as tarefas

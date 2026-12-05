@@ -20,6 +20,7 @@ import { Button, Grid } from 'antd';
 
 import { CLASSE_CAMPO, formatarDia } from '../ica/componentes/estilos';
 import { baixarCsv } from '../ica/exportar';
+import MarcaMunicipioInativo, { MarcaInativoNoControle } from '../MarcaMunicipioInativo';
 import { VISUAL_SEMAFORO, type TomSemaforo } from '../visual';
 import { nomeDoMunicipio } from './componentes/corEAlerta';
 import {
@@ -346,6 +347,7 @@ function Decisao({ l, justificativaInicial, editavel, publicada, celular, aoConf
           <Link to={ficha} state={estadoDaFicha}>
             {nomeDoMunicipio(l.m)}
           </Link>
+          <MarcaMunicipioInativo nome={l.m.nome} uf={l.m.uf} />
         </span>
       </Titulo>
       <p className="m-0 mt-3 text-sm" style={{ color: CINZA }}>
@@ -750,7 +752,10 @@ export default function Comite(): JSX.Element {
         className="block w-full cursor-pointer rounded-lg border-2 border-solid bg-white px-3 py-2.5 text-left text-[#1f1f1f] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1e7a3d]"
         style={{ borderColor: escolhida ? VISUAL_SEMAFORO.destaque : '#fff' }}
       >
-        <span className="block font-bold">{nomeDoMunicipio(l.m)}</span>{' '}
+        <span className="block font-bold">
+          {nomeDoMunicipio(l.m)}
+          <MarcaInativoNoControle nome={l.m.nome} uf={l.m.uf} />
+        </span>{' '}
         <span className="block text-sm" style={{ color: CINZA }}>
           {motivo(l)}
         </span>

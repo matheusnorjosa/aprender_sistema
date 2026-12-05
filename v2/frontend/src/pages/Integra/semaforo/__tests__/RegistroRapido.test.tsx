@@ -221,4 +221,51 @@ describe('Tela 7.2 · Registro rápido da atividade', { timeout: 20000 }, () => 
     await abrir(`${R}/coordenador/registrar?acao=${b.id}`);
     expect(screen.getByRole('button', { name: 'Salvar · 3 min' })).toBeInTheDocument();
   });
+
+  test('Ficha B pelo `?acao=`: a "formação de dd/mm" é a de 2026, e não a do ano anterior no mesmo município', async () => {
+    const formacaoDe = (b: (typeof DADOS.acoes_plano)[number]) =>
+      DADOS.acoes_plano.filter((a) => a.municipio === b.municipio && a.coordenador === DEMO && a.acao + 1 === b.acao && a.data_planejada <= b.data_planejada);
+    const b = DADOS.acoes_plano.find(
+      (a) =>
+        a.coordenador === DEMO &&
+        a.familia === 'B' &&
+        a.situacao !== 'concluida' &&
+        a.data_planejada.startsWith('2026') &&
+        formacaoDe(a).length > 1 &&
+        formacaoDe(a).every((f) => DADOS.registros.some((r) => r.acao_plano === f.id)),
+    )!;
+    expect(b).toBeDefined();
+    const recente = formacaoDe(b).sort((x, y) => y.data_planejada.localeCompare(x.data_planejada))[0]!;
+    const feita = DADOS.registros.find((r) => r.acao_plano === recente.id)!;
+    await abrir(`${R}/coordenador/registrar?acao=${b.id}`);
+    expect(screen.getByText(new RegExp(`formação de ${curta(feita.data)}`))).toBeInTheDocument();
+  });
+
+  test('`?acao=` de uma etapa que não é do coordenador (a compilação, do formador) cai no passo 1 com o aviso, sem abrir outra ficha', async () => {
+    const minhas = new Set(atividadesARegistrar(DADOS, DEMO, 'coordenador').map((x) => x.acao.id));
+    const outra = DADOS.acoes_plano.find((a) => a.coordenador === DEMO && (a.familia === 'C' || a.familia === 'D') && a.situacao !== 'concluida' && !minhas.has(a.id))!;
+    expect(outra).toBeDefined();
+    await abrir(`${R}/coordenador/registrar?acao=${outra.id}`);
+    expect(screen.getByRole('heading', { level: 3, name: 'O que você fez hoje?' })).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: '' })).toHaveTextContent(/não está entre as que você registra agora/);
+    expect(screen.queryByRole('button', { name: 'Salvar · 2 min' })).toBeNull();
+  });
+
+  test('D19: "Ver como Formador" com a Ficha B aberta recomeça a 7.2 no passo 1 (o feedback é só do coordenador)', async () => {
+    const user = userEvent.setup();
+    const b = DADOS.acoes_plano.find((a) => a.coordenador === DEMO && a.familia === 'B' && a.situacao !== 'concluida' && DADOS.registros.some((r) => r.coordenador === DEMO && r.acao === a.acao - 1 && r.municipio === a.municipio))!;
+    await abrir(`${R}/coordenador/registrar?acao=${b.id}`);
+    expect(screen.getByRole('button', { name: 'Salvar · 3 min' })).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Ver como'), 'formador');
+    await user.click(screen.getByRole('button', { name: 'Abrir' }));
+    await screen.findByRole('heading', { level: 3, name: 'O que você fez hoje?' });
+    expect(screen.queryByRole('button', { name: 'Salvar · 3 min' })).toBeNull();
+  });
+
+  test('i4 p10, celular 2: "Registrar esta" abre a ficha A sem o campo "Atividade"', async () => {
+    const user = userEvent.setup();
+    await abrir();
+    await user.click(screen.getByRole('button', { name: 'Registrar esta' }));
+    expect(screen.queryByLabelText('Atividade')).toBeNull();
+  });
 });

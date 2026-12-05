@@ -16,6 +16,7 @@
  * cor do município é recalculada na hora (`useSemaforoDemo`). Quem responde não vê a cor. DADOS SIMULADOS; nada é gravado.
  */
 import { useEffect, useRef, useState, type FormEvent, type JSX, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { useSearchParams } from 'react-router';
 
 import { CLASSE_CAMPO, CLASSE_ROTULO, formatarDia } from '../ica/componentes/estilos';
@@ -316,8 +317,9 @@ function Fluxo({ link }: { link: LinkDaPesquisa | null }): JSX.Element {
             ? ['pesquisa-nps-0']
             : [];
     if (faltam.length > 0) {
-      // WCAG 3.3.1: o que falta fica marcado, e o foco vai para o primeiro campo sem resposta.
-      setTentou(true);
+      // WCAG 3.3.1: o que falta fica marcado, e o foco vai para o primeiro campo sem resposta. O flushSync desenha o aviso
+      // antes do foco, para o leitor de tela ouvir o motivo junto com o campo.
+      flushSync(() => setTentou(true));
       document.getElementById(faltam[0]!)?.focus();
       return;
     }

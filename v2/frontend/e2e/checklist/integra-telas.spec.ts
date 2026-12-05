@@ -1654,7 +1654,8 @@ test.describe('Semáforo, Ficha: as abas Ocorrências e Escutas sem palavra part
   // ler" à direita, a Z4 fica mais estreita: a Descrição ficava com 0 px, a tabela passava 147 px por baixo da Z5 e
   // "Encaminhamentos" partia. A medida de rolagem não pega isso: a página não rola. A 1100 px, com o menu recolhido, a Z4
   // tem menos de 612 px e a Descrição vai para o "+" (medido em 04/12).
-  for (const largura of [1024, 1100, 1280, 1440, 1600, 1620, 1700, 1920]) {
+  // De 866 a 890 px, a Z5 vai ao lado e a Z4 fica com menos de 500 px: a Origem vai para o "+" (medido em 05/12).
+  for (const largura of [866, 880, 1024, 1100, 1280, 1440, 1600, 1620, 1700, 1920]) {
     for (const aba of ['', '?aba=escutas']) {
       test(`a ${largura}px${aba ? ', aba Escutas' : ''}: nenhuma palavra partida e a tabela dentro da Z4`, async ({ page, baseURL }) => {
         const rede = vigiarRede(page, baseURL);

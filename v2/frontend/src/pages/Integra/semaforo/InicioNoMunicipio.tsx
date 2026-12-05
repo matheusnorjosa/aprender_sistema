@@ -6,7 +6,8 @@
  * dias úteis depois de ser informado; reunião de alinhamento; reunião de articulação até 5 dias úteis se virtual ou 10 se
  * presencial; plano gerado), a ficha E, a prévia do plano e "Por que vem primeiro". A gestora de referência cria as
  * datas-âncora e o coordenador as confirma (E-4); ela abre esta tela pela lista Tarefas (D27), com a barra dela, só nos
- * municípios da carteira dela. A SPE e a gestora pedagógica, que também têm "Tarefas", só consultam (F-2).
+ * municípios da carteira dela. A SPE (com a gestora operacional) também informa as datas-âncora (d3 p4, "E, V"); a
+ * gestora pedagógica só consulta (F-2).
  *
  * Na demonstração, o município novo e o dia em que o coordenador foi informado vêm do gerador
  * (`DEMONSTRACAO_DO_COORDENADOR`). O nome do município não é link: o coordenador não abre a Ficha (D5).
@@ -209,6 +210,8 @@ export default function InicioNoMunicipio(): JSX.Element {
   const daGestora = perfil.chave === 'gestora_referencia';
   // F-2: registra quem é do caminho (o coordenador e a gestora de referência); a SPE e a gestora pedagógica consultam.
   const ehCoordenador = perfil.chave === 'coordenador';
+  // d3 p4: as datas-âncora são "E, V" da SPE e da gestora operacional (o perfil "spe"), em qualquer município.
+  const editaAncora = daGestora || perfil.chave === 'spe';
   const municipio = Number(useParams()['id']);
   const m = dados.municipios.find((x) => x.id === municipio);
   // O coordenador vê o início dele; os outros, o do município. Só o início em andamento, ou o que terminou neste ciclo (o
@@ -301,7 +304,7 @@ export default function InicioNoMunicipio(): JSX.Element {
             prazo={inicio.alinhamento ? curta(inicio.alinhamento.data) : 'a informar'}
             situacao={passos[1]}
           >
-            {(ehCoordenador || daGestora) && <AcaoDoAlinhamento inicio={inicio} daGestora={daGestora} />}
+            {(ehCoordenador || editaAncora) && <AcaoDoAlinhamento inicio={inicio} daGestora={editaAncora} />}
           </Passo>
           <Seta />
           <Passo

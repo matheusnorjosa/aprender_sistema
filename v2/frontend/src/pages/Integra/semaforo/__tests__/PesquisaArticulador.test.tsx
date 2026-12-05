@@ -238,6 +238,42 @@ describe('Semáforo — Tela 10, Pesquisa de satisfação no celular', { timeout
     expect(pergunta(2)).not.toHaveAccessibleDescription(/Falta responder/);
   });
 
+  test('WCAG 3.3.1 e 4.1.3: quando o foco chega ao campo recusado, o aviso de erro já existe (o leitor de tela ouve o motivo)', async () => {
+    const user = userEvent.setup();
+    renderizar();
+    await screen.findByText(`${NOME} · Ciclo 4 · 2026`);
+    const vistos: { id: string; invalido: string | null; descricao: string; avisos: number }[] = [];
+    const ouvir = (e: FocusEvent): void => {
+      const alvo = e.target as HTMLElement;
+      if (!alvo.id) return;
+      const grupo = alvo.closest('fieldset');
+      vistos.push({
+        id: alvo.id,
+        invalido: alvo.getAttribute('aria-invalid'),
+        descricao: (grupo ?? alvo).getAttribute('aria-describedby') ?? '',
+        avisos: document.querySelectorAll('[id$="-erro"]').length,
+      });
+    };
+    document.addEventListener('focusin', ouvir);
+    try {
+      await user.click(botao('Começar'));
+      expect(vistos.find((v) => v.id === 'pesquisa-funcao')).toMatchObject({ invalido: 'true', avisos: 1 });
+      await comecar(user);
+      await user.click(botao('Próxima'));
+      const item = vistos.find((v) => v.id === 'pesquisa-item-1-1');
+      expect(item).toMatchObject({ invalido: 'true', avisos: 1 });
+      expect(item!.descricao).toContain('pesquisa-item-1-erro');
+      for (const tela of [[1], [2, 3], [4, 5], [6]]) {
+        for (const n of tela) await user.click(within(pergunta(n)).getByLabelText('4'));
+        await user.click(botao('Próxima'));
+      }
+      await user.click(botao('Próxima'));
+      expect(vistos.find((v) => v.id === 'pesquisa-nps-0')).toMatchObject({ invalido: 'true', avisos: 1 });
+    } finally {
+      document.removeEventListener('focusin', ouvir);
+    }
+  });
+
   test('T10-05: a recomendação de 0 a 10, obrigatória, com as pontas explicadas', async () => {
     const user = userEvent.setup();
     renderizar();

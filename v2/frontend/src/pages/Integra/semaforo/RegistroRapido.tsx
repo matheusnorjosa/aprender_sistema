@@ -324,7 +324,8 @@ function Ficha({
           {nomeDaAcao(acao)} · <span className="whitespace-nowrap">{nomeDoMunicipio(m)}</span>
         </span>
       </h3>
-      {lista.length > 1 && (
+      {/* i4 p10, celular 2: a ficha aberta por uma atividade ("Registrar esta" ou o "Registrar" da 7.1) não tem a escolha. */}
+      {lista.length > 1 && !atividadeInicial && (
         <div>
           <label htmlFor={`${id}-atividade`} className={CLASSE_ROTULO}>
             Atividade
@@ -622,7 +623,13 @@ export function ComoLerRegistro(): JSX.Element {
 
 const LEGENDA = ['Escolher o que registrar', 'Ficha', 'Confirmação com efeito no ciclo', 'Ficha B · Feedback em 3 frases'] as const;
 
+/** Ao trocar o "Ver como", a 7.2 recomeça do zero: o feedback (Ficha B) é só do coordenador (D19). */
 export default function RegistroRapido(): JSX.Element {
+  const { perfil } = usePerfil();
+  return <RegistroDoPerfil key={perfil.chave} />;
+}
+
+function RegistroDoPerfil(): JSX.Element {
   const { dados } = useSemaforoDemo();
   const { perfil } = usePerfil();
   const [busca] = useSearchParams();
@@ -630,21 +637,26 @@ export default function RegistroRapido(): JSX.Element {
   const familias = familiasDoPerfil(perfil.chave);
   const hoje = dados.data_referencia;
 
-  // N49: `?acao=` abre direto a ficha da ação (a B, o feedback da formação já registrada).
-  const [tela, setTela] = useState<Tela>(() => {
-    const pedida = dados.acoes_plano.find((a) => String(a.id) === busca.get('acao') && a.coordenador === coordenador);
-    if (pedida?.familia === 'B') {
-      const formacao = dados.acoes_plano.find((a) => a.municipio === pedida.municipio && a.coordenador === coordenador && feedbackDa(a.acao) === pedida.acao && a.data_planejada <= pedida.data_planejada);
-      const feita = formacao && dados.registros.find((r) => r.acao_plano === formacao.id);
-      if (formacao && feita && !ehFormador(perfil.chave)) return { passo: 'feedback', formacao, feedback: pedida, data: feita.data };
-    }
-    if (pedida && pedida.familia !== 'B' && familias.includes(pedida.familia)) return { passo: 'ficha', familia: pedida.familia };
-    return { passo: 'escolher' };
-  });
   const [atividadeEscolhida, setAtividadeEscolhida] = useState<AtividadeARegistrar | undefined>(() => {
     const id = Number(busca.get('acao'));
     return atividadesARegistrar(dados, coordenador, perfil.chave).find((x) => x.acao.id === id);
   });
+  // N49: `?acao=` abre direto a ficha da ação (a B, o feedback da formação já registrada). A ação que não é deste perfil
+  // (a compilação, que é do formador) cai no passo 1, com o aviso, e nunca na primeira ficha da família.
+  const [tela, setTela] = useState<Tela>(() => {
+    const pedida = dados.acoes_plano.find((a) => String(a.id) === busca.get('acao') && a.coordenador === coordenador);
+    if (pedida?.familia === 'B') {
+      // A formação do feedback é a mais recente até ele: a do ano anterior, no mesmo município, vem antes no plano.
+      const formacao = dados.acoes_plano
+        .filter((a) => a.municipio === pedida.municipio && a.coordenador === coordenador && feedbackDa(a.acao) === pedida.acao && a.data_planejada <= pedida.data_planejada)
+        .sort((x, y) => y.data_planejada.localeCompare(x.data_planejada))[0];
+      const feita = formacao && dados.registros.find((r) => r.acao_plano === formacao.id);
+      if (formacao && feita && !ehFormador(perfil.chave)) return { passo: 'feedback', formacao, feedback: pedida, data: feita.data };
+    }
+    if (pedida && pedida.familia !== 'B' && atividadeEscolhida) return { passo: 'ficha', familia: pedida.familia };
+    return { passo: 'escolher' };
+  });
+  const [acaoDeOutro, setAcaoDeOutro] = useState(() => busca.get('acao') !== null && tela.passo === 'escolher');
 
   const previsto = previstoParaHoje(dados, coordenador, perfil.chave, hoje);
   const voltar = (): void => {
@@ -677,6 +689,7 @@ export default function RegistroRapido(): JSX.Element {
         previsto={previsto}
         familias={familias}
         aoEscolher={(familia, atividade) => {
+          setAcaoDeOutro(false);
           setAtividadeEscolhida(atividade);
           setTela({ passo: 'ficha', familia });
         }}
@@ -756,6 +769,11 @@ export default function RegistroRapido(): JSX.Element {
         <SeloNeutro>uma evidência por atividade</SeloNeutro>
         <SeloNeutro>sem textos longos</SeloNeutro>
       </div>
+      {acaoDeOutro && tela.passo === 'escolher' && (
+        <p role="status" className="m-0">
+          A atividade aberta não está entre as que você registra agora (pode ser a etapa de outra pessoa). Escolha abaixo o que registrar.
+        </p>
+      )}
       {/* Um celular por vez; a cada passo, o `key` refaz o conteúdo e o foco vai para o título dele. */}
       <div ref={celular}>
         <Celular faixa={cicloEDia(dados.ciclo_atual, hoje)}>

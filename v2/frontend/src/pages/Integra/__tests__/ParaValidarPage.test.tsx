@@ -936,6 +936,17 @@ describe('Para validar no dia 21', { timeout: 20000 }, () => {
     const fim = await leitura(/^Prazo em dias corridos ou "no semestre" que cai no fim de semana ou feriado: vence no dia ou no dia útil seguinte\?$/);
     expect(fim).toHaveTextContent(/31\/05\/2027/);
     expect(fim).toHaveTextContent(/segunda-feira/);
+    // R4 (releitura de 04/12): "dias" são corridos; a passagem para a segunda é leitura do protótipo, não a decisão 33.
+    expect(fim).not.toHaveTextContent(/dias úteis \(decisão 33\)/);
+    expect(fim).toHaveTextContent(/Leitura do protótipo por cima do d3/);
+  });
+
+  test('Telas 7.0 e 7.2: o que o protótipo fez sem desenho registra o "Escolher outra atividade" e a porta do formador no F5', async () => {
+    renderizar();
+    const item = await leitura(/^Telas 7\.0 e 7\.2: o que o protótipo fez sem desenho$/);
+    expect(item).toHaveTextContent(/Escolher outra atividade/);
+    expect(item).toHaveTextContent(/recarrega a página \(F5\) nela, entra como Formador/);
+    expect(item).toHaveTextContent(/elas informam a data do alinhamento/);
   });
 
   test('decisão 35 (rodada 4): o exemplo do prazo em meses bate com a conta (31/08/2026 + 6 meses dá domingo, vence na segunda 01/03/2027)', async () => {

@@ -306,7 +306,8 @@ export function doSistema(
 export const HISTORIAS_SEMAFORO = {
   /**
    * Reclamação em 30/11: vermelho na hora, com as tarefas nascendo em 30/11; o Comitê extraordinário, convocado
-   * pela SPE, confirmou em 02/12. A reunião com a Secretaria (5 dias úteis) vence hoje. A reclamação foi
+   * pela SPE, confirmou em 02/12. A reunião com a Secretaria (5 dias corridos: 05/12 é sábado, e o
+   * protótipo passa para a segunda, leitura em Para validar) vence hoje. A reclamação foi
    * respondida em 54 h (fora da meta de 48 h) e a ata da reunião de escuta de 04/12 ainda está por registrar.
    */
   vermelho_prazo_hoje: { nome: 'Horizonte', uf: 'CE' },

@@ -173,6 +173,20 @@ describe('Tela 7.0 · Início no município', { timeout: 20000 }, () => {
     expect(screen.getByText('Reunião de articulação com a SME', { selector: 'span' }).closest('li')).toHaveAttribute('aria-current', 'step');
   });
 
+  test('d3 p4 ("E, V"): a SPE (com a gestora operacional) informa a data do alinhamento; a gestora pedagógica não', async () => {
+    const user = userEvent.setup();
+    const [inicio] = iniciosNoMunicipio(DADOS, { municipio: NOVO.id, coordenador: COORDENADORA.id });
+    const semAlinhamento = { ...DADOS, datas_ancora: DADOS.datas_ancora.filter((d) => d.id !== inicio!.alinhamento!.id) };
+    await abrirDepoisDe(`${R}/pedagogica`, semAlinhamento);
+    expect(screen.queryByLabelText('Data do alinhamento')).not.toBeInTheDocument();
+    cleanup();
+    await abrirDepoisDe(`${R}/tarefas`, semAlinhamento);
+    await user.type(screen.getByLabelText('Data do alinhamento'), '2026-12-04');
+    await user.click(screen.getByRole('button', { name: 'Informar a data' }));
+    expect(screen.getByText('Aguarda a confirmação do coordenador.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Confirmar a data' })).not.toBeInTheDocument();
+  });
+
   test('F-2 e T7.0-02: a SPE e a gestora pedagógica só consultam: sem a ficha, sem "Confirmar a data" e sem "sua carteira"', async () => {
     for (const perfil of ['spe', 'pedagogica'] as const) {
       const rota = perfil === 'spe' ? `${R}/tarefas` : `${R}/pedagogica`;

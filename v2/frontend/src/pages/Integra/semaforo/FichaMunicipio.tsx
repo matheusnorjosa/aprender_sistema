@@ -20,6 +20,7 @@ import { Alert } from 'antd';
 import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../../components/ResponsiveTable';
 import { formatarDia } from '../ica/componentes/estilos';
 import { imprimirPagina } from '../ica/exportar';
+import MarcaMunicipioInativo from '../MarcaMunicipioInativo';
 import { VISUAL_SEMAFORO } from '../visual';
 import { Abas, type Aba } from './componentes/Abas';
 import { coordenadoresDoMunicipio } from './componentes/corEAlerta';
@@ -335,6 +336,11 @@ const RESPOSTA_DA_COR = { verde: 'verde', amarelo: 'ambar', vermelho: 'vermelho'
  * - Escutas: as 3 colunas de largura fixa somam 304 px; "Encaminhamentos" entra quando ela e a Ata ficam com 136 px cada.
  */
 const Z4_COM_DESCRICAO = 612;
+/**
+ * Sem a Descrição, as 5 colunas fixas e o "+" somam 492 px e a tabela tem cerca de 8 px a menos que a Z4: abaixo de 500
+ * px (de 866 a 890 px de janela, com a Z5 ao lado), a Origem também vai para o "+" (medido em 05/12).
+ */
+const Z4_COM_ORIGEM = 500;
 const Z4_COM_ENCAMINHAMENTOS = 584;
 
 /**
@@ -575,6 +581,7 @@ function Ficha(): JSX.Element {
   // A Descrição na linha (cortada em 2 linhas, com o texto inteiro no "+") ou só no "+". No papel, sempre na linha, inteira.
   const descricaoNaLinha = imprimindo || larguraDaZ4 >= Z4_COM_DESCRICAO;
   const cortarDescricao = descricaoNaLinha && !imprimindo;
+  const origemNoMais = !imprimindo && larguraDaZ4 > 0 && larguraDaZ4 < Z4_COM_ORIGEM;
   // O texto que a Tela 8 grava; o do momento reservado nunca aparece aqui (V2 p4).
   const textoDaDescricao = (o: Ocorrencia): ReactNode =>
     o.origem === 'momento_reservado' ? <AbaConfidencial>confidencial</AbaConfidencial> : o.descricao || '—';
@@ -582,7 +589,13 @@ function Ficha(): JSX.Element {
     // 56 px ("30/11" e o ano embaixo, 36 px): a 1024 px, com 64, a tabela passava 1 px do contêiner da Z4.
     { title: 'Data', key: 'data', width: 56, className: 'tabular-nums', render: (_v, o) => <DiaDaTabela data={o.data} hoje={hoje} /> },
     // 120 px: "Relacionamento" (99 px) não quebra no meio, nem com a Z5 em 1/3 do painel.
-    { title: 'Origem', key: 'origem', width: 120, responsive: VISIVEL_A_PARTIR.md, render: (_v, o) => (o.trazida_por ? ROTULO_TRAZIDA_POR[o.trazida_por] : ORIGEM[o.origem]) },
+    {
+      title: 'Origem',
+      key: 'origem',
+      width: 120,
+      responsive: origemNoMais ? VISIVEL_A_PARTIR.detalhe : VISIVEL_A_PARTIR.md,
+      render: (_v, o) => (o.trazida_por ? ROTULO_TRAZIDA_POR[o.trazida_por] : ORIGEM[o.origem]),
+    },
     {
       title: 'Tipo',
       key: 'tipo',
@@ -954,6 +967,7 @@ function Ficha(): JSX.Element {
               <span className="text-base font-normal" style={APOIO}>
                 {m.uf}
               </span>
+              <MarcaMunicipioInativo nome={m.nome} uf={m.uf} />
             </h2>
             <PilulaCor cor={s.cor_vigente} />
             <SeloNeutro>{selo}</SeloNeutro>

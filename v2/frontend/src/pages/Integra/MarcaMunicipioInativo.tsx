@@ -14,7 +14,7 @@ import { Tooltip } from 'antd';
 
 import { useMunicipiosInativos } from './dados/municipiosInativos';
 
-const TEXTO_INATIVO = 'Município Inativo';
+export const TEXTO_INATIVO = 'Município Inativo';
 
 export default function MarcaMunicipioInativo({ nome, uf }: { nome: string; uf: string }): JSX.Element | null {
   const { ehInativo } = useMunicipiosInativos();
@@ -54,6 +54,24 @@ export default function MarcaMunicipioInativo({ nome, uf }: { nome: string; uf: 
           ⚠️
         </span>
       </Tooltip>
+      <span className="hidden print:inline"> (inativo)</span>
+    </>
+  );
+}
+
+/**
+ * A marca dentro de um link ou botão (o quadro do mosaico, o cartão do Comitê), onde o ⚠️ não pode ter foco próprio: o
+ * ícone só para a vista, e "Município Inativo" para o leitor de tela no nome do controle. Num controle com `aria-label`,
+ * some o texto ao rótulo (`TEXTO_INATIVO`).
+ */
+export function MarcaInativoNoControle({ nome, uf }: { nome: string; uf: string }): JSX.Element | null {
+  const { ehInativo } = useMunicipiosInativos();
+  if (!ehInativo(nome, uf)) return null;
+  return (
+    <>
+      {' '}
+      <span aria-hidden="true">⚠️</span>
+      <span className="sr-only">{TEXTO_INATIVO}</span>
       <span className="hidden print:inline"> (inativo)</span>
     </>
   );

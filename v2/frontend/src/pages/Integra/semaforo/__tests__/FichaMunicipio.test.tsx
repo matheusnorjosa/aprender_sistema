@@ -600,6 +600,18 @@ describe('Ficha do município — Z4, histórico em 6 abas (T2-07 a T2-09, N13)'
     expect(within(detalhe).getByRole('button', { name: /^Rever para leve a ocorrência de 30\/11\/2026/ })).toBeInTheDocument();
   });
 
+  test('Ocorrências com a Z4 abaixo de 500 px (480, a 866 px de janela): a Origem também vai para o "+", e as colunas fixas cabem', async () => {
+    const user = userEvent.setup();
+    definirLarguraTela(866);
+    larguraDaZ4(480);
+    await abrir(HORIZONTE);
+    const tabela = screen.getByRole('table', { name: 'Ocorrências' });
+    expect(within(tabela).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Detalhes', 'Data', 'Tipo', 'Status', 'Resposta']);
+    await user.click(within(tabela).getByRole('button', { name: /^Expandir linha de ocorrência de 30\/11\/2026/ }));
+    const detalhe = within(tabela).getByText('Ações da gestora').closest<HTMLElement>('tr.ant-table-expanded-row')!;
+    expect(within(detalhe).getByText('Origem')).toBeInTheDocument();
+  });
+
   test('T2-08: com a descrição e o encerramento da Tela 8, a Descrição mostra o texto e a encerrada vem no selo cinza', async () => {
     const daTela8 = {
       id: 9102,

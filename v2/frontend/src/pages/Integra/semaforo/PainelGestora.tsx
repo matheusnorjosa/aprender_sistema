@@ -17,6 +17,7 @@ import { Modal } from 'antd';
 
 import type { Pessoa } from '../dados/tipos';
 import { CLASSE_CAMPO, CLASSE_ROTULO, formatarDia } from '../ica/componentes/estilos';
+import MarcaMunicipioInativo from '../MarcaMunicipioInativo';
 import { QUEM_VE } from '../quemVe';
 import { VISUAL_SEMAFORO } from '../visual';
 import { CORES, coordenadoresDoMunicipio } from './componentes/corEAlerta';
@@ -172,6 +173,7 @@ function ColunaDaCarteira({ cor, itens }: { cor: Cor; itens: readonly { m: Munic
                 <Link to={`${RAIZ}/municipio/${m.id}`} state={estadoDaFicha} className="font-bold text-[#1f1f1f] underline">
                   <NomeSemQuebrarNoHifen m={m} />
                 </Link>
+                <MarcaMunicipioInativo nome={m.nome} uf={m.uf} />
                 {indicador && (
                   <span className="block text-sm" style={{ color: VISUAL_SEMAFORO.apoio }}>
                     {indicador}

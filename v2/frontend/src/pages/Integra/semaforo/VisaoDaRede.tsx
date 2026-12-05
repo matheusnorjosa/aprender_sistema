@@ -19,6 +19,8 @@ import { Grid } from 'antd';
 
 import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../../components/ResponsiveTable';
 import { formatarDia } from '../ica/componentes/estilos';
+import { useMunicipiosInativos } from '../dados/municipiosInativos';
+import MarcaMunicipioInativo, { MarcaInativoNoControle, TEXTO_INATIVO } from '../MarcaMunicipioInativo';
 import { VISUAL_SEMAFORO } from '../visual';
 import { coordenadoresDoMunicipio, nomeDoMunicipio } from './componentes/corEAlerta';
 import { AvisoQuemVe } from './componentes/PecasDoRegistro';
@@ -69,9 +71,13 @@ function NomeComUf({ municipio }: { municipio: MunicipioSemaforo }): JSX.Element
 function NomeDoMunicipio({ municipio }: { municipio: MunicipioSemaforo }): JSX.Element {
   const estado = useEstadoDaFicha();
   return (
-    <Link to={`${RAIZ}/municipio/${municipio.id}`} state={estado}>
-      <NomeComUf municipio={municipio} />
-    </Link>
+    <>
+      <Link to={`${RAIZ}/municipio/${municipio.id}`} state={estado}>
+        <NomeComUf municipio={municipio} />
+      </Link>
+      {/* Fora do link: o ⚠️ tem foco próprio. */}
+      <MarcaMunicipioInativo nome={municipio.nome} uf={municipio.uf} />
+    </>
   );
 }
 
@@ -85,7 +91,9 @@ function Quadro({ q }: { q: QuadroDaRede }): JSX.Element {
   const { fundo, texto } = tons[q.cor];
   const tendencia = mudou(q);
   const provisorio = q.provisorio_desde && textoProvisorio(q.provisorio_desde);
-  const nomeLido = [nomeDoMunicipio(q.municipio), ROTULO_COR[q.cor], q.motivo, provisorio, tendencia].filter(Boolean).join(', ');
+  const { ehInativo } = useMunicipiosInativos();
+  const inativo = ehInativo(q.municipio.nome, q.municipio.uf) && TEXTO_INATIVO;
+  const nomeLido = [nomeDoMunicipio(q.municipio), inativo, ROTULO_COR[q.cor], q.motivo, provisorio, tendencia].filter(Boolean).join(', ');
   return (
     // A borda transparente só aparece no alto contraste do Windows, onde o fundo some; com ela, 7 px por dentro dão os
     // mesmos 8 px de margem. Abaixo de 360 px (o zoom de 400%), 4 px dos lados: com 8, "Rondonópolis-MT" passava 4 px
@@ -105,6 +113,7 @@ function Quadro({ q }: { q: QuadroDaRede }): JSX.Element {
             palavra que não cabe nem sozinha (o espaçamento de texto da WCAG 1.4.12) parte dentro dele. */}
         <span className="max-w-full grow basis-0 text-[14px] font-bold [overflow-wrap:break-word] group-hover:underline">
           <NomeComUf municipio={q.municipio} />
+          <MarcaInativoNoControle nome={q.municipio.nome} uf={q.municipio.uf} />
         </span>
         {tendencia && (
           <span className="ml-auto">

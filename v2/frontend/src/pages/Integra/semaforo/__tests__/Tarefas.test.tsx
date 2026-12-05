@@ -87,7 +87,10 @@ describe('Tarefas (X-01)', { timeout: 30000 }, () => {
     expect(within(tabela()).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Município', 'Cor', 'Tarefa', 'Prazo', 'Situação', 'Evidência que conclui', 'Ação']);
     expect(linhas().length).toBeGreaterThanOrEqual(DADOS.tarefas.filter(tarefaAberta).length);
     for (const l of linhas()) expect(l).not.toHaveTextContent('Pesquisa sem resposta');
-    expect(linhas()[0]).toHaveTextContent(new RegExp(`^Candeias-BA.*${CONTATO.replace(/[()]/g, '\\$&')}23/11vencida`));
+    // B1b: o município sem envio da pesquisa vem primeiro, com a tarefa vencida desde o início do ciclo (20/10).
+    const semEnvio = DADOS.municipios.find((m) => !DADOS.envios.some((e) => e.municipio === m.id && e.ciclo === DADOS.ciclo_atual))!;
+    expect(linhas()[0]).toHaveTextContent(new RegExp(`^${semEnvio.nome}-${semEnvio.uf}.*Enviar a pesquisa do ciclo20/10vencidaEnvio registrado`));
+    expect(linhas()[1]).toHaveTextContent(new RegExp(`^Candeias-BA.*${CONTATO.replace(/[()]/g, '\\$&')}23/11vencida`));
     const daOutra = DADOS.municipios.find((m) => m.gestora_referencia === OUTRA_GESTORA.id && DADOS.tarefas.some((t) => t.municipio === m.id && tarefaAberta(t)))!;
     expect(within(tabela()).getAllByRole('link', { name: `${daOutra.nome}-${daOutra.uf}` }).length).toBeGreaterThan(0);
   });
@@ -113,9 +116,10 @@ describe('Tarefas (X-01)', { timeout: 30000 }, () => {
     expect(primeiras).toEqual(['Todas', 'Todos', 'Todos', 'Todas', 'Todas']);
     // Um "Todos" que esconde a pesquisa confundia: a primeira opção diz o que entra.
     expect(within(screen.getByLabelText('Tipo')).getAllByRole('option').map((o) => o.textContent)).toEqual([
-      'Tarefas de resposta e escuta',
+      'Tarefas de resposta, escuta e envio',
       'Resposta à cor',
       'Reunião de escuta',
+      'Enviar a pesquisa do ciclo',
       'Pesquisa sem resposta',
     ]);
   });
@@ -128,7 +132,7 @@ describe('Tarefas (X-01)', { timeout: 30000 }, () => {
     expect(linhas()).toHaveLength(esperado);
     // A pesquisa se conclui com a resposta do articulador: a linha não tem botão.
     for (const l of linhas()) {
-      expect(l).toHaveTextContent(/Pesquisa sem resposta \(10 dias úteis\)15\/12no prazoResposta do articuladoraguarda o articulador$/);
+      expect(l).toHaveTextContent(/Pesquisa sem resposta \(10 dias\)11\/12no prazoResposta do articuladoraguarda o articulador$/);
       expect(within(l).queryByRole('button')).toBeNull();
     }
   });
@@ -312,14 +316,17 @@ describe('Tarefas (X-01)', { timeout: 30000 }, () => {
     expect(opcoes('Projeto').sort()).toEqual([...new Set(carteira.flatMap((m) => m.projetos.map((p) => p.nome)))].sort());
   });
 
-  test('decisão 36: a gestora pedagógica registra as tarefas do vermelho (as do amarelo são da gestora de referência)', async () => {
+  test('B7 (d3 p14, "Quem age"): a gestora pedagógica registra só as tarefas do vermelho que são das duas gestoras', async () => {
     await abrirComo('pedagogica');
     // A reunião com a Secretaria se registra na Tela 9, que só a gestora de referência registra (V2 p. 4): ela só vê.
     expect(screen.getByRole('link', { name: 'Ver: Reunião com a Secretaria (5 dias), Horizonte-CE' })).toHaveTextContent(/^Ver$/);
     expect(screen.getByRole('link', { name: 'Registrar: Plano de ação pactuado (15 dias), Horizonte-CE' })).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /^Registrar: Visita técnica \(no semestre\)/ }).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: `Registrar: ${CONTATO}, Candeias-BA` })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Registrar: Devolutiva à Secretaria, Horizonte-CE' })).toBeInTheDocument();
+    // A devolutiva (e o contato com a Secretaria) é só da gestora de referência: a linha fica sem o "Registrar".
+    expect(screen.getAllByText('Devolutiva à Secretaria').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'Registrar: Devolutiva à Secretaria, Horizonte-CE' })).toBeNull();
+    expect(screen.queryAllByRole('button', { name: /^Registrar: Contato com a Secretaria/ })).toEqual([]);
     expect(screen.queryAllByRole('button', { name: /^Cancelar:/ })).toEqual([]);
   });
 

@@ -213,7 +213,9 @@ describe('Simulador de remanejamento', { timeout: 20000 }, () => {
     // Decisão 20: a gestora pedagógica propõe e a SPE aplica; a Líder do NFP só consulta.
     expect(screen.getByText(/decisão 20: a gestora pedagógica propõe, a SPE aprova e aplica/i)).toBeInTheDocument();
     expect(screen.getByText(/A Líder do NFP só consulta/)).toBeInTheDocument();
-    expect(screen.getByText(/A Líder do NFP só consulta até existir a marca de cargo; depois de 07\/12 ela sai do ICA/)).toBeInTheDocument();
+    // A reunião de validação passou para 21/12, e a Diretoria segue a Líder (decisões do dono de 04/12).
+    expect(screen.getByText(/A Líder do NFP só consulta até existir a marca de cargo; depois da validação de 21\/12, a marca de cargo tira do ICA a Líder e a Diretoria/)).toBeInTheDocument();
+    expect(screen.queryByText(/depois de 07\/12/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Desde 03\/12\/2026 a Líder sai do ICA/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Líder do NFP/ })).not.toBeInTheDocument();
     const propostas = screen.getByRole('list', { name: 'Propostas desta sessão' });

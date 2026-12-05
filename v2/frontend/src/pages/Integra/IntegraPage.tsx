@@ -4,7 +4,7 @@
  * os atalhos DFF, Formar e Avaliar (no endereço de cada plataforma, em outra aba; decisão 84) e Tríade (em breve;
  * decisão 86, o nome da Avaliação do Coordenador).
  *
- * O cartão do ICA só aparece para quem abre o ICA (`access_ica`; decisão do dono de 03/12/2026: a Diretoria não abre).
+ * O cartão do ICA só aparece para quem abre o ICA (`access_ica`; decisão do dono de 03/12/2026; desde 04/12/2026 a Diretoria abre, como a Líder do NFP).
  */
 import { useId, type JSX, type ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -169,7 +169,7 @@ export default function IntegraPage(): JSX.Element {
         <p className="m-0 flex items-start gap-2">
           <CheckSquareOutlined aria-hidden="true" style={{ fontSize: 20, color: BRAND_COLORS.primaryDark }} />
           <span>
-            <Link to="/integra/para-validar">Para validar no dia 7</Link>
+            <Link to="/integra/para-validar">Para validar no dia 21</Link>
             <span style={{ color: COR_TEXTO_APOIO }}>
               : as sugestões e os pontos abertos da reunião, e como o protótipo resolveu cada um.
             </span>

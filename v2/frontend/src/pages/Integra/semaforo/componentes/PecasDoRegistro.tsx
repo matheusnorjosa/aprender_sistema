@@ -14,7 +14,7 @@ import { explicarCor, mudancaEntreCiclos, ROTULO_COR, textoSemDado } from '../re
 import type { MunicipioSemaforo } from '../dados';
 import { useSemaforoDemo } from '../SemaforoDemoContext';
 import type { CorIndicador } from '../tipos';
-import { COR_SEMAFORO, coordenadoresDoMunicipio, destinatariosDaPiora, nomeDoMunicipio, sugeridaAgora, type Retorno } from './corEAlerta';
+import { COR_SEMAFORO, destinatariosDaPiora, nomeDoMunicipio, sugeridaAgora, type Retorno } from './corEAlerta';
 import { Tendencia } from './PecasDoDesenho';
 
 /** A cor sempre com o nome escrito. */
@@ -146,10 +146,8 @@ function RegistroFeito({ retorno }: { retorno: Extract<Retorno, { ok: true }> })
   const mudanca = mudancaEntreCiclos(antes.cor, depois.cor);
   const semDado = textoSemDado(depois);
   const gestora = dados.pessoas.find((p) => p.id === municipio.gestora_referencia)?.nome ?? 'Gestora de referência';
-  // Decisão 46: os coordenadores de todos os projetos do município.
-  const coordenadores = coordenadoresDoMunicipio(municipio, dados.coordenadores).map((c) => c.nome);
-  // Decisões 38 e 42: o Comitê desfez o vermelho neste ciclo, e o mesmo alerta não muda a cor de novo
-  // (`aplicarVermelhoAutomatico`): a sugerida fica vermelha com outra cor em vigor.
+  // d3 p13 (B4): o Comitê desfez o vermelho neste ciclo e a sugerida segue vermelha; o próximo registro do município
+  // refaz o vermelho provisório (`aplicarVermelhoAutomatico`).
   const vigente = situacao.decisao_vigente;
   const desfeito =
     depois.vermelho_imediato && situacao.cor_vigente !== 'vermelho' && vigente?.ciclo === dados.ciclo_atual && vigente.origem !== 'vermelho_automatico'
@@ -183,27 +181,26 @@ function RegistroFeito({ retorno }: { retorno: Extract<Retorno, { ok: true }> })
             ? `na hora desde ${formatarDia(situacao.decisao_vigente.publicada_em)}: as tarefas do vermelho começaram nessa data. O Comitê confirma ou desfaz depois.`
             : `Mudou na hora com este registro: as tarefas do vermelho começaram em ${formatarDia(situacao.decisao_vigente.publicada_em)}. O Comitê confirma ou desfaz depois.`
           : desfeito
-            ? `O Comitê desfez o vermelho em ${formatarDia(desfeito.publicada_em)}: o mesmo alerta não muda a cor em vigor de novo; só um alerta novo (outro indicador, ou um que piore) muda.`
+            ? `O Comitê desfez o vermelho em ${formatarDia(desfeito.publicada_em)}; um registro novo com a sugerida vermelha volta a mudar a cor na hora (d3 p13).`
             : 'Só o vermelho muda a cor em vigor na hora; as outras mudanças esperam o Comitê.'}
       </p>
-      {mudanca.mudanca === 'piorou' && depois.cor !== 'verde' && (
+      {/* d3 p20 (seção 11) e p13: só a piora para vermelho avisa; o amarelo espera o Comitê, sem alerta. */}
+      {mudanca.mudanca === 'piorou' && depois.cor === 'vermelho' && (
         <div className="mt-2 rounded border-0 border-l-4 border-solid p-2" style={ERRO}>
           <p className="m-0 font-semibold">
             Alerta: {nomeDoMunicipio(municipio)} passou para {ROTULO_COR[depois.cor].toLowerCase()}.
-            {/* Decisões 38 a 41 e 52: o vermelho vale na hora e a SPE decide se convoca o extraordinário; o aviso do amarelo continua. */}
-            {depois.cor === 'vermelho'
-              ? ' A SPE decide se convoca o Comitê extraordinário.'
-              : ' O Comitê ordinário confirma a cor, na data marcada pela SPE.'}
+            {/* Decisões 38 a 41 e 52: o vermelho vale na hora e a SPE decide se convoca o extraordinário. */}
+            {' A SPE decide se convoca o Comitê extraordinário.'}
           </p>
           {/* Decisão 83: o alerta chega dentro do sistema e por e-mail institucional. */}
           <p className="m-0">
-            Seria enviado no sistema e por e-mail institucional para: {destinatariosDaPiora(depois.cor, gestora, coordenadores).join(', ')}.
+            Seria enviado no sistema e por e-mail institucional para: {destinatariosDaPiora(depois.cor, gestora).join(', ')}.
           </p>
           {retorno.reservado && (
             <p className="m-0">
-              {/* Decisão 78: quem lê o momento reservado. */}
+              {/* Decisões 62 e 78, revistas em 04/12 (d3 p4 e p5): quem lê o momento reservado. */}
               O alerta diz só a cor: o que foi dito no momento reservado não vai junto; a queixa só é lida pela gestora
-              de referência principal, pela Líder do NFP e pela SPE.
+              de referência do município, pela SPE, pela Gerente Operacional, pela Líder do NFP e pela Diretoria.
             </p>
           )}
           <p className="m-0 text-sm">Nada é enviado no protótipo, nem no sistema nem por e-mail: o alerta só aparece aqui.</p>

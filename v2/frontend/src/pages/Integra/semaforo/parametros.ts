@@ -25,8 +25,8 @@ export interface Parametros {
   ciclos_para_voltar_ao_verde: number;
   /** A nota de cada item da pesquisa. */
   nota_item: { minima: number; maxima: number };
-  /** Dias úteis para o articulador responder, depois do envio do link (decisão 76). */
-  dias_uteis_pesquisa: number;
+  /** Dias corridos para o articulador responder, depois do envio do link (d3 p11 e p21, sugestão: "10 dias após o envio"). */
+  dias_pesquisa: number;
   /**
    * O relatório do ciclo do coordenador vence neste dia útil depois do fim do ciclo, com feriados (d3 p08 e p21); até
    * ele, o Indicador 3 fica "pendente". A decisão 77 (5º dia útil do mês seguinte) caiu.
@@ -84,7 +84,7 @@ export const PARAMETROS_PADRAO: Parametros = congelar({
   amarelos_para_vermelho: 3,
   ciclos_para_voltar_ao_verde: 2,
   nota_item: { minima: 1, maxima: 4 },
-  dias_uteis_pesquisa: 10,
+  dias_pesquisa: 10,
   dia_util_do_relatorio: 5,
   dias_uteis_atencao_do_plano: 5,
   dias_uteis_primeiro_contato_sme: 5,

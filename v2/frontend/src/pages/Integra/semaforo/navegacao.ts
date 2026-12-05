@@ -72,7 +72,7 @@ export interface Perfil {
   menu: readonly ChaveItem[];
   /**
    * Pode abrir a Ficha do município (L5) e ver a cor dele: o coordenador, o formador, o Relacionamento e o articulador
-   * não (D5, estendida ao formador pela D19; V2 p. 4, a matriz tem "—" nas linhas da Ficha e da cor sugerida e publicada).
+   * não (D5, estendida ao formador pela D19; d3 p4 e p5, a matriz tem "—" nas linhas da Ficha e da cor sugerida e publicada).
    */
   abreFicha: boolean;
 }
@@ -129,7 +129,8 @@ export const PERFIS: readonly Perfil[] = [
     menu: ['ocorrencia', 'ocorrencias'],
     abreFicha: false,
   },
-  { chave: 'lider', nome: 'Líder do NFP', selo: 'Líder do NFP', porta: 'rede', menu: ['rede', 'comite', 'municipios'], abreFicha: true },
+  // Decisão do dono de 04/12/2026: a Diretoria tem os mesmos acessos da Líder do NFP; o "Ver como" mostra as duas juntas.
+  { chave: 'lider', nome: 'Líder do NFP e Diretoria', selo: 'Líder do NFP', porta: 'rede', menu: ['rede', 'comite', 'municipios'], abreFicha: true },
   { chave: 'articulador', nome: 'Articuladores municipais', selo: null, porta: 'pesquisa', menu: [], abreFicha: false },
 ];
 
@@ -207,7 +208,7 @@ export function perfilDaRota(endereco: string): ChavePerfil {
   return perfil?.chave ?? 'spe';
 }
 
-/** V2 p. 4: quem lê a Tela 9 sem registrar (só a gestora de referência registra, pelo "Registrar" do menu). */
+/** d3 p5: quem lê a Tela 9 sem registrar (só a gestora de referência registra, pelo "Registrar" do menu). */
 const LEEM_A_ESCUTA: readonly ChavePerfil[] = ['spe', 'lider', 'pedagogica'];
 
 /**
@@ -351,7 +352,9 @@ export const TELAS_DO_DESENHO = {
   },
   administracao: {
     titulo: 'Configurações · parâmetros do Semáforo',
-    linhaDeCima: 'Tela 11 · SPE e gestora operacional',
+    // Exceção ao desenho, decisão do dono de 03/12/2026 confirmada em 04/12/2026: o d3 p19 dá a Administração também à
+    // gestora operacional; só a SPE (e os superusuários) editam.
+    linhaDeCima: 'Tela 11 · SPE',
     pergunta: 'como ajustar limites e prazos sem reprogramar o sistema?',
     pagina: 12,
     caixaAoLado: true,

@@ -9,7 +9,8 @@
  *   gestora (V2 p. 4; `?gestora=`) sem reunião esperando a ata nem reunião a menos de `dias_entre_reunioes` dias (Tela 11) (a
  *   reunião é uma por vez). O registro prende o município no endereço.
  * - Z2: duas abas; a do momento reservado, com o cadeado, só para quem o lê (V2 p. 4: a gestora de referência, a SPE
- *   e a Líder do NFP). Só a gestora de referência registra; os outros só veem.
+ *   e a Líder do NFP). Só a gestora de referência registra; os outros só veem. A gestora que abre pelo endereço um
+ *   município de outra carteira acompanha (decisão de 04/12): sem a aba do momento reservado e sem registrar.
  * - Z3 a Z5: a pauta e a ata, as ocorrências da reunião (fluxo único, origem "escuta") e o cronograma, registros do
  *   coordenador × confirmado: vale o confirmado (`valoresDoCiclo`). Desde o i4 p13, os números são os dos registros do
  *   coordenador no ciclo (fichas A e C); até o motor novo (motor1), a conta ainda lê os relatórios mensais.
@@ -49,6 +50,7 @@ import {
   type ReuniaoEscuta,
 } from './dados';
 import { RAIZ, usePerfil, type ChavePerfil } from './navegacao';
+import { gestoraDaDemonstracao } from './rede';
 import { corCronograma, diasUteis, duasCasas, periodicidadeDaCor, prazoDaAta, ROTULO_COR, somarDias } from './regras';
 import {
   reuniaoEsperandoAta,
@@ -438,10 +440,15 @@ interface FormularioProps {
   aoRegistrar: (retorno: Retorno) => void;
   /** Trocar de aba tira o erro: os campos dele ficaram na outra aba. */
   aoTrocarDeAba: () => void;
+  /**
+   * A gestora da sessão não é a de referência do município (decisão de 04/12): ela acompanha, sem a aba do momento
+   * reservado e sem registrar.
+   */
+  acompanha: boolean;
 }
 
 /** A reunião de um município: Z1 e as duas abas. Montado de novo a cada município (`key`), partindo do rascunho. */
-function FormularioEscuta({ municipio, reuniao: semAta, marcada, retorno, aoRegistrar, aoTrocarDeAba }: FormularioProps): JSX.Element {
+function FormularioEscuta({ municipio, reuniao: semAta, marcada, retorno, aoRegistrar, aoTrocarDeAba, acompanha }: FormularioProps): JSX.Element {
   const { dados, situacoes, rascunhosDaEscuta, registrarAtaDaEscuta, registrarMomentoReservado, salvarRascunho, parametros, parametrosDaData } =
     useSemaforoDemo();
   const dias = parametros.dias_entre_reunioes;
@@ -468,7 +475,8 @@ function FormularioEscuta({ municipio, reuniao: semAta, marcada, retorno, aoRegi
   const [form, setForm] = useState<RascunhoEscuta>(() => rascunhosDaEscuta[municipio.id] ?? padrao());
   // O link "momento reservado" da Ficha (`?aba=reservado`) abre a Tela 9 já na aba dele, para quem o lê (WCAG 2.4.4).
   const [busca] = useSearchParams();
-  const [aba, setAba] = useState<Aba>(() => (busca.get('aba') === 'reservado' && LEEM_O_RESERVADO.includes(perfil.chave) ? 'reservado' : 'reuniao'));
+  const leReservado = LEEM_O_RESERVADO.includes(perfil.chave) && !acompanha;
+  const [aba, setAba] = useState<Aba>(() => (busca.get('aba') === 'reservado' && leReservado ? 'reservado' : 'reuniao'));
   const [avisoRascunho, setAvisoRascunho] = useState('');
   // O registro recusado (a ata ou o momento reservado): os campos errados ficam marcados enquanto o erro estiver na tela
   // (WCAG 3.3.1).
@@ -509,9 +517,10 @@ function FormularioEscuta({ municipio, reuniao: semAta, marcada, retorno, aoRegi
   const prazo = DATA.test(data) ? prazoDaAta(data, parametrosDaData(data)) : null;
   const situacaoDoPrazo = prazo === null || hoje < prazo ? null : hoje === prazo ? 'vence_hoje' : 'vencida';
   const numeros = comoNumeros(form.confirmado);
-  const abas: readonly Aba[] = LEEM_O_RESERVADO.includes(perfil.chave) ? ['reuniao', 'reservado'] : ['reuniao'];
-  // V2 p. 4: só a gestora de referência registra; a SPE, a Líder e a gestora pedagógica só veem.
-  const registra = perfil.chave === 'gestora_referencia';
+  const abas: readonly Aba[] = leReservado ? ['reuniao', 'reservado'] : ['reuniao'];
+  // V2 p. 4: só a gestora de referência do município registra; a SPE, a Líder, a gestora pedagógica e as outras gestoras
+  // só veem.
+  const registra = perfil.chave === 'gestora_referencia' && !acompanha;
   const reservadoEscrito = form.percepcoes.trim() !== '' || form.ocorrencias_reservado.length > 0;
   const erroNaTela = tentou === (aba === 'reuniao' ? 'ata' : 'reservado') && retorno !== null && !retorno.ok;
   /** Os atributos do campo que o "Registrar ata" recusou: marcado e ligado à lista de erros. */
@@ -760,12 +769,6 @@ function FormularioEscuta({ municipio, reuniao: semAta, marcada, retorno, aoRegi
   const abaReservado = (
     <form onSubmit={registrarReservado} noValidate className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-start">
       <div className="min-w-0 space-y-4">
-        {perfil.chave === 'spe' && (
-          // O perfil da demonstração junta a SPE e a gestora operacional; só a SPE lê o momento reservado.
-          <p role="note" className="m-0 text-sm" style={{ color: apoio }}>
-            Na versão real, só a SPE lê esta aba; a gestora operacional não (decisão 19).
-          </p>
-        )}
         <CartaoZona titulo="Registro do momento reservado">
           {registrado ? (
             <div className="space-y-3">
@@ -921,7 +924,14 @@ function FormularioEscuta({ municipio, reuniao: semAta, marcada, retorno, aoRegi
 
       {!registra && (
         <p role="note" className="m-0 mb-4 text-sm" style={{ color: apoio }}>
-          Só a gestora de referência registra a reunião de escuta e o momento reservado (V2 p. 4): aqui você só vê.
+          {acompanha ? (
+            <>
+              Gestora de referência: <strong>{dados.pessoas.find((p) => p.id === municipio.gestora_referencia)?.nome ?? 'não definida'}</strong>.
+              Você acompanha este município: a reunião de escuta e o momento reservado ficam com ela.
+            </>
+          ) : (
+            'Só a gestora de referência registra a reunião de escuta e o momento reservado (V2 p. 4): aqui você só vê.'
+          )}
         </p>
       )}
 
@@ -974,6 +984,7 @@ function FormularioEscuta({ municipio, reuniao: semAta, marcada, retorno, aoRegi
 /** A tela: o município (filtro no topo, L4a) e a reunião dele. */
 export default function RegistroEscuta(): JSX.Element {
   const { dados, parametros } = useSemaforoDemo();
+  const { perfil, gestoraDaDemo } = usePerfil();
   const [busca, setBusca] = useSearchParams();
   const [retorno, setRetorno] = useState<{ municipio: number; retorno: Retorno } | null>(null);
   const hoje = dados.data_referencia;
@@ -983,11 +994,15 @@ export default function RegistroEscuta(): JSX.Element {
   // dos dados: sem isso, a tela pulava para outro município e voltava, perdendo o foco e o retorno).
   const pedido =
     dados.municipios.find((m) => m.id === Number(busca.get('municipio'))) ?? dados.municipios.find((m) => m.id === retorno?.municipio);
-  // V2 p. 4: a gestora de referência trabalha na carteira dela (cerca de 15 municípios): a do município pedido, a do
-  // endereço (`?gestora=`, a do painel dela) ou, sem nenhum, a da ata mais urgente.
+  // V2 p. 4: a gestora de referência trabalha na carteira dela (cerca de 15 municípios). No perfil dela, a carteira é a da
+  // sessão (`gestoraDaDemonstracao`, a mesma do painel e da Ficha), também quando o endereço pede o município de outra
+  // (decisão de 04/12: ela acompanha, só para leitura). Nos outros perfis, a do município pedido, a do endereço
+  // (`?gestora=`) ou, sem nenhum, a da ata mais urgente.
   const gestoraPedida = Number(busca.get('gestora'));
   const urgente = dados.municipios.find((m) => m.id === semAta.find((r) => r.data <= hoje)?.municipio);
+  const daSessao = perfil.chave === 'gestora_referencia' ? gestoraDaDemonstracao(dados, busca.get('gestora') ?? gestoraDaDemo)?.id : undefined;
   const gestora =
+    daSessao ??
     pedido?.gestora_referencia ??
     (ordenados.some((m) => m.gestora_referencia === gestoraPedida) ? gestoraPedida : (urgente ?? ordenados[0]!).gestora_referencia);
   const carteira = ordenados.filter((m) => m.gestora_referencia === gestora);
@@ -997,6 +1012,12 @@ export default function RegistroEscuta(): JSX.Element {
   const livre = (m: MunicipioSemaforo): boolean =>
     !semAta.some((r) => r.municipio === m.id) && !reuniaoFeitaPerto(dados.reunioes, m.id, hoje, hoje, parametros.dias_entre_reunioes);
   const municipio = pedido ?? carteira.find(livre) ?? carteira[0]!;
+  const acompanha = daSessao !== undefined && municipio.gestora_referencia !== daSessao;
+  // Trocar de município não perde a gestora do endereço (`?gestora=`): é ela que diz de quem é a carteira.
+  const paraOMunicipio = (id: string): Record<string, string> => {
+    const g = busca.get('gestora');
+    return g === null ? { municipio: id } : { municipio: id, gestora: g };
+  };
   const doMunicipio = semAta.filter((r) => r.municipio === municipio.id);
   return (
     <>
@@ -1008,8 +1029,9 @@ export default function RegistroEscuta(): JSX.Element {
               id: 'escuta-municipio',
               rotulo: 'Município',
               valor: String(municipio.id),
-              opcoes: carteira.map((m) => [String(m.id), nomeDoMunicipio(m)] as const),
-              aoMudar: (valor) => setBusca({ municipio: valor }, { replace: true }),
+              // O município de outra carteira, aberto pelo endereço, fica no seletor enquanto está na tela.
+              opcoes: (acompanha ? [municipio, ...carteira] : carteira).map((m) => [String(m.id), nomeDoMunicipio(m)] as const),
+              aoMudar: (valor) => setBusca(paraOMunicipio(valor), { replace: true }),
             },
           ]}
         />
@@ -1024,9 +1046,10 @@ export default function RegistroEscuta(): JSX.Element {
         aoRegistrar={(r) => {
           setRetorno({ municipio: municipio.id, retorno: r });
           // Sem ?municipio=, o município fica no endereço, e a tela nele.
-          if (busca.get('municipio') !== String(municipio.id)) setBusca({ municipio: String(municipio.id) }, { replace: true });
+          if (busca.get('municipio') !== String(municipio.id)) setBusca(paraOMunicipio(String(municipio.id)), { replace: true });
         }}
         aoTrocarDeAba={() => setRetorno((r) => (r && !r.retorno.ok ? null : r))}
+        acompanha={acompanha}
       />
     </>
   );

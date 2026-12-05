@@ -30,9 +30,10 @@ import { ROTULO_COR } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
 
 const TIPOS = [
-  ['', 'Tarefas de resposta e escuta'],
+  ['', 'Tarefas de resposta, escuta e envio'],
   ['resposta', 'Resposta à cor'],
   ['escuta', 'Reunião de escuta'],
+  ['envio', 'Enviar a pesquisa do ciclo'],
   ['pesquisa', 'Pesquisa sem resposta'],
 ] as const;
 

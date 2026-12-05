@@ -8,9 +8,9 @@
  * último item, como em cada ferramenta da Integra (decisão do dono de 03/12/2026); o endereço antigo `pesos` leva a ela.
  *
  * Trava de verdade (decisão do dono de 03/12/2026, saída A): o ICA inteiro exige a policy `access_ica` (SPE, as 5
- * gerentes da Superintendência e os superusuários; a Diretoria não) e Configurações e Comparativo exigem
- * `manage_ica_pesos` (SPE e superusuários). Quem não tem vê `SemAcessoIca`, e o menu esconde o que a conta não abre.
- * Quem decide é o servidor (`/api/me/policies/`).
+ * gerentes da Superintendência, os superusuários e, desde 04/12/2026, a Diretoria, como a Líder do NFP) e
+ * Configurações e Comparativo exigem `manage_ica_pesos` (SPE e superusuários). Quem não tem vê `SemAcessoIca`, e o
+ * menu esconde o que a conta não abre. Quem decide é o servidor (`/api/me/policies/`).
  */
 import type { JSX } from 'react';
 import { Link, Navigate, NavLink, Outlet, Route, Routes, useMatch } from 'react-router';
@@ -47,7 +47,7 @@ const TELAS_DO_ICA: readonly { para: string; rotulo: string; fim?: boolean; daSp
  * SPE, o aviso da versão real já diz "SPE e superusuários", e a segunda frase não repete a primeira.
  */
 const NO_PROTOTIPO = {
-  ica: 'No protótipo, abrem o ICA a SPE, as 5 gerentes da Superintendência e os superusuários; a Diretoria não abre.',
+  ica: 'No protótipo, abrem o ICA a SPE, as 5 gerentes da Superintendência, a Diretoria (como a Líder do NFP) e os superusuários.',
   daSpe: 'No protótipo também.',
 } as const;
 const TELAS_DA_SPE: ReadonlySet<string> = new Set(

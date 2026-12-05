@@ -98,6 +98,8 @@ const porExtenso = (n: number): string => EXTENSO[n] ?? String(n);
 export const amarelosPorExtenso = (n: number): string => `${n === 2 ? 'dois' : porExtenso(n)} amarelos`;
 /** "1 dia útil", "5 dias úteis". */
 export const diasUteis = (n: number): string => `${n} ${n === 1 ? 'dia útil' : 'dias úteis'}`;
+/** "1 dia", "10 dias" (dias corridos). */
+export const diasCorridos = (n: number): string => `${n} ${n === 1 ? 'dia' : 'dias'}`;
 /** "a cada mês", "a cada 3 meses". */
 export const cadaMeses = (n: number): string => (n === 1 ? 'a cada mês' : `a cada ${n} meses`);
 /** O nome do período em meses, quando ele tem nome ("trimestral"); senão, `null`. */
@@ -488,9 +490,19 @@ function reuniaoDeEscuta(meses: number): string {
 }
 
 /**
+ * A linha "Enviar a pesquisa do ciclo" do d3 p14 (B1b de 04/12): não nasce da publicação da cor. Vale em todo ciclo e
+ * em todas as cores (pergunta 10): a lista de tarefas a mostra no município sem envio registrado (`listaDeTarefas`), e o
+ * envio registrado a conclui.
+ */
+export const ENVIO_DA_PESQUISA = {
+  titulo: 'Enviar a pesquisa do ciclo',
+  evidencia: 'Envio registrado',
+} as const;
+
+/**
  * A tabela do motor de tarefas (Desenho V3, p. 14), com os prazos e as reuniões de `p`: quem age, a tarefa, o prazo e a
- * evidência que conclui. Enviar a pesquisa do ciclo vale para todas as cores e não é tarefa de cor (pergunta 10): é a
- * rotina do ciclo, e a pesquisa sem resposta aparece na lista de tarefas. A reunião de escuta (semestral no verde,
+ * evidência que conclui. Enviar a pesquisa do ciclo (`ENVIO_DA_PESQUISA`) é a rotina do ciclo, e não tarefa da cor: a
+ * lista de tarefas a mostra no município sem envio, e a pesquisa enviada e sem resposta, até o prazo. A reunião de escuta (semestral no verde,
  * trimestral no amarelo e no vermelho) é a série calculada das reuniões (`listaDeTarefas`), e muda de período quando a
  * cor muda (decisão 13).
  */
@@ -508,7 +520,7 @@ export function respostaPorCor(p: Parametros = PARAMETROS_PADRAO): Record<Cor, R
       quem_age: 'Gestora de referência',
       o_que_fazer: `Manter a reunião ${verde ? `${verde} de escuta` : `de escuta ${cadaMeses(p.meses_entre_reunioes.verde)}`} e a pesquisa a cada ciclo`,
       tarefas: [],
-      rotina: ['Pesquisa a cada ciclo (75 dias)', escuta('verde')],
+      rotina: ['Enviar a pesquisa a cada ciclo (75 dias)', escuta('verde')],
     },
     amarelo: {
       quem_age: 'Gestora de referência e coordenador(es)',
@@ -575,10 +587,9 @@ export function somarDias(data: string, dias: number): string {
 }
 
 /**
- * Dias úteis de segunda a sexta, sem descontar feriado; o dia de partida não conta. Os prazos das tarefas e da ata
- * descontam os feriados (`somarDiasUteisComFeriados`, d3 p14, regra 1); esta fica para as datas simuladas da
- * demonstração, o prazo da pesquisa (`prazoDaPesquisa`, Para validar), o relatório mensal antigo (`prazoDoRelatorio`) e
- * `emDiaUtil`.
+ * Dias úteis de segunda a sexta, sem descontar feriado; o dia da publicação não conta. A decisão 33 (feriado conta como
+ * dia útil) caiu: o d3 p21 pede "dias úteis com feriados", e os prazos usam `somarDiasUteisComFeriados` (B2 de 04/12).
+ * Esta conta fica para o que ainda é só de calendário (os dias sorteados do gerador).
  */
 export function somarDiasUteis(data: string, dias: number): string {
   const d = paraData(data);
@@ -591,9 +602,9 @@ export function somarDiasUteis(data: string, dias: number): string {
   return paraTexto(d);
 }
 
-/** O próprio dia, se for de segunda a sexta; senão, a segunda-feira seguinte. */
+/** O próprio dia, se for dia útil (de segunda a sexta, fora dos feriados nacionais e do Ceará); senão, o seguinte (B2). */
 export function emDiaUtil(data: string): string {
-  return somarDiasUteis(somarDias(data, -1), 1);
+  return emDiaUtilComFeriados(data);
 }
 
 /** Soma meses; o dia que não existe no mês de chegada vira o último dia dele (31/12 + 2 meses = 28/02). */
@@ -700,25 +711,17 @@ export function periodicidadeDaCor(cor: Cor): 'semestral' | 'trimestral' {
 /** Rodada 5: uma reunião de escuta por vez; a seguinte fica a 30 dias ou mais (leitura em Para validar). */
 export const DIAS_ENTRE_REUNIOES = PARAMETROS_PADRAO.dias_entre_reunioes;
 
-/**
- * O último dia para registrar a ata: 5 dias úteis depois da reunião (`p.dias_uteis_ata`), descontando os feriados
- * nacionais e do Ceará (d3 p14, regra 1: "dias úteis" com feriados).
- */
+/** O último dia para registrar a ata: 5 dias úteis depois da reunião (`p.dias_uteis_ata`), com os feriados (d3 p21, B2). */
 export function prazoDaAta(dataReuniao: string, p: Parametros = PARAMETROS_PADRAO): string {
   return somarDiasUteisComFeriados(dataReuniao, p.dias_uteis_ata);
 }
 
-/** Decisão 76: o último dia para o articulador responder, 10 dias úteis depois do envio do link. */
-export function prazoDaPesquisa(envio: string, p: Parametros = PARAMETROS_PADRAO): string {
-  return somarDiasUteis(envio, p.dias_uteis_pesquisa);
-}
-
 /**
- * Provisório, só para o relatório mensal antigo (sem tela desde o PR l1-coordenador, que trouxe a Tela 7.3; sai com o motor1): a decisão 77 caiu
- * (d3 p22); o relatório agora é do ciclo e vence no 5º dia útil depois do fim (`periodoDoCiclo(...).prazo_relatorio`).
+ * O último dia para o articulador responder: 10 dias corridos depois do envio do link (d3 p11 e p21, sugestão "10 dias
+ * após o envio"; os 10 dias úteis da decisão 76 caíram na releitura de 04/12).
  */
-export function prazoDoRelatorio(mes: string, p: Parametros = PARAMETROS_PADRAO): string {
-  return somarDiasUteis(somarDias(somarMeses(`${mes}-01`, 1), -1), p.dia_util_do_relatorio);
+export function prazoDaPesquisa(envio: string, p: Parametros = PARAMETROS_PADRAO): string {
+  return somarDias(envio, p.dias_pesquisa);
 }
 
 /**

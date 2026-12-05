@@ -3,12 +3,14 @@
  * Tela 3, recortada na carteira da gestora, e a da tela Tarefas (X-01). Abaixo de 768 px vira um cartão por tarefa, com
  * os mesmos rótulos (4.2): de 576 a 767 px a tabela não cabia sem rolar para o lado. As linhas vêm de `../listaDeTarefas`.
  *
- * A coluna de ação segue a matriz do V2 (p. 4, "Tarefas de resposta"): a gestora de referência registra as da própria
- * carteira ("E (suas)"); a gestora pedagógica registra as do vermelho (decisão 36) e a observação de formação, que nasce
- * no sistema (V2 p14: quem age é a gestora pedagógica e os coordenadores; plano aprovado, pergunta 3); a SPE só vê e
- * cancela com justificativa (V2 p14, regra 3). O "Registrar" leva à tela da evidência (V2 p14: a ata na Tela 9, o plano
+ * A coluna de ação segue a matriz do d3 (p5, "Tarefas de resposta"): a gestora de referência registra as da própria
+ * carteira ("E (suas)"); a gestora pedagógica registra as do vermelho em que o d3 p14 diz "Gestora de ref. e gestora
+ * pedagógica" (reunião com a Secretaria, plano de ação e visita técnica; B7) e a observação de formação, que nasce
+ * no sistema (d3 p14: quem age é a gestora pedagógica e os coordenadores; plano aprovado, pergunta 3); a SPE só vê e
+ * cancela com justificativa (d3 p14, regra 3). O "Registrar" leva à tela da evidência (d3 p14: a ata na Tela 9, o plano
  * na tela do plano de ação) ou abre o diálogo (`DialogoDaTarefa`). A pesquisa se conclui com a resposta do articulador:
- * não tem botão.
+ * não tem botão. "Enviar a pesquisa do ciclo" se conclui com o envio registrado (d3 p14, B1b): o "Registrar envio" é só
+ * da gestora de referência do município (decisão de 04/12).
  */
 import { useId, useState, type JSX, type ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -20,6 +22,8 @@ import { VISUAL_SEMAFORO } from '../../visual';
 import type { MunicipioSemaforo } from '../dados';
 import { horaDoPrazo, type LinhaTarefa } from '../listaDeTarefas';
 import { RAIZ, usePerfil, type ChavePerfil } from '../navegacao';
+import { daReferencia } from '../rede';
+import { respostaPorCor } from '../regras';
 import { useSemaforoDemo, type Resultado } from '../SemaforoDemoContext';
 import { useEstadoDaFicha } from '../voltarDaFicha';
 import { nomeDoMunicipio } from './corEAlerta';
@@ -38,7 +42,7 @@ export function NomeSemQuebrarNoHifen({ m }: { m: Pick<MunicipioSemaforo, 'nome'
   );
 }
 
-/** Quem tem a coluna de ação: as duas gestoras registram (V2 p. 4, "E (suas)"); a SPE cancela (V2 p14, regra 3). */
+/** Quem tem a coluna de ação: as duas gestoras registram (d3 p5, "E (suas)"); a SPE cancela (d3 p14, regra 3). */
 const COM_ACAO: readonly ChavePerfil[] = ['gestora_referencia', 'pedagogica', 'spe'];
 
 interface TabelaDeTarefasProps {
@@ -55,9 +59,10 @@ interface TabelaDeTarefasProps {
 
 /** T3-04: "Município | Cor | Tarefa | Prazo | Situação" e a ação; abaixo de 768 px, um cartão por tarefa. */
 export function TabelaDeTarefas({ titulo, linhas, vazio, aoRegistrar, aoCancelar, comEvidencia = false }: TabelaDeTarefasProps): JSX.Element {
-  const { perfil } = usePerfil();
+  const { perfil, gestoraDaDemo } = usePerfil();
   const estadoDaFicha = useEstadoDaFicha();
-  const hoje = useSemaforoDemo().dados.data_referencia;
+  const { dados, parametros, registrarEnvio } = useSemaforoDemo();
+  const hoje = dados.data_referencia;
   const telas = Grid.useBreakpoint();
   // L5 e D5: o nome leva à Ficha para quem pode abri-la. No desenho, o link (L6) vem em semi-negrito; com classe, o
   // link perde o verde e o sublinhado de `.integra a:not([class])`, e os dois vêm de `sem-link` e `underline`.
@@ -94,6 +99,15 @@ export function TabelaDeTarefas({ titulo, linhas, vazio, aoRegistrar, aoCancelar
         </LinkBotao>
       );
     }
+    if (l.tipo === 'envio') {
+      return perfil.chave === 'gestora_referencia' && daReferencia(dados, perfil.chave, gestoraDaDemo, l.municipio) ? (
+        <BotaoSecundario block aria-label={`Registrar envio: ${daLinha}`} onClick={() => registrarEnvio(l.municipio.id)}>
+          Registrar envio
+        </BotaoSecundario>
+      ) : (
+        cinza('a gestora de referência registra o envio')
+      );
+    }
     // d3 p14: quem age é o Comitê; a decisão registrada conclui (a SPE ainda pode cancelar, abaixo).
     if (l.resposta?.chave === 'acompanhar_comite' && perfil.chave !== 'spe') return cinza('conclui com a decisão do Comitê');
     // A reunião de escuta a agendar é calculada, sem tarefa guardada para cancelar: sai da lista quando for marcada, e a
@@ -107,7 +121,7 @@ export function TabelaDeTarefas({ titulo, linhas, vazio, aoRegistrar, aoCancelar
       ) : null;
     }
     const rotulo = `Registrar: ${daLinha}`;
-    // V2 p14: a observação de formação é da gestora pedagógica (e dos coordenadores). A Tela 6 registra a observação
+    // d3 p14: a observação de formação é da gestora pedagógica (e dos coordenadores). A Tela 6 registra a observação
     // inteira; aqui ela ainda conclui no diálogo, com a evidência. Trocar o diálogo pelo link para o "Observar" da Tela 6
     // ficou pendente na junção com o PR M.
     if (l.resposta?.chave === 'observacao_formacao') {
@@ -117,10 +131,12 @@ export function TabelaDeTarefas({ titulo, linhas, vazio, aoRegistrar, aoCancelar
         </BotaoSecundario>
       ) : null;
     }
-    // Decisão 36: as tarefas do vermelho ficam com as duas gestoras; o resto é da gestora de referência.
-    if (perfil.chave === 'pedagogica' && l.resposta?.cor !== 'vermelho') return null;
+    // B7 (d3 p14, "Quem age"): a gestora pedagógica age só onde o desenho põe as duas gestoras (reunião com a Secretaria,
+    // plano de ação e visita técnica); o contato, a devolutiva e o acompanhamento são da gestora de referência.
+    const quemAge = l.resposta ? (respostaPorCor(parametros)[l.resposta.cor].tarefas.find((t) => t.chave === l.resposta?.chave)?.quem_age ?? '') : '';
+    if (perfil.chave === 'pedagogica' && !/pedagógica/.test(quemAge)) return null;
     if (l.tipo === 'escuta' || l.resposta?.chave === 'reuniao_secretaria') {
-      // V2 p. 4: só a gestora de referência registra a Tela 9; a gestora pedagógica a lê.
+      // d3 p5: só a gestora de referência registra a Tela 9; a gestora pedagógica a lê.
       const soLe = perfil.chave === 'pedagogica';
       return (
         <LinkBotao to={`${RAIZ}/escuta/nova?municipio=${l.municipio.id}`} rotulo={soLe ? `Ver: ${daLinha}` : rotulo}>
@@ -228,7 +244,7 @@ interface DialogoDaTarefaProps {
   aoTerminar: (mensagem: string) => void;
 }
 
-/** N18, N22 e V2 p14: concluir a tarefa com a evidência, ou cancelá-la com a justificativa, num diálogo na mesma tela. */
+/** N18, N22 e d3 p14: concluir a tarefa com a evidência, ou cancelá-la com a justificativa, num diálogo na mesma tela. */
 export function DialogoDaTarefa({ linha, modo, aoFechar, aoTerminar }: DialogoDaTarefaProps): JSX.Element {
   const { concluirTarefa, cancelarTarefa } = useSemaforoDemo();
   const [texto, setTexto] = useState('');

@@ -39,7 +39,8 @@ describe('Tela 11 · Configurações', { timeout: 20000 }, () => {
   test('T11-01 e T11-02: cabeçalho do desenho, "Configurações" ativo na barra e as 5 abas (N46)', async () => {
     await abrir();
     expect(screen.getByRole('heading', { level: 1, name: 'Configurações · parâmetros do Semáforo' })).toBeInTheDocument();
-    expect(screen.getByText('Tela 11 · SPE e gestora operacional')).toBeInTheDocument();
+    // Exceção ao d3 p19, decisão do dono de 03/12/2026 confirmada em 04/12/2026: só a SPE edita.
+    expect(screen.getByText('Tela 11 · SPE')).toBeInTheDocument();
     expect(screen.getByText('como ajustar limites e prazos sem reprogramar o sistema?')).toBeInTheDocument();
     const barra = screen.getByRole('navigation', { name: 'Telas do Semáforo' });
     // "Configurações" é a seção ("true") em todas as abas: o "página atual" é só da aba ativa da Z1, sem repetir.
@@ -146,7 +147,7 @@ describe('Tela 11 · Configurações', { timeout: 20000 }, () => {
     expect(within(vigencia).getByRole('list')).toHaveAttribute('role', 'list');
     expect(within(abas()).getByRole('list')).toHaveAttribute('role', 'list');
     expect(within(vigencia).getAllByRole('listitem').map((l) => l.textContent)).toEqual([
-      '28/11 · SPE · prazo da pesquisa 7 → 10 dias úteis',
+      '28/11 · SPE · prazo da pesquisa 7 → 10 dias',
       '14/11 · SPE · feriado estadual incluído',
     ]);
     expect(within(vigencia).getByRole('button', { name: 'Salvar parâmetros' })).toBeInTheDocument();
@@ -429,8 +430,15 @@ describe('Tela 11 · Configurações', { timeout: 20000 }, () => {
     const [nomeM, cabecalhoM, linhasM] = baixar.mock.lastCall!;
     expect(nomeM).toBe('semaforo_modelos_de_mensagem.csv');
     expect(cabecalhoM).toEqual(['Modelo', 'Quem recebe', 'Quando', 'Gatilho técnico', 'Texto']);
-    // d3 p20: as 10 situações de alerta, na ordem da tabela 11, as mesmas que o sino da barra mostra.
-    expect((linhasM as string[][]).map((l) => l[0])).toEqual([
+    expect(linhasM).toHaveLength(11);
+  });
+
+  test('B3 (d3 p20): a aba Mensagens tem as 10 situações do desenho e a "Metade do ciclo" (D29), com a lista nova no vermelho', async () => {
+    const baixar = vi.spyOn(exportar, 'baixarCsv').mockImplementation(() => undefined);
+    await abrir('mensagens');
+    await userEvent.click(screen.getByRole('button', { name: 'planilha' }));
+    const linhas = baixar.mock.lastCall![2];
+    expect(linhas.map((l) => l[0])).toEqual([
       'Município passa a vermelho',
       'Ocorrência registrada',
       'Prazo de resposta à cor vencendo ou vencido',
@@ -439,10 +447,12 @@ describe('Tela 11 · Configurações', { timeout: 20000 }, () => {
       'Ação do Plano de Ação vencendo ou atrasada',
       'Prévia do Indicador 3 abaixo de 90%',
       'Fim do ciclo se aproximando',
+      'Metade do ciclo',
       'Município novo na carteira',
       'Reunião de escuta fora do período',
     ]);
-    expect((linhasM as string[][]).slice(5, 9).map((l) => l.slice(1, 4))).toEqual([
+    expect(linhas[0]![1]).toBe('Gestora de referência, gestora pedagógica, SPE, Líder do NFP e Diretoria');
+    expect([5, 6, 7, 9].map((i) => linhas[i]!.slice(1, 4))).toEqual([
       ['Coordenador ou formador; gestora pedagógica se atrasada', 'Na véspera e no dia seguinte ao prazo', 'Job diário'],
       ['Coordenador e gestora pedagógica', 'Durante o ciclo', 'Recálculo a cada registro'],
       ['Coordenador', '5 dias antes do fim do ciclo', 'Job diário'],
@@ -503,7 +513,7 @@ describe('Tela 11 · Configurações', { timeout: 20000 }, () => {
       ['Data', 'Quem', 'O quê', 'De', 'Para'],
       [
         // A unidade dos dois lados: nas colunas, o "7" sozinho não diz de quê.
-        ['28/11/2026', 'SPE (exemplo do desenho)', 'prazo da pesquisa', '7 dias úteis', '10 dias úteis'],
+        ['28/11/2026', 'SPE (exemplo do desenho)', 'prazo da pesquisa', '7 dias', '10 dias'],
         ['14/11/2026', 'SPE (exemplo do desenho)', 'feriado estadual incluído', '', ''],
       ],
     );

@@ -342,6 +342,19 @@ describe('Tela 9 — Registro da reunião de escuta e do momento reservado', { t
     expect(screen.queryByRole('button', { name: 'Registrar ata' })).toBeNull();
   });
 
+  test('B3 (d3 p20 e p13): o registro que leva o município de verde a amarelo não mostra "Alerta:" (só o vermelho avisa)', async () => {
+    const user = userEvent.setup();
+    await abrir(VERDE.id);
+    await user.type(within(regiao('Pauta e ata')).getByLabelText('Ata'), 'A rede pediu a agenda de 2027.');
+    // 9 de 12 = 75%: amarelo.
+    await confirmar(user, ['8', '6', '4', '3']);
+    await user.click(screen.getByRole('button', { name: 'Registrar ata' }));
+    const retorno = screen.getByRole('status');
+    expect(retorno).toHaveTextContent('Antes: Verde → Agora: Amarelo (▼ piorou)');
+    expect(retorno).not.toHaveTextContent('Alerta:');
+    expect(retorno).not.toHaveTextContent('Seria enviado');
+  });
+
   test('Registrar ata: vale o confirmado, e o cronograma corrigido muda a cor do município na hora', async () => {
     const user = userEvent.setup();
     await abrir(VERDE.id);
@@ -634,10 +647,8 @@ describe('Tela 9 — Registro da reunião de escuta e do momento reservado', { t
     expect(within(regiao('Pauta e ata')).getByLabelText('Ata')).toBeDisabled();
     for (const nome of BOTOES_DE_REGISTRO) expect(screen.queryByRole('button', { name: nome }), nome).toBeNull();
     await user.click(abas[1]!);
-    // O perfil da demonstração junta a SPE e a gestora operacional, que não lê o momento reservado.
-    expect(within(screen.getByRole('tabpanel')).getByRole('note')).toHaveTextContent(
-      'Na versão real, só a SPE lê esta aba; a gestora operacional não (decisão 19).',
-    );
+    // d3 p5, coluna "SPE / Oper.": a gestora operacional também lê o momento reservado (decisão do dono de 04/12).
+    expect(within(screen.getByRole('tabpanel')).queryByText(/gestora operacional não/)).toBeNull();
     expect(regiao('Registro do momento reservado')).toHaveTextContent('Nenhum momento reservado registrado nesta reunião.');
     expect(screen.queryByLabelText('Percepções do articulador (confidencial)')).toBeNull();
     for (const nome of BOTOES_DE_REGISTRO) expect(screen.queryByRole('button', { name: nome }), nome).toBeNull();
@@ -672,6 +683,46 @@ describe('Tela 9 — Registro da reunião de escuta e do momento reservado', { t
     expect(abas.map((a) => a.textContent)).toEqual(['Reunião de escuta']);
     expect(screen.queryByText(/Percepções do articulador/)).toBeNull();
     for (const nome of BOTOES_DE_REGISTRO) expect(screen.queryByRole('button', { name: nome }), nome).toBeNull();
+  });
+
+  test('decisão de 04/12 (C2): a gestora A, pelo endereço do município de B, só acompanha: sem o momento reservado e sem registrar', async () => {
+    // A gestora da sessão é a padrão (a de Horizonte-CE); Jequié-BA é de outra gestora.
+    expect(JEQUIE.gestora_referencia).not.toBe(HORIZONTE.gestora_referencia);
+    montar(`${R}?municipio=${JEQUIE.id}&aba=reservado`);
+    await screen.findByRole('region', { name: 'Reunião de escuta · Jequié-BA' });
+    const abas = within(screen.getByRole('tablist', { name: 'Partes da reunião' })).getAllByRole('tab');
+    expect(abas.map((a) => a.textContent?.trim())).toEqual(['Reunião de escuta']);
+    const nomeDeB = DADOS.pessoas.find((p) => p.id === JEQUIE.gestora_referencia)!.nome;
+    expect(screen.getByText(/Você acompanha este município/, { selector: '[role="note"]' })).toHaveTextContent(
+      `Gestora de referência: ${nomeDeB}. Você acompanha este município`,
+    );
+    expect(within(regiao('Pauta e ata')).getByLabelText('Ata')).toBeDisabled();
+    for (const nome of BOTOES_DE_REGISTRO) expect(screen.queryByRole('button', { name: nome }), nome).toBeNull();
+    // O seletor fica com a carteira dela, e o município aberto à mostra no topo.
+    const opcoes = opcoesDoMunicipio();
+    expect(opcoes[0]).toBe('Jequié-BA');
+    expect(opcoes.slice(1)).toHaveLength(DADOS.municipios.filter((m) => m.gestora_referencia === HORIZONTE.gestora_referencia).length);
+    expect(opcoes).toContain('Horizonte-CE');
+  });
+
+  test('decisão de 04/12 (C2): com ?gestora= (o painel dela), trocar de município fica na carteira dela, sem virar "acompanha"', async () => {
+    const user = userEvent.setup();
+    const zuleide = JEQUIE.gestora_referencia;
+    montar(`${R}?gestora=${zuleide}&municipio=${JEQUIE.id}`);
+    await screen.findByRole('region', { name: 'Reunião de escuta · Jequié-BA' });
+    const outro = DADOS.municipios.find((m) => m.gestora_referencia === zuleide && m.id !== JEQUIE.id)!;
+    await user.selectOptions(screen.getByLabelText('Município'), String(outro.id));
+    await screen.findByRole('region', { name: `Reunião de escuta · ${outro.nome}-${outro.uf}` });
+    expect(screen.queryByText(/Você acompanha este município/)).toBeNull();
+    expect(within(screen.getByRole('tablist', { name: 'Partes da reunião' })).getAllByRole('tab')).toHaveLength(2);
+  });
+
+  test('decisão de 04/12 (C2): no município da carteira, a mesma gestora registra e lê o momento reservado', async () => {
+    montar(`${R}?municipio=${HORIZONTE.id}`);
+    const abas = within(await screen.findByRole('tablist', { name: 'Partes da reunião' })).getAllByRole('tab');
+    expect(abas.map((a) => a.textContent?.trim())).toEqual(['Reunião de escuta', 'Momento reservado · confidencial']);
+    expect(screen.queryByText(/Você acompanha este município/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Registrar ata' })).toBeInTheDocument();
   });
 
   test('trocar de município não apaga o que foi escrito: o rascunho fica guardado', async () => {

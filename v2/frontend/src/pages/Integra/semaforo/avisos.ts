@@ -9,15 +9,18 @@
  */
 import { DIAS_DO_CICLO, periodoDoCiclo } from './calendario';
 import { ACOES_DO_PLANO, previaDoIndicador3 } from './coordenador';
-import type { DadosSemaforo, SituacaoMunicipio } from './dados';
-import { diaUtilAnterior, somarDiasUteisComFeriados } from './feriados';
+import { envioDaPesquisa, type DadosSemaforo, type SituacaoMunicipio } from './dados';
+import { somarDiasUteisComFeriados } from './feriados';
 import type { ChavePerfil } from './navegacao';
 import { PARAMETROS_PADRAO, type Parametros } from './parametros';
-import { horasEntre, respondeuNoPrazo, respostaPorCor, somarDias, somarDiasUteis, somarMeses, tarefaAberta } from './regras';
+import { horasEntre, respondeuNoPrazo, respostaPorCor, somarDias, somarMeses, tarefaAberta } from './regras';
 import type { Cor } from './tipos';
 
-/** Quem recebe: os perfis da demonstração e o formador (8º perfil, D19, que a frente L traz para o "Ver como"). */
-export type Destinatario = ChavePerfil | 'formador';
+/**
+ * Quem recebe: os perfis da demonstração, o formador (8º perfil, D19) e a Diretoria (decisão de 04/12: segue a Líder do
+ * NFP; no "Ver como", o perfil "Líder do NFP e Diretoria").
+ */
+export type Destinatario = ChavePerfil | 'formador' | 'diretoria';
 
 export type Gatilho =
   | 'vermelho'
@@ -36,7 +39,7 @@ export type Gatilho =
 export const GATILHOS: Readonly<Record<Gatilho, { situacao: string; quem: string; quando: string; tecnico: string }>> = {
   vermelho: {
     situacao: 'Município passa a vermelho',
-    quem: 'Gestora de referência, gestora pedagógica, SPE e Líder do NFP',
+    quem: 'Gestora de referência, gestora pedagógica, SPE, Líder do NFP e Diretoria',
     quando: 'Na hora',
     tecnico: 'Indicador vermelho ou acúmulo de 3 amarelos',
   },
@@ -104,9 +107,6 @@ function perfisDeQuemAge(quem: string): Destinatario[] {
   return lista;
 }
 
-/** O próximo dia útil (o "um dia antes" de um prazo de segunda é a sexta: leitura em Para validar). */
-const proximoDiaUtil = (data: string): string => somarDiasUteisComFeriados(data, 1);
-
 /**
  * Os avisos que as rotinas e os eventos teriam mandado de `hoje − DIAS_DO_SINO` até `hoje`, do mais novo ao mais antigo.
  * `situacoes` dá a cor em vigor; `p`, os parâmetros do ciclo aberto.
@@ -135,7 +135,7 @@ export function avisosDaDemonstracao(dados: DadosSemaforo, situacoes: readonly S
       texto: aguardando.get(d.municipio) === d
         ? `${nome.get(d.municipio)}: Vermelho provisório desde ${br(d.publicada_em)}: aguarda o Comitê.`
         : `${nome.get(d.municipio)} passou a vermelho em ${br(d.publicada_em)}.`,
-      destinatarios: ['gestora_referencia', 'pedagogica', 'spe', 'lider'],
+      destinatarios: ['gestora_referencia', 'pedagogica', 'spe', 'lider', 'diretoria'],
       municipio: d.municipio,
     });
   }
@@ -171,9 +171,9 @@ export function avisosDaDemonstracao(dados: DadosSemaforo, situacoes: readonly S
     }
   }
 
-  // 3. Prazo de resposta à cor: um dia (útil) antes e no vencimento, ao responsável e à SPE. O prazo de 48 h, em horas
-  // corridas, pode cair no sábado ou no domingo: a véspera é o último dia útil antes dele.
-  const amanha = proximoDiaUtil(hoje);
+  // 3. Prazo de resposta à cor: um dia antes e no vencimento, em dia corrido (B8; d3 p20), ao responsável e à SPE. O
+  // prazo de 48 h que vence no domingo é avisado no sábado.
+  const amanha = somarDias(hoje, 1);
   for (const t of dados.tarefas) {
     const dia = t.prazo_em.slice(0, 10);
     if (!tarefaAberta(t) || !(dia === hoje || (dia > hoje && dia <= amanha))) continue;
@@ -188,19 +188,21 @@ export function avisosDaDemonstracao(dados: DadosSemaforo, situacoes: readonly S
     });
   }
 
-  // 4. Pesquisa sem resposta: na metade e no fim do prazo (dias 5 e 10 depois do envio).
+  // 4. Pesquisa sem resposta: na metade e no fim do prazo (dias 5 e 10 corridos depois do envio do município, B1b).
   const ciclo = periodoDoCiclo(dados.ciclo_atual, p);
-  for (const dias of [Math.round(p.dias_uteis_pesquisa / 2), p.dias_uteis_pesquisa]) {
-    const dia = somarDiasUteis(ciclo.envio_pesquisa, dias);
-    if (!naJanela(dia)) continue;
-    for (const m of dados.municipios) {
+  for (const m of dados.municipios) {
+    const envio = envioDaPesquisa(dados, m.id, dados.ciclo_atual, hoje);
+    if (envio === null) continue;
+    for (const dias of [Math.round(p.dias_pesquisa / 2), p.dias_pesquisa]) {
+      const dia = somarDias(envio, dias);
+      if (!naJanela(dia)) continue;
       const respostas = dados.respostas.filter((r) => r.municipio === m.id && r.ciclo === dados.ciclo_atual && r.respondida_em <= dia);
       if (respondeuNoPrazo(respostas, false)) continue;
       avisos.push({
         id: `pesquisa-${m.id}-${dias}`,
         gatilho: 'pesquisa',
         data: dia,
-        texto: `${nome.get(m.id)} ainda não respondeu a pesquisa do ciclo (dia ${dias} de ${p.dias_uteis_pesquisa}).`,
+        texto: `${nome.get(m.id)} ainda não respondeu a pesquisa do ciclo (dia ${dias} de ${p.dias_pesquisa}).`,
         destinatarios: ['gestora_referencia'],
         municipio: m.id,
       });
@@ -224,21 +226,21 @@ export function avisosDaDemonstracao(dados: DadosSemaforo, situacoes: readonly S
   }
 
   // 6. Ação do Plano de Ação: na véspera e no vencimento (F-7), ao coordenador ou ao formador (formação e
-  // acompanhamento); no dia seguinte ao prazo, atrasada, também à gestora pedagógica. A rotina roda nos dias úteis: na
-  // segunda, sai a atrasada que venceu na sexta ou no fim de semana.
-  const atrasadaDesde = diaUtilAnterior(hoje);
+  // acompanhamento); no dia seguinte ao prazo, atrasada, também à gestora pedagógica. Em dia corrido (B8): a que venceu
+  // na sexta sai no sábado, e o sino a guarda pelas duas semanas, como os outros avisos.
   for (const a of dados.acoes_plano) {
     if (a.situacao === 'concluida') continue;
     const prazo = a.reprogramada_para ?? a.prazo;
     const quem: Destinatario[] = a.familia === 'A' || a.familia === 'C' ? ['coordenador', 'formador'] : ['coordenador'];
-    const quando = prazo === hoje ? 'vence hoje' : prazo === amanha ? `vence em ${br(prazo)}` : prazo >= atrasadaDesde && prazo < hoje ? 'está atrasada' : null;
+    const atrasadaEm = somarDias(prazo, 1);
+    const quando = prazo === hoje ? 'vence hoje' : prazo === amanha ? `vence em ${br(prazo)}` : prazo < hoje && naJanela(atrasadaEm) ? 'está atrasada' : null;
     if (quando === null) continue;
     // A ação pelo nome, como no i4 p09 ("Feedback da 4ª formação"), e não pelo número.
     const acao = ACOES_DO_PLANO[a.acao]?.nome ?? `Ação ${a.acao}`;
     avisos.push({
       id: `acao-${a.id}`,
       gatilho: 'acao',
-      data: hoje,
+      data: quando === 'está atrasada' ? atrasadaEm : hoje,
       texto: `${acao} em ${nome.get(a.municipio)} ${quando} (coordenador: ${nomeCoord.get(a.coordenador)}).`,
       textoDoCoordenador: `${acao} em ${nome.get(a.municipio)} ${quando}.`,
       destinatarios: quando === 'está atrasada' ? [...quem, 'pedagogica'] : quem,

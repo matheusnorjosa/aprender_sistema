@@ -32,10 +32,10 @@ import {
   SeloNeutro,
 } from './componentes/PecasDoDesenho';
 import { DialogoDaTarefa, NomeSemQuebrarNoHifen, TabelaDeTarefas } from './componentes/TabelaDeTarefas';
-import { nomeDoCiclo, periodoDoCiclo, type CicloAvaliado, type MunicipioSemaforo, type SituacaoMunicipio } from './dados';
+import { envioDaPesquisa, nomeDoCiclo, type CicloAvaliado, type MunicipioSemaforo, type SituacaoMunicipio } from './dados';
 import { carteiraDe, respondeuAPesquisa, tarefasDaGestora, useGestoraDaDemo, type LinhaTarefa } from './listaDeTarefas';
 import { RAIZ } from './navegacao';
-import { diasUteis, horasEntre, ROTULO_COR, situacaoDaReuniao, somarDiasUteis } from './regras';
+import { diasUteis, horasEntre, prazoDaPesquisa, ROTULO_COR, situacaoDaReuniao, somarDias } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
 import type { AvaliacaoIndicador, Cor } from './tipos';
 import { useEstadoDaFicha } from './voltarDaFicha';
@@ -339,7 +339,7 @@ export function ComoLerGestora(): JSX.Element {
         },
         {
           titulo: 'Pendências:',
-          texto: `itens com relógio correndo: as ${P.meta_resposta_horas} h da ocorrência, os ${P.dias_uteis_pesquisa} dias da pesquisa, as atas por registrar.`,
+          texto: `itens com relógio correndo: as ${P.meta_resposta_horas} h da ocorrência, os ${P.dias_pesquisa} dias da pesquisa, as atas por registrar.`,
         },
         { titulo: 'Ações rápidas:', texto: 'os cinco registros mais comuns a um clique.' },
       ]}
@@ -394,10 +394,20 @@ function Painel({ gestora }: { gestora: Pessoa }): JSX.Element {
   const ocorrencias = dados.ocorrencias
     .filter((o) => ids.has(o.municipio) && o.respondida_em === null)
     .sort((a, b) => a.registrada_em.localeCompare(b.registrada_em));
-  const { envio_pesquisa: envio, prazo_pesquisa: prazoPesquisa } = periodoDoCiclo(dados.ciclo_atual, P);
-  const semResposta = hoje >= envio ? carteira.filter((m) => !respondeuAPesquisa(dados, m, P)).length : 0;
-  // O dia útil da pesquisa: o envio é o dia 0; o prazo, o último (decisão 76).
-  const diaDaPesquisa = Array.from({ length: P.dias_uteis_pesquisa }, (_v, i) => i + 1).filter((n) => somarDiasUteis(envio, n) <= hoje).length;
+  // B1b: cada município tem o envio e o prazo dele (10 dias depois do envio). Sem resposta: os que receberam e não
+  // responderam; o sem envio é a tarefa "Enviar a pesquisa do ciclo", na Z3.
+  const envioDe = (m: MunicipioSemaforo): string | null => envioDaPesquisa(dados, m.id, dados.ciclo_atual, hoje);
+  const enviados = carteira.filter((m) => envioDe(m) !== null);
+  const semRespostaNaCarteira = enviados.filter((m) => !respondeuAPesquisa(dados, m, P));
+  const semResposta = semRespostaNaCarteira.length;
+  // O dia da pesquisa, em dias corridos, do envio mais antigo ainda no prazo: o envio é o dia 0; o prazo, o último (d3
+  // p11). Sem nenhum no prazo, `null` (prazo encerrado).
+  const envioAberto = semRespostaNaCarteira
+    .map((m) => envioDe(m)!)
+    .filter((e) => prazoDaPesquisa(e, P) >= hoje)
+    .sort()[0];
+  const diaDaPesquisa =
+    envioAberto === undefined ? null : Array.from({ length: P.dias_pesquisa }, (_v, i) => i + 1).filter((n) => somarDias(envioAberto, n) <= hoje).length;
   const aAgendar = tarefas.filter((l) => l.tipo === 'escuta').length;
   // Decisão 48: a ata vai até 5 dias úteis depois da reunião; a atrasada vem primeiro.
   const atas = dados.reunioes
@@ -423,12 +433,12 @@ function Painel({ gestora }: { gestora: Pessoa }): JSX.Element {
   // N19: gera os links e o QR Code simulados do ciclo, um por articulador (`DialogoDosLinks`). O ciclo, como no desenho
   // ("Ciclo 4 · 2026").
   const enviarPesquisa = (): void => {
-    const faltam = carteira.filter((m) => !respondeuAPesquisa(dados, m, P)).length;
     const [ano, numero] = dados.ciclo_atual.split('.');
-    const quantos =
-      faltam === 0 ? 'Todos os municípios da carteira responderam.' : `${plural(faltam, 'Falta', 'Faltam')} ${faltam} ${plural(faltam, 'município', 'municípios')} da carteira.`;
+    const semEnvio = carteira.length - enviados.length;
+    const quantos = semResposta === 0 ? 'Todos os que receberam responderam.' : `Ainda sem resposta: ${semResposta} ${plural(semResposta, 'município', 'municípios')}.`;
+    const aEnviar = semEnvio === 0 ? '' : ` Sem envio: ${semEnvio} ${plural(semEnvio, 'município', 'municípios')}; registre o envio na lista.`;
     avisar(
-      `Pesquisa do Ciclo ${numero} · ${ano}: envio em ${formatarDia(envio).slice(0, 5)}, resposta até ${formatarDia(prazoPesquisa).slice(0, 5)}. ${quantos} Os links e o QR Code de cada articulador estão na lista.`,
+      `Pesquisa do Ciclo ${numero} · ${ano}: envio registrado em ${enviados.length} de ${carteira.length} municípios da carteira. ${quantos}${aEnviar} Os links e o QR Code de cada articulador estão na lista.`,
     );
     setLinksAbertos(true);
   };
@@ -531,10 +541,10 @@ function Painel({ gestora }: { gestora: Pessoa }): JSX.Element {
                   // O "·" não começa linha: os espaços em volta dele não quebram.
                   rotulo={<Link to={tarefasFiltradas('pesquisa')} className={LINK_ESCURO}>{`Pesquisa sem resposta\u00a0·\u00a0${semResposta} ${plural(semResposta, 'município', 'municípios')}`}</Link>}
                   selo={
-                    hoje > prazoPesquisa ? (
+                    diaDaPesquisa === null ? (
                       <Selo tom="vermelho">prazo encerrado</Selo>
                     ) : (
-                      <Selo tom="amarelo">{`dia ${Math.max(1, diaDaPesquisa)} de ${P.dias_uteis_pesquisa}`}</Selo>
+                      <Selo tom="amarelo">{`dia ${Math.max(1, diaDaPesquisa)} de ${P.dias_pesquisa}`}</Selo>
                     )
                   }
                 />

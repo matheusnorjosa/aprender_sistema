@@ -97,7 +97,7 @@ describe('Integra — moldura e página', { timeout: 20000 }, () => {
     expect(titulos).toEqual(['ICA', 'Semáforo de Risco Municipal', 'Deslocamento', 'DFF', 'Formar', 'Avaliar', 'Tríade']);
   });
 
-  test('sem o ICA (a Diretoria, decisão do dono de 03/12/2026): 6 cartões, sem o do ICA', async () => {
+  test('sem o ICA (conta só com a Integra, decisão do dono de 03/12/2026): 6 cartões, sem o do ICA', async () => {
     renderIntegra('/integra', ['access_integra']);
     await screen.findByText('Tríade');
     const titulos = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
@@ -127,9 +127,10 @@ describe('Integra — moldura e página', { timeout: 20000 }, () => {
     expect(screen.queryByRole('link', { name: /Tríade/ })).not.toBeInTheDocument();
   });
 
-  test('link para a tela "Para validar no dia 7"', async () => {
+  // A reunião de validação passou de 07/12 para 21/12/2026 (decisão do dono de 04/12).
+  test('link para a tela "Para validar no dia 21"', async () => {
     renderIntegra('/integra');
-    const link = await screen.findByRole('link', { name: /Para validar no dia 7/i });
+    const link = await screen.findByRole('link', { name: /Para validar no dia 21/i });
     expect(link).toHaveAttribute('href', '/integra/para-validar');
   });
 
@@ -226,7 +227,7 @@ describe('Integra — telas do Semáforo e do Deslocamento', { timeout: 20000 },
       // V3 p. 11: a tela é só de quem responde ("sem acesso ao sistema"); a matriz QUEM_VE.pesquisa fica no Para validar.
       {
         aviso:
-          'Na versão real, esta tela é só de quem responde (diretor(a) de ensino, técnico(a) que acompanha os projetos ou secretário(a)): abre pelo link ou QR Code que a gestora de referência envia a cada articulador, sem passar pelo coordenador, e ele responde sem conta, uma vez por ciclo. A SPE, as gestoras, a Líder do NFP e os superusuários veem as respostas na aba Pesquisas da Ficha.',
+          'Na versão real, esta tela é só de quem responde (diretor(a) de ensino, técnico(a) que acompanha os projetos ou secretário(a)): abre pelo link ou QR Code que a gestora de referência envia a cada articulador, sem passar pelo coordenador, e ele responde sem conta, uma vez por ciclo. A SPE, a Gerente Operacional, as gestoras, a Líder do NFP, a Diretoria e os superusuários veem as respostas na aba Pesquisas da Ficha.',
       },
     ],
     ['/integra/semaforo/indicadores', 'Indicadores para a SPE', 'lider'],
@@ -305,10 +306,10 @@ describe('Integra — troca de tela', { timeout: 20000 }, () => {
   });
 });
 
-describe('Integra — Para validar no dia 7', { timeout: 20000 }, () => {
+describe('Integra — Para validar no dia 21', { timeout: 20000 }, () => {
   test('a tela abre com o título', async () => {
     renderIntegra('/integra/para-validar');
-    expect(await screen.findByRole('heading', { level: 1, name: /Para validar no dia 7/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: /Para validar no dia 21/i })).toBeInTheDocument();
   });
 });
 

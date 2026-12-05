@@ -412,7 +412,10 @@ class CanAccessIntegra(_PolicyPermission):
 
 
 class CanAccessIca(_PolicyPermission):
-    """Telas do ICA (03/12/2026): superusuário, SPE ou GERENTE vigente na Superintendência. Ver `_user_has_ica`."""
+    """Telas do ICA (03/12/2026): superusuário, SPE, GERENTE vigente na Superintendência ou Diretoria (04/12/2026).
+
+    Ver `_user_has_ica`.
+    """
 
     policy = "access_ica"
 
@@ -655,16 +658,19 @@ def _user_has_integra(
     return user_is_gerente_superintendencia(user)
 
 
-# A gerência da SPE, pelo `nome` (reservado: `PERFIL_PERMITIDO`, `gerencia_reservada`), como a aprovadora.
+# A gerência da SPE e a da Diretoria, pelo `nome` (reservados: `PERFIL_PERMITIDO`, `gerencia_reservada`), como a
+# aprovadora.
 GERENCIA_SPE_NOME: Final = "SPE"
+GERENCIA_DIRETORIA_NOME: Final = "DIRETORIA"
 
 
-def _user_e_da_spe(
+def _vinculo_com_integra(
     user: AbstractBaseUser | AnonymousUser,
+    nomes: AbstractSet[str],
     capacidades: AbstractSet[str] | None = None,
 ) -> bool:
-    """A SPE (decisão do dono de 03/12/2026): vínculo EQUIPE ou GERENTE vigente na gerência `SPE` ativa E a
-    capacidade `access_integra`, que vem da função dela. É a policy `manage_ica_pesos` (Configurações das ferramentas da Integra, Comparativo).
+    """Vínculo EQUIPE ou GERENTE vigente numa gerência ativa de `nomes` E a capacidade `access_integra`, que vem da
+    função da pessoa.
 
     Sem bypass de superuser (`user_has_policy` decide antes). Sem grupo nem dado novo: o vínculo e a função que já
     abrem a Integra. `capacidades` vale só para o simulador `rbac_diff`; o vínculo é o de hoje.
@@ -680,23 +686,38 @@ def _user_e_da_spe(
             usuario=user,
             papel__in=PAPEIS_COM_PACOTE,
             gerencia__ativo=True,
-            gerencia__nome=GERENCIA_SPE_NOME,
+            gerencia__nome__in=nomes,
         )
         .exists()
     )
+
+
+def _user_e_da_spe(
+    user: AbstractBaseUser | AnonymousUser,
+    capacidades: AbstractSet[str] | None = None,
+) -> bool:
+    """A SPE (decisão do dono de 03/12/2026): vínculo EQUIPE ou GERENTE vigente na gerência `SPE` ativa E a
+    capacidade `access_integra`. É a policy `manage_ica_pesos` (Configurações das ferramentas da Integra, Comparativo).
+    """
+    return _vinculo_com_integra(user, {GERENCIA_SPE_NOME}, capacidades)
 
 
 def _user_has_ica(
     user: AbstractBaseUser | AnonymousUser,
     capacidades: AbstractSet[str] | None = None,
 ) -> bool:
-    """Telas do ICA (decisão do dono de 03/12/2026, saída A): a SPE OU o vínculo GERENTE vigente na Superintendência.
+    """Telas do ICA (decisão do dono de 03/12/2026, saída A): o vínculo GERENTE vigente na Superintendência OU o
+    vínculo EQUIPE ou GERENTE vigente na gerência ativa `SPE` ou `DIRETORIA`, com `access_integra`.
 
     As 5 gerentes da Superintendência entram pelo mesmo vínculo de `_user_has_integra`: o sistema ainda não tem a
-    marca de cargo (decisão 87), então a Líder do NFP continua vendo. A Diretoria fica fora (continua na Integra).
+    marca de cargo (decisão 87), então a Líder do NFP continua vendo. A Diretoria segue a Líder do NFP (decisão do
+    dono de 04/12/2026): abre o ICA, mas não `manage_ica_pesos` (Pesos, Comparativo e Configurações). Quando a marca
+    de cargo vier, basta tirar `GERENCIA_DIRETORIA_NOME` do conjunto abaixo.
     Toda pessoa com esta policy já tem `access_integra`: ninguém ganha.
     """
-    return user_is_gerente_superintendencia(user) or _user_e_da_spe(user, capacidades)
+    return user_is_gerente_superintendencia(user) or _vinculo_com_integra(
+        user, {GERENCIA_SPE_NOME, GERENCIA_DIRETORIA_NOME}, capacidades
+    )
 
 
 def _abre_tela_de_escopo(

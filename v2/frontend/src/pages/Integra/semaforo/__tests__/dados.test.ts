@@ -26,10 +26,12 @@ import {
   convergencia,
   datasDoCiclo,
   doSistema,
+  envioDaPesquisa,
   gerarDadosSemaforo,
   momentosReservados,
   nomeDoCiclo,
   periodoDoCiclo,
+  prazoDaPesquisaNoMunicipio,
   tarefasDepoisDaPublicacao,
   valoresDoCiclo,
   type ColetasSemaforo,
@@ -38,6 +40,7 @@ import {
   type ReuniaoEscuta,
 } from '../dados';
 import {
+  avaliarIndicadores,
   classificar,
   criarTarefas,
   estadoDaTarefa,
@@ -50,12 +53,13 @@ import {
   validarDecisao,
 } from '../regras';
 import { nomeDoMunicipio } from '../componentes/corEAlerta';
-import { cronogramaDoMunicipio } from '../coordenador';
+import { cronogramaDoMunicipio, feitaEm } from '../coordenador';
+import { PARAMETROS_PADRAO } from '../parametros';
 import { somarDiasUteisComFeriados } from '../feriados';
 import { tarefasDaGestora } from '../listaDeTarefas';
 import { coordenadorDaDemonstracao } from '../cicloDoCoordenador';
 import { atividadesARegistrar } from '../registroDoCoordenador';
-import type { DecisaoComite, RespostaPesquisa } from '../tipos';
+import type { DecisaoComite, EnvioPesquisa, RespostaPesquisa } from '../tipos';
 
 const dados = gerarDadosSemaforo();
 const ica = gerarDadosSimulados();
@@ -84,12 +88,12 @@ describe('B2: 4 ciclos de 75 dias por ano, numa tabela de calendário', () => {
     expect([CICLOS_POR_ANO, DIAS_DO_CICLO]).toEqual([4, 75]);
   });
 
-  it('o ciclo atual: link no dia 43 (01/12), resposta até 10 dias úteis depois e relatório do ciclo no 5º dia útil depois do fim', () => {
+  it('o ciclo atual: envio da pesquisa previsto no início (d3 p14) e relatório do ciclo no 5º dia útil depois do fim', () => {
+    // O prazo da resposta é de cada município, 10 dias depois do envio dele (B1b, `prazoDaPesquisaNoMunicipio`).
     expect(periodoDoCiclo('2026.4')).toEqual({
       inicio: '2026-10-20',
       fim: '2027-01-02',
-      envio_pesquisa: '2026-12-01',
-      prazo_pesquisa: '2026-12-15',
+      envio_previsto: '2026-10-20',
       prazo_relatorio: '2027-01-08',
       meses: ['2026-11', '2026-12'],
     });
@@ -221,9 +225,9 @@ describe('gerarDadosSemaforo', () => {
       expect(r.itens).toHaveLength(6);
       expect(r.itens.every((i) => Number.isInteger(i) && i >= 1 && i <= 4)).toBe(true);
       expect(Number.isInteger(r.nps) && r.nps >= 0 && r.nps <= 10).toBe(true);
-      expect(r.respondida_em <= periodoDoCiclo(r.ciclo).prazo_pesquisa).toBe(r.no_prazo);
-      // Decisão 76: ninguém responde antes de a gestora mandar o link.
-      expect(r.respondida_em >= periodoDoCiclo(r.ciclo).envio_pesquisa).toBe(true);
+      expect(r.respondida_em <= prazoDaPesquisaNoMunicipio(dados, r.municipio, r.ciclo)!).toBe(r.no_prazo);
+      // Ninguém responde antes de a gestora registrar o envio do link (B1b).
+      expect(r.respondida_em >= envioDaPesquisa(dados, r.municipio, r.ciclo)!).toBe(true);
     }
     for (const o of dados.ocorrencias) expect(o.data <= REF && DATA.test(o.data)).toBe(true);
     // A reunião agendada pode ser depois de hoje (decisão 48); a ata, nunca.
@@ -320,6 +324,17 @@ describe('gerarDadosSemaforo', () => {
     }
     // A reunião com a Secretaria de Horizonte e a devolutiva de Mucambo (06/12 é domingo).
     expect(dados.tarefas.filter((t) => estadoDaTarefa(t, REF) === 'vence_hoje')).toHaveLength(2);
+  });
+
+  it('B9 (i4 p09): a ação com a evidência faltando não aparece como concluída, e o I3 ainda a conta como realizada', () => {
+    const semEvidencia = dados.registros.filter((r) => r.evidencia === null);
+    expect(semEvidencia.length).toBeGreaterThan(0);
+    for (const r of semEvidencia) {
+      const a = dados.acoes_plano.find((x) => x.id === r.acao_plano)!;
+      expect(a.situacao, `ação ${a.id}`).not.toBe('concluida');
+      // coordenador.ts conta pelo registro: a ação feita sem a evidência entra no cronograma.
+      expect(feitaEm(dados, a)).toBe(r.data);
+    }
   });
 
   it('as decisões de cada município estão em ordem de data (a última é a cor em vigor)', () => {
@@ -420,10 +435,14 @@ describe('projetos dentro do município; relatório e pesquisa por município (B
       nps,
       comentario: '',
     });
-    const coletas = (respostas: RespostaPesquisa[]): ColetasSemaforo => ({
+    const envio = (ciclo: string, enviado_em: string): EnvioPesquisa => ({ municipio: 7, ciclo, articulador: 'Articulador(a) A', enviado_em, registrado_por: 1 });
+    // O link de cada ciclo saiu no dia registrado pela gestora (B1b): 2026.3 em 17/09, com o prazo em 27/09.
+    const ENVIOS = [envio('2026.2', '2026-05-25'), envio('2026.3', '2026-09-17')];
+    const coletas = (respostas: RespostaPesquisa[], envios: EnvioPesquisa[] = ENVIOS): ColetasSemaforo => ({
       ciclos: ['2026.2', '2026.3'],
       municipios: [m],
       respostas,
+      envios,
       ocorrencias: [],
       acoes_plano: [],
       registros: [],
@@ -442,8 +461,23 @@ describe('projetos dentro do município; relatório e pesquisa por município (B
       expect(valoresDoCiclo(coletas([]), 7, '2026.3', '2026-10-27').resposta_pesquisa).toEqual({ ciclo_atual: false, ciclo_anterior: false });
     });
 
+    it('município sem envio no ciclo: I5 sem dado (d3 p10), mesmo depois do prazo e com resposta', () => {
+      const semEnvio = coletas([resp('2026.3', 4, 10)], [envio('2026.2', '2026-05-25')]);
+      expect(valoresDoCiclo(semEnvio, 7, '2026.3', '2026-10-27').resposta_pesquisa.ciclo_atual).toBeNull();
+      expect(valoresDoCiclo(semEnvio, 7, '2026.3', '2026-10-27').resposta_pendente).toBeUndefined();
+      expect(avaliarIndicadores(valoresDoCiclo(semEnvio, 7, '2026.3', '2026-10-27'))[4]).toEqual({ indicador: 'resposta_pesquisa', cor: 'sem_dado', texto: 'Sem dado' });
+      // Sem envio no ciclo anterior, o anterior também fica sem dado (não é "não respondeu").
+      const semAnterior = coletas([], [envio('2026.3', '2026-09-17')]);
+      expect(valoresDoCiclo(semAnterior, 7, '2026.3', '2026-10-27').resposta_pesquisa).toEqual({ ciclo_atual: false, ciclo_anterior: null });
+      // O prazo conta do envio do município: o envio atrasado de 10/10 dá prazo até 20/10.
+      const atrasado = coletas([], [envio('2026.2', '2026-05-25'), envio('2026.3', '2026-10-10')]);
+      expect(prazoDaPesquisaNoMunicipio(atrasado, 7, '2026.3')).toBe('2026-10-20');
+      expect(valoresDoCiclo(atrasado, 7, '2026.3', '2026-10-20').resposta_pendente).toBe(true);
+      expect(valoresDoCiclo(atrasado, 7, '2026.3', '2026-10-21').resposta_pesquisa.ciclo_atual).toBe(false);
+    });
+
     it('I5 "pendente" (d3 p10): enviada e ainda no prazo, sem resposta; antes do envio, sem dado (sem a marca)', () => {
-      const { envio_pesquisa, prazo_pesquisa } = periodoDoCiclo('2026.3');
+      const [envio_pesquisa, prazo_pesquisa] = ['2026-09-17', '2026-09-27'];
       expect(valoresDoCiclo(coletas([]), 7, '2026.3', envio_pesquisa).resposta_pendente).toBe(true);
       expect(valoresDoCiclo(coletas([]), 7, '2026.3', prazo_pesquisa).resposta_pendente).toBe(true);
       expect(valoresDoCiclo(coletas([]), 7, '2026.3', '2026-09-01').resposta_pendente).toBeUndefined();
@@ -656,15 +690,29 @@ describe('a história da demonstração', () => {
     expect(c5?.decisivos).toEqual(['resposta_pesquisa']);
     expect(c5?.avaliacoes.find((a) => a.indicador === 'resposta_pesquisa')?.texto).toBe('Não respondeu em dois ciclos seguidos');
     expect(s.cor_vigente).toBe('vermelho');
-    // Decisão 76: o link de 2026.3 saiu no dia 43 do ciclo (17/09, quinta) e o prazo venceu em 01/10 (10 dias úteis); o
-    // vermelho vale no dia seguinte, 02/10.
+    // O link de 2026.3 saiu no dia 43 do ciclo (17/09, quinta) e o prazo venceu em 27/09 (10 dias corridos, d3 p11); o
+    // vermelho vale no dia seguinte, 28/09.
     expect(dados.decisoes.find((d) => d.municipio === m.id && d.origem === 'vermelho_automatico')).toMatchObject({
       ciclo: '2026.3',
-      publicada_em: '2026-10-02',
+      publicada_em: '2026-09-28',
     });
   });
 
-  it('ciclo atual em andamento (pesquisa até 15/12) não conta como ciclo sem alerta', () => {
+  it('B6 (S3 do dono; d3 p13): na consolidação, a sugerida do ciclo atual segue as 5 regras do V3, sem "cor mantida"', () => {
+    const fechado = (id: number) => avaliarMunicipio(dados, id, undefined, { cicloAtualFechado: true }).ciclos.at(-1)!.resultado;
+    for (const m of dados.municipios) expect(fechado(m.id).motivo, m.nome).not.toBe('ciclo_em_andamento');
+    // Jequié: vermelho publicado e sem alerta no ciclo (o I5 ainda pendente): amarelo em recuperação.
+    const jequie = municipio(HISTORIAS_SEMAFORO.sem_resposta_dois_ciclos).id;
+    expect(fechado(jequie)).toMatchObject({ cor: 'amarelo', motivo: 'em_recuperacao', em_recuperacao: true });
+    // Na fase aberta (a prévia), a cor publicada continua até o ciclo fechar.
+    expect(avaliarMunicipio(dados, jequie).ciclos.at(-1)!.resultado.motivo).toBe('ciclo_em_andamento');
+    // Os parâmetros da Tela 11 continuam valendo no ciclo atual (a data diz o que é ciclo fechado).
+    const p = { ...PARAMETROS_PADRAO, faixas: { ...PARAMETROS_PADRAO.faixas, nps: { verde: 11, amarelo: 10.5 } } };
+    const comNps = dados.municipios.find((m) => avaliarMunicipio(dados, m.id).ciclos.at(-1)!.resultado.avaliacoes[1]!.cor === 'verde')!;
+    expect(avaliarMunicipio(dados, comNps.id, p, { cicloAtualFechado: true }).ciclos.at(-1)!.resultado.avaliacoes[1]!.cor).toBe('vermelho');
+  });
+
+  it('ciclo atual em andamento (pesquisa até 11/12) não conta como ciclo sem alerta', () => {
     // Sem resposta em 2026.4 até hoje: segue vermelho, não "melhorou".
     const jequie = avaliarMunicipio(dados, municipio(HISTORIAS_SEMAFORO.sem_resposta_dois_ciclos).id).ciclos.at(-1)?.resultado;
     expect(jequie).toMatchObject({ cor: 'vermelho', motivo: 'ciclo_em_andamento', em_recuperacao: false });
@@ -873,7 +921,7 @@ describe('decisões 38, 39, 42 e 43: a cor oficial e as tarefas', () => {
     });
 
     it('uma reclamação muda a cor oficial na hora, com as tarefas nascendo na data dela', () => {
-      const depois = aplicarVermelhoAutomatico(dados, comReclamacao(dados, '2026-12-03'), tranquilo, '2026-12-03');
+      const depois = aplicarVermelhoAutomatico(comReclamacao(dados, '2026-12-03'), tranquilo, '2026-12-03');
       const s = avaliarMunicipio(depois, tranquilo);
       expect(s).toMatchObject({ cor_vigente: 'vermelho', aguardando_comite: true });
       expect(s.decisao_vigente).toMatchObject({ origem: 'vermelho_automatico', publicada_em: '2026-12-03', ciclo: '2026.4' });
@@ -882,11 +930,11 @@ describe('decisões 38, 39, 42 e 43: a cor oficial e as tarefas', () => {
 
     it('sem vermelho na hora, nada muda', () => {
       const comLeve = comReclamacao(dados, '2026-12-03', 'leve');
-      expect(aplicarVermelhoAutomatico(dados, comLeve, tranquilo, '2026-12-03')).toBe(comLeve);
+      expect(aplicarVermelhoAutomatico(comLeve, tranquilo, '2026-12-03')).toBe(comLeve);
     });
 
-    it('depois que o Comitê desfez, o mesmo alerta não volta sozinho; um alerta novo volta', () => {
-      const vermelho = aplicarVermelhoAutomatico(dados, comReclamacao(dados, '2026-12-03'), tranquilo, '2026-12-03');
+    it('depois que o Comitê desfez, qualquer registro novo com a sugerida vermelha refaz o vermelho provisório (d3 p13)', () => {
+      const vermelho = aplicarVermelhoAutomatico(comReclamacao(dados, '2026-12-03'), tranquilo, '2026-12-03');
       const desfeito: DadosSemaforo = {
         ...vermelho,
         decisoes: [
@@ -894,30 +942,12 @@ describe('decisões 38, 39, 42 e 43: a cor oficial e as tarefas', () => {
           decisao({ municipio: tranquilo, origem: 'comite_extraordinario', cor_publicada: 'amarelo', justificativa: 'Resolvido.', publicada_em: REF }),
         ],
       };
-      // Segunda reclamação: o indicador de ocorrências já estava em vermelho quando o Comitê decidiu.
+      expect(avaliarMunicipio(desfeito, tranquilo).cor_vigente).toBe('amarelo');
+      // Uma ocorrência nova com o I4 ainda vermelho (o mesmo alerta de antes): o vermelho provisório volta, com as tarefas.
       const outra = comReclamacao(desfeito, REF);
-      expect(aplicarVermelhoAutomatico(desfeito, outra, tranquilo, REF)).toBe(outra);
-      // NPS em vermelho é um alerta novo.
-      const comNps: DadosSemaforo = {
-        ...outra,
-        respostas: [
-          ...outra.respostas,
-          {
-            id: 99999,
-            municipio: tranquilo,
-            ciclo: '2026.4',
-            respondida_em: REF,
-            no_prazo: true,
-            funcao_respondente: 'Articulador(a) municipal',
-            identificacao: null,
-            itens: [4, 4, 4, 4, 4, 4],
-            nps: 0,
-            comentario: '',
-          },
-        ],
-      };
-      const deNovo = aplicarVermelhoAutomatico(outra, comNps, tranquilo, REF);
+      const deNovo = aplicarVermelhoAutomatico(outra, tranquilo, REF);
       expect(avaliarMunicipio(deNovo, tranquilo).decisao_vigente).toMatchObject({ origem: 'vermelho_automatico', publicada_em: REF });
+      expect(deNovo.decisoes.filter((d) => d.municipio === tranquilo && d.origem === 'vermelho_automatico')).toHaveLength(2);
     });
   });
 

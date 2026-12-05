@@ -9,7 +9,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import Comite from '../Comite';
-import { aplicarVermelhoAutomatico, gerarDadosSemaforo, periodoDoCiclo, type DadosSemaforo } from '../dados';
+import { aplicarVermelhoAutomatico, gerarDadosSemaforo, periodoDoCiclo, prazoDaPesquisaNoMunicipio, type DadosSemaforo } from '../dados';
 import FichaMunicipio from '../FichaMunicipio';
 import IndicadoresSpe from '../IndicadoresSpe';
 import { PerfilContext, perfilPorChave } from '../navegacao';
@@ -124,8 +124,8 @@ describe('parâmetros da Tela 11 na demonstração', () => {
   it('a resposta à pesquisa registrada depois de salvar usa o prazo novo da pesquisa', () => {
     const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
     const { dados } = result.current;
-    // Hoje (07/12) é depois do 1º dia útil do envio (01/12): com 1 dia útil de prazo, a resposta de hoje chega fora dele.
-    act(() => result.current.salvarParametros(com((x) => void (x.dias_uteis_pesquisa = 1)), [], 'SPE'));
+    // Hoje (07/12) é depois do dia seguinte ao envio (01/12): com 1 dia de prazo, a resposta de hoje chega fora dele.
+    act(() => result.current.salvarParametros(com((x) => void (x.dias_pesquisa = 1)), [], 'SPE'));
     const m = dados.municipios.find((x) => !dados.respostas.some((r) => r.municipio === x.id && r.ciclo === dados.ciclo_atual))!;
     act(() => {
       result.current.registrarResposta({
@@ -143,16 +143,16 @@ describe('parâmetros da Tela 11 na demonstração', () => {
   it('o prazo novo da pesquisa vale também para as respostas que já estavam no ciclo aberto', () => {
     const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
     const { dados } = result.current;
-    const p = com((x) => void (x.dias_uteis_pesquisa = 2));
-    const prazo = periodoDoCiclo(dados.ciclo_atual, p).prazo_pesquisa;
+    const p = com((x) => void (x.dias_pesquisa = 2));
+    const prazoDe = (municipio: number) => prazoDaPesquisaNoMunicipio(dados, municipio, dados.ciclo_atual, p)!;
     const i5 = (municipio: number) =>
       result.current.situacoes
         .find((s) => s.municipio === municipio)!
         .ciclos.at(-1)!
         .resultado.avaliacoes.find((a) => a.indicador === 'resposta_pesquisa')!.cor;
-    // Respondeu no ciclo aberto, mas só depois do prazo novo: com o padrão (10 dias úteis), "respondeu".
+    // Respondeu no ciclo aberto, mas só depois do prazo novo (2 dias depois do envio do município): com o padrão (10 dias), "respondeu".
     const doCiclo = (municipio: number) => dados.respostas.filter((r) => r.municipio === municipio && r.ciclo === dados.ciclo_atual);
-    const alvo = dados.municipios.find((m) => doCiclo(m.id).length > 0 && doCiclo(m.id).every((r) => r.respondida_em > prazo) && i5(m.id) === 'verde');
+    const alvo = dados.municipios.find((m) => doCiclo(m.id).length > 0 && doCiclo(m.id).every((r) => r.respondida_em > prazoDe(m.id)) && i5(m.id) === 'verde');
     expect(alvo).toBeDefined();
 
     act(() => result.current.salvarParametros(p, [], 'SPE'));
@@ -229,13 +229,14 @@ describe('os textos das telas seguem os números salvos na Tela 11', { timeout: 
   });
 
   it('Comitê: a faixa do vermelho imediato diz o limite salvo ("NPS abaixo de 6")', async () => {
-    // Acopiara responde com NPS 2: vermelho na hora, à espera do Comitê.
+    // Acopiara responde com NPS 2 (no lugar das respostas que tinha no ciclo), no prazo dele (envio em 20/10, até 30/10):
+    // vermelho na hora, à espera do Comitê.
     const m = DADOS.municipios.find((x) => x.nome === 'Acopiara' && x.uf === 'CE')!;
     const resposta = {
       id: Math.max(...DADOS.respostas.map((r) => r.id)) + 1,
       municipio: m.id,
       ciclo: DADOS.ciclo_atual,
-      respondida_em: DADOS.data_referencia,
+      respondida_em: '2026-10-25',
       no_prazo: true,
       funcao_respondente: 'Articulador(a) municipal',
       identificacao: null,
@@ -243,7 +244,8 @@ describe('os textos das telas seguem os números salvos na Tela 11', { timeout: 
       nps: 2,
       comentario: '',
     };
-    const dados = aplicarVermelhoAutomatico(DADOS, { ...DADOS, respostas: [...DADOS.respostas, resposta] }, m.id, DADOS.data_referencia);
+    const outras = DADOS.respostas.filter((r) => !(r.municipio === m.id && r.ciclo === DADOS.ciclo_atual));
+    const dados = aplicarVermelhoAutomatico({ ...DADOS, respostas: [...outras, resposta] }, m.id, DADOS.data_referencia);
     mostrar(com((x) => void (x.faixas.nps = { verde: 9, amarelo: 6 })), <Comite />, '/tela', '/tela', dados);
     expect(await screen.findByText(/passaram a vermelho fora do ciclo/)).toHaveTextContent('Acopiara-CE (NPS abaixo de 6)');
   });
@@ -314,7 +316,10 @@ describe('o parâmetro novo não muda o histórico: vale do ciclo aberto em dian
       x.faixas.nps.verde = 11;
       x.faixas.nps.amarelo = 10.5;
     });
-    mostrar(inalcancavel, <ResultadosDosMeusMunicipios />);
+    // B1b: a pesquisa do ciclo aberto já fechou nos municípios que enviaram no início (20/10). Sem os envios do ciclo
+    // aberto, o último ciclo com a pesquisa encerrada é o 2026.3, já fechado.
+    const semEnvioNoAberto: DadosSemaforo = { ...DADOS, envios: DADOS.envios.filter((e) => e.ciclo !== DADOS.ciclo_atual) };
+    mostrar(inalcancavel, <ResultadosDosMeusMunicipios />, '/tela', '/tela', semEnvioNoAberto);
     const z1 = await screen.findByRole('region', { name: /Como meus municípios avaliam/ });
     const nps = within(z1).getByText(/^(Verde|Amarelo|Vermelho) \d+,\d\d$/);
     const valor = Number(nps.textContent.split(' ')[1]?.replace(',', '.'));

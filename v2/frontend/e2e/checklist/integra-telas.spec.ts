@@ -337,7 +337,7 @@ const TELAS: readonly TelaIntegra[] = [
   { path: '/integra/ica/comparativo', marco: 'Comparativo de pesos' },
   { path: '/integra/ica/historico', marco: 'Histórico semestral' },
   { path: '/integra/ica/alertas', marco: 'Alertas' },
-  { path: '/integra/para-validar', marco: 'Para validar no dia 7' },
+  { path: '/integra/para-validar', marco: 'Para validar no dia 21' },
   // Semáforo: todas as rotas da seção 2.1 da especificação de fidelidade (02/12/2026), com a moldura do desenho V3.
   { path: '/integra/semaforo', marco: 'Mapa da plataforma: quem entra, por qual porta e para quê' },
   { path: '/integra/semaforo/comite', marco: 'Painel do Comitê de Satisfação', estado: 'em consolidação, com o "Conferi"' },
@@ -1435,7 +1435,8 @@ test.describe('Semáforo · Tela 1: as 3 colunas e a decisão no arranjo do dese
     const main = page.locator('main#main');
     const fila = main.getByRole('region', { name: 'Municípios agrupados pela cor sugerida' });
     const cartoes = fila.getByRole('button', { name: /-[A-Z]{2} / });
-    await expect(cartoes).toHaveCount(9);
+    // 3 + 3 + 2: com o B6, a sugerida segue as 5 regras do V3 em consolidação, e o vermelho tem só 2 municípios.
+    await expect(cartoes).toHaveCount(8);
     await page.emulateMedia({ media: 'print' });
     await expect(cartoes).toHaveCount(88);
     await expect(fila.getByRole('button', { name: /^\+ \d+ municípios?$/ })).toHaveCount(0);
@@ -1854,7 +1855,7 @@ test.describe('Integra: a faixa presa no topo não cobre o destino de um link "#
       const rede = vigiarRede(page, baseURL);
       await entrar(page, 'superusuario', largura);
       await page.goto('/integra/para-validar');
-      expect(await verificarTela(page, { marco: 'Para validar no dia 7' }, rede)).toEqual([]);
+      expect(await verificarTela(page, { marco: 'Para validar no dia 21' }, rede)).toEqual([]);
       const main = page.locator('main#main');
       await main.getByRole('navigation', { name: 'Nesta página' }).getByRole('link', { name: 'De onde virá cada dado' }).click();
       const titulo = main.getByRole('heading', { level: 2, name: 'De onde virá cada dado' });
@@ -2279,9 +2280,9 @@ test.describe('ICA: trava de acesso (gerente da Superintendência)', () => {
 });
 
 /**
- * Conta que não abre o ICA (a Diretoria, pela decisão do dono de 03/12/2026). O seed não tem conta da Diretoria: a
- * gerente da Superintendência entra e a resposta de `/api/me/policies/` perde `access_ica` e `manage_ica_pesos`. É só
- * medida de tela; quem decide o acesso é o servidor (`test_rbac_access_ica.py`).
+ * Conta que não abre o ICA (só com a Integra; a Diretoria abre o ICA desde a decisão do dono de 04/12/2026). O seed
+ * não tem essa conta: a gerente da Superintendência entra e a resposta de `/api/me/policies/` perde `access_ica` e
+ * `manage_ica_pesos`. É só medida de tela; quem decide o acesso é o servidor (`test_rbac_access_ica.py`).
  */
 test.describe('ICA: conta sem access_ica', () => {
   // O service worker do app (/sw.js) atende o fetch antes do page.route: sem bloqueá-lo, a resposta trocada de

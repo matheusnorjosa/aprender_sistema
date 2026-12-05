@@ -15,6 +15,7 @@ import { nomeDoMunicipio } from './componentes/corEAlerta';
 import { BotaoPrincipal, BotaoSecundario, CartaoZona } from './componentes/PecasDoDesenho';
 import { SituacaoDaTarefa } from './componentes/SituacaoDaTarefa';
 import { RAIZ, usePerfil, type ChavePerfil } from './navegacao';
+import { daReferencia } from './rede';
 import { useSemaforoDemo } from './SemaforoDemoContext';
 import type { AcaoDoPlanoDeAcao } from './tipos';
 
@@ -67,8 +68,9 @@ export default function PlanoDeAcao(): JSX.Element {
   // A última tarefa do plano: a da vez em que o município ficou vermelho por último.
   const tarefa = dados.tarefas.filter((t) => t.municipio === m.id && t.chave === 'plano_acao').at(-1);
   const plano = planos.filter((p) => p.municipio === m.id).at(-1);
-  // A gestora de referência cadastra só nos municípios da carteira dela; a gestora pedagógica, em todos (Para validar).
-  const foraDaCarteira = perfil.chave === 'gestora_referencia' && gestoraDaDemo !== null && String(m.gestora_referencia) !== gestoraDaDemo;
+  // A gestora de referência cadastra só nos municípios da carteira dela (também a gestora padrão da demonstração, sem
+  // escolha: `daReferencia`, a mesma regra da Ficha); a gestora pedagógica, em todos (Para validar).
+  const foraDaCarteira = !daReferencia(dados, perfil.chave, gestoraDaDemo, m);
   const podeCadastrar = CADASTRAM.includes(perfil.chave) && tarefa !== undefined && !foraDaCarteira;
 
   const mudar = (i: number, campo: keyof AcaoDoPlanoDeAcao, valor: string): void =>

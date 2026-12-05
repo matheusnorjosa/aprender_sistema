@@ -56,7 +56,7 @@ describe('Deslocamento — soma por coordenador', { timeout: 20000 }, () => {
     expect(linha).toHaveTextContent(`Guarapuava-PR (${formatarHoras(lucineia.maior!.horas)})`);
   });
 
-  test('sem o ICA (a Diretoria, 03/12/2026): o nome do coordenador fica em texto, sem link para a ficha', async () => {
+  test('sem o ICA (conta só com a Integra, 03/12/2026): o nome do coordenador fica em texto, sem link para a ficha', async () => {
     renderTelaDeslocamento('/integra/deslocamento/coordenadores', ['access_integra']);
     const tabela = await screen.findByRole('table', { name: 'Soma de ida e volta por coordenador' });
     expect(within(tabela).getByText('Lucinéia Barreto')).toBeInTheDocument();

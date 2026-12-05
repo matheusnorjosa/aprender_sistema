@@ -664,7 +664,7 @@ export default function Comite(): JSX.Element {
 
   function publicar(): void {
     // Lido antes de publicar. A cor que repete a que já vale neste ciclo (o vermelho imediato confirmado) não mexe nas
-    // tarefas: elas nasceram com o vermelho e seguem os prazos (decisões 38 e 43; `tarefasDepoisDaPublicacao`).
+    // tarefas: elas nasceram com o vermelho e seguem os prazos (decisão 38 e d3 p14; `tarefasDepoisDaPublicacao`).
     const publicadas = todas.filter((l) => confirmacoes[l.m.id] !== undefined);
     const repete = (l: Linha): boolean =>
       l.s.decisao_vigente?.ciclo === ciclo && l.s.decisao_vigente.cor_publicada === confirmacoes[l.m.id]?.cor;

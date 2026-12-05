@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { periodoDoCiclo } from '../calendario';
 import { cronogramaDoMunicipio, previaDoIndicador3, relatadoAteAReuniao } from '../coordenador';
-import { valoresDoCiclo, type ColetasSemaforo, type MunicipioSemaforo, type ReuniaoEscuta } from '../dados';
+import { prazoDaPesquisaNoMunicipio, valoresDoCiclo, type ColetasSemaforo, type MunicipioSemaforo, type ReuniaoEscuta } from '../dados';
 import { avaliarIndicadores, ocorrenciasNaJanela } from '../regras';
 import type { AcaoPlano, CartaoEtapas, Ocorrencia, RegistroAtividade, RelatorioCiclo, RespostaPesquisa } from '../tipos';
 
@@ -97,6 +97,11 @@ function coletas(extra: Partial<ColetasSemaforo> = {}): ColetasSemaforo {
     ciclos: ['2026.2', C3],
     municipios: [m],
     respostas: [],
+    // O link de cada ciclo saiu no dia registrado pela gestora (B1b).
+    envios: [
+      { municipio: 7, ciclo: '2026.2', articulador: 'Articulador(a) A', enviado_em: '2026-05-25', registrado_por: 1 },
+      { municipio: 7, ciclo: C3, articulador: 'Articulador(a) A', enviado_em: '2026-09-17', registrado_por: 1 },
+    ],
     ocorrencias: [],
     acoes_plano: acoes,
     registros: [formacao(quinta101), formacao(sexta101), formacao(quinta102)],
@@ -275,8 +280,7 @@ describe('I5 · resposta à pesquisa (d3 p10)', () => {
   });
 
   it('sem dado antes de a gestora mandar o link; depois, respondeu se ao menos um articulador respondeu no prazo', () => {
-    const { envio_pesquisa, prazo_pesquisa } = periodoDoCiclo(C3);
-    expect([envio_pesquisa, prazo_pesquisa]).toEqual(['2026-09-17', '2026-10-01']);
+    expect(prazoDaPesquisaNoMunicipio(coletas(), 7, C3)).toBe('2026-09-27');
     const c = coletas({ respostas: [resposta('2026.2', '2026-07-10'), resposta(C3, '2026-09-20', false), resposta(C3, '2026-09-25')] });
     expect(valoresDoCiclo(c, 7, C3, '2026-09-16').resposta_pesquisa.ciclo_atual).toBeNull();
     // Enviada e ainda no prazo, sem resposta: ainda não se sabe, e o I5 fica "pendente" (não "sem dado").

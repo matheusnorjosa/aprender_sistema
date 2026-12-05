@@ -41,8 +41,8 @@ import {
   mudancaEntreCiclos,
   ocorrenciasNaJanela,
   prazoDaAta,
+  emDiaUtil,
   prazoDaPesquisa,
-  prazoDoRelatorio,
   respondeuNoPrazo,
   resumoNps,
   reuniaoEmDia,
@@ -616,7 +616,7 @@ describe('Seção 5: tarefas e prazos por cor, contados a partir da publicação
 
   it('verde: só o ciclo regular, sem tarefa com prazo', () => {
     expect(criarTarefas('verde', 7, PUBLICADA, 1, undefined, { proximoComite: '2027-01-08' })).toEqual([]);
-    expect(RESPOSTA_POR_COR.verde.rotina).toEqual(['Pesquisa a cada ciclo (75 dias)', 'Reunião de escuta a cada 6 meses']);
+    expect(RESPOSTA_POR_COR.verde.rotina).toEqual(['Enviar a pesquisa a cada ciclo (75 dias)', 'Reunião de escuta a cada 6 meses']);
   });
 
   it('amarelo (d3 p14): contato com o articulador em 10 dias úteis, observação no ciclo (75 dias) e acompanhar no Comitê', () => {
@@ -755,16 +755,21 @@ describe('Decisão 48: a reunião de escuta é marcada antes e a ata registrada 
   });
 });
 
-describe('Decisões 76 e 77: o prazo da pesquisa e o do relatório mensal, em dias úteis', () => {
-  it('decisão 76: o articulador responde em até 10 dias úteis depois do envio do link (02/03/2026, segunda → 16/03)', () => {
-    expect(prazoDaPesquisa('2026-03-02')).toBe('2026-03-16');
+describe('B2 (d3 p21, "Dias úteis com feriados"): a ata e o dia útil descontam os feriados', () => {
+  it('a ata vence no 5º dia útil depois da reunião, pulando o feriado de 20/11 (Consciência Negra)', () => {
+    expect(prazoDaAta('2026-11-19')).toBe('2026-11-27');
   });
 
-  it('decisão 77: o relatório mensal vence no 5º dia útil do mês seguinte', () => {
-    // 01/04/2027 é quinta-feira: 1, 2, 5, 6 e 7 de abril.
-    expect(prazoDoRelatorio('2027-03')).toBe('2027-04-07');
-    // 01/12/2026 é terça-feira: o de novembro vence na segunda, 07/12 (o "hoje" da demonstração).
-    expect(prazoDoRelatorio('2026-11')).toBe('2026-12-07');
+  it('o dia útil de uma data que cai em feriado é o seguinte (12/10/2026, segunda, Nossa Senhora Aparecida)', () => {
+    expect(emDiaUtil('2026-10-12')).toBe('2026-10-13');
+    expect(emDiaUtil('2026-10-10')).toBe('2026-10-13');
+  });
+});
+
+describe('O prazo da pesquisa (dias corridos)', () => {
+  it('o articulador responde em até 10 dias corridos depois do envio do link (d3 p11 e p21; a decisão 76 caiu)', () => {
+    expect(prazoDaPesquisa('2026-12-01')).toBe('2026-12-11');
+    expect(prazoDaPesquisa('2026-03-02')).toBe('2026-03-12');
   });
 });
 

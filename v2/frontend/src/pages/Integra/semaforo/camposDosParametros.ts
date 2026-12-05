@@ -1,7 +1,7 @@
 /**
  * Os campos editáveis da Tela 11 (Administração · parâmetros do Semáforo, V3 p. 12; PR P2): onde cada um mora em
  * `Parametros`, como aparece escrito, a conferência ("amarelo abaixo do verde") e o texto da auditoria
- * ("prazo da pesquisa 7 → 10 dias úteis"). Funções puras: a tela guarda o rascunho e o contexto guarda o resultado.
+ * ("prazo da pesquisa 7 → 10 dias"). Funções puras: a tela guarda o rascunho e o contexto guarda o resultado.
  */
 import type { Parametros } from './parametros';
 import type { ChaveTarefa, Prazo } from './tipos';
@@ -68,7 +68,7 @@ function prazoDe(chave: ChaveTarefa, oque: string): Campo {
 }
 
 type Simples =
-  | 'dias_uteis_pesquisa'
+  | 'dias_pesquisa'
   | 'dia_util_do_relatorio'
   | 'dias_uteis_atencao_do_plano'
   | 'dias_uteis_primeiro_contato_sme'
@@ -96,7 +96,7 @@ export const CAMPOS = {
   nps_amarelo: faixaDe('nps', 'amarelo', 'faixa amarela do NPS', { casas: 1, decimal: true }),
   cronograma_verde: faixaDe('cronograma', 'verde', 'faixa verde do cronograma', { decimal: true, sufixo: '%' }),
   cronograma_amarelo: faixaDe('cronograma', 'amarelo', 'faixa amarela do cronograma', { decimal: true, sufixo: '%' }),
-  prazo_pesquisa: numeroDe('dias_uteis_pesquisa', 'prazo da pesquisa', { unidade: () => 'dias úteis', faixa: de1a(30) }),
+  prazo_pesquisa: numeroDe('dias_pesquisa', 'prazo da pesquisa', { unidade: () => 'dias', faixa: de1a(30) }),
   prazo_relatorio: numeroDe('dia_util_do_relatorio', 'prazo do relatório do ciclo do coordenador', {
     sufixo: 'º',
     unidade: () => 'dia útil',

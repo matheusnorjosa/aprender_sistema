@@ -11,7 +11,9 @@ import { describe, expect, test } from 'vitest';
 
 import { AcessoContext, montarAcesso } from '../../../../contexts/AcessoContext';
 import IntegraLayout from '../../IntegraLayout';
+import { avisosDaDemonstracao, avisosDoPerfil } from '../avisos';
 import { aplicarVermelhoAutomatico, avaliarMunicipio, gerarDadosSemaforo, HISTORIAS_SEMAFORO } from '../dados';
+import { gestoraDaDemonstracao } from '../rede';
 import SemaforoRoutes from '../SemaforoRoutes';
 import { POLICIES_DA_SPE, renderTelaSemaforo } from './telaSemaforo';
 
@@ -370,7 +372,7 @@ describe('Semáforo — sino de alertas na barra (G10, D18, d3 p20)', { timeout:
     expect(within(lista).getByText('sugestão')).toBeInTheDocument();
     // A SPE recebe o vermelho (d3 p20, 1ª linha) e o prazo de resposta à cor (3ª linha).
     expect(lista).toHaveTextContent('Horizonte-CE passou a vermelho em 30/11.');
-    expect(lista).toHaveTextContent('Seria enviado para gestora de referência, gestora pedagógica, SPE e Líder do NFP, no sino e por e-mail.');
+    expect(lista).toHaveTextContent('Seria enviado para gestora de referência, gestora pedagógica, SPE, Líder do NFP e Diretoria, no sino e por e-mail.');
     expect(lista).toHaveTextContent('Reunião com a Secretaria de Horizonte-CE vence hoje.');
     // O Relacionamento não recebe nenhum dos avisos da tabela.
     await user.selectOptions(screen.getByLabelText('Ver como'), 'relacionamento');
@@ -422,7 +424,7 @@ describe('Semáforo — sino de alertas na barra (G10, D18, d3 p20)', { timeout:
         },
       ],
     };
-    const dados = aplicarVermelhoAutomatico(SEM_ALERTA, comReclamacao, id, DADOS.data_referencia);
+    const dados = aplicarVermelhoAutomatico(comReclamacao, id, DADOS.data_referencia);
     expect(avaliarMunicipio(dados, id).aguardando_comite).toBe(true);
     abrir(`${R}/gestora`, dados);
     await user.click(await screen.findByRole('button', { name: /^Alertas, / }));
@@ -432,4 +434,15 @@ describe('Semáforo — sino de alertas na barra (G10, D18, d3 p20)', { timeout:
     expect(within(lista).getByRole('link', { name: texto })).toHaveAttribute('href', `${R}/municipio/${id}`);
   });
 
+  test('decisão de 04/12 (C5): a gestora sem gestora escolhida (a Ficha aberta pelo endereço) recebe só os da carteira da gestora padrão', async () => {
+    const todos = avisosDaDemonstracao(DADOS, DADOS.municipios.map((m) => avaliarMunicipio(DADOS, m.id)));
+    const padrao = gestoraDaDemonstracao(DADOS, null)!;
+    const carteira = new Set(DADOS.municipios.filter((m) => m.gestora_referencia === padrao.id).map((m) => m.id));
+    const daCarteira = avisosDoPerfil(todos, 'gestora_referencia', carteira).length;
+    // Sem o recorte, a gestora receberia também os das outras carteiras.
+    expect(avisosDoPerfil(todos, 'gestora_referencia').length).toBeGreaterThan(daCarteira);
+    abrir(`${R}/municipio/${FICHA}`);
+    await screen.findByRole('heading', { level: 1, name: 'Ficha do município' });
+    expect(screen.getByRole('button', { name: /^Alertas, / })).toHaveAccessibleName(`Alertas, ${daCarteira === 1 ? '1 novo' : `${daCarteira} novos`}`);
+  });
 });

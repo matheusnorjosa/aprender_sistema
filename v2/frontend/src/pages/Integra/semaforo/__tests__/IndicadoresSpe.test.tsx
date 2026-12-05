@@ -20,7 +20,8 @@ import { renderTelaSemaforo } from './telaSemaforo';
 
 const R = '/integra/semaforo';
 const DADOS = gerarDadosSemaforo();
-const SITUACOES = DADOS.municipios.map((m) => avaliarMunicipio(DADOS, m.id));
+// B6: a demonstração abre em consolidação, e a sugerida do ciclo atual segue as 5 regras do V3.
+const SITUACOES = DADOS.municipios.map((m) => avaliarMunicipio(DADOS, m.id, undefined, { cicloAtualFechado: true }));
 const TOTAL = DADOS.municipios.length;
 /** O Período abre no último ciclo fechado (o publicado), como o "Ciclo 4 · 2026" do desenho; o ciclo aberto fica na lista. */
 const FECHADO = DADOS.ciclos.filter((c) => periodoDoCiclo(c).fim < DADOS.data_referencia).at(-1)!;
@@ -274,9 +275,8 @@ describe('Tela 4 · Z1, metas do processo (T4-03)', { timeout: 20000 }, () => {
     await abrir();
     expect(cartao('Taxa de resposta à pesquisa')).toHaveTextContent(/9\d%meta/);
     expect(barra()).toBe('100%');
-    // No ciclo aberto, abaixo da meta: a fração dos 80%.
+    // No ciclo aberto, a barra também segue a fração dos 80% (B1b: quem enviou no início já respondeu, e a barra sai cheia).
     await escolherCiclo(user, ABERTO);
-    expect(largura(ABERTO)).not.toBe('100%');
     expect(barra()).toBe(largura(ABERTO));
   });
 
@@ -322,7 +322,7 @@ describe('Tela 4 · Z1, metas do processo (T4-03)', { timeout: 20000 }, () => {
     expect(c).not.toHaveTextContent('pesquisa aberta');
   });
 
-  test('taxa de resposta, ciclo aberto: quem já respondeu, o aviso do prazo e o selo neutro abaixo de 80% (a pesquisa ainda corre)', async () => {
+  test('taxa de resposta, ciclo aberto: quem já respondeu e o aviso do prazo do último município com a pesquisa aberta (B1b)', async () => {
     const user = userEvent.setup();
     await abrir();
     await escolherCiclo(user, ABERTO);
@@ -330,12 +330,11 @@ describe('Tela 4 · Z1, metas do processo (T4-03)', { timeout: 20000 }, () => {
       DADOS.respostas.filter((r) => r.ciclo === ABERTO && r.no_prazo && r.respondida_em <= DADOS.data_referencia).map((r) => r.municipio),
     ).size;
     const c = cartao('Taxa de resposta à pesquisa');
-    expect(responderam * 100).toBeLessThan(TOTAL * 80);
+    // B1b: a maioria enviou no início do ciclo (20/10) e já respondeu; a pesquisa segue aberta nos que enviaram depois
+    // (o último, em 03/12, até 13/12).
+    expect(responderam * 100).toBeGreaterThanOrEqual(TOTAL * 80);
     expect(c).toHaveTextContent(`${Math.round((responderam * 100) / TOTAL)}%meta ≥ 80%`);
-    expect(c).toHaveTextContent('pesquisa aberta até 15/12');
-    // Nem "na meta" nem "fora da meta" enquanto o prazo corre.
-    expect(fundoDoSelo(c, /^meta ≥ 80%/)).toHaveStyle({ background: rgb(VISUAL_SEMAFORO.tons.neutro.fundo) });
-    expect(fundoDoSelo(c, /^meta ≥ 80%/)).toHaveTextContent(/^meta ≥ 80%$/);
+    expect(c).toHaveTextContent('pesquisa aberta até 13/12');
   });
 
   test('taxa de resposta: no ciclo fechado e abaixo de 80%, o selo fica âmbar, "fora da meta"', async () => {
@@ -546,12 +545,12 @@ describe('Tela 4 · Z2, satisfação média (T4-04, T4-05, N26, N28, N29)', { ti
     await user.click(within(z).getByRole('button', { name: 'Município' }));
     await user.click(within(within(z).getByRole('group', { name: 'Medida' })).getByRole('button', { name: 'NPS' }));
     // Com a pesquisa aberta, o prazo ainda corre: "ainda sem resposta", como o "pesquisa aberta até" da zona 1.
-    const sem = within(z).getByText(/^Ainda sem resposta \(pesquisa aberta até 15\/12\):/);
+    const sem = within(z).getByText(/^Ainda sem resposta \(pesquisa aberta até 13\/12\):/);
     const links = within(sem).getAllByRole('link');
     expect(links.length).toBeGreaterThan(1);
     const m = DADOS.municipios.find((x) => `${x.nome}-${x.uf}` === links[0]!.textContent)!;
     expect(links[0]).toHaveAttribute('href', `${R}/municipio/${m.id}`);
-    expect(sem).toHaveTextContent(`Ainda sem resposta (pesquisa aberta até 15/12): ${links[0]!.textContent}, ${links[1]!.textContent}`);
+    expect(sem).toHaveTextContent(`Ainda sem resposta (pesquisa aberta até 13/12): ${links[0]!.textContent}, ${links[1]!.textContent}`);
     expect(z).not.toHaveTextContent('Sem resposta no ciclo');
   });
 

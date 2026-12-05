@@ -13,6 +13,7 @@ import { QUEM_VE } from '../../quemVe';
 import { avaliarMunicipio, gerarDadosSemaforo, HISTORIAS_SEMAFORO, type DadosSemaforo } from '../dados';
 import FichaMunicipio from '../FichaMunicipio';
 import { PerfilContext, perfilPorChave, type ChavePerfil } from '../navegacao';
+import { gestoraDaDemonstracao } from '../rede';
 import type { NovaObservacao } from '../pedagogica';
 import { SemaforoDemoProvider, useSemaforoDemo } from '../SemaforoDemoContext';
 import { voltarDaFicha } from '../voltarDaFicha';
@@ -125,8 +126,10 @@ describe('Ficha do município — Z1, quem é o município (T2-02 a T2-04, N11)'
   });
 
   test('o selo "em recuperação" quando é o caso (V2 p17)', async () => {
-    await abrir(`${R}/municipio/${idDe(HISTORIAS_SEMAFORO.em_recuperacao)}`);
-    expect(screen.getByRole('heading', { level: 2, name: 'Sobral CE' }).parentElement).toHaveTextContent('● Amarelopublicado no Ciclo 3 · 2026em recuperação');
+    // B6: na consolidação, o amarelo publicado sem alerta no ciclo fica em recuperação (Alto Santo, 1 de 2), e Sobral
+    // soma o 2º ciclo limpo: volta ao verde, sem o selo.
+    await abrir(`${R}/municipio/${idDe(HISTORIAS_SEMAFORO.escuta_a_agendar)}`);
+    expect(screen.getByRole('heading', { level: 2, name: 'Alto Santo CE' }).parentElement).toHaveTextContent('● Amarelopublicado no Ciclo 3 · 2026em recuperação');
   });
 
   test('N11: "Exportar ficha (PDF)" abre a impressão do navegador', async () => {
@@ -403,11 +406,11 @@ describe('Ficha do município — Z3, os 5 indicadores do ciclo (T2-06)', { time
     expect(cartao('Ocorrências')).toHaveTextContent('Ocorrências1● Vermelho▼piorou, era 01 reclamação no trimestre');
     // A pesquisa do ciclo atual ainda está aberta: a média sem dado, com o motivo, e sem comparação. O "—" grande não é
     // lido como "travessão": o leitor de tela ouve "sem valor".
-    expect(cartao('Média da pesquisa')).toHaveTextContent('Média da pesquisa—sem valor— Sem dadopesquisa aberta até 15/12');
+    expect(cartao('Média da pesquisa')).toHaveTextContent('Média da pesquisa—sem valor— Sem dadopesquisa aberta até 11/12');
     expect(within(cartao('Média da pesquisa')).getAllByText('—')[0]).toHaveAttribute('aria-hidden', 'true');
     expect(within(cartao('Média da pesquisa')).getByText('sem valor')).toHaveClass('sr-only');
     // d3 p10: o I5 com a pesquisa enviada (01/12) e ainda no prazo é "pendente"; "sem dado" é só a pesquisa não enviada.
-    expect(cartao('Resposta à pesquisa')).toHaveTextContent('Resposta à pesquisa—sem valor◷ Pendentepesquisa aberta até 15/12');
+    expect(cartao('Resposta à pesquisa')).toHaveTextContent('Resposta à pesquisa—sem valor◷ Pendentepesquisa aberta até 11/12');
     expect(cartao('Resposta à pesquisa')).not.toHaveTextContent('Sem dado');
   });
 
@@ -961,7 +964,7 @@ describe('Ficha do município — Z5, resposta à cor (T2-10, T2-11, N14)', { ti
         'Reunião de escuta trimestral,a cada 3 meses',
       ],
     ],
-    [HISTORIAS_SEMAFORO.alterada_pelo_comite, 'Resposta ao verde', ['Pesquisa do ciclo,a cada ciclo (75 dias)', 'Reunião de escuta semestral,a cada 6 meses']],
+    [HISTORIAS_SEMAFORO.alterada_pelo_comite, 'Resposta ao verde', ['Enviar a pesquisa do ciclo,a cada ciclo (75 dias)', 'Reunião de escuta semestral,a cada 6 meses']],
   ])('D7: no amarelo e no verde, o mesmo cartão com o título da cor (%o)', async (historia, titulo, itens) => {
     await abrir(`${R}/municipio/${idDe(historia)}`);
     const z5 = screen.getByRole('region', { name: titulo });
@@ -1106,5 +1109,124 @@ describe('Ficha do município: voltar para a tela de origem', { timeout: 60000 }
 
   test('a porta que não está na lista de telas de origem volta ao Comitê', () => {
     expect(voltarDaFicha(null, 'porta-sem-rotulo')).toEqual({ para: `${R}/comite`, rotulo: 'Voltar ao Comitê' });
+  });
+});
+
+describe('Ficha do município — a gestora que não é a de referência acompanha (decisão de 04/12, C1)', { timeout: 20000 }, () => {
+  /** A gestora padrão da demonstração (a da sessão sem escolha) e um município de outra gestora. */
+  const GESTORA_A = gestoraDaDemonstracao(DADOS, null)!;
+  const ID_DE_B = idDe(HISTORIAS_SEMAFORO.vermelho_aguarda_comite);
+  const GESTORA_B = DADOS.municipios.find((m) => m.id === ID_DE_B)!.gestora_referencia;
+  const NOME_DE_B = DADOS.pessoas.find((p) => p.id === GESTORA_B)!.nome;
+  const AVISO = /Você acompanha este município/;
+
+  /** O município de B com um momento reservado na última reunião, a ocorrência dele e uma ocorrência comum. */
+  function comReservadoEmB(): DadosSemaforo {
+    const ultima = DADOS.reunioes.filter((r) => r.municipio === ID_DE_B).sort((a, b) => b.data.localeCompare(a.data))[0]!;
+    return {
+      ...DADOS,
+      reunioes: DADOS.reunioes.map((r) =>
+        r === ultima
+          ? { ...r, reservado: { registrado_em: r.data, percepcoes: 'Percepção confidencial do articulador.', ocorrencias: [{ descricao: 'Queixa confidencial.', tipo: 'leve' as const }] } }
+          : r,
+      ),
+      ocorrencias: [
+        ...DADOS.ocorrencias,
+        { id: 9201, municipio: ID_DE_B, data: '2026-12-03', registrada_em: '2026-12-03T10:00:00-03:00', respondida_em: null, origem: 'momento_reservado', tipo: 'leve' },
+        {
+          id: 9202,
+          municipio: ID_DE_B,
+          data: '2026-12-02',
+          registrada_em: '2026-12-02T09:00:00-03:00',
+          respondida_em: null,
+          origem: 'fluxo_unico',
+          tipo: 'leve',
+          descricao: 'Ocorrência comum do município.',
+          status: 'aberta',
+        },
+      ],
+    };
+  }
+
+  /** A Ficha com a gestora de referência da sessão escolhida (`gestora`: o id; `null`, a padrão). */
+  function renderComGestora(id: number, gestora: string | null, busca = '', dados = comReservadoEmB()): void {
+    render(
+      <MemoryRouter initialEntries={[`/ficha/${id}${busca}`]}>
+        <SemaforoDemoProvider dados={dados}>
+          <PerfilContext.Provider
+            value={{ perfil: perfilPorChave('gestora_referencia'), escolher: () => undefined, gestoraDaDemo: gestora, escolherGestora: () => undefined }}
+          >
+            <Routes>
+              <Route path="/ficha/:id" element={<FichaMunicipio />} />
+            </Routes>
+          </PerfilContext.Provider>
+        </SemaforoDemoProvider>
+      </MemoryRouter>,
+    );
+  }
+
+  test('os dados de teste: o município é de outra gestora, com reunião registrada', () => {
+    expect(GESTORA_B).not.toBe(GESTORA_A.id);
+    expect(DADOS.reunioes.some((r) => r.municipio === ID_DE_B)).toBe(true);
+  });
+
+  test('a gestora A na Ficha do município de B: sem o momento reservado, sem as ações e sem registrar; com o aviso', async () => {
+    const user = userEvent.setup();
+    larguraDaZ4(842);
+    renderComGestora(ID_DE_B, null, '?aba=reservado');
+    // O aviso diz quem é a gestora de referência.
+    const aviso = screen.getByRole('note');
+    expect(aviso).toHaveTextContent(AVISO);
+    expect(aviso).toHaveTextContent(`Gestora de referência: ${NOME_DE_B}.`);
+    // A lista inteira da decisão de 04/12 (item 2): o que fica só com a gestora de referência.
+    expect(aviso).toHaveTextContent(
+      'Você acompanha este município: o momento reservado, a reunião de escuta, as tarefas, os alertas, o envio da pesquisa e o tratamento das ocorrências ficam com ela.',
+    );
+    // Sem a aba do momento reservado (pedida pelo endereço, abre Ocorrências).
+    const abas = within(screen.getByRole('tablist')).getAllByRole('tab').map((a) => a.textContent?.trim());
+    expect(abas).toEqual(['Ocorrências', 'Escutas', 'Observações', 'Pesquisas', 'Histórico']);
+    expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('Ocorrências');
+    // As ocorrências, sem a que veio do momento reservado e sem a coluna "Ações da gestora".
+    const ocorrencias = linhas('Ocorrências');
+    expect(ocorrencias.some((l) => l.includes('Ocorrência comum do município.'))).toBe(true);
+    expect(ocorrencias.some((l) => l.includes('Momento reservado') || l.includes('confidencial'))).toBe(false);
+    await user.click(screen.getByRole('button', { name: /^Expandir linha de ocorrência de 02\/12\/2026/ }));
+    expect(screen.getByText('Ocorrência comum do município.', { selector: 'tr.ant-table-expanded-row *' })).toBeInTheDocument();
+    expect(screen.queryByText('Ações da gestora')).toBeNull();
+    // Os indicadores e o histórico continuam.
+    expect(screen.getByRole('heading', { name: /Os 5 indicadores do ciclo/ })).toBeInTheDocument();
+    // Em nenhum lugar, o texto do momento reservado.
+    expect(screen.queryByText(/Percepção confidencial|Queixa confidencial/)).toBeNull();
+    // A escuta: só "Ver", nunca "Registrar".
+    await user.click(screen.getByRole('tab', { name: 'Escutas' }));
+    const painel = screen.getByRole('tabpanel');
+    expect(within(painel).getByRole('link', { name: 'Ver a reunião de escuta' })).toHaveAttribute('href', `${R}/escuta/nova?municipio=${ID_DE_B}`);
+    expect(within(painel).queryByRole('link', { name: /^Registrar/ })).toBeNull();
+    await user.click(screen.getByRole('tab', { name: 'Histórico' }));
+    expect(within(screen.getByRole('tabpanel')).getByRole('heading', { name: 'Cores publicadas' })).toBeInTheDocument();
+  });
+
+  test('a gestora B, a de referência, no mesmo município: o momento reservado, as ações e o registro, sem o aviso', async () => {
+    const user = userEvent.setup();
+    larguraDaZ4(842);
+    renderComGestora(ID_DE_B, String(GESTORA_B), '?aba=reservado');
+    expect(screen.queryByText(AVISO)).toBeNull();
+    expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('Momento reservado');
+    expect(screen.getByText('Percepção confidencial do articulador.')).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'Ocorrências' }));
+    expect(linhas('Ocorrências').some((l) => l.includes('Momento reservado'))).toBe(true);
+    await user.click(screen.getByRole('button', { name: /^Expandir linha de ocorrência de 02\/12\/2026/ }));
+    expect(screen.getByText('Ações da gestora')).toBeInTheDocument();
+  });
+
+  test('a gestora A no município dela: tudo aparece, sem o aviso', () => {
+    renderComGestora(ID_HORIZONTE, null, '?aba=reservado', COM_RESERVADA);
+    expect(screen.queryByText(AVISO)).toBeNull();
+    expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('Momento reservado');
+  });
+
+  test.each(['spe', 'lider', 'pedagogica'] as const)('%s não recebe o aviso de quem acompanha', (perfil) => {
+    renderComPerfil(perfil, ID_DE_B, '', comReservadoEmB());
+    expect(screen.queryByText(AVISO)).toBeNull();
   });
 });

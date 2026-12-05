@@ -28,6 +28,7 @@ import {
 } from '../navegacao';
 import { avisosDaDemonstracao, avisosDoPerfil, GATILHOS, type Aviso, type Destinatario } from '../avisos';
 import { coordenadorDaDemonstracao } from '../listaDeTarefas';
+import { gestoraDaDemonstracao } from '../rede';
 import { useSemaforoDemo } from '../SemaforoDemoContext';
 import { useEstadoDaFicha } from '../voltarDaFicha';
 import { Selo } from './PecasDoDesenho';
@@ -125,6 +126,7 @@ const NOME_DO_DESTINATARIO: Readonly<Record<Destinatario, string>> = {
   formador: 'formador',
   relacionamento: 'Relacionamento',
   lider: 'Líder do NFP',
+  diretoria: 'Diretoria',
   articulador: 'articulador',
 };
 
@@ -301,12 +303,14 @@ function Painel({ celular = false, children }: { celular?: boolean | undefined; 
   const { perfil, gestoraDaDemo } = usePerfil();
   const { dados, situacoes, parametros } = useSemaforoDemo();
   const todos = useMemo(() => avisosDaDemonstracao(dados, situacoes, parametros), [dados, situacoes, parametros]);
-  // A gestora de referência da demonstração recebe só os da carteira dela (V2 p4); o coordenador, só os dele e dos
+  // A gestora de referência da demonstração recebe só os da carteira dela (V2 p4; decisão de 04/12: os alertas são da de
+  // referência), também sem gestora escolhida (a padrão, `gestoraDaDemonstracao`); o coordenador, só os dele e dos
   // municípios dele (d3 p20), o mesmo coordenador da Tela 7.
   const coordenador = perfil.chave === 'coordenador' ? coordenadorDaDemonstracao(dados) : null;
+  const daDemo = perfil.chave === 'gestora_referencia' ? gestoraDaDemonstracao(dados, gestoraDaDemo) : undefined;
   const carteira =
-    perfil.chave === 'gestora_referencia' && gestoraDaDemo !== null
-      ? new Set(dados.municipios.filter((m) => String(m.gestora_referencia) === gestoraDaDemo).map((m) => m.id))
+    daDemo !== undefined
+      ? new Set(dados.municipios.filter((m) => m.gestora_referencia === daDemo.id).map((m) => m.id))
       : coordenador !== null
         ? new Set(dados.municipios.filter((m) => m.projetos.some((p) => p.coordenador === coordenador)).map((m) => m.id))
         : null;

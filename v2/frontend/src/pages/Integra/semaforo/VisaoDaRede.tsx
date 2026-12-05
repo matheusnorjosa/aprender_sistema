@@ -67,17 +67,20 @@ function NomeComUf({ municipio }: { municipio: MunicipioSemaforo }): JSX.Element
   return <>{`${municipio.nome}-\u2060${municipio.uf}`}</>;
 }
 
-/** O nome do município: link para a Ficha (L5). */
+/**
+ * O nome do município: link para a Ficha (L5). Num `<span>` só com o ⚠️: nas listas com `justify-between` (Z4 e Z5),
+ * o par conta como um item, e o ⚠️ fica colado ao nome em vez de ir para o meio da linha.
+ */
 function NomeDoMunicipio({ municipio }: { municipio: MunicipioSemaforo }): JSX.Element {
   const estado = useEstadoDaFicha();
   return (
-    <>
+    <span>
       <Link to={`${RAIZ}/municipio/${municipio.id}`} state={estado}>
         <NomeComUf municipio={municipio} />
       </Link>
       {/* Fora do link: o ⚠️ tem foco próprio. */}
       <MarcaMunicipioInativo nome={municipio.nome} uf={municipio.uf} />
-    </>
+    </span>
   );
 }
 

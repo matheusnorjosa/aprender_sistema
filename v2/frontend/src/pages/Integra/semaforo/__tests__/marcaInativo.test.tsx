@@ -39,6 +39,21 @@ describe('Semáforo: a marca de município inativo', { timeout: 20000 }, () => {
     expect(link).not.toContainElement(marca);
   });
 
+  test('Visão da rede: nas listas da Z4 e da Z5, o ⚠️ vai junto do nome, num item só da linha (não no meio dela)', async () => {
+    renderTelaSemaforo(`${R}/rede`, DADOS);
+    for (const zona of ['Encontros de balanço anual', 'Mudaram de cor']) {
+      const regiao = await screen.findByRole('region', { name: zona });
+      const item = regiao.querySelector('li')!;
+      const link = within(item).getAllByRole('link')[0]!;
+      const [, nome, uf] = /^(.+)-⁠?([A-Z]{2})$/.exec(link.textContent)!;
+      inativar(nome!, uf!);
+      const marca = within(item).getByRole('img', { name: 'Município Inativo' });
+      const filhoComONome = [...item.children].find((filho) => filho.contains(link))!;
+      expect(filhoComONome).toContainElement(marca);
+      expect(link).not.toContainElement(marca);
+    }
+  });
+
   test('Comitê: o cartão (um botão) diz "Município Inativo" no nome, e a Z6 mostra o ⚠️ fora do link', async () => {
     const user = userEvent.setup();
     renderTelaSemaforo(`${R}/comite`, DADOS);

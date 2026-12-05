@@ -14,6 +14,7 @@ const TELAS_SEMAFORO: ChaveTela[] = [
   'lider',
   'escuta',
   'ciclo-coordenador',
+  'inicio',
   'ocorrencia',
   'ocorrencias',
   'administracao',
@@ -37,7 +38,7 @@ describe('quem vê cada tela na versão real', () => {
     for (const t of TELAS) expect(QUEM_VE[t].quem.diretoria, t).toEqual(QUEM_VE[t].quem.lider);
   });
 
-  test('tem as 8 telas do ICA, as 14 do Semáforo, o Deslocamento e a DFF, nessa ordem', () => {
+  test('tem as 8 telas do ICA, as 15 do Semáforo, o Deslocamento e a DFF, nessa ordem', () => {
     expect(TELAS).toEqual([...TELAS_ICA, ...TELAS_SEMAFORO, 'deslocamento', 'dff']);
     for (const t of TELAS_ICA) expect(QUEM_VE[t].modulo).toBe('ICA');
     for (const t of TELAS_SEMAFORO) expect(QUEM_VE[t].modulo).toBe('Semáforo');
@@ -71,6 +72,33 @@ describe('quem vê cada tela na versão real', () => {
     // Nenhuma célula do coordenador no Semáforo leva o selo da decisão 21.
     for (const t of TELAS.filter((x) => QUEM_VE[x].modulo === 'Semáforo')) expect(QUEM_VE[t].quem.coordenador.decisao, t).not.toBe(21);
     expect(DECIDIDO.find((d) => d.numero === 21)!.texto).toMatch(/Revista no Semáforo/);
+  });
+
+  test('A-L2a (d3 p5, "C (pela ficha)"): o coordenador registra a ocorrência pela ficha da Tela 7.2, sem ver a lista', () => {
+    expect(QUEM_VE.ocorrencia.quem.coordenador).toMatchObject({ faz: 'registra', foraDaTela: true });
+    expect(QUEM_VE.ocorrencia.quem.coordenador.nota).toMatch(/Houve ocorrência\?/);
+    expect(QUEM_VE.ocorrencia.aviso.split('.')[0]).not.toMatch(/coordenador/i);
+  });
+
+  test('A-L2b (D19; d3 p4 e p5, coluna "Formador"): o formador é o 9º papel, fora do ICA e de "quem vê esta tela"', () => {
+    expect(PAPEIS.map((p) => p.chave).slice(4, 6)).toEqual(['coordenador', 'formador']);
+    for (const t of TELAS_ICA) expect(QUEM_VE[t].quem.formador.faz, t).toBe('nada');
+    for (const t of TELAS) expect(QUEM_VE[t].aviso.split('.')[0], t).not.toMatch(/formador/i);
+    expect(QUEM_VE['ciclo-coordenador'].quem.formador).toMatchObject({ faz: 'registra', foraDaTela: true });
+    expect(QUEM_VE.ocorrencia.quem.formador).toMatchObject({ faz: 'registra', foraDaTela: true });
+    expect(QUEM_VE.pedagogica.quem.formador).toMatchObject({ faz: 've', foraDaTela: true });
+    expect(QUEM_VE.pedagogica.quem.formador.nota).toMatch(/V \(a sua\)/);
+  });
+
+  test('A-L2c (d3 p4, "Datas-âncora e plano do município"): a Tela 7.0 tem linha própria', () => {
+    const { quem, aviso } = QUEM_VE.inicio;
+    expect(quem.comercial.faz).toBe('nada');
+    expect(quem.lider.faz).toBe('ve');
+    expect(quem.diretoria.faz).toBe('ve');
+    for (const p of ['spe', 'operacional'] as const) expect(quem[p], p).toMatchObject({ faz: 'registra', nota: expect.stringMatching(/E, V/) });
+    expect(quem.coordenador).toMatchObject({ faz: 'registra', foraDaTela: true });
+    expect(quem.formador).toMatchObject({ faz: 've', foraDaTela: true });
+    expect(aviso.split('.')[0]).not.toMatch(/coordenador/i);
   });
 
   test('quem registra por fora (tela à parte) não entra em "quem vê esta tela"', () => {
@@ -139,12 +167,13 @@ describe('quem vê cada tela na versão real', () => {
     expect(comercial.foraDaTela).toBeUndefined();
   });
 
-  test('Tela 8 (V2 p4, objeto Ocorrências): o Relacionamento e a gestora de referência registram; os outros veem na Ficha', () => {
+  test('Tela 8 (d3 p5, objeto Ocorrências): o Relacionamento e a gestora de referência registram; os outros veem na Ficha', () => {
     const { quem, aviso } = QUEM_VE.ocorrencia;
     expect(quem.pedagogica.faz).toBe('registra');
     expect(quem.pedagogica.nota).toMatch(/revê o tipo/);
     for (const p of ['spe', 'operacional', 'lider'] as const) expect(quem[p], p).toMatchObject({ faz: 've', foraDaTela: true });
-    expect(quem.coordenador.faz).toBe('nada');
+    // A-L2a: o coordenador registra pela ficha da Tela 7.2 (d3 p5, "C (pela ficha)"), fora desta tela.
+    expect(quem.coordenador).toMatchObject({ faz: 'registra', foraDaTela: true });
     expect(aviso.split('.')[0]).toBe('Na versão real, quem vê esta tela: Gerentes Pedagógicas, Relacionamento e superusuários');
     expect(aviso).toMatch(/veem as ocorrências na Ficha do município/);
     expect(aviso).toMatch(/A decisão 22 \(registro por link, sem conta\) caiu no plano de 02\/12/);
@@ -416,13 +445,13 @@ describe('quem vê cada tela na versão real', () => {
     expect(quem.spe.nota).toMatch(/inclusive o momento reservado/);
     // "Ninguém mais": cada papel da matriz, um por um.
     expect(quem.operacional.nota).toMatch(/inclusive o momento reservado/);
-    for (const p of ['coordenador', 'comercial'] as const) expect(quem[p].faz, p).toBe('nada');
+    for (const p of ['coordenador', 'formador', 'comercial'] as const) expect(quem[p].faz, p).toBe('nada');
     // A Diretoria segue a Líder do NFP (decisão do dono de 04/12/2026).
     expect(quem.diretoria).toEqual(quem.lider);
     // O superusuário vê a ficha; ler o momento reservado fica para o dia 21 (P13).
     expect(quem.superusuario).toMatchObject({ faz: 've', aberta: 'P13' });
     expect(quem.superusuario.nota).toMatch(/momento reservado/);
-    const conferidos = ['spe', 'lider', 'pedagogica', 'operacional', 'coordenador', 'comercial', 'diretoria', 'superusuario'];
+    const conferidos = ['spe', 'lider', 'pedagogica', 'operacional', 'coordenador', 'formador', 'comercial', 'diretoria', 'superusuario'];
     expect(PAPEIS.map((p) => p.chave)).toEqual(expect.arrayContaining(conferidos));
     expect(PAPEIS).toHaveLength(conferidos.length);
     // O aviso da Ficha do município diz quem lê o momento reservado (a tela mostra as queixas do momento reservado).

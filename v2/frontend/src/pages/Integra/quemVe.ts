@@ -16,7 +16,7 @@
  * ocorrências" e `escuta` a da Tela 9; a Tela 4 é da SPE e da Gerente Operacional, o mesmo perfil (d3 p4 e p17).
  */
 
-export type Papel = 'spe' | 'operacional' | 'pedagogica' | 'lider' | 'coordenador' | 'comercial' | 'diretoria' | 'superusuario';
+export type Papel = 'spe' | 'operacional' | 'pedagogica' | 'lider' | 'coordenador' | 'formador' | 'comercial' | 'diretoria' | 'superusuario';
 
 /** O que o papel faz na tela. */
 export type Acao = 've' | 'propoe' | 'aplica' | 'registra' | 'nada';
@@ -63,6 +63,7 @@ export type ChaveTela =
   | 'lider'
   | 'escuta'
   | 'ciclo-coordenador'
+  | 'inicio'
   | 'ocorrencia'
   | 'ocorrencias'
   | 'administracao'
@@ -86,6 +87,8 @@ export const PAPEIS: readonly { chave: Papel; nome: string; naFrase: string }[] 
   { chave: 'pedagogica', nome: 'Gerente Pedagógica', naFrase: 'Gerentes Pedagógicas' },
   { chave: 'lider', nome: 'Líder do NFP', naFrase: 'Líder do NFP' },
   { chave: 'coordenador', nome: 'Coordenador', naFrase: 'coordenadores' },
+  // D19 (03/12) e d3 p4 e p5: o formador entra nas telas 7.x, só nas formações e acompanhamentos que conduz.
+  { chave: 'formador', nome: 'Formador', naFrase: 'formadores' },
   // No aviso, o nome do perfil do d3 (p4): o Relacionamento só entra em "quem vê" na Tela 8, que é dele.
   { chave: 'comercial', nome: 'Relacionamento e Comercial', naFrase: 'Relacionamento' },
   { chave: 'diretoria', nome: 'Diretoria', naFrase: 'Diretoria' },
@@ -628,8 +631,8 @@ const LINHAS: Record<ChaveTela, Linha> = {
       'Só a gestora de referência do município registra. O momento reservado só é lido pela gestora de referência do município, pela SPE, pela Gerente Operacional, pela Líder do NFP e pela Diretoria (d3 p4 e p5; decisões 62 e 78, revistas em 04/12).',
   },
   // As telas do coordenador do Interfaces v4 (7.1, 7.3, Resultados dos meus municípios e Registros do ciclo), pela matriz
-  // do Desenho V3 novo (d3 p04 e p05, "Relatório do ciclo do coordenador" e "Registros de atividades"). A 7.0 e a 7.2 entram
-  // no PR seguinte; o formador (D19) registra as fichas A e C e não tem relatório.
+  // do Desenho V3 novo (d3 p04 e p05, "Relatório do ciclo do coordenador" e "Registros de atividades"). A 7.0 tem linha
+  // própria (`inicio`); na 7.2 o coordenador e o formador (D19) registram, e o formador não tem relatório.
   'ciclo-coordenador': {
     modulo: 'Semáforo',
     titulo: 'Telas do coordenador (7.1 e 7.3)',
@@ -646,10 +649,32 @@ const LINHAS: Record<ChaveTela, Linha> = {
         nota: 'registra no dia (fichas A, B, C e E), acompanha a prévia do Indicador 3 e envia o relatório do ciclo, numa tela à parte do sistema, com login; só os municípios dele, sem a Ficha (D5)',
         foraDaTela: true,
       },
+      formador: {
+        faz: 'registra',
+        foraDaTela: true,
+        nota: 'as fichas A e C das formações e acompanhamentos que conduz (d3 p4), na Tela 7.2 (D19)',
+      },
       superusuario: SUPER_VE,
     }),
     complemento:
       'O coordenador registra e envia o relatório do ciclo numa tela à parte do sistema, com login; o formador registra só as formações e os acompanhamentos que conduz (fichas A e C). Em Resultados dos meus municípios, o coordenador vê o resultado juntado da pesquisa, sem saber quem respondeu e sem o momento reservado.',
+  },
+  // Tela 7.0 (Interfaces v4 p08): a linha "Datas-âncora e plano do município" da matriz do d3 (p4).
+  inicio: {
+    modulo: 'Semáforo',
+    titulo: 'Início no município e datas-âncora (Tela 7.0)',
+    quem: quem({
+      spe: { faz: 'registra', nota: 'edita as datas-âncora (d3 p4, "E, V")' },
+      operacional: { faz: 'registra', nota: 'edita as datas-âncora (d3 p4, "E, V")' },
+      pedagogica: {
+        faz: 'registra',
+        nota: 'a gestora de referência cria e edita as datas-âncora e registra o 1º contato; a gestora pedagógica só vê (d3 p4)',
+      },
+      lider: { faz: 've' },
+      coordenador: { faz: 'registra', foraDaTela: true, nota: 'confirma as datas e vê o plano' },
+      formador: { faz: 've', foraDaTela: true },
+      superusuario: SUPER_VE,
+    }),
   },
   // Tela 8 refeita no desenho (PR I): a linha da matriz do d3 (p5) para o objeto "Ocorrências".
   ocorrencia: {
@@ -663,8 +688,9 @@ const LINHAS: Record<ChaveTela, Linha> = {
         nota: 'a gestora de referência registra, recebe o aviso e revê o tipo na Ficha (o original fica guardado); as outras veem na Ficha',
       },
       lider: { faz: 've', nota: 'as ocorrências, na Ficha do município', foraDaTela: true },
-      // d3 p5: "C (pela ficha)". O campo "Houve ocorrência?" das telas dele entra com o PR do coordenador (L2).
-      coordenador: { faz: 'nada', nota: 'registra pela ficha das telas dele ("C (pela ficha)", d3 p5), quando o campo existir' },
+      // d3 p5: "C (pela ficha)". O campo "Houve ocorrência?" das fichas da Tela 7.2 (D26).
+      coordenador: { faz: 'registra', foraDaTela: true, nota: 'pela ficha ("Houve ocorrência?", Tela 7.2), sem ver a lista (d3 p5)' },
+      formador: { faz: 'registra', foraDaTela: true, nota: 'pela ficha (d3 p5)' },
       // Plano de 02/12, pergunta 3: a decisão 22 caiu. d3 p4 e p5: "Relacionamento e distribuidores", Ocorrências C e V.
       comercial: {
         faz: 'registra',
@@ -737,6 +763,7 @@ const LINHAS: Record<ChaveTela, Linha> = {
         foraDaTela: true,
         nota: 'só a observação dele, como devolutiva em "Resultados dos meus municípios" (d3 p5, "V (a sua)")',
       },
+      formador: { faz: 've', foraDaTela: true, nota: 'só a observação dele (d3 p5, "V (a sua)")' },
       superusuario: SUPER_VE,
     }),
   },

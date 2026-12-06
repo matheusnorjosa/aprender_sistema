@@ -5,7 +5,7 @@
  */
 import type { JSX } from 'react';
 import { MemoryRouter } from 'react-router';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
@@ -919,8 +919,14 @@ describe('Tela 1 · Comitê', { timeout: 60000 }, () => {
   });
 
   // Publicar o lote grava as 88 decisões: o teste mais longo da tela.
-  test('a demonstração abre com o Comitê pela metade: faltam os cartões que aparecem ao abrir e o topo da fila, e o lote publica', { timeout: 60000 }, async () => {
-    const user = userEvent.setup();
+  /** Os cartões ainda sem selo ao abrir (sem "confirmada" nem "publicada"), também os que ficam atrás do "+ N municípios". */
+  const semSeloAoAbrir = (): string[] =>
+    within(zona4())
+      .getAllByRole('button', { name: /-[A-Z]{2} /, hidden: true })
+      .filter((b) => !/confirmada|publicada/.test(b.textContent ?? ''))
+      .map((b) => /^(.+?-[A-Z]{2}) /.exec(b.textContent ?? '')?.[1] ?? '');
+
+  test('a demonstração abre com o Comitê pela metade: faltam os cartões que aparecem ao abrir e o topo da fila', async () => {
     await abrir();
     // Como no desenho, os cartões que aparecem ao abrir (os 3 primeiros de cada cor) vêm sem o selo "confirmada"; só
     // Horizonte, com a cor que o extraordinário de 02/12 já publicou, tem um selo, o "publicada".
@@ -932,20 +938,29 @@ describe('Tela 1 · Comitê', { timeout: 60000 }, () => {
       'Horizonte-CE',
     ]);
     // Todos os cartões, também os que ficam atrás do "+ N municípios".
-    const faltam = within(zona4())
-      .getAllByRole('button', { name: /-[A-Z]{2} /, hidden: true })
-      .filter((b) => !comSelo.test(b.textContent ?? ''))
-      .map((b) => /^(.+?-[A-Z]{2}) /.exec(b.textContent ?? '')?.[1] ?? '');
+    const faltam = semSeloAoAbrir();
     // Os 3 primeiros de cada cor e o resto do topo da fila: quem espera o Comitê, quem mudou de cor, quem está em
     // recuperação e quem tem tarefa vencida ou vencendo hoje. Horizonte já tem a cor do extraordinário de 02/12.
     expect([...faltam].sort()).toEqual([...FALTAM_AO_ABRIR].sort());
     expect(screen.getByText(`${88 - faltam.length} de 88 cores confirmadas`)).toBeInTheDocument();
     expect(publicar()).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  // Separado do anterior, e nos 19 cartões o `fireEvent` com busca pelo texto: com o `user.click` e o `getByRole` (2
+  // cliques por cartão), o teste levava 38 s no Windows e passava dos 60 s na CI. O clique de cada cartão e a mesa de
+  // decisão são testados nos outros testes; aqui o assunto é o lote acender o "Publicar" e publicar.
+  test('a demonstração pela metade: confirmar os cartões que faltam acende o "Publicar Semáforo", e o lote publica', async () => {
+    const user = userEvent.setup();
+    await abrir();
+    const faltam = semSeloAoAbrir();
+    expect(faltam).toHaveLength(FALTAM_AO_ABRIR.length);
     // B6: o topo da fila passa dos 3 cartões de cada coluna; as colunas abrem para chegar a todos.
     for (const cor of ['Vermelho', 'Amarelo', 'Verde'] as const) await mostrarTudo(user, cor);
+    // Busca pelo texto, e não pelo papel: o `getByRole` calcula o nome de todos os botões da tela a cada busca.
+    const botoes = (): HTMLButtonElement[] => [...document.querySelectorAll('button')];
     for (const nome of faltam) {
-      await user.click(cartao(nome));
-      await user.click(within(decisao()).getByRole('button', { name: 'Confirmar cor' }));
+      fireEvent.click(botoes().find((b) => b.textContent?.startsWith(`${nome} `))!);
+      fireEvent.click(botoes().find((b) => b.textContent === 'Confirmar cor')!);
     }
     expect(screen.getByText('88 de 88 cores confirmadas')).toBeInTheDocument();
     expect(publicar()).not.toHaveAttribute('aria-disabled');

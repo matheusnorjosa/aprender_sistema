@@ -205,6 +205,9 @@ async function abrirPesquisa(page: Page): Promise<void> {
   await main.getByRole('button', { name: 'Começar' }).click();
   await main.getByRole('group', { name: /^Pergunta 1 de 6/ }).getByText('4', { exact: true }).click();
   await main.getByRole('button', { name: 'Próxima' }).click();
+  // Espera a tela das perguntas 2 e 3: o botão é o mesmo nas duas telas, e o 2º clique logo depois do 1º (53 ms, na CI)
+  // caía ainda na tela da pergunta 1 e só repetia a ida para a tela 2, sem os erros.
+  await expect(main.getByRole('group', { name: /^Pergunta 3 de 6/ })).toBeVisible();
   await main.getByRole('button', { name: 'Próxima' }).click();
   await expect(main.getByText('Falta responder esta pergunta.')).toHaveCount(2);
 }
@@ -831,7 +834,8 @@ test.describe('Semáforo: o título e a caixa "Pergunta que a tela responde" no 
   // A regra da caixa com ao menos 36% da linha (o título longo quebra, T9-01) vale só para as Telas 9 e 11
   // (`caixaAoLado`). Valendo para todas, a 1280 px o título do Comitê ia a 2 linhas ("Painel do Comitê de / Satisfação"),
   // e o i4 p02 tem 1 (revisão de 04/12). Nas outras, o título fica numa linha, e de 1280 px para cima a caixa encolhe até
-  // 18rem para ficar à direita (a 1280, sobram 312 px ao lado do Comitê e da Tela 10).
+  // 17rem para ficar à direita (a 1280, sobram 312 px ao lado do Comitê e da Tela 10 no Windows, e 286 ao lado da Tela 10
+  // na fonte do Linux).
   const UMA_LINHA = [
     { path: '/integra/semaforo/comite', titulo: 'Painel do Comitê de Satisfação' },
     { path: '/integra/semaforo/gestora', titulo: 'Painel da gestora de referência' },
@@ -1768,12 +1772,9 @@ test.describe('Semáforo, Tela 9: a tabela "Confirmar o cronograma" dentro do ca
       expect(await verificarTela(page, { marco: 'Registro da reunião de escuta e do momento reservado' }, rede)).toEqual([]);
       const cartao = page.locator('main#main').getByRole('region', { name: 'Confirmar o cronograma' });
       for (const rotulo of ['Visitas previstas', 'Visitas realizadas']) {
-        const linhas = await cartao.getByRole('rowheader', { name: rotulo }).evaluate((th) => {
-          const intervalo = document.createRange();
-          intervalo.selectNodeContents(th);
-          return new Set([...intervalo.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size;
-        });
-        expect(linhas, `"${rotulo}" em linhas`).toBe(1);
+        // Só as caixas do texto (`linhasDoTexto`): com a caixa do <span> em volta, "Visitas previstas" numa linha só dava 2
+        // na fonte do Linux (medido em 05/12).
+        expect(await linhasDoTexto(cartao.getByRole('rowheader', { name: rotulo })), `"${rotulo}" em linhas`).toBe(1);
       }
       // T9-06: de 1440 px em diante, "Formações / previstas" em 2 linhas e o campo Confirmado com ~100 px, como no desenho
       // (a 1600 px, o rótulo ficava numa linha e o campo com 56 px; revisão de 04/12).
@@ -1872,10 +1873,17 @@ test.describe('Integra: a faixa presa no topo não cobre o destino de um link "#
 
 /** Quantas linhas o texto do elemento ocupa na tela. */
 async function linhasDoTexto(alvo: Locator): Promise<number> {
+  // Só as caixas dos textos: com o conteúdo inteiro, entra a caixa de um <span> em volta (o rótulo do cronograma da
+  // Tela 9), que na fonte do Linux não começa na altura do texto e contava como mais uma linha (medido em 05/12).
   return alvo.evaluate((el) => {
-    const trecho = document.createRange();
-    trecho.selectNodeContents(el);
-    return new Set([...trecho.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size;
+    const tops = new Set<number>();
+    const textos = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let no = textos.nextNode(); no; no = textos.nextNode()) {
+      const trecho = document.createRange();
+      trecho.selectNodeContents(no);
+      for (const r of trecho.getClientRects()) if (r.width > 0) tops.add(Math.round(r.top));
+    }
+    return tops.size;
   });
 }
 

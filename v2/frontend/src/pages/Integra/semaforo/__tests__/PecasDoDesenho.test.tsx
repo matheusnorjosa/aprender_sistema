@@ -48,6 +48,15 @@ describe('L1 — cor sempre com nome e ícone', () => {
     render(<PilulaCor cor="verde">Verde 38</PilulaCor>);
     expect(screen.getByText('Verde 38').closest('.sem-selo')).toHaveTextContent('● Verde 38');
   });
+
+  test('d3 p10: o "Pendente" tem ícone próprio (◷), não o "—" do sem dado, no mesmo cinza', () => {
+    render(<PilulaCor cor="sem_dado" pendente />);
+    const pilula = screen.getByText('Pendente').closest('.sem-selo') as HTMLElement;
+    expect(pilula).toHaveTextContent('◷ Pendente');
+    expect(pilula).not.toHaveTextContent('—');
+    expect(within(pilula).getByText('◷')).toHaveAttribute('aria-hidden', 'true');
+    expect(pilula).toHaveStyle({ background: rgb(VISUAL_SEMAFORO.tons.neutro.fundo), color: rgb(VISUAL_SEMAFORO.tons.neutro.texto) });
+  });
 });
 
 describe('L2 — tendência', () => {
@@ -316,6 +325,15 @@ describe('G5 e L7 — zona e botões', () => {
     expect(screen.getByRole('button', { name: 'Confirmar cor' })).toHaveClass('font-semibold');
     expect(screen.getByRole('button', { name: 'Registrar' })).toHaveClass('font-semibold');
   });
+
+  test('o principal desabilitado é verde-claro com o texto branco, como no desenho (i4 p02), e não o cinza do antd', () => {
+    render(<BotaoPrincipal disabled>Publicar Semáforo</BotaoPrincipal>);
+    expect(screen.getByRole('button', { name: 'Publicar Semáforo' })).toHaveStyle({
+      backgroundColor: rgb(VISUAL_SEMAFORO.principalApagado),
+      color: 'rgb(255, 255, 255)',
+      cursor: 'not-allowed',
+    });
+  });
 });
 
 describe('G8 e D1 — "Como ler esta tela"', () => {
@@ -324,7 +342,8 @@ describe('G8 e D1 — "Como ler esta tela"', () => {
     { titulo: 'Visão de um olhar:', texto: 'quantos municípios em cada cor.' },
   ];
 
-  test('abaixo de 1600 px: fechado, embaixo do painel, num <details>', () => {
+  test('abaixo de 1700 px (também de 1600 a 1699, com o menu lateral): fechado, embaixo do painel, num <details>', () => {
+    act(() => definirLarguraTela(1699));
     render(<ComoLerEstaTela itens={ITENS} porQue="O Comitê decide município a município." />);
     const detalhes = screen.getByText('Como ler esta tela').closest('details');
     expect(detalhes).not.toBeNull();
@@ -337,15 +356,45 @@ describe('G8 e D1 — "Como ler esta tela"', () => {
     expect(detalhes?.querySelector('ol')).toHaveAttribute('role', 'list');
   });
 
-  test('a partir de 1600 px: coluna ao lado, aberta, com as zonas numeradas, o "Por que assim" e o aviso', () => {
-    act(() => definirLarguraTela(1600));
+  test('a partir de 1700 px: coluna ao lado, aberta, com as zonas numeradas; embaixo, soltos, o "Por que assim" e o aviso', () => {
+    act(() => definirLarguraTela(1700));
     render(<ComoLerEstaTela itens={ITENS} porQue="O Comitê decide município a município." />);
     const lado = screen.getByRole('complementary', { name: 'Como ler esta tela' });
     expect(lado.closest('details')).toBeNull();
     const itens = within(within(lado).getByRole('list')).getAllByRole('listitem');
     expect(itens.map((i) => i.textContent)).toEqual(['1Onde estou: ciclo, tipo de reunião e fase.', '2Visão de um olhar: quantos municípios em cada cor.']);
-    expect(within(lado).getByRole('heading', { name: 'Por que assim' })).toBeInTheDocument();
-    expect(lado).toHaveTextContent('O Comitê decide município a município.');
-    expect(lado).toHaveTextContent('Números e nomes são ilustrativos.');
+    // Como na v3_p02: o cartão branco só com o "Como ler"; abaixo dele, o cartão verde-claro "Por que assim" e o aviso.
+    const porQue = screen.getByRole('heading', { name: 'Por que assim' });
+    expect(lado.contains(porQue)).toBe(false);
+    expect(lado.compareDocumentPosition(porQue) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(porQue.parentElement).toHaveTextContent('O Comitê decide município a município.');
+    const aviso = screen.getByText('Números e nomes são ilustrativos.');
+    expect(lado.contains(aviso)).toBe(false);
+    expect(porQue.parentElement!.contains(aviso)).toBe(false);
+  });
+
+  test('assina o matchMedia de 1700 px uma vez só, e não a cada render', () => {
+    // Troca a propriedade, e não o mock do setup (um spyOn nele chamaria a si mesmo).
+    const original = window.matchMedia;
+    const assinaturas = vi.fn();
+    window.matchMedia = (query) => {
+      const lista = original(query);
+      const assinar = lista.addEventListener.bind(lista);
+      if (query === '(min-width: 1700px)') {
+        lista.addEventListener = ((...args: Parameters<MediaQueryList['addEventListener']>) => {
+          assinaturas();
+          assinar(...args);
+        }) as MediaQueryList['addEventListener'];
+      }
+      return lista;
+    };
+    try {
+      const { rerender } = render(<ComoLerEstaTela itens={ITENS} porQue="Um." />);
+      rerender(<ComoLerEstaTela itens={ITENS} porQue="Dois." />);
+      rerender(<ComoLerEstaTela itens={ITENS} porQue="Três." />);
+      expect(assinaturas).toHaveBeenCalledTimes(1);
+    } finally {
+      window.matchMedia = original;
+    }
   });
 });

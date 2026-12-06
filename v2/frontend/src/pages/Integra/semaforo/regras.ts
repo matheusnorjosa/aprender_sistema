@@ -5,7 +5,7 @@
  * Fonte: Requisitos_Modulo_Semaforo_Risco_Municipal.pdf (NFP, nov/2026).
  * - Seção 3: os 5 indicadores e seus limites; indicador sem dado fica fora da regra do pior (decisão 79).
  * - Seção 4: vale o pior; vermelho imediato; 3 amarelos valem vermelho; volta ao verde só depois de
- *   2 ciclos bimestrais seguidos sem alerta ("em recuperação"); o Comitê confirma a cor e justifica se alterar.
+ *   2 ciclos seguidos sem alerta ("em recuperação"); o Comitê confirma a cor e justifica se alterar.
  * - Seção 5: tarefas e prazos por cor, contados a partir da publicação.
  * - Seção 7: a seta desde o ciclo anterior. O PDF desenha ▲ piorou e ▼ melhorou; vale a decisão do dono de 03/12/2026,
  *   por cima do PDF: ▲ melhorou, ▼ piorou.
@@ -14,13 +14,15 @@
  * - 30: a cor de média, NPS e cronograma sai do número exato (3,24 é amarelo; 89,9% é amarelo, como nos casos de
  *   prova do documento V2, p. 21); a tela mostra 2 casas, para o número que aparece ser o que deu a cor.
  * - 31: NPS é a média das notas (decisão do PDF), e a tela mostra também a maior e a menor; 8,5 é amarelo.
- * - 32: as ocorrências contam desde a 1ª formação do ano no município e zeram no ano seguinte; nada é apagado.
- * - 33 e 34: os prazos do vermelho são dias úteis, de segunda a sexta (o dono escolheu essa opção, e não a que
- *   descontava os feriados: feriado em dia de semana conta como dia útil): contato em 2, Secretaria em 5, plano em
- *   15, devolutiva em 30. 35: "no bimestre" e "no semestre" são 2 e 6 meses depois da publicação (no sábado ou no
- *   domingo, vale a segunda-feira seguinte; leitura em Para validar).
+ * - 32: as ocorrências contavam desde a 1ª formação do ano; o plano de 02/12 trocou pela janela de 3 meses até o fim do
+ *   ciclo (`ocorrenciasNaJanela`). Nada é apagado.
+ * - 33, 34 e 37 caíram com o plano de 02/12 (pergunta 3): os prazos das tarefas seguem o Desenho V3 (p. 14): contato
+ *   com a Secretaria em 48 h corridas, reunião em 5 dias, plano em 15 e devolutiva em 30 dias corridos, e os dias
+ *   úteis com os feriados nacionais e do Ceará. 35: "no semestre" são 6 meses depois da publicação; o prazo em dias ou
+ *   meses que cai no fim de semana ou no feriado passa para o dia útil seguinte (leitura em Para validar).
  * - 38 e 39: um vermelho ou três amarelos mudam a cor na hora (`vermelho_imediato`).
- * - 42 e 43: tarefa cancelada pelo Comitê ou substituída fica guardada com o estado.
+ * - 42 e 43 caíram (d3 p14, regras 3 e 5): as abertas continuam até a conclusão ou o cancelamento justificado pela SPE,
+ *   e não nasce tarefa repetida enquanto houver outra igual aberta.
  * - 48: ata da reunião de escuta até 5 dias úteis depois. 49: convergência. 50: tempo de resposta (meta 48 h).
  *
  * PR B1 (documentos V2 e V3 de 02/12/2026): a pesquisa vai de 1 a 4, com as faixas 3,25 e 2,5 (`parametros.ts`), e é
@@ -30,7 +32,8 @@
  * mensal vence no 5º dia útil do mês seguinte. A 94 (a observação de formação registrada na DFF) caiu no plano de 02/12,
  * pergunta 3: a observação nasce no sistema, na Tela 6.
  */
-import { formatarDia, formatarNumero } from '../ica/componentes/estilos';
+import { formatarDia } from '../ica/componentes/estilos';
+import { emDiaUtilComFeriados, somarDiasUteisComFeriados } from './feriados';
 import { type Faixa, type Parametros, PARAMETROS_PADRAO } from './parametros';
 import type {
   AvaliacaoIndicador,
@@ -42,11 +45,9 @@ import type {
   Indicador,
   ModeloTarefa,
   Mudanca,
-  NumerosCronograma,
   Ocorrencia,
   OrigemOcorrencia,
   Prazo,
-  RelatorioMensal,
   RespostaPesquisa,
   ResultadoCor,
   StatusOcorrencia,
@@ -70,6 +71,7 @@ export const ROTULO_ORIGEM: Record<OrigemOcorrencia, string> = {
   fluxo_unico: 'Relacionamento ou distribuidor',
   reuniao_escuta: 'Reunião de escuta (na conversa aberta)',
   momento_reservado: 'Momento reservado (confidencial)',
+  ficha_coordenador: 'Ficha do coordenador ("Houve ocorrência?")',
 };
 
 /** Tela 8 (V2 p10): quem trouxe a ocorrência do fluxo único, a "Origem" do formulário. */
@@ -96,8 +98,10 @@ const porExtenso = (n: number): string => EXTENSO[n] ?? String(n);
 export const amarelosPorExtenso = (n: number): string => `${n === 2 ? 'dois' : porExtenso(n)} amarelos`;
 /** "1 dia útil", "5 dias úteis". */
 export const diasUteis = (n: number): string => `${n} ${n === 1 ? 'dia útil' : 'dias úteis'}`;
+/** "1 dia", "10 dias" (dias corridos). */
+export const diasCorridos = (n: number): string => `${n} ${n === 1 ? 'dia' : 'dias'}`;
 /** "a cada mês", "a cada 3 meses". */
-const cadaMeses = (n: number): string => (n === 1 ? 'a cada mês' : `a cada ${n} meses`);
+export const cadaMeses = (n: number): string => (n === 1 ? 'a cada mês' : `a cada ${n} meses`);
 /** O nome do período em meses, quando ele tem nome ("trimestral"); senão, `null`. */
 const NOME_DO_PERIODO: Readonly<Record<number, string>> = { 1: 'mensal', 2: 'bimestral', 3: 'trimestral', 6: 'semestral', 12: 'anual' };
 /** "4,0", "3,25", "2,5". */
@@ -144,9 +148,15 @@ export function limites(p: Parametros = PARAMETROS_PADRAO): Record<Indicador, Re
   };
 }
 
-/** O número com 2 casas, como a tela mostra a média, o NPS e o cronograma ("3,24"). Decisão 30. */
+/**
+ * O número com 2 casas, como a tela mostra a média, o NPS e o cronograma ("3,24"). Decisão 30. O mesmo formato de
+ * `formatarNumero(valor, 2)`, criado uma vez: o gerador e a avaliação dos 88 municípios chamam milhares de vezes, e o
+ * `toLocaleString` com opções monta o formato a cada chamada.
+ */
+const DUAS_CASAS = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** Corta na 2ª casa, sem arredondar (decisão 30): 3,245 é amarelo e aparece "3,24", não "3,25". O 1e-9 segura o ponto flutuante (0,29 × 100 = 28,999…). */
 export function duasCasas(valor: number): string {
-  return formatarNumero(valor, 2);
+  return DUAS_CASAS.format(Math.trunc(valor * 100 + 1e-9) / 100);
 }
 
 function media(numeros: readonly number[]): number | null {
@@ -179,7 +189,7 @@ export function corCronograma(percentual: number | null, p: Parametros = PARAMET
   return corDaFaixa(percentual, p.faixas.cronograma);
 }
 
-/** Ocorrência é contínua: nenhuma no ano é um dado (verde), nunca "sem dado". */
+/** Ocorrência é contínua: nenhuma na janela é um dado (verde), nunca "sem dado". */
 export function corOcorrencias(
   { leves, reclamacoes }: ValoresIndicadores['ocorrencias'],
   p: Parametros = PARAMETROS_PADRAO,
@@ -234,63 +244,22 @@ export function respondeuNoPrazo(respostas: readonly RespostaPesquisa[], prazoEn
   return prazoEncerrado ? false : null;
 }
 
-/** Formações e visitas realizadas ÷ previstas, em %. Nada previsto no período = sem dado. */
-export function percentualCronograma(relatorios: readonly NumerosCronograma[]): number | null {
-  let previstas = 0;
-  let realizadas = 0;
-  for (const r of relatorios) {
-    previstas += r.formacoes_previstas + r.visitas_previstas;
-    realizadas += r.formacoes_realizadas + r.visitas_realizadas;
-  }
-  return previstas === 0 ? null : (realizadas / previstas) * 100;
-}
+/**
+ * I4 (Desenho V3, p. 10 e 11): a janela das ocorrências é de 3 meses até o fim do ciclo ("no trimestre"). A Tela 11
+ * mostra este valor sem edição.
+ */
+export const JANELA_DAS_OCORRENCIAS = { meses: 3, nome: 'no trimestre' } as const;
 
 /**
- * O primeiro dia do mês da 1ª formação realizada no ano, pelos relatórios mensais do município (o relatório é
- * mensal, sem o dia da formação); `null` = nenhuma formação no ano.
+ * As ocorrências que contam no I4 do ciclo que termina em `fimDoCiclo`, com o que se sabia em `dataReferencia`: as dos 3
+ * meses até o fim do ciclo (`c.fim - meses(3)` a `c.fim`, d3 p11), de todas as origens, inclusive a ficha do coordenador
+ * (F-6), pelo tipo em vigor (o revisado pela gestora). Nada é apagado (decisão 57): a ocorrência mais antiga só sai da
+ * conta. Substitui a contagem do ano da decisão 32 (plano de 02/12: "ocorrências dos últimos 3 meses").
  */
-export function inicioDasFormacoesNoAno(relatorios: readonly RelatorioMensal[], ano: number): string | null {
-  const meses = relatorios
-    .filter((r) => r.mes.startsWith(`${ano}-`) && r.formacoes_realizadas > 0)
-    .map((r) => r.mes)
-    .sort();
-  return meses.length === 0 ? null : `${meses[0]}-01`;
-}
-
-/**
- * Só o rótulo da janela de `ocorrenciasDoAno` na Tela 11 (Z2 e Z4): a conta não lê este valor. Hoje é o ano (decisão
- * 32): desde a 1ª formação, zerando em janeiro, e não 12 meses corridos. O PR C (janela de 3 meses do I4) troca este
- * valor e `ocorrenciasDoAno` juntos ({ meses: 3, nome: 'no trimestre' }); `regras.test.ts` quebra se só a conta mudar.
- */
-export const JANELA_DAS_OCORRENCIAS = { meses: 12, nome: 'no ano' } as const;
-
-/**
- * Decisão 32: as ocorrências que contam na data de referência são as do ano dela, desde a 1ª formação do ano no
- * município (`relatorios` são os do município) até a data (inclusive). Em janeiro a contagem zera; antes da 1ª
- * formação do ano, nada conta. Decisão 57: só filtra, nada é apagado (o histórico continua na lista).
- */
-export function ocorrenciasDoAno(
-  ocorrencias: readonly Ocorrencia[],
-  relatorios: readonly RelatorioMensal[],
-  dataReferencia: string,
-): Ocorrencia[] {
-  const inicio = inicioDasFormacoesNoAno(relatorios, Number(dataReferencia.slice(0, 4)));
-  if (inicio === null) return [];
-  return ocorrencias.filter((o) => o.data >= inicio && o.data <= dataReferencia);
-}
-
-/**
- * Decisão 32: as ocorrências do ano da data de referência (até ela) que não contam na cor, por serem de antes da 1ª
- * formação do ano no município, ou porque ainda não houve formação no ano. Ficam guardadas (decisão 57).
- */
-export function ocorrenciasForaDaContagem(
-  ocorrencias: readonly Ocorrencia[],
-  relatorios: readonly RelatorioMensal[],
-  dataReferencia: string,
-): Ocorrencia[] {
-  const contam = new Set(ocorrenciasDoAno(ocorrencias, relatorios, dataReferencia));
-  const ano = dataReferencia.slice(0, 4);
-  return ocorrencias.filter((o) => o.data.startsWith(`${ano}-`) && o.data <= dataReferencia && !contam.has(o));
+export function ocorrenciasNaJanela(ocorrencias: readonly Ocorrencia[], fimDoCiclo: string, dataReferencia: string): Ocorrencia[] {
+  const inicio = somarMeses(fimDoCiclo, -JANELA_DAS_OCORRENCIAS.meses);
+  const ate = dataReferencia < fimDoCiclo ? dataReferencia : fimDoCiclo;
+  return ocorrencias.filter((o) => o.data > inicio && o.data <= ate);
 }
 
 export function contarOcorrencias(ocorrencias: readonly Ocorrencia[]): ValoresIndicadores['ocorrencias'] {
@@ -300,14 +269,11 @@ export function contarOcorrencias(ocorrencias: readonly Ocorrencia[]): ValoresIn
 
 // ---------------------------------------------------------------- seção 3: os 5 indicadores juntos
 
-function textoOcorrencias({ leves, reclamacoes, fora_da_contagem = 0 }: ValoresIndicadores['ocorrencias']): string {
+function textoOcorrencias({ leves, reclamacoes }: ValoresIndicadores['ocorrencias']): string {
   const partes: string[] = [];
   if (reclamacoes > 0) partes.push(`${reclamacoes} ${reclamacoes === 1 ? 'reclamação' : 'reclamações'}`);
   if (leves > 0) partes.push(`${leves} ${leves === 1 ? 'leve' : 'leves'}`);
-  if (partes.length > 0) return lista(partes);
-  // "Nenhuma" sozinho esconderia a ocorrência guardada que não conta (decisão 32: antes da 1ª formação do ano).
-  if (fora_da_contagem === 0) return 'Nenhuma';
-  return `Nenhuma que conte (${fora_da_contagem} ${fora_da_contagem === 1 ? 'registrada' : 'registradas'} antes da 1ª formação do ano)`;
+  return partes.length > 0 ? lista(partes) : 'Nenhuma';
 }
 
 function textoResposta({ ciclo_atual, ciclo_anterior }: ValoresIndicadores['resposta_pesquisa']): string {
@@ -325,17 +291,23 @@ export function avaliarIndicadores(v: ValoresIndicadores, p: Parametros = PARAME
       texto: v.media_pesquisa === null ? 'Sem dado' : duasCasas(v.media_pesquisa),
     },
     { indicador: 'nps', cor: corNps(v.nps, p), texto: v.nps === null ? 'Sem dado' : duasCasas(v.nps) },
-    {
-      indicador: 'cronograma',
-      cor: corCronograma(v.cronograma, p),
-      texto: v.cronograma === null ? 'Sem dado' : `${duasCasas(v.cronograma)}%`,
-    },
+    // I3 "pendente" (d3 p10): o relatório do ciclo ainda pode chegar; fica fora da regra, como o sem dado.
+    v.cronograma_pendente
+      ? { indicador: 'cronograma', cor: 'sem_dado', texto: 'Pendente', pendente: true }
+      : {
+          indicador: 'cronograma',
+          cor: corCronograma(v.cronograma, p),
+          texto: v.cronograma === null ? 'Sem dado' : `${duasCasas(v.cronograma)}%`,
+        },
     { indicador: 'ocorrencias', cor: corOcorrencias(v.ocorrencias, p), texto: textoOcorrencias(v.ocorrencias) },
-    {
-      indicador: 'resposta_pesquisa',
-      cor: corRespostaPesquisa(v.resposta_pesquisa),
-      texto: textoResposta(v.resposta_pesquisa),
-    },
+    // I5 "pendente" (d3 p10): a pesquisa foi enviada e o prazo não acabou; o "sem dado" é a pesquisa não enviada.
+    v.resposta_pendente
+      ? { indicador: 'resposta_pesquisa', cor: 'sem_dado', texto: 'Pendente', pendente: true }
+      : {
+          indicador: 'resposta_pesquisa',
+          cor: corRespostaPesquisa(v.resposta_pesquisa),
+          texto: textoResposta(v.resposta_pesquisa),
+        },
   ];
 }
 
@@ -426,10 +398,21 @@ export function explicarCor(r: ResultadoCor, p: Parametros = PARAMETROS_PADRAO):
   }
 }
 
-/** O aviso dos indicadores que ficaram fora da regra; `null` quando todos têm dado. */
+/**
+ * O aviso dos indicadores que ficaram fora da regra; `null` quando todos têm dado. O pendente tem frase própria, com o
+ * que ele espera (o d3 p10 separa "pendente" de "sem dado"): o I3, o relatório do ciclo; o I5, o prazo da pesquisa.
+ */
 export function textoSemDado(r: ResultadoCor): string | null {
-  if (r.sem_dado.length === 0) return null;
-  return `Sem dado neste ciclo, fora da regra: ${lista(r.sem_dado.map((i) => ROTULO_INDICADOR[i]))}.`;
+  const pendente = (i: Indicador): boolean => r.avaliacoes.find((a) => a.indicador === i)?.pendente === true;
+  const rotulos = (de: Indicador[]): string => lista(de.map((i) => ROTULO_INDICADOR[i]));
+  const pendentes = r.sem_dado.filter(pendente);
+  const semDado = r.sem_dado.filter((i) => !pendente(i));
+  const frases = [
+    ...(pendentes.includes('cronograma') ? [`Pendente até o relatório do ciclo, fora da regra: ${ROTULO_INDICADOR.cronograma}.`] : []),
+    ...(pendentes.includes('resposta_pesquisa') ? [`Pendente até o prazo da pesquisa, fora da regra: ${ROTULO_INDICADOR.resposta_pesquisa}.`] : []),
+    ...(semDado.length > 0 ? [`Sem dado neste ciclo, fora da regra: ${rotulos(semDado)}.`] : []),
+  ];
+  return frases.length > 0 ? frases.join(' ') : null;
 }
 
 /** O Comitê confirma a cor sugerida ou a altera; alterar exige justificativa (seção 4, "Atualização"). */
@@ -481,12 +464,24 @@ export interface RespostaDaCor {
   rotina: readonly string[];
 }
 
-/** "em 2 dias úteis", "em até 10 dias úteis", "no bimestre", "no semestre", "em 1 mês". */
+/** "em 48 h", "em 5 dias", "em até 10 dias úteis", "no ciclo (75 dias)", "no semestre", "até o próximo Comitê". */
 function textoDoPrazo(prazo: Prazo, ate: boolean): string {
-  if (prazo.tipo === 'dias_uteis') return `em ${ate ? 'até ' : ''}${prazo.valor} ${prazo.valor === 1 ? 'dia útil' : 'dias úteis'}`;
-  if (prazo.valor === 2) return 'no bimestre';
-  if (prazo.valor === 6) return 'no semestre';
-  return `em ${prazo.valor} ${prazo.valor === 1 ? 'mês' : 'meses'}`;
+  const ou = (um: string, varios: string): string => (prazo.valor === 1 ? um : varios);
+  switch (prazo.tipo) {
+    case 'horas':
+      return `em ${prazo.valor} h`;
+    case 'dias':
+      // A observação de formação: "No ciclo (75 dias)" (d3 p14).
+      return prazo.valor === 75 ? 'no ciclo (75 dias)' : `em ${prazo.valor} ${ou('dia', 'dias')}`;
+    case 'dias_uteis':
+      return `em ${ate ? 'até ' : ''}${prazo.valor} ${ou('dia útil', 'dias úteis')}`;
+    case 'comite':
+      return 'até o próximo Comitê';
+    case 'meses':
+      if (prazo.valor === 2) return 'no bimestre';
+      if (prazo.valor === 6) return 'no semestre';
+      return `em ${prazo.valor} ${ou('mês', 'meses')}`;
+  }
 }
 
 /** "reunião de escuta trimestral", ou "reunião de escuta a cada 4 meses" quando o período não tem nome. */
@@ -494,44 +489,67 @@ function reuniaoDeEscuta(meses: number): string {
   return `reunião de escuta ${NOME_DO_PERIODO[meses] ?? cadaMeses(meses)}`;
 }
 
-/** A tabela da seção 5, com os prazos e as reuniões de `p`. */
+/**
+ * A linha "Enviar a pesquisa do ciclo" do d3 p14 (B1b de 04/12): não nasce da publicação da cor. Vale em todo ciclo e
+ * em todas as cores (pergunta 10): a lista de tarefas a mostra no município sem envio registrado (`listaDeTarefas`), e o
+ * envio registrado a conclui.
+ */
+export const ENVIO_DA_PESQUISA = {
+  titulo: 'Enviar a pesquisa do ciclo',
+  evidencia: 'Envio registrado',
+} as const;
+
+/**
+ * A tabela do motor de tarefas (Desenho V3, p. 14), com os prazos e as reuniões de `p`: quem age, a tarefa, o prazo e a
+ * evidência que conclui. Enviar a pesquisa do ciclo (`ENVIO_DA_PESQUISA`) é a rotina do ciclo, e não tarefa da cor: a
+ * lista de tarefas a mostra no município sem envio, e a pesquisa enviada e sem resposta, até o prazo. A reunião de escuta (semestral no verde,
+ * trimestral no amarelo e no vermelho) é a série calculada das reuniões (`listaDeTarefas`), e muda de período quando a
+ * cor muda (decisão 13).
+ */
 export function respostaPorCor(p: Parametros = PARAMETROS_PADRAO): Record<Cor, RespostaDaCor> {
-  const tarefa = (chave: ChaveTarefa, titulo: string, ate = false): ModeloTarefa => {
+  const tarefa = (chave: ChaveTarefa, titulo: string, quem_age: string, evidencia: string, ate = false): ModeloTarefa => {
     const prazo = p.prazos_tarefas[chave];
-    return { chave, titulo, prazo, prazo_texto: textoDoPrazo(prazo, ate) };
+    return { chave, titulo, prazo, prazo_texto: textoDoPrazo(prazo, ate), quem_age, evidencia };
   };
+  const GR = 'Gestora de referência';
+  const DUAS = 'Gestora de ref. e gestora pedagógica';
   const escuta = (cor: Cor): string => `Reunião de escuta ${cadaMeses(p.meses_entre_reunioes[cor])}`;
   const verde = NOME_DO_PERIODO[p.meses_entre_reunioes.verde];
   return {
     verde: {
       quem_age: 'Gestora de referência',
-      o_que_fazer: `Manter a reunião ${verde ? `${verde} de escuta` : `de escuta ${cadaMeses(p.meses_entre_reunioes.verde)}`} e a pesquisa bimestral`,
+      o_que_fazer: `Manter a reunião ${verde ? `${verde} de escuta` : `de escuta ${cadaMeses(p.meses_entre_reunioes.verde)}`} e a pesquisa a cada ciclo`,
       tarefas: [],
-      rotina: ['Pesquisa a cada 2 meses', escuta('verde')],
+      rotina: ['Enviar a pesquisa a cada ciclo (75 dias)', escuta('verde')],
     },
     amarelo: {
       quem_age: 'Gestora de referência e coordenador(es)',
       o_que_fazer: 'Conversar com o articulador, observar uma formação e acompanhar o caso no Comitê',
       tarefas: [
-        tarefa('contato_articulador', 'Contato com o articulador', true),
+        tarefa('contato_articulador', 'Contato com o articulador', GR, 'Registro do contato', true),
         // Plano de 02/12 (pergunta 3; a decisão 94 caiu): a gestora pedagógica registra a observação na Tela 6, e ela
         // conclui esta tarefa (V2 p14). O nome é o da V2 p14.
-        tarefa('observacao_formacao', 'Observação de formação'),
+        tarefa('observacao_formacao', 'Observação de formação', 'Gestora pedagógica / coordenador(es)', 'Observação registrada'),
+        tarefa('acompanhar_comite', 'Acompanhar o caso no Comitê', 'Comitê', 'Decisão registrada'),
       ],
       rotina: [escuta('amarelo')],
     },
     vermelho: {
       quem_age: 'Gestora de referência e gestora pedagógica',
-      // Rodada 3: na ordem das tarefas, começando pelo contato com o articulador municipal (decisões 34 e 37).
-      o_que_fazer: `Contato com o articulador municipal ${textoDoPrazo(p.prazos_tarefas.contato_48h, false)}, reunião com a Secretaria, plano de ação pactuado, devolutiva, visita técnica ${textoDoPrazo(p.prazos_tarefas.visita_tecnica, false)}, ${reuniaoDeEscuta(p.meses_entre_reunioes.vermelho)} e acompanhamento até a saída do vermelho`,
-      // Decisões 33 e 34: dias úteis; o "contato em 48 h" do PDF vira 2 dias úteis, com o articulador (decisão 37).
-      // A chave `contato_48h` é o nome interno de antes; só o texto mudou.
+      // Plano de 02/12 (pergunta 3): no vermelho vale o "Contato com a Secretaria · 48 h" do desenho; as decisões 34 e
+      // 37 (2 dias úteis, com o articulador) caíram.
+      o_que_fazer: `Contato com a Secretaria ${textoDoPrazo(p.prazos_tarefas.contato_48h, false)}, reunião com a Secretaria, plano de ação pactuado, devolutiva, visita técnica ${textoDoPrazo(p.prazos_tarefas.visita_tecnica, false)}, ${reuniaoDeEscuta(p.meses_entre_reunioes.vermelho)} e acompanhamento até a saída do vermelho`,
       tarefas: [
-        tarefa('contato_48h', 'Contato com o articulador municipal'),
-        tarefa('reuniao_secretaria', 'Reunião com a Secretaria'),
-        tarefa('plano_acao', 'Plano de ação pactuado'),
-        tarefa('devolutiva', 'Devolutiva'),
-        tarefa('visita_tecnica', 'Visita técnica'),
+        tarefa('contato_48h', 'Contato com a Secretaria', GR, 'Registro do contato'),
+        tarefa('reuniao_secretaria', 'Reunião com a Secretaria', DUAS, 'Ata registrada'),
+        tarefa('plano_acao', 'Plano de ação pactuado', DUAS, 'Plano cadastrado'),
+        tarefa('devolutiva', 'Devolutiva', GR, 'Registro da devolutiva'),
+        {
+          ...tarefa('acompanhamento_quinzenal', 'Acompanhamento quinzenal', GR, 'Registro de cada acompanhamento'),
+          prazo_texto: `a cada ${p.prazos_tarefas.acompanhamento_quinzenal.valor} dias, até sair do vermelho`,
+          recorrente: true,
+        },
+        tarefa('visita_tecnica', 'Visita técnica', DUAS, 'Relatório de visita'),
       ],
       rotina: ['Acompanhamento a cada 15 dias', escuta('vermelho')],
     },
@@ -569,8 +587,9 @@ export function somarDias(data: string, dias: number): string {
 }
 
 /**
- * Dias úteis de segunda a sexta; o dia da publicação não conta. O feriado em dia de semana conta como dia útil:
- * decisão 33, o dono escolheu dias úteis de segunda a sexta, e não a opção que descontava os feriados.
+ * Dias úteis de segunda a sexta, sem descontar feriado; o dia da publicação não conta. A decisão 33 (feriado conta como
+ * dia útil) caiu: o d3 p21 pede "dias úteis com feriados", e os prazos usam `somarDiasUteisComFeriados` (B2 de 04/12).
+ * Esta conta fica para o que ainda é só de calendário (os dias sorteados do gerador).
  */
 export function somarDiasUteis(data: string, dias: number): string {
   const d = paraData(data);
@@ -583,9 +602,9 @@ export function somarDiasUteis(data: string, dias: number): string {
   return paraTexto(d);
 }
 
-/** O próprio dia, se for de segunda a sexta; senão, a segunda-feira seguinte. */
+/** O próprio dia, se for dia útil (de segunda a sexta, fora dos feriados nacionais e do Ceará); senão, o seguinte (B2). */
 export function emDiaUtil(data: string): string {
-  return somarDiasUteis(somarDias(data, -1), 1);
+  return emDiaUtilComFeriados(data);
 }
 
 /** Soma meses; o dia que não existe no mês de chegada vira o último dia dele (31/12 + 2 meses = 28/02). */
@@ -595,20 +614,35 @@ export function somarMeses(data: string, meses: number): string {
   return paraTexto(new Date(Date.UTC(ano!, mes! - 1 + meses, Math.min(dia!, ultimoDia))));
 }
 
-function prazoEm(prazo: Prazo, publicadaEm: string): string {
+/** A hora em que a publicação conta para o prazo em horas: a publicação guarda só o dia (hora de Fortaleza). */
+export const HORA_DA_PUBLICACAO = '09:00';
+
+/**
+ * O prazo a partir da publicação (d3 p14, regra 1): "48 h" em horas corridas, com a hora; "dias" corridos e "meses" que
+ * caem em fim de semana ou feriado passam para o dia útil seguinte (rodada 3, leitura em Para validar); "dias úteis" com
+ * os feriados nacionais e do Ceará. O próximo Comitê vem de quem chama (`proximoComite`).
+ */
+export function prazoEm(prazo: Prazo, publicadaEm: string, proximoComite: string): string {
   switch (prazo.tipo) {
+    case 'horas': {
+      const fim = new Date(Date.parse(`${publicadaEm}T${HORA_DA_PUBLICACAO}:00Z`) + prazo.valor * 3_600_000);
+      return fim.toISOString().slice(0, 16);
+    }
+    case 'dias':
+      return emDiaUtilComFeriados(somarDias(publicadaEm, prazo.valor));
     case 'dias_uteis':
-      return somarDiasUteis(publicadaEm, prazo.valor);
+      return somarDiasUteisComFeriados(publicadaEm, prazo.valor);
     case 'meses':
-      // Rodada 3 (leitura em Para validar): como os outros prazos são em dias úteis (decisão 33), o prazo em meses
-      // que cai no sábado ou no domingo passa para a segunda-feira (30/11/2026 + 6 meses = segunda, 31/05/2027).
-      return emDiaUtil(somarMeses(publicadaEm, prazo.valor));
+      return emDiaUtilComFeriados(somarMeses(publicadaEm, prazo.valor));
+    case 'comite':
+      return proximoComite;
   }
 }
 
 /**
- * As tarefas da resposta à cor publicada, com prazo contado a partir da data de publicação. Os ids começam em
- * `primeiroId` (quem guarda a lista passa o próximo id livre).
+ * As tarefas da resposta à cor publicada, com prazo contado a partir da data de publicação, menos as `jaAbertas` (d3
+ * p14, regra 5: não cria outra tarefa do mesmo tipo se já houver uma aberta). Os ids começam em `primeiroId` (quem
+ * guarda a lista passa o próximo id livre). `proximoComite` é o prazo de "Acompanhar o caso no Comitê".
  */
 export function criarTarefas(
   cor: Cor,
@@ -616,29 +650,48 @@ export function criarTarefas(
   publicadaEm: string,
   primeiroId = 1,
   p: Parametros = PARAMETROS_PADRAO,
+  { jaAbertas = new Set<ChaveTarefa>(), proximoComite }: { jaAbertas?: ReadonlySet<ChaveTarefa>; proximoComite: string },
 ): TarefaResposta[] {
-  return respostaPorCor(p)[cor].tarefas.map((t, i) => ({
-    id: primeiroId + i,
-    chave: t.chave,
-    titulo: t.titulo,
-    municipio,
-    cor,
-    criada_em: publicadaEm,
-    prazo_em: prazoEm(p.prazos_tarefas[t.chave], publicadaEm),
-    concluida_em: null,
-    encerramento: null,
-  }));
+  return respostaPorCor(p)
+    [cor].tarefas.filter((t) => !jaAbertas.has(t.chave))
+    .map((t, i) => ({
+      id: primeiroId + i,
+      chave: t.chave,
+      titulo: t.titulo,
+      municipio,
+      cor,
+      criada_em: publicadaEm,
+      prazo_em: prazoEm(p.prazos_tarefas[t.chave], publicadaEm, proximoComite),
+      concluida_em: null,
+      encerramento: null,
+    }));
 }
 
 /**
- * Situação da tarefa na data de referência: no prazo, vence hoje, vencida, concluída, ou o motivo de ter deixado
- * de valer (cancelada pelo Comitê, substituída). A feita continua feita mesmo depois (decisão 42).
+ * A próxima tarefa da série (d3 p14, regra 4): o acompanhamento quinzenal concluído abre o seguinte, 15 dias depois do
+ * prazo do anterior, criado no dia da conclusão.
+ */
+export function proximaDaSerie(t: TarefaResposta, id: number, concluidaEm: string, p: Parametros = PARAMETROS_PADRAO): TarefaResposta {
+  return {
+    ...t,
+    id,
+    criada_em: concluidaEm,
+    prazo_em: emDiaUtilComFeriados(somarDias(t.prazo_em.slice(0, 10), p.prazos_tarefas[t.chave].valor)),
+    concluida_em: null,
+    encerramento: null,
+  };
+}
+
+/**
+ * Situação da tarefa na data de referência (d3 p14: calculada diariamente): no prazo, vence hoje, vencida, concluída,
+ * ou o motivo de ter deixado de valer. O prazo com hora conta pelo dia. A feita continua feita mesmo depois.
  */
 export function estadoDaTarefa(t: TarefaResposta, dataReferencia: string): EstadoTarefa {
   if (t.concluida_em !== null) return 'concluida';
   if (t.encerramento !== null) return t.encerramento.motivo;
-  if (dataReferencia < t.prazo_em) return 'no_prazo';
-  return dataReferencia === t.prazo_em ? 'vence_hoje' : 'vencida';
+  const dia = t.prazo_em.slice(0, 10);
+  if (dataReferencia < dia) return 'no_prazo';
+  return dataReferencia === dia ? 'vence_hoje' : 'vencida';
 }
 
 /** A tarefa ainda está para fazer: nem concluída, nem cancelada, nem substituída. */
@@ -658,19 +711,17 @@ export function periodicidadeDaCor(cor: Cor): 'semestral' | 'trimestral' {
 /** Rodada 5: uma reunião de escuta por vez; a seguinte fica a 30 dias ou mais (leitura em Para validar). */
 export const DIAS_ENTRE_REUNIOES = PARAMETROS_PADRAO.dias_entre_reunioes;
 
-/** O último dia para registrar a ata: 5 dias úteis depois da reunião (`p.dias_uteis_ata`). */
+/** O último dia para registrar a ata: 5 dias úteis depois da reunião (`p.dias_uteis_ata`), com os feriados (d3 p21, B2). */
 export function prazoDaAta(dataReuniao: string, p: Parametros = PARAMETROS_PADRAO): string {
-  return somarDiasUteis(dataReuniao, p.dias_uteis_ata);
+  return somarDiasUteisComFeriados(dataReuniao, p.dias_uteis_ata);
 }
 
-/** Decisão 76: o último dia para o articulador responder, 10 dias úteis depois do envio do link. */
+/**
+ * O último dia para o articulador responder: 10 dias corridos depois do envio do link (d3 p11 e p21, sugestão "10 dias
+ * após o envio"; os 10 dias úteis da decisão 76 caíram na releitura de 04/12).
+ */
 export function prazoDaPesquisa(envio: string, p: Parametros = PARAMETROS_PADRAO): string {
-  return somarDiasUteis(envio, p.dias_uteis_pesquisa);
-}
-
-/** Decisão 77: o relatório do mês (AAAA-MM) vence no 5º dia útil do mês seguinte. */
-export function prazoDoRelatorio(mes: string, p: Parametros = PARAMETROS_PADRAO): string {
-  return somarDiasUteis(somarDias(somarMeses(`${mes}-01`, 1), -1), p.dia_util_do_relatorio);
+  return somarDias(envio, p.dias_pesquisa);
 }
 
 /**

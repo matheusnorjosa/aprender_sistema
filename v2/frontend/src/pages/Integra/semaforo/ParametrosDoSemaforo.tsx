@@ -48,6 +48,8 @@ const CABECA = 'max-md:hidden';
 /** O fio de 2 px sob o cabeçalho, na cor da borda (V3 p. 12 e p. 4). */
 const LINHA_DO_CABECALHO = 'border-0 border-b-2 border-solid';
 const CORPO = 'max-md:block';
+/** As colunas das 3 cores da Z2 na largura da pílula, para sobrar espaço ao nome do indicador. */
+const CABECALHO_DA_COR = 'w-px whitespace-nowrap px-1.5 py-2 [&_.sem-selo]:px-2';
 const LINHA = 'border-0 border-b border-solid align-top max-md:block max-md:py-3';
 const CELULA = 'px-2 py-2.5 max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-2 max-md:px-0 max-md:py-1';
 const ROTULO_DA_LINHA = 'px-2 py-2.5 text-left font-normal max-md:block max-md:px-0 max-md:pb-1 max-md:font-semibold';
@@ -158,7 +160,7 @@ function FaixasDeCor({ parametros, ...campos }: PropsDosCampos & { parametros: P
   ] as const;
   const fixas = [
     {
-      // O desenho diz "no trimestre"; a conta usa o ano até a janela de 3 meses, e a Z4 mostra a mesma janela.
+      // "No trimestre", como o desenho: a conta usa os 3 meses até o fim do ciclo, e a Z4 mostra a mesma janela.
       nome: `Ocorrências ${JANELA_DAS_OCORRENCIAS.nome}`,
       textos: ['nenhuma', leves < 1 ? '—' : leves === 1 ? '1 leve' : `1 a ${leves} leves`, `reclamação ou ${parametros.leves_para_vermelho}+`],
     },
@@ -171,16 +173,19 @@ function FaixasDeCor({ parametros, ...campos }: PropsDosCampos & { parametros: P
       <table className={TABELA}>
         <thead className={CABECA}>
           <tr className={LINHA_DO_CABECALHO} style={{ borderColor: borda }}>
-            <th scope="col" className="w-[34%] px-2 py-2">
+            {/* As pílulas do cabeçalho não quebram (i4 p15). As 3 colunas delas ficam na largura da pílula (`w-px`), com
+                menos espaço dos lados, e o Indicador fica com o resto: a 1280 px, com 34% fixos, ele tinha 131 px, e
+                "Média da pesquisa (escala de 1 a 4)" ia a 3 linhas e o selo a uma 4ª (medido em 04/12). */}
+            <th scope="col" className="px-2 py-2">
               Indicador
             </th>
-            <th scope="col" className="whitespace-nowrap px-2 py-2">
+            <th scope="col" className={CABECALHO_DA_COR}>
               <PilulaCor cor="verde">{colunas[0]}</PilulaCor>
             </th>
-            <th scope="col" className="whitespace-nowrap px-2 py-2">
+            <th scope="col" className={CABECALHO_DA_COR}>
               <PilulaCor cor="amarelo">{colunas[1]}</PilulaCor>
             </th>
-            <th scope="col" className="whitespace-nowrap px-2 py-2">
+            <th scope="col" className={CABECALHO_DA_COR}>
               <PilulaCor cor="vermelho">{colunas[2]}</PilulaCor>
             </th>
           </tr>
@@ -240,10 +245,10 @@ const VERMELHO: readonly (readonly [IdCampo, ChaveTarefa, string])[] = [
 ];
 
 /** "dias" e "meses" ao lado de cada um dos 4 prazos do vermelho (D13); a coluna Contagem diz se são úteis. */
-const UNIDADE_CURTA = { dias_uteis: 'dias', meses: 'meses' } as const;
+const UNIDADE_CURTA = { horas: 'h', dias: 'dias', dias_uteis: 'dias', meses: 'meses', comite: '' } as const;
 
 /**
- * Z3 (T11-04 e T11-05): os 6 prazos; o do vermelho em 4 campos, cada um com a sua unidade, na mesma linha (D13). Os 4
+ * Z3 (T11-04 e T11-05; adendo de 03/12, i4 p15): os 8 prazos, na ordem do desenho; o do vermelho em 4 campos, cada um com a sua unidade, na mesma linha (D13). Os 4
  * não cabiam só na coluna do Valor (o "30 dias" descia sozinho até ~1500 px): nessa linha, a célula do Valor e a da
  * Contagem são uma só, com a contagem logo depois dos campos. Assim cabem numa linha a partir de 768 px (o cartão do
  * celular, abaixo disso, põe 2 + 2). Os erros dos 4 vão numa linha própria, embaixo deles: dentro da caixa de cada
@@ -257,14 +262,38 @@ function Prazos({ parametros, ...campos }: PropsDosCampos & { parametros: Parame
     {
       nome: 'Resposta à pesquisa',
       sugestao: true,
-      valor: <CampoNumero campo="prazo_pesquisa" rotulo="Resposta à pesquisa: prazo, em dias úteis após o envio" {...campos} />,
-      contagem: 'dias úteis após o envio',
+      valor: <CampoNumero campo="prazo_pesquisa" rotulo="Resposta à pesquisa: prazo, em dias após o envio" {...campos} />,
+      contagem: 'dias após o envio',
+    },
+    // i4 p15: era "Relatório mensal · dia útil do mês seguinte", com o selo; agora é regra, sem selo.
+    {
+      nome: 'Relatório do ciclo do coordenador',
+      valor: (
+        <CampoNumero
+          campo="prazo_relatorio"
+          rotulo="Relatório do ciclo do coordenador: prazo, em dia útil após o fim do ciclo"
+          colado="º"
+          {...campos}
+        />
+      ),
+      contagem: 'dia útil após o fim do ciclo',
+    },
+    // i4 p15: as duas linhas novas, sem selo. Os valores ficam em `Parametros` para o motor2 e a Tela 7.0 lerem.
+    {
+      nome: 'Ações do Plano de Ação: “atenção”',
+      valor: <CampoNumero campo="prazo_atencao_plano" rotulo="Ações do Plano de Ação, atenção: dias úteis antes do prazo" {...campos} />,
+      contagem: 'dias úteis antes do prazo',
     },
     {
-      nome: 'Relatório mensal',
-      sugestao: true,
-      valor: <CampoNumero campo="prazo_relatorio" rotulo="Relatório mensal: prazo, em dia útil do mês seguinte" colado="º" {...campos} />,
-      contagem: 'dia útil do mês seguinte',
+      nome: '1º contato com a SME',
+      valor: (
+        <CampoNumero
+          campo="prazo_contato_sme"
+          rotulo="1º contato com a SME: prazo, em dias úteis após ser informado pelos gestores de relacionamento e comercial"
+          {...campos}
+        />
+      ),
+      contagem: 'dias úteis após ser informado pelos gestores de relacionamento e comercial',
     },
     {
       nome: 'Ata da reunião de escuta',
@@ -281,8 +310,9 @@ function Prazos({ parametros, ...campos }: PropsDosCampos & { parametros: Parame
       nome: 'Vermelho: contato · reunião · plano · devolutiva',
       valor: (
         <>
+          {/* As colunas encolhem (minmax 0): com "Contagem: horas corridas · dias corridos" (motor2), a de conteúdo alargava a página a 360 px. */}
           {/* No cartão do celular, dois campos por linha (2 + 2, nunca 3 + 1), e a contagem embaixo. */}
-          <span className="flex flex-wrap items-start gap-x-2 gap-y-2 max-md:grid max-md:grid-cols-[repeat(2,max-content)]">
+          <span className="flex flex-wrap items-start gap-x-2 gap-y-2 max-md:grid max-md:grid-cols-[repeat(2,minmax(0,max-content))]">
             {VERMELHO.map(([campo, chave, nome]) => (
               <span key={campo}>
                 <CampoNumero
@@ -333,8 +363,8 @@ function Prazos({ parametros, ...campos }: PropsDosCampos & { parametros: Parame
             <th scope="col" className="px-2 py-2">
               Valor
             </th>
-            {/* "dias úteis após o envio" e "dia útil do mês seguinte" numa linha, como no desenho. */}
-            <th scope="col" className="w-[34%] px-2 py-2">
+            {/* i4 p15: a Contagem mais larga e o Valor mais estreito; os textos longos quebram linha, como no desenho. */}
+            <th scope="col" className="w-[40%] px-2 py-2">
               Contagem
             </th>
           </tr>
@@ -344,10 +374,13 @@ function Prazos({ parametros, ...campos }: PropsDosCampos & { parametros: Parame
             <tr key={nome} className={LINHA} style={{ borderColor: borda }}>
               <th scope="row" className={ROTULO_DA_LINHA}>
                 {nome}
+                {/* i4 p15: nos Prazos, o selo fica embaixo do rótulo. O espaço separa os dois no nome lido. */}
                 {sugestao && (
                   <>
                     {' '}
-                    <Sugestao />
+                    <span className="mt-1 block">
+                      <Sugestao />
+                    </span>
                   </>
                 )}
               </th>
@@ -372,9 +405,9 @@ function Prazos({ parametros, ...campos }: PropsDosCampos & { parametros: Parame
 
 /**
  * Z4 (T11-06): as 5 regras, com o rótulo em negrito. Ciclos por ano, duração e janela saem da conta (`CICLOS_POR_ANO`,
- * `periodoDoCiclo` e `JANELA_DAS_OCORRENCIAS`): hoje, 6 ciclos de 2 meses e as ocorrências do ano. O plano de 02/12 pede
- * 4 ciclos de 75 dias e 3 meses; ficam sem edição até o calendário novo dos ciclos e a janela de 3 meses entrarem na
- * conta. A Para validar diz isso.
+ * `periodoDoCiclo` e `JANELA_DAS_OCORRENCIAS`): 4 ciclos de 75 dias, numa tabela de calendário (D30), e a janela de 3
+ * meses das ocorrências. Ficam sem edição: o calendário é uma tabela, e a janela muda junto com o I4. A Para validar
+ * diz isso.
  */
 function RegrasDoSemaforo({ diasDoCiclo, ...campos }: PropsDosCampos & { diasDoCiclo: number }): JSX.Element {
   const idNota = useId();
@@ -418,14 +451,14 @@ function RegrasDoSemaforo({ diasDoCiclo, ...campos }: PropsDosCampos & { diasDoC
         {soLeitura('adm-janela', 'Janela das ocorrências (meses)', JANELA_DAS_OCORRENCIAS.meses)}
       </div>
       <p id={idNota} className="m-0 mt-3 text-sm" style={{ color: apoio }}>
-        Sem edição até o calendário novo dos ciclos e a janela de 3 meses das ocorrências. Hoje as ocorrências contam no
-        ano, desde a 1ª formação, e zeram em janeiro (decisão 32).
+        Sem edição: os ciclos seguem a tabela do calendário (4 de 75 dias), e as ocorrências contam nos 3 meses até o fim
+        do ciclo.
       </p>
     </CartaoZona>
   );
 }
 
-/** "28/11 · SPE · prazo da pesquisa 7 → 10 dias úteis": a unidade, quando é a mesma nos dois lados, só no fim (Z5). */
+/** "28/11 · SPE · prazo da pesquisa 7 → 10 dias": a unidade, quando é a mesma nos dois lados, só no fim (Z5). */
 function textoDaAlteracao(a: { data: string; quem: string; oque: string; de?: string; para?: string }): string {
   const numero = a.de?.replace(/ .*/, '') ?? '';
   const de = a.de && a.de !== numero && a.para?.endsWith(a.de.slice(numero.length)) ? numero : a.de;
@@ -489,7 +522,8 @@ export default function ParametrosDoSemaforo(): JSX.Element {
       {/* A partir do lg, 2 colunas de 2 para 1. A da esquerda nunca abaixo da largura mínima das tabelas (as pílulas do
           cabeçalho da Z2): com a letra maior ou o espaçamento da WCAG 1.4.12, a da direita (Z4 e Z5) desce para baixo dela,
           em vez de a página rolar para o lado. A da direita também só no mínimo do conteúdo: com 224 px fixos, a 992 px
-          as duas não cabiam lado a lado com a fonte do Linux da CI (591 + 16 + 224 > 822 px) e a Z4 descia. */}
+          as duas não cabiam lado a lado com a fonte do Linux da CI (591 + 16 + 224 > 822 px) e a Z4 descia. No
+          computador, a Z4 e a Z5 ficam sempre à direita, como no desenho. */}
       <div className="grid gap-4 lg:flex lg:flex-wrap lg:items-start">
         <div className="grid min-w-0 gap-4 lg:min-w-min lg:flex-[2_1_0]">
           <FaixasDeCor parametros={parametros} {...campos} />

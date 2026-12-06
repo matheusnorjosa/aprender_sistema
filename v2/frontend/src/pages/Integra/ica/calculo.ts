@@ -204,7 +204,7 @@ export interface LinhaCarteira {
   improvavel: string[];
 }
 
-/** Os municípios da carteira do coordenador, um por linha (ativos e suspensos). */
+/** Os municípios da carteira do coordenador, um por linha (ativos e inativos). */
 export function carteiraDoCoordenador(base: BaseIca, coordenadorId: number, mediana: number): LinhaCarteira[] {
   const porMunicipio = new Map<number, Atendimento[]>();
   for (const a of base.atendimentos) {

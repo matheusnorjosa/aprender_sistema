@@ -17,9 +17,11 @@ import { Modal } from 'antd';
 
 import type { Pessoa } from '../dados/tipos';
 import { CLASSE_CAMPO, CLASSE_ROTULO, formatarDia } from '../ica/componentes/estilos';
+import MarcaMunicipioInativo from '../MarcaMunicipioInativo';
 import { QUEM_VE } from '../quemVe';
 import { VISUAL_SEMAFORO } from '../visual';
 import { CORES, coordenadoresDoMunicipio } from './componentes/corEAlerta';
+import { DialogoDosLinks } from './componentes/LinksDaPesquisa';
 import {
   Bolinha,
   BotaoPrincipal,
@@ -31,10 +33,10 @@ import {
   SeloNeutro,
 } from './componentes/PecasDoDesenho';
 import { DialogoDaTarefa, NomeSemQuebrarNoHifen, TabelaDeTarefas } from './componentes/TabelaDeTarefas';
-import { periodoDoCiclo, type CicloAvaliado, type MunicipioSemaforo, type SituacaoMunicipio } from './dados';
+import { envioDaPesquisa, nomeDoCiclo, type CicloAvaliado, type MunicipioSemaforo, type SituacaoMunicipio } from './dados';
 import { carteiraDe, respondeuAPesquisa, tarefasDaGestora, useGestoraDaDemo, type LinhaTarefa } from './listaDeTarefas';
 import { RAIZ } from './navegacao';
-import { diasUteis, horasEntre, ROTULO_COR, situacaoDaReuniao, somarDiasUteis } from './regras';
+import { diasUteis, horasEntre, prazoDaPesquisa, ROTULO_COR, situacaoDaReuniao, somarDias } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
 import type { AvaliacaoIndicador, Cor } from './tipos';
 import { useEstadoDaFicha } from './voltarDaFicha';
@@ -128,7 +130,7 @@ function indicadorDaCor({ ciclo, resultado: r }: CicloAvaliado): string | null {
       return `cronograma ${a.texto}`;
     // A cor em vigor pode ser a de um ciclo anterior, com a pesquisa do atual ainda no prazo: "neste ciclo" enganaria.
     case 'resposta_pesquisa':
-      if (a.texto === 'Não respondeu neste ciclo') return `não respondeu no Ciclo ${ciclo.split('.')[1]}`;
+      if (a.texto === 'Não respondeu neste ciclo') return `não respondeu no ${nomeDoCiclo(ciclo)}`;
       return a.texto.charAt(0).toLowerCase() + a.texto.slice(1);
     default:
       return a.texto.charAt(0).toLowerCase() + a.texto.slice(1);
@@ -171,6 +173,7 @@ function ColunaDaCarteira({ cor, itens }: { cor: Cor; itens: readonly { m: Munic
                 <Link to={`${RAIZ}/municipio/${m.id}`} state={estadoDaFicha} className="font-bold text-[#1f1f1f] underline">
                   <NomeSemQuebrarNoHifen m={m} />
                 </Link>
+                <MarcaMunicipioInativo nome={m.nome} uf={m.uf} />
                 {indicador && (
                   <span className="block text-sm" style={{ color: VISUAL_SEMAFORO.apoio }}>
                     {indicador}
@@ -338,7 +341,7 @@ export function ComoLerGestora(): JSX.Element {
         },
         {
           titulo: 'Pendências:',
-          texto: `itens com relógio correndo: as ${P.meta_resposta_horas} h da ocorrência, os ${P.dias_uteis_pesquisa} dias da pesquisa, as atas por registrar.`,
+          texto: `itens com relógio correndo: as ${P.meta_resposta_horas} h da ocorrência, os ${P.dias_pesquisa} dias da pesquisa, as atas por registrar.`,
         },
         { titulo: 'Ações rápidas:', texto: 'os cinco registros mais comuns a um clique.' },
       ]}
@@ -364,6 +367,7 @@ function Painel({ gestora }: { gestora: Pessoa }): JSX.Element {
   // foco ao botão ao fechar o diálogo, e o aviso na Z3 ficava longe dele.
   const [daZ5, setDaZ5] = useState(false);
   const [devolutivaAberta, setDevolutivaAberta] = useState(false);
+  const [linksAbertos, setLinksAbertos] = useState(false);
   const [avisoTarefas, setAvisoTarefas] = useState<string | null>(null);
   const [avisoAcoes, setAvisoAcoes] = useState<string | null>(null);
   const refAvisoTarefas = useRef<HTMLParagraphElement>(null);
@@ -392,10 +396,20 @@ function Painel({ gestora }: { gestora: Pessoa }): JSX.Element {
   const ocorrencias = dados.ocorrencias
     .filter((o) => ids.has(o.municipio) && o.respondida_em === null)
     .sort((a, b) => a.registrada_em.localeCompare(b.registrada_em));
-  const { envio_pesquisa: envio, prazo_pesquisa: prazoPesquisa } = periodoDoCiclo(dados.ciclo_atual, P);
-  const semResposta = hoje >= envio ? carteira.filter((m) => !respondeuAPesquisa(dados, m, P)).length : 0;
-  // O dia útil da pesquisa: o envio é o dia 0; o prazo, o último (decisão 76).
-  const diaDaPesquisa = Array.from({ length: P.dias_uteis_pesquisa }, (_v, i) => i + 1).filter((n) => somarDiasUteis(envio, n) <= hoje).length;
+  // B1b: cada município tem o envio e o prazo dele (10 dias depois do envio). Sem resposta: os que receberam e não
+  // responderam; o sem envio é a tarefa "Enviar a pesquisa do ciclo", na Z3.
+  const envioDe = (m: MunicipioSemaforo): string | null => envioDaPesquisa(dados, m.id, dados.ciclo_atual, hoje);
+  const enviados = carteira.filter((m) => envioDe(m) !== null);
+  const semRespostaNaCarteira = enviados.filter((m) => !respondeuAPesquisa(dados, m, P));
+  const semResposta = semRespostaNaCarteira.length;
+  // O dia da pesquisa, em dias corridos, do envio mais antigo ainda no prazo: o envio é o dia 0; o prazo, o último (d3
+  // p11). Sem nenhum no prazo, `null` (prazo encerrado).
+  const envioAberto = semRespostaNaCarteira
+    .map((m) => envioDe(m)!)
+    .filter((e) => prazoDaPesquisa(e, P) >= hoje)
+    .sort()[0];
+  const diaDaPesquisa =
+    envioAberto === undefined ? null : Array.from({ length: P.dias_pesquisa }, (_v, i) => i + 1).filter((n) => somarDias(envioAberto, n) <= hoje).length;
   const aAgendar = tarefas.filter((l) => l.tipo === 'escuta').length;
   // Decisão 48: a ata vai até 5 dias úteis depois da reunião; a atrasada vem primeiro.
   const atas = dados.reunioes
@@ -418,16 +432,17 @@ function Painel({ gestora }: { gestora: Pessoa }): JSX.Element {
     ...new Map(carteira.flatMap((m) => coordenadoresDoMunicipio(m, dados.coordenadores)).map((c) => [c.id, c])).values(),
   ].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
 
-  // N19: o envio de verdade (os links e o QR Code) é do PR K; o botão não diz que o link saiu. O ciclo, como no desenho
+  // N19: gera os links e o QR Code simulados do ciclo, um por articulador (`DialogoDosLinks`). O ciclo, como no desenho
   // ("Ciclo 4 · 2026").
   const enviarPesquisa = (): void => {
-    const faltam = carteira.filter((m) => !respondeuAPesquisa(dados, m, P)).length;
     const [ano, numero] = dados.ciclo_atual.split('.');
-    const quantos =
-      faltam === 0 ? 'Todos os municípios da carteira responderam.' : `${plural(faltam, 'Falta', 'Faltam')} ${faltam} ${plural(faltam, 'município', 'municípios')} da carteira.`;
+    const semEnvio = carteira.length - enviados.length;
+    const quantos = semResposta === 0 ? 'Todos os que receberam responderam.' : `Ainda sem resposta: ${semResposta} ${plural(semResposta, 'município', 'municípios')}.`;
+    const aEnviar = semEnvio === 0 ? '' : ` Sem envio: ${semEnvio} ${plural(semEnvio, 'município', 'municípios')}; registre o envio na lista.`;
     avisar(
-      `Pesquisa do Ciclo ${numero} · ${ano}: envio em ${formatarDia(envio).slice(0, 5)}, resposta até ${formatarDia(prazoPesquisa).slice(0, 5)}. ${quantos} O envio dos links e do QR Code chega com a tela da pesquisa.`,
+      `Pesquisa do Ciclo ${numero} · ${ano}: envio registrado em ${enviados.length} de ${carteira.length} municípios da carteira. ${quantos}${aEnviar} Os links e o QR Code de cada articulador estão na lista.`,
     );
+    setLinksAbertos(true);
   };
   // N22: a conclusão da tarefa de contato aberta mais urgente.
   const registrarContato = (): void => {
@@ -528,10 +543,10 @@ function Painel({ gestora }: { gestora: Pessoa }): JSX.Element {
                   // O "·" não começa linha: os espaços em volta dele não quebram.
                   rotulo={<Link to={tarefasFiltradas('pesquisa')} className={LINK_ESCURO}>{`Pesquisa sem resposta\u00a0·\u00a0${semResposta} ${plural(semResposta, 'município', 'municípios')}`}</Link>}
                   selo={
-                    hoje > prazoPesquisa ? (
+                    diaDaPesquisa === null ? (
                       <Selo tom="vermelho">prazo encerrado</Selo>
                     ) : (
-                      <Selo tom="amarelo">{`dia ${Math.max(1, diaDaPesquisa)} de ${P.dias_uteis_pesquisa}`}</Selo>
+                      <Selo tom="amarelo">{`dia ${Math.max(1, diaDaPesquisa)} de ${P.dias_pesquisa}`}</Selo>
                     )
                   }
                 />
@@ -572,7 +587,8 @@ function Painel({ gestora }: { gestora: Pessoa }): JSX.Element {
                 </BotaoPrincipal>
               </li>
               <li>
-                <LinkBotao to={`${RAIZ}/escuta/nova`}>Registrar reunião de escuta</LinkBotao>
+                {/* N20: com a carteira dela no endereço; sem ela, a Tela 9 abria na gestora da ata mais urgente da rede. */}
+                <LinkBotao to={`${RAIZ}/escuta/nova?gestora=${gestora.id}`}>Registrar reunião de escuta</LinkBotao>
               </li>
               <li>
                 <LinkBotao to={`${RAIZ}/ocorrencia/nova`}>Registrar ocorrência</LinkBotao>
@@ -596,6 +612,7 @@ function Painel({ gestora }: { gestora: Pessoa }): JSX.Element {
       </div>
 
       <DialogoDaTarefa linha={registrando} modo="concluir" aoFechar={() => setRegistrando(null)} aoTerminar={daZ5 ? avisar : setAvisoTarefas} />
+      <DialogoDosLinks aberto={linksAbertos} municipios={carteira} aoFechar={() => setLinksAbertos(false)} />
       <DialogoDaDevolutiva
         aberto={devolutivaAberta}
         coordenadores={coordenadores}

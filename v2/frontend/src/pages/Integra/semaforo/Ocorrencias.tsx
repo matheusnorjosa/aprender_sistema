@@ -21,7 +21,8 @@ import { BotaoPrincipal, BotaoSecundario, CartaoZona, ComoLerEstaTela, PilulaCor
 import { AvisoQuemVe } from './componentes/PecasDoRegistro';
 import { periodoDoCiclo, type MunicipioSemaforo, type SituacaoMunicipio } from './dados';
 import { RAIZ, usePerfil, type ChavePerfil } from './navegacao';
-import { horasEntre, ROTULO_TRAZIDA_POR, statusDaOcorrencia, textoDataHora, textoHoras, textoOrigem } from './regras';
+import { gestoraDaDemonstracao } from './rede';
+import { horasEntre, JANELA_DAS_OCORRENCIAS, ROTULO_TRAZIDA_POR, statusDaOcorrencia, textoDataHora, textoHoras, textoOrigem } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
 import type { CanalOcorrencia, Ocorrencia, StatusOcorrencia, TipoOcorrencia } from './tipos';
 import { useEstadoDaFicha } from './voltarDaFicha';
@@ -63,7 +64,7 @@ const TIPOS: Readonly<
   leve: {
     rotulo: 'Leve',
     exemplo: 'Dúvida, ajuste de agenda ou pedido de material.',
-    efeito: '1 leve no trimestre = amarelo',
+    efeito: `1 leve ${JANELA_DAS_OCORRENCIAS.nome} = amarelo`,
     tom: 'amarelo',
     borda: '#e3a008',
     bordaClara: '#f3d9a0',
@@ -269,12 +270,12 @@ export default function RegistroDeOcorrencia(): JSX.Element {
   const inicioDoCiclo = periodoDoCiclo(dados.ciclo_atual).inicio;
   // N21: a gestora que abre a Tela 8 pelo painel dela registra como ela; quem mais chega aqui é o Relacionamento.
   const daGestora = perfil.chave === 'gestora_referencia';
-  // V2 p4: a gestora registra na carteira dela. Quem ela é vem do endereço (`?gestora=<id>`) ou da gestora escolhida no
-  // painel dela (`gestoraDaDemo`, que o "Registrar ocorrência" do painel não leva no endereço); sem nenhum dos dois, a
-  // lista tem todos os municípios (Para validar).
+  // V2 p4 e decisão de 04/12: a gestora registra e trata ocorrência só na carteira dela. Quem ela é vem do endereço
+  // (`?gestora=<id>`), da gestora escolhida no painel dela (`gestoraDaDemo`, que o "Registrar ocorrência" do painel não
+  // leva no endereço) ou, sem nenhum dos dois, da gestora padrão da demonstração: a mesma escolha de `gestoraDaDemonstracao`.
   const [busca] = useSearchParams();
   const pedida = busca.get('gestora') ?? gestoraDaDemo;
-  const gestora = daGestora ? dados.pessoas.find((p) => String(p.id) === pedida)?.id : undefined;
+  const gestora = daGestora ? gestoraDaDemonstracao(dados, pedida)?.id : undefined;
   const carteira = gestora === undefined ? dados.municipios : dados.municipios.filter((m) => m.gestora_referencia === gestora);
   const origemInicial = daGestora ? '' : 'relacionamento';
   const [f, setF] = useState<Formulario>(() => formularioVazio(hoje, origemInicial));
@@ -661,7 +662,7 @@ export default function RegistroDeOcorrencia(): JSX.Element {
  */
 export function AvisoOcorrencia({ tela = 'ocorrencia' }: { tela?: Extract<ChaveTela, 'ocorrencia' | 'ocorrencias'> }): JSX.Element {
   return (
-    <div className="mt-4 2xl:mt-0">
+    <div className="mt-4 min-[1700px]:mt-0">
       <AvisoQuemVe tela={tela} />
     </div>
   );

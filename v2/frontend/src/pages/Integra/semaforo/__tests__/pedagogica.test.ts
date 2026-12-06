@@ -1,37 +1,43 @@
 /**
  * Tela 6 · Painel da gestora pedagógica (desenho V3, p7; especificação de fidelidade, T6-02 a T6-07 e X-04): as contas
  * da tela, sem React. Quem observar (1 por coordenador por semestre, com prioridade para amarelo e vermelho), a
- * situação de cada relatório mensal (enviado, reaberto, atrasado) e as tarefas de resposta aos vermelhos.
+ * situação de cada relatório do ciclo (prévia, enviado, reaberto, não enviado) e as tarefas de resposta aos vermelhos.
  */
 import { describe, expect, test } from 'vitest';
 
+import { previaDoIndicador3 } from '../coordenador';
 import {
   avaliarMunicipio,
+  cicloDaData,
   gerarDadosSemaforo,
+  HISTORIA_DO_COORDENADOR,
   HISTORIA_DOS_RELATORIOS,
   HISTORIAS_SEMAFORO,
   periodoDoCiclo,
-  valoresDoCiclo,
   type DadosSemaforo,
 } from '../dados';
 import {
   coordenadoresDaPedagogica,
   datasDasObservacoes,
+  deveRelatorio,
   errosDaObservacao,
-  mesDoResumo,
-  mesesDosRelatorios,
+  ciclosDoAno,
+  coordenadoresComPreviaBaixa,
   municipiosDoCoordenador,
   nomeDoMes,
   observacoesAFazer,
+  observacoesDoMunicipio,
   observacoesIniciais,
-  relatoriosAtrasados,
-  relatoriosEsperados,
+  prazoDoRelatorioDoCiclo,
+  previaDoCoordenador,
+  relatoriosPendentes,
   respostaAosVermelhos,
   semestreDe,
   situacaoDoRelatorio,
   type NovaObservacao,
   type ObservacaoFormacao,
 } from '../pedagogica';
+import { PARAMETROS_PADRAO } from '../parametros';
 
 const DADOS = gerarDadosSemaforo();
 const SITUACOES = DADOS.municipios.map((m) => avaliarMunicipio(DADOS, m.id));
@@ -172,6 +178,27 @@ describe('T6-03: observações de formação a fazer', () => {
     const soAObservacao = datasDasObservacoes({ ...DADOS, tarefas: [nascida] }, [observacao(coordenador, tarefa.municipio, '2026-11-03')], tarefa.municipio);
     expect(soAObservacao).toEqual(['2026-11-03']);
   });
+
+  test('as observações do município na Ficha: duas no mesmo dia são duas, com o coordenador e a origem de cada uma', () => {
+    const tarefa = DADOS.tarefas.find((t) => t.chave === 'observacao_formacao' && t.concluida_em !== null)!;
+    const [a, b] = COORDENADORES;
+    const lista = observacoesDoMunicipio(
+      DADOS,
+      [
+        { ...observacao(a!.id, tarefa.municipio, '2026-11-20'), id: 1 },
+        { ...observacao(b!.id, tarefa.municipio, '2026-11-20'), id: 2 },
+      ],
+      tarefa.municipio,
+    );
+    const doDia = lista.filter((o) => o.data === '2026-11-20');
+    expect(doDia.map((o) => [o.coordenador, o.origem])).toEqual([
+      [a!.id, 'tela6'],
+      [b!.id, 'tela6'],
+    ]);
+    // A tarefa concluída pela tela Tarefas tem a origem dela, sem coordenador; as chaves não se repetem.
+    expect(lista.find((o) => o.data === tarefa.concluida_em)).toMatchObject({ origem: 'tarefa', coordenador: null });
+    expect(new Set(lista.map((o) => o.chave)).size).toBe(lista.length);
+  });
 });
 
 describe('T6-04: o registro da observação', () => {
@@ -200,103 +227,136 @@ describe('T6-04: o registro da observação', () => {
   });
 
   test('no alerta, a data é do ciclo atual: a de antes dele não tira a linha da lista, então dá erro', () => {
-    expect(errosDaObservacao(nova({ data: '2026-10-31' }), HOJE, CICLO.inicio).data).toBe(
-      'A observação do município em amarelo ou vermelho precisa ser deste ciclo: de 01/11/2026 até hoje (07/12/2026).',
+    expect(errosDaObservacao(nova({ data: '2026-10-19' }), HOJE, CICLO.inicio).data).toBe(
+      'A observação do município em amarelo ou vermelho precisa ser deste ciclo: de 20/10/2026 até hoje (07/12/2026).',
     );
     expect(errosDaObservacao(nova({ data: CICLO.inicio }), HOJE, CICLO.inicio)).toEqual({});
   });
 });
 
-describe('T6-06 e X-04: relatórios mensais', () => {
+describe('T6-06 e X-04 (i4 p07): relatórios do ciclo', () => {
   const [c] = COORDENADORES;
-  const semNovembro: DadosSemaforo = { ...DADOS, relatorios: DADOS.relatorios.filter((r) => !(r.coordenador === c!.id && r.mes === '2026-11')) };
-  const em = (hoje: string): DadosSemaforo => ({ ...semNovembro, data_referencia: hoje });
-
-  test('o resumo é do mês anterior ao de hoje', () => {
-    expect(mesDoResumo('2026-12-07')).toBe('2026-11');
-    expect(mesDoResumo('2027-01-05')).toBe('2026-12');
+  const em = (hoje: string, dados: DadosSemaforo = DADOS): DadosSemaforo => ({ ...dados, data_referencia: hoje });
+  /** Os relatórios do ciclo do coordenador (todos, ou só os do município) voltam a rascunho: não enviados. */
+  const semEnviar = (coordenador: number, ciclo: string, municipio?: number): DadosSemaforo => ({
+    ...DADOS,
+    relatorios_ciclo: DADOS.relatorios_ciclo.map((r) =>
+      r.coordenador === coordenador && r.ciclo === ciclo && (municipio === undefined || r.municipio === municipio)
+        ? { ...r, situacao: 'rascunho', enviado_em: null }
+        : r,
+    ),
   });
 
-  test('enviado: o relatório do mês chegou', () => {
-    expect(situacaoDoRelatorio(DADOS, c!.id, '2026-11', [])).toBe('enviado');
+  test('o prazo é o 5º dia útil após o fim do ciclo, o mesmo do calendário', () => {
+    // Ciclo 3 · 2026: de 06/08 a 19/10 (segunda-feira); Ciclo 4 · 2026: até 02/01/2027 (i4 p07: "Prazo: ... (26/10)").
+    expect(prazoDoRelatorioDoCiclo('2026.3')).toBe('2026-10-26');
+    expect(prazoDoRelatorioDoCiclo('2026.4')).toBe('2027-01-08');
+    expect(prazoDoRelatorioDoCiclo('2026.4')).toBe(periodoDoCiclo('2026.4').prazo_relatorio);
   });
 
-  test('sem o relatório: no prazo até o 5º dia útil do mês seguinte, vence hoje no dia, atrasado depois', () => {
-    expect(situacaoDoRelatorio(em('2026-12-04'), c!.id, '2026-11', [])).toBe('no_prazo');
-    expect(situacaoDoRelatorio(em('2026-12-07'), c!.id, '2026-11', [])).toBe('vence_hoje');
-    expect(situacaoDoRelatorio(em('2026-12-08'), c!.id, '2026-11', [])).toBe('atrasado');
+  test('durante o ciclo, "prévia" (E-7): a prévia só existe com o ciclo em andamento', () => {
+    expect(situacaoDoRelatorio(DADOS, c!.id, DADOS.ciclo_atual, [])).toBe('previa');
+    expect(previaDoCoordenador(DADOS, c!.id)).toBe(100);
   });
 
-  test('reaberto: a gestora pedagógica reabriu o relatório enviado (fica na auditoria)', () => {
-    const reabertura = { coordenador: c!.id, mes: '2026-11', motivo: 'Faltou a frequência.', em: HOJE };
-    expect(situacaoDoRelatorio(DADOS, c!.id, '2026-11', [reabertura])).toBe('reaberto');
-    expect(situacaoDoRelatorio(DADOS, c!.id, '2026-10', [reabertura])).toBe('enviado');
-    // O coordenador reenviou: volta a "enviado", e a reabertura continua na auditoria.
-    expect(situacaoDoRelatorio(DADOS, c!.id, '2026-11', [{ ...reabertura, reenviado_em: HOJE }])).toBe('enviado');
-  });
-
-  test('no ciclo em andamento, "enviado" só com o relatório de cada município do coordenador no mês (PR B1)', () => {
-    const ju = COORDENADORES.find((x) => x.nome === HISTORIA_DOS_RELATORIOS.vence_hoje.coordenador)!;
-    const esperados = relatoriosEsperados(DADOS, ju.id, '2026-11');
-    expect(esperados).toHaveLength(7);
-    const semEla = DADOS.relatorios.filter((r) => !(r.coordenador === ju.id && r.mes === '2026-11'));
-    const com = (n: number): DadosSemaforo => ({
+  test('a prévia é a do Indicador 3 do coordenador pelos registros dele (previaDoIndicador3), somando os municípios', () => {
+    expect(previaDoCoordenador(DADOS, c!.id)).toBe(previaDoIndicador3(DADOS, DADOS.ciclo_atual, HOJE, { coordenador: c!.id }).percentual);
+    // Sem os registros e os cartões do ciclo em andamento, nada do previsto foi feito: a prévia cai, e ele entra no cartão 2.
+    const noCiclo = (data: string | null) => data !== null && cicloDaData(data) === DADOS.ciclo_atual;
+    const semRegistros: DadosSemaforo = {
       ...DADOS,
-      relatorios: [...semEla, ...esperados.slice(0, n).map((x, i) => ({ ...x, id: -1 - i, coordenador: ju.id }))],
-    });
-    expect(situacaoDoRelatorio(com(1), ju.id, '2026-11', [])).toBe('vence_hoje');
-    expect(situacaoDoRelatorio(com(6), ju.id, '2026-11', [])).toBe('vence_hoje');
-    expect(situacaoDoRelatorio(com(7), ju.id, '2026-11', [])).toBe('enviado');
+      registros: DADOS.registros.filter((r) => !(r.coordenador === c!.id && noCiclo(r.data))),
+      cartoes: DADOS.cartoes.filter((k) => !(k.coordenador === c!.id && noCiclo(k.etapas[0].data))),
+    };
+    expect(previaDoCoordenador(semRegistros, c!.id)).toBe(0);
+    // Na demonstração, só a coordenadora da história do Ciclo 4 (`HISTORIA_DO_COORDENADOR`) já está abaixo de 90%.
+    const daHistoria = COORDENADORES.filter((x) => x.nome === HISTORIA_DO_COORDENADOR.coordenador).map((x) => x.id);
+    expect(coordenadoresComPreviaBaixa(DADOS, COORDENADORES).map((x) => x.id)).toEqual(daHistoria);
+    expect(coordenadoresComPreviaBaixa(semRegistros, COORDENADORES).map((x) => x.id).sort()).toEqual([...daHistoria, c!.id].sort());
   });
 
-  test('os meses com relatório, do mais novo ao mais antigo, até o mês do resumo (sem o mês de férias)', () => {
-    const meses = mesesDosRelatorios(DADOS, COORDENADORES);
-    expect(meses[0]).toBe('2026-11');
-    expect(meses).toEqual([...meses].sort().reverse());
-    expect(meses).not.toContain('2026-01');
-    expect(meses).not.toContain('2026-12');
+  test('depois do fim: enviado com o relatório de cada município; sem ele, no prazo e depois "não enviado"', () => {
+    expect(situacaoDoRelatorio(DADOS, c!.id, '2026.3', [])).toBe('enviado');
+    const semEnviado = semEnviar(c!.id, '2026.3');
+    expect(situacaoDoRelatorio(em('2026-10-26', semEnviado), c!.id, '2026.3', [])).toBe('no_prazo');
+    expect(situacaoDoRelatorio(em('2026-10-27', semEnviado), c!.id, '2026.3', [])).toBe('nao_enviado');
+    // Basta um município sem o relatório enviado.
+    const um = DADOS.relatorios_ciclo.find((r) => r.coordenador === c!.id && r.ciclo === '2026.3')!;
+    expect(situacaoDoRelatorio(semEnviar(c!.id, '2026.3', um.municipio), c!.id, '2026.3', [])).toBe('nao_enviado');
+    // O enviado depois da data da conta ainda não chegou.
+    const depois: DadosSemaforo = {
+      ...DADOS,
+      relatorios_ciclo: DADOS.relatorios_ciclo.map((r) => (r.id === um.id ? { ...r, enviado_em: '2026-10-26' } : r)),
+    };
+    expect(situacaoDoRelatorio(em('2026-10-23', depois), c!.id, '2026.3', [])).toBe('no_prazo');
   });
 
-  test('os atrasados do semestre contam um por coordenador e mês', () => {
-    // A história: o relatório de outubro de um coordenador não chegou.
-    const doNome = (nome: string) => COORDENADORES.find((x) => x.nome === nome)!;
-    expect(relatoriosAtrasados(DADOS, COORDENADORES, [])).toEqual([
-      { coordenador: doNome(HISTORIA_DOS_RELATORIOS.atrasado.coordenador), mes: '2026-10' },
-    ]);
-    // Em 08/12, passam do prazo também os dois de novembro que faltam (o tirado acima e o da história).
-    expect(relatoriosAtrasados(em('2026-12-08'), COORDENADORES, [])).toHaveLength(3);
+  test('o prazo do relatório segue o parâmetro da Tela 11 vigente no fim do ciclo (o mesmo que a tela escreve)', () => {
+    const semEnviado = semEnviar(c!.id, '2026.3');
+    const dezDias = () => ({ ...PARAMETROS_PADRAO, dia_util_do_relatorio: 10 });
+    const prazo = prazoDoRelatorioDoCiclo('2026.3', dezDias());
+    expect(prazo > '2026-10-26').toBe(true);
+    // Com o 10º dia útil, em 27/10 o relatório ainda está no prazo; no dia seguinte ao prazo, "não enviado".
+    expect(situacaoDoRelatorio(em('2026-10-27', semEnviado), c!.id, '2026.3', [], dezDias)).toBe('no_prazo');
+    expect(relatoriosPendentes(em('2026-10-27', { ...semEnviado, ciclo_atual: '2026.4' }), [c!], [], dezDias)).toEqual([]);
+    const seguinte = new Date(`${prazo}T12:00:00Z`);
+    seguinte.setUTCDate(seguinte.getUTCDate() + 1);
+    expect(situacaoDoRelatorio(em(seguinte.toISOString().slice(0, 10), semEnviado), c!.id, '2026.3', [], dezDias)).toBe('nao_enviado');
   });
 
-  test('a história da demonstração: um relatório de outubro atrasado e um de novembro que vence hoje (p7 Z1 e Z4)', () => {
+  test('na virada do ano, o último ciclo fechado (o Ciclo 4 do ano anterior) continua nos ciclos, até o prazo dele', () => {
+    const janeiro: DadosSemaforo = { ...DADOS, data_referencia: '2027-01-05', ciclo_atual: '2027.1' };
+    expect(ciclosDoAno(janeiro)).toEqual(['2027.1', '2026.4']);
+  });
+
+  test('reaberto: a gestora pedagógica reabriu o relatório do ciclo enviado (fica na auditoria)', () => {
+    const reabertura = { coordenador: c!.id, ciclo: '2026.3' as const, motivo: 'Faltou a frequência.', em: HOJE };
+    expect(situacaoDoRelatorio(DADOS, c!.id, '2026.3', [reabertura])).toBe('reaberto');
+    expect(situacaoDoRelatorio(DADOS, c!.id, '2026.2', [reabertura])).toBe('enviado');
+  });
+
+  test('os ciclos do ano, do em andamento ao primeiro', () => {
+    expect(ciclosDoAno(DADOS)).toEqual(['2026.4', '2026.3', '2026.2', '2026.1']);
+  });
+
+  test('o relatório devido vem do que o sistema montou: sem relatório do ciclo (sem ação no ciclo), nada a cobrar', () => {
+    const semCiclo1: DadosSemaforo = { ...DADOS, relatorios_ciclo: DADOS.relatorios_ciclo.filter((r) => !(r.coordenador === c!.id && r.ciclo === '2026.1')) };
+    expect(deveRelatorio(semCiclo1, c!.id, '2026.1')).toBe(false);
+    expect(relatoriosPendentes(semCiclo1, [c!], [])).toEqual([]);
+    // O ciclo em andamento é sempre devido (a prévia).
+    expect(deveRelatorio(semCiclo1, c!.id, DADOS.ciclo_atual)).toBe(true);
+    // Quem não enviou nenhum é cobrado em cada ciclo fechado do ano.
+    const nenhum: DadosSemaforo = {
+      ...DADOS,
+      relatorios_ciclo: DADOS.relatorios_ciclo.map((r) => (r.coordenador === c!.id ? { ...r, situacao: 'rascunho', enviado_em: null } : r)),
+    };
+    expect(relatoriosPendentes(nenhum, [c!], []).map((x) => x.ciclo)).toEqual(
+      ['2026.3', '2026.2', '2026.1'].filter((ciclo) => deveRelatorio(DADOS, c!.id, ciclo)),
+    );
+  });
+
+  test('a história da demonstração: o Ciclo 3 · 2026 de um coordenador não enviado (p7 Z4), e só ele', () => {
     const doNome = (nome: string) => COORDENADORES.find((x) => x.nome === nome)!;
     const atrasado = doNome(HISTORIA_DOS_RELATORIOS.atrasado.coordenador);
-    const venceHoje = doNome(HISTORIA_DOS_RELATORIOS.vence_hoje.coordenador);
-    expect(situacaoDoRelatorio(DADOS, atrasado.id, HISTORIA_DOS_RELATORIOS.atrasado.mes, [])).toBe('atrasado');
-    expect(situacaoDoRelatorio(DADOS, venceHoje.id, HISTORIA_DOS_RELATORIOS.vence_hoje.mes, [])).toBe('vence_hoje');
-    // Os outros meses deles chegaram.
-    expect(situacaoDoRelatorio(DADOS, atrasado.id, '2026-11', [])).toBe('enviado');
-    expect(situacaoDoRelatorio(DADOS, venceHoje.id, '2026-10', [])).toBe('enviado');
-    // De novembro, falta um município só (São José do Calçado-ES): até o relatório chegar, ele fica sem cronograma no
-    // ciclo em andamento; os outros municípios dela continuam com o cronograma do ciclo no Comitê.
-    const deNovembro = DADOS.relatorios.filter((r) => r.coordenador === venceHoje.id && r.mes === '2026-11');
-    expect(deNovembro).toHaveLength(6);
-    const { nome, uf } = HISTORIA_DOS_RELATORIOS.vence_hoje.municipio;
-    for (const m of municipiosDoCoordenador(DADOS, venceHoje.id)) {
-      const semRelatorio = m.nome === nome && m.uf === uf;
-      expect(valoresDoCiclo(DADOS, m.id, DADOS.ciclo_atual, HOJE).cronograma === null, m.nome).toBe(semRelatorio);
-    }
-    // Os dois só têm municípios em verde, e a cor de 2026.5 não muda: o cronograma do ciclo sai de setembro, 100%.
-    for (const c of [atrasado, venceHoje]) {
-      for (const m of municipiosDoCoordenador(DADOS, c.id)) {
-        expect(corDe(m.id)).toBe('verde');
-        expect(valoresDoCiclo(DADOS, m.id, '2026.5', '2026-10-31').cronograma, m.nome).toBe(100);
-        // Sem os relatórios tirados, a cor sugerida de cada ciclo publicado é a mesma que o gerador calculou com eles
-        // (a decisão do Comitê guarda a sugerida da hora).
-        const avaliados = avaliarMunicipio(DADOS, m.id).ciclos;
-        const publicadas = DADOS.decisoes.filter((d) => d.municipio === m.id && d.origem === 'comite_ordinario');
-        expect(publicadas.length).toBeGreaterThan(0);
-        for (const d of publicadas) expect(avaliados.find((x) => x.ciclo === d.ciclo)?.resultado.cor, `${m.nome} ${d.ciclo}`).toBe(d.cor_sugerida);
-      }
+    expect(situacaoDoRelatorio(DADOS, atrasado.id, '2026.3', [])).toBe('nao_enviado');
+    expect(situacaoDoRelatorio(DADOS, atrasado.id, '2026.2', [])).toBe('enviado');
+    expect(situacaoDoRelatorio(DADOS, atrasado.id, DADOS.ciclo_atual, [])).toBe('previa');
+    // Com todos os coordenadores da rede, o único pendente é o da história.
+    const daRede = DADOS.coordenadores.find((x) => x.id === atrasado.id)!;
+    expect(relatoriosPendentes(DADOS, DADOS.coordenadores, [])).toEqual([{ coordenador: daRede, ciclo: '2026.3', situacao: 'nao_enviado' }]);
+    // O I3 do Ciclo 3 já conta pelos registros depois do prazo (26/10): a cor de cada ciclo é a mesma com o relatório
+    // enviado, e a sugerida de cada ciclo publicado é a que o Comitê viu.
+    const comTodos: DadosSemaforo = {
+      ...DADOS,
+      relatorios_ciclo: DADOS.relatorios_ciclo.map((r) => ({ ...r, situacao: 'enviado', enviado_em: r.enviado_em ?? r.montado_em })),
+    };
+    for (const m of municipiosDoCoordenador(DADOS, atrasado.id)) {
+      expect(corDe(m.id)).toBe('verde');
+      const avaliados = avaliarMunicipio(DADOS, m.id).ciclos;
+      expect(avaliarMunicipio(comTodos, m.id).ciclos.map((x) => x.resultado.cor), m.nome).toEqual(avaliados.map((x) => x.resultado.cor));
+      const publicadas = DADOS.decisoes.filter((d) => d.municipio === m.id && d.origem === 'comite_ordinario');
+      expect(publicadas.length).toBeGreaterThan(0);
+      for (const d of publicadas) expect(avaliados.find((x) => x.ciclo === d.ciclo)?.resultado.cor, `${m.nome} ${d.ciclo}`).toBe(d.cor_sugerida);
     }
   });
 });

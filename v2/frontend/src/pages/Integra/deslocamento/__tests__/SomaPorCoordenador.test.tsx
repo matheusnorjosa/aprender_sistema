@@ -56,17 +56,25 @@ describe('Deslocamento — soma por coordenador', { timeout: 60000 }, () => {
     expect(linha).toHaveTextContent(`Guarapuava-PR (${formatarHoras(lucineia.maior!.horas)})`);
   });
 
-  test('local fora do relatório entra com o tempo do meio (estimado, decisões 55 e 56); suspenso fica fora, e a tela diz', async () => {
+  test('sem o ICA (conta só com a Integra, 03/12/2026): o nome do coordenador fica em texto, sem link para a ficha', async () => {
+    renderTelaDeslocamento('/integra/deslocamento/coordenadores', ['access_integra']);
+    const tabela = await screen.findByRole('table', { name: 'Soma de ida e volta por coordenador' });
+    expect(within(tabela).getByText('Lucinéia Barreto')).toBeInTheDocument();
+    expect(within(tabela).queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  test('local fora do relatório entra com o tempo do meio (estimado, decisões 55 e 56); inativo fica fora, e a tela diz', async () => {
     await abrir();
-    expect(screen.getByText(/Município com ações suspensas fica fora da soma/)).toHaveTextContent(
-      'O Amigos do Bem não tem município fixo: cada local de formação é uma linha, com o tempo do relatório. O local que não está no relatório entra com o tempo do meio (17h45), marcado como estimado.',
+    expect(screen.getByText(/Município inativo fica fora da soma/)).toHaveTextContent(
+      'Município inativo fica fora da soma. As ações suspensas do relatório não tiram o município da soma: vale a caixa Município ativo do cadastro. O Amigos do Bem não tem município fixo: cada local de formação é uma linha, com o tempo do relatório. O local que não está no relatório entra com o tempo do meio (17h45), marcado como estimado.',
     );
     const tabela = screen.getByRole('table', { name: 'Soma de ida e volta por coordenador' });
     const rogerio = within(tabela).getByRole('link', { name: 'Rogério Assunção' }).closest('tr') as HTMLElement;
     expect(rogerio).toHaveTextContent('Amigos do Bem (Mauriti)-CE com o tempo do meio (estimado)');
     expect(rogerio).not.toHaveTextContent('mediana');
     const jucelia = within(tabela).getByRole('link', { name: 'Jucélia Montenegro' }).closest('tr') as HTMLElement;
-    expect(jucelia).toHaveTextContent('Fora da soma (suspenso): Capivari-SP');
+    expect(jucelia).toHaveTextContent('Fora da soma (inativo): Capivari-SP');
+    expect(within(jucelia).getByRole('img', { name: 'Município Inativo' })).toBeInTheDocument();
   });
 
   test('acompanha a sessão: depois de um remanejamento, a soma muda', async () => {
@@ -99,7 +107,8 @@ describe('Deslocamento — soma por coordenador', { timeout: 60000 }, () => {
     );
     await userEvent.click(await screen.findByRole('button', { name: 'mover Guarapuava' }));
     const tabela = screen.getByRole('table', { name: 'Soma de ida e volta por coordenador' });
-    const priscila = within(tabela).getByRole('link', { name: 'Priscila Vasconcelos' }).closest('tr') as HTMLElement;
+    // Montado sem as policies: o nome fica em texto (sem `access_ica`), e a soma é a mesma.
+    const priscila = within(tabela).getByText('Priscila Vasconcelos').closest('tr') as HTMLElement;
     expect(priscila).toHaveTextContent('26h30');
   });
 

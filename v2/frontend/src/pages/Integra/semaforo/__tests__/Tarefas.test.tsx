@@ -10,10 +10,11 @@ import { describe, expect, test, vi } from 'vitest';
 
 import { definirLarguraTela } from '../../../../test/larguraTela';
 import * as exportar from '../../ica/exportar';
-import { avaliarMunicipio, gerarDadosSemaforo, HISTORIAS_SEMAFORO, type MunicipioSemaforo } from '../dados';
+import { avaliarMunicipio, DEMONSTRACAO_DO_COORDENADOR, gerarDadosSemaforo, HISTORIAS_SEMAFORO, type DadosSemaforo, type MunicipioSemaforo } from '../dados';
 import type { ChavePerfil } from '../navegacao';
 import { tarefaAberta } from '../regras';
 import { respondeuAPesquisa } from '../listaDeTarefas';
+import { iniciosEmAndamento } from '../registroDoCoordenador';
 import { renderTelaSemaforo } from './telaSemaforo';
 
 const DADOS = gerarDadosSemaforo();
@@ -66,14 +67,41 @@ describe('Tarefas (X-01)', { timeout: 30000 }, () => {
     expect(within(menu).getByRole('link', { name: 'Tarefas' })).toHaveAttribute('aria-current', 'page');
   });
 
+  test('d3 p14: "Resposta a cada cor: motor de tarefas", só com o texto do desenho, a situação da tarefa e as 5 regras (1 a 3 com o selo de sugestão)', async () => {
+    await abrir();
+    expect(screen.getByRole('heading', { level: 2, name: 'Resposta a cada cor: motor de tarefas' })).toBeInTheDocument();
+    expect(screen.getByText(/^Quando a cor é publicada/)).toHaveTextContent(/^Quando a cor é publicada, o sistema cria automaticamente as tarefas da resposta, com prazos contados a partir da publicação, e acompanha o cumprimento\.$/);
+    const referencia = screen.getByRole('table', { name: 'Resposta a cada cor: tarefas, prazos e evidências' });
+    expect(within(referencia).getAllByRole('row')).toHaveLength(14);
+    expect(screen.getByRole('heading', { level: 3, name: 'Situação da tarefa (calculada diariamente)' }).nextElementSibling).toHaveTextContent(
+      'No prazo (hoje < prazo) · Vence hoje (hoje = prazo) · Vencida (hoje > prazo, não concluída) · Concluída (evidência registrada).',
+    );
+    const regras = screen.getByRole('heading', { level: 3, name: 'Regras do motor' }).nextElementSibling as HTMLElement;
+    const itens = within(regras).getAllByRole('listitem');
+    expect(itens.map((i) => i.textContent?.split(':')[0])).toEqual(['Contagem de prazos', 'Vermelho imediato', 'Mudança de cor', 'Recorrência', 'Sem duplicidade']);
+    expect(itens.map((i) => /sugestão/.test(i.textContent ?? ''))).toEqual([true, true, true, false, false]);
+  });
+
   test('sem filtro, as tarefas de resposta à cor de todas as carteiras, com o mesmo cabeçalho da Tela 3; a pesquisa fica de fora', async () => {
     await abrir();
-    expect(within(tabela()).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Município', 'Cor', 'Tarefa', 'Prazo', 'Situação', 'Ação']);
+    expect(within(tabela()).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Município', 'Cor', 'Tarefa', 'Prazo', 'Situação', 'Evidência que conclui', 'Ação']);
     expect(linhas().length).toBeGreaterThanOrEqual(DADOS.tarefas.filter(tarefaAberta).length);
     for (const l of linhas()) expect(l).not.toHaveTextContent('Pesquisa sem resposta');
-    expect(linhas()[0]).toHaveTextContent(new RegExp(`^Candeias-BA.*${CONTATO.replace(/[()]/g, '\\$&')}20/11vencida`));
+    // B1b: o município sem envio da pesquisa vem primeiro, com a tarefa vencida desde o início do ciclo (20/10).
+    const semEnvio = DADOS.municipios.find((m) => !DADOS.envios.some((e) => e.municipio === m.id && e.ciclo === DADOS.ciclo_atual))!;
+    expect(linhas()[0]).toHaveTextContent(new RegExp(`^${semEnvio.nome}-${semEnvio.uf}.*Enviar a pesquisa do ciclo20/10vencidaEnvio registrado`));
+    expect(linhas()[1]).toHaveTextContent(new RegExp(`^Candeias-BA.*${CONTATO.replace(/[()]/g, '\\$&')}23/11vencida`));
     const daOutra = DADOS.municipios.find((m) => m.gestora_referencia === OUTRA_GESTORA.id && DADOS.tarefas.some((t) => t.municipio === m.id && tarefaAberta(t)))!;
     expect(within(tabela()).getAllByRole('link', { name: `${daOutra.nome}-${daOutra.uf}` }).length).toBeGreaterThan(0);
+  });
+
+  test('d3 p14 ("Cor | Quem age | Tarefa criada"): a coluna Cor é a cor que criou a tarefa, e não a cor de agora', async () => {
+    await abrir();
+    // Horizonte está vermelho; a observação de formação é do amarelo de 06/11 e segue aberta (regra 3).
+    const observacao = linhas().find((l) => l.textContent?.startsWith('Horizonte-CE') && /Observação de formação/.test(l.textContent))!;
+    expect(observacao).toHaveTextContent(/^Horizonte-CE● AmareloObservação de formação/);
+    const reuniao = linhas().find((l) => l.textContent?.startsWith('Horizonte-CE') && /Reunião com a Secretaria/.test(l.textContent))!;
+    expect(reuniao).toHaveTextContent(/^Horizonte-CE● Vermelho/);
   });
 
   test('o tipo "Resposta à cor" mostra só as tarefas do motor', async () => {
@@ -88,9 +116,10 @@ describe('Tarefas (X-01)', { timeout: 30000 }, () => {
     expect(primeiras).toEqual(['Todas', 'Todos', 'Todos', 'Todas', 'Todas']);
     // Um "Todos" que esconde a pesquisa confundia: a primeira opção diz o que entra.
     expect(within(screen.getByLabelText('Tipo')).getAllByRole('option').map((o) => o.textContent)).toEqual([
-      'Tarefas de resposta e escuta',
+      'Tarefas de resposta, escuta e envio',
       'Resposta à cor',
       'Reunião de escuta',
+      'Enviar a pesquisa do ciclo',
       'Pesquisa sem resposta',
     ]);
   });
@@ -103,7 +132,7 @@ describe('Tarefas (X-01)', { timeout: 30000 }, () => {
     expect(linhas()).toHaveLength(esperado);
     // A pesquisa se conclui com a resposta do articulador: a linha não tem botão.
     for (const l of linhas()) {
-      expect(l).toHaveTextContent(/Pesquisa sem resposta \(10 dias úteis\)15\/12no prazoaguarda o articulador$/);
+      expect(l).toHaveTextContent(/Pesquisa sem resposta \(10 dias\)11\/12no prazoResposta do articuladoraguarda o articulador$/);
       expect(within(l).queryByRole('button')).toBeNull();
     }
   });
@@ -160,9 +189,9 @@ describe('Tarefas (X-01)', { timeout: 30000 }, () => {
     expect(baixar).toHaveBeenCalledTimes(1);
     const [arquivo, cabecalho, corpo] = baixar.mock.calls[0]!;
     expect(arquivo).toBe('semaforo_tarefas.csv');
-    expect(cabecalho).toEqual(['Município', 'Cor', 'Tarefa', 'Prazo', 'Situação']);
+    expect(cabecalho).toEqual(['Município', 'Cor', 'Tarefa', 'Prazo', 'Situação', 'Evidência que conclui']);
     expect(corpo).toHaveLength(linhas().length);
-    expect(corpo[0]).toEqual(['Candeias-BA', 'Amarelo', CONTATO, '20/11/2026', 'vencida']);
+    expect(corpo[0]).toEqual(['Candeias-BA', 'Amarelo', CONTATO, '23/11/2026', 'vencida', 'Registro do contato']);
     baixar.mockRestore();
   });
 
@@ -190,7 +219,7 @@ describe('Tarefas (X-01)', { timeout: 30000 }, () => {
     expect(escuta.length).toBeGreaterThan(0);
     for (const l of escuta) {
       expect(within(l).queryByRole('button')).toBeNull();
-      expect(l).toHaveTextContent(/sai quando a reunião for marcada$/);
+      expect(l).toHaveTextContent(/sai quando a reunião for marcada; a ata a conclui$/);
     }
   });
 
@@ -287,13 +316,17 @@ describe('Tarefas (X-01)', { timeout: 30000 }, () => {
     expect(opcoes('Projeto').sort()).toEqual([...new Set(carteira.flatMap((m) => m.projetos.map((p) => p.nome)))].sort());
   });
 
-  test('decisão 36: a gestora pedagógica registra as tarefas do vermelho (as do amarelo são da gestora de referência)', async () => {
+  test('B7 (d3 p14, "Quem age"): a gestora pedagógica registra só as tarefas do vermelho que são das duas gestoras', async () => {
     await abrirComo('pedagogica');
-    expect(screen.getByRole('link', { name: 'Registrar: Reunião com a Secretaria (5 dias úteis), Horizonte-CE' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Registrar: Plano de ação pactuado (15 dias úteis), Horizonte-CE' })).toBeInTheDocument();
+    // A reunião com a Secretaria se registra na Tela 9, que só a gestora de referência registra (V2 p. 4): ela só vê.
+    expect(screen.getByRole('link', { name: 'Ver: Reunião com a Secretaria (5 dias), Horizonte-CE' })).toHaveTextContent(/^Ver$/);
+    expect(screen.getByRole('link', { name: 'Registrar: Plano de ação pactuado (15 dias), Horizonte-CE' })).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /^Registrar: Visita técnica \(no semestre\)/ }).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: `Registrar: ${CONTATO}, Candeias-BA` })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Registrar: Devolutiva à Secretaria, Horizonte-CE' })).toBeInTheDocument();
+    // A devolutiva (e o contato com a Secretaria) é só da gestora de referência: a linha fica sem o "Registrar".
+    expect(screen.getAllByText('Devolutiva à Secretaria').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'Registrar: Devolutiva à Secretaria, Horizonte-CE' })).toBeNull();
+    expect(screen.queryAllByRole('button', { name: /^Registrar: Contato com a Secretaria/ })).toEqual([]);
     expect(screen.queryAllByRole('button', { name: /^Cancelar:/ })).toEqual([]);
   });
 
@@ -315,8 +348,54 @@ describe('Tarefas (X-01)', { timeout: 30000 }, () => {
 
   test('a ficha aberta daqui volta para as tarefas, com os filtros', async () => {
     await abrir(`${R}/tarefas?cor=vermelho`);
-    await userEvent.click(within(linhas()[0]!).getByRole('link', { name: 'Horizonte-CE' }));
+    // Ibaretama (o vermelho que espera o Comitê) vem antes: o contato de 48 h vence hoje.
+    await userEvent.click(within(tabela()).getAllByRole('link', { name: 'Horizonte-CE' })[0]!);
     await screen.findByRole('heading', { level: 1, name: 'Ficha do município' });
     expect(screen.getByRole('link', { name: 'Voltar às tarefas' })).toHaveAttribute('href', `${R}/tarefas?cor=vermelho`);
+  });
+
+  describe('D27: a gestora de referência abre a Tela 7.0 pela tarefa "1º contato"', () => {
+    const NOVO = DADOS.municipios.find((m) => m.nome === DEMONSTRACAO_DO_COORDENADOR.municipio_novo.nome && m.uf === DEMONSTRACAO_DO_COORDENADOR.municipio_novo.uf)!;
+    const NOME = `${NOVO.nome}-${NOVO.uf}`;
+    const contato = iniciosEmAndamento(DADOS)[0]!.contato;
+    const semContato: DadosSemaforo = { ...DADOS, registros: DADOS.registros.filter((r) => r.acao_plano !== contato.id) };
+
+    async function abrirComoGestora(dados: DadosSemaforo): Promise<void> {
+      renderTelaSemaforo(`${R}/gestora?gestora=${NOVO.gestora_referencia}`, dados);
+      await screen.findByRole('heading', { level: 1, name: 'Painel da gestora de referência' });
+      await userEvent.click(within(screen.getByRole('navigation', { name: 'Telas do Semáforo' })).getByRole('link', { name: 'Tarefas' }));
+      await screen.findByRole('heading', { level: 1, name: 'Tarefas' });
+    }
+
+    test('antes do 1º contato, ele é uma linha de "Tarefas em aberto", com prazo, situação e o "Registrar" que leva à 7.0', async () => {
+      await abrirComoGestora(semContato);
+      const linha = linhas().find((l) => l.textContent?.includes('1º contato com a SME (5 dias úteis)'))!;
+      expect(linha).toHaveTextContent(NOME);
+      expect(linha).toHaveTextContent('30/11');
+      expect(linha).toHaveTextContent('vencida');
+      expect(within(linha).getByRole('link', { name: `Registrar: 1º contato com a SME (5 dias úteis), ${NOME}` })).toHaveAttribute('href', `${R}/coordenador/inicio/${NOVO.id}`);
+      expect(screen.queryByRole('region', { name: 'Início em município novo' })).toBeNull();
+      // A linha segue os filtros do topo.
+      const outraUf = DADOS.municipios.find((m) => m.gestora_referencia === NOVO.gestora_referencia && m.uf !== NOVO.uf)!.uf;
+      await userEvent.selectOptions(screen.getByLabelText('UF'), outraUf);
+      expect(screen.queryByText('1º contato com a SME (5 dias úteis)')).toBeNull();
+    });
+
+    test('depois do 1º contato, o bloco diz o passo de agora, sem "1º contato" no link; com o filtro de tipo, sai', async () => {
+      await abrirComoGestora(DADOS);
+      expect(screen.queryByText('1º contato com a SME (5 dias úteis)')).toBeNull();
+      const bloco = screen.getByRole('region', { name: 'Início em município novo' });
+      expect(within(bloco).getByRole('link', { name: `Início no município · ${NOME}` })).toHaveAttribute('href', `${R}/coordenador/inicio/${NOVO.id}`);
+      expect(bloco).toHaveTextContent('agora: reunião de articulação com a SME');
+      await userEvent.selectOptions(screen.getByLabelText('Tipo'), 'resposta');
+      expect(screen.queryByRole('region', { name: 'Início em município novo' })).toBeNull();
+    });
+
+    test('F-2: a SPE não tem o caminho de início na lista (a articulação é do coordenador e da gestora de referência)', async () => {
+      renderTelaSemaforo(`${R}/tarefas`, semContato);
+      await screen.findByRole('heading', { level: 1, name: 'Tarefas' });
+      expect(screen.queryByRole('region', { name: 'Início em município novo' })).toBeNull();
+      expect(screen.queryByText('1º contato com a SME (5 dias úteis)')).toBeNull();
+    });
   });
 });

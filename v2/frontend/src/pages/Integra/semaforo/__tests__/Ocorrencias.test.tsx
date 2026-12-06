@@ -12,6 +12,9 @@ import { beforeEach, describe, expect, it, test, vi } from 'vitest';
 import { definirLarguraTela } from '../../../../test/larguraTela';
 
 import { avaliarMunicipio, gerarDadosSemaforo, HISTORIAS_SEMAFORO, periodoDoCiclo, type DadosSemaforo } from '../dados';
+import { PerfilContext, perfilPorChave } from '../navegacao';
+import RegistroDeOcorrencia from '../Ocorrencias';
+import { gestoraDaDemonstracao } from '../rede';
 import { explicarCor, statusDaOcorrencia, textoDataHora } from '../regras';
 import SemaforoRoutes from '../SemaforoRoutes';
 import { SemaforoDemoProvider, useSemaforoDemo } from '../SemaforoDemoContext';
@@ -29,7 +32,7 @@ const CARTEIRA_DE_SOBRAL = DADOS.municipios.filter((m) => m.gestora_referencia =
 const DE_OUTRA_GESTORA = DADOS.municipios.find((m) => m.gestora_referencia !== GESTORA_DE_SOBRAL)!;
 /** Os dois municípios dos contatos sem resposta: amarelos, fora das histórias e da pauta do Comitê. */
 const CANDEIAS = idDe({ nome: 'Candeias', uf: 'BA' });
-const AQUIRAZ = idDe({ nome: 'Aquiraz', uf: 'CE' });
+const PETROLINA = idDe({ nome: 'Petrolina', uf: 'PE' });
 const RECLAMACAO_DE_HORIZONTE = DADOS.ocorrencias.find((o) => o.municipio === HORIZONTE && o.tipo === 'reclamacao')!;
 const INICIO_DO_CICLO = periodoDoCiclo(DADOS.ciclo_atual).inicio;
 /** Uma ocorrência de 2026 num ciclo já publicado, ainda não encerrada. */
@@ -302,14 +305,14 @@ describe('os dados simulados de "Minhas ocorrências" (X-03)', () => {
     const semResposta = DADOS.ocorrencias.filter((o) => o.respondida_em === null);
     expect(semResposta.map((o) => [o.municipio, o.data, statusDaOcorrencia(o), o.registrada_por])).toEqual([
       [CANDEIAS, '2026-12-06', 'aberta', 'relacionamento'],
-      [AQUIRAZ, '2026-12-03', 'encaminhada', 'relacionamento'],
+      [PETROLINA, '2026-12-03', 'encaminhada', 'relacionamento'],
     ]);
     // Tratada em 48 h = encaminhada (plano, pergunta 12).
     expect(semResposta[1]!.encaminhada_em).toBe('2026-12-03T16:05:00-03:00');
-    // A de Candeias é a "ocorrência a tratar" do painel da gestora (PR H); Aquiraz fica fora das histórias.
+    // A de Candeias é a "ocorrência a tratar" do painel da gestora (PR H); Petrolina fica fora das histórias.
     const historias = Object.values(HISTORIAS_SEMAFORO).map(idDe);
     expect(historias).toContain(CANDEIAS);
-    expect(historias).not.toContain(AQUIRAZ);
+    expect(historias).not.toContain(PETROLINA);
     // Não dependem da decisão 32, que o plano derruba (PR C: janela de 3 meses, todas as origens): os dois municípios
     // têm formação no ano, e nenhuma outra ocorrência no ano. 1 leve dá amarelo, e o amarelo publicado continua.
     for (const o of semResposta) {
@@ -337,7 +340,7 @@ describe('os dados simulados de "Minhas ocorrências" (X-03)', () => {
         .map((s) => explicarCor(s.ciclos.at(-1)!.resultado));
     expect(frasesDosVermelhos(DADOS)).toEqual(frasesDosVermelhos(sem));
     // No ciclo em andamento, a leve é o motivo do amarelo, e o amarelo é o que o Comitê já tinha publicado.
-    for (const id of [CANDEIAS, AQUIRAZ]) {
+    for (const id of [CANDEIAS, PETROLINA]) {
       const s = avaliarMunicipio(DADOS, id);
       expect(s.cor_vigente).toBe('amarelo');
       expect(s.ciclos.at(-1)!.resultado).toMatchObject({ cor: 'amarelo', motivo: 'pior_indicador', decisivos: ['ocorrencias'] });
@@ -452,7 +455,7 @@ describe('Tela 8 · Registro de ocorrência (v3_p09)', { timeout: 30000 }, () =>
     const itens = within(z5).getAllByRole('listitem');
     expect(itens.map((li) => li.textContent)).toEqual([
       'Horizonte-CE · 30/11respondida',
-      'Aquiraz-CE · 03/12encaminhada',
+      'Petrolina-PE · 03/12encaminhada',
       'Candeias-BA · 06/12aberta',
     ]);
     // p9 Z5: respondida verde, encaminhada âmbar e aberta cinza, já ao abrir a tela.
@@ -477,8 +480,8 @@ describe('Tela 8 · Registro de ocorrência (v3_p09)', { timeout: 30000 }, () =>
     expect(screen.queryByRole('alert')).toBeNull();
     // As 3 últimas registradas, na ordem da data do contato que a lista mostra.
     expect(within(zona('Minhas ocorrências')).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
-      'Sobral-CE · 01/11respondida',
-      'Aquiraz-CE · 03/12encaminhada',
+      `Sobral-CE · ${INICIO_DO_CICLO.slice(8, 10)}/${INICIO_DO_CICLO.slice(5, 7)}respondida`,
+      'Petrolina-PE · 03/12encaminhada',
       'Candeias-BA · 06/12aberta',
     ]);
   });
@@ -494,7 +497,7 @@ describe('Tela 8 · Registro de ocorrência (v3_p09)', { timeout: 30000 }, () =>
     await user.click(screen.getByRole('button', { name: 'Registrar ocorrência' }));
     expect(within(zona('Minhas ocorrências')).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
       'Sobral-CE · 01/12aberta',
-      'Aquiraz-CE · 03/12encaminhada',
+      'Petrolina-PE · 03/12encaminhada',
       'Candeias-BA · 06/12aberta',
     ]);
     await user.click(within(screen.getByRole('navigation', { name: 'Telas do Semáforo' })).getByRole('link', { name: 'Minhas ocorrências' }));
@@ -771,6 +774,26 @@ describe('Tela 8 · Registro de ocorrência (v3_p09)', { timeout: 30000 }, () =>
     const opcoes = [...document.getElementById(lista)!.querySelectorAll('option')].map((o) => o.getAttribute('value'));
     expect([...opcoes].sort()).toEqual([...CARTEIRA_DE_SOBRAL].sort());
   });
+
+  test('decisão de 04/12 (C4): a gestora sem ?gestora e sem painel acha só a carteira da gestora padrão da demonstração', () => {
+    const padrao = gestoraDaDemonstracao(DADOS, null)!;
+    const carteira = DADOS.municipios.filter((m) => m.gestora_referencia === padrao.id).map((m) => `${m.nome}-${m.uf}`);
+    render(
+      <MemoryRouter initialEntries={[`${R}/ocorrencia/nova`]}>
+        <SemaforoDemoProvider dados={DADOS}>
+          <PerfilContext.Provider
+            value={{ perfil: perfilPorChave('gestora_referencia'), escolher: () => undefined, gestoraDaDemo: null, escolherGestora: () => undefined }}
+          >
+            <RegistroDeOcorrencia />
+          </PerfilContext.Provider>
+        </SemaforoDemoProvider>
+      </MemoryRouter>,
+    );
+    const lista = screen.getByLabelText('Município').getAttribute('list')!;
+    const opcoes = [...document.getElementById(lista)!.querySelectorAll('option')].map((o) => o.getAttribute('value'));
+    expect(carteira.length).toBeLessThan(DADOS.municipios.length);
+    expect([...opcoes].sort()).toEqual([...carteira].sort());
+  });
 });
 
 describe('X-03 · Minhas ocorrências (sem desenho)', { timeout: 30000 }, () => {
@@ -790,7 +813,7 @@ describe('X-03 · Minhas ocorrências (sem desenho)', { timeout: 30000 }, () => 
     expect(linhas).toHaveLength(minhas.length);
     // Da data do contato mais nova para a mais antiga (a coluna mostrada).
     expect(linhas[0]).toHaveTextContent('Candeias-BA');
-    expect(linhas[1]).toHaveTextContent('Aquiraz-CE');
+    expect(linhas[1]).toHaveTextContent('Petrolina-PE');
     // D5: o Relacionamento não abre a Ficha.
     expect(within(tabela).queryByRole('link')).toBeNull();
   });
@@ -857,13 +880,19 @@ describe('X-03 · Minhas ocorrências (sem desenho)', { timeout: 30000 }, () => 
 });
 
 describe('T8-08 · a gestora revê o tipo na aba de ocorrências da Ficha', { timeout: 30000 }, () => {
-  // A partir de 1600 px, as "Ações da gestora" ficam na linha (abaixo disso, na linha expandida).
+  // T2-08: as "Ações da gestora" ficam na linha expandida, em qualquer largura (o desenho tem só as 6 colunas).
   beforeEach(() => definirLarguraTela(1600));
+  const DE_30_11 = 'ocorrência de 30/11/2026 às 10:15';
+  /** Abre o "+" da linha da ocorrência, onde ficam as ações da gestora. */
+  async function abrirAcoes(user: ReturnType<typeof userEvent.setup>, de: string | RegExp = DE_30_11): Promise<void> {
+    await user.click(screen.getByRole('button', { name: typeof de === 'string' ? `Expandir linha de ${de}` : de }));
+  }
 
   test('a gestora de referência revê a reclamação para leve: o original fica escrito e o vermelho não cai', async () => {
     const user = userEvent.setup();
     abrir(`${R}/municipio/${HORIZONTE}`);
     await screen.findByRole('heading', { level: 1, name: 'Ficha do município' });
+    await abrirAcoes(user);
     await user.click(screen.getByRole('button', { name: /^Rever para leve a ocorrência de 30\/11\/2026 às 10:15/ }));
     const aviso = screen.getByRole('status', { name: 'Revisão do tipo' });
     expect(aviso).toHaveTextContent('Tipo revisto: a ocorrência de 30/11/2026 às 10:15 era reclamação e agora é leve. O tipo original fica guardado.');
@@ -885,6 +914,7 @@ describe('T8-08 · a gestora revê o tipo na aba de ocorrências da Ficha', { ti
     await user.click(screen.getByRole('button', { name: 'Registrar ocorrência' }));
     await user.click(screen.getByRole('button', { name: 'Ir à Ficha de Sobral' }));
     await screen.findByRole('heading', { level: 1, name: 'Ficha do município' });
+    await abrirAcoes(user, /^Expandir linha de ocorrência de 07\/12\/2026/);
     await user.click(screen.getByRole('button', { name: /^Rever para leve a ocorrência de 07\/12\/2026/ }));
     expect(screen.getByRole('status', { name: 'Revisão do tipo' })).toHaveTextContent(
       'Cor em vigor: Vermelho provisório desde 07/12: aguarda o Comitê. O vermelho não cai sozinho: a SPE seria avisada e o Comitê decide.',
@@ -902,21 +932,24 @@ describe('T8-08 · a gestora revê o tipo na aba de ocorrências da Ficha', { ti
     abrir(`${R}/municipio/${HORIZONTE}`, comHorizonte({ status: 'aberta', respondida_em: null }));
     await screen.findByRole('heading', { level: 1, name: 'Ficha do município' });
     const linha = (): HTMLElement => linhaCom(screen.getByRole('table', { name: 'Ocorrências' }), '30/11');
+    // As ações ficam na linha expandida, logo abaixo da linha.
+    const acoes = (): HTMLElement => linha().nextElementSibling as HTMLElement;
     const de = 'a ocorrência de 30/11/2026 às 10:15';
     // O 1º selo da linha é o do tipo; o 2º, o da coluna Status.
     const status = (): Element | undefined => linha().querySelectorAll('.sem-selo')[1];
-    const resposta = (): HTMLElement => within(linha()).getAllByRole('cell').at(-2)!;
+    const resposta = (): HTMLElement => within(linha()).getAllByRole('cell').at(-1)!;
     expect(status()).toHaveTextContent('aberta');
-    await user.click(within(linha()).getByRole('button', { name: `Encaminhar ${de}` }));
+    await abrirAcoes(user);
+    await user.click(within(acoes()).getByRole('button', { name: `Encaminhar ${de}` }));
     expect(status()).toHaveTextContent('encaminhada');
     expect(resposta()).toHaveTextContent(/^—$/);
-    await user.click(within(linha()).getByRole('button', { name: `Marcar respondida ${de}` }));
+    await user.click(within(acoes()).getByRole('button', { name: `Marcar respondida ${de}` }));
     expect(status()).toHaveTextContent('respondida');
     // Decisão 50: as horas corridas de 30/11 às 10:15 até hoje.
     expect(resposta()).toHaveTextContent(/^\d+ h$/);
-    await user.click(within(linha()).getByRole('button', { name: `Encerrar ${de}` }));
+    await user.click(within(acoes()).getByRole('button', { name: `Encerrar ${de}` }));
     expect(status()).toHaveTextContent('encerrada');
-    expect(within(linha()).queryByRole('button', { name: /^(Encaminhar|Marcar respondida|Encerrar) / })).toBeNull();
+    expect(within(acoes()).queryByRole('button', { name: /^(Encaminhar|Marcar respondida|Encerrar) / })).toBeNull();
   });
 
   test('WCAG 2.4.3 e 4.1.3: pelo teclado, cada mudança de status é anunciada, e o "Encerrar" leva o foco ao selo', async () => {
@@ -926,6 +959,7 @@ describe('T8-08 · a gestora revê o tipo na aba de ocorrências da Ficha', { ti
     const aviso = screen.getByRole('status', { name: 'Status da ocorrência' });
     expect(aviso).toBeEmptyDOMElement();
     const de = 'a ocorrência de 30/11/2026 às 10:15';
+    await abrirAcoes(user);
     screen.getByRole('button', { name: `Encaminhar ${de}` }).focus();
     await user.keyboard('{Enter}');
     expect(aviso).toHaveTextContent('Ocorrência de 30/11/2026 às 10:15: encaminhada.');
@@ -939,14 +973,26 @@ describe('T8-08 · a gestora revê o tipo na aba de ocorrências da Ficha', { ti
     expect(screen.queryByRole('button', { name: `Encerrar ${de}` })).toBeNull();
     expect(document.activeElement).not.toBe(document.body);
     expect(document.activeElement).toHaveTextContent(/^encerrada$/);
-    expect(linhaCom(screen.getByRole('table', { name: 'Ocorrências' }), '30/11')).toContainElement(document.activeElement as HTMLElement);
+    // O selo das ações, na linha expandida da mesma ocorrência.
+    expect(linhaCom(screen.getByRole('table', { name: 'Ocorrências' }), '30/11').nextElementSibling).toContainElement(document.activeElement as HTMLElement);
     expect(aviso).toHaveTextContent('Ocorrência de 30/11/2026 às 10:15: encerrada.');
   });
 
   test('o ciclo publicado nunca muda: a ocorrência de um ciclo fechado não tem "Rever", só o status', async () => {
-    abrir(`${R}/municipio/${DE_CICLO_FECHADO.municipio}`);
+    const user = userEvent.setup();
+    // Decisão de 04/12 (C1): as ações são da gestora de referência do município; aqui, a gestora padrão da demonstração.
+    const padrao = gestoraDaDemonstracao(DADOS, null)!.id;
+    const fechada = DADOS.ocorrencias.find(
+      (o) =>
+        o.data < INICIO_DO_CICLO &&
+        o.data.startsWith('2026-') &&
+        o.status !== 'encerrada' &&
+        DADOS.municipios.find((m) => m.id === o.municipio)!.gestora_referencia === padrao,
+    )!;
+    abrir(`${R}/municipio/${fechada.municipio}`);
     await screen.findByRole('heading', { level: 1, name: 'Ficha do município' });
-    const de = `a ocorrência de ${textoDataHora(DE_CICLO_FECHADO.registrada_em)}`;
+    const de = `a ocorrência de ${textoDataHora(fechada.registrada_em)}`;
+    await abrirAcoes(user, `ocorrência de ${textoDataHora(fechada.registrada_em)}`);
     expect(screen.getByRole('button', { name: `Encerrar ${de}` })).toBeInTheDocument();
     expect(screen.queryAllByRole('button').filter((b) => /^Rever para /.test(b.getAttribute('aria-label') ?? '') && b.getAttribute('aria-label')!.endsWith(de))).toEqual([]);
   });
@@ -955,6 +1001,8 @@ describe('T8-08 · a gestora revê o tipo na aba de ocorrências da Ficha', { ti
     const user = userEvent.setup();
     abrir(`${R}/comite`);
     await screen.findByRole('heading', { level: 1, name: 'Painel do Comitê de Satisfação' });
+    // Na Tela 1, o cartão abre a decisão (zona 6), e o nome no título dela leva à Ficha.
+    await user.click(screen.getByRole('button', { name: /^Horizonte-CE / }));
     const daFicha = screen.getAllByRole('link').find((l) => l.getAttribute('href') === `${R}/municipio/${HORIZONTE}`)!;
     await user.click(daFicha);
     await screen.findByRole('heading', { level: 1, name: 'Ficha do município' });
@@ -966,6 +1014,7 @@ describe('T8-08 · a gestora revê o tipo na aba de ocorrências da Ficha', { ti
     const user = userEvent.setup();
     abrir(`${R}/municipio/${HORIZONTE}`);
     await screen.findByRole('heading', { level: 1, name: 'Ficha do município' });
+    await abrirAcoes(user);
     await user.click(screen.getByRole('button', { name: /^Rever para leve a ocorrência de 30\/11\/2026 às 10:15/ }));
     await user.click(screen.getByRole('button', { name: /^Encerrar a ocorrência de 30\/11\/2026 às 10:15/ }));
     expect(screen.getByRole('status', { name: 'Revisão do tipo' })).not.toBeEmptyDOMElement();
@@ -984,6 +1033,7 @@ describe('T8-08 · a gestora revê o tipo na aba de ocorrências da Ficha', { ti
     try {
       abrir(`${R}/municipio/${HORIZONTE}`, comHorizonte({ status: 'aberta', respondida_em: null }));
       await screen.findByRole('heading', { level: 1, name: 'Ficha do município' });
+      await abrirAcoes(user);
       await user.click(screen.getByRole('button', { name: /^Rever para leve a ocorrência de 30\/11\/2026 às 10:15/ }));
       expect(rolar).toHaveBeenLastCalledWith({ block: 'nearest' });
       expect(rolar.mock.contexts.at(-1)).toBe(screen.getByRole('status', { name: 'Revisão do tipo' }));

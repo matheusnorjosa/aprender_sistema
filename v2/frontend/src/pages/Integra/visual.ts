@@ -43,6 +43,11 @@ export const VISUAL_SEMAFORO = {
   borda: '#dfece3',
   /** Botão principal e bolinha verde das zonas, com texto branco: o #2aac55 do desenho dá 2,95:1 (C1). */
   principal: '#218743',
+  /**
+   * Botão principal desabilitado, com texto branco, como no desenho (i4 p02, "Publicar Semáforo"): o controle inativo fica
+   * fora do contraste mínimo (WCAG 1.4.3), e o motivo vai escrito ao lado.
+   */
+  principalApagado: '#a9dcb8',
   /** Borda de 2 px da seleção e sublinhado da aba ativa, 3:1 no branco (o #2aac55 dá 2,95). */
   destaque: '#29aa54',
   /** Bolinha vermelha das zonas, com número branco: o #d64541 do desenho dá 4,39 e o #d34440 da especificação, 4,496. */

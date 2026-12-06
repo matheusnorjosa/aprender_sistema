@@ -1,7 +1,7 @@
 /**
  * Os feriados nacionais e do Ceará do ano, os mesmos de `backend/apps/core/services/business_calendar_service.py`
- * (sem os de Fortaleza): a lista da aba "Feriados" da Tela 11. A conta dos prazos ainda não os desconta (decisão 33);
- * os dias úteis com feriado entram com as tarefas do plano (PR F).
+ * (sem os de Fortaleza): a lista da aba "Feriados" da Tela 11. Os prazos das tarefas da cor (d3 p14, regra 1; motor2) e
+ * os do ciclo (D31) os descontam (`somarDiasUteisComFeriados`).
  */
 export interface Feriado {
   /** AAAA-MM-DD. */
@@ -54,4 +54,63 @@ export function feriadosDoAno(ano: number): Feriado[] {
     { data: fixo(12, 25), nome: 'Natal', abrangencia: 'Nacional' },
   ];
   return lista.sort((x, y) => x.data.localeCompare(y.data));
+}
+
+const doAno = new Map<number, Set<string>>();
+
+/** De segunda a sexta e fora dos feriados nacionais e do Ceará. */
+export function ehDiaUtil(data: string): boolean {
+  const semana = new Date(`${data}T00:00:00Z`).getUTCDay();
+  if (semana === 0 || semana === 6) return false;
+  const ano = Number(data.slice(0, 4));
+  let datas = doAno.get(ano);
+  if (!datas) doAno.set(ano, (datas = new Set(feriadosDoAno(ano).map((f) => f.data))));
+  return !datas.has(data);
+}
+
+/** Os dias úteis de cada ano, em ordem, e a posição de cada dia do ano entre eles (a conta pede milhares de vezes). */
+const uteisDoAno = new Map<number, { uteis: string[]; antes: Map<string, number> }>();
+
+function calendarioDoAno(ano: number): { uteis: string[]; antes: Map<string, number> } {
+  let c = uteisDoAno.get(ano);
+  if (c) return c;
+  c = { uteis: [], antes: new Map() };
+  for (let t = Date.UTC(ano, 0, 1); new Date(t).getUTCFullYear() === ano; t += 86_400_000) {
+    const d = texto(new Date(t));
+    // Quantos dias úteis do ano vêm antes deste dia (ele não conta).
+    c.antes.set(d, c.uteis.length);
+    if (ehDiaUtil(d)) c.uteis.push(d);
+  }
+  uteisDoAno.set(ano, c);
+  return c;
+}
+
+/** O último dia útil antes de `data` (com os feriados): na segunda, a sexta. */
+export function diaUtilAnterior(data: string): string {
+  const dia = new Date(`${data}T00:00:00Z`);
+  do dia.setUTCDate(dia.getUTCDate() - 1);
+  while (!ehDiaUtil(dia.toISOString().slice(0, 10)));
+  return dia.toISOString().slice(0, 10);
+}
+
+/** O próprio dia, se for dia útil; senão, o dia útil seguinte (com os feriados). */
+export function emDiaUtilComFeriados(data: string): string {
+  return ehDiaUtil(data) ? data : somarDiasUteisComFeriados(data, 1);
+}
+
+/**
+ * Dias úteis com os feriados (D31): o prazo do relatório do ciclo (5º dia útil depois do fim, 19/10/2026 → 26/10) e o
+ * "pendente" do Indicador 3. O dia de partida não conta.
+ */
+export function somarDiasUteisComFeriados(data: string, dias: number): string {
+  let ano = Number(data.slice(0, 4));
+  const { antes } = calendarioDoAno(ano);
+  let { uteis } = calendarioDoAno(ano);
+  // A posição do primeiro dia útil depois de `data`.
+  let i = antes.get(data)! + (ehDiaUtil(data) ? 1 : 0) + dias - 1;
+  while (i >= uteis.length) {
+    i -= uteis.length;
+    ({ uteis } = calendarioDoAno(++ano));
+  }
+  return uteis[i]!;
 }

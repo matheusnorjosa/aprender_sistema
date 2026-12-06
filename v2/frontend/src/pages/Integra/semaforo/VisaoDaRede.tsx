@@ -2,8 +2,8 @@
  * Tela 5, Semáforo · visão geral da rede (v3_p06), e a tela Municípios, que é o modo Lista dela (X-02, sem desenho
  * no PDF). Especificação de fidelidade de 02/12/2026: T5-01 a T5-10, D14 e os links N30 a N34.
  *
- * Só leitura: a Líder do NFP e as gestoras consultam a rede publicada; a gestora de referência, só a carteira dela
- * (V2 p4). O ciclo, o modo e os filtros ficam no endereço (`?ciclo=`, `?modo=lista`, `?todos=1`, `?uf=`…), para a Ficha
+ * Só leitura: a Líder do NFP e as gestoras consultam a rede publicada; pela decisão de 04/12, a gestora de referência
+ * também vê a rede inteira, com o filtro e a coluna Gestora (as ações ficam só na carteira dela, na Ficha). O ciclo, o modo e os filtros ficam no endereço (`?ciclo=`, `?modo=lista`, `?todos=1`, `?uf=`…), para a Ficha
  * voltar à mesma rede. Cada quadro e cada nome abrem a Ficha (L5): só quem abre a Ficha tem esta tela no menu.
  *
  * Arranjo (4.2): o mosaico e a coluna das zonas 4 e 5 ficam lado a lado enquanto o painel tem largura para os dois
@@ -19,6 +19,8 @@ import { Grid } from 'antd';
 
 import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../../components/ResponsiveTable';
 import { formatarDia } from '../ica/componentes/estilos';
+import { useMunicipiosInativos } from '../dados/municipiosInativos';
+import MarcaMunicipioInativo, { MarcaInativoNoControle, TEXTO_INATIVO } from '../MarcaMunicipioInativo';
 import { VISUAL_SEMAFORO } from '../visual';
 import { coordenadoresDoMunicipio, nomeDoMunicipio } from './componentes/corEAlerta';
 import { AvisoQuemVe } from './componentes/PecasDoRegistro';
@@ -36,8 +38,8 @@ import {
   type Filtro,
 } from './componentes/PecasDoDesenho';
 import type { MunicipioSemaforo } from './dados';
-import { RAIZ, usePerfil } from './navegacao';
-import { ciclosPublicados, encontrosDeBalanco, gestoraDaDemonstracao, retratoDaRede, rotuloDoCiclo, type QuadroDaRede } from './rede';
+import { RAIZ } from './navegacao';
+import { ciclosPublicados, encontrosDeBalanco, retratoDaRede, rotuloDoCiclo, type QuadroDaRede } from './rede';
 import { ROTULO_COR } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
 import { useEstadoDaFicha } from './voltarDaFicha';
@@ -65,13 +67,20 @@ function NomeComUf({ municipio }: { municipio: MunicipioSemaforo }): JSX.Element
   return <>{`${municipio.nome}-\u2060${municipio.uf}`}</>;
 }
 
-/** O nome do município: link para a Ficha (L5). */
+/**
+ * O nome do município: link para a Ficha (L5). Num `<span>` só com o ⚠️: nas listas com `justify-between` (Z4 e Z5),
+ * o par conta como um item, e o ⚠️ fica colado ao nome em vez de ir para o meio da linha.
+ */
 function NomeDoMunicipio({ municipio }: { municipio: MunicipioSemaforo }): JSX.Element {
   const estado = useEstadoDaFicha();
   return (
-    <Link to={`${RAIZ}/municipio/${municipio.id}`} state={estado}>
-      <NomeComUf municipio={municipio} />
-    </Link>
+    <span>
+      <Link to={`${RAIZ}/municipio/${municipio.id}`} state={estado}>
+        <NomeComUf municipio={municipio} />
+      </Link>
+      {/* Fora do link: o ⚠️ tem foco próprio. */}
+      <MarcaMunicipioInativo nome={municipio.nome} uf={municipio.uf} />
+    </span>
   );
 }
 
@@ -85,7 +94,9 @@ function Quadro({ q }: { q: QuadroDaRede }): JSX.Element {
   const { fundo, texto } = tons[q.cor];
   const tendencia = mudou(q);
   const provisorio = q.provisorio_desde && textoProvisorio(q.provisorio_desde);
-  const nomeLido = [nomeDoMunicipio(q.municipio), ROTULO_COR[q.cor], q.motivo, provisorio, tendencia].filter(Boolean).join(', ');
+  const { ehInativo } = useMunicipiosInativos();
+  const inativo = ehInativo(q.municipio.nome, q.municipio.uf) && TEXTO_INATIVO;
+  const nomeLido = [nomeDoMunicipio(q.municipio), inativo, ROTULO_COR[q.cor], q.motivo, provisorio, tendencia].filter(Boolean).join(', ');
   return (
     // A borda transparente só aparece no alto contraste do Windows, onde o fundo some; com ela, 7 px por dentro dão os
     // mesmos 8 px de margem. Abaixo de 360 px (o zoom de 400%), 4 px dos lados: com 8, "Rondonópolis-MT" passava 4 px
@@ -97,14 +108,21 @@ function Quadro({ q }: { q: QuadroDaRede }): JSX.Element {
       className="group block h-full rounded-lg border border-solid border-transparent px-[3px] py-[7px] text-[15px] leading-snug text-[#1f1f1f] no-underline min-[360px]:px-[7px]"
       style={{ background: fundo }}
     >
-      <span className="flex items-start justify-between gap-1">
+      <span className="flex flex-wrap items-start justify-between gap-x-1">
         {/* 14 px: "Rondonópolis-MT" e "Felixlândia-MG", com a seta, cabem numa linha no quadro de 4 por linha a 1280 px.
-            min-w-0 e overflow-wrap: só quando o nome não cabe nem assim (o espaçamento de texto da WCAG 1.4.12), ele
-            quebra dentro do quadro, em vez de empurrar a seta para cima do quadro vizinho. */}
-        <span className="min-w-0 text-[14px] font-bold [overflow-wrap:anywhere] group-hover:underline">
+            Base 0 e crescer: a largura mínima do nome é a da palavra mais longa, então o nome de várias palavras quebra
+            entre as palavras e a seta fica no alto, na 1ª linha, como no desenho. A seta só desce quando a palavra mais
+            longa não cabe com ela ("Indianópolis-MG"). max-w-full e break-word: o nome nunca passa do quadro, e só a
+            palavra que não cabe nem sozinha (o espaçamento de texto da WCAG 1.4.12) parte dentro dele. */}
+        <span className="max-w-full grow basis-0 text-[14px] font-bold [overflow-wrap:break-word] group-hover:underline">
           <NomeComUf municipio={q.municipio} />
+          <MarcaInativoNoControle nome={q.municipio.nome} uf={q.municipio.uf} />
         </span>
-        {tendencia && <SetaDaTendencia tipo={tendencia} cor={texto} />}
+        {tendencia && (
+          <span className="ml-auto">
+            <SetaDaTendencia tipo={tendencia} cor={texto} />
+          </span>
+        )}
       </span>
       {/* 13 px, abaixo do nome, como no desenho (o nome é ~1,2 vez a cor e o motivo). */}
       <span className="block text-[13px] font-semibold" style={{ color: texto }}>
@@ -238,10 +256,9 @@ function CorDaLinha({ q }: { q: QuadroDaRede }): JSX.Element {
 /**
  * T5-08 e X-02: a lista, com as colunas Município, Cor, Tendência, Motivo, Gestora e Coordenador. Tabela a partir de
  * 576 px, inteira de 992 px para cima (a 768, Gestora e Coordenador vão para a linha expandida); abaixo de 576, um
- * cartão por município com os mesmos rótulos (4.2). Com `semGestora` (a carteira da gestora de referência), sem a
- * coluna Gestora, que repetiria o nome dela em todas as linhas.
+ * cartão por município com os mesmos rótulos (4.2).
  */
-function ListaDaRede({ quadros, semGestora }: { quadros: readonly QuadroDaRede[]; semGestora: boolean }): JSX.Element {
+function ListaDaRede({ quadros }: { quadros: readonly QuadroDaRede[] }): JSX.Element {
   const { dados } = useSemaforoDemo();
   const celular = Grid.useBreakpoint().sm !== true;
   const gestora = (m: MunicipioSemaforo): string => dados.pessoas.find((p) => p.id === m.gestora_referencia)?.nome ?? '—';
@@ -254,7 +271,7 @@ function ListaDaRede({ quadros, semGestora }: { quadros: readonly QuadroDaRede[]
     { titulo: 'Tendência', valor: (q) => <TendenciaDaLinha q={q} />, coluna: { width: 140, responsive: VISIVEL_A_PARTIR.sm } },
     { titulo: 'Motivo', valor: (q) => q.motivo ?? '—', coluna: { responsive: VISIVEL_A_PARTIR.md } },
     // A 1024 e a 1280 px, a tabela inteira (4.2).
-    ...(semGestora ? [] : [{ titulo: 'Gestora', valor: (q: QuadroDaRede) => gestora(q.municipio), coluna: { responsive: VISIVEL_A_PARTIR.lg } }]),
+    { titulo: 'Gestora', valor: (q) => gestora(q.municipio), coluna: { responsive: VISIVEL_A_PARTIR.lg } },
     { titulo: 'Coordenador', valor: (q) => coordenadores(q.municipio), coluna: { responsive: VISIVEL_A_PARTIR.lg } },
   ];
 
@@ -476,7 +493,6 @@ const CORES_DO_FILTRO = [
 /** A rede publicada (Tela 5); com `somenteLista`, a tela Municípios: só os filtros e a lista (X-02). */
 export default function VisaoDaRede({ somenteLista = false }: { somenteLista?: boolean }): JSX.Element {
   const { dados, situacoes } = useSemaforoDemo();
-  const { perfil, gestoraDaDemo } = usePerfil();
   const [busca, setBusca] = useSearchParams();
   const publicados = useMemo(() => ciclosPublicados(dados), [dados]);
   const ciclo = publicados.find((p) => p.ciclo === busca.get('ciclo')) ?? publicados[0];
@@ -512,11 +528,10 @@ export default function VisaoDaRede({ somenteLista = false }: { somenteLista?: b
 
   if (!ciclo) return <p className="m-0">Nenhum ciclo publicado ainda.</p>;
 
-  // V2 p4: a gestora de referência consulta só a carteira dela, sem o filtro de gestora. Na demonstração, a do painel
-  // dela ("Meu painel"). O `?gestora=` daqui não vale: é o filtro da Líder, que voltava pelo Voltar do navegador.
-  const carteira = perfil.chave === 'gestora_referencia' ? gestoraDaDemonstracao(dados, gestoraDaDemo) : undefined;
+  // Decisão de 04/12: todas as gestoras consultam a rede inteira, com o filtro "Gestora de referência" (antes, a gestora
+  // de referência via só a carteira dela, V2 p4).
   const filtro = {
-    gestora: carteira ? String(carteira.id) : valor('gestora'),
+    gestora: valor('gestora'),
     coordenador: valor('coordenador'),
     projeto: valor('projeto'),
     uf: valor('uf'),
@@ -534,9 +549,7 @@ export default function VisaoDaRede({ somenteLista = false }: { somenteLista?: b
 
   const comTodas = (chave: keyof typeof opcoes, todas: string) => [['', todas] as const, ...opcoes[chave]];
   const filtros: Filtro[] = [
-    ...(carteira
-      ? []
-      : [{ id: 'rede-gestora', rotulo: 'Gestora de referência', valor: filtro.gestora, opcoes: comTodas('gestora', 'Todas'), aoMudar: (v: string) => mudar('gestora', v), classe: NOME_CURTO }]),
+    { id: 'rede-gestora', rotulo: 'Gestora de referência', valor: filtro.gestora, opcoes: comTodas('gestora', 'Todas'), aoMudar: (v) => mudar('gestora', v), classe: NOME_CURTO },
     { id: 'rede-coordenador', rotulo: 'Coordenador', valor: filtro.coordenador, opcoes: comTodas('coordenador', 'Todos'), aoMudar: (v) => mudar('coordenador', v), classe: NOME_CURTO },
     { id: 'rede-projeto', rotulo: 'Projeto', valor: filtro.projeto, opcoes: comTodas('projeto', 'Todos'), aoMudar: (v) => mudar('projeto', v), classe: NOME_CURTO },
     { id: 'rede-uf', rotulo: 'UF', valor: filtro.uf, opcoes: comTodas('uf', 'Todas'), aoMudar: (v) => mudar('uf', v) },
@@ -563,8 +576,6 @@ export default function VisaoDaRede({ somenteLista = false }: { somenteLista?: b
           </span>
         </h2>
         <SeloNeutro>publicado em {diaMes(ciclo.publicado_em)}</SeloNeutro>
-        {/* Sem o filtro "Gestora de referência", a tela diz de quem é a carteira. */}
-        {carteira && <SeloNeutro>carteira de {carteira.nome}</SeloNeutro>}
         {!somenteLista && <MosaicoOuLista lista={lista} aoTrocar={(ehLista) => mudar('modo', ehLista ? 'lista' : null, true)} />}
       </div>
       <div className="mt-3">
@@ -606,10 +617,10 @@ export default function VisaoDaRede({ somenteLista = false }: { somenteLista?: b
                 </p>
               )}
               {somenteLista ? (
-                <ListaDaRede quadros={visiveis} semGestora={Boolean(carteira)} />
+                <ListaDaRede quadros={visiveis} />
               ) : (
                 <AteVerTodos quadros={visiveis} todos={todos}>
-                  {(mostrados) => <ListaDaRede quadros={mostrados} semGestora={Boolean(carteira)} />}
+                  {(mostrados) => <ListaDaRede quadros={mostrados} />}
                 </AteVerTodos>
               )}
             </>

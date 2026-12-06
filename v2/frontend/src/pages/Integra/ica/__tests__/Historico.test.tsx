@@ -7,6 +7,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { IntegraDemoProvider, useIntegraDemo } from '../../dados/IntegraDemoContext';
 import { gerarDadosSimulados } from '../../dados/gerador';
+import { definirMunicipiosInativos, marcarInativos } from '../../dados/municipiosInativos';
 import { calcularEquipe } from '../calculo';
 import * as exportar from '../exportar';
 import Historico from '../Historico';
@@ -168,5 +169,34 @@ describe('ICA — Histórico semestral', { timeout: 60000 }, () => {
     // Pedido do dono (03/12/2026): "Carga" no lugar de "Estrato".
     for (const s of SEMESTRES) expect(cabecalho).toContain(`Carga ${s.semestre}`);
     expect(linhas).toHaveLength(DADOS.base.coordenadores.length);
+  });
+
+  test('no registro, o município hoje inativo no cadastro ganha o ⚠️ (03/12)', async () => {
+    definirMunicipiosInativos([{ id: 1, nome: 'Jataí', uf: 'GO' }]);
+    renderizar();
+    const lista = await screen.findByRole('list', { name: 'Remanejamentos aplicados' });
+    const jatai = within(lista).getByText(/Jataí-GO/).closest('li') as HTMLElement;
+    expect(within(jatai).getByRole('img', { name: 'Município Inativo' })).toBeInTheDocument();
+    const uirauna = within(lista).getByText(/Uiraúna-PB/).closest('li') as HTMLElement;
+    expect(within(uirauna).queryByRole('img', { name: 'Município Inativo' })).not.toBeInTheDocument();
+  });
+
+  test('o semestre atual segue a marca do cadastro, com o mesmo ICA da Ficha e do Painel (03/12)', async () => {
+    definirMunicipiosInativos([{ id: 9, nome: 'Milagres', uf: 'CE' }]);
+    const atual = SEMESTRES.at(-1)!;
+    const marcada = marcarInativos(atual.base, (nome, uf) => nome === 'Milagres' && uf === 'CE');
+    const esperado = calcularEquipe(marcada, atual.versao.pesos).coordenadores.find((r) => r.coordenador.id === 114)!.conta;
+    renderizar();
+    const tabela = await screen.findByRole('table', { name: /ICA por coordenador/i });
+    const cabecalhos = within(tabela).getAllByRole('columnheader').map((h) => h.textContent);
+    const coluna = cabecalhos.indexOf(atual.semestre);
+    expect(coluna).toBeGreaterThan(0);
+    const valdir = within(tabela).getByRole('link', { name: 'Valdir Maciel' }).closest('tr') as HTMLElement;
+    expect(within(valdir).getAllByRole('cell')[coluna]).toHaveTextContent(`${esperado.icaExibido} · `);
+    expect(screen.queryByText(/Agora \(nesta demonstração\)/)).not.toBeInTheDocument();
+    // A data "Calculado em" continua a do cálculo; a tela diz que o semestre atual acompanha o cadastro de hoje.
+    expect(screen.getByText(/guardado como foi publicado/)).toHaveTextContent(
+      /O semestre atual acompanha a marca de município inativo do cadastro de hoje\./,
+    );
   });
 });

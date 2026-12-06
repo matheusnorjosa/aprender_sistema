@@ -6,10 +6,11 @@ import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
 import { formatFortaleza } from '../../../../utils/datetime';
-import { PESOS_REVISADOS } from '../../ica/calculo';
+import { PESOS_REVISADOS, type ResultadoEquipe } from '../../ica/calculo';
 import { PESOS_DE_TESTE } from '../../ica/__tests__/pesosDeTeste';
 import { IntegraDemoProvider, estadoInicial, reducerIntegraDemo, useIntegraDemo } from '../IntegraDemoContext';
 import { gerarDadosSimulados } from '../gerador';
+import { definirMunicipiosInativos } from '../municipiosInativos';
 
 const dados = gerarDadosSimulados();
 const wrapper = ({ children }: { children: ReactNode }) => <IntegraDemoProvider>{children}</IntegraDemoProvider>;
@@ -222,6 +223,32 @@ describe('useIntegraDemo', { timeout: 60000 }, () => {
     expect(result.current.remanejamentos.find((r) => r.id === b)).toMatchObject({ status: 'aprovado', aplicado_em: null });
   });
 
+  it('proposta velha com município inativo: a mensagem leva o ⚠️ escrito (03/12)', () => {
+    definirMunicipiosInativos([{ id: 1, nome: 'Ponta Grossa', uf: 'PR' }]);
+    const { result } = renderHook(() => useIntegraDemo(), { wrapper });
+    const ids: string[] = [];
+    for (const destino of [104, 105]) {
+      act(() => {
+        const r = result.current.proporRemanejamento([{ municipioId: PONTA_GROSSA, deCoordenadorId: 101, paraCoordenadorId: destino }], 'teste');
+        if (r.ok) ids.push(r.id);
+      });
+    }
+    const [a, b] = ids as [string, string];
+    act(() => result.current.aprovarRemanejamento(a));
+    act(() => result.current.aprovarRemanejamento(b));
+    act(() => {
+      result.current.aplicarRemanejamento(a);
+    });
+    const respostas: ReturnType<typeof result.current.aplicarRemanejamento>[] = [];
+    act(() => {
+      respostas.push(result.current.aplicarRemanejamento(b));
+    });
+    const [resposta] = respostas;
+    expect(resposta && !resposta.ok ? resposta.erros : []).toEqual([
+      'Esta proposta ficou velha: Ponta Grossa-PR ⚠️ (Município Inativo) já não está com Lucinéia Barreto. Proponha de novo a partir da carteira de agora.',
+    ]);
+  });
+
   it('duas propostas no mesmo município em cadeia: a segunda, feita antes da primeira valer, é recusada', () => {
     const { result } = renderHook(() => useIntegraDemo(), { wrapper });
     const beloJardim = dados.base.municipios.find((m) => m.nome === 'Belo Jardim' && m.uf === 'PE')!.id;
@@ -321,5 +348,37 @@ describe('reducerIntegraDemo', () => {
     expect(
       reducerIntegraDemo(depoisDeA, { tipo: 'aplicar_remanejamento', id: 'b', em: '2026-11-24T12:00:00-03:00', vigencia_em: '2026-11-24' }),
     ).toBe(depoisDeA);
+  });
+
+  it('a marca do cadastro decide quem está inativo na carteira de agora; o histórico fica como foi', () => {
+    act(() => definirMunicipiosInativos([{ id: 9, nome: 'Milagres', uf: 'CE' }]));
+    const { result } = renderHook(() => useIntegraDemo(), { wrapper });
+    const linha = (nome: string) =>
+      result.current.resultado.coordenadores.flatMap((r) => r.carteira).find((l) => l.municipio.nome === nome);
+    expect(linha('Milagres')?.ativo).toBe(false);
+    // Itagi-BA é inativo só no dado de teste do gerador: fora da marca do cadastro, conta.
+    expect(linha('Itagi')?.ativo).toBe(true);
+    expect(result.current.base.municipios.find((m) => m.nome === 'Milagres')?.status).toBe('suspenso');
+    expect(result.current.mudouNaSessao).toBe(false);
+    const anterior = result.current.historico[1]?.resultado.coordenadores.flatMap((r) => r.carteira);
+    expect(anterior?.find((l) => l.municipio.nome === 'Milagres')?.ativo).toBe(true);
+
+    act(() => definirMunicipiosInativos([]));
+    expect(linha('Milagres')?.ativo).toBe(true);
+  });
+
+  it('o semestre atual do histórico segue a mesma marca do cadastro que o ICA de agora', () => {
+    act(() => definirMunicipiosInativos([{ id: 9, nome: 'Milagres', uf: 'CE' }]));
+    const { result } = renderHook(() => useIntegraDemo(), { wrapper });
+    const atual = result.current.historico.at(-1);
+    expect(atual?.semestre).toBe(dados.semestre_atual);
+    const ica = (r: ResultadoEquipe | undefined, id: number) => r?.coordenadores.find((c) => c.coordenador.id === id)?.conta.icaExato;
+    expect(ica(atual?.resultado, 114)).toBe(ica(result.current.resultado, 114));
+    const carteira = atual?.resultado.coordenadores.flatMap((r) => r.carteira);
+    expect(carteira?.find((l) => l.municipio.nome === 'Itagi')?.ativo).toBe(true);
+    expect(carteira?.find((l) => l.municipio.nome === 'Milagres')?.ativo).toBe(false);
+    // Os semestres passados ficam como foram calculados.
+    const anterior = result.current.historico[1]?.resultado.coordenadores.flatMap((r) => r.carteira);
+    expect(anterior?.find((l) => l.municipio.nome === 'Milagres')?.ativo).toBe(true);
   });
 });

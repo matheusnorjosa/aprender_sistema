@@ -1,13 +1,19 @@
 /**
  * Os campos editáveis da Tela 11 (Administração · parâmetros do Semáforo, V3 p. 12; PR P2): onde cada um mora em
  * `Parametros`, como aparece escrito, a conferência ("amarelo abaixo do verde") e o texto da auditoria
- * ("prazo da pesquisa 7 → 10 dias úteis"). Funções puras: a tela guarda o rascunho e o contexto guarda o resultado.
+ * ("prazo da pesquisa 7 → 10 dias"). Funções puras: a tela guarda o rascunho e o contexto guarda o resultado.
  */
 import type { Parametros } from './parametros';
 import type { ChaveTarefa, Prazo } from './tipos';
 
-/** "dias úteis", "meses": a unidade de cada prazo de tarefa, que segue o tipo dele. */
-export const UNIDADE_DO_PRAZO: Record<Prazo['tipo'], string> = { dias_uteis: 'dias úteis', meses: 'meses' };
+/** "horas corridas", "dias corridos", "dias úteis", "meses": a unidade de cada prazo de tarefa, que segue o tipo dele. */
+export const UNIDADE_DO_PRAZO: Record<Prazo['tipo'], string> = {
+  horas: 'horas corridas',
+  dias: 'dias corridos',
+  dias_uteis: 'dias úteis',
+  meses: 'meses',
+  comite: 'Comitê',
+};
 
 interface Campo {
   /** O nome na auditoria: "faixa verde da média da pesquisa". */
@@ -56,11 +62,20 @@ function prazoDe(chave: ChaveTarefa, oque: string): Campo {
       p.prazos_tarefas[chave].valor = v;
     },
     unidade: (p) => UNIDADE_DO_PRAZO[p.prazos_tarefas[chave].tipo],
-    faixa: de1a(90),
+    // O contato do vermelho é em horas (48 h): até 30 dias delas.
+    faixa: (p) => de1a(p.prazos_tarefas[chave].tipo === 'horas' ? 720 : 90)(),
   };
 }
 
-type Simples = 'dias_uteis_pesquisa' | 'dia_util_do_relatorio' | 'dias_uteis_ata' | 'meta_resposta_horas' | 'amarelos_para_vermelho' | 'ciclos_para_voltar_ao_verde';
+type Simples =
+  | 'dias_pesquisa'
+  | 'dia_util_do_relatorio'
+  | 'dias_uteis_atencao_do_plano'
+  | 'dias_uteis_primeiro_contato_sme'
+  | 'dias_uteis_ata'
+  | 'meta_resposta_horas'
+  | 'amarelos_para_vermelho'
+  | 'ciclos_para_voltar_ao_verde';
 
 function numeroDe(chave: Simples, oque: string, extra: Partial<Campo> & Pick<Campo, 'faixa'>): Campo {
   return {
@@ -81,13 +96,19 @@ export const CAMPOS = {
   nps_amarelo: faixaDe('nps', 'amarelo', 'faixa amarela do NPS', { casas: 1, decimal: true }),
   cronograma_verde: faixaDe('cronograma', 'verde', 'faixa verde do cronograma', { decimal: true, sufixo: '%' }),
   cronograma_amarelo: faixaDe('cronograma', 'amarelo', 'faixa amarela do cronograma', { decimal: true, sufixo: '%' }),
-  prazo_pesquisa: numeroDe('dias_uteis_pesquisa', 'prazo da pesquisa', { unidade: () => 'dias úteis', faixa: de1a(30) }),
-  prazo_relatorio: numeroDe('dia_util_do_relatorio', 'prazo do relatório mensal', {
+  prazo_pesquisa: numeroDe('dias_pesquisa', 'prazo da pesquisa', { unidade: () => 'dias', faixa: de1a(30) }),
+  prazo_relatorio: numeroDe('dia_util_do_relatorio', 'prazo do relatório do ciclo do coordenador', {
     sufixo: 'º',
     unidade: () => 'dia útil',
-    // Todo mês tem ao menos 20 dias úteis.
+    // Dias úteis depois do fim do ciclo; o prazo já cai no ciclo seguinte, e 20 (cerca de um mês) é o teto para o I3
+    // não ficar pendente por mais tempo que isso.
     faixa: () => ({ minimo: 1, maximo: 20, erro: 'Use um número inteiro de 1 a 20.' }),
   }),
+  prazo_atencao_plano: numeroDe('dias_uteis_atencao_do_plano', 'prazo de "atenção" das ações do Plano de Ação', {
+    unidade: () => 'dias úteis',
+    faixa: de1a(30),
+  }),
+  prazo_contato_sme: numeroDe('dias_uteis_primeiro_contato_sme', 'prazo do 1º contato com a SME', { unidade: () => 'dias úteis', faixa: de1a(30) }),
   prazo_ata: numeroDe('dias_uteis_ata', 'prazo da ata da reunião de escuta', { unidade: () => 'dias úteis', faixa: de1a(30) }),
   // Dívida: o mesmo número vale para encaminhar a ocorrência e para a meta do tempo médio até a resposta, que a
   // decisão de 02/12 separa. Sem o estado "encaminhada", fica um só; o PR I o separa em horas para encaminhar e meta.
@@ -163,7 +184,7 @@ export function conferirRascunho(rascunho: Rascunho, base: Parametros): Conferen
   return { parametros: novos, erros };
 }
 
-const SINGULAR: Readonly<Record<string, string>> = { 'dias úteis': 'dia útil', 'horas corridas': 'hora corrida', meses: 'mês' };
+const SINGULAR: Readonly<Record<string, string>> = { 'dias úteis': 'dia útil', 'dias corridos': 'dia corrido', 'horas corridas': 'hora corrida', meses: 'mês' };
 
 /** As mudanças de `antes` para `depois`, na ordem da tela, escritas para a auditoria. */
 export function mudancas(antes: Parametros, depois: Parametros): { oque: string; de: string; para: string }[] {

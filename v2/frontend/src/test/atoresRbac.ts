@@ -19,6 +19,8 @@
  *   17/10/2026 (#2124): `manage_lotacao_comum` (= `manage_admin_registries`) para o superusuário e o DAT.
  *   Integra (24/11/2026, decisão Q9): `access_integra` para o superusuário, a Diretoria (pacote DIRETORIA)
  *   e a Gerente da Superintendência (vínculo GERENTE vigente); medida no backend para os 10 atores.
+ *   ICA da Integra (03/12/2026): `access_ica` para o superusuário e a Gerente da Superintendência (a Diretoria
+ *   não); `manage_ica_pesos` só para o superusuário (e a SPE, que não é ator da matriz).
  *   Mudou o seed ou uma policy? Meça de novo e atualize aqui; o backend trava a fórmula em
  *   `test_rbac_politicas_de_tela.py`.
  *
@@ -95,6 +97,7 @@ export const ATORES_RBAC: readonly AtorRbac[] = [
       'access_audit_logs',
       'access_availability_blocks',
       'access_controle_section',
+      'access_ica',
       'access_integra',
       'access_monthly_availability',
       'access_solicitation_approvals',
@@ -105,6 +108,7 @@ export const ATORES_RBAC: readonly AtorRbac[] = [
       'import_availability_blocks',
       'import_generic_spreadsheet',
       'manage_admin_registries',
+      'manage_ica_pesos',
       'manage_internal_actions',
       'manage_lotacao_comum',
       'manage_purchases_and_materials',
@@ -197,6 +201,7 @@ export const ATORES_RBAC: readonly AtorRbac[] = [
     }),
     policies: [
       'access_availability_blocks',
+      'access_ica',
       'access_integra',
       'access_monthly_availability',
       'access_solicitation_approvals',

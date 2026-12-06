@@ -14,6 +14,7 @@ import { Typography } from 'antd';
 import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../../components/ResponsiveTable';
 import { formatFortaleza } from '../../../utils/datetime';
 import { useIntegraDemo } from '../dados/IntegraDemoContext';
+import MarcaMunicipioInativo from '../MarcaMunicipioInativo';
 import type { Coordenador, Remanejamento, VersaoPesos } from '../dados/tipos';
 import { arredondarIca, nomeDoEstrato, variacaoDoIca, type ResultadoCoordenador, type ResultadoEquipe } from './calculo';
 import { escalaDoGrafico } from './componentes/BarraIca';
@@ -143,9 +144,15 @@ export default function Historico(): JSX.Element {
 
   const nomeDoCoordenador = (id: number): string =>
     base.coordenadores.find((c) => c.id === id)?.nome ?? `coordenador ${id}`;
-  const nomeDoMunicipio = (id: number): string => {
+  const nomeDoMunicipio = (id: number): JSX.Element | string => {
     const m = base.municipios.find((x) => x.id === id);
-    return m ? `${m.nome}-${m.uf}` : `município ${id}`;
+    if (!m) return `município ${id}`;
+    return (
+      <>
+        {m.nome}-{m.uf}
+        <MarcaMunicipioInativo nome={m.nome} uf={m.uf} />
+      </>
+    );
   };
   const aplicados = remanejamentos
     .filter((r): r is Remanejamento & { aplicado_em: string } => r.status === 'aplicado' && r.aplicado_em !== null)
@@ -174,7 +181,7 @@ export default function Historico(): JSX.Element {
         publicado; a SPE confere o cálculo e o ICA é publicado em até 5 dias úteis depois da conferência (decisão 72).
         No protótipo, 2025.2 e 2026.1 foram refeitos com a regra de frentes da decisão 59 (cada ano de cada coleção) e,
         desde 03/12/2026, também com os pesos revisados (nov/2026): esses números não são os que foram publicados na
-        época.
+        época. O semestre atual acompanha a marca de município inativo do cadastro de hoje.
       </p>
       <BotoesExportar aoBaixarPlanilha={baixarPlanilha} />
 

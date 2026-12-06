@@ -16,7 +16,7 @@ describe('rascunhoDe', () => {
     expect(base.nps_amarelo).toBe('7,0');
     expect(base.cronograma_verde).toBe('90');
     expect(base.prazo_relatorio).toBe('5');
-    expect(base.vermelho_contato).toBe('2');
+    expect(base.vermelho_contato).toBe('48');
     expect(base.amarelo_contato).toBe('10');
     expect(rascunhoDe({ ...PARAMETROS_PADRAO, faixas: { ...PARAMETROS_PADRAO.faixas, media_pesquisa: { verde: 3, amarelo: 2.5 } } }).media_verde).toBe('3,0');
   });
@@ -37,7 +37,7 @@ describe('conferirRascunho', () => {
     const r = com({ media_verde: '3,5', media_amarelo: '2.5', vermelho_plano: '20', ciclos_para_voltar_ao_verde: '3' });
     expect(r.erros).toEqual({});
     expect(r.parametros?.faixas.media_pesquisa).toEqual({ verde: 3.5, amarelo: 2.5 });
-    expect(r.parametros?.prazos_tarefas.plano_acao).toEqual({ tipo: 'dias_uteis', valor: 20 });
+    expect(r.parametros?.prazos_tarefas.plano_acao).toEqual({ tipo: 'dias', valor: 20 });
     expect(r.parametros?.ciclos_para_voltar_ao_verde).toBe(3);
     expect(PARAMETROS_PADRAO.faixas.media_pesquisa.verde).toBe(3.25);
     expect(PARAMETROS_PADRAO.prazos_tarefas.plano_acao.valor).toBe(15);
@@ -94,12 +94,24 @@ describe('conferirRascunho', () => {
 
 describe('mudancas', () => {
   it('só o que mudou, com o de e o para escritos como na auditoria, a unidade dos dois lados', () => {
-    const depois = com({ media_verde: '3,5', cronograma_amarelo: '60', prazo_relatorio: '6', prazo_ocorrencia: '24', amarelo_contato: '8', amarelos_para_vermelho: '4' }).parametros;
+    const depois = com({
+      media_verde: '3,5',
+      cronograma_amarelo: '60',
+      prazo_relatorio: '6',
+      prazo_atencao_plano: '3',
+      prazo_contato_sme: '7',
+      prazo_ocorrencia: '24',
+      amarelo_contato: '8',
+      amarelos_para_vermelho: '4',
+    }).parametros;
     expect(depois).not.toBeNull();
     expect(mudancas(PARAMETROS_PADRAO, depois!)).toEqual([
       { oque: 'faixa verde da média da pesquisa', de: '3,25', para: '3,5' },
       { oque: 'faixa amarela do cronograma', de: '70%', para: '60%' },
-      { oque: 'prazo do relatório mensal', de: '5º dia útil', para: '6º dia útil' },
+      { oque: 'prazo do relatório do ciclo do coordenador', de: '5º dia útil', para: '6º dia útil' },
+      // i4 p15: os dois prazos novos, com o padrão 5 em `Parametros`.
+      { oque: 'prazo de "atenção" das ações do Plano de Ação', de: '5 dias úteis', para: '3 dias úteis' },
+      { oque: 'prazo do 1º contato com a SME', de: '5 dias úteis', para: '7 dias úteis' },
       { oque: 'prazo de encaminhamento da ocorrência', de: '48 horas corridas', para: '24 horas corridas' },
       { oque: 'prazo do contato com o articulador no amarelo', de: '10 dias úteis', para: '8 dias úteis' },
       { oque: 'amarelos que valem vermelho', de: '3', para: '4' },
@@ -108,9 +120,9 @@ describe('mudancas', () => {
 
   it('no singular quando o valor novo é 1', () => {
     const depois = com({ vermelho_plano: '1', prazo_ocorrencia: '1' }).parametros!;
-    expect(mudancas(PARAMETROS_PADRAO, depois).map((m) => m.para)).toEqual(['1 hora corrida', '1 dia útil']);
+    expect(mudancas(PARAMETROS_PADRAO, depois).map((m) => m.para)).toEqual(['1 hora corrida', '1 dia corrido']);
     // O "de" também: a volta de 1 para o padrão.
-    expect(mudancas(depois, PARAMETROS_PADRAO).map((m) => m.de)).toEqual(['1 hora corrida', '1 dia útil']);
+    expect(mudancas(depois, PARAMETROS_PADRAO).map((m) => m.de)).toEqual(['1 hora corrida', '1 dia corrido']);
   });
 
   it('nada mudou: lista vazia', () => {

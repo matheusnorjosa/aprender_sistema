@@ -21,7 +21,7 @@ import { nomeDoMunicipio } from './componentes/corEAlerta';
 import { TelaDoDesenho } from './componentes/Moldura';
 import { AvisoQuemVe } from './componentes/PecasDoRegistro';
 import { Bolinha, CartaoZona, CLASSE_LINK, ComoLerEstaTela, Exportar, LinhaDeFiltros, PilulaCor, Selo } from './componentes/PecasDoDesenho';
-import { convergencia, periodoDoCiclo, SEMENTE_SEMAFORO, type DadosSemaforo, type MunicipioSemaforo, type ProjetoMunicipio, type SituacaoMunicipio } from './dados';
+import { convergencia, periodoDoCiclo, prazoDaPesquisaNoMunicipio, SEMENTE_SEMAFORO, type DadosSemaforo, type MunicipioSemaforo, type ProjetoMunicipio, type SituacaoMunicipio } from './dados';
 import { RAIZ, TELAS_DO_DESENHO, usePerfil } from './navegacao';
 import {
   corMediaPesquisa,
@@ -54,7 +54,7 @@ const META_RESPOSTA_PCT = 80;
 const LARGURA_DA_LISTA = 'sm:max-w-[9rem]';
 /**
  * O Período segue a opção escolhida onde o navegador sabe ajustar a caixa ao texto (`field-sizing`, Chrome e Edge):
- * "Ciclo 6 · 2026 (aberto)" não fica cortado. Nos outros, o limite de 9rem.
+ * "Ciclo 4 · 2026 (aberto)" não fica cortado. Nos outros, o limite de 9rem.
  */
 const LARGURA_DO_PERIODO = `${LARGURA_DA_LISTA} sm:[field-sizing:content] sm:supports-[field-sizing:content]:max-w-none`;
 
@@ -184,7 +184,7 @@ function NomeDaCor({ cor }: { cor: Cor }): JSX.Element {
 /**
  * A cor no cabeçalho da matriz: a pílula (L1) quando a matriz tem 28rem ou mais; abaixo, o nome da cor. Quem decide é a
  * largura da matriz (container query), e não a da janela: "● Vermelho" pede ~106 px, e a coluna, com 28rem, tem 112. Com a
- * barra de rolagem a 1280 px, ou com o "Como ler" ao lado de 1600 a 1654 px, a matriz fica abaixo disso.
+ * barra de rolagem a 1280 px, ou com o "Como ler" ao lado (Moldura, G8), a matriz pode ficar abaixo disso.
  */
 function CorDoEixo({ cor }: { cor: Cor }): JSX.Element {
   return (
@@ -338,8 +338,9 @@ export default function IndicadoresSpe(): JSX.Element {
   const { dados, situacoes, parametrosDaData } = useSemaforoDemo();
   const pessoas = [...dados.pessoas].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   const nomesDeProjeto = [...new Set(dados.municipios.flatMap((m) => m.projetos.map((p) => p.nome)))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
-  // Abre no último ciclo fechado, o já publicado ("Ciclo 4 · 2026", publicado em 28/11, no desenho): no aberto, a
-  // pesquisa ainda corre e a cor é só sugerida (T5-09). O aberto fica na lista, marcado.
+  // Abre no último ciclo fechado, o já publicado: no aberto, a pesquisa ainda corre e a cor é só sugerida (T5-09). O
+  // aberto fica na lista, marcado. O desenho mostra o C4 publicado; no calendário de 75 dias, o C4 · 2026 está aberto em
+  // 07/12, e a zona 3 tem C1 a C3 (pergunta em "Para validar").
   const fechado = dados.ciclos.filter((c) => periodoDoCiclo(c).fim < dados.data_referencia).at(-1) ?? dados.ciclo_atual;
   // Os 5 controles também ficam na busca do endereço (como o `?gestora=` do Painel da gestora): a volta da Ficha, que
   // guarda o endereço, devolve a tela como estava. Sem o parâmetro, ou com um valor desconhecido, vale o padrão. O estado
@@ -380,7 +381,7 @@ export default function IndicadoresSpe(): JSX.Element {
   const { periodo: ciclo, gestora, projeto, agrupar: agrupamento, medida } = filtros;
 
   const hoje = dados.data_referencia;
-  const { inicio, fim, prazo_pesquisa } = periodoDoCiclo(ciclo);
+  const { inicio, fim } = periodoDoCiclo(ciclo);
   // Os parâmetros do ciclo do Período, passados a cada regra: os da Tela 11 valem do ciclo aberto em diante.
   const P = parametrosDaData(inicio);
   /** O que se sabe do ciclo: até o fim dele, ou até hoje no ciclo aberto. */
@@ -411,9 +412,16 @@ export default function IndicadoresSpe(): JSX.Element {
       P,
     );
   const emDia = ativas.filter(reuniaoNoPeriodo).length;
-  const pesquisaAberta = hoje <= prazo_pesquisa;
+  // B1b: cada município tem o seu prazo, 10 dias depois do envio dele; sem envio, não se sabe (I5 sem dado). A pesquisa
+  // está aberta enquanto o prazo de algum município do filtro corre, até o último deles.
+  const prazoDe = (municipio: number): string | null => prazoDaPesquisaNoMunicipio(dados, municipio, ciclo, P, referencia);
+  const abertaAte = ativas.flatMap((s) => prazoDe(s.municipio) ?? []).filter((prazo) => hoje <= prazo).sort().at(-1) ?? null;
+  const pesquisaAberta = abertaAte !== null;
   // S10: respondeu quando ao menos um articulador respondeu no prazo; com o prazo correndo e nada ainda, não se sabe.
-  const respondeu = (s: SituacaoMunicipio): boolean | null => respondeuNoPrazo(respostasDe(new Set([s.municipio])), !pesquisaAberta);
+  const respondeu = (s: SituacaoMunicipio): boolean | null => {
+    const prazo = prazoDe(s.municipio);
+    return prazo === null ? null : respondeuNoPrazo(respostasDe(new Set([s.municipio])), referencia > prazo);
+  };
   const responderam = ativas.filter((s) => respondeu(s) === true).length;
   const ocorrencias = dados.ocorrencias.filter((o) => ids.has(o.municipio) && o.data >= inicio && o.data <= referencia);
   const tempo = tempoDeResposta(ocorrencias, P);
@@ -441,7 +449,7 @@ export default function IndicadoresSpe(): JSX.Element {
       fracao: ativas.length === 0 ? 0 : Math.min(1, (responderam * 100) / (ativas.length * META_RESPOSTA_PCT)),
       extra: pesquisaAberta && (
         <p className="m-0 mt-2 text-sm" style={APOIO}>
-          pesquisa aberta até {formatarDia(prazo_pesquisa).slice(0, 5)}
+          pesquisa aberta até {formatarDia(abertaAte).slice(0, 5)}
         </p>
       ),
     },
@@ -481,10 +489,13 @@ export default function IndicadoresSpe(): JSX.Element {
   ];
 
   // ---- Z2: satisfação média por agrupamento. A pesquisa é do município (S10): cada grupo junta as respostas dos
-  // municípios em que ele está (o do coordenador, os em que ele tem projeto); o filtro Projeto só recorta os municípios.
+  // municípios em que ele está (o do coordenador, os em que ele tem projeto); o filtro Projeto só recorta os municípios. O
+  // projeto que chegou depois do ciclo (`desde`) não leva para o coordenador e o projeto dele as respostas daquele ciclo.
   const projetosDoFiltro = municipios.flatMap((m) => m.projetos.filter(doProjeto));
   const municipiosCom = (f: (m: MunicipioSemaforo, p: ProjetoMunicipio) => boolean): ReadonlySet<number> =>
-    new Set(municipios.filter((m) => ativosIds.has(m.id) && m.projetos.some((p) => doProjeto(p) && f(m, p))).map((m) => m.id));
+    new Set(
+      municipios.filter((m) => ativosIds.has(m.id) && m.projetos.some((p) => doProjeto(p) && (p.desde === undefined || ciclo >= p.desde) && f(m, p))).map((m) => m.id),
+    );
   const grupos: Grupo[] = {
     coordenador: () =>
       dados.coordenadores.map((c) => ({ chave: String(c.id), rotulo: c.nome, texto: c.nome, municipios: municipiosCom((_, p) => p.coordenador === c.id) })),
@@ -586,7 +597,7 @@ export default function IndicadoresSpe(): JSX.Element {
         'Respondeu à pesquisa',
         'Reunião de escuta no período',
         'Ocorrências no ciclo',
-        'Cor das ocorrências (no ano)',
+        'Cor das ocorrências (no trimestre)',
         'Tempo médio de resposta (h)',
         'Plano de ação do vermelho',
       ],
@@ -773,7 +784,7 @@ export default function IndicadoresSpe(): JSX.Element {
                   <p className="m-0 mt-3 text-sm" style={APOIO}>
                     {/* Como `lista`, mas com o rótulo: por município, o nome é o link para a Ficha (L5). */}
                     {/* Com a pesquisa aberta, o prazo ainda corre (como o "pesquisa aberta até" da Z1). */}
-                    {pesquisaAberta ? `Ainda sem resposta (pesquisa aberta até ${formatarDia(prazo_pesquisa).slice(0, 5)}):` : 'Sem resposta no ciclo:'}{' '}
+                    {pesquisaAberta ? `Ainda sem resposta (pesquisa aberta até ${formatarDia(abertaAte).slice(0, 5)}):` : 'Sem resposta no ciclo:'}{' '}
                     {semValor.map((l, i) => (
                       <Fragment key={l.chave}>
                         {i === 0 ? '' : i === semValor.length - 1 ? ' e ' : ', '}
@@ -912,7 +923,7 @@ export default function IndicadoresSpe(): JSX.Element {
                 }
               >
                 <p className="m-0 text-sm" style={APOIO}>
-                  Linhas: a cor da pesquisa (média e NPS) · colunas: a cor das ocorrências, contadas no ano (nº de municípios)
+                  Linhas: a cor da pesquisa (média e NPS) · colunas: a cor das ocorrências, contadas nos 3 meses até o fim do ciclo (nº de municípios)
                 </p>
                 {/* A pílula ou o nome da cor no cabeçalho (`CorDoEixo`) seguem a largura da matriz (container query). */}
                 <div className="[container-type:inline-size]">

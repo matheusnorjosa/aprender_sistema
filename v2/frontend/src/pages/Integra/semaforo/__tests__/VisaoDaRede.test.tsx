@@ -84,7 +84,7 @@ describe('Tela 5 — cabeçalho, Z1 e Z2', { timeout: 60000 }, () => {
     abrir(`${R}/rede`);
     await screen.findByRole('heading', { level: 1 });
     const z1 = screen.getByRole('heading', { level: 2, name: `Semáforo publicado · ${rotuloDoCiclo(ULTIMO!.ciclo)}` });
-    expect(z1).toHaveTextContent('Semáforo publicado · Ciclo 5 · 2026');
+    expect(z1).toHaveTextContent('Semáforo publicado · Ciclo 3 · 2026');
     expect(screen.getByText('publicado em 06/11')).toBeInTheDocument();
     const modo = screen.getByRole('group', { name: 'Ver a rede em' });
     expect(within(modo).getByRole('button', { name: 'Mosaico' })).toHaveAttribute('aria-pressed', 'true');
@@ -272,12 +272,15 @@ describe('Tela 5 — filtros (L4a)', { timeout: 60000 }, () => {
   test('T5-09: uma cor confirmada no Comitê não publica o ciclo em andamento', async () => {
     const user = userEvent.setup();
     abrir(`${R}/comite`);
-    const maringa = (await screen.findByText('Maringá-PR', { selector: 'h3 a' })).closest('article')!;
-    await user.click(within(maringa).getByRole('button', { name: /Confirmar Amarelo/ }));
+    // Na Tela 1, a SPE confere e abre o Comitê; confirmar a cor (zona 6) não publica: quem publica é o "Publicar
+    // Semáforo", com todas confirmadas.
+    await user.click(await screen.findByRole('button', { name: 'Conferi: abrir o Comitê' }));
+    await user.click(await screen.findByRole('button', { name: /^Maringá-PR / }));
+    await user.click(within(screen.getByRole('region', { name: 'Decisão · Maringá-PR' })).getByRole('button', { name: 'Confirmar cor' }));
     await user.click(within(screen.getByRole('navigation', { name: 'Telas do Semáforo' })).getByRole('link', { name: 'Semáforo' }));
-    expect(await screen.findByRole('heading', { level: 2, name: 'Semáforo publicado · Ciclo 5 · 2026' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Semáforo publicado · Ciclo 3 · 2026' })).toBeInTheDocument();
     expect(screen.getByText('publicado em 06/11')).toBeInTheDocument();
-    expect(within(screen.getByLabelText('Ciclo')).getAllByRole('option')[0]).toHaveTextContent('Ciclo 5 · 2026');
+    expect(within(screen.getByLabelText('Ciclo')).getAllByRole('option')[0]).toHaveTextContent('Ciclo 3 · 2026');
   });
 
   test('Ciclo: outro ciclo publicado troca o título, o dia e as cores', async () => {
@@ -463,106 +466,99 @@ describe('Tela 5 — modo Lista (T5-08, N33) e a tela Municípios (X-02)', { tim
   });
 });
 
-describe('Tela 5 e Municípios — a gestora de referência vê só a carteira dela (V2 p4: "Sua carteira")', { timeout: 60000 }, () => {
+describe('Tela 5 e Municípios — todas as gestoras veem a rede inteira (decisão de 04/12, C3)', { timeout: 60000 }, () => {
   const GESTORA = gestoraDaDemonstracao(DADOS, null)!;
   const daCarteira = (id: number) => RETRATO.filter((q) => q.municipio.gestora_referencia === id).map((q) => `${R}/municipio/${q.municipio.id}`);
   const escolhaDoPainel = (): HTMLSelectElement => screen.getByLabelText<HTMLSelectElement>('Gestora de referência');
+  const OUTRA = DADOS.pessoas.find((p) => p.id !== GESTORA.id && daCarteira(p.id).length > 0)!;
+  const COLUNAS = ['Município', 'Cor', 'Tendência', 'Motivo', 'Gestora', 'Coordenador'];
+  const nav = () => screen.getByRole('navigation', { name: 'Telas do Semáforo' });
+  const abrirFicha = async (user: ReturnType<typeof userEvent.setup>, href: string): Promise<void> => {
+    await user.click(screen.getByRole('table').querySelector<HTMLElement>(`a[href="${href}"]`)!);
+    await screen.findByRole('heading', { level: 1, name: 'Ficha do município' });
+  };
 
-  test('sem ?gestora, a Tela 3 e a Tela 5 abrem com a mesma gestora: "Municípios" e "Semáforo" mostram a carteira dela, sem o filtro e sem a coluna Gestora', async () => {
+  test('sem ?gestora, "Municípios" e "Semáforo" mostram a rede inteira, com o filtro e a coluna Gestora, sem o selo de carteira', async () => {
     const user = userEvent.setup();
     abrir(`${R}/gestora`);
     await screen.findByRole('heading', { level: 1, name: 'Painel da gestora de referência' });
-    // A gestora que o painel abriu, lida da tela (e não da função), para valer também quando o painel mudar.
-    const doPainel = Number(escolhaDoPainel().value);
-    expect(doPainel).toBe(GESTORA.id);
-    const nav = screen.getByRole('navigation', { name: 'Telas do Semáforo' });
-    await user.click(within(nav).getByRole('link', { name: 'Municípios' }));
+    expect(Number(escolhaDoPainel().value)).toBe(GESTORA.id);
+    await user.click(within(nav()).getByRole('link', { name: 'Municípios' }));
     await screen.findByRole('heading', { level: 1, name: 'Municípios' });
-    expect(linksDaTabela()).toEqual(daCarteira(doPainel));
-    expect(linksDaTabela()).toHaveLength(20);
-    expect(screen.queryByLabelText('Gestora de referência')).toBeNull();
-    // Sem o filtro, a tela diz de quem é a carteira.
-    expect(screen.getByText(`carteira de ${GESTORA.nome}`)).toBeInTheDocument();
-    // A coluna repetiria o nome dela em todas as linhas.
-    expect(within(screen.getByRole('table')).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Município', 'Cor', 'Tendência', 'Motivo', 'Coordenador']);
+    expect(linksDaTabela()).toHaveLength(RETRATO.length);
+    expect(linksDaTabela()).toEqual(expect.arrayContaining(daCarteira(OUTRA.id)));
+    expect(screen.getByLabelText('Gestora de referência')).toHaveValue('');
+    expect(within(screen.getByRole('table')).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(COLUNAS);
+    expect(screen.queryByText(/^carteira de /)).toBeNull();
 
-    await user.click(within(nav).getByRole('link', { name: 'Semáforo' }));
+    await user.click(within(nav()).getByRole('link', { name: 'Semáforo' }));
     await screen.findByRole('heading', { level: 1, name: 'Semáforo · visão geral da rede' });
-    expect(screen.getByText(/^Mostrando/).closest('p')).toHaveTextContent('Mostrando 20 de 20');
-    expect(screen.queryByLabelText('Gestora de referência')).toBeNull();
-    expect(screen.getByText(`carteira de ${GESTORA.nome}`)).toBeInTheDocument();
+    expect(screen.getByText(/^Mostrando/).closest('p')).toHaveTextContent(`Mostrando 24 de ${RETRATO.length}`);
+    expect(screen.getByLabelText('Gestora de referência')).toBeInTheDocument();
+    expect(screen.queryByText(/^carteira de /)).toBeNull();
   });
 
-  test('a Líder não vê selo de carteira', async () => {
-    abrir(`${R}/rede`);
-    await screen.findByRole('heading', { level: 1 });
-    expect(screen.queryByText(/^carteira de /)).toBeNull();
+  test('a gestora usa o filtro "Gestora de referência" como a Líder', async () => {
+    const user = userEvent.setup();
+    abrir(`${R}/gestora`);
+    await screen.findByRole('heading', { level: 1, name: 'Painel da gestora de referência' });
+    await user.click(within(nav()).getByRole('link', { name: 'Municípios' }));
+    await screen.findByRole('heading', { level: 1, name: 'Municípios' });
+    await user.selectOptions(screen.getByLabelText('Gestora de referência'), String(OUTRA.id));
+    expect(endereco()).toBe(`${R}/municipios?gestora=${OUTRA.id}`);
+    expect(linksDaTabela()).toEqual(daCarteira(OUTRA.id));
+  });
+
+  test('clicar num município de outra gestora abre a Ficha só para acompanhar (C1); no da carteira dela, sem o aviso', async () => {
+    const user = userEvent.setup();
+    abrir(`${R}/gestora`);
+    await screen.findByRole('heading', { level: 1, name: 'Painel da gestora de referência' });
+    await user.click(within(nav()).getByRole('link', { name: 'Municípios' }));
+    await screen.findByRole('heading', { level: 1, name: 'Municípios' });
+    await abrirFicha(user, daCarteira(OUTRA.id)[0]!);
+    expect(screen.getByText(/Você acompanha este município/)).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Momento reservado · restrito' })).toBeNull();
+
+    await user.click(within(nav()).getByRole('link', { name: 'Municípios' }));
+    await screen.findByRole('heading', { level: 1, name: 'Municípios' });
+    await abrirFicha(user, daCarteira(GESTORA.id)[0]!);
+    expect(screen.queryByText(/Você acompanha este município/)).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Momento reservado · restrito' })).toBeInTheDocument();
   });
 
   test('o filtro "Gestora de referência" que a Líder escolhe na Tela 5 não vira a gestora da demonstração', async () => {
     const user = userEvent.setup();
     abrir(`${R}/rede`);
     await screen.findByRole('heading', { level: 1 });
-    const outra = DADOS.pessoas.find((p) => p.id !== GESTORA.id && daCarteira(p.id).length > 0)!;
-    await user.selectOptions(screen.getByLabelText('Gestora de referência'), String(outra.id));
-    expect(endereco()).toBe(`${R}/rede?gestora=${outra.id}`);
+    await user.selectOptions(screen.getByLabelText('Gestora de referência'), String(OUTRA.id));
+    expect(endereco()).toBe(`${R}/rede?gestora=${OUTRA.id}`);
     await user.selectOptions(screen.getByLabelText('Ver como'), 'Gestora de referência');
     await user.click(screen.getByRole('button', { name: 'Abrir' }));
     await screen.findByRole('heading', { level: 1, name: 'Painel da gestora de referência' });
     expect(endereco()).toBe(`${R}/gestora`);
     expect(escolhaDoPainel().value).toBe(String(GESTORA.id));
+    // Voltando pelo navegador à Tela 5, o ?gestora= é só o filtro, à mostra: a gestora da sessão não muda.
+    act(() => voltarDoNavegador());
+    await screen.findByRole('heading', { level: 1, name: 'Semáforo · visão geral da rede' });
+    expect(screen.getByLabelText('Gestora de referência')).toHaveValue(String(OUTRA.id));
+    expect(quadros().map((l) => l.getAttribute('href'))).toEqual(daCarteira(OUTRA.id).slice(0, 24));
+    await user.click(within(nav()).getByRole('link', { name: 'Meu painel' }));
+    await screen.findByRole('heading', { level: 1, name: 'Painel da gestora de referência' });
+    expect(escolhaDoPainel().value).toBe(String(GESTORA.id));
   });
 
-  test('a gestora escolhida no painel continua em "Municípios" e no "Semáforo" pelo menu, também depois da Ficha', async () => {
+  test('a gestora escolhida no painel (ou pelo ?gestora=) é a da sessão: na Ficha de um município dela, sem o aviso; "Meu painel" a mantém', async () => {
     const user = userEvent.setup();
-    abrir(`${R}/gestora`);
+    abrir(`${R}/gestora?gestora=${OUTRA.id}`);
     await screen.findByRole('heading', { level: 1, name: 'Painel da gestora de referência' });
-    const outra = DADOS.pessoas.find((p) => p.id !== GESTORA.id && daCarteira(p.id).length > 0)!;
-    await user.selectOptions(escolhaDoPainel(), String(outra.id));
-    const nav = () => screen.getByRole('navigation', { name: 'Telas do Semáforo' });
     await user.click(within(nav()).getByRole('link', { name: 'Municípios' }));
     await screen.findByRole('heading', { level: 1, name: 'Municípios' });
     expect(endereco()).toBe(`${R}/municipios`);
-    expect(linksDaTabela()).toEqual(daCarteira(outra.id));
-
-    // A Ficha não leva a busca do endereço; o menu dela também não.
-    await user.click(screen.getByRole('table').querySelector('a')!);
-    await screen.findByRole('heading', { level: 1, name: 'Ficha do município' });
-    await user.click(within(nav()).getByRole('link', { name: 'Semáforo' }));
-    await screen.findByRole('heading', { level: 1, name: 'Semáforo · visão geral da rede' });
-    const n = daCarteira(outra.id).length;
-    expect(screen.getByText(/^Mostrando/).closest('p')).toHaveTextContent(`Mostrando ${Math.min(24, n)} de ${n}`);
-    expect(quadros().map((l) => l.getAttribute('href'))).toEqual(daCarteira(outra.id).slice(0, 24));
-
+    expect(linksDaTabela()).toHaveLength(RETRATO.length);
+    await abrirFicha(user, daCarteira(OUTRA.id)[0]!);
+    expect(screen.queryByText(/Você acompanha este município/)).toBeNull();
     await user.click(within(nav()).getByRole('link', { name: 'Meu painel' }));
     await screen.findByRole('heading', { level: 1, name: 'Painel da gestora de referência' });
-    expect(escolhaDoPainel().value).toBe(String(outra.id));
-  });
-
-  test('?gestora= no painel escolhe a gestora da demonstração, e "Municípios" pelo menu mostra a carteira dela', async () => {
-    const user = userEvent.setup();
-    const outra = DADOS.pessoas.find((p) => p.id !== GESTORA.id && daCarteira(p.id).length > 0)!;
-    abrir(`${R}/gestora?gestora=${outra.id}`);
-    await screen.findByRole('heading', { level: 1, name: 'Painel da gestora de referência' });
-    await user.click(within(screen.getByRole('navigation', { name: 'Telas do Semáforo' })).getByRole('link', { name: 'Municípios' }));
-    await screen.findByRole('heading', { level: 1, name: 'Municípios' });
-    expect(linksDaTabela()).toEqual(daCarteira(outra.id));
-  });
-
-  test('o filtro da Líder não vaza para a carteira da gestora quando ela volta pelo navegador à Tela 5 com ?gestora=', async () => {
-    const user = userEvent.setup();
-    abrir(`${R}/rede`);
-    await screen.findByRole('heading', { level: 1 });
-    const outra = DADOS.pessoas.find((p) => p.id !== GESTORA.id && daCarteira(p.id).length > 0)!;
-    await user.selectOptions(screen.getByLabelText('Gestora de referência'), String(outra.id));
-    await user.selectOptions(screen.getByLabelText('Ver como'), 'Gestora de referência');
-    await user.click(screen.getByRole('button', { name: 'Abrir' }));
-    await screen.findByRole('heading', { level: 1, name: 'Painel da gestora de referência' });
-    act(() => voltarDoNavegador());
-    await screen.findByRole('heading', { level: 1, name: 'Semáforo · visão geral da rede' });
-    expect(endereco()).toBe(`${R}/rede?gestora=${outra.id}`);
-    // A carteira é a do "Meu painel", e não a do filtro que a Líder tinha escolhido.
-    expect(screen.getByText(`carteira de ${GESTORA.nome}`)).toBeInTheDocument();
-    expect(quadros().map((l) => l.getAttribute('href'))).toEqual(daCarteira(GESTORA.id).slice(0, 24));
+    expect(escolhaDoPainel().value).toBe(String(OUTRA.id));
   });
 });

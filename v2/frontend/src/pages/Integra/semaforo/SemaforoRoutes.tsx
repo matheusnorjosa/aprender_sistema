@@ -5,24 +5,32 @@
  * Montado em `/integra/semaforo/*` por `IntegraRoutes`. O estado (`SemaforoDemoProvider`) fica aqui: o que for
  * registrado vale enquanto a pessoa anda pelas telas do Semáforo e volta ao original ao sair dele ou recarregar a
  * página. O índice é o Mapa da plataforma (p1). Cada tela leva o cabeçalho da sua página do PDF e o painel com a barra
- * verde do perfil (G1 e G7); a pesquisa do articulador (Tela 10) leva a faixa do celular no lugar da barra (G4). As
+ * verde do perfil (G1 e G7); a pesquisa do articulador (Tela 10) não tem barra: a faixa verde fica no celular (G4). As
  * telas que já existiam continuam com o conteúdo de antes, com o título antigo em h2; as que ainda não chegaram mostram
  * a barra e o marco em que entram (D16).
+ *
+ * As Configurações (a Tela 11, `configuracoes/:aba`; decisão do dono de 03/12/2026) exigem a policy `manage_ica_pesos`,
+ * a mesma das Configurações do ICA (SPE e superusuários): quem não tem vê `SemAcessoATela`. Os endereços antigos
+ * `administracao[/:aba]` levam a elas, com a aba e o filtro do endereço.
  */
 import { useContext, useEffect, useMemo, useState, type JSX } from 'react';
-import { Navigate, Outlet, Route, Routes, useLocation, useNavigationType } from 'react-router';
+import { Navigate, Outlet, Route, Routes, useLocation, useNavigationType, useParams } from 'react-router';
 import { ConfigProvider } from 'antd';
 
+import { RequirePolicy } from '../../../components/access/RequirePolicy';
+import { useAcesso } from '../../../contexts/AcessoContext';
 import ThemeContext from '../../../contexts/ThemeContext';
 import { QUEM_VE } from '../quemVe';
+import SemAcessoATela from '../SemAcessoATela';
 import { TEMA_DO_SEMAFORO, VARIAVEIS_SEMAFORO } from '../visual';
 import Administracao from './Administracao';
-import Comite from './Comite';
-import { FaixaDaDemonstracao, TelaDoDesenho, TelaPorVir } from './componentes/Moldura';
+import Comite, { ComoLerDoComite, DemonstracaoDoComite } from './Comite';
+import { FaixaDaDemonstracao, TelaDoDesenho } from './componentes/Moldura';
 import { AvisoQuemVe } from './componentes/PecasDoRegistro';
 import type { DadosSemaforo } from './dados';
 import FichaMunicipio, { ForaDoPainelDaFicha } from './FichaMunicipio';
 import IndicadoresSpe from './IndicadoresSpe';
+import InicioNoMunicipio, { ComoLerInicio } from './InicioNoMunicipio';
 import MapaPlataforma from './MapaPlataforma';
 import RegistroDeOcorrencia, { AvisoOcorrencia, ComoLerOcorrencia, MinhasOcorrencias } from './Ocorrencias';
 import {
@@ -33,27 +41,40 @@ import {
   perfilServe,
   RAIZ,
   TELAS_DO_DESENHO,
-  TELAS_POR_VIR,
   type ChavePerfil,
 } from './navegacao';
+import PainelDoCiclo, { ComoLerDoCiclo } from './PainelDoCiclo';
 import PainelGestora, { ComoLerGestora, DemonstracaoDaGestora } from './PainelGestora';
-import PainelPedagogica, { ComoLerDaPedagogica, RelatoriosMensaisDaPedagogica } from './PainelPedagogica';
-import PesquisaArticulador from './PesquisaArticulador';
+import PainelPedagogica, { ComoLerDaPedagogica, RelatoriosDoCicloDaPedagogica } from './PainelPedagogica';
+import PesquisaArticulador, { ComoLerAPesquisa, DemonstracaoDaPesquisa } from './PesquisaArticulador';
 import PlanoDeAcao from './PlanoDeAcao';
 import RegistroEscuta, { ComoLerEscuta } from './RegistroEscuta';
-import RelatorioMensal from './RelatorioMensal';
+import RegistroRapido, { ComoLerRegistro } from './RegistroRapido';
+import RelatorioDoCiclo, { ComoLerDoRelatorio } from './RelatorioDoCiclo';
+import { AvisoDoCoordenador, RegistrosDoCiclo, ResultadosDosMeusMunicipios } from './ResultadosDoCoordenador';
 import { SemaforoDemoProvider } from './SemaforoDemoContext';
 import Tarefas from './Tarefas';
 import VisaoDaRede, { ComoLerARede } from './VisaoDaRede';
 
-/** A faixa da demonstração (com o "Ver como") acima de tudo, fora da barra verde (G9). */
+/**
+ * A faixa da demonstração (com o "Ver como") acima de tudo, fora da barra verde (G9). Na Tela 1, o aviso de quem vê na
+ * versão real vai nela, como os outros avisos que só existem na demonstração (A11).
+ */
 function MolduraSemaforo(): JSX.Element {
+  const noComite = caminhoDe(useLocation().pathname) === 'comite';
   return (
     <div className="integra-semaforo" style={VARIAVEIS_SEMAFORO}>
-      <FaixaDaDemonstracao />
+      <FaixaDaDemonstracao aviso={noComite ? QUEM_VE.comite.aviso : undefined} />
       <Outlet />
     </div>
   );
+}
+
+/** `administracao/:aba` (o nome antigo da Tela 11) → `configuracoes/:aba`, com o filtro do endereço (`?tipo=`). */
+function ParaAsConfiguracoes(): JSX.Element {
+  const { aba = 'parametros' } = useParams();
+  const { search } = useLocation();
+  return <Navigate to={{ pathname: `${RAIZ}/configuracoes/${aba}`, search }} replace />;
 }
 
 interface SemaforoRoutesProps {
@@ -87,7 +108,9 @@ export default function SemaforoRoutes({ dados }: SemaforoRoutesProps): JSX.Elem
   // A paleta do desenho só no tema claro, como o desenho do DFF na Integra (`IntegraLayout`). Hoje o sistema força o
   // tema claro (`ThemeContext`); no escuro, o Semáforo ainda não foi conferido.
   const escuro = useContext(ThemeContext)?.isDark ?? false;
-  const { comite, ficha, planoAcao, gestora, tarefas, rede, municipios, coordenador, ocorrencia, ocorrencias, escuta, pesquisa, pedagogica, relatorios } = TELAS_DO_DESENHO;
+  const { policies } = useAcesso().caps;
+  const { comite, ficha, planoAcao, gestora, tarefas, rede, municipios, coordenador, inicio, registrar, relatorioCiclo, resultados, registros, ocorrencia, ocorrencias, escuta, pesquisa, pedagogica, relatorios } =
+    TELAS_DO_DESENHO;
   return (
     <SemaforoDemoProvider {...(dados && { dados })}>
       <ConfigProvider theme={escuro ? {} : TEMA_DO_SEMAFORO}>
@@ -95,7 +118,14 @@ export default function SemaforoRoutes({ dados }: SemaforoRoutesProps): JSX.Elem
           <Routes>
             <Route element={<MolduraSemaforo />}>
               <Route index element={<MapaPlataforma />} />
-              <Route path="comite" element={<TelaDoDesenho tela={comite}><Comite /></TelaDoDesenho>} />
+              <Route
+                path="comite"
+                element={
+                  <TelaDoDesenho tela={comite} comoLer={<ComoLerDoComite />} demonstracao={<DemonstracaoDoComite />}>
+                    <Comite />
+                  </TelaDoDesenho>
+                }
+              />
               <Route path="municipio/:id" element={<TelaDoDesenho tela={ficha} comoLer={<ForaDoPainelDaFicha />}><FichaMunicipio /></TelaDoDesenho>} />
               <Route
                 path="gestora"
@@ -106,17 +136,33 @@ export default function SemaforoRoutes({ dados }: SemaforoRoutesProps): JSX.Elem
                 element={<TelaDoDesenho tela={tarefas} demonstracao={<p className="m-0">{QUEM_VE.tarefas.aviso}</p>}><Tarefas /></TelaDoDesenho>}
               />
               <Route path="indicadores" element={<IndicadoresSpe />} />
-              {/* O relatório mensal ainda é a tela antiga (Tela 7); a chave faz a porta começar do zero. */}
-              <Route path="coordenador" element={<TelaDoDesenho tela={coordenador}><RelatorioMensal key="coordenador" /></TelaDoDesenho>} />
+              {/* As telas do coordenador no Interfaces v4 (a antiga Tela 7 saiu, V-08): 7.0 a 7.3. */}
+              <Route path="coordenador" element={<TelaDoDesenho tela={coordenador} comoLer={<ComoLerDoCiclo />}><PainelDoCiclo /></TelaDoDesenho>} />
+              <Route path="coordenador/relatorio" element={<TelaDoDesenho tela={relatorioCiclo} comoLer={<ComoLerDoRelatorio />}><RelatorioDoCiclo /></TelaDoDesenho>} />
+              <Route path="coordenador/resultados" element={<TelaDoDesenho tela={resultados} comoLer={<AvisoDoCoordenador />}><ResultadosDosMeusMunicipios /></TelaDoDesenho>} />
+              <Route path="coordenador/registros" element={<TelaDoDesenho tela={registros} comoLer={<AvisoDoCoordenador />}><RegistrosDoCiclo /></TelaDoDesenho>} />
+              <Route path="coordenador/inicio/:id" element={<TelaDoDesenho tela={inicio} comoLer={<ComoLerInicio />}><InicioNoMunicipio /></TelaDoDesenho>} />
+              {/* A 7.2 tem a barra com o menu: é o "Registrar" do coordenador e a porta do formador (D19); a faixa do desenho
+                  ("Registrar · Ciclo N · dia D") fica dentro de cada celular. */}
+              <Route path="coordenador/registrar" element={<TelaDoDesenho tela={registrar} comoLer={<ComoLerRegistro />}><RegistroRapido /></TelaDoDesenho>} />
+              {/* D21: a devolutiva é lida no bloco "Devolutivas recebidas" de Resultados dos meus municípios. */}
+              <Route path="coordenador/devolutiva/:id" element={<Navigate to={`${RAIZ}/coordenador/resultados`} replace />} />
               <Route path="ocorrencia/nova" element={<TelaDoDesenho tela={ocorrencia} comoLer={<ComoLerOcorrencia />}><RegistroDeOcorrencia /></TelaDoDesenho>} />
               <Route path="ocorrencias" element={<TelaDoDesenho tela={ocorrencias} comoLer={<AvisoOcorrencia tela="ocorrencias" />}><MinhasOcorrencias /></TelaDoDesenho>} />
               <Route path="escuta/nova" element={<TelaDoDesenho tela={escuta} comoLer={<ComoLerEscuta />}><RegistroEscuta /></TelaDoDesenho>} />
-              <Route path="pesquisa" element={<TelaDoDesenho tela={pesquisa} celular><PesquisaArticulador /></TelaDoDesenho>} />
-              {/* O público do plano é o da Ficha (V2 p17); o aviso fica fora do painel, como na Ficha (A11). */}
+              <Route
+                path="pesquisa"
+                element={
+                  <TelaDoDesenho tela={pesquisa} celular comoLer={<ComoLerAPesquisa />} demonstracao={<DemonstracaoDaPesquisa />}>
+                    <PesquisaArticulador />
+                  </TelaDoDesenho>
+                }
+              />
+              {/* O aviso de quem vê o plano (d3 p14) fica fora do painel, como na Ficha (A11). */}
               <Route
                 path="municipio/:id/plano-acao"
                 element={
-                  <TelaDoDesenho tela={planoAcao} comoLer={<div className="mt-4 print:hidden"><AvisoQuemVe tela="municipio" /></div>}>
+                  <TelaDoDesenho tela={planoAcao} comoLer={<div className="mt-4 print:hidden"><AvisoQuemVe tela="planoAcao" /></div>}>
                     <PlanoDeAcao />
                   </TelaDoDesenho>
                 }
@@ -127,11 +173,22 @@ export default function SemaforoRoutes({ dados }: SemaforoRoutesProps): JSX.Elem
                 path="pedagogica"
                 element={<TelaDoDesenho tela={pedagogica} comoLer={<ComoLerDaPedagogica />}><PainelPedagogica /></TelaDoDesenho>}
               />
-              <Route path="pedagogica/relatorios" element={<TelaDoDesenho tela={relatorios}><RelatoriosMensaisDaPedagogica /></TelaDoDesenho>} />
-              <Route path="coordenador/resultados" element={<TelaPorVir tela={TELAS_POR_VIR.resultados} />} />
-              <Route path="coordenador/devolutiva/:id" element={<TelaPorVir tela={TELAS_POR_VIR.devolutiva} />} />
-              <Route path="administracao/:aba" element={<Administracao />} />
-              <Route path="administracao" element={<Navigate to={`${RAIZ}/administracao/parametros`} replace />} />
+              <Route path="pedagogica/relatorios" element={<TelaDoDesenho tela={relatorios}><RelatoriosDoCicloDaPedagogica /></TelaDoDesenho>} />
+              <Route
+                path="configuracoes/:aba"
+                element={
+                  <RequirePolicy
+                    policy="manage_ica_pesos"
+                    policies={policies}
+                    fallback={<SemAcessoATela daFerramenta="do Semáforo" voltar={{ para: RAIZ, texto: 'Voltar ao Semáforo' }} />}
+                  >
+                    <Administracao />
+                  </RequirePolicy>
+                }
+              />
+              <Route path="configuracoes" element={<Navigate to={`${RAIZ}/configuracoes/parametros`} replace />} />
+              <Route path="administracao/:aba" element={<ParaAsConfiguracoes />} />
+              <Route path="administracao" element={<ParaAsConfiguracoes />} />
               {/* Rotas do protótipo anterior. */}
               <Route path="lider" element={<Navigate to={`${RAIZ}/indicadores`} replace />} />
               <Route path="relatorio-mensal" element={<Navigate to={`${RAIZ}/coordenador`} replace />} />

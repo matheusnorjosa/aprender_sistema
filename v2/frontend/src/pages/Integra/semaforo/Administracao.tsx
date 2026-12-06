@@ -1,6 +1,7 @@
 /**
- * Tela 11 · Administração (V3 p. 12; V2 p. 18, seção 10.8): restrita à SPE e à gestora operacional. As 5 abas da Z1
- * são rotas (`administracao/:aba`, N46); "Parâmetros" é a desenhada (`ParametrosDoSemaforo`). As outras 4 não têm
+ * Tela 11 · Configurações (V3 p. 12, "Administração"; V2 p. 18, seção 10.8): o V2 a restringe à SPE e à gestora
+ * operacional; por decisão do dono de 03/12/2026, ela se chama Configurações, como em cada ferramenta da Integra, e só a
+ * SPE e os superusuários a abrem (`SemaforoRoutes`). As 5 abas da Z1 são rotas (`configuracoes/:aba`, N46); "Parâmetros" é a desenhada (`ParametrosDoSemaforo`). As outras 4 não têm
  * desenho no PDF (D17) e seguem o padrão de tabela das Z2 e Z3 (T11-08): o cadastro com a lista, os modelos de mensagem
  * com o texto, os feriados com a data e o nome, e a auditoria com data, quem, o quê, de e para (toda alteração: os
  * parâmetros, as cores publicadas e os registros da sessão). Na demonstração, as 4 são só consulta, e só os Parâmetros
@@ -20,7 +21,9 @@ import { nomeDoMunicipio } from './componentes/corEAlerta';
 import { TelaDoDesenho } from './componentes/Moldura';
 import { nomeDoCiclo, type MunicipioSemaforo } from './dados';
 import { feriadosDoAno, type Feriado } from './feriados';
+import { GATILHOS, type Gatilho } from './avisos';
 import { ABAS_ADMINISTRACAO, RAIZ, TELAS_DO_DESENHO, usePerfil, type AbaAdministracao } from './navegacao';
+import type { Parametros } from './parametros';
 import ParametrosDoSemaforo from './ParametrosDoSemaforo';
 import { ROTULO_COR } from './regras';
 import { ALTERACOES_DE_EXEMPLO, useSemaforoDemo, type Alteracao } from './SemaforoDemoContext';
@@ -40,7 +43,7 @@ function AbasDaAdministracao({ ativa }: { ativa: AbaAdministracao }): JSX.Elemen
       <span aria-hidden="true" className="flex w-6 shrink-0 pt-2.5">
         {ativa === 'parametros' && <Bolinha numero={1} />}
       </span>
-      <nav aria-label="Áreas da administração" className="min-w-0 flex-1">
+      <nav aria-label="Áreas das configurações" className="min-w-0 flex-1">
         {/* `role`: sem ele, o VoiceOver não anuncia como lista um `ul` com `list-style: none` (como no `ComoLerEstaTela`). */}
         <ul role="list" className="m-0 flex list-none flex-wrap p-0">
           {(Object.keys(ABAS_ADMINISTRACAO) as AbaAdministracao[]).map((chave) => {
@@ -48,7 +51,7 @@ function AbasDaAdministracao({ ativa }: { ativa: AbaAdministracao }): JSX.Elemen
             return (
               <li key={chave}>
                 <Link
-                  to={`${RAIZ}/administracao/${chave}`}
+                  to={`${RAIZ}/configuracoes/${chave}`}
                   aria-current={atual ? 'page' : undefined}
                   // No contraste alto do Windows, a sombra do sublinhado some: lá, a ativa ganha o sublinhado de texto.
                   className={`inline-block px-3 py-2.5 text-[15px] no-underline hover:underline ${atual ? 'font-bold forced-colors:underline forced-colors:decoration-[3px] forced-colors:underline-offset-8' : ''}`}
@@ -207,60 +210,58 @@ interface Modelo {
   modelo: string;
   quem: string;
   quando: string;
-  /** O "Gatilho técnico" da V2 p. 19. */
+  /** O "Gatilho técnico" do d3 p20. */
   gatilho: string;
   texto: string;
 }
 
-/** Modelos de mensagem: as 6 situações de alerta da V2 p. 19, com um texto de exemplo que lê os parâmetros. */
-function Mensagens(): JSX.Element {
-  const { parametros } = useSemaforoDemo();
-  const modelos: Modelo[] = [
-    {
-      modelo: 'Município passa a vermelho',
-      quem: 'Gestora de referência, gestora pedagógica, SPE e Líder do NFP',
-      quando: 'Na hora',
-      // O acúmulo de amarelos é parâmetro da Z4: o gatilho segue o valor salvo.
-      gatilho: `Indicador vermelho ou acúmulo de ${parametros.amarelos_para_vermelho} amarelos`,
+/**
+ * Os textos de exemplo de cada situação (d3 p20, tabela 11, e a "metade do ciclo", D29), que leem os parâmetros. Quem
+ * recebe, quando e o gatilho técnico vêm de `GATILHOS` (avisos.ts), a mesma tabela do sino: a aba não diz outra coisa.
+ */
+function exemplos(p: Parametros): Readonly<Record<Gatilho, Partial<Omit<Modelo, 'modelo' | 'quem'>> & Pick<Modelo, 'texto'>>> {
+  return {
+    // O acúmulo de amarelos é parâmetro da Z4: o gatilho segue o valor salvo.
+    vermelho: {
+      gatilho: `Indicador vermelho ou acúmulo de ${p.amarelos_para_vermelho} amarelos`,
       texto: '{município} passou a vermelho em {data}: {motivo}. Abra a ficha: {link}',
     },
-    {
-      modelo: 'Ocorrência registrada',
-      quem: 'Gestora de referência',
+    ocorrencia: {
       // Espaço que não quebra: o "h" não desce sozinho para a linha de baixo.
-      quando: `Na hora; lembrete se não tratada em ${parametros.meta_resposta_horas}\u00a0h`,
-      gatilho: 'Evento ao salvar + job de hora em hora',
-      texto: `Nova ocorrência de {município} ({tipo}). Encaminhe em até ${parametros.meta_resposta_horas}\u00a0h: {link}`,
+      quando: `Na hora; lembrete se não tratada em ${p.meta_resposta_horas} h`,
+      texto: `Nova ocorrência de {município} ({tipo}). Encaminhe em até ${p.meta_resposta_horas} h: {link}`,
     },
-    {
-      modelo: 'Prazo de resposta à cor vencendo ou vencido',
-      quem: 'Responsável pela tarefa e SPE',
-      quando: 'Um dia antes e no vencimento',
-      gatilho: 'Job diário',
-      texto: 'A tarefa "{tarefa}" de {município} vence em {data}: {link}',
-    },
-    {
-      modelo: 'Pesquisa sem resposta',
-      quem: 'Gestora de referência',
-      quando: 'Na metade e no fim do prazo',
-      gatilho: `Job diário (dias ${Math.round(parametros.dias_uteis_pesquisa / 2)} e ${parametros.dias_uteis_pesquisa})`,
+    prazo_da_cor: { texto: 'A tarefa "{tarefa}" de {município} vence em {data}: {link}' },
+    pesquisa: {
+      gatilho: `Job diário (dias ${Math.round(p.dias_pesquisa / 2)} e ${p.dias_pesquisa})`,
       texto: '{município} ainda não respondeu a pesquisa do ciclo. O prazo vai até {data}: {link}',
     },
-    {
-      modelo: 'Relatório mensal não enviado',
-      quem: 'Coordenador e gestora pedagógica',
-      quando: 'No dia seguinte ao prazo',
-      gatilho: `Job diário (${parametros.dia_util_do_relatorio + 1}º dia útil)`,
-      texto: `O relatório de {mês} de {município} não chegou até o ${parametros.dia_util_do_relatorio}º dia útil: {link}`,
+    relatorio: {
+      gatilho: `Job diário (${p.dia_util_do_relatorio + 1}º dia útil após o fim do ciclo)`,
+      texto: `O relatório do {ciclo} de {coordenador} não chegou até o ${p.dia_util_do_relatorio}º dia útil após o fim do ciclo: {link}`,
     },
-    {
-      modelo: 'Reunião de escuta fora do período',
-      quem: 'Gestora de referência e SPE',
-      quando: '30 dias antes do fim do período',
-      gatilho: 'Job diário',
-      texto: 'A reunião de escuta de {município} precisa acontecer até {data}: {link}',
-    },
-  ];
+    // d3 p20: "Na véspera e no dia seguinte ao prazo" (o sino também avisa no vencimento, F-7).
+    acao: { quando: 'Na véspera e no dia seguinte ao prazo', texto: 'A ação "{ação}" do plano de {município} vence em {data}: {link}' },
+    previa: { texto: `A prévia do Indicador 3 de {coordenador} está abaixo de ${p.faixas.cronograma.verde}% em {município}: {link}` },
+    fim_do_ciclo: { texto: 'Faltam 5 dias para o fim do {ciclo} ({data}): {link}' },
+    metade_do_ciclo: { texto: 'Metade do {ciclo}: revise a prévia do Indicador 3. O ciclo termina em {data}: {link}' },
+    municipio_novo: { texto: `{município} entrou na sua carteira: 1º contato com a SME até {data} (${p.primeiro_contato_sme} dias úteis): {link}` },
+    escuta: { texto: 'A reunião de escuta de {município} precisa acontecer até {data}: {link}' },
+  };
+}
+
+/** Modelos de mensagem: as 10 situações de alerta do d3 p20 (tabela 11) e a "metade do ciclo" (D29), na ordem do sino. */
+function Mensagens(): JSX.Element {
+  const { parametros } = useSemaforoDemo();
+  const exemplo = exemplos(parametros);
+  const modelos: Modelo[] = (Object.keys(GATILHOS) as Gatilho[]).map((g) => ({
+    // A faixa verde do Indicador 3 é parâmetro (Tela 11): o nome do modelo segue o valor salvo.
+    modelo: g === 'previa' ? `Prévia do Indicador 3 abaixo de ${parametros.faixas.cronograma.verde}%` : GATILHOS[g].situacao,
+    quem: GATILHOS[g].quem,
+    quando: exemplo[g].quando ?? GATILHOS[g].quando,
+    gatilho: exemplo[g].gatilho ?? GATILHOS[g].tecnico,
+    texto: exemplo[g].texto,
+  }));
   const colunas: ColunaResponsiva<Modelo>[] = [
     { title: 'Modelo', dataIndex: 'modelo', key: 'modelo', className: 'break-words' },
     { title: 'Quem recebe', dataIndex: 'quem', key: 'quem', className: 'break-words', responsive: VISIVEL_A_PARTIR.lg },
@@ -303,9 +304,9 @@ function Feriados(): JSX.Element {
   return (
     <CartaoZona titulo="Feriados">
       <Nota>
-        Os feriados nacionais e do Ceará que os prazos em dias úteis vão descontar, os mesmos do calendário do Aprender
-        Sistema (plano de 02/12), para todos os municípios. Hoje a conta ainda não os desconta: os dias úteis vão de segunda
-        a sexta (decisão 33). Na demonstração, a lista é só consulta.
+        Os feriados nacionais e do Ceará que os prazos em dias úteis descontam (d3 p21), os mesmos do calendário do Aprender
+        Sistema (plano de 02/12), para todos os municípios: os feriados de outros estados ainda não entram. Na demonstração,
+        a lista é só consulta.
       </Nota>
       <SoExportar
         aoBaixarPlanilha={() =>
@@ -349,7 +350,7 @@ const valor = (cor: Cor | undefined, texto: string | undefined): ReactNode => (c
  * linhas de exemplo do desenho (Z5) ficam marcadas como exemplo: não são trilha real.
  */
 function Auditoria(): JSX.Element {
-  const { dados, alteracoes, anotacoes } = useSemaforoDemo();
+  const { dados, alteracoes, anotacoes, reaberturas } = useSemaforoDemo();
   const { perfil } = usePerfil();
   const estadoDaFicha = useEstadoDaFicha();
   const imprimindo = useImprimindo();
@@ -367,8 +368,8 @@ function Auditoria(): JSX.Element {
       tipo: 'cores',
       data: d.publicada_em,
       quem: QUEM_PUBLICOU[d.origem],
-      // "Publicada": a cor confirmada sem mudança ("Verde → Verde") não é uma alteração. O ciclo como na Z5 ("Ciclo 6 ·
-      // 2026"): o código "2026.6" sozinho confunde.
+      // "Publicada": a cor confirmada sem mudança ("Verde → Verde") não é uma alteração. O ciclo como na Z5 ("Ciclo 4 ·
+      // 2026"): o código "2026.4" sozinho confunde.
       oque: `cor publicada de ${nome(d.municipio)} (${nomeDoCiclo(d.ciclo)})`,
       cor: { municipio: d.municipio, ciclo: d.ciclo, ...(de && { de }), para: d.cor_publicada },
     };
@@ -378,8 +379,17 @@ function Auditoria(): JSX.Element {
   );
   // Todo registro da sessão entra com o "hoje" da demonstração.
   const registros = anotacoes.map(({ texto, quem }): LinhaDaAuditoria => ({ tipo: 'registros', data: dados.data_referencia, quem, oque: `registro: ${texto}` }));
+  // A reabertura de um relatório do ciclo (Tela 6): a nota de lá diz que ela fica na auditoria.
+  const reabertos = reaberturas.map(
+    (r): LinhaDaAuditoria => ({
+      tipo: 'registros',
+      data: r.em,
+      quem: 'Gestora pedagógica',
+      oque: `reabertura do relatório de ${dados.coordenadores.find((c) => c.id === r.coordenador)?.nome ?? r.coordenador} do ${nomeDoCiclo(r.ciclo)}: ${r.motivo}${r.reenviado_em ? ` · reenviado pelo coordenador em ${formatarDia(r.reenviado_em)}` : ''}`,
+    }),
+  );
   // `sort` é estável: no mesmo dia, as alterações, os registros e as cores, cada grupo do mais novo ao mais antigo.
-  const linhas = [...parametros, ...registros, ...cores.reverse()]
+  const linhas = [...parametros, ...reabertos.reverse(), ...registros, ...cores.reverse()]
     .filter((a) => tipo === 'todos' || a.tipo === tipo)
     .sort((a, b) => b.data.localeCompare(a.data))
     .map((a, i) => ({ ...a, chave: i }));
@@ -462,7 +472,7 @@ const ABA: Record<Exclude<AbaAdministracao, 'parametros'>, () => JSX.Element> = 
 
 /** G8: o "Como ler esta tela" e o "Por que assim" da p. 12, com o texto do desenho. */
 const COMO_LER = [
-  { titulo: 'Onde estou:', texto: 'as cinco áreas da administração: cadastro único com o ICA, parâmetros, mensagens, feriados e auditoria.' },
+  { titulo: 'Onde estou:', texto: 'as cinco áreas das configurações: cadastro único com o ICA, parâmetros, mensagens, feriados e auditoria.' },
   { titulo: 'Faixas de cor:', texto: 'os limites de verde e amarelo de cada indicador, editáveis.' },
   {
     titulo: 'Prazos:',
@@ -481,7 +491,7 @@ const POR_QUE =
 /** Tela 11: uma das 5 abas, com o nome dela no título; sem aba, ou com uma que não existe, a de parâmetros. */
 export default function Administracao(): JSX.Element {
   const { aba = '' } = useParams();
-  if (!Object.hasOwn(ABAS_ADMINISTRACAO, aba)) return <Navigate to={`${RAIZ}/administracao/parametros`} replace />;
+  if (!Object.hasOwn(ABAS_ADMINISTRACAO, aba)) return <Navigate to={`${RAIZ}/configuracoes/parametros`} replace />;
   const ativa = aba as AbaAdministracao;
   const { administracao } = TELAS_DO_DESENHO;
   if (ativa === 'parametros') {
@@ -496,7 +506,7 @@ export default function Administracao(): JSX.Element {
   // Só a aba de parâmetros tem desenho (p. 12); as outras 4 ficam sem página (D17) e sem a pergunta, que é a dela.
   const { pagina: _pagina, pergunta: _pergunta, ...semDesenho } = administracao;
   return (
-    <TelaDoDesenho tela={{ ...semDesenho, titulo: `Administração · ${ABAS_ADMINISTRACAO[ativa].titulo}` }}>
+    <TelaDoDesenho tela={{ ...semDesenho, titulo: `Configurações · ${ABAS_ADMINISTRACAO[ativa].titulo}` }}>
       <AbasDaAdministracao ativa={ativa} />
       <Nota>Sem desenho no PDF: montada com as peças do desenho.</Nota>
       {/* T11-08: o padrão de tabela das Z2 e Z3, com o texto no topo da célula (o antd centraliza na vertical). */}

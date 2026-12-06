@@ -11,8 +11,10 @@ import { describe, expect, test } from 'vitest';
 import { formatarDia } from '../../ica/componentes/estilos';
 import { VISUAL_SEMAFORO } from '../../visual';
 import { coordenadoresDoMunicipio } from '../componentes/corEAlerta';
-import { avaliarMunicipio, gerarDadosSemaforo, HISTORIAS_SEMAFORO, relatadoNoCiclo, valoresDoCiclo } from '../dados';
+import { cronogramaDoMunicipio, relatadoAteAReuniao } from '../coordenador';
+import { avaliarMunicipio, gerarDadosSemaforo, HISTORIAS_SEMAFORO, valoresDoCiclo } from '../dados';
 import { PerfilContext, perfilPorChave, type ChavePerfil } from '../navegacao';
+import { duasCasas } from '../regras';
 import RegistroEscuta from '../RegistroEscuta';
 import { SemaforoDemoProvider, useSemaforoDemo, type ValorSemaforoDemo } from '../SemaforoDemoContext';
 import { renderTelaSemaforo } from './telaSemaforo';
@@ -217,8 +219,11 @@ describe('Tela 9 — Registro da reunião de escuta e do momento reservado', { t
     expect(within(z4).getByText('Nenhuma ocorrência até agora.')).toHaveClass('sr-only');
     const mais = within(z4).getByRole('button', { name: '+ Adicionar ocorrência' });
     expect(mais).toHaveAttribute('aria-expanded', 'false');
+    // aria-controls só aponta para a linha nova quando ela existe.
+    expect(mais).not.toHaveAttribute('aria-controls');
     await user.click(mais);
     expect(mais).toHaveAttribute('aria-expanded', 'true');
+    expect(document.getElementById(mais.getAttribute('aria-controls') ?? '')).not.toBeNull();
     // N44: a linha nova entra na própria lista, com o fundo creme, e o foco vai para ela.
     const nova = within(within(z4).getByRole('list', { name: 'Ocorrências da reunião' })).getByRole('listitem');
     expect(nova).toHaveStyle({ background: VISUAL_SEMAFORO.linhaOcorrencia });
@@ -267,14 +272,16 @@ describe('Tela 9 — Registro da reunião de escuta e do momento reservado', { t
     expect(mais).toHaveAttribute('aria-expanded', 'true');
   });
 
-  test('T9-06: "Confirmar o cronograma": relatório × confirmado, e o rodapé recalculado com o confirmado', async () => {
+  test('T9-06 (i4 p13): "Confirmar o cronograma": registros × confirmado, e o rodapé recalculado com o confirmado', async () => {
     const user = userEvent.setup();
     await abrir(HORIZONTE.id);
     const z5 = regiao('Confirmar o cronograma');
-    expect(z5).toHaveTextContent('Números dos relatórios mensais do ciclo. Confirme ou corrija com o município.');
+    expect(z5).toHaveTextContent('Números dos registros do coordenador no ciclo (fichas A e C). Confirme ou corrija com o município.');
     const tabela = within(z5).getByRole('table');
-    expect(within(tabela).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Número', 'Relatório', 'Confirmado']);
-    const relatado = relatadoNoCiclo(DADOS, HORIZONTE.id, DADOS.ciclo_atual);
+    expect(within(tabela).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Número', 'Registros', 'Confirmado']);
+    // motor1: a coluna "Registros" traz os registros do coordenador até a data da reunião (a marcada, se houver).
+    const data = DADOS.reunioes.find((r) => r.municipio === HORIZONTE.id && r.ata_em === null && r.data <= HOJE)?.data ?? HOJE;
+    const relatado = relatadoAteAReuniao(DADOS, HORIZONTE.id, DADOS.ciclo_atual, data);
     const esperado = [
       ['Formações previstas', relatado.formacoes_previstas],
       ['Formações realizadas', relatado.formacoes_realizadas],
@@ -283,18 +290,21 @@ describe('Tela 9 — Registro da reunião de escuta e do momento reservado', { t
     ] as const;
     const linhas = within(tabela).getAllByRole('row').slice(1);
     expect(linhas.map((l) => [within(l).getByRole('rowheader').textContent, Number(within(l).getAllByRole('cell')[0]!.textContent)])).toEqual(esperado);
-    // O confirmado começa igual ao relatório.
+    // i4 p13: o rótulo numa coluna estreita, "Formações / previstas" em 2 linhas.
+    expect(within(linhas[0]!).getByText('Formações previstas')).toHaveClass('block', 'max-w-[8.5rem]');
+    // O confirmado começa igual aos registros.
     for (const [rotulo, valor] of esperado) {
       expect(within(tabela).getByRole('spinbutton', { name: `${rotulo} Confirmado` })).toHaveValue(valor);
     }
 
     const rodape = within(z5).getByText('Cronograma cumprido').parentElement!;
     await confirmar(user, ['8', '6', '4', '3']);
-    expect(rodape).toHaveTextContent('Cronograma cumprido75% · amarelo');
+    expect(rodape).toHaveTextContent('Cronograma cumprido75,00% · amarelo');
     await confirmar(user, ['8', '2', '4', '3']);
-    expect(rodape).toHaveTextContent('Cronograma cumprido41,67% · vermelho');
+    // 5 de 12 = 41,666…%: as 2 casas cortam, sem arredondar (decisão 30, `duasCasas`), como na Ficha e no Comitê.
+    expect(rodape).toHaveTextContent('Cronograma cumprido41,66% · vermelho');
     await confirmar(user, ['8', '8', '4', '4']);
-    expect(rodape).toHaveTextContent('Cronograma cumprido100% · verde');
+    expect(rodape).toHaveTextContent('Cronograma cumprido100,00% · verde');
     await confirmar(user, ['0', '0', '0', '0']);
     expect(rodape).toHaveTextContent('Cronograma cumprido— Sem dado');
   });
@@ -332,6 +342,19 @@ describe('Tela 9 — Registro da reunião de escuta e do momento reservado', { t
     expect(screen.queryByRole('button', { name: 'Registrar ata' })).toBeNull();
   });
 
+  test('B3 (d3 p20 e p13): o registro que leva o município de verde a amarelo não mostra "Alerta:" (só o vermelho avisa)', async () => {
+    const user = userEvent.setup();
+    await abrir(VERDE.id);
+    await user.type(within(regiao('Pauta e ata')).getByLabelText('Ata'), 'A rede pediu a agenda de 2027.');
+    // 9 de 12 = 75%: amarelo.
+    await confirmar(user, ['8', '6', '4', '3']);
+    await user.click(screen.getByRole('button', { name: 'Registrar ata' }));
+    const retorno = screen.getByRole('status');
+    expect(retorno).toHaveTextContent('Antes: Verde → Agora: Amarelo (▼ piorou)');
+    expect(retorno).not.toHaveTextContent('Alerta:');
+    expect(retorno).not.toHaveTextContent('Seria enviado');
+  });
+
   test('Registrar ata: vale o confirmado, e o cronograma corrigido muda a cor do município na hora', async () => {
     const user = userEvent.setup();
     await abrir(VERDE.id);
@@ -367,7 +390,7 @@ describe('Tela 9 — Registro da reunião de escuta e do momento reservado', { t
     expect(confirmados).toEqual(['8', '2', '4', '1']);
     expect(z5).toHaveTextContent('Números confirmados com o município na reunião.');
     expect(z5).not.toHaveTextContent('Confirme ou corrija');
-    expect(within(z5).getByText('Cronograma cumprido').parentElement).toHaveTextContent('Cronograma cumprido25% · vermelho');
+    expect(within(z5).getByText('Cronograma cumprido').parentElement).toHaveTextContent('Cronograma cumprido25,00% · vermelho');
     expect(screen.queryByRole('button', { name: 'Registrar ata' })).toBeNull();
     // A reunião é uma por vez: não há "Registrar outra reunião".
     expect(screen.queryByRole('button', { name: 'Registrar outra reunião' })).toBeNull();
@@ -386,9 +409,9 @@ describe('Tela 9 — Registro da reunião de escuta e do momento reservado', { t
     expect(z1).toHaveTextContent(`Reunião de 27/11 · ata registrada em ${formatarDia(feita.ata_em!).slice(0, 5)}`);
     expect(screen.getByText(`Ata da reunião de 27/11/2026 registrada em ${formatarDia(feita.ata_em!)}.`)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Registrar ata' })).toBeNull();
-    // A reunião dos dados simulados não guardou números: a Z5 não diz que foram confirmados.
-    expect(feita.cronograma).toBeUndefined();
-    expect(regiao('Confirmar o cronograma')).toHaveTextContent('A reunião não confirmou os números: vale o que os relatórios mensais trazem.');
+    // motor1 (d3 p10): a reunião dos dados simulados confirmou os números que os registros traziam até ela.
+    expect(feita.cronograma).toEqual(relatadoAteAReuniao(DADOS, CANDEIAS.id, DADOS.ciclo_atual, feita.data));
+    expect(regiao('Confirmar o cronograma')).toHaveTextContent('Números confirmados com o município na reunião.');
     // O momento reservado dela ainda pode entrar (S9), se ainda não entrou.
     await user.click(screen.getByRole('tab', { name: 'Momento reservado · confidencial' }));
     if (feita.reservado) expect(regiao('Registro do momento reservado')).toHaveTextContent('Registrado em');
@@ -405,35 +428,24 @@ describe('Tela 9 — Registro da reunião de escuta e do momento reservado', { t
     expect(screen.queryByRole('button', { name: 'Registrar ata' })).toBeNull();
   });
 
-  test('Z5 só para leitura: o relatório que chega depois da ata soma ao confirmado, como na cor do município', async () => {
+  test('Z5 só para leitura: vale o confirmado, com as previstas depois da reunião pelos registros, como na cor do município', async () => {
     const user = userEvent.setup();
     const { demo } = montar(`${R}?municipio=${HORIZONTE.id}`);
     await screen.findByRole('region', { name: 'Reunião de escuta · Horizonte-CE' });
     await user.type(within(regiao('Pauta e ata')).getByLabelText('Ata'), 'Agenda revista.');
-    // 3 de 5 = 60%: vermelho.
     await confirmar(user, ['4', '2', '1', '1']);
     await user.click(screen.getByRole('button', { name: 'Registrar ata' }));
+    const reuniao = demo().dados.reunioes.find((r) => r.municipio === HORIZONTE.id && r.ata_em === HOJE)!;
+    expect(reuniao.cronograma).toEqual({ formacoes_previstas: 4, formacoes_realizadas: 2, visitas_previstas: 1, visitas_realizadas: 1 });
+    // d3 p10: vale o confirmado, sem "Pendente" (desenho da Tela 2); a Z5, a Ficha e a cor leem o mesmo número.
+    const i3 = cronogramaDoMunicipio(demo().dados, HORIZONTE.id, DADOS.ciclo_atual, HOJE);
+    expect(i3).toMatchObject({ pendente: false, origem: 'confirmado_na_escuta' });
+    expect(valoresDoCiclo(demo().dados, HORIZONTE.id, DADOS.ciclo_atual, HOJE).cronograma).toBe(i3.valor);
     const z5 = regiao('Confirmar o cronograma');
     const selo = within(z5).getByText('Cronograma cumprido').parentElement!;
-    expect(selo).toHaveTextContent('Cronograma cumprido60% · vermelho');
-    // O relatório de dezembro chega depois da ata: 3 de 3 formações e 1 de 1 visita. 7 de 9 = 77,78%: amarelo.
-    act(() => {
-      demo().registrarRelatorio({
-        municipio: HORIZONTE.id,
-        coordenador: HORIZONTE.projetos[0]!.coordenador!,
-        mes: '2026-12',
-        formacoes_previstas: 3,
-        formacoes_realizadas: 3,
-        visitas_previstas: 1,
-        visitas_realizadas: 1,
-        justificativa: 'Uma formação de dezembro foi cancelada.',
-      });
-    });
-    expect(selo).toHaveTextContent('Cronograma cumprido77,78% · amarelo');
-    expect(valoresDoCiclo(demo().dados, HORIZONTE.id, DADOS.ciclo_atual, HOJE).cronograma).toBeCloseTo(77.78, 2);
-    expect(z5).toHaveTextContent('Inclui 1 relatório que chegou depois da ata.');
-    // A coluna "Relatório" continua a que a reunião viu (novembro): o de dezembro não estava nela.
-    const relatado = relatadoNoCiclo(DADOS, HORIZONTE.id, DADOS.ciclo_atual);
+    expect(selo).toHaveTextContent(`Cronograma cumprido${duasCasas(i3.valor!)}%`);
+    // A coluna "Registros" continua a que a reunião viu: os registros até a data dela.
+    const relatado = relatadoAteAReuniao(DADOS, HORIZONTE.id, DADOS.ciclo_atual, reuniao.data);
     const linhas = within(z5).getAllByRole('row').slice(1);
     expect(linhas.map((l) => Number(within(l).getAllByRole('cell')[0]!.textContent))).toEqual([
       relatado.formacoes_previstas,
@@ -635,10 +647,8 @@ describe('Tela 9 — Registro da reunião de escuta e do momento reservado', { t
     expect(within(regiao('Pauta e ata')).getByLabelText('Ata')).toBeDisabled();
     for (const nome of BOTOES_DE_REGISTRO) expect(screen.queryByRole('button', { name: nome }), nome).toBeNull();
     await user.click(abas[1]!);
-    // O perfil da demonstração junta a SPE e a gestora operacional, que não lê o momento reservado.
-    expect(within(screen.getByRole('tabpanel')).getByRole('note')).toHaveTextContent(
-      'Na versão real, só a SPE lê esta aba; a gestora operacional não (decisão 19).',
-    );
+    // d3 p5, coluna "SPE / Oper.": a gestora operacional também lê o momento reservado (decisão do dono de 04/12).
+    expect(within(screen.getByRole('tabpanel')).queryByText(/gestora operacional não/)).toBeNull();
     expect(regiao('Registro do momento reservado')).toHaveTextContent('Nenhum momento reservado registrado nesta reunião.');
     expect(screen.queryByLabelText('Percepções do articulador (confidencial)')).toBeNull();
     for (const nome of BOTOES_DE_REGISTRO) expect(screen.queryByRole('button', { name: nome }), nome).toBeNull();
@@ -673,6 +683,46 @@ describe('Tela 9 — Registro da reunião de escuta e do momento reservado', { t
     expect(abas.map((a) => a.textContent)).toEqual(['Reunião de escuta']);
     expect(screen.queryByText(/Percepções do articulador/)).toBeNull();
     for (const nome of BOTOES_DE_REGISTRO) expect(screen.queryByRole('button', { name: nome }), nome).toBeNull();
+  });
+
+  test('decisão de 04/12 (C2): a gestora A, pelo endereço do município de B, só acompanha: sem o momento reservado e sem registrar', async () => {
+    // A gestora da sessão é a padrão (a de Horizonte-CE); Jequié-BA é de outra gestora.
+    expect(JEQUIE.gestora_referencia).not.toBe(HORIZONTE.gestora_referencia);
+    montar(`${R}?municipio=${JEQUIE.id}&aba=reservado`);
+    await screen.findByRole('region', { name: 'Reunião de escuta · Jequié-BA' });
+    const abas = within(screen.getByRole('tablist', { name: 'Partes da reunião' })).getAllByRole('tab');
+    expect(abas.map((a) => a.textContent?.trim())).toEqual(['Reunião de escuta']);
+    const nomeDeB = DADOS.pessoas.find((p) => p.id === JEQUIE.gestora_referencia)!.nome;
+    expect(screen.getByText(/Você acompanha este município/, { selector: '[role="note"]' })).toHaveTextContent(
+      `Gestora de referência: ${nomeDeB}. Você acompanha este município`,
+    );
+    expect(within(regiao('Pauta e ata')).getByLabelText('Ata')).toBeDisabled();
+    for (const nome of BOTOES_DE_REGISTRO) expect(screen.queryByRole('button', { name: nome }), nome).toBeNull();
+    // O seletor fica com a carteira dela, e o município aberto à mostra no topo.
+    const opcoes = opcoesDoMunicipio();
+    expect(opcoes[0]).toBe('Jequié-BA');
+    expect(opcoes.slice(1)).toHaveLength(DADOS.municipios.filter((m) => m.gestora_referencia === HORIZONTE.gestora_referencia).length);
+    expect(opcoes).toContain('Horizonte-CE');
+  });
+
+  test('decisão de 04/12 (C2): com ?gestora= (o painel dela), trocar de município fica na carteira dela, sem virar "acompanha"', async () => {
+    const user = userEvent.setup();
+    const zuleide = JEQUIE.gestora_referencia;
+    montar(`${R}?gestora=${zuleide}&municipio=${JEQUIE.id}`);
+    await screen.findByRole('region', { name: 'Reunião de escuta · Jequié-BA' });
+    const outro = DADOS.municipios.find((m) => m.gestora_referencia === zuleide && m.id !== JEQUIE.id)!;
+    await user.selectOptions(screen.getByLabelText('Município'), String(outro.id));
+    await screen.findByRole('region', { name: `Reunião de escuta · ${outro.nome}-${outro.uf}` });
+    expect(screen.queryByText(/Você acompanha este município/)).toBeNull();
+    expect(within(screen.getByRole('tablist', { name: 'Partes da reunião' })).getAllByRole('tab')).toHaveLength(2);
+  });
+
+  test('decisão de 04/12 (C2): no município da carteira, a mesma gestora registra e lê o momento reservado', async () => {
+    montar(`${R}?municipio=${HORIZONTE.id}`);
+    const abas = within(await screen.findByRole('tablist', { name: 'Partes da reunião' })).getAllByRole('tab');
+    expect(abas.map((a) => a.textContent?.trim())).toEqual(['Reunião de escuta', 'Momento reservado · confidencial']);
+    expect(screen.queryByText(/Você acompanha este município/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Registrar ata' })).toBeInTheDocument();
   });
 
   test('trocar de município não apaga o que foi escrito: o rascunho fica guardado', async () => {
@@ -717,7 +767,7 @@ describe('Tela 9 — Registro da reunião de escuta e do momento reservado', { t
     }
   });
 
-  test('rascunho com o confirmado escrito antes do relatório de dezembro: o relatório soma ao confirmado (I3)', async () => {
+  test('rascunho com o confirmado escrito: ao voltar ao município e registrar, vale o confirmado do rascunho (I3)', async () => {
     const user = userEvent.setup();
     const { demo } = montar(`${R}?municipio=${HORIZONTE.id}`);
     await screen.findByRole('region', { name: 'Reunião de escuta · Horizonte-CE' });
@@ -726,28 +776,15 @@ describe('Tela 9 — Registro da reunião de escuta e do momento reservado', { t
     await user.click(screen.getByRole('button', { name: 'Salvar rascunho' }));
     await user.selectOptions(screen.getByLabelText('Município'), String(SOBRAL.id));
     await screen.findByRole('region', { name: 'Reunião de escuta · Sobral-CE' });
-    // O coordenador manda o relatório de dezembro: 0 de 9 formações e 0 de 1 visita.
-    act(() => {
-      demo().registrarRelatorio({
-        municipio: HORIZONTE.id,
-        coordenador: HORIZONTE.projetos[0]!.coordenador!,
-        mes: '2026-12',
-        formacoes_previstas: 9,
-        formacoes_realizadas: 0,
-        visitas_previstas: 1,
-        visitas_realizadas: 0,
-        justificativa: 'Formações de dezembro remarcadas.',
-      });
-    });
     await user.selectOptions(screen.getByLabelText('Município'), String(HORIZONTE.id));
     await screen.findByRole('region', { name: 'Reunião de escuta · Horizonte-CE' });
     expect(screen.getByRole('spinbutton', { name: 'Formações previstas Confirmado' })).toHaveValue(4);
     await user.click(screen.getByRole('button', { name: 'Registrar ata' }));
-    // O confirmado (4/4/1/1) vale pelo relatório de novembro; o de dezembro chegou depois e soma: 5 de 15 = 33,33%.
-    expect(valoresDoCiclo(demo().dados, HORIZONTE.id, DADOS.ciclo_atual, HOJE).cronograma).toBeCloseTo(33.33, 2);
-    expect(within(regiao('Confirmar o cronograma')).getByText('Cronograma cumprido').parentElement).toHaveTextContent(
-      'Cronograma cumprido33,33% · vermelho',
-    );
+    const reuniao = demo().dados.reunioes.find((r) => r.municipio === HORIZONTE.id && r.ata_em === HOJE)!;
+    expect(reuniao.cronograma).toEqual({ formacoes_previstas: 4, formacoes_realizadas: 4, visitas_previstas: 1, visitas_realizadas: 1 });
+    const i3 = cronogramaDoMunicipio(demo().dados, HORIZONTE.id, DADOS.ciclo_atual, HOJE);
+    expect(i3.origem).toBe('confirmado_na_escuta');
+    expect(valoresDoCiclo(demo().dados, HORIZONTE.id, DADOS.ciclo_atual, HOJE).cronograma).toBe(i3.valor);
   });
 
   test('"Salvar rascunho": o que foi escrito volta depois de ir à Ficha e voltar', async () => {

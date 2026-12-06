@@ -4,6 +4,9 @@
  * Fica só na memória da aba: trocar pesos cria uma versão nova, remanejamentos passam por
  * propor → aprovar → aplicar, e os alertas são recalculados. Recarregar a página volta ao original.
  * Nada é gravado no banco.
+ *
+ * O status de cada município da carteira de agora (e do semestre atual no histórico) vem da marca do cadastro real
+ * (`municipiosInativos.ts`): o inativo fica na carteira e não pesa. Os semestres anteriores ficam como foram calculados.
  */
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useMemo, useReducer, useRef, type JSX, type ReactNode } from 'react';
@@ -17,6 +20,7 @@ import {
 } from '../ica/calculo';
 import { formatFortaleza } from '../../../utils/datetime';
 import { carregarDadosIntegra } from './fonte';
+import { marcarInativos, useMunicipiosInativos } from './municipiosInativos';
 import type { BaseIca, DadosIntegra, Movimento, Pesos, Remanejamento, VersaoPesos } from './tipos';
 
 /** Autor fictício das ações feitas na demonstração. */
@@ -132,6 +136,7 @@ export interface SemestreCalculado {
 
 export interface ValorIntegraDemo {
   dados: DadosIntegra;
+  /** A carteira vigente na sessão, com o status de cada município vindo da marca do cadastro. */
   base: BaseIca;
   versoesPesos: VersaoPesos[];
   versaoVigente: VersaoPesos;
@@ -180,33 +185,37 @@ export function IntegraDemoProvider({ children, dados }: IntegraDemoProviderProp
   const versaoVigente = versaoPorId(estado.versoesPesos, estado.versaoVigenteId);
   const pesos = versaoVigente.pesos;
 
-  const resultado = useMemo(() => calcularEquipe(estado.base, pesos), [estado.base, pesos]);
+  const { ehInativo } = useMunicipiosInativos();
+  const base = useMemo(() => marcarInativos(estado.base, ehInativo), [estado.base, ehInativo]);
+  const resultado = useMemo(() => calcularEquipe(base, pesos), [base, pesos]);
 
   const historico = useMemo<SemestreCalculado[]>(
     () =>
       estado.dados.historico.map((h) => {
         const versao = versaoPorId(estado.dados.versoes_pesos, h.versao_pesos);
+        // O semestre atual segue a marca do cadastro, como o ICA de agora; os passados ficam como foram calculados.
+        const b = h.semestre === estado.dados.semestre_atual ? marcarInativos(h.base, ehInativo) : h.base;
         return {
           semestre: h.semestre,
           calculado_em: h.calculado_em,
           versao,
           refeitoNoPrototipo: versao.criada_em.slice(0, 10) > h.calculado_em,
-          resultado: calcularEquipe(h.base, versao.pesos),
+          resultado: calcularEquipe(b, versao.pesos),
         };
       }),
-    [estado.dados],
+    [estado.dados, ehInativo],
   );
 
   const mudouNaSessao = estado.base !== estado.dados.base || estado.versaoVigenteId !== estado.dados.versao_vigente;
   // Decisão 69: o alerta de Sobrecarga sai a cada recálculo, sem comparar com o cálculo anterior.
   const alertas = useMemo(
     () =>
-      gerarAlertas(estado.base, resultado, {
+      gerarAlertas(base, resultado, {
         gerencias: estado.dados.gerencias,
         pessoas: estado.dados.pessoas,
         colecoes: estado.dados.colecoes,
       }),
-    [estado.base, estado.dados, resultado],
+    [base, estado.dados, resultado],
   );
 
   const trocarPesos = useCallback((novos: Pesos, justificativa: string): Resultado => {
@@ -244,8 +253,9 @@ export function IntegraDemoProvider({ children, dados }: IntegraDemoProviderProp
       if (invalidos.length > 0) {
         const nome = (cid: number): string => estado.base.coordenadores.find((c) => c.id === cid)?.nome ?? `coordenador ${cid}`;
         const onde = (mid: number): string => {
-          const m = estado.base.municipios.find((x) => x.id === mid);
-          return m ? `${m.nome}-${m.uf}` : `município ${mid}`;
+          // `base` (e não `estado.base`): o status de inativo vem da marca do cadastro.
+          const m = base.municipios.find((x) => x.id === mid);
+          return m ? `${m.nome}-${m.uf}${m.status === 'suspenso' ? ' ⚠️ (Município Inativo)' : ''}` : `município ${mid}`;
         };
         const quais = invalidos
           .map((m) =>
@@ -259,14 +269,14 @@ export function IntegraDemoProvider({ children, dados }: IntegraDemoProviderProp
       dispatch({ tipo: 'aplicar_remanejamento', id, em: agora(), vigencia_em: vigencia });
       return { ok: true };
     },
-    [estado.base, estado.remanejamentos],
+    [estado.base, estado.remanejamentos, base],
   );
   const restaurar = useCallback(() => dispatch({ tipo: 'restaurar' }), []);
 
   const valor = useMemo<ValorIntegraDemo>(
     () => ({
       dados: estado.dados,
-      base: estado.base,
+      base,
       versoesPesos: estado.versoesPesos,
       versaoVigente,
       pesos,
@@ -281,7 +291,7 @@ export function IntegraDemoProvider({ children, dados }: IntegraDemoProviderProp
       aplicarRemanejamento,
       restaurar,
     }),
-    [estado, versaoVigente, pesos, resultado, historico, mudouNaSessao, alertas, trocarPesos, proporRemanejamento, aprovarRemanejamento, aplicarRemanejamento, restaurar],
+    [estado, base, versaoVigente, pesos, resultado, historico, mudouNaSessao, alertas, trocarPesos, proporRemanejamento, aprovarRemanejamento, aplicarRemanejamento, restaurar],
   );
 
   return <IntegraDemoContext.Provider value={valor}>{children}</IntegraDemoContext.Provider>;

@@ -12,6 +12,13 @@ import { SeloNeutro, SeloPrazo } from './PecasDoDesenho';
 /** A data embaixo do selo: dentro dele, "concluída em dd/mm/aaaa" quebrava em duas linhas e deformava a pílula. */
 const Em = ({ data }: { data: string | null | undefined }): JSX.Element => <span className="mt-1 block text-sm">em {formatarDia(data ?? '')}</span>;
 
+const ENCERRADA = {
+  substituida: 'substituída',
+  cancelada_spe: 'cancelada pela SPE',
+  cancelada_comite: 'cancelada pelo Comitê',
+  serie_encerrada: 'série encerrada',
+} as const;
+
 export function SituacaoDaTarefa({ tarefa, hoje }: { tarefa: TarefaResposta; hoje: string }): JSX.Element {
   const estado = estadoDaTarefa(tarefa, hoje);
   if (estado === 'concluida') {
@@ -21,10 +28,10 @@ export function SituacaoDaTarefa({ tarefa, hoje }: { tarefa: TarefaResposta; hoj
       </>
     );
   }
-  if (estado === 'cancelada_comite' || estado === 'substituida' || estado === 'cancelada_spe') {
+  if (estado === 'cancelada_comite' || estado === 'substituida' || estado === 'cancelada_spe' || estado === 'serie_encerrada') {
     return (
       <>
-        <SeloNeutro>{estado === 'substituida' ? 'substituída' : estado === 'cancelada_spe' ? 'cancelada pela SPE' : 'cancelada pelo Comitê'}</SeloNeutro> <Em data={tarefa.encerramento?.em} />
+        <SeloNeutro>{ENCERRADA[estado]}</SeloNeutro> <Em data={tarefa.encerramento?.em} />
       </>
     );
   }

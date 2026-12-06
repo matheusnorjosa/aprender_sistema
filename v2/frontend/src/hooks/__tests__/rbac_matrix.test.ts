@@ -24,6 +24,8 @@ const FLAGS = [
   'canExecuteRestrictedOperations',
   'canCreateSolicitationWithoutPurchase',
   'canAccessIntegra',
+  'canAccessIca',
+  'canManageIcaPesos',
 ] as const satisfies readonly (keyof Capabilities)[];
 
 type Flag = (typeof FLAGS)[number];
@@ -33,7 +35,7 @@ const ESPERADO: Record<NomeDoAtor, readonly Flag[]> = {
   Superuser: FLAGS,
   // PR 10: o DAT é o administrador operacional (pacote final): aprova, cria, exclui, sem a compra.
   // Integra (24/11/2026, Q9): o DAT fica de fora.
-  DAT: FLAGS.filter((f) => f !== 'canAccessIntegra'),
+  DAT: FLAGS.filter((f) => f !== 'canAccessIntegra' && f !== 'canAccessIca' && f !== 'canManageIcaPesos'),
   // PR 12a: vínculo EQUIPE na gerência CONTROLE; o pacote aprova (D1 de 06/10).
   Controle: [
     'canAccessApprovals',
@@ -42,7 +44,7 @@ const ESPERADO: Record<NomeDoAtor, readonly Flag[]> = {
     'canAccessTravel',
     'canViewComprasStats',
   ],
-  // Integra (24/11/2026, Q9): pelo pacote DIRETORIA.
+  // Integra (24/11/2026, Q9): pelo pacote DIRETORIA. Sem o ICA (decisão do dono de 03/12/2026).
   Diretoria: ['canViewComprasDashboard', 'canAccessIntegra'],
   // PR 10: o grupo Superintendência perdeu `execute_restricted_operations` (migration 0126).
   'Gerente da Superintendência': [
@@ -53,6 +55,8 @@ const ESPERADO: Record<NomeDoAtor, readonly Flag[]> = {
     'canCreateSolicitation',
     // Integra (24/11/2026, Q9): pelo vínculo GERENTE vigente na Superintendência.
     'canAccessIntegra',
+    // ICA (03/12/2026): pelo mesmo vínculo; Pesos e Comparativo, não (só SPE e superusuário).
+    'canAccessIca',
   ],
   'Gerente pedagógico (Vidas)': [
     'canAccessAvailabilityBlocks',

@@ -1,6 +1,7 @@
 /**
- * Tela 6 · Painel da gestora pedagógica (desenho V3, p7) e Relatórios mensais (X-04, sem desenho no PDF), com as peças
- * do desenho (especificação de fidelidade de 02/12/2026, T6-01 a T6-07, N35 a N37 e D11). DADOS SIMULADOS.
+ * Tela 6 · Painel da gestora pedagógica (desenho V3, p7; Interfaces v4, i4 p07) e Relatórios do ciclo (X-04, sem
+ * desenho no PDF), com as peças do desenho (especificação de fidelidade de 02/12/2026, T6-01 a T6-08, N35 a N37 e D11,
+ * com o adendo de 03/12). DADOS SIMULADOS.
  *
  * As observações registradas, as reaberturas de relatório e o rascunho do registro ficam no estado da demonstração do
  * Semáforo (`SemaforoDemoContext`): valem nas duas telas e na Ficha enquanto a pessoa anda pelo Semáforo e voltam ao
@@ -18,16 +19,19 @@ import { VISUAL_SEMAFORO, type TomSemaforo } from '../visual';
 import { nomeDoMunicipio } from './componentes/corEAlerta';
 import { BotaoPrincipal, BotaoSecundario, CartaoZona, ComoLerEstaTela, PilulaCor, Selo, SeloNeutro, SeloPrazo } from './componentes/PecasDoDesenho';
 import { AvisoQuemVe } from './componentes/PecasDoRegistro';
-import { periodoDoCiclo, type MunicipioSemaforo } from './dados';
+import { cicloAnterior, nomeDoCiclo, type MunicipioSemaforo } from './dados';
 import { RAIZ, usePerfil } from './navegacao';
 import {
-  mesDoResumo,
-  mesesDosRelatorios,
+  ciclosDoAno,
+  comMunicipio,
+  coordenadoresComPreviaBaixa,
+  deveRelatorio,
   municipiosDoCoordenador,
-  nomeDoMes,
   observacoesAFazer,
-  municipiosEnviados,
-  relatoriosAtrasados,
+  parametrosDoRelatorio,
+  prazoDoRelatorioDoCiclo,
+  previaDoCoordenador,
+  relatoriosPendentes,
   respostaAosVermelhos,
   ROTEIRO,
   semestreDe,
@@ -39,7 +43,8 @@ import {
   type QuemConduziu,
   type SituacaoRelatorio,
 } from './pedagogica';
-import { prazoDoRelatorio, estadoDaTarefa, ROTULO_COR } from './regras';
+import { corCronograma, estadoDaTarefa, ROTULO_COR } from './regras';
+import type { Ciclo } from './tipos';
 import { useSemaforoDemo } from './SemaforoDemoContext';
 import { useEstadoDaFicha } from './voltarDaFicha';
 
@@ -71,9 +76,13 @@ function SeloDoMunicipio({ municipio, cor }: { municipio: MunicipioSemaforo; cor
 function Numero({ numero, tom, rotulo }: { numero: string; tom: TomSemaforo; rotulo: string }): JSX.Element {
   return (
     // O rótulo desce para baixo do número quando a palavra mais longa não cabe ao lado dele (de 992 a 1004 px, com o
-    // menu lateral, "observações" partia), em vez de partir a palavra.
-    <li className="flex flex-col gap-2 rounded-[10px] border border-solid bg-white p-3 sm:flex-row sm:flex-wrap sm:items-center" style={{ borderColor: VISUAL_SEMAFORO.borda }}>
-      <span className="self-start whitespace-nowrap rounded-full px-3 py-1 text-xl font-bold tabular-nums sm:self-auto" style={{ background: tons[tom].fundo, color: tons[tom].texto }}>
+    // menu lateral, "observações" partia), em vez de partir a palavra. Com 10 px de lado no cartão e 8 na pílula, o rótulo
+    // ganha 14 px: "observações feitas no semestre" fica em 2 linhas a 1280 px, como no desenho (em 3, medido em 04/12).
+    <li
+      className="flex flex-col gap-x-1.5 gap-y-2 rounded-[10px] border border-solid bg-white px-2.5 py-3 sm:flex-row sm:flex-wrap sm:items-center"
+      style={{ borderColor: VISUAL_SEMAFORO.borda }}
+    >
+      <span className="self-start whitespace-nowrap rounded-full px-2 py-1 text-xl font-bold tabular-nums sm:self-auto" style={{ background: tons[tom].fundo, color: tons[tom].texto }}>
         {numero}
       </span>
       {/* WCAG 1.4.12: com o espaçamento de texto aumentado, o rótulo quebra dentro do cartão. */}
@@ -84,27 +93,27 @@ function Numero({ numero, tom, rotulo }: { numero: string; tom: TomSemaforo; rot
   );
 }
 
-const SELO_DO_RELATORIO: Record<Exclude<SituacaoRelatorio, 'no_prazo'>, { texto: string; tom: TomSemaforo }> = {
+const SELO_DO_RELATORIO: Record<Exclude<SituacaoRelatorio, 'previa' | 'no_prazo'>, { texto: string; tom: TomSemaforo }> = {
   enviado: { texto: 'enviado', tom: 'verde' },
   reaberto: { texto: 'reaberto', tom: 'amarelo' },
-  atrasado: { texto: 'atrasado', tom: 'vermelho' },
-  vence_hoje: { texto: 'vence hoje', tom: 'amarelo' },
+  nao_enviado: { texto: 'não enviado', tom: 'vermelho' },
 };
 
+/** "Ciclo 3" (o ano já está no título da tela e da zona). */
+const cicloCurto = (ciclo: Ciclo): string => nomeDoCiclo(ciclo).split(' · ')[0]!;
+
 /**
- * Uma linha da lista de relatórios: o coordenador, o selo e, para a gestora pedagógica, o "Reabrir" com o motivo. Só no
- * ciclo em andamento: o ciclo publicado fica como o Comitê o viu (V2 p15; `SemaforoDemoContext`). Com `comMes`, o mês
- * vai embaixo do nome ("relatório de outubro"), para o atrasado de outro mês na lista de novembro.
+ * Uma linha da lista de relatórios do ciclo: o coordenador, o selo e, para a gestora pedagógica, o "Reabrir" com o
+ * motivo. Só no último ciclo fechado: o relatório em consolidação; os de antes ficam como o Comitê os viu (V2 p15).
+ * Com `comCiclo`, o ciclo vai embaixo do nome ("relatório do Ciclo 2"), para o pendente de outro ciclo na lista do
+ * ciclo em andamento.
  */
-function LinhaDoRelatorio({ coordenador, mes, comMes = false }: { coordenador: Coordenador; mes: string; comMes?: boolean }): JSX.Element {
-  const { dados, reaberturas, reabrirRelatorio } = useSemaforoDemo();
+function LinhaDoRelatorio({ coordenador, ciclo, comCiclo = false }: { coordenador: Coordenador; ciclo: Ciclo; comCiclo?: boolean }): JSX.Element {
+  const { dados, parametros, parametrosDaData, reaberturas, reabrirRelatorio } = useSemaforoDemo();
   const { perfil } = usePerfil();
-  const situacao = situacaoDoRelatorio(dados, coordenador.id, mes, reaberturas);
-  // PR B1 (relatório por município): o que falta chegar, para quem cobra o coordenador saber quantos já vieram.
-  const municipios = municipiosEnviados(dados, coordenador.id, mes);
-  const comMunicipios = (situacao === 'no_prazo' || situacao === 'vence_hoje' || situacao === 'atrasado') && municipios.esperados > 1;
-  const doCicloEmAndamento = mes >= periodoDoCiclo(dados.ciclo_atual).inicio.slice(0, 7);
-  const reabertura = reaberturas.filter((r) => r.coordenador === coordenador.id && r.mes === mes).at(-1);
+  const situacao = situacaoDoRelatorio(dados, coordenador.id, ciclo, reaberturas, parametrosDaData);
+  const ultimoFechado = ciclo === cicloAnterior(dados.ciclo_atual);
+  const reabertura = reaberturas.filter((r) => r.coordenador === coordenador.id && r.ciclo === ciclo).at(-1);
   const [aberto, setAberto] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const id = useId();
@@ -117,7 +126,7 @@ function LinhaDoRelatorio({ coordenador, mes, comMes = false }: { coordenador: C
 
   const confirmar = (e: FormEvent<HTMLFormElement>): void => {
     e.preventDefault();
-    const deu = reabrirRelatorio(coordenador.id, mes, String(new FormData(e.currentTarget).get('motivo') ?? ''));
+    const deu = reabrirRelatorio(coordenador.id, ciclo, String(new FormData(e.currentTarget).get('motivo') ?? ''));
     // WCAG 3.3.1 e 4.1.2: o campo já é inválido quando recebe o foco (o leitor de tela lê nessa hora).
     flushSync(() => setErro(deu));
     if (deu) {
@@ -128,41 +137,48 @@ function LinhaDoRelatorio({ coordenador, mes, comMes = false }: { coordenador: C
     setFocar('auditoria');
   };
 
+  // A prévia do Indicador 3 (i4 p07): a cor pela faixa do cronograma, 90/70 (D23).
+  const previa = situacao === 'previa' ? previaDoCoordenador(dados, coordenador.id, ciclo) : null;
+  const corDaPrevia = corCronograma(previa, parametros);
   const selo =
-    situacao === 'no_prazo' ? (
-      <SeloNeutro>vence {diaMes(prazoDoRelatorio(mes))}</SeloNeutro>
+    situacao === 'previa' ? (
+      previa === null || corDaPrevia === 'sem_dado' ? (
+        <SeloNeutro>sem registros</SeloNeutro>
+      ) : (
+        <Selo tom={corDaPrevia}>
+          <span className="tabular-nums">prévia {Math.round(previa)}%</span>
+          <span className="sr-only"> do Indicador 3</span>
+        </Selo>
+      )
+    ) : situacao === 'no_prazo' ? (
+      <SeloNeutro>vence {diaMes(prazoDoRelatorioDoCiclo(ciclo, parametrosDoRelatorio(ciclo, parametrosDaData)))}</SeloNeutro>
     ) : (
       <Selo tom={SELO_DO_RELATORIO[situacao].tom}>{SELO_DO_RELATORIO[situacao].texto}</Selo>
     );
 
   return (
     // Lista compacta, sem fio entre as linhas, como na p7 Z4: nome e selo na mesma linha, o selo encostado à direita, e
-    // a linha do nome com a mesma altura em todas. O que é da linha (o mês, o "Reabrir", a auditoria) vai embaixo do
+    // a linha do nome com a mesma altura em todas. O que é da linha (o ciclo, o "Reabrir", a auditoria) vai embaixo do
     // nome, mais perto dele que da linha seguinte.
     <li className="py-1">
       <div className="flex min-h-8 flex-wrap items-center gap-x-3">
         <span className="min-w-0 flex-1">{coordenador.nome}</span>
         <span className="ml-auto whitespace-nowrap">{selo}</span>
       </div>
-      {comMes && (
+      {comCiclo && (
         <p className="m-0 text-sm" style={{ color: apoio }}>
-          relatório de {nomeDoMes(mes)}
+          relatório do {cicloCurto(ciclo)}
         </p>
       )}
-      {comMunicipios && (
-        <p className="m-0 text-sm" style={{ color: apoio }}>
-          {municipios.enviados} de {municipios.esperados} municípios enviados
-        </p>
-      )}
-      {/* Só ela reabre (V2 p4: relatório mensal, "E (reabre)"). Embaixo do nome, para não apertar o nome e o selo. */}
-      {perfil.chave === 'pedagogica' && situacao === 'enviado' && doCicloEmAndamento && (
+      {/* Só ela reabre (V2 p4: relatório, "E (reabre)"). Embaixo do nome, para não apertar o nome e o selo. */}
+      {perfil.chave === 'pedagogica' && situacao === 'enviado' && ultimoFechado && (
         // Ação de texto, como os links do desenho; 24 px de altura, o alvo mínimo do WCAG 2.5.8 (AA): com 40 px, o
         // "Reabrir" ficava no meio de dois nomes, sem dizer de qual é.
         <button
           type="button"
           id={`${id}-botao`}
-          // Com o mês: na lista de todos os meses, cada "Reabrir" tem um nome (WCAG 2.4.6).
-          aria-label={`Reabrir o relatório de ${coordenador.nome} de ${nomeDoMes(mes, true)}`}
+          // Com o ciclo: na lista de todos os ciclos, cada "Reabrir" tem um nome (WCAG 2.4.6).
+          aria-label={`Reabrir o relatório de ${coordenador.nome} do ${nomeDoCiclo(ciclo)}`}
           aria-expanded={aberto}
           // Só aponta para o formulário quando ele existe.
           aria-controls={aberto ? `${id}-form` : undefined}
@@ -180,7 +196,7 @@ function LinhaDoRelatorio({ coordenador, mes, comMes = false }: { coordenador: C
       {reabertura && (
         <p id={`${id}-auditoria`} tabIndex={-1} className="m-0 text-sm" style={{ color: apoio }}>
           Reaberto em {formatarDia(reabertura.em)} pela gestora pedagógica: {reabertura.motivo}
-          {reabertura.reenviado_em && `. Reenviado em ${formatarDia(reabertura.reenviado_em)}.`}
+          {reabertura.reenviado_em && ` · reenviado pelo coordenador em ${formatarDia(reabertura.reenviado_em)}`}
         </p>
       )}
       {aberto && (
@@ -220,40 +236,44 @@ function LinhaDoRelatorio({ coordenador, mes, comMes = false }: { coordenador: C
   );
 }
 
-interface RelatoriosDoMesProps {
-  mes: string;
+interface RelatoriosDoCicloProps {
+  ciclo: Ciclo;
   titulo: string;
-  /** Z4 da Tela 6: o número, o prazo, a nota, os atrasados dos outros meses e o link para todos os meses. */
+  /** Z4 da Tela 6: o número, o prazo, a nota, os pendentes dos ciclos anteriores e o link para todos os ciclos. */
   daTela6?: boolean;
 }
 
-/** T6-06: os relatórios do mês, um por coordenador. */
-function RelatoriosDoMes({ mes, titulo, daTela6 = false }: RelatoriosDoMesProps): JSX.Element {
-  const { dados, coordenadoresDaPedagogica: coordenadores, reaberturas } = useSemaforoDemo();
-  // T6-06: o atrasado de outro mês do semestre também aparece, para a lista fechar com o número da Z1.
-  const outrosAtrasados = daTela6 ? relatoriosAtrasados(dados, coordenadores, reaberturas).filter((a) => a.mes !== mes) : [];
+/** T6-06 (i4 p07): os relatórios do ciclo, um por coordenador com município. */
+function RelatoriosDoCiclo({ ciclo, titulo, daTela6 = false }: RelatoriosDoCicloProps): JSX.Element {
+  const { dados, parametrosDaData, coordenadoresDaPedagogica: coordenadores, reaberturas } = useSemaforoDemo();
+  // O não enviado (ou reaberto) de um ciclo anterior também aparece, com o ciclo embaixo do nome.
+  const pendentes = daTela6 ? relatoriosPendentes(dados, coordenadores, reaberturas, parametrosDaData).filter((a) => a.ciclo !== ciclo) : [];
+  // O prazo da Tela 11 que vale para o ciclo: o texto e a data dizem o mesmo que o selo.
+  const p = parametrosDoRelatorio(ciclo, parametrosDaData);
   return (
     <CartaoZona titulo={titulo} {...(daTela6 && { numero: 4 })}>
-      {daTela6 && (
-        <p className="m-0 mb-1 text-sm" style={{ color: apoio }}>
-          Prazo: 5º dia útil do mês seguinte
-        </p>
-      )}
+      <p className="m-0 mb-1 text-sm" style={{ color: apoio }}>
+        Prazo: {p.dia_util_do_relatorio}º dia útil após o fim do ciclo ({diaMes(prazoDoRelatorioDoCiclo(ciclo, p))})
+      </p>
       <ul className="m-0 list-none p-0">
-        {coordenadores.map((c) => (
-          <LinhaDoRelatorio key={c.id} coordenador={c} mes={mes} />
-        ))}
-        {outrosAtrasados.map((a) => (
-          <LinhaDoRelatorio key={`${a.coordenador.id}-${a.mes}`} coordenador={a.coordenador} mes={a.mes} comMes />
+        {/* Sem formação no ciclo (os municípios começam depois), não há relatório a cobrar dele nesse ciclo. */}
+        {comMunicipio(dados, coordenadores)
+          .filter((c) => deveRelatorio(dados, c.id, ciclo))
+          .map((c) => (
+            <LinhaDoRelatorio key={c.id} coordenador={c} ciclo={ciclo} />
+          ))}
+        {pendentes.map((a) => (
+          <LinhaDoRelatorio key={`${a.coordenador.id}-${a.ciclo}`} coordenador={a.coordenador} ciclo={a.ciclo} comCiclo />
         ))}
       </ul>
       {daTela6 && (
         <>
           <p className="m-0 mt-2 text-sm" style={{ color: apoio }}>
-            Só a gestora pedagógica pode reabrir um relatório enviado (fica na auditoria).
+            Gerados pelo sistema a partir dos registros do dia. Só a gestora pedagógica reabre um relatório enviado (fica na
+            auditoria).
           </p>
           <p className="m-0 mt-2 text-sm">
-            <Link to={`${RAIZ}/pedagogica/relatorios`}>Ver todos os meses</Link>
+            <Link to={`${RAIZ}/pedagogica/relatorios`}>Ver todos os ciclos</Link>
           </p>
         </>
       )}
@@ -310,8 +330,9 @@ function RegistroDaObservacao({ linha, aoConcluir }: RegistroProps): JSX.Element
       (form.elements.namedItem(primeiro) as HTMLElement | null)?.focus();
       return;
     }
+    // N37 (adendo de 03/12; D21): a devolutiva vai para "Resultados dos meus municípios" do coordenador.
     aoConcluir(
-      `Observação concluída: ${nome}.${
+      `Observação concluída: ${nome}. A devolutiva vai para "Devolutivas recebidas", em "Resultados dos meus municípios" do coordenador.${
         nova.enviar_pdi ? ' Ela seria enviada como insumo para o PDI na Plataforma DFF; nada é enviado na demonstração.' : ''
       }`,
     );
@@ -473,28 +494,38 @@ function RegistroDaObservacao({ linha, aoConcluir }: RegistroProps): JSX.Element
 /** G8: o "Como ler esta tela" e o "Por que assim" da p7, com o texto do desenho. */
 export function ComoLerDaPedagogica(): JSX.Element {
   return (
-    <ComoLerEstaTela
-      itens={[
-        {
-          titulo: 'Meu semestre em números:',
-          texto: 'observações feitas, relatórios atrasados e municípios em amarelo ou vermelho nos seus projetos.',
-        },
-        {
-          titulo: 'Quem observar:',
-          texto: 'a lista de coordenadores, com o motivo da observação. Municípios em amarelo ou vermelho vêm primeiro.',
-        },
-        {
-          titulo: 'Registrar a observação:',
-          texto: 'roteiro, pontos fortes, aspectos a melhorar e devolutiva. Ao concluir, vai para o PDI na Plataforma DFF.',
-        },
-        { titulo: 'Relatórios mensais:', texto: 'quem enviou e quem está atrasado. Só ela reabre um relatório enviado.' },
-        {
-          titulo: 'Resposta aos vermelhos:',
-          texto: 'as tarefas em que ela atua com a gestora de referência: reunião, plano de ação e visita técnica.',
-        },
-      ]}
-      porQue="Esta gestora une duas funções: acompanhar a qualidade das formações e apoiar os municípios em risco. A tela começa pelo que só ela faz (observar e devolver ao coordenador) e deixa à direita o que ela divide com outras pessoas."
-    />
+    // O aviso de quem vê fica fora do painel, embaixo do "Como ler", como na Ficha e na Tela 9 (i4 p07: da barra direto
+    // para a Z1).
+    <div>
+      <ComoLerEstaTela
+        itens={[
+          {
+            titulo: 'Meu semestre em números:',
+            texto: 'observações feitas, relatórios atrasados e municípios em amarelo ou vermelho nos seus projetos.',
+          },
+          {
+            titulo: 'Quem observar:',
+            texto: 'a lista de coordenadores, com o motivo da observação. Municípios em amarelo ou vermelho vêm primeiro.',
+          },
+          {
+            titulo: 'Registrar a observação:',
+            texto: 'roteiro, pontos fortes, aspectos a melhorar e devolutiva. Ao concluir, vai para o PDI na Plataforma DFF.',
+          },
+          {
+            titulo: 'Relatórios do ciclo:',
+            texto: 'quem enviou, quem está atrasado e a prévia do Indicador 3 de cada coordenador. Só ela reabre um relatório enviado.',
+          },
+          {
+            titulo: 'Resposta aos vermelhos:',
+            texto: 'as tarefas em que ela atua com a gestora de referência: reunião, plano de ação e visita técnica.',
+          },
+        ]}
+        porQue="Esta gestora une duas funções: acompanhar a qualidade das formações e apoiar os municípios em risco. A tela começa pelo que só ela faz (observar e devolver ao coordenador) e deixa à direita o que ela divide com outras pessoas."
+      />
+      <div className="mt-4">
+        <AvisoQuemVe tela="pedagogica" />
+      </div>
+    </div>
   );
 }
 
@@ -504,7 +535,7 @@ export function ComoLerDaPedagogica(): JSX.Element {
  * o "Por que observar" com 61 px e partia as palavras (a mesma exceção mínima da A6 do Comitê).
  */
 export default function PainelPedagogica(): JSX.Element {
-  const { dados, situacoes, coordenadoresDaPedagogica: coordenadores, observacoes, reaberturas } = useSemaforoDemo();
+  const { dados, situacoes, parametros, coordenadoresDaPedagogica: coordenadores, observacoes } = useSemaforoDemo();
   const estadoDaFicha = useEstadoDaFicha();
   // Abaixo de 768 px, a Z2 vira um cartão por linha (especificação 4.2: 768 px tabela, 360 px cartões); de 576 a 767 px,
   // a tabela partia "Coordenad|or" e "Montenegr|o". Antes de medir, a tabela. Com a fonte do navegador maior que a
@@ -513,6 +544,7 @@ export default function PainelPedagogica(): JSX.Element {
   const emCartoes = Grid.useBreakpoint().md === false || fonteGrande;
   const hoje = dados.data_referencia;
   const semestre = semestreDe(hoje);
+  const ultimoFechado = cicloAnterior(dados.ciclo_atual);
   const aFazer = observacoesAFazer(dados, situacoes, coordenadores, observacoes);
   const [escolhido, setEscolhido] = useState<number | null>(null);
   const atual = aFazer.find((l) => l.coordenador.id === escolhido) ?? aFazer[0];
@@ -535,7 +567,8 @@ export default function PainelPedagogica(): JSX.Element {
   // município não tem formação a observar: fica fora da conta.
   const observaveis = coordenadores.filter((c) => municipiosDoCoordenador(dados, c.id).length > 0).length;
   const feitas = observaveis - aFazer.length;
-  const atrasados = relatoriosAtrasados(dados, coordenadores, reaberturas).length;
+  // i4 p07, cartão 2: os coordenadores com a prévia do Indicador 3 abaixo de 90% no ciclo em andamento (E-7).
+  const previaBaixa = coordenadoresComPreviaBaixa(dados, coordenadores, parametros).length;
   const tarefas = respostaAosVermelhos(dados, municipios);
   const plural = (n: number, um: string, varios: string): string => (n === 1 ? um : varios);
 
@@ -593,9 +626,12 @@ export default function PainelPedagogica(): JSX.Element {
     {
       title: 'Coordenador',
       key: 'coordenador',
-      // Sem largura, o nome e o motivo dividem o que sobra, e o nome fica numa linha. Só de 1280 a 1314 px, com o menu
-      // lateral e a Z4 à direita, não há espaço para os dois: o nome fica com 104 px e quebra, e o motivo, com 140 ou mais.
-      className: 'break-words min-[1280px]:max-[1314px]:w-[104px]',
+      // 10.5rem: "Jucélia Montenegro" em negrito numa linha, e o motivo fica com o resto, como no desenho (i4 p07, ~2,7
+      // vezes o nome). Sem largura, os dois dividiam o resto meio a meio, e a 1600 px o "ciclo" de "Município em amarelo:
+      // observação no ciclo" ia sozinho para a 2ª linha (revisão de 04/12). Na célula, e não no `width` da coluna (o
+      // `<col>` venceria a exceção): só de 1280 a 1314 px, com o menu lateral e a Z4 à direita, não há espaço para os
+      // dois, e o nome fica com 104 px e quebra, e o motivo, com 140 ou mais.
+      className: 'break-words w-[10.5rem] min-[1280px]:max-[1314px]:w-[104px]',
       render: (_v, l) => <strong>{l.coordenador.nome}</strong>,
     },
     // A tabela só aparece de 768 px para cima, com todas as colunas: sem "Expandir linha".
@@ -608,10 +644,12 @@ export default function PainelPedagogica(): JSX.Element {
     { title: <span className="sr-only">Ação</span>, key: 'acao', width: '7rem', render: (_v, l) => observar(l) },
   ];
 
+  // i4 p07: a Z1 e a Z2 ficam soltas no painel, sem o cartão em volta (só a Z3, a Z4 e a Z5 são cartões no desenho).
+  const SEM_CARTAO = '!border-0 !bg-transparent !p-0';
+
   return (
     <div className="space-y-4">
-      <AvisoQuemVe tela="pedagogica" />
-      <CartaoZona numero={1} titulo={`Meus projetos e coordenadores · ${semestre.texto}`}>
+      <CartaoZona numero={1} titulo={`Meus projetos e coordenadores · ${semestre.texto}`} className={SEM_CARTAO}>
         {/* Os 4 cartões com a mesma largura, como no desenho: 2 × 2 até 991 px, 4 em linha a partir de 992. */}
         <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0 lg:grid-cols-4">
           <Numero
@@ -620,9 +658,13 @@ export default function PainelPedagogica(): JSX.Element {
             rotulo="observações feitas no semestre"
           />
           <Numero
-            numero={String(atrasados)}
-            tom={atrasados > 0 ? 'vermelho' : 'verde'}
-            rotulo={plural(atrasados, 'relatório mensal atrasado', 'relatórios mensais atrasados')}
+            numero={String(previaBaixa)}
+            tom={previaBaixa > 0 ? 'vermelho' : 'verde'}
+            rotulo={plural(
+              previaBaixa,
+              `coordenador com prévia do Indicador 3 abaixo de ${parametros.faixas.cronograma.verde}%`,
+              `coordenadores com prévia do Indicador 3 abaixo de ${parametros.faixas.cronograma.verde}%`,
+            )}
           />
           <Numero
             numero={String(vermelhos)}
@@ -637,11 +679,18 @@ export default function PainelPedagogica(): JSX.Element {
         </ul>
       </CartaoZona>
 
-      {/* 7:3, a proporção do desenho (p7). */}
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,7fr)_minmax(0,3fr)] xl:items-start">
+      {/* 7:3, a proporção do desenho (p7). A coluna da direita tem no mínimo 19rem: o título da Z4 ("Relatórios do ciclo ·
+          Ciclo N") fica numa linha, como no desenho; a 1280 px, com o menu lateral, a 3fr dava 277 px e ele quebrava. Com
+          esses 19rem, a linha do prazo da Z4 quebra antes da data ("(06/11)" na 2ª linha), a 1280 px: exceção medida em
+          04/12, porque alargar a coluna tiraria da Z2 o mínimo do "Por que observar". O "Como ler" só
+          abre a coluna dele à direita a partir de 1700 px (Moldura, G8): a 1600, com ela, o painel ficava com menos de
+          960 px e o motivo, com 90 a 122 px. De 1700 px em diante, o motivo tem 144 px ou mais ao lado da Z4. Com 18,5rem,
+          na fonte do Linux o título da Z4 (236 px) quebrava a 1280 px: sobravam 230 (medido em 05/12). */}
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,7fr)_minmax(19rem,3fr)] xl:items-start">
         <div className="min-w-0 space-y-4">
           <CartaoZona
             numero={2}
+            className={SEM_CARTAO}
             titulo="Observações de formação a fazer"
             ajuda="1 por coordenador por semestre; prioridade para amarelo e vermelho"
           >
@@ -676,6 +725,8 @@ export default function PainelPedagogica(): JSX.Element {
               <ResponsiveTable<ObservacaoAFazer>
                 caption={<span className="sr-only">Observações de formação a fazer no {semestre.texto}</span>}
                 rowKey={(l) => l.coordenador.id}
+                // p7 Z2: o nome, a pílula, o motivo, o prazo e o "Observar" alinhados no alto da linha.
+                className="[&_.ant-table-row>td]:!align-top"
                 columns={colunas}
                 dataSource={aFazer}
                 pagination={false}
@@ -710,7 +761,9 @@ export default function PainelPedagogica(): JSX.Element {
         </div>
 
         <div className="grid min-w-0 gap-4 lg:grid-cols-2 lg:items-start xl:grid-cols-1">
-          <RelatoriosDoMes mes={mesDoResumo(hoje)} titulo={`Relatórios mensais · ${nomeDoMes(mesDoResumo(hoje))}`} daTela6 />
+          {/* i4 p07 (Ciclo 3, prazo 26/10, hoje 03/12) e E-7: o último ciclo fechado, com enviado, não enviado e o "Reabrir";
+              a prévia do ciclo em andamento fica no cartão 2 e na X-04. */}
+          <RelatoriosDoCiclo ciclo={ultimoFechado} titulo={`Relatórios do ciclo · ${cicloCurto(ultimoFechado)}`} daTela6 />
           <CartaoZona numero={5} destaque="rosa" titulo="Resposta aos vermelhos">
             {tarefas.length === 0 ? (
               <p className="m-0">Nenhuma tarefa do vermelho em aberto nos seus municípios.</p>
@@ -757,21 +810,19 @@ export default function PainelPedagogica(): JSX.Element {
 
 /**
  * X-04 (`pedagogica/relatorios`, sem desenho; o aviso fica em Para validar, como nas outras telas sem desenho): a Z4 da
- * Tela 6 com todos os meses, do mais novo ao mais antigo.
+ * Tela 6 com todos os ciclos do ano, do em andamento ao primeiro (adendo de 03/12), cada um com o prazo dele.
  */
-export function RelatoriosMensaisDaPedagogica(): JSX.Element {
-  const { dados, coordenadoresDaPedagogica } = useSemaforoDemo();
-  const comMaiuscula = (texto: string): string => texto.charAt(0).toUpperCase() + texto.slice(1);
+export function RelatoriosDoCicloDaPedagogica(): JSX.Element {
+  const { dados } = useSemaforoDemo();
   return (
     <>
       <p className="m-0 mb-4">
-        Prazo: 5º dia útil do mês seguinte. Só a gestora pedagógica pode reabrir um relatório enviado, e só do ciclo em
-        andamento (fica na auditoria). Janeiro não aparece: nas férias não há formação nem relatório.
+        Gerados pelo sistema a partir dos registros do dia; durante o ciclo, a prévia do Indicador 3. Só a gestora
+        pedagógica reabre um relatório enviado, e só do último ciclo fechado (fica na auditoria).
       </p>
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {mesesDosRelatorios(dados, coordenadoresDaPedagogica).map((mes) => (
-          // "Relatórios mensais" já está no h1: o cartão leva só o mês.
-          <RelatoriosDoMes key={mes} mes={mes} titulo={comMaiuscula(nomeDoMes(mes, true))} />
+        {ciclosDoAno(dados).map((ciclo) => (
+          <RelatoriosDoCiclo key={ciclo} ciclo={ciclo} titulo={nomeDoCiclo(ciclo)} />
         ))}
       </div>
     </>

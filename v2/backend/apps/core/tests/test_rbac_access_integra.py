@@ -157,17 +157,19 @@ def test_spe_nao_aprova_nem_ganha_outra_capacidade(papel):
 
 
 def test_equipe_na_spe_so_abre_a_integra_nas_telas():
-    """Nas policies de tela (`/api/me/policies/`), a EQUIPE na SPE fica só com a Integra."""
+    """Nas policies de tela (`/api/me/policies/`), a EQUIPE na SPE fica só com a Integra e, dentro dela, com as
+    telas do ICA e as de Pesos e Comparativo (03/12/2026, `test_rbac_access_ica.py`)."""
     pessoa = _com_vinculo("SPE", "EQUIPE", Gerencia.Perfil.SPE)
-    assert resolve_public_policies(pessoa) == [CHAVE]
+    assert resolve_public_policies(pessoa) == ["access_ica", CHAVE, "manage_ica_pesos"]
 
 
 def test_gerente_na_spe_e_o_gerente_de_qualquer_gerencia_mais_a_integra():
     """O GERENTE na SPE vê as telas que o papel GERENTE abre em qualquer gerência (eventos, Grade, Bloqueios,
-    Deslocamentos), sem alcance porque a SPE não tem projeto nem formador. A SPE soma só a Integra."""
+    Deslocamentos), sem alcance porque a SPE não tem projeto nem formador. A SPE soma só a Integra (com as telas do
+    ICA e as de Pesos e Comparativo, 03/12/2026)."""
     na_spe = set(resolve_public_policies(_com_vinculo("SPE", "GERENTE", Gerencia.Perfil.SPE)))
     em_outra = set(resolve_public_policies(_com_vinculo("GERENCIA 2", "GERENTE")))
-    assert na_spe - em_outra == {CHAVE}
+    assert na_spe - em_outra == {CHAVE, "access_ica", "manage_ica_pesos"}
     assert em_outra <= na_spe
 
 

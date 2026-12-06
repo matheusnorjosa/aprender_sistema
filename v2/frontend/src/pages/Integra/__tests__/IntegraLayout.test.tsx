@@ -10,17 +10,24 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { EXTERNAL_URLS } from '../../../constants/urls';
+import { AcessoContext, montarAcesso } from '../../../contexts/AcessoContext';
 import { BRAND_COLORS } from '../../../contexts/ThemeContext';
 import IntegraLayout from '../IntegraLayout';
+import { FAMILIAS } from '../semaforo/componentes/PecasDoDesenho';
 import { QUEM_VE, type ChaveTela } from '../quemVe';
 import { TEMA_DO_SEMAFORO, VISUAL_DFF, VISUAL_SEMAFORO } from '../visual';
 
-function renderIntegra(rota: string): void {
+/** O que o servidor entregaria a quem abre todas as telas do ICA (a SPE); a trava do ICA está em `acessoIca.test.tsx`. */
+const POLICIES_DA_SPE = ['access_integra', 'access_ica', 'manage_ica_pesos'];
+
+function renderIntegra(rota: string, policies: readonly string[] = POLICIES_DA_SPE): void {
   render(
     <MemoryRouter initialEntries={[rota]}>
-      <Routes>
-        <Route path="/integra/*" element={<IntegraLayout />} />
-      </Routes>
+      <AcessoContext.Provider value={montarAcesso(policies, null)}>
+        <Routes>
+          <Route path="/integra/*" element={<IntegraLayout />} />
+        </Routes>
+      </AcessoContext.Provider>
     </MemoryRouter>,
   );
 }
@@ -90,6 +97,14 @@ describe('Integra — moldura e página', { timeout: 60000 }, () => {
     expect(titulos).toEqual(['ICA', 'Semáforo de Risco Municipal', 'Deslocamento', 'DFF', 'Formar', 'Avaliar', 'Tríade']);
   });
 
+  test('sem o ICA (conta só com a Integra, decisão do dono de 03/12/2026): 6 cartões, sem o do ICA', async () => {
+    renderIntegra('/integra', ['access_integra']);
+    await screen.findByText('Tríade');
+    const titulos = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+    expect(titulos).toEqual(['Semáforo de Risco Municipal', 'Deslocamento', 'DFF', 'Formar', 'Avaliar', 'Tríade']);
+    expect(screen.queryByRole('link', { name: /ICA/ })).not.toBeInTheDocument();
+  });
+
   test.each([
     ['DFF', EXTERNAL_URLS.DFF_PLATFORM],
     ['Formar', EXTERNAL_URLS.FORMAR_PLATFORM],
@@ -112,9 +127,10 @@ describe('Integra — moldura e página', { timeout: 60000 }, () => {
     expect(screen.queryByRole('link', { name: /Tríade/ })).not.toBeInTheDocument();
   });
 
-  test('link para a tela "Para validar no dia 7"', async () => {
+  // A reunião de validação passou de 07/12 para 21/12/2026 (decisão do dono de 04/12).
+  test('link para a tela "Para validar no dia 21"', async () => {
     renderIntegra('/integra');
-    const link = await screen.findByRole('link', { name: /Para validar no dia 7/i });
+    const link = await screen.findByRole('link', { name: /Para validar no dia 21/i });
     expect(link).toHaveAttribute('href', '/integra/para-validar');
   });
 
@@ -146,7 +162,7 @@ describe('Integra — telas do ICA', { timeout: 60000 }, () => {
     ['/integra/ica', 'Painel do ICA', 'painel'],
     ['/integra/ica/coordenador/101', 'Ficha do coordenador', 'coordenador'],
     ['/integra/ica/simulador', 'Simulador de remanejamento', 'simulador'],
-    ['/integra/ica/pesos', 'Pesos e faixas', 'pesos'],
+    ['/integra/ica/configuracoes', 'Configurações do ICA', 'pesos'],
     ['/integra/ica/gerencias', 'Visão por gerência', 'gerencias'],
     ['/integra/ica/comparativo', 'Comparativo de pesos', 'comparativo'],
     ['/integra/ica/historico', 'Histórico semestral', 'historico'],
@@ -169,19 +185,20 @@ describe('Integra — telas do ICA', { timeout: 60000 }, () => {
   });
 
   test('menu local do ICA: um link por tela (a ficha abre pelo painel) e a atual marcada', async () => {
-    renderIntegra('/integra/ica/pesos');
+    renderIntegra('/integra/ica/configuracoes');
     const nav = await screen.findByRole('navigation', { name: 'Telas do ICA' });
     const links = within(nav).getAllByRole('link');
+    // Configurações é o último item em cada ferramenta (decisão do dono de 03/12/2026).
     expect(links.map((l) => l.getAttribute('href'))).toEqual([
       '/integra/ica',
       '/integra/ica/simulador',
-      '/integra/ica/pesos',
       '/integra/ica/gerencias',
       '/integra/ica/comparativo',
       '/integra/ica/historico',
       '/integra/ica/alertas',
+      '/integra/ica/configuracoes',
     ]);
-    expect(within(nav).getByRole('link', { name: 'Pesos e faixas' })).toHaveAttribute('aria-current', 'page');
+    expect(within(nav).getByRole('link', { name: 'Configurações' })).toHaveAttribute('aria-current', 'page');
     expect(within(nav).getByRole('link', { name: 'Painel' })).not.toHaveAttribute('aria-current');
   });
 
@@ -195,11 +212,9 @@ describe('Integra — telas do Semáforo e do Deslocamento', { timeout: 60000 },
   /**
    * [rota, título, chave do aviso de quem vê, ou o próprio aviso]. O Mapa do Semáforo e as telas que ainda não chegaram
    * (D16) não têm aviso. As rotas antigas `lider` e `relatorio-mensal` levam às novas, `indicadores` e `coordenador`. As
-   * portas do coordenador e da reunião de escuta dizem quem as usa (V3 p. 8 e p. 10), e não o aviso da tela antiga com os
-   * 4 formulários; a Tela 8 (PR I) tem a matriz própria.
+   * telas do coordenador (7.1, 7.3, Resultados e Registros) dividem o aviso `ciclo-coordenador`; a Tela 8 (PR I) tem a
+   * matriz própria.
    */
-  const COORDENADOR =
-    'Na versão real, o coordenador vê só os próprios relatórios e, em Resultados dos meus municípios, o resultado juntado, sem saber quem respondeu e sem o momento reservado.';
   const TELAS: readonly (readonly [string, string, ChaveTela | { aviso: string } | null])[] = [
     ['/integra/semaforo', 'Mapa da plataforma: quem entra, por qual porta e para quê', null],
     ['/integra/semaforo/comite', 'Painel do Comitê de Satisfação', 'comite'],
@@ -212,7 +227,7 @@ describe('Integra — telas do Semáforo e do Deslocamento', { timeout: 60000 },
       // V3 p. 11: a tela é só de quem responde ("sem acesso ao sistema"); a matriz QUEM_VE.pesquisa fica no Para validar.
       {
         aviso:
-          'Na versão real, esta tela é só de quem responde (diretor(a) de ensino, técnico(a) que acompanha os projetos ou secretário(a)): abre pelo link ou QR Code que a gestora de referência envia, sem conta, uma vez por ciclo. A SPE, as gerentes e os superusuários veem as respostas na aba Pesquisas da Ficha (PR K).',
+          'Na versão real, esta tela é só de quem responde (diretor(a) de ensino, técnico(a) que acompanha os projetos ou secretário(a)): abre pelo link ou QR Code que a gestora de referência envia a cada articulador, sem passar pelo coordenador, e ele responde sem conta, uma vez por ciclo. A SPE, a Gerente Operacional, as gestoras, a Líder do NFP, a Diretoria e os superusuários veem as respostas na aba Pesquisas da Ficha.',
       },
     ],
     ['/integra/semaforo/indicadores', 'Indicadores para a SPE', 'lider'],
@@ -221,18 +236,21 @@ describe('Integra — telas do Semáforo e do Deslocamento', { timeout: 60000 },
     ['/integra/semaforo/municipios', 'Municípios', null],
     ['/integra/semaforo/tarefas', 'Tarefas', null],
     ['/integra/semaforo/pedagogica', 'Painel da gestora pedagógica', null],
-    ['/integra/semaforo/pedagogica/relatorios', 'Relatórios mensais', null],
-    ['/integra/semaforo/coordenador', 'Painel do coordenador', { aviso: COORDENADOR }],
-    ['/integra/semaforo/relatorio-mensal', 'Painel do coordenador', { aviso: COORDENADOR }],
-    ['/integra/semaforo/coordenador/resultados', 'Resultados dos meus municípios', null],
-    ['/integra/semaforo/coordenador/devolutiva/1', 'Ler devolutiva', null],
+    ['/integra/semaforo/pedagogica/relatorios', 'Relatórios do ciclo', null],
+    ['/integra/semaforo/coordenador', 'Painel do ciclo do coordenador', 'ciclo-coordenador'],
+    ['/integra/semaforo/relatorio-mensal', 'Painel do ciclo do coordenador', 'ciclo-coordenador'],
+    ['/integra/semaforo/coordenador/relatorio', 'Relatório do ciclo: conferir e enviar', 'ciclo-coordenador'],
+    ['/integra/semaforo/coordenador/resultados', 'Resultados dos meus municípios', 'ciclo-coordenador'],
+    ['/integra/semaforo/coordenador/registros', 'Registros do ciclo', 'ciclo-coordenador'],
+    ['/integra/semaforo/coordenador/devolutiva/1', 'Resultados dos meus municípios', 'ciclo-coordenador'],
     ['/integra/semaforo/ocorrencia/nova', 'Registro de ocorrência', 'ocorrencia'],
     ['/integra/semaforo/ocorrencias', 'Minhas ocorrências', 'ocorrencias'],
     ['/integra/semaforo/escuta/nova', 'Registro da reunião de escuta e do momento reservado', 'escuta'],
-    ['/integra/semaforo/administracao/parametros', 'Administração · parâmetros do Semáforo', null],
+    ['/integra/semaforo/configuracoes/parametros', 'Configurações · parâmetros do Semáforo', null],
     ['/integra/deslocamento', 'Tempos de deslocamento', 'deslocamento'],
     ['/integra/deslocamento/regras', 'Como o tempo é calculado', 'deslocamento'],
     ['/integra/deslocamento/coordenadores', 'Soma por coordenador', 'deslocamento'],
+    ['/integra/deslocamento/configuracoes', 'Configurações do Deslocamento', 'deslocamento'],
   ];
 
   test.each(TELAS)('%s mostra "%s", a faixa e o aviso de quem vê', async (rota, titulo, chave) => {
@@ -242,13 +260,14 @@ describe('Integra — telas do Semáforo e do Deslocamento', { timeout: 60000 },
     if (chave) expect(screen.getByText(typeof chave === 'string' ? QUEM_VE[chave].aviso : chave.aviso)).toBeInTheDocument();
   });
 
-  test('menu local do Deslocamento leva às 3 telas', async () => {
+  test('menu local do Deslocamento leva às 4 telas, com Configurações por último (SPE)', async () => {
     renderIntegra('/integra/deslocamento/regras');
     const nav = await screen.findByRole('navigation', { name: 'Telas do Deslocamento' });
     expect(within(nav).getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual([
       '/integra/deslocamento',
       '/integra/deslocamento/regras',
       '/integra/deslocamento/coordenadores',
+      '/integra/deslocamento/configuracoes',
     ]);
   });
 
@@ -287,10 +306,10 @@ describe('Integra — troca de tela', { timeout: 60000 }, () => {
   });
 });
 
-describe('Integra — Para validar no dia 7', { timeout: 60000 }, () => {
+describe('Integra — Para validar no dia 21', { timeout: 60000 }, () => {
   test('a tela abre com o título', async () => {
     renderIntegra('/integra/para-validar');
-    expect(await screen.findByRole('heading', { level: 1, name: /Para validar no dia 7/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: /Para validar no dia 21/i })).toBeInTheDocument();
   });
 });
 
@@ -393,6 +412,11 @@ describe('Integra — paleta do desenho V3 do Semáforo', () => {
     for (const [tom, { fundo, texto }] of Object.entries(S.tons)) {
       expect(contraste(texto, fundo), tom).toBeGreaterThanOrEqual(4.5);
     }
+  });
+
+  test('selo de família (L11, telas 7.0 a 7.3): a letra branca com 4,5:1 em cada cor; o azul, o laranja e o roxo do desenho não chegam', () => {
+    for (const [familia, { fundo }] of Object.entries(FAMILIAS)) expect(contraste(BRANCO, fundo), familia).toBeGreaterThanOrEqual(4.5);
+    for (const doDesenho of ['#4f86e8', '#e3a008', '#9b5de5']) expect(contraste(BRANCO, doDesenho), doDesenho).toBeLessThan(4.5);
   });
 
   test('quadro do mosaico (Tela 5): o motivo em cinza no fundo da cor; o cinza de apoio não serve ali', () => {

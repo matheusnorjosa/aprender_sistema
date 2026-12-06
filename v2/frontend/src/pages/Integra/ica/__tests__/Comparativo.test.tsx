@@ -66,7 +66,7 @@ describe('ICA — Comparativo de pesos', { timeout: 60000 }, () => {
     // O aviso aparece sempre que a tela abre: status (educado), não alert (interrompe o leitor de tela).
     expect(screen.getByRole('status')).toHaveTextContent(/Só existe uma versão de pesos/);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Pesos e faixas' })).toHaveAttribute('href', '/integra/ica/pesos');
+    expect(screen.getByRole('link', { name: 'Configurações do ICA' })).toHaveAttribute('href', '/integra/ica/configuracoes');
     expect(document.body).not.toHaveTextContent(/v5|Estados|estrato/i);
   });
 

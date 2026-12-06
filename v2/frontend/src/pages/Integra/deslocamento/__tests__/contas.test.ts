@@ -71,12 +71,12 @@ describe('somaPorCoordenador', () => {
     expect(lucineia.porFaixa.muito_longo + lucineia.porFaixa.longo + lucineia.porFaixa.medio + lucineia.porFaixa.proximo).toBe(9);
   });
 
-  it('local fora do relatório conta o tempo do meio e fica marcado como estimado (55, 56); suspenso não entra', () => {
+  it('local fora do relatório conta o tempo do meio e fica marcado como estimado (55, 56); inativo não entra', () => {
     const rogerio = linhas.find((l) => l.coordenador.id === 110)!;
     expect(rogerio.estimados).toEqual(['Amigos do Bem (Mauriti)-CE']);
     const jucelia = linhas.find((l) => l.coordenador.id === 107)!;
-    // Capivari-SP está com as ações suspensas: fica fora da soma.
+    // Capivari-SP está inativo (dado de teste do gerador): fica fora da soma.
     expect(jucelia.municipios).toBe(7);
-    expect(jucelia.suspensos).toEqual(['Capivari-SP']);
+    expect(jucelia.inativos.map((m) => `${m.nome}-${m.uf}`)).toEqual(['Capivari-SP']);
   });
 });

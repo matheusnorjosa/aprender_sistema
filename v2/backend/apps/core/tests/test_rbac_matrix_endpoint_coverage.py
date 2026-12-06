@@ -166,6 +166,7 @@ RBAC_MATRIX_EXEMPT_EXACT: dict[str, str] = {
     "/api/setores/<int:gerencia_id>/funcoes/": "Funções do setor — GET com manage_admin_registries, PUT só SuperuserOnly; cobertura em test_funcoes_setor_api.py e test_funcoes_setor_edicao.py",
     "/api/setores/<int:gerencia_id>/funcoes/previa/": "Prévia da edição das funções do setor — SuperuserOnly; cobertura em test_funcoes_setor_edicao.py",
     "/api/setores/<int:gerencia_id>/funcoes/historico/": "Histórico de versões das funções do setor — SuperuserOnly; cobertura em test_funcoes_setor_edicao.py",
+    "/api/integra/municipios-inativos/": "Integra (03/12/2026): só leitura de id, nome e UF dos municípios inativos, com CanAccessIntegra; cobertura em test_integra_municipios_inativos.py",
 }
 
 

@@ -9,16 +9,19 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import Comite from '../Comite';
-import { gerarDadosSemaforo, periodoDoCiclo } from '../dados';
+import { aplicarVermelhoAutomatico, gerarDadosSemaforo, periodoDoCiclo, prazoDaPesquisaNoMunicipio, type DadosSemaforo } from '../dados';
 import FichaMunicipio from '../FichaMunicipio';
 import IndicadoresSpe from '../IndicadoresSpe';
 import { PerfilContext, perfilPorChave } from '../navegacao';
 import PainelGestora from '../PainelGestora';
+import { RelatoriosDoCicloDaPedagogica } from '../PainelPedagogica';
 import { PARAMETROS_PADRAO, type Parametros } from '../parametros';
-import { horasEntre, somarDiasUteis } from '../regras';
+import { corNps, horasEntre, ROTULO_COR, somarDiasUteis } from '../regras';
+import PainelDoCiclo from '../PainelDoCiclo';
 import RegistroEscuta from '../RegistroEscuta';
-import RelatorioMensal from '../RelatorioMensal';
-import { ALTERACOES_DE_EXEMPLO, SemaforoDemoProvider, useSemaforoDemo } from '../SemaforoDemoContext';
+import RelatorioDoCiclo from '../RelatorioDoCiclo';
+import { ResultadosDosMeusMunicipios } from '../ResultadosDoCoordenador';
+import { ALTERACOES_DE_EXEMPLO, corConfirmada, SemaforoDemoProvider, useSemaforoDemo } from '../SemaforoDemoContext';
 
 const wrapper = ({ children }: { children: ReactNode }) => <SemaforoDemoProvider>{children}</SemaforoDemoProvider>;
 
@@ -31,10 +34,10 @@ function ComOsNovos({ p, children }: { p: Parametros; children: ReactNode }): Re
   return parametros === p ? children : null;
 }
 
-function mostrar(p: Parametros, tela: ReactNode, rota = '/tela', caminho = '/tela'): void {
+function mostrar(p: Parametros, tela: ReactNode, rota = '/tela', caminho = '/tela', dados?: DadosSemaforo): void {
   render(
     <MemoryRouter initialEntries={[rota]}>
-      <SemaforoDemoProvider>
+      <SemaforoDemoProvider {...(dados && { dados })}>
         <ComOsNovos p={p}>
           <Routes>
             <Route path={caminho} element={tela} />
@@ -62,17 +65,18 @@ describe('parâmetros da Tela 11 na demonstração', () => {
   it('a faixa nova muda a cor sugerida do ciclo aberto e não mexe nos ciclos fechados', () => {
     const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
     const antes = result.current.situacoes;
-    // Cronograma em vermelho abaixo de 999%: quem tem cronograma no ciclo aberto fica vermelho.
+    // NPS em vermelho abaixo de 10,5: quem tem NPS no ciclo aberto fica vermelho. (O cronograma do ciclo aberto fica
+    // "pendente" até o relatório do ciclo, d3 p10, e não serve de exemplo.)
     const alvo = antes.find((s) => {
       const atual = s.ciclos.at(-1)!;
-      const cronograma = atual.resultado.avaliacoes.find((a) => a.indicador === 'cronograma');
-      return cronograma && cronograma.cor !== 'sem_dado' && cronograma.cor !== 'vermelho' && atual.resultado.cor !== 'vermelho';
+      const nps = atual.resultado.avaliacoes.find((a) => a.indicador === 'nps');
+      return nps && nps.cor !== 'sem_dado' && nps.cor !== 'vermelho' && atual.resultado.cor !== 'vermelho';
     });
     expect(alvo).toBeDefined();
     const p = com((x) => {
-      x.faixas.cronograma = { verde: 1000, amarelo: 999 };
+      x.faixas.nps = { verde: 11, amarelo: 10.5 };
     });
-    act(() => result.current.salvarParametros(p, [{ oque: 'faixa amarela do cronograma', de: '70%', para: '99,9%' }], 'SPE'));
+    act(() => result.current.salvarParametros(p, [{ oque: 'faixa amarela do NPS', de: '7', para: '10,5' }], 'SPE'));
     const depois = result.current.situacoes.find((s) => s.municipio === alvo!.municipio)!;
     expect(depois.ciclos.at(-1)!.resultado.cor).toBe('vermelho');
     expect(depois.ciclos.slice(0, -1).map((c) => c.resultado)).toEqual(alvo!.ciclos.slice(0, -1).map((c) => c.resultado));
@@ -80,9 +84,9 @@ describe('parâmetros da Tela 11 na demonstração', () => {
     expect(result.current.alteracoes[0]).toEqual({
       data: result.current.dados.data_referencia,
       quem: 'SPE',
-      oque: 'faixa amarela do cronograma',
-      de: '70%',
-      para: '99,9%',
+      oque: 'faixa amarela do NPS',
+      de: '7',
+      para: '10,5',
     });
   });
 
@@ -94,10 +98,18 @@ describe('parâmetros da Tela 11 na demonstração', () => {
     });
     act(() => result.current.salvarParametros(p, [{ oque: 'prazo do plano de ação', de: '15', para: '1 dias úteis' }], 'SPE'));
     const s = result.current.situacoes.find((x) => x.cor_vigente !== 'vermelho')!;
-    const sugerida = s.ciclos.at(-1)!.resultado.cor;
+    // A Tela 1: a SPE confere e abre o Comitê, que confirma todas as cores (esta em vermelho) e publica; as tarefas nascem
+    // na publicação.
+    act(() => void result.current.conferirComite('SPE'));
+    for (const x of result.current.situacoes) {
+      if (x.municipio !== s.municipio && corConfirmada(x, result.current.confirmacoes) !== null) continue;
+      const sugerida = x.ciclos.at(-1)!.resultado.cor;
+      const cor = x.municipio === s.municipio ? 'vermelho' : sugerida;
+      act(() => void result.current.confirmarCor(x.municipio, cor, cor === sugerida ? null : 'Teste do prazo novo'));
+    }
     let ok = false;
     act(() => {
-      ok = result.current.decidir(s.municipio, 'vermelho', sugerida === 'vermelho' ? null : 'Teste do prazo novo').ok;
+      ok = result.current.publicarSemaforo().ok;
     });
     expect(ok).toBe(true);
     const plano = result.current.dados.tarefas.filter((t) => t.municipio === s.municipio && t.chave === 'plano_acao').at(-1)!;
@@ -112,13 +124,12 @@ describe('parâmetros da Tela 11 na demonstração', () => {
   it('a resposta à pesquisa registrada depois de salvar usa o prazo novo da pesquisa', () => {
     const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
     const { dados } = result.current;
-    // Hoje (07/12) é depois do 1º dia útil do envio (01/12): com 1 dia útil de prazo, a resposta de hoje chega fora dele.
-    act(() => result.current.salvarParametros(com((x) => void (x.dias_uteis_pesquisa = 1)), [], 'SPE'));
+    // Hoje (07/12) é depois do dia seguinte ao envio (01/12): com 1 dia de prazo, a resposta de hoje chega fora dele.
+    act(() => result.current.salvarParametros(com((x) => void (x.dias_pesquisa = 1)), [], 'SPE'));
     const m = dados.municipios.find((x) => !dados.respostas.some((r) => r.municipio === x.id && r.ciclo === dados.ciclo_atual))!;
     act(() => {
       result.current.registrarResposta({
         municipio: m.id,
-        projeto: m.projetos[0]!.id,
         funcao_respondente: 'Técnico(a)',
         identificacao: null,
         itens: [3, 3, 3, 3, 3, 3],
@@ -132,16 +143,16 @@ describe('parâmetros da Tela 11 na demonstração', () => {
   it('o prazo novo da pesquisa vale também para as respostas que já estavam no ciclo aberto', () => {
     const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
     const { dados } = result.current;
-    const p = com((x) => void (x.dias_uteis_pesquisa = 2));
-    const prazo = periodoDoCiclo(dados.ciclo_atual, p).prazo_pesquisa;
+    const p = com((x) => void (x.dias_pesquisa = 2));
+    const prazoDe = (municipio: number) => prazoDaPesquisaNoMunicipio(dados, municipio, dados.ciclo_atual, p)!;
     const i5 = (municipio: number) =>
       result.current.situacoes
         .find((s) => s.municipio === municipio)!
         .ciclos.at(-1)!
         .resultado.avaliacoes.find((a) => a.indicador === 'resposta_pesquisa')!.cor;
-    // Respondeu no ciclo aberto, mas só depois do prazo novo: com o padrão (10 dias úteis), "respondeu".
+    // Respondeu no ciclo aberto, mas só depois do prazo novo (2 dias depois do envio do município): com o padrão (10 dias), "respondeu".
     const doCiclo = (municipio: number) => dados.respostas.filter((r) => r.municipio === municipio && r.ciclo === dados.ciclo_atual);
-    const alvo = dados.municipios.find((m) => doCiclo(m.id).length > 0 && doCiclo(m.id).every((r) => r.respondida_em > prazo) && i5(m.id) === 'verde');
+    const alvo = dados.municipios.find((m) => doCiclo(m.id).length > 0 && doCiclo(m.id).every((r) => r.respondida_em > prazoDe(m.id)) && i5(m.id) === 'verde');
     expect(alvo).toBeDefined();
 
     act(() => result.current.salvarParametros(p, [], 'SPE'));
@@ -150,6 +161,25 @@ describe('parâmetros da Tela 11 na demonstração', () => {
     expect(depois.filter((r) => r.municipio === alvo!.id && r.ciclo === dados.ciclo_atual).map((r) => r.no_prazo)).not.toContain(true);
     // Os ciclos fechados ficam como foram publicados.
     expect(depois.filter((r) => r.ciclo !== dados.ciclo_atual)).toEqual(dados.respostas.filter((r) => r.ciclo !== dados.ciclo_atual));
+  });
+
+  it('a cor já confirmada cuja sugerida muda com o parâmetro novo volta a pedir confirmação; as outras seguem', () => {
+    const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
+    const confirmadas = () => result.current.situacoes.filter((s) => corConfirmada(s, result.current.confirmacoes) !== null);
+    const antes = confirmadas().length;
+    const sugerida = (id: number) => result.current.situacoes.find((s) => s.municipio === id)!.ciclos.at(-1)!.resultado.cor;
+    const de = new Map(result.current.situacoes.map((s) => [s.municipio, s.ciclos.at(-1)!.resultado.cor]));
+    // Cronograma em vermelho abaixo de 999%: quem tem cronograma no ciclo aberto passa a vermelho.
+    act(() => result.current.salvarParametros(com((x) => void (x.faixas.cronograma = { verde: 1000, amarelo: 999 })), [], 'SPE'));
+    const mudou = [...de].filter(([id, cor]) => sugerida(id) !== cor).map(([id]) => id);
+    const confirmadaQueMudou = mudou.filter((id) => result.current.confirmacoes[id] !== undefined);
+    expect(mudou.length).toBeGreaterThan(0);
+    expect(confirmadaQueMudou).toEqual([]);
+    expect(confirmadas().length).toBeLessThan(antes);
+    // Quem não mudou de sugerida segue confirmado.
+    const seguiu = Object.keys(result.current.confirmacoes).map(Number);
+    expect(seguiu.length).toBeGreaterThan(0);
+    for (const id of seguiu) expect(result.current.confirmacoes[id]!.cor).toBe(sugerida(id));
   });
 
   it('salvar não muda a cor em vigor na hora, nem com o vermelho imediato sugerido: quem decide é o Comitê', () => {
@@ -181,13 +211,10 @@ describe('os textos das telas seguem os números salvos na Tela 11', { timeout: 
     <PerfilContext.Provider value={{ perfil: perfilPorChave('gestora_referencia'), escolher: () => undefined }}>{tela}</PerfilContext.Provider>
   );
 
-  it('relatório mensal e reunião de escuta: o prazo do relatório e o da ata', async () => {
-    mostrar(p, daGestora(<RelatorioMensal />));
-    const m = DADOS.municipios.find((x) => x.coordenador !== null)!;
-    await userEvent.selectOptions(await screen.findByLabelText('Município'), String(m.id));
-    const relatorio = screen.getByRole('region', { name: 'Relatório mensal do coordenador' });
-    expect(within(relatorio).getByText(/^Prazo do relatório de/)).toHaveTextContent('(9º dia útil do mês seguinte)');
-    expect(screen.getByText(/a ata é registrada depois, até 8 dias úteis após a reunião, no Registrar \(Tela 9\)/)).toBeInTheDocument();
+  it('Tela 7.1: o prazo do relatório do ciclo em andamento', async () => {
+    mostrar(p, <PainelDoCiclo />);
+    const prazo = periodoDoCiclo(DADOS.ciclo_atual, p).prazo_relatorio.split('-').reverse().join('/').slice(0, 5);
+    expect(await screen.findByText((_, el) => el?.tagName === 'P' && (el.textContent ?? '').includes(`relatório do ciclo até ${prazo} (9º dia útil após o fim)`))).toBeInTheDocument();
   });
 
   it('Tela 9: o prazo da ata da reunião nova', async () => {
@@ -201,9 +228,26 @@ describe('os textos das telas seguem os números salvos na Tela 11', { timeout: 
     expect(await screen.findByText(/^\d+ · prazo 8 dias úteis$/)).toBeInTheDocument();
   });
 
-  it('Comitê: "dois amarelos", no masculino', async () => {
-    mostrar(p, <Comite />);
-    expect(await screen.findByText(/Um indicador em vermelho ou dois amarelos mudam a cor em vigor para/)).toBeInTheDocument();
+  it('Comitê: a faixa do vermelho imediato diz o limite salvo ("NPS abaixo de 6")', async () => {
+    // Acopiara responde com NPS 2 (no lugar das respostas que tinha no ciclo), no prazo dele (envio em 20/10, até 30/10):
+    // vermelho na hora, à espera do Comitê.
+    const m = DADOS.municipios.find((x) => x.nome === 'Acopiara' && x.uf === 'CE')!;
+    const resposta = {
+      id: Math.max(...DADOS.respostas.map((r) => r.id)) + 1,
+      municipio: m.id,
+      ciclo: DADOS.ciclo_atual,
+      respondida_em: '2026-10-25',
+      no_prazo: true,
+      funcao_respondente: 'Articulador(a) municipal',
+      identificacao: null,
+      itens: [4, 4, 4, 4, 4, 4],
+      nps: 2,
+      comentario: '',
+    };
+    const outras = DADOS.respostas.filter((r) => !(r.municipio === m.id && r.ciclo === DADOS.ciclo_atual));
+    const dados = aplicarVermelhoAutomatico({ ...DADOS, respostas: [...outras, resposta] }, m.id, DADOS.data_referencia);
+    mostrar(com((x) => void (x.faixas.nps = { verde: 9, amarelo: 6 })), <Comite />, '/tela', '/tela', dados);
+    expect(await screen.findByText(/passaram a vermelho fora do ciclo/)).toHaveTextContent('Acopiara-CE (NPS abaixo de 6)');
   });
 });
 
@@ -245,5 +289,40 @@ describe('o parâmetro novo não muda o histórico: vale do ciclo aberto em dian
     expect(metaDoTempo()).toMatch(/^meta ≤\s48\sh$/);
     await user.selectOptions(screen.getByRole('combobox', { name: 'Período' }), DADOS.ciclo_atual);
     expect(metaDoTempo()).toMatch(/^meta ≤\s1\sh$/);
+  });
+
+  it('relatórios do ciclo: o prazo novo vale do ciclo aberto em diante; o texto, a data e o selo dizem o mesmo', async () => {
+    const sete = com((x) => void (x.dia_util_do_relatorio = 7));
+    mostrar(sete, <RelatoriosDoCicloDaPedagogica />);
+    // O Ciclo 4 · 2026 fecha no sábado 02/01/2027: o 7º dia útil é 12/01.
+    const ciclo4 = await screen.findByRole('region', { name: 'Ciclo 4 · 2026' });
+    expect(within(ciclo4).getByText('Prazo: 7º dia útil após o fim do ciclo (12/01)')).toBeInTheDocument();
+    // O Ciclo 3 fechou antes do ciclo aberto: segue o prazo de antes.
+    expect(within(screen.getByRole('region', { name: 'Ciclo 3 · 2026' })).getByText('Prazo: 5º dia útil após o fim do ciclo (26/10)')).toBeInTheDocument();
+  });
+
+  it('7.3: o Indicador 3 do ciclo fechado segue a faixa de antes', async () => {
+    // Uma faixa que nenhum número alcança: com ela, o 100% do Ciclo 3 sairia do verde.
+    const inalcancavel = com((x) => void (x.faixas.cronograma.verde = 101));
+    mostrar(inalcancavel, <RelatorioDoCiclo />);
+    const resumo = await screen.findByRole('region', { name: /Resumo por município/ });
+    const linhas = within(resumo).getAllByRole('row').filter((r) => /Indicador 3:\d+%/.test(r.textContent ?? ''));
+    expect(linhas.length).toBeGreaterThan(0);
+    for (const l of linhas) expect(l).toHaveTextContent('100% · Verde');
+  });
+
+  it('Resultados: a média e o NPS do ciclo fechado seguem as faixas de antes', async () => {
+    const inalcancavel = com((x) => {
+      x.faixas.nps.verde = 11;
+      x.faixas.nps.amarelo = 10.5;
+    });
+    // B1b: a pesquisa do ciclo aberto já fechou nos municípios que enviaram no início (20/10). Sem os envios do ciclo
+    // aberto, o último ciclo com a pesquisa encerrada é o 2026.3, já fechado.
+    const semEnvioNoAberto: DadosSemaforo = { ...DADOS, envios: DADOS.envios.filter((e) => e.ciclo !== DADOS.ciclo_atual) };
+    mostrar(inalcancavel, <ResultadosDosMeusMunicipios />, '/tela', '/tela', semEnvioNoAberto);
+    const z1 = await screen.findByRole('region', { name: /Como meus municípios avaliam/ });
+    const nps = within(z1).getByText(/^(Verde|Amarelo|Vermelho) \d+,\d\d$/);
+    const valor = Number(nps.textContent.split(' ')[1]?.replace(',', '.'));
+    expect(nps.textContent).toMatch(new RegExp(`^${ROTULO_COR[corNps(valor, PARAMETROS_PADRAO)]} `));
   });
 });

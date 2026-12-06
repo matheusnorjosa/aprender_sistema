@@ -24,8 +24,8 @@ const ROTULOS: Readonly<Record<string, string>> = {
   [`${RAIZ}/ocorrencia/nova`]: 'Voltar ao registro de ocorrência',
   [`${RAIZ}/escuta/nova`]: 'Voltar ao registro da reunião de escuta',
   // Tela 11: a SPE volta à aba de onde abriu a Ficha.
-  [`${RAIZ}/administracao/cadastro`]: 'Voltar ao cadastro único',
-  [`${RAIZ}/administracao/auditoria`]: 'Voltar à auditoria',
+  [`${RAIZ}/configuracoes/cadastro`]: 'Voltar ao cadastro único',
+  [`${RAIZ}/configuracoes/auditoria`]: 'Voltar à auditoria',
 };
 
 export interface EstadoDaFicha {

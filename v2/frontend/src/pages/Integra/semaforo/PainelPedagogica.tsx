@@ -679,13 +679,14 @@ export default function PainelPedagogica(): JSX.Element {
         </ul>
       </CartaoZona>
 
-      {/* 7:3, a proporção do desenho (p7). A coluna da direita tem no mínimo 18,5rem: o título da Z4 ("Relatórios do ciclo ·
+      {/* 7:3, a proporção do desenho (p7). A coluna da direita tem no mínimo 19rem: o título da Z4 ("Relatórios do ciclo ·
           Ciclo N") fica numa linha, como no desenho; a 1280 px, com o menu lateral, a 3fr dava 277 px e ele quebrava. Com
-          esses 18,5rem, a linha do prazo da Z4 quebra antes da data ("(06/11)" na 2ª linha), a 1280 px: exceção medida em
+          esses 19rem, a linha do prazo da Z4 quebra antes da data ("(06/11)" na 2ª linha), a 1280 px: exceção medida em
           04/12, porque alargar a coluna tiraria da Z2 o mínimo do "Por que observar". O "Como ler" só
           abre a coluna dele à direita a partir de 1700 px (Moldura, G8): a 1600, com ela, o painel ficava com menos de
-          960 px e o motivo, com 90 a 122 px. De 1700 px em diante, o motivo tem 147 px ou mais ao lado da Z4. */}
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,7fr)_minmax(18.5rem,3fr)] xl:items-start">
+          960 px e o motivo, com 90 a 122 px. De 1700 px em diante, o motivo tem 144 px ou mais ao lado da Z4. Com 18,5rem,
+          na fonte do Linux o título da Z4 (236 px) quebrava a 1280 px: sobravam 230 (medido em 05/12). */}
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,7fr)_minmax(19rem,3fr)] xl:items-start">
         <div className="min-w-0 space-y-4">
           <CartaoZona
             numero={2}

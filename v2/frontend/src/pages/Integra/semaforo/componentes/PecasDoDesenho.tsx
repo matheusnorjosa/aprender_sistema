@@ -198,10 +198,12 @@ export interface Filtro {
  * linha quebra, o que a 4.2 aceita.
  */
 export function LinhaDeFiltros({ filtros, children }: { filtros: readonly Filtro[]; children?: ReactNode }): JSX.Element {
+  // Espaços de 6 px (e não 8) entre os filtros e entre o rótulo e a lista: na fonte do Linux, a 1280 px o "Exportar" do
+  // Comitê passava 4 px da linha dos filtros e descia (medido em 05/12; o desenho o põe na linha deles).
   return (
-    <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-2">
+    <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-1.5">
       {filtros.map((f) => (
-        <div key={f.id} className="flex items-center gap-2">
+        <div key={f.id} className="flex items-center gap-1.5">
           <label htmlFor={f.id} className="shrink-0 text-sm" style={{ color: tons.neutro.texto }}>
             {f.rotulo}
           </label>

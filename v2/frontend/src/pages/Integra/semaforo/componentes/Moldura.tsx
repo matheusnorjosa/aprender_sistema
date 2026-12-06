@@ -330,8 +330,11 @@ export function CabecalhoDaTela({ tela }: { tela: Pick<DadosDaTela, 'titulo' | '
       <div className="flex min-w-0 items-center gap-4">
         <LogoA tamanho={56} />
         <div className="min-w-0">
+          {/* A linha de cima não dá a largura do bloco (`contain: inline-size`): é o título que dá, e ela quebra dentro dele.
+              Na fonte do Linux, a do Comitê ("Tela 1 · SPE e gestora operacional (gestoras pedagógicas participam)") passava
+              o título em 54 px, e a 1280 px a caixa da pergunta descia (medido em 05/12). */}
           {tela.linhaDeCima && (
-            <p className="m-0 text-sm font-bold uppercase tracking-wider" style={{ color: VISUAL_SEMAFORO.link }}>
+            <p className="m-0 text-sm font-bold uppercase tracking-wider [contain:inline-size]" style={{ color: VISUAL_SEMAFORO.link }}>
               {tela.linhaDeCima}
             </p>
           )}
@@ -343,15 +346,16 @@ export function CabecalhoDaTela({ tela }: { tela: Pick<DadosDaTela, 'titulo' | '
       </div>
       {/*
         A caixa encolhe até 20rem para ficar ao lado do título; com menos espaço, desce. Com `caixaAoLado` (Telas 9 e 11),
-        de 1280 px para cima (xl) ela fica sempre à direita, como no desenho (i4 p13 e p15), com ao menos 36% da linha: é o
-        título longo que quebra (T9-01, 2 linhas). Nas outras, o título fica numa linha (valendo para todas, o do Comitê
-        ia a 2 linhas a 1280 px, e o i4 p02 tem 1; revisão de 04/12), e de 1280 px para cima a caixa encolhe até 18rem
-        para ficar à direita, como no desenho: a 1280, sobram 312 px ao lado do Comitê e da Tela 10, e com 20rem ela
-        descia.
+        de 1280 px para cima (xl) ela fica sempre à direita, como no desenho (i4 p13 e p15), com ao menos 34% da linha: é o
+        título longo que quebra (T9-01, 2 linhas). Com 36%, a 1280 px o título da Tela 9 ficava com 540 px, e na fonte do
+        Linux "Registro da reunião de escuta" tem 543: ia a 3 linhas (medido em 05/12). Nas outras, o título fica numa linha (valendo para todas, o do Comitê
+        ia a 2 linhas a 1280 px, e o i4 p02 tem 1; revisão de 04/12), e de 1280 px para cima a caixa encolhe até 17rem
+        para ficar à direita, como no desenho: a 1280, sobram 312 px ao lado do Comitê e da Tela 10 no Windows, e só 286
+        ao lado da Tela 10 na fonte do Linux (o título tem 608 px), onde a caixa de 18rem descia (05/12).
       */}
       {tela.pergunta && (
         <p
-          className={`m-0 min-w-[min(20rem,100%)] max-w-xl flex-1 rounded-[10px] border border-solid p-3 ${tela.caixaAoLado ? 'xl:min-w-[clamp(20rem,36%,36rem)]' : 'xl:min-w-[18rem]'}`}
+          className={`m-0 min-w-[min(20rem,100%)] max-w-xl flex-1 rounded-[10px] border border-solid p-3 ${tela.caixaAoLado ? 'xl:min-w-[clamp(20rem,34%,36rem)]' : 'xl:min-w-[17rem]'}`}
           style={{ background: VISUAL_SEMAFORO.caixa, borderColor: VISUAL_SEMAFORO.caixaBorda }}
         >
           <strong style={{ color: VISUAL_SEMAFORO.link }}>Pergunta que a tela responde:</strong> {tela.pergunta}

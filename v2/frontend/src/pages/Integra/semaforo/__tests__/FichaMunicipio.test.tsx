@@ -563,7 +563,7 @@ describe('Ficha do município — Z4, histórico em 6 abas (T2-07 a T2-09, N13)'
     medir.mockRestore();
   });
 
-  test('Ocorrências com a Z4 de 612 px ou mais: a Descrição na linha em até 2 linhas, e o texto inteiro no "+" (i4 p03)', async () => {
+  test('Ocorrências com a Z4 de 620 px ou mais: a Descrição na linha em até 2 linhas, e o texto inteiro no "+" (i4 p03)', async () => {
     // No desenho cada descrição ocupa 1 linha. Numa coluna estreita ela ia a 5 a 7 linhas (medido na prévia em 04/12):
     // na linha, até 2 linhas (`line-clamp-2`); o texto inteiro fica no "+", com as ações da gestora.
     const user = userEvent.setup();
@@ -585,7 +585,7 @@ describe('Ficha do município — Z4, histórico em 6 abas (T2-07 a T2-09, N13)'
     expect(within(detalhe).getByText(texto)).not.toHaveClass('line-clamp-2');
   });
 
-  test('Ocorrências com a Z4 abaixo de 612 px (591, com o menu recolhido a ~1100 px): a Descrição vai para o "+", inteira', async () => {
+  test('Ocorrências com a Z4 abaixo de 620 px (591, com o menu recolhido a ~1100 px): a Descrição vai para o "+", inteira', async () => {
     const user = userEvent.setup();
     definirLarguraTela(1100);
     larguraDaZ4(591);
@@ -600,7 +600,7 @@ describe('Ficha do município — Z4, histórico em 6 abas (T2-07 a T2-09, N13)'
     expect(within(detalhe).getByRole('button', { name: /^Rever para leve a ocorrência de 30\/11\/2026/ })).toBeInTheDocument();
   });
 
-  test('Ocorrências com a Z4 abaixo de 500 px (480, a 866 px de janela): a Origem também vai para o "+", e as colunas fixas cabem', async () => {
+  test('Ocorrências com a Z4 abaixo de 508 px (480, a 866 px de janela): a Origem também vai para o "+", e as colunas fixas cabem', async () => {
     const user = userEvent.setup();
     definirLarguraTela(866);
     larguraDaZ4(480);

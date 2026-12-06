@@ -112,6 +112,12 @@ const CAMPO = `${CLASSE_CAMPO} min-h-10 ${DESLIGADO} ${INVALIDO}`;
  * da borda do cartão (27 px a 1024 e 20 a 320 px; medido em 04/12).
  */
 const PARTE_SO_ESPACADA = '[overflow-wrap:anywhere]';
+/**
+ * As Z3 e Z4 à esquerda e a Z5 à direita, 2:1. De 1280 px em diante, a Z5 tem ao menos 21rem: na fonte do Linux, com o
+ * 1fr (308 px a 1280 e 323 a 1700, com o "Como ler" ao lado), "Visitas realizadas" (109 px) e "Registros" (65 px) não
+ * cabiam juntos na tabela do cronograma e quebravam (medido em 05/12).
+ */
+const COLUNAS_DA_REUNIAO = 'grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,2fr)_minmax(21rem,1fr)] lg:items-start';
 const CAMPO_BLOCO = `${CLASSE_CAMPO} block ${DESLIGADO} ${INVALIDO}`;
 /** O contorno de foco dos campos e das abas, para o que não tem um (o "Remover" e o aviso que recebe o foco). */
 const FOCO = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-dark';
@@ -341,7 +347,8 @@ function ZonaCronograma({ id, relatado, confirmado, campo, emVigor }: ZonaCronog
             <th scope="col" className="py-2 pl-0 pr-2 text-left">
               <span className="sr-only">Número</span>
             </th>
-            <th scope="col" className={`px-1 py-2 text-left ${PARTE_SO_ESPACADA} min-w-[5em]`}>
+            {/* 5.5em: com 5em, "Registros" partia na fonte do Linux (65 px de texto e 62 de espaço; 05/12). */}
+            <th scope="col" className={`px-1 py-2 text-left ${PARTE_SO_ESPACADA} min-w-[5.5em]`}>
               Registros
             </th>
             <th scope="col" id={`${id}-confirmado`} className={`px-1 py-2 text-left ${PARTE_SO_ESPACADA} min-w-[6.25em]`}>
@@ -648,7 +655,7 @@ function FormularioEscuta({ municipio, reuniao: semAta, marcada, retorno, aoRegi
   const abaReuniao =
     reuniao && ataEm !== null ? (
       // A reunião registrada: as Z3 a Z5 do desenho, só para leitura.
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-start">
+      <div className={COLUNAS_DA_REUNIAO}>
         <div className="min-w-0 space-y-4">
           <CartaoZona numero={3} titulo="Pauta e ata">
             <p id={`${id}-ata-feita`} tabIndex={-1} className={`m-0 font-semibold ${FOCO}`}>
@@ -695,7 +702,7 @@ function FormularioEscuta({ municipio, reuniao: semAta, marcada, retorno, aoRegi
         {/* Quem só vê: os campos ficam desligados, e os botões de registrar saem. */}
         <fieldset
           disabled={!registra}
-          className="m-0 grid min-w-0 gap-4 border-0 p-0 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-start"
+          className={`m-0 min-w-0 border-0 p-0 ${COLUNAS_DA_REUNIAO}`}
         >
           <div className="min-w-0 space-y-4">
             <CartaoZona numero={3} titulo="Pauta e ata">

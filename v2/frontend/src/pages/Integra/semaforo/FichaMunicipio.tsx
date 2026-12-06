@@ -330,17 +330,17 @@ const RESPOSTA_DA_COR = { verde: 'verde', amarelo: 'ambar', vermelho: 'vermelho'
  * As colunas de texto da Z4 aparecem pela largura dela, não pela da janela: o menu lateral do sistema (250 px aberto, 80
  * recolhido) e o "Como ler" à direita (Moldura, G8, a partir de 1700 px) mudam a largura do painel. A tabela tem cerca de
  * 8 px a menos que a Z4.
- * - Ocorrências: as outras 5 colunas e o "+" somam 492 px (cada uma com a palavra ou o selo mais longo dela e 16 px de
- *   espaçamento); a Descrição entra com 112 px ou mais, o bastante para "complementar." (93 px) sem partir. Com menos
+ * - Ocorrências: as outras 5 colunas e o "+" somam 500 px (cada uma com a palavra ou o selo mais longo dela e 16 px de
+ *   espaçamento; a Resposta foi de 76 para 84 px em 05/12, pela fonte do Linux); a Descrição entra com 112 px ou mais, o bastante para "complementar." (93 px) sem partir. Com menos
  *   (abaixo de cerca de 1125 px, com o menu recolhido de 992 a 1279 px), ela vai para o "+" (medido em 04/12).
  * - Escutas: as 3 colunas de largura fixa somam 304 px; "Encaminhamentos" entra quando ela e a Ata ficam com 136 px cada.
  */
-const Z4_COM_DESCRICAO = 612;
+const Z4_COM_DESCRICAO = 620;
 /**
- * Sem a Descrição, as 5 colunas fixas e o "+" somam 492 px e a tabela tem cerca de 8 px a menos que a Z4: abaixo de 500
+ * Sem a Descrição, as 5 colunas fixas e o "+" somam 500 px e a tabela tem cerca de 8 px a menos que a Z4: abaixo de 508
  * px (de 866 a 890 px de janela, com a Z5 ao lado), a Origem também vai para o "+" (medido em 05/12).
  */
-const Z4_COM_ORIGEM = 500;
+const Z4_COM_ORIGEM = 508;
 const Z4_COM_ENCAMINHAMENTOS = 584;
 
 /**
@@ -611,7 +611,7 @@ function Ficha(): JSX.Element {
     {
       title: 'Descrição',
       key: 'descricao',
-      // As 6 colunas do desenho com a Z4 de 612 px ou mais (`Z4_COM_DESCRICAO`). Com menos (a 1024 px, com o menu lateral,
+      // As 6 colunas do desenho com a Z4 de 620 px ou mais (`Z4_COM_DESCRICAO`). Com menos (a 1024 px, com o menu lateral,
       // a Z4 tem 539 px), o texto ficaria com 73 px, partindo a palavra: a Descrição vai para o "+" (exceção da 4.2,
       // medida em 04/12). No PDF (N11) a coluna fica sempre: no papel não há o "+".
       ...(!descricaoNaLinha && { responsive: VISIVEL_A_PARTIR.detalhe }),
@@ -633,7 +633,8 @@ function Ficha(): JSX.Element {
     {
       title: 'Resposta',
       key: 'resposta',
-      width: 76,
+      // 84 px: com 76, na fonte do Linux o título partia ("Respost|a"; medido em 05/12).
+      width: 84,
       className: 'tabular-nums',
       responsive: VISIVEL_A_PARTIR.sm,
       // Decisão 50: o tempo até a resposta, em horas corridas.

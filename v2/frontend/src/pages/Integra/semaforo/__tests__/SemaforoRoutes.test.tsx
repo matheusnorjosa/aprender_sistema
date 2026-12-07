@@ -12,7 +12,7 @@ import { describe, expect, test } from 'vitest';
 import { AcessoContext, montarAcesso } from '../../../../contexts/AcessoContext';
 import IntegraLayout from '../../IntegraLayout';
 import { avisosDaDemonstracao, avisosDoPerfil } from '../avisos';
-import { aplicarVermelhoAutomatico, avaliarMunicipio, gerarDadosSemaforo, HISTORIAS_SEMAFORO } from '../dados';
+import { aplicarVermelhoAutomatico, avaliarMunicipio, DEMONSTRACAO_DO_COORDENADOR, gerarDadosSemaforo, HISTORIAS_SEMAFORO } from '../dados';
 import { gestoraDaDemonstracao } from '../rede';
 import SemaforoRoutes from '../SemaforoRoutes';
 import { POLICIES_DA_SPE, renderTelaSemaforo } from './telaSemaforo';
@@ -435,7 +435,8 @@ describe('Semáforo — sino de alertas na barra (G10, D18, d3 p20)', { timeout:
 
   test('o coordenador: só os avisos dele, sem o próprio nome; na tela dele, sem link que não leva a lugar nenhum; de outra tela, o aviso leva a ela e a lista fecha', async () => {
     const user = userEvent.setup();
-    abrir(`${R}/coordenador`);
+    // Sem o município novo, que tem link próprio (o teste de baixo).
+    abrir(`${R}/coordenador`, { ...DADOS, datas_ancora: DADOS.datas_ancora.filter((d) => d.tipo !== 'coordenador_informado') });
     await user.click(await screen.findByRole('button', { name: /^Alertas, \d+ novos?$/ }));
     const lista = screen.getByRole('region', { name: 'Alertas' });
     expect(within(lista).getAllByRole('listitem').length).toBeGreaterThan(0);
@@ -455,6 +456,16 @@ describe('Semáforo — sino de alertas na barra (G10, D18, d3 p20)', { timeout:
     await user.click(within(screen.getByRole('region', { name: 'Alertas' })).getAllByRole('link')[0]!);
     await screen.findByRole('heading', { level: 1, name: 'Painel do ciclo do coordenador' });
     expect(screen.getByRole('button', { name: /^Alertas, / })).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('o aviso do município novo leva o coordenador à Tela 7.0 do município', async () => {
+    const user = userEvent.setup();
+    abrir(`${R}/coordenador`);
+    await user.click(await screen.findByRole('button', { name: /^Alertas, / }));
+    const aviso = within(screen.getByRole('region', { name: 'Alertas' })).getByRole('link', { name: /^Campo Largo-PR entrou na sua carteira/ });
+    expect(aviso).toHaveAttribute('href', `${R}/coordenador/inicio/${idDe(DEMONSTRACAO_DO_COORDENADOR.municipio_novo)}`);
+    await user.click(aviso);
+    await screen.findByRole('heading', { level: 1, name: 'Início no município: da chegada ao plano' });
   });
 
   test('o vermelho na hora que aguarda o Comitê entra no sino, com o link para a Ficha (pergunta 17)', async () => {

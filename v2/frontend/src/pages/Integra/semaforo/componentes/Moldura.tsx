@@ -248,7 +248,13 @@ export function BarraDoTopo({ perfil, alertas }: { perfil: Perfil; alertas: read
             </p>
             <ul className="m-0 list-none space-y-1 p-0">
               {alertas.slice(0, NO_SINO).map((a) => {
-                const para = perfil.abreFicha && a.municipio !== undefined ? `${RAIZ}/municipio/${a.municipio}${a.aba ? `?aba=${a.aba}` : ''}` : `${RAIZ}/${perfil.porta}`;
+                // O município novo (só o coordenador recebe) leva à Tela 7.0 dele, onde o 1º contato é registrado.
+                const para =
+                  a.gatilho === 'municipio_novo'
+                    ? `${RAIZ}/coordenador/inicio/${a.municipio}`
+                    : perfil.abreFicha && a.municipio !== undefined
+                      ? `${RAIZ}/municipio/${a.municipio}${a.aba ? `?aba=${a.aba}` : ''}`
+                      : `${RAIZ}/${perfil.porta}`;
                 return (
                   <li key={a.id}>
                     {/* O link que levaria à própria tela não leva a lugar nenhum: fica só o texto. Clicar fecha a lista. */}

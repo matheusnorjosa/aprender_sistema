@@ -803,7 +803,7 @@ describe('X-03 · Minhas ocorrências (sem desenho)', { timeout: 30000 }, () => 
     await screen.findByRole('heading', { level: 1, name: 'Minhas ocorrências' });
     expect(screen.queryByText(/entra no Marco/)).toBeNull();
     // Pela navegação, a tela é só do Relacionamento: a gestora de referência vê as dela na zona 5 da Tela 8.
-    expect(document.body).toHaveTextContent('Na versão real, quem vê esta tela: Relacionamento e superusuários.');
+    expect(document.body).toHaveTextContent('Na versão real, quem vê esta tela: Relacionamento, Comercial e superusuários.');
     expect(document.body).not.toHaveTextContent(/quem vê esta tela: Gerentes Pedagógicas/);
     const tabela = screen.getByRole('table');
     const titulos = within(tabela).getAllByRole('columnheader').map((c) => c.textContent);

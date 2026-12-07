@@ -18,7 +18,7 @@ from rest_framework.test import APIClient
 
 import pytest
 
-from apps.core.models import AuditLog, Participation, Solicitacao
+from apps.core.models import AuditLog, Gerencia, Participation, Solicitacao
 from apps.core.services.config_service import bust_cfg
 from apps.core.tests.factories import (
     GerenciaFactory,
@@ -28,6 +28,7 @@ from apps.core.tests.factories import (
     TipoEventoFactory,
     UsuarioFactory,
     com_papel,
+    com_perfil,
     liberar_par,
 )
 
@@ -368,6 +369,30 @@ class TestEditar:
         assert resposta.data["status"] == "pendente"
         [log] = _logs(meu.pk, AuditLog.Action.UPDATE)
         assert log.details["reaprovacao"] == {"campos": ["choque_online"]}
+
+    def test_quem_virou_online_nao_aprova_o_que_voltou_para_aprovacao(
+        self, coordenador, formador, super_a, projeto_a, cidade
+    ):
+        """PA-02: a edição que criou o choque online também é "quem editou não decide"."""
+        dat, _ = Gerencia.objects.get_or_create(nome="GERENCIA DAT", defaults={"nome_setor": "DAT"})
+        com_perfil(dat, Gerencia.Perfil.ADMIN_OPERACIONAL)
+        editora, outra = UsuarioFactory(), UsuarioFactory()
+        com_papel(editora, "EQUIPE", dat)
+        com_papel(outra, "EQUIPE", dat)
+        _evento(formador, projeto_a, cidade, inicio=_utc(13), fim=_utc(15))
+        meu = self._proprio(coordenador, formador, super_a, cidade)
+        chaves = _chaves(self._editar(editora, meu, is_online=True))
+        resposta = self._editar(editora, meu, is_online=True, confirmar_alertas=chaves)
+        assert resposta.data["status"] == "pendente", resposta.data
+
+        individual = _client(editora).patch(f"{URL}{meu.pk}/approve/", {}, format="json")
+        em_lote = _client(editora).post(f"{URL}batch-approve/", {"ids": [meu.pk]}, format="json")
+
+        assert (individual.status_code, individual.data["code"]) == (403, "edited_by_approver_forbidden")
+        assert [e["code"] for e in em_lote.data["errors"]] == ["edited_by_approver_forbidden"]
+        meu.refresh_from_db()
+        assert meu.status == "pendente"
+        assert _client(outra).patch(f"{URL}{meu.pk}/approve/", {}, format="json").status_code == 200
 
     def test_vira_online_podendo_estar_no_google_e_recusada(self, coordenador, formador, super_a, projeto_a, cidade):
         _evento(formador, projeto_a, cidade, inicio=_utc(13), fim=_utc(15))

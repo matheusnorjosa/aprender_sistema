@@ -260,7 +260,8 @@ def _editadas_pelo_ator(
     alteraram_a_minha: dict[int, datetime],
 ) -> set[int]:
     """Quem editou não decide: ids de `cortes` em que um editor ligado a `user` mudou campo material
-    depois do último APPROVE, ou desde a criação. Até 3 consultas.
+    (ou criou o choque online que devolveu a aprovada para pendente) depois do último APPROVE, ou desde
+    a criação. Até 3 consultas.
 
     O editor é `user`, uma conta que ele alterou nos 30 dias anteriores à edição (o fantoche: só conta
     a alteração em [edição − 30 dias, edição]; a feita depois não faz a edição virar do ator), quem
@@ -291,10 +292,12 @@ def _editadas_pelo_ator(
     )
     edicoes = (
         AuditLog.objects.filter(
+            # `choque_online`: `is_online` não é campo material, mas a edição que criou o choque conta.
+            Q(details__changed_fields__has_any_keys=list(CAMPOS_MATERIAIS_NO_AUDITLOG))
+            | Q(details__reaprovacao__campos__contains=["choque_online"]),
             model_name="Solicitacao",
             action=AuditLog.Action.UPDATE,
             usuario_id__in={user.pk, *alteradas, *alteraram_a_minha, *editores_alterados},
-            details__changed_fields__has_any_keys=list(CAMPOS_MATERIAIS_NO_AUDITLOG),
         )
         .annotate(eh_fantoche=Exists(fantoche))
         .filter(

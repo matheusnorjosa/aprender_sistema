@@ -266,7 +266,7 @@ export function BarraDoTopo({ perfil, alertas }: { perfil: Perfil; alertas: read
                       </Link>
                     )}{' '}
                     <span className="text-sm">
-                      · {GATILHOS[a.gatilho].situacao} · Seria enviado para {juntar(a.destinatarios.map((d) => NOME_DO_DESTINATARIO[d]))}, no sino e por e-mail.
+                      · {a.situacao ?? GATILHOS[a.gatilho].situacao} · Seria enviado para {juntar(a.destinatarios.map((d) => NOME_DO_DESTINATARIO[d]))}, no sino e por e-mail.
                     </span>
                   </li>
                 );

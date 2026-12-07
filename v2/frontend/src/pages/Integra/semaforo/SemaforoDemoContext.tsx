@@ -54,6 +54,7 @@ import {
   type ObservacaoFormacao,
   type Reabertura,
 } from './pedagogica';
+import { comSituacaoDasAcoes } from './acoesDoCoordenador';
 import { comPrazoDoContato, type ColetasDoRegistro } from './registroDoCoordenador';
 import { DIAS_ENTRE_REUNIOES, lista, periodicidadeDaCor, proximaDaSerie, statusDaOcorrencia, tarefaAberta, validarDecisao } from './regras';
 import type {
@@ -823,8 +824,8 @@ interface SemaforoDemoProviderProps {
 
 export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderProps): JSX.Element {
   const [estado, dispatch] = useReducer(reducerSemaforoDemo, dados, (d) => estadoInicial(d ?? gerarDadosSemaforo()));
-  const atual = estado.dados;
   const { parametros } = estado;
+  const atual = useMemo(() => comSituacaoDasAcoes(estado.dados, parametros), [estado.dados, parametros]);
   const hoje = atual.data_referencia;
   // O registro só entra no ciclo em andamento: com data de um ciclo já publicado, o histórico seria recalculado
   // (seção 9 do PDF: o ciclo publicado fica como o Comitê o viu).

@@ -355,7 +355,7 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'A zona 3 do desenho tem 8 linhas: além das 6 da tela, "Ações do Plano de Ação: \'atenção\'", 5 dias úteis antes do prazo, e "1º contato com a SME", 5 dias úteis depois de o coordenador ser informado pelos gestores de relacionamento e comercial. No desenho de 07/12, o aviso ao coordenador sai do registro das boas-vindas na Tela 8, e há mais dois prazos: os materiais até 21 dias úteis depois da ordem de fornecimento e as boas-vindas até 7 dias úteis depois da entrega.',
         prototipo:
-          'A zona 3 tem as 8 linhas do desenho, com as duas linhas novas, sem selo: a ação fica em "atenção" 5 dias úteis antes do prazo, e o 1º contato com a SME vence 5 dias úteis depois de o coordenador ser informado. O prazo do 1º contato salvo ali vale nas Telas 7.0, 8, nas Tarefas e no aviso do sino; o de "atenção" ainda não muda o que as telas mostram. Os prazos de 21 e 7 dias úteis aparecem na Tela 8; a Tela 11 ainda não tem linha para eles.',
+          'A zona 3 tem as 8 linhas do desenho, com as duas linhas novas, sem selo: a ação fica em "atenção" 5 dias úteis antes do prazo, e o 1º contato com a SME vence 5 dias úteis depois de o coordenador ser informado. Salvos ali, o prazo do 1º contato vale nas Telas 7.0, 8, nas Tarefas e no aviso do sino, e o de "atenção", na situação das ações do plano. Os prazos de 21 e 7 dias úteis aparecem na Tela 8; a Tela 11 ainda não tem linha para eles.',
         paraDecidir:
           'As linhas "Ações do Plano de Ação: \'atenção\'" e "1º contato com a SME" entram na zona 3 já na demonstração, mesmo sem efeito visível?',
         decidido: {

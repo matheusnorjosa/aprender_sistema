@@ -439,13 +439,14 @@ export default function RelatorioDoCiclo(): JSX.Element {
 
 /** "Como ler esta tela" (i4 p11), a legenda das famílias e o aviso de quem vê, fora do painel. */
 export function ComoLerDoRelatorio(): JSX.Element {
+  const { parametros } = useSemaforoDemo();
   return (
     <div>
       <ComoLerEstaTela
         itens={[
           {
             titulo: 'Qual relatório:',
-            texto: 'o ciclo, o período, quantos registros o compõem e o prazo de envio (5º dia útil após o fim do ciclo).',
+            texto: `o ciclo, o período, quantos registros o compõem e o prazo de envio (${parametros.dia_util_do_relatorio}º dia útil após o fim do ciclo).`,
           },
           {
             titulo: 'Resumo por município:',

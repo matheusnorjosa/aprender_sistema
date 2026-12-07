@@ -69,7 +69,6 @@ describe('PARAMETROS_PADRAO', () => {
         visita_tecnica: { tipo: 'meses', valor: 6 },
       },
       // O motor das ações do coordenador (d3 p15; D28: sem campo na Tela 11, menos os dois de cima).
-      acoes_atencao: 5,
       prazos_plano: { articulacao_virtual: 5, articulacao_presencial: 10, feedback: 5, segunda_formacao: 30, compilacao: 15, insercao: 20, materiais: 21, boas_vindas: 7 },
     });
   });

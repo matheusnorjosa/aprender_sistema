@@ -77,6 +77,8 @@ export interface Aviso {
   /** Único na lista. */
   id: string;
   gatilho: Gatilho;
+  /** O nome da situação quando leva um número da Tela 11; sem ele, o de `GATILHOS`. */
+  situacao?: string;
   /** AAAA-MM-DD em que o evento ou a rotina disparou. */
   data: string;
   /** O que aconteceu, numa frase ("Horizonte-CE passou a vermelho em 30/11."). */
@@ -266,6 +268,7 @@ export function avisosDaDemonstracao(dados: DadosSemaforo, situacoes: readonly S
       avisos.push({
         id: `previa-${coordenador}`,
         gatilho: 'previa',
+        situacao: `Prévia do Indicador 3 abaixo de ${p.faixas.cronograma.verde}%`,
         data: hoje,
         texto: `Prévia do Indicador 3 de ${nomeCoord.get(coordenador)} ${onde}`,
         textoDoCoordenador: `A sua prévia do Indicador 3 está ${onde}`,

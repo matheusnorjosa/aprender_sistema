@@ -10,7 +10,7 @@
  * - Não é possível editar solicitações reprovadas
  */
 
-import { useState, useEffect, useMemo, useCallback, ChangeEvent, JSX } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef, ChangeEvent, JSX } from 'react';
 import { useNavigate, useParams } from 'react-router';
 // antd - direct imports for tree-shaking (Issue #424)
 import Form from 'antd/es/form';
@@ -58,6 +58,8 @@ import ComboBox from '../../components/ComboBox';
 import CoordenadoresPicker, { type CoordenadorItem } from '../../components/CoordenadoresPicker';
 import FormadoresPicker from '../../components/FormadoresPicker';
 import logger from '../../utils/logger';
+import { ChoqueAConfirmar } from '../../components/AvailabilityConflictAlert';
+import type { AlertaDeChoque } from '../../types';
 import { MOTIVO_NAO_PUBLICAVEL, MSG_CANCELADO_NA_AGENDA, motivoNaoPublicavel } from '../../utils/gcalRowActions';
 import type { ID, Solicitacao, SolicitacaoStatus, GCalStatus, Participation } from '../../types';
 
@@ -244,6 +246,15 @@ export default function EditSolicitacaoPage(): JSX.Element {
 
   const [loading, setLoading] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
+  // RD-01: a Edição não tem prévia; o choque que só avisa chega no 409 do salvar.
+  const [choques, setChoques] = useState<AlertaDeChoque[]>([]);
+  const [confirmadas, setConfirmadas] = useState<ReadonlySet<string>>(new Set());
+  const blocoDosChoques = useRef<HTMLDivElement>(null);
+  const choquesConfirmados = choques.length > 0 && choques.every((c) => confirmadas.has(c.chave));
+  // O foco vai à caixa quando os avisos chegam: quem usa teclado ou leitor de tela os encontra ali.
+  useEffect(() => {
+    blocoDosChoques.current?.querySelector<HTMLInputElement>('input[type="checkbox"]')?.focus();
+  }, [choques]);
   const [solicitacao, setSolicitacao] = useState<Solicitacao | null>(null);
   const [error, setError] = useState<string | null>(null);
   // O formulário como veio do servidor: a régua do aviso "volta para aprovação".
@@ -651,7 +662,12 @@ export default function EditSolicitacaoPage(): JSX.Element {
         },
       };
 
-      const atualizada = await updateSolicitacao(Number(id), payload);
+      const chaves = choques.map((c) => c.chave).filter((chave) => confirmadas.has(chave));
+      const atualizada = chaves.length
+        ? await updateSolicitacao(Number(id), payload, chaves)
+        : await updateSolicitacao(Number(id), payload);
+      // RD-01: virar online com choque confirmado manda a SUPER aprovada para aprovação.
+      const virouOnlineComChoque = chaves.length > 0 && !!formData.is_online && !solicitacao?.is_online;
       // Decisão do dono (14/10/2026): o backend devolve a SUPER aprovada para pendente quando
       // muda data, horário, município, projeto, formadores, coordenadores (03/11/2026) ou o responsável que acompanha (04/11/2026). A tela só
       // avisa o que a API fez.
@@ -659,7 +675,9 @@ export default function EditSolicitacaoPage(): JSX.Element {
       // mensagem segue a marca do par escolhido na tela (`semCompra`: par diferente do gravado e marcado).
       if (solicitacao?.status === 'aprovado' && atualizada.status === 'pendente') {
         message.warning(
-          !dispensaCompra && semCompra
+          virouOnlineComChoque && !voltaParaAprovacao
+            ? 'Solicitação atualizada. Online com choque de horário: o evento voltou para aprovação.'
+            : !dispensaCompra && semCompra
             ? 'Solicitação atualizada. Sem compra neste município para este projeto: o evento voltou para aprovação.'
             : 'Solicitação atualizada. A mudança de data, horário, município, projeto, formadores, coordenadores ou da resposta "vai acompanhar?" voltou o evento para aprovação.',
         );
@@ -687,7 +705,11 @@ export default function EditSolicitacaoPage(): JSX.Element {
       setErroDaVaga(
         Array.isArray(errosDoCombo) ? errosDoCombo.find((texto): texto is string => typeof texto === 'string') : undefined,
       );
-      if (data?.code === 'availability_conflict' && data.detail) {
+      const alertas = data?.code === 'alertas_a_confirmar' ? data.errors?.['alertas'] : undefined;
+      setChoques(Array.isArray(alertas) ? (alertas as unknown as AlertaDeChoque[]) : []);
+      if (Array.isArray(alertas)) {
+        // A caixa de confirmação é o aviso: sem toast.
+      } else if (data?.code === 'availability_conflict' && data.detail) {
         // Conflito de agenda: o motivo está no `detail`. `errors` traz objetos e os e-mails dos
         // convidados externos (`skipped_guests`), que não são a mensagem.
         message.error(data.detail);
@@ -1042,7 +1064,15 @@ export default function EditSolicitacaoPage(): JSX.Element {
             />
           )}
 
-          <div className="flex gap-2 justify-end">
+          <div ref={blocoDosChoques}>
+            <ChoqueAConfirmar
+              alertas={choques}
+              confirmadas={confirmadas}
+              onConfirmar={(chaves, sim) => setConfirmadas(new Set(sim ? chaves : []))}
+            />
+          </div>
+
+          <div className="flex flex-wrap gap-2 justify-end">
             <Button onClick={() => navigate('/solicitacoes/minhas')}>
               Cancelar
             </Button>
@@ -1055,6 +1085,11 @@ export default function EditSolicitacaoPage(): JSX.Element {
             >
               Salvar Alterações
             </Button>
+            {choques.length > 0 && (
+              <Button onClick={handleSubmit} loading={saving} disabled={!choquesConfirmados}>
+                Salvar mesmo assim
+              </Button>
+            )}
           </div>
         </Form>
       </Card>

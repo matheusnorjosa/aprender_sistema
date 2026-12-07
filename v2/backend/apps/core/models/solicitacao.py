@@ -335,7 +335,7 @@ class Solicitacao(models.Model):
     # evento, um por pessoa e outro evento: {usuario_id, outro_id, caso, impressao, por, em}. A entrada só vale
     # enquanto `impressao` for o retrato atual dos dois eventos (`services/choque_horario.py`), conferido na
     # leitura. Só os caminhos que passam pelo guard (criar, lote, editar, aprovar, aprovar em lote) escrevem aqui.
-    alertas_confirmados = models.JSONField(
+    alertas_confirmados = models.JSONField(  # type: ignore[misc]
         db_default=[],
         default=list,
         blank=True,

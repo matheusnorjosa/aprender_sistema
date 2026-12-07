@@ -397,7 +397,11 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
             return []
         nomes: dict[int, str] | None = cast(Any, self.context.get("_quem_confirmou"))
         if nomes is None:
-            ids = {e.get("por") for o in self._pagina(obj) for e in (o.alertas_confirmados or [])}
+            ids = {
+                e.get("por")
+                for o in self._pagina(obj)
+                for e in cast("list[dict[str, Any]]", o.alertas_confirmados or [])
+            }
             nomes = {u.pk: str(u) for u in Usuario.objects.filter(pk__in=[i for i in ids if i is not None])}
             self.context["_quem_confirmou"] = nomes
         return [
@@ -406,10 +410,10 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
                 "outro_id": e.get("outro_id"),
                 "caso": e.get("caso"),
                 "por": e.get("por"),
-                "por_nome": nomes.get(e.get("por")),
+                "por_nome": nomes.get(e.get("por") or 0),
                 "em": e.get("em"),
             }
-            for e in obj.alertas_confirmados
+            for e in cast("list[dict[str, Any]]", obj.alertas_confirmados)
         ]
 
     def get_sem_compra(self, obj: Solicitacao) -> bool:

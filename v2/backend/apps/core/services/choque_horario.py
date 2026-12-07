@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from typing import Any
+from typing import Any, cast
 
 from apps.core.models import Solicitacao
 from apps.core.services.solicitacao_projetos import ids_dos_projetos
@@ -54,7 +54,8 @@ def chave_do_aviso(usuario_id: int, ref_do_outro: int | str, impressao: str) -> 
 
 def entrada_valida(s: Solicitacao, usuario_id: int, outro_id: int, impressao: str) -> dict[str, Any] | None:
     """A confirmação gravada em `s` sobre este par que ainda vale, ou None."""
-    for entrada in s.alertas_confirmados or []:
+    gravadas = cast("list[dict[str, Any]]", s.alertas_confirmados or [])  # pyright: ignore[reportUnknownMemberType]
+    for entrada in gravadas:
         if (
             entrada.get("usuario_id") == usuario_id
             and entrada.get("outro_id") == outro_id

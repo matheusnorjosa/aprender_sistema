@@ -1,7 +1,7 @@
 ---
 title: Política de Aprovação (PA-01..PA-07)
 status: canonical
-last_verified: 2026-12-02
+last_verified: 2026-12-07
 sources_of_truth:
   - v2/backend/apps/core/models/solicitacao.py
   - v2/backend/apps/core/services/solicitacao_create.py
@@ -108,7 +108,7 @@ A política distingue dois fluxos de projeto: `SUPER` (requer aprovação manual
 - **PA-07 — Testes obrigatórios**: os 7 testes nomeados existem e passam (ver §Testes).
 - **Idempotência / concorrência**: transição só ocorre se `status == "pendente"` sob `select_for_update()` (single) e `select_for_update(skip_locked=True)` (lote) dentro de `transaction.atomic()`; reentrada em solicitação já `aprovado`/`reprovado` retorna `ValidationAPIError` (`already_approved` / `already_rejected` / `invalid_status`), não duplica AuditLog.
 - **Limites**: lote máximo de **100** ids por chamada (`batch_limit_exceeded`); `ids` vazio → `ids_required`; `ids` é **validado como lista de inteiros** por `_BatchIdsSerializer` (#1650) antes do service — ver `M11-04` em §Divergências.
-- **Aprovação REVALIDA conflitos (#1452)**: `approve_solicitacao` chama `enforce_solicitacao_availability(solicitacao, action="approve")` ([`solicitacao_approval.py`](../../../backend/apps/core/services/solicitacao_approval.py)) dentro do mesmo `transaction.atomic()` do `select_for_update`; `batch_approve_solicitacoes` faz o mesmo por item. Conflito em qualquer participante → **400 `availability_conflict`** e a aprovação não acontece. Em lote, o item conflitante entra em `errors[]` e o resto do lote segue. Como o lote aprova em sequência dentro da mesma transação, a checagem do item N já enxerga os N-1 anteriores como aprovados — é isso que impede um lote de aprovar dois eventos conflitantes do mesmo formador de uma vez. Detalhe do guard em [`regras-disponibilidade.spec.md`](./regras-disponibilidade.spec.md).
+- **Aprovação REVALIDA conflitos (#1452)**: `approve_solicitacao` chama `enforce_solicitacao_availability(solicitacao, action="approve")` ([`solicitacao_approval.py`](../../../backend/apps/core/services/solicitacao_approval.py)) dentro do mesmo `transaction.atomic()` do `select_for_update`; `batch_approve_solicitacoes` faz o mesmo por item. Conflito em qualquer participante → **400 `availability_conflict`** e a aprovação não acontece. Choque de horário que só avisa e que ninguém confirmou (ou mudou) → **409 `alertas_a_confirmar`**: quem aprova repete com `confirmar_alertas` (RD-01, 07/12/2026). Em lote, o item conflitante entra em `errors[]` e o resto do lote segue. Como o lote aprova em sequência dentro da mesma transação, a checagem do item N já enxerga os N-1 anteriores como aprovados — é isso que impede um lote de aprovar dois eventos conflitantes do mesmo formador de uma vez. Detalhe do guard em [`regras-disponibilidade.spec.md`](./regras-disponibilidade.spec.md).
 - **CP-02** é a cláusula pétrea que ancora toda esta política; ver [`clausulas-petreas.spec.md`](./clausulas-petreas.spec.md).
 
 ## API / Interface

@@ -1,7 +1,7 @@
 ---
 title: CI/CD (GitHub Actions)
 status: canonical
-last_verified: 2026-11-12
+last_verified: 2026-12-07
 sources_of_truth:
   - .github/workflows/ci.yaml
   - .github/workflows/promote.yml
@@ -43,7 +43,7 @@ A nomenclatura dos checks é o contrato de governança: `[required]` bloqueia me
 - **Reusable de teste backend** — [`.github/workflows/_backend-test.yml`](../../../../.github/workflows/_backend-test.yml): SSOT do setup de teste (services postgres/redis, env vars, `migrate`, dirs, `pytest`, artifact). Consumido por `ci.yaml` e pelo canary (#1401).
 - **Canary xdist (não-bloqueante)** — [`.github/workflows/backend-xdist-canary.yml`](../../../../.github/workflows/backend-xdist-canary.yml) + report [`v2/scripts/xdist_canary_report.py`](../../../../v2/scripts/xdist_canary_report.py), que também decide o alerta (teste: `apps/core/tests/test_xdist_canary_report.py`).
 - **Gate de staging (evidência)** — [`.github/workflows/staging-gate-audit.yml`](../../../../.github/workflows/staging-gate-audit.yml).
-- **Frontend** — [`.github/workflows/frontend-ci.yml`](../../../../.github/workflows/frontend-ci.yml): react doctor; lint, build e guards (`frontend-build`); testes de unidade do Vitest em 6 partes paralelas (`frontend-unit`), juntadas pelo agregador `[required] build/lint do frontend`; checklist (meta/a11y/security, contrato funcional e sem rolagem horizontal) em 3 partes (`checklist-shard`), juntadas pelo agregador `[required] checklist tests (meta, a11y, security)`.
+- **Frontend** — [`.github/workflows/frontend-ci.yml`](../../../../.github/workflows/frontend-ci.yml): react doctor; lint, build e guards (`frontend-build`); testes de unidade do Vitest em 6 partes paralelas (`frontend-unit`), juntadas pelo agregador `[required] build/lint do frontend`; checklist (meta/a11y/security, contrato funcional e sem rolagem horizontal) em 3 partes (`checklist-shard`), juntadas pelo agregador `[required] checklist tests (meta, a11y, security)`. O job `changes` (`detect frontend changes`) é o portão por pasta: react doctor, lint/build e Vitest só rodam quando o PR toca `v2/frontend/` ou os arquivos de fora que o frontend usa (`.github/actions/setup-node-deps/`, o próprio workflow, `v2/scripts/react-doctor-gate.mjs` e o seed `seed_frontend_contract_data.py`, lido por um teste do Vitest); o checklist roda quando toca frontend **ou** `v2/backend/`/`v2/infra/`, porque sobe o backend real. Falha fechada: evento que não é PR, SHA ausente, erro no `git diff` ou o próprio `changes` falhando fazem tudo rodar. Os agregadores só aceitam parte pulada quando o `changes` terminou bem e disse que não havia mudança.
 - **Deploy** — [`.github/workflows/deploy.yaml`](../../../../.github/workflows/deploy.yaml) → ver [`deploy.spec.md`](./deploy.spec.md).
 - **RBAC lint (AST)** — [`v2/backend/scripts/rbac_lint.py`](../../../../v2/backend/scripts/rbac_lint.py).
 - **Setup de deps Python (composite)** — [`.github/actions/setup-python-deps/action.yml`](../../../../.github/actions/setup-python-deps/action.yml).
@@ -121,6 +121,6 @@ A CI é infra-as-code; sua "prova" são os próprios checks de gate e o canary, 
 
 - **Drift de versões postgres/redis** — `docker-parity-backend` é carve-out do reusable; bump no reusable não propaga sozinho (sincronizar manualmente). Apps = `core` + `dev_tools` apenas.
 - **Canary lista até 20** — o comentário na issue do canary é o relatório consolidado (até 20 testes e 20 assinaturas, cada teste contado uma vez); acima disso, o artifact `xdist-canary-report` tem tudo (vide M3: a issue citava 6 testes, eram 537).
-- **`pull_request` sem path filters em checks `[required]`** — necessário para o ruleset, mas faz `frontend-ci` rodar mesmo em PRs sem mudança de frontend (custo aceito por governança).
+- **`pull_request` sem path filters em checks `[required]`** — necessário para o ruleset. O `frontend-ci` roda em todo PR, mas os jobs pesados pulam pelo portão `changes` (o filtro fica no `if:` dos jobs, não no gatilho).
 - **react-doctor exige `--offline`** — o score depende de telemetria remota; sem `--offline` o gate é não-determinístico (memória `react-doctor-offline-determinism`).
 - **Sem staging remoto; prod só muda por promoção gated (pull-based)** — merge na `main` não deploya; o gate de evidência de staging depende de `make staging-full` **local** do autor; não há ambiente staging que a CI valide. Detalhe e gaps de deploy em [`deploy.spec.md`](./deploy.spec.md).

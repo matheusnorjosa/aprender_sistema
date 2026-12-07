@@ -1000,8 +1000,8 @@ describe('Ficha do município — Z5, resposta à cor (T2-10, T2-11, N14)', { ti
     // Quem cadastra são as gestoras (d3 p14): a Ficha aberta pelo endereço é a da gestora de referência.
     expect(screen.getByRole('region', { name: 'Cadastrar o plano' })).toBeInTheDocument();
     expect(within(plano).queryByRole('table')).toBeNull();
-    // X-06: a mesma linha de cima da tela Tarefas.
-    expect(screen.getByText('Sem desenho no PDF · montada com as peças do desenho')).toBeInTheDocument();
+    // Pedido do dono (07/12): sem a linha "Sem desenho no PDF".
+    expect(screen.queryByText(/Sem desenho no PDF/)).toBeNull();
     // O aviso de quem vê é o do plano (d3 p14: as gestoras registram), fora do painel, como na Ficha (A11).
     expect(screen.getByText(QUEM_VE.planoAcao.aviso).closest('.sem-painel')).toBeNull();
     expect(screen.queryByText(/entra no Marco/)).toBeNull();

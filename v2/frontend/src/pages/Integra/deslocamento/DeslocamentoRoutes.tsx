@@ -1,5 +1,5 @@
 /**
- * MOBILIZA (antigo Deslocamento; só o nome visível mudou): sub-rotas e a moldura das telas (caminho, aviso de quem vê na versão real, de onde vêm
+ * Mobiliza (antigo Deslocamento; só o nome visível mudou): sub-rotas e a moldura das telas (caminho, aviso de quem vê na versão real, de onde vêm
  * os dados e o menu local).
  *
  * Os tempos NÃO são simulados: são as estimativas do relatório da Coordenação Pedagógica (nov/2026, em
@@ -40,7 +40,7 @@ function MolduraDeslocamento(): JSX.Element {
       <p className="mb-2 text-sm">
         <Link to="/integra">Integra</Link>
         <span aria-hidden="true"> › </span>
-        <span>MOBILIZA</span>
+        <span>Mobiliza</span>
       </p>
       <div role="note" className="mb-3 rounded border-l-4 border-primary-dark bg-[#EEF5F3] p-3 text-sm">
         <p className="m-0">{QUEM_VE.deslocamento.aviso}</p>
@@ -49,7 +49,7 @@ function MolduraDeslocamento(): JSX.Element {
         Os tempos não são simulados: são as estimativas do relatório da Coordenação Pedagógica (novembro de 2026),
         saindo de Fortaleza. Os coordenadores e as carteiras são fictícios.
       </p>
-      <nav aria-label="Telas do MOBILIZA" className="mb-6 print:hidden">
+      <nav aria-label="Telas do Mobiliza" className="mb-6 print:hidden">
         <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
           {telas.map(({ para, rotulo, fim }) => (
             <li key={para}>
@@ -91,7 +91,7 @@ export default function DeslocamentoRoutes(): JSX.Element {
             <RequirePolicy
               policy="manage_ica_pesos"
               policies={policies}
-              fallback={<SemAcessoATela daFerramenta="do MOBILIZA" voltar={{ para: '/integra/deslocamento', texto: 'Voltar aos tempos por município' }} />}
+              fallback={<SemAcessoATela daFerramenta="do Mobiliza" voltar={{ para: '/integra/deslocamento', texto: 'Voltar aos tempos por município' }} />}
             >
               <ConfiguracoesDeslocamento />
             </RequirePolicy>

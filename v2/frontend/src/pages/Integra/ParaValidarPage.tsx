@@ -74,8 +74,8 @@ const TEMAS: Tema[] = [
           'A trava não muda e é decidida pelo servidor: o ICA abre para a SPE, as 5 gerentes da Superintendência, a Diretoria e os superusuários; as Configurações do ICA e o Comparativo, só para a SPE e os superusuários. A demonstração não faz o recorte da Gerente Pedagógica, que depende da marca de cargo (decisão 87).',
         paraDecidir: 'A Líder do NFP e a Diretoria continuam vendo o tempo de cada município?',
         decidido: {
-          fonte: 'Segue o documento (ICA e MOBILIZA, 07/12)',
-          resposta: 'Sim, pela ficha do ICA; a tela do MOBILIZA é da SPE, da Gerente Operacional, das Gerentes Pedagógicas e dos superusuários.',
+          fonte: 'Segue o documento (ICA e Mobiliza, 07/12)',
+          resposta: 'Sim, pela ficha do ICA; a tela do Mobiliza é da SPE, da Gerente Operacional, das Gerentes Pedagógicas e dos superusuários.',
         },
       },
       {
@@ -84,7 +84,7 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'O d3 (p19, 10.8) dá a Administração (Tela 11), com os parâmetros, à SPE e à gestora operacional. O dono tinha deixado só a SPE (03/12 e 04/12) e em 07/12 mandou seguir o documento.',
         prototipo:
-          'As Configurações do ICA, do Semáforo e do MOBILIZA são o último item do menu de cada ferramenta e abrem só para a SPE e os superusuários; quem digita o endereço sem poder vê "Sem acesso a esta tela". As do Semáforo são a antiga Administração (Tela 11), com as mesmas abas; as do ICA, os pesos e as faixas; as do MOBILIZA, só leitura. Na demonstração, a mudança vale até recarregar a página: gravar de verdade entra na versão real.',
+          'As Configurações do ICA, do Semáforo e do Mobiliza são o último item do menu de cada ferramenta e abrem só para a SPE e os superusuários; quem digita o endereço sem poder vê "Sem acesso a esta tela". As do Semáforo são a antiga Administração (Tela 11), com as mesmas abas; as do ICA, os pesos e as faixas; as do Mobiliza, só leitura. Na demonstração, a mudança vale até recarregar a página: gravar de verdade entra na versão real.',
         paraDecidir: 'Quem edita os parâmetros do Semáforo na versão real?',
         decidido: {
           fonte: 'Decidido pelo dono (07/12)',
@@ -213,7 +213,7 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'O município inativo continua na carteira do coordenador, mas sem peso. Onde ele aparece, um ⚠️ ao lado do nome, com "Município Inativo" ao passar o mouse. Um lugar só para informar, que alimenta todas as ferramentas.',
         prototipo:
-          'A marca vem do cadastro real: a caixa "Município ativo" em Cadastros > Municípios. Ela alimenta o ICA (o inativo fica na carteira e não pesa) e o MOBILIZA (fica fora da soma). O ⚠️ aparece ao lado do nome na Ficha do coordenador, no Simulador, no Histórico, nos Tempos por município e na Soma por coordenador; com o teclado, o aviso aparece ao chegar no ⚠️. O Painel, os Alertas e a visão Por gerência não mostram nome de município inativo. Para mostrar na reunião, é preciso mudar o cadastro de produção, que todos estão usando: só com o OK do dono na hora. Combinar antes qual município (um que esteja numa carteira, sem evento nem pedido no dia e com o Código IBGE preenchido, que o formulário exige, e com o nome e a UF iguais aos da Ficha (o ⚠️ casa pelo nome e pela UF)). Na reunião, desmarcar "Município ativo" dele em Cadastros > Municípios e abrir a Ficha do coordenador. Enquanto estiver desmarcado, ele some das listas de escolha do sistema (ex.: Nova Solicitação): marcar de novo logo depois e conferir que voltou. Os 4 municípios com ações suspensas no relatório (Itagi, Itaparica, Tamandaré e Capivari) só ficam sem peso se estiverem inativos no cadastro. Com o cadastro de produção de 03/12 (nenhum inativo), eles pesam, e o Painel mostra 3 em Sobrecarga, 4 em Atenção, 3 em Adequada, 6 em Capacidade disponível e 1 sem municípios, e não a conta da ata.',
+          'A marca vem do cadastro real: a caixa "Município ativo" em Cadastros > Municípios. Ela alimenta o ICA (o inativo fica na carteira e não pesa) e o Mobiliza (fica fora da soma). O ⚠️ aparece ao lado do nome na Ficha do coordenador, no Simulador, no Histórico, nos Tempos por município e na Soma por coordenador; com o teclado, o aviso aparece ao chegar no ⚠️. O Painel, os Alertas e a visão Por gerência não mostram nome de município inativo. Para mostrar na reunião, é preciso mudar o cadastro de produção, que todos estão usando: só com o OK do dono na hora. Combinar antes qual município (um que esteja numa carteira, sem evento nem pedido no dia e com o Código IBGE preenchido, que o formulário exige, e com o nome e a UF iguais aos da Ficha (o ⚠️ casa pelo nome e pela UF)). Na reunião, desmarcar "Município ativo" dele em Cadastros > Municípios e abrir a Ficha do coordenador. Enquanto estiver desmarcado, ele some das listas de escolha do sistema (ex.: Nova Solicitação): marcar de novo logo depois e conferir que voltou. Os 4 municípios com ações suspensas no relatório (Itagi, Itaparica, Tamandaré e Capivari) só ficam sem peso se estiverem inativos no cadastro. Com o cadastro de produção de 03/12 (nenhum inativo), eles pesam, e o Painel mostra 3 em Sobrecarga, 4 em Atenção, 3 em Adequada, 6 em Capacidade disponível e 1 sem municípios, e não a conta da ata.',
         paraDecidir: 'Nada a decidir: pedido do dono em 03/12.',
         decidido: {
           fonte: 'Decidido pelo dono (03/12)',
@@ -568,7 +568,7 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'O d3 (p21) traz como proposta, que o desenho adota até a validação, com a origem "Gestão do coordenador": as telas do coordenador são as 7.0 a 7.3, com o resultado agregado da pesquisa sem identificação; visita é o acompanhamento de sala (as ações 12 e 19 contam como visita no Indicador 3); a atividade de estudo (ação 31) conta como formação, por ter carga horária (4 h/aula); o feedback das ações 8 e 30 é contado da formação imediatamente anterior (a 2ª e a 7ª); e a distribuição das ações nos 4 ciclos é referência, com as datas reais vindas das datas-âncora.',
         prototipo:
-          'O protótipo segue as cinco propostas. A demonstração tem a 7.1 (Painel do ciclo, a porta) e a 7.3 (conferir e enviar), com a linha de cima literal do PDF e sem selo de sugestão (D25). A 7.0 (início no município) e a 7.2 (registro rápido no celular) também estão, com a mesma coordenadora da porta. As telas sem desenho no PDF, Resultados dos meus municípios (X-05) e Registros do ciclo (X-08), estão marcadas "Sem desenho no PDF" no topo. O formador é o 8º perfil (D19). O professor(a) da rede não entra na demonstração (D20): a etapa dele aparece como "aguarda professor(a) da rede", e o coordenador registra a conclusão. O Indicador 3 conta como visita só a etapa 1 dos cartões C (ações 12 e 19); a compilação e o relatório ao município (13, 14, 20 e 21) não contam. A ação 31 conta como formação e aparece como "Atividade de estudo · remota · 4 h/aula" nas telas 7.1 e 7.3. O feedback vence 5 dias úteis depois da formação imediatamente anterior; na Tela 7.1, ele só entra em "feedbacks abertos" depois de a formação acontecer. O plano de referência do gerador distribui as ações pelas datas-âncora (alinhamento, início em sala, início do semestre). Na demonstração, a coordenadora da porta tem 4 municípios em vermelho no Ciclo 4 · 2026 (uma atividade de estudo vencida em Cianorte-PR, outra prevista para 16/12 em Centenário do Sul-PR, a de hoje em Canarana-BA, que é o "previsto para hoje" da 7.2, e uma visita atrasada em Guarapuava-PR), um cartão C e um cartão D em andamento e 1 evidência faltando. As próximas ações só trazem o que já pode ser feito: o feedback espera a formação dele, e a etapa 2 ou 3 do cartão, a etapa anterior.',
+          'O protótipo segue as cinco propostas. A demonstração tem a 7.1 (Painel do ciclo, a porta) e a 7.3 (conferir e enviar), com a linha de cima literal do PDF e sem selo de sugestão (D25). A 7.0 (início no município) e a 7.2 (registro rápido no celular) também estão, com a mesma coordenadora da porta. As telas sem desenho no PDF, Resultados dos meus municípios (X-05) e Registros do ciclo (X-08), foram montadas só com as peças do desenho. O formador é o 8º perfil (D19). O professor(a) da rede não entra na demonstração (D20): a etapa dele aparece como "aguarda professor(a) da rede", e o coordenador registra a conclusão. O Indicador 3 conta como visita só a etapa 1 dos cartões C (ações 12 e 19); a compilação e o relatório ao município (13, 14, 20 e 21) não contam. A ação 31 conta como formação e aparece como "Atividade de estudo · remota · 4 h/aula" nas telas 7.1 e 7.3. O feedback vence 5 dias úteis depois da formação imediatamente anterior; na Tela 7.1, ele só entra em "feedbacks abertos" depois de a formação acontecer. O plano de referência do gerador distribui as ações pelas datas-âncora (alinhamento, início em sala, início do semestre). Na demonstração, a coordenadora da porta tem 4 municípios em vermelho no Ciclo 4 · 2026 (uma atividade de estudo vencida em Cianorte-PR, outra prevista para 16/12 em Centenário do Sul-PR, a de hoje em Canarana-BA, que é o "previsto para hoje" da 7.2, e uma visita atrasada em Guarapuava-PR), um cartão C e um cartão D em andamento e 1 evidência faltando. As próximas ações só trazem o que já pode ser feito: o feedback espera a formação dele, e a etapa 2 ou 3 do cartão, a etapa anterior.',
         paraDecidir:
           'Proposta do documento (d3 p21): validar com a gestão as cinco propostas e as duas telas sem desenho (Resultados dos meus municípios e Registros do ciclo). O peso do Indicador 3 com poucas atividades, também do d3 p21, está no cartão do Indicador 3, em "Semáforo: como o protótipo leu o PDF".',
       },
@@ -1299,7 +1299,7 @@ const TEMAS: Tema[] = [
   },
   {
     id: 'tema-deslocamento-pdf',
-    titulo: 'MOBILIZA: o relatório de deslocamento se contradiz ou não diz',
+    titulo: 'Mobiliza: o relatório de deslocamento se contradiz ou não diz',
     pontos: [
       {
         titulo: '16 ou 23 municípios só por terra?',
@@ -1377,7 +1377,7 @@ const TEMAS: Tema[] = [
         origem: 'Ponto em aberto da reunião de 23/11',
         oQueDiz: 'Os gerentes já usam outras ferramentas, como o Formar, o Avaliar e a frequência.',
         prototipo:
-          'A Integra tem 7 cartões: ICA, Semáforo, MOBILIZA, DFF, Formar, Avaliar e Tríade (em breve). DFF, Formar e Avaliar são atalhos que abrem a plataforma em outra aba. A frequência e a ferramenta do formador ainda não têm endereço no sistema e ficam de fora por enquanto. Desde 03/12/2026, quem não abre o ICA (a Diretoria) vê 6: o cartão do ICA some. Desde 04/12/2026, a Diretoria abre o ICA, como a Líder do NFP, e vê os 7.',
+          'A Integra tem 7 cartões: ICA, Semáforo, Mobiliza, DFF, Formar, Avaliar e Tríade (em breve). DFF, Formar e Avaliar são atalhos que abrem a plataforma em outra aba. A frequência e a ferramenta do formador ainda não têm endereço no sistema e ficam de fora por enquanto. Desde 03/12/2026, quem não abre o ICA (a Diretoria) vê 6: o cartão do ICA some. Desde 04/12/2026, a Diretoria abre o ICA, como a Líder do NFP, e vê os 7.',
         paraDecidir: 'Quais entram, e em que ordem?',
         decidido: {
           numero: 84,
@@ -1439,8 +1439,8 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'Sete telas estão nos menus ou nos links e não têm desenho: Tarefas, Municípios, Minhas ocorrências, Relatórios do ciclo, Resultados dos meus municípios, Plano de ação e Ler devolutiva.',
         prototipo:
-          'Cada uma fica marcada como "sem desenho no PDF" e vai ser montada só com as peças do desenho (as mesmas tabelas, pílulas e filtros). Tarefas já chegou, com a marca "Sem desenho no PDF" no topo: é a tabela da Tela 3 com os municípios do perfil (a gestora de referência vê só a carteira dela, e os filtros só oferecem o que há nela; a SPE e a gestora pedagógica, todos), os filtros no topo e a ação de cada perfil (as gestoras registram; a SPE cancela com justificativa). Na versão real, a gestora pedagógica registra só nos municípios dos projetos e coordenadores sob a gestão dela e consulta os outros (d3 p4); a demonstração não faz esse recorte. A observação de formação se registra inteira na Tela 6; na tela Tarefas, ela também se conclui no diálogo, com a evidência "observação registrada" (d3 p14). Relatórios do ciclo já chegou: é a zona 4 da Tela 6 com todos os ciclos do ano (pedagogica/relatorios). Municípios já chegou: é o modo Lista da Tela 5, com a mesma tabela. Minhas ocorrências já está montada (PR I). O Plano de ação é um cadastro próprio (Desenho V3, p. 5 e 15): a data de pactuação e as ações, cada uma com o responsável e o prazo; as gestoras de referência e pedagógica cadastram, e o cadastro conclui a tarefa "Plano de ação pactuado" ("Plano cadastrado", p. 14). Tarefas ganhou a coluna "Evidência que conclui" (p. 14), a partir de 1200 px; abaixo disso, ela vai no cartão e no diálogo de "Registrar". Embaixo da lista, a tela mostra a referência do d3 p14: "Resposta a cada cor: motor de tarefas", com a situação da tarefa e as 5 regras do motor (as 3 primeiras com o selo de sugestão), e os prazos e as reuniões da Tela 11. Cancelar um acompanhamento quinzenal encerra só aquele: no vermelho, nasce o seguinte, 15 dias depois do prazo dele (regra 4). O plano de ação mostra as ações numa tabela (Ações, Responsável, Prazo), com a data de pactuação na linha de cima. Resultados dos meus municípios já chegou (X-05): a forma da antiga v3 p. 8, zona 3, com o resultado juntado da pesquisa (com menos de 3 respostas, nada aparece, para ninguém adivinhar quem respondeu) e o bloco "Devolutivas recebidas", com a devolutiva da observação de formação e a trimestral (D21). Registros do ciclo também chegou (X-08): a tabela dos registros do ciclo do relatório, filtrável por município e família, aberta pelos números da Tela 7.3. A antiga "Ler devolutiva" virou o bloco de Resultados (D21), e o endereço dela leva para lá.',
-        paraDecidir: 'Validar cada uma quando chegar, sem um desenho para comparar.',
+          'Cada uma foi montada só com as peças do desenho (as mesmas tabelas, pílulas e filtros). Tarefas é a tabela da Tela 3 com os municípios do perfil (a gestora de referência vê só a carteira dela, e os filtros só oferecem o que há nela; a SPE e a gestora pedagógica, todos), os filtros no topo e a ação de cada perfil (as gestoras registram; a SPE cancela com justificativa). Na versão real, a gestora pedagógica registra só nos municípios dos projetos e coordenadores sob a gestão dela e consulta os outros (d3 p4); a demonstração não faz esse recorte. A observação de formação se registra inteira na Tela 6; na tela Tarefas, ela também se conclui no diálogo, com a evidência "observação registrada" (d3 p14). Relatórios do ciclo já chegou: é a zona 4 da Tela 6 com todos os ciclos do ano (pedagogica/relatorios). Municípios já chegou: é o modo Lista da Tela 5, com a mesma tabela. Minhas ocorrências já está montada (PR I). O Plano de ação é um cadastro próprio (Desenho V3, p. 5 e 15): a data de pactuação e as ações, cada uma com o responsável e o prazo; as gestoras de referência e pedagógica cadastram, e o cadastro conclui a tarefa "Plano de ação pactuado" ("Plano cadastrado", p. 14). Tarefas ganhou a coluna "Evidência que conclui" (p. 14), a partir de 1200 px; abaixo disso, ela vai no cartão e no diálogo de "Registrar". Embaixo da lista, a tela mostra a referência do d3 p14: "Resposta a cada cor: motor de tarefas", com a situação da tarefa e as 5 regras do motor (as 3 primeiras com o selo de sugestão), e os prazos e as reuniões da Tela 11. Cancelar um acompanhamento quinzenal encerra só aquele: no vermelho, nasce o seguinte, 15 dias depois do prazo dele (regra 4). O plano de ação mostra as ações numa tabela (Ações, Responsável, Prazo), com a data de pactuação na linha de cima. Resultados dos meus municípios já chegou (X-05): a forma da antiga v3 p. 8, zona 3, com o resultado juntado da pesquisa (com menos de 3 respostas, nada aparece, para ninguém adivinhar quem respondeu) e o bloco "Devolutivas recebidas", com a devolutiva da observação de formação e a trimestral (D21). Registros do ciclo também chegou (X-08): a tabela dos registros do ciclo do relatório, filtrável por município e família, aberta pelos números da Tela 7.3. A antiga "Ler devolutiva" virou o bloco de Resultados (D21), e o endereço dela leva para lá.',
+        paraDecidir: 'Validar cada uma, sem um desenho para comparar.',
       },
       {
         titulo: 'Telas 7.0 e 7.2: o que o protótipo fez sem desenho',
@@ -1657,7 +1657,7 @@ const DADOS_ICA: Dado[] = [
     dado: 'Tempo de deslocamento',
     onde: ['falta'],
     detalhe:
-      'O mesmo tempo do bloco MOBILIZA, abaixo: hoje vem do relatório de deslocamento (92 municípios), que é o que o protótipo usa. Na versão real, fica no cadastro de municípios do sistema e o ICA lê de lá; o MOBILIZA e a tela de viagens viram um módulo só (decisão 29).',
+      'O mesmo tempo do bloco Mobiliza, abaixo: hoje vem do relatório de deslocamento (92 municípios), que é o que o protótipo usa. Na versão real, fica no cadastro de municípios do sistema e o ICA lê de lá; o Mobiliza e a tela de viagens viram um módulo só (decisão 29).',
   },
   {
     dado: 'Pesos, versões e remanejamentos',
@@ -1742,7 +1742,7 @@ const DADOS_DESLOCAMENTO: Dado[] = [
     dado: 'Viagens registradas',
     onde: ['aprender'],
     detalhe:
-      'A tela de viagens do sistema já registra as viagens de cada pessoa. Na versão real, o MOBILIZA e a tela de viagens viram um módulo só (decisão 29), e a tela mostra o tempo esperado ao lado do registrado.',
+      'A tela de viagens do sistema já registra as viagens de cada pessoa. Na versão real, o Mobiliza e a tela de viagens viram um módulo só (decisão 29), e a tela mostra o tempo esperado ao lado do registrado.',
   },
 ];
 
@@ -1894,7 +1894,7 @@ const LEGENDA: { chave: Acao | 'aberta'; nome: string; significa: string }[] = [
   { chave: 'aberta', nome: 'Em aberto', significa: 'depende de uma pergunta para o dia 21 (lista abaixo dos cartões).' },
 ];
 
-const MODULOS: Modulo[] = ['ICA', 'Semáforo', 'MOBILIZA', 'DFF'];
+const MODULOS: Modulo[] = ['ICA', 'Semáforo', 'Mobiliza', 'DFF'];
 
 const BORDA_CARGO = 'border-0 border-t border-solid border-[#d9d9d9]';
 
@@ -1984,7 +1984,7 @@ function QuemVeOQue(): JSX.Element {
       <p>
         Também desde 03/12/2026, cada ferramenta tem a sua página Configurações, último item do menu, que só a SPE e os
         superusuários abrem: as do ICA (pesos e faixas), as do Semáforo (a antiga Administração, Tela 11) e as do
-        MOBILIZA (só leitura). Na versão real, as do Semáforo são também da Gerente Operacional (07/12).
+        Mobiliza (só leitura). Na versão real, as do Semáforo são também da Gerente Operacional (07/12).
       </p>
       <ul className="m-0 mb-4 grid list-none gap-1 p-0" aria-label="O que quer dizer cada palavra dos cartões">
         {LEGENDA.map((l) => (
@@ -2098,7 +2098,7 @@ export default function ParaValidarPage(): JSX.Element {
         </p>
         <ListaDeDados titulo="ICA" id="validar-origem-ica" dados={DADOS_ICA} />
         <ListaDeDados titulo="Semáforo" id="validar-origem-semaforo" dados={DADOS_SEMAFORO} />
-        <ListaDeDados titulo="MOBILIZA" id="validar-origem-deslocamento" dados={DADOS_DESLOCAMENTO} />
+        <ListaDeDados titulo="Mobiliza" id="validar-origem-deslocamento" dados={DADOS_DESLOCAMENTO} />
       </section>
 
       <section aria-labelledby={PARTES[3].id} className="mt-10">

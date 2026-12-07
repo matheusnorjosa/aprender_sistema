@@ -15,7 +15,7 @@ const DIRETORIA = ['access_integra'];
 describe('Deslocamento — Configurações', { timeout: 20000 }, () => {
   test('SPE: Configurações é o último item do menu', async () => {
     renderTelaDeslocamento('/integra/deslocamento', SPE);
-    const menu = await screen.findByRole('navigation', { name: 'Telas do MOBILIZA' });
+    const menu = await screen.findByRole('navigation', { name: 'Telas do Mobiliza' });
     const links = within(menu).getAllByRole('link');
     expect(links.map((l) => l.textContent)).toEqual([
       'Tempos por município',
@@ -31,20 +31,20 @@ describe('Deslocamento — Configurações', { timeout: 20000 }, () => {
     ['Diretoria', DIRETORIA],
   ])('%s: o menu não mostra Configurações e o endereço mostra "Sem acesso"', async (_papel, policies) => {
     const { unmount } = renderTelaDeslocamento('/integra/deslocamento', policies);
-    const menu = await screen.findByRole('navigation', { name: 'Telas do MOBILIZA' });
+    const menu = await screen.findByRole('navigation', { name: 'Telas do Mobiliza' });
     expect(within(menu).queryByRole('link', { name: 'Configurações' })).not.toBeInTheDocument();
     unmount();
     renderTelaDeslocamento('/integra/deslocamento/configuracoes', policies);
     expect(await screen.findByRole('heading', { level: 1, name: 'Sem acesso a esta tela' })).toBeInTheDocument();
-    expect(screen.getByText('Sua conta não abre esta tela do MOBILIZA. Se você precisa dela, fale com a SPE.')).toBeInTheDocument();
+    expect(screen.getByText('Sua conta não abre esta tela do Mobiliza. Se você precisa dela, fale com a SPE.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Voltar aos tempos por município' })).toHaveAttribute('href', '/integra/deslocamento');
-    expect(screen.queryByRole('heading', { level: 1, name: 'Configurações do MOBILIZA' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 1, name: 'Configurações do Mobiliza' })).not.toBeInTheDocument();
   });
 
   test('SPE: só leitura, com as faixas, o tempo do meio, o aviso da versão real e os links', async () => {
     renderTelaDeslocamento('/integra/deslocamento/configuracoes', SPE);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Configurações do MOBILIZA' })).toBeInTheDocument();
-    const menu = screen.getByRole('navigation', { name: 'Telas do MOBILIZA' });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Configurações do Mobiliza' })).toBeInTheDocument();
+    const menu = screen.getByRole('navigation', { name: 'Telas do Mobiliza' });
     expect(within(menu).getByRole('link', { name: 'Configurações' })).toHaveAttribute('aria-current', 'page');
     expect(
       screen.getByText('Edição na versão real: hoje estes valores vêm do relatório de deslocamento e não mudam pela tela.'),

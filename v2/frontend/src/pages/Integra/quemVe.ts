@@ -15,7 +15,7 @@
  * sua linha pela matriz do d3 (p4 e p5), com o OK do dono: `ocorrencia` é a da Tela 8, `ocorrencias` a de "Minhas
  * ocorrências" e `escuta` a da Tela 9; a Tela 4 é da SPE e da Gerente Operacional, o mesmo perfil (d3 p4 e p17).
  *
- * Em 07/12/2026 o dono mandou seguir os documentos do ICA e do MOBILIZA (o antigo Deslocamento) e o d3 na Tela 11:
+ * Em 07/12/2026 o dono mandou seguir os documentos do ICA e do Mobiliza (o antigo Deslocamento) e o d3 na Tela 11:
  * mudam as linhas do ICA, `deslocamento` e `administracao`. É só o texto da versão real: nenhuma trava muda.
  */
 
@@ -42,7 +42,7 @@ export interface Celula {
   foraDaTela?: boolean;
 }
 
-export type Modulo = 'ICA' | 'Semáforo' | 'MOBILIZA' | 'DFF';
+export type Modulo = 'ICA' | 'Semáforo' | 'Mobiliza' | 'DFF';
 
 /**
  * ICA: os caminhos de `ica/IcaRoutes.tsx` (`painel` é o índice, `coordenador` a ficha). Semáforo: as telas de
@@ -145,7 +145,7 @@ export const DECIDIDO: readonly { numero: number; texto: string }[] = [
   },
   {
     numero: 29,
-    texto: 'O MOBILIZA (antes Deslocamento) e a tela de viagens viram um módulo só, com os tempos de referência no cadastro de municípios.',
+    texto: 'O Mobiliza (antes Deslocamento) e a tela de viagens viram um módulo só, com os tempos de referência no cadastro de municípios.',
   },
   // Respostas do dono de 25/11/2026 às perguntas 28 a 41 do guia (`liberacao/relatorios/integra_decisoes_2026-11-24.md`).
   {
@@ -336,7 +336,7 @@ export const DECIDIDO: readonly { numero: number; texto: string }[] = [
   {
     numero: 91,
     texto:
-      'As Gerentes Pedagógicas e a Líder do NFP veem o tempo de deslocamento só pela ficha do ICA; a tela do Deslocamento fica com a SPE. Revista em 07/12 (documento do MOBILIZA): a tela também é da Gerente Operacional e das Gerentes Pedagógicas; a Líder do NFP segue pela ficha do ICA.',
+      'As Gerentes Pedagógicas e a Líder do NFP veem o tempo de deslocamento só pela ficha do ICA; a tela do Deslocamento fica com a SPE. Revista em 07/12 (documento do Mobiliza): a tela também é da Gerente Operacional e das Gerentes Pedagógicas; a Líder do NFP segue pela ficha do ICA.',
   },
   { numero: 92, texto: 'A DFF fica à parte, com um botão na Integra, até migrar para dentro do sistema.' },
   {
@@ -764,7 +764,7 @@ const LINHAS: Record<ChaveTela, Linha> = {
     }),
   },
   deslocamento: {
-    modulo: 'MOBILIZA',
+    modulo: 'Mobiliza',
     titulo: 'Tempos de deslocamento',
     quem: quem({
       spe: { faz: 'aplica', nota: 'cuida do tempo de referência de cada município', decisao: 29 },

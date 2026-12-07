@@ -59,10 +59,10 @@ const municipiosDasLinhas = (): MunicipioSemaforo[] =>
 const total = () => screen.getAllByRole('status').find((s) => /tarefas?, ordenadas/.test(s.textContent ?? ''))!;
 
 describe('Tarefas (X-01)', { timeout: 30000 }, () => {
-  test('a tela existe: "Tarefas" ativo no menu, marcada "sem desenho no PDF", sem o aviso de marco', async () => {
+  test('a tela existe: "Tarefas" ativo no menu, sem a linha "Sem desenho no PDF" nem o aviso de marco', async () => {
     await abrir();
     expect(screen.queryByText(/entra no Marco/)).toBeNull();
-    expect(screen.getByText('Sem desenho no PDF · montada com as peças do desenho')).toBeInTheDocument();
+    expect(screen.queryByText(/Sem desenho no PDF/)).toBeNull();
     const menu = screen.getByRole('navigation', { name: 'Telas do Semáforo' });
     expect(within(menu).getByRole('link', { name: 'Tarefas' })).toHaveAttribute('aria-current', 'page');
   });

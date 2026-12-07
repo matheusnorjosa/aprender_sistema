@@ -35,17 +35,9 @@ import { Selo } from './PecasDoDesenho';
 
 const { Title } = Typography;
 
-/** O logo "a" com o sorriso num quadrado branco, como no Desenho v6. Enfeite: fica fora do nome lido. */
+/** O logo do Aprender Sistema, o mesmo do ícone da aba (pedido do dono, 07/12/2026). Decorativo: o título ao lado já nomeia. */
 export function LogoA({ tamanho }: { tamanho: number }): JSX.Element {
-  return (
-    <span aria-hidden="true" className="inline-flex shrink-0 items-center justify-center rounded-lg bg-white" style={{ width: tamanho, height: tamanho }}>
-      <svg viewBox="6 11 88 88" width={tamanho} height={tamanho} focusable="false">
-        <ellipse cx="48" cy="48" rx="9.4" ry="10.5" fill="none" stroke="#111" strokeWidth="7" />
-        <path d="M55.4 35h8v26.5h-8z" fill="#111" />
-        <path d="M32.5 70.5Q49 80.5 67.5 68.5" fill="none" stroke="#1e7a55" strokeWidth="5.5" strokeLinecap="round" />
-      </svg>
-    </span>
-  );
+  return <img src="/logo.svg" alt="" width={tamanho} height={tamanho} className="shrink-0" />;
 }
 
 /**

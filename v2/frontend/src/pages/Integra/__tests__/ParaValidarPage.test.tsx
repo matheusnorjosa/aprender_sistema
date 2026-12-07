@@ -137,7 +137,7 @@ describe('Para validar no dia 21', { timeout: 60000 }, () => {
     expect(trava).toHaveTextContent(/Desde 07\/12, os cartões do ICA abaixo mantêm a Líder do NFP/);
     expect(trava).not.toHaveTextContent(/sai quando existir a marca de cargo/);
     expect(screen.getByText(/Também desde 03\/12\/2026, cada ferramenta tem a sua página Configurações/)).toHaveTextContent(
-      /MOBILIZA.*Na versão real, as do Semáforo são também da Gerente Operacional \(07\/12\)/,
+      /Mobiliza.*Na versão real, as do Semáforo são também da Gerente Operacional \(07\/12\)/,
     );
   });
 
@@ -205,7 +205,7 @@ describe('Para validar no dia 21', { timeout: 60000 }, () => {
     expect(within(matriz).queryByRole('table')).not.toBeInTheDocument();
     expect(matriz.querySelector('.overflow-x-auto')).toBeNull();
     expect(screen.queryByText(/arraste a tabela para o lado/)).not.toBeInTheDocument();
-    for (const modulo of ['ICA', 'Semáforo', 'MOBILIZA', 'DFF']) {
+    for (const modulo of ['ICA', 'Semáforo', 'Mobiliza', 'DFF']) {
       expect(within(matriz).getByRole('heading', { level: 4, name: modulo })).toBeInTheDocument();
     }
     for (const tela of ['Painel', 'Ficha do coordenador', 'Simulador', 'Configurações do ICA', 'Por gerência', 'Comparativo', 'Histórico', 'Alertas e exportação', 'Comitê', 'Ficha do município', 'Painel da gestora de referência', 'Tarefas', 'Pesquisa do articulador', 'Indicadores para a SPE', 'Telas do coordenador (7.1 e 7.3)']) {
@@ -278,9 +278,9 @@ describe('Para validar no dia 21', { timeout: 60000 }, () => {
     expect(aberto).not.toHaveTextContent(/a Diretoria entra na Integra\?/);
   });
 
-  test('de onde virá cada dado: o MOBILIZA, do relatório de hoje para o cadastro de municípios', async () => {
+  test('de onde virá cada dado: o Mobiliza, do relatório de hoje para o cadastro de municípios', async () => {
     renderizar();
-    expect(await screen.findByRole('heading', { level: 3, name: 'MOBILIZA' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 3, name: 'Mobiliza' })).toBeInTheDocument();
     const tempo = await item(/^Tempo de referência de cada município$/);
     expect(tempo).toHaveTextContent(/relatório de deslocamento \(92 municípios\)/);
     expect(tempo).toHaveTextContent(/cadastro de municípios/);
@@ -519,7 +519,7 @@ describe('Para validar no dia 21', { timeout: 60000 }, () => {
     renderizar();
     const propostas = await leitura(/^Gestão do coordenador: as propostas do d3 p21 a validar com a gestão$/);
     expect(propostas).toHaveTextContent(/a validar · Gestão do coordenador/);
-    expect(propostas).toHaveTextContent(/Sem desenho no PDF/);
+    expect(propostas).toHaveTextContent(/montadas só com as peças do desenho/);
     expect(propostas).toHaveTextContent(/Proposta do documento \(d3 p21\): validar com a gestão/);
     for (const trecho of [/ações 12 e 19/, /ação 31/, /ações 8 e 30/, /datas-âncora/, /7\.0 a 7\.3/]) expect(propostas, String(trecho)).toHaveTextContent(trecho);
     for (const antigo of [/^Visita = acompanhamento de sala\?$/, /^A atividade de estudo \(ação 31\) conta como formação\?$/, /^Prazos das ações 8 e 30/, /^Distribuição das ações nos 4 ciclos$/]) {
@@ -542,7 +542,7 @@ describe('Para validar no dia 21', { timeout: 60000 }, () => {
     for (const tela of ['Tarefas', 'Municípios', 'Minhas ocorrências', 'Relatórios do ciclo', 'Resultados dos meus municípios', 'Plano de ação', 'Ler devolutiva']) {
       expect(semDesenho, tela).toHaveTextContent(tela);
     }
-    expect(semDesenho).toHaveTextContent(/"sem desenho no PDF"/);
+    expect(semDesenho).toHaveTextContent(/montada só com as peças do desenho/);
     expect(semDesenho).toHaveTextContent(/Minhas ocorrências já está montada \(PR I\)/);
     expect(semDesenho).toHaveTextContent(/Relatórios do ciclo já chegou/);
     // Tela 6: o que falta (a Tela 7) e onde o protótipo saiu do desenho.

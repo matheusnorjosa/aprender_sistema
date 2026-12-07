@@ -259,7 +259,7 @@ describe('Semáforo — rotas da seção 2.1', { timeout: 60000 }, () => {
     await screen.findByRole('heading', { level: 1, name: 'Pesquisa de satisfação no celular' });
     const faixa = screen.getByText('Pesquisa da parceria');
     expect(faixa.closest('.sem-celular')).not.toBeNull();
-    expect(faixa.closest('.sem-celular')?.querySelector('svg')).not.toBeNull();
+    expect(faixa.closest('.sem-celular')?.querySelector('img[src="/logo.svg"]')).not.toBeNull();
     expect(screen.queryByRole('navigation', { name: 'Telas do Semáforo' })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Alertas/ })).toBeNull();
   });

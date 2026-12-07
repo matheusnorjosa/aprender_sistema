@@ -508,7 +508,6 @@ export default function Administracao(): JSX.Element {
   return (
     <TelaDoDesenho tela={{ ...semDesenho, titulo: `Configurações · ${ABAS_ADMINISTRACAO[ativa].titulo}` }}>
       <AbasDaAdministracao ativa={ativa} />
-      <Nota>Sem desenho no PDF: montada com as peças do desenho.</Nota>
       {/* T11-08: o padrão de tabela das Z2 e Z3, com o texto no topo da célula (o antd centraliza na vertical). */}
       <div className="[&_.ant-table-tbody>tr>td]:align-top">
         <Conteudo />

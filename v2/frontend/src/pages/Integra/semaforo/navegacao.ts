@@ -270,7 +270,7 @@ export const TELAS_DO_DESENHO = {
     pagina: 3,
   },
   // X-06: sem desenho no PDF; consulta e cadastro (motor2).
-  planoAcao: { titulo: 'Plano de ação', linhaDeCima: 'Sem desenho no PDF · montada com as peças do desenho' },
+  planoAcao: { titulo: 'Plano de ação' },
   gestora: {
     titulo: 'Painel da gestora de referência',
     linhaDeCima: 'Tela 3 · Gestora de referência (cerca de 15 municípios)',
@@ -278,7 +278,7 @@ export const TELAS_DO_DESENHO = {
     pagina: 4,
   },
   // X-01: sem desenho no PDF, montada só com as peças dele (marcada assim, como "Para validar" promete).
-  tarefas: { titulo: 'Tarefas', linhaDeCima: 'Sem desenho no PDF · montada com as peças do desenho' },
+  tarefas: { titulo: 'Tarefas' },
   indicadores: {
     titulo: 'Indicadores para a SPE',
     linhaDeCima: 'Tela 4 · SPE',
@@ -324,11 +324,10 @@ export const TELAS_DO_DESENHO = {
   // A pergunta é a parte desta tela na da v3 p08 ("o que eu tenho a enviar e como meu trabalho está sendo percebido?").
   resultados: {
     titulo: 'Resultados dos meus municípios',
-    linhaDeCima: 'Sem desenho no PDF · montada com as peças do desenho',
     pergunta: 'como meu trabalho está sendo percebido?',
   },
   // X-08: sem desenho no PDF; os números da Tela 7.3 levam a ela (N56 e N57).
-  registros: { titulo: 'Registros do ciclo', linhaDeCima: 'Sem desenho no PDF · montada com as peças do desenho' },
+  registros: { titulo: 'Registros do ciclo' },
   ocorrencia: {
     titulo: 'Registro de ocorrência',
     linhaDeCima: 'Tela 8 · Relacionamento e Comercial',

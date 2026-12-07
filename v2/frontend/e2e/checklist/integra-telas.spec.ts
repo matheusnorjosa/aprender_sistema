@@ -442,7 +442,7 @@ const TELAS: readonly TelaIntegra[] = [
   { path: '/integra/deslocamento', marco: 'Tempos de deslocamento' },
   { path: '/integra/deslocamento/regras', marco: 'Como o tempo é calculado' },
   { path: '/integra/deslocamento/coordenadores', marco: 'Soma por coordenador' },
-  { path: '/integra/deslocamento/configuracoes', marco: 'Configurações do MOBILIZA' },
+  { path: '/integra/deslocamento/configuracoes', marco: 'Configurações do Mobiliza' },
 ];
 
 test.describe('Integra: foco visível nos links e aviso em toda folha impressa', () => {
@@ -2355,7 +2355,7 @@ test.describe('Configurações: trava de acesso no Semáforo e no Deslocamento (
     await expect(semaforo.getByRole('link', { name: 'Configurações' })).toHaveCount(0);
     await page.goto('/integra/deslocamento');
     expect(await verificarTela(page, { marco: 'Tempos de deslocamento' }, rede)).toEqual([]);
-    const deslocamento = page.locator('main#main').getByRole('navigation', { name: 'Telas do MOBILIZA' });
+    const deslocamento = page.locator('main#main').getByRole('navigation', { name: 'Telas do Mobiliza' });
     await expect(deslocamento.getByRole('link', { name: 'Soma por coordenador' })).toBeVisible();
     await expect(deslocamento.getByRole('link', { name: 'Configurações' })).toHaveCount(0);
   });

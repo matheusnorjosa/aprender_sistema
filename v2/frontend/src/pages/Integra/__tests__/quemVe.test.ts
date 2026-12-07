@@ -50,11 +50,11 @@ describe('quem vê cada tela na versão real', () => {
     for (const t of TELAS) expect(QUEM_VE[t].quem.diretoria, t).toEqual(QUEM_VE[t].quem.lider);
   });
 
-  test('tem as 8 telas do ICA, as 15 do Semáforo, o MOBILIZA e a DFF, nessa ordem', () => {
+  test('tem as 8 telas do ICA, as 15 do Semáforo, o Mobiliza e a DFF, nessa ordem', () => {
     expect(TELAS).toEqual([...TELAS_ICA, ...TELAS_SEMAFORO, 'deslocamento', 'dff']);
     for (const t of TELAS_ICA) expect(QUEM_VE[t].modulo).toBe('ICA');
     for (const t of TELAS_SEMAFORO) expect(QUEM_VE[t].modulo).toBe('Semáforo');
-    expect(QUEM_VE.deslocamento.modulo).toBe('MOBILIZA');
+    expect(QUEM_VE.deslocamento.modulo).toBe('Mobiliza');
     expect(QUEM_VE.dff.modulo).toBe('DFF');
   });
 
@@ -263,7 +263,7 @@ describe('quem vê cada tela na versão real', () => {
     expect(aviso).toMatch(/tela de viagens/);
   });
 
-  test('documento do MOBILIZA (07/12): a SPE, a Gerente Operacional, as Gerentes Pedagógicas e os superusuários veem', () => {
+  test('documento do Mobiliza (07/12): a SPE, a Gerente Operacional, as Gerentes Pedagógicas e os superusuários veem', () => {
     const { quem, aviso } = QUEM_VE.deslocamento;
     for (const p of ['operacional', 'pedagogica'] as const) {
       expect(quem[p].faz, p).toBe('ve');

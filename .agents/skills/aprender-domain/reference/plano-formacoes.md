@@ -5,7 +5,7 @@ Estrutura de formações anuais por Município + Projeto.
 
 ## FORM-01: Estrutura do Plano
 
-**Model**: `PlanoFormacoes` (`apps/core/models/plano_formacoes.py`) — chave única `(municipio, projeto)`
+**Model**: `PlanoFormacoes` (`apps/core/models/plano_formacoes.py`) — chave única `(municipio, projeto, ano)` (`unique_plano_municipio_projeto_ano`, `nulls_distinct=False`)
 
 **Relacionamentos**:
 - 1 PlanoFormacoes → até 15 `Formacao` (via `related_name="formacoes"`)
@@ -15,7 +15,8 @@ Estrutura de formações anuais por Município + Projeto.
 **Campos principais**:
 - `municipio`: FK → Municipio (PROTECT)
 - `projeto`: FK → Projeto (PROTECT)
-- `coordenador`: FK → DATCoordenador (SET_NULL, opcional)
+- `coordenadores`: **M2M → Usuario** (co-liderança, #1958/#1960) — as PESSOAS que coordenaram, resolvidas por CPF (#1849/#1957). Um plano pode ter N coordenadores conduzindo o mesmo ciclo; a chave natural `(municipio, projeto, ano)` segue identificando 1 plano. Autoritativo do import (read-only na UI; o serializer agrega os nomes em `coordenador_nome` = "A & B"). NÃO é a lista de governança `DATCoordenador`
+- `ano`: PositiveSmallIntegerField — dimensão temporal por ano (natural key `municipio+projeto+ano`)
 - `ch_total`: DecimalField (soma das CH das formações)
 - `ch_estudo`: DecimalField (CH adicional de estudo)
 - `ch_anual`: DecimalField (ch_total + ch_estudo)

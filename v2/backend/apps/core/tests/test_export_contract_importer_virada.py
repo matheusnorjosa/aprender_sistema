@@ -566,6 +566,7 @@ def test_29_petrolina_fica_com_os_dois_projetos(tmp_path, m, g, log):
     assert dry["projeto_diverge"] == 0, "linha de dois projetos não passa pelo ramo da disciplina"
     assert dry["conjunto_preenchido"] == 1
     assert dry["conjunto_preenchido_sobre_trava"] == ({} if log is None else {f"s{s.id}": 1})
+    assert dry["vaga_1_difere_da_planilha"] == {f"s{s.id}": 1}
     assert _virada(path)["virada_aplicada"] == dry
     s.refresh_from_db()
     assert (s.projeto_id, s.projeto_2_id) == (g.miu.id, g.uni.id)
@@ -1567,7 +1568,7 @@ def test_2036_comando_em_texto_mostra_a_lista(tmp_path, m, g):
     assert f"apply_conjunto_incompleto_eventos=[{{'evento': 's{s.id}'" in out.getvalue()
 
 
-# ---------- VIR-17 D PR 2: combos só nos 3 pares ----------
+# ---------- VIR-17 D PR 2: combos só nos 3 pares, histórico na criação e as listas do ensaio (B4, B6, B9) ----------
 def _tally(path: str, mode: str = "virada") -> dict[str, Any]:
     return ExportContractImporter(path=path, mode=mode).run()["por_entidade"]["solicitacao"]
 
@@ -1634,6 +1635,123 @@ def test_vir17d_comando_em_texto_mostra_a_lista_fora_dos_combos(tmp_path, m, g):
         stdout=out,
     )
     assert "apply_conjunto_fora_dos_combos=[{'evento': 'EVC'" in out.getvalue()
+
+
+def _linhas_historico() -> list[dict[str, str]]:
+    return [
+        # 31/12/2026 22h em Fortaleza já é 01/01/2027 em UTC: vale a data local
+        _sol(evento_id="EVULT", data="2026-12-31", hora_inicio="22:00", hora_fim="23:00"),
+        _sol(evento_id="EVCANC", data=PASSADO_ISO, cancelado="true"),
+        _sol(evento_id="EV2027", data="2027-01-02"),
+    ]
+
+
+def test_vir17d_evento_criado_ate_2026_nasce_historico(tmp_path, m):
+    antigo = _existente(m, "EVJA", dia=PASSADO)
+    path = _export(tmp_path, [*_linhas_historico(), _sol(evento_id="EVJA", data=PASSADO_ISO)])
+    dry = _dry(path)
+    report = _virada(path)
+    marcados = {s.external_hash: s for s in Solicitacao.objects.filter(historico_marcado=True)}
+    assert set(marcados) == {"EVULT", "EVCANC"}, "B1: qualquer status; o de 2027 e o existente ficam sem a marca"
+    for s in marcados.values():
+        assert s.historico_marcado_motivo == "carga_da_virada"
+        assert s.historico_marcado_em is not None
+    assert marcados["EVCANC"].status == "reprovado"
+    novo = Solicitacao.objects.get(external_hash="EV2027")
+    assert (novo.historico_marcado_em, novo.historico_marcado_motivo) == (None, "")
+    antigo.refresh_from_db()
+    assert antigo.historico_marcado is False, "o evento que já existe é marcado pelo roteiro, não pela carga"
+    assert dry["historico_criado"] == 2
+    assert report["virada_aplicada"] == dry
+
+
+def test_vir17d_create_only_nao_marca_historico(tmp_path, m):
+    path = _export(tmp_path, [_sol(evento_id="EVC")])
+    ExportContractImporter(path=path, apply=True, allow=("solicitacao", "participation")).run()
+    assert Solicitacao.objects.get(external_hash="EVC").historico_marcado is False
+
+
+def test_vir17d_historico_movido_para_2027_continua_marcado_e_vai_para_a_lista(tmp_path, m):
+    """B4: a carga não tira a marca; o ensaio lista o evento marcado que ela leva para depois de 31/12/2026."""
+    dez = date(2026, 12, 20)
+    movido = _existente(m, "EV1", dia=dez, historico_marcado=True)
+    fica_em_2026 = _existente(m, "EV2", dia=dez, historico_marcado=True)
+    tocado = _existente(m, "EV3", dia=dez, historico_marcado=True)
+    _log_tela(tocado)
+    _existente(m, "EV4", dia=dez)  # sem a marca
+    rows = [
+        _sol(evento_id="EV1", data="2027-01-05"),
+        _sol(evento_id="EV2", data="2026-12-21"),
+        _sol(evento_id="EV3", data="2027-01-05"),
+        _sol(evento_id="EV4", data="2027-01-05"),
+    ]
+    path = _export(tmp_path, rows)
+    dry = _dry(path)
+    assert dry["historico_movido_para_depois_de_2026"] == {f"s{movido.id}": 1}
+    assert _virada(path)["virada_aplicada"] == dry
+    movido.refresh_from_db()
+    assert timezone.localtime(movido.inicio, _FORTALEZA).date() == date(2027, 1, 5)
+    assert movido.historico_marcado is True
+    fica_em_2026.refresh_from_db()
+    assert fica_em_2026.historico_marcado is True
+
+
+@pytest.mark.parametrize("preparo", ["nao_tocado", "pessoa", "publicado"])
+def test_vir17d_vaga_1_diferente_do_1o_nome_fica_e_vai_para_a_lista(tmp_path, m, g, preparo):
+    """B6: o combo em outra ordem não é reordenado; sai na lista, também no evento que a carga não toca."""
+    s = _existente(
+        m, projeto=g.cat, projeto_2=g.uni, **({"gcal_status": "PUBLISHED"} if preparo == "publicado" else {})
+    )
+    if preparo == "pessoa":
+        _log_tela(s)
+    path = _export(tmp_path, [_linha_combo()])
+    dry = _dry(path)
+    assert dry["vaga_1_difere_da_planilha"] == {f"s{s.id}": 1}
+    assert _virada(path)["virada_aplicada"] == dry
+    s.refresh_from_db()
+    assert (s.projeto_id, s.projeto_2_id) == (g.cat.id, g.uni.id)
+
+
+def test_vir17d_vaga_1_na_linha_de_um_projeto_e_nas_que_nao_entram_na_lista(tmp_path, m, g):
+    diverge = _existente(m, "EV1")  # Projeto X no sistema, Projeto Y na linha
+    _existente(m, "EV2")  # igual à linha
+    pela_disciplina = _existente(m, "EV3", projeto=m.superativar)  # a carga troca: não fica diferente
+    _existente(m, "EV4", projeto=g.cat)  # data suspeita: a linha é de outro evento
+    _existente(m, "EV5", projeto=g.uni)  # 1º nome igual
+    rows = [
+        _sol(evento_id="EV1", projeto="Projeto Y"),
+        _sol(evento_id="EV2"),
+        _sol(evento_id="EV3", projeto="Superativar", disciplina="MAT"),
+        _linha_combo(evento_id="EV4", data="2029-01-10"),
+        _linha_combo(evento_id="EV5"),
+    ]
+    path = _export(tmp_path, rows)
+    dry = _dry(path)
+    assert dry["vaga_1_difere_da_planilha"] == {f"s{diverge.id}": 1}
+    assert _virada(path)["virada_aplicada"] == dry
+    pela_disciplina.refresh_from_db()
+    assert pela_disciplina.projeto_id == m.sup_mat.id
+
+
+def test_vir17d_coluna_projetos_em_texto_avisa_e_entra_com_um_projeto(tmp_path, m, g):
+    """B9: `projetos` preenchida que não é lista JSON ("A / B / C") conta no ensaio, na linha nova e na existente."""
+    _combo_existente(m, g, "EV1")
+    texto = "UNI DUNI TÊ / Cataventos"
+    rows = [
+        _sol(evento_id="EV1", projeto="UNI DUNI TÊ", projetos=texto),
+        _sol(evento_id="EVTXT", projeto="UNI DUNI TÊ", projetos=texto),
+        _sol(
+            evento_id="EVSTR", projeto="UNI DUNI TÊ", projetos=json.dumps(texto), hora_inicio="13:00", hora_fim="14:00"
+        ),
+        _sol(evento_id="EVVAZ", projetos="[]", hora_inicio="15:00", hora_fim="16:00"),
+        _sol(evento_id="EVSEM", hora_inicio="17:00", hora_fim="18:00"),
+    ]
+    path = _export(tmp_path, rows)
+    dry = _dry(path)
+    assert dry["projetos_ilegivel"] == 3
+    assert _virada(path)["virada_aplicada"] == dry
+    novo = Solicitacao.objects.get(external_hash="EVTXT")
+    assert (novo.projeto_id, novo.projeto_2_id, novo.observacoes) == (g.uni.id, None, "")
 
 
 # ---------- CON-09: evento de formação sem Nº da formação vai para a lista do ensaio, sem barrar ----------

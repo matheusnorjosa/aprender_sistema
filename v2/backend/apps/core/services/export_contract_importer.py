@@ -68,6 +68,7 @@ from apps.core.models import (
     TipoEvento,
     Usuario,
 )
+from apps.core.models.solicitacao import HISTORICO_ATE
 from apps.core.rbac.helpers import fluxo_super_fora_da_superintendencia
 from apps.core.services.bloqueios_import import _FORMADOR_CUTOFF
 from apps.core.services.compra_elegibilidade import par_liberado, produto_cabe_na_compra
@@ -563,6 +564,18 @@ def _parse_json_list(v: Any) -> list[Any]:
     return parsed if isinstance(parsed, list) else []
 
 
+def _projetos_ilegivel(v: Any) -> bool:
+    """B9 (02/12/2026): coluna `projetos` preenchida que não é lista JSON (o texto "A / B / C"). A linha entra
+    com um projeto, e o ensaio conta."""
+    s = str(v or "").strip()
+    if not s:
+        return False
+    try:
+        return not isinstance(json.loads(s), list)
+    except ValueError:
+        return True
+
+
 def _nomes_da_linha(r: dict[str, str]) -> list[str]:
     """Os nomes da coluna `projetos`, como a planilha escreveu."""
     return [str(n).strip() for n in _parse_json_list(r.get("projetos")) if str(n).strip()]
@@ -935,6 +948,9 @@ _CONTADORES_VIRADA = (
     "conjunto_criado",
     "conjunto_preenchido",
     "conjunto_sem_reaprovacao",
+    # VIR-17 D PR 2: evento criado já marcado como histórico, e coluna `projetos` que não é lista JSON (B9).
+    "historico_criado",
+    "projetos_ilegivel",
 )
 _CONTADORES_VIRADA_POR_CHAVE = (
     "would_update_virada",
@@ -943,6 +959,10 @@ _CONTADORES_VIRADA_POR_CHAVE = (
     "data_suspeita",
     # #2036: `s<id>` que ganhou o 2º apesar da trava de projeto de um script (Petrolina, decisão 5), para o ensaio
     "conjunto_preenchido_sobre_trava",
+    # VIR-17 D PR 2, listas do ensaio por `s<id>`: o marcado como histórico que a carga leva para depois de
+    # HISTORICO_ATE (B4) e o evento cuja vaga 1 fica diferente do 1º projeto da linha (B6).
+    "historico_movido_para_depois_de_2026",
+    "vaga_1_difere_da_planilha",
 )
 # Mudança de data plausível na virada (relay 65, ação 4): salto de até 400 dias (um ano e folga para a
 # remarcação) e, para evento com ano entre hoje − 1 e hoje + 2, ano novo também nessa faixa. Fora disso a linha
@@ -2168,6 +2188,8 @@ class ExportContractImporter:
                 for part in Participation.objects.filter(solicitacao_id__in=por_id):
                     parts_por_sol.setdefault(part.solicitacao_id, []).append(part)
             for r in rows:
+                if _projetos_ilegivel(r.get("projetos")):
+                    _conta(contagem, "projetos_ilegivel")
                 key = self._resolve_solicitacao_key(r, mun_idx, tipo_idx, cpf_idx)
                 ext_hash = key[-1] if key is not None else _identidade_da_linha(r)
                 # #2035: dono de CPF válido sem cadastro. O evento existente segue como antes (dono pelo
@@ -2291,6 +2313,8 @@ class ExportContractImporter:
                         conjunto_incompleto.append(_item_conjunto(ext_hash, conj[1], r))
                     elif conj is not None:
                         _conta(contagem, "conjunto_criado")
+                    if virada and key[3] <= HISTORICO_ATE:
+                        _conta(contagem, "historico_criado")
                     if (
                         key[2] in tipos_formacao
                         and key[3] >= hoje
@@ -3252,7 +3276,8 @@ class ExportContractImporter:
         fica para a virada (`passadas`). Evento existente passado segue igual (re-chave e reconcile). Os
         `external_hash` criados aqui vão para `_criadas_nesta_execucao` (só neles a participation vincula).
 
-        Modo `virada`: o passado novo É criado; o evento existente (achado pelo `evento_id` mesmo com a linha
+        Modo `virada`: o passado novo É criado, e o criado com data até `HISTORICO_ATE` nasce marcado como
+        histórico (`carga_da_virada`); o evento existente (achado pelo `evento_id` mesmo com a linha
         incompleta) passa por `_aplicar_virada`; toda linha no Google pela planilha liga
         `publicado_fora_do_sistema`. Nos dois modos, evento apagado no sistema não é recriado.
 
@@ -3285,6 +3310,8 @@ class ExportContractImporter:
         vistos: set[int] = set()
         atualizadas = 0
         for r in rows:
+            if _projetos_ilegivel(r.get("projetos")):
+                _conta(contagem, "projetos_ilegivel")
             key = self._resolve_solicitacao_key(r, mun_idx, tipo_idx, cpf_idx)
             if key is None and not (virada and _identidade_da_linha(r)):
                 ident = _identidade_da_linha(r)
@@ -3394,6 +3421,10 @@ class ExportContractImporter:
             elif conj is not None:
                 proj_id, proj_2_id = conj[0]
                 _conta(contagem, "conjunto_criado")
+            # VIR-17 D (B1): na virada, o criado até HISTORICO_ATE (data local) é histórico, em qualquer status.
+            historico = virada and data_ev <= HISTORICO_ATE
+            if historico:
+                _conta(contagem, "historico_criado")
             # Cancelado na planilha: o modelo não tem "cancelado" e a linha nunca entra pendente/aprovada
             # (decisão do dono, 05/10/2026: nasce reprovada e fica no AuditLog).
             status = (
@@ -3428,6 +3459,9 @@ class ExportContractImporter:
                 solicitante_procedencia=(r.get("solicitante_procedencia") or "").strip()[:30],
                 publicado_fora_do_sistema=marca,
                 observacoes=observacoes,
+                historico_marcado=historico,
+                historico_marcado_em=timezone.now() if historico else None,
+                historico_marcado_motivo="carga_da_virada" if historico else "",
             )
             Participation.objects.get_or_create(
                 solicitacao=sol, usuario_id=coord_id, role=Participation.Role.COORDENADOR
@@ -3610,6 +3644,14 @@ class ExportContractImporter:
             # a linha toda fica de fora (com a data errada, o resto dela também não é confiável), menos a
             # marca: ela só segura o Publicar contra um segundo evento no Google
             return p
+        # B6 (02/12/2026): a vaga 1 do sistema fica, mesmo diferente do 1º projeto da linha. Vale também para o
+        # evento que a carga não toca; só o ramo da disciplina, abaixo, troca a vaga 1 e tira o evento da lista.
+        nomes = _nomes_da_linha(r)
+        primeiro = self.resolve_projeto_agenda(
+            nomes[0] if len(nomes) > 1 else r.get("projeto") or "", r.get("disciplina") or ""
+        )
+        if primeiro is not None and primeiro != s.projeto_id:
+            _conta(c, "vaga_1_difere_da_planilha", f"s{s.id}")
         if categoria == "publicado_pelo_sistema":
             _conta(c, "publicado_pelo_sistema")
             if p["marca"]:
@@ -3661,6 +3703,7 @@ class ExportContractImporter:
                     if "projeto" not in travados:
                         projeto_id = novo_proj
                         p["campos"]["projeto_id"] = novo_proj
+                        c["vaga_1_difere_da_planilha"].pop(f"s{s.id}", None)
                         _conta(c, "would_update_virada", "projeto")
                         novo = ctx["proj_by_id"].get(novo_proj)
                         if s.municipio_id is not None and novo is not None and not par_liberado(s.municipio_id, novo):
@@ -3681,6 +3724,9 @@ class ExportContractImporter:
                 inicio, fim = novo_ini, novo_fim
                 p["campos"]["inicio"], p["campos"]["fim"] = novo_ini, novo_fim
                 _conta(c, "would_update_virada", "horario")
+                if s.historico_marcado and data_ev > HISTORICO_ATE:
+                    # B4: a marca fica (a carga nunca a tira); o dono decide pela lista.
+                    _conta(c, "historico_movido_para_depois_de_2026", f"s{s.id}")
 
         # formadores: troca com guardas; convidado só acrescenta; coordenador e acompanhante não mudam
         form_atuais = [x for x in parts_atuais if x.role == Participation.Role.FORMADOR]

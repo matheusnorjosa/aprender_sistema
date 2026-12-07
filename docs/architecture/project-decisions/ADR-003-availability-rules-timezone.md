@@ -12,7 +12,7 @@ Formadores atendem múltiplos municípios em diferentes horários. O sistema ori
 
 Implementar 8 regras de disponibilidade com timezone-aware comparison:
 
-- **RD-01**: Não-sobreposição (overlap ≥1min = conflito)
+- **RD-01**: Não-sobreposição (overlap ≥1min = conflito). Emenda de 07/12/2026 (dono): online no fluxo SUPER e presencial na mesma cidade com projetos diferentes viram aviso `C`, que salva com confirmação ([spec](../../../v2/docs/specs/domain/regras-disponibilidade.spec.md))
 - **RD-02**: Bloqueio total (T) impede qualquer evento
 - **RD-03**: Bloqueio parcial (P) impede no subintervalo
 - **RD-04**: Buffer de deslocamento (D) entre municípios diferentes (configurável, default 120min). municipio=None tratado como cidade diferente.

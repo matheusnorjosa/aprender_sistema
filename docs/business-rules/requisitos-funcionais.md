@@ -39,9 +39,11 @@ Requisitos funcionais do sistema Aprender Sistema v2.
 
 - Checagem de disponibilidade na criação, na edição e na aprovação — e ela **bloqueia**
   (HTTP 400 `availability_conflict`), não apenas informa
+- O choque de horário que só avisa (RD-01, 07/12/2026) salva depois de confirmado
+  (HTTP 409 `alertas_a_confirmar` enquanto falta)
 - Checa **todos** os participantes ocupantes do evento, não só quem criou (#1452)
 - Regras implementadas (RD-01 a RD-08):
-    - Não-sobreposição de eventos
+    - Não-sobreposição de eventos (com o choque que só avisa)
     - Bloqueios totais (T) e parciais (P)
     - Buffer de deslocamento entre municípios
 - Não há limite de horas por dia na agenda: desde 05/10/2026 o RD-05 é o teto por evento da

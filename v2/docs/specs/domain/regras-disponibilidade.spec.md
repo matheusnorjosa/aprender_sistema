@@ -1,11 +1,12 @@
 ---
 title: Regras de Disponibilidade (RD-01..RD-08)
 status: canonical
-last_verified: 2026-12-02
+last_verified: 2026-12-07
 sources_of_truth:
   - v2/backend/apps/core/services/availability_service.py
   - v2/backend/apps/core/services/horas_formacao.py
   - v2/backend/apps/core/services/solicitacao_availability.py
+  - v2/backend/apps/core/services/choque_horario.py
   - v2/backend/apps/core/views_availability.py
   - v2/backend/apps/core/views_availability_monthly.py
   - v2/backend/apps/core/types.py
@@ -35,9 +36,28 @@ O calculo e a SSOT da logica de conflito, e hoje ele tem **dois consumidores com
 | Camada | Funcao | Cache | Efeito |
 |---|---|---|---|
 | **Consultiva** | `check_conflicts` | 300s | So informa. Telas de disponibilidade, Grade Mensal, prévia de agenda da Nova Solicitação. |
-| **Enforcement** | `check_conflicts_uncached` via `solicitacao_availability.enforce_solicitacao_availability` | nenhum | **Bloqueia** create/update/approve/batch_approve com HTTP 400 `availability_conflict` quando ha conflito `X`, `T`, `P` ou `D`. O limite diario (`M`) nao existe mais (05/10/2026). |
+| **Enforcement** | `check_conflicts_uncached` via `solicitacao_availability.enforce_solicitacao_availability` | nenhum | **Bloqueia** create/update/approve/batch_approve com HTTP 400 `availability_conflict` quando ha conflito `X`, `T`, `P` ou `D`; **pede confirmacao** (409 `alertas_a_confirmar`) no choque de horario que so avisa (`C`, 07/12/2026). O limite diario (`M`) nao existe mais (05/10/2026). |
 
-A afirmacao "RD e apenas consultivo" era verdadeira ate o #1452 e **nao vale mais**: conflito e bloqueio duro, sem override, inclusive no fluxo `NAO_SUPER` ([`solicitacao_availability.py`](../../../backend/apps/core/services/solicitacao_availability.py)). A decisao humana da Superintendencia continua sendo o gate de *aprovacao* (PA), mas ela nao consegue mais aprovar por cima de um conflito.
+A afirmacao "RD e apenas consultivo" era verdadeira ate o #1452 e **nao vale mais**: conflito e bloqueio duro, sem override, inclusive no fluxo `NAO_SUPER` ([`solicitacao_availability.py`](../../../backend/apps/core/services/solicitacao_availability.py)). A decisao humana da Superintendencia continua sendo o gate de *aprovacao* (PA), mas ela nao consegue aprovar por cima de um conflito. Desde 07/12/2026 parte das sobreposicoes deixou de ser conflito e virou aviso que salva com confirmacao (`C`, decisao abaixo).
+
+> **Decisao do dono, 02/12 e 07/12/2026 (mudanca da CP-03 e da RD-01) — parte do choque de horario avisa em vez de barrar.**
+> Nas palavras do dono, 02/12: "mesma pessoa, mesmo horário, mesmo município, projetos diferentes: o sistema avisa ('isto parece um combo; confirma?') e deixa salvar; só é combo se a pessoa selecionar uma opção de combo das que sabemos".
+> Em 07/12, sobre o online: "no fluxo SUPER, ele avisa e deixa seguir para ser aprovado ou não pela gerência. no fluxo NÃO_SUPER não deixa acontecer quando forem no mesmo horarios no mesmo dia" (cruzamento em parte tambem barra). Sobre um online e um presencial: "para fluxo SUPER, avisa e vai para aprovação. Para fluxo NAO_SUPER, barra". Sobre o alcance do online: "Para projetos diferentes e projetos iguais". Sobre o NAO_SUPER presencial com aviso confirmado: "Aprovado, com marca".
+>
+> | sobreposicao real, mesma pessoa em papel que ocupa a agenda | resultado |
+> |---|---|
+> | um ou os dois **online**, evento avaliado SUPER (`projeto.fluxo` do projeto principal), projetos iguais ou diferentes | `C` (avisa); o evento SUPER nasce pendente e quem aprova decide |
+> | um ou os dois **online**, evento avaliado fora do SUPER (inclusive o pendente por falta de compra) | `X` (barra) |
+> | os dois presenciais, mesmo municipio, projetos sem nada em comum | `C` (avisa, "parece um combo"); NAO_SUPER confirmado nasce aprovado, com a marca |
+> | os dois presenciais, mesmo municipio, um projeto em comum | `X` |
+> | os dois presenciais, municipios diferentes, ou sem municipio | `X` |
+> | avaliado sem projeto, ou o outro evento sem projeto | `X` |
+>
+> Vale o tipo do evento **que esta sendo lancado, aprovado ou editado**. Um choque **ja confirmado** nao volta a barrar quando um dos dois eventos for editado ou aprovado, mesmo pelo lado NAO_SUPER, enquanto horario, municipio, online e projetos dos dois forem os da confirmacao (movido e desmovido volta a valer: a situacao e a mesma). Bloqueio (`T`, `P`) e deslocamento (`D`) nao mudaram, nem "intervalo invalido" e "usuario nao encontrado" (que tambem usam o codigo `X`).
+>
+> **Confirmacao.** `confirmar_alertas` e uma **lista de chaves**, uma por aviso (um aviso novo nunca e aceito as cegas), nos cinco caminhos que salvam: criar, criar em lote, editar, aprovar e aprovar em lote. Sem a chave: 409 `alertas_a_confirmar` (no lote de criacao, item `alertas_a_confirmar` dentro do 400 `lote_invalido`; na aprovacao em lote, item em `errors[]`). Com conflito junto, e 400 e nada e gravado. O registro fica em `Solicitacao.alertas_confirmados` (pessoa, outro evento, caso, quem, quando e a impressao dos dois eventos) e no AuditLog da acao. A validade e conferida **na leitura**, recalculando a impressao ([`choque_horario.py`](../../../backend/apps/core/services/choque_horario.py)): admin, copia do Google e carga mudam o evento sem passar pela tela.
+>
+> **SUPER aprovada editada.** Se a edicao a torna online e isso cria um choque online (confirmado na hora), ela volta a **pendente**; se puder estar no Google, a edicao e recusada (como no "sem compra"). **Padrao adotado, a confirmar pelo dono quando vir rodando:** o choque antigo, nunca confirmado (carga, copia do Google, antes desta regra), numa SUPER aprovada editada em campo que nao pede nova aprovacao, **continua aprovada** depois da confirmacao.
 
 > **Decisao do dono, 02/10/2026 — o limite diario avisa, nao barra.** "O evento na agenda pode ter quantas horas quiser." O motor continua calculando o RD-05, mas devolve o `M` em `warnings`, separado de `conflicts`. Criar, editar, aprovar (um e lote), a checagem previa do assistente e o importador de eventos **nao recusam mais** por limite diario. Sobreposicao (`X`), bloqueio (`T`, `P`) e deslocamento (`D`) continuam barrando exatamente como antes. A contagem de horas de formacao com teto por dia **ainda nao existe** (esta na fila): o aviso so diz que o dia passa de N horas e que isso nao impede o evento. *(Historico: o aviso saiu em 05/10/2026, ver abaixo.)*
 
@@ -51,9 +71,10 @@ A afirmacao "RD e apenas consultivo" era verdadeira ate o #1452 e **nao vale mai
 
 - [`v2/backend/apps/core/services/availability_service.py`](../../../backend/apps/core/services/availability_service.py) — `_check_conflicts_impl` e o calculo RD-01..RD-08; dataclasses `Conflict` e `CheckResult`; helpers `to_local`, `same_day_local`, `_fmt_interval_local`. Duas entradas publicas:
   - `check_conflicts` — consultiva, decorada com `@cache_availability_check(timeout=300)`. A assinatura **nao** expoe `exclude_solicitacao_id` de proposito: a chave de cache vem de uma whitelist fixa de campos, entao um argumento extra mudaria o resultado sem mudar a chave (envenenamento de cache).
-  - `check_conflicts_uncached` — enforcement, sempre le do banco, aceita `exclude_solicitacao_id` para o evento nao conflitar consigo mesmo ao ser revalidado.
+  - `check_conflicts_uncached` — enforcement, sempre le do banco, aceita `exclude_solicitacao_id` para o evento nao conflitar consigo mesmo ao ser revalidado e `avaliado` (o evento que esta sendo salvo ou montado). Sem `avaliado`, toda sobreposicao e `X`.
+- [`v2/backend/apps/core/services/choque_horario.py`](../../../backend/apps/core/services/choque_horario.py) — SSOT do choque que so avisa: `caso_de_aviso`, `impressao_do_par`, `chave_do_aviso` (07/12/2026).
 - [`v2/backend/apps/core/services/solicitacao_availability.py`](../../../backend/apps/core/services/solicitacao_availability.py) — guard por participante (#1452). `collect_participants` le a tabela `Participation` ja gravada (nunca o payload) filtrando `role__in=ENFORCED_ROLES`; `lock_participants` toma `pg_advisory_xact_lock` por `usuario_id` em ordem ASC; `enforce_solicitacao_availability` e o ponto de entrada de create/update/approve. Antes do #1452 a checagem rodava **so no criador** da solicitacao — como o coordenador que cria tipicamente nao e o formador que atende, as regras rodavam na pessoa errada.
-- [`v2/backend/apps/core/types.py`](../../../backend/apps/core/types.py) — `ConflictCode: TypeAlias = Literal["X", "T", "P", "D", "E"]` (o `M` saiu do tipo em 06/10/2026).
+- [`v2/backend/apps/core/types.py`](../../../backend/apps/core/types.py) — `ConflictCode: TypeAlias = Literal["X", "T", "P", "D", "C", "E"]` (o `M` saiu do tipo em 06/10/2026; o `C` entrou em 07/12/2026).
 - [`v2/backend/apps/core/views_availability.py`](../../../backend/apps/core/views_availability.py) — `AvailabilityCheckView`, `AvailabilityCheckManyView`, `AvailabilityBlockViewSet`, helpers `is_privileged_user` / `can_check_availability_for_others`.
 - [`v2/backend/apps/core/views_availability_monthly.py`](../../../backend/apps/core/views_availability_monthly.py) — `MonthlyAvailabilityView` (grade mensal, codigos de celula).
 - [`v2/backend/apps/core/services/config_service.py`](../../../backend/apps/core/services/config_service.py) — `parametros_disponibilidade()` (overrides em runtime de buffer/limite, via `get_cfg("availability", {})`; a mesma função alimenta a tela de Configurações).
@@ -63,11 +84,12 @@ Doc detalhado da API/permissoes da grade: [`v2/docs/GUIDE_AVAILABILITY.md`](../.
 
 ## Contratos e invariantes
 
-Codigos **emitidos pelo servico** (confirmado no codigo). `X`, `T`, `P` e `D` saem em `CheckResult.conflicts` e **barram**. `CheckResult.warnings` continua no contrato (chave aditiva de 02/10/2026), mas hoje vem sempre vazio: o `M` nao e mais emitido desde 05/10/2026.
+Codigos **emitidos pelo servico** (confirmado no codigo). `X`, `T`, `P` e `D` saem em `CheckResult.conflicts` e **barram**. `C` sai em `CheckResult.warnings` e **pede confirmacao** para salvar; nao muda `ok`. O `M` nao e mais emitido desde 05/10/2026.
 
 | Codigo | Regra | Significado | Condicao |
 |--------|-------|-------------|----------|
-| `X` | RD-01 | Sobreposicao com evento aprovado | `inicio < ev.fim AND fim > ev.inicio` (overlap >= 1 min). Tambem usado em "intervalo invalido". |
+| `X` | RD-01 | Sobreposicao com evento aprovado | `inicio < ev.fim AND fim > ev.inicio` (overlap >= 1 min) fora dos casos do `C`. Tambem usado em "intervalo invalido". |
+| `C` | RD-01 | Choque de horario que so avisa | Mesma sobreposicao do `X`, com o evento avaliado informado: online (avaliado SUPER), ou presencial na mesma cidade sem projeto em comum, ou par ja confirmado (decisao de 07/12/2026 acima). |
 | `T` | RD-02 | Bloqueio total | `AvailabilityBlock` aprovado, `tipo="T"`, interseccao com o intervalo. |
 | `P` | RD-03 | Bloqueio parcial | `AvailabilityBlock` aprovado, `tipo != "T"` (ex.: `"P"`), interseccao com o subintervalo. |
 | `D` | RD-04 | Buffer de deslocamento insuficiente | Evento vizinho (anterior/posterior) em cidade diferente com gap `< buffer_min`. |
@@ -80,8 +102,8 @@ Invariantes (NAO podem ser violados):
 - **RD-04 (limite exato)**: gap exatamente igual ao buffer **passa**; so `mins < buffer_min` conflita. `municipio=None` (de qualquer lado) e tratado como **cidade diferente** → exige buffer (fix #588). Mesmo municipio → buffer 0.
 - **RD-05 (teto da contagem de horas)**: o limite diario **nao e bloqueio nem aviso**: e o teto **da CONTAGEM** de horas de formacao, **8 h por evento** por padrao (`AVAILABILITY_DAILY_LIMIT_HOURS`, editavel de 1 a 12 em Configuracoes), calculado em [`horas_formacao.py`](../../../backend/apps/core/services/horas_formacao.py): `min(fim − inicio, teto)` por evento e pessoa, somado no dia local do inicio, sem teto por dia. O motor de conflito nao soma horas do dia nem emite `M`, e nenhum caminho (criar, editar, aprovar, lote, checagem previa, importador de eventos) recusa ou avisa por horas. Historico: ate 02/10/2026 o `M` barrava; a decisao do dono de **02/10/2026** ("o evento na agenda pode ter quantas horas quiser") o rebaixou a aviso em `warnings`; a correcao de **05/10/2026** tirou o aviso e trocou o teto "por dia" da decisao 6 de 02/10 por teto **por evento** na contagem. Regra completa na decisao de 05/10 acima.
 - **RD-06**: comparacao sempre em `America/Fortaleza` via `to_local()`; entradas naive sao assumidas UTC (`make_aware(..., utc)`).
-- **RD-07**: o servico **reporta TUDO** o que encontra, sem short-circuit: em `conflicts`, na ordem Bloqueios (T/P) → Sobreposicao (X) → Buffer (D). Invariante: `ok` e verdadeiro exatamente quando `conflicts` esta vazio; tudo em `conflicts` barra. `CheckResult.warnings` so sobrevive na checagem previa (`check/` e `check-many/`, que o assistente le) e vem sempre vazio desde 05/10/2026 (era o limite diario M); o guard e o 400 `availability_conflict` nao tem mais `warnings` (06/10/2026: nada os produzia nem lia).
-- **RD-08**: cada `Conflict` carrega `code`, `title`, `detail` (com intervalo formatado `HH:MM dd/mm`) e `ref_id` opcional. Os codigos emitidos sao `X`, `T`, `P` e `D`; nao ha mensagem de limite diario (o RD-05 e contagem de horas, nao conflito).
+- **RD-07**: o servico **reporta TUDO** o que encontra, sem short-circuit: em `conflicts`, na ordem Bloqueios (T/P) → Sobreposicao (X) → Buffer (D); o `C` vai em `warnings`. Invariante: `ok` e verdadeiro exatamente quando `conflicts` esta vazio; tudo em `conflicts` barra. O guard guarda os `C` por pessoa (`GuardResult.avisos`); o 400 `availability_conflict` leva os pendentes em `errors.alertas`, so para informar.
+- **RD-08**: cada `Conflict` carrega `code`, `title`, `detail` (com intervalo formatado `HH:MM dd/mm`) e `ref_id` opcional; o `C` (`Aviso`) tem ainda `chave`, `caso` e `confirmado`. Os codigos emitidos sao `X`, `T`, `P`, `D` e `C`; nao ha mensagem de limite diario (o RD-05 e contagem de horas, nao conflito).
 - **Pureza do calculo**: o calculo so le; considera apenas `Solicitacao.status == APROVADO` e `AvailabilityBlock.status == APROVADO`. Validacao basica: `fim <= inicio` → `ok=False` com conflito `X` "Intervalo invalido". Solicitacao `pendente` e **invisivel** para a checagem — e por isso que o guard precisa do advisory lock (duas transacoes concorrentes leriam a outra como inexistente). **Excecao: o lote de criacao** (`POST /api/solicitacoes/lote/`, decisoes do dono de 28/10/2026): os eventos criados juntos se enxergam mesmo pendentes (parametro `lote` do motor), entao a mesma pessoa em dois deles no mesmo horario, ou sem o deslocamento, e erro; criados um a um, dois SUPER pendentes seguem convivendo ate a aprovacao. Detalhe em [availability.spec](../backend/availability.spec.md).
 - **Cache**: so na camada consultiva (`check_conflicts`, 300s via `@cache_availability_check`); TTL curto porque dados mudam com frequencia. O caminho de enforcement **nunca** le do cache. A chave tem versao no prefixo (`availability_check:v2:`): o objeto guardado ganhou `warnings` em 02/10/2026 e a versao impede servir um resultado antigo, sem o campo.
 - **Quem e checado (enforcement)** (decisoes do dono, 05/10 e 03/11/2026): os participantes gravados com `role` em `ENFORCED_ROLES` = `FORMADOR` e `COORD_ACOMPANHA` (os coordenadores alem do responsavel), mais o coordenador responsavel quando o evento tem `coordenador_acompanha=True` (`coordenador_ocupante`: `solicitacao.coordenador`, ou `solicitacao.usuario` se a FK estiver vazia), deduplicados por id ([`solicitacao_availability.py`](../../../backend/apps/core/services/solicitacao_availability.py)). Quem criou **nao** entra por ter criado; `COORDENADOR` nao ocupa. `CONVIDADO` fica de fora **de proposito** — e audiencia, nao recurso alocado; checa-lo barraria por sobreposicao quem e convidado a varios eventos no mesmo horario. Convidado externo sem cadastro (`usuario=NULL` + `guest_email`) e fisicamente nao-checavel e volta em `skipped_guests`, sempre logado como `availability_guest_check_skipped` — nunca ignorado em silencio.
@@ -92,12 +114,12 @@ Invariantes (NAO podem ser violados):
 
 ## API / Interface
 
-Funcao publica: `check_conflicts(*, usuario: Usuario, inicio: datetime, fim: datetime, municipio: Municipio | None = None) -> CheckResult`.
+Funcao publica: `check_conflicts(*, usuario: Usuario, inicio: datetime, fim: datetime, municipio: Municipio | None = None) -> CheckResult` (sem o evento avaliado: toda sobreposicao e `X`).
 
 Endpoints DRF (rota em `apps/core/urls.py`):
 
 - `GET /api/availability/check/` — params `usuario_id` (obrig.), `inicio`/`fim` ISO8601 (obrig.), `municipio_id` (opc.). Resposta `{ "ok": bool, "conflicts": [{code,title,detail,ref_id}], "warnings": [] }` (`warnings` sempre vazio).
-- `POST /api/availability/check-many/` — body `{ "usuarios_ids": [...], "inicio", "fim", "municipio_id"? }`. Resposta `{ "ok", "results": [{usuario_id, ok, conflicts, warnings}] }` (`warnings` sempre vazio; o assistente le a chave).
+- `POST /api/availability/check-many/` — body `{ "usuarios_ids": [...], "inicio", "fim", "municipio_id"?, "projetos_ids"?, "is_online"? }` (o 1o id de `projetos_ids` e o principal). Resposta `{ "ok", "results": [{usuario_id, ok, conflicts, warnings}] }`; `warnings` traz os `C` com a `chave` que a criacao aceita em `confirmar_alertas`.
 - `GET /api/availability/monthly/` — grade mensal (legenda/celulas); ver `GUIDE_AVAILABILITY.md`.
 - `GET/POST /api/availability-blocks/` — CRUD de `AvailabilityBlock` (formador declara os proprios; RD-02/RD-03).
 
@@ -111,7 +133,7 @@ Caminho feliz / deteccao (`check_conflicts`):
 2. Carrega `buffer_min` por `parametros_disponibilidade()`: a chave gravada no Config `availability` vale (inclusive Buffer 0); sem ela, o settings (env; default 120 min). O teto de horas (default 8 h) vem da mesma funcao, mas so a contagem de horas o le. É a mesma fonte do `GET /api/config/`, então o valor que a tela mostra é o aplicado (auditoria UX 30/09).
 3. Monta `events_qs` = `Solicitacao` APROVADO, menos a cancelada na agenda com o Cancelar confirmado (`.exclude(cancelado_confirmado_q())`: `cancelado_na_agenda=True` e `gcal_status=PUBLISHED`; decisao do dono de 24/11/2026: o evento cancelado na agenda no CON-08 B segue aprovado, mas nao vai acontecer e libera a agenda. A marca e gravada no pedido do Cancelar, antes do Google; em `PENDING` e em `ERROR` o evento segue ativo no Google e a linha segue ocupando, revisao da rodada 6, ver [`gcal.spec.md`](../backend/gcal.spec.md)) filtrada por `ocupa_agenda_q(usuario)`: a pessoa e FORMADORA ou coordenadora alem da responsavel (`COORD_ACOMPANHA`, 03/11/2026), ou e a responsavel de evento com `coordenador_acompanha=True`. Com `lote` (`POST /api/solicitacoes/lote/`), os irmaos do lote tambem entram, mesmo pendentes (28/10/2026).
 4. RD-02/RD-03: itera blocos aprovados que intersectam → emite `T` ou `P`.
-5. RD-01: itera os eventos de `events_qs` que intersectam (aprovados; com `lote`, tambem os irmaos) → emite `X`.
+5. RD-01: itera os eventos de `events_qs` que intersectam (aprovados; com `lote`, tambem os irmaos) → emite `C` (em `warnings`) quando o evento avaliado foi informado e a sobreposicao so avisa; senao `X`.
 6. RD-04: pega evento imediatamente anterior (`fim__lte=inicio`) e posterior (`inicio__gte=fim`); se cidade difere e gap `< buffer_min`, emite `D`.
 7. (RD-05 nao roda aqui desde 05/10/2026.)
 8. Retorna `CheckResult(ok=(len(conflicts)==0), conflicts=..., warnings=...)`.
@@ -122,7 +144,7 @@ Caminho de enforcement (`enforce_solicitacao_availability`, dentro de `transacti
 2. `lock_participants` toma `pg_advisory_xact_lock(1452, usuario_id)` em ordem ASC.
 3. Para cada participante, `check_conflicts_uncached(..., exclude_solicitacao_id=solicitacao.pk)`.
 4. `skipped_guests` nao vazio → `logger.warning("availability_guest_check_skipped")` (nao bloqueia).
-5. Qualquer bloqueado → `ValidationAPIError` **400 `availability_conflict`**, com `conflicts` achatado (contrato legado) e `blocked_participants` por pessoa (`usuario_id`, `usuario_nome`, `conflicts`). A transacao inteira e desfeita — no `update`, a edicao nao persiste. (As chaves `errors.warnings`, `blocked_participants[].warnings` e o log `availability_warning` sairam em 06/10/2026: sem o M, nada as produzia.)
+5. So `C` sem confirmacao valida e sem a chave em `confirmar_alertas` → **409 `alertas_a_confirmar`** com a lista atual (`errors.alertas`); passando, `gravar_confirmacoes` regrava `alertas_confirmados` do evento avaliado (o que ainda vale mais o confirmado agora). Qualquer bloqueado → `ValidationAPIError` **400 `availability_conflict`**, com `conflicts` achatado (contrato legado) e `blocked_participants` por pessoa (`usuario_id`, `usuario_nome`, `conflicts`). A transacao inteira e desfeita — no `update`, a edicao nao persiste. (As chaves `errors.warnings`, `blocked_participants[].warnings` e o log `availability_warning` sairam em 06/10/2026: sem o M, nada as produzia.)
 
 Call-sites: `perform_create` e `perform_update` ([`views_solicitacao.py`](../../../backend/apps/core/views_solicitacao.py)); `approve_solicitacao` e `batch_approve_solicitacoes` ([`solicitacao_approval.py`](../../../backend/apps/core/services/solicitacao_approval.py)). O importador de eventos (`eventos_import.py`, so evento futuro; sem rota desde o #1628, 07/11/2026) usa `check_solicitacao_availability` e segue a mesma regra (sem `M`, nenhum dia cheio vira pendencia).
 
@@ -134,6 +156,8 @@ Caminhos de erro do endpoint `check/`: `usuario_id` ausente/invalido → 400; us
 - Fixes historicos referenciados no codigo: #588 (`municipio=None` = cidade diferente), #249 (bordas de meia-noite via range UTC), #1222/PR #1183 (realinhamento RBAC do check), D9/PR #1308 hardening (`can_check_availability_for_others`).
 
 ## Testes que cobrem
+
+[`test_choque_horario.py`](../../../backend/apps/core/tests/test_choque_horario.py) e [`test_choque_horario_api.py`](../../../backend/apps/core/tests/test_choque_horario_api.py) (07/12/2026): a tabela da decisao, par confirmado, impressao, 409 e confirmacao nos cinco caminhos, lote com irmaos, SUPER aprovada que vira online, registro que nao se forja pela API, previa.
 
 [`v2/backend/apps/core/tests/test_availability_service.py`](../../../backend/apps/core/tests/test_availability_service.py):
 

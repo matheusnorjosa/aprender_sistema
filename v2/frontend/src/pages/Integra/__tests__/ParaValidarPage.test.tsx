@@ -31,6 +31,7 @@ async function cartao(titulo: string): Promise<HTMLElement> {
 /** Os cartões sem resposta, na ordem da tela (07/12: a pauta mostra só estes). */
 const ABERTOS = [
   'Quem aprova o remanejamento?',
+  'ICA: a Gerente Pedagógica vê as médias da equipe?',
   'Coordenador que vai dirigindo até o município',
   'Tela 11: parâmetro novo muda a cor em vigor na hora?',
   'Tela 11: as chaves das sugestões',
@@ -39,6 +40,9 @@ const ABERTOS = [
   'Tela 8: registro de ocorrência',
   'Tela 6: observações e relatórios do ciclo da gestora pedagógica',
   'Gestão do coordenador: as propostas do d3 p21 a validar com a gestão',
+  'Tela 8: quem registra o início dos 32 passos, e como',
+  'Início no município: prazos e avisos de atraso',
+  'Tela 7.0: o 1º contato e a reunião de articulação',
   'Ocorrência de um ciclo já fechado, registrada depois: entra em qual ciclo?',
   'Visita técnica no vermelho: 6 meses depois da publicação ou até o fim do semestre do calendário (d3 p14 × p15)?',
   'Visita técnica: só no vermelho ou também no amarelo?',

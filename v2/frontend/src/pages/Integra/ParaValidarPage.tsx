@@ -102,6 +102,16 @@ const TEMAS: Tema[] = [
           'Quem aprova já está decidido. Falta só: a Líder do NFP é avisada de cada remanejamento aplicado? A resposta vale também para a Diretoria (04/12).',
       },
       {
+        titulo: 'ICA: a Gerente Pedagógica vê as médias da equipe?',
+        origem: 'Documento do ICA de 07/12/2026',
+        oQueDiz:
+          'Cada Gerente Pedagógica vê só os coordenadores dela e, na tela Por gerência, sem o ICA médio e o resumo. O documento não fala da média e da dispersão (o quanto o ICA varia de um coordenador para outro) que aparecem no Painel, no Histórico e no Simulador.',
+        prototipo:
+          'A demonstração não esconde nada: quem abre o ICA vê a média e a dispersão nas três telas. O recorte da Gerente Pedagógica depende da marca de cargo (decisão 87) e entra na versão real.',
+        paraDecidir:
+          'Na versão real, a média e a dispersão somem para a Gerente Pedagógica nessas três telas, continuam sendo as da equipe toda ou são calculadas só com os coordenadores dela?',
+      },
+      {
         titulo: 'Quem vê o registro do momento reservado com a Secretaria',
         origem: 'Sugestão do d3 (p4, "Confidencialidade"; p5, matriz de permissões)',
         oQueDiz:
@@ -561,6 +571,42 @@ const TEMAS: Tema[] = [
           'O protótipo segue as cinco propostas. A demonstração tem a 7.1 (Painel do ciclo, a porta) e a 7.3 (conferir e enviar), com a linha de cima literal do PDF e sem selo de sugestão (D25). A 7.0 (início no município) e a 7.2 (registro rápido no celular) também estão, com a mesma coordenadora da porta. As telas sem desenho no PDF, Resultados dos meus municípios (X-05) e Registros do ciclo (X-08), estão marcadas "Sem desenho no PDF" no topo. O formador é o 8º perfil (D19). O professor(a) da rede não entra na demonstração (D20): a etapa dele aparece como "aguarda professor(a) da rede", e o coordenador registra a conclusão. O Indicador 3 conta como visita só a etapa 1 dos cartões C (ações 12 e 19); a compilação e o relatório ao município (13, 14, 20 e 21) não contam. A ação 31 conta como formação e aparece como "Atividade de estudo · remota · 4 h/aula" nas telas 7.1 e 7.3. O feedback vence 5 dias úteis depois da formação imediatamente anterior; na Tela 7.1, ele só entra em "feedbacks abertos" depois de a formação acontecer. O plano de referência do gerador distribui as ações pelas datas-âncora (alinhamento, início em sala, início do semestre). Na demonstração, a coordenadora da porta tem 4 municípios em vermelho no Ciclo 4 · 2026 (uma atividade de estudo vencida em Cianorte-PR, outra prevista para 16/12 em Centenário do Sul-PR, a de hoje em Canarana-BA, que é o "previsto para hoje" da 7.2, e uma visita atrasada em Guarapuava-PR), um cartão C e um cartão D em andamento e 1 evidência faltando. As próximas ações só trazem o que já pode ser feito: o feedback espera a formação dele, e a etapa 2 ou 3 do cartão, a etapa anterior.',
         paraDecidir:
           'Proposta do documento (d3 p21): validar com a gestão as cinco propostas e as duas telas sem desenho (Resultados dos meus municípios e Registros do ciclo). O peso do Indicador 3 com poucas atividades, também do d3 p21, está no cartão do Indicador 3, em "Semáforo: como o protótipo leu o PDF".',
+      },
+    ],
+  },
+  {
+    id: 'tema-semaforo-inicio',
+    titulo: 'Semáforo: o início no município (desenho de 07/12)',
+    pontos: [
+      {
+        titulo: 'Tela 8: quem registra o início dos 32 passos, e como',
+        origem: 'Desenho de 07/12/2026, p. 12 (Tela 8)',
+        oQueDiz:
+          'O Relacionamento e o Comercial registram a entrega dos materiais (ação 1) e as boas-vindas (ação 2) de um município novo ou de uma nova venda. Registradas as boas-vindas, o coordenador é avisado.',
+        prototipo:
+          'O bloco aparece só para o perfil Relacionamento e Comercial: a gestora de referência, que também abre a Tela 8, não o vê. "Nova venda" pede os mesmos campos de "Novo município". As ações 1 e 2 são registradas juntas, de uma vez. A tela não aceita um segundo início em andamento do mesmo município com o mesmo coordenador. Se o coordenador ainda não tem projeto naquele município, o projeto entra como "a definir". Na Tela 7.0, "Informado em" é o dia em que o registro foi feito, e não o dia das boas-vindas.',
+        paraDecidir:
+          'A gestora de referência também registra o início? "Nova venda" precisa de algum campo diferente? A entrega dos materiais pode ser registrada antes das boas-vindas? "Informado em" é o dia do registro ou o das boas-vindas?',
+      },
+      {
+        titulo: 'Início no município: prazos e avisos de atraso',
+        origem: 'Desenho de 07/12/2026, p. 8 e p. 12',
+        oQueDiz:
+          'O desenho dá os prazos: materiais em até 21 dias úteis, boas-vindas em até 7, 1º contato em até 5 e reunião de articulação em 5 (virtual) ou 10 (presencial) dias úteis depois do alinhamento. Não diz o que a tela faz quando falta a data do alinhamento nem quando os dois primeiros prazos estouram.',
+        prototipo:
+          'Os prazos de 21 e 7 dias aparecem só como texto: a tela não avisa atraso. Enquanto não há data de alinhamento, a reunião de articulação fica com um prazo provisório de 10 dias úteis a partir do registro, trocado quando a data é informada. Na linha do tempo, o selo "no prazo" aparece só na etapa de agora; nas outras, o selo só aparece quando o prazo vence.',
+        paraDecidir:
+          'O atraso dos materiais e das boas-vindas deve ser avisado, e a quem? O prazo provisório de 10 dias úteis serve? O selo "no prazo" fica só na etapa de agora?',
+      },
+      {
+        titulo: 'Tela 7.0: o 1º contato e a reunião de articulação',
+        origem: 'Desenho de 07/12/2026, p. 8; a data do alinhamento (E-4)',
+        oQueDiz:
+          'A reunião de articulação libera depois do 1º contato. O desenho não diz se "Sem contato" conclui o 1º contato nem onde se informa a data do alinhamento.',
+        prototipo:
+          '"Sem contato" guarda a tentativa, não exige "Com quem falou" e deixa o 1º contato em aberto. A data do alinhamento fica dentro de "Prazos e situação": a gestora de referência (ou a SPE) informa, e o coordenador confirma. As duas telas liberam a reunião de articulação de jeitos diferentes: na Tela 7.0, bastam o 1º contato e uma data de alinhamento, mesmo sem confirmação; na Tela 7.2, a data ainda precisa estar confirmada e já ter chegado.',
+        paraDecidir:
+          '"Sem contato" deve mesmo deixar o 1º contato em aberto? A data do alinhamento fica em "Prazos e situação"? Qual regra libera a reunião de articulação: a da Tela 7.0 ou a da Tela 7.2?',
       },
     ],
   },

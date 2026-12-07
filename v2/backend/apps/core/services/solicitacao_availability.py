@@ -15,20 +15,25 @@ errada e o formador podia ser alocado em dois eventos simultâneos.
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import Collection, Mapping
+from dataclasses import dataclass, field
+from typing import Any
 
 from django.db import connection
+from django.utils import timezone
 
-from apps.core.exceptions import ValidationAPIError
+from apps.core.exceptions import AlertasAConfirmarError, ValidationAPIError
 from apps.core.models import Participation, Solicitacao, Usuario
 from apps.core.pii import email_sem_cpf
 from apps.core.services.availability_service import (
     ENFORCED_ROLES,
+    Aviso,
     Conflict,
+    cancelado_confirmado_q,
     check_conflicts_uncached,
     coordenador_ocupante,
 )
+from apps.core.services.choque_horario import impressao_do_par
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +58,15 @@ class ParticipantConflicts:
 
 
 @dataclass
+class ParticipantAlerts:
+    """Avisos (C) de um participante específico."""
+
+    usuario_id: int
+    usuario_nome: str
+    avisos: list[Aviso]
+
+
+@dataclass
 class GuardResult:
     """
     Resultado da checagem de todos os participantes de uma solicitação.
@@ -62,6 +76,8 @@ class GuardResult:
     skipped_guests: e-mails de convidados externos que não puderam ser checados
     checked_usuario_ids: ids efetivamente checados (já deduplicados)
     lote: o `lote` da checagem ({id: número na lista}); a mensagem não chama de aprovado o irmão do lote
+    avisos: choques que só avisam (C), por participante, já confirmados ou não; não mudam `ok`
+    confirmados_agora: as entradas que `gravar_confirmacoes` acrescentou (vão para o AuditLog)
     """
 
     ok: bool
@@ -69,6 +85,18 @@ class GuardResult:
     skipped_guests: list[str]
     checked_usuario_ids: list[int]
     lote: Mapping[int, int] | None = None
+    avisos: list[ParticipantAlerts] = field(default_factory=list)
+    confirmados_agora: list[dict[str, Any]] = field(default_factory=list)
+
+    @property
+    def alertas_pendentes(self) -> list[dict[str, Any]]:
+        """Os avisos sem confirmação válida, como saem na resposta."""
+        return [
+            {**a.publico(), "usuario_id": p.usuario_id, "usuario_nome": p.usuario_nome}
+            for p in self.avisos
+            for a in p.avisos
+            if not a.confirmado
+        ]
 
 
 def _display_name(usuario: Usuario) -> str:
@@ -174,6 +202,7 @@ def check_solicitacao_availability(
         lock_participants([u.id for u in usuarios])
 
     blocked: list[ParticipantConflicts] = []
+    avisos: list[ParticipantAlerts] = []
     for usuario in usuarios:
         result = check_conflicts_uncached(
             usuario=usuario,
@@ -182,7 +211,16 @@ def check_solicitacao_availability(
             municipio=solicitacao.municipio,
             exclude_solicitacao_id=solicitacao.pk,
             lote=lote,
+            avaliado=solicitacao,
         )
+        if result.warnings:
+            avisos.append(
+                ParticipantAlerts(
+                    usuario_id=usuario.id,
+                    usuario_nome=_display_name(usuario),
+                    avisos=[a for a in result.warnings if isinstance(a, Aviso)],
+                )
+            )
         if not result.ok:
             blocked.append(
                 ParticipantConflicts(
@@ -198,6 +236,7 @@ def check_solicitacao_availability(
         skipped_guests=skipped_guests,
         checked_usuario_ids=[u.id for u in usuarios],
         lote=lote,
+        avisos=avisos,
     )
 
 
@@ -249,19 +288,33 @@ def _build_message(guard: GuardResult, *, action: str = "create") -> str:
     return f"Não é possível {_ACAO_TEXTO.get(action, _ACAO_GENERICA)}: {'; '.join(partes)}."
 
 
-def raise_if_blocked(guard: GuardResult, *, action: str = "create") -> None:
-    """
-    Converte um GuardResult bloqueado em 400 `availability_conflict`.
+def _mensagem_dos_avisos(alertas: list[dict[str, Any]], *, action: str) -> str:
+    """Mensagem do 409: quem tem o choque e o que falta fazer."""
+    nomes = list(dict.fromkeys(str(a["usuario_nome"]) for a in alertas))
+    tem = "tem" if len(nomes) == 1 else "têm"
+    return (
+        f"Confirme o choque de horário antes de {_ACAO_TEXTO.get(action, _ACAO_GENERICA)}: "
+        f"{', '.join(nomes)} {tem} outro evento no mesmo horário."
+    )
 
-    Conflito (X, T, P, D) é bloqueio duro, sem override: vale para todos os fluxos,
-    inclusive NAO_SUPER (decisão de negócio, 2026-07-16). O limite diário (M) não existe
-    mais (decisão do dono, 05/10/2026).
 
-    O payload mantém `conflicts` achatado como antes do #1452 (clientes existentes leem
-    essa chave) e acrescenta `blocked_participants` com a atribuição por pessoa. As chaves
-    `warnings` do aviso de limite diário saíram com o M (nada as produzia nem lia).
+def raise_if_blocked(guard: GuardResult, *, action: str = "create", confirmar_alertas: Collection[str] = ()) -> None:
     """
+    Converte um GuardResult em erro da API.
+
+    - Conflito (X, T, P, D): 400 `availability_conflict`, bloqueio duro, sem override. Vale para todos
+      os fluxos (decisão de negócio, 2026-07-16). Os avisos pendentes vão junto, só para informar.
+    - Só avisos (C): 409 `alertas_a_confirmar` enquanto houver aviso sem confirmação válida cuja chave
+      não veio em `confirmar_alertas`. A lista é sempre a atual inteira: um aviso novo nunca é aceito
+      às cegas. Chave a mais é ignorada.
+
+    O payload do 400 mantém `conflicts` achatado como antes do #1452 (clientes existentes leem
+    essa chave) e acrescenta `blocked_participants` com a atribuição por pessoa.
+    """
+    alertas = guard.alertas_pendentes
     if guard.ok:
+        if any(a["chave"] not in confirmar_alertas for a in alertas):
+            raise AlertasAConfirmarError(_mensagem_dos_avisos(alertas, action=action), alertas)
         return
 
     todos: list[Conflict] = [c for p in guard.blocked for c in p.conflicts]
@@ -280,13 +333,66 @@ def raise_if_blocked(guard: GuardResult, *, action: str = "create") -> None:
             ],
             # S5: o log registra o e-mail (mascarado pelo filtro de PII); a resposta, só o seguro.
             "skipped_guests": [email_sem_cpf(e) or _CONVIDADO_SEM_EMAIL for e in guard.skipped_guests],
+            **({"alertas": alertas} if alertas else {}),
         },
     )
 
 
-def enforce_solicitacao_availability(solicitacao: Solicitacao, *, action: str) -> GuardResult:
+def gravar_confirmacoes(solicitacao: Solicitacao, guard: GuardResult, *, por: int | None) -> None:
     """
-    Checa e bloqueia. Ponto de entrada dos call-sites (create, update, approve, publish).
+    Regrava `alertas_confirmados` do evento avaliado: o que ainda vale mais o que foi confirmado agora.
+
+    Chamar só depois de `raise_if_blocked` passar, na mesma transação e depois do lock. Grava no mesmo
+    objeto (o `save()` completo que a aprovação faz em seguida não pode devolver o valor antigo) e nunca
+    escreve na linha do outro evento.
+
+    Uma entrada continua valendo enquanto a pessoa estiver no evento, o outro evento existir sem estar
+    reprovado nem cancelado na agenda, e o retrato dos dois for o mesmo (mesmo que o outro ainda esteja
+    pendente e por isso não apareça na checagem de hoje).
+    """
+    atuais: list[dict[str, Any]] = list(solicitacao.alertas_confirmados or [])
+    outros: dict[int, Solicitacao] = {}
+    if atuais:
+        outros = (
+            Solicitacao.objects.exclude(status=Solicitacao.Status.REPROVADO)
+            .exclude(cancelado_confirmado_q())
+            .in_bulk([e["outro_id"] for e in atuais])
+        )
+    pessoas = set(guard.checked_usuario_ids)
+    agora = timezone.now().isoformat()
+    novas = [
+        {
+            "usuario_id": p.usuario_id,
+            "outro_id": a.ref_id,
+            "caso": a.caso,
+            "impressao": a.impressao,
+            "por": por,
+            "em": agora,
+        }
+        for p in guard.avisos
+        for a in p.avisos
+        if not a.confirmado
+    ]
+    pares_novos = {(e["usuario_id"], e["outro_id"]) for e in novas}
+    mantidas = [
+        e
+        for e in atuais
+        if e["usuario_id"] in pessoas
+        and (e["usuario_id"], e["outro_id"]) not in pares_novos
+        and e["outro_id"] in outros
+        and impressao_do_par(solicitacao, outros[e["outro_id"]]) == e["impressao"]
+    ]
+    guard.confirmados_agora = novas
+    if mantidas + novas != atuais:
+        solicitacao.alertas_confirmados = mantidas + novas
+        solicitacao.save(update_fields=["alertas_confirmados"])
+
+
+def enforce_solicitacao_availability(
+    solicitacao: Solicitacao, *, action: str, confirmar_alertas: Collection[str] = (), por: int | None = None
+) -> GuardResult:
+    """
+    Checa, bloqueia e grava as confirmações. Ponto de entrada de quem salva (create, update, approve).
 
     Requer transação aberta.
 
@@ -294,12 +400,15 @@ def enforce_solicitacao_availability(solicitacao: Solicitacao, *, action: str) -
         solicitacao: evento já gravado
         action: rótulo do call-site (create/update/approve/batch_approve): vai para o log e
             escolhe o verbo da mensagem de bloqueio. Não muda o que é checado nem a decisão.
+        confirmar_alertas: chaves dos avisos (C) que quem salva confirmou
+        por: id de quem confirmou
 
     Returns:
         GuardResult (ok=True) quando passa
 
     Raises:
         ValidationAPIError: `availability_conflict` quando algum participante tem conflito
+        AlertasAConfirmarError: `alertas_a_confirmar` (409) quando falta confirmar um aviso
     """
     guard = check_solicitacao_availability(solicitacao)
 
@@ -326,6 +435,7 @@ def enforce_solicitacao_availability(solicitacao: Solicitacao, *, action: str) -
                 "blocked_usuario_ids": [p.usuario_id for p in guard.blocked],
             },
         )
-        raise_if_blocked(guard, action=action)
 
+    raise_if_blocked(guard, action=action, confirmar_alertas=confirmar_alertas)
+    gravar_confirmacoes(solicitacao, guard, por=por)
     return guard

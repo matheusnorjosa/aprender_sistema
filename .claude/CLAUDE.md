@@ -52,7 +52,7 @@ só lê server-defs de `.mcp.json`, arquivo local e não versionado — `.gitign
 
 - **CP-01**: v2 roda APENAS em Docker (`cd v2 && make up`)
 - **CP-02**: PA-01 a PA-07 — aprovação obrigatória para SUPER
-- **CP-03**: RD-01 a RD-08 — disponibilidade com timezone Fortaleza
+- **CP-03**: RD-01 a RD-08 — disponibilidade com timezone Fortaleza; parte do choque de horário avisa e salva com confirmação (RD-01, 02/12 e 07/12/2026)
 - **CP-04**: Workflow (Entender, Planejar, Implementar, Testar)
 - **CP-05**: v1 congelado (branch `fix/v1-*` + PR para `main-v1`)
 - **CP-06**: Conventional commits (`type(scope): message`)

@@ -516,6 +516,8 @@ class TestRecusaPorEvento:
 
         itens = _itens(response)
         assert sorted(itens) == [0, 1]
+        # Presencial, mesma cidade e projetos diferentes: os dois pedem confirmação (07/12/2026).
+        assert {i["code"] for i in itens.values()} == {"alertas_a_confirmar"}
         assert _contagens() == antes
 
     def test_deslocamento_entre_eventos_do_lote(self, coordenador, formador, super_, cidade_a, cidade_b, tipo_evento):

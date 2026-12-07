@@ -14,10 +14,12 @@ Motor e guard. Os cinco caminhos que confirmam estão em `test_choque_horario_ap
 
 from __future__ import annotations
 
+import importlib
 from datetime import datetime, timedelta
 from datetime import timezone as dt_timezone
 
 from django.db import transaction
+from django.db.migrations.operations import AddField
 
 import pytest
 
@@ -399,3 +401,13 @@ class TestGuard:
         Solicitacao.objects.filter(pk=outro.pk).update(fim=_utc(14))
 
         assert _checar(formador, avaliado).warnings[0].confirmado is True
+
+
+def test_migracao_0145_so_schema():
+    """Só AddField com `db_default`: a versão anterior do código segue gravando durante a troca."""
+    [operacao] = importlib.import_module(
+        "apps.core.migrations.0145_solicitacao_alertas_confirmados"
+    ).Migration.operations
+
+    assert isinstance(operacao, AddField)
+    assert (operacao.name, operacao.field.db_default, operacao.field.editable) == ("alertas_confirmados", [], False)

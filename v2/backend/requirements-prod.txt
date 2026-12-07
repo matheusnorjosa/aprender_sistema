@@ -51,9 +51,7 @@ Pillow==13.0.0
 
 # Utilities
 python-dateutil==2.9.0.post0
-python-decouple==3.8
 requests==2.33.0
-django-environ==0.13.0
 
 # Resiliency
 pybreaker==1.2.0

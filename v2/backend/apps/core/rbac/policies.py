@@ -710,9 +710,10 @@ def _user_has_ica(
     vínculo EQUIPE ou GERENTE vigente na gerência ativa `SPE` ou `DIRETORIA`, com `access_integra`.
 
     As 5 gerentes da Superintendência entram pelo mesmo vínculo de `_user_has_integra`: o sistema ainda não tem a
-    marca de cargo (decisão 87), então a Líder do NFP continua vendo. A Diretoria segue a Líder do NFP (decisão do
-    dono de 04/12/2026): abre o ICA, mas não `manage_ica_pesos` (Pesos, Comparativo e Configurações). Quando a marca
-    de cargo vier, basta tirar `GERENCIA_DIRETORIA_NOME` do conjunto abaixo.
+    marca de cargo (decisão 87). A Líder do NFP vê o ICA (documento do ICA de 07/12/2026, no lugar da decisão de
+    03/12, que a tirava), e a Diretoria segue a Líder do NFP (decisão do dono de 04/12/2026): abre o ICA, mas não
+    `manage_ica_pesos` (Pesos, Comparativo e Configurações). O recorte de cada gerente pedagógica (só os coordenadores
+    dela) depende da marca de cargo.
     Toda pessoa com esta policy já tem `access_integra`: ninguém ganha.
     """
     return user_is_gerente_superintendencia(user) or _vinculo_com_integra(

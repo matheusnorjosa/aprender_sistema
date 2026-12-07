@@ -1,5 +1,5 @@
 /**
- * Configurações do Deslocamento (decisão do dono de 03/12/2026: uma página "Configurações" em cada ferramenta, último item
+ * Configurações do MOBILIZA (decisão do dono de 03/12/2026: uma página "Configurações" em cada ferramenta, último item
  * do menu, só para a SPE e os superusuários). Só de leitura: as faixas e os limites delas e o tempo do meio vêm do
  * relatório de deslocamento (`dados/deslocamento.ts`) e não mudam pela tela; a edição chega com a versão real.
  */
@@ -19,7 +19,7 @@ export default function ConfiguracoesDeslocamento(): JSX.Element {
   return (
     <section aria-labelledby="integra-titulo-tela">
       <Title level={1} id="integra-titulo-tela" style={{ fontSize: 26, marginBottom: 8 }}>
-        Configurações do Deslocamento
+        Configurações do MOBILIZA
       </Title>
       <p className="mb-2 font-semibold">
         Edição na versão real: hoje estes valores vêm do relatório de deslocamento e não mudam pela tela.

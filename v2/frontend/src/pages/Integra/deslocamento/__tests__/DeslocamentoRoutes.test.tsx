@@ -31,7 +31,7 @@ describe('Deslocamento — moldura e menu', { timeout: 60000 }, () => {
   test('menu local com as três telas; a atual fica marcada', async () => {
     const user = userEvent.setup();
     renderTelaDeslocamento('/integra/deslocamento');
-    const menu = await screen.findByRole('navigation', { name: 'Telas do Deslocamento' });
+    const menu = await screen.findByRole('navigation', { name: 'Telas do MOBILIZA' });
     const links = within(menu).getAllByRole('link');
     expect(links.map((l) => l.textContent)).toEqual(['Tempos por município', 'Como o tempo é calculado', 'Soma por coordenador']);
     expect(links[0]).toHaveAttribute('aria-current', 'page');

@@ -178,7 +178,8 @@ interface ErrosDoLote {
 }
 
 /**
- * O que pesa no choque de agenda, dos eventos (horários) enviados: horário, município e quem participa.
+ * O que pesa no choque de agenda, dos eventos (horários) enviados: horário, município, quem participa e,
+ * desde o choque que só avisa (07/12/2026), os projetos e o online.
  * O que o servidor recusou só vale enquanto isso for o do envio (o choque pode ser com outro evento
  * enviado); um evento que não estava no envio não pesa, e um enviado que sai conta como mudança.
  */
@@ -191,6 +192,9 @@ function agendaDe(itens: ItemDoLote[], enviados: number[], me: QuemCria | null):
         dados.inicio,
         dados.fim,
         dados.municipio?.id,
+        dados.projeto?.id,
+        dados.projeto_2?.id,
+        dados.is_online,
         participantesDo(dados, me).map((p) => p.id).sort((a, b) => Number(a) - Number(b)).join(','),
       ].join('|'),
     )
@@ -204,9 +208,9 @@ function agendaDe(itens: ItemDoLote[], enviados: number[], me: QuemCria | null):
  * enviados (a recusa sai com qualquer mudança).
  */
 function eventosDoChoque(item: ErroDoEventoNoLote, chave: number, enviados: number[]): number[] {
-  const bloqueados = item.blocked_participants;
-  if (!bloqueados) return enviados;
-  const detalhes = bloqueados.flatMap((p) => p.conflicts.map((c) => c.detail));
+  const detalhes =
+    item.alertas?.map((a) => a.detail) ?? item.blocked_participants?.flatMap((p) => p.conflicts.map((c) => c.detail));
+  if (!detalhes) return enviados;
   const citados = detalhes.flatMap((d) => [...d.matchAll(/evento (\d+) desta lista/g)].map((m) => enviados[Number(m[1]) - 1]));
   const semNumero = detalhes.some((d) => d.includes('desta lista') && !/evento \d+ desta lista/.test(d));
   if (semNumero || citados.some((c) => c === undefined)) return enviados;
@@ -225,11 +229,13 @@ function agendaDoErro(
   return agendaDe(itens, eventosDoChoque(item, chave, enviados), me);
 }
 
-/** Mudar outra coisa tira o que o servidor recusou, menos o conflito de agenda, que continua valendo. */
+/** Mudar outra coisa tira o que o servidor recusou, menos o conflito e o choque a confirmar, que continuam valendo. */
 function soConflitos(erros: ErrosDoLote | null): ErrosDoLote | null {
   if (!erros) return null;
   const porChave = Object.fromEntries(
-    Object.entries(erros.porChave).filter(([, item]) => item.code === 'availability_conflict'),
+    Object.entries(erros.porChave).filter(([, item]) =>
+      ['availability_conflict', 'alertas_a_confirmar'].includes(item.code),
+    ),
   ) as Record<number, ErroDoEventoNoLote>;
   return Object.keys(porChave).length > 0 ? { ...erros, porChave } : null;
 }
@@ -295,6 +301,7 @@ function paraExibir(item: ErroDoEventoNoLote, rotulos: string[]): ErroDoEventoNo
   return {
     ...item,
     detail: comNumerosDaTela(item.detail, rotulos),
+    ...(item.alertas ? { alertas: item.alertas.map((a) => ({ ...a, detail: comNumerosDaTela(a.detail, rotulos) })) } : {}),
     ...(item.blocked_participants
       ? {
           blocked_participants: item.blocked_participants.map((p) => ({
@@ -314,7 +321,9 @@ const ehCampoDoCartao = (campo: string): boolean => campo !== 'horarios' && ORDE
  * cartão (município, projeto…) fica à parte: vale para o evento inteiro, não para um horário.
  */
 function textosDoErro(item: ErroDoEventoNoLote): { doCartao: string[]; doHorario: string[] } {
-  if (item.code === 'availability_conflict') return { doCartao: [], doHorario: [item.detail] };
+  if (item.code === 'availability_conflict' || item.code === 'alertas_a_confirmar') {
+    return { doCartao: [], doHorario: [item.detail] };
+  }
   const separados = separarErrosDoServidor(item.errors ?? {}, ehCampoDoCartao);
   const doCartao = [...new Set(Object.values(separados.campos).flat())];
   const doHorario = [...new Set([...separados.horario, ...separados.topo])].filter((t) => !doCartao.includes(t));
@@ -570,6 +579,20 @@ export default function NewSolicitacaoWizard(): JSX.Element {
       return idDoMotivo ? { ...outras, [chave]: idDoMotivo } : outras;
     });
   }, []);
+  // RD-01: as chaves dos choques de horário que a pessoa confirmou. A chave vale para o estado dos dois
+  // eventos: mudou horário, cidade, online ou projeto, é outra chave e a caixa volta desmarcada.
+  const [confirmadas, setConfirmadas] = useState<ReadonlySet<string>>(new Set());
+  const confirmarChoques = useCallback((chaves: string[], confirmado: boolean): void => {
+    setConfirmadas((atuais) => {
+      const novas = new Set(atuais);
+      for (const chave of chaves) {
+        if (confirmado) novas.add(chave);
+        else novas.delete(chave);
+      }
+      return novas;
+    });
+  }, []);
+
   // #1452: conflito antecipado ou recusado no envio trava o botão; ele aponta o primeiro motivo.
   const motivoDaTrava = itens.map((i) => travas[i.chave]).find((id): id is string => Boolean(id)) ?? null;
 
@@ -619,7 +642,11 @@ export default function NewSolicitacaoWizard(): JSX.Element {
     );
     setErrosDoLote({ agendas, enviados: chaves, porChave, rotulos });
     // Com 1 evento, o "1 de 1 eventos" do servidor não diz nada a quem fez uma solicitação só.
-    const titulo = enviados.length === 1 ? 'Não foi possível criar a solicitação. Nada foi criado.' : data.detail;
+    const titulo = recusados.every((item) => item.code === 'alertas_a_confirmar')
+      ? 'Falta confirmar o choque de horário. Nada foi criado ainda.'
+      : enviados.length === 1
+        ? 'Não foi possível criar a solicitação. Nada foi criado.'
+        : data.detail;
     setResumo({ titulo: titulo || 'Nada foi criado.', linhas });
     const primeiro = linhas[0];
     if (primeiro) cartoes.current.get(primeiro.chave)?.focarTitulo(primeiro.horario);
@@ -667,7 +694,10 @@ export default function NewSolicitacaoWizard(): JSX.Element {
     if (talvezCriado.current && !(await confirmarReenvio(enviados.length))) return;
     setEmVoo(true);
     try {
-      const criados = await createSolicitacoesEmLote(payloads.filter((p): p is SolicitacaoPayload => p !== null));
+      const criados = await createSolicitacoesEmLote(
+        payloads.filter((p): p is SolicitacaoPayload => p !== null),
+        [...confirmadas],
+      );
       talvezCriado.current = false;
       encerrarVoo();
       message.success(mensagemDeSucesso(criados.eventos.map((e) => e.status)));
@@ -804,6 +834,8 @@ export default function NewSolicitacaoWizard(): JSX.Element {
               me={me}
               dispensaCompra={dispensaCompra}
               onTrava={marcarTrava}
+              confirmadas={confirmadas}
+              onConfirmarChoques={confirmarChoques}
               errosDoLote={errosValidos}
               comProblema={comProblema.has(evento.chave)}
               onRemover={indice > 0 ? removerEvento : undefined}

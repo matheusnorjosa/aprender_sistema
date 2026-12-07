@@ -11,7 +11,7 @@
 
 import type { ID, ISODateTime } from './common';
 import type { UserSlim } from './usuario';
-import type { BlockedParticipant } from './availability';
+import type { AlertaDeChoque, BlockedParticipant, ChoqueConfirmado } from './availability';
 
 /**
  * Solicitacao status (Portuguese)
@@ -154,6 +154,8 @@ export interface Solicitacao {
   pode_excluir?: boolean;
   /** O par município+projeto não tem compra que o libere: o evento vai para aprovação (pedido do dono, 03/11/2026). */
   sem_compra?: boolean;
+  /** Choques de horário confirmados neste evento (RD-01, 07/12/2026). */
+  alertas_confirmados?: ChoqueConfirmado[];
   /** Por que esta linha não se exclui (texto do servidor, `motivo_que_impede_excluir`); null sem recusa. */
   motivo_de_nao_excluir?: string | null;
   meet_link: string | null;
@@ -242,10 +244,17 @@ export interface BatchOperationResult {
   approved?: number;
   rejected?: number;
   // Mesmo formato do backend (`_batch_response_schema`): `code` = self_approval_forbidden,
-  // out_of_approval_scope ou availability_conflict quando há; "não encontrada"/"Status já é"
+  // out_of_approval_scope, availability_conflict ou alertas_a_confirmar quando há; "não encontrada"/"Status já é"
   // vêm só com `detail`. No conflito de agenda o `detail` já diz quem e por quê, e
   // `blocked_participants` traz o mesmo por pessoa (como na aprovação individual).
-  errors: Array<{ id: ID; detail: string; code?: string; blocked_participants?: BlockedParticipant[] }>;
+  errors: Array<{
+    id: ID;
+    detail: string;
+    code?: string;
+    blocked_participants?: BlockedParticipant[];
+    /** `alertas_a_confirmar`: o que reenviar em `confirmar_alertas`. */
+    alertas?: AlertaDeChoque[];
+  }>;
 }
 
 /**

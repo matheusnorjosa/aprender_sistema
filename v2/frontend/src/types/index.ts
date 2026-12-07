@@ -78,6 +78,8 @@ export type {
   AvailabilityCheckManyResult,
   AvailabilityCheckManyResponse,
   BlockedParticipant,
+  AlertaDeChoque,
+  ChoqueConfirmado,
   AvailabilityConflictErrorPayload,
   MonthlyGridResponse,
 } from './availability';

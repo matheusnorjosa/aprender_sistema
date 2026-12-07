@@ -8,12 +8,13 @@
  * para não criar uma segunda fonte de verdade das regras RD.
  */
 
-import { JSX } from 'react';
+import { JSX, useId } from 'react';
 import Alert from 'antd/es/alert';
+import Checkbox from 'antd/es/checkbox';
 import Tag from 'antd/es/tag';
 
 import type { BlockedParticipant, ConflictDetail } from '../types';
-import type { AvisoDeAgenda } from '../types/availability';
+import type { AlertaDeChoque, AvisoDeAgenda } from '../types/availability';
 
 /** Cor da tag por código de conflito (RD-01..08). Só estética. */
 const COR_POR_CODIGO: Record<ConflictDetail['code'], string> = {
@@ -21,6 +22,7 @@ const COR_POR_CODIGO: Record<ConflictDetail['code'], string> = {
   T: 'volcano', // bloqueio total
   P: 'orange', // bloqueio parcial
   D: 'gold', // deslocamento
+  C: 'purple', // choque de horário que só avisa
   M: 'geekblue', // antigo limite diário: o backend não emite desde 05/10/2026; fica para resposta antiga
 };
 
@@ -92,14 +94,76 @@ export default function AvailabilityConflictAlert({
   );
 }
 
+/** Quem tem o choque e o texto do servidor. Sem moldura: quem usa decide o contêiner. */
+export function ListaDeChoques({ alertas, id }: { alertas: AlertaDeChoque[]; id?: string }): JSX.Element {
+  return (
+    <ul id={id} className="list-none pl-0 mt-0 mb-2">
+      {alertas.map((a) => (
+        <li key={a.chave} className="mb-2 break-words">
+          <strong>{a.usuario_nome}</strong>
+          <div className="text-sm">{a.detail}</div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export interface ChoqueAConfirmarProps {
+  alertas: AlertaDeChoque[];
+  /** Chaves já confirmadas: a caixa só fica marcada com todas as da lista. */
+  confirmadas: ReadonlySet<string>;
+  onConfirmar: (chaves: string[], confirmado: boolean) => void;
+  /** id do bloco, para `aria-describedby` do botão desabilitado. */
+  id?: string;
+}
+
+/**
+ * Choque de horário que só avisa (RD-01, 07/12/2026): salva depois de "Confirmo que é assim".
+ * Um aviso novo muda a lista e desmarca a caixa: nada é aceito sem ser visto.
+ *
+ * A região viva (`aria-live`) fica sempre montada, como em `AvisosDeAgenda`; sem `role="status"`, para a
+ * tela ter uma região de status só.
+ */
+export function ChoqueAConfirmar({ alertas, confirmadas, onConfirmar, id }: ChoqueAConfirmarProps): JSX.Element {
+  const idDaLista = useId();
+  const chaves = alertas.map((a) => a.chave);
+  return (
+    <div aria-live="polite">
+      {alertas.length > 0 && (
+        <Alert
+          {...(id !== undefined && { id })}
+          type="warning"
+          showIcon
+          role="none"
+          className="mb-4"
+          message="Choque de horário: confirme para continuar"
+          description={
+            <>
+              <ListaDeChoques alertas={alertas} id={idDaLista} />
+              <Checkbox
+                aria-describedby={idDaLista}
+                checked={chaves.every((c) => confirmadas.has(c))}
+                onChange={(e) => onConfirmar(chaves, e.target.checked)}
+              >
+                Confirmo que é assim
+              </Checkbox>
+            </>
+          }
+        />
+      )}
+    </div>
+  );
+}
+
 export interface AvisosDeAgendaProps {
   avisos: AvisoDeAgenda[];
 }
 
 /**
- * Aviso que NÃO impede o evento, vindo em `warnings` do backend. Hoje o backend não manda
- * nenhum (o limite diário M saiu em 05/10/2026, decisão do dono); o componente continua
- * mostrando o que vier, para uma resposta antiga não quebrar a tela.
+ * Aviso que NÃO impede o evento, vindo em `warnings` do backend. O choque de horário ('C') não
+ * entra aqui (pede confirmação, `ChoqueAConfirmar`); hoje o backend não manda outro aviso (o
+ * limite diário M saiu em 05/10/2026), e o componente continua mostrando o que vier, para uma
+ * resposta antiga não quebrar a tela.
  *
  * Diferente do bloqueio em tudo o que a pessoa percebe: é informação (azul, `role="status"`,
  * lido sem interromper), diz no título que não impede e não manda remover ninguém. O texto

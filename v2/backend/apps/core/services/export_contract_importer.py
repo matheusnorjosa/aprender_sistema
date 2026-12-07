@@ -565,15 +565,16 @@ def _parse_json_list(v: Any) -> list[Any]:
 
 
 def _projetos_ilegivel(v: Any) -> bool:
-    """B9 (02/12/2026): coluna `projetos` preenchida que não é lista JSON (o texto "A / B / C"). A linha entra
-    com um projeto, e o ensaio conta."""
+    """B9 (02/12/2026): coluna `projetos` preenchida que não é lista JSON (o texto "A / B / C"), ou lista de um
+    item só com o separador (["A / B / C"]). A linha entra com um projeto, e o ensaio conta."""
     s = str(v or "").strip()
     if not s:
         return False
     try:
-        return not isinstance(json.loads(s), list)
+        lista = json.loads(s)
     except ValueError:
         return True
+    return not isinstance(lista, list) or (len(lista) == 1 and SEPARADOR_DOS_PROJETOS in str(lista[0]))
 
 
 def _nomes_da_linha(r: dict[str, str]) -> list[str]:
@@ -1380,7 +1381,7 @@ class ExportContractImporter:
         """#2036: os projetos de uma linha de mais de um projeto. A coluna `projetos` é um array JSON lido com
         `json.loads`, nunca separado por vírgula ("ESCREVER, COMUNICAR E SER" é um nome só), e cada nome resolve
         como o `projeto` da linha (`resolve_projeto_agenda`). None = linha de um projeto (coluna vazia, ilegível
-        ou com um nome): vale só a coluna `projeto`. Senão `(ids na ordem da planilha, motivo)`, com motivo
+        com um nome ou o mesmo projeto repetido): vale só a coluna `projeto`. Senão `(ids na ordem da planilha, motivo)`, com motivo
         `conjunto_nao_resolve` (nome fora do catálogo) ou `conjunto_invalido` (fora dos combos,
         `combo_nao_permitido`, como na API desde o VIR-17 F, ou par que fere a regra 2). Com motivo o evento fica
         com um projeto e a linha vai para a lista `conjunto_fora_dos_combos`."""
@@ -1395,6 +1396,9 @@ class ExportContractImporter:
             if res.status != "matched" or res.projeto is None:
                 return [], "conjunto_nao_resolve"
             projetos.append(res.projeto)
+        projetos = list({p.id: p for p in projetos}.values())
+        if len(projetos) == 1:
+            return None
         ids = [p.id for p in projetos]
         if combo_nao_permitido(*projetos) or par_de_projetos_invalido(projetos[0], projetos[1]):
             return ids, "conjunto_invalido"
@@ -2262,7 +2266,10 @@ class ExportContractImporter:
                     if ext_hash not in self._sol_criaria:
                         self._sol_existente.add(ext_hash)
                     sid = atual[ext_hash]
-                    if virada and sid is not None:
+                    if sid is None:  # criado nesta execução: a linha repetida não entra
+                        if virada:
+                            _conta(contagem, "repetido_no_arquivo")
+                    elif virada:
                         if key is None:
                             _conta(contagem, "existente_linha_incompleta", _motivo_linha_incompleta(r))
                         if sid in vistos:
@@ -3390,6 +3397,8 @@ class ExportContractImporter:
                         continue
                     vistos.add(sid)
                     atualizadas += self._aplicar_virada(sid, r, key, ext_hash, ctx, contagem)
+                elif virada:
+                    _conta(contagem, "repetido_no_arquivo")  # o criado nesta execução, como o classify
                 continue
             assert key is not None
             if _linha_apagada(r, ext_hash, key, apagados, vagas_apagadas):
@@ -3417,7 +3426,8 @@ class ExportContractImporter:
             conj = self._conjunto_da_linha(r)
             if conj is not None and conj[1]:
                 self._apply_conjunto_incompleto.append(_item_conjunto(ext_hash, conj[1], r))
-                observacoes = f"Projetos na planilha: {SEPARADOR_DOS_PROJETOS.join(_nomes_da_linha(r))}"
+                # 5000: o limite do serializer e da tela (o `create` não valida)
+                observacoes = f"Projetos na planilha: {SEPARADOR_DOS_PROJETOS.join(_nomes_da_linha(r))}"[:5000]
             elif conj is not None:
                 proj_id, proj_2_id = conj[0]
                 _conta(contagem, "conjunto_criado")
@@ -3648,7 +3658,7 @@ class ExportContractImporter:
         # evento que a carga não toca; só o ramo da disciplina, abaixo, troca a vaga 1 e tira o evento da lista.
         nomes = _nomes_da_linha(r)
         primeiro = self.resolve_projeto_agenda(
-            nomes[0] if len(nomes) > 1 else r.get("projeto") or "", r.get("disciplina") or ""
+            nomes[0] if conj is not None else r.get("projeto") or "", r.get("disciplina") or ""
         )
         if primeiro is not None and primeiro != s.projeto_id:
             _conta(c, "vaga_1_difere_da_planilha", f"s{s.id}")

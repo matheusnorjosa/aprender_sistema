@@ -1757,13 +1757,46 @@ def test_vir17d_coluna_projetos_em_texto_avisa_e_entra_com_um_projeto(tmp_path, 
         ),
         _sol(evento_id="EVVAZ", projetos="[]", hora_inicio="15:00", hora_fim="16:00"),
         _sol(evento_id="EVSEM", hora_inicio="17:00", hora_fim="18:00"),
+        _sol(evento_id="EVUM", projeto="UNI DUNI TÊ", projetos=_par(texto), hora_inicio="19:00", hora_fim="20:00"),
     ]
     path = _export(tmp_path, rows)
     dry = _dry(path)
-    assert dry["projetos_ilegivel"] == 3
+    assert dry["projetos_ilegivel"] == 4
     assert _virada(path)["virada_aplicada"] == dry
     novo = Solicitacao.objects.get(external_hash="EVTXT")
     assert (novo.projeto_id, novo.projeto_2_id, novo.observacoes) == (g.uni.id, None, "")
+
+
+def test_vir17d_evento_novo_em_duas_linhas_conta_a_repetida(tmp_path, m, g):
+    """Só a 1ª linha cria o evento; a 2ª não some sem registro, no ensaio e na gravação."""
+    rows = [
+        _linha_combo("UNI DUNI TÊ", "Cataventos", "MIUDEZAS E DESCOBERTAS", evento_id="EVC"),
+        _linha_combo(evento_id="EVC"),
+    ]
+    path = _export(tmp_path, rows)
+    dry = _dry(path)
+    assert dry["repetido_no_arquivo"] == 1
+    assert _virada(path)["virada_aplicada"] == dry
+    s = Solicitacao.objects.get(external_hash="EVC")
+    assert (s.projeto_id, s.projeto_2_id) == (g.uni.id, None)
+
+
+def test_vir17d_mesmo_projeto_repetido_e_linha_de_um_projeto(tmp_path, m, g):
+    path = _export(tmp_path, [_linha_combo("UNI DUNI TÊ", "Uni Duni Tê", evento_id="EVC")])
+    tally = _tally(path)
+    report = _virada(path)
+    s = Solicitacao.objects.get(external_hash="EVC")
+    assert (s.projeto_id, s.projeto_2_id, s.observacoes) == (g.uni.id, None, "")
+    assert tally["conjunto_fora_dos_combos"] == report["apply_conjunto_fora_dos_combos"] == []
+    assert tally["virada"]["conjunto_criado"] == 0
+    assert report["virada_aplicada"] == tally["virada"]
+
+
+def test_vir17d_observacoes_da_carga_cabem_no_limite_da_tela(tmp_path, m, g):
+    _virada(_export(tmp_path, [_linha_combo("UNI DUNI TÊ", "x" * 6000, evento_id="EVC")]))
+    observacoes = Solicitacao.objects.get(external_hash="EVC").observacoes
+    assert observacoes.startswith("Projetos na planilha: UNI DUNI TÊ / x")
+    assert len(observacoes) == 5000
 
 
 # ---------- CON-09: evento de formação sem Nº da formação vai para a lista do ensaio, sem barrar ----------

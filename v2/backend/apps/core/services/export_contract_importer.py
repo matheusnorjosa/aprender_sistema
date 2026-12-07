@@ -93,7 +93,13 @@ from apps.core.services.export_contract_projeto_resolver import (
 )
 from apps.core.services.resolvers import resolve_user_by_email, resolve_user_by_name
 from apps.core.services.solicitacao_create import resolve_initial_status
-from apps.core.services.solicitacao_projetos import ids_dos_projetos, par_de_projetos_invalido, projetos_do_evento
+from apps.core.services.solicitacao_projetos import (
+    SEPARADOR_DOS_PROJETOS,
+    combo_nao_permitido,
+    ids_dos_projetos,
+    par_de_projetos_invalido,
+    projetos_do_evento,
+)
 from apps.core.utils.cache_utils import invalidate_availability_cache
 from apps.core.validators import CPF_ABSENT, CPF_INVALID, classify_cpf, is_valid_cpf
 
@@ -555,6 +561,11 @@ def _parse_json_list(v: Any) -> list[Any]:
     except (ValueError, TypeError):
         return []
     return parsed if isinstance(parsed, list) else []
+
+
+def _nomes_da_linha(r: dict[str, str]) -> list[str]:
+    """Os nomes da coluna `projetos`, como a planilha escreveu."""
+    return [str(n).strip() for n in _parse_json_list(r.get("projetos")) if str(n).strip()]
 
 
 def _ids_proprios(rows: list[dict[str, str]]) -> set[str]:
@@ -1081,9 +1092,19 @@ def _motivo_conjunto(conj: tuple[list[int], str | None] | None, s: Solicitacao, 
     return None
 
 
-def _lista_conjunto(itens: list[dict[str, str]]) -> list[dict[str, str]]:
-    """A lista do dono em ordem fixa (`evento` = `evento_id` do evento novo ou `s<id>` do existente)."""
-    return sorted(itens, key=lambda i: (i["evento"], i["motivo"]))
+def _item_conjunto(evento: str, motivo: str, r: dict[str, str]) -> dict[str, str]:
+    """Item das listas do dono. Quando o motivo é da própria linha (fora dos combos), leva o texto dos projetos."""
+    item = {"evento": evento, "motivo": motivo}
+    if not motivo.startswith("conjunto_nao_aplicado:"):
+        item["projetos"] = SEPARADOR_DOS_PROJETOS.join(_nomes_da_linha(r))
+    return item
+
+
+def _lista_conjunto(itens: list[dict[str, str]], *, fora_dos_combos: bool = False) -> list[dict[str, str]]:
+    """Uma das duas listas do dono, em ordem fixa (`evento` = `evento_id` do evento novo ou `s<id>` do existente):
+    `conjunto_incompleto_eventos` (combo que a carga não completou) ou, com `fora_dos_combos`, a das linhas cujos
+    projetos não formam um combo válido."""
+    return sorted((i for i in itens if ("projetos" in i) == fora_dos_combos), key=lambda i: (i["evento"], i["motivo"]))
 
 
 def _apagados_no_sistema() -> tuple[set[str], set[tuple[int, int, datetime]]]:
@@ -1296,7 +1317,8 @@ class ExportContractImporter:
         self._criadas_nesta_execucao: set[str] = set()
         # #2035: `evento_id` que o apply não criou porque o dono tem CPF válido sem cadastro (lista real do apply).
         self._apply_sem_cadastro_eventos: list[str] = []
-        # #2036: evento de dois projetos que o apply deixou com um (lista do dono: `evento`, `motivo`).
+        # #2036: evento de mais de um projeto na planilha que o apply deixou com um (as duas listas do dono,
+        # separadas na saída por `_lista_conjunto`).
         self._apply_conjunto_incompleto: list[dict[str, str]] = []
         # #2035: pares (u<id> do e-mail, u<id> do CPF) em que a linha de participante aponta duas pessoas.
         self._email_cpf_divergente: set[tuple[int, int]] = set()
@@ -1335,14 +1357,14 @@ class ExportContractImporter:
         return res.projeto.id if res.status == "matched" and res.projeto else None
 
     def _conjunto_da_linha(self, r: dict[str, str]) -> tuple[list[int], str | None] | None:
-        """#2036: os projetos de uma linha de dois projetos. A coluna `projetos` é um array JSON lido com
+        """#2036: os projetos de uma linha de mais de um projeto. A coluna `projetos` é um array JSON lido com
         `json.loads`, nunca separado por vírgula ("ESCREVER, COMUNICAR E SER" é um nome só), e cada nome resolve
         como o `projeto` da linha (`resolve_projeto_agenda`). None = linha de um projeto (coluna vazia, ilegível
         ou com um nome): vale só a coluna `projeto`. Senão `(ids na ordem da planilha, motivo)`, com motivo
-        `conjunto_nao_resolve` (nome fora do catálogo) ou `conjunto_invalido` (par que fere a regra 2,
-        `par_de_projetos_invalido`, ou mais de dois nomes). Com motivo o evento fica com um projeto e vai para a
-        lista do dono."""
-        nomes = [str(n).strip() for n in _parse_json_list(r.get("projetos")) if str(n).strip()]
+        `conjunto_nao_resolve` (nome fora do catálogo) ou `conjunto_invalido` (fora dos combos,
+        `combo_nao_permitido`, como na API desde o VIR-17 F, ou par que fere a regra 2). Com motivo o evento fica
+        com um projeto e a linha vai para a lista `conjunto_fora_dos_combos`."""
+        nomes = _nomes_da_linha(r)
         if len(nomes) < 2:
             return None
         if self._pidx is None:
@@ -1354,7 +1376,7 @@ class ExportContractImporter:
                 return [], "conjunto_nao_resolve"
             projetos.append(res.projeto)
         ids = [p.id for p in projetos]
-        if len(projetos) != 2 or par_de_projetos_invalido(projetos[0], projetos[1]):
+        if combo_nao_permitido(*projetos) or par_de_projetos_invalido(projetos[0], projetos[1]):
             return ids, "conjunto_invalido"
         return ids, None
 
@@ -2106,7 +2128,7 @@ class ExportContractImporter:
             # (o resto da linha resolve); os `evento_id` vão em `solicitante_cpf_sem_cadastro_eventos`.
             reject_reasons = {"fim_antes_do_inicio": 0, "solicitante_cpf_sem_cadastro": 0}
             sem_cadastro_eventos: list[str] = []
-            # #2036: linha de dois projetos cujo evento fica com um (lista do dono; a mesma do apply).
+            # #2036: linha de mais de um projeto cujo evento fica com um (listas do dono; as mesmas do apply).
             conjunto_incompleto: list[dict[str, str]] = []
             # CON-09: evento NOVO de formação, não cancelado e de hoje em diante, sem Nº da formação válido. A carga
             # não barra (o evento entra); a lista (só `evento_id`) é para corrigir na planilha antes de gravar.
@@ -2200,7 +2222,7 @@ class ExportContractImporter:
                     plano = self._plano_virada(sol, r, key, tocado, parts_por_sol.get(sid_antigo, []), [], ctx)
                     _somar_contagem(contagem, plano["c"])
                     if plano["conjunto"]:
-                        conjunto_incompleto.append({"evento": f"s{sid_antigo}", "motivo": plano["conjunto"]})
+                        conjunto_incompleto.append(_item_conjunto(f"s{sid_antigo}", plano["conjunto"], r))
                     if plano["marca"]:
                         sol.publicado_fora_do_sistema = True  # espelha o apply para a linha seguinte do evento
                     tally["would_update" if plano["c"]["evento_atualizado"] else "would_skip_same"] += 1
@@ -2232,7 +2254,7 @@ class ExportContractImporter:
                         plano = self._plano_virada(sol, r, key, tocado, parts_por_sol.get(sid, []), parts_csv, ctx)
                         _somar_contagem(contagem, plano["c"])
                         if plano["conjunto"]:
-                            conjunto_incompleto.append({"evento": f"s{sid}", "motivo": plano["conjunto"]})
+                            conjunto_incompleto.append(_item_conjunto(f"s{sid}", plano["conjunto"], r))
                         tally["would_update" if plano["c"]["evento_atualizado"] else "would_skip_same"] += 1
                         continue
                 elif _linha_apagada(r, ext_hash, key, apagados, vagas_apagadas):
@@ -2266,7 +2288,7 @@ class ExportContractImporter:
                         _conta(contagem, "marca_fora_do_sistema")
                     conj = self._conjunto_da_linha(r)
                     if conj is not None and conj[1]:
-                        conjunto_incompleto.append({"evento": ext_hash, "motivo": conj[1]})
+                        conjunto_incompleto.append(_item_conjunto(ext_hash, conj[1], r))
                     elif conj is not None:
                         _conta(contagem, "conjunto_criado")
                     if (
@@ -2284,6 +2306,7 @@ class ExportContractImporter:
             tally["reject_reasons"] = reject_reasons
             tally["solicitante_cpf_sem_cadastro_eventos"] = sorted(sem_cadastro_eventos)
             tally["conjunto_incompleto_eventos"] = _lista_conjunto(conjunto_incompleto)
+            tally["conjunto_fora_dos_combos"] = _lista_conjunto(conjunto_incompleto, fora_dos_combos=True)
             tally["formacao_sem_numero"] = len(formacao_sem_numero)
             tally["formacao_sem_numero_eventos"] = sorted(formacao_sem_numero)
             if virada:
@@ -2771,8 +2794,9 @@ class ExportContractImporter:
             ],
             # `evento_id` que o apply NÃO criou porque o dono tem CPF válido sem cadastro (vazio sem apply).
             "apply_solicitante_cpf_sem_cadastro_eventos": sorted(self._apply_sem_cadastro_eventos),
-            # #2036: evento de dois projetos que o apply deixou com um, com o motivo (vazio sem apply).
+            # #2036: combo que o apply não completou, e linha fora dos combos, com o motivo (vazias sem apply).
             "apply_conjunto_incompleto_eventos": _lista_conjunto(self._apply_conjunto_incompleto),
+            "apply_conjunto_fora_dos_combos": _lista_conjunto(self._apply_conjunto_incompleto, fora_dos_combos=True),
             "protected_fields": {k: sorted(v) for k, v in PROTECTED_FIELDS.items()},
             **({"virada_aplicada": self._virada_aplicada} if self.mode == "virada" else {}),
         }
@@ -3359,12 +3383,14 @@ class ExportContractImporter:
             marca = virada and _marca_da_linha(r)
             if marca:
                 _conta(contagem, "marca_fora_do_sistema")
-            # #2036: linha de dois projetos nasce com as duas vagas, na ordem da planilha; o par que não resolve
-            # ou fere a regra 2 nasce só com o projeto da linha e vai para a lista do dono.
+            # #2036: o combo nasce com as duas vagas, na ordem da planilha; a linha fora dos combos (ou que não
+            # resolve) nasce só com o projeto da linha, guarda o texto nas observações e vai para a lista do dono.
             proj_2_id: int | None = None
+            observacoes = ""
             conj = self._conjunto_da_linha(r)
             if conj is not None and conj[1]:
-                self._apply_conjunto_incompleto.append({"evento": ext_hash, "motivo": conj[1]})
+                self._apply_conjunto_incompleto.append(_item_conjunto(ext_hash, conj[1], r))
+                observacoes = f"Projetos na planilha: {SEPARADOR_DOS_PROJETOS.join(_nomes_da_linha(r))}"
             elif conj is not None:
                 proj_id, proj_2_id = conj[0]
                 _conta(contagem, "conjunto_criado")
@@ -3401,6 +3427,7 @@ class ExportContractImporter:
                 external_hash=ext_hash,
                 solicitante_procedencia=(r.get("solicitante_procedencia") or "").strip()[:30],
                 publicado_fora_do_sistema=marca,
+                observacoes=observacoes,
             )
             Participation.objects.get_or_create(
                 solicitacao=sol, usuario_id=coord_id, role=Participation.Role.COORDENADOR
@@ -3446,7 +3473,7 @@ class ExportContractImporter:
         plano = self._plano_virada(s, r, key, _tocado(s, logs, admin), parts, ctx["parts_csv"].get(ext_hash, []), ctx)
         _somar_contagem(contagem, plano["c"])
         if plano["conjunto"]:
-            self._apply_conjunto_incompleto.append({"evento": f"s{sid}", "motivo": plano["conjunto"]})
+            self._apply_conjunto_incompleto.append(_item_conjunto(f"s{sid}", plano["conjunto"], r))
         return 1 if self._executar_plano_virada(s, plano) else 0
 
     # ── carga da virada: um evento existente por vez (classify e apply usam o mesmo plano) ──

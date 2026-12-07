@@ -566,7 +566,7 @@ def test_29_petrolina_fica_com_os_dois_projetos(tmp_path, m, g, log):
     assert dry["projeto_diverge"] == 0, "linha de dois projetos não passa pelo ramo da disciplina"
     assert dry["conjunto_preenchido"] == 1
     assert dry["conjunto_preenchido_sobre_trava"] == ({} if log is None else {f"s{s.id}": 1})
-    _virada(path)
+    assert _virada(path)["virada_aplicada"] == dry
     s.refresh_from_db()
     assert (s.projeto_id, s.projeto_2_id) == (g.miu.id, g.uni.id)
     assert s.status == "aprovado"
@@ -1326,11 +1326,21 @@ def test_2036_nome_com_virgula_nao_se_parte(tmp_path, m, g):
         _linha_combo("ESCREVER, COMUNICAR E SER", evento_id="EVU"),
     ]
     report = _virada(_export(tmp_path, rows))
-    assert report["apply_conjunto_incompleto_eventos"] == []
-    combo = Solicitacao.objects.get(external_hash="EVC")
-    assert (combo.projeto_id, combo.projeto_2_id) == (ecs.id, loc.id)
+    par = Solicitacao.objects.get(external_hash="EVC")
+    assert (par.projeto_id, par.projeto_2_id) == (ecs.id, None), "o par não é combo: um projeto"
+    assert par.observacoes == "Projetos na planilha: ESCREVER, COMUNICAR E SER / LER, OUVIR E CONTAR"
     unico = Solicitacao.objects.get(external_hash="EVU")
-    assert (unico.projeto_id, unico.projeto_2_id) == (ecs.id, None)
+    assert (unico.projeto_id, unico.projeto_2_id, unico.observacoes) == (ecs.id, None, "")
+    assert loc.id not in (par.projeto_id, par.projeto_2_id)
+    # `conjunto_invalido`, e não `conjunto_nao_resolve`: os dois nomes com vírgula resolveram
+    assert report["apply_conjunto_fora_dos_combos"] == [
+        {
+            "evento": "EVC",
+            "motivo": "conjunto_invalido",
+            "projetos": "ESCREVER, COMUNICAR E SER / LER, OUVIR E CONTAR",
+        }
+    ]
+    assert report["apply_conjunto_incompleto_eventos"] == []
 
 
 def test_2036_cataventos_nao_vira_a_serie(tmp_path, m, g):
@@ -1416,14 +1426,16 @@ def test_2036_projeto_do_evento_fora_do_par_vai_para_a_lista(tmp_path, m, g):
 
 def test_2036_segundo_fora_do_catalogo_entra_com_um_e_vai_para_a_lista(tmp_path, m, g):
     path = _export(tmp_path, [_linha_combo("UNI DUNI TÊ", "Projeto Que Nao Existe", evento_id="EVC")])
-    esperado = [{"evento": "EVC", "motivo": "conjunto_nao_resolve"}]
+    texto = "UNI DUNI TÊ / Projeto Que Nao Existe"
+    esperado = [{"evento": "EVC", "motivo": "conjunto_nao_resolve", "projetos": texto}]
     tally = ExportContractImporter(path=path, mode="virada").run()["por_entidade"]["solicitacao"]
-    assert tally["conjunto_incompleto_eventos"] == esperado
-    assert tally["virada"]["conjunto_criado"] == 0
     report = _virada(path)
-    assert report["apply_conjunto_incompleto_eventos"] == esperado
     s = Solicitacao.objects.get(external_hash="EVC")
     assert (s.projeto_id, s.projeto_2_id) == (g.uni.id, None)
+    assert s.observacoes == f"Projetos na planilha: {texto}"
+    assert tally["virada"]["conjunto_criado"] == 0
+    assert tally["conjunto_fora_dos_combos"] == report["apply_conjunto_fora_dos_combos"] == esperado
+    assert tally["conjunto_incompleto_eventos"] == report["apply_conjunto_incompleto_eventos"] == []
 
 
 def test_2036_par_invalido_entra_com_um_e_vai_para_a_lista(tmp_path, m, g):
@@ -1434,18 +1446,20 @@ def test_2036_par_invalido_entra_com_um_e_vai_para_a_lista(tmp_path, m, g):
         _linha_combo("UNI DUNI TÊ", "Projeto Outra Gerencia", evento_id="EVC"),
     ]
     path = _export(tmp_path, rows)
+    texto = "UNI DUNI TÊ / Projeto Outra Gerencia"
     esperado = [
-        {"evento": "EVC", "motivo": "conjunto_invalido"},
-        {"evento": f"s{s.id}", "motivo": "conjunto_invalido"},
+        {"evento": "EVC", "motivo": "conjunto_invalido", "projetos": texto},
+        {"evento": f"s{s.id}", "motivo": "conjunto_invalido", "projetos": texto},
     ]
     tally = ExportContractImporter(path=path, mode="virada").run()["por_entidade"]["solicitacao"]
-    assert tally["conjunto_incompleto_eventos"] == esperado
     report = _virada(path)
-    assert report["apply_conjunto_incompleto_eventos"] == esperado
     novo = Solicitacao.objects.get(external_hash="EVC")
     assert (novo.projeto_id, novo.projeto_2_id) == (g.uni.id, None)
+    assert novo.observacoes == f"Projetos na planilha: {texto}"
     s.refresh_from_db()
-    assert s.projeto_2_id is None
+    assert (s.projeto_2_id, s.observacoes) == (None, ""), "o existente não muda"
+    assert tally["conjunto_fora_dos_combos"] == report["apply_conjunto_fora_dos_combos"] == esperado
+    assert tally["conjunto_incompleto_eventos"] == []
 
 
 def test_2036_linha_incompleta_preenche_o_evento_existente(tmp_path, m, g):
@@ -1478,6 +1492,8 @@ def test_2036_dry_run_igual_ao_apply_e_segunda_execucao_idempotente(tmp_path, m,
     report = _virada(path)
     assert report["virada_aplicada"] == tally["virada"]
     assert report["apply_conjunto_incompleto_eventos"] == tally["conjunto_incompleto_eventos"]
+    assert report["apply_conjunto_fora_dos_combos"] == tally["conjunto_fora_dos_combos"]
+    assert [i["evento"] for i in tally["conjunto_fora_dos_combos"]] == ["EVX"]
     assert (tally["virada"]["conjunto_preenchido"], tally["virada"]["conjunto_criado"]) == (1, 1)
 
     estado = sorted(Solicitacao.objects.values_list("external_hash", "projeto_id", "projeto_2_id", "status"))
@@ -1549,6 +1565,75 @@ def test_2036_comando_em_texto_mostra_a_lista(tmp_path, m, g):
         stdout=out,
     )
     assert f"apply_conjunto_incompleto_eventos=[{{'evento': 's{s.id}'" in out.getvalue()
+
+
+# ---------- VIR-17 D PR 2: combos só nos 3 pares ----------
+def _tally(path: str, mode: str = "virada") -> dict[str, Any]:
+    return ExportContractImporter(path=path, mode=mode).run()["por_entidade"]["solicitacao"]
+
+
+@pytest.mark.parametrize("mode", ["virada", "create-only"])
+@pytest.mark.parametrize(
+    "nomes",
+    [("Cataventos", "MIUDEZAS E DESCOBERTAS"), ("UNI DUNI TÊ", "Cataventos", "MIUDEZAS E DESCOBERTAS")],
+    ids=["par_fora_dos_combos", "trio"],
+)
+def test_vir17d_fora_dos_combos_entra_com_o_projeto_da_coluna(tmp_path, m, g, nomes, mode):
+    """Par da mesma gerência e fluxo que não é combo, e trio: um evento com o projeto da coluna `projeto`, o texto
+    da planilha nas observações e a linha na lista nova, nos dois modos."""
+    path = _export(tmp_path, [_sol(evento_id="EVC", projeto=nomes[-1], projetos=_par(*nomes))])
+    tally = _tally(path, mode)
+    report = ExportContractImporter(path=path, mode=mode, apply=True, allow=("solicitacao", "participation")).run()
+    s = Solicitacao.objects.get(external_hash="EVC")
+    assert (s.projeto_id, s.projeto_2_id, s.projeto_3_id) == (g.miu.id, None, None)
+    texto = " / ".join(nomes)
+    assert s.observacoes == f"Projetos na planilha: {texto}"
+    esperado = [{"evento": "EVC", "motivo": "conjunto_invalido", "projetos": texto}]
+    assert tally["conjunto_fora_dos_combos"] == report["apply_conjunto_fora_dos_combos"] == esperado
+    assert tally["conjunto_incompleto_eventos"] == report["apply_conjunto_incompleto_eventos"] == []
+
+
+def test_vir17d_combo_que_fere_a_regra_2_continua_fora(tmp_path, m, g):
+    sup = Gerencia.objects.get(nome="SUPERINTENDENCIA")
+    lendo = ProjetoFactory(nome="Novo Lendo", fluxo="SUPER", gerencia=sup)
+    ProjetoFactory(nome="PROJETO AMMA", fluxo="SUPER", gerencia=GerenciaFactory())
+    path = _export(tmp_path, [_linha_combo("Novo Lendo", "PROJETO AMMA", evento_id="EVC")])
+    tally = _tally(path)
+    _virada(path)
+    s = Solicitacao.objects.get(external_hash="EVC")
+    assert (s.projeto_id, s.projeto_2_id) == (lendo.id, None)
+    assert [i["motivo"] for i in tally["conjunto_fora_dos_combos"]] == ["conjunto_invalido"]
+
+
+def test_vir17d_existente_com_par_fora_dos_combos_nao_ganha_o_segundo(tmp_path, m, g):
+    livre = _existente(m, "EV1", projeto=g.cat)
+    tocado = _existente(m, "EV2", projeto=g.cat)
+    _log_tela(tocado)
+    rows = [_linha_combo("Cataventos", "MIUDEZAS E DESCOBERTAS", evento_id=e) for e in ("EV1", "EV2")]
+    path = _export(tmp_path, rows)
+    tally = _tally(path)
+    report = _virada(path)
+    livre.refresh_from_db()
+    assert (livre.projeto_id, livre.projeto_2_id, livre.observacoes) == (g.cat.id, None, "")
+    assert tally["virada"]["conjunto_preenchido"] == 0
+    assert tally["conjunto_fora_dos_combos"] == report["apply_conjunto_fora_dos_combos"]
+    assert [i["evento"] for i in tally["conjunto_fora_dos_combos"]] == sorted([f"s{livre.id}", f"s{tocado.id}"])
+    assert tally["conjunto_incompleto_eventos"] == [], "cada linha entra numa lista só"
+
+
+def test_vir17d_comando_em_texto_mostra_a_lista_fora_dos_combos(tmp_path, m, g):
+    path = _export(tmp_path, [_linha_combo("Cataventos", "MIUDEZAS E DESCOBERTAS", evento_id="EVC")])
+    out = io.StringIO()
+    call_command("import_export_contract", "--path", path, "--mode", "virada", stdout=out)
+    assert "    conjunto_fora_dos_combos=[{'evento': 'EVC'" in out.getvalue()
+    out = io.StringIO()
+    call_command(
+        "import_export_contract",
+        *("--path", path, "--mode", "virada", "--apply"),
+        *("--allow-entity", "solicitacao", "--allow-entity", "participation"),
+        stdout=out,
+    )
+    assert "apply_conjunto_fora_dos_combos=[{'evento': 'EVC'" in out.getvalue()
 
 
 # ---------- CON-09: evento de formação sem Nº da formação vai para a lista do ensaio, sem barrar ----------

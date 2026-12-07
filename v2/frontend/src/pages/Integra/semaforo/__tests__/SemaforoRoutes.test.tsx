@@ -100,7 +100,7 @@ describe('Semáforo — Mapa da plataforma como índice (v3_p01)', { timeout: 60
       'Gestora pedagógica“Quais formações observar e quais coordenadores precisam de apoio?”Entra em: Tela 6 · Painel da gestora pedagógicaParticipa da Tela 1 · Comitê',
       // O cartão do coordenador é também o do formador, sem o selo "sugestão".
       'Coordenador pedagógico e formador“O que preciso fazer para meus municípios fecharem o ciclo no verde?”Começa na Tela 7.0 · Início no municípioEntra em: Tela 7.1 · Painel do cicloRegistra na 7.2 e envia o relatório na 7.3',
-      'Relacionamento e distribuidores“Recebi um contato do município. Onde registro?”Entra em: Tela 8 · Registro de ocorrência',
+      'Relacionamento e Comercial“Recebi um contato do município. Onde registro?”Entra em: Tela 8 · Registro de ocorrência',
       'Líder do NFP“Como está a rede como um todo?”Entra em: Tela 5 · Semáforo (consulta)Abre a Tela 2 · Ficha do município',
       'Articuladores municipais“Como avalio a parceria em poucos minutos?”Entra em: Tela 10 · Pesquisa no celularSem login, por link ou QR Code',
       'Ponto de encontroEm destaque.Tela 2 · Ficha do municípioUm clique no nome de qualquer município, em qualquer tela, abre a ficha completa.',
@@ -189,7 +189,7 @@ describe('Semáforo — rotas da seção 2.1', { timeout: 60000 }, () => {
     ['coordenador/relatorio', 'Tela 7.3 · Coordenador pedagógico · Fim do ciclo', 'os números do ciclo estão certos e posso enviar?', null],
     // Cada porta tem o título da sua zona no desenho (WCAG 2.4.6). Na ocorrência, a seção "Nova ocorrência" é o próprio
     // formulário: um título acima dele repetiria o h1 (WCAG 1.3.1).
-    ['ocorrencia/nova', 'Tela 8 · Relacionamento e distribuidores', 'recebi um contato do município: como registro em menos de um minuto?', null],
+    ['ocorrencia/nova', 'Tela 8 · Relacionamento e Comercial', 'recebi um contato do município ou um município novo: como registro em menos de um minuto?', null],
     // A Tela 9 (PR J): o município e as zonas do desenho, sem título acima delas.
     ['escuta/nova', 'Tela 9 · Gestora de referência', 'o que o município disse na reunião, e o cronograma confere com o que foi relatado?', null],
     // Dentro do celular, só a pesquisa: a faixa já diz "Pesquisa da parceria".

@@ -376,8 +376,8 @@ export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemafo
     case 'anotacao':
       return { ...estado, anotacoes: [acao.anotacao, ...estado.anotacoes] };
     case 'coordenador': {
-      const { acoes_plano, registros, cartoes, datas_ancora } = acao.mudar(d);
-      return { ...estado, dados: { ...d, acoes_plano, registros, cartoes, datas_ancora } };
+      const { acoes_plano, registros, cartoes, datas_ancora, municipios } = acao.mudar(d);
+      return { ...estado, dados: { ...d, acoes_plano, registros, cartoes, datas_ancora, municipios } };
     }
     case 'parametros': {
       // O prazo novo da pesquisa vale também para as respostas que já estavam no ciclo aberto: o `no_prazo` delas é

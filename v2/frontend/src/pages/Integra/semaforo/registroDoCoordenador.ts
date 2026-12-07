@@ -8,16 +8,18 @@
  * coordenador (`situacaoDaAcao`, motor2). O coordenador da porta é o das telas 7.1 e 7.3 (`coordenadorDaDemonstracao`).
  */
 import { situacaoDaAcao } from './acoesDoCoordenador';
+import { cicloDaData } from './calendario';
 import { diaDoCiclo } from './cicloDoCoordenador';
 import { ACOES_DO_PLANO, planoDeReferencia } from './coordenador';
 import { ETAPAS_DO_CARTAO, type DadosSemaforo } from './dados';
 import { somarDiasUteisComFeriados } from './feriados';
 import { FAMILIAS_DO_FORMADOR } from './navegacao';
+import { PARAMETROS_PADRAO } from './parametros';
 import { emDiaUtil } from './regras';
-import type { AcaoPlano, CartaoEtapas, Conducao, DataAncora, Familia, Modalidade, RegistroAtividade, ResponsavelEtapa } from './tipos';
+import type { AcaoPlano, AcoesDoComercial, CartaoEtapas, Conducao, DataAncora, Familia, Modalidade, RegistroAtividade, ResponsavelEtapa } from './tipos';
 
 /** O que o registro do coordenador muda nos dados. */
-export type ColetasDoRegistro = Pick<DadosSemaforo, 'acoes_plano' | 'registros' | 'cartoes' | 'datas_ancora'>;
+export type ColetasDoRegistro = Pick<DadosSemaforo, 'acoes_plano' | 'registros' | 'cartoes' | 'datas_ancora' | 'municipios'>;
 
 /** Os prazos do caminho de início, em dias úteis (i4 p08; d3 p19; Tela 11, "1º contato com a SME"). */
 export const PRAZOS_DO_INICIO = {
@@ -212,10 +214,46 @@ export function previaDoPlano(alinhamento: string): { primeira: string; segunda:
 
 const proximo = (lista: readonly { id: number }[]): number => lista.reduce((max, x) => Math.max(max, x.id), 0) + 1;
 
-/** E-4: a gestora de referência cria a data do alinhamento; o coordenador confirma depois. */
-export function informarAlinhamento(c: ColetasDoRegistro, i: InicioNoMunicipio, data: string): ColetasDoRegistro {
+/**
+ * Tela 8, passo 2: as ações 1 e 2 feitas, o coordenador é avisado (hoje) e o início aparece na Tela 7.0, com a ação 3
+ * em 5 dias úteis. Sem a data do alinhamento, a ação 4 fica com um prazo provisório (o contato e mais a articulação
+ * virtual), que `informarAlinhamento` troca. O coordenador sem projeto no município ganha um, "a definir": é por ele que
+ * a carteira e o sino acham o município.
+ */
+export function registrarInicio(
+  c: ColetasDoRegistro,
+  { municipio, coordenador, ...comercial }: AcoesDoComercial & { municipio: number; coordenador: number },
+  hoje: string,
+): ColetasDoRegistro {
+  const { articulacao_virtual } = PARAMETROS_PADRAO.prazos_plano;
+  const informado: DataAncora = { id: proximo(c.datas_ancora), municipio, coordenador, tipo: 'coordenador_informado', data: hoje, comercial };
+  const id = proximo(c.acoes_plano);
+  const acao = (numero: 3 | 4, dias: number): AcaoPlano => {
+    const prazo = somarDiasUteisComFeriados(hoje, dias);
+    return { id: id + numero - 3, municipio, coordenador, acao: numero, familia: 'E', data_planejada: prazo, prazo, situacao: situacaoDaAcao(prazo, null, hoje) };
+  };
+  const idDoProjeto = c.municipios.flatMap((m) => m.projetos).reduce((max, p) => Math.max(max, p.id), 20000) + 1;
+  return {
+    ...c,
+    datas_ancora: [...c.datas_ancora, informado],
+    acoes_plano: [...c.acoes_plano, acao(3, PRAZOS_DO_INICIO.contato), acao(4, PRAZOS_DO_INICIO.contato + articulacao_virtual)],
+    municipios: c.municipios.map((m) =>
+      m.id !== municipio || m.projetos.some((p) => p.coordenador === coordenador)
+        ? m
+        : { ...m, projetos: [...m.projetos, { id: idDoProjeto, nome: 'a definir', coordenador, articulador: m.projetos[0]!.articulador, desde: cicloDaData(hoje) }] },
+    ),
+  };
+}
+
+/** E-4: a gestora de referência cria a data do alinhamento; o coordenador confirma depois. O prazo da ação 4 sai dela. */
+export function informarAlinhamento(c: ColetasDoRegistro, i: InicioNoMunicipio, data: string, hoje: string): ColetasDoRegistro {
   const ancora: DataAncora = { id: proximo(c.datas_ancora), municipio: i.municipio, coordenador: i.coordenador, tipo: 'reuniao_alinhamento', data, confirmada_em: null };
-  return { ...c, datas_ancora: [...c.datas_ancora, ancora] };
+  const prazo = prazosDaArticulacao(data).remota;
+  return {
+    ...c,
+    datas_ancora: [...c.datas_ancora, ancora],
+    acoes_plano: c.acoes_plano.map((a) => (a.id === i.articulacao.id ? { ...a, data_planejada: prazo, prazo, situacao: situacaoDaAcao(prazo, null, hoje) } : a)),
+  };
 }
 
 /** E-4: o coordenador confirma a data do alinhamento que a gestora criou. */

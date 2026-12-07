@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
+import { avisosDaDemonstracao, avisosDoPerfil } from '../avisos';
 import { coordenadorDaDemonstracao } from '../cicloDoCoordenador';
 import { previaDoIndicador3 } from '../coordenador';
 import { DEMONSTRACAO_DO_COORDENADOR, gerarDadosSemaforo } from '../dados';
@@ -28,6 +29,7 @@ import {
   previstoParaHoje,
   registrarAtividade,
   registrarEtapa,
+  registrarInicio,
 } from '../registroDoCoordenador';
 
 const dados = gerarDadosSemaforo();
@@ -76,7 +78,7 @@ describe('o caminho de início (Tela 7.0)', () => {
     const semAlinhamento = { ...dados, datas_ancora: dados.datas_ancora.filter((d) => d.id !== inicio!.alinhamento!.id) };
     const [sem] = iniciosNoMunicipio(semAlinhamento, { municipio: novo, coordenador: demo });
     expect(passosDoInicio(sem!, hoje)).toEqual(['feito', 'fazer_agora', 'a_seguir', 'a_seguir']);
-    const informado = informarAlinhamento(semAlinhamento, sem!, '2026-12-04');
+    const informado = informarAlinhamento(semAlinhamento, sem!, '2026-12-04', hoje);
     const [aConfirmar] = iniciosNoMunicipio(informado, { municipio: novo, coordenador: demo });
     expect(aConfirmar!.alinhamento?.confirmada_em).toBeNull();
     expect(passosDoInicio(aConfirmar!, hoje)[1]).toBe('fazer_agora');
@@ -215,5 +217,40 @@ describe('o registro rápido (Tela 7.2)', () => {
 
   it('a faixa do celular diz o ciclo e o dia', () => {
     expect(cicloEDia('2026.4', '2026-12-07')).toBe('Ciclo 4 · dia 49');
+  });
+});
+
+describe('o início dos 32 passos (Tela 8, ações 1 e 2)', () => {
+  const sobral = idDe({ nome: 'Sobral', uf: 'CE' });
+  const pedido = { municipio: sobral, coordenador: demo, ordem: '2026-11-03', entrega: '2026-11-23', boas_vindas: '2026-12-04', nova_venda: false };
+
+  it('registrar o passo 2 abre o início na 7.0: informado hoje, a ação 3 em 5 dias úteis, o projeto e o aviso no sino', () => {
+    const depois = registrarInicio(dados, pedido, hoje);
+    const [inicio] = iniciosNoMunicipio(depois, { municipio: sobral, coordenador: demo });
+    expect(inicio!.informado).toMatchObject({ data: hoje, comercial: { ordem: '2026-11-03', entrega: '2026-11-23', boas_vindas: '2026-12-04', nova_venda: false } });
+    expect(inicio!.contato).toMatchObject({ acao: 3, familia: 'E', prazo: somarDiasUteisComFeriados(hoje, 5) });
+    expect(inicio!.contatoFeito).toBeNull();
+    expect(inicio!.alinhamento).toBeNull();
+    // Sem alinhamento, a ação 4 fica com um prazo provisório: o contato e mais a articulação virtual.
+    expect(inicio!.articulacao.prazo).toBe(somarDiasUteisComFeriados(hoje, 10));
+    expect(depois.municipios.find((m) => m.id === sobral)!.projetos.at(-1)).toMatchObject({ nome: 'a definir', coordenador: demo, desde: dados.ciclo_atual });
+    const avisos = avisosDaDemonstracao({ ...dados, ...depois }, []);
+    const carteira = new Set(depois.municipios.filter((m) => m.projetos.some((p) => p.coordenador === demo)).map((m) => m.id));
+    expect(avisosDoPerfil(avisos, 'coordenador', carteira, demo).map((a) => a.texto)).toContain('Sobral-CE entrou na sua carteira: 1º contato com a SME até 14/12.');
+    expect(new Set(depois.acoes_plano.map((a) => a.id)).size).toBe(depois.acoes_plano.length);
+  });
+
+  it('a data do alinhamento leva a ação 4 para 5 dias úteis depois dela', () => {
+    const depois = registrarInicio(dados, pedido, hoje);
+    const [inicio] = iniciosNoMunicipio(depois, { municipio: sobral, coordenador: demo });
+    const [alinhado] = iniciosNoMunicipio(informarAlinhamento(depois, inicio!, '2026-12-08', hoje), { municipio: sobral, coordenador: demo });
+    expect(alinhado!.articulacao).toMatchObject({ prazo: prazosDaArticulacao('2026-12-08').remota, data_planejada: prazosDaArticulacao('2026-12-08').remota });
+  });
+
+  it('um início para outro coordenador não troca o coordenador da porta da demonstração', () => {
+    for (const c of dados.coordenadores) {
+      const depois = registrarInicio(dados, { ...pedido, coordenador: c.id }, hoje);
+      expect(coordenadorDaDemonstracao({ ...dados, ...depois }), c.nome).toBe(demo);
+    }
   });
 });

@@ -237,6 +237,9 @@ async function montarOcorrencia(page: Page): Promise<void> {
   await main.getByRole('radio', { name: 'Reclamação' }).check();
   await main.getByLabel('Status').selectOption('respondida');
   await expect(main.getByLabel('Data da resposta')).toBeVisible();
+  // A zona 6 ("Início dos 32 passos") com os erros de cada campo, o estado mais alto dela.
+  await main.getByRole('button', { name: 'Registrar início' }).click();
+  await expect(main.getByText('Escolha o(a) coordenador(a).')).toBeVisible();
 }
 
 /**

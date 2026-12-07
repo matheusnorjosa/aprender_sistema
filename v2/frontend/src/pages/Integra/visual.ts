@@ -68,6 +68,8 @@ export const VISUAL_SEMAFORO = {
   reservadoFundo: '#fdf3f2',
   reservadoBorda: '#f2c3c0',
   linhaOcorrencia: '#fffbf0',
+  /** O azul do Interfaces de 07/12 para o que está a caminho (Tela 8, passo 3; Tela 7.0, o aviso): texto a mais de 6:1. */
+  azul: { fundo: '#edf4fd', borda: '#7ea6e0', texto: '#1f56a8' },
   /** Selos e pílulas (L1 a L3): fundo claro e texto escuro de cada tom. */
   tons: {
     verde: { fundo: '#e3f5e9', texto: '#1e7a3d' },

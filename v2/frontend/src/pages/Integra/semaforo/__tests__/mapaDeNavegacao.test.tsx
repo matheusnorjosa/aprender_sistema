@@ -129,7 +129,7 @@ const MENUS: readonly (readonly [string, string, string, Menu])[] = [
     ],
   ],
   [
-    'Relacionamento e distribuidores',
+    'Relacionamento e Comercial',
     'Relacionamento',
     'ocorrencia/nova',
     [
@@ -221,7 +221,7 @@ describe('Semáforo — menu de cada perfil (G2, tabela 1.2)', { timeout: 60000 
     ['rede', 'Coordenador pedagógico', 'coordenador', 'Meu ciclo'],
     ['comite', 'Coordenador pedagógico', 'coordenador', 'Meu ciclo'],
     ['comite', 'Formador', 'formador', 'Meu ciclo'],
-    ['comite', 'Relacionamento e distribuidores', 'relacionamento', 'Minhas ocorrências'],
+    ['comite', 'Relacionamento e Comercial', 'relacionamento', 'Minhas ocorrências'],
   ] as const)('aberto %s direto, o "Ver como" troca para %s na primeira tentativa', async (rota, perfil, chave, item) => {
     const user = userEvent.setup();
     abrir(`${R}/${rota}`);
@@ -389,7 +389,7 @@ describe('Semáforo — links do Mapa da plataforma (N47 e M-08)', { timeout: 60
     ['Gestora pedagógica', 'Tela 6 · Painel da gestora pedagógica', 'pedagogica', 'Gestora pedagógica'],
     // V-02: o cartão é do coordenador e do formador; o "Entra em" leva à 7.1 com o perfil do coordenador.
     ['Coordenador pedagógico e formador', 'Tela 7.1 · Painel do ciclo', 'coordenador', 'Coordenador'],
-    ['Relacionamento e distribuidores', 'Tela 8 · Registro de ocorrência', 'ocorrencia/nova', 'Relacionamento'],
+    ['Relacionamento e Comercial', 'Tela 8 · Registro de ocorrência', 'ocorrencia/nova', 'Relacionamento'],
     ['Líder do NFP', 'Tela 5 · Semáforo (consulta)', 'rede', 'Líder do NFP'],
     ['Articuladores municipais', 'Tela 10 · Pesquisa no celular', 'pesquisa', null],
   ];

@@ -116,6 +116,17 @@ export interface DataAncora {
    * confirmou; sem o campo, a data já veio confirmada (o plano de referência do gerador).
    */
   confirmada_em?: string | null;
+  /** Só no `coordenador_informado` que veio da Tela 8: as ações 1 e 2, do Comercial e do Relacionamento. */
+  comercial?: AcoesDoComercial;
+}
+
+/** Ações 1 (entrega dos materiais) e 2 (boas-vindas), registradas na Tela 8; datas AAAA-MM-DD. */
+export interface AcoesDoComercial {
+  ordem: string;
+  entrega: string;
+  boas_vindas: string;
+  /** "Nova venda" (município que já é da carteira) em vez de "Novo município". */
+  nova_venda: boolean;
 }
 
 /** A situação da ação do plano (d3 p15; L12): separada da situação das tarefas de resposta à cor. */
@@ -274,7 +285,7 @@ export interface Ocorrencia {
   tipo: TipoOcorrencia;
   // Os campos abaixo vêm da Tela 8 (V2 p5 e p8); as ocorrências registradas antes dela não os têm.
   canal?: CanalOcorrencia;
-  /** No fluxo único, quem trouxe a ocorrência: o Relacionamento ou um distribuidor (a "Origem" da Tela 8, V2 p10). */
+  /** No fluxo único, quem trouxe a ocorrência: o Relacionamento ou o Comercial (a chave segue "distribuidor", V2 p10). */
   trazida_por?: 'relacionamento' | 'distribuidor';
   /**
    * O que o município relatou, com as palavras dele (Tela 8; na Tela 9, o que foi relatado na reunião). A do momento

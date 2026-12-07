@@ -132,7 +132,7 @@ function AcaoDoAlinhamento({ inicio, daGestora }: { inicio: Inicio; daGestora: b
             focarDepois(() => document.getElementById('inicio-alinhamento'));
             return;
           }
-          registrarDoCoordenador((c) => informarAlinhamento(c, inicio, data));
+          registrarDoCoordenador((c) => informarAlinhamento(c, inicio, data, hoje));
         }}
       >
         <label htmlFor="inicio-alinhamento" className={CLASSE_ROTULO}>

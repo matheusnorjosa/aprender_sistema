@@ -123,7 +123,7 @@ export const PERFIS: readonly Perfil[] = [
   },
   {
     chave: 'relacionamento',
-    nome: 'Relacionamento e distribuidores',
+    nome: 'Relacionamento e Comercial',
     selo: 'Relacionamento',
     porta: 'ocorrencia/nova',
     menu: ['ocorrencia', 'ocorrencias'],
@@ -331,8 +331,8 @@ export const TELAS_DO_DESENHO = {
   registros: { titulo: 'Registros do ciclo', linhaDeCima: 'Sem desenho no PDF · montada com as peças do desenho' },
   ocorrencia: {
     titulo: 'Registro de ocorrência',
-    linhaDeCima: 'Tela 8 · Relacionamento e distribuidores',
-    pergunta: 'recebi um contato do município: como registro em menos de um minuto?',
+    linhaDeCima: 'Tela 8 · Relacionamento e Comercial',
+    pergunta: 'recebi um contato do município ou um município novo: como registro em menos de um minuto?',
     pagina: 9,
   },
   // X-03: sem desenho no PDF, montada só com as peças dele.
@@ -352,9 +352,9 @@ export const TELAS_DO_DESENHO = {
   },
   administracao: {
     titulo: 'Configurações · parâmetros do Semáforo',
-    // Exceção ao desenho, decisão do dono de 03/12/2026 confirmada em 04/12/2026: o d3 p19 dá a Administração também à
-    // gestora operacional; só a SPE (e os superusuários) editam.
-    linhaDeCima: 'Tela 11 · SPE',
+    // A linha de cima segue o documento (decisão do dono de 07/12/2026). Só o texto: a trava da rota não muda
+    // (`manage_ica_pesos`, SPE e superusuários), e o nome "Configurações" continua sendo exceção ao desenho.
+    linhaDeCima: 'Tela 11 · SPE e gestora operacional',
     pergunta: 'como ajustar limites e prazos sem reprogramar o sistema?',
     pagina: 12,
     caixaAoLado: true,

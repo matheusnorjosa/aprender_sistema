@@ -20,8 +20,10 @@ import { nomeDoMunicipio } from './componentes/corEAlerta';
 import { BotaoPrincipal, BotaoSecundario, CartaoZona, ComoLerEstaTela, PilulaCor, Selo } from './componentes/PecasDoDesenho';
 import { AvisoQuemVe } from './componentes/PecasDoRegistro';
 import { periodoDoCiclo, type MunicipioSemaforo, type SituacaoMunicipio } from './dados';
+import { somarDiasUteisComFeriados } from './feriados';
 import { RAIZ, usePerfil, type ChavePerfil } from './navegacao';
 import { gestoraDaDemonstracao } from './rede';
+import { iniciosEmAndamento, PRAZOS_DO_INICIO, registrarInicio } from './registroDoCoordenador';
 import { horasEntre, JANELA_DAS_OCORRENCIAS, ROTULO_TRAZIDA_POR, statusDaOcorrencia, textoDataHora, textoHoras, textoOrigem } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
 import type { CanalOcorrencia, Ocorrencia, StatusOcorrencia, TipoOcorrencia } from './tipos';
@@ -262,6 +264,243 @@ function RegistroFeito({ municipio, data, aguardandoAntes, pessoa }: Feito): JSX
   );
 }
 
+/** Um cartão dos passos 1 e 2 da zona 6: o número, o título, quem faz, o prazo e os campos. */
+function PassoDoComercial({
+  numero,
+  titulo,
+  quem,
+  prazo,
+  children,
+}: {
+  numero: number;
+  titulo: string;
+  quem: string;
+  prazo: string;
+  children: ReactNode;
+}): JSX.Element {
+  const id = useId();
+  return (
+    <div role="group" aria-labelledby={id} className="min-w-0 rounded-[10px] border border-solid p-3" style={{ borderColor: VISUAL_SEMAFORO.borda }}>
+      <div className="flex items-center gap-2">
+        <span
+          aria-hidden="true"
+          className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-sm font-bold text-white"
+          style={{ background: VISUAL_SEMAFORO.principal }}
+        >
+          {numero}
+        </span>
+        <h3 id={id} className="m-0 text-base font-bold">
+          {titulo}
+        </h3>
+      </div>
+      <p className="m-0 mt-1 text-sm" style={{ color: VISUAL_SEMAFORO.apoio }}>
+        {quem}
+      </p>
+      <p className="m-0 mb-2 text-sm italic" style={{ color: VISUAL_SEMAFORO.link }}>
+        <span aria-hidden="true">⏱</span> {prazo}
+      </p>
+      {/* Os dois campos alinhados embaixo, lado a lado quando cabem. */}
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] items-end gap-2">{children}</div>
+    </div>
+  );
+}
+
+/** A seta entre os passos: para o lado a partir de 1280 px (os 3 em fila), para baixo antes. Enfeite. */
+function SetaDoPasso({ cor }: { cor: string }): JSX.Element {
+  return (
+    <span aria-hidden="true" className="self-center justify-self-center text-xl font-bold" style={{ color: cor }}>
+      <span className="xl:hidden">↓</span>
+      <span className="hidden xl:inline">→</span>
+    </span>
+  );
+}
+
+const INICIO_VAZIO = { municipio: '', ordem: '', entrega: '', boas_vindas: '', coordenador: '' };
+
+/**
+ * Zona 6 (desenho de 07/12, p. 12), só do Relacionamento e Comercial: as ações 1 e 2 de um município novo ou de uma nova
+ * venda. Registrar o passo 2 abre o início do município na Tela 7.0 e o aviso no sino do coordenador (`registrarInicio`).
+ */
+function InicioDos32Passos(): JSX.Element {
+  const { dados, registrarDoCoordenador, parametros } = useSemaforoDemo();
+  const hoje = dados.data_referencia;
+  const id = useId();
+  const [novaVenda, setNovaVenda] = useState(false);
+  const [f, setF] = useState(INICIO_VAZIO);
+  const [tentou, setTentou] = useState(false);
+  const [feito, setFeito] = useState('');
+  const mudar = (parte: Partial<typeof INICIO_VAZIO>): void => setF((atual) => ({ ...atual, ...parte }));
+
+  const municipio = municipioPeloNome(f.municipio, dados.municipios);
+  const coordenador = dados.coordenadores.find((c) => String(c.id) === f.coordenador);
+  const jaAberto = municipio && coordenador && iniciosEmAndamento(dados, { municipio: municipio.id, coordenador: coordenador.id }).length > 0;
+  const foraDoDia = (data: string): boolean => data === '' || data > hoje;
+  const faltas: Readonly<Record<keyof typeof INICIO_VAZIO, string | false | undefined>> = {
+    municipio: !municipio && 'Escolha um município da lista.',
+    ordem: foraDoDia(f.ordem) && 'Informe o dia da ordem de fornecimento, até hoje.',
+    entrega: foraDoDia(f.entrega) ? 'Informe o dia da entrega, até hoje.' : f.entrega < f.ordem && 'A entrega não pode ser antes da ordem de fornecimento.',
+    boas_vindas: foraDoDia(f.boas_vindas)
+      ? 'Informe o dia das boas-vindas, até hoje.'
+      : f.boas_vindas < f.entrega && 'As boas-vindas não podem ser antes da entrega.',
+    coordenador: !coordenador ? 'Escolha o(a) coordenador(a).' : jaAberto && 'Já há um início em andamento neste município com este(a) coordenador(a).',
+  };
+  const erro = (campo: keyof typeof faltas): string | undefined => (tentou && faltas[campo]) || undefined;
+  /** O id, o valor e a marca de erro de cada campo. */
+  const ligar = (campo: keyof typeof faltas) => ({
+    id: `${id}-${campo}`,
+    value: f[campo],
+    onChange: (e: { target: { value: string } }) => mudar({ [campo]: e.target.value }),
+    required: true,
+    className: CAMPO,
+    ...(erro(campo) && { 'aria-invalid': true, 'aria-describedby': `${id}-${campo}-erro` }),
+  });
+
+  const enviar = (e: FormEvent): void => {
+    e.preventDefault();
+    setFeito('');
+    const primeiro = (Object.keys(faltas) as (keyof typeof faltas)[]).find((c) => faltas[c]);
+    if (!municipio || !coordenador || primeiro) {
+      flushSync(() => setTentou(true));
+      document.getElementById(`${id}-${primeiro}`)?.focus();
+      return;
+    }
+    const { ordem, entrega, boas_vindas } = f;
+    registrarDoCoordenador((c) =>
+      registrarInicio(c, { municipio: municipio.id, coordenador: coordenador.id, ordem, entrega, boas_vindas, nova_venda: novaVenda }, hoje),
+    );
+    setFeito(
+      `Início registrado: ${nomeDoMunicipio(municipio)} (${novaVenda ? 'nova venda' : 'novo município'}). ${coordenador.nome} seria avisado(a) agora, com o 1º contato com a SME até ${diaEMes(somarDiasUteisComFeriados(hoje, PRAZOS_DO_INICIO.contato))}; no protótipo, nada é enviado.`,
+    );
+    setTentou(false);
+    setF(INICIO_VAZIO);
+  };
+
+  const azul = VISUAL_SEMAFORO.azul;
+  return (
+    <form noValidate onSubmit={enviar} className="min-w-0 basis-full">
+      <CartaoZona
+        numero={6}
+        titulo="Início dos 32 passos"
+        ajuda="novo município ou nova venda · ações 1 e 2 do Plano de Ação"
+        acao={
+          <div className="ml-auto flex min-w-0 flex-wrap items-start justify-end gap-3">
+            {/* Botões de estado, e não rádios: o rótulo "Novo município" não pode competir com o campo "Município". */}
+            <div role="group" aria-label="Tipo de início" className="flex">
+              {([false, true] as const).map((venda) => (
+                <button
+                  key={String(venda)}
+                  type="button"
+                  aria-pressed={novaVenda === venda}
+                  onClick={() => setNovaVenda(venda)}
+                  className={`min-h-10 cursor-pointer border border-solid px-3 text-base font-semibold ${venda ? 'rounded-r-lg' : 'rounded-l-lg'}`}
+                  style={{
+                    borderColor: VISUAL_SEMAFORO.barra,
+                    background: novaVenda === venda ? VISUAL_SEMAFORO.barra : VISUAL_SEMAFORO.caixa,
+                    color: novaVenda === venda ? '#fff' : VISUAL_SEMAFORO.link,
+                  }}
+                >
+                  {venda ? 'Nova venda' : 'Novo município'}
+                </button>
+              ))}
+            </div>
+            <div className="w-56 max-w-full">
+              <input
+                {...ligar('municipio')}
+                type="text"
+                list={`${id}-lista`}
+                autoComplete="off"
+                aria-label="Cidade: digite o nome"
+                placeholder="Município: digite o nome"
+              />
+              <datalist id={`${id}-lista`}>
+                {dados.municipios.map((m) => (
+                  <option key={m.id} value={nomeDoMunicipio(m)} />
+                ))}
+              </datalist>
+              {erro('municipio') && <Erro id={`${id}-municipio-erro`}>{erro('municipio')}</Erro>}
+            </div>
+          </div>
+        }
+      >
+        <div className="grid gap-2 xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)]">
+          <PassoDoComercial
+            numero={1}
+            titulo="Entrega dos materiais"
+            quem="Comercial / Logística"
+            prazo={`até ${parametros.prazos_plano.materiais} dias úteis após a ordem de fornecimento`}
+          >
+            <Campo id={`${id}-ordem`} rotulo="Ordem de fornec." erro={erro('ordem')}>
+              <input {...ligar('ordem')} type="date" max={hoje} />
+            </Campo>
+            <Campo id={`${id}-entrega`} rotulo="Entrega" erro={erro('entrega')}>
+              <input {...ligar('entrega')} type="date" max={hoje} />
+            </Campo>
+          </PassoDoComercial>
+          <SetaDoPasso cor={VISUAL_SEMAFORO.destaque} />
+          <PassoDoComercial
+            numero={2}
+            titulo="Boas-vindas"
+            quem="Comercial / Gerência de Relacionamento"
+            prazo={`até ${parametros.prazos_plano.boas_vindas} dias úteis após a entrega`}
+          >
+            <Campo id={`${id}-boas_vindas`} rotulo="Data" erro={erro('boas_vindas')}>
+              <input {...ligar('boas_vindas')} type="date" max={hoje} />
+            </Campo>
+            <Campo id={`${id}-coordenador`} rotulo="Coordenador(a)" erro={erro('coordenador')}>
+              <select {...ligar('coordenador')}>
+                <option value="">Escolha</option>
+                {[...dados.coordenadores]
+                  .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
+                  .map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nome}
+                    </option>
+                  ))}
+              </select>
+            </Campo>
+          </PassoDoComercial>
+          <SetaDoPasso cor={azul.texto} />
+          {/* O passo 3 só se lê aqui: é da Tela 7.0. */}
+          <div className="min-w-0 rounded-[10px] border border-dashed p-3" style={{ borderColor: azul.borda, background: azul.fundo }}>
+            <div className="flex items-center gap-2">
+              <span
+                aria-hidden="true"
+                className="inline-flex size-6 shrink-0 items-center justify-center rounded-md border border-solid bg-white text-sm font-bold"
+                style={{ borderColor: azul.texto, color: azul.texto }}
+              >
+                3
+              </span>
+              <h3 className="m-0 text-base font-bold" style={{ color: azul.texto }}>
+                1º contato com a SME
+              </h3>
+            </div>
+            <p className="m-0 mt-1 text-sm">Coordenador(a) / gestor(a) de referência</p>
+            <p className="m-0 mb-2 text-sm italic" style={{ color: azul.texto }}>
+              <span aria-hidden="true">⏱</span> até {parametros.primeiro_contato_sme} dias úteis após o coordenador ser informado
+            </p>
+            <p className="m-0 text-sm">
+              <strong style={{ color: azul.texto }}>Abre na Tela 7.0 do coordenador</strong> quando o passo 2 é registrado. As ações 3 a 32
+              seguem nas telas da coordenação pedagógica.
+            </p>
+          </div>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <p className="m-0 min-w-0 text-sm italic" style={{ color: VISUAL_SEMAFORO.apoio }}>
+            Ao registrar o passo 2, o coordenador é avisado e o prazo do passo 3 começa a contar.
+          </p>
+          <BotaoPrincipal htmlType="submit" className="ml-auto">
+            Registrar início
+          </BotaoPrincipal>
+        </div>
+        {/* Sempre montada, como a do registro da ocorrência. */}
+        <div role="status" aria-label="Registro do início">
+          {feito && <p className="m-0 mt-2 font-semibold">{feito}</p>}
+        </div>
+      </CartaoZona>
+    </form>
+  );
+}
+
 /** Tela 8: o formulário (Z1 a Z3) à esquerda e, à direita, o que acontece ao registrar (Z4) e as últimas da pessoa (Z5). */
 export default function RegistroDeOcorrencia(): JSX.Element {
   const { dados, situacoes, registrarOcorrencia, parametros } = useSemaforoDemo();
@@ -436,7 +675,7 @@ export default function RegistroDeOcorrencia(): JSX.Element {
                   {...marcar('origem')}
                 >
                   {daGestora && <option value="">Escolha</option>}
-                  {/* V2 p10: Relacionamento e distribuidor. A escuta e o momento reservado entram pela Tela 9. */}
+                  {/* Desenho de 07/12 (p. 12): Relacionamento e Comercial. A escuta e o momento reservado entram pela Tela 9. */}
                   {Object.entries(ROTULO_TRAZIDA_POR).map(([valor, texto]) => (
                     <option key={valor} value={valor}>
                       {texto}
@@ -652,6 +891,8 @@ export default function RegistroDeOcorrencia(): JSX.Element {
           )}
         </CartaoZona>
       </div>
+
+      {perfil.chave === 'relacionamento' && <InicioDos32Passos />}
     </div>
   );
 }
@@ -671,6 +912,8 @@ export function AvisoOcorrencia({ tela = 'ocorrencia' }: { tela?: Extract<ChaveT
 /** G8 da Tela 8: "Como ler esta tela" e "Por que assim", com os textos da p9, e o aviso de quem vê. */
 export function ComoLerOcorrencia(): JSX.Element {
   const { parametros } = useSemaforoDemo();
+  // A zona 6 e o texto dela são só do Relacionamento e Comercial.
+  const comInicio = usePerfil().perfil.chave === 'relacionamento';
   return (
     <div>
       <ComoLerEstaTela
@@ -686,8 +929,21 @@ export function ComoLerOcorrencia(): JSX.Element {
           },
           { titulo: 'O que acontece depois:', texto: `mostra quem é avisado, o recálculo do indicador e o lembrete de ${parametros.meta_resposta_horas} h.` },
           { titulo: 'Minhas ocorrências:', texto: 'acompanhamento do que a pessoa já registrou.' },
+          ...(comInicio
+            ? [
+                {
+                  titulo: 'Início dos 32 passos:',
+                  texto:
+                    'registro das ações 1 e 2 de um novo município ou de uma nova venda. Ao concluir as boas-vindas, a ação 3 abre para o coordenador na Tela 7.0.',
+                },
+              ]
+            : []),
         ]}
-        porQue="Quem registra não é da área pedagógica e não deve ter dúvida. Por isso o tipo vem com exemplos e consequência visível, e a tela explica o que o sistema faz com a informação."
+        porQue={`Quem registra não é da área pedagógica e não deve ter dúvida. Por isso o tipo vem com exemplos e consequência visível.${
+          comInicio
+            ? ' O início dos 32 passos fica aqui porque as ações 1 e 2 são do Relacionamento e do Comercial: a tela entrega o município ao coordenador com o prazo já correndo.'
+            : ''
+        }`}
       />
       <AvisoOcorrencia />
     </div>

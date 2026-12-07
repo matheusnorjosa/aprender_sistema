@@ -40,7 +40,7 @@ describe('Tela 11 · Configurações', { timeout: 60000 }, () => {
     await abrir();
     expect(screen.getByRole('heading', { level: 1, name: 'Configurações · parâmetros do Semáforo' })).toBeInTheDocument();
     // Exceção ao d3 p19, decisão do dono de 03/12/2026 confirmada em 04/12/2026: só a SPE edita.
-    expect(screen.getByText('Tela 11 · SPE')).toBeInTheDocument();
+    expect(screen.getByText('Tela 11 · SPE e gestora operacional')).toBeInTheDocument();
     expect(screen.getByText('como ajustar limites e prazos sem reprogramar o sistema?')).toBeInTheDocument();
     const barra = screen.getByRole('navigation', { name: 'Telas do Semáforo' });
     // "Configurações" é a seção ("true") em todas as abas: o "página atual" é só da aba ativa da Z1, sem repetir.

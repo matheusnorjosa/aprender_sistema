@@ -64,6 +64,10 @@ export interface Parametros {
     segunda_formacao: number;
     compilacao: number;
     insercao: number;
+    /** Ação 1 (Tela 8): entrega dos materiais, depois da ordem de fornecimento. */
+    materiais: number;
+    /** Ação 2 (Tela 8): boas-vindas, depois da entrega. */
+    boas_vindas: number;
   };
 }
 
@@ -106,5 +110,5 @@ export const PARAMETROS_PADRAO: Parametros = congelar({
   },
   primeiro_contato_sme: 5,
   acoes_atencao: 5,
-  prazos_plano: { articulacao_virtual: 5, articulacao_presencial: 10, feedback: 5, segunda_formacao: 30, compilacao: 15, insercao: 20 },
+  prazos_plano: { articulacao_virtual: 5, articulacao_presencial: 10, feedback: 5, segunda_formacao: 30, compilacao: 15, insercao: 20, materiais: 21, boas_vindas: 7 },
 });

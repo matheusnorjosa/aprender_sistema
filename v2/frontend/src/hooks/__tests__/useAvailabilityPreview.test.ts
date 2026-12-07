@@ -230,7 +230,7 @@ describe('useAvailabilityPreview', () => {
     const choque = {
       code: 'C',
       title: 'Choque de horário',
-      detail: 'Conflita com evento aprovado #5. Um dos dois é online.',
+      detail: 'Conflita com evento aprovado #5. Há evento online.',
       ref_id: 5,
       chave: 'k1',
       caso: 'online',

@@ -223,7 +223,7 @@ def _aviso(
     caso = str(entrada["caso"]) if entrada else caso_de_aviso(avaliado, outro)
     if caso is None:
         return None
-    motivo = "Um dos dois é online." if caso == CASO_ONLINE else "Mesma cidade e projetos diferentes: parece um combo."
+    motivo = "Há evento online." if caso == CASO_ONLINE else "Mesma cidade e projetos diferentes: parece um combo."
     return Aviso(
         "C",
         "Choque de horário",

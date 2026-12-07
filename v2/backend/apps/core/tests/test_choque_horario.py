@@ -189,6 +189,7 @@ class TestOnline:
 
         assert _codigos(resultado) == ([], ["C"])
         assert resultado.warnings[0].caso == "online"
+        assert resultado.warnings[0].detail.endswith(". Há evento online.")
 
     @pytest.mark.parametrize("online_avaliado, online_outro", [(True, True), (True, False), (False, True)])
     @pytest.mark.parametrize("mesmo_projeto", [True, False])

@@ -1064,22 +1064,19 @@ describe('Tela 8 · "Início dos 32 passos" (zona 6, desenho p. 12)', { timeout:
     expect(z6).toHaveTextContent('Ao registrar o passo 2, o coordenador é avisado e o prazo do passo 3 começa a contar.');
     expect(within(z6).getByRole('button', { name: 'Novo município' })).toHaveAttribute('aria-pressed', 'true');
     expect(within(z6).getByRole('button', { name: 'Nova venda' })).toHaveAttribute('aria-pressed', 'false');
-    expect(within(z6).getByPlaceholderText('Município: digite o nome')).toHaveAccessibleName('Cidade: digite o nome');
-    // O e2e acha o campo da zona 1 por `getByLabel('Município')`, que casa pedaços de nome: nenhum outro pode ter.
-    const nomeados = [...document.querySelectorAll('label, [aria-label], [aria-labelledby]')].map(
-      (el) => el.getAttribute('aria-label') ?? el.getAttribute('aria-labelledby')?.split(' ').map((i) => document.getElementById(i)?.textContent).join(' ') ?? el.textContent ?? '',
-    );
-    expect(nomeados.filter((n) => /munic/i.test(n))).toEqual(['Município']);
+    // WCAG 2.5.3: o nome acessível é o texto que se vê no campo; o da zona 1 continua só "Município".
+    expect(within(z6).getByPlaceholderText('Município: digite o nome')).toHaveAccessibleName('Município: digite o nome');
+    expect(screen.getByLabelText('Município')).not.toBe(within(z6).getByPlaceholderText('Município: digite o nome'));
   });
 
   test('"Registrar início" sem nada marca os campos e leva o foco ao primeiro', async () => {
     const user = userEvent.setup();
     abrir(`${R}/ocorrencia/nova`);
     await user.click(await screen.findByRole('button', { name: 'Registrar início' }));
-    expect(campo('Cidade: digite o nome')).toHaveAccessibleDescription('Escolha um município da lista.');
+    expect(campo('Município: digite o nome')).toHaveAccessibleDescription('Escolha um município da lista.');
     expect(campo('Ordem de fornec.')).toHaveAttribute('aria-invalid', 'true');
     expect(campo('Coordenador(a)')).toHaveAccessibleDescription('Escolha o(a) coordenador(a).');
-    await waitFor(() => expect(campo('Cidade: digite o nome')).toHaveFocus());
+    await waitFor(() => expect(campo('Município: digite o nome')).toHaveFocus());
   });
 
   test('registrar o passo 2 diz quem seria avisado e abre o município no sino do coordenador; de novo, não duplica', async () => {
@@ -1088,7 +1085,7 @@ describe('Tela 8 · "Início dos 32 passos" (zona 6, desenho p. 12)', { timeout:
     await screen.findByRole('heading', { level: 1, name: 'Registro de ocorrência' });
     const eu = DADOS.coordenadores.find((c) => c.id === coordenadorDaDemonstracao(DADOS))!;
     const preencherInicio = async (): Promise<void> => {
-      await user.type(campo('Cidade: digite o nome'), 'Sobral');
+      await user.type(campo('Município: digite o nome'), 'Sobral');
       await user.type(campo('Ordem de fornec.'), '2026-11-03');
       await user.type(campo('Entrega'), '2026-11-23');
       await user.type(campo('Data'), '2026-12-04');
@@ -1099,7 +1096,7 @@ describe('Tela 8 · "Início dos 32 passos" (zona 6, desenho p. 12)', { timeout:
     expect(screen.getByRole('status', { name: 'Registro do início' })).toHaveTextContent(
       `Início registrado: Sobral-CE (novo município). ${eu.nome} seria avisado(a) agora, com o 1º contato com a SME até 14/12; no protótipo, nada é enviado.`,
     );
-    expect(campo('Cidade: digite o nome')).toHaveValue('');
+    expect(campo('Município: digite o nome')).toHaveValue('');
     await preencherInicio();
     expect(campo('Coordenador(a)')).toHaveAccessibleDescription('Já há um início em andamento neste município com este(a) coordenador(a).');
     await user.click(screen.getByRole('button', { name: 'Ir à Ficha de Sobral' }));

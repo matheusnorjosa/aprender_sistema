@@ -402,7 +402,8 @@ function InicioDos32Passos(): JSX.Element {
                 type="text"
                 list={`${id}-lista`}
                 autoComplete="off"
-                aria-label="Cidade: digite o nome"
+                // WCAG 2.5.3: o nome acessível é o texto que se vê no campo.
+                aria-label="Município: digite o nome"
                 placeholder="Município: digite o nome"
               />
               <datalist id={`${id}-lista`}>

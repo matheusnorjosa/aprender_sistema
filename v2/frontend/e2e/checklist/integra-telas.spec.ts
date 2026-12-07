@@ -241,7 +241,7 @@ async function montarOcorrencia(page: Page): Promise<void> {
   const main = page.locator('main#main');
   await main.getByRole('button', { name: 'Registrar ocorrência' }).click();
   await expect(main.getByRole('alert')).toBeVisible();
-  await main.getByLabel('Município').fill('Horizonte-CE');
+  await main.getByLabel('Município', { exact: true }).fill('Horizonte-CE');
   await main.getByRole('radio', { name: 'Reclamação' }).check();
   await main.getByLabel('Status').selectOption('respondida');
   await expect(main.getByLabel('Data da resposta')).toBeVisible();
@@ -516,7 +516,7 @@ test.describe('Integra: foco visível nos links e aviso em toda folha impressa',
     await page.goto('/integra/semaforo/ocorrencia/nova');
     expect(await verificarTela(page, { marco: 'Registro de ocorrência' }, rede)).toEqual([]);
     const main = page.locator('main#main');
-    await main.getByLabel('Município').focus();
+    await main.getByLabel('Município', { exact: true }).focus();
     // Dia, mês, ano e o botão do calendário: as 4 paradas do mesmo <input type="date">.
     for (let i = 0; i < 4; i += 1) await page.keyboard.press('Tab');
     const data = main.getByLabel('Data do contato');
@@ -538,7 +538,7 @@ test.describe('Integra: foco visível nos links e aviso em toda folha impressa',
     expect(await verificarTela(page, { marco: 'Registro de ocorrência' }, rede)).toEqual([]);
     const main = page.locator('main#main');
     await main.getByRole('button', { name: 'Registrar ocorrência' }).click();
-    const municipio = main.getByLabel('Município');
+    const municipio = main.getByLabel('Município', { exact: true });
     await expect(municipio).toBeFocused();
     const medida = await municipio.evaluate((el) => {
       const erro = document.getElementById(el.getAttribute('aria-describedby') ?? '');
@@ -1189,7 +1189,7 @@ test.describe('Tela 8: o responsável pelo encaminhamento com o nome mais longo 
       await page.goto('/integra/semaforo/ocorrencia/nova');
       expect(await verificarTela(page, { marco: 'Registro de ocorrência' }, rede)).toEqual([]);
       const main = page.locator('main#main');
-      await main.getByLabel('Município').fill('Presidente Tancredo Neves-BA');
+      await main.getByLabel('Município', { exact: true }).fill('Presidente Tancredo Neves-BA');
       const responsavel = main.getByLabel('Responsável pelo encaminhamento');
       await expect(responsavel).toHaveText('Gestora de referência de Presidente Tancredo Neves-BA');
       const campo = await responsavel.evaluate((el) => ({ rola: el.scrollWidth, cabe: el.clientWidth }));
@@ -1255,7 +1255,7 @@ test.describe('Semáforo: a Ficha da gestora de referência no celular, com as a
         dispatchEvent(new PopStateEvent('popstate'));
       });
       await expect(main.getByRole('heading', { level: 1, name: 'Registro de ocorrência' })).toBeVisible();
-      await main.getByLabel('Município').fill('Sobral-CE');
+      await main.getByLabel('Município', { exact: true }).fill('Sobral-CE');
       await main.getByRole('radio', { name: 'Leve' }).check();
       await main.getByLabel('Origem').selectOption('distribuidor');
       await main.getByLabel('Descrição').fill('Pediu para remarcar a formação.');

@@ -1,7 +1,7 @@
 /**
  * Peças das telas do coordenador e do formador (Interfaces v4, telas 7.0 e 7.2): o selo de família (L11), o "Houve
- * ocorrência?" das fichas (D26) e a ficha E da articulação com a SME, que a Tela 7.0 mostra na zona 3 e a Tela 7.2 abre
- * pela família E (T7.2-07).
+ * ocorrência?" das fichas (D26) e a ficha E da articulação com a SME, que a Tela 7.2 abre pela família E (T7.2-07). A
+ * Tela 7.0 tem os formulários dela (desenho de 07/12/2026).
  */
 /* eslint-disable react-refresh/only-export-components */
 import { useId, useState, type FormEvent, type JSX, type ReactNode } from 'react';
@@ -193,7 +193,7 @@ export function useOcorrenciaDaFicha(): (municipio: number, data: string, o: Oco
   };
 }
 
-// ---------------------------------------------------------------- a ficha E (7.0 Z3; 7.2, família E)
+// ---------------------------------------------------------------- a ficha E (7.2, família E)
 
 type TipoE = 'contato' | 'reuniao';
 const FORMATOS: Readonly<Record<'remota' | 'presencial', string>> = {

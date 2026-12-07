@@ -11,6 +11,7 @@ import { DEMONSTRACAO_DO_COORDENADOR, gerarDadosSemaforo } from '../dados';
 import { somarDiasUteisComFeriados } from '../feriados';
 import {
   acaoDaEtapa,
+  articulacaoLiberada,
   atividadesARegistrar,
   cicloEDia,
   confirmarAlinhamento,
@@ -28,6 +29,7 @@ import {
   previaDoPlano,
   previstoParaHoje,
   registrarAtividade,
+  registrarContato,
   registrarEtapa,
   registrarInicio,
 } from '../registroDoCoordenador';
@@ -48,13 +50,15 @@ describe('a demonstração do gerador (D27)', () => {
     expect(iniciosEmAndamento(dados).map((i) => [i.municipio, i.coordenador])).toEqual([[novo, demo]]);
   });
 
-  it('o 1º contato está feito, o alinhamento confirmado e a articulação é o "fazer agora"', () => {
+  it('as ações 1 e 2 estão feitas, o alinhamento confirmado e o 1º contato é o "fazer agora"', () => {
     const [inicio] = iniciosNoMunicipio(dados, { municipio: novo, coordenador: demo });
-    expect(inicio!.informado.data).toBe('2026-11-23');
-    expect(inicio!.contato.data_planejada).toBe('2026-11-30');
-    expect(inicio!.contatoFeito?.data).toBe('2026-11-26');
-    expect(inicio!.alinhamento).toMatchObject({ data: '2026-12-04', confirmada_em: '2026-12-01' });
-    expect(passosDoInicio(inicio!, hoje)).toEqual(['feito', 'feito', 'fazer_agora', 'a_seguir']);
+    expect(inicio!.informado).toMatchObject({ data: '2026-12-02', comercial: { ordem: '2026-11-03', entrega: '2026-11-23', boas_vindas: '2026-12-02' } });
+    expect(inicio!.contato.data_planejada).toBe('2026-12-09');
+    expect(inicio!.contatoFeito).toBeNull();
+    expect(inicio!.alinhamento).toMatchObject({ data: '2026-12-04', confirmada_em: '2026-12-03' });
+    expect(passosDoInicio(inicio!, hoje)).toEqual(['fazer_agora', 'feito', 'a_seguir', 'a_seguir']);
+    const meus = avisosDoPerfil(avisosDaDemonstracao(dados, []), 'coordenador', new Set([novo]), demo);
+    expect(meus.map((a) => a.texto)).toContain('Campo Largo-PR entrou na sua carteira: 1º contato com a SME até 09/12.');
     expect(prazosDaArticulacao('2026-12-04')).toEqual({ remota: '2026-12-11', presencial: '2026-12-18' });
   });
 
@@ -77,13 +81,13 @@ describe('o caminho de início (Tela 7.0)', () => {
   it('a gestora cria o alinhamento, o coordenador confirma (E-4); sem confirmar, o passo 2 é o "fazer agora"', () => {
     const semAlinhamento = { ...dados, datas_ancora: dados.datas_ancora.filter((d) => d.id !== inicio!.alinhamento!.id) };
     const [sem] = iniciosNoMunicipio(semAlinhamento, { municipio: novo, coordenador: demo });
-    expect(passosDoInicio(sem!, hoje)).toEqual(['feito', 'fazer_agora', 'a_seguir', 'a_seguir']);
+    expect(passosDoInicio(sem!, hoje)).toEqual(['fazer_agora', 'a_seguir', 'a_seguir', 'a_seguir']);
     const informado = informarAlinhamento(semAlinhamento, sem!, '2026-12-04', hoje);
     const [aConfirmar] = iniciosNoMunicipio(informado, { municipio: novo, coordenador: demo });
     expect(aConfirmar!.alinhamento?.confirmada_em).toBeNull();
-    expect(passosDoInicio(aConfirmar!, hoje)[1]).toBe('fazer_agora');
+    expect(passosDoInicio(aConfirmar!, hoje)[1]).toBe('a_seguir');
     const [confirmado] = iniciosNoMunicipio(confirmarAlinhamento(informado, aConfirmar!, hoje), { municipio: novo, coordenador: demo });
-    expect(passosDoInicio(confirmado!, hoje)).toEqual(['feito', 'feito', 'fazer_agora', 'a_seguir']);
+    expect(passosDoInicio(confirmado!, hoje)).toEqual(['fazer_agora', 'feito', 'a_seguir', 'a_seguir']);
   });
 
   it('a ficha E da articulação gera o plano: ações 5 a 32 com data, os 4 cartões e as datas-âncora (N48)', () => {
@@ -106,7 +110,7 @@ describe('o caminho de início (Tela 7.0)', () => {
       'inicio_semestre',
     ]);
     const [gerado] = iniciosNoMunicipio(depois, { municipio: novo, coordenador: demo });
-    expect(passosDoInicio(gerado!, hoje)).toEqual(['feito', 'feito', 'feito', 'feito']);
+    expect(passosDoInicio(gerado!, hoje)).toEqual(['fazer_agora', 'feito', 'feito', 'feito']);
     expect(iniciosEmAndamento(depois)).toEqual([]);
     expect(new Set(depois.acoes_plano.map((a) => a.id)).size).toBe(depois.acoes_plano.length);
   });
@@ -252,5 +256,43 @@ describe('o início dos 32 passos (Tela 8, ações 1 e 2)', () => {
       const depois = registrarInicio(dados, { ...pedido, coordenador: c.id }, hoje);
       expect(coordenadorDaDemonstracao({ ...dados, ...depois }), c.nome).toBe(demo);
     }
+  });
+});
+
+describe('o 1º contato e a liberação da ação 4 (Tela 7.0, desenho de 07/12)', () => {
+  const doNovo = (c: Parameters<typeof iniciosNoMunicipio>[0]) => iniciosNoMunicipio(c, { municipio: novo, coordenador: demo })[0]!;
+  const inicio = doNovo(dados);
+  const contato = { data: hoje, canal: 'telefone' as const, com_quem: 'Secretária de Educação' };
+
+  it('"Reunião marcada" conclui a ação 3 e guarda a data e o formato para a 4', () => {
+    const depois = doNovo(registrarContato(dados, inicio, { ...contato, resultado: 'marcada', reuniao: { data: '2026-12-16', modalidade: 'presencial' } }, hoje));
+    expect(depois.contato.situacao).toBe('concluida');
+    expect(depois.contatoFeito).toMatchObject({ data: hoje, canal: 'telefone', evidencia: 'Secretária de Educação', reuniao_marcada: { data: '2026-12-16', modalidade: 'presencial' } });
+    expect(articulacaoLiberada(depois)).toBe(true);
+  });
+
+  it('"Ainda sem data" conclui a ação 3 sem nada para preencher a 4', () => {
+    const depois = doNovo(registrarContato(dados, inicio, { ...contato, resultado: 'sem_data' }, hoje));
+    expect(depois.contato.situacao).toBe('concluida');
+    expect(depois.contatoFeito).not.toBeNull();
+    expect(depois.contatoFeito!.reuniao_marcada).toBeUndefined();
+  });
+
+  it('"Sem contato" registra a tentativa, e a ação 3 continua aberta', () => {
+    const coletas = registrarContato(dados, inicio, { ...contato, resultado: 'sem_contato' }, hoje);
+    const depois = doNovo(coletas);
+    expect(depois.contatoFeito).toBeNull();
+    expect(depois.contato.situacao).toBe(inicio.contato.situacao);
+    expect(depois.contato.tentativas).toEqual([{ data: hoje, canal: 'telefone' }]);
+    expect(coletas.registros).toHaveLength(dados.registros.length);
+    expect(articulacaoLiberada(depois)).toBe(false);
+    expect(doNovo(registrarContato(coletas, depois, { ...contato, resultado: 'sem_contato' }, hoje)).contato.tentativas).toHaveLength(2);
+  });
+
+  it('a ação 4 libera depois da 3 e com a data do alinhamento (a mesma exigência de `gerarPlano`)', () => {
+    expect(articulacaoLiberada(inicio)).toBe(false);
+    const semAlinhamento = { ...dados, datas_ancora: dados.datas_ancora.filter((d) => d.id !== inicio.alinhamento!.id) };
+    const semData = doNovo(registrarContato(semAlinhamento, doNovo(semAlinhamento), { ...contato, resultado: 'sem_data' }, hoje));
+    expect(articulacaoLiberada(semData)).toBe(false);
   });
 });

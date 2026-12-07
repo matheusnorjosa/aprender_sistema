@@ -32,13 +32,13 @@ function Navegador(): null {
  * O endereço direto da 7.2 é a porta do formador (D19): o coordenador chega a ela pelo "Meu ciclo" (7.1). O teste entra
  * pela porta do coordenador e navega, como o menu "Registrar" e os links da 7.1 fazem.
  */
-async function abrir(rota = `${R}/coordenador/registrar`): Promise<void> {
+async function abrir(rota = `${R}/coordenador/registrar`, dados = DADOS): Promise<void> {
   render(
     <MemoryRouter initialEntries={[`${R}/coordenador`]}>
       <AcessoContext.Provider value={montarAcesso(POLICIES_DA_SPE, null)}>
         <Navegador />
         <Routes>
-          <Route path="/integra/semaforo/*" element={<SemaforoRoutes dados={DADOS} />} />
+          <Route path="/integra/semaforo/*" element={<SemaforoRoutes dados={dados} />} />
         </Routes>
       </AcessoContext.Provider>
     </MemoryRouter>,
@@ -199,9 +199,12 @@ describe('Tela 7.2 · Registro rápido da atividade', { timeout: 20000 }, () => 
     expect(await screen.findByText(`Ocorrência registrada (reclamação), com a origem "ficha do coordenador". A gestora de referência, ${gestora}, foi avisada.`)).toBeInTheDocument();
   });
 
-  test('T7.2-07: a família E abre a mesma ficha E da Tela 7.0, com o município novo', async () => {
+  test('T7.2-07: a família E abre a ficha E, com o município novo', async () => {
     const user = userEvent.setup();
-    await abrir();
+    // Na demonstração, o 1º contato está aberto: a reunião de articulação aparece depois dele.
+    const [inicio] = registro.iniciosEmAndamento(DADOS, { coordenador: DEMO });
+    const contato = { data: DADOS.data_referencia, canal: 'telefone' as const, com_quem: 'SME', resultado: 'sem_data' as const };
+    await abrir(undefined, { ...DADOS, ...registro.registrarContato(DADOS, inicio!, contato, DADOS.data_referencia) });
     await user.click(screen.getByRole('button', { name: /^Articulação com a SME/ }));
     const novo = DEMONSTRACAO_DO_COORDENADOR.municipio_novo;
     expect(screen.getByRole('link', { name: 'ver o caminho de início' })).toHaveAttribute('href', expect.stringContaining('/coordenador/inicio/'));

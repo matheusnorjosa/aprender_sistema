@@ -36,6 +36,7 @@ import { formatarDia } from '../ica/componentes/estilos';
 import { emDiaUtilComFeriados, somarDiasUteisComFeriados } from './feriados';
 import { type Faixa, type Parametros, PARAMETROS_PADRAO } from './parametros';
 import type {
+  CanalOcorrencia,
   AvaliacaoIndicador,
   ChaveTarefa,
   CicloPublicado,
@@ -64,6 +65,14 @@ export const ROTULO_INDICADOR: Record<Indicador, string> = {
   // S12 (02/12/2026): conta o fluxo único, a reunião de escuta e o momento reservado.
   ocorrencias: 'Ocorrências',
   resposta_pesquisa: 'Resposta à pesquisa',
+};
+
+/** O "Canal" das Telas 8 e 7.0, na ordem da lista. */
+export const ROTULO_CANAL: Readonly<Record<CanalOcorrencia, string>> = {
+  telefone: 'Telefone',
+  whatsapp: 'WhatsApp',
+  email: 'E-mail',
+  presencial: 'Presencial',
 };
 
 /** Por onde a ocorrência chegou: o mesmo nome no formulário e na ficha do município. */

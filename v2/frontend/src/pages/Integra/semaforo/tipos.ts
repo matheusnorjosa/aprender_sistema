@@ -154,6 +154,8 @@ export interface AcaoPlano {
    * ciclo da data planejada e entra como prevista no ciclo da nova data.
    */
   reprogramada_para?: string;
+  /** Tela 7.0, ação 3: as tentativas "Sem contato". A ação continua aberta, e elas não são registro de atividade. */
+  tentativas?: readonly { data: string; canal: CanalOcorrencia }[];
   /** Família A: o que já vem do plano para a ficha (7.2: "Já preenchido pelo plano: presencial · 8 h/aula"). */
   modalidade?: Modalidade;
   carga_horaria?: number;
@@ -187,6 +189,10 @@ export interface RegistroAtividade {
   evidencia: string | null;
   /** D26: "Houve ocorrência?". Quando sim, a ocorrência entra no fluxo único com a origem `ficha_coordenador`. */
   houve_ocorrencia: boolean;
+  /** Tela 7.0, ação 3: por onde foi o 1º contato com a SME. */
+  canal?: CanalOcorrencia;
+  /** Tela 7.0, ação 3 com a "Reunião de articulação marcada": já preenche a ação 4. */
+  reuniao_marcada?: { data: string; modalidade: Modalidade };
   /** D22: a ficha A veio pré-preenchida com o evento do Aprender Sistema (data, modalidade, horas, formador). */
   pre_preenchida_por?: 'evento_do_sistema';
 }
@@ -268,7 +274,7 @@ export type OrigemOcorrencia = 'fluxo_unico' | 'reuniao_escuta' | 'momento_reser
 /** Tela 8 (V2 p8): a situação da ocorrência, nesta ordem. */
 export type StatusOcorrencia = 'aberta' | 'encaminhada' | 'respondida' | 'encerrada';
 
-/** Tela 8: por onde o município fez contato. O PDF só mostra "Telefone"; os outros estão em "Para validar". */
+/** Telas 8 e 7.0: por onde foi o contato. O PDF só mostra "Telefone"; os outros estão em "Para validar". */
 export type CanalOcorrencia = 'telefone' | 'whatsapp' | 'email' | 'presencial';
 
 export interface Ocorrencia {

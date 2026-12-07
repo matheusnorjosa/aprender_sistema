@@ -293,11 +293,11 @@ export const TELAS_DO_DESENHO = {
   },
   // Sem desenho no PDF: é o modo Lista da Tela 5 (X-02).
   municipios: { titulo: 'Municípios' },
-  // Telas 7.0 e 7.2 (Interfaces v4, p. 8 e 10; a página é a do i4).
+  // Telas 7.0 e 7.2 (Interfaces v4, p. 8 e 10; a página é a do i4). A 7.0 segue o desenho de 07/12/2026 (p. 8).
   inicio: {
-    titulo: 'Início no município: articulação com a SME',
+    titulo: 'Início no município: da chegada ao plano',
     linhaDeCima: 'Tela 7.0 · Coordenador e gestora de referência · Início no município',
-    pergunta: 'o que faço primeiro quando recebo um município novo?',
+    pergunta: 'chegou um município novo: o que faço, em que ordem e até quando?',
     pagina: 8,
   },
   registrar: {

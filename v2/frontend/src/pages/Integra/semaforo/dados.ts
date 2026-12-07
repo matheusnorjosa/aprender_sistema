@@ -110,9 +110,10 @@ export function coordenadorDaDemonstracao(dados: Pick<DadosSemaforo, 'municipios
  * (`coordenadorDaDemonstracao`). Sem sorteio, e depois do sorteio dos registros: o resto dos dados da semente não muda.
  * - `previsto_hoje`: a atividade de estudo de Canarana fica para hoje (i4 p10, "Previsto para hoje"), e o feedback dela,
  *   5 dias úteis depois. A prévia do Indicador 3 de Canarana sobe de 50% para 100% ao registrar.
- * - `municipio_novo`: Campo Largo entra na carteira com um projeto novo (TEMA). O coordenador foi informado em 23/11, fez o
- *   1º contato em 26/11, e a gestora de referência criou o alinhamento de 04/12, que ele confirmou em 01/12 (E-4). A
- *   articulação com a SME é o "fazer agora" da Tela 7.0.
+ * - `municipio_novo`: Campo Largo entra na carteira com um projeto novo (TEMA). As ações 1 e 2 foram feitas (materiais em
+ *   23/11, boas-vindas em 02/12, quando o coordenador foi informado), e a gestora de referência criou o alinhamento de
+ *   04/12, que ele confirmou em 03/12 (E-4). O 1º contato com a SME é o "fazer agora" da Tela 7.0, e o aviso do município
+ *   novo está no sino do coordenador.
  */
 export const DEMONSTRACAO_DO_COORDENADOR = {
   previsto_hoje: { nome: 'Canarana', uf: 'BA', acao: 31 },
@@ -120,10 +121,10 @@ export const DEMONSTRACAO_DO_COORDENADOR = {
     nome: 'Campo Largo',
     uf: 'PR',
     projeto: { id: 20001, nome: 'TEMA' },
-    informado: '2026-11-23',
-    contato: '2026-11-26',
+    informado: '2026-12-02',
+    comercial: { ordem: '2026-11-03', entrega: '2026-11-23', boas_vindas: '2026-12-02', nova_venda: false },
     alinhamento: '2026-12-04',
-    confirmado: '2026-12-01',
+    confirmado: '2026-12-03',
   },
 } as const;
 
@@ -1811,7 +1812,7 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
     { id: CICLOS_FECHADOS.length + 2, ciclo: CICLO_ATUAL_SEMAFORO, tipo: 'ordinario', data: ORDINARIO_DO_CICLO_ATUAL },
   ];
   // Depois de tudo, para não mudar nenhuma coleta, cor ou id de antes.
-  const novo = municipioNovo(municipios, coordenadorDemo, doCoordenador, registros);
+  const novo = municipioNovo(municipios, coordenadorDemo, doCoordenador);
 
   return {
     origem: 'simulado',
@@ -1839,7 +1840,7 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
     ocorrencias,
     datas_ancora: [...doCoordenador.datas_ancora, ...novo.datas_ancora],
     acoes_plano: [...doCoordenador.acoes_plano, ...novo.acoes_plano],
-    registros: [...registros, ...novo.registros],
+    registros,
     cartoes,
     // A história do relatório do ciclo não enviado (`HISTORIA_DOS_RELATORIOS.atrasado`) sai no fim, como a do mensal: as
     // cores do gerador foram calculadas com ele enviado, e depois do prazo o I3 do ciclo não lê o relatório.
@@ -1879,18 +1880,17 @@ function adiarParaHoje(acoes: AcaoPlano[], registros: RegistroAtividade[], munic
 }
 
 /**
- * `DEMONSTRACAO_DO_COORDENADOR.municipio_novo`: o projeto novo, as datas-âncora (informado e alinhamento), as ações 3 e 4
- * do plano e o 1º contato registrado. O resto do plano nasce da ficha E (Tela 7.0).
+ * `DEMONSTRACAO_DO_COORDENADOR.municipio_novo`: o projeto novo, as datas-âncora (informado e alinhamento) e as ações 3 e
+ * 4 do plano, ainda abertas. O resto do plano nasce da reunião de articulação (Tela 7.0).
  */
 function municipioNovo(
   municipios: MunicipioSemaforo[],
   coordenador: number,
   c: { datas_ancora: readonly DataAncora[]; acoes_plano: readonly AcaoPlano[] },
-  registros: readonly RegistroAtividade[],
-): { datas_ancora: DataAncora[]; acoes_plano: AcaoPlano[]; registros: RegistroAtividade[] } {
+): { datas_ancora: DataAncora[]; acoes_plano: AcaoPlano[] } {
   const n = DEMONSTRACAO_DO_COORDENADOR.municipio_novo;
   const m = municipios.find((x) => x.nome === n.nome && x.uf === n.uf);
-  if (!m) return { datas_ancora: [], acoes_plano: [], registros: [] };
+  if (!m) return { datas_ancora: [], acoes_plano: [] };
   // O articulador do projeto novo é o do primeiro projeto: a pesquisa do município não ganha respondente.
   m.projetos.push({ id: n.projeto.id, nome: n.projeto.nome, coordenador, articulador: m.projetos[0]!.articulador, desde: CICLO_ATUAL_SEMAFORO });
   const ancora = (k: number, tipo: DataAncora['tipo'], data: string, extra: Partial<DataAncora> = {}): DataAncora => ({
@@ -1911,28 +1911,15 @@ function municipioNovo(
     prazo: data,
     situacao,
   });
-  const contato = acao(1, 3, somarDiasUteisComFeriados(n.informado, 5), 'concluida');
-  // A articulação vence 5 dias úteis depois do alinhamento (virtual); a 5 dias úteis do prazo, "atenção".
+  // A 5 dias úteis do prazo, "atenção": o 1º contato, 5 dias úteis depois de informado; a articulação, 5 depois do
+  // alinhamento (virtual).
+  const contato = acao(1, 3, somarDiasUteisComFeriados(n.informado, 5), 'atencao');
   const articulacao = acao(2, 4, somarDiasUteisComFeriados(n.alinhamento, 5), 'atencao');
   return {
-    datas_ancora: [ancora(1, 'coordenador_informado', n.informado), ancora(2, 'reuniao_alinhamento', n.alinhamento, { confirmada_em: n.confirmado })],
-    acoes_plano: [contato, articulacao],
-    registros: [
-      {
-        id: registros.reduce((max, r) => Math.max(max, r.id), 0) + 1,
-        acao_plano: contato.id,
-        municipio: m.id,
-        coordenador,
-        acao: 3,
-        familia: 'E',
-        data: n.contato,
-        modalidade: 'remota',
-        conduzido_por: 'coordenador',
-        inscritos: null,
-        presentes: null,
-        evidencia: 'registro do contato',
-        houve_ocorrencia: false,
-      },
+    datas_ancora: [
+      ancora(1, 'coordenador_informado', n.informado, { comercial: { ...n.comercial } }),
+      ancora(2, 'reuniao_alinhamento', n.alinhamento, { confirmada_em: n.confirmado }),
     ],
+    acoes_plano: [contato, articulacao],
   };
 }

@@ -149,7 +149,7 @@ describe('Semáforo — rotas da seção 2.1', { timeout: 60000 }, () => {
     ['coordenador/resultados', 'Resultados dos meus municípios', null],
     ['coordenador/registros', 'Registros do ciclo', null],
     // A 7.0 e a 7.2 chegaram com a frente l2: a tela de verdade, e não o aviso do marco.
-    ['coordenador/inicio/1', 'Início no município: articulação com a SME', null],
+    ['coordenador/inicio/1', 'Início no município: da chegada ao plano', null],
     ['coordenador/registrar', 'Registro rápido da atividade', null],
     ['ocorrencia/nova', 'Registro de ocorrência', null],
     ['ocorrencias', 'Minhas ocorrências', null],

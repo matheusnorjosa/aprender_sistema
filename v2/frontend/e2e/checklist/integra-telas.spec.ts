@@ -102,9 +102,17 @@ async function montarSimulacao(page: Page): Promise<void> {
   await expect(main.getByRole('heading', { level: 2, name: 'Antes e depois' })).toBeVisible();
 }
 
-/** Tela 7.0: a ocorrência aberta e os erros da ficha E, o estado mais alto e mais largo dela. */
+/**
+ * Tela 7.0: o 1º contato registrado (ele libera a ação 4), a ocorrência aberta e os erros da reunião de articulação, o
+ * estado mais alto e mais largo dela. O "hoje" da demonstração é fixo (07/12/2026).
+ */
 async function errosDaFichaE(page: Page): Promise<void> {
   const main = page.locator('main#main');
+  const contato = main.getByRole('region', { name: 'Ação 3 · 1º contato com a SME' });
+  await contato.getByLabel('Data do contato').fill('2026-12-07');
+  await contato.getByRole('radio', { name: 'Ainda sem data' }).check();
+  await contato.getByLabel('Com quem falou na SME').fill('Secretária de Educação');
+  await contato.getByRole('button', { name: 'Registrar 1º contato' }).click();
   await main.getByRole('checkbox', { name: 'Houve ocorrência?' }).check();
   await main.getByRole('button', { name: 'Registrar e gerar o plano' }).click();
   await expect(main.getByText('Escolha o tipo da ocorrência.')).toBeVisible();
@@ -380,9 +388,9 @@ const TELAS: readonly TelaIntegra[] = [
   { path: '/integra/semaforo/coordenador/relatorio', marco: 'Relatório do ciclo: conferir e enviar' },
   { path: '/integra/semaforo/coordenador/resultados', marco: 'Resultados dos meus municípios' },
   { path: '/integra/semaforo/coordenador/registros', marco: 'Registros do ciclo' },
-  { path: `/integra/semaforo/coordenador/inicio/${MUNICIPIO_NOVO}`, marco: 'Início no município: articulação com a SME' },
+  { path: `/integra/semaforo/coordenador/inicio/${MUNICIPIO_NOVO}`, marco: 'Início no município: da chegada ao plano' },
   // O `#` só separa o nome do teste: a tela é a mesma, no estado preparado.
-  { path: `/integra/semaforo/coordenador/inicio/${MUNICIPIO_NOVO}#ficha-e`, marco: 'Início no município: articulação com a SME', preparar: errosDaFichaE },
+  { path: `/integra/semaforo/coordenador/inicio/${MUNICIPIO_NOVO}#ficha-e`, marco: 'Início no município: da chegada ao plano', preparar: errosDaFichaE },
   { path: '/integra/semaforo/coordenador/registrar', marco: 'Registro rápido da atividade' },
   { path: '/integra/semaforo/coordenador/registrar#ficha-a', marco: 'Registro rápido da atividade', preparar: errosDaFichaA },
   { path: '/integra/semaforo/coordenador/registrar#ficha-d', marco: 'Registro rápido da atividade', preparar: erroDaFichaD },

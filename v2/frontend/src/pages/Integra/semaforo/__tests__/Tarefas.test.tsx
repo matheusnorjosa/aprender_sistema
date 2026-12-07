@@ -14,7 +14,7 @@ import { avaliarMunicipio, DEMONSTRACAO_DO_COORDENADOR, gerarDadosSemaforo, HIST
 import type { ChavePerfil } from '../navegacao';
 import { tarefaAberta } from '../regras';
 import { respondeuAPesquisa } from '../listaDeTarefas';
-import { iniciosEmAndamento } from '../registroDoCoordenador';
+import { iniciosEmAndamento, registrarContato } from '../registroDoCoordenador';
 import { renderTelaSemaforo } from './telaSemaforo';
 
 const DADOS = gerarDadosSemaforo();
@@ -357,8 +357,10 @@ describe('Tarefas (X-01)', { timeout: 30000 }, () => {
   describe('D27: a gestora de referência abre a Tela 7.0 pela tarefa "1º contato"', () => {
     const NOVO = DADOS.municipios.find((m) => m.nome === DEMONSTRACAO_DO_COORDENADOR.municipio_novo.nome && m.uf === DEMONSTRACAO_DO_COORDENADOR.municipio_novo.uf)!;
     const NOME = `${NOVO.nome}-${NOVO.uf}`;
-    const contato = iniciosEmAndamento(DADOS)[0]!.contato;
-    const semContato: DadosSemaforo = { ...DADOS, registros: DADOS.registros.filter((r) => r.acao_plano !== contato.id) };
+    const comContato: DadosSemaforo = {
+      ...DADOS,
+      ...registrarContato(DADOS, iniciosEmAndamento(DADOS)[0]!, { data: DADOS.data_referencia, canal: 'telefone', com_quem: 'SME', resultado: 'sem_data' }, DADOS.data_referencia),
+    };
 
     async function abrirComoGestora(dados: DadosSemaforo): Promise<void> {
       renderTelaSemaforo(`${R}/gestora?gestora=${NOVO.gestora_referencia}`, dados);
@@ -368,11 +370,11 @@ describe('Tarefas (X-01)', { timeout: 30000 }, () => {
     }
 
     test('antes do 1º contato, ele é uma linha de "Tarefas em aberto", com prazo, situação e o "Registrar" que leva à 7.0', async () => {
-      await abrirComoGestora(semContato);
+      await abrirComoGestora(DADOS);
       const linha = linhas().find((l) => l.textContent?.includes('1º contato com a SME (5 dias úteis)'))!;
       expect(linha).toHaveTextContent(NOME);
-      expect(linha).toHaveTextContent('30/11');
-      expect(linha).toHaveTextContent('vencida');
+      expect(linha).toHaveTextContent('09/12');
+      expect(linha).toHaveTextContent('no prazo');
       expect(within(linha).getByRole('link', { name: `Registrar: 1º contato com a SME (5 dias úteis), ${NOME}` })).toHaveAttribute('href', `${R}/coordenador/inicio/${NOVO.id}`);
       expect(screen.queryByRole('region', { name: 'Início em município novo' })).toBeNull();
       // A linha segue os filtros do topo.
@@ -382,7 +384,7 @@ describe('Tarefas (X-01)', { timeout: 30000 }, () => {
     });
 
     test('depois do 1º contato, o bloco diz o passo de agora, sem "1º contato" no link; com o filtro de tipo, sai', async () => {
-      await abrirComoGestora(DADOS);
+      await abrirComoGestora(comContato);
       expect(screen.queryByText('1º contato com a SME (5 dias úteis)')).toBeNull();
       const bloco = screen.getByRole('region', { name: 'Início em município novo' });
       expect(within(bloco).getByRole('link', { name: `Início no município · ${NOME}` })).toHaveAttribute('href', `${R}/coordenador/inicio/${NOVO.id}`);
@@ -392,7 +394,7 @@ describe('Tarefas (X-01)', { timeout: 30000 }, () => {
     });
 
     test('F-2: a SPE não tem o caminho de início na lista (a articulação é do coordenador e da gestora de referência)', async () => {
-      renderTelaSemaforo(`${R}/tarefas`, semContato);
+      renderTelaSemaforo(`${R}/tarefas`, DADOS);
       await screen.findByRole('heading', { level: 1, name: 'Tarefas' });
       expect(screen.queryByRole('region', { name: 'Início em município novo' })).toBeNull();
       expect(screen.queryByText('1º contato com a SME (5 dias úteis)')).toBeNull();

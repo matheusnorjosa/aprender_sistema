@@ -16,7 +16,7 @@ import { somarDiasUteisComFeriados } from './feriados';
 import { FAMILIAS_DO_FORMADOR } from './navegacao';
 import { PARAMETROS_PADRAO } from './parametros';
 import { emDiaUtil } from './regras';
-import type { AcaoPlano, AcoesDoComercial, CartaoEtapas, Conducao, DataAncora, Familia, Modalidade, RegistroAtividade, ResponsavelEtapa } from './tipos';
+import type { AcaoPlano, AcoesDoComercial, CanalOcorrencia, CartaoEtapas, Conducao, DataAncora, Familia, Modalidade, RegistroAtividade, ResponsavelEtapa } from './tipos';
 
 /** O que o registro do coordenador muda nos dados. */
 export type ColetasDoRegistro = Pick<DadosSemaforo, 'acoes_plano' | 'registros' | 'cartoes' | 'datas_ancora' | 'municipios'>;
@@ -212,6 +212,17 @@ export function previaDoPlano(alinhamento: string): { primeira: string; segunda:
   return { primeira: data(5), segunda: data(7) };
 }
 
+export type ResultadoDoContato = 'marcada' | 'sem_data' | 'sem_contato';
+
+export interface PrimeiroContato {
+  data: string;
+  canal: CanalOcorrencia;
+  com_quem: string;
+  resultado: ResultadoDoContato;
+  /** Só com a reunião marcada. */
+  reuniao?: { data: string; modalidade: Modalidade };
+}
+
 const proximo = (lista: readonly { id: number }[]): number => lista.reduce((max, x) => Math.max(max, x.id), 0) + 1;
 
 /**
@@ -261,6 +272,9 @@ export function confirmarAlinhamento(c: ColetasDoRegistro, i: InicioNoMunicipio,
   const id = i.alinhamento?.id;
   return { ...c, datas_ancora: c.datas_ancora.map((d) => (d.id === id ? { ...d, confirmada_em: hoje } : d)) };
 }
+
+/** A ação 4 libera depois da 3 e com a data do alinhamento, de onde o plano conta as datas (`gerarPlano`). */
+export const articulacaoLiberada = (i: InicioNoMunicipio): boolean => i.contatoFeito !== null && i.alinhamento !== null;
 
 export interface DadosDoRegistro {
   data: string;
@@ -313,6 +327,27 @@ export function registrarAtividade(c: ColetasDoRegistro, acao: AcaoPlano, r: Dad
 }
 
 const concluir = (acoes: readonly AcaoPlano[], id: number): AcaoPlano[] => acoes.map((a) => (a.id === id ? { ...a, situacao: 'concluida' as const } : a));
+
+/**
+ * Tela 7.0, ação 3: o 1º contato com a SME. "Sem contato" guarda só a tentativa, e a ação continua aberta; os outros
+ * dois resultados a concluem, e a reunião marcada fica guardada para a ação 4.
+ */
+export function registrarContato(c: ColetasDoRegistro, i: InicioNoMunicipio, x: PrimeiroContato, hoje: string): ColetasDoRegistro {
+  const { data, canal } = x;
+  if (x.resultado === 'sem_contato') {
+    return { ...c, acoes_plano: c.acoes_plano.map((a) => (a.id === i.contato.id ? { ...a, tentativas: [...(a.tentativas ?? []), { data, canal }] } : a)) };
+  }
+  const depois = registrarAtividade(
+    c,
+    i.contato,
+    { data, modalidade: canal === 'presencial' ? 'presencial' : 'remota', conduzido_por: 'coordenador', evidencia: x.com_quem, houve_ocorrencia: false },
+    hoje,
+  );
+  return {
+    ...depois,
+    registros: depois.registros.map((r, k) => (k === depois.registros.length - 1 ? { ...r, canal, ...(x.reuniao && { reuniao_marcada: x.reuniao }) } : r)),
+  };
+}
 
 /**
  * Registra a etapa do cartão C ou D (a visita, a compilação, a aplicação…), com o arquivo dela. A etapa seguinte vence

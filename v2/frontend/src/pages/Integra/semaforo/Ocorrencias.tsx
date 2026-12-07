@@ -24,19 +24,12 @@ import { somarDiasUteisComFeriados } from './feriados';
 import { RAIZ, usePerfil, type ChavePerfil } from './navegacao';
 import { gestoraDaDemonstracao } from './rede';
 import { iniciosEmAndamento, PRAZOS_DO_INICIO, registrarInicio } from './registroDoCoordenador';
-import { horasEntre, JANELA_DAS_OCORRENCIAS, ROTULO_TRAZIDA_POR, statusDaOcorrencia, textoDataHora, textoHoras, textoOrigem } from './regras';
+import { horasEntre, JANELA_DAS_OCORRENCIAS, ROTULO_CANAL, ROTULO_TRAZIDA_POR, statusDaOcorrencia, textoDataHora, textoHoras, textoOrigem } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
 import type { CanalOcorrencia, Ocorrencia, StatusOcorrencia, TipoOcorrencia } from './tipos';
 import { useEstadoDaFicha } from './voltarDaFicha';
 
 type TrazidaPor = NonNullable<Ocorrencia['trazida_por']>;
-
-const CANAIS: readonly (readonly [CanalOcorrencia, string])[] = [
-  ['telefone', 'Telefone'],
-  ['whatsapp', 'WhatsApp'],
-  ['email', 'E-mail'],
-  ['presencial', 'Presencial'],
-];
 
 const STATUS: readonly (readonly [StatusOcorrencia, string])[] = [
   ['aberta', 'Aberta'],
@@ -658,7 +651,7 @@ export default function RegistroDeOcorrencia(): JSX.Element {
             <div className={PAR}>
               <Campo id={`${id}-canal`} rotulo="Canal">
                 <select id={`${id}-canal`} className={CAMPO} value={f.canal} onChange={(e) => mudar({ canal: e.target.value as CanalOcorrencia })}>
-                  {CANAIS.map(([valor, texto]) => (
+                  {Object.entries(ROTULO_CANAL).map(([valor, texto]) => (
                     <option key={valor} value={valor}>
                       {texto}
                     </option>

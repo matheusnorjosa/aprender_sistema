@@ -394,6 +394,28 @@ class TestEditar:
         assert meu.status == "pendente"
         assert _client(outra).patch(f"{URL}{meu.pk}/approve/", {}, format="json").status_code == 200
 
+    def test_nao_super_nao_e_afetado_pela_trava_de_quem_virou_online(self, coordenador, formador, projeto_a, cidade):
+        """Decisão do dono (07/12/2026): quem editou para online só aprova "se for do fluxo NAO_SUPER"."""
+        dat, _ = Gerencia.objects.get_or_create(nome="GERENCIA DAT", defaults={"nome_setor": "DAT"})
+        com_perfil(dat, Gerencia.Perfil.ADMIN_OPERACIONAL)
+        editora = UsuarioFactory()
+        com_papel(editora, "EQUIPE", dat)
+
+        # Com choque, o NAO_SUPER barra como antes: não há o que confirmar nem volta para aprovação.
+        _evento(formador, projeto_a, cidade, inicio=_utc(13), fim=_utc(15))
+        com_choque = self._proprio(coordenador, formador, projeto_a, cidade)
+        resposta = self._editar(editora, com_choque, is_online=True)
+        assert (resposta.status_code, resposta.data["code"]) == (400, "availability_conflict")
+        assert _logs(com_choque.pk, AuditLog.Action.UPDATE) == []
+
+        # Pendente (sem compra) que ela mesma virou online: continua podendo aprovar.
+        pendente = self._proprio(
+            coordenador, formador, projeto_a, cidade, inicio=_utc(18), fim=_utc(20), status="pendente"
+        )
+        assert self._editar(editora, pendente, is_online=True).status_code == 200
+        aprovacao = _client(editora).patch(f"{URL}{pendente.pk}/approve/", {}, format="json")
+        assert aprovacao.status_code == 200, aprovacao.data
+
     def test_vira_online_podendo_estar_no_google_e_recusada(self, coordenador, formador, super_a, projeto_a, cidade):
         _evento(formador, projeto_a, cidade, inicio=_utc(13), fim=_utc(15))
         meu = self._proprio(coordenador, formador, super_a, cidade, external_event_id="evento-de-teste")

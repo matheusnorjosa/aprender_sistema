@@ -45,7 +45,7 @@ jobs:
         # react-doctor e o seed que o teste AppRoutes.semRolagemHorizontal lê do backend.
         run: |
           FRONTEND_REGEX='^(v2/frontend/|\.github/actions/setup-node-deps/|\.github/workflows/frontend-ci\.yml$|v2/scripts/react-doctor-gate\.mjs$|v2/backend/apps/dev_tools/management/commands/seed_frontend_contract_data\.py$)'
-          CHECKLIST_REGEX='^(v2/backend/|v2/infra/)'
+          CHECKLIST_REGEX='^(v2/backend/|v2/infra/|v2/\.dockerignore$)'
           if [ "${{ github.event_name }}" != "pull_request" ] || [ -z "$BASE_SHA" ]; then
             echo "frontend=true" >> "$GITHUB_OUTPUT"
             echo "checklist=true" >> "$GITHUB_OUTPUT"

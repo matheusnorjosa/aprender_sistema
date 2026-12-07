@@ -47,6 +47,7 @@ jobs:
     permissions:
       id-token: write   # cosign keyless (sign-blob)
       contents: write   # push no branch deploy-pointer
+      actions: read     # gate da CI noturna (lista as execucoes do ci-noturna.yml)
     steps:
       - name: Checkout (fetch-depth 0 p/ ler o ponteiro atual)
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v4
@@ -71,6 +72,44 @@ jobs:
           fi
           echo "release=${release}" >> "$GITHUB_OUTPUT"
           echo "commit=${release##*-}" >> "$GITHUB_OUTPUT"
+
+      # Gate da CI noturna (P11, 07/12/2026): o Vitest completo e o checklist sairam do PR e rodam
+      # no ci-noturna.yml. A release so passa se o commit EXATO dela tem uma execucao verde de la.
+      # Excecao unica: release que ja esteve em producao (aparece no historico do deploy-pointer,
+      # branch protegido), para repromocao e rollback. O input `rollback` NAO isenta: ele nao prova
+      # que a release e antiga. FAIL-CLOSED: tag que nao resolve, sha que nao bate com o nome ou
+      # erro na API recusam.
+      - name: Gate — o commit passou na CI noturna
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ steps.rel.outputs.release }}
+          COMMIT7: ${{ steps.rel.outputs.commit }}
+        run: |
+          set -euo pipefail
+          if git rev-parse --verify "origin/${POINTER_BRANCH}" >/dev/null 2>&1 \
+             && git log "origin/${POINTER_BRANCH}" --format=%s \
+                | awk -v r="$RELEASE" '$1=="promote:" && $2=="seq" && $4=="->" && $5==r {achou=1} END {exit !achou}'; then
+            echo "Release ${RELEASE} ja esteve em producao (historico do ${POINTER_BRANCH}): gate da noturna dispensado."
+            exit 0
+          fi
+          sha="$(git rev-list -n1 "refs/tags/${RELEASE}" 2>/dev/null)" \
+            || { echo "Tag ${RELEASE} nao existe no repositorio." >&2; exit 1; }
+          case "$sha" in
+            "${COMMIT7}"*) ;;
+            *) echo "A tag ${RELEASE} aponta para ${sha}, que nao comeca com ${COMMIT7}." >&2; exit 1 ;;
+          esac
+          verdes="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci-noturna.yml/runs?head_sha=${sha}&status=success&per_page=100" \
+            --jq '[.workflow_runs[] | select(.event == "schedule" or .event == "workflow_dispatch")] | length')" \
+            || { echo "Nao consegui consultar a CI noturna; recusando." >&2; exit 1; }
+          if [ "${verdes:-0}" -lt 1 ]; then
+            {
+              echo "O commit ${sha} (release ${RELEASE}) nao tem execucao verde da CI noturna."
+              echo "Rode-a no commit da release e promova depois que ficar verde:"
+              echo "  gh workflow run ci-noturna.yml --ref ${RELEASE}"
+            } >&2
+            exit 1
+          fi
+          echo "CI noturna verde em ${sha} (${verdes} execucao(oes))."
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1

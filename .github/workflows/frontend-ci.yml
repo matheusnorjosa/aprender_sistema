@@ -21,9 +21,9 @@ env:
 
 jobs:
   # Portão por pasta (P11, mudança 1). O workflow roda em todo PR, para os checks exigidos sempre
-  # reportarem; os jobs pesados pulam quando o PR não toca o que eles testam.
-  #   frontend  → react-doctor, lint/build, Vitest, e2e, lighthouse.
-  #   checklist → checklist (Playwright contra o backend real): frontend OU backend/infra.
+  # reportarem; os jobs pesados pulam quando o PR não toca o frontend (react-doctor, lint/build,
+  # Vitest dos testes afetados, e2e, lighthouse). O checklist e o Vitest completo rodam na CI
+  # noturna (ci-noturna.yml).
   # Falha fechada: evento que não é PR, SHA ausente ou erro no git diff contam como "mudou tudo";
   # e, se este job falhar, os jobs pesados rodam (condição `needs.changes.result != 'success'`).
   changes:
@@ -32,7 +32,6 @@ jobs:
     timeout-minutes: 3
     outputs:
       frontend: ${{ steps.filter.outputs.frontend }}
-      checklist: ${{ steps.filter.outputs.checklist }}
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v4
         with:
@@ -45,10 +44,8 @@ jobs:
         # react-doctor e o seed que o teste AppRoutes.semRolagemHorizontal lê do backend.
         run: |
           FRONTEND_REGEX='^(v2/frontend/|\.github/actions/setup-node-deps/|\.github/workflows/frontend-ci\.yml$|v2/scripts/react-doctor-gate\.mjs$|v2/backend/apps/dev_tools/management/commands/seed_frontend_contract_data\.py$)'
-          CHECKLIST_REGEX='^(v2/backend/|v2/infra/|v2/\.dockerignore$)'
           if [ "${{ github.event_name }}" != "pull_request" ] || [ -z "$BASE_SHA" ]; then
             echo "frontend=true" >> "$GITHUB_OUTPUT"
-            echo "checklist=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           # O checkout é o commit de merge do PR com a main ATUAL, e o base.sha do evento pode ser
@@ -61,25 +58,18 @@ jobs:
             BASE_DIFF="$BASE_SHA"
           fi
           if ! alterados=$(git diff --name-only "$BASE_DIFF" HEAD); then
-            echo "::warning::git diff falhou contra $BASE_DIFF; tratando o PR como mudança de frontend e backend"
+            echo "::warning::git diff falhou contra $BASE_DIFF; tratando o PR como mudança de frontend"
             echo "frontend=true" >> "$GITHUB_OUTPUT"
-            echo "checklist=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           frontend=false
-          checklist=false
           if printf '%s\n' "$alterados" | grep -Eq "$FRONTEND_REGEX"; then
             frontend=true
-            checklist=true
-          elif printf '%s\n' "$alterados" | grep -Eq "$CHECKLIST_REGEX"; then
-            checklist=true
           fi
           echo "frontend=$frontend" >> "$GITHUB_OUTPUT"
-          echo "checklist=$checklist" >> "$GITHUB_OUTPUT"
           {
             echo "### Portão do frontend-ci"
-            echo "- frontend (react-doctor, lint/build, Vitest): $frontend"
-            echo "- checklist (Playwright + backend): $checklist"
+            echo "- frontend (react-doctor, lint/build, Vitest dos afetados): $frontend"
           } >> "$GITHUB_STEP_SUMMARY"
 
   react-doctor:
@@ -176,20 +166,21 @@ jobs:
         path: v2/frontend/dist
         retention-days: 1
 
-  # Testes de unidade (Vitest) em 6 partes paralelas (FER-54, 12/11/2026). Numa parte só, a
-  # suíte levava 18 a 37 min com os 3 workers do runner de 4 vCPU (o Vitest 4 já usa N-1; não há
-  # o que ganhar em workers). Cada parte coleta a cobertura SEM o piso (cobertura parcial
-  # reprovaria); o piso de vitest.config.ts vale uma vez só, na junção feita pelo agregador.
+  # Vitest no PR (P11): só os testes afetados pelo que o PR muda (`--changed` contra o 1º pai do
+  # commit de merge, a mesma base do portão) e, sempre, os testes que leem arquivos do disco: eles
+  # ficam fora do grafo de módulos que o `--changed` usa (guardas que varrem src/, o seed do
+  # backend lido pelo AppRoutes.semRolagemHorizontal). Mudança em package.json, package-lock.json,
+  # .npmrc ou na config do Vite/Vitest roda a suíte toda (forceRerunTriggers em vitest.config.ts).
+  # A suíte completa com o piso de cobertura roda na CI noturna; o promote.yml exige que ela tenha
+  # passado no commit da release.
   frontend-unit:
-    name: "[required] frontend unit (parte ${{ matrix.shard }}/${{ strategy.job-total }})"
+    name: "[required] frontend unit (afetados)"
     runs-on: ubuntu-26.04
-    timeout-minutes: 20
+    # 45: quando a suíte inteira roda (lockfile/config mudou, ex.: Dependabot), numa parte só ela
+    # leva de 18 a 37 min no runner de 4 vCPU (medido no FER-54).
+    timeout-minutes: 45
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.frontend == 'true') }}
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4, 5, 6]
 
     defaults:
       run:
@@ -197,52 +188,51 @@ jobs:
 
     steps:
     - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v4
+      with:
+        fetch-depth: 0
 
     - uses: ./.github/actions/setup-node-deps
 
-    - name: Vitest com cobertura (parte ${{ matrix.shard }}/${{ strategy.job-total }}, sem o piso)
-      run: >-
-        npx vitest run --coverage
-        --coverage.thresholds.statements=0 --coverage.thresholds.branches=0
-        --coverage.thresholds.functions=0 --coverage.thresholds.lines=0
-        --reporter=default --reporter=github-actions --reporter=blob
-        --shard=${{ matrix.shard }}/${{ strategy.job-total }}
-
-    # `overwrite`: um `gh run rerun --failed` refaz a parte com o mesmo nome de artefato.
-    # 7 dias: a junção de um re-run usa os relatórios das partes que passaram na tentativa anterior.
-    - name: Upload do relatório da parte (blob)
-      if: ${{ !cancelled() }}
-      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v4
-      with:
-        name: vitest-blob-${{ matrix.shard }}
-        path: v2/frontend/.vitest-reports/
-        include-hidden-files: true
-        if-no-files-found: error
-        overwrite: true
-        retention-days: 7
+    - name: Vitest dos testes afetados e das guardas que leem o disco
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      run: |
+        set -euo pipefail
+        if git rev-parse -q --verify HEAD^2 >/dev/null; then
+          base="HEAD^1"
+        elif [ -n "$BASE_SHA" ]; then
+          base="$BASE_SHA"
+        else
+          echo "Sem base para comparar: suíte inteira."
+          npx vitest run --reporter=default --reporter=github-actions
+          exit 0
+        fi
+        echo "Base do --changed: $base"
+        echo "Arquivos alterados pelo PR:"
+        git diff --name-only "$base" HEAD | sed 's/^/  /'
+        npx vitest run --changed "$base" --passWithNoTests --reporter=default --reporter=github-actions
+        mapfile -t guardas < <(grep -rlE 'readFileSync|readdirSync|import\.meta\.glob|fs/promises' src --include='*.test.ts' --include='*.test.tsx' | sort)
+        echo "Testes que leem o disco (rodam sempre): ${#guardas[@]}"
+        printf '  %s\n' "${guardas[@]}"
+        if [ "${#guardas[@]}" -gt 0 ]; then
+          npx vitest run "${guardas[@]}" --reporter=default --reporter=github-actions
+        fi
 
   # Check do ruleset. `always()`: para o GitHub, job pulado conta como sucesso, então este job
-  # precisa rodar sempre e reprovar quando uma das partes falhou, foi cancelada ou pulada.
-  # Não trocar por `!cancelled()`: com o run cancelado, o agregador ficaria pulado (= sucesso).
-  # Nome de ruleset nunca vai em job com matrix (o GitHub acrescenta os valores ao nome e o
-  # check exigido nunca chegaria).
+  # precisa rodar sempre e reprovar quando lint/build ou o Vitest falharam, foram cancelados ou
+  # pulados sem motivo. Não trocar por `!cancelled()`: com o run cancelado, o agregador ficaria
+  # pulado (= sucesso).
   build-lint-frontend:
     name: "[required] build/lint do frontend"
     runs-on: ubuntu-26.04
-    timeout-minutes: 10
+    timeout-minutes: 5
     needs: [changes, frontend-build, frontend-unit]
     if: ${{ always() }}
 
-    defaults:
-      run:
-        working-directory: v2/frontend
-
     steps:
     # PR sem frontend (o `changes` terminou bem e disse false): passa só se lint/build e Vitest
-    # foram de fato pulados. Em qualquer outro caso, exige os dois verdes e junta a cobertura.
-    - name: Conferir lint/build e as partes do Vitest
-      id: gate
-      working-directory: .
+    # foram de fato pulados. Em qualquer outro caso, exige os dois verdes.
+    - name: Conferir lint/build e o Vitest dos afetados
       env:
         CHANGES: ${{ needs.changes.result }}
         FRONTEND: ${{ needs.changes.outputs.frontend }}
@@ -251,212 +241,17 @@ jobs:
       run: |
         echo "changes: $CHANGES (frontend=$FRONTEND)"
         echo "frontend lint e build: $BUILD"
-        echo "frontend unit (todas as partes): $UNIT"
+        echo "frontend unit (afetados): $UNIT"
         if [ "$CHANGES" = "success" ] && [ "$FRONTEND" = "false" ]; then
           if [ "$BUILD" != "skipped" ] || [ "$UNIT" != "skipped" ]; then
             echo "::error::PR sem frontend, mas lint/build ou Vitest não foram pulados (build=$BUILD, unit=$UNIT)."
             exit 1
           fi
           echo "PR sem frontend: lint/build e Vitest pulados."
-          echo "juntar=false" >> "$GITHUB_OUTPUT"
           exit 0
         fi
         if [ "$BUILD" != "success" ] || [ "$UNIT" != "success" ]; then
-          echo "::error::O gate do frontend exige lint/build e todas as partes do Vitest verdes (veja os jobs acima)."
-          exit 1
-        fi
-        echo "juntar=true" >> "$GITHUB_OUTPUT"
-
-    - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v4
-      if: steps.gate.outputs.juntar == 'true'
-
-    - uses: ./.github/actions/setup-node-deps
-      if: steps.gate.outputs.juntar == 'true'
-
-    - name: Baixar os relatórios das partes
-      if: steps.gate.outputs.juntar == 'true'
-      uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
-      with:
-        pattern: vitest-blob-*
-        path: v2/frontend/.vitest-reports
-        merge-multiple: true
-
-    # Não poder medir não é aprovar: sem as 6 partes, a junção cobriria só parte da suíte. Confere
-    # o nome de cada parte (blob-i-6.json), não só a quantidade. O 6 acompanha a matrix de
-    # `frontend-unit`; mudou lá, muda aqui.
-    - name: Conferir que chegaram as 6 partes
-      if: steps.gate.outputs.juntar == 'true'
-      run: |
-        ls .vitest-reports
-        for i in 1 2 3 4 5 6; do
-          if [ ! -f ".vitest-reports/blob-$i-6.json" ]; then
-            echo "::error::Falta o relatório da parte $i/6. Os relatórios expiram em 7 dias; depois disso, use 'Re-run all jobs'."
-            exit 1
-          fi
-        done
-
-    # `--coverage` é o que aplica o piso de vitest.config.ts na junção: sem ele, o piso some calado.
-    - name: Juntar as partes e aplicar o piso de cobertura (vitest.config.ts)
-      if: steps.gate.outputs.juntar == 'true'
-      run: npx vitest run --merge-reports --coverage
-
-  # Checklist (Playwright) em 3 partes paralelas (FER-54). Cada parte sobe o próprio backend com o
-  # seed e roda um terço dos testes; o check do ruleset é o agregador `checklist-tests`.
-  checklist-shard:
-    name: "[required] checklist (parte ${{ matrix.shard }}/${{ strategy.job-total }})"
-    runs-on: ubuntu-26.04
-    # 20: a parte mais lenta levou 9m50s num runner lento (12/11), com 2m48s só de subir o backend.
-    timeout-minutes: 20
-    needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.checklist == 'true') }}
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
-    env:
-      CHECKLIST_PLAYWRIGHT_WORKERS: '2'
-
-    defaults:
-      run:
-        working-directory: v2/frontend
-
-    steps:
-    - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v4
-
-    - uses: ./.github/actions/setup-node-deps
-
-    - name: Cache Playwright browsers
-      uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v4
-      with:
-        path: ~/.cache/ms-playwright
-        key: ${{ runner.os }}-playwright-${{ hashFiles('v2/frontend/package-lock.json') }}
-
-    - name: Install Playwright browsers
-      # Só o BROWSER — SEM --with-deps. Diagnóstico (log do run 32291923049): o
-      # flake NÃO era o download do browser; era o `apt-get` do --with-deps
-      # pendurando num mirror lento do Ubuntu (azure.archive.ubuntu.com, ~59kB/s:
-      # 3min só de update, depois hang instalando uma fonte → timeout de 10min).
-      # A imagem ubuntu-26.04 do GitHub já traz as libs de sistema dos browsers
-      # (actions/runner-images), então --with-deps era redundante E a fonte do
-      # flake. O browser é cacheado (cache-hit = segundos); retry leve cobre um
-      # hang raro do CDN do Playwright.
-      run: |
-        for attempt in 1 2 3; do
-          timeout 180 npx playwright install chromium && exit 0
-          echo "tentativa $attempt do install do browser falhou; retry em 10s…"
-          sleep 10
-        done
-        echo "playwright install (browser) falhou após 3 tentativas" >&2
-        exit 1
-
-    - name: Start backend services for functional contract checklist
-      working-directory: .
-      run: |
-        cp v2/infra/.env.example v2/infra/.env
-        DB_NAME="$(grep -m1 '^DB_NAME=' v2/infra/.env | cut -d'=' -f2- | tr -d '\r')"
-        DB_USER="$(grep -m1 '^DB_USER=' v2/infra/.env | cut -d'=' -f2- | tr -d '\r')"
-        DB_PASSWORD="$(grep -m1 '^DB_PASSWORD=' v2/infra/.env | cut -d'=' -f2- | tr -d '\r')"
-
-        if [ -z "$DB_NAME" ] || [ -z "$DB_USER" ] || [ -z "$DB_PASSWORD" ]; then
-          echo "DB_* variables could not be parsed from v2/infra/.env"
-          exit 1
-        fi
-
-        {
-          echo "POSTGRES_DB=$DB_NAME"
-          echo "POSTGRES_USER=$DB_USER"
-          echo "POSTGRES_PASSWORD=$DB_PASSWORD"
-        } >> v2/infra/.env
-
-        export IMAGE_TAG=latest
-        # Sem reciclagem de worker do gunicorn só neste job: com max_requests=1000, cada parte
-        # reciclava workers no meio do run e o proxy do Vite devolvia "socket hang up" (500) em
-        # 1-2 requisições por run, a maior fonte de flaky do checklist (medido em 12/11/2026).
-        export GUNICORN_MAX_REQUESTS=0
-        compose() {
-          docker compose -f v2/infra/docker-compose.yml -f v2/infra/docker-compose.override.yml "$@"
-        }
-
-        compose up -d --build db redis web
-
-        for i in $(seq 1 60); do
-          if compose exec -T db sh -lc 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"' >/dev/null 2>&1; then
-            echo "PostgreSQL is ready"
-            break
-          fi
-          if [ "$i" -eq 60 ]; then
-            echo "PostgreSQL did not become ready in time"
-            compose logs db
-            exit 1
-          fi
-          sleep 2
-        done
-
-        for i in $(seq 1 30); do
-          if compose exec -T web getent hosts db >/dev/null 2>&1; then
-            echo "Web can resolve db service"
-            break
-          fi
-          if [ "$i" -eq 30 ]; then
-            echo "Web could not resolve db service in time"
-            compose logs web db
-            exit 1
-          fi
-          sleep 1
-        done
-
-        compose exec -T web python manage.py migrate --noinput
-        compose exec -T web python manage.py seed_frontend_contract_data
-
-    - name: Run checklist tests (parte ${{ matrix.shard }}/${{ strategy.job-total }})
-      run: npm run test:checklist -- --workers=${CHECKLIST_PLAYWRIGHT_WORKERS} --shard=${{ matrix.shard }}/${{ strategy.job-total }}
-      env:
-        STRICT_SECURITY_HEADERS: '0'
-
-    - name: Stop backend services used by checklist
-      if: always()
-      working-directory: .
-      run: IMAGE_TAG=latest docker compose -f v2/infra/docker-compose.yml -f v2/infra/docker-compose.override.yml down -v || true
-
-    - name: Upload test results
-      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v4
-      if: always()
-      continue-on-error: true
-      with:
-        name: checklist-test-results-${{ matrix.shard }}
-        path: v2/frontend/test-results
-        if-no-files-found: ignore
-        overwrite: true
-        retention-days: 7
-
-  # Check do ruleset para o checklist; mesma regra do `build-lint-frontend`: roda sempre e só
-  # passa com as 3 partes verdes.
-  checklist-tests:
-    name: "[required] checklist tests (meta, a11y, security)"
-    runs-on: ubuntu-26.04
-    timeout-minutes: 3
-    needs: [changes, checklist-shard]
-    if: ${{ always() }}
-
-    steps:
-    - name: Conferir as partes do checklist
-      env:
-        CHANGES: ${{ needs.changes.result }}
-        CHECKLIST: ${{ needs.changes.outputs.checklist }}
-        RESULT: ${{ needs.checklist-shard.result }}
-      run: |
-        echo "changes: $CHANGES (checklist=$CHECKLIST)"
-        echo "checklist (todas as partes): $RESULT"
-        if [ "$CHANGES" = "success" ] && [ "$CHECKLIST" = "false" ]; then
-          if [ "$RESULT" != "skipped" ]; then
-            echo "::error::PR sem frontend nem backend, mas o checklist não foi pulado (result=$RESULT)."
-            exit 1
-          fi
-          echo "PR sem frontend nem backend: checklist pulado."
-          exit 0
-        fi
-        if [ "$RESULT" != "success" ]; then
-          echo "::error::O checklist exige todas as partes verdes (veja os jobs 'checklist (parte N/3)')."
+          echo "::error::O gate do frontend exige lint/build e o Vitest dos afetados verdes (veja os jobs acima)."
           exit 1
         fi
 

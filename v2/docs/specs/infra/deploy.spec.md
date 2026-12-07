@@ -63,7 +63,10 @@ imutável `vYYYY.MM.DD-<sha7>` e o GitHub Release (criado com `--latest=false`: 
 Produção muda em **dois passos deliberados**:
 
 1. **`promote.yml`** (`workflow_dispatch`, gated no GitHub Environment `production` com *required reviewer*):
-   resolve tag→digest, **exige** que as imagens estejam assinadas, monta o `production.json` (release, digests,
+   **exige** que o commit da release tenha execução verde da CI noturna (`ci-noturna.yml`: Vitest completo e
+   checklist; dispensado só para release que já esteve em produção, por repromoção ou rollback — para um commit
+   que a noturna ainda não viu, `gh workflow run ci-noturna.yml --ref <tag>` antes), resolve tag→digest,
+   **exige** que as imagens estejam assinadas, monta o `production.json` (release, digests,
    `sequence` monotônica, `expires_at`) e o **assina** (`cosign sign-blob`, identidade OIDC do próprio workflow).
    Publica no branch protegido **`deploy-pointer`**. Em seguida, `release-notes-producao.yml` (`workflow_run`)
    escreve na Release promovida o que entrou desde a promoção anterior e a marca **Latest** — o selo

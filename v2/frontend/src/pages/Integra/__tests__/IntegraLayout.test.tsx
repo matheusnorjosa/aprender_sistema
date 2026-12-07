@@ -436,7 +436,7 @@ describe('Integra — paleta do desenho V3 do Semáforo', () => {
     // #7dad88 que o antd tira do verde do tema, com 2 px de afastamento sobre o branco, o fundo e a caixa verde-clara.
     expect(contraste('#7dad88', BRANCO)).toBeLessThan(3);
     for (const fundo of [BRANCO, S.fundo, S.caixa]) expect(contraste('#033a2d', fundo), fundo).toBeGreaterThanOrEqual(3);
-    // O destaque do Mapa ("Comitê decide", "Ponto de encontro") fica no fundo da página e tem a caixa por dentro.
+    // O verde principal como borda de destaque, no fundo da página e na caixa verde-clara.
     expect(contraste(S.principal, S.fundo)).toBeGreaterThanOrEqual(3);
     expect(contraste(S.principal, S.caixa)).toBeGreaterThanOrEqual(3);
   });

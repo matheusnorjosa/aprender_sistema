@@ -56,78 +56,129 @@ function abrir(rota: string, dados = DADOS, policies: readonly string[] = POLICI
 
 const endereco = (): string => screen.getByRole('status', { name: 'Endereço' }).textContent ?? '';
 
-describe('Semáforo — Mapa da plataforma como índice (v3_p01)', { timeout: 60000 }, () => {
-  test('M-01 e M-02: linha de cima, título e a pergunta em negrito', async () => {
+/** A razão de contraste da WCAG entre duas cores `rgb(r, g, b)`, o formato que o jsdom devolve do `style`. */
+function contraste(a: string, b: string): number {
+  const luz = (cor: string): number => {
+    const [r, g, bl] = cor.match(/\d+/g)!.map((v) => Number(v) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * bl!;
+  };
+  const [claro, escuro] = [luz(a), luz(b)].sort((x, y) => y - x);
+  return (claro! + 0.05) / (escuro! + 0.05);
+}
+
+describe('Semáforo — Mapa da plataforma como índice (Desenho v6, p. 1)', { timeout: 60000 }, () => {
+  test('a faixa verde: linha de cima, título, a pergunta em negrito e a ilustração com texto alternativo', async () => {
     renderTelaSemaforo(R, DADOS);
     const titulo = await screen.findByRole('heading', { level: 1, name: 'Mapa da plataforma: quem entra, por qual porta e para quê' });
     expect(titulo.previousElementSibling).toHaveTextContent('Semáforo de risco municipal · Módulo 2');
     expect(titulo.previousElementSibling).toHaveClass('uppercase');
     expect(screen.getByText('o que cada pessoa precisa resolver quando abre o sistema?').tagName).toBe('STRONG');
+    expect(titulo.nextElementSibling).toHaveTextContent(
+      'As demais telas seguem a mesma lógica: primeiro a pergunta, depois as zonas da tela numeradas e, por fim, o porquê de cada escolha.',
+    );
+    expect(screen.getByRole('img', { name: /^Onde acender o alerta primeiro\?.*tranquilo.*atenção.*prioridade/ })).toBeInTheDocument();
     // A10: sai o menu único de 6 itens; o Mapa não tem barra (p1).
     expect(screen.queryByRole('navigation', { name: 'Telas do Semáforo' })).toBeNull();
+    expect(screen.queryByText(/caminho do dado|Sempre presentes|Entra em/)).toBeNull();
   });
 
-  test('M-03: o caminho do dado em 6 passos, com o "Comitê decide" em destaque', async () => {
-    renderTelaSemaforo(R, DADOS);
-    const secao = await screen.findByRole('region', { name: 'O caminho do dado: da escuta à ação' });
-    const lista = within(secao).getByRole('list');
-    // Em linha a partir de 1200 px, como no desenho; abaixo, um embaixo do outro, com a seta virada para baixo.
-    expect(lista).toHaveClass('flex', 'flex-col', 'xl:flex-row');
-    const passos = within(lista).getAllByRole('listitem');
-    // As setas "→" entre os passos são enfeite (aria-hidden) e aparecem em toda largura.
-    const setas = passos.map((p) => p.querySelector('[aria-hidden="true"]'));
-    expect(setas.map((s) => s?.textContent ?? '')).toEqual(['→', '→', '→', '→', '→', '']);
-    for (const seta of setas.slice(0, 5)) expect(seta).not.toHaveClass('hidden');
-    expect(passos.map((p) => p.textContent?.replace('→', ''))).toEqual([
-      'ColetasPesquisa, relatório, ocorrências, escuta, observação',
-      '5 indicadoresCada um ganha uma cor por ciclo',
-      'Cor sugeridaRegras: pior indicador, vermelho imediato, acúmulo, recuperação',
-      'Comitê decide (em destaque)Confirma, justifica e publica',
-      'Tarefas e alertasPrazos por cor, acompanhados até concluir',
-      'PainéisCada perfil vê o que lhe cabe',
-    ]);
-    const destacados = passos.filter((p) => p.querySelector('[data-destaque]'));
-    expect(destacados.map((p) => p.textContent?.replace('→', ''))).toEqual(['Comitê decide (em destaque)Confirma, justifica e publica']);
-  });
-
-  test('M-04 a M-06 (i4 p01, V-01 e V-02): os perfis e o ponto de encontro, com os textos do desenho', async () => {
-    renderTelaSemaforo(R, DADOS);
-    const secao = await screen.findByRole('region', { name: 'Os perfis e suas portas de entrada' });
-    const cartoes = within(within(secao).getByRole('list')).getAllByRole('listitem');
-    expect(cartoes.map((c) => c.textContent)).toEqual([
-      'SPE e gestora operacional“Qual a cor de cada município neste ciclo?”Entra em: Tela 1 · Painel do ComitêTambém usa: Tela 4 · Indicadores para a SPE e Tela 11 · Configurações',
-      'Gestora de referência“O que preciso fazer esta semana na minha carteira?”Entra em: Tela 3 · Painel da gestoraRegistra na Tela 9 · Reunião de escuta',
-      'Gestora pedagógica“Quais formações observar e quais coordenadores precisam de apoio?”Entra em: Tela 6 · Painel da gestora pedagógicaParticipa da Tela 1 · Comitê',
-      // O cartão do coordenador é também o do formador, sem o selo "sugestão".
-      'Coordenador pedagógico e formador“O que preciso fazer para meus municípios fecharem o ciclo no verde?”Começa na Tela 7.0 · Início no municípioEntra em: Tela 7.1 · Painel do cicloRegistra na 7.2 e envia o relatório na 7.3',
-      'Relacionamento e Comercial“Recebi um contato do município. Onde registro?”Entra em: Tela 8 · Registro de ocorrência',
-      'Líder do NFP“Como está a rede como um todo?”Entra em: Tela 5 · Semáforo (consulta)Abre a Tela 2 · Ficha do município',
-      'Articuladores municipais“Como avalio a parceria em poucos minutos?”Entra em: Tela 10 · Pesquisa no celularSem login, por link ou QR Code',
-      'Ponto de encontroEm destaque.Tela 2 · Ficha do municípioUm clique no nome de qualquer município, em qualquer tela, abre a ficha completa.',
-    ]);
-    expect(cartoes.at(-1)).toHaveAttribute('data-destaque');
-  });
-
-  test('M-07: uma só linguagem visual, com as pílulas das telas', async () => {
-    renderTelaSemaforo(R, DADOS);
-    const secao = await screen.findByRole('region', { name: 'Uma só linguagem visual em todas as telas' });
-    const blocos = within(secao).getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
-    expect(blocos).toEqual(['Cor sempre com nome e ícone', 'Tendência desde o ciclo anterior', 'Situação de prazos', 'Sempre presentes']);
-    expect(secao).toHaveTextContent('● Verde● Amarelo● Vermelho— Sem dado');
-    expect(secao).toHaveTextContent('▼ piorou▲ melhorouem recuperação');
-    expect(secao).toHaveTextContent('no prazovence hojevencidaconcluída');
-    expect(secao).toHaveTextContent('Filtros no topo · tabela ao lado de cada gráfico · exportar PDF e planilha · confidencial com cadeado');
-  });
-
-  test('as 3 seções levam as bolinhas 1, 2 e 3', async () => {
+  test('as 3 seções levam os números 1, 2 e 3 e o apoio do desenho', async () => {
     renderTelaSemaforo(R, DADOS);
     await screen.findByRole('heading', { level: 1 });
     const titulos = screen.getAllByRole('heading', { level: 2 });
     expect(titulos.map((t) => t.textContent)).toEqual([
-      '1O caminho do dado: da escuta à ação',
-      '2Os perfis e suas portas de entrada',
-      '3Uma só linguagem visual em todas as telas',
+      '1Seis perfis, seis portas de entrada',
+      '2Uma só linguagem visual em todas as telas',
+      '3As telas deste caderno',
     ]);
+    expect(titulos.map((t) => t.nextElementSibling?.textContent)).toEqual([
+      'cada pessoa entra pela tela que responde à sua pergunta',
+      'a mesma leitura de cor, tendência e prazo em qualquer lugar',
+      'uma página por tela, na ordem em que aparecem',
+    ]);
+  });
+
+  test('os cartões dos perfis, a "Visão completa" e o ponto de encontro, com os textos do desenho', async () => {
+    renderTelaSemaforo(R, DADOS);
+    const secao = await screen.findByRole('region', { name: 'Seis perfis, seis portas de entrada' });
+    const cartoes = within(within(secao).getByRole('list')).getAllByRole('listitem');
+    expect(cartoes.map((c) => c.textContent)).toEqual([
+      'SPE e gestora operacional“Qual a cor de cada município neste ciclo?”',
+      'Gestora de referência“O que preciso fazer esta semana na minha carteira?”',
+      'Gestora pedagógica“Quais formações observar e quais coordenadores precisam de apoio?”',
+      'Coordenador pedagógico“O que tenho a enviar e como estou sendo percebido?”sugestão',
+      'Relacionamento e Comercial“Recebi um contato ou um município novo. Onde registro?”',
+      'Articuladores municipais“Como avalio a parceria em poucos minutos?”› Envia link ou QR Code',
+      'Visão completaDireção, SPE e Líder do NFP',
+      'Ponto de encontroTela 2 · Ficha do municípioUm clique no nome de qualquer município, em qualquer tela, abre a ficha completa.',
+    ]);
+  });
+
+  test('uma só linguagem visual, com as pílulas das telas', async () => {
+    renderTelaSemaforo(R, DADOS);
+    const secao = await screen.findByRole('region', { name: 'Uma só linguagem visual em todas as telas' });
+    const blocos = within(secao).getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+    expect(blocos).toEqual(['Cor sempre com nome e ícone', 'Tendência desde o ciclo anterior', 'Situação de prazos']);
+    expect(secao).toHaveTextContent('● Verde● Amarelo● Vermelho— Sem dado');
+    // Decisão do dono: ▲ melhorou e ▼ piorou, mesmo com o desenho ao contrário.
+    expect(secao).toHaveTextContent('▼ piorou▲ melhorouem recuperação');
+    expect(secao).toHaveTextContent('no prazovence hojevencidaconcluída');
+  });
+
+  /** [texto do item (número, nome e quem usa), título da tela que abre, selo da barra]. */
+  const INDICE: readonly (readonly [string, string, string | null])[] = [
+    ['Tela 1 · Painel do ComitêSPE e gestora operacional', 'Painel do Comitê de Satisfação', 'SPE'],
+    ['Tela 2 · Ficha do municípiotodos', 'Ficha do município', 'Gestora de referência'],
+    ['Tela 3 · Painel da gestoragestora de referência', 'Painel da gestora de referência', 'Gestora de referência'],
+    ['Tela 4 · Indicadores para a SPESPE', 'Indicadores para a SPE', 'SPE'],
+    ['Tela 5 · Semáforo · visão geralLíder do NFP e gestoras', 'Semáforo · visão geral da rede', 'Líder do NFP'],
+    ['Tela 6 · Painel da gestora pedagógicagestora pedagógica', 'Painel da gestora pedagógica', 'Gestora pedagógica'],
+    ['Tela 7.0 · Início no municípiocoordenador e gestora de referência', 'Início no município: da chegada ao plano', 'Coordenador'],
+    ['Tela 7.1 · Painel do ciclocoordenador', 'Painel do ciclo do coordenador', 'Coordenador'],
+    // D19: o endereço da 7.2 é a porta do formador.
+    ['Tela 7.2 · Registro rápido no celularcoordenador e formador', 'Registro rápido da atividade', 'Formador'],
+    ['Tela 7.3 · Relatório do ciclocoordenador', 'Relatório do ciclo: conferir e enviar', 'Coordenador'],
+    ['Tela 8 · Registro de ocorrência e início dos 32 passosRelacionamento e Comercial', 'Registro de ocorrência', 'Relacionamento'],
+    ['Tela 9 · Reunião de escutagestora de referência', 'Registro da reunião de escuta e do momento reservado', 'Gestora de referência'],
+    ['Tela 10 · Pesquisa no celulararticuladores', 'Pesquisa de satisfação no celular', null],
+    ['Tela 11 · ConfiguraçõesSPE e gestora operacional', 'Configurações · parâmetros do Semáforo', 'SPE'],
+  ];
+
+  test('o índice "As telas deste caderno" tem as 14 telas, na ordem do desenho', async () => {
+    renderTelaSemaforo(R, DADOS);
+    const secao = await screen.findByRole('region', { name: 'As telas deste caderno' });
+    expect(within(secao).getAllByRole('link').map((l) => l.textContent)).toEqual(INDICE.map(([texto]) => texto));
+    expect(screen.getByText('Dados simulados:').parentElement).toHaveTextContent(
+      'Dados simulados: pessoas fictícias, municípios reais, tempos estimados pelo relatório. Nada é gravado. Aprender Editora · Integra',
+    );
+  });
+
+  test.each(INDICE)('o índice: "%s" abre a tela com o perfil dela', async (texto, titulo, selo) => {
+    const user = userEvent.setup();
+    abrir(R);
+    const secao = await screen.findByRole('region', { name: 'As telas deste caderno' });
+    await user.click(within(secao).getAllByRole('link').find((l) => l.textContent === texto)!);
+    await screen.findByRole('heading', { level: 1, name: titulo });
+    if (selo) expect(screen.getByText(selo, { selector: '.sem-selo span' })).toBeInTheDocument();
+    else expect(screen.queryByRole('navigation', { name: 'Telas do Semáforo' })).toBeNull();
+    // As telas de exemplo (Ficha e 7.0) abrem com conteúdo, e não com o "não encontrado" ou o "sem início em andamento".
+    expect(screen.queryByText(/não tem início no município|Município não encontrado/)).toBeNull();
+  });
+
+  test('contraste AA: todo texto do Mapa tem 4,5:1 no fundo dele', async () => {
+    renderTelaSemaforo(R, DADOS);
+    const raiz = (await screen.findByRole('heading', { level: 1 })).closest<HTMLElement>('.integra-semaforo')!;
+    const herdado = (el: HTMLElement | null, de: 'color' | 'backgroundColor', padrao: string): string =>
+      !el ? padrao : el.style[de] || herdado(el.parentElement, de, padrao);
+    const comTexto = [...raiz.querySelectorAll<HTMLElement>('*')].filter((el) =>
+      [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim()),
+    );
+    expect(comTexto.length).toBeGreaterThan(40);
+    for (const el of comTexto) {
+      // Sem cor no `style`: o texto escuro da página e o fundo claro dela.
+      const razao = contraste(herdado(el, 'color', 'rgb(31, 31, 31)'), herdado(el, 'backgroundColor', 'rgb(247, 250, 248)'));
+      expect(razao, el.textContent ?? '').toBeGreaterThanOrEqual(4.5);
+    }
   });
 });
 

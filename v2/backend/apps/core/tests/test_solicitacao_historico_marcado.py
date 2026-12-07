@@ -1,7 +1,7 @@
 """VIR-17 D PR 1: a marca de histórico (dados até 31/12/2026, plano mestre de 30/11/2026).
 
 - o evento nasce sem a marca; os três campos ficam fora dos formulários e são só de leitura na API;
-- `HISTORICO_ATE` é a data que o roteiro de produção usa (a carga da virada passa a usar no VIR-17 D PR 2);
+- `HISTORICO_ATE` é a data que o roteiro de produção e a carga da virada (VIR-17 D PR 2) usam;
 - a ação `MARCAR_HISTORICO` existe e não trava a virada (o teste da virada está em
   `test_export_contract_importer_virada.py`);
 - guardas (verdes já antes da mudança): marcar por `.update()` não mexe em `updated_at` nem no hash do Google, e o

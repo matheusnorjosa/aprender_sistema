@@ -1733,6 +1733,18 @@ def test_vir17d_vaga_1_na_linha_de_um_projeto_e_nas_que_nao_entram_na_lista(tmp_
     assert pela_disciplina.projeto_id == m.sup_mat.id
 
 
+def test_vir17d_vaga_1_compara_com_o_1o_nome_e_nao_com_a_coluna_projeto(tmp_path, m, g):
+    """B6 é pelo 1º nome da linha (o principal que o DFF lê do título), mesmo fora dos combos e com a coluna
+    `projeto` apontando o outro nome."""
+    no_primeiro = _existente(m, "EV1", projeto=g.cat)
+    na_coluna = _existente(m, "EV2", projeto=g.miu)
+    nomes = _par("Cataventos", "MIUDEZAS E DESCOBERTAS")
+    rows = [_sol(evento_id=e, projeto="MIUDEZAS E DESCOBERTAS", projetos=nomes) for e in ("EV1", "EV2")]
+    dry = _dry(_export(tmp_path, rows))
+    assert dry["vaga_1_difere_da_planilha"] == {f"s{na_coluna.id}": 1}
+    assert no_primeiro.projeto_id == g.cat.id
+
+
 def test_vir17d_coluna_projetos_em_texto_avisa_e_entra_com_um_projeto(tmp_path, m, g):
     """B9: `projetos` preenchida que não é lista JSON ("A / B / C") conta no ensaio, na linha nova e na existente."""
     _combo_existente(m, g, "EV1")

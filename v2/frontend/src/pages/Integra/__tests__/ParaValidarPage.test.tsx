@@ -154,6 +154,7 @@ describe('Para validar no dia 21', { timeout: 60000 }, () => {
     expect(await item(/^Gestora de referência$/)).toHaveTextContent(/Não existe ainda/);
     expect(await item(/^Pesquisa do articulador$/)).toHaveTextContent(/Não existe ainda/);
     expect(await item(/^Ocorrências$/)).toHaveTextContent(/Não existe ainda/);
+    expect(await item(/^Início dos 32 passos \(materiais e boas-vindas\)$/)).toHaveTextContent(/Não existe ainda.*Tela 8/);
     // Plano de 02/12 (pergunta 3): a observação nasce no sistema, na Tela 6, e vai para o PDI na DFF (a decisão 94,
     // "registrada na DFF", caiu).
     const observacao = await item(/^Observação de formação$/);

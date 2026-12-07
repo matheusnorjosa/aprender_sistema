@@ -185,7 +185,7 @@ describe('quem vê cada tela na versão real', () => {
     for (const p of ['spe', 'operacional', 'lider'] as const) expect(quem[p], p).toMatchObject({ faz: 've', foraDaTela: true });
     // A-L2a: o coordenador registra pela ficha da Tela 7.2 (d3 p5, "C (pela ficha)"), fora desta tela.
     expect(quem.coordenador).toMatchObject({ faz: 'registra', foraDaTela: true });
-    expect(aviso.split('.')[0]).toBe('Na versão real, quem vê esta tela: Gerentes Pedagógicas, Relacionamento e superusuários');
+    expect(aviso.split('.')[0]).toBe('Na versão real, quem vê esta tela: Gerentes Pedagógicas, Relacionamento, Comercial e superusuários');
     expect(aviso).toMatch(/veem as ocorrências na Ficha do município/);
     expect(aviso).toMatch(/A decisão 22 \(registro por link, sem conta\) caiu no plano de 02\/12/);
   });
@@ -195,7 +195,7 @@ describe('quem vê cada tela na versão real', () => {
     expect(quem.comercial.faz).toBe('ve');
     expect(quem.pedagogica).toMatchObject({ foraDaTela: true });
     expect(quem.pedagogica.nota).toMatch(/as que registrou, na zona 5 da Tela 8/);
-    expect(aviso.split('.')[0]).toBe('Na versão real, quem vê esta tela: Relacionamento e superusuários');
+    expect(aviso.split('.')[0]).toBe('Na versão real, quem vê esta tela: Relacionamento, Comercial e superusuários');
   });
 
   test('Tela 9 (d3 p5): só a gestora de referência registra; a Gerente Operacional lê o momento reservado (04/12)', () => {

@@ -92,8 +92,8 @@ export const PAPEIS: readonly { chave: Papel; nome: string; naFrase: string }[] 
   { chave: 'coordenador', nome: 'Coordenador', naFrase: 'coordenadores' },
   // D19 (03/12) e d3 p4 e p5: o formador entra nas telas 7.x, só nas formações e acompanhamentos que conduz.
   { chave: 'formador', nome: 'Formador', naFrase: 'formadores' },
-  // No aviso, o nome do perfil do d3 (p4): o Relacionamento só entra em "quem vê" na Tela 8, que é dele.
-  { chave: 'comercial', nome: 'Relacionamento e Comercial', naFrase: 'Relacionamento' },
+  // No aviso, os dois nomes (desenho de 07/12, p. 12): só entram em "quem vê" na Tela 8, que é deles.
+  { chave: 'comercial', nome: 'Relacionamento e Comercial', naFrase: 'Relacionamento, Comercial' },
   { chave: 'diretoria', nome: 'Diretoria', naFrase: 'Diretoria' },
   { chave: 'superusuario', nome: 'Superusuário', naFrase: 'superusuários' },
 ];
@@ -141,7 +141,7 @@ export const DECIDIDO: readonly { numero: number; texto: string }[] = [
   {
     numero: 22,
     texto:
-      'Relacionamento, Comercial e distribuidores registram ocorrências por link, sem conta. O distribuidor registra pelo Comercial. Revista em 02/12 (plano aprovado, pergunta 3): o Relacionamento registra com login (Tela 8).',
+      'Relacionamento, Comercial e distribuidores registram ocorrências por link, sem conta. O distribuidor registra pelo Comercial. Revista em 02/12 (plano aprovado, pergunta 3): o Relacionamento registra com login (Tela 8). Revista em 07/12 (desenho da Tela 8): o Relacionamento e o Comercial registram, e a origem "Distribuidor" passa a se chamar "Comercial".',
   },
   {
     numero: 29,
@@ -666,10 +666,10 @@ const LINHAS: Record<ChaveTela, Linha> = {
       operacional: { faz: 'registra', nota: 'edita as datas-âncora (d3 p4, "E, V")' },
       pedagogica: {
         faz: 'registra',
-        nota: 'a gestora de referência cria e edita as datas-âncora e registra o 1º contato; a gestora pedagógica só vê (d3 p4)',
+        nota: 'a gestora de referência cria e edita as datas-âncora e registra o 1º contato e a reunião de articulação (desenho de 07/12); a gestora pedagógica só vê (d3 p4)',
       },
       lider: { faz: 've' },
-      coordenador: { faz: 'registra', foraDaTela: true, nota: 'confirma as datas e vê o plano' },
+      coordenador: { faz: 'registra', foraDaTela: true, nota: 'registra o 1º contato e a reunião de articulação, confirma as datas e vê o plano' },
       formador: { faz: 've', foraDaTela: true },
       superusuario: SUPER_VE,
     }),
@@ -689,15 +689,16 @@ const LINHAS: Record<ChaveTela, Linha> = {
       // d3 p5: "C (pela ficha)". O campo "Houve ocorrência?" das fichas da Tela 7.2 (D26).
       coordenador: { faz: 'registra', foraDaTela: true, nota: 'pela ficha ("Houve ocorrência?", Tela 7.2), sem ver a lista (d3 p5)' },
       formador: { faz: 'registra', foraDaTela: true, nota: 'pela ficha (d3 p5)' },
-      // Plano de 02/12, pergunta 3: a decisão 22 caiu. d3 p4 e p5: "Relacionamento e distribuidores", Ocorrências C e V.
+      // Plano de 02/12, pergunta 3: a decisão 22 caiu. d3 p4 e p5, Ocorrências C e V; o desenho de 07/12 (p. 12) diz
+      // "Relacionamento e Comercial" e põe na Tela 8 o início dos 32 passos.
       comercial: {
         faz: 'registra',
-        nota: 'com login: o Relacionamento e os distribuidores registram e veem só o que registraram ("Minhas ocorrências"), sem a cor do município',
+        nota: 'com login: o Relacionamento e o Comercial registram a ocorrência e o início dos 32 passos, e veem só o que registraram ("Minhas ocorrências"), sem a cor do município',
       },
       superusuario: { faz: 'registra' },
     }),
     complemento:
-      'O Relacionamento entra com login e registra. A decisão 22 (registro por link, sem conta) caiu no plano de 02/12. A SPE, a Gerente Operacional, a Líder do NFP e a Diretoria veem as ocorrências na Ficha do município.',
+      'O Relacionamento e o Comercial entram com login e registram. A decisão 22 (registro por link, sem conta) caiu no plano de 02/12. A SPE, a Gerente Operacional, a Líder do NFP e a Diretoria veem as ocorrências na Ficha do município.',
   },
   // "Minhas ocorrências" (X-03, sem desenho): pela navegação, só o Relacionamento tem a tela no menu.
   ocorrencias: {

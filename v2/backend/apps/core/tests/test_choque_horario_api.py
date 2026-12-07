@@ -491,3 +491,65 @@ class TestSemBarrar:
 
         [chamada] = log.warning.call_args_list
         assert chamada.kwargs["extra"]["blocked_usuario_ids"] == [formador.pk]
+
+
+class TestPrevia:
+    URL = "/api/availability/check-many/"
+
+    def _previa(self, quem, formador, cidade, **extra):
+        corpo = {
+            "usuarios_ids": [formador.pk],
+            "inicio": _utc(12).isoformat(),
+            "fim": _utc(14).isoformat(),
+            "municipio_id": cidade.pk,
+            **extra,
+        }
+        return _client(quem).post(self.URL, corpo, format="json")
+
+    def test_a_chave_da_previa_e_a_que_a_criacao_aceita(
+        self, coordenador, formador, projeto_a, projeto_b, cidade, tipo_evento
+    ):
+        _evento(formador, projeto_a, cidade)
+
+        resposta = self._previa(coordenador, formador, cidade, projetos_ids=[projeto_b.pk], is_online=False)
+
+        assert resposta.status_code == 200, resposta.data
+        [resultado] = resposta.data["results"]
+        assert (resultado["ok"], resultado["conflicts"]) == (True, [])
+        [aviso] = resultado["warnings"]
+        assert (aviso["code"], aviso["caso"], aviso["confirmado"]) == ("C", "mesma_cidade", False)
+        assert "impressao" not in aviso
+        corpo = _payload(projeto_b, cidade, tipo_evento, formador, confirmar_alertas=[aviso["chave"]])
+        assert _client(coordenador).post(URL, corpo, format="json").status_code == 201
+
+    @pytest.mark.parametrize("principal, esperado", [("super", "C"), ("nao_super", "X")])
+    def test_o_fluxo_vem_do_primeiro_projeto_da_lista(
+        self, coordenador, formador, super_a, projeto_a, projeto_b, cidade, principal, esperado
+    ):
+        _evento(formador, projeto_b, cidade)
+        ids = [super_a.pk, projeto_a.pk] if principal == "super" else [projeto_a.pk, super_a.pk]
+
+        resposta = self._previa(coordenador, formador, cidade, projetos_ids=ids, is_online=True)
+
+        [resultado] = resposta.data["results"]
+        assert [c["code"] for c in resultado["conflicts"] + resultado["warnings"]] == [esperado]
+
+    def test_sem_projetos_continua_x(self, coordenador, formador, projeto_a, cidade):
+        _evento(formador, projeto_a, cidade)
+
+        [resultado] = self._previa(coordenador, formador, cidade).data["results"]
+
+        assert [c["code"] for c in resultado["conflicts"]] == ["X"]
+
+    @pytest.mark.parametrize(
+        "corpo",
+        [
+            {"projetos_ids": "1"},
+            {"projetos_ids": [1, 2, 3, 4]},
+            {"projetos_ids": ["a"]},
+            {"projetos_ids": [999999999]},
+            {"is_online": "talvez"},
+        ],
+    )
+    def test_formato_errado_e_400(self, coordenador, formador, cidade, corpo):
+        assert self._previa(coordenador, formador, cidade, **corpo).status_code == 400

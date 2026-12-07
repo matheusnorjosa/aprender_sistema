@@ -15,7 +15,7 @@ errada e o formador podia ser alocado em dois eventos simultâneos.
 from __future__ import annotations
 
 import logging
-from collections.abc import Collection, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -388,8 +388,18 @@ def gravar_confirmacoes(solicitacao: Solicitacao, guard: GuardResult, *, por: in
         solicitacao.save(update_fields=["alertas_confirmados"])
 
 
+def resumo_das_confirmacoes(entradas: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """O que vai no AuditLog de quem confirmou (quem e quando são os do próprio registro)."""
+    return [{k: e[k] for k in ("usuario_id", "outro_id", "caso")} for e in entradas]
+
+
 def enforce_solicitacao_availability(
-    solicitacao: Solicitacao, *, action: str, confirmar_alertas: Collection[str] = (), por: int | None = None
+    solicitacao: Solicitacao,
+    *,
+    action: str,
+    confirmar_alertas: Collection[str] = (),
+    por: int | None = None,
+    antes_de_confirmar: Callable[[GuardResult], None] | None = None,
 ) -> GuardResult:
     """
     Checa, bloqueia e grava as confirmações. Ponto de entrada de quem salva (create, update, approve).
@@ -402,6 +412,7 @@ def enforce_solicitacao_availability(
             escolhe o verbo da mensagem de bloqueio. Não muda o que é checado nem a decisão.
         confirmar_alertas: chaves dos avisos (C) que quem salva confirmou
         por: id de quem confirmou
+        antes_de_confirmar: recusa de quem chama, avaliada sem conflito e antes de pedir a confirmação
 
     Returns:
         GuardResult (ok=True) quando passa
@@ -436,6 +447,8 @@ def enforce_solicitacao_availability(
             },
         )
 
+    if guard.ok and antes_de_confirmar is not None:
+        antes_de_confirmar(guard)
     raise_if_blocked(guard, action=action, confirmar_alertas=confirmar_alertas)
     gravar_confirmacoes(solicitacao, guard, por=por)
     return guard

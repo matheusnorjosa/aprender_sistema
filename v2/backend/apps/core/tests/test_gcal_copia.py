@@ -29,7 +29,7 @@ from apps.core.services.gcal import copia
 from apps.core.services.gcal.copia import decidir, sincronizar, trocar_modo
 from apps.core.services.gcal.payload import compute_payload_hash
 from apps.core.services.gcal_fake_client import FakeCalendarClient
-from apps.core.tests.factories import ProjetoFactory, SolicitacaoFactory, UsuarioFactory
+from apps.core.tests.factories import MunicipioFactory, ProjetoFactory, SolicitacaoFactory, UsuarioFactory
 
 PINO = "agenda-org@group.calendar.google.com"
 FORTALEZA = dt_timezone(timedelta(hours=-3))
@@ -334,6 +334,29 @@ def test_choque_de_horario_copia_e_grava_so_ids_e_codigos(agora, fake, enfileira
     assert {"usuario_id": formador.pk, "codigo": "X"} in log.details["choque"]
     assert all(set(c) == {"usuario_id", "codigo"} for c in log.details["choque"])
     assert NOME_SECRETO not in str(log.details) and "Fulana" not in str(log.details)
+
+
+@pytest.mark.django_db
+def test_aviso_de_choque_sem_confirmacao_vai_para_o_choque_e_a_copia_nao_confirma(agora, fake, enfileirados):
+    """RD-01 com aviso: o choque que a tela pediria para confirmar não some só porque a cópia não pergunta."""
+    formador = UsuarioFactory()
+    cidade = MunicipioFactory()
+    novo = _hora(agora, 6)
+    outro = _publicada(agora, eid="outro", inicio=novo, municipio=cidade)
+    Participation.objects.create(solicitacao=outro, usuario=formador, role=Participation.Role.FORMADOR)
+    s = _publicada(agora, municipio=cidade)
+    Participation.objects.create(solicitacao=s, usuario=formador, role=Participation.Role.FORMADOR)
+    _no_google(fake, s)
+    cursor = _cursor()
+    _linha_de_base(cursor, fake, agora)
+    _mover_no_google(fake, s.external_event_id, novo, novo + timedelta(hours=1))
+
+    sincronizar(cursor, fake, escrever=True, agora=agora)
+
+    s.refresh_from_db()
+    log = AuditLog.objects.get(action="GCAL_COPIA_GOOGLE")
+    assert {"usuario_id": formador.pk, "codigo": "C"} in log.details["choque"]
+    assert s.alertas_confirmados == []
 
 
 @pytest.mark.django_db

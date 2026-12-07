@@ -277,7 +277,11 @@ def _copiar_horario(s: Solicitacao, d: Decisao, event_id: str, operador_id: int)
     choque: list[tuple[int, str]] = []
     if not cancelado_confirmado(s):
         guarda = check_solicitacao_availability(s, lock=True)
-        choque = sorted({(p.usuario_id, c.code) for p in guarda.blocked for c in p.conflicts})
+        # O aviso (C) sem confirmação válida também fica no registro; a cópia nunca confirma.
+        choque = sorted(
+            {(p.usuario_id, c.code) for p in guarda.blocked for c in p.conflicts}
+            | {(a["usuario_id"], a["code"]) for a in guarda.alertas_pendentes}
+        )
     details: dict[str, Any] = {
         "solicitacao_id": s.pk,
         "origem": ORIGEM,

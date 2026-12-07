@@ -610,12 +610,15 @@ def _process_row(
     # checar — ja aconteceu; bloquear reescreveria o passado. Futuro em conflito NAO grava.
     if inicio > timezone.now():
         guard = check_solicitacao_availability(solicitacao)
-        if not guard.ok:
+        # No import ninguém confirma: o aviso de choque (C) sem confirmação barra a linha como o conflito.
+        barrados = {p.usuario_id: p.usuario_nome for p in guard.blocked}
+        barrados |= {a["usuario_id"]: a["usuario_nome"] for a in guard.alertas_pendentes}
+        if barrados:
             raise _AvailabilityConflict(
                 {
                     "linha": linha_num,
                     "motivo": "conflito de disponibilidade (evento futuro)",
-                    "participantes": [{"usuario_id": p.usuario_id, "nome": p.usuario_nome} for p in guard.blocked],
+                    "participantes": [{"usuario_id": uid, "nome": nome} for uid, nome in barrados.items()],
                 }
             )
 

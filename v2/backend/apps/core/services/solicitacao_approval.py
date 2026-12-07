@@ -10,6 +10,7 @@ Extracted from views_solicitacao.py to follow Single Responsibility Principle.
 from __future__ import annotations
 
 import logging
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -20,7 +21,7 @@ from django.db.models.fields.json import KeyTextTransform
 from django.db.models.functions import Cast
 from django.utils import timezone
 
-from apps.core.exceptions import APIError, ValidationAPIError
+from apps.core.exceptions import AlertasAConfirmarError, APIError, ValidationAPIError
 from apps.core.models import AuditLog, Participation, Solicitacao, Usuario
 from apps.core.rbac.policies import (
     ESCOPO_SUPERINTENDENCIA_Q,
@@ -29,7 +30,11 @@ from apps.core.rbac.policies import (
     solicitation_approval_basis_for,
 )
 from apps.core.services.db_retry import retry_on_deadlock
-from apps.core.services.solicitacao_availability import enforce_solicitacao_availability
+from apps.core.services.solicitacao_availability import (
+    GuardResult,
+    enforce_solicitacao_availability,
+    resumo_das_confirmacoes,
+)
 from apps.core.utils.cache_utils import invalidate_availability_cache
 from apps.core.utils.net import get_client_ip
 
@@ -502,6 +507,13 @@ def _raise_invalid_status_error(solicitacao: Solicitacao) -> None:
     )
 
 
+def _detalhes_dos_choques(guarda: GuardResult) -> dict[str, Any]:
+    """RD-01: no AuditLog da aprovação, os choques que quem aprovou confirmou agora."""
+    if not guarda.confirmados_agora:
+        return {}
+    return {"alertas_confirmados": resumo_das_confirmacoes(guarda.confirmados_agora)}
+
+
 def _build_batch_status_errors(ids: list[int], found_ids: set[int]) -> list[dict[str, Any]]:
     """
     Build per-ID errors for batch actions without N+1 queries.
@@ -544,6 +556,7 @@ def approve_solicitacao(
     user: Usuario,
     request: Any,
     justificativa: str = "",
+    confirmar_alertas: Collection[str] = (),
 ) -> ApprovalResult:
     """
     Approve a single solicitacao.
@@ -560,6 +573,8 @@ def approve_solicitacao(
     Raises:
         ValidationAPIError: If solicitacao is not pending, or if any participant has a
             conflict (#1452)
+        AlertasAConfirmarError: 409, falta confirmar um choque de horário (RD-01). Só é pedido o que
+            ninguém confirmou ou mudou desde a confirmação (`confirmar_alertas`, as chaves)
     """
     client_ip = get_client_ip(request)
     with transaction.atomic():
@@ -573,7 +588,9 @@ def approve_solicitacao(
         # ficado pendente por dias. Revalidar aqui — o `select_for_update` acima tranca só
         # esta linha, então quem garante exclusão entre solicitações distintas do mesmo
         # formador é o advisory lock por participante dentro do guard.
-        enforce_solicitacao_availability(solicitacao, action="approve")
+        guarda = enforce_solicitacao_availability(
+            solicitacao, action="approve", confirmar_alertas=confirmar_alertas, por=user.pk
+        )
 
         prev_status = solicitacao.status
         solicitacao.status = "aprovado"
@@ -596,6 +613,7 @@ def approve_solicitacao(
                 "ip_address": client_ip,
                 "user_agent": request.META.get("HTTP_USER_AGENT", "")[:200],
                 **_decision_details(solicitacao, user, autoridade, marcas),
+                **_detalhes_dos_choques(guarda),
             },
         )
 
@@ -700,6 +718,7 @@ def batch_approve_solicitacoes(
     ids: list[int],
     user: Usuario,
     request: Any,
+    confirmar_alertas: Collection[str] = (),
 ) -> BatchApprovalResult:
     """
     Approve multiple solicitacoes in batch.
@@ -765,15 +784,15 @@ def batch_approve_solicitacoes(
             # lote de aprovar dois eventos conflitantes do mesmo formador de uma vez.
             # Conflito reprova só aquele item; o resto do lote segue.
             try:
-                enforce_solicitacao_availability(sol, action="batch_approve")
-            except ValidationAPIError as exc:
+                guarda = enforce_solicitacao_availability(
+                    sol, action="batch_approve", confirmar_alertas=confirmar_alertas, por=user.pk
+                )
+            except (ValidationAPIError, AlertasAConfirmarError) as exc:
+                # RD-01: o choque a confirmar (inclusive o que nasce com um aprovado deste mesmo lote) sai
+                # com a lista; o resto do lote segue.
+                lista = "alertas" if isinstance(exc, AlertasAConfirmarError) else "blocked_participants"
                 errors.append(
-                    {
-                        "id": sol.id,
-                        "code": exc.code,
-                        "detail": exc.message,
-                        "blocked_participants": exc.details.get("blocked_participants", []),
-                    }
+                    {"id": sol.id, "code": exc.code, "detail": exc.message, lista: exc.details.get(lista, [])}
                 )
                 continue
 
@@ -797,6 +816,7 @@ def batch_approve_solicitacoes(
                     "ip_address": client_ip,
                     "user_agent": request.META.get("HTTP_USER_AGENT", "")[:200],
                     **_decision_details(sol, user, autoridade, _marcas(impedidos.get(sol.id))),
+                    **_detalhes_dos_choques(guarda),
                 },
             )
 

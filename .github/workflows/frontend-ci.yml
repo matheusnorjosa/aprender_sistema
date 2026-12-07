@@ -51,8 +51,17 @@ jobs:
             echo "checklist=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if ! alterados=$(git diff --name-only "$BASE_SHA" HEAD); then
-            echo "::warning::git diff falhou contra $BASE_SHA; tratando o PR como mudança de frontend e backend"
+          # O checkout é o commit de merge do PR com a main ATUAL, e o base.sha do evento pode ser
+          # mais velho (sem strict, a main anda e o PR não é atualizado). Comparar com o base.sha
+          # puxaria para o PR os arquivos que entraram na main depois. O 1º pai do merge é a main
+          # atual: o diff contra ele é só o que o PR muda. Sem commit de merge, usa o base.sha.
+          if git rev-parse -q --verify HEAD^2 >/dev/null; then
+            BASE_DIFF="HEAD^1"
+          else
+            BASE_DIFF="$BASE_SHA"
+          fi
+          if ! alterados=$(git diff --name-only "$BASE_DIFF" HEAD); then
+            echo "::warning::git diff falhou contra $BASE_DIFF; tratando o PR como mudança de frontend e backend"
             echo "frontend=true" >> "$GITHUB_OUTPUT"
             echo "checklist=true" >> "$GITHUB_OUTPUT"
             exit 0

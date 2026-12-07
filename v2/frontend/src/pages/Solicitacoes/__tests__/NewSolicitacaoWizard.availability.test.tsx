@@ -400,7 +400,7 @@ describe('NewSolicitacaoWizard — aviso antecipado de disponibilidade (#1452)',
   const CHOQUE = {
     code: 'C',
     title: 'Choque de horário',
-    detail: 'Conflita com evento aprovado #5. Um dos dois é online.',
+    detail: 'Conflita com evento aprovado #5. Há evento online.',
     ref_id: 5,
     chave: 'k-previa',
     caso: 'online',
@@ -466,8 +466,14 @@ describe('NewSolicitacaoWizard — aviso antecipado de disponibilidade (#1452)',
     fireEvent.change(screen.getByLabelText('Local do Evento'), { target: { value: 'Escola X' } });
     expect(confirmo()).toBeInTheDocument();
 
+    expect(screen.getByText('com problema')).toBeInTheDocument();
+
+    // Confirmado, o choque deixa de ser erro: sai o resumo e a marca do cartão; a caixa fica.
     fireEvent.click(confirmo());
     await waitFor(() => expect(criar()).not.toBeDisabled());
+    expect(screen.getByRole('alert')).not.toHaveTextContent('Falta confirmar');
+    expect(screen.queryByText('com problema')).not.toBeInTheDocument();
+    expect(confirmo()).toBeChecked();
     fireEvent.click(criar());
 
     await waitFor(() => expect(createSolicitacoesEmLoteMock).toHaveBeenCalledTimes(2));

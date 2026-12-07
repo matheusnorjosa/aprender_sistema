@@ -22,6 +22,7 @@
 
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { message, Modal } from 'antd';
+import type { ReactNode } from 'react';
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 import { MemoryRouter } from 'react-router';
 import { AcessoContext, montarAcesso } from '../../../contexts/AcessoContext';
@@ -1040,7 +1041,7 @@ describe('ApprovalsPage', () => {
     chave: 'k1',
     caso: 'online' as const,
     title: 'Choque de horário',
-    detail: 'Conflita com evento aprovado #5. Um dos dois é online.',
+    detail: 'Conflita com evento aprovado #5. Há evento online.',
     ref_id: 5,
     usuario_id: 7,
     usuario_nome: 'Bruno Formador',
@@ -1133,5 +1134,45 @@ describe('ApprovalsPage', () => {
     await act(async () => { await config.onOk(); });
 
     expect(approveSolicitacoesBatch).toHaveBeenLastCalledWith([2], ['k1']);
+  }, 30000);
+
+  test('lote com choque: a confirmação mostra os choques e reaprovar não apaga os outros não aprovados', async () => {
+    vi.mocked(listSolicitacoes).mockResolvedValue(pagina(2, 2));
+    vi.mocked(approveSolicitacoesBatch)
+      .mockReset()
+      .mockResolvedValueOnce({
+        approved: 0,
+        errors: [
+          { id: 1, code: 'availability_conflict', detail: 'Conflito de agenda.' },
+          { id: 2, code: 'alertas_a_confirmar', detail: 'Confirme o choque.', alertas: [CHOQUE] },
+        ],
+      })
+      .mockResolvedValue({ approved: 1, errors: [] });
+
+    renderPage(APROVA);
+
+    for (const municipio of ['Municipio1', 'Municipio2']) {
+      const linha = (await screen.findByText(municipio)).closest('tr') as HTMLElement;
+      fireEvent.click(await within(linha).findByRole('checkbox', {}, { timeout: 10000 }));
+    }
+    const confirmacao = vi.spyOn(Modal, 'confirm').mockImplementation(semModal);
+    fireEvent.click(await screen.findByRole('button', { name: /Aprovar Selecionadas/ }));
+    await confirmar(confirmacao);
+    fireEvent.click(await screen.findByRole('button', { name: 'Aprovar estes mesmo assim (1)' }));
+    await waitFor(() => expect(confirmacao).toHaveBeenCalledTimes(2));
+    const config = confirmacao.mock.calls[1]?.[0] as { content: ReactNode; onOk: () => Promise<void> };
+
+    const janela = render(<>{config.content}</>);
+    expect(within(janela.container).getByText('Bruno Formador')).toBeInTheDocument();
+    expect(within(janela.container).getByText(CHOQUE.detail)).toBeInTheDocument();
+    expect(within(janela.container).getByText('Esta ação não pode ser desfeita.')).toBeInTheDocument();
+    janela.unmount();
+
+    await act(async () => { await config.onOk(); });
+
+    const aviso = screen.getByRole('status');
+    expect(within(aviso).getByText('1 solicitação(ões) não foram aprovadas')).toBeInTheDocument();
+    expect(within(aviso).getByText(/Conflito de agenda\./)).toBeInTheDocument();
+    expect(within(aviso).queryByRole('button', { name: /Aprovar estes mesmo assim/ })).not.toBeInTheDocument();
   }, 30000);
 });

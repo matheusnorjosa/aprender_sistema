@@ -737,10 +737,6 @@ export default function NewSolicitacaoWizard(): JSX.Element {
     if (indice < 0) return null;
     return horarios.length > 1 ? `Evento ${posicao + 1}, horário ${indice + 1}` : `Evento ${posicao + 1}`;
   };
-  const linhasDoResumo = (resumo?.linhas ?? []).flatMap((l) => {
-    const rotulo = rotuloDaLinha(l);
-    return rotulo ? [{ ...l, rotulo }] : [];
-  });
   // Cada recusa vale enquanto a agenda de que ela depende for a do envio. Por chave do horário.
   // A conta usa o item original; o cartão recebe a cópia com os números da tela.
   const errosValidos = useMemo(
@@ -757,11 +753,25 @@ export default function NewSolicitacaoWizard(): JSX.Element {
         : null,
     [errosDoLote, itens, me],
   );
+  // RD-01: o choque já confirmado não é mais erro. Sai do resumo e da marca do cartão; a caixa fica.
+  const confirmados = new Set(
+    Object.entries(errosValidos ?? {})
+      .filter(([, item]) => item.code === 'alertas_a_confirmar' && item.alertas?.every((a) => confirmadas.has(a.chave)))
+      .map(([chave]) => Number(chave)),
+  );
+  const jaConfirmada = (l: LinhaDoResumo): boolean => l.horario !== null && confirmados.has(l.horario);
+  const resumoResolvido = !!resumo?.linhas.length && resumo.linhas.every(jaConfirmada);
+  const linhasDoResumo = (resumo?.linhas ?? []).flatMap((l) => {
+    const rotulo = jaConfirmada(l) ? null : rotuloDaLinha(l);
+    return rotulo ? [{ ...l, rotulo }] : [];
+  });
   // Com problema: o que o resumo do clique aponta e o que o servidor recusou e ainda vale (o conflito).
   const eventoDoItem = new Map(itens.map((i) => [i.chave, i.evento]));
   const comProblema = new Set([
     ...linhasDoResumo.map((l) => l.chave),
-    ...Object.keys(errosValidos ?? {}).flatMap((chave) => eventoDoItem.get(Number(chave)) ?? []),
+    ...Object.keys(errosValidos ?? {}).flatMap((chave) =>
+      confirmados.has(Number(chave)) ? [] : (eventoDoItem.get(Number(chave)) ?? []),
+    ),
   ]);
   const noLimite = itens.length >= MAX_EVENTOS;
 
@@ -785,7 +795,7 @@ export default function NewSolicitacaoWizard(): JSX.Element {
               {anuncio.texto}
             </span>
           )}
-          {resumo && (
+          {resumo && !resumoResolvido && (
             <Alert
               type="error"
               showIcon

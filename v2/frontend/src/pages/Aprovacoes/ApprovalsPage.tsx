@@ -524,11 +524,17 @@ export default function ApprovalsPage(): JSX.Element {
     Modal.confirm({
       title: `Aprovar ${comChoque.length} solicitação(ões) com choque de horário?`,
       content: (
-        <ul className="pl-5 my-2">
-          {comChoque.map((item) => (
-            <li key={item.id} className="break-words">{item.evento}</li>
-          ))}
-        </ul>
+        <>
+          <ul className="pl-5 my-2">
+            {comChoque.map((item) => (
+              <li key={item.id} className="break-words">
+                {item.evento}
+                <ListaDeChoques alertas={item.alertas ?? []} />
+              </li>
+            ))}
+          </ul>
+          <Paragraph className="mb-0">Esta ação não pode ser desfeita.</Paragraph>
+        </>
       ),
       okText: 'Aprovar mesmo assim',
       cancelText: 'Cancelar',
@@ -543,20 +549,18 @@ export default function ApprovalsPage(): JSX.Element {
           if (result.approved && result.approved > 0) {
             message.success(`${result.approved} solicitação(ões) aprovada(s)!`);
           }
-          // Os rótulos são os já listados: estas linhas podem não estar mais na página.
-          setBatchErrors(
-            result.errors.length > 0
-              ? {
-                  acao: 'aprovadas',
-                  itens: result.errors.map((e) => ({
-                    id: e.id,
-                    evento: comChoque.find((item) => item.id === e.id)?.evento ?? `Solicitação #${e.id}`,
-                    detail: e.detail,
-                    alertas: e.alertas,
-                  })),
-                }
-              : null,
-          );
+          // Os rótulos são os já listados: estas linhas podem não estar mais na página. O que não pedia
+          // confirmação continua sem decisão e fica na lista.
+          const itens = [
+            ...(batchErrors?.itens ?? []).filter((item) => !item.alertas?.length),
+            ...result.errors.map((e) => ({
+              id: e.id,
+              evento: comChoque.find((item) => item.id === e.id)?.evento ?? `Solicitação #${e.id}`,
+              detail: e.detail,
+              alertas: e.alertas,
+            })),
+          ];
+          setBatchErrors(itens.length > 0 ? { acao: 'aprovadas', itens } : null);
           void loadData();
         } catch (error) {
           message.error('Erro ao aprovar em lote: ' + (error as Error).message);
@@ -855,7 +859,7 @@ export default function ApprovalsPage(): JSX.Element {
                     ))}
                   </ul>
                   {comChoque.length > 0 && (
-                    <Button className="mt-2" onClick={aprovarComChoque} loading={batchLoading}>
+                    <Button className="mt-2 h-auto max-w-full whitespace-normal" onClick={aprovarComChoque} loading={batchLoading}>
                       {`Aprovar estes mesmo assim (${comChoque.length})`}
                     </Button>
                   )}

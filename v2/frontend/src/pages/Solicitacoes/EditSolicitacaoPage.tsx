@@ -239,6 +239,8 @@ function camposMateriais(d: FormDataType): string {
   ]);
 }
 
+const SEM_CHOQUES: AlertaDeChoque[] = [];
+
 export default function EditSolicitacaoPage(): JSX.Element {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
@@ -246,15 +248,10 @@ export default function EditSolicitacaoPage(): JSX.Element {
 
   const [loading, setLoading] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
-  // RD-01: a Edição não tem prévia; o choque que só avisa chega no 409 do salvar.
-  const [choques, setChoques] = useState<AlertaDeChoque[]>([]);
+  // RD-01: a Edição não tem prévia; o choque que só avisa chega no 409 do salvar, junto do formulário recusado.
+  const [recusa, setRecusa] = useState<{ alertas: AlertaDeChoque[]; dados: FormDataType } | null>(null);
   const [confirmadas, setConfirmadas] = useState<ReadonlySet<string>>(new Set());
   const blocoDosChoques = useRef<HTMLDivElement>(null);
-  const choquesConfirmados = choques.length > 0 && choques.every((c) => confirmadas.has(c.chave));
-  // O foco vai à caixa quando os avisos chegam: quem usa teclado ou leitor de tela os encontra ali.
-  useEffect(() => {
-    blocoDosChoques.current?.querySelector<HTMLInputElement>('input[type="checkbox"]')?.focus();
-  }, [choques]);
   const [solicitacao, setSolicitacao] = useState<Solicitacao | null>(null);
   const [error, setError] = useState<string | null>(null);
   // O formulário como veio do servidor: a régua do aviso "volta para aprovação".
@@ -282,6 +279,14 @@ export default function EditSolicitacaoPage(): JSX.Element {
     pretendeAvaliar: null,
     formadorAvaliado: null,
   });
+
+  // Mudou um campo, o aviso era de outro horário/lugar: ele sai, e o próximo salvar traz o atual.
+  const choques = recusa?.dados === formData ? recusa.alertas : SEM_CHOQUES;
+  const faltaConfirmar = choques.some((c) => !confirmadas.has(c.chave));
+  // O foco vai à caixa quando os avisos chegam: quem usa teclado ou leitor de tela os encontra ali.
+  useEffect(() => {
+    blocoDosChoques.current?.querySelector<HTMLInputElement>('input[type="checkbox"]')?.focus();
+  }, [choques]);
 
   // Carregar dados da solicitação
   useEffect(() => {
@@ -466,6 +471,22 @@ export default function EditSolicitacaoPage(): JSX.Element {
     !emEspera &&
     carregado !== null &&
     camposMateriais(formData) !== camposMateriais(carregado);
+  // RD-01: virar online com choque também reabre a SUPER aprovada. "Pode": o servidor não reabre quando o
+  // outro evento já era online, e a tela não sabe disso.
+  const podeVoltarPeloChoque =
+    !voltaParaAprovacao &&
+    solicitacao?.status === 'aprovado' &&
+    (formData.projeto?.fluxo ?? solicitacao.fluxo) === 'SUPER' &&
+    formData.is_online &&
+    !solicitacao.is_online &&
+    choques.some((c) => c.caso === 'online');
+  const descricaoDoSalvar = [
+    voltaParaAprovacao && 'edit-volta-aprovacao',
+    choques.length > 0 && 'edit-choques',
+    podeVoltarPeloChoque && 'edit-choque-volta',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   // Trocar o projeto: a marca era do par antigo. Com município escolhido, reconfere o par novo pelo
   // mesmo lookup (só esse município); a resposta só vale se o par ainda é o mesmo.
@@ -706,7 +727,9 @@ export default function EditSolicitacaoPage(): JSX.Element {
         Array.isArray(errosDoCombo) ? errosDoCombo.find((texto): texto is string => typeof texto === 'string') : undefined,
       );
       const alertas = data?.code === 'alertas_a_confirmar' ? data.errors?.['alertas'] : undefined;
-      setChoques(Array.isArray(alertas) ? alertas : []);
+      setRecusa(Array.isArray(alertas) ? { alertas: alertas as AlertaDeChoque[], dados: formData } : null);
+      // Toda recusa volta com a caixa desmarcada: nada é aceito sem ser visto de novo.
+      setConfirmadas(new Set());
       if (Array.isArray(alertas)) {
         // A caixa de confirmação é o aviso: sem toast.
       } else if (data?.code === 'availability_conflict' && data.detail) {
@@ -1069,8 +1092,20 @@ export default function EditSolicitacaoPage(): JSX.Element {
               alertas={choques}
               confirmadas={confirmadas}
               onConfirmar={(chaves, sim) => setConfirmadas(new Set(sim ? chaves : []))}
+              id="edit-choques"
             />
           </div>
+
+          {podeVoltarPeloChoque && (
+            <Alert
+              id="edit-choque-volta"
+              type="warning"
+              showIcon
+              role="status"
+              message="Ao salvar, o evento pode voltar para aprovação."
+              className="mb-4"
+            />
+          )}
 
           <div className="flex flex-wrap gap-2 justify-end">
             <Button onClick={() => navigate('/solicitacoes/minhas')}>
@@ -1081,15 +1116,11 @@ export default function EditSolicitacaoPage(): JSX.Element {
               icon={<SaveOutlined />}
               onClick={handleSubmit}
               loading={saving}
-              aria-describedby={voltaParaAprovacao ? 'edit-volta-aprovacao' : undefined}
+              disabled={faltaConfirmar}
+              aria-describedby={descricaoDoSalvar || undefined}
             >
-              Salvar Alterações
+              {choques.length > 0 ? 'Salvar mesmo assim' : 'Salvar Alterações'}
             </Button>
-            {choques.length > 0 && (
-              <Button onClick={handleSubmit} loading={saving} disabled={!choquesConfirmados}>
-                Salvar mesmo assim
-              </Button>
-            )}
           </div>
         </Form>
       </Card>

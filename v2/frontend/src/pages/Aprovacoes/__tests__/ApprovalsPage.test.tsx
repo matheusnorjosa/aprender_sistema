@@ -1033,4 +1033,105 @@ describe('ApprovalsPage', () => {
     fireEvent.click(await within(linha).findByRole('checkbox', {}, { timeout: 10000 }));
     expect(await screen.findByRole('navigation', { name: 'Ações em lote' })).toBeInTheDocument();
   }, 20000);
+
+  // RD-01 (07/12/2026): o choque de horário que só avisa.
+  const CHOQUE = {
+    code: 'C' as const,
+    chave: 'k1',
+    caso: 'online' as const,
+    title: 'Choque de horário',
+    detail: 'Conflita com evento aprovado #5. Um dos dois é online.',
+    ref_id: 5,
+    usuario_id: 7,
+    usuario_nome: 'Bruno Formador',
+  };
+
+  test('linha com choque confirmado leva a Tag com quem confirmou', async () => {
+    vi.mocked(listSolicitacoes).mockResolvedValue({
+      count: 2,
+      next: null,
+      previous: null,
+      results: [
+        pendingRow({
+          id: 1,
+          municipio_nome: 'MunicipioComChoque',
+          alertas_confirmados: [
+            { usuario_id: 7, outro_id: 5, caso: 'online', por: 3, por_nome: 'Ana Coordenadora', em: '2026-12-07T12:00:00Z' },
+          ],
+        }),
+        pendingRow({ id: 2, municipio_nome: 'MunicipioSemChoque', alertas_confirmados: [] }),
+      ],
+    });
+
+    renderPage(APROVA);
+
+    const linha = (await screen.findByText('MunicipioComChoque')).closest('tr') as HTMLElement;
+    expect(within(linha).getByText('Choque de horário confirmado por Ana Coordenadora')).toBeInTheDocument();
+    const outra = screen.getByText('MunicipioSemChoque').closest('tr') as HTMLElement;
+    expect(within(outra).queryByText(/Choque de horário confirmado/)).not.toBeInTheDocument();
+  }, 30000);
+
+  test('aprovar um com choque: mostra a lista e só reenvia com as chaves em "Aprovar mesmo assim"', async () => {
+    vi.mocked(listSolicitacoes).mockResolvedValue(pagina(1, 1));
+    vi.mocked(approveSolicitacao)
+      .mockReset()
+      .mockRejectedValueOnce(Object.assign(new Error('409'), {
+        status: 409,
+        response: {
+          status: 409,
+          data: { code: 'alertas_a_confirmar', detail: 'Confirme o choque.', errors: { alertas: [CHOQUE] } },
+        },
+      }))
+      .mockResolvedValue({} as Solicitacao);
+
+    renderPage(APROVA);
+
+    const linha = (await screen.findByText('Municipio1')).closest('tr') as HTMLElement;
+    const confirmacao = vi.spyOn(Modal, 'confirm').mockImplementation(semModal);
+    fireEvent.click(await within(linha).findByRole('button', { name: /Aprovar/ }, { timeout: 10000 }));
+    await confirmar(confirmacao);
+
+    await waitFor(() => expect(confirmacao).toHaveBeenCalledTimes(2));
+    const config = confirmacao.mock.calls[1]?.[0];
+    expect(config).toMatchObject({ title: 'Choque de horário', okText: 'Aprovar mesmo assim', autoFocusButton: 'cancel' });
+    render(<>{config?.content}</>);
+    expect(screen.getByText('Bruno Formador')).toBeInTheDocument();
+    expect(screen.getByText(CHOQUE.detail)).toBeInTheDocument();
+    expect(approveSolicitacao).toHaveBeenCalledTimes(1);
+
+    await act(async () => { await (config as { onOk: () => Promise<void> }).onOk(); });
+
+    expect(approveSolicitacao).toHaveBeenLastCalledWith(1, '', ['k1']);
+  }, 30000);
+
+  test('lote com choque: "Aprovar estes mesmo assim" reenvia só esses, com as chaves', async () => {
+    vi.mocked(listSolicitacoes).mockResolvedValue(pagina(2, 2));
+    vi.mocked(approveSolicitacoesBatch)
+      .mockReset()
+      .mockResolvedValueOnce({
+        approved: 1,
+        errors: [{ id: 2, code: 'alertas_a_confirmar', detail: 'Confirme o choque.', alertas: [CHOQUE] }],
+      })
+      .mockResolvedValue({ approved: 1, errors: [] });
+
+    renderPage(APROVA);
+
+    for (const municipio of ['Municipio1', 'Municipio2']) {
+      const linha = (await screen.findByText(municipio)).closest('tr') as HTMLElement;
+      fireEvent.click(await within(linha).findByRole('checkbox', {}, { timeout: 10000 }));
+    }
+    const confirmacao = vi.spyOn(Modal, 'confirm').mockImplementation(semModal);
+    fireEvent.click(await screen.findByRole('button', { name: /Aprovar Selecionadas/ }));
+    await confirmar(confirmacao);
+
+    const aviso = await screen.findByRole('status');
+    expect(within(aviso).getByText(CHOQUE.detail)).toBeInTheDocument();
+    fireEvent.click(within(aviso).getByRole('button', { name: 'Aprovar estes mesmo assim (1)' }));
+    await waitFor(() => expect(confirmacao).toHaveBeenCalledTimes(2));
+    const config = confirmacao.mock.calls[1]?.[0] as { onOk: () => Promise<void>; autoFocusButton?: string };
+    expect(config.autoFocusButton).toBe('cancel');
+    await act(async () => { await config.onOk(); });
+
+    expect(approveSolicitacoesBatch).toHaveBeenLastCalledWith([2], ['k1']);
+  }, 30000);
 });

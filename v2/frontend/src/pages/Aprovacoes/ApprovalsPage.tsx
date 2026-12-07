@@ -12,6 +12,8 @@
  * - Confirmação simples para reprovação (sem justificativa obrigatória)
  * - Erro ao aprovar diz quem está bloqueado e por quê; no lote, a tela lista o evento e o
  *   motivo de cada item que não foi decidido
+ * - Choque de horário que só avisa (RD-01, 07/12/2026): a linha confirmada leva a Tag com quem
+ *   confirmou; aprovar o que ninguém confirmou (ou mudou) pede "Aprovar mesmo assim", um ou em lote
  *
  * PA-06 (Política de Aprovação Manual):
  * - Botões de aprovar/reprovar aparecem para quem tem a policy `access_solicitation_approvals`:
@@ -70,6 +72,7 @@ import { syncChannel } from '../../services/syncChannel';
 import { formatFortaleza, FORTALEZA_TZ } from '../../utils/datetime';
 import logger from '../../utils/logger';
 import type {
+  AlertaDeChoque,
   BatchOperationResult,
   BlockedParticipant,
   CurrentUser,
@@ -79,7 +82,7 @@ import type {
   SolicitacaoStatus,
   Participation,
 } from '../../types';
-import { ListaDeBloqueados } from '../../components/AvailabilityConflictAlert';
+import { ListaDeBloqueados, ListaDeChoques } from '../../components/AvailabilityConflictAlert';
 import { coordenadoresTexto, extrasLabels, formadoresLabel } from '../../utils/participants';
 import { mesmosDados } from '../../utils/mesmosDados';
 import { pausaDo429Ms } from '../../utils/retryAfter';
@@ -120,17 +123,17 @@ const DEFAULT_PAGE_SIZE = 20;
 /** Uma mensagem só para a falha de carga: a atualização automática não empilha erros. */
 const LOAD_ERROR_KEY = 'aprovacoes-erro-carga';
 
-/** Corpo do erro 400 da aprovação; no conflito de agenda traz quem está bloqueado. */
+/** Corpo do erro da aprovação: no conflito de agenda (400), quem está bloqueado; no choque (409), os avisos. */
 interface ConflictErrorData {
   code?: string;
   detail?: string;
-  errors?: { blocked_participants?: BlockedParticipant[] };
+  errors?: { blocked_participants?: BlockedParticipant[]; alertas?: AlertaDeChoque[] };
 }
 
 /** Itens que um lote não decidiu, já com o rótulo do evento para a pessoa reconhecer. */
 interface BatchErrors {
   acao: 'aprovadas' | 'reprovadas';
-  itens: Array<{ id: ID; evento: string; detail: string }>;
+  itens: Array<{ id: ID; evento: string; detail: string; alertas?: AlertaDeChoque[] | undefined }>;
 }
 
 /** Preview data type */
@@ -168,6 +171,12 @@ const TEMA_DA_TABELA = {
  */
 function rotuloDoEvento(row: Solicitacao): string {
   return [formatFortaleza(row.inicio), row.municipio_nome, row.projeto_nome].filter(Boolean).join(' · ');
+}
+
+/** "Choque de horário confirmado por Fulano" (RD-01); sem nome quando a conta não existe mais. */
+function textoDoChoqueConfirmado(row: Solicitacao): string {
+  const quem = [...new Set((row.alertas_confirmados ?? []).flatMap((c) => c.por_nome ?? []))].join(', ');
+  return quem ? `Choque de horário confirmado por ${quem}` : 'Choque de horário confirmado';
 }
 
 /** O vazio da lista diz o que não há (o do AntD, "Não há dados", não diz). */
@@ -365,6 +374,51 @@ export default function ApprovalsPage(): JSX.Element {
   // A decisão não se desfaz: a confirmação cita o evento e abre com o foco no Cancelar.
   const handleApprove = useCallback((row: Solicitacao): void => {
     const id = row.id;
+    const aprovar = async (chaves: string[]): Promise<void> => {
+      try {
+        if (chaves.length > 0) await approveSolicitacao(id, '', chaves);
+        else await approveSolicitacao(id);
+        message.success('Solicitação aprovada com sucesso!');
+        void loadData();
+      } catch (error) {
+        // Conflito de agenda: o servidor diz quem está bloqueado e por quê.
+        const payload = (error as { response?: { data?: ConflictErrorData } }).response?.data;
+        if (payload?.code === 'alertas_a_confirmar') {
+          // RD-01: choque que ninguém confirmou (ou mudou). A lista é a atual inteira.
+          const alertas = payload.errors?.alertas ?? [];
+          Modal.confirm({
+            title: 'Choque de horário',
+            content: (
+              <>
+                <Paragraph>{`Aprovar o evento ${rotuloDoEvento(row)} mesmo assim?`}</Paragraph>
+                <ListaDeChoques alertas={alertas} />
+              </>
+            ),
+            okText: 'Aprovar mesmo assim',
+            cancelText: 'Cancelar',
+            autoFocusButton: 'cancel',
+            onOk: () => aprovar(alertas.map((a) => a.chave)),
+          });
+          return;
+        }
+        if (payload?.code === 'availability_conflict') {
+          Modal.error({
+            title: 'Não foi possível aprovar',
+            content: (
+              <>
+                <Paragraph>{payload.detail || (error as Error).message}</Paragraph>
+                <ListaDeBloqueados
+                  bloqueados={payload.errors?.blocked_participants ?? []}
+                  orientacao="Reprove a solicitação ou peça a quem criou para ajustar data, horário ou participantes."
+                />
+              </>
+            ),
+          });
+          return;
+        }
+        message.error('Erro ao aprovar: ' + (error as Error).message);
+      }
+    };
     Modal.confirm({
       title: 'Confirmar aprovação',
       content: `Aprovar o evento ${rotuloDoEvento(row)}?`,
@@ -372,32 +426,7 @@ export default function ApprovalsPage(): JSX.Element {
       okType: 'primary',
       cancelText: 'Cancelar',
       autoFocusButton: 'cancel',
-      onOk: async () => {
-        try {
-          await approveSolicitacao(id);
-          message.success('Solicitação aprovada com sucesso!');
-          void loadData();
-        } catch (error) {
-          // Conflito de agenda: o servidor diz quem está bloqueado e por quê.
-          const payload = (error as { response?: { data?: ConflictErrorData } }).response?.data;
-          if (payload?.code === 'availability_conflict') {
-            Modal.error({
-              title: 'Não foi possível aprovar',
-              content: (
-                <>
-                  <Paragraph>{payload.detail || (error as Error).message}</Paragraph>
-                  <ListaDeBloqueados
-                    bloqueados={payload.errors?.blocked_participants ?? []}
-                    orientacao="Reprove a solicitação ou peça a quem criou para ajustar data, horário ou participantes."
-                  />
-                </>
-              ),
-            });
-            return;
-          }
-          message.error('Erro ao aprovar: ' + (error as Error).message);
-        }
-      },
+      onOk: () => aprovar([]),
     });
   }, [loadData]);
 
@@ -435,7 +464,7 @@ export default function ApprovalsPage(): JSX.Element {
       itens: errors.map((e) => {
         const row = porId.get(e.id);
         const evento = row ? rotuloDoEvento(row) : `Solicitação #${e.id}`;
-        return { id: e.id, evento, detail: e.detail };
+        return { id: e.id, evento, detail: e.detail, alertas: e.alertas };
       }),
     });
   };
@@ -478,6 +507,56 @@ export default function ApprovalsPage(): JSX.Element {
           reportBatchErrors('aprovadas', result.errors);
 
           setSelectedRowKeys([]);
+          void loadData();
+        } catch (error) {
+          message.error('Erro ao aprovar em lote: ' + (error as Error).message);
+        } finally {
+          setBatchLoading(false);
+        }
+      },
+    });
+  };
+
+  // RD-01: o que ficou só por faltar confirmar o choque de horário. Os itens e as chaves são os que
+  // estão listados no aviso; se algo mudou, o servidor devolve a lista nova.
+  const comChoque = (batchErrors?.itens ?? []).filter((item) => (item.alertas?.length ?? 0) > 0);
+  const aprovarComChoque = (): void => {
+    Modal.confirm({
+      title: `Aprovar ${comChoque.length} solicitação(ões) com choque de horário?`,
+      content: (
+        <ul className="pl-5 my-2">
+          {comChoque.map((item) => (
+            <li key={item.id} className="break-words">{item.evento}</li>
+          ))}
+        </ul>
+      ),
+      okText: 'Aprovar mesmo assim',
+      cancelText: 'Cancelar',
+      autoFocusButton: 'cancel',
+      onOk: async () => {
+        try {
+          setBatchLoading(true);
+          const result = await approveSolicitacoesBatch(
+            comChoque.map((item) => item.id),
+            comChoque.flatMap((item) => (item.alertas ?? []).map((a) => a.chave)),
+          );
+          if (result.approved && result.approved > 0) {
+            message.success(`${result.approved} solicitação(ões) aprovada(s)!`);
+          }
+          // Os rótulos são os já listados: estas linhas podem não estar mais na página.
+          setBatchErrors(
+            result.errors.length > 0
+              ? {
+                  acao: 'aprovadas',
+                  itens: result.errors.map((e) => ({
+                    id: e.id,
+                    evento: comChoque.find((item) => item.id === e.id)?.evento ?? `Solicitação #${e.id}`,
+                    detail: e.detail,
+                    alertas: e.alertas,
+                  })),
+                }
+              : null,
+          );
           void loadData();
         } catch (error) {
           message.error('Erro ao aprovar em lote: ' + (error as Error).message);
@@ -563,6 +642,12 @@ export default function ApprovalsPage(): JSX.Element {
             {/* Pedido do dono (03/11/2026): sem compra no município para o projeto, o evento veio para aprovação */}
             {record.sem_compra === true && (
               <Tag color="orange" className="mt-1" style={{ color: TEXTO_DA_TAG['orange'] }}>Sem compra</Tag>
+            )}
+            {/* RD-01: alguém confirmou o choque de horário; a fila diz quem */}
+            {(record.alertas_confirmados?.length ?? 0) > 0 && (
+              <Tag color="purple" className="mt-1" style={{ whiteSpace: 'normal' }}>
+                {textoDoChoqueConfirmado(record)}
+              </Tag>
             )}
             {/* PA-02: quem lê não decide esta; outra pessoa aprovadora decide */}
             {motivo !== null && (
@@ -760,13 +845,21 @@ export default function ApprovalsPage(): JSX.Element {
               onClose={() => setBatchErrors(null)}
               message={`${batchErrors.itens.length} solicitação(ões) não foram ${batchErrors.acao}`}
               description={
-                <ul className="pl-5 m-0">
-                  {batchErrors.itens.map((item) => (
-                    <li key={item.id} className="break-words">
-                      <strong>{item.evento}</strong> — {item.detail}
-                    </li>
-                  ))}
-                </ul>
+                <>
+                  <ul className="pl-5 m-0">
+                    {batchErrors.itens.map((item) => (
+                      <li key={item.id} className="break-words">
+                        <strong>{item.evento}</strong> — {item.detail}
+                        {item.alertas && <ListaDeChoques alertas={item.alertas} />}
+                      </li>
+                    ))}
+                  </ul>
+                  {comChoque.length > 0 && (
+                    <Button className="mt-2" onClick={aprovarComChoque} loading={batchLoading}>
+                      {`Aprovar estes mesmo assim (${comChoque.length})`}
+                    </Button>
+                  )}
+                </>
               }
             />
           )}

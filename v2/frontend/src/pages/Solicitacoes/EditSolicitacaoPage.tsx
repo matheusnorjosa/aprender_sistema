@@ -706,7 +706,7 @@ export default function EditSolicitacaoPage(): JSX.Element {
         Array.isArray(errosDoCombo) ? errosDoCombo.find((texto): texto is string => typeof texto === 'string') : undefined,
       );
       const alertas = data?.code === 'alertas_a_confirmar' ? data.errors?.['alertas'] : undefined;
-      setChoques(Array.isArray(alertas) ? (alertas as unknown as AlertaDeChoque[]) : []);
+      setChoques(Array.isArray(alertas) ? alertas : []);
       if (Array.isArray(alertas)) {
         // A caixa de confirmação é o aviso: sem toast.
       } else if (data?.code === 'availability_conflict' && data.detail) {

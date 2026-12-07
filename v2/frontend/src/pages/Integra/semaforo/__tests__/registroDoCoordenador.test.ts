@@ -251,10 +251,11 @@ describe('o início dos 32 passos (Tela 8, ações 1 e 2)', () => {
     expect(alinhado!.articulacao).toMatchObject({ prazo: prazosDaArticulacao('2026-12-08').remota, data_planejada: prazosDaArticulacao('2026-12-08').remota });
   });
 
-  it('um início para outro coordenador não troca o coordenador da porta da demonstração', () => {
+  it('nem muitos inícios para outro coordenador trocam o coordenador da porta da demonstração', () => {
     for (const c of dados.coordenadores) {
-      const depois = registrarInicio(dados, { ...pedido, coordenador: c.id }, hoje);
-      expect(coordenadorDaDemonstracao({ ...dados, ...depois }), c.nome).toBe(demo);
+      // Um início em cada município: de longe, a maior carteira.
+      const depois = dados.municipios.reduce((d, m) => ({ ...d, ...registrarInicio(d, { ...pedido, municipio: m.id, coordenador: c.id }, hoje) }), dados);
+      expect(coordenadorDaDemonstracao(depois), c.nome).toBe(demo);
     }
   });
 });
@@ -268,7 +269,9 @@ describe('o 1º contato e a liberação da ação 4 (Tela 7.0, desenho de 07/12)
     const depois = doNovo(registrarContato(dados, inicio, { ...contato, resultado: 'marcada', reuniao: { data: '2026-12-16', modalidade: 'presencial' } }, hoje));
     expect(depois.contato.situacao).toBe('concluida');
     expect(depois.contatoFeito).toMatchObject({ data: hoje, canal: 'telefone', evidencia: 'Secretária de Educação', reuniao_marcada: { data: '2026-12-16', modalidade: 'presencial' } });
-    expect(articulacaoLiberada(depois)).toBe(true);
+    // Marcada para 16/12: a ação 4 espera o dia.
+    expect(articulacaoLiberada(depois, hoje)).toBe(false);
+    expect(articulacaoLiberada(depois, '2026-12-16')).toBe(true);
   });
 
   it('"Ainda sem data" conclui a ação 3 sem nada para preencher a 4', () => {
@@ -285,14 +288,14 @@ describe('o 1º contato e a liberação da ação 4 (Tela 7.0, desenho de 07/12)
     expect(depois.contato.situacao).toBe(inicio.contato.situacao);
     expect(depois.contato.tentativas).toEqual([{ data: hoje, canal: 'telefone' }]);
     expect(coletas.registros).toHaveLength(dados.registros.length);
-    expect(articulacaoLiberada(depois)).toBe(false);
+    expect(articulacaoLiberada(depois, hoje)).toBe(false);
     expect(doNovo(registrarContato(coletas, depois, { ...contato, resultado: 'sem_contato' }, hoje)).contato.tentativas).toHaveLength(2);
   });
 
   it('a ação 4 libera depois da 3 e com a data do alinhamento (a mesma exigência de `gerarPlano`)', () => {
-    expect(articulacaoLiberada(inicio)).toBe(false);
+    expect(articulacaoLiberada(inicio, hoje)).toBe(false);
     const semAlinhamento = { ...dados, datas_ancora: dados.datas_ancora.filter((d) => d.id !== inicio.alinhamento!.id) };
     const semData = doNovo(registrarContato(semAlinhamento, doNovo(semAlinhamento), { ...contato, resultado: 'sem_data' }, hoje));
-    expect(articulacaoLiberada(semData)).toBe(false);
+    expect(articulacaoLiberada(semData, hoje)).toBe(false);
   });
 });

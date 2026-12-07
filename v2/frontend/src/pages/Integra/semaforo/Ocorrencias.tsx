@@ -23,7 +23,7 @@ import { periodoDoCiclo, type MunicipioSemaforo, type SituacaoMunicipio } from '
 import { somarDiasUteisComFeriados } from './feriados';
 import { RAIZ, usePerfil, type ChavePerfil } from './navegacao';
 import { gestoraDaDemonstracao } from './rede';
-import { iniciosEmAndamento, PRAZOS_DO_INICIO, registrarInicio } from './registroDoCoordenador';
+import { iniciosEmAndamento, registrarInicio } from './registroDoCoordenador';
 import { horasEntre, JANELA_DAS_OCORRENCIAS, ROTULO_CANAL, ROTULO_TRAZIDA_POR, statusDaOcorrencia, textoDataHora, textoHoras, textoOrigem } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
 import type { CanalOcorrencia, Ocorrencia, StatusOcorrencia, TipoOcorrencia } from './tipos';
@@ -359,10 +359,10 @@ function InicioDos32Passos(): JSX.Element {
     }
     const { ordem, entrega, boas_vindas } = f;
     registrarDoCoordenador((c) =>
-      registrarInicio(c, { municipio: municipio.id, coordenador: coordenador.id, ordem, entrega, boas_vindas, nova_venda: novaVenda }, hoje),
+      registrarInicio(c, { municipio: municipio.id, coordenador: coordenador.id, ordem, entrega, boas_vindas, nova_venda: novaVenda }, hoje, parametros),
     );
     setFeito(
-      `Início registrado: ${nomeDoMunicipio(municipio)} (${novaVenda ? 'nova venda' : 'novo município'}). ${coordenador.nome} seria avisado(a) agora, com o 1º contato com a SME até ${diaEMes(somarDiasUteisComFeriados(hoje, PRAZOS_DO_INICIO.contato))}; no protótipo, nada é enviado.`,
+      `Início registrado: ${nomeDoMunicipio(municipio)} (${novaVenda ? 'nova venda' : 'novo município'}). ${coordenador.nome} seria avisado(a) agora, com o 1º contato com a SME até ${diaEMes(somarDiasUteisComFeriados(hoje, parametros.dias_uteis_primeiro_contato_sme))}; no protótipo, nada é enviado.`,
     );
     setTentou(false);
     setF(INICIO_VAZIO);
@@ -470,7 +470,7 @@ function InicioDos32Passos(): JSX.Element {
             </div>
             <p className="m-0 mt-1 text-sm">Coordenador(a) / gestor(a) de referência</p>
             <p className="m-0 mb-2 text-sm italic" style={{ color: azul.texto }}>
-              <span aria-hidden="true">⏱</span> até {parametros.primeiro_contato_sme} dias úteis após o coordenador ser informado
+              <span aria-hidden="true">⏱</span> até {parametros.dias_uteis_primeiro_contato_sme} dias úteis após o coordenador ser informado
             </p>
             <p className="m-0 text-sm">
               <strong style={{ color: azul.texto }}>Abre na Tela 7.0 do coordenador</strong> quando o passo 2 é registrado. As ações 3 a 32

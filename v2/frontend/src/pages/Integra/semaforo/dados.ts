@@ -91,13 +91,18 @@ export const SEMENTE_SEMAFORO = SEMENTE_DEMO;
 export const DATA_REFERENCIA_SEMAFORO = '2026-12-07';
 export const CICLO_ATUAL_SEMAFORO: Ciclo = '2026.4';
 
+/** O coordenador da porta, fixado na geração dos dados. Na versão real, é quem entrou. */
+export function coordenadorDaDemonstracao(dados: Pick<DadosSemaforo, 'coordenador_da_porta'>): number {
+  return dados.coordenador_da_porta;
+}
+
 /**
- * Na demonstração, o coordenador da porta é o que tem mais municípios (no empate, o de menor número), como na tela
- * antiga. Na versão real, é quem entrou.
+ * Na demonstração, a porta é de quem tem mais municípios na semente (no empate, o de menor número), como na tela antiga.
+ * Só o gerador conta: um início registrado na Tela 8 não troca a porta.
  */
-export function coordenadorDaDemonstracao(dados: Pick<DadosSemaforo, 'municipios'>): number {
+function coordenadorComMaisMunicipios(doGerador: readonly MunicipioSemaforo[]): number {
   const municipios = new Map<number, number>();
-  for (const m of dados.municipios) {
+  for (const m of doGerador) {
     for (const c of new Set(m.projetos.map((p) => p.coordenador))) {
       if (c !== null) municipios.set(c, (municipios.get(c) ?? 0) + 1);
     }
@@ -242,6 +247,8 @@ export interface DadosSemaforo {
   ciclos: Ciclo[];
   municipios: MunicipioSemaforo[];
   coordenadores: Coordenador[];
+  /** O coordenador da porta da demonstração (`coordenadorDaDemonstracao`). */
+  coordenador_da_porta: number;
   /** As gestoras de referência. */
   pessoas: Pessoa[];
   /**
@@ -1554,7 +1561,7 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
 
   // O que o coordenador fez: os registros do dia, os cartões e o relatório de cada ciclo fechado. A história de Aracati
   // (cronograma amarelo em 2026.3) reprograma a formação que faltou (a 6ª, de 21/09) para 03/11 (D24; o i4 p11 desenha o caso com uma visita).
-  const coordenadorDemo = coordenadorDaDemonstracao({ municipios });
+  const coordenadorDemo = coordenadorComMaisMunicipios(municipios);
   const rngDoCoordenador = criarPrng(semente + 2);
   const aracati = municipios.find((m) => `${m.nome}-${m.uf}` === chave(H.escuta_no_fim_do_ciclo))!.id;
   const registrados = registrarCoordenadores(
@@ -1821,6 +1828,7 @@ export function gerarDadosSemaforo(semente: number = SEMENTE_SEMAFORO): DadosSem
     ciclos: coletas.ciclos,
     municipios,
     coordenadores: coordenadores.map((c) => ({ ...c })),
+    coordenador_da_porta: coordenadorDemo,
     pessoas: pessoas.map((p) => ({ ...p })),
     envios,
     respostas,

@@ -9,9 +9,11 @@ import { describe, expect, test } from 'vitest';
 
 import { DEMONSTRACAO_DO_COORDENADOR, gerarDadosSemaforo, type DadosSemaforo } from '../dados';
 import { coordenadorDaDemonstracao } from '../cicloDoCoordenador';
-import { iniciosNoMunicipio } from '../registroDoCoordenador';
+import { somarDiasUteisComFeriados } from '../feriados';
+import { informarAlinhamento, iniciosNoMunicipio, registrarInicio } from '../registroDoCoordenador';
 import SemaforoRoutes from '../SemaforoRoutes';
-import { renderTelaSemaforo } from './telaSemaforo';
+import { POLICIES_DA_SPE, renderTelaSemaforo } from './telaSemaforo';
+import { AcessoContext, montarAcesso } from '../../../../contexts/AcessoContext';
 
 const DADOS = gerarDadosSemaforo();
 const R = '/integra/semaforo';
@@ -54,12 +56,12 @@ const naAcao4 = (rotulo: string): HTMLElement => within(acao4()).getByLabelText(
 const passos = (): HTMLElement[] => within(regiao('Prazos e situação')).getAllByRole('listitem');
 
 /** Preenche e envia a ação 3, com o resultado pedido. */
-async function contato(user: Usuario, resultado: 'Reunião de articulação marcada' | 'Ainda sem data' | 'Sem contato'): Promise<void> {
+async function contato(user: Usuario, resultado: 'Reunião de articulação marcada' | 'Ainda sem data' | 'Sem contato', reuniao = '2026-12-07'): Promise<void> {
   await user.type(naAcao3('Data do contato *'), '2026-12-07');
   await user.click(within(acao3()).getByRole('radio', { name: resultado }));
   if (resultado !== 'Sem contato') await user.type(naAcao3('Com quem falou na SME *'), 'Secretária de Educação');
   if (resultado === 'Reunião de articulação marcada') {
-    await user.type(naAcao3('Data da reunião de articulação'), '2026-12-07');
+    await user.type(within(acao3()).getByLabelText(/^Data da reunião de articulação/), reuniao);
     await user.selectOptions(naAcao3('Formato'), 'presencial');
   }
   await user.click(within(acao3()).getByRole('button', { name: 'Registrar 1º contato' }));
@@ -118,7 +120,7 @@ describe('Tela 7.0 · Início no município', { timeout: 20000 }, () => {
     await user.click(within(acao3()).getByRole('button', { name: 'Registrar 1º contato' }));
     expect(naAcao3('Data do contato *')).toHaveAccessibleDescription('Informe a data (dia, mês e ano).');
     expect(naAcao3('Com quem falou na SME *')).toHaveAccessibleDescription('Diga com quem falou na SME.');
-    expect(naAcao3('Data da reunião de articulação')).toHaveAccessibleDescription('Informe a data da reunião.');
+    expect(naAcao3('Data da reunião de articulação *')).toHaveAccessibleDescription('Informe a data da reunião.');
     await waitFor(() => expect(naAcao3('Data do contato *')).toHaveFocus());
   });
 
@@ -209,6 +211,121 @@ describe('Tela 7.0 · Início no município', { timeout: 20000 }, () => {
     await contato(user, 'Reunião de articulação marcada');
     expect(acao4()).toHaveTextContent('aguarda o alinhamento');
     expect(within(acao4()).getByRole('button', { name: 'Registrar e gerar o plano' })).toBeDisabled();
+  });
+
+  test('com o alinhamento em data futura, a ação 4 aguarda o dia, sem "fazer agora" e sem erro de preenchimento', async () => {
+    const user = userEvent.setup();
+    const [semData] = iniciosNoMunicipio(SEM_ALINHAMENTO, { municipio: NOVO.id, coordenador: COORDENADORA.id });
+    await abrir({ ...SEM_ALINHAMENTO, ...informarAlinhamento(SEM_ALINHAMENTO, semData!, '2026-12-14', DADOS.data_referencia) });
+    await contato(user, 'Ainda sem data');
+    expect(acao4()).toHaveTextContent('aguarda o alinhamento (14/12)');
+    expect(acao4()).not.toHaveTextContent('fazer agora');
+    const botao = within(acao4()).getByRole('button', { name: 'Registrar e gerar o plano' });
+    expect(botao).toBeDisabled();
+    expect(botao).toHaveAccessibleDescription(
+      'A reunião de alinhamento está marcada para 14/12/2026. O registro da articulação libera nesse dia; nesta demonstração, hoje é 07/12/2026.',
+    );
+  });
+
+  test('com a reunião de articulação marcada para depois de hoje, a ação 4 aguarda a reunião, já preenchida', async () => {
+    const user = userEvent.setup();
+    await abrir();
+    await contato(user, 'Reunião de articulação marcada', '2026-12-14');
+    expect(acao4()).toHaveTextContent('aguarda a reunião de 14/12');
+    expect(acao4()).not.toHaveTextContent('fazer agora');
+    expect(naAcao4('Data *')).toHaveValue('2026-12-14');
+    const botao = within(acao4()).getByRole('button', { name: 'Registrar e gerar o plano' });
+    expect(botao).toBeDisabled();
+    expect(botao).toHaveAccessibleDescription(
+      'A reunião de articulação está marcada para 14/12/2026. O registro libera nesse dia, já com a data e o formato; nesta demonstração, hoje é 07/12/2026.',
+    );
+  });
+
+  test('a ação 4 não aceita data anterior ao 1º contato', async () => {
+    const user = userEvent.setup();
+    await abrir();
+    await contato(user, 'Ainda sem data');
+    expect(naAcao4('Data *')).toHaveAttribute('min', '2026-12-07');
+    await user.type(naAcao4('Data *'), '2026-12-04');
+    await user.type(naAcao4('Início do trabalho em sala *'), '2026-12-14');
+    await user.click(within(acao4()).getByRole('button', { name: 'Registrar e gerar o plano' }));
+    expect(naAcao4('Data *')).toHaveAccessibleDescription('A data não pode ser antes de 07/12/2026 (o 1º contato).');
+    expect(screen.queryByText(/Plano gerado:/)).not.toBeInTheDocument();
+  });
+
+  test('o asterisco e o `aria-required` acompanham o que é exigido no 1º contato (WCAG 3.3.2)', async () => {
+    const user = userEvent.setup();
+    await abrir();
+    expect(naAcao3('Com quem falou na SME *')).toHaveAttribute('aria-required', 'true');
+    expect(naAcao3('Data da reunião de articulação *')).toHaveAttribute('aria-required', 'true');
+    await user.click(within(acao3()).getByRole('radio', { name: 'Sem contato' }));
+    expect(naAcao3('Com quem falou na SME')).not.toHaveAttribute('aria-required');
+  });
+
+  test('ir de um município a outro não leva a confirmação nem o que ficou preenchido', async () => {
+    const user = userEvent.setup();
+    const sobral = DADOS.municipios.find((m) => m.nome === 'Sobral')!;
+    const pedido = { municipio: sobral.id, coordenador: COORDENADORA.id, ordem: '2026-11-03', entrega: '2026-11-23', boas_vindas: '2026-12-04', nova_venda: false };
+    const dados = { ...DADOS, ...registrarInicio(DADOS, pedido, DADOS.data_referencia) };
+    render(
+      <MemoryRouter initialEntries={[ROTA]}>
+        <Link to={`${R}/coordenador/inicio/${sobral.id}`}>ir para Sobral</Link>
+        <Routes>
+          <Route path="/integra/semaforo/*" element={<SemaforoRoutes dados={dados} />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await screen.findByRole('heading', { level: 1, name: TITULO });
+    await contato(user, 'Reunião de articulação marcada');
+    await user.type(naAcao4('Início do trabalho em sala *'), '2026-12-14');
+    await user.click(screen.getByRole('link', { name: 'ir para Sobral' }));
+    expect(regiao('Novo município na sua carteira: Sobral-CE')).toBeInTheDocument();
+    expect(screen.queryByText(/1º contato com a SME registrado em/)).not.toBeInTheDocument();
+    expect(naAcao3('Com quem falou na SME *')).toHaveValue('');
+    expect(naAcao4('Início do trabalho em sala *')).toHaveValue('');
+  });
+
+  test('o prazo do 1º contato salvo na Tela 11 vale na Tela 8 e na 7.0', async () => {
+    const user = userEvent.setup();
+    const sobral = DADOS.municipios.find((m) => m.nome === 'Sobral')!;
+    const dia = (informado: string): string => somarDiasUteisComFeriados(informado, 7).split('-').reverse().slice(0, 2).join('/');
+    render(
+      <MemoryRouter initialEntries={[`${R}/ocorrencia/nova`]}>
+        <AcessoContext.Provider value={montarAcesso(POLICIES_DA_SPE, null)}>
+          <Link to={`${R}/configuracoes/parametros`}>ir à Tela 11</Link>
+          <Link to={`${R}/ocorrencia/nova`}>ir à Tela 8</Link>
+          <Link to={ROTA}>ir para Campo Largo</Link>
+          <Link to={`${R}/coordenador/inicio/${sobral.id}`}>ir para Sobral</Link>
+          <Routes>
+            <Route path="/integra/semaforo/*" element={<SemaforoRoutes dados={DADOS} />} />
+          </Routes>
+        </AcessoContext.Provider>
+      </MemoryRouter>,
+    );
+    await screen.findByRole('heading', { level: 1, name: 'Registro de ocorrência' });
+    await user.click(screen.getByRole('link', { name: 'ir à Tela 11' }));
+    const campo = await screen.findByLabelText('1º contato com a SME: prazo, em dias úteis após ser informado pelos gestores de relacionamento e comercial');
+    await user.clear(campo);
+    await user.type(campo, '7');
+    await user.click(screen.getByRole('button', { name: 'Salvar parâmetros' }));
+
+    // O início que já estava aberto passa a contar o prazo novo.
+    await user.click(screen.getByRole('link', { name: 'ir para Campo Largo' }));
+    expect(passos()[1]).toHaveTextContent(`até ${dia('2026-12-02')} · 7 dias úteis após ser informado`);
+    expect(acao3()).toHaveTextContent(`até ${dia('2026-12-02')}`);
+
+    await user.click(screen.getByRole('link', { name: 'ir à Tela 8' }));
+    expect(screen.getByText(/até 7 dias úteis após o coordenador ser informado/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Município: digite o nome'), 'Sobral');
+    await user.type(screen.getByLabelText('Ordem de fornec.'), '2026-11-03');
+    await user.type(screen.getByLabelText('Entrega'), '2026-11-23');
+    await user.type(screen.getByLabelText('Data'), '2026-12-04');
+    await user.selectOptions(screen.getByLabelText('Coordenador(a)'), String(COORDENADORA.id));
+    await user.click(screen.getByRole('button', { name: 'Registrar início' }));
+    expect(screen.getByRole('status', { name: 'Registro do início' })).toHaveTextContent(`1º contato com a SME até ${dia(DADOS.data_referencia)};`);
+
+    await user.click(screen.getByRole('link', { name: 'ir para Sobral' }));
+    expect(passos()[1]).toHaveTextContent(`até ${dia(DADOS.data_referencia)} · 7 dias úteis após ser informado`);
   });
 
   test('E-4: o coordenador confirma a data que a gestora criou, dentro dos prazos', async () => {

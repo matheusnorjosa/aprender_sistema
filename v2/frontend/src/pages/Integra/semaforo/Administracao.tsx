@@ -245,7 +245,7 @@ function exemplos(p: Parametros): Readonly<Record<Gatilho, Partial<Omit<Modelo, 
     previa: { texto: `A prévia do Indicador 3 de {coordenador} está abaixo de ${p.faixas.cronograma.verde}% em {município}: {link}` },
     fim_do_ciclo: { texto: 'Faltam 5 dias para o fim do {ciclo} ({data}): {link}' },
     metade_do_ciclo: { texto: 'Metade do {ciclo}: revise a prévia do Indicador 3. O ciclo termina em {data}: {link}' },
-    municipio_novo: { texto: `{município} entrou na sua carteira: 1º contato com a SME até {data} (${p.primeiro_contato_sme} dias úteis): {link}` },
+    municipio_novo: { texto: `{município} entrou na sua carteira: 1º contato com a SME até {data} (${p.dias_uteis_primeiro_contato_sme} dias úteis): {link}` },
     escuta: { texto: 'A reunião de escuta de {município} precisa acontecer até {data}: {link}' },
   };
 }

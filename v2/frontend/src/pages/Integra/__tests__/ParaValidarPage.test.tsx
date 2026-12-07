@@ -30,7 +30,7 @@ async function cartao(titulo: string): Promise<HTMLElement> {
 
 /** Os cartões sem resposta, na ordem da tela (07/12: a pauta mostra só estes). */
 const ABERTOS = [
-  'Quem aprova o remanejamento?',
+  'A Líder do NFP é avisada do remanejamento aplicado?',
   'ICA: a Gerente Pedagógica vê as médias da equipe?',
   'Coordenador que vai dirigindo até o município',
   'Tela 11: parâmetro novo muda a cor em vigor na hora?',
@@ -297,7 +297,7 @@ describe('Para validar no dia 21', { timeout: 60000 }, () => {
 
   test('07/12: quem aprova o remanejamento já está decidido; falta só o aviso à Líder', async () => {
     renderizar();
-    const remanejamento = await leitura(/^Quem aprova o remanejamento\?$/);
+    const remanejamento = await leitura(/^A Líder do NFP é avisada do remanejamento aplicado\?$/);
     expect(remanejamento).toHaveTextContent(/a SPE e a Gerente Operacional aprovam e aplicam/);
     expect(remanejamento).toHaveTextContent(/Aprovar \(SPE ou Gerente Operacional\)/);
     expect(remanejamento).toHaveTextContent(/consultiv/i);

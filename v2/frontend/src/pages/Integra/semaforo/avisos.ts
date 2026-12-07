@@ -287,15 +287,15 @@ export function avisosDaDemonstracao(dados: DadosSemaforo, situacoes: readonly S
     avisos.push({ id: 'fim-do-ciclo', gatilho: 'fim_do_ciclo', data: cincoAntes, texto: `Faltam 5 dias para o fim do ciclo (${br(ciclo.fim)}).`, destinatarios: ['coordenador'] });
   }
 
-  // 10. Município novo na carteira: ao ser informado; começa o prazo do 1º contato (5 dias úteis).
+  // 10. Município novo na carteira: ao ser informado; começa o prazo do 1º contato (Tela 11).
   for (const d of dados.datas_ancora) {
     if (d.tipo !== 'coordenador_informado' || !naJanela(d.data)) continue;
     avisos.push({
       id: `novo-${d.id}`,
       gatilho: 'municipio_novo',
       data: d.data,
-      texto: `${nome.get(d.municipio)} entrou na carteira de ${nomeCoord.get(d.coordenador)}: 1º contato com a SME até ${br(somarDiasUteisComFeriados(d.data, p.primeiro_contato_sme))}.`,
-      textoDoCoordenador: `${nome.get(d.municipio)} entrou na sua carteira: 1º contato com a SME até ${br(somarDiasUteisComFeriados(d.data, p.primeiro_contato_sme))}.`,
+      texto: `${nome.get(d.municipio)} entrou na carteira de ${nomeCoord.get(d.coordenador)}: 1º contato com a SME até ${br(somarDiasUteisComFeriados(d.data, p.dias_uteis_primeiro_contato_sme))}.`,
+      textoDoCoordenador: `${nome.get(d.municipio)} entrou na sua carteira: 1º contato com a SME até ${br(somarDiasUteisComFeriados(d.data, p.dias_uteis_primeiro_contato_sme))}.`,
       destinatarios: ['coordenador'],
       municipio: d.municipio,
       coordenador: d.coordenador,

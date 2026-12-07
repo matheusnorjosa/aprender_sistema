@@ -10,6 +10,7 @@ import { CLASSE_CAMPO, CLASSE_ROTULO, formatarDia } from '../../ica/componentes/
 import { VISUAL_SEMAFORO } from '../../visual';
 import { usePerfil } from '../navegacao';
 import {
+  articulacaoDesde,
   gerarPlano,
   passosDoInicio,
   registrarAtividade,
@@ -252,13 +253,13 @@ export function FichaE({
     );
   }
   const reuniao = tipo === 'reuniao';
-  const desde = reuniao ? (inicio.alinhamento?.data ?? inicio.informado.data) : inicio.informado.data;
+  const desde = reuniao ? articulacaoDesde(inicio) : { data: inicio.informado.data, oQue: 'o dia em que o coordenador foi informado' };
   const faltas = {
     ...(!/^\d{4}-\d{2}-\d{2}$/.test(data)
       ? { data: 'Informe a data (dia, mês e ano).' }
       : data > hoje
         ? { data: `A data não pode ser depois de hoje (${formatarDia(hoje)}).` }
-        : data < desde && { data: `A data não pode ser antes de ${formatarDia(desde)} (${reuniao ? 'o alinhamento' : 'o dia em que o coordenador foi informado'}).` }),
+        : data < desde.data && { data: `A data não pode ser antes de ${formatarDia(desde.data)} (${desde.oQue}).` }),
     ...(reuniao && inicioEmSala === '' && { inicioEmSala: 'Informe o início do trabalho em sala com o material.' }),
     ...(reuniao && inicioEmSala !== '' && inicioEmSala < data && { inicioEmSala: 'O início em sala não pode ser antes da reunião.' }),
     ...faltasDaOcorrencia(ocorrencia),
@@ -315,6 +316,7 @@ export function FichaE({
             type="date"
             className={CAMPO_DA_FICHA}
             value={data}
+            min={desde.data}
             max={hoje}
             onChange={(e) => setData(e.target.value)}
             aria-required="true"

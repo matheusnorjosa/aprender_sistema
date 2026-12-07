@@ -32,6 +32,8 @@ import { Bolinha, BotaoPrincipal, BotaoSecundario, CartaoZona, ComoLerEstaTela, 
 import { situacaoDoPrazo, useGestoraDaDemo } from './listaDeTarefas';
 import { RAIZ, usePerfil } from './navegacao';
 import {
+  articulacaoAguarda,
+  articulacaoDesde,
   articulacaoLiberada,
   confirmarAlinhamento,
   gerarPlano,
@@ -141,9 +143,10 @@ function FormularioDoContato({ inicio, aoRegistrar }: { inicio: Inicio; aoRegist
   const [formato, setFormato] = useState<Formato>('remota');
   const [tentou, setTentou] = useState(false);
   const marcada = resultado === 'marcada';
+  const exigeQuem = resultado !== 'sem_contato';
   const faltas = {
     data: faltaNaData(data, hoje, inicio.informado.data, 'o dia em que o coordenador foi informado'),
-    comQuem: resultado !== 'sem_contato' && comQuem.trim() === '' && 'Diga com quem falou na SME.',
+    comQuem: exigeQuem && comQuem.trim() === '' && 'Diga com quem falou na SME.',
     reuniao: marcada && (reuniao === '' ? 'Informe a data da reunião.' : reuniao < data && 'A reunião não pode ser antes do contato.'),
   };
   const erro = (campo: keyof typeof faltas): string | undefined => (tentou && faltas[campo]) || undefined;
@@ -186,8 +189,8 @@ function FormularioDoContato({ inicio, aoRegistrar }: { inicio: Inicio; aoRegist
             ))}
           </select>
         </Campo>
-        <Campo id={`${id}-quem`} rotulo="Com quem falou na SME *" erro={erro('comQuem')}>
-          <input id={`${id}-quem`} className={CAMPO_DA_FICHA} placeholder="Nome e cargo" value={comQuem} onChange={(e) => setComQuem(e.target.value)} {...marcarErro(`${id}-quem`, erro('comQuem'))} />
+        <Campo id={`${id}-quem`} rotulo={exigeQuem ? 'Com quem falou na SME *' : 'Com quem falou na SME'} erro={erro('comQuem')}>
+          <input id={`${id}-quem`} className={CAMPO_DA_FICHA} placeholder="Nome e cargo" value={comQuem} onChange={(e) => setComQuem(e.target.value)} aria-required={exigeQuem || undefined} {...marcarErro(`${id}-quem`, erro('comQuem'))} />
         </Campo>
       </div>
       <fieldset className="m-0 min-w-0 border-0 p-0 text-sm">
@@ -201,8 +204,8 @@ function FormularioDoContato({ inicio, aoRegistrar }: { inicio: Inicio; aoRegist
       </fieldset>
       {marcada && (
         <div className="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] items-end gap-3">
-          <Campo id={`${id}-reuniao`} rotulo="Data da reunião de articulação" erro={erro('reuniao')}>
-            <input id={`${id}-reuniao`} type="date" min={data} className={CAMPO_DA_FICHA} value={reuniao} onChange={(e) => setReuniao(e.target.value)} {...marcarErro(`${id}-reuniao`, erro('reuniao'))} />
+          <Campo id={`${id}-reuniao`} rotulo="Data da reunião de articulação *" erro={erro('reuniao')}>
+            <input id={`${id}-reuniao`} type="date" min={data} className={CAMPO_DA_FICHA} value={reuniao} onChange={(e) => setReuniao(e.target.value)} aria-required="true" {...marcarErro(`${id}-reuniao`, erro('reuniao'))} />
           </Campo>
           <Campo id={`${id}-formato`} rotulo="Formato">
             <select id={`${id}-formato`} className={CAMPO_DA_FICHA} value={formato} onChange={(e) => setFormato(e.target.value as Formato)}>
@@ -228,8 +231,9 @@ function FormularioDoContato({ inicio, aoRegistrar }: { inicio: Inicio; aoRegist
 }
 
 /**
- * Ação 4: a reunião de articulação, que grava o início em sala e gera o plano (N48). Travada até a ação 3 e a data do
- * alinhamento (`articulacaoLiberada`); com a reunião marcada no 1º contato, abre com a data e o formato dela.
+ * Ação 4: a reunião de articulação, que grava o início em sala e gera o plano (N48). Travada até a ação 3, a data do
+ * alinhamento e o dia dele e o da reunião marcada (`articulacaoLiberada`); com a reunião marcada no 1º contato, abre com
+ * a data e o formato dela.
  */
 function FormularioDaArticulacao({ inicio, aoRegistrar }: { inicio: Inicio; aoRegistrar: (aviso: string) => void }): JSX.Element {
   const { dados, registrarDoCoordenador } = useSemaforoDemo();
@@ -244,9 +248,11 @@ function FormularioDaArticulacao({ inicio, aoRegistrar }: { inicio: Inicio; aoRe
   const [ocorrencia, setOcorrencia] = useState<OcorrenciaDaFicha>(SEM_OCORRENCIA);
   const [tentou, setTentou] = useState(false);
   const [erroGeral, setErroGeral] = useState<string[]>([]);
-  const liberada = articulacaoLiberada(inicio);
+  const liberada = articulacaoLiberada(inicio, hoje);
+  const espera = articulacaoAguarda(inicio, hoje);
+  const desde = articulacaoDesde(inicio);
   const faltas = {
-    data: faltaNaData(data, hoje, inicio.alinhamento?.data ?? inicio.informado.data, 'o alinhamento'),
+    data: faltaNaData(data, hoje, desde.data, desde.oQue),
     sala: sala === '' ? 'Informe o início do trabalho em sala com o material.' : sala < data && 'O início em sala não pode ser antes da reunião.',
   };
   const erro = (campo: keyof typeof faltas): string | undefined => (tentou && faltas[campo]) || undefined;
@@ -275,14 +281,24 @@ function FormularioDaArticulacao({ inicio, aoRegistrar }: { inicio: Inicio; aoRe
     <form noValidate onSubmit={enviar}>
       {!liberada && (
         <p id={`${id}-trava`} className="m-0 mb-3 text-sm">
-          Libera depois do 1º contato (ação 3) e com a data da reunião de alinhamento, informada em &quot;Prazos e situação&quot;: o plano conta as
-          datas a partir dela.
+          {espera === null ? (
+            <>
+              Libera depois do 1º contato (ação 3) e com a data da reunião de alinhamento, informada em &quot;Prazos e situação&quot;: o plano conta
+              as datas a partir dela.
+            </>
+          ) : (
+            `${
+              espera.oQue === 'reuniao'
+                ? `A reunião de articulação está marcada para ${formatarDia(espera.data)}. O registro libera nesse dia, já com a data e o formato`
+                : `A reunião de alinhamento está marcada para ${formatarDia(espera.data)}. O registro da articulação libera nesse dia`
+            }; nesta demonstração, hoje é ${formatarDia(hoje)}.`
+          )}
         </p>
       )}
       <fieldset disabled={!liberada} className="m-0 min-w-0 space-y-3 border-0 p-0">
         <div className="grid grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] items-start gap-3">
           <Campo id={`${id}-data`} rotulo="Data *" erro={erro('data')}>
-            <input id={`${id}-data`} type="date" max={hoje} className={CAMPO_DA_FICHA} value={data} onChange={(e) => setData(e.target.value)} aria-required="true" {...marcarErro(`${id}-data`, erro('data'))} />
+            <input id={`${id}-data`} type="date" min={desde.data} max={hoje} className={CAMPO_DA_FICHA} value={data} onChange={(e) => setData(e.target.value)} aria-required="true" {...marcarErro(`${id}-data`, erro('data'))} />
           </Campo>
           <Campo id={`${id}-formato`} rotulo="Formato *">
             <select id={`${id}-formato`} className={CAMPO_DA_FICHA} value={formato} onChange={(e) => setFormato(e.target.value as Formato)} aria-required="true">
@@ -473,8 +489,14 @@ export function ComoLerInicio(): JSX.Element {
   );
 }
 
+/** A chave refaz a tela quando o `:id` muda: a confirmação e o que ficou preenchido são de um município só. */
 export default function InicioNoMunicipio(): JSX.Element {
-  const { dados } = useSemaforoDemo();
+  const { id } = useParams();
+  return <TelaDoInicio key={id} />;
+}
+
+function TelaDoInicio(): JSX.Element {
+  const { dados, parametrosDaData } = useSemaforoDemo();
   const { perfil } = usePerfil();
   const gestoraDaDemo = useGestoraDaDemo().gestora;
   const daGestora = perfil.chave === 'gestora_referencia';
@@ -520,6 +542,19 @@ export default function InicioNoMunicipio(): JSX.Element {
   const prazos = alinhamento ? prazosDaArticulacao(alinhamento.data) : null;
   const previa = alinhamento ? previaDoPlano(alinhamento.data) : null;
   const marcada = contatoFeito?.reuniao_marcada;
+  const liberada = articulacaoLiberada(inicio, hoje);
+  const espera = articulacaoAguarda(inicio, hoje);
+  const seloDaAcao4 = articulacaoFeita
+    ? 'feita'
+    : !contatoFeito
+      ? 'libera após a ação 3'
+      : !alinhamento
+        ? 'aguarda o alinhamento'
+        : espera === null
+          ? 'fazer agora'
+          : espera.oQue === 'reuniao'
+            ? `aguarda a reunião de ${curta(espera.data)}`
+            : `aguarda o alinhamento (${curta(espera.data)})`;
   const tentativas = inicio.contato.tentativas ?? [];
   // As ações que o N48 gerou (5 a 32): as do par criadas depois da articulação, sem olhar a data delas.
   const plano = articulacaoFeita
@@ -535,7 +570,7 @@ export default function InicioNoMunicipio(): JSX.Element {
       titulo: 'Ação 3 · 1º contato',
       detalhe: contatoFeito
         ? `feito em ${curta(contatoFeito.data)}`
-        : `até ${curta(inicio.contato.prazo)} · ${PRAZOS_DO_INICIO.contato} dias úteis após ser informado`,
+        : `até ${curta(inicio.contato.prazo)} · ${parametrosDaData(inicio.informado.data).dias_uteis_primeiro_contato_sme} dias úteis após ser informado`,
       feito: contatoFeito !== null,
       prazo: inicio.contato.prazo,
     },
@@ -639,10 +674,10 @@ export default function InicioNoMunicipio(): JSX.Element {
             </CartaoDaAcao>
             <CartaoDaAcao
               titulo="Ação 4 · Reunião de articulação com a SME"
-              selo={articulacaoFeita ? 'feita' : !contatoFeito ? 'libera após a ação 3' : alinhamento ? 'fazer agora' : 'aguarda o alinhamento'}
-              tom={articulacaoFeita ? 'verde' : contatoFeito && alinhamento ? 'amarelo' : 'neutro'}
+              selo={seloDaAcao4}
+              tom={articulacaoFeita ? 'verde' : liberada ? 'amarelo' : 'neutro'}
               prazo={prazos ? `até ${curta(prazos.remota)} (virtual) ou ${curta(prazos.presencial)} (presencial)` : 'depois do alinhamento'}
-              destaque={!articulacaoFeita && articulacaoLiberada(inicio)}
+              destaque={!articulacaoFeita && liberada}
             >
               {articulacaoFeita ? (
                 <p className="m-0">

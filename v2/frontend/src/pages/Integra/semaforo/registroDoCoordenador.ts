@@ -14,17 +14,15 @@ import { ACOES_DO_PLANO, planoDeReferencia } from './coordenador';
 import { ETAPAS_DO_CARTAO, type DadosSemaforo } from './dados';
 import { somarDiasUteisComFeriados } from './feriados';
 import { FAMILIAS_DO_FORMADOR } from './navegacao';
-import { PARAMETROS_PADRAO } from './parametros';
+import { PARAMETROS_PADRAO, type Parametros } from './parametros';
 import { emDiaUtil } from './regras';
 import type { AcaoPlano, AcoesDoComercial, CanalOcorrencia, CartaoEtapas, Conducao, DataAncora, Familia, Modalidade, RegistroAtividade, ResponsavelEtapa } from './tipos';
 
 /** O que o registro do coordenador muda nos dados. */
 export type ColetasDoRegistro = Pick<DadosSemaforo, 'acoes_plano' | 'registros' | 'cartoes' | 'datas_ancora' | 'municipios'>;
 
-/** Os prazos do caminho de início, em dias úteis (i4 p08; d3 p19; Tela 11, "1º contato com a SME"). */
+/** Os prazos fixos do caminho de início, em dias úteis (i4 p08; d3 p19). O do 1º contato é parâmetro (Tela 11). */
 export const PRAZOS_DO_INICIO = {
-  /** 1º contato: depois de ser informado pelos gestores de relacionamento e comercial. */
-  contato: 5,
   /** Reunião de articulação: depois do alinhamento, conforme o formato. */
   articulacao: { remota: 5, presencial: 10 },
   /** Feedback (B): depois da formação. */
@@ -225,9 +223,30 @@ export interface PrimeiroContato {
 
 const proximo = (lista: readonly { id: number }[]): number => lista.reduce((max, x) => Math.max(max, x.id), 0) + 1;
 
+/** Os prazos contados do dia em que o coordenador foi informado: o do 1º contato e o provisório da articulação. */
+function prazosDoInformado(informado: string, p: Parametros): [contato: string, articulacao: string] {
+  const dias = p.dias_uteis_primeiro_contato_sme;
+  return [somarDiasUteisComFeriados(informado, dias), somarDiasUteisComFeriados(informado, dias + p.prazos_plano.articulacao_virtual)];
+}
+
+/** Tela 11: o prazo novo do 1º contato vale para os inícios do ciclo aberto que ainda esperam por ele. */
+export function comPrazoDoContato(c: ColetasDoRegistro, p: Parametros, desde: string, hoje: string): AcaoPlano[] {
+  const novos = new Map<number, string>();
+  for (const i of iniciosEmAndamento(c)) {
+    if (i.contatoFeito || i.informado.data < desde) continue;
+    const [contato, articulacao] = prazosDoInformado(i.informado.data, p);
+    novos.set(i.contato.id, contato);
+    if (!i.alinhamento) novos.set(i.articulacao.id, articulacao);
+  }
+  return c.acoes_plano.map((a) => {
+    const prazo = novos.get(a.id);
+    return prazo === undefined ? a : { ...a, data_planejada: prazo, prazo, situacao: situacaoDaAcao(prazo, null, hoje) };
+  });
+}
+
 /**
  * Tela 8, passo 2: as ações 1 e 2 feitas, o coordenador é avisado (hoje) e o início aparece na Tela 7.0, com a ação 3
- * em 5 dias úteis. Sem a data do alinhamento, a ação 4 fica com um prazo provisório (o contato e mais a articulação
+ * no prazo da Tela 11. Sem a data do alinhamento, a ação 4 fica com um prazo provisório (o contato e mais a articulação
  * virtual), que `informarAlinhamento` troca. O coordenador sem projeto no município ganha um, "a definir": é por ele que
  * a carteira e o sino acham o município.
  */
@@ -235,19 +254,26 @@ export function registrarInicio(
   c: ColetasDoRegistro,
   { municipio, coordenador, ...comercial }: AcoesDoComercial & { municipio: number; coordenador: number },
   hoje: string,
+  p: Parametros = PARAMETROS_PADRAO,
 ): ColetasDoRegistro {
-  const { articulacao_virtual } = PARAMETROS_PADRAO.prazos_plano;
+  const [prazoDoContato, prazoDaArticulacao] = prazosDoInformado(hoje, p);
   const informado: DataAncora = { id: proximo(c.datas_ancora), municipio, coordenador, tipo: 'coordenador_informado', data: hoje, comercial };
   const id = proximo(c.acoes_plano);
-  const acao = (numero: 3 | 4, dias: number): AcaoPlano => {
-    const prazo = somarDiasUteisComFeriados(hoje, dias);
-    return { id: id + numero - 3, municipio, coordenador, acao: numero, familia: 'E', data_planejada: prazo, prazo, situacao: situacaoDaAcao(prazo, null, hoje) };
-  };
+  const acao = (numero: 3 | 4, prazo: string): AcaoPlano => ({
+    id: id + numero - 3,
+    municipio,
+    coordenador,
+    acao: numero,
+    familia: 'E',
+    data_planejada: prazo,
+    prazo,
+    situacao: situacaoDaAcao(prazo, null, hoje),
+  });
   const idDoProjeto = c.municipios.flatMap((m) => m.projetos).reduce((max, p) => Math.max(max, p.id), 20000) + 1;
   return {
     ...c,
     datas_ancora: [...c.datas_ancora, informado],
-    acoes_plano: [...c.acoes_plano, acao(3, PRAZOS_DO_INICIO.contato), acao(4, PRAZOS_DO_INICIO.contato + articulacao_virtual)],
+    acoes_plano: [...c.acoes_plano, acao(3, prazoDoContato), acao(4, prazoDaArticulacao)],
     municipios: c.municipios.map((m) =>
       m.id !== municipio || m.projetos.some((p) => p.coordenador === coordenador)
         ? m
@@ -273,8 +299,28 @@ export function confirmarAlinhamento(c: ColetasDoRegistro, i: InicioNoMunicipio,
   return { ...c, datas_ancora: c.datas_ancora.map((d) => (d.id === id ? { ...d, confirmada_em: hoje } : d)) };
 }
 
-/** A ação 4 libera depois da 3 e com a data do alinhamento, de onde o plano conta as datas (`gerarPlano`). */
-export const articulacaoLiberada = (i: InicioNoMunicipio): boolean => i.contatoFeito !== null && i.alinhamento !== null;
+/**
+ * O dia que a ação 4 ainda espera: o da reunião marcada no 1º contato ou o do alinhamento (o mais tarde), se for depois
+ * de hoje. Marcar para depois é o normal, não um erro. Sem a ação 3 ou sem o alinhamento, não há dia a esperar.
+ */
+export function articulacaoAguarda(i: InicioNoMunicipio, hoje: string): { oQue: 'reuniao' | 'alinhamento'; data: string } | null {
+  if (!i.contatoFeito || !i.alinhamento) return null;
+  const reuniao = i.contatoFeito.reuniao_marcada?.data ?? '';
+  const alinhamento = i.alinhamento.data;
+  const espera = reuniao >= alinhamento ? ({ oQue: 'reuniao', data: reuniao } as const) : ({ oQue: 'alinhamento', data: alinhamento } as const);
+  return espera.data > hoje ? espera : null;
+}
+
+/** A ação 4 libera depois da 3, com a data do alinhamento (de onde o plano conta, `gerarPlano`) e sem dia a esperar. */
+export const articulacaoLiberada = (i: InicioNoMunicipio, hoje: string): boolean =>
+  i.contatoFeito !== null && i.alinhamento !== null && articulacaoAguarda(i, hoje) === null;
+
+/** A reunião de articulação não vem antes do alinhamento nem do 1º contato: a data mínima é a maior das duas. */
+export function articulacaoDesde(i: InicioNoMunicipio): { data: string; oQue: string } {
+  const alinhamento = i.alinhamento?.data ?? i.informado.data;
+  const contato = i.contatoFeito?.data ?? '';
+  return contato > alinhamento ? { data: contato, oQue: 'o 1º contato' } : { data: alinhamento, oQue: 'o alinhamento' };
+}
 
 export interface DadosDoRegistro {
   data: string;

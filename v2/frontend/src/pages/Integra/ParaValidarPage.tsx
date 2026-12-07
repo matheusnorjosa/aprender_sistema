@@ -92,7 +92,7 @@ const TEMAS: Tema[] = [
         },
       },
       {
-        titulo: 'Quem aprova o remanejamento?',
+        titulo: 'A Líder do NFP é avisada do remanejamento aplicado?',
         origem: 'PDF do ICA (seções 1 e 4) × decisão da reunião de 23/11',
         oQueDiz:
           'O PDF diz que a Líder do NFP aprova os remanejamentos. Na reunião, a Líder ficou só com papel consultivo, sem aprovação.',
@@ -355,7 +355,7 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'A zona 3 do desenho tem 8 linhas: além das 6 da tela, "Ações do Plano de Ação: \'atenção\'", 5 dias úteis antes do prazo, e "1º contato com a SME", 5 dias úteis depois de o coordenador ser informado pelos gestores de relacionamento e comercial. No desenho de 07/12, o aviso ao coordenador sai do registro das boas-vindas na Tela 8, e há mais dois prazos: os materiais até 21 dias úteis depois da ordem de fornecimento e as boas-vindas até 7 dias úteis depois da entrega.',
         prototipo:
-          'A zona 3 tem as 8 linhas do desenho, com as duas linhas novas, sem selo: a ação fica em "atenção" 5 dias úteis antes do prazo, e o 1º contato com a SME vence 5 dias úteis depois de o coordenador ser informado. Os dois valores ficam nos parâmetros que o motor das ações e a Tela 7.0 leem. Os prazos de 21 e 7 dias úteis aparecem na Tela 8; a Tela 11 ainda não tem linha para eles.',
+          'A zona 3 tem as 8 linhas do desenho, com as duas linhas novas, sem selo: a ação fica em "atenção" 5 dias úteis antes do prazo, e o 1º contato com a SME vence 5 dias úteis depois de o coordenador ser informado. O prazo do 1º contato salvo ali vale nas Telas 7.0, 8, nas Tarefas e no aviso do sino; o de "atenção" ainda não muda o que as telas mostram. Os prazos de 21 e 7 dias úteis aparecem na Tela 8; a Tela 11 ainda não tem linha para eles.',
         paraDecidir:
           'As linhas "Ações do Plano de Ação: \'atenção\'" e "1º contato com a SME" entram na zona 3 já na demonstração, mesmo sem efeito visível?',
         decidido: {
@@ -604,7 +604,7 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'A reunião de articulação libera depois do 1º contato. O desenho não diz se "Sem contato" conclui o 1º contato nem onde se informa a data do alinhamento.',
         prototipo:
-          '"Sem contato" guarda a tentativa, não exige "Com quem falou" e deixa o 1º contato em aberto. A data do alinhamento fica dentro de "Prazos e situação": a gestora de referência (ou a SPE) informa, e o coordenador confirma. As duas telas liberam a reunião de articulação de jeitos diferentes: na Tela 7.0, bastam o 1º contato e uma data de alinhamento, mesmo sem confirmação; na Tela 7.2, a data ainda precisa estar confirmada e já ter chegado.',
+          '"Sem contato" guarda a tentativa, não exige "Com quem falou" e deixa o 1º contato em aberto. A data do alinhamento fica dentro de "Prazos e situação": a gestora de referência (ou a SPE) informa, e o coordenador confirma. As duas telas liberam a reunião de articulação de jeitos diferentes: na Tela 7.0, bastam o 1º contato e uma data de alinhamento, mesmo sem confirmação, e a data do alinhamento e a da reunião marcada já precisam ter chegado; na Tela 7.2, a data do alinhamento precisa estar confirmada e já ter chegado, e a reunião marcada não segura o registro.',
         paraDecidir:
           '"Sem contato" deve mesmo deixar o 1º contato em aberto? A data do alinhamento fica em "Prazos e situação"? Qual regra libera a reunião de articulação: a da Tela 7.0 ou a da Tela 7.2?',
       },

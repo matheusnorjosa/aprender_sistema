@@ -219,6 +219,19 @@ describe('Tela 7.2 · Registro rápido da atividade', { timeout: 20000 }, () => 
     expect(legenda[2]).toHaveAttribute('aria-current', 'step');
   });
 
+  test('a ficha E não aceita a reunião de articulação antes do 1º contato', async () => {
+    const user = userEvent.setup();
+    const [inicio] = registro.iniciosEmAndamento(DADOS, { coordenador: DEMO });
+    const contato = { data: DADOS.data_referencia, canal: 'telefone' as const, com_quem: 'SME', resultado: 'sem_data' as const };
+    await abrir(undefined, { ...DADOS, ...registro.registrarContato(DADOS, inicio!, contato, DADOS.data_referencia) });
+    await user.click(screen.getByRole('button', { name: /^Articulação com a SME/ }));
+    await user.clear(screen.getByLabelText('Data *'));
+    await user.type(screen.getByLabelText('Data *'), '2026-12-04');
+    await user.type(screen.getByLabelText('Início do trabalho em sala com o material *'), '2027-02-08');
+    await user.click(screen.getByRole('button', { name: 'Registrar e gerar o plano' }));
+    expect(screen.getByLabelText('Data *')).toHaveAccessibleDescription('A data não pode ser antes de 07/12/2026 (o 1º contato).');
+  });
+
   test('N49: `?acao=` abre a ficha da ação; o feedback (B) de uma formação feita abre direto a ficha B', async () => {
     const b = DADOS.acoes_plano.find((a) => a.coordenador === DEMO && a.familia === 'B' && a.situacao !== 'concluida' && DADOS.registros.some((r) => r.coordenador === DEMO && r.acao === a.acao - 1 && r.municipio === a.municipio))!;
     await abrir(`${R}/coordenador/registrar?acao=${b.id}`);

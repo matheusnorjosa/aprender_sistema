@@ -54,7 +54,7 @@ import {
   type ObservacaoFormacao,
   type Reabertura,
 } from './pedagogica';
-import type { ColetasDoRegistro } from './registroDoCoordenador';
+import { comPrazoDoContato, type ColetasDoRegistro } from './registroDoCoordenador';
 import { DIAS_ENTRE_REUNIOES, lista, periodicidadeDaCor, proximaDaSerie, statusDaOcorrencia, tarefaAberta, validarDecisao } from './regras';
 import type {
   AcaoDoPlanoDeAcao,
@@ -389,7 +389,8 @@ export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemafo
         const prazo = prazoDaPesquisaNoMunicipio(d, r.municipio, r.ciclo, acao.parametros);
         return { ...r, no_prazo: prazo !== null && r.respondida_em <= prazo };
       });
-      const dados = { ...d, respostas };
+      const acoes_plano = comPrazoDoContato(d, acao.parametros, periodoDoCiclo(d.ciclo_atual).inicio, d.data_referencia);
+      const dados = { ...d, respostas, acoes_plano };
       // A cor confirmada sobre uma sugerida que o parâmetro novo mudou sai: o Comitê confirma de novo, sobre a de agora
       // (como depois de um dado novo). Sem isso, a publicação levaria a cor de antes sem a justificativa que a mudança pede.
       const confirmacoes = Object.fromEntries(

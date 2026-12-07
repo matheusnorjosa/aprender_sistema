@@ -218,14 +218,12 @@ export function FichaE({
   inicio,
   soContato,
   noCelular = false,
-  aoMudarInicioEmSala,
   aoRegistrar,
 }: {
   inicio: InicioNoMunicipio;
   soContato: boolean;
   /** Na Tela 7.2, dentro do celular: um campo embaixo do outro, em qualquer largura. */
   noCelular?: boolean;
-  aoMudarInicioEmSala?: (data: string) => void;
   aoRegistrar: (r: RegistroDaFichaE) => void;
 }): JSX.Element {
   const { dados, registrarDoCoordenador } = useSemaforoDemo();
@@ -369,10 +367,7 @@ export function FichaE({
               className={CAMPO_DA_FICHA}
               value={inicioEmSala}
               min={data}
-              onChange={(e) => {
-                setInicioEmSala(e.target.value);
-                aoMudarInicioEmSala?.(e.target.value);
-              }}
+              onChange={(e) => setInicioEmSala(e.target.value)}
               aria-required="true"
               aria-invalid={erro('inicioEmSala') ? true : undefined}
               aria-describedby={erro('inicioEmSala') ? `${id}-sala-erro` : undefined}

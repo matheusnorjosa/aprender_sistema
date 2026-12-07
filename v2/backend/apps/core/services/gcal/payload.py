@@ -167,7 +167,7 @@ def _build_payload(s: Solicitacao, *, enable_meet: bool = False) -> JsonDict:
     description_lines = []
 
     # Header
-    description_lines.append(f"📋 Solicitação #{s.id} — AS v2")
+    description_lines.append(f"📋 Solicitação #{s.id}")
     description_lines.append("")
 
     # Seção 1: Município

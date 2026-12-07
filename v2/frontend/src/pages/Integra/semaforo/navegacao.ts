@@ -123,7 +123,7 @@ export const PERFIS: readonly Perfil[] = [
   },
   {
     chave: 'relacionamento',
-    nome: 'Relacionamento e distribuidores',
+    nome: 'Relacionamento e Comercial',
     selo: 'Relacionamento',
     porta: 'ocorrencia/nova',
     menu: ['ocorrencia', 'ocorrencias'],
@@ -270,7 +270,7 @@ export const TELAS_DO_DESENHO = {
     pagina: 3,
   },
   // X-06: sem desenho no PDF; consulta e cadastro (motor2).
-  planoAcao: { titulo: 'Plano de ação', linhaDeCima: 'Sem desenho no PDF · montada com as peças do desenho' },
+  planoAcao: { titulo: 'Plano de ação' },
   gestora: {
     titulo: 'Painel da gestora de referência',
     linhaDeCima: 'Tela 3 · Gestora de referência (cerca de 15 municípios)',
@@ -278,7 +278,7 @@ export const TELAS_DO_DESENHO = {
     pagina: 4,
   },
   // X-01: sem desenho no PDF, montada só com as peças dele (marcada assim, como "Para validar" promete).
-  tarefas: { titulo: 'Tarefas', linhaDeCima: 'Sem desenho no PDF · montada com as peças do desenho' },
+  tarefas: { titulo: 'Tarefas' },
   indicadores: {
     titulo: 'Indicadores para a SPE',
     linhaDeCima: 'Tela 4 · SPE',
@@ -293,11 +293,11 @@ export const TELAS_DO_DESENHO = {
   },
   // Sem desenho no PDF: é o modo Lista da Tela 5 (X-02).
   municipios: { titulo: 'Municípios' },
-  // Telas 7.0 e 7.2 (Interfaces v4, p. 8 e 10; a página é a do i4).
+  // Telas 7.0 e 7.2 (Interfaces v4, p. 8 e 10; a página é a do i4). A 7.0 segue o desenho de 07/12/2026 (p. 8).
   inicio: {
-    titulo: 'Início no município: articulação com a SME',
+    titulo: 'Início no município: da chegada ao plano',
     linhaDeCima: 'Tela 7.0 · Coordenador e gestora de referência · Início no município',
-    pergunta: 'o que faço primeiro quando recebo um município novo?',
+    pergunta: 'chegou um município novo: o que faço, em que ordem e até quando?',
     pagina: 8,
   },
   registrar: {
@@ -324,15 +324,14 @@ export const TELAS_DO_DESENHO = {
   // A pergunta é a parte desta tela na da v3 p08 ("o que eu tenho a enviar e como meu trabalho está sendo percebido?").
   resultados: {
     titulo: 'Resultados dos meus municípios',
-    linhaDeCima: 'Sem desenho no PDF · montada com as peças do desenho',
     pergunta: 'como meu trabalho está sendo percebido?',
   },
   // X-08: sem desenho no PDF; os números da Tela 7.3 levam a ela (N56 e N57).
-  registros: { titulo: 'Registros do ciclo', linhaDeCima: 'Sem desenho no PDF · montada com as peças do desenho' },
+  registros: { titulo: 'Registros do ciclo' },
   ocorrencia: {
     titulo: 'Registro de ocorrência',
-    linhaDeCima: 'Tela 8 · Relacionamento e distribuidores',
-    pergunta: 'recebi um contato do município: como registro em menos de um minuto?',
+    linhaDeCima: 'Tela 8 · Relacionamento e Comercial',
+    pergunta: 'recebi um contato do município ou um município novo: como registro em menos de um minuto?',
     pagina: 9,
   },
   // X-03: sem desenho no PDF, montada só com as peças dele.
@@ -352,9 +351,9 @@ export const TELAS_DO_DESENHO = {
   },
   administracao: {
     titulo: 'Configurações · parâmetros do Semáforo',
-    // Exceção ao desenho, decisão do dono de 03/12/2026 confirmada em 04/12/2026: o d3 p19 dá a Administração também à
-    // gestora operacional; só a SPE (e os superusuários) editam.
-    linhaDeCima: 'Tela 11 · SPE',
+    // A linha de cima segue o documento (decisão do dono de 07/12/2026). Só o texto: a trava da rota não muda
+    // (`manage_ica_pesos`, SPE e superusuários), e o nome "Configurações" continua sendo exceção ao desenho.
+    linhaDeCima: 'Tela 11 · SPE e gestora operacional',
     pergunta: 'como ajustar limites e prazos sem reprogramar o sistema?',
     pagina: 12,
     caixaAoLado: true,

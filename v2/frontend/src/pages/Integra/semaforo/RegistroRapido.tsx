@@ -455,7 +455,7 @@ function Ficha({
 
 /** Celular 3: "Formação registrada", a prévia do Indicador 3 antes e depois, e o feedback aberto (N52 a N54). */
 function Confirmacao({ tela, aoFazerFeedback }: { tela: Extract<Tela, { passo: 'confirmacao' }>; aoFazerFeedback: (formacao: AcaoPlano, feedback: AcaoPlano) => void }): JSX.Element {
-  const { dados } = useSemaforoDemo();
+  const { dados, parametros } = useSemaforoDemo();
   const { perfil } = usePerfil();
   const { acao, cartao, etapa } = tela.atividade;
   const m = dados.municipios.find((x) => x.id === acao.municipio)!;
@@ -480,16 +480,16 @@ function Confirmacao({ tela, aoFazerFeedback }: { tela: Extract<Tela, { passo: '
           </p>
           <p className="m-0 mt-2 flex flex-wrap items-center gap-2">
             <span className="sr-only">De</span>
-            <PilulaCor cor={corCronograma(tela.antes)}>
+            <PilulaCor cor={corCronograma(tela.antes, parametros)}>
               {pct(tela.antes)}
               {/* WCAG 1.4.1: o número toma o lugar do nome da cor na pílula; o leitor de tela ouve os dois. */}
-              <span className="sr-only"> ({ROTULO_COR[corCronograma(tela.antes)]})</span>
+              <span className="sr-only"> ({ROTULO_COR[corCronograma(tela.antes, parametros)]})</span>
             </PilulaCor>
             <span aria-hidden="true">→</span>
             <span className="sr-only">para</span>
-            <PilulaCor cor={corCronograma(tela.depois)}>
+            <PilulaCor cor={corCronograma(tela.depois, parametros)}>
               {pct(tela.depois)}
-              <span className="sr-only"> ({ROTULO_COR[corCronograma(tela.depois)]})</span>
+              <span className="sr-only"> ({ROTULO_COR[corCronograma(tela.depois, parametros)]})</span>
             </PilulaCor>
           </p>
         </section>

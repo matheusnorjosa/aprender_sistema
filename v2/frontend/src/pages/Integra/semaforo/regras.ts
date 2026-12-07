@@ -36,6 +36,7 @@ import { formatarDia } from '../ica/componentes/estilos';
 import { emDiaUtilComFeriados, somarDiasUteisComFeriados } from './feriados';
 import { type Faixa, type Parametros, PARAMETROS_PADRAO } from './parametros';
 import type {
+  CanalOcorrencia,
   AvaliacaoIndicador,
   ChaveTarefa,
   CicloPublicado,
@@ -66,9 +67,17 @@ export const ROTULO_INDICADOR: Record<Indicador, string> = {
   resposta_pesquisa: 'Resposta à pesquisa',
 };
 
+/** O "Canal" das Telas 8 e 7.0, na ordem da lista. */
+export const ROTULO_CANAL: Readonly<Record<CanalOcorrencia, string>> = {
+  telefone: 'Telefone',
+  whatsapp: 'WhatsApp',
+  email: 'E-mail',
+  presencial: 'Presencial',
+};
+
 /** Por onde a ocorrência chegou: o mesmo nome no formulário e na ficha do município. */
 export const ROTULO_ORIGEM: Record<OrigemOcorrencia, string> = {
-  fluxo_unico: 'Relacionamento ou distribuidor',
+  fluxo_unico: 'Relacionamento ou Comercial',
   reuniao_escuta: 'Reunião de escuta (na conversa aberta)',
   momento_reservado: 'Momento reservado (confidencial)',
   ficha_coordenador: 'Ficha do coordenador ("Houve ocorrência?")',
@@ -77,10 +86,10 @@ export const ROTULO_ORIGEM: Record<OrigemOcorrencia, string> = {
 /** Tela 8 (V2 p10): quem trouxe a ocorrência do fluxo único, a "Origem" do formulário. */
 export const ROTULO_TRAZIDA_POR: Readonly<Record<NonNullable<Ocorrencia['trazida_por']>, string>> = {
   relacionamento: 'Relacionamento',
-  distribuidor: 'Distribuidor',
+  distribuidor: 'Comercial',
 };
 
-/** "Relacionamento", "Distribuidor"; as de antes da Tela 8, pela origem. O mesmo nome na Tela 8, em "Minhas ocorrências" e na Ficha. */
+/** "Relacionamento", "Comercial"; as de antes da Tela 8, pela origem. O mesmo nome na Tela 8, em "Minhas ocorrências" e na Ficha. */
 export function textoOrigem(o: Ocorrencia): string {
   return o.trazida_por ? ROTULO_TRAZIDA_POR[o.trazida_por] : ROTULO_ORIGEM[o.origem];
 }

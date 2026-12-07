@@ -32,13 +32,13 @@ function Navegador(): null {
  * O endereço direto da 7.2 é a porta do formador (D19): o coordenador chega a ela pelo "Meu ciclo" (7.1). O teste entra
  * pela porta do coordenador e navega, como o menu "Registrar" e os links da 7.1 fazem.
  */
-async function abrir(rota = `${R}/coordenador/registrar`): Promise<void> {
+async function abrir(rota = `${R}/coordenador/registrar`, dados = DADOS): Promise<void> {
   render(
     <MemoryRouter initialEntries={[`${R}/coordenador`]}>
       <AcessoContext.Provider value={montarAcesso(POLICIES_DA_SPE, null)}>
         <Navegador />
         <Routes>
-          <Route path="/integra/semaforo/*" element={<SemaforoRoutes dados={DADOS} />} />
+          <Route path="/integra/semaforo/*" element={<SemaforoRoutes dados={dados} />} />
         </Routes>
       </AcessoContext.Provider>
     </MemoryRouter>,
@@ -199,9 +199,12 @@ describe('Tela 7.2 · Registro rápido da atividade', { timeout: 20000 }, () => 
     expect(await screen.findByText(`Ocorrência registrada (reclamação), com a origem "ficha do coordenador". A gestora de referência, ${gestora}, foi avisada.`)).toBeInTheDocument();
   });
 
-  test('T7.2-07: a família E abre a mesma ficha E da Tela 7.0, com o município novo', async () => {
+  test('T7.2-07: a família E abre a ficha E, com o município novo', async () => {
     const user = userEvent.setup();
-    await abrir();
+    // Na demonstração, o 1º contato está aberto: a reunião de articulação aparece depois dele.
+    const [inicio] = registro.iniciosEmAndamento(DADOS, { coordenador: DEMO });
+    const contato = { data: DADOS.data_referencia, canal: 'telefone' as const, com_quem: 'SME', resultado: 'sem_data' as const };
+    await abrir(undefined, { ...DADOS, ...registro.registrarContato(DADOS, inicio!, contato, DADOS.data_referencia) });
     await user.click(screen.getByRole('button', { name: /^Articulação com a SME/ }));
     const novo = DEMONSTRACAO_DO_COORDENADOR.municipio_novo;
     expect(screen.getByRole('link', { name: 'ver o caminho de início' })).toHaveAttribute('href', expect.stringContaining('/coordenador/inicio/'));
@@ -214,6 +217,19 @@ describe('Tela 7.2 · Registro rápido da atividade', { timeout: 20000 }, () => 
     const legenda = within(screen.getByRole('list', { name: 'Passos do registro' })).getAllByRole('listitem');
     expect(legenda.map((l) => l.textContent)).toEqual(['1Escolher o que registrar', '2Ficha E · Articulação com a SME', '3Confirmação com efeito no ciclo', '4Ficha B · Feedback em 3 frases']);
     expect(legenda[2]).toHaveAttribute('aria-current', 'step');
+  });
+
+  test('a ficha E não aceita a reunião de articulação antes do 1º contato', async () => {
+    const user = userEvent.setup();
+    const [inicio] = registro.iniciosEmAndamento(DADOS, { coordenador: DEMO });
+    const contato = { data: DADOS.data_referencia, canal: 'telefone' as const, com_quem: 'SME', resultado: 'sem_data' as const };
+    await abrir(undefined, { ...DADOS, ...registro.registrarContato(DADOS, inicio!, contato, DADOS.data_referencia) });
+    await user.click(screen.getByRole('button', { name: /^Articulação com a SME/ }));
+    await user.clear(screen.getByLabelText('Data *'));
+    await user.type(screen.getByLabelText('Data *'), '2026-12-04');
+    await user.type(screen.getByLabelText('Início do trabalho em sala com o material *'), '2027-02-08');
+    await user.click(screen.getByRole('button', { name: 'Registrar e gerar o plano' }));
+    expect(screen.getByLabelText('Data *')).toHaveAccessibleDescription('A data não pode ser antes de 07/12/2026 (o 1º contato).');
   });
 
   test('N49: `?acao=` abre a ficha da ação; o feedback (B) de uma formação feita abre direto a ficha B', async () => {

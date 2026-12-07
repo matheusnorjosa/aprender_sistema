@@ -18,7 +18,7 @@ const TITULO = { fontSize: 20 } as const;
 const DECIDIDO_PELO_DONO: readonly string[] = [
   'Só por terra: valem os 23 municípios do grupo que o relatório lista (17 do Ceará, 2 da Paraíba e 4 avulsos), não os 16 da página 1 (decisão 53).',
   'Craíbas-AL (18h00 de ida e volta) fica em Longo, pelo limite do próprio relatório, e não em Muito longo, como a tabela escreve (decisão 54).',
-  `O tempo do meio é a mediana que o relatório escreve, ${formatarHoras(TEMPO_DO_MEIO_HORAS)}. O ICA usa esse tempo, marcado como estimado, para o município sem localidade definida (decisão 55). O protótipo usa o mesmo tempo para o local de formação que não está no relatório, como Mauriti-CE do Amigos do Bem (ponto em Para validar).`,
+  `O tempo do meio é a mediana que o relatório escreve, ${formatarHoras(TEMPO_DO_MEIO_HORAS)}. O ICA usa esse tempo, marcado como estimado, para o município sem localidade definida (decisão 55). O protótipo usa o mesmo tempo para o local de formação que não está no relatório, como Mauriti-CE do Amigos do Bem (Requisitos do ICA, p. 2).`,
   'Amigos do Bem não tem município fixo: o tempo é o do local de cada formação, que pode ser em AL, CE ou PE (decisão 56).',
 ];
 

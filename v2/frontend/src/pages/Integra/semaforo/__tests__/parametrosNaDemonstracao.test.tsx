@@ -8,7 +8,12 @@ import { act, render, renderHook, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { avisosDaDemonstracao } from '../avisos';
+import { conferirRascunho, rascunhoDe, type Rascunho } from '../camposDosParametros';
 import Comite from '../Comite';
+import { BarraDoTopo } from '../componentes/Moldura';
+import { RespostaACadaCor } from '../componentes/RespostaACadaCor';
+import { somarDiasUteisComFeriados } from '../feriados';
 import { aplicarVermelhoAutomatico, gerarDadosSemaforo, periodoDoCiclo, prazoDaPesquisaNoMunicipio, type DadosSemaforo } from '../dados';
 import FichaMunicipio from '../FichaMunicipio';
 import IndicadoresSpe from '../IndicadoresSpe';
@@ -17,9 +22,11 @@ import PainelGestora from '../PainelGestora';
 import { RelatoriosDoCicloDaPedagogica } from '../PainelPedagogica';
 import { PARAMETROS_PADRAO, type Parametros } from '../parametros';
 import { corNps, horasEntre, ROTULO_COR, somarDiasUteis } from '../regras';
-import PainelDoCiclo from '../PainelDoCiclo';
+import PainelDoCiclo, { ComoLerDoCiclo } from '../PainelDoCiclo';
 import RegistroEscuta from '../RegistroEscuta';
-import RelatorioDoCiclo from '../RelatorioDoCiclo';
+import { prazoDe, registrarInicio } from '../registroDoCoordenador';
+import RegistroRapido from '../RegistroRapido';
+import RelatorioDoCiclo, { ComoLerDoRelatorio } from '../RelatorioDoCiclo';
 import { ResultadosDosMeusMunicipios } from '../ResultadosDoCoordenador';
 import { ALTERACOES_DE_EXEMPLO, corConfirmada, SemaforoDemoProvider, useSemaforoDemo } from '../SemaforoDemoContext';
 
@@ -324,5 +331,76 @@ describe('o parâmetro novo não muda o histórico: vale do ciclo aberto em dian
     const nps = within(z1).getByText(/^(Verde|Amarelo|Vermelho) \d+,\d\d$/);
     const valor = Number(nps.textContent.split(' ')[1]?.replace(',', '.'));
     expect(nps.textContent).toMatch(new RegExp(`^${ROTULO_COR[corNps(valor, PARAMETROS_PADRAO)]} `));
+  });
+});
+
+describe('o que a Tela 11 grava é o que as telas leem', () => {
+  /** Os parâmetros como a Tela 11 os grava: pelo rascunho dos campos dela. */
+  const daTela11 = (mudar: Partial<Rascunho>): Parametros => conferirRascunho({ ...rascunhoDe(PARAMETROS_PADRAO), ...mudar }, PARAMETROS_PADRAO).parametros!;
+  const doCoordenador = (tela: ReactNode): ReactNode => (
+    <PerfilContext.Provider value={{ perfil: perfilPorChave('coordenador'), escolher: () => undefined }}>{tela}</PerfilContext.Provider>
+  );
+
+  it('o prazo de "atenção" vale nas ações abertas, também nas do registro feito depois, e volta com o padrão', () => {
+    const { result } = renderHook(() => useSemaforoDemo(), { wrapper });
+    const hoje = result.current.dados.data_referencia;
+    const situacaoDe = (id: number) => result.current.dados.acoes_plano.find((a) => a.id === id)!.situacao;
+    const longe = result.current.dados.acoes_plano.find((a) => a.situacao === 'no_prazo' && prazoDe(a) <= somarDiasUteisComFeriados(hoje, 30))!;
+    expect(longe).toBeDefined();
+    const p = daTela11({ prazo_atencao_plano: '30' });
+    act(() => result.current.salvarParametros(p, [], 'SPE'));
+    expect(situacaoDe(longe.id)).toBe('atencao');
+
+    // A ação 4 provisória do início novo vence em 10 dias úteis: no padrão seria "no prazo".
+    const sobral = result.current.dados.municipios.find((m) => m.nome === 'Sobral')!.id;
+    const pedido = { municipio: sobral, coordenador: result.current.dados.coordenador_da_porta, ordem: '2026-11-03', entrega: '2026-11-23', boas_vindas: '2026-12-04', nova_venda: false };
+    act(() => result.current.registrarDoCoordenador((c) => registrarInicio(c, pedido, hoje, p)));
+    expect(result.current.dados.acoes_plano.at(-1)!.situacao).toBe('atencao');
+
+    act(() => result.current.salvarParametros(PARAMETROS_PADRAO, [], 'SPE'));
+    expect(situacaoDe(longe.id)).toBe('no_prazo');
+  });
+
+  it('Tela 7.2: a cor da prévia na confirmação segue a faixa salva do cronograma', async () => {
+    const user = userEvent.setup();
+    mostrar(daTela11({ cronograma_verde: '40', cronograma_amarelo: '30' }), doCoordenador(<RegistroRapido />));
+    await user.click(await screen.findByRole('button', { name: 'Registrar esta' }));
+    await user.type(screen.getByLabelText('Inscritos'), '32');
+    await user.type(screen.getByLabelText('Presentes'), '28');
+    await user.upload(screen.getByLabelText('+ Foto da lista ou print da sala'), new File(['x'], 'lista.jpg', { type: 'image/jpeg' }));
+    await user.click(screen.getByRole('button', { name: 'Salvar · 2 min' }));
+    const previa = await screen.findByRole('region', { name: /^Prévia do Indicador 3/ });
+    expect(previa).toHaveTextContent('50% (Verde)');
+    expect(previa).not.toHaveTextContent('Vermelho');
+  });
+
+  it('o "Como ler" das telas 7.1 e 7.3 diz a faixa e o prazo salvos', async () => {
+    mostrar(daTela11({ cronograma_verde: '80' }), doCoordenador(<ComoLerDoCiclo />));
+    expect(await screen.findByText(/o que falta para chegar a 80%/)).toBeInTheDocument();
+    mostrar(daTela11({ prazo_relatorio: '9' }), <ComoLerDoRelatorio />);
+    expect(await screen.findByText(/o prazo de envio \(9º dia útil após o fim do ciclo\)/)).toBeInTheDocument();
+  });
+
+  it('o contato do vermelho aparece com o número salvo no cartão do Comitê e nas regras do motor', async () => {
+    const p = daTela11({ vermelho_contato: '24' });
+    // Nos dados da demonstração, nenhum cartão tem o contato como a próxima tarefa: uma aberta do vermelho vira ele, vencida.
+    const alvo = DADOS.tarefas.find((t) => t.cor === 'vermelho' && t.concluida_em === null && t.encerramento === null)!;
+    const dados: DadosSemaforo = { ...DADOS, tarefas: DADOS.tarefas.map((t) => (t === alvo ? { ...t, chave: 'contato_48h', prazo_em: '2026-01-05' } : t)) };
+    mostrar(p, <Comite />, '/tela', '/tela', dados);
+    expect(await screen.findByText('contato 24 h vencida')).toBeInTheDocument();
+    expect(screen.queryByText(/^contato 48 h/)).not.toBeInTheDocument();
+    mostrar(p, <RespostaACadaCor />);
+    expect(await screen.findByText(/"24 h" em horas corridas/)).toBeInTheDocument();
+  });
+
+  it('o sino chama a situação da prévia pela faixa salva', async () => {
+    const aviso = avisosDaDemonstracao(DADOS, [], daTela11({ cronograma_verde: '80' })).find((a) => a.gatilho === 'previa')!;
+    render(
+      <MemoryRouter>
+        <BarraDoTopo perfil={perfilPorChave('coordenador')} alertas={[aviso]} />
+      </MemoryRouter>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Alertas, 1 novo' }));
+    expect(screen.getByRole('region', { name: 'Alertas' })).toHaveTextContent('· Prévia do Indicador 3 abaixo de 80% ·');
   });
 });

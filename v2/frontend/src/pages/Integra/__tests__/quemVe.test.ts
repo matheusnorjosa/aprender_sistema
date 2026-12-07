@@ -23,26 +23,38 @@ const TELAS_SEMAFORO: ChaveTela[] = [
 ];
 
 describe('quem vê cada tela na versão real', () => {
-  test('decisões do dono de 03/12 e 04/12/2026: a Líder do NFP fica fora de toda tela do ICA, e a Diretoria segue a Líder', () => {
-    for (const t of TELAS_ICA) {
+  test('documento do ICA de 07/12/2026: a Líder do NFP (e a Diretoria) vê os dados do ICA; configurar continua da SPE', () => {
+    for (const t of ['painel', 'coordenador', 'simulador', 'gerencias', 'historico', 'alertas'] as ChaveTela[]) {
       const { quem, aviso } = QUEM_VE[t];
       for (const p of ['lider', 'diretoria'] as const) {
-        expect(quem[p].faz === 'nada' || quem[p].foraDaTela === true, `${t} × ${p}`).toBe(true);
+        expect(quem[p].faz, `${t} × ${p}`).toBe('ve');
+        expect(quem[p].foraDaTela, `${t} × ${p}`).toBeUndefined();
       }
-      expect(aviso, t).not.toMatch(/Líder do NFP|Diretoria/);
+      expect(aviso, t).toMatch(/Líder do NFP, Diretoria/);
     }
-    expect(QUEM_VE.painel.quem.lider.nota).toMatch(/marca de cargo/);
+    for (const t of ['pesos', 'comparativo'] as ChaveTela[]) expect(QUEM_VE[t].quem.lider.faz, t).toBe('nada');
+    for (const t of TELAS_ICA) expect(JSON.stringify(QUEM_VE[t].quem), t).not.toMatch(/sai do ICA|sair do ICA/);
+  });
+
+  test('documento do ICA de 07/12/2026: cada Gerente Pedagógica vê só os coordenadores dela, sem o ICA médio e o resumo', () => {
+    for (const t of ['painel', 'coordenador'] as ChaveTela[]) {
+      expect(QUEM_VE[t].quem.pedagogica, t).toEqual({ faz: 've', nota: 'só os coordenadores dela' });
+    }
+    expect(QUEM_VE.gerencias.quem.pedagogica).toEqual({
+      faz: 've',
+      nota: 'só os coordenadores da gerência dela; sem ICA médio e resumo',
+    });
   });
 
   test('decisão do dono de 04/12/2026: a Diretoria tem, em cada tela, a mesma célula da Líder do NFP', () => {
     for (const t of TELAS) expect(QUEM_VE[t].quem.diretoria, t).toEqual(QUEM_VE[t].quem.lider);
   });
 
-  test('tem as 8 telas do ICA, as 15 do Semáforo, o Deslocamento e a DFF, nessa ordem', () => {
+  test('tem as 8 telas do ICA, as 15 do Semáforo, o Mobiliza e a DFF, nessa ordem', () => {
     expect(TELAS).toEqual([...TELAS_ICA, ...TELAS_SEMAFORO, 'deslocamento', 'dff']);
     for (const t of TELAS_ICA) expect(QUEM_VE[t].modulo).toBe('ICA');
     for (const t of TELAS_SEMAFORO) expect(QUEM_VE[t].modulo).toBe('Semáforo');
-    expect(QUEM_VE.deslocamento.modulo).toBe('Deslocamento');
+    expect(QUEM_VE.deslocamento.modulo).toBe('Mobiliza');
     expect(QUEM_VE.dff.modulo).toBe('DFF');
   });
 
@@ -130,21 +142,20 @@ describe('quem vê cada tela na versão real', () => {
     expect(aviso).not.toMatch(/só a própria carteira/);
   });
 
-  test('decisão 20: no simulador a gestora pedagógica propõe e a SPE aplica; a Líder sai do ICA (03/12/2026)', () => {
-    const { quem } = QUEM_VE.simulador;
-    expect(quem.pedagogica.faz).toBe('propoe');
-    expect(quem.spe.faz).toBe('aplica');
-    expect(quem.lider.faz).toBe('nada');
-    expect(quem.pedagogica.decisao).toBe(20);
+  test('decisão 20, revista em 07/12: a gestora pedagógica propõe, a SPE e a Gerente Operacional aplicam, a Líder só consulta', () => {
+    const { quem, aviso } = QUEM_VE.simulador;
+    expect(quem.pedagogica).toMatchObject({ faz: 'propoe', decisao: 20 });
+    for (const p of ['spe', 'operacional'] as const) expect(quem[p], p).toMatchObject({ faz: 'aplica', decisao: 20 });
+    expect(quem.lider).toEqual({ faz: 've', nota: 'só consulta', decisao: 20 });
+    expect(aviso).toMatch(/Gerente Operacional/);
+    for (const n of [20, 71, 91]) expect(DECIDIDO.find((d) => d.numero === n)!.texto, `decisão ${n}`).toMatch(/Revista em 07\/12/);
   });
 
-  test('decisão do dono de 03/12/2026: Simulador e Histórico seguem o ICA (Gerente Operacional e Gerentes Pedagógicas veem)', () => {
-    const { historico, simulador } = QUEM_VE;
+  test('decisão do dono de 03/12/2026: o Histórico segue o ICA (Gerente Operacional e Gerentes Pedagógicas veem)', () => {
+    const { historico } = QUEM_VE;
     expect(historico.quem.pedagogica.faz).toBe('ve');
     expect(historico.quem.operacional.faz).toBe('ve');
     expect(historico.aviso).not.toMatch(/Em aberto/);
-    expect(simulador.quem.operacional.faz).toBe('ve');
-    expect(simulador.aviso).toMatch(/Gerente Operacional/);
   });
 
   test('decisão 19: pesos e faixas só com a SPE; a Gerente Operacional não mexe', () => {
@@ -174,7 +185,7 @@ describe('quem vê cada tela na versão real', () => {
     for (const p of ['spe', 'operacional', 'lider'] as const) expect(quem[p], p).toMatchObject({ faz: 've', foraDaTela: true });
     // A-L2a: o coordenador registra pela ficha da Tela 7.2 (d3 p5, "C (pela ficha)"), fora desta tela.
     expect(quem.coordenador).toMatchObject({ faz: 'registra', foraDaTela: true });
-    expect(aviso.split('.')[0]).toBe('Na versão real, quem vê esta tela: Gerentes Pedagógicas, Relacionamento e superusuários');
+    expect(aviso.split('.')[0]).toBe('Na versão real, quem vê esta tela: Gerentes Pedagógicas, Relacionamento, Comercial e superusuários');
     expect(aviso).toMatch(/veem as ocorrências na Ficha do município/);
     expect(aviso).toMatch(/A decisão 22 \(registro por link, sem conta\) caiu no plano de 02\/12/);
   });
@@ -184,7 +195,7 @@ describe('quem vê cada tela na versão real', () => {
     expect(quem.comercial.faz).toBe('ve');
     expect(quem.pedagogica).toMatchObject({ foraDaTela: true });
     expect(quem.pedagogica.nota).toMatch(/as que registrou, na zona 5 da Tela 8/);
-    expect(aviso.split('.')[0]).toBe('Na versão real, quem vê esta tela: Relacionamento e superusuários');
+    expect(aviso.split('.')[0]).toBe('Na versão real, quem vê esta tela: Relacionamento, Comercial e superusuários');
   });
 
   test('Tela 9 (d3 p5): só a gestora de referência registra; a Gerente Operacional lê o momento reservado (04/12)', () => {
@@ -211,18 +222,11 @@ describe('quem vê cada tela na versão real', () => {
   });
 
   test('o que ainda está em aberto aparece no aviso como "em aberto"', () => {
-    // Decisão 67, revista em 04/12: a Diretoria segue a Líder, que sai do ICA; o Painel não tem mais nada em aberto.
-    expect(QUEM_VE.painel.quem.diretoria).toMatchObject({ faz: 'nada' });
-    expect(QUEM_VE.painel.quem.diretoria.nota).toMatch(/marca de cargo/);
     expect(QUEM_VE.painel.aviso).not.toMatch(/Em aberto/);
     // P1 fica só com "quem é quem". A Líder no Comitê (antiga P11) foi fechada pela D4 do plano de 02/12: só lê.
     expect(QUEM_VE.comite.quem.lider).toEqual({ faz: 've', nota: 'só lê (D4)' });
     expect(QUEM_VE.comite.quem.pedagogica).toEqual({ faz: 've', nota: 'participa do Comitê e só lê (D4)' });
     expect(QUEM_VE.comite.aviso).not.toMatch(/Em aberto/);
-    // O Histórico segue o ICA (decisão do dono de 03/12/2026): a gestora pedagógica vê, e a Líder sai com a marca de
-    // cargo.
-    expect(QUEM_VE.historico.quem.pedagogica.faz).toBe('ve');
-    expect(QUEM_VE.historico.quem.lider.faz).toBe('nada');
     // Decisão 93 diz "a gerente", sem dizer qual: a célula da gestora pedagógica não leva o selo dela.
     // A P14 caiu: a observação de formação é da gestora pedagógica, na Tela 6 (d3 p4, p5 e p7, coleta 6), e vai como
     // insumo para o PDI na DFF (d3 p8 e p20).
@@ -259,19 +263,17 @@ describe('quem vê cada tela na versão real', () => {
     expect(aviso).toMatch(/tela de viagens/);
   });
 
-  test('Deslocamento: gestoras pedagógicas e Líder do NFP veem o tempo pela ficha do ICA, não por esta tela', () => {
+  test('documento do Mobiliza (07/12): a SPE, a Gerente Operacional, as Gerentes Pedagógicas e os superusuários veem', () => {
     const { quem, aviso } = QUEM_VE.deslocamento;
-    expect(quem.pedagogica.faz).toBe('ve');
-    expect(quem.lider.faz).toBe('ve');
-    expect(aviso.split('.')[0]).toBe('Na versão real, quem vê esta tela: SPE e superusuários');
-    expect(aviso).toMatch(
-      /Gerentes Pedagógicas veem o tempo de cada município pela ficha do ICA \(a Líder do NFP também, até sair do ICA; decisão do dono de 03\/12\/2026\)/,
-    );
-    // A Líder sai do ICA (decisão do dono de 03/12/2026): a célula dela diz isso.
-    // Se ela continua vendo pela ficha depois de sair do ICA está em aberto no cartão da trava, não decidido aqui.
-    expect(quem.lider.nota).toMatch(
-      /^hoje vê o tempo de cada município pela ficha do ICA; quando sair do ICA, se continua vendo está em aberto \(cartão "ICA só para a SPE e as gerentes; Pesos e Comparativo só para a SPE"\)$/,
-    );
+    for (const p of ['operacional', 'pedagogica'] as const) {
+      expect(quem[p].faz, p).toBe('ve');
+      expect(quem[p].foraDaTela, p).toBeUndefined();
+    }
+    expect(aviso.split('.')[0]).toBe('Na versão real, quem vê esta tela: SPE, Gerente Operacional, Gerentes Pedagógicas e superusuários');
+    // A Líder (e a Diretoria) não está no documento: segue vendo o tempo pela ficha do ICA.
+    expect(quem.lider).toMatchObject({ faz: 've', foraDaTela: true, decisao: 91, nota: 'o tempo de cada município, pela ficha do ICA' });
+    expect(aviso).toMatch(/A Líder do NFP e a Diretoria veem o tempo de cada município pela ficha do ICA/);
+    expect(aviso).not.toMatch(/sair do ICA/);
   });
 
   test('as perguntas em aberto do mapa estão todas listadas, e toda pergunta citada numa tela existe', () => {
@@ -300,9 +302,8 @@ describe('quem vê cada tela na versão real', () => {
     expect(QUEM_VE.gestora.quem.pedagogica.decisao).toBeUndefined();
     // Quem recebe a Sobrecarga é a decisão 69; a 64 só diz quem mantém o vínculo.
     expect(QUEM_VE.alertas.quem.pedagogica.decisao).toBe(69);
-    // A decisão 19 só fala de pesos e do momento reservado; quem grava o remanejamento na carteira está em aberto.
-    expect(QUEM_VE.simulador.quem.operacional.decisao).toBeUndefined();
-    expect(QUEM_VE.simulador.quem.operacional.nota).toMatch(/Quem grava na carteira o remanejamento aplicado\?/);
+    // Quem aplica o remanejamento é a decisão 20 (revista em 07/12), não a 19, que só fala de pesos e do momento reservado.
+    expect(QUEM_VE.simulador.quem.operacional.decisao).toBe(20);
     // A decisão 94 (a observação fica na DFF) caiu no plano de 02/12, pergunta 3: a observação nasce no sistema.
     // Desde o Desenho V3 novo (d3 p05), a gestora pedagógica lê e reabre o relatório do ciclo (Tela 6).
     const relatorio = QUEM_VE['ciclo-coordenador'].quem.pedagogica;
@@ -359,17 +360,14 @@ describe('quem vê cada tela na versão real', () => {
     expect(aviso).toMatch(/a Gerente Operacional, a Líder do NFP e a Diretoria veem as respostas, com quem respondeu, na aba Pesquisas da Ficha/);
   });
 
-  test('Tela 11, as Configurações do Semáforo (decisão do dono de 03/12/2026): só a SPE e os superusuários editam', () => {
+  test('Tela 11, as Configurações do Semáforo (07/12, segue o d3 p19): a SPE e a Gerente Operacional editam', () => {
     const { titulo, quem, aviso } = QUEM_VE.administracao;
     expect(titulo).toBe('Configurações do Semáforo');
     expect(quem.spe.faz).toBe('aplica');
-    // O d3 p19 (10.8) dá a Administração também à gestora operacional; a exceção do dono foi confirmada em 04/12/2026.
-    expect(quem.operacional.faz).toBe('nada');
-    expect(quem.operacional.nota).toMatch(/d3 p19/);
-    expect(quem.operacional.nota).toMatch(/04\/12\/2026/);
+    expect(quem.operacional).toEqual({ faz: 'aplica', nota: '07/12: segue o documento' });
     expect(quem.superusuario.faz).toBe('aplica');
     for (const p of ['pedagogica', 'lider', 'coordenador', 'comercial', 'diretoria'] as const) expect(quem[p].faz, p).toBe('nada');
-    expect(aviso).toBe('Na versão real, quem vê esta tela: SPE e superusuários.');
+    expect(aviso).toBe('Na versão real, quem vê esta tela: SPE, Gerente Operacional e superusuários.');
   });
 
   test('Configurações do ICA (decisão do dono de 03/12/2026): o nome da tela de pesos e faixas', () => {
@@ -423,15 +421,14 @@ describe('quem vê cada tela na versão real', () => {
   test('decisões 67 e 90 (revistas em 04/12): a Diretoria segue a Líder; a Gerente Operacional vê os painéis e o momento reservado', () => {
     for (const t of ['painel', 'coordenador', 'gerencias'] as ChaveTela[]) {
       expect(QUEM_VE[t].quem.operacional, t).toEqual({ faz: 've', decisao: 90 });
-      expect(QUEM_VE[t].quem.diretoria, t).toMatchObject({ faz: 'nada' });
-      expect(QUEM_VE[t].quem.diretoria.nota, t).toMatch(/marca de cargo/);
+      expect(QUEM_VE[t].quem.diretoria, t).toMatchObject({ faz: 've' });
     }
     expect(QUEM_VE.comite.quem.diretoria).toEqual({ faz: 've', nota: 'só lê (D4)' });
     expect(QUEM_VE.municipio.quem.operacional).toMatchObject({ faz: 've' });
     expect(QUEM_VE.municipio.quem.operacional.nota).toMatch(/inclusive o momento reservado/);
     expect(QUEM_VE.municipio.quem.operacional.decisao).toBeUndefined();
     expect(QUEM_VE.painel.aviso).toBe(
-      'Na versão real, quem vê esta tela: SPE, Gerente Operacional, Gerentes Pedagógicas e superusuários.',
+      'Na versão real, quem vê esta tela: SPE, Gerente Operacional, Gerentes Pedagógicas, Líder do NFP, Diretoria e superusuários.',
     );
     expect(QUEM_VE.pesos.quem.operacional.faz).toBe('nada');
   });
@@ -474,24 +471,13 @@ describe('quem vê cada tela na versão real', () => {
 
   test('decisões 69, 73 e 91: alerta de Sobrecarga para a Líder; link da pesquisa pela gestora; deslocamento pela ficha', () => {
     // A decisão 69 cobre só a Sobrecarga; o alerta de coordenador sem municípios também vai para ela (ica/calculo.ts).
-    // Ela sai do ICA (03/12/2026): recebe os alertas fora da tela, e o aviso da tela não a cita.
-    expect(QUEM_VE.alertas.quem.lider).toMatchObject({ faz: 've', foraDaTela: true });
-    expect(QUEM_VE.alertas.aviso).not.toMatch(/Líder do NFP/);
+    expect(QUEM_VE.alertas.quem.lider.nota).toBe('recebe o alerta de Sobrecarga (decisão 69) e o de coordenador sem municípios');
     expect(QUEM_VE.alertas.quem.lider.decisao).toBeUndefined();
-    expect(QUEM_VE.alertas.quem.lider.nota).toMatch(/Sobrecarga \(decisão 69\)/);
-    // Se ela continua recebendo depois de sair do ICA está em aberto no cartão da trava: a célula não dá como decidido.
-    expect(QUEM_VE.alertas.quem.lider.nota).toMatch(
-      /^hoje recebe .*; se continua recebendo depois de sair do ICA está em aberto \(cartão "ICA só para a SPE e as gerentes; Pesos e Comparativo só para a SPE"\)$/,
-    );
-    expect(QUEM_VE.alertas.quem.lider.nota).toMatch(/sem municípios/);
     expect(QUEM_VE.pesquisa.quem.pedagogica.decisao).toBe(73);
     expect(QUEM_VE.pesquisa.quem.coordenador.nota).toMatch(/nunca gera o link/);
     expect(QUEM_VE.deslocamento.quem.pedagogica.decisao).toBe(91);
-    expect(QUEM_VE.deslocamento.quem.lider.decisao).toBe(91);
-    // A Diretoria segue a Líder (decisão do dono de 04/12/2026): recebe os alertas e vê o tempo fora da tela.
-    for (const t of ['alertas', 'deslocamento'] as ChaveTela[]) {
-      expect(QUEM_VE[t].quem.diretoria, t).toMatchObject({ faz: 've', foraDaTela: true });
-      expect(QUEM_VE[t].aviso.split('.')[0], t).not.toMatch(/Diretoria/);
-    }
+    // A Diretoria segue a Líder (decisão do dono de 04/12/2026): vê o tempo fora da tela.
+    expect(QUEM_VE.deslocamento.quem.diretoria).toMatchObject({ faz: 've', foraDaTela: true });
+    expect(QUEM_VE.deslocamento.aviso.split('.')[0]).not.toMatch(/Diretoria/);
   });
 });

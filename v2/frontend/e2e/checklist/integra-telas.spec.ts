@@ -102,9 +102,17 @@ async function montarSimulacao(page: Page): Promise<void> {
   await expect(main.getByRole('heading', { level: 2, name: 'Antes e depois' })).toBeVisible();
 }
 
-/** Tela 7.0: a ocorrência aberta e os erros da ficha E, o estado mais alto e mais largo dela. */
+/**
+ * Tela 7.0: o 1º contato registrado (ele libera a ação 4), a ocorrência aberta e os erros da reunião de articulação, o
+ * estado mais alto e mais largo dela. O "hoje" da demonstração é fixo (07/12/2026).
+ */
 async function errosDaFichaE(page: Page): Promise<void> {
   const main = page.locator('main#main');
+  const contato = main.getByRole('region', { name: 'Ação 3 · 1º contato com a SME' });
+  await contato.getByLabel('Data do contato').fill('2026-12-07');
+  await contato.getByRole('radio', { name: 'Ainda sem data' }).check();
+  await contato.getByLabel('Com quem falou na SME').fill('Secretária de Educação');
+  await contato.getByRole('button', { name: 'Registrar 1º contato' }).click();
   await main.getByRole('checkbox', { name: 'Houve ocorrência?' }).check();
   await main.getByRole('button', { name: 'Registrar e gerar o plano' }).click();
   await expect(main.getByText('Escolha o tipo da ocorrência.')).toBeVisible();
@@ -233,10 +241,13 @@ async function montarOcorrencia(page: Page): Promise<void> {
   const main = page.locator('main#main');
   await main.getByRole('button', { name: 'Registrar ocorrência' }).click();
   await expect(main.getByRole('alert')).toBeVisible();
-  await main.getByLabel('Município').fill('Horizonte-CE');
+  await main.getByLabel('Município', { exact: true }).fill('Horizonte-CE');
   await main.getByRole('radio', { name: 'Reclamação' }).check();
   await main.getByLabel('Status').selectOption('respondida');
   await expect(main.getByLabel('Data da resposta')).toBeVisible();
+  // A zona 6 ("Início dos 32 passos") com os erros de cada campo, o estado mais alto dela.
+  await main.getByRole('button', { name: 'Registrar início' }).click();
+  await expect(main.getByText('Escolha o(a) coordenador(a).')).toBeVisible();
 }
 
 /**
@@ -377,9 +388,9 @@ const TELAS: readonly TelaIntegra[] = [
   { path: '/integra/semaforo/coordenador/relatorio', marco: 'Relatório do ciclo: conferir e enviar' },
   { path: '/integra/semaforo/coordenador/resultados', marco: 'Resultados dos meus municípios' },
   { path: '/integra/semaforo/coordenador/registros', marco: 'Registros do ciclo' },
-  { path: `/integra/semaforo/coordenador/inicio/${MUNICIPIO_NOVO}`, marco: 'Início no município: articulação com a SME' },
+  { path: `/integra/semaforo/coordenador/inicio/${MUNICIPIO_NOVO}`, marco: 'Início no município: da chegada ao plano' },
   // O `#` só separa o nome do teste: a tela é a mesma, no estado preparado.
-  { path: `/integra/semaforo/coordenador/inicio/${MUNICIPIO_NOVO}#ficha-e`, marco: 'Início no município: articulação com a SME', preparar: errosDaFichaE },
+  { path: `/integra/semaforo/coordenador/inicio/${MUNICIPIO_NOVO}#ficha-e`, marco: 'Início no município: da chegada ao plano', preparar: errosDaFichaE },
   { path: '/integra/semaforo/coordenador/registrar', marco: 'Registro rápido da atividade' },
   { path: '/integra/semaforo/coordenador/registrar#ficha-a', marco: 'Registro rápido da atividade', preparar: errosDaFichaA },
   { path: '/integra/semaforo/coordenador/registrar#ficha-d', marco: 'Registro rápido da atividade', preparar: erroDaFichaD },
@@ -431,7 +442,7 @@ const TELAS: readonly TelaIntegra[] = [
   { path: '/integra/deslocamento', marco: 'Tempos de deslocamento' },
   { path: '/integra/deslocamento/regras', marco: 'Como o tempo é calculado' },
   { path: '/integra/deslocamento/coordenadores', marco: 'Soma por coordenador' },
-  { path: '/integra/deslocamento/configuracoes', marco: 'Configurações do Deslocamento' },
+  { path: '/integra/deslocamento/configuracoes', marco: 'Configurações do Mobiliza' },
 ];
 
 test.describe('Integra: foco visível nos links e aviso em toda folha impressa', () => {
@@ -505,7 +516,7 @@ test.describe('Integra: foco visível nos links e aviso em toda folha impressa',
     await page.goto('/integra/semaforo/ocorrencia/nova');
     expect(await verificarTela(page, { marco: 'Registro de ocorrência' }, rede)).toEqual([]);
     const main = page.locator('main#main');
-    await main.getByLabel('Município').focus();
+    await main.getByLabel('Município', { exact: true }).focus();
     // Dia, mês, ano e o botão do calendário: as 4 paradas do mesmo <input type="date">.
     for (let i = 0; i < 4; i += 1) await page.keyboard.press('Tab');
     const data = main.getByLabel('Data do contato');
@@ -527,7 +538,7 @@ test.describe('Integra: foco visível nos links e aviso em toda folha impressa',
     expect(await verificarTela(page, { marco: 'Registro de ocorrência' }, rede)).toEqual([]);
     const main = page.locator('main#main');
     await main.getByRole('button', { name: 'Registrar ocorrência' }).click();
-    const municipio = main.getByLabel('Município');
+    const municipio = main.getByLabel('Município', { exact: true });
     await expect(municipio).toBeFocused();
     const medida = await municipio.evaluate((el) => {
       const erro = document.getElementById(el.getAttribute('aria-describedby') ?? '');
@@ -1178,7 +1189,7 @@ test.describe('Tela 8: o responsável pelo encaminhamento com o nome mais longo 
       await page.goto('/integra/semaforo/ocorrencia/nova');
       expect(await verificarTela(page, { marco: 'Registro de ocorrência' }, rede)).toEqual([]);
       const main = page.locator('main#main');
-      await main.getByLabel('Município').fill('Presidente Tancredo Neves-BA');
+      await main.getByLabel('Município', { exact: true }).fill('Presidente Tancredo Neves-BA');
       const responsavel = main.getByLabel('Responsável pelo encaminhamento');
       await expect(responsavel).toHaveText('Gestora de referência de Presidente Tancredo Neves-BA');
       const campo = await responsavel.evaluate((el) => ({ rola: el.scrollWidth, cabe: el.clientWidth }));
@@ -1244,7 +1255,7 @@ test.describe('Semáforo: a Ficha da gestora de referência no celular, com as a
         dispatchEvent(new PopStateEvent('popstate'));
       });
       await expect(main.getByRole('heading', { level: 1, name: 'Registro de ocorrência' })).toBeVisible();
-      await main.getByLabel('Município').fill('Sobral-CE');
+      await main.getByLabel('Município', { exact: true }).fill('Sobral-CE');
       await main.getByRole('radio', { name: 'Leve' }).check();
       await main.getByLabel('Origem').selectOption('distribuidor');
       await main.getByLabel('Descrição').fill('Pediu para remarcar a formação.');
@@ -2344,7 +2355,7 @@ test.describe('Configurações: trava de acesso no Semáforo e no Deslocamento (
     await expect(semaforo.getByRole('link', { name: 'Configurações' })).toHaveCount(0);
     await page.goto('/integra/deslocamento');
     expect(await verificarTela(page, { marco: 'Tempos de deslocamento' }, rede)).toEqual([]);
-    const deslocamento = page.locator('main#main').getByRole('navigation', { name: 'Telas do Deslocamento' });
+    const deslocamento = page.locator('main#main').getByRole('navigation', { name: 'Telas do Mobiliza' });
     await expect(deslocamento.getByRole('link', { name: 'Soma por coordenador' })).toBeVisible();
     await expect(deslocamento.getByRole('link', { name: 'Configurações' })).toHaveCount(0);
   });

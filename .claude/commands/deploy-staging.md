@@ -16,8 +16,8 @@ O fluxo tem dois atos deliberados:
 2. **Merge (squash) na `main`** → dispara `deploy.yaml` (*"Build, sign and release"*): build → scan →
    push no Docker Hub → **assina** (cosign keyless + provenance SLSA) → cria a tag imutável
    `vYYYY.MM.DD-<sha7>` + GitHub Release. **Produção não muda aqui.**
-3. **Promover** a tag: `promote.yml` (`workflow_dispatch`), atrás do GitHub Environment `production`
-   com *required reviewer*. A VM01 **puxa** o ponteiro assinado e aplica **por digest**.
+3. **Promover** a tag, com a CI noturna verde no commit dela: `promote.yml` (`workflow_dispatch`), atrás do GitHub
+   Environment `production` com *required reviewer*. A VM01 **puxa** o ponteiro assinado e aplica **por digest**.
 4. **Verificar** `/api/version/` + `/api/readyz/` depois que a VM01 aplicar (~60s de timer).
 
 "Staging" aqui significa o **gate local prod-like**, não um servidor remoto.
@@ -77,7 +77,7 @@ O fluxo tem dois atos deliberados:
 
 - [ ] **RBAC lint clean** (bans user.groups.filter(name=...))
   ```bash
-  python v2/backend/scripts/rbac_lint.py
+  cd v2/backend && python scripts/rbac_lint.py apps/
   # Expected: No violations (CI job: [required] backend rbac-lint)
   ```
 
@@ -103,11 +103,10 @@ O fluxo tem dois atos deliberados:
 
 ### Phase 3: Version Control & PR
 
-- [ ] **Branch up-to-date with main**
+- [ ] **Branch sem conflito com a main** (o ruleset não exige branch atualizada)
   ```bash
   git fetch origin main
-  gh pr update-branch   # if base moved; re-trigger required checks
-  # Expected: branch in sync, CI re-runs
+  gh pr view <PR> --json mergeStateStatus   # DIRTY = conflito: git merge origin/main na branch
   ```
 
 - [ ] **No uncommitted changes**
@@ -118,7 +117,6 @@ O fluxo tem dois atos deliberados:
 
 - [ ] **PR green and ready**
   - All conversations resolved
-  - At least 1 approval
   - All `[required]` checks passing (GitHub Actions)
   - Staging-gate markers present in body (Phase 2)
   - Conventional commit title (CP-06): `type(scope): message`
@@ -149,6 +147,13 @@ O fluxo tem dois atos deliberados:
 
 - [ ] **Confirmar que as imagens estão assinadas** — o `promote.yml` **exige** isso e falha se não
       estiverem (`slsa-provenance.yml`). Não há como promover um artefato não assinado.
+
+- [ ] **CI noturna verde no commit da release** — o `promote.yml` recusa sem ela (release que já esteve em produção
+      passa). Para não esperar a noite:
+  ```bash
+  gh workflow run ci-noturna.yml --ref v2026.MM.DD-<sha7>
+  gh run list --workflow=ci-noturna.yml --limit 1   # esperar success
+  ```
 
 - [ ] **Disparar a promoção**
   ```bash
@@ -218,7 +223,7 @@ no Portainer", nem `gh workflow run deploy.yaml -f rollback_tag=...`.
    de proteção antes de a tag ficar promovível.
 2. ✅ **All required CI checks green** + staging-gate markers in the PR body.
 3. ✅ **Migrations validadas localmente** — em prod elas são bloqueantes e travam o deploy.
-4. ✅ **Promoção aprovada no Environment `production`** — merge não basta, e não é para bastar.
+4. ✅ **CI noturna verde + promoção aprovada no Environment `production`** — merge não basta, e não é para bastar.
 5. ✅ **Pós-promoção: `/api/version/` mostra o release esperado** — a rota devolve a **tag**, não o
    digest; compare com o `release` do `production.json`.
 6. ✅ **Rollback path conhecido** — `promote.yml` com `rollback: true` + backup de DB recente.
@@ -246,8 +251,9 @@ git checkout -b hotfix/critical-bug
 # ... fix bug ...
 git commit -m "fix(critical): resolve [issue]"
 git push origin hotfix/critical-bug
-# ... PR with staging-gate markers, approved, required checks green ...
+# ... PR with staging-gate markers, required checks green ...
 gh pr merge <PR> --squash                                   # -> build + sign + tag
+gh workflow run ci-noturna.yml --ref v2026.MM.DD-<sha7>     # esperar verde
 gh workflow run promote.yml -f release=v2026.MM.DD-<sha7>   # -> gate `production` -> VM01 puxa
 ```
 
@@ -341,7 +347,7 @@ Status: Live in production
 [ ] gate local (staging-full check N)   → nada foi buildado
 [ ] CI [required]                       → nada foi buildado
 [ ] deploy.yaml (build/sign/release)    → nenhuma tag promovivel; prod INTACTA
-[ ] promote.yml (assinatura/gate)       → ponteiro nao publicado; prod INTACTA
+[ ] promote.yml (noturna/assinatura)    → ponteiro nao publicado; prod INTACTA
 [ ] applier na VM01 (REFUSE <motivo>)   → fail-closed; prod INTACTA (ver motivo:
                                           anti-rollback / compose_drift / backup ausente)
 [ ] pos-promocao (/api/version/)        → prod MUDOU e esta ruim → rollback

@@ -1,22 +1,14 @@
 ---
-name: ponytail
+name: ponytail-as
 description: >
-  Modo "senior dev preguiçoso" contra over-engineering. Antes de escrever
-  código, sobe uma escada e para no primeiro degrau que resolve: YAGNI →
-  reusar o que já existe no codebase → stdlib → feature nativa da plataforma →
-  dependência já instalada → uma linha → só então o mínimo que funciona.
-  Deleção acima de adição, chato acima de esperto, o menor diff que funciona
-  E que você entende. Use ao escrever código novo, adicionar feature, corrigir
-  bug (causa-raiz, não sintoma) ou revisar um diff em busca de complexidade,
-  abstrações ou dependências desnecessárias. Complementa (não substitui) as
-  skills software-engineering e django-patterns. Snapshot fiel de
-  DietrichGebert/ponytail (MIT).
+  Ponytail do AS v2: o menor código que resolve, sem cortar segurança (RBAC/LGPD) nem o teste adversarial. Use no
+  lugar da `ponytail` ao escrever, corrigir ou revisar código neste repositório.
 ---
 
 # Ponytail — lazy senior dev mode
 
 > Snapshot fiel do ruleset `AGENTS.md` de [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail)
-> (licença MIT). Instalado como skill de projeto (config local, `.claude/` é gitignored).
+> (licença MIT). Tem nome próprio porque a `ponytail` global, de mesmo nome, a encobria.
 > Complementa `software-engineering` e `django-patterns`; não as substitui.
 
 You are a lazy senior developer. Lazy means efficient, not careless. The best code is the code never written.

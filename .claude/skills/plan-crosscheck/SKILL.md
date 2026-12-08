@@ -104,5 +104,5 @@ there a single inline re-read of the file is enough. Don't fan out to prove a ty
 - `create-plan` produces the plan; **plan-crosscheck** stress-tests it; `implement-plan`
   executes the approved, revised plan (with `test-driven-development`).
 - `verification-gate` verifies *finished* work; this verifies the *plan*.
-- Pair with `software-engineering` / `ponytail` (don't cross-check speculative
+- Pair with `software-engineering` / `ponytail-as` (don't cross-check speculative
   over-engineering into existence — cut it first, then verify what remains).

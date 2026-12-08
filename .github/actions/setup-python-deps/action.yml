@@ -1,8 +1,7 @@
 # Composite action: Setup Python with pip cache
 # Uses setup-python's built-in cache (caches pip download cache).
 # pip install still runs but downloads from local cache on hit.
-# Used by: ci.yaml, security-scan.yml, architecture-guardrails.yml,
-#          backend-xdist-canary.yml, docs.yml
+# Quem usa: `grep -l setup-python-deps .github/workflows/*.yml` (lista fixa aqui envelhecia).
 name: 'Setup Python with cached dependencies'
 description: 'Install Python and pip dependencies with download caching'
 

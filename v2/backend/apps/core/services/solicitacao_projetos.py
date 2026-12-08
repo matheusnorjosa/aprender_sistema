@@ -111,6 +111,19 @@ def combo_nao_permitido(*projetos: Projeto) -> str | None:
     return MSG_NAO_E_COMBO
 
 
+def na_ordem_do_combo(projetos: list[Projeto]) -> list[Projeto]:
+    """Os projetos de um combo na ordem de `COMBOS_DE_PROJETOS`; o que não é combo volta como veio.
+
+    Só para o título do Google: quem lê o título trata o 1º nome como o principal.
+    """
+    por_nome = {norm_text(p.nome): p for p in projetos}
+    for par in COMBOS_DE_PROJETOS:
+        ordem = [norm_text(nome) for nome in par]
+        if len(projetos) == len(par) and set(ordem) == set(por_nome):
+            return [por_nome[nome] for nome in ordem]
+    return projetos
+
+
 def parceiros_de_combo(projeto: Projeto) -> frozenset[str]:
     """Os nomes normalizados (`norm_text`) que formam combo com `projeto`; vazio quando ele não tem combo."""
     nome = norm_text(projeto.nome)
@@ -126,7 +139,8 @@ def q_tem_projeto(**lookup: Any) -> Q:
 
 
 # Como a planilha escreve o combo ("UNI DUNI TÊ / Cataventos"; v40, 26 eventos): na ordem das vagas,
-# separados por " / ". Vale para a tela, a descrição e o título do Google (PR 6, 09/11/2026).
+# separados por " / ". Vale para a tela e a descrição do Google (PR 6, 09/11/2026); o título usa
+# o mesmo separador, com o combo na ordem da lista (`na_ordem_do_combo`).
 SEPARADOR_DOS_PROJETOS = " / "
 
 

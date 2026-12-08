@@ -707,8 +707,9 @@ export default function Comite(): JSX.Element {
   }
 
   // A volta da Ficha sai do estado da tela, e não do `useLocation`: o router troca o endereço numa transição, e o clique na
-  // "ficha completa" logo depois do cartão levava a busca antiga, sem o município (N4).
-  const buscaDaVolta = buscaDoComite(valendo, escolhido).toString();
+  // "ficha completa" logo depois do cartão levava a busca antiga, sem o município (N4). Vale o município da decisão aberta,
+  // também a que abre sozinha (o 1º da fila): a volta leva o foco ao cartão dele.
+  const buscaDaVolta = buscaDoComite(valendo, selecionada?.m.id ?? null).toString();
   const estadoDaFicha: EstadoDaFicha = { voltar: buscaDaVolta ? `${pathname}?${buscaDaVolta}` : pathname };
 
   const painel = selecionada && (

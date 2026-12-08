@@ -5,7 +5,7 @@
  */
 import type { JSX } from 'react';
 import { MemoryRouter } from 'react-router';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
@@ -896,6 +896,17 @@ describe('Tela 1 · Comitê', { timeout: 60000 }, () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Ficha do município' })).toBeInTheDocument();
     const id = DADOS.municipios.find((m) => `${m.nome}-${m.uf}` === nome)!.id;
     expect(voltar).toHaveAttribute('href', `${R}/comite?municipio=${id}`);
+  });
+
+  test('N4: a decisão que abre sozinha (1º da fila) também volta da Ficha ao cartão dela, com o foco nele', async () => {
+    const user = userEvent.setup();
+    await abrir();
+    expect(decisao()).toHaveAccessibleName('Decisão · Ibaretama-CE');
+    await user.click(within(decisao()).getByRole('link', { name: 'ficha completa' }));
+    const voltar = await screen.findByRole('link', { name: 'Voltar ao Comitê' });
+    expect(voltar).toHaveAttribute('href', `${R}/comite?municipio=${IBARETAMA}`);
+    await user.click(voltar);
+    await waitFor(() => expect(cartao('Ibaretama-CE')).toHaveFocus());
   });
 
   test('N4: "Comitê" no menu, com um filtro escolhido, volta a tela ao começo, como o endereço', async () => {

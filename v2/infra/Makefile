@@ -23,10 +23,15 @@ SERVICE_WEB := web
 SERVICE_DB := db
 SERVICE_WORKER := worker
 ENV_FILE_DEV := .env.dev
+# /app/data/csv-import é montado de fora de v2/backend: a CI não o formata, aqui também não.
+BLACK_SEM_DADOS := --extend-exclude /data/csv-import/
+ISORT_SEM_DADOS := --extend-skip-glob '*/data/csv-import/*'
 ENV_FILE_STAGING := .env.staging
 ENV_FILE_PROD := .env.production
 ENV_FILE_PRODLIKE := .env.prodlike.local
-DEV_COMPOSE := docker compose --env-file $(ENV_FILE_DEV) -f $(COMPOSE_FILE) -f $(COMPOSE_OVERRIDE_FILE)
+# Em worktree, `source scripts/worktree-env.sh N` exporta PROJECT: sem o -p, os alvos daqui
+# caíam no stack de outro checkout (o nome do .env.dev). Sem PROJECT, nada muda.
+DEV_COMPOSE := docker compose $(if $(PROJECT),-p $(PROJECT)) --env-file $(ENV_FILE_DEV) -f $(COMPOSE_FILE) -f $(COMPOSE_OVERRIDE_FILE)
 STAGING_COMPOSE := docker compose --env-file $(ENV_FILE_STAGING) -f $(COMPOSE_FILE)
 PROD_COMPOSE := docker compose --env-file $(ENV_FILE_PROD) -f $(COMPOSE_PROD_FILE)
 PRODLIKE_COMPOSE := docker compose --env-file $(ENV_FILE_PRODLIKE) -f $(COMPOSE_PROD_FILE)
@@ -254,17 +259,17 @@ test:  ## Executar todos os testes
 	@echo "🧪 Executando testes..."
 	$(DEV_COMPOSE) exec $(SERVICE_WEB) pytest apps/core/tests apps/dev_tools/tests -v --cov=apps --cov-report=term-missing
 
-test-unit:  ## Executar apenas unit tests
-	@echo "🔬 Executando unit tests..."
-	$(DEV_COMPOSE) exec $(SERVICE_WEB) pytest tests/unit/ -v
+test-unit:  ## Testes backend rápidos (paralelo, sem migrations, como a CI)
+	@echo "🔬 Executando testes sem migrations..."
+	$(DEV_COMPOSE) exec $(SERVICE_WEB) pytest apps/core/tests apps/dev_tools/tests -n auto --dist loadscope --no-migrations
 
-test-integration:  ## Executar apenas integration tests
-	@echo "🔗 Executando integration tests..."
-	$(DEV_COMPOSE) exec $(SERVICE_WEB) pytest tests/integration/ -v
+test-integration:  ## Testes que exercitam a cadeia de migrations (marker migrations)
+	@echo "🔗 Executando testes de migrations..."
+	$(DEV_COMPOSE) exec $(SERVICE_WEB) pytest apps/core/tests -m migrations
 
-test-e2e:  ## Executar E2E tests (Playwright)
+test-e2e:  ## E2E (Playwright) no host, jornadas da CI; antes: make seed-e2e em v2/
 	@echo "🌐 Executando E2E tests..."
-	$(DEV_COMPOSE) exec $(SERVICE_WEB) pytest tests/e2e/ -v
+	cd ../frontend && npm run test:e2e -- --project=chromium
 
 coverage:  ## Gerar relatório de cobertura HTML
 	@echo "📊 Gerando relatório de cobertura..."
@@ -342,11 +347,12 @@ install:  ## Instalar dependências Python no container
 	@echo "📦 Instalando dependências..."
 	$(DEV_COMPOSE) exec $(SERVICE_WEB) pip install -r requirements.txt
 
-lint:  ## Executar linters (Black, Flake8, Bandit)
+lint:  ## Executar linters (Black, isort, Flake8, Bandit), como a CI
 	@echo "🔍 Executando linters..."
-	$(DEV_COMPOSE) exec $(SERVICE_WEB) black --check backend/
-	$(DEV_COMPOSE) exec $(SERVICE_WEB) flake8 backend/
-	$(DEV_COMPOSE) exec $(SERVICE_WEB) bandit -r backend/ -ll
+	$(DEV_COMPOSE) exec $(SERVICE_WEB) black --check $(BLACK_SEM_DADOS) .
+	$(DEV_COMPOSE) exec $(SERVICE_WEB) isort --check-only $(ISORT_SEM_DADOS) .
+	$(DEV_COMPOSE) exec $(SERVICE_WEB) flake8 apps/ config/
+	$(DEV_COMPOSE) exec $(SERVICE_WEB) bandit -r apps/ --skip B101,B601 -ll
 
 architecture-guardrails: ## Executar guardrails arquiteturais (backend+frontend)
 	@echo "🧭 Executando guardrails arquiteturais..."
@@ -356,9 +362,10 @@ architecture-guardrails: ## Executar guardrails arquiteturais (backend+frontend)
 	@cd ../frontend && npm run deps:check
 	@echo "✅ Guardrails arquiteturais aprovados"
 
-format:  ## Formatar código (Black)
+format:  ## Formatar código (Black + isort)
 	@echo "✨ Formatando código..."
-	$(DEV_COMPOSE) exec $(SERVICE_WEB) black backend/
+	$(DEV_COMPOSE) exec $(SERVICE_WEB) black $(BLACK_SEM_DADOS) .
+	$(DEV_COMPOSE) exec $(SERVICE_WEB) isort $(ISORT_SEM_DADOS) .
 
 # ================================================================
 # Monitoring

@@ -14,8 +14,10 @@
 
 ```bash
 cd v2 && make up
-docker exec aprender_dev-web-1 pytest apps/core/tests/ -v
-cd v2/backend && pyright apps/core config
+cd v2 && make verify-fast        # antes de entregar: só o que mudou (T=caminho escolhe os testes)
+cd v2 && make verify             # completo, como a CI do PR
+# Em worktree: `source infra/scripts/worktree-env.sh N` antes do `make up`. `aprender_dev-web-1` é só
+# o stack do checkout principal. Pyright roda no container (o .venv do host não é igual ao da CI).
 make import-acoes-dry FILE=...   # import via API DRF (dry-run); ETL legado REMOVIDO
 cd v2 && make seed-e2e && cd frontend && npm run test:e2e -- --project=chromium   # jornadas da CI (v2/frontend/e2e)
 # `make test-e2e` roda a suíte legada de v2/tests/playwright (fluxo Google; personas da lotação desde o #2125)

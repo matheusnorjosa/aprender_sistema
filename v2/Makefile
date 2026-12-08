@@ -16,7 +16,14 @@ WEB = $(DC) exec -T web
         solic-pend-super solic-approve solic-reject \
         readyz healthz preview-json apply-json flags-fake flags-google preview-on preview-off \
         ban-v1 up-worker up-beat logs-worker logs-beat logs-worker-last logs-beat-last \
-        seed-e2e test-e2e test-e2e-ui test-e2e-headed help
+        seed-e2e test-e2e test-e2e-ui test-e2e-headed verify verify-fast help
+
+# Verificação antes de entregar (ver scripts/verify.sh). Usa o container deste checkout.
+verify:
+	@bash scripts/verify.sh
+
+verify-fast:
+	@bash scripts/verify.sh --fast $(T)
 
 up:
 	$(DC) up -d --build
@@ -196,6 +203,10 @@ help:
 	@echo "  make down                  Stop and remove all services"
 	@echo "  make build                 Rebuild images (no cache)"
 	@echo "  make logs                  Follow web logs"
+	@echo ""
+	@echo "Verificação:"
+	@echo "  make verify                Tudo que a CI do PR checa (backend no container, frontend no host)"
+	@echo "  make verify-fast           Só o que mudou desde a main (T=caminho para escolher testes)"
 	@echo ""
 	@echo "Django:"
 	@echo "  make shell                 Open bash in web container"

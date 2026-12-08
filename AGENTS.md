@@ -46,11 +46,12 @@ Valem **mesmo que nenhum hook dispare**. São o piso de qualidade:
 ## Quick reference
 ```bash
 cd v2 && make up
-docker exec aprender_dev-web-1 pytest apps/core/tests/ -v   # gate de CI usa --no-migrations (#1481)
-cd v2/backend && pyright apps/core config
-cd v2/frontend && npm run build    # frontend roda no HOST, não em Docker
+cd v2 && make verify-fast        # antes de entregar: só o que mudou (T=caminho escolhe os testes)
+cd v2 && make verify             # completo, como a CI do PR (backend no container, frontend no HOST)
 make import-acoes-dry FILE=...    # import via API DRF (dry-run); ETL legado REMOVIDO
 ```
+
+Em worktree, rode `source infra/scripts/worktree-env.sh N` antes do `make up`; `aprender_dev-web-1` é só o stack do checkout principal. Pyright roda no container (o `.venv` do host não é igual ao da CI).
 
 ## SDD — specs vivas (consultar PRIMEIRO)
 Para domínio, arquitetura ou contrato de módulo, ler as specs vivas em `v2/docs/specs/` (índice `INDEX_SDD.md`) — cada uma tem `status` + `last_verified` + `sources_of_truth`. **1 SSOT por tópico** (linkar, não duplicar). ETL legado `apps.dat_ingest` foi **REMOVIDO** — import atual = `import_export_contract` + endpoints DRF (`specs/backend/imports.spec.md`).

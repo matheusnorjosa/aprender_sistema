@@ -159,6 +159,55 @@ else:
     rc, _ = run_ps("auto-format-python.ps1", write("src/foo.ts", "x"))
     check("auto-format: no-op on .ts", rc == 0, f"exit={rc}")
 
+    # O container se escolhe pelo mount de /app, nunca por nome fixo: editar num worktree
+    # nao pode formatar o arquivo homonimo de outro checkout. `docker` falso no PATH.
+    def _formatados(montado: str, editado: str) -> tuple[int, str]:
+        assert POWERSHELL, "_formatados sem PowerShell: bloco .ps1 deveria ter sido pulado"
+        with tempfile.TemporaryDirectory() as _fd:
+            base = Path(_fd)
+            log = base / "exec.log"
+            (base / "mounts.json").write_text(
+                json.dumps([{"Source": montado, "Destination": "/app"}]), encoding="utf-8"
+            )
+            if os.name == "nt":
+                (base / "docker.cmd").write_text(
+                    "@echo off\r\n"
+                    'if "%1"=="ps" echo abc123\r\n'
+                    'if "%1"=="inspect" type "%~dp0mounts.json"\r\n'
+                    'if "%1"=="exec" echo %*>>"%~dp0exec.log"\r\n',
+                    encoding="ascii",
+                )
+            else:
+                shim = base / "docker"
+                shim.write_text(
+                    "#!/bin/sh\n"
+                    'd="$(dirname "$0")"\n'
+                    'case "$1" in\n'
+                    "  ps) echo abc123 ;;\n"
+                    '  inspect) cat "$d/mounts.json" ;;\n'
+                    '  exec) echo "$@" >> "$d/exec.log" ;;\n'
+                    "esac\n",
+                    encoding="ascii",
+                )
+                shim.chmod(0o755)
+            proc = subprocess.run(
+                [POWERSHELL, "-ExecutionPolicy", "Bypass", "-File", str(HOOKS / "auto-format-python.ps1")],
+                input=json.dumps(write(editado, "x")).encode("utf-8"),
+                capture_output=True,
+                env={**os.environ, "PATH": f"{base}{os.pathsep}{os.environ['PATH']}"},
+            )
+            return proc.returncode, log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
+
+    _arquivo = "/repo/wt/v2/backend/apps/core/x.py"
+    rc, feito = _formatados("/repo/wt/v2/backend", _arquivo)
+    check(
+        "auto-format: formata no container que monta o checkout editado",
+        rc == 0 and "abc123 black --quiet apps/core/x.py" in feito,
+        f"exit={rc} exec={feito[:80]!r}",
+    )
+    rc, feito = _formatados("/repo/principal/v2/backend", _arquivo)
+    check("auto-format: nao toca outro checkout", rc == 0 and feito == "", f"exit={rc} exec={feito[:80]!r}")
+
     rc, _ = run_ps("graphify-sync.ps1", {"hook_event_name": "Stop"})
     check("graphify-sync: exit 0", rc == 0, f"exit={rc}")
 

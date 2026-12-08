@@ -18,8 +18,9 @@ import importlib
 from datetime import datetime, timedelta
 from datetime import timezone as dt_timezone
 
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.migrations.operations import AddField
+from django.test.utils import CaptureQueriesContext
 
 import pytest
 
@@ -166,6 +167,74 @@ class TestPresencialMesmaCidade:
         resultado = check_conflicts_uncached(usuario=formador, inicio=_utc(12), fim=_utc(14), municipio=cidade)
 
         assert _codigos(resultado) == (["X"], [])
+
+
+class TestTextoDoOutroEvento:
+    """RD-08 (08/12/2026): a mensagem diz o que é o outro evento: projeto(s), cidade e online."""
+
+    INICIO = "(09:00 10/03–11:00 10/03)"
+
+    def test_x_diz_projeto_e_cidade(self, formador, cidade):
+        projeto = ProjetoFactory(nome="ACerta Matemática")
+        outro = _evento(formador, projeto, cidade)
+        avaliado = _evento(formador, projeto, cidade, status="pendente")
+
+        [conflito] = _checar(formador, avaliado).conflicts
+
+        assert conflito.detail == (
+            f"Conflita com evento aprovado #{outro.pk} {self.INICIO}: ACerta Matemática, {cidade.nome}-{cidade.uf}."
+        )
+
+    def test_aviso_diz_os_projetos_a_cidade_e_online(self, formador, projeto_super, cidade):
+        um, dois = ProjetoFactory(nome="Projeto Um"), ProjetoFactory(nome="Projeto Dois")
+        outro = _evento(formador, um, cidade, online=True, projeto_2=dois)
+        avaliado = _evento(formador, projeto_super, cidade, status="pendente")
+
+        [aviso] = _checar(formador, avaliado).warnings
+
+        assert aviso.detail == (
+            f"Conflita com evento aprovado #{outro.pk} {self.INICIO}: "
+            f"Projeto Um / Projeto Dois, {cidade.nome}-{cidade.uf}, online. Há evento online."
+        )
+
+    @pytest.mark.parametrize("online, resto", [(False, ""), (True, ": online")])
+    def test_o_que_falta_fica_de_fora(self, formador, online, resto):
+        outro = _evento(formador, None, None, online=online)
+        avaliado = _evento(formador, None, None, status="pendente")
+
+        [conflito] = _checar(formador, avaliado).conflicts
+
+        assert conflito.detail == f"Conflita com evento aprovado #{outro.pk} {self.INICIO}{resto}."
+
+    def test_sem_consulta_a_mais_por_evento(self, formador, projeto_a, cidade):
+        _evento(formador, projeto_a, cidade, projeto_2=ProjetoFactory())
+        avaliado = _evento(formador, projeto_a, cidade, status="pendente")
+        _checar(formador, avaliado)  # aquece o cache dos parâmetros
+
+        with CaptureQueriesContext(connection) as com_um:
+            _checar(formador, avaliado)
+        for _ in range(2):
+            _evento(formador, ProjetoFactory(), MunicipioFactory(), projeto_2=ProjetoFactory())
+        with CaptureQueriesContext(connection) as com_tres:
+            assert len(_checar(formador, avaliado).conflicts) == 3
+
+        assert len(com_tres) == len(com_um)
+
+    def test_o_texto_muda_e_a_chave_nao(self, formador, projeto_a, projeto_b, cidade):
+        """A chave sai do estado dos eventos, não do texto: renomear não desfaz a confirmação."""
+        _evento(formador, projeto_a, cidade)
+        avaliado = _evento(formador, projeto_b, cidade, status="pendente")
+        [antes] = _checar(formador, avaliado).warnings
+
+        projeto_a.nome = "Nome Novo"
+        projeto_a.save(update_fields=["nome"])
+        cidade.nome = "Cidade Nova"
+        cidade.save(update_fields=["nome"])
+        [depois] = _checar(formador, Solicitacao.objects.get(pk=avaliado.pk)).warnings
+
+        assert "Nome Novo, Cidade Nova-" in depois.detail
+        assert depois.detail != antes.detail
+        assert depois.chave == antes.chave
 
 
 class TestOnline:

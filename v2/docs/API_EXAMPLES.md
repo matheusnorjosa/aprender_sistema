@@ -238,7 +238,7 @@ curl -X POST http://localhost:8000/api/solicitacoes/batch-approve/ \
           "usuario_id": 12,
           "usuario_nome": "Fulano de Tal",
           "conflicts": [
-            {"code": "X", "title": "Sobreposicao", "detail": "Conflita com evento aprovado #87 (08:00 05/10-12:00 05/10)", "ref_id": 87}
+            {"code": "X", "title": "Sobreposicao", "detail": "Conflita com evento aprovado #87 (08:00 05/10–12:00 05/10): ACerta Matemática, Fortaleza-CE.", "ref_id": 87}
           ]
         }
       ]
@@ -296,7 +296,7 @@ envelope `data`/`meta` (`AvailabilityCheckView.get`, `views_availability.py`):
     {
       "code": "X",
       "title": "Sobreposicao",
-      "detail": "Conflita com evento aprovado #88 (20/01/2026 09:00-12:00)",
+      "detail": "Conflita com evento aprovado #88 (09:00 20/01–12:00 20/01): ACerta Matemática, Fortaleza-CE, online.",
       "ref_id": 88
     }
   ]

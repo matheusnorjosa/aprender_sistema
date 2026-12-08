@@ -84,6 +84,8 @@ Mensagens devem incluir:
 - Formador(es) em conflito
 - Data e intervalo (HH:MM dd/mm)
 - Tipo de conflito (C, D, P, T, X)
+- Na sobreposição entre eventos (X e C): projeto(s), cidade e "online" do outro evento (o que ele não
+  tiver fica de fora)
 
 ## Códigos de Conflito
 

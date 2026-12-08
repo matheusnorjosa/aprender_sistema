@@ -39,6 +39,7 @@ from apps.core.services.choque_horario import (
     impressao_do_par,
 )
 from apps.core.services.config_service import parametros_disponibilidade
+from apps.core.services.solicitacao_projetos import VAGAS, rotulo_dos_projetos
 from apps.core.types import ConflictCode
 from apps.core.utils.cache_utils import cache_availability_check
 
@@ -208,6 +209,13 @@ def _no_lote(ev: Solicitacao, lote: Mapping[int, int] | None) -> int | None:
     return lote.get(ev.pk) if lote else None
 
 
+def _o_que_e(ev: Solicitacao) -> str:
+    """Projeto(s), cidade e "online" do outro evento (RD-08); o que falta fica de fora."""
+    cidade = str(ev.municipio) if ev.municipio else None
+    texto = ", ".join(p for p in (rotulo_dos_projetos(ev), cidade, "online" if ev.is_online else None) if p)
+    return f": {texto}" if texto else ""
+
+
 def _aviso(
     usuario_id: int, avaliado: Solicitacao, outro: Solicitacao, numero: int | None, detalhe: str
 ) -> Aviso | None:
@@ -355,18 +363,18 @@ def _check_conflicts_impl(
     # ================================================================
     # RD-01: SOBREPOSIÇÃO com eventos aprovados
     # ================================================================
-    events = events_qs.filter(Q(inicio__lt=fim) & Q(fim__gt=inicio)).distinct()
+    events = events_qs.filter(Q(inicio__lt=fim) & Q(fim__gt=inicio)).select_related(*VAGAS, "municipio").distinct()
 
     for ev in events:
         interval: str = _fmt_interval_local(ev.inicio, ev.fim)
         numero = _no_lote(ev, lote)
         quem = f"o evento {numero} desta lista" if numero else f"evento aprovado #{ev.id}"
-        detalhe = f"Conflita com {quem} ({interval})"
+        detalhe = f"Conflita com {quem} ({interval}){_o_que_e(ev)}"
         aviso = _aviso(usuario.pk, avaliado, ev, numero, detalhe) if avaliado is not None else None
         if aviso is not None:
             warnings.append(aviso)
             continue
-        conflicts.append(Conflict("X", "Sobreposição", detalhe, ref_id=ev.id))
+        conflicts.append(Conflict("X", "Sobreposição", f"{detalhe}.", ref_id=ev.id))
 
     # ================================================================
     # RD-04: BUFFER de deslocamento entre municípios

@@ -75,7 +75,7 @@ describe('Integra — moldura e página', { timeout: 60000 }, () => {
     // O cartão da DFF também cita o Semáforo: o do Semáforo é o que começa por ele.
     expect(screen.getByRole('link', { name: /^Semáforo/ })).toHaveAttribute('href', '/integra/semaforo');
     // Cada link é buscado uma vez só: getByRole calcula o nome de todos os links e pesa na CI.
-    const deslocamento = screen.getByRole('link', { name: /Deslocamento/ });
+    const deslocamento = screen.getByRole('link', { name: /Mobiliza/ });
     expect(deslocamento).toHaveAttribute('href', '/integra/deslocamento');
     // O Deslocamento soma o tempo de referência de ida e volta; "viagens" são as registradas na tela de viagens.
     expect(deslocamento).toHaveTextContent(/ida e volta/);
@@ -94,14 +94,14 @@ describe('Integra — moldura e página', { timeout: 60000 }, () => {
     expect(screen.queryByText('Avaliação do Coordenador')).not.toBeInTheDocument();
     expect(screen.queryByText(/chega na próxima entrega/i)).not.toBeInTheDocument();
     const titulos = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(titulos).toEqual(['ICA', 'Semáforo de Risco Municipal', 'Deslocamento', 'DFF', 'Formar', 'Avaliar', 'Tríade']);
+    expect(titulos).toEqual(['ICA', 'Semáforo de Risco Municipal', 'Mobiliza', 'DFF', 'Formar', 'Avaliar', 'Tríade']);
   });
 
   test('sem o ICA (conta só com a Integra, decisão do dono de 03/12/2026): 6 cartões, sem o do ICA', async () => {
     renderIntegra('/integra', ['access_integra']);
     await screen.findByText('Tríade');
     const titulos = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(titulos).toEqual(['Semáforo de Risco Municipal', 'Deslocamento', 'DFF', 'Formar', 'Avaliar', 'Tríade']);
+    expect(titulos).toEqual(['Semáforo de Risco Municipal', 'Mobiliza', 'DFF', 'Formar', 'Avaliar', 'Tríade']);
     expect(screen.queryByRole('link', { name: /ICA/ })).not.toBeInTheDocument();
   });
 
@@ -146,7 +146,7 @@ describe('Integra — moldura e página', { timeout: 60000 }, () => {
   test('Deslocamento: abre os tempos por município, com o caminho de volta para a Integra', async () => {
     renderIntegra('/integra/deslocamento');
     expect(await screen.findByRole('heading', { level: 1, name: 'Tempos de deslocamento' })).toBeInTheDocument();
-    expect(screen.getByRole('navigation', { name: 'Telas do Deslocamento' })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Telas do Mobiliza' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Integra' })).toHaveAttribute('href', '/integra');
   });
 
@@ -250,7 +250,7 @@ describe('Integra — telas do Semáforo e do Deslocamento', { timeout: 60000 },
     ['/integra/deslocamento', 'Tempos de deslocamento', 'deslocamento'],
     ['/integra/deslocamento/regras', 'Como o tempo é calculado', 'deslocamento'],
     ['/integra/deslocamento/coordenadores', 'Soma por coordenador', 'deslocamento'],
-    ['/integra/deslocamento/configuracoes', 'Configurações do Deslocamento', 'deslocamento'],
+    ['/integra/deslocamento/configuracoes', 'Configurações do Mobiliza', 'deslocamento'],
   ];
 
   test.each(TELAS)('%s mostra "%s", a faixa e o aviso de quem vê', async (rota, titulo, chave) => {
@@ -262,7 +262,7 @@ describe('Integra — telas do Semáforo e do Deslocamento', { timeout: 60000 },
 
   test('menu local do Deslocamento leva às 4 telas, com Configurações por último (SPE)', async () => {
     renderIntegra('/integra/deslocamento/regras');
-    const nav = await screen.findByRole('navigation', { name: 'Telas do Deslocamento' });
+    const nav = await screen.findByRole('navigation', { name: 'Telas do Mobiliza' });
     expect(within(nav).getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual([
       '/integra/deslocamento',
       '/integra/deslocamento/regras',
@@ -436,7 +436,7 @@ describe('Integra — paleta do desenho V3 do Semáforo', () => {
     // #7dad88 que o antd tira do verde do tema, com 2 px de afastamento sobre o branco, o fundo e a caixa verde-clara.
     expect(contraste('#7dad88', BRANCO)).toBeLessThan(3);
     for (const fundo of [BRANCO, S.fundo, S.caixa]) expect(contraste('#033a2d', fundo), fundo).toBeGreaterThanOrEqual(3);
-    // O destaque do Mapa ("Comitê decide", "Ponto de encontro") fica no fundo da página e tem a caixa por dentro.
+    // O verde principal como borda de destaque, no fundo da página e na caixa verde-clara.
     expect(contraste(S.principal, S.fundo)).toBeGreaterThanOrEqual(3);
     expect(contraste(S.principal, S.caixa)).toBeGreaterThanOrEqual(3);
   });

@@ -256,6 +256,8 @@ describe('NewSolicitacaoWizard — aviso antecipado de disponibilidade (#1452)',
     expect(document.getElementById('preview-conflito-1')).toHaveTextContent('Bruno Formador');
     // A orientação não fala mais em passo anterior: tudo está na mesma página.
     expect(screen.getByText('Remova o participante em conflito ou escolha outra data ou horário.')).toBeInTheDocument();
+    // Barrado, o cartão não diz para onde o evento iria.
+    expect(screen.queryByText('Situação:')).not.toBeInTheDocument();
   });
 
   test('sem conflito: nenhum alerta de bloqueio e Criar habilitado', async () => {
@@ -321,11 +323,13 @@ describe('NewSolicitacaoWizard — aviso antecipado de disponibilidade (#1452)',
     expect(await screen.findByText('Não é possível criar o evento')).toBeInTheDocument();
     await waitFor(() => expect(criar()).toBeDisabled());
     expect(criar()).toHaveAttribute('aria-describedby', 'submit-conflito-1');
+    expect(screen.queryByText('Vai para aprovação')).not.toBeInTheDocument();
 
     // Segue a orientação do alerta, no mesmo cartão: troca o formador.
     fireEvent.click(screen.getByTestId('pick-outro-formador'));
     await waitFor(() => expect(criar()).not.toBeDisabled());
     expect(screen.queryByText('Não é possível criar o evento')).not.toBeInTheDocument();
+    expect(screen.getByText('Vai para aprovação')).toBeInTheDocument();
   });
 
   // O conflito com evento que já está no banco continua valendo enquanto horário, município e pessoas
@@ -393,6 +397,92 @@ describe('NewSolicitacaoWizard — aviso antecipado de disponibilidade (#1452)',
     });
     expect(payload.inicio).toBe('2026-08-01T12:00:00Z');
     expect(payload.fim).toBe('2026-08-01T14:00:00Z');
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/solicitacoes/minhas'));
+  });
+
+  // RD-01 (07/12/2026): o choque que só avisa libera o "Criar" depois de "Confirmo que é assim".
+  const CHOQUE = {
+    code: 'C',
+    title: 'Choque de horário',
+    detail: 'Conflita com evento aprovado #5. Há evento online.',
+    ref_id: 5,
+    chave: 'k-previa',
+    caso: 'online',
+    confirmado: false,
+  };
+  const confirmo = (): HTMLElement => screen.getByRole('checkbox', { name: 'Confirmo que é assim' });
+
+  test('choque na prévia: trava o Criar até confirmar e o envio leva a chave', async () => {
+    checkAvailabilityManyMock.mockResolvedValue({
+      ok: true,
+      results: [{ usuario_id: 99, ok: true, conflicts: [], warnings: [CHOQUE] }],
+    });
+    renderComDispensa();
+    await preencherEventoComFormador();
+    await completarResponsavel();
+
+    expect(await screen.findByText('Choque de horário: confirme para continuar')).toBeInTheDocument();
+    expect(checkAvailabilityManyMock.mock.calls.at(-1)?.[0]).toMatchObject({ projetos_ids: [123], is_online: false });
+    await waitFor(() => expect(criar()).toBeDisabled());
+    expect(criar()).toHaveAttribute('aria-describedby', 'choque-1');
+    expect(document.getElementById('choque-1')).toHaveTextContent('Bruno Formador');
+    expect(screen.getByText('Vai para aprovação')).toBeInTheDocument();
+
+    fireEvent.click(confirmo());
+    await waitFor(() => expect(criar()).not.toBeDisabled());
+    fireEvent.click(criar());
+
+    await waitFor(() => expect(createSolicitacoesEmLoteMock).toHaveBeenCalledTimes(1));
+    expect(createSolicitacoesEmLoteMock.mock.calls[0][1]).toEqual(['k-previa']);
+  });
+
+  test('choque que só o envio vê: mostra a caixa, não vira bloqueio e o reenvio leva a chave', async () => {
+    createSolicitacoesEmLoteMock.mockRejectedValueOnce({
+      status: 400,
+      response: {
+        status: 400,
+        data: {
+          code: 'lote_invalido',
+          detail: '1 de 1 eventos tem problema. Nada foi criado.',
+          errors: {
+            itens: [
+              {
+                indice: 0,
+                code: 'alertas_a_confirmar',
+                detail: 'Confirme o choque de horário antes de criar o evento: Bruno Formador tem outro evento no mesmo horário.',
+                alertas: [{ ...CHOQUE, chave: 'k-envio', usuario_id: 99, usuario_nome: 'Bruno Formador' }],
+              },
+            ],
+          },
+        },
+      },
+    });
+    renderComDispensa();
+    await preencherEventoComFormador();
+    await completarResponsavel();
+    await waitFor(() => expect(criar()).not.toBeDisabled());
+    fireEvent.click(criar());
+
+    expect(await screen.findByText('Choque de horário: confirme para continuar')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Falta confirmar o choque de horário. Nada foi criado ainda.');
+    expect(screen.queryByText('Não é possível criar o evento')).not.toBeInTheDocument();
+    await waitFor(() => expect(criar()).toBeDisabled());
+    // Mudar o que não pesa no choque não perde a caixa.
+    fireEvent.change(screen.getByLabelText('Local do Evento'), { target: { value: 'Escola X' } });
+    expect(confirmo()).toBeInTheDocument();
+
+    expect(screen.getByText('com problema')).toBeInTheDocument();
+
+    // Confirmado, o choque deixa de ser erro: sai o resumo e a marca do cartão; a caixa fica.
+    fireEvent.click(confirmo());
+    await waitFor(() => expect(criar()).not.toBeDisabled());
+    expect(screen.getByRole('alert')).not.toHaveTextContent('Falta confirmar');
+    expect(screen.queryByText('com problema')).not.toBeInTheDocument();
+    expect(confirmo()).toBeChecked();
+    fireEvent.click(criar());
+
+    await waitFor(() => expect(createSolicitacoesEmLoteMock).toHaveBeenCalledTimes(2));
+    expect(createSolicitacoesEmLoteMock.mock.calls[1][1]).toEqual(['k-envio']);
     await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/solicitacoes/minhas'));
   });
 });

@@ -6,9 +6,11 @@
  *
  * 1. **Canônica**: coord_vidas cria 2 eventos de projetos diferentes (um SUPER, um NAO_SUPER) num
  *    clique em "Criar 2 eventos"; os dois aparecem em Minhas Solicitações.
- * 2. **Borda (choque)**: a mesma pessoa no mesmo horário nos 2 cartões. Quem confere é o servidor:
- *    os 2 cartões ficam vermelhos com o motivo e nada é criado. Com os erros à vista, a 360 px a
- *    página não rola na horizontal.
+ * 2. **Borda (choque)**: a mesma pessoa no mesmo horário, no mesmo projeto, nos 2 cartões. Quem
+ *    confere é o servidor: os 2 cartões ficam vermelhos com o motivo e nada é criado. Com os erros
+ *    à vista, a 360 px a página não rola na horizontal.
+ * 3. **Choque que só avisa** (RD-01, 07/12/2026): mesma cidade e projetos diferentes. O envio pede
+ *    "Confirmo que é assim" nos 2 cartões e, confirmado, cria os 2. A 360 px, sem rolagem lateral.
  *
  * As datas são sorteadas num futuro distante (sem choque com o que outros specs criam) e os
  * eventos criados são apagados no fim.
@@ -118,7 +120,7 @@ test.describe('J02b — Nova solicitação: vários eventos', { tag: ['@critical
       const mesmoHorario = { municipio: 'Salvador', data: dia.tela, inicio: '09:00', fim: '11:00', formador: FORMADOR };
       await nova.preencherEvento(1, { projeto: 'TESTE E2E', ...mesmoHorario });
       await nova.btnAdicionarEvento.click();
-      await nova.preencherEvento(2, { projeto: 'TESTE E2E NAO_SUPER', ...mesmoHorario });
+      await nova.preencherEvento(2, { projeto: 'TESTE E2E', ...mesmoHorario });
 
       const resposta = page.waitForResponse(
         (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/solicitacoes/lote/'
@@ -140,6 +142,53 @@ test.describe('J02b — Nova solicitação: vários eventos', { tag: ['@critical
       const medicao = await medirRolagemHorizontal(page);
       expect(temProblema(medicao), resumir(medicao)).toBe(false);
     } finally {
+      await api.dispose();
+    }
+  });
+
+  test('choque que só avisa: mesma cidade e projetos diferentes criam os 2 depois de confirmar', async ({
+    authedPage,
+    baseURL,
+  }) => {
+    test.setTimeout(90_000);
+    const api = await apiDoCoord(baseURL!);
+    const dia = diaDistante();
+    const criados: number[] = [];
+    try {
+      const page = await authedPage('coord_vidas');
+      await page.setViewportSize({ width: 360, height: 800 });
+      const nova = new SolicitacaoWizardPage(page);
+      await nova.goto();
+
+      const mesmoHorario = { municipio: 'Salvador', data: dia.tela, inicio: '09:00', fim: '11:00', formador: FORMADOR };
+      await nova.preencherEvento(1, { projeto: 'TESTE E2E', ...mesmoHorario });
+      await nova.btnAdicionarEvento.click();
+      await nova.preencherEvento(2, { projeto: 'TESTE E2E NAO_SUPER', ...mesmoHorario });
+
+      const doLote = () =>
+        page.waitForResponse(
+          (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/solicitacoes/lote/'
+        );
+      const recusa = doLote();
+      await nova.btnCriarEventos(2).click();
+      expect((await recusa).status()).toBe(400);
+      await expect(nova.regiaoViva).toContainText('Falta confirmar o choque de horário');
+      await expect(nova.btnCriarEventos(2)).toBeDisabled();
+
+      const medicao = await medirRolagemHorizontal(page);
+      expect(temProblema(medicao), resumir(medicao)).toBe(false);
+
+      for (const numero of [1, 2]) {
+        await nova.cartao(numero).getByRole('checkbox', { name: 'Confirmo que é assim' }).check();
+      }
+      const envio = doLote();
+      await nova.btnCriarEventos(2).click();
+      const lote = await envio;
+      expect(lote.status(), await lote.text()).toBe(201);
+      const corpo = (await lote.json()) as { eventos: Array<{ id: number }> };
+      criados.push(...corpo.eventos.map((e) => e.id));
+    } finally {
+      for (const id of criados) await api.delete(`/api/solicitacoes/${id}/`);
       await api.dispose();
     }
   });

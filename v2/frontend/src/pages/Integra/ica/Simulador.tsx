@@ -6,8 +6,8 @@
  * propor → aprovar → aplicar (com data de vigência) no estado da sessão (IntegraDemoContext);
  * recarregar a página volta ao original. Requisitos: Requisitos_Modulo_ICA.pdf, seções 4 e 5.
  *
- * Aprovação: o PDF dizia que a Líder do NFP aprova; a decisão 20 do dono (`quemVe.ts`) diz que a gestora
- * pedagógica propõe e a SPE aplica, e a Líder do NFP só consulta. A tela segue a decisão 20.
+ * Aprovação: o PDF dizia que a Líder do NFP aprova; a decisão 20 do dono (`quemVe.ts`), revista em 07/12 pelo documento
+ * do ICA, diz que a gestora pedagógica propõe, a SPE ou a Gerente Operacional aprova e aplica, e a Líder só consulta.
  */
 import { useEffect, useRef, useState, type JSX } from 'react';
 import { Link } from 'react-router';
@@ -231,13 +231,13 @@ export default function Simulador(): JSX.Element {
         </p>
       )}
       {r.status === 'proposto' && (
-        <Button type="primary" onClick={() => aprovar(r.id)}>
-          Aprovar (SPE)
+        <Button type="primary" className="h-auto max-w-full whitespace-normal" onClick={() => aprovar(r.id)}>
+          Aprovar (SPE ou Gerente Operacional)
         </Button>
       )}
       {r.status === 'aprovado' && (
         <>
-          {/* Decisão 71: a SPE escolhe a data em que passa a valer (começa em hoje). */}
+          {/* Decisão 71: quem aplica escolhe a data em que passa a valer (começa em hoje). */}
           <div className="mb-2 max-w-xs">
             <label htmlFor={idDaVigencia(r.id)} className={CLASSE_ROTULO}>
               Data em que passa a valer
@@ -493,7 +493,7 @@ export default function Simulador(): JSX.Element {
           className="mb-3"
           type="info"
           showIcon
-          message="Como na decisão 20: a gestora pedagógica propõe, a SPE aprova e aplica, com data de vigência. O PDF dizia que a Líder aprovava. A Líder do NFP só consulta até existir a marca de cargo; depois da validação de 21/12, a marca de cargo tira do ICA a Líder e a Diretoria, que segue a Líder (decisões do dono de 03/12 e 04/12/2026, ver Para validar)."
+          message="Como na decisão 20, revista em 07/12: a gestora pedagógica propõe; a SPE ou a Gerente Operacional aprova e aplica, com data de vigência. O PDF dizia que a Líder aprovava. A Líder do NFP só consulta, e a Diretoria também."
         />
         {daSessao.length === 0 ? (
           <p>

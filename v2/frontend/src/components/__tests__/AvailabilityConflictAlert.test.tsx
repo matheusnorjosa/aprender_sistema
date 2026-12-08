@@ -1,9 +1,13 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, test } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, test, vi } from 'vitest';
 
-import AvailabilityConflictAlert, { AvisosDeAgenda, ListaDeBloqueados } from '../AvailabilityConflictAlert';
+import AvailabilityConflictAlert, {
+  AvisosDeAgenda,
+  ChoqueAConfirmar,
+  ListaDeBloqueados,
+} from '../AvailabilityConflictAlert';
 import type { BlockedParticipant } from '../../types';
-import type { AvisoDeAgenda } from '../../types/availability';
+import type { AlertaDeChoque, AvisoDeAgenda } from '../../types/availability';
 
 describe('AvailabilityConflictAlert', () => {
   test('não renderiza nada quando não há bloqueados', () => {
@@ -116,5 +120,53 @@ describe('AvisosDeAgenda — aviso não barra (inclusive um M antigo, de antes d
   test('não promete contagem de horas com teto (ainda não existe)', () => {
     render(<AvisosDeAgenda avisos={avisos} />);
     expect(screen.getByRole('status').textContent ?? '').not.toMatch(/contagem|contadas|teto/i);
+  });
+});
+
+describe('ChoqueAConfirmar — o choque que só avisa (RD-01, 07/12/2026)', () => {
+  const alerta = (chave: string, detail: string): AlertaDeChoque => ({
+    chave,
+    code: 'C',
+    caso: 'mesma_cidade',
+    title: 'Choque de horário',
+    detail,
+    usuario_id: 99,
+    usuario_nome: 'Bruno Formador',
+  });
+  const alertas = [alerta('k1', 'Conflita com evento aprovado #5 (09:00).')];
+
+  test('sem aviso, a região viva já existe e está vazia', () => {
+    const { container } = render(<ChoqueAConfirmar alertas={[]} confirmadas={new Set()} onConfirmar={vi.fn()} />);
+    expect(container.querySelector('[aria-live="polite"]')).toBeEmptyDOMElement();
+  });
+
+  test('diz quem, com o texto do servidor, e não promete que não impede', () => {
+    const { container } = render(<ChoqueAConfirmar alertas={alertas} confirmadas={new Set()} onConfirmar={vi.fn()} />);
+
+    const bloco = container.querySelector('[aria-live="polite"]');
+    expect(bloco).toHaveTextContent('Bruno Formador');
+    expect(bloco).toHaveTextContent('Conflita com evento aprovado #5');
+    expect(bloco).not.toHaveTextContent('não impede');
+    expect(screen.getByRole('checkbox', { name: 'Confirmo que é assim' })).not.toBeChecked();
+  });
+
+  test('marcar devolve as chaves da lista; desmarcar também', () => {
+    const onConfirmar = vi.fn();
+    const duas = [...alertas, alerta('k2', 'Conflita com evento aprovado #6.')];
+    const { rerender } = render(<ChoqueAConfirmar alertas={duas} confirmadas={new Set()} onConfirmar={onConfirmar} />);
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Confirmo que é assim' }));
+    expect(onConfirmar).toHaveBeenLastCalledWith(['k1', 'k2'], true);
+
+    rerender(<ChoqueAConfirmar alertas={duas} confirmadas={new Set(['k1', 'k2'])} onConfirmar={onConfirmar} />);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Confirmo que é assim' }));
+    expect(onConfirmar).toHaveBeenLastCalledWith(['k1', 'k2'], false);
+  });
+
+  test('um aviso novo desmarca a caixa: nada é aceito às cegas', () => {
+    const duas = [...alertas, alerta('k2', 'Conflita com evento aprovado #6.')];
+    render(<ChoqueAConfirmar alertas={duas} confirmadas={new Set(['k1'])} onConfirmar={vi.fn()} />);
+
+    expect(screen.getByRole('checkbox', { name: 'Confirmo que é assim' })).not.toBeChecked();
   });
 });

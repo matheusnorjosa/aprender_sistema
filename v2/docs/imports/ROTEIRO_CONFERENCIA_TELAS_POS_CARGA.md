@@ -107,7 +107,7 @@ Em cada passo: **N do relatório = diferença da `foto()` = número da tela.** O
 | Meus Eventos (`/solicitacoes/meus-eventos`) da formadora Y | Total da lista | `S.filter(Q(participations__role__in=["FORMADOR","COORD_ACOMPANHA","CONVIDADO"]) \| Q(coordenador_id=Y) \| Q(coordenador__isnull=True, usuario_id=Y), participations__usuario_id=Y, status="aprovado").distinct().count()` (`views/me.py` l.87-101) |
 | Minhas Solicitações (`/solicitacoes/minhas`) da coordenadora X | Total e futuros | `S.filter(usuario_id=X).count()`; futuros `+ .filter(inicio__gte=timezone.now())` (`views_solicitacao.py` l.477-480) |
 | Por projeto e coleção, contra a planilha (H.1 da issue) | Para 5 projetos: eventos não reprovados no sistema = linhas do `solicitacao.csv` do pacote com o projeto e `cancelado` falso | `S.filter(q_tem_projeto(pk=P)).exclude(status="reprovado").count()`; coleção: `q_tem_projeto(projeto_geral_id=F)`. A diferença só pode vir dos contadores do relatório (`data_suspeita`, `fora_do_escopo`, `existente_fora_do_csv`, rejeitos) |
-| Combos | Sobe `conjunto_criado` + `conjunto_preenchido`, no máximo 26 (l.211) | `foto()["combos"]` |
+| Combos | Sobe `conjunto_criado` + `conjunto_preenchido`, no máximo o número medido no ensaio, com a lista revisada pelo dono (`imports.spec.md`, "Evento de dois projetos") | `foto()["combos"]` |
 
 **Planos fora deste passo.** O passo "o evento aprovado aparece em Planos" (H.3 da issue) saiu: aprovar evento não alimenta o Plano Anual, por desenho; o dono fechou a #1900 sem ele (09/11/2026).
 
@@ -176,7 +176,7 @@ Poder só da lotação: `RBAC_FONTE=lotacao` (`rbac.spec.md` l.114). Escopo = ge
 | Lista do lote B (`solicitante_cpf_sem_cadastro_eventos`) pode trazer evento que não nasceria por outro motivo (apagado, fim antes do início) | `imports.spec.md` l.140 (`solicitacao`) | Conferir cada `evento_id` contra esses motivos no ensaio |
 | `lotacao_perdida_contas` pode trazer conta que não perderia nada | l.140 (`equipe_gerencia`) | Erro para o lado seguro; conferir no form de Usuários |
 | Petrolina: gêmeos EV001469–71 × EV003557–59 | `ESTADO_2026-09-29.md` l.246; `combo_2036_sem_principal_2026-11-08.md` (relatórios da liberação) l.232 | Decidir no ensaio, antes do P5. Miudezas fica na vaga 1, UNI DUNI TÊ na 2 (l.211); conferir `conjunto_preenchido_sobre_trava` |
-| Evento que a carga não completa como combo (`conjunto_nao_aplicado:*`, `conjunto_nao_resolve`, `conjunto_invalido`) | l.191, l.211 | Vai para a lista do dono; completar é passo à parte, com OK |
+| Combo que a carga não completa (`conjunto_incompleto_eventos`: `conjunto_nao_aplicado:*`) e linha fora dos combos (`conjunto_fora_dos_combos`: `conjunto_nao_resolve`, `conjunto_invalido`) | `imports.spec.md`, "Evento de dois projetos" | Vão para as listas do dono; completar é passo à parte, com OK |
 | Linha com data suspeita fica toda de fora | l.212 | Conferir os `s<id>` de `virada.data_suspeita` |
 | Evento que saiu da planilha não é reprovado pela carga | l.219 | Script à parte, com a lista conferida |
 | COORDENADOR que não é o dono não aparece em Meus Eventos; evento importado não ocupa a agenda do responsável | l.202; l.140 (`coordenador_acompanha` = False) | Não é divergência na Grade nem em Meus Eventos |

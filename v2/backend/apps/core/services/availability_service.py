@@ -4,14 +4,16 @@ Availability Service - Verificação de conflitos (RD-01 a RD-08)
 Serviço puro, sem efeitos colaterais. NÃO altera estado, NÃO aprova nada.
 Apenas calcula conflitos e retorna lista estruturada.
 
-RD-01: Não-sobreposição (overlap ≥ 1 min → X; adjacente OK)
+RD-01: Não-sobreposição (overlap ≥ 1 min → X; adjacente OK). Com o evento avaliado informado, a
+       sobreposição de online (avaliado SUPER) ou de presencial na mesma cidade com outro projeto
+       vira aviso C, que salva com confirmação (02/12 e 07/12/2026; `services/choque_horario.py`)
 RD-02: Bloqueio Total (T) impede qualquer evento
 RD-03: Bloqueio Parcial (P) impede dentro do subintervalo
 RD-04: Deslocamento (D) buffer configurável entre municípios
 RD-05: deixou de ser checagem de agenda (decisão do dono, 05/10/2026): o parâmetro virou o teto
        da contagem de horas de formação (services/horas_formacao.py). O motor não emite M.
 RD-06: Timezone-aware (UTC storage, America/Fortaleza comparison)
-RD-07: Prioridade de checagem (reporta todos em `conflicts`; `warnings` fica vazio)
+RD-07: Prioridade de checagem (reporta tudo: o que barra em `conflicts`, o aviso C em `warnings`)
 RD-08: Mensagens com formador, intervalo, tipo, detalhe
 """
 
@@ -29,7 +31,15 @@ from django.db.models import Q
 from django.utils import timezone
 
 from apps.core.models import AvailabilityBlock, Municipio, Participation, Solicitacao, Usuario
+from apps.core.services.choque_horario import (
+    CASO_ONLINE,
+    caso_de_aviso,
+    chave_do_aviso,
+    entrada_valida,
+    impressao_do_par,
+)
 from apps.core.services.config_service import parametros_disponibilidade
+from apps.core.services.solicitacao_projetos import VAGAS, rotulo_dos_projetos
 from apps.core.types import ConflictCode
 from apps.core.utils.cache_utils import cache_availability_check
 
@@ -107,14 +117,36 @@ class Conflict:
 
 
 @dataclass
+class Aviso(Conflict):
+    """Sobreposição que só avisa (código C, RD-01): quem salva precisa confirmar.
+
+    chave: o que o cliente devolve em `confirmar_alertas`
+    caso: "online" ou "mesma_cidade"
+    confirmado: alguém já confirmou este par e nada mudou desde então
+    impressao: retrato dos dois eventos, para gravar a confirmação (não vai na resposta)
+    outro_online: o outro evento é online
+    """
+
+    chave: str = ""
+    caso: str = ""
+    confirmado: bool = False
+    impressao: str = ""
+    outro_online: bool = False
+
+    def publico(self) -> dict[str, object]:
+        """O que sai na resposta da API."""
+        return {k: v for k, v in self.__dict__.items() if k not in ("impressao", "outro_online")}
+
+
+@dataclass
 class CheckResult:
     """
     Resultado da verificação de disponibilidade.
 
     ok: True se não há conflitos (avisos não contam)
     conflicts: o que barra (X, T, P, D)
-    warnings: o que só avisa; nunca muda `ok`. Hoje nenhum código usa (o M saiu em
-        05/10/2026); a chave fica para não quebrar quem já lê a resposta.
+    warnings: o que só avisa (C, `Aviso`); nunca muda `ok`. Quem grava exige a confirmação
+        (`solicitacao_availability`).
     """
 
     ok: bool
@@ -177,6 +209,42 @@ def _no_lote(ev: Solicitacao, lote: Mapping[int, int] | None) -> int | None:
     return lote.get(ev.pk) if lote else None
 
 
+def _o_que_e(ev: Solicitacao) -> str:
+    """Projeto(s), cidade e "online" do outro evento (RD-08); o que falta fica de fora."""
+    cidade = str(ev.municipio) if ev.municipio else None
+    texto = ", ".join(p for p in (rotulo_dos_projetos(ev), cidade, "online" if ev.is_online else None) if p)
+    return f": {texto}" if texto else ""
+
+
+def _aviso(
+    usuario_id: int, avaliado: Solicitacao, outro: Solicitacao, numero: int | None, detalhe: str
+) -> Aviso | None:
+    """O `Aviso` desta sobreposição, ou None quando ela barra.
+
+    O par já confirmado (entrada válida em qualquer dos dois eventos) é aviso mesmo que a regra
+    sozinha barrasse: o outro lado não pode ficar impossível de editar ou aprovar.
+    """
+    impressao = impressao_do_par(avaliado, outro)
+    entrada = entrada_valida(avaliado, usuario_id, outro.pk, impressao)
+    if entrada is None and avaliado.pk is not None:
+        entrada = entrada_valida(outro, usuario_id, avaliado.pk, impressao)
+    caso = str(entrada["caso"]) if entrada else caso_de_aviso(avaliado, outro)
+    if caso is None:
+        return None
+    motivo = "Há evento online." if caso == CASO_ONLINE else "Mesma cidade e projetos diferentes: parece um combo."
+    return Aviso(
+        "C",
+        "Choque de horário",
+        f"{detalhe}. {motivo}",
+        ref_id=outro.pk,
+        chave=chave_do_aviso(usuario_id, f"lote:{numero}" if numero else outro.pk, impressao),
+        caso=caso,
+        confirmado=entrada is not None,
+        impressao=impressao,
+        outro_online=outro.is_online,
+    )
+
+
 def _mais_proximos(fontes: Iterable[Solicitacao | None]) -> list[Solicitacao]:
     """Os eventos vizinhos achados em cada fonte, sem None e sem repetir."""
     vistos: dict[int, Solicitacao] = {}
@@ -194,6 +262,7 @@ def _check_conflicts_impl(
     municipio: Municipio | None = None,
     exclude_solicitacao_id: int | None = None,
     lote: Mapping[int, int] | None = None,
+    avaliado: Solicitacao | None = None,
 ) -> CheckResult:
     """
     Implementação pura da checagem RD-01..RD-08. Não usar diretamente.
@@ -221,6 +290,8 @@ def _check_conflicts_impl(
             Eles se enxergam mesmo pendentes (X e D) e a mensagem cita "o evento N desta lista".
             Precisa ser o mapa COMPLETO do lote; o próprio evento sai por `exclude_solicitacao_id`.
             None (padrão): só evento aprovado ocupa a agenda, como sempre.
+        avaliado: o evento que está sendo lançado, editado ou aprovado (na prévia, uma instância não
+            gravada). Com ele a sobreposição pode virar aviso (C). None (padrão): toda sobreposição é X.
 
     Returns:
         CheckResult com ok=True/False, a lista de conflitos e a lista de avisos
@@ -292,20 +363,18 @@ def _check_conflicts_impl(
     # ================================================================
     # RD-01: SOBREPOSIÇÃO com eventos aprovados
     # ================================================================
-    events = events_qs.filter(Q(inicio__lt=fim) & Q(fim__gt=inicio)).distinct()
+    events = events_qs.filter(Q(inicio__lt=fim) & Q(fim__gt=inicio)).select_related(*VAGAS, "municipio").distinct()
 
     for ev in events:
         interval: str = _fmt_interval_local(ev.inicio, ev.fim)
         numero = _no_lote(ev, lote)
         quem = f"o evento {numero} desta lista" if numero else f"evento aprovado #{ev.id}"
-        conflicts.append(
-            Conflict(
-                "X",
-                "Sobreposição",
-                f"Conflita com {quem} ({interval})",
-                ref_id=ev.id,
-            )
-        )
+        detalhe = f"Conflita com {quem} ({interval}){_o_que_e(ev)}"
+        aviso = _aviso(usuario.pk, avaliado, ev, numero, detalhe) if avaliado is not None else None
+        if aviso is not None:
+            warnings.append(aviso)
+            continue
+        conflicts.append(Conflict("X", "Sobreposição", f"{detalhe}.", ref_id=ev.id))
 
     # ================================================================
     # RD-04: BUFFER de deslocamento entre municípios
@@ -409,6 +478,7 @@ def check_conflicts_uncached(
     municipio: Municipio | None = None,
     exclude_solicitacao_id: int | None = None,
     lote: Mapping[int, int] | None = None,
+    avaliado: Solicitacao | None = None,
 ) -> CheckResult:
     """
     Mesma checagem de `check_conflicts`, sempre lendo do banco.
@@ -424,6 +494,7 @@ def check_conflicts_uncached(
         municipio: Município opcional (necessário para checagem RD-04)
         exclude_solicitacao_id: Ignora esta solicitação (revalidar evento já gravado)
         lote: eventos criados juntos ({id: número na lista}); ver `_check_conflicts_impl`
+        avaliado: o evento que está sendo gravado ou aprovado; ver `_check_conflicts_impl`
 
     Returns:
         CheckResult com ok=True/False e lista de conflitos
@@ -435,4 +506,5 @@ def check_conflicts_uncached(
         municipio=municipio,
         exclude_solicitacao_id=exclude_solicitacao_id,
         lote=lote,
+        avaliado=avaliado,
     )

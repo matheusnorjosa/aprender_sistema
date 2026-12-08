@@ -1,7 +1,7 @@
 /**
  * Peças das telas do coordenador e do formador (Interfaces v4, telas 7.0 e 7.2): o selo de família (L11), o "Houve
- * ocorrência?" das fichas (D26) e a ficha E da articulação com a SME, que a Tela 7.0 mostra na zona 3 e a Tela 7.2 abre
- * pela família E (T7.2-07).
+ * ocorrência?" das fichas (D26) e a ficha E da articulação com a SME, que a Tela 7.2 abre pela família E (T7.2-07). A
+ * Tela 7.0 tem os formulários dela (desenho de 07/12/2026).
  */
 /* eslint-disable react-refresh/only-export-components */
 import { useId, useState, type FormEvent, type JSX, type ReactNode } from 'react';
@@ -10,6 +10,7 @@ import { CLASSE_CAMPO, CLASSE_ROTULO, formatarDia } from '../../ica/componentes/
 import { VISUAL_SEMAFORO } from '../../visual';
 import { usePerfil } from '../navegacao';
 import {
+  articulacaoDesde,
   gerarPlano,
   passosDoInicio,
   registrarAtividade,
@@ -193,7 +194,7 @@ export function useOcorrenciaDaFicha(): (municipio: number, data: string, o: Oco
   };
 }
 
-// ---------------------------------------------------------------- a ficha E (7.0 Z3; 7.2, família E)
+// ---------------------------------------------------------------- a ficha E (7.2, família E)
 
 type TipoE = 'contato' | 'reuniao';
 const FORMATOS: Readonly<Record<'remota' | 'presencial', string>> = {
@@ -218,14 +219,12 @@ export function FichaE({
   inicio,
   soContato,
   noCelular = false,
-  aoMudarInicioEmSala,
   aoRegistrar,
 }: {
   inicio: InicioNoMunicipio;
   soContato: boolean;
   /** Na Tela 7.2, dentro do celular: um campo embaixo do outro, em qualquer largura. */
   noCelular?: boolean;
-  aoMudarInicioEmSala?: (data: string) => void;
   aoRegistrar: (r: RegistroDaFichaE) => void;
 }): JSX.Element {
   const { dados, registrarDoCoordenador } = useSemaforoDemo();
@@ -254,13 +253,13 @@ export function FichaE({
     );
   }
   const reuniao = tipo === 'reuniao';
-  const desde = reuniao ? (inicio.alinhamento?.data ?? inicio.informado.data) : inicio.informado.data;
+  const desde = reuniao ? articulacaoDesde(inicio) : { data: inicio.informado.data, oQue: 'o dia em que o coordenador foi informado' };
   const faltas = {
     ...(!/^\d{4}-\d{2}-\d{2}$/.test(data)
       ? { data: 'Informe a data (dia, mês e ano).' }
       : data > hoje
         ? { data: `A data não pode ser depois de hoje (${formatarDia(hoje)}).` }
-        : data < desde && { data: `A data não pode ser antes de ${formatarDia(desde)} (${reuniao ? 'o alinhamento' : 'o dia em que o coordenador foi informado'}).` }),
+        : data < desde.data && { data: `A data não pode ser antes de ${formatarDia(desde.data)} (${desde.oQue}).` }),
     ...(reuniao && inicioEmSala === '' && { inicioEmSala: 'Informe o início do trabalho em sala com o material.' }),
     ...(reuniao && inicioEmSala !== '' && inicioEmSala < data && { inicioEmSala: 'O início em sala não pode ser antes da reunião.' }),
     ...faltasDaOcorrencia(ocorrencia),
@@ -317,6 +316,7 @@ export function FichaE({
             type="date"
             className={CAMPO_DA_FICHA}
             value={data}
+            min={desde.data}
             max={hoje}
             onChange={(e) => setData(e.target.value)}
             aria-required="true"
@@ -369,10 +369,7 @@ export function FichaE({
               className={CAMPO_DA_FICHA}
               value={inicioEmSala}
               min={data}
-              onChange={(e) => {
-                setInicioEmSala(e.target.value);
-                aoMudarInicioEmSala?.(e.target.value);
-              }}
+              onChange={(e) => setInicioEmSala(e.target.value)}
               aria-required="true"
               aria-invalid={erro('inicioEmSala') ? true : undefined}
               aria-describedby={erro('inicioEmSala') ? `${id}-sala-erro` : undefined}

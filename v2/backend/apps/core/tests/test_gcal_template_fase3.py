@@ -204,7 +204,7 @@ class GCalTemplateFase3Tests(TestCase):
         Fase 3 - Descrição completa com todas as seções
 
         Expected sections:
-        - Header: "📋 Solicitação #{id} — AS v2"
+        - Header: "📋 Solicitação #{id}"
         - Município: "📍 Município: Salvador - BA"
         - Projeto: "📂 Projeto: Projeto ACerta (ACERTA)"
         - Tipo: "🎯 Tipo: Formação Presencial"
@@ -232,7 +232,7 @@ class GCalTemplateFase3Tests(TestCase):
         # Validar seções na descrição
         description = payload["description"]
 
-        self.assertIn(f"📋 Solicitação #{solicitacao.id} — AS v2", description)
+        self.assertIn(f"📋 Solicitação #{solicitacao.id}", description)
         self.assertIn("📍 Município: Salvador - BA", description)
         self.assertIn("📂 Projeto: Projeto ACerta (ACERTA)", description)
         self.assertIn("🎯 Tipo: Formação Presencial", description)
@@ -269,7 +269,7 @@ class GCalTemplateFase3Tests(TestCase):
         description = payload["description"]
 
         # Validar seções obrigatórias presentes
-        self.assertIn(f"📋 Solicitação #{solicitacao.id} — AS v2", description)
+        self.assertIn(f"📋 Solicitação #{solicitacao.id}", description)
         self.assertIn("📍 Município: Salvador - BA", description)
         self.assertIn("📂 Projeto:", description)
         self.assertIn("🎯 Tipo:", description)

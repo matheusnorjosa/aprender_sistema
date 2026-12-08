@@ -5,13 +5,13 @@
  */
 import type { JSX, ReactNode } from 'react';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router';
-import { act, render, renderHook, screen, within } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, test, vi } from 'vitest';
 
 import { definirLarguraTela } from '../../../../test/larguraTela';
 
-import { avaliarMunicipio, gerarDadosSemaforo, HISTORIAS_SEMAFORO, periodoDoCiclo, type DadosSemaforo } from '../dados';
+import { avaliarMunicipio, coordenadorDaDemonstracao, gerarDadosSemaforo, HISTORIAS_SEMAFORO, periodoDoCiclo, type DadosSemaforo } from '../dados';
 import { PerfilContext, perfilPorChave } from '../navegacao';
 import RegistroDeOcorrencia from '../Ocorrencias';
 import { gestoraDaDemonstracao } from '../rede';
@@ -369,8 +369,8 @@ describe('Tela 8 · Registro de ocorrência (v3_p09)', { timeout: 30000 }, () =>
     const canal = within(z1).getByLabelText('Canal');
     expect(within(canal).getAllByRole('option').map((o) => o.textContent)).toEqual(['Telefone', 'WhatsApp', 'E-mail', 'Presencial']);
     const origem = within(z1).getByLabelText('Origem');
-    // V2 p10: Relacionamento e distribuidor; escuta e momento reservado vêm da Tela 9.
-    expect(within(origem).getAllByRole('option').map((o) => o.textContent)).toEqual(['Relacionamento', 'Distribuidor']);
+    // V2 p10: Relacionamento e Comercial (antes, "distribuidor"); escuta e momento reservado vêm da Tela 9.
+    expect(within(origem).getAllByRole('option').map((o) => o.textContent)).toEqual(['Relacionamento', 'Comercial']);
   });
 
   test('T8-03: dois cartões-rádio num radiogroup, com o exemplo e o efeito na cor; o escolhido ganha a cor do efeito', async () => {
@@ -506,7 +506,7 @@ describe('Tela 8 · Registro de ocorrência (v3_p09)', { timeout: 30000 }, () =>
     expect(datas).toEqual(['06/12/2026', '03/12/2026', '01/12/2026']);
   });
 
-  test('o "Como ler esta tela" (G8): as 5 zonas e o "Por que assim"', async () => {
+  test('o "Como ler esta tela" (G8): as 6 zonas e o "Por que assim"', async () => {
     abrir(`${R}/ocorrencia/nova`);
     await screen.findByRole('heading', { level: 1, name: 'Registro de ocorrência' });
     const comoLer = screen.getByText('Como ler esta tela').closest('details, aside') as HTMLElement;
@@ -516,9 +516,10 @@ describe('Tela 8 · Registro de ocorrência (v3_p09)', { timeout: 30000 }, () =>
       '3O que foi relatado: descrição livre. O responsável é preenchido sozinho: a gestora de referência do município.',
       '4O que acontece depois: mostra quem é avisado, o recálculo do indicador e o lembrete de 48 h.',
       '5Minhas ocorrências: acompanhamento do que a pessoa já registrou.',
+      '6Início dos 32 passos: registro das ações 1 e 2 de um novo município ou de uma nova venda. Ao concluir as boas-vindas, a ação 3 abre para o coordenador na Tela 7.0.',
     ]);
     expect(comoLer).toHaveTextContent(
-      'Quem registra não é da área pedagógica e não deve ter dúvida. Por isso o tipo vem com exemplos e consequência visível, e a tela explica o que o sistema faz com a informação.',
+      'Quem registra não é da área pedagógica e não deve ter dúvida. Por isso o tipo vem com exemplos e consequência visível. O início dos 32 passos fica aqui porque as ações 1 e 2 são do Relacionamento e do Comercial: a tela entrega o município ao coordenador com o prazo já correndo.',
     );
   });
 
@@ -802,7 +803,7 @@ describe('X-03 · Minhas ocorrências (sem desenho)', { timeout: 30000 }, () => 
     await screen.findByRole('heading', { level: 1, name: 'Minhas ocorrências' });
     expect(screen.queryByText(/entra no Marco/)).toBeNull();
     // Pela navegação, a tela é só do Relacionamento: a gestora de referência vê as dela na zona 5 da Tela 8.
-    expect(document.body).toHaveTextContent('Na versão real, quem vê esta tela: Relacionamento e superusuários.');
+    expect(document.body).toHaveTextContent('Na versão real, quem vê esta tela: Relacionamento, Comercial e superusuários.');
     expect(document.body).not.toHaveTextContent(/quem vê esta tela: Gerentes Pedagógicas/);
     const tabela = screen.getByRole('table');
     const titulos = within(tabela).getAllByRole('columnheader').map((c) => c.textContent);
@@ -833,7 +834,7 @@ describe('X-03 · Minhas ocorrências (sem desenho)', { timeout: 30000 }, () => 
     expect(celula(reclamacao, 'Resposta')).toHaveTextContent(/^54 h$/);
     // A mais nova, aberta, ainda não tem resposta.
     expect(celula(within(tabela).getAllByRole('row')[1]!, 'Resposta')).toHaveTextContent(/^—$/);
-    expect(tabela).not.toHaveTextContent(/Comercial/);
+    expect(tabela).not.toHaveTextContent(/Relacionamento ou Comercial/);
   });
 
   test('a 1024 px, a Descrição fica na tabela e a Origem vai para a linha expandida (4.2 e T2-08)', async () => {
@@ -921,10 +922,10 @@ describe('T8-08 · a gestora revê o tipo na aba de ocorrências da Ficha', { ti
     );
   });
 
-  test('a Ficha mostra a origem que a Tela 8 gravou (Distribuidor), não o rótulo genérico', async () => {
+  test('a Ficha mostra a origem que a Tela 8 gravou (Comercial), não o rótulo genérico', async () => {
     abrir(`${R}/municipio/${HORIZONTE}`, comHorizonte({ trazida_por: 'distribuidor' }));
     await screen.findByRole('heading', { level: 1, name: 'Ficha do município' });
-    expect(linhaCom(screen.getByRole('table', { name: 'Ocorrências' }), '30/11')).toHaveTextContent('Distribuidor');
+    expect(linhaCom(screen.getByRole('table', { name: 'Ocorrências' }), '30/11')).toHaveTextContent('Comercial');
   });
 
   test('V2 p8: a gestora de referência avança o status na linha (encaminhar, marcar respondida, encerrar)', async () => {
@@ -1043,5 +1044,82 @@ describe('T8-08 · a gestora revê o tipo na aba de ocorrências da Ficha', { ti
     } finally {
       Element.prototype.scrollIntoView = original;
     }
+  });
+});
+
+describe('Tela 8 · "Início dos 32 passos" (zona 6, desenho p. 12)', { timeout: 20000 }, () => {
+  const campo = (nome: string): HTMLElement => within(zona('Início dos 32 passos')).getByLabelText(nome);
+
+  test('os 3 passos com quem faz e o prazo; o 3º só se lê', async () => {
+    abrir(`${R}/ocorrencia/nova`);
+    await screen.findByRole('heading', { level: 1, name: 'Registro de ocorrência' });
+    const z6 = zona('Início dos 32 passos');
+    expect(z6).toHaveTextContent('novo município ou nova venda · ações 1 e 2 do Plano de Ação');
+    expect(within(z6).getByRole('group', { name: 'Entrega dos materiais' })).toHaveTextContent('Comercial / Logística⏱ até 21 dias úteis após a ordem de fornecimento');
+    expect(within(z6).getByRole('group', { name: 'Boas-vindas' })).toHaveTextContent('Comercial / Gerência de Relacionamento⏱ até 7 dias úteis após a entrega');
+    expect(z6).toHaveTextContent('⏱ até 5 dias úteis após o coordenador ser informado');
+    expect(z6).toHaveTextContent(
+      'Abre na Tela 7.0 do coordenador quando o passo 2 é registrado. As ações 3 a 32 seguem nas telas da coordenação pedagógica.',
+    );
+    expect(z6).toHaveTextContent('Ao registrar o passo 2, o coordenador é avisado e o prazo do passo 3 começa a contar.');
+    expect(within(z6).getByRole('button', { name: 'Novo município' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(z6).getByRole('button', { name: 'Nova venda' })).toHaveAttribute('aria-pressed', 'false');
+    // WCAG 2.5.3: o nome acessível é o texto que se vê no campo; o da zona 1 continua só "Município".
+    expect(within(z6).getByPlaceholderText('Município: digite o nome')).toHaveAccessibleName('Município: digite o nome');
+    expect(screen.getByLabelText('Município')).not.toBe(within(z6).getByPlaceholderText('Município: digite o nome'));
+  });
+
+  test('"Registrar início" sem nada marca os campos e leva o foco ao primeiro', async () => {
+    const user = userEvent.setup();
+    abrir(`${R}/ocorrencia/nova`);
+    await user.click(await screen.findByRole('button', { name: 'Registrar início' }));
+    expect(campo('Município: digite o nome')).toHaveAccessibleDescription('Escolha um município da lista.');
+    expect(campo('Ordem de fornec.')).toHaveAttribute('aria-invalid', 'true');
+    expect(campo('Coordenador(a)')).toHaveAccessibleDescription('Escolha o(a) coordenador(a).');
+    await waitFor(() => expect(campo('Município: digite o nome')).toHaveFocus());
+  });
+
+  test('registrar o passo 2 diz quem seria avisado e abre o município no sino do coordenador; de novo, não duplica', async () => {
+    const user = userEvent.setup();
+    abrir(`${R}/ocorrencia/nova`);
+    await screen.findByRole('heading', { level: 1, name: 'Registro de ocorrência' });
+    const eu = DADOS.coordenadores.find((c) => c.id === coordenadorDaDemonstracao(DADOS))!;
+    const preencherInicio = async (): Promise<void> => {
+      await user.type(campo('Município: digite o nome'), 'Sobral');
+      await user.type(campo('Ordem de fornec.'), '2026-11-03');
+      await user.type(campo('Entrega'), '2026-11-23');
+      await user.type(campo('Data'), '2026-12-04');
+      await user.selectOptions(campo('Coordenador(a)'), String(eu.id));
+      await user.click(screen.getByRole('button', { name: 'Registrar início' }));
+    };
+    await preencherInicio();
+    expect(screen.getByRole('status', { name: 'Registro do início' })).toHaveTextContent(
+      `Início registrado: Sobral-CE (novo município). ${eu.nome} seria avisado(a) agora, com o 1º contato com a SME até 14/12; no protótipo, nada é enviado.`,
+    );
+    expect(campo('Município: digite o nome')).toHaveValue('');
+    await preencherInicio();
+    expect(campo('Coordenador(a)')).toHaveAccessibleDescription('Já há um início em andamento neste município com este(a) coordenador(a).');
+    await user.click(screen.getByRole('button', { name: 'Ir à Ficha de Sobral' }));
+  });
+
+  test('a entrega não pode ser antes da ordem, nem as boas-vindas antes da entrega', async () => {
+    const user = userEvent.setup();
+    abrir(`${R}/ocorrencia/nova`);
+    await screen.findByRole('heading', { level: 1, name: 'Registro de ocorrência' });
+    await user.type(campo('Ordem de fornec.'), '2026-11-20');
+    await user.type(campo('Entrega'), '2026-11-10');
+    await user.type(campo('Data'), '2026-11-05');
+    await user.click(screen.getByRole('button', { name: 'Registrar início' }));
+    expect(campo('Entrega')).toHaveAccessibleDescription('A entrega não pode ser antes da ordem de fornecimento.');
+    expect(campo('Data')).toHaveAccessibleDescription('As boas-vindas não podem ser antes da entrega.');
+  });
+
+  test('a gestora de referência, que também abre a Tela 8, não vê a zona 6', async () => {
+    abrir(`${R}/gestora`);
+    await screen.findByRole('heading', { level: 1, name: 'Painel da gestora de referência' });
+    await userEvent.click(screen.getByRole('button', { name: 'Ir à nova ocorrência' }));
+    await screen.findByRole('heading', { level: 1, name: 'Registro de ocorrência' });
+    expect(screen.queryByRole('region', { name: 'Início dos 32 passos' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Início dos 32 passos:/)).not.toBeInTheDocument();
   });
 });

@@ -458,7 +458,8 @@ def _warn_if_participants_unavailable(solicitacao: Solicitacao) -> None:
     from apps.core.services.solicitacao_availability import check_solicitacao_availability
 
     guard = check_solicitacao_availability(solicitacao, lock=False)
-    if guard.ok:
+    pendentes = guard.alertas_pendentes
+    if guard.ok and not pendentes:
         return
 
     logger.warning(
@@ -466,7 +467,7 @@ def _warn_if_participants_unavailable(solicitacao: Solicitacao) -> None:
         extra={
             "event": "publish_availability_conflict_detected",
             "solicitacao_id": solicitacao.id,
-            "blocked_usuario_ids": [p.usuario_id for p in guard.blocked],
+            "blocked_usuario_ids": sorted({p.usuario_id for p in guard.blocked} | {a["usuario_id"] for a in pendentes}),
         },
     )
 

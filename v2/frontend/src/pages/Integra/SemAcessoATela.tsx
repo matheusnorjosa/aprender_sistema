@@ -1,5 +1,5 @@
 /**
- * "Sem acesso" das Configurações do Semáforo e do Deslocamento (decisão do dono de 03/12/2026), no mesmo padrão do
+ * "Sem acesso" das Configurações do Semáforo e do Mobiliza (decisão do dono de 03/12/2026), no mesmo padrão do
  * `ica/SemAcessoIca`: diz o que aconteceu e dá o caminho de volta, sem listar quem abre. Quem decide é o servidor
  * (`manage_ica_pesos`); aqui só se mostra.
  */
@@ -10,7 +10,7 @@ import { Typography } from 'antd';
 const { Title } = Typography;
 
 interface SemAcessoATelaProps {
-  /** "do Semáforo", "do Deslocamento". */
+  /** "do Semáforo", "do Mobiliza". */
   daFerramenta: string;
   voltar: { para: string; texto: string };
 }

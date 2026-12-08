@@ -116,6 +116,17 @@ export interface DataAncora {
    * confirmou; sem o campo, a data já veio confirmada (o plano de referência do gerador).
    */
   confirmada_em?: string | null;
+  /** Só no `coordenador_informado` que veio da Tela 8: as ações 1 e 2, do Comercial e do Relacionamento. */
+  comercial?: AcoesDoComercial;
+}
+
+/** Ações 1 (entrega dos materiais) e 2 (boas-vindas), registradas na Tela 8; datas AAAA-MM-DD. */
+export interface AcoesDoComercial {
+  ordem: string;
+  entrega: string;
+  boas_vindas: string;
+  /** "Nova venda" (município que já é da carteira) em vez de "Novo município". */
+  nova_venda: boolean;
 }
 
 /** A situação da ação do plano (d3 p15; L12): separada da situação das tarefas de resposta à cor. */
@@ -143,6 +154,8 @@ export interface AcaoPlano {
    * ciclo da data planejada e entra como prevista no ciclo da nova data.
    */
   reprogramada_para?: string;
+  /** Tela 7.0, ação 3: as tentativas "Sem contato". A ação continua aberta, e elas não são registro de atividade. */
+  tentativas?: readonly { data: string; canal: CanalOcorrencia }[];
   /** Família A: o que já vem do plano para a ficha (7.2: "Já preenchido pelo plano: presencial · 8 h/aula"). */
   modalidade?: Modalidade;
   carga_horaria?: number;
@@ -176,6 +189,10 @@ export interface RegistroAtividade {
   evidencia: string | null;
   /** D26: "Houve ocorrência?". Quando sim, a ocorrência entra no fluxo único com a origem `ficha_coordenador`. */
   houve_ocorrencia: boolean;
+  /** Tela 7.0, ação 3: por onde foi o 1º contato com a SME. */
+  canal?: CanalOcorrencia;
+  /** Tela 7.0, ação 3 com a "Reunião de articulação marcada": já preenche a ação 4. */
+  reuniao_marcada?: { data: string; modalidade: Modalidade };
   /** D22: a ficha A veio pré-preenchida com o evento do Aprender Sistema (data, modalidade, horas, formador). */
   pre_preenchida_por?: 'evento_do_sistema';
 }
@@ -257,7 +274,7 @@ export type OrigemOcorrencia = 'fluxo_unico' | 'reuniao_escuta' | 'momento_reser
 /** Tela 8 (V2 p8): a situação da ocorrência, nesta ordem. */
 export type StatusOcorrencia = 'aberta' | 'encaminhada' | 'respondida' | 'encerrada';
 
-/** Tela 8: por onde o município fez contato. O PDF só mostra "Telefone"; os outros estão em "Para validar". */
+/** Telas 8 e 7.0: por onde foi o contato. O PDF só mostra "Telefone"; os outros estão em "Para validar". */
 export type CanalOcorrencia = 'telefone' | 'whatsapp' | 'email' | 'presencial';
 
 export interface Ocorrencia {
@@ -274,7 +291,7 @@ export interface Ocorrencia {
   tipo: TipoOcorrencia;
   // Os campos abaixo vêm da Tela 8 (V2 p5 e p8); as ocorrências registradas antes dela não os têm.
   canal?: CanalOcorrencia;
-  /** No fluxo único, quem trouxe a ocorrência: o Relacionamento ou um distribuidor (a "Origem" da Tela 8, V2 p10). */
+  /** No fluxo único, quem trouxe a ocorrência: o Relacionamento ou o Comercial (a chave segue "distribuidor", V2 p10). */
   trazida_por?: 'relacionamento' | 'distribuidor';
   /**
    * O que o município relatou, com as palavras dele (Tela 8; na Tela 9, o que foi relatado na reunião). A do momento

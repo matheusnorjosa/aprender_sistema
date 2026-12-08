@@ -151,7 +151,7 @@ Cookie: sessionid=<session_id>
 | PUT | `/api/solicitacoes/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Atualizar solicitação completa | `IsOwnerOrPrivileged` |
 | PATCH | `/api/solicitacoes/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Atualizar parcialmente | `IsOwnerOrPrivileged` |
 | DELETE | `/api/solicitacoes/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Excluir solicitação (204; 200 com `aviso` quando o evento já cancelado na agenda não foi achado no Google, ou quando o evento de formação já não estava no Google e nada foi marcado) | `IsOwnerOrPrivileged` |
-| POST | `/api/solicitacoes/lote/` | ![Stable](https://img.shields.io/badge/-stable-green) | Criar de 1 a 10 eventos numa transação (tudo ou nada). Corpo `{"eventos": [<payload do POST de 1 evento>, ...]}`; 201 `{"eventos": [{"indice", "id", "status"}]}`; 400 `lote_invalido` com `errors.itens[]` = `{indice, code, detail, errors? \| blocked_participants?}` | `create_solicitation` |
+| POST | `/api/solicitacoes/lote/` | ![Stable](https://img.shields.io/badge/-stable-green) | Criar de 1 a 10 eventos numa transação (tudo ou nada). Corpo `{"eventos": [<payload do POST de 1 evento>, ...]}`; 201 `{"eventos": [{"indice", "id", "status"}]}`; 400 `lote_invalido` com `errors.itens[]` = `{indice, code, detail, errors? \| blocked_participants? \| alertas?}`; `confirmar_alertas: [chave]` (uma lista para o lote) confirma o choque de horário que só avisa | `create_solicitation` |
 | POST | `/api/solicitacoes/validate/` | ![Stable](https://img.shields.io/badge/-stable-green) | Validar payload antes de criar | `create_solicitation` ou `manage_admin_registries` |
 
 Gates em `SolicitacaoViewSet.get_permissions` (`views_solicitacao.py`). `IsOwnerOrPrivileged` é object-level:
@@ -193,7 +193,7 @@ vínculo de GERENTE dela (fora: 403), e só cria ou move para projeto desse alca
 |--------|----------|--------|-----------|-----------|
 | **PATCH** | `/api/solicitacoes/{id}/approve/` | ![Stable](https://img.shields.io/badge/-stable-green) | Aprovar solicitação pendente (SUPER, ou NAO_SUPER sem compra; a aprovadora da Superintendência só decide o SUPER dela) | `CanAccessSolicitationApprovals` |
 | **PATCH** | `/api/solicitacoes/{id}/reject/` | ![Stable](https://img.shields.io/badge/-stable-green) | Reprovar solicitação pendente (SUPER, ou NAO_SUPER sem compra; a aprovadora da Superintendência só decide o SUPER dela) | `CanAccessSolicitationApprovals` |
-| POST | `/api/solicitacoes/batch-approve/` | ![Stable](https://img.shields.io/badge/-stable-green) | Aprovar em lote (máx. 100 `ids`); item barrado por agenda vem em `errors[]` com `code: availability_conflict`, `detail` (quem e por quê) e `blocked_participants` | `CanAccessSolicitationApprovals` |
+| POST | `/api/solicitacoes/batch-approve/` | ![Stable](https://img.shields.io/badge/-stable-green) | Aprovar em lote (máx. 100 `ids`); item barrado por agenda vem em `errors[]` com `code: availability_conflict`, `detail` (quem e por quê) e `blocked_participants`; item com choque de horário a confirmar, com `code: alertas_a_confirmar` e `alertas` (repetir com `confirmar_alertas: [chave]`) | `CanAccessSolicitationApprovals` |
 | POST | `/api/solicitacoes/batch-reject/` | ![Stable](https://img.shields.io/badge/-stable-green) | Reprovar em lote (máx. 100 `ids`) | `CanAccessSolicitationApprovals` |
 
 `approve`/`reject` são **PATCH**, não POST (actions `SolicitacaoViewSet.approve` e
@@ -298,11 +298,22 @@ O erro 400 `availability_conflict` de criar, editar e aprovar traz `errors.confl
 a mensagem só fala do que barra. As chaves `warnings` do 400 saíram em 06/10/2026 (sem o M, vinham
 sempre vazias e nenhum cliente as lia).
 
+### Choque de horário que só avisa (409 `alertas_a_confirmar`)
+
+`POST /api/solicitacoes/`, `PUT/PATCH /api/solicitacoes/{id}/` e `PATCH .../{id}/approve/` respondem
+409 enquanto houver aviso sem confirmação: `{"detail", "code": "alertas_a_confirmar", "errors":
+{"alertas": [{"chave", "usuario_id", "usuario_nome", "code": "C", "caso": "online" | "mesma_cidade",
+"title", "detail", "ref_id", "confirmado": false}]}}`. Repita a requisição com `"confirmar_alertas":
+["<chave>", ...]`. A lista é sempre a atual inteira, e chave a mais é ignorada. Na `check-many/`,
+`projetos_ids` (o 1º é o principal) e `is_online` fazem o aviso aparecer em `results[].warnings` com a
+mesma `chave`. Quando usar cada resultado: [regras-disponibilidade](./specs/domain/regras-disponibilidade.spec.md).
+
 ### Códigos de Conflito
 
 | Código | Título | Descrição |
 |--------|--------|-----------|
 | X | Sobreposição | Evento conflita com outro aprovado |
+| C | Choque de horário | Só avisa: vem em `warnings` (`check-many/`) e em `alertas`; criar, editar e aprovar exigem a `chave` em `confirmar_alertas`, senão 409 `alertas_a_confirmar` (RD-01, 07/12/2026) |
 | T | Bloqueio total | Formador bloqueado completamente |
 | P | Bloqueio parcial | Subintervalo bloqueado |
 | D | Deslocamento | Buffer de viagem insuficiente |

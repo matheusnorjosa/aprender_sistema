@@ -78,7 +78,7 @@ ApprovalStatus: TypeAlias = Literal["pendente", "aprovado", "reprovado"]
 # 3. Códigos de Conflito (RD-01 a RD-08)
 # ==============================================================================
 
-ConflictCode: TypeAlias = Literal["X", "T", "P", "D", "E"]
+ConflictCode: TypeAlias = Literal["X", "T", "P", "D", "C", "E"]
 """Código de conflito de disponibilidade (RD-08).
 
 Códigos:
@@ -86,6 +86,7 @@ Códigos:
 - T: Bloqueio total (RD-02)
 - P: Bloqueio parcial (RD-03)
 - D: Deslocamento necessário (RD-04)
+- C: Choque de horário que só avisa; salva com confirmação (RD-01, 02/12 e 07/12/2026)
 - E: Evento existente (informativo)
 
 O M (limite diário, RD-05) saiu em 05/10/2026: o parâmetro virou teto da contagem de horas

@@ -7,7 +7,7 @@
  * antecipa o "não é possível criar o evento" e permite bloquear o botão com honestidade.
  *
  * Correção central — status derivado DURANTE o render, não em effect:
- * o resultado guardado vale para uma `key` (intervalo + participantes). Se a `key` atual
+ * o resultado guardado vale para uma `key` (intervalo, participantes, projetos e online). Se a `key` atual
  * difere da guardada, o status é 'checking' na hora, sem pintar um veredito velho contra
  * input novo, e sem precisar filtrar o resultado anterior quando um participante é removido.
  */
@@ -18,7 +18,7 @@ import { checkAvailabilityMany } from '../api/availability';
 import { TIMING } from '../constants';
 import logger from '../utils/logger';
 import type { BlockedParticipant, ID } from '../types';
-import type { AvisoDeAgenda } from '../types/availability';
+import type { AlertaDeChoque, AvisoDeAgenda } from '../types/availability';
 
 export interface PreviewParticipant {
   id: ID;
@@ -32,6 +32,9 @@ export interface AvailabilityPreviewInput {
   fim: string | null;
   municipioId: ID | null;
   participantes: PreviewParticipant[];
+  /** Os projetos do evento, o principal primeiro (o fluxo dele decide se o choque online só avisa). */
+  projetosIds?: ID[];
+  isOnline?: boolean;
   /** Desliga a checagem (ex.: enquanto não se está no passo de participantes). */
   enabled?: boolean;
 }
@@ -39,10 +42,10 @@ export interface AvailabilityPreviewInput {
 export type AvailabilityPreview =
   | { status: 'idle' }
   | { status: 'checking' }
-  // `avisos` só existe quando o backend manda aviso (hoje nenhum; o limite diário saiu em
-  // 05/10/2026): avisa, não bloqueia o botão.
-  | { status: 'ok'; avisos?: AvisoDeAgenda[] }
-  | { status: 'conflito'; bloqueados: BlockedParticipant[]; avisos?: AvisoDeAgenda[] }
+  // `choques` ('C'): o botão só libera depois da confirmação. `avisos`: avisa e não bloqueia (hoje
+  // o backend não manda nenhum; o limite diário saiu em 05/10/2026). Só existem quando há.
+  | { status: 'ok'; avisos?: AvisoDeAgenda[]; choques?: AlertaDeChoque[] }
+  | { status: 'conflito'; bloqueados: BlockedParticipant[]; avisos?: AvisoDeAgenda[]; choques?: AlertaDeChoque[] }
   | { status: 'indisponivel'; motivo: 'throttled' | 'erro' };
 
 interface StoredResult {
@@ -63,7 +66,8 @@ function buildKey(input: AvailabilityPreviewInput): string | null {
   if (!temParticipante) return null;
 
   const ids = Array.from(new Set(input.participantes.map((p) => p.id))).sort((a, b) => Number(a) - Number(b));
-  return `${input.inicio}|${input.fim}|${input.municipioId}|${ids.join(',')}`;
+  const evento = `${(input.projetosIds ?? []).join(',')}|${input.isOnline === true}`;
+  return `${input.inicio}|${input.fim}|${input.municipioId}|${ids.join(',')}|${evento}`;
 }
 
 export function useAvailabilityPreview(input: AvailabilityPreviewInput): AvailabilityPreview {
@@ -90,6 +94,8 @@ export function useAvailabilityPreview(input: AvailabilityPreviewInput): Availab
           inicio: input.inicio as string,
           fim: input.fim as string,
           municipio_id: input.municipioId as ID,
+          ...(input.projetosIds?.length ? { projetos_ids: input.projetosIds } : {}),
+          ...(input.isOnline !== undefined ? { is_online: input.isOnline } : {}),
         },
         { signal: controller.signal }
       )
@@ -98,13 +104,20 @@ export function useAvailabilityPreview(input: AvailabilityPreviewInput): Availab
           const nomeDe = (id: ID): string => nomePorId.get(id)?.nome ?? `Participante #${id}`;
           // Aviso vem em `warnings` e não muda `ok`. Backend sem a chave (ou com ela vazia) = sem aviso.
           const avisos: AvisoDeAgenda[] = resp.results
-            .filter((r) => (r.warnings?.length ?? 0) > 0)
             .map((r) => ({
               usuario_id: r.usuario_id,
               usuario_nome: nomeDe(r.usuario_id),
-              warnings: r.warnings ?? [],
-            }));
-          const comAvisos = avisos.length > 0 ? { avisos } : {};
+              warnings: (r.warnings ?? []).filter((w) => w.code !== 'C'),
+            }))
+            .filter((a) => a.warnings.length > 0);
+          const choques: AlertaDeChoque[] = resp.results.flatMap((r) =>
+            (r.warnings ?? []).flatMap((w) =>
+              w.code === 'C' && w.chave && !w.confirmado
+                ? [{ ...w, chave: w.chave, usuario_id: r.usuario_id, usuario_nome: nomeDe(r.usuario_id) }]
+                : []
+            )
+          );
+          const comAvisos = { ...(avisos.length > 0 && { avisos }), ...(choques.length > 0 && { choques }) };
           if (resp.ok) {
             setStored({ key, preview: { status: 'ok', ...comAvisos } });
             return;

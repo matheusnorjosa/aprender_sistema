@@ -12,3 +12,4 @@ export function pausaDo429Ms(error: unknown): number | null {
   const segundos = erro.retryAfter;
   return segundos && segundos > 0 ? segundos * 1000 : TIMING.POLL_PAUSA_429_PADRAO_MS;
 }
+// TEMPORARIO (prova do #2311): reverter.

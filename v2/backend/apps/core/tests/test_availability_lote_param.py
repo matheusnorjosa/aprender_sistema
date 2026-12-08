@@ -24,7 +24,13 @@ from apps.core.models import Participation
 from apps.core.services.availability_service import check_conflicts, check_conflicts_uncached
 from apps.core.services.config_service import bust_cfg
 from apps.core.services.solicitacao_availability import check_solicitacao_availability, raise_if_blocked
-from apps.core.tests.factories import MunicipioFactory, SolicitacaoFactory, TipoEventoFactory, UsuarioFactory
+from apps.core.tests.factories import (
+    MunicipioFactory,
+    ProjetoFactory,
+    SolicitacaoFactory,
+    TipoEventoFactory,
+    UsuarioFactory,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -60,9 +66,15 @@ def formador():
     return UsuarioFactory(username="formador_lote", first_name="Bruno", last_name="Formador")
 
 
-def _evento(formador, municipio, tipo_evento, inicio, fim, *, status="pendente"):
+def _evento(formador, municipio, tipo_evento, inicio, fim, *, status="pendente", **extra):
     sol = SolicitacaoFactory(
-        usuario=formador, municipio=municipio, tipo_evento=tipo_evento, inicio=inicio, fim=fim, status=status
+        usuario=formador,
+        municipio=municipio,
+        tipo_evento=tipo_evento,
+        inicio=inicio,
+        fim=fim,
+        status=status,
+        **extra,
     )
     Participation.objects.create(solicitacao=sol, usuario=formador, role=Participation.Role.FORMADOR)
     return sol
@@ -178,9 +190,12 @@ class TestSemLoteIgualAHoje:
 
 
 class TestMensagemDoGuard:
+    """Mesmo projeto nos dois: o guard barra (com projetos diferentes na mesma cidade, só avisaria)."""
+
     def test_super_mais_super_no_lote_bloqueia_e_a_frase_nao_diz_aprovado(self, formador, cidade_a, tipo_evento):
-        um = _evento(formador, cidade_a, tipo_evento, _utc(12), _utc(14))
-        dois = _evento(formador, cidade_a, tipo_evento, _utc(13), _utc(15))
+        projeto = ProjetoFactory()
+        um = _evento(formador, cidade_a, tipo_evento, _utc(12), _utc(14), projeto=projeto)
+        dois = _evento(formador, cidade_a, tipo_evento, _utc(13), _utc(15), projeto=projeto)
         lote = {um.pk: 1, dois.pk: 2}
 
         guard = check_solicitacao_availability(dois, lock=False, lote=lote)
@@ -193,8 +208,9 @@ class TestMensagemDoGuard:
         assert check_solicitacao_availability(dois, lock=False).ok
 
     def test_sem_lote_a_frase_segue_a_de_hoje(self, formador, cidade_a, tipo_evento):
-        _evento(formador, cidade_a, tipo_evento, _utc(12), _utc(14), status="aprovado")
-        novo = _evento(formador, cidade_a, tipo_evento, _utc(13), _utc(15))
+        projeto = ProjetoFactory()
+        _evento(formador, cidade_a, tipo_evento, _utc(12), _utc(14), status="aprovado", projeto=projeto)
+        novo = _evento(formador, cidade_a, tipo_evento, _utc(13), _utc(15), projeto=projeto)
 
         with pytest.raises(ValidationAPIError) as exc:
             raise_if_blocked(check_solicitacao_availability(novo, lock=False), action="create")

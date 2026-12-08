@@ -461,7 +461,7 @@ def test_descricao_do_google_de_projeto_unico_fica_igual(par):
     payload = build_event_payload(s, enable_meet=False)
 
     assert payload["description"] == (
-        f"📋 Solicitação #{s.pk} — AS v2\n\n"
+        f"📋 Solicitação #{s.pk}\n\n"
         "📍 Município: Curvelo - MG\n"
         "📂 Projeto: Uni Duni Teste (UDT)\n"
         "🎯 Tipo: Presencial\n"
@@ -481,7 +481,7 @@ def test_descricao_e_titulo_do_google_do_combo_levam_os_dois_na_ordem_das_vagas(
 
     # Byte a byte (VIR-17 C): o hash do par não pode mudar com a 3ª vaga, senão todo combo seria republicado.
     assert payload["description"] == (
-        f"📋 Solicitação #{s.pk} — AS v2\n\n"
+        f"📋 Solicitação #{s.pk}\n\n"
         "📍 Município: Curvelo - MG\n"
         "📂 Projetos: Uni Duni Teste (UDT) / Cataventos Teste (CTV)\n"
         "🎯 Tipo: Presencial\n"

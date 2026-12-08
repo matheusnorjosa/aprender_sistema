@@ -155,6 +155,16 @@ class ConflictError(APIError):
         )
 
 
+class AlertasAConfirmarError(APIError):
+    """409: há aviso de choque de horário sem confirmação (RD-01); `details.alertas` traz a lista atual."""
+
+    status_code = 409
+    default_code = "alertas_a_confirmar"
+
+    def __init__(self, message: str, alertas: list[dict[str, Any]]) -> None:
+        super().__init__(code=self.default_code, message=message, details={"alertas": alertas}, status_code=409)
+
+
 # =============================================================================
 # Custom Exception Handler
 # =============================================================================

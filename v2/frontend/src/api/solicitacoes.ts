@@ -8,6 +8,7 @@ import { fetchAPI, buildUrl, type QueryParams } from './config';
 import { syncChannel } from '../services/syncChannel';
 import logger from '../utils/logger';
 import type {
+  AlertaDeChoque,
   BlockedParticipant,
   ID,
   PaginatedResponse,
@@ -25,6 +26,10 @@ const STATUS_MAP: Record<string, string> = {
   approved: 'aprovado',
   rejected: 'reprovado',
 };
+
+/** `confirmar_alertas` (os choques de horário confirmados, RD-01) só vai quando há o que confirmar. */
+const comConfirmacao = (chaves: string[]): { confirmar_alertas?: string[] } =>
+  chaves.length > 0 ? { confirmar_alertas: chaves } : {};
 
 /**
  * Publish options for GCal
@@ -81,6 +86,8 @@ export interface ErroDoEventoNoLote {
   detail: string;
   errors?: Record<string, unknown>;
   blocked_participants?: BlockedParticipant[];
+  /** `code: 'alertas_a_confirmar'`: os choques de horário a confirmar (RD-01). */
+  alertas?: AlertaDeChoque[];
 }
 
 /**
@@ -90,13 +97,15 @@ export interface ErroDoEventoNoLote {
  * com 1 evento.
  *
  * @param eventos - Payload de cada evento, o mesmo do POST de 1 evento
+ * @param confirmarAlertas - Chaves dos choques de horário que a pessoa confirmou (RD-01)
  */
 export async function createSolicitacoesEmLote(
   eventos: SolicitacaoPayload[],
+  confirmarAlertas: string[] = [],
 ): Promise<{ eventos: EventoCriadoNoLote[] }> {
   const result = await fetchAPI<{ eventos: EventoCriadoNoLote[] }>('/solicitacoes/lote/', {
     method: 'POST',
-    body: JSON.stringify({ eventos }),
+    body: JSON.stringify({ eventos, ...comConfirmacao(confirmarAlertas) }),
   });
   // Uma vez por envio, como no POST de 1 evento.
   syncChannel.publish('solicitacoes', { action: 'created' });
@@ -109,11 +118,16 @@ export async function createSolicitacoesEmLote(
  *
  * @param id - ID da solicitação
  * @param reason - Motivo/justificativa (opcional)
+ * @param confirmarAlertas - Chaves dos choques de horário confirmados (RD-01)
  */
-export async function approveSolicitacao(id: ID, reason: string = ''): Promise<Solicitacao> {
+export async function approveSolicitacao(
+  id: ID,
+  reason: string = '',
+  confirmarAlertas: string[] = [],
+): Promise<Solicitacao> {
   const result = await fetchAPI<Solicitacao>(`/solicitacoes/${id}/approve/`, {
     method: 'PATCH',
-    body: JSON.stringify(reason ? { reason } : {}),
+    body: JSON.stringify({ ...(reason ? { reason } : {}), ...comConfirmacao(confirmarAlertas) }),
   });
   syncChannel.publish('solicitacoes', { action: 'approved' });
   syncChannel.publish('aprovacoes', { action: 'changed' });
@@ -156,15 +170,20 @@ export async function getSolicitacao(id: ID): Promise<Solicitacao> {
  *
  * @param id - ID da solicitação
  * @param data - Campos a atualizar (parcial)
+ * @param confirmarAlertas - Chaves dos choques de horário confirmados (RD-01)
  */
-export async function updateSolicitacao(id: ID, data: Partial<SolicitacaoPayload>): Promise<Solicitacao> {
+export async function updateSolicitacao(
+  id: ID,
+  data: Partial<SolicitacaoPayload>,
+  confirmarAlertas: string[] = [],
+): Promise<Solicitacao> {
   logger.debug('=== updateSolicitacao ===');
   logger.debug('ID:', id);
   logger.debug('Data:', data);
 
   const result = await fetchAPI<Solicitacao>(`/solicitacoes/${id}/`, {
     method: 'PATCH',
-    body: JSON.stringify(data),
+    body: JSON.stringify({ ...data, ...comConfirmacao(confirmarAlertas) }),
   });
   syncChannel.publish('solicitacoes', { action: 'updated' });
   syncChannel.publish('availability', { action: 'changed' });
@@ -283,11 +302,15 @@ export async function cancelarNaAgenda(id: ID): Promise<PublishResult> {
  * Aprovar múltiplas solicitações em lote.
  *
  * @param ids - IDs das solicitações a aprovar
+ * @param confirmarAlertas - Chaves dos choques de horário confirmados (RD-01)
  */
-export async function approveSolicitacoesBatch(ids: ID[]): Promise<BatchOperationResult> {
+export async function approveSolicitacoesBatch(
+  ids: ID[],
+  confirmarAlertas: string[] = [],
+): Promise<BatchOperationResult> {
   const result = await fetchAPI<BatchOperationResult>('/solicitacoes/batch-approve/', {
     method: 'POST',
-    body: JSON.stringify({ ids }),
+    body: JSON.stringify({ ids, ...comConfirmacao(confirmarAlertas) }),
   });
   syncChannel.publish('solicitacoes', { action: 'batch_approved' });
   syncChannel.publish('aprovacoes', { action: 'changed' });

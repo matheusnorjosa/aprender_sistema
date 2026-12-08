@@ -231,7 +231,8 @@ versões atrás.)*
 - `GET /api/availability/check/` e `POST /api/availability/check-many/` (rotas `availability-check` / `availability-check-many` em `apps/core/urls.py`) — autorização
   por `can_check_availability_for_others` (`views_availability.py`), distinta da regra
   de leitura acima. A resposta separa `conflicts` (barra: sobreposição, bloqueio, deslocamento)
-  de `warnings` (só avisa; hoje sempre vazio). O limite diário (M) não impede nada desde
+  de `warnings` (só avisa: o choque de horário `C`, que a criação pede para confirmar; a
+  `check-many/` aceita `projetos_ids` e `is_online`, 07/12/2026). O limite diário (M) não impede nada desde
   02/10/2026 e não é mais emitido desde 05/10/2026, por decisão do dono
   ([regras-disponibilidade.spec](./specs/domain/regras-disponibilidade.spec.md)).
 

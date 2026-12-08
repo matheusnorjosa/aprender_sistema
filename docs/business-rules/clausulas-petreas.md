@@ -35,9 +35,17 @@ Ver [Política de Aprovação (PA)](politica-aprovacao.md).
 
 Ver [Regras de Disponibilidade (RD)](regras-disponibilidade.md).
 
-- Não-sobreposição de eventos
+- Não-sobreposição de eventos, salvo o choque de horário que **avisa e salva com confirmação**
+  (online no fluxo SUPER; presencial na mesma cidade com projetos diferentes)
 - Bloqueios totais (T) e parciais (P)
 - Buffer de deslocamento (D)
+- Decisão do dono de 02/12/2026: "mesma pessoa, mesmo horário, mesmo município, projetos
+  diferentes: o sistema avisa ('isto parece um combo; confirma?') e deixa salvar"
+- Decisão do dono de 07/12/2026, sobre o online: "no fluxo SUPER, ele avisa e deixa seguir para
+  ser aprovado ou não pela gerência. no fluxo NÃO_SUPER não deixa acontecer quando forem no mesmo
+  horarios no mesmo dia"; um online e um presencial: "para fluxo SUPER, avisa e vai para
+  aprovação. Para fluxo NAO_SUPER, barra"; alcance: "Para projetos diferentes e projetos iguais";
+  NAO_SUPER presencial confirmado: "Aprovado, com marca"
 - Não há limite de horas por dia na agenda: desde 05/10/2026 o RD-05 é só o teto por evento da
   contagem de horas de formação e o motor não emite mais o conflito M
 

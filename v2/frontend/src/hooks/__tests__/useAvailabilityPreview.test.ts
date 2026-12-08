@@ -225,4 +225,47 @@ describe('useAvailabilityPreview', () => {
     });
     expect(result.current.status).toBe('ok');
   });
+
+  test('choque que só avisa (C): sai em `choques`, com o nome, e não em `avisos`', async () => {
+    const choque = {
+      code: 'C',
+      title: 'Choque de horário',
+      detail: 'Conflita com evento aprovado #5. Há evento online.',
+      ref_id: 5,
+      chave: 'k1',
+      caso: 'online',
+      confirmado: false,
+    };
+    checkAvailabilityManyMock.mockResolvedValue({
+      ok: true,
+      results: [{ usuario_id: 99, ok: true, conflicts: [], warnings: [choque] }],
+    });
+    const { result } = renderHook(() => useAvailabilityPreview(baseInput({ projetosIds: [7], isOnline: true })));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(DEBOUNCE);
+    });
+    expect(result.current).toEqual({
+      status: 'ok',
+      choques: [{ ...choque, usuario_id: 99, usuario_nome: 'Bruno Formador' }],
+    });
+    expect(checkAvailabilityManyMock.mock.calls[0]?.[0]).toMatchObject({ projetos_ids: [7], is_online: true });
+  });
+
+  test('trocar o projeto ou o online refaz a checagem', async () => {
+    checkAvailabilityManyMock.mockResolvedValue({ ok: true, results: [] });
+    const { rerender } = renderHook(({ p }) => useAvailabilityPreview(p), {
+      initialProps: { p: baseInput({ projetosIds: [7], isOnline: false }) },
+    });
+    for (const p of [
+      baseInput({ projetosIds: [7], isOnline: false }),
+      baseInput({ projetosIds: [8], isOnline: false }),
+      baseInput({ projetosIds: [8], isOnline: true }),
+    ]) {
+      rerender({ p });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(DEBOUNCE);
+      });
+    }
+    expect(checkAvailabilityManyMock).toHaveBeenCalledTimes(3);
+  });
 });

@@ -47,7 +47,7 @@ jobs:
           # Suíte toda do Vitest (em partes) quando muda dependência ou configuração: package.json,
           # package-lock.json, .npmrc, config do Vite/Vitest, tsconfig, setup dos testes, este
           # workflow ou a action de setup do Node. Senão, só o que o PR muda (frontend-unit).
-          TODA_SUITE_REGEX='^(v2/frontend/(package(-lock)?\.json|\.npmrc|vitest\.config\.[^/]+|vite\.config\.[^/]+|tsconfig[^/]*\.json|src/test/setup\.ts)|\.github/actions/setup-node-deps/.*)$'
+          TODA_SUITE_REGEX='^(v2/frontend/(package(-lock)?\.json|\.npmrc|vitest\.config\.[^/]+|vite\.config\.[^/]+|tsconfig[^/]*\.json|src/test/setup\.ts)|\.github/workflows/frontend-ci\.yml|\.github/actions/setup-node-deps/.*)$'
           FRONTEND_REGEX='^(v2/frontend/|\.github/actions/setup-node-deps/|\.github/workflows/frontend-ci\.yml$|v2/scripts/react-doctor-gate\.mjs$|v2/backend/apps/dev_tools/management/commands/seed_frontend_contract_data\.py$)'
           if [ "${{ github.event_name }}" != "pull_request" ] || [ -z "$BASE_SHA" ]; then
             echo "frontend=true" >> "$GITHUB_OUTPUT"

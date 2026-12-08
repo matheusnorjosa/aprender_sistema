@@ -121,7 +121,12 @@ sections = ["FUTURE", "STDLIB", "DJANGO", "THIRDPARTY", "FIRSTPARTY", "LOCALFOLD
 # (core, dev_tools) cobre só uma fatia e reprovaria sozinha; ele vale na junção
 # (`coverage report --fail-under=85` no ci.yaml). Ver v2/docs/analysis/COVERAGE_POLICY.md.
 source = ["apps"]
-branch = true
+# Sem cobertura de ramos: os subprocessos que alguns testes abrem gravam
+# cobertura a partir de outra pasta, não acham este arquivo e gravam só
+# linhas; com `branch = true` aqui, a junção do pytest-cov falha com "Can't
+# combine statement coverage data with branch data" (#2317). O `branch = True`
+# do antigo pytest.ini nunca valeu, então a medição continua a mesma de sempre.
+branch = false
 omit = [
     "*/migrations/*",
     "*/tests/*",

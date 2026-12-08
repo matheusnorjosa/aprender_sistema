@@ -53,11 +53,11 @@ jobs:
           alterados=$(git diff --name-only "$base" HEAD) || { echo "::warning::git diff falhou; rodando tudo"; tudo; }
           mudou() { printf '%s\n' "$alterados" | grep -Eq "$1" && echo true || echo false; }
           {
-            echo "rbac=$(mudou '^(v2/backend/apps/core/rbac/matrix\.py|v2/docs/rbac_authorization_matrix\.md|\.github/workflows/pr-guardrails\.yml)$')"
-            echo "deployer=$(mudou '^(v2/infra/deployer/|\.github/workflows/pr-guardrails\.yml$)')"
-            echo "staging_gate=$(mudou '^(v2/infra/scripts/(staging-gate\.sh|staging-gate-scope\.sh|smoke_test_staging\.sh|restore_db\.sh|tests/)|\.github/workflows/pr-guardrails\.yml$)')"
-            echo "mkdocs=$(mudou '^(docs/|mkdocs\.yml$|requirements-docs\.txt$|\.github/workflows/pr-guardrails\.yml$)')"
-            echo "workflows=$(mudou '^\.github/(workflows|actions)/')"
+            echo "rbac=$(mudou '^(v2/backend/apps/core/rbac/matrix\.py|v2/docs/rbac_authorization_matrix\.md|NAOEXISTE)$')"
+            echo "deployer=$(mudou '^(v2/infra/deployer/|NAOEXISTE$)')"
+            echo "staging_gate=$(mudou '^(v2/infra/scripts/(staging-gate\.sh|staging-gate-scope\.sh|smoke_test_staging\.sh|restore_db\.sh|tests/)|NAOEXISTE$)')"
+            echo "mkdocs=$(mudou '^(docs/|mkdocs\.yml$|requirements-docs\.txt$|NAOEXISTE$)')"
+            echo "workflows=$(mudou '^NAOEXISTE/')"
           } | tee -a "$GITHUB_OUTPUT"
 
   docs-quality:

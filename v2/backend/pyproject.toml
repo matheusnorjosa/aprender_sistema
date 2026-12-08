@@ -116,8 +116,10 @@ sections = ["FUTURE", "STDLIB", "DJANGO", "THIRDPARTY", "FIRSTPARTY", "LOCALFOLD
 # ================================================================
 
 [tool.coverage.run]
-# Piso oficial: 85% (v2/docs/analysis/COVERAGE_POLICY.md). Fica aqui, e não no
-# pytest.ini, porque o coverage.py não lê seções [coverage:*] do pytest.ini.
+# Config de cobertura aqui, e não no pytest.ini: o coverage.py não lê seções
+# [coverage:*] do pytest.ini. O piso de 85% NÃO fica aqui: cada parte do CI
+# (core, dev_tools) cobre só uma fatia e reprovaria sozinha; ele vale na junção
+# (`coverage report --fail-under=85` no ci.yaml). Ver v2/docs/analysis/COVERAGE_POLICY.md.
 source = ["apps"]
 branch = true
 omit = [
@@ -134,7 +136,6 @@ exclude_lines = [
     "if TYPE_CHECKING:",
     "if __name__ == .__main__.:",
 ]
-fail_under = 85
 show_missing = true
 skip_covered = false
 

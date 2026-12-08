@@ -1,29 +1,39 @@
 # Reference — Tables
 
-Use `useTableFilters` (`v2/frontend/src/hooks/useTableFilters.ts`) for consistent
-filter/pagination behavior.
+Every table is `ResponsiveTable` (`v2/frontend/src/components/ResponsiveTable.tsx`), the only file allowed to import
+antd's `Table` (lint in `v2/frontend/eslint.config.js`). No page scrolls horizontally at 360/768/1024/1280 px: each
+column has a priority, and what doesn't fit goes to the expanded row.
+
+Use `useTableFilters` (`v2/frontend/src/hooks/useTableFilters.ts`) for consistent filter/pagination behavior.
 
 ```tsx
-import { useTableFilters } from '../hooks/useTableFilters';
+import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../components/ResponsiveTable';
+import { useTableFilters } from '../../hooks/useTableFilters';
+
+const columns: ColunaResponsiva<MyRow>[] = [
+  { title: 'Nome', dataIndex: 'nome', ellipsis: true }, // always visible
+  { title: 'Cidade', dataIndex: 'cidade', responsive: VISIVEL_A_PARTIR.md }, // from 768 px
+];
 
 // 3 type params <Filters, Row, Stats>; defaultFilters + listFn are required.
-const {
-  data, loading, filters, setFilters,
-  pagination, handleTableChange, handleClearFilters,
-} = useTableFilters<MyFilters, MyRow, MyStats>({
+const { data, loading, pagination, handleTableChange } = useTableFilters<MyFilters, MyRow, MyStats>({
   defaultFilters: { status: 'pendente' },
   listFn: listSolicitacoes,
   buildParams: (f) => ({ ...(f.status && { status: f.status }) }),
 });
 
-<Table
-  dataSource={data}
+<ResponsiveTable<MyRow>
   columns={columns}
+  dataSource={data}
+  rowKey="id"
+  nomeDaLinha={(row) => row.nome} // required: names the expand button
   loading={loading}
-  pagination={pagination}
-  onChange={handleTableChange}
+  pagination={{ ...pagination, onChange: handleTableChange }}
 />
 ```
+
+`ResponsiveTable` takes no `scroll` and no `fixed` column. Give `width` only to narrow columns and `ellipsis` to text
+columns.
 
 Filter param names must match the backend FilterSet field exactly — a name the FilterSet
 doesn't declare is silently ignored (no error, empty filter). Check the relevant FilterSet
@@ -32,19 +42,19 @@ or `municipio_id` before wiring the query param.
 
 ## Empty / loading / error states
 
-Always handle all three — never a blank screen. Keep the `Table` mounted while it loads:
-`loading` overlays the current rows, so the page doesn't collapse to a spinner and jump back
-(layout shift). The empty state goes in `locale.emptyText`, not in an early return, which
-would also replace the table during the first load:
+Always handle all three — never a blank screen. Keep the table mounted: `loading` overlays the current rows, a list
+failure goes in `erro` (with `onTentarDeNovo` for the retry button) and the empty state in `locale.emptyText`. An early
+return would replace the table and shift the layout.
 
 ```tsx
-if (error) return <Alert type="error" message={error} showIcon />;
-return (
-  <Table
-    dataSource={data}
-    columns={columns}
-    loading={loading}
-    locale={{ emptyText: <Empty description="Nenhuma solicitação encontrada" /> }}
-  />
-);
+<ResponsiveTable<MyRow>
+  columns={columns}
+  dataSource={data}
+  rowKey="id"
+  nomeDaLinha={(row) => row.nome}
+  loading={loading}
+  erro={erroDaLista}
+  onTentarDeNovo={() => void refresh()}
+  locale={{ emptyText: <Empty description="Nenhuma solicitação encontrada" /> }}
+/>
 ```

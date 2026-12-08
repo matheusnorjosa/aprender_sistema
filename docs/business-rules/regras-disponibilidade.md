@@ -38,7 +38,7 @@ Mesma pessoa, no mesmo dia, com horários que se cruzam, mesmo que só em parte.
 | Um choque que alguém já confirmou | não volta a barrar quando um dos dois eventos for editado ou aprovado, enquanto horário, cidade, online e projetos dos dois não mudarem |
 
 Quem confirma fica registrado no evento; quem aprova só confirma de novo o que mudou. Detalhe técnico:
-[regras-disponibilidade.spec](../../v2/docs/specs/domain/regras-disponibilidade.spec.md).
+[regras-disponibilidade.spec](https://github.com/matheusnorjosa/aprender_sistema/blob/main/v2/docs/specs/domain/regras-disponibilidade.spec.md).
 
 ## RD-02: Bloqueio Total (T)
 

@@ -449,6 +449,11 @@ jobs:
           echo "${ACTIONLINT_SHA256}  ${arq}" | sha256sum -c -
           tar -xzf "$arq" actionlint
       - name: actionlint
+        env:
+          # Só warning e error do shellcheck reprovam. Os de estilo e info (ex.: SC2129, agrupar
+          # redirecionamentos; SC2016 em `pg_isready` entre aspas simples de propósito) não são
+          # defeito e ficavam como ruído (11 no primeiro run, nenhum bug).
+          SHELLCHECK_OPTS: -S warning
         run: ./actionlint -color
 
   # O check exigido. `always()`: roda mesmo com o run cancelado (pulado = sucesso para o GitHub).

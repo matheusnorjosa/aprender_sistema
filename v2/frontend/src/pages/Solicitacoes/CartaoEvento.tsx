@@ -175,6 +175,17 @@ export default function CartaoEvento({
   const [municipioLookupHasResults, setMunicipioLookupHasResults] = useState<boolean | null>(null);
   const [detalhesAbertos, setDetalhesAbertos] = useState(false);
   const horarios = useRef(new Map<number, HorarioDoEventoHandle>());
+  // Horários que o conflito de agenda barra: enquanto houver um, o cartão não mostra a "Situação".
+  const [barrados, setBarrados] = useState<Record<number, boolean>>({});
+  const travar = useCallback(
+    (chaveDoHorario: number, idDoMotivo: string | null, barrado: boolean): void => {
+      onTrava(chaveDoHorario, idDoMotivo);
+      setBarrados((atuais) =>
+        (atuais[chaveDoHorario] ?? false) === barrado ? atuais : { ...atuais, [chaveDoHorario]: barrado },
+      );
+    },
+    [onTrava],
+  );
 
   const mudar = useCallback((parcial: Partial<FormDataType>): void => onChange(chave, parcial), [chave, onChange]);
   const mudarHorario = useCallback(
@@ -597,7 +608,7 @@ export default function CartaoEvento({
             total={dados.horarios.length}
             onChange={mudarHorario}
             me={me}
-            onTrava={onTrava}
+            onTrava={travar}
             confirmadas={confirmadas}
             onConfirmarChoques={onConfirmarChoques}
             erroDoEnvio={errosDoEnvio.porHorario[horario.chave] ?? null}
@@ -699,7 +710,7 @@ export default function CartaoEvento({
         />
       </Form>
 
-      {situacao.length > 0 && (
+      {situacao.length > 0 && !Object.values(barrados).includes(true) && (
         <p className="mb-0">
           <Text strong>Situação: </Text>
           {situacao.map((texto, i) => (

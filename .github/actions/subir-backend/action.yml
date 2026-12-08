@@ -87,10 +87,15 @@ runs:
         done
 
         compose exec -T web python manage.py migrate --noinput
-        # shellcheck disable=SC2086  # EXEC_ENV são flags separadas de propósito
-        while IFS= read -r seed; do
-          seed="$(printf '%s' "$seed" | tr -d '\r' | sed 's/^ *//; s/ *$//')"
-          [ -z "$seed" ] && continue
+        # A lista é lida inteira antes do laço: dentro de um `while read`, o `compose exec` consumia
+        # o resto da entrada e só o primeiro seed rodava (prova do #2319).
+        mapfile -t lista_seeds < <(printf '%s\n' "$SEEDS" | tr -d '\r' | sed 's/^ *//; s/ *$//' | grep -v '^$')
+        if [ "${#lista_seeds[@]}" -eq 0 ]; then
+          echo "::error::subir-backend: nenhum seed informado"
+          exit 1
+        fi
+        for seed in "${lista_seeds[@]}"; do
           echo "seed: manage.py $seed"
-          compose exec -T $EXEC_ENV web python manage.py $seed
-        done <<< "$SEEDS"
+          # shellcheck disable=SC2086  # EXEC_ENV e o seed são palavras separadas de propósito
+          compose exec -T $EXEC_ENV web python manage.py $seed </dev/null
+        done

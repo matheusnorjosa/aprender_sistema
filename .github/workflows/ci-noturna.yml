@@ -1,0 +1,330 @@
+name: CI noturna
+
+# P11 (07/12/2026): o Vitest completo (com o piso de cobertura) e o checklist (Playwright contra o
+# backend real) saíram do PR e rodam aqui, uma vez por noite, sobre a ponta da main. No PR fica só
+# o Vitest dos testes afetados (frontend-ci.yml). O promote.yml recusa release cujo commit não tem
+# uma execução verde deste workflow (salvo release que já esteve em produção).
+#
+# - schedule: só roda se a main mudou desde a última execução verde (mesmo commit = nada a testar).
+# - workflow_dispatch: roda sempre. Para promover um commit que a noturna ainda não viu:
+#     gh workflow run ci-noturna.yml --ref <tag da release>
+# - Vermelho abre (ou comenta) a issue "CI noturna vermelha"; verde fecha. Cron não é visto por
+#   ninguém: sem a issue, a falha só apareceria na hora do promote.
+# - Nenhum job aqui leva [required]: não há PR, e o check_required_checks.py acusaria rótulo falso.
+
+on:
+  schedule:
+    # 06:17 UTC = 03:17 America/Fortaleza. Fora da hora cheia, quando o agendador atrasa menos.
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-noturna-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NPM_CONFIG_PREFER_OFFLINE: 'true'
+  NPM_CONFIG_AUDIT: 'false'
+  NPM_CONFIG_FUND: 'false'
+
+jobs:
+  decidir:
+    name: "[nightly] decidir"
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      rodar: ${{ steps.d.outputs.rodar }}
+    steps:
+      - id: d
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENTO: ${{ github.event_name }}
+        # Falha fechada: erro na API conta como "rodar". Uma execução verde que só pulou também
+        # conta como verde, mas ela só pula quando já existe uma verde de verdade no mesmo commit.
+        run: |
+          set -uo pipefail
+          if [ "$EVENTO" != "schedule" ]; then
+            echo "Disparo manual ($EVENTO): roda sempre."
+            echo "rodar=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! verdes=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci-noturna.yml/runs?head_sha=${GITHUB_SHA}&status=success&per_page=100" \
+                 --jq "[.workflow_runs[] | select(.id != ${GITHUB_RUN_ID})] | length"); then
+            echo "::warning::não consegui consultar as execuções anteriores; rodando os testes"
+            echo "rodar=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "${verdes:-0}" -gt 0 ]; then
+            echo "A main não mudou desde a última execução verde (${GITHUB_SHA}): nada a testar."
+            echo "rodar=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Commit ${GITHUB_SHA} ainda sem execução verde: rodando."
+            echo "rodar=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  # Vitest completo em 3 partes, com cobertura sem o piso em cada parte; o piso de vitest.config.ts
+  # vale uma vez só, na junção. Medido no #2311 (runner de 4 vCPU): em 2 partes, a maior levou 28 min;
+  # em 3, cada uma deve ficar perto de 16, com folga para o runner de 2 vCPU do repositório privado.
+  vitest:
+    name: "[nightly] vitest (parte ${{ matrix.shard }}/${{ strategy.job-total }})"
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    needs: decidir
+    if: ${{ !cancelled() && needs.decidir.outputs.rodar != 'false' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+
+    defaults:
+      run:
+        working-directory: v2/frontend
+
+    steps:
+    - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v4
+
+    - uses: ./.github/actions/setup-node-deps
+
+    - name: Vitest com cobertura (parte ${{ matrix.shard }}/${{ strategy.job-total }}, sem o piso)
+      run: >-
+        npx vitest run --coverage
+        --coverage.thresholds.statements=0 --coverage.thresholds.branches=0
+        --coverage.thresholds.functions=0 --coverage.thresholds.lines=0
+        --reporter=default --reporter=github-actions --reporter=blob
+        --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+
+    # `overwrite`: um `gh run rerun --failed` refaz a parte com o mesmo nome de artefato.
+    # 7 dias: a junção de um re-run usa os relatórios das partes que passaram na tentativa anterior.
+    - name: Upload do relatório da parte (blob)
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v4
+      with:
+        name: vitest-blob-${{ matrix.shard }}
+        path: v2/frontend/.vitest-reports/
+        include-hidden-files: true
+        if-no-files-found: error
+        overwrite: true
+        retention-days: 7
+
+  vitest-junta:
+    name: "[nightly] vitest completo (junção e piso de cobertura)"
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    needs: [decidir, vitest]
+    if: ${{ !cancelled() && needs.decidir.outputs.rodar != 'false' && needs.vitest.result == 'success' }}
+
+    defaults:
+      run:
+        working-directory: v2/frontend
+
+    steps:
+    - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v4
+
+    - uses: ./.github/actions/setup-node-deps
+
+    - name: Baixar os relatórios das partes
+      uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+      with:
+        pattern: vitest-blob-*
+        path: v2/frontend/.vitest-reports
+        merge-multiple: true
+
+    # Não poder medir não é aprovar: sem as 3 partes, a junção cobriria só parte da suíte. O 3
+    # acompanha a matrix de `vitest`; mudou lá, muda aqui.
+    - name: Conferir que chegaram as 3 partes
+      run: |
+        ls .vitest-reports
+        for i in 1 2 3; do
+          if [ ! -f ".vitest-reports/blob-$i-3.json" ]; then
+            echo "::error::Falta o relatório da parte $i/3. Os relatórios expiram em 7 dias; depois disso, use 'Re-run all jobs'."
+            exit 1
+          fi
+        done
+
+    # `--coverage` é o que aplica o piso de vitest.config.ts na junção: sem ele, o piso some calado.
+    - name: Juntar as partes e aplicar o piso de cobertura (vitest.config.ts)
+      run: npx vitest run --merge-reports --coverage
+
+  # Checklist (meta/a11y/security, contrato funcional e sem rolagem horizontal) em 2 partes, cada
+  # uma com o próprio backend (eram 3 no PR). Medido no #2311, numa parte só: 31 e 48 min no runner
+  # de 4 vCPU, sem folga para o de 2 vCPU do repositório privado.
+  checklist:
+    name: "[nightly] checklist (parte ${{ matrix.shard }}/${{ strategy.job-total }})"
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    needs: decidir
+    if: ${{ !cancelled() && needs.decidir.outputs.rodar != 'false' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    env:
+      CHECKLIST_PLAYWRIGHT_WORKERS: '2'
+
+    defaults:
+      run:
+        working-directory: v2/frontend
+
+    steps:
+    - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v4
+
+    - uses: ./.github/actions/setup-node-deps
+
+    - name: Cache Playwright browsers
+      uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: ${{ runner.os }}-playwright-${{ hashFiles('v2/frontend/package-lock.json') }}
+
+    - name: Install Playwright browsers
+      # Só o BROWSER — SEM --with-deps. Diagnóstico (log do run 32291923049): o
+      # flake NÃO era o download do browser; era o `apt-get` do --with-deps
+      # pendurando num mirror lento do Ubuntu (azure.archive.ubuntu.com, ~59kB/s:
+      # 3min só de update, depois hang instalando uma fonte → timeout de 10min).
+      # A imagem ubuntu-26.04 do GitHub já traz as libs de sistema dos browsers
+      # (actions/runner-images), então --with-deps era redundante E a fonte do
+      # flake. O browser é cacheado (cache-hit = segundos); retry leve cobre um
+      # hang raro do CDN do Playwright.
+      run: |
+        for attempt in 1 2 3; do
+          timeout 180 npx playwright install chromium && exit 0
+          echo "tentativa $attempt do install do browser falhou; retry em 10s…"
+          sleep 10
+        done
+        echo "playwright install (browser) falhou após 3 tentativas" >&2
+        exit 1
+
+    - name: Start backend services for functional contract checklist
+      working-directory: .
+      run: |
+        cp v2/infra/.env.example v2/infra/.env
+        DB_NAME="$(grep -m1 '^DB_NAME=' v2/infra/.env | cut -d'=' -f2- | tr -d '\r')"
+        DB_USER="$(grep -m1 '^DB_USER=' v2/infra/.env | cut -d'=' -f2- | tr -d '\r')"
+        DB_PASSWORD="$(grep -m1 '^DB_PASSWORD=' v2/infra/.env | cut -d'=' -f2- | tr -d '\r')"
+
+        if [ -z "$DB_NAME" ] || [ -z "$DB_USER" ] || [ -z "$DB_PASSWORD" ]; then
+          echo "DB_* variables could not be parsed from v2/infra/.env"
+          exit 1
+        fi
+
+        {
+          echo "POSTGRES_DB=$DB_NAME"
+          echo "POSTGRES_USER=$DB_USER"
+          echo "POSTGRES_PASSWORD=$DB_PASSWORD"
+        } >> v2/infra/.env
+
+        export IMAGE_TAG=latest
+        # Sem reciclagem de worker do gunicorn só neste job: com max_requests=1000, o checklist
+        # reciclava workers no meio do run e o proxy do Vite devolvia "socket hang up" (500) em
+        # 1-2 requisições por run, a maior fonte de flaky do checklist (medido em 12/11/2026).
+        export GUNICORN_MAX_REQUESTS=0
+        compose() {
+          docker compose -f v2/infra/docker-compose.yml -f v2/infra/docker-compose.override.yml "$@"
+        }
+
+        compose up -d --build db redis web
+
+        for i in $(seq 1 60); do
+          if compose exec -T db sh -lc 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"' >/dev/null 2>&1; then
+            echo "PostgreSQL is ready"
+            break
+          fi
+          if [ "$i" -eq 60 ]; then
+            echo "PostgreSQL did not become ready in time"
+            compose logs db
+            exit 1
+          fi
+          sleep 2
+        done
+
+        for i in $(seq 1 30); do
+          if compose exec -T web getent hosts db >/dev/null 2>&1; then
+            echo "Web can resolve db service"
+            break
+          fi
+          if [ "$i" -eq 30 ]; then
+            echo "Web could not resolve db service in time"
+            compose logs web db
+            exit 1
+          fi
+          sleep 1
+        done
+
+        compose exec -T web python manage.py migrate --noinput
+        compose exec -T web python manage.py seed_frontend_contract_data
+
+    - name: Run checklist tests (parte ${{ matrix.shard }}/${{ strategy.job-total }})
+      run: npm run test:checklist -- --workers=${CHECKLIST_PLAYWRIGHT_WORKERS} --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+      env:
+        STRICT_SECURITY_HEADERS: '0'
+
+    - name: Stop backend services used by checklist
+      if: always()
+      working-directory: .
+      run: IMAGE_TAG=latest docker compose -f v2/infra/docker-compose.yml -f v2/infra/docker-compose.override.yml down -v || true
+
+    - name: Upload test results
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v4
+      if: always()
+      continue-on-error: true
+      with:
+        name: checklist-test-results-${{ matrix.shard }}
+        path: v2/frontend/test-results
+        if-no-files-found: ignore
+        overwrite: true
+        retention-days: 7
+
+  # Veredito da noite. `always()`: roda mesmo com o run cancelado ou com jobs pulados, e só passa
+  # quando (a) a noturna decidiu de propósito não rodar, porque o commit já tem execução verde, ou
+  # (b) Vitest completo e checklist deram success. É a conclusão do run que o promote.yml lê.
+  veredito:
+    name: "[nightly] veredito"
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    needs: [decidir, vitest, vitest-junta, checklist]
+    if: ${{ always() }}
+    permissions:
+      issues: write
+    steps:
+    - name: Conferir e avisar
+      env:
+        GH_TOKEN: ${{ github.token }}
+        DECIDIR: ${{ needs.decidir.result }}
+        RODAR: ${{ needs.decidir.outputs.rodar }}
+        VITEST: ${{ needs.vitest.result }}
+        JUNTA: ${{ needs.vitest-junta.result }}
+        CHECKLIST: ${{ needs.checklist.result }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        TITULO: CI noturna vermelha
+      run: |
+        set -uo pipefail
+        echo "decidir=$DECIDIR rodar=$RODAR vitest=$VITEST junta=$JUNTA checklist=$CHECKLIST"
+        ok=false
+        if [ "$DECIDIR" = "success" ] && [ "$RODAR" = "false" ]; then
+          echo "Commit já tinha execução verde; nada rodou."
+          exit 0
+        fi
+        if [ "$VITEST" = "success" ] && [ "$JUNTA" = "success" ] && [ "$CHECKLIST" = "success" ]; then
+          ok=true
+        fi
+        aberta=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --search "\"$TITULO\" in:title" --json number --jq '.[0].number // empty' || true)
+        if [ "$ok" = "true" ]; then
+          echo "Vitest completo e checklist verdes em ${GITHUB_SHA}."
+          if [ -n "$aberta" ]; then
+            gh issue close "$aberta" -R "$GITHUB_REPOSITORY" --comment "Verde de novo em \`${GITHUB_SHA}\`: $RUN_URL" || true
+          fi
+          exit 0
+        fi
+        corpo="A CI noturna falhou em \`${GITHUB_SHA}\`: $RUN_URL (vitest=$VITEST, junção=$JUNTA, checklist=$CHECKLIST). Enquanto não houver execução verde neste commit, o promote.yml recusa a release dele."
+        if [ -n "$aberta" ]; then
+          gh issue comment "$aberta" -R "$GITHUB_REPOSITORY" --body "$corpo" || echo "::warning::não consegui comentar na issue #$aberta"
+        else
+          gh issue create -R "$GITHUB_REPOSITORY" --title "$TITULO" --body "$corpo" || echo "::warning::não consegui abrir a issue"
+        fi
+        echo "::error::CI noturna vermelha (vitest=$VITEST, junção=$JUNTA, checklist=$CHECKLIST)."
+        exit 1

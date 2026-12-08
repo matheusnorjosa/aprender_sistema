@@ -24,9 +24,10 @@ sozinho **não** diz como o check bloqueia o merge — há três mecanismos (col
   (**sempre reporta**), que só passa quando cada job agregado deu o resultado esperado.
   - `[required] tests` agrega os jobs **condicionais** de backend (rodam só com
     `backend_changed`; fora disso o assert exige `skipped`).
-  - `[required] build/lint do frontend` agrega `frontend lint e build` e as 6 partes do
-    Vitest (`frontend unit (parte N/6)`), e aplica o piso de cobertura na junção.
-  - `[required] checklist tests (meta, a11y, security)` agrega as 3 partes do checklist.
+  - `[required] build/lint do frontend` agrega `frontend lint e build` e o Vitest dos testes
+    afetados (`frontend unit (afetados)`). O Vitest completo, o piso de cobertura e o checklist
+    rodam na CI noturna (`ci-noturna.yml`), e o `promote.yml` recusa release sem execução verde
+    dela (P11, 07/12/2026).
 - **path-filtered — exceção** — jobs com `paths:` no gatilho de `pull_request` não reportam
   em PR fora dos paths → não entram no ruleset sem antes remover o `paths` (ver exceções abaixo).
 
@@ -40,12 +41,10 @@ sozinho **não** diz como o check bloqueia o merge — há três mecanismos (col
 | `[required] backend typecheck (pyright)` | `ci.yaml` | via agregador `[required] tests` |
 | `[required] docker parity (backend)` | `ci.yaml` | via agregador `[required] tests` |
 | `[required] backend migrate-integrity` | `ci.yaml` | via agregador `[required] tests` |
-| `[required] build/lint do frontend` | `frontend-ci.yml` (agregador do lint/build e das partes do Vitest) | ruleset (direto) |
+| `[required] build/lint do frontend` | `frontend-ci.yml` (agregador do lint/build e do Vitest dos afetados) | ruleset (direto) |
 | `[required] frontend lint e build` | `frontend-ci.yml` | via agregador `[required] build/lint do frontend` |
-| `[required] frontend unit (parte N/6)` | `frontend-ci.yml` (matrix) | via agregador `[required] build/lint do frontend` |
+| `[required] frontend unit (afetados)` | `frontend-ci.yml` | via agregador `[required] build/lint do frontend` |
 | `[required] react doctor quality gate` | `frontend-ci.yml` | ruleset (direto) |
-| `[required] checklist tests (meta, a11y, security)` | `frontend-ci.yml` (agregador das partes) | ruleset (direto) |
-| `[required] checklist (parte N/3)` | `frontend-ci.yml` (matrix) | via agregador `[required] checklist tests (meta, a11y, security)` |
 | `[required] dependency review` | `dependency-review-scorecard.yml` | ruleset (direto) |
 | `[required] Python Dependencies` | `security-scan.yml` | ruleset (direto) |
 | `[required] Frontend Dependencies` | `security-scan.yml` | ruleset (direto) |
@@ -56,8 +55,9 @@ sozinho **não** diz como o check bloqueia o merge — há três mecanismos (col
 | `[required] architecture dependency guardrails` | `architecture-guardrails.yml` | ruleset (direto) |
 | `[required] rbac matrix doc drift` | `rbac-doc-drift.yml` | path-filtered — exceção (não no ruleset) |
 
-Os **14** marcados **ruleset (direto)** estão nos `required_status_checks` do ruleset
-`Protect main` (conferido em 17/11/2026 com `gh api .../rulesets`). O `architecture dependency
+Os **13** marcados **ruleset (direto)** estão nos `required_status_checks` do ruleset
+`Protect main` (conferido em 07/12/2026 com `gh api .../rulesets`; o `checklist tests` saiu com o
+checklist para a CI noturna, e o strict "branch atualizada" foi desligado no mesmo dia). O `architecture dependency
 guardrails` entrou depois de perder o path filter do `pull_request`.
 
 > **A composição efetiva do ruleset é uma configuração do GitHub, não um arquivo do

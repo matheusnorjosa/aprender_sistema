@@ -9,7 +9,8 @@ Consultado sob demanda pela skill `ci-github-actions`. Nomes (`name:`) e arquivo
 
 ## Frontend
 
-- **`frontend-ci.yml`** — *frontend-ci*. `build/lint do frontend`, `react doctor quality gate` (exige `--offline`), `checklist tests (meta, a11y, security)`, e `[info] e2e journeys` (Playwright, `continue-on-error: true` — candidato a promover a `[required]`).
+- **`frontend-ci.yml`** — *frontend-ci*. Portão por pasta (`changes`), `build/lint do frontend` (agregador de lint/build e do Vitest do que o PR muda), `react doctor quality gate` (exige `--offline`), e `[info] e2e journeys` (Playwright, `continue-on-error: true` — candidato a promover a `[required]`).
+- **`ci-noturna.yml`** — *CI noturna* (03:17, `schedule` + `workflow_dispatch`). Vitest completo em 3 partes com o piso de cobertura, checklist (meta, a11y, security) em 2 partes e `[nightly] veredito`, que abre/fecha a issue "CI noturna vermelha". Condição do `promote.yml`.
 
 ## Segurança / supply-chain
 

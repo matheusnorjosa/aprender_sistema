@@ -39,7 +39,7 @@ sozinho **não** diz como o check bloqueia o merge — há três mecanismos (col
 | `[required] backend impact` | `ci.yaml` | via agregador `[required] tests` |
 | `[required] backend tests (runner)` | `ci.yaml` | via agregador `[required] tests` |
 | `[required] backend typecheck (pyright)` | `ci.yaml` | via agregador `[required] tests` |
-| `[required] docker parity (backend)` | `ci.yaml` | via agregador `[required] tests` |
+| `[nightly] docker parity (backend)` | `ci-noturna.yml` | veredito da CI noturna, condição do `promote.yml` |
 | `[required] backend migrate-integrity` | `ci.yaml` | via agregador `[required] tests` |
 | `[required] build/lint do frontend` | `frontend-ci.yml` (agregador do lint/build e do Vitest dos afetados) | ruleset (direto) |
 | `[required] frontend lint e build` | `frontend-ci.yml` | via agregador `[required] build/lint do frontend` |
@@ -48,16 +48,16 @@ sozinho **não** diz como o check bloqueia o merge — há três mecanismos (col
 | `[required] dependency review` | `dependency-review-scorecard.yml` | ruleset (direto) |
 | `[required] Python Dependencies` | `security-scan.yml` | ruleset (direto) |
 | `[required] Frontend Dependencies` | `security-scan.yml` | ruleset (direto) |
-| `[required] Container Scan` | `security-scan.yml` | ruleset (direto) |
+| `[weekly] Container Scan` | `security-scan.yml` (só agendado) | fora do PR; o Trivy do `deploy.yaml` barra a tag a cada merge |
 | `[required] Secret Detection` | `security-scan.yml` | ruleset (direto) |
 | `[required] docs quality (links + frontmatter)` | `docs-quality.yml` | ruleset (direto) |
 | `[required] staging gate evidence` | `staging-gate-audit.yml` | ruleset (direto) |
 | `[required] architecture dependency guardrails` | `architecture-guardrails.yml` | ruleset (direto) |
 | `[required] rbac matrix doc drift` | `rbac-doc-drift.yml` | path-filtered — exceção (não no ruleset) |
 
-Os **13** marcados **ruleset (direto)** estão nos `required_status_checks` do ruleset
+Os **12** marcados **ruleset (direto)** estão nos `required_status_checks` do ruleset
 `Protect main` (conferido em 07/12/2026 com `gh api .../rulesets`; o `checklist tests` saiu com o
-checklist para a CI noturna, e o strict "branch atualizada" foi desligado no mesmo dia). O `architecture dependency
+checklist para a CI noturna, e o strict "branch atualizada" foi desligado no mesmo dia; o `Container Scan` saiu em 08/12/2026, com o docker parity e o e2e indo para a noturna). O `architecture dependency
 guardrails` entrou depois de perder o path filter do `pull_request`.
 
 > **A composição efetiva do ruleset é uma configuração do GitHub, não um arquivo do
@@ -77,7 +77,7 @@ Estes checks não bloqueiam merge:
 
 - `[info] backend tests core (runner)` (`ci.yaml`)
 - `[info] backend tests dev_tools (runner)` (`ci.yaml`)
-- `[info] e2e journeys` (`frontend-ci.yml`) — só roda quando o PR toca `v2/frontend/**` (corte de custo, 2026-09)
+- `[nightly] e2e journeys (informativo)` (`ci-noturna.yml`) — saiu do PR no P11 (08/12/2026); não entra no veredito
 - `[info] lighthouse CI` (`frontend-ci.yml`) — idem, path-gated ao frontend (2026-09)
 - `[info] frontend PR report` (`frontend-ci.yml`) — idem; mantém **um** comentário no PR
   (marcador `<!-- as-frontend-report -->`, atualizado a cada push) com o size-limit e o

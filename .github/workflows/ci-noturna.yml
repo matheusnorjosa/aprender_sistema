@@ -1,7 +1,7 @@
 name: CI noturna
 
-# P11 (07/12/2026): o Vitest completo (com o piso de cobertura) e o checklist (Playwright contra o
-# backend real) saíram do PR e rodam aqui, uma vez por noite, sobre a ponta da main. No PR fica só
+# P11 (07–08/12/2026): o Vitest completo (com o piso de cobertura), o checklist (Playwright contra o
+# backend real), o docker parity do backend e o e2e (informativo) saíram do PR e rodam aqui, uma vez por noite, sobre a ponta da main. No PR fica só
 # o Vitest dos testes afetados (frontend-ci.yml). O promote.yml recusa release cujo commit não tem
 # uma execução verde deste workflow (salvo release que já esteve em produção).
 #
@@ -279,14 +279,271 @@ jobs:
         overwrite: true
         retention-days: 7
 
+  e2e-journeys:
+    name: "[nightly] e2e journeys (informativo)"
+    # Saiu do PR no P11 (08/12/2026). Segue informativo: não entra no veredito, enquanto
+    # estabilizamos os ~5 testes residuais com variância entre runs. Após 10+ execuções
+    # estáveis, tirar o `continue-on-error` e exigir no veredito.
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    continue-on-error: true
+    needs: decidir
+    if: ${{ !cancelled() && needs.decidir.outputs.rodar != 'false' }}
+    env:
+      # Dev env: throttle relaxado + FreezeTimeMiddleware habilitado.
+      ENVIRONMENT: 'development'
+      DEBUG_E2E: 'true'
+      INCLUDE_DEV_TOOLS: 'true'
+      JOURNEYS_PLAYWRIGHT_WORKERS: '2'
+
+    defaults:
+      run:
+        working-directory: v2/frontend
+
+    steps:
+    - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v4
+
+    - uses: ./.github/actions/setup-node-deps
+
+    - name: Cache Playwright browsers
+      uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: ${{ runner.os }}-playwright-${{ hashFiles('v2/frontend/package-lock.json') }}
+
+    - name: Install Playwright browsers
+      # Só o BROWSER — SEM --with-deps. Diagnóstico (log do run 32291923049): o
+      # flake NÃO era o download do browser; era o `apt-get` do --with-deps
+      # pendurando num mirror lento do Ubuntu (azure.archive.ubuntu.com, ~59kB/s:
+      # 3min só de update, depois hang instalando uma fonte → timeout de 10min).
+      # A imagem ubuntu-26.04 do GitHub já traz as libs de sistema dos browsers
+      # (actions/runner-images), então --with-deps era redundante E a fonte do
+      # flake. O browser é cacheado (cache-hit = segundos); retry leve cobre um
+      # hang raro do CDN do Playwright.
+      run: |
+        for attempt in 1 2 3; do
+          timeout 180 npx playwright install chromium && exit 0
+          echo "tentativa $attempt do install do browser falhou; retry em 10s…"
+          sleep 10
+        done
+        echo "playwright install (browser) falhou após 3 tentativas" >&2
+        exit 1
+
+    - name: Start backend services and seed E2E data
+      working-directory: .
+      run: |
+        cp v2/infra/.env.example v2/infra/.env
+        # Sobrescreve/adiciona flags específicas de E2E
+        {
+          echo "ENVIRONMENT=development"
+          echo "DEBUG_E2E=true"
+          echo "INCLUDE_DEV_TOOLS=true"
+        } >> v2/infra/.env
+
+        DB_NAME="$(grep -m1 '^DB_NAME=' v2/infra/.env | cut -d'=' -f2- | tr -d '\r')"
+        DB_USER="$(grep -m1 '^DB_USER=' v2/infra/.env | cut -d'=' -f2- | tr -d '\r')"
+        DB_PASSWORD="$(grep -m1 '^DB_PASSWORD=' v2/infra/.env | cut -d'=' -f2- | tr -d '\r')"
+
+        {
+          echo "POSTGRES_DB=$DB_NAME"
+          echo "POSTGRES_USER=$DB_USER"
+          echo "POSTGRES_PASSWORD=$DB_PASSWORD"
+        } >> v2/infra/.env
+
+        export IMAGE_TAG=latest
+        # Mesmo motivo do checklist: sem reciclagem de worker do gunicorn no meio do run.
+        export GUNICORN_MAX_REQUESTS=0
+        compose() {
+          docker compose -f v2/infra/docker-compose.yml -f v2/infra/docker-compose.override.yml "$@"
+        }
+
+        compose up -d --build db redis web
+
+        for i in $(seq 1 60); do
+          if compose exec -T db sh -lc 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"' >/dev/null 2>&1; then
+            break
+          fi
+          if [ "$i" -eq 60 ]; then
+            compose logs db
+            exit 1
+          fi
+          sleep 2
+        done
+
+        for i in $(seq 1 30); do
+          if compose exec -T web getent hosts db >/dev/null 2>&1; then
+            break
+          fi
+          if [ "$i" -eq 30 ]; then
+            compose logs web db
+            exit 1
+          fi
+          sleep 1
+        done
+
+        compose exec -T web python manage.py migrate --noinput
+        # Seed order: seed_rbac (groups + functional permissions base) →
+        # seed_e2e_users (users, municipios, projetos, compras, EquipeGerencia;
+        # internamente chama seed_gerencias se necessário e
+        # seed_functional_permissions com assign_default_groups=True).
+        compose exec -T -e DEBUG_E2E=true -e INCLUDE_DEV_TOOLS=true web python manage.py seed_rbac
+        compose exec -T -e DEBUG_E2E=true -e INCLUDE_DEV_TOOLS=true web python manage.py seed_e2e_users
+
+    - name: Run journeys tests
+      run: npm run test:e2e -- --project=chromium --workers=${JOURNEYS_PLAYWRIGHT_WORKERS}
+      env:
+        CI: 'true'
+
+    - name: Stop backend services
+      if: always()
+      working-directory: .
+      run: IMAGE_TAG=latest docker compose -f v2/infra/docker-compose.yml -f v2/infra/docker-compose.override.yml down -v || true
+
+    - name: Upload Playwright test results
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v4
+      if: always()
+      continue-on-error: true
+      with:
+        name: e2e-journeys-results
+        path: |
+          v2/frontend/test-results
+          v2/frontend/playwright-report
+          v2/frontend/results.xml
+        if-no-files-found: ignore
+        retention-days: 7
+
+  # Docker parity (backend): saiu do PR no P11 (08/12/2026). Pega o "passa no runner, falha no
+  # container". Entra no veredito.
+  docker-parity-backend:
+    name: "[nightly] docker parity (backend)"
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    needs: decidir
+    if: ${{ !cancelled() && needs.decidir.outputs.rodar != 'false' }}
+
+    # Carve-out do reusable _backend-test.yml (#1401): topologia de container
+    # (host.docker.internal, REQUIRE_DOCKER=1, migrate in-container, build buildx)
+    # diverge do setup de runner. Ao bumpar postgres/redis aqui, sincronizar com o
+    # services do reusable (SSOT das versoes).
+    services:
+      postgres:
+        image: postgres:15.13
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: test_aprender
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
+      redis:
+        image: redis:7.4
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 6379:6379
+
+    steps:
+    - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v4
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+    - name: Build backend image (Dockerfile.prod)
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      env:
+        DOCKER_BUILD_RECORD_UPLOAD: false  # v6+ anexaria um artifact por build (FER-58)
+      with:
+        context: ./v2
+        file: ./v2/infra/Dockerfile.prod
+        push: false
+        load: true
+        tags: aprender-backend:ci-parity-${{ github.sha }}
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
+        build-args: |
+          GIT_SHA=${{ github.sha }}
+
+    - name: Run smoke checks inside container
+      env:
+        DJANGO_SETTINGS_MODULE: config.settings
+        ENVIRONMENT: testing
+        DEBUG: "0"
+        SECRET_KEY: test-secret-key-for-ci-only
+        DB_HOST: host.docker.internal
+        DB_PORT: "5432"
+        DB_NAME: test_aprender
+        DB_USER: postgres
+        DB_PASSWORD: postgres
+        REDIS_HOST: host.docker.internal
+        REDIS_PORT: "6379"
+        TZ: America/Fortaleza
+        REQUIRE_DOCKER: "1"
+        GCAL_CLIENT: fake
+        GCAL_SEND_UPDATES: none
+      run: |
+        docker run --rm --add-host host.docker.internal:host-gateway \
+          -e DJANGO_SETTINGS_MODULE \
+          -e ENVIRONMENT \
+          -e DEBUG \
+          -e SECRET_KEY \
+          -e DB_HOST \
+          -e DB_PORT \
+          -e DB_NAME \
+          -e DB_USER \
+          -e DB_PASSWORD \
+          -e REDIS_HOST \
+          -e REDIS_PORT \
+          -e TZ \
+          -e REQUIRE_DOCKER \
+          -e GCAL_CLIENT \
+          -e GCAL_SEND_UPDATES \
+          aprender-backend:ci-parity-${{ github.sha }} \
+          bash -c '
+            set -euo pipefail
+            # Use project baseline to avoid CI drift with hardcoded tool versions.
+            # Note: bash -c (not -lc) preserves the ENV PATH from the Dockerfile,
+            # which includes /opt/venv/bin. Login shell (-l) resets PATH via
+            # /etc/profile, breaking venv-installed commands.
+            pip install --no-cache-dir -r requirements.txt
+            if [ -f requirements-dev.txt ]; then
+              pip install --no-cache-dir -r requirements-dev.txt
+            fi
+            python manage.py migrate --noinput
+            pytest -q --tb=short \
+              apps/core/tests/test_modular_imports.py \
+              apps/core/tests/test_auth_backends.py
+          '
+
+    - name: Validate prod-like env template boots under production guards (#1458)
+      # Reusa a imagem prod recem-buildada: roda `manage.py check` com o
+      # .env.prodlike.example. Se o template regredir e violar um guard de
+      # settings.py:64-95 (ENVIRONMENT=production), o boot aborta (exit 1) e
+      # este job [required] fica vermelho — pega o drift template<->guards (#2).
+      run: |
+        set -euo pipefail
+        # --entrypoint python pula o entrypoint.sh (que espera DB): o check so
+        # precisa importar settings (onde rodam os guards de producao), nao conectar.
+        docker run --rm --entrypoint python \
+          --env-file v2/infra/.env.prodlike.example \
+          aprender-backend:ci-parity-${{ github.sha }} \
+          manage.py check
+
   # Veredito da noite. `always()`: roda mesmo com o run cancelado ou com jobs pulados, e só passa
   # quando (a) a noturna decidiu de propósito não rodar, porque o commit já tem execução verde, ou
-  # (b) Vitest completo e checklist deram success. É a conclusão do run que o promote.yml lê.
+  # (b) Vitest completo, checklist e docker parity deram success. O e2e só aparece no resumo.
+  # É a conclusão do run que o promote.yml lê.
   veredito:
     name: "[nightly] veredito"
     runs-on: ubuntu-26.04
     timeout-minutes: 5
-    needs: [decidir, vitest, vitest-junta, checklist]
+    needs: [decidir, vitest, vitest-junta, checklist, docker-parity-backend, e2e-journeys]
     if: ${{ always() }}
     permissions:
       issues: write
@@ -299,32 +556,34 @@ jobs:
         VITEST: ${{ needs.vitest.result }}
         JUNTA: ${{ needs.vitest-junta.result }}
         CHECKLIST: ${{ needs.checklist.result }}
+        PARIDADE: ${{ needs.docker-parity-backend.result }}
+        E2E: ${{ needs.e2e-journeys.result }}
         RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         TITULO: CI noturna vermelha
       run: |
         set -uo pipefail
-        echo "decidir=$DECIDIR rodar=$RODAR vitest=$VITEST junta=$JUNTA checklist=$CHECKLIST"
+        echo "decidir=$DECIDIR rodar=$RODAR vitest=$VITEST junta=$JUNTA checklist=$CHECKLIST paridade=$PARIDADE e2e(informativo)=$E2E"
         ok=false
         if [ "$DECIDIR" = "success" ] && [ "$RODAR" = "false" ]; then
           echo "Commit já tinha execução verde; nada rodou."
           exit 0
         fi
-        if [ "$VITEST" = "success" ] && [ "$JUNTA" = "success" ] && [ "$CHECKLIST" = "success" ]; then
+        if [ "$VITEST" = "success" ] && [ "$JUNTA" = "success" ] && [ "$CHECKLIST" = "success" ] && [ "$PARIDADE" = "success" ]; then
           ok=true
         fi
         aberta=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --search "\"$TITULO\" in:title" --json number --jq '.[0].number // empty' || true)
         if [ "$ok" = "true" ]; then
-          echo "Vitest completo e checklist verdes em ${GITHUB_SHA}."
+          echo "Vitest completo, checklist e docker parity verdes em ${GITHUB_SHA} (e2e informativo: $E2E)."
           if [ -n "$aberta" ]; then
             gh issue close "$aberta" -R "$GITHUB_REPOSITORY" --comment "Verde de novo em \`${GITHUB_SHA}\`: $RUN_URL" || true
           fi
           exit 0
         fi
-        corpo="A CI noturna falhou em \`${GITHUB_SHA}\`: $RUN_URL (vitest=$VITEST, junção=$JUNTA, checklist=$CHECKLIST). Enquanto não houver execução verde neste commit, o promote.yml recusa a release dele."
+        corpo="A CI noturna falhou em \`${GITHUB_SHA}\`: $RUN_URL (vitest=$VITEST, junção=$JUNTA, checklist=$CHECKLIST, docker parity=$PARIDADE). Enquanto não houver execução verde neste commit, o promote.yml recusa a release dele."
         if [ -n "$aberta" ]; then
           gh issue comment "$aberta" -R "$GITHUB_REPOSITORY" --body "$corpo" || echo "::warning::não consegui comentar na issue #$aberta"
         else
           gh issue create -R "$GITHUB_REPOSITORY" --title "$TITULO" --body "$corpo" || echo "::warning::não consegui abrir a issue"
         fi
-        echo "::error::CI noturna vermelha (vitest=$VITEST, junção=$JUNTA, checklist=$CHECKLIST)."
+        echo "::error::CI noturna vermelha (vitest=$VITEST, junção=$JUNTA, checklist=$CHECKLIST, docker parity=$PARIDADE)."
         exit 1

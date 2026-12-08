@@ -75,7 +75,7 @@ jobs:
           # Ler workflow com YAML de verdade (PyYAML instalado no inicio do job)
           # nao e luxo: a medicao que originou este gate errou duas vezes por
           # regex/glob (`*.yml*` nao casa `ci.yaml`, o arquivo com mais jobs).
-          python v2/backend/scripts/check_required_checks.py --branch main
+          python v2/backend/scripts/check_required_checks.py --branch main --falhar-sem-leitura
 
       # F.1 pela raiz. As duas arvores de ADR compartilham UM espaco de
       # numeracao e nao ha registro central: ha dois ADR-012 desde 2026-05-18, e

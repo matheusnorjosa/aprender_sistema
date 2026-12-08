@@ -242,8 +242,10 @@ jobs:
     name: Tag and GitHub Release
     runs-on: ubuntu-26.04
     timeout-minutes: 10
-    needs: [prepare, build_and_push]
-    if: needs.build_and_push.result == 'success'
+    # Tag e Release so com a imagem assinada: antes, `sign` ficava fora do `needs` e a Release
+    # nascia mesmo com a assinatura falhando (o promote recusava, mas a Release enganava).
+    needs: [prepare, build_and_push, sign]
+    if: needs.build_and_push.result == 'success' && needs.sign.result == 'success'
     permissions:
       # Unico job com contents:write — exclusivo p/ git tag + gh release. #1397.
       contents: write

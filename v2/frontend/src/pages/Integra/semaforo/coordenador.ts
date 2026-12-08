@@ -95,7 +95,7 @@ export function planoDeReferencia(
   a: AncorasDoAno,
   prazos: Parametros['prazos_plano'] = PARAMETROS_PADRAO.prazos_plano,
   formato: 'virtual' | 'presencial' = 'virtual',
-  primeiroContato: number = PARAMETROS_PADRAO.primeiro_contato_sme,
+  primeiroContato: number = PARAMETROS_PADRAO.dias_uteis_primeiro_contato_sme,
 ): { acao: number; data: string }[] {
   const mais = (data: string, dias: number): string => somarDiasUteisComFeriados(data, dias);
   const d: Record<number, string> = {};

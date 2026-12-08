@@ -28,7 +28,7 @@ Valem **mesmo que nenhum hook dispare**. São o piso de qualidade:
 ## Cláusulas Pétreas (CP) — imutáveis
 - **CP-01** Docker-only (`cd v2 && make up`)
 - **CP-02** PA-01..07 — aprovação manual obrigatória para projetos SUPER
-- **CP-03** RD-01..08 — disponibilidade, timezone `America/Fortaleza`
+- **CP-03** RD-01..08 — disponibilidade, timezone `America/Fortaleza`; parte do choque de horário avisa e salva com confirmação (RD-01, 02/12 e 07/12/2026)
 - **CP-04** fluxo: Entender → Planejar → Implementar → Testar
 - **CP-05** v1 congelado (`fix/v1-*` → PR para `main-v1`)
 - **CP-06** conventional commits (`type(scope): message`)

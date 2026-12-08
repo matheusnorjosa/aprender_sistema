@@ -19,8 +19,8 @@ if TYPE_CHECKING:
     from apps.core.models.organizacao import Municipio, Projeto, TipoEvento
     from apps.core.models.usuario import Usuario
 
-# VIR-17 D: último dia do histórico (dado não confiável), no horário de Fortaleza. O roteiro de produção usa esta
-# data (a carga da virada passa a usar no VIR-17 D PR 2).
+# VIR-17 D: último dia do histórico (dado não confiável), no horário de Fortaleza. Usam esta data o roteiro de
+# produção (eventos que já existem) e a carga da virada (eventos que ela cria).
 HISTORICO_ATE = date(2026, 12, 31)
 
 
@@ -320,8 +320,8 @@ class Solicitacao(models.Model):
         ),
     )
     # VIR-17 D (plano mestre de 30/11/2026): evento até HISTORICO_ATE é histórico, dado não confiável. A marca vem
-    # do roteiro de produção (`.update()`, sem mexer em `updated_at` nem no hash do Google); a carga da virada
-    # passa a marcar no VIR-17 D PR 2.
+    # do roteiro de produção (`.update()`, sem mexer em `updated_at` nem no hash do Google), para o que já existe,
+    # e da carga da virada, para o que ela cria (VIR-17 D PR 2).
     # Fora dos formulários: mexer pelo admin gravaria um LogEntry e travaria o evento na virada.
     historico_marcado = models.BooleanField(
         db_default=False,
@@ -331,6 +331,17 @@ class Solicitacao(models.Model):
     )
     historico_marcado_em = models.DateTimeField(null=True, blank=True, editable=False)
     historico_marcado_motivo = models.CharField(max_length=40, blank=True, default="", db_default="", editable=False)
+    # RD-01 com aviso (decisões do dono de 02/12 e 07/12/2026): os choques de horário que alguém confirmou neste
+    # evento, um por pessoa e outro evento: {usuario_id, outro_id, caso, impressao, por, em}. A entrada só vale
+    # enquanto `impressao` for o retrato atual dos dois eventos (`services/choque_horario.py`), conferido na
+    # leitura. Só os caminhos que passam pelo guard (criar, lote, editar, aprovar, aprovar em lote) escrevem aqui.
+    alertas_confirmados = models.JSONField(  # type: ignore[misc]
+        db_default=[],
+        default=list,
+        blank=True,
+        editable=False,
+        verbose_name="Choques de horário confirmados",
+    )
     is_online = models.BooleanField(
         default=False,
         verbose_name="Evento online",

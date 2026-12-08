@@ -52,12 +52,14 @@ from .rbac.policies import (
 from .serializers import SolicitacaoSerializer
 from .serializers.campos import ListaComTeto
 from .services.availability_service import coordenador_ocupante
+from .services.choque_horario import CASO_ONLINE
 from .services.solicitacao_approval import (
     approve_solicitacao,
     batch_approve_solicitacoes,
     batch_reject_solicitacoes,
     reject_solicitacao,
 )
+from .services.solicitacao_availability import GuardResult, resumo_das_confirmacoes
 from .services.solicitacao_create import resolve_initial_status
 from .services.solicitacao_exclusao import (
     esta_no_google,
@@ -130,6 +132,44 @@ class _ExtraParticipantsSerializer(serializers.Serializer):
         if value:
             raise serializers.ValidationError(self._MSG_COORDENADOR_POR_EMAIL)
         return value
+
+
+# Teto de chaves por requisição: o lote de aprovação (100) com folga de várias pessoas e choques por evento.
+_MAX_CHAVES = 2000
+
+
+class _ConfirmarAlertasSerializer(serializers.Serializer):
+    """`confirmar_alertas` (RD-01): as chaves dos avisos de choque de horário que quem salva confirmou.
+
+    Lista, e não sim/não: um aviso que quem salva não viu nunca é aceito.
+    """
+
+    confirmar_alertas = ListaComTeto(
+        child=serializers.CharField(max_length=64), required=False, default=list, max_length=_MAX_CHAVES
+    )
+
+
+def _chaves_confirmadas(data: Any) -> set[str]:
+    entrada = _ConfirmarAlertasSerializer(data=data)
+    entrada.is_valid(raise_exception=True)
+    return set(entrada.validated_data["confirmar_alertas"])
+
+
+def _choque_online_novo(guarda: GuardResult, *, era_online: bool, ficou_online: bool) -> bool:
+    """A própria edição criou o choque online: o evento passou a ser online e há aviso, ainda não confirmado, com
+    outro evento que não é online. Os outros modos de a edição criar choque (data, horário, pessoas, projeto,
+    município) são campo material e já voltam para aprovação. O choque antigo, nunca confirmado, não reabre a
+    aprovação.
+    """
+    return (
+        not era_online
+        and ficou_online
+        and any(
+            a.caso == CASO_ONLINE and not a.confirmado and not a.outro_online
+            for pessoa in guarda.avisos
+            for a in pessoa.avisos
+        )
+    )
 
 
 def _campos_materiais(
@@ -205,10 +245,11 @@ def _projeto_saiu_do_super_depois_da_aprovacao(solicitacao: Solicitacao, projeto
 
 
 def _batch_response_schema(contador: str) -> dict[str, Any]:
-    """Schema OpenAPI da resposta dos lotes: contador + errors[{id, detail, code?, blocked_participants?}].
+    """Schema OpenAPI da resposta dos lotes: contador + errors[{id, detail, code?, blocked_participants?, alertas?}].
 
     `code` (PR B1) vem em decisão própria, fora do escopo e conflito de agenda; neste último o item
     traz também `blocked_participants` (quem está bloqueado e por quê), como na aprovação individual.
+    Na aprovação, o item `alertas_a_confirmar` traz `alertas` (choques de horário a confirmar).
     """
     return {
         "type": "object",
@@ -231,9 +272,11 @@ def _batch_response_schema(contador: str) -> dict[str, Any]:
                                 "edited_by_approver_forbidden",
                                 "out_of_approval_scope",
                                 "availability_conflict",
+                                "alertas_a_confirmar",
                             ],
                         },
                         "blocked_participants": {"type": "array", "items": {"type": "object"}},
+                        "alertas": {"type": "array", "items": {"type": "object"}},
                     },
                     "required": ["id", "detail"],
                 },
@@ -297,12 +340,15 @@ def _erro_do_evento(indice: int, exc: serializers.ValidationError | APIError) ->
 
     `serializers.ValidationError` → `VALIDATION_ERROR` com `errors` por campo (as chaves de sempre do
     POST de 1 evento). `APIError` → o `code` e a mensagem dele; no conflito de agenda,
-    `blocked_participants` no topo do item (como no batch-approve), senão `errors` com os detalhes.
+    `blocked_participants` no topo do item (como no batch-approve); no choque de horário a confirmar,
+    `alertas`; senão `errors` com os detalhes.
     """
     if isinstance(exc, APIError):
         item: dict[str, Any] = {"indice": indice, "code": exc.code, "detail": exc.message}
         if exc.code == "availability_conflict":
             item["blocked_participants"] = exc.details.get("blocked_participants", [])
+        elif exc.code == "alertas_a_confirmar":
+            item["alertas"] = exc.details["alertas"]
         elif exc.details:
             item["errors"] = exc.details
         return item
@@ -316,7 +362,7 @@ def _erro_do_evento(indice: int, exc: serializers.ValidationError | APIError) ->
     }
 
 
-class _BatchIdsSerializer(serializers.Serializer):
+class _BatchIdsSerializer(_ConfirmarAlertasSerializer):
     """
     M11-04 (#1650): valida o TIPO do corpo das ações batch-approve/batch-reject.
 
@@ -327,6 +373,7 @@ class _BatchIdsSerializer(serializers.Serializer):
     Escopo deliberado: valida apenas que `ids` é uma LISTA de inteiros positivos.
     Vazio e limite (>100) continuam a cargo do serviço (`batch_*_solicitacoes`),
     preservando as mensagens de contrato ("obrigatório" / limite de 100).
+    `confirmar_alertas` (RD-01) só vale no batch-approve; o batch-reject ignora.
     """
 
     ids = serializers.ListField(
@@ -641,14 +688,17 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         from .services.solicitacao_availability import enforce_solicitacao_availability
 
         projeto = serializer.validated_data.get("projeto")
+        chaves = _chaves_confirmadas(self.request.data)
         coordenador, initial_status = self._preparar_criacao(serializer)
 
         with transaction.atomic():
             instance = self._gravar_evento(
                 serializer, self.request.data.get("extra_participants", {}), coordenador, initial_status
             )
-            enforce_solicitacao_availability(instance, action="create")
-            self._fechar_evento(instance, initial_status)
+            guarda = enforce_solicitacao_availability(
+                instance, action="create", confirmar_alertas=chaves, por=self.request.user.id
+            )
+            self._fechar_evento(instance, initial_status, confirmados=guarda.confirmados_agora)
 
         logger.info(
             "solicitacao_initial_status_decided",
@@ -706,8 +756,8 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         validar_avaliacao_formador(instance, criando=True, resposta_anterior=None)
         return instance
 
-    def _fechar_evento(self, instance, initial_status, *, lote: bool = False):
-        """Depois da checagem de agenda: o AuditLog de quem nasce aprovado e de quem nasce sem compra.
+    def _fechar_evento(self, instance, initial_status, *, confirmados: list[dict[str, Any]], lote: bool = False):
+        """Depois da checagem de agenda: o AuditLog de quem nasce aprovado, sem compra ou com choque confirmado.
 
         PA-04 (PR 10, decisão do dono de 16/10): quem tem o cadastro de projetos troca o fluxo, com
         registro. O evento que nasce aprovado porque o projeto estava NAO_SUPER fica marcado aqui; com
@@ -715,6 +765,7 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         O evento criado num par sem compra (pendente em qualquer fluxo; pedido do dono, 03/11/2026)
         leva `sem_compra: true`; o que nasce aprovado, `sem_compra: false` (a marca da lista lê o último).
         `lote=True` (POST do lote) marca `details.lote`, como o `batch` do batch-approve.
+        `confirmados`: os choques de horário confirmados na criação (RD-01), em `details.alertas_confirmados`.
         """
         details: dict[str, Any] | None = None
         if initial_status.reason == "sem_compra":
@@ -726,6 +777,9 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
                 "auto_aprovada_por_fluxo": initial_status.fluxo,
                 "sem_compra": False,
             }
+        if confirmados:
+            details = details or {"solicitacao_id": instance.id, "projeto_id": instance.projeto_id}
+            details["alertas_confirmados"] = resumo_das_confirmacoes(confirmados)
         if details is not None:
             # Evento de até três projetos (#2036, VIR-17): o 2º e o 3º só entram no registro quando existem (o de um
             # projeto fica igual).
@@ -960,6 +1014,11 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         "e seguiria confirmado lá. Tire o evento do Google antes de mudar o município ou o projeto."
     )
 
+    _MSG_CHOQUE_ONLINE_NO_GOOGLE = (
+        "Este evento pode estar no Google Agenda: online e com choque de horário, ele voltaria para aprovação "
+        "e seguiria confirmado lá. Tire o evento do Google antes de mudar para online."
+    )
+
     # DEF-30: teto da espera pela trava da linha (task do Google ou aprovação). Abaixo do statement_timeout
     # de produção (30 s), para a edição desistir com 400 "tente de novo", e não com o 500 do statement
     # cancelado, sem prender a thread do gunicorn enquanto o Google está lento.
@@ -1098,6 +1157,17 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         if sem_compra and instance.status == "aprovado" and esta_no_google(instance):
             raise serializers.ValidationError({"non_field_errors": [self._MSG_SEM_COMPRA_NO_GOOGLE]})
 
+        chaves = _chaves_confirmadas(self.request.data)
+
+        def _virou_online_com_choque(guarda: GuardResult) -> bool:
+            return _choque_online_novo(guarda, era_online=old_data["is_online"], ficou_online=instance.is_online)
+
+        def _recusar_choque_online_no_google(guarda: GuardResult) -> None:
+            """RD-01: o choque online novo manda para aprovação; talvez no Google, a edição é recusada antes de
+            pedir a confirmação, como no sem compra."""
+            if old_data["status"] == "aprovado" and _virou_online_com_choque(guarda) and esta_no_google(instance):
+                raise serializers.ValidationError({"non_field_errors": [self._MSG_CHOQUE_ONLINE_NO_GOOGLE]})
+
         with transaction.atomic():
             # Salva as alterações
             serializer.save()
@@ -1135,7 +1205,18 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
                 avaliado_anterior_id=avaliado_anterior_id,
                 aplicavel_antes=avaliar_aplicavel_antes,
             )
-            enforce_solicitacao_availability(instance, action="update")
+            guarda = enforce_solicitacao_availability(
+                instance,
+                action="update",
+                confirmar_alertas=chaves,
+                por=self.request.user.id,
+                antes_de_confirmar=_recusar_choque_online_no_google,
+            )
+            # SUPER aprovada que virou online com choque confirmado agora: "avisa e vai para aprovação" (07/12/2026).
+            if instance.status == "aprovado" and _virou_online_com_choque(guarda):
+                instance.status = "pendente"
+                instance.save(update_fields=["status"])
+                campos_reaprovacao = ["choque_online"]
 
             # PR 10: o AuditLog UPDATE entra na transação da edição. Ele é a prova de "quem editou não
             # decide" (PA-02); gravado fora, um insert que falhasse deixaria a edição sem registro.
@@ -1175,7 +1256,7 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
             }
 
             # Se houver alterações, registra no AuditLog
-            if changed_fields:
+            if changed_fields or guarda.confirmados_agora:
                 client_ip = get_client_ip(self.request)
                 details: dict[str, Any] = {
                     "solicitacao_id": instance.id,
@@ -1185,6 +1266,8 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
                 }
                 if campos_reaprovacao:
                     details["reaprovacao"] = {"campos": campos_reaprovacao}
+                if guarda.confirmados_agora:
+                    details["alertas_confirmados"] = resumo_das_confirmacoes(guarda.confirmados_agora)
                 # A marca `sem_compra` da lista lê o último CREATE/UPDATE que a grava: toda edição que
                 # muda o par grava se ela foi para aprovação por falta de compra (true ou false). O
                 # isento não tem o par conferido (`par_conferido`): não grava, e vale a marca anterior.
@@ -1472,13 +1555,21 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
             "Quem criou a solicitação não a aprova: 403 com code=self_approval_forbidden "
             "(superuser pode; o AuditLog marca autoaprovacao=true). A gerência da Superintendência "
             "(vínculo) só decide projeto do fluxo SUPER da Superintendência: fora disso, 403 com "
-            "code=out_of_approval_scope."
+            "code=out_of_approval_scope. Choque de horário que só avisa e que ninguém confirmou: 409 "
+            "com code=alertas_a_confirmar e `errors.alertas`; repita com as chaves em `confirmar_alertas`."
         ),
-        request=None,
+        request=inline_serializer(
+            "SolicitacaoAprovarRequest",
+            fields={
+                "reason": serializers.CharField(required=False),
+                "confirmar_alertas": serializers.ListField(child=serializers.CharField(), required=False),
+            },
+        ),
         responses={
             200: SolicitacaoSerializer,
             400: COMMON_ERROR_RESPONSES[400],
             403: COMMON_ERROR_RESPONSES[403],
+            409: {"type": "object"},
         },
         tags=["solicitacoes"],
     )
@@ -1492,6 +1583,7 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         """Aprovar solicitação (PA-02; a própria → 403 `self_approval_forbidden`, salvo superuser)."""
         solicitacao = self.get_object()
         justificativa = request.data.get("reason") or request.data.get("justificativa", "")
+        chaves = _chaves_confirmadas(request.data)
 
         # §1 Epic #459: Delegate to service layer
         result = approve_solicitacao(
@@ -1499,6 +1591,7 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
             user=request.user,
             request=request,
             justificativa=justificativa,
+            confirmar_alertas=chaves,
         )
 
         return Response(
@@ -1739,9 +1832,16 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
             "Item que não pode ser aprovado vai para errors[] e o resto segue; a solicitação "
             "do próprio aprovador sai com errors[].code=self_approval_forbidden e, para a gerência "
             "da Superintendência (vínculo), a que não é do fluxo SUPER da Superintendência sai com "
-            "errors[].code=out_of_approval_scope."
+            "errors[].code=out_of_approval_scope. Item com choque de horário a confirmar sai com "
+            "errors[].code=alertas_a_confirmar e errors[].alertas; repita com as chaves em `confirmar_alertas`."
         ),
-        request={"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "integer"}}}},
+        request={
+            "type": "object",
+            "properties": {
+                "ids": {"type": "array", "items": {"type": "integer"}},
+                "confirmar_alertas": {"type": "array", "items": {"type": "string"}},
+            },
+        },
         responses={200: _batch_response_schema("approved")},
         examples=[SOLICITACAO_BATCH_APPROVE_REQUEST, SOLICITACAO_BATCH_APPROVE_RESPONSE],
         tags=["solicitacoes"],
@@ -1778,6 +1878,7 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
             ids=ids,
             user=request.user,
             request=request,
+            confirmar_alertas=set(input_serializer.validated_data["confirmar_alertas"]),
         )
 
         return Response(
@@ -1851,12 +1952,16 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
             "enxergam na checagem de agenda mesmo pendentes: a mesma pessoa em dois deles no mesmo horário "
             "(ou sem o intervalo de deslocamento) é erro. Qualquer erro → 400 `lote_invalido`, nada é "
             "criado e `errors.itens[]` traz `{indice, code, detail}` por evento com problema, mais "
-            "`errors` (campos) ou `blocked_participants` (conflito de agenda, no topo do item). Nada vai "
-            "ao Google Agenda (PA-03)."
+            "`errors` (campos), `blocked_participants` (conflito de agenda, no topo do item) ou `alertas` "
+            "(code=alertas_a_confirmar: choque de horário a confirmar; repita com as chaves em "
+            "`confirmar_alertas`, uma lista só para o lote). Nada vai ao Google Agenda (PA-03)."
         ),
         request=inline_serializer(
             "SolicitacaoLoteRequest",
-            fields={"eventos": SolicitacaoSerializer(many=True)},
+            fields={
+                "eventos": SolicitacaoSerializer(many=True),
+                "confirmar_alertas": serializers.ListField(child=serializers.CharField(), required=False),
+            },
         ),
         responses={
             201: {
@@ -1894,6 +1999,7 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
                                         "detail": {"type": "string"},
                                         "errors": {"type": "object"},
                                         "blocked_participants": {"type": "array", "items": {"type": "object"}},
+                                        "alertas": {"type": "array", "items": {"type": "object"}},
                                     },
                                     "required": ["indice", "code", "detail"],
                                 },
@@ -1912,7 +2018,7 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         Criar vários eventos de uma vez (decisões do dono de 28/10).
 
         POST /api/solicitacoes/lote/
-        Body: {"eventos": [<payload do POST de 1 evento>, ...]} (1 a MAX_EVENTOS_LOTE)
+        Body: {"eventos": [<payload do POST de 1 evento>, ...], "confirmar_alertas": [...]} (1 a MAX_EVENTOS_LOTE)
 
         Response 201: {"eventos": [{"indice": 0, "id": 123, "status": "aprovado"}, ...]}
         Response 400 (`lote_invalido`): nada criado; `errors.itens[]` por evento com problema.
@@ -1922,6 +2028,8 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         Ordem: grava cada evento (savepoint próprio; erro vira erro do evento), trava UMA vez a união
         dos participantes em ordem crescente e checa cada evento com o mapa COMPLETO do lote, para os
         irmãos se enxergarem mesmo pendentes. Qualquer erro levanta dentro do atomic: rollback total.
+        As confirmações de choque só são gravadas depois de checar todos: gravar a de um irmão antes
+        faria o resultado depender da ordem da lista.
         """
         from django.db import transaction
 
@@ -1930,6 +2038,7 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         entrada = _LoteSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
         eventos = entrada.validated_data["eventos"]
+        chaves = _chaves_confirmadas(request.data)
 
         erros: dict[int, dict[str, Any]] = {}
         gravados: list[tuple[int, Solicitacao, Any]] = []
@@ -1952,8 +2061,9 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
             mapa = {instance.pk: indice + 1 for indice, instance, _ in gravados}
             participantes = {u.id for _, instance, _ in gravados for u in guard.collect_participants(instance)[0]}
             guard.lock_participants(sorted(participantes))
+            guardas: dict[int, GuardResult] = {}
             for indice, instance, _ in gravados:
-                resultado = guard.check_solicitacao_availability(instance, lock=False, lote=mapa)
+                resultado = guardas[indice] = guard.check_solicitacao_availability(instance, lock=False, lote=mapa)
                 if resultado.skipped_guests:
                     logger.warning(
                         "availability_guest_check_skipped",
@@ -1976,8 +2086,8 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
                         },
                     )
                 try:
-                    guard.raise_if_blocked(resultado, action="create")
-                except ValidationAPIError as exc:
+                    guard.raise_if_blocked(resultado, action="create", confirmar_alertas=chaves)
+                except APIError as exc:
                     erros[indice] = _erro_do_evento(indice, exc)
 
             if erros:
@@ -1999,8 +2109,9 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
                     details={"itens": itens},
                 )
 
-            for _, instance, initial_status in gravados:
-                self._fechar_evento(instance, initial_status, lote=True)
+            for indice, instance, initial_status in gravados:
+                guard.gravar_confirmacoes(instance, guardas[indice], por=request.user.id)
+                self._fechar_evento(instance, initial_status, confirmados=guardas[indice].confirmados_agora, lote=True)
 
         for _, instance, initial_status in gravados:
             logger.info(

@@ -36,7 +36,7 @@ ficam nas specs vivas (com `status` + `last_verified`) e na skill `aprender-doma
 
 | RD | Tema |
 |----|------|
-| RD-01 | Não-sobreposição de eventos |
+| RD-01 | Não-sobreposição de eventos (parte avisa e salva com confirmação) |
 | RD-02 | Bloqueio total |
 | RD-03 | Bloqueio parcial |
 | RD-04 | Buffer de deslocamento entre municípios |

@@ -2,25 +2,22 @@
  * "Para validar no dia 21" (decisão do dono Q14, 24/11/2026): pauta da reunião de validação, que passou de 07/12 para
  * 21/12/2026 (decisão do dono de 04/12). O "hoje" da demonstração continua 07/12/2026.
  *
- * Cinco partes:
+ * Quatro partes:
  * 1. "Para decidir": só o que o Desenho da Plataforma V3 (d3, 03/12) deixa em aberto e o que o dono ainda não decidiu
  *    (itens marcados "sugestão" nos PDFs, pontos em aberto da ata de 23/11, leituras do protótipo e contradições do
  *    relatório de deslocamento), com o que o protótipo fez por enquanto;
- * 2. "Já respondido": os mesmos cartões, já respondidos pelo documento (o selo cita a página do d3) ou pelo dono (o
- *    selo cita a decisão);
- * 3. quem vê o quê na versão real: a matriz de cargos × telas de `quemVe.ts`, com o que já foi decidido e
+ * 2. quem vê o quê na versão real: a matriz de cargos × telas de `quemVe.ts`, com o que já foi decidido e
  *    as perguntas do mapa de cargos que ainda estão em aberto;
- * 4. de onde virá cada dado (o Aprender Sistema junta os dados de todos os módulos; nenhuma ferramenta
+ * 3. de onde virá cada dado (o Aprender Sistema junta os dados de todos os módulos; nenhuma ferramenta
  *    mantém cadastro próprio);
- * 5. para quem vai cada resultado.
+ * 4. para quem vai cada resultado.
  *
  * Texto fixo, sem dado simulado. Sem nomes de pessoas reais: a ata veio de transcrição automática e o
  * protótipo só usa nomes fictícios; a matriz usa só papéis. Só listas e cartões (a matriz também: um
  * cartão por tela), e a página nunca rola para o lado.
  *
- * As perguntas que o dono respondeu em 25/11 e 26/11 (decisões 30 a 94; a 94 caiu no plano de 02/12; `liberacao/relatorios/integra_decisoes_2026-11-24.md`)
- * ficam com o selo "Decidido (decisão N)"; as que o d3 já respondia (releitura de 04/12), com o selo da fonte
- * ("Segue o documento (d3 pN)" ou "Decidido pelo dono (dd/mm)"). O par "Para decidir" vira "Decidido", com a resposta.
+ * Desde 07/12/2026 a tela mostra só o que está em aberto: o cartão respondido (campo `decidido`, com a resposta e o
+ * número da decisão ou a fonte) continua neste arquivo e não aparece. Para reabrir, tire o `decidido`.
  */
 import type { JSX } from 'react';
 import { Link } from 'react-router';
@@ -38,18 +35,9 @@ interface Ponto {
   origem: string;
   oQueDiz: string;
   prototipo: string;
-  /** A pergunta como foi feita; no cartão decidido, a resposta do dono fica no lugar dela. */
   paraDecidir: string;
-  /**
-   * A pergunta já respondida, com a resposta em palavras simples: pelo número da decisão do dono, ou pela fonte, que vira
-   * o selo ("Segue o documento (d3 p14)", "Decidido pelo dono (04/12)").
-   */
+  /** A resposta, pelo número da decisão do dono ou pela fonte. O cartão com ela fica guardado aqui e não aparece. */
   decidido?: { numero: number; resposta: string } | { fonte: string; resposta: string };
-}
-
-/** O selo do cartão respondido: a decisão do dono pelo número, ou a fonte escrita. */
-function seloDoDecidido(d: NonNullable<Ponto['decidido']>): string {
-  return 'numero' in d ? `Decidido (decisão ${d.numero})` : d.fonte;
 }
 
 interface Tema {
@@ -78,37 +66,50 @@ const TEMAS: Tema[] = [
         },
       },
       {
-        titulo: 'ICA só para a SPE e as gerentes; Pesos e Comparativo só para a SPE',
-        origem: 'Pedido do dono de 03/12/2026 (itens 5 e 6 dos ajustes do ICA)',
+        titulo: 'ICA: quem vê os dados; Pesos e Comparativo só para a SPE',
+        origem: 'Documento do ICA de 07/12/2026, no lugar do pedido do dono de 03/12',
         oQueDiz:
-          'O ICA é da SPE, da Gerente Operacional, das Gerentes Pedagógicas e dos superusuários; a tela de pesos e configuração, só da SPE. Perdem o ICA a Líder do NFP e a Diretoria; perdem as Configurações do ICA (pesos e faixas) e o Comparativo a Gerente Operacional e as Gerentes Pedagógicas.',
+          'A SPE e as Lideranças do NFP veem os dados do ICA, e cada gestor vê a carga só dos coordenadores dele. A decisão de 03/12, que tirava a Líder do NFP do ICA, fica substituída.',
         prototipo:
-          'Desde 03/12/2026 a trava vale de verdade, decidida pelo servidor: o ICA abre para a SPE, as 5 gerentes da Superintendência, a Diretoria e os superusuários; as Configurações do ICA (pesos e faixas) e o Comparativo, só para a SPE e os superusuários. A Diretoria segue a Líder do NFP: abre o ICA, não abre Pesos, Comparativo nem Configurações (decisão do dono de 04/12). Quem digita o endereço de uma tela que a conta não abre vê "Sem acesso a esta tela", com o caminho de volta, e o menu do ICA e o cartão da página da Integra somem para quem não abre. A Líder do NFP ainda vê o ICA: o sistema não sabe qual das 5 gerentes ela é até existir a marca de cargo (decisão 87). Depois da validação de 21/12, a marca de cargo tira a Líder do NFP e a Diretoria do ICA, inclusive da consulta ao remanejamento no Simulador (a decisão de 03/12 vale por cima da decisão 20). O alerta de Sobrecarga não é tela do ICA: continua indo para a SPE, a gestora pedagógica e a Líder do NFP, e a Diretoria recebe junto com a Líder (Requisitos ICA p.5, seção 6; decisão 69). A Tela 4 do Semáforo (Indicadores para a SPE), com a distribuição do ICA na zona 5, é só da SPE e da Gerente Operacional (d3 p18, 10.5: "Público: SPE"; d3 p17, menus).',
-        paraDecidir:
-          'Depois da marca de cargo, a Líder do NFP e a Diretoria (que segue a Líder, 04/12) continuam vendo o tempo de cada município? Hoje ele só aparece na ficha do ICA (decisão 91).',
-      },
-      {
-        titulo: 'Configurações: quem edita os parâmetros do Semáforo',
-        origem: 'Decisão do dono de 03/12/2026 (uma página "Configurações" em cada ferramenta), confirmada em 04/12/2026 × d3 p19 (10.8, Administração)',
-        oQueDiz:
-          'O d3 (p19, 10.8) dá a Administração (Tela 11), com os parâmetros, também à gestora operacional; por decisão do dono (03/12, confirmada em 04/12), só a SPE e os superusuários editam.',
-        prototipo:
-          'As Configurações do ICA, do Semáforo e do Deslocamento são o último item do menu de cada ferramenta e abrem só para a SPE e os superusuários; quem digita o endereço sem poder vê "Sem acesso a esta tela". As do Semáforo são a antiga Administração (Tela 11), com as mesmas abas; as do ICA, os pesos e as faixas; as do Deslocamento, só leitura. Na demonstração, a mudança vale até recarregar a página: gravar de verdade entra na versão real.',
-        paraDecidir: 'A gestora operacional fica sem editar os parâmetros do Semáforo, contra o que o d3 (p19) diz?',
+          'A trava não muda e é decidida pelo servidor: o ICA abre para a SPE, as 5 gerentes da Superintendência, a Diretoria e os superusuários; as Configurações do ICA e o Comparativo, só para a SPE e os superusuários. A demonstração não faz o recorte da Gerente Pedagógica, que depende da marca de cargo (decisão 87).',
+        paraDecidir: 'A Líder do NFP e a Diretoria continuam vendo o tempo de cada município?',
         decidido: {
-          fonte: 'Decidido pelo dono (04/12)',
-          resposta: 'Só a SPE e os superusuários editam, por cima do d3 p19, que dava também à gestora operacional.',
+          fonte: 'Segue o documento (ICA e Mobiliza, 07/12)',
+          resposta: 'Sim, pela ficha do ICA; a tela do Mobiliza é da SPE, da Gerente Operacional, das Gerentes Pedagógicas e dos superusuários.',
         },
       },
       {
-        titulo: 'Quem aprova o remanejamento?',
+        titulo: 'Configurações: quem edita os parâmetros do Semáforo',
+        origem: 'Decisão do dono de 07/12/2026 (segue o documento) × decisões de 03/12 e 04/12; d3 p19 (10.8, Administração)',
+        oQueDiz:
+          'O d3 (p19, 10.8) dá a Administração (Tela 11), com os parâmetros, à SPE e à gestora operacional. O dono tinha deixado só a SPE (03/12 e 04/12) e em 07/12 mandou seguir o documento.',
+        prototipo:
+          'As Configurações do ICA, do Semáforo e do Mobiliza são o último item do menu de cada ferramenta e abrem só para a SPE e os superusuários; quem digita o endereço sem poder vê "Sem acesso a esta tela". As do Semáforo são a antiga Administração (Tela 11), com as mesmas abas; as do ICA, os pesos e as faixas; as do Mobiliza, só leitura. Na demonstração, a mudança vale até recarregar a página: gravar de verdade entra na versão real.',
+        paraDecidir: 'Quem edita os parâmetros do Semáforo na versão real?',
+        decidido: {
+          fonte: 'Decidido pelo dono (07/12)',
+          resposta: 'Na versão real, a SPE e a Gerente Operacional (d3 p19, 10.8). No protótipo, a trava continua: só a SPE e os superusuários.',
+        },
+      },
+      {
+        titulo: 'A Líder do NFP é avisada do remanejamento aplicado?',
         origem: 'PDF do ICA (seções 1 e 4) × decisão da reunião de 23/11',
         oQueDiz:
           'O PDF diz que a Líder do NFP aprova os remanejamentos. Na reunião, a Líder ficou só com papel consultivo, sem aprovação.',
         prototipo:
-          'Segue a decisão 20 (em "Já decidido", abaixo): a gestora pedagógica propõe e a SPE aplica; a Líder do NFP só consulta, e a Diretoria também (04/12). No simulador, o botão é "Aprovar (SPE)", e quem tem acesso aparece como "Você (demonstração)". Ao aplicar, a SPE escolhe a data em que o remanejamento passa a valer (decisão 71). Nos remanejamentos simulados dos semestres anteriores, quem aprovou ainda aparece como "Líder do NFP", como no PDF.',
+          'Segue a decisão 20, revista em 07/12 (documento do ICA; em "Já decidido", abaixo): a gestora pedagógica propõe; a SPE e a Gerente Operacional aprovam e aplicam; a Líder do NFP só consulta, e a Diretoria também (04/12). No simulador, o botão é "Aprovar (SPE ou Gerente Operacional)", e quem tem acesso aparece como "Você (demonstração)". Ao aplicar, quem aplica escolhe a data em que o remanejamento passa a valer (decisão 71). Nos remanejamentos simulados dos semestres anteriores, quem aprovou ainda aparece como "Líder do NFP", como no PDF.',
         paraDecidir:
           'Quem aprova já está decidido. Falta só: a Líder do NFP é avisada de cada remanejamento aplicado? A resposta vale também para a Diretoria (04/12).',
+      },
+      {
+        titulo: 'ICA: a Gerente Pedagógica vê as médias da equipe?',
+        origem: 'Documento do ICA de 07/12/2026',
+        oQueDiz:
+          'Cada Gerente Pedagógica vê só os coordenadores dela e, na tela Por gerência, sem o ICA médio e o resumo. O documento não fala da média e da dispersão (o quanto o ICA varia de um coordenador para outro) que aparecem no Painel, no Histórico e no Simulador.',
+        prototipo:
+          'A demonstração não esconde nada: quem abre o ICA vê a média e a dispersão nas três telas. O recorte da Gerente Pedagógica depende da marca de cargo (decisão 87) e entra na versão real.',
+        paraDecidir:
+          'Na versão real, a média e a dispersão somem para a Gerente Pedagógica nessas três telas, continuam sendo as da equipe toda ou são calculadas só com os coordenadores dela?',
       },
       {
         titulo: 'Quem vê o registro do momento reservado com a Secretaria',
@@ -212,7 +213,7 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'O município inativo continua na carteira do coordenador, mas sem peso. Onde ele aparece, um ⚠️ ao lado do nome, com "Município Inativo" ao passar o mouse. Um lugar só para informar, que alimenta todas as ferramentas.',
         prototipo:
-          'A marca vem do cadastro real: a caixa "Município ativo" em Cadastros > Municípios. Ela alimenta o ICA (o inativo fica na carteira e não pesa) e o Deslocamento (fica fora da soma). O ⚠️ aparece ao lado do nome na Ficha do coordenador, no Simulador, no Histórico, nos Tempos por município e na Soma por coordenador; com o teclado, o aviso aparece ao chegar no ⚠️. O Painel, os Alertas e a visão Por gerência não mostram nome de município inativo. Para mostrar na reunião, é preciso mudar o cadastro de produção, que todos estão usando: só com o OK do dono na hora. Combinar antes qual município (um que esteja numa carteira, sem evento nem pedido no dia e com o Código IBGE preenchido, que o formulário exige, e com o nome e a UF iguais aos da Ficha (o ⚠️ casa pelo nome e pela UF)). Na reunião, desmarcar "Município ativo" dele em Cadastros > Municípios e abrir a Ficha do coordenador. Enquanto estiver desmarcado, ele some das listas de escolha do sistema (ex.: Nova Solicitação): marcar de novo logo depois e conferir que voltou. Os 4 municípios com ações suspensas no relatório (Itagi, Itaparica, Tamandaré e Capivari) só ficam sem peso se estiverem inativos no cadastro. Com o cadastro de produção de 03/12 (nenhum inativo), eles pesam, e o Painel mostra 3 em Sobrecarga, 4 em Atenção, 3 em Adequada, 6 em Capacidade disponível e 1 sem municípios, e não a conta da ata.',
+          'A marca vem do cadastro real: a caixa "Município ativo" em Cadastros > Municípios. Ela alimenta o ICA (o inativo fica na carteira e não pesa) e o Mobiliza (fica fora da soma). O ⚠️ aparece ao lado do nome na Ficha do coordenador, no Simulador, no Histórico, nos Tempos por município e na Soma por coordenador; com o teclado, o aviso aparece ao chegar no ⚠️. O Painel, os Alertas e a visão Por gerência não mostram nome de município inativo. Para mostrar na reunião, é preciso mudar o cadastro de produção, que todos estão usando: só com o OK do dono na hora. Combinar antes qual município (um que esteja numa carteira, sem evento nem pedido no dia e com o Código IBGE preenchido, que o formulário exige, e com o nome e a UF iguais aos da Ficha (o ⚠️ casa pelo nome e pela UF)). Na reunião, desmarcar "Município ativo" dele em Cadastros > Municípios e abrir a Ficha do coordenador. Enquanto estiver desmarcado, ele some das listas de escolha do sistema (ex.: Nova Solicitação): marcar de novo logo depois e conferir que voltou. Os 4 municípios com ações suspensas no relatório (Itagi, Itaparica, Tamandaré e Capivari) só ficam sem peso se estiverem inativos no cadastro. Com o cadastro de produção de 03/12 (nenhum inativo), eles pesam, e o Painel mostra 3 em Sobrecarga, 4 em Atenção, 3 em Adequada, 6 em Capacidade disponível e 1 sem municípios, e não a conta da ata.',
         paraDecidir: 'Nada a decidir: pedido do dono em 03/12.',
         decidido: {
           fonte: 'Decidido pelo dono (03/12)',
@@ -261,9 +262,13 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'A Gerente Operacional mantém a carteira; na ausência dela, a SPE registra (decisão 58). No remanejamento do ICA, a SPE aplica (decisão 20), e o remanejamento aplicado volta para a carteira no Aprender Sistema.',
         prototipo:
-          'No Simulador, a SPE aplica o remanejamento e escolhe a data em que ele passa a valer (decisão 71). No protótipo, a carteira muda na hora; na versão real, muda nessa data. A Gerente Operacional não entra nesse caminho.',
+          'No Simulador, quem aplica o remanejamento escolhe a data em que ele passa a valer (decisão 71). No protótipo, a carteira muda na hora; na versão real, muda nessa data.',
         paraDecidir:
           'Ao aplicar, a SPE já grava a mudança na carteira (decisão 20), ou a Gerente Operacional, que mantém a carteira, é quem grava (decisão 58)?',
+        decidido: {
+          fonte: 'Segue o documento (ICA, 07/12)',
+          resposta: 'A SPE e a Gerente Operacional aprovam e aplicam: quem aplica grava a mudança na carteira.',
+        },
       },
       {
         titulo: 'A gestora com 29 municípios fica sozinha?',
@@ -346,11 +351,11 @@ const TEMAS: Tema[] = [
       },
       {
         titulo: 'Tela 11: os prazos das ações e do 1º contato com a SME',
-        origem: 'Desenho V3, i4 p. 15 (zona 3, Prazos; item E-3 da especificação de fidelidade)',
+        origem: 'Desenho V3, i4 p. 15 (zona 3, Prazos; item E-3 da especificação de fidelidade); desenho de 07/12 (p. 8 e p. 12)',
         oQueDiz:
-          'A zona 3 do desenho tem 8 linhas: além das 6 da tela, "Ações do Plano de Ação: \'atenção\'", 5 dias úteis antes do prazo, e "1º contato com a SME", 5 dias úteis depois de o coordenador ser informado pelos gestores de relacionamento e comercial.',
+          'A zona 3 do desenho tem 8 linhas: além das 6 da tela, "Ações do Plano de Ação: \'atenção\'", 5 dias úteis antes do prazo, e "1º contato com a SME", 5 dias úteis depois de o coordenador ser informado pelos gestores de relacionamento e comercial. No desenho de 07/12, o aviso ao coordenador sai do registro das boas-vindas na Tela 8, e há mais dois prazos: os materiais até 21 dias úteis depois da ordem de fornecimento e as boas-vindas até 7 dias úteis depois da entrega.',
         prototipo:
-          'A zona 3 tem as 8 linhas do desenho, com as duas linhas novas, sem selo: a ação fica em "atenção" 5 dias úteis antes do prazo, e o 1º contato com a SME vence 5 dias úteis depois de o coordenador ser informado. Os dois valores ficam nos parâmetros que o motor das ações e a Tela 7.0 leem.',
+          'A zona 3 tem as 8 linhas do desenho, com as duas linhas novas, sem selo: a ação fica em "atenção" 5 dias úteis antes do prazo, e o 1º contato com a SME vence 5 dias úteis depois de o coordenador ser informado. Salvos ali, o prazo do 1º contato vale nas Telas 7.0, 8, nas Tarefas e no aviso do sino, e o de "atenção", na situação das ações do plano. Os prazos de 21 e 7 dias úteis aparecem na Tela 8; a Tela 11 ainda não tem linha para eles.',
         paraDecidir:
           'As linhas "Ações do Plano de Ação: \'atenção\'" e "1º contato com a SME" entram na zona 3 já na demonstração, mesmo sem efeito visível?',
         decidido: {
@@ -400,21 +405,21 @@ const TEMAS: Tema[] = [
       },
       {
         titulo: 'Tela 8: registro de ocorrência',
-        origem: 'Desenho V3 (p. 9) e d3 (p5, p6, p8, p10 e p19); plano de 02/12, perguntas 16 e 17',
+        origem: 'Desenho V3 (p. 9) e d3 (p5, p6, p8, p10 e p19); plano de 02/12, perguntas 16 e 17; desenho de 07/12 (p. 12)',
         oQueDiz:
-          'Registrar o contato do município em menos de um minuto: de onde veio (município, data, canal e origem), o tipo em dois cartões grandes (leve ou reclamação, com o efeito na cor), a descrição, o responsável (a gestora de referência, preenchido sozinho) e o status: aberta, encaminhada, respondida e encerrada. A gestora pode rever o tipo, e o original fica guardado.',
+          'Registrar o contato do município em menos de um minuto: de onde veio (município, data, canal e origem), o tipo em dois cartões grandes (leve ou reclamação, com o efeito na cor), a descrição, o responsável (a gestora de referência, preenchido sozinho) e o status: aberta, encaminhada, respondida e encerrada. A gestora pode rever o tipo, e o original fica guardado. O desenho de 07/12 chama o perfil de "Relacionamento e Comercial", troca a origem "Distribuidor" por "Comercial" e acrescenta o "Início dos 32 passos" (cartão próprio, mais abaixo).',
         prototipo:
           'A tela segue o desenho. O canal tem Telefone, WhatsApp, E-mail e Presencial: o PDF só mostra "Telefone". O tipo começa sem escolha, para ninguém registrar uma reclamação como leve sem querer. A tela não pede a hora. A aberta e a encaminhada ficam registradas no dia e na hora em que foram salvas (d3 p8: ao salvar, começam as 48 h), e a Ficha mostra o dia do contato. A respondida ou encerrada já no registro fica no dia do contato, com a hora de agora, e a data da resposta leva a mesma hora: assim o tempo de resposta conta do contato e nunca sai negativo. Pendência: o d3 (p8) conta as 48 h do registro (ao salvar), em horas corridas; a ocorrência registrada já respondida ainda conta do dia do contato. O encaminhamento guarda quando aconteceu ("tratada em 48 h" é a encaminhada, pergunta 12). A revisão do tipo e o status (encaminhar, marcar respondida, encerrar) ficam na Ficha do município, na linha da ocorrência, só para a gestora de referência; o tipo só é revisto na ocorrência do ciclo atual, porque o ciclo publicado não muda (d3 p16). Na Ficha, só a gestora de referência do município trata as ocorrências dele (decisão de 04/12). Rever uma reclamação para leve recalcula a cor sugerida, mas não tira o vermelho; a SPE é avisada e o Comitê decide. O Relacionamento não vê a cor do município no retorno do registro (d3 p5). "Minhas ocorrências" já está montada (sem desenho no PDF) e mostra o que cada perfil registrou; as dos dados simulados são do Relacionamento: as antigas respondidas (uma já encerrada) e as duas mais novas sem resposta, uma encaminhada e uma aberta, como no desenho. A encaminhada é de Petrolina-PE, fora das histórias e da pauta do Comitê; a aberta é a de Candeias-BA, a "ocorrência a tratar" do painel da gestora. Os dois estão no amarelo publicado. A leve deixa o indicador de ocorrências em amarelo, e a cor continua amarela, pela janela de 3 meses (d3 p11); a Tela 4 conta as duas como sem resposta. A zona 5 mostra as 3 últimas que a pessoa registrou, na ordem da data do contato: a respondida de um contato antigo, que acabou de ser registrada, também aparece. A tabela de "Minhas ocorrências" vai da data do contato mais nova para a mais antiga. A 1024 px, os 4 campos da zona 1 ficam em 2 linhas (2 + 2): numa linha só, a lista "Origem" cortaria "Relacionamento". O "Registrar ocorrência" do painel da gestora (N21) abre a Tela 8 com o perfil dela: a lista só tem os municípios da carteira da gestora escolhida no painel, e a zona 5 só mostra o que ela registrou; sem gestora escolhida, a da gestora padrão da demonstração. Quem abre a Tela 8 pelo endereço entra como Relacionamento. Pendência: o d3 (p19, 10.7) pede rascunho automático e resumo antes de enviar em todo formulário; a Tela 8 ainda não tem os dois.',
         paraDecidir:
-          'Qual é a lista de canais (o d3 p6 só tem o campo "canal")? Quando a gestora registra pela Tela 8, qual é a origem? O d3 (p10) só prevê Relacionamento, distribuidor, escuta e momento reservado; na demonstração, a origem começa vazia para ela.',
+          'Qual é a lista de canais (o d3 p6 só tem o campo "canal")? Quando a gestora registra pela Tela 8, qual é a origem? O d3 (p10) só prevê Relacionamento, distribuidor (no desenho de 07/12, "Comercial"), escuta e momento reservado; na demonstração, a origem começa vazia para ela.',
       },
       {
         titulo: 'Sino de alertas na barra',
-        origem: 'O d3 (p3 e p20) cita; o PDF de telas não desenha',
+        origem: 'O d3 (p3 e p20) cita; o desenho de 07/12 mostra o sino na barra (p. 8 e p. 12)',
         oQueDiz:
           'Os avisos vão "no sino do sistema e por e-mail, sempre com link direto para o município ou a tarefa".',
         prototipo:
-          'O sino fica na barra verde, antes do selo do perfil, com o número escrito ("Alertas, N novos"). Desde o motor2, mostra os avisos das duas últimas semanas que seriam enviados ao perfil do "Ver como" (a gestora de referência, só os da carteira dela; o coordenador, só os dele e dos municípios dele, o mesmo coordenador da Tela 7): as 10 situações do Desenho V3 (p. 20) e a "metade do ciclo" ao coordenador (D29), cada um com "Seria enviado para …, no sino e por e-mail" e o link para a Ficha do município; o e-mail leva o selo de sugestão do desenho. O coordenador não abre a Ficha (D5): os avisos dele levariam à tela em que ele já está, e ficam como texto, sem link. A ação do plano vem pelo nome ("Feedback da 4ª formação", i4 p09). A lista mostra os 10 mais novos. Desde 04/12, os avisos contam em dia corrido (d3 p14, regra 1): o "um dia antes" do prazo é o dia anterior, e o prazo de 48 h que vence no domingo é avisado no sábado; o aviso da ação do plano sai na véspera, no vencimento (F-7) e, atrasada, no dia seguinte ao prazo, com a gestora pedagógica (d3 p20); a prévia do Indicador 3 abaixo de 90% sai uma vez por coordenador, com os municípios. O aviso de piora sai só quando o município passa a vermelho, para a gestora de referência, a gestora pedagógica, a SPE, a Líder do NFP e a Diretoria. Pendência: o lembrete da ocorrência "não tratada em 48 h" ainda conta até a resposta, e não até o encaminhamento (pergunta 12: tratada é a encaminhada). Nada é enviado.',
+          'O sino fica na barra verde, antes do selo do perfil, com o número escrito ("Alertas, N novos"). Desde o motor2, mostra os avisos das duas últimas semanas que seriam enviados ao perfil do "Ver como" (a gestora de referência, só os da carteira dela; o coordenador, só os dele e dos municípios dele, o mesmo coordenador da Tela 7): as 10 situações do Desenho V3 (p. 20) e a "metade do ciclo" ao coordenador (D29), cada um com "Seria enviado para …, no sino e por e-mail" e o link para a Ficha do município; o e-mail leva o selo de sugestão do desenho. O coordenador não abre a Ficha (D5): o aviso de município novo leva à Tela 7.0 do município; os outros avisos dele levam ao Painel do ciclo e, quando ele já está lá, ficam como texto, sem link. A ação do plano vem pelo nome ("Feedback da 4ª formação", i4 p09). A lista mostra os 10 mais novos. Desde 04/12, os avisos contam em dia corrido (d3 p14, regra 1): o "um dia antes" do prazo é o dia anterior, e o prazo de 48 h que vence no domingo é avisado no sábado; o aviso da ação do plano sai na véspera, no vencimento (F-7) e, atrasada, no dia seguinte ao prazo, com a gestora pedagógica (d3 p20); a prévia do Indicador 3 abaixo de 90% sai uma vez por coordenador, com os municípios. O aviso de piora sai só quando o município passa a vermelho, para a gestora de referência, a gestora pedagógica, a SPE, a Líder do NFP e a Diretoria. Pendência: o lembrete da ocorrência "não tratada em 48 h" ainda conta até a resposta, e não até o encaminhamento (pergunta 12: tratada é a encaminhada). Nada é enviado.',
         paraDecidir: 'O sino entrou (plano de 02/12, D18). Conferir na prévia as leituras dos avisos acima.',
         decidido: {
           fonte: 'Segue o documento (d3 p14 e p20)',
@@ -563,9 +568,45 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'O d3 (p21) traz como proposta, que o desenho adota até a validação, com a origem "Gestão do coordenador": as telas do coordenador são as 7.0 a 7.3, com o resultado agregado da pesquisa sem identificação; visita é o acompanhamento de sala (as ações 12 e 19 contam como visita no Indicador 3); a atividade de estudo (ação 31) conta como formação, por ter carga horária (4 h/aula); o feedback das ações 8 e 30 é contado da formação imediatamente anterior (a 2ª e a 7ª); e a distribuição das ações nos 4 ciclos é referência, com as datas reais vindas das datas-âncora.',
         prototipo:
-          'O protótipo segue as cinco propostas. A demonstração tem a 7.1 (Painel do ciclo, a porta) e a 7.3 (conferir e enviar), com a linha de cima literal do PDF e sem selo de sugestão (D25). A 7.0 (início no município) e a 7.2 (registro rápido no celular) também estão, com a mesma coordenadora da porta. As telas sem desenho no PDF, Resultados dos meus municípios (X-05) e Registros do ciclo (X-08), estão marcadas "Sem desenho no PDF" no topo. O formador é o 8º perfil (D19). O professor(a) da rede não entra na demonstração (D20): a etapa dele aparece como "aguarda professor(a) da rede", e o coordenador registra a conclusão. O Indicador 3 conta como visita só a etapa 1 dos cartões C (ações 12 e 19); a compilação e o relatório ao município (13, 14, 20 e 21) não contam. A ação 31 conta como formação e aparece como "Atividade de estudo · remota · 4 h/aula" nas telas 7.1 e 7.3. O feedback vence 5 dias úteis depois da formação imediatamente anterior; na Tela 7.1, ele só entra em "feedbacks abertos" depois de a formação acontecer. O plano de referência do gerador distribui as ações pelas datas-âncora (alinhamento, início em sala, início do semestre). Na demonstração, a coordenadora da porta tem 4 municípios em vermelho no Ciclo 4 · 2026 (uma atividade de estudo vencida em Cianorte-PR, outra prevista para 16/12 em Centenário do Sul-PR, a de hoje em Canarana-BA, que é o "previsto para hoje" da 7.2, e uma visita atrasada em Guarapuava-PR), um cartão C e um cartão D em andamento e 1 evidência faltando. As próximas ações só trazem o que já pode ser feito: o feedback espera a formação dele, e a etapa 2 ou 3 do cartão, a etapa anterior.',
+          'O protótipo segue as cinco propostas. A demonstração tem a 7.1 (Painel do ciclo, a porta) e a 7.3 (conferir e enviar), com a linha de cima literal do PDF e sem selo de sugestão (D25). A 7.0 (início no município) e a 7.2 (registro rápido no celular) também estão, com a mesma coordenadora da porta. As telas sem desenho no PDF, Resultados dos meus municípios (X-05) e Registros do ciclo (X-08), foram montadas só com as peças do desenho. O formador é o 8º perfil (D19). O professor(a) da rede não entra na demonstração (D20): a etapa dele aparece como "aguarda professor(a) da rede", e o coordenador registra a conclusão. O Indicador 3 conta como visita só a etapa 1 dos cartões C (ações 12 e 19); a compilação e o relatório ao município (13, 14, 20 e 21) não contam. A ação 31 conta como formação e aparece como "Atividade de estudo · remota · 4 h/aula" nas telas 7.1 e 7.3. O feedback vence 5 dias úteis depois da formação imediatamente anterior; na Tela 7.1, ele só entra em "feedbacks abertos" depois de a formação acontecer. O plano de referência do gerador distribui as ações pelas datas-âncora (alinhamento, início em sala, início do semestre). Na demonstração, a coordenadora da porta tem 4 municípios em vermelho no Ciclo 4 · 2026 (uma atividade de estudo vencida em Cianorte-PR, outra prevista para 16/12 em Centenário do Sul-PR, a de hoje em Canarana-BA, que é o "previsto para hoje" da 7.2, e uma visita atrasada em Guarapuava-PR), um cartão C e um cartão D em andamento e 1 evidência faltando. As próximas ações só trazem o que já pode ser feito: o feedback espera a formação dele, e a etapa 2 ou 3 do cartão, a etapa anterior.',
         paraDecidir:
           'Proposta do documento (d3 p21): validar com a gestão as cinco propostas e as duas telas sem desenho (Resultados dos meus municípios e Registros do ciclo). O peso do Indicador 3 com poucas atividades, também do d3 p21, está no cartão do Indicador 3, em "Semáforo: como o protótipo leu o PDF".',
+      },
+    ],
+  },
+  {
+    id: 'tema-semaforo-inicio',
+    titulo: 'Semáforo: o início no município (desenho de 07/12)',
+    pontos: [
+      {
+        titulo: 'Tela 8: quem registra o início dos 32 passos, e como',
+        origem: 'Desenho de 07/12/2026, p. 12 (Tela 8)',
+        oQueDiz:
+          'O Relacionamento e o Comercial registram a entrega dos materiais (ação 1) e as boas-vindas (ação 2) de um município novo ou de uma nova venda. Registradas as boas-vindas, o coordenador é avisado.',
+        prototipo:
+          'O bloco aparece só para o perfil Relacionamento e Comercial: a gestora de referência, que também abre a Tela 8, não o vê. "Nova venda" pede os mesmos campos de "Novo município". As ações 1 e 2 são registradas juntas, de uma vez. A tela não aceita um segundo início em andamento do mesmo município com o mesmo coordenador. Se o coordenador ainda não tem projeto naquele município, o projeto entra como "a definir". Na Tela 7.0, "Informado em" é o dia em que o registro foi feito, e não o dia das boas-vindas.',
+        paraDecidir:
+          'A gestora de referência também registra o início? "Nova venda" precisa de algum campo diferente? A entrega dos materiais pode ser registrada antes das boas-vindas? "Informado em" é o dia do registro ou o das boas-vindas?',
+      },
+      {
+        titulo: 'Início no município: prazos e avisos de atraso',
+        origem: 'Desenho de 07/12/2026, p. 8 e p. 12',
+        oQueDiz:
+          'O desenho dá os prazos: materiais em até 21 dias úteis, boas-vindas em até 7, 1º contato em até 5 e reunião de articulação em 5 (virtual) ou 10 (presencial) dias úteis depois do alinhamento. Não diz o que a tela faz quando falta a data do alinhamento nem quando os dois primeiros prazos estouram.',
+        prototipo:
+          'Os prazos de 21 e 7 dias aparecem só como texto: a tela não avisa atraso. Enquanto não há data de alinhamento, a reunião de articulação fica com um prazo provisório de 10 dias úteis a partir do registro, trocado quando a data é informada. Na linha do tempo, o selo "no prazo" aparece só na etapa de agora; nas outras, o selo só aparece quando o prazo vence.',
+        paraDecidir:
+          'O atraso dos materiais e das boas-vindas deve ser avisado, e a quem? O prazo provisório de 10 dias úteis serve? O selo "no prazo" fica só na etapa de agora?',
+      },
+      {
+        titulo: 'Tela 7.0: o 1º contato e a reunião de articulação',
+        origem: 'Desenho de 07/12/2026, p. 8; a data do alinhamento (E-4)',
+        oQueDiz:
+          'A reunião de articulação libera depois do 1º contato. O desenho não diz se "Sem contato" conclui o 1º contato nem onde se informa a data do alinhamento.',
+        prototipo:
+          '"Sem contato" guarda a tentativa, não exige "Com quem falou" e deixa o 1º contato em aberto. A data do alinhamento fica dentro de "Prazos e situação": a gestora de referência (ou a SPE) informa, e o coordenador confirma. As duas telas liberam a reunião de articulação de jeitos diferentes: na Tela 7.0, bastam o 1º contato e uma data de alinhamento, mesmo sem confirmação, e a data do alinhamento e a da reunião marcada já precisam ter chegado; na Tela 7.2, a data do alinhamento precisa estar confirmada e já ter chegado, e a reunião marcada não segura o registro.',
+        paraDecidir:
+          '"Sem contato" deve mesmo deixar o 1º contato em aberto? A data do alinhamento fica em "Prazos e situação"? Qual regra libera a reunião de articulação: a da Tela 7.0 ou a da Tela 7.2?',
       },
     ],
   },
@@ -749,6 +790,14 @@ const TEMAS: Tema[] = [
           'A observação de formação vale no ciclo (75 dias, d3 p14); a visita técnica, 6 meses depois da publicação. Quando o dia não existe no mês final, vale o último dia do mês: 31/08/2026 mais 6 meses dá 28/02/2027, um domingo, e o prazo passa para a segunda, 01/03/2027 (ver o ponto do prazo em meses que cai no fim de semana, abaixo).',
         paraDecidir:
           'A visita técnica do vermelho vence 6 meses depois da publicação da cor (como na demonstração) ou no fim do semestre do calendário (d3 p15)?',
+      },
+      {
+        titulo: 'Visita técnica: só no vermelho ou também no amarelo?',
+        origem: 'Com os idealizadores: o d3 se contradiz entre a tabela de tarefas (p14) e o calendário (p15)',
+        oQueDiz:
+          'A tabela de tarefas (p14) põe a visita técnica só no vermelho. O calendário (p15) fala em "visitas técnicas a amarelos e vermelhos" no período semestral.',
+        prototipo: 'Segue a tabela da p14: a tarefa da visita técnica nasce só no vermelho.',
+        paraDecidir: 'O município amarelo também recebe a visita técnica no semestre?',
       },
       {
         titulo: 'Três amarelos também mudam a cor na hora?',
@@ -1043,9 +1092,8 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'A Tela 4 mostra a satisfação por coordenador, gestora, projeto e município e o tempo médio de resposta às ocorrências. A pesquisa é do município (S10). O desenho V3 escolhe o ciclo no filtro "Período".',
         prototipo:
-          'A satisfação de cada grupo conta só as respostas no prazo dos municípios em que ele está: por projeto, junta, pelo nome do projeto, as de todos os municípios que têm aquele projeto; por coordenador, as dos municípios em que ele tem projeto. O tempo médio de resposta usa as ocorrências registradas no ciclo do Período, do início do ciclo até o fim dele (no ciclo aberto, até hoje). Na taxa de resposta à pesquisa, o município conta como "respondeu" quando ao menos um articulador respondeu no prazo (S10); no ciclo com a pesquisa ainda aberta, conta quem já respondeu, e o cartão diz até quando vai o prazo.',
-        paraDecidir:
-          'As respostas do município contam para cada coordenador que tem projeto nele? O d3 (p19) pede o tempo médio de resposta a ocorrências numa "linha por mês com a meta"; a Tela 4 mostra o do ciclo do Período: fica por ciclo?',
+          'A satisfação de cada grupo conta só as respostas no prazo dos municípios em que ele está: por projeto, junta, pelo nome do projeto, as de todos os municípios que têm aquele projeto; por coordenador, as dos municípios em que ele tem projeto. O tempo médio de resposta usa as ocorrências registradas no ciclo do Período, do início do ciclo até o fim dele (no ciclo aberto, até hoje). Na taxa de resposta à pesquisa, o município conta como "respondeu" quando ao menos um articulador respondeu no prazo (S10); no ciclo com a pesquisa ainda aberta, conta quem já respondeu, e o cartão diz até quando vai o prazo. Pendência: o d3 (p19) pede o tempo médio de resposta a ocorrências numa "linha por mês com a meta"; a Tela 4 mostra o do ciclo do Período.',
+        paraDecidir: 'As respostas do município contam para cada coordenador que tem projeto nele?',
       },
       {
         titulo: 'Convergência: quem entra na conta e o que é "concordar"',
@@ -1062,19 +1110,13 @@ const TEMAS: Tema[] = [
       },
       // Rodada 2 de revisão: leituras do protótipo que a pauta não registrava.
       {
-        titulo: 'Quando o município sai do vermelho, as tarefas abertas do vermelho continuam?',
-        origem: 'Leitura do protótipo: decisões 42 a 44 (o que acontece com as tarefas quando a cor muda)',
+        titulo: 'Acompanhamento quinzenal do vermelho: acaba ao sair do vermelho ou só quando o município volta a verde?',
+        origem: 'Com os idealizadores: o d3 (p14) se contradiz entre a tabela de tarefas e a regra 4 do motor',
         oQueDiz:
-          'Quando o Comitê desfaz o vermelho, as tarefas abertas do vermelho ficam "canceladas pelo Comitê" (decisão 42). O amarelo "em recuperação" recebe as tarefas do amarelo (decisão 44). Nenhuma das duas diz o que acontece com as tarefas abertas do vermelho quando o município sai do vermelho pelo ciclo, para o amarelo em recuperação ou para o verde.',
+          'A tabela de tarefas diz "A cada 15 dias, até sair do vermelho". A regra 4 diz que o acompanhamento quinzenal e a escuta trimestral são geradas em série e "encerradas quando o município volta a verde".',
         prototipo:
-          'Ao sair do vermelho, as tarefas abertas do vermelho continuam até a conclusão ou o cancelamento justificado pela SPE (Desenho V3, p. 14, regra 3), e o alerta de prazo delas segue para quem age no vermelho; só a série do acompanhamento quinzenal acaba (pergunta 13). Nos dados simulados, Sobral-CE (em recuperação, amarelo desde 06/11/2026) ainda tem aberta a visita técnica do vermelho. Nada é apagado (decisão 57).',
-        paraDecidir:
-          'Ao sair do vermelho, as tarefas abertas do vermelho fecham (guardadas com o estado, como manda a decisão 57) ou seguem até o prazo?',
-        decidido: {
-          fonte: 'Segue o documento (d3 p14, regras 3 a 5)',
-          resposta:
-            'As tarefas abertas continuam até a conclusão ou o cancelamento justificado pela SPE (regra 3); só a série do acompanhamento quinzenal acaba ao sair do vermelho (tabela da p14 e plano de 02/12, pergunta 13).',
-        },
+          'Segue a tabela: a série do acompanhamento quinzenal acaba quando o município sai do vermelho (plano de 02/12, pergunta 13). As outras tarefas abertas do vermelho continuam até a conclusão ou o cancelamento justificado pela SPE (d3 p14, regra 3), e o alerta de prazo delas segue para quem age no vermelho. Nos dados simulados, Sobral-CE (em recuperação, amarelo desde 06/11/2026) ainda tem aberta a visita técnica do vermelho. Nada é apagado (decisão 57).',
+        paraDecidir: 'A série acaba ao sair do vermelho (no amarelo em recuperação) ou só quando o município volta a verde?',
       },
       {
         titulo: 'Feriados contam como dia útil nos prazos?',
@@ -1257,7 +1299,7 @@ const TEMAS: Tema[] = [
   },
   {
     id: 'tema-deslocamento-pdf',
-    titulo: 'Deslocamento: o relatório se contradiz ou não diz',
+    titulo: 'Mobiliza: o relatório de deslocamento se contradiz ou não diz',
     pontos: [
       {
         titulo: '16 ou 23 municípios só por terra?',
@@ -1335,7 +1377,7 @@ const TEMAS: Tema[] = [
         origem: 'Ponto em aberto da reunião de 23/11',
         oQueDiz: 'Os gerentes já usam outras ferramentas, como o Formar, o Avaliar e a frequência.',
         prototipo:
-          'A Integra tem 7 cartões: ICA, Semáforo, Deslocamento, DFF, Formar, Avaliar e Tríade (em breve). DFF, Formar e Avaliar são atalhos que abrem a plataforma em outra aba. A frequência e a ferramenta do formador ainda não têm endereço no sistema e ficam de fora por enquanto. Desde 03/12/2026, quem não abre o ICA (a Diretoria) vê 6: o cartão do ICA some. Desde 04/12/2026, a Diretoria abre o ICA, como a Líder do NFP, e vê os 7.',
+          'A Integra tem 7 cartões: ICA, Semáforo, Mobiliza, DFF, Formar, Avaliar e Tríade (em breve). DFF, Formar e Avaliar são atalhos que abrem a plataforma em outra aba. A frequência e a ferramenta do formador ainda não têm endereço no sistema e ficam de fora por enquanto. Desde 03/12/2026, quem não abre o ICA (a Diretoria) vê 6: o cartão do ICA some. Desde 04/12/2026, a Diretoria abre o ICA, como a Líder do NFP, e vê os 7.',
         paraDecidir: 'Quais entram, e em que ordem?',
         decidido: {
           numero: 84,
@@ -1397,25 +1439,25 @@ const TEMAS: Tema[] = [
         oQueDiz:
           'Sete telas estão nos menus ou nos links e não têm desenho: Tarefas, Municípios, Minhas ocorrências, Relatórios do ciclo, Resultados dos meus municípios, Plano de ação e Ler devolutiva.',
         prototipo:
-          'Cada uma fica marcada como "sem desenho no PDF" e vai ser montada só com as peças do desenho (as mesmas tabelas, pílulas e filtros). Tarefas já chegou, com a marca "Sem desenho no PDF" no topo: é a tabela da Tela 3 com os municípios do perfil (a gestora de referência vê só a carteira dela, e os filtros só oferecem o que há nela; a SPE e a gestora pedagógica, todos), os filtros no topo e a ação de cada perfil (as gestoras registram; a SPE cancela com justificativa). Na versão real, a gestora pedagógica registra só nos municípios dos projetos e coordenadores sob a gestão dela e consulta os outros (d3 p4); a demonstração não faz esse recorte. A observação de formação se registra inteira na Tela 6; na tela Tarefas, ela também se conclui no diálogo, com a evidência "observação registrada" (d3 p14). Relatórios do ciclo já chegou: é a zona 4 da Tela 6 com todos os ciclos do ano (pedagogica/relatorios). Municípios já chegou: é o modo Lista da Tela 5, com a mesma tabela. Minhas ocorrências já está montada (PR I). O Plano de ação é um cadastro próprio (Desenho V3, p. 5 e 15): a data de pactuação e as ações, cada uma com o responsável e o prazo; as gestoras de referência e pedagógica cadastram, e o cadastro conclui a tarefa "Plano de ação pactuado" ("Plano cadastrado", p. 14). Tarefas ganhou a coluna "Evidência que conclui" (p. 14), a partir de 1200 px; abaixo disso, ela vai no cartão e no diálogo de "Registrar". Embaixo da lista, a tela mostra a referência do d3 p14: "Resposta a cada cor: motor de tarefas", com a situação da tarefa e as 5 regras do motor (as 3 primeiras com o selo de sugestão), e os prazos e as reuniões da Tela 11. Cancelar um acompanhamento quinzenal encerra só aquele: no vermelho, nasce o seguinte, 15 dias depois do prazo dele (regra 4). O plano de ação mostra as ações numa tabela (Ações, Responsável, Prazo), com a data de pactuação na linha de cima. Resultados dos meus municípios já chegou (X-05): a forma da antiga v3 p. 8, zona 3, com o resultado juntado da pesquisa (com menos de 3 respostas, nada aparece, para ninguém adivinhar quem respondeu) e o bloco "Devolutivas recebidas", com a devolutiva da observação de formação e a trimestral (D21). Registros do ciclo também chegou (X-08): a tabela dos registros do ciclo do relatório, filtrável por município e família, aberta pelos números da Tela 7.3. A antiga "Ler devolutiva" virou o bloco de Resultados (D21), e o endereço dela leva para lá.',
-        paraDecidir: 'Validar cada uma quando chegar, sem um desenho para comparar.',
+          'Cada uma foi montada só com as peças do desenho (as mesmas tabelas, pílulas e filtros). Tarefas é a tabela da Tela 3 com os municípios do perfil (a gestora de referência vê só a carteira dela, e os filtros só oferecem o que há nela; a SPE e a gestora pedagógica, todos), os filtros no topo e a ação de cada perfil (as gestoras registram; a SPE cancela com justificativa). Na versão real, a gestora pedagógica registra só nos municípios dos projetos e coordenadores sob a gestão dela e consulta os outros (d3 p4); a demonstração não faz esse recorte. A observação de formação se registra inteira na Tela 6; na tela Tarefas, ela também se conclui no diálogo, com a evidência "observação registrada" (d3 p14). Relatórios do ciclo já chegou: é a zona 4 da Tela 6 com todos os ciclos do ano (pedagogica/relatorios). Municípios já chegou: é o modo Lista da Tela 5, com a mesma tabela. Minhas ocorrências já está montada (PR I). O Plano de ação é um cadastro próprio (Desenho V3, p. 5 e 15): a data de pactuação e as ações, cada uma com o responsável e o prazo; as gestoras de referência e pedagógica cadastram, e o cadastro conclui a tarefa "Plano de ação pactuado" ("Plano cadastrado", p. 14). Tarefas ganhou a coluna "Evidência que conclui" (p. 14), a partir de 1200 px; abaixo disso, ela vai no cartão e no diálogo de "Registrar". Embaixo da lista, a tela mostra a referência do d3 p14: "Resposta a cada cor: motor de tarefas", com a situação da tarefa e as 5 regras do motor (as 3 primeiras com o selo de sugestão), e os prazos e as reuniões da Tela 11. Cancelar um acompanhamento quinzenal encerra só aquele: no vermelho, nasce o seguinte, 15 dias depois do prazo dele (regra 4). O plano de ação mostra as ações numa tabela (Ações, Responsável, Prazo), com a data de pactuação na linha de cima. Resultados dos meus municípios já chegou (X-05): a forma da antiga v3 p. 8, zona 3, com o resultado juntado da pesquisa (com menos de 3 respostas, nada aparece, para ninguém adivinhar quem respondeu) e o bloco "Devolutivas recebidas", com a devolutiva da observação de formação e a trimestral (D21). Registros do ciclo também chegou (X-08): a tabela dos registros do ciclo do relatório, filtrável por município e família, aberta pelos números da Tela 7.3. A antiga "Ler devolutiva" virou o bloco de Resultados (D21), e o endereço dela leva para lá.',
+        paraDecidir: 'Validar cada uma, sem um desenho para comparar.',
       },
       {
         titulo: 'Telas 7.0 e 7.2: o que o protótipo fez sem desenho',
-        origem: 'Interfaces v4, p. 8 e 10; Desenho V3, p. 7, 15 e 19; decisões D19 a D27 de 03/12',
+        origem: 'Interfaces v4, p. 10; Interfaces v6, p. 8 (07/12); Desenho V3, p. 7, 15 e 19; decisões D19 a D27 de 03/12',
         oQueDiz:
-          'A Tela 7.0 desenha só a ficha E da reunião de articulação, e a Tela 7.2 desenha só a ficha A (formação) e a B (feedback). O desenho mostra a 7.2 com uma atividade "prevista para hoje" e diz que cada pessoa só vê a etapa que é sua.',
+          'O desenho de 07/12 refez a Tela 7.0, com o 1º contato e a reunião de articulação. Na Tela 7.2, só a ficha A (formação) e a B (feedback) têm desenho. O desenho mostra a 7.2 com uma atividade "prevista para hoje" e diz que cada pessoa só vê a etapa que é sua.',
         prototipo:
-          'As fichas C (acompanhamento) e D (avaliação) não têm desenho no PDF: seguem a forma da ficha A, uma etapa do cartão por vez, com a data, uma evidência e "Houve ocorrência?". A ficha E da 7.2 é a mesma da Tela 7.0. Quando nada está previsto para hoje, a caixa mostra a atividade atrasada ("Atrasada · era para dd/mm") ou a próxima ("Próxima · dd/mm"). O formador registra a formação e a compilação do acompanhamento; o coordenador, o resto, com a inserção do professor(a) da rede (D20); o feedback é só do coordenador. A gestora de referência abre a 7.0 pela lista Tarefas (D27): antes do 1º contato, pela tarefa "1º contato com a SME (5 dias úteis)", com prazo e situação; depois, pelo bloco "Início em município novo", que fica fora da tabela e da planilha. Ela cria a data do alinhamento e registra o 1º contato; o coordenador confirma a data e registra a reunião de articulação, que só abre com o alinhamento confirmado e gera o plano (E-4). A gestora pedagógica só consulta a 7.0 (d3 p4: V nas datas-âncora). A SPE e a gestora operacional editam as datas-âncora (d3 p4, "E, V"): na 7.0, elas informam a data do alinhamento, como a gestora de referência, e o coordenador confirma. A ocorrência marcada numa ficha entra no fluxo único com a origem "ficha do coordenador" e avisa a gestora de referência (D26). A evidência é obrigatória. Sem desenho também: o botão "Escolher outra atividade" embaixo do Salvar das fichas A, C e D (volta ao passo 1, para a tela não virar beco sem saída) e o campo "Atividade", que só aparece quando a ficha é aberta pela família e há mais de uma atividade dela; aberta por uma atividade ("Registrar esta" ou o "Registrar" da 7.1), a ficha segue o celular 2 do desenho, sem a escolha. O "Registrar" da 7.1 numa etapa que não é do perfil (a compilação, do formador) abre o passo 1 com um aviso. A porta do formador é a 7.2 (D19): quem abre a 7.2 pelo endereço, ou recarrega a página (F5) nela, entra como Formador, com as famílias A e C; o coordenador chega à 7.2 pelo menu ou pela 7.1. Trocar o "Ver como" recomeça a 7.2 no passo 1.',
+          'As fichas C (acompanhamento) e D (avaliação) não têm desenho no PDF: seguem a forma da ficha A, uma etapa do cartão por vez, com a data, uma evidência e "Houve ocorrência?". A Tela 7.0 segue o desenho de 07/12, com formulários próprios; a ficha E da 7.2 continua a anterior. Quando nada está previsto para hoje, a caixa mostra a atividade atrasada ("Atrasada · era para dd/mm") ou a próxima ("Próxima · dd/mm"). O formador registra a formação e a compilação do acompanhamento; o coordenador, o resto, com a inserção do professor(a) da rede (D20); o feedback é só do coordenador. A gestora de referência abre a 7.0 pela lista Tarefas (D27): antes do 1º contato, pela tarefa "1º contato com a SME (5 dias úteis)", com prazo e situação; depois, pelo bloco "Início em município novo", que fica fora da tabela e da planilha. Na 7.0, o coordenador e a gestora de referência registram o 1º contato e a reunião de articulação, que gera o plano; a gestora cria a data do alinhamento, e o coordenador a confirma (E-4). A gestora pedagógica só consulta a 7.0 (d3 p4: V nas datas-âncora). A SPE e a gestora operacional editam as datas-âncora (d3 p4, "E, V"): na 7.0, elas informam a data do alinhamento, como a gestora de referência, e o coordenador confirma. A ocorrência marcada numa ficha entra no fluxo único com a origem "ficha do coordenador" e avisa a gestora de referência (D26). Nas fichas A, C e D, a evidência é obrigatória. Sem desenho também: o botão "Escolher outra atividade" embaixo do Salvar das fichas A, C e D (volta ao passo 1, para a tela não virar beco sem saída) e o campo "Atividade", que só aparece quando a ficha é aberta pela família e há mais de uma atividade dela; aberta por uma atividade ("Registrar esta" ou o "Registrar" da 7.1), a ficha segue o celular 2 do desenho, sem a escolha. O "Registrar" da 7.1 numa etapa que não é do perfil (a compilação, do formador) abre o passo 1 com um aviso. A porta do formador é a 7.2 (D19): quem abre a 7.2 pelo endereço, ou recarrega a página (F5) nela, entra como Formador, com as famílias A e C; o coordenador chega à 7.2 pelo menu ou pela 7.1. Trocar o "Ver como" recomeça a 7.2 no passo 1. O 1º contato: o Interfaces v6, p. 8 (07/12), diz que o(a) coordenador(a) ou o(a) gestor(a) de referência registram.',
         paraDecidir:
-          'Validar as fichas C, D e E e a caixa do "previsto" quando nada está marcado para hoje: o PDF não as desenha. O d3 se contradiz no 1º contato: a p15 põe "Coordenador / gestora de referência" na família E, e a matriz da p4 dá à gestora de referência só V nos registros de atividades. A gestora de referência registra o 1º contato, como o protótipo faz, ou só o coordenador?',
+          'Validar as fichas C e D e a caixa do "previsto" quando nada está marcado para hoje: o PDF não as desenha. A ficha E da Tela 7.2 deve ficar igual à Tela 7.0 nova?',
       },
       {
         titulo: 'Município novo e atividade de hoje na demonstração',
-        origem: 'D27 de 03/12: o "coordenador informado" vem do cadastro (na demonstração, do gerador)',
-        oQueDiz: 'O desenho da Tela 7.0 mostra um município novo na carteira, com a data em que o coordenador foi informado pelos gestores de relacionamento e comercial.',
+        origem: 'D27 de 03/12; desenho de 07/12 (p. 8 e p. 12): o "coordenador informado" vem do registro na Tela 8 (na demonstração, o exemplo já vem pronto)',
+        oQueDiz: 'O desenho da Tela 7.0 mostra um município novo na carteira, com a data em que o coordenador foi informado pela Gerência de Relacionamento (Tela 8) e as ações 1 e 2 já feitas.',
         prototipo:
-          'Na demonstração, a coordenadora da porta (a mesma da 7.1) recebe Campo Largo-PR (projeto TEMA): foi informada em 23/11, fez o 1º contato em 26/11 e a gestora de referência marcou o alinhamento de 04/12; a reunião de articulação é o "fazer agora". A atividade de estudo de Canarana-BA ficou para hoje, para a Tela 7.2 abrir com uma atividade prevista: o desenho mostra a 4ª formação remota, mas nenhuma formação numerada remota da coordenadora cai no ciclo atual, e trazer uma de um ciclo fechado mudaria um ciclo já publicado. O projeto TEMA de Campo Largo existe só no Semáforo: no ICA, a carteira da coordenadora continua com 9 municípios, e no Semáforo, com 10. O plano gerado usa as datas do plano de referência (a 1ª formação 20 dias úteis depois do alinhamento; a 2ª, 30 depois da 1ª), com os feriados nacionais e do Ceará: por isso o 10/03 do desenho daria a 1ª formação em 10/04, e não em 08/04. O 2º semestre começa na 1ª semana útil de agosto depois da última ação do 1º semestre: com o início em sala em dezembro, ele vai para agosto do ano seguinte; com o início em sala em julho ou agosto, para agosto do outro ano, para o 2º acompanhamento não vir antes do 1º. Com a atividade de hoje, a 7.1 mostra Canarana-BA fora do verde (1 de 2), ao lado dos três municípios da história do Ciclo 4. As fichas C e D usam a mesma história da 7.1: a visita atrasada do 2º acompanhamento de Guarapuava-PR e a inserção da avaliação de Bom Jesus da Lapa-BA (o coordenador registra pelo professor(a) da rede, D20), e a compilação do acompanhamento de Mandaguari-PR, para o formador. O desenho mostra a 7.2 só com os celulares, sem a barra; a demonstração mantém a barra com o menu (o "Registrar" do coordenador leva a ela, e ela é a porta do formador, D19), e a faixa "Registrar · Ciclo N · dia D" fica dentro de cada celular. Na Tela 4, a satisfação por coordenador e por projeto do ciclo fechado não conta Campo Largo para a coordenadora nem para o TEMA, que chegaram lá depois. Um município da carteira desde antes não abre a 7.0 como "novo": ela mostra só o início em andamento (ou o que terminou neste ciclo). Os prazos validados do plano entram com o motor das ações.',
+          'Na demonstração, a coordenadora da porta (a mesma da 7.1) recebe Campo Largo-PR (projeto TEMA): os materiais chegaram em 23/11, as boas-vindas e o aviso a ela são de 02/12, e o alinhamento de 04/12, marcado pela gestora de referência, já está confirmado; o 1º contato com a SME é o "fazer agora", e o aviso está no sino dela. A atividade de estudo de Canarana-BA ficou para hoje, para a Tela 7.2 abrir com uma atividade prevista: o desenho mostra a 4ª formação remota, mas nenhuma formação numerada remota da coordenadora cai no ciclo atual, e trazer uma de um ciclo fechado mudaria um ciclo já publicado. O projeto TEMA de Campo Largo existe só no Semáforo: no ICA, a carteira da coordenadora continua com 9 municípios, e no Semáforo, com 10. O plano gerado usa as datas do plano de referência (a 1ª formação 20 dias úteis depois do alinhamento; a 2ª, 30 depois da 1ª), com os feriados nacionais e do Ceará: por isso o 10/03 do desenho daria a 1ª formação em 10/04, e não em 08/04. O 2º semestre começa na 1ª semana útil de agosto depois da última ação do 1º semestre: com o início em sala em dezembro, ele vai para agosto do ano seguinte; com o início em sala em julho ou agosto, para agosto do outro ano, para o 2º acompanhamento não vir antes do 1º. Com a atividade de hoje, a 7.1 mostra Canarana-BA fora do verde (1 de 2), ao lado dos três municípios da história do Ciclo 4. As fichas C e D usam a mesma história da 7.1: a visita atrasada do 2º acompanhamento de Guarapuava-PR e a inserção da avaliação de Bom Jesus da Lapa-BA (o coordenador registra pelo professor(a) da rede, D20), e a compilação do acompanhamento de Mandaguari-PR, para o formador. O desenho mostra a 7.2 só com os celulares, sem a barra; a demonstração mantém a barra com o menu (o "Registrar" do coordenador leva a ela, e ela é a porta do formador, D19), e a faixa "Registrar · Ciclo N · dia D" fica dentro de cada celular. Na Tela 4, a satisfação por coordenador e por projeto do ciclo fechado não conta Campo Largo para a coordenadora nem para o TEMA, que chegaram lá depois. Um município da carteira desde antes não abre a 7.0 como "novo": ela mostra só o início em andamento (ou o que terminou neste ciclo). Os prazos validados do plano entram com o motor das ações.',
         paraDecidir:
           'O projeto novo de Campo Largo entra também no ICA, para as duas carteiras ficarem iguais? A 7.2 fica com a barra e o menu, ou só com os celulares, como no desenho (aí o formador e o coordenador precisam de outro caminho de volta)?',
       },
@@ -1615,7 +1657,7 @@ const DADOS_ICA: Dado[] = [
     dado: 'Tempo de deslocamento',
     onde: ['falta'],
     detalhe:
-      'O mesmo tempo do bloco Deslocamento, abaixo: hoje vem do relatório de deslocamento (92 municípios), que é o que o protótipo usa. Na versão real, fica no cadastro de municípios do sistema e o ICA lê de lá; o Deslocamento e a tela de viagens viram um módulo só (decisão 29).',
+      'O mesmo tempo do bloco Mobiliza, abaixo: hoje vem do relatório de deslocamento (92 municípios), que é o que o protótipo usa. Na versão real, fica no cadastro de municípios do sistema e o ICA lê de lá; o Mobiliza e a tela de viagens viram um módulo só (decisão 29).',
   },
   {
     dado: 'Pesos, versões e remanejamentos',
@@ -1652,6 +1694,12 @@ const DADOS_SEMAFORO: Dado[] = [
     dado: 'Ocorrências',
     onde: ['falta'],
     detalhe: 'Registro do comercial e do relacionamento, num fluxo único, com a data e hora do registro e da resposta ao município.',
+  },
+  {
+    dado: 'Início dos 32 passos (materiais e boas-vindas)',
+    onde: ['falta'],
+    detalhe:
+      'A ordem de fornecimento, a entrega dos materiais, as boas-vindas e o coordenador, registrados pelo Relacionamento e Comercial na Tela 8. É esse registro que abre o município na Tela 7.0 do coordenador.',
   },
   {
     dado: 'Reunião de escuta',
@@ -1694,7 +1742,7 @@ const DADOS_DESLOCAMENTO: Dado[] = [
     dado: 'Viagens registradas',
     onde: ['aprender'],
     detalhe:
-      'A tela de viagens do sistema já registra as viagens de cada pessoa. Na versão real, o Deslocamento e a tela de viagens viram um módulo só (decisão 29), e a tela mostra o tempo esperado ao lado do registrado.',
+      'A tela de viagens do sistema já registra as viagens de cada pessoa. Na versão real, o Mobiliza e a tela de viagens viram um módulo só (decisão 29), e a tela mostra o tempo esperado ao lado do registrado.',
   },
 ];
 
@@ -1741,7 +1789,6 @@ const DESTINOS: Destino[] = [
 
 const PARTES = [
   { id: 'validar-pontos', titulo: 'Sugestões e pontos em aberto' },
-  { id: 'validar-respondido', titulo: 'Já respondido (documento ou dono)' },
   { id: 'validar-quem-ve', titulo: 'Quem vê o quê na versão real' },
   { id: 'validar-origem', titulo: 'De onde virá cada dado' },
   { id: 'validar-destino', titulo: 'Para quem vai cada resultado' },
@@ -1755,36 +1802,30 @@ function CartaoPonto({ p }: { p: Ponto }): JSX.Element {
       <Title level={4} style={{ fontSize: 16, marginBottom: 4 }}>
         {p.titulo}
       </Title>
-      {p.decidido && (
-        <p className="m-0 mb-1">
-          <Selo cor="ve">{seloDoDecidido(p.decidido)}</Selo>
-        </p>
-      )}
       <p className="mb-2 text-sm italic">{p.origem}</p>
       <dl className="m-0 grid gap-y-1">
         <dt className="font-semibold">O que dizem</dt>
         <dd className="m-0 mb-1">{p.oQueDiz}</dd>
-        <dt className="font-semibold">{p.decidido ? 'Como o protótipo resolveu' : 'Como o protótipo resolveu por enquanto'}</dt>
+        <dt className="font-semibold">Como o protótipo resolveu por enquanto</dt>
         <dd className="m-0 mb-1">{p.prototipo}</dd>
-        <dt className="font-semibold">{p.decidido ? 'Decidido' : 'Para decidir'}</dt>
-        <dd className="m-0">{p.decidido ? p.decidido.resposta : p.paraDecidir}</dd>
+        <dt className="font-semibold">Para decidir</dt>
+        <dd className="m-0">{p.paraDecidir}</dd>
       </dl>
     </article>
   );
 }
 
-/** Os temas com os cartões de um dos lados (para decidir ou já respondidos); o tema sem cartão desse lado não aparece. */
-function TemasDosPontos({ respondidos }: { respondidos: boolean }): JSX.Element {
+/** Os temas só com os cartões em aberto; o tema sem nenhum não aparece. */
+function TemasDosPontos(): JSX.Element {
   return (
     <>
       {TEMAS.map((tema) => {
-        const pontos = tema.pontos.filter((p) => (p.decidido !== undefined) === respondidos);
+        const pontos = tema.pontos.filter((p) => p.decidido === undefined);
         if (pontos.length === 0) return null;
-        const id = respondidos ? `${tema.id}-respondido` : tema.id;
         return (
-          <section key={id} aria-labelledby={id} className="mt-6">
-            <Title level={3} id={id} style={{ fontSize: 18 }}>
-              {respondidos ? `${tema.titulo}: já respondido` : tema.titulo}
+          <section key={tema.id} aria-labelledby={tema.id} className="mt-6">
+            <Title level={3} id={tema.id} style={{ fontSize: 18 }}>
+              {tema.titulo}
             </Title>
             <div className="grid gap-3">
               {pontos.map((p) => (
@@ -1853,7 +1894,7 @@ const LEGENDA: { chave: Acao | 'aberta'; nome: string; significa: string }[] = [
   { chave: 'aberta', nome: 'Em aberto', significa: 'depende de uma pergunta para o dia 21 (lista abaixo dos cartões).' },
 ];
 
-const MODULOS: Modulo[] = ['ICA', 'Semáforo', 'Deslocamento', 'DFF'];
+const MODULOS: Modulo[] = ['ICA', 'Semáforo', 'Mobiliza', 'DFF'];
 
 const BORDA_CARGO = 'border-0 border-t border-solid border-[#d9d9d9]';
 
@@ -1936,14 +1977,14 @@ function QuemVeOQue(): JSX.Element {
       </p>
       <p>
         Exceção desde 03/12/2026: o ICA já tem trava de verdade no protótipo. Abrem o ICA a SPE, as 5 gerentes da
-        Superintendência e os superusuários; as Configurações do ICA e o Comparativo, só a SPE e os superusuários. Os cartões do
-        ICA abaixo já tiram a Líder do NFP, que sai quando existir a marca de cargo.
+        Superintendência e os superusuários; as Configurações do ICA e o Comparativo, só a SPE e os superusuários. Desde
+        07/12, os cartões do ICA abaixo mantêm a Líder do NFP, com acesso aos dados (documento do ICA).
         A Diretoria segue a Líder do NFP: abre o ICA, não abre Pesos, Comparativo nem Configurações (decisão do dono de 04/12).
       </p>
       <p>
         Também desde 03/12/2026, cada ferramenta tem a sua página Configurações, último item do menu, que só a SPE e os
         superusuários abrem: as do ICA (pesos e faixas), as do Semáforo (a antiga Administração, Tela 11) e as do
-        Deslocamento (só leitura).
+        Mobiliza (só leitura). Na versão real, as do Semáforo são também da Gerente Operacional (07/12).
       </p>
       <ul className="m-0 mb-4 grid list-none gap-1 p-0" aria-label="O que quer dizer cada palavra dos cartões">
         {LEGENDA.map((l) => (
@@ -1956,7 +1997,7 @@ function QuemVeOQue(): JSX.Element {
       <p className="mt-3">
         O Comitê de Satisfação Municipal não é um cargo: são a SPE, a Gerente Operacional e as Gerentes Pedagógicas
         juntas. Sem conta no sistema, por link: articuladores e secretários municipais respondem à pesquisa; o
-        formador responde à Tríade sem se identificar. O Relacionamento e os distribuidores registram ocorrências com
+        formador responde à Tríade sem se identificar. O Relacionamento e o Comercial registram ocorrências com
         login, na Tela 8 (a decisão 22 caiu no plano de 02/12).
       </p>
 
@@ -1965,8 +2006,7 @@ function QuemVeOQue(): JSX.Element {
           Já decidido
         </Title>
         <p>
-          Inclui as respostas do dono de 25/11 e 26/11 (decisões 30 a 93; a 94 caiu no plano de 02/12); as que respondem a um ponto da pauta
-          também aparecem no cartão dele, em &ldquo;{PARTES[1].titulo}&rdquo;.
+          Inclui as respostas do dono de 25/11 e 26/11 (decisões 30 a 93; a 94 caiu no plano de 02/12).
         </p>
         <ul className="m-0 grid list-none gap-3 p-0">
           {DECIDIDO.map((d) => (
@@ -2011,8 +2051,7 @@ export default function ParaValidarPage(): JSX.Element {
         07/12/2026). Aqui estão os itens marcados como <strong>sugestão</strong> nos documentos de requisitos do ICA e do
         Semáforo (não estavam na primeira proposta), os pontos que ficaram em aberto na reunião de 23/11 e os lugares em
         que os documentos não fecham a conta ou se contradizem. Para cada um, o que o protótipo fez por enquanto e o que
-        falta decidir. Os cartões com o selo <strong>Decidido</strong> ou <strong>Segue o documento</strong> ficam numa
-        parte própria, com a fonte da resposta e o que o protótipo já faz com ela.
+        falta decidir. O que já tem resposta saiu da pauta.
       </p>
       <p>
         As páginas citadas como &ldquo;d3 pN&rdquo; são do Desenho da Plataforma V3 do Semáforo (03/12/2026), o gabarito
@@ -2036,36 +2075,20 @@ export default function ParaValidarPage(): JSX.Element {
         <Title level={2} id={PARTES[0].id} style={{ fontSize: 22 }}>
           {PARTES[0].titulo}
         </Title>
-        <p>
-          Só o que o Desenho da Plataforma V3 deixa em aberto e o que o dono ainda não decidiu. O que já tem resposta
-          está na parte seguinte, &ldquo;{PARTES[1].titulo}&rdquo;.
-        </p>
-        <TemasDosPontos respondidos={false} />
+        <p>Só o que o Desenho da Plataforma V3 deixa em aberto e o que o dono ainda não decidiu.</p>
+        <TemasDosPontos />
       </section>
 
       <section aria-labelledby={PARTES[1].id} className="mt-10">
         <Title level={2} id={PARTES[1].id} style={{ fontSize: 22 }}>
           {PARTES[1].titulo}
         </Title>
-        <p>
-          Cada cartão diz de onde veio a resposta: &ldquo;Segue o documento&rdquo;, com a página do d3 (ou de outro
-          documento), quando o PDF já respondia; &ldquo;Decidido pelo dono&rdquo;, com a data; ou &ldquo;Decidido
-          (decisão N)&rdquo;, as respostas do dono de 25/11 e 26/11. O que o protótipo ainda não faz aparece como
-          pendência, dentro do cartão.
-        </p>
-        <TemasDosPontos respondidos />
+        <QuemVeOQue />
       </section>
 
       <section aria-labelledby={PARTES[2].id} className="mt-10">
         <Title level={2} id={PARTES[2].id} style={{ fontSize: 22 }}>
           {PARTES[2].titulo}
-        </Title>
-        <QuemVeOQue />
-      </section>
-
-      <section aria-labelledby={PARTES[3].id} className="mt-10">
-        <Title level={2} id={PARTES[3].id} style={{ fontSize: 22 }}>
-          {PARTES[3].titulo}
         </Title>
         <p>
           O Aprender Sistema junta os dados de todos os módulos e entrega para as ferramentas: nenhuma ferramenta tem
@@ -2075,12 +2098,12 @@ export default function ParaValidarPage(): JSX.Element {
         </p>
         <ListaDeDados titulo="ICA" id="validar-origem-ica" dados={DADOS_ICA} />
         <ListaDeDados titulo="Semáforo" id="validar-origem-semaforo" dados={DADOS_SEMAFORO} />
-        <ListaDeDados titulo="Deslocamento" id="validar-origem-deslocamento" dados={DADOS_DESLOCAMENTO} />
+        <ListaDeDados titulo="Mobiliza" id="validar-origem-deslocamento" dados={DADOS_DESLOCAMENTO} />
       </section>
 
-      <section aria-labelledby={PARTES[4].id} className="mt-10">
-        <Title level={2} id={PARTES[4].id} style={{ fontSize: 22 }}>
-          {PARTES[4].titulo}
+      <section aria-labelledby={PARTES[3].id} className="mt-10">
+        <Title level={2} id={PARTES[3].id} style={{ fontSize: 22 }}>
+          {PARTES[3].titulo}
         </Title>
         <ul className="m-0 grid list-none gap-3 p-0 md:grid-cols-2">
           {DESTINOS.map((d) => (

@@ -67,7 +67,7 @@ def test_descricao_e_titulo_do_google_do_trio_levam_os_tres_na_ordem_das_vagas(t
     payload = build_event_payload(s, enable_meet=False)
 
     assert payload["description"] == (
-        f"📋 Solicitação #{s.pk} — AS v2\n\n"
+        f"📋 Solicitação #{s.pk}\n\n"
         "📍 Município: Curvelo - MG\n"
         "📂 Projetos: Uni Duni Teste (UDT) / Cataventos Teste (CTV) / Miudezas Teste (MDZ)\n"
         "🎯 Tipo: Presencial\n"

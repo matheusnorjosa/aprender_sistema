@@ -136,6 +136,7 @@ print(f"Conflicts: {result.conflicts}")  # Should have code='D'
 | Code | Title | Description | Rule |
 |------|-------|-------------|------|
 | **X** | Sobreposição | Overlap with an approved event (also invalid interval) | RD-01 |
+| **C** | Choque de horário | Overlap that only warns; saving requires its key in `confirmar_alertas` (else 409) | RD-01 |
 | **T** | Bloqueio total | Total block | RD-02 |
 | **P** | Bloqueio parcial | Partial block | RD-03 |
 | **D** | Deslocamento necessário | Travel buffer required | RD-04 |

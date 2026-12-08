@@ -40,7 +40,7 @@ describe('Tela 11 · Configurações', { timeout: 60000 }, () => {
     await abrir();
     expect(screen.getByRole('heading', { level: 1, name: 'Configurações · parâmetros do Semáforo' })).toBeInTheDocument();
     // Exceção ao d3 p19, decisão do dono de 03/12/2026 confirmada em 04/12/2026: só a SPE edita.
-    expect(screen.getByText('Tela 11 · SPE')).toBeInTheDocument();
+    expect(screen.getByText('Tela 11 · SPE e gestora operacional')).toBeInTheDocument();
     expect(screen.getByText('como ajustar limites e prazos sem reprogramar o sistema?')).toBeInTheDocument();
     const barra = screen.getByRole('navigation', { name: 'Telas do Semáforo' });
     // "Configurações" é a seção ("true") em todas as abas: o "página atual" é só da aba ativa da Z1, sem repetir.
@@ -347,7 +347,7 @@ describe('Tela 11 · Configurações', { timeout: 60000 }, () => {
     expect(bolinhaDasAbas()).toHaveClass('w-6', 'shrink-0');
     expect(screen.queryByText(/Pergunta que a tela responde/)).toBeNull();
     // A marca prometida em "Telas sem desenho no PDF" (Para validar).
-    expect(screen.getByText(SEM_DESENHO)).toBeInTheDocument();
+    expect(screen.queryByText(SEM_DESENHO)).toBeNull();
     const primeiro = DADOS.municipios[0]!;
     // L5: o nome do município abre a Ficha.
     expect(screen.getByRole('link', { name: `${primeiro.nome}-${primeiro.uf}` })).toHaveAttribute('href', `/integra/semaforo/municipio/${primeiro.id}`);
@@ -356,14 +356,14 @@ describe('Tela 11 · Configurações', { timeout: 60000 }, () => {
     await screen.findByRole('heading', { level: 1, name: 'Configurações · feriados' });
     expect(screen.getAllByText('Data Magna do Ceará')).toHaveLength(2);
     expect(screen.getByText('25/03/2027')).toBeInTheDocument();
-    expect(screen.getByText(SEM_DESENHO)).toBeInTheDocument();
+    expect(screen.queryByText(SEM_DESENHO)).toBeNull();
     for (const [aba, titulo] of [
       ['Modelos de mensagem', 'Configurações · modelos de mensagem'],
       ['Auditoria', 'Configurações · auditoria'],
     ] as const) {
       await userEvent.click(within(abas()).getByRole('link', { name: aba }));
       await screen.findByRole('heading', { level: 1, name: titulo });
-      expect(screen.getByText(SEM_DESENHO)).toBeInTheDocument();
+      expect(screen.queryByText(SEM_DESENHO)).toBeNull();
     }
   });
 

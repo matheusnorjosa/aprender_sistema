@@ -164,7 +164,8 @@ export async function seedSolicitacao(
     payload.pretende_avaliar_formador = false;
   }
 
-  // Retry loop: se receber 400 `availability_conflict` (RD-01 overlap),
+  // Retry loop: se receber 400 `availability_conflict` (RD-01 overlap) ou 409 `alertas_a_confirmar`
+  // (choque que só avisa, 07/12/2026: a semente não confirma, procura um dia livre),
   // desloca o dia (mantendo horários) e tenta de novo. Resolve race-condition
   // entre testes paralelos. Funciona também quando spec passa `inicio`
   // explícito (ex: J03/J06 que querem "mesmo dia" mas o dia pode colidir).
@@ -190,7 +191,10 @@ export async function seedSolicitacao(
       delete payload.pretende_avaliar_formador;
       continue;
     }
-    if (res.status() !== 400 || !lastBody.includes('availability_conflict')) {
+    const choque =
+      (res.status() === 400 && lastBody.includes('availability_conflict')) ||
+      (res.status() === 409 && lastBody.includes('alertas_a_confirmar'));
+    if (!choque) {
       break;
     }
     // Desloca o DIA do inicio/fim mantendo os horários. Preserva semântica

@@ -1,4 +1,4 @@
-import { configDefaults, defineConfig } from 'vitest/config';
+import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
@@ -28,10 +28,6 @@ export default defineConfig({
     setupFiles: './src/test/setup.ts',
     include: ['src/**/*.{test,spec}.{js,jsx,ts,tsx}'],
     exclude: ['**/node_modules/**', '**/dist/**', '**/e2e/**'],
-    // `vitest run --changed` (Vitest dos afetados no PR, frontend-ci.yml): mudança nestes arquivos
-    // roda a suíte toda. O padrão cobre package.json e a config do Vite/Vitest; o lockfile e o
-    // .npmrc mudam as dependências instaladas sem aparecer no grafo de módulos.
-    forceRerunTriggers: [...configDefaults.forceRerunTriggers, '**/package-lock.json', '**/.npmrc'],
     // Sem limite de workers: o Vitest 4 usa N-1 núcleos (3 no runner de 4 vCPU). O antigo
     // `poolOptions.threads.singleThread` foi removido no Vitest 4 e nunca valeu aqui (o CI só
     // imprimia DEPRECATED). NÃO trocar por `maxWorkers: 1`/`fileParallelism: false`: a suíte

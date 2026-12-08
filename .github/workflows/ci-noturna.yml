@@ -70,19 +70,19 @@ jobs:
             echo "rodar=true" >> "$GITHUB_OUTPUT"
           fi
 
-  # Vitest completo em 2 partes, com cobertura sem o piso em cada parte; o piso de vitest.config.ts
-  # vale uma vez só, na junção. (Era em 6 partes no PR; aqui o relógio importa menos que os minutos.)
+  # Vitest completo em 3 partes, com cobertura sem o piso em cada parte; o piso de vitest.config.ts
+  # vale uma vez só, na junção. Medido no #2311 (runner de 4 vCPU): em 2 partes, a maior levou 28 min;
+  # em 3, cada uma deve ficar perto de 16, com folga para o runner de 2 vCPU do repositório privado.
   vitest:
     name: "[nightly] vitest (parte ${{ matrix.shard }}/${{ strategy.job-total }})"
     runs-on: ubuntu-26.04
-    # 45: no runner de 2 vCPU (repositório privado) cada metade deve levar ~30 min.
     timeout-minutes: 45
     needs: decidir
     if: ${{ !cancelled() && needs.decidir.outputs.rodar != 'false' }}
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
 
     defaults:
       run:
@@ -137,14 +137,14 @@ jobs:
         path: v2/frontend/.vitest-reports
         merge-multiple: true
 
-    # Não poder medir não é aprovar: sem as 2 partes, a junção cobriria só metade da suíte. O 2
+    # Não poder medir não é aprovar: sem as 3 partes, a junção cobriria só parte da suíte. O 3
     # acompanha a matrix de `vitest`; mudou lá, muda aqui.
-    - name: Conferir que chegaram as 2 partes
+    - name: Conferir que chegaram as 3 partes
       run: |
         ls .vitest-reports
-        for i in 1 2; do
-          if [ ! -f ".vitest-reports/blob-$i-2.json" ]; then
-            echo "::error::Falta o relatório da parte $i/2. Os relatórios expiram em 7 dias; depois disso, use 'Re-run all jobs'."
+        for i in 1 2 3; do
+          if [ ! -f ".vitest-reports/blob-$i-3.json" ]; then
+            echo "::error::Falta o relatório da parte $i/3. Os relatórios expiram em 7 dias; depois disso, use 'Re-run all jobs'."
             exit 1
           fi
         done
@@ -154,11 +154,12 @@ jobs:
       run: npx vitest run --merge-reports --coverage
 
   # Checklist (meta/a11y/security, contrato funcional e sem rolagem horizontal) numa parte só: o
-  # backend sobe uma vez (eram 3 partes no PR, cada uma pagando ~2 min de subida).
+  # backend sobe uma vez (eram 3 partes no PR, cada uma pagando ~2 min de subida). Medido no #2311:
+  # 902 testes em 31 min no runner de 4 vCPU; 75 dá folga para o de 2 vCPU.
   checklist:
     name: "[nightly] checklist (meta, a11y, security)"
     runs-on: ubuntu-26.04
-    timeout-minutes: 45
+    timeout-minutes: 75
     needs: decidir
     if: ${{ !cancelled() && needs.decidir.outputs.rodar != 'false' }}
     env:

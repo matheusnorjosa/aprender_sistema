@@ -166,18 +166,24 @@ jobs:
         path: v2/frontend/dist
         retention-days: 1
 
-  # Vitest no PR (P11): só os testes afetados pelo que o PR muda (`--changed` contra o 1º pai do
-  # commit de merge, a mesma base do portão) e, sempre, os testes que leem arquivos do disco: eles
-  # ficam fora do grafo de módulos que o `--changed` usa (guardas que varrem src/, o seed do
-  # backend lido pelo AppRoutes.semRolagemHorizontal). Mudança em package.json, package-lock.json,
-  # .npmrc ou na config do Vite/Vitest roda a suíte toda (forceRerunTriggers em vitest.config.ts).
+  # Vitest no PR (P11): só o que o PR muda. O workflow calcula os arquivos alterados em
+  # v2/frontend contra a mesma base do portão (1º pai do commit de merge) e:
+  #   - roda a suíte toda se mudou dependência ou configuração (package.json, package-lock.json,
+  #     .npmrc, config do Vite/Vitest, tsconfig, setup dos testes, este workflow ou a action de
+  #     setup do Node);
+  #   - senão, `vitest related` nos arquivos de src/ (testes que importam o que mudou) e os
+  #     testes alterados diretamente;
+  #   - e sempre os testes que leem arquivos do disco, que ficam fora do grafo de módulos
+  #     (guardas que varrem src/, o seed do backend lido pelo AppRoutes.semRolagemHorizontal).
+  # Não usa `vitest --changed`: medido no #2311, ele não achou o vitest.config.ts alterado
+  # (o pacote fica em subpasta do repositório) e não rodou nada.
   # A suíte completa com o piso de cobertura roda na CI noturna; o promote.yml exige que ela tenha
   # passado no commit da release.
   frontend-unit:
     name: "[required] frontend unit (afetados)"
     runs-on: ubuntu-26.04
-    # 45: quando a suíte inteira roda (lockfile/config mudou, ex.: Dependabot), numa parte só ela
-    # leva de 18 a 37 min no runner de 4 vCPU (medido no FER-54).
+    # 45: quando a suíte inteira roda (dependência/config mudou, ex.: Dependabot), numa parte só
+    # ela leva de 18 a 37 min no runner de 4 vCPU (medido no FER-54).
     timeout-minutes: 45
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.frontend == 'true') }}
@@ -193,29 +199,50 @@ jobs:
 
     - uses: ./.github/actions/setup-node-deps
 
-    - name: Vitest dos testes afetados e das guardas que leem o disco
+    - name: Vitest do que o PR muda e das guardas que leem o disco
       env:
         BASE_SHA: ${{ github.event.pull_request.base.sha }}
       run: |
         set -euo pipefail
+        REPORTERS=(--reporter=default --reporter=github-actions)
         if git rev-parse -q --verify HEAD^2 >/dev/null; then
           base="HEAD^1"
         elif [ -n "$BASE_SHA" ]; then
           base="$BASE_SHA"
         else
           echo "Sem base para comparar: suíte inteira."
-          npx vitest run --reporter=default --reporter=github-actions
+          npx vitest run "${REPORTERS[@]}"
           exit 0
         fi
-        echo "Base do --changed: $base"
+        echo "Base: $base"
+        if ! todos=$(git -C "$GITHUB_WORKSPACE" diff --name-only "$base" HEAD); then
+          echo "::warning::git diff falhou contra $base; suíte inteira."
+          npx vitest run "${REPORTERS[@]}"
+          exit 0
+        fi
         echo "Arquivos alterados pelo PR:"
-        git diff --name-only "$base" HEAD | sed 's/^/  /'
-        npx vitest run --changed "$base" --passWithNoTests --reporter=default --reporter=github-actions
+        printf '%s\n' "$todos" | sed 's/^/  /'
+        TODA_SUITE_REGEX='^(v2/frontend/(package(-lock)?\.json|\.npmrc|vitest\.config\.[^/]+|vite\.config\.[^/]+|tsconfig[^/]*\.json|src/test/setup\.ts)|\.github/workflows/frontend-ci\.yml|\.github/actions/setup-node-deps/.*)$'
+        if printf '%s\n' "$todos" | grep -Eq "$TODA_SUITE_REGEX"; then
+          echo "Mudou dependência ou configuração: suíte inteira."
+          npx vitest run "${REPORTERS[@]}"
+          exit 0
+        fi
+        # Caminhos relativos a v2/frontend; apagados ficam de fora (não há o que importar).
+        mapfile -t src < <(git -C "$GITHUB_WORKSPACE" diff --name-only --diff-filter=ACMR "$base" HEAD -- v2/frontend/src | sed 's#^v2/frontend/##')
+        mapfile -t testes < <(printf '%s\n' "${src[@]}" | grep -E '\.(test|spec)\.[jt]sx?$' || true)
+        echo "Arquivos de src/ alterados: ${#src[@]} (testes: ${#testes[@]})"
+        if [ "${#src[@]}" -gt 0 ]; then
+          npx vitest related --run --passWithNoTests "${REPORTERS[@]}" "${src[@]}"
+        fi
+        if [ "${#testes[@]}" -gt 0 ]; then
+          npx vitest run "${REPORTERS[@]}" "${testes[@]}"
+        fi
         mapfile -t guardas < <(grep -rlE 'readFileSync|readdirSync|import\.meta\.glob|fs/promises' src --include='*.test.ts' --include='*.test.tsx' | sort)
         echo "Testes que leem o disco (rodam sempre): ${#guardas[@]}"
         printf '  %s\n' "${guardas[@]}"
         if [ "${#guardas[@]}" -gt 0 ]; then
-          npx vitest run "${guardas[@]}" --reporter=default --reporter=github-actions
+          npx vitest run "${REPORTERS[@]}" "${guardas[@]}"
         fi
 
   # Check do ruleset. `always()`: para o GitHub, job pulado conta como sucesso, então este job

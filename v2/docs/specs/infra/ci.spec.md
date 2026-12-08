@@ -126,5 +126,3 @@ A CI é infra-as-code; sua "prova" são os próprios checks de gate e o canary, 
 - **`pull_request` sem path filters em checks `[required]`** — necessário para o ruleset. O `frontend-ci` roda em todo PR, mas os jobs pesados pulam pelo portão `changes` (o filtro fica no `if:` dos jobs, não no gatilho).
 - **react-doctor exige `--offline`** — o score depende de telemetria remota; sem `--offline` o gate é não-determinístico (memória `react-doctor-offline-determinism`).
 - **Sem staging remoto; prod só muda por promoção gated (pull-based)** — merge na `main` não deploya; o gate de evidência de staging depende de `make staging-full` **local** do autor; não há ambiente staging que a CI valide. Detalhe e gaps de deploy em [`deploy.spec.md`](./deploy.spec.md).
-
-- Link de prova (TEMPORARIO): [inexistente](./nao-existe-prova-pr-guardrails.md)

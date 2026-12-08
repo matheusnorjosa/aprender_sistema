@@ -162,10 +162,10 @@ def test_api_da_colecao_recusa_nome_na_agenda_acima_de_100():
     assert resp.status_code == 400
 
 
-def test_combo_leva_os_dois_nomes_na_ordem_das_vagas_como_a_planilha():
+def test_combo_leva_os_dois_nomes_como_a_planilha():
     """#2036 (PR 6): a planilha escreve "[UNI DUNI TÊ / CATAVENTOS 2 a 5 anos]" (v40, 26 títulos conferidos).
 
-    Cada nome é o da agenda da sua coleção, na ordem das vagas, e o segmento vem uma vez no fim.
+    Cada nome é o da agenda da sua coleção, e o segmento vem uma vez no fim.
     """
     gerencia = GerenciaFactory()
     uni = ProjetoFactory(
@@ -185,6 +185,37 @@ def test_combo_leva_os_dois_nomes_na_ordem_das_vagas_como_a_planilha():
     summary = build_event_payload(s, enable_meet=False)["summary"]
 
     assert summary == "MARACANAÚ - CE 6º EF - Presencial [UNI DUNI TÊ / CATAVENTOS 2 a 5 anos]"
+
+
+@pytest.mark.parametrize(
+    ("vaga_1", "vaga_2", "colchete"),
+    [
+        ("PROJETO AMMA", "Novo Lendo", "NOVO LENDO / PROJETO AMMA"),
+        ("cataventos", "UNI DUNI TE", "UNI DUNI TE / CATAVENTOS"),
+        ("Projeto Miudezas e Descobertas", "Uni Duni Tê", "UNI DUNI TÊ / PROJETO MIUDEZAS E DESCOBERTAS"),
+    ],
+)
+def test_combo_sai_no_titulo_na_ordem_da_lista_e_nao_na_das_vagas(vaga_1, vaga_2, colchete):
+    """Quem lê o título trata o 1º nome como o principal: vale a ordem de `COMBOS_DE_PROJETOS`.
+
+    Só o título: a descrição segue na ordem das vagas.
+    """
+    gerencia = GerenciaFactory()
+    a = ProjetoFactory(nome=vaga_1, codigo="V1", gerencia=gerencia, super=True)
+    b = ProjetoFactory(nome=vaga_2, codigo="V2", gerencia=gerencia, super=True)
+    s = SolicitacaoFactory(
+        municipio=MunicipioFactory(nome="Maracanaú", uf="CE"),
+        projeto=a,
+        projeto_2=b,
+        tipo_evento=TipoEventoFactory(nome="Presencial"),
+        encontro="6",
+        segmento="2 a 5 anos",
+    )
+
+    payload = build_event_payload(s, enable_meet=False)
+
+    assert payload["summary"] == f"MARACANAÚ - CE 6º EF - Presencial [{colchete} 2 a 5 anos]"
+    assert f"📂 Projetos: {vaga_1} (V1) / {vaga_2} (V2)" in payload["description"]
 
 
 def test_trio_leva_os_tres_nomes_na_ordem_das_vagas():

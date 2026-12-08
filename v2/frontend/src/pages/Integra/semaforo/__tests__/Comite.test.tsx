@@ -881,6 +881,23 @@ describe('Tela 1 · Comitê', { timeout: 60000 }, () => {
     expect(nomesNaColuna(coluna('Amarelo'))).toEqual(amarelos);
   });
 
+  test('N4: "ficha completa" logo depois do cartão leva o município na volta, antes de o endereço novo chegar à tela', async () => {
+    // O router põe a troca do endereço numa transição (React.startTransition): o cartão escolhido aparece na hora, o
+    // `useLocation` só depois. Os cliques vão direto no DOM, fora do `act`, para a transição não terminar entre eles
+    // (no CI lento, o Playwright clicava na "ficha completa" ~80 ms depois do cartão e voltava sem `?municipio=`).
+    await abrir();
+    const nome = nomesNaColuna(coluna('Vermelho'))[1]!;
+    cartao(nome).click();
+    await Promise.resolve();
+    // A escolha já está na tela; só o endereço lido pelo `useLocation` ainda é o antigo.
+    expect(decisao()).toHaveAccessibleName(`Decisão · ${nome}`);
+    within(decisao()).getByRole('link', { name: 'ficha completa' }).click();
+    const voltar = await screen.findByRole('link', { name: 'Voltar ao Comitê' });
+    expect(screen.getByRole('heading', { level: 1, name: 'Ficha do município' })).toBeInTheDocument();
+    const id = DADOS.municipios.find((m) => `${m.nome}-${m.uf}` === nome)!.id;
+    expect(voltar).toHaveAttribute('href', `${R}/comite?municipio=${id}`);
+  });
+
   test('N4: "Comitê" no menu, com um filtro escolhido, volta a tela ao começo, como o endereço', async () => {
     const user = userEvent.setup();
     await abrir();

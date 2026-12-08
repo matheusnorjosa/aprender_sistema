@@ -4,17 +4,17 @@ Consultado sob demanda pela skill `ci-github-actions`. Nomes (`name:`) e arquivo
 
 ## Backend / orquestração
 
-- **`ci.yaml`** — *CI – Continuous Integration*. Orquestrador. `backend-impact` (gate de impacto) → `lint`, `rbac-lint`, `backend-tests-core` + `backend-tests-devtools` (via reusable; agregados em `[required] backend tests (runner)`), `backend-migrate-integrity`, `backend-typecheck` (pyright), `docker-parity-backend`, e o agregador `tests`. Faz `coverage combine` (≥85%) e upload Codecov (guarded por token).
+- **`ci.yaml`** — *CI – Continuous Integration*. Orquestrador. `backend-impact` (gate de impacto) → `lint`, `rbac-lint`, `backend-tests-core` + `backend-tests-devtools` (via reusable; agregados em `[required] backend tests (runner)`), `backend-migrate-integrity`, `backend-typecheck` (pyright) e o agregador `tests` (o `docker-parity-backend` roda na CI noturna). Faz `coverage combine` (≥85%) e upload Codecov (guarded por token).
 - **`_backend-test.yml`** — *Backend Test (reusable)*. Consumido pelo `ci.yaml`. Roda `pytest -n auto --dist loadscope`. Input `run_migrations` (default true) gateia o passo `manage.py migrate`; o gate core/devtools passa `run_migrations:false` + `--no-migrations`.
 
 ## Frontend
 
-- **`frontend-ci.yml`** — *frontend-ci*. Portão por pasta (`changes`), `build/lint do frontend` (agregador de lint/build e do Vitest do que o PR muda), `react doctor quality gate` (exige `--offline`), e `[info] e2e journeys` (Playwright, `continue-on-error: true` — candidato a promover a `[required]`).
-- **`ci-noturna.yml`** — *CI noturna* (03:17, `schedule` + `workflow_dispatch`). Vitest completo em 3 partes com o piso de cobertura, checklist (meta, a11y, security) em 2 partes e `[nightly] veredito`, que abre/fecha a issue "CI noturna vermelha". Condição do `promote.yml`.
+- **`frontend-ci.yml`** — *frontend-ci*. Portão por pasta (`changes`), `build/lint do frontend` (agregador de lint/build e do Vitest do que o PR muda), `react doctor quality gate` (exige `--offline`), `[info] lighthouse CI` e o relatório no PR.
+- **`ci-noturna.yml`** — *CI noturna* (03:17, `schedule` + `workflow_dispatch`). Vitest completo em 3 partes com o piso de cobertura, checklist (meta, a11y, security) em 2 partes, docker parity do backend, e2e journeys (informativo, candidato a entrar no veredito) e `[nightly] veredito`, que abre/fecha a issue "CI noturna vermelha". Condição do `promote.yml`.
 
 ## Segurança / supply-chain
 
-- **`security-scan.yml`** — *Security Scan*. `Container Scan` (Trivy), `Secret Detection` (Gitleaks), Bandit. CVE de SO no Trivy → cache-bust `apt/apk upgrade` por `GIT_SHA` no `Dockerfile.prod`.
+- **`security-scan.yml`** — *Security Scan*. `[weekly] Container Scan` (Trivy; só agendado desde o P11 — a cada merge, quem barra é o Trivy do `deploy.yaml`), `Secret Detection` (Gitleaks), Bandit. CVE de SO no Trivy → cache-bust `apt/apk upgrade` por `GIT_SHA` no `Dockerfile.prod`.
 - **`dependency-review-scorecard.yml`** — *Dependency Review & Scorecard*. `dependency review` + OpenSSF Scorecard (`[info]`).
 - **`strict-security-headers.yml`** — *Strict Security Headers*. Valida headers de segurança (CSP/HSTS/etc.) da produção, semanal; o alvo padrão está no próprio YAML e, sem alvo, falha (não pula).
 - **`slsa-provenance.yml`** — *SLSA Provenance and Signing*. Proveniência/assinatura de artefatos.

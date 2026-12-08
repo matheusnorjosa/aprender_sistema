@@ -118,10 +118,15 @@ jobs:
   # ================================================================
   # Job 2: Container Image Vulnerability Scan (Trivy)
   # ================================================================
+  # Fora do PR desde o P11 (08/12/2026): o deploy.yaml escaneia as MESMAS duas imagens com o Trivy
+  # (CRITICAL/HIGH/MEDIUM, ignore-unfixed) a cada merge e não gera a tag se houver HIGH/CRITICAL;
+  # sem tag assinada não há promote. Aqui fica o agendamento semanal, que pega CVE nova na imagem
+  # que não mudou.
   container-security:
-    name: "[required] Container Scan"
+    name: "[weekly] Container Scan"
     runs-on: ubuntu-26.04
     timeout-minutes: 25
+    if: github.event_name != 'pull_request'
     steps:
       - name: Checkout code
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v4

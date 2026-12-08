@@ -14,15 +14,16 @@ description: CI/CD do AS v2 (GitHub Actions). Use ao editar workflows, destravar
 
 ## Arquitetura
 
-- **`ci.yaml`** orquestra o backend: `backend-impact` decide se a suíte roda (PR sem impacto em backend pula os jobs pesados); chama o reusable **`_backend-test.yml`** para `backend-tests-core` e `backend-tests-ingest-devtools` (`-n auto --dist loadscope`), faz `coverage combine` (gate **≥85%**) e roda `backend-migrate-integrity`.
-- **`frontend-ci.yml`**: build/lint, react-doctor (exige `--offline`), checklist (meta/a11y/security), `[info] e2e journeys`.
+- **`ci.yaml`** orquestra o backend: `backend-impact` decide se a suíte roda (PR sem impacto em backend pula os jobs pesados); chama o reusable **`_backend-test.yml`** para `backend-tests-core` e `backend-tests-devtools` (`-n auto --dist loadscope`; o agregador `[required]` é `backend tests (runner)`), faz `coverage combine` (gate **≥85%**) e roda `backend-migrate-integrity`.
+- **`frontend-ci.yml`**: portão por pasta (`changes`: PR sem frontend pula os jobs pesados), build/lint, react-doctor (exige `--offline`), Vitest só do que o PR muda (`vitest related` + testes alterados + as guardas que leem o disco; dependência/config mudou = suíte toda em 3 partes), `[info] e2e journeys`.
+- **`ci-noturna.yml`** (P11, 07/12/2026): Vitest completo com o piso de cobertura e o checklist (meta/a11y/security) saíram do PR e rodam às 03:17 na ponta da `main`, só se ela mudou desde a última execução verde. Vermelho abre a issue "CI noturna vermelha"; verde fecha. O `promote.yml` exige essa execução verde no commit da release.
 - Segurança/infra: `security-scan.yml`, `dependency-review-scorecard.yml`, `strict-security-headers.yml`, `architecture-guardrails.yml`, `docs-quality.yml`, `staging-gate-audit.yml`.
 - **`deploy.yaml`** (*Build, sign and release*): pós-merge, **não deploya** — build/scan/push + cosign + tag/release. Prod muda por `promote.yml` (gate `production`) + agente pull-based na VM01 (ADR-018).
 - Monitoramento agendado (não bloqueia): `backend-xdist-canary.yml`.
 
 ## Checks `[required]` (precisam estar verdes p/ merge)
 
-`backend impact` · `backend tests (runner)` · `backend typecheck (pyright)` · `backend rbac-lint` · `docker parity (backend)` · `tests` (agregador) · `docs quality (links + frontmatter)` · `staging gate evidence` · `lint` · `build/lint do frontend` · `checklist tests` · `react doctor quality gate` · `Container Scan` · `Secret Detection` · `Python/Frontend Dependencies` · `dependency review`.
+No ruleset `Protect main` (13, conferido em 08/12/2026; strict "branch atualizada" **desligado**): `tests` (agregador de `backend impact`, `backend tests (runner)`, `backend typecheck (pyright)`, `docker parity (backend)` e `backend migrate-integrity`) · `lint` · `backend rbac-lint` · `build/lint do frontend` (agregador de `frontend lint e build` e do Vitest) · `react doctor quality gate` · `docs quality (links + frontmatter)` · `staging gate evidence` · `architecture dependency guardrails` · `dependency review` · `Python Dependencies` · `Frontend Dependencies` · `Container Scan` · `Secret Detection`. Lista viva: `gh api repos/matheusnorjosa/aprender_sistema/rulesets/14563257`; política: `docs/operations/ci-check-policy.md`.
 
 > Se `backend-impact` der `backend_changed=false`, os jobs de teste backend ficam **skipping** (correto p/ PR que não toca `v2/backend/`) e o agregador `tests` fica verde.
 
@@ -30,13 +31,13 @@ description: CI/CD do AS v2 (GitHub Actions). Use ao editar workflows, destravar
 
 1. **Localize a falha:** `gh run view <id> --log-failed` (ou `gh pr checks <PR>`).
 2. **Reproduza local** (CP-01, Docker): `docker exec aprender_dev-web-1 pytest apps/core/tests/ -q`; pyright via `cd v2/backend && pyright apps/core config`; lint com black+isort+flake8 nos arquivos tocados.
-3. **Staging gate** (se tocar `v2/backend/apps/`): ver abaixo — exige marcadores literais no corpo do PR.
-4. **Base mudou →** `gh pr update-branch <PR>` e **esperar o re-run** (~5-15min) antes de mergear; "N of N required checks expected" some sozinho.
+3. **Staging gate** (se tocar runtime de backend, frontend `src/`/`public/` ou compose/Dockerfile de infra): ver abaixo — exige marcadores literais no corpo do PR.
+4. **Base mudou →** não precisa `gh pr update-branch`: o strict está desligado desde 07/12/2026, e o conflito semântico entre PRs é pego pela CI noturna. Só atualize se houver conflito de merge (merge da `main` na branch, nunca rebase de branch publicada).
 5. **Done quando:** `gh pr view <PR> --json mergeStateStatus` = `CLEAN` e 0 checks `FAILURE`/pending.
 
 ## Staging gate — marcadores EXATOS (literais)
 
-`staging-gate-audit.yml` dispara em mudanças sob `v2/backend/apps/` e exige no **corpo do PR** os 3 marcadores **literais** (regex sem acento):
+`staging-gate-audit.yml` roda em **todo** PR para `main` (sem filtro de `paths:`); o script `v2/infra/scripts/staging-gate-scope.sh` (SSOT do escopo) exige os marcadores quando o PR muda **runtime**: `v2/backend/{apps/,config/,requirements.txt}`, `v2/frontend/{src/,public/,Dockerfile.prod}` ou `v2/infra/{docker-compose*.yml,Dockerfile*,scripts/smoke_test_staging.sh}`, descontados os arquivos só de teste (`tests/`, `__tests__/`, `test_*.py`, `conftest*.py`, `*.test|spec.*`). PR só de frontend `src/` **exige**; PR só de `ci.yaml`/`_backend-test.yml`/docs **não**. Quando exige, cobra no **corpo do PR** os 3 marcadores **literais** (regex sem acento):
 
 - `- [x] make staging-full executado com sucesso (8/8 PASS)`
 - `- [x] Evidencia anexada no PR`  ← **"Evidencia" SEM acento**
@@ -47,10 +48,11 @@ Checkboxes precisam estar **marcados** (`- [x]`). Editar o body re-roda o gate (
 ## Procedimento: levar uma versão a produção
 
 1. **Merge na `main`** → `deploy.yaml` builda, escaneia e faz push das imagens, dispara o `sign` (cosign keyless + SLSA) e gera a tag imutável `vYYYY.MM.DD-<sha7>` + GitHub Release. `gh release list --limit 3` mostra a tag. **A tag não prova assinatura:** `tag_and_release` tem `needs: [prepare, build_and_push]` e o `sign` está fora do `needs` **e** fora do `if` (`.github/workflows/deploy.yaml:231-235`) — tag e Release nascem mesmo com o `sign` falhando. O gate **duro** de assinatura é o `promote.yml` (`.github/workflows/promote.yml:139`, *“Gate duro — imagens DEVEM estar assinadas (cosign)”*), e o agente da VM01 recusa digest que não passe no `cosign verify`.
-2. **Promover:** `gh workflow run promote.yml -f release=v2026.MM.DD-<sha7>`.
-3. **Aprovar** no GitHub Environment `production` (*required reviewer*). Enquanto isso o run fica `status: waiting` — não é falha.
-4. **A VM01 puxa** (systemd, ~60s) e aplica **por digest**; o `PUT` é do `aprender-applier` em `127.0.0.1:9443`. Cada degrau é **fail-closed** — `REFUSE` significa que produção não mudou.
-5. **Verificar:** `/api/version/` devolve a **release (tag)**, **não** o digest — payload `{"version": ...}`, com `git_sha`/`build_date` só para `is_staff` (`v2/backend/apps/core/views_health.py:93-99`). Compare com o `release` do `production.json`; mais `/api/readyz/`. A cor do job **não** é evidência.
+2. **CI noturna verde no commit da release.** O `promote.yml` recusa release sem execução verde do `ci-noturna.yml` naquele commit exato (exceção: release que já esteve em produção, para repromoção e rollback). Commit que a noturna ainda não viu: `gh workflow run ci-noturna.yml --ref v2026.MM.DD-<sha7>` e esperar o verde.
+3. **Promover:** `gh workflow run promote.yml -f release=v2026.MM.DD-<sha7>`.
+4. **Aprovar** no GitHub Environment `production` (*required reviewer*). Enquanto isso o run fica `status: waiting` — não é falha.
+5. **A VM01 puxa** (systemd, ~60s) e aplica **por digest**; o `PUT` é do `aprender-applier` em `127.0.0.1:9443`. Cada degrau é **fail-closed** — `REFUSE` significa que produção não mudou.
+6. **Verificar:** `/api/version/` devolve a **release (tag)**, **não** o digest — payload `{"version": ...}`, com `git_sha`/`build_date` só para `is_staff` (`v2/backend/apps/core/views_health.py:93-99`). Compare com o `release` do `production.json`; mais `/api/readyz/`. A cor do job **não** é evidência.
 
 **Rollback** = promover a tag anterior com `-f rollback=true` (ainda exige `sequence` > selo). Não existe `deploy.yaml -f rollback_tag=...`, e não há auto-rollback — migrations são forward-only.
 
@@ -60,6 +62,7 @@ Checkboxes precisam estar **marcados** (`- [x]`). Editar o body re-roda o gate (
 - **`blob unknown to registry`** no buildx `--push` = **flake transitório** do Docker Hub; `gh run rerun <id> --failed`. Prod intacta (nem foi tocada).
 - **Rajada de merges** = N builds, **não** N deploys. Nenhum deles muda produção; o que interessa é a tag do HEAD existir e estar assinada. ~~"alguns falham `curl 28` no Portainer 9443 mas o último vence"~~ era do job `deploy`, **deletado** (#1516) — o *false-red* do `:9443` deixou de aparecer no CI porque a confirmação passou a ser feita de dentro da VM.
 - **`promote.yml` parado em `waiting`** = gate do Environment `production` esperando reviewer. Não é falha de CI.
+- **`promote.yml` recusa com "nao tem execucao verde da CI noturna"** = o commit da release não passou no `ci-noturna.yml`. Rode `gh workflow run ci-noturna.yml --ref <tag>`; se ela ficar vermelha, a issue "CI noturna vermelha" diz o job. Flake? `gh run rerun <id> --failed` deixa o run verde e libera o promote.
 - **`REFUSE compose_drift`** no applier = `docker-compose.prod.yml` mudou sem re-captura do `trust/compose.pinned.yml` na VM. É o comportamento desejado, não um bug.
 - **Gate Trivy travando por CVE de SO** (não da app): cache-bust do `apt/apk upgrade` por `GIT_SHA` no `Dockerfile.prod` (#1407).
 - **Codecov**: upload só roda `if: env.CODECOV_TOKEN != ''` (tokenless é rejeitado) — sem o secret, é pulado; cobertura é enforçada no gate, não no Codecov.
@@ -72,3 +75,17 @@ Checkboxes precisam estar **marcados** (`- [x]`). Editar o body re-roda o gate (
 - Nunca `systemctl restart docker` na VM01 (Kaspersky/KESL derruba o site) — usar `systemctl restart kesl`.
 - Mudança em `docker-compose.prod.yml` **não** viaja pelo pipeline: exige update manual no Editor do Portainer **e** re-captura do `trust/compose.pinned.yml` na VM01 (o applier reenvia o pinado, e recusa se o vivo divergir).
 - Nunca tratar merge na `main` como deploy, nem procurar um job `deploy` no `deploy.yaml` — ele não existe desde o #1516.
+
+## Projetar um check novo
+
+Esta skill cobre **operar** o CI. Para decidir se um check novo bloqueia, avisa
+ou usa ratchet — e para provar que ele não pode ser contornado — use
+`gate-calibration`.
+
+Dois fatos deste repo que a calibragem precisa saber:
+
+- **`[required]` no nome não é enforcement.** Medido em 2026-08-26: 19 jobs
+  declaram, o ruleset da `main` exige 10. `check_required_checks.py` expõe a
+  divergência em todo PR; promover é ação de admin.
+- **Cron não é visto.** `ci-runtime-telemetry` (já removido) falhou 26 execuções seguidas sem
+  ninguém notar — é `schedule`-only e não aparece em PR nenhum.

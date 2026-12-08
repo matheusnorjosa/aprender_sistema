@@ -166,9 +166,7 @@ def test_falhar_sem_leitura_reprova_quando_nao_le_o_ruleset(tmp_path):
         encoding="utf-8",
         env={**os.environ, "PATH": ""},
     )
-    assert r.returncode == 1, f"sem leitura do ruleset, o gate passou:
-{r.stdout}
-{r.stderr}"
+    assert r.returncode == 1, f"sem leitura do ruleset, o gate passou: {r.stdout} | {r.stderr}"
     assert "--falhar-sem-leitura" in r.stderr
 
 

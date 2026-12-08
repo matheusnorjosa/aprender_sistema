@@ -153,15 +153,19 @@ jobs:
     - name: Juntar as partes e aplicar o piso de cobertura (vitest.config.ts)
       run: npx vitest run --merge-reports --coverage
 
-  # Checklist (meta/a11y/security, contrato funcional e sem rolagem horizontal) numa parte só: o
-  # backend sobe uma vez (eram 3 partes no PR, cada uma pagando ~2 min de subida). Medido no #2311:
-  # 902 testes em 31 min no runner de 4 vCPU; 75 dá folga para o de 2 vCPU.
+  # Checklist (meta/a11y/security, contrato funcional e sem rolagem horizontal) em 2 partes, cada
+  # uma com o próprio backend (eram 3 no PR). Medido no #2311, numa parte só: 31 e 48 min no runner
+  # de 4 vCPU, sem folga para o de 2 vCPU do repositório privado.
   checklist:
-    name: "[nightly] checklist (meta, a11y, security)"
+    name: "[nightly] checklist (parte ${{ matrix.shard }}/${{ strategy.job-total }})"
     runs-on: ubuntu-26.04
-    timeout-minutes: 75
+    timeout-minutes: 60
     needs: decidir
     if: ${{ !cancelled() && needs.decidir.outputs.rodar != 'false' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     env:
       CHECKLIST_PLAYWRIGHT_WORKERS: '2'
 
@@ -257,8 +261,8 @@ jobs:
         compose exec -T web python manage.py migrate --noinput
         compose exec -T web python manage.py seed_frontend_contract_data
 
-    - name: Run checklist tests
-      run: npm run test:checklist -- --workers=${CHECKLIST_PLAYWRIGHT_WORKERS}
+    - name: Run checklist tests (parte ${{ matrix.shard }}/${{ strategy.job-total }})
+      run: npm run test:checklist -- --workers=${CHECKLIST_PLAYWRIGHT_WORKERS} --shard=${{ matrix.shard }}/${{ strategy.job-total }}
       env:
         STRICT_SECURITY_HEADERS: '0'
 
@@ -272,7 +276,7 @@ jobs:
       if: always()
       continue-on-error: true
       with:
-        name: checklist-test-results
+        name: checklist-test-results-${{ matrix.shard }}
         path: v2/frontend/test-results
         if-no-files-found: ignore
         overwrite: true

@@ -32,6 +32,7 @@ jobs:
     timeout-minutes: 3
     outputs:
       frontend: ${{ steps.filter.outputs.frontend }}
+      toda_suite: ${{ steps.filter.outputs.toda_suite }}
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v4
         with:
@@ -43,9 +44,14 @@ jobs:
         # Fora de v2/frontend/ e ainda do frontend: a action de setup, este workflow, o script do
         # react-doctor e o seed que o teste AppRoutes.semRolagemHorizontal lê do backend.
         run: |
+          # Suíte toda do Vitest (em partes) quando muda dependência ou configuração: package.json,
+          # package-lock.json, .npmrc, config do Vite/Vitest, tsconfig, setup dos testes, este
+          # workflow ou a action de setup do Node. Senão, só o que o PR muda (frontend-unit).
+          TODA_SUITE_REGEX='^(v2/frontend/(package(-lock)?\.json|\.npmrc|vitest\.config\.[^/]+|vite\.config\.[^/]+|tsconfig[^/]*\.json|src/test/setup\.ts)|\.github/workflows/frontend-ci\.yml|\.github/actions/setup-node-deps/.*)$'
           FRONTEND_REGEX='^(v2/frontend/|\.github/actions/setup-node-deps/|\.github/workflows/frontend-ci\.yml$|v2/scripts/react-doctor-gate\.mjs$|v2/backend/apps/dev_tools/management/commands/seed_frontend_contract_data\.py$)'
           if [ "${{ github.event_name }}" != "pull_request" ] || [ -z "$BASE_SHA" ]; then
             echo "frontend=true" >> "$GITHUB_OUTPUT"
+            echo "toda_suite=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           # O checkout é o commit de merge do PR com a main ATUAL, e o base.sha do evento pode ser
@@ -60,16 +66,23 @@ jobs:
           if ! alterados=$(git diff --name-only "$BASE_DIFF" HEAD); then
             echo "::warning::git diff falhou contra $BASE_DIFF; tratando o PR como mudança de frontend"
             echo "frontend=true" >> "$GITHUB_OUTPUT"
+            echo "toda_suite=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           frontend=false
+          toda_suite=false
           if printf '%s\n' "$alterados" | grep -Eq "$FRONTEND_REGEX"; then
             frontend=true
           fi
+          if printf '%s\n' "$alterados" | grep -Eq "$TODA_SUITE_REGEX"; then
+            toda_suite=true
+          fi
           echo "frontend=$frontend" >> "$GITHUB_OUTPUT"
+          echo "toda_suite=$toda_suite" >> "$GITHUB_OUTPUT"
           {
             echo "### Portão do frontend-ci"
-            echo "- frontend (react-doctor, lint/build, Vitest dos afetados): $frontend"
+            echo "- frontend (react-doctor, lint/build, Vitest): $frontend"
+            echo "- Vitest da suíte toda (dependência ou configuração mudou): $toda_suite"
           } >> "$GITHUB_STEP_SUMMARY"
 
   react-doctor:
@@ -167,14 +180,13 @@ jobs:
         retention-days: 1
 
   # Vitest no PR (P11): só o que o PR muda. O workflow calcula os arquivos alterados em
-  # v2/frontend contra a mesma base do portão (1º pai do commit de merge) e:
-  #   - roda a suíte toda se mudou dependência ou configuração (package.json, package-lock.json,
-  #     .npmrc, config do Vite/Vitest, tsconfig, setup dos testes, este workflow ou a action de
-  #     setup do Node);
-  #   - senão, `vitest related` nos arquivos de src/ (testes que importam o que mudou) e os
-  #     testes alterados diretamente;
-  #   - e sempre os testes que leem arquivos do disco, que ficam fora do grafo de módulos
+  # v2/frontend contra a mesma base do portão (1º pai do commit de merge) e roda:
+  #   - `vitest related` nos arquivos de src/ (testes que importam o que mudou) e os testes
+  #     alterados diretamente;
+  #   - sempre, os testes que leem arquivos do disco, que ficam fora do grafo de módulos
   #     (guardas que varrem src/, o seed do backend lido pelo AppRoutes.semRolagemHorizontal).
+  # Mudou dependência ou configuração (`toda_suite` do `changes`)? Este job pula e a suíte toda
+  # roda em partes no `frontend-unit-completo`: numa parte só ela passou de 45 min no #2311.
   # Não usa `vitest --changed`: medido no #2311, ele não achou o vitest.config.ts alterado
   # (o pacote fica em subpasta do repositório) e não rodou nada.
   # A suíte completa com o piso de cobertura roda na CI noturna; o promote.yml exige que ela tenha
@@ -182,11 +194,10 @@ jobs:
   frontend-unit:
     name: "[required] frontend unit (afetados)"
     runs-on: ubuntu-26.04
-    # 45: quando a suíte inteira roda (dependência/config mudou, ex.: Dependabot), numa parte só
-    # ela leva de 18 a 37 min no runner de 4 vCPU (medido no FER-54).
-    timeout-minutes: 45
+    timeout-minutes: 20
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.frontend == 'true') }}
+    # Só com o `changes` bem-sucedido: sem ele, quem roda é a suíte toda (frontend-unit-completo).
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.frontend == 'true' && needs.changes.outputs.toda_suite == 'false' }}
 
     defaults:
       run:
@@ -222,12 +233,6 @@ jobs:
         fi
         echo "Arquivos alterados pelo PR:"
         printf '%s\n' "$todos" | sed 's/^/  /'
-        TODA_SUITE_REGEX='^(v2/frontend/(package(-lock)?\.json|\.npmrc|vitest\.config\.[^/]+|vite\.config\.[^/]+|tsconfig[^/]*\.json|src/test/setup\.ts)|\.github/workflows/frontend-ci\.yml|\.github/actions/setup-node-deps/.*)$'
-        if printf '%s\n' "$todos" | grep -Eq "$TODA_SUITE_REGEX"; then
-          echo "Mudou dependência ou configuração: suíte inteira."
-          npx vitest run "${REPORTERS[@]}"
-          exit 0
-        fi
         # Caminhos relativos a v2/frontend; apagados ficam de fora (não há o que importar).
         mapfile -t src < <(git -C "$GITHUB_WORKSPACE" diff --name-only --diff-filter=ACMR "$base" HEAD -- v2/frontend/src | sed 's#^v2/frontend/##')
         mapfile -t testes < <(printf '%s\n' "${src[@]}" | grep -E '\.(test|spec)\.[jt]sx?$' || true)
@@ -245,6 +250,32 @@ jobs:
           npx vitest run "${REPORTERS[@]}" "${guardas[@]}"
         fi
 
+  # Suíte toda do Vitest no PR, em partes, quando mudou dependência ou configuração (ex.: PR do
+  # Dependabot) ou quando o `changes` falhou (falha fechada). Sem cobertura: o piso vale na CI
+  # noturna. O agregador `build/lint do frontend` exige esta matrix OU o job dos afetados.
+  frontend-unit-completo:
+    name: "[required] frontend unit completo (parte ${{ matrix.shard }}/${{ strategy.job-total }})"
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || (needs.changes.outputs.frontend == 'true' && needs.changes.outputs.toda_suite == 'true')) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+
+    defaults:
+      run:
+        working-directory: v2/frontend
+
+    steps:
+    - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v4
+
+    - uses: ./.github/actions/setup-node-deps
+
+    - name: Vitest (parte ${{ matrix.shard }}/${{ strategy.job-total }})
+      run: npx vitest run --reporter=default --reporter=github-actions --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+
   # Check do ruleset. `always()`: para o GitHub, job pulado conta como sucesso, então este job
   # precisa rodar sempre e reprovar quando lint/build ou o Vitest falharam, foram cancelados ou
   # pulados sem motivo. Não trocar por `!cancelled()`: com o run cancelado, o agregador ficaria
@@ -253,34 +284,51 @@ jobs:
     name: "[required] build/lint do frontend"
     runs-on: ubuntu-26.04
     timeout-minutes: 5
-    needs: [changes, frontend-build, frontend-unit]
+    needs: [changes, frontend-build, frontend-unit, frontend-unit-completo]
     if: ${{ always() }}
 
     steps:
-    # PR sem frontend (o `changes` terminou bem e disse false): passa só se lint/build e Vitest
-    # foram de fato pulados. Em qualquer outro caso, exige os dois verdes.
-    - name: Conferir lint/build e o Vitest dos afetados
+    # Três caminhos, decididos pelo `changes`:
+    #   - PR sem frontend (changes ok, frontend=false): lint/build e os dois Vitest pulados;
+    #   - dependência/configuração mudou, ou o changes falhou: lint/build e a suíte toda verdes,
+    #     e o Vitest dos afetados pulado;
+    #   - senão: lint/build e o Vitest dos afetados verdes, e a suíte toda pulada.
+    # Qualquer outra combinação reprova.
+    - name: Conferir lint/build e o Vitest
       env:
         CHANGES: ${{ needs.changes.result }}
         FRONTEND: ${{ needs.changes.outputs.frontend }}
+        TODA: ${{ needs.changes.outputs.toda_suite }}
         BUILD: ${{ needs.frontend-build.result }}
         UNIT: ${{ needs.frontend-unit.result }}
+        COMPLETO: ${{ needs.frontend-unit-completo.result }}
       run: |
-        echo "changes: $CHANGES (frontend=$FRONTEND)"
+        echo "changes: $CHANGES (frontend=$FRONTEND, toda_suite=$TODA)"
         echo "frontend lint e build: $BUILD"
         echo "frontend unit (afetados): $UNIT"
+        echo "frontend unit completo (todas as partes): $COMPLETO"
         if [ "$CHANGES" = "success" ] && [ "$FRONTEND" = "false" ]; then
-          if [ "$BUILD" != "skipped" ] || [ "$UNIT" != "skipped" ]; then
-            echo "::error::PR sem frontend, mas lint/build ou Vitest não foram pulados (build=$BUILD, unit=$UNIT)."
+          if [ "$BUILD" != "skipped" ] || [ "$UNIT" != "skipped" ] || [ "$COMPLETO" != "skipped" ]; then
+            echo "::error::PR sem frontend, mas algum job do frontend não foi pulado (build=$BUILD, afetados=$UNIT, completo=$COMPLETO)."
             exit 1
           fi
           echo "PR sem frontend: lint/build e Vitest pulados."
           exit 0
         fi
-        if [ "$BUILD" != "success" ] || [ "$UNIT" != "success" ]; then
-          echo "::error::O gate do frontend exige lint/build e o Vitest dos afetados verdes (veja os jobs acima)."
+        if [ "$CHANGES" != "success" ] || [ "$TODA" = "true" ]; then
+          if [ "$BUILD" = "success" ] && [ "$COMPLETO" = "success" ] && [ "$UNIT" = "skipped" ]; then
+            echo "Suíte toda do Vitest verde."
+            exit 0
+          fi
+          echo "::error::Era para rodar a suíte toda do Vitest (build=$BUILD, completo=$COMPLETO, afetados=$UNIT)."
           exit 1
         fi
+        if [ "$BUILD" = "success" ] && [ "$UNIT" = "success" ] && [ "$COMPLETO" = "skipped" ]; then
+          echo "Vitest do que o PR muda verde."
+          exit 0
+        fi
+        echo "::error::Era para rodar o Vitest dos afetados (build=$BUILD, afetados=$UNIT, completo=$COMPLETO)."
+        exit 1
 
   e2e-journeys:
     name: "[info] e2e journeys"

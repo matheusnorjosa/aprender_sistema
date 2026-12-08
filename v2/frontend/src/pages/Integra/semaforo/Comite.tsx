@@ -214,10 +214,9 @@ function passa(l: Linha, f: Record<ChaveFiltro, string>): boolean {
 const porNome = (a: string, b: string): number => a.localeCompare(b, 'pt-BR');
 
 /** O nome curto da tarefa no cartão, como no desenho ("contato 48 h vence hoje", "plano de ação em 15 dias"). */
-const TAREFA_CURTA: Record<ChaveTarefa, string> = {
+const TAREFA_CURTA: Record<Exclude<ChaveTarefa, 'contato_48h'>, string> = {
   contato_articulador: 'contato com o articulador',
   observacao_formacao: 'observação de formação',
-  contato_48h: 'contato 48 h',
   reuniao_secretaria: 'reunião com a Secretaria',
   plano_acao: 'plano de ação',
   devolutiva: 'devolutiva',
@@ -233,10 +232,11 @@ const PRAZO_PERTO = 15;
  * O selo da tarefa aberta de prazo mais perto (T1-09): a que vence hoje ou venceu, na cor do prazo; a que vence em até
  * 15 dias, cinza, com os dias que faltam. Mais longe que isso, o cartão fica sem selo, como os amarelos do desenho.
  */
-function seloDaTarefa(tarefas: readonly TarefaResposta[], hoje: string): JSX.Element | null {
+function seloDaTarefa(tarefas: readonly TarefaResposta[], hoje: string, p: Parametros): JSX.Element | null {
   const tarefa = tarefas.filter(tarefaAberta).sort((a, b) => a.prazo_em.localeCompare(b.prazo_em))[0];
   if (!tarefa) return null;
-  const nome = TAREFA_CURTA[tarefa.chave];
+  // O contato do vermelho leva o número no nome: o salvo na Tela 11.
+  const nome = tarefa.chave === 'contato_48h' ? `contato ${p.prazos_tarefas.contato_48h.valor} h` : TAREFA_CURTA[tarefa.chave];
   const estado = estadoDaTarefa(tarefa, hoje);
   if (estado === 'vence_hoje') return <SeloPrazo situacao="vence_hoje">{`${nome} vence hoje`}</SeloPrazo>;
   if (estado === 'vencida') return <SeloPrazo situacao="vencida">{`${nome} vencida`}</SeloPrazo>;
@@ -728,6 +728,7 @@ export default function Comite(): JSX.Element {
       seloDaTarefa(
         dados.tarefas.filter((t) => t.municipio === l.m.id),
         hoje,
+        parametros,
       ),
       l.confirmada && <SeloNeutro>{seloDaCor(l)}</SeloNeutro>,
     ].filter(Boolean);

@@ -140,6 +140,9 @@ export interface CartaoEventoProps {
   dispensaCompra: boolean;
   /** O que trava o "Criar", por horário: o id do alerta que diz o motivo (para o `aria-describedby`), ou null. */
   onTrava: (chaveDoHorario: number, idDoMotivo: string | null) => void;
+  /** Choques de horário confirmados (as chaves) e a caixa "Confirmo que é assim" (RD-01). */
+  confirmadas: ReadonlySet<string>;
+  onConfirmarChoques: (chaves: string[], confirmado: boolean) => void;
   /** O que o servidor recusou no último envio do lote, por chave do horário (null: nada). */
   errosDoLote: Record<number, ErroDoEventoNoLote> | null;
   /** O evento está no resumo de problemas do topo: o cartão fica vermelho e o título diz "com problema". */
@@ -161,6 +164,8 @@ export default function CartaoEvento({
   me,
   dispensaCompra,
   onTrava,
+  confirmadas,
+  onConfirmarChoques,
   errosDoLote,
   comProblema,
   onRemover,
@@ -170,6 +175,17 @@ export default function CartaoEvento({
   const [municipioLookupHasResults, setMunicipioLookupHasResults] = useState<boolean | null>(null);
   const [detalhesAbertos, setDetalhesAbertos] = useState(false);
   const horarios = useRef(new Map<number, HorarioDoEventoHandle>());
+  // Horários que o conflito de agenda barra: enquanto houver um, o cartão não mostra a "Situação".
+  const [barrados, setBarrados] = useState<Record<number, boolean>>({});
+  const travar = useCallback(
+    (chaveDoHorario: number, idDoMotivo: string | null, barrado: boolean): void => {
+      onTrava(chaveDoHorario, idDoMotivo);
+      setBarrados((atuais) =>
+        (atuais[chaveDoHorario] ?? false) === barrado ? atuais : { ...atuais, [chaveDoHorario]: barrado },
+      );
+    },
+    [onTrava],
+  );
 
   const mudar = useCallback((parcial: Partial<FormDataType>): void => onChange(chave, parcial), [chave, onChange]);
   const mudarHorario = useCallback(
@@ -346,6 +362,10 @@ export default function CartaoEvento({
       const bloqueados = item.code === 'availability_conflict' ? (item.blocked_participants ?? []) : [];
       if (bloqueados.length > 0) {
         separados.porHorario[horario.chave] = { campos: {}, horario: [], bloqueados };
+        return;
+      }
+      if (item.code === 'alertas_a_confirmar') {
+        separados.porHorario[horario.chave] = { campos: {}, horario: [], bloqueados: [], choques: item.alertas ?? [] };
         return;
       }
       const perguntaAvaliar = perguntaAvaliarDo(eventoDoHorario(dados, horario));
@@ -588,7 +608,9 @@ export default function CartaoEvento({
             total={dados.horarios.length}
             onChange={mudarHorario}
             me={me}
-            onTrava={onTrava}
+            onTrava={travar}
+            confirmadas={confirmadas}
+            onConfirmarChoques={onConfirmarChoques}
             erroDoEnvio={errosDoEnvio.porHorario[horario.chave] ?? null}
             onRemover={indice > 0 ? removerHorario : undefined}
           />
@@ -688,7 +710,7 @@ export default function CartaoEvento({
         />
       </Form>
 
-      {situacao.length > 0 && (
+      {situacao.length > 0 && !Object.values(barrados).includes(true) && (
         <p className="mb-0">
           <Text strong>Situação: </Text>
           {situacao.map((texto, i) => (

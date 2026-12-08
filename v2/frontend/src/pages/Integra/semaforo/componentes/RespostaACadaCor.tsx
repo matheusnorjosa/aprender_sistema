@@ -23,8 +23,8 @@ const SITUACOES: readonly (readonly [string, string])[] = [
 ];
 
 /** d3 p14, "Regras do motor": os itens 1 a 3 com o selo "sugestão" do desenho. */
-const REGRAS_DO_MOTOR: readonly { nome: string; texto: string; sugestao?: true }[] = [
-  { nome: 'Contagem de prazos', texto: '"dias úteis" com feriados nacionais e estaduais; "48 h" em horas corridas; "dias" em dias corridos', sugestao: true },
+const regrasDoMotor = (horasDoContato: number): readonly { nome: string; texto: string; sugestao?: true }[] => [
+  { nome: 'Contagem de prazos', texto: `"dias úteis" com feriados nacionais e estaduais; "${horasDoContato} h" em horas corridas; "dias" em dias corridos`, sugestao: true },
   { nome: 'Vermelho imediato', texto: 'as tarefas são criadas no momento em que o indicador fica vermelho, sem esperar o Comitê', sugestao: true },
   { nome: 'Mudança de cor', texto: 'cria as tarefas da nova cor; as abertas continuam até a conclusão ou o cancelamento justificado pela SPE', sugestao: true },
   { nome: 'Recorrência', texto: 'acompanhamento quinzenal e escuta trimestral gerados em série, encerrados quando o município volta a verde' },
@@ -107,7 +107,7 @@ export function RespostaACadaCor(): JSX.Element {
       </p>
       <Subtitulo>Regras do motor</Subtitulo>
       <ol className="m-0 space-y-1 pl-6 text-sm">
-        {REGRAS_DO_MOTOR.map((r) => (
+        {regrasDoMotor(parametros.prazos_tarefas.contato_48h.valor).map((r) => (
           <li key={r.nome}>
             <strong>{r.nome}:</strong> {r.texto}
             {r.sugestao && (

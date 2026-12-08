@@ -148,7 +148,7 @@ export default function TemposPorMunicipio(): JSX.Element {
       <p className="mb-6 text-sm">
         O tempo do meio é a mediana do relatório: {RESUMO.medianaDoRelatorio}. O ICA usa esse tempo, marcado como
         estimado, para o município sem localidade definida. O protótipo usa o mesmo tempo para o local de formação que
-        não está no relatório (ponto em Para validar).
+        não está no relatório (Requisitos do ICA, p. 2).
       </p>
 
       <div className="mb-6 grid gap-6 lg:grid-cols-2">

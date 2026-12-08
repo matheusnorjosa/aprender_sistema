@@ -405,12 +405,13 @@ export default function PainelDoCiclo(): JSX.Element {
 export function ComoLerDoCiclo(): JSX.Element {
   // O formador não vê as zonas 5 e 6 (D19): o "Como ler" dele para na 4.
   const { perfil } = usePerfil();
+  const { parametros } = useSemaforoDemo();
   const itens = [
     {
       titulo: 'Onde estou no ciclo:',
       texto: 'o número do ciclo, o dia de hoje e a data de entrega do relatório. O marco da metade lembra de revisar a prévia.',
     },
-    { titulo: 'Prévia do Indicador 3:', texto: 'a cor que cada município teria se o ciclo fechasse hoje, e o que falta para chegar a 90%.' },
+    { titulo: 'Prévia do Indicador 3:', texto: `a cor que cada município teria se o ciclo fechasse hoje, e o que falta para chegar a ${parametros.faixas.cronograma.verde}%.` },
     { titulo: 'Próximas ações:', texto: 'as ações do Plano de Ação em ordem de prazo, com a família (A a E) e o botão para registrar.' },
     { titulo: 'Cartões em etapas:', texto: 'acompanhamento de sala e avaliação avançam em três passos; mostra quem precisa agir agora.' },
     { titulo: 'Pendências:', texto: 'feedbacks abertos, atrasos e evidências faltando, em uma linha.' },

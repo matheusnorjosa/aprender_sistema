@@ -145,6 +145,9 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
     # O par (município, projeto) não tem compra que o libere (`compra_elegibilidade`); a tela de
     # Aprovações marca a linha "Sem compra" (pedido do dono, 03/11/2026). Uma consulta para a página.
     sem_compra = serializers.SerializerMethodField()
+    # RD-01 (07/12/2026): os choques de horário confirmados neste evento, com o nome de quem confirmou (a fila
+    # de aprovações mostra). Campo calculado, então só leitura; a impressão gravada não sai.
+    alertas_confirmados = serializers.SerializerMethodField()
 
     class Meta:
         model = Solicitacao
@@ -183,6 +186,7 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
             "pode_excluir",
             "motivo_de_nao_excluir",
             "sem_compra",
+            "alertas_confirmados",
             "inicio",
             "fim",
             "status",
@@ -386,6 +390,31 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
         """Calculado junto com `pode_excluir`, para a página inteira."""
         self.get_pode_excluir(obj)
         return cast(dict[int, str | None], self.context["_motivo_de_nao_excluir"])[obj.pk]
+
+    def get_alertas_confirmados(self, obj: Solicitacao) -> list[dict[str, Any]]:
+        """Uma consulta de nomes para a página inteira, e nenhuma quando não há confirmação."""
+        if not obj.alertas_confirmados:
+            return []
+        nomes: dict[int, str] | None = cast(Any, self.context.get("_quem_confirmou"))
+        if nomes is None:
+            ids = {
+                e.get("por")
+                for o in self._pagina(obj)
+                for e in cast("list[dict[str, Any]]", o.alertas_confirmados or [])
+            }
+            nomes = {u.pk: str(u) for u in Usuario.objects.filter(pk__in=[i for i in ids if i is not None])}
+            self.context["_quem_confirmou"] = nomes
+        return [
+            {
+                "usuario_id": e.get("usuario_id"),
+                "outro_id": e.get("outro_id"),
+                "caso": e.get("caso"),
+                "por": e.get("por"),
+                "por_nome": nomes.get(e.get("por") or 0),
+                "em": e.get("em"),
+            }
+            for e in cast("list[dict[str, Any]]", obj.alertas_confirmados)
+        ]
 
     def get_sem_compra(self, obj: Solicitacao) -> bool:
         """O evento foi para aprovação por falta de compra (pela última marca) ou, sem marca, o par de hoje.

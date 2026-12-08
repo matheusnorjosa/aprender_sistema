@@ -45,7 +45,7 @@ describe('Deslocamento — tempos por município', { timeout: 60000 }, () => {
     const mediana = screen.getByText(/O tempo do meio é a mediana do relatório/);
     expect(mediana).toHaveTextContent(
       // Rodada 3: a decisão 55 respondeu pelo município sem localidade; o local conhecido fora do relatório é leitura.
-      'O tempo do meio é a mediana do relatório: 17h45. O ICA usa esse tempo, marcado como estimado, para o município sem localidade definida. O protótipo usa o mesmo tempo para o local de formação que não está no relatório (ponto em Para validar).',
+      'O tempo do meio é a mediana do relatório: 17h45. O ICA usa esse tempo, marcado como estimado, para o município sem localidade definida. O protótipo usa o mesmo tempo para o local de formação que não está no relatório (Requisitos do ICA, p. 2).',
     );
     expect(document.body).not.toHaveTextContent('17h48');
   });

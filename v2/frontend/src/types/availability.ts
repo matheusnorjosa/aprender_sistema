@@ -59,11 +59,40 @@ export interface AvailabilityCheckRequest {
  * Conflict detail in availability check response
  */
 export interface ConflictDetail {
-  /** 'M' (antigo limite diário) não é mais emitido desde 05/10/2026; fica para resposta antiga. */
-  code: 'X' | 'T' | 'P' | 'D' | 'M';
+  /**
+   * 'C' é o choque de horário que só avisa: salva com confirmação (RD-01, 07/12/2026).
+   * 'M' (antigo limite diário) não é mais emitido desde 05/10/2026; fica para resposta antiga.
+   */
+  code: 'X' | 'T' | 'P' | 'D' | 'C' | 'M';
   title: string;
   detail: string;
   ref_id?: ID | null;
+  /** Só no 'C': o que se devolve em `confirmar_alertas`. */
+  chave?: string;
+  /** Só no 'C'. */
+  caso?: 'online' | 'mesma_cidade';
+  /** Só no 'C': alguém já confirmou este par e nada mudou. */
+  confirmado?: boolean;
+}
+
+/**
+ * Um choque de horário a confirmar: item de `errors.alertas` (409 `alertas_a_confirmar`), de
+ * `alertas` no lote e na aprovação em lote, e aviso 'C' da prévia com a pessoa.
+ */
+export interface AlertaDeChoque extends ConflictDetail {
+  chave: string;
+  usuario_id: ID;
+  usuario_nome: string;
+}
+
+/** Choque de horário confirmado num evento (`Solicitacao.alertas_confirmados`). */
+export interface ChoqueConfirmado {
+  usuario_id: ID;
+  outro_id: ID;
+  caso: 'online' | 'mesma_cidade';
+  por: ID | null;
+  por_nome: string | null;
+  em: string;
 }
 
 /**
@@ -85,6 +114,9 @@ export interface AvailabilityCheckManyRequest {
   inicio: string;
   fim: string;
   municipio_id?: ID;
+  /** Os projetos do evento, o principal primeiro: com eles o choque pode vir como aviso ('C'). */
+  projetos_ids?: ID[];
+  is_online?: boolean;
 }
 
 /**
@@ -95,7 +127,7 @@ export interface AvailabilityCheckManyResult {
   ok: boolean;
   /** O que barra: X, T, P, D. */
   conflicts: ConflictDetail[];
-  /** O que só avisa. Não muda `ok`. Hoje sempre vazio (o limite diário M saiu em 05/10/2026). */
+  /** O que só avisa ('C', choque de horário). Não muda `ok`; criar exige a confirmação. */
   warnings?: ConflictDetail[];
 }
 

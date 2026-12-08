@@ -35,24 +35,9 @@ import { Selo } from './PecasDoDesenho';
 
 const { Title } = Typography;
 
-/** O logo "a" num quadrado branco, como no desenho (o mesmo "a" do `public/logo.svg`). Enfeite: fica fora do nome lido. */
+/** O logo do Aprender Sistema, o mesmo do ícone da aba (pedido do dono, 07/12/2026). Decorativo: o título ao lado já nomeia. */
 export function LogoA({ tamanho }: { tamanho: number }): JSX.Element {
-  return (
-    <span aria-hidden="true" className="inline-flex shrink-0 items-center justify-center rounded-lg bg-white" style={{ width: tamanho, height: tamanho }}>
-      <svg viewBox="0 0 500 500" width={tamanho * 0.8} height={tamanho * 0.8} focusable="false">
-        <g transform="translate(0,500) scale(0.1,-0.1)">
-          <path
-            fill="#1f1f1f"
-            d="M2300 3999 c-98 -11 -258 -47 -343 -79 -76 -28 -110 -58 -137 -122 -54 -125 9 -252 145 -289 34 -10 56 -8 145 14 332 83 580 48 674 -93 29 -45 56 -135 56 -191 l0 -37 -62 19 c-367 111 -785 53 -975 -136 -96 -97 -143 -224 -143 -390 0 -176 46 -292 158 -397 122 -114 264 -163 467 -162 206 1 341 45 477 158 37 31 69 56 71 56 3 0 7 -17 11 -38 7 -49 63 -114 121 -142 56 -27 162 -30 217 -6 54 23 103 70 127 121 20 44 21 57 21 559 0 426 -3 528 -16 597 -72 382 -346 573 -814 568 -63 -1 -153 -6 -200 -10z m429 -1059 c115 -32 111 -28 111 -123 0 -65 -5 -92 -24 -132 -58 -123 -195 -195 -372 -195 -182 0 -284 79 -284 220 0 133 71 211 224 246 82 19 248 11 345 -16z"
-          />
-          <path
-            fill={VISUAL_SEMAFORO.principal}
-            d="M1110 1695 l0 -165 425 0 c343 0 432 -3 458 -14 18 -8 201 -138 407 -290 206 -152 395 -286 420 -298 65 -31 187 -31 251 0 75 37 125 87 161 160 l33 67 4 187 3 188 294 0 294 0 0 165 0 165 -415 0 c-456 0 -459 0 -490 -60 -12 -24 -15 -76 -15 -290 0 -143 -3 -260 -7 -260 -5 0 -170 119 -368 265 -198 145 -384 276 -413 290 -102 50 -151 55 -614 55 l-428 0 0 -165z"
-          />
-        </g>
-      </svg>
-    </span>
-  );
+  return <img src="/logo.svg" alt="" width={tamanho} height={tamanho} className="shrink-0" />;
 }
 
 /**
@@ -255,7 +240,13 @@ export function BarraDoTopo({ perfil, alertas }: { perfil: Perfil; alertas: read
             </p>
             <ul className="m-0 list-none space-y-1 p-0">
               {alertas.slice(0, NO_SINO).map((a) => {
-                const para = perfil.abreFicha && a.municipio !== undefined ? `${RAIZ}/municipio/${a.municipio}${a.aba ? `?aba=${a.aba}` : ''}` : `${RAIZ}/${perfil.porta}`;
+                // O município novo (só o coordenador recebe) leva à Tela 7.0 dele, onde o 1º contato é registrado.
+                const para =
+                  a.gatilho === 'municipio_novo'
+                    ? `${RAIZ}/coordenador/inicio/${a.municipio}`
+                    : perfil.abreFicha && a.municipio !== undefined
+                      ? `${RAIZ}/municipio/${a.municipio}${a.aba ? `?aba=${a.aba}` : ''}`
+                      : `${RAIZ}/${perfil.porta}`;
                 return (
                   <li key={a.id}>
                     {/* O link que levaria à própria tela não leva a lugar nenhum: fica só o texto. Clicar fecha a lista. */}
@@ -267,7 +258,7 @@ export function BarraDoTopo({ perfil, alertas }: { perfil: Perfil; alertas: read
                       </Link>
                     )}{' '}
                     <span className="text-sm">
-                      · {GATILHOS[a.gatilho].situacao} · Seria enviado para {juntar(a.destinatarios.map((d) => NOME_DO_DESTINATARIO[d]))}, no sino e por e-mail.
+                      · {a.situacao ?? GATILHOS[a.gatilho].situacao} · Seria enviado para {juntar(a.destinatarios.map((d) => NOME_DO_DESTINATARIO[d]))}, no sino e por e-mail.
                     </span>
                   </li>
                 );

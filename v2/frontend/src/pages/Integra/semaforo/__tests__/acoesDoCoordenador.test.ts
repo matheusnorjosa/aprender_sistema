@@ -13,7 +13,7 @@ describe('motor das ações do coordenador (d3 p15)', () => {
     expect(situacaoDaAcao('2026-12-07', null, '2026-12-07')).toBe('atencao');
     expect(situacaoDaAcao('2026-12-14', null, '2026-12-07')).toBe('atencao');
     expect(situacaoDaAcao('2026-12-15', null, '2026-12-07')).toBe('no_prazo');
-    expect(situacaoDaAcao('2026-12-15', null, '2026-12-07', { ...PARAMETROS_PADRAO, acoes_atencao: 6 })).toBe('atencao');
+    expect(situacaoDaAcao('2026-12-15', null, '2026-12-07', { ...PARAMETROS_PADRAO, dias_uteis_atencao_do_plano: 6 })).toBe('atencao');
   });
 
   it('em 07/12, o plano de 2026 está quase todo feito: ficam a atrasada e a de atenção (a ação 32, na véspera)', () => {

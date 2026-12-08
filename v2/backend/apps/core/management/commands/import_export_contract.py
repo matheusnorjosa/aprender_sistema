@@ -260,8 +260,11 @@ class Command(BaseCommand):
                         f"    solicitante_cpf_sem_cadastro_eventos={v['solicitante_cpf_sem_cadastro_eventos']}"
                     )
                 if v.get("conjunto_incompleto_eventos"):
-                    # #2036: evento de dois projetos que fica com um, com o motivo (só evento_id ou s<id>)
+                    # #2036: combo que a carga não completa, com o motivo (só evento_id ou s<id>)
                     self.stdout.write(f"    conjunto_incompleto_eventos={v['conjunto_incompleto_eventos']}")
+                if v.get("conjunto_fora_dos_combos"):
+                    # VIR-17 D: linha fora dos combos, o evento fica com um projeto (só o evento e os projetos)
+                    self.stdout.write(f"    conjunto_fora_dos_combos={v['conjunto_fora_dos_combos']}")
                 if v.get("formacao_sem_numero"):
                     # CON-09: evento novo de formação sem Nº da formação válido, para corrigir na planilha (só evento_id)
                     self.stdout.write(
@@ -294,8 +297,11 @@ class Command(BaseCommand):
                 f"  apply_solicitante_cpf_sem_cadastro_eventos={report['apply_solicitante_cpf_sem_cadastro_eventos']}"
             )
         if report["apply_conjunto_incompleto_eventos"]:
-            # #2036: o que o apply deixou com um projeto só, para o dono (só evento_id ou s<id>)
+            # #2036: o combo que o apply não completou, para o dono (só evento_id ou s<id>)
             self.stdout.write(f"  apply_conjunto_incompleto_eventos={report['apply_conjunto_incompleto_eventos']}")
+        if report["apply_conjunto_fora_dos_combos"]:
+            # VIR-17 D: as linhas fora dos combos que o apply gravou ou deixou como estavam
+            self.stdout.write(f"  apply_conjunto_fora_dos_combos={report['apply_conjunto_fora_dos_combos']}")
         _recusar_fora_do_contrato(report)
 
 

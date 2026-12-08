@@ -12,7 +12,8 @@ o 3º só com o 2º, e que nenhum se repete (constraints `solicitacao_projeto_2_
   (escopo, aprovação, publicação) pode ler só `projeto`: gerência e fluxo são iguais em todas as vagas.
 - **Combos (VIR-17 F, decisão do dono de 02/12/2026):** o evento de mais de um projeto só existe nos pares de
   `COMBOS_DE_PROJETOS`, no máximo dois projetos (`combo_nao_permitido`). Vale na escrita da tela (API, `/validate`
-  e admin) quando o conjunto muda; a Regra 2 segue sendo a regra estrutural (fusão de projetos, Regra 10 e carga).
+  e admin) quando o conjunto muda, e na carga da planilha (VIR-17 D, junto com a Regra 2); a Regra 2 segue sendo a
+  regra estrutural (fusão de projetos e Regra 10).
   A vaga `projeto_3` fica no banco, sempre vazia.
 - **Regra 10:** mudar a gerência ou o fluxo de um projeto que está em evento com outro fica bloqueado,
   em qualquer evento, de qualquer status (`mudanca_de_grupo_bloqueada`). Quem chama: `ProjetoSerializer`
@@ -74,7 +75,7 @@ def grupo_de_projetos_invalido(*projetos: Projeto) -> str | None:
 
 
 def par_de_projetos_invalido(a: Projeto, b: Projeto) -> str | None:
-    """Regra 2 para o par (o `/validate` e a carga, até a entrega D do VIR-17 conferir o grupo).
+    """Regra 2 para o par (o `/validate` e a carga, que conferem também `combo_nao_permitido`).
 
     A escrita pela API (criação, edição e lote) já confere o grupo das três vagas
     (`SolicitacaoSerializer._conferir_projetos`, VIR-17 B).
@@ -110,6 +111,19 @@ def combo_nao_permitido(*projetos: Projeto) -> str | None:
     return MSG_NAO_E_COMBO
 
 
+def na_ordem_do_combo(projetos: list[Projeto]) -> list[Projeto]:
+    """Os projetos de um combo na ordem de `COMBOS_DE_PROJETOS`; o que não é combo volta como veio.
+
+    Só para o título do Google: quem lê o título trata o 1º nome como o principal.
+    """
+    por_nome = {norm_text(p.nome): p for p in projetos}
+    for par in COMBOS_DE_PROJETOS:
+        ordem = [norm_text(nome) for nome in par]
+        if len(projetos) == len(par) and set(ordem) == set(por_nome):
+            return [por_nome[nome] for nome in ordem]
+    return projetos
+
+
 def parceiros_de_combo(projeto: Projeto) -> frozenset[str]:
     """Os nomes normalizados (`norm_text`) que formam combo com `projeto`; vazio quando ele não tem combo."""
     nome = norm_text(projeto.nome)
@@ -125,7 +139,8 @@ def q_tem_projeto(**lookup: Any) -> Q:
 
 
 # Como a planilha escreve o combo ("UNI DUNI TÊ / Cataventos"; v40, 26 eventos): na ordem das vagas,
-# separados por " / ". Vale para a tela, a descrição e o título do Google (PR 6, 09/11/2026).
+# separados por " / ". Vale para a tela e a descrição do Google (PR 6, 09/11/2026); o título usa
+# o mesmo separador, com o combo na ordem da lista (`na_ordem_do_combo`).
 SEPARADOR_DOS_PROJETOS = " / "
 
 

@@ -25,7 +25,7 @@ import { RespostaACadaCor } from './componentes/RespostaACadaCor';
 import { DialogoDaTarefa, TabelaDeTarefas, type ModoDoDialogo } from './componentes/TabelaDeTarefas';
 import { carteiraDe, DE_OUTROS, horaDoPrazo, linhasDeTarefas, porUrgencia, situacaoDoPrazo, useGestoraDaDemo, type LinhaTarefa } from './listaDeTarefas';
 import { RAIZ, usePerfil } from './navegacao';
-import { iniciosEmAndamento, passosDoInicio, prazoDe, PRAZOS_DO_INICIO } from './registroDoCoordenador';
+import { iniciosEmAndamento, passosDoInicio, prazoDe } from './registroDoCoordenador';
 import { ROTULO_COR } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
 
@@ -41,7 +41,7 @@ type Opcao = readonly [valor: string, texto: string];
 const ordenar = (opcoes: Opcao[]): Opcao[] => opcoes.sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'));
 
 export default function Tarefas(): JSX.Element {
-  const { dados, situacoes, parametros } = useSemaforoDemo();
+  const { dados, situacoes, parametros, parametrosDaData } = useSemaforoDemo();
   const daGestora = usePerfil().perfil.chave === 'gestora_referencia';
   const daDemo = useGestoraDaDemo().gestora;
   const [busca, setBusca] = useSearchParams();
@@ -94,7 +94,7 @@ export default function Tarefas(): JSX.Element {
         tipo: 'inicio',
         municipio: m,
         cor: cores.get(m.id) ?? 'verde',
-        tarefa: `1º contato com a SME (${PRAZOS_DO_INICIO.contato} dias úteis)`,
+        tarefa: `1º contato com a SME (${parametrosDaData(i.informado.data).dias_uteis_primeiro_contato_sme} dias úteis)`,
         prazo,
         situacao: situacaoDoPrazo(prazo, dados.data_referencia),
         evidencia: 'Ficha E do 1º contato registrada',

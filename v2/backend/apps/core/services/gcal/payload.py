@@ -17,7 +17,11 @@ from django.db.models import Q
 
 from apps.core.models import Solicitacao
 from apps.core.pii import email_de_reserva
-from apps.core.services.solicitacao_projetos import SEPARADOR_DOS_PROJETOS, projetos_do_evento
+from apps.core.services.solicitacao_projetos import (
+    SEPARADOR_DOS_PROJETOS,
+    na_ordem_do_combo,
+    projetos_do_evento,
+)
 from apps.core.types import JsonDict, PayloadHash
 
 from .minimize import minimize_free_text
@@ -125,11 +129,11 @@ def _build_payload(s: Solicitacao, *, enable_meet: bool = False) -> JsonDict:
     title_parts.append("Acompanhamento" if sem_acento.casefold() == "acompanhamento" else f"EF - {nome_tipo}")
 
     # 4. [NOME NA AGENDA segmento]: o da coleção; vazio, a coleção em maiúsculas; sem coleção, o projeto.
-    # Combo (#2036; VIR-17 C): os nomes na ordem das vagas, até três,
-    # "[UNI DUNI TÊ / CATAVENTOS / MIUDEZAS 2 a 5 anos]".
+    # Combo (#2036; VIR-17 C): os nomes na ordem de `COMBOS_DE_PROJETOS`, não na das vagas; o que não é
+    # combo (o trio antigo) fica na das vagas: "[UNI DUNI TÊ / CATAVENTOS / MIUDEZAS 2 a 5 anos]".
     if projeto:
         nomes = []
-        for p in projetos_do_evento(s):
+        for p in na_ordem_do_combo(projetos_do_evento(s)):
             colecao = getattr(p, "projeto_geral", None)
             nome = (getattr(colecao, "nome_na_agenda", "") or "").strip() or (
                 getattr(colecao, "nome", "") or ""
@@ -167,7 +171,7 @@ def _build_payload(s: Solicitacao, *, enable_meet: bool = False) -> JsonDict:
     description_lines = []
 
     # Header
-    description_lines.append(f"📋 Solicitação #{s.id} — AS v2")
+    description_lines.append(f"📋 Solicitação #{s.id}")
     description_lines.append("")
 
     # Seção 1: Município

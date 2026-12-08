@@ -29,7 +29,7 @@ deve honrar isto. Se uma regra aqui conflita com uma instrução de tarefa, **es
 
 - **CP-01** Docker-only.
 - **CP-02** Política de Aprovação PA-01..07; tudo em `AuditLog`.
-- **CP-03** Regras de Disponibilidade RD-01..08; storage UTC, comparação em `America/Fortaleza`.
+- **CP-03** Regras de Disponibilidade RD-01..08; storage UTC, comparação em `America/Fortaleza`. Choque de horário: parte avisa e salva com confirmação (RD-01, decisões do dono de 02/12 e 07/12/2026).
 - **CP-04** Workflow: Entender → Planejar → Implementar → Testar → Infra → ETL → UI/UX.
 - **CP-05** v1 congelado (`fix/v1-*` → `main-v1`).
 - **CP-06** Conventional commits: `<tipo>(<escopo>): <mensagem>` minúsculo, ≤72, imperativo.

@@ -11,7 +11,7 @@ from typing import Any
 from django.db.models import QuerySet
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
-from rest_framework import status, viewsets
+from rest_framework import serializers, status, viewsets
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -21,15 +21,23 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiExample, OpenApiParameter, extend_schema
 
 from .api_schemas import AVAILABILITY_CONFLICT_EXAMPLE, AVAILABILITY_OK_EXAMPLE, COMMON_ERROR_RESPONSES
-from .models import AuditLog, AvailabilityBlock, EquipeGerencia, Municipio, Usuario
+from .models import AuditLog, AvailabilityBlock, EquipeGerencia, Municipio, Projeto, Solicitacao, Usuario
 from .permissions import HasPerm
 from .serializers import AvailabilityBlockSerializer
-from .services.availability_service import check_conflicts, check_conflicts_uncached
+from .serializers.campos import ListaComTeto
+from .services.availability_service import Aviso, check_conflicts, check_conflicts_uncached
 from .services.solicitacao_scope import scope_usuarios_por_gerencia, user_is_solicitacao_global
 
 # F3 (scan 16/10/2026): o check-many roda ~5 consultas sem cache por pessoa; o assistente manda os
 # participantes de UM evento. Acima disso é abuso (a lista crua prendia o worker por minutos).
 MAX_USUARIOS_CHECK_MANY = 50
+
+
+class _EventoDaPreviaSerializer(serializers.Serializer):
+    """O que a prévia precisa saber do evento que se está montando para o choque poder vir como aviso (C)."""
+
+    projetos_ids = ListaComTeto(child=serializers.IntegerField(min_value=1), required=False, default=list, max_length=3)
+    is_online = serializers.BooleanField(required=False, default=False)
 
 
 def _ids_da_lista(bruto: object) -> list[int] | None:
@@ -494,10 +502,12 @@ class AvailabilityCheckManyView(APIView):
     feitas manualmente pela Superintendência via Grade Mensal.
 
     POST /api/availability/check-many/
-    Body: {"usuarios_ids": [1, 2], "inicio": "...", "fim": "...", "municipio_id": ...}
+    Body: {"usuarios_ids": [1, 2], "inicio": "...", "fim": "...", "municipio_id": ...,
+           "projetos_ids": [principal, ...], "is_online": false}
 
-    Cada item de `results` traz `ok`, `conflicts` (o que barra) e `warnings`, que fica no
-    contrato (o assistente lê) mas vem vazio: o limite diário (M) saiu em 05/10/2026.
+    Cada item de `results` traz `ok`, `conflicts` (o que barra) e `warnings` (o choque de horário que
+    só avisa, C, com a `chave` que a criação aceita em `confirmar_alertas`). Sem `projetos_ids`, toda
+    sobreposição é conflito. O fluxo vem do primeiro projeto da lista (o principal).
     """
 
     # Issue #1222 (Epic 1 RBAC Access Policy Realignment): semântica correta
@@ -581,6 +591,24 @@ class AvailabilityCheckManyView(APIView):
                     status=status.HTTP_404_NOT_FOUND,
                 )
 
+        entrada = _EventoDaPreviaSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        projetos_ids = entrada.validated_data["projetos_ids"]
+        avaliado: Solicitacao | None = None
+        if projetos_ids:
+            por_id = Projeto.objects.in_bulk(projetos_ids)
+            if len(por_id) < len(set(projetos_ids)):
+                return Response({"detail": "Projeto não encontrado."}, status=status.HTTP_400_BAD_REQUEST)
+            # Instância só para a checagem: nunca é gravada.
+            vagas = dict(zip(("projeto", "projeto_2", "projeto_3"), [por_id[i] for i in projetos_ids]))
+            avaliado = Solicitacao(
+                inicio=inicio,
+                fim=fim,
+                municipio=municipio,
+                is_online=entrada.validated_data["is_online"],
+                **vagas,
+            )
+
         results = []
         all_ok = True
         # F4: quem está fora do escopo volta como "Usuário não encontrado", igual a id inexistente.
@@ -615,14 +643,16 @@ class AvailabilityCheckManyView(APIView):
             # como o wizard bloqueia o botão com base nesta resposta, a fonte precisa ser
             # a mesma do enforcement. O throttle `availability_check` (60/min) + debounce
             # no cliente cobrem o custo de não cachear.
-            result = check_conflicts_uncached(usuario=usuario, inicio=inicio, fim=fim, municipio=municipio)
+            result = check_conflicts_uncached(
+                usuario=usuario, inicio=inicio, fim=fim, municipio=municipio, avaliado=avaliado
+            )
 
             results.append(
                 {
                     "usuario_id": usuario_id,
                     "ok": result.ok,
                     "conflicts": [c.__dict__ for c in result.conflicts],
-                    "warnings": [w.__dict__ for w in result.warnings],
+                    "warnings": [w.publico() for w in result.warnings if isinstance(w, Aviso)],
                 }
             )
 

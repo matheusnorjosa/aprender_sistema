@@ -1,6 +1,6 @@
 /**
  * Integra: a página que reúne as ferramentas do gestor pedagógico (reunião de 23/11/2026; decisão do
- * dono Q10, 24/11). Sete cartões, no padrão do `AccessCard` da Página Inicial: ICA, Semáforo, Deslocamento,
+ * dono Q10, 24/11). Sete cartões, no padrão do `AccessCard` da Página Inicial: ICA, Semáforo, Mobiliza,
  * os atalhos DFF, Formar e Avaliar (no endereço de cada plataforma, em outra aba; decisão 84) e Tríade (em breve;
  * decisão 86, o nome da Avaliação do Coordenador).
  *
@@ -58,7 +58,7 @@ const FERRAMENTAS: readonly Ferramenta[] = [
     destino: { tipo: 'interno', para: '/integra/semaforo' },
   },
   {
-    titulo: 'Deslocamento',
+    titulo: 'Mobiliza',
     descricao: 'Quanto tempo leva para chegar a cada município, ida e volta, e a soma desses tempos na carteira de cada coordenador.',
     icone: <CarOutlined />,
     destino: { tipo: 'interno', para: '/integra/deslocamento' },

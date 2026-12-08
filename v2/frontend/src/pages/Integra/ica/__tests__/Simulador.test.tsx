@@ -130,7 +130,7 @@ describe('Simulador de remanejamento', { timeout: 60000 }, () => {
     expect(aviso).toHaveFocus();
 
     const proposta = within(screen.getByRole('list', { name: 'Propostas desta sessão' })).getAllByRole('listitem')[0] as HTMLElement;
-    await user.click(within(proposta).getByRole('button', { name: 'Aprovar (SPE)' }));
+    await user.click(within(proposta).getByRole('button', { name: 'Aprovar (SPE ou Gerente Operacional)' }));
     // Decisão 71: o foco vai para a data em que passa a valer, que vem antes do botão Aplicar.
     expect(within(proposta).getByLabelText('Data em que passa a valer')).toHaveFocus();
     expect(aviso).toHaveTextContent('Proposta aprovada. Escolha a data em que passa a valer e aplique.');
@@ -173,7 +173,7 @@ describe('Simulador de remanejamento', { timeout: 60000 }, () => {
     const propostas = (): HTMLElement[] =>
       within(screen.getByRole('list', { name: 'Propostas desta sessão' })).getAllByRole('listitem').filter((li) => li.id !== '');
     // A lista mostra a mais nova primeiro: [para a Heloísa, para a Priscila].
-    for (const p of propostas()) await user.click(within(p).getByRole('button', { name: 'Aprovar (SPE)' }));
+    for (const p of propostas()) await user.click(within(p).getByRole('button', { name: 'Aprovar (SPE ou Gerente Operacional)' }));
     await user.click(within(propostas()[1]!).getByRole('button', { name: 'Aplicar' }));
     const velha = propostas()[0]!;
     await user.click(within(velha).getByRole('button', { name: 'Aplicar' }));
@@ -190,7 +190,7 @@ describe('Simulador de remanejamento', { timeout: 60000 }, () => {
     await user.type(screen.getByLabelText('Justificativa'), 'Teste.');
     await user.click(screen.getByRole('button', { name: 'Propor remanejamento' }));
     const proposta = within(screen.getByRole('list', { name: 'Propostas desta sessão' })).getAllByRole('listitem')[0] as HTMLElement;
-    await user.click(within(proposta).getByRole('button', { name: 'Aprovar (SPE)' }));
+    await user.click(within(proposta).getByRole('button', { name: 'Aprovar (SPE ou Gerente Operacional)' }));
     const data = within(proposta).getByLabelText('Data em que passa a valer');
     expect(data).toHaveAccessibleDescription('Hoje ou depois.');
     expect(data).not.toHaveAttribute('aria-invalid');
@@ -204,26 +204,23 @@ describe('Simulador de remanejamento', { timeout: 60000 }, () => {
     expect(data).toHaveFocus();
   });
 
-  test('propor → aprovar (SPE, decisão 20) → aplicar com a data escolhida pela SPE (decisão 71); a carteira muda', async () => {
+  test('propor → aprovar (SPE ou Gerente Operacional, decisão 20 revista em 07/12) → aplicar com a data escolhida (decisão 71); a carteira muda', async () => {
     const user = userEvent.setup();
     await montarMovimento(user);
     await user.type(screen.getByLabelText('Justificativa'), 'Dar carteira a quem chegou.');
     await user.click(screen.getByRole('button', { name: 'Propor remanejamento' }));
 
-    // Decisão 20: a gestora pedagógica propõe e a SPE aplica; a Líder do NFP só consulta.
-    expect(screen.getByText(/decisão 20: a gestora pedagógica propõe, a SPE aprova e aplica/i)).toBeInTheDocument();
-    expect(screen.getByText(/A Líder do NFP só consulta/)).toBeInTheDocument();
-    // A reunião de validação passou para 21/12, e a Diretoria segue a Líder (decisões do dono de 04/12).
-    expect(screen.getByText(/A Líder do NFP só consulta até existir a marca de cargo; depois da validação de 21\/12, a marca de cargo tira do ICA a Líder e a Diretoria/)).toBeInTheDocument();
-    expect(screen.queryByText(/depois de 07\/12/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Desde 03\/12\/2026 a Líder sai do ICA/)).not.toBeInTheDocument();
+    // Decisão 20, revista em 07/12 (documento do ICA): a SPE ou a Gerente Operacional aprova e aplica; a Líder só consulta.
+    expect(screen.getByText(/a gestora pedagógica propõe; a SPE ou a Gerente Operacional aprova e aplica/i)).toBeInTheDocument();
+    expect(screen.getByText(/A Líder do NFP só consulta, e a Diretoria também/)).toBeInTheDocument();
+    expect(screen.queryByText(/marca de cargo/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Líder do NFP/ })).not.toBeInTheDocument();
     const propostas = screen.getByRole('list', { name: 'Propostas desta sessão' });
     const proposta = within(propostas).getAllByRole('listitem')[0] as HTMLElement;
     expect(within(proposta).getByText('Proposta')).toBeInTheDocument();
     expect(proposta).toHaveTextContent('Dar carteira a quem chegou.');
 
-    await user.click(within(proposta).getByRole('button', { name: 'Aprovar (SPE)' }));
+    await user.click(within(proposta).getByRole('button', { name: 'Aprovar (SPE ou Gerente Operacional)' }));
     expect(within(proposta).getByText('Aprovada')).toBeInTheDocument();
     expect(proposta).toHaveTextContent('Aprovada por Você (demonstração)');
     // Decisão 71: campo de data com rótulo visível; começa em hoje e não aceita dia antes de hoje.
@@ -253,7 +250,7 @@ describe('Simulador de remanejamento', { timeout: 60000 }, () => {
     await user.type(screen.getByLabelText('Justificativa'), 'Teste.');
     await user.click(screen.getByRole('button', { name: 'Propor remanejamento' }));
     const proposta = within(screen.getByRole('list', { name: 'Propostas desta sessão' })).getAllByRole('listitem')[0] as HTMLElement;
-    await user.click(within(proposta).getByRole('button', { name: 'Aprovar (SPE)' }));
+    await user.click(within(proposta).getByRole('button', { name: 'Aprovar (SPE ou Gerente Operacional)' }));
     // Na simulação, o mesmo município vai para a Heloísa (104); aplicar a proposta tira ele da Lucinéia.
     await user.selectOptions(screen.getByLabelText('Coordenador de origem'), String(LUCINEIA));
     await user.click(screen.getByRole('checkbox', { name: 'Ponta Grossa-PR' }));

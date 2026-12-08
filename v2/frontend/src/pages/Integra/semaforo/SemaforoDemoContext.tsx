@@ -54,7 +54,8 @@ import {
   type ObservacaoFormacao,
   type Reabertura,
 } from './pedagogica';
-import type { ColetasDoRegistro } from './registroDoCoordenador';
+import { comSituacaoDasAcoes } from './acoesDoCoordenador';
+import { comPrazoDoContato, type ColetasDoRegistro } from './registroDoCoordenador';
 import { DIAS_ENTRE_REUNIOES, lista, periodicidadeDaCor, proximaDaSerie, statusDaOcorrencia, tarefaAberta, validarDecisao } from './regras';
 import type {
   AcaoDoPlanoDeAcao,
@@ -376,8 +377,8 @@ export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemafo
     case 'anotacao':
       return { ...estado, anotacoes: [acao.anotacao, ...estado.anotacoes] };
     case 'coordenador': {
-      const { acoes_plano, registros, cartoes, datas_ancora } = acao.mudar(d);
-      return { ...estado, dados: { ...d, acoes_plano, registros, cartoes, datas_ancora } };
+      const { acoes_plano, registros, cartoes, datas_ancora, municipios } = acao.mudar(d);
+      return { ...estado, dados: { ...d, acoes_plano, registros, cartoes, datas_ancora, municipios } };
     }
     case 'parametros': {
       // O prazo novo da pesquisa vale também para as respostas que já estavam no ciclo aberto: o `no_prazo` delas é
@@ -389,7 +390,8 @@ export function reducerSemaforoDemo(estado: EstadoSemaforoDemo, acao: AcaoSemafo
         const prazo = prazoDaPesquisaNoMunicipio(d, r.municipio, r.ciclo, acao.parametros);
         return { ...r, no_prazo: prazo !== null && r.respondida_em <= prazo };
       });
-      const dados = { ...d, respostas };
+      const acoes_plano = comPrazoDoContato(d, acao.parametros, periodoDoCiclo(d.ciclo_atual).inicio, d.data_referencia);
+      const dados = { ...d, respostas, acoes_plano };
       // A cor confirmada sobre uma sugerida que o parâmetro novo mudou sai: o Comitê confirma de novo, sobre a de agora
       // (como depois de um dado novo). Sem isso, a publicação levaria a cor de antes sem a justificativa que a mudança pede.
       const confirmacoes = Object.fromEntries(
@@ -822,8 +824,8 @@ interface SemaforoDemoProviderProps {
 
 export function SemaforoDemoProvider({ children, dados }: SemaforoDemoProviderProps): JSX.Element {
   const [estado, dispatch] = useReducer(reducerSemaforoDemo, dados, (d) => estadoInicial(d ?? gerarDadosSemaforo()));
-  const atual = estado.dados;
   const { parametros } = estado;
+  const atual = useMemo(() => comSituacaoDasAcoes(estado.dados, parametros), [estado.dados, parametros]);
   const hoje = atual.data_referencia;
   // O registro só entra no ciclo em andamento: com data de um ciclo já publicado, o histórico seria recalculado
   // (seção 9 do PDF: o ciclo publicado fica como o Comitê o viu).

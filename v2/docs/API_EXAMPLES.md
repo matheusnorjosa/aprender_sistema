@@ -238,7 +238,7 @@ curl -X POST http://localhost:8000/api/solicitacoes/batch-approve/ \
           "usuario_id": 12,
           "usuario_nome": "Fulano de Tal",
           "conflicts": [
-            {"code": "X", "title": "Sobreposicao", "detail": "Conflita com evento aprovado #87 (08:00 05/10-12:00 05/10)", "ref_id": 87}
+            {"code": "X", "title": "Sobreposicao", "detail": "Conflita com evento aprovado #87 (08:00 05/10–12:00 05/10): ACerta Matemática, Fortaleza-CE.", "ref_id": 87}
           ]
         }
       ]
@@ -250,7 +250,9 @@ curl -X POST http://localhost:8000/api/solicitacoes/batch-approve/ \
 O item de conflito de agenda traz `code: availability_conflict`, o `detail` com a pessoa e o
 motivo (os textos reais vem acentuados) e `blocked_participants`, igual ao erro 400 da
 aprovacao individual. So X, T, P e D barram; o limite diario (M) nao e mais emitido desde
-05/10/2026. Os outros itens (`Status ja e ...`, nao encontrada, decisao propria,
+05/10/2026. O choque de horario que so avisa (C, 07/12/2026) sai como item
+`code: alertas_a_confirmar` com `alertas[].chave`; repita o lote com
+`"confirmar_alertas": ["<chave>"]`. Os outros itens (`Status ja e ...`, nao encontrada, decisao propria,
 fora do escopo) nao mudaram.
 
 `ids` vazio retorna **400** (`code: ids_required`); acima de 100 itens retorna
@@ -294,7 +296,7 @@ envelope `data`/`meta` (`AvailabilityCheckView.get`, `views_availability.py`):
     {
       "code": "X",
       "title": "Sobreposicao",
-      "detail": "Conflita com evento aprovado #88 (20/01/2026 09:00-12:00)",
+      "detail": "Conflita com evento aprovado #88 (09:00 20/01–12:00 20/01): ACerta Matemática, Fortaleza-CE, online.",
       "ref_id": 88
     }
   ]

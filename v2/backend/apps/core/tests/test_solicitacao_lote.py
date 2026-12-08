@@ -420,7 +420,12 @@ class TestRecusaPorEvento:
 
     def test_conflito_com_aprovado_do_banco(self, coordenador, formador, nao_super, cidade_a, tipo_evento):
         aprovado = SolicitacaoFactory(
-            usuario=formador, municipio=cidade_a, inicio=_utc(12), fim=_utc(14), status="aprovado"
+            usuario=formador,
+            projeto=nao_super,  # mesmo projeto: barra (com outro projeto, na mesma cidade, só avisaria)
+            municipio=cidade_a,
+            inicio=_utc(12),
+            fim=_utc(14),
+            status="aprovado",
         )
         Participation.objects.create(solicitacao=aprovado, usuario=formador, role="FORMADOR")
         antes = _contagens()
@@ -447,7 +452,12 @@ class TestRecusaPorEvento:
     def test_evento_barrado_pela_agenda_vai_para_o_log(self, coordenador, formador, nao_super, cidade_a, tipo_evento):
         """Como na criação avulsa (`enforce_solicitacao_availability`), o bloqueio sai no log `availability_blocked`."""
         aprovado = SolicitacaoFactory(
-            usuario=formador, municipio=cidade_a, inicio=_utc(12), fim=_utc(14), status="aprovado"
+            usuario=formador,
+            projeto=nao_super,
+            municipio=cidade_a,
+            inicio=_utc(12),
+            fim=_utc(14),
+            status="aprovado",
         )
         Participation.objects.create(solicitacao=aprovado, usuario=formador, role="FORMADOR")
 
@@ -506,6 +516,8 @@ class TestRecusaPorEvento:
 
         itens = _itens(response)
         assert sorted(itens) == [0, 1]
+        # Presencial, mesma cidade e projetos diferentes: os dois pedem confirmação (07/12/2026).
+        assert {i["code"] for i in itens.values()} == {"alertas_a_confirmar"}
         assert _contagens() == antes
 
     def test_deslocamento_entre_eventos_do_lote(self, coordenador, formador, super_, cidade_a, cidade_b, tipo_evento):

@@ -49,10 +49,6 @@ export interface Parametros {
    * 33, 34 e 37). O acompanhamento quinzenal é o intervalo da série.
    */
   prazos_tarefas: Record<ChaveTarefa, Prazo>;
-  /** 1º contato com a SME: dias úteis depois de o coordenador ser informado pelos gestores de relacionamento e comercial (i4 p15). */
-  primeiro_contato_sme: number;
-  /** Ações do Plano de Ação: "atenção" a até estes dias úteis do prazo (d3 p15; i4 p15). */
-  acoes_atencao: number;
   /**
    * Os prazos do plano do coordenador, em dias úteis (d3 p15 e telas 7.0 a 7.3). D28: ficam aqui, sem campo na Tela 11.
    * A inserção conta da aplicação da avaliação.
@@ -64,6 +60,10 @@ export interface Parametros {
     segunda_formacao: number;
     compilacao: number;
     insercao: number;
+    /** Ação 1 (Tela 8): entrega dos materiais, depois da ordem de fornecimento. */
+    materiais: number;
+    /** Ação 2 (Tela 8): boas-vindas, depois da entrega. */
+    boas_vindas: number;
   };
 }
 
@@ -104,7 +104,5 @@ export const PARAMETROS_PADRAO: Parametros = congelar({
     acompanhamento_quinzenal: { tipo: 'dias', valor: 15 },
     visita_tecnica: { tipo: 'meses', valor: 6 },
   },
-  primeiro_contato_sme: 5,
-  acoes_atencao: 5,
-  prazos_plano: { articulacao_virtual: 5, articulacao_presencial: 10, feedback: 5, segunda_formacao: 30, compilacao: 15, insercao: 20 },
+  prazos_plano: { articulacao_virtual: 5, articulacao_presencial: 10, feedback: 5, segunda_formacao: 30, compilacao: 15, insercao: 20, materiais: 21, boas_vindas: 7 },
 });

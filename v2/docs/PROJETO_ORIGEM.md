@@ -195,7 +195,7 @@ Contratos por entidade e ordem de importação: `v2/docs/imports/README.md`.
 ## 5. Regras de Negócio Implementadas
 
 ### 5.1 Regras de Disponibilidade (RD-01 a RD-08)
-- **RD-01**: Não-sobreposição (overlap ≥1min = conflito)
+- **RD-01**: Não-sobreposição (overlap ≥1min = conflito; desde 07/12/2026 parte dos choques só avisa e salva com confirmação)
 - **RD-02**: Bloqueio total (T) impede eventos
 - **RD-03**: Bloqueio parcial (P) impede no subintervalo
 - **RD-04**: Buffer de deslocamento (D) entre municípios

@@ -14,6 +14,9 @@
  * municípios e Registros do ciclo), no lugar da antiga Tela 7 com o relatório mensal. Cada tela refeita no desenho troca a
  * sua linha pela matriz do d3 (p4 e p5), com o OK do dono: `ocorrencia` é a da Tela 8, `ocorrencias` a de "Minhas
  * ocorrências" e `escuta` a da Tela 9; a Tela 4 é da SPE e da Gerente Operacional, o mesmo perfil (d3 p4 e p17).
+ *
+ * Em 07/12/2026 o dono mandou seguir os documentos do ICA e do Mobiliza (o antigo Deslocamento) e o d3 na Tela 11:
+ * mudam as linhas do ICA, `deslocamento` e `administracao`. É só o texto da versão real: nenhuma trava muda.
  */
 
 export type Papel = 'spe' | 'operacional' | 'pedagogica' | 'lider' | 'coordenador' | 'formador' | 'comercial' | 'diretoria' | 'superusuario';
@@ -39,7 +42,7 @@ export interface Celula {
   foraDaTela?: boolean;
 }
 
-export type Modulo = 'ICA' | 'Semáforo' | 'Deslocamento' | 'DFF';
+export type Modulo = 'ICA' | 'Semáforo' | 'Mobiliza' | 'DFF';
 
 /**
  * ICA: os caminhos de `ica/IcaRoutes.tsx` (`painel` é o índice, `coordenador` a ficha). Semáforo: as telas de
@@ -89,8 +92,8 @@ export const PAPEIS: readonly { chave: Papel; nome: string; naFrase: string }[] 
   { chave: 'coordenador', nome: 'Coordenador', naFrase: 'coordenadores' },
   // D19 (03/12) e d3 p4 e p5: o formador entra nas telas 7.x, só nas formações e acompanhamentos que conduz.
   { chave: 'formador', nome: 'Formador', naFrase: 'formadores' },
-  // No aviso, o nome do perfil do d3 (p4): o Relacionamento só entra em "quem vê" na Tela 8, que é dele.
-  { chave: 'comercial', nome: 'Relacionamento e Comercial', naFrase: 'Relacionamento' },
+  // No aviso, os dois nomes (desenho de 07/12, p. 12): só entram em "quem vê" na Tela 8, que é deles.
+  { chave: 'comercial', nome: 'Relacionamento e Comercial', naFrase: 'Relacionamento, Comercial' },
   { chave: 'diretoria', nome: 'Diretoria', naFrase: 'Diretoria' },
   { chave: 'superusuario', nome: 'Superusuário', naFrase: 'superusuários' },
 ];
@@ -128,7 +131,7 @@ export const DECIDIDO: readonly { numero: number; texto: string }[] = [
   {
     numero: 20,
     texto:
-      'No remanejamento do ICA, a gestora pedagógica propõe e a SPE aplica. O histórico guarda quem propôs e quem aplicou. A Líder do NFP só consulta.',
+      'No remanejamento do ICA, a gestora pedagógica propõe e a SPE aplica. O histórico guarda quem propôs e quem aplicou. A Líder do NFP só consulta. Revista em 07/12 (documento do ICA): a Gerente Operacional também aprova e aplica.',
   },
   {
     numero: 21,
@@ -138,11 +141,11 @@ export const DECIDIDO: readonly { numero: number; texto: string }[] = [
   {
     numero: 22,
     texto:
-      'Relacionamento, Comercial e distribuidores registram ocorrências por link, sem conta. O distribuidor registra pelo Comercial. Revista em 02/12 (plano aprovado, pergunta 3): o Relacionamento registra com login (Tela 8).',
+      'Relacionamento, Comercial e distribuidores registram ocorrências por link, sem conta. O distribuidor registra pelo Comercial. Revista em 02/12 (plano aprovado, pergunta 3): o Relacionamento registra com login (Tela 8). Revista em 07/12 (desenho da Tela 8): o Relacionamento e o Comercial registram, e a origem "Distribuidor" passa a se chamar "Comercial".',
   },
   {
     numero: 29,
-    texto: 'Deslocamento e a tela de viagens viram um módulo só, com os tempos de referência no cadastro de municípios.',
+    texto: 'O Mobiliza (antes Deslocamento) e a tela de viagens viram um módulo só, com os tempos de referência no cadastro de municípios.',
   },
   // Respostas do dono de 25/11/2026 às perguntas 28 a 41 do guia (`liberacao/relatorios/integra_decisoes_2026-11-24.md`).
   {
@@ -268,7 +271,11 @@ export const DECIDIDO: readonly { numero: number; texto: string }[] = [
       'O alerta de Sobrecarga sai a cada recálculo enquanto o coordenador continuar na faixa, para a SPE, a gestora pedagógica dele e a Líder do NFP.',
   },
   { numero: 70, texto: 'Coordenador sem municípios fica à parte, fora das faixas e da média, como no protótipo.' },
-  { numero: 71, texto: 'Ao aplicar um remanejamento, a SPE escolhe a data em que ele passa a valer.' },
+  {
+    numero: 71,
+    texto:
+      'Ao aplicar um remanejamento, a SPE escolhe a data em que ele passa a valer. Revista em 07/12 (documento do ICA): quem aplica, a SPE ou a Gerente Operacional, escolhe a data.',
+  },
   { numero: 72, texto: 'A SPE confere o cálculo, e o ICA é publicado em até 5 dias úteis depois da conferência.' },
   { numero: 73, texto: 'A gestora de referência manda o link da pesquisa ao articulador, sem o coordenador, como no PDF.' },
   { numero: 74, texto: 'A identificação do articulador na pesquisa é opcional.' },
@@ -329,7 +336,7 @@ export const DECIDIDO: readonly { numero: number; texto: string }[] = [
   {
     numero: 91,
     texto:
-      'As Gerentes Pedagógicas e a Líder do NFP veem o tempo de deslocamento só pela ficha do ICA; a tela do Deslocamento fica com a SPE.',
+      'As Gerentes Pedagógicas e a Líder do NFP veem o tempo de deslocamento só pela ficha do ICA; a tela do Deslocamento fica com a SPE. Revista em 07/12 (documento do Mobiliza): a tela também é da Gerente Operacional e das Gerentes Pedagógicas; a Líder do NFP segue pela ficha do ICA.',
   },
   { numero: 92, texto: 'A DFF fica à parte, com um botão na Integra, até migrar para dentro do sistema.' },
   {
@@ -361,15 +368,13 @@ const COORDENADOR_SEM_ESTA_TELA: Celula = { faz: 'nada', nota: 'fora do menu del
 const OPERACIONAL_VE: Celula = { faz: 've', decisao: 90 };
 const SUPER_VE: Celula = { faz: 've' };
 /**
- * Decisão do dono de 03/12/2026 (itens 5 e 6 do pedido de ajustes do ICA): o ICA é da SPE, da Gerente Operacional,
- * das Gerentes Pedagógicas e dos superusuários; a Líder do NFP fica fora, e a Diretoria segue a Líder (decisão do dono
- * de 04/12/2026). No protótipo a trava já vale (policy `access_ica`), mas a Líder ainda entra, e a Diretoria com ela:
- * o sistema não sabe qual das 5 gerentes da Superintendência é a Líder até existir a marca de cargo (decisão 87).
+ * Documento do ICA de 07/12/2026, no lugar da decisão de 03/12 que tirava a Líder do NFP do ICA: a SPE e as Lideranças do
+ * NFP veem os dados do ICA (a Diretoria segue a Líder, decisão do dono de 04/12), e cada Gerente Pedagógica, só os
+ * coordenadores dela. Configurar (pesos) e o Comparativo continuam da SPE. A trava (`access_ica`) não muda e não faz o
+ * recorte da Gerente Pedagógica: depende da marca de cargo (decisão 87).
  */
-const LIDER_FORA_DO_ICA: Celula = {
-  faz: 'nada',
-  nota: 'sai do ICA quando existir a marca de cargo (decisão do dono de 03/12/2026; a Diretoria segue a Líder, decisão do dono de 04/12)',
-};
+const LIDER_VE_O_ICA: Celula = { faz: 've', nota: 'acesso aos dados do ICA (documento do ICA, 07/12)' };
+const PEDAGOGICA_VE_OS_DELA: Celula = { faz: 've', nota: 'só os coordenadores dela' };
 
 interface Linha {
   modulo: Modulo;
@@ -386,8 +391,8 @@ const LINHAS: Record<ChaveTela, Linha> = {
     quem: quem({
       spe: { faz: 've' },
       operacional: OPERACIONAL_VE,
-      pedagogica: { faz: 've' },
-      lider: LIDER_FORA_DO_ICA,
+      pedagogica: PEDAGOGICA_VE_OS_DELA,
+      lider: LIDER_VE_O_ICA,
       coordenador: COORDENADOR_FORA,
       superusuario: SUPER_VE,
     }),
@@ -398,8 +403,8 @@ const LINHAS: Record<ChaveTela, Linha> = {
     quem: quem({
       spe: { faz: 've' },
       operacional: OPERACIONAL_VE,
-      pedagogica: { faz: 've' },
-      lider: LIDER_FORA_DO_ICA,
+      pedagogica: PEDAGOGICA_VE_OS_DELA,
+      lider: LIDER_VE_O_ICA,
       coordenador: { faz: 'nada', nota: 'nem a própria ficha', decisao: 21 },
       superusuario: SUPER_VE,
     }),
@@ -408,13 +413,10 @@ const LINHAS: Record<ChaveTela, Linha> = {
     modulo: 'ICA',
     titulo: 'Simulador',
     quem: quem({
-      spe: { faz: 'aplica', nota: 'aplica o remanejamento', decisao: 20 },
-      operacional: {
-        faz: 've',
-        nota: 'o Simulador segue o ICA (decisão do dono de 03/12/2026); se é ela quem grava na carteira: em aberto (cartão "Quem grava na carteira o remanejamento aplicado?")',
-      },
+      spe: { faz: 'aplica', nota: 'aprova e aplica o remanejamento', decisao: 20 },
+      operacional: { faz: 'aplica', nota: 'aprova e aplica o remanejamento, como a SPE (documento do ICA, 07/12)', decisao: 20 },
       pedagogica: { faz: 'propoe', nota: 'simula e propõe o remanejamento', decisao: 20 },
-      lider: LIDER_FORA_DO_ICA,
+      lider: { faz: 've', nota: 'só consulta', decisao: 20 },
       coordenador: COORDENADOR_FORA,
       superusuario: { faz: 'aplica' },
     }),
@@ -436,8 +438,8 @@ const LINHAS: Record<ChaveTela, Linha> = {
     quem: quem({
       spe: { faz: 've' },
       operacional: OPERACIONAL_VE,
-      pedagogica: { faz: 've' },
-      lider: LIDER_FORA_DO_ICA,
+      pedagogica: { faz: 've', nota: 'só os coordenadores da gerência dela; sem ICA médio e resumo' },
+      lider: LIDER_VE_O_ICA,
       coordenador: COORDENADOR_FORA,
       superusuario: SUPER_VE,
     }),
@@ -458,7 +460,7 @@ const LINHAS: Record<ChaveTela, Linha> = {
       spe: { faz: 've' },
       operacional: { faz: 've', nota: 'o Histórico segue o ICA (decisão do dono de 03/12/2026)' },
       pedagogica: { faz: 've', nota: 'o Histórico segue o ICA (decisão do dono de 03/12/2026)' },
-      lider: LIDER_FORA_DO_ICA,
+      lider: LIDER_VE_O_ICA,
       coordenador: COORDENADOR_FORA,
       superusuario: SUPER_VE,
     }),
@@ -470,11 +472,7 @@ const LINHAS: Record<ChaveTela, Linha> = {
       spe: { faz: 've', nota: 'todos os alertas' },
       pedagogica: { faz: 've', nota: 'só a Sobrecarga dos coordenadores que respondem a ela', decisao: 69 },
       operacional: { faz: 've', nota: 'recebe os alertas de dado incompleto, dado improvável e projeto sem coordenador' },
-      lider: {
-        faz: 've',
-        nota: 'hoje recebe o alerta de Sobrecarga (decisão 69) e o de coordenador sem municípios; se continua recebendo depois de sair do ICA está em aberto (cartão "ICA só para a SPE e as gerentes; Pesos e Comparativo só para a SPE")',
-        foraDaTela: true,
-      },
+      lider: { faz: 've', nota: 'recebe o alerta de Sobrecarga (decisão 69) e o de coordenador sem municípios' },
       coordenador: COORDENADOR_FORA,
       superusuario: SUPER_VE,
     }),
@@ -668,10 +666,10 @@ const LINHAS: Record<ChaveTela, Linha> = {
       operacional: { faz: 'registra', nota: 'edita as datas-âncora (d3 p4, "E, V")' },
       pedagogica: {
         faz: 'registra',
-        nota: 'a gestora de referência cria e edita as datas-âncora e registra o 1º contato; a gestora pedagógica só vê (d3 p4)',
+        nota: 'a gestora de referência cria e edita as datas-âncora e registra o 1º contato e a reunião de articulação (desenho de 07/12); a gestora pedagógica só vê (d3 p4)',
       },
       lider: { faz: 've' },
-      coordenador: { faz: 'registra', foraDaTela: true, nota: 'confirma as datas e vê o plano' },
+      coordenador: { faz: 'registra', foraDaTela: true, nota: 'registra o 1º contato e a reunião de articulação, confirma as datas e vê o plano' },
       formador: { faz: 've', foraDaTela: true },
       superusuario: SUPER_VE,
     }),
@@ -691,15 +689,16 @@ const LINHAS: Record<ChaveTela, Linha> = {
       // d3 p5: "C (pela ficha)". O campo "Houve ocorrência?" das fichas da Tela 7.2 (D26).
       coordenador: { faz: 'registra', foraDaTela: true, nota: 'pela ficha ("Houve ocorrência?", Tela 7.2), sem ver a lista (d3 p5)' },
       formador: { faz: 'registra', foraDaTela: true, nota: 'pela ficha (d3 p5)' },
-      // Plano de 02/12, pergunta 3: a decisão 22 caiu. d3 p4 e p5: "Relacionamento e distribuidores", Ocorrências C e V.
+      // Plano de 02/12, pergunta 3: a decisão 22 caiu. d3 p4 e p5, Ocorrências C e V; o desenho de 07/12 (p. 12) diz
+      // "Relacionamento e Comercial" e põe na Tela 8 o início dos 32 passos.
       comercial: {
         faz: 'registra',
-        nota: 'com login: o Relacionamento e os distribuidores registram e veem só o que registraram ("Minhas ocorrências"), sem a cor do município',
+        nota: 'com login: o Relacionamento e o Comercial registram a ocorrência e o início dos 32 passos, e veem só o que registraram ("Minhas ocorrências"), sem a cor do município',
       },
       superusuario: { faz: 'registra' },
     }),
     complemento:
-      'O Relacionamento entra com login e registra. A decisão 22 (registro por link, sem conta) caiu no plano de 02/12. A SPE, a Gerente Operacional, a Líder do NFP e a Diretoria veem as ocorrências na Ficha do município.',
+      'O Relacionamento e o Comercial entram com login e registram. A decisão 22 (registro por link, sem conta) caiu no plano de 02/12. A SPE, a Gerente Operacional, a Líder do NFP e a Diretoria veem as ocorrências na Ficha do município.',
   },
   // "Minhas ocorrências" (X-03, sem desenho): pela navegação, só o Relacionamento tem a tela no menu.
   ocorrencias: {
@@ -713,18 +712,15 @@ const LINHAS: Record<ChaveTela, Linha> = {
     }),
     complemento: 'A gestora de referência acompanha as que registrou na zona 5 da Tela 8.',
   },
-  // Tela 11 (d3 p19, 10.8: o d3 dá a Administração à SPE e à gestora operacional; decisão de 02/12). Desde a decisão do
-  // dono de 03/12/2026, confirmada em 04/12/2026, ela se chama Configurações do Semáforo, e só a SPE e os superusuários
-  // editam (ponto em "Para validar").
+  // Tela 11 (d3 p19, 10.8: o d3 dá a Administração à SPE e à gestora operacional). Chama-se Configurações do Semáforo
+  // desde 03/12/2026. Em 07/12 o dono mandou seguir o documento (antes, só a SPE). No protótipo, a trava continua só da
+  // SPE e dos superusuários (`manage_ica_pesos`).
   administracao: {
     modulo: 'Semáforo',
     titulo: 'Configurações do Semáforo',
     quem: quem({
       spe: { faz: 'aplica' },
-      operacional: {
-        faz: 'nada',
-        nota: 'o d3 p19 (10.8) dá a ela a Administração; por decisão do dono de 03/12/2026, confirmada em 04/12/2026, só a SPE e os superusuários editam',
-      },
+      operacional: { faz: 'aplica', nota: '07/12: segue o documento' },
       superusuario: { faz: 'aplica' },
     }),
   },
@@ -768,17 +764,13 @@ const LINHAS: Record<ChaveTela, Linha> = {
     }),
   },
   deslocamento: {
-    modulo: 'Deslocamento',
+    modulo: 'Mobiliza',
     titulo: 'Tempos de deslocamento',
     quem: quem({
       spe: { faz: 'aplica', nota: 'cuida do tempo de referência de cada município', decisao: 29 },
-      pedagogica: { faz: 've', nota: 'o tempo de cada município, pela ficha do ICA', decisao: 91, foraDaTela: true },
-      lider: {
-        faz: 've',
-        nota: 'hoje vê o tempo de cada município pela ficha do ICA; quando sair do ICA, se continua vendo está em aberto (cartão "ICA só para a SPE e as gerentes; Pesos e Comparativo só para a SPE")',
-        decisao: 91,
-        foraDaTela: true,
-      },
+      operacional: { faz: 've', nota: '07/12: segue o documento' },
+      pedagogica: { faz: 've', nota: '07/12: segue o documento', decisao: 91 },
+      lider: { faz: 've', nota: 'o tempo de cada município, pela ficha do ICA', decisao: 91, foraDaTela: true },
       coordenador: {
         faz: 'nada',
         nota: 'registra as próprias viagens na tela de viagens do sistema, fora da Integra, com o tempo esperado ao lado do registrado',
@@ -787,7 +779,7 @@ const LINHAS: Record<ChaveTela, Linha> = {
       superusuario: { faz: 'aplica' },
     }),
     complemento:
-      'Esta tela e a tela de viagens do sistema viram um módulo só. As Gerentes Pedagógicas veem o tempo de cada município pela ficha do ICA (a Líder do NFP também, até sair do ICA; decisão do dono de 03/12/2026). O coordenador registra as próprias viagens na tela de viagens, fora da Integra.',
+      'Esta tela e a tela de viagens do sistema viram um módulo só. A Líder do NFP e a Diretoria veem o tempo de cada município pela ficha do ICA. O coordenador registra as próprias viagens na tela de viagens, fora da Integra.',
   },
   dff: {
     modulo: 'DFF',

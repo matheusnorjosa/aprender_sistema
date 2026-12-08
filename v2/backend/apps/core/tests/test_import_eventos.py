@@ -432,6 +432,33 @@ class TestEventosImportAvailabilityAndReimport:
         assert result["stats"]["skipped"]["availability"] == 1
         assert len(result["pendencias"]["availability"]) == 1
 
+    def test_future_aviso_de_choque_tambem_vira_pendencia(
+        self, coordenador_user, formador1_user, municipio, projeto_super, tipo_evento
+    ):
+        """RD-01 com aviso: no import ninguém confirma, então o aviso barra a linha como o conflito."""
+        d = date.today() + timedelta(days=60)
+        self._approved_event(
+            municipio=municipio,
+            projeto=ProjetoFactory(),  # outro projeto na mesma cidade: na tela, só avisaria
+            tipo_evento=tipo_evento,
+            formador=formador1_user,
+            inicio=_aware_fortaleza(d, 8),
+            fim=_aware_fortaleza(d, 12),
+        )
+        csv = _write_csv(
+            "municipio,projeto,tipo_evento,data,hora_inicio,hora_fim,coordenador,formador1\n"
+            f"{municipio.nome},{projeto_super.nome},{tipo_evento.nome},{d.isoformat()},"
+            f"10:00,14:00,{coordenador_user.email},{formador1_user.email}\n"
+        )
+        result = import_eventos_from_file(path=csv, dry_run=False)
+        Path(csv).unlink(missing_ok=True)
+
+        assert result["stats"]["solicitacoes"]["created"] == 0
+        assert result["stats"]["skipped"]["availability"] == 1
+        assert [p["usuario_id"] for p in result["pendencias"]["availability"][0]["participantes"]] == [
+            formador1_user.pk
+        ]
+
     def test_future_evento_acima_do_limite_diario_e_criado(
         self, coordenador_user, formador1_user, municipio, projeto_super, tipo_evento
     ):

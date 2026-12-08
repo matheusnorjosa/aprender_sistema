@@ -29,9 +29,9 @@ import { useAvailabilityPreview } from '../../hooks/useAvailabilityPreview';
 import DateTimeRange, { type DateTimeRangeValue } from '../../components/DateTimeRange';
 import CoordenadoresPicker, { type CoordenadorItem } from '../../components/CoordenadoresPicker';
 import FormadoresPicker from '../../components/FormadoresPicker';
-import AvailabilityConflictAlert, { AvisosDeAgenda } from '../../components/AvailabilityConflictAlert';
+import AvailabilityConflictAlert, { AvisosDeAgenda, ChoqueAConfirmar } from '../../components/AvailabilityConflictAlert';
 import logger from '../../utils/logger';
-import type { BlockedParticipant } from '../../types';
+import type { AlertaDeChoque, BlockedParticipant } from '../../types';
 import {
   eventoDoHorario,
   formadoresAvaliaveisDo,
@@ -75,6 +75,8 @@ export interface ErrosDoHorario {
   horario: string[];
   /** Conflito de agenda (`availability_conflict`). */
   bloqueados: BlockedParticipant[];
+  /** Choque de horário a confirmar (`alertas_a_confirmar`). */
+  choques?: AlertaDeChoque[];
 }
 
 /** O que o cartão pede ao horário. */
@@ -103,8 +105,14 @@ export interface HorarioDoEventoProps {
   onChange: (chaveDoHorario: number, parcial: Partial<Horario>) => void;
   /** Quem cria (do /me): é o responsável quando o projeto aceita o vazio. */
   me: QuemCria | null;
-  /** O que trava o "Criar": o id do alerta que diz o motivo, por horário (cada um é um evento). */
-  onTrava: (chaveDoHorario: number, idDoMotivo: string | null) => void;
+  /**
+   * O que trava o "Criar": o id do alerta que diz o motivo, por horário (cada um é um evento).
+   * `barrado`: o evento não pode ser criado (não é só choque a confirmar).
+   */
+  onTrava: (chaveDoHorario: number, idDoMotivo: string | null, barrado: boolean) => void;
+  /** Choques de horário confirmados (as chaves) e a caixa "Confirmo que é assim" (RD-01). */
+  confirmadas: ReadonlySet<string>;
+  onConfirmarChoques: (chaves: string[], confirmado: boolean) => void;
   erroDoEnvio: ErrosDoHorario | null;
   /** Do 2º horário em diante: "Remover horário". */
   onRemover?: ((chaveDoHorario: number) => void) | undefined;
@@ -121,6 +129,8 @@ export default function HorarioDoEvento({
   onChange,
   me,
   onTrava,
+  confirmadas,
+  onConfirmarChoques,
   erroDoEnvio,
   onRemover,
   ref,
@@ -277,17 +287,33 @@ export default function HorarioDoEvento({
     fim: horario.fim,
     municipioId: dados.municipio?.id ?? null,
     participantes,
+    // RD-01: com os projetos e o online a prévia distingue o choque que barra do que só avisa.
+    projetosIds: [dados.projeto?.id, dados.projeto_2?.id].filter((id): id is NonNullable<typeof id> => id != null),
+    isOnline: !!dados.is_online,
   });
+
+  // O choque que só avisa: o da prévia e o que só o envio viu (entre os eventos da lista), sem repetir.
+  const choquesDaPrevia = preview.status === 'ok' || preview.status === 'conflito' ? (preview.choques ?? []) : [];
+  const choques = [...new Map([...choquesDaPrevia, ...(erroDoEnvio?.choques ?? [])].map((a) => [a.chave, a])).values()];
+  const idChoque = `choque-${sufixo}`;
+  const faltaConfirmar = choques.some((a) => !confirmadas.has(a.chave));
 
   // #1452: conflito antecipado ou recusado no envio trava o "Criar"; o botão aponta o alerta.
   const idPreviewConflito = `preview-conflito-${sufixo}`;
   const idSubmitConflito = `submit-conflito-${sufixo}`;
+  const barrado = preview.status === 'conflito' || submitConflito.length > 0;
   const idDaTrava =
-    preview.status === 'conflito' ? idPreviewConflito : submitConflito.length > 0 ? idSubmitConflito : null;
+    preview.status === 'conflito'
+      ? idPreviewConflito
+      : submitConflito.length > 0
+        ? idSubmitConflito
+        : faltaConfirmar
+          ? idChoque
+          : null;
   useEffect(() => {
-    onTrava(chaveDoHorario, idDaTrava);
-    return () => onTrava(chaveDoHorario, null);
-  }, [chaveDoHorario, idDaTrava, onTrava]);
+    onTrava(chaveDoHorario, idDaTrava, barrado);
+    return () => onTrava(chaveDoHorario, null, false);
+  }, [chaveDoHorario, idDaTrava, barrado, onTrava]);
 
   // Bloco de UX da checagem (aviso antecipado). Só render — o gate real é o backend.
   const renderPreviewEstado = (): ReactNode => {
@@ -322,7 +348,7 @@ export default function HorarioDoEvento({
     return null;
   };
 
-  // Limite diário (RD-05): só avisa, o botão continua liberado. A região do aviso fica
+  // Aviso que não pede confirmação (hoje nenhum): o botão continua liberado. A região do aviso fica
   // sempre montada (vazia sem aviso) para o leitor de tela anunciar quando o texto entrar.
   const avisosDaPrevia =
     preview.status === 'ok' || preview.status === 'conflito' ? (preview.avisos ?? []) : [];
@@ -482,6 +508,7 @@ export default function HorarioDoEvento({
       {submitConflito.length > 0 && (
         <AvailabilityConflictAlert bloqueados={submitConflito} id={idSubmitConflito} regiaoViva={false} />
       )}
+      <ChoqueAConfirmar alertas={choques} confirmadas={confirmadas} onConfirmar={onConfirmarChoques} id={idChoque} />
       <AvisosDeAgenda avisos={avisosDaPrevia} />
       {contextoDoModal}
     </div>

@@ -450,3 +450,33 @@ jobs:
     - name: Auto-teste do relatório
       if: ${{ !cancelled() }}
       run: node --test v2/frontend/scripts/pr-report.test.mjs
+
+  # Check único do frontend (Plano 25): o ruleset passa a exigir só este, e não mais `build/lint
+  # do frontend` e `react doctor quality gate` separados. O react-doctor só pode vir pulado quando
+  # o `changes` terminou bem e disse "sem frontend".
+  frontend:
+    name: "[required] frontend"
+    runs-on: ubuntu-26.04
+    timeout-minutes: 3
+    needs: [changes, build-lint-frontend, react-doctor]
+    if: ${{ always() }}
+    steps:
+    - name: Conferir os gates do frontend
+      env:
+        CHANGES: ${{ needs.changes.result }}
+        FRONTEND: ${{ needs.changes.outputs.frontend }}
+        BUILD_LINT: ${{ needs.build-lint-frontend.result }}
+        DOCTOR: ${{ needs.react-doctor.result }}
+      run: |
+        echo "changes: $CHANGES (frontend=$FRONTEND) | build/lint: $BUILD_LINT | react-doctor: $DOCTOR"
+        if [ "$BUILD_LINT" != "success" ]; then
+          echo "::error::build/lint do frontend precisa de success (veio $BUILD_LINT)."
+          exit 1
+        fi
+        if [ "$DOCTOR" = "success" ]; then exit 0; fi
+        if [ "$DOCTOR" = "skipped" ] && [ "$CHANGES" = "success" ] && [ "$FRONTEND" = "false" ]; then
+          echo "PR sem frontend: react-doctor pulado."
+          exit 0
+        fi
+        echo "::error::react-doctor veio $DOCTOR sem motivo para pular."
+        exit 1

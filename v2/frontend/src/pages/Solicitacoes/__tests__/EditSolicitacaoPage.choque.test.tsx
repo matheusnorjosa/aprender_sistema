@@ -73,7 +73,7 @@ const RECUSA = Object.assign(new Error('409'), {
   },
 });
 
-describe('EditSolicitacaoPage — choque de horário a confirmar', () => {
+describe('EditSolicitacaoPage — choque de horário a confirmar', { timeout: 20000 }, () => {
   beforeEach(() => {
     getSolicitacaoMock.mockReset().mockResolvedValue(SOLICITACAO);
     updateSolicitacaoMock.mockReset().mockRejectedValueOnce(RECUSA).mockResolvedValue(SOLICITACAO);

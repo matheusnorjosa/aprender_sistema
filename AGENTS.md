@@ -64,7 +64,7 @@ Para domínio, arquitetura ou contrato de módulo, ler as specs vivas em `v2/doc
 PR abre como **Draft**; só promove a Ready após `make staging-full` passar. Squash merge. Base `main`.
 
 ## Ferramentas
-- **Skills do projeto** em `.agents/skills/` (aprender-domain, django-patterns, django-security, test-driven-development, frontend-ui-engineering, performance-optimization, ci-github-actions, ...). Antes de tarefa não-trivial, verificar se há skill/agent adequado.
+- **Skills do projeto** em `.agents/skills/` (aprender-domain, django-patterns, django-security, test-driven-development, frontend-ui-engineering, performance-optimization, ci-github-actions, ...). Antes de tarefa não-trivial, verificar se há skill/agent adequado. `.claude/skills/` é a fonte; `.agents/skills/` espelha as skills compartilhadas e deve ficar igual a ela, salvo as adaptações intencionais das skills de comando (nome com underscore, ex. `create_plan`, e `disable-model-invocation: true`). Nem toda skill de `.claude/skills/` tem espelho.
 - **Agents** em `.codex/agents/` (pre-pr-validator, post-deploy-monitor, post-merge-cleanup, codebase-scanner, claude-config-auditor).
 - **MCPs** (global): MCP_DOCKER (gateway), supabase, node_repl + plugins github/docs/sheets/chrome/browser/pdf.
 - **Tools do Codex**: edição = `apply_patch` (não `Edit`/`Write`); shell = `shell`/`local_shell`. As regras acima são tool-agnósticas.

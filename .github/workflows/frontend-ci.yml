@@ -20,16 +20,19 @@ env:
   NPM_CONFIG_FUND: 'false'
 
 jobs:
-  # Detecta se o PR toca o frontend. Os jobs [info] caros (e2e ~30min, lighthouse) passam a
-  # gatear nisso → PR backend-puro não os paga. Corte de custo de Actions (2026-09).
-  # Os jobs [required] (react-doctor/build-lint/checklist) NÃO dependem deste — se ele falhar,
-  # eles rodam normalmente; o gating só afeta os [info] (não-bloqueantes).
+  # Portão por pasta (P11, mudança 1). O workflow roda em todo PR, para os checks exigidos sempre
+  # reportarem; os jobs pesados pulam quando o PR não toca o que eles testam.
+  #   frontend  → react-doctor, lint/build, Vitest, e2e, lighthouse.
+  #   checklist → checklist (Playwright contra o backend real): frontend OU backend/infra.
+  # Falha fechada: evento que não é PR, SHA ausente ou erro no git diff contam como "mudou tudo";
+  # e, se este job falhar, os jobs pesados rodam (condição `needs.changes.result != 'success'`).
   changes:
     name: detect frontend changes
     runs-on: ubuntu-26.04
     timeout-minutes: 3
     outputs:
       frontend: ${{ steps.filter.outputs.frontend }}
+      checklist: ${{ steps.filter.outputs.checklist }}
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v4
         with:
@@ -38,25 +41,56 @@ jobs:
         shell: bash
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        # Falha fechada (FER-56): se o git diff der erro, conta como "mexeu no frontend" e os jobs
-        # [info] rodam. Antes, o erro caía no "grep -q ." e virava "sem frontend" calado.
+        # Fora de v2/frontend/ e ainda do frontend: a action de setup, este workflow, o script do
+        # react-doctor e o seed que o teste AppRoutes.semRolagemHorizontal lê do backend.
         run: |
-          if [ "${{ github.event_name }}" != "pull_request" ]; then
-            # push na main já é path-filtrado (paths: v2/frontend/**) → sempre relevante.
+          FRONTEND_REGEX='^(v2/frontend/|\.github/actions/setup-node-deps/|\.github/workflows/frontend-ci\.yml$|v2/scripts/react-doctor-gate\.mjs$|v2/backend/apps/dev_tools/management/commands/seed_frontend_contract_data\.py$)'
+          CHECKLIST_REGEX='^(v2/backend/|v2/infra/|v2/\.dockerignore$)'
+          if [ "${{ github.event_name }}" != "pull_request" ] || [ -z "$BASE_SHA" ]; then
             echo "frontend=true" >> "$GITHUB_OUTPUT"
-          elif ! alterados=$(git diff --name-only "$BASE_SHA" HEAD -- v2/frontend/); then
-            echo "::warning::git diff falhou contra $BASE_SHA; tratando o PR como mudança de frontend"
-            echo "frontend=true" >> "$GITHUB_OUTPUT"
-          elif [ -n "$alterados" ]; then
-            echo "frontend=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "frontend=false" >> "$GITHUB_OUTPUT"
+            echo "checklist=true" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          # O checkout é o commit de merge do PR com a main ATUAL, e o base.sha do evento pode ser
+          # mais velho (sem strict, a main anda e o PR não é atualizado). Comparar com o base.sha
+          # puxaria para o PR os arquivos que entraram na main depois. O 1º pai do merge é a main
+          # atual: o diff contra ele é só o que o PR muda. Sem commit de merge, usa o base.sha.
+          if git rev-parse -q --verify HEAD^2 >/dev/null; then
+            BASE_DIFF="HEAD^1"
+          else
+            BASE_DIFF="$BASE_SHA"
+          fi
+          if ! alterados=$(git diff --name-only "$BASE_DIFF" HEAD); then
+            echo "::warning::git diff falhou contra $BASE_DIFF; tratando o PR como mudança de frontend e backend"
+            echo "frontend=true" >> "$GITHUB_OUTPUT"
+            echo "checklist=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          frontend=false
+          checklist=false
+          if printf '%s\n' "$alterados" | grep -Eq "$FRONTEND_REGEX"; then
+            frontend=true
+            checklist=true
+          elif printf '%s\n' "$alterados" | grep -Eq "$CHECKLIST_REGEX"; then
+            checklist=true
+          fi
+          echo "frontend=$frontend" >> "$GITHUB_OUTPUT"
+          echo "checklist=$checklist" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Portão do frontend-ci"
+            echo "- frontend (react-doctor, lint/build, Vitest): $frontend"
+            echo "- checklist (Playwright + backend): $checklist"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   react-doctor:
     name: "[required] react doctor quality gate"
     runs-on: ubuntu-26.04
     timeout-minutes: 12
+    needs: changes
+    # Check exigido pelo próprio nome, sem agregador: pulado = sucesso. Por isso `always()` (com
+    # `!cancelled()`, cancelar o run deixaria este job pulado e verde) e só pula quando o
+    # `changes` terminou bem e afirmou "sem frontend".
+    if: ${{ always() && (needs.changes.result != 'success' || needs.changes.outputs.frontend == 'true') }}
 
     steps:
     - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v4
@@ -76,6 +110,8 @@ jobs:
     name: "[required] frontend lint e build"
     runs-on: ubuntu-26.04
     timeout-minutes: 15
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.frontend == 'true') }}
 
     defaults:
       run:
@@ -148,6 +184,8 @@ jobs:
     name: "[required] frontend unit (parte ${{ matrix.shard }}/${{ strategy.job-total }})"
     runs-on: ubuntu-26.04
     timeout-minutes: 20
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.frontend == 'true') }}
     strategy:
       fail-fast: false
       matrix:
@@ -192,7 +230,7 @@ jobs:
     name: "[required] build/lint do frontend"
     runs-on: ubuntu-26.04
     timeout-minutes: 10
-    needs: [frontend-build, frontend-unit]
+    needs: [changes, frontend-build, frontend-unit]
     if: ${{ always() }}
 
     defaults:
@@ -200,23 +238,43 @@ jobs:
         working-directory: v2/frontend
 
     steps:
-    - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v4
-
+    # PR sem frontend (o `changes` terminou bem e disse false): passa só se lint/build e Vitest
+    # foram de fato pulados. Em qualquer outro caso, exige os dois verdes e junta a cobertura.
     - name: Conferir lint/build e as partes do Vitest
+      id: gate
+      working-directory: .
       env:
+        CHANGES: ${{ needs.changes.result }}
+        FRONTEND: ${{ needs.changes.outputs.frontend }}
         BUILD: ${{ needs.frontend-build.result }}
         UNIT: ${{ needs.frontend-unit.result }}
       run: |
+        echo "changes: $CHANGES (frontend=$FRONTEND)"
         echo "frontend lint e build: $BUILD"
         echo "frontend unit (todas as partes): $UNIT"
+        if [ "$CHANGES" = "success" ] && [ "$FRONTEND" = "false" ]; then
+          if [ "$BUILD" != "skipped" ] || [ "$UNIT" != "skipped" ]; then
+            echo "::error::PR sem frontend, mas lint/build ou Vitest não foram pulados (build=$BUILD, unit=$UNIT)."
+            exit 1
+          fi
+          echo "PR sem frontend: lint/build e Vitest pulados."
+          echo "juntar=false" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
         if [ "$BUILD" != "success" ] || [ "$UNIT" != "success" ]; then
           echo "::error::O gate do frontend exige lint/build e todas as partes do Vitest verdes (veja os jobs acima)."
           exit 1
         fi
+        echo "juntar=true" >> "$GITHUB_OUTPUT"
+
+    - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v4
+      if: steps.gate.outputs.juntar == 'true'
 
     - uses: ./.github/actions/setup-node-deps
+      if: steps.gate.outputs.juntar == 'true'
 
     - name: Baixar os relatórios das partes
+      if: steps.gate.outputs.juntar == 'true'
       uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
       with:
         pattern: vitest-blob-*
@@ -227,6 +285,7 @@ jobs:
     # o nome de cada parte (blob-i-6.json), não só a quantidade. O 6 acompanha a matrix de
     # `frontend-unit`; mudou lá, muda aqui.
     - name: Conferir que chegaram as 6 partes
+      if: steps.gate.outputs.juntar == 'true'
       run: |
         ls .vitest-reports
         for i in 1 2 3 4 5 6; do
@@ -238,6 +297,7 @@ jobs:
 
     # `--coverage` é o que aplica o piso de vitest.config.ts na junção: sem ele, o piso some calado.
     - name: Juntar as partes e aplicar o piso de cobertura (vitest.config.ts)
+      if: steps.gate.outputs.juntar == 'true'
       run: npx vitest run --merge-reports --coverage
 
   # Checklist (Playwright) em 3 partes paralelas (FER-54). Cada parte sobe o próprio backend com o
@@ -247,6 +307,8 @@ jobs:
     runs-on: ubuntu-26.04
     # 20: a parte mais lenta levou 9m50s num runner lento (12/11), com 2m48s só de subir o backend.
     timeout-minutes: 20
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.checklist == 'true') }}
     strategy:
       fail-fast: false
       matrix:
@@ -373,15 +435,26 @@ jobs:
     name: "[required] checklist tests (meta, a11y, security)"
     runs-on: ubuntu-26.04
     timeout-minutes: 3
-    needs: [checklist-shard]
+    needs: [changes, checklist-shard]
     if: ${{ always() }}
 
     steps:
     - name: Conferir as partes do checklist
       env:
+        CHANGES: ${{ needs.changes.result }}
+        CHECKLIST: ${{ needs.changes.outputs.checklist }}
         RESULT: ${{ needs.checklist-shard.result }}
       run: |
+        echo "changes: $CHANGES (checklist=$CHECKLIST)"
         echo "checklist (todas as partes): $RESULT"
+        if [ "$CHANGES" = "success" ] && [ "$CHECKLIST" = "false" ]; then
+          if [ "$RESULT" != "skipped" ]; then
+            echo "::error::PR sem frontend nem backend, mas o checklist não foi pulado (result=$RESULT)."
+            exit 1
+          fi
+          echo "PR sem frontend nem backend: checklist pulado."
+          exit 0
+        fi
         if [ "$RESULT" != "success" ]; then
           echo "::error::O checklist exige todas as partes verdes (veja os jobs 'checklist (parte N/3)')."
           exit 1

@@ -14,8 +14,9 @@ Consultado sob demanda pela skill `ci-github-actions`. Nomes (`name:`) e arquivo
 
 ## Segurança / supply-chain
 
-- **`security-scan.yml`** — *Security Scan*. `[weekly] Container Scan` (Trivy; só agendado desde o P11 — a cada merge, quem barra é o Trivy do `deploy.yaml`), `[seguranca] Secret Detection` (Gitleaks), Bandit, `[seguranca] Python Dependencies`, `[seguranca] Frontend Dependencies`, `[seguranca] dependency review` (só PR) e `[info] openssf scorecard` (só agendado), juntados no check exigido `[required] seguranca`. CVE de SO no Trivy → cache-bust `apt/apk upgrade` por `GIT_SHA` no `Dockerfile.prod`. Absorveu o `dependency-review-scorecard.yml` (apagado no Plano 25).
-- **`strict-security-headers.yml`** — *Strict Security Headers*. Valida headers de segurança (CSP/HSTS/etc.) da produção, semanal; o alvo padrão está no próprio YAML e, sem alvo, falha (não pula).
+- **`security-scan.yml`** — *Security Scan*. `[weekly] Container Scan` (Trivy; só na rodada semanal, chamado pelo `semanal.yml`, desde o P11 — a cada merge, quem barra é o Trivy do `deploy.yaml`), `[seguranca] Secret Detection` (Gitleaks), Bandit, `[seguranca] Python Dependencies`, `[seguranca] Frontend Dependencies`, `[seguranca] dependency review` (só PR) e `[info] openssf scorecard` (só na rodada semanal), juntados no check exigido `[required] seguranca`. CVE de SO no Trivy → cache-bust `apt/apk upgrade` por `GIT_SHA` no `Dockerfile.prod`. Absorveu o `dependency-review-scorecard.yml` (apagado no Plano 25).
+- **`strict-security-headers.yml`** — *Strict Security Headers*. Valida headers de segurança (CSP/HSTS/etc.) da produção, chamado toda semana pelo `semanal.yml` (ou manual); o alvo padrão está no próprio YAML e, sem alvo, falha (não pula).
+- **`semanal.yml`** — *Semanal* (Plano 25). Segunda 06:47 (Fortaleza) e manual: chama o `security-scan.yml` e o `strict-security-headers.yml`, e o `[weekly] veredito` abre ou fecha a issue "Verificação semanal vermelha" pela ação `avisar-falha`. Workflow chamado usa grupo de `concurrency` com nome literal (lá dentro `github.workflow` é o do chamador).
 - **`slsa-provenance.yml`** — *SLSA Provenance and Signing*. Proveniência/assinatura de artefatos.
 
 ## Docs / arquitetura

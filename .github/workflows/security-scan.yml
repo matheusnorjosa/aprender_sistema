@@ -12,16 +12,19 @@ on:
       - main
     # No path filters on PR: required security checks must always run
     # to avoid "Expected check missing" in branch protection.
-  schedule:
-    # Run weekly on Sundays at 00:00 UTC
-    - cron: '0 0 * * 0'
+  # A rodada semanal (dependências da main, Container Scan e Scorecard) é chamada pelo semanal.yml,
+  # que junta o resultado com o dos cabeçalhos de produção e abre a issue quando falha (Plano 25).
+  # Chamado de lá, o github.event_name é "schedule" ou "workflow_dispatch": os jobs só de PR pulam.
+  workflow_call:
 
 permissions:
   contents: read
   pull-requests: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # Nome literal: num workflow chamado, github.workflow é o do chamador (semanal.yml), e o grupo
+  # colidiria com o dele e com o do outro workflow que ele chama.
+  group: security-scan-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

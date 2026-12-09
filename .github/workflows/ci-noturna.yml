@@ -1,18 +1,26 @@
 name: CI noturna
 
 # P11 (07–08/12/2026): o Vitest completo (com o piso de cobertura), o checklist (Playwright contra o
-# backend real), o docker parity do backend e o e2e (informativo) saíram do PR e rodam aqui, uma vez por noite, sobre a ponta da main. No PR fica só
-# o Vitest dos testes afetados (frontend-ci.yml). O promote.yml recusa release cujo commit não tem
-# uma execução verde deste workflow (salvo release que já esteve em produção).
+# backend real), o docker parity do backend e o e2e (informativo) saíram do PR e rodam aqui, sobre a
+# ponta da main. No PR fica só o Vitest dos testes afetados (frontend-ci.yml). O promote.yml recusa
+# release cujo commit não tem uma execução verde deste workflow (salvo release que já esteve em
+# produção).
 #
-# - schedule: só roda se a main mudou desde a última execução verde (mesmo commit = nada a testar).
-# - workflow_dispatch: roda sempre. Para promover um commit que a noturna ainda não viu:
-#     gh workflow run ci-noturna.yml --ref <tag da release>
-# - Vermelho abre (ou comenta) a issue "CI noturna vermelha"; verde fecha. Cron não é visto por
-#   ninguém: sem a issue, a falha só apareceria na hora do promote.
+# Quando roda (decisão do dono, 09/12/2026: "não podemos ficar presos a horário"):
+# - push na main: depois de cada merge. Em rajada de merges, o run novo cancela o anterior, e só a
+#   ponta é testada (promove-se a ponta, que contém tudo).
+# - schedule (03:17 Fortaleza): rede de segurança; pula se a ponta já tem execução verde, o caso
+#   normal com o gatilho de push.
+# - workflow_dispatch: roda sempre. Para um commit específico: gh workflow run ci-noturna.yml --ref <tag>
+# Com o repositório privado (custo de minutos), o plano é tirar o push e voltar a manual + horário.
+#
+# - Vermelho abre (ou comenta) a issue "CI noturna vermelha"; verde fecha. Sem a issue, a falha só
+#   apareceria na hora do promote.
 # - Nenhum job aqui leva [required]: não há PR, e o check_required_checks.py acusaria rótulo falso.
 
 on:
+  push:
+    branches: [main]
   schedule:
     # 06:17 UTC = 03:17 America/Fortaleza. Fora da hora cheia, quando o agendador atrasa menos.
     - cron: '17 6 * * *'
@@ -23,7 +31,8 @@ permissions:
 
 concurrency:
   group: ci-noturna-${{ github.ref }}
-  cancel-in-progress: false
+  # Push novo cancela o run em andamento (só a ponta importa). Agendado e manual esperam na fila.
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 env:
   NPM_CONFIG_PREFER_OFFLINE: 'true'
@@ -49,7 +58,7 @@ jobs:
         run: |
           set -uo pipefail
           if [ "$EVENTO" != "schedule" ]; then
-            echo "Disparo manual ($EVENTO): roda sempre."
+            echo "Disparo por $EVENTO: roda sempre."
             echo "rodar=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -472,6 +481,13 @@ jobs:
           echo "situacao=pulou" >> "$GITHUB_OUTPUT"
           exit 0
         fi
+        # Cancelado (ex.: um merge novo cancelou este run): não é falha de teste, então não abre
+        # issue. O run cancelado também não conta como verde para o promote.
+        if [ "$VITEST" = "cancelled" ] || [ "$JUNTA" = "cancelled" ] || [ "$CHECKLIST" = "cancelled" ] || [ "$PARIDADE" = "cancelled" ]; then
+          echo "Run cancelado; sem aviso."
+          echo "situacao=cancelado" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
         if [ "$VITEST" = "success" ] && [ "$JUNTA" = "success" ] && [ "$CHECKLIST" = "success" ] && [ "$PARIDADE" = "success" ]; then
           echo "Vitest completo, checklist e docker parity verdes em ${GITHUB_SHA} (e2e informativo: $E2E)."
           echo "situacao=verde" >> "$GITHUB_OUTPUT"
@@ -481,7 +497,7 @@ jobs:
         echo "detalhe=vitest=$VITEST, junção=$JUNTA, checklist=$CHECKLIST, docker parity=$PARIDADE" >> "$GITHUB_OUTPUT"
 
     - name: Avisar (issue "CI noturna vermelha")
-      if: steps.conf.outputs.situacao != 'pulou'
+      if: steps.conf.outputs.situacao == 'verde' || steps.conf.outputs.situacao == 'vermelho'
       uses: ./.github/actions/avisar-falha
       with:
         titulo: CI noturna vermelha

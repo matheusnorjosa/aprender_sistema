@@ -10,7 +10,7 @@ Consultado sob demanda pela skill `ci-github-actions`. Nomes (`name:`) e arquivo
 ## Frontend
 
 - **`frontend-ci.yml`** — *frontend-ci*. Portão por pasta (`changes`), `[frontend] build/lint do frontend` (agregador de lint/build e do Vitest do que o PR muda), `[frontend] react doctor quality gate` (exige `--offline`), `[info] lighthouse CI`, o relatório no PR e o check exigido `[required] frontend`.
-- **`ci-noturna.yml`** — *CI noturna* (a cada merge na `main` via `push`, mais `schedule` 03:17 como rede e `workflow_dispatch`). Vitest completo em 3 partes com o piso de cobertura, checklist (meta, a11y, security) em 2 partes, docker parity do backend, e2e journeys (informativo, candidato a entrar no veredito) e `[nightly] veredito`, que abre/fecha a issue "CI noturna vermelha". Condição do `promote.yml`.
+- **`ci-noturna.yml`** — *CI noturna* (a cada merge na `main` via `push`, exceto merge só de docs ou de agente (`paths-ignore`, a mesma lista do `deploy.yaml`), mais `schedule` 03:17 como rede e `workflow_dispatch`). Vitest completo em 3 partes com o piso de cobertura, checklist (meta, a11y, security) em 2 partes, docker parity do backend, e2e journeys (informativo, candidato a entrar no veredito) e `[nightly] veredito`, que abre/fecha a issue "CI noturna vermelha". Condição do `promote.yml`.
 
 ## Segurança / supply-chain
 
@@ -25,7 +25,7 @@ Consultado sob demanda pela skill `ci-github-actions`. Nomes (`name:`) e arquivo
 ## Gate de processo / deploy
 
 - **`staging-gate-audit.yml`** — *Staging Gate Evidence*. `[required]`. Roda em todo PR para `main` (sem `paths:`); o escopo é decidido por `v2/infra/scripts/staging-gate-scope.sh` (runtime de backend, frontend `src/`/`public/`/`Dockerfile.prod` e compose/Dockerfile de infra, menos arquivos de teste). No escopo, exige os 3 marcadores literais no corpo do PR (ver SKILL.md). `on: edited` re-roda.
-- **`deploy.yaml`** — *Build, sign and release (main)*. Pós-merge: build/scan/push no Docker Hub, **assina** (cosign keyless + SLSA), cria tag imutável + GitHub Release. **NÃO deploya** — o job `deploy` (PUT ao `:9443` público) foi deletado na Fase 4 do ADR-018 (#1516).
+- **`deploy.yaml`** — *Build, sign and release (main)*. Pós-merge: build/scan/push no Docker Hub, **assina** (cosign keyless + SLSA), cria tag imutável + GitHub Release. Merge só de docs ou de agente (`**/*.md`, `docs/`, `v2/docs/`, `.claude/`, `.agents/`, `mkdocs.yml`) não dispara (`paths-ignore`, a mesma lista do push do `ci-noturna.yml`). **NÃO deploya** — o job `deploy` (PUT ao `:9443` público) foi deletado na Fase 4 do ADR-018 (#1516).
 - **`promote.yml`** — *Promote*. `workflow_dispatch`, gated no Environment `production` (required reviewer). Resolve tag→digest (com retry: o Docker Hub flaka), exige imagens assinadas (gate duro em `.github/workflows/promote.yml:139`), assina o `production.json` e publica no branch protegido `deploy-pointer`. Na VM01 (systemd ~60s) o `aprender-deployer` **lê e verifica** o ponteiro; quem **aplica** — o `PUT` por digest em `127.0.0.1:9443` — é o `aprender-applier`, o único que detém o token do Portainer. É separação de privilégio (decisão #4 do ADR-018): o deployer parseia dado vindo da internet e por isso **não** tem o token. A confirmação é feita de dentro da VM, o que a torna imune ao *false-red* do `:9443`.
 
 ## Monitoramento (não bloqueia merge)

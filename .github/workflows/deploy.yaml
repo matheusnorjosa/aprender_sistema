@@ -15,6 +15,17 @@ on:
   push:
     branches:
       - main
+    # Merge só de docs ou de instruções de agente não muda imagem: sem build, sem tag (Plano 25).
+    # A tag anterior continua a promovível. A MESMA lista está no push do ci-noturna.yml; mudou uma,
+    # mude a outra. Se só esta ignorar um caminho, o merge desse caminho cancela a noturna do commit
+    # anterior, cuja tag fica sem execução verde; no caso inverso, nasce tag sem noturna.
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - 'v2/docs/**'
+      - '.claude/**'
+      - '.agents/**'
+      - 'mkdocs.yml'
   # Rebuild manual da main. NAO deploya, e nao promove: use o promote.yml.
   workflow_dispatch:
 

@@ -7,7 +7,8 @@ name: CI noturna
 # produção).
 #
 # Quando roda (decisão do dono, 09/12/2026: "não podemos ficar presos a horário"):
-# - push na main: depois de cada merge. Em rajada de merges, o run novo cancela o anterior, e só a
+# - push na main: depois de cada merge que muda código (merge só de docs ou de agente não dispara,
+#   como o deploy.yaml). Em rajada de merges, o run novo cancela o anterior, e só a
 #   ponta é testada (promove-se a ponta, que contém tudo).
 # - schedule (03:17 Fortaleza): rede de segurança; pula se a ponta já tem execução verde, o caso
 #   normal com o gatilho de push.
@@ -21,6 +22,15 @@ name: CI noturna
 on:
   push:
     branches: [main]
+    # A MESMA lista do push do deploy.yaml (merge só de docs ou de agente: sem tag, e sem noturna,
+    # que cancelaria a do commit anterior). Mudou uma, mude a outra.
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - 'v2/docs/**'
+      - '.claude/**'
+      - '.agents/**'
+      - 'mkdocs.yml'
   schedule:
     # 06:17 UTC = 03:17 America/Fortaleza. Fora da hora cheia, quando o agendador atrasa menos.
     - cron: '17 6 * * *'

@@ -60,6 +60,9 @@ auto-load), `docker-compose.staging-gate.yml` (gate), `docker-compose.observabil
 **Merge na `main` NÃO deploya.** Ele dispara `deploy.yaml` (hoje *"Build, sign and release"*), que faz
 build → scan → push no Docker Hub → **assina** as imagens (cosign keyless + provenance SLSA) → cria a tag
 imutável `vYYYY.MM.DD-<sha7>` e o GitHub Release (criado com `--latest=false`: build não é produção). Fim.
+Merge só de docs ou de instruções de agente (`**/*.md`, `docs/`, `v2/docs/`, `.claude/`, `.agents/`,
+`mkdocs.yml`) não dispara o `deploy.yaml` nem a CI noturna (`paths-ignore`, a mesma lista nos dois; Plano 25):
+não há tag nova, e a anterior continua a promovível.
 
 Produção muda em **dois passos deliberados**:
 

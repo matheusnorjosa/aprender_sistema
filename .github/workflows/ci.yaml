@@ -30,7 +30,7 @@ jobs:
   # - Keep non-PR events in safe full mode.
   # ----------------------------------------------------------------
   backend-impact:
-    name: "[required] backend impact"
+    name: "[backend] backend impact"
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     outputs:
@@ -121,7 +121,7 @@ jobs:
   # Migrado de v2-ci.yml após remoção
   # ----------------------------------------------------------------
   lint:
-    name: "[required] lint"
+    name: "[backend] lint"
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
@@ -215,7 +215,7 @@ jobs:
   #   V002 — classes Is<Role> fora da whitelist (use HasPerm inline)
   # Ver: v2/backend/scripts/rbac_lint.py + v2/docs/RBAC_NAMING.md
   rbac-lint:
-    name: "[required] backend rbac-lint"
+    name: "[backend] backend rbac-lint"
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
@@ -296,7 +296,7 @@ jobs:
   # bloquear o PR, nao so a reportar.
   # ----------------------------------------------------------------
   backend-migrate-integrity:
-    name: "[required] backend migrate-integrity"
+    name: "[backend] backend migrate-integrity"
     needs:
       - backend-impact
     if: needs.backend-impact.outputs.backend_changed == 'true'
@@ -318,7 +318,7 @@ jobs:
   # Job 2c: Backend coverage combine + required backend tests gate
   # ----------------------------------------------------------------
   backend-tests:
-    name: "[required] backend tests (runner)"
+    name: "[backend] backend tests (runner)"
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     needs:
@@ -404,7 +404,7 @@ jobs:
   # Runs in parallel to keep typecheck out of backend test critical path.
   # ----------------------------------------------------------------
   backend-typecheck:
-    name: "[required] backend typecheck (pyright)"
+    name: "[backend] backend typecheck (pyright)"
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     needs:
@@ -455,7 +455,7 @@ jobs:
   # runner tests + typecheck + migrate-integrity (docker parity: CI noturna).
   # ----------------------------------------------------------------
   tests:
-    name: "[required] tests"
+    name: "[backend] tests"
     runs-on: ubuntu-26.04
     needs:
       - backend-impact

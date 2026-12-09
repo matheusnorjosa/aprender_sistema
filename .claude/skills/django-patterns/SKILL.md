@@ -94,7 +94,7 @@ AS-v2 deltas:
 
 The AS v2 RBAC is **capability-based**. SSOT is `apps.core.rbac` (DRF permissions, helpers,
 data-scope constants, matrix, policies). **NEVER** use `user.groups.filter(name=...)` in
-views/permissions — it is banned by `scripts/rbac_lint.py` (CI job `[required] backend
+views/permissions — it is banned by `scripts/rbac_lint.py` (CI job `[backend] backend
 rbac-lint`). `apps/core/permissions.py` is a compat shim — import from `apps.core.rbac`.
 
 Canonical idiom — capability codenames are English (`approve_solicitation`,

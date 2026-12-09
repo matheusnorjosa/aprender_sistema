@@ -78,7 +78,7 @@ O fluxo tem dois atos deliberados:
 - [ ] **RBAC lint clean** (bans user.groups.filter(name=...))
   ```bash
   cd v2/backend && python scripts/rbac_lint.py apps/
-  # Expected: No violations (CI job: [required] backend rbac-lint)
+  # Expected: No violations (CI job: [backend] backend rbac-lint)
   ```
 
 ### Phase 2: Local Staging-Full Gate (the real "staging")

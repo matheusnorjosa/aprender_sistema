@@ -70,7 +70,7 @@ class Usuario(AbstractUser):
 
 A autorização usa `permission_classes = [HasPerm("codename")]`; checagem direta de
 grupos (`user.groups.filter(name=...)`) é **banida** pelo `scripts/rbac_lint.py`
-(check `[required] backend rbac-lint`). Ver [RBAC e Permissões](../guides/rbac.md).
+(check `[backend] backend rbac-lint`). Ver [RBAC e Permissões](../guides/rbac.md).
 
 ## Fronteira de Domínio de Compras
 
@@ -100,7 +100,7 @@ A lógica de negócio está isolada em `apps/core/services/` (~50 módulos). Os 
 
 Pyright roda em **modo strict** sobre `apps/core`, `apps/dev_tools` e `config`
 (`v2/backend/pyproject.toml`, `[tool.pyright]`), excluindo `migrations`. É um check
-bloqueante de PR: `[required] backend typecheck (pyright)`.
+bloqueante de PR: `[backend] backend typecheck (pyright)`.
 
 Exemplo real (`check_conflicts` em `apps/core/services/availability_service.py`) — note os
 argumentos **keyword-only** e o retorno `CheckResult`:

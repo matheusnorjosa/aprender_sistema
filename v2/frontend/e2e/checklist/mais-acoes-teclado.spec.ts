@@ -8,7 +8,7 @@
  * botão, o Chromium gera o clique e o menu reabre por cima do modal. O jsdom não gera esse
  * keypress: por isso o teste é no Chromium.
  *
- * Roda no projeto `checklist` (job "[required] checklist tests" do frontend-ci), com o backend
+ * Roda no projeto `checklist` (job "[nightly] checklist" da CI noturna, ci-noturna.yml), com o backend
  * semeado por `seed_frontend_contract_data`. Só abre e cancela: nada é salvo nem excluído.
  */
 import { test, expect, type Page } from '@playwright/test';

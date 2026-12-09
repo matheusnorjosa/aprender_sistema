@@ -4,26 +4,23 @@ Consultado sob demanda pela skill `ci-github-actions`. Nomes (`name:`) e arquivo
 
 ## Backend / orquestração
 
-- **`ci.yaml`** — *CI – Continuous Integration*. Orquestrador. `backend-impact` (gate de impacto) → `lint`, `rbac-lint`, `backend-tests-core` + `backend-tests-devtools` (via reusable; agregados em `[required] backend tests (runner)`), `backend-migrate-integrity`, `backend-typecheck` (pyright) e o agregador `tests` (o `docker-parity-backend` roda na CI noturna). Faz `coverage combine` (≥85%) e upload Codecov (guarded por token).
+- **`ci.yaml`** — *CI – Continuous Integration*. Orquestrador. `backend-impact` (gate de impacto) → `lint`, `rbac-lint`, `backend-tests-core` + `backend-tests-devtools` (via reusable; agregados em `[backend] backend tests (runner)`), `backend-migrate-integrity`, `backend-typecheck` (pyright), o agregador `[backend] tests` e o check exigido `[required] backend` (o `docker-parity-backend` roda na CI noturna). Faz `coverage combine` (≥85%) e upload Codecov (guarded por token).
 - **`_backend-test.yml`** — *Backend Test (reusable)*. Consumido pelo `ci.yaml`. Roda `pytest -n auto --dist loadscope`. Input `run_migrations` (default true) gateia o passo `manage.py migrate`; o gate core/devtools passa `run_migrations:false` + `--no-migrations`.
 
 ## Frontend
 
-- **`frontend-ci.yml`** — *frontend-ci*. Portão por pasta (`changes`), `build/lint do frontend` (agregador de lint/build e do Vitest do que o PR muda), `react doctor quality gate` (exige `--offline`), `[info] lighthouse CI` e o relatório no PR.
+- **`frontend-ci.yml`** — *frontend-ci*. Portão por pasta (`changes`), `[frontend] build/lint do frontend` (agregador de lint/build e do Vitest do que o PR muda), `[frontend] react doctor quality gate` (exige `--offline`), `[info] lighthouse CI`, o relatório no PR e o check exigido `[required] frontend`.
 - **`ci-noturna.yml`** — *CI noturna* (03:17, `schedule` + `workflow_dispatch`). Vitest completo em 3 partes com o piso de cobertura, checklist (meta, a11y, security) em 2 partes, docker parity do backend, e2e journeys (informativo, candidato a entrar no veredito) e `[nightly] veredito`, que abre/fecha a issue "CI noturna vermelha". Condição do `promote.yml`.
 
 ## Segurança / supply-chain
 
-- **`security-scan.yml`** — *Security Scan*. `[weekly] Container Scan` (Trivy; só agendado desde o P11 — a cada merge, quem barra é o Trivy do `deploy.yaml`), `Secret Detection` (Gitleaks), Bandit. CVE de SO no Trivy → cache-bust `apt/apk upgrade` por `GIT_SHA` no `Dockerfile.prod`.
-- **`dependency-review-scorecard.yml`** — *Dependency Review & Scorecard*. `dependency review` + OpenSSF Scorecard (`[info]`).
+- **`security-scan.yml`** — *Security Scan*. `[weekly] Container Scan` (Trivy; só agendado desde o P11 — a cada merge, quem barra é o Trivy do `deploy.yaml`), `[seguranca] Secret Detection` (Gitleaks), Bandit, `[seguranca] Python Dependencies`, `[seguranca] Frontend Dependencies`, `[seguranca] dependency review` (só PR) e `[info] openssf scorecard` (só agendado), juntados no check exigido `[required] seguranca`. CVE de SO no Trivy → cache-bust `apt/apk upgrade` por `GIT_SHA` no `Dockerfile.prod`. Absorveu o `dependency-review-scorecard.yml` (apagado no Plano 25).
 - **`strict-security-headers.yml`** — *Strict Security Headers*. Valida headers de segurança (CSP/HSTS/etc.) da produção, semanal; o alvo padrão está no próprio YAML e, sem alvo, falha (não pula).
 - **`slsa-provenance.yml`** — *SLSA Provenance and Signing*. Proveniência/assinatura de artefatos.
 
 ## Docs / arquitetura
 
-- **`docs-quality.yml`** — *Docs Quality*. `[required]`, **sem path filter** (precisa sempre reportar status). Roda `scripts/check_doc_links.py` (links vivos) + `scripts/check_doc_frontmatter.py` (frontmatter das specs).
-- **`docs.yml`** — *Documentation*. `mkdocs build --strict` (árvore `docs/`).
-- **`architecture-guardrails.yml`** — *Architecture Guardrails*. Guardrails de fronteiras/camadas de arquitetura.
+- **`pr-guardrails.yml`** — *pr-guardrails* (Plano 25). **Sem path filter** no gatilho; portão `[guardrails] o que mudou` no `if:` dos jobs. `[guardrails] docs (links, frontmatter, ADRs, âncoras, instruções, drift)` (roda `scripts/check_doc_links.py`, `scripts/check_doc_frontmatter.py` e os demais checadores de docs) e `[guardrails] arquitetura (import-linter + dependency-cruiser)` em todo PR; `[guardrails] drift da matriz RBAC` (PR que toca `apps/core/rbac/matrix.py` ou `v2/docs/rbac_authorization_matrix.md`), `[guardrails] bats do deployer` (`v2/infra/deployer/**`), `[guardrails] bats do staging gate` (`staging-gate*.sh`, `smoke_test_staging.sh`, `restore_db.sh`), `[guardrails] mkdocs (docs/)` (`mkdocs build --strict`) e `[guardrails] actionlint` quando a pasta deles muda. Check exigido: `[required] guardrails`. Substitui `docs-quality.yml`, `architecture-guardrails.yml`, `rbac-doc-drift.yml`, `deployer-bats.yml`, `staging-gate-bats.yml` e `docs.yml`, apagados.
 
 ## Gate de processo / deploy
 
@@ -40,9 +37,6 @@ Consultado sob demanda pela skill `ci-github-actions`. Nomes (`name:`) e arquivo
 
 ## Outros
 
-- **`rbac-doc-drift.yml`** — *RBAC doc drift*. PR que toca `apps/core/rbac/matrix.py` ou `v2/docs/rbac_authorization_matrix.md`.
-- **`deployer-bats.yml`** — *Deployer Bats*. Testes bats de `v2/infra/deployer/**`.
-- **`staging-gate-bats.yml`** — *Staging Gate Bats*. Testes bats dos scripts do staging gate (`staging-gate*.sh`, `smoke_test_staging.sh`, `restore_db.sh`).
 - **`release-notes-producao.yml`** — *Notas de producao (Release promovida)*. `workflow_run` depois do `promote.yml`.
 
 ## Composite actions (`.github/actions/`)

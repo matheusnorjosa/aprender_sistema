@@ -199,64 +199,10 @@ jobs:
         echo "playwright install (browser) falhou após 3 tentativas" >&2
         exit 1
 
-    - name: Start backend services for functional contract checklist
-      working-directory: .
-      run: |
-        cp v2/infra/.env.example v2/infra/.env
-        DB_NAME="$(grep -m1 '^DB_NAME=' v2/infra/.env | cut -d'=' -f2- | tr -d '\r')"
-        DB_USER="$(grep -m1 '^DB_USER=' v2/infra/.env | cut -d'=' -f2- | tr -d '\r')"
-        DB_PASSWORD="$(grep -m1 '^DB_PASSWORD=' v2/infra/.env | cut -d'=' -f2- | tr -d '\r')"
-
-        if [ -z "$DB_NAME" ] || [ -z "$DB_USER" ] || [ -z "$DB_PASSWORD" ]; then
-          echo "DB_* variables could not be parsed from v2/infra/.env"
-          exit 1
-        fi
-
-        {
-          echo "POSTGRES_DB=$DB_NAME"
-          echo "POSTGRES_USER=$DB_USER"
-          echo "POSTGRES_PASSWORD=$DB_PASSWORD"
-        } >> v2/infra/.env
-
-        export IMAGE_TAG=latest
-        # Sem reciclagem de worker do gunicorn só neste job: com max_requests=1000, o checklist
-        # reciclava workers no meio do run e o proxy do Vite devolvia "socket hang up" (500) em
-        # 1-2 requisições por run, a maior fonte de flaky do checklist (medido em 12/11/2026).
-        export GUNICORN_MAX_REQUESTS=0
-        compose() {
-          docker compose -f v2/infra/docker-compose.yml -f v2/infra/docker-compose.override.yml "$@"
-        }
-
-        compose up -d --build db redis web
-
-        for i in $(seq 1 60); do
-          if compose exec -T db sh -lc 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"' >/dev/null 2>&1; then
-            echo "PostgreSQL is ready"
-            break
-          fi
-          if [ "$i" -eq 60 ]; then
-            echo "PostgreSQL did not become ready in time"
-            compose logs db
-            exit 1
-          fi
-          sleep 2
-        done
-
-        for i in $(seq 1 30); do
-          if compose exec -T web getent hosts db >/dev/null 2>&1; then
-            echo "Web can resolve db service"
-            break
-          fi
-          if [ "$i" -eq 30 ]; then
-            echo "Web could not resolve db service in time"
-            compose logs web db
-            exit 1
-          fi
-          sleep 1
-        done
-
-        compose exec -T web python manage.py migrate --noinput
-        compose exec -T web python manage.py seed_frontend_contract_data
+    - name: Subir o backend (checklist)
+      uses: ./.github/actions/subir-backend
+      with:
+        seeds: seed_frontend_contract_data
 
     - name: Run checklist tests (parte ${{ matrix.shard }}/${{ strategy.job-total }})
       run: npm run test:checklist -- --workers=${CHECKLIST_PLAYWRIGHT_WORKERS} --shard=${{ matrix.shard }}/${{ strategy.job-total }}
@@ -329,65 +275,19 @@ jobs:
         echo "playwright install (browser) falhou após 3 tentativas" >&2
         exit 1
 
-    - name: Start backend services and seed E2E data
-      working-directory: .
-      run: |
-        cp v2/infra/.env.example v2/infra/.env
-        # Sobrescreve/adiciona flags específicas de E2E
-        {
-          echo "ENVIRONMENT=development"
-          echo "DEBUG_E2E=true"
-          echo "INCLUDE_DEV_TOOLS=true"
-        } >> v2/infra/.env
-
-        DB_NAME="$(grep -m1 '^DB_NAME=' v2/infra/.env | cut -d'=' -f2- | tr -d '\r')"
-        DB_USER="$(grep -m1 '^DB_USER=' v2/infra/.env | cut -d'=' -f2- | tr -d '\r')"
-        DB_PASSWORD="$(grep -m1 '^DB_PASSWORD=' v2/infra/.env | cut -d'=' -f2- | tr -d '\r')"
-
-        {
-          echo "POSTGRES_DB=$DB_NAME"
-          echo "POSTGRES_USER=$DB_USER"
-          echo "POSTGRES_PASSWORD=$DB_PASSWORD"
-        } >> v2/infra/.env
-
-        export IMAGE_TAG=latest
-        # Mesmo motivo do checklist: sem reciclagem de worker do gunicorn no meio do run.
-        export GUNICORN_MAX_REQUESTS=0
-        compose() {
-          docker compose -f v2/infra/docker-compose.yml -f v2/infra/docker-compose.override.yml "$@"
-        }
-
-        compose up -d --build db redis web
-
-        for i in $(seq 1 60); do
-          if compose exec -T db sh -lc 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"' >/dev/null 2>&1; then
-            break
-          fi
-          if [ "$i" -eq 60 ]; then
-            compose logs db
-            exit 1
-          fi
-          sleep 2
-        done
-
-        for i in $(seq 1 30); do
-          if compose exec -T web getent hosts db >/dev/null 2>&1; then
-            break
-          fi
-          if [ "$i" -eq 30 ]; then
-            compose logs web db
-            exit 1
-          fi
-          sleep 1
-        done
-
-        compose exec -T web python manage.py migrate --noinput
-        # Seed order: seed_rbac (groups + functional permissions base) →
-        # seed_e2e_users (users, municipios, projetos, compras, EquipeGerencia;
-        # internamente chama seed_gerencias se necessário e
-        # seed_functional_permissions com assign_default_groups=True).
-        compose exec -T -e DEBUG_E2E=true -e INCLUDE_DEV_TOOLS=true web python manage.py seed_rbac
-        compose exec -T -e DEBUG_E2E=true -e INCLUDE_DEV_TOOLS=true web python manage.py seed_e2e_users
+    - name: Subir o backend com os dados de E2E
+      uses: ./.github/actions/subir-backend
+      with:
+        env-extra: |
+          ENVIRONMENT=development
+          DEBUG_E2E=true
+          INCLUDE_DEV_TOOLS=true
+        exec-env: -e DEBUG_E2E=true -e INCLUDE_DEV_TOOLS=true
+        # seed_rbac (grupos + permissões funcionais base) → seed_e2e_users (usuários, municípios,
+        # projetos, compras, EquipeGerencia; chama seed_gerencias e seed_functional_permissions).
+        seeds: |
+          seed_rbac
+          seed_e2e_users
 
     - name: Run journeys tests
       run: npm run test:e2e -- --project=chromium --workers=${JOURNEYS_PLAYWRIGHT_WORKERS}
@@ -525,7 +425,7 @@ jobs:
       # Reusa a imagem prod recem-buildada: roda `manage.py check` com o
       # .env.prodlike.example. Se o template regredir e violar um guard de
       # settings.py:64-95 (ENVIRONMENT=production), o boot aborta (exit 1) e
-      # este job [required] fica vermelho — pega o drift template<->guards (#2).
+      # este job fica vermelho (e a noturna reprova) — pega o drift template<->guards (#2).
       run: |
         set -euo pipefail
         # --entrypoint python pula o entrypoint.sh (que espera DB): o check so
@@ -546,11 +446,17 @@ jobs:
     needs: [decidir, vitest, vitest-junta, checklist, docker-parity-backend, e2e-journeys]
     if: ${{ always() }}
     permissions:
+      contents: read   # checkout da ação local avisar-falha
       issues: write
     steps:
-    - name: Conferir e avisar
+    - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v4
+      with:
+        sparse-checkout: .github/actions
+        persist-credentials: false
+
+    - name: Conferir
+      id: conf
       env:
-        GH_TOKEN: ${{ github.token }}
         DECIDIR: ${{ needs.decidir.result }}
         RODAR: ${{ needs.decidir.outputs.rodar }}
         VITEST: ${{ needs.vitest.result }}
@@ -558,32 +464,37 @@ jobs:
         CHECKLIST: ${{ needs.checklist.result }}
         PARIDADE: ${{ needs.docker-parity-backend.result }}
         E2E: ${{ needs.e2e-journeys.result }}
-        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        TITULO: CI noturna vermelha
       run: |
         set -uo pipefail
         echo "decidir=$DECIDIR rodar=$RODAR vitest=$VITEST junta=$JUNTA checklist=$CHECKLIST paridade=$PARIDADE e2e(informativo)=$E2E"
-        ok=false
         if [ "$DECIDIR" = "success" ] && [ "$RODAR" = "false" ]; then
           echo "Commit já tinha execução verde; nada rodou."
+          echo "situacao=pulou" >> "$GITHUB_OUTPUT"
           exit 0
         fi
         if [ "$VITEST" = "success" ] && [ "$JUNTA" = "success" ] && [ "$CHECKLIST" = "success" ] && [ "$PARIDADE" = "success" ]; then
-          ok=true
-        fi
-        aberta=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --search "\"$TITULO\" in:title" --json number --jq '.[0].number // empty' || true)
-        if [ "$ok" = "true" ]; then
           echo "Vitest completo, checklist e docker parity verdes em ${GITHUB_SHA} (e2e informativo: $E2E)."
-          if [ -n "$aberta" ]; then
-            gh issue close "$aberta" -R "$GITHUB_REPOSITORY" --comment "Verde de novo em \`${GITHUB_SHA}\`: $RUN_URL" || true
-          fi
-          exit 0
-        fi
-        corpo="A CI noturna falhou em \`${GITHUB_SHA}\`: $RUN_URL (vitest=$VITEST, junção=$JUNTA, checklist=$CHECKLIST, docker parity=$PARIDADE). Enquanto não houver execução verde neste commit, o promote.yml recusa a release dele."
-        if [ -n "$aberta" ]; then
-          gh issue comment "$aberta" -R "$GITHUB_REPOSITORY" --body "$corpo" || echo "::warning::não consegui comentar na issue #$aberta"
+          echo "situacao=verde" >> "$GITHUB_OUTPUT"
         else
-          gh issue create -R "$GITHUB_REPOSITORY" --title "$TITULO" --body "$corpo" || echo "::warning::não consegui abrir a issue"
+          echo "situacao=vermelho" >> "$GITHUB_OUTPUT"
         fi
-        echo "::error::CI noturna vermelha (vitest=$VITEST, junção=$JUNTA, checklist=$CHECKLIST, docker parity=$PARIDADE)."
+        echo "detalhe=vitest=$VITEST, junção=$JUNTA, checklist=$CHECKLIST, docker parity=$PARIDADE" >> "$GITHUB_OUTPUT"
+
+    - name: Avisar (issue "CI noturna vermelha")
+      if: steps.conf.outputs.situacao != 'pulou'
+      uses: ./.github/actions/avisar-falha
+      with:
+        titulo: CI noturna vermelha
+        falhou: ${{ steps.conf.outputs.situacao == 'vermelho' }}
+        corpo: >-
+          A CI noturna falhou em `${{ github.sha }}` (${{ steps.conf.outputs.detalhe }}).
+          Enquanto não houver execução verde neste commit, o promote.yml recusa a release dele.
+        token: ${{ github.token }}
+
+    - name: Reprovar se vermelho
+      if: steps.conf.outputs.situacao == 'vermelho'
+      env:
+        DETALHE: ${{ steps.conf.outputs.detalhe }}
+      run: |
+        echo "::error::CI noturna vermelha ($DETALHE)."
         exit 1

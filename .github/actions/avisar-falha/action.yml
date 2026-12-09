@@ -1,0 +1,54 @@
+# Aviso de falha de automação que roda sem ninguém olhando (agendada ou de release).
+# Vermelho: abre a issue com o título dado, ou comenta na que já estiver aberta.
+# Verde: fecha a issue aberta, com comentário. Assim a falha não fica só num ícone vermelho.
+# O job que usa precisa de `permissions: issues: write`.
+name: 'Avisar falha por issue'
+description: 'Abre, comenta ou fecha a issue de alerta de um workflow agendado'
+
+inputs:
+  titulo:
+    description: 'Título exato da issue de alerta (é a chave de busca)'
+    required: true
+  falhou:
+    description: '"true" se a execução falhou; qualquer outro valor conta como verde'
+    required: true
+  corpo:
+    description: 'Texto do alerta (vermelho)'
+    required: false
+    default: ''
+  token:
+    description: 'Token com issues: write (normalmente github.token)'
+    required: true
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Abrir, comentar ou fechar a issue de alerta
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        TITULO: ${{ inputs.titulo }}
+        FALHOU: ${{ inputs.falhou }}
+        CORPO: ${{ inputs.corpo }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: |
+        set -uo pipefail
+        # Listagem comum, não `--search`: a busca do GitHub indexa com atraso e não acha a issue
+        # aberta segundos antes (a prova do #2319 abriu duas em vez de comentar numa).
+        aberta=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --limit 500 \
+          --json number,title --jq '[.[] | select(.title == env.TITULO)][0].number // empty' 2>/dev/null || true)
+        if [ "$FALHOU" != "true" ]; then
+          if [ -n "$aberta" ]; then
+            gh issue close "$aberta" -R "$GITHUB_REPOSITORY" --comment "Verde de novo em \`${GITHUB_SHA}\`: $RUN_URL" \
+              || echo "::warning::não consegui fechar a issue #$aberta"
+          fi
+          exit 0
+        fi
+        corpo="${CORPO:-Falhou em \`${GITHUB_SHA}\`.} $RUN_URL"
+        if [ -n "$aberta" ]; then
+          gh issue comment "$aberta" -R "$GITHUB_REPOSITORY" --body "$corpo" \
+            || echo "::warning::não consegui comentar na issue #$aberta"
+        else
+          gh issue create -R "$GITHUB_REPOSITORY" --title "$TITULO" --body "$corpo" \
+            || echo "::warning::não consegui abrir a issue"
+        fi

@@ -75,6 +75,8 @@ jobs:
 
       # Gate da CI noturna (P11, 07/12/2026): o Vitest completo e o checklist sairam do PR e rodam
       # no ci-noturna.yml. A release so passa se o commit EXATO dela tem uma execucao verde de la.
+      # Contam as execucoes por push na main (a cada merge, desde 09/12/2026), agendadas e manuais;
+      # as de pull_request nao (testam o commit de merge do PR, nao o da main).
       # Excecao unica: release que ja esteve em producao (aparece no historico do deploy-pointer,
       # branch protegido), para repromocao e rollback. O input `rollback` NAO isenta: ele nao prova
       # que a release e antiga. FAIL-CLOSED: tag que nao resolve, sha que nao bate com o nome ou
@@ -99,7 +101,7 @@ jobs:
             *) echo "A tag ${RELEASE} aponta para ${sha}, que nao comeca com ${COMMIT7}." >&2; exit 1 ;;
           esac
           verdes="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci-noturna.yml/runs?head_sha=${sha}&status=success&per_page=100" \
-            --jq '[.workflow_runs[] | select(.event == "schedule" or .event == "workflow_dispatch")] | length')" \
+            --jq '[.workflow_runs[] | select(.event == "push" or .event == "schedule" or .event == "workflow_dispatch")] | length')" \
             || { echo "Nao consegui consultar a CI noturna; recusando." >&2; exit 1; }
           if [ "${verdes:-0}" -lt 1 ]; then
             {

@@ -13,6 +13,9 @@ on:
     # 09:47 UTC = 06:47 America/Fortaleza, segunda. Fora da hora cheia, quando o agendador atrasa menos.
     - cron: '47 9 * * 1'
   workflow_dispatch:
+  # TEMP: prova no PR (sai antes do merge)
+  push:
+    branches: [ci/semanal]
 
 permissions:
   contents: read

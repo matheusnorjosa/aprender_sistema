@@ -102,7 +102,10 @@ def web_do_compose():
 
 
 def test_o_healthcheck_do_compose_chama_o_script(web_do_compose):
-    assert web_do_compose["healthcheck"]["test"] == ["CMD", "python", "/app/infra/scripts/healthcheck_web.py"]
+    comando = web_do_compose["healthcheck"]["test"]
+    assert comando[:2] == ["CMD", "python"]
+    assert comando[2].endswith("infra/scripts/healthcheck_web.py")  # o COPY infra/scripts da imagem leva o arquivo
+    assert (exige_raiz_do_repo() / "v2" / "infra" / "scripts" / "healthcheck_web.py").is_file()
 
 
 def test_a_porta_8000_do_web_so_e_publicada_em_127_0_0_1(web_do_compose):

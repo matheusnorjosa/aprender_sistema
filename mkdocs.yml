@@ -136,7 +136,7 @@ nav:
 # que está fora do `docs_dir` e o mkdocs nunca enxerga.)
 #
 # ATENÇÃO ao ler `warn` aqui como «brando»: estes níveis só aceitam
-# `warn`/`info`/`ignore`, e o CI roda `mkdocs build --strict` (docs.yml:49), que
+# `warn`/`info`/`ignore`, e o CI roda `mkdocs build --strict` (job `mkdocs` do pr-guardrails.yml), que
 # promove todo warning a erro. Ou seja, `warn` abaixo é BLOQUEANTE. Só `info`
 # é de fato informativo.
 #

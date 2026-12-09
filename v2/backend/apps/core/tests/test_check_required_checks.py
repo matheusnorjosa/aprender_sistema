@@ -11,7 +11,7 @@ DUAS DIVERGENCIAS, CALIBRAGEM OPOSTA — e a diferenca e quem consegue consertar
 
 1. **Exigido pelo ruleset, mas nenhum job produz.** BLOQUEIA.
    Um context exigido que ninguem emite deixa o PR «Expected» para sempre e
-   trava merge — foi o trap que `docs-quality.yml` documenta em comentario. E
+   trava merge — foi o trap que `pr-guardrails.yml` documenta em comentario. E
    preciso, e raro (hoje: zero), e conserta-se DENTRO do PR: alguem renomeou um
    job. Bloquear sobre baseline limpo e barato.
 

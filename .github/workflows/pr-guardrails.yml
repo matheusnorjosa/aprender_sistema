@@ -1,8 +1,8 @@
 name: pr-guardrails
 
-# Guardrails do PR num workflow só (Plano 25, etapa 4). Junta o que era docs-quality.yml,
-# architecture-guardrails.yml, rbac-doc-drift.yml, deployer-bats.yml, staging-gate-bats.yml e
-# docs.yml, mais o actionlint dos próprios workflows. Um check exigido: `[required] guardrails`.
+# Guardrails do PR num workflow só (Plano 25). Junta o que eram os workflows docs-quality,
+# architecture-guardrails, rbac-doc-drift, deployer-bats, staging-gate-bats e docs (apagados no
+# Plano 25), mais o actionlint dos próprios workflows. Um check exigido: `[required] guardrails`.
 #
 # - docs e arquitetura rodam em todo PR (≈1 min cada).
 # - Os demais só quando a pasta deles muda (portão `changes`, no `if:` dos jobs, nunca no
@@ -112,7 +112,7 @@ jobs:
           # Ler workflow com YAML de verdade (PyYAML instalado no inicio do job)
           # nao e luxo: a medicao que originou este gate errou duas vezes por
           # regex/glob (`*.yml*` nao casa `ci.yaml`, o arquivo com mais jobs).
-          python v2/backend/scripts/check_required_checks.py --branch main
+          python v2/backend/scripts/check_required_checks.py --branch main --falhar-sem-leitura
 
       # F.1 pela raiz. As duas arvores de ADR compartilham UM espaco de
       # numeracao e nao ha registro central: ha dois ADR-012 desde 2026-05-18, e

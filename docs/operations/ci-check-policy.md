@@ -4,15 +4,19 @@ Esta política define quais checks de CI bloqueiam merge em `main` e quais são 
 
 ## Convenção de nomes
 
-- `"[required] ..."`: check bloqueante de merge.
+- `"[required] ..."`: check bloqueante de merge — só os 5 agregadores exigidos pelo ruleset.
+- `"[backend]"`, `"[frontend]"`, `"[seguranca]"`, `"[guardrails]"`: job de PR da área; bloqueia
+  o merge pelo agregador `[required]` da área, não direto.
+- `"[nightly] ..."` / `"[weekly] ..."`: roda na CI noturna (`ci-noturna.yml`) ou no agendamento
+  semanal, fora do PR.
 - `"[info] ..."`: check informativo, não bloqueia merge.
 - `"[ops] ..."`: rotina operacional (manual/schedule), fora do gate de PR.
 
 ## Checks bloqueantes (gate de PR)
 
-Inventário dos jobs nomeados `[required]` em `.github/workflows/`. O nome `[required]`
-sozinho **não** diz como o check bloqueia o merge — há três mecanismos (coluna
-**Enforcement**):
+Cada workflow de PR tem um agregador `[required] X` com `if: always()` (sempre reporta, mesmo
+com o run cancelado) que confere o `result` de cada job da área, e o ruleset exige só os
+agregadores. Mecanismos (coluna **Enforcement**):
 
 - **ruleset (direto)** — listado nos `required_status_checks` do ruleset `Protect main`.
   Só vale para checks **sempre-reportantes**, em job simples (sem `matrix`, sem `uses:` de
@@ -20,56 +24,66 @@ sozinho **não** diz como o check bloqueia o merge — há três mecanismos (col
   `paths` deixa o check *pending* eterno; job com `matrix` publica `nome (valor)` e o context
   exigido nunca chega. Já job pulado por `if:` conta como **sucesso** para o GitHub: o risco
   aí é passar sem rodar.
-- **via agregador** — o job do ruleset é um agregador com `needs` + assert e `if: always()`
-  (**sempre reporta**), que só passa quando cada job agregado deu o resultado esperado.
-  - `[required] tests` agrega os jobs **condicionais** de backend (rodam só com
-    `backend_changed`; fora disso o assert exige `skipped`).
-  - `[required] build/lint do frontend` agrega `frontend lint e build` e o Vitest dos testes
+- **via agregador** — o job entra no `needs` + assert de um agregador; o agregador só passa
+  quando cada job deu o resultado esperado.
+  - `[required] backend` agrega `[backend] tests`, `[backend] lint`, `[backend] backend rbac-lint`
+    e `prod compose contract`. O `[backend] tests` por sua vez agrega os jobs **condicionais** de
+    backend (rodam só com `backend_changed`; fora disso o assert exige `skipped`).
+  - `[required] frontend` agrega `[frontend] build/lint do frontend` e `[frontend] react doctor
+    quality gate`. O `build/lint do frontend` agrega `frontend lint e build` e o Vitest dos testes
     afetados (`frontend unit (afetados)`). O Vitest completo, o piso de cobertura e o checklist
     rodam na CI noturna (`ci-noturna.yml`), e o `promote.yml` recusa release sem execução verde
     dela (P11, 07/12/2026).
-- **path-filtered — exceção** — jobs com `paths:` no gatilho de `pull_request` não reportam
-  em PR fora dos paths → não entram no ruleset sem antes remover o `paths` (ver exceções abaixo).
+  - `[required] seguranca` agrega as dependências Python e npm, a detecção de segredos e o
+    dependency review.
+  - `[required] guardrails` exige docs e arquitetura em todo PR; os demais jobs do
+    `pr-guardrails.yml` rodam só quando a pasta deles muda (portão `[guardrails] o que mudou`, no
+    `if:` dos jobs) e podem vir `skipped` só quando o portão terminou bem e disse que a pasta não
+    mudou.
 
 | Check | Workflow | Enforcement |
 |---|---|---|
-| `[required] tests` | `ci.yaml` (agregador dos gates de backend) | ruleset (direto) |
-| `[required] lint` | `ci.yaml` | ruleset (direto) |
-| `[required] backend rbac-lint` | `ci.yaml` | ruleset (direto) |
-| `[required] backend impact` | `ci.yaml` | via agregador `[required] tests` |
-| `[required] backend tests (runner)` | `ci.yaml` | via agregador `[required] tests` |
-| `[required] backend typecheck (pyright)` | `ci.yaml` | via agregador `[required] tests` |
+| `[required] backend` | `ci.yaml` (agregador do backend) | ruleset (direto) |
+| `[backend] tests` | `ci.yaml` (agregador dos gates condicionais de backend) | via agregador `[required] backend` |
+| `[backend] lint` | `ci.yaml` | via agregador `[required] backend` |
+| `[backend] backend rbac-lint` | `ci.yaml` | via agregador `[required] backend` |
+| `prod compose contract` | `ci.yaml` | via agregador `[required] backend` |
+| `[backend] backend impact` | `ci.yaml` | via agregador `[backend] tests` |
+| `[backend] backend tests (runner)` | `ci.yaml` | via agregador `[backend] tests` |
+| `[backend] backend typecheck (pyright)` | `ci.yaml` | via agregador `[backend] tests` |
 | `[nightly] docker parity (backend)` | `ci-noturna.yml` | veredito da CI noturna, condição do `promote.yml` |
-| `[required] backend migrate-integrity` | `ci.yaml` | via agregador `[required] tests` |
-| `[required] build/lint do frontend` | `frontend-ci.yml` (agregador do lint/build e do Vitest dos afetados) | ruleset (direto) |
-| `[required] frontend lint e build` | `frontend-ci.yml` | via agregador `[required] build/lint do frontend` |
-| `[required] frontend unit (afetados)` | `frontend-ci.yml` | via agregador `[required] build/lint do frontend` |
-| `[required] react doctor quality gate` | `frontend-ci.yml` | ruleset (direto) |
-| `[required] dependency review` | `dependency-review-scorecard.yml` | ruleset (direto) |
-| `[required] Python Dependencies` | `security-scan.yml` | ruleset (direto) |
-| `[required] Frontend Dependencies` | `security-scan.yml` | ruleset (direto) |
+| `[backend] backend migrate-integrity` | `ci.yaml` | via agregador `[backend] tests` |
+| `[required] frontend` | `frontend-ci.yml` (agregador do frontend) | ruleset (direto) |
+| `[frontend] build/lint do frontend` | `frontend-ci.yml` (agregador do lint/build e do Vitest dos afetados) | via agregador `[required] frontend` |
+| `[frontend] frontend lint e build` | `frontend-ci.yml` | via agregador `[frontend] build/lint do frontend` |
+| `[frontend] frontend unit (afetados)` | `frontend-ci.yml` | via agregador `[frontend] build/lint do frontend` |
+| `[frontend] react doctor quality gate` | `frontend-ci.yml` | via agregador `[required] frontend` |
+| `[required] seguranca` | `security-scan.yml` (agregador de segurança, só em PR) | ruleset (direto) |
+| `[seguranca] dependency review` | `security-scan.yml` | via agregador `[required] seguranca` |
+| `[seguranca] Python Dependencies` | `security-scan.yml` | via agregador `[required] seguranca` |
+| `[seguranca] Frontend Dependencies` | `security-scan.yml` | via agregador `[required] seguranca` |
 | `[weekly] Container Scan` | `security-scan.yml` (só agendado) | fora do PR; o Trivy do `deploy.yaml` barra a tag a cada merge |
-| `[required] Secret Detection` | `security-scan.yml` | ruleset (direto) |
-| `[required] docs quality (links + frontmatter)` | `docs-quality.yml` | ruleset (direto) |
+| `[seguranca] Secret Detection` | `security-scan.yml` | via agregador `[required] seguranca` |
+| `[required] guardrails` | `pr-guardrails.yml` (agregador dos guardrails) | ruleset (direto) |
+| `[guardrails] docs (links, frontmatter, ADRs, âncoras, instruções, drift)` | `pr-guardrails.yml` | via agregador `[required] guardrails` |
+| `[guardrails] arquitetura (import-linter + dependency-cruiser)` | `pr-guardrails.yml` | via agregador `[required] guardrails` |
+| `[guardrails] drift da matriz RBAC` | `pr-guardrails.yml` (só quando a matriz muda) | via agregador `[required] guardrails` |
+| `[guardrails] bats do deployer` | `pr-guardrails.yml` (só quando `v2/infra/deployer/` muda) | via agregador `[required] guardrails` |
+| `[guardrails] bats do staging gate` | `pr-guardrails.yml` (só quando os scripts do staging gate mudam) | via agregador `[required] guardrails` |
+| `[guardrails] mkdocs (docs/)` | `pr-guardrails.yml` (só quando `docs/` muda) | via agregador `[required] guardrails` |
+| `[guardrails] actionlint` | `pr-guardrails.yml` (só quando `.github/workflows` ou `.github/actions` mudam) | via agregador `[required] guardrails` |
 | `[required] staging gate evidence` | `staging-gate-audit.yml` | ruleset (direto) |
-| `[required] architecture dependency guardrails` | `architecture-guardrails.yml` | ruleset (direto) |
-| `[required] rbac matrix doc drift` | `rbac-doc-drift.yml` | path-filtered — exceção (não no ruleset) |
 
-Os **12** marcados **ruleset (direto)** estão nos `required_status_checks` do ruleset
-`Protect main` (conferido em 07/12/2026 com `gh api .../rulesets`; o `checklist tests` saiu com o
-checklist para a CI noturna, e o strict "branch atualizada" foi desligado no mesmo dia; o `Container Scan` saiu em 08/12/2026, com o docker parity e o e2e indo para a noturna). O `architecture dependency
-guardrails` entrou depois de perder o path filter do `pull_request`.
+Os **5** marcados **ruleset (direto)** estão nos `required_status_checks` do ruleset
+`Protect main` (conferido em 09/12/2026 com `gh api .../rulesets`, Plano 25; strict "branch
+atualizada" desligado). Até 08/12/2026 o ruleset exigia 12 checks separados; o Plano 25 os
+juntou nos agregadores e apagou `docs-quality.yml`, `architecture-guardrails.yml`,
+`rbac-doc-drift.yml`, `deployer-bats.yml`, `staging-gate-bats.yml` e `docs.yml` (viraram jobs do
+`pr-guardrails.yml`) e `dependency-review-scorecard.yml` (foi para o `security-scan.yml`).
 
 > **A composição efetiva do ruleset é uma configuração do GitHub, não um arquivo do
 > repositório.** A coluna **Enforcement** é o inventário do que *deveria* valer; conferir com
 > `gh api /repos/<owner>/<repo>/rulesets` antes de assumir que os diretos continuam ligados.
-
-> **Exceção conhecida (path-filtered) — `[required] rbac matrix doc drift`.** Usa `paths` no
-> gatilho de `pull_request` (`rbac-doc-drift.yml:29-32`), então **não reporta** em PR fora dos
-> paths e **não está no ruleset**. Ligá-lo sem antes remover o `paths` travaria todo PR que não
-> toque `matrix.py`/`rbac_authorization_matrix.md` (check eternamente *pending*/"Expected").
-> Para promovê-lo ao gate: remover o `paths` do `pull_request` (como `architecture-guardrails.yml`
-> fez neste ciclo) ou renomeá-lo para `[info]`.
 
 ## Checks informativos
 
@@ -82,9 +96,8 @@ Estes checks não bloqueiam merge:
 - `[info] frontend PR report` (`frontend-ci.yml`) — idem; mantém **um** comentário no PR
   (marcador `<!-- as-frontend-report -->`, atualizado a cada push) com o size-limit e o
   Lighthouse contra os limites. Não comenta em PR de fork nem do Dependabot (token só-leitura)
-- `[info] openssf scorecard` (`dependency-review-scorecard.yml`) — movido p/ schedule semanal, não roda por PR (2026-09)
+- `[info] openssf scorecard` (`security-scan.yml`) — movido p/ schedule semanal, não roda por PR (2026-09)
 - `[info] backend xdist canary (w=...,dist=...)` (`backend-xdist-canary.yml`) — schedule reduzido p/ mensal (2026-09)
-- `[info] documentation build` (`docs.yml`)
 - `[info] backend test` (`_backend-test.yml`, workflow reutilizável — o nome efetivo
   vem do job que o chama)
 
@@ -108,12 +121,14 @@ Executados por `schedule`, `workflow_dispatch` ou `workflow_run`:
 
 ## Regras de governança
 
-- Todo novo check de PR deve ser classificado como `required` ou `info` no próprio nome.
-- Só checks `required` **sempre-reportantes**, em job simples, entram direto no ruleset.
-  Condicionais de backend (rodam com `backend_changed`) são enforçados pelo agregador
-  `[required] tests` (`needs` + assert); nunca vão direto ao ruleset (pulado por `if:` conta
-  como sucesso e deixaria passar sem rodar). Jobs com `matrix` (as partes do frontend) também
-  só valem por um agregador com `if: always()` que confere o `result` de cada um.
+- Todo novo check de PR deve ser classificado no próprio nome: prefixo da área (`[backend]`,
+  `[frontend]`, `[seguranca]`, `[guardrails]`) e entrada no `needs` do agregador `[required]` dela,
+  ou `info`.
+- Só os agregadores `[required]` **sempre-reportantes** (`if: always()`), em job simples, entram
+  direto no ruleset. Condicionais de backend (rodam com `backend_changed`) são enforçados pelo
+  agregador `[backend] tests` (`needs` + assert); nunca vão direto ao ruleset (pulado por `if:`
+  conta como sucesso e deixaria passar sem rodar). Jobs com `matrix` (as partes do frontend)
+  também só valem por um agregador com `if: always()` que confere o `result` de cada um.
 - Workflow que publica check `required` não deve usar `paths` no gatilho de `pull_request`
   (senão o check não reporta em PR fora dos paths e o ruleset fica *pending* eterno).
 - Checks `info` podem usar `continue-on-error`, com artifact/log para análise posterior.

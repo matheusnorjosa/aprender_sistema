@@ -94,7 +94,7 @@ v2/frontend/src/
 - **Aprovação**: regra única `solicitation_approval_basis` (superuser, GERENTE vigente na Superintendência,
   capacidade `approve_solicitation` pelo pacote ADMIN_OPERACIONAL do DAT ou CONTROLE); ver PA-02 em `v2/docs/specs/domain/politica-aprovacao.spec.md` (nenhum grupo aprova)
 - **Lint guard**: `scripts/rbac_lint.py` bane `user.groups.filter(name=...)`
-  fora de whitelist. CI job: `[required] backend rbac-lint`.
+  fora de whitelist. CI job: `[backend] backend rbac-lint` (via `[required] backend`).
 
 ## Produção (2 VMs)
 

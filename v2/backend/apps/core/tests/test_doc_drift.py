@@ -14,8 +14,9 @@ bloqueia sobre "existe drift" bloqueia sempre e e desligado na primeira semana.
 Drift em repouso e metrica; o portao e por PR (check_doc_impact.py, Fase C).
 
 A UNICA COISA QUE FAZ ESTE SCRIPT SAIR != 0 e nao poder medir: repositorio raso.
-`docs-quality.yml` fazia checkout sem `fetch-depth`, e `git log` num repo de
-profundidade 1 ve um commit e responde "sem drift" — verde por falta de dado, que
+O job de docs (antes `docs-quality.yml`, hoje em `pr-guardrails.yml`) fazia
+checkout sem `fetch-depth`, e `git log` num repo de profundidade 1 ve um
+commit e responde "sem drift" — verde por falta de dado, que
 e o diagnostico deste plano se reproduzindo dentro da propria correcao. Cinto e
 suspensorio: `fetch-depth: 0` no workflow E o guard aqui, porque config some em
 refactor e codigo com teste, nao.

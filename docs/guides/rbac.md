@@ -19,7 +19,7 @@
   emergência `uniao`.
 - O bloco `ACCESS_MATRIX` de `rbac_authorization_matrix.md` é **gerado** de
   `apps/core/rbac/matrix.py` (SSOT executável) pelo command `rbac_matrix_doc --check`;
-  editá-lo à mão gera drift. Ver `.github/workflows/rbac-doc-drift.yml`.
+  editá-lo à mão gera drift. Ver `.github/workflows/pr-guardrails.yml` (job `[guardrails] drift da matriz RBAC`).
 - Toda **escrita** em `GroupViewSet` (create/update/destroy/`sync_members`) é
   **superuser-only** desde o #1567; `list`/`retrieve` seguem com
   `HasPerm("manage_purchases_and_materials")` — `GroupViewSet.get_permissions` em `apps/core/views/admin.py`.

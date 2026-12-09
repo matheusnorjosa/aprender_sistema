@@ -392,8 +392,12 @@ variáveis `GUNICORN_VIGIA_CABECALHO`, `GUNICORN_VIGIA_PEDIDO`, `GUNICORN_VIGIA_
 - O access log traz `pid=<N>` no fim: mostra qual worker atendeu. Procure `VIGIA` e `exited with code 70` no log do `web`.
 - `docker exec <web> kill -USR2 <pid do worker>` imprime as pilhas de todas as threads no log, sem derrubar nada.
 - **O log do contêiner some na próxima promoção:** copie o trecho (as pilhas incluídas) logo depois de uma ocorrência.
-- Um `healthy` do contêiner NÃO prova que todos os workers respondem: o healthcheck bate em um só. A recuperação é do vigia; um
-  contêiner `unhealthy` não é reiniciado sozinho (`restart: unless-stopped`).
+- **Healthcheck** ([`healthcheck_web.py`](../../../infra/scripts/healthcheck_web.py)): 16 conexões novas em `/api/readyz/` a cada 30 s
+  (cada uma pode cair em um worker diferente), prazo de 3 s por tentativa; um worker mudo reprova e o `docker inspect` diz qual
+  tentativa falhou. Antes era um `curl` só, que caía em worker bom e deixou o contêiner `healthy` por ~20 min. O `compose` vale
+  para a stack depois que o dono o adotar no Portainer e recapturar o `trust/compose.pinned.yml`; até lá o healthcheck antigo segue.
+- A recuperação é do vigia, não do healthcheck: um contêiner `unhealthy` não é reiniciado sozinho (`restart: unless-stopped`).
+- O healthcheck novo aparece no access log (16 linhas de `/api/readyz/` a cada 30 s, vindas de `127.0.0.1`).
 
 ## Gaps abertos relacionados
 
@@ -410,3 +414,6 @@ variáveis `GUNICORN_VIGIA_CABECALHO`, `GUNICORN_VIGIA_PEDIDO`, `GUNICORN_VIGIA_
   firewall externo (Golden). Não é exposição pública — mas o firewall externo é a **única** camada protegendo um
   canal em texto claro que serve a API e o `/admin`, fora do TLS e do `limit_req`. Correção que preserva o
   consumidor legítimo (`deployer/apply.sh` usa `confirm_localhost`): `127.0.0.1:${BACKEND_HOST_PORT}:8000`.
+  **09/12/2026:** feita no `docker-compose.prod.yml` (teste `test_healthcheck_web.py`); em produção só vale quando o dono
+  adotar o compose no Portainer e recapturar o `trust/compose.pinned.yml`. A porta 8000 respondeu a uma máquina da rede do
+  escritório (allowlist) no mesmo dia em que um worker travou por conexões presas (ver a seção do vigia).

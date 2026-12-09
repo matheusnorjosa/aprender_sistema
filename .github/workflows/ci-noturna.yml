@@ -25,9 +25,6 @@ on:
     # 06:17 UTC = 03:17 America/Fortaleza. Fora da hora cheia, quando o agendador atrasa menos.
     - cron: '17 6 * * *'
   workflow_dispatch:
-  # TEMPORARIO (prova do PR): reverter antes do merge.
-  pull_request:
-    branches: [main]
 
 permissions:
   contents: read

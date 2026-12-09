@@ -379,7 +379,7 @@ contêiner (`curl` em `/api/readyz/`) caiu em worker bom e seguiu `healthy`. Ban
 **Por quê.** O `timeout` do gunicorn não vigia as threads do worker gthread: quem bate o "coração" é a thread principal, que
 segue viva. Duas conexões que mandam só metade do pedido (ou uma chamada presa) prendem as 2 threads para sempre. A
 reprodução está em [`test_gunicorn_vigia.py`](../../../backend/apps/core/tests/test_gunicorn_vigia.py). Quem segurou as
-conexões em produção não foi provado; a porta 8000 do `web` é publicada em `0.0.0.0` (#1660, `docker-compose.prod.yml:101`) e o
+conexões em produção não foi provado; a porta 8000 do `web` é publicada em `0.0.0.0` (#1660, `ports:` do serviço `web` no `docker-compose.prod.yml`) e o
 log mostrou conexões vazias de IPs públicos nas horas anteriores.
 
 **O vigia** ([`v2/infra/gunicorn.conf.py`](../../../infra/gunicorn.conf.py), `VigiaDeThreads`) mede há quanto tempo cada

@@ -1,3 +1,4 @@
+# pyright: reportMissingParameterType=false, reportUnknownParameterType=false, reportUnknownArgumentType=false, reportUnknownVariableType=false, reportUnknownMemberType=false, reportOptionalMemberAccess=false, reportAttributeAccessIssue=false, reportArgumentType=false, reportMissingTypeArgument=false, reportCallIssue=false, reportIndexIssue=false, reportOperatorIssue=false, reportOptionalSubscript=false, reportUnknownLambdaType=false
 """Vigia de threads do gunicorn (v2/infra/gunicorn.conf.py): incidente de 09/12/2026.
 
 Em produção, um dos 4 workers (gthread, 2 threads) ficou mudo por ~20 min: aceitava conexões e não
@@ -8,6 +9,7 @@ gunicorn não pega, porque no gthread só a thread principal bate o "coração".
 Aqui: a lógica do vigia (relógio falso), o contrato com o gunicorn instalado (a troca de versão
 quebra a CI, não a produção) e o servidor de verdade num subprocesso.
 """
+
 from __future__ import annotations
 
 import inspect
@@ -125,7 +127,11 @@ def servidor(tmp_path):
     }
     with log.open("wb") as saida:
         proc = subprocess.Popen(
-            [sys.executable, "-m", "gunicorn", "-c", str(_conf()), "app:app"], cwd=tmp_path, env=env, stdout=saida, stderr=saida
+            [sys.executable, "-m", "gunicorn", "-c", str(_conf()), "app:app"],
+            cwd=tmp_path,
+            env=env,
+            stdout=saida,
+            stderr=saida,
         )
         try:
             _espera(lambda: "Booting worker" in log.read_text(errors="replace"), 20, "o gunicorn não subiu")
@@ -165,7 +171,11 @@ def test_duas_conexoes_pela_metade_nao_deixam_o_worker_mudo(servidor):
     try:
         assert _pedir(porta) == "HTTP/1.1 200 OK"  # sem o vigia: espera até as presas fecharem
         assert "VIGIA" in log() and "fase cabecalho" in log()
-        _espera(lambda: re.search(r'"GET / HTTP/1.1" 200 2 "-" \d+ pid=<\d+>', log()), 5, "o access log não traz o pid:\n" + log())
+        _espera(
+            lambda: re.search(r'"GET / HTTP/1.1" 200 2 "-" \d+ pid=<\d+>', log()),
+            5,
+            "o access log não traz o pid:\n" + log(),
+        )
     finally:
         for s in presas:
             s.close()

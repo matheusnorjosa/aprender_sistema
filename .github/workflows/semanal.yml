@@ -41,6 +41,8 @@ jobs:
     uses: ./.github/workflows/strict-security-headers.yml
     permissions:
       contents: read
+    with:
+      base_url: https://example.com  # TEMP: caminho vermelho da prova
 
   veredito:
     name: "[weekly] veredito"

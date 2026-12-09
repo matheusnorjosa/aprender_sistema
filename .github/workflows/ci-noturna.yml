@@ -10,8 +10,9 @@ name: CI noturna
 # - push na main: depois de cada merge que muda código (merge só de docs ou de agente não dispara,
 #   como o deploy.yaml). Em rajada de merges, o run novo cancela o anterior, e só a
 #   ponta é testada (promove-se a ponta, que contém tudo).
-# - schedule (03:17 Fortaleza): rede de segurança; pula se a ponta já tem execução verde, o caso
-#   normal com o gatilho de push.
+# - schedule (03:17 Fortaleza): rede de segurança; pula se o último commit que mudou código (o do
+#   último build do deploy.yaml) já tem execução verde, o caso normal com o gatilho de push. Assim
+#   um merge só de docs na ponta não repete a noturna sobre o mesmo código.
 # - workflow_dispatch: roda sempre. Para um commit específico: gh workflow run ci-noturna.yml --ref <tag>
 # Com o repositório privado (custo de minutos), o plano é tirar o push e voltar a manual + horário.
 #
@@ -56,6 +57,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       actions: read
+      contents: read  # compare entre o último commit de código e a ponta
     outputs:
       rodar: ${{ steps.d.outputs.rodar }}
     steps:
@@ -72,17 +74,32 @@ jobs:
             echo "rodar=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if ! verdes=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci-noturna.yml/runs?head_sha=${GITHUB_SHA}&status=success&per_page=100" \
+          # O commit a conferir é o último que mudou código: o da execução de push mais recente do
+          # deploy.yaml na main. Merge só de docs não dispara o deploy.yaml (paths-ignore), então
+          # entre esse commit e a ponta só há docs, e testar a ponta repetiria o mesmo código. Quem
+          # decide o que é "só docs" é o filtro do deploy.yaml; aqui não há uma terceira lista.
+          # Sem resposta da API, ou se esse commit não estiver na história da ponta, confere a ponta.
+          alvo=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/deploy.yaml/runs?branch=main&event=push&per_page=1" \
+                   --jq '.workflow_runs[0].head_sha // empty') || alvo=""
+          if [ -n "$alvo" ] && [ "$alvo" != "$GITHUB_SHA" ]; then
+            relacao=$(gh api "repos/${GITHUB_REPOSITORY}/compare/${alvo}...${GITHUB_SHA}" --jq '.status') || relacao=""
+            if [ "$relacao" != "ahead" ]; then
+              echo "::warning::${alvo} não está na história da ponta (${relacao:-sem resposta}); conferindo a ponta"
+              alvo=""
+            fi
+          fi
+          alvo="${alvo:-$GITHUB_SHA}"
+          if ! verdes=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci-noturna.yml/runs?head_sha=${alvo}&status=success&per_page=100" \
                  --jq "[.workflow_runs[] | select(.id != ${GITHUB_RUN_ID})] | length"); then
             echo "::warning::não consegui consultar as execuções anteriores; rodando os testes"
             echo "rodar=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           if [ "${verdes:-0}" -gt 0 ]; then
-            echo "A main não mudou desde a última execução verde (${GITHUB_SHA}): nada a testar."
+            echo "O código da main não mudou desde a última execução verde (${alvo}; ponta ${GITHUB_SHA}): nada a testar."
             echo "rodar=false" >> "$GITHUB_OUTPUT"
           else
-            echo "Commit ${GITHUB_SHA} ainda sem execução verde: rodando."
+            echo "Commit ${alvo} ainda sem execução verde: rodando na ponta ${GITHUB_SHA}."
             echo "rodar=true" >> "$GITHUB_OUTPUT"
           fi
 

@@ -37,7 +37,7 @@ No ruleset `Protect main` (5, conferido em 09/12/2026, Plano 25; strict "branch 
 
 ## Staging gate — marcadores EXATOS (literais)
 
-`staging-gate-audit.yml` roda em **todo** PR para `main` (sem filtro de `paths:`); o script `v2/infra/scripts/staging-gate-scope.sh` (SSOT do escopo) exige os marcadores quando o PR muda **runtime**: `v2/backend/{apps/,config/,requirements.txt}`, `v2/frontend/{src/,public/,Dockerfile.prod}` ou `v2/infra/{docker-compose*.yml,Dockerfile*,scripts/smoke_test_staging.sh}`, descontados os arquivos só de teste (`tests/`, `__tests__/`, `test_*.py`, `conftest*.py`, `*.test|spec.*`). PR só de frontend `src/` **exige**; PR só de `ci.yaml`/`_backend-test.yml`/docs **não**. Quando exige, cobra no **corpo do PR** os 3 marcadores **literais** (regex sem acento):
+`staging-gate-audit.yml` roda em **todo** PR para `main` (sem filtro de `paths:`); o script `v2/infra/scripts/staging-gate-scope.sh` (SSOT do escopo) exige os marcadores quando o PR muda **runtime**: `v2/backend/{apps/,config/,requirements.txt,requirements-prod.txt}`, `v2/frontend/{src/,public/,Dockerfile.prod}` ou `v2/infra/{docker-compose*.yml,Dockerfile*,scripts/smoke_test_staging.sh}`, descontados os arquivos só de teste (`tests/`, `__tests__/`, `test_*.py`, `conftest*.py`, `*.test|spec.*`). PR só de frontend `src/` **exige**; PR só de `ci.yaml`/`_backend-test.yml`/docs **não**. Quando exige, cobra no **corpo do PR** os 3 marcadores **literais** (regex sem acento):
 
 - `- [x] make staging-full executado com sucesso (8/8 PASS)`
 - `- [x] Evidencia anexada no PR`  ← **"Evidencia" SEM acento**

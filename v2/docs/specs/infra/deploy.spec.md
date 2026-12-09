@@ -6,6 +6,7 @@ verified_at_commit: 247b74c4cee914c9085019e84780acf2d4905503
 sources_of_truth:
   - v2/infra/docker-compose.prod.yml
   - v2/infra/Dockerfile.prod
+  - v2/infra/gunicorn.conf.py
   - v2/frontend/Dockerfile.prod
   - v2/frontend/nginx.conf
   - .github/workflows/deploy.yaml
@@ -370,6 +371,32 @@ pendente de infra.
 
 Como conferir (sem tocar em produção): `docker run --rm -v <nginx.conf>:/etc/nginx/conf.d/default.conf:ro -v
 <security-headers.conf>:/etc/nginx/security-headers.conf:ro nginx:alpine nginx -t`.
+
+## Worker de gunicorn travado e o vigia de threads (incidente de 09/12/2026)
+
+**O que aconteceu.** Em produção (`v2026.12.09-6f35e51`), 1 dos 4 workers do gunicorn (gthread, 2 threads) ficou mudo por
+cerca de 20 min: aceitava conexões (96 em `CLOSE_WAIT`) e não respondia a nenhuma, sem erro no log. Os pedidos que caíam nele
+ficavam em "Carregando…" até o nginx desistir (499); os que caíam nos outros 3 respondiam em ~0,03 s. O teste de saúde do
+contêiner (`curl` em `/api/readyz/`) caiu em worker bom e seguiu `healthy`. Banco, Redis, memória e CPU estavam normais.
+
+**Por quê.** O `timeout` do gunicorn não vigia as threads do worker gthread: quem bate o "coração" é a thread principal, que
+segue viva. Duas conexões que mandam só metade do pedido (ou uma chamada presa) prendem as 2 threads para sempre. A
+reprodução está em [`test_gunicorn_vigia.py`](../../../backend/apps/core/tests/test_gunicorn_vigia.py). Quem segurou as
+conexões em produção não foi provado; a porta 8000 do `web` é publicada em `0.0.0.0` (#1660, `ports:` do serviço `web` no `docker-compose.prod.yml`) e o
+log mostrou conexões vazias de IPs públicos nas horas anteriores.
+
+**O vigia** ([`v2/infra/gunicorn.conf.py`](../../../infra/gunicorn.conf.py), `VigiaDeThreads`) mede há quanto tempo cada
+thread está lendo ou atendendo um pedido: cabeçalho que não chega em 10 s fecha a conexão; pedido além de 120 s (o `proxy_read_timeout`
+do `/api/` no nginx do frontend; o NPM já cortou aos 90 s) fecha a conexão e registra a pilha de todas as threads; se, 10 s depois, a
+thread continua presa, registra a pilha e encerra o worker (`exited with code 70`; o master cria outro). Os prazos são as
+variáveis `GUNICORN_VIGIA_CABECALHO`, `GUNICORN_VIGIA_PEDIDO`, `GUNICORN_VIGIA_CARENCIA` e `GUNICORN_VIGIA_INTERVALO`.
+
+**Como investigar.**
+- O access log traz `pid=<N>` no fim: mostra qual worker atendeu. Procure `VIGIA` e `exited with code 70` no log do `web`.
+- `docker exec <web> kill -USR2 <pid do worker>` imprime as pilhas de todas as threads no log, sem derrubar nada.
+- **O log do contêiner some na próxima promoção:** copie o trecho (as pilhas incluídas) logo depois de uma ocorrência.
+- Um `healthy` do contêiner NÃO prova que todos os workers respondem: o healthcheck bate em um só. A recuperação é do vigia; um
+  contêiner `unhealthy` não é reiniciado sozinho (`restart: unless-stopped`).
 
 ## Gaps abertos relacionados
 

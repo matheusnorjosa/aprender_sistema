@@ -430,3 +430,139 @@ jobs:
           path: |
             gitleaks-report.json
             trufflehog-report.json
+
+  # Cópia do job de dependency-review-scorecard.yml, para o check `[required] seguranca` agregar
+  # tudo de segurança do PR. O workflow antigo some na etapa de contrair do Plano 25.
+  dependency-review:
+    name: "[seguranca] dependency review"
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    # Só em PR — no schedule/dispatch roda só o scorecard.
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect dependency manifest changes
+        id: deps-changes
+        run: |
+          set -euo pipefail
+          BASE_SHA="${{ github.event.pull_request.base.sha }}"
+          HEAD_SHA="${{ github.event.pull_request.head.sha }}"
+          git fetch --no-tags --prune --depth=1 origin "$BASE_SHA" "$HEAD_SHA"
+          CHANGED_FILES="$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")"
+          echo "$CHANGED_FILES"
+
+          PYTHON_CHANGED=false
+          FRONTEND_CHANGED=false
+
+          if echo "$CHANGED_FILES" | grep -Eq '^v2/backend/requirements.*\.txt$'; then
+            PYTHON_CHANGED=true
+          fi
+          if echo "$CHANGED_FILES" | grep -Eq '^v2/frontend/(package\.json|package-lock\.json)$'; then
+            FRONTEND_CHANGED=true
+          fi
+
+          if [ "$PYTHON_CHANGED" = true ] || [ "$FRONTEND_CHANGED" = true ]; then
+            ANY_CHANGED=true
+          else
+            ANY_CHANGED=false
+          fi
+
+          echo "python_changed=$PYTHON_CHANGED" >> "$GITHUB_OUTPUT"
+          echo "frontend_changed=$FRONTEND_CHANGED" >> "$GITHUB_OUTPUT"
+          echo "any_changed=$ANY_CHANGED" >> "$GITHUB_OUTPUT"
+
+      - name: Dependency Review (public repos, block HIGH/CRITICAL)
+        if: github.event.repository.private == false && steps.deps-changes.outputs.any_changed == 'true'
+        uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
+        with:
+          fail-on-severity: high
+          # O repositorio e' PUBLICO (conferido em 17/11/2026, FER-58), entao e' ESTE
+          # step que avalia os PRs que mudam manifesto; o fallback mais abaixo
+          # (.github/scripts/npm-audit-gate.mjs) so roda se ele voltar a ser privado.
+          # Se alguma excecao vier a ser necessaria, a allowlist daqui precisa
+          # espelhar a do script.
+          #
+          # Sem allow-ghsas: a excecao GHSA-qwww-vcr4-c8h2 (react-router) foi
+          # removida em #1675 (upgrade React 19 + react-router 8.3.0, que
+          # carrega o patch). Nenhuma excecao ativa nos dois gates.
+
+      # Private repositories without GHAS can not use dependency-review-action.
+      # Fallback keeps a blocking dependency gate for changed dependency manifests.
+      - name: Fallback Python dependency scan (private repos)
+        if: github.event.repository.private == true && steps.deps-changes.outputs.python_changed == 'true'
+        uses: aquasecurity/trivy-action@df678dbccf677bc6937338d569ba0da18964a8cc # 0.34.1
+        with:
+          scan-type: fs
+          scan-ref: v2/backend
+          scanners: vuln
+          vuln-type: library
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+
+      - name: Setup Node.js with deps (fallback frontend scan)
+        if: github.event.repository.private == true && steps.deps-changes.outputs.frontend_changed == 'true'
+        uses: ./.github/actions/setup-node-deps
+
+      - name: Fallback Frontend dependency scan (private repos)
+        if: github.event.repository.private == true && steps.deps-changes.outputs.frontend_changed == 'true'
+        run: |
+          set -euo pipefail
+          cd v2/frontend
+          # Usa o MESMO gate do job `[required] Frontend Dependencies`
+          # (security-scan.yml) em vez de `npm audit --audit-level=high` cru.
+          #
+          # Motivo: os dois sao checks [required] sobre o mesmo fato. Com
+          # logicas diferentes, um PR aprovado num reprova no outro — foi
+          # exatamente o que aconteceu ao adotar react-router 7.18.2.
+          # Alem disso o `--audit-level=high` nao distingue advisory de
+          # pacote e nao aceita excecao, entao nao ha onde registrar um
+          # aceite com TTL.
+          #
+          # `npm audit` sai com codigo != 0 quando encontra qualquer
+          # vulnerabilidade; quem decide bloquear e' o script.
+          npm audit --omit=dev --json > npm-audit-report.json || true
+          node "${GITHUB_WORKSPACE}/.github/scripts/npm-audit-gate.mjs" npm-audit-report.json
+
+      - name: Dependency gate summary
+        if: always()
+        run: |
+          echo "dependency manifests changed: ${{ steps.deps-changes.outputs.any_changed }}"
+          echo "python changed: ${{ steps.deps-changes.outputs.python_changed }}"
+          echo "frontend changed: ${{ steps.deps-changes.outputs.frontend_changed }}"
+          if [ "${{ github.event.repository.private }}" = "true" ]; then
+            echo "Private repository: fallback dependency gate applied."
+          else
+            echo "Public repository: dependency-review-action applied."
+          fi
+
+  # Check único de segurança do PR (Plano 25): o ruleset passa a exigir só este, e não mais
+  # Python Dependencies, Frontend Dependencies, Secret Detection e dependency review separados.
+  seguranca:
+    name: "[required] seguranca"
+    runs-on: ubuntu-26.04
+    timeout-minutes: 3
+    if: ${{ always() && github.event_name == 'pull_request' }}
+    needs: [python-security, frontend-security, secrets-scan, dependency-review]
+    steps:
+      - name: Conferir os gates de segurança
+        env:
+          PYTHON: ${{ needs.python-security.result }}
+          FRONTEND: ${{ needs.frontend-security.result }}
+          SEGREDOS: ${{ needs.secrets-scan.result }}
+          DEPENDENCIAS: ${{ needs.dependency-review.result }}
+        run: |
+          echo "python: $PYTHON | frontend: $FRONTEND | segredos: $SEGREDOS | dependency review: $DEPENDENCIAS"
+          for r in "$PYTHON" "$FRONTEND" "$SEGREDOS" "$DEPENDENCIAS"; do
+            if [ "$r" != "success" ]; then
+              echo "::error::A segurança do PR exige dependências Python e npm, segredos e dependency review verdes."
+              exit 1
+            fi
+          done

@@ -506,3 +506,29 @@ jobs:
           exit 1
         fi
         echo "No backend impact detected: backend-heavy jobs skipped as expected."
+
+  # Check único do backend (Plano 25): o ruleset passa a exigir só este, e não mais `tests`,
+  # `lint` e `backend rbac-lint` separados. `always()`: roda mesmo com o run cancelado (pulado =
+  # sucesso para o GitHub). O `tests` já resolve o PR sem backend (exige os pesados pulados).
+  # O `prod compose contract` entra aqui e passa a barrar o merge (antes só ficava vermelho).
+  backend:
+    name: "[required] backend"
+    runs-on: ubuntu-26.04
+    timeout-minutes: 3
+    needs: [tests, lint, rbac-lint, prod-compose-contract]
+    if: ${{ always() }}
+    steps:
+    - name: Conferir os gates do backend
+      env:
+        TESTS: ${{ needs.tests.result }}
+        LINT: ${{ needs.lint.result }}
+        RBAC_LINT: ${{ needs.rbac-lint.result }}
+        COMPOSE: ${{ needs.prod-compose-contract.result }}
+      run: |
+        echo "tests: $TESTS | lint: $LINT | rbac-lint: $RBAC_LINT | prod compose contract: $COMPOSE"
+        for r in "$TESTS" "$LINT" "$RBAC_LINT" "$COMPOSE"; do
+          if [ "$r" != "success" ]; then
+            echo "::error::O backend exige tests, lint, rbac-lint e o contrato do compose de produção verdes."
+            exit 1
+          fi
+        done

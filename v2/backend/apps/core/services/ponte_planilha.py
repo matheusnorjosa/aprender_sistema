@@ -22,6 +22,8 @@ from apps.core.services.solicitacao_projetos import rotulo_dos_projetos
 
 ABAS = ("Super", "Vidas", "Brincando", "ACerta", "Outros", "Fluir")
 VIRADA = date(2027, 1, 2)
+# Nada antes disto sai pela rota: o consumidor só precisa de outubro/2026 (a conferência) em diante.
+PRIMEIRO_DIA = date(2026, 10, 1)
 
 # `Gerencia.nome` (código interno, ninguém altera pela tela) → aba da agenda. Gerência fora daqui, projeto sem
 # gerência e evento sem projeto vão para "Outros". A aba define o teto de horas do lado de lá.
@@ -90,7 +92,8 @@ def _pessoa(usuario: Any, nome_de_convidado: str = "") -> tuple[str, str]:
     return str(usuario), cpf if cpf.isdigit() else ""
 
 
-def _linha(s: Any, aba: str) -> dict[str, str]:
+def _linhas_do_evento(s: Any, aba: str) -> list[dict[str, str]]:
+    """Uma linha por evento; com mais de 5 formadores, uma a mais por grupo de 5, com o mesmo "ID Sistema"."""
     equipe = list(s.participations.all())
     formadores = [_pessoa(p.usuario, p.guest_nome) for p in equipe if p.role == Participation.Role.FORMADOR]
     responsavel = s.coordenador or s.usuario
@@ -99,7 +102,7 @@ def _linha(s: Any, aba: str) -> dict[str, str]:
     na_lista = chave_do_tipo in (_TIPOS_FLUIR if aba == "Fluir" else _TIPOS)
     inicio = timezone.localtime(s.inicio)
 
-    linha = {
+    dados = {
         "Municípios" if aba == "Fluir" else "município": (
             f"{s.municipio.nome.upper()} - {s.municipio.uf}" if s.municipio else ""
         ),
@@ -113,38 +116,53 @@ def _linha(s: Any, aba: str) -> dict[str, str]:
         "ID Sistema": str(s.pk),
     }
 
-    pessoas = {{"Brincando": "Gerente", "Fluir": "Coordenador 1"}.get(aba, "Coordenador"): _pessoa(responsavel)}
+    coordenacao = {{"Brincando": "Gerente", "Fluir": "Coordenador 1"}.get(aba, "Coordenador"): _pessoa(responsavel)}
+    palestra_no_fluir = aba == "Fluir" and "palestra" in chave_do_tipo
     if aba == "Fluir":
         # A planilha só lê o "Coordenador 2" na palestra, onde a palestrante pode estar nele.
         segundo = next(
             (p for p in equipe if p.role == Participation.Role.COORD_ACOMPANHA and p.usuario_id != responsavel.pk),
             None,
         )
-        pessoas["Coordenador 2"] = (
-            _pessoa(segundo.usuario, segundo.guest_nome) if segundo and "palestra" in chave_do_tipo else _SEM_PESSOA
+        coordenacao["Coordenador 2"] = (
+            _pessoa(segundo.usuario, segundo.guest_nome) if segundo and palestra_no_fluir else _SEM_PESSOA
         )
-    # Sempre as cinco colunas; do 6º em diante saem também (o consumidor ainda não os lê, e o resumo conta).
-    for i in range(max(5, len(formadores))):
-        pessoas[f"Formador {i + 1}"] = formadores[i] if i < len(formadores) else _SEM_PESSOA
 
-    for coluna, (nome, cpf) in pessoas.items():
-        linha[coluna] = nome
-        linha[f"CPF {coluna}"] = cpf
-    return linha
+    linhas: list[dict[str, str]] = []
+    # O consumidor só lê "Formador 1" a "Formador 5": do 6º em diante, o evento se repete em outra linha.
+    for comeco in range(0, max(len(formadores), 1), 5):
+        grupo = formadores[comeco : comeco + 5]
+        quem_coordena = coordenacao
+        if comeco and palestra_no_fluir:
+            # Na palestra o consumidor paga também quem coordena, uma vez por linha: repetir pagaria em dobro.
+            grupo = [pessoa for pessoa in grupo if pessoa not in coordenacao.values()]
+            quem_coordena = dict.fromkeys(coordenacao, _SEM_PESSOA)
+        grupo += [_SEM_PESSOA] * (5 - len(grupo))
+        pessoas = quem_coordena | {f"Formador {n}": pessoa for n, pessoa in enumerate(grupo, start=1)}
+
+        linha = dict(dados)
+        for coluna, (nome, cpf) in pessoas.items():
+            linha[coluna] = nome
+            linha[f"CPF {coluna}"] = cpf
+        linhas.append(linha)
+    return linhas
 
 
 def agenda_da_aba(aba: str, de: date, ate: date | None) -> tuple[list[dict[str, str]], dict[str, int]]:
-    """As linhas da aba (uma por evento) e o resumo do que o consumidor vai descartar ou estranhar."""
-    linhas = [_linha(s, aba) for s in _eventos(aba, de, ate)]
+    """As linhas da aba e o resumo (em eventos) do que o consumidor vai descartar ou estranhar."""
+    eventos = [_linhas_do_evento(s, aba) for s in _eventos(aba, de, ate)]
+    linhas = [linha for do_evento in eventos for linha in do_evento]
+    primeiras = [do_evento[0] for do_evento in eventos]
     municipio = "Municípios" if aba == "Fluir" else "município"
     resumo = {
+        "eventos": len(eventos),
         "linhas": len(linhas),
-        "sem_municipio": sum(not linha[municipio] for linha in linhas),
-        "sem_projeto": sum(not linha["projeto"] for linha in linhas),
+        "sem_municipio": sum(not linha[municipio] for linha in primeiras),
+        "sem_projeto": sum(not linha["projeto"] for linha in primeiras),
         "sem_formador": sum(
-            all(linha[f"Formador {n}"].upper() in ("", "SOLICITADO") for n in range(1, 6)) for linha in linhas
+            all(linha[f"Formador {n}"].upper() in ("", "SOLICITADO") for n in range(1, 6)) for linha in primeiras
         ),
-        "tipo_fora_da_lista": sum(linha["tipo"].startswith(FORA_DA_LISTA) for linha in linhas),
-        "mais_de_5_formadores": sum("Formador 6" in linha for linha in linhas),
+        "tipo_fora_da_lista": sum(linha["tipo"].startswith(FORA_DA_LISTA) for linha in primeiras),
+        "mais_de_5_formadores": sum(len(do_evento) > 1 for do_evento in eventos),
     }
     return linhas, resumo

@@ -1,8 +1,9 @@
 """Ponte CON-11: `GET /api/ponte-planilha/agenda/`, só leitura, para o Apps Script do projeto.planilha.
 
 Não é rota de pessoa: abre só com a senha de máquina `PONTE_PLANILHA_TOKEN` (`Authorization: Bearer ...`), e a
-sessão de quem está logado não vale. Sem a variável, a rota não existe (404). Devolve CPF, então cada leitura
-vira um AuditLog (sem CPF nem nomes). Contrato: `v2/docs/specs/backend/ponte-planilha.spec.md`.
+sessão de quem está logado não vale. Sem a variável, ou com menos de 32 caracteres nela, a rota não existe (404).
+Devolve CPF, então cada leitura vira um AuditLog (sem CPF nem nomes). Contrato:
+`v2/docs/specs/backend/ponte-planilha.spec.md`.
 """
 
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAttributeAccessIssue=false, reportIncompatibleVariableOverride=false, reportIncompatibleMethodOverride=false
@@ -11,6 +12,8 @@ from __future__ import annotations
 
 import hmac
 import json
+import logging
+from datetime import date
 from typing import Any
 
 from django.conf import settings
@@ -26,12 +29,18 @@ from drf_spectacular.utils import extend_schema
 
 from apps.core.models import AuditLog
 from apps.core.services.audit import registrar_auditoria
-from apps.core.services.ponte_planilha import ABAS, VIRADA, agenda_da_aba
+from apps.core.services.ponte_planilha import ABAS, PRIMEIRO_DIA, VIRADA, agenda_da_aba
 from apps.core.utils.net import get_client_ip
+
+logger = logging.getLogger(__name__)
+
+_TAMANHO_MINIMO_DA_SENHA = 32
 
 
 def _senha_configurada() -> str:
-    return getattr(settings, "PONTE_PLANILHA_TOKEN", "")
+    """A senha da ponte; "" (rota desligada) se estiver vazia ou curta demais para resistir a tentativa."""
+    senha: str = getattr(settings, "PONTE_PLANILHA_TOKEN", "")
+    return senha if len(senha) >= _TAMANHO_MINIMO_DA_SENHA else ""
 
 
 def _senha_confere(request: Request) -> bool:
@@ -52,7 +61,8 @@ class LimiteDaPonte(SimpleRateThrottle):
     scope = "ponte_planilha"
 
     def get_cache_key(self, request: Request, view: APIView) -> str:
-        quem = "maquina" if _senha_confere(request) else self.get_ident(request)
+        # O `get_ident` vem do X-Forwarded-For: sem o prefixo, "maquina" no cabeçalho gastaria o limite da planilha.
+        quem = "maquina" if _senha_confere(request) else f"ip:{self.get_ident(request)}"
         return self.cache_format % {"scope": self.scope, "ident": quem}
 
 
@@ -60,6 +70,11 @@ class _Parametros(serializers.Serializer[Any]):
     sheet = serializers.ChoiceField(choices=ABAS)
     de = serializers.DateField(default=VIRADA)
     ate = serializers.DateField(default=None)
+
+    def validate_de(self, de: date) -> date:
+        if de < PRIMEIRO_DIA:
+            raise serializers.ValidationError(f"A leitura começa em {PRIMEIRO_DIA.isoformat()}.")
+        return de
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         if attrs["ate"] is not None and attrs["ate"] < attrs["de"]:
@@ -75,6 +90,11 @@ class AgendaPontePlanilhaView(APIView):
 
     def dispatch(self, request: HttpRequest, *args: Any, **kwargs: Any) -> Any:
         if not _senha_configurada():
+            if getattr(settings, "PONTE_PLANILHA_TOKEN", ""):
+                logger.warning(
+                    "PONTE_PLANILHA_TOKEN tem menos de %d caracteres: a rota da ponte está desligada.",
+                    _TAMANHO_MINIMO_DA_SENHA,
+                )
             raise Http404  # antes do DRF: o mesmo 404 de um caminho que não existe
         return super().dispatch(request, *args, **kwargs)
 

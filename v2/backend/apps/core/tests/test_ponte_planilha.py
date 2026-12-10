@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta
+from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from django.core.cache import cache
@@ -17,6 +18,7 @@ from rest_framework.test import APIClient
 
 import pytest
 
+from apps.core import views_ponte
 from apps.core.models import AuditLog, Gerencia, Participation, Solicitacao
 from apps.core.tests.factories import (
     MunicipioFactory,
@@ -168,6 +170,42 @@ def test_senha_errada_tem_limite_e_nao_gasta_o_da_maquina(monkeypatch):
     assert ler().status_code == 200
 
 
+def test_x_forwarded_for_forjado_nao_gasta_o_limite_da_maquina(monkeypatch):
+    """Com 2 proxies, o `get_ident` do DRF lê a 2ª entrada da direita, que quem chama pode escolher."""
+    monkeypatch.setattr(LimiteDaPonte, "rate", "2/hour", raising=False)
+    forjado = {"HTTP_AUTHORIZATION": "Bearer errada", "HTTP_X_FORWARDED_FOR": "maquina, 203.0.113.9"}
+
+    assert [APIClient().get(URL, {"sheet": "Super"}, **forjado).status_code for _ in range(3)] == [403, 403, 429]
+    assert ler().status_code == 200
+
+
+@pytest.mark.parametrize("curta", ["segredo-curto", "q7" * 15 + "z"])  # 13 e 31 caracteres
+def test_senha_curta_deixa_a_rota_desligada_e_avisa_sem_mostrar_o_valor(settings, curta):
+    settings.PONTE_PLANILHA_TOKEN = curta
+
+    with patch.object(views_ponte.logger, "warning") as aviso:
+        resposta = ler(senha=curta)
+
+    assert resposta.status_code == 404
+    aviso.assert_called_once()
+    assert curta not in str(aviso.call_args)
+
+
+def test_senha_de_32_caracteres_liga_a_rota(settings):
+    settings.PONTE_PLANILHA_TOKEN = "q7" * 16
+
+    assert ler(senha="q7" * 16).status_code == 200
+
+
+def test_rota_desligada_de_proposito_nao_avisa(settings):
+    settings.PONTE_PLANILHA_TOKEN = ""
+
+    with patch.object(views_ponte.logger, "warning") as aviso:
+        assert ler().status_code == 404
+
+    aviso.assert_not_called()
+
+
 # ── O que sai ───────────────────────────────────────────────────────────────
 
 
@@ -284,15 +322,51 @@ def test_so_formador_vira_formador():
     assert linha["Formador 1"] == ""
 
 
-def test_mais_de_cinco_formadores_nenhum_some():
-    seis = [pessoa(f"F{n}", "Teste", str(n).zfill(11)) for n in range(101, 107)]
-    evento(formadores=seis)
+def equipe_de(quantos: int) -> list:
+    return [pessoa(f"F{n}", "Teste", str(90000000000 + n)) for n in range(1, quantos + 1)]
+
+
+@pytest.mark.parametrize("quantos,linhas_esperadas", [(5, 1), (6, 2), (10, 2), (11, 3)])
+def test_do_sexto_formador_em_diante_o_evento_se_repete_em_outra_linha(quantos, linhas_esperadas):
+    equipe = equipe_de(quantos)
+    s = evento(formadores=equipe, coordenador=pessoa("Carla", "Coordena", "11144477735"))
 
     resposta = ler()
-    [linha] = resposta.json()
+    linhas = resposta.json()
 
-    assert (linha["Formador 6"], linha["CPF Formador 6"]) == ("F106 Teste", "00000000106")
-    assert resumo(resposta)["mais_de_5_formadores"] == 1
+    assert len(linhas) == linhas_esperadas
+    assert all(set(linha) == CHAVES["Super"] for linha in linhas)  # o consumidor só lê Formador 1..5
+    colunas = [(f"Formador {n}", f"CPF Formador {n}") for n in range(1, 6)]
+    lidos = [(linha[nome], linha[cpf]) for linha in linhas for nome, cpf in colunas]
+    vazios = [("", "")] * (5 * linhas_esperadas - quantos)
+    assert lidos == [(str(u), u.cpf) for u in equipe] + vazios
+    de_formador = {coluna for par in colunas for coluna in par}
+    do_evento = [{k: v for k, v in linha.items() if k not in de_formador} for linha in linhas]
+    assert do_evento == [do_evento[0]] * linhas_esperadas  # mesmos dados e mesmo "ID Sistema"
+    assert do_evento[0]["ID Sistema"] == str(s.pk)
+    assert resumo(resposta) == {
+        "eventos": 1,
+        "linhas": linhas_esperadas,
+        "sem_municipio": 0,
+        "sem_projeto": 0,
+        "sem_formador": 0,
+        "tipo_fora_da_lista": 0,
+        "mais_de_5_formadores": int(quantos > 5),
+    }
+
+
+def test_na_palestra_a_linha_extra_nao_paga_de_novo_quem_coordena():
+    """Na palestra do Fluir o consumidor paga também quem está em Coordenador 1 e 2, uma vez por linha."""
+    carla = pessoa("Carla", "Coordena", "11144477735")
+    s = evento("Fluir", tipo="Palestra", formadores=[*equipe_de(6), carla], coordenador=carla)
+    Participation.objects.create(solicitacao=s, usuario=pessoa("Bia", "Segunda", "52998224725"), role="COORD_ACOMPANHA")
+
+    primeira, segunda = ler("Fluir").json()
+
+    assert (primeira["Coordenador 1"], primeira["Coordenador 2"]) == ("Carla Coordena", "Bia Segunda")
+    colunas = ("Coordenador 1", "CPF Coordenador 1", "Coordenador 2", "CPF Coordenador 2")
+    assert [segunda[c] for c in colunas] == [""] * 4
+    assert [segunda[f"Formador {n}"] for n in range(1, 6)] == ["F6 Teste", "", "", "", ""]
 
 
 # ── Quais eventos ───────────────────────────────────────────────────────────
@@ -334,6 +408,8 @@ def test_de_e_ate_incluem_os_dois_dias():
         {"sheet": "Super", "de": "01/10/2026"},
         {"sheet": "Super", "ate": "abc"},
         {"sheet": "Super", "de": "2026-10-31", "ate": "2026-10-01"},
+        {"sheet": "Super", "de": "2026-09-30"},  # o piso: o consumidor só precisa de outubro/2026 em diante
+        {"sheet": "Super", "de": "2000-01-01", "ate": "2027-12-31"},
     ],
 )
 def test_parametro_invalido(params):
@@ -442,6 +518,7 @@ def test_o_resumo_conta_o_que_o_consumidor_vai_descartar():
     evento("Outros", projeto=None)
 
     assert resumo(ler("Outros")) == {
+        "eventos": 2,
         "linhas": 2,
         "sem_municipio": 1,
         "sem_projeto": 1,

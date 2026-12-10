@@ -691,7 +691,7 @@ def ler_chave_con08(valor: str | None) -> bool:
 CON08_CANCELAR_NA_AGENDA = ler_chave_con08(os.getenv("CON08_CANCELAR_NA_AGENDA"))
 
 # Ponte CON-11: senha de máquina de GET /api/ponte-planilha/agenda/, que entrega CPF ao projeto.planilha.
-# Vazia ou ausente = rota desligada (404). Ver docs/specs/backend/ponte-planilha.spec.md.
+# Ausente, vazia ou com menos de 32 caracteres = rota desligada (404). Ver docs/specs/backend/ponte-planilha.spec.md.
 PONTE_PLANILHA_TOKEN = os.getenv("PONTE_PLANILHA_TOKEN", "").strip()
 
 

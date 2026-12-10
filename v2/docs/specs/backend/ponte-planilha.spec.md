@@ -33,17 +33,17 @@ Authorization: Bearer <PONTE_PLANILHA_TOKEN>
 | Parâmetro | Obrigatório | Valor |
 |---|---|---|
 | `sheet` | sim | `Super`, `Vidas`, `Brincando`, `ACerta`, `Outros` ou `Fluir` (maiúsculas contam) |
-| `de` | não | `AAAA-MM-DD`; padrão `2027-01-02` (a virada) |
+| `de` | não | `AAAA-MM-DD`; padrão `2027-01-02` (a virada); mínimo `2026-10-01` |
 | `ate` | não | `AAAA-MM-DD`, inclusive; sem ele, não há fim |
 
 Outros parâmetros são ignorados. A data é o dia do **início** do evento em `America/Fortaleza`.
 
 | Resposta | Quando |
 |---|---|
-| 200 | Lista JSON, um objeto por evento, sem paginação |
-| 400 | `sheet` ou data inválida, ou `ate` antes de `de` |
+| 200 | Lista JSON, um objeto por evento (mais de um com mais de 5 formadores), sem paginação |
+| 400 | `sheet` ou data inválida, `de` antes de `2026-10-01`, ou `ate` antes de `de` |
 | 403 | Sem a senha ou com a senha errada (sessão de usuário logado não vale) |
-| 404 | `PONTE_PLANILHA_TOKEN` vazia ou ausente: a rota está desligada |
+| 404 | `PONTE_PLANILHA_TOKEN` ausente, vazia ou com menos de 32 caracteres: a rota está desligada |
 | 405 | Método que não é de leitura |
 | 429 | Mais de 120 chamadas por hora |
 
@@ -86,14 +86,23 @@ Não há coluna de horas: quem calcula é o consumidor.
 **Pessoas.** Cada coluna de pessoa tem a coluna `CPF <nome da coluna>` ao lado (ex.: `CPF Formador 1`,
 `CPF Gerente`), só dígitos, `""` quando não houver.
 
-- Formador = participação `FORMADOR`, na ordem em que foi gravada. Do 6º em diante saem em `Formador 6`...,
-  que o consumidor ainda não lê.
+- Formador = participação `FORMADOR`, na ordem em que foi gravada.
 - Quem coordena = o coordenador responsável; sem ele, quem criou o evento.
 - `Coordenador 2` só vem preenchido em palestra (primeiro coordenador que acompanha, além do responsável).
 - Convidado sem conta sai pelo nome, sem CPF. Sem nome (ou com um e-mail no lugar), sai
   `(convidado sem nome)`.
 - O nome é o nome completo do cadastro, que pode diferir do nome curto da aba `usuarios` da planilha. A chave da
   pessoa é o CPF (decisão do dono, 30/11/2026).
+
+## Mais de 5 formadores
+
+O consumidor só lê `Formador 1` a `Formador 5`. Do 6º em diante, o evento se repete em outra linha (uma por
+grupo de 5), com os mesmos dados, o **mesmo `ID Sistema`** e os formadores 6 a 10 (11 a 15...) nas colunas
+`Formador 1` a `Formador 5`. Por isso o `ID Sistema` pode se repetir: quem usar esse id para não contar o
+mesmo evento duas vezes não deve descartar essas linhas.
+
+Na palestra do Fluir, o consumidor paga também quem está em `Coordenador 1` e `Coordenador 2`. Nas linhas
+extras essas colunas vêm vazias, e quem coordena não se repete como formador, para não pagar em dobro.
 
 ## Tipos de evento (lista fechada)
 
@@ -106,13 +115,15 @@ ignora acento e maiúscula.
 
 ## Resumo da resposta
 
-O cabeçalho `X-Ponte-Resumo` traz um JSON com contagens: `linhas`, `sem_municipio`, `sem_projeto`,
-`sem_formador` (o consumidor descarta essas linhas sem avisar), `tipo_fora_da_lista` e `mais_de_5_formadores`.
+O cabeçalho `X-Ponte-Resumo` traz um JSON com contagens: `eventos`, `linhas` (maior que `eventos` quando há
+mais de 5 formadores) e, contados em eventos, `sem_municipio`, `sem_projeto`, `sem_formador` (o consumidor
+descarta esses sem avisar), `tipo_fora_da_lista` e `mais_de_5_formadores`.
 
 ## Segurança e LGPD
 
 - Sai **nome e CPF**. Nunca e-mail, telefone, login, dado bancário, observações, local ou link da reunião.
-- Senha de máquina que só abre esta rota, comparada em tempo constante.
+- Senha de máquina que só abre esta rota, comparada em tempo constante. Com menos de 32 caracteres a rota
+  não liga, e o log avisa (sem mostrar o valor).
 - Limite de 120/h para a máquina; tentativas com senha errada têm limite próprio, por IP.
 - Cada leitura grava um `AuditLog` `PONTE_PLANILHA_LEITURA` (`model_name` `PontePlanilha`, sem usuário) com
   aba, intervalo, IP e as contagens do resumo. Sem CPF nem nomes. No ritmo normal são cerca de 580 por dia.

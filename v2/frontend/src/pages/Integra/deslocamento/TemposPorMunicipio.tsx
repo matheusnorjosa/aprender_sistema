@@ -119,7 +119,7 @@ export default function TemposPorMunicipio(): JSX.Element {
         de trabalho no município.
       </p>
 
-      <ul aria-label="Resumo, com as correções do dono" className="m-0 mb-3 grid list-none gap-2 p-0 sm:grid-cols-2 lg:grid-cols-3">
+      <ul aria-label="Resumo, com as correções do Projeto" className="m-0 mb-3 grid list-none gap-2 p-0 sm:grid-cols-2 lg:grid-cols-3">
         {[
           `${RESUMO.total} municípios`,
           `${RESUMO.porMeio.carro} por terra (carro)`,
@@ -141,7 +141,7 @@ export default function TemposPorMunicipio(): JSX.Element {
       </ul>
       {/* Rodada 5: quem confere com o PDF na reunião vê por que os números diferem (decisões 53 e 54). */}
       <p className="mb-2 text-sm">
-        Com as correções do dono, estes números diferem do PDF: {RESUMO.porMeio.carro} municípios só por terra, e não os
+        Com as correções do Projeto, estes números diferem do PDF: {RESUMO.porMeio.carro} municípios só por terra, e não os
         16 da página 1 (decisão 53); Craíbas-AL fica em Longo, e não em Muito longo (decisão 54), o que dá Longo{' '}
         {RESUMO.porFaixa.longo} e Muito longo {RESUMO.porFaixa.muito_longo}, onde o PDF escreve 34 e 44.
       </p>

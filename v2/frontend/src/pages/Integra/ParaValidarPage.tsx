@@ -6,8 +6,8 @@
  * 1. "Para decidir": só o que o Desenho da Plataforma V3 (d3, 03/12) deixa em aberto e o que o dono ainda não decidiu
  *    (itens marcados "sugestão" nos PDFs, pontos em aberto da ata de 23/11, leituras do protótipo e contradições do
  *    relatório de deslocamento), com o que o protótipo fez por enquanto;
- * 2. quem vê o quê na versão real: a matriz de cargos × telas de `quemVe.ts`, com o que já foi decidido e
- *    as perguntas do mapa de cargos que ainda estão em aberto;
+ * 2. quem vê o quê na versão real: a matriz de cargos × telas de `quemVe.ts` (só o selo em cada célula) e as
+ *    perguntas do mapa de cargos que ainda estão em aberto;
  * 3. de onde virá cada dado (o Aprender Sistema junta os dados de todos os módulos; nenhuma ferramenta
  *    mantém cadastro próprio);
  * 4. para quem vai cada resultado.
@@ -17,19 +17,35 @@
  * cartão por tela), e a página nunca rola para o lado.
  *
  * Desde 07/12/2026 a tela mostra só o que está em aberto: o cartão respondido (campo `decidido`, com a resposta e o
- * número da decisão ou a fonte) continua neste arquivo e não aparece. Para reabrir, tire o `decidido`.
+ * número da decisão ou a fonte) continua neste arquivo e não aparece. Para reabrir, troque-o por um cartão aberto
+ * (`id`, `hoje`, `paraDecidir`).
+ *
+ * Desde 10/12/2026 cada cartão aberto e cada pergunta em aberto têm um campo de resposta (`RespostaDoPonto`, que
+ * grava como feedback do sistema), e os textos são curtos: o que o protótipo faz hoje e o que falta decidir.
  */
 import type { JSX } from 'react';
 import { Link } from 'react-router';
 import { Typography } from 'antd';
 import { BRAND_COLORS } from '../../contexts/ThemeContext';
-import { ACOES, DECIDIDO, PAPEIS, PERGUNTAS_EM_ABERTO, QUEM_VE, TELAS, type Acao, type Celula, type Modulo } from './quemVe';
+import { ACOES, PAPEIS, PERGUNTAS_EM_ABERTO, QUEM_VE, TELAS, type Acao, type Celula, type Modulo } from './quemVe';
+import { RespostaDoPonto } from './RespostaDoPonto';
 
 const { Title } = Typography;
 
 // ---------------------------------------------------------------- 1. sugestões e pontos em aberto
 
-interface Ponto {
+interface PontoAberto {
+  /** Chave estável do cartão (não muda quando o texto muda). */
+  id: string;
+  titulo: string;
+  /** O que o protótipo faz hoje, em até duas frases curtas. */
+  hoje: string;
+  /** A pergunta; várias viram lista. */
+  paraDecidir: string | readonly string[];
+  decidido?: never;
+}
+
+interface PontoDecidido {
   titulo: string;
   /** Que tipo de item é e de onde saiu (PDF e seção, ou a ata). */
   origem: string;
@@ -37,8 +53,10 @@ interface Ponto {
   prototipo: string;
   paraDecidir: string;
   /** A resposta, pelo número da decisão do dono ou pela fonte. O cartão com ela fica guardado aqui e não aparece. */
-  decidido?: { numero: number; resposta: string } | { fonte: string; resposta: string };
+  decidido: { numero: number; resposta: string } | { fonte: string; resposta: string };
 }
+
+type Ponto = PontoAberto | PontoDecidido;
 
 interface Tema {
   id: string;
@@ -92,24 +110,16 @@ const TEMAS: Tema[] = [
         },
       },
       {
+        id: 'aviso-do-remanejamento',
         titulo: 'A Líder do NFP é avisada do remanejamento aplicado?',
-        origem: 'PDF do ICA (seções 1 e 4) × decisão da reunião de 23/11',
-        oQueDiz:
-          'O PDF diz que a Líder do NFP aprova os remanejamentos. Na reunião, a Líder ficou só com papel consultivo, sem aprovação.',
-        prototipo:
-          'Segue a decisão 20, revista em 07/12 (documento do ICA; em "Já decidido", abaixo): a gestora pedagógica propõe; a SPE e a Gerente Operacional aprovam e aplicam; a Líder do NFP só consulta, e a Diretoria também (04/12). No simulador, o botão é "Aprovar (SPE ou Gerente Operacional)", e quem tem acesso aparece como "Você (demonstração)". Ao aplicar, quem aplica escolhe a data em que o remanejamento passa a valer (decisão 71). Nos remanejamentos simulados dos semestres anteriores, quem aprovou ainda aparece como "Líder do NFP", como no PDF.',
-        paraDecidir:
-          'Quem aprova já está decidido. Falta só: a Líder do NFP é avisada de cada remanejamento aplicado? A resposta vale também para a Diretoria (04/12).',
+        hoje: 'A Gerente Pedagógica propõe o remanejamento, e a SPE ou a Gerente Operacional aprova e aplica. A Líder do NFP e a Diretoria só consultam.',
+        paraDecidir: 'A Líder do NFP é avisada de cada remanejamento aplicado? A resposta vale também para a Diretoria.',
       },
       {
+        id: 'medias-da-equipe',
         titulo: 'ICA: a Gerente Pedagógica vê as médias da equipe?',
-        origem: 'Documento do ICA de 07/12/2026',
-        oQueDiz:
-          'Cada Gerente Pedagógica vê só os coordenadores dela e, na tela Por gerência, sem o ICA médio e o resumo. O documento não fala da média e da dispersão (o quanto o ICA varia de um coordenador para outro) que aparecem no Painel, no Histórico e no Simulador.',
-        prototipo:
-          'A demonstração não esconde nada: quem abre o ICA vê a média e a dispersão nas três telas. O recorte da Gerente Pedagógica depende da marca de cargo (decisão 87) e entra na versão real.',
-        paraDecidir:
-          'Na versão real, a média e a dispersão somem para a Gerente Pedagógica nessas três telas, continuam sendo as da equipe toda ou são calculadas só com os coordenadores dela?',
+        hoje: 'Quem abre o ICA vê a média da equipe e a dispersão (o quanto o ICA varia entre coordenadores) no Painel, no Histórico e no Simulador. Na versão real, a Gerente Pedagógica verá só os coordenadores dela.',
+        paraDecidir: 'Para a Gerente Pedagógica, a média e a dispersão somem dessas telas, continuam sendo as da equipe toda ou contam só os coordenadores dela?',
       },
       {
         titulo: 'Quem vê o registro do momento reservado com a Secretaria',
@@ -146,12 +156,10 @@ const TEMAS: Tema[] = [
     titulo: 'A conta do ICA',
     pontos: [
       {
+        id: 'coordenador-dirigindo',
         titulo: 'Coordenador que vai dirigindo até o município',
-        origem: 'Ponto em aberto da reunião de 23/11',
-        oQueDiz: 'A conta atual não considera se o coordenador vai dirigindo.',
-        prototipo:
-          'O tempo de deslocamento é do município (ida e volta a partir de Fortaleza, de avião ou de carro) e vale igual para qualquer coordenador. Petrolina-PE e Milagres-CE já estão como carro. Dirigir não soma nada a mais.',
-        paraDecidir: 'Dirigir deve pesar mais? Por exemplo, as horas ao volante contarem em dobro, ou um campo próprio.',
+        hoje: 'O tempo de deslocamento é o do município (ida e volta de Fortaleza, de avião ou de carro) e vale igual para qualquer coordenador. Dirigir não soma nada.',
+        paraDecidir: 'Dirigir deve pesar mais? Por exemplo, contar em dobro as horas ao volante ou ter um campo próprio.',
       },
       {
         titulo: 'Frente é município × coleção ou município × coleção × segmento?',
@@ -340,14 +348,10 @@ const TEMAS: Tema[] = [
         },
       },
       {
+        id: 'parametro-novo-e-cor',
         titulo: 'Tela 11: parâmetro novo muda a cor em vigor na hora?',
-        origem: 'Interfaces v4 (p. 15, zona 5: os valores novos "valem a partir do Ciclo X") e d3 p13 (a cor em vigor só muda sozinha no vermelho provisório)',
-        oQueDiz:
-          'A tela da administração ajusta limites e prazos, e o sistema passa a calcular com o valor novo no ciclo escolhido, sem afetar o histórico. No d3 (p13), a cor em vigor só muda sem o Comitê quando uma coleta registrada deixa a sugerida vermelha (vermelho provisório). Nenhum dos dois diz o que acontece com a cor em vigor quando muda o parâmetro.',
-        prototipo:
-          'Um valor salvo vale do ciclo aberto em diante: as ocorrências e as atas dos ciclos já publicados seguem julgadas pelos valores de antes, e o prazo novo da pesquisa vale também para as respostas que já estavam no ciclo aberto. Salvar muda a cor sugerida na hora, mas não a cor em vigor: quem decide é o Comitê.',
-        paraDecidir:
-          'Um parâmetro novo que acende o vermelho num município muda a cor em vigor na hora, como faz um dado novo, ou espera o Comitê, como a tela faz hoje? Recomendação: espera o Comitê (no d3 p13, o vermelho provisório nasce de uma coleta registrada, e não de um parâmetro).',
+        hoje: 'Salvar um parâmetro na Tela 11 muda na hora a cor sugerida. A cor em vigor só muda quando o Comitê decide.',
+        paraDecidir: 'Se o parâmetro novo deixa um município vermelho, a cor em vigor muda na hora, como acontece com um dado novo, ou espera o Comitê? Recomendação: esperar o Comitê.',
       },
       {
         titulo: 'Tela 11: os prazos das ações e do 1º contato com a SME',
@@ -365,12 +369,10 @@ const TEMAS: Tema[] = [
         },
       },
       {
+        id: 'chaves-das-sugestoes',
         titulo: 'Tela 11: as chaves das sugestões',
-        origem: 'Plano de 02/12 (P2) e d3 p2 (todo item SUGESTÃO é parâmetro configurável); o desenho da Tela 11 (Interfaces v4 p. 15) não as desenha',
-        oQueDiz:
-          'O plano põe na Tela 11, como chaves, os comportamentos marcados SUGESTÃO: o NPS como média, o "respondeu" com 1 articulador ou mais e as tarefas na hora no vermelho. O d3 (p2) manda que todo item SUGESTÃO seja parâmetro configurável, e não regra fixa no código.',
-        prototipo: 'As 3 chaves ficam fixas no código: o desenho da Tela 11 não as desenha, e nenhum corte sai sem o seu OK.',
-        paraDecidir: 'Onde ficam as 3 chaves na Tela 11 (NPS como média, respondeu com 1 articulador, tarefas na hora no vermelho)?',
+        hoje: 'Três regras sugeridas estão fixas, sem chave na Tela 11: NPS pela média, município "respondeu" com 1 articulador ou mais e tarefas criadas na hora no vermelho.',
+        paraDecidir: 'Onde ficam essas 3 chaves na Tela 11?',
       },
       {
         titulo: 'Escopo da gestora de referência na Tela 5 e em Municípios',
@@ -386,32 +388,33 @@ const TEMAS: Tema[] = [
         },
       },
       {
+        id: 'balanco-anual',
         titulo: 'Encontro de balanço anual: quem registra e onde',
-        origem: 'Desenho V3 p.4 e p.16 (d3); Interfaces v4 p.6',
-        oQueDiz:
-          'O d3 diz que a Líder do NFP conduz, com a gestora de referência, o encontro de balanço anual (p4) e que um job anual gera a tarefa do encontro (p16). A Tela 5 (Interfaces v4 p. 6) mostra quantos encontros do ano já aconteceram e quais faltam, só para ler. Nenhuma tela desenha o registro do encontro.',
-        prototipo:
-          'A zona 4 da Tela 5 mostra uma lista simulada, só leitura: o dia do encontro (realizado ou agendado) ou "agendar". No protótipo, ninguém registra o encontro.',
-        paraDecidir: 'Decidir quem registra (a gestora de referência ou a Líder do NFP) e em que tela.',
+        hoje: 'A Tela 5 mostra uma lista simulada dos encontros do ano, só para leitura. Ninguém registra o encontro.',
+        paraDecidir: [
+          'Quem registra o encontro: a gestora de referência ou a Líder do NFP?',
+          'Em que tela?',
+        ],
       },
       {
+        id: 'itens-da-pesquisa',
         titulo: 'Texto dos 6 itens da pesquisa',
-        origem: 'V3 p. 11 dá só os itens 2 e 3; d3 p7 dá os assuntos',
-        oQueDiz:
-          'O PDF de telas (V3 p. 11) escreve só o texto dos itens 2 e 3 ("As formações têm qualidade e são pertinentes à rede." e "O coordenador está presente, disponível e se comunica bem."). O d3 (p7) dá o assunto dos outros: cumprimento do cronograma acordado, apoio nas avaliações internas, uso das coleções e materiais em sala e percepção de avanço nas aprendizagens.',
-        prototipo:
-          'Os itens 1, 4, 5 e 6 foram escritos no mesmo jeito de frase: "O cronograma acordado é cumprido.", "A parceria apoia a rede nas avaliações internas.", "Os professores usam as coleções e os materiais em sala." e "Percebemos avanço nas aprendizagens.". O item 4 fala da parceria, como a nota de recomendação (S8).',
-        paraDecidir: 'Aprovar as frases dos itens 1, 4, 5 e 6?',
+        hoje: 'Os documentos só trazem o texto dos itens 2 e 3 da pesquisa. As frases dos itens 1, 4, 5 e 6 foram escritas no protótipo.',
+        paraDecidir: [
+          'Aprovar o item 1, "O cronograma acordado é cumprido."?',
+          'Aprovar o item 4, "A parceria apoia a rede nas avaliações internas."?',
+          'Aprovar o item 5, "Os professores usam as coleções e os materiais em sala."?',
+          'Aprovar o item 6, "Percebemos avanço nas aprendizagens."?',
+        ],
       },
       {
+        id: 'registro-de-ocorrencia',
         titulo: 'Tela 8: registro de ocorrência',
-        origem: 'Desenho V3 (p. 9) e d3 (p5, p6, p8, p10 e p19); plano de 02/12, perguntas 16 e 17; desenho de 07/12 (p. 12)',
-        oQueDiz:
-          'Registrar o contato do município em menos de um minuto: de onde veio (município, data, canal e origem), o tipo em dois cartões grandes (leve ou reclamação, com o efeito na cor), a descrição, o responsável (a gestora de referência, preenchido sozinho) e o status: aberta, encaminhada, respondida e encerrada. A gestora pode rever o tipo, e o original fica guardado. O desenho de 07/12 chama o perfil de "Relacionamento e Comercial", troca a origem "Distribuidor" por "Comercial" e acrescenta o "Início dos 32 passos" (cartão próprio, mais abaixo).',
-        prototipo:
-          'A tela segue o desenho. O canal tem Telefone, WhatsApp, E-mail e Presencial: o PDF só mostra "Telefone". O tipo começa sem escolha, para ninguém registrar uma reclamação como leve sem querer. A tela não pede a hora. A aberta e a encaminhada ficam registradas no dia e na hora em que foram salvas (d3 p8: ao salvar, começam as 48 h), e a Ficha mostra o dia do contato. A respondida ou encerrada já no registro fica no dia do contato, com a hora de agora, e a data da resposta leva a mesma hora: assim o tempo de resposta conta do contato e nunca sai negativo. Pendência: o d3 (p8) conta as 48 h do registro (ao salvar), em horas corridas; a ocorrência registrada já respondida ainda conta do dia do contato. O encaminhamento guarda quando aconteceu ("tratada em 48 h" é a encaminhada, pergunta 12). A revisão do tipo e o status (encaminhar, marcar respondida, encerrar) ficam na Ficha do município, na linha da ocorrência, só para a gestora de referência; o tipo só é revisto na ocorrência do ciclo atual, porque o ciclo publicado não muda (d3 p16). Na Ficha, só a gestora de referência do município trata as ocorrências dele (decisão de 04/12). Rever uma reclamação para leve recalcula a cor sugerida, mas não tira o vermelho; a SPE é avisada e o Comitê decide. O Relacionamento não vê a cor do município no retorno do registro (d3 p5). "Minhas ocorrências" já está montada (sem desenho no PDF) e mostra o que cada perfil registrou; as dos dados simulados são do Relacionamento: as antigas respondidas (uma já encerrada) e as duas mais novas sem resposta, uma encaminhada e uma aberta, como no desenho. A encaminhada é de Petrolina-PE, fora das histórias e da pauta do Comitê; a aberta é a de Candeias-BA, a "ocorrência a tratar" do painel da gestora. Os dois estão no amarelo publicado. A leve deixa o indicador de ocorrências em amarelo, e a cor continua amarela, pela janela de 3 meses (d3 p11); a Tela 4 conta as duas como sem resposta. A zona 5 mostra as 3 últimas que a pessoa registrou, na ordem da data do contato: a respondida de um contato antigo, que acabou de ser registrada, também aparece. A tabela de "Minhas ocorrências" vai da data do contato mais nova para a mais antiga. A 1024 px, os 4 campos da zona 1 ficam em 2 linhas (2 + 2): numa linha só, a lista "Origem" cortaria "Relacionamento". O "Registrar ocorrência" do painel da gestora (N21) abre a Tela 8 com o perfil dela: a lista só tem os municípios da carteira da gestora escolhida no painel, e a zona 5 só mostra o que ela registrou; sem gestora escolhida, a da gestora padrão da demonstração. Quem abre a Tela 8 pelo endereço entra como Relacionamento. Pendência: o d3 (p19, 10.7) pede rascunho automático e resumo antes de enviar em todo formulário; a Tela 8 ainda não tem os dois.',
-        paraDecidir:
-          'Qual é a lista de canais (o d3 p6 só tem o campo "canal")? Quando a gestora registra pela Tela 8, qual é a origem? O d3 (p10) só prevê Relacionamento, distribuidor (no desenho de 07/12, "Comercial"), escuta e momento reservado; na demonstração, a origem começa vazia para ela.',
+        hoje: 'Os canais são Telefone, WhatsApp, E-mail e Presencial, mas os documentos não trazem essa lista. Eles preveem as origens Relacionamento, Comercial, escuta e momento reservado; para a gestora, a origem começa vazia.',
+        paraDecidir: [
+          'Qual é a lista de canais?',
+          'Quando a gestora registra a ocorrência pela Tela 8, qual é a origem?',
+        ],
       },
       {
         titulo: 'Sino de alertas na barra',
@@ -534,14 +537,13 @@ const TEMAS: Tema[] = [
         },
       },
       {
+        id: 'observacao-de-formacao',
         titulo: 'Tela 6: observações e relatórios do ciclo da gestora pedagógica',
-        origem: 'Desenho V3 (p. 7), d3 (p7, p8 e p14) e especificação de fidelidade de 02/12 (T6-01 a T6-07 e D11)',
-        oQueDiz:
-          'A gestora pedagógica observa uma formação por coordenador por semestre, com prioridade para amarelo e vermelho, e registra a observação com roteiro, pontos fortes, aspectos a melhorar e devolutiva, que vai para o PDI na Plataforma DFF. Ela acompanha os relatórios do ciclo dos coordenadores (quem enviou, quem está atrasado e a prévia do Indicador 3) e é a única que reabre um relatório enviado (i4 p07).',
-        prototipo:
-          'Os coordenadores dela são os de uma gerência (na demonstração, a primeira com município em vermelho). Quem tem município em amarelo ou vermelho precisa de uma observação no ciclo atual e vem primeiro; os outros entram pela amostra do semestre. Na amostra, é uma observação por coordenador por semestre (d3 p7); a tarefa do amarelo é do município (d3 p14). Por isso a Z1 conta os municípios em amarelo das linhas que faltam observar (7 na demonstração; o número cai a cada observação concluída) e a Z2 mostra uma linha por coordenador, com o pior município; os outros ficam na lista "Município" do registro. Na amostra do semestre, a observação vale em qualquer formação do coordenador: a linha mostra o primeiro município dele (por nome), e a gestora escolhe no registro em qual observou. Os itens do roteiro não estão no PDF: são sugestão, e a tela diz isso. O "N de M" segue a mesma regra da lista: quem tem observação de agosto, mas está em alerta, só conta depois da observação do ciclo; quem não tem município fica fora da conta. O prazo da linha em alerta é o fim do ciclo (d3 p14, "No ciclo (75 dias)"); com o calendário de 75 dias, o Ciclo 4 · 2026 termina em 02/01/2027, e a tela mostra "até 02/01" (o desenho mostra "até 31/12"); a tarefa "observação de formação" do amarelo vence no ciclo, 75 dias depois da publicação (20/01, d3 p14), e a Tela 3 e a Ficha mostram essa data. Concluir a observação conclui essa tarefa do município (d3 p14, "Observação registrada"), no dia da observação. Concluir a observação do coordenador fecha só a tarefa do município observado; em Sobral a tarefa do amarelo segue aberta na Tela 3 até alguém observar ali. As tarefas "observação de formação" que os dados simulados já trazem concluídas não contam como observação na Tela 6: São Lourenço-MG, só da Jucélia Montenegro, tem a dela concluída em 07/07/2026, e a Tela 6 ainda põe a Jucélia na amostra do semestre. O que ela escreve no registro fica guardado como rascunho ao trocar de linha ou ir à Ficha (d3 p19, 10.7). A Z5 mostra as tarefas abertas do vermelho nos municípios dela, também a visita técnica de Sobral, que saiu do vermelho mas segue aberta até a conclusão (d3 p14, regra 3). Relatórios do ciclo (i4 p07, adendo de 03/12): um por coordenador e ciclo, gerado pelo sistema a partir dos registros do dia (o relatório do ciclo de cada município dele, montado no último dia do ciclo). A Z4 é o último ciclo fechado, como no desenho: o Ciclo 3 · 2026 (06/08 a 19/10), com o prazo de 26/10 já vencido; na demonstração, quatro "enviado", cada um com o "Reabrir", e um "não enviado" (o coordenador cujo relatório do Ciclo 3 ficou em rascunho). O relatório fica "enviado" quando o coordenador enviou o de todos os municípios dele e "não enviado" passado o prazo (o 5º dia útil após o fim, ou o que a Tela 11 mandar para o ciclo aberto em diante; o texto da Z4 escreve o número que vale para o ciclo); o de um ciclo anterior que não chegou entra na Z4 com o ciclo embaixo do nome. Durante o ciclo, cada coordenador tem a "prévia NN%" do Indicador 3 (formações e visitas realizadas até hoje ÷ previstas no ciclo, pelos registros do coordenador), com a cor pela faixa 90/70 (D23): ela aparece no cartão 2 da Z1, que conta os coordenadores com a prévia abaixo de 90%, e no cartão do ciclo em andamento em "Ver todos os ciclos". Na demonstração, o cartão 2 fica em 1 (a coordenadora da história do Ciclo 4 · 2026); o desenho mostra 2. No Ciclo 1 de cada ano, o Ciclo 4 do ano anterior continua na lista até o relatório dele ser fechado. Coordenador sem município não aparece: não tem formação nem relatório. A reabertura pede o motivo, fica registrada na linha e só vale no último ciclo fechado; o coordenador reenvia o relatório reaberto pela Tela 7.3, e ele volta a "enviado" (a reabertura fica na auditoria). A reabertura entra também na auditoria da Tela 11. O desenho põe uma "prévia 67%" em amarelo no meio do Ciclo 3 já fechado; pela regra (E-7), a prévia só existe durante o ciclo, e 67% seria vermelho na faixa 90/70: no ciclo fechado, o protótipo mostra só enviado e não enviado. A devolutiva da observação aparece em "Devolutivas recebidas", em Resultados dos meus municípios (D21).',
-        paraDecidir:
-          'Quais são os itens do roteiro da observação? O d3 (p8) só diz "roteiro estruturado"; os do protótipo são sugestão. A observação feita fora da Tela 6 (a tarefa já concluída) conta como a da amostra do semestre (d3 p7, "1 por coordenador por semestre")?',
+        hoje: 'A gestora pedagógica observa uma formação por coordenador por semestre, com um roteiro sugerido pelo protótipo. Uma tarefa de observação concluída fora da Tela 6 não conta.',
+        paraDecidir: [
+          'Quais são os itens do roteiro da observação?',
+          'A observação feita fora da Tela 6 (a tarefa já concluída) conta como a do semestre?',
+        ],
       },
       {
         titulo: 'Tela 6: editar uma observação já concluída',
@@ -563,14 +565,17 @@ const TEMAS: Tema[] = [
     titulo: 'Semáforo: o coordenador nos documentos de 03/12',
     pontos: [
       {
+        id: 'propostas-do-coordenador',
         titulo: 'Gestão do coordenador: as propostas do d3 p21 a validar com a gestão',
-        origem: 'd3 p21, "Decisões a validar com a gestão": a validar · Gestão do coordenador',
-        oQueDiz:
-          'O d3 (p21) traz como proposta, que o desenho adota até a validação, com a origem "Gestão do coordenador": as telas do coordenador são as 7.0 a 7.3, com o resultado agregado da pesquisa sem identificação; visita é o acompanhamento de sala (as ações 12 e 19 contam como visita no Indicador 3); a atividade de estudo (ação 31) conta como formação, por ter carga horária (4 h/aula); o feedback das ações 8 e 30 é contado da formação imediatamente anterior (a 2ª e a 7ª); e a distribuição das ações nos 4 ciclos é referência, com as datas reais vindas das datas-âncora.',
-        prototipo:
-          'O protótipo segue as cinco propostas. A demonstração tem a 7.1 (Painel do ciclo, a porta) e a 7.3 (conferir e enviar), com a linha de cima literal do PDF e sem selo de sugestão (D25). A 7.0 (início no município) e a 7.2 (registro rápido no celular) também estão, com a mesma coordenadora da porta. As telas sem desenho no PDF, Resultados dos meus municípios (X-05) e Registros do ciclo (X-08), foram montadas só com as peças do desenho. O formador é o 8º perfil (D19). O professor(a) da rede não entra na demonstração (D20): a etapa dele aparece como "aguarda professor(a) da rede", e o coordenador registra a conclusão. O Indicador 3 conta como visita só a etapa 1 dos cartões C (ações 12 e 19); a compilação e o relatório ao município (13, 14, 20 e 21) não contam. A ação 31 conta como formação e aparece como "Atividade de estudo · remota · 4 h/aula" nas telas 7.1 e 7.3. O feedback vence 5 dias úteis depois da formação imediatamente anterior; na Tela 7.1, ele só entra em "feedbacks abertos" depois de a formação acontecer. O plano de referência do gerador distribui as ações pelas datas-âncora (alinhamento, início em sala, início do semestre). Na demonstração, a coordenadora da porta tem 4 municípios em vermelho no Ciclo 4 · 2026 (uma atividade de estudo vencida em Cianorte-PR, outra prevista para 16/12 em Centenário do Sul-PR, a de hoje em Canarana-BA, que é o "previsto para hoje" da 7.2, e uma visita atrasada em Guarapuava-PR), um cartão C e um cartão D em andamento e 1 evidência faltando. As próximas ações só trazem o que já pode ser feito: o feedback espera a formação dele, e a etapa 2 ou 3 do cartão, a etapa anterior.',
-        paraDecidir:
-          'Proposta do documento (d3 p21): validar com a gestão as cinco propostas e as duas telas sem desenho (Resultados dos meus municípios e Registros do ciclo). O peso do Indicador 3 com poucas atividades, também do d3 p21, está no cartão do Indicador 3, em "Semáforo: como o protótipo leu o PDF".',
+        hoje: 'O protótipo segue cinco propostas do documento sobre o coordenador, que ainda precisam ser validadas com a gestão. Duas telas dele não têm desenho.',
+        paraDecidir: [
+          'As telas do coordenador são as 7.0 a 7.3, com o resultado da pesquisa sem identificar quem respondeu?',
+          'A visita é o acompanhamento de sala e conta no Indicador 3?',
+          'A atividade de estudo (4 h/aula) conta como formação?',
+          'O prazo do feedback conta da formação imediatamente anterior?',
+          'A distribuição das ações nos 4 ciclos é só referência, com as datas reais vindas das datas-âncora?',
+          'As telas sem desenho (Resultados dos meus municípios e Registros do ciclo) estão aprovadas?',
+        ],
       },
     ],
   },
@@ -579,34 +584,35 @@ const TEMAS: Tema[] = [
     titulo: 'Semáforo: o início no município (desenho de 07/12)',
     pontos: [
       {
+        id: 'quem-registra-o-inicio',
         titulo: 'Tela 8: quem registra o início dos 32 passos, e como',
-        origem: 'Desenho de 07/12/2026, p. 12 (Tela 8)',
-        oQueDiz:
-          'O Relacionamento e o Comercial registram a entrega dos materiais (ação 1) e as boas-vindas (ação 2) de um município novo ou de uma nova venda. Registradas as boas-vindas, o coordenador é avisado.',
-        prototipo:
-          'O bloco aparece só para o perfil Relacionamento e Comercial: a gestora de referência, que também abre a Tela 8, não o vê. "Nova venda" pede os mesmos campos de "Novo município". As ações 1 e 2 são registradas juntas, de uma vez. A tela não aceita um segundo início em andamento do mesmo município com o mesmo coordenador. Se o coordenador ainda não tem projeto naquele município, o projeto entra como "a definir". Na Tela 7.0, "Informado em" é o dia em que o registro foi feito, e não o dia das boas-vindas.',
-        paraDecidir:
-          'A gestora de referência também registra o início? "Nova venda" precisa de algum campo diferente? A entrega dos materiais pode ser registrada antes das boas-vindas? "Informado em" é o dia do registro ou o das boas-vindas?',
+        hoje: 'Só o perfil Relacionamento e Comercial registra, de uma vez, a entrega dos materiais e as boas-vindas. "Nova venda" pede os mesmos campos de "Novo município", e "Informado em" é o dia do registro.',
+        paraDecidir: [
+          'A gestora de referência também registra o início?',
+          '"Nova venda" precisa de algum campo diferente?',
+          'A entrega dos materiais pode ser registrada antes das boas-vindas?',
+          '"Informado em" é o dia do registro ou o das boas-vindas?',
+        ],
       },
       {
+        id: 'prazos-do-inicio',
         titulo: 'Início no município: prazos e avisos de atraso',
-        origem: 'Desenho de 07/12/2026, p. 8 e p. 12',
-        oQueDiz:
-          'O desenho dá os prazos: materiais em até 21 dias úteis, boas-vindas em até 7, 1º contato em até 5 e reunião de articulação em 5 (virtual) ou 10 (presencial) dias úteis depois do alinhamento. Não diz o que a tela faz quando falta a data do alinhamento nem quando os dois primeiros prazos estouram.',
-        prototipo:
-          'Os prazos de 21 e 7 dias aparecem só como texto: a tela não avisa atraso. Enquanto não há data de alinhamento, a reunião de articulação fica com um prazo provisório de 10 dias úteis a partir do registro, trocado quando a data é informada. Na linha do tempo, o selo "no prazo" aparece só na etapa de agora; nas outras, o selo só aparece quando o prazo vence.',
-        paraDecidir:
-          'O atraso dos materiais e das boas-vindas deve ser avisado, e a quem? O prazo provisório de 10 dias úteis serve? O selo "no prazo" fica só na etapa de agora?',
+        hoje: 'A tela não avisa atraso dos materiais (21 dias úteis) nem das boas-vindas (7). Sem a data do alinhamento, a reunião de articulação ganha prazo provisório de 10 dias úteis; o selo "no prazo" só aparece na etapa atual.',
+        paraDecidir: [
+          'O atraso dos materiais e das boas-vindas deve ser avisado? A quem?',
+          'O prazo provisório de 10 dias úteis serve?',
+          'O selo "no prazo" fica só na etapa atual?',
+        ],
       },
       {
+        id: 'primeiro-contato',
         titulo: 'Tela 7.0: o 1º contato e a reunião de articulação',
-        origem: 'Desenho de 07/12/2026, p. 8; a data do alinhamento (E-4)',
-        oQueDiz:
-          'A reunião de articulação libera depois do 1º contato. O desenho não diz se "Sem contato" conclui o 1º contato nem onde se informa a data do alinhamento.',
-        prototipo:
-          '"Sem contato" guarda a tentativa, não exige "Com quem falou" e deixa o 1º contato em aberto. A data do alinhamento fica dentro de "Prazos e situação": a gestora de referência (ou a SPE) informa, e o coordenador confirma. As duas telas liberam a reunião de articulação de jeitos diferentes: na Tela 7.0, bastam o 1º contato e uma data de alinhamento, mesmo sem confirmação, e a data do alinhamento e a da reunião marcada já precisam ter chegado; na Tela 7.2, a data do alinhamento precisa estar confirmada e já ter chegado, e a reunião marcada não segura o registro.',
-        paraDecidir:
-          '"Sem contato" deve mesmo deixar o 1º contato em aberto? A data do alinhamento fica em "Prazos e situação"? Qual regra libera a reunião de articulação: a da Tela 7.0 ou a da Tela 7.2?',
+        hoje: '"Sem contato" guarda a tentativa e deixa o 1º contato em aberto. As Telas 7.0 e 7.2 liberam a reunião de articulação com regras diferentes.',
+        paraDecidir: [
+          '"Sem contato" deve mesmo deixar o 1º contato em aberto?',
+          'A data do alinhamento fica em "Prazos e situação"?',
+          'Qual regra libera a reunião, depois do 1º contato: a da Tela 7.0 (data do alinhamento informada, mesmo sem confirmar, e as datas do alinhamento e da reunião já alcançadas) ou a da Tela 7.2 (data do alinhamento confirmada e já alcançada)?',
+        ],
       },
     ],
   },
@@ -713,13 +719,10 @@ const TEMAS: Tema[] = [
         },
       },
       {
+        id: 'ocorrencia-de-ciclo-fechado',
         titulo: 'Ocorrência de um ciclo já fechado, registrada depois: entra em qual ciclo?',
-        origem: 'Pergunta que o d3 não cobre: a janela do I4 vai até o fim do ciclo (p11), e o ciclo publicado fica sem edição (p16)',
-        oQueDiz:
-          'O I4 conta as ocorrências dos 3 meses até o fim do ciclo (d3 p11), e o ciclo publicado fica gravado no histórico sem edição (p16). Nada diz em que ciclo entra a ocorrência que aconteceu num ciclo já fechado e só foi registrada depois.',
-        prototipo:
-          'A ocorrência fica com a data do contato e conta em toda janela de 3 meses que alcança essa data, inclusive a do ciclo em andamento. A cor já publicada não muda.',
-        paraDecidir: 'A ocorrência de um ciclo já fechado, registrada depois, entra pela data do contato (como na demonstração) ou no ciclo em que foi registrada?',
+        hoje: 'A ocorrência fica com a data do contato e conta em todo período de 3 meses que alcança essa data, inclusive o do ciclo atual. A cor já publicada não muda.',
+        paraDecidir: 'Ela entra pela data do contato, como hoje, ou no ciclo em que foi registrada?',
       },
     ],
   },
@@ -782,21 +785,15 @@ const TEMAS: Tema[] = [
         },
       },
       {
+        id: 'prazo-da-visita-tecnica',
         titulo: 'Visita técnica no vermelho: 6 meses depois da publicação ou até o fim do semestre do calendário (d3 p14 × p15)?',
-        origem: 'Leitura do protótipo: o d3 diz "No semestre" na tabela de tarefas (p14) e põe as visitas técnicas no período semestral do calendário (p15)',
-        oQueDiz:
-          'A observação de uma formação (amarelo) valia "no bimestre", e a visita técnica (vermelho), "no semestre"; a decisão 35 contava os dois a partir da publicação da cor (2 e 6 meses). Revista em 02/12 (plano aprovado, pergunta 3): a observação de formação vale no ciclo (75 dias, d3 p14). Para a visita técnica, o d3 diz "No semestre" (p14) e põe as "visitas técnicas a amarelos e vermelhos" no período semestral do calendário (p15).',
-        prototipo:
-          'A observação de formação vale no ciclo (75 dias, d3 p14); a visita técnica, 6 meses depois da publicação. Quando o dia não existe no mês final, vale o último dia do mês: 31/08/2026 mais 6 meses dá 28/02/2027, um domingo, e o prazo passa para a segunda, 01/03/2027 (ver o ponto do prazo em meses que cai no fim de semana, abaixo).',
-        paraDecidir:
-          'A visita técnica do vermelho vence 6 meses depois da publicação da cor (como na demonstração) ou no fim do semestre do calendário (d3 p15)?',
+        hoje: 'A visita técnica vence 6 meses depois da publicação da cor. O documento diz "no semestre" e também a coloca no período semestral do calendário.',
+        paraDecidir: 'A visita vence 6 meses depois da publicação, como hoje, ou no fim do semestre do calendário?',
       },
       {
+        id: 'visita-tecnica-no-amarelo',
         titulo: 'Visita técnica: só no vermelho ou também no amarelo?',
-        origem: 'Com os idealizadores: o d3 se contradiz entre a tabela de tarefas (p14) e o calendário (p15)',
-        oQueDiz:
-          'A tabela de tarefas (p14) põe a visita técnica só no vermelho. O calendário (p15) fala em "visitas técnicas a amarelos e vermelhos" no período semestral.',
-        prototipo: 'Segue a tabela da p14: a tarefa da visita técnica nasce só no vermelho.',
+        hoje: 'A visita técnica só é criada no vermelho, como na tabela de tarefas do documento. O calendário do mesmo documento fala em "visitas técnicas a amarelos e vermelhos".',
         paraDecidir: 'O município amarelo também recebe a visita técnica no semestre?',
       },
       {
@@ -989,22 +986,22 @@ const TEMAS: Tema[] = [
         },
       },
       {
+        id: 'indicador-3-pendente',
         titulo: 'Indicador 3: "pendente", prévia e atividade reprogramada',
-        origem: 'Leitura do protótipo: d3 p10, p21 e p22 ("a validar" com a gestão), e as decisões D24 e D31',
-        oQueDiz:
-          'O cronograma conta formações e visitas pela data dentro do ciclo, nos registros do coordenador; fica "pendente" até o 5º dia útil depois do fim do ciclo; durante o ciclo, o coordenador vê a prévia. O reprogramado conta como não realizado no ciclo e entra no seguinte (D24). O d3 (p21) põe como proposta "avaliar considerar reprogramação justificada no mesmo ciclo" (peso do Indicador 3 com poucas atividades), e a p22 deixa a validar a contagem pela data dentro de cada ciclo.',
-        prototipo:
-          'Na cor, o Indicador 3 fica fora da regra enquanto está pendente: durante o ciclo e, depois do fim, até o prazo do relatório (com feriados) ou até todos os coordenadores do município com formação ou visita prevista enviarem o relatório. Com a escuta do ciclo confirmando os números, vale o confirmado já no ciclo aberto, sem "Pendente", como no desenho da Tela 2 (i4 p03: "confirmado na escuta" no ciclo em vigor); as previstas depois da reunião entram pelos registros, até hoje. A prévia é "feitas até hoje ÷ previstas no ciclo inteiro". A visita conta só pelas ações 12 e 19, e a atividade de estudo (31) conta como formação. Com 3 formações e visitas previstas ou menos (o caso da maioria dos municípios com um coordenador), faltar uma já dá vermelho: o amarelo só existe a partir de 4. Só conta a ação feita com a data dentro do ciclo (d3 p10): a feita antes do começo do ciclo previsto não conta nele, e a feita depois, sem reprogramação, não conta em nenhum. Na Ficha, o cartão do cronograma pendente mostra a prévia como o número do cartão ("100%"), com a pílula "◷ Pendente" e a linha "prévia · relatório do ciclo até 08/01" (d3 p16: no ciclo aberto, os indicadores aparecem como prévia; i4 p03: número no cartão do ciclo em vigor); sem nada previsto, fica o "—". O I5 com a pesquisa enviada e ainda no prazo também fica "◷ Pendente", fora da regra; "— Sem dado" fica só para a pesquisa não enviada (d3 p10). Vale o confirmado na escuta, com a origem (d3 p10), e, com o ciclo aberto, os indicadores aparecem como prévia (d3 p16). O reprogramado segue a D24 (aprovada em 03/12): conta como não realizado no ciclo e entra no ciclo da nova data; na Tela 7.3, a nova data mostra em que ciclo a atividade entra.',
-        paraDecidir:
-          'Validar com a gestão (d3 p21 e p22): a reprogramação justificada no mesmo ciclo conta como realizada? Com poucas atividades, o Indicador 3 pesa igual? A ação feita atrasada, no ciclo seguinte, sem reprogramação, deve contar lá? A formação ou visita prevista antes da reunião de escuta e feita depois dela, no mesmo ciclo, conta como realizada, ou vale o que a reunião confirmou? A ação feita antes do começo do ciclo previsto (adiantada) deveria contar nele?',
+        hoje: 'O Indicador 3 (formações e visitas feitas ÷ previstas) só conta o que foi feito com data dentro do ciclo, e a atividade reprogramada conta como não feita. Com até 3 previstas, faltar uma já dá vermelho.',
+        paraDecidir: [
+          'A atividade reprogramada com justificativa dentro do mesmo ciclo conta como feita?',
+          'Com poucas atividades, o Indicador 3 pesa igual?',
+          'A atividade atrasada, feita no ciclo seguinte sem reprogramação, deve contar nele?',
+          'A atividade adiantada, feita antes de o ciclo previsto começar, deveria contar nele?',
+          'A atividade prevista antes da reunião de escuta e feita depois dela, no mesmo ciclo, conta como feita, ou vale o que a reunião confirmou?',
+        ],
       },
       {
+        id: 'indicador-3-com-teto',
         titulo: 'Indicador 3 acima de 100%: tem teto?',
-        origem: 'Pergunta que o d3 não cobre: a fórmula do I3 não tem teto (p10)',
-        oQueDiz:
-          'O I3 é "(formações + visitas realizadas) ÷ (previstas) × 100" (d3 p10). Nada diz o que fazer quando há mais realizadas que previstas, por exemplo com os números confirmados na escuta.',
-        prototipo: 'A conta do protótipo segue a fórmula do d3, sem teto.',
-        paraDecidir: 'O I3 fica limitado a 100% quando há mais formações e visitas realizadas que previstas?',
+        hoje: 'O Indicador 3 divide as formações e visitas feitas pelas previstas, sem teto. Com mais feitas que previstas, passa de 100%.',
+        paraDecidir: 'O Indicador 3 deve parar em 100%?',
       },
       {
         titulo: 'Média e NPS do município: juntar os projetos ou valer o pior?',
@@ -1087,12 +1084,9 @@ const TEMAS: Tema[] = [
         },
       },
       {
+        id: 'contas-para-a-spe',
         titulo: 'Indicadores para a SPE: como o protótipo faz as contas',
-        origem: 'Leitura do protótipo: decisão 50 (tempo de resposta), decisão S10 de 02/12 (a pesquisa é do município) e o filtro "Período" da Tela 4',
-        oQueDiz:
-          'A Tela 4 mostra a satisfação por coordenador, gestora, projeto e município e o tempo médio de resposta às ocorrências. A pesquisa é do município (S10). O desenho V3 escolhe o ciclo no filtro "Período".',
-        prototipo:
-          'A satisfação de cada grupo conta só as respostas no prazo dos municípios em que ele está: por projeto, junta, pelo nome do projeto, as de todos os municípios que têm aquele projeto; por coordenador, as dos municípios em que ele tem projeto. O tempo médio de resposta usa as ocorrências registradas no ciclo do Período, do início do ciclo até o fim dele (no ciclo aberto, até hoje). Na taxa de resposta à pesquisa, o município conta como "respondeu" quando ao menos um articulador respondeu no prazo (S10); no ciclo com a pesquisa ainda aberta, conta quem já respondeu, e o cartão diz até quando vai o prazo. Pendência: o d3 (p19) pede o tempo médio de resposta a ocorrências numa "linha por mês com a meta"; a Tela 4 mostra o do ciclo do Período.',
+        hoje: 'A pesquisa é do município. Na satisfação por coordenador, entram as respostas no prazo de todos os municípios em que ele tem projeto.',
         paraDecidir: 'As respostas do município contam para cada coordenador que tem projeto nele?',
       },
       {
@@ -1110,13 +1104,10 @@ const TEMAS: Tema[] = [
       },
       // Rodada 2 de revisão: leituras do protótipo que a pauta não registrava.
       {
+        id: 'fim-do-acompanhamento-quinzenal',
         titulo: 'Acompanhamento quinzenal do vermelho: acaba ao sair do vermelho ou só quando o município volta a verde?',
-        origem: 'Com os idealizadores: o d3 (p14) se contradiz entre a tabela de tarefas e a regra 4 do motor',
-        oQueDiz:
-          'A tabela de tarefas diz "A cada 15 dias, até sair do vermelho". A regra 4 diz que o acompanhamento quinzenal e a escuta trimestral são geradas em série e "encerradas quando o município volta a verde".',
-        prototipo:
-          'Segue a tabela: a série do acompanhamento quinzenal acaba quando o município sai do vermelho (plano de 02/12, pergunta 13). As outras tarefas abertas do vermelho continuam até a conclusão ou o cancelamento justificado pela SPE (d3 p14, regra 3), e o alerta de prazo delas segue para quem age no vermelho. Nos dados simulados, Sobral-CE (em recuperação, amarelo desde 06/11/2026) ainda tem aberta a visita técnica do vermelho. Nada é apagado (decisão 57).',
-        paraDecidir: 'A série acaba ao sair do vermelho (no amarelo em recuperação) ou só quando o município volta a verde?',
+        hoje: 'O acompanhamento a cada 15 dias acaba quando o município sai do vermelho. O documento se contradiz: um trecho diz "até sair do vermelho" e outro, até o município voltar a verde.',
+        paraDecidir: 'O acompanhamento acaba ao sair do vermelho (no amarelo em recuperação) ou só quando o município volta a verde?',
       },
       {
         titulo: 'Feriados contam como dia útil nos prazos?',
@@ -1133,14 +1124,10 @@ const TEMAS: Tema[] = [
         },
       },
       {
+        id: 'prazo-no-fim-de-semana',
         titulo: 'Prazo em dias corridos ou "no semestre" que cai no fim de semana ou feriado: vence no dia ou no dia útil seguinte?',
-        origem: 'Leitura do protótipo por cima do d3 (p14, regra 1): o d3 conta "dias" corridos e a visita técnica "no semestre", sem dizer o que fazer no fim de semana; a releitura de 04/12 (R4 e R13) segue o d3 e deixa a pergunta só para a visita técnica',
-        oQueDiz:
-          'Os prazos em "dias" são dias corridos (d3 p14, regra 1; a decisão 33, de dias úteis, foi revista em 02/12). A observação de uma formação (2 meses) e a visita técnica (6 meses) contam da publicação (decisão 35), e a conta em meses pode cair no fim de semana. Revista em 02/12: a observação de formação vale no ciclo; só a visita técnica (6 meses) conta em meses.',
-        prototipo:
-          'O prazo em meses ou em dias corridos que cai no sábado, no domingo ou num feriado passa para o dia útil seguinte. Nos dados simulados, a visita técnica de Horizonte-CE, com a cor de 30/11/2026, vence em 31/05/2027 (30/05 é domingo), e a reunião com a Secretaria, em 07/12/2026 (05/12 é sábado).',
-        paraDecidir:
-          'Prazo em dias corridos ou "no semestre" que cai no fim de semana ou feriado: vence no dia ou no dia útil seguinte (como na demonstração, que passa para a segunda-feira)?',
+        hoje: 'O prazo que cai no sábado, no domingo ou em feriado passa para o dia útil seguinte. O documento não diz o que fazer nesse caso.',
+        paraDecidir: 'O prazo vence no próprio dia ou no dia útil seguinte, como hoje?',
       },
       {
         titulo: 'Uma resposta por projeto: e se outra pessoa do mesmo projeto já respondeu?',
@@ -1186,13 +1173,10 @@ const TEMAS: Tema[] = [
         },
       },
       {
+        id: 'reuniao-com-a-secretaria',
         titulo: 'Reunião com a Secretaria do vermelho: a ata de qualquer reunião com o município a conclui?',
-        origem: 'Leitura do protótipo: d3 p14 (a reunião com a Secretaria e a reunião de escuta são tarefas separadas)',
-        oQueDiz:
-          'O d3 (p14) põe a "Reunião com a Secretaria (5 dias)" do vermelho e a "Reunião de escuta trimestral" como tarefas separadas, e nenhuma decisão diz se uma reunião só cumpre as duas.',
-        prototipo:
-          'A ata de qualquer reunião com o município, inclusive a de escuta já marcada, feita do dia em que a tarefa nasceu em diante, conclui a reunião com a Secretaria do vermelho. Exigir uma reunião marcada depois do vermelho pede guardar o dia em que ela foi marcada, o que fica para o motor (PR F) ou para a Tela 9 (PR J).',
-        paraDecidir: 'Uma reunião só pode cumprir as duas tarefas (escuta e reunião do vermelho)?',
+        hoje: 'A ata de qualquer reunião com o município, até a de escuta já marcada, conclui a "Reunião com a Secretaria" do vermelho. No documento, ela e a reunião de escuta são tarefas separadas.',
+        paraDecidir: 'Uma reunião só pode cumprir as duas tarefas (a escuta e a reunião do vermelho)?',
       },
       {
         titulo: 'Dado registrado com atraso: as tarefas contam do dia do dado ou do dia do registro?',
@@ -1222,13 +1206,13 @@ const TEMAS: Tema[] = [
       },
       // Rodada 4 de revisão: leituras que as decisões de 25/11 não cobrem.
       {
+        id: 'amigos-do-bem-no-semaforo',
         titulo: 'Amigos do Bem no Semáforo: entra?',
-        origem: 'Leitura do protótipo: decisões 46, 51 e 56 (cada projeto com o seu cronograma e a sua pesquisa; o Amigos do Bem usa o local de cada formação)',
-        oQueDiz:
-          'No Semáforo, o relatório é do coordenador no município, e a pesquisa e o cronograma são do município (documentos de 02/12, no lugar das decisões 46 e 51). O Amigos do Bem é uma ONG, sem articulador municipal, e o local dele é o de cada formação (decisão 56). Nenhuma decisão diz se ele entra no Semáforo.',
-        prototipo:
-          'O Amigos do Bem conta na carga do coordenador no ICA, mas fica fora do Semáforo: não tem relatório do ciclo, pesquisa, cronograma nem cor. Nas fichas de Petrolina-PE e Santana do Ipanema-AL aparecem só os outros projetos do município, e Mauriti-CE não está no Semáforo.',
-        paraDecidir: 'O Amigos do Bem entra no Semáforo como um projeto do município de cada local de formação? Quem responderia a pesquisa dele?',
+        hoje: 'O Amigos do Bem, uma ONG sem articulador municipal, conta na carga do coordenador no ICA. Ele fica fora do Semáforo, sem relatório, pesquisa, cronograma nem cor.',
+        paraDecidir: [
+          'O Amigos do Bem entra no Semáforo como um projeto do município de cada local de formação?',
+          'Quem responderia a pesquisa dele?',
+        ],
       },
       {
         titulo: 'Relatório do ciclo: o que vem pronto do sistema e o que o coordenador escreve?',
@@ -1259,12 +1243,10 @@ const TEMAS: Tema[] = [
       },
       // Rodada 5 de revisão: leituras que as decisões de 25/11 não cobrem.
       {
+        id: 'ocorrencia-sem-resposta',
         titulo: 'Ocorrência sem resposta há mais de 48 h: conta como fora da meta?',
-        origem: 'Leitura do protótipo: decisão 50 (medir o tempo de resposta às ocorrências; meta de 48 h)',
-        oQueDiz: 'A ocorrência guarda quando foi respondida, e o tempo de resposta é medido contra a meta de 48 h.',
-        prototipo:
-          'A média e o "fora da meta" usam só as ocorrências já respondidas. A ocorrência ainda sem resposta aparece à parte, como "Sem resposta", mesmo registrada há dias: ela não piora a média do tempo de resposta na Tela 4.',
-        paraDecidir: 'A ocorrência sem resposta que já passou de 48 h do registro deve contar como fora da meta?',
+        hoje: 'O tempo de resposta e o "fora da meta" de 48 h contam só as ocorrências já respondidas. As sem resposta aparecem à parte, mesmo antigas.',
+        paraDecidir: 'A ocorrência sem resposta há mais de 48 h deve contar como fora da meta?',
       },
       {
         titulo: 'Reunião de escuta: uma por vez, a 30 dias ou mais da outra?',
@@ -1343,11 +1325,9 @@ const TEMAS: Tema[] = [
         },
       },
       {
+        id: 'amigos-do-bem-no-ica',
         titulo: 'Amigos do Bem no ICA: como o protótipo contou',
-        origem: 'Leitura do protótipo ao aplicar a decisão 56',
-        oQueDiz: 'O tempo do Amigos do Bem é o do local de cada formação, que pode ser em AL, CE ou PE (decisão 56).',
-        prototipo:
-          'Na carga do coordenador, cada local de formação conta como um município: entra na contagem de municípios e de frentes e soma uma ida e volta no deslocamento, como qualquer outro município da carteira. A exceção é o local que não está no relatório (Mauriti-CE): entra com o tempo do meio (ver o ponto abaixo).',
+        hoje: 'Cada local de formação do Amigos do Bem entra na carga do coordenador como mais um município, com a sua ida e volta no deslocamento.',
         paraDecidir: 'Cada local de formação do Amigos do Bem conta como um município na carga do coordenador?',
       },
       // Rodada 3 de revisão: a decisão 55 respondeu pelo município sem localidade; o local conhecido ficou sem resposta.
@@ -1434,160 +1414,124 @@ const TEMAS: Tema[] = [
     titulo: 'Desenho e demonstração',
     pontos: [
       {
+        id: 'telas-sem-desenho',
         titulo: 'Telas sem desenho no PDF',
-        origem: 'Os menus do V3 levam a telas que o PDF não desenha',
-        oQueDiz:
-          'Sete telas estão nos menus ou nos links e não têm desenho: Tarefas, Municípios, Minhas ocorrências, Relatórios do ciclo, Resultados dos meus municípios, Plano de ação e Ler devolutiva.',
-        prototipo:
-          'Cada uma foi montada só com as peças do desenho (as mesmas tabelas, pílulas e filtros). Tarefas é a tabela da Tela 3 com os municípios do perfil (a gestora de referência vê só a carteira dela, e os filtros só oferecem o que há nela; a SPE e a gestora pedagógica, todos), os filtros no topo e a ação de cada perfil (as gestoras registram; a SPE cancela com justificativa). Na versão real, a gestora pedagógica registra só nos municípios dos projetos e coordenadores sob a gestão dela e consulta os outros (d3 p4); a demonstração não faz esse recorte. A observação de formação se registra inteira na Tela 6; na tela Tarefas, ela também se conclui no diálogo, com a evidência "observação registrada" (d3 p14). Relatórios do ciclo já chegou: é a zona 4 da Tela 6 com todos os ciclos do ano (pedagogica/relatorios). Municípios já chegou: é o modo Lista da Tela 5, com a mesma tabela. Minhas ocorrências já está montada (PR I). O Plano de ação é um cadastro próprio (Desenho V3, p. 5 e 15): a data de pactuação e as ações, cada uma com o responsável e o prazo; as gestoras de referência e pedagógica cadastram, e o cadastro conclui a tarefa "Plano de ação pactuado" ("Plano cadastrado", p. 14). Tarefas ganhou a coluna "Evidência que conclui" (p. 14), a partir de 1200 px; abaixo disso, ela vai no cartão e no diálogo de "Registrar". Embaixo da lista, a tela mostra a referência do d3 p14: "Resposta a cada cor: motor de tarefas", com a situação da tarefa e as 5 regras do motor (as 3 primeiras com o selo de sugestão), e os prazos e as reuniões da Tela 11. Cancelar um acompanhamento quinzenal encerra só aquele: no vermelho, nasce o seguinte, 15 dias depois do prazo dele (regra 4). O plano de ação mostra as ações numa tabela (Ações, Responsável, Prazo), com a data de pactuação na linha de cima. Resultados dos meus municípios já chegou (X-05): a forma da antiga v3 p. 8, zona 3, com o resultado juntado da pesquisa (com menos de 3 respostas, nada aparece, para ninguém adivinhar quem respondeu) e o bloco "Devolutivas recebidas", com a devolutiva da observação de formação e a trimestral (D21). Registros do ciclo também chegou (X-08): a tabela dos registros do ciclo do relatório, filtrável por município e família, aberta pelos números da Tela 7.3. A antiga "Ler devolutiva" virou o bloco de Resultados (D21), e o endereço dela leva para lá.',
-        paraDecidir: 'Validar cada uma, sem um desenho para comparar.',
+        hoje: 'Sem desenho, foram montadas com as peças das outras: Tarefas, Municípios, Minhas ocorrências, Relatórios do ciclo, Resultados dos meus municípios e Plano de ação. "Ler devolutiva" virou um bloco de Resultados.',
+        paraDecidir: 'Validar cada uma dessas telas, mesmo sem um desenho para comparar.',
       },
       {
+        id: 'telas-7-sem-desenho',
         titulo: 'Telas 7.0 e 7.2: o que o protótipo fez sem desenho',
-        origem: 'Interfaces v4, p. 10; Interfaces v6, p. 8 (07/12); Desenho V3, p. 7, 15 e 19; decisões D19 a D27 de 03/12',
-        oQueDiz:
-          'O desenho de 07/12 refez a Tela 7.0, com o 1º contato e a reunião de articulação. Na Tela 7.2, só a ficha A (formação) e a B (feedback) têm desenho. O desenho mostra a 7.2 com uma atividade "prevista para hoje" e diz que cada pessoa só vê a etapa que é sua.',
-        prototipo:
-          'As fichas C (acompanhamento) e D (avaliação) não têm desenho no PDF: seguem a forma da ficha A, uma etapa do cartão por vez, com a data, uma evidência e "Houve ocorrência?". A Tela 7.0 segue o desenho de 07/12, com formulários próprios; a ficha E da 7.2 continua a anterior. Quando nada está previsto para hoje, a caixa mostra a atividade atrasada ("Atrasada · era para dd/mm") ou a próxima ("Próxima · dd/mm"). O formador registra a formação e a compilação do acompanhamento; o coordenador, o resto, com a inserção do professor(a) da rede (D20); o feedback é só do coordenador. A gestora de referência abre a 7.0 pela lista Tarefas (D27): antes do 1º contato, pela tarefa "1º contato com a SME (5 dias úteis)", com prazo e situação; depois, pelo bloco "Início em município novo", que fica fora da tabela e da planilha. Na 7.0, o coordenador e a gestora de referência registram o 1º contato e a reunião de articulação, que gera o plano; a gestora cria a data do alinhamento, e o coordenador a confirma (E-4). A gestora pedagógica só consulta a 7.0 (d3 p4: V nas datas-âncora). A SPE e a gestora operacional editam as datas-âncora (d3 p4, "E, V"): na 7.0, elas informam a data do alinhamento, como a gestora de referência, e o coordenador confirma. A ocorrência marcada numa ficha entra no fluxo único com a origem "ficha do coordenador" e avisa a gestora de referência (D26). Nas fichas A, C e D, a evidência é obrigatória. Sem desenho também: o botão "Escolher outra atividade" embaixo do Salvar das fichas A, C e D (volta ao passo 1, para a tela não virar beco sem saída) e o campo "Atividade", que só aparece quando a ficha é aberta pela família e há mais de uma atividade dela; aberta por uma atividade ("Registrar esta" ou o "Registrar" da 7.1), a ficha segue o celular 2 do desenho, sem a escolha. O "Registrar" da 7.1 numa etapa que não é do perfil (a compilação, do formador) abre o passo 1 com um aviso. A porta do formador é a 7.2 (D19): quem abre a 7.2 pelo endereço, ou recarrega a página (F5) nela, entra como Formador, com as famílias A e C; o coordenador chega à 7.2 pelo menu ou pela 7.1. Trocar o "Ver como" recomeça a 7.2 no passo 1. O 1º contato: o Interfaces v6, p. 8 (07/12), diz que o(a) coordenador(a) ou o(a) gestor(a) de referência registram.',
-        paraDecidir:
-          'Validar as fichas C e D e a caixa do "previsto" quando nada está marcado para hoje: o PDF não as desenha. A ficha E da Tela 7.2 deve ficar igual à Tela 7.0 nova?',
+        hoje: 'As fichas C (acompanhamento) e D (avaliação) copiam a forma da ficha A (formação). Sem nada marcado para hoje, a Tela 7.2 mostra a atividade atrasada ou a próxima.',
+        paraDecidir: [
+          'As fichas C e D podem ficar assim?',
+          'Sem nada para hoje, mostrar a atividade atrasada ou a próxima está certo?',
+          'A ficha E (1º contato e reunião de articulação) da Tela 7.2 deve ficar igual à Tela 7.0 nova?',
+        ],
       },
       {
+        id: 'municipio-novo-na-demonstracao',
         titulo: 'Município novo e atividade de hoje na demonstração',
-        origem: 'D27 de 03/12; desenho de 07/12 (p. 8 e p. 12): o "coordenador informado" vem do registro na Tela 8 (na demonstração, o exemplo já vem pronto)',
-        oQueDiz: 'O desenho da Tela 7.0 mostra um município novo na carteira, com a data em que o coordenador foi informado pela Gerência de Relacionamento (Tela 8) e as ações 1 e 2 já feitas.',
-        prototipo:
-          'Na demonstração, a coordenadora da porta (a mesma da 7.1) recebe Campo Largo-PR (projeto TEMA): os materiais chegaram em 23/11, as boas-vindas e o aviso a ela são de 02/12, e o alinhamento de 04/12, marcado pela gestora de referência, já está confirmado; o 1º contato com a SME é o "fazer agora", e o aviso está no sino dela. A atividade de estudo de Canarana-BA ficou para hoje, para a Tela 7.2 abrir com uma atividade prevista: o desenho mostra a 4ª formação remota, mas nenhuma formação numerada remota da coordenadora cai no ciclo atual, e trazer uma de um ciclo fechado mudaria um ciclo já publicado. O projeto TEMA de Campo Largo existe só no Semáforo: no ICA, a carteira da coordenadora continua com 9 municípios, e no Semáforo, com 10. O plano gerado usa as datas do plano de referência (a 1ª formação 20 dias úteis depois do alinhamento; a 2ª, 30 depois da 1ª), com os feriados nacionais e do Ceará: por isso o 10/03 do desenho daria a 1ª formação em 10/04, e não em 08/04. O 2º semestre começa na 1ª semana útil de agosto depois da última ação do 1º semestre: com o início em sala em dezembro, ele vai para agosto do ano seguinte; com o início em sala em julho ou agosto, para agosto do outro ano, para o 2º acompanhamento não vir antes do 1º. Com a atividade de hoje, a 7.1 mostra Canarana-BA fora do verde (1 de 2), ao lado dos três municípios da história do Ciclo 4. As fichas C e D usam a mesma história da 7.1: a visita atrasada do 2º acompanhamento de Guarapuava-PR e a inserção da avaliação de Bom Jesus da Lapa-BA (o coordenador registra pelo professor(a) da rede, D20), e a compilação do acompanhamento de Mandaguari-PR, para o formador. O desenho mostra a 7.2 só com os celulares, sem a barra; a demonstração mantém a barra com o menu (o "Registrar" do coordenador leva a ela, e ela é a porta do formador, D19), e a faixa "Registrar · Ciclo N · dia D" fica dentro de cada celular. Na Tela 4, a satisfação por coordenador e por projeto do ciclo fechado não conta Campo Largo para a coordenadora nem para o TEMA, que chegaram lá depois. Um município da carteira desde antes não abre a 7.0 como "novo": ela mostra só o início em andamento (ou o que terminou neste ciclo). Os prazos validados do plano entram com o motor das ações.',
-        paraDecidir:
-          'O projeto novo de Campo Largo entra também no ICA, para as duas carteiras ficarem iguais? A 7.2 fica com a barra e o menu, ou só com os celulares, como no desenho (aí o formador e o coordenador precisam de outro caminho de volta)?',
+        hoje: 'O projeto novo de Campo Largo-PR existe só no Semáforo: a carteira da coordenadora tem 9 municípios no ICA e 10 no Semáforo. A Tela 7.2 mostra uma barra com o menu, que o desenho não tem.',
+        paraDecidir: [
+          'O projeto novo de Campo Largo entra também no ICA, para as duas carteiras ficarem iguais?',
+          'A Tela 7.2 fica com a barra e o menu, ou só com os celulares, como no desenho? Sem a barra, o formador e o coordenador precisam de outro caminho de volta.',
+        ],
       },
       {
+        id: 'contagem-do-vermelho',
         titulo: 'Tela 11: a contagem do vermelho depois dos 4 campos (D13)',
-        origem: 'O desenho V3 (p. 12) × a decisão D13 da especificação de fidelidade',
-        oQueDiz:
-          'O desenho põe os prazos do vermelho num campo só ("48 h · 5 · 15 · 30"), na coluna Valor, e a contagem na coluna Contagem. A D13 separa o campo em 4, cada um com a sua unidade, na mesma linha.',
-        prototipo:
-          'Os 4 campos do vermelho ficam numa linha a partir de 768 px: só cabem porque, nessa linha, a célula do Valor e a da Contagem viram uma só, e a contagem ("Contagem: horas corridas · dias corridos", com o selo "sugestão"; o desenho diz só "dias corridos") vem logo depois dos campos, e não na coluna Contagem do desenho; no celular, ficam em duas linhas de dois. Com erro, as mensagens dos 4 vão numa linha própria, embaixo deles.',
-        paraDecidir: 'A contagem do vermelho logo depois dos 4 campos, para eles caberem numa linha (D13), pode ficar?',
+        hoje: 'Os 4 prazos do vermelho têm um campo cada, numa linha só. Para caber, o texto da contagem (horas ou dias corridos) vem logo depois deles, fora da coluna Contagem do desenho.',
+        paraDecidir: 'A contagem pode ficar logo depois dos 4 campos?',
       },
       {
+        id: 'tela-5-fora-do-desenho',
         titulo: 'Tela 5: onde o protótipo saiu do desenho',
-        origem: 'Especificação de fidelidade de 02/12, seção 4.2 (sem rolagem horizontal) e T5-10 (nome sem quebra no meio)',
-        oQueDiz:
-          'O desenho da Tela 5 (p. 6) põe 6 quadros por linha no mosaico, com os encontros de balanço e "Mudaram de cor" ao lado, a 1024 e a 1280 px, e os filtros numa linha só.',
-        prototipo:
-          'Com os nomes reais, 6 quadros por linha e as zonas ao lado dão quadros de 102 px a 1280 px, e 18 dos 24 primeiros nomes quebram no meio da palavra ("Horizont/e-CE"), o que a T5-10 proíbe. O mosaico põe tantos quadros quantos cabem com o nome inteiro, até os 6 do desenho: 3 por linha a 1024 px, 4 a 1280, 5 a 1440 e 6 entre ~1545 e 1699 px; a partir de 1700 px a coluna "Como ler esta tela" vai para o lado e o mosaico volta a 4 (5 a 1800 e 6 a 1920). As listas Gestora de referência, Coordenador e Projeto têm, no computador, a largura de "Todas ▾", como no desenho (fechada, a lista corta o fim de um nome longo; aberta, mostra o nome inteiro): os filtros ficam numa linha só a 1920 px, com o Como ler ao lado, e em 2 linhas de 1024 a ~1900 px. No modo Lista, a tabela mostra 24 linhas e "ver todos", como o mosaico, e os encontros de balanço e "Mudaram de cor" vêm logo abaixo; a tela Municípios mostra a lista inteira. A zona 4 mostra os 3 primeiros que faltam e o link "ver os N que faltam", que o desenho não tem (ele mostra 2 e nenhum link). O motivo no quadro tem 2 casas ("NPS 5,80"), pela decisão 30; o desenho mostra 1. Os encontros de balanço anual são os do ano de hoje (2026), também com um ciclo de 2025 escolhido no filtro.',
-        paraDecidir:
-          'Escolher: (a) como está, com as zonas 4 e 5 ao lado e 4 quadros por linha a 1280 px; ou (b) as zonas 4 e 5 abaixo do mosaico, lado a lado, como no modo Lista, e 6 quadros por linha a 1280 px. A 1024 px há um meio-termo: a coluna das zonas mais estreita dá 4 quadros por linha sem nome quebrado, mas em "Mudaram de cor" as pílulas descem para baixo do nome.',
+        hoje: 'O desenho põe 6 municípios por linha, com "Encontros de balanço" e "Mudaram de cor" ao lado, mas assim os nomes quebram no meio. Num notebook comum, o protótipo mostra 4 por linha.',
+        paraDecidir: [
+          'Qual fica: (a) como está, com os dois blocos ao lado e 4 municípios por linha?',
+          'Ou (b) os dois blocos abaixo, com 6 municípios por linha?',
+          'Em tela menor, vale estreitar os blocos para caber 4 por linha, com as cores de "Mudaram de cor" embaixo do nome?',
+        ],
       },
       {
+        id: 'seletor-na-tela-9',
         titulo: 'Tela 9: registro da reunião de escuta',
-        origem: 'Desenho V3 (p. 10), o d3 (p5, p7 e p19) e o plano de 02/12 (I3)',
-        oQueDiz:
-          'No desenho, a Z1 vem logo abaixo da barra verde, com o município da reunião. Na Z5, "vale o confirmado": os números confirmados com o município valem no lugar dos do relatório (I3 do plano, "somando os coordenadores do município"). Na matriz do d3 (p5), a gestora de referência registra e edita ("C, E, V") a ata e o momento reservado.',
-        prototipo:
-          'Acima da Z1 há um seletor "Município", fora do desenho, só com a carteira da gestora: a que vem do painel dela ou, sem ela, a da ata mais urgente. Pelo menu "Registrar", a tela abre como na p10: uma reunião nova, com a data de hoje, no primeiro município da carteira sem reunião esperando a ata nem reunião nos últimos 30 dias (a reunião é uma por vez, como em "Marcar a reunião"); o município com reunião nos últimos 30 dias, escolhido no seletor ou vindo pelo endereço, abre essa reunião, só para leitura, com a data a partir da qual a próxima entra. A reunião marcada abre pelo "Atas a registrar". O "Registrar reunião de escuta" do painel da gestora (N20) leva a carteira dela no endereço, e o "Atas a registrar" (N24) leva o município da ata mais urgente da carteira dela. A SPE, a Líder do NFP e a gestora pedagógica leem a tela sem registrar (d3 p5): chegam pelas abas "Escutas" e "Momento reservado" da Ficha do município (a pedagógica, só pela aba "Escutas", e também pelo "Ver" da tela Tarefas), e o "voltar" do navegador não as troca pela gestora; quem abre o endereço direto entra como a gestora. Desde 04/12, a gestora que abre pelo endereço um município que não é da carteira dela lê a tela sem registrar e sem a aba do momento reservado. O confirmado vale pelos relatórios que a reunião viu (os do rascunho, quando ele volta); os que chegam depois da ata somam. Registradas, a ata e o momento reservado ficam só para leitura. O momento reservado registrado depois do dia da reunião entra, com o aviso do atraso. A ata e o momento reservado só entram aqui: saíram da tela do relatório mensal. Na Z5, a 1024 px, com o menu lateral, a coluna do cartão é estreita (78 px para os rótulos) e os 4 rótulos do cronograma quebram em duas linhas, também "Visitas previstas" e "Visitas realizadas"; o desenho (i4 p13) só quebra as Formações (exceção da seção 4.2): presos numa linha, a tabela passava da borda do cartão. De 1280 px em diante, as visitas ficam numa linha, como no desenho. Com o espaçamento de texto da WCAG 1.4.12, as palavras da tabela podem partir, e a tabela fica dentro do cartão. Pendência: editar a ata e o momento reservado (d3 p5, "C, E, V") e o resumo antes de enviar (d3 p19, 10.7) entram na versão real; hoje a Tela 9 registra direto (D22). Pendência: o d3 (p7) pede o registro do momento reservado no mesmo dia da reunião; a demonstração ainda aceita com atraso, com o aviso.',
-        paraDecidir: 'O seletor de município fica (só com a carteira da gestora) ou sai?',
+        hoje: 'A Tela 9 tem um seletor de município que não está no desenho. Ele lista só os municípios da carteira da gestora.',
+        paraDecidir: 'O seletor de município fica ou sai?',
       },
       {
+        id: 'comite-pela-metade',
         titulo: 'O Comitê da demonstração começa pela metade',
-        origem: 'Revisão do PR E (03/12): com o Comitê começando do zero, o "Publicar Semáforo" em lote só acende depois de 87 confirmações',
-        oQueDiz:
-          'O desenho da Tela 1 mostra o Comitê ordinário no meio do trabalho: "42 de 60 cores confirmadas", com o "Publicar Semáforo" ainda desligado.',
-        prototipo:
-          'A demonstração abre em "80 de 88 cores confirmadas": a cor sugerida já vem confirmada, menos nos cartões que aparecem ao abrir (os 3 primeiros de cada cor, sem o selo "confirmada", como no desenho), no topo da fila (quem espera o Comitê, quem mudou de cor, quem está em recuperação e quem tem tarefa vencida ou vencendo hoje) e em quem já tem a cor publicada no ciclo. Faltam 8: Ibaretama-CE, Mucambo-CE, Maringá-PR, Sobral-CE, Candeias-BA, Balsa Nova-PR, Barra Velha-SC e Barreira-CE. Confirmados os oito, o "Publicar Semáforo" acende e publica o ciclo inteiro. Os cartões confirmados atrás do "+ N municípios" mostram o selo "confirmada", e a decisão deles diz "Já confirmada neste Comitê".',
-        paraDecidir: 'Fica assim, para mostrar a publicação na reunião de 21/12, ou o Comitê começa do zero ("1 de 88", só com a cor que o extraordinário de 02/12 já publicou para Horizonte-CE)?',
+        hoje: 'A demonstração abre com 80 de 88 cores já confirmadas. Confirmando as 8 que faltam, o botão "Publicar Semáforo" liga.',
+        paraDecidir: 'Fica assim, para mostrar a publicação na reunião de 21/12, ou o Comitê começa do zero, com só 1 de 88 confirmada?',
       },
       {
+        id: 'decisao-no-tablet',
         titulo: 'A decisão embaixo das colunas no tablet',
-        origem: 'Revisão de acessibilidade do PR E (03/12): a especificação de fidelidade (4.2) põe a zona 6 abaixo das 3 colunas a 768 px',
-        oQueDiz: 'A 768 px, a especificação pede as 3 colunas lado a lado e a decisão (zona 6) abaixo delas.',
-        prototipo:
-          'Até uns 865 px de largura (o iPad em pé, por exemplo), a decisão fica no fim das colunas. Com a coluna verde aberta, escolher um cartão leva a página uns 4.000 px para baixo, até a decisão, e "Confirmar cor" devolve o foco ao cartão. Acima dessa largura, a decisão fica presa ao lado e a página não pula.',
-        paraDecidir: 'Fica assim, ou, até essa largura, a decisão abre logo abaixo do cartão, como no celular (uma coluna só a 768 px)?',
+        hoje: 'No tablet em pé, a área da decisão fica no fim das três colunas. Escolher um município leva a página lá para baixo, e "Confirmar cor" volta para ele.',
+        paraDecidir: 'Fica assim, ou a decisão abre logo abaixo do município escolhido, numa coluna só, como no celular?',
       },
       {
+        id: 'data-do-comite',
         titulo: 'Onde a SPE marca a data do Comitê ordinário',
-        origem: 'Revisão do PR E (03/12): o desenho da Tela 1 não tem esse campo',
-        oQueDiz:
-          'A decisão 40 diz que o Comitê ordinário se reúne em data marcada pela SPE a cada ciclo. O desenho da Tela 1 mostra só o selo "Comitê ordinário", sem a data e sem lugar para marcá-la.',
-        prototipo:
-          'A tela nova do Comitê segue o desenho: o selo diz "Comitê ordinário", sem a data, e saiu o bloco "Datas do Comitê", em que a SPE marcava a data. Nos dados simulados, o ordinário do ciclo atual continua marcado para 08/01/2027.',
-        paraDecidir:
-          'Onde a SPE marca a data: num botão "Marcar data do Comitê" ao lado do selo, na Tela 1, ou no calendário dos ciclos, na Administração (Tela 11)?',
+        hoje: 'A SPE marca a data do Comitê ordinário a cada ciclo, mas o desenho da Tela 1 não tem onde marcar. A tela mostra só "Comitê ordinário", sem a data.',
+        paraDecidir: 'Onde a SPE marca a data: num botão na Tela 1 ou no calendário dos ciclos, nas Configurações do Semáforo (Tela 11)?',
       },
       {
+        id: 'ciclo-de-abertura-da-tela-4',
         titulo: 'Tela 4 · Indicadores para a SPE',
-        origem: 'Desenho V3 (p. 5) e d3 10.5 (p18 e p19); decisões D9 e D10 do plano de 02/12',
-        oQueDiz:
-          'O PDF de telas desenha 3 zonas: as 4 metas, a satisfação média com o agrupamento e as cores da rede por ciclo, cada gráfico com "Ver tabela", os filtros e "Exportar: PDF · planilha". O d3 (p19) cita mais dois indicadores que o PDF de telas não desenha: a convergência entre pesquisa e ocorrências e a distribuição do ICA.',
-        prototipo:
-          'A tela segue o desenho, com o segundo seletor "Média | NPS" (D9) e a convergência e o ICA como zonas 4 e 5, no mesmo padrão (D10). Os vermelhos com plano de ação ganham o "ver os N", com o link de cada nome para a Ficha (d3 p19: "número (x de y) com a lista"). A média e o NPS aparecem com duas casas, como manda o d3 (p9) e a decisão 30; o desenho mostra uma. Só a SPE e a Gerente Operacional abrem a tela (d3 p17 e p18: "Público: SPE"). O filtro "Período" abre no último ciclo fechado (na demonstração, o já publicado), como o desenho; o desenho abre no Ciclo 4 · 2026 publicado e mostra C1 a C4 na zona 3, mas no calendário de 75 dias o Ciclo 4 · 2026 está aberto em 07/12 (vai até 02/01/2027): a tela abre no Ciclo 3 · 2026, e a zona 3 tem 3 barras (C1 a C3); o ciclo aberto aparece como "(aberto)", e nele a cor é a sugerida, como no Comitê, com a marca "a publicar". Como a pesquisa é do município (S10), cada grupo junta as respostas no prazo dos municípios em que ele está, e o filtro Projeto recorta os municípios. Com filtros que não deixam nenhum município, a tela diz isso no lugar das zonas. Com os 4 ciclos por ano (B2), as contagens da zona 3 ficam em linha ("72 · 14 · 2"), como no desenho. Na demonstração, a tela abre quase toda verde: a satisfação por coordenador, por gestora e por projeto sai toda verde, porque cada grupo junta vários municípios, e só por município aparecem o âmbar e o vermelho; o desenho mostra coordenadores em âmbar e em vermelho. Com a nota de 1 a 4 (B1), a satisfação por coordenador fica toda verde no ciclo que abre (de 3,55 a 3,77 no Ciclo 3 · 2026); o âmbar por coordenador aparece no Ciclo 1 · 2026 (Joelma Furtado, 3,22), e o vermelho por coordenador, como no desenho, pede uma história nova nos dados. Na zona 1, o ciclo publicado (Ciclo 3 · 2026) abre com as 4 metas atingidas, e o ciclo aberto também (a taxa de resposta, em 43%, fica com o selo neutro enquanto a pesquisa está aberta); fora da meta ficam as reuniões de escuta do Ciclo 2 · 2026 (99%) e as do Ciclo 2 · 2025 (0%: os dados simulados só têm reuniões a partir de setembro de 2025). O B1 e o B2 não mudam as reuniões de escuta nem os planos do vermelho: se a tela tiver de abrir com âmbar na zona 1, como no desenho, é uma história nova nos dados. A escala é a de 1 a 4 do B1 (verde ≥ 3,25 · amarelo ≥ 2,5); a legenda e o seletor seguem os parâmetros. Na demonstração, a Líder entra pela Tela 5, como no menu do desenho.',
-        paraDecidir:
-          'A tela abre no último ciclo fechado (Ciclo 3 · 2026, 3 barras na zona 3) ou no ciclo aberto (Ciclo 4 · 2026, com a cor só sugerida e as 4 barras do desenho)?',
+        hoje: 'A tela abre no último ciclo fechado (Ciclo 3 de 2026), e o gráfico das cores da rede mostra 3 ciclos. O desenho abre no Ciclo 4, que na demonstração ainda está aberto.',
+        paraDecidir: 'A tela abre no último ciclo fechado, como hoje, ou no ciclo aberto, com a cor ainda só sugerida e as 4 barras do desenho?',
       },
       {
+        id: 'comparacao-por-cor-ou-numero',
         titulo: 'Ficha do município: a comparação dos cartões segue a cor ou o número?',
-        origem: 'Desenho V3, p. 3 (zona 3): o selo cinza de cada indicador',
-        oQueDiz:
-          'Cada cartão compara com o ciclo anterior num selo cinza ("era 3,8", "= era 91%"). O desenho não diz a regra: marca mudança na média que foi de 3,8 a 3,0 (as duas no amarelo) e "=" no cronograma que foi de 91% a 92%.',
-        prototipo:
-          'A seta compara a cor do indicador com a do ciclo anterior: ▼ quando a cor piorou, ▲ quando melhorou e "=" quando a cor ficou a mesma, mesmo que o número tenha mudado (uma média que cai sem sair do amarelo aparece com "=").',
-        paraDecidir:
-          'Vale a cor, como está, ou o número? Pelo número, a seta aparece sempre que o valor com 2 casas muda: a média, o NPS e o cronograma pioram quando caem, e as ocorrências, quando sobem. A resposta à pesquisa continua pela cor.',
+        hoje: 'A seta de cada indicador compara a cor com a do ciclo anterior. Se o número muda e a cor continua a mesma, aparece "=".',
+        paraDecidir: 'A seta segue a cor, como hoje, ou o número, aparecendo sempre que o valor muda? A resposta à pesquisa continuaria pela cor.',
       },
       {
+        id: 'descricao-das-ocorrencias',
         titulo: 'Ficha do município: a Descrição das ocorrências e as abas em telas estreitas',
-        origem: 'Desenho V3, p. 3 (zona 4) e especificação de fidelidade de 02/12, seção 4.2',
-        oQueDiz: 'A tabela de Ocorrências tem 6 colunas (Data, Origem, Tipo, Descrição, Status e Resposta), e as 6 abas ficam numa linha.',
-        prototipo:
-          'As 6 colunas aparecem de cerca de 1125 px em diante (com o menu lateral recolhido; aberto, de 1280 px em diante). Na linha, a Descrição fica em até 2 linhas, e o texto inteiro vai para o "+" da linha: numa coluna estreita, ela ia a 7 linhas, e o desenho tem 1. O "+" fica dentro da célula da Descrição, logo depois do texto, e não numa coluna própria de 40 px, que o desenho não tem: a 1280 px a Descrição passou de 133 para 173 px. Exceção medida: o "+" aparece para todos os perfis sempre que a Descrição está na linha, mesmo quando o texto cabe inteiro (a 1600 e a 1920 px, por exemplo, e aí o detalhe repete o texto da linha), e mostra o texto inteiro; o desenho não tem essa coluna para a SPE e a Líder (sem o "+", o texto cortado ficaria sem acesso). Abaixo de cerca de 1125 px, a Descrição não cabe sem partir palavra (ficaria com 73 px a 1024) e vai para o "+" da linha (exceção da seção 4.2). As 6 abas ficam numa linha de 1280 px em diante; a 1024 px, em duas. No PDF ("Exportar ficha"), a Descrição e os Encaminhamentos das escutas vão sempre.',
+        hoje: 'Na tabela de ocorrências, a descrição ocupa até 2 linhas, e o "+" mostra o texto inteiro. Em tela estreita, ela só aparece pelo "+", e as abas da ficha podem ocupar duas linhas.',
         paraDecidir: 'Confirmar na prévia.',
       },
       {
+        id: 'como-ler-ao-lado',
         titulo: 'Semáforo: o "Como ler esta tela" ao lado a partir de 1700 px',
-        origem: 'Especificação de fidelidade de 02/12 (G8 e D1: "a partir de ~1600 px") e desenho V3, p. 7 e p. 15',
-        oQueDiz:
-          'O "Como ler esta tela" fica numa coluna à direita a partir de ~1600 px. Na Tela 6 e na Tela 11, a Z4 e a Z5 ficam à direita da Z2 e da Z3, e a barra verde fica numa linha.',
-        prototipo:
-          'A coluna do "Como ler" abre a partir de 1700 px, e não a 1600. Com o menu lateral do sistema, a 1600 px ela deixava o painel com ~925 px, menos que a 1280: na Tela 11 e na Tela 6 a Z4 e a Z5 desciam para baixo da Z3, a barra verde da Tela 6 quebrava em 2 linhas e a Descrição saía da tabela da Ficha. De 1600 a 1699 px, o "Como ler" fica fechado embaixo do painel, como abaixo de 1600, e as zonas ficam no arranjo do desenho. Na Tela 11, as colunas das 3 cores ficam na largura da pílula, e o nome de cada indicador fica em até 2 linhas de 1280 px em diante.',
-        paraDecidir: 'Aceitar 1700 px, ou manter 1600 px com o painel mais estreito?',
+        hoje: 'A coluna "Como ler esta tela" só vai para o lado em telas bem largas, um pouco mais do que o previsto no desenho. Antes disso ela fica embaixo, para as outras partes não saírem do lugar.',
+        paraDecidir: 'Fica assim, ou a coluna vai para o lado em telas um pouco menores, deixando o painel mais estreito?',
       },
       {
+        id: 'botao-de-feedback',
         titulo: 'Semáforo: o botão "Dar feedback" em cima do fim das zonas',
-        origem: 'Revisão da prévia de 04/12 (fora do desenho: o botão é do sistema, não da Integra)',
-        oQueDiz: 'O desenho não tem o botão "Dar feedback"; nenhuma zona fica coberta.',
-        prototipo:
-          'O botão fixo "Dar feedback", no canto de baixo à direita, cobre o fim da última zona quando ela chega ao pé da tela: a 1280 x 900 px, "pesquisa aberta até 15/12" no 5º cartão da Z3 da Ficha e "Confirme ou corrija com o município" na Z5 da Tela 9. Rolando a página, o texto aparece. Na decisão presa da Tela 1, já não cobre.',
-        paraDecidir: 'Dar ao fim das telas da Integra um espaço do tamanho do botão, ou levar o botão para o canto de baixo à esquerda nas telas da Integra?',
+        hoje: 'O botão "Dar feedback", fixo no canto de baixo à direita, cobre o fim de algumas telas. Rolando a página, o texto aparece.',
+        paraDecidir: 'Deixar um espaço no fim das telas da Integra ou levar o botão para o canto esquerdo nessas telas?',
       },
       {
+        id: 'titulo-da-tela-11',
         titulo: 'Tela 11: o título em 2 linhas para a caixa da pergunta ficar à direita',
-        origem: 'Desenho V3, p. 15 (cabeçalho), e revisão da prévia de 04/12',
-        oQueDiz:
-          'O título "Administração · parâmetros do Semáforo" fica numa linha, com a caixa "Pergunta que a tela responde" à direita.',
-        prototipo:
-          'O título ("Configurações · parâmetros do Semáforo") vai a 2 linhas a 1280 e a 1440 px, para a caixa ficar à direita, como na Tela 9 (T9-01). Nas outras telas, o título fica numa linha e a caixa encolhe para caber ao lado.',
-        paraDecidir: 'Manter a caixa sempre à direita com o título em 2 linhas, ou o título numa linha com a caixa embaixo dele a 1280 e a 1440 px?',
+        hoje: 'Em telas de notebook, o título da Tela 11 ocupa 2 linhas para a caixa "Pergunta que a tela responde" ficar à direita.',
+        paraDecidir: 'Fica assim, ou o título numa linha só, com a caixa embaixo dele?',
       },
       {
+        id: 'tela-6-fora-do-desenho',
         titulo: 'Tela 6: onde o protótipo saiu do desenho',
-        origem: 'Especificação de fidelidade de 02/12, seção 4.2 (sem rolagem horizontal) e WCAG',
-        oQueDiz:
-          'O desenho põe a Z2 e a Z3 à esquerda e a Z4 e a Z5 à direita, e não marca os campos obrigatórios. A Z5 não tem "Registrar".',
-        prototipo:
-          'Abaixo de 1200 px, a direita desce para baixo da esquerda (com a Z4 e a Z5 lado a lado de 992 px para cima): com o menu lateral do sistema, a 1024 px a coluna "Por que observar" ficava com 61 px e partia as palavras. É a mesma exceção mínima da A6 do Comitê. Abaixo de 768 px, cada linha da Z2 vira um cartão com os mesmos rótulos. A Z1 e a Z2 ficam soltas no painel, sem cartão em volta, como no desenho. Na Z1, os cartões de número têm um pouco menos de espaço dos lados que no desenho, para "observações feitas no semestre" e os municípios ficarem em 2 linhas a 1280 px, como no desenho; a prévia do Indicador 3 fica em 3, como lá. Na Z2, o nome do coordenador fica numa linha só; só de 1280 a 1314 px, com o menu lateral, a coluna da esquerda fica estreita e o nome quebra em duas linhas (1280 px é a largura da foto ao lado do desenho). Dá para pôr o nome numa linha também ali (tabela compacta), mas o "Por que observar" sobe de 3 para 5 linhas: o protótipo ficou com o nome em duas linhas, e o dono escolhe. Com a fonte do navegador maior que a padrão ("Grande" ou "Muito grande"), a Z2 vira cartões, como no celular: a tabela não cabia e o prazo ficava embaixo do "Observar". A Z3 tem a lista "Município" quando o coordenador tem mais de um município em alerta, ou mais de um município na amostra; o desenho não tem esse campo. O registro diz quais campos são obrigatórios, e o motivo da reabertura também. A coluna da direita tem no mínimo 296 px: a 1280 px, com o menu lateral, o título "Relatórios do ciclo · Ciclo 3" quebrava em duas linhas. Com essa largura, a linha do prazo da Z4 quebra antes da data ("(26/10)" na linha de baixo), a 1280 px; no desenho é uma linha só. Na Z4, o "Reabrir" fica embaixo do nome, para o nome e o selo caberem numa linha, e o não enviado de outro ciclo entra com o ciclo; "Ver todos os ciclos" leva aos Relatórios do ciclo. A Z5 não tem o "Registrar" de cada linha: ele fica na tela Tarefas, e a Z5 tem o link "Tarefas".',
-        paraDecidir: 'Confirmar na prévia.',
+        hoje: 'Para nada rolar para o lado, a Tela 6 muda a posição das partes em telas menores. Num tamanho de notebook, o nome do coordenador quebra em 2 linhas.',
+        paraDecidir: [
+          'Confirmar na prévia.',
+          'O nome do coordenador fica em 2 linhas, ou numa só, com "Por que observar" subindo de 3 para 5 linhas?',
+        ],
       },
       {
+        id: 'relatorio-vencido-na-demonstracao',
         titulo: 'Na demonstração, o relatório do Ciclo 3 da coordenadora da porta está vencido',
-        origem: 'Interfaces v4 (Tela 7.1, zona 6, e Tela 7.3); revisão das telas do coordenador de 04/12',
-        oQueDiz:
-          'O desenho da 7.3 (i4 p11) mostra o selo amarelo "Enviar até 26/10 · faltam 4 dias úteis" e o "Rascunho do sistema"; o da 7.1 (i4 p09) mostra, na zona 6, "Abre para conferência em 19/10", com o botão desabilitado.',
-        prototipo:
-          'A coordenadora da porta é a mesma do relatório "não enviado" da Tela 6. Com hoje em 07/12, o Ciclo 3 · 2026 já passou do prazo (26/10): a 7.3 abre a conferência com o selo vermelho "prazo vencido", e a zona 6 da 7.1 avisa "Relatório do Ciclo 3 · 2026 aguarda envio · prazo vencido em 26/10", com o botão ativo. O selo amarelo "faltam N dias úteis" só apareceria entre 20/10 e 26/10.',
-        paraDecidir:
-          '(a) Manter: a 7.3 mostra a conferência com o selo vermelho, e a zona 6 da 7.1, o aviso. (b) Trocar a coordenadora da porta por uma das quatro que enviaram: a zona 6 da 7.1 fica igual ao desenho (botão desabilitado, "abre para conferência em 02/01"), mas a 7.3 abre já como "enviado", só para leitura. Qual das duas?',
+        hoje: 'A coordenadora usada como exemplo não enviou o relatório do Ciclo 3, e o prazo já venceu. Por isso as Telas 7.1 e 7.3 mostram o atraso, diferente do desenho.',
+        paraDecidir: [
+          '(a) Manter: as duas telas mostram o relatório atrasado.',
+          '(b) Trocar por uma coordenadora que já enviou: a Tela 7.1 fica igual ao desenho, mas a 7.3 abre como "enviado", só para leitura.',
+          'Qual das duas?',
+        ],
       },
     ],
   },
@@ -1620,50 +1564,43 @@ const DADOS_ICA: Dado[] = [
   {
     dado: 'Coleções e frentes',
     onde: ['aprender', 'falta'],
-    detalhe:
-      'As coleções já estão cadastradas; o que cada município recebe está no Plano Anual (menu Controle). Cada ano de cada coleção é uma frente (decisão 59), e os anos de cada coleção ainda não estão no cadastro.',
+    detalhe: 'As coleções estão cadastradas, e o que cada município recebe está no Plano Anual (menu Controle). Cada ano de cada coleção é uma frente, e esses anos ainda não estão no cadastro.',
   },
   {
     dado: 'Coordenador de cada projeto',
     onde: ['aprender'],
-    detalhe:
-      'O coordenador de cada projeto do município no Plano Anual e a equipe de cada gerência. Um município pode ter projetos de coordenadores diferentes. A carteira é mantida pela Gerente Operacional; na ausência dela, a SPE registra (decisão 58).',
+    detalhe: 'Está no Plano Anual, junto com a equipe de cada gerência. A Gerente Operacional mantém a carteira; na ausência dela, a SPE.',
   },
   {
     dado: 'Coordenador: atuação e gestora pedagógica',
     onde: ['aprender'],
-    detalhe:
-      'A gerência e a equipe dela. A atuação (Alfabetização + EI, AMMA, Educação Infantil) precisa ser conferida no cadastro. O vínculo de cada coordenador com a sua gestora é mantido pela Gerente Operacional (decisão 64).',
+    detalhe: 'Vêm da gerência e da equipe dela. A atuação precisa ser conferida no cadastro, e a Gerente Operacional mantém o vínculo com a gestora.',
   },
   {
     dado: 'Professores em formação',
     onde: ['aprender'],
-    detalhe: 'A quantidade de professores por segmento nos Registros de Turmas do DAT. A quantidade de alunos serve para conferir valor improvável.',
+    detalhe: 'Quantidade de professores por segmento, nos Registros de Turmas do DAT.',
   },
-  { dado: 'Turmas de formação', onde: ['falta'], detalhe: 'Hoje não há contagem de turmas no sistema.' },
+  { dado: 'Turmas de formação', onde: ['falta'], detalhe: 'Hoje o sistema não conta turmas.' },
   {
     dado: 'Município ativo ou inativo',
     onde: ['aprender'],
-    detalhe:
-      'A caixa "Município ativo" em Cadastros > Municípios (03/12). O inativo fica na carteira e não conta no ICA. Ainda não há a data da mudança nem o motivo.',
+    detalhe: 'Caixa "Município ativo" em Cadastros > Municípios. O inativo fica na carteira e não conta no ICA. Falta a data da mudança e o motivo.',
   },
   {
     dado: 'Gestora de referência',
     onde: ['falta'],
-    detalhe:
-      'Função nova, combinada em 23/11. É o mesmo cadastro para o ICA e o Semáforo. A Gerente Operacional monta a lista, e a SPE aprova a troca (decisão 61).',
+    detalhe: 'Função nova, usada no ICA e no Semáforo. A Gerente Operacional monta a lista, e a SPE aprova a troca.',
   },
   {
     dado: 'Tempo de deslocamento',
     onde: ['falta'],
-    detalhe:
-      'O mesmo tempo do bloco Mobiliza, abaixo: hoje vem do relatório de deslocamento (92 municípios), que é o que o protótipo usa. Na versão real, fica no cadastro de municípios do sistema e o ICA lê de lá; o Mobiliza e a tela de viagens viram um módulo só (decisão 29).',
+    detalhe: 'Hoje vem do relatório de deslocamento (92 municípios). Na versão real, fica no cadastro de municípios, e o ICA lê de lá.',
   },
   {
     dado: 'Pesos, versões e remanejamentos',
     onde: ['falta'],
-    detalhe:
-      'Registro novo no Aprender Sistema, com autor, data e valor anterior (trilha de auditoria). O remanejamento guarda também a data em que passa a valer, escolhida pela SPE (decisão 71).',
+    detalhe: 'Registro novo, com autor, data e valor anterior. O remanejamento guarda a data em que passa a valer.',
   },
 ];
 
@@ -1671,63 +1608,57 @@ const DADOS_SEMAFORO: Dado[] = [
   {
     dado: 'Pesquisa do articulador',
     onde: ['falta'],
-    detalhe:
-      'Os 6 itens (de 1 a 4), a nota de recomendação sobre a parceria e se respondeu no prazo: uma por articulador do município. Na versão real, link sem login, um por articulador; no protótipo, a gestora gera os links e o QR Code simulados ("Enviar pesquisa do ciclo") e a Tela 10 abre cada um. As respostas aparecem na aba Pesquisas da Ficha.',
+    detalhe: 'Os 6 itens (de 1 a 4) e a nota de recomendação, uma resposta por articulador. Na versão real, cada um responde por um link sem login.',
   },
   {
     dado: 'Cronograma cumprido',
     onde: ['aprender'],
-    detalhe: 'Formações previstas e realizadas: as solicitações de formação e os acompanhamentos que já estão no sistema.',
+    detalhe: 'Formações previstas e realizadas: solicitações de formação e acompanhamentos que já estão no sistema.',
   },
   {
     dado: 'Visitas previstas e realizadas',
     onde: ['logistica'],
-    detalhe: 'O pedido de viagem da FRV, quando migrar, diz que visitas aconteceram; a ficha C da visita vem pré-preenchida com ele, e o coordenador completa o registro (D22).',
+    detalhe: 'Quando a FRV migrar, o pedido de viagem mostra as visitas que aconteceram, e o coordenador completa o registro.',
   },
   {
     dado: 'Registros do coordenador e relatório do ciclo',
     onde: ['falta'],
-    detalhe:
-      'Formulários novos: o registro de cada atividade no dia (fichas A a E; a A vem pré-preenchida com o evento do Aprender Sistema, D22) e o relatório do ciclo, um por coordenador, município e ciclo, montado pelo sistema a partir deles. O coordenador só escreve sobre o que não foi realizado; depois do envio, só a gestora pedagógica reabre, e a reabertura fica guardada.',
+    detalhe: 'Formulários novos. O coordenador registra cada atividade no dia, e o sistema monta o relatório do ciclo, um por coordenador, município e ciclo.',
   },
   {
     dado: 'Ocorrências',
     onde: ['falta'],
-    detalhe: 'Registro do comercial e do relacionamento, num fluxo único, com a data e hora do registro e da resposta ao município.',
+    detalhe: 'Registro do Comercial e do Relacionamento, com a data e a hora do registro e da resposta ao município.',
   },
   {
     dado: 'Início dos 32 passos (materiais e boas-vindas)',
     onde: ['falta'],
-    detalhe:
-      'A ordem de fornecimento, a entrega dos materiais, as boas-vindas e o coordenador, registrados pelo Relacionamento e Comercial na Tela 8. É esse registro que abre o município na Tela 7.0 do coordenador.',
+    detalhe: 'Entrega dos materiais e boas-vindas, registradas pelo Relacionamento e Comercial na Tela 8. É o que abre o município para o coordenador.',
   },
   {
     dado: 'Reunião de escuta',
     onde: ['falta'],
-    detalhe:
-      'A data marcada e, depois, a ata (até 5 dias úteis após a reunião): participantes, pauta, encaminhamentos e os números do cronograma confirmados com o município, que valem no lugar dos do relatório. O momento reservado, confidencial, é registrado à parte, no dia da reunião.',
+    detalhe: 'A data marcada e a ata, registrada em até 5 dias úteis. O momento reservado, confidencial, é registrado à parte, no dia.',
   },
   {
     dado: 'Datas do Comitê',
     onde: ['falta'],
-    detalhe: 'A data do Comitê ordinário, marcada pela SPE a cada ciclo, e o Comitê extraordinário, quando a SPE convoca.',
+    detalhe: 'A SPE marca o Comitê ordinário a cada ciclo e convoca o extraordinário.',
   },
   {
     dado: 'Observação de formação',
     onde: ['aprender'],
-    detalhe:
-      'Registrada pela gestora pedagógica na Tela 6 do Semáforo; vai como insumo para o PDI do coordenador na Plataforma DFF (plano de 02/12, pergunta 3). A Ficha do município (aba Observações) mostra as observações já feitas no município, só para leitura; a devolutiva vai para o bloco "Devolutivas recebidas" de "Resultados dos meus municípios" (D21, 03/12).',
+    detalhe: 'A gestora pedagógica registra na Tela 6 do Semáforo. Ela vai para o PDI do coordenador na DFF.',
   },
   {
     dado: 'Vínculo formador × coordenador',
     onde: ['dff'],
-    detalhe:
-      'Para a Tríade: a lista de formadores de cada coordenador vem da DFF, e a gerente confirma, acrescenta ou tira, com registro de quem mudou (decisão 93).',
+    detalhe: 'Usado na Tríade. A lista de formadores vem da DFF, e a gerente confirma ou ajusta.',
   },
   {
     dado: 'Coleções, coordenadores e gestora do município',
     onde: ['aprender', 'falta'],
-    detalhe: 'Coleções e coordenadores vêm do Aprender Sistema; a gestora de referência ainda precisa ser cadastrada.',
+    detalhe: 'Coleções e coordenadores vêm do Aprender Sistema. A gestora de referência ainda precisa ser cadastrada.',
   },
 ];
 
@@ -1735,14 +1666,12 @@ const DADOS_DESLOCAMENTO: Dado[] = [
   {
     dado: 'Tempo de referência de cada município',
     onde: ['falta'],
-    detalhe:
-      'Hoje vem do relatório de deslocamento (92 municípios), que é o que o protótipo usa. Na versão real, fica no cadastro de municípios do sistema, e o ICA, a Logística e a FRV leem desse cadastro: ninguém guarda uma cópia.',
+    detalhe: 'Hoje vem do relatório de deslocamento (92 municípios). Na versão real, fica no cadastro de municípios, e o ICA, a Logística e a FRV leem de lá.',
   },
   {
     dado: 'Viagens registradas',
     onde: ['aprender'],
-    detalhe:
-      'A tela de viagens do sistema já registra as viagens de cada pessoa. Na versão real, o Mobiliza e a tela de viagens viram um módulo só (decisão 29), e a tela mostra o tempo esperado ao lado do registrado.',
+    detalhe: 'A tela de viagens do sistema já registra. Na versão real, ela se junta ao Mobiliza e mostra o tempo esperado ao lado do registrado.',
   },
 ];
 
@@ -1756,32 +1685,27 @@ interface Destino {
 const DESTINOS: Destino[] = [
   {
     resultado: 'ICA de cada coordenador',
-    vaiPara:
-      'Painéis do ICA na Integra; a Tela 4 do Semáforo, Indicadores para a SPE (distribuição do ICA, meta entre 70 e 130); e, pelo Aprender Sistema, os outros módulos que precisarem.',
+    vaiPara: 'Painéis do ICA, indicadores da SPE no Semáforo e outros módulos que precisarem.',
   },
   {
     resultado: 'Remanejamento aplicado',
-    vaiPara:
-      'Volta para a carteira no Aprender Sistema (Plano Anual), o mesmo cadastro que as outras telas usam. Não fica uma cópia na Integra.',
+    vaiPara: 'A carteira no Plano Anual do Aprender Sistema, sem cópia na Integra.',
   },
   {
     resultado: 'Cor do Semáforo',
-    vaiPara:
-      'Comitê de Satisfação Municipal e quem age em cada cor, com as tarefas e os prazos: a gestora de referência; no amarelo, também os coordenadores dos projetos; no vermelho, também a gestora pedagógica. Pelo Aprender Sistema, os outros módulos, como o comercial e o relacionamento. Os avisos chegam no sistema e por e-mail institucional (decisão 83).',
+    vaiPara: 'O Comitê e quem age em cada cor: a gestora de referência; no amarelo, também os coordenadores; no vermelho, também a gestora pedagógica. Vai também para outros módulos, como o comercial. Os avisos chegam no sistema e por e-mail.',
   },
   {
     resultado: 'Resposta do articulador',
-    vaiPara: 'Semáforo e Tríade, a avaliação do coordenador, ao mesmo tempo (combinado em 23/11).',
+    vaiPara: 'O Semáforo e a Tríade (a avaliação do coordenador), ao mesmo tempo.',
   },
   {
     resultado: 'Observação de formação e relatório de visita',
-    vaiPara:
-      'A observação nasce no sistema (Tela 6) e vai como insumo para o PDI do coordenador na Plataforma DFF (plano de 02/12, pergunta 3). O relatório de visita vai para o PDI (PDF do Semáforo, seção 9).',
+    vaiPara: 'O PDI do coordenador, na Plataforma DFF.',
   },
   {
     resultado: 'Tempo de deslocamento de cada município',
-    vaiPara:
-      'Componente "Tempo de deslocamento" do ICA, somado por coordenador; a tela de viagens, com o tempo esperado ao lado do registrado; e, quando migrarem, a Logística e a FRV.',
+    vaiPara: 'O ICA, somado por coordenador, e a tela de viagens. Quando migrarem, também a Logística e a FRV.',
   },
 ];
 
@@ -1796,21 +1720,30 @@ const PARTES = [
 
 const CARTAO = 'rounded border border-[#8c8c8c] p-3';
 
-function CartaoPonto({ p }: { p: Ponto }): JSX.Element {
+function CartaoPonto({ p }: { p: PontoAberto }): JSX.Element {
+  const idDoTitulo = `ponto-${p.id}`;
   return (
-    <article className={CARTAO}>
-      <Title level={4} style={{ fontSize: 16, marginBottom: 4 }}>
+    <article className={CARTAO} aria-labelledby={idDoTitulo}>
+      <Title level={4} id={idDoTitulo} style={{ fontSize: 16, marginBottom: 4 }}>
         {p.titulo}
       </Title>
-      <p className="mb-2 text-sm italic">{p.origem}</p>
       <dl className="m-0 grid gap-y-1">
-        <dt className="font-semibold">O que dizem</dt>
-        <dd className="m-0 mb-1">{p.oQueDiz}</dd>
-        <dt className="font-semibold">Como o protótipo resolveu por enquanto</dt>
-        <dd className="m-0 mb-1">{p.prototipo}</dd>
+        <dt className="font-semibold">Hoje</dt>
+        <dd className="m-0 mb-1">{p.hoje}</dd>
         <dt className="font-semibold">Para decidir</dt>
-        <dd className="m-0">{p.paraDecidir}</dd>
+        <dd className="m-0">
+          {typeof p.paraDecidir === 'string' ? (
+            p.paraDecidir
+          ) : (
+            <ul className="m-0 list-disc pl-5">
+              {p.paraDecidir.map((q) => (
+                <li key={q}>{q}</li>
+              ))}
+            </ul>
+          )}
+        </dd>
       </dl>
+      <RespostaDoPonto titulo={p.titulo} idDoTitulo={idDoTitulo} />
     </article>
   );
 }
@@ -1820,7 +1753,7 @@ function TemasDosPontos(): JSX.Element {
   return (
     <>
       {TEMAS.map((tema) => {
-        const pontos = tema.pontos.filter((p) => p.decidido === undefined);
+        const pontos = tema.pontos.filter((p): p is PontoAberto => p.decidido === undefined);
         if (pontos.length === 0) return null;
         return (
           <section key={tema.id} aria-labelledby={tema.id} className="mt-6">
@@ -1829,7 +1762,7 @@ function TemasDosPontos(): JSX.Element {
             </Title>
             <div className="grid gap-3">
               {pontos.map((p) => (
-                <CartaoPonto key={p.titulo} p={p} />
+                <CartaoPonto key={p.id} p={p} />
               ))}
             </div>
           </section>
@@ -1907,15 +1840,10 @@ function Selo({ cor, children }: { cor: Acao | 'aberta'; children: string }): JS
   );
 }
 
-function CelulaQuemVe({ celula }: { celula: Celula }): JSX.Element {
-  return (
-    <span className="flex flex-col items-start gap-1">
-      {celula.faz !== undefined && <Selo cor={celula.faz}>{ACOES[celula.faz]}</Selo>}
-      {celula.aberta !== undefined && <Selo cor="aberta">{`Em aberto (${celula.aberta})`}</Selo>}
-      {celula.nota !== undefined && <span>{celula.nota}</span>}
-      {celula.decisao !== undefined && <span className="text-xs">(decisão {celula.decisao})</span>}
-    </span>
-  );
+/** Só o selo: o que cada cargo faz, ou "Em aberto". */
+function CelulaQuemVe({ celula }: { celula: Celula }): JSX.Element | null {
+  if (celula.aberta !== undefined) return <Selo cor="aberta">Em aberto</Selo>;
+  return celula.faz === undefined ? null : <Selo cor={celula.faz}>{ACOES[celula.faz]}</Selo>;
 }
 
 /**
@@ -1958,34 +1886,9 @@ function MatrizQuemVe(): JSX.Element {
   );
 }
 
-/** As telas da matriz em que a pergunta aparece. */
-function telasDaPergunta(id: string): string[] {
-  return TELAS.filter((t) => PAPEIS.some((p) => QUEM_VE[t].quem[p.chave].aberta === id)).map(
-    (t) => `${QUEM_VE[t].titulo} (${QUEM_VE[t].modulo})`,
-  );
-}
-
 function QuemVeOQue(): JSX.Element {
   return (
     <>
-      <p>
-        No protótipo, quem entra na Integra vê tudo (decisão de 24/11). Na versão real, cada cargo verá só o que é
-        seu. Os cartões abaixo, um por tela, mostram o que os documentos de requisitos, a reunião de 23/11 e as
-        decisões do dono já dizem. O que está marcado <strong>Em aberto</strong> é para decidir no dia 21. Os cargos têm
-        os nomes da decisão 87; nos textos e nos alertas, a &ldquo;gestora pedagógica&rdquo; de um coordenador é a
-        Gerente Pedagógica dele.
-      </p>
-      <p>
-        Exceção desde 03/12/2026: o ICA já tem trava de verdade no protótipo. Abrem o ICA a SPE, as 5 gerentes da
-        Superintendência e os superusuários; as Configurações do ICA e o Comparativo, só a SPE e os superusuários. Desde
-        07/12, os cartões do ICA abaixo mantêm a Líder do NFP, com acesso aos dados (documento do ICA).
-        A Diretoria segue a Líder do NFP: abre o ICA, não abre Pesos, Comparativo nem Configurações (decisão do dono de 04/12).
-      </p>
-      <p>
-        Também desde 03/12/2026, cada ferramenta tem a sua página Configurações, último item do menu, que só a SPE e os
-        superusuários abrem: as do ICA (pesos e faixas), as do Semáforo (a antiga Administração, Tela 11) e as do
-        Mobiliza (só leitura). Na versão real, as do Semáforo são também da Gerente Operacional (07/12).
-      </p>
       <ul className="m-0 mb-4 grid list-none gap-1 p-0" aria-label="O que quer dizer cada palavra dos cartões">
         {LEGENDA.map((l) => (
           <li key={l.chave}>
@@ -1995,45 +1898,25 @@ function QuemVeOQue(): JSX.Element {
       </ul>
       <MatrizQuemVe />
       <p className="mt-3">
-        O Comitê de Satisfação Municipal não é um cargo: são a SPE, a Gerente Operacional e as Gerentes Pedagógicas
-        juntas. Sem conta no sistema, por link: articuladores e secretários municipais respondem à pesquisa; o
-        formador responde à Tríade sem se identificar. O Relacionamento e o Comercial registram ocorrências com
-        login, na Tela 8 (a decisão 22 caiu no plano de 02/12).
+        O Comitê de Satisfação Municipal reúne a SPE, a Gerente Operacional e as Gerentes Pedagógicas.
+        Articuladores e secretários municipais respondem à pesquisa por link, sem conta, e o formador responde à
+        Tríade sem se identificar. O Relacionamento e o Comercial registram ocorrências com login, na Tela 8.
       </p>
-
-      <section aria-labelledby="quem-ve-decidido" className="mt-6">
-        <Title level={3} id="quem-ve-decidido" style={{ fontSize: 18 }}>
-          Já decidido
-        </Title>
-        <p>
-          Inclui as respostas do dono de 25/11 e 26/11 (decisões 30 a 93; a 94 caiu no plano de 02/12).
-        </p>
-        <ul className="m-0 grid list-none gap-3 p-0">
-          {DECIDIDO.map((d) => (
-            <li key={d.numero} className={CARTAO}>
-              <Selo cor="ve">{`Decidido (decisão ${d.numero})`}</Selo>
-              <p className="m-0 mt-1">{d.texto}</p>
-            </li>
-          ))}
-        </ul>
-      </section>
 
       <section aria-labelledby="quem-ve-aberto" className="mt-6">
         <Title level={3} id="quem-ve-aberto" style={{ fontSize: 18 }}>
-          Em aberto — decidir no dia 21
+          Em aberto: decidir no dia 21
         </Title>
         <ul className="m-0 grid list-none gap-3 p-0">
-          {PERGUNTAS_EM_ABERTO.map((p) => {
-            const telas = telasDaPergunta(p.id);
-            return (
-              <li key={p.id} className={CARTAO}>
-                <Selo cor="aberta">{`${p.rotulo}: em aberto — decidir no dia 21`}</Selo>
-                <p className="m-0 mt-1 font-semibold">{p.pergunta}</p>
-                {p.porque !== undefined && <p className="m-0 mt-1">{p.porque}</p>}
-                {telas.length > 0 && <p className="m-0 mt-1 text-sm">Nos cartões: {telas.join(', ')}.</p>}
-              </li>
-            );
-          })}
+          {PERGUNTAS_EM_ABERTO.map((p) => (
+            <li key={p.id} className={CARTAO}>
+              <p id={`pergunta-${p.id}`} className="m-0 font-semibold">
+                {p.pergunta}
+              </p>
+              {p.porque !== undefined && <p className="m-0 mt-1">{p.porque}</p>}
+              <RespostaDoPonto titulo={p.pergunta} idDoTitulo={`pergunta-${p.id}`} />
+            </li>
+          ))}
         </ul>
       </section>
     </>
@@ -2042,20 +1925,14 @@ function QuemVeOQue(): JSX.Element {
 
 export default function ParaValidarPage(): JSX.Element {
   return (
-    <section aria-labelledby="integra-titulo-tela" className="max-w-5xl">
+    // `pb-16`: folga no fim para o botão fixo "Dar feedback" não cobrir o que está no pé da página.
+    <section aria-labelledby="integra-titulo-tela" className="max-w-5xl pb-16">
       <Title level={1} id="integra-titulo-tela" style={{ fontSize: 26, marginBottom: 8 }}>
         Para validar no dia 21
       </Title>
       <p>
-        Pauta da reunião de validação de 21/12/2026 (era 07/12; a demonstração continua com o &ldquo;hoje&rdquo; de
-        07/12/2026). Aqui estão os itens marcados como <strong>sugestão</strong> nos documentos de requisitos do ICA e do
-        Semáforo (não estavam na primeira proposta), os pontos que ficaram em aberto na reunião de 23/11 e os lugares em
-        que os documentos não fecham a conta ou se contradizem. Para cada um, o que o protótipo fez por enquanto e o que
-        falta decidir. O que já tem resposta saiu da pauta.
-      </p>
-      <p>
-        As páginas citadas como &ldquo;d3 pN&rdquo; são do Desenho da Plataforma V3 do Semáforo (03/12/2026), o gabarito
-        desta pauta; &ldquo;i4 pN&rdquo; e &ldquo;Interfaces v4&rdquo; são do PDF de telas.
+        Pauta da reunião de validação de 21/12/2026: o que ainda falta decidir sobre o protótipo. Na demonstração, a data
+        de hoje é 07/12/2026.
       </p>
       <p className="mb-4">
         <Link to="/integra">Voltar para a Integra</Link>
@@ -2075,7 +1952,7 @@ export default function ParaValidarPage(): JSX.Element {
         <Title level={2} id={PARTES[0].id} style={{ fontSize: 22 }}>
           {PARTES[0].titulo}
         </Title>
-        <p>Só o que o Desenho da Plataforma V3 deixa em aberto e o que o dono ainda não decidiu.</p>
+        <p>Responda no campo de cada ponto. As respostas ficam gravadas com o seu nome.</p>
         <TemasDosPontos />
       </section>
 
@@ -2091,10 +1968,8 @@ export default function ParaValidarPage(): JSX.Element {
           {PARTES[2].titulo}
         </Title>
         <p>
-          O Aprender Sistema junta os dados de todos os módulos e entrega para as ferramentas: nenhuma ferramenta tem
-          cadastro próprio. O protótipo usa dados simulados com o mesmo formato do cadastro real, para que trocar o
-          simulado pelo real seja só trocar a fonte. Abaixo, onde cada dado está hoje. Os marcados &ldquo;Não existe
-          ainda&rdquo; são a lista do que precisa ser cadastrado para a versão real.
+          O Aprender Sistema junta os dados de todos os módulos, e nenhuma ferramenta tem cadastro próprio. O protótipo
+          usa dados simulados. Abaixo, onde cada dado está hoje.
         </p>
         <ListaDeDados titulo="ICA" id="validar-origem-ica" dados={DADOS_ICA} />
         <ListaDeDados titulo="Semáforo" id="validar-origem-semaforo" dados={DADOS_SEMAFORO} />

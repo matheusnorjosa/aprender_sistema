@@ -71,9 +71,9 @@ export default function RegrasDoCalculo(): JSX.Element {
 
       <section aria-labelledby="deslocamento-decidido">
         <Title level={2} id="deslocamento-decidido" style={TITULO}>
-          O que o dono decidiu sobre o relatório
+          Decisões do Projeto sobre o relatório
         </Title>
-        <ul aria-label="O que o dono decidiu sobre o relatório" className="m-0 list-disc space-y-2 pl-5">
+        <ul aria-label="Decisões do Projeto sobre o relatório" className="m-0 list-disc space-y-2 pl-5">
           {DECIDIDO_PELO_DONO.map((t) => (
             <li key={t}>{t}</li>
           ))}

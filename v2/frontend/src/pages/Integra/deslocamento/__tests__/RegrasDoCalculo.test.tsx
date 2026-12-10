@@ -45,7 +45,7 @@ describe('Deslocamento — como o tempo é calculado', { timeout: 60000 }, () =>
     await abrir();
     // As três divergências do relatório foram decididas em 25/11: a seção "para confirmar" vira "o que o dono decidiu".
     expect(screen.queryByRole('list', { name: 'Para confirmar com quem fez o relatório' })).not.toBeInTheDocument();
-    const lista = screen.getByRole('list', { name: 'O que o dono decidiu sobre o relatório' });
+    const lista = screen.getByRole('list', { name: 'Decisões do Projeto sobre o relatório' });
     expect(within(lista).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
       'Só por terra: valem os 23 municípios do grupo que o relatório lista (17 do Ceará, 2 da Paraíba e 4 avulsos), não os 16 da página 1 (decisão 53).',
       'Craíbas-AL (18h00 de ida e volta) fica em Longo, pelo limite do próprio relatório, e não em Muito longo, como a tabela escreve (decisão 54).',

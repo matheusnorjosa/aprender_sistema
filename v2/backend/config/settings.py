@@ -565,8 +565,9 @@ REST_FRAMEWORK = {
         "change_password": "20/min",
         # OAuth connect (GAP-3): conectar conta Google no /pre-agenda, anti-abuso por usuario.
         "oauth": "10/hour",
-        # Botão "Dar feedback" (11/11/2026): por pessoa, contra envio em rajada.
-        "feedback": "20/hour",
+        # Botão "Dar feedback" (11/11/2026): por pessoa, contra envio em rajada. 120 desde 10/12/2026: a tela
+        # "Para validar no dia 21" grava cada resposta como feedback e tem mais de 40 pontos.
+        "feedback": "120/hour",
         # Ponte CON-11: o Apps Script lê 6 abas a cada 15 min (24/h), com folga para rodada manual.
         "ponte_planilha": "120/hour",
     },

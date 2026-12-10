@@ -83,6 +83,7 @@ related: []                   # links a specs/ADRs relacionados
 | [notificacoes.spec.md](./backend/notificacoes.spec.md) | sistema 32 Passos | canonical |
 | [deslocamento.spec.md](./backend/deslocamento.spec.md) | deslocamento (gate owner-or-delegate, #1454) | canonical |
 | [dev-tools.spec.md](./backend/dev-tools.spec.md) | catálogo de seeds (CP-08) | canonical |
+| [ponte-planilha.spec.md](./backend/ponte-planilha.spec.md) | rota de leitura da agenda para o projeto.planilha (CON-11) | canonical |
 
 ### `frontend/` — pages, hooks, api clients
 

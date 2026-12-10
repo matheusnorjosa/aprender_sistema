@@ -78,7 +78,7 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v5
         with:
-          python-version: '3.12'
+          python-version-file: .python-version
 
       # Unica dependencia do job. Os portoes de doc leem o cabecalho das specs com
       # o PyYAML (`v2/backend/scripts/doc_frontmatter.py`, FER-64) e o check dos
@@ -248,7 +248,7 @@ jobs:
       - name: Set up Python 3.12
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v5
         with:
-          python-version: "3.12"
+          python-version-file: .python-version
           cache: pip
           cache-dependency-path: v2/backend/requirements-dev.txt
 

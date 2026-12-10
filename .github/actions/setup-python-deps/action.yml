@@ -7,8 +7,9 @@ description: 'Install Python and pip dependencies with download caching'
 
 inputs:
   python-version:
-    description: 'Python version'
-    default: '3.12'
+    # Vazio = a versão do .python-version da raiz, a fonte única (#1965). Um valor aqui vence o arquivo.
+    description: 'Python version (vazio = .python-version)'
+    default: ''
   requirements:
     description: 'Space-separated list of requirements files to install'
     default: 'requirements.txt'
@@ -22,6 +23,7 @@ runs:
     - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v5
       with:
         python-version: ${{ inputs.python-version }}
+        python-version-file: .python-version
         cache: 'pip'
         cache-dependency-path: |
           ${{ inputs.working-directory }}/requirements*.txt

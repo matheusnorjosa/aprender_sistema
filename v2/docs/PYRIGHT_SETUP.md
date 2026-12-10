@@ -2,7 +2,7 @@
 
 **Projeto**: Aprender Sistema v2
 **Type Checker**: Pyright 1.1.382 (`v2/backend/requirements-dev.txt:42`)
-**Python**: 3.12 (`pythonVersion` em `v2/backend/pyproject.toml`; CI em `python-version` de `.github/actions/setup-python-deps/action.yml`)
+**Python**: 3.12 (`pythonVersion` em `v2/backend/pyproject.toml`; CI no `.python-version` da raiz, lido por `python-version-file` em todos os `setup-python` dos workflows e na ação `setup-python-deps`, #1965)
 **Última Atualização**: 24 de julho de 2026 — revisão contra a config real
 
 ---

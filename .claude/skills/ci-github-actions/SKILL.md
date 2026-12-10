@@ -14,18 +14,18 @@ description: CI/CD do AS v2 (GitHub Actions). Use ao editar workflows, destravar
 
 ## Arquitetura
 
-- **`ci.yaml`** orquestra o backend: `backend-impact` decide se a suíte roda (PR sem impacto em backend pula os jobs pesados); chama o reusable **`_backend-test.yml`** para `backend-tests-core` e `backend-tests-devtools` (`-n auto --dist loadscope`; o agregador `[required]` é `backend tests (runner)`), faz `coverage combine` (gate **≥85%**) e roda `backend-migrate-integrity`.
+- **`ci.yaml`** orquestra o backend: `backend-impact` decide se a suíte roda (PR sem impacto em backend pula os jobs pesados); chama o reusable **`_backend-test.yml`** para `backend-tests-core` e `backend-tests-devtools` (`-n auto --dist loadscope`; o agregador é `[backend] backend tests (runner)`), faz `coverage combine` (gate **≥85%**) e roda `backend-migrate-integrity`; o check exigido é `[required] backend`.
 - **`frontend-ci.yml`**: portão por pasta (`changes`: PR sem frontend pula os jobs pesados), build/lint, react-doctor (exige `--offline`), Vitest só do que o PR muda (`vitest related` + testes alterados + as guardas que leem o disco; dependência/config mudou = suíte toda em 3 partes), `[info] lighthouse CI` e o relatório no PR.
-- **`ci-noturna.yml`** (P11, 07–08/12/2026): Vitest completo com o piso de cobertura, o checklist (meta/a11y/security), o docker parity do backend e o e2e journeys (informativo) saíram do PR e rodam às 03:17 na ponta da `main`, só se ela mudou desde a última execução verde. Vermelho abre a issue "CI noturna vermelha"; verde fecha. O `promote.yml` exige essa execução verde no commit da release.
-- Segurança/infra: `security-scan.yml`, `dependency-review-scorecard.yml`, `strict-security-headers.yml`, `architecture-guardrails.yml`, `docs-quality.yml`, `staging-gate-audit.yml`.
+- **`ci-noturna.yml`** (P11, 07–08/12/2026): Vitest completo com o piso de cobertura, o checklist (meta/a11y/security), o docker parity do backend e o e2e journeys (informativo) saíram do PR e rodam depois de cada merge na `main` que muda código (merge só de docs ou de agente não dispara, nem o `deploy.yaml`; em rajada, só a ponta); o agendado das 03:17 é rede de segurança e pula se o último commit que mudou código (o do último build do `deploy.yaml`) já está verde. Vermelho abre a issue "CI noturna vermelha"; verde fecha. O `promote.yml` exige essa execução verde no commit da release.
+- Segurança/infra: `security-scan.yml` (inclui dependency review e scorecard), `pr-guardrails.yml` (docs, arquitetura, drift da matriz RBAC, bats, mkdocs, actionlint), `strict-security-headers.yml` e `semanal.yml` (que chama este e a rodada semanal do `security-scan.yml`), `staging-gate-audit.yml`.
 - **`deploy.yaml`** (*Build, sign and release*): pós-merge, **não deploya** — build/scan/push + cosign + tag/release. Prod muda por `promote.yml` (gate `production`) + agente pull-based na VM01 (ADR-018).
 - Monitoramento agendado (não bloqueia): `backend-xdist-canary.yml`.
 
 ## Checks `[required]` (precisam estar verdes p/ merge)
 
-No ruleset `Protect main` (12, conferido em 08/12/2026; strict "branch atualizada" **desligado**): `tests` (agregador de `backend impact`, `backend tests (runner)`, `backend typecheck (pyright)` e `backend migrate-integrity`) · `lint` · `backend rbac-lint` · `build/lint do frontend` (agregador de `frontend lint e build` e do Vitest) · `react doctor quality gate` · `docs quality (links + frontmatter)` · `staging gate evidence` · `architecture dependency guardrails` · `dependency review` · `Python Dependencies` · `Frontend Dependencies` · `Secret Detection`. Fora do PR: `docker parity` e `e2e journeys` (CI noturna) e `Container Scan` (semanal; o Trivy do `deploy.yaml` barra a tag a cada merge). Lista viva: `gh api repos/matheusnorjosa/aprender_sistema/rulesets/14563257`; política: `docs/operations/ci-check-policy.md`.
+No ruleset `Protect main` (5, conferido em 09/12/2026, Plano 25; strict "branch atualizada" **desligado**). Cada workflow de PR tem um agregador `[required] X` com `if: always()`, e o ruleset exige só os agregadores: `[required] backend` (`ci.yaml`: `[backend] tests`, que agrega `backend impact`, `backend tests (runner)`, `backend typecheck (pyright)` e `backend migrate-integrity`; `[backend] lint`; `[backend] backend rbac-lint`; `prod compose contract`) · `[required] frontend` (`frontend-ci.yml`: `[frontend] build/lint do frontend`, agregador de `frontend lint e build` e do Vitest; `[frontend] react doctor quality gate`) · `[required] seguranca` (`security-scan.yml`: `[seguranca] Python Dependencies`, `Frontend Dependencies`, `Secret Detection`, `dependency review`) · `[required] guardrails` (`pr-guardrails.yml`: `[guardrails] docs (...)` e `[guardrails] arquitetura (...)` em todo PR; drift da matriz RBAC, bats, mkdocs e actionlint quando a pasta muda) · `[required] staging gate evidence`. Fora do PR: `docker parity` e `e2e journeys` (CI noturna) e `Container Scan` (semanal; o Trivy do `deploy.yaml` barra a tag a cada merge). Lista viva: `gh api repos/matheusnorjosa/aprender_sistema/rulesets/14563257`; política: `docs/operations/ci-check-policy.md`.
 
-> Se `backend-impact` der `backend_changed=false`, os jobs de teste backend ficam **skipping** (correto p/ PR que não toca `v2/backend/`) e o agregador `tests` fica verde.
+> Se `backend-impact` der `backend_changed=false`, os jobs de teste backend ficam **skipping** (correto p/ PR que não toca `v2/backend/`) e o agregador `[backend] tests` fica verde.
 
 ## Procedimento: deixar um PR verde
 
@@ -37,7 +37,7 @@ No ruleset `Protect main` (12, conferido em 08/12/2026; strict "branch atualizad
 
 ## Staging gate — marcadores EXATOS (literais)
 
-`staging-gate-audit.yml` roda em **todo** PR para `main` (sem filtro de `paths:`); o script `v2/infra/scripts/staging-gate-scope.sh` (SSOT do escopo) exige os marcadores quando o PR muda **runtime**: `v2/backend/{apps/,config/,requirements.txt}`, `v2/frontend/{src/,public/,Dockerfile.prod}` ou `v2/infra/{docker-compose*.yml,Dockerfile*,scripts/smoke_test_staging.sh}`, descontados os arquivos só de teste (`tests/`, `__tests__/`, `test_*.py`, `conftest*.py`, `*.test|spec.*`). PR só de frontend `src/` **exige**; PR só de `ci.yaml`/`_backend-test.yml`/docs **não**. Quando exige, cobra no **corpo do PR** os 3 marcadores **literais** (regex sem acento):
+`staging-gate-audit.yml` roda em **todo** PR para `main` (sem filtro de `paths:`); o script `v2/infra/scripts/staging-gate-scope.sh` (SSOT do escopo) exige os marcadores quando o PR muda **runtime**: `v2/backend/{apps/,config/,requirements.txt,requirements-prod.txt}`, `v2/frontend/{src/,public/,Dockerfile.prod}` ou `v2/infra/{docker-compose*.yml,Dockerfile*,scripts/smoke_test_staging.sh}`, descontados os arquivos só de teste (`tests/`, `__tests__/`, `test_*.py`, `conftest*.py`, `*.test|spec.*`). PR só de frontend `src/` **exige**; PR só de `ci.yaml`/`_backend-test.yml`/docs **não**. Quando exige, cobra no **corpo do PR** os 3 marcadores **literais** (regex sem acento):
 
 - `- [x] make staging-full executado com sucesso (8/8 PASS)`
 - `- [x] Evidencia anexada no PR`  ← **"Evidencia" SEM acento**
@@ -86,6 +86,8 @@ Dois fatos deste repo que a calibragem precisa saber:
 
 - **`[required]` no nome não é enforcement.** Medido em 2026-08-26: 19 jobs
   declaram, o ruleset da `main` exige 10. `check_required_checks.py` expõe a
-  divergência em todo PR; promover é ação de admin.
+  divergência em todo PR; promover é ação de admin. Desde o Plano 25 (09/12/2026) só os 5
+  agregadores levam `[required]`, e os 5 estão no ruleset (0 rótulos falsos); o script segue
+  vigiando o drift.
 - **Cron não é visto.** `ci-runtime-telemetry` (já removido) falhou 26 execuções seguidas sem
   ninguém notar — é `schedule`-only e não aparece em PR nenhum.

@@ -12,7 +12,7 @@ Run in order; the audit is DONE only when every step passes.
 1. **Lint passes** — deterministic pre-pass:
    `cd v2/backend && python scripts/rbac_lint.py apps/` (exit 1 = finding).
    It bans `user.groups.filter(name=...)` and `Is<Role>` classes outside the
-   whitelist. Same job as CI `[required] backend rbac-lint`. It is this skill's
+   whitelist. Same job as CI `[backend] backend rbac-lint`. It is this skill's
    only scanner: IDOR and CSV injection were measured as scanners and failed
    (0% precision); prove what the lint cannot decide with a test.
 2. **Every ViewSet has explicit `permission_classes`** — enumerate the ViewSets
@@ -32,7 +32,7 @@ Run in order; the audit is DONE only when every step passes.
      Expect 403 only where the design is "exists but you may not act on it".
 4. **Secrets/config** — no hardcoded keys; production flags set (see A05);
    `.gitignore` blocks the secret files (see Secrets Management). Leave secret
-   scanning to CI `[required] Secret Detection` (gitleaks + TruffleHog) and
+   scanning to CI `[seguranca] Secret Detection` (gitleaks + TruffleHog) and
    GitHub push protection; no local secret scanner run.
 
 DONE = steps 1–4 all pass for the code under review.

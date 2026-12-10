@@ -287,7 +287,7 @@ documentação no docblock do módulo.
 | `RBAC-data-scope-allowed`   | Filtro de escopo de dados (não authz)                  |
 | `RBAC-migration-allowed`    | Mutação de grupos em migration, justificada (V003 — `MigrationLintVisitor._has_noqa_marker`, `rbac_lint.py`) |
 
-**CI job**: `[required] backend rbac-lint` em `.github/workflows/ci.yaml` — falha o PR automaticamente.
+**CI job**: `[backend] backend rbac-lint` em `.github/workflows/ci.yaml` — falha o PR automaticamente.
 
 **Self-test**: `apps/core/tests/test_rbac_lint.py` valida que o lint aceita o baseline atual e rejeita os padrões proibidos (**36 testes** em 2026-10-19).
 

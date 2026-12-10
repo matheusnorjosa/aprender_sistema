@@ -98,7 +98,10 @@ services:
       INCLUDE_DEV_TOOLS: "false"
       SERVICE_NAME: web
     ports:
-      - "${BACKEND_HOST_PORT:-8000}:8000"
+      # #1660: so no host (deployer/apply.sh confere em 127.0.0.1). Sem o bind, o gunicorn atende a
+      # internet em texto claro, fora do TLS e do limit_req do nginx; o frontend e o Prometheus
+      # chegam pela rede Docker (web:8000), sem precisar desta porta.
+      - "127.0.0.1:${BACKEND_HOST_PORT:-8000}:8000"
     depends_on:
       redis:
         condition: service_started
@@ -106,7 +109,9 @@ services:
       migrate:
         condition: service_completed_successfully
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/api/readyz/"]
+      # 16 conexoes novas em /api/readyz/ (cada uma pode cair em um worker diferente): um worker mudo
+      # reprova. O curl de um pedido so passou por 20 min com um worker travado (09/12/2026).
+      test: ["CMD", "python", "/app/infra/scripts/healthcheck_web.py"]
       interval: 30s
       timeout: 10s
       retries: 3

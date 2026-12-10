@@ -53,8 +53,8 @@ make architecture-guardrails
 ## CI
 
 Workflow obrigatório:
-- `.github/workflows/architecture-guardrails.yml`
-- check name: `[required] architecture dependency guardrails`
+- `.github/workflows/pr-guardrails.yml`
+- check name: `[guardrails] arquitetura (import-linter + dependency-cruiser)` (via `[required] guardrails`)
 
 Artifacts gerados:
 - `architecture-backend.log`

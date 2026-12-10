@@ -19,9 +19,8 @@ on:
       - ".github/workflows/backend-xdist-canary.yml"
       - ".github/workflows/_backend-test.yml"
       - "v2/scripts/xdist_canary_report.py"
-      - "docs/operations/ci-backend-xdist-canary.md"
-      - "docs/operations/ci-backend-xdist-stabilization-backlog.md"
-      - "docs/operations/ci-check-policy.md"
+      # Sem docs aqui (Plano 25): editar a política de checks ou o runbook não muda o que o canary
+      # roda, e cada disparo é a suíte inteira num banco migrado. Para testar à mão: workflow_dispatch.
 
 permissions:
   # `issues: write` movido p/ o job canary-report (unico que comenta na issue);

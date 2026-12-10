@@ -11,7 +11,7 @@ DUAS DIVERGENCIAS, CALIBRAGEM OPOSTA — e a diferenca e quem consegue consertar
 
 1. **Exigido pelo ruleset, mas nenhum job produz.** BLOQUEIA.
    Um context exigido que ninguem emite deixa o PR «Expected» para sempre e
-   trava merge — foi o trap que `docs-quality.yml` documenta em comentario. E
+   trava merge — foi o trap que `pr-guardrails.yml` documenta em comentario. E
    preciso, e raro (hoje: zero), e conserta-se DENTRO do PR: alguem renomeou um
    job. Bloquear sobre baseline limpo e barato.
 
@@ -42,6 +42,7 @@ Verifica que:
 from __future__ import annotations
 
 import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -150,6 +151,23 @@ def test_sem_acesso_a_api_avisa_e_sai_zero(tmp_path):
     r = _run(tmp_path, None)  # sem --enforced-from e sem gh disponivel no container
     assert r.returncode == 0, f"falta de API derrubou o build:\n{r.stdout}\n{r.stderr}"
     assert "AVISO" in (r.stdout + r.stderr), "o skip precisa ser barulhento"
+
+
+def test_falhar_sem_leitura_reprova_quando_nao_le_o_ruleset(tmp_path):
+    """Na CI (`--falhar-sem-leitura`), nao ler o ruleset reprova: passar calado
+    esconderia o defeito que este gate vigia (ex.: token sem permissao no privado)."""
+    _monta(tmp_path, {"ci.yml": WF})
+    # PATH vazio: sem `gh`, a leitura do ruleset falha em qualquer maquina.
+    r = subprocess.run(
+        [sys.executable, str(SCRIPT), "--repo-root", str(tmp_path), "--falhar-sem-leitura"],
+        capture_output=True,
+        text=True,
+        check=False,
+        encoding="utf-8",
+        env={**os.environ, "PATH": ""},
+    )
+    assert r.returncode == 1, f"sem leitura do ruleset, o gate passou: {r.stdout} | {r.stderr}"
+    assert "--falhar-sem-leitura" in r.stderr
 
 
 def test_workflow_ilegivel_nao_derruba(tmp_path):

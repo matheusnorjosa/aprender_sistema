@@ -42,7 +42,7 @@ não `/skill <nome>`. Comandos slash (`/<nome>`) são os de `.claude/commands/`.
 | `graphify` | Knowledge graph local do codebase |
 | `plan-crosscheck` | Cross-check adversarial de um PLANO contra o código antes de implementar |
 | `memory-maintenance` | Podar memória morta e corrigir o índice `MEMORY.md` |
-| `ponytail` | Modo "senior dev preguiçoso" — YAGNI, reusar, menor diff que funciona |
+| `ponytail-as` | Modo "senior dev preguiçoso" do AS v2 — YAGNI, reusar, menor diff, sem cortar RBAC/LGPD nem o teste |
 | `etl-guidelines` | **DEPRECATED-OK** — ETL legado removido; usar `import_export_contract` + DRF |
 
 ---

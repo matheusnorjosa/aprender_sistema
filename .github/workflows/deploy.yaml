@@ -15,6 +15,17 @@ on:
   push:
     branches:
       - main
+    # Merge só de docs ou de instruções de agente não muda imagem: sem build, sem tag (Plano 25).
+    # A tag anterior continua a promovível. A MESMA lista está no push do ci-noturna.yml; mudou uma,
+    # mude a outra. Se só esta ignorar um caminho, o merge desse caminho cancela a noturna do commit
+    # anterior, cuja tag fica sem execução verde; no caso inverso, nasce tag sem noturna.
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - 'v2/docs/**'
+      - '.claude/**'
+      - '.agents/**'
+      - 'mkdocs.yml'
   # Rebuild manual da main. NAO deploya, e nao promove: use o promote.yml.
   workflow_dispatch:
 
@@ -242,8 +253,10 @@ jobs:
     name: Tag and GitHub Release
     runs-on: ubuntu-26.04
     timeout-minutes: 10
-    needs: [prepare, build_and_push]
-    if: needs.build_and_push.result == 'success'
+    # Tag e Release so com a imagem assinada: antes, `sign` ficava fora do `needs` e a Release
+    # nascia mesmo com a assinatura falhando (o promote recusava, mas a Release enganava).
+    needs: [prepare, build_and_push, sign]
+    if: needs.build_and_push.result == 'success' && needs.sign.result == 'success'
     permissions:
       # Unico job com contents:write — exclusivo p/ git tag + gh release. #1397.
       contents: write

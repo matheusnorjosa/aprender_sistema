@@ -1,0 +1,7 @@
+# Configuração do actionlint (job `actionlint` do pr-guardrails.yml).
+self-hosted-runner:
+  # Não é self-hosted: é o runner do GitHub que o projeto usa. O actionlint 1.7.12 ainda não
+  # conhece o rótulo `ubuntu-26.04` e o acusaria em todos os jobs. Ao atualizar o actionlint para
+  # uma versão que o conheça, apagar esta entrada.
+  labels:
+    - ubuntu-26.04

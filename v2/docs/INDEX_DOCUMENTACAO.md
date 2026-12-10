@@ -68,7 +68,7 @@ Desde o PR 12 o poder vem da lotação (ADR-020): `Usuário → Lotação (Equip
 
 | Documento | Papel |
 |-----------|-------|
-| [rbac_authorization_matrix.md](./rbac_authorization_matrix.md) | **SSOT declarativo** de "quem pode o quê". O bloco §3 é gerado de `apps/core/rbac/matrix.py` e guardado por CI (`rbac-doc-drift.yml`). |
+| [rbac_authorization_matrix.md](./rbac_authorization_matrix.md) | **SSOT declarativo** de "quem pode o quê". O bloco §3 é gerado de `apps/core/rbac/matrix.py` e guardado por CI (`pr-guardrails.yml`, job `[guardrails] drift da matriz RBAC`). |
 | [specs/backend/rbac.spec.md](./specs/backend/rbac.spec.md) | Spec do subsistema (HasPerm, policies, lint) |
 | [GUIA_ADMIN_RBAC.md](./GUIA_ADMIN_RBAC.md) | Operação: grupos, lotação e aprovação (a matriz Grupo × Capability muda só por PR, D21) |
 | [RBAC_NAMING.md](./RBAC_NAMING.md) | Convenção de nomes de grupos/capabilities |

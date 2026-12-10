@@ -411,12 +411,12 @@ Review code: $ARGUMENTS
 - [ ] **Avoid barrel file imports** from large libraries
   ```tsx
   // Bad - Imports entire library (~200-800ms)
-  import { Button, Table, Modal, Form } from 'antd';
+  import { Button, Modal, Form } from 'antd';
 
   // Good - Direct imports (tree-shakeable)
   import Button from 'antd/es/button';
-  import Table from 'antd/es/table';
   // Or with proper Vite config for antd
+  // Tables: always components/ResponsiveTable (lint forbids importing antd's Table)
   ```
 - [ ] **Defer non-critical third-party** (analytics, error tracking)
   ```tsx

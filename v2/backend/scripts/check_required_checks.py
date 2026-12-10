@@ -212,6 +212,11 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--repo-root", default=".")
     ap.add_argument("--branch", default="main")
     ap.add_argument("--enforced-from", help="JSON com a lista de contexts (teste/offline)")
+    ap.add_argument(
+        "--falhar-sem-leitura",
+        action="store_true",
+        help="Na CI: nao conseguir ler o ruleset reprova (sem a opcao, so avisa)",
+    )
     a = ap.parse_args(argv[1:])
 
     raiz = pathlib.Path(a.repo_root).resolve()
@@ -234,8 +239,13 @@ def main(argv: list[str]) -> int:
         if lidos is None:
             print()
             print("AVISO: nao consegui ler o ruleset de " f"`{a.branch}` (gh indisponivel ou sem permissao).")
-            print("Sem isso nao da para dizer quais checks travam merge — e fazer o CI")
-            print("depender da API do GitHub seria pior. Nada foi verificado aqui.")
+            if a.falhar_sem_leitura:
+                # Na CI o gh e o token existem: nao ler e defeito (permissao, repo
+                # privado), e passar calado esconderia justamente o que este gate vigia.
+                print("ERRO: --falhar-sem-leitura: sem o ruleset, este gate nao verifica nada.", file=sys.stderr)
+                return 1
+            print("Sem isso nao da para dizer quais checks travam merge. Nada foi verificado aqui.")
+            print("(Fora da CI isso so avisa; a CI roda com --falhar-sem-leitura.)")
             return 0
         exigidos = lidos
 

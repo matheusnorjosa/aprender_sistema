@@ -115,6 +115,35 @@ sections = ["FUTURE", "STDLIB", "DJANGO", "THIRDPARTY", "FIRSTPARTY", "LOCALFOLD
 # Note: Flake8 doesn't natively support pyproject.toml, use .flake8 file
 # ================================================================
 
+[tool.coverage.run]
+# Config de cobertura aqui, e não no pytest.ini: o coverage.py não lê seções
+# [coverage:*] do pytest.ini. O piso de 85% NÃO fica aqui: cada parte do CI
+# (core, dev_tools) cobre só uma fatia e reprovaria sozinha; ele vale na junção
+# (`coverage report --fail-under=85` no ci.yaml). Ver v2/docs/analysis/COVERAGE_POLICY.md.
+source = ["apps"]
+# Sem cobertura de ramos: os subprocessos que alguns testes abrem gravam
+# cobertura a partir de outra pasta, não acham este arquivo e gravam só
+# linhas; com `branch = true` aqui, a junção do pytest-cov falha com "Can't
+# combine statement coverage data with branch data" (#2317). O `branch = True`
+# do antigo pytest.ini nunca valeu, então a medição continua a mesma de sempre.
+branch = false
+omit = [
+    "*/migrations/*",
+    "*/tests/*",
+    "*/__pycache__/*",
+]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "def __repr__",
+    "raise NotImplementedError",
+    "if TYPE_CHECKING:",
+    "if __name__ == .__main__.:",
+]
+show_missing = true
+skip_covered = false
+
 [build-system]
 requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"

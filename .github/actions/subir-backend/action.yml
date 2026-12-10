@@ -1,0 +1,101 @@
+# Sobe o backend de desenvolvimento (db, redis, web) com docker compose, migra e roda os seeds.
+# Usado pelos jobs que testam o frontend contra o backend real: checklist e e2e (ci-noturna.yml).
+# Antes, o mesmo bloco de ~60 linhas estava copiado em cada job.
+#
+# Para derrubar no fim do job (composite action não tem passo `post`), use no workflow:
+#   IMAGE_TAG=latest docker compose -f v2/infra/docker-compose.yml -f v2/infra/docker-compose.override.yml down -v || true
+name: 'Subir o backend para testes'
+description: 'docker compose up (db, redis, web) + migrate + seeds, a partir de v2/infra/.env.example'
+
+inputs:
+  env-extra:
+    description: 'Linhas KEY=valor acrescentadas ao v2/infra/.env antes de subir (ex.: flags de E2E)'
+    required: false
+    default: ''
+  seeds:
+    description: 'Comandos do manage.py rodados depois do migrate, um por linha, na ordem'
+    required: true
+  exec-env:
+    description: 'Flags -e extras para o `compose exec` dos seeds (ex.: "-e DEBUG_E2E=true")'
+    required: false
+    default: ''
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Subir db, redis e web; migrar; rodar os seeds
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        ENV_EXTRA: ${{ inputs.env-extra }}
+        SEEDS: ${{ inputs.seeds }}
+        EXEC_ENV: ${{ inputs.exec-env }}
+      run: |
+        set -euo pipefail
+        cp v2/infra/.env.example v2/infra/.env
+        if [ -n "$ENV_EXTRA" ]; then
+          printf '%s\n' "$ENV_EXTRA" >> v2/infra/.env
+        fi
+        DB_NAME="$(grep -m1 '^DB_NAME=' v2/infra/.env | cut -d'=' -f2- | tr -d '\r')"
+        DB_USER="$(grep -m1 '^DB_USER=' v2/infra/.env | cut -d'=' -f2- | tr -d '\r')"
+        DB_PASSWORD="$(grep -m1 '^DB_PASSWORD=' v2/infra/.env | cut -d'=' -f2- | tr -d '\r')"
+        if [ -z "$DB_NAME" ] || [ -z "$DB_USER" ] || [ -z "$DB_PASSWORD" ]; then
+          echo "DB_* variables could not be parsed from v2/infra/.env"
+          exit 1
+        fi
+        {
+          echo "POSTGRES_DB=$DB_NAME"
+          echo "POSTGRES_USER=$DB_USER"
+          echo "POSTGRES_PASSWORD=$DB_PASSWORD"
+        } >> v2/infra/.env
+
+        export IMAGE_TAG=latest
+        # Sem reciclagem de worker do gunicorn: com max_requests=1000, os workers reciclavam no meio
+        # do run e o proxy do Vite devolvia "socket hang up" (500) em 1-2 requisições por run, a
+        # maior fonte de flaky do checklist (medido em 12/11/2026).
+        export GUNICORN_MAX_REQUESTS=0
+        compose() {
+          docker compose -f v2/infra/docker-compose.yml -f v2/infra/docker-compose.override.yml "$@"
+        }
+
+        compose up -d --build db redis web
+
+        for i in $(seq 1 60); do
+          if compose exec -T db sh -lc 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"' >/dev/null 2>&1; then
+            echo "PostgreSQL is ready"
+            break
+          fi
+          if [ "$i" -eq 60 ]; then
+            echo "PostgreSQL did not become ready in time"
+            compose logs db
+            exit 1
+          fi
+          sleep 2
+        done
+
+        for i in $(seq 1 30); do
+          if compose exec -T web getent hosts db >/dev/null 2>&1; then
+            echo "Web can resolve db service"
+            break
+          fi
+          if [ "$i" -eq 30 ]; then
+            echo "Web could not resolve db service in time"
+            compose logs web db
+            exit 1
+          fi
+          sleep 1
+        done
+
+        compose exec -T web python manage.py migrate --noinput
+        # A lista é lida inteira antes do laço: dentro de um `while read`, o `compose exec` consumia
+        # o resto da entrada e só o primeiro seed rodava (prova do #2319).
+        mapfile -t lista_seeds < <(printf '%s\n' "$SEEDS" | tr -d '\r' | sed 's/^ *//; s/ *$//' | grep -v '^$')
+        if [ "${#lista_seeds[@]}" -eq 0 ]; then
+          echo "::error::subir-backend: nenhum seed informado"
+          exit 1
+        fi
+        for seed in "${lista_seeds[@]}"; do
+          echo "seed: manage.py $seed"
+          # shellcheck disable=SC2086  # EXEC_ENV e o seed são palavras separadas de propósito
+          compose exec -T $EXEC_ENV web python manage.py $seed </dev/null
+        done

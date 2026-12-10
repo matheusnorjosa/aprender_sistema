@@ -32,7 +32,7 @@ ALL 8 CHECKS PASSED
 
 <!-- Auditoria de 2026-08-24: 92,9% dos commits `fix(...)` nao tocam nenhum .md,
      e 39 issues fechadas seguem descritas como abertas na doc. O job
-     [required] docs quality aponta o que este PR afeta. -->
+     o job de docs do [required] guardrails aponta o que este PR afeta. -->
 
 - [ ] Se o PR resolve uma issue, a doc que a descreve foi atualizada
 - [ ] Se o PR toca arquivo listado em `sources_of_truth` de uma spec, a spec foi

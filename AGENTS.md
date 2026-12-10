@@ -37,7 +37,7 @@ Valem **mesmo que nenhum hook dispare**. São o piso de qualidade:
 
 ## RBAC
 - **SSOT**: `apps.core.rbac`. Idioma canônico: `permission_classes = [HasPerm("codename")]`; composição `HasPerm("a") | HasPerm("b")`; helper não-DRF `user_has_any_perm(user, *codenames)`.
-- **NUNCA** `user.groups.filter(name=...)` / `groups__name=` fora da whitelist — banido por `scripts/rbac_lint.py` (CI `[required] backend rbac-lint`, regra V001). Uso legítimo (composite/block/data-scope): adicione `# noqa: RBAC-<tipo>-allowed` na linha.
+- **NUNCA** `user.groups.filter(name=...)` / `groups__name=` fora da whitelist — banido por `scripts/rbac_lint.py` (CI `[backend] backend rbac-lint`, regra V001). Uso legítimo (composite/block/data-scope): adicione `# noqa: RBAC-<tipo>-allowed` na linha.
 - **De onde vem o poder (PR 12)**: só da lotação — superuser, pacote do perfil da gerência (vínculo EQUIPE/GERENTE vigente), direitos do papel vigente e vínculo GERENTE na Superintendência. `settings.RBAC_FONTE` vale `lotacao` por padrão; `uniao` é a volta de emergência (soma os grupos, `grupos_dao_poder`). Grupo de setor e de função é **etiqueta**: dar o grupo DAT/Controle/Gerente **não** concede acesso. Ver `v2/docs/specs/backend/rbac.spec.md`.
 - **13 setores** (etiquetas; SSOT `apps.core.constants.SETOR_GROUPS`): Superintendência, Vidas, Fluir, ACerta, Brincando, Sou da Paz, DAT, Controle, Diretoria, Comercial, Relacionamento, Logística Viagens, Logística Galpão.
 - **5 funções** (etiquetas, sem capacidade desde o PR 8; SSOT `FUNCAO_GROUPS`): Formador, Coordenador, Apoio de Coordenação, Gerente, Assistente Administrativo.

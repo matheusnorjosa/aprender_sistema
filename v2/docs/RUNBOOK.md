@@ -907,7 +907,7 @@ Endpoints RESTful para consulta e criação de ações com **RBAC** (Role-Based 
 > **bane** qualquer `class Is<Word>(...)` fora da whitelist
 > (`IsOwnerOrPrivileged`; `IsGerenteSuperintendencia` saiu no PR 8) — regra **V002**,
 > `v2/backend/scripts/rbac_lint.py`, com job obrigatório no CI
-> (`[required] backend rbac-lint`). O idioma canônico é
+> (`[backend] backend rbac-lint`). O idioma canônico é
 > `HasPerm("<codename>")` ou uma classe `Can*` do Capability Policy Layer; o
 > mapeamento das classes legadas está em `CLASS_TO_CODENAME` (`scripts/rbac_codemod.py`)
 > (`IsControleOrSuper → import_spreadsheet`,

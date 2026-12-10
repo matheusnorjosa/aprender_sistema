@@ -28,7 +28,7 @@ nunca o contrário. Aplique `findings-crosscheck`: cada suposição de drift é 
 NÃO reporte o que estes já pegam no PR: links quebrados / shape de frontmatter
 (`check_doc_links`, `check_doc_frontmatter`); issue FECHADA citada como aberta (`check_issue_drift`);
 PR que resolve issue e deixa doc stale, encolhimento de `sources_of_truth`, rebaixe de status
-(`check_doc_impact`); colisão de ADR (`check_adr_numbers`); matriz RBAC (`rbac-doc-drift`).
+(`check_doc_impact`); colisão de ADR (`check_adr_numbers`); matriz RBAC (`[guardrails] drift da matriz RBAC`, em `pr-guardrails.yml`).
 NÃO reimplemente o `doc_drift_report.py` — consuma-o.
 
 ## Dimensões da auditoria (severidade)

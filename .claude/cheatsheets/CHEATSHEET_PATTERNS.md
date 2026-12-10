@@ -31,7 +31,7 @@ services, testing, cache, performance) ficam na skill `django-patterns`.
 ## Permissions (RBAC) — idioma canônico
 
 A linguagem canônica é `HasPerm("codename")` de `apps.core.rbac`.
-`scripts/rbac_lint.py` **BANE** `user.groups.filter(name=...)` (CI job `[required] backend rbac-lint`).
+`scripts/rbac_lint.py` **BANE** `user.groups.filter(name=...)` (CI job `[backend] backend rbac-lint`).
 
 ```python
 from apps.core.rbac import HasPerm

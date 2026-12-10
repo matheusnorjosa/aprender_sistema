@@ -48,7 +48,8 @@ jobs:
   provenance-signing:
     name: "[ops] slsa provenance + cosign"
     runs-on: ubuntu-26.04
-    timeout-minutes: 25
+    # 35: a verificacao pode esperar ate ~8 min por imagem (2 imagens) ate o registro mostrar a assinatura.
+    timeout-minutes: 35
     steps:
       - name: Checkout
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v4
@@ -228,15 +229,34 @@ jobs:
           CERT_IDENTITY_REGEX: ^https://github.com/${{ github.repository }}/.github/workflows/slsa-provenance.yml@refs/(heads/main|tags/.+)$
         run: |
           set -euo pipefail
-          cosign verify "${BACKEND_IMAGE}@${BACKEND_DIGEST}" \
-            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-            --certificate-identity-regexp "${CERT_IDENTITY_REGEX}" \
-            > cosign-verify-backend.json
 
-          cosign verify "${FRONTEND_IMAGE}@${FRONTEND_DIGEST}" \
-            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-            --certificate-identity-regexp "${CERT_IDENTITY_REGEX}" \
-            > cosign-verify-frontend.json
+          # A assinatura do cosign mora no proprio Docker Hub (tag sha256-<digest>.sig). Lida
+          # menos de 1 s depois de gravada, ela as vezes ainda nao aparece: "no signatures
+          # found" em 3 de 6 builds da main em 08/12/2026, com o sign verde logo antes. Repetir
+          # na hora nao bastava; 25 min depois, sim (o registro guarda o "nao existe" por um
+          # tempo). Entao: novas tentativas com espera crescente (~8 min no total) e, se ainda
+          # assim nao verificar, falha. Continua sendo o gate duro: nada passa sem verificar.
+          verify_with_retry() {
+            local ref="$1" out="$2" attempt espera
+            for attempt in 1 2 3 4 5 6; do
+              if cosign verify "$ref" \
+                   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+                   --certificate-identity-regexp "${CERT_IDENTITY_REGEX}" \
+                   > "$out"; then
+                return 0
+              fi
+              if [ "$attempt" -lt 6 ]; then
+                espera=$(( 15 * (1 << (attempt - 1)) ))
+                echo "aviso: ${ref}: cosign verify falhou (tentativa ${attempt}/6); nova tentativa em ${espera}s" >&2
+                sleep "$espera"
+              fi
+            done
+            echo "${ref}: assinatura nao verificou apos 6 tentativas (~8 min)" >&2
+            return 1
+          }
+
+          verify_with_retry "${BACKEND_IMAGE}@${BACKEND_DIGEST}" cosign-verify-backend.json
+          verify_with_retry "${FRONTEND_IMAGE}@${FRONTEND_DIGEST}" cosign-verify-frontend.json
 
       # So verifica o que foi efetivamente gerado. Se as duas attestations passaram
       # (repo publico), a verificacao roda e continua sendo bloqueante — um bundle

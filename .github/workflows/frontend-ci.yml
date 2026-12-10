@@ -86,7 +86,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   react-doctor:
-    name: "[required] react doctor quality gate"
+    name: "[frontend] react doctor quality gate"
     runs-on: ubuntu-26.04
     timeout-minutes: 12
     needs: changes
@@ -110,7 +110,7 @@ jobs:
   # Lint, build e guards do frontend, em paralelo com as partes do Vitest. Quem bloqueia o merge
   # é o agregador `build-lint-frontend` (o nome do ruleset), que exige este job verde.
   frontend-build:
-    name: "[required] frontend lint e build"
+    name: "[frontend] frontend lint e build"
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     needs: changes
@@ -192,7 +192,7 @@ jobs:
   # A suíte completa com o piso de cobertura roda na CI noturna; o promote.yml exige que ela tenha
   # passado no commit da release.
   frontend-unit:
-    name: "[required] frontend unit (afetados)"
+    name: "[frontend] frontend unit (afetados)"
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     needs: changes
@@ -254,7 +254,7 @@ jobs:
   # Dependabot) ou quando o `changes` falhou (falha fechada). Sem cobertura: o piso vale na CI
   # noturna. O agregador `build/lint do frontend` exige esta matrix OU o job dos afetados.
   frontend-unit-completo:
-    name: "[required] frontend unit completo (parte ${{ matrix.shard }}/${{ strategy.job-total }})"
+    name: "[frontend] frontend unit completo (parte ${{ matrix.shard }}/${{ strategy.job-total }})"
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     needs: changes
@@ -281,7 +281,7 @@ jobs:
   # pulados sem motivo. Não trocar por `!cancelled()`: com o run cancelado, o agregador ficaria
   # pulado (= sucesso).
   build-lint-frontend:
-    name: "[required] build/lint do frontend"
+    name: "[frontend] build/lint do frontend"
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     needs: [changes, frontend-build, frontend-unit, frontend-unit-completo]
@@ -450,3 +450,33 @@ jobs:
     - name: Auto-teste do relatório
       if: ${{ !cancelled() }}
       run: node --test v2/frontend/scripts/pr-report.test.mjs
+
+  # Check único do frontend (Plano 25): o ruleset passa a exigir só este, e não mais `build/lint
+  # do frontend` e `react doctor quality gate` separados. O react-doctor só pode vir pulado quando
+  # o `changes` terminou bem e disse "sem frontend".
+  frontend:
+    name: "[required] frontend"
+    runs-on: ubuntu-26.04
+    timeout-minutes: 3
+    needs: [changes, build-lint-frontend, react-doctor]
+    if: ${{ always() }}
+    steps:
+    - name: Conferir os gates do frontend
+      env:
+        CHANGES: ${{ needs.changes.result }}
+        FRONTEND: ${{ needs.changes.outputs.frontend }}
+        BUILD_LINT: ${{ needs.build-lint-frontend.result }}
+        DOCTOR: ${{ needs.react-doctor.result }}
+      run: |
+        echo "changes: $CHANGES (frontend=$FRONTEND) | build/lint: $BUILD_LINT | react-doctor: $DOCTOR"
+        if [ "$BUILD_LINT" != "success" ]; then
+          echo "::error::build/lint do frontend precisa de success (veio $BUILD_LINT)."
+          exit 1
+        fi
+        if [ "$DOCTOR" = "success" ]; then exit 0; fi
+        if [ "$DOCTOR" = "skipped" ] && [ "$CHANGES" = "success" ] && [ "$FRONTEND" = "false" ]; then
+          echo "PR sem frontend: react-doctor pulado."
+          exit 0
+        fi
+        echo "::error::react-doctor veio $DOCTOR sem motivo para pular."
+        exit 1

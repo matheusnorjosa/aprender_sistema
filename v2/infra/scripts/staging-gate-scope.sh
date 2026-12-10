@@ -31,8 +31,9 @@ set -uo pipefail
 #   backend:  apps/**/tests/**, test_*.py, conftest*.py
 TEST_PATH_REGEX='(^|/)(__tests__|tests)/|(^|/)conftest[^/]*\.py$|(^|/)test_[^/]*\.py$|\.(test|spec)\.[cm]?[jt]sx?$'
 
-# Caminhos que impactam RUNTIME (exigem o gate). Identico ao filtro historico do workflow.
-RUNTIME_REGEX='^(v2/backend/(apps/|config/|requirements\.txt$)|v2/frontend/(src/|public/|Dockerfile\.prod$)|v2/infra/(docker-compose(\.[^/]*)?\.yml$|Dockerfile(\.prod|\.dev)?$|scripts/smoke_test_staging\.sh$))'
+# Caminhos que impactam RUNTIME (exigem o gate). O requirements-prod.txt entra porque e ele que a
+# imagem de producao instala (v2/infra/Dockerfile.prod), issue #2308.
+RUNTIME_REGEX='^(v2/backend/(apps/|config/|requirements(-prod)?\.txt$)|v2/frontend/(src/|public/|Dockerfile\.prod$)|v2/infra/(docker-compose(\.[^/]*)?\.yml$|Dockerfile(\.prod|\.dev)?$|scripts/smoke_test_staging\.sh$))'
 
 changed="$(cat)"
 

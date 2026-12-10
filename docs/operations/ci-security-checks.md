@@ -5,7 +5,7 @@ Para a política completa de `required` vs `info`, veja [CI Check Policy](ci-che
 
 ## Dependency Review (bloqueante)
 
-Check: `[required] dependency review`
+Check: `[seguranca] dependency review` (via `[required] seguranca`)
 
 Objetivo:
 - Bloquear introdução de dependências com vulnerabilidades **HIGH/CRITICAL** no momento do PR.

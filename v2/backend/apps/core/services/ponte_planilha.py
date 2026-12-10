@@ -18,7 +18,7 @@ from django.utils import timezone
 from apps.core.imports.normalization import norm_text
 from apps.core.models import Participation, Solicitacao
 from apps.core.rbac.helpers import GERENCIA_APROVADORA_NOME
-from apps.core.services.solicitacao_projetos import rotulo_dos_projetos
+from apps.core.services.solicitacao_projetos import SEPARADOR_DOS_PROJETOS, projetos_do_evento
 
 ABAS = ("Super", "Vidas", "Brincando", "ACerta", "Outros", "Fluir")
 VIRADA = date(2027, 1, 2)
@@ -53,6 +53,10 @@ _TIPOS = frozenset(
 )
 _TIPOS_FLUIR = frozenset({"estudo", "online", "fluircast", "presencial", "workshop", "palestra"})
 FORA_DA_LISTA = "TIPO FORA DA LISTA: "
+
+# Projeto que o painel conhece por outro nome (decisão do dono, 10/12/2026): ele paga as horas exatas ao que
+# contém "ideb10". Chave sem acento e em minúsculas, nome inteiro: a série ("Gestão Escolar 4") não muda.
+_NOME_NA_PLANILHA = {"gestao escolar": "IDEB10"}
 
 _SEM_PESSOA = ("", "")
 
@@ -111,7 +115,9 @@ def _linhas_do_evento(s: Any, aba: str) -> list[dict[str, str]]:
         "data": f"{inicio:%d/%m/%Y}",
         "hora início": f"{inicio:%H:%M}",
         "hora fim": f"{timezone.localtime(s.fim):%H:%M}",
-        "projeto": rotulo_dos_projetos(s) or "",
+        "projeto": SEPARADOR_DOS_PROJETOS.join(
+            _NOME_NA_PLANILHA.get(norm_text(p.nome), p.nome) for p in projetos_do_evento(s)
+        ),
         "segmento": s.segmento or "",
         "ID Sistema": str(s.pk),
     }

@@ -160,7 +160,10 @@ def test_a_rota_so_le():
 def test_limite_de_chamadas(monkeypatch):
     monkeypatch.setattr(LimiteDaPonte, "rate", "2/hour", raising=False)
 
-    assert [ler().status_code for _ in range(3)] == [200, 200, 429]
+    respostas = [ler() for _ in range(3)]
+
+    assert [r.status_code for r in respostas] == [200, 200, 429]
+    assert int(respostas[-1]["Retry-After"]) > 0
 
 
 def test_senha_errada_tem_limite_e_nao_gasta_o_da_maquina(monkeypatch):
@@ -436,6 +439,32 @@ def test_evento_de_mais_de_um_projeto_e_uma_linha_so():
     evento(projeto=a, projeto_2=b, projeto_3=c)
 
     assert [linha["projeto"] for linha in ler().json()] == ["Uni Duni Tê / Cataventos / Miudezas"]
+
+
+@pytest.mark.parametrize("gerencia_do_projeto", ["GERENCIA IDEB 10", "INDIVIDUAL - GESTÃO ESCOLAR"])  # prod e seed
+@pytest.mark.parametrize("nome", ["Gestão Escolar", "GESTÃO ESCOLAR"])
+def test_gestao_escolar_sai_como_ideb10_na_aba_outros(nome, gerencia_do_projeto):
+    """O painel paga as horas exatas ao projeto que contém "ideb10" (decisão do dono, 10/12/2026)."""
+    garantir_seed_rbac()
+    propria, _ = Gerencia.objects.get_or_create(nome=gerencia_do_projeto, defaults={"nome_setor": "Gestão Escolar"})
+    evento(projeto=ProjetoFactory(nome=nome, gerencia=propria))
+
+    assert [linha["projeto"] for linha in ler("Outros").json()] == ["IDEB10"]
+
+
+def test_no_combo_so_a_parte_gestao_escolar_vira_ideb10():
+    nomes = ("A Cor da Gente", "Gestão Escolar", "Sou da Paz")
+    a, b, c = (ProjetoFactory(nome=nome, gerencia=gerencia("Outros")) for nome in nomes)
+    evento(projeto=a, projeto_2=b, projeto_3=c)
+
+    assert [linha["projeto"] for linha in ler("Outros").json()] == ["A Cor da Gente / IDEB10 / Sou da Paz"]
+
+
+@pytest.mark.parametrize("nome", ["Gestão Escolar 4", "Gestão Escolar e Liderança"])
+def test_so_o_projeto_gestao_escolar_muda_de_nome(nome):
+    evento("Outros", projeto=ProjetoFactory(nome=nome, gerencia=gerencia("Outros")))
+
+    assert [linha["projeto"] for linha in ler("Outros").json()] == [nome]
 
 
 # ── Tipos de evento: lista fechada ──────────────────────────────────────────

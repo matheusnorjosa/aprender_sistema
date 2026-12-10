@@ -68,6 +68,13 @@ Pela gerência do projeto (`Gerencia.nome`). A aba define o teto de horas do lad
 
 Evento de 2 ou 3 projetos é uma linha só, com `projeto` = `"A / B / C"` (a gerência é a mesma para todos).
 
+## Nome do projeto
+
+O `projeto` é o nome do cadastro, com uma troca (decisão do dono, 10/12/2026): **`Gestão Escolar` sai como
+`IDEB10`**, o nome pelo qual o painel paga as horas exatas. A comparação ignora acento e maiúscula e vale pelo
+nome inteiro; em combo, só essa parte muda. As séries (`Gestão Escolar 1`, `2`...) saem com o próprio nome. O
+projeto é da gerência própria, fora da tabela acima, então vai na aba `Outros`.
+
 ## Colunas
 
 Todo valor é **texto**; vazio é `""`. Os nomes são comparados byte a byte pelo consumidor.

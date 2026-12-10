@@ -58,8 +58,13 @@ ROLE_NAMES = frozenset(
 
 
 def _all_policy_classes() -> list[type[_PolicyPermission]]:
-    """Subclasses concretas de _PolicyPermission (com `policy` não-vazio)."""
-    return [cls for cls in _PolicyPermission.__subclasses__() if cls.policy]
+    """Subclasses concretas de _PolicyPermission (com `policy` não-vazio).
+
+    Fora as classes criadas dentro de testes (ex.: `_NonExistentPolicy`): uma classe local fica em
+    `__subclasses__()` até o coletor de lixo rodar, e o teste de integridade da matriz falhava
+    conforme a ordem em que os testes caíam no mesmo processo (CI de 09/12/2026).
+    """
+    return [cls for cls in _PolicyPermission.__subclasses__() if cls.policy and ".tests." not in cls.__module__]
 
 
 def _camelize(snake: str) -> str:
@@ -110,6 +115,15 @@ def _request_for(user) -> object:
 
 @pytest.mark.django_db(transaction=False)
 class TestMatrixIntegrity:
+    def test_classe_criada_dentro_de_um_teste_nao_entra_na_conta(self):
+        """Regressão (CI de 09/12/2026): a classe local de outro teste ainda estava viva e reprovava a matriz."""
+
+        class _Local(_PolicyPermission):
+            policy = "chave_so_deste_teste"
+
+        assert _Local in _PolicyPermission.__subclasses__()  # está viva, como estava na CI
+        assert _Local not in _all_policy_classes()
+
     def test_every_policy_class_has_matrix_entry(self):
         """Toda subclass de _PolicyPermission referencia uma key existente."""
         for cls in _all_policy_classes():

@@ -35,4 +35,6 @@
 # nomear. Nao ha discriminador que separe as duas.
 # ---------------------------------------------------------------------------
 .claude/skills/gate-calibration/reference/evasao.md
+# Espelho da mesma skill em .agents/skills (mesmo motivo).
+.agents/skills/gate-calibration/reference/evasao.md
 

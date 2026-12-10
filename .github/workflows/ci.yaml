@@ -30,7 +30,7 @@ jobs:
   # - Keep non-PR events in safe full mode.
   # ----------------------------------------------------------------
   backend-impact:
-    name: "[required] backend impact"
+    name: "[backend] backend impact"
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     outputs:
@@ -121,7 +121,7 @@ jobs:
   # Migrado de v2-ci.yml após remoção
   # ----------------------------------------------------------------
   lint:
-    name: "[required] lint"
+    name: "[backend] lint"
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
@@ -215,7 +215,7 @@ jobs:
   #   V002 — classes Is<Role> fora da whitelist (use HasPerm inline)
   # Ver: v2/backend/scripts/rbac_lint.py + v2/docs/RBAC_NAMING.md
   rbac-lint:
-    name: "[required] backend rbac-lint"
+    name: "[backend] backend rbac-lint"
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
@@ -296,7 +296,7 @@ jobs:
   # bloquear o PR, nao so a reportar.
   # ----------------------------------------------------------------
   backend-migrate-integrity:
-    name: "[required] backend migrate-integrity"
+    name: "[backend] backend migrate-integrity"
     needs:
       - backend-impact
     if: needs.backend-impact.outputs.backend_changed == 'true'
@@ -318,7 +318,7 @@ jobs:
   # Job 2c: Backend coverage combine + required backend tests gate
   # ----------------------------------------------------------------
   backend-tests:
-    name: "[required] backend tests (runner)"
+    name: "[backend] backend tests (runner)"
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     needs:
@@ -404,7 +404,7 @@ jobs:
   # Runs in parallel to keep typecheck out of backend test critical path.
   # ----------------------------------------------------------------
   backend-typecheck:
-    name: "[required] backend typecheck (pyright)"
+    name: "[backend] backend typecheck (pyright)"
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     needs:
@@ -422,139 +422,8 @@ jobs:
         cd v2/backend
         pyright apps/core config
 
-  # ----------------------------------------------------------------
-  # Job 4: Docker parity (backend)
-  #
-  # Trade-off:
-  # - Adds a complementary gate to catch "passes on runner, fails in container".
-  # - Increases CI duration by a few minutes.
-  #
-  # Optimizations:
-  # - Uses only smoke checks (lint subset + critical tests subset).
-  # - Reuses Actions service containers (Postgres/Redis) instead of full compose stack.
-  # ----------------------------------------------------------------
-  docker-parity-backend:
-    name: "[required] docker parity (backend)"
-    runs-on: ubuntu-26.04
-    timeout-minutes: 30
-    needs:
-      - backend-impact
-    if: needs.backend-impact.outputs.backend_changed == 'true'
-
-    # Carve-out do reusable _backend-test.yml (#1401): topologia de container
-    # (host.docker.internal, REQUIRE_DOCKER=1, migrate in-container, build buildx)
-    # diverge do setup de runner. Ao bumpar postgres/redis aqui, sincronizar com o
-    # services do reusable (SSOT das versoes).
-    services:
-      postgres:
-        image: postgres:15.13
-        env:
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: test_aprender
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-        ports:
-          - 5432:5432
-
-      redis:
-        image: redis:7.4
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-        ports:
-          - 6379:6379
-
-    steps:
-    - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v4
-
-    - name: Set up Docker Buildx
-      uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-    - name: Build backend image (Dockerfile.prod)
-      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-      env:
-        DOCKER_BUILD_RECORD_UPLOAD: false  # v6+ anexaria um artifact por build (FER-58)
-      with:
-        context: ./v2
-        file: ./v2/infra/Dockerfile.prod
-        push: false
-        load: true
-        tags: aprender-backend:ci-parity-${{ github.sha }}
-        cache-from: type=gha
-        cache-to: type=gha,mode=max
-        build-args: |
-          GIT_SHA=${{ github.sha }}
-
-    - name: Run smoke checks inside container
-      env:
-        DJANGO_SETTINGS_MODULE: config.settings
-        ENVIRONMENT: testing
-        DEBUG: "0"
-        SECRET_KEY: test-secret-key-for-ci-only
-        DB_HOST: host.docker.internal
-        DB_PORT: "5432"
-        DB_NAME: test_aprender
-        DB_USER: postgres
-        DB_PASSWORD: postgres
-        REDIS_HOST: host.docker.internal
-        REDIS_PORT: "6379"
-        TZ: America/Fortaleza
-        REQUIRE_DOCKER: "1"
-        GCAL_CLIENT: fake
-        GCAL_SEND_UPDATES: none
-      run: |
-        docker run --rm --add-host host.docker.internal:host-gateway \
-          -e DJANGO_SETTINGS_MODULE \
-          -e ENVIRONMENT \
-          -e DEBUG \
-          -e SECRET_KEY \
-          -e DB_HOST \
-          -e DB_PORT \
-          -e DB_NAME \
-          -e DB_USER \
-          -e DB_PASSWORD \
-          -e REDIS_HOST \
-          -e REDIS_PORT \
-          -e TZ \
-          -e REQUIRE_DOCKER \
-          -e GCAL_CLIENT \
-          -e GCAL_SEND_UPDATES \
-          aprender-backend:ci-parity-${{ github.sha }} \
-          bash -c '
-            set -euo pipefail
-            # Use project baseline to avoid CI drift with hardcoded tool versions.
-            # Note: bash -c (not -lc) preserves the ENV PATH from the Dockerfile,
-            # which includes /opt/venv/bin. Login shell (-l) resets PATH via
-            # /etc/profile, breaking venv-installed commands.
-            pip install --no-cache-dir -r requirements.txt
-            if [ -f requirements-dev.txt ]; then
-              pip install --no-cache-dir -r requirements-dev.txt
-            fi
-            python manage.py migrate --noinput
-            pytest -q --tb=short \
-              apps/core/tests/test_modular_imports.py \
-              apps/core/tests/test_auth_backends.py
-          '
-
-    - name: Validate prod-like env template boots under production guards (#1458)
-      # Reusa a imagem prod recem-buildada: roda `manage.py check` com o
-      # .env.prodlike.example. Se o template regredir e violar um guard de
-      # settings.py:64-95 (ENVIRONMENT=production), o boot aborta (exit 1) e
-      # este job [required] fica vermelho — pega o drift template<->guards (#2).
-      run: |
-        set -euo pipefail
-        # --entrypoint python pula o entrypoint.sh (que espera DB): o check so
-        # precisa importar settings (onde rodam os guards de producao), nao conectar.
-        docker run --rm --entrypoint python \
-          --env-file v2/infra/.env.prodlike.example \
-          aprender-backend:ci-parity-${{ github.sha }} \
-          manage.py check
-
+  # Job 4 (docker parity) saiu do PR no P11 (08/12/2026): roda na CI noturna (ci-noturna.yml),
+  # que é condição do promote.yml.
   # ----------------------------------------------------------------
   # Job 4b: Prod compose contract lint (#1458 achado #5)
   # Valida que docker-compose.prod.yml continua um contrato coerente
@@ -583,16 +452,15 @@ jobs:
   # ----------------------------------------------------------------
   # Job 5: Required backend gate
   # Keeps the required "tests" check in ruleset while aggregating
-  # runner tests + docker parity + typecheck.
+  # runner tests + typecheck + migrate-integrity (docker parity: CI noturna).
   # ----------------------------------------------------------------
   tests:
-    name: "[required] tests"
+    name: "[backend] tests"
     runs-on: ubuntu-26.04
     needs:
       - backend-impact
       - backend-tests
       - backend-typecheck
-      - docker-parity-backend
       - backend-migrate-integrity
     if: always()
     timeout-minutes: 5
@@ -616,10 +484,6 @@ jobs:
             echo "backend-typecheck failed with result=${{ needs.backend-typecheck.result }}" >&2
             exit 1
           fi
-          if [ "${{ needs.docker-parity-backend.result }}" != "success" ]; then
-            echo "docker-parity-backend failed with result=${{ needs.docker-parity-backend.result }}" >&2
-            exit 1
-          fi
           if [ "${{ needs.backend-migrate-integrity.result }}" != "success" ]; then
             echo "backend-migrate-integrity failed with result=${{ needs.backend-migrate-integrity.result }}" >&2
             echo "Model-drift sem migration (makemigrations --check) ou cadeia RunPython quebrada. Rode 'manage.py makemigrations' e commite a migration." >&2
@@ -637,12 +501,34 @@ jobs:
           echo "Expected backend-typecheck=skipped when backend_changed=false, got result=${{ needs.backend-typecheck.result }}" >&2
           exit 1
         fi
-        if [ "${{ needs.docker-parity-backend.result }}" != "skipped" ]; then
-          echo "Expected docker-parity-backend=skipped when backend_changed=false, got result=${{ needs.docker-parity-backend.result }}" >&2
-          exit 1
-        fi
         if [ "${{ needs.backend-migrate-integrity.result }}" != "skipped" ]; then
           echo "Expected backend-migrate-integrity=skipped when backend_changed=false, got result=${{ needs.backend-migrate-integrity.result }}" >&2
           exit 1
         fi
         echo "No backend impact detected: backend-heavy jobs skipped as expected."
+
+  # Check único do backend (Plano 25): o ruleset passa a exigir só este, e não mais `tests`,
+  # `lint` e `backend rbac-lint` separados. `always()`: roda mesmo com o run cancelado (pulado =
+  # sucesso para o GitHub). O `tests` já resolve o PR sem backend (exige os pesados pulados).
+  # O `prod compose contract` entra aqui e passa a barrar o merge (antes só ficava vermelho).
+  backend:
+    name: "[required] backend"
+    runs-on: ubuntu-26.04
+    timeout-minutes: 3
+    needs: [tests, lint, rbac-lint, prod-compose-contract]
+    if: ${{ always() }}
+    steps:
+    - name: Conferir os gates do backend
+      env:
+        TESTS: ${{ needs.tests.result }}
+        LINT: ${{ needs.lint.result }}
+        RBAC_LINT: ${{ needs.rbac-lint.result }}
+        COMPOSE: ${{ needs.prod-compose-contract.result }}
+      run: |
+        echo "tests: $TESTS | lint: $LINT | rbac-lint: $RBAC_LINT | prod compose contract: $COMPOSE"
+        for r in "$TESTS" "$LINT" "$RBAC_LINT" "$COMPOSE"; do
+          if [ "$r" != "success" ]; then
+            echo "::error::O backend exige tests, lint, rbac-lint e o contrato do compose de produção verdes."
+            exit 1
+          fi
+        done

@@ -6,6 +6,7 @@ verified_at_commit: 247b74c4cee914c9085019e84780acf2d4905503
 sources_of_truth:
   - v2/infra/docker-compose.prod.yml
   - v2/infra/Dockerfile.prod
+  - v2/infra/gunicorn.conf.py
   - v2/frontend/Dockerfile.prod
   - v2/frontend/nginx.conf
   - .github/workflows/deploy.yaml
@@ -59,11 +60,17 @@ auto-load), `docker-compose.staging-gate.yml` (gate), `docker-compose.observabil
 **Merge na `main` NÃO deploya.** Ele dispara `deploy.yaml` (hoje *"Build, sign and release"*), que faz
 build → scan → push no Docker Hub → **assina** as imagens (cosign keyless + provenance SLSA) → cria a tag
 imutável `vYYYY.MM.DD-<sha7>` e o GitHub Release (criado com `--latest=false`: build não é produção). Fim.
+Merge só de docs ou de instruções de agente (`**/*.md`, `docs/`, `v2/docs/`, `.claude/`, `.agents/`,
+`mkdocs.yml`) não dispara o `deploy.yaml` nem a CI noturna (`paths-ignore`, a mesma lista nos dois; Plano 25):
+não há tag nova, e a anterior continua a promovível.
 
 Produção muda em **dois passos deliberados**:
 
 1. **`promote.yml`** (`workflow_dispatch`, gated no GitHub Environment `production` com *required reviewer*):
-   resolve tag→digest, **exige** que as imagens estejam assinadas, monta o `production.json` (release, digests,
+   **exige** que o commit da release tenha execução verde da CI noturna (`ci-noturna.yml`: Vitest completo e
+   checklist; dispensado só para release que já esteve em produção, por repromoção ou rollback — para um commit
+   que a noturna ainda não viu, como um que acabou de entrar, espere a execução que o merge dispara, ~1 h, ou rode `gh workflow run ci-noturna.yml --ref <tag>`), resolve tag→digest,
+   **exige** que as imagens estejam assinadas, monta o `production.json` (release, digests,
    `sequence` monotônica, `expires_at`) e o **assina** (`cosign sign-blob`, identidade OIDC do próprio workflow).
    Publica no branch protegido **`deploy-pointer`**. Em seguida, `release-notes-producao.yml` (`workflow_run`)
    escreve na Release promovida o que entrou desde a promoção anterior e a marca **Latest** — o selo
@@ -365,13 +372,43 @@ pendente de infra.
 Como conferir (sem tocar em produção): `docker run --rm -v <nginx.conf>:/etc/nginx/conf.d/default.conf:ro -v
 <security-headers.conf>:/etc/nginx/security-headers.conf:ro nginx:alpine nginx -t`.
 
+## Worker de gunicorn travado e o vigia de threads (incidente de 09/12/2026)
+
+**O que aconteceu.** Em produção (`v2026.12.09-6f35e51`), 1 dos 4 workers do gunicorn (gthread, 2 threads) ficou mudo por
+cerca de 20 min: aceitava conexões (96 em `CLOSE_WAIT`) e não respondia a nenhuma, sem erro no log. Os pedidos que caíam nele
+ficavam em "Carregando…" até o nginx desistir (499); os que caíam nos outros 3 respondiam em ~0,03 s. O teste de saúde do
+contêiner (`curl` em `/api/readyz/`) caiu em worker bom e seguiu `healthy`. Banco, Redis, memória e CPU estavam normais.
+
+**Por quê.** O `timeout` do gunicorn não vigia as threads do worker gthread: quem bate o "coração" é a thread principal, que
+segue viva. Duas conexões que mandam só metade do pedido (ou uma chamada presa) prendem as 2 threads para sempre. A
+reprodução está em [`test_gunicorn_vigia.py`](../../../backend/apps/core/tests/test_gunicorn_vigia.py). Quem segurou as
+conexões em produção não foi provado; a porta 8000 do `web` é publicada em `0.0.0.0` (#1660, `ports:` do serviço `web` no `docker-compose.prod.yml`) e o
+log mostrou conexões vazias de IPs públicos nas horas anteriores.
+
+**O vigia** ([`v2/infra/gunicorn.conf.py`](../../../infra/gunicorn.conf.py), `VigiaDeThreads`) mede há quanto tempo cada
+thread está lendo ou atendendo um pedido: cabeçalho que não chega em 10 s fecha a conexão; pedido além de 120 s (o `proxy_read_timeout`
+do `/api/` no nginx do frontend; o NPM já cortou aos 90 s) fecha a conexão e registra a pilha de todas as threads; se, 10 s depois, a
+thread continua presa, registra a pilha e encerra o worker (`exited with code 70`; o master cria outro). Os prazos são as
+variáveis `GUNICORN_VIGIA_CABECALHO`, `GUNICORN_VIGIA_PEDIDO`, `GUNICORN_VIGIA_CARENCIA` e `GUNICORN_VIGIA_INTERVALO`.
+
+**Como investigar.**
+- O access log traz `pid=<N>` no fim: mostra qual worker atendeu. Procure `VIGIA` e `exited with code 70` no log do `web`.
+- `docker exec <web> kill -USR2 <pid do worker>` imprime as pilhas de todas as threads no log, sem derrubar nada.
+- **O log do contêiner some na próxima promoção:** copie o trecho (as pilhas incluídas) logo depois de uma ocorrência.
+- **Healthcheck** ([`healthcheck_web.py`](../../../infra/scripts/healthcheck_web.py)): 16 conexões novas em `/api/readyz/` a cada 30 s
+  (cada uma pode cair em um worker diferente), prazo de 3 s por tentativa; um worker mudo reprova e o `docker inspect` diz qual
+  tentativa falhou. Antes era um `curl` só, que caía em worker bom e deixou o contêiner `healthy` por ~20 min. O `compose` vale
+  para a stack depois que o dono o adotar no Portainer e recapturar o `trust/compose.pinned.yml`; até lá o healthcheck antigo segue.
+- A recuperação é do vigia, não do healthcheck: um contêiner `unhealthy` não é reiniciado sozinho (`restart: unless-stopped`).
+- O healthcheck novo aparece no access log (16 linhas de `/api/readyz/` a cada 30 s, vindas de `127.0.0.1`).
+
 ## Gaps abertos relacionados
 
 - **#1455** — *mount `/backups` fechado no compose* (worker, linhas 234-235). Resta confirmar em produção que o
   backup realmente roda e gera artefato (fato **F7**, não verificado; precedente #1537).
 - **#1456 (fechado, resolvido)** — *serviço `migrate` entregue* (aplica migrations no deploy), e o job
-  `[required] backend migrate-integrity` (`makemigrations --check`) está no `needs` + assert do agregador
-  `[required] tests`: model-drift **bloqueia o merge**. Ver [`ci.spec.md`](./ci.spec.md).
+  `[backend] backend migrate-integrity` (`makemigrations --check`) está no `needs` + assert do agregador
+  `[backend] tests`: model-drift **bloqueia o merge**. Ver [`ci.spec.md`](./ci.spec.md).
 - **#1457 (fechado, resolvido)** — o fail-fast existe: em produção, `REDIS_PASSWORD` vazio ou ausente encerra o
   boot (`sys.exit(1)` em `config/settings.py`, SEC-002).
 - **#1611 / #1645 fechados; épico #1662 aberto por #1646** — `restore_db.sh` já restaura o `.age` de produção (fix `815b1afc` / `e4c2d22b`); resta o drill real de DR (#1646). Ver a seção de backup acima.
@@ -380,3 +417,6 @@ Como conferir (sem tocar em produção): `docker run --rm -v <nginx.conf>:/etc/n
   firewall externo (Golden). Não é exposição pública — mas o firewall externo é a **única** camada protegendo um
   canal em texto claro que serve a API e o `/admin`, fora do TLS e do `limit_req`. Correção que preserva o
   consumidor legítimo (`deployer/apply.sh` usa `confirm_localhost`): `127.0.0.1:${BACKEND_HOST_PORT}:8000`.
+  **09/12/2026:** feita no `docker-compose.prod.yml` (teste `test_healthcheck_web.py`); em produção só vale quando o dono
+  adotar o compose no Portainer e recapturar o `trust/compose.pinned.yml`. A porta 8000 respondeu a uma máquina da rede do
+  escritório (allowlist) no mesmo dia em que um worker travou por conexões presas (ver a seção do vigia).

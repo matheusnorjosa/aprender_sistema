@@ -280,19 +280,15 @@ Next steps:
 5. Check AuditLog creation in approve/reject methods
 ```
 
-### 8. Important Note: Manual Approval Does NOT Revalidate Conflicts
+### 8. Approval Re-checks Availability
 
-**Behavior**: The `approve()` endpoint **DOES NOT** call `check_conflicts()` before approving.
+`approve()` and batch approval run `enforce_solicitacao_availability` before changing the status
+(`apps/core/services/solicitacao_approval.py`):
 
-**Reason**: approvers' decisions (Superintendência gerente, DAT, Controle) include **human context** that the system cannot capture:
-- Authorized exceptions
-- Political/organizational priorities
-- Municipality/project specific context
-- Non-formalized negotiations
+- conflict `X`, `T`, `P` or `D`: 400 `availability_conflict`. The approver cannot override it (CP-03);
+- warn-only schedule clash `C` (RD-01): 409 `alertas_a_confirmar` until the request sends `confirmar_alertas`.
 
-**Workflow**: the approver accesses `/disponibilidade` (grid view) and verifies **manually** before approving in `/aprovacoes`.
-
-**System = decision support tool, NOT total automation.**
+Contract: `v2/docs/specs/domain/regras-disponibilidade.spec.md`.
 
 ## Reference
 

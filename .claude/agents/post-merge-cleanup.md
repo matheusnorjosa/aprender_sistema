@@ -76,11 +76,10 @@ gh run list --workflow=deploy.yaml --limit 1 --json databaseId,status,conclusion
 gh release list --limit 3   # a tag imutavel vYYYY.MM.DD-<sha7> que o merge tornou promovivel
 ```
 
-> A tag existir **não** prova que as imagens foram assinadas: `tag_and_release` tem
-> `needs: [prepare, build_and_push]`, com o `sign` fora do `needs` e fora do `if`
-> (job `tag_and_release` em `.github/workflows/deploy.yaml`). Se a assinatura importa, olhe o job
-> *Sign images (cosign keyless + SLSA)* à parte — o gate duro dela é o `promote.yml`
-> (`.github/workflows/promote.yml:139`), não este run.
+> Desde o #2317 a tag só nasce depois da assinatura (`tag_and_release` tem `needs: [prepare,
+> build_and_push, sign]` e exige o `sign` verde). Merge só de docs ou de instruções de agente
+> (`**/*.md`, `docs/`, `v2/docs/`, `.claude/`, `.agents/`, `mkdocs.yml`) **não** dispara este
+> workflow nem a CI noturna: não há run nem tag nova, e a tag anterior continua a promovível.
 
 ### 7. Verificar issues fechadas
 ```bash

@@ -154,10 +154,9 @@ def check_conflicts(
 
 2. **Business context**:
    ```python
-   # Approvers (PA-02) may override conflicts with human context
-   # (political priorities, informal negotiations, etc.)
-   if solicitation_approval_basis(user) is not None:
-       approve_without_recheck()
+   # Approval re-checks availability (CP-03): the approver cannot override a conflict,
+   # and the guard's advisory lock serializes two requests for the same trainer
+   enforce_solicitacao_availability(solicitacao, action="approve", por=user.pk)
    ```
 
 3. **Gotchas/surprises**:

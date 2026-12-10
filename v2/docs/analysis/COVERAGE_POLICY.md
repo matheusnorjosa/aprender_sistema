@@ -6,10 +6,12 @@ Backend coverage gate is unified at **85%** across every enforcement point.
 
 | Location | Setting | Value |
 |----------|---------|-------|
-| `v2/backend/pytest.ini` | `[coverage:report] fail_under` | 85 |
 | `.github/workflows/ci.yaml` (combine step) | `coverage report --fail-under=85` | 85 |
 
-No other places enforce a backend coverage threshold. Historical plans that
+No other places enforce a backend coverage threshold. `fail_under` is deliberately
+absent from `v2/backend/pyproject.toml` (`[tool.coverage.*]`): each CI slice (core,
+dev_tools) covers only part of `apps/` and would fail on its own; the gate is the
+combined report. Historical plans that
 reference `80` are kept for auditability; they do not govern current runs.
 
 ## Baseline
@@ -31,8 +33,12 @@ The 85% gate leaves a 5-point headroom above the current combined baseline.
 - A PR is considered in regression if the combined report drops below 85%.
 - CI fails the `Combine backend coverage` step when the threshold is breached;
   no further manual review required.
-- Raising the threshold is done via a dedicated PR that updates this doc,
-  `pytest.ini`, and `ci.yaml` in the same change so the three never drift.
+- Raising the threshold is done via a dedicated PR that updates this doc
+  and `ci.yaml` in the same change so the two never drift.
+
+Until 2026-12-08 the config lived in `pytest.ini`, which coverage.py does not read:
+`omit` and `branch` were ignored, so tests and migrations counted toward the gate
+(96% total vs 91.2% for application code only).
 
 ## Roadmap
 

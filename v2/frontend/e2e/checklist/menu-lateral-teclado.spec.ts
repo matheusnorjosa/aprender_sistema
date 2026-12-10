@@ -10,7 +10,7 @@
  * Com a navegação aberta, o ☰ fica inerte: o botão "Fechar menu", dentro dela, é a saída
  * para quem usa leitor de tela no toque (sem Esc).
  *
- * Roda no projeto `checklist` (job "[required] checklist tests" do frontend-ci), com o
+ * Roda no projeto `checklist` (job "[nightly] checklist" da CI noturna, ci-noturna.yml), com o
  * backend semeado por `seed_frontend_contract_data`.
  */
 import { test, expect, type Page } from '@playwright/test';

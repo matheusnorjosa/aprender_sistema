@@ -1,4 +1,4 @@
-// Gate de dependencias de producao do frontend (`[required] Frontend Dependencies`).
+// Gate de dependencias de producao do frontend (`[seguranca] Frontend Dependencies`, dentro do check `[required] seguranca`).
 //
 // Por que existe em vez do `node -e` de uma linha que havia antes:
 // o `npm audit` conta PACOTES vulneraveis, nao ADVISORIES. Corrigir uma

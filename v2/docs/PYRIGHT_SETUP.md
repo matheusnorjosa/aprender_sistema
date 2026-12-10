@@ -118,7 +118,7 @@ pyright --outputjson > pyright-report.json
 O CI roda automaticamente em cada push/PR:
 
 ```yaml
-# .github/workflows/ci.yaml — job "[required] backend typecheck (pyright)" (ci.yaml:380)
+# .github/workflows/ci.yaml — job "[backend] backend typecheck (pyright)" (ci.yaml:380)
 - name: Type check with Pyright
   run: |
     cd v2/backend
@@ -127,7 +127,7 @@ O CI roda automaticamente em cada push/PR:
 
 > ✅ **Atualizado em 2026-07-24**: pyright é hoje um **gate obrigatório e bloqueante**.
 > O step `Type check with Pyright` em `.github/workflows/ci.yaml` **não tem** `continue-on-error`, e o job se chama
-> `[required] backend typecheck (pyright)` (job `backend-typecheck` em `ci.yaml`). O marco "PR #8" já foi entregue.
+> `[backend] backend typecheck (pyright)` (job `backend-typecheck` em `ci.yaml`). O marco "PR #8" já foi entregue.
 
 ---
 
@@ -318,7 +318,7 @@ pyright --outputjson > pyright-baseline.json
 ### GitHub Actions
 
 ```yaml
-# .github/workflows/ci.yaml — job "[required] backend typecheck (pyright)" (ci.yaml:380)
+# .github/workflows/ci.yaml — job "[backend] backend typecheck (pyright)" (ci.yaml:380)
 - name: Type check with Pyright
   run: |
     cd v2/backend

@@ -174,9 +174,9 @@ vs `/var/backups/aprender` na VM).
      `--latest` respeitando `BACKUP_DIR`, diretório só com `.age`, erro no meio do restore
      e tabela-chave vazia). Criado em `815b1afc` e ampliado em `e4c2d22b` — **os mesmos
      commits** que fecharam #1611 e #1645. Roda no CI em
-     `.github/workflows/staging-gate-bats.yml` (step `bats tests/` do job `bats`, a partir de
+     `.github/workflows/pr-guardrails.yml` (step `bats tests/` do job `[guardrails] bats do staging gate`, a partir de
      `v2/infra/scripts`), disparado por mudança em `restore_db.sh` ou em `tests/**`
-     (filtros de `paths` do workflow); **não é `[required]`** no ruleset da main (nota no cabeçalho do workflow)
+     (portão `changes` do workflow); quando roda, é exigido pelo agregador `[required] guardrails`
    - O que a suíte **não** cobre: os stubs substituem `age` e `psql` no `PATH`, então ela
      valida o **fluxo de controle**, não um round-trip real. O drill com artefato `.age` e
      chave de verdade continua sendo
@@ -625,7 +625,7 @@ Roteiro do ensaio:
 Cobertura de teste automatizado do `restore_db.sh`: **existe** —
 `v2/infra/scripts/tests/restore_db.bats`, 7 casos, criado em `815b1afc` e ampliado em
 `e4c2d22b` (os mesmos commits dos fixes), executado no CI por
-`.github/workflows/staging-gate-bats.yml` (step `bats tests/`). Ela é **hermética**: stuba `age` e `psql`
+`.github/workflows/pr-guardrails.yml` (step `bats tests/` do job `[guardrails] bats do staging gate`). Ela é **hermética**: stuba `age` e `psql`
 no `PATH` e afirma o fluxo de controle do script.
 
 Isso **não** substitui o drill. O que continua aberto é `M26-03` /

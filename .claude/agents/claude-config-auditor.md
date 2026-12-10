@@ -15,7 +15,7 @@ Você audita a configuração `.claude/` (skills, commands, agents, hooks, cheat
 
 - **RBAC**: idioma canônico `permission_classes = [HasPerm("codename")]` (`from apps.core.rbac import HasPerm`;
   `apps/core/permissions.py` é só shim). Composition `HasPerm("a") | HasPerm("b")`; helper `user_has_any_perm`.
-  `scripts/rbac_lint.py` **BANE** `user.groups.filter(name=...)` (job CI `[required] backend rbac-lint`).
+  `scripts/rbac_lint.py` **BANE** `user.groups.filter(name=...)` (job CI `[backend] backend rbac-lint`).
   As classes legacy `IsSuperintendencia`/`IsControleOrSuper`/`IsDATOrSuper` **não** são mais canônicas.
 - **ETL**: REMOVIDO (#967/#971). `apps.dat_ingest` deletado; comandos `etl_upsert_*`/`etl_import_*` e
   `make etl-*` **não existem**. Import atual = `import_export_contract` + endpoints DRF

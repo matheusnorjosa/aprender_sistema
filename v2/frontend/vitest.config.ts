@@ -31,7 +31,7 @@ export default defineConfig({
     // Sem limite de workers: o Vitest 4 usa N-1 núcleos (3 no runner de 4 vCPU). O antigo
     // `poolOptions.threads.singleThread` foi removido no Vitest 4 e nunca valeu aqui (o CI só
     // imprimia DEPRECATED). NÃO trocar por `maxWorkers: 1`/`fileParallelism: false`: a suíte
-    // ficaria serial (~3x mais lenta). O CI ganha tempo dividindo a suíte em partes (frontend-ci.yml).
+    // ficaria serial (~3x mais lenta). A CI noturna divide a suíte em partes (ci-noturna.yml).
     pool: 'threads',
     coverage: {
       provider: 'v8',

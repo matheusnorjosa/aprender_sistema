@@ -1,7 +1,7 @@
 # Codecov configuration — Aprender Sistema
 #
 # Coverage analytics aqui sao INFORMATIONAL ONLY. O gate de cobertura
-# autoritativo (>= 85%) e enforcado no CI pelo job `[required] backend tests`
+# autoritativo (>= 85%) e enforcado no CI pelo job `[backend] backend tests (runner)` (dentro do check `[required] backend`)
 # (passo coverage combine em .github/workflows/ci.yaml). O Codecov NUNCA bloqueia
 # um PR neste repo — ele fornece feedback de patch/diff e tendencias, nada mais.
 #

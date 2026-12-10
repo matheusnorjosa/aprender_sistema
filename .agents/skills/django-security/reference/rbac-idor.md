@@ -78,4 +78,4 @@ que usa `user_can_access_solicitacao` do mesmo módulo (mesma regra, salvo a apr
 
 `scripts/rbac_lint.py` (cwd `v2/backend`) bans `user.groups.filter(name=...)`
 and `Is<Role>` permission classes outside the whitelist. CI job:
-`[required] backend rbac-lint`. Convention: `v2/docs/RBAC_NAMING.md`.
+`[backend] backend rbac-lint`. Convention: `v2/docs/RBAC_NAMING.md`.

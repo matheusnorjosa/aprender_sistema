@@ -1,0 +1,505 @@
+name: pr-guardrails
+
+# Guardrails do PR num workflow só (Plano 25). Junta o que eram os workflows docs-quality,
+# architecture-guardrails, rbac-doc-drift, deployer-bats, staging-gate-bats e docs (apagados no
+# Plano 25), mais o actionlint dos próprios workflows. Um check exigido: `[required] guardrails`.
+#
+# - docs e arquitetura rodam em todo PR (≈1 min cada).
+# - Os demais só quando a pasta deles muda (portão `changes`, no `if:` dos jobs, nunca no
+#   gatilho: workflow pulado por `paths` deixa o check exigido pendente para sempre).
+# - Falha fechada: se o `changes` falhar, todos rodam.
+# - Os passos de cada job são os mesmos dos workflows de origem; nada de comportamento mudou.
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: "[guardrails] o que mudou"
+    runs-on: ubuntu-26.04
+    timeout-minutes: 3
+    outputs:
+      rbac: ${{ steps.filtro.outputs.rbac }}
+      deployer: ${{ steps.filtro.outputs.deployer }}
+      staging_gate: ${{ steps.filtro.outputs.staging_gate }}
+      mkdocs: ${{ steps.filtro.outputs.mkdocs }}
+      workflows: ${{ steps.filtro.outputs.workflows }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v4
+        with:
+          fetch-depth: 0
+      - id: filtro
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -uo pipefail
+          tudo() {
+            for k in rbac deployer staging_gate mkdocs workflows; do echo "$k=true" >> "$GITHUB_OUTPUT"; done
+            exit 0
+          }
+          [ "${{ github.event_name }}" = "pull_request" ] && [ -n "$BASE_SHA" ] || tudo
+          # Base = 1º pai do commit de merge (a main atual); ver o portão do frontend-ci.
+          if git rev-parse -q --verify HEAD^2 >/dev/null; then base="HEAD^1"; else base="$BASE_SHA"; fi
+          alterados=$(git diff --name-only "$base" HEAD) || { echo "::warning::git diff falhou; rodando tudo"; tudo; }
+          mudou() { printf '%s\n' "$alterados" | grep -Eq "$1" && echo true || echo false; }
+          {
+            echo "rbac=$(mudou '^(v2/backend/apps/core/rbac/matrix\.py|v2/docs/rbac_authorization_matrix\.md|\.github/workflows/pr-guardrails\.yml)$')"
+            echo "deployer=$(mudou '^(v2/infra/deployer/|\.github/workflows/pr-guardrails\.yml$)')"
+            echo "staging_gate=$(mudou '^(v2/infra/scripts/(staging-gate\.sh|staging-gate-scope\.sh|smoke_test_staging\.sh|restore_db\.sh|tests/)|\.github/workflows/pr-guardrails\.yml$)')"
+            echo "mkdocs=$(mudou '^(docs/|mkdocs\.yml$|requirements-docs\.txt$|\.github/workflows/pr-guardrails\.yml$)')"
+            echo "workflows=$(mudou '^\.github/(workflows|actions)/')"
+          } | tee -a "$GITHUB_OUTPUT"
+
+  docs-quality:
+    name: "[guardrails] docs (links, frontmatter, ADRs, âncoras, instruções, drift)"
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    needs: changes
+    if: ${{ !cancelled() }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v4
+        with:
+          # `check_agent_instructions.py --tracked-only` chama `git ls-files`.
+          # Checkout raso (depth=1) faria o gate passar por falta de dado, que e
+          # o modo de falha que este plano existe para eliminar.
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v5
+        with:
+          python-version: '3.12'
+
+      # Unica dependencia do job. Os portoes de doc leem o cabecalho das specs com
+      # o PyYAML (`v2/backend/scripts/doc_frontmatter.py`, FER-64) e o check dos
+      # [required] le os workflows com ele. Sem este step eles falham alto no
+      # import, nunca passam em silencio. A versao vem do requirements.txt (um pin
+      # so, o que o Dependabot atualiza); sem a linha la, o step falha.
+      - name: PyYAML para os portoes de doc
+        run: |
+          set -euo pipefail
+          # Sem o comentario do fim da linha, se houver: o pip recusa "PyYAML==x  # ...".
+          pin="$(grep -iE '^PyYAML==' v2/backend/requirements.txt | sed 's/[[:space:]]*#.*//')"
+          python -m pip install --quiet "$pin"
+
+      - name: Links relativos quebrados (docs vivos)
+        run: python scripts/check_doc_links.py
+
+      # E.3 — QUAIS GATES SAO GATES. Medido em 2026-08-25: 19 jobs carregam
+      # `[required]` no nome, o ruleset da main exige 10. Nove estao rotulados
+      # como obrigatorios sem serem — inclusive rbac-lint, pyright, backend tests
+      # e docker parity. Quem le o nome no PR conclui que aquilo trava o merge.
+      #
+      # BLOQUEIA so o inverso: context exigido que nenhum job produz, que deixa o
+      # PR "Expected" para sempre. Hoje sao zero, entao entra sobre baseline
+      # limpo. O rotulo falso so AVISA — consertar e acao de admin no ruleset, e
+      # bloquear PR por algo que o autor nao pode consertar desliga o gate.
+      - name: Quais checks travam merge de verdade
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Ler workflow com YAML de verdade (PyYAML instalado no inicio do job)
+          # nao e luxo: a medicao que originou este gate errou duas vezes por
+          # regex/glob (`*.yml*` nao casa `ci.yaml`, o arquivo com mais jobs).
+          python v2/backend/scripts/check_required_checks.py --branch main --falhar-sem-leitura
+
+      # F.1 pela raiz. As duas arvores de ADR compartilham UM espaco de
+      # numeracao e nao ha registro central: ha dois ADR-012 desde 2026-05-18, e
+      # o ADR-019 recriou a colisao 21 dias depois de a primeira ser documentada
+      # num README. Nota nao impede reincidencia; check impede.
+      #
+      # Nao renumera nada — o 012 esta no allowlist, com motivo. O que ele
+      # bloqueia e a PROXIMA: docs/ vai ate 018, v2/docs/adr ja tem 019, entao o
+      # proximo ADR escrito em docs/ colidiria em silencio.
+      - name: Numeracao de ADR unica nas duas arvores
+        if: ${{ !cancelled() }}
+        run: python v2/backend/scripts/check_adr_numbers.py
+
+      - name: Frontmatter das specs SDD
+        run: python scripts/check_doc_frontmatter.py
+
+      # Ancora de codigo em spec e por SIMBOLO, nao por `arquivo.py:NNN`. O
+      # doc-drift-auditor (PR #1998) achou, na 1a rodada real, ancoras obsoletas no
+      # imports.spec.md: o importer cresceu ~500->1900 linhas e a spec mandava o
+      # leitor para a linha errada -- quem clica cai em codigo nao relacionado.
+      # Medido em 2026-09-11: 212 ancoras-de-linha em 17 specs, contra ~575
+      # referencias a nivel de arquivo/simbolo (~92%). A ancora-com-linha e a
+      # minoria de ~8% que drifta a cada commit que mexe no arquivo.
+      #
+      # CALIBRAGEM: BLOQUEIA. Preciso (regex de `arquivo.ext:NNN`), com a divida
+      # existente VARRIDA no mesmo PR (limpar primeiro, trancar depois) e
+      # conserta-se DENTRO do PR -- troca-se a ancora pelo nome do simbolo, estavel
+      # a movimento de codigo. Excecao deliberada entra no allowlist COM MOTIVO,
+      # mesmo contrato do `adr-numeros-allowlist.txt`.
+      - name: Ancoras de linha em specs (use simbolo, nao linha)
+        if: ${{ !cancelled() }}
+        run: python v2/backend/scripts/check_doc_line_anchors.py
+
+      # A camada de instrucao de agente (.claude/, .agents/) passou a ser
+      # versionada em 2026-08-25 (D3). Num repo publico isso cria risco de
+      # caminho de maquina e credencial entrarem por descuido. Este gate impede
+      # a reincidencia; `--tracked-only` limita ao que o git rastreia, para nao
+      # acusar settings.local.json, que fica fora do git de proposito.
+      #
+      # Terceiro detector (2026-08-25): CITACAO A CAMINHO APAGADO. Versionar nao
+      # e vigiar — o gate so olhava caminho de maquina e credencial, e ninguem
+      # checava se o conteudo e verdade. Medido: `apps/core/models.py` foi
+      # apagado em 4ae989fe (#213, ha 9 meses) e tres arquivos ainda mandavam o
+      # agente procurar a regra PA-01 la dentro. `views.py` e `serializers.py`
+      # idem. O discriminador e o git (`--diff-filter=D`), nao heuristica de
+      # texto: um texto que NEGA a mentira contem as mesmas palavras.
+      # Precisa de historico completo — dai o `fetch-depth: 0` acima.
+      - name: Instrucao de agente sem caminho de maquina nem credencial
+        run: >
+          python v2/backend/scripts/check_agent_instructions.py
+          --tracked-only .claude .agents AGENTS.md CLAUDE.md
+
+      # POR QUE ESTE STEP EXISTE.
+      # .claude/hooks/test_hooks.py tem 41 casos (desde o FER-74) cobrindo os guards — inclusive a
+      # CP-07 — e NUNCA rodou em CI: mora fora do `testpaths = apps` do pytest.
+      # Os 41 rodam aqui: o ubuntu-26.04 traz PowerShell Core como `pwsh`.
+      # Consequencia medida: o PR #1847 trocou os caminhos dos hooks para
+      # $CLAUDE_PROJECT_DIR, o harness usava os.path.isabs() e passou a reprovar
+      # 8 testes de wiring e a PULAR EM SILENCIO os 2 de runtime do guardrails.
+      # Ficou 41/49 e mergeou assim. Um harness que ninguem roda nao protege nada.
+      # Sem dependencia externa: so json + os da stdlib.
+      #
+      # `!cancelled()`: sem isto, a falha deste step PULA o gate de doc viva abaixo
+      # e o diagnostico chega pela metade -- foi o que aconteceu na primeira
+      # execucao deste workflow. Cada gate reporta por si.
+      - name: Harness dos hooks de agente (guards CP-05/CP-07)
+        if: ${{ !cancelled() }}
+        run: python .claude/hooks/test_hooks.py
+
+      # A.1 — RECONCILIACAO DE ISSUE, EM RATCHET. Os outros gates sao por PR e
+      # impedem drift NOVO; nenhum limpa o que ja estava la. Caso verificado:
+      # a issue #1611 esta CLOSED e a spec CANONICA de DR diz "restore quebrado,
+      # P0" — quem le conclui que o restore de producao nao funciona.
+      #
+      # Nem bloqueio (59 pendentes reprovariam todo PR no dia 1) nem aviso (aviso
+      # sem acao virou decoracao no limiar de 180 dias): ratchet sobre piso
+      # medido, que e padrao provado aqui. A contagem por raiz nao pode CRESCER;
+      # a reducao e trabalho de conteudo.
+      - name: Reconciliacao de issue (ratchet sobre piso medido)
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          python v2/backend/scripts/check_issue_drift.py
+          --baseline v2/docs/.issue-drift-baseline.json
+
+      # RELATORIO, NAO PORTAO (Fase B.3 do plano). Medido em 2026-08-24: 21 de 21
+      # specs que declaram `sources_of_truth` estao em drift, e 95% recebem commit
+      # novo em 7 dias. Um gate que barra sobre "existe drift" barra sempre e e
+      # desligado na primeira semana. Drift em repouso e metrica; o portao e o step
+      # seguinte, limitado ao que o PR tocou.
+      #
+      # A unica saida != 0 daqui e nao poder medir: em repo raso o `git log` ve um
+      # punhado de commits e responderia "sem drift" — verde por falta de dado, que
+      # e o defeito que o relatorio existe para medir. Dai o `fetch-depth: 0` acima.
+      - name: Drift das specs vivas (relatorio no job summary)
+        if: ${{ !cancelled() }}
+        run: python v2/backend/scripts/doc_drift_report.py --format=gh-summary
+
+      # Mantem a documentacao viva. Dois detectores com calibragem diferente:
+      # issue resolvida cujo doc a cita BLOQUEIA (preciso e raro); codigo alterado
+      # que uma spec declara em sources_of_truth AVISA (dispara em ~60% dos PRs).
+      # Medido contra os 12 ultimos merges: 0 bloqueios, media de 1,7 avisos.
+      # Escopo resolvido DENTRO do job — nunca por path filter, que e o trap
+      # documentado no topo deste arquivo.
+      - name: Documentacao viva (issue resolvida e spec impactada)
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        env:
+          PR_BODY: ${{ github.event.pull_request.body || '' }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$PR_BODY" > /tmp/pr-body.txt
+          # `...` (merge-base) e nao `..`: com `..` o diff carrega o que entrou na
+          # main depois do branch, e o PR responde por mudanca alheia.
+          python v2/backend/scripts/check_doc_impact.py \
+            --range "${BASE_SHA}...${HEAD_SHA}" \
+            --pr-body-file /tmp/pr-body.txt
+
+  arquitetura:
+    name: "[guardrails] arquitetura (import-linter + dependency-cruiser)"
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    needs: changes
+    if: ${{ !cancelled() }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: v2/backend/requirements-dev.txt
+
+      - name: Run backend architecture guard (import-linter)
+        id: backend_guard
+        run: |
+          set +e
+          python -m pip install --upgrade pip
+          pip install "import-linter==2.6"
+
+          cd v2/backend
+          python scripts/run_import_linter.py | tee "${GITHUB_WORKSPACE}/architecture-backend.log"
+          status=${PIPESTATUS[0]}
+          echo "status=${status}" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - uses: ./.github/actions/setup-node-deps
+
+      - name: Run frontend architecture guard (dependency-cruiser)
+        id: frontend_guard
+        run: |
+          set +e
+          cd v2/frontend
+          npm run deps:check | tee "${GITHUB_WORKSPACE}/architecture-frontend.log"
+          status=${PIPESTATUS[0]}
+          echo "status=${status}" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Upload architecture logs
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v4
+        with:
+          name: architecture-guardrails-logs
+          path: |
+            architecture-backend.log
+            architecture-frontend.log
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Assert architecture guardrails
+        env:
+          BACKEND_STATUS: ${{ steps.backend_guard.outputs.status }}
+          FRONTEND_STATUS: ${{ steps.frontend_guard.outputs.status }}
+        run: |
+          set -euo pipefail
+
+          backend_status="${BACKEND_STATUS:-1}"
+          frontend_status="${FRONTEND_STATUS:-1}"
+
+          {
+            echo "### Architecture Guardrails"
+            echo "- Backend import-linter exit: ${backend_status}"
+            echo "- Frontend dependency-cruiser exit: ${frontend_status}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$backend_status" != "0" ]; then
+            echo "Backend architecture guard failed. See architecture-backend.log artifact." >&2
+            exit 1
+          fi
+
+          if [ "$frontend_status" != "0" ]; then
+            echo "Frontend architecture guard failed. See architecture-frontend.log artifact." >&2
+            exit 1
+          fi
+
+          echo "Architecture guardrails passed."
+
+  rbac-doc-drift:
+    name: "[guardrails] drift da matriz RBAC"
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.rbac == 'true') }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v4
+
+      # Reusa o composite oficial de install (mesmo usado por _backend-test.yml).
+      # requirements.txt basta: o command so precisa do Django importavel — nao
+      # toca o banco (le matrix.py + le/escreve o .md), entao nao ha service
+      # postgres/redis aqui.
+      - uses: ./.github/actions/setup-python-deps
+        with:
+          requirements: 'requirements.txt'
+
+      # Valores test-only, o suficiente para `config.settings` importar. SSOT do
+      # conjunto completo de env de teste e' _backend-test.yml (#1401); aqui e'
+      # um subset estatico porque o command nao conecta em DB/redis.
+      - name: Set up environment variables
+        run: |
+          {
+            echo "DJANGO_SETTINGS_MODULE=config.settings"
+            echo "ENVIRONMENT=testing"
+            echo "DEBUG=0"
+            echo "SECRET_KEY=test-secret-key-for-ci-only"
+            echo "DB_HOST=localhost"
+            echo "DB_PORT=5432"
+            echo "DB_NAME=test_aprender"
+            echo "DB_USER=postgres"
+            echo "DB_PASSWORD=postgres"
+            echo "REDIS_HOST=localhost"
+            echo "REDIS_PORT=6379"
+            echo "TZ=America/Fortaleza"
+            echo "REQUIRE_DOCKER=0"
+            echo "GCAL_CLIENT=fake"
+            echo "GCAL_SEND_UPDATES=none"
+            echo "FEATURE_AUTO_APPLY_ENABLED=false"
+            echo "IMPORT_OUTPUT_DIR=${{ github.workspace }}/v2/backend/out_etl"
+            echo "IMPORT_DATA_DIR=${{ github.workspace }}/v2/backend/data/csv-import"
+            echo "PYTHONDONTWRITEBYTECODE=1"
+          } >> "$GITHUB_ENV"
+
+      # --check (default do command): exit 1 se o bloco autogen do doc divergir
+      # do que ACCESS_MATRIX produziria. Correcao: rodar `--write` e commitar.
+      - name: RBAC matrix doc in sync with matrix.py
+        working-directory: v2/backend
+        run: python manage.py rbac_matrix_doc --check
+
+  deployer-bats:
+    name: "[guardrails] bats do deployer"
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.deployer == 'true') }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v4
+
+      # jq/curl/flock/sha256sum ja vem no ubuntu-26.04; cosign/gh sao MOCKADOS pelo
+      # helper (nao precisam existir). So o bats precisa ser instalado.
+      - name: Instala bats
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq bats
+
+      - name: bats tests/
+        working-directory: v2/infra/deployer
+        run: bats tests/
+
+  staging-gate-bats:
+    name: "[guardrails] bats do staging gate"
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.staging_gate == 'true') }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v4
+
+      - name: Instala bats
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq bats
+
+      - name: bats tests/
+        working-directory: v2/infra/scripts
+        run: bats tests/
+
+  mkdocs:
+    name: "[guardrails] mkdocs (docs/)"
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.mkdocs == 'true') }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v4
+
+      - uses: ./.github/actions/setup-python-deps
+        with:
+          requirements: 'requirements-docs.txt'
+          working-directory: '.'
+
+      - name: Build documentation
+        run: mkdocs build --strict
+
+      - name: Validate API badges
+        run: python scripts/validate_api_badges.py
+
+      - name: Report success
+        run: echo "✅ Documentation builds successfully"
+  # Lint dos próprios workflows e ações (expressões, `needs`, contexts, shell com shellcheck).
+  # Binário oficial com o checksum conferido; versão fixa, atualizada à mão.
+  actionlint:
+    name: "[guardrails] actionlint"
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.workflows == 'true') }}
+    env:
+      ACTIONLINT_VERSION: '1.7.12'
+      ACTIONLINT_SHA256: '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8'
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v4
+        with:
+          persist-credentials: false
+      - name: Instalar o actionlint (checksum conferido)
+        run: |
+          set -euo pipefail
+          arq="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -sSfL "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${arq}" -o "$arq"
+          echo "${ACTIONLINT_SHA256}  ${arq}" | sha256sum -c -
+          tar -xzf "$arq" actionlint
+      - name: actionlint
+        env:
+          # Só warning e error do shellcheck reprovam. Os de estilo e info (ex.: SC2129, agrupar
+          # redirecionamentos; SC2016 em `pg_isready` entre aspas simples de propósito) não são
+          # defeito e ficavam como ruído (11 no primeiro run, nenhum bug).
+          SHELLCHECK_OPTS: -S warning
+        run: ./actionlint -color
+
+  # O check exigido. `always()`: roda mesmo com o run cancelado (pulado = sucesso para o GitHub).
+  # docs e arquitetura precisam de success; os condicionais, de success ou de skipped quando o
+  # `changes` terminou bem e disse que a pasta não mudou.
+  guardrails:
+    name: "[required] guardrails"
+    runs-on: ubuntu-26.04
+    timeout-minutes: 3
+    needs: [changes, docs-quality, arquitetura, rbac-doc-drift, deployer-bats, staging-gate-bats, mkdocs, actionlint]
+    if: ${{ always() }}
+    steps:
+      - name: Conferir os guardrails
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          DOCS: ${{ needs.docs-quality.result }}
+          ARQUITETURA: ${{ needs.arquitetura.result }}
+          RBAC: ${{ needs.rbac-doc-drift.result }}
+          RBAC_MUDOU: ${{ needs.changes.outputs.rbac }}
+          DEPLOYER: ${{ needs.deployer-bats.result }}
+          DEPLOYER_MUDOU: ${{ needs.changes.outputs.deployer }}
+          STAGING: ${{ needs.staging-gate-bats.result }}
+          STAGING_MUDOU: ${{ needs.changes.outputs.staging_gate }}
+          MKDOCS: ${{ needs.mkdocs.result }}
+          MKDOCS_MUDOU: ${{ needs.changes.outputs.mkdocs }}
+          ACTIONLINT: ${{ needs.actionlint.result }}
+          ACTIONLINT_MUDOU: ${{ needs.changes.outputs.workflows }}
+        run: |
+          set -uo pipefail
+          erro=0
+          exige() {  # nome resultado
+            echo "$1: $2"
+            [ "$2" = "success" ] || { echo "::error::$1 precisa de success (veio $2)"; erro=1; }
+          }
+          condicional() {  # nome resultado mudou
+            echo "$1: $2 (pasta mudou: ${3:-?})"
+            if [ "$2" = "success" ]; then return; fi
+            if [ "$2" = "skipped" ] && [ "$CHANGES" = "success" ] && [ "$3" = "false" ]; then return; fi
+            echo "::error::$1 veio $2 sem motivo para pular"; erro=1
+          }
+          echo "changes: $CHANGES"
+          exige docs "$DOCS"
+          exige arquitetura "$ARQUITETURA"
+          condicional "drift da matriz RBAC" "$RBAC" "$RBAC_MUDOU"
+          condicional "bats do deployer" "$DEPLOYER" "$DEPLOYER_MUDOU"
+          condicional "bats do staging gate" "$STAGING" "$STAGING_MUDOU"
+          condicional mkdocs "$MKDOCS" "$MKDOCS_MUDOU"
+          condicional actionlint "$ACTIONLINT" "$ACTIONLINT_MUDOU"
+          exit "$erro"

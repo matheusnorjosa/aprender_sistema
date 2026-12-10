@@ -14,7 +14,7 @@ export type Largura = (typeof LARGURAS)[number];
 
 /**
  * Perfis usados na medição. Todos vêm de `seed_frontend_contract_data`
- * (o seed que o job `[required] checklist tests` roda), senha `testpass123`.
+ * (o seed que o job `[nightly] checklist` da CI noturna roda), senha `testpass123`.
  */
 export const PERFIS = {
   coordenador: 'coord_vidas@test.com',

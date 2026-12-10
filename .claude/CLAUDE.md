@@ -4,7 +4,7 @@
 
 ## Stack
 
-- **Backend**: Python 3.12, Django 5.2, DRF, PostgreSQL 15, Redis 7, Docker
+- **Backend**: Python 3.12, Django 5.2, DRF, PostgreSQL 16, Redis 7, Docker
 - **Frontend**: React 19, Vite 7, Ant Design 5, Tailwind CSS
 - **Timezone**: `America/Fortaleza` (UTC storage)
 - **Type Checking**: Pyright strict mode (PEP 695)
@@ -101,7 +101,7 @@ v2/frontend/src/
 | VM         | Specs              | Serviços                                                              |
 |------------|--------------------|----------------------------------------------------------------------|
 | VM01\_App  | 4vCPU/16GB/60GB    | Nginx, Gunicorn, Celery, React, Redis 7 (container `redis`, rede interna) |
-| VM02\_DB   | 4vCPU/16GB/300GB   | PostgreSQL 15                                                         |
+| VM02\_DB   | 4vCPU/16GB/300GB   | PostgreSQL 16                                                         |
 
 Redis 7 (cache/sessions/broker) roda como **container na stack da VM01** (serviço `redis`, rede `backend-internal`, sem porta no host) — não é mais VM dedicada. SSOT: `v2/infra/README.md`, `v2/infra/ENVIRONMENTS.md`.
 

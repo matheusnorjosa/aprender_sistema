@@ -99,9 +99,10 @@ jobs:
     timeout-minutes: ${{ inputs.runner_timeout }}
 
     services:
-      # SSOT: bump de versao aqui cobre core/devtools/canary (#1401).
+      # SSOT: bump de versao aqui cobre core/devtools/canary (#1401). Igual a producao (VM02):
+      # PostgreSQL 16.16, lido em 10/12/2026 com SHOW server_version (INF-10).
       postgres:
-        image: postgres:15.13
+        image: postgres:16.16
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: test_aprender

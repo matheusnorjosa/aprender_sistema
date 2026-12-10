@@ -16,7 +16,7 @@ Arquivo: `.github/workflows/backend-xdist-canary.yml`
 Gatilhos:
 - `schedule` **mensal** (dia 1, 10:20 UTC) — era diario, depois semanal (corte de custo, 2026-09)
 - `workflow_dispatch` (manual)
-- `push` em `main` para mudancas no proprio workflow/script/doc da trilha
+- `push` em `main` para mudancas no proprio workflow, no reusable `_backend-test.yml` ou no script do report (doc nao dispara desde o Plano 25; para testar a mao, `workflow_dispatch`)
 
 Importante:
 - Nao roda em `pull_request`.

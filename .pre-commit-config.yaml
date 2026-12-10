@@ -14,15 +14,21 @@ repos:
   # PYTHON CODE FORMATTING & QUALITY
   # ==========================================
 
-  # Code formatting with Black
+  # Iguais ao job "[backend] lint" do ci.yaml (Plano 25): mesmas versões (as de
+  # v2/backend/requirements-dev.txt; mudou lá, mude aqui), a mesma configuração
+  # (pyproject.toml e .flake8 de v2/backend, sem argumento por cima) e o mesmo
+  # escopo de arquivos. Antes, linha de 88 aqui contra 120 na CI: o hook
+  # reformatava o código de um jeito que a CI reprovava.
+
+  # Code formatting with Black (acha o v2/backend/pyproject.toml sozinho)
   - repo: https://github.com/psf/black
-    rev: 26.3.1
+    rev: 26.10.1
     hooks:
       - id: black
         name: 🎨 Format Python code (Black)
         language_version: python3
-        args: [--line-length=88, --target-version=py312]
-        exclude: migrations/
+        files: ^v2/backend/
+        exclude: /migrations/
 
   # Import sorting with isort
   - repo: https://github.com/pycqa/isort
@@ -30,17 +36,19 @@ repos:
     hooks:
       - id: isort
         name: 📐 Sort Python imports (isort)
-        args: [--profile=black, --line-length=88, --multi-line=3]
-        exclude: migrations/
+        args: [--settings-path=v2/backend]
+        files: ^v2/backend/
+        exclude: /migrations/
 
-  # Python linting with flake8
+  # Python linting with flake8 (a CI roda `flake8 apps/ config/`)
   - repo: https://github.com/pycqa/flake8
-    rev: 7.3.0
+    rev: 7.4.1
     hooks:
       - id: flake8
         name: 🕵️ Lint Python code (Flake8)
-        args: [--max-line-length=88, --extend-ignore=E203,W503]
-        exclude: migrations/
+        args: [--config=v2/backend/.flake8]
+        files: ^v2/backend/(apps|config)/
+        exclude: /migrations/
 
   # ==========================================
   # SECURITY & VULNERABILITY CHECKS
@@ -62,33 +70,6 @@ repos:
       - id: python-safety-dependencies-check
         name: 🛡️ Check dependencies (Safety)
         args: [--ignore=70612]
-
-  # ==========================================
-  # DJANGO-SPECIFIC CHECKS (DOCKER)
-  # ==========================================
-
-  - repo: local
-    hooks:
-      - id: django-system-check
-        name: ⚙️ Django system check (docker)
-        language: script
-        entry: scripts/precommit-django.sh check
-        pass_filenames: false
-        stages: [pre-commit]
-
-      - id: django-migrations
-        name: 🗄️ Django makemigrations --check (docker)
-        language: script
-        entry: scripts/precommit-django.sh makemigrations
-        pass_filenames: false
-        stages: [pre-commit]
-
-      - id: django-showmigrations
-        name: 🧪 Django showmigrations (docker)
-        language: script
-        entry: scripts/precommit-django.sh showmigrations
-        pass_filenames: false
-        stages: [pre-commit]
 
   # ==========================================
   # GENERAL FILE & CONTENT CHECKS

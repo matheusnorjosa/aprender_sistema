@@ -7,10 +7,12 @@
 >    Use o comando abaixo, que resolve o caminho via `git rev-parse` e funciona também em
 >    **git worktrees** (onde `.git` é um arquivo, não um diretório).
 > 2. **Este hook conflita com o `pre-commit` framework.** O repositório tem
->    `.pre-commit-config.yaml` na raiz e em `v2/backend/`. Rodar `pre-commit install`
+>    `.pre-commit-config.yaml` na raiz (o de `v2/backend/` nunca rodava, porque o `pre-commit` só
+>    lê o da raiz, e foi apagado no Plano 25). Rodar `pre-commit install`
 >    **sobrescreve** `.git/hooks/pre-commit` e apaga este hook em silêncio.
 >    Se você usa `pre-commit`, **não** use a receita manual: registre a checagem como um
->    hook `repo: local` no `.pre-commit-config.yaml` (já há exemplos lá).
+>    hook `repo: local` no `.pre-commit-config.yaml` da raiz. Black, isort e flake8 de lá usam as
+>    mesmas versões e a mesma configuração do job `[backend] lint` da CI.
 
 Hook para garantir que containers antigos não estejam ativos:
 

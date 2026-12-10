@@ -891,8 +891,15 @@ describe('Tela 1 · Comitê', { timeout: 60000 }, () => {
     await Promise.resolve();
     // A escolha já está na tela; só o endereço lido pelo `useLocation` ainda é o antigo.
     expect(decisao()).toHaveAccessibleName(`Decisão · ${nome}`);
-    within(decisao()).getByRole('link', { name: 'ficha completa' }).click();
-    const voltar = await screen.findByRole('link', { name: 'Voltar ao Comitê' });
+    // O clique na "ficha completa" vai dentro do `act`: ele acontece na hora (o endereço ainda é o antigo, que é a
+    // corrida em teste), e o `act` só devolve depois de a Ficha estar desenhada. Antes, um `findByRole` esperava a Ficha
+    // pelo 1 s padrão; no CI carregado ela levou mais (medido 1,3 s com 0,3 de CPU) e cada consulta por papel custava
+    // ~0,9 s, tirados da própria renderização. Na noturna de 10/12 (12e210bd), as 3 tentativas falharam assim.
+    const fichaCompleta = within(decisao()).getByRole('link', { name: 'ficha completa' });
+    await act(async () => {
+      fichaCompleta.click();
+    });
+    const voltar = screen.getByRole('link', { name: 'Voltar ao Comitê' });
     expect(screen.getByRole('heading', { level: 1, name: 'Ficha do município' })).toBeInTheDocument();
     const id = DADOS.municipios.find((m) => `${m.nome}-${m.uf}` === nome)!.id;
     expect(voltar).toHaveAttribute('href', `${R}/comite?municipio=${id}`);

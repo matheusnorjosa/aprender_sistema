@@ -42,7 +42,7 @@ import type { Parametros } from './parametros';
 import { estadoDaTarefa, JANELA_DAS_OCORRENCIAS, lista, mudancaEntreCiclos, ROTULO_COR, tarefaAberta } from './regras';
 import { corConfirmada, useSemaforoDemo, type FaseCiclo, type FaseDaDemonstracao } from './SemaforoDemoContext';
 import type { AvaliacaoIndicador, ChaveTarefa, Cor, Indicador, MotivoCor, ResultadoCor, TarefaResposta } from './tipos';
-import { useEstadoDaFicha } from './voltarDaFicha';
+import type { EstadoDaFicha } from './voltarDaFicha';
 
 const { tons } = VISUAL_SEMAFORO;
 const CINZA = VISUAL_SEMAFORO.textoCabecalho;
@@ -201,6 +201,13 @@ const lerFiltros = (b: URLSearchParams): Record<ChaveFiltro, string> => ({
   cor: b.get('cor') ?? '',
 });
 
+/** A busca do endereço com o recorte e o município escolhido: a mesma no endereço (`guardar`) e na volta da Ficha. */
+function buscaDoComite(f: Record<ChaveFiltro, string>, municipio: number | null): URLSearchParams {
+  const p = new URLSearchParams(Object.entries(f).filter(([, v]) => v !== ''));
+  if (municipio !== null) p.set('municipio', String(municipio));
+  return p;
+}
+
 function passa(l: Linha, f: Record<ChaveFiltro, string>): boolean {
   return (
     (f.gestora === '' || String(l.m.gestora_referencia) === f.gestora) &&
@@ -306,6 +313,8 @@ interface DecisaoProps {
   celular: boolean;
   /** Devolve os erros; vazio = confirmada. */
   aoConfirmar: (cor: Cor, justificativa: string) => string[];
+  /** O `state` dos links para a Ficha: a volta ao Comitê com o recorte e o município escolhido. */
+  estadoDaFicha: EstadoDaFicha;
 }
 
 /** Os links de "Evidências:" não quebram no meio, como no desenho. Estilo, e não classe: o link sem classe ganha a cor e o
@@ -313,8 +322,7 @@ interface DecisaoProps {
 const SEM_QUEBRA = { whiteSpace: 'nowrap' } as const;
 
 /** Z6: a decisão do município escolhido (T1-12 a T1-16). */
-function Decisao({ l, justificativaInicial, editavel, publicada, celular, aoConfirmar }: DecisaoProps): JSX.Element {
-  const estadoDaFicha = useEstadoDaFicha();
+function Decisao({ l, justificativaInicial, editavel, publicada, celular, aoConfirmar, estadoDaFicha }: DecisaoProps): JSX.Element {
   const [cor, setCor] = useState<Cor>(l.confirmada ?? l.r.cor);
   const [justificativa, setJustificativa] = useState(justificativaInicial);
   const [erros, setErros] = useState<string[]>([]);
@@ -478,7 +486,7 @@ export default function Comite(): JSX.Element {
   // O recorte e o município escolhido moram no estado (a tela responde na hora) e ficam também no endereço (`guardar`):
   // "Voltar ao Comitê", depois da Ficha, volta ao lugar na fila (N4).
   const [busca, setBusca] = useSearchParams();
-  const { key } = useLocation();
+  const { key, pathname } = useLocation();
   const [filtros, setFiltros] = useState(() => lerFiltros(busca));
   const [abertas, setAbertas] = useState<readonly Cor[]>([]);
   // O município que veio no endereço ao abrir a tela (a volta da Ficha) e se a página acabou de abrir (endereço
@@ -613,9 +621,7 @@ export default function Comite(): JSX.Element {
 
   /** Copia o recorte e o município escolhido para o endereço, sem nova entrada no histórico. */
   function guardar(f: Record<ChaveFiltro, string>, municipio: number | null): void {
-    const p = new URLSearchParams(Object.entries(f).filter(([, v]) => v !== ''));
-    if (municipio !== null) p.set('municipio', String(municipio));
-    setBusca(p, { replace: true });
+    setBusca(buscaDoComite(f, municipio), { replace: true });
   }
 
   /** A justificativa já gravada: a da confirmação deste Comitê ou, sem ela, a da cor publicada neste ciclo. */
@@ -700,6 +706,12 @@ export default function Comite(): JSX.Element {
     setFoco(ID_AVISO);
   }
 
+  // A volta da Ficha sai do estado da tela, e não do `useLocation`: o router troca o endereço numa transição, e o clique na
+  // "ficha completa" logo depois do cartão levava a busca antiga, sem o município (N4). Vale o município da decisão aberta,
+  // também a que abre sozinha (o 1º da fila): a volta leva o foco ao cartão dele.
+  const buscaDaVolta = buscaDoComite(valendo, selecionada?.m.id ?? null).toString();
+  const estadoDaFicha: EstadoDaFicha = { voltar: buscaDaVolta ? `${pathname}?${buscaDaVolta}` : pathname };
+
   const painel = selecionada && (
     <Decisao
       key={selecionada.m.id}
@@ -710,6 +722,7 @@ export default function Comite(): JSX.Element {
       // Sem confirmação pendente, a cor confirmada é a que um Comitê já publicou neste ciclo.
       publicada={confirmacoes[selecionada.m.id] === undefined}
       aoConfirmar={(cor, justificativa) => confirmar(selecionada, cor, justificativa)}
+      estadoDaFicha={estadoDaFicha}
     />
   );
 

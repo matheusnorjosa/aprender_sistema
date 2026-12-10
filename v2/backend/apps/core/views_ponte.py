@@ -19,6 +19,7 @@ from typing import Any
 from django.conf import settings
 from django.http import Http404, HttpRequest
 from rest_framework import serializers
+from rest_framework.exceptions import Throttled
 from rest_framework.permissions import BasePermission
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -102,7 +103,8 @@ class AgendaPontePlanilhaView(APIView):
         # O DRF só aplica o limite depois da permissão; aqui a tentativa com senha errada também conta.
         limite = LimiteDaPonte()
         if not limite.allow_request(request, self):
-            self.throttled(request, limite.wait())
+            # O mesmo que `self.throttled()`, que no tipo não aceita o `None` que `wait()` pode devolver.
+            raise Throttled(limite.wait())
         super().check_permissions(request)
 
     def get(self, request: Request) -> Response:

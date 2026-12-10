@@ -106,6 +106,7 @@ from .views_options import (
     tipos_evento_options,
     usuarios_options,
 )
+from .views_ponte import AgendaPontePlanilhaView
 from .views_preagenda import PreAgendaListView
 from .views_reports import reports_by_uf, reports_status_counts, reports_top_projects, reports_weekly_approved
 from .views_solicitacao import SolicitacaoViewSet
@@ -175,6 +176,8 @@ urlpatterns = [
         name="funcoes-do-setor-historico",
     ),
     path("stats/home/", HomeStatsView.as_view(), name="stats-home"),
+    # CON-11: agenda para o projeto.planilha, só com a senha de máquina (docs/specs/backend/ponte-planilha.spec.md)
+    path("ponte-planilha/agenda/", AgendaPontePlanilhaView.as_view(), name="ponte-planilha-agenda"),
     # CSRF Token (Issue #135)
     path("csrf/", csrf_token, name="csrf-token"),
     # Authentication

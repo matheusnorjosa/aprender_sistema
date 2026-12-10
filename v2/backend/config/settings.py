@@ -567,6 +567,8 @@ REST_FRAMEWORK = {
         "oauth": "10/hour",
         # Botão "Dar feedback" (11/11/2026): por pessoa, contra envio em rajada.
         "feedback": "20/hour",
+        # Ponte CON-11: o Apps Script lê 6 abas a cada 15 min (24/h), com folga para rodada manual.
+        "ponte_planilha": "120/hour",
     },
     # Bind throttle identity to the real client behind NUM_PROXIES trusted hops
     # (#1660). Without it, get_ident concatenates the whole X-Forwarded-For chain,
@@ -647,6 +649,7 @@ if ENVIRONMENT == "development":
         # OAuth connect: relaxado em dev/testes (prod usa 10/hour, bloco acima).
         "oauth": "1000/hour",
         "feedback": "1000/hour",
+        "ponte_planilha": "1000/hour",
     }
 
 # ================================================================
@@ -686,6 +689,10 @@ def ler_chave_con08(valor: str | None) -> bool:
 
 
 CON08_CANCELAR_NA_AGENDA = ler_chave_con08(os.getenv("CON08_CANCELAR_NA_AGENDA"))
+
+# Ponte CON-11: senha de máquina de GET /api/ponte-planilha/agenda/, que entrega CPF ao projeto.planilha.
+# Vazia ou ausente = rota desligada (404). Ver docs/specs/backend/ponte-planilha.spec.md.
+PONTE_PLANILHA_TOKEN = os.getenv("PONTE_PLANILHA_TOKEN", "").strip()
 
 
 def ler_rbac_fonte(valor: str | None) -> str:

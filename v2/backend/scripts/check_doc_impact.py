@@ -211,11 +211,23 @@ def main(argv: list[str]) -> int:
         alterados = [x.strip() for x in _le(a.changed_files_from).split("\n") if x.strip()]
         mensagens = _le(a.commit_messages_from)
     elif a.intervalo:
-        alterados = [x.strip() for x in _git(["diff", "--name-only", a.intervalo], raiz).split("\n") if x.strip()]
-        mensagens = _git(["log", "--format=%B", a.intervalo], raiz)
-        # B.4 compara a lista declarada contra a versao da base. Com `...` a base
-        # e o merge-base, que e o mesmo ponto que o diff acima usa.
-        base = a.intervalo.split("...")[0].split("..")[0].strip()
+        # `A...B` quer dizer "o que B fez desde que saiu de A". No `git diff` e isso,
+        # mas no `git log` e a diferenca SIMETRICA: os commits que entraram em A
+        # depois do branch contavam como do PR, e um "Closes #N" deles podia
+        # bloquear (#2064). Resolve o merge-base uma vez e usa `base..B` nos dois.
+        # B.4 tambem compara com esse merge-base, nao com a ponta de A.
+        if "..." in a.intervalo:
+            esq, dir_ = (x.strip() or "HEAD" for x in a.intervalo.split("...", 1))
+            base = _git(["merge-base", esq, dir_], raiz).strip()
+            if not base:
+                print(f"ERRO: sem merge-base para {a.intervalo}.", file=sys.stderr)
+                return 2
+            intervalo = f"{base}..{dir_}"
+        else:
+            intervalo = a.intervalo
+            base = a.intervalo.split("..")[0].strip()
+        alterados = [x.strip() for x in _git(["diff", "--name-only", intervalo], raiz).split("\n") if x.strip()]
+        mensagens = _git(["log", "--format=%B", intervalo], raiz)
     else:
         print("ERRO: informe --range ou --changed-files-from.", file=sys.stderr)
         return 2

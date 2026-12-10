@@ -773,3 +773,72 @@ def test_acento_no_doc_nao_cega_os_detectores(tmp_path):
 
     r = _run_range(raiz, base)
     assert r.returncode != 0, f"acento no doc cegou o detector:\n{r.stdout}\n{r.stderr}"
+
+
+# ==========================================================================
+# `--range A...B` (#2064, parte 2): no `git log`, `A...B` e a diferenca
+# simetrica, nao "a partir do merge-base". Commit que entrou na main depois do
+# branch contava como se fosse do PR (13 avisos falsos no #1656), e um "Closes #N"
+# dele podia ate bloquear. A base do B.4 tambem era a ponta da main, nao o
+# merge-base que o comentario prometia.
+# ==========================================================================
+
+
+def _run_intervalo(raiz, intervalo, corpo_pr=""):
+    corpo = raiz / "_corpo.txt"
+    corpo.write_text(corpo_pr, encoding="utf-8")
+    return subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT),
+            "--repo-root",
+            str(raiz),
+            "--range",
+            intervalo,
+            "--pr-body-file",
+            str(corpo),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        encoding="utf-8",
+    )
+
+
+def test_closes_de_commit_da_main_depois_do_branch_nao_conta(tmp_path):
+    from apps.core.tests.repo_git import git
+
+    raiz = cria_repo(tmp_path)
+    escreve(raiz, SPEC_REL, SPEC)
+    commita(raiz, "chore: base")
+    git(raiz, "checkout", "-q", "-b", "pr")
+    escreve(raiz, "README.md", "leia-me\n")
+    commita(raiz, "docs: readme")
+    git(raiz, "checkout", "-q", "main")
+    escreve(raiz, "v2/backend/apps/core/services/pagamento.py", "x = 2\n")
+    commita(raiz, "fix(pagamento): aplica desconto\n\nCloses #1610")
+    git(raiz, "checkout", "-q", "pr")  # na CI, a pasta de trabalho e o PR
+
+    r = _run_intervalo(raiz, "main...pr")
+    assert r.returncode == 0, f"commit da main (Closes #1610) contou como do PR:\n{r.stdout}"
+    assert "1610" not in r.stdout, f"o PR respondeu por issue fechada na main:\n{r.stdout}"
+
+
+def test_b4_compara_com_o_merge_base_e_nao_com_a_ponta_da_main(tmp_path):
+    from apps.core.tests.repo_git import git
+
+    raiz = cria_repo(tmp_path)
+    for f in FONTES:
+        escreve(raiz, f, "x = 1\n")
+    escreve(raiz, SPEC_REL, monta_spec(None, FONTES[:1]))
+    commita(raiz, "chore: base")
+    git(raiz, "checkout", "-q", "-b", "pr")
+    escreve(raiz, SPEC_REL, monta_spec(None, FONTES[:1], corpo="Texto revisto."))
+    commita(raiz, "docs(pagamento): revisa o texto")
+    git(raiz, "checkout", "-q", "main")
+    escreve(raiz, SPEC_REL, monta_spec(None, FONTES))
+    commita(raiz, "docs(pagamento): declara o model")
+    git(raiz, "checkout", "-q", "pr")  # na CI, a pasta de trabalho e o PR
+
+    r = _run_intervalo(raiz, "main...pr")
+    assert r.returncode == 0, f"lista que o PR nao encolheu reprovou:\n{r.stdout}"

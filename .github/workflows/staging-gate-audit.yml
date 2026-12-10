@@ -22,23 +22,32 @@ concurrency:
 jobs:
   staging-gate-evidence:
     name: "[required] staging gate evidence"
+    # Sem `if:` de propósito: job pulado vira check `skipped`, que o ruleset conta como sucesso e
+    # que substitui a rodada vermelha do mesmo commit. Pular a edição só de título abriria essa
+    # brecha (Plano 25, item 1); com fetch-depth 2 a rodada leva segundos.
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
       - name: Checkout code
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v4
         with:
-          fetch-depth: 0
+          # O commit de merge e os dois pais bastam para o diff contra o 1º pai.
+          fetch-depth: 2
 
       - name: Detect runtime-impact scope
         id: scope
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
-          git fetch --no-tags --prune --depth=1 origin "$BASE_SHA" "$HEAD_SHA"
-          changed_files="$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")"
+          # Base = 1º pai do commit de merge (a main atual), como os portões do frontend-ci e do
+          # pr-guardrails (#2064). O base.sha do evento fica velho sem strict e puxaria para o PR
+          # os arquivos de runtime que entraram na main depois. Sem commit de merge, falha
+          # fechada: exige o gate.
+          if ! git rev-parse -q --verify HEAD^2 >/dev/null; then
+            echo "::warning::sem commit de merge; exigindo o staging gate"
+            echo "requires_staging_gate=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed_files="$(git diff --name-only HEAD^1 HEAD)"
           printf '%s\n' "$changed_files"
 
           # Staging gate evidence is required only for runtime-impacting changes.

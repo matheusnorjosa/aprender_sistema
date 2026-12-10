@@ -100,3 +100,13 @@ decide() { printf '%s\n' "$@" | bash "$SCOPE"; }
   run decide ""
   [ "$output" = "false" ]
 }
+
+@test "requirements-prod.txt exige o gate (#2308: e o que a imagem de producao instala)" {
+  run decide "v2/backend/requirements-prod.txt"
+  [ "$output" = "true" ]
+}
+
+@test "requirements-dev.txt continua dispensado (nao vai para a imagem de producao)" {
+  run decide "v2/backend/requirements-dev.txt"
+  [ "$output" = "false" ]
+}

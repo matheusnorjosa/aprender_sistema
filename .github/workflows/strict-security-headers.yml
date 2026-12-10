@@ -7,17 +7,21 @@ on:
         description: 'URL alvo (opcional). Vazio = producao (DEFAULT_BASE_URL deste arquivo).'
         required: false
         type: string
-  schedule:
-    # Run daily at 03:00 UTC
-    # Reduzido diário→semanal (segunda) — headers de segurança mudam raramente. Corte de
-    # custo de Actions (2026-09). Mede a PRODUCAO; sem alvo, falha (nao pula).
-    - cron: '0 3 * * 1'
+  # A rodada semanal vem do semanal.yml (Plano 25), que junta o resultado com o da segurança e abre
+  # a issue quando falha. Mede a PRODUCAO; sem alvo, falha (nao pula).
+  workflow_call:
+    inputs:
+      base_url:
+        description: 'URL alvo (opcional). Vazio = producao (DEFAULT_BASE_URL deste arquivo).'
+        required: false
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # Nome literal: num workflow chamado, github.workflow é o do chamador (semanal.yml).
+  group: strict-security-headers-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -41,7 +45,8 @@ jobs:
     - name: Resolve target URL
       id: target
       env:
-        INPUT_BASE_URL: ${{ github.event.inputs.base_url || '' }}
+        # inputs.* vale no dispatch e no workflow_call; github.event.inputs seria o evento do chamador.
+        INPUT_BASE_URL: ${{ inputs.base_url || '' }}
       run: |
         set -euo pipefail
         TARGET_URL="${INPUT_BASE_URL:-$DEFAULT_BASE_URL}"

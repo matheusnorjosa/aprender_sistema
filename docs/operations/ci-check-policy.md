@@ -62,7 +62,7 @@ agregadores. Mecanismos (coluna **Enforcement**):
 | `[seguranca] dependency review` | `security-scan.yml` | via agregador `[required] seguranca` |
 | `[seguranca] Python Dependencies` | `security-scan.yml` | via agregador `[required] seguranca` |
 | `[seguranca] Frontend Dependencies` | `security-scan.yml` | via agregador `[required] seguranca` |
-| `[weekly] Container Scan` | `security-scan.yml` (só agendado) | fora do PR; o Trivy do `deploy.yaml` barra a tag a cada merge |
+| `[weekly] Container Scan` | `security-scan.yml`, chamado pelo `semanal.yml` | fora do PR; o Trivy do `deploy.yaml` barra a tag a cada merge |
 | `[seguranca] Secret Detection` | `security-scan.yml` | via agregador `[required] seguranca` |
 | `[required] guardrails` | `pr-guardrails.yml` (agregador dos guardrails) | ruleset (direto) |
 | `[guardrails] docs (links, frontmatter, ADRs, âncoras, instruções, drift)` | `pr-guardrails.yml` | via agregador `[required] guardrails` |
@@ -96,7 +96,7 @@ Estes checks não bloqueiam merge:
 - `[info] frontend PR report` (`frontend-ci.yml`) — idem; mantém **um** comentário no PR
   (marcador `<!-- as-frontend-report -->`, atualizado a cada push) com o size-limit e o
   Lighthouse contra os limites. Não comenta em PR de fork nem do Dependabot (token só-leitura)
-- `[info] openssf scorecard` (`security-scan.yml`) — movido p/ schedule semanal, não roda por PR (2026-09)
+- `[info] openssf scorecard` (`security-scan.yml`) — só na rodada semanal (`semanal.yml`), não roda por PR (2026-09)
 - `[info] backend xdist canary (w=...,dist=...)` (`backend-xdist-canary.yml`) — schedule reduzido p/ mensal (2026-09)
 - `[info] backend test` (`_backend-test.yml`, workflow reutilizável — o nome efetivo
   vem do job que o chama)

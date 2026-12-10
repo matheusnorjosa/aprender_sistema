@@ -1,0 +1,93 @@
+name: Semanal
+
+# Verificações que rodam sem ninguém olhando, uma vez por semana (Plano 25):
+# - segurança da main: dependências Python e npm, segredos, Container Scan e o OpenSSF Scorecard
+#   (security-scan.yml, chamado; os jobs só de PR pulam);
+# - cabeçalhos de segurança da PRODUÇÃO (strict-security-headers.yml, chamado).
+# Antes, cada um tinha o próprio agendamento e a falha só aparecia como um ícone vermelho. Aqui o
+# veredito abre (ou comenta) a issue "Verificação semanal vermelha" e a fecha quando volta a verde.
+# O Scorecard tem continue-on-error e fica fora do veredito, como antes.
+
+on:
+  schedule:
+    # 09:47 UTC = 06:47 America/Fortaleza, segunda. Fora da hora cheia, quando o agendador atrasa menos.
+    - cron: '47 9 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # Literal, e diferente dos grupos dos workflows chamados (no chamado, github.workflow é este).
+  group: semanal-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  seguranca:
+    name: seguranca
+    uses: ./.github/workflows/security-scan.yml
+    # O chamado não pode pedir mais do que isto: o Scorecard lê actions, o resto lê o repositório.
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    secrets: inherit  # SAFETY_API_KEY
+
+  cabecalhos:
+    name: cabecalhos de producao
+    uses: ./.github/workflows/strict-security-headers.yml
+    permissions:
+      contents: read
+
+  veredito:
+    name: "[weekly] veredito"
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    needs: [seguranca, cabecalhos]
+    if: ${{ always() }}
+    permissions:
+      contents: read   # checkout da ação local avisar-falha
+      issues: write
+    steps:
+    - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v4
+      with:
+        sparse-checkout: .github/actions
+        persist-credentials: false
+
+    - name: Conferir
+      id: conf
+      env:
+        SEGURANCA: ${{ needs.seguranca.result }}
+        CABECALHOS: ${{ needs.cabecalhos.result }}
+      run: |
+        set -uo pipefail
+        echo "seguranca=$SEGURANCA cabecalhos=$CABECALHOS"
+        echo "detalhe=segurança=$SEGURANCA, cabeçalhos de produção=$CABECALHOS" >> "$GITHUB_OUTPUT"
+        # Cancelado não é falha de verificação: não abre nem fecha a issue.
+        if [ "$SEGURANCA" = "cancelled" ] || [ "$CABECALHOS" = "cancelled" ]; then
+          echo "Run cancelado; sem aviso."
+          echo "situacao=cancelado" >> "$GITHUB_OUTPUT"
+        elif [ "$SEGURANCA" = "success" ] && [ "$CABECALHOS" = "success" ]; then
+          echo "situacao=verde" >> "$GITHUB_OUTPUT"
+        else
+          echo "situacao=vermelho" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Avisar (issue "Verificação semanal vermelha")
+      if: steps.conf.outputs.situacao == 'verde' || steps.conf.outputs.situacao == 'vermelho'
+      uses: ./.github/actions/avisar-falha
+      with:
+        titulo: Verificação semanal vermelha
+        falhou: ${{ steps.conf.outputs.situacao == 'vermelho' }}
+        corpo: >-
+          A verificação semanal falhou em `${{ github.sha }}` (${{ steps.conf.outputs.detalhe }}).
+          Abra o run para ver qual job; os cabeçalhos medem a produção, a segurança mede a main.
+        token: ${{ github.token }}
+
+    - name: Reprovar se vermelho
+      if: steps.conf.outputs.situacao == 'vermelho'
+      env:
+        DETALHE: ${{ steps.conf.outputs.detalhe }}
+      run: |
+        echo "::error::Verificação semanal vermelha ($DETALHE)."
+        exit 1

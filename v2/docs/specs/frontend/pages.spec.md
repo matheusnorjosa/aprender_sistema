@@ -160,7 +160,7 @@ com os intervalos em [`constants/timing.ts`](../../../frontend/src/constants/tim
 | `PreAgenda/PreAgendaPage` | 20 s (`LIST_POLL_INTERVAL_MS`) | 3 (duas listas + resumo) | sempre ligado |
 | `Disponibilidade/MonthlyPage` (`useMonthlyQuery`, uma instância por grade) | 30 s (`GRADE_POLL_INTERVAL_MS`) | 2 | sempre ligado |
 | `Solicitacoes/PublicacaoSetorPage` | 20 s (`PUBLICACAO_PENDENTE_POLL_MS`) | 1 | só enquanto há linha `PENDING`; troca a lista a cada tick (abaixo) |
-| `useGCalAlertsPolling`, `useUnreadNotificationsPolling` (`App.tsx`) | 30 s | 1 cada | por permissão; sem pausa no 429 (abaixo) |
+| `useGCalAlertsPolling`, `useUnreadNotificationsPolling` (`App.tsx`) | 30 s | 1 cada | por permissão (o do Google: `view_gcal_dashboard`, só superusuário); sem pausa no 429 (abaixo) |
 
 **Exceções (ficam na fila).** "Publicar na agenda" (`PublicacaoSetorPage`) segue o padrão desde 05/11/2026
 (D75): o tick de 20 s não liga o carregamento da tabela e o 429 pausa o polling com o aviso
@@ -369,7 +369,7 @@ Inventário por domínio (rota → componente → guard **como o código aplica 
 | `/dashboards` | `Dashboards/DashboardsPage` | policy `view_overview_dashboard` |
 | `/dashboards/compras` | `Dashboards/ComprasDashboardPage` | policy `view_compras_dashboard` ou `view_compras_pendencias` |
 | `/dashboards/equipe` | `Dashboards/EquipeDashboardPage` | policy `view_team_dashboard` |
-| `/dashboards/gcal` | `Dashboards/GCalDashboardPage` | policy `view_gcal_dashboard` |
+| `/dashboards/gcal` | `Dashboards/GCalDashboardPage` | policy `view_gcal_dashboard` (só superusuário, 11/12/2026) |
 | `/mapa-brasil` | `MapaBrasil/MapaBrasilPage` | policy `view_map_metrics` |
 
 > **Dashboards e Mapa sem rolagem horizontal (G30, 06/11/2026).** As tabelas de `/dashboards`, Compras, Equipe, Google Calendar e do Mapa são o `ResponsiveTable`: a identidade e o número principal na linha, o resto por largura e na linha expandida. O Drawer de detalhe do Google Calendar ocupa a tela abaixo de `md` (eram 720 px fixos); os 5 indicadores de Compras só ficam lado a lado a partir de `xxl`; no Mapa, "Eventos por Estado" e "Detalhes por Estado" só dividem a largura a partir de `xxl`, e as etiquetas e a legenda quebram linha.

@@ -21,6 +21,7 @@
  *   e a Gerente da Superintendência (vínculo GERENTE vigente); medida no backend para os 10 atores.
  *   ICA da Integra (03/12/2026): `access_ica` para o superusuário e a Gerente da Superintendência (a Diretoria
  *   não); `manage_ica_pesos` só para o superusuário (e a SPE, que não é ator da matriz).
+ *   11/12/2026: `view_gcal_dashboard` (Dashboard GCal) só para o superusuário.
  *   Mudou o seed ou uma policy? Meça de novo e atualize aqui; o backend trava a fórmula em
  *   `test_rbac_politicas_de_tela.py`.
  *
@@ -150,7 +151,6 @@ export const ATORES_RBAC: readonly AtorRbac[] = [
       'view_compras_dashboard',
       'view_compras_pendencias',
       'view_compras_stats',
-      'view_gcal_dashboard',
       'view_map_metrics',
       'view_reports',
       'view_team_dashboard',
@@ -175,7 +175,6 @@ export const ATORES_RBAC: readonly AtorRbac[] = [
       'view_all_availability',
       'view_compras_pendencias',
       'view_compras_stats',
-      'view_gcal_dashboard',
       'view_reports',
     ],
   },
@@ -265,7 +264,6 @@ export const ATORES_RBAC: readonly AtorRbac[] = [
       'view_all_availability',
       'view_compras_pendencias',
       'view_compras_stats',
-      'view_gcal_dashboard',
       'view_reports',
     ],
   },
@@ -305,7 +303,6 @@ export const PERSONAS_POR_VINCULO: readonly (Omit<AtorRbac, 'ator'> & { ator: st
       'view_compras_dashboard',
       'view_compras_pendencias',
       'view_compras_stats',
-      'view_gcal_dashboard',
       'view_map_metrics',
       'view_reports',
       'view_team_dashboard',
@@ -331,7 +328,6 @@ export const PERSONAS_POR_VINCULO: readonly (Omit<AtorRbac, 'ator'> & { ator: st
       'view_all_availability',
       'view_compras_pendencias',
       'view_compras_stats',
-      'view_gcal_dashboard',
       'view_reports',
     ],
   },

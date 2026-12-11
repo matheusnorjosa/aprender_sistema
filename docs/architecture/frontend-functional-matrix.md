@@ -7,7 +7,7 @@ Fonte executável:
 
 Gate automatizado:
 - `v2/frontend/e2e/checklist/functional-contract.spec.ts`
-- Workflow: `ci-noturna` job `[nightly] checklist (parte N/2)`
+- Workflow: `ci-noturna` job `[nightly] checklist (parte N/3)`
 
 ## Casos críticos atuais
 

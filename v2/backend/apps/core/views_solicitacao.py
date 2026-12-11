@@ -963,8 +963,7 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         PR15: Cria Participation entries baseado em extra_participants.
 
         IMPORTANTE: Mantemos o role original (FORMADOR, COORD_ACOMPANHA) mesmo para
-        guest emails, pois build_attendees_for_solicitacao só considera esses roles
-        ao montar a lista de participantes do Google Calendar.
+        guest emails: o formador sem conta continua formador do evento.
 
         Formato esperado:
         {
@@ -1113,7 +1112,7 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         """
         from django.db import transaction
 
-        from .models import Usuario
+        from .models import Participation, Usuario
         from .services.avaliacao_formador import pergunta_se_aplica, validar_avaliacao_formador
         from .services.solicitacao_availability import enforce_solicitacao_availability
 
@@ -1232,6 +1231,14 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
             if instance.coordenador_id != coordenador_antigo_id:
                 self._trocar_convite_do_responsavel(instance, coordenador_antigo_id)
             self._assert_responsavel_fora_dos_extras(instance)
+            # A planilha pôs muita gente da equipe também como CONVIDADO: quem sai do evento perde essa
+            # linha, senão segue convidado no Google (11/12/2026).
+            saiu = (old_formador_ids | old_coord_ids | {coordenador_antigo_id or instance.usuario_id}) - (
+                _ids_no_papel(instance, "FORMADOR")
+                | _ids_no_papel(instance, "COORD_ACOMPANHA")
+                | {instance.coordenador_id or instance.usuario_id}
+            )
+            Participation.objects.filter(solicitacao=instance, role="CONVIDADO", usuario_id__in=saiu).delete()
 
             campos_reaprovacao = _rebaixar_se_mudou_campo_material(instance, materiais_antes, sem_compra=sem_compra)
             # Guarda de raiz: no Google, o evento não pode deixar de estar aprovado por uma edição, porque o

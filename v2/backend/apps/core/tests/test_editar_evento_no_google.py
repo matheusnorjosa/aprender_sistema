@@ -23,6 +23,7 @@ from rest_framework.test import APIClient
 import pytest
 
 from apps.core.models import GCalCopiaCursor, Participation, Solicitacao
+from apps.core.services.gcal.payload import build_attendees_for_solicitacao
 from apps.core.tests.factories import (
     GerenciaFactory,
     MunicipioFactory,
@@ -584,6 +585,75 @@ class TestTelasDeQuemPublica:
         assert sol.pk in _ids(apoio, **params)
         assert _editar(mundo["coord"], sol, {"observacoes": "novo"}).status_code == 200
         assert _ids(apoio, **params, atualizacao_pendente="true") == {sol.pk}
+
+
+# ============================================================================
+# Convidados da planilha (papel CONVIDADO) seguem no convite; quem sai do evento sai também dele
+# ============================================================================
+
+
+def _convidar(sol: Solicitacao, pessoa: Any) -> None:
+    Participation.objects.create(solicitacao=sol, usuario=pessoa, role="CONVIDADO")
+
+
+def _convite(sol: Solicitacao) -> list[str]:
+    sol.refresh_from_db()
+    return [str(a["email"]) for a in build_attendees_for_solicitacao(sol)]
+
+
+class TestConvidadosDaPlanilha:
+    def test_convidado_a_mais_vai_no_convite_sem_repetir_e_sem_email_de_reserva(self, mundo):
+        sol = _evento(mundo)
+        coordenador_convidado = _pessoa("COORDENADOR", mundo["gerencia"])
+        sem_email = _pessoa()
+        sem_email.email = f"{sem_email.cpf}@placeholder.local"
+        sem_email.save(update_fields=["email"])
+        for pessoa in (coordenador_convidado, sem_email, mundo["formador"]):
+            _convidar(sol, pessoa)
+
+        assert _convite(sol) == sorted([mundo["coord"].email, mundo["formador"].email, coordenador_convidado.email])
+
+    @pytest.mark.parametrize("quem_sai", ["formador", "coordenador_extra", "responsavel"])
+    def test_quem_sai_do_evento_nao_continua_convidado(self, mundo, quem_sai):
+        sol = _evento(mundo)
+        extra = _pessoa("COORDENADOR", mundo["gerencia"])
+        novo_responsavel = _pessoa("COORDENADOR", mundo["gerencia"])
+        so_convidado = _pessoa()
+        Participation.objects.create(solicitacao=sol, usuario=extra, role="COORD_ACOMPANHA")
+        todos = (mundo["formador"], extra, mundo["coord"], so_convidado)
+        for pessoa in todos:
+            _convidar(sol, pessoa)
+        saiu, dados = {
+            "formador": (mundo["formador"], {"extra_participants": {"formador_ids": [mundo["outro_formador"].pk]}}),
+            "coordenador_extra": (extra, {"extra_participants": {"coord_acompanha_ids": []}}),
+            "responsavel": (mundo["coord"], {"coordenador": novo_responsavel.pk}),
+        }[quem_sai]
+
+        r = _editar(mundo["coord"], sol, dados)
+
+        assert r.status_code == 200, r.data
+        assert r.json()["atualizacao_pendente"] is True
+        assert saiu.email not in _convite(sol)
+        convidados = Participation.objects.filter(solicitacao=sol, role="CONVIDADO")
+        assert set(convidados.values_list("usuario_id", flat=True)) == {p.pk for p in todos if p != saiu}
+
+    def test_quem_troca_de_papel_e_fica_no_evento_continua_com_a_linha(self, mundo):
+        sol = _evento(mundo)
+        Participation.objects.create(solicitacao=sol, usuario=mundo["coord"], role="FORMADOR")
+        _convidar(sol, mundo["coord"])
+
+        r = _editar(mundo["coord"], sol, {"extra_participants": {"formador_ids": [mundo["formador"].pk]}})
+
+        assert r.status_code == 200, r.data
+        assert Participation.objects.filter(solicitacao=sol, usuario=mundo["coord"], role="CONVIDADO").exists()
+
+    def test_quem_so_cadastrou_segue_fora_pela_linha_de_coordenador(self, mundo):
+        sol = _evento(mundo)
+        cadastrou = _pessoa()
+        Solicitacao.objects.filter(pk=sol.pk).update(usuario=cadastrou)
+        Participation.objects.create(solicitacao=sol, usuario=cadastrou, role="COORDENADOR")
+
+        assert cadastrou.email not in _convite(sol)
 
 
 # ============================================================================

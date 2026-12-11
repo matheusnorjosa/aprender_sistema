@@ -1,6 +1,6 @@
 /**
  * PR 7 das permissões: a consulta periódica aos alertas do Google (badge do Dashboard GCal) liga
- * pela policy, não pelo setor do /me. 11/12/2026: pela `view_gcal_dashboard`, a mesma do item no menu.
+ * pela policy `access_controle_section`, não pelo setor do /me.
  *
  * Estratégia: mesma do App.boot-error — filhos pesados stubados; getMe e getMyPolicies controlados;
  * o hook de polling é um espião que guarda o `enabled` recebido.
@@ -73,16 +73,10 @@ describe('App — consulta periódica ao Google pela policy (PR 7)', () => {
     vi.clearAllMocks();
   });
 
-  test('com view_gcal_dashboard (quem vê o Dashboard GCal): liga', async () => {
+  test('com access_controle_section: liga', async () => {
     getMeMock.mockResolvedValue(usuario());
-    getMyPoliciesMock.mockResolvedValue(['view_gcal_dashboard']);
+    getMyPoliciesMock.mockResolvedValue(['access_controle_section']);
     expect(await enabledDoPolling()).toBe(true);
-  });
-
-  test('só access_controle_section, sem o item no menu: não liga', async () => {
-    getMeMock.mockResolvedValue(usuario());
-    getMyPoliciesMock.mockResolvedValue(['access_controle_section', 'use_gcal']);
-    expect(await enabledDoPolling()).toBe(false);
   });
 
   test('setor Controle no /me, sem a policy: não liga', async () => {

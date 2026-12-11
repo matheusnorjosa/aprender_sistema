@@ -160,7 +160,7 @@ com os intervalos em [`constants/timing.ts`](../../../frontend/src/constants/tim
 | `PreAgenda/PreAgendaPage` | 20 s (`LIST_POLL_INTERVAL_MS`) | 3 (duas listas + resumo) | sempre ligado |
 | `Disponibilidade/MonthlyPage` (`useMonthlyQuery`, uma instância por grade) | 30 s (`GRADE_POLL_INTERVAL_MS`) | 2 | sempre ligado |
 | `Solicitacoes/PublicacaoSetorPage` | 20 s (`PUBLICACAO_PENDENTE_POLL_MS`) | 1 | só enquanto há linha `PENDING`; troca a lista a cada tick (abaixo) |
-| `useGCalAlertsPolling`, `useUnreadNotificationsPolling` (`App.tsx`) | 30 s | 1 cada | por permissão (o do Google: `view_gcal_dashboard`, só superusuário); sem pausa no 429 (abaixo) |
+| `useGCalAlertsPolling`, `useUnreadNotificationsPolling` (`App.tsx`) | 30 s | 1 cada | por permissão; sem pausa no 429 (abaixo) |
 
 **Exceções (ficam na fila).** "Publicar na agenda" (`PublicacaoSetorPage`) segue o padrão desde 05/11/2026
 (D75): o tick de 20 s não liga o carregamento da tabela e o 429 pausa o polling com o aviso

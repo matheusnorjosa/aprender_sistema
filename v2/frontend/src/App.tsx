@@ -184,8 +184,8 @@ function AppContent(): JSX.Element {
   }, [user]);
 
   // ── GCal alerts polling ──
-  // Só quem vê o Dashboard GCal (view_gcal_dashboard, hoje o superusuário): o contador e os avisos.
-  const { alerts } = useGCalAlertsPolling({ enabled: acesso.caps.canViewGcalDashboard });
+  // Quem opera o Controle (access_controle_section; o superusuário recebe todas as policies).
+  const { alerts } = useGCalAlertsPolling({ enabled: acesso.caps.canAccessControleSection });
 
   // ── Notification badge polling ──
   const { unreadNotifications } = useUnreadNotificationsPolling({

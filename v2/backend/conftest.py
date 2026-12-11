@@ -39,6 +39,10 @@ def ensure_rbac_seed(db):
     truncate apaga. Necessario sob `pytest --no-migrations`, onde os grupos vem do
     fixture de sessao (nao das migrations RunPython). #1404.
     """
+    _semear_rbac_se_faltar()
+
+
+def _semear_rbac_se_faltar() -> None:
     from apps.core.models import PermissaoFuncional
     from apps.core.services.functional_permissions_seed import (
         ensure_base_groups,
@@ -50,6 +54,46 @@ def ensure_rbac_seed(db):
         seed_functional_permissions(assign_default_groups=True)
         # #1672: a auditoria de capability nao usa mais buffer global — o
         # `groups.set` do seed so dispara cache bust (nenhum AuditLog a limpar).
+
+
+def _apagou_o_banco(item: pytest.Item) -> bool:
+    """O teste e transacional: o teardown do pytest-django fez TRUNCATE do banco."""
+    marca = item.get_closest_marker("django_db")
+    if marca is not None and (marca.kwargs.get("transaction") or (marca.args and marca.args[0])):
+        return True
+    if {"transactional_db", "live_server"} & set(getattr(item, "fixturenames", ())):
+        return True
+    cls = getattr(item, "cls", None)
+    if cls is None:
+        return False
+    from django.test import TestCase, TransactionTestCase
+
+    return issubclass(cls, TransactionTestCase) and not issubclass(cls, TestCase)
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_teardown(item: pytest.Item, nextitem: pytest.Item | None):
+    """
+    Depois de um teste transacional, re-semeia o RBAC FORA de transacao, para ficar.
+
+    O `ensure_rbac_seed` roda dentro da transacao do teste (depende de `db`): o que ele
+    re-semeia some no rollback. Sob xdist, depois do primeiro TRUNCATE no worker, TODO
+    teste seguinte re-semeava e perdia o seed de novo. Medido em 11/12/2026: 653
+    re-seeds em 768 testes (2 workers), preparo medio de 0,151 s por teste contra
+    ~0,001 s; a mediana por teste do canary foi de 0,031 s (17/11) a 0,167 s (10/12),
+    quando entraram os testes `transaction=True` novos. Aqui o teardown do pytest-django
+    ja fez o TRUNCATE; o seed volta em autocommit e o guard do `ensure_rbac_seed` vira
+    uma consulta so.
+    """
+    yield
+    # Sem próximo teste, o teardown do último já desmontou o banco de teste (fixtures de sessão)
+    # e não há quem precise do seed.
+    if nextitem is None or not _apagou_o_banco(item):
+        return
+    from pytest_django.plugin import blocking_manager_key
+
+    with item.config.stash[blocking_manager_key].unblock():
+        _semear_rbac_se_faltar()
 
 
 @pytest.fixture(autouse=True, scope="function")

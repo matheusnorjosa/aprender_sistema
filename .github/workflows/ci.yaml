@@ -253,12 +253,18 @@ jobs:
       # Paralelizacao xdist no gate (~15min->~5min). loadscope mantem testes da
       # mesma classe/modulo no mesmo worker. Habilitado apos #1402 estabilizar a
       # suite (re-seed RBAC pos-truncate; canary 0/4 em 2 runs consecutivos). #1403.
-      pytest_extra_args: -n auto --dist loadscope --no-migrations
+      # --durations e o JUnit (Plano 25, F1): o tempo de cada teste fica no log e no
+      # artefato. Sem eles, a regressao de 17/11 a 10/12 (custo fixo por teste 5x maior)
+      # so apareceu no JUnit do canary mensal.
+      pytest_extra_args: -n auto --dist loadscope --no-migrations --durations=30 --junitxml=pytest-junit-core.xml
       coverage_file: .coverage.core
       validate_test_paths: true
       summary_title: Backend Core Tests Runtime
       artifact_name: backend-coverage-core
-      artifact_paths: v2/backend/.coverage.core
+      # A junção da cobertura lê o .coverage.core pelo nome; o JUnit vai junto, sem interferir.
+      artifact_paths: |
+        v2/backend/.coverage.core
+        v2/backend/pytest-junit-core.xml
       artifact_if_no_files: error
 
   # ----------------------------------------------------------------

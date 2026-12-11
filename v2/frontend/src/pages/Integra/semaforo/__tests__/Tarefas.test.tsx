@@ -90,7 +90,7 @@ describe('Tarefas (X-01)', { timeout: 30000 }, () => {
     // B1b: o município sem envio da pesquisa vem primeiro, com a tarefa vencida desde o início do ciclo (20/10).
     const semEnvio = DADOS.municipios.find((m) => !DADOS.envios.some((e) => e.municipio === m.id && e.ciclo === DADOS.ciclo_atual))!;
     expect(linhas()[0]).toHaveTextContent(new RegExp(`^${semEnvio.nome}-${semEnvio.uf}.*Enviar a pesquisa do ciclo20/10vencidaEnvio registrado`));
-    expect(linhas()[1]).toHaveTextContent(new RegExp(`^Candeias-BA.*${CONTATO.replace(/[()]/g, '\\$&')}23/11vencida`));
+    expect(linhas()[1]).toHaveTextContent(new RegExp(`^Candeias-BA.*${CONTATO.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}23/11vencida`));
     const daOutra = DADOS.municipios.find((m) => m.gestora_referencia === OUTRA_GESTORA.id && DADOS.tarefas.some((t) => t.municipio === m.id && tarefaAberta(t)))!;
     expect(within(tabela()).getAllByRole('link', { name: `${daOutra.nome}-${daOutra.uf}` }).length).toBeGreaterThan(0);
   });

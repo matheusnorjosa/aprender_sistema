@@ -232,7 +232,7 @@ jobs:
           python scripts/rbac_lint.py apps/
 
   # ----------------------------------------------------------------
-  # Job 2a: Backend tests - core suite (paralelo, xdist -n auto)
+  # Job 2a: Backend tests - core suite (paralelo, xdist -n logical)
   # ----------------------------------------------------------------
   backend-tests-core:
     name: "[info] backend tests core (runner)"
@@ -256,7 +256,13 @@ jobs:
       # --durations e o JUnit (Plano 25, F1): o tempo de cada teste fica no log e no
       # artefato. Sem eles, a regressao de 17/11 a 10/12 (custo fixo por teste 5x maior)
       # so apareceu no JUnit do canary mensal.
-      pytest_extra_args: -n auto --dist loadscope --no-migrations --durations=30 --junitxml=pytest-junit-core.xml
+      # -n logical (Plano 25, F6): com o psutil instalado (vem com o locust), `-n auto`
+      # conta nucleos FISICOS e o runner de 4 vCPU rodava so 2 workers ("created: 2/2
+      # workers" em todo log desde 16/11). `logical` usa as CPUs logicas.
+      # `not(performance)` sem espaço: o reusable parte os argumentos nos espaços. Os testes de
+      # latência (SLO p99) rodam sozinhos no backend-tests-performance: com as 4 CPUs ocupadas por
+      # workers, um pico de outro worker cai na medição (p99 de 268 ms com p50 de 15 ms no #2354).
+      pytest_extra_args: -n logical --dist loadscope --no-migrations -m not(performance) --durations=30 --junitxml=pytest-junit-core.xml
       coverage_file: .coverage.core
       validate_test_paths: true
       summary_title: Backend Core Tests Runtime
@@ -287,6 +293,24 @@ jobs:
       artifact_name: backend-coverage-devtools
       artifact_paths: v2/backend/.coverage.devtools
       artifact_if_no_files: error
+
+  # Testes de latência (marca `performance`, SLO p99 de SLO_DEFINITIONS.md) sozinhos, sem xdist
+  # (Plano 25, F6): medem o tempo de resposta e precisam da máquina livre. Bloqueiam o merge pelo
+  # agregador `[backend] tests`, como os outros. Sem cobertura (são 12 testes; o piso é do núcleo).
+  backend-tests-performance:
+    name: "[backend] backend tests de latência (sozinhos)"
+    needs:
+      - backend-impact
+    if: needs.backend-impact.outputs.backend_changed == 'true'
+    uses: ./.github/workflows/_backend-test.yml
+    with:
+      runner_timeout: 15
+      pytest_paths: apps/core/tests
+      run_migrations: false
+      pytest_extra_args: --no-migrations -m performance --junitxml=pytest-junit-performance.xml
+      summary_title: Backend Latency Tests Runtime
+      artifact_name: backend-latencia
+      artifact_paths: v2/backend/pytest-junit-performance.xml
 
   # ----------------------------------------------------------------
   # Job 2b2: Migrate-integrity — rede de seguranca da cadeia RunPython.
@@ -466,6 +490,7 @@ jobs:
     needs:
       - backend-impact
       - backend-tests
+      - backend-tests-performance
       - backend-typecheck
       - backend-migrate-integrity
     if: always()
@@ -486,6 +511,10 @@ jobs:
             echo "backend-tests failed with result=${{ needs.backend-tests.result }}" >&2
             exit 1
           fi
+          if [ "${{ needs.backend-tests-performance.result }}" != "success" ]; then
+            echo "backend-tests-performance failed with result=${{ needs.backend-tests-performance.result }}" >&2
+            exit 1
+          fi
           if [ "${{ needs.backend-typecheck.result }}" != "success" ]; then
             echo "backend-typecheck failed with result=${{ needs.backend-typecheck.result }}" >&2
             exit 1
@@ -501,6 +530,10 @@ jobs:
 
         if [ "${{ needs.backend-tests.result }}" != "skipped" ]; then
           echo "Expected backend-tests=skipped when backend_changed=false, got result=${{ needs.backend-tests.result }}" >&2
+          exit 1
+        fi
+        if [ "${{ needs.backend-tests-performance.result }}" != "skipped" ]; then
+          echo "Expected backend-tests-performance=skipped when backend_changed=false, got result=${{ needs.backend-tests-performance.result }}" >&2
           exit 1
         fi
         if [ "${{ needs.backend-typecheck.result }}" != "skipped" ]; then

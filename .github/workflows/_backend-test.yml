@@ -205,6 +205,8 @@ jobs:
         run: |
           cd v2/backend
           echo "🧪 ${SUMMARY_TITLE}"
+          # Quantas CPUs o runner tem: base para o número de workers do xdist (Plano 25, F6).
+          echo "CPUs: $(nproc) lógicas"
           START_TS=$(date +%s)
 
           # Monta o argv do pytest a partir dos inputs (array evita eval / word-splitting inseguro).

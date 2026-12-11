@@ -186,9 +186,11 @@ jobs:
     - name: Juntar as partes e aplicar o piso de cobertura (vitest.config.ts)
       run: npx vitest run --merge-reports --coverage
 
-  # Checklist (meta/a11y/security, contrato funcional e sem rolagem horizontal) em 2 partes, cada
-  # uma com o próprio backend (eram 3 no PR). Medido no #2311, numa parte só: 31 e 48 min no runner
-  # de 4 vCPU, sem folga para o de 2 vCPU do repositório privado.
+  # Checklist (meta/a11y/security, contrato funcional e sem rolagem horizontal) em 3 partes, cada
+  # uma com o próprio backend. Medido no #2311, numa parte só: 31 e 48 min no runner de 4 vCPU, sem
+  # folga para o de 2 vCPU do repositório privado. Em 2 partes (11/12/2026) a mais lenta levou 23 a
+  # 24 min e limitava a noturna: com fullyParallel, o Playwright divide por quantidade de testes na
+  # ordem dos arquivos, sem peso por tempo.
   checklist:
     name: "[nightly] checklist (parte ${{ matrix.shard }}/${{ strategy.job-total }})"
     runs-on: ubuntu-26.04
@@ -198,7 +200,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     env:
       CHECKLIST_PLAYWRIGHT_WORKERS: '2'
 

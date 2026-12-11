@@ -160,6 +160,24 @@ class TestNaoSaiDeAprovado:
         assert sol.gcal_atualizacao_pendente_em is None
         assert _formadores(sol) == {mundo["formador"].pk}
 
+    def test_quem_ja_estava_pendente_no_google_segue_editavel(self, mundo):
+        """O envio falhou e uma edição antiga já tinha rebaixado a linha: não há aprovação a perder agora."""
+        sol = _evento(mundo, projeto="projeto_super", gcal_status="ERROR")
+        Solicitacao.objects.filter(pk=sol.pk).update(status="pendente")
+
+        r = _editar(mundo["coord"], sol, {"observacoes": "novo"})
+
+        assert r.status_code == 200, r.data
+        # Marca gravada, mas só aparece quando dá para enviar: o reenvio recusa o que não está aprovado.
+        assert (r.json()["status"], r.json()["atualizacao_pendente"]) == ("pendente", False)
+        assert _ids(mundo["coord"], atualizacao_pendente="true") == set()
+        sol.refresh_from_db()
+        assert sol.gcal_atualizacao_pendente_em is not None
+
+        Solicitacao.objects.filter(pk=sol.pk).update(status="aprovado")
+        assert _ids(mundo["coord"], atualizacao_pendente="true") == {sol.pk}
+        assert _cliente(mundo["coord"]).get(f"/api/solicitacoes/{sol.pk}/").json()["atualizacao_pendente"] is True
+
     def test_no_mesmo_evento_a_mudanca_que_nao_pede_aprovacao_salva(self, mundo, fila):
         sol = _evento(mundo, projeto="projeto_super")
 

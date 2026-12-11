@@ -119,14 +119,24 @@ def conteudo_no_google(s: Solicitacao) -> dict[str, Any]:
 
 
 def atualizacao_pendente_q() -> Q:
-    """Edição que o Google ainda não mostra e que ainda dá para enviar. O evento que já terminou e o cancelado na
-    agenda ficam de fora: o reenvio os recusa (`motivo_nao_publicavel`), então não há o que esperar."""
-    return Q(gcal_atualizacao_pendente_em__isnull=False, fim__gte=timezone.now(), cancelado_na_agenda=False)
+    """Edição que o Google ainda não mostra e que dá para enviar agora. O evento não aprovado, o que já terminou e o
+    cancelado na agenda ficam de fora: o reenvio os recusa, então não há o que esperar de quem publica."""
+    return Q(
+        gcal_atualizacao_pendente_em__isnull=False,
+        status=Solicitacao.Status.APROVADO,
+        fim__gte=timezone.now(),
+        cancelado_na_agenda=False,
+    )
 
 
 def atualizacao_pendente(s: Solicitacao) -> bool:
     """A mesma regra de `atualizacao_pendente_q`, sobre a linha já lida (a lista não consulta de novo)."""
-    return s.gcal_atualizacao_pendente_em is not None and s.fim >= timezone.now() and not s.cancelado_na_agenda
+    return (
+        s.gcal_atualizacao_pendente_em is not None
+        and s.status == Solicitacao.Status.APROVADO
+        and s.fim >= timezone.now()
+        and not s.cancelado_na_agenda
+    )
 
 
 _MSG_CANCELADO_NA_AGENDA_NAO_TIRA = (

@@ -422,8 +422,8 @@ class _BatchIdsSerializer(_ConfirmarAlertasSerializer):
                 "atualizacao_pendente",
                 OpenApiTypes.BOOL,
                 description=(
-                    "Se true, retorna só os eventos no Google com edição ainda não enviada para lá (não terminados "
-                    "e não cancelados na agenda)"
+                    "Se true, retorna só os eventos no Google com edição ainda não enviada para lá (aprovados, não "
+                    "terminados e não cancelados na agenda)"
                 ),
             ),
         ],
@@ -1237,8 +1237,8 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
             # Guarda de raiz: no Google, o evento não pode deixar de estar aprovado por uma edição, porque o
             # sync APAGA de lá a linha não aprovada que tem o id. Antes da agenda, para não pedir a confirmação
             # de um choque numa edição que será recusada. O choque online novo, que rebaixa mais abaixo, é
-            # recusado por `_recusar_choque_online_no_google`.
-            if no_google and instance.status != "aprovado":
+            # recusado por `_recusar_choque_online_no_google`. A linha que já não estava aprovada segue editável.
+            if no_google and old_data["status"] == "aprovado" and instance.status != "aprovado":
                 raise serializers.ValidationError({"non_field_errors": [self._MSG_VOLTARIA_PARA_APROVACAO]})
 
             validar_avaliacao_formador(

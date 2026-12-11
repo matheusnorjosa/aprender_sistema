@@ -14,6 +14,9 @@
  *   desabilitadas, com o motivo visível.
  * - Polling só enquanto alguma linha está PENDING (a cada 20 s, sem ligar o carregando; um 429 o pausa);
  *   `seqRef` descarta resposta obsoleta.
+ * - Evento editado depois de publicado (`atualizacao_pendente`, 11/12/2026): etiqueta "Atualização" e o reenvio
+ *   se chama "Atualizar na agenda". O filtro "Só com atualização pendente" busca todos no servidor, sem o corte
+ *   por data (o servidor já tira o que terminou).
  * - Evento de hoje que já terminou: Publicar, Tentar de novo e Atualizar ficam desabilitados, com o
  *   motivo (o servidor recusa com `evento_passado`); Tirar do Google e Cancelar evento seguem.
  * - Evento de formação no Google (CON-08, decisão do dono de 23/11): "Cancelar evento" ao lado do "Tirar só do
@@ -24,7 +27,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type JSX } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { Alert, Button, Card, Empty, Grid, Modal, Space, Tag, Typography, message } from 'antd';
+import { Alert, Button, Card, Checkbox, Empty, Grid, Modal, Space, Tag, Typography, message } from 'antd';
 
 import {
   cancelSolicitacao,
@@ -38,6 +41,7 @@ import AvisoAtualizacaoPausada from '../../components/AvisoAtualizacaoPausada';
 import { MeetLink } from '../../components/MeetLink';
 import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../components/ResponsiveTable';
 import GoogleIntegrationCard from '../../components/google/GoogleIntegrationCard';
+import { TEXTO_DA_TAG } from '../../components/textoDaTag';
 import { OAuthRetornoAlert } from '../../components/google/OAuthRetornoAlert';
 import { lerOAuthRetorno, type OAuthRetorno } from '../../utils/oauthRetorno';
 import { TIMING } from '../../constants/timing';
@@ -168,6 +172,13 @@ const ACTIONS: Record<GcalRowAction, ActionConfig> = {
   },
 };
 
+/** Na linha editada depois de publicada, o reenvio é o que a pessoa tem a fazer, e leva o nome disso. */
+function configDaAcao(row: Solicitacao, action: GcalRowAction): ActionConfig {
+  if (action !== 'atualizar' || !row.atualizacao_pendente) return ACTIONS[action];
+  const nome = 'Atualizar na agenda';
+  return { ...ACTIONS.atualizar, label: nome, labelCurto: nome, confirmTitle: nome };
+}
+
 /** Tag da linha em voo (PENDING) depois da ação feita nesta tela; sem ela, fica o "Publicando…" de sempre. */
 const ROTULO_EM_VOO: Partial<Record<GcalRowAction, string>> = {
   atualizar: 'Atualizando…',
@@ -210,6 +221,7 @@ export default function PublicacaoSetorPage(): JSX.Element {
       : null;
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
+  const [soPendentes, setSoPendentes] = useState(false);
   const [loading, setLoading] = useState(false);
   // A lista não carregou: o motivo vai no lugar das linhas. Antes só um toast de 3 s, e a tabela
   // ficava no vazio "Nenhum evento aprovado do seu setor", como se não houvesse o que publicar.
@@ -243,7 +255,10 @@ export default function PublicacaoSetorPage(): JSX.Element {
       const data = await listSolicitacoes({
         status: 'aprovado',
         publishable: 'true',
-        date_from: formatFortaleza(new Date(), 'YYYY-MM-DD'),
+        // Com o filtro, sem o corte por início: o evento que começou ontem e não terminou também espera.
+        ...(soPendentes
+          ? { atualizacao_pendente: 'true' as const }
+          : { date_from: formatFortaleza(new Date(), 'YYYY-MM-DD') }),
         ordering: 'inicio',
         page,
         page_size: PAGE_SIZE,
@@ -279,7 +294,7 @@ export default function PublicacaoSetorPage(): JSX.Element {
     } finally {
       if (seq === seqRef.current) setLoading(false);
     }
-  }, [page, pausarPolling]);
+  }, [page, soPendentes, pausarPolling]);
   loadRef.current = load;
 
   useEffect(() => {
@@ -351,7 +366,7 @@ export default function PublicacaoSetorPage(): JSX.Element {
   // não para o body (o Tab recomeçaria do topo da página a cada evento).
   const [modal, contextoDoModal] = Modal.useModal();
   const confirmar = useCallback((row: Solicitacao, action: GcalRowAction, evento: string): void => {
-    const config = ACTIONS[action];
+    const config = configDaAcao(row, action);
     const gatilho = document.activeElement;
     void modal.confirm({
       afterClose: () => {
@@ -456,6 +471,9 @@ export default function PublicacaoSetorPage(): JSX.Element {
             <div style={UMA_LINHA} title={row.projeto_nome || undefined}>{row.projeto_nome || '-'}</div>
             <div style={UMA_LINHA} title={row.municipio_nome || undefined}>{row.municipio_nome || '-'}</div>
             <Tag color={tag.color} style={{ whiteSpace: 'normal', color: TEXTO_DA_TAG_GCAL[tag.color] }}>{rotulo}</Tag>
+            {row.atualizacao_pendente && (
+              <Tag color="orange" style={{ whiteSpace: 'normal', color: TEXTO_DA_TAG['orange'] }}>Atualização</Tag>
+            )}
             {row.gcal_status === 'ERROR' && row.gcal_last_error && (
               // O motivo do Google tem até 500 caracteres: quebra linha na célula em vez de esticar a tabela.
               <Text type="danger" style={{ color: COR_DO_MOTIVO_DO_ERRO, fontSize: 12, whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
@@ -514,7 +532,7 @@ export default function PublicacaoSetorPage(): JSX.Element {
         return (
           <Space wrap size="small">
             {actions.map((action) => {
-              const config = ACTIONS[action];
+              const config = configDaAcao(row, action);
               const recusada = jaTerminou && action !== 'remover' && action !== 'cancelar';
               return (
                 <Button
@@ -599,6 +617,17 @@ export default function PublicacaoSetorPage(): JSX.Element {
         )}
 
         <Card ref={listaRef} {...(celular && { styles: { body: { padding: 12 } } })}>
+          <div className="mb-3">
+            <Checkbox
+              checked={soPendentes}
+              onChange={(e) => {
+                setSoPendentes(e.target.checked);
+                setPage(1);
+              }}
+            >
+              Só com atualização pendente
+            </Checkbox>
+          </div>
           <ResponsiveTable<Solicitacao>
             rowKey="id"
             columns={columns}
@@ -620,11 +649,15 @@ export default function PublicacaoSetorPage(): JSX.Element {
                 <Empty
                   image={Empty.PRESENTED_IMAGE_SIMPLE}
                   description={
-                    <span>
-                      Nenhum evento aprovado do seu setor a partir de hoje. Eventos criados em{' '}
-                      <Link to="/solicitacoes/nova">Nova Solicitação</Link> aparecem aqui depois de
-                      aprovados.
-                    </span>
+                    soPendentes ? (
+                      'Nenhum evento com atualização pendente.'
+                    ) : (
+                      <span>
+                        Nenhum evento aprovado do seu setor a partir de hoje. Eventos criados em{' '}
+                        <Link to="/solicitacoes/nova">Nova Solicitação</Link> aparecem aqui depois de
+                        aprovados.
+                      </span>
+                    )
                   }
                 />
               ),

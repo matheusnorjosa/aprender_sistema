@@ -245,7 +245,8 @@ describe('MySolicitacoesPage — item 36', { timeout: 20000 }, () => {
     confirmar.mockRestore();
   });
 
-  test('evento já no Google Agenda: sem Editar/Excluir, com o motivo e a quem pedir', async () => {
+  // 11/12/2026: o evento no Google se edita; o motivo fala só da exclusão.
+  test('evento já no Google Agenda: com Editar, sem Excluir, e o motivo diz a quem pedir para excluir', async () => {
     const informar = vi
       .spyOn(Modal, 'info')
       .mockImplementation(() => ({ destroy: vi.fn(), update: vi.fn(), then: vi.fn() }) as never);
@@ -264,19 +265,13 @@ describe('MySolicitacoesPage — item 36', { timeout: 20000 }, () => {
     );
     renderPage();
     expect(await screen.findByText('Na agenda')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Editar:/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Editar: 10/05/2099 · Crato' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Excluir:/ })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Por que não dá para editar nem excluir: 10/05/2099 · Crato' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Por que não dá para excluir: 10/05/2099 · Crato' }));
     expect(informar).toHaveBeenCalledTimes(1);
     const texto = String(informar.mock.calls[0]![0].content);
     expect(texto).toContain('já está no Google Agenda');
-    // O botão fala de editar e de excluir; o motivo também, com o nome que as ações têm hoje.
-    expect(texto).toContain('Para editar, peça ao Apoio de Coordenação da sua gerência');
-    expect(texto).toContain('na tela Publicar na agenda');
-    // O Controle tira do Google qualquer evento publicado ("Remover do Google", na Pré-agenda): é a
-    // saída de quem não tem Apoio na gerência, ou cujo projeto não tem gerência.
-    expect(texto).toContain('ou ao Controle, na Pré-agenda, que tire o evento só do Google');
-    expect(texto).toContain('você consegue editar aqui');
+    expect(texto).not.toContain('editar');
     expect(texto).toContain(
       'Para excluir, peça ao Apoio de Coordenação da sua gerência, que exclui o evento em Publicar na agenda'
     );
@@ -362,7 +357,7 @@ describe('MySolicitacoesPage — item 36', { timeout: 20000 }, () => {
     informar.mockRestore();
   });
 
-  test('SUPER aprovada, futura e com id no Google: para editar, cita o Apoio e o Controle', async () => {
+  test('SUPER aprovada, futura e com id no Google: edita, e o motivo é só o da exclusão da SUPER', async () => {
     const informar = vi
       .spyOn(Modal, 'info')
       .mockImplementation(() => ({ destroy: vi.fn(), update: vi.fn(), then: vi.fn() }) as never);
@@ -381,13 +376,36 @@ describe('MySolicitacoesPage — item 36', { timeout: 20000 }, () => {
       ])
     );
     renderPage();
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Por que não dá para editar nem excluir: 10/05/2099 · Crato' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Por que não dá para excluir: 10/05/2099 · Crato' }));
+    expect(screen.getByRole('button', { name: 'Editar: 10/05/2099 · Crato' })).toBeInTheDocument();
+    expect(String(informar.mock.calls[0]![0].content)).toBe(
+      'Solicitações do fluxo Superintendência só podem ser excluídas enquanto estão pendentes. Para tirar o evento, fale com a administração do sistema.'
     );
-    const texto = String(informar.mock.calls[0]![0].content);
-    expect(texto).toContain('Para editar, peça ao Apoio de Coordenação da sua gerência');
-    expect(texto).toContain('ou ao Controle, na Pré-agenda, que tire o evento só do Google');
-    expect(texto).not.toMatch(/excluir aqui/);
+    informar.mockRestore();
+  });
+
+  test('publicado sem o id do Google, para quem não pode tirar de lá: edita, e para excluir é a administração', async () => {
+    const informar = vi
+      .spyOn(Modal, 'info')
+      .mockImplementation(() => ({ destroy: vi.fn(), update: vi.fn(), then: vi.fn() }) as never);
+    listSolicitacoesMock.mockResolvedValue(
+      pagina([
+        makeSolic({
+          id: 9,
+          municipio_nome: 'Crato',
+          status: 'aprovado',
+          gcal_status: 'PUBLISHED',
+          inicio: '2099-05-10T13:00:00Z',
+          fim: '2099-05-10T17:00:00Z',
+        }),
+      ])
+    );
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Por que não dá para excluir: 10/05/2099 · Crato' }));
+    expect(screen.getByRole('button', { name: 'Editar: 10/05/2099 · Crato' })).toBeInTheDocument();
+    expect(String(informar.mock.calls[0]![0].content)).toBe(
+      'Este evento já está no Google Agenda. Para excluir, fale com a administração do sistema.'
+    );
     informar.mockRestore();
   });
 
@@ -456,10 +474,7 @@ describe('MySolicitacoesPage — Excluir sai do sistema e do Google', { timeout:
     confirmar.mockRestore();
   });
 
-  test.each([
-    ['evento que já passou', { external_event_id: 'asv29' }],
-    ['publicado sem o id do Google', { inicio: '2099-05-10T13:00:00Z', fim: '2099-05-10T17:00:00Z' }],
-  ])('publicado, para quem pode tirar do Google, %s: não manda para Publicar na agenda', async (_caso, extra) => {
+  test('publicado que já passou, para quem pode tirar do Google: não edita nem manda para Publicar na agenda', async () => {
     listSolicitacoesMock.mockResolvedValue(
       pagina([
         makeSolic({
@@ -467,8 +482,8 @@ describe('MySolicitacoesPage — Excluir sai do sistema e do Google', { timeout:
           municipio_nome: 'Crato',
           status: 'aprovado',
           gcal_status: 'PUBLISHED',
+          external_event_id: 'asv29',
           pode_tirar_do_google: true,
-          ...extra,
         }),
       ])
     );
@@ -485,7 +500,10 @@ describe('MySolicitacoesPage — Excluir sai do sistema e do Google', { timeout:
     informar.mockRestore();
   });
 
-  test('publicado, para quem pode tirar do Google: sem o aviso de pedir ao Apoio', async () => {
+  test.each([
+    ['com o id', 'asv28'],
+    ['sem o id', null],
+  ])('publicado futuro %s, para quem pode tirar do Google: Editar e Excluir, sem motivo nenhum', async (_caso, external_event_id) => {
     listSolicitacoesMock.mockResolvedValue(
       pagina([
         makeSolic({
@@ -493,7 +511,7 @@ describe('MySolicitacoesPage — Excluir sai do sistema e do Google', { timeout:
           municipio_nome: 'Crato',
           status: 'aprovado',
           gcal_status: 'PUBLISHED',
-          external_event_id: 'asv28',
+          external_event_id,
           inicio: '2099-05-10T13:00:00Z',
           fim: '2099-05-10T17:00:00Z',
           pode_tirar_do_google: true,
@@ -501,19 +519,9 @@ describe('MySolicitacoesPage — Excluir sai do sistema e do Google', { timeout:
       ])
     );
     renderPage();
-    expect(await screen.findByRole('button', { name: 'Excluir: 10/05/2099 · Crato' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Por que não dá para editar nem excluir/ })).not.toBeInTheDocument();
-    // Editar continua fechado enquanto está no Google; o motivo diz o que ela mesma pode fazer.
-    const informar = vi
-      .spyOn(Modal, 'info')
-      .mockImplementation(() => ({ destroy: vi.fn(), update: vi.fn(), then: vi.fn() }) as never);
-    fireEvent.click(screen.getByRole('button', { name: 'Por que não dá para editar: 10/05/2099 · Crato' }));
-    const texto = String(informar.mock.calls[0]![0].content);
-    expect(texto).toContain('tire-o do Google antes');
-    // Diz onde: Minhas Solicitações não tem a ação de tirar do Google.
-    expect(texto).toContain('Publicar na agenda');
-    expect(texto).not.toContain('Apoio de Coordenação');
-    informar.mockRestore();
+    expect(await screen.findByRole('button', { name: 'Editar: 10/05/2099 · Crato' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Excluir: 10/05/2099 · Crato' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Por que não dá para/ })).not.toBeInTheDocument();
   });
 
   // A saída indicada tem de existir. Com id, aprovado: "Tirar só do Google" (Publicar na agenda, de hoje em diante,
@@ -527,6 +535,7 @@ describe('MySolicitacoesPage — Excluir sai do sistema e do Google', { timeout:
       saida:
         'Para excluir, peça ao Apoio de Coordenação da sua gerência, na tela Publicar na agenda, ou ao Controle, na Pré-agenda, que tire o evento só do Google; depois disso, você consegue excluir aqui.',
       controle: true,
+      editavel: true,
     },
     {
       caso: 'com id, evento que já terminou',
@@ -535,6 +544,7 @@ describe('MySolicitacoesPage — Excluir sai do sistema e do Google', { timeout:
       saida:
         'Para excluir, peça ao Controle, na Pré-agenda, que remova o evento do Google Agenda; depois disso, você consegue excluir aqui. Se lá também não der, fale com a administração do sistema.',
       controle: true,
+      editavel: false,
     },
     {
       caso: 'sem id',
@@ -542,8 +552,9 @@ describe('MySolicitacoesPage — Excluir sai do sistema e do Google', { timeout:
       fim: '2099-05-10T17:00:00Z',
       saida: 'Para excluir, fale com a administração do sistema.',
       controle: false,
+      editavel: true,
     },
-  ])('erro $caso, para quem não pode tirar do Google: sem Excluir, e o motivo dá uma saída que existe', async ({ external_event_id, fim, saida, controle }) => {
+  ])('erro $caso, para quem não pode tirar do Google: sem Excluir, e o motivo dá uma saída que existe', async ({ external_event_id, fim, saida, controle, editavel }) => {
     listSolicitacoesMock.mockResolvedValue(
       pagina([
         makeSolic({
@@ -560,18 +571,21 @@ describe('MySolicitacoesPage — Excluir sai do sistema e do Google', { timeout:
     renderPage();
     expect(await screen.findByText('Crato')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Excluir:/ })).not.toBeInTheDocument();
-    // Em ERROR a edição continua aberta: o motivo explica a exclusão, não a edição.
-    expect(screen.getByRole('button', { name: 'Editar: 10/05/2026 · Crato' })).toBeInTheDocument();
+    // Em ERROR a edição continua aberta, e o motivo explica só a exclusão. O que já terminou e tem o id está
+    // no Google: não se edita mais (11/12/2026).
+    expect(screen.queryByRole('button', { name: 'Editar: 10/05/2026 · Crato' }) !== null).toBe(editavel);
     const informar = vi
       .spyOn(Modal, 'info')
       .mockImplementation(() => ({ destroy: vi.fn(), update: vi.fn(), then: vi.fn() }) as never);
-    fireEvent.click(screen.getByRole('button', { name: 'Por que não dá para excluir: 10/05/2026 · Crato' }));
+    const titulo = editavel ? 'Por que não dá para excluir' : 'Por que não dá para editar nem excluir';
+    fireEvent.click(screen.getByRole('button', { name: `${titulo}: 10/05/2026 · Crato` }));
     const texto = String(informar.mock.calls[0]![0].content);
     expect(texto).toContain('Este evento pode estar no Google Agenda, e excluir aqui também o tiraria de lá.');
     expect(texto).toContain(saida);
     // Sem id, a Pré-agenda também não tem o Remover: o Controle não entra no texto.
     if (!controle) expect(texto).not.toContain('Controle');
-    expect(texto).not.toContain('editar');
+    if (editavel) expect(texto).not.toContain('editar');
+    else expect(texto).toContain('Este evento está no Google Agenda e já terminou: não dá mais para editar.');
     informar.mockRestore();
   });
 
@@ -783,7 +797,7 @@ describe('MySolicitacoesPage — evento cancelado na agenda', { timeout: 20000 }
   test.each([
     {
       gcal_status: 'PUBLISHED' as const,
-      botao: 'Por que não dá para editar nem excluir: 10/05/2099 · Crato',
+      botao: 'Por que não dá para excluir: 10/05/2099 · Crato',
       novo: 'exclui o evento em Publicar na agenda (ele sai do sistema e fica no Google Agenda com (CANCELADO) no título)',
       antigo: '(ele sai do Google e do sistema)',
     },
@@ -825,7 +839,7 @@ describe('MySolicitacoesPage — evento cancelado na agenda', { timeout: 20000 }
   test.each([
     {
       gcal_status: 'PUBLISHED' as const,
-      botao: 'Por que não dá para editar nem excluir: 10/05/2099 · Crato',
+      botao: 'Por que não dá para excluir: 10/05/2099 · Crato',
       antigo: 'exclui o evento em Publicar na agenda (ele sai do Google e do sistema)',
     },
     {

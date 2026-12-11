@@ -157,6 +157,15 @@ export function estaNoGoogle(row: Pick<Solicitacao, 'gcal_status' | 'external_ev
 }
 
 /**
+ * O `publicado_no_google` do backend (11/12/2026): o evento está no Google, e a edição dele se envia depois pelo
+ * Atualizar na agenda. PUBLISHED, ou ERROR com o id de lá. Não é o `estaNoGoogle` da exclusão, que conta o ERROR
+ * sem id.
+ */
+export function publicadoNoGoogle(row: Pick<Solicitacao, 'gcal_status' | 'external_event_id'>): boolean {
+  return row.gcal_status === 'PUBLISHED' || (row.gcal_status === 'ERROR' && Boolean(row.external_event_id));
+}
+
+/**
  * Linha marcada em ERROR cujo Cancelar não terminou, com a chave CON08_CANCELAR_NA_AGENDA desligada: na linha
  * marcada, `exclui_marcando_cancelado: false` é a decisão do servidor de que o Excluir não marca (chave desligada e
  * sem Cancelar confirmado). O título lá pode não ter "(CANCELADO)", e o servidor a trata como não cancelada: o

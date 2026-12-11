@@ -3,8 +3,7 @@
  *
  * - Evento no Google pela planilha (`publicado_fora_do_sistema`) e sincronização em andamento
  *   (`gcal_status` PENDING) não abrem o formulário (o servidor recusa salvar; D27).
- * - Publicado: o texto diz o caminho que existe (D25: o Apoio ou o Controle tira só do Google), não
- *   "Cancele o evento", que quem pediu não consegue fazer.
+ * - No Google e já terminado: não abre (o sistema não atualiza evento passado lá).
  * - Observações têm o limite de 5000 da Nova Solicitação (D76).
  * - SUPER aprovada: mudar o que a aprovação aprovou avisa antes do Salvar que volta para aprovação.
  */
@@ -132,32 +131,25 @@ describe('EditSolicitacaoPage — travas antes do Salvar', { timeout: 20000 }, (
     expect(screen.queryByText(FORMULARIO)).not.toBeInTheDocument();
   });
 
-  test('publicado que o Apoio ou o Controle tira do Google: diz o caminho, sem "Cancele o evento"', async () => {
-    getSolicitacaoMock.mockResolvedValue({ ...SOLICITACAO, gcal_status: 'PUBLISHED', external_event_id: 'g-1' });
-    renderPage();
-    expect(
-      await screen.findByText(
-        'Este evento já está no Google Agenda. Para editar, peça ao Apoio de Coordenação da sua gerência, na tela Publicar na agenda, ou ao Controle, na Pré-agenda, que tire o evento só do Google; depois disso, você consegue editar aqui.',
-      ),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/Cancele o evento/)).not.toBeInTheDocument();
-    expect(screen.queryByText(FORMULARIO)).not.toBeInTheDocument();
-  });
-
-  test('publicado que ninguém tira do Google (já passou): manda falar com a administração', async () => {
-    getSolicitacaoMock.mockResolvedValue({
-      ...SOLICITACAO,
-      gcal_status: 'PUBLISHED',
-      external_event_id: 'g-1',
-      fim: '2020-01-01T15:00:00Z',
-    });
-    renderPage();
-    expect(
-      await screen.findByText(
-        'Este evento já está no Google Agenda e não dá para editá-lo aqui. Para mudar, fale com a administração do sistema.',
-      ),
-    ).toBeInTheDocument();
-  });
+  // 11/12/2026: o evento no Google se edita (EditSolicitacaoPage.noGoogle.test.tsx); o que já terminou, não.
+  test.each(['PUBLISHED', 'ERROR'] as const)(
+    'no Google e já terminado (%s): o formulário não abre e o texto diz por quê',
+    async (gcal_status) => {
+      getSolicitacaoMock.mockResolvedValue({
+        ...SOLICITACAO,
+        gcal_status,
+        external_event_id: 'g-1',
+        fim: '2020-01-01T15:00:00Z',
+      });
+      renderPage();
+      expect(
+        await screen.findByText(
+          'Este evento está no Google Agenda e já terminou: não dá mais para editar, porque o sistema não atualiza evento passado no Google.',
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(FORMULARIO)).not.toBeInTheDocument();
+    },
+  );
 
   test('Observações acima de 5000 caracteres: a tela avisa e não salva', async () => {
     getSolicitacaoMock.mockResolvedValue({ ...SOLICITACAO, status: 'pendente' });

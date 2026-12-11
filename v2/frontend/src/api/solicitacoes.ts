@@ -165,7 +165,8 @@ export async function getSolicitacao(id: ID): Promise<Solicitacao> {
  *
  * Regras:
  * - Apenas o criador ou usuários privilegiados (Superintendência/DAT) podem editar
- * - Não é possível editar solicitações já publicadas no Google Calendar
+ * - Evento no Google Calendar: a edição não escreve lá (`atualizacao_pendente`; o envio é o
+ *   {@link resyncSolicitacao}), e data, município, projetos, tipo e modalidade não mudam
  * - Não é possível editar solicitações reprovadas
  *
  * @param id - ID da solicitação

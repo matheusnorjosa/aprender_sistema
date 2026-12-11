@@ -60,7 +60,12 @@ describe('Semáforo: a marca de município inativo', { timeout: 20000 }, () => {
     await screen.findByRole('heading', { level: 2, name: 'Ciclo 4 · 2026' });
     await user.click(screen.getByRole('button', { name: 'Conferi: abrir o Comitê' }));
     const zona4 = screen.getByRole('region', { name: 'Municípios agrupados pela cor sugerida' });
-    const cartao = within(zona4).getAllByRole('button').find((b) => b.querySelector('span.font-bold'))!;
+    // O 1º cartão visível pelo seletor, e não pelo papel: o `getAllByRole('button')` calculava a acessibilidade dos
+    // 88 cartões, e o teste passou dos 20 s nas 3 tentativas da noturna de 11/12 (a88bb25e). O nome acessível do
+    // cartão continua conferido abaixo, no `toHaveAccessibleName`.
+    const cartao = [...zona4.querySelectorAll('button')].find(
+      (b) => !b.closest('[hidden], [aria-hidden="true"]') && b.querySelector('span.font-bold'),
+    )!;
     const [, nome, uf] = /^(.+)-([A-Z]{2})$/.exec(cartao.querySelector('span.font-bold')!.textContent)!;
     inativar(nome!, uf!);
     expect(cartao).toHaveAccessibleName(new RegExp(`^${nome}-${uf}\\s*Município Inativo`));

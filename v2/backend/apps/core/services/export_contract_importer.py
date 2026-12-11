@@ -3738,7 +3738,8 @@ class ExportContractImporter:
                     # B4: a marca fica (a carga nunca a tira); o dono decide pela lista.
                     _conta(c, "historico_movido_para_depois_de_2026", f"s{s.id}")
 
-        # formadores: troca com guardas; convidado só acrescenta; coordenador e acompanhante não mudam
+        # formadores: troca com guardas; convidado só acrescenta (salvo o do formador que sai); coordenador e
+        # acompanhante não mudam
         form_atuais = [x for x in parts_atuais if x.role == Participation.Role.FORMADOR]
         form_ids_antes: list[int | None] = sorted((x.usuario_id for x in form_atuais), key=_ordem_id)
         form_depois: list[int | None] = list(form_ids_antes)
@@ -3790,6 +3791,7 @@ class ExportContractImporter:
                 for x in parts_atuais
                 if x.role == Participation.Role.CONVIDADO
             }
+            conv_na_planilha: set[int] = set()
             for linha in parts_csv:
                 if _map_participation_role(linha.get("role")) != Participation.Role.CONVIDADO:
                     continue
@@ -3798,6 +3800,8 @@ class ExportContractImporter:
                     normalize_cpf_digits(linha.get("usuario_cpf") or ""), ctx["cpf_idx"]
                 ):
                     continue  # #2035: ninguém entra pela linha de CPF sem cadastro (nem em dobro, como nome solto)
+                if u is not None:
+                    conv_na_planilha.add(u.id)
                 ident = (u.id, "") if u is not None else (None, (linha.get("usuario") or "").strip()[:200])
                 if ident == (None, "") or ident in conv_atuais:
                     continue
@@ -3805,6 +3809,12 @@ class ExportContractImporter:
                 p["convidados"].append(ident)
             if p["convidados"]:
                 _conta(c, "would_update_virada", "convidados")
+            # Quem sai de formador sai também dos convidados, senão seguiria no convite do Google (11/12/2026).
+            deixam = {x.usuario_id for x in form_atuais if x.id in p["sai"]} - conv_na_planilha - {None}
+            convites = [x.id for x in parts_atuais if x.role == Participation.Role.CONVIDADO and x.usuario_id in deixam]
+            if convites:
+                p["sai"] += convites
+                _conta(c, "would_update_virada", "convidados_removidos")
         p["formadores_antes"], p["formadores_depois"] = form_ids_antes, form_depois
 
         # status: cancelado → reprovado vale por cima da trava de script; senão a regra da reaprovação

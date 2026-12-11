@@ -180,9 +180,9 @@ jobs:
         retention-days: 1
 
   # Vitest no PR (P11): só o que o PR muda. O workflow calcula os arquivos alterados em
-  # v2/frontend contra a mesma base do portão (1º pai do commit de merge) e roda:
-  #   - `vitest related` nos arquivos de src/ (testes que importam o que mudou) e os testes
-  #     alterados diretamente;
+  # v2/frontend contra a mesma base do portão (1º pai do commit de merge) e roda, numa chamada só
+  # de `vitest related` (cada arquivo de teste uma vez):
+  #   - os testes que importam o que mudou em src/ e os testes alterados diretamente;
   #   - sempre, os testes que leem arquivos do disco, que ficam fora do grafo de módulos
   #     (guardas que varrem src/, o seed do backend lido pelo AppRoutes.semRolagemHorizontal).
   # Mudou dependência ou configuração (`toda_suite` do `changes`)? Este job pula e a suíte toda
@@ -235,19 +235,17 @@ jobs:
         printf '%s\n' "$todos" | sed 's/^/  /'
         # Caminhos relativos a v2/frontend; apagados ficam de fora (não há o que importar).
         mapfile -t src < <(git -C "$GITHUB_WORKSPACE" diff --name-only --diff-filter=ACMR "$base" HEAD -- v2/frontend/src | sed 's#^v2/frontend/##')
-        mapfile -t testes < <(printf '%s\n' "${src[@]}" | grep -E '\.(test|spec)\.[jt]sx?$' || true)
-        echo "Arquivos de src/ alterados: ${#src[@]} (testes: ${#testes[@]})"
-        if [ "${#src[@]}" -gt 0 ]; then
-          npx vitest related --run --passWithNoTests "${REPORTERS[@]}" "${src[@]}"
-        fi
-        if [ "${#testes[@]}" -gt 0 ]; then
-          npx vitest run "${REPORTERS[@]}" "${testes[@]}"
-        fi
+        echo "Arquivos de src/ alterados: ${#src[@]}"
         mapfile -t guardas < <(grep -rlE 'readFileSync|readdirSync|import\.meta\.glob|fs/promises' src --include='*.test.ts' --include='*.test.tsx' | sort)
         echo "Testes que leem o disco (rodam sempre): ${#guardas[@]}"
         printf '  %s\n' "${guardas[@]}"
-        if [ "${#guardas[@]}" -gt 0 ]; then
-          npx vitest run "${REPORTERS[@]}" "${guardas[@]}"
+        # Uma chamada só (Plano 25, F3): o `vitest related` roda os testes que importam o que
+        # mudou E os arquivos de teste que recebe, cada um uma vez. Antes eram três chamadas, e o
+        # teste alterado rodava duas vezes (pelo `related` e pela lista explícita): ~6 min a mais
+        # num PR do Semáforo (Comite.test.tsx, 361 s + 365 s no job 149505252306).
+        alvos=("${src[@]}" "${guardas[@]}")
+        if [ "${#alvos[@]}" -gt 0 ]; then
+          npx vitest related --run --passWithNoTests "${REPORTERS[@]}" "${alvos[@]}"
         fi
 
   # Suíte toda do Vitest no PR, em partes, quando mudou dependência ou configuração (ex.: PR do

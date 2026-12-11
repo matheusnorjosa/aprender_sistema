@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from collections import Counter
 from typing import Any, cast
+from zoneinfo import ZoneInfo
 
 from django.utils import timezone
 from rest_framework import serializers  # type: ignore[attr-defined]
@@ -50,8 +51,30 @@ from apps.core.services.solicitacao_projetos import (
     projetos_do_evento,
     rotulo_dos_projetos,
 )
-from apps.core.services.solicitacao_publish import cancelar_na_agenda_ligado, excluir_marca_cancelado
+from apps.core.services.solicitacao_publish import (
+    atualizacao_pendente,
+    cancelar_na_agenda_ligado,
+    excluir_marca_cancelado,
+    publicado_no_google,
+)
 from apps.core.services.solicitacao_scope import EscritaEmSolicitacao, scope_publishable_solicitacoes
+
+_FORTALEZA = ZoneInfo("America/Fortaleza")
+
+# D25: quem pediu não tira o evento do Google; o caminho é o Apoio ou o Controle.
+_COMO_TIRAR_DO_GOOGLE = (
+    "peça ao Apoio de Coordenação da sua gerência, na tela Publicar na agenda, ou ao Controle, na Pré-agenda, que "
+    "tire o evento só do Google"
+)
+_MSG_PASSADO_NO_GOOGLE = (
+    "Este evento está no Google Agenda e já terminou: não dá mais para editar, porque o sistema não atualiza evento "
+    "passado no Google."
+)
+_MSG_FIM_NO_PASSADO = "Com esse horário o evento já teria terminado, e o sistema não atualiza evento passado no Google."
+
+
+def _msg_travado_no_google(o_que: str) -> str:
+    return f"Este evento está no Google Agenda: {o_que}. Para mudar, {_COMO_TIRAR_DO_GOOGLE} e depois edite aqui."
 
 
 class ProjetoDoEventoSerializer(serializers.Serializer):
@@ -148,6 +171,9 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
     # RD-01 (07/12/2026): os choques de horário confirmados neste evento, com o nome de quem confirmou (a fila
     # de aprovações mostra). Campo calculado, então só leitura; a impressão gravada não sai.
     alertas_confirmados = serializers.SerializerMethodField()
+    # Edição de evento no Google que ainda não foi enviada para lá (11/12/2026): quem publica usa Atualizar no
+    # Google. A regra é `atualizacao_pendente` (a mesma do filtro `?atualizacao_pendente=true`).
+    atualizacao_pendente = serializers.SerializerMethodField()
 
     class Meta:
         model = Solicitacao
@@ -203,6 +229,7 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
             "gcal_status",
             "gcal_last_sync_at",
             "gcal_last_error",
+            "atualizacao_pendente",
             # Virada (16/10/2026): no Google pela planilha e não adotado → a tela não oferece Publicar.
             "publicado_fora_do_sistema",
             # CON-08: cancelado na agenda ("(CANCELADO) " no título do Google) → a tela não publica nem tira.
@@ -448,6 +475,9 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
             self.context["_sem_compra"] = calculados
         return calculados[obj.pk]
 
+    def get_atualizacao_pendente(self, obj: Solicitacao) -> bool:
+        return atualizacao_pendente(obj)
+
     def get_exclui_marcando_cancelado(self, obj: Solicitacao) -> bool:
         return excluir_marca_cancelado(obj)
 
@@ -467,10 +497,9 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
         Regras:
         1. Permite PATCH parcial: se apenas um dos campos vier no payload,
            usa o valor atual da instância para validar o intervalo.
-        2. Bloqueia edição de solicitações já publicadas no Google Calendar
-           (gcal_status == 'PUBLISHED') para evitar drift, e das que estão lá pela planilha
-           (`publicado_fora_do_sistema`, mesma regra). A cancelada na agenda (`cancelado_na_agenda`,
-           CON-08) não se edita em estado nenhum, nem em ERROR.
+        2. Bloqueia a edição durante a sincronização (PENDING), a do evento que está no Google pela planilha
+           (`publicado_fora_do_sistema`) e a do cancelado na agenda (`cancelado_na_agenda`, CON-08; nem em
+           ERROR). O publicado pelo sistema se edita, com limites (`_conferir_edicao_no_google`).
         3. Bloqueia edição de solicitações reprovadas.
         4. Confere a compra que libera o par município+projeto (regra única em
            `services/compra_elegibilidade`) na criação e quando o VALOR de município ou de
@@ -489,10 +518,10 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
         """
         instance = getattr(self, "instance", None)
 
-        # Regra 2: Bloquear edição durante a sincronização com o GCal.
+        # Regra 2: o que não se edita por causa do Google Agenda.
         if instance is not None:
-            # Evento no Google pela planilha (carga da virada): segue a regra do publicado pelo
-            # sistema, e mudar aqui não muda a agenda (decisão do dono, 19/10/2026).
+            # Evento no Google pela planilha (carga da virada): o sistema não tem o id dele, então
+            # mudar aqui não muda a agenda (decisão do dono, 19/10/2026).
             if getattr(instance, "publicado_fora_do_sistema", False):
                 raise serializers.ValidationError(
                     {
@@ -507,18 +536,6 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(
                     {"non_field_errors": ["Este evento foi cancelado na agenda: não se edita nem se publica de novo."]}
                 )
-            if getattr(instance, "gcal_status", None) == "PUBLISHED":
-                raise serializers.ValidationError(
-                    {
-                        "non_field_errors": [
-                            # D25: quem pediu não cancela o evento; o Apoio ou o Controle o tira só do Google.
-                            "Este evento já está no Google Agenda. Para editar, peça ao Apoio de Coordenação da "
-                            "sua gerência, na tela Publicar na agenda, ou ao Controle, na Pré-agenda, que tire o "
-                            "evento só do Google; depois disso, você consegue editar aqui."
-                        ]
-                    }
-                )
-
             # M10-03 (#1625): PENDING = task Celery de publish/resync/cancel já
             # enfileirada. Editar nessa janela faz a task publicar o conteúdo
             # corrente em vez do snapshot aprovado (TOCTOU / drift).
@@ -542,6 +559,9 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
                         ]
                     }
                 )
+
+            if publicado_no_google(instance):
+                self._conferir_edicao_no_google(attrs, instance)
 
         # Regra 4: Elegibilidade de compra por município+projeto.
         # Aplica na criação e quando o VALOR de município ou de projeto muda num
@@ -598,6 +618,43 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
         self._conferir_numero_da_formacao(attrs, instance, fim)
 
         return super().validate(attrs)
+
+    def _conferir_edicao_no_google(self, attrs: dict[str, Any], instance: Solicitacao) -> None:
+        """Evento que está no Google Agenda (`publicado_no_google`; decisão do dono, 11/12/2026).
+
+        O que já terminou não se edita, nem se leva o fim para o passado: o reenvio recusa evento passado, e a
+        mudança nunca chegaria lá. A data (em Fortaleza), o município, os projetos, o tipo e a modalidade não
+        mudam, com erro no campo. Compara VALOR, porque a tela de edição manda todos os campos em todo
+        salvamento; trocar a ordem das vagas de projeto não é mudar.
+        """
+        agora = timezone.now()
+        if instance.fim < agora:
+            raise serializers.ValidationError({"non_field_errors": [_MSG_PASSADO_NO_GOOGLE]})
+        if attrs.get("fim", instance.fim) < agora:
+            raise serializers.ValidationError({"fim": [_MSG_FIM_NO_PASSADO]})
+
+        travados: dict[str, str] = {}
+        for campo in ("inicio", "fim"):
+            gravado = getattr(instance, campo).astimezone(_FORTALEZA).date()
+            if campo in attrs and attrs[campo].astimezone(_FORTALEZA).date() != gravado:
+                travados[campo] = "a data não muda (o horário, no mesmo dia, pode mudar)"
+        if "municipio" in attrs and attrs["municipio"].pk != instance.municipio_id:
+            travados["municipio"] = "o município não muda"
+        if "tipo_evento" in attrs and attrs["tipo_evento"].pk != instance.tipo_evento_id:
+            travados["tipo_evento"] = "o tipo de evento não muda"
+        if "is_online" in attrs and attrs["is_online"] != instance.is_online:
+            travados["is_online"] = "a modalidade (online ou presencial) não muda"
+        gravados = {vaga: getattr(instance, f"{vaga}_id") for vaga in VAGAS}
+        novos = {
+            vaga: getattr(attrs[vaga], "pk", None) if vaga in attrs else gravado for vaga, gravado in gravados.items()
+        }
+        if Counter(novos.values()) != Counter(gravados.values()):
+            travados.update({vaga: "o projeto não muda" for vaga in VAGAS if novos[vaga] != gravados[vaga]})
+
+        if travados:
+            raise serializers.ValidationError(
+                {campo: [_msg_travado_no_google(o_que)] for campo, o_que in travados.items()}
+            )
 
     def _conferir_numero_da_formacao(self, attrs: dict[str, Any], instance: Any, fim: Any) -> None:
         """CON-09 (plano aprovado pelo dono em 23/11/2026): evento de formação (`evento_de_formacao`) leva o Nº da

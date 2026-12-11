@@ -5,7 +5,7 @@ Edição (PATCH /api/solicitacoes/{id}/):
 1. Owner pode editar sua própria solicitação
 2. Usuário privilegiado (Superintendência/DAT) pode editar qualquer solicitação
 3. Usuário comum NÃO pode editar solicitação de outro usuário
-4. NÃO pode editar solicitação publicada no GCal (gcal_status=PUBLISHED)
+4. Pode editar solicitação publicada no GCal (limites em test_editar_evento_no_google.py)
 5. NÃO pode editar solicitação reprovada (status=reprovado)
 6. Edição gera AuditLog com campos alterados
 
@@ -332,23 +332,20 @@ class TestSolicitacaoEditPermissions:
 class TestSolicitacaoEditBusinessRules:
     """Testes de regras de negócio para edição."""
 
-    def test_cannot_edit_published_solicitacao(self, api_client, usuario_owner, solicitacao_publicada):
-        """NÃO pode editar solicitação já publicada no GCal."""
+    def test_can_edit_published_solicitacao(self, api_client, usuario_owner, solicitacao_publicada):
+        """Publicada no GCal se edita (11/12/2026); os limites estão em `test_editar_evento_no_google.py`."""
         api_client.force_authenticate(user=usuario_owner)
 
         response = api_client.patch(
             f"/api/solicitacoes/{solicitacao_publicada.id}/",
-            {"local": "Tentativa de edição"},
+            {"local": "Editado depois de publicado"},
             format="json",
         )
 
-        assert response.status_code == status.HTTP_400_BAD_REQUEST
-        # D25: quem pediu não cancela o evento; o caminho é o Apoio ou o Controle tirar só do Google.
-        assert "peça ao Apoio de Coordenação da sua gerência" in str(response.data)
-        assert "que tire o evento só do Google" in str(response.data)
-        assert "Cancele o evento" not in str(response.data)
+        assert response.status_code == status.HTTP_200_OK, response.data
         solicitacao_publicada.refresh_from_db()
-        assert solicitacao_publicada.local == "Local Publicado"
+        assert solicitacao_publicada.local == "Editado depois de publicado"
+        assert solicitacao_publicada.gcal_status == "PUBLISHED"
 
     def test_cannot_edit_rejected_solicitacao(self, api_client, usuario_superintendencia, solicitacao_reprovada):
         """NÃO pode editar solicitação reprovada.

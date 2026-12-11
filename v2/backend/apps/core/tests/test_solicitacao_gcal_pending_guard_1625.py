@@ -7,8 +7,8 @@ cancel já foi enfileirada, mas ainda não rodou) ficava editável/deletável �
 task então publicava/operava sobre o conteúdo corrente em vez do snapshot
 aprovado (TOCTOU / drift; ou operava sobre um registro já removido).
 
-Contrato: com gcal_status in (PUBLISHED, PENDING), PATCH/PUT e DELETE → 400.
-Fora dessa janela (NONE/ERROR) as edições legítimas seguem.
+Contrato: com gcal_status PENDING, PATCH/PUT e DELETE → 400. Fora dessa janela
+as edições legítimas seguem, inclusive a do PUBLISHED (11/12/2026).
 """
 
 # pyright: reportMissingParameterType=false, reportUnknownParameterType=false, reportUnknownArgumentType=false, reportUnknownVariableType=false, reportUnknownMemberType=false, reportOptionalMemberAccess=false, reportAttributeAccessIssue=false, reportArgumentType=false, reportMissingTypeArgument=false, reportCallIssue=false, reportIndexIssue=false, reportOptionalSubscript=false
@@ -119,12 +119,13 @@ class TestOutsideWindowStillWorks:
         sol.refresh_from_db()
         assert sol.observacoes == "edicao legitima"
 
-    def test_patch_bloqueado_com_gcal_published(
+    def test_patch_permitido_com_gcal_published(
         self, client_coord, coordenador, municipio, tipo_evento, projeto_nao_super
     ):
-        """Não-regressão: PUBLISHED continua bloqueado."""
+        """PUBLISHED se edita (11/12/2026): não há task na fila, e quem publica envia a mudança depois."""
         sol = _solicitacao(coordenador, municipio, tipo_evento, projeto_nao_super, Solicitacao.GCalStatus.PUBLISHED)
 
         resp = client_coord.patch(_url(sol.id), {"observacoes": "x"}, format="json")
 
-        assert resp.status_code == 400
+        assert resp.status_code == 200, resp.data
+        assert resp.data["atualizacao_pendente"] is True

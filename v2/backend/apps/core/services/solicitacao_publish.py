@@ -100,6 +100,35 @@ def motivo_nao_publicavel(s: Solicitacao, *, reenvio: bool = False) -> str | Non
     return None
 
 
+def publicado_no_google(s: Solicitacao) -> bool:
+    """O evento está no Google, e a edição dele se envia depois pelo Atualizar no Google (11/12/2026): PUBLISHED, ou
+    ERROR com o id de lá. O ERROR sem id (publicação que não criou o evento) fica de fora: não há o que atualizar.
+    Não é o `esta_no_google` da exclusão, que conta o ERROR sem id."""
+    return s.gcal_status == Solicitacao.GCalStatus.PUBLISHED or (
+        s.gcal_status == Solicitacao.GCalStatus.ERROR and bool(s.external_event_id)
+    )
+
+
+def conteudo_no_google(s: Solicitacao) -> dict[str, Any]:
+    """O que o Google mostraria deste evento: o payload sem o carimbo `last_updated`, que muda em todo save."""
+    from apps.core.services.gcal.payload import build_event_payload
+
+    payload = build_event_payload(s, enable_meet=s.is_online)
+    payload["extendedProperties"]["private"].pop("last_updated")
+    return payload
+
+
+def atualizacao_pendente_q() -> Q:
+    """Edição que o Google ainda não mostra e que ainda dá para enviar. O evento que já terminou e o cancelado na
+    agenda ficam de fora: o reenvio os recusa (`motivo_nao_publicavel`), então não há o que esperar."""
+    return Q(gcal_atualizacao_pendente_em__isnull=False, fim__gte=timezone.now(), cancelado_na_agenda=False)
+
+
+def atualizacao_pendente(s: Solicitacao) -> bool:
+    """A mesma regra de `atualizacao_pendente_q`, sobre a linha já lida (a lista não consulta de novo)."""
+    return s.gcal_atualizacao_pendente_em is not None and s.fim >= timezone.now() and not s.cancelado_na_agenda
+
+
 _MSG_CANCELADO_NA_AGENDA_NAO_TIRA = (
     "Este evento foi cancelado na agenda: ele fica no Google com (CANCELADO) no título e não se tira de lá por aqui."
 )

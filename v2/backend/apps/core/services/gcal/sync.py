@@ -729,6 +729,7 @@ def desvincular_do_google(s: Solicitacao) -> None:
     s.meet_link = None
     s.gcal_payload_hash = None
     s.gcal_status = Solicitacao.GCalStatus.NONE
+    s.gcal_atualizacao_pendente_em = None
     s.last_synced_at = timezone.now()
     s.last_sync_action = "DELETE"
     s.last_sync_error = None
@@ -738,6 +739,7 @@ def desvincular_do_google(s: Solicitacao) -> None:
             "meet_link",
             "gcal_payload_hash",
             "gcal_status",
+            "gcal_atualizacao_pendente_em",
             "last_synced_at",
             "last_sync_action",
             "last_sync_error",

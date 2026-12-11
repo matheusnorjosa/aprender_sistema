@@ -322,14 +322,23 @@ def upsert_one(
         # Event ID adotado (veio do Google pela planilha, não é o `asv2{id}`): se o GET por ele falha, o
         # evento não pode ser recriado pelo id determinístico, senão o Google fica com dois (virada, #1899).
         adotado = bool(s.external_event_id) and s.external_event_id != deterministic_eid
+        # Edição ainda não enviada: o envio dela não traz de volta o evento apagado direto no Google (11/12/2026).
+        pendente = s.gcal_atualizacao_pendente_em is not None
         if s.external_event_id:
             # Tentar buscar pelo ID armazenado no DB
             try:
                 existing = client.get(calendar_id, s.external_event_id)
             except Exception as e:
-                if adotado:
+                # Com `pendente`, sem saber se foi apagado não segue: o insert que volta 409 faz o PATCH.
+                if adotado or pendente:
                     raise
                 error_msg = f"Erro ao buscar evento: {str(e)}"
+            if pendente and existing is not None and existing.get("status") == "cancelled":
+                raise ValueError(
+                    f"Solicitação #{s.id}: o evento foi apagado direto no Google Agenda; nada foi enviado. Para "
+                    "trazê-lo de volta, use Tirar só do Google (na Pré-agenda, o botão Remover do Google Agenda) "
+                    "e publique de novo."
+                )
             if adotado and existing is not None and existing.get("status") == "cancelled":
                 # O DELETE do Google é soft-delete: o GET acha o evento apagado, e o UPDATE (status
                 # confirmed) o traria de volta. Id adotado cancelado = não achado (relay 65, ação 2).

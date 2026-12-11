@@ -22,7 +22,7 @@ from rest_framework.test import APIClient
 
 import pytest
 
-from apps.core.models import Participation, Solicitacao
+from apps.core.models import GCalCopiaCursor, Participation, Solicitacao
 from apps.core.tests.factories import (
     GerenciaFactory,
     MunicipioFactory,
@@ -452,6 +452,79 @@ class TestVidaDaMarca:
 
 
 # ============================================================================
+# Apagado direto no Google com edição por enviar: o envio não o traz de volta
+# ============================================================================
+
+
+def _publicado(m: dict[str, Any], quem: Any, fila: Mock) -> Solicitacao:
+    sol = _evento(m, gcal_status="NONE", external_event_id=None)
+    _acao(quem, sol, "publish", fila)
+    return sol
+
+
+def _apagar_no_google(google: _GoogleFalso, sol: Solicitacao) -> dict[str, Any]:
+    """O delete do Google é soft-delete: o GET segue achando o evento, com status cancelled."""
+    lapide = {"id": sol.external_event_id, "status": "cancelled"}
+    google.eventos[sol.external_event_id] = dict(lapide)
+    return lapide
+
+
+class TestApagadoDiretoNoGoogle:
+    def test_atualizar_recusa_e_tirar_e_publicar_de_novo_traz_de_volta(
+        self, mundo, google, controle, fila, monkeypatch
+    ):
+        sol = _publicado(mundo, controle, fila)
+        eid = sol.external_event_id
+        assert _editar(mundo["coord"], sol, {"observacoes": "levar o projetor"}).status_code == 200
+        lapide = _apagar_no_google(google, sol)
+
+        _acao(controle, sol, "resync-gcal", fila)
+
+        assert google.eventos[eid] == lapide
+        assert (sol.gcal_status, sol.external_event_id) == ("ERROR", eid)
+        assert sol.gcal_atualizacao_pendente_em is not None
+        erro = str(sol.gcal_last_error)
+        assert "apagado direto no Google Agenda" in erro
+        assert "Tirar só do Google" in erro
+        assert "Remover do Google Agenda" in erro
+
+        # A saída que a mensagem ensina. O Google responde 410 no delete do que já foi apagado.
+        ja_apagado = RuntimeError("Gone")
+        ja_apagado.resp = Mock(status=410)
+        monkeypatch.setattr(google, "delete", Mock(side_effect=ja_apagado))
+        _acao(controle, sol, "cancel-gcal", fila)
+        assert (sol.gcal_status, sol.external_event_id, sol.gcal_atualizacao_pendente_em) == ("NONE", None, None)
+
+        _acao(controle, sol, "publish", fila)
+
+        assert (sol.gcal_status, sol.external_event_id) == ("PUBLISHED", eid)
+        assert google.eventos[eid].get("status") != "cancelled"
+        assert "projetor" in google.eventos[eid]["description"]
+
+    def test_sem_saber_se_foi_apagado_nao_escreve(self, mundo, google, controle, fila, monkeypatch):
+        """O GET falha: seguir daria no insert, que no Google volta 409 e vira PATCH do evento apagado."""
+        sol = _publicado(mundo, controle, fila)
+        assert _editar(mundo["coord"], sol, {"observacoes": "novo"}).status_code == 200
+        lapide = _apagar_no_google(google, sol)
+        monkeypatch.setattr(google, "get", Mock(side_effect=RuntimeError("HttpError 500: backendError")))
+
+        _acao(controle, sol, "resync-gcal", fila)
+
+        assert google.eventos[sol.external_event_id] == lapide
+        assert sol.gcal_status == "ERROR"
+        assert sol.gcal_atualizacao_pendente_em is not None
+
+    def test_sem_atualizacao_pendente_o_atualizar_segue_como_antes(self, mundo, google, controle, fila):
+        sol = _publicado(mundo, controle, fila)
+        _apagar_no_google(google, sol)
+
+        _acao(controle, sol, "resync-gcal", fila)
+
+        assert sol.gcal_status == "PUBLISHED"
+        assert google.eventos[sol.external_event_id].get("status") != "cancelled"
+
+
+# ============================================================================
 # API: o campo, o filtro e as duas telas de quem publica
 # ============================================================================
 
@@ -519,23 +592,40 @@ class TestTelasDeQuemPublica:
 
 
 class TestCopiaNaoSobrescreve:
-    @pytest.mark.parametrize("no_google", ["cancelado", "outro_horario"])
-    def test_pula_com_motivo_proprio(self, mundo, no_google):
+    def test_horario_novo_no_google_pula_com_motivo_proprio(self, mundo):
         from apps.core.services.gcal import copia
 
         sol = _evento(mundo)
         sol.gcal_atualizacao_pendente_em = timezone.now()
-        evento: dict[str, Any] = {"id": sol.external_event_id, "status": "cancelled"}
-        if no_google == "outro_horario":
-            evento = {
-                "id": sol.external_event_id,
-                "start": {"dateTime": _as(15).isoformat()},
-                "end": {"dateTime": _as(16).isoformat()},
-            }
+        evento = {
+            "id": sol.external_event_id,
+            "start": {"dateTime": _as(15).isoformat()},
+            "end": {"dateTime": _as(16).isoformat()},
+        }
 
         decisao = copia.decidir(evento, [sol], timezone.now())
 
         assert decisao.motivo == copia.ATUALIZACAO_PENDENTE == "atualizacao_pendente"
+
+    def test_cancelamento_feito_no_google_vale_e_a_marca_sai(self, mundo, settings):
+        """Pular o cancelamento o perderia para sempre: o syncToken não o devolve de novo."""
+        from apps.core.services.gcal import copia
+
+        settings.GCAL_OAUTH_CALENDAR_ID = "agenda@example.invalid"
+        sol = _evento(mundo)
+        Solicitacao.objects.filter(pk=sol.pk).update(gcal_atualizacao_pendente_em=timezone.now())
+        cursor = GCalCopiaCursor.objects.create(
+            calendar_id="agenda@example.invalid", ativo=True, modo="copiar", operador=mundo["coord"]
+        )
+        google = Mock()
+        google.list_changes.return_value = ([{"id": sol.external_event_id, "status": "cancelled"}], "token-novo")
+
+        resultado = copia.sincronizar(cursor, google, escrever=True)
+
+        assert resultado.status == "OK", resultado.erro
+        sol.refresh_from_db()
+        assert (sol.status, sol.gcal_status, sol.external_event_id) == ("reprovado", "NONE", None)
+        assert sol.gcal_atualizacao_pendente_em is None
 
     def test_o_ajuste_da_descricao_enfileirado_antes_tambem_pula(self, mundo, settings):
         """O PATCH da descrição regravaria o hash como se o Google já tivesse a edição inteira."""

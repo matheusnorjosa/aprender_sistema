@@ -3621,6 +3621,7 @@ class ExportContractImporter:
             "sai": [],
             "entra": [],
             "convidados": [],
+            "convidados_saem": [],
             "status": None,
             "rejeitar": False,
             "reaprovacao": [],
@@ -3811,9 +3812,10 @@ class ExportContractImporter:
                 _conta(c, "would_update_virada", "convidados")
             # Quem sai de formador sai também dos convidados, senão seguiria no convite do Google (11/12/2026).
             deixam = {x.usuario_id for x in form_atuais if x.id in p["sai"]} - conv_na_planilha - {None}
-            convites = [x.id for x in parts_atuais if x.role == Participation.Role.CONVIDADO and x.usuario_id in deixam]
+            convites = [x for x in parts_atuais if x.role == Participation.Role.CONVIDADO and x.usuario_id in deixam]
             if convites:
-                p["sai"] += convites
+                p["sai"] += [x.id for x in convites]
+                p["convidados_saem"] = sorted((x.usuario_id for x in convites), key=_ordem_id)
                 _conta(c, "would_update_virada", "convidados_removidos")
         p["formadores_antes"], p["formadores_depois"] = form_ids_antes, form_depois
 
@@ -3897,6 +3899,8 @@ class ExportContractImporter:
             changed["formador_ids"] = {"old": p["formadores_antes"], "new": p["formadores_depois"]}
         if p["convidados"]:
             changed["convidados_novos"] = {"old": [], "new": [uid or nome for uid, nome in p["convidados"]]}
+        if p["convidados_saem"]:
+            changed["convidados_removidos"] = {"old": p["convidados_saem"], "new": []}
         if p["rejeitar"]:
             AuditLog.objects.create(
                 usuario=self.actor,

@@ -630,6 +630,10 @@ def test_13e_formador_que_sai_perde_o_convite_salvo_se_a_planilha_ainda_o_convid
     assert set(convidados.values_list("usuario__username", flat=True)) == (
         {"form1", "form3"} if ainda_convidado else {"form3"}
     )
+    registro = AuditLog.objects.get(action="UPDATE", details__solicitacao_id=s.id)
+    assert registro.details["changed_fields"].get("convidados_removidos") == (
+        None if ainda_convidado else {"old": [m.f1.id], "new": []}
+    )
 
 
 def test_13d_formador_inativo_nao_entra_em_evento_futuro(tmp_path, m):

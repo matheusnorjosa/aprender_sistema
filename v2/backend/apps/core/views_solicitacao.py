@@ -1238,7 +1238,9 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
                 | _ids_no_papel(instance, "COORD_ACOMPANHA")
                 | {instance.coordenador_id or instance.usuario_id}
             )
-            Participation.objects.filter(solicitacao=instance, role="CONVIDADO", usuario_id__in=saiu).delete()
+            convites = Participation.objects.filter(solicitacao=instance, role="CONVIDADO", usuario_id__in=saiu)
+            convidados_removidos = sorted(convites.values_list("usuario_id", flat=True))
+            convites.delete()
 
             campos_reaprovacao = _rebaixar_se_mudou_campo_material(instance, materiais_antes, sem_compra=sem_compra)
             # Guarda de raiz: no Google, o evento não pode deixar de estar aprovado por uma edição, porque o
@@ -1308,6 +1310,8 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
             changed_fields = {
                 k: {"old": old_data[k], "new": new_data[k]} for k in old_data if old_data[k] != new_data[k]
             }
+            if convidados_removidos:
+                changed_fields["convidados_removidos"] = {"old": convidados_removidos, "new": []}
 
             # Se houver alterações, registra no AuditLog
             if changed_fields or guarda.confirmados_agora:

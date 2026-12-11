@@ -22,7 +22,7 @@ from rest_framework.test import APIClient
 
 import pytest
 
-from apps.core.models import GCalCopiaCursor, Participation, Solicitacao
+from apps.core.models import AuditLog, GCalCopiaCursor, Participation, Solicitacao
 from apps.core.services.gcal.payload import build_attendees_for_solicitacao
 from apps.core.tests.factories import (
     GerenciaFactory,
@@ -613,6 +613,16 @@ class TestConvidadosDaPlanilha:
 
         assert _convite(sol) == sorted([mundo["coord"].email, mundo["formador"].email, coordenador_convidado.email])
 
+    def test_convidado_com_conta_inativa_nao_vai_e_o_so_de_email_vai(self, mundo):
+        sol = _evento(mundo)
+        inativo = _pessoa()
+        inativo.is_active = False
+        inativo.save(update_fields=["is_active"])
+        _convidar(sol, inativo)
+        Participation.objects.create(solicitacao=sol, guest_email="externo@test.com", role="CONVIDADO")
+
+        assert _convite(sol) == sorted([mundo["coord"].email, mundo["formador"].email, "externo@test.com"])
+
     @pytest.mark.parametrize("quem_sai", ["formador", "coordenador_extra", "responsavel"])
     def test_quem_sai_do_evento_nao_continua_convidado(self, mundo, quem_sai):
         sol = _evento(mundo)
@@ -636,6 +646,8 @@ class TestConvidadosDaPlanilha:
         assert saiu.email not in _convite(sol)
         convidados = Participation.objects.filter(solicitacao=sol, role="CONVIDADO")
         assert set(convidados.values_list("usuario_id", flat=True)) == {p.pk for p in todos if p != saiu}
+        registro = AuditLog.objects.get(action="UPDATE", details__solicitacao_id=sol.pk)
+        assert registro.details["changed_fields"]["convidados_removidos"] == {"old": [saiu.pk], "new": []}
 
     def test_quem_troca_de_papel_e_fica_no_evento_continua_com_a_linha(self, mundo):
         sol = _evento(mundo)

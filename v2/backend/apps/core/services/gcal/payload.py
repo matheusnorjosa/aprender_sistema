@@ -51,9 +51,13 @@ def build_attendees_for_solicitacao(s: Solicitacao) -> list[JsonDict]:
                     [{"email": "..."}, ...]
     """
     responsavel_id = s.coordenador_id or s.usuario_id
-    participations = s.participations.filter(
-        Q(role__in=["FORMADOR", "COORD_ACOMPANHA", "CONVIDADO"]) | Q(role="COORDENADOR", usuario_id=responsavel_id)
-    ).select_related("usuario")
+    participations = (
+        s.participations.filter(
+            Q(role__in=["FORMADOR", "COORD_ACOMPANHA", "CONVIDADO"]) | Q(role="COORDENADOR", usuario_id=responsavel_id)
+        )
+        # Convidado com conta inativa é quem já saiu; o sem conta (só e-mail) fica.
+        .exclude(role="CONVIDADO", usuario__is_active=False).select_related("usuario")
+    )
 
     emails = set()
     for p in participations:

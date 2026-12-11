@@ -44,6 +44,8 @@ export interface DateTimeRangeProps {
   layout?: 'linha';
   /** Prefixo dos ids (campos e erro), para dois cartões na mesma página não repetirem id. */
   idPrefix?: string;
+  /** Trava só a Data (os horários seguem) e mostra o motivo debaixo dela. */
+  motivoDaDataTravada?: string | undefined;
 }
 
 const ID_DO_ERRO = 'data-horario-erro';
@@ -63,6 +65,7 @@ export default function DateTimeRange({
   erro = null,
   layout,
   idPrefix = '',
+  motivoDaDataTravada,
 }: DateTimeRangeProps): JSX.Element {
   const [date, setDate] = useState<Dayjs | null>(value.date ? dayjs(value.date) : null);
   const [start, setStart] = useState<Dayjs | null>(value.start ? dayjs(value.start, 'HH:mm') : null);
@@ -125,7 +128,13 @@ export default function DateTimeRange({
         placeholder="Selecione a data"
         className="w-full mt-2"
         {...marcar(!date)}
+        {...(motivoDaDataTravada && { disabled: true, 'aria-describedby': `${idPrefix}data-travada` })}
       />
+      {motivoDaDataTravada && (
+        <div id={`${idPrefix}data-travada`}>
+          <Text type="secondary">{motivoDaDataTravada}</Text>
+        </div>
+      )}
     </div>
   );
   const campoInicio = (

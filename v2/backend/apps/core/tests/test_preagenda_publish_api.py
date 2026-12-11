@@ -86,7 +86,7 @@ def setup_solicitacao():
     - COORDENADOR: coord@example.com
     - FORMADOR: formador@example.com
     - COORD_ACOMPANHA: acompanha@example.com
-    - CONVIDADO: convidado@example.com (não deve aparecer em attendees)
+    - CONVIDADO: convidado@example.com (segue no convite; decisão do dono, 11/12/2026)
     """
     tz = timezone.get_current_timezone()
 
@@ -149,15 +149,13 @@ def test_build_attendees_for_solicitacao(setup_solicitacao):
     """
     Testa extração de attendees.
 
-    Deve incluir apenas COORDENADOR, FORMADOR, COORD_ACOMPANHA.
-    Não deve incluir CONVIDADO.
+    Deve incluir COORDENADOR, FORMADOR, COORD_ACOMPANHA e CONVIDADO.
     """
     sol = setup_solicitacao["solicitacao"]
 
     attendees = build_attendees_for_solicitacao(sol)
 
-    # Deve ter 3 attendees (coord, formador, acompanha)
-    assert len(attendees) == 3
+    assert len(attendees) == 4
 
     # Extrair emails
     emails = {a["email"] for a in attendees}
@@ -165,10 +163,8 @@ def test_build_attendees_for_solicitacao(setup_solicitacao):
         "coord@example.com",
         "formador@example.com",
         "acompanha@example.com",
+        "convidado@example.com",
     }
-
-    # Não deve incluir convidado@example.com
-    assert "convidado@example.com" not in emails
 
 
 def test_build_preview_for_solicitacao(setup_solicitacao):
@@ -196,7 +192,7 @@ def test_build_preview_for_solicitacao(setup_solicitacao):
     assert "attendees" in payload
 
     # Validar attendees no payload
-    assert len(payload["attendees"]) == 3
+    assert len(payload["attendees"]) == 4
 
 
 @patch("apps.core.services.gcal_fake_client.FakeCalendarClient")

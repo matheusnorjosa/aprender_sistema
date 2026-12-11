@@ -9,6 +9,8 @@ Regras (decisões do dono de 29/10):
 - casa só por `Solicitacao.external_event_id == evento["id"]`; id em mais de uma linha não casa;
 - entra só linha `aprovado` + `PUBLISHED`, e só no futuro (`s.inicio >= agora` e, no horário, o
   início novo do Google também); evento em andamento fica de fora (perda aceita);
+- linha com edição do sistema ainda não enviada ao Google (`gcal_atualizacao_pendente_em`) não tem o
+  horário sobrescrito; o cancelamento feito no Google vale mesmo assim (11/12/2026);
 - cancelado no Google vira `reprovado` (D2), sem `autoridade` no AuditLog (não é decisão humana);
 - choque de horário copia mesmo assim e fica registrado (D3);
 - SUPER aprovada continua aprovada (D4): a cópia não chama a regra de reaprovação;
@@ -66,6 +68,7 @@ NAO_APROVADA = "nao_aprovada"
 ERRO_GCAL = "erro_gcal"
 PENDENTE_GCAL = "pendente_gcal"
 NAO_PUBLICADA = "nao_publicada"
+ATUALIZACAO_PENDENTE = "atualizacao_pendente"
 RECORRENTE = "recorrente"
 DIA_INTEIRO = "dia_inteiro"
 SEM_HORARIO = "sem_horario"
@@ -130,6 +133,10 @@ def decidir(evento: JsonDict, linhas: Sequence[Solicitacao], agora: datetime) ->
         return Decisao(ERRO_GCAL, s)
     if s.gcal_status != Solicitacao.GCalStatus.PUBLISHED:
         return Decisao(NAO_PUBLICADA, s)
+    if s.gcal_atualizacao_pendente_em is not None and evento.get("status") != "cancelled":
+        # Editada no sistema e ainda não enviada: o Google não vence aqui; o reenvio leva a edição. O
+        # cancelamento passa: pulado, o syncToken não o traria de novo.
+        return Decisao(ATUALIZACAO_PENDENTE, s)
     if evento.get("recurringEventId") or evento.get("recurrence"):
         return Decisao(RECORRENTE, s)
     if evento.get("status") == "cancelled":
@@ -592,6 +599,8 @@ def atualizar_descricao_no_google(
             or s.status != Solicitacao.Status.APROVADO
             or s.gcal_status != Solicitacao.GCalStatus.PUBLISHED
             or not s.external_event_id
+            # Editada depois da cópia: regravar o hash aqui diria que o Google já tem a edição inteira.
+            or s.gcal_atualizacao_pendente_em is not None
         ):
             return "pulado"
         client.patch_descricao(calendario, s.external_event_id, build_event_payload(s)["description"])

@@ -35,9 +35,10 @@ def build_attendees_for_solicitacao(s: Solicitacao) -> list[JsonDict]:
     """
     Extrai attendees (participantes) de uma Solicitacao.
 
-    Inclui FORMADOR, COORD_ACOMPANHA e o COORDENADOR só quando é o responsável
-    (`Solicitacao.coordenador`; sem a FK, quem criou). Decisão do dono (05/11/2026): quem só
-    cadastrou o evento para outra pessoa não é convidado, nem pela linha COORDENADOR antiga.
+    Inclui FORMADOR, COORD_ACOMPANHA, CONVIDADO (quem a planilha convidou a mais; decisão do dono,
+    11/12/2026) e o COORDENADOR só quando é o responsável (`Solicitacao.coordenador`; sem a FK, quem
+    criou). Decisão do dono (05/11/2026): quem só cadastrou o evento para outra pessoa não é
+    convidado, nem pela linha COORDENADOR antiga.
     Para cada participação:
     - Se usuario existe, usa usuario.email
     - Se guest_email existe, usa guest_email
@@ -50,9 +51,13 @@ def build_attendees_for_solicitacao(s: Solicitacao) -> list[JsonDict]:
                     [{"email": "..."}, ...]
     """
     responsavel_id = s.coordenador_id or s.usuario_id
-    participations = s.participations.filter(
-        Q(role__in=["FORMADOR", "COORD_ACOMPANHA"]) | Q(role="COORDENADOR", usuario_id=responsavel_id)
-    ).select_related("usuario")
+    participations = (
+        s.participations.filter(
+            Q(role__in=["FORMADOR", "COORD_ACOMPANHA", "CONVIDADO"]) | Q(role="COORDENADOR", usuario_id=responsavel_id)
+        )
+        # Convidado com conta inativa é quem já saiu; o sem conta (só e-mail) fica.
+        .exclude(role="CONVIDADO", usuario__is_active=False).select_related("usuario")
+    )
 
     emails = set()
     for p in participations:
@@ -314,7 +319,7 @@ def _build_payload(s: Solicitacao, *, enable_meet: bool = False) -> JsonDict:
         },
     }
 
-    # Attendees (via Participation: COORDENADOR, FORMADOR, COORD_ACOMPANHA)
+    # Attendees (via Participation: COORDENADOR, FORMADOR, COORD_ACOMPANHA, CONVIDADO)
     payload["attendees"] = build_attendees_for_solicitacao(s)
 
     # Color mapping (opcional)

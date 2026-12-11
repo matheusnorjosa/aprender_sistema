@@ -68,10 +68,22 @@ from .services.solicitacao_exclusao import (
     tem_decisao_humana,
 )
 from .services.solicitacao_projetos import ids_dos_projetos, q_tem_projeto
-from .services.solicitacao_publish import MSG_LINHA_OCUPADA, cancel_from_gcal
+from .services.solicitacao_publish import (
+    MSG_LINHA_OCUPADA,
+    atualizacao_pendente_q,
+    cancel_from_gcal,
+)
 from .services.solicitacao_publish import cancelar_na_agenda as cancelar_na_agenda_service
+from .services.solicitacao_publish import (
+    conteudo_no_google,
+)
 from .services.solicitacao_publish import preview_gcal as preview_gcal_service
-from .services.solicitacao_publish import publish_to_gcal, remover_do_google_agora, resync_to_gcal
+from .services.solicitacao_publish import (
+    publicado_no_google,
+    publish_to_gcal,
+    remover_do_google_agora,
+    resync_to_gcal,
+)
 from .services.solicitacao_scope import (
     can_publish_solicitacao,
     participantes_fora_da_gerencia,
@@ -207,9 +219,9 @@ def _rebaixar_se_mudou_campo_material(
     material mudado volta para `pendente`.
     NAO_SUPER e quem não está aprovada não mudam, salvo `sem_compra` (a edição levou o par a um sem
     compra; pedido do dono, 03/11/2026): aí o fluxo exige aprovação. Só troca o status: não toca no
-    Google Agenda. `PUBLISHED` e `PENDING` nem chegam aqui (o serializer recusa editar); a que pode estar
-    no Google (`ERROR`, ou com `external_event_id`) e iria para aprovação por falta de compra o
-    `perform_update` recusa antes de gravar. Devolve os campos que mudaram."""
+    Google Agenda. `PENDING` nem chega aqui (o serializer recusa editar). No evento que está no Google
+    (`publicado_no_google`) o `perform_update` desfaz a edição que o rebaixaria. Devolve os campos que
+    mudaram."""
     if solicitacao.status != "aprovado":
         return []
     if resolve_initial_status(projeto=solicitacao.projeto, sem_compra=sem_compra).status != "pendente":
@@ -406,6 +418,14 @@ class _BatchIdsSerializer(_ConfirmarAlertasSerializer):
                 OpenApiTypes.BOOL,
                 description="Se true, retorna só as solicitações que o usuário pode publicar no Google Agenda",
             ),
+            OpenApiParameter(
+                "atualizacao_pendente",
+                OpenApiTypes.BOOL,
+                description=(
+                    "Se true, retorna só os eventos no Google com edição ainda não enviada para lá (aprovados, não "
+                    "terminados e não cancelados na agenda)"
+                ),
+            ),
         ],
         responses={200: SolicitacaoSerializer(many=True), **COMMON_ERROR_RESPONSES},
         tags=["solicitacoes"],
@@ -592,6 +612,10 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         if self.request.query_params.get("publishable") == "true":
             qs = scope_publishable_solicitacoes(qs, self.request.user)
 
+        # Edições que o Google ainda não mostra (11/12/2026): o que quem publica tem a enviar.
+        if self.request.query_params.get("atualizacao_pendente") == "true":
+            qs = qs.filter(atualizacao_pendente_q())
+
         # PR15: Filtros adicionais via query params
         sector = self.request.query_params.get("sector")
         gerencia_id = self.request.query_params.get("gerencia_id")
@@ -660,8 +684,8 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
             )
 
         # DEF-30 (ART-20): a edição relê a linha travada e espera a task do Google que a trava (publicação,
-        # nova tentativa, cancelamento); a regra "não editar o que está publicado ou pendente" do serializer
-        # vê o que a task gravou, e o save da linha inteira não desfaz o PUBLISHED. Só editar: aprovar e
+        # nova tentativa, cancelamento); as regras de edição do serializer (PENDING, evento no Google)
+        # veem o que a task gravou, e o save da linha inteira não desfaz o PUBLISHED. Só editar: aprovar e
         # recusar são PATCH fora de transação, e o apagar tira do Google fora dela (e relê com trava no
         # `perform_destroy`). `of=self`: o select_related de FK opcional vira OUTER JOIN, e o FOR UPDATE
         # no lado nulo dá erro.
@@ -939,8 +963,7 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         PR15: Cria Participation entries baseado em extra_participants.
 
         IMPORTANTE: Mantemos o role original (FORMADOR, COORD_ACOMPANHA) mesmo para
-        guest emails, pois build_attendees_for_solicitacao só considera esses roles
-        ao montar a lista de participantes do Google Calendar.
+        guest emails: o formador sem conta continua formador do evento.
 
         Formato esperado:
         {
@@ -1019,6 +1042,12 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         "e seguiria confirmado lá. Tire o evento do Google antes de mudar para online."
     )
 
+    _MSG_VOLTARIA_PARA_APROVACAO = (
+        "Este evento está no Google Agenda e, com essa mudança, voltaria para aprovação. Nada foi salvo. Para "
+        "fazer a mudança, peça ao Apoio de Coordenação da sua gerência, na tela Publicar na agenda, ou ao "
+        "Controle, na Pré-agenda, que tire o evento só do Google e depois edite aqui."
+    )
+
     # DEF-30: teto da espera pela trava da linha (task do Google ou aprovação). Abaixo do statement_timeout
     # de produção (30 s), para a edição desistir com 400 "tente de novo", e não com o 500 do statement
     # cancelado, sem prender a thread do gunicorn enquanto o Google está lento.
@@ -1076,10 +1105,14 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         faz o mesmo em qualquer fluxo, e o AuditLog leva também `sem_compra` (pedido do dono, 03/11/2026).
         Aprovada que não volta porque o projeto de origem ou o de destino saiu do SUPER depois da
         aprovação (troca de fluxo) fica marcada: o AuditLog leva `editada_com_fluxo_nao_super`.
+
+        Evento que está no Google (`publicado_no_google`; 11/12/2026): a edição não escreve lá. Se ela
+        deixaria o evento fora de `aprovado`, é desfeita inteira (400); se muda algo que o Google mostra,
+        grava `gcal_atualizacao_pendente_em`, e quem publica envia pelo Atualizar no Google.
         """
         from django.db import transaction
 
-        from .models import Usuario
+        from .models import Participation, Usuario
         from .services.avaliacao_formador import pergunta_se_aplica, validar_avaliacao_formador
         from .services.solicitacao_availability import enforce_solicitacao_availability
 
@@ -1147,6 +1180,9 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         }
 
         materiais_antes = _campos_materiais(instance, old_formador_ids, old_coord_ids)
+        # O que o Google mostra hoje, lido antes do save, para saber se a edição muda alguma coisa lá.
+        no_google = publicado_no_google(instance)
+        google_antes = conteudo_no_google(instance) if no_google else None
         # Trava de exclusão: a edição que parte de uma SUPER `aprovado` deixa a prova no AuditLog,
         # com ou sem APPROVE (carga antiga, admin Django, data-fix) e mesmo se ela sair do SUPER.
         aprovada_como_super = instance.status == "aprovado" and getattr(instance.projeto, "fluxo", None) == "SUPER"
@@ -1195,8 +1231,24 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
             if instance.coordenador_id != coordenador_antigo_id:
                 self._trocar_convite_do_responsavel(instance, coordenador_antigo_id)
             self._assert_responsavel_fora_dos_extras(instance)
+            # A planilha pôs muita gente da equipe também como CONVIDADO: quem sai do evento perde essa
+            # linha, senão segue convidado no Google (11/12/2026).
+            saiu = (old_formador_ids | old_coord_ids | {coordenador_antigo_id or instance.usuario_id}) - (
+                _ids_no_papel(instance, "FORMADOR")
+                | _ids_no_papel(instance, "COORD_ACOMPANHA")
+                | {instance.coordenador_id or instance.usuario_id}
+            )
+            convites = Participation.objects.filter(solicitacao=instance, role="CONVIDADO", usuario_id__in=saiu)
+            convidados_removidos = sorted(convites.values_list("usuario_id", flat=True))
+            convites.delete()
 
             campos_reaprovacao = _rebaixar_se_mudou_campo_material(instance, materiais_antes, sem_compra=sem_compra)
+            # Guarda de raiz: no Google, o evento não pode deixar de estar aprovado por uma edição, porque o
+            # sync APAGA de lá a linha não aprovada que tem o id. Antes da agenda, para não pedir a confirmação
+            # de um choque numa edição que será recusada. O choque online novo, que rebaixa mais abaixo, é
+            # recusado por `_recusar_choque_online_no_google`. A linha que já não estava aprovada segue editável.
+            if no_google and old_data["status"] == "aprovado" and instance.status != "aprovado":
+                raise serializers.ValidationError({"non_field_errors": [self._MSG_VOLTARIA_PARA_APROVACAO]})
 
             validar_avaliacao_formador(
                 instance,
@@ -1222,6 +1274,10 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
             # decide" (PA-02); gravado fora, um insert que falhasse deixaria a edição sem registro.
             # Coleta dados novos após save
             instance.refresh_from_db()
+
+            if no_google and conteudo_no_google(instance) != google_antes:
+                instance.gcal_atualizacao_pendente_em = timezone.now()
+                instance.save(update_fields=["gcal_atualizacao_pendente_em"])
 
             # Captura formadores e coordenadores além do responsável novos
             new_formador_ids = _ids_no_papel(instance, "FORMADOR")
@@ -1254,6 +1310,8 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
             changed_fields = {
                 k: {"old": old_data[k], "new": new_data[k]} for k in old_data if old_data[k] != new_data[k]
             }
+            if convidados_removidos:
+                changed_fields["convidados_removidos"] = {"old": convidados_removidos, "new": []}
 
             # Se houver alterações, registra no AuditLog
             if changed_fields or guarda.confirmados_agora:

@@ -150,11 +150,12 @@ def _esperar_alguem_esperando_trava(timeout: float = 15.0) -> None:
 
 @pytest.mark.django_db(transaction=True)
 def test_edicao_durante_publicacao_espera_e_nao_desfaz_o_publicado(monkeypatch, settings):
-    """A edição que chega enquanto a task fala com o Google espera a trava, relê PUBLISHED e recebe 400.
+    """A edição que chega enquanto a task fala com o Google espera a trava, relê PUBLISHED e salva por cima dele.
 
     A linha começa em ERROR, o estado em que a tela deixa editar e a nova tentativa (`queue_gcal_sync_retry`)
     publica; a publicação e a nova tentativa travam e gravam igual (`apply_one_solicitacao`). Antes do
-    conserto: PATCH 200 e a linha voltava a ERROR sem o id do evento.
+    conserto, a linha voltava a ERROR sem o id do evento. Desde 11/12/2026 o publicado se edita: o 200
+    mantém o PUBLISHED e o id, e marca a atualização pendente.
     """
     from apps.core.services import gcal_client_factory
     from apps.core.services.gcal import sync as sync_mod
@@ -198,12 +199,13 @@ def test_edicao_durante_publicacao_espera_e_nao_desfaz_o_publicado(monkeypatch, 
         resposta = futuro_editar.result(timeout=30)
 
     assert resultado["action"] == "CREATE", resultado
-    assert resposta.status_code == 400, f"esperado 400, obteve {resposta.status_code}: {resposta.data}"
+    assert resposta.status_code == 200, f"esperado 200, obteve {resposta.status_code}: {resposta.data}"
     sol.refresh_from_db()
     assert sol.gcal_status == Solicitacao.GCalStatus.PUBLISHED
     assert sol.external_event_id == resultado["external_event_id"]
     assert sol.external_event_id
-    assert sol.observacoes == "original"
+    assert sol.observacoes == "novo"
+    assert sol.gcal_atualizacao_pendente_em is not None
 
 
 class _GoogleQueFalhaNoInsert(_GoogleQueTravaNoInsert):

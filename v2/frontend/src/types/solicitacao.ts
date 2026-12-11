@@ -119,6 +119,8 @@ export interface Solicitacao {
   gcal_status: GCalStatus;
   gcal_last_sync_at: ISODateTime | null;
   gcal_last_error: string | null;
+  /** Editado depois de ir ao Google e ainda não enviado para lá: quem publica usa "Atualizar na agenda". */
+  atualizacao_pendente?: boolean;
   /** No Google Agenda pela planilha e não adotado (virada): o sistema não publica. */
   publicado_fora_do_sistema?: boolean;
   /**
@@ -216,6 +218,8 @@ export interface SolicitacaoFilters {
   ordering?: string;
   /** #1656: só as solicitações que o usuário pode publicar no Google Agenda. */
   publishable?: 'true';
+  /** Só os eventos com edição ainda não enviada ao Google Agenda. */
+  atualizacao_pendente?: 'true';
   search?: string;
 }
 

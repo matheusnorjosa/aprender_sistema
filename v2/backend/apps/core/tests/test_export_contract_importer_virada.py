@@ -9,7 +9,8 @@ planilha do dia. Regras cobertas (numeração da §6.1 do plano):
   conta.
 - Por evento: projeto (só pela disciplina) → data e hora → formadores → status (cancelado → reprovado;
   senão mudança material em SUPER aprovado → pendente; nunca aprova, nunca tira de reprovado) → AuditLog.
-- Participantes: só FORMADOR troca; CONVIDADO só acrescenta; COORDENADOR e COORD_ACOMPANHA nunca mudam.
+- Participantes: só FORMADOR troca; CONVIDADO só acrescenta (salvo o do formador que sai); COORDENADOR e
+  COORD_ACOMPANHA nunca mudam.
 - Passado novo é criado. Evento apagado no sistema não é recriado. Linha incompleta não esconde o evento.
 - Marca `publicado_fora_do_sistema` em quem está no Google pela planilha. A carga nunca chama o Google.
 
@@ -609,6 +610,30 @@ def test_13c_convidado_so_acrescenta(tmp_path, m):
         Participation.objects.filter(solicitacao=s, role="CONVIDADO").values_list("usuario__username", flat=True)
     )
     assert convidados == {"form2", "form3"}
+
+
+@pytest.mark.parametrize("ainda_convidado", [False, True], ids=["so_era_formador", "planilha_ainda_o_convida"])
+def test_13e_formador_que_sai_perde_o_convite_salvo_se_a_planilha_ainda_o_convida(tmp_path, m, ainda_convidado):
+    """A linha CONVIDADO dele o manteria no convite do Google (11/12/2026)."""
+    s = _existente(m, formadores=(m.f1,))
+    for pessoa in (m.f1, m.f3):
+        Participation.objects.create(solicitacao=s, usuario=pessoa, role="CONVIDADO")
+    parts = [_part("EV1", _CPF_F2)] + ([_part("EV1", _CPF_F1, "CONVIDADO")] if ainda_convidado else [])
+    path = _export(tmp_path, [_sol()], parts)
+
+    dry = _dry(path)
+    assert dry["would_update_virada"].get("convidados_removidos", 0) == (0 if ainda_convidado else 1)
+    assert _virada(path)["virada_aplicada"] == dry
+
+    assert _formadores(s) == {"form2"}
+    convidados = Participation.objects.filter(solicitacao=s, role="CONVIDADO")
+    assert set(convidados.values_list("usuario__username", flat=True)) == (
+        {"form1", "form3"} if ainda_convidado else {"form3"}
+    )
+    registro = AuditLog.objects.get(action="UPDATE", details__solicitacao_id=s.id)
+    assert registro.details["changed_fields"].get("convidados_removidos") == (
+        None if ainda_convidado else {"old": [m.f1.id], "new": []}
+    )
 
 
 def test_13d_formador_inativo_nao_entra_em_evento_futuro(tmp_path, m):

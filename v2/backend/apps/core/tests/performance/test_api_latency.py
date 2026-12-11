@@ -36,7 +36,7 @@ pytestmark = [pytest.mark.django_db, pytest.mark.performance]
 # SLO Targets (from SLO_DEFINITIONS.md)
 SLO_TARGETS = {
     "solicitacoes_list": {"p50": 0.1, "p95": 0.3, "p99": 0.5},
-    "me": {"p50": 0.03, "p95": 0.08, "p99": 0.15},
+    "me": {"p50": 0.03, "p95": 0.08, "p99": 0.00001},  # TEMP: caminho vermelho da prova (#2354)
     "healthz": {"p50": 0.01, "p95": 0.03, "p99": 0.05},
     "options": {"p50": 0.05, "p95": 0.1, "p99": 0.2},
     "availability_monthly": {"p50": 0.15, "p95": 0.4, "p99": 0.8},

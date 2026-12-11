@@ -232,7 +232,7 @@ jobs:
           python scripts/rbac_lint.py apps/
 
   # ----------------------------------------------------------------
-  # Job 2a: Backend tests - core suite (paralelo, xdist -n auto)
+  # Job 2a: Backend tests - core suite (paralelo, xdist -n logical)
   # ----------------------------------------------------------------
   backend-tests-core:
     name: "[info] backend tests core (runner)"
@@ -256,7 +256,10 @@ jobs:
       # --durations e o JUnit (Plano 25, F1): o tempo de cada teste fica no log e no
       # artefato. Sem eles, a regressao de 17/11 a 10/12 (custo fixo por teste 5x maior)
       # so apareceu no JUnit do canary mensal.
-      pytest_extra_args: -n auto --dist loadscope --no-migrations --durations=30 --junitxml=pytest-junit-core.xml
+      # -n logical (Plano 25, F6): com o psutil instalado (vem com o locust), `-n auto`
+      # conta nucleos FISICOS e o runner de 4 vCPU rodava so 2 workers ("created: 2/2
+      # workers" em todo log desde 16/11). `logical` usa as CPUs logicas.
+      pytest_extra_args: -n logical --dist loadscope --no-migrations --durations=30 --junitxml=pytest-junit-core.xml
       coverage_file: .coverage.core
       validate_test_paths: true
       summary_title: Backend Core Tests Runtime

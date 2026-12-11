@@ -283,6 +283,32 @@ class TestPoliciesNovas:
             assert com and sem, f"{chave}: com={com} sem={sem}"
 
 
+class TestPainelDoGoogleSoDoSuperusuario:
+    """11/12/2026: a tela `/dashboards/gcal` é só do superusuário. As APIs do Google não mudam."""
+
+    @pytest.mark.parametrize(
+        "pessoa",
+        [
+            "matriz: DAT",
+            "matriz: Controle",
+            "matriz: Assistente Administrativo do Controle",
+            "Ana (EQUIPE no ADMIN_OPERACIONAL)",
+            "Bruno (EQUIPE no CONTROLE)",
+            "GERENTE no ADMIN_OPERACIONAL",
+            "GERENTE no CONTROLE",
+        ],
+    )
+    def test_dat_e_controle_nao_recebem_a_policy_da_tela(self, pessoa):
+        _, policies = _me(PESSOAS[pessoa]())
+        assert "view_gcal_dashboard" not in policies
+        # A Pré-agenda usa as APIs do Google: quem opera segue com elas.
+        assert "use_gcal" in policies
+
+    def test_superusuario_recebe(self):
+        _, policies = _me(UsuarioFactory(superuser=True))
+        assert "view_gcal_dashboard" in policies
+
+
 class TestRbacDiffDoDeploy:
     """O que `rbac_diff --comparar` mostra depois do deploy deste PR (DEPLOY_CHECKLIST §8, D22)."""
 

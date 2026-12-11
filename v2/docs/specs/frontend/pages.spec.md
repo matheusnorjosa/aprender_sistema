@@ -369,7 +369,7 @@ Inventário por domínio (rota → componente → guard **como o código aplica 
 | `/dashboards` | `Dashboards/DashboardsPage` | policy `view_overview_dashboard` |
 | `/dashboards/compras` | `Dashboards/ComprasDashboardPage` | policy `view_compras_dashboard` ou `view_compras_pendencias` |
 | `/dashboards/equipe` | `Dashboards/EquipeDashboardPage` | policy `view_team_dashboard` |
-| `/dashboards/gcal` | `Dashboards/GCalDashboardPage` | policy `view_gcal_dashboard` |
+| `/dashboards/gcal` | `Dashboards/GCalDashboardPage` | policy `view_gcal_dashboard` (só superusuário, 11/12/2026) |
 | `/mapa-brasil` | `MapaBrasil/MapaBrasilPage` | policy `view_map_metrics` |
 
 > **Dashboards e Mapa sem rolagem horizontal (G30, 06/11/2026).** As tabelas de `/dashboards`, Compras, Equipe, Google Calendar e do Mapa são o `ResponsiveTable`: a identidade e o número principal na linha, o resto por largura e na linha expandida. O Drawer de detalhe do Google Calendar ocupa a tela abaixo de `md` (eram 720 px fixos); os 5 indicadores de Compras só ficam lado a lado a partir de `xxl`; no Mapa, "Eventos por Estado" e "Detalhes por Estado" só dividem a largura a partir de `xxl`, e as etiquetas e a legenda quebram linha.

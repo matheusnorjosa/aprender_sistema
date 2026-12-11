@@ -96,6 +96,8 @@ COMPOSITE_POLICY_KEYS: Final[frozenset[str]] = frozenset(
         "access_integra",
         "access_ica",
         "manage_ica_pesos",
+        # Sentinela vazia sem helper: só o superusuário passa.
+        "view_gcal_dashboard",
     }
 )
 
@@ -212,11 +214,11 @@ ACCESS_POLICIES: Final[dict[str, frozenset[str]]] = {
     # exatamente os setores dos gates `can*`.
     #   canControle        = Controle          -> operate_preagenda|run_daily_operations
     #   canDashboardEquipe = Diretoria|DAT      -> supervise_operations|manage_admin_registries
-    #   canDashboardGcal   = Diretoria|DAT|Controle
     "access_controle_section": frozenset({"operate_preagenda", "run_daily_operations"}),
     "view_team_dashboard": frozenset({"supervise_operations", "manage_admin_registries"}),
-    # PR 10 (decisão do dono de 02/10, nº 13): a Diretoria (`supervise_operations`) sai do painel do Google.
-    "view_gcal_dashboard": frozenset({"manage_admin_registries", "operate_preagenda", "run_daily_operations"}),
+    # 11/12/2026: a tela /dashboards/gcal é só do superusuário (bypass em `user_has_policy`); nenhuma
+    # capacidade abre. As APIs do Google não leem esta policy (seguem em `use_gcal`).
+    "view_gcal_dashboard": frozenset(),
     # --- Telas de escopo (PR 7, 15/10/2026): composite, ver TELAS_DE_ESCOPO ---
     "access_monthly_availability": frozenset({"view_all_availability"}),
     "access_availability_blocks": frozenset({"view_all_availability"}),

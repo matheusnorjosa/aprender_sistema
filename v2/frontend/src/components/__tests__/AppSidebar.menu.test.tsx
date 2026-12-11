@@ -140,7 +140,8 @@ const ACTORS: ActorSnapshot[] = [
       'Solicitações',
     ],
     // Sem Dashboard Geral (view_overview_dashboard é da Diretoria). O seed dá view_map_metrics ao DAT.
-    expectedDashboardsChildren: ['Dashboard Compras', 'Dashboard Equipe', 'Dashboard GCal', 'Mapa do Brasil'],
+    // 11/12/2026: o Dashboard GCal é só do superusuário.
+    expectedDashboardsChildren: ['Dashboard Compras', 'Dashboard Equipe', 'Mapa do Brasil'],
     // Importação pela tela é só do superusuário (decisão do dono, 02/10/2026).
     // Feedbacks (11/11/2026): manage_admin_registries, como o resto do submenu.
     expectedDatChildren: ['Administração', 'Cadastros', 'Registros de Turmas', 'Feedbacks'],
@@ -162,7 +163,7 @@ const ACTORS: ActorSnapshot[] = [
       'Grade Mensal',
     ],
     // 09/11/2026 (decisão do dono): view_compras_pendencias sem o dashboard → só as pendências.
-    expectedDashboardsChildren: ['Pendências de compras', 'Dashboard GCal'],
+    expectedDashboardsChildren: ['Pendências de compras'],
     expectedDatChildren: [],
     expectedControleChildren: TODO_O_CONTROLE,
     expectedSolicitacoesChildren: [],
@@ -263,7 +264,7 @@ const ACTORS: ActorSnapshot[] = [
       'Grade Mensal',
     ],
     // 09/11/2026 (decisão do dono): view_compras_pendencias sem o dashboard → só as pendências.
-    expectedDashboardsChildren: ['Pendências de compras', 'Dashboard GCal'],
+    expectedDashboardsChildren: ['Pendências de compras'],
     expectedDatChildren: [],
     expectedControleChildren: TODO_O_CONTROLE,
     expectedSolicitacoesChildren: [],

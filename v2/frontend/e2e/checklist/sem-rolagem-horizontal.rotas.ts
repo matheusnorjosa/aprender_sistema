@@ -157,7 +157,7 @@ export const ROTAS_MEDIDAS: readonly RotaMedida[] = [
   },
   {
     path: '/dashboards/gcal',
-    perfil: 'controle',
+    perfil: 'superusuario',
     marco: 'Dashboard Google Calendar',
     dados: { em: LINHA, texto: T.municipio },
     // "Os 5 com mais eventos" esconde Erros (< 768) e Eventos esconde Erro (< 992): "Erro" está na linha

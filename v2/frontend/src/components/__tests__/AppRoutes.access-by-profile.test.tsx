@@ -203,7 +203,7 @@ const ACTORS: ActorSnapshot[] = [
       ...NEGA_TUDO,
       '/dashboards/compras': true,
       '/dashboards/equipe': true,
-      '/dashboards/gcal': true,
+      // 11/12/2026: o Dashboard GCal é só do superusuário.
       '/mapa-brasil': true, // o seed dá view_map_metrics ao DAT
       ...ESCOPO,
       [EDITAR]: true,
@@ -223,7 +223,6 @@ const ACTORS: ActorSnapshot[] = [
       ...NEGA_TUDO,
       // 09/11/2026 (decisão do dono): view_compras_pendencias abre a tela, só com as pendências.
       '/dashboards/compras': true,
-      '/dashboards/gcal': true,
       '/solicitacoes/aprovacoes': true,
       ...ESCOPO,
       // Sem create_solicitation: o servidor recusa o salvar (403), e a edição não abre.
@@ -273,7 +272,6 @@ const ACTORS: ActorSnapshot[] = [
     expectedAccess: {
       ...NEGA_TUDO,
       '/dashboards/compras': true, // view_compras_pendencias (09/11/2026)
-      '/dashboards/gcal': true,
       '/solicitacoes/aprovacoes': true,
       ...ESCOPO,
       // Sem create_solicitation: o servidor recusa o salvar (403), e a edição não abre.
@@ -539,7 +537,6 @@ describe('AppRoutes — gate de /solicitacoes/publicacao (#1656)', () => {
       'access_controle_section',
       'manage_solicitacao_status',
       'use_gcal',
-      'view_gcal_dashboard',
     ]);
     expect(await screen.findByText(FORBIDDEN_TEXT)).toBeInTheDocument();
     expect(screen.queryByText('PUBLICACAO_PAGE')).not.toBeInTheDocument();

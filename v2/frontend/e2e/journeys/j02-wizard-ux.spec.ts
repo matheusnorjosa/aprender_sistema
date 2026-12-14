@@ -13,7 +13,7 @@
  * Três camadas:
  *
  * 1. **Canônica (estrutura)**: coord_vidas abre `/solicitacoes/nova` → shell + heading + cartão
- *    "Evento 1" + "Mais detalhes" recolhido + botão "Criar solicitação"; nenhum passo nem
+ *    "Evento 1" + campos opcionais à vista + botão "Criar solicitação"; nenhum passo nem
  *    "Próximo".
  * 2. **Borda (validação)**: clicar "Criar solicitação" com campos vazios não envia nada — a tela
  *    fica e o resumo do que falta aparece no topo.
@@ -41,8 +41,9 @@ test.describe('J02 — Nova solicitação: página única', { tag: ['@critical',
     await expect(nova.cartao()).toBeVisible();
     await expect(page.getByRole('heading', { level: 3, name: 'Evento 1' })).toBeVisible();
 
-    // Os detalhes opcionais começam recolhidos
-    await expect(nova.maisDetalhes).toHaveAttribute('aria-expanded', 'false');
+    // Os campos opcionais ficam à vista, sem seção recolhida
+    await expect(nova.cartao().getByLabel('Local do Evento')).toBeVisible();
+    await expect(nova.cartao().getByLabel('Evento online (Google Meet)')).toBeVisible();
 
     // Um botão só para criar; nada de passos
     await expect(nova.btnCriar).toBeVisible();

@@ -2,7 +2,7 @@
  * POM da Nova Solicitação (`/solicitacoes/nova`).
  *
  * Página única desde 28/10/2026 (era um wizard de 4 passos; o nome da classe ficou): cada evento é
- * um cartão ("Evento 1") com os campos lado a lado, "Mais detalhes" recolhido e um botão no fim
+ * um cartão ("Evento 1") com os campos lado a lado, todos à vista, e um botão no fim
  * ("Criar solicitação" com 1 evento, "Criar N eventos" com mais). "+ Adicionar outro evento" põe
  * outro cartão (até 10). O POM expõe acessos semânticos aos campos e ações; validações granulares
  * (ex: valor exato de campo) ficam no spec.
@@ -36,11 +36,6 @@ export class SolicitacaoWizardPage extends BasePage {
 
   get dataFim(): Locator {
     return this.cartao().getByLabel(/fim|t[eé]rmino/i).first();
-  }
-
-  /** Cabeçalho da seção recolhida dos campos opcionais (tem `aria-expanded`). */
-  get maisDetalhes(): Locator {
-    return this.cartao().getByRole('button', { name: /mais detalhes/i });
   }
 
   get btnCriar(): Locator {

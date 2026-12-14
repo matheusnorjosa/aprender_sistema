@@ -189,8 +189,8 @@ describe('NewSolicitacaoWizard - filtros dependentes municipio/projeto', { timeo
     expect(
       screen.queryByText('Se Sim, a agenda do coordenador responsável é conferida como a dos formadores.'),
     ).not.toBeInTheDocument();
-    expect(screen.getByText('Mais detalhes')).toBeInTheDocument();
-    expect(screen.queryByText('Mais detalhes (opcional)')).not.toBeInTheDocument();
+    // Pedido de produto (14/12/2026): não há mais seção recolhida.
+    expect(screen.queryByText(/Mais detalhes/)).not.toBeInTheDocument();
   });
 
   // Regra da compra: o projeto "em espera" (sem compra que o libere) some da lista.
@@ -265,9 +265,10 @@ describe('NewSolicitacaoWizard - página única com um cartão de evento (28/10/
     expect(within(cartao).getByTestId('formadores-picker')).toBeInTheDocument();
     expect(within(cartao).getByTestId('coordenadores-picker')).toBeInTheDocument();
     expect(within(cartao).getByRole('radiogroup', { name: /vai acompanhar o evento/ })).toBeInTheDocument();
-    // Os detalhes opcionais ficam recolhidos, mas montados (os limites de tamanho valem recolhidos).
-    expect(within(cartao).getByRole('button', { name: /Mais detalhes/ })).toHaveAttribute('aria-expanded', 'false');
-    expect(within(cartao).getByLabelText('Observações')).toBeInTheDocument();
+    // Os campos opcionais ficam à vista, sem seção recolhida (14/12/2026).
+    for (const rotulo of ['Tipo', 'Segmento', 'Local do Evento', 'Observações', 'Evento online (Google Meet)']) {
+      expect(within(cartao).getByLabelText(rotulo).closest('.ant-collapse, [hidden], [aria-hidden="true"]')).toBeNull();
+    }
 
     expect(screen.getByRole('button', { name: 'Criar solicitação' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Próximo|proximo passo|Anterior|passo anterior/i })).not.toBeInTheDocument();
@@ -288,12 +289,27 @@ describe('NewSolicitacaoWizard - página única com um cartão de evento (28/10/
     expect(linha1).toHaveTextContent('Município');
     expect(Array.from(linha1!.children).every((c) => c.classList.contains('min-w-0'))).toBe(true);
 
-    const linha3 = screen.getByTestId('formadores-picker').closest('.md\\:grid-cols-2');
-    expect(linha3).toHaveClass('grid', 'grid-cols-1');
-    expect(linha3).toHaveTextContent('Coordenador(es)');
-    // A pergunta obrigatória fica junto do coordenador, não escondida em "Mais detalhes".
-    expect(linha3).toHaveTextContent('O coordenador responsável vai acompanhar o evento?');
-    expect(Array.from(linha3!.children).every((c) => c.classList.contains('min-w-0'))).toBe(true);
+    // Tela larga: o horário inteiro numa linha (Data e horas em 2 das 4 colunas, Formadores, Coordenador).
+    const linha2 = screen.getByTestId('formadores-picker').closest('.md\\:grid-cols-2');
+    expect(linha2).toHaveClass('grid', 'grid-cols-1', 'xl:grid-cols-4');
+    expect(linha2).toContainElement(screen.getByTestId('datetime-range'));
+    expect(screen.getByTestId('datetime-range').parentElement).toHaveClass('md:col-span-2');
+    expect(linha2).toHaveTextContent('Coordenador(es)');
+    // A pergunta obrigatória fica junto do coordenador.
+    expect(linha2).toHaveTextContent('O coordenador responsável vai acompanhar o evento?');
+    expect(Array.from(linha2!.children).every((c) => c.classList.contains('min-w-0'))).toBe(true);
+
+    const opcionais = screen.getByLabelText('Segmento').closest('.xl\\:grid-cols-4');
+    expect(opcionais).toHaveClass('grid', 'grid-cols-1', 'md:grid-cols-2');
+    expect(opcionais).toContainElement(screen.getByLabelText('Local do Evento'));
+    expect(opcionais).toContainElement(screen.getByLabelText('Evento online (Google Meet)'));
+    expect(Array.from(opcionais!.children).every((c) => c.classList.contains('min-w-0'))).toBe(true);
+  });
+
+  test('a página usa a largura da tela: sem teto nem margens centrais', async () => {
+    renderNoRoteador(<NewSolicitacaoWizard />);
+    const pagina = (await screen.findByRole('heading', { level: 2, name: 'Nova Solicitação' })).closest('section')!;
+    expect(pagina.className).not.toMatch(/max-w-|mx-auto/);
   });
 
   test('o cartão não diz que o evento SUPER vai para aprovação, só que faltam municípios', async () => {

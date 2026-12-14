@@ -161,13 +161,14 @@ describe('NewSolicitacaoWizard — evento de dois projetos', { timeout: 20000 },
     );
   });
 
-  test('"Aprovado na hora" some quando o 2º não tem compra no município escolhido', async () => {
+  test('o aviso aparece quando o 2º não tem compra no município escolhido', async () => {
     escolha.projeto = { id: 123, label: 'Projeto X', fluxo: 'NAO_SUPER' };
     escolha.projeto2 = { id: 124, label: 'Projeto Y', fluxo: 'NAO_SUPER' };
     renderNoRoteador(<NewSolicitacaoWizard />);
     fireEvent.click(await waitFor(() => botaoDoTexto(PH_PROJETO)));
     fireEvent.click(await waitFor(() => botaoDoTexto(PH_MUNICIPIO)));
-    expect(await screen.findByText('Aprovado na hora')).toBeInTheDocument();
+    await waitFor(() => botaoDoTexto(PH_PROJETO_2));
+    expect(screen.queryByText('Aprovado na hora')).not.toBeInTheDocument();
 
     // A reconferência do município escolhido, agora com os dois projetos: sem compra para o 2º.
     lookupMunicipiosWithFiltersMock.mockResolvedValue([{ ...escolha.municipio, sem_compra: true }]);
@@ -181,8 +182,10 @@ describe('NewSolicitacaoWizard — evento de dois projetos', { timeout: 20000 },
         municipio_id: 456,
       }),
     );
-    expect(await screen.findByText('Vai para aprovação')).toBeInTheDocument();
-    expect(screen.queryByText('Aprovado na hora')).not.toBeInTheDocument();
+    expect(
+      await screen.findByText('Sem compra neste município para este projeto. O evento vai para aprovação.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Vai para aprovação')).not.toBeInTheDocument();
     // O município escolhido continua.
     expect(valorDe(PH_MUNICIPIO)).toBe('Sobral-CE');
   });

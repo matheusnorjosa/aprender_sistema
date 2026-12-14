@@ -363,12 +363,12 @@ describe('NewSolicitacaoWizard — responsável e perguntas (05/10/2026)', { tim
     expect(createSolicitacoesEmLoteMock).not.toHaveBeenCalled();
   });
 
-  // Item 38 (ensaio de 20/10/2026): a tela mostrava o código NAO_SUPER. A situação do cartão diz o
-  // que acontece com o evento, em palavras.
-  test('a situação do cartão diz o fluxo em palavras, sem o código', async () => {
+  // Item 38 (ensaio de 20/10/2026): a tela mostrava o código NAO_SUPER. Desde 14/12/2026 o cartão não
+  // diz o fluxo de aprovação, nem em palavras nem em código.
+  test('o cartão não diz o fluxo de aprovação', async () => {
     renderWizard();
     await preencherEvento();
-    expect(screen.getByText('Aprovado na hora')).toBeInTheDocument();
+    expect(screen.queryByText('Aprovado na hora')).not.toBeInTheDocument();
     expect(screen.queryByText('Vai para aprovação')).not.toBeInTheDocument();
     expect(screen.queryByText(/NAO_SUPER/)).not.toBeInTheDocument();
   });

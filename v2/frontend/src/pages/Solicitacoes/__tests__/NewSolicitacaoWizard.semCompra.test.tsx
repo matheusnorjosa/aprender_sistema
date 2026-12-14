@@ -102,7 +102,7 @@ describe('NewSolicitacaoWizard — município sem compra', { timeout: 20000 }, (
     });
   });
 
-  test('município sem compra: aviso ligado ao campo e a situação diz que vai para aprovação', async () => {
+  test('município sem compra: aviso ligado ao campo, sem linha de situação repetindo', async () => {
     renderNoRoteador(<NewSolicitacaoWizard />);
     const municipio = await escolherProjetoEMunicipio();
 
@@ -110,16 +110,16 @@ describe('NewSolicitacaoWizard — município sem compra', { timeout: 20000 }, (
     const ids = (municipio.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean);
     expect(ids.some((id) => document.getElementById(id)?.contains(aviso))).toBe(true);
     expect(aviso.closest('.ant-alert-warning')).not.toBeNull();
-    expect(screen.getByText('Vai para aprovação')).toBeInTheDocument();
-    expect(screen.queryByText('Aprovado na hora')).not.toBeInTheDocument();
+    expect(screen.queryByText('Vai para aprovação')).not.toBeInTheDocument();
+    expect(screen.queryByText('Situação:')).not.toBeInTheDocument();
   });
 
-  test('município com compra: sem aviso e o NAO_SUPER segue aprovado na hora', async () => {
+  test('município com compra: sem aviso e sem dizer que é aprovado na hora', async () => {
     escolha.municipio = { id: 457, label: 'Crato-CE', kind: 'municipio', sem_compra: false };
     renderNoRoteador(<NewSolicitacaoWizard />);
     await escolherProjetoEMunicipio();
 
-    expect(await screen.findByText('Aprovado na hora')).toBeInTheDocument();
+    expect(screen.queryByText('Aprovado na hora')).not.toBeInTheDocument();
     expect(screen.queryByText(AVISO)).not.toBeInTheDocument();
   });
 
@@ -142,7 +142,7 @@ describe('NewSolicitacaoWizard — município sem compra', { timeout: 20000 }, (
     );
     await escolherProjetoEMunicipio();
 
-    expect(await screen.findByText('Aprovado na hora')).toBeInTheDocument();
+    expect(screen.queryByText('Aprovado na hora')).not.toBeInTheDocument();
     expect(screen.queryByText(AVISO)).not.toBeInTheDocument();
   });
 });

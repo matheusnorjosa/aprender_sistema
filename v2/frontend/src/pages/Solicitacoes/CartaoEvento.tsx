@@ -19,7 +19,6 @@
  */
 
 import {
-  Fragment,
   useCallback,
   useEffect,
   useImperativeHandle,
@@ -84,7 +83,7 @@ dayjs.extend(timezone);
 dayjs.tz.setDefault('America/Fortaleza');
 
 const { TextArea } = Input;
-const { Title, Text } = Typography;
+const { Title } = Typography;
 
 /** Ordem dos campos do evento na tela (a do resumo e a do foco). */
 const ORDEM_DA_TELA = ORDEM_DO_CARTAO;
@@ -175,7 +174,7 @@ export default function CartaoEvento({
   const [municipioLookupHasResults, setMunicipioLookupHasResults] = useState<boolean | null>(null);
   const [detalhesAbertos, setDetalhesAbertos] = useState(false);
   const horarios = useRef(new Map<number, HorarioDoEventoHandle>());
-  // Horários que o conflito de agenda barra: enquanto houver um, o cartão não mostra a "Situação".
+  // Horários que o conflito de agenda barra: enquanto houver um, o cartão não mostra o "Sem municípios com compra".
   const [barrados, setBarrados] = useState<Record<number, boolean>>({});
   const travar = useCallback(
     (chaveDoHorario: number, idDoMotivo: string | null, barrado: boolean): void => {
@@ -411,16 +410,6 @@ export default function CartaoEvento({
     },
     focarData: (horario: number) => horarios.current.get(horario)?.focarData(),
   }));
-
-  // Situação do evento, em texto fixo (sem região viva por cartão): o fluxo de aprovação e a compra.
-  // Sem compra no município, vai para aprovação em qualquer fluxo (pedido do dono, 03/11/2026).
-  const situacao: string[] = [
-    ...(dados.projeto?.fluxo === 'SUPER' || semCompra ? ['Vai para aprovação'] : []),
-    ...(dados.projeto?.fluxo === 'NAO_SUPER' && !semCompra ? ['Aprovado na hora'] : []),
-    ...(!dispensaCompra && dados.projeto && municipioLookupHasResults === false
-      ? ['Sem municípios com compra para este projeto']
-      : []),
-  ];
 
   // "Remover": evento em branco sai direto; preenchido pergunta antes num diálogo de verdade
   // (role=dialog, foco preso, Esc em qualquer ponto e o foco de volta ao "Remover" ao fechar), que
@@ -710,17 +699,13 @@ export default function CartaoEvento({
         />
       </Form>
 
-      {situacao.length > 0 && !Object.values(barrados).includes(true) && (
-        <p className="mb-0">
-          <Text strong>Situação: </Text>
-          {situacao.map((texto, i) => (
-            <Fragment key={texto}>
-              {i > 0 && ' · '}
-              <span>{texto}</span>
-            </Fragment>
-          ))}
-        </p>
-      )}
+      {/* Explica a lista de municípios vazia. Texto fixo: sem região viva por cartão. */}
+      {!dispensaCompra &&
+        dados.projeto &&
+        municipioLookupHasResults === false &&
+        !Object.values(barrados).includes(true) && (
+          <p className="mb-0">Sem municípios com compra para este projeto</p>
+        )}
       {contextoDoModal}
     </section>
   );

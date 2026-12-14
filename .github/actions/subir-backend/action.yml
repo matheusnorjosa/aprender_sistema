@@ -91,12 +91,6 @@ runs:
           sleep 2
         done
 
-        # Banco descartado no fim do job: sem a espera pelo disco a cada commit (doc do PostgreSQL,
-        # non-durability.html). Muda por reload, sem reiniciar o banco.
-        compose exec -T db sh -lc 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 \
-          -c "ALTER SYSTEM SET fsync = off" -c "ALTER SYSTEM SET synchronous_commit = off" \
-          -c "ALTER SYSTEM SET full_page_writes = off" -c "SELECT pg_reload_conf()"'
-
         for i in $(seq 1 30); do
           if compose exec -T web getent hosts db >/dev/null 2>&1; then
             echo "Web can resolve db service"

@@ -210,6 +210,7 @@ describe('EditSolicitacaoPage — Nº da formação no evento de formação (CON
     await salvar();
 
     await waitFor(() => expect(numero).toHaveAttribute('aria-invalid', 'true'));
-    expect(screen.getByText(motivo)).toBeInTheDocument();
+    // O antd marca o campo antes de desenhar a mensagem embaixo dele.
+    expect(await screen.findByText(motivo)).toBeInTheDocument();
   });
 });

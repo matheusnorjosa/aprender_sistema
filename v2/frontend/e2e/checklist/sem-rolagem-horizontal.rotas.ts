@@ -188,15 +188,9 @@ export const ROTAS_MEDIDAS: readonly RotaMedida[] = [
     path: '/solicitacoes/nova',
     perfil: 'coordenador',
     marco: 'Nova Solicitação',
-    // Página única desde 28/10/2026: o cartão do evento inteiro já está na tela; "Mais detalhes"
-    // aberto mostra os campos opcionais em colunas.
-    estados: [
-      {
-        nome: 'detalhes',
-        clicar: '.ant-collapse-header:has-text("Mais detalhes")',
-        dados: { em: 'label', texto: 'Local do Evento' },
-      },
-    ],
+    // Página única desde 28/10/2026: o cartão do evento inteiro já está na tela, com os campos opcionais
+    // à vista (14/12/2026).
+    dados: { em: 'label', texto: 'Local do Evento' },
   },
   {
     path: '/solicitacoes/publicacao',

@@ -4,10 +4,9 @@
  * Linha 1: Projeto | Tipo de Evento | Nº da formação | Município. Depois, os horários
  * (`HorarioDoEvento`: Data | Início | Fim; Formadores | Coordenador(es), com "vai
  * acompanhar?"; a pergunta de avaliar o formador) e "+ horário" (decisão do dono, 03/11/2026: cada
- * horário vira um evento separado no Google; o que fica fora dos horários se preenche uma vez). O
- * resto (tipo, segmento, local, observações, online) fica em "Mais detalhes": recolhido, mas montado,
- * para os limites de tamanho valerem mesmo fechado. No celular os campos empilham; nenhuma linha passa
- * da largura da tela.
+ * horário vira um evento separado no Google; o que fica fora dos horários se preenche uma vez). Por
+ * fim, Tipo | Segmento | Local do Evento | Evento online, e Observações, sempre à vista (14/12/2026).
+ * No celular os campos empilham; nenhuma linha passa da largura da tela.
  *
  * Controlado: os dados vêm da página (`dados`) e cada mudança volta por `onChange` (o que é do
  * evento) ou `onChangeHorario`. O Form do antd do cartão (nome `evento-<chave>`, que prefixa os ids)
@@ -30,7 +29,6 @@ import {
   type ReactNode,
   type Ref,
 } from 'react';
-import { flushSync } from 'react-dom';
 // antd - direct imports for tree-shaking (Issue #424)
 import Button from 'antd/es/button';
 import Form from 'antd/es/form';
@@ -38,13 +36,11 @@ import Input from 'antd/es/input';
 import Alert from 'antd/es/alert';
 import Checkbox from 'antd/es/checkbox';
 import type { CheckboxChangeEvent } from 'antd/es/checkbox';
-import Collapse from 'antd/es/collapse';
 import Modal from 'antd/es/modal';
 import Typography from 'antd/es/typography';
 // icons - direct imports for tree-shaking (Issue #425)
 import ExclamationCircleOutlined from '@ant-design/icons/ExclamationCircleOutlined';
 import PlusOutlined from '@ant-design/icons/PlusOutlined';
-import RightOutlined from '@ant-design/icons/RightOutlined';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
@@ -71,6 +67,7 @@ import {
   perguntaAvaliarDo,
   separarErrosDoServidor,
   TEXTO_DO_LIMITE,
+  tipoEhOnline,
   type ComboBoxValue,
   type FormDataType,
   type Horario,
@@ -86,9 +83,6 @@ const { Title } = Typography;
 
 /** Ordem dos campos do evento na tela (a do resumo e a do foco). */
 const ORDEM_DA_TELA = ORDEM_DO_CARTAO;
-
-/** Campos dentro de "Mais detalhes": com erro num deles, a seção abre antes do foco. */
-const CAMPOS_DOS_DETALHES = new Set(['tipo', 'segmento', 'local', 'observacoes', 'is_online']);
 
 /** Um motivo de o evento não poder ser criado: de um horário (a chave dele) ou do evento (null). */
 export interface MotivoDoCartao {
@@ -106,8 +100,8 @@ interface ErrosDoCartao {
 /** O que a página pede ao cartão. */
 export interface CartaoEventoHandle {
   /**
-   * Confere os campos do evento e os de cada horário. Com `focar`, leva o foco ao primeiro problema
-   * (abrindo "Mais detalhes" se ele estiver lá). Devolve os motivos na ordem da tela; vazio = pode enviar.
+   * Confere os campos do evento e os de cada horário. Com `focar`, leva o foco ao primeiro problema.
+   * Devolve os motivos na ordem da tela; vazio = pode enviar.
    */
   validar: (opcoes: { focar: boolean }) => Promise<MotivoDoCartao[]>;
   /**
@@ -171,7 +165,6 @@ export default function CartaoEvento({
 }: CartaoEventoProps): JSX.Element {
   const [form] = Form.useForm();
   const [municipioLookupHasResults, setMunicipioLookupHasResults] = useState<boolean | null>(null);
-  const [detalhesAbertos, setDetalhesAbertos] = useState(false);
   const horarios = useRef(new Map<number, HorarioDoEventoHandle>());
   // Horários que o conflito de agenda barra: enquanto houver um, o cartão não mostra o "Sem municípios com compra".
   const [barrados, setBarrados] = useState<Record<number, boolean>>({});
@@ -255,6 +248,18 @@ export default function CartaoEvento({
     }
   };
 
+  // O tipo "Online" marca o Meet e outro tipo desmarca; só quando o tipo muda, então a marcação feita à mão
+  // fica. O Form guarda o `checked` da caixa: sem o `setFieldsValue` ela não muda na tela.
+  const handleTipoEventoChange = (value: ComboBoxValue | null): void => {
+    if (value?.id === dados.tipoEvento?.id) {
+      mudar({ tipoEvento: value });
+      return;
+    }
+    const online = tipoEhOnline(value);
+    form.setFieldsValue({ is_online: online });
+    mudar({ tipoEvento: value, is_online: online });
+  };
+
   const projetoId = dados.projeto?.id;
   const projeto2Id = dados.projeto_2?.id;
   const lookupMunicipiosElegiveis = useCallback(async (q: string): Promise<LookupItem[]> => {
@@ -322,8 +327,6 @@ export default function CartaoEvento({
       if (primeiro.horario !== null) {
         horarios.current.get(primeiro.horario)?.focar(campo);
       } else {
-        // Campo escondido não recebe foco: abre "Mais detalhes" antes de focar.
-        if (CAMPOS_DOS_DETALHES.has(campo)) flushSync(() => setDetalhesAbertos(true));
         form.scrollToField(campo, { block: 'center', focus: true });
         // O antd não foca a caixa de marcar pelo id do Form.Item: o foco vai a ela.
         const elemento = document.getElementById(`evento-${chave}_${campo}`);
@@ -499,7 +502,7 @@ export default function CartaoEvento({
             >
               <ComboBox
                 lookupFunction={lookupTiposEvento}
-                onChange={(value: ComboBoxValue | null) => mudar({ tipoEvento: value })}
+                onChange={handleTipoEventoChange}
                 value={dados.tipoEvento}
                 placeholder="Busque ou selecione um tipo de evento"
                 oQueCarrega="os tipos de evento"
@@ -595,81 +598,64 @@ export default function CartaoEvento({
           </Button>
         </div>
 
-        <Collapse
-          className="mb-4"
-          activeKey={detalhesAbertos ? ['detalhes'] : []}
-          onChange={(chaves: string | string[]) =>
-            setDetalhesAbertos((Array.isArray(chaves) ? chaves : [chaves]).includes('detalhes'))
-          }
-          expandIcon={({ isActive }) => <RightOutlined aria-hidden rotate={isActive ? 90 : 0} />}
-          items={[
-            {
-              key: 'detalhes',
-              label: 'Mais detalhes',
-              // Montado mesmo recolhido: os limites de tamanho valem com a seção fechada.
-              forceRender: true,
-              children: (
-                <>
-                  <div className="grid grid-cols-1 gap-x-4 md:grid-cols-3">
-                    <div className="min-w-0">
-                      <Form.Item label="Tipo" name="tipo" rules={[{ max: 50, message: 'Máximo 50 caracteres' }]}>
-                        <Input
-                          placeholder="Ex: evento, reunião"
-                          value={dados.tipo}
-                          onChange={(e: ChangeEvent<HTMLInputElement>) => mudar({ tipo: e.target.value })}
-                        />
-                      </Form.Item>
-                    </div>
-                    <div className="min-w-0">
-                      <Form.Item label="Segmento" name="segmento" rules={[{ max: 100, message: 'Máximo 100 caracteres' }]}>
-                        <Input
-                          placeholder="Ex: Fundamental I, Fundamental II"
-                          value={dados.segmento}
-                          onChange={(e: ChangeEvent<HTMLInputElement>) => mudar({ segmento: e.target.value })}
-                        />
-                      </Form.Item>
-                    </div>
-                  </div>
+        <div className="grid grid-cols-1 gap-x-4 md:grid-cols-2 xl:grid-cols-4">
+          <div className="min-w-0">
+            <Form.Item label="Tipo" name="tipo" rules={[{ max: 50, message: 'Máximo 50 caracteres' }]}>
+              <Input
+                placeholder="Ex: evento, reunião"
+                value={dados.tipo}
+                onChange={(e: ChangeEvent<HTMLInputElement>) => mudar({ tipo: e.target.value })}
+              />
+            </Form.Item>
+          </div>
+          <div className="min-w-0">
+            <Form.Item label="Segmento" name="segmento" rules={[{ max: 100, message: 'Máximo 100 caracteres' }]}>
+              <Input
+                placeholder="Ex: Fundamental I, Fundamental II"
+                value={dados.segmento}
+                onChange={(e: ChangeEvent<HTMLInputElement>) => mudar({ segmento: e.target.value })}
+              />
+            </Form.Item>
+          </div>
+          <div className="min-w-0">
+            <Form.Item label="Local do Evento" name="local" rules={[{ max: 300, message: 'Máximo 300 caracteres' }]}>
+              <Input
+                placeholder="Ex: Escola Municipal X, Sala 5 / Secretaria de Educação"
+                value={dados.local}
+                onChange={(e: ChangeEvent<HTMLInputElement>) => mudar({ local: e.target.value })}
+              />
+            </Form.Item>
+          </div>
+          {/* Sem rótulo em cima: o recuo (a altura de um rótulo) alinha a caixa com os campos ao lado. */}
+          <div className="min-w-0 md:pt-[30px]">
+            {/* PR19: Modalidade online/presencial. A explicação é texto fixo, não alerta. */}
+            <Form.Item
+              name="is_online"
+              valuePropName="checked"
+              extra={
+                dados.is_online
+                  ? 'Link do Google Meet será gerado automaticamente após publicação do evento no calendário.'
+                  : 'Evento presencial: nenhum link de reunião será gerado.'
+              }
+            >
+              <Checkbox
+                checked={dados.is_online}
+                onChange={(e: CheckboxChangeEvent) => mudar({ is_online: e.target.checked })}
+              >
+                Evento online (Google Meet)
+              </Checkbox>
+            </Form.Item>
+          </div>
+        </div>
 
-                  <Form.Item label="Local do Evento" name="local" rules={[{ max: 300, message: 'Máximo 300 caracteres' }]}>
-                    <Input
-                      placeholder="Ex: Escola Municipal X, Sala 5 / Secretaria de Educação"
-                      value={dados.local}
-                      onChange={(e: ChangeEvent<HTMLInputElement>) => mudar({ local: e.target.value })}
-                    />
-                  </Form.Item>
-
-                  <Form.Item label="Observações" name="observacoes" rules={[{ max: 5000, message: 'Máximo 5000 caracteres' }]}>
-                    <TextArea
-                      rows={4}
-                      placeholder="Observações adicionais sobre o evento"
-                      value={dados.observacoes}
-                      onChange={(e: ChangeEvent<HTMLTextAreaElement>) => mudar({ observacoes: e.target.value })}
-                    />
-                  </Form.Item>
-
-                  {/* PR19: Modalidade online/presencial. A explicação é texto fixo, não alerta. */}
-                  <Form.Item
-                    name="is_online"
-                    valuePropName="checked"
-                    extra={
-                      dados.is_online
-                        ? 'Link do Google Meet será gerado automaticamente após publicação do evento no calendário.'
-                        : 'Evento presencial: nenhum link de reunião será gerado.'
-                    }
-                  >
-                    <Checkbox
-                      checked={dados.is_online}
-                      onChange={(e: CheckboxChangeEvent) => mudar({ is_online: e.target.checked })}
-                    >
-                      Evento online (Google Meet)
-                    </Checkbox>
-                  </Form.Item>
-                </>
-              ),
-            },
-          ]}
-        />
+        <Form.Item label="Observações" name="observacoes" rules={[{ max: 5000, message: 'Máximo 5000 caracteres' }]}>
+          <TextArea
+            rows={2}
+            placeholder="Observações adicionais sobre o evento"
+            value={dados.observacoes}
+            onChange={(e: ChangeEvent<HTMLTextAreaElement>) => mudar({ observacoes: e.target.value })}
+          />
+        </Form.Item>
       </Form>
 
       {/* Explica a lista de municípios vazia. Texto fixo: sem região viva por cartão. */}

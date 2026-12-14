@@ -3,7 +3,7 @@
  *
  * - Fim antes (ou igual) do início não envia: a mensagem fica junto do horário.
  * - "Criar solicitação" com campo faltando não envia, mostra um resumo no topo e leva o foco ao
- *   primeiro campo com erro (não é clique mudo); se o erro está em "Mais detalhes", abre a seção.
+ *   primeiro campo com erro (não é clique mudo).
  * - Recusa do backend por campo mostra o motivo de `errors` junto do campo e no resumo, sem toast.
  * - Sem conexão, só o aviso de rede, que manda conferir antes de enviar de novo.
  */
@@ -12,7 +12,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { renderNoRoteador } from '../../../test/comRoteador';
 import message from 'antd/es/message';
-import { botaoDoTexto, cabecalhoDoTexto, grupoDaPergunta, PERGUNTA_ACOMPANHA } from './localizadores';
+import { botaoDoTexto, grupoDaPergunta, PERGUNTA_ACOMPANHA } from './localizadores';
 
 const {
   createSolicitacoesEmLoteMock,
@@ -234,26 +234,22 @@ describe('NewSolicitacaoWizard — erros que a pessoa consegue corrigir (item 36
     await waitFor(() => expect(screen.queryByText(/Corrija antes de criar a solicitação/)).not.toBeInTheDocument());
   });
 
-  test('erro em "Mais detalhes" (recolhido): o limite vale, a seção abre e o foco vai ao campo', async () => {
+  test('erro num campo opcional: o limite vale e o foco vai ao campo', async () => {
     renderWizard();
     await preencherTudo();
-    const detalhes = cabecalhoDoTexto(/Mais detalhes/);
-    expect(detalhes).toHaveAttribute('aria-expanded', 'false');
     const segmento = screen.getByLabelText('Segmento');
     fireEvent.change(segmento, { target: { value: 'x'.repeat(101) } });
 
     fireEvent.click(criar());
     expect(await screen.findByText('Máximo 100 caracteres', undefined, ESPERA_VALIDACAO)).toBeInTheDocument();
-    await waitFor(() => expect(detalhes).toHaveAttribute('aria-expanded', 'true'));
     await waitFor(() => expect(segmento).toHaveFocus(), ESPERA_VALIDACAO);
     expect(createSolicitacoesEmLoteMock).not.toHaveBeenCalled();
   });
 
-  test('"Nº da formação" fica à vista, fora de "Mais detalhes"', async () => {
+  test('o campo do número se chama "Nº da formação", não "Encontro"', async () => {
     renderWizard();
     await screen.findByTestId('cb-projeto');
-    const numero = screen.getByLabelText('Nº da formação');
-    expect(numero.closest('.ant-collapse')).toBeNull();
+    expect(screen.getByLabelText('Nº da formação')).toBeInTheDocument();
     expect(screen.queryByLabelText('Encontro')).not.toBeInTheDocument();
   });
 

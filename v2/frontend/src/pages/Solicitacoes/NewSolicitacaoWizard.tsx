@@ -776,7 +776,7 @@ export default function NewSolicitacaoWizard(): JSX.Element {
   const noLimite = itens.length >= MAX_EVENTOS;
 
   return (
-    <section className="p-6 max-w-4xl mx-auto" aria-labelledby="nova-solicitacao-title">
+    <section className="p-6" aria-labelledby="nova-solicitacao-title">
       <Card>
         <header>
           {/* Sai da página: o texto diz para onde. */}

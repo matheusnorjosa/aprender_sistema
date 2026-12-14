@@ -40,6 +40,15 @@ export function numeroDaFormacaoObrigatorio(tipoEvento: Pick<ComboBoxValue, 'de_
   return tipoEvento?.de_formacao === true;
 }
 
+/**
+ * Pedido de produto (14/12/2026): o tipo "Online" marca "Evento online (Google Meet)". O lookup não marca
+ * esse tipo, então vale o nome, comparado como o servidor compara os de formação (`eh_tipo_de_formacao`:
+ * sem acento, sem maiúscula e sem espaço nas pontas). Quem renomear o tipo perde a marcação automática.
+ */
+export function tipoEhOnline(tipoEvento: Pick<ComboBoxValue, 'label'> | null): boolean {
+  return tipoEvento?.label.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase() === 'online';
+}
+
 /** Pedido do dono (03/11/2026): município sem compra pode, e o evento vai para aprovação. */
 export const AVISO_SEM_COMPRA = 'Sem compra neste município para este projeto. O evento vai para aprovação.';
 
@@ -92,7 +101,7 @@ export interface FormDataType {
   tipoEvento: ComboBoxValue | null;
   municipio: ComboBoxValue | null;
   horarios: Horario[];
-  // Mais detalhes (opcionais)
+  // Opcionais (uma vez por cartão)
   tipo: string;
   encontro: string;
   segmento: string;
@@ -116,8 +125,8 @@ export const ORDEM_DO_CARTAO = [
   'tipo',
   'segmento',
   'local',
-  'observacoes',
   'is_online',
+  'observacoes',
 ];
 
 /** Ordem dos campos de um horário na tela (a do resumo e a do foco). `horario` é o DateTimeRange (fora do Form). */

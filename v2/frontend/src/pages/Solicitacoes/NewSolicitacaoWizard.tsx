@@ -22,6 +22,7 @@ import Alert from 'antd/es/alert';
 import PlusOutlined from '@ant-design/icons/PlusOutlined';
 import Modal from 'antd/es/modal';
 import message from 'antd/es/message';
+import theme from 'antd/es/theme';
 import Typography from 'antd/es/typography';
 // icons - direct imports for tree-shaking (Issue #425)
 import ArrowLeftOutlined from '@ant-design/icons/ArrowLeftOutlined';
@@ -332,6 +333,7 @@ function textosDoErro(item: ErroDoEventoNoLote): { doCartao: string[]; doHorario
 
 export default function NewSolicitacaoWizard(): JSX.Element {
   const navigate = useNavigate();
+  const { token } = theme.useToken();
 
   const [loading, setLoading] = useState<boolean>(false);
   // Regra da compra: quem tem create_solicitation_without_purchase (o superusuário e, desde o PR 10, o DAT)
@@ -853,9 +855,19 @@ export default function NewSolicitacaoWizard(): JSX.Element {
           ))}
 
           <div className="mt-4">
-            <Button icon={<PlusOutlined aria-hidden />} onClick={adicionarEvento} disabled={noLimite}>
+            <Button
+              icon={<PlusOutlined aria-hidden />}
+              onClick={adicionarEvento}
+              disabled={noLimite}
+              aria-describedby={noLimite ? undefined : 'dica-outro-evento'}
+            >
               {noLimite ? TEXTO_DO_LIMITE : 'Adicionar outro evento'}
             </Button>
+            {!noLimite && (
+              <p id="dica-outro-evento" className="mb-0 mt-1" style={{ color: token.colorTextSecondary }}>
+                Outra formação: outro número, projeto ou município.
+              </p>
+            )}
           </div>
         </div>
 

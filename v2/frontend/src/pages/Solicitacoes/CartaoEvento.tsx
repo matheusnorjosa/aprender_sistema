@@ -37,6 +37,7 @@ import Alert from 'antd/es/alert';
 import Checkbox from 'antd/es/checkbox';
 import type { CheckboxChangeEvent } from 'antd/es/checkbox';
 import Modal from 'antd/es/modal';
+import theme from 'antd/es/theme';
 import Typography from 'antd/es/typography';
 // icons - direct imports for tree-shaking (Issue #425)
 import ExclamationCircleOutlined from '@ant-design/icons/ExclamationCircleOutlined';
@@ -391,6 +392,8 @@ export default function CartaoEvento({
   }, [errosDoEnvio, form]);
 
   const idTitulo = `evento-${chave}-titulo`;
+  const idDicaHorario = `evento-${chave}-dica-horario`;
+  const { token } = theme.useToken();
   const variosHorarios = dados.horarios.length > 1;
   useImperativeHandle(ref, () => ({
     validar,
@@ -593,9 +596,15 @@ export default function CartaoEvento({
                 ? `Adicionar horário ao evento ${numero}: ${TEXTO_DO_LIMITE.toLowerCase()}`
                 : `Adicionar horário ao evento ${numero}`
             }
+            aria-describedby={noLimite ? undefined : idDicaHorario}
           >
             {noLimite ? TEXTO_DO_LIMITE : 'Adicionar horário'}
           </Button>
+          {!noLimite && (
+            <p id={idDicaHorario} className="mb-0 mt-1" style={{ color: token.colorTextSecondary }}>
+              Mesma formação em outro turno ou dia (ex.: manhã e tarde).
+            </p>
+          )}
         </div>
 
         <div className="grid grid-cols-1 gap-x-4 md:grid-cols-2 xl:grid-cols-4">

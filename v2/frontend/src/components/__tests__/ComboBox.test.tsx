@@ -8,6 +8,7 @@
  */
 
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { describe, test, expect, vi, beforeEach } from 'vitest'
 import { Button, Form } from 'antd'
 import ComboBox from '../ComboBox'
@@ -219,6 +220,42 @@ describe('ComboBox', () => {
     fireEvent.blur(campo)
     await waitFor(() => expect(campo).toHaveValue('Fortaleza'))
     expect(onChange).not.toHaveBeenCalled()
+  })
+
+  // 14/12/2026: com "Online" escolhido, clicar e digitar "Presen" virava "OnlinePresen" e não achava nada.
+  const comEscolhido = () => {
+    render(<ComboBox lookupFunction={mockLookupFunction} value={{ id: 1, label: 'Fortaleza' }} />)
+    return screen.getByRole<HTMLInputElement>('combobox')
+  }
+  const selecao = (campo: HTMLInputElement) => [campo.selectionStart, campo.selectionEnd]
+
+  test('clicar no campo com um escolhido e digitar troca o texto em vez de juntar', async () => {
+    const user = userEvent.setup()
+    const campo = comEscolhido()
+    await user.click(campo)
+    await user.keyboard('Sob')
+    expect(campo).toHaveValue('Sob')
+    expect(mockLookupFunction).toHaveBeenLastCalledWith('Sob')
+  })
+
+  test('o texto do escolhido fica selecionado no foco e no clique, também com o campo já focado', () => {
+    const campo = comEscolhido()
+    act(() => campo.focus())
+    expect(selecao(campo)).toEqual([0, 9])
+    // Cursor no texto (como logo depois de escolher na lista): soltar o botão volta a selecionar, e o mouseup
+    // cancelado (fireEvent devolve false) não deixa o navegador pôr o cursor onde se clicou.
+    campo.setSelectionRange(9, 9)
+    expect(fireEvent.mouseUp(campo)).toBe(false)
+    expect(selecao(campo)).toEqual([0, 9])
+  })
+
+  test('no texto de busca ainda não escolhido, o clique deixa o cursor onde está', () => {
+    const campo = comEscolhido()
+    act(() => campo.focus())
+    fireEvent.change(campo, { target: { value: 'Sobrl' } })
+    campo.setSelectionRange(4, 4)
+    expect(fireEvent.mouseUp(campo)).toBe(true)
+    expect(selecao(campo)).toEqual([4, 4])
   })
 
   // VIR-17 E: apagar o texto para buscar outro projeto não é tirar o escolhido.

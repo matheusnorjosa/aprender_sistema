@@ -341,6 +341,23 @@ describe('NewSolicitacaoWizard — responsável e perguntas (05/10/2026)', { tim
     expect(payload.extra_participants).toEqual({ formador_ids: [99], coord_acompanha_ids: [] });
   });
 
+  // O combo é uma opção do campo Projeto (14/12/2026): escolhê-la envia os dois projetos, como antes.
+  test('a opção "A + B" envia projeto e projeto_2', async () => {
+    projetoEscolhido = {
+      id: '123+124',
+      label: 'Projeto X + Projeto Y',
+      kind: 'combo',
+      projetos: [projetoEscolhido, { ...projetoEscolhido, id: 124, label: 'Projeto Y' }],
+    };
+    renderWizard();
+    await preencherEvento();
+    responder(ACOMPANHA, 'Não');
+    responder(AVALIAR, 'Não');
+    fireEvent.click(criar());
+    await waitFor(() => expect(createSolicitacoesEmLoteMock).toHaveBeenCalled());
+    expect(createSolicitacoesEmLoteMock.mock.calls[0][0][0]).toMatchObject({ projeto: 123, projeto_2: 124 });
+  });
+
   // Prints de 28/10/2026: o antd não foca um Radio.Group; o foco vai à primeira opção da pergunta.
   test('"pretende avaliar" sem resposta: o foco vai à primeira opção da pergunta', async () => {
     renderWizard();

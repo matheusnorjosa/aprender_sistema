@@ -18,6 +18,8 @@ export type ComboBoxValue = LookupItem & {
   pergunta_avaliar_formador?: boolean;
   /** Projeto: com o responsável vazio, quem cria é a responsável (lookup de projetos; regra do backend, PR 9). */
   responsavel_padrao?: boolean;
+  /** Projeto: a opção "A + B" de um combo (lookup com `para_criacao`) traz os dois projetos. */
+  projetos?: ComboBoxValue[];
   /** Município: sem compra para o projeto (lookup com `marcar_sem_compra`); o evento vai para aprovação. */
   sem_compra?: boolean;
   /** Município (lookup com `marcar_sem_compra`): o projeto não tem compra em município nenhum e não recebe evento. */
@@ -106,7 +108,6 @@ export interface FormDataType {
  */
 export const ORDEM_DO_CARTAO = [
   'projeto',
-  'projeto_2',
   'tipoEvento',
   // "Nº da formação" fica na 1ª linha do cartão, antes do Município (03/11/2026).
   'encontro',
@@ -232,6 +233,8 @@ export function estaEmBranco(dados: FormDataType): boolean {
 
 /** Chave do erro no servidor → campo do Form do cartão, quando o nome não é o mesmo. */
 const CAMPO_DO_SERVIDOR: Record<string, string> = {
+  // O combo é um campo só na tela.
+  projeto_2: 'projeto',
   tipo_evento: 'tipoEvento',
   coordenador: 'coordenadores',
   coord_acompanha_ids: 'coordenadores',

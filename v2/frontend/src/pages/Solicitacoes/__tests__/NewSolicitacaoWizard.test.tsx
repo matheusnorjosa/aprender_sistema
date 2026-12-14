@@ -201,7 +201,7 @@ describe('NewSolicitacaoWizard - filtros dependentes municipio/projeto', { timeo
 
     await waitFor(() => {
       expect(getMeMock).toHaveBeenCalled();
-      expect(lookupProjetosMock).toHaveBeenLastCalledWith('', { com_compra: true });
+      expect(lookupProjetosMock).toHaveBeenLastCalledWith('', { com_compra: true, para_criacao: true });
     });
     expect(screen.getByText('Projetos sem compra não aparecem.')).toBeInTheDocument();
   });
@@ -215,7 +215,7 @@ describe('NewSolicitacaoWizard - filtros dependentes municipio/projeto', { timeo
 
     await waitFor(() => botaoDoTexto('Busque ou selecione um município'));
     await waitFor(() => {
-      expect(lookupProjetosMock).toHaveBeenLastCalledWith('', {});
+      expect(lookupProjetosMock).toHaveBeenLastCalledWith('', { para_criacao: true });
     });
     expect(screen.queryByText('Projetos sem compra não aparecem.')).not.toBeInTheDocument();
   });
@@ -230,7 +230,7 @@ describe('NewSolicitacaoWizard - filtros dependentes municipio/projeto', { timeo
 
     await waitFor(() => {
       expect(getMeMock).toHaveBeenCalled();
-      expect(lookupProjetosMock).toHaveBeenLastCalledWith('', { com_compra: true });
+      expect(lookupProjetosMock).toHaveBeenLastCalledWith('', { com_compra: true, para_criacao: true });
     });
   });
 });

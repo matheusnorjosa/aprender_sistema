@@ -1,10 +1,10 @@
 /**
  * NewSolicitacaoWizard — evento de dois projetos (combo, #2036; decisões do dono de 07 e 08/11/2026).
  *
- * O combo guarda os dois projetos, sem principal. O 2º campo ("Combo") só aparece depois do 1º e só quando o
- * 1º tem parceiro de combo (VIR-17 F: o `mesmo_grupo_de` do lookup devolve o parceiro). Não há 3º campo. Trocar o 1º
- * limpa o 2º; tirar o 1º sobe o 2º. A compra precisa cobrir os dois: o município é reconferido com o
- * 2º projeto, e sem compra para ele o evento vai para aprovação. O erro do par vem na chave `projeto_2`.
+ * Desde 14/12/2026 o combo é uma opção do próprio campo Projeto ("A + B"), que o servidor monta
+ * (`para_criacao`); não há campo "Combo". Escolher a opção grava os dois projetos, sem principal; escolher um
+ * projeto sozinho limpa o 2º. Trocar entre um combo e um projeto dele mantém o município (a mesma gerência). A
+ * compra precisa cobrir os dois. O erro do par vem na chave `projeto_2` e aparece no campo Projeto.
  */
 import { useEffect } from 'react';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
@@ -13,16 +13,14 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { renderNoRoteador } from '../../../test/comRoteador';
 import { botaoDoTexto } from './localizadores';
 
-const { lookupMunicipiosWithFiltersMock, lookupProjetosMock, escolha } = vi.hoisted(() => ({
-  lookupMunicipiosWithFiltersMock: vi.fn(),
-  lookupProjetosMock: vi.fn(),
+const { lookupMunicipiosWithFiltersMock, lookupProjetosMock, escolha } = vi.hoisted(() => {
   // O que o clique em cada campo escolhe (cada teste troca).
-  escolha: {
-    projeto: { id: 123, label: 'UNI DUNI TÊ', fluxo: 'SUPER' },
-    projeto2: { id: 124, label: 'Cataventos', fluxo: 'SUPER' },
+  const escolha: { projeto: unknown; municipio: object } = {
+    projeto: null,
     municipio: { id: 456, label: 'Sobral-CE', kind: 'municipio', sem_compra: false },
-  },
-}));
+  };
+  return { lookupMunicipiosWithFiltersMock: vi.fn(), lookupProjetosMock: vi.fn(), escolha };
+});
 
 vi.mock('../../../api/solicitacoes', () => ({ createSolicitacoesEmLote: vi.fn() }));
 vi.mock('../../../api/availability', () => ({ getMe: vi.fn().mockResolvedValue({ is_superuser: false }) }));
@@ -37,7 +35,6 @@ vi.mock('../../../components/FormadoresPicker', () => ({ default: () => null }))
 vi.mock('../../../components/CoordenadoresPicker', () => ({ default: () => null }));
 
 const PH_PROJETO = 'Busque ou selecione um projeto';
-const PH_PROJETO_2 = 'Opcional: o outro projeto do combo';
 const PH_MUNICIPIO = 'Busque ou selecione um município';
 
 function MockComboBox({
@@ -57,8 +54,7 @@ function MockComboBox({
     void lookupFunction('');
   }, [lookupFunction]);
   // Lido no clique: o teste troca a escolha entre um clique e outro.
-  const item = (): unknown =>
-    placeholder === PH_PROJETO ? escolha.projeto : placeholder === PH_PROJETO_2 ? escolha.projeto2 : escolha.municipio;
+  const item = (): unknown => (placeholder === PH_PROJETO ? escolha.projeto : escolha.municipio);
   return (
     <>
       <button type="button" disabled={disabled} onClick={() => onChange?.(item())}>
@@ -71,86 +67,57 @@ function MockComboBox({
 }
 vi.mock('../../../components/ComboBox', () => ({ default: MockComboBox }));
 
+import { ORDEM_DO_CARTAO, separarErrosDoServidor } from '../evento';
 import { buildSolicitacaoPayload } from '../NewSolicitacaoWizard';
 import NewSolicitacaoWizard from '../NewSolicitacaoWizard';
+
+const UDT = { id: 123, label: 'UNI DUNI TÊ', fluxo: 'SUPER' };
+const CATAVENTOS = { id: 124, label: 'Cataventos', fluxo: 'SUPER' };
+// Como o servidor devolve a opção do combo.
+const COMBO = { id: '123+124', label: 'UNI DUNI TÊ + Cataventos', kind: 'combo', projetos: [UDT, CATAVENTOS] };
+const AVISO = 'Sem compra neste município para este projeto. O evento vai para aprovação.';
 
 const valorDe = (placeholder: string): string =>
   screen.getByText((_, el) => el?.tagName === 'OUTPUT' && (el.textContent ?? '').startsWith(`valor: ${placeholder}:`))
     .textContent.slice(`valor: ${placeholder}: `.length);
 
+async function escolherProjeto(item: unknown): Promise<void> {
+  escolha.projeto = item;
+  fireEvent.click(await waitFor(() => botaoDoTexto(PH_PROJETO)));
+}
+
+/** A tela com o projeto (ou combo) e o município escolhidos. */
+async function comProjetoEMunicipio(item: unknown): Promise<void> {
+  renderNoRoteador(<NewSolicitacaoWizard />);
+  await escolherProjeto(item);
+  fireEvent.click(await waitFor(() => botaoDoTexto(PH_MUNICIPIO)));
+  expect(valorDe(PH_MUNICIPIO)).toBe('Sobral-CE');
+}
+
 describe('NewSolicitacaoWizard — evento de dois projetos', { timeout: 20000 }, () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    // Como o servidor: `mesmo_grupo_de` devolve o parceiro do combo.
     lookupProjetosMock.mockImplementation(async (_q: string, params?: { mesmo_grupo_de?: number }) =>
-      params?.mesmo_grupo_de ? [escolha.projeto2] : [],
+      params?.mesmo_grupo_de ? [CATAVENTOS] : [],
     );
     lookupMunicipiosWithFiltersMock.mockResolvedValue([]);
-    escolha.projeto = { id: 123, label: 'UNI DUNI TÊ', fluxo: 'SUPER' };
-    escolha.projeto2 = { id: 124, label: 'Cataventos', fluxo: 'SUPER' };
-    escolha.municipio = { id: 456, label: 'Sobral-CE', kind: 'municipio', sem_compra: false };
+    escolha.projeto = UDT;
   });
 
-  test('o 2º campo só aparece depois do 1º e só lista os compatíveis', async () => {
+  test('o campo Projeto pede as opções de criação ao servidor, e não há campo Combo', async () => {
     renderNoRoteador(<NewSolicitacaoWizard />);
-    await waitFor(() => botaoDoTexto(PH_PROJETO));
-    expect(screen.queryByText(PH_PROJETO_2)).not.toBeInTheDocument();
-
-    fireEvent.click(botaoDoTexto(PH_PROJETO));
-    await waitFor(() => botaoDoTexto(PH_PROJETO_2));
     await waitFor(() =>
-      expect(lookupProjetosMock).toHaveBeenCalledWith('', { com_compra: true, mesmo_grupo_de: 123 }),
+      expect(lookupProjetosMock).toHaveBeenLastCalledWith('', { com_compra: true, para_criacao: true }),
     );
-  });
-
-  test('sem parceiro de combo, o campo Combo não aparece', async () => {
-    lookupProjetosMock.mockResolvedValue([]);
-    renderNoRoteador(<NewSolicitacaoWizard />);
-    fireEvent.click(await waitFor(() => botaoDoTexto(PH_PROJETO)));
-    await waitFor(() =>
-      expect(lookupProjetosMock).toHaveBeenCalledWith('', { com_compra: true, mesmo_grupo_de: 123 }),
-    );
+    await escolherProjeto(UDT);
     await new Promise((r) => setTimeout(r, 50));
-    expect(screen.queryByText(PH_PROJETO_2)).not.toBeInTheDocument();
     expect(screen.queryByText('Combo')).not.toBeInTheDocument();
+    expect(screen.queryByText('Opcional: o outro projeto do combo')).not.toBeInTheDocument();
   });
 
-  test('o campo se chama Combo, a ajuda diz quais são os combos e não há 3º projeto', async () => {
+  test('a opção "A + B" grava os dois: o município confere a compra dos dois', async () => {
     renderNoRoteador(<NewSolicitacaoWizard />);
-    fireEvent.click(await waitFor(() => botaoDoTexto(PH_PROJETO)));
-    await waitFor(() => botaoDoTexto(PH_PROJETO_2));
-    expect(screen.getByText('Combo')).toBeInTheDocument();
-    expect(screen.getByText(/Uni Duni Tê com Cataventos ou com Projeto Miudezas e Descobertas/)).toBeInTheDocument();
-    expect(screen.getByText(/Novo Lendo com PROJETO AMMA/)).toBeInTheDocument();
-    expect(screen.queryByText(/3º projeto/)).not.toBeInTheDocument();
-  });
-
-  test('trocar o 1º limpa o 2º', async () => {
-    renderNoRoteador(<NewSolicitacaoWizard />);
-    fireEvent.click(await waitFor(() => botaoDoTexto(PH_PROJETO)));
-    fireEvent.click(await waitFor(() => botaoDoTexto(PH_PROJETO_2)));
-    await waitFor(() => expect(valorDe(PH_PROJETO_2)).toBe('Cataventos'));
-
-    escolha.projeto = { id: 125, label: 'Miudezas', fluxo: 'SUPER' };
-    fireEvent.click(botaoDoTexto(PH_PROJETO));
-    await waitFor(() => expect(valorDe(PH_PROJETO_2)).toBe(''));
-  });
-
-  test('tirar o 1º sobe o 2º', async () => {
-    renderNoRoteador(<NewSolicitacaoWizard />);
-    fireEvent.click(await waitFor(() => botaoDoTexto(PH_PROJETO)));
-    fireEvent.click(await waitFor(() => botaoDoTexto(PH_PROJETO_2)));
-    await waitFor(() => expect(valorDe(PH_PROJETO_2)).toBe('Cataventos'));
-
-    fireEvent.click(screen.getByText(`limpar: ${PH_PROJETO}`));
-    await waitFor(() => expect(valorDe(PH_PROJETO)).toBe('Cataventos'));
-    expect(valorDe(PH_PROJETO_2)).toBe('');
-  });
-
-  test('a lista de municípios confere a compra dos dois', async () => {
-    renderNoRoteador(<NewSolicitacaoWizard />);
-    fireEvent.click(await waitFor(() => botaoDoTexto(PH_PROJETO)));
-    fireEvent.click(await waitFor(() => botaoDoTexto(PH_PROJETO_2)));
+    await escolherProjeto(COMBO);
     await waitFor(() =>
       expect(lookupMunicipiosWithFiltersMock).toHaveBeenCalledWith({
         q: '',
@@ -159,20 +126,36 @@ describe('NewSolicitacaoWizard — evento de dois projetos', { timeout: 20000 },
         projeto_2_id: 124,
       }),
     );
+    expect(valorDe(PH_PROJETO)).toBe('UNI DUNI TÊ + Cataventos');
   });
 
-  test('o aviso aparece quando o 2º não tem compra no município escolhido', async () => {
-    escolha.projeto = { id: 123, label: 'Projeto X', fluxo: 'NAO_SUPER' };
-    escolha.projeto2 = { id: 124, label: 'Projeto Y', fluxo: 'NAO_SUPER' };
-    renderNoRoteador(<NewSolicitacaoWizard />);
-    fireEvent.click(await waitFor(() => botaoDoTexto(PH_PROJETO)));
-    fireEvent.click(await waitFor(() => botaoDoTexto(PH_MUNICIPIO)));
-    await waitFor(() => botaoDoTexto(PH_PROJETO_2));
-    expect(screen.queryByText('Aprovado na hora')).not.toBeInTheDocument();
+  test('do combo para um projeto dele: o outro sai e o município fica', async () => {
+    await comProjetoEMunicipio(COMBO);
+    const antes = lookupMunicipiosWithFiltersMock.mock.calls.length;
 
+    await escolherProjeto(CATAVENTOS);
+
+    await waitFor(() =>
+      expect(lookupMunicipiosWithFiltersMock).toHaveBeenCalledWith({
+        q: '',
+        marcar_sem_compra: true,
+        projeto_id: 124,
+        municipio_id: 456,
+      }),
+    );
+    const depois = lookupMunicipiosWithFiltersMock.mock.calls.slice(antes);
+    expect(depois.filter(([params]) => 'projeto_2_id' in (params as object))).toEqual([]);
+    expect(valorDe(PH_PROJETO)).toBe('Cataventos');
+    expect(valorDe(PH_MUNICIPIO)).toBe('Sobral-CE');
+  });
+
+  test('do projeto sozinho para o combo: o município fica, é reconferido com os dois e o aviso aparece', async () => {
+    await comProjetoEMunicipio(UDT);
     // A reconferência do município escolhido, agora com os dois projetos: sem compra para o 2º.
     lookupMunicipiosWithFiltersMock.mockResolvedValue([{ ...escolha.municipio, sem_compra: true }]);
-    fireEvent.click(botaoDoTexto(PH_PROJETO_2));
+
+    await escolherProjeto(COMBO);
+
     await waitFor(() =>
       expect(lookupMunicipiosWithFiltersMock).toHaveBeenCalledWith({
         q: '',
@@ -182,13 +165,32 @@ describe('NewSolicitacaoWizard — evento de dois projetos', { timeout: 20000 },
         municipio_id: 456,
       }),
     );
-    expect(
-      await screen.findByText('Sem compra neste município para este projeto. O evento vai para aprovação.'),
-    ).toBeInTheDocument();
-    expect(screen.queryByText('Vai para aprovação')).not.toBeInTheDocument();
-    // O município escolhido continua.
+    expect(await screen.findByText(AVISO)).toBeInTheDocument();
     expect(valorDe(PH_MUNICIPIO)).toBe('Sobral-CE');
   });
+
+  test('trocar o combo por um projeto de fora dele limpa o município', async () => {
+    await comProjetoEMunicipio(COMBO);
+    await escolherProjeto({ id: 125, label: 'Miudezas', fluxo: 'SUPER' });
+    await waitFor(() => expect(valorDe(PH_MUNICIPIO)).toBe(''));
+  });
+
+  test('tirar o combo tira os dois projetos', async () => {
+    renderNoRoteador(<NewSolicitacaoWizard />);
+    await escolherProjeto(COMBO);
+
+    fireEvent.click(screen.getByText(`limpar: ${PH_PROJETO}`));
+
+    await waitFor(() => expect(valorDe(PH_PROJETO)).toBe(''));
+    expect(botaoDoTexto('Selecione um projeto para carregar os municípios')).toBeDisabled();
+  });
+});
+
+test('o erro do servidor na chave projeto_2 vai ao campo Projeto', () => {
+  const erros = { projeto_2: ['Esses projetos não formam um combo.'] };
+  const { campos, topo } = separarErrosDoServidor(erros, (campo) => ORDEM_DO_CARTAO.includes(campo));
+  expect(campos).toEqual({ projeto: ['Esses projetos não formam um combo.'] });
+  expect(topo).toEqual([]);
 });
 
 describe('buildSolicitacaoPayload — o 2º projeto', () => {

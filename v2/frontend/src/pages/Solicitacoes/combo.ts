@@ -1,6 +1,7 @@
 /**
  * Combo do evento (VIR-17 F, decisão do dono de 02/12/2026): o evento de dois projetos só existe nos combos da
  * planilha. A regra mora no servidor (`combo_nao_permitido`); a tela pergunta ao lookup quem é o parceiro.
+ * O que está aqui é da edição: na Nova Solicitação o combo é uma opção do campo Projeto (`para_criacao`).
  */
 import { useEffect, useState } from 'react';
 import type { LookupItem } from '../../components/ComboBox';

@@ -352,7 +352,7 @@ describe('projetos dentro do município; relatório e pesquisa por município (B
       const doIca = ica.base.atendimentos.filter((a) => a.municipio === m.id);
       if (doIca.length > 0) {
         // O projeto novo da demonstração das telas 7.0 e 7.2 (D27) ainda não está no ICA: pôr no gerador do ICA mudaria
-        // o sorteio dele e as carteiras das telas do ICA. A divergência está em "Para validar" (Município novo na demonstração).
+        // o sorteio dele e as carteiras das telas do ICA. A divergência é conhecida.
         const doCadastro = m.projetos.filter((p) => p.id !== DEMONSTRACAO_DO_COORDENADOR.municipio_novo.projeto.id);
         expect(doCadastro.map((p) => [p.id, p.coordenador])).toEqual(doIca.map((a) => [a.id, a.coordenador]));
       }

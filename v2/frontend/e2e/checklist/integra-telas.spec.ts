@@ -1603,7 +1603,7 @@ test.describe('Semáforo · Tela 1: a Z6 com o espaçamento de texto da WCAG 1.4
 });
 
 test.describe('Semáforo, Ficha aberta pelo Comitê (SPE): o "+" das Ocorrências mostra a Descrição inteira', () => {
-  // Exceção registrada (Para validar e pages.spec.md): com a Descrição cortada em 2 linhas, o "+" aparece para todos os
+  // Exceção registrada (pages.spec.md): com a Descrição cortada em 2 linhas, o "+" aparece para todos os
   // perfis e mostra o texto inteiro; o desenho (i4 p03) não tem o "+" para a SPE e a Líder.
   test('1280px: o "+" tem aria-expanded e abre o detalhe com a Descrição e o texto inteiro', async ({ page, baseURL }) => {
     const rede = vigiarRede(page, baseURL);
@@ -2377,6 +2377,34 @@ test.describe('Configurações: trava de acesso no Semáforo e no Deslocamento (
         const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
         const criticas = axe.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious');
         expect(criticas.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+      });
+    }
+  }
+});
+
+// O botão "Dar feedback" é fixo no canto de baixo: a moldura (integra.css) deixa um espaço no fim de toda tela, e o
+// conteúdo, rolado até o fim, termina acima dele.
+test.describe('Integra: no fim da rolagem, o botão "Dar feedback" não cobre o conteúdo', () => {
+  const telas = [
+    { path: '/integra/semaforo/comite', marco: 'Painel do Comitê de Satisfação' },
+    { path: '/integra/ica', marco: 'Painel do ICA' },
+    { path: '/integra/para-validar', marco: 'Para validar no dia 21' },
+  ];
+  for (const { path, marco } of telas) {
+    for (const largura of [360, 1280]) {
+      test(`${path} a ${largura}px`, async ({ page, baseURL }) => {
+        const rede = vigiarRede(page, baseURL);
+        await entrar(page, 'superusuario', largura);
+        await page.goto(path);
+        expect(await verificarTela(page, { marco }, rede)).toEqual([]);
+        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        expect(await page.evaluate(() => window.scrollY), 'a tela rola').toBeGreaterThan(0);
+        const botao = await page.getByRole('button', { name: 'Dar feedback' }).boundingBox();
+        // Onde acaba o conteúdo: o pé do miolo da moldura, sem o espaçamento interno dele.
+        const fim = await page
+          .locator('main#main .integra > div')
+          .evaluate((el) => el.getBoundingClientRect().bottom - parseFloat(getComputedStyle(el).paddingBottom));
+        expect(fim, 'o conteúdo termina acima do botão').toBeLessThanOrEqual(botao!.y);
       });
     }
   }

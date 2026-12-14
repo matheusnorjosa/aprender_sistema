@@ -10,8 +10,8 @@
  * (a 1024 e a 1280 px); abaixo disso, a coluna desce. O mosaico põe tantos quadros por linha quantos cabem com o nome
  * inteiro, até os 6 do desenho: 4 a 1280 px, 3 a 1024 e 2 no celular. Os 6 por linha só cabem com o mosaico a partir de ~860 px
  * (de ~1545 a 1599 px e de novo perto de 1920 px, com o Como ler ao lado): os nomes reais ("Presidente Tancredo
- * Neves-BA") são bem maiores que "Município 23". A exceção está
- * em "Para validar" (Tela 5: onde o protótipo saiu do desenho).
+ * Neves-BA") são bem maiores que "Município 23". A exceção fica: o layout foi deixado a cargo do desenvolvimento
+ * (14/12/2026).
  */
 import { useEffect, useId, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';

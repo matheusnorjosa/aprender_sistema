@@ -346,7 +346,7 @@ describe('Tela 11 · Configurações', { timeout: 60000 }, () => {
     expect(bolinhaDasAbas()).toBeEmptyDOMElement();
     expect(bolinhaDasAbas()).toHaveClass('w-6', 'shrink-0');
     expect(screen.queryByText(/Pergunta que a tela responde/)).toBeNull();
-    // A marca prometida em "Telas sem desenho no PDF" (Para validar).
+    // Sem a linha "Sem desenho no PDF" nesta aba.
     expect(screen.queryByText(SEM_DESENHO)).toBeNull();
     const primeiro = DADOS.municipios[0]!;
     // L5: o nome do município abre a Ficha.

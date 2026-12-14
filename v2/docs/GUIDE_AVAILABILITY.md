@@ -198,7 +198,7 @@ A grade mensal é cacheada no Redis por 5 minutos + jitter de até 30 s
 Chave real (`chave_cache_grade` em `views_availability_monthly.py`, a SSOT):
 
 ```
-monthly:v10:{monthly_ver}:{sha256 do JSON [year, month, role, cache_scope, setor, busca, teto]}
+monthly:v11:{monthly_ver}:{sha256 do JSON [year, month, role, cache_scope, setor, busca, teto]}
 ```
 
 - `v8` (F8, scan de 16/10/2026): os parâmetros entram num JSON e a chave usa o hash dele. O setor
@@ -210,6 +210,8 @@ monthly:v10:{monthly_ver}:{sha256 do JSON [year, month, role, cache_scope, setor
   deixa de ser servida.
 - `v10` (grade enxuta, 27/11/2026): o `details_index` passou a ter detalhe de toda célula
   (deslocamento e bloqueio, com `tipo_item`). A grade antiga do cache não tinha esses itens.
+- `v11` (14/12/2026): na Superintendência, a aba Coordenadores passou a listar também o Gerente ou Apoio
+  que atua como formador (regra em `specs/backend/availability.spec.md`).
 
 - `teto` = o teto de horas por evento vigente (`parametros_disponibilidade()`); salvar um teto
   novo em Configurações vale na consulta seguinte. `v6` entrou em 05/10/2026 com a CH com teto;

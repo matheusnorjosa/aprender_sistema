@@ -250,6 +250,23 @@ class TestSeedFrontendContractDataTextosLongos:
         nomes = [f["nome"] for f in resposta.json()["formadores"]]
         assert any(nome.startswith("Aaa Maria Aparecida da Conceição") for nome in nomes), nomes
 
+    def test_formador_de_nome_longo_aparece_na_grade_da_superintendencia(self):
+        """A Grade Mensal abre na Superintendência para quem vê todas (14/12/2026): o spec procura essa pessoa nela."""
+        from django.utils import timezone
+        from rest_framework.test import APIClient
+
+        client = APIClient()
+        client.force_authenticate(user=Usuario.objects.get(username="admin_matrix@test.com"))
+        hoje = timezone.localdate()
+        superintendencia = Gerencia.objects.get(nome="SUPERINTENDENCIA")
+        resposta = client.get(
+            "/api/availability/monthly/",
+            {"year": hoje.year, "month": hoje.month, "role": "FORMADOR", "gerencia_id": superintendencia.pk},
+        )
+        assert resposta.status_code == 200, resposta.data
+        nomes = [p["name"] for p in resposta.json()["people"]]
+        assert any(nome.startswith("Aaa Maria Aparecida da Conceição") for nome in nomes), nomes
+
     def test_municipio_longo_tem_coordenadas_para_a_lista_do_mapa(self):
         """O Mapa (vista Lista) só mostra município com latitude e longitude."""
         municipio = Municipio.objects.get(nome__startswith="Aaa ", uf="BA")

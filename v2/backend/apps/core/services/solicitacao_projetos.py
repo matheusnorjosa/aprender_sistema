@@ -26,6 +26,7 @@ helpers. A contagem por projeto conta o evento em cada projeto; os totais (event
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from collections.abc import Iterable
 from typing import Any
 
 from django.db.models import Count, Q, QuerySet
@@ -92,6 +93,16 @@ COMBOS_DE_PROJETOS: tuple[tuple[str, str], ...] = (
 )
 _COMBOS = frozenset(frozenset(norm_text(nome) for nome in par) for par in COMBOS_DE_PROJETOS)
 
+# Cadastros antigos que juntavam os dois projetos de um combo num só: o campo Projeto da Nova Solicitação não os
+# oferece (decisão de produto, 14/12/2026). O dado não muda: listas, filtros e eventos seguem com eles. Por nome.
+COMBINADOS_ANTIGOS: tuple[str, ...] = (
+    "NL E AMMA PORT E MAT",
+    "NL E AMMA PORT E MAT 1",
+    "NL E AMMA PORT E MAT 2",
+    "UNI DUNI TÊ / Miudezas",
+)
+_ANTIGOS = frozenset(norm_text(nome) for nome in COMBINADOS_ANTIGOS)
+
 MSG_NAO_E_COMBO = (
     "Esses projetos não formam um combo. Os combos são: "
     + "; ".join(f"{a} e {b}" for a, b in COMBOS_DE_PROJETOS)
@@ -122,6 +133,26 @@ def na_ordem_do_combo(projetos: list[Projeto]) -> list[Projeto]:
         if len(projetos) == len(par) and set(ordem) == set(por_nome):
             return [por_nome[nome] for nome in ordem]
     return projetos
+
+
+def eh_combinado_antigo(nome: str) -> bool:
+    """O nome é de um dos `COMBINADOS_ANTIGOS` (sem caixa nem acento)."""
+    return norm_text(nome) in _ANTIGOS
+
+
+def combos_entre(projetos: Iterable[Projeto]) -> list[tuple[Projeto, Projeto]]:
+    """Os combos que se formam com estes projetos (o par pelo nome e a Regra 2), na ordem de `COMBOS_DE_PROJETOS`."""
+    # Lista por nome: o mesmo nome (sem caixa nem acento) pode existir em mais de uma gerência.
+    por_nome: defaultdict[str, list[Projeto]] = defaultdict(list)
+    for projeto in projetos:
+        por_nome[norm_text(projeto.nome)].append(projeto)
+    return [
+        (a, b)
+        for nome_a, nome_b in COMBOS_DE_PROJETOS
+        for a in por_nome.get(norm_text(nome_a), [])
+        for b in por_nome.get(norm_text(nome_b), [])
+        if grupo_de_projetos_invalido(a, b) is None
+    ]
 
 
 def parceiros_de_combo(projeto: Projeto) -> frozenset[str]:

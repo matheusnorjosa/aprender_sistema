@@ -5,11 +5,12 @@
  * Sem "role" (controlado pela página principal).
  *
  * Gerência (PR A — mesma regra do backend, `CanViewAllAvailability | HasSectorAccess`):
- * - Policy `view_all_availability`: "Participantes de projetos SUPER" + gerências ativas.
+ * - Policy `view_all_availability`: as gerências ativas; abre na Superintendência.
  * - Demais: só as gerências do vínculo EquipeGerencia (`me.gerencias`) com papel G/C/A (PR 9: o
  *   `HasSectorAccess` recusa o papel FORMADOR sozinho); a primeira é selecionada sozinha. Grupo de
  *   setor NÃO conta (o backend autoriza por vínculo).
  * - Sem vínculo e sem policy: select desabilitado ("Sem gerência vinculada").
+ * A escolha inicial vai à página por `onChange` (null quando não há): a Grade espera por ela.
  */
 
 import { useState, useEffect, useMemo, ChangeEvent, JSX } from 'react';
@@ -30,7 +31,7 @@ interface FiltersChangeType {
 interface FiltersBarProps {
   year: number;
   month: number;
-  gerenciaId: ID | null;
+  gerenciaId: ID | null | undefined;
   sector: string;
   q: string;
   onChange: (partial: FiltersChangeType) => void;
@@ -50,6 +51,15 @@ const PAPEIS_DA_GRADE = new Set(['GERENTE', 'COORDENADOR', 'APOIO']);
 /** Gerências de `me` onde a pessoa tem papel G/C/A, em ordem de rótulo. */
 const gerenciasDaGrade = (me: CurrentUser): GerenciaOpcao[] =>
   (me.gerencias ?? []).filter((g) => g.papeis.some((p) => PAPEIS_DA_GRADE.has(p))).sort(porRotulo);
+
+/**
+ * Para quem vê todas: as ativas, menos as reservadas (DAT, Controle: administração, sem formadores; pedido do
+ * dono, 10/11/2026).
+ */
+const gerenciasDeTodos = (ativas: Gerencia[]): Gerencia[] => ativas.filter((g) => !g.lotacao_reservada).sort(porRotulo);
+
+/** Chave técnica da Superintendência (`GERENCIA_APROVADORA_NOME` no servidor); o rótulo a tela edita, o `nome` não. */
+const NOME_DA_SUPERINTENDENCIA = 'SUPERINTENDENCIA';
 
 export default function FiltersBar({ year, month, gerenciaId, sector, q, onChange }: FiltersBarProps): JSX.Element {
   const [allGerencias, setAllGerencias] = useState<Gerencia[]>([]);
@@ -71,13 +81,16 @@ export default function FiltersBar({ year, month, gerenciaId, sector, q, onChang
         const veTodas = policies.includes('view_all_availability');
         setCanSeeAll(veTodas);
 
-        // Sem a policy, a Grade só abre na gerência do vínculo: seleciona a primeira.
-        const primeira = gerenciasDaGrade(meData)[0];
-        if (!veTodas && primeira && !gerenciaId) {
-          onChange({ gerenciaId: primeira.id });
-        }
+        // Quem vê todas abre na Superintendência (sem ela, na primeira); sem a policy, na primeira do vínculo.
+        const todas = gerenciasDeTodos(gerenciasData);
+        const inicial = veTodas
+          ? (todas.find((g) => g.nome === NOME_DA_SUPERINTENDENCIA) ?? todas[0])
+          : gerenciasDaGrade(meData)[0];
+        if (!gerenciaId) onChange({ gerenciaId: inicial?.id ?? null });
       } catch (err) {
         logger.error('Erro ao carregar dados:', err);
+        // Sem as listas, a Grade não fica esperando: busca sem gerência, como o servidor decidir.
+        if (!gerenciaId) onChange({ gerenciaId: null });
       } finally {
         setLoading(false);
       }
@@ -85,13 +98,10 @@ export default function FiltersBar({ year, month, gerenciaId, sector, q, onChang
     void fetchData();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /**
-   * Com a policy: as ativas, menos as reservadas (DAT, Controle: administração, sem formadores; pedido do dono,
-   * 10/11/2026). Sem ela: só as do vínculo G/C/A (`me.gerencias`).
-   */
+  /** Com a policy: `gerenciasDeTodos`. Sem ela: só as do vínculo G/C/A (`me.gerencias`). */
   const gerencias = useMemo((): GerenciaOpcao[] => {
     if (!userInfo) return [];
-    return canSeeAll ? allGerencias.filter((g) => !g.lotacao_reservada).sort(porRotulo) : gerenciasDaGrade(userInfo);
+    return canSeeAll ? gerenciasDeTodos(allGerencias) : gerenciasDaGrade(userInfo);
   }, [allGerencias, userInfo, canSeeAll]);
 
   const semOpcoes = !loading && !canSeeAll && gerencias.length === 0;
@@ -142,9 +152,6 @@ export default function FiltersBar({ year, month, gerenciaId, sector, q, onChang
           disabled={loading || semOpcoes}
           className="w-52 px-3 py-2 text-sm border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
         >
-          {/* Sem gerência escolhida a grade mostra os participantes de projetos SUPER
-              (monthly_grid_service) — decisão 3 do dono: o rótulo diz isso. */}
-          {canSeeAll && <option value="">Participantes de projetos SUPER</option>}
           {semOpcoes && <option value="">Sem gerência vinculada</option>}
           {gerencias.map((g) => (
             <option key={g.id} value={g.id}>

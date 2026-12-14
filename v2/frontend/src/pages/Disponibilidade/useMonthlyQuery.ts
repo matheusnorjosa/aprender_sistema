@@ -23,6 +23,8 @@ interface UseMonthlyQueryParams {
   sector?: string;
   q?: string;
   gerenciaId?: number | null;
+  /** A gerência ainda não foi escolhida: não busca e segue carregando. */
+  aguardando?: boolean;
 }
 
 /**
@@ -76,7 +78,7 @@ export default function useMonthlyQuery(
   const [erroAtualizacao, setErroAtualizacao] = useState<string | null>(null);
 
   // Desestruturar params para evitar loop infinito
-  const { year, month, role, sector, q, gerenciaId } = params;
+  const { year, month, role, sector, q, gerenciaId, aguardando } = params;
 
   // Latest-wins: troca de filtro e polling disparam cargas concorrentes; só a mais
   // recente grava na tela (a resposta atrasada de outro mês é descartada).
@@ -103,6 +105,7 @@ export default function useMonthlyQuery(
    * `manual`: a pessoa clicou em atualizar; liga `atualizando` e a falha sempre aparece.
    */
   const fetchData = useCallback(async (silencioso = false, manual = false): Promise<void> => {
+    if (aguardando) return;
     const seq = ++seqRef.current;
     if (!silencioso) {
       setLoading(true);
@@ -146,7 +149,7 @@ export default function useMonthlyQuery(
       if (seq === seqRef.current) setLoading(false);
       if (manual) setAtualizando(false);
     }
-  }, [year, month, role, sector, q, gerenciaId, pausarPolling]);
+  }, [year, month, role, sector, q, gerenciaId, aguardando, pausarPolling]);
   fetchRef.current = fetchData;
 
   useEffect(() => {

@@ -840,7 +840,10 @@ cada um traz `sem_compra` e `projeto_em_espera`. O isento recebe `sem_compra: fa
 projeto (#2036, VIR-17 B): `projeto_2_id` e `projeto_3_id`, junto de `projeto_id`, pedem compra para todos
 (id inexistente = lista vazia); `/api/lookup/projetos/?mesmo_grupo_de=<id>` devolve só o parceiro do combo
 do projeto, da mesma gerência e do mesmo fluxo (VIR-17 F, 02/12/2026: lista vazia sem combo ou com mais de
-um id).
+um id). `/api/lookup/projetos/?para_criacao=true` (14/12/2026, campo Projeto da Nova Solicitação) põe no começo
+cada combo cujos dois projetos passam pelos filtros, como `{id: "a+b", label: "A + B", kind: "combo",
+projetos: [item A, item B]}`, e deixa de fora os cadastros antigos que juntavam os dois num só
+(`COMBINADOS_ANTIGOS`); sem o parâmetro a lista não muda, e a validação do `POST` é a mesma.
 
 ---
 

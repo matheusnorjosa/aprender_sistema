@@ -80,7 +80,7 @@ Em cada passo: **N do relatório = diferença da `foto()` = número da tela.** O
 | Tela | O que conferir | Conta no banco |
 |---|---|---|
 | Usuários | Coluna Setor das contas com vínculo novo deixa de ser "Sem lotação" | `vinculos_vigentes` sobe o `applied` de `equipe_gerencia` |
-| Grade Mensal (`/solicitacoes/disponibilidade`, `MonthlyPage`), gerência G, aba Formadores | Nº de pessoas da lista | `EquipeGerencia.vigentes_em().filter(gerencia_id=G, papel="FORMADOR").values("usuario_id").distinct().count()` (`monthly_grid_service.py` l.97-110; aba Coordenadores: `papel="COORDENADOR"`) |
+| Grade Mensal (`/solicitacoes/disponibilidade`, `MonthlyPage`), gerência G, aba Formadores | Nº de pessoas da lista | `EquipeGerencia.vigentes_em().filter(gerencia_id=G, papel="FORMADOR").values("usuario_id").distinct().count()` (`monthly_grid_service.py` l.97-110; aba Coordenadores: `papel="COORDENADOR"`; na Superintendência, somam-se os GERENTE e APOIO que atuam como formador, regra em `availability.spec.md`) |
 | Usuários, cada `u<id>` de `lotacao_perdida_contas` | Conferir a lotação. A lista pode trazer conta a mais (seção 4) | — |
 | (sem tela) | Nova fotografia das permissões: `rbac_diff --comparar` (LISTA item 28; `rbac.spec.md` l.158) | quem ganha/perde = só o esperado pelo P3 |
 

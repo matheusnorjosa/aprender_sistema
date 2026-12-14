@@ -19,7 +19,6 @@
  */
 
 import {
-  Fragment,
   useCallback,
   useEffect,
   useImperativeHandle,
@@ -57,7 +56,6 @@ import {
   type LookupItem,
 } from '../../api/lookup';
 import ComboBox from '../../components/ComboBox';
-import { AJUDA_DO_COMBO, useTemParceiroDeCombo } from './combo';
 import logger from '../../utils/logger';
 import type { ErroDoEventoNoLote } from '../../api/solicitacoes';
 import HorarioDoEvento, { type ErrosDoHorario, type HorarioDoEventoHandle, type Problema } from './HorarioDoEvento';
@@ -84,7 +82,7 @@ dayjs.extend(timezone);
 dayjs.tz.setDefault('America/Fortaleza');
 
 const { TextArea } = Input;
-const { Title, Text } = Typography;
+const { Title } = Typography;
 
 /** Ordem dos campos do evento na tela (a do resumo e a do foco). */
 const ORDEM_DA_TELA = ORDEM_DO_CARTAO;
@@ -175,7 +173,7 @@ export default function CartaoEvento({
   const [municipioLookupHasResults, setMunicipioLookupHasResults] = useState<boolean | null>(null);
   const [detalhesAbertos, setDetalhesAbertos] = useState(false);
   const horarios = useRef(new Map<number, HorarioDoEventoHandle>());
-  // Horários que o conflito de agenda barra: enquanto houver um, o cartão não mostra a "Situação".
+  // Horários que o conflito de agenda barra: enquanto houver um, o cartão não mostra o "Sem municípios com compra".
   const [barrados, setBarrados] = useState<Record<number, boolean>>({});
   const travar = useCallback(
     (chaveDoHorario: number, idDoMotivo: string | null, barrado: boolean): void => {
@@ -219,25 +217,22 @@ export default function CartaoEvento({
 
   const handleProjetoChange = (value: ComboBoxValue | null): void => {
     reconferencia.current += 1;
-    // Combo (#2036): tirar o 1º sobe o 2º. É da mesma gerência, então pessoas e município ficam. O `null` do 1º
-    // só chega ao sair da caixa vazia (`tiraSoAoSair`): apagar o texto para buscar outro não sobe o 2º.
-    if (!value && dados.projeto_2) {
-      const sobe = dados.projeto_2;
-      mudar({ projeto: sobe, projeto_2: null });
-      form.setFieldsValue({ projeto: sobe, projeto_2: null });
-      reconferirMunicipio(sobe, null);
-      return;
-    }
-    const projetoChanged = dados.projeto?.id !== value?.id;
+    // Combo (#2036): a opção "A + B" traz os dois (quem diz quais existem é o servidor); um projeto sozinho
+    // tira o 2º.
+    const [projeto = null, projeto2 = null] = value?.projetos ?? (value ? [value] : []);
+    const antes = [dados.projeto?.id, dados.projeto_2?.id];
+    // Entrar num combo ou sair dele mantém um projeto, e então a gerência: pessoas e município ficam.
+    const projetoChanged = projeto
+      ? ![projeto, projeto2].some((p) => p && antes.includes(p.id))
+      : dados.projeto != null;
     // Trocar o projeto pode trocar a gerência (PR 9, P9-5: só entram pessoas da gerência do projeto):
     // formadores, coordenadores e a resposta de avaliar escolhidos para o projeto anterior saem, em
     // todos os horários.
     mudar({
-      projeto: value,
+      projeto,
+      projeto_2: projeto2,
       ...(projetoChanged
         ? {
-            // O 2º só vale com o 1º que o escolheu (mesma gerência e mesmo fluxo).
-            projeto_2: null,
             municipio: null,
             horarios: dados.horarios.map((h) => ({
               ...h,
@@ -252,15 +247,12 @@ export default function CartaoEvento({
         : {}),
     });
     if (projetoChanged) {
-      form.setFieldsValue({ municipio: null, projeto_2: null });
+      form.setFieldsValue({ municipio: null });
       horarios.current.forEach((h) => h.limparPessoas());
       setMunicipioLookupHasResults(null);
+    } else if (projeto) {
+      reconferirMunicipio(projeto, projeto2);
     }
-  };
-
-  const handleProjeto2Change = (value: ComboBoxValue | null): void => {
-    mudar({ projeto_2: value });
-    if (dados.projeto) reconferirMunicipio(dados.projeto, value);
   };
 
   const projetoId = dados.projeto?.id;
@@ -285,19 +277,13 @@ export default function CartaoEvento({
   }, [projetoId, projeto2Id, dispensaCompra]);
   const semCompra = !dispensaCompra && dados.municipio?.sem_compra === true;
 
-  // Regra da compra: projeto sem compra que o libere ("em espera") some da lista.
+  // Regra da compra: projeto sem compra que o libere ("em espera") some da lista. `para_criacao`: o servidor
+  // põe os combos como opção "A + B" e tira os cadastros antigos deles.
   const lookupProjetosElegiveis = useCallback(
-    (q: string): Promise<LookupItem[]> => lookupProjetos(q, dispensaCompra ? {} : { com_compra: true }),
+    (q: string): Promise<LookupItem[]> =>
+      lookupProjetos(q, { ...(dispensaCompra ? {} : { com_compra: true }), para_criacao: true }),
     [dispensaCompra],
   );
-  // Combo (VIR-17 F): o 2º só pode ser o parceiro do combo do 1º (o servidor filtra), e o campo só aparece
-  // quando há parceiro.
-  const lookupProjetosCompativeis = useCallback(
-    (q: string): Promise<LookupItem[]> =>
-      lookupProjetos(q, dispensaCompra ? { mesmo_grupo_de: projetoId } : { com_compra: true, mesmo_grupo_de: projetoId }),
-    [dispensaCompra, projetoId],
-  );
-  const temParceiroDeCombo = useTemParceiroDeCombo(lookupProjetosCompativeis, projetoId);
 
   // CON-09: com tipo de formação (marca do servidor) o "Nº da formação" é obrigatório. Trocar o tipo reconfere o
   // número que já mostra erro: o obrigatório pode ter saído.
@@ -412,16 +398,6 @@ export default function CartaoEvento({
     focarData: (horario: number) => horarios.current.get(horario)?.focarData(),
   }));
 
-  // Situação do evento, em texto fixo (sem região viva por cartão): o fluxo de aprovação e a compra.
-  // Sem compra no município, vai para aprovação em qualquer fluxo (pedido do dono, 03/11/2026).
-  const situacao: string[] = [
-    ...(dados.projeto?.fluxo === 'SUPER' || semCompra ? ['Vai para aprovação'] : []),
-    ...(dados.projeto?.fluxo === 'NAO_SUPER' && !semCompra ? ['Aprovado na hora'] : []),
-    ...(!dispensaCompra && dados.projeto && municipioLookupHasResults === false
-      ? ['Sem municípios com compra para este projeto']
-      : []),
-  ];
-
   // "Remover": evento em branco sai direto; preenchido pergunta antes num diálogo de verdade
   // (role=dialog, foco preso, Esc em qualquer ponto e o foco de volta ao "Remover" ao fechar), que
   // abre no Cancelar. O balão do Popconfirm (role=tooltip) deixava o Tab sair com ele aberto.
@@ -510,24 +486,10 @@ export default function CartaoEvento({
                 value={dados.projeto}
                 placeholder="Busque ou selecione um projeto"
                 oQueCarrega="os projetos"
-                // Só com 2º a caixa vazia espera a saída (o 2º sobe). Sem 2º, o Combo some enquanto ela digita, não
-                // no Tab que ia para ele.
+                // Com um combo, apagar o texto para buscar um dos dois não tira nada: só ao sair da caixa vazia.
                 tiraSoAoSair={!!dados.projeto_2}
               />
             </Form.Item>
-            {/* Combo (#2036; VIR-17 F, decisão do dono de 02/12/2026): os dois projetos juntos, sem principal, só
-                nos combos da lista. */}
-            {dados.projeto && (temParceiroDeCombo || dados.projeto_2) && (
-              <Form.Item label="Combo" name="projeto_2" extra={AJUDA_DO_COMBO}>
-                <ComboBox
-                  lookupFunction={lookupProjetosCompativeis}
-                  onChange={handleProjeto2Change}
-                  value={dados.projeto_2}
-                  placeholder="Opcional: o outro projeto do combo"
-                  oQueCarrega="os projetos"
-                />
-              </Form.Item>
-            )}
           </div>
           <div className="min-w-0">
             <Form.Item
@@ -710,17 +672,13 @@ export default function CartaoEvento({
         />
       </Form>
 
-      {situacao.length > 0 && !Object.values(barrados).includes(true) && (
-        <p className="mb-0">
-          <Text strong>Situação: </Text>
-          {situacao.map((texto, i) => (
-            <Fragment key={texto}>
-              {i > 0 && ' · '}
-              <span>{texto}</span>
-            </Fragment>
-          ))}
-        </p>
-      )}
+      {/* Explica a lista de municípios vazia. Texto fixo: sem região viva por cartão. */}
+      {!dispensaCompra &&
+        dados.projeto &&
+        municipioLookupHasResults === false &&
+        !Object.values(barrados).includes(true) && (
+          <p className="mb-0">Sem municípios com compra para este projeto</p>
+        )}
       {contextoDoModal}
     </section>
   );

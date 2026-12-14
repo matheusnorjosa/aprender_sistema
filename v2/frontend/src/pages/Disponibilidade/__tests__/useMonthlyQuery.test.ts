@@ -58,6 +58,20 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe('useMonthlyQuery — espera a escolha da gerência', () => {
+  test('aguardando, não busca (nem no polling) e segue carregando; ao liberar, busca uma vez', async () => {
+    const { result, rerender } = renderQuery({ ...PARAMS, aguardando: true } as typeof PARAMS);
+    await act(async () => { await vi.advanceTimersByTimeAsync(TICK_MS); });
+    expect(getMonthlyAvailabilityMock).not.toHaveBeenCalled();
+    expect(result.current.loading).toBe(true);
+
+    rerender({ ...PARAMS, aguardando: false } as typeof PARAMS);
+    await assentar();
+    expect(getMonthlyAvailabilityMock).toHaveBeenCalledTimes(1);
+    expect(result.current.loading).toBe(false);
+  });
+});
+
 describe('useMonthlyQuery — atualização automática', () => {
   test('primeira carga: mostra carregamento, busca UMA vez no mount', async () => {
     const { result } = renderQuery();

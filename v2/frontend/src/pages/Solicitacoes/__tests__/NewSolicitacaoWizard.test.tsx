@@ -139,7 +139,7 @@ describe('NewSolicitacaoWizard - filtros dependentes municipio/projeto', { timeo
       });
     });
 
-    // A situação do cartão diz o motivo da lista vazia (texto estático, sem região viva por cartão).
+    // O cartão diz o motivo da lista vazia (texto estático, sem região viva por cartão).
     expect(await screen.findByText('Sem municípios com compra para este projeto')).toBeInTheDocument();
     expect(screen.queryByText('Compra dispensada')).not.toBeInTheDocument();
   });
@@ -201,7 +201,7 @@ describe('NewSolicitacaoWizard - filtros dependentes municipio/projeto', { timeo
 
     await waitFor(() => {
       expect(getMeMock).toHaveBeenCalled();
-      expect(lookupProjetosMock).toHaveBeenLastCalledWith('', { com_compra: true });
+      expect(lookupProjetosMock).toHaveBeenLastCalledWith('', { com_compra: true, para_criacao: true });
     });
     expect(screen.getByText('Projetos sem compra não aparecem.')).toBeInTheDocument();
   });
@@ -215,7 +215,7 @@ describe('NewSolicitacaoWizard - filtros dependentes municipio/projeto', { timeo
 
     await waitFor(() => botaoDoTexto('Busque ou selecione um município'));
     await waitFor(() => {
-      expect(lookupProjetosMock).toHaveBeenLastCalledWith('', {});
+      expect(lookupProjetosMock).toHaveBeenLastCalledWith('', { para_criacao: true });
     });
     expect(screen.queryByText('Projetos sem compra não aparecem.')).not.toBeInTheDocument();
   });
@@ -230,7 +230,7 @@ describe('NewSolicitacaoWizard - filtros dependentes municipio/projeto', { timeo
 
     await waitFor(() => {
       expect(getMeMock).toHaveBeenCalled();
-      expect(lookupProjetosMock).toHaveBeenLastCalledWith('', { com_compra: true });
+      expect(lookupProjetosMock).toHaveBeenLastCalledWith('', { com_compra: true, para_criacao: true });
     });
   });
 });
@@ -296,13 +296,14 @@ describe('NewSolicitacaoWizard - página única com um cartão de evento (28/10/
     expect(Array.from(linha3!.children).every((c) => c.classList.contains('min-w-0'))).toBe(true);
   });
 
-  test('a situação do cartão diz, sem região viva, que o evento SUPER vai para aprovação', async () => {
+  test('o cartão não diz que o evento SUPER vai para aprovação, só que faltam municípios', async () => {
     renderNoRoteador(<NewSolicitacaoWizard />);
     fireEvent.click(await waitFor(() => botaoDoTexto('Busque ou selecione um projeto')));
 
-    const situacao = await screen.findByText('Vai para aprovação');
-    expect(situacao.closest('[role="alert"], [role="status"], [aria-live]')).toBeNull();
-    expect(screen.queryByText('Aprovado na hora')).not.toBeInTheDocument();
+    const semMunicipios = await screen.findByText('Sem municípios com compra para este projeto');
+    expect(semMunicipios.closest('[role="alert"], [role="status"], [aria-live]')).toBeNull();
+    expect(screen.queryByText('Vai para aprovação')).not.toBeInTheDocument();
+    expect(screen.queryByText('Situação:')).not.toBeInTheDocument();
   });
 });
 

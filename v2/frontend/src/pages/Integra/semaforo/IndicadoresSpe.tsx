@@ -340,7 +340,7 @@ export default function IndicadoresSpe(): JSX.Element {
   const nomesDeProjeto = [...new Set(dados.municipios.flatMap((m) => m.projetos.map((p) => p.nome)))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
   // Abre no último ciclo fechado, o já publicado: no aberto, a pesquisa ainda corre e a cor é só sugerida (T5-09). O
   // aberto fica na lista, marcado. O desenho mostra o C4 publicado; no calendário de 75 dias, o C4 · 2026 está aberto em
-  // 07/12, e a zona 3 tem C1 a C3 (pergunta em "Para validar").
+  // 07/12, e a zona 3 tem C1 a C3.
   const fechado = dados.ciclos.filter((c) => periodoDoCiclo(c).fim < dados.data_referencia).at(-1) ?? dados.ciclo_atual;
   // Os 5 controles também ficam na busca do endereço (como o `?gestora=` do Painel da gestora): a volta da Ficha, que
   // guarda o endereço, devolve a tela como estava. Sem o parâmetro, ou com um valor desconhecido, vale o padrão. O estado

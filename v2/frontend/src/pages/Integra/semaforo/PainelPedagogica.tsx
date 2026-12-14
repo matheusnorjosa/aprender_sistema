@@ -809,7 +809,7 @@ export default function PainelPedagogica(): JSX.Element {
 }
 
 /**
- * X-04 (`pedagogica/relatorios`, sem desenho; o aviso fica em Para validar, como nas outras telas sem desenho): a Z4 da
+ * X-04 (`pedagogica/relatorios`, sem desenho no PDF): a Z4 da
  * Tela 6 com todos os ciclos do ano, do em andamento ao primeiro (adendo de 03/12), cada um com o prazo dele.
  */
 export function RelatoriosDoCicloDaPedagogica(): JSX.Element {

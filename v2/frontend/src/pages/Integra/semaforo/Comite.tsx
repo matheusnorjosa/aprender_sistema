@@ -290,7 +290,7 @@ const naPlanilha = (a: AvaliacaoIndicador | undefined): string =>
 
 /**
  * A cor de cada indicador na Z6: o valor numa pílula da cor (T1-13), com o nome da cor escrito ao lado, como o "●" da A1:
- * quem não distingue o vermelho do verde lê a cor (WCAG 1.4.1). Exceção ao desenho registrada na Para validar.
+ * quem não distingue o vermelho do verde lê a cor (WCAG 1.4.1). É exceção ao desenho.
  */
 function ValorNaDecisao({ a }: { a: AvaliacaoIndicador }): JSX.Element {
   if (a.cor === 'sem_dado') return <PilulaCor cor="sem_dado" pendente={a.pendente === true} />;
@@ -582,7 +582,7 @@ export default function Comite(): JSX.Element {
       : confirmadas < todas.length
         ? `Publicar acende quando todas as cores ${convocados ? 'dos municípios convocados' : 'do ciclo'} estiverem confirmadas.`
         : null;
-  // O selo do desenho, sem a data (T1-03). Onde a SPE marca a data do ordinário (decisão 40) está em "Para validar".
+  // O selo do desenho, sem a data (T1-03).
   const tipoDoComite = convocados ? 'Comitê extraordinário' : 'Comitê ordinário';
 
   // A faixa diz quem espera um Comitê fora do que está em curso: com o extraordinário aberto, o vermelho imediato que

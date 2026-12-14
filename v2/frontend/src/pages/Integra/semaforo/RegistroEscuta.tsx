@@ -1028,7 +1028,7 @@ export default function RegistroEscuta(): JSX.Element {
   const doMunicipio = semAta.filter((r) => r.municipio === municipio.id);
   return (
     <>
-      {/* Fora do desenho (p10): leva o ponto "seletor de município" em Para validar. */}
+      {/* Fora do desenho (p10): o seletor de município. */}
       <div className="mb-4">
         <LinhaDeFiltros
           filtros={[

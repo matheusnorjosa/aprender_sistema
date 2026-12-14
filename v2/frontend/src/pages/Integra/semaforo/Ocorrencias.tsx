@@ -987,7 +987,7 @@ export function MinhasOcorrencias(): JSX.Element {
     },
   ];
   return (
-    // X-03: a tela sem desenho fica marcada no "Para validar", como as outras telas sem desenho.
+    // X-03: tela sem desenho no PDF, sem marca na tela.
     <CartaoZona titulo={`Registradas por você · ${lista.length}`}>
       <ResponsiveTable<Ocorrencia>
         rowKey="id"

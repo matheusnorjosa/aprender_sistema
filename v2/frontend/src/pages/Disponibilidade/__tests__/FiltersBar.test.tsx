@@ -1,8 +1,9 @@
 /**
  * FiltersBar — escolha de gerência da Grade Mensal (PR A, PLANOS_LIBERACAO_2026-09-29 §2).
  *
- * - Quem tem a policy `view_all_availability` vê "Participantes de projetos SUPER"
- *   (a antiga "Todas", decisão 3 do dono) mais as gerências ATIVAS.
+ * - Quem tem a policy `view_all_availability` vê as gerências ATIVAS e abre na Superintendência (achada pelo
+ *   `nome` técnico, não pelo rótulo). A opção "Participantes de projetos SUPER" saiu em 14/12/2026.
+ * - A barra avisa a escolha inicial (`gerenciaId`, ou null quando não há): a Grade espera por ela.
  * - Os demais veem só `me.gerencias` (vínculo EquipeGerencia vigente), nunca o grupo de
  *   setor; a primeira é selecionada sozinha quando `gerenciaId` é null.
  * - Sem vínculo e sem policy: select desabilitado com "Sem gerência vinculada".
@@ -81,7 +82,7 @@ describe('FiltersBar — DAT e Controle fora da Grade (pedido do dono, 10/11/202
 
     renderBar();
 
-    expect(await opcoes()).toEqual(['Participantes de projetos SUPER', 'Fluir', 'Superativar', 'Vidas']);
+    expect(await opcoes()).toEqual(['Fluir', 'Superativar', 'Vidas']);
   });
 });
 
@@ -117,13 +118,35 @@ describe('FiltersBar — gerência pelo vínculo + policy', () => {
     expect(onChange).toHaveBeenCalledWith({ gerenciaId: 3 });
   });
 
-  test('com a policy: "Participantes de projetos SUPER" mais as ativas, sem auto-seleção', async () => {
+  test('com a policy: só as gerências, e abre na Superintendência, achada pelo nome técnico', async () => {
+    getGerenciasMock.mockResolvedValue([
+      ...ATIVAS,
+      // Rótulo de tela diferente de propósito: quem identifica é o `nome`, que a tela não edita.
+      { id: 1, nome: 'SUPERINTENDENCIA', nome_setor: 'Super', nome_exibicao: 'Zeladoria', rotulo: 'Zeladoria', ativo: true },
+    ]);
     getMeMock.mockResolvedValue(makeMe({ setores: ['Controle'] }));
     getMyPoliciesMock.mockResolvedValue(['view_all_availability']);
     const onChange = renderBar();
 
-    expect(await opcoes()).toEqual(['Participantes de projetos SUPER', 'Fluir', 'Superativar', 'Vidas']);
-    expect(onChange).not.toHaveBeenCalled();
+    expect(await opcoes()).toEqual(['Fluir', 'Superativar', 'Vidas', 'Zeladoria']);
+    expect(onChange).toHaveBeenCalledWith({ gerenciaId: 1 });
+  });
+
+  test('com a policy e sem Superintendência ativa: abre na primeira da lista', async () => {
+    getMeMock.mockResolvedValue(makeMe());
+    getMyPoliciesMock.mockResolvedValue(['view_all_availability']);
+    const onChange = renderBar();
+
+    await opcoes();
+    expect(onChange).toHaveBeenCalledWith({ gerenciaId: 3 });
+  });
+
+  test('falha ao carregar: avisa a página sem gerência, para a Grade não ficar esperando', async () => {
+    getGerenciasMock.mockRejectedValue(new Error('sem rede'));
+    getMeMock.mockResolvedValue(makeMe());
+    const onChange = renderBar();
+
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith({ gerenciaId: null }));
   });
 
   test('pede só as gerências ativas (inativa não aparece)', async () => {
@@ -161,7 +184,7 @@ describe('FiltersBar — gerência pelo vínculo + policy', () => {
     expect(await screen.findByRole('option', { name: 'Sem gerência vinculada' })).toBeInTheDocument();
     await waitFor(() => expect(getMyPoliciesMock).toHaveBeenCalled());
     expect(screen.getByLabelText('Gerência')).toBeDisabled();
-    expect(onChange).not.toHaveBeenCalled();
+    expect(onChange).toHaveBeenCalledWith({ gerenciaId: null });
   });
 
   test('gerenciaId já definido não é sobrescrito', async () => {
@@ -201,7 +224,7 @@ describe('FiltersBar — gerência pelo vínculo + policy', () => {
     expect(await screen.findByRole('option', { name: 'Sem gerência vinculada' })).toBeInTheDocument();
     await waitFor(() => expect(getMyPoliciesMock).toHaveBeenCalled());
     expect(screen.getByLabelText('Gerência')).toBeDisabled();
-    expect(onChange).not.toHaveBeenCalled();
+    expect(onChange).toHaveBeenCalledWith({ gerenciaId: null });
   });
 
   test('o filtro de texto se chama "Projeto" (filtra pelo nome do projeto)', async () => {

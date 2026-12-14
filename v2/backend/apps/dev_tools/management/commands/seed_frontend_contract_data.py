@@ -46,6 +46,7 @@ from apps.core.models import (
     TipoEvento,
     Usuario,
 )
+from apps.core.rbac.helpers import GERENCIA_APROVADORA_NOME
 from apps.core.services.funcoes_setor import criar_funcoes_padrao, gravar_versao_se_mudou
 
 SENHA_E2E = "testpass123"
@@ -226,6 +227,13 @@ class Command(BaseCommand):
             is_superuser=False,
         )
         pessoa_longa.groups.set(Group.objects.filter(name="Formador"))
+        # A Grade Mensal abre na Superintendência para quem vê todas (14/12/2026): a pessoa é FORMADOR nela.
+        EquipeGerencia.objects.update_or_create(
+            gerencia=Gerencia.objects.get(nome=GERENCIA_APROVADORA_NOME),
+            usuario=pessoa_longa,
+            papel="FORMADOR",
+            defaults={"ativo": True, "valid_to": None},
+        )
         Group.objects.get_or_create(name=GRUPO_LONGO)
         largura, _ = Gerencia.objects.update_or_create(
             nome="AAA LARGURA E2E",

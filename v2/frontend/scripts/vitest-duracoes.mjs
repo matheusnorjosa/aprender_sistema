@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Gera `vitest.duracoes.json` (segundos por arquivo de teste) a partir dos logs das partes do
 // Vitest da CI noturna. Usado pelo `vitest.partes.ts` para dividir as partes por tempo (Plano 25,
-// F4). Refazer quando a suíte mudar muito (arquivo novo sem tempo entra com a mediana):
+// F4). Refazer quando a suíte mudar muito (arquivo novo sem tempo entra com a mediana) e depois de
+// acelerar ou desacelerar um arquivo pesado: o Comite.test.tsx caiu de 936 para ~620 s no #2355, e o
+// peso velho deixou a parte dele 30% mais cheia que as outras.
 //
 //   for j in <ids dos jobs "[nightly] vitest (parte i/3)" de 1 a 3 noturnas>; do
 //     gh run view <run> --log --job "$j"; done > /tmp/vitest.log

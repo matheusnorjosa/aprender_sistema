@@ -131,6 +131,16 @@ jobs:
         with:
           requirements: 'requirements.txt requirements-dev.txt'
 
+      # Banco de teste, descartado no fim do job: sem a espera pelo disco a cada commit. A doc do
+      # PostgreSQL lista estes ajustes para quando não importa perder os dados (non-durability.html).
+      - name: Postgres de teste sem gravação segura em disco
+        run: |
+          docker exec "${{ job.services.postgres.id }}" psql -U postgres -v ON_ERROR_STOP=1 \
+            -c "ALTER SYSTEM SET fsync = off" \
+            -c "ALTER SYSTEM SET synchronous_commit = off" \
+            -c "ALTER SYSTEM SET full_page_writes = off" \
+            -c "SELECT pg_reload_conf()"
+
       - name: Set up environment variables
         run: |
           echo "DJANGO_SETTINGS_MODULE=config.settings" >> "$GITHUB_ENV"

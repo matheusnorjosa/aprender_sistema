@@ -23,6 +23,24 @@ inputs:
 runs:
   using: 'composite'
   steps:
+    # A imagem do `web` (Dockerfile.dev) era construída do zero em cada job: 112 dos 142 s da subida
+    # no checklist (noturna de 14/12/2026). Com o cache do buildx, só as camadas que mudaram são refeitas;
+    # o `compose up` abaixo usa a imagem já carregada e não constrói de novo.
+    - name: Buildx
+      uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+    - name: Construir a imagem do backend (com cache)
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      env:
+        DOCKER_BUILD_RECORD_UPLOAD: false  # v6+ anexaria um artifact por build (FER-58)
+      with:
+        context: ${{ github.workspace }}/v2
+        file: ${{ github.workspace }}/v2/infra/Dockerfile.dev
+        load: true
+        tags: norjosamatheus/aprender-backend:latest
+        cache-from: type=gha,scope=backend-dev
+        cache-to: type=gha,mode=max,scope=backend-dev
+
     - name: Subir db, redis e web; migrar; rodar os seeds
       shell: bash
       working-directory: ${{ github.workspace }}
@@ -58,7 +76,7 @@ runs:
           docker compose -f v2/infra/docker-compose.yml -f v2/infra/docker-compose.override.yml "$@"
         }
 
-        compose up -d --build db redis web
+        compose up -d --no-build db redis web
 
         for i in $(seq 1 60); do
           if compose exec -T db sh -lc 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"' >/dev/null 2>&1; then
@@ -72,6 +90,12 @@ runs:
           fi
           sleep 2
         done
+
+        # Banco descartado no fim do job: sem a espera pelo disco a cada commit (doc do PostgreSQL,
+        # non-durability.html). Muda por reload, sem reiniciar o banco.
+        compose exec -T db sh -lc 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 \
+          -c "ALTER SYSTEM SET fsync = off" -c "ALTER SYSTEM SET synchronous_commit = off" \
+          -c "ALTER SYSTEM SET full_page_writes = off" -c "SELECT pg_reload_conf()"'
 
         for i in $(seq 1 30); do
           if compose exec -T web getent hosts db >/dev/null 2>&1; then

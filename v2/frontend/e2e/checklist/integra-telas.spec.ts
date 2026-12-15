@@ -2235,31 +2235,62 @@ test.describe('Integra: o ⚠️ do município inativo', () => {
   });
 });
 
+/** Rolagem e axe na largura atual. `soft`: na tela aberta uma vez só, uma largura que falha não esconde as outras. */
+async function medirRolagemEAxe(page: Page, path: string, largura: number, soft: boolean): Promise<void> {
+  const confere = soft ? expect.soft : expect;
+  const medicao = await medirAssentada(page);
+  confere(temProblema(medicao), `[rolagem] ${path} @ ${largura}px — ${resumir(medicao)}`).toBe(false);
+
+  const axe = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
+    .exclude('.ant-spin-fullscreen')
+    .exclude('.ant-spin-text')
+    .analyze();
+  const criticas = axe.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious');
+  const relatorio = criticas
+    .map((v) => `[${v.impact}] ${v.id}: ${v.help}\n  ${v.nodes.map((n) => n.target.join(' ')).join('\n  ')}`)
+    .join('\n');
+  confere(criticas, `violações críticas em ${path} a ${largura}px:\n${relatorio}`).toHaveLength(0);
+}
+
+/**
+ * Tela sem `preparar`: abre uma vez e troca a largura na mesma página (antes, um login e uma abertura por largura,
+ * 84% do tempo de teste da parte mais lenta do checklist na noturna de 15/12/2026). Vale porque toda leitura de largura da Integra
+ * acompanha a troca (`Grid.useBreakpoint`, `matchMedia` com ouvinte, `ResizeObserver`, `useResponsive` no `resize`).
+ * Tela com `preparar` segue com uma abertura por largura: a troca de tabela para cartões remonta o conteúdo e
+ * perderia o estado montado.
+ */
 test.describe('Integra: telas filhas sem rolagem horizontal e sem violação crítica (axe)', () => {
   for (const tela of TELAS) {
-    for (const largura of [...LARGURAS_INTEGRA, ...(tela.larguras ?? [])]) {
-      test(`${tela.path}${tela.estado ? ` (${tela.estado})` : ''} a ${largura}px`, async ({ page, baseURL }) => {
+    const larguras = [...LARGURAS_INTEGRA, ...(tela.larguras ?? [])];
+    const nome = `${tela.path}${tela.estado ? ` (${tela.estado})` : ''}`;
+    const { preparar } = tela;
+    if (!preparar) {
+      test(`${nome} a ${larguras.join(', ')}px`, async ({ page, baseURL }) => {
+        test.slow();
         const rede = vigiarRede(page, baseURL);
         // A Integra só abre para superusuário, Diretoria e gerente da Superintendência; o seed só tem
         // o superusuário entre eles.
+        await entrar(page, 'superusuario', larguras[0]!);
+        await page.goto(tela.path);
+        for (const largura of larguras) {
+          await test.step(`${largura}px`, async () => {
+            await page.setViewportSize({ width: largura, height: 800 });
+            expect(await verificarTela(page, { marco: tela.marco }, rede), `a tela ${tela.path} não ficou pronta a ${largura}px`).toEqual([]);
+            await medirRolagemEAxe(page, tela.path, largura, true);
+          });
+        }
+      });
+      continue;
+    }
+    for (const largura of larguras) {
+      test(`${nome} a ${largura}px`, async ({ page, baseURL }) => {
+        const rede = vigiarRede(page, baseURL);
         await entrar(page, 'superusuario', largura);
         await page.goto(tela.path);
         expect(await verificarTela(page, { marco: tela.marco }, rede), `a tela ${tela.path} não ficou pronta`).toEqual([]);
-        if (tela.preparar) await tela.preparar(page);
-
-        const medicao = await medirAssentada(page);
-        expect(temProblema(medicao), `[rolagem] ${tela.path} @ ${largura}px — ${resumir(medicao)}`).toBe(false);
-
-        const axe = await new AxeBuilder({ page })
-          .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
-          .exclude('.ant-spin-fullscreen')
-          .exclude('.ant-spin-text')
-          .analyze();
-        const criticas = axe.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious');
-        const relatorio = criticas
-          .map((v) => `[${v.impact}] ${v.id}: ${v.help}\n  ${v.nodes.map((n) => n.target.join(' ')).join('\n  ')}`)
-          .join('\n');
-        expect(criticas, `violações críticas em ${tela.path} a ${largura}px:\n${relatorio}`).toHaveLength(0);
+        await preparar(page);
+        await medirRolagemEAxe(page, tela.path, largura, false);
       });
     }
   }

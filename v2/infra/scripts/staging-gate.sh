@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# staging-gate.sh — roda o staging gate local (build imagens prod + up + migrate + smoke)
-# e, opcionalmente, atualiza um PR com os 3 marcadores + evidencia e marca Ready.
+# staging-gate.sh — build das imagens prod + up + migrate + smoke (8 checks).
+# Desde 15/12/2026 roda sozinho no build do merge (.github/actions/smoke-producao, com
+# --imagens-prontas), antes do push; localmente serve para reproduzir uma falha dele.
 #
 # ISOLADO POR SLOT (#1581): projeto Compose, tag de imagem e portas de host sao derivados
 # de um numero de slot — igual ao stack de dev (worktree-env.sh, #1559/#1576). Dois gates
@@ -12,20 +13,17 @@
 # na raiz do worktree > 0. Reutiliza o MESMO `.dev-slot` do stack de dev, entao um worktree
 # ja marcado com `echo 1 > .dev-slot` isola o gate automaticamente (sem sourcing).
 #
-# Substitui o copia-e-cola manual do gate. Equivale a `make staging-full` (que quebra
-# no Windows GnuWin32 por causa do $(MAKE) recursivo) + a colagem dos marcadores.
+# Equivale a `make staging-full` (que quebra no Windows GnuWin32 por causa do $(MAKE) recursivo).
 #
 # Uso:
 #   v2/infra/scripts/staging-gate.sh                  # so roda o gate; imprime resultado
 #   v2/infra/scripts/staging-gate.sh --slot 2         # forca slot 2 (projeto/portas/tag do slot 2)
 #   v2/infra/scripts/staging-gate.sh --print-config   # imprime a config derivada e sai (nao toca Docker)
-#   v2/infra/scripts/staging-gate.sh --pr 1494        # roda o gate; se 8/8, atualiza PR #1494 + marca Ready
-#   v2/infra/scripts/staging-gate.sh --pr 1494 --no-ready   # atualiza o body mas NAO marca Ready
 #   v2/infra/scripts/staging-gate.sh --keep           # nao derruba a stack no fim (debug)
 #   v2/infra/scripts/staging-gate.sh --imagens-prontas  # usa as imagens ja tagueadas (build da CI), sem buildar
 #
 # Pre-requisitos: Docker rodando; estar no commit/branch que vai virar a imagem
-# (GIT_SHA = HEAD); para --pr, `gh` autenticado.
+# (GIT_SHA = HEAD).
 #
 # NUNCA faz merge. Desde o cutover do ADR-018 (#1530) o merge na main TAMBEM NAO
 # DEPLOYA: o job `deploy` do deploy.yaml esta `if: false`. O merge so faz build+sign.
@@ -33,23 +31,17 @@
 # agente aprender-deployer, na VM01, pega o ponteiro assinado e aplica por digest.
 #
 # Exit codes: 0 ok | 2 precheck | 3 build backend | 4 build frontend | 5 up | 6 migrate
-#             | 7 smoke falhou | 8 sem gh | 9 PR nao encontrado | 10 gh edit falhou
-#             | 11 outro gate no mesmo slot em curso | 64 arg invalido
+#             | 7 smoke falhou | 11 outro gate no mesmo slot em curso | 64 arg invalido
 set -uo pipefail
 
-PR=""
-DO_READY=1
 KEEP=0
 SLOT_ARG=""
 PRINT_CONFIG=0
 IMAGENS_PRONTAS=0
 while [ $# -gt 0 ]; do
   case "$1" in
-    --pr)           PR="${2:-}"; shift 2;;
-    --pr=*)         PR="${1#*=}"; shift;;
     --slot)         SLOT_ARG="${2:-}"; shift 2;;
     --slot=*)       SLOT_ARG="${1#*=}"; shift;;
-    --no-ready)     DO_READY=0; shift;;
     --keep)         KEEP=1; shift;;
     --print-config) PRINT_CONFIG=1; shift;;
     --imagens-prontas) IMAGENS_PRONTAS=1; shift;;
@@ -179,50 +171,8 @@ PYTHON=python bash scripts/smoke_test_staging.sh | tee "$LOG"
 SMOKE=${PIPESTATUS[0]}
 
 if [ "$SMOKE" -ne 0 ] || ! grep -q "ALL 8 CHECKS PASSED" "$LOG"; then
-  fail "smoke NAO passou (exit=$SMOKE) — PR nao sera tocado" 7
+  fail "smoke NAO passou (exit=$SMOKE)" 7
 fi
 echo "[gate] ✅ ALL 8 CHECKS PASSED"
 
-# ---------- atualizar PR (opcional) ----------
-if [ -z "$PR" ]; then
-  echo "[gate] sem --pr: gate verde, nada a atualizar."
-  exit 0
-fi
-
-command -v gh >/dev/null 2>&1 || fail "gh (GitHub CLI) nao encontrado / nao no PATH" 8
-
-# Evidencia = bloco de resultados do smoke, sem codigos ANSI.
-EVID="$(sed 's/\x1b\[[0-9;]*m//g' "$LOG" | awk '/STAGING GATE SMOKE TEST RESULTS/{c=1} c{print} /ALL 8 CHECKS PASSED/{exit}')"
-SHA="$(git rev-parse --short HEAD)"
-SENTINEL="<!-- staging-gate-auto -->"
-
-# Body atual SEM o bloco auto anterior (idempotente em re-runs).
-CUR="$(gh pr view "$PR" --json body -q .body 2>/dev/null)" || fail "PR #$PR nao encontrado (gh autenticado?)" 9
-BASE="$(printf '%s\n' "$CUR" | awk -v s="$SENTINEL" 'index($0,s){exit} {print}')"
-
-NEWBODY="$(mktemp)"
-{
-  printf '%s\n' "$BASE"
-  printf '%s\n' "$SENTINEL"
-  echo "## Staging gate"
-  echo
-  echo "- [x] make staging-full executado com sucesso (8/8 PASS)"
-  echo "- [x] Evidencia anexada no PR"
-  echo
-  echo "Evidencia (gate local, commit \`$SHA\`, slot \`$SLOT\` / projeto \`$PROJECT_STAGING\`):"
-  echo
-  echo '```'
-  printf '%s\n' "$EVID"
-  echo '```'
-} > "$NEWBODY"
-
-gh pr edit "$PR" --body-file "$NEWBODY" >/dev/null || { rm -f "$NEWBODY"; fail "gh pr edit" 10; }
-rm -f "$NEWBODY"
-echo "[gate] ✅ body do PR #$PR atualizado (3 marcadores + evidencia)"
-
-if [ "$DO_READY" -eq 1 ]; then
-  if gh pr ready "$PR" >/dev/null 2>&1; then echo "[gate] ✅ PR #$PR marcado Ready"; else echo "[gate] PR #$PR ja estava Ready (ou nada a mudar)"; fi
-fi
-
-echo "[gate] pronto. Merge final (squash) e MANUAL. O merge NAO deploya (ADR-018): so build+sign."
-echo "[gate] para levar a prod: gh workflow run promote.yml -f release=<tag>  (gate 'production' pede aprovacao)."
+exit 0

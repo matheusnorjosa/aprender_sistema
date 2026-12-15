@@ -6,7 +6,7 @@
  */
 
 import { fetchAPI, fetchBlob, buildUrl, type QueryParams } from './config';
-import type { GCalStatus, ID, PaginatedResponse } from '../types';
+import type { FluxoType, GCalStatus, ID, PaginatedResponse } from '../types';
 import type { CurrentUser } from '../types/usuario';
 
 /**
@@ -19,6 +19,23 @@ import type { CurrentUser } from '../types/usuario';
 export interface MeEventParticipante {
   role: string;
   nome: string;
+}
+
+/** Por que o evento está em "Meus Eventos" (`meu_papel` do backend). */
+export type MeuPapel = 'criei' | 'criei_participo' | 'responsavel' | 'participo' | 'setor';
+
+/**
+ * O que dá para fazer na linha que a pessoa criou ou em que é a coordenadora responsável. Quem decide é o
+ * servidor: `pode_editar` é o teste do PATCH e `pode_excluir`, o do DELETE.
+ */
+export interface AcoesDoEvento {
+  pode_editar: boolean;
+  pode_excluir: boolean;
+  motivo_de_nao_excluir: string | null;
+  pode_tirar_do_google: boolean;
+  exclui_marcando_cancelado: boolean;
+  fluxo: FluxoType;
+  external_event_id: string | null;
 }
 
 export interface MeEvent {
@@ -40,9 +57,13 @@ export interface MeEvent {
   meet_link: string | null;
   status: 'aprovado' | 'pendente' | 'reprovado';
   // CON-08 B: o evento segue aprovado, mas foi cancelado na agenda ("(CANCELADO)" no título do Google).
-  cancelado_na_agenda?: boolean;
+  cancelado_na_agenda: boolean;
   // Com a marca, diz se o Google já confirmou o cancelamento (revisão da rodada 6).
-  gcal_status?: GCalStatus;
+  gcal_status: GCalStatus;
+  publicado_fora_do_sistema: boolean;
+  meu_papel: MeuPapel;
+  /** null nas linhas em que a pessoa só participa ou acompanha o setor. */
+  acoes: AcoesDoEvento | null;
 }
 
 /**
@@ -51,13 +72,14 @@ export interface MeEvent {
 export interface MeEventsFilters {
   page?: number;
   page_size?: number;
+  /** Busca e status valem para a lista toda; o servidor só restringe o que a pessoa já vê. */
+  q?: string;
+  status?: MeEvent['status'];
 }
 
 /**
- * Lista eventos em que o usuário autenticado é participante.
- *
- * Backend filtra `participations__usuario=request.user` + `status="aprovado"`,
- * ordenado por `-inicio` (mais recente primeiro).
+ * A lista "Meus Eventos" do usuário autenticado (quem vê o quê: `scope_meus_eventos` no backend),
+ * ordenada por `-inicio` (mais recente primeiro).
  *
  * @param filters - Paginação opcional
  * @returns Página de eventos no formato DRF padrão

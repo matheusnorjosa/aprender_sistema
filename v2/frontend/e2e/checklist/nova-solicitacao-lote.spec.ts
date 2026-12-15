@@ -5,7 +5,7 @@
  * contra o backend real.
  *
  * 1. **Canônica**: o coordenador (coord_vidas) cria 2 eventos de projetos diferentes (um SUPER, um
- *    NAO_SUPER) num clique em "Criar 2 eventos"; os dois aparecem em Minhas Solicitações.
+ *    NAO_SUPER) num clique em "Criar 2 eventos"; os dois aparecem em Meus Eventos.
  * 2. **Borda (choque)**: a mesma pessoa no mesmo horário, no mesmo projeto, nos 2 cartões. Quem
  *    confere é o servidor: os 2 cartões ficam vermelhos com o motivo e nada é criado. Com os erros
  *    à vista, a 360 px a página não rola na horizontal.
@@ -111,7 +111,7 @@ async function abrirNovaSolicitacao(page: Page, largura: number): Promise<void> 
   await expect(cartao(page, 1)).toBeVisible({ timeout: 15_000 });
 }
 
-test('canônica: 2 eventos de projetos diferentes num envio só, e os 2 em Minhas Solicitações', async ({ page }) => {
+test('canônica: 2 eventos de projetos diferentes num envio só, e os 2 em Meus Eventos', async ({ page }) => {
   test.setTimeout(90_000);
   const dia = diaDistante();
   const criados: number[] = [];
@@ -145,9 +145,9 @@ test('canônica: 2 eventos de projetos diferentes num envio só, e os 2 em Minha
     criados.push(...corpo.eventos.map((e) => e.id));
     expect(corpo.eventos.map((e) => e.status)).toEqual(['pendente', 'aprovado']);
 
-    await expect(page).toHaveURL(/\/solicitacoes\/minhas$/);
+    await expect(page).toHaveURL(/\/solicitacoes\/meus-eventos$/);
     await expect(page.getByText('2 eventos criados (1 vai para aprovação)')).toBeVisible();
-    // Minhas Solicitações ordena do mais distante para o mais próximo: os 2 estão na 1ª página.
+    // Meus Eventos ordena do mais distante para o mais próximo: os 2 estão na 1ª página.
     for (const id of criados) {
       await expect(page.locator(`tr[data-row-key="${id}"]`)).toBeVisible();
     }

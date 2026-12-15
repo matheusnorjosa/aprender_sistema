@@ -17,12 +17,19 @@ Regra:
 - GESTORA não-global (papel GERENTE vigente, `_e_gestora`): as gerências onde ela é GERENTE (PR 9; C9
   da auditoria) + as próprias.
 - APOIO (`publish_setor_solicitacao`): as aprovadas das gerências onde é APOIO + as próprias (soma-se
-  ao alcance da gestora, se ela também for GERENTE em outra gerência). Não edita a de outra pessoa;
-  exclui só a que já está no Google (decisão do dono, 27/10: `EscritaEmSolicitacao.apoio_pode_excluir_do_google`).
+  ao alcance da gestora, se ela também for GERENTE em outra gerência). Sem a permissão de publicar, só as
+  próprias. Não edita a de outra pessoa; exclui só a que já está no Google (decisão do dono, 27/10:
+  `EscritaEmSolicitacao.apoio_pode_excluir_do_google`).
 - DEMAIS (Coordenador etc.): apenas as próprias.
 - PRÓPRIAS (`q_das_proprias`): as que criou e, com a capacidade de editar, aquelas em que é o coordenador
   responsável (FK `coordenador`) e COORDENADOR vigente na gerência do projeto (decisão de Matheus,
   14/12/2026). Os demais coordenadores não contam.
+
+"Meus Eventos" (`scope_meus_eventos`, 14/12/2026) é outra lista, sem a visão global: as próprias
+(`q_das_proprias`), o aprovado em que a pessoa é nomeada responsável sem poder de coordenar a gerência, o
+aprovado em que participa, tudo da gerência onde é GERENTE e o aprovado da gerência onde é APOIO, com ou sem
+`publish_setor_solicitacao`. Essa diferença do APOIO é deliberada: `scope_solicitacoes` é o escopo de toda a
+API de solicitações e segue pedindo a permissão.
 
 PR 9 (16/10/2026): o alcance é a gerência do PROJETO (`projeto.gerencia_id`), nunca o texto do setor
 (o lint V006 proíbe o setor nos arquivos de escopo). Cada superfície conta só o papel vigente certo em
@@ -46,9 +53,9 @@ from collections.abc import Sequence
 from functools import cached_property
 from typing import Any
 
-from django.db.models import Q, QuerySet
+from django.db.models import Exists, OuterRef, Q, QuerySet
 
-from apps.core.models import EquipeGerencia
+from apps.core.models import EquipeGerencia, Participation
 from apps.core.rbac.helpers import GERENCIA_APROVADORA_NOME
 from apps.core.rbac.policies import (
     ESCOPO_SUPERINTENDENCIA_PROJETO_Q,
@@ -129,12 +136,44 @@ def scope_solicitacoes(qs: QuerySet, user: Any) -> QuerySet:
     # não expor PII de eventos pendentes/reprovados de terceiros. PR 9: a gerência do evento é
     # `projeto.gerencia_id` (antes era o texto do setor do projeto). Soma-se ao da gestora (GERENTE
     # em A e APOIO em B publica em B). Tier de LEITURA apenas: `user_can_access_solicitacao` (edição)
-    # NÃO muda.
+    # NÃO muda. A guarda fica AQUI de propósito: este é o escopo de toda a API de solicitações (lista,
+    # detalhe, busca nas observações); a lista "Meus Eventos" (`scope_meus_eventos`) mostra o aprovado do
+    # setor à Apoio sem ela, e isso não abre a leitura completa.
     if user_has_any_perm(user, "publish_setor_solicitacao"):
         apoio = _gerencias_de_apoio(user)
         if apoio:
             filtro |= Q(projeto__gerencia_id__in=apoio, status="aprovado")
     return qs.filter(filtro)
+
+
+# Papéis de participação que põem o evento em "Meus Eventos" (05/11/2026). COORDENADOR não entra: a
+# responsável é a FK `coordenador`, e quem só cadastrou para outra pessoa não participa.
+_PAPEIS_DE_PARTICIPANTE = (
+    Participation.Role.FORMADOR,
+    Participation.Role.COORD_ACOMPANHA,
+    Participation.Role.CONVIDADO,
+)
+
+
+def scope_meus_eventos(qs: QuerySet, user: Any) -> QuerySet:
+    """A lista "Meus Eventos" (14/12/2026), anotada com `participa`, sem repetir evento.
+
+    Não passa por `user_is_solicitacao_global`: superusuário, Controle e DAT veem aqui só o que é deles
+    ou o que um vínculo de GERENTE ou APOIO alcança.
+    """
+    participacao = Participation.objects.filter(
+        solicitacao=OuterRef("pk"), usuario=user, role__in=_PAPEIS_DE_PARTICIPANTE
+    )
+    # GERENTE é o ramo de `scope_solicitacoes`; o de APOIO é o mesmo, sem a guarda de `publish_setor_solicitacao`.
+    # Nomeado responsável sem poder (sem vínculo de COORDENADOR vigente na gerência do projeto, ou sem a capacidade
+    # de editar) só vê o APROVADO: o pendente e o reprovado são de quem tem a gerência.
+    return qs.annotate(participa=Exists(participacao)).filter(
+        q_das_proprias(user)
+        | Q(coordenador=user, status="aprovado")
+        | Q(participa=True, status="aprovado")
+        | Q(projeto__gerencia_id__in=_gerencias_da_gestora(user))
+        | Q(projeto__gerencia_id__in=_gerencias_de_apoio(user), status="aprovado")
+    )
 
 
 def _gerencias_de_apoio(user: Any) -> set[int]:

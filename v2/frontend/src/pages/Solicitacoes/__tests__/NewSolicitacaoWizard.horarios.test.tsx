@@ -144,7 +144,7 @@ const PROJETO_1 = { id: 101, label: 'Projeto 1', fluxo: 'NAO_SUPER', responsavel
 const PERGUNTA_AVALIAR = 'Você pretende avaliar o formador nesse evento?';
 
 function abrir() {
-  return renderNoRoteador(<NewSolicitacaoWizard />, { em: '/solicitacoes/nova', antes: ['/solicitacoes/minhas'] });
+  return renderNoRoteador(<NewSolicitacaoWizard />, { em: '/solicitacoes/nova', antes: ['/solicitacoes/meus-eventos'] });
 }
 
 const botaoCriar = (): HTMLElement => botaoDoTexto(/^Criar /);

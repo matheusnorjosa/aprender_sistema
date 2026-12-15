@@ -135,13 +135,13 @@ test.describe('Sem rolagem horizontal: controles das pré-condições (tela queb
     const rede = vigiarRede(page, baseURL);
     await entrar(page, 'coordenador', 1280);
     await page.route(
-      (url) => url.pathname === '/api/solicitacoes/',
+      (url) => url.pathname === '/api/me/events/',
       (r) => r.fulfill({ status: 403, contentType: 'application/json', body: '{"detail":"controle"}' })
     );
-    await page.goto('/solicitacoes/minhas');
-    const problemas = (await verificarTela(page, rota('/solicitacoes/minhas'), rede, CONTROLE)).join('\n');
+    await page.goto('/solicitacoes/meus-eventos');
+    const problemas = (await verificarTela(page, rota('/solicitacoes/meus-eventos'), rede, CONTROLE)).join('\n');
     expect(problemas).toContain(`dados: nenhum ".ant-table-row" com "${TEXTOS_DO_SEED.municipio}" visível`);
-    expect(problemas).toContain('requisição com falha: 403 /api/solicitacoes/');
+    expect(problemas).toContain('requisição com falha: 403 /api/me/events/');
   });
 
   test('erro da própria página (Result "Erro ao carregar"): erro na tela', async ({ page, baseURL }) => {

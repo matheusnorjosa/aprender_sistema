@@ -392,7 +392,7 @@ describe('NewSolicitacaoWizard — responsável e perguntas (05/10/2026)', { tim
 
   // Item 36: sair da tela com algo preenchido pergunta; depois do envio com sucesso, não
   // (o que foi preenchido virou a solicitação).
-  test('depois de enviar com sucesso, vai para Minhas Solicitações sem perguntar', async () => {
+  test('depois de enviar com sucesso, vai para Meus Eventos sem perguntar', async () => {
     const confirmar = vi.spyOn(Modal, 'confirm');
     const router = renderWizard();
     await preencherEvento();
@@ -400,7 +400,7 @@ describe('NewSolicitacaoWizard — responsável e perguntas (05/10/2026)', { tim
     responder(AVALIAR, 'Não');
     fireEvent.click(criar());
 
-    await waitFor(() => expect(enderecoAtual(router)).toBe('/solicitacoes/minhas'));
+    await waitFor(() => expect(enderecoAtual(router)).toBe('/solicitacoes/meus-eventos'));
     expect(confirmar).not.toHaveBeenCalled();
     confirmar.mockRestore();
   });

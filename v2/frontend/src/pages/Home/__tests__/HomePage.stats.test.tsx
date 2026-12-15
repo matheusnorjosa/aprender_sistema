@@ -47,7 +47,7 @@ describe('Página Inicial — números', { timeout: 20000 }, () => {
 
     expect(await screen.findByText(MSG_ERRO)).toBeInTheDocument();
     expect(valorDoKpi('Aprovações Pendentes')).toBe('—');
-    expect(valorDoKpi('Minhas Solicitações')).toBe('—');
+    expect(valorDoKpi('Meus pedidos')).toBe('—');
     expect(valorDoKpi('Eventos Futuros')).toBe('—');
     expect(container.querySelector('.ant-badge')).toBeNull();
     // Os atalhos seguem lá.

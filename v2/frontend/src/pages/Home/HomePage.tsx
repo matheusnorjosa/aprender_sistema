@@ -18,7 +18,6 @@ import {
   TeamOutlined,
   CalendarOutlined,
   FileTextOutlined,
-  ShoppingOutlined,
   SafetyOutlined,
 } from '@ant-design/icons';
 import { getHomeStats } from '../../api/stats';
@@ -136,7 +135,7 @@ export default function HomePage(): JSX.Element {
   const canAccessApprovals = caps.canAccessApprovals;
   // E2: "Desempenho da Equipe" leva a /dashboards/equipe (view_team_dashboard).
   const podeVerDesempenho = caps.canViewTeamDashboard;
-  // E1: "Enviar" e "Minhas Solicitações" levam a rotas de create_solicitation.
+  // E1: "Enviar Solicitação" e o KPI "Meus pedidos" seguem create_solicitation.
   const podeCriarSolicitacao = caps.canCreateSolicitation;
 
   return (
@@ -237,30 +236,23 @@ export default function HomePage(): JSX.Element {
           <AccessCard
             icon={<CalendarOutlined />}
             title="Meus Eventos"
-            description="Eventos aprovados em que você participa."
+            description={
+              podeCriarSolicitacao
+                ? 'Os eventos que você criou e os de que participa.'
+                : 'Eventos aprovados em que você participa.'
+            }
             link="/solicitacoes/meus-eventos"
           />
         </Col>
         {podeCriarSolicitacao && (
-          <>
-            <Col xs={24} sm={12} md={8}>
-              <AccessCard
-                icon={<FileTextOutlined />}
-                title="Enviar Solicitação"
-                description="Criar uma nova solicitação de evento."
-                link="/solicitacoes/nova"
-              />
-            </Col>
-            <Col xs={24} sm={12} md={8}>
-              <AccessCard
-                icon={<ShoppingOutlined />}
-                title="Minhas Solicitações"
-                description="Ver suas solicitações e itens submetidos."
-                link="/solicitacoes/minhas"
-                badge={stats?.myRequests}
-              />
-            </Col>
-          </>
+          <Col xs={24} sm={12} md={8}>
+            <AccessCard
+              icon={<FileTextOutlined />}
+              title="Enviar Solicitação"
+              description="Criar uma nova solicitação de evento."
+              link="/solicitacoes/nova"
+            />
+          </Col>
         )}
       </Row>
 
@@ -282,7 +274,7 @@ export default function HomePage(): JSX.Element {
           {podeCriarSolicitacao && (
             <Col xs={24} sm={8}>
               <Statistic
-                title="Minhas Solicitações"
+                title="Meus pedidos"
                 value={stats?.myRequests ?? SEM_NUMERO}
                 prefix={<FileTextOutlined />}
               />

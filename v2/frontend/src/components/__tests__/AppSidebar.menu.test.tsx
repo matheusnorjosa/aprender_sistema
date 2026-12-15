@@ -98,7 +98,7 @@ type DashboardsChild = (typeof DASHBOARDS_CHILDREN)[number];
 
 const DAT_CHILDREN = ['Administração', 'Cadastros', 'Importações', 'Registros de Turmas', 'Feedbacks'] as const;
 const CONTROLE_CHILDREN = ['Ações', 'Compras', 'Coordenadores', 'Plano Anual', 'Pré-agenda'] as const;
-const SOLICITACOES_CHILDREN = ['Minhas Solicitações', 'Nova Solicitação', 'Publicar na agenda'] as const;
+const SOLICITACOES_CHILDREN = ['Nova Solicitação', 'Publicar na agenda'] as const;
 
 interface ActorSnapshot {
   actor: NomeDoAtor;
@@ -147,7 +147,7 @@ const ACTORS: ActorSnapshot[] = [
     expectedDatChildren: ['Administração', 'Cadastros', 'Registros de Turmas', 'Feedbacks'],
     expectedControleChildren: TODO_O_CONTROLE,
     // Sem "Publicar na agenda" (é da Apoio de Coordenação, `publish_setor_solicitacao`).
-    expectedSolicitacoesChildren: ['Minhas Solicitações', 'Nova Solicitação'],
+    expectedSolicitacoesChildren: ['Nova Solicitação'],
   },
   {
     // PR 12a: vínculo EQUIPE na gerência CONTROLE; o pacote aprova (D1 de 06/10).
@@ -194,7 +194,7 @@ const ACTORS: ActorSnapshot[] = [
     expectedDashboardsChildren: [],
     expectedDatChildren: [],
     expectedControleChildren: [],
-    expectedSolicitacoesChildren: ['Minhas Solicitações', 'Nova Solicitação'],
+    expectedSolicitacoesChildren: ['Nova Solicitação'],
   },
   {
     actor: 'Gerente pedagógico (Vidas)',
@@ -209,7 +209,7 @@ const ACTORS: ActorSnapshot[] = [
     expectedDashboardsChildren: [],
     expectedDatChildren: [],
     expectedControleChildren: [],
-    expectedSolicitacoesChildren: ['Minhas Solicitações', 'Nova Solicitação'],
+    expectedSolicitacoesChildren: ['Nova Solicitação'],
   },
   {
     actor: 'Coordenador',
@@ -224,7 +224,7 @@ const ACTORS: ActorSnapshot[] = [
     expectedDashboardsChildren: [],
     expectedDatChildren: [],
     expectedControleChildren: [],
-    expectedSolicitacoesChildren: ['Minhas Solicitações', 'Nova Solicitação'],
+    expectedSolicitacoesChildren: ['Nova Solicitação'],
   },
   {
     actor: 'Apoio de Coordenação',
@@ -463,7 +463,7 @@ describe('AppSidebar — personas por vínculo ≡ grupo (PR 7)', () => {
 describe('AppSidebar — "Publicar na agenda" (#1656)', () => {
   const APOIO_POLICIES = ['create_solicitation', 'publish_setor_solicitacao'];
 
-  test('Apoio de Coordenação vê Minhas, Nova e Publicar na agenda (→ /solicitacoes/publicacao)', () => {
+  test('Apoio de Coordenação vê Nova e Publicar na agenda (→ /solicitacoes/publicacao)', () => {
     renderSidebar(APOIO_POLICIES);
     expect(getSolicitacoesChildren()).toEqual(SOLICITACOES_CHILDREN);
     expect(
@@ -471,9 +471,9 @@ describe('AppSidebar — "Publicar na agenda" (#1656)', () => {
     ).toBe('/solicitacoes/publicacao');
   });
 
-  test('Coordenador (só create_solicitation) continua com Minhas e Nova', () => {
+  test('Coordenador (só create_solicitation) continua com Nova', () => {
     renderSidebar(['create_solicitation']);
-    expect(getSolicitacoesChildren()).toEqual(['Minhas Solicitações', 'Nova Solicitação']);
+    expect(getSolicitacoesChildren()).toEqual(['Nova Solicitação']);
   });
 
   test('só publish_setor_solicitacao: o submenu aparece, só com Publicar na agenda', () => {

@@ -8,9 +8,14 @@ const { listSolicitacoesMock, deleteSolicitacaoMock } = vi.hoisted(() => ({
 }));
 
 vi.mock('../../../api/solicitacoes', () => ({
-  listSolicitacoes: listSolicitacoesMock,
   deleteSolicitacao: deleteSolicitacaoMock,
 }));
+
+// A lista passou a ler /me/events/ (14/12/2026): as linhas destes testes chegam por lá, como quem criou.
+vi.mock('../../../api/me', async () => {
+  const { comoMeusEventos } = await import('../../../test/meuEvento');
+  return { getMyEvents: async (filtros: unknown) => comoMeusEventos(await listSolicitacoesMock(filtros)) };
+});
 
 vi.mock('../../../components/MeetLink', () => ({
   MeetLink: ({ href }: { href: string | null }) =>
@@ -18,12 +23,16 @@ vi.mock('../../../components/MeetLink', () => ({
 }));
 
 import MySolicitacoesPage from '../MySolicitacoesPage';
+import { ComAcesso } from '../../../test/comAcesso';
+import { definirLarguraTela } from '../../../test/larguraTela';
 import type { Solicitacao } from '../../../types';
 
 function renderPage() {
   return render(
     <MemoryRouter>
-      <MySolicitacoesPage />
+      <ComAcesso policies={['create_solicitation']}>
+        <MySolicitacoesPage />
+      </ComAcesso>
     </MemoryRouter>
   );
 }
@@ -74,17 +83,10 @@ describe('MySolicitacoesPage', () => {
     deleteSolicitacaoMock.mockReset();
   });
 
-  test('renderiza o título da página', async () => {
-    listSolicitacoesMock.mockResolvedValueOnce({ count: 0, next: null, previous: null, results: [] });
-    renderPage();
-    expect(
-      await screen.findByRole('heading', { name: /minhas solicitações/i })
-    ).toBeInTheDocument();
-  });
-
   // Contrato FE↔BE: as colunas Município/Projeto/Tipo exibem os campos planos
   // `municipio_nome`/`projeto_nome`/`tipo_evento_nome` do serializer, não o objeto aninhado.
   test('exibe município, projeto e tipo a partir dos campos *_nome do serializer', async () => {
+    definirLarguraTela(1600); // Tipo entra na linha a partir daqui
     listSolicitacoesMock.mockResolvedValueOnce({
       count: 1,
       next: null,
@@ -165,8 +167,8 @@ describe('MySolicitacoesPage — total da lista', { timeout: 20000 }, () => {
   });
 
   test.each([
-    [1, 'Total: 1 solicitação'],
-    [2, 'Total: 2 solicitações'],
+    [1, 'Total: 1 evento'],
+    [2, 'Total: 2 eventos'],
   ])('o total concorda com o número (%i)', async (quantos, texto) => {
     listSolicitacoesMock.mockResolvedValue({
       count: quantos,

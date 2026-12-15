@@ -706,7 +706,7 @@ export default function EditSolicitacaoPage(): JSX.Element {
       } else {
         message.success('Solicitação atualizada com sucesso!');
       }
-      void navigate('/solicitacoes/minhas');
+      void navigate('/solicitacoes/meus-eventos');
     } catch (err) {
       logger.error('Erro ao atualizar solicitação:', err);
       const apiErr = err as ApiErrorResponse;
@@ -768,8 +768,8 @@ export default function EditSolicitacaoPage(): JSX.Element {
           title="Erro ao carregar"
           subTitle={error}
           extra={[
-            <Button key="back" onClick={() => navigate('/solicitacoes/minhas')}>
-              Voltar para Solicitações
+            <Button key="back" onClick={() => navigate('/solicitacoes/meus-eventos')}>
+              Voltar para Meus Eventos
             </Button>,
           ]}
         />
@@ -786,7 +786,7 @@ export default function EditSolicitacaoPage(): JSX.Element {
         <Card>
           <Button
             icon={<ArrowLeftOutlined />}
-            onClick={() => navigate('/solicitacoes/minhas')}
+            onClick={() => navigate('/solicitacoes/meus-eventos')}
             className="mb-4"
           >
             Voltar
@@ -808,7 +808,7 @@ export default function EditSolicitacaoPage(): JSX.Element {
       <Card>
         <Button
           icon={<ArrowLeftOutlined />}
-          onClick={() => navigate('/solicitacoes/minhas')}
+          onClick={() => navigate('/solicitacoes/meus-eventos')}
           className="mb-4"
         >
           Voltar
@@ -1109,7 +1109,7 @@ export default function EditSolicitacaoPage(): JSX.Element {
           )}
 
           <div className="flex flex-wrap gap-2 justify-end">
-            <Button onClick={() => navigate('/solicitacoes/minhas')}>
+            <Button onClick={() => navigate('/solicitacoes/meus-eventos')}>
               Cancelar
             </Button>
             <Button

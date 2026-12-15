@@ -341,7 +341,7 @@ describe('NewSolicitacaoWizard - sair do assistente (item 36)', { timeout: 20000
     </>,
     { em: NOVA, antes },
   );
-  const sair = () => botaoDoTexto(/Voltar para Minhas Solicitações/i);
+  const sair = () => botaoDoTexto(/Voltar para Meus Eventos/i);
   const preencher = async (): Promise<void> => {
     fireEvent.click(await waitFor(() => botaoDoTexto('Busque ou selecione um projeto')));
   };
@@ -359,12 +359,12 @@ describe('NewSolicitacaoWizard - sair do assistente (item 36)', { timeout: 20000
     });
   };
 
-  test('sem nada preenchido, o botão do topo sai direto para Minhas Solicitações', async () => {
+  test('sem nada preenchido, o botão do topo sai direto para Meus Eventos', async () => {
     const confirmar = espiarAviso();
     const { router } = abrir();
     await waitFor(() => botaoDoTexto('Busque ou selecione um projeto'));
     fireEvent.click(sair());
-    await waitFor(() => expect(enderecoAtual(router)).toBe('/solicitacoes/minhas'));
+    await waitFor(() => expect(enderecoAtual(router)).toBe('/solicitacoes/meus-eventos'));
     expect(confirmar).not.toHaveBeenCalled();
     confirmar.mockRestore();
   });
@@ -387,7 +387,7 @@ describe('NewSolicitacaoWizard - sair do assistente (item 36)', { timeout: 20000
     expect(enderecoAtual(router)).toBe(NOVA);
 
     responder(confirmar, 'onOk');
-    await waitFor(() => expect(enderecoAtual(router)).toBe('/solicitacoes/minhas'));
+    await waitFor(() => expect(enderecoAtual(router)).toBe('/solicitacoes/meus-eventos'));
     expect(confirmar).toHaveBeenCalledTimes(1);
     confirmar.mockRestore();
   });

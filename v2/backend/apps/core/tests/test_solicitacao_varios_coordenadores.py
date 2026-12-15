@@ -680,10 +680,17 @@ def _meus_eventos(usuario) -> list[int]:
     return [e["id"] for e in resp.data["results"]]
 
 
+def _meu_papel(usuario, sol_id) -> str:
+    resp = _client(usuario).get("/api/me/events/")
+    assert resp.status_code == 200, resp.data
+    return next(e["meu_papel"] for e in resp.data["results"] if e["id"] == sol_id)
+
+
 class TestQuemCadastrouParaOutraPessoa:
     """Decisão do dono (05/11/2026): quem só cadastrou o evento para outro responsável não é coordenador
     dele. A criação não grava a linha COORDENADOR de quem cria quando o responsável é outro; a troca de
-    responsável apaga a do antigo, mesmo que tenha sido ele quem criou."""
+    responsável apaga a do antigo, mesmo que tenha sido ele quem criou. Desde 14/12/2026 "Meus Eventos"
+    junta o que a pessoa criou: quem cadastrou vê o evento como "criei", sem virar participante."""
 
     def _apoio(self, c):
         return _pessoa("APOIO", c["projeto"].gerencia, "Apoio")
@@ -695,13 +702,13 @@ class TestQuemCadastrouParaOutraPessoa:
         assert _papeis(r.data["id"], apoio) == set()
         assert _papeis(r.data["id"], c["coord"]) == {"COORDENADOR"}
 
-    def test_apoio_criou_com_outro_responsavel_nao_ve_em_meus_eventos_nem_e_convidado(self, c):
+    def test_apoio_criou_com_outro_responsavel_ve_como_quem_criou_e_nao_e_convidado(self, c):
         apoio = self._apoio(c)
         r = _post(apoio, _payload(c, coordenador=c["coord"].id))
         assert r.status_code == 201, r.data
         assert r.data["status"] == "aprovado"
-        assert r.data["id"] not in _meus_eventos(apoio)
-        assert r.data["id"] in _meus_eventos(c["coord"])
+        assert _meu_papel(apoio, r.data["id"]) == "criei"
+        assert _meu_papel(c["coord"], r.data["id"]) == "responsavel"
         assert r.data["id"] in _meus_eventos(c["formador"])
         emails = {a["email"] for a in build_attendees_for_solicitacao(Solicitacao.objects.get(pk=r.data["id"]))}
         assert apoio.email.lower() not in emails
@@ -732,7 +739,7 @@ class TestQuemCadastrouParaOutraPessoa:
         assert resp.status_code == 200, resp.data
         assert _papeis(sol_id, c["coord"]) == set()
         assert _papeis(sol_id, c["c2"]) == {"COORDENADOR"}
-        assert sol_id not in _meus_eventos(c["coord"])
+        assert _meu_papel(c["coord"], sol_id) == "criei"
 
     def test_evento_antigo_sem_responsavel_trocar_tira_a_linha_de_quem_criou(self, c):
         """Sem `coordenador` gravado, o responsável era quem criou: a troca apaga a linha dele."""

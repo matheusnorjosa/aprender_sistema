@@ -158,7 +158,8 @@ def _ja_decidido(sol) -> None:
 # nome: (campos do evento, decisão registrada, status do PATCH, status do DELETE)
 LIMITES: dict[str, tuple[dict[str, Any], bool, int, int]] = {
     "livre": ({}, False, 200, 204),
-    "no_google": ({"gcal_status": "PUBLISHED", "external_event_id": "evt-r-1"}, False, 400, 400),
+    # Desde 11/12/2026 o evento no Google se edita (fica com a atualização pendente); excluir segue com quem publica.
+    "no_google": ({"gcal_status": "PUBLISHED", "external_event_id": "evt-r-1"}, False, 200, 400),
     "sincronizando": ({"gcal_status": "PENDING"}, False, 400, 400),
     "reprovado": ({"status": "reprovado"}, True, 400, 400),
     "decidido": ({}, True, 200, 400),

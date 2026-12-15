@@ -90,7 +90,7 @@ docker exec aprender_dev-web-1 python manage.py seed_e2e_users
 docker exec aprender_dev-web-1 python manage.py cleanup_e2e_data
 ```
 
-Em CI o E2E roda com `INCLUDE_DEV_TOOLS=true` + `DEBUG_E2E=true` (ver `.github/workflows/frontend-ci.yml`). O `FreezeTimeMiddleware` congela `timezone.now()` quando a request envia o header `X-E2E-Frozen-Time` (consumido pela fixture `v2/frontend/e2e/fixtures/time.ts`).
+Nenhum job da CI liga `DEBUG_E2E`: o `frontend-ci.yml` não roda E2E, e o checklist da CI noturna não manda o header. O `FreezeTimeMiddleware` congela `timezone.now()` quando a request envia o header `X-E2E-Frozen-Time`; quem o mandava era a fixture de tempo dos journeys do frontend, apagada com eles em 15/12/2026.
 
 ## Fluxos principais
 

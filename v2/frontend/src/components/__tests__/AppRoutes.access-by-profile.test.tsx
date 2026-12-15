@@ -7,7 +7,7 @@
  * mensagem precisa ser genérica ("Recurso indisponível" — OWASP: não
  * vazar nome de policy/recurso).
  *
- * 10 atores canônicos × 19 rotas críticas = matriz declarativa.
+ * 10 atores canônicos × 21 rotas críticas = matriz declarativa.
  *
  * Foco: gate de rota. Conteúdo da página é responsabilidade dos testes
  * próprios. Mockamos APIs internas para evitar fetch real.
@@ -100,6 +100,13 @@ vi.mock('../../pages/DATModule/ComprasPage', () => ({
 vi.mock('../../pages/Solicitacoes/PublicacaoSetorPage', () => ({
   default: () => 'PUBLICACAO_PAGE',
 }));
+// Idem para Nova Solicitação e Minhas Solicitações (/solicitacoes/nova, /solicitacoes/minhas).
+vi.mock('../../pages/Solicitacoes/NewSolicitacaoWizard', () => ({
+  default: () => 'NOVA_PAGE',
+}));
+vi.mock('../../pages/Solicitacoes/MySolicitacoesPage', () => ({
+  default: () => 'MINHAS_PAGE',
+}));
 
 // ============================================================================
 // Setup
@@ -151,6 +158,8 @@ const CRITICAL_ROUTES = [
   '/solicitacoes/disponibilidade',
   '/solicitacoes/bloqueios',
   '/solicitacoes/deslocamentos',
+  '/solicitacoes/nova',
+  '/solicitacoes/minhas',
   EDITAR,
   '/controle/acoes',
   '/controle/compras',
@@ -189,6 +198,9 @@ const ESCOPO = {
   '/solicitacoes/deslocamentos': true,
 } as const;
 
+/** Nova Solicitação e Minhas Solicitações: a policy create_solicitation (o Formador não tem). */
+const CRIAR = { '/solicitacoes/nova': true, '/solicitacoes/minhas': true } as const;
+
 /** Integra (24/11/2026, Q9): a página e as sub-rotas, pela policy access_integra. */
 const INTEGRA = { '/integra': true, '/integra/ica': true } as const;
 
@@ -207,6 +219,7 @@ const ACTORS: ActorSnapshot[] = [
       '/mapa-brasil': true, // o seed dá view_map_metrics ao DAT
       ...ESCOPO,
       [EDITAR]: true,
+      ...CRIAR,
       ...COMPRAS,
       '/dat/admin': true,
       '/dat/admin/feedbacks': true, // Feedbacks (11/11/2026): manage_admin_registries
@@ -248,19 +261,19 @@ const ACTORS: ActorSnapshot[] = [
     // Vínculo GERENTE vigente: Grade, Bloqueios e Deslocamentos (PR A).
     actor: 'Gerente da Superintendência',
     // Integra (24/11/2026, Q9): pelo vínculo GERENTE vigente na Superintendência.
-    expectedAccess: { ...NEGA_TUDO, '/solicitacoes/aprovacoes': true, ...ESCOPO, [EDITAR]: true, ...INTEGRA },
+    expectedAccess: { ...NEGA_TUDO, '/solicitacoes/aprovacoes': true, ...ESCOPO, [EDITAR]: true, ...CRIAR, ...INTEGRA },
   },
   {
     actor: 'Gerente pedagógico (Vidas)',
-    expectedAccess: { ...NEGA_TUDO, ...ESCOPO, [EDITAR]: true },
+    expectedAccess: { ...NEGA_TUDO, ...ESCOPO, [EDITAR]: true, ...CRIAR },
   },
   {
     actor: 'Coordenador',
-    expectedAccess: { ...NEGA_TUDO, ...ESCOPO, [EDITAR]: true },
+    expectedAccess: { ...NEGA_TUDO, ...ESCOPO, [EDITAR]: true, ...CRIAR },
   },
   {
     actor: 'Apoio de Coordenação',
-    expectedAccess: { ...NEGA_TUDO, ...ESCOPO, [EDITAR]: true },
+    expectedAccess: { ...NEGA_TUDO, ...ESCOPO, [EDITAR]: true, ...CRIAR },
   },
   {
     // RD-02/03: só o próprio bloqueio.

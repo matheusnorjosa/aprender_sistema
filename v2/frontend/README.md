@@ -63,34 +63,17 @@ Output em: `dist/`
 npm run preview
 ```
 
-## 🧪 Execução E2E Canônica (Playwright + Docker)
+## 🧪 E2E (Playwright: checklist)
 
-Para evitar drift de runtime (libs de browser no host e browser ausente no container frontend),
-o caminho canônico de E2E é o runner Docker `frontend-e2e` (imagem oficial Playwright).
+O único projeto Playwright é o `checklist` (`e2e/checklist/`), que a CI noturna roda contra o build
+de produção (`E2E_BUILD_PRODUCAO=1`) e o backend semeado com `seed_frontend_contract_data`. Os specs
+que usam o backend real precisam desse seed; os outros simulam a API.
 
-No diretório `v2/frontend`:
-
-```bash
-npm run test:e2e:docker -- e2e/z-auth.spec.ts --project=chromium --reporter=line
-```
-
-Esse comando:
-- sobe `db/redis/web` via Docker Compose;
-- aplica migrations;
-- executa `seed_e2e_users`;
-- roda Playwright no runner canônico com web server Vite interno + proxy para `http://web:8000`.
-
-Para rodar a suíte chromium padrão:
+No diretório `v2/frontend`, com o backend no ar (proxy para `http://localhost:8002`):
 
 ```bash
-npm run test:e2e:docker
-```
-
-Após finalizar, se quiser limpar o ambiente:
-
-```bash
-cd ../infra
-docker compose -p aprender_v2 -f docker-compose.yml down
+npm run test:checklist
+npx playwright test e2e/checklist/login-formulario.spec.ts --project=checklist
 ```
 
 ## 🔐 Autenticação

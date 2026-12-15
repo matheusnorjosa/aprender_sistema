@@ -35,8 +35,8 @@ docker exec aprender_dev-web-1 pytest apps/core/tests/test_<module>.py::TestClas
 # Specific frontend test
 cd v2/frontend && npx vitest run src/path/to.test.tsx
 
-# E2E suite (Playwright; journeys mantidas em v2/frontend/e2e/ — journeys/, checklist/; é o que a CI roda)
-cd v2/frontend && npm run test:e2e
+# E2E (Playwright; só o checklist, em v2/frontend/e2e/checklist/; a CI noturna roda com o backend semeado)
+cd v2/frontend && npm run test:checklist
 ```
 
 **If not reproducible on demand:**
@@ -158,8 +158,8 @@ cd v2/backend && pyright apps/core config
 # Frontend
 cd v2/frontend && npx vitest run && npm run build
 
-# E2E smoke (v2/frontend/e2e)
-cd v2/frontend && npm run test:e2e
+# E2E (v2/frontend/e2e/checklist)
+cd v2/frontend && npm run test:checklist
 ```
 
 ## AS v2 patterns, fallbacks, instrumentation

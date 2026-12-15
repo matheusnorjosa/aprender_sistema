@@ -128,8 +128,8 @@ v2/tests/playwright/
   - `controle_e2e@test.com` (grupo Controle; vínculo EQUIPE na gerência CONTROLE)
   - `formador_e2e@test.com` (grupo Formador; papel FORMADOR na `GERENCIA E2E`)
   - Os demais (`coord_vidas`, `coord_fluir`, `coord_acerta`, `gerente_vidas`, `dat_e2e`,
-    `super_geral`, `approver_03`, `formador_vidas`, `formador_fluir`) servem às jornadas de
-    `v2/frontend/e2e/journeys`; esta suíte usa também `coord_vidas` e `formador_vidas`, que têm
+    `super_geral`, `approver_03`, `formador_vidas`, `formador_fluir`) serviam às jornadas do
+    frontend, apagadas em 15/12/2026; esta suíte usa também `coord_vidas` e `formador_vidas`, que têm
     papel na gerência Super (ver Fluxo do Teste). Lista e vínculos: `_create_users` e `vinculos` em `seed_e2e_users.py`.
 - **2 municípios**: Salvador (BA) e Fortaleza (CE)
 - **2 projetos**: TESTE E2E (fluxo SUPER, gerência Super) e TESTE E2E NAO_SUPER (gerência Vidas)

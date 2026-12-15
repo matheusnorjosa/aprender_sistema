@@ -1,7 +1,7 @@
 ---
 title: dev_tools — Catálogo de Seeds
 status: canonical
-last_verified: 2026-11-09
+last_verified: 2026-12-15
 sources_of_truth:
   - v2/backend/apps/dev_tools/__init__.py
   - v2/backend/apps/dev_tools/apps.py
@@ -20,13 +20,11 @@ sources_of_truth:
   - v2/backend/apps/dev_tools/management/commands/migrate_rbac_groups.py
   - v2/backend/apps/dev_tools/management/commands/backfill_is_online.py
   - v2/backend/apps/dev_tools/management/commands/cleanup_e2e_data.py
-  - v2/backend/apps/dev_tools/middleware/freeze_time.py
   - v2/backend/apps/dev_tools/tests/test_optional_dev_tools.py
   - v2/backend/apps/dev_tools/tests/test_seed_e2e_users.py
   - v2/backend/apps/dev_tools/tests/test_seed_gerentes.py
   - v2/backend/apps/dev_tools/tests/test_seed_frontend_contract_data.py
   - v2/backend/apps/dev_tools/tests/test_projetos_fluxo_seed.py
-  - v2/backend/apps/dev_tools/tests/test_freeze_time_middleware.py
 owner: backend
 supersedes: []
 related:
@@ -40,7 +38,7 @@ related:
 
 `apps.dev_tools` concentra todas as ferramentas de desenvolvimento do AS v2 — seeds (dados iniciais), backfills (migrações de dados pontuais), fixups (correções únicas) e cleanup de dados de teste E2E — fora do app de produção `apps.core`. Existe para popular bancos de dev, CI e E2E de forma idempotente sem misturar esse código com o domínio operacional, e para garantir que nenhum management command de seed vaze para produção.
 
-O app é **condicional**: só entra em `INSTALLED_APPS` quando `INCLUDE_DEV_TOOLS=true` (default em dev/CI). Em produção, a Cláusula Pétrea CP-08 exige `INCLUDE_DEV_TOOLS=false`, removendo o app inteiro — e com ele todos os comandos `seed_*`, `backfill_*`, `fix_*`, `cleanup_*` e o `FreezeTimeMiddleware`. Desde o #1466 esse `false` **não depende mais do `stack.env`**: `settings.py` força o valor quando `ENVIRONMENT == "production"` (ver §Contratos).
+O app é **condicional**: só entra em `INSTALLED_APPS` quando `INCLUDE_DEV_TOOLS=true` (default em dev/CI). Em produção, a Cláusula Pétrea CP-08 exige `INCLUDE_DEV_TOOLS=false`, removendo o app inteiro — e com ele todos os comandos `seed_*`, `backfill_*`, `fix_*` e `cleanup_*`. Desde o #1466 esse `false` **não depende mais do `stack.env`**: `settings.py` força o valor quando `ENVIRONMENT == "production"` (ver §Contratos).
 
 ## Fonte de verdade no código
 
@@ -48,7 +46,6 @@ O app é **condicional**: só entra em `INSTALLED_APPS` quando `INCLUDE_DEV_TOOL
 - AppConfig: [`v2/backend/apps/dev_tools/apps.py`](../../../backend/apps/dev_tools/apps.py) (`DevToolsConfig`, sem lógica de gate — o gate vive em `settings.py`).
 - Pacote: [`v2/backend/apps/dev_tools/__init__.py`](../../../backend/apps/dev_tools/__init__.py).
 - Management commands: `v2/backend/apps/dev_tools/management/commands/*.py` — **14 comandos** (15 arquivos `.py` no total, incluindo `__init__.py`). Os 14 estão na tabela abaixo, 1:1 com os arquivos. O `populate_municipio_coords` saiu em 17/11/2026 (FER-66): as coordenadas dos municípios agora vêm do `popular_coordenadas_municipios`, em `apps/core`, que existe em produção.
-- Middleware auxiliar E2E: [`v2/backend/apps/dev_tools/middleware/freeze_time.py`](../../../backend/apps/dev_tools/middleware/freeze_time.py) (`FreezeTimeMiddleware`, gate duplo `DEBUG_E2E` + `INCLUDE_DEV_TOOLS`).
 
 ### Catálogo: comando → o que semeia
 
@@ -71,13 +68,12 @@ O app é **condicional**: só entra em `INSTALLED_APPS` quando `INCLUDE_DEV_TOOL
 
 ## Contratos e invariantes
 
-- **CP-08 (imutável)**: produção roda com `INCLUDE_DEV_TOOLS=false`. Sem o app, **nenhum** comando de seed/backfill/fix/cleanup fica disponível e `FreezeTimeMiddleware` não é instalado. Texto canônico em `docs/business-rules/clausulas-petreas.md`.
+- **CP-08 (imutável)**: produção roda com `INCLUDE_DEV_TOOLS=false`. Sem o app, **nenhum** comando de seed/backfill/fix/cleanup fica disponível. Texto canônico em `docs/business-rules/clausulas-petreas.md`.
 - **Guard por `ENVIRONMENT` EXISTE** (`settings.py`, `INCLUDE_DEV_TOOLS`, #1466): quando `ENVIRONMENT == "production"`, `INCLUDE_DEV_TOOLS` é **forçado a `False`** independentemente da env var, e um `WARNING` vai ao stderr se alguém tiver pedido `true` explicitamente. Optou-se por forçar o valor em vez de `sys.exit(1)` de propósito — como a stack de produção não define a variável, abortar o boot converteria o footgun em indisponibilidade. Sentinela: `apps/core/tests/test_prod_guard_rails.py` (`DevToolsProductionGuardTests`).
   - O default `true` continua valendo para **qualquer outro `ENVIRONMENT`** (dev, CI, staging), e é lá que mora o risco residual: um ambiente com dados sensíveis rotulado como algo diferente de `production` carrega o app de seeds.
 - **Idempotência**: seeds usam `get_or_create` / lógica idempotente — rodar N vezes não duplica dados. É invariante esperada de todo `seed_*` (validada nos testes).
 - **Separação de domínio**: `apps.core` (produção) NÃO depende de `apps.dev_tools`. Toda lógica de produção precisa viver fora deste app, pois ele desaparece em prod.
 - **RBAC**: seeds criam grupos por nome, mas a autorização em runtime continua via `permission_classes=[HasPerm("codename")]` — grupos diretos (`user.groups.filter(name=...)`) são banidos por `scripts/rbac_lint.py` fora do código de seed. Ver [RBAC_NAMING.md](../../RBAC_NAMING.md).
-- **FreezeTimeMiddleware (gate duplo)**: só ativo com `DEBUG_E2E=true` **e** `INCLUDE_DEV_TOOLS=true`; levanta `RuntimeError` se invocado sem `INCLUDE_DEV_TOOLS`.
 
 ## API / Interface
 
@@ -90,7 +86,7 @@ docker exec aprender_dev-web-1 python manage.py seed_e2e_users
 docker exec aprender_dev-web-1 python manage.py cleanup_e2e_data
 ```
 
-Nenhum job da CI liga `DEBUG_E2E`: o `frontend-ci.yml` não roda E2E, e o checklist da CI noturna não manda o header. O `FreezeTimeMiddleware` congela `timezone.now()` quando a request envia o header `X-E2E-Frozen-Time`; quem o mandava era a fixture de tempo dos journeys do frontend, apagada com eles em 15/12/2026.
+O `FreezeTimeMiddleware` (congelava `timezone.now()` pelo header `X-E2E-Frozen-Time`, com `DEBUG_E2E` e `INCLUDE_DEV_TOOLS` ligados) saiu em 15/12/2026, junto com `DEBUG_E2E`: quem mandava o header era a fixture de tempo dos journeys do frontend, apagada com eles no mesmo dia.
 
 ## Fluxos principais
 
@@ -111,7 +107,6 @@ Nenhum job da CI liga `DEBUG_E2E`: o `frontend-ci.yml` não roda E2E, e o checkl
 - [`tests/test_seed_gerentes.py`](../../../backend/apps/dev_tools/tests/test_seed_gerentes.py) — vínculo Gerente + `EquipeGerencia`.
 - [`tests/test_seed_frontend_contract_data.py`](../../../backend/apps/dev_tools/tests/test_seed_frontend_contract_data.py) — matriz de contrato funcional.
 - [`tests/test_projetos_fluxo_seed.py`](../../../backend/apps/dev_tools/tests/test_projetos_fluxo_seed.py) — `seed_projetos_fluxo_from_csv`/`_from_sheets`.
-- [`tests/test_freeze_time_middleware.py`](../../../backend/apps/dev_tools/tests/test_freeze_time_middleware.py) — gate duplo `DEBUG_E2E`+`INCLUDE_DEV_TOOLS` e `RuntimeError` sem o flag.
 
 ## Pontos de atenção / dívidas conhecidas
 

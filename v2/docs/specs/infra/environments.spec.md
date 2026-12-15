@@ -1,7 +1,7 @@
 ---
 title: Ambientes (dev / staging / prod-like)
 status: canonical
-last_verified: 2026-10-19
+last_verified: 2026-12-15
 sources_of_truth:
   - v2/Makefile
   - v2/infra/Makefile
@@ -45,7 +45,7 @@ dirigidos por [`v2/infra/Makefile`](../../../infra/Makefile). Vale a Cláusula P
 |---|---|---|---|---|
 | **dev** | [`v2/Makefile`](../../../Makefile) `up` / `down` / `logs` | [`docker-compose.yml`](../../../infra/docker-compose.yml) + [`docker-compose.override.yml`](../../../infra/docker-compose.override.yml) | `.env.dev` (local) | build local ([`Dockerfile.dev`](../../../infra/Dockerfile.dev)), `IMAGE_TAG=latest` |
 | **staging** | [`v2/infra/Makefile`](../../../infra/Makefile) `up-staging` / `health-staging` / `down-staging` | `docker-compose.yml` **sozinho** | `.env.staging` (local) | pull por tag publicada (`--no-build`), `IMAGE_TAG` **obrigatório** |
-| **staging-gate** | `v2/infra/Makefile` `staging-full` (precheck→build→up→test→down) | `docker-compose.yml` + [`docker-compose.staging-gate.yml`](../../../infra/docker-compose.staging-gate.yml) | `.env.staging` | build local PROD ([`Dockerfile.prod`](../../../infra/Dockerfile.prod)), tag `staging-local` |
+| **staging-gate** | `v2/infra/Makefile` `staging-full` (precheck→build→up→test→down); na CI, a action `smoke-producao` do build | `docker-compose.yml` + [`docker-compose.staging-gate.yml`](../../../infra/docker-compose.staging-gate.yml) | `.env.staging` | build local PROD ([`Dockerfile.prod`](../../../infra/Dockerfile.prod)), tag `staging-local` |
 | **prod-like** | `v2/infra/Makefile` `up-prod-like` / `health-prod-like` | [`docker-compose.prod.yml`](../../../infra/docker-compose.prod.yml) **standalone** | `.env.prodlike.local` (cópia de [`.env.prodlike.example`](../../../infra/.env.prodlike.example)) | pull por tag (`--no-build`) |
 | **prod** | `v2/infra/Makefile` `up-prod` (→ ver [deploy.spec](./deploy.spec.md)) | `docker-compose.prod.yml` **standalone** | `stack.env` no Portainer (`APP_ENV_FILE`) | tag imutável promovida |
 
@@ -111,7 +111,7 @@ make up-prod-like           # docker-compose.prod.yml standalone, --no-build
 make health-prod-like
 make up-prod                 # idem prod (ver deploy.spec)
 
-# STAGING GATE (validação pré-merge prod-like local)
+# STAGING GATE (local; na CI roda sozinho no build do merge)
 make staging-full           # precheck → build PROD → up → smoke → teardown
 ```
 
@@ -121,7 +121,11 @@ Endpoints de health expostos por todos os perfis: `GET /api/readyz/` (db + redis
 
 **Subir dev (caminho feliz):** de `v2/`, `make up` → `DEV_COMPOSE` (`--env-file .env.dev -f infra/docker-compose.yml -f infra/docker-compose.override.yml`) faz build local e sobe `db`, `redis`, `web`, `frontend` (worker/beat sob demanda). Backend em `http://localhost:8002`, frontend em `:5173`. Hot-reload ativo pelos volumes do override.
 
-**Validar pré-merge (staging-gate):** de `v2/infra/`, `make staging-full` roda o pipeline
+**Staging-gate no build:** desde 15/12/2026 o `deploy.yaml` roda o gate sozinho a cada merge, nas imagens
+que acabou de escanear (action `.github/actions/smoke-producao`, `staging-gate.sh --imagens-prontas`), antes
+do push: se falhar, a tag não nasce. Não há mais gate manual nem marcador no corpo do PR.
+
+**Reproduzir o staging-gate localmente:** de `v2/infra/`, `make staging-full` roda o pipeline
 [`smoke_test_staging.sh`](../../../infra/scripts/smoke_test_staging.sh): `staging-precheck` (valida o override
 `!reset`, exige Compose v2.24.6+) → `staging-build` (imagens PROD com `GIT_SHA`/`BUILD_DATE`) → `staging-up`
 (sobe + `migrate --noinput`, portas 18002/15173) → `staging-test` (smoke) → `staging-down -v` (teardown via
@@ -148,13 +152,14 @@ PostgreSQL externo da VM02; Redis é local na stack. Backend em `:28000`, fronte
 ## Testes que cobrem
 
 - **Smoke do staging-gate:** [`v2/infra/scripts/smoke_test_staging.sh`](../../../infra/scripts/smoke_test_staging.sh)
-  (invocado por `make staging-test` / `staging-full`) — valida que a stack prod-like sobe e responde.
+  (invocado por `make staging-test` / `staging-full` e pela action `smoke-producao` no build do merge) —
+  valida que a stack prod-like sobe e responde.
 - **Health gates por perfil:** targets `health-dev` / `health-staging` / `health-prod-like` em
   [`v2/infra/Makefile`](../../../infra/Makefile) batem em `/api/readyz/`.
 - **Config validation:** `check-env-dev` / `check-env-staging` / `check-env-prod` / `check-env-prod-like`
   rodam `docker compose config` para falhar cedo em compose inválido.
-- A validação combinada `make staging-full` (8/8 PASS) é o gate de merge documentado no body de PR
-  (ver [DEPLOY_CHECKLIST.md](../../DEPLOY_CHECKLIST.md) e [deploy.spec](./deploy.spec.md)).
+- O smoke (8 checks) roda no build do merge, antes do push das imagens; falhou, a tag não nasce (ver
+  [ci.spec](./ci.spec.md) e [deploy.spec](./deploy.spec.md)).
 
 ## Pontos de atenção / dívidas conhecidas
 
@@ -173,5 +178,5 @@ PostgreSQL externo da VM02; Redis é local na stack. Backend em `:28000`, fronte
   **não** deploya — só faz build+scan+push+sign+tag/release. Produção muda em dois passos deliberados:
   `promote.yml` (gated no Environment `production`) assina um ponteiro de release no branch `deploy-pointer`, e
   o agente `aprender-deployer` na VM01 verifica e aplica **por digest** em `127.0.0.1:9443` (ver
-  [deploy.spec](./deploy.spec.md)). O `staging-gate`/`prod-like` **locais** são a única barreira prod-like
-  antes do merge.
+  [deploy.spec](./deploy.spec.md)). A barreira prod-like é o smoke das imagens no build do merge (stack
+  descartável no runner); o `staging-gate`/`prod-like` locais servem para reproduzir uma falha.

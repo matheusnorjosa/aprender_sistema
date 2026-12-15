@@ -12,15 +12,16 @@ intermediária ungated. **Merge na `main` NÃO deploya** (modelo pull-based,
 build + scan + push + assinatura das imagens e a tag imutável `vYYYY.MM.DD-<sha7>`.
 Produção só muda por **promoção deliberada** (`promote.yml`, gated no GitHub Environment
 `production`), aplicada pelo agente `aprender-deployer` na VM01. Ainda assim cada PR passa
-pela suíte completa de CI antes do merge: como **não há staging remoto**, os gates de PR
-mais o staging gate local são a única rede de proteção antes de uma promoção.
+pela suíte completa de CI antes do merge: como **não há staging remoto**, os gates de PR,
+o smoke das imagens no build do merge (o staging gate, que roda sozinho antes do push) e a CI
+noturna são a rede de proteção antes de uma promoção.
 
 ## Convenções
 
 - **Commits**: Conventional Commits — `type(scope): mensagem` (`feat`, `fix`, `chore`,
   `docs`, `test`, `refactor`, `perf`, `ci`, `security`).
-- **PRs**: base `main`, CI verde, squash-and-merge. Mudanças com impacto em runtime exigem
-  evidência do staging gate no corpo do PR (ver `v2/infra` `make staging-full`).
+- **PRs**: base `main`, CI verde, squash-and-merge. O staging gate não é mais etapa do PR:
+  roda no build do merge; `make staging-full` (em `v2/infra`) serve para reproduzir uma falha.
 
 ## Gating de CI
 

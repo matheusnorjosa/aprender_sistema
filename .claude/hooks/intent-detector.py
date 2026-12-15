@@ -24,12 +24,8 @@ def detect_intent(prompt: str) -> str:
         parts.append("## Pre-PR Readiness (auto-detected)")
         parts.append("Before creating a PR, ensure:")
         parts.append("1. Use o agente pre-pr-validator for full CI validation")
-        parts.append("2. PR body must include staging gate checkboxes:")
-        parts.append("   - [x] make staging-full executado com sucesso (8/8 PASS)")
-        parts.append("   - [x] Evidencia anexada no PR")
-        parts.append("   ALL 8 CHECKS PASSED")
-        parts.append("3. Title: type(scope): description (under 70 chars)")
-        parts.append("4. Never include 'Generated with Claude Code'")
+        parts.append("2. Title: type(scope): description (under 70 chars)")
+        parts.append("3. Never include 'Generated with Claude Code'")
         parts.append("</system-reminder>")
 
     # Approval flow detection
@@ -62,7 +58,7 @@ def detect_intent(prompt: str) -> str:
         parts.append("a VM01 puxa o ponteiro assinado e aplica por digest em 127.0.0.1:9443.")
         parts.append("Rollback = promote.yml com rollback: true na tag anterior.")
         parts.append("Migrations sao automaticas e bloqueantes (#1456) -- nao rode a mao em prod.")
-        parts.append("Use /deploy-staging for the pre-merge gate checklist.")
+        parts.append("Use /deploy-staging for the release checklist (staging gate roda no build do merge).")
         parts.append("CRITICAL: NEVER run systemctl restart docker on VM01.")
         parts.append("Compose changes: Portainer Editor + re-captura do trust/compose.pinned.yml.")
         parts.append("</system-reminder>")

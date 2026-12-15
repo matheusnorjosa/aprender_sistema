@@ -48,11 +48,11 @@ convencional. Na dúvida, escreva a spec: ela é barata e evita retrabalho.
 2. **design** — decida a abordagem dentro das camadas (`models → services → views`),
    liste arquivos a tocar, contratos de API, e como vai testar. Cite ADRs relevantes.
 3. **tasks** — quebre em passos pequenos, **cada um com seu teste antes**. Inclua o passo
-   de verificação e o staging gate.
+   de verificação.
 4. **implementar** — siga `tasks.md`. Red → Green → Refactor. Não pule etapas (CP-04).
 5. **verificar** — rode os testes e veja o verde; rode lint/tipos; confira regressão.
    Não declare pronto sem isso (ver `CONSTITUTION.md` § Verification gate).
-6. **PR** — só com staging gate `ALL 8 CHECKS PASSED` + evidência. **Só o humano** abre/
+6. **PR** — só com a verificação verde (o staging gate roda no build do merge). **Só o humano** abre/
    mergeia o PR (CP-07): o agente para no verde e relata.
 
 ---

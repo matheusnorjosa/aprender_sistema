@@ -110,6 +110,9 @@ def test_paridade_antiga_nova(fonte, record_property):  # DIAGNOSTICO TEMPORARIO
 
     _t0 = _t.monotonic()
     perde = _universo()
+    if fonte == "lotacao":  # metade dos casos com estatísticas, para comparar
+        with _c.cursor() as _cur:
+            _cur.execute("ANALYZE")
     _t1 = _t.monotonic()
     with _Q(_c) as _qa:
         antiga = snapshot_de_poder(capacidades_de=lambda u: capacidades_pelo_perfil(u.id, fonte=fonte), fonte=fonte)

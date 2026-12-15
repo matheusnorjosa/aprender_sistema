@@ -99,7 +99,7 @@ export interface Solicitacao {
   projeto_pergunta_avaliar_formador?: boolean | null;
   /**
    * PA-02 (PR 10): por que quem lê NÃO decide esta pendente; null quando decide ou não aprova.
-   * `propria`: pediu; `conta_alterada`: alterou a conta de quem pediu nos 30 dias;
+   * `propria`: pediu ou é o coordenador responsável; `conta_alterada`: alterou a conta de quem pediu nos 30 dias;
    * `conta_alterada_pelo_autor`: quem pediu alterou a conta de quem lê nos 30 dias;
    * `contas_alteradas_pela_mesma_pessoa`: a mesma pessoa alterou a conta de quem lê e a de quem pediu;
    * `editada_pelo_ator`: mudou data, horário, município, projeto, formadores, coordenadores ou se o responsável acompanha.

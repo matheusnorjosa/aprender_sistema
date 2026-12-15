@@ -209,7 +209,8 @@ Corpo opcional de `approve`/`reject`: `{"reason": "..."}` (aceita também
 `justificativa` como alias). Resposta 200:
 `{"detail": "...", "solicitacao": { ...SolicitacaoSerializer... }}`.
 
-Erros de quem decide: a própria solicitação → 403 `self_approval_forbidden`; para a gerência da
+Erros de quem decide: a própria solicitação (a que criou ou de que é o coordenador responsável) → 403
+`self_approval_forbidden`; para a gerência da
 Superintendência por vínculo, solicitação que não é do fluxo SUPER da Superintendência → 403
 `out_of_approval_scope`. Nos lotes, os dois viram `errors[]` com `{id, code, detail}` e o resto segue.
 

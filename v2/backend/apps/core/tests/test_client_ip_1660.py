@@ -251,7 +251,7 @@ def test_middleware_tira_xff_nao_confiavel_e_o_throttle_ve_o_peer():
 
 
 def test_middleware_de_xff_vem_antes_dos_middlewares_do_app():
-    """Primeiro da lista base (em dev, debug-toolbar e FreezeTime entram na frente e não leem IP)."""
+    """Primeiro da lista base (em dev, o debug-toolbar entra na frente e não lê IP)."""
     from django.conf import settings
 
     middlewares = list(settings.MIDDLEWARE)

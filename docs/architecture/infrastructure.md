@@ -2,7 +2,7 @@
 
 ## Docker Compose
 
-O sistema roda em containers Docker (`v2/infra/docker-compose.yml`, 6 serviços, mais o `frontend-e2e` do profile `e2e`; tabela de
+O sistema roda em containers Docker (`v2/infra/docker-compose.yml`, 6 serviços; tabela de
 portas em [Instalação](../getting-started/installation.md)):
 
 ```yaml

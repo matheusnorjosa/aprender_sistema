@@ -19,8 +19,6 @@
     "test": "vitest",
     "test:ui": "vitest --ui",
     "test:coverage": "vitest --coverage",
-    "test:e2e": "playwright test",
-    "test:e2e:docker": "node scripts/run-e2e-docker.mjs",
     "test:e2e:ui": "playwright test --ui",
     "deps:check": "depcruise --config .dependency-cruiser.cjs src --output-type err-long",
     "test:checklist": "playwright test --project=checklist",

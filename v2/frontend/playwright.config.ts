@@ -1,14 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
-import { fileURLToPath } from 'url';
-import { dirname, join } from 'path';
 import { existsSync } from 'fs';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
-// Storage state default para o project `chromium` — role `coord_e2e`
-// (legacy, mantém specs antigos funcionando). Specs que precisam de outra
-// role usam a fixture `authedPage(role)` de `e2e/fixtures/roles.ts`.
-const authFile = join(__dirname, 'e2e/.auth/coord_e2e.json');
 const isDocker = process.env.E2E_DOCKER === '1' || existsSync('/.dockerenv');
 const defaultBaseURL = process.env.SKIP_WEBSERVER && isDocker ? 'http://frontend:5173' : 'http://localhost:5173';
 const baseURL = process.env.BASE_URL || defaultBaseURL;
@@ -33,29 +25,13 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   projects: [
-    // Setup project - faz login e salva estado
-    {
-      name: 'setup',
-      testMatch: /.*\.setup\.ts/,
-    },
-    // Testes que requerem autenticação
-    {
-      name: 'chromium',
-      use: {
-        ...devices['Desktop Chrome'],
-        storageState: authFile,
-      },
-      dependencies: ['setup'],
-      testIgnore: [/.*\.setup\.ts/, /checklist\/.*/],
-    },
-    // Testes do checklist (não requerem autenticação)
+    // Os specs que precisam de sessão logam no próprio teste (`entrar` em sem-rolagem-horizontal.medicao.ts).
     {
       name: 'checklist',
       testDir: './e2e/checklist',
       use: {
         ...devices['Desktop Chrome'],
       },
-      // Sem dependência de setup - não precisa de auth
     },
   ],
   webServer: process.env.SKIP_WEBSERVER ? undefined : {

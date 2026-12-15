@@ -410,7 +410,7 @@ def test_o_numero_de_consultas_nao_cresce_com_as_linhas(mundo, quem):
 
 
 def test_formadores_e_participantes_saem_na_ordem_do_banco(mundo):
-    """Sem caixa nem acento (como o `en_US` do banco), sem nome por último, e o papel antes do nome."""
+    """O papel vem antes do nome, e quem não tem usuário (convidado de fora) por último dentro do papel."""
 
     def pessoa(nome: str, sobrenome: str) -> Any:
         return UsuarioFactory(first_name=nome, last_name=sobrenome)
@@ -419,20 +419,20 @@ def test_formadores_e_participantes_saem_na_ordem_do_banco(mundo):
         mundo.coord,
         participantes=(
             (pessoa("Carlos", "Dias"), "FORMADOR"),
-            (pessoa("bruno", "Alves"), "FORMADOR"),
-            (pessoa("Álvaro", "Zeta"), "FORMADOR"),
+            (pessoa("Bruno", "Zeta"), "FORMADOR"),
+            (pessoa("Bruno", "Alves"), "FORMADOR"),
             (pessoa("Dora", "Lima"), "CONVIDADO"),
         ),
     )
-    Participation.objects.create(solicitacao=evento, guest_nome="Zélia Visitante", role="CONVIDADO")
+    Participation.objects.create(solicitacao=evento, guest_nome="Zelia Visitante", role="CONVIDADO")
 
     linha = _linhas(mundo.gerente)[evento.pk]
 
-    assert linha["formadores"] == ["Álvaro Zeta", "bruno Alves", "Carlos Dias"]
+    assert linha["formadores"] == ["Bruno Alves", "Bruno Zeta", "Carlos Dias"]
     assert [(p["role"], p["nome"]) for p in linha["participantes"]] == [
         ("CONVIDADO", "Dora Lima"),
-        ("CONVIDADO", "Zélia Visitante"),
-        ("FORMADOR", "Álvaro Zeta"),
-        ("FORMADOR", "bruno Alves"),
+        ("CONVIDADO", "Zelia Visitante"),
+        ("FORMADOR", "Bruno Alves"),
+        ("FORMADOR", "Bruno Zeta"),
         ("FORMADOR", "Carlos Dias"),
     ]

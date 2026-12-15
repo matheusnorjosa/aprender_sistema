@@ -22,7 +22,7 @@ from __future__ import annotations
 from typing import Any, cast
 
 from django.contrib.auth import update_session_auth_hash
-from django.db.models import Q, QuerySet
+from django.db.models import Prefetch, Q, QuerySet
 from django.http import JsonResponse
 from rest_framework import generics, serializers
 from rest_framework.permissions import IsAuthenticated
@@ -34,7 +34,7 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view, inline_serializer
 
 from apps.core.api_schemas import COMMON_ERROR_RESPONSES
-from apps.core.models import AuditLog, Solicitacao, Usuario
+from apps.core.models import AuditLog, Participation, Solicitacao, Usuario
 from apps.core.rbac.permissions import IsOwnerOrPrivileged
 from apps.core.rbac.policies import resolve_public_policies
 from apps.core.serializers.me import CAMPOS_DAS_ACOES, MeEventSerializer
@@ -95,7 +95,15 @@ class MeEventsListView(generics.ListAPIView):
             "projeto__gerencia",
             "coordenador",
             "formador_avaliado",
-        ).prefetch_related("participations__usuario")
+        ).prefetch_related(
+            # A ordem dos nomes é do banco (formadores e participantes saem na mesma): o serializer só filtra.
+            Prefetch(
+                "participations",
+                queryset=Participation.objects.select_related("usuario").order_by(
+                    "role", "usuario__first_name", "usuario__last_name", "guest_nome", "guest_email", "id"
+                ),
+            )
+        )
         return scope_meus_eventos(base, cast(Usuario, self.request.user)).order_by("-inicio", "id")
 
     def filter_queryset(self, queryset: QuerySet[Solicitacao]) -> QuerySet[Solicitacao]:

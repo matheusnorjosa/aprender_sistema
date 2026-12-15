@@ -5,7 +5,7 @@
  * Trabalha com objetos {id, label} e fornece busca via lookup API
  */
 
-import { ReactNode, useState, useEffect, useRef, useCallback, type JSX } from 'react';
+import { ReactNode, useState, useEffect, useRef, useCallback, type JSX, type SyntheticEvent } from 'react';
 import { AutoComplete, Spin } from 'antd';
 import type { RefSelectProps } from 'antd/es/select';
 import { FalhaAoCarregar } from './FalhaAoCarregar';
@@ -134,6 +134,16 @@ export default function ComboBox({
     }
   };
 
+  // Com o escolhido à vista, focar ou clicar seleciona tudo: o que se digita troca o texto em vez de colar nele.
+  // No clique é no mouseup, cancelado para o navegador não pôr o cursor onde se clicou; vale também com o campo
+  // já focado, como logo depois de escolher na lista. No texto de busca, o cursor fica onde a pessoa puser.
+  const selecionarEscolhido = (e: SyntheticEvent): void => {
+    const campo = e.currentTarget.querySelector('input');
+    if (!campo || !value || campo.value !== value.label) return;
+    e.preventDefault();
+    campo.select();
+  };
+
   // Texto digitado sem escolher uma opção não vale: ao sair, a caixa volta a mostrar o valor guardado.
   const handleBlur = (): void => {
     if (tiraSoAoSair && !searchValue && value && onChange) onChange(null);
@@ -151,6 +161,9 @@ export default function ComboBox({
         onSelect={handleSelect}
         onChange={handleChange}
         onBlur={handleBlur}
+        onFocus={selecionarEscolhido}
+        // O tipo do antd não declara `onMouseUp`, mas o componente o repassa ao contêiner: por isso vai espalhado.
+        {...{ onMouseUp: selecionarEscolhido }}
         placeholder={placeholder}
         disabled={disabled}
         style={{ width: '100%' }}

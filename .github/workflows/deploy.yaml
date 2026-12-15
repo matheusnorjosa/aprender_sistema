@@ -118,8 +118,10 @@ jobs:
           push: false
           load: true
           tags: aprender-backend:scan-${{ github.run_id }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # Um `scope` por imagem: no mesmo scope, o cache de uma imagem apagava o da outra, e o build
+          # recomeçava quase do zero (docs.docker.com/build/cache/backends/gha).
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
           build-args: |
             APP_VERSION=${{ needs.prepare.outputs.release_version }}
             GIT_SHA=${{ github.sha }}
@@ -135,8 +137,8 @@ jobs:
           push: false
           load: true
           tags: aprender-frontend:scan-${{ github.run_id }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
           build-args: |
             GIT_SHA=${{ github.sha }}
 
@@ -201,8 +203,8 @@ jobs:
           push: true
           tags: |
             ${{ env.BACKEND_IMAGE }}:${{ needs.prepare.outputs.release_version }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
           build-args: |
             APP_VERSION=${{ needs.prepare.outputs.release_version }}
             GIT_SHA=${{ github.sha }}
@@ -219,8 +221,8 @@ jobs:
           push: true
           tags: |
             ${{ env.FRONTEND_IMAGE }}:${{ needs.prepare.outputs.release_version }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
           build-args: |
             GIT_SHA=${{ github.sha }}
 

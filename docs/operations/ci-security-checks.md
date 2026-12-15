@@ -35,7 +35,7 @@ Job: `[ops] slsa provenance + cosign`
 Objetivo:
 - Gerar provenance SLSA para imagens backend/frontend ja publicadas.
 - Assinar imagens com Cosign keyless (OIDC).
-- Verificar assinatura e attestation no proprio workflow.
+- Verificar a attestation no proprio workflow. A assinatura cosign e verificada pelo `promote.yml` (gate duro) e pelo agente da VM01; a autoverificacao aqui saiu em 15/12/2026 (era a maior fonte de build vermelho, por atraso do Docker Hub em mostrar a assinatura recem-gravada).
 
 Gatilho:
 - `workflow_call`, chamado pelo job `sign` do `deploy.yaml` a cada release. `release.published`
@@ -44,4 +44,4 @@ Gatilho:
 
 Comportamento:
 - Nao e gate bloqueante de PR.
-- Publica artifacts com evidencias de verificacao (`cosign-verify-*.json`, `attestation-verify-*.json`).
+- Publica artifacts com o resumo e as evidencias de verificacao da attestation (`attestation-verify-*.json`).

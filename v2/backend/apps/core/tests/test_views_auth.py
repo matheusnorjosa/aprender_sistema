@@ -574,6 +574,31 @@ def test_login_429_tem_code_throttled_e_retry_after(monkeypatch):
     assert 0 < int(excedente["Retry-After"]) <= 60
 
 
+def test_login_ip_que_estourou_o_limite_nao_bloqueia_outro_ip(monkeypatch):
+    """O balde do LoginThrottle é por IP: o IP A levar 429 não bloqueia o IP B.
+
+    Mesmo arranjo do teste acima (taxa ajustada na CLASSE, cache dedicado, IPs únicos).
+    """
+    from apps.core.views_auth import LoginThrottle
+
+    monkeypatch.setattr(LoginThrottle, "rate", "2/minute", raising=False)
+    sufixo = uuid4().int % 250
+    ip_a = f"172.17.3.{sufixo}"
+    ip_b = f"172.17.4.{sufixo}"
+    credenciais = {"username": "ninguem", "password": "senha-errada"}
+
+    with override_settings(CACHES=_cache_dedicado()):
+        client = APIClient()
+        respostas_ip_a = [
+            client.post("/api/auth/login/", credenciais, format="json", REMOTE_ADDR=ip_a) for _ in range(3)
+        ]
+        resposta_ip_b = client.post("/api/auth/login/", credenciais, format="json", REMOTE_ADDR=ip_b)
+
+    assert respostas_ip_a[2].status_code == status.HTTP_429_TOO_MANY_REQUESTS
+    # 400 = credencial errada, avaliada normalmente; 429 aqui seria balde global, não por IP.
+    assert resposta_ip_b.status_code == status.HTTP_400_BAD_REQUEST
+
+
 def test_csrf_429_tem_retry_after(monkeypatch):
     """CONTRATO: o GET /api/csrf/ (anônimo, antes de qualquer login) também devolve 429 + Retry-After."""
     from rest_framework.throttling import AnonRateThrottle

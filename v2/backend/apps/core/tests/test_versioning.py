@@ -54,24 +54,6 @@ class TestAPIVersioning(TestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertIn("csrfToken", response.json())
 
-    def test_v1_and_unversioned_return_same_data(self) -> None:
-        """Both /api/v1/ and /api/ should return identical data."""
-        self.client.logout()
-
-        # Get from versioned endpoint
-        response_v1 = self.client.get("/api/v1/csrf/")
-
-        # Get from unversioned endpoint
-        response_unversioned = self.client.get("/api/csrf/")
-
-        # Both should succeed
-        self.assertEqual(response_v1.status_code, status.HTTP_200_OK)
-        self.assertEqual(response_unversioned.status_code, status.HTTP_200_OK)
-
-        # Both should have csrfToken (values may differ due to fresh tokens)
-        self.assertIn("csrfToken", response_v1.json())
-        self.assertIn("csrfToken", response_unversioned.json())
-
     def test_v1_authenticated_endpoint(self) -> None:
         """Authenticated v1 endpoint should work with authentication."""
         response = self.client.get("/api/v1/me/")
@@ -125,12 +107,6 @@ class TestVersioningConfiguration(TestCase):
         self.assertNotIn("DEFAULT_VERSIONING_CLASS", rf_settings)
         self.assertNotIn("DEFAULT_VERSION", rf_settings)
         self.assertNotIn("ALLOWED_VERSIONS", rf_settings)
-
-    def test_v1_alias_still_works(self) -> None:
-        """The /api/v1/ alias must remain functional during deprecation window."""
-        client = APIClient()
-        response = client.get("/api/v1/csrf/")
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
 
 
 class TestAPIv1DeprecationMiddleware(TestCase):

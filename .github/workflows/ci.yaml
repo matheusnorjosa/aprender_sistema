@@ -302,7 +302,7 @@ jobs:
 
   # Testes de latência (marca `performance`, SLO p99 de SLO_DEFINITIONS.md) sozinhos, sem xdist
   # (Plano 25, F6): medem o tempo de resposta e precisam da máquina livre. Bloqueiam o merge pelo
-  # agregador `[backend] tests`, como os outros. Sem cobertura (são 12 testes; o piso é do núcleo).
+  # agregador `[backend] tests`, como os outros. Sem cobertura (são 8 testes; o piso é do núcleo).
   backend-tests-performance:
     name: "[backend] backend tests de latência (sozinhos)"
     needs:

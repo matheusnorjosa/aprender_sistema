@@ -43,7 +43,7 @@ from apps.core.serializers.usuario import ChangePasswordSerializer
 from apps.core.services.audit import registrar_auditoria
 from apps.core.services.lgpd_export_service import build_lgpd_export_data, export_counts
 from apps.core.services.solicitacao_projetos import q_tem_projeto
-from apps.core.services.solicitacao_scope import EscritaEmSolicitacao, scope_meus_eventos
+from apps.core.services.solicitacao_scope import EscritaEmSolicitacao, q_das_proprias, scope_meus_eventos
 from apps.core.utils.net import get_client_ip
 
 
@@ -51,10 +51,11 @@ from apps.core.utils.net import get_client_ip
     get=extend_schema(
         summary="Listar eventos do usuário autenticado",
         description=(
-            "Lista paginada, sem repetir evento: o que a pessoa criou e o em que é o coordenador "
-            "responsável (qualquer status); o em que participa (formador, coordenador além do "
-            "responsável ou convidado; só aprovado); os da gerência onde é GERENTE (qualquer status) e "
-            "os aprovados da gerência onde é APOIO. Superusuário, Controle e DAT não recebem o sistema "
+            "Lista paginada, sem repetir evento: o que a pessoa criou (qualquer status); o em que é o "
+            "coordenador responsável (qualquer status se é COORDENADOR vigente na gerência do projeto e "
+            "pode editar; só aprovado se foi apenas nomeada); o em que participa (formador, coordenador "
+            "além do responsável ou convidado; só aprovado); os da gerência onde é GERENTE (qualquer "
+            "status) e os aprovados da gerência onde é APOIO. Superusuário, Controle e DAT não recebem o sistema "
             "inteiro. `meu_papel` diz por que a linha está na lista; `acoes` só vem no que a pessoa "
             "criou ou é responsável. `q` e `status` filtram a lista inteira, sem mostrar nada a mais."
         ),
@@ -112,8 +113,9 @@ class MeEventsListView(generics.ListAPIView):
                 | Q(tipo_evento__nome__icontains=q)
                 | Q(usuario__first_name__icontains=q)
                 | Q(usuario__last_name__icontains=q)
-                # As linhas de quem só participa não mostram as observações: procurar nelas só no que é da pessoa.
-                | Q(observacoes__icontains=q) & (Q(usuario=user) | Q(coordenador=user))
+                # As linhas de quem só participa, só foi nomeado ou só acompanha não mostram as observações:
+                # procurar nelas só no que é da pessoa (`q_das_proprias`), senão a busca vira oráculo.
+                | Q(observacoes__icontains=q) & q_das_proprias(user)
             )
         return qs
 

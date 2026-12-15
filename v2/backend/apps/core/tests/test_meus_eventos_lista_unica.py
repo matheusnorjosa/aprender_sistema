@@ -2,11 +2,12 @@
 Meus Eventos numa lista só (decisões de Matheus, 14/12/2026): `GET /api/me/events/`.
 
 Quem vê o quê, sem repetir evento:
-- o que a pessoa criou e o em que é a coordenadora responsável (FK `coordenador`), em qualquer status,
-  mesmo criado por outra pessoa (o Apoio cria em nome do coordenador);
+- o que a pessoa criou, em qualquer status; o em que é a coordenadora responsável (FK `coordenador`), em
+  qualquer status, mesmo criado por outra pessoa (o Apoio cria em nome do coordenador), se ela coordena a
+  gerência do projeto e pode editar; quem foi só nomeada vê o APROVADO, sem ações;
 - o em que participa (formador, coordenador a mais, convidado), só aprovado;
 - GERENTE: os da gerência dela, em qualquer status; APOIO: os aprovados da gerência, com ou sem a
-  permissão de publicar;
+  permissão de publicar (só aqui: `/api/solicitacoes/` segue pedindo a permissão);
 - quem é global (superusuário, Controle, DAT) vê aqui só os dele, não o sistema inteiro.
 
 Publicar, editar e excluir não mudam. `acoes` só vem no que a pessoa criou ou é responsável, e
@@ -20,6 +21,8 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -230,10 +233,22 @@ def test_a_busca_nas_observacoes_vale_so_no_que_e_da_pessoa(mundo):
 # ---------------------------------------------------------------- setor
 
 
+def _ids_da_api(user: Any) -> set[int]:
+    resposta = _cliente(user).get("/api/solicitacoes/", {"page_size": 100})
+    assert resposta.status_code == 200, resposta.content
+    return {linha["id"] for linha in resposta.json()["results"]}
+
+
 def test_apoio_sem_permissao_de_publicar_ve_so_os_aprovados_do_setor(mundo):
-    FuncaoSetor.objects.get(gerencia=mundo.gerencia_a, papel_base="APOIO", padrao=True).capacidades.remove(
-        PermissaoFuncional.objects.get(codename="publish_setor_solicitacao")
-    )
+    """Meus Eventos mostra o aprovado do setor mesmo sem "publicar"; /api/solicitacoes/ continua pedindo a permissão.
+
+    A diferença é deliberada: `scope_solicitacoes` é o escopo de TODA a API de solicitações (lista, detalhe e
+    busca nas observações), e desmarcar "publicar" na função do Apoio tem de continuar escondendo a leitura
+    completa do aprovado dos outros.
+    """
+    capacidade = PermissaoFuncional.objects.get(codename="publish_setor_solicitacao")
+    funcao = FuncaoSetor.objects.get(gerencia=mundo.gerencia_a, papel_base="APOIO", padrao=True)
+    funcao.capacidades.remove(capacidade)
     invalidate_user_functional_permissions_cache(mundo.apoio.pk)
     aprovado = mundo.evento(mundo.coord, responsavel=mundo.coord)
     pendente = mundo.evento(mundo.coord, responsavel=mundo.coord, status="pendente")
@@ -244,10 +259,19 @@ def test_apoio_sem_permissao_de_publicar_ve_so_os_aprovados_do_setor(mundo):
 
     assert set(linhas) == {aprovado.pk}
     assert (linhas[aprovado.pk]["meu_papel"], linhas[aprovado.pk]["acoes"]) == ("setor", None)
-    assert [_ver(mundo.apoio, e) for e in (aprovado, pendente, reprovado, de_outro_setor)] == [200, 404, 404, 404]
-    # Só ver: publicar, editar e excluir seguem como estavam.
+    # Fora de Meus Eventos ela não lê nenhum: nem o aprovado do setor, na lista ou no detalhe.
+    assert [_ver(mundo.apoio, e) for e in (aprovado, pendente, reprovado, de_outro_setor)] == [404] * 4
+    assert _ids_da_api(mundo.apoio) == set()
+    # Publicar, editar e excluir seguem barrados: publicar pela permissão (403); editar e excluir, porque o
+    # evento nem existe para ela na API (404).
     publicar = _cliente(mundo.apoio).post(f"/api/solicitacoes/{aprovado.pk}/publish/", {}, format="json")
-    assert (publicar.status_code, _editar(mundo.apoio, aprovado), _excluir(mundo.apoio, aprovado)) == (403, 403, 403)
+    assert (publicar.status_code, _editar(mundo.apoio, aprovado), _excluir(mundo.apoio, aprovado)) == (403, 404, 404)
+
+    # Controle positivo: com "publicar" de volta, a API lê o aprovado do setor (e só ele).
+    funcao.capacidades.add(capacidade)
+    invalidate_user_functional_permissions_cache(mundo.apoio.pk)
+    assert _ids_da_api(mundo.apoio) == {aprovado.pk}
+    assert [_ver(mundo.apoio, e) for e in (aprovado, pendente, reprovado, de_outro_setor)] == [200, 404, 404, 404]
 
 
 def test_gerente_ve_o_setor_dela_em_qualquer_status_e_nenhum_outro(mundo):
@@ -290,14 +314,57 @@ def test_responsavel_do_evento_do_apoio_recebe_editar_e_excluir(mundo):
 
 
 def test_responsavel_de_projeto_de_gerencia_que_nao_coordena_ve_a_linha_sem_ações(mundo):
-    """Aparece em Meus Eventos (é a FK `coordenador`), mas a escrita é da gerência que ele coordena."""
-    evento = mundo.evento(mundo.apoio, responsavel=mundo.coord, projeto=mundo.projeto_b, status="pendente")
+    """O aprovado aparece em Meus Eventos (é a FK `coordenador`), mas a escrita é da gerência que ele coordena."""
+    evento = mundo.evento(mundo.apoio, responsavel=mundo.coord, projeto=mundo.projeto_b, status="aprovado")
 
     linha = _linhas(mundo.coord)[evento.pk]
 
     assert linha["meu_papel"] == "responsavel"
     assert (linha["acoes"]["pode_editar"], linha["acoes"]["pode_excluir"]) == (False, False)
     assert (_editar(mundo.coord, evento), _excluir(mundo.coord, evento)) == (404, 404)
+
+
+def _nomeado(mundo, situacao):
+    """(pessoa, projeto) de quem só foi NOMEADO responsável: quem cria com alcance global nomeia qualquer um."""
+    if situacao == "outra_gerencia":  # coordena a gerência A; o projeto é da B
+        return mundo.coord, mundo.projeto_b
+    if situacao == "so_formador":  # sem vínculo de coordenação
+        return mundo.formador, mundo.projeto_a
+    encerrado = UsuarioFactory()  # coordenou a gerência A, e o vínculo acabou
+    com_papel(encerrado, "COORDENADOR", gerencia=mundo.gerencia_a, valid_to=timezone.localdate() - timedelta(days=1))
+    return encerrado, mundo.projeto_a
+
+
+@pytest.mark.parametrize("situacao", ["outra_gerencia", "so_formador", "vinculo_encerrado"])
+def test_nomeado_sem_poder_ve_so_o_aprovado_e_sem_acoes(mundo, situacao):
+    """Ser nomeado responsável não abre o pendente nem o reprovado: só o aprovado, como quem acompanha."""
+    pessoa, projeto = _nomeado(mundo, situacao)
+    pendente = mundo.evento(mundo.apoio, responsavel=pessoa, projeto=projeto, status="pendente")
+    reprovado = mundo.evento(mundo.apoio, responsavel=pessoa, projeto=projeto, status="reprovado")
+    aprovado = mundo.evento(mundo.apoio, responsavel=pessoa, projeto=projeto, status="aprovado")
+
+    linhas = _linhas(pessoa)
+
+    assert set(linhas) == {aprovado.pk}
+    assert linhas[aprovado.pk]["meu_papel"] == "responsavel"
+    assert (linhas[aprovado.pk]["acoes"]["pode_editar"], linhas[aprovado.pk]["acoes"]["pode_excluir"]) == (False, False)
+    assert _linhas(pessoa, status="pendente") == {}
+    assert [_ver(pessoa, e) for e in (pendente, reprovado)] == [404, 404]
+
+
+def test_a_busca_nas_observacoes_nao_vira_oraculo_para_quem_so_foi_nomeado(mundo):
+    """A linha do nomeado sem poder não mostra as observações: procurar nelas não pode revelá-las."""
+    texto = "combinado-na-reuniao"
+    nomeado = mundo.formador
+    mundo.evento(mundo.apoio, responsavel=nomeado, status="pendente", observacoes=texto)
+    aprovado = mundo.evento(
+        mundo.apoio, responsavel=nomeado, observacoes=texto, municipio=MunicipioFactory(nome="Vila Oraculo")
+    )
+    da_coordenadora = mundo.evento(mundo.apoio, responsavel=mundo.coord, status="pendente", observacoes=texto)
+
+    assert _linhas(nomeado, q=texto) == {}
+    assert set(_linhas(nomeado, q="oraculo")) == {aprovado.pk}  # a linha está na lista; só as observações não valem
+    assert set(_linhas(mundo.coord, q=texto)) == {da_coordenadora.pk}  # com vínculo vigente, acha
 
 
 @pytest.mark.parametrize("quem_cria", ["coord", "apoio"])
@@ -312,3 +379,60 @@ def test_acoes_repetem_o_que_o_servidor_faz_com_patch_e_delete(mundo, quem_cria)
 
     assert acoes["pode_editar"] is (_editar(mundo.coord, evento) == 200)
     assert acoes["pode_excluir"] is (_excluir(mundo.coord, evento) == 204)
+
+
+# ---------------------------------------------------------------- consultas e ordem dos nomes
+
+
+def _consultas(user: Any) -> int:
+    with CaptureQueriesContext(connection) as capturadas:
+        resposta = _cliente(user).get(reverse("core:me-events"), {"page_size": 100})
+    assert resposta.status_code == 200, resposta.content
+    return len(capturadas)
+
+
+@pytest.mark.parametrize("quem", ["gerente", "coord"])
+def test_o_numero_de_consultas_nao_cresce_com_as_linhas(mundo, quem):
+    """Formadores e participantes saem do `prefetch` da view: a página não paga 2 consultas por linha."""
+
+    def acrescentar(n: int) -> None:
+        for _ in range(n):
+            mundo.evento(mundo.coord, participantes=((UsuarioFactory(), "FORMADOR"), (UsuarioFactory(), "CONVIDADO")))
+
+    user = getattr(mundo, quem)
+    acrescentar(2)
+    _consultas(user)  # aquece os caches de permissão, que não dependem do número de linhas
+    com_2 = _consultas(user)
+    acrescentar(6)
+
+    assert len(_linhas(user)) == 8
+    assert _consultas(user) == com_2
+
+
+def test_formadores_e_participantes_saem_na_ordem_do_banco(mundo):
+    """Sem caixa nem acento (como o `en_US` do banco), sem nome por último, e o papel antes do nome."""
+
+    def pessoa(nome: str, sobrenome: str) -> Any:
+        return UsuarioFactory(first_name=nome, last_name=sobrenome)
+
+    evento = mundo.evento(
+        mundo.coord,
+        participantes=(
+            (pessoa("Carlos", "Dias"), "FORMADOR"),
+            (pessoa("bruno", "Alves"), "FORMADOR"),
+            (pessoa("Álvaro", "Zeta"), "FORMADOR"),
+            (pessoa("Dora", "Lima"), "CONVIDADO"),
+        ),
+    )
+    Participation.objects.create(solicitacao=evento, guest_nome="Zélia Visitante", role="CONVIDADO")
+
+    linha = _linhas(mundo.gerente)[evento.pk]
+
+    assert linha["formadores"] == ["Álvaro Zeta", "bruno Alves", "Carlos Dias"]
+    assert [(p["role"], p["nome"]) for p in linha["participantes"]] == [
+        ("CONVIDADO", "Dora Lima"),
+        ("CONVIDADO", "Zélia Visitante"),
+        ("FORMADOR", "Álvaro Zeta"),
+        ("FORMADOR", "bruno Alves"),
+        ("FORMADOR", "Carlos Dias"),
+    ]

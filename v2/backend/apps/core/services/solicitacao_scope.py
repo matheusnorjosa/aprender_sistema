@@ -16,18 +16,20 @@ Regra:
   `approve_solicitation`, que o DAT e o Controle têm pelo pacote).
 - GESTORA não-global (papel GERENTE vigente, `_e_gestora`): as gerências onde ela é GERENTE (PR 9; C9
   da auditoria) + as próprias.
-- APOIO: as aprovadas das gerências onde é APOIO (desde 14/12/2026, com ou sem
-  `publish_setor_solicitacao`) + as próprias (soma-se ao alcance da gestora, se ela também for GERENTE em
-  outra gerência). Não edita a de outra pessoa; exclui só a que já está no Google e com a permissão de
-  publicar (decisão do dono, 27/10: `EscritaEmSolicitacao.apoio_pode_excluir_do_google`).
+- APOIO (`publish_setor_solicitacao`): as aprovadas das gerências onde é APOIO + as próprias (soma-se
+  ao alcance da gestora, se ela também for GERENTE em outra gerência). Sem a permissão de publicar, só as
+  próprias. Não edita a de outra pessoa; exclui só a que já está no Google (decisão do dono, 27/10:
+  `EscritaEmSolicitacao.apoio_pode_excluir_do_google`).
 - DEMAIS (Coordenador etc.): apenas as próprias.
 - PRÓPRIAS (`q_das_proprias`): as que criou e, com a capacidade de editar, aquelas em que é o coordenador
   responsável (FK `coordenador`) e COORDENADOR vigente na gerência do projeto (decisão de Matheus,
   14/12/2026). Os demais coordenadores não contam.
 
-"Meus Eventos" (`scope_meus_eventos`, 14/12/2026) é outra lista, sem a visão global: o que a pessoa criou
-ou em que é o coordenador responsável (qualquer status), o aprovado em que participa e os mesmos ramos de
-gestora e de APOIO.
+"Meus Eventos" (`scope_meus_eventos`, 14/12/2026) é outra lista, sem a visão global: as próprias
+(`q_das_proprias`), o aprovado em que a pessoa é nomeada responsável sem poder de coordenar a gerência, o
+aprovado em que participa, tudo da gerência onde é GERENTE e o aprovado da gerência onde é APOIO, com ou sem
+`publish_setor_solicitacao`. Essa diferença do APOIO é deliberada: `scope_solicitacoes` é o escopo de toda a
+API de solicitações e segue pedindo a permissão.
 
 PR 9 (16/10/2026): o alcance é a gerência do PROJETO (`projeto.gerencia_id`), nunca o texto do setor
 (o lint V006 proíbe o setor nos arquivos de escopo). Cada superfície conta só o papel vigente certo em
@@ -128,13 +130,19 @@ def scope_solicitacoes(qs: QuerySet, user: Any) -> QuerySet:
     gestora = _gerencias_da_gestora(user)
     if gestora:
         filtro |= Q(projeto__gerencia_id__in=gestora)
-    # #1656 Feature 2 e 14/12/2026: a Apoio de Coordenação enxerga as solicitações APROVADAS das gerências
-    # onde é APOIO, com ou sem permissão de publicar. O ramo filtra `status="aprovado"` para não expor PII
-    # de eventos pendentes/reprovados de terceiros. PR 9: a gerência do evento é `projeto.gerencia_id`.
-    # Tier de LEITURA apenas: publicar (`_publish_tier`) e escrever (`EscritaEmSolicitacao`) NÃO mudam.
-    apoio = _gerencias_de_apoio(user)
-    if apoio:
-        filtro |= Q(projeto__gerencia_id__in=apoio, status="aprovado")
+    # #1656 Feature 2: Apoio de Coordenação com `publish_setor_solicitacao` enxerga
+    # (para publicar/preview/resync/cancel) as solicitações APROVADAS das gerências onde é APOIO,
+    # além das suas (estas em qualquer status, pois é dona). O ramo filtra `status="aprovado"` para
+    # não expor PII de eventos pendentes/reprovados de terceiros. PR 9: a gerência do evento é
+    # `projeto.gerencia_id` (antes era o texto do setor do projeto). Soma-se ao da gestora (GERENTE
+    # em A e APOIO em B publica em B). Tier de LEITURA apenas: `user_can_access_solicitacao` (edição)
+    # NÃO muda. A guarda fica AQUI de propósito: este é o escopo de toda a API de solicitações (lista,
+    # detalhe, busca nas observações); a lista "Meus Eventos" (`scope_meus_eventos`) mostra o aprovado do
+    # setor à Apoio sem ela, e isso não abre a leitura completa.
+    if user_has_any_perm(user, "publish_setor_solicitacao"):
+        apoio = _gerencias_de_apoio(user)
+        if apoio:
+            filtro |= Q(projeto__gerencia_id__in=apoio, status="aprovado")
     return qs.filter(filtro)
 
 
@@ -156,10 +164,12 @@ def scope_meus_eventos(qs: QuerySet, user: Any) -> QuerySet:
     participacao = Participation.objects.filter(
         solicitacao=OuterRef("pk"), usuario=user, role__in=_PAPEIS_DE_PARTICIPANTE
     )
-    # Os dois ramos de vínculo são os de `scope_solicitacoes` (os testes conferem um contra o outro).
+    # GERENTE é o ramo de `scope_solicitacoes`; o de APOIO é o mesmo, sem a guarda de `publish_setor_solicitacao`.
+    # Nomeado responsável sem poder (sem vínculo de COORDENADOR vigente na gerência do projeto, ou sem a capacidade
+    # de editar) só vê o APROVADO: o pendente e o reprovado são de quem tem a gerência.
     return qs.annotate(participa=Exists(participacao)).filter(
-        Q(usuario=user)
-        | Q(coordenador=user)
+        q_das_proprias(user)
+        | Q(coordenador=user, status="aprovado")
         | Q(participa=True, status="aprovado")
         | Q(projeto__gerencia_id__in=_gerencias_da_gestora(user))
         | Q(projeto__gerencia_id__in=_gerencias_de_apoio(user), status="aprovado")

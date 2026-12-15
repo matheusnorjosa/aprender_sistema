@@ -11,10 +11,11 @@ autenticado pode chamar.
 Type-checked with Pyright (strict mode).
 """
 
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportAttributeAccessIssue=false, reportUntypedBaseClass=false
+# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownLambdaType=false, reportAttributeAccessIssue=false, reportUntypedBaseClass=false
 
 from __future__ import annotations
 
+import unicodedata
 from typing import cast
 
 from rest_framework import serializers
@@ -22,9 +23,22 @@ from rest_framework.request import Request
 
 from drf_spectacular.utils import extend_schema_field
 
-from apps.core.models import Solicitacao, Usuario
+from apps.core.models import Participation, Solicitacao, Usuario
 from apps.core.pii import email_sem_cpf
 from apps.core.services.solicitacao_projetos import rotulo_dos_projetos
+
+
+def _chave_de_nome(texto: str | None) -> tuple[bool, str]:
+    """Chave de ordenação por nome, sem caixa nem acento e com o vazio (NULL) por último.
+
+    Reproduz a ordem do banco em `en_US`, que o `order_by` dava; ordenar em Python não depende da collation
+    do Postgres (a imagem Alpine do dev ordena por codepoint, a da CI não).
+    """
+    if texto is None:
+        return (True, "")
+    sem_acento = "".join(c for c in unicodedata.normalize("NFKD", texto) if not unicodedata.combining(c))
+    return (False, sem_acento.casefold())
+
 
 # Os campos de `SolicitacaoSerializer` que a tela lê para Editar, Excluir e os motivos.
 CAMPOS_DAS_ACOES = (
@@ -117,13 +131,14 @@ class MeEventSerializer(serializers.ModelSerializer):
         return rotulo_dos_projetos(obj)
 
     def get_formadores(self, obj: Solicitacao) -> list[str]:
-        """Lista nomes dos participantes com role=FORMADOR (ordem estável)."""
-        from apps.core.models.solicitacao import Participation
+        """Lista nomes dos participantes com role=FORMADOR (ordem estável).
 
-        formadores = (
-            obj.participations.filter(role=Participation.Role.FORMADOR, usuario__isnull=False)
-            .select_related("usuario")
-            .order_by("usuario__first_name", "usuario__last_name")
+        Filtra e ordena em Python sobre `participations.all()`: a view faz `prefetch_related` e um
+        `.filter()` no manager ignoraria o prefetch (2 consultas por linha).
+        """
+        formadores = sorted(
+            (p for p in obj.participations.all() if p.role == Participation.Role.FORMADOR and p.usuario_id is not None),
+            key=lambda p: (_chave_de_nome(p.usuario.first_name), _chave_de_nome(p.usuario.last_name), p.pk),
         )
         return [f"{p.usuario.first_name} {p.usuario.last_name}".strip() for p in formadores]
 
@@ -135,8 +150,16 @@ class MeEventSerializer(serializers.ModelSerializer):
         """[{role, nome}] de TODAS as participations (todos os papéis). `nome` na cascata
         usuario → guest_nome → guest_email (não deixa quem saiu virar nome em branco). O FE filtra
         o papel que quiser (ex.: FORMADOR), reaproveitando o padrão das outras telas."""
-        parts = obj.participations.select_related("usuario").order_by(
-            "role", "usuario__first_name", "usuario__last_name", "guest_nome", "guest_email", "id"
+        parts = sorted(
+            obj.participations.all(),  # do `prefetch_related` da view; `.order_by()` aqui faria uma consulta por linha
+            key=lambda p: (
+                p.role,
+                _chave_de_nome(p.usuario.first_name if p.usuario else None),
+                _chave_de_nome(p.usuario.last_name if p.usuario else None),
+                _chave_de_nome(p.guest_nome),
+                _chave_de_nome(p.guest_email),
+                p.pk,
+            ),
         )
         result: list[dict[str, str]] = []
         for p in parts:

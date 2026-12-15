@@ -147,8 +147,8 @@ jobs:
           push: false
           load: true
           tags: aprender-backend:scan
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
           build-args: |
             GIT_SHA=${{ github.sha }}
 
@@ -162,8 +162,8 @@ jobs:
           push: false
           load: true
           tags: aprender-frontend:scan
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
           build-args: |
             GIT_SHA=${{ github.sha }}
 

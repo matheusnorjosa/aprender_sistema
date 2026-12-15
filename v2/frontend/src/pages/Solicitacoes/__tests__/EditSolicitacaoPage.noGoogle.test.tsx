@@ -87,7 +87,7 @@ describe('EditSolicitacaoPage — evento no Google Agenda', { timeout: 20000 }, 
     expect(screen.getByText(AVISO)).toBeInTheDocument();
     expect(
       screen.getByText(
-        'Depois de salvar, o Apoio de Coordenação ou o Controle atualiza a agenda. Para mudar um campo travado, peça a um deles que tire o evento só do Google.',
+        'Depois de salvar, quem publica (Controle ou DAT; no Fluir e na Gestão Escolar, também o Apoio de Coordenação) atualiza a agenda. Para mudar um campo travado, peça a um deles que tire o evento só do Google.',
       ),
     ).toBeInTheDocument();
   });
@@ -130,13 +130,13 @@ describe('EditSolicitacaoPage — evento no Google Agenda', { timeout: 20000 }, 
     expect(screen.queryByText(TRAVADO)).not.toBeInTheDocument();
   });
 
-  test('salvou com atualização pendente: diz que a agenda muda quando o Apoio ou o Controle confirmar', async () => {
+  test('salvou com atualização pendente: diz que a agenda muda quando quem publica confirmar', async () => {
     updateSolicitacaoMock.mockResolvedValue({ ...SOLICITACAO, atualizacao_pendente: true });
     await abrir();
     salvar();
     await waitFor(() =>
       expect(message.success).toHaveBeenCalledWith(
-        'Solicitação salva. A agenda do Google muda quando o Apoio de Coordenação ou o Controle confirmar.',
+        'Solicitação salva. A agenda do Google muda quando quem publica (Controle ou DAT; no Fluir e na Gestão Escolar, também o Apoio de Coordenação) confirmar.',
         8,
       ),
     );

@@ -1047,8 +1047,8 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
 
     _MSG_VOLTARIA_PARA_APROVACAO = (
         "Este evento está no Google Agenda e, com essa mudança, voltaria para aprovação. Nada foi salvo. Para "
-        "fazer a mudança, peça ao Apoio de Coordenação da sua gerência, na tela Publicar na agenda, ou ao "
-        "Controle, na Pré-agenda, que tire o evento só do Google e depois edite aqui."
+        "fazer a mudança, peça a quem publica (Controle ou DAT; no Fluir e na Gestão Escolar, também o Apoio de "
+        "Coordenação) que tire o evento só do Google e depois edite aqui."
     )
 
     # DEF-30: teto da espera pela trava da linha (task do Google ou aprovação). Abaixo do statement_timeout

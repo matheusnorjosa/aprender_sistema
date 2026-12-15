@@ -61,9 +61,10 @@ from apps.core.services.solicitacao_scope import EscritaEmSolicitacao, scope_pub
 
 _FORTALEZA = ZoneInfo("America/Fortaleza")
 
-# D25: quem pediu não tira o evento do Google; o caminho é o Apoio ou o Controle.
+# D25: quem pediu não tira o evento do Google; o caminho é quem publica (desde 14/12/2026, o Apoio só no Fluir e
+# na Gestão Escolar; o mesmo texto do QUEM_PUBLICA do frontend).
 _COMO_TIRAR_DO_GOOGLE = (
-    "peça ao Apoio de Coordenação da sua gerência, na tela Publicar na agenda, ou ao Controle, na Pré-agenda, que "
+    "peça a quem publica (Controle ou DAT; no Fluir e na Gestão Escolar, também o Apoio de Coordenação) que "
     "tire o evento só do Google"
 )
 _MSG_PASSADO_NO_GOOGLE = (

@@ -713,7 +713,7 @@ export default function EditSolicitacaoPage(): JSX.Element {
         );
       } else if (atualizada.atualizacao_pendente) {
         message.success(
-          'Solicitação salva. A agenda do Google muda quando o Apoio de Coordenação ou o Controle confirmar.',
+          `Solicitação salva. A agenda do Google muda quando ${QUEM_PUBLICA} confirmar.`,
           8,
         );
       } else {
@@ -846,7 +846,7 @@ export default function EditSolicitacaoPage(): JSX.Element {
           message={noGoogle ? 'Este evento está no Google Agenda' : 'Editando solicitação'}
           description={
             noGoogle
-              ? 'Depois de salvar, o Apoio de Coordenação ou o Controle atualiza a agenda. Para mudar um campo travado, peça a um deles que tire o evento só do Google.'
+              ? `Depois de salvar, ${QUEM_PUBLICA} atualiza a agenda. Para mudar um campo travado, peça a um deles que tire o evento só do Google.`
               : 'Você está editando uma solicitação existente. Após salvar, as alterações serão registradas no histórico de auditoria.'
           }
           type="info"

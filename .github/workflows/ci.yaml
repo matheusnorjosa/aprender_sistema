@@ -518,7 +518,11 @@ jobs:
           if [ "${par#*=}" != "success" ]; then echo "::error::${par%%=*} precisa de success (veio ${par#*=})."; falha=1; fi
         done
         [ "$falha" = 0 ] || exit 1
-        if [ "$CHANGED" = "true" ]; then esperado=success; else esperado=skipped; fi
+        case "$CHANGED" in
+          true) esperado=success ;;
+          false) esperado=skipped ;;
+          *) echo "::error::backend-impact terminou sem dizer se o backend mudou (backend_changed='$CHANGED')."; exit 1 ;;
+        esac
         for par in "tests (runner)=$TESTS" "núcleo=$CORE" "dev_tools=$DEVTOOLS" "latência=$PERF" "pyright=$TYPECHECK" "migrate-integrity=$MIGRATE"; do
           if [ "${par#*=}" != "$esperado" ]; then echo "::error::${par%%=*} veio ${par#*=}; com backend_changed=$CHANGED, o esperado é $esperado."; falha=1; fi
         done

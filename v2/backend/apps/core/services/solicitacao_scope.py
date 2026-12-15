@@ -19,7 +19,10 @@ Regra:
 - APOIO (`publish_setor_solicitacao`): as aprovadas das gerências onde é APOIO + as próprias (soma-se
   ao alcance da gestora, se ela também for GERENTE em outra gerência). Não edita a de outra pessoa;
   exclui só a que já está no Google (decisão do dono, 27/10: `EscritaEmSolicitacao.apoio_pode_excluir_do_google`).
-- DEMAIS (Coordenador etc.): apenas as próprias (comportamento inalterado).
+- DEMAIS (Coordenador etc.): apenas as próprias.
+- PRÓPRIAS (`q_das_proprias`): as que criou e, com a capacidade de editar, aquelas em que é o coordenador
+  responsável (FK `coordenador`) e COORDENADOR vigente na gerência do projeto (decisão de Matheus,
+  14/12/2026). Os demais coordenadores não contam.
 
 PR 9 (16/10/2026): o alcance é a gerência do PROJETO (`projeto.gerencia_id`), nunca o texto do setor
 (o lint V006 proíbe o setor nos arquivos de escopo). Cada superfície conta só o papel vigente certo em
@@ -62,6 +65,26 @@ from apps.core.services.solicitacao_exclusao import esta_no_google
 # `manage_admin_registries`=DAT. A gestora por gerência é o papel (`_e_gestora`).
 _GLOBAL_CAPS = ("operate_preagenda", "manage_admin_registries", "approve_solicitation")
 
+# Quem a tem e é o coordenador responsável trata o evento como próprio, mesmo criado por outra pessoa.
+_EDITAR = "edit_solicitation_as_owner_or_privileged"
+
+
+def _gerencias_de_coordenacao(user: Any) -> set[int]:
+    """Gerências onde `user` é COORDENADOR vigente em gerência ativa: só nelas o nome de responsável dá poder.
+
+    Quem cria com alcance global nomeia qualquer pessoa; o nome é aceito, o acesso não vem junto.
+    """
+    return EquipeGerencia.gerencias_com_papel(user, {"COORDENADOR"})
+
+
+def q_das_proprias(user: Any) -> Q:
+    """As solicitações de `user`: as que criou e, com a capacidade de editar, aquelas em que é o responsável
+    e o projeto é de uma gerência que ele coordena."""
+    filtro = Q(usuario=user)
+    if user_has_any_perm(user, _EDITAR):
+        filtro |= Q(coordenador=user, projeto__gerencia_id__in=_gerencias_de_coordenacao(user))
+    return filtro
+
 
 def user_is_solicitacao_global(user: Any) -> bool:
     """Autoridade que legitimamente enxerga TODAS as solicitações."""
@@ -96,7 +119,7 @@ def scope_solicitacoes(qs: QuerySet, user: Any) -> QuerySet:
     """Restringe `qs` ao escopo do `user` (ver regra no módulo)."""
     if user_is_solicitacao_global(user):
         return qs
-    filtro = Q(usuario=user)
+    filtro = q_das_proprias(user)
     gestora = _gerencias_da_gestora(user)
     if gestora:
         filtro |= Q(projeto__gerencia_id__in=gestora)
@@ -196,6 +219,10 @@ class EscritaEmSolicitacao:
         return _gerencias_de_gestor_sem_g1(self.user)
 
     @cached_property
+    def _gerencias_de_coordenacao(self) -> set[int]:
+        return _gerencias_de_coordenacao(self.user)
+
+    @cached_property
     def _gerencias_de_apoio(self) -> set[int]:
         if not user_has_any_perm(self.user, "publish_setor_solicitacao"):
             return set()
@@ -216,6 +243,12 @@ class EscritaEmSolicitacao:
         if not user or not getattr(user, "is_authenticated", False):
             return False
         if getattr(obj, "usuario_id", None) == getattr(user, "id", None):
+            return True
+        if (
+            getattr(obj, "coordenador_id", None) == user.id
+            and getattr(getattr(obj, "projeto", None), "gerencia_id", None) in self._gerencias_de_coordenacao
+            and _EDITAR in self.capacidades
+        ):
             return True
         if self._global:
             return not self.fora_do_alcance_da_restrita(getattr(obj, "projeto", None))

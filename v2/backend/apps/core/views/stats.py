@@ -11,7 +11,7 @@ GET /api/stats/home/ retorna métricas personalizadas por perfil:
 - upcoming_events: scope explícito por capability + ownership + EquipeGerencia (fail-safe);
   null para quem não tem escopo de eventos (só papel EQUIPE, gerente da Diretoria), como
   my_requests: o 0 de segurança parecia número real
-- my_requests: solicitações do próprio usuário (owner-based)
+- my_requests: as solicitações do usuário (`q_das_proprias`: criadas e de que é o responsável)
 
 Onda 2A — refactor coeso (#1284 + #1260, 2026-04-27):
 
@@ -58,6 +58,7 @@ from apps.core.rbac.policies import (
 from apps.core.serializers.openapi_critical_contract import HomeStatsResponseSerializer
 from apps.core.services.availability_service import cancelado_confirmado_q
 from apps.core.services.solicitacao_approval import decisoes_impedidas
+from apps.core.services.solicitacao_scope import q_das_proprias
 
 
 class HomeStatsView(APIView):
@@ -159,11 +160,11 @@ class HomeStatsView(APIView):
         if upcoming_qs is not None:
             upcoming_events = upcoming_qs.count()
 
-        # === MINHAS SOLICITAÇÕES === (sempre owner-based; filtro de gerência
+        # === MINHAS SOLICITAÇÕES === (as mesmas da lista `?mine=true`; filtro de gerência
         # legacy era redundante e podia zerar indevidamente — removido).
         my_requests = None
         if can_create:
-            my_requests = Solicitacao.objects.filter(usuario=user).count()
+            my_requests = Solicitacao.objects.filter(q_das_proprias(user)).count()
 
         return Response(
             {

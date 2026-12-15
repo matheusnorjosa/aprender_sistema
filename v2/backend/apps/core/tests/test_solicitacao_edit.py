@@ -894,7 +894,9 @@ class TestSolicitacaoDelete:
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         # D25: o caminho é pedir a quem pode excluir dos dois lados; "Cancele o evento" não existe para o dono.
-        assert "peça ao DAT (no Fluir e na Gestão Escolar, também ao Apoio de Coordenação)" in str(response.data)
+        assert "peça ao Controle ou ao DAT (no Fluir e na Gestão Escolar, também ao Apoio de Coordenação)" in str(
+            response.data
+        )
         assert "Cancele o evento" not in str(response.data)
         # Solicitação ainda existe
         assert Solicitacao.objects.filter(id=sol_id).exists()

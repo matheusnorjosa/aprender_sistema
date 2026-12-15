@@ -349,9 +349,9 @@ export default function ApprovalsPage(): JSX.Element {
       .catch((error: unknown) => logger.error('Erro ao carregar o usuário:', error));
   }, []);
 
-  // PA-02 (segregação): quem criou não decide a própria; superusuário pode (fica no AuditLog).
-  // PR 10: o backend também diz quando quem lê alterou a conta de quem pediu ou editou o evento
-  // (`decisao_impedida`); o 403 do servidor fica só como defesa.
+  // PA-02 (segregação): quem criou e o coordenador responsável não decidem; superusuário pode.
+  // O backend diz o motivo em `decisao_impedida` (inclusive o do responsável e o de quem alterou a
+  // conta de quem pediu ou editou o evento); o 403 do servidor fica só como defesa.
   const impedimento = useCallback(
     (record: Solicitacao): DecisaoImpedida | null => {
       if (record.decisao_impedida) return record.decisao_impedida;

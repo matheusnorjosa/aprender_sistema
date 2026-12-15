@@ -109,8 +109,8 @@ def motivo_que_impede_excluir(sol: Any, *, ja_decidida: bool, pode_tirar_do_goog
             )
         return f"Esta solicitação já foi aprovada e não pode ser excluída. {saida}"
     if esta_no_google(sol) and not pode_tirar_do_google:
-        # D25: exclui dos dois lados o DAT (Pré-agenda) ou o Apoio que publica (Publicar na agenda; desde
-        # 14/12/2026, Fluir e Gestão Escolar). Com a chave
+        # D25: exclui dos dois lados o Controle e o DAT (Pré-agenda) ou o Apoio que publica (Publicar na agenda;
+        # desde 14/12/2026, Fluir e Gestão Escolar). Com a chave
         # CON08_CANCELAR_NA_AGENDA ligada, o de formação (CON-08) não sai do Google: o Excluir marca "(CANCELADO) " no
         # título dele. Quem decide é `excluir_marca_cancelado` (gcal.spec, "A chave").
         efeito = (
@@ -120,7 +120,7 @@ def motivo_que_impede_excluir(sol: Any, *, ja_decidida: bool, pode_tirar_do_goog
         )
         return (
             f"Este evento está no Google Agenda, ou pode estar, e {efeito}. "
-            "Para excluir, peça ao DAT (no Fluir e na Gestão Escolar, também ao Apoio de Coordenação) que "
-            "exclua o evento. Se não der, fale com a administração do sistema."
+            "Para excluir, peça ao Controle ou ao DAT (no Fluir e na Gestão Escolar, também ao Apoio de "
+            "Coordenação) que exclua o evento. Se não der, fale com a administração do sistema."
         )
     return None

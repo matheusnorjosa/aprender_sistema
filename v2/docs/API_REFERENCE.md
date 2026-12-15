@@ -150,16 +150,22 @@ Cookie: sessionid=<session_id>
 | GET | `/api/solicitacoes/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Detalhes de uma solicitação (inclui, só leitura, `historico_marcado`, `historico_marcado_em` e `historico_marcado_motivo`: evento até 31/12/2026 marcado como histórico, VIR-17 D; também na lista, fora de Meus Eventos e do CSV do Google) | IsAuthenticated |
 | PUT | `/api/solicitacoes/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Atualizar solicitação completa | `IsOwnerOrPrivileged` |
 | PATCH | `/api/solicitacoes/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Atualizar parcialmente | `IsOwnerOrPrivileged` |
-| DELETE | `/api/solicitacoes/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Excluir solicitação (204; 200 com `aviso` quando o evento já cancelado na agenda não foi achado no Google, ou quando o evento de formação já não estava no Google e nada foi marcado) | `IsOwnerOrPrivileged` |
+| DELETE | `/api/solicitacoes/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Excluir solicitação (204; 200 com `aviso` quando o evento já cancelado na agenda não foi achado no Google, ou quando o evento de formação já não estava no Google e nada foi marcado) | `PodeExcluirSolicitacao` |
 | POST | `/api/solicitacoes/lote/` | ![Stable](https://img.shields.io/badge/-stable-green) | Criar de 1 a 10 eventos numa transação (tudo ou nada). Corpo `{"eventos": [<payload do POST de 1 evento>, ...]}`; 201 `{"eventos": [{"indice", "id", "status"}]}`; 400 `lote_invalido` com `errors.itens[]` = `{indice, code, detail, errors? \| blocked_participants? \| alertas?}`; `confirmar_alertas: [chave]` (uma lista para o lote) confirma o choque de horário que só avisa | `create_solicitation` |
 | POST | `/api/solicitacoes/validate/` | ![Stable](https://img.shields.io/badge/-stable-green) | Validar payload antes de criar | `create_solicitation` ou `manage_admin_registries` |
 
 Gates em `SolicitacaoViewSet.get_permissions` (`views_solicitacao.py`). `IsOwnerOrPrivileged` é object-level:
 libera o dono do registro **ou** quem tem `edit_solicitation_as_owner_or_privileged` **dentro do escopo**
-(`user_can_access_solicitacao`). A gerência da Superintendência por vínculo vê tudo, mas só edita/exclui
+(`user_can_access_solicitacao`). Com essa capacidade e o papel COORDENADOR vigente na gerência do projeto, o
+coordenador responsável (`coordenador`) vale como dono do evento criado em nome dele (desde 14/12/2026): está no
+escopo de leitura e em `?mine=true`. A gerência da Superintendência por vínculo vê tudo, mas só edita/exclui
 as próprias e as do alcance dela, que é o fluxo SUPER da Superintendência mais as gerências de um 2º
 vínculo de GERENTE dela (fora: 403), e só cria ou move para projeto desse alcance (fora: 400 em
 `projeto`) — regra do dono, 2026-09-30.
+
+`PodeExcluirSolicitacao` (só o `DELETE`) é o `IsOwnerOrPrivileged` e mais: quem tem `operate_preagenda`
+(Controle e DAT) exclui qualquer uma (desde 14/12/2026), e a Apoio de Coordenação exclui o evento de outra
+pessoa que já está no Google, na gerência dela. As recusas do `perform_destroy` valem para todos.
 
 > **PA-01 / fluxo**: o status inicial **não é sempre `pendente`**. `perform_create`
 > delega a `resolve_initial_status(projeto=..., sem_compra=...)` (`services/solicitacao_create.py`): se o
@@ -203,7 +209,8 @@ Corpo opcional de `approve`/`reject`: `{"reason": "..."}` (aceita também
 `justificativa` como alias). Resposta 200:
 `{"detail": "...", "solicitacao": { ...SolicitacaoSerializer... }}`.
 
-Erros de quem decide: a própria solicitação → 403 `self_approval_forbidden`; para a gerência da
+Erros de quem decide: a própria solicitação (a que criou ou de que é o coordenador responsável) → 403
+`self_approval_forbidden`; para a gerência da
 Superintendência por vínculo, solicitação que não é do fluxo SUPER da Superintendência → 403
 `out_of_approval_scope`. Nos lotes, os dois viram `errors[]` com `{id, code, detail}` e o resto segue.
 
@@ -213,7 +220,7 @@ Superintendência por vínculo, solicitação que não é do fluxo SUPER da Supe
 `get_queryset` (`filterset_fields` e `SolicitacaoViewSet.get_queryset`, `views_solicitacao.py`). Só existem estes:
 
 ```
-?mine=true                       # força escopo ao próprio usuário
+?mine=true                       # só as próprias: criadas e, com a cap de edição, de que é o responsável onde coordena
 ?publishable=true                # só o que o usuário pode publicar no Google Agenda (#1656); use com status=aprovado
 ?status=pendente|aprovado|reprovado
 ?status=pending|approved|rejected # aliases em inglês (mapeados)

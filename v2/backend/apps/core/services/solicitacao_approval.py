@@ -142,7 +142,10 @@ DECISAO_IMPEDIDA: dict[str, str] = {
 def mensagem_impedida(code: str, acao: str) -> str:
     """Mensagem do 403 (e do item em `errors[]` no lote) para cada impedimento."""
     if code == SELF_APPROVAL_CODE:
-        return f"Você não pode {acao} a própria solicitação. Outra pessoa aprovadora precisa decidir."
+        return (
+            f"Você não pode {acao} a solicitação que você criou ou em que é o coordenador responsável. "
+            "Outra pessoa aprovadora precisa decidir."
+        )
     if code == ALTERED_ACCOUNT_CODE:
         return (
             "Você alterou a conta de quem pediu esta solicitação nos últimos 30 dias. "
@@ -333,6 +336,9 @@ def _editadas_pelo_ator(
 def impedimentos(user: Usuario, solicitacoes: QuerySet[Solicitacao]) -> dict[int, str]:
     """PA-02 (segregação): {id: código} das solicitações de `solicitacoes` que `user` não decide.
 
+    Própria = `user` criou ou é o coordenador responsável (FK `coordenador`; decisão de Matheus de
+    14/12/2026), de qualquer setor.
+
     Ordem: própria, conta do autor alterada pelo ator (D2), conta do ator alterada pelo autor (D2 ao
     contrário), as duas contas alteradas pela mesma pessoa (dois fantoches), editada pelo ator (ou por
     quem alterou a conta dele). Calcula também para o superusuário (o AuditLog dele marca o
@@ -342,19 +348,19 @@ def impedimentos(user: Usuario, solicitacoes: QuerySet[Solicitacao]) -> dict[int
     if not getattr(user, "pk", None):
         return {}
     agora = timezone.now()
-    linhas = list(solicitacoes.order_by().values_list("id", "usuario_id", "created_at"))
+    linhas = list(solicitacoes.order_by().values_list("id", "usuario_id", "coordenador_id", "created_at"))
     if not linhas:
         return {}
-    cortes = {sol_id: _corte(criada_em, agora) for sol_id, _, criada_em in linhas}
+    cortes = {sol_id: _corte(criada_em, agora) for sol_id, _, _, criada_em in linhas}
     alteradas = contas_alteradas_por(user)
     alteraram_a_minha = quem_alterou_a_conta_de(user, min(cortes.values()))
     autores_alterados = _autores_alterados_por(
-        set(alteraram_a_minha) - {user.pk}, {autor_id for _, autor_id, _ in linhas}, min(cortes.values())
+        set(alteraram_a_minha) - {user.pk}, {autor_id for _, autor_id, _, _ in linhas}, min(cortes.values())
     )
     resultado: dict[int, str] = {}
-    for sol_id, autor_id, _ in linhas:
+    for sol_id, autor_id, responsavel_id, _ in linhas:
         corte = cortes[sol_id]
-        if autor_id == user.pk:
+        if user.pk in (autor_id, responsavel_id):
             resultado[sol_id] = SELF_APPROVAL_CODE
         elif autor_id in alteradas and alteradas[autor_id] >= corte:
             resultado[sol_id] = ALTERED_ACCOUNT_CODE
@@ -486,7 +492,7 @@ def _decision_details(
     do superusuário); a presença da chave separa a decisão tomada com a trava da anterior a ela.
     """
     details: dict[str, Any] = {"autoridade": autoridade, **marcas}
-    if solicitacao.usuario_id == user.pk:
+    if user.pk in (solicitacao.usuario_id, solicitacao.coordenador_id):
         details["autoaprovacao"] = True
     return details
 

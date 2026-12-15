@@ -190,7 +190,7 @@ jobs:
   # uma com o próprio backend. Medido no #2311, numa parte só: 31 e 48 min no runner de 4 vCPU, sem
   # folga para o de 2 vCPU do repositório privado. Em 2 partes (11/12/2026) a mais lenta levou 23 a
   # 24 min e limitava a noturna: com fullyParallel, o Playwright divide por quantidade de testes na
-  # ordem dos arquivos, sem peso por tempo.
+  # ordem dos arquivos, sem peso por tempo. Por isso os pesos de PWTEST_SHARD_WEIGHTS (abaixo).
   checklist:
     name: "[nightly] checklist (parte ${{ matrix.shard }}/${{ strategy.job-total }})"
     runs-on: ubuntu-26.04
@@ -248,6 +248,12 @@ jobs:
       run: npm run test:checklist -- --workers=${CHECKLIST_PLAYWRIGHT_WORKERS} --shard=${{ matrix.shard }}/${{ strategy.job-total }}
       env:
         STRICT_SECURITY_HEADERS: '0'
+        # Fatia de testes de cada parte (o Playwright corta a lista em fatias seguidas, por quantidade).
+        # A do meio pega as telas da Integra, as mais lentas: com 1:1:1, 618/1205/835 s de teste por
+        # parte (noturna de 15/12/2026); com 40:24:36, ~865/891/902 s simulados com os mesmos tempos.
+        # Refazer a conta quando uma parte passar das outras em mais de 2 min. Número de pesos diferente
+        # do de partes derruba o passo; se o Playwright tirar a variável, volta a 1:1:1 (só mais lento).
+        PWTEST_SHARD_WEIGHTS: '40:24:36'
 
     - name: Stop backend services used by checklist
       if: always()

@@ -26,12 +26,14 @@ agregadores. Mecanismos (coluna **Enforcement**):
   aí é passar sem rodar.
 - **via agregador** — o job entra no `needs` + assert de um agregador; o agregador só passa
   quando cada job deu o resultado esperado.
-  - `[required] backend` agrega `[backend] tests`, `[backend] lint`, `[backend] backend rbac-lint`
-    e `prod compose contract`. O `[backend] tests` por sua vez agrega os jobs **condicionais** de
-    backend (rodam só com `backend_changed`; fora disso o assert exige `skipped`).
-  - `[required] frontend` agrega `[frontend] build/lint do frontend` e `[frontend] react doctor
-    quality gate`. O `build/lint do frontend` agrega `frontend lint e build` e o Vitest dos testes
-    afetados (`frontend unit (afetados)`). O Vitest completo, o piso de cobertura e o checklist
+  - `[required] backend` exige `[backend] backend impact`, `[backend] lint`, `[backend] backend
+    rbac-lint` e `prod compose contract` em todo PR, e os jobs **condicionais** de backend (rodam só
+    com `backend_changed`; fora disso o assert exige `skipped`). Até 15/12/2026 os condicionais
+    passavam por um agregador intermediário, `[backend] tests`, fundido no `[required] backend`.
+  - `[required] frontend` exige `frontend lint e build`, o Vitest (dos testes afetados ou, quando
+    muda dependência ou configuração, a suíte toda em partes) e o `[frontend] react doctor quality
+    gate`. Até 15/12/2026 o lint/build e o Vitest passavam pelo agregador `[frontend] build/lint do
+    frontend`, fundido no `[required] frontend`. O Vitest completo, o piso de cobertura e o checklist
     rodam na CI noturna (`ci-noturna.yml`), e o `promote.yml` recusa release sem execução verde
     dela (P11, 07/12/2026).
   - `[required] seguranca` agrega as dependências Python e npm, a detecção de segredos e o
@@ -44,18 +46,16 @@ agregadores. Mecanismos (coluna **Enforcement**):
 | Check | Workflow | Enforcement |
 |---|---|---|
 | `[required] backend` | `ci.yaml` (agregador do backend) | ruleset (direto) |
-| `[backend] tests` | `ci.yaml` (agregador dos gates condicionais de backend) | via agregador `[required] backend` |
 | `[backend] lint` | `ci.yaml` | via agregador `[required] backend` |
 | `[backend] backend rbac-lint` | `ci.yaml` | via agregador `[required] backend` |
 | `prod compose contract` | `ci.yaml` | via agregador `[required] backend` |
-| `[backend] backend impact` | `ci.yaml` | via agregador `[backend] tests` |
-| `[backend] backend tests (runner)` | `ci.yaml` | via agregador `[backend] tests` |
-| `[backend] backend typecheck (pyright)` | `ci.yaml` | via agregador `[backend] tests` |
-| `[backend] backend migrate-integrity` | `ci.yaml` | via agregador `[backend] tests` |
+| `[backend] backend impact` | `ci.yaml` | via agregador `[required] backend` |
+| `[backend] backend tests (runner)` | `ci.yaml` | via agregador `[required] backend` |
+| `[backend] backend typecheck (pyright)` | `ci.yaml` | via agregador `[required] backend` |
+| `[backend] backend migrate-integrity` | `ci.yaml` | via agregador `[required] backend` |
 | `[required] frontend` | `frontend-ci.yml` (agregador do frontend) | ruleset (direto) |
-| `[frontend] build/lint do frontend` | `frontend-ci.yml` (agregador do lint/build e do Vitest dos afetados) | via agregador `[required] frontend` |
-| `[frontend] frontend lint e build` | `frontend-ci.yml` | via agregador `[frontend] build/lint do frontend` |
-| `[frontend] frontend unit (afetados)` | `frontend-ci.yml` | via agregador `[frontend] build/lint do frontend` |
+| `[frontend] frontend lint e build` | `frontend-ci.yml` | via agregador `[required] frontend` |
+| `[frontend] frontend unit (afetados)` | `frontend-ci.yml` | via agregador `[required] frontend` |
 | `[frontend] react doctor quality gate` | `frontend-ci.yml` | via agregador `[required] frontend` |
 | `[required] seguranca` | `security-scan.yml` (agregador de segurança, só em PR) | ruleset (direto) |
 | `[seguranca] dependency review` | `security-scan.yml` | via agregador `[required] seguranca` |
@@ -125,7 +125,7 @@ Executados por `schedule`, `workflow_dispatch` ou `workflow_run`:
   ou `info`.
 - Só os agregadores `[required]` **sempre-reportantes** (`if: always()`), em job simples, entram
   direto no ruleset. Condicionais de backend (rodam com `backend_changed`) são enforçados pelo
-  agregador `[backend] tests` (`needs` + assert); nunca vão direto ao ruleset (pulado por `if:`
+  agregador `[required] backend` (`needs` + assert); nunca vão direto ao ruleset (pulado por `if:`
   conta como sucesso e deixaria passar sem rodar). Jobs com `matrix` (as partes do frontend)
   também só valem por um agregador com `if: always()` que confere o `result` de cada um.
 - Workflow que publica check `required` não deve usar `paths` no gatilho de `pull_request`

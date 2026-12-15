@@ -64,6 +64,21 @@ export default defineConfig({
       },
     },
   },
+  // `vite preview` (o build de produção servido localmente): o checklist da CI noturna roda contra ele
+  // (`E2E_BUILD_PRODUCAO=1`, playwright.config.ts). Mesmo host, porta e proxy do `server`.
+  preview: {
+    host: true,
+    allowedHosts: ['frontend', 'localhost', '127.0.0.1'],
+    port: 5173,
+    strictPort: true,
+    proxy: {
+      '/api': {
+        target: API_URL,
+        changeOrigin: true,
+        secure: false,
+      },
+    },
+  },
   build: {
     chunkSizeWarningLimit: 1500,
     // CSS code splitting — carrega CSS por chunk em vez de inline

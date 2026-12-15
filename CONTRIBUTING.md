@@ -28,5 +28,5 @@ Os workflows disparam em `push` para `main` e `pull_request` → `main`. O prefi
 job indica a criticidade:
 
 - `[required]` — check obrigatório no ruleset; **bloqueia o merge** se falhar.
-- `[info]` — informativo (ex.: build de documentação, e2e journeys, lighthouse); roda e
+- `[info]` — informativo (ex.: testes do backend por parte, dev_tools); roda e
   reporta, mas não bloqueia.

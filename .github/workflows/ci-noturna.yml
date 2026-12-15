@@ -1,7 +1,7 @@
 name: CI noturna
 
 # P11 (07–08/12/2026): o Vitest completo (com o piso de cobertura), o checklist (Playwright contra o
-# backend real), o docker parity do backend e o e2e (informativo) saíram do PR e rodam aqui, sobre a
+# backend real) e o docker parity do backend saíram do PR e rodam aqui, sobre a
 # ponta da main. No PR fica só o Vitest dos testes afetados (frontend-ci.yml). O promote.yml recusa
 # release cujo commit não tem uma execução verde deste workflow (salvo release que já esteve em
 # produção).
@@ -265,93 +265,6 @@ jobs:
         overwrite: true
         retention-days: 7
 
-  e2e-journeys:
-    name: "[nightly] e2e journeys (informativo)"
-    # Saiu do PR no P11 (08/12/2026). Segue informativo: não entra no veredito, enquanto
-    # estabilizamos os ~5 testes residuais com variância entre runs. Após 10+ execuções
-    # estáveis, tirar o `continue-on-error` e exigir no veredito.
-    runs-on: ubuntu-26.04
-    timeout-minutes: 30
-    continue-on-error: true
-    needs: decidir
-    if: ${{ !cancelled() && needs.decidir.outputs.rodar != 'false' }}
-    env:
-      # Dev env: throttle relaxado + FreezeTimeMiddleware habilitado.
-      ENVIRONMENT: 'development'
-      DEBUG_E2E: 'true'
-      INCLUDE_DEV_TOOLS: 'true'
-      JOURNEYS_PLAYWRIGHT_WORKERS: '2'
-
-    defaults:
-      run:
-        working-directory: v2/frontend
-
-    steps:
-    - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v4
-
-    - uses: ./.github/actions/setup-node-deps
-
-    - name: Cache Playwright browsers
-      uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v4
-      with:
-        path: ~/.cache/ms-playwright
-        key: ${{ runner.os }}-playwright-${{ hashFiles('v2/frontend/package-lock.json') }}
-
-    - name: Install Playwright browsers
-      # Só o BROWSER — SEM --with-deps. Diagnóstico (log do run 32291923049): o
-      # flake NÃO era o download do browser; era o `apt-get` do --with-deps
-      # pendurando num mirror lento do Ubuntu (azure.archive.ubuntu.com, ~59kB/s:
-      # 3min só de update, depois hang instalando uma fonte → timeout de 10min).
-      # A imagem ubuntu-26.04 do GitHub já traz as libs de sistema dos browsers
-      # (actions/runner-images), então --with-deps era redundante E a fonte do
-      # flake. O browser é cacheado (cache-hit = segundos); retry leve cobre um
-      # hang raro do CDN do Playwright.
-      run: |
-        for attempt in 1 2 3; do
-          timeout 180 npx playwright install chromium && exit 0
-          echo "tentativa $attempt do install do browser falhou; retry em 10s…"
-          sleep 10
-        done
-        echo "playwright install (browser) falhou após 3 tentativas" >&2
-        exit 1
-
-    - name: Subir o backend com os dados de E2E
-      uses: ./.github/actions/subir-backend
-      with:
-        env-extra: |
-          ENVIRONMENT=development
-          DEBUG_E2E=true
-          INCLUDE_DEV_TOOLS=true
-        exec-env: -e DEBUG_E2E=true -e INCLUDE_DEV_TOOLS=true
-        # seed_rbac (grupos + permissões funcionais base) → seed_e2e_users (usuários, municípios,
-        # projetos, compras, EquipeGerencia; chama seed_gerencias e seed_functional_permissions).
-        seeds: |
-          seed_rbac
-          seed_e2e_users
-
-    - name: Run journeys tests
-      run: npm run test:e2e -- --project=chromium --workers=${JOURNEYS_PLAYWRIGHT_WORKERS}
-      env:
-        CI: 'true'
-
-    - name: Stop backend services
-      if: always()
-      working-directory: .
-      run: IMAGE_TAG=latest docker compose -f v2/infra/docker-compose.yml -f v2/infra/docker-compose.override.yml down -v || true
-
-    - name: Upload Playwright test results
-      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v4
-      if: always()
-      continue-on-error: true
-      with:
-        name: e2e-journeys-results
-        path: |
-          v2/frontend/test-results
-          v2/frontend/playwright-report
-          v2/frontend/results.xml
-        if-no-files-found: ignore
-        retention-days: 7
-
   # Docker parity (backend): saiu do PR no P11 (08/12/2026). Pega o "passa no runner, falha no
   # container". Entra no veredito.
   docker-parity-backend:
@@ -477,13 +390,13 @@ jobs:
 
   # Veredito da noite. `always()`: roda mesmo com o run cancelado ou com jobs pulados, e só passa
   # quando (a) a noturna decidiu de propósito não rodar, porque o commit já tem execução verde, ou
-  # (b) Vitest completo, checklist e docker parity deram success. O e2e só aparece no resumo.
+  # (b) Vitest completo, checklist e docker parity deram success.
   # É a conclusão do run que o promote.yml lê.
   veredito:
     name: "[nightly] veredito"
     runs-on: ubuntu-26.04
     timeout-minutes: 5
-    needs: [decidir, vitest, vitest-junta, checklist, docker-parity-backend, e2e-journeys]
+    needs: [decidir, vitest, vitest-junta, checklist, docker-parity-backend]
     if: ${{ always() }}
     permissions:
       contents: read   # checkout da ação local avisar-falha
@@ -503,10 +416,9 @@ jobs:
         JUNTA: ${{ needs.vitest-junta.result }}
         CHECKLIST: ${{ needs.checklist.result }}
         PARIDADE: ${{ needs.docker-parity-backend.result }}
-        E2E: ${{ needs.e2e-journeys.result }}
       run: |
         set -uo pipefail
-        echo "decidir=$DECIDIR rodar=$RODAR vitest=$VITEST junta=$JUNTA checklist=$CHECKLIST paridade=$PARIDADE e2e(informativo)=$E2E"
+        echo "decidir=$DECIDIR rodar=$RODAR vitest=$VITEST junta=$JUNTA checklist=$CHECKLIST paridade=$PARIDADE"
         if [ "$DECIDIR" = "success" ] && [ "$RODAR" = "false" ]; then
           echo "Commit já tinha execução verde; nada rodou."
           echo "situacao=pulou" >> "$GITHUB_OUTPUT"
@@ -520,7 +432,7 @@ jobs:
           exit 0
         fi
         if [ "$VITEST" = "success" ] && [ "$JUNTA" = "success" ] && [ "$CHECKLIST" = "success" ] && [ "$PARIDADE" = "success" ]; then
-          echo "Vitest completo, checklist e docker parity verdes em ${GITHUB_SHA} (e2e informativo: $E2E)."
+          echo "Vitest completo, checklist e docker parity verdes em ${GITHUB_SHA}."
           echo "situacao=verde" >> "$GITHUB_OUTPUT"
         else
           echo "situacao=vermelho" >> "$GITHUB_OUTPUT"

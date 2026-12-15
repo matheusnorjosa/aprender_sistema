@@ -35,8 +35,12 @@ runs:
         set -uo pipefail
         # Listagem comum, não `--search`: a busca do GitHub indexa com atraso e não acha a issue
         # aberta segundos antes (a prova do #2319 abriu duas em vez de comentar numa).
+        # Só a issue aberta pelo próprio Actions: o repositório é público, e qualquer pessoa pode abrir
+        # uma issue com este título; sem o filtro, o bot comentaria nela ou a fecharia.
         aberta=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --limit 500 \
-          --json number,title --jq '[.[] | select(.title == env.TITULO)][0].number // empty' 2>/dev/null || true)
+          --json number,title,author \
+          --jq '[.[] | select(.title == env.TITULO and .author.login == "app/github-actions")][0].number // empty' \
+          2>/dev/null || true)
         if [ "$FALHOU" != "true" ]; then
           if [ -n "$aberta" ]; then
             gh issue close "$aberta" -R "$GITHUB_REPOSITORY" --comment "Verde de novo em \`${GITHUB_SHA}\`: $RUN_URL" \

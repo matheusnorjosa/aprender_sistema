@@ -117,7 +117,7 @@ Before merging a UI change:
 - [ ] Keyboard navigable (Tab through page); icon-only buttons have `aria-label`
 - [ ] Responsive at 375 / 768 / 1024 / 1920px
 - [ ] No console errors/warnings
-- [ ] Lighthouse Performance ≥ 70 (Lighthouse CI gate, `v2/frontend/lighthouserc.cjs`); bundle size not significantly increased
+- [ ] Bundle dentro do `size-limit` (`npm run size`; bloqueia o build do PR). O Lighthouse saiu da CI em 15/12/2026
 - [ ] E2E checklist passes (`cd v2/frontend && npm run test:checklist`)
 
 ## References

@@ -20,15 +20,6 @@ on:
         required: false
         type: string
         default: ""
-  workflow_dispatch:
-    inputs:
-      release_tag:
-        description: "Tag imutável para atestar/assinar (ex: v2026.03.20-abc1234)"
-        required: true
-        type: string
-  release:
-    types:
-      - published
 
 permissions:
   contents: read
@@ -36,7 +27,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: slsa-${{ github.event_name }}-${{ github.event.release.tag_name || github.event.inputs.release_tag || github.run_id }}
+  group: slsa-${{ inputs.release_tag || github.run_id }}
   cancel-in-progress: false
 
 env:
@@ -57,13 +48,10 @@ jobs:
       - name: Resolve release tag
         id: resolve
         env:
-          # inputs.* cobre workflow_call E workflow_dispatch; release usa o evento.
           RELEASE_TAG_INPUT: ${{ inputs.release_tag || '' }}
-          RELEASE_TAG_EVENT: ${{ github.event.release.tag_name || '' }}
         run: |
           set -euo pipefail
           release_tag="$(echo "${RELEASE_TAG_INPUT}" | xargs)"
-          if [ -z "$release_tag" ]; then release_tag="$(echo "${RELEASE_TAG_EVENT}" | xargs)"; fi
 
           if [ -z "$release_tag" ]; then
             echo "Unable to resolve release tag." >&2
@@ -96,7 +84,7 @@ jobs:
         env:
           RELEASE_TAG: ${{ steps.resolve.outputs.release_tag }}
           # Digests passados pelo caller (deploy.yaml) evitam TOCTOU de tag mutavel.
-          # Fallback: resolve por tag (backfill via workflow_dispatch/release). Mesmo
+          # Fallback, se um digest vier vazio: resolve pela tag. Mesmo
           # metodo (imagetools inspect) que o gate-duro do promote.yml usa.
           BACKEND_DIGEST_IN: ${{ inputs.backend_digest || '' }}
           FRONTEND_DIGEST_IN: ${{ inputs.frontend_digest || '' }}

@@ -91,15 +91,13 @@ Estes checks não bloqueiam merge:
 
 - `[info] backend tests core (parte N/2)` (`ci.yaml`)
 - `[info] backend tests dev_tools (runner)` (`ci.yaml`)
-- `[nightly] e2e journeys (informativo)` (`ci-noturna.yml`) — saiu do PR no P11 (08/12/2026); não entra no veredito
-- `[info] lighthouse CI` (`frontend-ci.yml`) — idem, path-gated ao frontend (2026-09)
-- `[info] frontend PR report` (`frontend-ci.yml`) — idem; mantém **um** comentário no PR
-  (marcador `<!-- as-frontend-report -->`, atualizado a cada push) com o size-limit e o
-  Lighthouse contra os limites. Não comenta em PR de fork nem do Dependabot (token só-leitura)
-- `[info] openssf scorecard` (`security-scan.yml`) — só na rodada semanal (`semanal.yml`), não roda por PR (2026-09)
 - `[info] backend xdist canary (w=...,dist=...)` (`backend-xdist-canary.yml`) — schedule reduzido p/ mensal (2026-09)
 - `[info] backend test` (`_backend-test.yml`, workflow reutilizável — o nome efetivo
   vem do job que o chama)
+
+Saíram em 15/12/2026, por não barrarem nada: `[nightly] e2e journeys (informativo)`,
+`[info] lighthouse CI` e `[info] frontend PR report` (decisão do Matheus: ninguém acompanhava) e
+`[info] openssf scorecard` (`continue-on-error`, sem publicar o resultado). O tamanho do bundle segue barrado pelo `size-limit` no build do PR.
 
 ## Checks operacionais
 
@@ -107,8 +105,7 @@ Executados por `schedule`, `workflow_dispatch` ou `workflow_run`:
 
 - `[ops] strict security headers (staging/prod)`
 - `[ops] backend xdist canary summary`
-- `[ops] frontend monthly metrics (medir)` e `(publicar)` (`frontend-metrics-monthly.yml`) — dia 1º, ~09:17 de Fortaleza: mede a `main` (size-limit + Lighthouse, sem bloquear nada) e deixa um comentário novo por execução na issue #2066, com a variação contra a medição anterior
-- `[ops] slsa provenance + cosign`
+- `[ops] slsa provenance + cosign` (`slsa-provenance.yml`, só por `workflow_call` do job `sign` do `deploy.yaml`)
 - `[ops] promote (assina ponteiro)` (`promote.yml`, gated no Environment `production`)
 - `[ops] notas de producao na Release` (`release-notes-producao.yml`), disparado por `workflow_run` quando o promote termina
 

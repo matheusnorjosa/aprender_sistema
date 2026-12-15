@@ -9,7 +9,7 @@
 # Segue até o fim e resume: FALHOU em qualquer passo = saída 1. PULOU não é aprovação.
 # Variáveis: PYTEST_N (default auto; use 2 com outras sessões rodando testes).
 #
-# Fora daqui: Vitest completo, checklist, e2e e docker parity (CI noturna) e o staging gate.
+# Fora daqui: Vitest completo e checklist (CI noturna) e o smoke das imagens (build do merge).
 set -uo pipefail
 
 MODO=completo

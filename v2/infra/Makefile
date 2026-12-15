@@ -267,9 +267,9 @@ test-integration:  ## Testes que exercitam a cadeia de migrations (marker migrat
 	@echo "🔗 Executando testes de migrations..."
 	$(DEV_COMPOSE) exec $(SERVICE_WEB) pytest apps/core/tests -m migrations
 
-test-e2e:  ## E2E (Playwright) no host, jornadas da CI; antes: make seed-e2e em v2/
+test-e2e:  ## E2E legado (v2/tests/playwright, como o make test-e2e de v2/); antes: make seed-e2e em v2/
 	@echo "🌐 Executando E2E tests..."
-	cd ../frontend && npm run test:e2e -- --project=chromium
+	cd ../tests/playwright && npm run test
 
 coverage:  ## Gerar relatório de cobertura HTML
 	@echo "📊 Gerando relatório de cobertura..."

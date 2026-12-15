@@ -69,8 +69,9 @@ describe('ProdutosPage: textos acentuados', { timeout: 20000 }, () => {
 
     await user.click(within(modal).getByRole('button', { name: 'Salvar' }));
     expect(await within(modal).findByText('Código é obrigatório')).toBeInTheDocument();
-    expect(within(modal).getByText('Nome é obrigatório')).toBeInTheDocument();
-    expect(within(modal).getByText('Projeto é obrigatório')).toBeInTheDocument();
+    // O antd valida cada campo à parte e desenha as mensagens uma a uma: espera cada uma.
+    expect(await within(modal).findByText('Nome é obrigatório')).toBeInTheDocument();
+    expect(await within(modal).findByText('Projeto é obrigatório')).toBeInTheDocument();
   });
 
   test('excluir: "Produto excluído com sucesso"', async () => {

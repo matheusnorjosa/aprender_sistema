@@ -1,8 +1,9 @@
 """O coordenador responsável edita e exclui o evento criado em nome dele (decisão de Matheus, 14/12/2026).
 
-Responsável é a FK `coordenador` da solicitação. Com a capacidade de editar, ele tem o mesmo que teria se
-tivesse criado o evento (lista, detalhe, editar, excluir, `pode_excluir`), com os mesmos limites. Os demais
-coordenadores do evento não ganham nada, e quem criou não perde nada.
+Responsável é a FK `coordenador` da solicitação. Com a capacidade de editar e o papel COORDENADOR vigente na
+gerência do projeto, ele tem o mesmo que teria se tivesse criado o evento (lista, detalhe, editar, excluir,
+`pode_excluir`), com os mesmos limites. Os demais coordenadores do evento não ganham nada, e quem criou não
+perde nada. Quem cria com alcance global pode nomear qualquer pessoa: o nome é aceito, o acesso não.
 
 O Google é sempre simulado (cliente falso); nada sai da máquina.
 """
@@ -21,7 +22,7 @@ from rest_framework.test import APIClient
 
 import pytest
 
-from apps.core.models import AuditLog, Gerencia, Participation, Solicitacao
+from apps.core.models import AuditLog, EquipeGerencia, Gerencia, Participation, Solicitacao
 from apps.core.tests.factories import (
     MunicipioFactory,
     ProjetoFactory,
@@ -29,6 +30,7 @@ from apps.core.tests.factories import (
     TipoEventoFactory,
     UsuarioFactory,
     com_pacote_do_controle,
+    com_pacote_do_dat,
     com_papel,
 )
 
@@ -44,6 +46,11 @@ def _pessoa(papel: str, gerencia: Gerencia, **extra: Any):
     user = UsuarioFactory()
     com_papel(user, papel, gerencia, **extra)
     return user
+
+
+@pytest.fixture
+def outra_gerencia():
+    return Gerencia.objects.create(nome="GERENCIA DE OUTRO SETOR", nome_setor="Fluir", ativo=True)
 
 
 @pytest.fixture
@@ -256,6 +263,85 @@ def test_trocar_o_responsavel_passa_o_poder(apoio, responsavel, gerencia):
 
     assert _detalhe(responsavel, sol).status_code == 404
     assert _editar(novo, sol).status_code == 200
+
+
+def _criar_pelo_dat(gerencia: Gerencia, coordenador) -> Solicitacao:
+    """O DAT cria pela API nomeando `coordenador`: quem tem alcance global pode nomear qualquer pessoa."""
+    dat = UsuarioFactory()
+    com_pacote_do_dat(dat)
+    inicio = timezone.now() + timedelta(days=5)
+    payload = {
+        "municipio": MunicipioFactory().pk,
+        "projeto": ProjetoFactory(fluxo="NAO_SUPER", gerencia=gerencia).pk,
+        "tipo_evento": TipoEventoFactory(nome="Reuniao Responsavel").pk,
+        "inicio": inicio.isoformat(),
+        "fim": (inicio + timedelta(hours=2)).isoformat(),
+        "coordenador": coordenador.pk,
+        "coordenador_acompanha": False,
+        "pretende_avaliar_formador": False,
+        "extra_participants": {"formador_ids": [_pessoa("FORMADOR", gerencia).pk]},
+    }
+    response = _cliente(dat).post("/api/solicitacoes/", payload, format="json")
+    assert response.status_code == 201, response.data
+    return Solicitacao.objects.get(pk=response.data["id"])
+
+
+@pytest.mark.parametrize("papel", ["COORDENADOR", "GERENTE", "APOIO"])
+def test_nomeado_pelo_dat_que_nao_e_do_setor_nao_ganha_nada(papel, gerencia, outra_gerencia):
+    quem = _pessoa(papel, outra_gerencia)
+    sol = _criar_pelo_dat(gerencia, quem)
+
+    assert sol.coordenador == quem  # a criação aceita o nome
+    assert sol.pk not in _lista(quem)
+    assert sol.pk not in _lista(quem, mine="true")
+    assert _detalhe(quem, sol).status_code == 404
+    assert _editar(quem, sol).status_code == 404
+    assert _excluir(quem, sol).status_code == 404
+    assert Solicitacao.objects.filter(pk=sol.pk).exclude(observacoes="mudou").exists()
+    assert _cliente(quem).get("/api/stats/home/").data["my_requests"] == 0
+
+
+def test_coordenador_do_setor_nomeado_pelo_dat_ganha(gerencia, responsavel):
+    sol = _criar_pelo_dat(gerencia, responsavel)
+
+    assert sol.pk in _lista(responsavel, mine="true")
+    assert _editar(responsavel, sol).status_code == 200
+    assert _excluir(responsavel, sol).status_code == 204
+
+
+def test_apoio_do_setor_nomeado_responsavel_nao_ganha_a_edicao(gerencia):
+    """Só o COORDENADOR é responsável: o Apoio do setor segue vendo o aprovado, sem editar nem excluir."""
+    quem = _pessoa("APOIO", gerencia)
+    sol = _criar_pelo_dat(gerencia, quem)
+
+    assert sol.pk not in _lista(quem, mine="true")
+    assert _lista(quem)[sol.pk]["pode_excluir"] is False
+    assert _editar(quem, sol).status_code == 403
+    assert _excluir(quem, sol).status_code == 403
+
+
+def test_coordenador_que_mudou_de_setor_perde(apoio, responsavel, gerencia, outra_gerencia):
+    sol = _evento(apoio, responsavel, gerencia)
+    assert _detalhe(responsavel, sol).status_code == 200
+
+    for vinculo in EquipeGerencia.objects.filter(usuario=responsavel, gerencia=gerencia):
+        vinculo.valid_to = date(2001, 1, 1)
+        vinculo.save()
+    com_papel(responsavel, "COORDENADOR", outra_gerencia)  # segue com a capacidade, pelo setor novo
+
+    assert sol.pk not in _lista(responsavel)
+    assert sol.pk not in _lista(responsavel, mine="true")
+    assert _detalhe(responsavel, sol).status_code == 404
+    assert _editar(responsavel, sol).status_code == 404
+    assert _excluir(responsavel, sol).status_code == 404
+
+
+def test_coordenador_de_dois_setores_mantem(apoio, responsavel, gerencia, outra_gerencia):
+    com_papel(responsavel, "COORDENADOR", outra_gerencia)
+    sol = _evento(apoio, responsavel, gerencia)
+
+    assert sol.pk in _lista(responsavel, mine="true")
+    assert _editar(responsavel, sol).status_code == 200
 
 
 def test_card_da_home_conta_as_mesmas_da_lista(apoio, responsavel, gerencia):

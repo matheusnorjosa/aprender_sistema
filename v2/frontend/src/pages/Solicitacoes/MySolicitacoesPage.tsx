@@ -96,8 +96,9 @@ interface ApiErrorResponse {
   message?: string;
 }
 
-/** Excluir dos dois lados: o DAT (Pré-agenda) ou o Apoio que publica. O Controle não tem o Excluir na tela. */
-const PECA_QUE_EXCLUAM = 'peça ao DAT (no Fluir e na Gestão Escolar, também ao Apoio de Coordenação) que exclua o evento';
+/** Excluir dos dois lados: o Controle e o DAT (Pré-agenda) ou o Apoio que publica. */
+const PECA_QUE_EXCLUAM =
+  'peça ao Controle ou ao DAT (no Fluir e na Gestão Escolar, também ao Apoio de Coordenação) que exclua o evento';
 
 /** Quem a linha representa: a data e o município ("Editar: 10/05/2026 · Crato"). */
 function nomeDaSolicitacao(record: Solicitacao): string {

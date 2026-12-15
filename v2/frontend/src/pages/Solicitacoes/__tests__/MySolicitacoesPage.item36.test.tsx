@@ -275,9 +275,9 @@ describe('MySolicitacoesPage — item 36', { timeout: 20000 }, () => {
     expect(texto).toContain(
       'Para editar, peça a quem publica (Controle ou DAT; no Fluir e na Gestão Escolar, também o Apoio de Coordenação) que tire o evento só do Google; depois disso, você consegue editar aqui.'
     );
-    // Excluir dos dois lados: o DAT (Pré-agenda) ou o Apoio que publica. O Controle não tem o Excluir na tela.
+    // Excluir dos dois lados: o Controle e o DAT (Pré-agenda) ou o Apoio que publica.
     expect(texto).toContain(
-      'Para excluir, peça ao DAT (no Fluir e na Gestão Escolar, também ao Apoio de Coordenação) que exclua o evento (ele sai do Google e do sistema).'
+      'Para excluir, peça ao Controle ou ao DAT (no Fluir e na Gestão Escolar, também ao Apoio de Coordenação) que exclua o evento (ele sai do Google e do sistema).'
     );
     expect(texto).not.toContain('da sua gerência');
     // A tela não sabe se a solicitação já passou por uma aprovação (AuditLog APPROVE ou
@@ -721,7 +721,7 @@ describe('MySolicitacoesPage — evento cancelado na agenda', { timeout: 20000 }
       const texto = String(informar.mock.calls[0]![0].content);
       expect(texto).toContain('Este evento foi cancelado na agenda: não se edita nem se publica de novo.');
       expect(texto).toContain(
-        'Para excluir, peça ao DAT (no Fluir e na Gestão Escolar, também ao Apoio de Coordenação) que exclua o evento (ele sai do sistema e fica no Google Agenda com (CANCELADO) no título). Se não der, fale com a administração do sistema.'
+        'Para excluir, peça ao Controle ou ao DAT (no Fluir e na Gestão Escolar, também ao Apoio de Coordenação) que exclua o evento (ele sai do sistema e fica no Google Agenda com (CANCELADO) no título). Se não der, fale com a administração do sistema.'
       );
       expect(texto).not.toContain('tire o evento só do Google');
       expect(texto).not.toContain('tire-o do Google');
@@ -892,7 +892,7 @@ describe('MySolicitacoesPage — evento cancelado na agenda', { timeout: 20000 }
     );
     const texto = String(informar.mock.calls[0]![0].content);
     expect(texto).toContain(
-      'Para excluir, peça ao DAT (no Fluir e na Gestão Escolar, também ao Apoio de Coordenação) que exclua o evento (ele sai do sistema e do Google Agenda).'
+      'Para excluir, peça ao Controle ou ao DAT (no Fluir e na Gestão Escolar, também ao Apoio de Coordenação) que exclua o evento (ele sai do sistema e do Google Agenda).'
     );
     expect(texto).not.toContain('(CANCELADO)');
     informar.mockRestore();

@@ -210,18 +210,28 @@ class IsOwnerOrPrivileged(HasFunctionalPermission):  # type: ignore[misc]
 
 class PodeExcluirSolicitacao(IsOwnerOrPrivileged):  # type: ignore[misc]
     """
-    Permissão para excluir solicitações: quem edita (`IsOwnerOrPrivileged`) e, desde 27/10/2026, a Apoio
-    de Coordenação no evento de outra pessoa que já está no Google, na gerência onde ela é APOIO
-    (`EscritaEmSolicitacao.apoio_pode_excluir_do_google`). As recusas do `perform_destroy` valem por cima.
+    Permissão para excluir solicitações: quem edita (`IsOwnerOrPrivileged`) e mais dois, que não editam:
+
+    - desde 14/12/2026, quem opera a Pré-agenda (`operate_preagenda`: Controle e DAT) exclui qualquer uma,
+      como o DAT já excluía;
+    - desde 27/10/2026, a Apoio de Coordenação no evento de outra pessoa que já está no Google, na gerência
+      onde ela é APOIO (`EscritaEmSolicitacao.apoio_pode_excluir_do_google`).
+
+    As recusas do `perform_destroy` valem por cima.
     """
 
     message = (
         "Você só pode excluir suas próprias solicitações, as do seu escopo de gestão ou, como Apoio de "
-        "Coordenação, o evento aprovado de outra pessoa que já está no Google Agenda da sua gerência."
+        "Coordenação do Fluir ou da Gestão Escolar, o evento aprovado de outra pessoa que já está no Google "
+        "Agenda da sua gerência."
     )
 
     def permite(self, user: object, obj: object, escrita: EscritaEmSolicitacao) -> bool:
-        return super().permite(user, obj, escrita) or escrita.apoio_pode_excluir_do_google(obj)
+        return (
+            super().permite(user, obj, escrita)
+            or "operate_preagenda" in escrita.capacidades
+            or escrita.apoio_pode_excluir_do_google(obj)
+        )
 
 
 class HasSectorAccess(permissions.BasePermission):  # type: ignore[misc]

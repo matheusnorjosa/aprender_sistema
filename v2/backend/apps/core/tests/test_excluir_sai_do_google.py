@@ -314,7 +314,7 @@ def test_dono_sem_can_publish_recebe_400_sem_chamar_o_google(formador, projeto, 
 
     assert response.status_code == 400
     assert (
-        "peça ao DAT (no Fluir e na Gestão Escolar, também ao Apoio de Coordenação) que exclua o evento"
+        "peça ao Controle ou ao DAT (no Fluir e na Gestão Escolar, também ao Apoio de Coordenação) que exclua o evento"
         in response.data["detail"]
     )
     google.delete.assert_not_called()

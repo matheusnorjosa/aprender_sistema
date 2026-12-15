@@ -150,7 +150,7 @@ Cookie: sessionid=<session_id>
 | GET | `/api/solicitacoes/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Detalhes de uma solicitação (inclui, só leitura, `historico_marcado`, `historico_marcado_em` e `historico_marcado_motivo`: evento até 31/12/2026 marcado como histórico, VIR-17 D; também na lista, fora de Meus Eventos e do CSV do Google) | IsAuthenticated |
 | PUT | `/api/solicitacoes/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Atualizar solicitação completa | `IsOwnerOrPrivileged` |
 | PATCH | `/api/solicitacoes/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Atualizar parcialmente | `IsOwnerOrPrivileged` |
-| DELETE | `/api/solicitacoes/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Excluir solicitação (204; 200 com `aviso` quando o evento já cancelado na agenda não foi achado no Google, ou quando o evento de formação já não estava no Google e nada foi marcado) | `IsOwnerOrPrivileged` |
+| DELETE | `/api/solicitacoes/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Excluir solicitação (204; 200 com `aviso` quando o evento já cancelado na agenda não foi achado no Google, ou quando o evento de formação já não estava no Google e nada foi marcado) | `PodeExcluirSolicitacao` |
 | POST | `/api/solicitacoes/lote/` | ![Stable](https://img.shields.io/badge/-stable-green) | Criar de 1 a 10 eventos numa transação (tudo ou nada). Corpo `{"eventos": [<payload do POST de 1 evento>, ...]}`; 201 `{"eventos": [{"indice", "id", "status"}]}`; 400 `lote_invalido` com `errors.itens[]` = `{indice, code, detail, errors? \| blocked_participants? \| alertas?}`; `confirmar_alertas: [chave]` (uma lista para o lote) confirma o choque de horário que só avisa | `create_solicitation` |
 | POST | `/api/solicitacoes/validate/` | ![Stable](https://img.shields.io/badge/-stable-green) | Validar payload antes de criar | `create_solicitation` ou `manage_admin_registries` |
 
@@ -160,6 +160,10 @@ libera o dono do registro **ou** quem tem `edit_solicitation_as_owner_or_privile
 as próprias e as do alcance dela, que é o fluxo SUPER da Superintendência mais as gerências de um 2º
 vínculo de GERENTE dela (fora: 403), e só cria ou move para projeto desse alcance (fora: 400 em
 `projeto`) — regra do dono, 2026-09-30.
+
+`PodeExcluirSolicitacao` (só o `DELETE`) é o `IsOwnerOrPrivileged` e mais: quem tem `operate_preagenda`
+(Controle e DAT) exclui qualquer uma (desde 14/12/2026), e a Apoio de Coordenação exclui o evento de outra
+pessoa que já está no Google, na gerência dela. As recusas do `perform_destroy` valem para todos.
 
 > **PA-01 / fluxo**: o status inicial **não é sempre `pendente`**. `perform_create`
 > delega a `resolve_initial_status(projeto=..., sem_compra=...)` (`services/solicitacao_create.py`): se o

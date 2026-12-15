@@ -7,8 +7,8 @@
  * - Exibe resumo de status GCal no topo
  * - Botões para preview e publish
  * - Operações em lote (Reapply/Resync) via seleção múltipla
- * - Excluir (decisão do dono, 05/11/2026): só o DAT (`execute_restricted_operations`) e só na linha em
- *   que o servidor deixa (`pode_excluir`); tira dos dois lados. O Controle fica com "Remover do Google".
+ * - Excluir: o DAT (decisão de 05/11/2026) e o Controle (14/12/2026), pela policy `use_gcal`, e só na
+ *   linha em que o servidor deixa (`pode_excluir`); tira dos dois lados.
  */
 
 import { useState, useEffect, useCallback, useContext, useMemo, useRef, ChangeEvent, CSSProperties, Key, JSX } from 'react';
@@ -260,9 +260,8 @@ export default function PreAgendaPage(): JSX.Element {
 
   // OAuth Phase 5: acesso (AcessoContext) e integração Google
   const { caps, ehSuperusuario } = useAcesso();
-  // Excluir só para o DAT (e o superusuário), decisão do dono de 05/11/2026: o servidor também deixa o
-  // Controle (`pode_excluir`), mas ele continua só com "Remover do Google".
-  const podeExcluir = caps.canExecuteRestrictedOperations;
+  // Excluir: Controle, DAT e superusuário (`use_gcal`). Quem manda em cada linha é o `pode_excluir`.
+  const podeExcluir = caps.canUseGcal;
   const temaEscuro = useContext(ThemeContext)?.isDark === true; // o escuro tem fundo próprio (App.css)
   const { status: googleStatus, disconnect: googleDisconnect, fetchStatus: googleFetchStatus } = useGoogleIntegration();
 
@@ -744,7 +743,7 @@ export default function PreAgendaPage(): JSX.Element {
     {
       title: 'Ações',
       key: 'actions',
-      // Até 5 ícones (Excluir só para o DAT), que quebram linha; no celular, dois por linha.
+      // Até 5 ícones, que quebram linha; no celular, dois por linha.
       width: celular ? 76 : 128,
       render: (_, record) => {
         const isPublished = record.gcal_status === ('PUBLISHED' as GCalStatus);

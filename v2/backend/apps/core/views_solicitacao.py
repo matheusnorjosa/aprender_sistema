@@ -1432,9 +1432,10 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         - No Google pela planilha sem adoção (`publicado_fora_do_sistema`): não se exclui (não há id
           para apagar lá, e o evento ficaria no Google).
 
-        Quem exclui é o `PodeExcluirSolicitacao`: quem edita (`IsOwnerOrPrivileged`) e, desde 27/10, a
-        Apoio de Coordenação no evento de outra pessoa que já está no Google, na gerência onde ela é
-        APOIO (`EscritaEmSolicitacao.apoio_pode_excluir_do_google`). As recusas valem para todos.
+        Quem exclui é o `PodeExcluirSolicitacao`: quem edita (`IsOwnerOrPrivileged`), desde 14/12 quem
+        opera a Pré-agenda (`operate_preagenda`: Controle e DAT) e, desde 27/10, a Apoio de Coordenação
+        no evento de outra pessoa que já está no Google, na gerência onde ela é APOIO
+        (`EscritaEmSolicitacao.apoio_pode_excluir_do_google`). As recusas valem para todos.
 
         Registra exclusão no AuditLog antes de deletar.
         """

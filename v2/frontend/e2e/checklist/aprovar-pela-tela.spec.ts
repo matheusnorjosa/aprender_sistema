@@ -6,7 +6,10 @@
  *
  * Veio do `e2e/journeys/j01-happy-path.spec.ts` (projeto `chromium`, fora da CI desde 15/12/2026).
  * Projeto, Salvador e as pessoas vêm do `seed_e2e_users`, que o `seed_frontend_contract_data` chama.
- * O evento criado é apagado no fim.
+ * Evento aprovado não se exclui pela API (adendo da PA-04, vale para todos): ele fica no banco, entre
+ * 2 e 3 anos à frente, longe do mês corrente que os outros specs olham e mais perto que os do spec de
+ * lote (Minhas Solicitações põe o mais distante primeiro). Se o teste parar antes de aprovar, o
+ * pendente é apagado.
  */
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { entrar } from './sem-rolagem-horizontal.medicao';
@@ -30,9 +33,9 @@ async function idDoLookup(api: APIRequestContext, caminho: string, casa: (label:
 }
 
 /**
- * Cria um evento pendente do fluxo SUPER como o coordenador. Perto de hoje, para cair na 1ª página
- * de Aprovações (ordenada do mais próximo para o mais distante); se o dia chocar com outro evento,
- * tenta o seguinte.
+ * Cria um evento pendente do fluxo SUPER como o coordenador, num dia sorteado entre 2 e 3 anos à
+ * frente. Cai na 1ª página de Aprovações (20 por página; o seed só tem 1 pendente). Se o dia chocar
+ * com outro evento, sorteia outro.
  */
 async function criarPendenteSuper(api: APIRequestContext): Promise<number> {
   const projeto = await idDoLookup(api, '/api/lookup/projetos/?q=TESTE%20E2E', (l) => l === 'TESTE E2E' || l.endsWith(' - TESTE E2E'));
@@ -41,9 +44,9 @@ async function criarPendenteSuper(api: APIRequestContext): Promise<number> {
   const token = await csrf(api);
 
   let ultima = '';
-  for (let dias = 2; dias <= 6; dias += 1) {
+  for (let tentativa = 1; tentativa <= 5; tentativa += 1) {
     const inicio = new Date();
-    inicio.setDate(inicio.getDate() + dias);
+    inicio.setDate(inicio.getDate() + 730 + Math.floor(Math.random() * 365));
     inicio.setHours(7 + Math.floor(Math.random() * 9), Math.floor(Math.random() * 60), 0, 0);
     const fim = new Date(inicio.getTime() + 2 * 60 * 60 * 1000);
     const res = await api.post('/api/solicitacoes/', {
@@ -101,6 +104,7 @@ test('aprovar pela tela: "Aprovar" na linha e a confirmação deixam o evento SU
       }, { timeout: 10_000, message: 'o evento devia ficar "aprovado" depois de confirmar na tela' })
       .toBe('aprovado');
   } finally {
+    // Só o pendente sai (o aprovado é recusado com 400, de propósito).
     if (id !== undefined) await coord.delete(`/api/solicitacoes/${id}/`, { headers: { 'X-CSRFToken': await csrf(coord) } });
     await coord.dispose();
   }

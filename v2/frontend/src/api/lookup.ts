@@ -42,16 +42,6 @@ export type LookupMunicipiosParams = QueryParams & {
 };
 
 /**
- * Buscar municípios (autocomplete)
- *
- * @param q - Query string
- */
-export async function lookupMunicipios(q: string = ''): Promise<LookupItem[]> {
-  const url = buildUrl('/lookup/municipios/', { q });
-  return await fetchAPI(url);
-}
-
-/**
  * Buscar municípios (autocomplete) com filtros de elegibilidade.
  *
  * @param params - Filtros do lookup

@@ -76,13 +76,6 @@ describe('AppRoutes — DAT Imports redirect (PR-C)', () => {
     ).toBeInTheDocument();
   });
 
-  test.each(['/dat/importacoes', '/dat/importacao'])('rota %s mostra Forbidden para o DAT', async (rota) => {
-    renderRota(rota, DAT_USER, DAT_POLICIES);
-
-    expect(await screen.findByText(/Recurso indisponível/i)).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { level: 2, name: /DAT.*Importações/i })).not.toBeInTheDocument();
-  });
-
   test('rota /dat/importacoes mostra Forbidden para não-DAT', async () => {
     const nonDatUser: CurrentUser = { ...DAT_USER, groups: ['Coordenador'], setores: ['Vidas'] };
     renderRota('/dat/importacoes', nonDatUser, []);

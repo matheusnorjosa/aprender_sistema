@@ -22,6 +22,7 @@
 #   v2/infra/scripts/staging-gate.sh --pr 1494        # roda o gate; se 8/8, atualiza PR #1494 + marca Ready
 #   v2/infra/scripts/staging-gate.sh --pr 1494 --no-ready   # atualiza o body mas NAO marca Ready
 #   v2/infra/scripts/staging-gate.sh --keep           # nao derruba a stack no fim (debug)
+#   v2/infra/scripts/staging-gate.sh --imagens-prontas  # usa as imagens ja tagueadas (build da CI), sem buildar
 #
 # Pre-requisitos: Docker rodando; estar no commit/branch que vai virar a imagem
 # (GIT_SHA = HEAD); para --pr, `gh` autenticado.
@@ -41,6 +42,7 @@ DO_READY=1
 KEEP=0
 SLOT_ARG=""
 PRINT_CONFIG=0
+IMAGENS_PRONTAS=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --pr)           PR="${2:-}"; shift 2;;
@@ -50,6 +52,7 @@ while [ $# -gt 0 ]; do
     --no-ready)     DO_READY=0; shift;;
     --keep)         KEEP=1; shift;;
     --print-config) PRINT_CONFIG=1; shift;;
+    --imagens-prontas) IMAGENS_PRONTAS=1; shift;;
     -h|--help)  tail -n +2 "$0" | grep '^#' | sed 's/^#\{1,\} \{0,1\}//; s/^#//'; exit 0;;
     *) echo "arg desconhecido: $1 (use --help)" >&2; exit 64;;
   esac
@@ -143,6 +146,13 @@ echo "==> [gate] slot=$SLOT | projeto=$PROJECT_STAGING | tag=$TAG | backend :$ST
 echo "==> [1/5] precheck (compose valido / !reset suportado)"
 GATE config >/dev/null 2>&1 || fail "precheck (atualize Docker Compose >= 2.24.6 p/ !reset)" 2
 
+if [ "$IMAGENS_PRONTAS" -eq 1 ]; then
+  # --imagens-prontas (build do merge, .github/actions/smoke-producao): as imagens já foram
+  # construídas e escaneadas pelo deploy.yaml e retaggeadas com estes nomes; o gate testa ELAS.
+  echo "==> [2-3/5] imagens prontas ($BACKEND_IMG, $FRONTEND_IMG)"
+  docker image inspect "$BACKEND_IMG" >/dev/null 2>&1 || fail "imagem $BACKEND_IMG não existe" 3
+  docker image inspect "$FRONTEND_IMG" >/dev/null 2>&1 || fail "imagem $FRONTEND_IMG não existe" 4
+else
 echo "==> [2/5] build backend prod ($BACKEND_IMG)"
 docker build -f Dockerfile.prod \
   --build-arg GIT_SHA="$(git rev-parse --short HEAD)" \
@@ -154,6 +164,7 @@ echo "==> [3/5] build frontend prod ($FRONTEND_IMG)"
 docker build -f ../frontend/Dockerfile.prod \
   --build-arg GIT_SHA="$(git rev-parse --short HEAD)" \
   -t "$FRONTEND_IMG" ../frontend || fail "build frontend" 4
+fi
 
 echo "==> [4/5] up + migrate"
 GATE up -d --no-build || fail "up" 5

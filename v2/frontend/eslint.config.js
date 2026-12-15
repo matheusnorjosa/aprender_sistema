@@ -18,7 +18,7 @@ const MENSAGEM_IMPORT_DINAMICO_ANTD =
 const MODULO_ANTD = '/^(antd|rc-table)([/]|$)/'
 
 export default defineConfig([
-  globalIgnores(['dist', 'lighthouserc.cjs']),
+  globalIgnores(['dist']),
   {
     files: ['**/*.{js,jsx}'],
     extends: [

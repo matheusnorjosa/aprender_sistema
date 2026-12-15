@@ -167,6 +167,7 @@ RBAC_MATRIX_EXEMPT_EXACT: dict[str, str] = {
     "/api/setores/<int:gerencia_id>/funcoes/previa/": "Prévia da edição das funções do setor — SuperuserOnly; cobertura em test_funcoes_setor_edicao.py",
     "/api/setores/<int:gerencia_id>/funcoes/historico/": "Histórico de versões das funções do setor — SuperuserOnly; cobertura em test_funcoes_setor_edicao.py",
     "/api/integra/municipios-inativos/": "Integra (03/12/2026): só leitura de id, nome e UF dos municípios inativos, com CanAccessIntegra; cobertura em test_integra_municipios_inativos.py",
+    "/api/ponte-planilha/agenda/": "Ponte CON-11: rota de máquina, fora do RBAC de pessoas (só a senha PONTE_PLANILHA_TOKEN abre; sessão não vale); cobertura em test_ponte_planilha.py",
 }
 
 

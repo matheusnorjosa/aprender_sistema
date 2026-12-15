@@ -267,7 +267,7 @@ class TestParity:
 # não tautologia. Paridade a preservar (usePermissions.ts:106,115,116):
 #   canControle       = is_superuser OR Setor Controle
 #   canDashboardEquipe = is_superuser OR Diretoria OR DAT
-#   canDashboardGcal   = is_superuser OR Diretoria OR DAT OR Controle
+#   canDashboardGcal   = is_superuser (11/12/2026: nenhuma capacidade abre o painel do Google)
 #
 # As capabilities-âncora (verificadas em functional_permissions_seed.py):
 #   operate_preagenda / run_daily_operations -> só Controle
@@ -292,12 +292,12 @@ class TestMenuPolicies1589:
             assert key in PUBLIC_POLICY_KEYS, f"{key} deveria estar em PUBLIC_POLICY_KEYS"
 
     @pytest.mark.usefixtures("modo_uniao")  # grupo com capacidade: só vale no modo soma (PR 12)
-    def test_controle_user_gets_controle_section_and_gcal(self, seeded_db):
+    def test_controle_user_gets_controle_section_sem_gcal(self, seeded_db):
         # Setor Controle recebe operate_preagenda E run_daily_operations no seed.
         user = _make_user("m1589_controle", "operate_preagenda", "run_daily_operations")
         policies = _policies_for(user)
         assert "access_controle_section" in policies
-        assert "view_gcal_dashboard" in policies
+        assert "view_gcal_dashboard" not in policies
         assert "view_team_dashboard" not in policies  # Controle NÃO é Diretoria/DAT
 
     @pytest.mark.usefixtures("modo_uniao")  # grupo com capacidade: só vale no modo soma (PR 12)
@@ -306,10 +306,10 @@ class TestMenuPolicies1589:
         user = _make_user("m1589_controle_rdo", "run_daily_operations")
         policies = _policies_for(user)
         assert "access_controle_section" in policies
-        assert "view_gcal_dashboard" in policies
+        assert "view_gcal_dashboard" not in policies
 
     @pytest.mark.usefixtures("modo_uniao")  # grupo com capacidade: só vale no modo soma (PR 12)
-    def test_diretoria_user_gets_team_and_gcal(self, seeded_db):
+    def test_diretoria_user_gets_team_sem_gcal(self, seeded_db):
         """PR 10 (decisão do dono de 02/10, nº 13): a Diretoria sai do painel do Google."""
         user = _make_user("m1589_diretoria", "supervise_operations")
         policies = _policies_for(user)
@@ -318,11 +318,11 @@ class TestMenuPolicies1589:
         assert "access_controle_section" not in policies  # Diretoria NÃO é Controle
 
     @pytest.mark.usefixtures("modo_uniao")  # grupo com capacidade: só vale no modo soma (PR 12)
-    def test_dat_user_gets_team_and_gcal(self, seeded_db):
+    def test_dat_user_gets_team_sem_gcal(self, seeded_db):
         user = _make_user("m1589_dat", "manage_admin_registries")
         policies = _policies_for(user)
         assert "view_team_dashboard" in policies
-        assert "view_gcal_dashboard" in policies
+        assert "view_gcal_dashboard" not in policies
         assert "access_controle_section" not in policies  # DAT NÃO é Controle
 
     def test_unrelated_user_gets_none_of_the_three(self, seeded_db):

@@ -6,7 +6,6 @@ dist
 .env*
 docs/
 e2e/
-e2e/.auth
 test-results
 playwright-report
 coverage

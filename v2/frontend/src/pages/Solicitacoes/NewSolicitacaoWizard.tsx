@@ -22,6 +22,7 @@ import Alert from 'antd/es/alert';
 import PlusOutlined from '@ant-design/icons/PlusOutlined';
 import Modal from 'antd/es/modal';
 import message from 'antd/es/message';
+import theme from 'antd/es/theme';
 import Typography from 'antd/es/typography';
 // icons - direct imports for tree-shaking (Issue #425)
 import ArrowLeftOutlined from '@ant-design/icons/ArrowLeftOutlined';
@@ -126,7 +127,7 @@ export function buildSolicitacaoPayload(input: SolicitacaoWizardPayloadInput): R
  */
 function semResposta(quantos: number): string {
   const oQue = quantos === 1 ? 'a solicitação foi criada' : `os ${quantos} eventos foram criados`;
-  return `Não houve resposta, e não dá para saber se ${oQue}. Confira em Minhas Solicitações antes de enviar de novo.`;
+  return `Não houve resposta, e não dá para saber se ${oQue}. Confira em Meus Eventos antes de enviar de novo.`;
 }
 
 /** Um evento da página: `chave` é estável (ids e React key); o número visível é a posição + 1. */
@@ -332,6 +333,7 @@ function textosDoErro(item: ErroDoEventoNoLote): { doCartao: string[]; doHorario
 
 export default function NewSolicitacaoWizard(): JSX.Element {
   const navigate = useNavigate();
+  const { token } = theme.useToken();
 
   const [loading, setLoading] = useState<boolean>(false);
   // Regra da compra: quem tem create_solicitation_without_purchase (o superusuário e, desde o PR 10, o DAT)
@@ -433,7 +435,7 @@ export default function NewSolicitacaoWizard(): JSX.Element {
     if (bloqueioAtual.current.state === 'blocked') bloqueioAtual.current.reset();
   };
   const sairDoAssistente = (): void => {
-    void navigate('/solicitacoes/minhas');
+    void navigate('/solicitacoes/meus-eventos');
   };
 
   // Recarregar ou fechar a aba não passa pelo roteador: com algo preenchido, o aviso do próprio
@@ -702,7 +704,7 @@ export default function NewSolicitacaoWizard(): JSX.Element {
       encerrarVoo();
       message.success(mensagemDeSucesso(criados.eventos.map((e) => e.status)));
       saidaLiberada.current = true;
-      void navigate('/solicitacoes/minhas');
+      void navigate('/solicitacoes/meus-eventos');
     } catch (error) {
       // Destrava antes de tratar: o foco vai ao título do evento com problema, que inerte não o recebe.
       flushSync(() => setEmVoo(false));
@@ -776,12 +778,12 @@ export default function NewSolicitacaoWizard(): JSX.Element {
   const noLimite = itens.length >= MAX_EVENTOS;
 
   return (
-    <section className="p-6 max-w-4xl mx-auto" aria-labelledby="nova-solicitacao-title">
+    <section className="p-6" aria-labelledby="nova-solicitacao-title">
       <Card>
         <header>
           {/* Sai da página: o texto diz para onde. */}
           <Button icon={<ArrowLeftOutlined />} onClick={sairDoAssistente} className="mb-4">
-            Voltar para Minhas Solicitações
+            Voltar para Meus Eventos
           </Button>
 
           <Title level={2} className="mb-2" id="nova-solicitacao-title">Nova Solicitação</Title>
@@ -853,9 +855,19 @@ export default function NewSolicitacaoWizard(): JSX.Element {
           ))}
 
           <div className="mt-4">
-            <Button icon={<PlusOutlined aria-hidden />} onClick={adicionarEvento} disabled={noLimite}>
+            <Button
+              icon={<PlusOutlined aria-hidden />}
+              onClick={adicionarEvento}
+              disabled={noLimite}
+              aria-describedby={noLimite ? undefined : 'dica-outro-evento'}
+            >
               {noLimite ? TEXTO_DO_LIMITE : 'Adicionar outro evento'}
             </Button>
+            {!noLimite && (
+              <p id="dica-outro-evento" className="mb-0 mt-1" style={{ color: token.colorTextSecondary }}>
+                Outra formação: outro número, projeto ou município.
+              </p>
+            )}
           </div>
         </div>
 

@@ -4,7 +4,7 @@
 
 ## Stack
 
-- **Backend**: Python 3.12, Django 5.2, DRF, PostgreSQL 15, Redis 7, Docker
+- **Backend**: Python 3.12, Django 5.2, DRF, PostgreSQL 16, Redis 7, Docker
 - **Frontend**: React 19, Vite 7, Ant Design 5, Tailwind CSS
 - **Timezone**: `America/Fortaleza` (UTC storage)
 - **Type Checking**: Pyright strict mode (PEP 695)
@@ -19,7 +19,7 @@ cd v2 && make verify             # completo, como a CI do PR
 # Em worktree: `source infra/scripts/worktree-env.sh N` antes do `make up`. `aprender_dev-web-1` é só
 # o stack do checkout principal. Pyright roda no container (o .venv do host não é igual ao da CI).
 make import-acoes-dry FILE=...   # import via API DRF (dry-run); ETL legado REMOVIDO
-cd v2 && make seed-e2e && cd frontend && npm run test:e2e -- --project=chromium   # jornadas da CI (v2/frontend/e2e)
+cd v2/frontend && npm run test:checklist   # Playwright do checklist (e2e/checklist; CI noturna, backend com seed_frontend_contract_data)
 # `make test-e2e` roda a suíte legada de v2/tests/playwright (fluxo Google; personas da lotação desde o #2125)
 ```
 
@@ -103,7 +103,7 @@ v2/frontend/src/
 | VM         | Specs              | Serviços                                                              |
 |------------|--------------------|----------------------------------------------------------------------|
 | VM01\_App  | 4vCPU/16GB/60GB    | Nginx, Gunicorn, Celery, React, Redis 7 (container `redis`, rede interna) |
-| VM02\_DB   | 4vCPU/16GB/300GB   | PostgreSQL 15                                                         |
+| VM02\_DB   | 4vCPU/16GB/300GB   | PostgreSQL 16                                                         |
 
 Redis 7 (cache/sessions/broker) roda como **container na stack da VM01** (serviço `redis`, rede `backend-internal`, sem porta no host) — não é mais VM dedicada. SSOT: `v2/infra/README.md`, `v2/infra/ENVIRONMENTS.md`.
 

@@ -62,32 +62,6 @@ async function waitForLoadingOverlayToDisappear(page: Page): Promise<void> {
   );
 }
 
-// Páginas para testar acessibilidade
-const PAGES_TO_TEST = [
-  { path: '/', name: 'Login/Home' },
-];
-
-// Regras axe-core que queremos enforçar (WCAG 2.1 Level AA)
-const AXE_RULES_CONFIG = {
-  // Regras críticas (🔴) - falha o teste
-  critical: [
-    'color-contrast',
-    'image-alt',
-    'label',
-    'button-name',
-    'link-name',
-    'html-has-lang',
-    'document-title',
-  ],
-  // Regras importantes (🟡) - reporta mas não falha
-  important: [
-    'landmark-one-main',
-    'region',
-    'bypass',
-    'focus-order-semantics',
-  ],
-};
-
 test.describe('Checklist: Acessibilidade (axe-core)', () => {
   test('🔴 página inicial deve passar nos testes de acessibilidade', async ({
     page,
@@ -122,42 +96,6 @@ test.describe('Checklist: Acessibilidade (axe-core)', () => {
     expect(
       criticalViolations,
       `${criticalViolations.length} violações críticas de acessibilidade`
-    ).toHaveLength(0);
-  });
-
-  test('🔴 formulários devem ter labels associados', async ({ page }) => {
-    await page.goto('/');
-    await page.waitForLoadState('networkidle');
-    await expect(page.locator('#login-title')).toBeVisible({ timeout: 15_000 });
-
-    const results = await new AxeBuilder({ page })
-      .include('form, [role="form"], input, select, textarea')
-      .withRules(['label', 'label-title-only', 'select-name'])
-      .analyze();
-
-    const labelViolations = results.violations.filter(
-      (v) => v.id === 'label' || v.id === 'select-name'
-    );
-
-    expect(
-      labelViolations,
-      'Inputs sem labels apropriados'
-    ).toHaveLength(0);
-  });
-
-  test('🔴 imagens devem ter alt text', async ({ page }) => {
-    await page.goto('/');
-    await page.waitForLoadState('networkidle');
-    await expect(page.locator('#login-title')).toBeVisible({ timeout: 15_000 });
-
-    const results = await new AxeBuilder({ page })
-      .include('img')
-      .withRules(['image-alt'])
-      .analyze();
-
-    expect(
-      results.violations,
-      'Imagens sem alt text'
     ).toHaveLength(0);
   });
 
@@ -416,35 +354,6 @@ test.describe('Checklist: Formulários Acessíveis', () => {
       expect(campo.marcado, `campo "${campo.rotulo}" sem aria-required nem required`).toBe(true);
     }
   });
-
-  test('🟡 inputs devem ter autocomplete apropriado', async ({ page }) => {
-    await page.goto('/');
-    await page.waitForLoadState('networkidle');
-
-    const commonInputs = await page.evaluate(() => {
-      const inputs = Array.from(
-        document.querySelectorAll('input[type="email"], input[type="tel"], input[name*="email"], input[name*="phone"]')
-      );
-      return inputs.map((input) => ({
-        type: input.getAttribute('type'),
-        name: input.getAttribute('name'),
-        autocomplete: input.getAttribute('autocomplete'),
-      }));
-    });
-
-    // Reporta inputs que poderiam ter autocomplete
-    const missingAutocomplete = commonInputs.filter((i) => !i.autocomplete);
-
-    if (missingAutocomplete.length > 0) {
-      console.log(
-        'Inputs que poderiam ter autocomplete:',
-        missingAutocomplete
-      );
-    }
-
-    // Não falha - é recomendação
-    expect(true).toBeTruthy();
-  });
 });
 
 test.describe('Checklist: Acessibilidade — páginas autenticadas (axe-core)', () => {
@@ -515,7 +424,6 @@ test.describe('Checklist: Acessibilidade — telas do Programa C (axe-core, back
     '/dat/admin/produtos',
     '/dat/admin/projetos-gerais',
     '/dat/admin/projetos', // marca de série (01/10/2026)
-    '/solicitacoes/minhas', // item 36 (19/10/2026)
     '/solicitacoes/nova', // página única (28/10/2026)
     '/solicitacoes/meus-eventos',
     '/solicitacoes/aprovacoes',

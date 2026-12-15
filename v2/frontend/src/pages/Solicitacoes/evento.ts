@@ -18,6 +18,8 @@ export type ComboBoxValue = LookupItem & {
   pergunta_avaliar_formador?: boolean;
   /** Projeto: com o responsável vazio, quem cria é a responsável (lookup de projetos; regra do backend, PR 9). */
   responsavel_padrao?: boolean;
+  /** Projeto: a opção "A + B" de um combo (lookup com `para_criacao`) traz os dois projetos. */
+  projetos?: ComboBoxValue[];
   /** Município: sem compra para o projeto (lookup com `marcar_sem_compra`); o evento vai para aprovação. */
   sem_compra?: boolean;
   /** Município (lookup com `marcar_sem_compra`): o projeto não tem compra em município nenhum e não recebe evento. */
@@ -36,6 +38,15 @@ export const MSG_NUMERO_DA_FORMACAO =
  */
 export function numeroDaFormacaoObrigatorio(tipoEvento: Pick<ComboBoxValue, 'de_formacao'> | null): boolean {
   return tipoEvento?.de_formacao === true;
+}
+
+/**
+ * Pedido de produto (14/12/2026): o tipo "Online" marca "Evento online (Google Meet)". O lookup não marca
+ * esse tipo, então vale o nome, comparado como o servidor compara os de formação (`eh_tipo_de_formacao`:
+ * sem acento, sem maiúscula e sem espaço nas pontas). Quem renomear o tipo perde a marcação automática.
+ */
+export function tipoEhOnline(tipoEvento: Pick<ComboBoxValue, 'label'> | null): boolean {
+  return tipoEvento?.label.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase() === 'online';
 }
 
 /** Pedido do dono (03/11/2026): município sem compra pode, e o evento vai para aprovação. */
@@ -90,7 +101,7 @@ export interface FormDataType {
   tipoEvento: ComboBoxValue | null;
   municipio: ComboBoxValue | null;
   horarios: Horario[];
-  // Mais detalhes (opcionais)
+  // Opcionais (uma vez por cartão)
   tipo: string;
   encontro: string;
   segmento: string;
@@ -106,7 +117,6 @@ export interface FormDataType {
  */
 export const ORDEM_DO_CARTAO = [
   'projeto',
-  'projeto_2',
   'tipoEvento',
   // "Nº da formação" fica na 1ª linha do cartão, antes do Município (03/11/2026).
   'encontro',
@@ -115,8 +125,8 @@ export const ORDEM_DO_CARTAO = [
   'tipo',
   'segmento',
   'local',
-  'observacoes',
   'is_online',
+  'observacoes',
 ];
 
 /** Ordem dos campos de um horário na tela (a do resumo e a do foco). `horario` é o DateTimeRange (fora do Form). */
@@ -232,6 +242,8 @@ export function estaEmBranco(dados: FormDataType): boolean {
 
 /** Chave do erro no servidor → campo do Form do cartão, quando o nome não é o mesmo. */
 const CAMPO_DO_SERVIDOR: Record<string, string> = {
+  // O combo é um campo só na tela.
+  projeto_2: 'projeto',
   tipo_evento: 'tipoEvento',
   coordenador: 'coordenadores',
   coord_acompanha_ids: 'coordenadores',

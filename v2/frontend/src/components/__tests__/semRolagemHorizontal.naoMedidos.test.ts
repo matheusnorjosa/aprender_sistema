@@ -7,7 +7,7 @@
  * - a troca obrigatória de senha (o /api/me/ interceptado diz `deve_trocar_senha`), tela que ocupa o
  *   lugar do sistema, sem a casca com "Sair".
  * Os avisos de agenda da Nova Solicitação (horário com conflito) seguem fora, com o motivo, e também o
- * campo Combo (VIR-17 F): o seed não tem combo.
+ * campo Combo da edição (VIR-17 F): o seed não tem combo.
  */
 import { describe, expect, test } from 'vitest';
 
@@ -28,15 +28,12 @@ describe('NAO_MEDIDOS: o que o G30 passou a medir', () => {
 
   test('a pergunta de avaliar da Nova Solicitação saiu de NAO_MEDIDOS; os avisos de agenda ficam, com motivo', () => {
     const daNova = Object.entries(NAO_MEDIDOS).filter(([k]) => k.startsWith('/solicitacoes/nova'));
-    expect(daNova.map(([k]) => k)).toEqual([
-      '/solicitacoes/nova (avisos de agenda)',
-      '/solicitacoes/nova (campo Combo)',
-    ]);
+    expect(daNova.map(([k]) => k)).toEqual(['/solicitacoes/nova (avisos de agenda)']);
     expect(daNova.flatMap(([k, motivo]) => [k, motivo]).join(' ')).not.toMatch(/pergunta de avaliar e/);
   });
 
-  test('o campo Combo (VIR-17 F) fica registrado como não medido, com motivo', () => {
-    expect(NAO_MEDIDOS['/solicitacoes/nova (campo Combo)']).toMatch(/seed não tem combo/);
+  // Desde 14/12/2026 a Nova Solicitação não tem campo Combo (o combo é opção do campo Projeto); a edição tem.
+  test('o campo Combo da edição (VIR-17 F) fica registrado como não medido, com motivo', () => {
     expect(NAO_MEDIDOS['/solicitacoes/:id/editar (campo Combo)']).toMatch(/seed não tem combo/);
   });
 

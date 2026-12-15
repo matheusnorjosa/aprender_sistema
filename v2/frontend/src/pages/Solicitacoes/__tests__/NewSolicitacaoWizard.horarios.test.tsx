@@ -144,7 +144,7 @@ const PROJETO_1 = { id: 101, label: 'Projeto 1', fluxo: 'NAO_SUPER', responsavel
 const PERGUNTA_AVALIAR = 'Você pretende avaliar o formador nesse evento?';
 
 function abrir() {
-  return renderNoRoteador(<NewSolicitacaoWizard />, { em: '/solicitacoes/nova', antes: ['/solicitacoes/minhas'] });
+  return renderNoRoteador(<NewSolicitacaoWizard />, { em: '/solicitacoes/nova', antes: ['/solicitacoes/meus-eventos'] });
 }
 
 const botaoCriar = (): HTMLElement => botaoDoTexto(/^Criar /);
@@ -621,5 +621,31 @@ describe('NewSolicitacaoWizard — "+ horário" (03/11/2026)', { timeout: 60000 
     fireEvent.click(within(blocoDoHorario(cartao(1), 6)).getByLabelText('Remover horário 6 do evento 1'));
     await waitFor(() => expect(botaoAdicionarEvento()).not.toBeDisabled());
     expect(maisHorario(1)).not.toBeDisabled();
+  });
+
+  test('cada "Adicionar" tem a sua frase de ajuda, descrita no botão; no limite ela some (14/12/2026)', async () => {
+    const DICA_HORARIO = 'Mesma formação em outro turno ou dia (ex.: manhã e tarde).';
+    const DICA_EVENTO = 'Outra formação: outro número, projeto ou município.';
+    abrir();
+    await waitFor(() => cartao(1));
+    fireEvent.click(botaoAdicionarEvento());
+
+    expect(botaoAdicionarEvento()).toHaveAccessibleName('Adicionar outro evento');
+    expect(botaoAdicionarEvento()).toHaveAccessibleDescription(DICA_EVENTO);
+    for (const n of [1, 2]) {
+      expect(maisHorario(n)).toHaveAccessibleName(`Adicionar horário ao evento ${n}`);
+      expect(maisHorario(n)).toHaveAccessibleDescription(DICA_HORARIO);
+    }
+    // Um id por cartão.
+    expect(maisHorario(1).getAttribute('aria-describedby')).not.toBe(maisHorario(2).getAttribute('aria-describedby'));
+
+    for (let i = 0; i < 8; i += 1) fireEvent.click(maisHorario(1));
+
+    expect(botaoAdicionarEvento()).toBeDisabled();
+    expect(screen.queryByText(DICA_HORARIO)).not.toBeInTheDocument();
+    expect(screen.queryByText(DICA_EVENTO)).not.toBeInTheDocument();
+    for (const botao of screen.getAllByText('Limite de 10 eventos por vez').map((t) => t.closest('button'))) {
+      expect(botao).not.toHaveAttribute('aria-describedby');
+    }
   });
 });

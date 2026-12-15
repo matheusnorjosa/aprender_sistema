@@ -406,7 +406,7 @@ is_online = models.BooleanField(
 
 ### UI: Checkbox na Nova Solicitação
 
-**Localização**: `v2/frontend/src/pages/Solicitacoes/CartaoEvento.tsx` (`<Form.Item name="is_online">`, em "Mais detalhes"; a edição tem o mesmo campo em `EditSolicitacaoPage.tsx`)
+**Localização**: `v2/frontend/src/pages/Solicitacoes/CartaoEvento.tsx` (`<Form.Item name="is_online">`, à vista no cartão; o tipo "Online" marca a caixa sozinho, só na Nova Solicitação; a edição tem o mesmo campo em `EditSolicitacaoPage.tsx`, sem a marcação automática)
 
 ```jsx
 <Form.Item

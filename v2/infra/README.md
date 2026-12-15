@@ -166,7 +166,7 @@ DOCKER_HUB_TOKEN=your-docker-hub-token
 | VM | Role | IP interno | Ports |
 |----|------|-----|-------|
 | VM01_App | App + Workers (Docker) | <VM01_IP_PRIVADO> | 8000 (web), 81 (frontend), 80/443 (via NPM) |
-| VM02_Banco | PostgreSQL 15 (servico nativo) | <VM02_IP_PRIVADO> | 5432 |
+| VM02_Banco | PostgreSQL 16 (servico nativo; 16.16 em 10/12/2026) | <VM02_IP_PRIVADO> | 5432 |
 | VM01_App (Redis) | Redis 7 (container na stack da VM01, servico `redis`) | <VM01_IP_PRIVADO> | interno (rede `backend-internal`, sem porta no host) |
 
 ## Related Documentation

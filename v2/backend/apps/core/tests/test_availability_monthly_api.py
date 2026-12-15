@@ -409,8 +409,8 @@ def test_f8_chave_nao_colide_por_dois_pontos_nem_por_setor_ausente():
 
 
 def test_grade_guardada_na_chave_antiga_nao_e_lida(api_client, user_auth):
-    """A grade guardada antes do deploy não pode ser servida por até 5 min. Hoje (27/11/2026) a
-    chave antiga é a v9, cujo `details_index` não trazia bloqueio nem deslocamento."""
+    """A grade guardada antes do deploy não pode ser servida por até 5 min. Hoje (14/12/2026) a
+    chave antiga é a v10, sem o Gerente/Apoio formador nos Coordenadores da Superintendência."""
     from unittest.mock import patch
 
     api_client.force_authenticate(user=user_auth)
@@ -418,7 +418,7 @@ def test_grade_guardada_na_chave_antiga_nao_e_lida(api_client, user_auth):
 
     def get_com_chave_antiga_povoada(key, *args, **kwargs):
         lidas.append(key)
-        return {"grade": "ANTIGA"} if key.startswith("monthly:v9:") else None
+        return {"grade": "ANTIGA"} if key.startswith("monthly:v10:") else None
 
     with patch("apps.core.views_availability_monthly.cache") as cache_mock:
         cache_mock.get.side_effect = get_com_chave_antiga_povoada
@@ -426,7 +426,7 @@ def test_grade_guardada_na_chave_antiga_nao_e_lida(api_client, user_auth):
 
     assert resposta.status_code == 200
     assert resposta.json() != {"grade": "ANTIGA"}
-    assert lidas and not any(key.startswith("monthly:v9:") for key in lidas)
+    assert lidas and not any(key.startswith("monthly:v10:") for key in lidas)
 
 
 def test_item38_bloqueio_de_ana_aparece_e_some_na_hora_na_grade_vista_por_outra_pessoa(user_auth, setup_data):

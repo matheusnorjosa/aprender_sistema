@@ -36,7 +36,6 @@ const ROUTE_TO_MENU_KEY: Record<string, string> = {
   '/solicitacoes/deslocamentos': 'deslocamentos',
   '/solicitacoes/disponibilidade': 'grade-mensal',
   '/solicitacoes/meus-eventos': 'meus-eventos',
-  '/solicitacoes/minhas': 'minhas-solicitacoes',
   '/solicitacoes/nova': 'nova-solicitacao',
   '/solicitacoes/publicacao': 'publicacao-setor',
   // Backward-compat: rotas legadas redirecionam, mas o menu key segue válido para deep-links cacheados
@@ -45,6 +44,7 @@ const ROUTE_TO_MENU_KEY: Record<string, string> = {
   '/deslocamentos': 'deslocamentos',
   '/disponibilidade': 'grade-mensal',
   '/meus-eventos': 'meus-eventos',
+  '/solicitacoes/minhas': 'meus-eventos',
   '/controle/acoes': 'controle-acoes',
   '/controle/compras': 'controle-compras',
   '/controle/coordenadores': 'controle-coordenadores',
@@ -94,7 +94,6 @@ const MENU_KEY_TO_PARENT: Record<string, string> = {
   'dat-importacoes': 'dat-submenu',
   'dat-registros': 'dat-submenu',
   'dat-feedbacks': 'dat-submenu',
-  'minhas-solicitacoes': 'solicitacoes-submenu',
   'nova-solicitacao': 'solicitacoes-submenu',
   'publicacao-setor': 'solicitacoes-submenu',
 };
@@ -439,9 +438,6 @@ export function AppSidebar({
                 Coordenação (publish_setor_solicitacao), não de quem cria solicitação. */}
             {(caps.canCreateSolicitation || caps.canPublishSetorSolicitacao) && (
               <SubMenu key="solicitacoes-submenu" icon={<FileTextOutlined />} title="Solicitações">
-                {caps.canCreateSolicitation && (
-                  <Menu.Item key="minhas-solicitacoes"><Link to="/solicitacoes/minhas">Minhas Solicitações</Link></Menu.Item>
-                )}
                 {caps.canCreateSolicitation && (
                   <Menu.Item key="nova-solicitacao"><Link to="/solicitacoes/nova">Nova Solicitação</Link></Menu.Item>
                 )}

@@ -78,12 +78,6 @@ describe('API Config', () => {
       expect(() => clearCsrfCache()).not.toThrow()
     })
 
-    test('deve poder ser chamado múltiplas vezes', () => {
-      clearCsrfCache()
-      clearCsrfCache()
-      clearCsrfCache()
-      expect(true).toBe(true) // Não deve lançar erro
-    })
   })
 
   // ============================================================================

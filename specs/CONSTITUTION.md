@@ -10,7 +10,7 @@ deve honrar isto. Se uma regra aqui conflita com uma instrução de tarefa, **es
 
 1. **Nunca `git push` na `main`.** Sempre branch + PR. (Um hook bloqueia o push direto.)
 2. **Nunca rode o v2 fora do Docker** — sem `python manage.py` no host (CP-01).
-3. **Nunca abra PR sem o staging gate** 8/8 + evidência (`ALL 8 CHECKS PASSED`) no corpo.
+3. **Nunca abra PR com a CI vermelha.** (O staging gate não é mais etapa do PR: desde 15/12/2026 roda no build do merge.)
 4. **Nunca commite, empurre ou abra PR sem o usuário pedir.** Pare no "teste verde" e relate.
 5. **Nunca** crie classes `Is<Role>` nem `user.groups.filter(name=...)` em views —
    use `HasPerm("codename")` (bloqueado por lint).

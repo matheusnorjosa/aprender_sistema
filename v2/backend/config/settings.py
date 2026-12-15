@@ -156,11 +156,6 @@ if ENVIRONMENT == "production":
         )
     INCLUDE_DEV_TOOLS = False
 
-# Debug E2E — habilita middlewares auxiliares para testes Playwright
-# (ex: FreezeTimeMiddleware). Gate duplo com INCLUDE_DEV_TOOLS garante que
-# nunca vaza para produção. CP-08: INCLUDE_DEV_TOOLS=false em prod.
-DEBUG_E2E = os.getenv("DEBUG_E2E", "false").lower() == "true"
-
 INSTALLED_APPS = [
     # Django core
     "django.contrib.admin.apps.SimpleAdminConfig",  # Disables autodiscover (custom admin site)
@@ -225,12 +220,6 @@ MIDDLEWARE = [
     "apps.core.middleware_security.SecurityHeadersMiddleware",  # Security Audit 2025-01: CSP + Permissions-Policy
     "django_prometheus.middleware.PrometheusAfterMiddleware",  # MP1: Metrics end
 ]
-
-# FreezeTimeMiddleware — habilitado APENAS quando DEBUG_E2E + INCLUDE_DEV_TOOLS.
-# Congela timezone.now() quando request envia header X-E2E-Frozen-Time.
-# Gate duplo garante que nunca vaza para produção (CP-08: INCLUDE_DEV_TOOLS=false em prod).
-if DEBUG_E2E and INCLUDE_DEV_TOOLS:
-    MIDDLEWARE.insert(0, "apps.dev_tools.middleware.FreezeTimeMiddleware")
 
 # ================================================================
 # ROOT URL CONF
@@ -565,8 +554,11 @@ REST_FRAMEWORK = {
         "change_password": "20/min",
         # OAuth connect (GAP-3): conectar conta Google no /pre-agenda, anti-abuso por usuario.
         "oauth": "10/hour",
-        # Botão "Dar feedback" (11/11/2026): por pessoa, contra envio em rajada.
-        "feedback": "20/hour",
+        # Botão "Dar feedback" (11/11/2026): por pessoa, contra envio em rajada. 120 desde 10/12/2026: a tela
+        # "Para validar no dia 21" grava cada resposta como feedback e tem mais de 40 pontos.
+        "feedback": "120/hour",
+        # Ponte CON-11: o Apps Script lê 6 abas a cada 15 min (24/h), com folga para rodada manual.
+        "ponte_planilha": "120/hour",
     },
     # Bind throttle identity to the real client behind NUM_PROXIES trusted hops
     # (#1660). Without it, get_ident concatenates the whole X-Forwarded-For chain,
@@ -647,6 +639,7 @@ if ENVIRONMENT == "development":
         # OAuth connect: relaxado em dev/testes (prod usa 10/hour, bloco acima).
         "oauth": "1000/hour",
         "feedback": "1000/hour",
+        "ponte_planilha": "1000/hour",
     }
 
 # ================================================================
@@ -686,6 +679,10 @@ def ler_chave_con08(valor: str | None) -> bool:
 
 
 CON08_CANCELAR_NA_AGENDA = ler_chave_con08(os.getenv("CON08_CANCELAR_NA_AGENDA"))
+
+# Ponte CON-11: senha de máquina de GET /api/ponte-planilha/agenda/, que entrega CPF ao projeto.planilha.
+# Ausente, vazia ou com menos de 32 caracteres = rota desligada (404). Ver docs/specs/backend/ponte-planilha.spec.md.
+PONTE_PLANILHA_TOKEN = os.getenv("PONTE_PLANILHA_TOKEN", "").strip()
 
 
 def ler_rbac_fonte(valor: str | None) -> str:

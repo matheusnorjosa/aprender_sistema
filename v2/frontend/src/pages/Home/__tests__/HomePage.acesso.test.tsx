@@ -13,6 +13,9 @@
  *
  * Em 19/10 (P14, decisão do dono) o cartão "Meu Painel", que abria a Grade Mensal, virou
  * "Meus Eventos" e leva a /solicitacoes/meus-eventos, rota aberta a qualquer pessoa logada.
+ *
+ * Em 14/12 Minhas Solicitações e Meus Eventos viraram uma página só: o cartão "Minhas Solicitações"
+ * saiu (o "Meus Eventos" leva aos dois) e o KPI passou a se chamar "Meus pedidos".
  */
 import { MemoryRouter } from 'react-router';
 import { render, screen } from '@testing-library/react';
@@ -33,6 +36,7 @@ const CARTOES = [
   'Desempenho da Equipe',
   'Meus Eventos',
   'Enviar Solicitação',
+  // Saiu em 14/12: a lista segue no que se procura, para acusar se voltar.
   'Minhas Solicitações',
 ] as const;
 
@@ -55,19 +59,18 @@ const ESPERADO: Record<string, readonly Cartao[]> = {
     'Desempenho da Equipe', // E2: ganha (view_team_dashboard)
     'Meus Eventos',
     'Enviar Solicitação',
-    'Minhas Solicitações',
   ],
   // E1: perde Enviar/Minhas (sem create_solicitation: a rota negava). E2: ganha Desempenho.
   // PR 10: o DAT aprova e cria (pacote final do administrador operacional).
-  DAT: ['Solicitações de Aprovação', 'Desempenho da Equipe', 'Meus Eventos', 'Enviar Solicitação', 'Minhas Solicitações'],
+  DAT: ['Solicitações de Aprovação', 'Desempenho da Equipe', 'Meus Eventos', 'Enviar Solicitação'],
   // PR 12a: vínculo EQUIPE na gerência CONTROLE; o pacote aprova (D1 de 06/10).
   Controle: ['Solicitações de Aprovação', 'Meus Eventos'],
   Diretoria: ['Desempenho da Equipe', 'Meus Eventos'], // E2: ganha
   // E1: ganha Enviar/Minhas (create_solicitation).
-  'Gerente da Superintendência': ['Solicitações de Aprovação', 'Meus Eventos', 'Enviar Solicitação', 'Minhas Solicitações'],
-  'Gerente pedagógico (Vidas)': ['Meus Eventos', 'Enviar Solicitação', 'Minhas Solicitações'], // E1: ganha
-  Coordenador: ['Meus Eventos', 'Enviar Solicitação', 'Minhas Solicitações'],
-  'Apoio de Coordenação': ['Meus Eventos', 'Enviar Solicitação', 'Minhas Solicitações'],
+  'Gerente da Superintendência': ['Solicitações de Aprovação', 'Meus Eventos', 'Enviar Solicitação'],
+  'Gerente pedagógico (Vidas)': ['Meus Eventos', 'Enviar Solicitação'], // E1: ganha
+  Coordenador: ['Meus Eventos', 'Enviar Solicitação'],
+  'Apoio de Coordenação': ['Meus Eventos', 'Enviar Solicitação'],
   Formador: ['Meus Eventos'],
   'Assistente Administrativo Controle': ['Solicitações de Aprovação', 'Meus Eventos'],
   // E2: perde Desempenho (sem view_team_dashboard: a rota negava). Desde o PR 12 os grupos
@@ -106,8 +109,8 @@ describe('Página Inicial — cartões por pessoa', () => {
     expect(link).toHaveAttribute('href', '/solicitacoes/meus-eventos');
   });
 
-  test('o KPI "Minhas Solicitações" segue o cartão (create_solicitation)', async () => {
+  test('o KPI "Meus pedidos" segue create_solicitation', async () => {
     await cartoesVisiveis({ ator: 'só create_solicitation', user: usuarioDeTeste({}), policies: ['create_solicitation'] });
-    expect(screen.getByText('Minhas Solicitações', { selector: '.ant-statistic-title' })).toBeInTheDocument();
+    expect(screen.getByText('Meus pedidos', { selector: '.ant-statistic-title' })).toBeInTheDocument();
   });
 });

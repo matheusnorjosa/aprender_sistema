@@ -12,9 +12,7 @@
 #   - ci.yaml: backend-tests-core, backend-tests-devtools
 #   - backend-xdist-canary.yml: xdist-canary (via strategy.matrix no caller)
 #
-# Fora de escopo (carve-out documentado): ci.yaml::docker-parity-backend usa env/topologia
-# de container (host.docker.internal, REQUIRE_DOCKER=1, migrate in-container) e nao consome
-# este reusable; ao bumpar postgres/redis aqui, sincronizar tambem o services de la.
+# A imagem de producao e testada a parte, no build do merge (.github/actions/smoke-producao).
 name: Backend Test (reusable)
 
 on:
@@ -99,9 +97,10 @@ jobs:
     timeout-minutes: ${{ inputs.runner_timeout }}
 
     services:
-      # SSOT: bump de versao aqui cobre core/devtools/canary (#1401).
+      # SSOT: bump de versao aqui cobre core/devtools/canary (#1401). Igual a producao (VM02):
+      # PostgreSQL 16.16, lido em 10/12/2026 com SHOW server_version (INF-10).
       postgres:
-        image: postgres:15.13
+        image: postgres:16.16
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: test_aprender
@@ -204,6 +203,8 @@ jobs:
         run: |
           cd v2/backend
           echo "🧪 ${SUMMARY_TITLE}"
+          # Quantas CPUs o runner tem: base para o número de workers do xdist (Plano 25, F6).
+          echo "CPUs: $(nproc) lógicas"
           START_TS=$(date +%s)
 
           # Monta o argv do pytest a partir dos inputs (array evita eval / word-splitting inseguro).

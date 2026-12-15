@@ -48,6 +48,8 @@ function useTopoAoTrocarDeTela(): void {
 
 export default function IntegraLayout(): JSX.Element {
   useTopoAoTrocarDeTela();
+  // A pauta do dia 21 grava as respostas: lá a faixa não diz "Nada é gravado".
+  const { pathname } = useLocation();
   // Desenho do DFF (decisão do dono, 26/11/2026) só no tema claro: o DFF não tem modo escuro. Sem o ThemeProvider
   // (testes da moldura), vale o claro, o padrão do sistema.
   const escuro = useContext(ThemeContext)?.isDark ?? false;
@@ -62,7 +64,10 @@ export default function IntegraLayout(): JSX.Element {
           >
             <ExperimentOutlined aria-hidden="true" />
             <strong>DADOS SIMULADOS</strong>
-            <span>Pessoas fictícias; municípios reais; tempos estimados pelo relatório. Nada é gravado.</span>
+            <span>
+              Pessoas fictícias; municípios reais; tempos estimados pelo relatório.
+              {pathname !== '/integra/para-validar' && ' Nada é gravado.'}
+            </span>
           </p>
           <div className="p-6">
             <IntegraRoutes />

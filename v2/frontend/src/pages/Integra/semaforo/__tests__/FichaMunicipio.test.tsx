@@ -1086,7 +1086,10 @@ describe('Ficha do município: voltar para a tela de origem', { timeout: 60000 }
     await screen.findByRole('heading', { level: 1, name: 'Ficha do município' });
     const voltar = screen.getAllByRole('link', { name: rotulo });
     expect(voltar.length).toBeGreaterThan(0);
-    for (const v of voltar) expect(v).toHaveAttribute('href', origem);
+    // O Comitê volta também ao município da decisão de onde a Ficha abriu (N4: o foco vai ao cartão dele).
+    const municipio = /\d+$/.exec(daFicha!.getAttribute('href')!)![0];
+    const volta = rotulo === 'Voltar ao Comitê' ? `${origem}?municipio=${municipio}` : origem;
+    for (const v of voltar) expect(v).toHaveAttribute('href', volta);
     if (rotulo !== 'Voltar ao Comitê') expect(screen.queryByRole('link', { name: 'Voltar ao Comitê' })).toBeNull();
   });
 

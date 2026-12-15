@@ -118,8 +118,10 @@ jobs:
           push: false
           load: true
           tags: aprender-backend:scan-${{ github.run_id }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # Um `scope` por imagem: no mesmo scope, o cache de uma imagem apagava o da outra, e o build
+          # recomeçava quase do zero (docs.docker.com/build/cache/backends/gha).
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
           build-args: |
             APP_VERSION=${{ needs.prepare.outputs.release_version }}
             GIT_SHA=${{ github.sha }}
@@ -135,8 +137,8 @@ jobs:
           push: false
           load: true
           tags: aprender-frontend:scan-${{ github.run_id }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
           build-args: |
             GIT_SHA=${{ github.sha }}
 
@@ -184,6 +186,14 @@ jobs:
               sys.exit(1)
           PY
 
+      # A tag só nasce se as imagens escaneadas sobem, migram e passam no smoke de staging (8 checks).
+      # Substituiu o staging gate manual do PR e o docker parity da noturna (15/12/2026).
+      - name: Smoke das imagens de produção
+        uses: ./.github/actions/smoke-producao
+        with:
+          backend-image: aprender-backend:scan-${{ github.run_id }}
+          frontend-image: aprender-frontend:scan-${{ github.run_id }}
+
       - name: Login to Docker Hub
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -201,8 +211,8 @@ jobs:
           push: true
           tags: |
             ${{ env.BACKEND_IMAGE }}:${{ needs.prepare.outputs.release_version }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
           build-args: |
             APP_VERSION=${{ needs.prepare.outputs.release_version }}
             GIT_SHA=${{ github.sha }}
@@ -219,8 +229,8 @@ jobs:
           push: true
           tags: |
             ${{ env.FRONTEND_IMAGE }}:${{ needs.prepare.outputs.release_version }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
           build-args: |
             GIT_SHA=${{ github.sha }}
 

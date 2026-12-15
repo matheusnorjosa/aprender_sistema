@@ -205,13 +205,14 @@ test('atividade renova a sessão no servidor (GET /api/me/), no máximo a cada 1
 test('o relógio conta do último request da aba: 119 min depois dele ainda não pergunta', async ({ page }) => {
   await abrirLogado(page);
   await page.clock.fastForward('00:03:00');
-  // Um request da tela pelo fetchAPI do app (o mesmo módulo que a tela usa), sem renovação do monitor.
-  const status = await page.evaluate(async () => {
-    const api = (await import('/src/api/config.ts')) as { fetchAPI: (url: string) => Promise<unknown> };
-    await api.fetchAPI('/me/policies/');
-    return 'ok';
-  });
-  expect(status).toBe('ok');
+  // Um request da tela, sem renovação do monitor: trocar de tela pelo menu, como o usuário. Antes o
+  // teste importava `/src/api/config.ts` no navegador, o que só existe no dev server; o checklist da
+  // noturna roda contra o build de produção.
+  const daTela = page.waitForResponse(
+    (resposta) => resposta.url().includes('/api/') && new URL(resposta.url()).pathname !== '/api/me/' && resposta.ok(),
+  );
+  await page.getByRole('navigation', { name: 'Navegacao principal' }).getByRole('link', { name: 'Meus Eventos' }).click();
+  await daTela;
   const perguntas: string[] = [];
   page.on('request', (req) => {
     if (new URL(req.url()).pathname === '/api/me/') perguntas.push(req.method());

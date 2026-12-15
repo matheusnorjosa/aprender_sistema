@@ -21,21 +21,11 @@ Ação esperada quando falhar:
 - Atualizar/remover dependência vulnerável no próprio PR.
 - Se for dependência transitiva, atualizar o pacote raiz que a introduz.
 
-## OpenSSF Scorecard (informativo inicial)
+## OpenSSF Scorecard (removido)
 
-Check: `[info] openssf scorecard`
-
-Objetivo:
-- Medir postura de segurança do repositório sem bloquear merge nesta fase inicial.
-
-Comportamento:
-- O check roda só no agendamento semanal (segunda, 06:30 UTC) e por `workflow_dispatch`. Não roda em PR desde 2026-09 (corte de custo).
-- Está em modo **informativo** (`continue-on-error`), então não bloqueia merge.
-- O resultado é publicado como artifact: `openssf-scorecard-results`.
-
-Ação recomendada:
-- Monitorar tendência do score ao longo do tempo.
-- Priorizar melhorias com pior pontuação antes de tornar esse check bloqueante.
+Saiu da CI em 15/12/2026: rodava só na semanal, com `continue-on-error`, sem publicar o
+resultado (só artefato). O Safety saiu junto; o gate de CVE Python é o pip-audit
+(`[seguranca] Python Dependencies`).
 
 ## SLSA Provenance + Cosign (operacional)
 
@@ -45,12 +35,13 @@ Job: `[ops] slsa provenance + cosign`
 Objetivo:
 - Gerar provenance SLSA para imagens backend/frontend ja publicadas.
 - Assinar imagens com Cosign keyless (OIDC).
-- Verificar assinatura e attestation no proprio workflow.
+- Verificar a attestation no proprio workflow. A assinatura cosign e verificada pelo `promote.yml` (gate duro) e pelo agente da VM01; a autoverificacao aqui saiu em 15/12/2026 (era a maior fonte de build vermelho, por atraso do Docker Hub em mostrar a assinatura recem-gravada).
 
-Gatilhos:
-- `release.published`
-- `workflow_dispatch` (input `release_tag`)
+Gatilho:
+- `workflow_call`, chamado pelo job `sign` do `deploy.yaml` a cada release. `release.published`
+  e `workflow_dispatch` saíram em 15/12/2026: nunca dispararam com sucesso (a Release nasce
+  com o `GITHUB_TOKEN`, que não dispara workflow).
 
 Comportamento:
 - Nao e gate bloqueante de PR.
-- Publica artifacts com evidencias de verificacao (`cosign-verify-*.json`, `attestation-verify-*.json`).
+- Publica artifacts com o resumo e as evidencias de verificacao da attestation (`attestation-verify-*.json`).

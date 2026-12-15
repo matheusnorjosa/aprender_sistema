@@ -23,7 +23,7 @@ Valem **mesmo que nenhum hook dispare**. São o piso de qualidade:
 7. **Merge na `main` NÃO deploya** (ADR-018, 2026-07-10). O merge só builda, escaneia, assina (cosign + SLSA) e publica a tag imutável `vYYYY.MM.DD-<sha7>` — `deploy.yaml` chama-se hoje *"Build, sign and release"* e diz em caixa alta que não deploya. Produção muda por **promoção humana**: `gh workflow run promote.yml -f release=<tag>`, atrás do GitHub Environment `production` com *required reviewer*; a VM01 **puxa** o ponteiro assinado e aplica por digest. **NUNCA** aplique nada direto no Portainer para "subir uma versão" — o `PUT` legítimo é feito pelo `aprender-applier` em `127.0.0.1:9443`.
    > ~~Merge na `main` = deploy em prod via Portainer (sem staging).~~ Era o **ADR-010**, **revogado pelo ADR-018 em 2026-07-10**: os jobs `deploy` e `validate_existing_tag` foram **deletados** no #1516 e a `:9443` deixou de ser pública. Guardado aqui porque a instrução antiga circulou por meses.
 
-   Continua valendo: CI verde + evidência do staging gate no corpo do PR antes de promover o PR a Ready — não existe staging remoto, o gate local (`make staging-full`) é a única validação pré-prod.
+   Continua valendo: CI verde antes de promover o PR a Ready. Não existe staging remoto; desde 15/12/2026 o staging gate roda sozinho no build do merge (action `smoke-producao` no `deploy.yaml`, antes do push) e não há marcador no corpo do PR.
 
 ## Cláusulas Pétreas (CP) — imutáveis
 - **CP-01** Docker-only (`cd v2 && make up`)
@@ -56,13 +56,10 @@ Em worktree, rode `source infra/scripts/worktree-env.sh N` antes do `make up`; `
 ## SDD — specs vivas (consultar PRIMEIRO)
 Para domínio, arquitetura ou contrato de módulo, ler as specs vivas em `v2/docs/specs/` (índice `INDEX_SDD.md`) — cada uma tem `status` + `last_verified` + `sources_of_truth`. **1 SSOT por tópico** (linkar, não duplicar). ETL legado `apps.dat_ingest` foi **REMOVIDO** — import atual = `import_export_contract` + endpoints DRF (`specs/backend/imports.spec.md`).
 
-## Staging gate (PR) — 3 marcadores EXATOS
-(Formato completo no `~/.codex/config.toml` global.) O corpo do PR precisa, literalmente:
-- `- [x] make staging-full executado com sucesso (8/8 PASS)`
-- `- [x] Evidencia anexada no PR`  ← **"Evidencia" SEM acento** (regex literal do CI gate)
-- `ALL 8 CHECKS PASSED`
+## Staging gate — roda no build do merge
+Desde 15/12/2026 o staging gate saiu do PR: o `deploy.yaml` sobe as imagens escaneadas com o compose de staging, migra e roda os 8 checks (action `.github/actions/smoke-producao`) antes do push; se falhar, a tag não nasce. O corpo do PR não leva mais marcador. `make staging-full` / `staging-gate.sh` servem para reproduzir localmente uma falha do smoke.
 
-PR abre como **Draft**; só promove a Ready após `make staging-full` passar. Squash merge. Base `main`.
+PR abre como **Draft**; promove a Ready com a CI verde. Squash merge. Base `main`.
 
 ## Ferramentas
 - **Skills do projeto** em `.agents/skills/` (aprender-domain, django-patterns, django-security, test-driven-development, frontend-ui-engineering, performance-optimization, ci-github-actions, ...). Antes de tarefa não-trivial, verificar se há skill/agent adequado. `.claude/skills/` é a fonte; `.agents/skills/` espelha as skills compartilhadas e deve ficar igual a ela, salvo as adaptações intencionais das skills de comando (nome com underscore, ex. `create_plan`, e `disable-model-invocation: true`). Nem toda skill de `.claude/skills/` tem espelho.

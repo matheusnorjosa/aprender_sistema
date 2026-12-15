@@ -1,8 +1,8 @@
 /**
  * HorarioDoEvento — um horário do cartão da Nova Solicitação (decisão do dono, 03/11/2026).
  *
- * Linha 2 do cartão (Data | Início | Fim), linha 3 (Formadores | Coordenador(es), com "vai
- * acompanhar?" sobre o 1º, o responsável) e a pergunta de avaliar o formador. Cada horário vira um
+ * Data | Início | Fim, Formadores | Coordenador(es) (com "vai acompanhar?" sobre o 1º, o responsável)
+ * e a pergunta de avaliar o formador. Em tela larga (`xl`) as duas primeiras linhas viram uma só. Cada horário vira um
  * evento separado no lote, e a prévia de agenda roda aqui, só com as pessoas deste horário. Com mais de um horário, o bloco é um
  * grupo nomeado pelo subtítulo "Horário N" e, do 2º em diante, tem "Remover horário". Com um só, nada
  * disso aparece e os ids são os de sempre (`evento-<chave>_…`): o 1º horário nunca sai do cartão.
@@ -402,19 +402,18 @@ export default function HorarioDoEvento({
       )}
 
       <Form form={form} name={nomeDoForm} layout="vertical" component={false}>
-        {/* Linha 2: Data | Início | Fim */}
-        <div className="mb-6">
-          <DateTimeRange
-            layout="linha"
-            idPrefix={`${nomeDoForm}-`}
-            erro={erroDoHorario}
-            value={rangeValue}
-            onChange={handleRangeChange}
-          />
-        </div>
-
-        {/* Linha 3: Formadores | Coordenador(es) (e se o responsável, o 1º, acompanha) */}
-        <div className="grid grid-cols-1 gap-x-4 md:grid-cols-2">
+        {/* Data | Início | Fim e Formadores | Coordenador(es) (e se o responsável, o 1º, acompanha). Do `md`
+            ao `xl` são duas linhas; em tela larga, uma só, com Data e horas em 2 das 4 colunas. */}
+        <div className="grid grid-cols-1 gap-x-4 md:grid-cols-2 xl:grid-cols-4">
+          <div className="mb-6 min-w-0 md:col-span-2">
+            <DateTimeRange
+              layout="linha"
+              idPrefix={`${nomeDoForm}-`}
+              erro={erroDoHorario}
+              value={rangeValue}
+              onChange={handleRangeChange}
+            />
+          </div>
           <div className="min-w-0">
             <Form.Item
               label="Formadores"
@@ -465,9 +464,9 @@ export default function HorarioDoEvento({
           </div>
         </div>
 
-        {/* Avaliar o formador: obrigatória quando se aplica, então fica à vista (fora de "Mais detalhes"). */}
+        {/* Avaliar o formador: obrigatória quando se aplica. */}
         {perguntaAvaliar && (
-          <div className="grid grid-cols-1 gap-x-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-x-4 md:grid-cols-2 xl:grid-cols-4">
             <div className="min-w-0">
               <Form.Item
                 label={<span id={idPerguntaAvaliar}>Você pretende avaliar o formador nesse evento?</span>}

@@ -45,7 +45,9 @@ describe('Integra — moldura e página', { timeout: 60000 }, () => {
       // As telas do Semáforo e do Deslocamento têm outra nota (quem vê na versão real): acha a faixa pelo texto.
       const nota = (await screen.findByText('DADOS SIMULADOS')).closest('[role="note"]');
       expect(nota).not.toBeNull();
-      expect(nota).toHaveTextContent(/nada é gravado/i);
+      // A pauta do dia 21 grava as respostas: só ela não diz "Nada é gravado".
+      if (rota === '/integra/para-validar') expect(nota).not.toHaveTextContent(/nada é gravado/i);
+      else expect(nota).toHaveTextContent(/nada é gravado/i);
       // Os municípios e os tempos de deslocamento vêm do relatório real: a faixa não os chama de gerados, e não
       // chama de reais os tempos que o relatório diz que são estimativas.
       expect(nota).toHaveTextContent(/municípios reais; tempos estimados pelo relatório/);

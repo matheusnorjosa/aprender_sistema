@@ -5,7 +5,7 @@
  */
 import type { JSX } from 'react';
 import { MemoryRouter } from 'react-router';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
@@ -110,15 +110,28 @@ async function abrir(dados?: DadosSemaforo, conferir = true): Promise<void> {
 const zona4 = (): HTMLElement => screen.getByRole('region', { name: 'Municípios agrupados pela cor sugerida' });
 const coluna = (cor: 'Vermelho' | 'Amarelo' | 'Verde'): HTMLElement =>
   within(zona4()).getByRole('region', { name: new RegExp(`^${cor} · \\d+$`) });
+/**
+ * O único botão visível dentro de `raiz` cujo texto passa em `casa`. Busca pelo texto, e não pelo papel: o `getByRole`
+ * calcula o nome acessível de todos os botões da tela a cada busca, e só o `cartao` e o `publicar` eram 38% do tempo
+ * deste arquivo (medido em 11/12/2026, Plano 25 F7). Os botões procurados aqui não têm `aria-label`: o nome lido é o
+ * texto. Como o `getByRole`, ignora o que está escondido e falha se não houver exatamente um.
+ */
+function unicoBotao(raiz: HTMLElement, casa: (texto: string) => boolean, oQue: string): HTMLElement {
+  const achados = [...raiz.querySelectorAll('button')].filter(
+    (b) => !b.closest('[hidden], [aria-hidden="true"]') && casa(b.textContent ?? ''),
+  );
+  if (achados.length !== 1) throw new Error(`Esperava um botão ${oQue}; achei ${achados.length}.`);
+  return achados[0]!;
+}
 /** O cartão é um botão; o nome lido começa pelo nome do município. */
-const cartao = (nome: string): HTMLElement => within(zona4()).getByRole('button', { name: new RegExp(`^${nome} `) });
+const cartao = (nome: string): HTMLElement => unicoBotao(zona4(), (t) => t.startsWith(`${nome} `), `com o cartão "${nome}"`);
 /** Clica no "+ N municípios" da coluna, se houver. */
 async function mostrarTudo(user: ReturnType<typeof userEvent.setup>, cor: 'Vermelho' | 'Amarelo' | 'Verde'): Promise<void> {
   const mais = within(coluna(cor)).queryByRole('button', { name: /^\+ \d+ municípios?$/ });
   if (mais) await user.click(mais);
 }
 const decisao = (): HTMLElement => screen.getByRole('region', { name: /^Decisão · / });
-const publicar = (): HTMLElement => screen.getByRole('button', { name: 'Publicar Semáforo' });
+const publicar = (): HTMLElement => unicoBotao(document.body, (t) => t.trim() === 'Publicar Semáforo', '"Publicar Semáforo"');
 const nomesNaColuna = (c: HTMLElement): string[] =>
   within(c)
     .queryAllByRole('button', { name: /-[A-Z]{2} / })
@@ -879,6 +892,41 @@ describe('Tela 1 · Comitê', { timeout: 60000 }, () => {
     expect(nomesNaColuna(coluna('Amarelo'))).toEqual(amarelos);
     await user.click(cartao(amarelos[0]!));
     expect(nomesNaColuna(coluna('Amarelo'))).toEqual(amarelos);
+  });
+
+  test('N4: "ficha completa" logo depois do cartão leva o município na volta, antes de o endereço novo chegar à tela', async () => {
+    // O router põe a troca do endereço numa transição (React.startTransition): o cartão escolhido aparece na hora, o
+    // `useLocation` só depois. Os cliques vão direto no DOM, fora do `act`, para a transição não terminar entre eles
+    // (no CI lento, o Playwright clicava na "ficha completa" ~80 ms depois do cartão e voltava sem `?municipio=`).
+    await abrir();
+    const nome = nomesNaColuna(coluna('Vermelho'))[1]!;
+    cartao(nome).click();
+    await Promise.resolve();
+    // A escolha já está na tela; só o endereço lido pelo `useLocation` ainda é o antigo.
+    expect(decisao()).toHaveAccessibleName(`Decisão · ${nome}`);
+    // O clique na "ficha completa" vai dentro do `act`: ele acontece na hora (o endereço ainda é o antigo, que é a
+    // corrida em teste), e o `act` só devolve depois de a Ficha estar desenhada. Antes, um `findByRole` esperava a Ficha
+    // pelo 1 s padrão; no CI carregado ela levou mais (medido 1,3 s com 0,3 de CPU) e cada consulta por papel custava
+    // ~0,9 s, tirados da própria renderização. Na noturna de 10/12 (12e210bd), as 3 tentativas falharam assim.
+    const fichaCompleta = within(decisao()).getByRole('link', { name: 'ficha completa' });
+    await act(async () => {
+      fichaCompleta.click();
+    });
+    const voltar = screen.getByRole('link', { name: 'Voltar ao Comitê' });
+    expect(screen.getByRole('heading', { level: 1, name: 'Ficha do município' })).toBeInTheDocument();
+    const id = DADOS.municipios.find((m) => `${m.nome}-${m.uf}` === nome)!.id;
+    expect(voltar).toHaveAttribute('href', `${R}/comite?municipio=${id}`);
+  });
+
+  test('N4: a decisão que abre sozinha (1º da fila) também volta da Ficha ao cartão dela, com o foco nele', async () => {
+    const user = userEvent.setup();
+    await abrir();
+    expect(decisao()).toHaveAccessibleName('Decisão · Ibaretama-CE');
+    await user.click(within(decisao()).getByRole('link', { name: 'ficha completa' }));
+    const voltar = await screen.findByRole('link', { name: 'Voltar ao Comitê' });
+    expect(voltar).toHaveAttribute('href', `${R}/comite?municipio=${IBARETAMA}`);
+    await user.click(voltar);
+    await waitFor(() => expect(cartao('Ibaretama-CE')).toHaveFocus());
   });
 
   test('N4: "Comitê" no menu, com um filtro escolhido, volta a tela ao começo, como o endereço', async () => {

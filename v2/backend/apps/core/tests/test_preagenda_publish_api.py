@@ -199,34 +199,6 @@ def test_build_preview_for_solicitacao(setup_solicitacao):
     assert len(payload["attendees"]) == 3
 
 
-@patch("apps.core.services.gcal_fake_client.FakeCalendarClient")
-@pytest.mark.skip(reason="TEMP: Do PR19 - será corrigido após merge sequencial")
-def test_apply_one_solicitacao_with_client(mock_client_class, setup_solicitacao):
-    """
-    Testa aplicação com FakeCalendarClient (apply_blocked=True).
-
-    Deve criar evento no Calendar.
-    """
-    sol = setup_solicitacao["solicitacao"]
-
-    # Mock do cliente
-    mock_client = MagicMock()
-    mock_client.get.return_value = None  # Evento não existe
-    mock_client.insert.return_value = {"id": f"asv2{sol.id}"}
-    mock_client_class.return_value = mock_client
-
-    # Aplicar (com apply_blocked=True para forçar execução)
-    outcome = apply_one_solicitacao(sol, dry_run=False, apply_blocked=True)
-
-    # Validar outcome
-    assert outcome.action == "CREATE"
-    assert outcome.solicitation_id == sol.id
-    assert outcome.external_event_id == f"asv2{sol.id}"
-
-    # Verificar que insert foi chamado
-    mock_client.insert.assert_called_once()
-
-
 def test_apply_one_solicitacao_without_client(setup_solicitacao):
     """
     Testa aplicação sem GCAL_CLIENT configurado (apply_blocked=False).

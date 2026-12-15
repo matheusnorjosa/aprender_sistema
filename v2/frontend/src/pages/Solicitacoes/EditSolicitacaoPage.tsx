@@ -60,7 +60,7 @@ import FormadoresPicker from '../../components/FormadoresPicker';
 import logger from '../../utils/logger';
 import { ChoqueAConfirmar } from '../../components/AvailabilityConflictAlert';
 import type { AlertaDeChoque } from '../../types';
-import { MOTIVO_NAO_PUBLICAVEL, MSG_CANCELADO_NA_AGENDA, motivoNaoPublicavel } from '../../utils/gcalRowActions';
+import { MOTIVO_NAO_PUBLICAVEL, MSG_CANCELADO_NA_AGENDA, QUEM_PUBLICA, motivoNaoPublicavel } from '../../utils/gcalRowActions';
 import type { ID, Solicitacao, SolicitacaoStatus, GCalStatus, Participation } from '../../types';
 
 dayjs.extend(utc);
@@ -178,7 +178,7 @@ function travaDaEdicao(s: Solicitacao): { titulo: string; texto: string; publica
   if (s.publicado_fora_do_sistema === true) {
     return {
       titulo: 'Evento na agenda pela planilha',
-      texto: `Este evento ${MOTIVO_NAO_PUBLICAVEL.publicado_fora_do_sistema}; mudar aqui não muda a agenda. Para mudar, peça ao Apoio de Coordenação da sua gerência ou ao Controle.`,
+      texto: `Este evento ${MOTIVO_NAO_PUBLICAVEL.publicado_fora_do_sistema}; mudar aqui não muda a agenda. Para mudar, peça a ${QUEM_PUBLICA}.`,
       publicado: true,
     };
   }
@@ -187,13 +187,14 @@ function travaDaEdicao(s: Solicitacao): { titulo: string; texto: string; publica
     return { titulo: 'Evento cancelado na agenda', texto: MSG_CANCELADO_NA_AGENDA, publicado: true };
   }
   if (s.gcal_status === 'PUBLISHED') {
-    // Publicar na agenda (Apoio) e a Pré-agenda (Controle) só tiram do Google o aprovado com id, de hoje em diante.
+    // Publicar na agenda (Apoio que publica) e a Pré-agenda (Controle e DAT) só tiram do Google o aprovado com id;
+    // evento que já terminou não volta para lá, então não se manda tirar.
     const consegueTirar =
       s.status === 'aprovado' && Boolean(s.external_event_id) && motivoNaoPublicavel(s) !== 'evento_passado';
     return {
       titulo: 'Solicitação já publicada',
       texto: consegueTirar
-        ? 'Este evento já está no Google Agenda. Para editar, peça ao Apoio de Coordenação da sua gerência, na tela Publicar na agenda, ou ao Controle, na Pré-agenda, que tire o evento só do Google; depois disso, você consegue editar aqui.'
+        ? `Este evento já está no Google Agenda. Para editar, peça a ${QUEM_PUBLICA} que tire o evento só do Google; depois disso, você consegue editar aqui.`
         : 'Este evento já está no Google Agenda e não dá para editá-lo aqui. Para mudar, fale com a administração do sistema.',
       publicado: true,
     };
@@ -705,7 +706,7 @@ export default function EditSolicitacaoPage(): JSX.Element {
       } else {
         message.success('Solicitação atualizada com sucesso!');
       }
-      void navigate('/solicitacoes/minhas');
+      void navigate('/solicitacoes/meus-eventos');
     } catch (err) {
       logger.error('Erro ao atualizar solicitação:', err);
       const apiErr = err as ApiErrorResponse;
@@ -767,8 +768,8 @@ export default function EditSolicitacaoPage(): JSX.Element {
           title="Erro ao carregar"
           subTitle={error}
           extra={[
-            <Button key="back" onClick={() => navigate('/solicitacoes/minhas')}>
-              Voltar para Solicitações
+            <Button key="back" onClick={() => navigate('/solicitacoes/meus-eventos')}>
+              Voltar para Meus Eventos
             </Button>,
           ]}
         />
@@ -785,7 +786,7 @@ export default function EditSolicitacaoPage(): JSX.Element {
         <Card>
           <Button
             icon={<ArrowLeftOutlined />}
-            onClick={() => navigate('/solicitacoes/minhas')}
+            onClick={() => navigate('/solicitacoes/meus-eventos')}
             className="mb-4"
           >
             Voltar
@@ -807,7 +808,7 @@ export default function EditSolicitacaoPage(): JSX.Element {
       <Card>
         <Button
           icon={<ArrowLeftOutlined />}
-          onClick={() => navigate('/solicitacoes/minhas')}
+          onClick={() => navigate('/solicitacoes/meus-eventos')}
           className="mb-4"
         >
           Voltar
@@ -1108,7 +1109,7 @@ export default function EditSolicitacaoPage(): JSX.Element {
           )}
 
           <div className="flex flex-wrap gap-2 justify-end">
-            <Button onClick={() => navigate('/solicitacoes/minhas')}>
+            <Button onClick={() => navigate('/solicitacoes/meus-eventos')}>
               Cancelar
             </Button>
             <Button

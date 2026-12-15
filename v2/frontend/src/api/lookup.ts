@@ -42,16 +42,6 @@ export type LookupMunicipiosParams = QueryParams & {
 };
 
 /**
- * Buscar municípios (autocomplete)
- *
- * @param q - Query string
- */
-export async function lookupMunicipios(q: string = ''): Promise<LookupItem[]> {
-  const url = buildUrl('/lookup/municipios/', { q });
-  return await fetchAPI(url);
-}
-
-/**
  * Buscar municípios (autocomplete) com filtros de elegibilidade.
  *
  * @param params - Filtros do lookup
@@ -69,6 +59,8 @@ export type LookupProjetosParams = QueryParams & {
   com_compra?: boolean | undefined;
   /** Combo (#2036; VIR-17 F): só o parceiro do combo deste projeto (lista vazia quando ele não tem combo). */
   mesmo_grupo_de?: ID | undefined;
+  /** O campo Projeto da Nova Solicitação: os combos vêm como opção "A + B" (com `projetos`) e os cadastros antigos deles saem. */
+  para_criacao?: boolean | undefined;
 };
 
 /**

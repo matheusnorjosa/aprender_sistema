@@ -145,7 +145,7 @@ const NOVA = '/solicitacoes/nova';
 const ESPERA = { timeout: 5000 };
 
 function abrir() {
-  return renderNoRoteador(<NewSolicitacaoWizard />, { em: NOVA, antes: ['/solicitacoes/minhas'] });
+  return renderNoRoteador(<NewSolicitacaoWizard />, { em: NOVA, antes: ['/solicitacoes/meus-eventos'] });
 }
 
 // Localizadores baratos (o porquê está em ./localizadores.ts).
@@ -303,7 +303,7 @@ describe('NewSolicitacaoWizard — vários eventos (PR 5)', { timeout: 30000 }, 
     expect(titulo(2)).toHaveFocus();
   });
 
-  test('sucesso: um envio com o payload de cada evento, mensagem com quantos vão para aprovação e vai para Minhas Solicitações', async () => {
+  test('sucesso: um envio com o payload de cada evento, mensagem com quantos vão para aprovação e vai para Meus Eventos', async () => {
     createSolicitacoesEmLoteMock.mockResolvedValue({
       eventos: [
         { indice: 0, id: 11, status: 'aprovado' },
@@ -354,7 +354,7 @@ describe('NewSolicitacaoWizard — vários eventos (PR 5)', { timeout: 30000 }, 
       }),
     ]);
     await waitFor(() => expect(message.success).toHaveBeenCalledWith('2 eventos criados (1 vai para aprovação)'));
-    await waitFor(() => expect(enderecoAtual(router)).toBe('/solicitacoes/minhas'));
+    await waitFor(() => expect(enderecoAtual(router)).toBe('/solicitacoes/meus-eventos'));
   });
 
   test('sucesso com 1 evento: mensagem no singular, pelo mesmo lote', async () => {
@@ -499,7 +499,7 @@ describe('NewSolicitacaoWizard — vários eventos (PR 5)', { timeout: 30000 }, 
     fireEvent.click(botaoCriar());
     await waitFor(() =>
       expect(screen.getByRole('alert')).toHaveTextContent(
-        'Não houve resposta, e não dá para saber se os 2 eventos foram criados. Confira em Minhas Solicitações antes de enviar de novo.'
+        'Não houve resposta, e não dá para saber se os 2 eventos foram criados. Confira em Meus Eventos antes de enviar de novo.'
       ), ESPERA
     );
     expect(message.error).not.toHaveBeenCalled();
@@ -557,7 +557,7 @@ describe('NewSolicitacaoWizard — vários eventos (PR 5)', { timeout: 30000 }, 
     fireEvent.click(botaoCriar());
     await waitFor(() => expect(createSolicitacoesEmLoteMock).toHaveBeenCalledTimes(1), ESPERA);
 
-    fireEvent.click(botaoDoTexto(/Voltar para Minhas Solicitações/));
+    fireEvent.click(botaoDoTexto(/Voltar para Meus Eventos/));
     await waitFor(() => expect(informar).toHaveBeenCalledTimes(1));
     expect(confirmar).not.toHaveBeenCalled();
     const opcoes = informar.mock.calls[0]![0];
@@ -567,11 +567,11 @@ describe('NewSolicitacaoWizard — vários eventos (PR 5)', { timeout: 30000 }, 
     act(() => void opcoes.onOk?.());
     expect(enderecoAtual(router)).toBe(NOVA);
 
-    // Outra tentativa de sair e a resposta chega com o aviso aberto: ele fecha e vai a Minhas Solicitações.
-    fireEvent.click(botaoDoTexto(/Voltar para Minhas Solicitações/));
+    // Outra tentativa de sair e a resposta chega com o aviso aberto: ele fecha e vai a Meus Eventos.
+    fireEvent.click(botaoDoTexto(/Voltar para Meus Eventos/));
     await waitFor(() => expect(informar).toHaveBeenCalledTimes(2));
     act(() => resolver({ eventos: [{ indice: 0, id: 5, status: 'aprovado' }] }));
-    await waitFor(() => expect(enderecoAtual(router)).toBe('/solicitacoes/minhas'), ESPERA);
+    await waitFor(() => expect(enderecoAtual(router)).toBe('/solicitacoes/meus-eventos'), ESPERA);
     expect(destruir).toHaveBeenCalled();
     expect(message.success).toHaveBeenCalledWith('1 evento criado');
     expect(confirmar).not.toHaveBeenCalled();
@@ -763,9 +763,9 @@ describe('NewSolicitacaoWizard — vários eventos (PR 5)', { timeout: 30000 }, 
     await waitFor(() => cartao(1));
     fireEvent.click(adicionar());
     act(() => {
-      void router.navigate('/solicitacoes/minhas');
+      void router.navigate('/solicitacoes/meus-eventos');
     });
-    await waitFor(() => expect(enderecoAtual(router)).toBe('/solicitacoes/minhas'));
+    await waitFor(() => expect(enderecoAtual(router)).toBe('/solicitacoes/meus-eventos'));
     expect(confirmar).not.toHaveBeenCalled();
     confirmar.mockRestore();
   });

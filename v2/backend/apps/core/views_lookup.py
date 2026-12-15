@@ -35,7 +35,7 @@ from apps.core.services.compra_elegibilidade import (
 )
 from apps.core.services.evento_de_formacao import eh_tipo_de_formacao
 from apps.core.services.normalize import norm_text
-from apps.core.services.solicitacao_projetos import parceiros_de_combo
+from apps.core.services.solicitacao_projetos import combos_entre, eh_combinado_antigo, parceiros_de_combo
 from apps.core.services.solicitacao_scope import (
     scope_projetos_por_gerencia,
     scope_usuarios_por_gerencia,
@@ -188,6 +188,9 @@ class ProjetoLookup(APIView):
       o parceiro do combo do projeto (`parceiros_de_combo`), da mesma gerência e do mesmo fluxo
       (`grupo_de_projetos_invalido`). Projeto sem combo ou sem gerência, inexistente, id inválido ou mais de 1 id
       devolve lista vazia
+    - para_criacao=true: o campo Projeto da Nova Solicitação (14/12/2026). Os combos entram, no começo, como
+      `{id: "a+b", label: "A + B", kind: "combo", projetos: [item A, item B]}`, só quando os dois projetos
+      passam pelos filtros (`combos_entre`); os cadastros antigos de `COMBINADOS_ANTIGOS` saem
 
     Os filtros de compra não valem para quem é isento da regra (superuser ou a capacidade).
 
@@ -242,6 +245,14 @@ class ProjetoLookup(APIView):
         qs = scope_projetos_por_gerencia(qs, request.user)
         qs = qs.distinct()
 
+        combos: list[tuple[Projeto, Projeto]] = []
+        if request.GET.get("para_criacao", "false").lower() in {"1", "true", "t", "yes", "y"}:
+            # Antes da busca `q` e do teto: o combo só existe quando os dois passaram pelos filtros acima.
+            qs = qs.exclude(pk__in=[pk for pk, nome in qs.values_list("pk", "nome") if eh_combinado_antigo(nome)])
+            combos = combos_entre(qs)
+            if q:
+                combos = [(a, b) for a, b in combos if q.casefold() in f"{a.nome} + {b.nome}".casefold()]
+
         # Teto amplo: com os kits fora, o catálogo de projetos-evento cabe na lista (a busca `q`
         # ainda filtra ao digitar). Antes era 50 → cortava projetos alfabeticamente ao fim.
         if not q:
@@ -253,20 +264,24 @@ class ProjetoLookup(APIView):
         coordena = EquipeGerencia.gerencias_com_papel(request.user, {"COORDENADOR"})
         coordena_em_qualquer = bool(coordena) and user_is_solicitacao_global(request.user)
 
-        results = []
-        for proj in qs:
+        def item(proj: Projeto) -> dict[str, Any]:
             # Label = nome puro. O `codigo` do catálogo é um slug do próprio nome (Á/ç/ê→"_"), então
             # "A_COR_DA_GENTE - A COR DA GENTE" era ruído redundante — não desambigua nada.
-            results.append(
-                {
-                    "id": proj.id,
-                    "label": proj.nome,
-                    "kind": "projeto",
-                    "fluxo": proj.fluxo,
-                    "pergunta_avaliar_formador": proj.gerencia is None or proj.gerencia.pergunta_avaliar_formador,
-                    "responsavel_padrao": coordena_em_qualquer or proj.gerencia_id in coordena,
-                }
-            )
+            return {
+                "id": proj.id,
+                "label": proj.nome,
+                "kind": "projeto",
+                "fluxo": proj.fluxo,
+                "pergunta_avaliar_formador": proj.gerencia is None or proj.gerencia.pergunta_avaliar_formador,
+                "responsavel_padrao": coordena_em_qualquer or proj.gerencia_id in coordena,
+            }
+
+        # Combos no começo: são poucos e ficam à vista ao abrir a lista.
+        results: list[dict[str, Any]] = [
+            {"id": f"{a.pk}+{b.pk}", "label": f"{a.nome} + {b.nome}", "kind": "combo", "projetos": [item(a), item(b)]}
+            for a, b in combos
+        ]
+        results += [item(proj) for proj in qs]
 
         return Response(dedup_by_id(results))
 

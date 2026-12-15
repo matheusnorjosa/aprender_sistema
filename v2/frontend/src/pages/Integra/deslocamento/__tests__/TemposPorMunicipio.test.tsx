@@ -18,7 +18,7 @@ async function abrir(): Promise<void> {
 
 function itensDoResumo(): string[] {
   // Rodada 5: o resumo traz as correções do dono (decisões 53 e 54), então não se chama mais "do relatório".
-  return within(screen.getByRole('list', { name: 'Resumo, com as correções do dono' }))
+  return within(screen.getByRole('list', { name: 'Resumo, com as correções do Projeto' }))
     .getAllByRole('listitem')
     .map((li) => li.textContent ?? '');
 }
@@ -52,8 +52,8 @@ describe('Deslocamento — tempos por município', { timeout: 60000 }, () => {
 
   test('rodada 5 (decisões 53 e 54): o resumo e as faixas dizem que os números corrigidos diferem do PDF', async () => {
     await abrir();
-    expect(screen.getByText(/^Com as correções do dono/)).toHaveTextContent(
-      'Com as correções do dono, estes números diferem do PDF: 23 municípios só por terra, e não os 16 da página 1 (decisão 53); Craíbas-AL fica em Longo, e não em Muito longo (decisão 54), o que dá Longo 35 e Muito longo 43, onde o PDF escreve 34 e 44.',
+    expect(screen.getByText(/^Com as correções do Projeto/)).toHaveTextContent(
+      'Com as correções do Projeto, estes números diferem do PDF: 23 municípios só por terra, e não os 16 da página 1 (decisão 53); Craíbas-AL fica em Longo, e não em Muito longo (decisão 54), o que dá Longo 35 e Muito longo 43, onde o PDF escreve 34 e 44.',
     );
   });
 
@@ -153,7 +153,7 @@ describe('Deslocamento — tempos por município', { timeout: 60000 }, () => {
     const linha = (nome: string) => linhas().find((l) => l.textContent?.includes(nome)) as HTMLElement;
     expect(within(linha('Itaparica-BA')).getByRole('img', marca)).toBeInTheDocument();
     expect(within(linha('Petrolina-PE')).queryByRole('img', marca)).not.toBeInTheDocument();
-    const resumo = screen.getByRole('list', { name: 'Resumo, com as correções do dono' });
+    const resumo = screen.getByRole('list', { name: 'Resumo, com as correções do Projeto' });
     const menor = within(resumo).getByText(/^Menor:/).closest('li') as HTMLElement;
     expect(menor).toHaveTextContent('Maracanaú-CE');
     expect(within(menor).getByRole('img', marca)).toBeInTheDocument();

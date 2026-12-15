@@ -198,6 +198,9 @@ def test_serializer_exposes_expected_fields(make_user, make_solicitacao):
         "status",
         "cancelado_na_agenda",
         "gcal_status",
+        "publicado_fora_do_sistema",
+        "meu_papel",
+        "acoes",
     }
     assert set(item.keys()) == expected_fields
     assert item["local"] == "Escola Municipal X"
@@ -234,15 +237,15 @@ def _ids_meus_eventos(user) -> list[int]:
     return [item["id"] for item in res.json()["results"]]
 
 
-def test_apoio_criou_com_outro_responsavel_nao_aparece(make_user, make_solicitacao):
-    """Só COORDENADOR e não é o responsável (cadastrou para outra pessoa) → não é evento dela."""
+def test_apoio_criou_com_outro_responsavel_ve_como_quem_criou(make_user, make_solicitacao):
+    """14/12/2026: a lista junta o que a pessoa criou. Quem cadastrou para outra pessoa passa a ver."""
     apoio = make_user()
     responsavel = make_user()
     solic = make_solicitacao(usuario=apoio, coordenador=responsavel)
     _add_participation(solic, apoio, role="COORDENADOR")
     _add_participation(solic, responsavel, role="COORDENADOR")
 
-    assert _ids_meus_eventos(apoio) == []
+    assert _ids_meus_eventos(apoio) == [solic.id]
     assert _ids_meus_eventos(responsavel) == [solic.id]
 
 
@@ -289,12 +292,12 @@ def test_coordenador_nao_responsavel_que_tambem_e_formador_aparece(make_user, ma
     assert _ids_meus_eventos(user) == [solic.id]
 
 
-def test_responsavel_sem_participacao_nao_passa_a_aparecer(make_user, make_solicitacao):
-    """A regra só tira: o responsável sem linha nenhuma no evento continua fora (ninguém ganha)."""
+def test_responsavel_sem_participacao_aparece(make_user, make_solicitacao):
+    """14/12/2026: a FK `coordenador` basta, com ou sem linha de participação."""
     user = make_user()
-    make_solicitacao(coordenador=user)
+    solic = make_solicitacao(coordenador=user)
 
-    assert _ids_meus_eventos(user) == []
+    assert _ids_meus_eventos(user) == [solic.id]
 
 
 def test_mesmo_inicio_desempata_pelo_id(make_user, make_solicitacao):

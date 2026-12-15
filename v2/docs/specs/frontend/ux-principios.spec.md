@@ -24,7 +24,7 @@ Sistema interno, usado todo dia por quem conhece o domínio (coordenação, DAT,
 flexibilidade é um trade-off real: telas de operação frequente pedem **densidade** (densidade média, decisão do dono
 no C1) e poucos cliques; tarefas raras ou de quem está começando pedem guia. A Nova Solicitação
 deixou de ser wizard em 28/10/2026 (decisão do dono): é uma página só, com o evento num cartão de campos lado a
-lado e "Mais detalhes" recolhido, porque quem cria evento faz isso todo dia. Na mesma página se criam até 10 eventos
+lado, todos à vista e na largura da tela (desde 14/12/2026), porque quem cria evento faz isso todo dia. Na mesma página se criam até 10 eventos
 de uma vez, num envio só (tudo ou nada): cada cartão tem um ou mais horários ("+ horário"), e cada horário vira um
 evento separado no Google; o limite de 10 conta os horários de todos os cartões.
 
@@ -53,13 +53,13 @@ evento separado no Google; o limite de 10 conta os horários de todos os cartõe
 
 | Limite | Onde é cobrado hoje |
 |---|---|
-| WCAG 2.1 AA (axe `wcag2a`, `wcag2aa`, `wcag21aa`) | [`accessibility.spec.ts`](../../../frontend/e2e/checklist/accessibility.spec.ts), job `[nightly] checklist` (CI noturna). Cobre o login, `/perfil`, `/dat/admin/usuarios` (C1), as 7 rotas do C2 (`/dat/admin/grupos`, `/setores`, `/funcoes`, `/gerencias`, `/municipios`, `/produtos`, `/projetos-gerais`), `/dat/admin/projetos` (marca de série, 01/10/2026), desde o item 36, `/solicitacoes/minhas`, `/solicitacoes/meus-eventos`, Aprovações, Publicar na agenda e Pré-agenda, a Nova Solicitação (28/10/2026) e, desde o G26 (06/11/2026), a edição de solicitação (`/solicitacoes/:id/editar`), `/controle/acoes`, `/controle/compras`, `/dat/registros` e a troca obrigatória de senha e, desde 11/11/2026, `/dat/admin/feedbacks`, a 360 e 1280 px, mais o erro de carga das opções em Gerências e Produtos e o vazio com filtro de Produtos: **cada PR de tela acrescenta suas telas**. O `/perfil` só é auditado de verdade desde 16/11/2026: antes o service worker do app fazia o mock do titular ser ignorado e o axe rodava no login (FER-57); teste com mock precisa de `serviceWorkers: 'block'` |
+| WCAG 2.1 AA (axe `wcag2a`, `wcag2aa`, `wcag21aa`) | [`accessibility.spec.ts`](../../../frontend/e2e/checklist/accessibility.spec.ts), job `[nightly] checklist` (CI noturna). Cobre o login, `/perfil`, `/dat/admin/usuarios` (C1), as 7 rotas do C2 (`/dat/admin/grupos`, `/setores`, `/funcoes`, `/gerencias`, `/municipios`, `/produtos`, `/projetos-gerais`), `/dat/admin/projetos` (marca de série, 01/10/2026), desde o item 36, `/solicitacoes/meus-eventos` (que desde 14/12/2026 inclui o que era `/solicitacoes/minhas`), Aprovações, Publicar na agenda e Pré-agenda, a Nova Solicitação (28/10/2026) e, desde o G26 (06/11/2026), a edição de solicitação (`/solicitacoes/:id/editar`), `/controle/acoes`, `/controle/compras`, `/dat/registros` e a troca obrigatória de senha e, desde 11/11/2026, `/dat/admin/feedbacks`, a 360 e 1280 px, mais o erro de carga das opções em Gerências e Produtos e o vazio com filtro de Produtos: **cada PR de tela acrescenta suas telas**. O `/perfil` só é auditado de verdade desde 16/11/2026: antes o service worker do app fazia o mock do titular ser ignorado e o axe rodava no login (FER-57); teste com mock precisa de `serviceWorkers: 'block'` |
 | Contraste AA do vermelho de erro e do texto de exemplo, que o axe não mede (o erro só aparece depois de validar; o `::placeholder` fica fora da regra de contraste dele) | [`ThemeContext.contraste.test.tsx`](../../../frontend/src/contexts/__tests__/ThemeContext.contraste.test.tsx), nos tokens do tema claro (página, card, campo, modal e o cartão do login), no texto de exemplo dos `<input>` comuns (`index.css`) e no hover e no pressionado do botão `danger`, no Vitest completo da CI noturna (`[nightly] vitest (parte N/3)`) e, quando o PR o afeta, no `[frontend] frontend unit (afetados)` (exigido pelo agregador `[frontend] build/lint do frontend`), desde o DEF-28 (13/11/2026); o tema escuro fica para o DEF-29 |
 | Teclado e leitor de tela nos componentes do padrão | E2E `menu-lateral-teclado`, `mais-acoes-teclado` e `excluir-em-uso-foco` no mesmo job |
 | Core Web Vitals: LCP < 2,5 s, CLS < 0,1, JS inicial < 200 KB | [`performance.spec.ts`](../../../frontend/e2e/checklist/performance.spec.ts), mesmo job (mede a página inicial) |
 | Sem rolagem horizontal em 360/768/1024/1280 | [`sem-rolagem-horizontal.spec.ts`](../../../frontend/e2e/checklist/sem-rolagem-horizontal.spec.ts) com ratchet de `PENDENTES`, que zerou no G30 (06/11/2026): toda rota medida passa |
 
-O Lighthouse (relatório no PR e série mensal na #2066) acompanha, mas não bloqueia merge (decisão do dono, 28/09).
+O acompanhamento pelo Lighthouse (relatório no PR e série mensal na #2066) saiu da CI em 15/12/2026; o tamanho do bundle segue barrado pelo `size-limit` no build do PR.
 
 ## Provar que a tarefa melhorou
 

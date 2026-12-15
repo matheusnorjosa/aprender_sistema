@@ -1,11 +1,12 @@
 /**
- * NewSolicitacaoWizard — apagar o texto do 1º projeto para trocá-lo (VIR-17 E e F).
+ * NewSolicitacaoWizard — apagar o texto do campo Projeto para trocá-lo (VIR-17 E; desde 14/12/2026 o combo é
+ * uma opção do próprio campo).
  *
- * Com o ComboBox de verdade: trocar um projeto pelo teclado passa por apagar o texto. A caixa vazia não é
- * projeto tirado enquanto a pessoa está nela: só ao sair dela vazia o 1º sai e o parceiro do combo sobe.
- * - Apagar o 1º várias vezes não põe o 2º na caixa em que ela digita nem perde o 2º.
- * - O campo Combo só existe quando o 1º tem parceiro (o `mesmo_grupo_de` devolve algo), e não há 3º campo.
- * - Sair do 1º vazio com Tab não tira da tela o campo para onde o foco vai: o foco não cai no body.
+ * Com o ComboBox de verdade: trocar o projeto pelo teclado passa por apagar o texto.
+ * - Com um combo escolhido, a caixa vazia não é projeto tirado enquanto a pessoa está nela: só ao sair dela
+ *   vazia os dois saem.
+ * - Escolher um projeto sozinho tira o 2º.
+ * - Sair do campo vazio com Tab leva o foco ao campo seguinte, não ao body.
  */
 import { fireEvent, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -13,7 +14,10 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { renderNoRoteador } from '../../../test/comRoteador';
 
-const { lookupProjetosMock } = vi.hoisted(() => ({ lookupProjetosMock: vi.fn() }));
+const { lookupProjetosMock, lookupMunicipiosMock } = vi.hoisted(() => ({
+  lookupProjetosMock: vi.fn(),
+  lookupMunicipiosMock: vi.fn(),
+}));
 
 vi.mock('../../../api/solicitacoes', () => ({ createSolicitacoesEmLote: vi.fn() }));
 vi.mock('../../../api/availability', () => ({
@@ -21,7 +25,7 @@ vi.mock('../../../api/availability', () => ({
   checkAvailabilityMany: vi.fn().mockResolvedValue({ ok: true, results: [] }),
 }));
 vi.mock('../../../api/lookup', () => ({
-  lookupMunicipiosWithFilters: vi.fn().mockResolvedValue([]),
+  lookupMunicipiosWithFilters: lookupMunicipiosMock,
   lookupProjetos: lookupProjetosMock,
   lookupTiposEvento: vi.fn().mockResolvedValue([]),
   lookupUsuarios: vi.fn().mockResolvedValue([]),
@@ -35,88 +39,77 @@ import NewSolicitacaoWizard from '../NewSolicitacaoWizard';
 const UDT = { id: 1, label: 'Uni Duni Tê', fluxo: 'SUPER', responsavel_padrao: true };
 const CATAVENTOS = { id: 2, label: 'Cataventos', fluxo: 'SUPER' };
 const LENDO = { id: 3, label: 'Lendo e Escrevendo', fluxo: 'SUPER' };
-// Como o servidor: `mesmo_grupo_de` devolve só o parceiro do combo.
-const PARCEIROS: Record<number, unknown[]> = { 1: [CATAVENTOS], 2: [UDT] };
+const COMBO = { id: '1+2', label: 'Uni Duni Tê + Cataventos', kind: 'combo', projetos: [UDT, CATAVENTOS] };
 
 const campo = (nome: string): HTMLInputElement | null => document.getElementById(`evento-1_${nome}`) as HTMLInputElement | null;
-const vagas = (): Array<string | null> => ['projeto', 'projeto_2'].map((n) => campo(n)?.value ?? null);
+/** Os projetos da última consulta de municípios: o que a tela tem escolhido. */
+const projetosNaTela = (): unknown[] => {
+  const params = lookupMunicipiosMock.mock.calls.at(-1)?.[0] as { projeto_id?: number; projeto_2_id?: number };
+  return [params.projeto_id, params.projeto_2_id];
+};
 
 /** Abre a lista do campo e clica na opção (a lista do antd fica junto do `<id>_list`). */
-async function escolher(nome: string, opcao: string): Promise<void> {
-  fireEvent.mouseDown(campo(nome)!);
+async function escolher(opcao: string): Promise<void> {
+  fireEvent.mouseDown(campo('projeto')!);
   const item = await waitFor(() =>
-    within(document.getElementById(`evento-1_${nome}_list`)!.parentElement!).getByTitle(opcao),
+    within(document.getElementById('evento-1_projeto_list')!.parentElement!).getByTitle(opcao),
   );
   fireEvent.click(item);
-  await waitFor(() => expect(campo(nome)!.value).toBe(opcao));
+  await waitFor(() => expect(campo('projeto')!.value).toBe(opcao));
 }
 
-async function apagar(nome: string): Promise<void> {
-  campo(nome)!.focus();
-  fireEvent.change(campo(nome)!, { target: { value: '' } });
-  await waitFor(() => expect(campo(nome)!.value).toBe(''));
+async function apagar(): Promise<void> {
+  campo('projeto')!.focus();
+  fireEvent.change(campo('projeto')!, { target: { value: '' } });
+  await waitFor(() => expect(campo('projeto')!.value).toBe(''));
   // Dá tempo a qualquer efeito da caixa vazia chegar à tela.
   await new Promise((r) => setTimeout(r, 50));
 }
 
-async function combo(): Promise<void> {
+async function comCombo(): Promise<void> {
   renderNoRoteador(<NewSolicitacaoWizard />);
   await waitFor(() => expect(campo('projeto')).toBeTruthy());
-  await escolher('projeto', 'Uni Duni Tê');
-  await waitFor(() => expect(campo('projeto_2')).toBeTruthy());
-  await escolher('projeto_2', 'Cataventos');
+  await escolher(COMBO.label);
+  await waitFor(() => expect(projetosNaTela()).toEqual([1, 2]));
 }
 
-describe('NewSolicitacaoWizard — apagar o 1º para trocá-lo', { timeout: 20000 }, () => {
+describe('NewSolicitacaoWizard — apagar o projeto para trocá-lo', { timeout: 20000 }, () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    lookupProjetosMock.mockImplementation(async (_q: string, params?: { mesmo_grupo_de?: number }) =>
-      params?.mesmo_grupo_de ? (PARCEIROS[params.mesmo_grupo_de] ?? []) : [UDT, CATAVENTOS, LENDO],
-    );
+    // Como o servidor: cada consulta traz objetos novos.
+    lookupProjetosMock.mockImplementation(async () => structuredClone([COMBO, UDT, CATAVENTOS, LENDO]));
+    lookupMunicipiosMock.mockResolvedValue([]);
   });
 
-  test('apagar o texto do 1º não sobe o 2º para a caixa; escolher o mesmo de novo não perde nada', async () => {
-    await combo();
+  test('apagar o texto do combo não tira nada; escolher o mesmo de novo mantém os dois', async () => {
+    await comCombo();
     for (let vez = 0; vez < 3; vez += 1) {
-      await apagar('projeto');
-      expect(vagas()).toEqual(['', 'Cataventos']);
+      await apagar();
+      expect(projetosNaTela()).toEqual([1, 2]);
     }
-    await escolher('projeto', 'Uni Duni Tê');
-    expect(vagas()).toEqual(['Uni Duni Tê', 'Cataventos']);
+    await escolher(COMBO.label);
+    expect(projetosNaTela()).toEqual([1, 2]);
   });
 
-  test('sair do 1º com a caixa vazia tira o 1º: o 2º sobe', async () => {
-    await combo();
-    await apagar('projeto');
+  test('sair com a caixa vazia tira o combo inteiro', async () => {
+    await comCombo();
+    await apagar();
     fireEvent.blur(campo('projeto')!);
-    await waitFor(() => expect(vagas()).toEqual(['Cataventos', '']));
-    expect(campo('projeto_3')).toBeNull();
+    await waitFor(() => expect(campo('municipio')).toBeDisabled());
+    expect(campo('projeto')!.value).toBe('');
   });
 
-  test('trocar o 1º por um projeto sem combo tira o campo Combo', async () => {
-    await combo();
-    await escolher('projeto', 'Lendo e Escrevendo');
-    await waitFor(() => expect(vagas()).toEqual(['Lendo e Escrevendo', null]));
+  test('do combo para um projeto sozinho tira o 2º', async () => {
+    await comCombo();
+    await escolher(LENDO.label);
+    await waitFor(() => expect(projetosNaTela()).toEqual([3, undefined]));
   });
 
-  test('apagar o 1º e ir ao Combo com Tab: o 2º sobe e o foco fica no Combo', async () => {
-    await combo();
-    await apagar('projeto');
-    await userEvent.tab();
-    await waitFor(() => expect(vagas()).toEqual(['Cataventos', '']));
-    await new Promise((r) => setTimeout(r, 50));
-    expect(document.activeElement).toBe(campo('projeto_2'));
-  });
-
-  test('sem 2º, apagar o 1º e dar Tab leva o foco ao campo seguinte, não ao body', async () => {
-    renderNoRoteador(<NewSolicitacaoWizard />);
-    await waitFor(() => expect(campo('projeto')).toBeTruthy());
-    await escolher('projeto', 'Uni Duni Tê');
-    await waitFor(() => expect(campo('projeto_2')).toBeTruthy());
-    await apagar('projeto');
+  test('apagar o combo e dar Tab leva o foco ao campo seguinte, não ao body', async () => {
+    await comCombo();
+    await apagar();
     await userEvent.tab();
     await new Promise((r) => setTimeout(r, 50));
-    expect(campo('projeto_2')).toBeNull();
     expect(document.activeElement).toBe(campo('tipoEvento'));
   });
 });

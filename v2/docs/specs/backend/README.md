@@ -33,7 +33,7 @@ Sem um destes, a resposta é **fronteira de import dentro de `apps.core`**, não
 Candidatos tardios (não agendados): notificações 32 Passos, GCal — e ainda assim como app
 Django no mesmo compose.
 
-## As 10 specs e o código que cada uma descreve
+## As specs e o código que cada uma descreve
 
 | Spec | Cobre | Fonte canônica no código |
 |---|---|---|
@@ -47,6 +47,7 @@ Django no mesmo compose.
 | [`notificacoes.spec.md`](./notificacoes.spec.md) | 32 Passos (ações internas) | `services/notificacoes_acoes_service.py`, `models/acoes_notificacao.py` |
 | [`deslocamento.spec.md`](./deslocamento.spec.md) | cadastro de deslocamentos + grade | `views_deslocamento.py`, `services/deslocamentos_import.py` |
 | [`dev-tools.spec.md`](./dev-tools.spec.md) | catálogo de seeds (CP-08) | `apps/dev_tools/`, `config/settings.py` |
+| [`ponte-planilha.spec.md`](./ponte-planilha.spec.md) | leitura da agenda pelo projeto.planilha (CON-11) | `views_ponte.py`, `services/ponte_planilha.py` |
 
 ## Histórico
 

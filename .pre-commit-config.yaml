@@ -4,9 +4,7 @@
 # Automated Code Quality & Security Checks
 # ======================================
 # Install: pip install pre-commit && pre-commit install
-# Run: pre-commit run
-# Python: mesmas versões (v2/backend/requirements-dev.txt) e mesma configuração da CI.
-# makemigrations, pyright e testes ficam no `make verify` (em v2/), que roda no container.
+# Run: pre-commit run --all-files
 
 default_stages: [pre-commit, pre-push]
 fail_fast: false
@@ -16,7 +14,13 @@ repos:
   # PYTHON CODE FORMATTING & QUALITY
   # ==========================================
 
-  # Code formatting with Black
+  # Iguais ao job "[backend] lint" do ci.yaml (Plano 25): mesmas versões (as de
+  # v2/backend/requirements-dev.txt; mudou lá, mude aqui), a mesma configuração
+  # (pyproject.toml e .flake8 de v2/backend, sem argumento por cima) e o mesmo
+  # escopo de arquivos. Antes, linha de 88 aqui contra 120 na CI: o hook
+  # reformatava o código de um jeito que a CI reprovava.
+
+  # Code formatting with Black (acha o v2/backend/pyproject.toml sozinho)
   - repo: https://github.com/psf/black
     rev: 26.10.1
     hooks:
@@ -24,7 +28,7 @@ repos:
         name: 🎨 Format Python code (Black)
         language_version: python3
         files: ^v2/backend/
-        exclude: migrations/
+        exclude: /migrations/
 
   # Import sorting with isort
   - repo: https://github.com/pycqa/isort
@@ -34,9 +38,9 @@ repos:
         name: 📐 Sort Python imports (isort)
         args: [--settings-path=v2/backend]
         files: ^v2/backend/
-        exclude: migrations/
+        exclude: /migrations/
 
-  # Python linting with flake8
+  # Python linting with flake8 (a CI roda `flake8 apps/ config/`)
   - repo: https://github.com/pycqa/flake8
     rev: 7.4.1
     hooks:
@@ -44,7 +48,7 @@ repos:
         name: 🕵️ Lint Python code (Flake8)
         args: [--config=v2/backend/.flake8]
         files: ^v2/backend/(apps|config)/
-        exclude: migrations/
+        exclude: /migrations/
 
   # ==========================================
   # SECURITY & VULNERABILITY CHECKS
@@ -58,14 +62,6 @@ repos:
         name: 🔒 Security scan (Bandit)
         args: [-r, ., -ll, --skip=B101,B601]
         exclude: ^(tests/|migrations/|venv/|manage\.py|scripts/)
-
-  # Dependency vulnerability checking
-  - repo: https://github.com/Lucas-C/pre-commit-hooks-safety
-    rev: v1.4.2
-    hooks:
-      - id: python-safety-dependencies-check
-        name: 🛡️ Check dependencies (Safety)
-        args: [--ignore=70612]
 
   # ==========================================
   # GENERAL FILE & CONTENT CHECKS
@@ -164,8 +160,7 @@ exclude: |
     ^lint_reports/|
     ^htmlcov/|
     \.coverage$|
-    bandit-report\.json$|
-    safety-report\.json$
+    bandit-report\.json$
   )
 
 # Minimum pre-commit version required

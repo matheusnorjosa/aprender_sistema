@@ -4,7 +4,7 @@ Esta política define quais checks de CI bloqueiam merge em `main` e quais são 
 
 ## Convenção de nomes
 
-- `"[required] ..."`: check bloqueante de merge — só os 5 agregadores exigidos pelo ruleset.
+- `"[required] ..."`: check bloqueante de merge — só os 4 agregadores exigidos pelo ruleset.
 - `"[backend]"`, `"[frontend]"`, `"[seguranca]"`, `"[guardrails]"`: job de PR da área; bloqueia
   o merge pelo agregador `[required]` da área, não direto.
 - `"[nightly] ..."` / `"[weekly] ..."`: roda na CI noturna (`ci-noturna.yml`) ou no agendamento
@@ -26,12 +26,14 @@ agregadores. Mecanismos (coluna **Enforcement**):
   aí é passar sem rodar.
 - **via agregador** — o job entra no `needs` + assert de um agregador; o agregador só passa
   quando cada job deu o resultado esperado.
-  - `[required] backend` agrega `[backend] tests`, `[backend] lint`, `[backend] backend rbac-lint`
-    e `prod compose contract`. O `[backend] tests` por sua vez agrega os jobs **condicionais** de
-    backend (rodam só com `backend_changed`; fora disso o assert exige `skipped`).
-  - `[required] frontend` agrega `[frontend] build/lint do frontend` e `[frontend] react doctor
-    quality gate`. O `build/lint do frontend` agrega `frontend lint e build` e o Vitest dos testes
-    afetados (`frontend unit (afetados)`). O Vitest completo, o piso de cobertura e o checklist
+  - `[required] backend` exige `[backend] backend impact`, `[backend] lint`, `[backend] backend
+    rbac-lint` e `prod compose contract` em todo PR, e os jobs **condicionais** de backend (rodam só
+    com `backend_changed`; fora disso o assert exige `skipped`). Até 15/12/2026 os condicionais
+    passavam por um agregador intermediário, `[backend] tests`, fundido no `[required] backend`.
+  - `[required] frontend` exige `frontend lint e build`, o Vitest (dos testes afetados ou, quando
+    muda dependência ou configuração, a suíte toda em partes) e o `[frontend] react doctor quality
+    gate`. Até 15/12/2026 o lint/build e o Vitest passavam pelo agregador `[frontend] build/lint do
+    frontend`, fundido no `[required] frontend`. O Vitest completo, o piso de cobertura e o checklist
     rodam na CI noturna (`ci-noturna.yml`), e o `promote.yml` recusa release sem execução verde
     dela (P11, 07/12/2026).
   - `[required] seguranca` agrega as dependências Python e npm, a detecção de segredos e o
@@ -44,19 +46,16 @@ agregadores. Mecanismos (coluna **Enforcement**):
 | Check | Workflow | Enforcement |
 |---|---|---|
 | `[required] backend` | `ci.yaml` (agregador do backend) | ruleset (direto) |
-| `[backend] tests` | `ci.yaml` (agregador dos gates condicionais de backend) | via agregador `[required] backend` |
 | `[backend] lint` | `ci.yaml` | via agregador `[required] backend` |
 | `[backend] backend rbac-lint` | `ci.yaml` | via agregador `[required] backend` |
 | `prod compose contract` | `ci.yaml` | via agregador `[required] backend` |
-| `[backend] backend impact` | `ci.yaml` | via agregador `[backend] tests` |
-| `[backend] backend tests (runner)` | `ci.yaml` | via agregador `[backend] tests` |
-| `[backend] backend typecheck (pyright)` | `ci.yaml` | via agregador `[backend] tests` |
-| `[nightly] docker parity (backend)` | `ci-noturna.yml` | veredito da CI noturna, condição do `promote.yml` |
-| `[backend] backend migrate-integrity` | `ci.yaml` | via agregador `[backend] tests` |
+| `[backend] backend impact` | `ci.yaml` | via agregador `[required] backend` |
+| `[backend] backend tests (runner)` | `ci.yaml` | via agregador `[required] backend` |
+| `[backend] backend typecheck (pyright)` | `ci.yaml` | via agregador `[required] backend` |
+| `[backend] backend migrate-integrity` | `ci.yaml` | via agregador `[required] backend` |
 | `[required] frontend` | `frontend-ci.yml` (agregador do frontend) | ruleset (direto) |
-| `[frontend] build/lint do frontend` | `frontend-ci.yml` (agregador do lint/build e do Vitest dos afetados) | via agregador `[required] frontend` |
-| `[frontend] frontend lint e build` | `frontend-ci.yml` | via agregador `[frontend] build/lint do frontend` |
-| `[frontend] frontend unit (afetados)` | `frontend-ci.yml` | via agregador `[frontend] build/lint do frontend` |
+| `[frontend] frontend lint e build` | `frontend-ci.yml` | via agregador `[required] frontend` |
+| `[frontend] frontend unit (afetados)` | `frontend-ci.yml` | via agregador `[required] frontend` |
 | `[frontend] react doctor quality gate` | `frontend-ci.yml` | via agregador `[required] frontend` |
 | `[required] seguranca` | `security-scan.yml` (agregador de segurança, só em PR) | ruleset (direto) |
 | `[seguranca] dependency review` | `security-scan.yml` | via agregador `[required] seguranca` |
@@ -72,11 +71,14 @@ agregadores. Mecanismos (coluna **Enforcement**):
 | `[guardrails] bats do staging gate` | `pr-guardrails.yml` (só quando os scripts do staging gate mudam) | via agregador `[required] guardrails` |
 | `[guardrails] mkdocs (docs/)` | `pr-guardrails.yml` (só quando `docs/` muda) | via agregador `[required] guardrails` |
 | `[guardrails] actionlint` | `pr-guardrails.yml` (só quando `.github/workflows` ou `.github/actions` mudam) | via agregador `[required] guardrails` |
-| `[required] staging gate evidence` | `staging-gate-audit.yml` | ruleset (direto) |
 
-Os **5** marcados **ruleset (direto)** estão nos `required_status_checks` do ruleset
-`Protect main` (conferido em 09/12/2026 com `gh api .../rulesets`, Plano 25; strict "branch
-atualizada" desligado). Até 08/12/2026 o ruleset exigia 12 checks separados; o Plano 25 os
+Os **4** marcados **ruleset (direto)** estão nos `required_status_checks` do ruleset
+`Protect main` (eram 5 desde o Plano 25, conferido em 09/12/2026 com `gh api .../rulesets`;
+strict "branch atualizada" desligado). Em 15/12/2026 saiu o `[required] staging gate evidence`
+(`staging-gate-audit.yml`, apagado): ele só conferia 3 marcadores de texto no corpo do PR, e o
+staging gate passou a rodar sozinho no build do merge (action `smoke-producao` no `deploy.yaml`,
+antes do push; falhou, a tag não nasce). Na mesma data o `[nightly] docker parity (backend)` saiu
+da CI noturna e do veredito: o smoke no build cobre a imagem de produção. Até 08/12/2026 o ruleset exigia 12 checks separados; o Plano 25 os
 juntou nos agregadores e apagou `docs-quality.yml`, `architecture-guardrails.yml`,
 `rbac-doc-drift.yml`, `deployer-bats.yml`, `staging-gate-bats.yml` e `docs.yml` (viraram jobs do
 `pr-guardrails.yml`) e `dependency-review-scorecard.yml` (foi para o `security-scan.yml`).
@@ -89,17 +91,15 @@ juntou nos agregadores e apagou `docs-quality.yml`, `architecture-guardrails.yml
 
 Estes checks não bloqueiam merge:
 
-- `[info] backend tests core (runner)` (`ci.yaml`)
+- `[info] backend tests core (parte N/2)` (`ci.yaml`)
 - `[info] backend tests dev_tools (runner)` (`ci.yaml`)
-- `[nightly] e2e journeys (informativo)` (`ci-noturna.yml`) — saiu do PR no P11 (08/12/2026); não entra no veredito
-- `[info] lighthouse CI` (`frontend-ci.yml`) — idem, path-gated ao frontend (2026-09)
-- `[info] frontend PR report` (`frontend-ci.yml`) — idem; mantém **um** comentário no PR
-  (marcador `<!-- as-frontend-report -->`, atualizado a cada push) com o size-limit e o
-  Lighthouse contra os limites. Não comenta em PR de fork nem do Dependabot (token só-leitura)
-- `[info] openssf scorecard` (`security-scan.yml`) — só na rodada semanal (`semanal.yml`), não roda por PR (2026-09)
 - `[info] backend xdist canary (w=...,dist=...)` (`backend-xdist-canary.yml`) — schedule reduzido p/ mensal (2026-09)
 - `[info] backend test` (`_backend-test.yml`, workflow reutilizável — o nome efetivo
   vem do job que o chama)
+
+Saíram em 15/12/2026, por não barrarem nada: `[nightly] e2e journeys (informativo)`,
+`[info] lighthouse CI` e `[info] frontend PR report` (decisão do Matheus: ninguém acompanhava) e
+`[info] openssf scorecard` (`continue-on-error`, sem publicar o resultado). O tamanho do bundle segue barrado pelo `size-limit` no build do PR.
 
 ## Checks operacionais
 
@@ -107,8 +107,7 @@ Executados por `schedule`, `workflow_dispatch` ou `workflow_run`:
 
 - `[ops] strict security headers (staging/prod)`
 - `[ops] backend xdist canary summary`
-- `[ops] frontend monthly metrics (medir)` e `(publicar)` (`frontend-metrics-monthly.yml`) — dia 1º, ~09:17 de Fortaleza: mede a `main` (size-limit + Lighthouse, sem bloquear nada) e deixa um comentário novo por execução na issue #2066, com a variação contra a medição anterior
-- `[ops] slsa provenance + cosign`
+- `[ops] slsa provenance + cosign` (`slsa-provenance.yml`, só por `workflow_call` do job `sign` do `deploy.yaml`)
 - `[ops] promote (assina ponteiro)` (`promote.yml`, gated no Environment `production`)
 - `[ops] notas de producao na Release` (`release-notes-producao.yml`), disparado por `workflow_run` quando o promote termina
 
@@ -126,7 +125,7 @@ Executados por `schedule`, `workflow_dispatch` ou `workflow_run`:
   ou `info`.
 - Só os agregadores `[required]` **sempre-reportantes** (`if: always()`), em job simples, entram
   direto no ruleset. Condicionais de backend (rodam com `backend_changed`) são enforçados pelo
-  agregador `[backend] tests` (`needs` + assert); nunca vão direto ao ruleset (pulado por `if:`
+  agregador `[required] backend` (`needs` + assert); nunca vão direto ao ruleset (pulado por `if:`
   conta como sucesso e deixaria passar sem rodar). Jobs com `matrix` (as partes do frontend)
   também só valem por um agregador com `if: always()` que confere o `result` de cada um.
 - Workflow que publica check `required` não deve usar `paths` no gatilho de `pull_request`

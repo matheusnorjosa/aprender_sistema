@@ -1,12 +1,12 @@
 /**
  * G27 (decisão do dono, 05/11/2026): o DAT exclui pela Pré-agenda o evento de outra pessoa.
+ * Desde 14/12/2026 o Controle também (decisão de Matheus).
  *
- * O servidor já deixava (o `destroy` e o `pode_excluir` da lista), mas nenhuma tela oferecia:
- * a Pré-agenda só tinha "Remover do Google". Excluir aparece só para o DAT (e o superusuário),
- * só na linha em que o servidor diz que dá (`pode_excluir`), e tira dos dois lados com a mesma
- * confirmação de Publicar na agenda. O Controle continua só com "Remover do Google".
+ * Excluir aparece para o Controle, o DAT e o superusuário (`use_gcal`), só na linha em que o
+ * servidor diz que dá (`pode_excluir`), e tira dos dois lados com a mesma confirmação de
+ * Publicar na agenda.
  *
- * Atores: DAT e Controle de `test/atoresRbac.ts` (as policies medidas no backend).
+ * Atores: `test/atoresRbac.ts` (as policies medidas no backend).
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Modal, message } from 'antd';
@@ -58,7 +58,7 @@ vi.mock('../../../components/google/GoogleIntegrationCard', () => ({
 }));
 
 import { ComAcesso } from '../../../test/comAcesso';
-import { atorRbac } from '../../../test/atoresRbac';
+import { PERSONAS_POR_VINCULO, atorRbac } from '../../../test/atoresRbac';
 import PreAgendaPage from '../PreAgendaPage';
 
 // Tela pesada (AntD + ResponsiveTable): na CI os casos passam dos 5 s padrão.
@@ -120,12 +120,27 @@ describe('PreAgendaPage — Excluir (G27)', () => {
     expect(within(await linha('Crato')).queryByLabelText(EXCLUIR)).not.toBeInTheDocument();
   });
 
-  test('o Controle não vê Excluir, mesmo quando o servidor deixaria: continua só com Remover do Google', async () => {
-    mockRows([row({ id: 3, municipio_nome: 'Iguatu', pode_excluir: true })]);
-    renderComo(CONTROLE);
+  test.each([
+    ['o Controle', CONTROLE],
+    ['o Assistente Administrativo do Controle', atorRbac('Assistente Administrativo Controle').policies],
+    ['quem tem só o vínculo no Controle', PERSONAS_POR_VINCULO.find((p) => p.equivale === 'Controle')!.policies],
+  ])('%s vê Excluir, ao lado de Remover do Google, só onde o servidor deixa', async (_quem, policies) => {
+    mockRows([
+      row({ id: 3, municipio_nome: 'Iguatu', pode_excluir: true }),
+      row({ id: 8, municipio_nome: 'Tauá', pode_excluir: false }),
+    ]);
+    renderComo(policies);
     const iguatu = await linha('Iguatu');
-    expect(within(iguatu).queryByLabelText(EXCLUIR)).not.toBeInTheDocument();
+    expect(within(iguatu).getByLabelText(EXCLUIR)).toBeInTheDocument();
     expect(within(iguatu).getByLabelText(/^Remover do Google Agenda:/)).toBeInTheDocument();
+    expect(within(await linha('Tauá')).queryByLabelText(EXCLUIR)).not.toBeInTheDocument();
+  });
+
+  // Só `run_daily_operations` abre a tela (`access_controle_section`) sem `use_gcal`: não ganha o botão.
+  test('quem abre a tela sem use_gcal não vê Excluir, mesmo com pode_excluir', async () => {
+    mockRows([row({ id: 9, municipio_nome: 'Quixadá', pode_excluir: true })]);
+    renderComo(['access_controle_section']);
+    expect(within(await linha('Quixadá')).queryByLabelText(EXCLUIR)).not.toBeInTheDocument();
   });
 
   test('a confirmação é a de Publicar na agenda: cita o evento, diz que sai dos dois lados e exclui', async () => {

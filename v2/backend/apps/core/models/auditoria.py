@@ -125,6 +125,8 @@ class AuditLog(models.Model):
         # LGPD art. 18-III (correcao). O proprio titular corrige seus dados de
         # contato em /api/me/ (PATCH). Auditamos o FATO, nunca o valor de PII.
         USER_SELF_UPDATE = "USER_SELF_UPDATE", "Autocorrecao de dados pelo titular (LGPD art. 18-III)"
+        # CON-11: o projeto.planilha leu a agenda (sai CPF); usuario=None, details sem CPF nem nomes
+        PONTE_PLANILHA_LEITURA = "PONTE_PLANILHA_LEITURA", "Agenda lida pela planilha"
 
     usuario = models.ForeignKey(  # type: ignore[misc]
         "core.Usuario",

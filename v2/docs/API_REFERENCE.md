@@ -103,7 +103,7 @@ correspondentes).
 | POST | `/auth/ping/` | ![Stable](https://img.shields.io/badge/-stable-green) | Keep-alive de sessão (CP5) | IsAuthenticated |
 | GET | `/me/` | ![Stable](https://img.shields.io/badge/-stable-green) | Dados do usuário logado + RBAC | IsAuthenticated |
 | GET | `/me/policies/` | ![Stable](https://img.shields.io/badge/-stable-green) | Policies públicas do usuário (SSOT do frontend) | IsAuthenticated |
-| GET | `/me/events/` | ![Stable](https://img.shields.io/badge/-stable-green) | Eventos aprovados em que o usuário é formador, coordenador além do responsável, convidado ou o responsável | IsAuthenticated |
+| GET | `/me/events/` | ![Stable](https://img.shields.io/badge/-stable-green) | "Meus Eventos": criados pelo usuário (qualquer status), de que é o coordenador responsável (qualquer status se coordena a gerência do projeto; só aprovados se foi apenas nomeado), aprovados em que participa, os da gerência onde é GERENTE e os aprovados da gerência onde é APOIO; cada linha traz `meu_papel` e, no que ele criou ou responde, `acoes`; `?q=` e `?status=` filtram a lista toda | IsAuthenticated |
 | POST | `/me/change-password/` | ![Stable](https://img.shields.io/badge/-stable-green) | Troca de senha self-service | IsAuthenticated |
 
 **Troca obrigatória de senha (primeiro acesso).** `GET /me/` inclui `deve_trocar_senha`
@@ -150,16 +150,22 @@ Cookie: sessionid=<session_id>
 | GET | `/api/solicitacoes/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Detalhes de uma solicitação (inclui, só leitura, `historico_marcado`, `historico_marcado_em` e `historico_marcado_motivo`: evento até 31/12/2026 marcado como histórico, VIR-17 D; também na lista, fora de Meus Eventos e do CSV do Google) | IsAuthenticated |
 | PUT | `/api/solicitacoes/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Atualizar solicitação completa | `IsOwnerOrPrivileged` |
 | PATCH | `/api/solicitacoes/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Atualizar parcialmente | `IsOwnerOrPrivileged` |
-| DELETE | `/api/solicitacoes/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Excluir solicitação (204; 200 com `aviso` quando o evento já cancelado na agenda não foi achado no Google, ou quando o evento de formação já não estava no Google e nada foi marcado) | `IsOwnerOrPrivileged` |
+| DELETE | `/api/solicitacoes/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Excluir solicitação (204; 200 com `aviso` quando o evento já cancelado na agenda não foi achado no Google, ou quando o evento de formação já não estava no Google e nada foi marcado) | `PodeExcluirSolicitacao` |
 | POST | `/api/solicitacoes/lote/` | ![Stable](https://img.shields.io/badge/-stable-green) | Criar de 1 a 10 eventos numa transação (tudo ou nada). Corpo `{"eventos": [<payload do POST de 1 evento>, ...]}`; 201 `{"eventos": [{"indice", "id", "status"}]}`; 400 `lote_invalido` com `errors.itens[]` = `{indice, code, detail, errors? \| blocked_participants? \| alertas?}`; `confirmar_alertas: [chave]` (uma lista para o lote) confirma o choque de horário que só avisa | `create_solicitation` |
 | POST | `/api/solicitacoes/validate/` | ![Stable](https://img.shields.io/badge/-stable-green) | Validar payload antes de criar | `create_solicitation` ou `manage_admin_registries` |
 
 Gates em `SolicitacaoViewSet.get_permissions` (`views_solicitacao.py`). `IsOwnerOrPrivileged` é object-level:
 libera o dono do registro **ou** quem tem `edit_solicitation_as_owner_or_privileged` **dentro do escopo**
-(`user_can_access_solicitacao`). A gerência da Superintendência por vínculo vê tudo, mas só edita/exclui
+(`user_can_access_solicitacao`). Com essa capacidade e o papel COORDENADOR vigente na gerência do projeto, o
+coordenador responsável (`coordenador`) vale como dono do evento criado em nome dele (desde 14/12/2026): está no
+escopo de leitura e em `?mine=true`. A gerência da Superintendência por vínculo vê tudo, mas só edita/exclui
 as próprias e as do alcance dela, que é o fluxo SUPER da Superintendência mais as gerências de um 2º
 vínculo de GERENTE dela (fora: 403), e só cria ou move para projeto desse alcance (fora: 400 em
 `projeto`) — regra do dono, 2026-09-30.
+
+`PodeExcluirSolicitacao` (só o `DELETE`) é o `IsOwnerOrPrivileged` e mais: quem tem `operate_preagenda`
+(Controle e DAT) exclui qualquer uma (desde 14/12/2026), e a Apoio de Coordenação exclui o evento de outra
+pessoa que já está no Google, na gerência dela. As recusas do `perform_destroy` valem para todos.
 
 > **PA-01 / fluxo**: o status inicial **não é sempre `pendente`**. `perform_create`
 > delega a `resolve_initial_status(projeto=..., sem_compra=...)` (`services/solicitacao_create.py`): se o
@@ -203,7 +209,8 @@ Corpo opcional de `approve`/`reject`: `{"reason": "..."}` (aceita também
 `justificativa` como alias). Resposta 200:
 `{"detail": "...", "solicitacao": { ...SolicitacaoSerializer... }}`.
 
-Erros de quem decide: a própria solicitação → 403 `self_approval_forbidden`; para a gerência da
+Erros de quem decide: a própria solicitação (a que criou ou de que é o coordenador responsável) → 403
+`self_approval_forbidden`; para a gerência da
 Superintendência por vínculo, solicitação que não é do fluxo SUPER da Superintendência → 403
 `out_of_approval_scope`. Nos lotes, os dois viram `errors[]` com `{id, code, detail}` e o resto segue.
 
@@ -213,7 +220,7 @@ Superintendência por vínculo, solicitação que não é do fluxo SUPER da Supe
 `get_queryset` (`filterset_fields` e `SolicitacaoViewSet.get_queryset`, `views_solicitacao.py`). Só existem estes:
 
 ```
-?mine=true                       # força escopo ao próprio usuário
+?mine=true                       # só as próprias: criadas e, com a cap de edição, de que é o responsável onde coordena
 ?publishable=true                # só o que o usuário pode publicar no Google Agenda (#1656); use com status=aprovado
 ?status=pendente|aprovado|reprovado
 ?status=pending|approved|rejected # aliases em inglês (mapeados)
@@ -840,7 +847,10 @@ cada um traz `sem_compra` e `projeto_em_espera`. O isento recebe `sem_compra: fa
 projeto (#2036, VIR-17 B): `projeto_2_id` e `projeto_3_id`, junto de `projeto_id`, pedem compra para todos
 (id inexistente = lista vazia); `/api/lookup/projetos/?mesmo_grupo_de=<id>` devolve só o parceiro do combo
 do projeto, da mesma gerência e do mesmo fluxo (VIR-17 F, 02/12/2026: lista vazia sem combo ou com mais de
-um id).
+um id). `/api/lookup/projetos/?para_criacao=true` (14/12/2026, campo Projeto da Nova Solicitação) põe no começo
+cada combo cujos dois projetos passam pelos filtros, como `{id: "a+b", label: "A + B", kind: "combo",
+projetos: [item A, item B]}`, e deixa de fora os cadastros antigos que juntavam os dois num só
+(`COMBINADOS_ANTIGOS`); sem o parâmetro a lista não muda, e a validação do `POST` é a mesma.
 
 ---
 

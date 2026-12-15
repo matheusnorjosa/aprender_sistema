@@ -24,8 +24,8 @@ export type Papel = 'spe' | 'operacional' | 'pedagogica' | 'lider' | 'coordenado
 /** O que o papel faz na tela. */
 export type Acao = 've' | 'propoe' | 'aplica' | 'registra' | 'nada';
 
-/** Perguntas do mapa ainda sem resposta do dono (as outras foram respondidas em 26/11). */
-export type IdPergunta = 'P1' | 'P13';
+/** Perguntas do mapa ainda sem resposta (a P13 foi respondida em 10/12: o superusuário lê o momento reservado). */
+export type IdPergunta = 'P1';
 
 export interface Celula {
   /** Ausente quando tudo depende da pergunta em aberto. */
@@ -111,14 +111,7 @@ export const PERGUNTAS_EM_ABERTO: readonly { id: IdPergunta; rotulo: string; per
     id: 'P1',
     rotulo: 'P1',
     pergunta: 'Entre as 5 gerentes da Superintendência, quem é gestora pedagógica e quem é a Líder do NFP?',
-    porque: 'A marca de cargo na Integra já foi decidida (decisão 87); falta dizer quem fica com cada marca.',
-  },
-  {
-    id: 'P13',
-    rotulo: 'P13',
-    pergunta: 'O superusuário (acesso técnico do sistema) lê o momento reservado?',
-    porque:
-      'A decisão 78, revista em 04/12, diz que leem a gestora de referência do município, a SPE, a Gerente Operacional, a Líder do NFP e a Diretoria, e ninguém mais. O superusuário vê a Ficha do município. Recomendação: não, por padrão (d3 p4).',
+    porque: 'A marca de cargo na Integra já foi decidida. Falta dizer quem fica com cada marca.',
   },
 ];
 
@@ -458,8 +451,8 @@ const LINHAS: Record<ChaveTela, Linha> = {
     titulo: 'Histórico',
     quem: quem({
       spe: { faz: 've' },
-      operacional: { faz: 've', nota: 'o Histórico segue o ICA (decisão do dono de 03/12/2026)' },
-      pedagogica: { faz: 've', nota: 'o Histórico segue o ICA (decisão do dono de 03/12/2026)' },
+      operacional: { faz: 've', nota: 'o Histórico segue o ICA (decisão do Projeto de 03/12/2026)' },
+      pedagogica: { faz: 've', nota: 'o Histórico segue o ICA (decisão do Projeto de 03/12/2026)' },
       lider: LIDER_VE_O_ICA,
       coordenador: COORDENADOR_FORA,
       superusuario: SUPER_VE,
@@ -499,7 +492,7 @@ const LINHAS: Record<ChaveTela, Linha> = {
     titulo: 'Ficha do município',
     quem: quem({
       spe: { faz: 've', nota: 'inclusive o momento reservado' },
-      operacional: { faz: 've', nota: 'inclusive o momento reservado (d3 p5, coluna "SPE / Oper."; decisão do dono de 04/12)' },
+      operacional: { faz: 've', nota: 'inclusive o momento reservado (d3 p5, coluna "SPE / Oper."; decisão do Projeto de 04/12)' },
       pedagogica: {
         faz: 'registra',
         nota: 'todas as gestoras veem todos os municípios; escuta, tarefas e o momento reservado, só a gestora de referência do município (a única de cada município)',
@@ -507,10 +500,10 @@ const LINHAS: Record<ChaveTela, Linha> = {
       },
       lider: { faz: 've', nota: 'inclusive o momento reservado', decisao: 78 },
       coordenador: COORDENADOR_SEM_ESTA_TELA,
-      superusuario: { faz: 've', aberta: 'P13', nota: 'o momento reservado: decidir no dia 21' },
+      superusuario: { faz: 've', nota: 'inclusive o momento reservado' },
     }),
     complemento:
-      'O momento reservado só é lido pela gestora de referência do município, pela SPE, pela Gerente Operacional, pela Líder do NFP e pela Diretoria (d3 p4 e p5; decisões 62 e 78, revistas em 04/12).',
+      'O momento reservado só é lido pela gestora de referência do município, pela SPE, pela Gerente Operacional, pela Líder do NFP, pela Diretoria e pelos superusuários (d3 p4 e p5; decisões 62 e 78, revistas em 04/12).',
   },
   // Tela 3 refeita no desenho (PR H): o d3 p18 (10.4, "Público: cada gestora") e a linha "Tarefas de resposta" da matriz
   // do d3 (p5). Quem só vê as tarefas vê pela tela Tarefas ou pela Ficha, não por este painel.
@@ -611,7 +604,7 @@ const LINHAS: Record<ChaveTela, Linha> = {
     titulo: 'Registro da reunião de escuta e do momento reservado',
     quem: quem({
       spe: { faz: 've', nota: 'a ata e o momento reservado' },
-      operacional: { faz: 've', nota: 'a ata e o momento reservado (d3 p5, coluna "SPE / Oper."; decisão do dono de 04/12)' },
+      operacional: { faz: 've', nota: 'a ata e o momento reservado (d3 p5, coluna "SPE / Oper."; decisão do Projeto de 04/12)' },
       pedagogica: {
         faz: 'registra',
         nota: 'a gestora de referência do município registra a ata e o momento reservado; as outras gestoras e a gestora pedagógica veem só a ata; o momento reservado, só a gestora de referência do município',
@@ -623,10 +616,10 @@ const LINHAS: Record<ChaveTela, Linha> = {
         foraDaTela: true,
         nota: 'só a parte da ata de que participou, fora desta tela (d3 p5, "V (parte)"); nunca o momento reservado',
       },
-      superusuario: { faz: 've', aberta: 'P13' },
+      superusuario: { faz: 've', nota: 'a ata e o momento reservado' },
     }),
     complemento:
-      'Só a gestora de referência do município registra. O momento reservado só é lido pela gestora de referência do município, pela SPE, pela Gerente Operacional, pela Líder do NFP e pela Diretoria (d3 p4 e p5; decisões 62 e 78, revistas em 04/12).',
+      'Só a gestora de referência do município registra. O momento reservado só é lido pela gestora de referência do município, pela SPE, pela Gerente Operacional, pela Líder do NFP, pela Diretoria e pelos superusuários (d3 p4 e p5; decisões 62 e 78, revistas em 04/12).',
   },
   // As telas do coordenador do Interfaces v4 (7.1, 7.3, Resultados dos meus municípios e Registros do ciclo), pela matriz
   // do Desenho V3 novo (d3 p04 e p05, "Relatório do ciclo do coordenador" e "Registros de atividades"). A 7.0 tem linha
@@ -734,13 +727,13 @@ const LINHAS: Record<ChaveTela, Linha> = {
       operacional: { faz: 've', nota: 'o mesmo perfil da SPE no desenho (d3 p4)' },
       pedagogica: {
         faz: 've',
-        nota: 'todas as gestoras consultam todos os municípios; a de referência age (decisão do dono de 04/12)',
+        nota: 'todas as gestoras consultam todos os municípios; a de referência age (decisão do Projeto de 04/12)',
       },
       lider: { faz: 've', nota: 'todos os municípios, em consulta' },
       coordenador: COORDENADOR_SEM_ESTA_TELA,
       superusuario: SUPER_VE,
     }),
-    complemento: 'Todas as gestoras consultam todos os municípios; a de referência age (decisão do dono de 04/12).',
+    complemento: 'Todas as gestoras consultam todos os municípios; a de referência age (decisão do Projeto de 04/12).',
   },
   // Tela 6 do desenho V3 (p. 7), pela matriz do d3 (p5): observação de formação e relatório do ciclo.
   pedagogica: {

@@ -31,7 +31,8 @@ import type { PersonType, DetailItemType } from './DetailsDrawer';
 interface FiltersType {
   year: number;
   month: number;
-  gerenciaId: ID | null;
+  /** `undefined`: a FiltersBar ainda não escolheu; `null`: sem gerência para escolher. */
+  gerenciaId: ID | null | undefined;
   sector: string;
   q: string;
 }
@@ -60,14 +61,19 @@ export default function MonthlyPage(): JSX.Element {
   const [filters, setFilters] = useState<FiltersType>({
     year: now.year(),
     month: now.month() + 1,
-    gerenciaId: null, // null = opção "Participantes de projetos SUPER" (default)
+    gerenciaId: undefined,
     sector: '',
     q: '',
   });
 
-  // Queries para ambas as grades
-  const formadores = useMonthlyQuery({ ...filters, role: 'FORMADOR' });
-  const coordenadores = useMonthlyQuery({ ...filters, role: 'COORDENADOR' });
+  // Queries para ambas as grades. Esperam a gerência inicial, para a grade não abrir em outra.
+  const consulta = {
+    ...filters,
+    gerenciaId: filters.gerenciaId ?? null,
+    aguardando: filters.gerenciaId === undefined,
+  };
+  const formadores = useMonthlyQuery({ ...consulta, role: 'FORMADOR' });
+  const coordenadores = useMonthlyQuery({ ...consulta, role: 'COORDENADOR' });
 
   // Estado de seleção (sabe de qual grade veio)
   const [selected, setSelected] = useState<SelectionType | null>(null);

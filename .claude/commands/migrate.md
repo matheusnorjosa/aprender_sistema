@@ -303,8 +303,8 @@ docker exec aprender_dev-web-1 python manage.py showmigrations core
 ### 11. Production Deployment Pattern
 
 > **Realidade de deploy (AS v2, ADR-018 — 2026-07-10)**: não há staging remoto nem
-> `ssh production`. A validação é LOCAL via `make staging-full` (8/8). **Merge na `main` NÃO
-> deploya** — ele builda, assina e libera uma tag imutável. Produção muda por **promoção humana**
+> `ssh production`. O smoke prod-like (staging gate: migrate + 8 checks) roda no build do merge, antes
+> do push das imagens. **Merge na `main` NÃO deploya** — ele builda, assina e libera uma tag imutável. Produção muda por **promoção humana**
 > (`promote.yml`, gated no Environment `production`), e a VM01 **puxa** por digest.
 >
 > **Em produção, migrations são automáticas e BLOQUEANTES (#1456):** o serviço one-shot `migrate`
@@ -322,15 +322,16 @@ docker exec aprender_dev-web-1 python manage.py showmigrations core
 **Safe deployment workflow**:
 
 ```bash
-# Step 1: Validacao LOCAL (staging-like) — gate obrigatorio antes da PR
-#   build + up + migrate + test suite + down, tudo em containers locais
-make staging-full          # precisa fechar 8/8 PASS
+# Step 1: Validacao LOCAL (opcional) — reproduz o smoke do build
+#   build + up + migrate + smoke + down, tudo em containers locais
+make staging-full          # 8/8 PASS (de v2/infra/)
 
-# Step 2: Abrir/atualizar a PR com a evidencia do gate
+# Step 2: Abrir/atualizar a PR com a CI verde
 #   (makemigrations --check limpo: migration faltando quebra o servico `migrate` em prod)
 
-# Step 3: Merge na main -> BUILD + ASSINATURA + TAG (nao e deploy)
-#   deploy.yaml = "Build, sign and release": build/scan/push + cosign + SLSA
+# Step 3: Merge na main -> BUILD + SMOKE + ASSINATURA + TAG (nao e deploy)
+#   deploy.yaml = "Build, sign and release": build/scan, smoke das imagens (sobe com o compose
+#   de staging e roda o migrate; falhou, nao ha tag), push + cosign + SLSA
 #   -> tag imutavel vYYYY.MM.DD-<sha7>. Producao NAO muda aqui.
 
 # Step 4: Promover (ato humano, gated)

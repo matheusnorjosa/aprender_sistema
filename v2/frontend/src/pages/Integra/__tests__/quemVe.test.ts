@@ -137,7 +137,7 @@ describe('quem vê cada tela na versão real', () => {
     expect(quem.coordenador).toMatchObject({ faz: 'nada' });
     expect(quem.coordenador.nota).toMatch(/d3 p17/);
     expect(aviso).toBe(
-      'Na versão real, quem vê esta tela: SPE, Gerente Operacional, Gerentes Pedagógicas, Líder do NFP, Diretoria e superusuários. Todas as gestoras consultam todos os municípios; a de referência age (decisão do dono de 04/12).',
+      'Na versão real, quem vê esta tela: SPE, Gerente Operacional, Gerentes Pedagógicas, Líder do NFP, Diretoria e superusuários. Todas as gestoras consultam todos os municípios; a de referência age (decisão do Projeto de 04/12).',
     );
     expect(aviso).not.toMatch(/só a própria carteira/);
   });
@@ -213,12 +213,12 @@ describe('quem vê cada tela na versão real', () => {
     expect(quem.pedagogica).toMatchObject({ faz: 'registra', decisao: 62 });
     expect(quem.pedagogica.nota).toMatch(/o momento reservado, só a gestora de referência do município$/);
     expect(quem.pedagogica.nota).not.toMatch(/principal/);
-    expect(quem.superusuario).toMatchObject({ faz: 've', aberta: 'P13' });
+    expect(quem.superusuario).toEqual({ faz: 've', nota: 'a ata e o momento reservado' });
     expect(aviso.split('.')[0]).toBe(
       'Na versão real, quem vê esta tela: SPE, Gerente Operacional, Gerentes Pedagógicas, Líder do NFP, Diretoria e superusuários',
     );
     expect(aviso).toMatch(/Só a gestora de referência do município registra\./);
-    expect(aviso).toMatch(/pela Gerente Operacional, pela Líder do NFP e pela Diretoria \(d3 p4 e p5; decisões 62 e 78, revistas em 04\/12\)\.$/);
+    expect(aviso).toMatch(/pela Gerente Operacional, pela Líder do NFP, pela Diretoria e pelos superusuários \(d3 p4 e p5; decisões 62 e 78, revistas em 04\/12\)\.$/);
   });
 
   test('o que ainda está em aberto aparece no aviso como "em aberto"', () => {
@@ -279,15 +279,11 @@ describe('quem vê cada tela na versão real', () => {
   test('as perguntas em aberto do mapa estão todas listadas, e toda pergunta citada numa tela existe', () => {
     const ids = PERGUNTAS_EM_ABERTO.map((p) => p.id);
     // Respondidas em 26/11: P2 (decisão 90), P3 (68), P6 (61 a 64 e 66), P8a (92 e 93), P8b (67), P9 (87), P10 (89).
-    // P13: o superusuário diante do "ninguém mais" da decisão 78. A P11 (a Líder no Comitê) saiu com a D4; a P12 (quem
-    // vê a Tela 4) caiu com o d3 p4 e p17, e a P14 (quem faz a observação de formação) com o d3 p4, p5 e p7.
-    expect(ids).toEqual(['P1', 'P13']);
+    // A P11 (a Líder no Comitê) saiu com a D4; a P12 (quem vê a Tela 4) caiu com o d3 p4 e p17, e a P14 (quem faz a
+    // observação de formação) com o d3 p4, p5 e p7. A P13 foi respondida em 10/12: o superusuário lê o momento reservado.
+    expect(ids).toEqual(['P1']);
     expect(PERGUNTAS_EM_ABERTO[0]!.pergunta).toMatch(/quem é a Líder do NFP\?$/);
     expect(PERGUNTAS_EM_ABERTO[0]!.pergunta).not.toMatch(/marca/);
-    // Toda pergunta em aberto aparece em pelo menos uma célula, menos a P1 (quem é quem).
-    for (const id of ['P13']) {
-      expect(TELAS.some((t) => PAPEIS.some((p) => QUEM_VE[t].quem[p.chave].aberta === id)), id).toBe(true);
-    }
     for (const t of TELAS) {
       for (const p of PAPEIS) {
         const aberta = QUEM_VE[t].quem[p.chave].aberta;
@@ -445,15 +441,14 @@ describe('quem vê cada tela na versão real', () => {
     for (const p of ['coordenador', 'formador', 'comercial'] as const) expect(quem[p].faz, p).toBe('nada');
     // A Diretoria segue a Líder do NFP (decisão do dono de 04/12/2026).
     expect(quem.diretoria).toEqual(quem.lider);
-    // O superusuário vê a ficha; ler o momento reservado fica para o dia 21 (P13).
-    expect(quem.superusuario).toMatchObject({ faz: 've', aberta: 'P13' });
-    expect(quem.superusuario.nota).toMatch(/momento reservado/);
+    // O superusuário também lê o momento reservado (P13, respondida em 10/12): sem "em aberto".
+    expect(quem.superusuario).toEqual({ faz: 've', nota: 'inclusive o momento reservado' });
     const conferidos = ['spe', 'lider', 'pedagogica', 'operacional', 'coordenador', 'formador', 'comercial', 'diretoria', 'superusuario'];
     expect(PAPEIS.map((p) => p.chave)).toEqual(expect.arrayContaining(conferidos));
     expect(PAPEIS).toHaveLength(conferidos.length);
     // O aviso da Ficha do município diz quem lê o momento reservado (a tela mostra as queixas do momento reservado).
     expect(QUEM_VE.municipio.aviso).toMatch(
-      /O momento reservado só é lido pela gestora de referência do município, pela SPE, pela Gerente Operacional, pela Líder do NFP e pela Diretoria \(d3 p4 e p5; decisões 62 e 78, revistas em 04\/12\)\./,
+      /O momento reservado só é lido pela gestora de referência do município, pela SPE, pela Gerente Operacional, pela Líder do NFP, pela Diretoria e pelos superusuários \(d3 p4 e p5; decisões 62 e 78, revistas em 04\/12\)\./,
     );
     // A "gestora principal e compartilhada" saiu (decisão do dono de 04/12): só o texto original da decisão 62 a cita.
     const textos = [

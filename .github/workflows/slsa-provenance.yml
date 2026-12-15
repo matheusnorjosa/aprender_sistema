@@ -20,15 +20,6 @@ on:
         required: false
         type: string
         default: ""
-  workflow_dispatch:
-    inputs:
-      release_tag:
-        description: "Tag imutável para atestar/assinar (ex: v2026.03.20-abc1234)"
-        required: true
-        type: string
-  release:
-    types:
-      - published
 
 permissions:
   contents: read
@@ -36,7 +27,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: slsa-${{ github.event_name }}-${{ github.event.release.tag_name || github.event.inputs.release_tag || github.run_id }}
+  group: slsa-${{ inputs.release_tag || github.run_id }}
   cancel-in-progress: false
 
 env:
@@ -57,13 +48,10 @@ jobs:
       - name: Resolve release tag
         id: resolve
         env:
-          # inputs.* cobre workflow_call E workflow_dispatch; release usa o evento.
           RELEASE_TAG_INPUT: ${{ inputs.release_tag || '' }}
-          RELEASE_TAG_EVENT: ${{ github.event.release.tag_name || '' }}
         run: |
           set -euo pipefail
           release_tag="$(echo "${RELEASE_TAG_INPUT}" | xargs)"
-          if [ -z "$release_tag" ]; then release_tag="$(echo "${RELEASE_TAG_EVENT}" | xargs)"; fi
 
           if [ -z "$release_tag" ]; then
             echo "Unable to resolve release tag." >&2
@@ -96,7 +84,7 @@ jobs:
         env:
           RELEASE_TAG: ${{ steps.resolve.outputs.release_tag }}
           # Digests passados pelo caller (deploy.yaml) evitam TOCTOU de tag mutavel.
-          # Fallback: resolve por tag (backfill via workflow_dispatch/release). Mesmo
+          # Fallback, se um digest vier vazio: resolve pela tag. Mesmo
           # metodo (imagetools inspect) que o gate-duro do promote.yml usa.
           BACKEND_DIGEST_IN: ${{ inputs.backend_digest || '' }}
           FRONTEND_DIGEST_IN: ${{ inputs.frontend_digest || '' }}
@@ -196,7 +184,7 @@ jobs:
           # de retry com backoff. Keyless usa cert efemero NOVO a cada tentativa, entao um
           # sign fresco nao colide. Se, apos um erro, a assinatura ja verificar, o 409 foi
           # benigno (a entrada equivalente E' a assinatura valida) -> sucesso. Fail-closed ao
-          # esgotar; o step "Verify Cosign signatures" abaixo segue como gate duro autoritativo.
+          # esgotar; o gate duro da assinatura e o do promote.yml (e o agente da VM01).
           sign_with_retry() {
             local ref="$1" attempt
             for attempt in 1 2 3; do
@@ -220,43 +208,10 @@ jobs:
           sign_with_retry "${BACKEND_IMAGE}@${BACKEND_DIGEST}"
           sign_with_retry "${FRONTEND_IMAGE}@${FRONTEND_DIGEST}"
 
-      - name: Verify Cosign signatures
-        env:
-          BACKEND_IMAGE: ${{ env.BACKEND_IMAGE }}
-          FRONTEND_IMAGE: ${{ env.FRONTEND_IMAGE }}
-          BACKEND_DIGEST: ${{ steps.digests.outputs.backend_digest }}
-          FRONTEND_DIGEST: ${{ steps.digests.outputs.frontend_digest }}
-          CERT_IDENTITY_REGEX: ^https://github.com/${{ github.repository }}/.github/workflows/slsa-provenance.yml@refs/(heads/main|tags/.+)$
-        run: |
-          set -euo pipefail
-
-          # A assinatura do cosign mora no proprio Docker Hub (tag sha256-<digest>.sig). Lida
-          # menos de 1 s depois de gravada, ela as vezes ainda nao aparece: "no signatures
-          # found" em 3 de 6 builds da main em 08/12/2026, com o sign verde logo antes. Repetir
-          # na hora nao bastava; 25 min depois, sim (o registro guarda o "nao existe" por um
-          # tempo). Entao: novas tentativas com espera crescente (~8 min no total) e, se ainda
-          # assim nao verificar, falha. Continua sendo o gate duro: nada passa sem verificar.
-          verify_with_retry() {
-            local ref="$1" out="$2" attempt espera
-            for attempt in 1 2 3 4 5 6; do
-              if cosign verify "$ref" \
-                   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-                   --certificate-identity-regexp "${CERT_IDENTITY_REGEX}" \
-                   > "$out"; then
-                return 0
-              fi
-              if [ "$attempt" -lt 6 ]; then
-                espera=$(( 15 * (1 << (attempt - 1)) ))
-                echo "aviso: ${ref}: cosign verify falhou (tentativa ${attempt}/6); nova tentativa em ${espera}s" >&2
-                sleep "$espera"
-              fi
-            done
-            echo "${ref}: assinatura nao verificou apos 6 tentativas (~8 min)" >&2
-            return 1
-          }
-
-          verify_with_retry "${BACKEND_IMAGE}@${BACKEND_DIGEST}" cosign-verify-backend.json
-          verify_with_retry "${FRONTEND_IMAGE}@${FRONTEND_DIGEST}" cosign-verify-frontend.json
+      # Sem autoverificação aqui (15/12/2026): ela repetia o que o promote.yml ("Gate duro — imagens
+      # DEVEM estar assinadas") e o agente da VM01 já fazem antes de qualquer imagem ir para produção,
+      # e era a maior fonte de build vermelho: 5 dos 6 recentes, todos por a assinatura ainda não
+      # aparecer no Docker Hub logo depois de gravada. O `cosign sign` falha sozinho se não assinar.
 
       # So verifica o que foi efetivamente gerado. Se as duas attestations passaram
       # (repo publico), a verificacao roda e continua sendo bloqueante — um bundle
@@ -303,7 +258,7 @@ jobs:
             echo "- Release tag: \`${RELEASE_TAG}\`"
             echo "- Backend: \`${BACKEND_IMAGE}@${BACKEND_DIGEST}\`"
             echo "- Frontend: \`${FRONTEND_IMAGE}@${FRONTEND_DIGEST}\`"
-            echo "- Assinatura cosign (keyless, OIDC): **obrigatoria e verificada**"
+            echo "- Assinatura cosign (keyless, OIDC): **obrigatoria**; verificada pelo promote.yml e pelo agente da VM01"
             echo "- Signer workflow: \`${GITHUB_REPOSITORY}/.github/workflows/slsa-provenance.yml\`"
             if [ "${ATTESTATION_OK}" = "true" ]; then
               echo "- Attestation SLSA: **gerada e verificada** (\`https://slsa.dev/provenance/v1\`)"
@@ -326,8 +281,6 @@ jobs:
           # no cenario que este PR trata — foi o segundo erro do run 30555294751.
           path: |
             slsa-summary.md
-            cosign-verify-backend.json
-            cosign-verify-frontend.json
             attestation-verify-backend.json
             attestation-verify-frontend.json
           if-no-files-found: warn

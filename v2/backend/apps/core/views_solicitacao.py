@@ -77,6 +77,7 @@ from .services.solicitacao_scope import (
     participantes_fora_da_gerencia,
     projeto_fora_da_gerencia,
     projeto_fora_do_alcance_da_restrita,
+    q_das_proprias,
     scope_publishable_solicitacoes,
     scope_solicitacoes,
 )
@@ -391,7 +392,9 @@ class _BatchIdsSerializer(_ConfirmarAlertasSerializer):
                 "status", OpenApiTypes.STR, description="Filtrar por status (pendente/aprovado/reprovado)"
             ),
             OpenApiParameter(
-                "mine", OpenApiTypes.BOOL, description="Se true, retorna apenas solicitações do usuário atual"
+                "mine",
+                OpenApiTypes.BOOL,
+                description="Se true, retorna só as do usuário atual: criadas por ele ou de que é o responsável",
             ),
             OpenApiParameter(
                 "search", OpenApiTypes.STR, description="Busca textual em usuário, município, observações"
@@ -549,9 +552,9 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
 
         # Base queryset (permissões)
         if mine == "true":
-            # Forçar filtro por usuário atual
+            # Forçar filtro por usuário atual: as que criou e aquelas em que é o responsável.
             qs = (
-                Solicitacao.objects.filter(usuario=self.request.user)
+                Solicitacao.objects.filter(q_das_proprias(self.request.user))
                 .select_related(
                     "usuario",
                     "municipio",
@@ -570,7 +573,7 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         # do pacote ou quem aprova por `access_solicitation_approvals`) vê tudo; GESTORA
         # não-global = papel GERENTE vigente (`_e_gestora`): as gerências dela + as
         # próprias; APOIO soma as aprovadas das gerências onde é APOIO; DEMAIS veem só
-        # as próprias.
+        # as próprias (`q_das_proprias`: criadas e de que é o responsável).
         else:
             # `projeto__gerencia`: o `pode_excluir` da aprovadora restrita lê a gerência do projeto SUPER
             # (`projeto_no_escopo_da_superintendencia`); sem o join, seria uma consulta por linha.
@@ -1432,8 +1435,8 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         - No Google pela planilha sem adoção (`publicado_fora_do_sistema`): não se exclui (não há id
           para apagar lá, e o evento ficaria no Google).
 
-        Quem exclui é o `PodeExcluirSolicitacao`: quem edita (`IsOwnerOrPrivileged`), desde 14/12 quem
-        opera a Pré-agenda (`operate_preagenda`: Controle e DAT) e, desde 27/10, a Apoio de Coordenação
+        Quem exclui é o `PodeExcluirSolicitacao`: quem edita (`IsOwnerOrPrivileged`, que desde 14/12
+        inclui o coordenador responsável), desde 14/12 quem opera a Pré-agenda (`operate_preagenda`: Controle e DAT) e, desde 27/10, a Apoio de Coordenação
         no evento de outra pessoa que já está no Google, na gerência onde ela é APOIO
         (`EscritaEmSolicitacao.apoio_pode_excluir_do_google`). As recusas valem para todos.
 

@@ -167,6 +167,8 @@ class IsOwnerOrPrivileged(HasFunctionalPermission):  # type: ignore[misc]
       a aprovadora por vínculo (GERENTE em g1) só no fluxo SUPER da Superintendência e nas gerências de um
       2º vínculo de GERENTE dela (regra do dono, 30/09)
     - owner do objeto: acesso ao próprio objeto
+    - coordenador responsável (FK `coordenador`) com a permissão funcional: como o dono (14/12/2026, em
+      `EscritaEmSolicitacao.no_escopo`)
     """
 
     functional_codename = "edit_solicitation_as_owner_or_privileged"
@@ -221,9 +223,9 @@ class PodeExcluirSolicitacao(IsOwnerOrPrivileged):  # type: ignore[misc]
     """
 
     message = (
-        "Você só pode excluir suas próprias solicitações, as do seu escopo de gestão ou, como Apoio de "
-        "Coordenação do Fluir ou da Gestão Escolar, o evento aprovado de outra pessoa que já está no Google "
-        "Agenda da sua gerência."
+        "Você só pode excluir suas próprias solicitações (as que criou ou de que é o coordenador responsável), "
+        "as do seu escopo de gestão ou, como Apoio de Coordenação do Fluir ou da Gestão Escolar, o evento "
+        "aprovado de outra pessoa que já está no Google Agenda da sua gerência."
     )
 
     def permite(self, user: object, obj: object, escrita: EscritaEmSolicitacao) -> bool:

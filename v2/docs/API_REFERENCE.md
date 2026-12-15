@@ -156,7 +156,8 @@ Cookie: sessionid=<session_id>
 
 Gates em `SolicitacaoViewSet.get_permissions` (`views_solicitacao.py`). `IsOwnerOrPrivileged` é object-level:
 libera o dono do registro **ou** quem tem `edit_solicitation_as_owner_or_privileged` **dentro do escopo**
-(`user_can_access_solicitacao`). A gerência da Superintendência por vínculo vê tudo, mas só edita/exclui
+(`user_can_access_solicitacao`). Com essa capacidade, o coordenador responsável (`coordenador`) vale como
+dono do evento criado em nome dele (desde 14/12/2026): está no escopo de leitura e em `?mine=true`. A gerência da Superintendência por vínculo vê tudo, mas só edita/exclui
 as próprias e as do alcance dela, que é o fluxo SUPER da Superintendência mais as gerências de um 2º
 vínculo de GERENTE dela (fora: 403), e só cria ou move para projeto desse alcance (fora: 400 em
 `projeto`) — regra do dono, 2026-09-30.
@@ -217,7 +218,7 @@ Superintendência por vínculo, solicitação que não é do fluxo SUPER da Supe
 `get_queryset` (`filterset_fields` e `SolicitacaoViewSet.get_queryset`, `views_solicitacao.py`). Só existem estes:
 
 ```
-?mine=true                       # força escopo ao próprio usuário
+?mine=true                       # só as próprias: as que criou e, com a cap de edição, de que é o responsável
 ?publishable=true                # só o que o usuário pode publicar no Google Agenda (#1656); use com status=aprovado
 ?status=pendente|aprovado|reprovado
 ?status=pending|approved|rejected # aliases em inglês (mapeados)

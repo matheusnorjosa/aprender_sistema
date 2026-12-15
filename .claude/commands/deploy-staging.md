@@ -1,5 +1,5 @@
 ---
-description: Pre-flight do release (gate local staging-full) + promoção humana para produção via promote.yml (ADR-018)
+description: Pre-flight do release (CI verde; o staging gate roda no build do merge) + promoção humana para produção via promote.yml (ADR-018)
 argument-hint: [optional: deployment type - 'full' or 'hotfix']
 ---
 
@@ -12,16 +12,17 @@ Deployment type: ${ARGUMENTS:-full}
 **There is NO dedicated staging environment** in AS v2, e **merge na `main` NÃO deploya**.
 O fluxo tem dois atos deliberados:
 
-1. **Validar localmente** com `make staging-full`, rodado de `v2/infra/` (stack prod-like) — precisa fechar **8/8 PASS**.
+1. **PR verde** nos checks `[required]` (o staging gate não é mais etapa do PR desde 15/12/2026).
 2. **Merge (squash) na `main`** → dispara `deploy.yaml` (*"Build, sign and release"*): build → scan →
-   push no Docker Hub → **assina** (cosign keyless + provenance SLSA) → cria a tag imutável
+   **smoke das imagens** (o staging gate: stack de staging com as imagens escaneadas, migrate e 8 checks;
+   falhou, a tag não nasce) → push no Docker Hub → **assina** (cosign keyless + provenance SLSA) → cria a tag imutável
    `vYYYY.MM.DD-<sha7>` + GitHub Release. **Produção não muda aqui.**
 3. **Promover** a tag, com a CI noturna verde no commit dela: `promote.yml` (`workflow_dispatch`), atrás do GitHub
    Environment `production` com *required reviewer*. A VM01 **puxa** o ponteiro assinado e aplica **por digest**.
 4. **Verificar** `/api/version/` + `/api/readyz/` depois que a VM01 aplicar (~60s de timer).
 
-"Staging" aqui significa o **gate local prod-like**, não um servidor remoto.
-**NUNCA pule o gate local** — ele é a única validação pré-produção que existe.
+"Staging" aqui significa o **smoke prod-like das imagens**, que roda sozinho no build do merge, não um
+servidor remoto. Localmente, `make staging-full` (em `v2/infra/`) só serve para reproduzir uma falha dele.
 
 > [!warning] Procedimento revogado — não volte a ele
 > Até o **ADR-018 (2026-07-10)** este comando ensinava: *"merge na `main` → deploy automático em
@@ -81,25 +82,16 @@ O fluxo tem dois atos deliberados:
   # Expected: No violations (CI job: [backend] backend rbac-lint)
   ```
 
-### Phase 2: Local Staging-Full Gate (the real "staging")
+### Phase 2: Staging gate (automático, no build do merge)
 
-- [ ] **Run the full prod-like validation** — must end **8/8 PASS**
+Não há o que rodar nem colar no PR: o `deploy.yaml` chama a action `.github/actions/smoke-producao`
+depois do Trivy e antes do push (8 checks + `manage.py check` prod-like). Se ele falhar no build, reproduza
+localmente:
   ```bash
-  cd v2/infra && make staging-full   # o target só existe em v2/infra/Makefile
+  bash v2/infra/scripts/staging-gate.sh   # ou: cd v2/infra && make staging-full
   # Expected: ALL 8 CHECKS PASSED
   ```
-  > On GnuWin32/Windows, `$(MAKE)` recursion can break — run the staging-precheck/build/up/test/down
-  > steps individually if `make staging-full` fails on the make-recursion (not on a real check).
-
-- [ ] **Attach evidence + staging-gate markers to the PR body** (checkbox format, literais exatos, sem acento)
-  - `- [x] make staging-full executado com sucesso (8/8 PASS)`
-  - `- [x] Evidencia anexada no PR`
-  - `ALL 8 CHECKS PASSED`
-  > O gate casa DOIS **checkboxes marcados** (`- [x]`) com o texto EXATO acima — via regex, e
-  > `Evidencia` **sem acento** — MAIS a substring `ALL 8 CHECKS PASSED` em qualquer lugar do corpo
-  > (ex.: no bloco de saída do smoke). **Prosa não conta**: precisa ser checkbox `- [x]`; um
-  > `make staging-full ... (8/8 PASS)` solto (sem `- [x]` e sem `executado com sucesso`) NÃO
-  > satisfaz. Uma `Evidência` com acento falha. Corrija via `gh pr edit --body`. Draft PRs pulam o gate.
+  > On GnuWin32/Windows, `$(MAKE)` recursion can break — prefira o `staging-gate.sh`.
 
 ### Phase 3: Version Control & PR
 
@@ -118,7 +110,6 @@ O fluxo tem dois atos deliberados:
 - [ ] **PR green and ready**
   - All conversations resolved
   - All `[required]` checks passing (GitHub Actions)
-  - Staging-gate markers present in body (Phase 2)
   - Conventional commit title (CP-06): `type(scope): message`
 
 ### Phase 4: Merge → Release (NÃO é deploy)
@@ -126,7 +117,7 @@ O fluxo tem dois atos deliberados:
 - [ ] **Squash-merge the PR into `main`**
   ```bash
   gh pr merge <PR> --squash
-  # Merge dispara build/scan/push + cosign + SLSA + tag imutavel. Producao NAO muda.
+  # Merge dispara build/scan/smoke/push + cosign + SLSA + tag imutavel. Producao NAO muda.
   ```
 
 - [ ] **Acompanhar o build/assinatura**
@@ -219,9 +210,9 @@ no Portainer", nem `gh workflow run deploy.yaml -f rollback_tag=...`.
 
 ## 🚨 Critical Checks (NEVER Skip)
 
-1. ✅ **`make staging-full` 8/8 PASS** — não existe staging remoto; o gate local é a única rede
-   de proteção antes de a tag ficar promovível.
-2. ✅ **All required CI checks green** + staging-gate markers in the PR body.
+1. ✅ **Smoke das imagens verde no `deploy.yaml`** — não existe staging remoto; sem ele a tag não
+   nasce e não há o que promover.
+2. ✅ **All required CI checks green.**
 3. ✅ **Migrations validadas localmente** — em prod elas são bloqueantes e travam o deploy.
 4. ✅ **CI noturna verde + promoção aprovada no Environment `production`** — merge não basta, e não é para bastar.
 5. ✅ **Pós-promoção: `/api/version/` mostra o release esperado** — a rota devolve a **tag**, não o
@@ -235,13 +226,13 @@ no Portainer", nem `gh workflow run deploy.yaml -f rollback_tag=...`.
 ### Full Deployment
 
 **Use when**: multiple PRs, major feature, breaking changes, or schema changes.
-**Extra care**: full `make staging-full` run + smoke completo dos fluxos tocados; confirmar o
+**Extra care**: smoke manual completo dos fluxos tocados; confirmar o
 `release` do `/api/version/` contra o `production.json` depois da promoção (a rota não devolve digest).
 
 ### Hotfix Deployment
 
 **Use when**: critical bug fix, security patch, urgent prod issue.
-**Streamlined**: o gate local continua não-negociável (`make staging-full`), mas o smoke cobre só a
+**Streamlined**: o smoke das imagens no build continua valendo; o smoke manual cobre só a
 área corrigida. O caminho **não** encurta: merge → tag → `promote.yml` → aprovação. Não existe
 atalho "direto pra prod" — a `:9443` não é mais pública.
 
@@ -251,8 +242,8 @@ git checkout -b hotfix/critical-bug
 # ... fix bug ...
 git commit -m "fix(critical): resolve [issue]"
 git push origin hotfix/critical-bug
-# ... PR with staging-gate markers, required checks green ...
-gh pr merge <PR> --squash                                   # -> build + sign + tag
+# ... PR with required checks green ...
+gh pr merge <PR> --squash                                   # -> build + smoke + sign + tag
 gh workflow run ci-noturna.yml --ref v2026.MM.DD-<sha7>     # esperar verde
 gh workflow run promote.yml -f release=v2026.MM.DD-<sha7>   # -> gate `production` -> VM01 puxa
 ```
@@ -261,7 +252,8 @@ gh workflow run promote.yml -f release=v2026.MM.DD-<sha7>   # -> gate `productio
 
 ## 📊 Environment Reality
 
-- **No remote staging server.** Validation is **local** (`make staging-full`, prod-like Docker stack).
+- **No remote staging server.** O smoke prod-like roda no runner do build do merge (stack descartável);
+  `make staging-full` reproduz localmente.
 - **Prod = 2 VMs**: VM01_App (Nginx/Gunicorn/Celery/React + Redis 7 em container, serviço `redis`
   na rede `backend-internal`) e VM02_DB (PostgreSQL 15). SSOT: `v2/infra/README.md`.
 - **Produção puxa; o CI não empurra** (ADR-018). O `PUT` sai do `aprender-applier` para
@@ -322,7 +314,7 @@ Run against the **local prod-like stack** before merge (and spot-check prod afte
 ```
 ✅ RELEASE PROMOVIDO (ADR-018, pull-based)
 
-Validation: make staging-full → ALL 8 CHECKS PASSED
+Validation: smoke das imagens no deploy.yaml → ALL 8 CHECKS PASSED
 CI: all [required] checks green
 Merge: PR #<n> squash-merged to main → build + sign + release
 Tag: v2026.MM.DD-<sha> (imagens assinadas: cosign + SLSA)
@@ -344,8 +336,8 @@ Status: Live in production
 ```
 ❌ FALHOU — em que degrau?
 
-[ ] gate local (staging-full check N)   → nada foi buildado
 [ ] CI [required]                       → nada foi buildado
+[ ] deploy.yaml smoke (check N)         → imagens nao publicadas, sem tag; prod INTACTA
 [ ] deploy.yaml (build/sign/release)    → nenhuma tag promovivel; prod INTACTA
 [ ] promote.yml (noturna/assinatura)    → ponteiro nao publicado; prod INTACTA
 [ ] applier na VM01 (REFUSE <motivo>)   → fail-closed; prod INTACTA (ver motivo:
@@ -358,11 +350,11 @@ gh workflow run promote.yml -f release=<tag-anterior> -f rollback=true
 (DB: migrations sao forward-only — restaurar backup conforme DISASTER_RECOVERY.md)
 Revert PR se o fix e de codigo (sem push direto na main — CP-07)
 
-Next: corrigir a causa, re-rodar make staging-full (8/8), re-merge, re-promover
+Next: corrigir a causa (smoke: reproduzir com staging-gate.sh), re-merge, re-promover
 ```
 
 ---
 
-**Focus**: gate local (`make staging-full` 8/8) → merge = **build/sign/release** → `promote.yml`
+**Focus**: CI verde → merge = **build/smoke/sign/release** → `promote.yml`
 aprovado no Environment `production` → VM01 **puxa** e aplica por digest → verificar `/api/version/`
 → rollback = promover a tag anterior com `rollback: true`.

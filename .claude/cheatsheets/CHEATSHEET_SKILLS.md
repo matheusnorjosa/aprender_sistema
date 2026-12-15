@@ -30,7 +30,7 @@ não `/skill <nome>`. Comandos slash (`/<nome>`) são os de `.claude/commands/`.
 | `subagent-development` | Orquestrar/paralelizar subagents |
 | `verification-gate` | Verificar antes de afirmar sucesso |
 | `security-scan` | Scan de secrets/deps/code patterns |
-| `ci-github-actions` | CI/CD: workflows, gates [required], 3 marcadores do staging gate, promoção para prod (ADR-018) |
+| `ci-github-actions` | CI/CD: workflows, gates [required], smoke das imagens no build (staging gate), promoção para prod (ADR-018) |
 | `receiving-code-review` | Processar feedback de review |
 | `create-plan` | Planejar features complexas |
 | `implement-plan` | Executar planos de `thoughts/shared/plans/` |
@@ -63,7 +63,7 @@ não `/skill <nome>`. Comandos slash (`/<nome>`) são os de `.claude/commands/`.
 | `/check-conflicts` | Testar RF03 / RD-01~08 |
 | `/project_fix-django-url` | Investigar/corrigir URL reversing |
 | `/project_git-pr` | Commit limpo + descrição de PR |
-| `/deploy-staging` | Checklist do release: gate local `staging-full` → merge (build/sign/tag) → `promote.yml` |
+| `/deploy-staging` | Checklist do release: CI verde → merge (build/smoke/sign/tag) → `promote.yml` |
 | `/security-scan` | Scan de segurança automatizado |
 | `/trim` | Reduzir descrição de PR em ~70% |
 

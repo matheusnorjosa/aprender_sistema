@@ -12,9 +12,7 @@
 #   - ci.yaml: backend-tests-core, backend-tests-devtools
 #   - backend-xdist-canary.yml: xdist-canary (via strategy.matrix no caller)
 #
-# Fora de escopo (carve-out documentado): ci.yaml::docker-parity-backend usa env/topologia
-# de container (host.docker.internal, REQUIRE_DOCKER=1, migrate in-container) e nao consome
-# este reusable; ao bumpar postgres/redis aqui, sincronizar tambem o services de la.
+# A imagem de producao e testada a parte, no build do merge (.github/actions/smoke-producao).
 name: Backend Test (reusable)
 
 on:

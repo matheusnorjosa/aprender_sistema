@@ -1,0 +1,60 @@
+# Prova que as imagens de produção funcionam antes de virarem release (decisão do Matheus, 15/12/2026).
+#
+# Usada pelo deploy.yaml, depois do Trivy e antes do push: as MESMAS imagens que serão publicadas e
+# assinadas sobem com o compose de staging (db, redis, web, celery worker e beat, nginx do frontend),
+# migram e passam nos 8 checks do smoke (v2/infra/scripts/smoke_test_staging.sh). Também confere que o
+# template prod-like (.env.prodlike.example) passa pelas travas de produção do settings.
+#
+# Substitui o staging gate manual do PR (o desenvolvedor rodava na própria máquina e colava a evidência)
+# e o docker parity da CI noturna (que buildava a imagem do backend de novo só para testá-la).
+name: 'Smoke das imagens de produção'
+description: 'Sobe a stack de staging com as imagens já construídas, migra, roda os 8 checks e o check de produção'
+
+inputs:
+  backend-image:
+    description: 'Imagem do backend já carregada no docker local (ex.: aprender-backend:scan-123)'
+    required: true
+  frontend-image:
+    description: 'Imagem do frontend já carregada no docker local'
+    required: true
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Smoke de staging nas imagens (8 checks)
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        BACKEND_IMAGE: ${{ inputs.backend-image }}
+        FRONTEND_IMAGE: ${{ inputs.frontend-image }}
+      run: |
+        set -euo pipefail
+        # O template do repositório, com segredos descartáveis gerados agora (o ambiente morre com o job).
+        cp v2/infra/.env.staging.example v2/infra/.env.staging
+        segredo="$(openssl rand -hex 32)"
+        senha_do_banco="$(openssl rand -hex 24)"   # a mesma nos dois: o backend entra com a senha do Postgres
+        echo "::add-mask::$segredo"
+        echo "::add-mask::$senha_do_banco"
+        sed -i -e "s|^SECRET_KEY=.*|SECRET_KEY=${segredo}|" \
+               -e "s|^DB_PASSWORD=.*|DB_PASSWORD=${senha_do_banco}|" \
+               -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=${senha_do_banco}|" \
+               v2/infra/.env.staging
+        # O gate do slot 0 sobe as imagens com estes nomes (v2/infra/scripts/staging-gate.sh).
+        docker tag "$BACKEND_IMAGE" norjosamatheus/aprender-backend:staging-local
+        docker tag "$FRONTEND_IMAGE" norjosamatheus/aprender-frontend:staging-local
+        bash v2/infra/scripts/staging-gate.sh --slot 0 --imagens-prontas
+
+    # Veio do docker parity da noturna (#1458): se o template prod-like violar uma trava de produção
+    # do settings (ENVIRONMENT=production), o boot aborta. `--entrypoint python` pula o entrypoint,
+    # que espera o banco: o check só importa o settings.
+    - name: Template prod-like passa pelas travas de produção
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        BACKEND_IMAGE: ${{ inputs.backend-image }}
+      run: |
+        set -euo pipefail
+        docker run --rm --entrypoint python \
+          --env-file v2/infra/.env.prodlike.example \
+          "$BACKEND_IMAGE" \
+          manage.py check

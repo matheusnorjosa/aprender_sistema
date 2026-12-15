@@ -74,10 +74,15 @@ make build-prod-image
 9. Em producao Golden Cloud, `docker-compose.prod.yml` usa DB externo (VM02); o Redis e container local da stack (servico `redis`), e a stack da VM01 sobe `web/worker/beat/frontend/redis`.
 10. O `docker-compose.yml` base e prod-like: binds de codigo do frontend (`src/public`) ficam apenas no `docker-compose.override.yml` (dev-only).
 
-## 5) Staging Gate — Validacao Local Pre-Merge
+## 5) Staging Gate — Smoke das Imagens Prod
 
-Pipeline local que builda imagens prod, sobe stack staging, roda smoke tests e reporta PASS/FAIL.
-Objetivo: validar Dockerfile.prod + integracao de servicos antes do merge.
+Pipeline que builda imagens prod, sobe stack staging, roda smoke tests e reporta PASS/FAIL.
+Objetivo: validar Dockerfile.prod + integracao de servicos antes de a imagem virar release.
+
+Desde 15/12/2026 roda sozinho no build do merge (`deploy.yaml` → action `.github/actions/smoke-producao`,
+com `staging-gate.sh --imagens-prontas`), nas imagens escaneadas pelo Trivy e antes do push: se falhar, a
+tag nao nasce. Nao ha mais gate manual nem marcador no corpo do PR; localmente, serve para reproduzir uma
+falha do smoke.
 
 ### Quick start
 

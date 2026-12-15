@@ -4,7 +4,7 @@ Esta política define quais checks de CI bloqueiam merge em `main` e quais são 
 
 ## Convenção de nomes
 
-- `"[required] ..."`: check bloqueante de merge — só os 5 agregadores exigidos pelo ruleset.
+- `"[required] ..."`: check bloqueante de merge — só os 4 agregadores exigidos pelo ruleset.
 - `"[backend]"`, `"[frontend]"`, `"[seguranca]"`, `"[guardrails]"`: job de PR da área; bloqueia
   o merge pelo agregador `[required]` da área, não direto.
 - `"[nightly] ..."` / `"[weekly] ..."`: roda na CI noturna (`ci-noturna.yml`) ou no agendamento
@@ -51,7 +51,6 @@ agregadores. Mecanismos (coluna **Enforcement**):
 | `[backend] backend impact` | `ci.yaml` | via agregador `[backend] tests` |
 | `[backend] backend tests (runner)` | `ci.yaml` | via agregador `[backend] tests` |
 | `[backend] backend typecheck (pyright)` | `ci.yaml` | via agregador `[backend] tests` |
-| `[nightly] docker parity (backend)` | `ci-noturna.yml` | veredito da CI noturna, condição do `promote.yml` |
 | `[backend] backend migrate-integrity` | `ci.yaml` | via agregador `[backend] tests` |
 | `[required] frontend` | `frontend-ci.yml` (agregador do frontend) | ruleset (direto) |
 | `[frontend] build/lint do frontend` | `frontend-ci.yml` (agregador do lint/build e do Vitest dos afetados) | via agregador `[required] frontend` |
@@ -72,11 +71,14 @@ agregadores. Mecanismos (coluna **Enforcement**):
 | `[guardrails] bats do staging gate` | `pr-guardrails.yml` (só quando os scripts do staging gate mudam) | via agregador `[required] guardrails` |
 | `[guardrails] mkdocs (docs/)` | `pr-guardrails.yml` (só quando `docs/` muda) | via agregador `[required] guardrails` |
 | `[guardrails] actionlint` | `pr-guardrails.yml` (só quando `.github/workflows` ou `.github/actions` mudam) | via agregador `[required] guardrails` |
-| `[required] staging gate evidence` | `staging-gate-audit.yml` | ruleset (direto) |
 
-Os **5** marcados **ruleset (direto)** estão nos `required_status_checks` do ruleset
-`Protect main` (conferido em 09/12/2026 com `gh api .../rulesets`, Plano 25; strict "branch
-atualizada" desligado). Até 08/12/2026 o ruleset exigia 12 checks separados; o Plano 25 os
+Os **4** marcados **ruleset (direto)** estão nos `required_status_checks` do ruleset
+`Protect main` (eram 5 desde o Plano 25, conferido em 09/12/2026 com `gh api .../rulesets`;
+strict "branch atualizada" desligado). Em 15/12/2026 saiu o `[required] staging gate evidence`
+(`staging-gate-audit.yml`, apagado): ele só conferia 3 marcadores de texto no corpo do PR, e o
+staging gate passou a rodar sozinho no build do merge (action `smoke-producao` no `deploy.yaml`,
+antes do push; falhou, a tag não nasce). Na mesma data o `[nightly] docker parity (backend)` saiu
+da CI noturna e do veredito: o smoke no build cobre a imagem de produção. Até 08/12/2026 o ruleset exigia 12 checks separados; o Plano 25 os
 juntou nos agregadores e apagou `docs-quality.yml`, `architecture-guardrails.yml`,
 `rbac-doc-drift.yml`, `deployer-bats.yml`, `staging-gate-bats.yml` e `docs.yml` (viraram jobs do
 `pr-guardrails.yml`) e `dependency-review-scorecard.yml` (foi para o `security-scan.yml`).

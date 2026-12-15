@@ -523,7 +523,7 @@ describe('Relatórios do ciclo da gestora pedagógica (X-04, sem desenho)', { ti
     await screen.findByRole('heading', { level: 1, name: 'Relatórios do ciclo' });
     const nav = screen.getByRole('navigation', { name: 'Telas do Semáforo' });
     expect(within(nav).getByRole('link', { name: 'Relatórios do ciclo' })).toHaveAttribute('aria-current', 'page');
-    // O "sem desenho no PDF" fica em Para validar, como nas outras telas sem desenho; o prazo é dito uma vez só.
+    // Sem o aviso "sem desenho no PDF"; o prazo é dito uma vez só.
     expect(screen.queryByText(/Sem desenho no PDF/)).toBeNull();
     expect(
       screen.getByText(

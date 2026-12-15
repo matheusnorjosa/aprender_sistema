@@ -31,19 +31,8 @@ def api_client():
     API client sem autenticação.
 
     Nota: Por padrão, APIClient não enforce CSRF em testes.
-    Para testar CSRF, use api_client_csrf fixture.
     """
     return APIClient()
-
-
-@pytest.fixture
-def api_client_csrf():
-    """
-    API client com CSRF enforcement habilitado.
-
-    Use para testes que validam comportamento de CSRF protection.
-    """
-    return APIClient(enforce_csrf_checks=True)
 
 
 @pytest.fixture
@@ -166,41 +155,6 @@ def test_post_request_with_csrf_token_from_endpoint(api_client, usuario_teste, c
     assert (
         login_response.status_code == status.HTTP_200_OK
     ), f"Login com CSRF token do endpoint falhou: {login_response.status_code}"
-
-
-@pytest.mark.skip(
-    reason="Login endpoint não requer CSRF (entry point de autenticação). CSRF é enforced em endpoints autenticados via SessionAuthentication."
-)
-@override_settings(CSRF_COOKIE_HTTPONLY=True)
-def test_post_request_without_csrf_token_fails_on_login(api_client_csrf, usuario_teste, clear_throttle_cache):
-    """
-    SEC-P2: Login endpoint não requer CSRF (design intencional).
-
-    IMPORTANTE: Este teste está marcado como skip porque login endpoints
-    tipicamente NÃO requerem CSRF protection - eles são o ponto de entrada
-    para autenticação. CSRF é enforced em endpoints que usam SessionAuthentication
-    após o login.
-
-    Referência: DRF SessionAuthentication documentation
-    """
-    # Obter CSRF cookie primeiro
-    api_client_csrf.get("/api/csrf/")
-
-    # Login NÃO requer CSRF (por design)
-    response = api_client_csrf.post(
-        "/api/auth/login/",
-        {
-            "username": "csrf_test_user",
-            "password": "testpass123",
-        },
-        format="json",
-        # Sem HTTP_X_CSRFTOKEN
-    )
-
-    # Este assert falharia porque login não requer CSRF
-    assert (
-        response.status_code == status.HTTP_403_FORBIDDEN
-    ), f"Request sem CSRF token deveria retornar 403, recebeu {response.status_code}"
 
 
 # ===================================================================

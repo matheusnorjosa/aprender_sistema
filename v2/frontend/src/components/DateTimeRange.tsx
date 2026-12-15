@@ -125,7 +125,8 @@ export default function DateTimeRange({
         value={date}
         onChange={handleDateChange}
         format="DD/MM/YYYY"
-        placeholder="Selecione a data"
+        // Na linha a coluna é estreita (1200 a 1440 px): o texto longo saía cortado.
+        placeholder={emLinha ? 'DD/MM/AAAA' : 'Selecione a data'}
         className="w-full mt-2"
         {...marcar(!date)}
         {...(motivoDaDataTravada && { disabled: true, 'aria-describedby': `${idPrefix}data-travada` })}

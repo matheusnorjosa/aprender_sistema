@@ -43,7 +43,7 @@ Esta spec é o **índice canônico** das CPs: lista cada cláusula com seu **enf
 | CP-05 | v1 congelado (convenção/branch protection; **sem script dedicado**) | [`docs/business-rules/clausulas-petreas.md`](../../../../docs/business-rules/clausulas-petreas.md) §CP-05 |
 | CP-06 | Conventional commits (convenção; **sem commit-lint em CI**) | [ADR-004](../../../../docs/architecture/project-decisions/ADR-004-conventional-commits-branch-protection.md) |
 | CP-07 | Hook `PreToolUse` do Claude Code + branch protection da `main` | [`.claude/hooks/guardrails.py`](../../../../.claude/hooks/guardrails.py) (guard G1, `g1_push_main`), ligado pelo bloco `PreToolUse` de `.claude/settings.json` |
-| CP-08 | Gate de `INSTALLED_APPS` por `INCLUDE_DEV_TOOLS` + guard rígido por `ENVIRONMENT` (#1466) | [`v2/backend/config/settings.py`](../../../backend/config/settings.py) (`INCLUDE_DEV_TOOLS`, o bloco `if ENVIRONMENT == "production"` que o força a `False`, o `INSTALLED_APPS.append("apps.dev_tools")` e o gate do `FreezeTimeMiddleware`) |
+| CP-08 | Gate de `INSTALLED_APPS` por `INCLUDE_DEV_TOOLS` + guard rígido por `ENVIRONMENT` (#1466) | [`v2/backend/config/settings.py`](../../../backend/config/settings.py) (`INCLUDE_DEV_TOOLS`, o bloco `if ENVIRONMENT == "production"` que o força a `False` e o `INSTALLED_APPS.append("apps.dev_tools")`) |
 
 ## Contratos e invariantes
 
@@ -54,19 +54,19 @@ Esta spec é o **índice canônico** das CPs: lista cada cláusula com seu **enf
 - **CP-05 — v1 congelado**: v1 só muda por branch `fix/v1-*` + PR para `main-v1`, com aprovação. Não há script que bloqueie edição de v1 — o backstop é a separação de branches + revisão.
 - **CP-06 — Conventional commits**: commits seguem `type(scope): message` (`feat|fix|chore|docs|test|refactor`); branches `type/nome`; PR exige aprovação + CI verde. Convenção formalizada em ADR-004 (não há job de commit-lint que reprove o título).
 - **CP-07 — Nunca push direto na `main`**: sempre via branch + PR (squash-merge após CI verde). Hook `PreToolUse` do Claude Code (guard G1 de `.claude/hooks/guardrails.py`, ligado em `.claude/settings.json`) bloqueia o `git push` cujo destino é a `main`; o backstop **autoritativo** é o ruleset de branch protection da `main` no GitHub.
-- **CP-08 — dev_tools off em produção**: `apps.dev_tools` (seeds/backfills/fixtures/`FreezeTimeMiddleware`) só entra em `INSTALLED_APPS` com `INCLUDE_DEV_TOOLS=true` (comparação sem caixa; qualquer outro valor, como `0`, `no` ou `off`, desliga) ([`settings.py`](../../../backend/config/settings.py)). **Default é `true`**, mas desde o #1466 há guard rígido: `if ENVIRONMENT == "production": INCLUDE_DEV_TOOLS = False`, aplicado **independentemente** da env var. Pedir `INCLUDE_DEV_TOOLS=true` em produção emite warning e é ignorado. O guard força o valor em vez de `sys.exit(1)` de propósito — como a stack de produção não define a variável, abortar o boot converteria o footgun em indisponibilidade no primeiro deploy.
+- **CP-08 — dev_tools off em produção**: `apps.dev_tools` (seeds/backfills/fixtures) só entra em `INSTALLED_APPS` com `INCLUDE_DEV_TOOLS=true` (comparação sem caixa; qualquer outro valor, como `0`, `no` ou `off`, desliga) ([`settings.py`](../../../backend/config/settings.py)). **Default é `true`**, mas desde o #1466 há guard rígido: `if ENVIRONMENT == "production": INCLUDE_DEV_TOOLS = False`, aplicado **independentemente** da env var. Pedir `INCLUDE_DEV_TOOLS=true` em produção emite warning e é ignorado. O guard força o valor em vez de `sys.exit(1)` de propósito — como a stack de produção não define a variável, abortar o boot converteria o footgun em indisponibilidade no primeiro deploy.
 
 ## API / Interface
 
 As CPs não expõem endpoints próprios; são invariantes atravessando o sistema. Pontos de controle:
 
-- **Variáveis de ambiente** (gate de runtime): `REQUIRE_DOCKER` (CP-01), `INCLUDE_DEV_TOOLS` (CP-08), `DEBUG_E2E` (gate duplo com `INCLUDE_DEV_TOOLS`).
+- **Variáveis de ambiente** (gate de runtime): `REQUIRE_DOCKER` (CP-01), `INCLUDE_DEV_TOOLS` (CP-08).
 - **Hook do harness** (CP-07): `PreToolUse` → `Bash` em `.claude/settings.json`; `git push:*` também está na lista `ask` de permissões.
 - **CI gates relacionados**: job `[backend] backend rbac-lint` (ci.yaml) reforça o idioma RBAC `permission_classes = [HasPerm("codename")]` via [`v2/backend/scripts/rbac_lint.py`](../../../backend/scripts/rbac_lint.py) — não é uma CP, mas é o guard que protege o modelo de capabilities citado no contexto de CP-02.
 
 ## Fluxos principais
 
-1. **Boot do backend (CP-01 + CP-08)**: `settings.py` lê `REQUIRE_DOCKER` → se `1` e fora de container, aborta. Em seguida lê `INCLUDE_DEV_TOOLS` → só se for `"true"` (default), anexa `apps.dev_tools` a `INSTALLED_APPS`; `FreezeTimeMiddleware` só é inserido com `DEBUG_E2E and INCLUDE_DEV_TOOLS` (gate duplo).
+1. **Boot do backend (CP-01 + CP-08)**: `settings.py` lê `REQUIRE_DOCKER` → se `1` e fora de container, aborta. Em seguida lê `INCLUDE_DEV_TOOLS` → só se for `"true"` (default), anexa `apps.dev_tools` a `INSTALLED_APPS`.
 2. **Tentativa de push na main (CP-07)**: dentro do Claude Code, o comando é interceptado pelo hook `PreToolUse`; se um `git push` tiver `main` como destino (`g1_push_main`), é barrado com "CP-07: push direto na main bloqueado. Use branch + PR.". Fora do harness o hook não roda, e a branch protection da `main` recusa o push sem PR.
 3. **Aprovação de evento SUPER (CP-02)**: solicitação → aprovação manual por papel autorizado → só então a integração (GCal) executa. Erro relevante: SUPER tentando auto-aprovar é negado (PA-01).
 4. **Erro comum (CP-08), fechado pelo #1466**: `stack.env` de produção sem `INCLUDE_DEV_TOOLS` → default `true` → `apps.dev_tools` era carregado em prod (CP-08 violado silenciosamente). Hoje o guard por `ENVIRONMENT == "production"` (em `settings.py`) zera a variável antes do `INSTALLED_APPS`, então a omissão deixou de ser um footgun. Setar `INCLUDE_DEV_TOOLS=false` explicitamente continua sendo boa higiene, mas não é mais a única linha de defesa.

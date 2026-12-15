@@ -47,7 +47,8 @@ vi.mock('../../../api/availability', () => ({
 }));
 
 import MonthlyPage from '../MonthlyPage';
-import { getMonthlyAvailability } from '../../../api/availability';
+import { getGerencias, getMonthlyAvailability } from '../../../api/availability';
+import { getMyPolicies } from '../../../api/me';
 
 const GRADE_VAZIA = { days: [], legend: {}, people: [], cells: [], details_index: {} };
 
@@ -124,6 +125,21 @@ describe('MonthlyPage — grade mensal', () => {
 
     const cabecalhosNome = await screen.findAllByText('Nome', undefined, ESPERA);
     expect(cabecalhosNome).toHaveLength(2);
+  });
+
+  // 14/12/2026: quem vê todas abre na Superintendência, sem buscar antes a grade sem gerência.
+  test('quem vê todas as gerências: a primeira busca já é a da Superintendência', async () => {
+    vi.mocked(getMyPolicies).mockResolvedValueOnce(['view_all_availability']);
+    vi.mocked(getGerencias).mockResolvedValueOnce([
+      { id: 2, nome: 'GERENCIA 2', nome_setor: 'Vidas', nome_exibicao: '', rotulo: 'Vidas', ativo: true },
+      { id: 7, nome: 'SUPERINTENDENCIA', nome_setor: 'Super', nome_exibicao: '', rotulo: 'Super', ativo: true },
+    ]);
+
+    await renderEDeixarResolver();
+
+    const gerencias = vi.mocked(getMonthlyAvailability).mock.calls.map(([params]) => params.gerencia_id);
+    expect(gerencias).toEqual([7, 7]);
+    expect(screen.getByLabelText('Gerência')).toHaveValue('7');
   });
 
   // Liberação 2026-10: a atualização automática não desmonta as grades nem pisca.

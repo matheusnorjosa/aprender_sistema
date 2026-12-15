@@ -232,13 +232,19 @@ jobs:
           python scripts/rbac_lint.py apps/
 
   # ----------------------------------------------------------------
-  # Job 2a: Backend tests - core suite (paralelo, xdist -n auto)
+  # Job 2a: Backend tests - core suite (paralelo, xdist -n logical)
   # ----------------------------------------------------------------
   backend-tests-core:
-    name: "[info] backend tests core (runner)"
+    name: "[info] backend tests core (parte ${{ matrix.parte }}/2)"
     needs:
       - backend-impact
     if: needs.backend-impact.outputs.backend_changed == 'true'
+    # Em 2 partes ao mesmo tempo, por arquivo de teste (`--parte`, conftest.py): o núcleo era o caminho
+    # crítico do PR (5,4 min de 6,5). A cobertura das partes é somada no `backend-tests`.
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1, 2]
     # Setup (services/env/migrate/dirs) centralizado no reusable. #1401.
     uses: ./.github/workflows/_backend-test.yml
     with:
@@ -253,12 +259,24 @@ jobs:
       # Paralelizacao xdist no gate (~15min->~5min). loadscope mantem testes da
       # mesma classe/modulo no mesmo worker. Habilitado apos #1402 estabilizar a
       # suite (re-seed RBAC pos-truncate; canary 0/4 em 2 runs consecutivos). #1403.
-      pytest_extra_args: -n auto --dist loadscope --no-migrations
-      coverage_file: .coverage.core
+      # --durations e o JUnit (Plano 25, F1): o tempo de cada teste fica no log e no
+      # artefato. Sem eles, a regressao de 17/11 a 10/12 (custo fixo por teste 5x maior)
+      # so apareceu no JUnit do canary mensal.
+      # -n logical (Plano 25, F6): com o psutil instalado (vem com o locust), `-n auto`
+      # conta nucleos FISICOS e o runner de 4 vCPU rodava so 2 workers ("created: 2/2
+      # workers" em todo log desde 16/11). `logical` usa as CPUs logicas.
+      # `not(performance)` sem espaço: o reusable parte os argumentos nos espaços. Os testes de
+      # latência (SLO p99) rodam sozinhos no backend-tests-performance: com as 4 CPUs ocupadas por
+      # workers, um pico de outro worker cai na medição (p99 de 268 ms com p50 de 15 ms no #2354).
+      pytest_extra_args: -n logical --dist loadscope --no-migrations -m not(performance) --durations=30 --junitxml=pytest-junit-core.xml --parte=${{ matrix.parte }}/2
+      coverage_file: .coverage.core${{ matrix.parte }}
       validate_test_paths: true
       summary_title: Backend Core Tests Runtime
-      artifact_name: backend-coverage-core
-      artifact_paths: v2/backend/.coverage.core
+      artifact_name: backend-coverage-core${{ matrix.parte }}
+      # A junção da cobertura lê o .coverage.coreN pelo nome; o JUnit vai junto, sem interferir.
+      artifact_paths: |
+        v2/backend/.coverage.core${{ matrix.parte }}
+        v2/backend/pytest-junit-core.xml
       artifact_if_no_files: error
 
   # ----------------------------------------------------------------
@@ -281,6 +299,24 @@ jobs:
       artifact_name: backend-coverage-devtools
       artifact_paths: v2/backend/.coverage.devtools
       artifact_if_no_files: error
+
+  # Testes de latência (marca `performance`, SLO p99 de SLO_DEFINITIONS.md) sozinhos, sem xdist
+  # (Plano 25, F6): medem o tempo de resposta e precisam da máquina livre. Bloqueiam o merge pelo
+  # agregador `[backend] tests`, como os outros. Sem cobertura (são 8 testes; o piso é do núcleo).
+  backend-tests-performance:
+    name: "[backend] backend tests de latência (sozinhos)"
+    needs:
+      - backend-impact
+    if: needs.backend-impact.outputs.backend_changed == 'true'
+    uses: ./.github/workflows/_backend-test.yml
+    with:
+      runner_timeout: 15
+      pytest_paths: apps/core/tests
+      run_migrations: false
+      pytest_extra_args: --no-migrations -m performance --junitxml=pytest-junit-performance.xml
+      summary_title: Backend Latency Tests Runtime
+      artifact_name: backend-latencia
+      artifact_paths: v2/backend/pytest-junit-performance.xml
 
   # ----------------------------------------------------------------
   # Job 2b2: Migrate-integrity — rede de seguranca da cadeia RunPython.
@@ -326,7 +362,9 @@ jobs:
       - backend-tests-core
       - backend-tests-devtools
       - backend-migrate-integrity
-    if: always() && needs.backend-impact.outputs.backend_changed == 'true'
+    # Sem `always()`: com o núcleo, o dev_tools ou o migrate-integrity vermelhos, este job pula, e o
+    # `[required] backend` reprova o pulado (antes um passo aqui repetia a conferência deles).
+    if: needs.backend-impact.outputs.backend_changed == 'true'
     env:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
     steps:
@@ -335,22 +373,6 @@ jobs:
     - uses: ./.github/actions/setup-python-deps
       with:
         requirements: 'requirements.txt requirements-dev.txt'
-
-    - name: Assert split backend test jobs passed
-      run: |
-        if [ "${{ needs.backend-tests-core.result }}" != "success" ]; then
-          echo "backend-tests-core failed with result=${{ needs.backend-tests-core.result }}" >&2
-          exit 1
-        fi
-        if [ "${{ needs.backend-tests-devtools.result }}" != "success" ]; then
-          echo "backend-tests-devtools failed with result=${{ needs.backend-tests-devtools.result }}" >&2
-          exit 1
-        fi
-        if [ "${{ needs.backend-migrate-integrity.result }}" != "success" ]; then
-          echo "backend-migrate-integrity failed with result=${{ needs.backend-migrate-integrity.result }}" >&2
-          exit 1
-        fi
-        echo "Split backend test jobs passed."
 
     - name: Download backend coverage artifacts
       uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
@@ -364,25 +386,28 @@ jobs:
         set -euo pipefail
         cd v2/backend
 
-        CORE_COV="/tmp/backend-coverage/backend-coverage-core/.coverage.core"
+        CORE1_COV="/tmp/backend-coverage/backend-coverage-core1/.coverage.core1"
+        CORE2_COV="/tmp/backend-coverage/backend-coverage-core2/.coverage.core2"
         DEVTOOLS_COV="/tmp/backend-coverage/backend-coverage-devtools/.coverage.devtools"
 
-        if [ ! -f "$CORE_COV" ] || [ ! -f "$DEVTOOLS_COV" ]; then
+        # Não poder medir não é aprovar: sem as 2 partes do núcleo, a soma cobriria metade dele.
+        if [ ! -f "$CORE1_COV" ] || [ ! -f "$CORE2_COV" ] || [ ! -f "$DEVTOOLS_COV" ]; then
           echo "Missing coverage artifact(s) for combination." >&2
           ls -R /tmp/backend-coverage || true
           exit 1
         fi
 
-        cp "$CORE_COV" .coverage.core
+        cp "$CORE1_COV" .coverage.core1
+        cp "$CORE2_COV" .coverage.core2
         cp "$DEVTOOLS_COV" .coverage.devtools
 
-        coverage combine .coverage.core .coverage.devtools
+        coverage combine .coverage.core1 .coverage.core2 .coverage.devtools
         coverage report --fail-under=85
         coverage xml -o coverage.xml
 
         {
           echo "### Backend Coverage Combine"
-          echo "- Source artifacts: core + dev_tools"
+          echo "- Source artifacts: core (2 partes) + dev_tools"
           echo "- Threshold enforced: 85%"
           echo "- Output XML: v2/backend/coverage.xml"
         } >> "${GITHUB_STEP_SUMMARY}"
@@ -449,86 +474,60 @@ jobs:
           config -q
         echo "OK docker-compose.prod.yml: contrato valido com o template prod-like"
 
-  # ----------------------------------------------------------------
-  # Job 5: Required backend gate
-  # Keeps the required "tests" check in ruleset while aggregating
-  # runner tests + typecheck + migrate-integrity (docker parity: CI noturna).
-  # ----------------------------------------------------------------
-  tests:
-    name: "[backend] tests"
-    runs-on: ubuntu-26.04
-    needs:
-      - backend-impact
-      - backend-tests
-      - backend-typecheck
-      - backend-migrate-integrity
-    if: always()
-    timeout-minutes: 5
-    steps:
-    - name: Assert backend gates passed
-      run: |
-        if [ "${{ needs.backend-impact.result }}" != "success" ]; then
-          echo "backend-impact failed with result=${{ needs.backend-impact.result }}" >&2
-          exit 1
-        fi
-
-        BACKEND_CHANGED="${{ needs.backend-impact.outputs.backend_changed }}"
-        echo "backend_changed=${BACKEND_CHANGED}"
-
-        if [ "${BACKEND_CHANGED}" = "true" ]; then
-          if [ "${{ needs.backend-tests.result }}" != "success" ]; then
-            echo "backend-tests failed with result=${{ needs.backend-tests.result }}" >&2
-            exit 1
-          fi
-          if [ "${{ needs.backend-typecheck.result }}" != "success" ]; then
-            echo "backend-typecheck failed with result=${{ needs.backend-typecheck.result }}" >&2
-            exit 1
-          fi
-          if [ "${{ needs.backend-migrate-integrity.result }}" != "success" ]; then
-            echo "backend-migrate-integrity failed with result=${{ needs.backend-migrate-integrity.result }}" >&2
-            echo "Model-drift sem migration (makemigrations --check) ou cadeia RunPython quebrada. Rode 'manage.py makemigrations' e commite a migration." >&2
-            exit 1
-          fi
-          echo "Backend impact detected: required backend jobs passed."
-          exit 0
-        fi
-
-        if [ "${{ needs.backend-tests.result }}" != "skipped" ]; then
-          echo "Expected backend-tests=skipped when backend_changed=false, got result=${{ needs.backend-tests.result }}" >&2
-          exit 1
-        fi
-        if [ "${{ needs.backend-typecheck.result }}" != "skipped" ]; then
-          echo "Expected backend-typecheck=skipped when backend_changed=false, got result=${{ needs.backend-typecheck.result }}" >&2
-          exit 1
-        fi
-        if [ "${{ needs.backend-migrate-integrity.result }}" != "skipped" ]; then
-          echo "Expected backend-migrate-integrity=skipped when backend_changed=false, got result=${{ needs.backend-migrate-integrity.result }}" >&2
-          exit 1
-        fi
-        echo "No backend impact detected: backend-heavy jobs skipped as expected."
-
-  # Check único do backend (Plano 25): o ruleset passa a exigir só este, e não mais `tests`,
-  # `lint` e `backend rbac-lint` separados. `always()`: roda mesmo com o run cancelado (pulado =
-  # sucesso para o GitHub). O `tests` já resolve o PR sem backend (exige os pesados pulados).
-  # O `prod compose contract` entra aqui e passa a barrar o merge (antes só ficava vermelho).
+  # Check único do backend no ruleset (Plano 25; o agregador `[backend] tests` foi fundido aqui em
+  # 15/12/2026). `always()`: para o GitHub, job pulado conta como sucesso, então este job precisa
+  # rodar sempre, até com o run cancelado. lint, rbac-lint e o contrato do compose de produção valem
+  # em todo PR; os jobs pesados, só quando o `backend-impact` diz que o backend mudou, e senão têm de
+  # vir pulados.
   backend:
     name: "[required] backend"
     runs-on: ubuntu-26.04
     timeout-minutes: 3
-    needs: [tests, lint, rbac-lint, prod-compose-contract]
+    needs:
+      - backend-impact
+      - lint
+      - rbac-lint
+      - prod-compose-contract
+      - backend-tests
+      - backend-tests-core
+      - backend-tests-devtools
+      - backend-tests-performance
+      - backend-typecheck
+      - backend-migrate-integrity
     if: ${{ always() }}
     steps:
     - name: Conferir os gates do backend
       env:
-        TESTS: ${{ needs.tests.result }}
+        IMPACT: ${{ needs.backend-impact.result }}
+        CHANGED: ${{ needs.backend-impact.outputs.backend_changed }}
         LINT: ${{ needs.lint.result }}
         RBAC_LINT: ${{ needs.rbac-lint.result }}
         COMPOSE: ${{ needs.prod-compose-contract.result }}
+        TESTS: ${{ needs.backend-tests.result }}
+        CORE: ${{ needs.backend-tests-core.result }}
+        DEVTOOLS: ${{ needs.backend-tests-devtools.result }}
+        PERF: ${{ needs.backend-tests-performance.result }}
+        TYPECHECK: ${{ needs.backend-typecheck.result }}
+        MIGRATE: ${{ needs.backend-migrate-integrity.result }}
       run: |
-        echo "tests: $TESTS | lint: $LINT | rbac-lint: $RBAC_LINT | prod compose contract: $COMPOSE"
-        for r in "$TESTS" "$LINT" "$RBAC_LINT" "$COMPOSE"; do
-          if [ "$r" != "success" ]; then
-            echo "::error::O backend exige tests, lint, rbac-lint e o contrato do compose de produção verdes."
-            exit 1
-          fi
+        echo "backend-impact: $IMPACT (backend_changed=$CHANGED)"
+        echo "lint: $LINT | rbac-lint: $RBAC_LINT | prod compose contract: $COMPOSE"
+        echo "tests (runner): $TESTS | núcleo: $CORE | dev_tools: $DEVTOOLS | latência: $PERF | pyright: $TYPECHECK | migrate-integrity: $MIGRATE"
+        falha=0
+        for par in "backend-impact=$IMPACT" "lint=$LINT" "rbac-lint=$RBAC_LINT" "prod compose contract=$COMPOSE"; do
+          if [ "${par#*=}" != "success" ]; then echo "::error::${par%%=*} precisa de success (veio ${par#*=})."; falha=1; fi
         done
+        [ "$falha" = 0 ] || exit 1
+        case "$CHANGED" in
+          true) esperado=success ;;
+          false) esperado=skipped ;;
+          *) echo "::error::backend-impact terminou sem dizer se o backend mudou (backend_changed='$CHANGED')."; exit 1 ;;
+        esac
+        for par in "tests (runner)=$TESTS" "núcleo=$CORE" "dev_tools=$DEVTOOLS" "latência=$PERF" "pyright=$TYPECHECK" "migrate-integrity=$MIGRATE"; do
+          if [ "${par#*=}" != "$esperado" ]; then echo "::error::${par%%=*} veio ${par#*=}; com backend_changed=$CHANGED, o esperado é $esperado."; falha=1; fi
+        done
+        if [ "$falha" = 1 ] && [ "$MIGRATE" = "failure" ]; then
+          echo "Model-drift sem migration (makemigrations --check) ou cadeia RunPython quebrada. Rode 'manage.py makemigrations' e commite a migration." >&2
+        fi
+        [ "$falha" = 0 ] || exit 1
+        echo "Gates do backend ok (backend_changed=$CHANGED)."

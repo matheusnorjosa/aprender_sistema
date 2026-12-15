@@ -47,6 +47,11 @@ function makeEvent(overrides: Partial<MeEvent> = {}): MeEvent {
     is_online: false,
     meet_link: null,
     status: 'aprovado',
+    gcal_status: 'NONE',
+    cancelado_na_agenda: false,
+    publicado_fora_do_sistema: false,
+    meu_papel: 'participo',
+    acoes: null,
     ...overrides,
   };
 }
@@ -66,11 +71,15 @@ describe('MeusEventosPage', () => {
     expect(await screen.findByRole('heading', { name: /meus eventos/i })).toBeInTheDocument();
   });
 
-  // Decisão do dono (05/11/2026): quem só cadastrou o evento para outra pessoa não o vê aqui.
-  test('explica que a lista é dos eventos em que a pessoa é formador ou coordenador', async () => {
+  // Lista única (14/12/2026).
+  test('explica o que a lista junta', async () => {
     getMyEventsMock.mockResolvedValueOnce(makePage([]));
     renderPage();
-    expect(await screen.findByText('Eventos aprovados em que você é formador ou coordenador.')).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        'Os eventos que você criou, os em que é responsável ou participa e os do setor que você acompanha.'
+      )
+    ).toBeInTheDocument();
   });
 
   test('exibe eventos retornados pela API com municipio, projeto e formadores', async () => {
@@ -154,6 +163,7 @@ describe('MeusEventosPage', () => {
   });
 
   test('renderiza link Meet quando meet_link existe', async () => {
+    definirLarguraTela(1600); // a Reunião entra na linha a partir daqui; abaixo, na linha expandida
     getMyEventsMock.mockResolvedValueOnce(
       makePage([
         makeEvent({

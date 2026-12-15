@@ -2,6 +2,7 @@ import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
+import PartesPorTempo from './vitest.partes';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -17,6 +18,8 @@ export default defineConfig({
     // `retry` re-executa o teste que falha; uma falha DETERMINISTICA continua falhando
     // (todas as tentativas falham). Estabilizar cada teste na fonte e' follow-up.
     retry: 2,
+    // Com `--shard`, as partes são divididas pelo tempo de cada arquivo (vitest.partes.ts).
+    sequence: { sequencer: PartesPorTempo },
     environment: 'jsdom',
     // Run jsdom under HTTPS so tests that set `Secure` cookies (frontend hardening
     // against CodeQL js/clear-text-cookie) are accepted by the cookie jar.

@@ -1206,15 +1206,6 @@ const TEMAS: Tema[] = [
       },
       // Rodada 4 de revisão: leituras que as decisões de 25/11 não cobrem.
       {
-        id: 'amigos-do-bem-no-semaforo',
-        titulo: 'Amigos do Bem no Semáforo: entra?',
-        hoje: 'O Amigos do Bem, uma ONG sem articulador municipal, conta na carga do coordenador no ICA. Ele fica fora do Semáforo, sem relatório, pesquisa, cronograma nem cor.',
-        paraDecidir: [
-          'O Amigos do Bem entra no Semáforo como um projeto do município de cada local de formação?',
-          'Quem responderia a pesquisa dele?',
-        ],
-      },
-      {
         titulo: 'Relatório do ciclo: o que vem pronto do sistema e o que o coordenador escreve?',
         origem: 'Decisões 81 e 82 contra o registro do dia (Desenho V3 novo, p. 7 e 8; Interfaces v4, telas 7.2 e 7.3)',
         oQueDiz:
@@ -1324,12 +1315,6 @@ const TEMAS: Tema[] = [
           resposta: 'Amigos do Bem segue o sistema: o local é o de cada formação (pode ser em AL, CE ou PE).',
         },
       },
-      {
-        id: 'amigos-do-bem-no-ica',
-        titulo: 'Amigos do Bem no ICA: como o protótipo contou',
-        hoje: 'Cada local de formação do Amigos do Bem entra na carga do coordenador como mais um município, com a sua ida e volta no deslocamento.',
-        paraDecidir: 'Cada local de formação do Amigos do Bem conta como um município na carga do coordenador?',
-      },
       // Rodada 3 de revisão: a decisão 55 respondeu pelo município sem localidade; o local conhecido ficou sem resposta.
       {
         titulo: 'Local de formação conhecido que não está no relatório: que tempo usar?',
@@ -1405,133 +1390,6 @@ const TEMAS: Tema[] = [
           resposta:
             'A observação nasce no Semáforo: a gestora pedagógica a registra (Tela 6), e ela vai como insumo para o PDI do coordenador na Plataforma DFF.',
         },
-      },
-    ],
-  },
-  {
-    // Releitura do d3 (04/12, D5): o que é de desenho e de demonstração fica longe das regras.
-    id: 'tema-desenho-demonstracao',
-    titulo: 'Desenho e demonstração',
-    pontos: [
-      {
-        id: 'telas-sem-desenho',
-        titulo: 'Telas sem desenho no PDF',
-        hoje: 'Sem desenho, foram montadas com as peças das outras: Tarefas, Municípios, Minhas ocorrências, Relatórios do ciclo, Resultados dos meus municípios e Plano de ação. "Ler devolutiva" virou um bloco de Resultados.',
-        paraDecidir: 'Validar cada uma dessas telas, mesmo sem um desenho para comparar.',
-      },
-      {
-        id: 'telas-7-sem-desenho',
-        titulo: 'Telas 7.0 e 7.2: o que o protótipo fez sem desenho',
-        hoje: 'As fichas C (acompanhamento) e D (avaliação) copiam a forma da ficha A (formação). Sem nada marcado para hoje, a Tela 7.2 mostra a atividade atrasada ou a próxima.',
-        paraDecidir: [
-          'As fichas C e D podem ficar assim?',
-          'Sem nada para hoje, mostrar a atividade atrasada ou a próxima está certo?',
-          'A ficha E (1º contato e reunião de articulação) da Tela 7.2 deve ficar igual à Tela 7.0 nova?',
-        ],
-      },
-      {
-        id: 'municipio-novo-na-demonstracao',
-        titulo: 'Município novo e atividade de hoje na demonstração',
-        hoje: 'O projeto novo de Campo Largo-PR existe só no Semáforo: a carteira da coordenadora tem 9 municípios no ICA e 10 no Semáforo. A Tela 7.2 mostra uma barra com o menu, que o desenho não tem.',
-        paraDecidir: [
-          'O projeto novo de Campo Largo entra também no ICA, para as duas carteiras ficarem iguais?',
-          'A Tela 7.2 fica com a barra e o menu, ou só com os celulares, como no desenho? Sem a barra, o formador e o coordenador precisam de outro caminho de volta.',
-        ],
-      },
-      {
-        id: 'contagem-do-vermelho',
-        titulo: 'Tela 11: a contagem do vermelho depois dos 4 campos (D13)',
-        hoje: 'Os 4 prazos do vermelho têm um campo cada, numa linha só. Para caber, o texto da contagem (horas ou dias corridos) vem logo depois deles, fora da coluna Contagem do desenho.',
-        paraDecidir: 'A contagem pode ficar logo depois dos 4 campos?',
-      },
-      {
-        id: 'tela-5-fora-do-desenho',
-        titulo: 'Tela 5: onde o protótipo saiu do desenho',
-        hoje: 'O desenho põe 6 municípios por linha, com "Encontros de balanço" e "Mudaram de cor" ao lado, mas assim os nomes quebram no meio. Num notebook comum, o protótipo mostra 4 por linha.',
-        paraDecidir: [
-          'Qual fica: (a) como está, com os dois blocos ao lado e 4 municípios por linha?',
-          'Ou (b) os dois blocos abaixo, com 6 municípios por linha?',
-          'Em tela menor, vale estreitar os blocos para caber 4 por linha, com as cores de "Mudaram de cor" embaixo do nome?',
-        ],
-      },
-      {
-        id: 'seletor-na-tela-9',
-        titulo: 'Tela 9: registro da reunião de escuta',
-        hoje: 'A Tela 9 tem um seletor de município que não está no desenho. Ele lista só os municípios da carteira da gestora.',
-        paraDecidir: 'O seletor de município fica ou sai?',
-      },
-      {
-        id: 'comite-pela-metade',
-        titulo: 'O Comitê da demonstração começa pela metade',
-        hoje: 'A demonstração abre com 80 de 88 cores já confirmadas. Confirmando as 8 que faltam, o botão "Publicar Semáforo" liga.',
-        paraDecidir: 'Fica assim, para mostrar a publicação na reunião de 21/12, ou o Comitê começa do zero, com só 1 de 88 confirmada?',
-      },
-      {
-        id: 'decisao-no-tablet',
-        titulo: 'A decisão embaixo das colunas no tablet',
-        hoje: 'No tablet em pé, a área da decisão fica no fim das três colunas. Escolher um município leva a página lá para baixo, e "Confirmar cor" volta para ele.',
-        paraDecidir: 'Fica assim, ou a decisão abre logo abaixo do município escolhido, numa coluna só, como no celular?',
-      },
-      {
-        id: 'data-do-comite',
-        titulo: 'Onde a SPE marca a data do Comitê ordinário',
-        hoje: 'A SPE marca a data do Comitê ordinário a cada ciclo, mas o desenho da Tela 1 não tem onde marcar. A tela mostra só "Comitê ordinário", sem a data.',
-        paraDecidir: 'Onde a SPE marca a data: num botão na Tela 1 ou no calendário dos ciclos, nas Configurações do Semáforo (Tela 11)?',
-      },
-      {
-        id: 'ciclo-de-abertura-da-tela-4',
-        titulo: 'Tela 4 · Indicadores para a SPE',
-        hoje: 'A tela abre no último ciclo fechado (Ciclo 3 de 2026), e o gráfico das cores da rede mostra 3 ciclos. O desenho abre no Ciclo 4, que na demonstração ainda está aberto.',
-        paraDecidir: 'A tela abre no último ciclo fechado, como hoje, ou no ciclo aberto, com a cor ainda só sugerida e as 4 barras do desenho?',
-      },
-      {
-        id: 'comparacao-por-cor-ou-numero',
-        titulo: 'Ficha do município: a comparação dos cartões segue a cor ou o número?',
-        hoje: 'A seta de cada indicador compara a cor com a do ciclo anterior. Se o número muda e a cor continua a mesma, aparece "=".',
-        paraDecidir: 'A seta segue a cor, como hoje, ou o número, aparecendo sempre que o valor muda? A resposta à pesquisa continuaria pela cor.',
-      },
-      {
-        id: 'descricao-das-ocorrencias',
-        titulo: 'Ficha do município: a Descrição das ocorrências e as abas em telas estreitas',
-        hoje: 'Na tabela de ocorrências, a descrição ocupa até 2 linhas, e o "+" mostra o texto inteiro. Em tela estreita, ela só aparece pelo "+", e as abas da ficha podem ocupar duas linhas.',
-        paraDecidir: 'Confirmar na prévia.',
-      },
-      {
-        id: 'como-ler-ao-lado',
-        titulo: 'Semáforo: o "Como ler esta tela" ao lado a partir de 1700 px',
-        hoje: 'A coluna "Como ler esta tela" só vai para o lado em telas bem largas, um pouco mais do que o previsto no desenho. Antes disso ela fica embaixo, para as outras partes não saírem do lugar.',
-        paraDecidir: 'Fica assim, ou a coluna vai para o lado em telas um pouco menores, deixando o painel mais estreito?',
-      },
-      {
-        id: 'botao-de-feedback',
-        titulo: 'Semáforo: o botão "Dar feedback" em cima do fim das zonas',
-        hoje: 'O botão "Dar feedback", fixo no canto de baixo à direita, cobre o fim de algumas telas. Rolando a página, o texto aparece.',
-        paraDecidir: 'Deixar um espaço no fim das telas da Integra ou levar o botão para o canto esquerdo nessas telas?',
-      },
-      {
-        id: 'titulo-da-tela-11',
-        titulo: 'Tela 11: o título em 2 linhas para a caixa da pergunta ficar à direita',
-        hoje: 'Em telas de notebook, o título da Tela 11 ocupa 2 linhas para a caixa "Pergunta que a tela responde" ficar à direita.',
-        paraDecidir: 'Fica assim, ou o título numa linha só, com a caixa embaixo dele?',
-      },
-      {
-        id: 'tela-6-fora-do-desenho',
-        titulo: 'Tela 6: onde o protótipo saiu do desenho',
-        hoje: 'Para nada rolar para o lado, a Tela 6 muda a posição das partes em telas menores. Num tamanho de notebook, o nome do coordenador quebra em 2 linhas.',
-        paraDecidir: [
-          'Confirmar na prévia.',
-          'O nome do coordenador fica em 2 linhas, ou numa só, com "Por que observar" subindo de 3 para 5 linhas?',
-        ],
-      },
-      {
-        id: 'relatorio-vencido-na-demonstracao',
-        titulo: 'Na demonstração, o relatório do Ciclo 3 da coordenadora da porta está vencido',
-        hoje: 'A coordenadora usada como exemplo não enviou o relatório do Ciclo 3, e o prazo já venceu. Por isso as Telas 7.1 e 7.3 mostram o atraso, diferente do desenho.',
-        paraDecidir: [
-          '(a) Manter: as duas telas mostram o relatório atrasado.',
-          '(b) Trocar por uma coordenadora que já enviou: a Tela 7.1 fica igual ao desenho, mas a 7.3 abre como "enviado", só para leitura.',
-          'Qual das duas?',
-        ],
       },
     ],
   },
@@ -1925,8 +1783,7 @@ function QuemVeOQue(): JSX.Element {
 
 export default function ParaValidarPage(): JSX.Element {
   return (
-    // `pb-16`: folga no fim para o botão fixo "Dar feedback" não cobrir o que está no pé da página.
-    <section aria-labelledby="integra-titulo-tela" className="max-w-5xl pb-16">
+    <section aria-labelledby="integra-titulo-tela" className="max-w-5xl">
       <Title level={1} id="integra-titulo-tela" style={{ fontSize: 26, marginBottom: 8 }}>
         Para validar no dia 21
       </Title>

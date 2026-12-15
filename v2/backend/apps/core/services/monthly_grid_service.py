@@ -33,6 +33,7 @@ from django.utils import timezone
 
 from apps.core.models import AvailabilityBlock, Deslocamento, EquipeGerencia, Participation, Solicitacao, Usuario
 from apps.core.pii import busca_por_nome, email_sem_cpf
+from apps.core.rbac.helpers import GERENCIA_APROVADORA_NOME
 from apps.core.services.availability_service import (
     ENFORCED_ROLES,
     cancelado_confirmado_q,
@@ -108,10 +109,22 @@ def build_monthly_grid(
         papel_map = {"FORMADOR": "FORMADOR", "COORDENADOR": "COORDENADOR"}
         papel = papel_map.get(role, role)
 
-        equipe_qs = EquipeGerencia.vigentes_em().filter(
-            gerencia_id=gerencia_id,
-            papel=papel,
-        )
+        da_tabela = Q(papel=papel)
+        if role == "COORDENADOR":
+            # Só na Superintendência: o Gerente ou Apoio dela que atua como formador também entra aqui
+            # (decisão de produto, 14/12/2026). Evento de qualquer data; o cancelado na agenda não conta.
+            formadores_super = Participation.objects.filter(
+                role=Participation.Role.FORMADOR,
+                solicitacao__status="aprovado",
+                solicitacao__projeto__fluxo="SUPER",
+            ).exclude(cancelado_confirmado_q("solicitacao__"))
+            da_tabela |= Q(
+                gerencia__nome=GERENCIA_APROVADORA_NOME,
+                papel__in=("GERENTE", "APOIO"),
+                usuario_id__in=formadores_super.values("usuario_id"),
+            )
+
+        equipe_qs = EquipeGerencia.vigentes_em().filter(da_tabela, gerencia_id=gerencia_id)
 
         user_ids = list(set(equipe_qs.values_list("usuario_id", flat=True)))
     else:

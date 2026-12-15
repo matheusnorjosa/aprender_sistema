@@ -822,7 +822,7 @@ describe('X-03 · Minhas ocorrências (sem desenho)', { timeout: 30000 }, () => 
   test('X-03 sem desenho: a origem curta, a descrição e o tempo de resposta em horas, como a T2-08', async () => {
     abrir(`${R}/ocorrencias`);
     await screen.findByRole('heading', { level: 1, name: 'Minhas ocorrências' });
-    // A marca de tela sem desenho fica no "Para validar", como nas outras telas sem desenho.
+    // Sem a marca de tela sem desenho.
     expect(screen.queryByText(/Tela sem desenho no PDF/)).toBeNull();
     const tabela = screen.getByRole('table');
     const titulos = within(tabela).getAllByRole('columnheader').map((c) => c.textContent);

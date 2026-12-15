@@ -165,6 +165,11 @@ describe('DateTimeRange', () => {
     expect(grade).toHaveTextContent('Fim:')
   })
 
+  test('layout em linha: o texto de exemplo da data é curto, para não cortar na coluna estreita', () => {
+    render(<DateTimeRange layout="linha" />)
+    expect(screen.getByLabelText('Data:')).toHaveAttribute('placeholder', 'DD/MM/AAAA')
+  })
+
   test('layout em linha: o erro não é região viva (quem anuncia é o resumo da página), mas segue ligado ao campo', () => {
     render(<DateTimeRange layout="linha" idPrefix="evento-1-" erro="Escolha a data e os horários de início e de fim do evento." />);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();

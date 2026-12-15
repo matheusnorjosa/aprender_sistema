@@ -24,7 +24,7 @@ Done when: before/after numbers are recorded, the targets below are met, and a g
 ## Where to look
 
 - Backend (query profiling, N+1, indexes, aggregations, Celery, Redis cache): [reference/backend.md](reference/backend.md)
-- Frontend (Lighthouse, bundle analysis, re-renders, Antd, code splitting, images, caching): [reference/frontend.md](reference/frontend.md)
+- Frontend (bundle analysis, re-renders, Antd, code splitting, images, caching): [reference/frontend.md](reference/frontend.md)
 
 ## Targets (CI enforced)
 
@@ -37,19 +37,14 @@ Done when: before/after numbers are recorded, the targets below are met, and a g
 | Cache hit rate (Redis) | ≥ 70% | availability queries |
 | Monthly grid p95 | ≤ baseline −69% | after #777 phase 2 |
 
-### Frontend (React/Vite), from `v2/frontend/lighthouserc.cjs`
+### Frontend (React/Vite)
+
+O acompanhamento pelo Lighthouse saiu da CI em 15/12/2026; o tamanho do bundle segue barrado pelo `size-limit` no build do PR.
 
 | Metric | Target | Severity |
 |--------|--------|----------|
-| Lighthouse Performance | ≥ 70 | error (fails CI) |
-| Lighthouse Accessibility | ≥ 90 | error (fails CI) |
-| LCP | ≤ 2.5s | error |
-| CLS | ≤ 0.1 | error |
-| Total Blocking Time | ≤ 300ms | error |
 | Initial JS bundle (gzipped) | ≤ 250KB | Antd is the main weight |
 | `manualChunks` in vite.config | none | breaks dep ordering (prod crash) |
-
-Current Lighthouse: Desktop 95, Mobile 79 (mobile bottleneck = antd bundle).
 
 ## Common Rationalizations
 
@@ -70,11 +65,11 @@ After a perf change:
 - [ ] Core Web Vitals in target range
 - [ ] Bundle size change reviewed
 - [ ] No new N+1 queries
-- [ ] Lighthouse CI passes
+- [ ] `size-limit` passa (`npm run size`)
 - [ ] Existing tests still pass
 
 ## References
 
 - Epic #777: Monthly grid optimization · Epic #866: ACID/deadlock handling
 - PR #1160: Phase 2 grid p95 -69%
-- Memory: Lighthouse scores · `feedback_no_manual_chunks.md` · `feedback_react18_fetchpriority.md`
+- Memory: `feedback_no_manual_chunks.md` · `feedback_react18_fetchpriority.md`

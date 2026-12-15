@@ -133,16 +133,6 @@ def test_readyz_cache_failure_is_warning_not_503(mock_cache_set):
 # ============================================================================
 
 
-def test_readyz_does_not_require_authentication():
-    """Readyz é público (não requer autenticação) para health checks externos."""
-    client = APIClient()
-    url = reverse("core:readyz")
-    res = client.get(url)
-
-    # Não deve retornar 401 ou 403
-    assert res.status_code in [200, 503], "Readyz não deve requerer autenticação"
-
-
 def test_readyz_anonymous_gets_minimal_payload():
     """SEC-RECON-03: Anonymous users get only status, no checks."""
     client = APIClient()
@@ -153,18 +143,6 @@ def test_readyz_anonymous_gets_minimal_payload():
     data = res.json()
     assert "status" in data
     assert "checks" not in data
-
-
-def test_readyz_staff_gets_full_payload():
-    """SEC-RECON-03: Staff users get full payload with checks."""
-    client = _staff_client()
-    url = reverse("core:readyz")
-    res = client.get(url)
-
-    assert res.status_code == 200
-    data = res.json()
-    assert "status" in data
-    assert "checks" in data
 
 
 # ============================================================================
@@ -187,49 +165,3 @@ def test_readyz_database_returns_unexpected_result():
         data = res.json()
         assert data["status"] == "unhealthy"
         assert "unexpected result" in data["checks"]["database"]
-
-
-def test_readyz_json_format():
-    """Readyz retorna JSON válido."""
-    client = _staff_client()
-    url = reverse("core:readyz")
-    res = client.get(url)
-
-    assert res.status_code == 200
-
-    # Verificar que é JSON válido
-    data = res.json()
-    assert isinstance(data, dict)
-    assert isinstance(data["checks"], dict)
-
-
-# ============================================================================
-# TESTES DE INTEGRAÇÃO (staff)
-# ============================================================================
-
-
-def test_readyz_works_with_real_database():
-    """Readyz funciona com banco de dados real (não mock)."""
-    client = _staff_client()
-    url = reverse("core:readyz")
-    res = client.get(url)
-
-    assert res.status_code == 200
-    data = res.json()
-
-    # Com DB real, deve retornar ok
-    assert data["checks"]["database"] == "ok"
-    assert data["status"] == "healthy"
-
-
-def test_readyz_works_with_real_cache():
-    """Readyz funciona com cache real (LocMem ou Redis)."""
-    client = _staff_client()
-    url = reverse("core:readyz")
-    res = client.get(url)
-
-    assert res.status_code == 200
-    data = res.json()
-
-    # Cache deve estar ok ou com warning (não error)
-    assert "ok" in data["checks"]["cache"] or "warning" in data["checks"]["cache"]

@@ -188,27 +188,3 @@ test.describe('Checklist: Console Errors', () => {
     assertNoCollectedErrors(collected, 'Erros não tratados');
   });
 });
-
-test.describe('Checklist: Console Warnings (Informativo)', () => {
-  test('🟡 listar warnings do console (não falha)', async ({ page }) => {
-    const warnings: string[] = [];
-
-    page.on('console', (msg: ConsoleMessage) => {
-      if (msg.type() === 'warning') {
-        warnings.push(msg.text());
-      }
-    });
-
-    await page.goto('/');
-    await page.waitForLoadState('networkidle');
-
-    // Este teste é informativo - não falha, apenas reporta
-    if (warnings.length > 0) {
-      console.log('Warnings encontrados (informativos):');
-      warnings.forEach((w) => console.log(`  - ${w}`));
-    }
-
-    // Sempre passa - é apenas para visibilidade
-    expect(true).toBeTruthy();
-  });
-});

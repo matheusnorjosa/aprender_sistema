@@ -6,9 +6,11 @@
  * - Global mocks for browser APIs not available in jsdom
  * - MSW server for intercepting HTTP traffic (see src/test/mocks/)
  */
+import './cssDoNavegador'
 import '@testing-library/jest-dom'
 import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest'
 import { LARGURA_PADRAO, definirLarguraTela, matchMediaDeTeste } from './larguraTela'
+import { aceitarFormDataDoJsdom } from './formDataDoJsdom'
 import { server } from './mocks/server'
 import { storageKeys } from '../utils/storage'
 import { definirMunicipiosInativos } from '../pages/Integra/dados/municipiosInativos'
@@ -18,9 +20,17 @@ import { definirMunicipiosInativos } from '../pages/Integra/dados/municipiosInat
 // module-level mocks (vi.mock('../config'), injected callbacks) keep working
 // without forcing every file to declare a handler. Flip to 'error' once
 // coverage is broad enough. See v2/docs/TESTING_MSW.md.
-beforeAll(() => server.listen({ onUnhandledRequest: 'bypass' }))
+// O upload com `FormData` do jsdom passa por fora do MSW: ver src/test/formDataDoJsdom.ts.
+let devolverFetch = (): void => undefined
+beforeAll(() => {
+  server.listen({ onUnhandledRequest: 'bypass' })
+  devolverFetch = aceitarFormDataDoJsdom()
+})
 afterEach(() => server.resetHandlers())
-afterAll(() => server.close())
+afterAll(() => {
+  devolverFetch()
+  server.close()
+})
 
 // matchMedia por largura (Programa C, C1): avalia min-width/max-width contra 1280 px por
 // padrão; `definirLarguraTela(px)` (src/test/larguraTela.ts) muda a largura no teste.

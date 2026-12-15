@@ -157,7 +157,8 @@ describe('App.css — foco visível nos links do menu lateral', () => {
     expect(parseFloat(estilo.getPropertyValue('outline-width'))).toBeGreaterThanOrEqual(2);
     // offset negativo: o Sider tem overflow e cortaria um anel por fora
     expect(parseFloat(estilo.getPropertyValue('outline-offset'))).toBeLessThan(0);
-    expect(estilo.getPropertyValue('box-shadow')).toMatch(/^inset /);
+    // `inset` em qualquer posição: o jsdom 31 (como o Chrome) escreve a cor primeiro e o `inset` no fim.
+    expect(estilo.getPropertyValue('box-shadow')).toMatch(/(^|\s)inset(\s|$)/);
     expect(regra(SUBMENU_EM_FOCO)).toBe(estilo); // o título de submenu tem o mesmo anel
   });
 

@@ -4,20 +4,20 @@ Consultado sob demanda pela skill `ci-github-actions`. Nomes (`name:`) e arquivo
 
 ## Backend / orquestração
 
-- **`ci.yaml`** — *CI – Continuous Integration*. Orquestrador. `backend-impact` (gate de impacto) → `lint`, `rbac-lint`, `backend-tests-core` + `backend-tests-devtools` (via reusable; agregados em `[backend] backend tests (runner)`), `backend-migrate-integrity`, `backend-typecheck` (pyright), o agregador `[backend] tests` e o check exigido `[required] backend` (o `docker-parity-backend` roda na CI noturna). Faz `coverage combine` (≥85%) e upload Codecov (guarded por token).
+- **`ci.yaml`** — *CI – Continuous Integration*. Orquestrador. `backend-impact` (gate de impacto) → `lint`, `rbac-lint`, `backend-tests-core` + `backend-tests-devtools` (via reusable; agregados em `[backend] backend tests (runner)`), `backend-migrate-integrity`, `backend-typecheck` (pyright) e o check exigido `[required] backend`, que agrega todos (o `[backend] tests` foi fundido nele em 15/12/2026). Faz `coverage combine` (≥85%) e upload Codecov (guarded por token).
 - **`_backend-test.yml`** — *Backend Test (reusable)*. Consumido pelo `ci.yaml`. Roda `pytest -n auto --dist loadscope`. Input `run_migrations` (default true) gateia o passo `manage.py migrate`; o gate core/devtools passa `run_migrations:false` + `--no-migrations`.
 
 ## Frontend
 
-- **`frontend-ci.yml`** — *frontend-ci*. Portão por pasta (`changes`), `[frontend] build/lint do frontend` (agregador de lint/build e do Vitest do que o PR muda), `[frontend] react doctor quality gate` (exige `--offline`), `[info] lighthouse CI`, o relatório no PR e o check exigido `[required] frontend`.
-- **`ci-noturna.yml`** — *CI noturna* (a cada merge na `main` via `push`, exceto merge só de docs ou de agente (`paths-ignore`, a mesma lista do `deploy.yaml`), mais `schedule` 03:17 como rede e `workflow_dispatch`). Vitest completo em 3 partes com o piso de cobertura, checklist (meta, a11y, security) em 2 partes, docker parity do backend, e2e journeys (informativo, candidato a entrar no veredito) e `[nightly] veredito`, que abre/fecha a issue "CI noturna vermelha". Condição do `promote.yml`.
+- **`frontend-ci.yml`** — *frontend-ci*. Portão por pasta (`changes`), lint/build, o Vitest do que o PR muda, `[frontend] react doctor quality gate` (exige `--offline`) e o check exigido `[required] frontend`, que agrega todos (o `[frontend] build/lint do frontend` foi fundido nele em 15/12/2026). O `size-limit` roda no build e bloqueia; Lighthouse e relatório no PR saíram em 15/12/2026.
+- **`ci-noturna.yml`** — *CI noturna* (a cada merge na `main` via `push`, exceto merge só de docs ou de agente (`paths-ignore`, a mesma lista do `deploy.yaml`), mais `schedule` 03:17 como rede e `workflow_dispatch`). Vitest completo em 3 partes com o piso de cobertura, checklist (meta, a11y, security) em 3 partes e `[nightly] veredito`, que abre/fecha a issue "CI noturna vermelha". Condição do `promote.yml`. O docker parity do backend saiu em 15/12/2026 (o smoke no build cobre a imagem de produção).
 
 ## Segurança / supply-chain
 
-- **`security-scan.yml`** — *Security Scan*. `[weekly] Container Scan` (Trivy; só na rodada semanal, chamado pelo `semanal.yml`, desde o P11 — a cada merge, quem barra é o Trivy do `deploy.yaml`), `[seguranca] Secret Detection` (Gitleaks), Bandit, `[seguranca] Python Dependencies`, `[seguranca] Frontend Dependencies`, `[seguranca] dependency review` (só PR) e `[info] openssf scorecard` (só na rodada semanal), juntados no check exigido `[required] seguranca`. CVE de SO no Trivy → cache-bust `apt/apk upgrade` por `GIT_SHA` no `Dockerfile.prod`. Absorveu o `dependency-review-scorecard.yml` (apagado no Plano 25).
+- **`security-scan.yml`** — *Security Scan*. `[weekly] Container Scan` (Trivy; só na rodada semanal, chamado pelo `semanal.yml`, desde o P11 — a cada merge, quem barra é o Trivy do `deploy.yaml`), `[seguranca] Secret Detection` (Gitleaks), Bandit, `[seguranca] Python Dependencies`, `[seguranca] Frontend Dependencies`, `[seguranca] dependency review` (só PR), juntados no check exigido `[required] seguranca`. Safety e OpenSSF Scorecard saíram em 15/12/2026 (o pip-audit é o gate de CVE Python). CVE de SO no Trivy → cache-bust `apt/apk upgrade` por `GIT_SHA` no `Dockerfile.prod`. Absorveu o `dependency-review-scorecard.yml` (apagado no Plano 25).
 - **`strict-security-headers.yml`** — *Strict Security Headers*. Valida headers de segurança (CSP/HSTS/etc.) da produção, chamado toda semana pelo `semanal.yml` (ou manual); o alvo padrão está no próprio YAML e, sem alvo, falha (não pula).
 - **`semanal.yml`** — *Semanal* (Plano 25). Segunda 06:47 (Fortaleza) e manual: chama o `security-scan.yml` e o `strict-security-headers.yml`, e o `[weekly] veredito` abre ou fecha a issue "Verificação semanal vermelha" pela ação `avisar-falha`. Workflow chamado usa grupo de `concurrency` com nome literal (lá dentro `github.workflow` é o do chamador).
-- **`slsa-provenance.yml`** — *SLSA Provenance and Signing*. Proveniência/assinatura de artefatos.
+- **`slsa-provenance.yml`** — *SLSA Provenance and Signing*. Proveniência/assinatura de artefatos. Só `workflow_call`, chamado pelo job `sign` do `deploy.yaml` (`release: published` e `workflow_dispatch` saíram em 15/12/2026: nunca dispararam com sucesso).
 
 ## Docs / arquitetura
 
@@ -25,14 +25,12 @@ Consultado sob demanda pela skill `ci-github-actions`. Nomes (`name:`) e arquivo
 
 ## Gate de processo / deploy
 
-- **`staging-gate-audit.yml`** — *Staging Gate Evidence*. `[required]`. Roda em todo PR para `main` (sem `paths:`); o escopo é decidido por `v2/infra/scripts/staging-gate-scope.sh` (runtime de backend, frontend `src/`/`public/`/`Dockerfile.prod` e compose/Dockerfile de infra, menos arquivos de teste). O diff é contra o 1º pai do commit de merge (a `main` atual, #2064); sem commit de merge, exige o gate. No escopo, exige os 3 marcadores literais no corpo do PR (ver SKILL.md). Toda edição do PR (`edited`) re-roda, de propósito: pular a edição só de título criaria um check `skipped`, que conta como sucesso e substituiria a rodada vermelha.
-- **`deploy.yaml`** — *Build, sign and release (main)*. Pós-merge: build/scan/push no Docker Hub, **assina** (cosign keyless + SLSA), cria tag imutável + GitHub Release. Merge só de docs ou de agente (`**/*.md`, `docs/`, `v2/docs/`, `.claude/`, `.agents/`, `mkdocs.yml`) não dispara (`paths-ignore`, a mesma lista do push do `ci-noturna.yml`). **NÃO deploya** — o job `deploy` (PUT ao `:9443` público) foi deletado na Fase 4 do ADR-018 (#1516).
+- **`deploy.yaml`** — *Build, sign and release (main)*. Pós-merge: build/scan, smoke das imagens (action `smoke-producao`: o staging gate, antes do push; falhou, não há tag), push no Docker Hub, **assina** (cosign keyless + SLSA), cria tag imutável + GitHub Release. Merge só de docs ou de agente (`**/*.md`, `docs/`, `v2/docs/`, `.claude/`, `.agents/`, `mkdocs.yml`) não dispara (`paths-ignore`, a mesma lista do push do `ci-noturna.yml`). **NÃO deploya** — o job `deploy` (PUT ao `:9443` público) foi deletado na Fase 4 do ADR-018 (#1516).
 - **`promote.yml`** — *Promote*. `workflow_dispatch`, gated no Environment `production` (required reviewer). Resolve tag→digest (com retry: o Docker Hub flaka), exige imagens assinadas (gate duro em `.github/workflows/promote.yml:139`), assina o `production.json` e publica no branch protegido `deploy-pointer`. Na VM01 (systemd ~60s) o `aprender-deployer` **lê e verifica** o ponteiro; quem **aplica** — o `PUT` por digest em `127.0.0.1:9443` — é o `aprender-applier`, o único que detém o token do Portainer. É separação de privilégio (decisão #4 do ADR-018): o deployer parseia dado vindo da internet e por isso **não** tem o token. A confirmação é feita de dentro da VM, o que a torna imune ao *false-red* do `:9443`.
 
 ## Monitoramento (não bloqueia merge)
 
 - **`backend-xdist-canary.yml`** — *Backend xdist Canary (non-blocking)*. 4 matrix runs de `pytest apps` num banco **migrado** (o gate roda `--no-migrations`). O alerta vai para uma issue aberta pelo `github-actions[bot]` com o marcador `<!-- as-xdist-canary -->`: run com falha abre ou comenta; só run completo e limpo da `main`, sem `extra_pytest_args`, fecha.
-- **`frontend-metrics-monthly.yml`** — *frontend-metrics-monthly*. Agendado (dia 1º de cada mês) + `workflow_dispatch`.
 
 (O `agent-browser-smoke.yml` foi removido no #1933, por ser smoke redundante.)
 
@@ -44,3 +42,4 @@ Consultado sob demanda pela skill `ci-github-actions`. Nomes (`name:`) e arquivo
 
 - **`setup-python-deps/action.yml`** — instala deps Python (`requirements*.txt`). **No `BACKEND_IMPACT_REGEX`?** — gap conhecido (#1459): editar essa action sozinha pode dar false-green no gate.
 - **`setup-node-deps/action.yml`** — instala deps Node/npm.
+- **`smoke-producao/action.yml`** — usada pelo `deploy.yaml`: sobe as imagens escaneadas com o compose de staging, migra, roda os 8 checks (`staging-gate.sh --imagens-prontas`) e o `manage.py check` com `.env.prodlike.example`. Substituiu o `staging-gate-audit.yml` e o docker parity da noturna (15/12/2026).

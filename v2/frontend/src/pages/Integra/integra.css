@@ -281,6 +281,17 @@ html:has(.integra) {
 }
 
 /*
+ * Espaço no fim de toda tela para o botão fixo "Dar feedback": rolada até o fim, nada fica embaixo dele. Soma-se ao
+ * espaçamento do miolo (12 px no celular, 24 px no computador) e passa dos 44 px que o botão ocupa. Só na tela: o
+ * papel fica como antes.
+ */
+@media screen {
+  .integra {
+    padding-bottom: 2.5rem;
+  }
+}
+
+/*
  * Impressão e PDF: o aviso "DADOS SIMULADOS" vai na margem de cima de TODA folha. A faixa da tela sai
  * só uma vez, no começo; uma folha do PDF que circule sozinha precisa levar o aviso. A margem da página
  * (e não a faixa com `position: fixed`) não cobre a primeira linha das folhas seguintes.

@@ -110,15 +110,28 @@ async function abrir(dados?: DadosSemaforo, conferir = true): Promise<void> {
 const zona4 = (): HTMLElement => screen.getByRole('region', { name: 'Municípios agrupados pela cor sugerida' });
 const coluna = (cor: 'Vermelho' | 'Amarelo' | 'Verde'): HTMLElement =>
   within(zona4()).getByRole('region', { name: new RegExp(`^${cor} · \\d+$`) });
+/**
+ * O único botão visível dentro de `raiz` cujo texto passa em `casa`. Busca pelo texto, e não pelo papel: o `getByRole`
+ * calcula o nome acessível de todos os botões da tela a cada busca, e só o `cartao` e o `publicar` eram 38% do tempo
+ * deste arquivo (medido em 11/12/2026, Plano 25 F7). Os botões procurados aqui não têm `aria-label`: o nome lido é o
+ * texto. Como o `getByRole`, ignora o que está escondido e falha se não houver exatamente um.
+ */
+function unicoBotao(raiz: HTMLElement, casa: (texto: string) => boolean, oQue: string): HTMLElement {
+  const achados = [...raiz.querySelectorAll('button')].filter(
+    (b) => !b.closest('[hidden], [aria-hidden="true"]') && casa(b.textContent ?? ''),
+  );
+  if (achados.length !== 1) throw new Error(`Esperava um botão ${oQue}; achei ${achados.length}.`);
+  return achados[0]!;
+}
 /** O cartão é um botão; o nome lido começa pelo nome do município. */
-const cartao = (nome: string): HTMLElement => within(zona4()).getByRole('button', { name: new RegExp(`^${nome} `) });
+const cartao = (nome: string): HTMLElement => unicoBotao(zona4(), (t) => t.startsWith(`${nome} `), `com o cartão "${nome}"`);
 /** Clica no "+ N municípios" da coluna, se houver. */
 async function mostrarTudo(user: ReturnType<typeof userEvent.setup>, cor: 'Vermelho' | 'Amarelo' | 'Verde'): Promise<void> {
   const mais = within(coluna(cor)).queryByRole('button', { name: /^\+ \d+ municípios?$/ });
   if (mais) await user.click(mais);
 }
 const decisao = (): HTMLElement => screen.getByRole('region', { name: /^Decisão · / });
-const publicar = (): HTMLElement => screen.getByRole('button', { name: 'Publicar Semáforo' });
+const publicar = (): HTMLElement => unicoBotao(document.body, (t) => t.trim() === 'Publicar Semáforo', '"Publicar Semáforo"');
 const nomesNaColuna = (c: HTMLElement): string[] =>
   within(c)
     .queryAllByRole('button', { name: /-[A-Z]{2} / })

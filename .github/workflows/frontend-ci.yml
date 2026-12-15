@@ -22,7 +22,7 @@ env:
 jobs:
   # Portão por pasta (P11, mudança 1). O workflow roda em todo PR, para os checks exigidos sempre
   # reportarem; os jobs pesados pulam quando o PR não toca o frontend (react-doctor, lint/build,
-  # Vitest dos testes afetados, e2e, lighthouse). O checklist e o Vitest completo rodam na CI
+  # Vitest dos testes afetados). O checklist e o Vitest completo rodam na CI
   # noturna (ci-noturna.yml).
   # Falha fechada: evento que não é PR, SHA ausente ou erro no git diff contam como "mudou tudo";
   # e, se este job falhar, os jobs pesados rodam (condição `needs.changes.result != 'success'`).
@@ -108,7 +108,7 @@ jobs:
         REACT_DOCTOR_MIN_SCORE: '75'
 
   # Lint, build e guards do frontend, em paralelo com as partes do Vitest. Quem bloqueia o merge
-  # é o agregador `build-lint-frontend` (o nome do ruleset), que exige este job verde.
+  # é o `[required] frontend`, que exige este job verde.
   frontend-build:
     name: "[frontend] frontend lint e build"
     runs-on: ubuntu-26.04
@@ -152,37 +152,10 @@ jobs:
       if: ${{ !cancelled() }}
       run: npm run check:unknown-casts
 
-    # Tamanhos em JSON para o relatório no PR (job pr-report). Só observa: o gate
-    # é o "Check bundle sizes" acima, e `continue-on-error` garante que um bug do
-    # relatório nunca deixe este job [required] vermelho. `npx`, não `npm run`:
-    # o banner do npm iria para o stdout e corromperia o JSON.
-    - name: Relatório — tamanhos do bundle em JSON
-      if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-      continue-on-error: true
-      run: npx size-limit --json > "$RUNNER_TEMP/size-limit.json"
-
-    - name: Relatório — upload dos tamanhos
-      if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-      continue-on-error: true
-      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v4
-      with:
-        name: size-limit-report
-        path: ${{ runner.temp }}/size-limit.json
-        if-no-files-found: ignore
-        retention-days: 7
-
-    - name: Upload build artifacts
-      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v4
-      continue-on-error: true
-      with:
-        name: frontend-build
-        path: v2/frontend/dist
-        retention-days: 1
-
   # Vitest no PR (P11): só o que o PR muda. O workflow calcula os arquivos alterados em
-  # v2/frontend contra a mesma base do portão (1º pai do commit de merge) e roda:
-  #   - `vitest related` nos arquivos de src/ (testes que importam o que mudou) e os testes
-  #     alterados diretamente;
+  # v2/frontend contra a mesma base do portão (1º pai do commit de merge) e roda, numa chamada só
+  # de `vitest related` (cada arquivo de teste uma vez):
+  #   - os testes que importam o que mudou em src/ e os testes alterados diretamente;
   #   - sempre, os testes que leem arquivos do disco, que ficam fora do grafo de módulos
   #     (guardas que varrem src/, o seed do backend lido pelo AppRoutes.semRolagemHorizontal).
   # Mudou dependência ou configuração (`toda_suite` do `changes`)? Este job pula e a suíte toda
@@ -235,24 +208,22 @@ jobs:
         printf '%s\n' "$todos" | sed 's/^/  /'
         # Caminhos relativos a v2/frontend; apagados ficam de fora (não há o que importar).
         mapfile -t src < <(git -C "$GITHUB_WORKSPACE" diff --name-only --diff-filter=ACMR "$base" HEAD -- v2/frontend/src | sed 's#^v2/frontend/##')
-        mapfile -t testes < <(printf '%s\n' "${src[@]}" | grep -E '\.(test|spec)\.[jt]sx?$' || true)
-        echo "Arquivos de src/ alterados: ${#src[@]} (testes: ${#testes[@]})"
-        if [ "${#src[@]}" -gt 0 ]; then
-          npx vitest related --run --passWithNoTests "${REPORTERS[@]}" "${src[@]}"
-        fi
-        if [ "${#testes[@]}" -gt 0 ]; then
-          npx vitest run "${REPORTERS[@]}" "${testes[@]}"
-        fi
+        echo "Arquivos de src/ alterados: ${#src[@]}"
         mapfile -t guardas < <(grep -rlE 'readFileSync|readdirSync|import\.meta\.glob|fs/promises' src --include='*.test.ts' --include='*.test.tsx' | sort)
         echo "Testes que leem o disco (rodam sempre): ${#guardas[@]}"
         printf '  %s\n' "${guardas[@]}"
-        if [ "${#guardas[@]}" -gt 0 ]; then
-          npx vitest run "${REPORTERS[@]}" "${guardas[@]}"
+        # Uma chamada só (Plano 25, F3): o `vitest related` roda os testes que importam o que
+        # mudou E os arquivos de teste que recebe, cada um uma vez. Antes eram três chamadas, e o
+        # teste alterado rodava duas vezes (pelo `related` e pela lista explícita): ~6 min a mais
+        # num PR do Semáforo (Comite.test.tsx, 361 s + 365 s no job 149505252306).
+        alvos=("${src[@]}" "${guardas[@]}")
+        if [ "${#alvos[@]}" -gt 0 ]; then
+          npx vitest related --run --passWithNoTests "${REPORTERS[@]}" "${alvos[@]}"
         fi
 
   # Suíte toda do Vitest no PR, em partes, quando mudou dependência ou configuração (ex.: PR do
   # Dependabot) ou quando o `changes` falhou (falha fechada). Sem cobertura: o piso vale na CI
-  # noturna. O agregador `build/lint do frontend` exige esta matrix OU o job dos afetados.
+  # noturna. O `[required] frontend` exige esta matrix OU o job dos afetados.
   frontend-unit-completo:
     name: "[frontend] frontend unit completo (parte ${{ matrix.shard }}/${{ strategy.job-total }})"
     runs-on: ubuntu-26.04
@@ -276,25 +247,26 @@ jobs:
     - name: Vitest (parte ${{ matrix.shard }}/${{ strategy.job-total }})
       run: npx vitest run --reporter=default --reporter=github-actions --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
-  # Check do ruleset. `always()`: para o GitHub, job pulado conta como sucesso, então este job
-  # precisa rodar sempre e reprovar quando lint/build ou o Vitest falharam, foram cancelados ou
-  # pulados sem motivo. Não trocar por `!cancelled()`: com o run cancelado, o agregador ficaria
-  # pulado (= sucesso).
-  build-lint-frontend:
-    name: "[frontend] build/lint do frontend"
+  # Check único do frontend no ruleset (Plano 25; o agregador `build/lint do frontend` foi fundido
+  # aqui em 15/12/2026). `always()`: para o GitHub, job pulado conta como sucesso, então este job
+  # precisa rodar sempre e reprovar quando lint/build, o Vitest ou o react-doctor falharam, foram
+  # cancelados ou pulados sem motivo. Não trocar por `!cancelled()`: com o run cancelado, ele
+  # ficaria pulado (= sucesso).
+  frontend:
+    name: "[required] frontend"
     runs-on: ubuntu-26.04
-    timeout-minutes: 5
-    needs: [changes, frontend-build, frontend-unit, frontend-unit-completo]
+    timeout-minutes: 3
+    needs: [changes, frontend-build, frontend-unit, frontend-unit-completo, react-doctor]
     if: ${{ always() }}
 
     steps:
     # Três caminhos, decididos pelo `changes`:
-    #   - PR sem frontend (changes ok, frontend=false): lint/build e os dois Vitest pulados;
-    #   - dependência/configuração mudou, ou o changes falhou: lint/build e a suíte toda verdes,
-    #     e o Vitest dos afetados pulado;
-    #   - senão: lint/build e o Vitest dos afetados verdes, e a suíte toda pulada.
+    #   - PR sem frontend (changes ok, frontend=false): lint/build, os dois Vitest e o react-doctor pulados;
+    #   - dependência/configuração mudou, ou o changes falhou: lint/build, a suíte toda e o
+    #     react-doctor verdes, e o Vitest dos afetados pulado;
+    #   - senão: lint/build, o Vitest dos afetados e o react-doctor verdes, e a suíte toda pulada.
     # Qualquer outra combinação reprova.
-    - name: Conferir lint/build e o Vitest
+    - name: Conferir lint/build, o Vitest e o react-doctor
       env:
         CHANGES: ${{ needs.changes.result }}
         FRONTEND: ${{ needs.changes.outputs.frontend }}
@@ -302,18 +274,24 @@ jobs:
         BUILD: ${{ needs.frontend-build.result }}
         UNIT: ${{ needs.frontend-unit.result }}
         COMPLETO: ${{ needs.frontend-unit-completo.result }}
+        DOCTOR: ${{ needs.react-doctor.result }}
       run: |
         echo "changes: $CHANGES (frontend=$FRONTEND, toda_suite=$TODA)"
         echo "frontend lint e build: $BUILD"
         echo "frontend unit (afetados): $UNIT"
         echo "frontend unit completo (todas as partes): $COMPLETO"
+        echo "react-doctor: $DOCTOR"
         if [ "$CHANGES" = "success" ] && [ "$FRONTEND" = "false" ]; then
-          if [ "$BUILD" != "skipped" ] || [ "$UNIT" != "skipped" ] || [ "$COMPLETO" != "skipped" ]; then
-            echo "::error::PR sem frontend, mas algum job do frontend não foi pulado (build=$BUILD, afetados=$UNIT, completo=$COMPLETO)."
+          if [ "$BUILD" != "skipped" ] || [ "$UNIT" != "skipped" ] || [ "$COMPLETO" != "skipped" ] || [ "$DOCTOR" != "skipped" ]; then
+            echo "::error::PR sem frontend, mas algum job do frontend não foi pulado (build=$BUILD, afetados=$UNIT, completo=$COMPLETO, react-doctor=$DOCTOR)."
             exit 1
           fi
-          echo "PR sem frontend: lint/build e Vitest pulados."
+          echo "PR sem frontend: lint/build, Vitest e react-doctor pulados."
           exit 0
+        fi
+        if [ "$DOCTOR" != "success" ]; then
+          echo "::error::react-doctor precisa de success (veio $DOCTOR)."
+          exit 1
         fi
         if [ "$CHANGES" != "success" ] || [ "$TODA" = "true" ]; then
           if [ "$BUILD" = "success" ] && [ "$COMPLETO" = "success" ] && [ "$UNIT" = "skipped" ]; then
@@ -328,155 +306,4 @@ jobs:
           exit 0
         fi
         echo "::error::Era para rodar o Vitest dos afetados (build=$BUILD, afetados=$UNIT, completo=$COMPLETO)."
-        exit 1
-
-  lighthouse-ci:
-    name: "[info] lighthouse CI"
-    runs-on: ubuntu-26.04
-    needs: [frontend-build, changes]
-    if: github.event_name == 'pull_request' && needs.changes.outputs.frontend == 'true'
-    timeout-minutes: 12
-
-    defaults:
-      run:
-        working-directory: v2/frontend
-
-    steps:
-    - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v4
-
-    - uses: ./.github/actions/setup-node-deps
-
-    - name: Setup Chrome
-      id: setup-chrome
-      uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4 # v2.2.0
-      with:
-        chrome-version: stable
-
-    - name: Download build artifacts
-      uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
-      with:
-        name: frontend-build
-        path: v2/frontend/dist
-        digest-mismatch: warn
-
-    - name: Run Lighthouse CI
-      run: npm run lighthouse:ci
-      env:
-        CHROME_PATH: ${{ steps.setup-chrome.outputs.chrome-path }}
-      continue-on-error: true
-
-    - name: Upload Lighthouse results
-      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v4
-      if: always()
-      continue-on-error: true
-      with:
-        name: lighthouse-results
-        path: v2/frontend/.lighthouseci
-        if-no-files-found: ignore
-        include-hidden-files: true
-        retention-days: 7
-
-  # Um comentário por PR com size-limit e Lighthouse, atualizado a cada push
-  # (acha o próprio comentário pelo MARKER). Antes os dois só existiam no log e
-  # no artefato — o Lighthouse reprovava calado sob `continue-on-error`.
-  # `!cancelled()`: sai mesmo se build ou Lighthouse falharem; o que faltar vira
-  # "Indisponível" no relatório. Dados do evento só via `env:`.
-  pr-report:
-    name: "[info] frontend PR report"
-    runs-on: ubuntu-26.04
-    timeout-minutes: 5
-    needs: [changes, frontend-build, lighthouse-ci]
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.frontend == 'true' }}
-    permissions:
-      contents: read
-      pull-requests: write
-    env:
-      # Igual à 1ª linha que v2/frontend/scripts/pr-report.mjs imprime (o
-      # auto-teste do script confere).
-      MARKER: '<!-- as-frontend-report -->'
-
-    steps:
-    - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v4
-      with:
-        # .github/workflows: o auto-teste confere o MARKER dos workflows contra o script.
-        sparse-checkout: |
-          v2/frontend/scripts
-          .github/workflows
-        persist-credentials: false
-
-    - name: Download size-limit report
-      uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
-      continue-on-error: true
-      with:
-        name: size-limit-report
-        path: ${{ runner.temp }}/size
-
-    - name: Download Lighthouse results
-      uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
-      continue-on-error: true
-      with:
-        name: lighthouse-results
-        path: ${{ runner.temp }}/lighthouse
-
-    - name: Montar relatório
-      env:
-        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-      run: |
-        node v2/frontend/scripts/pr-report.mjs \
-          "$RUNNER_TEMP/size/size-limit.json" \
-          "$RUNNER_TEMP/lighthouse/summary.json" > report.md
-        cat report.md >> "$GITHUB_STEP_SUMMARY"
-
-    # PR de fork e do Dependabot recebem token só-leitura: o comentário falharia.
-    # Sem continue-on-error: se comentar quebrar, o job mostra.
-    - name: Comentar no PR (cria ou atualiza)
-      if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
-      shell: bash
-      env:
-        GH_TOKEN: ${{ github.token }}
-        PR: ${{ github.event.pull_request.number }}
-      run: |
-        ids="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/comments?per_page=100" \
-          --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | contains(env.MARKER))) | .id')"
-        id="$(printf '%s\n' "$ids" | head -n 1)"
-        if [ -n "$id" ]; then
-          gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@report.md > /dev/null
-          echo "Comentário $id atualizado."
-        else
-          gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F body=@report.md > /dev/null
-          echo "Comentário criado."
-        fi
-
-    - name: Auto-teste do relatório
-      if: ${{ !cancelled() }}
-      run: node --test v2/frontend/scripts/pr-report.test.mjs
-
-  # Check único do frontend (Plano 25): o ruleset passa a exigir só este, e não mais `build/lint
-  # do frontend` e `react doctor quality gate` separados. O react-doctor só pode vir pulado quando
-  # o `changes` terminou bem e disse "sem frontend".
-  frontend:
-    name: "[required] frontend"
-    runs-on: ubuntu-26.04
-    timeout-minutes: 3
-    needs: [changes, build-lint-frontend, react-doctor]
-    if: ${{ always() }}
-    steps:
-    - name: Conferir os gates do frontend
-      env:
-        CHANGES: ${{ needs.changes.result }}
-        FRONTEND: ${{ needs.changes.outputs.frontend }}
-        BUILD_LINT: ${{ needs.build-lint-frontend.result }}
-        DOCTOR: ${{ needs.react-doctor.result }}
-      run: |
-        echo "changes: $CHANGES (frontend=$FRONTEND) | build/lint: $BUILD_LINT | react-doctor: $DOCTOR"
-        if [ "$BUILD_LINT" != "success" ]; then
-          echo "::error::build/lint do frontend precisa de success (veio $BUILD_LINT)."
-          exit 1
-        fi
-        if [ "$DOCTOR" = "success" ]; then exit 0; fi
-        if [ "$DOCTOR" = "skipped" ] && [ "$CHANGES" = "success" ] && [ "$FRONTEND" = "false" ]; then
-          echo "PR sem frontend: react-doctor pulado."
-          exit 0
-        fi
-        echo "::error::react-doctor veio $DOCTOR sem motivo para pular."
         exit 1

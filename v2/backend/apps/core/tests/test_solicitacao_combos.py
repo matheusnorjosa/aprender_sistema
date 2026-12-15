@@ -27,7 +27,7 @@ from rest_framework.test import APIClient
 
 import pytest
 
-from apps.core.models import Gerencia, Municipio, Projeto, Solicitacao, Usuario
+from apps.core.models import DATCompra, Gerencia, Municipio, Projeto, Solicitacao, Usuario
 from apps.core.services.solicitacao_projetos import COMBOS_DE_PROJETOS, MSG_NAO_E_COMBO, combo_nao_permitido
 from apps.core.tests.factories import (
     GerenciaFactory,
@@ -385,6 +385,74 @@ class TestLookup:
 
     def test_mais_de_um_id_devolve_vazio(self, coord, cat):
         assert self._parceiros(coord, f"{cat[UDT].id},{cat[CATAVENTOS].id}") == set()
+
+
+def _lista(user, **params: str) -> list[dict[str, Any]]:
+    return _client(user).get("/api/lookup/projetos/", params).json()
+
+
+def _combos(itens: list[dict[str, Any]]) -> list[str]:
+    return [i["label"] for i in itens if i["kind"] == "combo"]
+
+
+class TestLookupParaCriacao:
+    """`para_criacao=true`, o campo Projeto da Nova Solicitação (14/12/2026): os combos vêm como opção "A + B" e os
+    cadastros antigos que juntavam os dois num só saem. Sem o parâmetro, a lista é a de sempre."""
+
+    def test_os_combos_viram_opcao_e_os_projetos_sozinhos_continuam(self, coord, cat):
+        itens = _lista(coord, para_criacao="true", com_compra="true")
+
+        assert _combos(itens) == [f"{a} + {b}" for a, b in COMBOS]
+        primeiro = next(i for i in itens if i["label"] == f"{UDT} + {CATAVENTOS}")
+        assert [(p["id"], p["label"], p["fluxo"]) for p in primeiro["projetos"]] == [
+            (cat[UDT].id, UDT, "SUPER"),
+            (cat[CATAVENTOS].id, CATAVENTOS, "SUPER"),
+        ]
+        assert {i["id"] for i in itens if i["kind"] == "projeto"} == {p.id for p in cat.values()}
+
+    @pytest.mark.parametrize(
+        "nome",
+        ["NL E AMMA PORT E MAT", "NL E AMMA PORT E MAT 1", "nl e amma port e mat 2", "Uni Duni Te / Miudezas"],
+    )
+    def test_cadastro_antigo_de_combo_sai_so_do_campo_de_criacao(self, coord, g, m, cat, nome):
+        antigo = ProjetoFactory(nome=nome, gerencia=g, fluxo="SUPER")
+        liberar_par(m, antigo)
+
+        assert antigo.id not in {i["id"] for i in _lista(coord, para_criacao="true")}
+        assert antigo.id in {i["id"] for i in _lista(coord)}
+        antigo.refresh_from_db()
+        assert antigo.ativo
+
+    def test_sem_o_parametro_nao_ha_combo(self, coord, cat):
+        assert _combos(_lista(coord)) == []
+
+    @pytest.mark.parametrize("motivo", ["inativo", "serie", "sem_compra", "outro_fluxo"])
+    def test_combo_so_aparece_quando_os_dois_podem_ser_escolhidos(self, coord, cat, motivo):
+        alvo = cat[CATAVENTOS]
+        if motivo == "sem_compra":
+            DATCompra.objects.filter(projeto=alvo).update(ativo=False)
+        else:
+            mudanca = {"inativo": {"ativo": False}, "serie": {"eh_serie": True}, "outro_fluxo": {"fluxo": "NAO_SUPER"}}
+            Projeto.objects.filter(pk=alvo.pk).update(**mudanca[motivo])
+
+        combos = _combos(_lista(coord, para_criacao="true", com_compra="true"))
+
+        assert combos == [f"{UDT} + {MIUDEZAS}", f"{NOVO_LENDO} + {AMMA}"]
+
+    def test_outra_gerencia_nao_forma_combo_nem_para_o_superusuario(self, cat):
+        Projeto.objects.filter(pk=cat[CATAVENTOS].pk).update(gerencia=GerenciaFactory())
+
+        combos = _combos(_lista(UsuarioFactory(is_superuser=True), para_criacao="true"))
+
+        assert combos == [f"{UDT} + {MIUDEZAS}", f"{NOVO_LENDO} + {AMMA}"]
+
+    def test_quem_nao_tem_papel_na_gerencia_nao_ve_o_combo(self, cat):
+        assert _combos(_lista(UsuarioFactory(), para_criacao="true")) == []
+
+    def test_a_busca_acha_o_combo_por_qualquer_um_dos_nomes(self, coord, cat):
+        itens = _lista(coord, para_criacao="true", q="catav")
+
+        assert [i["label"] for i in itens] == [f"{UDT} + {CATAVENTOS}", CATAVENTOS]
 
 
 def _check_dois_projetos() -> dict:

@@ -14,7 +14,6 @@ const PerfilPage = lazy(() => import('../pages/Perfil/PerfilPage'));
 const PoliticaPrivacidadePage = lazy(() => import('../pages/Politica/PoliticaPrivacidadePage'));
 const NewSolicitacaoWizard = lazy(() => import('../pages/Solicitacoes/NewSolicitacaoWizard'));
 const EditSolicitacaoPage = lazy(() => import('../pages/Solicitacoes/EditSolicitacaoPage'));
-const MySolicitacoesPage = lazy(() => import('../pages/Solicitacoes/MySolicitacoesPage'));
 const PublicacaoSetorPage = lazy(() => import('../pages/Solicitacoes/PublicacaoSetorPage'));
 const MeusEventosPage = lazy(() => import('../pages/MeusEventos/MeusEventosPage'));
 const ApprovalsPage = lazy(() => import('../pages/Aprovacoes/ApprovalsPage'));
@@ -98,7 +97,9 @@ export function AppRoutes({ user }: AppRoutesProps): JSX.Element {
 
         {/* === Solicitações (agrupamento — Epic 3, Issue #1227) === */}
         {/* Páginas pré-existentes mantidas */}
-        <Route path="/solicitacoes/minhas" element={<RequirePolicy policy="create_solicitation" policies={policies}><MySolicitacoesPage /></RequirePolicy>} />
+        {/* Endereço antigo de Minhas Solicitações (14/12/2026): segue com a trava de antes
+            (create_solicitation) e a página leva para /solicitacoes/meus-eventos, com a busca do endereço. */}
+        <Route path="/solicitacoes/minhas" element={<RequirePolicy policy="create_solicitation" policies={policies}><MeusEventosPage /></RequirePolicy>} />
         <Route path="/solicitacoes/nova" element={<RequirePolicy policy="create_solicitation" policies={policies}><NewSolicitacaoWizard /></RequirePolicy>} />
         {/* #1656: Apoio de Coordenação publica no Google Agenda os aprovados do próprio setor
             (mesma policy da API; use_gcal/Pré-agenda não dão acesso). */}

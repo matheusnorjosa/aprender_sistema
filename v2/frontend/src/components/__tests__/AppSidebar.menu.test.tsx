@@ -98,7 +98,7 @@ type DashboardsChild = (typeof DASHBOARDS_CHILDREN)[number];
 
 const DAT_CHILDREN = ['Administração', 'Cadastros', 'Importações', 'Registros de Turmas', 'Feedbacks'] as const;
 const CONTROLE_CHILDREN = ['Ações', 'Compras', 'Coordenadores', 'Plano Anual', 'Pré-agenda'] as const;
-const SOLICITACOES_CHILDREN = ['Minhas Solicitações', 'Nova Solicitação', 'Publicar na agenda'] as const;
+const SOLICITACOES_CHILDREN = ['Nova Solicitação', 'Publicar na agenda'] as const;
 
 interface ActorSnapshot {
   actor: NomeDoAtor;
@@ -140,13 +140,14 @@ const ACTORS: ActorSnapshot[] = [
       'Solicitações',
     ],
     // Sem Dashboard Geral (view_overview_dashboard é da Diretoria). O seed dá view_map_metrics ao DAT.
-    expectedDashboardsChildren: ['Dashboard Compras', 'Dashboard Equipe', 'Dashboard GCal', 'Mapa do Brasil'],
+    // 11/12/2026: o Dashboard GCal é só do superusuário.
+    expectedDashboardsChildren: ['Dashboard Compras', 'Dashboard Equipe', 'Mapa do Brasil'],
     // Importação pela tela é só do superusuário (decisão do dono, 02/10/2026).
     // Feedbacks (11/11/2026): manage_admin_registries, como o resto do submenu.
     expectedDatChildren: ['Administração', 'Cadastros', 'Registros de Turmas', 'Feedbacks'],
     expectedControleChildren: TODO_O_CONTROLE,
     // Sem "Publicar na agenda" (é da Apoio de Coordenação, `publish_setor_solicitacao`).
-    expectedSolicitacoesChildren: ['Minhas Solicitações', 'Nova Solicitação'],
+    expectedSolicitacoesChildren: ['Nova Solicitação'],
   },
   {
     // PR 12a: vínculo EQUIPE na gerência CONTROLE; o pacote aprova (D1 de 06/10).
@@ -162,7 +163,7 @@ const ACTORS: ActorSnapshot[] = [
       'Grade Mensal',
     ],
     // 09/11/2026 (decisão do dono): view_compras_pendencias sem o dashboard → só as pendências.
-    expectedDashboardsChildren: ['Pendências de compras', 'Dashboard GCal'],
+    expectedDashboardsChildren: ['Pendências de compras'],
     expectedDatChildren: [],
     expectedControleChildren: TODO_O_CONTROLE,
     expectedSolicitacoesChildren: [],
@@ -193,7 +194,7 @@ const ACTORS: ActorSnapshot[] = [
     expectedDashboardsChildren: [],
     expectedDatChildren: [],
     expectedControleChildren: [],
-    expectedSolicitacoesChildren: ['Minhas Solicitações', 'Nova Solicitação'],
+    expectedSolicitacoesChildren: ['Nova Solicitação'],
   },
   {
     actor: 'Gerente pedagógico (Vidas)',
@@ -208,7 +209,7 @@ const ACTORS: ActorSnapshot[] = [
     expectedDashboardsChildren: [],
     expectedDatChildren: [],
     expectedControleChildren: [],
-    expectedSolicitacoesChildren: ['Minhas Solicitações', 'Nova Solicitação'],
+    expectedSolicitacoesChildren: ['Nova Solicitação'],
   },
   {
     actor: 'Coordenador',
@@ -223,7 +224,7 @@ const ACTORS: ActorSnapshot[] = [
     expectedDashboardsChildren: [],
     expectedDatChildren: [],
     expectedControleChildren: [],
-    expectedSolicitacoesChildren: ['Minhas Solicitações', 'Nova Solicitação'],
+    expectedSolicitacoesChildren: ['Nova Solicitação'],
   },
   {
     actor: 'Apoio de Coordenação',
@@ -263,7 +264,7 @@ const ACTORS: ActorSnapshot[] = [
       'Grade Mensal',
     ],
     // 09/11/2026 (decisão do dono): view_compras_pendencias sem o dashboard → só as pendências.
-    expectedDashboardsChildren: ['Pendências de compras', 'Dashboard GCal'],
+    expectedDashboardsChildren: ['Pendências de compras'],
     expectedDatChildren: [],
     expectedControleChildren: TODO_O_CONTROLE,
     expectedSolicitacoesChildren: [],
@@ -462,7 +463,7 @@ describe('AppSidebar — personas por vínculo ≡ grupo (PR 7)', () => {
 describe('AppSidebar — "Publicar na agenda" (#1656)', () => {
   const APOIO_POLICIES = ['create_solicitation', 'publish_setor_solicitacao'];
 
-  test('Apoio de Coordenação vê Minhas, Nova e Publicar na agenda (→ /solicitacoes/publicacao)', () => {
+  test('Apoio de Coordenação vê Nova e Publicar na agenda (→ /solicitacoes/publicacao)', () => {
     renderSidebar(APOIO_POLICIES);
     expect(getSolicitacoesChildren()).toEqual(SOLICITACOES_CHILDREN);
     expect(
@@ -470,9 +471,9 @@ describe('AppSidebar — "Publicar na agenda" (#1656)', () => {
     ).toBe('/solicitacoes/publicacao');
   });
 
-  test('Coordenador (só create_solicitation) continua com Minhas e Nova', () => {
+  test('Coordenador (só create_solicitation) continua com Nova', () => {
     renderSidebar(['create_solicitation']);
-    expect(getSolicitacoesChildren()).toEqual(['Minhas Solicitações', 'Nova Solicitação']);
+    expect(getSolicitacoesChildren()).toEqual(['Nova Solicitação']);
   });
 
   test('só publish_setor_solicitacao: o submenu aparece, só com Publicar na agenda', () => {

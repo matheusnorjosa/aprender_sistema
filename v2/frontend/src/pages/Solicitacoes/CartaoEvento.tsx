@@ -4,10 +4,9 @@
  * Linha 1: Projeto | Tipo de Evento | Nº da formação | Município. Depois, os horários
  * (`HorarioDoEvento`: Data | Início | Fim; Formadores | Coordenador(es), com "vai
  * acompanhar?"; a pergunta de avaliar o formador) e "+ horário" (decisão do dono, 03/11/2026: cada
- * horário vira um evento separado no Google; o que fica fora dos horários se preenche uma vez). O
- * resto (tipo, segmento, local, observações, online) fica em "Mais detalhes": recolhido, mas montado,
- * para os limites de tamanho valerem mesmo fechado. No celular os campos empilham; nenhuma linha passa
- * da largura da tela.
+ * horário vira um evento separado no Google; o que fica fora dos horários se preenche uma vez). Por
+ * fim, Tipo | Segmento | Local do Evento | Evento online, e Observações, sempre à vista (14/12/2026).
+ * No celular os campos empilham; nenhuma linha passa da largura da tela.
  *
  * Controlado: os dados vêm da página (`dados`) e cada mudança volta por `onChange` (o que é do
  * evento) ou `onChangeHorario`. O Form do antd do cartão (nome `evento-<chave>`, que prefixa os ids)
@@ -19,7 +18,6 @@
  */
 
 import {
-  Fragment,
   useCallback,
   useEffect,
   useImperativeHandle,
@@ -31,7 +29,6 @@ import {
   type ReactNode,
   type Ref,
 } from 'react';
-import { flushSync } from 'react-dom';
 // antd - direct imports for tree-shaking (Issue #424)
 import Button from 'antd/es/button';
 import Form from 'antd/es/form';
@@ -39,13 +36,12 @@ import Input from 'antd/es/input';
 import Alert from 'antd/es/alert';
 import Checkbox from 'antd/es/checkbox';
 import type { CheckboxChangeEvent } from 'antd/es/checkbox';
-import Collapse from 'antd/es/collapse';
 import Modal from 'antd/es/modal';
+import theme from 'antd/es/theme';
 import Typography from 'antd/es/typography';
 // icons - direct imports for tree-shaking (Issue #425)
 import ExclamationCircleOutlined from '@ant-design/icons/ExclamationCircleOutlined';
 import PlusOutlined from '@ant-design/icons/PlusOutlined';
-import RightOutlined from '@ant-design/icons/RightOutlined';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
@@ -57,7 +53,6 @@ import {
   type LookupItem,
 } from '../../api/lookup';
 import ComboBox from '../../components/ComboBox';
-import { AJUDA_DO_COMBO, useTemParceiroDeCombo } from './combo';
 import logger from '../../utils/logger';
 import type { ErroDoEventoNoLote } from '../../api/solicitacoes';
 import HorarioDoEvento, { type ErrosDoHorario, type HorarioDoEventoHandle, type Problema } from './HorarioDoEvento';
@@ -73,6 +68,7 @@ import {
   perguntaAvaliarDo,
   separarErrosDoServidor,
   TEXTO_DO_LIMITE,
+  tipoEhOnline,
   type ComboBoxValue,
   type FormDataType,
   type Horario,
@@ -84,13 +80,10 @@ dayjs.extend(timezone);
 dayjs.tz.setDefault('America/Fortaleza');
 
 const { TextArea } = Input;
-const { Title, Text } = Typography;
+const { Title } = Typography;
 
 /** Ordem dos campos do evento na tela (a do resumo e a do foco). */
 const ORDEM_DA_TELA = ORDEM_DO_CARTAO;
-
-/** Campos dentro de "Mais detalhes": com erro num deles, a seção abre antes do foco. */
-const CAMPOS_DOS_DETALHES = new Set(['tipo', 'segmento', 'local', 'observacoes', 'is_online']);
 
 /** Um motivo de o evento não poder ser criado: de um horário (a chave dele) ou do evento (null). */
 export interface MotivoDoCartao {
@@ -108,8 +101,8 @@ interface ErrosDoCartao {
 /** O que a página pede ao cartão. */
 export interface CartaoEventoHandle {
   /**
-   * Confere os campos do evento e os de cada horário. Com `focar`, leva o foco ao primeiro problema
-   * (abrindo "Mais detalhes" se ele estiver lá). Devolve os motivos na ordem da tela; vazio = pode enviar.
+   * Confere os campos do evento e os de cada horário. Com `focar`, leva o foco ao primeiro problema.
+   * Devolve os motivos na ordem da tela; vazio = pode enviar.
    */
   validar: (opcoes: { focar: boolean }) => Promise<MotivoDoCartao[]>;
   /**
@@ -173,9 +166,8 @@ export default function CartaoEvento({
 }: CartaoEventoProps): JSX.Element {
   const [form] = Form.useForm();
   const [municipioLookupHasResults, setMunicipioLookupHasResults] = useState<boolean | null>(null);
-  const [detalhesAbertos, setDetalhesAbertos] = useState(false);
   const horarios = useRef(new Map<number, HorarioDoEventoHandle>());
-  // Horários que o conflito de agenda barra: enquanto houver um, o cartão não mostra a "Situação".
+  // Horários que o conflito de agenda barra: enquanto houver um, o cartão não mostra o "Sem municípios com compra".
   const [barrados, setBarrados] = useState<Record<number, boolean>>({});
   const travar = useCallback(
     (chaveDoHorario: number, idDoMotivo: string | null, barrado: boolean): void => {
@@ -219,25 +211,22 @@ export default function CartaoEvento({
 
   const handleProjetoChange = (value: ComboBoxValue | null): void => {
     reconferencia.current += 1;
-    // Combo (#2036): tirar o 1º sobe o 2º. É da mesma gerência, então pessoas e município ficam. O `null` do 1º
-    // só chega ao sair da caixa vazia (`tiraSoAoSair`): apagar o texto para buscar outro não sobe o 2º.
-    if (!value && dados.projeto_2) {
-      const sobe = dados.projeto_2;
-      mudar({ projeto: sobe, projeto_2: null });
-      form.setFieldsValue({ projeto: sobe, projeto_2: null });
-      reconferirMunicipio(sobe, null);
-      return;
-    }
-    const projetoChanged = dados.projeto?.id !== value?.id;
+    // Combo (#2036): a opção "A + B" traz os dois (quem diz quais existem é o servidor); um projeto sozinho
+    // tira o 2º.
+    const [projeto = null, projeto2 = null] = value?.projetos ?? (value ? [value] : []);
+    const antes = [dados.projeto?.id, dados.projeto_2?.id];
+    // Entrar num combo ou sair dele mantém um projeto, e então a gerência: pessoas e município ficam.
+    const projetoChanged = projeto
+      ? ![projeto, projeto2].some((p) => p && antes.includes(p.id))
+      : dados.projeto != null;
     // Trocar o projeto pode trocar a gerência (PR 9, P9-5: só entram pessoas da gerência do projeto):
     // formadores, coordenadores e a resposta de avaliar escolhidos para o projeto anterior saem, em
     // todos os horários.
     mudar({
-      projeto: value,
+      projeto,
+      projeto_2: projeto2,
       ...(projetoChanged
         ? {
-            // O 2º só vale com o 1º que o escolheu (mesma gerência e mesmo fluxo).
-            projeto_2: null,
             municipio: null,
             horarios: dados.horarios.map((h) => ({
               ...h,
@@ -252,15 +241,24 @@ export default function CartaoEvento({
         : {}),
     });
     if (projetoChanged) {
-      form.setFieldsValue({ municipio: null, projeto_2: null });
+      form.setFieldsValue({ municipio: null });
       horarios.current.forEach((h) => h.limparPessoas());
       setMunicipioLookupHasResults(null);
+    } else if (projeto) {
+      reconferirMunicipio(projeto, projeto2);
     }
   };
 
-  const handleProjeto2Change = (value: ComboBoxValue | null): void => {
-    mudar({ projeto_2: value });
-    if (dados.projeto) reconferirMunicipio(dados.projeto, value);
+  // O tipo "Online" marca o Meet e outro tipo desmarca; só quando o tipo muda, então a marcação feita à mão
+  // fica. O Form guarda o `checked` da caixa: sem o `setFieldsValue` ela não muda na tela.
+  const handleTipoEventoChange = (value: ComboBoxValue | null): void => {
+    if (value?.id === dados.tipoEvento?.id) {
+      mudar({ tipoEvento: value });
+      return;
+    }
+    const online = tipoEhOnline(value);
+    form.setFieldsValue({ is_online: online });
+    mudar({ tipoEvento: value, is_online: online });
   };
 
   const projetoId = dados.projeto?.id;
@@ -285,19 +283,13 @@ export default function CartaoEvento({
   }, [projetoId, projeto2Id, dispensaCompra]);
   const semCompra = !dispensaCompra && dados.municipio?.sem_compra === true;
 
-  // Regra da compra: projeto sem compra que o libere ("em espera") some da lista.
+  // Regra da compra: projeto sem compra que o libere ("em espera") some da lista. `para_criacao`: o servidor
+  // põe os combos como opção "A + B" e tira os cadastros antigos deles.
   const lookupProjetosElegiveis = useCallback(
-    (q: string): Promise<LookupItem[]> => lookupProjetos(q, dispensaCompra ? {} : { com_compra: true }),
+    (q: string): Promise<LookupItem[]> =>
+      lookupProjetos(q, { ...(dispensaCompra ? {} : { com_compra: true }), para_criacao: true }),
     [dispensaCompra],
   );
-  // Combo (VIR-17 F): o 2º só pode ser o parceiro do combo do 1º (o servidor filtra), e o campo só aparece
-  // quando há parceiro.
-  const lookupProjetosCompativeis = useCallback(
-    (q: string): Promise<LookupItem[]> =>
-      lookupProjetos(q, dispensaCompra ? { mesmo_grupo_de: projetoId } : { com_compra: true, mesmo_grupo_de: projetoId }),
-    [dispensaCompra, projetoId],
-  );
-  const temParceiroDeCombo = useTemParceiroDeCombo(lookupProjetosCompativeis, projetoId);
 
   // CON-09: com tipo de formação (marca do servidor) o "Nº da formação" é obrigatório. Trocar o tipo reconfere o
   // número que já mostra erro: o obrigatório pode ter saído.
@@ -336,8 +328,6 @@ export default function CartaoEvento({
       if (primeiro.horario !== null) {
         horarios.current.get(primeiro.horario)?.focar(campo);
       } else {
-        // Campo escondido não recebe foco: abre "Mais detalhes" antes de focar.
-        if (CAMPOS_DOS_DETALHES.has(campo)) flushSync(() => setDetalhesAbertos(true));
         form.scrollToField(campo, { block: 'center', focus: true });
         // O antd não foca a caixa de marcar pelo id do Form.Item: o foco vai a ela.
         const elemento = document.getElementById(`evento-${chave}_${campo}`);
@@ -402,6 +392,8 @@ export default function CartaoEvento({
   }, [errosDoEnvio, form]);
 
   const idTitulo = `evento-${chave}-titulo`;
+  const idDicaHorario = `evento-${chave}-dica-horario`;
+  const { token } = theme.useToken();
   const variosHorarios = dados.horarios.length > 1;
   useImperativeHandle(ref, () => ({
     validar,
@@ -411,16 +403,6 @@ export default function CartaoEvento({
     },
     focarData: (horario: number) => horarios.current.get(horario)?.focarData(),
   }));
-
-  // Situação do evento, em texto fixo (sem região viva por cartão): o fluxo de aprovação e a compra.
-  // Sem compra no município, vai para aprovação em qualquer fluxo (pedido do dono, 03/11/2026).
-  const situacao: string[] = [
-    ...(dados.projeto?.fluxo === 'SUPER' || semCompra ? ['Vai para aprovação'] : []),
-    ...(dados.projeto?.fluxo === 'NAO_SUPER' && !semCompra ? ['Aprovado na hora'] : []),
-    ...(!dispensaCompra && dados.projeto && municipioLookupHasResults === false
-      ? ['Sem municípios com compra para este projeto']
-      : []),
-  ];
 
   // "Remover": evento em branco sai direto; preenchido pergunta antes num diálogo de verdade
   // (role=dialog, foco preso, Esc em qualquer ponto e o foco de volta ao "Remover" ao fechar), que
@@ -510,24 +492,10 @@ export default function CartaoEvento({
                 value={dados.projeto}
                 placeholder="Busque ou selecione um projeto"
                 oQueCarrega="os projetos"
-                // Só com 2º a caixa vazia espera a saída (o 2º sobe). Sem 2º, o Combo some enquanto ela digita, não
-                // no Tab que ia para ele.
+                // Com um combo, apagar o texto para buscar um dos dois não tira nada: só ao sair da caixa vazia.
                 tiraSoAoSair={!!dados.projeto_2}
               />
             </Form.Item>
-            {/* Combo (#2036; VIR-17 F, decisão do dono de 02/12/2026): os dois projetos juntos, sem principal, só
-                nos combos da lista. */}
-            {dados.projeto && (temParceiroDeCombo || dados.projeto_2) && (
-              <Form.Item label="Combo" name="projeto_2" extra={AJUDA_DO_COMBO}>
-                <ComboBox
-                  lookupFunction={lookupProjetosCompativeis}
-                  onChange={handleProjeto2Change}
-                  value={dados.projeto_2}
-                  placeholder="Opcional: o outro projeto do combo"
-                  oQueCarrega="os projetos"
-                />
-              </Form.Item>
-            )}
           </div>
           <div className="min-w-0">
             <Form.Item
@@ -537,7 +505,7 @@ export default function CartaoEvento({
             >
               <ComboBox
                 lookupFunction={lookupTiposEvento}
-                onChange={(value: ComboBoxValue | null) => mudar({ tipoEvento: value })}
+                onChange={handleTipoEventoChange}
                 value={dados.tipoEvento}
                 placeholder="Busque ou selecione um tipo de evento"
                 oQueCarrega="os tipos de evento"
@@ -628,99 +596,84 @@ export default function CartaoEvento({
                 ? `Adicionar horário ao evento ${numero}: ${TEXTO_DO_LIMITE.toLowerCase()}`
                 : `Adicionar horário ao evento ${numero}`
             }
+            aria-describedby={noLimite ? undefined : idDicaHorario}
           >
             {noLimite ? TEXTO_DO_LIMITE : 'Adicionar horário'}
           </Button>
+          {!noLimite && (
+            <p id={idDicaHorario} className="mb-0 mt-1" style={{ color: token.colorTextSecondary }}>
+              Mesma formação em outro turno ou dia (ex.: manhã e tarde).
+            </p>
+          )}
         </div>
 
-        <Collapse
-          className="mb-4"
-          activeKey={detalhesAbertos ? ['detalhes'] : []}
-          onChange={(chaves: string | string[]) =>
-            setDetalhesAbertos((Array.isArray(chaves) ? chaves : [chaves]).includes('detalhes'))
-          }
-          expandIcon={({ isActive }) => <RightOutlined aria-hidden rotate={isActive ? 90 : 0} />}
-          items={[
-            {
-              key: 'detalhes',
-              label: 'Mais detalhes',
-              // Montado mesmo recolhido: os limites de tamanho valem com a seção fechada.
-              forceRender: true,
-              children: (
-                <>
-                  <div className="grid grid-cols-1 gap-x-4 md:grid-cols-3">
-                    <div className="min-w-0">
-                      <Form.Item label="Tipo" name="tipo" rules={[{ max: 50, message: 'Máximo 50 caracteres' }]}>
-                        <Input
-                          placeholder="Ex: evento, reunião"
-                          value={dados.tipo}
-                          onChange={(e: ChangeEvent<HTMLInputElement>) => mudar({ tipo: e.target.value })}
-                        />
-                      </Form.Item>
-                    </div>
-                    <div className="min-w-0">
-                      <Form.Item label="Segmento" name="segmento" rules={[{ max: 100, message: 'Máximo 100 caracteres' }]}>
-                        <Input
-                          placeholder="Ex: Fundamental I, Fundamental II"
-                          value={dados.segmento}
-                          onChange={(e: ChangeEvent<HTMLInputElement>) => mudar({ segmento: e.target.value })}
-                        />
-                      </Form.Item>
-                    </div>
-                  </div>
+        <div className="grid grid-cols-1 gap-x-4 md:grid-cols-2 xl:grid-cols-4">
+          <div className="min-w-0">
+            <Form.Item label="Tipo" name="tipo" rules={[{ max: 50, message: 'Máximo 50 caracteres' }]}>
+              <Input
+                placeholder="Ex: evento, reunião"
+                value={dados.tipo}
+                onChange={(e: ChangeEvent<HTMLInputElement>) => mudar({ tipo: e.target.value })}
+              />
+            </Form.Item>
+          </div>
+          <div className="min-w-0">
+            <Form.Item label="Segmento" name="segmento" rules={[{ max: 100, message: 'Máximo 100 caracteres' }]}>
+              <Input
+                placeholder="Ex: Fundamental I, Fundamental II"
+                value={dados.segmento}
+                onChange={(e: ChangeEvent<HTMLInputElement>) => mudar({ segmento: e.target.value })}
+              />
+            </Form.Item>
+          </div>
+          <div className="min-w-0">
+            <Form.Item label="Local do Evento" name="local" rules={[{ max: 300, message: 'Máximo 300 caracteres' }]}>
+              <Input
+                placeholder="Ex: Escola Municipal X, Sala 5 / Secretaria de Educação"
+                value={dados.local}
+                onChange={(e: ChangeEvent<HTMLInputElement>) => mudar({ local: e.target.value })}
+              />
+            </Form.Item>
+          </div>
+          {/* Sem rótulo em cima: o recuo (a altura de um rótulo) alinha a caixa com os campos ao lado. */}
+          <div className="min-w-0 md:pt-[30px]">
+            {/* PR19: Modalidade online/presencial. A explicação é texto fixo, não alerta. */}
+            <Form.Item
+              name="is_online"
+              valuePropName="checked"
+              extra={
+                dados.is_online
+                  ? 'Link do Google Meet será gerado automaticamente após publicação do evento no calendário.'
+                  : 'Evento presencial: nenhum link de reunião será gerado.'
+              }
+            >
+              <Checkbox
+                checked={dados.is_online}
+                onChange={(e: CheckboxChangeEvent) => mudar({ is_online: e.target.checked })}
+              >
+                Evento online (Google Meet)
+              </Checkbox>
+            </Form.Item>
+          </div>
+        </div>
 
-                  <Form.Item label="Local do Evento" name="local" rules={[{ max: 300, message: 'Máximo 300 caracteres' }]}>
-                    <Input
-                      placeholder="Ex: Escola Municipal X, Sala 5 / Secretaria de Educação"
-                      value={dados.local}
-                      onChange={(e: ChangeEvent<HTMLInputElement>) => mudar({ local: e.target.value })}
-                    />
-                  </Form.Item>
-
-                  <Form.Item label="Observações" name="observacoes" rules={[{ max: 5000, message: 'Máximo 5000 caracteres' }]}>
-                    <TextArea
-                      rows={4}
-                      placeholder="Observações adicionais sobre o evento"
-                      value={dados.observacoes}
-                      onChange={(e: ChangeEvent<HTMLTextAreaElement>) => mudar({ observacoes: e.target.value })}
-                    />
-                  </Form.Item>
-
-                  {/* PR19: Modalidade online/presencial. A explicação é texto fixo, não alerta. */}
-                  <Form.Item
-                    name="is_online"
-                    valuePropName="checked"
-                    extra={
-                      dados.is_online
-                        ? 'Link do Google Meet será gerado automaticamente após publicação do evento no calendário.'
-                        : 'Evento presencial: nenhum link de reunião será gerado.'
-                    }
-                  >
-                    <Checkbox
-                      checked={dados.is_online}
-                      onChange={(e: CheckboxChangeEvent) => mudar({ is_online: e.target.checked })}
-                    >
-                      Evento online (Google Meet)
-                    </Checkbox>
-                  </Form.Item>
-                </>
-              ),
-            },
-          ]}
-        />
+        <Form.Item label="Observações" name="observacoes" rules={[{ max: 5000, message: 'Máximo 5000 caracteres' }]}>
+          <TextArea
+            rows={2}
+            placeholder="Observações adicionais sobre o evento"
+            value={dados.observacoes}
+            onChange={(e: ChangeEvent<HTMLTextAreaElement>) => mudar({ observacoes: e.target.value })}
+          />
+        </Form.Item>
       </Form>
 
-      {situacao.length > 0 && !Object.values(barrados).includes(true) && (
-        <p className="mb-0">
-          <Text strong>Situação: </Text>
-          {situacao.map((texto, i) => (
-            <Fragment key={texto}>
-              {i > 0 && ' · '}
-              <span>{texto}</span>
-            </Fragment>
-          ))}
-        </p>
-      )}
+      {/* Explica a lista de municípios vazia. Texto fixo: sem região viva por cartão. */}
+      {!dispensaCompra &&
+        dados.projeto &&
+        municipioLookupHasResults === false &&
+        !Object.values(barrados).includes(true) && (
+          <p className="mb-0">Sem municípios com compra para este projeto</p>
+        )}
       {contextoDoModal}
     </section>
   );

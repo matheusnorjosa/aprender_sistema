@@ -256,8 +256,6 @@ describe('NewSolicitacaoWizard — aviso antecipado de disponibilidade (#1452)',
     expect(document.getElementById('preview-conflito-1')).toHaveTextContent('Bruno Formador');
     // A orientação não fala mais em passo anterior: tudo está na mesma página.
     expect(screen.getByText('Remova o participante em conflito ou escolha outra data ou horário.')).toBeInTheDocument();
-    // Barrado, o cartão não diz para onde o evento iria.
-    expect(screen.queryByText('Situação:')).not.toBeInTheDocument();
   });
 
   test('sem conflito: nenhum alerta de bloqueio e Criar habilitado', async () => {
@@ -323,13 +321,11 @@ describe('NewSolicitacaoWizard — aviso antecipado de disponibilidade (#1452)',
     expect(await screen.findByText('Não é possível criar o evento')).toBeInTheDocument();
     await waitFor(() => expect(criar()).toBeDisabled());
     expect(criar()).toHaveAttribute('aria-describedby', 'submit-conflito-1');
-    expect(screen.queryByText('Vai para aprovação')).not.toBeInTheDocument();
 
     // Segue a orientação do alerta, no mesmo cartão: troca o formador.
     fireEvent.click(screen.getByTestId('pick-outro-formador'));
     await waitFor(() => expect(criar()).not.toBeDisabled());
     expect(screen.queryByText('Não é possível criar o evento')).not.toBeInTheDocument();
-    expect(screen.getByText('Vai para aprovação')).toBeInTheDocument();
   });
 
   // O conflito com evento que já está no banco continua valendo enquanto horário, município e pessoas
@@ -397,7 +393,7 @@ describe('NewSolicitacaoWizard — aviso antecipado de disponibilidade (#1452)',
     });
     expect(payload.inicio).toBe('2026-08-01T12:00:00Z');
     expect(payload.fim).toBe('2026-08-01T14:00:00Z');
-    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/solicitacoes/minhas'));
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/solicitacoes/meus-eventos'));
   });
 
   // RD-01 (07/12/2026): o choque que só avisa libera o "Criar" depois de "Confirmo que é assim".
@@ -426,7 +422,6 @@ describe('NewSolicitacaoWizard — aviso antecipado de disponibilidade (#1452)',
     await waitFor(() => expect(criar()).toBeDisabled());
     expect(criar()).toHaveAttribute('aria-describedby', 'choque-1');
     expect(document.getElementById('choque-1')).toHaveTextContent('Bruno Formador');
-    expect(screen.getByText('Vai para aprovação')).toBeInTheDocument();
 
     fireEvent.click(confirmo());
     await waitFor(() => expect(criar()).not.toBeDisabled());
@@ -483,6 +478,6 @@ describe('NewSolicitacaoWizard — aviso antecipado de disponibilidade (#1452)',
 
     await waitFor(() => expect(createSolicitacoesEmLoteMock).toHaveBeenCalledTimes(2));
     expect(createSolicitacoesEmLoteMock.mock.calls[1][1]).toEqual(['k-envio']);
-    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/solicitacoes/minhas'));
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/solicitacoes/meus-eventos'));
   });
 });

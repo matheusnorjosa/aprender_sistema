@@ -112,6 +112,9 @@ export type MotivoNaoPublicavel =
 /** Por que a linha cancelada na agenda não se edita (o mesmo texto do 400 do servidor, CON-08). */
 export const MSG_CANCELADO_NA_AGENDA = 'Este evento foi cancelado na agenda: não se edita nem se publica de novo.';
 
+/** A quem pedir. Desde 14/12/2026 o Apoio só publica no Fluir e na Gestão Escolar, e a linha não traz o setor. */
+export const QUEM_PUBLICA = 'quem publica (Controle ou DAT; no Fluir e na Gestão Escolar, também o Apoio de Coordenação)';
+
 /** Motivo curto, para completar o nome acessível do botão ou da caixa de seleção. */
 export const MOTIVO_NAO_PUBLICAVEL: Record<MotivoNaoPublicavel, string> = {
   cancelado_na_agenda: 'foi cancelado na agenda',

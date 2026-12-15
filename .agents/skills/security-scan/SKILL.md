@@ -137,7 +137,7 @@ for name, (actual, expected) in checks.items():
 These checks already run in CI via:
 - `security-scan.yml` → pip-audit, Trivy, npm audit, Gitleaks, TruffleHog
 - `ci.yaml` → Bandit (SAST)
-- `security-scan.yml` → dependency review, OpenSSF Scorecard (weekly)
+- `security-scan.yml` → dependency review
 
 This skill is for **local pre-commit** and **code review** augmentation.
 

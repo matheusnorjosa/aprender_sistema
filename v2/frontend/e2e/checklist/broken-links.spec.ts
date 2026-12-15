@@ -24,9 +24,6 @@ interface LinkResult {
   type: 'link' | 'image' | 'script' | 'style';
 }
 
-// Páginas para crawlear
-const PAGES_TO_CRAWL = ['/', '/solicitacoes', '/agenda', '/dashboard'];
-
 // URLs para ignorar (externos, mailto, tel, etc.)
 const IGNORE_PATTERNS = [
   /^mailto:/,

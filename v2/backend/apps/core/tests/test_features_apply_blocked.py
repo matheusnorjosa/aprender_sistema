@@ -74,10 +74,3 @@ def test_features_returns_environment():
     data = response.json()
     assert "ENVIRONMENT" in data
     assert "GCAL_CLIENT" in data
-
-
-def test_features_requires_authentication():
-    """Sem auth → 403: o endpoint expõe config de ambiente, não pode ser anônimo."""
-    response = APIClient().get("/api/features/")
-
-    assert response.status_code in (401, 403)

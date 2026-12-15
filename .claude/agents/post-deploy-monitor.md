@@ -118,12 +118,12 @@ prod não foi tocada. É "existe artefato promovível?":
 gh run list --workflow=deploy.yaml --limit 1 --json databaseId,status,conclusion,displayTitle
 RUN_ID=$(gh run list --workflow=deploy.yaml --limit 1 --json databaseId --jq '.[0].databaseId')
 gh run view "$RUN_ID" --json jobs --jq '.jobs[] | {name: .name, conclusion: .conclusion}'
-# `--json jobs` devolve o DISPLAY NAME, nao o job-id. Esperados (deploy.yaml:38,77,232):
+# `--json jobs` devolve o DISPLAY NAME, nao o job-id. Esperados (jobs `prepare`, `build_and_push` e `tag_and_release` do deploy.yaml):
 #   "Prepare release context" | "Build, scan, and push images" | "Tag and GitHub Release"
 # O `sign` chama um reusable workflow local, entao o job sobe ANINHADO sob o nome do chamador:
 #   "Sign images (cosign keyless + SLSA) / [ops] slsa provenance + cosign"
-#   (deploy.yaml:217 + slsa-provenance.yml:49). Fora da main ele nem roda:
-#   `if: github.ref == 'refs/heads/main'` (deploy.yaml:219).
+#   (job `sign` do deploy.yaml + slsa-provenance.yml). Fora da main ele nem roda:
+#   `if: github.ref == 'refs/heads/main'` (job `sign` do deploy.yaml).
 gh release list --limit 3     # a tag imutavel vYYYY.MM.DD-<sha7> gerada
 ```
 

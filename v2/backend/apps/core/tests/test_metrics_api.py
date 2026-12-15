@@ -38,16 +38,14 @@ from apps.core.tests.factories import (
 
 @pytest.fixture
 def grupos(db):
-    """Create necessary groups (Controle, Gerência, Formador, Coordenador)"""
+    """Create necessary groups (Controle, DAT, Formador, Coordenador)"""
     controle = GroupFactory(name="Controle")
     dat = GroupFactory(name="DAT")
-    gerencia = GroupFactory(name="Gerência")
     formador = GroupFactory(name="Formador")
     coordenador = GroupFactory(name="Coordenador")
     return {
         "controle": controle,
         "dat": dat,
-        "gerencia": gerencia,
         "formador": formador,
         "coordenador": coordenador,
     }
@@ -82,21 +80,6 @@ def controle_user(db, grupos):
     )
     user.groups.add(grupos["controle"])
     com_pacote_do_controle(user)
-    return user
-
-
-@pytest.fixture
-def gerencia_user(db, grupos):
-    """User in Gerência group"""
-    user = UsuarioFactory(
-        username="gerencia1",
-        email="gerencia1@test.com",
-        password="testpass123",
-        cpf="22222222222",
-        first_name="Gerência",
-        last_name="User",
-    )
-    user.groups.add(grupos["gerencia"])
     return user
 
 
@@ -715,17 +698,6 @@ class TestMetricsRBAC:
         for endpoint in endpoints:
             response = client.get(endpoint)
             assert response.status_code == http_status.HTTP_200_OK, f"DAT user should access {endpoint}"
-
-    @pytest.mark.skip(
-        reason=(
-            "Issue #1222 (Epic 1 RBAC Access Policy Realignment): grupo "
-            "'Gerência' (legacy) foi descontinuado em favor de 'Gerente' "
-            "(função). Endpoints metrics/team/* exigem `CanViewTeamDashboard` "
-            "(Diretoria e DAT pelo pacote; o Controle saiu em 05/11/2026)."
-        )
-    )
-    def test_metrics_rbac_gerencia_allowed(self, gerencia_user):
-        """OBSOLETO após Issue #1222 — ver docstring do skip."""
 
     def test_metrics_rbac_controle_forbidden(self, controle_user):
         """O Controle (pacote CONTROLE, `run_daily_operations`) não vê a tela → 403 (decisão do dono, 05/11/2026)."""

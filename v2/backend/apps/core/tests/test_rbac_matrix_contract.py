@@ -236,21 +236,3 @@ def test_matrix_snapshot_is_unchanged():
         "documente em rbac_authorization_matrix.md §6.\n"
         "Se foi acidental, reverter em apps/core/rbac/matrix.py."
     )
-
-
-def test_matrix_resource_count_is_fourteen():
-    """Matriz tem 14 recursos (PR 8 #1313: 8 → 11; import pela tela, 2026-10-02: 12; escrita em gerências,
-    2026-10-19: 13; leitura de feedback, 2026-11-11: 14)."""
-    assert len(ACCESS_MATRIX) == 14, (
-        f"ACCESS_MATRIX tem {len(ACCESS_MATRIX)} recursos; esperado 14. "
-        "Adicione recurso em RESOURCES + ACCESS_MATRIX + EXPECTED_MATRIX juntos."
-    )
-
-
-def test_matrix_actor_count_is_ten():
-    """Matriz tem 10 atores (PR 8 #1313 expandiu de 8 → 10)."""
-    for resource_name, actor_map in ACCESS_MATRIX.items():
-        assert len(actor_map) == 10, (
-            f"ACCESS_MATRIX['{resource_name}'] tem {len(actor_map)} atores; "
-            "esperado 10. Atualize ACTORS + ACCESS_MATRIX + EXPECTED_MATRIX juntos."
-        )

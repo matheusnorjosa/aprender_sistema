@@ -17,7 +17,7 @@ cd v2 && make up
 docker exec aprender_dev-web-1 pytest apps/core/tests/ -v
 cd v2/backend && pyright apps/core config
 make import-acoes-dry FILE=...   # import via API DRF (dry-run); ETL legado REMOVIDO
-cd v2 && make seed-e2e && cd frontend && npm run test:e2e -- --project=chromium   # jornadas da CI (v2/frontend/e2e)
+cd v2/frontend && npm run test:checklist   # Playwright do checklist (e2e/checklist; CI noturna, backend com seed_frontend_contract_data)
 # `make test-e2e` roda a suíte legada de v2/tests/playwright (fluxo Google; personas da lotação desde o #2125)
 ```
 

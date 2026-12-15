@@ -1,6 +1,6 @@
 ---
 name: pre-pr-validator
-description: Validação completa antes de abrir PR — lint, tipos, RBAC, migrações, testes, build, staging gate
+description: Validação completa antes de abrir PR — lint, tipos, RBAC, migrações, testes, build
 model: sonnet
 ---
 
@@ -54,19 +54,19 @@ cd v2/frontend && npm test -- --run
 ```
 Esperado: 0 failed (todos passed). Critério relativo, não baseline numérico.
 
-### 7. Staging Gate (se mudanças de runtime)
+### 7. Staging Gate (opcional)
 
-Quem decide se o PR precisa: `v2/infra/scripts/staging-gate-scope.sh` (backend app/config, frontend `src`/`public`,
-imagens e compose; só-teste e só-docs ficam de fora).
+Não é exigido no PR desde 15/12/2026: roda sozinho no build do merge (`deploy.yaml`, action
+`smoke-producao`), e o corpo do PR não leva marcador. Rodar localmente só para antecipar ou reproduzir
+uma falha do smoke (ex.: mudança em Dockerfile, compose ou settings):
 
 ```bash
-bash v2/infra/scripts/staging-gate.sh --slot 6            # só roda
-bash v2/infra/scripts/staging-gate.sh --slot 6 --pr <N>   # com 8/8, atualiza o corpo do PR e marca Ready
+bash v2/infra/scripts/staging-gate.sh --slot 6
 ```
 Pede `v2/infra/.env.staging` (num worktree novo, copie sem exibir o conteúdo) e um gate por vez.
 Esperado: ALL 8 CHECKS PASSED.
 
-> A CI noturna (`ci-noturna.yml`: Vitest completo, checklist, docker parity) não roda aqui. O `promote.yml` recusa a
+> A CI noturna (`ci-noturna.yml`: Vitest completo, checklist) não roda aqui. O `promote.yml` recusa a
 > release cujo commit não tenha execução verde dela.
 
 ## Output
@@ -80,7 +80,7 @@ Esperado: ALL 8 CHECKS PASSED.
 [4/7] ESLint e TypeScript:    PASS ✅ | FAIL ❌ (N errors)
 [5/7] Frontend build:         PASS ✅ | FAIL ❌
 [6/7] Frontend tests:         PASS ✅ (N passed) | FAIL ❌
-[7/7] Staging gate:           PASS ✅ (8/8) | SKIP (fora do escopo)
+[7/7] Staging gate:           PASS ✅ (8/8) | SKIP (não rodado; roda no build do merge)
 
 Ready for PR: YES ✅ | NO ❌
 ```

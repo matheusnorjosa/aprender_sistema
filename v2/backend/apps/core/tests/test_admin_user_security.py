@@ -36,7 +36,6 @@ class AdminUserSecurityTests(TestCase):
         self.group_super = GroupFactory(name="Superintendência")
         self.group_coord = GroupFactory(name="Coordenador")
         self.group_formador = GroupFactory(name="Formador")
-        self.group_gerencia = GroupFactory(name="Gerência")
         self.group_invalid = GroupFactory(name="GrupoInválido")  # Não na whitelist
 
         # Usuário DAT (quem administra usuários)
@@ -285,36 +284,6 @@ class AdminUserSecurityTests(TestCase):
 
         # Verificar que group_ids NÃO está na resposta (write-only)
         self.assertNotIn("group_ids", response_data)
-
-    @pytest.mark.skip(
-        reason=(
-            "Issue #1222 (Epic 1 RBAC Access Policy Realignment): grupo "
-            "'Gerência' (legacy) foi descontinuado em favor de 'Gerente' "
-            "(função). Whitelist dinâmica não inclui mais 'Gerência'."
-        )
-    )
-    def test_gerencia_is_whitelisted(self):
-        """OBSOLETO após Issue #1222 — ver docstring do skip."""
-        data = {
-            "group_ids": [self.group_gerencia.id],
-        }
-
-        request = self.factory.patch(f"/api/usuarios/{self.user_comum.id}/", data)
-        request.user = self.user_dat
-
-        serializer = UsuarioAdminSerializer(
-            instance=self.user_comum,
-            data=data,
-            partial=True,
-            context={"request": request},
-        )
-
-        self.assertTrue(serializer.is_valid(), f"Expected valid, got errors: {serializer.errors}")
-        usuario = serializer.save()
-
-        # Verificar que Gerência foi atribuído
-        group_names = set(usuario.groups.values_list("name", flat=True))
-        self.assertEqual(group_names, {"Gerência"})
 
     def test_dynamic_group_with_functional_permission_is_whitelisted(self):
         """

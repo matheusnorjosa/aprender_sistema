@@ -7,7 +7,6 @@ import { server } from '../../test/mocks/server';
 import { apiUrl } from '../../test/mocks/handlers';
 
 import {
-  lookupMunicipios,
   lookupMunicipiosWithFilters,
   lookupProjetos,
   lookupUsuarios,
@@ -54,14 +53,6 @@ describe('lookup API filters (MSW)', () => {
     expect(requests).toHaveLength(1);
     expect(requests[0].params.get('q')).toBe('ana');
     expect(requests[0].params.has('projeto_id')).toBe(false);
-  });
-
-  test('lookupMunicipios mantém contrato atual (q simples)', async () => {
-    await lookupMunicipios('Fort');
-
-    expect(requests).toHaveLength(1);
-    expect(requests[0].pathname).toBe('/api/lookup/municipios/');
-    expect(requests[0].params.get('q')).toBe('Fort');
   });
 
   test('lookupMunicipiosWithFilters envia com_compra + projeto_id', async () => {

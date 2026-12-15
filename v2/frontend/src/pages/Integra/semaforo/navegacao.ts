@@ -277,7 +277,7 @@ export const TELAS_DO_DESENHO = {
     pergunta: 'o que eu preciso fazer, e em qual município, primeiro?',
     pagina: 4,
   },
-  // X-01: sem desenho no PDF, montada só com as peças dele (marcada assim, como "Para validar" promete).
+  // X-01: sem desenho no PDF, montada só com as peças dele.
   tarefas: { titulo: 'Tarefas' },
   indicadores: {
     titulo: 'Indicadores para a SPE',

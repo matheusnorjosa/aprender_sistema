@@ -24,7 +24,7 @@ from typing import Any
 
 from django.core.cache import cache
 from django.core.management import CommandError, call_command
-from django.db import transaction
+from django.db import connection, transaction
 from django.utils import timezone
 
 import pytest
@@ -92,6 +92,12 @@ def _universo() -> dict[str, set[str]]:
             UsuarioFactory(groups=grupos, groups__vinculo=False)
     UsuarioFactory(is_superuser=True)
     UsuarioFactory()
+    # Estatísticas das tabelas que acabaram de ganhar milhares de linhas. Sem elas, o Postgres escolhe
+    # um plano ruim para a consulta das capacidades (`capacidades_sem_cache`): o snapshot das ~290
+    # pessoas levava de 27 a 114 s, conforme o autovacuum tivesse ou não passado; com o ANALYZE, 2,5 s
+    # (medido no PR, 15/12/2026). Produção tem as estatísticas do autovacuum.
+    with connection.cursor() as cursor:
+        cursor.execute("ANALYZE")
     return perde
 
 

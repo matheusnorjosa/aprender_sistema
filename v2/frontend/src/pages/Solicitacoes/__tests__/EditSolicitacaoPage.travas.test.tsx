@@ -94,7 +94,7 @@ describe('EditSolicitacaoPage — travas antes do Salvar', { timeout: 20000 }, (
     renderPage();
     expect(
       await screen.findByText(
-        'Este evento já está no Google Agenda pela planilha; mudar aqui não muda a agenda. Para mudar, peça ao Apoio de Coordenação da sua gerência ou ao Controle.',
+        'Este evento já está no Google Agenda pela planilha; mudar aqui não muda a agenda. Para mudar, peça a quem publica (Controle ou DAT; no Fluir e na Gestão Escolar, também o Apoio de Coordenação).',
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(FORMULARIO)).not.toBeInTheDocument();

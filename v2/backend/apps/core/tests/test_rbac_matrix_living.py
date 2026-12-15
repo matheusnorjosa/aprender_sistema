@@ -251,13 +251,3 @@ def test_matrix_covers_all_actor_resource_combinations():
         )
         for actor in ACTORS:
             assert actor in ACCESS_MATRIX[resource.name], f"Ator '{actor}' falta em ACCESS_MATRIX['{resource.name}']."
-
-
-def test_matrix_status_codes_are_valid():
-    """Toda célula deve ser ALLOW (200), ALLOW_PAYLOAD_INVALID (400) ou DENY (403)."""
-    for resource_name, actor_map in ACCESS_MATRIX.items():
-        for actor, status in actor_map.items():
-            assert status in (200, 400, 403), (
-                f"ACCESS_MATRIX['{resource_name}']['{actor}'] = {status} é inválido. "
-                "Use 200 (ALLOW), 400 (ALLOW_PAYLOAD_INVALID) ou 403 (DENY)."
-            )

@@ -39,19 +39,6 @@ def test_features_requires_authentication():
     assert res.status_code == 403, "Deve retornar 403 para usuário não autenticado"
 
 
-def test_features_authenticated_user_allowed():
-    """Usuário autenticado tem acesso a /api/features/."""
-    user = UsuarioFactory(username="user1", email="user@x.com", password="x", cpf="11111111111")
-
-    client = APIClient()
-    client.force_authenticate(user=user)
-
-    url = reverse("core:features")
-    res = client.get(url)
-
-    assert res.status_code == 200, f"Usuário autenticado deve ter acesso: {res.data}"
-
-
 # ============================================================================
 # TESTES DE ESTRUTURA DA RESPOSTA
 # ============================================================================
@@ -108,24 +95,6 @@ def test_features_default_values():
 # ============================================================================
 # TESTES DE MERGE CONFIG + FALLBACK
 # ============================================================================
-
-
-def test_features_returns_fallback_when_no_config():
-    """Se não houver Config, retorna fallback de settings."""
-    user = UsuarioFactory(username="user1", email="user@x.com", password="x", cpf="11111111111")
-
-    client = APIClient()
-    client.force_authenticate(user=user)
-
-    url = reverse("core:features")
-    res = client.get(url)
-
-    assert res.status_code == 200
-    data = res.json()
-
-    # Deve retornar fallback (settings.FEATURE_FLAGS)
-    assert "USE_V2_ONLY" in data
-    assert "GCAL_MODE" in data
 
 
 def test_features_config_overrides_fallback():

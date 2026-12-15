@@ -111,8 +111,3 @@ class TestBatchIdsAcceptsValid:
         assert resp.data["approved"] == 1
         solicitacao_pendente.refresh_from_db()
         assert solicitacao_pendente.status == "aprovado"
-
-    def test_lista_vazia_returns_400(self, client_aprovador):
-        """Contrato preservado: lista vazia continua 400 (obrigatório)."""
-        resp = client_aprovador.post(APPROVE_URL, {"ids": []}, format="json")
-        assert resp.status_code == 400

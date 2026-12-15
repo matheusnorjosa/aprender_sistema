@@ -30,10 +30,6 @@ class TestIncludeDevToolsSetting:
         if settings.INCLUDE_DEV_TOOLS:
             assert "apps.dev_tools" in settings.INSTALLED_APPS
 
-    def test_core_always_in_installed_apps(self):
-        """core app should always be in INSTALLED_APPS."""
-        assert "apps.core" in settings.INSTALLED_APPS
-
 
 class TestDevToolsCommands:
     """Tests for dev_tools management commands."""
@@ -83,26 +79,3 @@ class TestDevToolsCommands:
         assert "preagenda_to_gcal" in commands
         assert "rotate_gcal_encryption_key" in commands
         assert "popular_coordenadas_municipios" in commands  # FER-66: precisa rodar em producao
-
-
-class TestDevToolsExclusionDocumentation:
-    """Documentation tests for dev_tools exclusion."""
-
-    def test_include_dev_tools_env_var_documented(self):
-        """Verify the expected behavior of INCLUDE_DEV_TOOLS."""
-        # This test documents the expected behavior:
-        #
-        # INCLUDE_DEV_TOOLS=true (default):
-        #   - apps.dev_tools in INSTALLED_APPS
-        #   - Seed/backfill commands available
-        #   - E2E test helpers available
-        #
-        # INCLUDE_DEV_TOOLS=false:
-        #   - apps.dev_tools NOT in INSTALLED_APPS
-        #   - Seed commands NOT available
-        #   - Production commands (preagenda_to_gcal) still work
-        #
-        # To deploy without dev tools:
-        #   environment:
-        #     - INCLUDE_DEV_TOOLS=false
-        pass

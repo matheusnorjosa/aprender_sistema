@@ -1,5 +1,6 @@
 /**
- * Minhas Solicitações — item 36 (19/10/2026).
+ * Minhas Solicitações — item 36 (19/10/2026). Desde 14/12/2026 é a lista de "Meus Eventos"; a busca, o
+ * filtro de status, as ações e os motivos de quem criou seguem os mesmos.
  *
  * - Paginação no servidor (antes: as 100 primeiras, paginadas no cliente; da 6ª página em diante, vazio).
  * - Falha ao carregar: o motivo e "Tentar de novo", não as linhas da carga anterior.
@@ -20,9 +21,14 @@ const { listSolicitacoesMock, deleteSolicitacaoMock } = vi.hoisted(() => ({
 }));
 
 vi.mock('../../../api/solicitacoes', () => ({
-  listSolicitacoes: listSolicitacoesMock,
   deleteSolicitacao: deleteSolicitacaoMock,
 }));
+
+// A lista passou a ler /me/events/ (14/12/2026): as linhas destes testes chegam por lá, como quem criou.
+vi.mock('../../../api/me', async () => {
+  const { comoMeusEventos } = await import('../../../test/meuEvento');
+  return { getMyEvents: async (filtros: unknown) => comoMeusEventos(await listSolicitacoesMock(filtros)) };
+});
 
 vi.mock('../../../components/MeetLink', () => ({
   MeetLink: ({ href }: { href: string | null }) => (href ? <a href={href}>Entrar na reunião</a> : null),
@@ -30,12 +36,15 @@ vi.mock('../../../components/MeetLink', () => ({
 
 import { definirLarguraTela } from '../../../test/larguraTela';
 import MySolicitacoesPage from '../MySolicitacoesPage';
+import { ComAcesso } from '../../../test/comAcesso';
 import type { Solicitacao } from '../../../types';
 
 function renderPage() {
   return render(
     <MemoryRouter>
-      <MySolicitacoesPage />
+      <ComAcesso policies={['create_solicitation']}>
+        <MySolicitacoesPage />
+      </ComAcesso>
     </MemoryRouter>
   );
 }
@@ -85,15 +94,15 @@ describe('MySolicitacoesPage — item 36', { timeout: 20000 }, () => {
     deleteSolicitacaoMock.mockReset();
   });
 
-  test('pagina no servidor: a página 2 é pedida ao backend, com desempate por id na ordem', async () => {
+  test('pagina no servidor: a página 2 é pedida ao backend', async () => {
     listSolicitacoesMock.mockResolvedValue(pagina([makeSolic()], 150));
     renderPage();
     await waitFor(() =>
-      expect(listSolicitacoesMock).toHaveBeenCalledWith({ mine: 'true', ordering: '-inicio,id', page: 1, page_size: 20 })
+      expect(listSolicitacoesMock).toHaveBeenCalledWith({ page: 1, page_size: 20 })
     );
     fireEvent.click(await screen.findByTitle('2'));
     await waitFor(() =>
-      expect(listSolicitacoesMock).toHaveBeenLastCalledWith({ mine: 'true', ordering: '-inicio,id', page: 2, page_size: 20 })
+      expect(listSolicitacoesMock).toHaveBeenLastCalledWith({ page: 2, page_size: 20 })
     );
   });
 
@@ -126,7 +135,7 @@ describe('MySolicitacoesPage — item 36', { timeout: 20000 }, () => {
     fireEvent.change(busca, { target: { value: 'Crato' } });
     expect(await screen.findByText('Crato')).toBeInTheDocument();
     expect(listSolicitacoesMock).not.toHaveBeenCalledWith(expect.objectContaining({ q: 'Cr' }));
-    expect(listSolicitacoesMock).toHaveBeenLastCalledWith({ mine: 'true', q: 'Crato', ordering: '-inicio,id', page: 1, page_size: 20 });
+    expect(listSolicitacoesMock).toHaveBeenLastCalledWith({ q: 'Crato', page: 1, page_size: 20 });
 
     // A carga inicial (sem busca) chega depois: não pode substituir o resultado da busca.
     await act(async () => soltarInicial(pagina([makeSolic({ municipio_nome: 'Fortaleza' })])));
@@ -223,7 +232,7 @@ describe('MySolicitacoesPage — item 36', { timeout: 20000 }, () => {
     deleteSolicitacaoMock.mockResolvedValue(undefined);
     renderPage();
     const excluir = await screen.findByRole('button', { name: 'Excluir: 10/05/2026 · Crato' });
-    const lista = screen.getByRole('region', { name: 'Lista de solicitações' });
+    const lista = screen.getByRole('region', { name: 'Lista de eventos' });
 
     // Cancelar: o rc-dialog devolve o foco ao Excluir (focusTriggerAfterClose) e ele fica lá.
     excluir.focus();

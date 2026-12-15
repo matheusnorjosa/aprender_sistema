@@ -300,7 +300,7 @@ describe('NewSolicitacaoWizard — erros que a pessoa consegue corrigir (item 36
     fireEvent.click(criar());
     await waitFor(() =>
       expect(screen.getByRole('alert')).toHaveTextContent(
-        'Não houve resposta, e não dá para saber se a solicitação foi criada. Confira em Minhas Solicitações antes de enviar de novo.'
+        'Não houve resposta, e não dá para saber se a solicitação foi criada. Confira em Meus Eventos antes de enviar de novo.'
       )
     );
     expect(screen.getByRole('alert')).not.toHaveTextContent('servidor');
@@ -315,7 +315,7 @@ describe('NewSolicitacaoWizard — erros que a pessoa consegue corrigir (item 36
     fireEvent.click(criar());
     await waitFor(() =>
       expect(screen.getByRole('alert')).toHaveTextContent(
-        'Não houve resposta, e não dá para saber se a solicitação foi criada. Confira em Minhas Solicitações antes de enviar de novo.'
+        'Não houve resposta, e não dá para saber se a solicitação foi criada. Confira em Meus Eventos antes de enviar de novo.'
       )
     );
     expect(message.error).not.toHaveBeenCalled();
@@ -348,7 +348,7 @@ describe('NewSolicitacaoWizard — erros que a pessoa consegue corrigir (item 36
     // Durante o envio, outro clique também não manda de novo.
     fireEvent.click(botao);
     responder({ eventos: [{ indice: 0, id: 1, status: 'aprovado' }] });
-    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/solicitacoes/minhas'));
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/solicitacoes/meus-eventos'));
     expect(createSolicitacoesEmLoteMock).toHaveBeenCalledTimes(1);
   });
 });

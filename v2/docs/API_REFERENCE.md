@@ -103,7 +103,7 @@ correspondentes).
 | POST | `/auth/ping/` | ![Stable](https://img.shields.io/badge/-stable-green) | Keep-alive de sessão (CP5) | IsAuthenticated |
 | GET | `/me/` | ![Stable](https://img.shields.io/badge/-stable-green) | Dados do usuário logado + RBAC | IsAuthenticated |
 | GET | `/me/policies/` | ![Stable](https://img.shields.io/badge/-stable-green) | Policies públicas do usuário (SSOT do frontend) | IsAuthenticated |
-| GET | `/me/events/` | ![Stable](https://img.shields.io/badge/-stable-green) | Eventos aprovados em que o usuário é formador, coordenador além do responsável, convidado ou o responsável | IsAuthenticated |
+| GET | `/me/events/` | ![Stable](https://img.shields.io/badge/-stable-green) | "Meus Eventos": criados pelo usuário ou de que é o coordenador responsável (qualquer status), aprovados em que participa, os da gerência onde é GERENTE e os aprovados da gerência onde é APOIO; cada linha traz `meu_papel` e, no que ele criou ou responde, `acoes`; `?q=` e `?status=` filtram a lista toda | IsAuthenticated |
 | POST | `/me/change-password/` | ![Stable](https://img.shields.io/badge/-stable-green) | Troca de senha self-service | IsAuthenticated |
 
 **Troca obrigatória de senha (primeiro acesso).** `GET /me/` inclui `deve_trocar_senha`

@@ -4,8 +4,8 @@ AS v2 — Me Views
 Endpoints `/api/me/*` para o usuário autenticado.
 
 Issue #1224 (Epic 2 RBAC Access Policy Realignment): novo endpoint
-`GET /api/me/events/` lista eventos onde o user é participante. Formador é
-o caso primário (única página acessível por intent matrix); qualquer user
+`GET /api/me/events/` lista os eventos da pessoa (a tela "Meus Eventos"; desde
+14/12/2026, uma lista só — quem vê o quê: `scope_meus_eventos`). Qualquer user
 autenticado pode chamar.
 
 Issue #1235 (Epic 4.4): `GET /api/me/policies/` expõe a lista ordenada de
@@ -19,7 +19,7 @@ Type-checked with Pyright (strict mode).
 
 from __future__ import annotations
 
-from typing import cast
+from typing import Any, cast
 
 from django.contrib.auth import update_session_auth_hash
 from django.db.models import Q, QuerySet
@@ -31,34 +31,37 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from drf_spectacular.types import OpenApiTypes
-from drf_spectacular.utils import extend_schema, extend_schema_view, inline_serializer
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view, inline_serializer
 
 from apps.core.api_schemas import COMMON_ERROR_RESPONSES
-from apps.core.models import AuditLog, Participation, Solicitacao, Usuario
+from apps.core.models import AuditLog, Solicitacao, Usuario
+from apps.core.rbac.permissions import IsOwnerOrPrivileged
 from apps.core.rbac.policies import resolve_public_policies
-from apps.core.serializers.me import MeEventSerializer
+from apps.core.serializers.me import CAMPOS_DAS_ACOES, MeEventSerializer
+from apps.core.serializers.solicitacao import SolicitacaoSerializer
 from apps.core.serializers.usuario import ChangePasswordSerializer
 from apps.core.services.audit import registrar_auditoria
 from apps.core.services.lgpd_export_service import build_lgpd_export_data, export_counts
+from apps.core.services.solicitacao_projetos import q_tem_projeto
+from apps.core.services.solicitacao_scope import EscritaEmSolicitacao, scope_meus_eventos
 from apps.core.utils.net import get_client_ip
-
-# Papéis que põem o evento em Meus Eventos de quem quer que seja; COORDENADOR só para o responsável.
-_PAPEIS_QUE_CONTAM_SEMPRE = (
-    Participation.Role.FORMADOR,
-    Participation.Role.COORD_ACOMPANHA,
-    Participation.Role.CONVIDADO,
-)
 
 
 @extend_schema_view(
     get=extend_schema(
         summary="Listar eventos do usuário autenticado",
         description=(
-            "Retorna a lista paginada de eventos (Solicitacoes aprovadas) onde o "
-            "usuário autenticado é formador, coordenador além do responsável, convidado "
-            "ou o coordenador responsável (sem responsável gravado, quem criou). Quem só "
-            "cadastrou o evento para outra pessoa não o vê. Qualquer user autenticado pode consumir."
+            "Lista paginada, sem repetir evento: o que a pessoa criou e o em que é o coordenador "
+            "responsável (qualquer status); o em que participa (formador, coordenador além do "
+            "responsável ou convidado; só aprovado); os da gerência onde é GERENTE (qualquer status) e "
+            "os aprovados da gerência onde é APOIO. Superusuário, Controle e DAT não recebem o sistema "
+            "inteiro. `meu_papel` diz por que a linha está na lista; `acoes` só vem no que a pessoa "
+            "criou ou é responsável. `q` e `status` filtram a lista inteira, sem mostrar nada a mais."
         ),
+        parameters=[
+            OpenApiParameter("q", str, description="Busca em município, projeto, tipo de evento e nome de quem criou"),
+            OpenApiParameter("status", str, enum=["pendente", "aprovado", "reprovado"]),
+        ],
         responses={
             200: MeEventSerializer(many=True),
             403: COMMON_ERROR_RESPONSES[403],
@@ -68,14 +71,9 @@ _PAPEIS_QUE_CONTAM_SEMPRE = (
 )
 class MeEventsListView(generics.ListAPIView):
     """
-    Lista eventos em que o user autenticado é participante.
+    "Meus Eventos" do user autenticado: quem vê o quê está em `scope_meus_eventos`.
 
     GET /api/me/events/
-
-    Filtros aplicados:
-        - Participation do request.user como FORMADOR, COORD_ACOMPANHA ou CONVIDADO, ou como
-          COORDENADOR sendo o responsável (`coordenador`; nulo, quem criou)
-        - status = "aprovado" (eventos pendentes/reprovados não aparecem)
 
     Ordenação: -inicio (mais recente primeiro), id para desempatar (paginação estável).
     Paginação: padrão DRF (PageNumberPagination).
@@ -85,22 +83,64 @@ class MeEventsListView(generics.ListAPIView):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self) -> QuerySet[Solicitacao]:
-        user = cast(Usuario, self.request.user)
-        # Decisão do dono (05/11/2026): a linha COORDENADOR só conta para o responsável (FK
-        # `coordenador`; nula, quem criou). Quem só cadastrou o evento para outra pessoa não o vê aqui.
-        # Num único filter(): papel e pessoa valem para a MESMA Participation.
-        e_responsavel = Q(coordenador=user) | Q(coordenador__isnull=True, usuario=user)
-        return (
-            Solicitacao.objects.filter(
-                Q(participations__role__in=_PAPEIS_QUE_CONTAM_SEMPRE) | e_responsavel,
-                participations__usuario=user,
-                status="aprovado",
+        base = Solicitacao.objects.select_related(
+            "usuario",
+            "municipio",
+            "tipo_evento",
+            "projeto",
+            "projeto_2",
+            "projeto_3",
+            "projeto__projeto_geral",
+            "projeto__gerencia",
+            "coordenador",
+            "formador_avaliado",
+        ).prefetch_related("participations__usuario")
+        return scope_meus_eventos(base, cast(Usuario, self.request.user)).order_by("-inicio", "id")
+
+    def filter_queryset(self, queryset: QuerySet[Solicitacao]) -> QuerySet[Solicitacao]:
+        """A busca e o status que Minhas Solicitações tinha, sobre a lista inteira: só restringem."""
+        qs = super().filter_queryset(queryset)
+        status = self.request.query_params.get("status")
+        if status:
+            qs = qs.filter(status=status)
+        q = self.request.query_params.get("q")
+        if q:
+            user = cast(Usuario, self.request.user)
+            qs = qs.filter(
+                Q(municipio__nome__icontains=q)
+                | q_tem_projeto(nome__icontains=q)
+                | Q(tipo_evento__nome__icontains=q)
+                | Q(usuario__first_name__icontains=q)
+                | Q(usuario__last_name__icontains=q)
+                # As linhas de quem só participa não mostram as observações: procurar nelas só no que é da pessoa.
+                | Q(observacoes__icontains=q) & (Q(usuario=user) | Q(coordenador=user))
             )
-            .select_related("municipio", "projeto", "projeto_2", "projeto_3", "tipo_evento", "coordenador", "usuario")
-            .prefetch_related("participations__usuario")
-            .order_by("-inicio", "id")
-            .distinct()
-        )
+        return qs
+
+    def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        pagina = cast("list[Solicitacao]", self.paginate_queryset(self.filter_queryset(self.get_queryset())))
+        contexto = {**self.get_serializer_context(), "acoes": self._acoes(pagina)}
+        return self.get_paginated_response(MeEventSerializer(pagina, many=True, context=contexto).data)
+
+    def _acoes(self, pagina: list[Solicitacao]) -> dict[int, dict[str, Any]]:
+        """Editar e excluir, só no que a pessoa criou ou em que é a coordenadora responsável.
+
+        Quem decide é o servidor, com as mesmas regras da escrita: `pode_editar` é o teste do PATCH
+        (`IsOwnerOrPrivileged.permite`) e `pode_excluir`, o da lista de solicitações (o do DELETE).
+        """
+        user = cast(Usuario, self.request.user)
+        dela = [e for e in pagina if user.pk in (e.usuario_id, e.coordenador_id)]
+        serializer = SolicitacaoSerializer(dela, many=True, context=self.get_serializer_context())
+        linhas = cast("list[dict[str, Any]]", serializer.data)
+        escrita = EscritaEmSolicitacao(user)
+        regra = IsOwnerOrPrivileged()
+        return {
+            evento.pk: {
+                **{campo: linha[campo] for campo in CAMPOS_DAS_ACOES},
+                "pode_editar": regra.permite(user, evento, escrita),
+            }
+            for evento, linha in zip(dela, linhas, strict=True)
+        }
 
 
 @extend_schema_view(

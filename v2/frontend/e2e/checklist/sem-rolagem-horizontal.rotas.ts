@@ -176,15 +176,6 @@ export const ROTAS_MEDIDAS: readonly RotaMedida[] = [
     ],
   },
   {
-    path: '/solicitacoes/minhas',
-    perfil: 'coordenador',
-    marco: 'Minhas Solicitações',
-    dados: { em: LINHA, texto: T.municipio },
-    // Item 36: Município (< 576, vai junto da data), Projeto (< 768), Tipo e Formadores (< 1200) e
-    // Reunião (< 1600) vão para a linha expandida: há linha expandida em toda largura.
-    estados: [expandida(T.municipio, 'Reunião')],
-  },
-  {
     path: '/solicitacoes/nova',
     perfil: 'coordenador',
     marco: 'Nova Solicitação',
@@ -244,9 +235,10 @@ export const ROTAS_MEDIDAS: readonly RotaMedida[] = [
     perfil: 'coordenador',
     marco: 'Meus Eventos',
     dados: { em: LINHA, texto: T.municipio },
-    // Item 36: Projeto (< 768), Local (< 992), Formadores e Reunião (< 1200) e Tipo (< 1600) vão
-    // para a linha expandida: há linha expandida em toda largura.
-    estados: [expandida(T.municipio, 'Tipo')],
+    // Lista única (14/12/2026). Item 36: Município (< 576, vai junto da data), Meu papel (< 576),
+    // Projeto (< 768), Local e Formadores (< 1200) e Tipo e Reunião (< 1600) vão para a linha
+    // expandida: há linha expandida em toda largura.
+    estados: [expandida(T.municipio, 'Reunião')],
   },
   { path: '/perfil', perfil: 'coordenador', marco: 'Meu perfil' },
   { path: '/politica-privacidade', perfil: 'coordenador', marco: 'Política de Privacidade' },
@@ -503,6 +495,8 @@ export const ROTAS_NAO_MEDIDAS: Readonly<Record<string, { tipo: 'redirect' | 'al
   '/bloqueios': { tipo: 'redirect', destino: '/solicitacoes/bloqueios' },
   '/deslocamentos': { tipo: 'redirect', destino: '/solicitacoes/deslocamentos' },
   '/meus-eventos': { tipo: 'redirect', destino: '/solicitacoes/meus-eventos' },
+  // Endereço antigo de Minhas Solicitações: a própria página leva para o novo, com a busca.
+  '/solicitacoes/minhas': { tipo: 'alias', destino: '/solicitacoes/meus-eventos' },
   '/dat/importacao': { tipo: 'redirect', destino: '/dat/importacoes' },
   // Endereço desconhecido (inclui o '/login' de quem acabou de entrar) vai para a Página Inicial.
   '*': { tipo: 'redirect', destino: '/' },

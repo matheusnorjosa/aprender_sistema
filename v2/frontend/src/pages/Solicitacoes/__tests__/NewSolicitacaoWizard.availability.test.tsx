@@ -393,7 +393,7 @@ describe('NewSolicitacaoWizard — aviso antecipado de disponibilidade (#1452)',
     });
     expect(payload.inicio).toBe('2026-08-01T12:00:00Z');
     expect(payload.fim).toBe('2026-08-01T14:00:00Z');
-    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/solicitacoes/minhas'));
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/solicitacoes/meus-eventos'));
   });
 
   // RD-01 (07/12/2026): o choque que só avisa libera o "Criar" depois de "Confirmo que é assim".
@@ -478,6 +478,6 @@ describe('NewSolicitacaoWizard — aviso antecipado de disponibilidade (#1452)',
 
     await waitFor(() => expect(createSolicitacoesEmLoteMock).toHaveBeenCalledTimes(2));
     expect(createSolicitacoesEmLoteMock.mock.calls[1][1]).toEqual(['k-envio']);
-    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/solicitacoes/minhas'));
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/solicitacoes/meus-eventos'));
   });
 });

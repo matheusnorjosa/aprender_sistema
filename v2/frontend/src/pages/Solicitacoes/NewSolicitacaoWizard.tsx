@@ -127,7 +127,7 @@ export function buildSolicitacaoPayload(input: SolicitacaoWizardPayloadInput): R
  */
 function semResposta(quantos: number): string {
   const oQue = quantos === 1 ? 'a solicitação foi criada' : `os ${quantos} eventos foram criados`;
-  return `Não houve resposta, e não dá para saber se ${oQue}. Confira em Minhas Solicitações antes de enviar de novo.`;
+  return `Não houve resposta, e não dá para saber se ${oQue}. Confira em Meus Eventos antes de enviar de novo.`;
 }
 
 /** Um evento da página: `chave` é estável (ids e React key); o número visível é a posição + 1. */
@@ -435,7 +435,7 @@ export default function NewSolicitacaoWizard(): JSX.Element {
     if (bloqueioAtual.current.state === 'blocked') bloqueioAtual.current.reset();
   };
   const sairDoAssistente = (): void => {
-    void navigate('/solicitacoes/minhas');
+    void navigate('/solicitacoes/meus-eventos');
   };
 
   // Recarregar ou fechar a aba não passa pelo roteador: com algo preenchido, o aviso do próprio
@@ -704,7 +704,7 @@ export default function NewSolicitacaoWizard(): JSX.Element {
       encerrarVoo();
       message.success(mensagemDeSucesso(criados.eventos.map((e) => e.status)));
       saidaLiberada.current = true;
-      void navigate('/solicitacoes/minhas');
+      void navigate('/solicitacoes/meus-eventos');
     } catch (error) {
       // Destrava antes de tratar: o foco vai ao título do evento com problema, que inerte não o recebe.
       flushSync(() => setEmVoo(false));
@@ -783,7 +783,7 @@ export default function NewSolicitacaoWizard(): JSX.Element {
         <header>
           {/* Sai da página: o texto diz para onde. */}
           <Button icon={<ArrowLeftOutlined />} onClick={sairDoAssistente} className="mb-4">
-            Voltar para Minhas Solicitações
+            Voltar para Meus Eventos
           </Button>
 
           <Title level={2} className="mb-2" id="nova-solicitacao-title">Nova Solicitação</Title>

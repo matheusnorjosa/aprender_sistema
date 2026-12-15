@@ -4,9 +4,8 @@ AS v2 — Me Serializers
 Serializers minimais para endpoints `/api/me/*` (perfil e participações
 do usuário autenticado).
 
-Issue #1224 (Epic 2 RBAC Access Policy Realignment): página /meus-eventos
-expõe lista de eventos onde o user é participante. Formador é o caso
-primário (única página acessível por intent matrix), mas qualquer user
+Issue #1224 (Epic 2 RBAC Access Policy Realignment): a página "Meus Eventos"
+(uma lista só desde 14/12/2026). Formador é o caso primário, mas qualquer user
 autenticado pode chamar.
 
 Type-checked with Pyright (strict mode).
@@ -19,15 +18,40 @@ from __future__ import annotations
 from typing import cast
 
 from rest_framework import serializers
+from rest_framework.request import Request
+
+from drf_spectacular.utils import extend_schema_field
 
 from apps.core.models import Solicitacao, Usuario
 from apps.core.pii import email_sem_cpf
 from apps.core.services.solicitacao_projetos import rotulo_dos_projetos
 
+# Os campos de `SolicitacaoSerializer` que a tela lê para Editar, Excluir e os motivos.
+CAMPOS_DAS_ACOES = (
+    "pode_excluir",
+    "motivo_de_nao_excluir",
+    "pode_tirar_do_google",
+    "exclui_marcando_cancelado",
+    "fluxo",
+    "external_event_id",
+)
+
+
+class AcoesDoEventoSerializer(serializers.Serializer):
+    """Só para o schema: o que dá para fazer na linha que a pessoa criou ou em que é responsável."""
+
+    pode_editar = serializers.BooleanField()
+    pode_excluir = serializers.BooleanField()
+    motivo_de_nao_excluir = serializers.CharField(allow_null=True)
+    pode_tirar_do_google = serializers.BooleanField()
+    exclui_marcando_cancelado = serializers.BooleanField()
+    fluxo = serializers.CharField()
+    external_event_id = serializers.CharField(allow_null=True)
+
 
 class MeEventSerializer(serializers.ModelSerializer):
     """
-    Serializer minimal para evento na visão do participante.
+    Serializer minimal para evento na lista "Meus Eventos".
 
     Campos derivados (`*_nome`, `formadores`) ficam fora do model — o frontend
     só precisa rótulos para exibição em lista (não edição).
@@ -42,6 +66,10 @@ class MeEventSerializer(serializers.ModelSerializer):
     # `coordenador_nome` das listas de solicitação. `str(Usuario)` = nome ou "Usuario #id", nunca o
     # login (CPF). Os extras vêm em `participantes` (papel COORD_ACOMPANHA).
     coordenador_nome = serializers.SerializerMethodField()
+    # Por que a linha está na lista: "criei", "criei_participo", "responsavel", "participo" ou "setor".
+    meu_papel = serializers.SerializerMethodField()
+    # Só nas linhas que a pessoa criou ou em que é responsável; a view calcula a página inteira.
+    acoes = serializers.SerializerMethodField()
 
     class Meta:
         model = Solicitacao
@@ -61,8 +89,29 @@ class MeEventSerializer(serializers.ModelSerializer):
             "status",
             "cancelado_na_agenda",  # CON-08: segue aprovado, mas cancelado na agenda (etiqueta em Meus Eventos)
             "gcal_status",  # a etiqueta diz "Cancelando…" ou "Erro ao cancelar" antes da confirmação (rodada 6)
+            "publicado_fora_do_sistema",  # a etiqueta "Na agenda" e o motivo de não editar
+            "meu_papel",
+            "acoes",
         ]
         read_only_fields = fields
+
+    def get_meu_papel(self, obj: Solicitacao) -> str | None:
+        request = cast("Request | None", self.context.get("request"))
+        if request is None:
+            return None
+        eu = request.user.pk
+        participa = bool(getattr(obj, "participa", False))  # anotado por `scope_meus_eventos`
+        if obj.usuario_id == eu:
+            # Vai ao evento que criou: participa, ou é a responsável (nula = quem criou) e acompanha.
+            vai = participa or ((obj.coordenador_id or eu) == eu and bool(obj.coordenador_acompanha))
+            return "criei_participo" if vai else "criei"
+        if obj.coordenador_id == eu:
+            return "responsavel"
+        return "participo" if participa else "setor"
+
+    @extend_schema_field(AcoesDoEventoSerializer(allow_null=True))
+    def get_acoes(self, obj: Solicitacao) -> dict[str, object] | None:
+        return cast("dict[int, dict[str, object]]", self.context.get("acoes", {})).get(obj.pk)
 
     def get_projeto_nome(self, obj: Solicitacao) -> str | None:
         return rotulo_dos_projetos(obj)

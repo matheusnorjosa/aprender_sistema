@@ -10,11 +10,44 @@ History:
   usuario= explicitly. Signal was no longer needed.
 """
 
+import zlib
 from uuid import uuid4
 
 from django.contrib.auth.models import Group
 
 import pytest
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption(
+        "--parte",
+        default=None,
+        help="Roda só a parte i de N da suíte (ex.: 1/2), dividida por arquivo de teste.",
+    )
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """`--parte=i/N`: o núcleo do PR roda em N jobs ao mesmo tempo (Plano 25, depois da Fase 2).
+
+    Cada arquivo de teste cai numa parte pelo CRC32 do caminho: estável entre runs e entre os
+    workers do xdist, sem arquivo de tempos para manter. No JUnit do PR de 14/12/2026, 461 arquivos
+    e 904 s de teste ficaram em 440 e 464 s nas duas partes. Um arquivo inteiro fica numa parte só,
+    o que mantém o `--dist loadscope`.
+    """
+    parte = config.getoption("--parte")
+    if not parte:
+        return
+    indice, total = (int(x) for x in parte.split("/"))
+    if not 1 <= indice <= total:
+        raise pytest.UsageError(f"--parte={parte}: use i/N com 1 <= i <= N")
+    raiz = config.rootpath
+    ficam, saem = [], []
+    for item in items:
+        arquivo = item.path.relative_to(raiz).as_posix()
+        (ficam if zlib.crc32(arquivo.encode()) % total == indice - 1 else saem).append(item)
+    if saem:
+        config.hook.pytest_deselected(items=saem)
+        items[:] = ficam
 
 
 @pytest.fixture(autouse=True, scope="function")

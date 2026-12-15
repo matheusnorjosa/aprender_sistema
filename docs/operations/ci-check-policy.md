@@ -89,7 +89,7 @@ juntou nos agregadores e apagou `docs-quality.yml`, `architecture-guardrails.yml
 
 Estes checks não bloqueiam merge:
 
-- `[info] backend tests core (runner)` (`ci.yaml`)
+- `[info] backend tests core (parte N/2)` (`ci.yaml`)
 - `[info] backend tests dev_tools (runner)` (`ci.yaml`)
 - `[nightly] e2e journeys (informativo)` (`ci-noturna.yml`) — saiu do PR no P11 (08/12/2026); não entra no veredito
 - `[info] lighthouse CI` (`frontend-ci.yml`) — idem, path-gated ao frontend (2026-09)

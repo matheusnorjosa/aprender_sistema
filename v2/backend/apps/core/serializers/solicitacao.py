@@ -511,10 +511,11 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(
                     {
                         "non_field_errors": [
-                            # D25: quem pediu não cancela o evento; o Apoio ou o Controle o tira só do Google.
-                            "Este evento já está no Google Agenda. Para editar, peça ao Apoio de Coordenação da "
-                            "sua gerência, na tela Publicar na agenda, ou ao Controle, na Pré-agenda, que tire o "
-                            "evento só do Google; depois disso, você consegue editar aqui."
+                            # D25: quem pediu não cancela o evento; quem publica o tira só do Google. Desde
+                            # 14/12/2026 o Apoio só publica no Fluir e na Gestão Escolar.
+                            "Este evento já está no Google Agenda. Para editar, peça a quem publica (Controle ou "
+                            "DAT; no Fluir e na Gestão Escolar, também o Apoio de Coordenação) que tire o evento "
+                            "só do Google; depois disso, você consegue editar aqui."
                         ]
                     }
                 )

@@ -343,9 +343,12 @@ class TestSolicitacaoEditBusinessRules:
         )
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
-        # D25: quem pediu não cancela o evento; o caminho é o Apoio ou o Controle tirar só do Google.
-        assert "peça ao Apoio de Coordenação da sua gerência" in str(response.data)
-        assert "que tire o evento só do Google" in str(response.data)
+        # D25: quem pediu não cancela o evento; o caminho é quem publica tirar só do Google (14/12: o Apoio só
+        # publica no Fluir e na Gestão Escolar).
+        assert (
+            "peça a quem publica (Controle ou DAT; no Fluir e na Gestão Escolar, também o Apoio de Coordenação) "
+            "que tire o evento só do Google" in str(response.data)
+        )
         assert "Cancele o evento" not in str(response.data)
         solicitacao_publicada.refresh_from_db()
         assert solicitacao_publicada.local == "Local Publicado"
@@ -890,8 +893,8 @@ class TestSolicitacaoDelete:
         response = api_client.delete(f"/api/solicitacoes/{sol_id}/")
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
-        # D25: o caminho é pedir ao Apoio, em Publicar na agenda; "Cancele o evento" não existe para o dono.
-        assert "peça ao Apoio de Coordenação da sua gerência, na tela Publicar na agenda" in str(response.data)
+        # D25: o caminho é pedir a quem pode excluir dos dois lados; "Cancele o evento" não existe para o dono.
+        assert "peça ao DAT (no Fluir e na Gestão Escolar, também ao Apoio de Coordenação)" in str(response.data)
         assert "Cancele o evento" not in str(response.data)
         # Solicitação ainda existe
         assert Solicitacao.objects.filter(id=sol_id).exists()

@@ -271,20 +271,20 @@ describe('MySolicitacoesPage — item 36', { timeout: 20000 }, () => {
     const texto = String(informar.mock.calls[0]![0].content);
     expect(texto).toContain('já está no Google Agenda');
     // O botão fala de editar e de excluir; o motivo também, com o nome que as ações têm hoje.
-    expect(texto).toContain('Para editar, peça ao Apoio de Coordenação da sua gerência');
-    expect(texto).toContain('na tela Publicar na agenda');
-    // O Controle tira do Google qualquer evento publicado ("Remover do Google", na Pré-agenda): é a
-    // saída de quem não tem Apoio na gerência, ou cujo projeto não tem gerência.
-    expect(texto).toContain('ou ao Controle, na Pré-agenda, que tire o evento só do Google');
-    expect(texto).toContain('você consegue editar aqui');
+    // Desde 14/12 o Apoio só publica no Fluir e na Gestão Escolar; a linha não traz o setor, o texto vale para todos.
     expect(texto).toContain(
-      'Para excluir, peça ao Apoio de Coordenação da sua gerência, que exclui o evento em Publicar na agenda'
+      'Para editar, peça a quem publica (Controle ou DAT; no Fluir e na Gestão Escolar, também o Apoio de Coordenação) que tire o evento só do Google; depois disso, você consegue editar aqui.'
     );
+    // Excluir dos dois lados: o DAT (Pré-agenda) ou o Apoio que publica. O Controle não tem o Excluir na tela.
+    expect(texto).toContain(
+      'Para excluir, peça ao DAT (no Fluir e na Gestão Escolar, também ao Apoio de Coordenação) que exclua o evento (ele sai do Google e do sistema).'
+    );
+    expect(texto).not.toContain('da sua gerência');
     // A tela não sabe se a solicitação já passou por uma aprovação (AuditLog APPROVE ou
     // `aprovada_como_super`), e o servidor recusa excluir essa, aqui e na tela do Apoio
     // (`motivo_que_impede_excluir`): o motivo não promete a exclusão e dá a saída se lá não der.
     expect(texto).not.toMatch(/consegue editar e excluir/);
-    expect(texto).toContain('Se lá também não der para excluir, fale com a administração do sistema.');
+    expect(texto).toContain('Se não der, fale com a administração do sistema.');
     // Ao lado da etiqueta "Aprovado", falar de "solicitação que já passou por uma aprovação" faz a
     // pessoa concluir que excluir é impossível e que o conselho do Apoio não vale.
     expect(texto).not.toMatch(/passou por uma aprovação/);
@@ -310,7 +310,7 @@ describe('MySolicitacoesPage — item 36', { timeout: 20000 }, () => {
     // Publicar na agenda só lista evento de hoje em diante.
     expect(texto).toContain('não dá para editá-lo nem excluí-lo aqui');
     expect(texto).toContain('fale com a administração do sistema');
-    expect(texto).not.toContain('Publicar na agenda');
+    expect(texto).not.toMatch(/quem publica|ao DAT/);
     informar.mockRestore();
   });
 
@@ -336,7 +336,7 @@ describe('MySolicitacoesPage — item 36', { timeout: 20000 }, () => {
     fireEvent.click(screen.getByRole('button', { name: 'Por que não dá para editar nem excluir: 10/05/2026 · Crato' }));
     const texto = String(informar.mock.calls[0]![0].content);
     expect(texto).toContain('já está no Google Agenda pela planilha');
-    expect(texto).toContain('Apoio de Coordenação');
+    expect(texto).toContain('Para mudar, peça a quem publica (Controle ou DAT; no Fluir e na Gestão Escolar, também o Apoio de Coordenação).');
     // A publicação não foi feita pelo sistema: não há o que cancelar aqui.
     expect(texto).not.toMatch(/cancele a publicação/);
     informar.mockRestore();
@@ -362,7 +362,7 @@ describe('MySolicitacoesPage — item 36', { timeout: 20000 }, () => {
     informar.mockRestore();
   });
 
-  test('SUPER aprovada, futura e com id no Google: para editar, cita o Apoio e o Controle', async () => {
+  test('SUPER aprovada, futura e com id no Google: para editar, cita quem publica', async () => {
     const informar = vi
       .spyOn(Modal, 'info')
       .mockImplementation(() => ({ destroy: vi.fn(), update: vi.fn(), then: vi.fn() }) as never);
@@ -385,9 +385,10 @@ describe('MySolicitacoesPage — item 36', { timeout: 20000 }, () => {
       await screen.findByRole('button', { name: 'Por que não dá para editar nem excluir: 10/05/2099 · Crato' })
     );
     const texto = String(informar.mock.calls[0]![0].content);
-    expect(texto).toContain('Para editar, peça ao Apoio de Coordenação da sua gerência');
-    expect(texto).toContain('ou ao Controle, na Pré-agenda, que tire o evento só do Google');
-    expect(texto).not.toMatch(/excluir aqui/);
+    expect(texto).toContain(
+      'Para editar, peça a quem publica (Controle ou DAT; no Fluir e na Gestão Escolar, também o Apoio de Coordenação) que tire o evento só do Google; depois disso, você consegue editar aqui.'
+    );
+    expect(texto).not.toMatch(/excluir aqui|que exclua/);
     informar.mockRestore();
   });
 
@@ -517,15 +518,16 @@ describe('MySolicitacoesPage — Excluir sai do sistema e do Google', { timeout:
   });
 
   // A saída indicada tem de existir. Com id, aprovado: "Tirar só do Google" (Publicar na agenda, de hoje em diante,
-  // da gerência da Apoio) e "Remover do Google Agenda" (Pré-agenda, do Controle, em ERROR também e no evento que já
-  // terminou, desde a revisão da rodada 5). Sem id, nenhuma tela tira o evento do Google.
+  // da gerência da Apoio) e "Remover do Google Agenda" (Pré-agenda, do Controle e do DAT, em ERROR também e no evento
+  // que já terminou, desde a revisão da rodada 5). Sem id, nenhuma tela tira o evento do Google. Depois de tirado, o
+  // servidor ainda recusa excluir o que teve decisão: a exclusão não se promete.
   test.each([
     {
       caso: 'com id, evento futuro',
       external_event_id: 'evt-1',
       fim: '2099-05-10T17:00:00Z',
       saida:
-        'Para excluir, peça ao Apoio de Coordenação da sua gerência, na tela Publicar na agenda, ou ao Controle, na Pré-agenda, que tire o evento só do Google; depois disso, você consegue excluir aqui.',
+        'Para excluir, peça a quem publica (Controle ou DAT; no Fluir e na Gestão Escolar, também o Apoio de Coordenação) que tire o evento só do Google; depois disso, exclua aqui. Se não der, fale com a administração do sistema.',
       controle: true,
     },
     {
@@ -533,7 +535,7 @@ describe('MySolicitacoesPage — Excluir sai do sistema e do Google', { timeout:
       external_event_id: 'evt-1',
       fim: '2026-05-10T17:00:00Z',
       saida:
-        'Para excluir, peça ao Controle, na Pré-agenda, que remova o evento do Google Agenda; depois disso, você consegue excluir aqui. Se lá também não der, fale com a administração do sistema.',
+        'Para excluir, peça ao Controle ou ao DAT, na Pré-agenda, que remova o evento do Google Agenda; depois disso, exclua aqui. Se não der, fale com a administração do sistema.',
       controle: true,
     },
     {
@@ -603,7 +605,7 @@ describe('MySolicitacoesPage — Excluir sai do sistema e do Google', { timeout:
       .mockImplementation(() => ({ destroy: vi.fn(), update: vi.fn(), then: vi.fn() }) as never);
     fireEvent.click(screen.getByRole('button', { name: /^Por que não dá para .*: 10\/05\/2026 · Crato$/ }));
     const texto = String(informar.mock.calls[0]![0].content);
-    expect(texto).not.toContain('Publicar na agenda');
+    expect(texto).not.toMatch(/quem publica|ao DAT/);
     expect(texto).toContain('Para excluir, fale com a administração do sistema.');
     informar.mockRestore();
   });
@@ -719,7 +721,7 @@ describe('MySolicitacoesPage — evento cancelado na agenda', { timeout: 20000 }
       const texto = String(informar.mock.calls[0]![0].content);
       expect(texto).toContain('Este evento foi cancelado na agenda: não se edita nem se publica de novo.');
       expect(texto).toContain(
-        'Para excluir, peça ao Apoio de Coordenação da sua gerência, que exclui o evento em Publicar na agenda (ele sai do sistema e fica no Google Agenda com (CANCELADO) no título).'
+        'Para excluir, peça ao DAT (no Fluir e na Gestão Escolar, também ao Apoio de Coordenação) que exclua o evento (ele sai do sistema e fica no Google Agenda com (CANCELADO) no título). Se não der, fale com a administração do sistema.'
       );
       expect(texto).not.toContain('tire o evento só do Google');
       expect(texto).not.toContain('tire-o do Google');
@@ -775,7 +777,7 @@ describe('MySolicitacoesPage — evento cancelado na agenda', { timeout: 20000 }
     const texto = String(informar.mock.calls[0]![0].content);
     expect(texto).toContain('Este evento foi cancelado na agenda: não se edita nem se publica de novo.');
     expect(texto).toContain('Para excluir, fale com a administração do sistema.');
-    expect(texto).not.toContain('Publicar na agenda');
+    expect(texto).not.toMatch(/quem publica|ao DAT/);
     informar.mockRestore();
   });
 
@@ -784,7 +786,7 @@ describe('MySolicitacoesPage — evento cancelado na agenda', { timeout: 20000 }
     {
       gcal_status: 'PUBLISHED' as const,
       botao: 'Por que não dá para editar nem excluir: 10/05/2099 · Crato',
-      novo: 'exclui o evento em Publicar na agenda (ele sai do sistema e fica no Google Agenda com (CANCELADO) no título)',
+      novo: 'que exclua o evento (ele sai do sistema e fica no Google Agenda com (CANCELADO) no título)',
       antigo: '(ele sai do Google e do sistema)',
     },
     {
@@ -826,7 +828,7 @@ describe('MySolicitacoesPage — evento cancelado na agenda', { timeout: 20000 }
     {
       gcal_status: 'PUBLISHED' as const,
       botao: 'Por que não dá para editar nem excluir: 10/05/2099 · Crato',
-      antigo: 'exclui o evento em Publicar na agenda (ele sai do Google e do sistema)',
+      antigo: 'que exclua o evento (ele sai do Google e do sistema)',
     },
     {
       gcal_status: 'ERROR' as const,
@@ -861,9 +863,9 @@ describe('MySolicitacoesPage — evento cancelado na agenda', { timeout: 20000 }
     informar.mockRestore();
   });
 
-  // Revisão da rodada 1 da chave: o Cancelar falhou antes do Google e a chave desligou. O Excluir da Apoio tira o
+  // Revisão da rodada 1 da chave: o Cancelar falhou antes do Google e a chave desligou. O Excluir tira o
   // evento do Google (o servidor não põe a marca com a chave desligada), e o motivo não promete o (CANCELADO).
-  test('chave desligada: linha marcada em erro sem poder tirar do Google, o Excluir da Apoio tira dos dois lados', async () => {
+  test('chave desligada: linha marcada em erro sem poder tirar do Google, o Excluir tira dos dois lados', async () => {
     const informar = vi
       .spyOn(Modal, 'info')
       .mockImplementation(() => ({ destroy: vi.fn(), update: vi.fn(), then: vi.fn() }) as never);
@@ -890,7 +892,7 @@ describe('MySolicitacoesPage — evento cancelado na agenda', { timeout: 20000 }
     );
     const texto = String(informar.mock.calls[0]![0].content);
     expect(texto).toContain(
-      'Para excluir, peça ao Apoio de Coordenação da sua gerência, que exclui o evento em Publicar na agenda (ele sai do sistema e do Google Agenda).'
+      'Para excluir, peça ao DAT (no Fluir e na Gestão Escolar, também ao Apoio de Coordenação) que exclua o evento (ele sai do sistema e do Google Agenda).'
     );
     expect(texto).not.toContain('(CANCELADO)');
     informar.mockRestore();

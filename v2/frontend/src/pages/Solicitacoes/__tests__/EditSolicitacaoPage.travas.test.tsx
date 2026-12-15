@@ -3,7 +3,7 @@
  *
  * - Evento no Google pela planilha (`publicado_fora_do_sistema`) e sincronização em andamento
  *   (`gcal_status` PENDING) não abrem o formulário (o servidor recusa salvar; D27).
- * - Publicado: o texto diz o caminho que existe (D25: o Apoio ou o Controle tira só do Google), não
+ * - Publicado: o texto diz o caminho que existe (D25: quem publica tira só do Google), não
  *   "Cancele o evento", que quem pediu não consegue fazer.
  * - Observações têm o limite de 5000 da Nova Solicitação (D76).
  * - SUPER aprovada: mudar o que a aprovação aprovou avisa antes do Salvar que volta para aprovação.
@@ -95,7 +95,7 @@ describe('EditSolicitacaoPage — travas antes do Salvar', { timeout: 20000 }, (
     renderPage();
     expect(
       await screen.findByText(
-        'Este evento já está no Google Agenda pela planilha; mudar aqui não muda a agenda. Para mudar, peça ao Apoio de Coordenação da sua gerência ou ao Controle.',
+        'Este evento já está no Google Agenda pela planilha; mudar aqui não muda a agenda. Para mudar, peça a quem publica (Controle ou DAT; no Fluir e na Gestão Escolar, também o Apoio de Coordenação).',
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(FORMULARIO)).not.toBeInTheDocument();
@@ -132,12 +132,12 @@ describe('EditSolicitacaoPage — travas antes do Salvar', { timeout: 20000 }, (
     expect(screen.queryByText(FORMULARIO)).not.toBeInTheDocument();
   });
 
-  test('publicado que o Apoio ou o Controle tira do Google: diz o caminho, sem "Cancele o evento"', async () => {
+  test('publicado que quem publica tira do Google: diz o caminho, sem "Cancele o evento"', async () => {
     getSolicitacaoMock.mockResolvedValue({ ...SOLICITACAO, gcal_status: 'PUBLISHED', external_event_id: 'g-1' });
     renderPage();
     expect(
       await screen.findByText(
-        'Este evento já está no Google Agenda. Para editar, peça ao Apoio de Coordenação da sua gerência, na tela Publicar na agenda, ou ao Controle, na Pré-agenda, que tire o evento só do Google; depois disso, você consegue editar aqui.',
+        'Este evento já está no Google Agenda. Para editar, peça a quem publica (Controle ou DAT; no Fluir e na Gestão Escolar, também o Apoio de Coordenação) que tire o evento só do Google; depois disso, você consegue editar aqui.',
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Cancele o evento/)).not.toBeInTheDocument();

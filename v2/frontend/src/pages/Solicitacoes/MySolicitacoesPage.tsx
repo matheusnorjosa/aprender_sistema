@@ -40,6 +40,7 @@ import { TEXTO_DA_TAG } from '../../components/textoDaTag';
 import {
   MOTIVO_NAO_PUBLICAVEL,
   MSG_CANCELADO_NA_AGENDA,
+  QUEM_PUBLICA,
   confirmacaoDeExcluirNoGoogle,
   estaNoGoogle,
   excluirMarcaCancelado,
@@ -95,6 +96,9 @@ interface ApiErrorResponse {
   message?: string;
 }
 
+/** Excluir dos dois lados: o DAT (Pré-agenda) ou o Apoio que publica. O Controle não tem o Excluir na tela. */
+const PECA_QUE_EXCLUAM = 'peça ao DAT (no Fluir e na Gestão Escolar, também ao Apoio de Coordenação) que exclua o evento';
+
 /** Quem a linha representa: a data e o município ("Editar: 10/05/2026 · Crato"). */
 function nomeDaSolicitacao(record: Solicitacao): string {
   return `${formatFortaleza(record.inicio, 'DD/MM/YYYY')} · ${record.municipio_nome || 'sem município'}`;
@@ -130,29 +134,30 @@ function permissoesDaLinha(record: Solicitacao): { podeEditar: boolean; podeExcl
   const motivos: string[] = [];
   if (cancelado) {
     motivos.push(MSG_CANCELADO_NA_AGENDA);
-    // Revisão da rodada 2: sem poder tirar do Google, o botão também pergunta "nem excluir". A Apoio exclui em
-    // Publicar na agenda, que só lista aprovado de hoje em diante; a decisão registrada e a SUPER têm o motivo abaixo.
+    // Revisão da rodada 2: sem poder tirar do Google, o botão também pergunta "nem excluir". Só se indica quem
+    // exclui no aprovado de hoje em diante (Publicar na agenda não lista o resto); a decisão registrada e a SUPER
+    // têm o motivo abaixo.
     if (noGoogle && !podeTirarDoGoogle && !superForaDePendente) {
       const passou = Boolean(record.fim) && Date.parse(record.fim) < Date.now();
       motivos.push(
         record.status === 'aprovado' && !passou
-          ? `Para excluir, peça ao Apoio de Coordenação da sua gerência, que exclui o evento em Publicar na agenda (${
+          ? `Para excluir, ${PECA_QUE_EXCLUAM} (${
               // Chave desligada e o Cancelar que falhou: o Excluir tira o evento do Google (revisão da rodada 1).
               marcaCancelado ? 'ele sai do sistema e fica no Google Agenda com (CANCELADO) no título' : 'ele sai do sistema e do Google Agenda'
-            }). Se lá também não der para excluir, fale com a administração do sistema.`
+            }). Se não der, fale com a administração do sistema.`
           : 'Para excluir, fale com a administração do sistema.'
       );
     }
   } else if (naPlanilha) {
     // Não foi o sistema que publicou: não há publicação para cancelar aqui.
     motivos.push(
-      `Este evento ${MOTIVO_NAO_PUBLICAVEL.publicado_fora_do_sistema}; mudar aqui não muda a agenda. Para mudar, peça ao Apoio de Coordenação da sua gerência ou ao Controle.`
+      `Este evento ${MOTIVO_NAO_PUBLICAVEL.publicado_fora_do_sistema}; mudar aqui não muda a agenda. Para mudar, peça a ${QUEM_PUBLICA}.`
     );
   } else if (isPublished && !podeTirarDoGoogle) {
     // A Apoio, em Publicar na agenda, tira só do Google ("Tirar só do Google") ou exclui dos dois
     // lados ("Excluir"), e só no aprovado, com id e de hoje em diante; mas só na gerência em que é
-    // Apoio vigente. O Controle tira do Google qualquer publicado com id ("Remover do Google", na
-    // Pré-agenda): é a saída de quem não tem Apoio na gerência, ou cujo projeto não tem gerência.
+    // Apoio vigente e publica (desde 14/12/2026, Fluir e Gestão Escolar). Controle e DAT tiram do
+    // Google qualquer publicado com id ("Remover do Google", na Pré-agenda).
     // A SUPER fora de pendente não volta a se excluir: o motivo dela (abaixo) dá a saída.
     // Excluir não se promete: a tela não sabe se a solicitação já passou por uma aprovação
     // (AuditLog APPROVE ou `aprovada_como_super`, que a troca de fluxo do projeto deixa em
@@ -169,15 +174,15 @@ function permissoesDaLinha(record: Solicitacao): { podeEditar: boolean; podeExcl
       );
     } else if (superForaDePendente) {
       motivos.push(
-        'Este evento já está no Google Agenda. Para editar, peça ao Apoio de Coordenação da sua gerência, na tela Publicar na agenda, ou ao Controle, na Pré-agenda, que tire o evento só do Google; depois disso, você consegue editar aqui.'
+        `Este evento já está no Google Agenda. Para editar, peça a ${QUEM_PUBLICA} que tire o evento só do Google; depois disso, você consegue editar aqui.`
       );
     } else {
       motivos.push(
-        `Este evento já está no Google Agenda. Para editar, peça ao Apoio de Coordenação da sua gerência, na tela Publicar na agenda, ou ao Controle, na Pré-agenda, que tire o evento só do Google; depois disso, você consegue editar aqui. Para excluir, peça ao Apoio de Coordenação da sua gerência, que exclui o evento em Publicar na agenda (${
+        `Este evento já está no Google Agenda. Para editar, peça a ${QUEM_PUBLICA} que tire o evento só do Google; depois disso, você consegue editar aqui. Para excluir, ${PECA_QUE_EXCLUAM} (${
           marcaCancelado
             ? 'ele sai do sistema e fica no Google Agenda com (CANCELADO) no título'
             : 'ele sai do Google e do sistema'
-        }). Se lá também não der para excluir, fale com a administração do sistema.`
+        }). Se não der, fale com a administração do sistema.`
       );
     }
   } else if (isPublished) {
@@ -195,16 +200,17 @@ function permissoesDaLinha(record: Solicitacao): { podeEditar: boolean; podeExcl
   } else if (noGoogle && !podeTirarDoGoogle && !superForaDePendente) {
     // ERROR: a publicação deu erro, mas o evento pode estar no Google; excluir aqui o tiraria de lá (o de
     // formação ficaria lá com "(CANCELADO) ").
-    // Tiram do Google um ERROR com id e aprovado (as duas telas só listam 'aprovado'): a Apoio, em Publicar na
-    // agenda, de hoje em diante (gcalRowActions), e o Controle, na Pré-agenda, também o que já terminou ("Remover do
-    // Google Agenda", desde a revisão da rodada 5). Sem id, nenhuma tela tira. A SUPER fora de pendente não chega
-    // aqui: tirar do Google não devolve a exclusão a ela, e o motivo dela (abaixo) já dá a saída.
+    // Tiram do Google um ERROR com id e aprovado (as duas telas só listam 'aprovado'): a Apoio que publica, em
+    // Publicar na agenda, de hoje em diante (gcalRowActions), e Controle e DAT, na Pré-agenda, também o que já
+    // terminou ("Remover do Google Agenda", desde a revisão da rodada 5). Sem id, nenhuma tela tira. A SUPER fora de
+    // pendente não chega aqui: tirar do Google não devolve a exclusão a ela, e o motivo dela (abaixo) já dá a saída.
+    // Depois de tirado, o servidor ainda recusa excluir o que teve decisão: a exclusão não se promete.
     const controleConsegueTirar = record.status === 'aprovado' && Boolean(record.external_event_id);
     const apoioConsegueTirar = controleConsegueTirar && motivoNaoPublicavel(record) !== 'evento_passado';
     const saida = apoioConsegueTirar
-      ? 'Para excluir, peça ao Apoio de Coordenação da sua gerência, na tela Publicar na agenda, ou ao Controle, na Pré-agenda, que tire o evento só do Google; depois disso, você consegue excluir aqui.'
+      ? `Para excluir, peça a ${QUEM_PUBLICA} que tire o evento só do Google; depois disso, exclua aqui. Se não der, fale com a administração do sistema.`
       : controleConsegueTirar
-        ? 'Para excluir, peça ao Controle, na Pré-agenda, que remova o evento do Google Agenda; depois disso, você consegue excluir aqui. Se lá também não der, fale com a administração do sistema.'
+        ? 'Para excluir, peça ao Controle ou ao DAT, na Pré-agenda, que remova o evento do Google Agenda; depois disso, exclua aqui. Se não der, fale com a administração do sistema.'
         : 'Para excluir, fale com a administração do sistema.';
     const efeito = marcaCancelado
       ? 'excluir aqui também o marcaria como cancelado lá, com (CANCELADO) no título'

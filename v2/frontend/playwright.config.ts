@@ -59,7 +59,11 @@ export default defineConfig({
     },
   ],
   webServer: process.env.SKIP_WEBSERVER ? undefined : {
-    command: 'npm run dev',
+    // `E2E_BUILD_PRODUCAO=1` (checklist da CI noturna): o build de produção servido pelo `vite preview`.
+    // O dev server compila cada módulo quando o navegador pede, e cada teste abre um contexto novo, sem
+    // cache: ~6 s fixos por teste. O build também é o que o usuário recebe.
+    command: process.env.E2E_BUILD_PRODUCAO === '1' ? 'npx vite build && npx vite preview' : 'npm run dev',
+    timeout: process.env.E2E_BUILD_PRODUCAO === '1' ? 300_000 : 60_000,
     url: baseURL,
     reuseExistingServer: !process.env.CI,
     env: {

@@ -90,6 +90,7 @@ describe('GerenciasPage — uma gerência por setor e acentos (lote C)', { timeo
 
     await user.click(within(modal).getByRole('button', { name: 'Salvar' }));
     expect(await within(modal).findByText('Código interno é obrigatório', {}, { timeout: 10000 })).toBeInTheDocument();
-    expect(within(modal).getByText('Rótulo nas planilhas é obrigatório')).toBeInTheDocument();
+    // O antd valida cada campo à parte e desenha as mensagens uma a uma: espera cada uma.
+    expect(await within(modal).findByText('Rótulo nas planilhas é obrigatório')).toBeInTheDocument();
   });
 });

@@ -33,6 +33,7 @@ from apps.core.tests.factories import (
     SolicitacaoFactory,
     TipoEventoFactory,
     UsuarioFactory,
+    com_pacote_do_dat,
     com_papel,
 )
 
@@ -312,9 +313,24 @@ def test_dono_sem_can_publish_recebe_400_sem_chamar_o_google(formador, projeto, 
     response = _delete(formador, sol)
 
     assert response.status_code == 400
-    assert "peça ao Apoio de Coordenação da sua gerência" in response.data["detail"]
+    assert (
+        "peça ao DAT (no Fluir e na Gestão Escolar, também ao Apoio de Coordenação) que exclua o evento"
+        in response.data["detail"]
+    )
     google.delete.assert_not_called()
     assert Solicitacao.objects.filter(pk=sol.pk).exists()
+
+
+def test_dat_indicado_na_mensagem_exclui_o_publicado_de_outra_pessoa(formador, projeto, google):
+    """O 400 acima manda pedir ao DAT: o servidor tem de aceitar o DELETE dele."""
+    dat = UsuarioFactory(username="dat_excluir_gcal", cpf="64000000009")
+    com_pacote_do_dat(dat)
+    sol = _evento(formador, projeto)
+
+    response = _delete(dat, sol)
+
+    assert response.status_code == 204, response.data
+    google.delete.assert_called_once_with(CALENDARIO, "evt-excluir-1")
 
 
 def test_dono_sem_can_publish_nao_exclui_erro_com_id(formador, projeto, google):

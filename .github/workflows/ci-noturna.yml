@@ -203,6 +203,8 @@ jobs:
         shard: [1, 2, 3]
     env:
       CHECKLIST_PLAYWRIGHT_WORKERS: '2'
+      # Contra o build de produção (`vite preview`), não o dev server: ver playwright.config.ts.
+      E2E_BUILD_PRODUCAO: '1'
 
     defaults:
       run:

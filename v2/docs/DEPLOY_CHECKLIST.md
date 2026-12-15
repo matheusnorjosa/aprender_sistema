@@ -83,18 +83,18 @@ Sequência mínima de validação pré-go-live (rodar em `v2/`):
 - [ ] `make healthz` — checa `/healthz/` (saúde da app)
 - [ ] `make ban-v1` — roda `scripts/ban_v1.sh`: remove à força containers, redes e volumes legados do projeto v1 (`com.docker.compose.project=aprendersistema`), garantindo que nenhum resíduo v1 sobreviva ao corte (CP-05).
 
-## 6. Gate de PR (staging local)
+## 6. Staging gate (no build do merge)
 
-Não há staging remoto: a barreira prod-like é o `make staging-full` **local** do autor, evidenciado no corpo do PR.
+Não há staging remoto. Desde 15/12/2026 a barreira prod-like roda sozinha no `deploy.yaml`, depois do
+Trivy e antes do push: a action `.github/actions/smoke-producao` sobe as imagens escaneadas com o compose
+de staging, migra e roda os 8 checks, e confere o `.env.prodlike.example` com `manage.py check`. O PR não
+leva mais marcador nem evidência no corpo.
 
-- [ ] Check `[required] staging gate evidence` verde no PR
-- [ ] PR contém `ALL 8 CHECKS PASSED` no corpo (evidência auditável)
-- [ ] Checklist `make staging-full` marcado no PR
-- [ ] PR com impacto em runtime (`v2/backend/**`, `v2/frontend/**`, `v2/infra/**`); se não houver impacto, o check pode ficar `skipped`
+- [ ] Passo `Smoke das imagens de produção` verde no run do `deploy.yaml` (falhou: não há tag; reproduzir com `v2/infra/scripts/staging-gate.sh`)
 
 ## 7. Critérios de aceite do deploy
 
-- [ ] `deploy.yaml` conclui build+scan+push+sign+release sem erro
+- [ ] `deploy.yaml` conclui build+scan+smoke+push+sign+release sem erro
 - [ ] Tag imutável `vYYYY.MM.DD-<sha7>` + Release publicados
 - [ ] Promoção exige aprovação do Environment `production`
 - [ ] Agente na VM01 aplica por digest e confirma `/api/version/` = release promovida

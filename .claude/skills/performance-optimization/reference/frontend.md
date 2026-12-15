@@ -2,23 +2,9 @@
 
 Anti-pattern catalogue and profiling recipes. Inline workflow lives in `SKILL.md`.
 
-## Lighthouse (CI)
+## Lighthouse
 
-```bash
-cd v2/frontend && npm run lighthouse:ci   # → node scripts/lighthouse-ci.mjs
-```
-
-Thresholds from `v2/frontend/lighthouserc.cjs` (desktop preset, 3 runs):
-
-| Category | Threshold | Severity |
-|----------|-----------|----------|
-| Performance | ≥ 70 | error (fails CI) |
-| Accessibility | ≥ 90 | error (fails CI) |
-| Best Practices | ≥ 90 | warn |
-| SEO | ≥ 90 | warn |
-| LCP | ≤ 2500ms | error |
-| CLS | ≤ 0.1 | error |
-| Total Blocking Time | ≤ 300ms | error |
+O acompanhamento pelo Lighthouse saiu da CI em 15/12/2026; o tamanho do bundle segue barrado pelo `size-limit` no build do PR (`cd v2/frontend && npm run size:check`).
 
 ## Bundle Analysis
 

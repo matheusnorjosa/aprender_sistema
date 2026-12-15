@@ -12,7 +12,7 @@ on:
       - main
     # No path filters on PR: required security checks must always run
     # to avoid "Expected check missing" in branch protection.
-  # A rodada semanal (dependências da main, Container Scan e Scorecard) é chamada pelo semanal.yml,
+  # A rodada semanal (dependências da main e Container Scan) é chamada pelo semanal.yml,
   # que junta o resultado com o dos cabeçalhos de produção e abre a issue quando falha (Plano 25).
   # Chamado de lá, o github.event_name é "schedule" ou "workflow_dispatch": os jobs só de PR pulam.
   workflow_call:
@@ -46,34 +46,7 @@ jobs:
 
       - name: Install security tools
         run: |
-          pip install "safety>=3,<4" bandit pip-audit
-
-      - name: Run Safety scan (modern CLI, complementary)
-        env:
-          SAFETY_API_KEY: ${{ secrets.SAFETY_API_KEY }}
-        run: |
-          set -euo pipefail
-          cd v2/backend
-
-          if [ -n "${SAFETY_API_KEY:-}" ]; then
-            set +e
-            # safety 3.x le SAFETY_API_KEY do ambiente (setado no env: do step) —
-            # dispensa --key na linha de comando, que expunha a chave em /proc/<pid>/cmdline.
-            safety scan --target . --output json > safety-report.json
-            safety_exit=$?
-            set -e
-
-            if [ "$safety_exit" -ne 0 ]; then
-              echo "Safety scan exit=${safety_exit}; pip-audit remains the blocking CVE gate."
-            fi
-          else
-            printf '%s\n' '{"tool":"safety","mode":"scan","status":"skipped","reason":"SAFETY_API_KEY not configured"}' > safety-report.json
-            echo "Safety scan skipped: SAFETY_API_KEY not configured. pip-audit remains blocking."
-          fi
-
-          if [ ! -s safety-report.json ]; then
-            printf '%s\n' '{"tool":"safety","mode":"scan","status":"error","reason":"empty report output"}' > safety-report.json
-          fi
+          pip install bandit pip-audit
 
       - name: Run pip-audit (PyPI Advisory Database)
         run: |
@@ -113,7 +86,6 @@ jobs:
         with:
           name: python-security-reports
           path: |
-            v2/backend/safety-report.json
             v2/backend/pip-audit-report.json
             v2/backend/pip-audit-prod-report.json
             v2/backend/bandit-report.json
@@ -440,7 +412,7 @@ jobs:
     name: "[seguranca] dependency review"
     runs-on: ubuntu-26.04
     timeout-minutes: 10
-    # Só em PR — no schedule/dispatch roda só o scorecard.
+    # Só em PR.
     if: github.event_name == 'pull_request'
     permissions:
       contents: read
@@ -569,40 +541,3 @@ jobs:
               exit 1
             fi
           done
-
-  # OpenSSF Scorecard (antes em dependency-review-scorecard.yml, apagado no Plano 25). Só no
-  # agendamento semanal; enquanto o repositório for público. No privado ele exige licença paga.
-  scorecard:
-    name: "[info] openssf scorecard"
-    runs-on: ubuntu-26.04
-    timeout-minutes: 10
-    continue-on-error: true
-    permissions:
-      # publish_results:false + so upload-artifact (sem upload-sarif) -> os escopos
-      # security-events:write e id-token:write ficavam ociosos. Removidos. #1397.
-      contents: read
-      actions: read
-    # Movido p/ schedule/dispatch (não paga por PR) — o antigo guard de fork-PR fica moot
-    # sem eventos de PR. Corte de custo de Actions (2026-09).
-    if: github.event_name != 'pull_request'
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v4
-        with:
-          persist-credentials: false
-
-      - name: Run OpenSSF Scorecard
-        uses: ossf/scorecard-action@4eaacf0543bb3f2c246792bd56e8cdeffafb205a # v2.4.3
-        with:
-          repo_token: ${{ secrets.GITHUB_TOKEN }}
-          results_file: scorecard-results.sarif
-          results_format: sarif
-          publish_results: false
-
-      - name: Upload Scorecard artifact
-        if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v4
-        with:
-          name: openssf-scorecard-results
-          path: scorecard-results.sarif
-          retention-days: 14

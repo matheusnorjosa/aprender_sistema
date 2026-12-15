@@ -26,8 +26,6 @@
     "test:checklist": "playwright test --project=checklist",
     "smoke:agent-browser": "node scripts/agent-browser-smoke.mjs",
     "test:a11y": "playwright test e2e/checklist/accessibility.spec.ts",
-    "lighthouse": "node scripts/lighthouse-ci.mjs",
-    "lighthouse:ci": "node scripts/lighthouse-ci.mjs",
     "size": "size-limit",
     "size:check": "npm run build && size-limit"
   },
@@ -79,7 +77,6 @@
     "eslint-plugin-react-refresh": "^0.4.22",
     "globals": "^16.4.0",
     "jsdom": "^31.3.0",
-    "lighthouse": "^12.6.1",
     "msw": "^2.13.4",
     "postcss": "^8.5.25",
     "react-doctor": "0.0.42",

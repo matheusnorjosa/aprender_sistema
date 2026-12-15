@@ -9,15 +9,15 @@ Consultado sob demanda pela skill `ci-github-actions`. Nomes (`name:`) e arquivo
 
 ## Frontend
 
-- **`frontend-ci.yml`** — *frontend-ci*. Portão por pasta (`changes`), `[frontend] build/lint do frontend` (agregador de lint/build e do Vitest do que o PR muda), `[frontend] react doctor quality gate` (exige `--offline`), `[info] lighthouse CI`, o relatório no PR e o check exigido `[required] frontend`.
-- **`ci-noturna.yml`** — *CI noturna* (a cada merge na `main` via `push`, exceto merge só de docs ou de agente (`paths-ignore`, a mesma lista do `deploy.yaml`), mais `schedule` 03:17 como rede e `workflow_dispatch`). Vitest completo em 3 partes com o piso de cobertura, checklist (meta, a11y, security) em 3 partes, docker parity do backend, e2e journeys (informativo, candidato a entrar no veredito) e `[nightly] veredito`, que abre/fecha a issue "CI noturna vermelha". Condição do `promote.yml`.
+- **`frontend-ci.yml`** — *frontend-ci*. Portão por pasta (`changes`), `[frontend] build/lint do frontend` (agregador de lint/build e do Vitest do que o PR muda), `[frontend] react doctor quality gate` (exige `--offline`) e o check exigido `[required] frontend`. O `size-limit` roda no build e bloqueia; Lighthouse e relatório no PR saíram em 15/12/2026.
+- **`ci-noturna.yml`** — *CI noturna* (a cada merge na `main` via `push`, exceto merge só de docs ou de agente (`paths-ignore`, a mesma lista do `deploy.yaml`), mais `schedule` 03:17 como rede e `workflow_dispatch`). Vitest completo em 3 partes com o piso de cobertura, checklist (meta, a11y, security) em 3 partes, docker parity do backend e `[nightly] veredito`, que abre/fecha a issue "CI noturna vermelha". Condição do `promote.yml`.
 
 ## Segurança / supply-chain
 
-- **`security-scan.yml`** — *Security Scan*. `[weekly] Container Scan` (Trivy; só na rodada semanal, chamado pelo `semanal.yml`, desde o P11 — a cada merge, quem barra é o Trivy do `deploy.yaml`), `[seguranca] Secret Detection` (Gitleaks), Bandit, `[seguranca] Python Dependencies`, `[seguranca] Frontend Dependencies`, `[seguranca] dependency review` (só PR) e `[info] openssf scorecard` (só na rodada semanal), juntados no check exigido `[required] seguranca`. CVE de SO no Trivy → cache-bust `apt/apk upgrade` por `GIT_SHA` no `Dockerfile.prod`. Absorveu o `dependency-review-scorecard.yml` (apagado no Plano 25).
+- **`security-scan.yml`** — *Security Scan*. `[weekly] Container Scan` (Trivy; só na rodada semanal, chamado pelo `semanal.yml`, desde o P11 — a cada merge, quem barra é o Trivy do `deploy.yaml`), `[seguranca] Secret Detection` (Gitleaks), Bandit, `[seguranca] Python Dependencies`, `[seguranca] Frontend Dependencies`, `[seguranca] dependency review` (só PR), juntados no check exigido `[required] seguranca`. Safety e OpenSSF Scorecard saíram em 15/12/2026 (o pip-audit é o gate de CVE Python). CVE de SO no Trivy → cache-bust `apt/apk upgrade` por `GIT_SHA` no `Dockerfile.prod`. Absorveu o `dependency-review-scorecard.yml` (apagado no Plano 25).
 - **`strict-security-headers.yml`** — *Strict Security Headers*. Valida headers de segurança (CSP/HSTS/etc.) da produção, chamado toda semana pelo `semanal.yml` (ou manual); o alvo padrão está no próprio YAML e, sem alvo, falha (não pula).
 - **`semanal.yml`** — *Semanal* (Plano 25). Segunda 06:47 (Fortaleza) e manual: chama o `security-scan.yml` e o `strict-security-headers.yml`, e o `[weekly] veredito` abre ou fecha a issue "Verificação semanal vermelha" pela ação `avisar-falha`. Workflow chamado usa grupo de `concurrency` com nome literal (lá dentro `github.workflow` é o do chamador).
-- **`slsa-provenance.yml`** — *SLSA Provenance and Signing*. Proveniência/assinatura de artefatos.
+- **`slsa-provenance.yml`** — *SLSA Provenance and Signing*. Proveniência/assinatura de artefatos. Só `workflow_call`, chamado pelo job `sign` do `deploy.yaml` (`release: published` e `workflow_dispatch` saíram em 15/12/2026: nunca dispararam com sucesso).
 
 ## Docs / arquitetura
 
@@ -32,7 +32,6 @@ Consultado sob demanda pela skill `ci-github-actions`. Nomes (`name:`) e arquivo
 ## Monitoramento (não bloqueia merge)
 
 - **`backend-xdist-canary.yml`** — *Backend xdist Canary (non-blocking)*. 4 matrix runs de `pytest apps` num banco **migrado** (o gate roda `--no-migrations`). O alerta vai para uma issue aberta pelo `github-actions[bot]` com o marcador `<!-- as-xdist-canary -->`: run com falha abre ou comenta; só run completo e limpo da `main`, sem `extra_pytest_args`, fecha.
-- **`frontend-metrics-monthly.yml`** — *frontend-metrics-monthly*. Agendado (dia 1º de cada mês) + `workflow_dispatch`.
 
 (O `agent-browser-smoke.yml` foi removido no #1933, por ser smoke redundante.)
 

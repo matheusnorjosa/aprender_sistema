@@ -63,14 +63,6 @@ repos:
         args: [-r, ., -ll, --skip=B101,B601]
         exclude: ^(tests/|migrations/|venv/|manage\.py|scripts/)
 
-  # Dependency vulnerability checking
-  - repo: https://github.com/Lucas-C/pre-commit-hooks-safety
-    rev: v1.4.2
-    hooks:
-      - id: python-safety-dependencies-check
-        name: 🛡️ Check dependencies (Safety)
-        args: [--ignore=70612]
-
   # ==========================================
   # GENERAL FILE & CONTENT CHECKS
   # ==========================================
@@ -168,8 +160,7 @@ exclude: |
     ^lint_reports/|
     ^htmlcov/|
     \.coverage$|
-    bandit-report\.json$|
-    safety-report\.json$
+    bandit-report\.json$
   )
 
 # Minimum pre-commit version required

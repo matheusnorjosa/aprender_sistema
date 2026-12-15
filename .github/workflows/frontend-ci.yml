@@ -22,7 +22,7 @@ env:
 jobs:
   # Portão por pasta (P11, mudança 1). O workflow roda em todo PR, para os checks exigidos sempre
   # reportarem; os jobs pesados pulam quando o PR não toca o frontend (react-doctor, lint/build,
-  # Vitest dos testes afetados, e2e, lighthouse). O checklist e o Vitest completo rodam na CI
+  # Vitest dos testes afetados). O checklist e o Vitest completo rodam na CI
   # noturna (ci-noturna.yml).
   # Falha fechada: evento que não é PR, SHA ausente ou erro no git diff contam como "mudou tudo";
   # e, se este job falhar, os jobs pesados rodam (condição `needs.changes.result != 'success'`).
@@ -151,33 +151,6 @@ jobs:
     - name: Guard — ratchet de cast inseguro (as unknown / as never)
       if: ${{ !cancelled() }}
       run: npm run check:unknown-casts
-
-    # Tamanhos em JSON para o relatório no PR (job pr-report). Só observa: o gate
-    # é o "Check bundle sizes" acima, e `continue-on-error` garante que um bug do
-    # relatório nunca deixe este job [required] vermelho. `npx`, não `npm run`:
-    # o banner do npm iria para o stdout e corromperia o JSON.
-    - name: Relatório — tamanhos do bundle em JSON
-      if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-      continue-on-error: true
-      run: npx size-limit --json > "$RUNNER_TEMP/size-limit.json"
-
-    - name: Relatório — upload dos tamanhos
-      if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-      continue-on-error: true
-      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v4
-      with:
-        name: size-limit-report
-        path: ${{ runner.temp }}/size-limit.json
-        if-no-files-found: ignore
-        retention-days: 7
-
-    - name: Upload build artifacts
-      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v4
-      continue-on-error: true
-      with:
-        name: frontend-build
-        path: v2/frontend/dist
-        retention-days: 1
 
   # Vitest no PR (P11): só o que o PR muda. O workflow calcula os arquivos alterados em
   # v2/frontend contra a mesma base do portão (1º pai do commit de merge) e roda, numa chamada só
@@ -327,127 +300,6 @@ jobs:
         fi
         echo "::error::Era para rodar o Vitest dos afetados (build=$BUILD, afetados=$UNIT, completo=$COMPLETO)."
         exit 1
-
-  lighthouse-ci:
-    name: "[info] lighthouse CI"
-    runs-on: ubuntu-26.04
-    needs: [frontend-build, changes]
-    if: github.event_name == 'pull_request' && needs.changes.outputs.frontend == 'true'
-    timeout-minutes: 12
-
-    defaults:
-      run:
-        working-directory: v2/frontend
-
-    steps:
-    - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v4
-
-    - uses: ./.github/actions/setup-node-deps
-
-    - name: Setup Chrome
-      id: setup-chrome
-      uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4 # v2.2.0
-      with:
-        chrome-version: stable
-
-    - name: Download build artifacts
-      uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
-      with:
-        name: frontend-build
-        path: v2/frontend/dist
-        digest-mismatch: warn
-
-    - name: Run Lighthouse CI
-      run: npm run lighthouse:ci
-      env:
-        CHROME_PATH: ${{ steps.setup-chrome.outputs.chrome-path }}
-      continue-on-error: true
-
-    - name: Upload Lighthouse results
-      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v4
-      if: always()
-      continue-on-error: true
-      with:
-        name: lighthouse-results
-        path: v2/frontend/.lighthouseci
-        if-no-files-found: ignore
-        include-hidden-files: true
-        retention-days: 7
-
-  # Um comentário por PR com size-limit e Lighthouse, atualizado a cada push
-  # (acha o próprio comentário pelo MARKER). Antes os dois só existiam no log e
-  # no artefato — o Lighthouse reprovava calado sob `continue-on-error`.
-  # `!cancelled()`: sai mesmo se build ou Lighthouse falharem; o que faltar vira
-  # "Indisponível" no relatório. Dados do evento só via `env:`.
-  pr-report:
-    name: "[info] frontend PR report"
-    runs-on: ubuntu-26.04
-    timeout-minutes: 5
-    needs: [changes, frontend-build, lighthouse-ci]
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.frontend == 'true' }}
-    permissions:
-      contents: read
-      pull-requests: write
-    env:
-      # Igual à 1ª linha que v2/frontend/scripts/pr-report.mjs imprime (o
-      # auto-teste do script confere).
-      MARKER: '<!-- as-frontend-report -->'
-
-    steps:
-    - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v4
-      with:
-        # .github/workflows: o auto-teste confere o MARKER dos workflows contra o script.
-        sparse-checkout: |
-          v2/frontend/scripts
-          .github/workflows
-        persist-credentials: false
-
-    - name: Download size-limit report
-      uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
-      continue-on-error: true
-      with:
-        name: size-limit-report
-        path: ${{ runner.temp }}/size
-
-    - name: Download Lighthouse results
-      uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
-      continue-on-error: true
-      with:
-        name: lighthouse-results
-        path: ${{ runner.temp }}/lighthouse
-
-    - name: Montar relatório
-      env:
-        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-      run: |
-        node v2/frontend/scripts/pr-report.mjs \
-          "$RUNNER_TEMP/size/size-limit.json" \
-          "$RUNNER_TEMP/lighthouse/summary.json" > report.md
-        cat report.md >> "$GITHUB_STEP_SUMMARY"
-
-    # PR de fork e do Dependabot recebem token só-leitura: o comentário falharia.
-    # Sem continue-on-error: se comentar quebrar, o job mostra.
-    - name: Comentar no PR (cria ou atualiza)
-      if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
-      shell: bash
-      env:
-        GH_TOKEN: ${{ github.token }}
-        PR: ${{ github.event.pull_request.number }}
-      run: |
-        ids="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/comments?per_page=100" \
-          --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | contains(env.MARKER))) | .id')"
-        id="$(printf '%s\n' "$ids" | head -n 1)"
-        if [ -n "$id" ]; then
-          gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@report.md > /dev/null
-          echo "Comentário $id atualizado."
-        else
-          gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F body=@report.md > /dev/null
-          echo "Comentário criado."
-        fi
-
-    - name: Auto-teste do relatório
-      if: ${{ !cancelled() }}
-      run: node --test v2/frontend/scripts/pr-report.test.mjs
 
   # Check único do frontend (Plano 25): o ruleset passa a exigir só este, e não mais `build/lint
   # do frontend` e `react doctor quality gate` separados. O react-doctor só pode vir pulado quando

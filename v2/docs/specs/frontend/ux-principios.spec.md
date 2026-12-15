@@ -59,7 +59,7 @@ evento separado no Google; o limite de 10 conta os horários de todos os cartõe
 | Core Web Vitals: LCP < 2,5 s, CLS < 0,1, JS inicial < 200 KB | [`performance.spec.ts`](../../../frontend/e2e/checklist/performance.spec.ts), mesmo job (mede a página inicial) |
 | Sem rolagem horizontal em 360/768/1024/1280 | [`sem-rolagem-horizontal.spec.ts`](../../../frontend/e2e/checklist/sem-rolagem-horizontal.spec.ts) com ratchet de `PENDENTES`, que zerou no G30 (06/11/2026): toda rota medida passa |
 
-O Lighthouse (relatório no PR e série mensal na #2066) acompanha, mas não bloqueia merge (decisão do dono, 28/09).
+O acompanhamento pelo Lighthouse (relatório no PR e série mensal na #2066) saiu da CI em 15/12/2026; o tamanho do bundle segue barrado pelo `size-limit` no build do PR.
 
 ## Provar que a tarefa melhorou
 

@@ -103,27 +103,10 @@ def _cache_limpo():
 
 
 @pytest.mark.parametrize("fonte", FONTES)
-def test_paridade_antiga_nova(fonte, record_property):  # DIAGNOSTICO TEMPORARIO (#2370)
-    import time as _t
-    from django.db import connection as _c
-    from django.test.utils import CaptureQueriesContext as _Q
-
-    _t0 = _t.monotonic()
+def test_paridade_antiga_nova(fonte):
     perde = _universo()
-    _t1 = _t.monotonic()
-    with _Q(_c) as _qa:
-        antiga = snapshot_de_poder(capacidades_de=lambda u: capacidades_pelo_perfil(u.id, fonte=fonte), fonte=fonte)
-    _t2 = _t.monotonic()
-    with _Q(_c) as _qn:
-        nova = snapshot_de_poder(fonte=fonte)
-    _t3 = _t.monotonic()
-    record_property("usuarios_ativos", Usuario.objects.filter(is_active=True).count())
-    record_property("snapshot", len(antiga))
-    record_property("t_universo", round(_t1 - _t0, 2))
-    record_property("t_antiga", round(_t2 - _t1, 2))
-    record_property("t_nova", round(_t3 - _t2, 2))
-    record_property("q_antiga", len(_qa.captured_queries))
-    record_property("q_nova", len(_qn.captured_queries))
+    antiga = snapshot_de_poder(capacidades_de=lambda u: capacidades_pelo_perfil(u.id, fonte=fonte), fonte=fonte)
+    nova = snapshot_de_poder(fonte=fonte)
     assert len(antiga) > 280
 
     diff = diff_snapshots(antiga, nova)

@@ -1110,7 +1110,7 @@ export default function EditSolicitacaoPage(): JSX.Element {
 
           <div className="flex flex-wrap gap-2 justify-end">
             <Button onClick={() => navigate('/solicitacoes/meus-eventos')}>
-              Cancelar
+              Voltar sem salvar
             </Button>
             <Button
               type="primary"

@@ -37,6 +37,8 @@ jobs:
       backend_changed: ${{ steps.detect.outputs.backend_changed }}
       changed_files_count: ${{ steps.detect.outputs.changed_files_count }}
       backend_changed_count: ${{ steps.detect.outputs.backend_changed_count }}
+      # completo | afetados (só vale com backend_changed=true). Ver "Backend: testes afetados" abaixo.
+      backend_modo: ${{ steps.detect.outputs.backend_modo }}
     steps:
     - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v4
       with:
@@ -52,6 +54,7 @@ jobs:
         # - push/workflow_dispatch/other events: keep full backend gates enabled.
         if [ "${{ github.event_name }}" != "pull_request" ]; then
           echo "backend_changed=true" >> "$GITHUB_OUTPUT"
+          echo "backend_modo=completo" >> "$GITHUB_OUTPUT"
           echo "changed_files_count=0" >> "$GITHUB_OUTPUT"
           echo "backend_changed_count=0" >> "$GITHUB_OUTPUT"
           {
@@ -68,6 +71,7 @@ jobs:
 
         if [ -z "$BASE_SHA" ] || [ -z "$HEAD_SHA" ]; then
           echo "backend_changed=true" >> "$GITHUB_OUTPUT"
+          echo "backend_modo=completo" >> "$GITHUB_OUTPUT"
           echo "changed_files_count=0" >> "$GITHUB_OUTPUT"
           echo "backend_changed_count=0" >> "$GITHUB_OUTPUT"
           {
@@ -98,7 +102,38 @@ jobs:
           BACKEND_CHANGED="true"
         fi
 
+        # Backend: testes afetados (16/12/2026, decisão de Matheus). O PR roda só os testes que o
+        # testmon liga ao código alterado; a suíte inteira com o piso de cobertura roda na noturna,
+        # depois do merge. Falha fechada: o testmon só enxerga código Python executado, então volta
+        # para a suíte inteira tudo o que ele não vê ou vê mal: arquivo fora de v2/backend/apps ou
+        # que não seja .py (settings, requirements, infra, workflow, JSON, template), migration (o
+        # gate roda --no-migrations), conftest e factory (valem para muitos testes de uma vez), urls,
+        # apps.py e signals (ligados na subida do Django, antes de qualquer teste), e arquivo
+        # apagado ou renomeado.
+        BACKEND_MODO="completo"
+        BACKEND_MODO_MOTIVO="sem arquivo de backend"
+        if [ "$BACKEND_CHANGED" = "true" ]; then
+          BACKEND_MODO="afetados"
+          BACKEND_MODO_MOTIVO="só .py de v2/backend/apps"
+          APAGADOS="$(git diff --name-only --diff-filter=DR "$BASE_SHA" "$HEAD_SHA" | grep -E "$BACKEND_IMPACT_REGEX" || true)"
+          if [ -n "$APAGADOS" ]; then
+            BACKEND_MODO="completo"
+            BACKEND_MODO_MOTIVO="apagado ou renomeado: $(printf '%s' "$APAGADOS" | head -n1)"
+          else
+            while IFS= read -r f; do
+              [ -z "$f" ] && continue
+              if ! printf '%s' "$f" | grep -qE '^v2/backend/apps/.+\.py$' \
+                 || printf '%s' "$f" | grep -qE '/migrations/|(^|/)conftest\.py$|factor(y|ies)|(^|/)(urls|apps)\.py$|signals'; then
+                BACKEND_MODO="completo"
+                BACKEND_MODO_MOTIVO="$f"
+                break
+              fi
+            done <<< "$BACKEND_MATCHED_FILES"
+          fi
+        fi
+
         echo "backend_changed=$BACKEND_CHANGED" >> "$GITHUB_OUTPUT"
+        echo "backend_modo=$BACKEND_MODO" >> "$GITHUB_OUTPUT"
         echo "changed_files_count=$CHANGED_COUNT" >> "$GITHUB_OUTPUT"
         echo "backend_changed_count=$BACKEND_MATCHED_COUNT" >> "$GITHUB_OUTPUT"
 
@@ -110,6 +145,7 @@ jobs:
           echo "- Changed files: $CHANGED_COUNT"
           echo "- Backend impact files: $BACKEND_MATCHED_COUNT"
           echo "- Decision: backend_changed=$BACKEND_CHANGED"
+          echo "- Testes: $BACKEND_MODO ($BACKEND_MODO_MOTIVO)"
           if [ -n "$BACKEND_MATCHED_FILES" ]; then
             echo "- Matched files:"
             printf '%s\n' "$BACKEND_MATCHED_FILES" | sed 's/^/  - /'
@@ -238,7 +274,7 @@ jobs:
     name: "[info] backend tests core (parte ${{ matrix.parte }}/2)"
     needs:
       - backend-impact
-    if: needs.backend-impact.outputs.backend_changed == 'true'
+    if: needs.backend-impact.outputs.backend_changed == 'true' && needs.backend-impact.outputs.backend_modo == 'completo'
     # Em 2 partes ao mesmo tempo, por arquivo de teste (`--parte`, conftest.py): o núcleo era o caminho
     # crítico do PR (5,4 min de 6,5). A cobertura das partes é somada no `backend-tests`.
     strategy:
@@ -286,7 +322,7 @@ jobs:
     name: "[info] backend tests dev_tools (runner)"
     needs:
       - backend-impact
-    if: needs.backend-impact.outputs.backend_changed == 'true'
+    if: needs.backend-impact.outputs.backend_changed == 'true' && needs.backend-impact.outputs.backend_modo == 'completo'
     # Setup (services/env/migrate/dirs) centralizado no reusable. #1401.
     uses: ./.github/workflows/_backend-test.yml
     with:
@@ -299,6 +335,27 @@ jobs:
       artifact_name: backend-coverage-devtools
       artifact_paths: v2/backend/.coverage.devtools
       artifact_if_no_files: error
+
+  # Só os testes afetados (modo `afetados` do backend-impact): o mapa teste -> código vem do cache
+  # que a CI noturna salva na main (`[nightly] backend mapa do testmon`). Sem o cache, o testmon não
+  # tem mapa e roda todos os testes, numa execução só (~6 min). Sem piso de cobertura: com parte da
+  # suíte, a cobertura não mede nada; o piso vale na noturna.
+  backend-tests-afetados:
+    name: "[backend] backend tests afetados (testmon)"
+    needs:
+      - backend-impact
+    if: needs.backend-impact.outputs.backend_changed == 'true' && needs.backend-impact.outputs.backend_modo == 'afetados'
+    uses: ./.github/workflows/_backend-test.yml
+    with:
+      runner_timeout: 35
+      pytest_paths: apps
+      run_migrations: false
+      validate_test_paths: true
+      pytest_extra_args: -n logical --dist loadscope --no-migrations -m not(performance) --durations=30 --junitxml=pytest-junit-afetados.xml
+      testmon_selecionar: true
+      summary_title: Backend tests afetados (testmon)
+      artifact_name: backend-afetados
+      artifact_paths: v2/backend/pytest-junit-afetados.xml
 
   # Testes de latência (marca `performance`, SLO p99 de SLO_DEFINITIONS.md) sozinhos, sem xdist
   # (Plano 25, F6): medem o tempo de resposta e precisam da máquina livre. Bloqueiam o merge pelo
@@ -364,7 +421,7 @@ jobs:
       - backend-migrate-integrity
     # Sem `always()`: com o núcleo, o dev_tools ou o migrate-integrity vermelhos, este job pula, e o
     # `[required] backend` reprova o pulado (antes um passo aqui repetia a conferência deles).
-    if: needs.backend-impact.outputs.backend_changed == 'true'
+    if: needs.backend-impact.outputs.backend_changed == 'true' && needs.backend-impact.outputs.backend_modo == 'completo'
     env:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
     steps:
@@ -491,6 +548,7 @@ jobs:
       - backend-tests
       - backend-tests-core
       - backend-tests-devtools
+      - backend-tests-afetados
       - backend-tests-performance
       - backend-typecheck
       - backend-migrate-integrity
@@ -500,6 +558,8 @@ jobs:
       env:
         IMPACT: ${{ needs.backend-impact.result }}
         CHANGED: ${{ needs.backend-impact.outputs.backend_changed }}
+        MODO: ${{ needs.backend-impact.outputs.backend_modo }}
+        AFETADOS: ${{ needs.backend-tests-afetados.result }}
         LINT: ${{ needs.lint.result }}
         RBAC_LINT: ${{ needs.rbac-lint.result }}
         COMPOSE: ${{ needs.prod-compose-contract.result }}
@@ -512,7 +572,7 @@ jobs:
       run: |
         echo "backend-impact: $IMPACT (backend_changed=$CHANGED)"
         echo "lint: $LINT | rbac-lint: $RBAC_LINT | prod compose contract: $COMPOSE"
-        echo "tests (runner): $TESTS | núcleo: $CORE | dev_tools: $DEVTOOLS | latência: $PERF | pyright: $TYPECHECK | migrate-integrity: $MIGRATE"
+        echo "modo dos testes: $MODO | afetados: $AFETADOS | tests (runner): $TESTS | núcleo: $CORE | dev_tools: $DEVTOOLS | latência: $PERF | pyright: $TYPECHECK | migrate-integrity: $MIGRATE"
         falha=0
         for par in "backend-impact=$IMPACT" "lint=$LINT" "rbac-lint=$RBAC_LINT" "prod compose contract=$COMPOSE"; do
           if [ "${par#*=}" != "success" ]; then echo "::error::${par%%=*} precisa de success (veio ${par#*=})."; falha=1; fi
@@ -523,11 +583,25 @@ jobs:
           false) esperado=skipped ;;
           *) echo "::error::backend-impact terminou sem dizer se o backend mudou (backend_changed='$CHANGED')."; exit 1 ;;
         esac
-        for par in "tests (runner)=$TESTS" "núcleo=$CORE" "dev_tools=$DEVTOOLS" "latência=$PERF" "pyright=$TYPECHECK" "migrate-integrity=$MIGRATE"; do
+        for par in "latência=$PERF" "pyright=$TYPECHECK" "migrate-integrity=$MIGRATE"; do
           if [ "${par#*=}" != "$esperado" ]; then echo "::error::${par%%=*} veio ${par#*=}; com backend_changed=$CHANGED, o esperado é $esperado."; falha=1; fi
+        done
+        # Suíte inteira (núcleo, dev_tools e junção com o piso) OU só os afetados, nunca os dois e
+        # nunca nenhum. Modo vazio ou desconhecido com backend alterado reprova.
+        completo=skipped; afet=skipped
+        if [ "$CHANGED" = "true" ]; then
+          case "$MODO" in
+            completo) completo=success ;;
+            afetados) afet=success ;;
+            *) echo "::error::backend-impact terminou sem dizer o modo dos testes (backend_modo='$MODO')."; exit 1 ;;
+          esac
+        fi
+        for par in "tests (runner)=$TESTS:$completo" "núcleo=$CORE:$completo" "dev_tools=$DEVTOOLS:$completo" "afetados=$AFETADOS:$afet"; do
+          nome="${par%%=*}"; resto="${par#*=}"; veio="${resto%%:*}"; quer="${resto#*:}"
+          if [ "$veio" != "$quer" ]; then echo "::error::$nome veio $veio; com backend_changed=$CHANGED e modo=$MODO, o esperado é $quer."; falha=1; fi
         done
         if [ "$falha" = 1 ] && [ "$MIGRATE" = "failure" ]; then
           echo "Model-drift sem migration (makemigrations --check) ou cadeia RunPython quebrada. Rode 'manage.py makemigrations' e commite a migration." >&2
         fi
         [ "$falha" = 0 ] || exit 1
-        echo "Gates do backend ok (backend_changed=$CHANGED)."
+        echo "Gates do backend ok (backend_changed=$CHANGED, modo=$MODO)."

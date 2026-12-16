@@ -50,7 +50,8 @@ agregadores. Mecanismos (coluna **Enforcement**):
 | `[backend] backend rbac-lint` | `ci.yaml` | via agregador `[required] backend` |
 | `prod compose contract` | `ci.yaml` | via agregador `[required] backend` |
 | `[backend] backend impact` | `ci.yaml` | via agregador `[required] backend` |
-| `[backend] backend tests (runner)` | `ci.yaml` | via agregador `[required] backend` |
+| `[backend] backend tests (runner)` | `ci.yaml` | via agregador `[required] backend` (só no modo `completo`) |
+| `[backend] backend tests afetados (testmon)` | `ci.yaml` | via agregador `[required] backend` (só no modo `afetados`) |
 | `[backend] backend typecheck (pyright)` | `ci.yaml` | via agregador `[required] backend` |
 | `[backend] backend migrate-integrity` | `ci.yaml` | via agregador `[required] backend` |
 | `[required] frontend` | `frontend-ci.yml` (agregador do frontend) | ruleset (direto) |

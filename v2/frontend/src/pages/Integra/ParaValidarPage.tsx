@@ -23,7 +23,7 @@
  * Desde 10/12/2026 cada cartão aberto e cada pergunta em aberto têm um campo de resposta (`RespostaDoPonto`, que
  * grava como feedback do sistema), e os textos são curtos: o que o protótipo faz hoje e o que falta decidir.
  *
- * Desde 16/12/2026 a pergunta que já tem resposta, de qualquer pessoa, sai da tela (`useRespondidas`; a lista de
+ * Desde 16/12/2026 a pergunta que já tem resposta, de quem abre a Integra, sai da tela (`useRespondidas`; a lista de
  * títulos vem do servidor), na hora em que o envio termina. O casamento é pelo título: mudar o título de um ponto o
  * traz de volta. Se a lista falhar ou passar de 10 s, aparecem todas, com aviso.
  */

@@ -54,14 +54,17 @@ repos:
   # SECURITY & VULNERABILITY CHECKS
   # ==========================================
 
-  # Security analysis with Bandit
+  # Security analysis with Bandit: o mesmo do "[seguranca] Python Dependencies" do
+  # security-scan.yml (`bandit -r apps/ --skip B101,B601 -ll` em v2/backend), só nos
+  # arquivos do commit. Antes, `-r .` varria o repositório inteiro a cada commit e
+  # barrava por 11 achados fora do escopo da CI (scripts, gunicorn.conf.py).
   - repo: https://github.com/PyCQA/bandit
     rev: 1.9.4
     hooks:
       - id: bandit
         name: 🔒 Security scan (Bandit)
-        args: [-r, ., -ll, --skip=B101,B601]
-        exclude: ^(tests/|migrations/|venv/|manage\.py|scripts/)
+        args: [-ll, --skip=B101,B601]
+        files: ^v2/backend/apps/
 
   # ==========================================
   # GENERAL FILE & CONTENT CHECKS

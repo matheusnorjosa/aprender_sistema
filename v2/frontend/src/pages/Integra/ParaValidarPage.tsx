@@ -25,7 +25,7 @@
  *
  * Desde 16/12/2026 a pergunta que já tem resposta, de qualquer pessoa, sai da tela (`useRespondidas`; a lista de
  * títulos vem do servidor), na hora em que o envio termina. O casamento é pelo título: mudar o título de um ponto o
- * traz de volta.
+ * traz de volta. Se a lista falhar ou passar de 10 s, aparecem todas, com aviso.
  */
 import { useEffect, useState, type JSX } from 'react';
 import { Link } from 'react-router';
@@ -1686,8 +1686,12 @@ interface Respostas {
   onEnviada: (titulo: string) => void;
 }
 
+/** Quanto a tela espera pela lista antes de mostrar todas as perguntas. */
+const PRAZO_DA_LISTA_MS = 10_000;
+
 /**
- * Os títulos já respondidos (`null` enquanto carrega). Se a leitura falhar, nenhum: pergunta não some por erro.
+ * Os títulos já respondidos (`null` enquanto carrega). Se a leitura falhar ou passar do prazo, nenhum: pergunta não
+ * some por erro, e a resposta atrasada não tira cartão de quem já está digitando.
  * Depois de um envio, o foco vai para o título da próxima pergunta ou, se não houver, para o título que vem depois na
  * página; quem já foi para outro campo fica onde está.
  */
@@ -1697,13 +1701,22 @@ function useRespondidas() {
   const [enviada, setEnviada] = useState<string | null>(null);
 
   useEffect(() => {
-    listarRespondidasParaValidar().then(
-      (titulos) => setRespondidas(new Set(titulos)),
-      () => {
-        setFalhou(true);
-        setRespondidas(new Set());
-      },
-    );
+    // Vale o que vier primeiro: a lista, o erro ou o prazo (`null` é sem lista).
+    let decidido = false;
+    const decidir = (titulos: readonly string[] | null): void => {
+      if (decidido) return;
+      decidido = true;
+      setFalhou(titulos === null);
+      setRespondidas(new Set(titulos ?? []));
+    };
+    const prazo = setTimeout(() => decidir(null), PRAZO_DA_LISTA_MS);
+    listarRespondidasParaValidar()
+      .then(decidir, () => decidir(null))
+      .finally(() => clearTimeout(prazo));
+    return () => {
+      decidido = true;
+      clearTimeout(prazo);
+    };
   }, []);
 
   useEffect(() => {
@@ -1935,6 +1948,8 @@ function QuemVeOQue({ respondidas, onEnviada }: { respondidas: ReadonlySet<strin
         Articuladores e secretários municipais respondem à pesquisa por link, sem conta, e o formador responde à
         Tríade sem se identificar. O Relacionamento e o Comercial registram ocorrências com login, na Tela 8.
       </p>
+
+      {respondidas === null && <p className="mt-6">Carregando as perguntas em aberto…</p>}
 
       {emAberto.length > 0 && (
         <section aria-labelledby="quem-ve-aberto" className="mt-6">

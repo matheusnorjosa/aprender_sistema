@@ -22,10 +22,15 @@
  *
  * Desde 10/12/2026 cada cartão aberto e cada pergunta em aberto têm um campo de resposta (`RespostaDoPonto`, que
  * grava como feedback do sistema), e os textos são curtos: o que o protótipo faz hoje e o que falta decidir.
+ *
+ * Desde 16/12/2026 a pergunta que já tem resposta, de qualquer pessoa, sai da tela (`useRespondidas`; a lista de
+ * títulos vem do servidor), na hora em que o envio termina. O casamento é pelo título: mudar o título de um ponto o
+ * traz de volta.
  */
-import type { JSX } from 'react';
+import { useEffect, useState, type JSX } from 'react';
 import { Link } from 'react-router';
-import { Typography } from 'antd';
+import { theme, Typography } from 'antd';
+import { listarRespondidasParaValidar } from '../../api/feedback';
 import { BRAND_COLORS } from '../../contexts/ThemeContext';
 import { ACOES, PAPEIS, PERGUNTAS_EM_ABERTO, QUEM_VE, TELAS, type Acao, type Celula, type IdPergunta, type Modulo } from './quemVe';
 import { RespostaDoPonto } from './RespostaDoPonto';
@@ -80,6 +85,8 @@ interface PontoDecidido {
 }
 
 type Ponto = PontoAberto | PontoDecidido;
+
+const semDecisao = (p: Ponto): p is PontoAberto => p.decidido === undefined;
 
 interface Tema {
   id: string;
@@ -1665,6 +1672,63 @@ const PARTES = [
 
 const CARTAO = 'rounded border border-[#8c8c8c] p-3';
 
+// ---------------------------------------------------------------- o que já foi respondido
+
+/** As perguntas da pauta, na ordem da tela; `depois` é o título da página que vem depois da parte de cada uma. */
+const PERGUNTAS: readonly { titulo: string; idDoTitulo: string; depois: string }[] = [
+  ...TEMAS.flatMap((tema) => tema.pontos.filter(semDecisao)).map((p) => ({ titulo: p.titulo, idDoTitulo: `ponto-${p.id}`, depois: PARTES[1].id })),
+  ...PERGUNTAS_EM_ABERTO.map((p) => ({ titulo: p.pergunta, idDoTitulo: `pergunta-${p.id}`, depois: PARTES[2].id })),
+];
+
+interface Respostas {
+  /** Os títulos já respondidos. */
+  respondidas: ReadonlySet<string>;
+  onEnviada: (titulo: string) => void;
+}
+
+/**
+ * Os títulos já respondidos (`null` enquanto carrega). Se a leitura falhar, nenhum: pergunta não some por erro.
+ * Depois de um envio, o foco vai para o título da próxima pergunta ou, se não houver, para o título que vem depois na
+ * página; quem já foi para outro campo fica onde está.
+ */
+function useRespondidas() {
+  const [respondidas, setRespondidas] = useState<ReadonlySet<string> | null>(null);
+  const [falhou, setFalhou] = useState(false);
+  const [enviada, setEnviada] = useState<string | null>(null);
+
+  useEffect(() => {
+    listarRespondidasParaValidar().then(
+      (titulos) => setRespondidas(new Set(titulos)),
+      () => {
+        setFalhou(true);
+        setRespondidas(new Set());
+      },
+    );
+  }, []);
+
+  useEffect(() => {
+    // O cartão saiu: se o foco estava nele, sobrou no `body`.
+    if (enviada === null || document.activeElement !== document.body) return;
+    const i = PERGUNTAS.findIndex((p) => p.titulo === enviada);
+    const proxima = PERGUNTAS.slice(i + 1).find((p) => !respondidas?.has(p.titulo));
+    document.getElementById(proxima?.idDoTitulo ?? PERGUNTAS[i]!.depois)?.focus();
+  }, [enviada, respondidas]);
+
+  // O aviso é passageiro: preso no pé da janela, cobriria o que recebe foco (o botão do cartão seguinte, por exemplo).
+  useEffect(() => {
+    if (enviada === null) return;
+    const espera = setTimeout(() => setEnviada(null), 8000);
+    return () => clearTimeout(espera);
+  }, [enviada]);
+
+  const onEnviada = (titulo: string): void => {
+    setRespondidas((atual) => new Set(atual).add(titulo));
+    setEnviada(titulo);
+  };
+
+  return { respondidas, falhou, enviada, onEnviada };
+}
+
 /** Em outra aba: o texto que a pessoa está digitando no cartão não se perde. */
 function VerAsTelas({ telas }: { telas: readonly VerTela[] }): JSX.Element {
   return (
@@ -1678,11 +1742,11 @@ function VerAsTelas({ telas }: { telas: readonly VerTela[] }): JSX.Element {
   );
 }
 
-function CartaoPonto({ p }: { p: PontoAberto }): JSX.Element {
+function CartaoPonto({ p, onEnviada }: { p: PontoAberto; onEnviada: Respostas['onEnviada'] }): JSX.Element {
   const idDoTitulo = `ponto-${p.id}`;
   return (
     <article className={CARTAO} aria-labelledby={idDoTitulo}>
-      <Title level={4} id={idDoTitulo} style={{ fontSize: 16, marginBottom: 4 }}>
+      <Title level={4} id={idDoTitulo} tabIndex={-1} style={{ fontSize: 16, marginBottom: 4 }}>
         {p.titulo}
       </Title>
       <dl className="m-0 grid gap-y-1">
@@ -1702,17 +1766,17 @@ function CartaoPonto({ p }: { p: PontoAberto }): JSX.Element {
         </dd>
       </dl>
       <VerAsTelas telas={p.telas} />
-      <RespostaDoPonto titulo={p.titulo} idDoTitulo={idDoTitulo} />
+      <RespostaDoPonto titulo={p.titulo} idDoTitulo={idDoTitulo} onEnviada={onEnviada} />
     </article>
   );
 }
 
-/** Os temas só com os cartões em aberto; o tema sem nenhum não aparece. */
-function TemasDosPontos(): JSX.Element {
+/** Os temas só com os cartões em aberto e sem resposta; o tema sem nenhum não aparece. */
+function TemasDosPontos({ respondidas, onEnviada }: Respostas): JSX.Element {
   return (
     <>
       {TEMAS.map((tema) => {
-        const pontos = tema.pontos.filter((p): p is PontoAberto => p.decidido === undefined);
+        const pontos = tema.pontos.filter(semDecisao).filter((p) => !respondidas.has(p.titulo));
         if (pontos.length === 0) return null;
         return (
           <section key={tema.id} aria-labelledby={tema.id} className="mt-6">
@@ -1721,7 +1785,7 @@ function TemasDosPontos(): JSX.Element {
             </Title>
             <div className="grid gap-3">
               {pontos.map((p) => (
-                <CartaoPonto key={p.id} p={p} />
+                <CartaoPonto key={p.id} p={p} onEnviada={onEnviada} />
               ))}
             </div>
           </section>
@@ -1853,7 +1917,9 @@ const TELAS_DAS_PERGUNTAS: Record<IdPergunta, readonly VerTela[]> = {
   ],
 };
 
-function QuemVeOQue(): JSX.Element {
+function QuemVeOQue({ respondidas, onEnviada }: { respondidas: ReadonlySet<string> | null; onEnviada: Respostas['onEnviada'] }): JSX.Element {
+  // Enquanto carrega, nenhuma: não pisca a pergunta que vai sumir.
+  const emAberto = respondidas === null ? [] : PERGUNTAS_EM_ABERTO.filter((p) => !respondidas.has(p.pergunta));
   return (
     <>
       <ul className="m-0 mb-4 grid list-none gap-1 p-0" aria-label="O que quer dizer cada palavra dos cartões">
@@ -1870,28 +1936,35 @@ function QuemVeOQue(): JSX.Element {
         Tríade sem se identificar. O Relacionamento e o Comercial registram ocorrências com login, na Tela 8.
       </p>
 
-      <section aria-labelledby="quem-ve-aberto" className="mt-6">
-        <Title level={3} id="quem-ve-aberto" style={{ fontSize: 18 }}>
-          Em aberto: decidir no dia 21
-        </Title>
-        <ul className="m-0 grid list-none gap-3 p-0">
-          {PERGUNTAS_EM_ABERTO.map((p) => (
-            <li key={p.id} className={CARTAO}>
-              <p id={`pergunta-${p.id}`} className="m-0 font-semibold">
-                {p.pergunta}
-              </p>
-              {p.porque !== undefined && <p className="m-0 mt-1">{p.porque}</p>}
-              <VerAsTelas telas={TELAS_DAS_PERGUNTAS[p.id]} />
-              <RespostaDoPonto titulo={p.pergunta} idDoTitulo={`pergunta-${p.id}`} />
-            </li>
-          ))}
-        </ul>
-      </section>
+      {emAberto.length > 0 && (
+        <section aria-labelledby="quem-ve-aberto" className="mt-6">
+          <Title level={3} id="quem-ve-aberto" style={{ fontSize: 18 }}>
+            Em aberto: decidir no dia 21
+          </Title>
+          <ul className="m-0 grid list-none gap-3 p-0">
+            {emAberto.map((p) => (
+              <li key={p.id} className={CARTAO}>
+                <p id={`pergunta-${p.id}`} tabIndex={-1} className="m-0 font-semibold">
+                  {p.pergunta}
+                </p>
+                {p.porque !== undefined && <p className="m-0 mt-1">{p.porque}</p>}
+                <VerAsTelas telas={TELAS_DAS_PERGUNTAS[p.id]} />
+                <RespostaDoPonto titulo={p.pergunta} idDoTitulo={`pergunta-${p.id}`} onEnviada={onEnviada} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </>
   );
 }
 
 export default function ParaValidarPage(): JSX.Element {
+  const { respondidas, falhou, enviada, onEnviada } = useRespondidas();
+  const { token } = theme.useToken();
+  const faltam = respondidas === null ? null : PERGUNTAS.filter((p) => !respondidas.has(p.titulo)).length;
+  const temPonto = PERGUNTAS.some((p) => p.depois === PARTES[1].id && !respondidas?.has(p.titulo));
+  const acabou = faltam === 0 ? 'Todas as perguntas foram respondidas.' : null;
   return (
     <section aria-labelledby="integra-titulo-tela" className="max-w-5xl">
       <Title level={1} id="integra-titulo-tela" style={{ fontSize: 26, marginBottom: 8 }}>
@@ -1904,6 +1977,14 @@ export default function ParaValidarPage(): JSX.Element {
       <p className="mb-4">
         <Link to="/integra">Voltar para a Integra</Link>
       </p>
+      {faltam !== null && !falhou && (
+        <p className="mb-4 font-semibold">{acabou ?? (faltam === 1 ? 'Falta 1 pergunta.' : `Faltam ${faltam} perguntas.`)}</p>
+      )}
+      {falhou && (
+        <p role="alert" className="mb-4 font-semibold">
+          Não foi possível ver o que já foi respondido. Todas as perguntas aparecem.
+        </p>
+      )}
 
       <nav aria-label="Nesta página" className="mb-6 print:hidden">
         <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0">
@@ -1919,19 +2000,25 @@ export default function ParaValidarPage(): JSX.Element {
         <Title level={2} id={PARTES[0].id} style={{ fontSize: 22 }}>
           {PARTES[0].titulo}
         </Title>
-        <p>Responda no campo de cada ponto. As respostas ficam gravadas com o seu nome.</p>
-        <TemasDosPontos />
+        {respondidas === null ? (
+          <p>Carregando as perguntas…</p>
+        ) : (
+          <>
+            <p>{temPonto ? 'Responda no campo de cada ponto. As respostas ficam gravadas com o seu nome.' : 'Todos os pontos já foram respondidos.'}</p>
+            <TemasDosPontos respondidas={respondidas} onEnviada={onEnviada} />
+          </>
+        )}
       </section>
 
       <section aria-labelledby={PARTES[1].id} className="mt-10">
-        <Title level={2} id={PARTES[1].id} style={{ fontSize: 22 }}>
+        <Title level={2} id={PARTES[1].id} tabIndex={-1} style={{ fontSize: 22 }}>
           {PARTES[1].titulo}
         </Title>
-        <QuemVeOQue />
+        <QuemVeOQue respondidas={respondidas} onEnviada={onEnviada} />
       </section>
 
       <section aria-labelledby={PARTES[2].id} className="mt-10">
-        <Title level={2} id={PARTES[2].id} style={{ fontSize: 22 }}>
+        <Title level={2} id={PARTES[2].id} tabIndex={-1} style={{ fontSize: 22 }}>
           {PARTES[2].titulo}
         </Title>
         <p>
@@ -1960,6 +2047,15 @@ export default function ParaValidarPage(): JSX.Element {
           ))}
         </ul>
       </section>
+
+      {/* Sempre montada, para o leitor de tela ouvir; presa acima do botão fixo "Dar feedback". */}
+      <div role="status" aria-live="polite" className="sticky bottom-14 z-10 print:hidden">
+        {enviada !== null && (
+          <p key={enviada} className="m-0 w-fit rounded border border-[#8c8c8c] px-3 py-2 font-semibold shadow" style={{ background: token.colorBgElevated }}>
+            Resposta enviada. Essa pergunta saiu da lista.{acabou !== null && ` ${acabou}`}
+          </p>
+        )}
+      </div>
     </section>
   );
 }

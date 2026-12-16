@@ -1,9 +1,15 @@
-/** "Para validar no dia 21": só os pontos em aberto, curtos e com campo de resposta; quem vê, origem e destino dos dados. */
+/**
+ * "Para validar no dia 21": só os pontos em aberto, curtos e com campo de resposta; a pergunta respondida sai; quem vê,
+ * origem e destino dos dados.
+ */
 import { MemoryRouter } from 'react-router';
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { delay, http, HttpResponse } from 'msw';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { enviarFeedback } from '../../../api/feedback';
+import { apiUrl } from '../../../test/mocks/handlers';
+import { server } from '../../../test/mocks/server';
 import ParaValidarPage from '../ParaValidarPage';
 import { contarNomesReais, guardaDeNomesReaisAtiva } from './nomesReais';
 
@@ -14,13 +20,27 @@ vi.mock('../../../api/feedback', async (importOriginal) => ({
 
 const enviar = vi.mocked(enviarFeedback);
 
-function renderizar(): void {
+const URL_RESPONDIDAS = apiUrl('/integra/para-validar/respondidas/');
+
+/** O servidor diz que estas já foram respondidas. */
+const respondidas = (titulos: readonly string[]): void =>
+  server.use(http.get(URL_RESPONDIDAS, () => HttpResponse.json(titulos)));
+
+function montar(): void {
   render(
     <MemoryRouter>
       <ParaValidarPage />
     </MemoryRouter>,
   );
 }
+
+/** A tela pronta: a lista das respondidas já chegou. */
+async function renderizar(): Promise<void> {
+  montar();
+  await waitFor(() => expect(screen.queryByText('Carregando as perguntas…')).not.toBeInTheDocument());
+}
+
+const enviado = {} as Awaited<ReturnType<typeof enviarFeedback>>;
 
 /** O item (article ou li) cujo título casa com o texto. Os cartões da matriz "Quem vê o quê" (h5) ficam de fora. */
 async function item(titulo: RegExp): Promise<HTMLElement> {
@@ -73,10 +93,15 @@ const P1 = 'Entre as 5 gerentes da Superintendência, quem é gestora pedagógic
 describe('Para validar no dia 21', { timeout: 60000 }, () => {
   beforeEach(() => {
     enviar.mockReset();
+    respondidas([]);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   test('título, as partes e o índice que leva a elas', async () => {
-    renderizar();
+    await renderizar();
     // A reunião de validação passou de 07/12 para 21/12/2026 (decisão de 04/12); o "hoje" da demonstração fica 07/12.
     expect(await screen.findByRole('heading', { level: 1, name: 'Para validar no dia 21' })).toBeInTheDocument();
     expect(document.body).toHaveTextContent(/Pauta da reunião de validação de 21\/12\/2026/);
@@ -90,7 +115,7 @@ describe('Para validar no dia 21', { timeout: 60000 }, () => {
   });
 
   test('texto visível: sem "dono", sem travessão, sem "contrato", "estrato", "V2", "proposta v5" nem "gestora técnica"', async () => {
-    renderizar();
+    await renderizar();
     await screen.findByRole('heading', { level: 1 });
     const rotulos = Array.from(document.querySelectorAll('[aria-label]'), (e) => e.getAttribute('aria-label'));
     const texto = [document.body.textContent, ...rotulos].join(' ');
@@ -102,7 +127,7 @@ describe('Para validar no dia 21', { timeout: 60000 }, () => {
   });
 
   test('só o que está em aberto aparece: a lista exata dos cartões; os decididos ficam no arquivo', async () => {
-    renderizar();
+    await renderizar();
     const parte = await parteDosPontos();
     const cartoes = within(parte).getAllByRole('article');
     expect(cartoes.map((c) => c.querySelector('h4')?.textContent)).toEqual(ABERTOS);
@@ -112,7 +137,7 @@ describe('Para validar no dia 21', { timeout: 60000 }, () => {
   });
 
   test('cada cartão tem só título, "Hoje" curto, "Para decidir" e o campo de resposta com o nome da pergunta', async () => {
-    renderizar();
+    await renderizar();
     const cartoes = within(await parteDosPontos()).getAllByRole('article');
     for (const [i, c] of cartoes.entries()) {
       const titulo = ABERTOS[i]!;
@@ -131,7 +156,7 @@ describe('Para validar no dia 21', { timeout: 60000 }, () => {
   });
 
   test('várias perguntas viram uma lista', async () => {
-    renderizar();
+    await renderizar();
     await parteDosPontos();
     const perguntas = within(cartao('Tela 6: observações e relatórios do ciclo da gestora pedagógica')).getAllByRole('listitem');
     expect(perguntas.map((li) => li.textContent)).toEqual([
@@ -141,7 +166,7 @@ describe('Para validar no dia 21', { timeout: 60000 }, () => {
   });
 
   test('"Já decidido" e a introdução da matriz saíram da tela', async () => {
-    renderizar();
+    await renderizar();
     await screen.findByRole('heading', { level: 2, name: 'Quem vê o quê na versão real' });
     expect(screen.queryByRole('heading', { name: 'Já decidido' })).not.toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/Já decidido|Decidido \(decisão/);
@@ -149,7 +174,7 @@ describe('Para validar no dia 21', { timeout: 60000 }, () => {
   });
 
   test('quem vê o quê na versão real: um cartão por tela, agrupado por módulo, com cada cargo escrito; nada rola para o lado', async () => {
-    renderizar();
+    await renderizar();
     const matriz = await screen.findByRole('region', { name: /Quem faz o quê em cada tela/ });
     expect(within(matriz).queryByRole('table')).not.toBeInTheDocument();
     expect(matriz.querySelector('.overflow-x-auto')).toBeNull();
@@ -166,7 +191,7 @@ describe('Para validar no dia 21', { timeout: 60000 }, () => {
   });
 
   test('cada célula da matriz mostra só o selo, sem nota nem "(decisão N)"', async () => {
-    renderizar();
+    await renderizar();
     const matriz = await screen.findByRole('region', { name: /Quem faz o quê em cada tela/ });
     for (const dd of matriz.querySelectorAll('dd')) expect(dd.textContent).toMatch(/^(Vê|Aplica|Propõe|Registra|Nada|Em aberto)$/);
     const celula = (tela: string, papel: string): string | null | undefined => {
@@ -183,44 +208,121 @@ describe('Para validar no dia 21', { timeout: 60000 }, () => {
   });
 
   test('em aberto: só a pergunta de quem é quem, com campo de resposta; a P13 saiu', async () => {
-    renderizar();
+    await renderizar();
     const aberto = (await screen.findByRole('heading', { level: 3, name: 'Em aberto: decidir no dia 21' })).closest('section') as HTMLElement;
     expect(within(aberto).getAllByRole('listitem')).toHaveLength(1);
     expect(campoDe(aberto)).toHaveAccessibleName(`Sua resposta ${P1}`);
     expect(document.body).not.toHaveTextContent(/P13|superusuário .*lê o momento reservado\?/);
   });
 
-  test('enviar a resposta grava como feedback, confirma e limpa o campo', async () => {
-    enviar.mockResolvedValue({} as Awaited<ReturnType<typeof enviarFeedback>>);
-    renderizar();
-    await parteDosPontos();
+  test('enviar grava como feedback, tira o cartão, avisa e leva o foco ao título da próxima pergunta', async () => {
+    enviar.mockResolvedValue(enviado);
+    await renderizar();
+    expect(screen.getByText('Faltam 24 perguntas.')).toBeInTheDocument();
+    // A região do aviso existe antes do envio: o leitor de tela ouve o que entra nela.
+    const aviso = screen.getByRole('status');
+    expect(aviso).toHaveAttribute('aria-live', 'polite');
+    expect(aviso).toBeEmptyDOMElement();
     const c = cartao('Indicador 3 acima de 100%: tem teto?');
     fireEvent.change(campoDe(c), { target: { value: '  Sim, parar em 100%.  ' } });
+    // O relógio falso acompanha o real: o `waitFor` continua andando, e o tempo do aviso pode ser adiantado.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    botaoDe(c).focus();
     fireEvent.click(botaoDe(c));
-    expect(await within(c).findByText('Resposta enviada.')).toBeInTheDocument();
-    expect(within(c).getByText('Resposta enviada.').closest('[aria-live="polite"]')).not.toBeNull();
+    await waitFor(() => expect(c).not.toBeInTheDocument());
     expect(enviar).toHaveBeenCalledExactlyOnceWith({
       nota: 5,
       tipo: 'SUGESTAO',
       comentario: '[Para validar] Indicador 3 acima de 100%: tem teto?\nSim, parar em 100%.',
       pagina: '/integra/para-validar',
     });
-    expect(campoDe(c)).toHaveValue('');
+    expect(aviso).toHaveTextContent(/^Resposta enviada\. Essa pergunta saiu da lista\.$/);
+    const proxima = screen.getByRole('heading', { level: 4, name: 'Indicadores para a SPE: como o protótipo faz as contas' });
+    await waitFor(() => expect(proxima).toHaveFocus());
+    expect(screen.getByText('Faltam 23 perguntas.')).toBeInTheDocument();
+    // Fixo no pé da janela, o aviso cobriria o que recebe foco: some sozinho, e o foco fica onde está.
+    act(() => void vi.advanceTimersByTime(8000));
+    expect(aviso).toBeEmptyDOMElement();
+    expect(proxima).toHaveFocus();
   });
 
-  test('a pergunta em aberto envia com o texto dela no começo', async () => {
-    enviar.mockResolvedValue({} as Awaited<ReturnType<typeof enviarFeedback>>);
-    renderizar();
+  test('a pergunta em aberto envia com o texto dela no começo, sai e o foco vai ao título depois dela', async () => {
+    enviar.mockResolvedValue(enviado);
+    await renderizar();
     const aberto = (await screen.findByRole('heading', { level: 3, name: 'Em aberto: decidir no dia 21' })).closest('section') as HTMLElement;
     fireEvent.change(campoDe(aberto), { target: { value: 'Vou confirmar.' } });
     fireEvent.click(botaoDe(aberto));
-    expect(await within(aberto).findByText('Resposta enviada.')).toBeInTheDocument();
+    await waitFor(() => expect(aberto).not.toBeInTheDocument());
     expect(enviar).toHaveBeenCalledWith(expect.objectContaining({ comentario: `[Para validar] ${P1}\nVou confirmar.` }));
+    // É a última da ordem: o foco segue para o título que vem depois na página, sem voltar ao começo.
+    expect(screen.getByRole('heading', { level: 2, name: 'De onde virá cada dado' })).toHaveFocus();
+  });
+
+  test('as respondidas não aparecem, o tema sem cartão some e a tela diz quantas faltam', async () => {
+    respondidas([ABERTOS[0]!, ABERTOS[1]!, P1, 'Pergunta que já saiu da pauta']);
+    await renderizar();
+    const parte = await parteDosPontos();
+    expect(within(parte).getAllByRole('article').map((c) => c.querySelector('h4')?.textContent)).toEqual(ABERTOS.slice(2));
+    expect(within(parte).queryByRole('heading', { level: 3, name: 'Quem vê e quem decide' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 3, name: 'Em aberto: decidir no dia 21' })).not.toBeInTheDocument();
+    expect(screen.getByText('Faltam 21 perguntas.')).toBeInTheDocument();
+  });
+
+  test('ao responder a última que faltava, a tela diz que acabou', async () => {
+    enviar.mockResolvedValue(enviado);
+    respondidas(ABERTOS);
+    await renderizar();
+    expect(screen.getByText('Falta 1 pergunta.')).toBeInTheDocument();
+    expect(await parteDosPontos()).toHaveTextContent('Todos os pontos já foram respondidos.');
+    expect(screen.queryByRole('article')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Vou confirmar.' } });
+    fireEvent.click(screen.getByRole('button', { name: /Enviar resposta/ }));
+    expect(await screen.findByText('Todas as perguntas foram respondidas.')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Essa pergunta saiu da lista. Todas as perguntas foram respondidas.');
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  });
+
+  test('quem já foi para outro campo não perde o foco quando o envio termina', async () => {
+    let concluir = (): void => undefined;
+    enviar.mockReturnValue(new Promise((ok) => (concluir = () => ok(enviado))));
+    await renderizar();
+    const c = cartao('Indicador 3 acima de 100%: tem teto?');
+    const outro = campoDe(cartao('Visita técnica: só no vermelho ou também no amarelo?'));
+    fireEvent.change(campoDe(c), { target: { value: 'Sim' } });
+    fireEvent.click(botaoDe(c));
+    outro.focus();
+    concluir();
+    await waitFor(() => expect(c).not.toBeInTheDocument());
+    expect(outro).toHaveFocus();
+  });
+
+  test('enquanto carrega, nenhuma pergunta aparece; o resto da pauta sim', () => {
+    server.use(http.get(URL_RESPONDIDAS, () => delay('infinite')));
+    montar();
+    expect(screen.getByText('Carregando as perguntas…')).toBeInTheDocument();
+    expect(screen.queryByRole('article')).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Faltam? \d/)).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'De onde virá cada dado' })).toBeInTheDocument();
+  });
+
+  test('se a lista não carrega, aparecem todas com um aviso; o que for enviado ainda sai', async () => {
+    server.use(http.get(URL_RESPONDIDAS, () => HttpResponse.json({ detail: 'Erro' }, { status: 500 })));
+    enviar.mockResolvedValue(enviado);
+    await renderizar();
+    expect(within(await parteDosPontos()).getAllByRole('article')).toHaveLength(ABERTOS.length);
+    expect(screen.getByRole('heading', { level: 3, name: 'Em aberto: decidir no dia 21' })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Não foi possível ver o que já foi respondido. Todas as perguntas aparecem.');
+    expect(screen.queryByText(/Faltam? \d/)).not.toBeInTheDocument();
+    const c = cartao('Indicador 3 acima de 100%: tem teto?');
+    fireEvent.change(campoDe(c), { target: { value: 'Sim' } });
+    fireEvent.click(botaoDe(c));
+    await waitFor(() => expect(c).not.toBeInTheDocument());
   });
 
   test('o botão fica desabilitado com o campo vazio e durante o envio; o limite desconta o título', async () => {
     enviar.mockReturnValue(new Promise(() => {}));
-    renderizar();
+    await renderizar();
     await parteDosPontos();
     const titulo = 'Indicador 3 acima de 100%: tem teto?';
     const c = cartao(titulo);
@@ -240,19 +342,19 @@ describe('Para validar no dia 21', { timeout: 60000 }, () => {
     [500, 'Erro 500', /Não foi possível enviar a resposta.*Erro 500/],
   ])('erro %i: o texto digitado fica e a mensagem diz o que fazer', async (status, mensagem, esperado) => {
     enviar.mockRejectedValue(Object.assign(new Error(mensagem), { status }));
-    renderizar();
+    await renderizar();
     await parteDosPontos();
     const c = cartao('Indicador 3 acima de 100%: tem teto?');
     fireEvent.change(campoDe(c), { target: { value: 'Minha resposta' } });
     fireEvent.click(botaoDe(c));
     expect(await within(c).findByRole('alert')).toHaveTextContent(esperado);
     expect(campoDe(c)).toHaveValue('Minha resposta');
-    expect(within(c).queryByText('Resposta enviada.')).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
     expect(botaoDe(c)).toBeEnabled();
   });
 
   test('de onde virá cada dado: Aprender Sistema, DFF, Logística e FRV ou "não existe ainda"', async () => {
-    renderizar();
+    await renderizar();
     expect(await item(/^Turmas de formação$/)).toHaveTextContent(/Não existe ainda/);
     expect(await item(/^Professores em formação$/)).toHaveTextContent(/Registros de Turmas do DAT/);
     const tempo = await item(/^Tempo de deslocamento$/);
@@ -275,7 +377,7 @@ describe('Para validar no dia 21', { timeout: 60000 }, () => {
   });
 
   test('para quem vai cada resultado: ICA, cor do Semáforo e o PDI na DFF', async () => {
-    renderizar();
+    await renderizar();
     expect(await item(/^ICA de cada coordenador$/)).toHaveTextContent(/Semáforo/);
     expect(await item(/^Cor do Semáforo$/)).toHaveTextContent(/gestora pedagógica/);
     expect(await item(/^Observação de formação e relatório de visita$/)).toHaveTextContent(/PDI/);
@@ -284,7 +386,7 @@ describe('Para validar no dia 21', { timeout: 60000 }, () => {
   });
 
   test('texto para gestor: nenhum nome de tabela ou de campo do código', async () => {
-    renderizar();
+    await renderizar();
     await screen.findByRole('heading', { level: 1 });
     const texto = document.body.textContent ?? '';
     for (const termo of ['Municipio)', 'ProjetoGeral', 'PlanoFormacoes', 'EquipeGerencia', 'Gerencia,', 'DATRegistro', '_qtde', 'Solicitacao', 'Formacao)']) {
@@ -294,7 +396,7 @@ describe('Para validar no dia 21', { timeout: 60000 }, () => {
 
   // Guarda local: a lista dos nomes reais fica fora do git (ver `nomesReais.ts`); sem ela, o teste é pulado.
   test.skipIf(!guardaDeNomesReaisAtiva)('não usa nomes de pessoas reais da ata nem dos PDFs', async () => {
-    renderizar();
+    await renderizar();
     await screen.findByRole('heading', { level: 1 });
     // Texto de cada nó separado: o textContent do body cola uma palavra com a do elemento seguinte.
     const textos: string[] = [];

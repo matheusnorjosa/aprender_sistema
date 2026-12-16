@@ -70,13 +70,13 @@ function abrir(href: string, policies: readonly string[] = TODAS): void {
 const NOME = /^Ver a tela: .+ \(abre em outra aba\)$/;
 
 describe('Para validar: cada pergunta em aberto leva à tela', { timeout: 60000 }, () => {
-  test('todo cartão e toda pergunta em aberto têm link, em outra aba; os destinos são os da lista', () => {
+  test('todo cartão e toda pergunta em aberto têm link, em outra aba; os destinos são os da lista', async () => {
     render(
       <MemoryRouter>
         <ParaValidarPage />
       </MemoryRouter>,
     );
-    const cartoes = screen.getAllByRole('article');
+    const cartoes = await screen.findAllByRole('article');
     const emAberto = within(screen.getByRole('heading', { level: 3, name: 'Em aberto: decidir no dia 21' }).closest('section')!);
     const perguntas = emAberto.getAllByRole('button', { name: /Enviar resposta/ }).map((b) => b.closest('li')!);
     expect(cartoes.length + perguntas.length).toBe(24);

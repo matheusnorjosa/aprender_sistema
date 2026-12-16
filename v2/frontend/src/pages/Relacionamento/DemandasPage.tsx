@@ -161,7 +161,7 @@ export default function DemandasPage(): JSX.Element {
           >
             {demanda.municipio_rotulo}
           </Button>
-          <Text type="secondary" className="block truncate">
+          <Text type="secondary" className="line-clamp-3 break-words">
             nº {demanda.id} · {demanda.descricao}
           </Text>
           {compacto && <TagDaSituacao situacao={demanda.situacao} />}
@@ -306,14 +306,6 @@ export default function DemandasPage(): JSX.Element {
               disabled={categorias.erro !== null}
               options={categorias.dados.map((c) => ({ value: c.id, label: c.nome }))}
             />
-            {categorias.erro && (
-              <FalhaAoCarregar
-                oque="as categorias"
-                erro={categorias.erro}
-                onTentarDeNovo={categorias.recarregar}
-                campo={campoCategoria}
-              />
-            )}
           </div>
           <div>
             <label htmlFor="filtro-tipo" className="mb-1 block">
@@ -359,14 +351,6 @@ export default function DemandasPage(): JSX.Element {
               disabled={colecoes.erro !== null}
               options={colecoes.dados.map((c) => ({ value: c.id, label: c.nome }))}
             />
-            {colecoes.erro && (
-              <FalhaAoCarregar
-                oque="as coleções"
-                erro={colecoes.erro}
-                onTentarDeNovo={colecoes.recarregar}
-                campo={campoColecao}
-              />
-            )}
           </div>
           <div>
             <label htmlFor="filtro-mes" className="mb-1 block">
@@ -383,6 +367,26 @@ export default function DemandasPage(): JSX.Element {
             />
           </div>
         </div>
+
+        {/* Fora da grade: na coluna de um filtro a mensagem quebrava uma letra por linha. */}
+        {categorias.erro && (
+          <FalhaAoCarregar
+            oque="as categorias"
+            erro={categorias.erro}
+            onTentarDeNovo={categorias.recarregar}
+            campo={campoCategoria}
+            className="mb-4"
+          />
+        )}
+        {colecoes.erro && (
+          <FalhaAoCarregar
+            oque="as coleções"
+            erro={colecoes.erro}
+            onTentarDeNovo={colecoes.recarregar}
+            campo={campoColecao}
+            className="mb-4"
+          />
+        )}
 
         <p aria-live="polite" className="mb-2 tabular-nums">
           {lista.erro || (lista.carregando && count === 0)

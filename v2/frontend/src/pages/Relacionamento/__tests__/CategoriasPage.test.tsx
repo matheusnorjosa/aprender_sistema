@@ -95,6 +95,25 @@ describe('CategoriasPage', () => {
     expect((await nomeDe('Material e logística')).closest('tr')).toHaveTextContent('2');
   });
 
+  test('o nome quebra linha em vez de cortar, e colar com quebra vira um nome só', async () => {
+    const user = userEvent.setup();
+    const servidor = subirServidor();
+    montar();
+    const campo = await nomeDe('Material e entrega');
+    // Numa linha só, a 360 px o nome aparecia cortado ("Formação e agend").
+    expect(campo.tagName).toBe('TEXTAREA');
+
+    await user.clear(campo);
+    await user.paste('Material e entrega\ndas escolas');
+    await user.keyboard('{Enter}');
+
+    await waitFor(() =>
+      expect(servidor.feitos('PATCH', /categorias\/1\/$/).map((p) => p.corpo)).toEqual([
+        { nome: 'Material e entrega das escolas' },
+      ]),
+    );
+  });
+
   test('renomear vazio ou recusado volta ao nome salvo', async () => {
     const user = userEvent.setup();
     const servidor = subirServidor();

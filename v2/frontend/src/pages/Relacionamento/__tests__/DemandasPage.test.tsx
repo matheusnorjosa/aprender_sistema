@@ -14,7 +14,7 @@ import DemandasPage from '../DemandasPage';
 import { ComAcesso } from '../../../test/comAcesso';
 import { definirLarguraTela } from '../../../test/larguraTela';
 import { server } from '../../../test/mocks/server';
-import { URL_DEMANDAS, demanda, subirServidor } from './cenario';
+import { URL_CATEGORIAS, URL_DEMANDAS, demanda, subirServidor } from './cenario';
 
 const ESCRITA = ['access_demandas_municipio', 'manage_demandas_municipio'];
 const LEITURA = ['access_demandas_municipio'];
@@ -186,6 +186,32 @@ describe('DemandasPage — lista', () => {
     await user.click(screen.getByRole('button', { name: 'Tentar de novo' }));
 
     expect(await linha()).toBeInTheDocument();
+  });
+
+  test('a falha das opções dos filtros ocupa a largura toda, fora da coluna do filtro', async () => {
+    subirServidor();
+    server.use(
+      http.get(URL_CATEGORIAS, () => HttpResponse.json({ detail: 'Falha simulada.' }, { status: 500 })),
+      http.get('/api/projetos-gerais/', () => HttpResponse.json({ detail: 'Falha simulada.' }, { status: 500 })),
+    );
+    montar();
+
+    // Dentro da coluna (uns 176 px) a mensagem quebrava uma letra por linha.
+    const filtros = screen.getByRole('search', { name: 'Filtros' });
+    for (const texto of ['Não foi possível carregar as categorias.', 'Não foi possível carregar as coleções.']) {
+      expect(await screen.findByText(texto)).toBeInTheDocument();
+      expect(within(filtros).queryByText(texto)).not.toBeInTheDocument();
+    }
+  });
+
+  test('a descrição na lista quebra em até 3 linhas em vez de cortar na primeira', async () => {
+    subirServidor();
+    montar();
+    await linha();
+
+    const descricao = screen.getByText(/nº 5 · Kit do professor chegou incompleto/);
+    expect(descricao).toHaveClass('line-clamp-3');
+    expect(descricao).not.toHaveClass('truncate');
   });
 
   test('os indicadores que não carregam avisam, sem derrubar a lista', async () => {

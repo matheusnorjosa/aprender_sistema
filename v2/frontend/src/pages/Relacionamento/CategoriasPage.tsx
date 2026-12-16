@@ -47,13 +47,18 @@ function NomeDaCategoria({
   };
 
   return (
-    <Input
+    // Área que cresce, e não linha única: a 360 px o nome aparecia cortado. O nome continua sem quebra de linha.
+    <Input.TextArea
       aria-label={`Nome da categoria ${categoria.nome}`}
       size="large"
+      autoSize
       maxLength={NOME_CATEGORIA_MAX}
       value={nome}
-      onChange={(evento) => setNome(evento.target.value)}
-      onPressEnter={() => void confirmar()}
+      onChange={(evento) => setNome(evento.target.value.replace(/[\r\n]+/g, ' '))}
+      onPressEnter={(evento) => {
+        evento.preventDefault();
+        void confirmar();
+      }}
       onBlur={() => void confirmar()}
       onKeyDown={(evento) => {
         if (evento.key === 'Escape') setNome(categoria.nome);

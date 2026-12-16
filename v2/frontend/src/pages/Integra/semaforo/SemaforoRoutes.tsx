@@ -39,6 +39,7 @@ import {
   perfilDaRota,
   perfilPorChave,
   perfilServe,
+  PERFIS,
   RAIZ,
   TELAS_DO_DESENHO,
   type ChavePerfil,
@@ -85,8 +86,13 @@ interface SemaforoRoutesProps {
 export default function SemaforoRoutes({ dados }: SemaforoRoutesProps): JSX.Element {
   const { pathname, search } = useLocation();
   const tipo = useNavigationType();
-  // Quem abre um endereço direto entra com o perfil daquela porta; depois, vale o "Ver como".
-  const [chave, setChave] = useState<ChavePerfil>(() => perfilDaRota(caminhoDe(pathname)));
+  // Quem abre um endereço direto entra com o perfil daquela porta, ou com o do `?perfil=` (os links do "Para validar"),
+  // se ele tiver a tela; depois, vale o "Ver como". É só o seletor da demonstração: nenhuma permissão muda.
+  const [chave, setChave] = useState<ChavePerfil>(() => {
+    const caminho = caminhoDe(pathname);
+    const pedido = PERFIS.find((p) => p.chave === new URLSearchParams(search).get('perfil'));
+    return pedido && perfilServe(pedido, caminho) ? pedido.chave : perfilDaRota(caminho);
+  });
   // No "voltar" e no "avançar" do navegador, o perfil que não tem a tela dá lugar ao perfil da rota. Só quando o
   // endereço muda: o "Ver como" troca o perfil antes de navegar, e a entrada direta ainda é um POP (a tela antiga
   // devolvia o perfil dela, e o "Abrir" só funcionava na segunda vez).

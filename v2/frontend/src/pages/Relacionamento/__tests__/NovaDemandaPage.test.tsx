@@ -188,6 +188,88 @@ describe('NovaDemandaPage', () => {
     expect(campo('O que o município pediu ou relatou')).toHaveValue('  Reposição de livros.  ');
   });
 
+  test('o erro do servidor sai quando a pessoa corrige o campo', async () => {
+    const user = userEvent.setup();
+    subirServidor();
+    server.use(
+      http.post(URL_DEMANDAS, () =>
+        HttpResponse.json(
+          {
+            detail: 'Erro de validação.',
+            errors: {
+              data_contato: ['A data do contato não pode ser no futuro.'],
+              contato_nome: ['Não informe telefone, e-mail ou CPF: só o cargo e o nome.'],
+              observacao_interna: ['Não escreva telefone, e-mail ou CPF.'],
+            },
+          },
+          { status: 400 },
+        ),
+      ),
+    );
+    montar();
+    await pronta();
+    await preencherOEssencial(user);
+    await user.click(salvar());
+    expect(await screen.findByText('A data do contato não pode ser no futuro.')).toBeInTheDocument();
+
+    await user.clear(campo('Data do contato'));
+    await user.type(campo('Data do contato'), '14/12/2026{Enter}');
+    await user.type(campo('Pessoa de contato no município'), 'Maria');
+    await user.type(campo('Observação interna'), 'Retornar à tarde.');
+
+    // Campo sem regra no formulário: sem limpar, o erro ficaria vermelho depois de corrigido.
+    await waitFor(() => {
+      expect(screen.queryByText('A data do contato não pode ser no futuro.')).not.toBeInTheDocument();
+      expect(screen.queryByText('Não informe telefone, e-mail ou CPF: só o cargo e o nome.')).not.toBeInTheDocument();
+      expect(screen.queryByText('Não escreva telefone, e-mail ou CPF.')).not.toBeInTheDocument();
+    });
+  });
+
+  test('erro em "Mais detalhes" abre o bloco mesmo quando o primeiro erro está fora dele', async () => {
+    const user = userEvent.setup();
+    subirServidor();
+    server.use(
+      http.post(URL_DEMANDAS, () =>
+        HttpResponse.json(
+          {
+            detail: 'Erro de validação.',
+            errors: {
+              descricao: ['Não escreva telefone, e-mail ou CPF.'],
+              contato_nome: ['Não informe telefone, e-mail ou CPF: só o cargo e o nome.'],
+            },
+          },
+          { status: 400 },
+        ),
+      ),
+    );
+    montar();
+    await pronta();
+    await preencherOEssencial(user);
+    const detalhes = campo('Pessoa de contato no município').closest('details')!;
+    expect(detalhes).not.toHaveAttribute('open');
+
+    await user.click(salvar());
+
+    await waitFor(() => expect(detalhes).toHaveAttribute('open'));
+    await waitFor(() => expect(campo('O que o município pediu ou relatou')).toHaveFocus());
+  });
+
+  test('Enter no campo de data confirma a data e não envia o formulário', async () => {
+    const user = userEvent.setup();
+    const servidor = subirServidor();
+    montar();
+    await pronta();
+    await preencherOEssencial(user);
+
+    await user.clear(campo('Data do contato'));
+    await user.type(campo('Data do contato'), '14/12/2026{Enter}');
+    // O envio do formulário é assíncrono: dá tempo de ele acontecer antes de conferir que não houve.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+
+    expect(servidor.feitos('POST', /demandas/)).toEqual([]);
+    expect(campo('Data do contato')).toHaveValue('14/12/2026');
+  });
+
   test('só as categorias ativas entram na lista', async () => {
     const user = userEvent.setup();
     subirServidor();

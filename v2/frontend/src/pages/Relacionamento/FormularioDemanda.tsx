@@ -61,6 +61,9 @@ const CAMPOS: readonly string[] = [
   'observacao_interna',
 ];
 
+/** Os campos do bloco "Mais detalhes": com erro num deles, o bloco abre. */
+const EM_MAIS_DETALHES: readonly string[] = ['contato_nome', 'observacao_interna'];
+
 const SEM_MUNICIPIOS: MunicipioOption[] = [];
 const SEM_COLECOES: ProjetoGeralOption[] = [];
 const SEM_CATEGORIAS: CategoriaDemanda[] = [];
@@ -149,17 +152,21 @@ export default function FormularioDemanda({ inicial, textoSalvar, onSalvar, onCa
   const semCategoria = !categorias.carregando && !categorias.erro && opcoesDeCategoria.length === 0;
 
   // O calendário aberto fecha no Esc, mas deixa o evento subir: sem segurar, o mesmo Esc cancelaria a correção.
+  // O Enter confirma a data: sem o `preventDefault`, ele também enviava (e gravava) o formulário.
   const calendarioAberto = useRef(false);
-  const escDoCalendario = {
+  const teclasDoCalendario = {
     onOpenChange: (aberto: boolean) => {
       calendarioAberto.current = aberto;
     },
     onKeyDown: (evento: KeyboardEvent) => {
       if (evento.key === 'Escape' && calendarioAberto.current) evento.stopPropagation();
+      if (evento.key === 'Enter') evento.preventDefault();
     },
   };
 
   const aoMudar = (mudou: Partial<Valores>, todos: Valores): void => {
+    // O erro do servidor em campo sem regra não sai sozinho: o que a pessoa mexeu fica sem erro (com regra, revalida).
+    form.setFields((Object.keys(mudou) as (keyof Valores)[]).map((name) => ({ name, errors: [] })));
     if ('prazo' in mudou) {
       prazoTocado.current = true;
     } else if (!prazoTocado.current && ('areas' in mudou || 'data_contato' in mudou)) {
@@ -168,9 +175,6 @@ export default function FormularioDemanda({ inicial, textoSalvar, onSalvar, onCa
   };
 
   const focar = (campo: string): void => {
-    if (campo === 'contato_nome' || campo === 'observacao_interna') {
-      if (detalhes.current) detalhes.current.open = true;
-    }
     // O Radio.Group não tem `focus()`: o foco vai na primeira opção.
     if (campo === 'tipo') primeiroTipo.current?.focus();
     else form.scrollToField(campo, { focus: true, block: 'center' });
@@ -198,6 +202,9 @@ export default function FormularioDemanda({ inicial, textoSalvar, onSalvar, onCa
       const primeiro = noFormulario[0];
       if (primeiro) {
         form.setFields(noFormulario);
+        if (detalhes.current && noFormulario.some((c) => EM_MAIS_DETALHES.includes(String(c.name)))) {
+          detalhes.current.open = true;
+        }
         focar(String(primeiro.name));
       } else {
         message.error(`Não foi possível salvar: ${mensagemDoErro(error)}`);
@@ -267,7 +274,7 @@ export default function FormularioDemanda({ inicial, textoSalvar, onSalvar, onCa
           />
         </Form.Item>
         <Form.Item label="Data do contato" name="data_contato">
-          <DatePicker format="DD/MM/YYYY" allowClear={false} className="w-full" {...escDoCalendario} />
+          <DatePicker format="DD/MM/YYYY" allowClear={false} className="w-full" {...teclasDoCalendario} />
         </Form.Item>
       </div>
 
@@ -334,7 +341,7 @@ export default function FormularioDemanda({ inicial, textoSalvar, onSalvar, onCa
               : 'Prazo imediato, como de costume.',
           })}
         >
-          <DatePicker format="DD/MM/YYYY" className="w-full" {...escDoCalendario} />
+          <DatePicker format="DD/MM/YYYY" className="w-full" {...teclasDoCalendario} />
         </Form.Item>
       </div>
       {semCategoria && (

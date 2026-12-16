@@ -244,7 +244,7 @@ function Conteudo({
             {
               key: 'registrada',
               label: 'Registrada',
-              children: `${dataBr(demanda.data_contato)} por ${demanda.registrada_por ?? 'usuário removido'}`,
+              children: `${dataBr(demanda.data_contato)} por ${demanda.registrada_por}`,
             },
             { key: 'prazo', label: 'Prazo', children: dataBr(demanda.prazo) },
             {

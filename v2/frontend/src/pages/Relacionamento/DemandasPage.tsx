@@ -171,23 +171,27 @@ export default function DemandasPage(): JSX.Element {
     {
       title: 'Categoria',
       key: 'categoria',
-      responsive: VISIVEL_A_PARTIR.md,
+      responsive: VISIVEL_A_PARTIR.lg,
       render: (_, demanda) => demanda.categoria_nome ?? '—',
     },
     {
       title: 'Tipo',
       key: 'tipo',
-      width: 130,
+      width: 120,
       responsive: VISIVEL_A_PARTIR.sm,
       render: (_, demanda) => <TagDoTipo tipo={demanda.tipo} />,
     },
-    {
-      title: 'Situação',
-      key: 'situacao',
-      width: 140,
-      responsive: VISIVEL_A_PARTIR.sm,
-      render: (_, demanda) => <TagDaSituacao situacao={demanda.situacao} />,
-    },
+    // No celular a situação já está na célula do município: a coluna repetiria na linha expandida.
+    ...(compacto
+      ? []
+      : [
+          {
+            title: 'Situação',
+            key: 'situacao',
+            width: 140,
+            render: (_: unknown, demanda: Demanda) => <TagDaSituacao situacao={demanda.situacao} />,
+          },
+        ]),
     {
       title: 'Prazo',
       key: 'prazo',
@@ -273,7 +277,7 @@ export default function DemandasPage(): JSX.Element {
           aria-label="Filtros"
           className="mb-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-3"
         >
-          <div>
+          <div className="sm:col-span-2">
             <label htmlFor="filtro-busca" className="mb-1 block">
               Buscar
             </label>

@@ -309,7 +309,11 @@ export default function FormularioDemanda({ inicial, textoSalvar, onSalvar, onCa
                   campo={campoCategoria}
                 />
               )}
-              {!semCategoria && <Link to="/relacionamento/categorias">Gerenciar categorias</Link>}
+              {!semCategoria && (
+                <Link to="/relacionamento/categorias" className="underline">
+                  Gerenciar categorias
+                </Link>
+              )}
             </>
           }
         >
@@ -340,7 +344,11 @@ export default function FormularioDemanda({ inicial, textoSalvar, onSalvar, onCa
           className="mb-4"
           message={
             <>
-              Ainda não há categoria ativa. Crie uma em <Link to="/relacionamento/categorias">Gerenciar categorias</Link>.
+              Ainda não há categoria ativa. Crie uma em{' '}
+              <Link to="/relacionamento/categorias" className="underline">
+                Gerenciar categorias
+              </Link>
+              .
             </>
           }
         />
@@ -367,7 +375,7 @@ export default function FormularioDemanda({ inicial, textoSalvar, onSalvar, onCa
       <Form.Item
         label="Cargo do contato no município"
         name="contato_cargo"
-        rules={[{ required: true, whitespace: true, message: 'Informe o cargo do contato.' }]}
+        rules={[{ required: true, whitespace: true, message: 'Informe o cargo do contato no município.' }]}
         extra="Nunca escreva telefone, e-mail ou CPF."
       >
         <Input maxLength={CONTATO_MAX} placeholder="Ex.: Secretária de Educação" autoComplete="off" />

@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import DemandasPage from '../DemandasPage';
 import { ComAcesso } from '../../../test/comAcesso';
+import { definirLarguraTela } from '../../../test/larguraTela';
 import { server } from '../../../test/mocks/server';
 import { URL_DEMANDAS, demanda, subirServidor } from './cenario';
 
@@ -77,6 +78,23 @@ describe('DemandasPage — lista', () => {
     expect(screen.getByRole('cell', { name: /Kit do professor chegou incompleto/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Nova demanda' })).toHaveAttribute('href', '/relacionamento/demandas/nova');
     expect(screen.getByRole('link', { name: 'Categorias' })).toHaveAttribute('href', '/relacionamento/categorias');
+  });
+
+  test('no celular a situação fica na célula do município, sem repetir na linha expandida', async () => {
+    const user = userEvent.setup();
+    definirLarguraTela(360);
+    subirServidor();
+    montar();
+
+    const celula = (await linha()).closest('td')!;
+    expect(within(celula).getByText('Aberta')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Expandir linha de demanda 5, Sobral · CE' }));
+
+    const detalhe = document.querySelector('.ant-table-expanded-row')!;
+    expect(detalhe).toHaveTextContent('Material e entrega');
+    expect(detalhe).not.toHaveTextContent('Situação');
+    expect(screen.getAllByText('Aberta')).toHaveLength(1);
   });
 
   test('prazo vencido conta o dia de Fortaleza, e concluída nunca vence', async () => {

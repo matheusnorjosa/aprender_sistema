@@ -91,7 +91,7 @@ describe('NovaDemandaPage', () => {
       'Escolha o tipo da demanda.',
       'Escolha a categoria.',
       'Descreva o que o município pediu ou relatou.',
-      'Informe o cargo do contato.',
+      'Informe o cargo do contato no município.',
     ]) {
       expect(await screen.findByText(texto)).toBeInTheDocument();
     }
@@ -167,7 +167,10 @@ describe('NovaDemandaPage', () => {
     server.use(
       http.post(URL_DEMANDAS, () =>
         HttpResponse.json(
-          { detail: 'Erro de validação.', errors: { contato_nome: ['Só o nome: nada de telefone ou e-mail.'] } },
+          {
+            detail: 'Erro de validação.',
+            errors: { contato_nome: ['Não informe telefone, e-mail ou CPF: só o cargo e o nome.'] },
+          },
           { status: 400 },
         ),
       ),
@@ -179,7 +182,7 @@ describe('NovaDemandaPage', () => {
 
     await user.click(salvar());
 
-    expect(await screen.findByText('Só o nome: nada de telefone ou e-mail.')).toBeInTheDocument();
+    expect(await screen.findByText('Não informe telefone, e-mail ou CPF: só o cargo e o nome.')).toBeInTheDocument();
     await waitFor(() => expect(campo('Pessoa de contato no município')).toHaveFocus());
     expect(screen.queryByText('Lista de demandas')).not.toBeInTheDocument();
     expect(campo('O que o município pediu ou relatou')).toHaveValue('  Reposição de livros.  ');

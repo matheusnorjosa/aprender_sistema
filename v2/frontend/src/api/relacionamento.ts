@@ -92,8 +92,8 @@ export interface Demanda extends Omit<DemandaPayload, 'categoria' | 'contato_nom
   categoria_nome: string | null;
   situacao: SituacaoDemanda;
   origem: OrigemDemanda;
-  /** Nome de quem registrou (nunca CPF ou login). */
-  registrada_por: string | null;
+  /** Nome de quem registrou (nunca CPF ou login); "Usuário removido" se a conta saiu. */
+  registrada_por: string;
   /** Só chega para quem escreve. */
   contato_nome?: string;
   observacao_interna?: string;
@@ -102,7 +102,7 @@ export interface Demanda extends Omit<DemandaPayload, 'categoria' | 'contato_nom
 export interface Encaminhamento {
   id: ID;
   texto: string;
-  autor: string | null;
+  autor: string;
   criado_em: ISODateTime;
 }
 

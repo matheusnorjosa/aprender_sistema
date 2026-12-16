@@ -1,0 +1,81 @@
+/**
+ * Datas e carga de dados das telas do Relacionamento. "Hoje" é sempre o dia de Fortaleza (CP-03); as
+ * datas da demanda são dias (AAAA-MM-DD), sem conversão de fuso.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react';
+import dayjs from 'dayjs';
+
+import type { Demanda } from '../../api/relacionamento';
+import { FORTALEZA_TZ } from '../../utils/datetime';
+import { mensagemDoErro } from '../AdminDAT/usuario_form_helpers';
+
+/** AAAA-MM-DD de hoje em Fortaleza. */
+export function hojeFortaleza(): string {
+  return dayjs().tz(FORTALEZA_TZ).format('YYYY-MM-DD');
+}
+
+export function dataBr(dia: string | null): string {
+  return dia ? `${dia.slice(8, 10)}/${dia.slice(5, 7)}/${dia.slice(0, 4)}` : '—';
+}
+
+export function estaVencida(demanda: Pick<Demanda, 'situacao' | 'prazo'>): boolean {
+  return demanda.situacao !== 'CONCLUIDA' && demanda.prazo !== null && demanda.prazo < hojeFortaleza();
+}
+
+const MESES = [
+  'Janeiro',
+  'Fevereiro',
+  'Março',
+  'Abril',
+  'Maio',
+  'Junho',
+  'Julho',
+  'Agosto',
+  'Setembro',
+  'Outubro',
+  'Novembro',
+  'Dezembro',
+];
+
+/** O mês corrente e os 11 anteriores, para o filtro. */
+export function ultimos12Meses(): { value: string; label: string }[] {
+  const primeiroDia = dayjs(hojeFortaleza()).startOf('month');
+  return Array.from({ length: 12 }, (_, i) => {
+    const mes = primeiroDia.subtract(i, 'month');
+    return { value: mes.format('YYYY-MM'), label: `${MESES[mes.month()]} de ${mes.year()}` };
+  });
+}
+
+/**
+ * Carrega `buscar` ao montar e sempre que ela mudar. Só a resposta do pedido mais recente vale, e o erro
+ * fica até uma carga dar certo. `buscar` precisa ser estável (função do módulo ou `useCallback`).
+ */
+export function useCarga<T>(buscar: () => Promise<T>, inicial: T) {
+  const [dados, setDados] = useState<T>(inicial);
+  const [erro, setErro] = useState<string | null>(null);
+  const [carregando, setCarregando] = useState(true);
+  const pedido = useRef(0);
+
+  const recarregar = useCallback(async (): Promise<boolean> => {
+    const este = ++pedido.current;
+    setCarregando(true);
+    try {
+      const resposta = await buscar();
+      if (este !== pedido.current) return false;
+      setDados(resposta);
+      setErro(null);
+      return true;
+    } catch (error) {
+      if (este === pedido.current) setErro(mensagemDoErro(error));
+      return false;
+    } finally {
+      if (este === pedido.current) setCarregando(false);
+    }
+  }, [buscar]);
+
+  useEffect(() => {
+    void recarregar();
+  }, [recarregar]);
+
+  return { dados, setDados, erro, carregando, recarregar };
+}

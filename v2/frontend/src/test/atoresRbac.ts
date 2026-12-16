@@ -24,7 +24,8 @@
  *   11/12/2026: `view_gcal_dashboard` (Dashboard GCal) só para o superusuário.
  *   Relacionamento (16/12/2026): `access_demandas_municipio` para o superusuário e a Diretoria (mesma regra do
  *   ICA: vínculo na gerência DIRETORIA e `access_integra`); `manage_demandas_municipio` só para o superusuário (e a
- *   função que receber a capacidade, que não é ator da matriz). Derivado do contrato, ainda não medido no backend.
+ *   função que receber a capacidade, que não é ator da matriz). Conferido na matriz do backend (`rbac/matrix.py`,
+ *   `relacionamento_leitura` e `relacionamento_escrita`).
  *   Mudou o seed ou uma policy? Meça de novo e atualize aqui; o backend trava a fórmula em
  *   `test_rbac_politicas_de_tela.py`.
  *

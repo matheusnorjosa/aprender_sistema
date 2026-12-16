@@ -86,6 +86,10 @@ on:
         description: "Retencao do artifact em dias"
         type: number
         default: 7
+      testmon_coletar:
+        description: "Se true, roda com --testmon --testmon-noselect (todos os testes, grava o mapa teste->codigo) e salva o .testmondata no cache (chave testmon-v1-<sha>). Nao combina com coverage_file: o testmon desliga a coleta sob outra medicao de cobertura."
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -188,6 +192,7 @@ jobs:
 
       - name: Run tests
         env:
+          TESTMON_COLETAR: ${{ inputs.testmon_coletar }}
           # Backend sys.monitoring do Python 3.12: coverage muito mais leve que o C-trace
           # (no-op quando nao ha --cov). #1399.
           COVERAGE_CORE: sysmon
@@ -214,6 +219,14 @@ jobs:
           if [ -n "${COVERAGE_FILE_INPUT}" ]; then
             export COVERAGE_FILE="${COVERAGE_FILE_INPUT}"
             pytest_cmd+=(--cov=apps --cov-report=term)
+          fi
+          if [ "${TESTMON_COLETAR}" = "true" ]; then
+            if [ -n "${COVERAGE_FILE_INPUT}" ]; then
+              echo "::error::testmon_coletar com coverage_file: o testmon nao coleta sob outra medicao de cobertura." >&2
+              exit 1
+            fi
+            rm -f .testmondata
+            pytest_cmd+=(--testmon --testmon-noselect)
           fi
 
           set +e
@@ -266,6 +279,22 @@ jobs:
           if [ "${FAIL_ON_TEST_ERROR}" = "true" ]; then
             exit "${TEST_EXIT}"
           fi
+
+      # So depois de os testes passarem (o passo acima sai com o exit do pytest). Sem o arquivo, o
+      # job falha: um mapa que nao foi gravado nao pode passar por gravado.
+      - name: Conferir o mapa do testmon
+        if: ${{ inputs.testmon_coletar }}
+        run: |
+          set -euo pipefail
+          test -s v2/backend/.testmondata || { echo "::error::.testmondata nao foi gerado." >&2; exit 1; }
+          ls -la v2/backend/.testmondata
+
+      - name: Salvar o mapa do testmon no cache
+        if: ${{ inputs.testmon_coletar }}
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v4
+        with:
+          path: v2/backend/.testmondata
+          key: testmon-v1-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Upload test artifact
         if: always()

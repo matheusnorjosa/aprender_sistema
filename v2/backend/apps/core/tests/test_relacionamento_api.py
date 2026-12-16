@@ -5,7 +5,7 @@ Quem pode cada coisa está em `test_relacionamento_rbac.py`; aqui quem chama é 
 com nome, para a linha do tempo) ou a Diretoria, onde o que importa é o que o leitor recebe.
 """
 
-# pyright: reportMissingParameterType=false, reportUnknownParameterType=false, reportUnknownArgumentType=false, reportUnknownVariableType=false, reportUnknownMemberType=false, reportAttributeAccessIssue=false, reportArgumentType=false, reportUnusedFunction=false, reportOptionalMemberAccess=false, reportCallIssue=false, reportIndexIssue=false, reportOptionalSubscript=false
+# pyright: reportMissingParameterType=false, reportUnknownParameterType=false, reportUnknownArgumentType=false, reportUnknownVariableType=false, reportUnknownMemberType=false, reportAttributeAccessIssue=false, reportArgumentType=false, reportUnusedFunction=false, reportOptionalMemberAccess=false, reportCallIssue=false, reportIndexIssue=false, reportOptionalSubscript=false, reportUnknownLambdaType=false
 
 from __future__ import annotations
 
@@ -16,6 +16,8 @@ from typing import Any
 from unittest.mock import patch
 
 from django.core.cache import cache
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -29,6 +31,7 @@ from apps.core.models import (
     ProjetoGeral,
     Usuario,
 )
+from apps.core.serializers.relacionamento import CategoriaDemandaSerializer
 from apps.core.tests.factories import MunicipioFactory, UsuarioFactory, com_pacote_da_diretoria
 
 pytestmark = pytest.mark.django_db
@@ -678,3 +681,167 @@ def test_categoria_sem_nome_ou_grande_demais(api, nome: str):
     erros = _erros(api.post(CATEGORIAS, {"nome": nome}, format="json"))
 
     assert list(erros) == ["nome"]
+
+
+# ----------------------------------------------------------------------------
+# Telefone, e-mail e CPF também fora dos textos livres
+# ----------------------------------------------------------------------------
+
+SEM_CONTATO = "Não escreva telefone, e-mail ou CPF."
+
+COM_CONTATO = [
+    "Ligar para (85) 9 9999-9999",
+    "Número 85999999999",
+    "+55 85 99999-9999",
+    "Retornar no 3333-4444",
+    "Retornar no 3333 4444",
+    "Falar no 99999.9999",
+    "CPF 123.456.789-09",
+    "CPF 12345678909",
+    "Mandar para fulano@exemplo.invalid",
+    "Mandar para fulano\uff20exemplo.invalid",
+    "Ligar \uff18\uff15\uff19\uff19\uff19\uff19\uff19\uff0d\uff19\uff19\uff19\uff19",
+    "Ligar \u202a+55 85 99999\u20119999\u202c",  # marcas de direção e hífen do WhatsApp
+    "Ligar 8599\u200b999999",  # espaço de largura zero
+    "Ligar 85 \u2013 99999 \u2013 9999",
+]
+
+SEM_CONTATO_PESSOAL = [
+    "Reunião em 12/12/2026 às 14:00",
+    "Datas 12.12.2026, 12-12-2026 e 2026-12-12",
+    "Entrega de 12/12/2026 - 15/12/2026",
+    "Das 08:00 às 12:00 e das 13h30 às 17h00",
+    "Valor de R$ 12.345.678,90 ou R$ 1.500,00",
+    "Orçamento de R$ 12345678 para 2027",
+    "Saldo de 1.234.567,89 reais",
+    "Ano letivo 2025-2026",
+    "São 1.250 alunos nas turmas 101, 102 e 103",
+    "Kit do 3º ano: 30 unidades em 10/12, turno 1",
+]
+
+
+def _manda_texto(api, campo: str, texto: str, payload: dict[str, Any], municipio, categoria):
+    """Manda `texto` no campo pela criação ou pelo encaminhamento; devolve a resposta."""
+    if campo == "texto":
+        demanda = _demanda(municipio, categoria)
+        return api.post(f"{DEMANDAS}{demanda.pk}/encaminhamentos/", {"texto": texto}, format="json")
+    return api.post(DEMANDAS, {**payload, campo: texto}, format="json")
+
+
+@pytest.mark.parametrize("campo", ["descricao", "observacao_interna", "texto"])
+@pytest.mark.parametrize("texto", COM_CONTATO)
+def test_texto_livre_recusa_telefone_email_e_cpf(api, payload, municipio, categoria, campo: str, texto: str):
+    erros = _erros(_manda_texto(api, campo, texto, payload, municipio, categoria))
+
+    assert erros == {campo: [SEM_CONTATO]}
+    assert not EncaminhamentoDemanda.objects.exists()
+
+
+@pytest.mark.parametrize("campo", ["descricao", "observacao_interna", "texto"])
+@pytest.mark.parametrize("texto", SEM_CONTATO_PESSOAL)
+def test_texto_livre_aceita_datas_horarios_e_valores(api, payload, municipio, categoria, campo: str, texto: str):
+    resposta = _manda_texto(api, campo, texto, payload, municipio, categoria)
+
+    assert resposta.status_code == 201, resposta.data
+    assert resposta.data[campo] == texto  # grava o que a pessoa escreveu, não a forma normalizada
+
+
+def test_correcao_tambem_recusa_telefone_no_texto(api, municipio, categoria):
+    demanda = _demanda(municipio, categoria)
+    url = f"{DEMANDAS}{demanda.pk}/"
+
+    for campo in ("descricao", "observacao_interna"):
+        erros = _erros(api.patch(url, {campo: "Ligar para (85) 9 9999-9999"}, format="json"))
+        assert erros == {campo: [SEM_CONTATO]}
+    assert _linhas(demanda.pk) == []
+
+
+@pytest.mark.parametrize("campo", ["contato_nome", "contato_cargo"])
+def test_contato_normaliza_antes_de_conferir(api, payload, campo: str):
+    erros = _erros(api.post(DEMANDAS, {**payload, campo: "fulano\uff20exemplo"}, format="json"))
+
+    assert list(erros) == [campo]
+
+
+# ----------------------------------------------------------------------------
+# Data do contato
+# ----------------------------------------------------------------------------
+
+
+def test_data_do_contato_no_futuro_nao_entra(api, payload, municipio, categoria):
+    demanda = _demanda(municipio, categoria, data_contato=date(2026, 12, 1))
+    # 02:30 UTC de 17/12: em Fortaleza ainda é 16/12, então 17/12 é futuro.
+    with patch("django.utils.timezone.now", return_value=datetime(2026, 12, 17, 2, 30, tzinfo=fuso.utc)):
+        criar = api.post(DEMANDAS, {**payload, "data_contato": "2026-12-17"}, format="json")
+        corrigir = api.patch(f"{DEMANDAS}{demanda.pk}/", {"data_contato": "2026-12-17"}, format="json")
+        hoje = api.post(DEMANDAS, {**payload, "data_contato": "2026-12-16"}, format="json")
+
+    assert _erros(criar) == {"data_contato": ["A data do contato não pode ser no futuro."]}
+    assert _erros(corrigir) == {"data_contato": ["A data do contato não pode ser no futuro."]}
+    assert hoje.status_code == 201, hoje.data
+    demanda.refresh_from_db()
+    assert demanda.data_contato == date(2026, 12, 1)
+
+
+# ----------------------------------------------------------------------------
+# A resposta de criar e corrigir não faz uma consulta por linha
+# ----------------------------------------------------------------------------
+
+
+def _consultas_de_leitura(chamada) -> int:
+    with CaptureQueriesContext(connection) as consultas:
+        resposta = chamada()
+    assert resposta.status_code in (200, 201), resposta.data
+    return sum(1 for c in consultas.captured_queries if c["sql"].startswith("SELECT"))
+
+
+def test_resposta_do_post_le_a_linha_do_tempo_de_uma_vez(api, payload):
+    sem_area = _consultas_de_leitura(lambda: api.post(DEMANDAS, payload, format="json"))
+    todas = _consultas_de_leitura(lambda: api.post(DEMANDAS, {**payload, "areas": Demanda.Area.values}, format="json"))
+
+    assert todas == sem_area
+
+
+def test_resposta_do_patch_le_a_linha_do_tempo_de_uma_vez(api, municipio, categoria):
+    def demanda_com_linhas(quantas: int) -> int:
+        demanda = _demanda(municipio, categoria)
+        for i in range(quantas):
+            EncaminhamentoDemanda.objects.create(demanda=demanda, texto=f"Linha {i}", autor=UsuarioFactory())
+        return demanda.pk
+
+    curta, longa = demanda_com_linhas(1), demanda_com_linhas(6)
+    corrige = {"descricao": "Texto corrigido"}
+
+    consultas_curta = _consultas_de_leitura(lambda: api.patch(f"{DEMANDAS}{curta}/", corrige, format="json"))
+    consultas_longa = _consultas_de_leitura(lambda: api.patch(f"{DEMANDAS}{longa}/", corrige, format="json"))
+
+    assert consultas_longa == consultas_curta
+
+
+# ----------------------------------------------------------------------------
+# Categoria repetida em corrida
+# ----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("metodo", ["post", "patch"])
+def test_categoria_repetida_em_corrida_da_400(api, categoria, metodo: str):
+    """Duas pessoas ao mesmo tempo: a conferência passa nas duas e quem segura é a constraint do banco."""
+    outra = CategoriaDemanda.objects.create(nome="Formacao")
+    url = CATEGORIAS if metodo == "post" else f"{CATEGORIAS}{outra.pk}/"
+
+    with patch.object(CategoriaDemandaSerializer, "validate_nome", lambda self, value: value):
+        erros = _erros(getattr(api, metodo)(url, {"nome": "MATERIAL"}, format="json"))
+
+    assert erros == {"nome": ["Já existe uma categoria com esse nome."]}
+    assert sorted(CategoriaDemanda.objects.values_list("nome", flat=True)) == ["Formacao", "Material"]
+
+
+def test_leitor_nao_acha_demanda_pelo_nome_do_contato(api, leitor, municipio, categoria):
+    """O nome do contato não entra na busca: senão o leitor, que não o vê, o descobriria perguntando."""
+    _demanda(municipio, categoria, contato_nome="Zulmira Exemplo", observacao_interna="Sigilo interno")
+
+    for termo in ("Zulmira", "Sigilo"):
+        for cliente in (leitor, api):
+            resposta = cliente.get(DEMANDAS, {"q": termo})
+            assert resposta.status_code == 200
+            assert resposta.data["count"] == 0

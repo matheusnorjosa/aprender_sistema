@@ -9,22 +9,58 @@ contato nem a observação interna (`context["pode_escrever"]`, posto pela view)
 
 from __future__ import annotations
 
+import re
+import unicodedata
+from datetime import date
 from typing import Any
 
+from django.db.models import Prefetch, prefetch_related_objects
+from django.utils import timezone
 from rest_framework import serializers
 
 from apps.core.models import CategoriaDemanda, Demanda, EncaminhamentoDemanda, Usuario
 
 SO_DE_QUEM_ESCREVE = ("contato_nome", "observacao_interna")
+CATEGORIA_REPETIDA = "Já existe uma categoria com esse nome."
+SEM_CONTATO_NO_TEXTO = "Não escreva telefone, e-mail ou CPF."
+
+# Telefone ou CPF num texto: 8 ou mais dígitos, seguidos ou separados como se escreve um deles (espaço, ponto,
+# parênteses, "+" e traços). Antes de procurar saem os números longos que não são contato: dinheiro, datas e
+# intervalo de anos. ponytail: barra também outro número de 8+ dígitos escrito assim (um protocolo, ou "turmas
+# 101 102 103" sem vírgula); se incomodar, exigir o formato de telefone ou CPF.
+_NUMERO_LONGO = re.compile(r"\d(?:[\s().+\-\u2010-\u2015\u2212]*\d){7}")
+_NAO_E_CONTATO = re.compile(
+    r"R\$\s*\d+(?:\.\d{3})*(?:,\d+)?"  # R$ 12.345.678,90
+    r"|(?<![\d.])\d{1,3}(?:\.\d{3})+,\d{2}(?!\d)"  # 1.234.567,89
+    r"|(?<!\d)\d{1,2}(?P<sep>[./-])\d{1,2}(?P=sep)(?:\d{4}|\d{2})(?!\d)"  # 12/12/2026, 12.12.26
+    r"|(?<!\d)20\d{2}-\d{2}-\d{2}(?!\d)"  # 2026-12-12
+    r"|(?<!\d)20[23]\d\s*[-\u2013]\s*20[23]\d(?!\d)"  # 2025-2026
+)
 
 
 def _nome(usuario: Usuario | None) -> str:
     return str(usuario) if usuario is not None else "Usuário removido"
 
 
+def _para_conferir(valor: str) -> str:
+    """NFKC (a arroba larga vira "@", dígito largo vira dígito) e sem caracteres invisíveis (o WhatsApp os cola no telefone).
+    Só para conferir: o texto é gravado como a pessoa escreveu."""
+    normal = unicodedata.normalize("NFKC", valor)
+    return "".join(c for c in normal if unicodedata.category(c) != "Cf")
+
+
+def _sem_contato_no_texto(valor: str) -> str:
+    """Texto livre: sem "@" (e-mail) e sem número de telefone ou CPF; datas, horários e valores passam."""
+    texto = _para_conferir(valor)
+    if "@" in texto or _NUMERO_LONGO.search(_NAO_E_CONTATO.sub("x", texto)):
+        raise serializers.ValidationError(SEM_CONTATO_NO_TEXTO)
+    return valor
+
+
 def _sem_contato_pessoal(valor: str) -> str:
     """Do contato ficam só cargo e nome: "@" é e-mail, e 8 ou mais dígitos são telefone ou CPF."""
-    if "@" in valor or sum(c.isdigit() for c in valor) >= 8:
+    texto = _para_conferir(valor)
+    if "@" in texto or sum(c.isdigit() for c in texto) >= 8:
         raise serializers.ValidationError("Não informe telefone, e-mail ou CPF: só o cargo e o nome.")
     return valor
 
@@ -32,6 +68,11 @@ def _sem_contato_pessoal(valor: str) -> str:
 def _mensagem(texto: str) -> dict[str, dict[str, str]]:
     """A mesma mensagem para campo ausente, nulo ou em branco."""
     return {"error_messages": {"required": texto, "null": texto, "blank": texto, "invalid_choice": texto}}
+
+
+def linha_do_tempo() -> Prefetch:
+    """Os encaminhamentos com o autor, numa consulta só (detalhe e resposta de criar e corrigir)."""
+    return Prefetch("encaminhamentos", queryset=EncaminhamentoDemanda.objects.select_related("autor"))
 
 
 class CategoriaDemandaSerializer(serializers.ModelSerializer):
@@ -47,7 +88,7 @@ class CategoriaDemandaSerializer(serializers.ModelSerializer):
         if self.instance is not None:
             repetidas = repetidas.exclude(pk=self.instance.pk)
         if repetidas.exists():
-            raise serializers.ValidationError("Já existe uma categoria com esse nome.")
+            raise serializers.ValidationError(CATEGORIA_REPETIDA)
         return value
 
 
@@ -60,6 +101,9 @@ class EncaminhamentoDemandaSerializer(serializers.ModelSerializer):
 
     def get_autor(self, obj: EncaminhamentoDemanda) -> str:
         return _nome(obj.autor)
+
+    def validate_texto(self, value: str) -> str:
+        return _sem_contato_no_texto(value)
 
 
 class DemandaSerializer(serializers.ModelSerializer):
@@ -155,6 +199,17 @@ class DemandaEscritaSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Essa categoria está desativada. Escolha outra.")
         return value
 
+    def validate_data_contato(self, value: date) -> date:
+        if value > timezone.localdate():
+            raise serializers.ValidationError("A data do contato não pode ser no futuro.")
+        return value
+
+    def validate_descricao(self, value: str) -> str:
+        return _sem_contato_no_texto(value)
+
+    def validate_observacao_interna(self, value: str) -> str:
+        return _sem_contato_no_texto(value)
+
     def validate_areas(self, value: list[str]) -> list[str]:
         return [area for area in Demanda.Area.values if area in value]  # sem repetir, na ordem da lista
 
@@ -166,4 +221,5 @@ class DemandaEscritaSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance: Demanda) -> dict[str, Any]:
         """A resposta de criar e corrigir é o detalhe."""
+        prefetch_related_objects([instance], linha_do_tempo())
         return DemandaDetalheSerializer(instance, context=self.context).data

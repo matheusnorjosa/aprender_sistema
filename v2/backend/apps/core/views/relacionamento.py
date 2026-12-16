@@ -10,11 +10,13 @@ campos (nunca nome, descrição ou texto). Spec: `docs/specs/backend/relacioname
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from typing import Any
 
-from django.db import transaction
-from django.db.models import Count, Prefetch, Q, QuerySet
+from django.db import IntegrityError, transaction
+from django.db.models import Count, Q, QuerySet
 from django.db.models.functions import Lower
 from django.utils import timezone
 from rest_framework import mixins, serializers, status, viewsets
@@ -31,11 +33,13 @@ from apps.core.models import AuditLog, CategoriaDemanda, Demanda, Encaminhamento
 from apps.core.rbac import CanAccessDemandasMunicipio, CanManageDemandasMunicipio
 from apps.core.rbac.policies import user_has_policy
 from apps.core.serializers.relacionamento import (
+    CATEGORIA_REPETIDA,
     CategoriaDemandaSerializer,
     DemandaDetalheSerializer,
     DemandaEscritaSerializer,
     DemandaSerializer,
     EncaminhamentoDemandaSerializer,
+    linha_do_tempo,
 )
 from apps.core.services.audit import registrar_auditoria
 from apps.core.views.mixins import LockOnWriteMixin
@@ -99,8 +103,7 @@ class DemandaViewSet(
     def get_queryset(self) -> QuerySet[Demanda]:
         queryset = super().get_queryset()  # PATCH trava a linha (LockOnWriteMixin)
         if self.action == "retrieve":
-            linha = EncaminhamentoDemanda.objects.select_related("autor")
-            queryset = queryset.prefetch_related(Prefetch("encaminhamentos", queryset=linha))
+            queryset = queryset.prefetch_related(linha_do_tempo())
         return queryset
 
     def get_serializer_class(self) -> Any:
@@ -204,6 +207,19 @@ class DemandaViewSet(
         )
 
 
+@contextmanager
+def _nome_unico() -> Iterator[None]:
+    """A conferência do serializer não vê a categoria que outra pessoa grava ao mesmo tempo: quem segura é a
+    constraint do banco, e a resposta é o mesmo 400."""
+    try:
+        with transaction.atomic():
+            yield
+    except IntegrityError as erro:
+        if "categoria_demanda_nome_unico" not in str(erro):
+            raise
+        raise ValidationError({"nome": [CATEGORIA_REPETIDA]}) from None
+
+
 class CategoriaDemandaViewSet(
     mixins.CreateModelMixin,
     mixins.ListModelMixin,
@@ -213,22 +229,22 @@ class CategoriaDemandaViewSet(
     queryset = CategoriaDemanda.objects.annotate(total_demandas=Count("demandas")).order_by(Lower("nome"))
     serializer_class = CategoriaDemandaSerializer
 
-    @transaction.atomic
     def perform_create(self, serializer: CategoriaDemandaSerializer) -> None:
-        categoria = serializer.save()
-        self._auditar(AuditLog.Action.CREATE, "CategoriaDemanda", categoria_id=categoria.pk, ativa=categoria.ativa)
+        with _nome_unico():
+            categoria = serializer.save()
+            self._auditar(AuditLog.Action.CREATE, "CategoriaDemanda", categoria_id=categoria.pk, ativa=categoria.ativa)
 
-    @transaction.atomic
     def perform_update(self, serializer: CategoriaDemandaSerializer) -> None:
         categoria: CategoriaDemanda = serializer.instance
         mudados = [campo for campo, valor in serializer.validated_data.items() if getattr(categoria, campo) != valor]
         if not mudados:
             return
-        serializer.save()
-        self._auditar(
-            AuditLog.Action.UPDATE,
-            "CategoriaDemanda",
-            categoria_id=categoria.pk,
-            campos=mudados,
-            ativa=categoria.ativa,
-        )
+        with _nome_unico():
+            serializer.save()
+            self._auditar(
+                AuditLog.Action.UPDATE,
+                "CategoriaDemanda",
+                categoria_id=categoria.pk,
+                campos=mudados,
+                ativa=categoria.ativa,
+            )

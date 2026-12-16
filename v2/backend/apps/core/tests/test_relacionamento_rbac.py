@@ -103,6 +103,37 @@ def _gerente_da_superintendencia() -> Usuario:
     return usuario
 
 
+def _equipe_da_spe() -> Usuario:
+    """Tem `access_integra` (pacote SPE) e não é da Diretoria: a Integra não dá as demandas."""
+    usuario = UsuarioFactory()
+    gerencia, _ = Gerencia.objects.get_or_create(nome="SPE", defaults={"nome_setor": "Spe"})
+    com_perfil(gerencia, Gerencia.Perfil.SPE)
+    com_papel(usuario, "EQUIPE", gerencia)
+    return usuario
+
+
+def _diretoria_com_papel_fora_da_regra(papel: str) -> Usuario:
+    """`access_integra` vem da SPE, para sobrar só o que se testa: o papel do vínculo na Diretoria."""
+    usuario = _equipe_da_spe()
+    extra: dict[str, Any] = {}
+    gerencia, _ = Gerencia.objects.get_or_create(nome="DIRETORIA", defaults={"nome_setor": "Diretoria"})
+    com_perfil(gerencia, Gerencia.Perfil.DIRETORIA)
+    if papel == "APOIO":
+        supervisor = UsuarioFactory()
+        com_papel(supervisor, "COORDENADOR", gerencia)
+        extra["coordenador_supervisor"] = supervisor
+    com_papel(usuario, papel, gerencia, **extra)
+    return usuario
+
+
+def _diretoria_que_comeca_amanha() -> Usuario:
+    usuario = _equipe_da_spe()
+    gerencia, _ = Gerencia.objects.get_or_create(nome="DIRETORIA", defaults={"nome_setor": "Diretoria"})
+    com_perfil(gerencia, Gerencia.Perfil.DIRETORIA)
+    com_papel(usuario, "EQUIPE", gerencia, valid_from=timezone.localdate() + timedelta(days=1))
+    return usuario
+
+
 ESCREVEM = {
     "superusuario": lambda: UsuarioFactory(superuser=True),
     "equipe_do_relacionamento": _quem_registra,
@@ -119,6 +150,10 @@ SEM_ACESSO = {
     "lotada_sem_a_capacidade": _sem_a_capacidade_na_funcao,
     "gerente_da_superintendencia": _gerente_da_superintendencia,
     "sem_vinculo": lambda: UsuarioFactory(),
+    "equipe_da_spe": _equipe_da_spe,
+    "diretoria_coordenadora": lambda: _diretoria_com_papel_fora_da_regra("COORDENADOR"),
+    "diretoria_apoio": lambda: _diretoria_com_papel_fora_da_regra("APOIO"),
+    "diretoria_comeca_amanha": _diretoria_que_comeca_amanha,
 }
 
 
@@ -282,6 +317,14 @@ def test_policies_publicas(ator: str, le: bool, escreve: bool):
     assert (user_has_policy(usuario, LEITURA), user_has_policy(usuario, ESCRITA)) == (le, escreve)
     publicas = resolve_public_policies(usuario)
     assert (LEITURA in publicas, ESCRITA in publicas) == (le, escreve)
+
+
+@pytest.mark.parametrize(
+    "ator", ["equipe_da_spe", "diretoria_coordenadora", "diretoria_apoio", "diretoria_comeca_amanha"]
+)
+def test_os_atores_com_integra_tem_mesmo_a_integra(ator: str):
+    """Sem isto o 403 deles poderia vir só da falta da capacidade, e o teste não provaria o filtro."""
+    assert user_has_policy(SEM_ACESSO[ator](), "access_integra") is True
 
 
 def test_as_duas_policies_sao_publicas_e_a_leitura_e_composta():

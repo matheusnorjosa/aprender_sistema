@@ -72,14 +72,21 @@ mais novo.
 
 - Obrigatórios: município, tipo, categoria, descrição e cargo do contato. Limites: descrição 2000, cargo e nome
   120, observação 1000, encaminhamento 2000, nome da categoria 80.
-- **Do contato só cargo e nome.** Telefone, e-mail e CPF não têm campo, e cargo ou nome com "@" ou 8 ou mais
-  dígitos é recusado. A descrição, a observação e os encaminhamentos são texto livre, sem essa trava.
+- **Telefone, e-mail e CPF nunca.** Não há campo para eles, e o servidor os recusa no que se escreve. O texto é
+  conferido depois de normalizado (NFKC, sem caracteres invisíveis) e gravado como a pessoa escreveu:
+  - cargo e nome do contato: nada de "@" nem 8 ou mais dígitos no total;
+  - descrição, observação interna e encaminhamento: nada de "@" nem 8 ou mais dígitos seguidos ou separados como
+    num telefone ou CPF (espaço, ponto, parênteses, "+" e traços). Passam datas, horários, valores e intervalo de
+    anos ("2025-2026"). Mensagem: "Não escreva telefone, e-mail ou CPF.". Também é barrado outro número longo
+    escrito assim, como um protocolo ou uma lista de números sem vírgula.
+- A data do contato não pode ser no futuro (dia de Fortaleza).
 - Quem só lê **não recebe** `contato_nome` nem `observacao_interna` (as chaves não vêm).
 - `origem` é sempre `RELACIONAMENTO` pela API e, como `registrada_por`, nunca muda. As outras origens são para as
   entradas do Semáforo, quando ele gravar. Momento reservado da Integra não entra aqui.
 - Satisfação nasce `CONCLUIDA`; o resto nasce `ABERTA`.
 - Categoria não se apaga: desativa. Categoria desativada não entra em demanda nova nem em correção, mas a que a
-  demanda já tem continua aceita. Nome único sem diferenciar maiúsculas.
+  demanda já tem continua aceita. Nome único sem diferenciar maiúsculas (400 também quando duas pessoas gravam
+  o mesmo nome ao mesmo tempo).
 - Linha do tempo (só acrescenta, gravada pelo servidor):
   - ao registrar, "Demanda registrada por {nome} ({canal})." e um "Encaminhada para {área}." por área;
   - ao mudar a situação, "Situação alterada para “{situação}”.";

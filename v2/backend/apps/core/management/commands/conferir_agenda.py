@@ -15,7 +15,7 @@ nem foi cancelado na agenda). `erro_de_leitura` não é diferença: é "não deu
 
 Código de saída: 0 = tudo igual; 1 = achou diferença; 2 = não deu para conferir (erro de leitura em algum item ou
 falha geral). Com diferença e erro de leitura juntos, vale o 2 (a conferência ficou incompleta; o resumo mostra os
-dois). O resumo traz a contagem por motivo e, por motivo (menos `igual`), até 50 ids s<id>. O `--saida` (.json) recebe
+dois). O resumo traz a contagem por motivo e, por motivo, até 50 ids s<id>. O `--saida` (.json) recebe
 o relatório inteiro, sem corte, inclusive quando o código é 1 ou 2 por item; o antigo é apagado antes de tudo e o novo é
 gravado de uma vez (como no `conferir_gcal_adocao`). A saída só traz contagens por motivo e s<id>: nada de título,
 nome, e-mail, CPF, descrição ou link; no log, só s<id> e o tipo do erro.
@@ -34,7 +34,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
-from django.core.management.base import BaseCommand, CommandError, CommandParser
+from django.core.management.base import BaseCommand, CommandError, CommandParser, SystemCheckError
 from django.db.models import Count, Q
 from django.utils import timezone
 
@@ -97,6 +97,12 @@ class Command(BaseCommand):
         parser.add_argument(
             "--saida", default=None, help="Arquivo .json a gravar com o relatório inteiro (o antigo é apagado)."
         )
+
+    def execute(self, *args: Any, **options: Any) -> Any:
+        try:
+            return super().execute(*args, **options)
+        except SystemCheckError as e:  # sairia com 1, e aqui o 1 é "achou diferença"
+            raise _nao_deu(str(e)) from e
 
     def handle(self, *args: Any, **options: Any) -> None:
         try:
@@ -175,7 +181,7 @@ class Command(BaseCommand):
                     "gerado_em": _agora().isoformat(),
                     "codigo_de_saida": codigo,
                     "contagens": {m: len(ids[m]) for m in MOTIVOS},
-                    "ids": {m: ids[m] for m in MOTIVOS if m != IGUAL},
+                    "ids": ids,
                 },
             )
 
@@ -186,7 +192,7 @@ class Command(BaseCommand):
         for motivo in MOTIVOS:
             lista = ids[motivo]
             linha = f"  {motivo}: {len(lista)}"
-            if lista and motivo != IGUAL:  # listar os ids de quem está certo é ruído
+            if lista:
                 linha += f" [{' '.join(lista[:MAX_IDS])}]"
                 if len(lista) > MAX_IDS:
                     linha += f" e mais {len(lista) - MAX_IDS}"

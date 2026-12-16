@@ -29,7 +29,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 from django.core.management import call_command
-from django.core.management.base import CommandError
+from django.core.management.base import CommandError, SystemCheckError
 from django.db import connection
 from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
@@ -274,8 +274,7 @@ def test_cada_motivo_sai_com_contagem_e_ids(ator, cenario):
     }
     for motivo, n in esperado.items():
         assert _linha(out, motivo).startswith(f"{motivo}: {n}"), out
-    # `igual` só conta: listar os ids de quem está certo é ruído.
-    assert _linha(out, "igual") == "igual: 3"
+    assert _linha(out, "igual") == f"igual: 3 [{_ids(s['igual'], s['igual_utc'], s['hoje_cedo'])}]"
     assert _linha(out, "ausente_no_google") == f"ausente_no_google: 1 [{_ids(s['ausente'])}]"
     assert _linha(out, "cancelado_no_google") == f"cancelado_no_google: 1 [{_ids(s['cancelado'])}]"
     assert _linha(out, "horario_diferente") == (
@@ -313,7 +312,7 @@ def test_a_meia_noite_de_hoje_em_fortaleza_e_o_corte(ator):
     out, codigo = _rodar(ator, client)
 
     assert [c.args[1] for c in client.get.call_args_list] == ["g-dentro"]
-    assert _linha(out, "igual") == "igual: 1"
+    assert _linha(out, "igual") == f"igual: 1 [s{dentro.id}]"
     assert codigo == 0
 
 
@@ -324,7 +323,7 @@ def test_tudo_igual_sai_0_mesmo_com_o_informativo(ator):
     out, codigo = _rodar(ator, _google({"g-a": _evento(a), "g-b": _evento(b)}))
 
     assert codigo == 0, out
-    assert _linha(out, "igual") == "igual: 2"
+    assert _linha(out, "igual") == f"igual: 2 [s{a.id} s{b.id}]"
     assert _linha(out, "aprovado_futuro_sem_publicar").startswith(f"aprovado_futuro_sem_publicar: 1 [s{s.id}]")
 
 
@@ -420,6 +419,17 @@ def test_erro_inesperado_e_falha_geral_e_nao_diferenca(ator):
     assert "HttpError" in str(e.value)
 
 
+def test_falha_de_system_check_e_falha_geral(ator):
+    """O `SystemCheckError` sai com 1 por padrão, e aqui o 1 é "achou diferença"."""
+    with (
+        override_settings(GCAL_OAUTH_CALENDAR_ID=AGENDA),
+        patch.object(comando.Command, "check", side_effect=SystemCheckError("core.E003: configuração incompleta")),
+        pytest.raises(CommandError) as e,
+    ):
+        call_command("conferir_agenda", "--operador", str(ator.operador.id), skip_checks=False)
+    assert e.value.returncode == 2
+
+
 def test_nada_e_gravado_no_banco(ator, cenario):
     _, google = cenario
     antes_linhas = list(Solicitacao.objects.order_by("pk").values())
@@ -469,7 +479,7 @@ def test_saida_grava_o_relatorio_em_json_inclusive_com_diferenca_e_erro(ator, ce
     assert dados["contagens"]["ausente_no_google"] == 1
     assert dados["ids"]["ausente_no_google"] == [f"s{s['ausente'].id}"]
     assert dados["ids"]["id_duplicado"] == [f"s{i}" for i in sorted((s["dup_a"].id, s["dup_b"].id))]
-    assert "igual" not in dados["ids"]
+    assert dados["ids"]["igual"] == [f"s{i}" for i in sorted(s[n].id for n in ("igual", "igual_utc", "hoje_cedo"))]
     assert datetime.fromisoformat(dados["gerado_em"]).tzinfo is not None
     assert f"saida={arquivo}" in out
     assert [p.name for p in tmp_path.iterdir()] == ["conferencia.json"], "nenhum temporário sobra"
@@ -489,7 +499,7 @@ def test_sem_saida_nao_grava_arquivo(ator, tmp_path, monkeypatch):
     a = _sol(ator, "g-a")
     out, _ = _rodar(ator, _google({"g-a": _evento(a)}))
 
-    assert _linha(out, "igual") == "igual: 1"
+    assert _linha(out, "igual") == f"igual: 1 [s{a.id}]"
     assert list(tmp_path.iterdir()) == []
     assert "saida=" not in out
 

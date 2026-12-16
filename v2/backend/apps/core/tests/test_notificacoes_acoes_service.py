@@ -237,11 +237,13 @@ def test_run_skips_non_business_day_weekend(base_context, user_factory):
 def test_notification_title_is_accented_in_portuguese(base_context, user_factory):
     # B#2 (alinhamento das telas): o título gerado é "Ação 01", não "Acao 01".
     ciclo = base_context["ciclo"]
-    action = _create_action(ciclo=ciclo, ordem=7, anchor=date(2026, 3, 12), executor_group="Comercial")
+    # ordem 506: a migration 0060 semeia AcaoTemplate com as ordens 1..N (unique), e o canary roda
+    # no banco migrado. Os outros testes deste arquivo já usam 501+ pelo mesmo motivo.
+    action = _create_action(ciclo=ciclo, ordem=506, anchor=date(2026, 3, 12), executor_group="Comercial")
     user_factory(prefix="coord", groups=["Comercial", "Coordenador"])
 
     AcoesNotificacaoDailyService.run(reference_date=date(2026, 3, 10))
 
     notification = NotificacaoInterna.objects.filter(acao_instancia=action).first()
     assert notification is not None
-    assert notification.titulo == "[D-3] Ação 07 - Acao 7"
+    assert notification.titulo == "[D-3] Ação 506 - Acao 506"

@@ -199,7 +199,8 @@ class NotificationService:
         nivel: str,
     ) -> tuple[str, str]:
         ciclo = action_instance.ciclo
-        due = action_instance.data_vencimento.isoformat() if action_instance.data_vencimento else "-"
+        vencimento = action_instance.data_vencimento
+        due = vencimento.isoformat() if vencimento else "-"
         titulo = f"[{rule.fase_disparo}] Ação {action_instance.ordem:02d} - {action_instance.template.nome}"
         mensagem = (
             f"Ação {action_instance.ordem:02d} no ciclo "

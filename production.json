@@ -1,20 +1,20 @@
 {
   "schema": 1,
-  "sequence": 128,
-  "release": "v2026.12.15-4778765",
+  "sequence": 129,
+  "release": "v2026.12.16-83c5a62",
   "backend": {
     "repo": "norjosamatheus/aprender-backend",
-    "digest": "sha256:1feabfcd0a038d4fed5d753cff017ec7f03d8d6288aea64d06fa3aca06f40101"
+    "digest": "sha256:1849ac231250c2d8167814694a5feebf544f802bb4b52624c090bfa8791b5523"
   },
   "frontend": {
     "repo": "norjosamatheus/aprender-frontend",
-    "digest": "sha256:f131cf6100cc40d4bbcf7e4a6d291661accb427b6d596cccce7467d8c25b5a23"
+    "digest": "sha256:d23c939bf1b66d220dbfc0de3321921c48b460d5d05f84270c4c371cc9bcdd60"
   },
   "rollback": false,
-  "issued_at": "2026-12-15T12:43:47Z",
-  "expires_at": "2026-12-16T12:43:47Z",
+  "issued_at": "2026-12-16T13:57:33Z",
+  "expires_at": "2026-12-17T13:57:33Z",
   "promoted_by": "promote.yml",
-  "run_url": "https://github.com/matheusnorjosa/aprender_sistema/actions/runs/49541748257",
-  "commit": "4778765",
-  "prev_sequence": 127
+  "run_url": "https://github.com/matheusnorjosa/aprender_sistema/actions/runs/49813376992",
+  "commit": "83c5a62",
+  "prev_sequence": 128
 }

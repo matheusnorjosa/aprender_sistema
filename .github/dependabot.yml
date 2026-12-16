@@ -90,10 +90,6 @@ updates:
       - "automated"
       - "low-priority"
     
-    # Reviewers (optional)
-    reviewers:
-      - "matheusnorjosa"
-    
     # Only security updates for major versions
     ignore:
       - dependency-name: "*"

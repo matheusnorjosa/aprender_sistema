@@ -1,11 +1,11 @@
 """`conferir_agenda`: conferência diária "sistema x agenda do Google", só leitura e só avisando.
 
-Para cada evento aprovado, publicado e com Event ID, de hoje (America/Fortaleza) em diante, o comando faz um GET
-na agenda da organização e compara início e fim (instantes em UTC). Conta também, dentro do sistema, o publicado
-sem Event ID (diferença) e o aprovado de hoje em diante que não foi ao Google (só informativo). Saída 0 = tudo
-igual; 1 = achou diferença; 2 = não deu para conferir (erro de leitura em algum item ou falha geral); com os dois,
-vale o 2. Nunca grava no banco nem no Google; a saída só traz contagens por motivo e s<id>: nada de título, nome,
-e-mail ou link. Cliente Google falso: nada de rede.
+Lê toda linha de hoje (America/Fortaleza) em diante com Event ID, de qualquer situação. A aprovada é comparada
+(início e fim, marca "(CANCELADO)", agenda dona do evento); a não aprovada não pode estar viva no Google. Conta
+também as situações do próprio sistema (publicado sem Event ID, sincronização com erro ou pendente, aprovado que
+não foi ao Google). Saída 0 = nenhuma diferença; 1 = achou diferença; 2 = não deu para conferir (erro de leitura,
+sincronização pendente, nada lido ou falha geral); com os dois, vale o 2. Nunca grava no banco nem no Google; a
+saída só traz contagens por motivo e s<id>: nada de título, nome, e-mail ou link. Cliente Google falso.
 
 Gotcha: o logger `apps` tem propagate=False, então o caplog não escuta; o log é lido por handler direto (mesmo
 padrão de test_gcal_copia.py).
@@ -67,6 +67,18 @@ PROIBIDOS = (
     PROJETO_SECRETO,
     "@",
 )
+# Exatamente um destes por linha lida no Google (a soma deles é o `conferidos`).
+MOTIVOS_DE_LEITURA = (
+    "horario_igual",
+    "horario_diferente",
+    "horario_nao_confiavel",
+    "ausente_no_google",
+    "cancelado_no_google",
+    "fora_da_agenda",
+    "vivo_no_google_sem_aprovacao",
+    "nao_aprovado_fora_do_google",
+    "erro_de_leitura",
+)
 
 
 @pytest.fixture(autouse=True)
@@ -105,7 +117,7 @@ def _sol(ator, event_id: str | None, inicio: datetime | None = None, **kw: Any) 
 
 
 def _horario(instante: datetime) -> dict[str, str]:
-    return {"dateTime": instante.astimezone(FORTALEZA).isoformat()}
+    return {"dateTime": instante.astimezone(FORTALEZA).isoformat(timespec="seconds")}
 
 
 def _evento(s: Solicitacao, status: str = "confirmed", **kw: Any) -> dict[str, Any]:
@@ -116,6 +128,7 @@ def _evento(s: Solicitacao, status: str = "confirmed", **kw: Any) -> dict[str, A
         "summary": TITULO_SECRETO,
         "description": f"Falar com {NOME_SECRETO}",
         "htmlLink": LINK_SECRETO,
+        "organizer": {"email": AGENDA, "self": True},
         "attendees": [{"email": EMAIL_SECRETO}],
         "start": _horario(s.inicio),
         "end": _horario(s.fim),
@@ -184,6 +197,10 @@ def _linha(out: str, motivo: str) -> str:
     return achadas[0].strip()
 
 
+def _contagem(out: str, motivo: str) -> int:
+    return int(_linha(out, motivo).split(":")[1].split()[0])
+
+
 def _ids(*solicitacoes: Solicitacao) -> str:
     return " ".join(f"s{i}" for i in sorted(s.id for s in solicitacoes))
 
@@ -208,8 +225,13 @@ def cenario(ator):
     )
     # 00h30 de hoje em Fortaleza: o evento mais cedo de hoje entra no escopo.
     novo("hoje_cedo", inicio=MEIA_NOITE + timedelta(minutes=30))
+    # Começou ontem e termina hoje: entra (o corte é pelo fim).
+    novo("varios_dias", inicio=MEIA_NOITE - timedelta(days=1), fim=MEIA_NOITE + timedelta(hours=15))
+    linha = novo("tentativo")
+    google["g-tentativo"] = _evento(linha, status="tentative")  # conta como confirmado
     novo("ausente", None)
-    linha = novo("cancelado")
+    novo("apagado_410", _http(410))
+    novo("cancelado")
     google["g-cancelado"] = {"id": "g-cancelado", "status": "cancelled"}
     linha = novo("inicio_diferente")
     google["g-inicio_diferente"] = _evento(linha, start=_horario(linha.inicio + timedelta(hours=1)))
@@ -219,6 +241,21 @@ def cenario(ator):
     google["g-sem_fuso"] = _evento(linha, start={"dateTime": "2027-01-11T12:00:00"})
     linha = novo("dia_inteiro")
     google["g-dia_inteiro"] = _evento(linha, start={"date": "2027-01-11"}, end={"date": "2027-01-12"})
+    linha = novo("marcado_ok", cancelado_na_agenda=True)
+    google["g-marcado_ok"] = _evento(linha, summary=f"(CANCELADO) {TITULO_SECRETO}")
+    novo("marcado_sem_titulo", cancelado_na_agenda=True)  # o sistema diz cancelado; o título no Google não
+    linha = novo("titulo_sem_marca")
+    google["g-titulo_sem_marca"] = _evento(linha, summary=f"(CANCELADO) {TITULO_SECRETO}")
+    linha = novo("outra_agenda")
+    google["g-outra_agenda"] = _evento(linha, organizer={"email": EMAIL_SECRETO})
+    novo("com_erro", gcal_status="ERROR")
+    novo("pendente_gcal", gcal_status="PENDING")
+    linha = novo("reprovado_vivo", status="reprovado", gcal_status="NONE")
+    linha = novo("pendente_vivo", status="pendente", gcal_status="PUBLISHED")
+    google["g-pendente_vivo"] = _evento(linha, status="tentative")
+    novo("reprovado_cancelado", status="reprovado")
+    google["g-reprovado_cancelado"] = {"id": "g-reprovado_cancelado", "status": "cancelled"}
+    novo("pendente_ausente", None, status="pendente")
     novo("erro_5xx", _http(503))
     novo("timeout", TimeoutError(f"timed out para {EMAIL_SECRETO}"))
     s["dup_a"] = _sol(ator, "g-dup")
@@ -226,93 +263,87 @@ def cenario(ator):
     google["g-dup"] = _evento(s["dup_a"])
     s["sem_id_nulo"] = _sol(ator, None)
     s["sem_id_vazio"] = _sol(ator, "")
+    s["erro_sem_id"] = _sol(ator, None, gcal_status="ERROR")
+    s["pendente_sem_id"] = _sol(ator, "", gcal_status="PENDING")
     s["sem_publicar"] = _sol(ator, None, gcal_status="NONE")
 
     # Não entram na conferência (nem no Google, nem nas contagens do sistema):
     _sol(ator, None, gcal_status="NONE", publicado_fora_do_sistema=True)  # a planilha o publicou
     _sol(ator, None, gcal_status="NONE", cancelado_na_agenda=True)
     _sol(ator, None, gcal_status="NONE", status="pendente")
-    _sol(ator, None, gcal_status="PENDING")
-    _sol(ator, None, gcal_status="ERROR")
-    _sol(ator, "g-passado", inicio=MEIA_NOITE - timedelta(minutes=1))  # 23h59 de ontem em Fortaleza
-    _sol(ator, "g-erro-gcal", gcal_status="ERROR")
-    _sol(ator, "g-pendente-gcal", gcal_status="PENDING")
-    _sol(ator, "g-reprovado", status="reprovado")
-    _sol(ator, "g-pendente", status="pendente")
+    _sol(ator, None, gcal_status="ERROR", status="pendente")  # não aprovada sem Event ID
+    # Terminou antes da meia-noite de hoje.
+    _sol(ator, "g-passado", inicio=MEIA_NOITE - timedelta(hours=3), fim=MEIA_NOITE - timedelta(seconds=1))
+    _sol(ator, None, inicio=MEIA_NOITE - timedelta(hours=3), gcal_status="ERROR")
     return s, google
 
 
-LIDOS = {
-    "g-igual",
-    "g-igual_utc",
-    "g-hoje_cedo",
-    "g-ausente",
-    "g-cancelado",
-    "g-inicio_diferente",
-    "g-fim_diferente",
-    "g-sem_fuso",
-    "g-dia_inteiro",
-    "g-erro_5xx",
-    "g-timeout",
+def _nomes(s: dict[str, Solicitacao], *nomes: str) -> str:
+    return _ids(*(s[n] for n in nomes))
+
+
+ESPERADO: dict[str, tuple[str, ...]] = {
+    "horario_igual": (
+        "igual",
+        "igual_utc",
+        "hoje_cedo",
+        "varios_dias",
+        "tentativo",
+        "marcado_ok",
+        "marcado_sem_titulo",
+        "titulo_sem_marca",
+        "com_erro",
+        "pendente_gcal",
+    ),
+    "horario_diferente": ("inicio_diferente", "fim_diferente"),
+    "horario_nao_confiavel": ("sem_fuso", "dia_inteiro"),
+    "ausente_no_google": ("ausente", "apagado_410"),
+    "cancelado_no_google": ("cancelado",),
+    "fora_da_agenda": ("outra_agenda",),
+    "marca_cancelado_diferente": ("marcado_sem_titulo", "titulo_sem_marca"),
+    "vivo_no_google_sem_aprovacao": ("reprovado_vivo", "pendente_vivo"),
+    "nao_aprovado_fora_do_google": ("reprovado_cancelado", "pendente_ausente"),
+    "id_duplicado": ("dup_a", "dup_b"),
+    "publicado_sem_event_id": ("sem_id_nulo", "sem_id_vazio"),
+    "sincronizacao_com_erro": ("com_erro", "erro_sem_id"),
+    "sincronizacao_pendente": ("pendente_gcal", "pendente_sem_id"),
+    "erro_de_leitura": ("erro_5xx", "timeout"),
+    "aprovado_futuro_sem_publicar": ("sem_publicar",),
 }
 
 
 def test_cada_motivo_sai_com_contagem_e_ids(ator, cenario):
     s, google = cenario
-    out, _ = _rodar(ator, _google(google))
+    out, codigo = _rodar(ator, _google(google))
 
-    esperado = {
-        "igual": 3,
-        "ausente_no_google": 1,
-        "cancelado_no_google": 1,
-        "horario_diferente": 2,
-        "horario_nao_confiavel": 2,
-        "erro_de_leitura": 2,
-        "id_duplicado": 2,
-        "publicado_sem_event_id": 2,
-        "aprovado_futuro_sem_publicar": 1,
-    }
-    for motivo, n in esperado.items():
-        assert _linha(out, motivo).startswith(f"{motivo}: {n}"), out
-    assert _linha(out, "igual") == f"igual: 3 [{_ids(s['igual'], s['igual_utc'], s['hoje_cedo'])}]"
-    assert _linha(out, "ausente_no_google") == f"ausente_no_google: 1 [{_ids(s['ausente'])}]"
-    assert _linha(out, "cancelado_no_google") == f"cancelado_no_google: 1 [{_ids(s['cancelado'])}]"
-    assert _linha(out, "horario_diferente") == (
-        f"horario_diferente: 2 [{_ids(s['inicio_diferente'], s['fim_diferente'])}]"
-    )
-    assert _linha(out, "horario_nao_confiavel") == (
-        f"horario_nao_confiavel: 2 [{_ids(s['sem_fuso'], s['dia_inteiro'])}]"
-    )
-    assert _linha(out, "erro_de_leitura") == f"erro_de_leitura: 2 [{_ids(s['erro_5xx'], s['timeout'])}]"
-    assert _linha(out, "id_duplicado") == f"id_duplicado: 2 [{_ids(s['dup_a'], s['dup_b'])}]"
-    assert _linha(out, "publicado_sem_event_id") == (
-        f"publicado_sem_event_id: 2 [{_ids(s['sem_id_nulo'], s['sem_id_vazio'])}]"
-    )
-    assert _linha(out, "aprovado_futuro_sem_publicar").startswith(
-        f"aprovado_futuro_sem_publicar: 1 [{_ids(s['sem_publicar'])}]"
-    )
+    assert codigo == 2, out
+    for motivo, nomes in ESPERADO.items():
+        assert _linha(out, motivo).startswith(f"{motivo}: {len(nomes)} [{_nomes(s, *nomes)}]"), out
     assert "informativo" in _linha(out, "aprovado_futuro_sem_publicar")
+    assert out.startswith("conferir_agenda: conferidos=24 ")
+    assert sum(_contagem(out, m) for m in MOTIVOS_DE_LEITURA) == 24, "um motivo de leitura por linha lida"
 
 
-def test_so_le_o_que_esta_no_escopo_e_so_com_get(ator, cenario):
+def test_so_le_o_que_tem_event_id_de_hoje_em_diante_e_so_com_get(ator, cenario):
     _, google = cenario
     client = _google(google)
     _rodar(ator, client)
 
     assert {c[0] for c in client.method_calls} == {"calendar_accessible", "get"}, client.method_calls
     lidos = [c.args[1] for c in client.get.call_args_list]
-    # Fora do escopo (passado, ERROR, PENDING, reprovado, pendente) e o id duplicado não são lidos; ninguém é lido 2 vezes.
-    assert sorted(lidos) == sorted(LIDOS), lidos
+    # O passado e o id duplicado não são lidos; ninguém é lido duas vezes.
+    assert sorted(lidos) == sorted(set(google) - {"g-dup"}), lidos
 
 
-def test_a_meia_noite_de_hoje_em_fortaleza_e_o_corte(ator):
-    dentro = _sol(ator, "g-dentro", inicio=MEIA_NOITE)  # 00h00 de hoje
-    _sol(ator, "g-fora", inicio=MEIA_NOITE - timedelta(seconds=1))  # 23h59min59s de ontem
+def test_o_corte_e_o_fim_a_partir_da_meia_noite_de_hoje_em_fortaleza(ator):
+    antes = MEIA_NOITE - timedelta(hours=2)
+    dentro = _sol(ator, "g-dentro", inicio=antes, fim=MEIA_NOITE)  # termina 00h00 de hoje
+    _sol(ator, "g-fora", inicio=antes, fim=MEIA_NOITE - timedelta(seconds=1))  # termina 23h59min59s de ontem
     client = _google({"g-dentro": _evento(dentro)})
     out, codigo = _rodar(ator, client)
 
     assert [c.args[1] for c in client.get.call_args_list] == ["g-dentro"]
-    assert _linha(out, "igual") == f"igual: 1 [s{dentro.id}]"
+    assert _linha(out, "horario_igual") == f"horario_igual: 1 [s{dentro.id}]"
     assert codigo == 0
 
 
@@ -323,7 +354,8 @@ def test_tudo_igual_sai_0_mesmo_com_o_informativo(ator):
     out, codigo = _rodar(ator, _google({"g-a": _evento(a), "g-b": _evento(b)}))
 
     assert codigo == 0, out
-    assert _linha(out, "igual") == f"igual: 2 [s{a.id} s{b.id}]"
+    assert out.startswith("conferir_agenda: conferidos=2 ")
+    assert _linha(out, "horario_igual") == f"horario_igual: 2 [s{a.id} s{b.id}]"
     assert _linha(out, "aprovado_futuro_sem_publicar").startswith(f"aprovado_futuro_sem_publicar: 1 [s{s.id}]")
 
 
@@ -331,12 +363,15 @@ def test_tudo_igual_sai_0_mesmo_com_o_informativo(ator):
     "google_diz",
     [
         pytest.param(lambda s: None, id="ausente"),
+        pytest.param(lambda s: _http(410), id="apagado_410"),
         pytest.param(lambda s: {"id": s.external_event_id, "status": "cancelled"}, id="cancelado"),
         pytest.param(lambda s: _evento(s, start=_horario(s.inicio + timedelta(minutes=1))), id="inicio_diferente"),
         pytest.param(lambda s: _evento(s, end=_horario(s.fim - timedelta(minutes=1))), id="fim_diferente"),
         pytest.param(lambda s: _evento(s, start={"dateTime": "2027-01-11T09:00:00"}), id="sem_fuso"),
         pytest.param(lambda s: _evento(s, start={"date": "2027-01-11"}, end={"date": "2027-01-12"}), id="dia_inteiro"),
         pytest.param(lambda s: _evento(s, start={}, end={}), id="sem_horario"),
+        pytest.param(lambda s: _evento(s, organizer={"email": "outra@group.calendar.google.invalid"}), id="fora"),
+        pytest.param(lambda s: _evento(s, summary=f"(CANCELADO) {TITULO_SECRETO}"), id="titulo_cancelado"),
     ],
 )
 def test_cada_diferenca_do_google_sozinha_sai_1(ator, google_diz):
@@ -344,7 +379,181 @@ def test_cada_diferenca_do_google_sozinha_sai_1(ator, google_diz):
     out, codigo = _rodar(ator, _google({"g-a": google_diz(s)}))
 
     assert codigo == 1, out
-    assert _linha(out, "igual") == "igual: 0"
+
+
+# --- sincronização com erro ou pendente (a linha continua com o Event ID) ---
+
+
+def test_linha_com_erro_de_sincronizacao_e_comparada_e_sai_1(ator):
+    s = _sol(ator, "g-a", gcal_status="ERROR")
+    out, codigo = _rodar(ator, _google({"g-a": _evento(s)}))
+
+    assert codigo == 1, out
+    assert _linha(out, "horario_igual") == f"horario_igual: 1 [s{s.id}]"
+    assert _linha(out, "sincronizacao_com_erro") == f"sincronizacao_com_erro: 1 [s{s.id}]"
+
+
+def test_linha_com_sincronizacao_pendente_e_comparada_e_sai_2(ator):
+    s = _sol(ator, "g-a", gcal_status="PENDING")
+    out, codigo = _rodar(ator, _google({"g-a": _evento(s)}))
+
+    assert codigo == 2, out  # não conclusivo: a tarefa ainda pode mudar o Google
+    assert _linha(out, "horario_igual") == f"horario_igual: 1 [s{s.id}]"
+    assert _linha(out, "sincronizacao_pendente") == f"sincronizacao_pendente: 1 [s{s.id}]"
+
+
+@pytest.mark.parametrize(
+    ("estado", "motivo", "esperado"), [("ERROR", "sincronizacao_com_erro", 1), ("PENDING", "sincronizacao_pendente", 2)]
+)
+def test_erro_e_pendente_sem_event_id_entram_na_contagem(ator, estado, motivo, esperado):
+    certo = _sol(ator, "g-certo")
+    s = _sol(ator, None, gcal_status=estado)
+    out, codigo = _rodar(ator, _google({"g-certo": _evento(certo)}))
+
+    assert codigo == esperado, out
+    assert _linha(out, motivo) == f"{motivo}: 1 [s{s.id}]"
+
+
+# --- linha não aprovada que ainda tem Event ID ---
+
+
+@pytest.mark.parametrize("status", ["pendente", "reprovado"])
+@pytest.mark.parametrize("no_google", ["confirmed", "tentative"])
+def test_nao_aprovada_viva_no_google_sai_1(ator, status, no_google):
+    s = _sol(ator, "g-a", status=status)
+    out, codigo = _rodar(ator, _google({"g-a": _evento(s, status=no_google)}))
+
+    assert codigo == 1, out
+    assert _linha(out, "vivo_no_google_sem_aprovacao") == f"vivo_no_google_sem_aprovacao: 1 [s{s.id}]"
+
+
+@pytest.mark.parametrize("resposta", [None, {"status": "cancelled"}, _http(410)], ids=["404", "cancelled", "410"])
+def test_nao_aprovada_fora_do_google_e_o_esperado(ator, resposta):
+    s = _sol(ator, "g-a", status="reprovado")
+    client = _google({"g-a": resposta})
+    out, codigo = _rodar(ator, client)
+
+    assert codigo == 0, out
+    client.get.assert_called_once()
+    assert _linha(out, "nao_aprovado_fora_do_google") == f"nao_aprovado_fora_do_google: 1 [s{s.id}]"
+
+
+def test_nao_aprovada_que_nao_deu_para_ler_sai_2(ator):
+    _sol(ator, "g-a", status="pendente")
+    out, codigo = _rodar(ator, _google({"g-a": _http(403)}))
+
+    assert codigo == 2, out
+
+
+# --- marca "(CANCELADO)" ---
+
+
+@pytest.mark.parametrize(
+    "titulo",
+    [
+        f"(CANCELADO) {TITULO_SECRETO}",
+        # Formas que o sistema já conta como marcadas (`titulo_ja_marcado`) e não remarca.
+        f"CANCELADA - {TITULO_SECRETO}",
+        f"{TITULO_SECRETO} (CANCELADO)",
+    ],
+    ids=["a_nossa", "a_mao_no_comeco", "a_mao_no_fim"],
+)
+def test_linha_marcada_com_titulo_marcado_sai_0(ator, titulo):
+    s = _sol(ator, "g-a", cancelado_na_agenda=True)
+    out, codigo = _rodar(ator, _google({"g-a": _evento(s, summary=titulo)}))
+
+    assert codigo == 0, out
+    assert _contagem(out, "marca_cancelado_diferente") == 0
+
+
+@pytest.mark.parametrize(
+    ("marcada", "titulo"),
+    [(True, TITULO_SECRETO), (False, f"(CANCELADO) {TITULO_SECRETO}"), (False, f"{TITULO_SECRETO} (CANCELADA)")],
+    ids=["sistema_cancelou_google_nao", "google_cancelou_sistema_nao", "cancelado_no_fim_do_titulo"],
+)
+def test_marca_diferente_sai_1(ator, marcada, titulo):
+    s = _sol(ator, "g-a", cancelado_na_agenda=marcada)
+    out, codigo = _rodar(ator, _google({"g-a": _evento(s, summary=titulo)}))
+
+    assert codigo == 1, out
+    assert _linha(out, "marca_cancelado_diferente") == f"marca_cancelado_diferente: 1 [s{s.id}]"
+
+
+# --- agenda dona do evento ---
+
+
+@pytest.mark.parametrize(
+    "organizador",
+    [
+        {"email": AGENDA},
+        {"email": AGENDA.upper()},
+        {"email": "outro@example.invalid", "self": True},
+        {},
+        None,
+    ],
+    ids=["o_id_da_agenda", "maiusculas", "self", "sem_email", "sem_organizer"],
+)
+def test_organizador_da_propria_agenda_ou_nao_informado_nao_acusa(ator, organizador):
+    s = _sol(ator, "g-a")
+    out, codigo = _rodar(ator, _google({"g-a": _evento(s, organizer=organizador)}))
+
+    assert codigo == 0, out
+    assert _contagem(out, "fora_da_agenda") == 0
+
+
+@pytest.mark.parametrize("self_", [False, None])
+def test_evento_de_outro_organizador_e_fora_da_agenda(ator, self_):
+    s = _sol(ator, "g-a")
+    out, codigo = _rodar(ator, _google({"g-a": _evento(s, organizer={"email": EMAIL_SECRETO, "self": self_})}))
+
+    assert codigo == 1, out
+    assert _linha(out, "fora_da_agenda") == f"fora_da_agenda: 1 [s{s.id}]"
+    assert EMAIL_SECRETO not in out
+
+
+# --- horário ---
+
+
+def test_tentative_conta_como_confirmado(ator):
+    s = _sol(ator, "g-a")
+    out, codigo = _rodar(ator, _google({"g-a": _evento(s, status="tentative")}))
+
+    assert codigo == 0, out
+    assert _linha(out, "horario_igual") == f"horario_igual: 1 [s{s.id}]"
+
+
+def test_o_horario_e_comparado_ate_o_segundo(ator):
+    """O Google devolve até o segundo; os microssegundos que o banco guarda não são diferença."""
+    s = _sol(ator, "g-a", inicio=AGORA + timedelta(days=1, microseconds=654321))
+    out, codigo = _rodar(ator, _google({"g-a": _evento(s)}))
+
+    assert codigo == 0, out
+
+
+# --- nada a conferir ---
+
+
+@pytest.mark.parametrize("sem_id", [False, True], ids=["banco_vazio", "so_sem_event_id"])
+def test_nada_lido_no_google_nao_e_tudo_igual(ator, sem_id):
+    if sem_id:
+        _sol(ator, None, gcal_status="NONE")
+    client = _google({})
+    out, codigo = _rodar(ator, client)
+
+    assert codigo == 2, out
+    assert out.startswith("conferir_agenda: conferidos=0 codigo=2")
+    assert "não havia nada a conferir" in out
+    client.get.assert_not_called()
+
+
+def test_com_algo_lido_nao_diz_que_nao_havia_nada(ator):
+    s = _sol(ator, "g-a")
+    out, _ = _rodar(ator, _google({"g-a": _evento(s)}))
+
+    assert "não havia nada a conferir" not in out
+
+
+# --- erro, falha geral, gravação e privacidade ---
 
 
 def test_so_erro_de_leitura_sai_2(ator):
@@ -368,9 +577,11 @@ def test_diferenca_junto_com_erro_de_leitura_sai_2_e_mostra_as_duas(ator):
 
 @pytest.mark.parametrize("agenda", ["", "primary"])
 def test_agenda_vazia_ou_primary_e_falha_geral(ator, agenda):
+    out = io.StringIO()
     with override_settings(GCAL_OAUTH_CALENDAR_ID=agenda), pytest.raises(CommandError, match="GCAL_OAUTH") as e:
-        call_command("conferir_agenda", "--operador", str(ator.operador.id))
+        call_command("conferir_agenda", "--operador", str(ator.operador.id), stdout=out)
     assert e.value.returncode == 2
+    assert "conferir_agenda: conferidos=" not in out.getvalue(), "sem a linha, a conferência não rodou"
 
 
 def test_operador_que_nao_existe_e_falha_geral(ator):
@@ -462,9 +673,8 @@ def test_saida_e_log_nao_trazem_dado_pessoal(ator, cenario, tmp_path):
             assert proibido not in texto, (proibido, texto)
     # O log diz qual linha e que tipo de erro, nada mais.
     avisos = sorted(r.getMessage() for r in registros)
-    assert all(
-        re.fullmatch(r"conferir_agenda: s\d+ não lido \((HttpError 503|TimeoutError)\)", a) for a in avisos
-    ), avisos
+    padrao = r"conferir_agenda: s\d+ não lido \((HttpError 503|TimeoutError)\)"
+    assert all(re.fullmatch(padrao, a) for a in avisos), avisos
 
 
 def test_saida_grava_o_relatorio_em_json_inclusive_com_diferenca_e_erro(ator, cenario, tmp_path):
@@ -475,11 +685,10 @@ def test_saida_grava_o_relatorio_em_json_inclusive_com_diferenca_e_erro(ator, ce
     assert codigo == 2
     dados = json.loads(arquivo.read_text(encoding="utf-8"))
     assert dados["codigo_de_saida"] == 2
-    assert dados["contagens"]["igual"] == 3
-    assert dados["contagens"]["ausente_no_google"] == 1
-    assert dados["ids"]["ausente_no_google"] == [f"s{s['ausente'].id}"]
-    assert dados["ids"]["id_duplicado"] == [f"s{i}" for i in sorted((s["dup_a"].id, s["dup_b"].id))]
-    assert dados["ids"]["igual"] == [f"s{i}" for i in sorted(s[n].id for n in ("igual", "igual_utc", "hoje_cedo"))]
+    assert dados["conferidos"] == 24
+    for motivo, nomes in ESPERADO.items():
+        assert dados["contagens"][motivo] == len(nomes), motivo
+        assert dados["ids"][motivo] == _nomes(s, *nomes).split(), motivo
     assert datetime.fromisoformat(dados["gerado_em"]).tzinfo is not None
     assert f"saida={arquivo}" in out
     assert [p.name for p in tmp_path.iterdir()] == ["conferencia.json"], "nenhum temporário sobra"
@@ -499,7 +708,7 @@ def test_sem_saida_nao_grava_arquivo(ator, tmp_path, monkeypatch):
     a = _sol(ator, "g-a")
     out, _ = _rodar(ator, _google({"g-a": _evento(a)}))
 
-    assert _linha(out, "igual") == f"igual: 1 [s{a.id}]"
+    assert _linha(out, "horario_igual") == f"horario_igual: 1 [s{a.id}]"
     assert list(tmp_path.iterdir()) == []
     assert "saida=" not in out
 
@@ -540,21 +749,23 @@ def test_o_resumo_corta_em_50_ids_e_o_arquivo_traz_todos(ator, tmp_path):
 
 
 def test_id_duplicado_vale_tambem_contra_linha_de_fora_do_escopo(ator):
-    """O mesmo Event ID em duas linhas é defeito mesmo que a outra seja de outro status (como na cópia)."""
+    """O mesmo Event ID em duas linhas é defeito mesmo que a outra seja do passado (como na cópia)."""
     a = _sol(ator, "g-a")
-    _sol(ator, "g-a", status="reprovado")
-    client = _google({"g-a": _evento(a)})
+    _sol(ator, "g-a", inicio=MEIA_NOITE - timedelta(days=5), status="reprovado")
+    certo = _sol(ator, "g-certo")
+    client = _google({"g-a": _evento(a), "g-certo": _evento(certo)})
     out, codigo = _rodar(ator, client)
 
-    assert codigo == 1
+    assert codigo == 1, out
     assert _linha(out, "id_duplicado") == f"id_duplicado: 1 [s{a.id}]"
-    client.get.assert_not_called()
+    assert [c.args[1] for c in client.get.call_args_list] == ["g-certo"]
 
 
 def test_publicado_sem_event_id_so_conta_de_hoje_em_diante(ator):
-    _sol(ator, None, inicio=MEIA_NOITE - timedelta(hours=1))
+    certo = _sol(ator, "g-certo")
+    _sol(ator, None, inicio=MEIA_NOITE - timedelta(hours=3))  # terminou ontem
     dentro = _sol(ator, "", inicio=MEIA_NOITE)
-    out, codigo = _rodar(ator, _google({}))
+    out, codigo = _rodar(ator, _google({"g-certo": _evento(certo)}))
 
-    assert codigo == 1
+    assert codigo == 1, out
     assert _linha(out, "publicado_sem_event_id") == f"publicado_sem_event_id: 1 [s{dentro.id}]"

@@ -23,11 +23,12 @@ Importante:
 - Nao publica checks `[required]`.
 - Nao bloqueia merge em `main`.
 
-## Matriz de experimento
+## Celula
 
-Cada execucao roda a combinacao:
-- workers: `2`, `auto`
-- dist: `loadscope`, `loadfile`
+Uma so, igual a do gate do PR: workers `logical`, dist `loadscope`. Ate o Plano 25 (12/2026)
+eram 4 (`2`/`auto` x `loadscope`/`loadfile`), do experimento que promoveu o xdist ao gate em
+2026-06; nenhum caminho usa `loadfile`. Para medir outro modo: `workflow_dispatch` num ref com
+a matriz alterada.
 
 ## Evidencias publicadas
 
@@ -55,7 +56,7 @@ Uma falha aqui pode nao aparecer em PR nenhum, entao o alerta tem destino propri
 - run oficial (`main`, sem `extra_pytest_args`) com falha, ou que nao mediu: comenta na issue ou abre uma;
 - run nao oficial (outro ref ou suite filtrada): nunca toca na issue; o resultado fica so no summary do run, e ele
   tem grupo de concorrencia proprio (conferir um conserto com `-k` nao cancela o run oficial);
-- so fecha com run **completo e limpo**: `main`, sem filtro, as 4 celulas com artefato e metadata, zero falhas;
+- so fecha com run **completo e limpo**: `main`, sem filtro, a celula com artefato e metadata, zero falhas;
 - todo estado diferente de "limpo" deixa o job `[ops] backend xdist canary summary` vermelho.
 
 A decisao sai de `v2/scripts/xdist_canary_report.py`, com teste em

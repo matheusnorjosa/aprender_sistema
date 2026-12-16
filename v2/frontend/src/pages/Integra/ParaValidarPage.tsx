@@ -1714,6 +1714,13 @@ function useRespondidas() {
     document.getElementById(proxima?.idDoTitulo ?? PERGUNTAS[i]!.depois)?.focus();
   }, [enviada, respondidas]);
 
+  // O aviso é passageiro: preso no pé da janela, cobriria o que recebe foco (o botão do cartão seguinte, por exemplo).
+  useEffect(() => {
+    if (enviada === null) return;
+    const espera = setTimeout(() => setEnviada(null), 8000);
+    return () => clearTimeout(espera);
+  }, [enviada]);
+
   const onEnviada = (titulo: string): void => {
     setRespondidas((atual) => new Set(atual).add(titulo));
     setEnviada(titulo);

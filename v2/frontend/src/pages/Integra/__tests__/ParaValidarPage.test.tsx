@@ -3,9 +3,9 @@
  * origem e destino dos dados.
  */
 import { MemoryRouter } from 'react-router';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { delay, http, HttpResponse } from 'msw';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { enviarFeedback } from '../../../api/feedback';
 import { apiUrl } from '../../../test/mocks/handlers';
@@ -94,6 +94,10 @@ describe('Para validar no dia 21', { timeout: 60000 }, () => {
   beforeEach(() => {
     enviar.mockReset();
     respondidas([]);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   test('título, as partes e o índice que leva a elas', async () => {
@@ -221,6 +225,8 @@ describe('Para validar no dia 21', { timeout: 60000 }, () => {
     expect(aviso).toBeEmptyDOMElement();
     const c = cartao('Indicador 3 acima de 100%: tem teto?');
     fireEvent.change(campoDe(c), { target: { value: '  Sim, parar em 100%.  ' } });
+    // O relógio falso acompanha o real: o `waitFor` continua andando, e o tempo do aviso pode ser adiantado.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     botaoDe(c).focus();
     fireEvent.click(botaoDe(c));
     await waitFor(() => expect(c).not.toBeInTheDocument());
@@ -232,8 +238,12 @@ describe('Para validar no dia 21', { timeout: 60000 }, () => {
     });
     expect(aviso).toHaveTextContent(/^Resposta enviada\. Essa pergunta saiu da lista\.$/);
     const proxima = screen.getByRole('heading', { level: 4, name: 'Indicadores para a SPE: como o protótipo faz as contas' });
-    expect(proxima).toHaveFocus();
+    await waitFor(() => expect(proxima).toHaveFocus());
     expect(screen.getByText('Faltam 23 perguntas.')).toBeInTheDocument();
+    // Fixo no pé da janela, o aviso cobriria o que recebe foco: some sozinho, e o foco fica onde está.
+    act(() => void vi.advanceTimersByTime(8000));
+    expect(aviso).toBeEmptyDOMElement();
+    expect(proxima).toHaveFocus();
   });
 
   test('a pergunta em aberto envia com o texto dela no começo, sai e o foco vai ao título depois dela', async () => {

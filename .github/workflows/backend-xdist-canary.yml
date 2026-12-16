@@ -90,10 +90,12 @@ jobs:
       - name: Download xdist canary artifacts
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
         with:
-          # So as celulas (xdist-canary-<w>w-<dist>). `xdist-canary-*` tambem casaria o
-          # xdist-canary-report de uma tentativa anterior, e ele contaria como celula a mais.
-          pattern: xdist-canary-*w-*
-          path: xdist-canary-artifacts
+          # A celula pelo nome, numa subpasta com o nome dela: o relatorio le uma subpasta por
+          # celula, e com um artefato so o download-artifact extrai direto no `path` (sem a
+          # subpasta). Mudou a matriz? Mude o nome aqui; se esquecer, o download falha e o
+          # relatorio sai "nao mediu" (vermelho), nunca "limpo".
+          name: xdist-canary-logicalw-loadscope
+          path: xdist-canary-artifacts/xdist-canary-logicalw-loadscope
           digest-mismatch: warn
 
       # O script decide o alerta (estado/acao no JSON) e tem teste:

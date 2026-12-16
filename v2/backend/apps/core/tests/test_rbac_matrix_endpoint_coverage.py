@@ -73,6 +73,17 @@ MATRIX_ENDPOINT_COVERAGE: dict[str, list[str]] = {
     "gerencias_escrita": ["/api/gerencias/", "/api/gerencias/<id>/"],
     # feedback_leitura: GET da lista representa também o CSV (mesmo gate); um a um em test_feedback.py.
     "feedback_leitura": ["/api/feedback/", "/api/feedback/exportar/"],
+    # Relacionamento: método a método em test_relacionamento_rbac.py.
+    "relacionamento_leitura": [
+        "/api/relacionamento/demandas/",
+        "/api/relacionamento/demandas/<id>/",
+        "/api/relacionamento/demandas/resumo/",
+        "/api/relacionamento/categorias/",
+    ],
+    "relacionamento_escrita": [
+        "/api/relacionamento/demandas/<id>/encaminhamentos/",
+        "/api/relacionamento/categorias/<id>/",
+    ],
 }
 
 

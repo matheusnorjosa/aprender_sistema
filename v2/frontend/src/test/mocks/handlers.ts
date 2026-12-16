@@ -32,4 +32,6 @@ export const handlers = [
   http.get(apiUrl('/csrf/'), () =>
     HttpResponse.json({ csrfToken: 'msw-test-csrf-token' }),
   ),
+  // Integra, "Para validar": nada respondido ainda. Sem isto, abrir a tela num teste iria à rede.
+  http.get(apiUrl('/integra/para-validar/respondidas/'), () => HttpResponse.json([])),
 ];

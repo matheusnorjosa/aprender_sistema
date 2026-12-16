@@ -12,7 +12,7 @@ on:
   # portão passou a ser EXCLUSIVAMENTE o PR (ruleset "Protect main": PR obrigatório
   # + 14 checks required). Os outros 8 workflows dedupados referenciam esta nota.
   pull_request:
-    branches: [ main ]
+    branches: [ main, ci/backend-testes-afetados ]  # TEMPORARIO: provas do PR; sai antes do merge
 
 permissions:
   contents: read

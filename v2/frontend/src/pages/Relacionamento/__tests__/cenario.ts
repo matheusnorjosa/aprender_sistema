@@ -114,6 +114,9 @@ export function subirServidor({
     http.patch(`${URL_DEMANDAS}:id/`, async ({ request, params }) => {
       const corpo = await anotar(request);
       const alvo = Object.assign(achar(params['id']), corpo as Partial<DemandaDetalhe>);
+      // Como o servidor, o rótulo acompanha o município.
+      const municipio = MUNICIPIOS.find((m) => m.id === alvo.municipio);
+      if (municipio) alvo.municipio_rotulo = `${municipio.nome} · ${municipio.uf}`;
       return HttpResponse.json(alvo);
     }),
     http.post(`${URL_DEMANDAS}:id/encaminhamentos/`, async ({ request, params }) => {

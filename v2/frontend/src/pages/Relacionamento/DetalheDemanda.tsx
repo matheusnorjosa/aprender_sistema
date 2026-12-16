@@ -33,7 +33,7 @@ import { TagDaSituacao, TagDoTipo } from './pecas';
 const { Text } = Typography;
 
 interface Props {
-  /** A linha escolhida na lista; fica depois de fechar, para o conteúdo não sumir na animação. */
+  /** A linha escolhida na lista (objeto novo a cada abertura); fica depois de fechar, para o conteúdo não sumir na animação. */
   demanda: Demanda | null;
   aberto: boolean;
   podeEscrever: boolean;
@@ -45,10 +45,15 @@ interface Props {
 export default function DetalheDemanda({ demanda, aberto, podeEscrever, onFechar, onMudou }: Props): JSX.Element {
   const [corrigindo, setCorrigindo] = useState(false);
   const corpo = useRef<HTMLDivElement>(null);
+  // Depende do objeto, não do id: cada abertura busca de novo (a lista pode ter mudado a demanda).
+  const buscar = useCallback(() => (demanda ? getDemanda(demanda.id) : Promise.resolve(null)), [demanda]);
+  const carga = useCarga<Detalhada | null>(buscar, null);
+  // O detalhe de outra demanda não aparece enquanto o novo carrega.
+  const detalhe = demanda && carga.dados?.id === demanda.id ? carga.dados : null;
 
   return (
     <Drawer
-      title={demanda?.municipio_rotulo ?? 'Demanda'}
+      title={detalhe?.municipio_rotulo ?? demanda?.municipio_rotulo ?? 'Demanda'}
       open={aberto}
       onClose={() => (corrigindo ? setCorrigindo(false) : onFechar())}
       maskClosable={!corrigindo}
@@ -59,15 +64,32 @@ export default function DetalheDemanda({ demanda, aberto, podeEscrever, onFechar
       }}
     >
       <div ref={corpo} tabIndex={-1} className="outline-none">
-        {demanda && (
+        {carga.erro && !carga.carregando && (
+          <Alert
+            type="error"
+            showIcon
+            className="mb-4"
+            message="Não foi possível carregar a demanda."
+            description={carga.erro}
+            action={
+              <Button size="small" onClick={() => void carga.recarregar()}>
+                Tentar de novo
+              </Button>
+            }
+          />
+        )}
+        {detalhe ? (
           <Conteudo
-            key={demanda.id}
-            id={demanda.id}
+            key={detalhe.id}
+            demanda={detalhe}
+            recarregar={carga.recarregar}
             podeEscrever={podeEscrever}
             corrigindo={corrigindo}
             onCorrigir={setCorrigindo}
             onMudou={onMudou}
           />
+        ) : (
+          !carga.erro && <Skeleton active />
         )}
       </div>
     </Drawer>
@@ -75,20 +97,21 @@ export default function DetalheDemanda({ demanda, aberto, podeEscrever, onFechar
 }
 
 function Conteudo({
-  id,
+  demanda,
+  recarregar,
   podeEscrever,
   corrigindo,
   onCorrigir,
   onMudou,
 }: {
-  id: number;
+  demanda: Detalhada;
+  recarregar: () => Promise<boolean>;
   podeEscrever: boolean;
   corrigindo: boolean;
   onCorrigir: (corrigindo: boolean) => void;
   onMudou: () => void;
 }): JSX.Element {
-  const buscar = useCallback(() => getDemanda(id), [id]);
-  const { dados: demanda, erro, recarregar } = useCarga<Detalhada | null>(buscar, null);
+  const { id } = demanda;
   const [salvandoSituacao, setSalvandoSituacao] = useState(false);
   const [texto, setTexto] = useState('');
   const [enviando, setEnviando] = useState(false);
@@ -104,27 +127,10 @@ function Conteudo({
     estavaCorrigindo.current = corrigindo;
   }, [corrigindo]);
 
-  if (!demanda) {
-    return erro ? (
-      <Alert
-        type="error"
-        showIcon
-        message="Não foi possível carregar a demanda."
-        description={erro}
-        action={
-          <Button size="small" onClick={() => void recarregar()}>
-            Tentar de novo
-          </Button>
-        }
-      />
-    ) : (
-      <Skeleton active />
-    );
-  }
-
-  const atualizar = (): void => {
-    void recarregar();
+  /** Recarrega o detalhe (quem chama espera, para o valor novo não piscar) e avisa a lista. */
+  const atualizar = async (): Promise<void> => {
     onMudou();
+    await recarregar();
   };
 
   const mudarSituacao = async (situacao: SituacaoDemanda): Promise<void> => {
@@ -132,7 +138,7 @@ function Conteudo({
     try {
       await atualizarDemanda(id, { situacao });
       message.success('Situação atualizada.');
-      atualizar();
+      await atualizar();
     } catch (error) {
       message.error(`Não foi possível mudar a situação: ${mensagemDoErro(error)}`);
     } finally {
@@ -152,7 +158,7 @@ function Conteudo({
       setTexto('');
       message.success('Encaminhamento registrado.');
       campoEncaminhamento.current?.focus();
-      atualizar();
+      await atualizar();
     } catch (error) {
       message.error(`Não foi possível registrar: ${mensagemDoErro(error)}`);
     } finally {
@@ -162,8 +168,7 @@ function Conteudo({
 
   const salvarCorrecao = async (payload: DemandaPayload): Promise<void> => {
     await atualizarDemanda(id, payload);
-    await recarregar();
-    onMudou();
+    await atualizar();
     message.success('Demanda corrigida.');
     onCorrigir(false);
   };

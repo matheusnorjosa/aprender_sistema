@@ -122,7 +122,8 @@ export default function DemandasPage(): JSX.Element {
   };
 
   const abrir = (demanda: Demanda): void => {
-    setSelecionada(demanda);
+    // Cópia: cada abertura é um objeto novo, e o detalhe busca de novo.
+    setSelecionada({ ...demanda });
     setDetalheAberto(true);
   };
 

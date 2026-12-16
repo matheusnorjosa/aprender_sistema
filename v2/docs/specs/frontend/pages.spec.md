@@ -431,6 +431,22 @@ Inventário por domínio (rota → componente → guard **como o código aplica 
 
 > **Para validar: a pergunta respondida sai (16/12/2026).** `ParaValidarPage` lê os títulos já respondidos em `GET /api/integra/para-validar/respondidas/` (ver [`rbac.spec.md`](../backend/rbac.spec.md)) e não mostra o cartão nem a pergunta em aberto cujo título está na lista, para todo mundo; o tema sem cartão some, e o alto da tela diz quantas faltam. Depois do envio o ponto sai na hora, um aviso (`aria-live`, some em 8 s) confirma e o foco vai ao título da próxima pergunta (ou ao título que vem depois na página, se for a última); quem já foi para outro campo fica onde está. Enquanto a lista carrega, nenhuma pergunta aparece; se a leitura falhar, aparecem todas, com aviso. Não há atualização periódica: a resposta de outra pessoa vale na próxima abertura da tela. O casamento é pelo título, então mudar o título de um ponto o traz de volta. Testes: `ParaValidarPage.test.tsx`.
 
+### Relacionamento (demandas dos municípios, 16/12/2026)
+
+| Rota | Página | Guard (`AppRoutes.tsx`) |
+|---|---|---|
+| `/relacionamento/demandas` | `Relacionamento/DemandasPage` | policy `access_demandas_municipio` |
+| `/relacionamento/demandas/nova` | `Relacionamento/NovaDemandaPage` | policy `manage_demandas_municipio` |
+| `/relacionamento/categorias` | `Relacionamento/CategoriasPage` | policy `manage_demandas_municipio` |
+
+- **Menu.** Submenu "Relacionamento", depois da Integra: "Demandas" (quem lê) e "Categorias" (quem escreve).
+- **Demandas.** Quatro indicadores (`/demandas/resumo/`), filtros (busca com espera de 350 ms, categoria, tipo, situação, coleção e mês entre os últimos 12), 10 por página, mais recentes primeiro. O município abre o detalhe num Drawer; a linha tem "Ver detalhes" e, para quem escreve, "Marcar como concluída" (`PATCH` só com a situação). Abaixo de 576 px a situação aparece na célula do município.
+- **Detalhe.** Dados, linha do tempo e, para quem escreve, situação, novo encaminhamento e "Corrigir": o formulário da Nova demanda preenchido, no próprio Drawer. Corrigindo, o X e o Esc voltam ao detalhe (o Esc com o calendário aberto só fecha o calendário) e o clique no fundo não faz nada.
+- **Formulário (`FormularioDemanda`).** "Hoje" é o dia de Fortaleza. O prazo sugerido é 1 dia depois do contato (7 com Logística ou Galpão), só na demanda nova e enquanto a pessoa não mexe nele. O cargo do contato é obrigatório; o nome e a observação ficam em "Mais detalhes". Só categorias ativas (na correção, também a que a demanda já tem). O erro de validação do servidor aparece no campo.
+- **Categorias.** Nome editável na linha (grava no Enter ou ao sair do campo; vazio ou recusado volta ao nome salvo), ativar e desativar (`aria-pressed`), sem exclusão.
+- **Só leitura** (Diretoria): sem "Nova demanda", "Categorias", concluir, situação, encaminhamento e "Corrigir"; a API não manda o nome do contato nem a observação interna.
+- **Testes.** `pages/Relacionamento/__tests__/` (API simulada por MSW em `cenario.ts`).
+
 ## Fluxos principais
 
 1. **Boot / autenticação** — `App.tsx` chama `getMe()`; se anônimo (`isAuthError`), renderiza `LoginPage`. Com `deve_trocar_senha: true`, renderiza só a `TrocaSenhaObrigatoriaPage` e não busca policies. Autenticado: busca `getMyPolicies()` (sequencial, evita 403 espúrio pré-login), monta sidebar/header/rotas. Loading → `FullscreenLoader`.

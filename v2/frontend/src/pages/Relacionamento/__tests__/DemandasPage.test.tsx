@@ -217,6 +217,25 @@ describe('DemandasPage — ações de quem escreve', () => {
     await waitFor(async () => expect(await linha()).toHaveFocus());
   });
 
+  test('reabrir o detalhe busca de novo: a mudança feita na lista aparece', async () => {
+    const user = userEvent.setup();
+    subirServidor();
+    montar();
+    const gaveta = await abrirDetalhe(user);
+    esc();
+    await waitFor(() => expect(gaveta.closest('.ant-drawer')).not.toHaveClass('ant-drawer-open'));
+
+    await user.click(screen.getByRole('button', { name: 'Marcar como concluída: Sobral · CE (nº 5)' }));
+    await screen.findByText('Demanda nº 5 concluída.');
+    await user.click(await linha());
+
+    await waitFor(() =>
+      expect(
+        within(gaveta).getByRole('combobox', { name: 'Situação da demanda' }).closest('.ant-select'),
+      ).toHaveTextContent('Concluída'),
+    );
+  });
+
   test('mudar a situação no detalhe grava e avisa', async () => {
     const user = userEvent.setup();
     const servidor = subirServidor();
@@ -300,6 +319,22 @@ describe('DemandasPage — corrigir', () => {
     ]);
     expect(await within(gaveta).findByText('Faltou o caderno de atividades.')).toBeInTheDocument();
     expect(within(gaveta).getByRole('button', { name: 'Corrigir' })).toHaveFocus();
+  });
+
+  test('trocar o município atualiza o título do painel', async () => {
+    const user = userEvent.setup();
+    subirServidor();
+    montar();
+    const gaveta = await abrirDetalhe(user);
+    expect(gaveta).toHaveAccessibleName('Sobral · CE');
+
+    await user.click(within(gaveta).getByRole('button', { name: 'Corrigir' }));
+    await user.click(await within(gaveta).findByRole('combobox', { name: 'Município' }));
+    await user.click(await screen.findByTitle('Itagi · BA'));
+    await user.click(within(gaveta).getByRole('button', { name: 'Salvar correção' }));
+
+    await screen.findByText('Demanda corrigida.');
+    await waitFor(() => expect(gaveta).toHaveAccessibleName('Itagi · BA'));
   });
 
   test('"Cancelar" e Esc voltam ao detalhe sem gravar; o Esc do calendário só fecha o calendário', async () => {

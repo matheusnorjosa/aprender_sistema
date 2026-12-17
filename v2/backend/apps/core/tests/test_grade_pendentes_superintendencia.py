@@ -23,6 +23,7 @@ import pytest
 
 from apps.core.models import AvailabilityBlock, Deslocamento, Gerencia, Participation, Solicitacao
 from apps.core.rbac.helpers import GERENCIA_APROVADORA_NOME
+from apps.core.services.solicitacao_scope import scope_solicitacoes
 from apps.core.tests.factories import (
     GerenciaFactory,
     MunicipioFactory,
@@ -224,6 +225,15 @@ class TestQuemNaoAparece:
         data = _grade(c, gerencia=False)
         assert data["pendentes"] == []
 
+    def test_projeto_super_de_outra_gerencia_nao_marca_o_dia(self, c):
+        """Dado legado: projeto de fluxo SUPER numa gerência que não é a Superintendência fica fora do escopo."""
+        legado = ProjetoFactory(nome="Ficticio Super Legado Grade", gerencia=c["outra"], fluxo="SUPER")
+        _evento(c, 5, status="pendente", projeto=legado)
+        data = _grade(c)
+        assert data["pendentes"] == []
+        assert _celula(data, c["formador"], 5) == ""
+        assert data["details_index"] == {}
+
     def test_so_a_pessoa_da_lista_ganha_a_marca(self, c):
         """O pendente de quem não está na gerência da grade não cria linha nem marca."""
         estranho = _pessoa()
@@ -301,6 +311,67 @@ class TestAcessoECache:
         _evento(c, 5, status="pendente")
         data = _grade(c, quem=c["gerente"])
         assert _chave(data, c["formador"], 5) in data["pendentes"]
+
+    @pytest.mark.parametrize("papel", ["COORDENADOR", "APOIO"])
+    def test_coordenador_e_apoio_da_superintendencia_veem_o_pendente_de_outra_pessoa(self, c, papel):
+        """Exceção consciente à regra de escopo (decisão do Projeto, 17/12/2026): na Grade da Superintendência toda a
+        equipe com acesso vê o pendente SUPER, ao contrário das listas de solicitação, que o escondem desses papéis."""
+        pend = _evento(c, 5, status="pendente")  # criado pela gerente, responsável é outra coordenadora
+        quem = _pessoa()
+        com_papel(quem, papel, c["g"])
+        assert not scope_solicitacoes(Solicitacao.objects.filter(pk=pend.pk), quem).exists()
+        data = _grade(c, quem=quem)
+        chave = _chave(data, c["formador"], 5)
+        assert data["pendentes"] == [chave]
+        assert data["legend"]["pendente"] == "Pendente de aprovação"
+        assert [(i["id"], i["pendente"]) for i in data["details_index"][chave]] == [(pend.id, True)]
+
+    @pytest.mark.parametrize("papel", ["GERENTE", None])
+    def test_gerente_de_outra_gerencia_e_quem_nao_tem_vinculo_tomam_403(self, c, papel):
+        _evento(c, 5, status="pendente")
+        quem = _pessoa()
+        if papel:
+            com_papel(quem, papel, c["outra"])
+        r = _client(quem).get(URL, {"year": ANO, "month": MES, "role": "FORMADOR", "gerencia_id": c["g"].id})
+        assert r.status_code == 403, r.content
+        assert "pendentes" not in r.json()
+        assert "details_index" not in r.json()
+
+    def test_a_grade_de_outra_gerencia_nao_traz_pendente_nem_o_de_projeto_super(self, c):
+        """Quem tem a gerência `outra` olha a grade dela: o evento pendente SUPER do formador que atua lá não vem."""
+        gerente_de_outra = _pessoa()
+        com_papel(gerente_de_outra, "GERENTE", c["outra"])
+        com_papel(c["formador"], "FORMADOR", c["outra"])
+        _evento(c, 5, status="pendente")
+        data = _grade(c, gerencia=c["outra"], quem=gerente_de_outra)
+        assert data["pendentes"] == []
+        assert "pendente" not in data["legend"]
+        assert [item for itens in data["details_index"].values() for item in itens if item.get("pendente")] == []
+        assert _celula(data, c["formador"], 5) == ""
+
+    def test_toda_a_equipe_com_acesso_le_a_mesma_grade_em_cache_por_gerencia(self, c):
+        from apps.core.services.config_service import parametros_disponibilidade
+        from apps.core.utils.cache_utils import get_monthly_cache_version
+        from apps.core.views_availability_monthly import chave_cache_grade
+
+        _evento(c, 5, status="pendente")
+        coord, apoio = _pessoa(), _pessoa()
+        com_papel(coord, "COORDENADOR", c["g"])
+        com_papel(apoio, "APOIO", c["g"])
+        da_gerente = _grade(c, quem=c["gerente"])
+        chave = chave_cache_grade(
+            monthly_ver=get_monthly_cache_version(),
+            year=ANO,
+            month=MES,
+            role="FORMADOR",
+            escopo=f"gerencia:{c['g'].id}",
+            sector=None,
+            q=None,
+            teto=parametros_disponibilidade()["AVAILABILITY_DAILY_LIMIT_HOURS"],
+        )
+        assert cache.get(chave) == da_gerente  # a chave é da gerência, não de quem pede
+        assert _grade(c, quem=coord) == da_gerente
+        assert _grade(c, quem=apoio) == da_gerente
 
     def test_a_marca_some_na_hora_quando_o_evento_e_reprovado_com_a_grade_em_cache(self, c):
         pend = _evento(c, 5, status="pendente")

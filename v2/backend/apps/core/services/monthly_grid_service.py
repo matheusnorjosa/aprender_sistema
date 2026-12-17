@@ -14,7 +14,9 @@ Precedência: X > D1 > 2 > E > T/P > D
 
 Na visão da Superintendência (`gerencia_id` da gerência `GERENCIA_APROVADORA_NOME`), o evento PENDENTE de aprovação
 do fluxo SUPER de alguém da lista marca o dia à parte (`pendentes`, as células "linha:coluna"), sem mexer no código
-nem em horas, ranking ou choque; o detalhe da célula o lista com `pendente: true` (decisão de 17/12/2026).
+nem em horas, ranking ou choque; o detalhe da célula o lista com `pendente: true` (decisão de 17/12/2026). Quem abre
+a grade da Superintendência (Gerente, Coordenador e Apoio vigentes lá) vê todos os pendentes: exceção consciente
+à regra de escopo das solicitações, só nesta grade.
 
 Calcula CH mês/ano (services/horas_formacao.py, teto por evento), ranking por CH mês (denso).
 Details_index para toda célula com código: eventos, depois deslocamentos, depois bloqueios, cada
@@ -46,6 +48,7 @@ from apps.core.models import (
 )
 from apps.core.pii import busca_por_nome, email_sem_cpf
 from apps.core.rbac.helpers import GERENCIA_APROVADORA_NOME
+from apps.core.rbac.policies import ESCOPO_SUPERINTENDENCIA_Q
 from apps.core.services.availability_service import (
     ENFORCED_ROLES,
     cancelado_confirmado_q,
@@ -202,7 +205,7 @@ def build_monthly_grid(
     # (o responsável que não acompanha não ocupa).
     status_q = Q(status="aprovado")
     if com_pendentes:
-        status_q |= Q(status="pendente", projeto__fluxo="SUPER")
+        status_q |= Q(status="pendente") & ESCOPO_SUPERINTENDENCIA_Q
     if role == "COORDENADOR":
         events_q = Solicitacao.objects.filter(status_q).filter(reduce(or_, (ocupa_agenda_q(uid) for uid in user_ids)))
     else:

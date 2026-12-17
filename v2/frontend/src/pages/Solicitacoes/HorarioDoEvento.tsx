@@ -29,7 +29,11 @@ import { useAvailabilityPreview } from '../../hooks/useAvailabilityPreview';
 import DateTimeRange, { type DateTimeRangeValue } from '../../components/DateTimeRange';
 import CoordenadoresPicker, { type CoordenadorItem } from '../../components/CoordenadoresPicker';
 import FormadoresPicker from '../../components/FormadoresPicker';
-import AvailabilityConflictAlert, { AvisosDeAgenda, ChoqueAConfirmar } from '../../components/AvailabilityConflictAlert';
+import AvailabilityConflictAlert, {
+  AvisosDeAgenda,
+  ChoqueAConfirmar,
+  PendentesDeAprovacao,
+} from '../../components/AvailabilityConflictAlert';
 import logger from '../../utils/logger';
 import type { AlertaDeChoque, BlockedParticipant } from '../../types';
 import {
@@ -352,6 +356,10 @@ export default function HorarioDoEvento({
   // sempre montada (vazia sem aviso) para o leitor de tela anunciar quando o texto entrar.
   const avisosDaPrevia =
     preview.status === 'ok' || preview.status === 'conflito' ? (preview.avisos ?? []) : [];
+  // Evento pendente de aprovação no mesmo horário: só informa. Fica fora de `barrado` e de `idDaTrava`
+  // (acima): não trava o "Criar" nem pede confirmação.
+  const pendentesDaPrevia =
+    preview.status === 'ok' || preview.status === 'conflito' ? (preview.pendentes ?? []) : [];
 
   const idPerguntaAcompanha = `pergunta-acompanha-${sufixo}`;
   const idPerguntaAvaliar = `pergunta-avaliar-${sufixo}`;
@@ -509,6 +517,7 @@ export default function HorarioDoEvento({
       )}
       <ChoqueAConfirmar alertas={choques} confirmadas={confirmadas} onConfirmar={onConfirmarChoques} id={idChoque} />
       <AvisosDeAgenda avisos={avisosDaPrevia} />
+      <PendentesDeAprovacao pendentes={pendentesDaPrevia} />
       {contextoDoModal}
     </div>
   );

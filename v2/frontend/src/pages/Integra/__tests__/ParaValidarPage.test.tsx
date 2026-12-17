@@ -304,6 +304,36 @@ describe('Para validar no dia 21', { timeout: 60000 }, () => {
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     expect(screen.queryByText(/Faltam? \d/)).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: 'De onde virá cada dado' })).toBeInTheDocument();
+    // A pergunta em aberto de "Quem vê o quê" também avisa que está carregando.
+    const quemVe = screen.getByRole('heading', { level: 2, name: 'Quem vê o quê na versão real' }).closest('section') as HTMLElement;
+    expect(within(quemVe).getByText('Carregando as perguntas em aberto…')).toBeInTheDocument();
+  });
+
+  test('se a lista demora mais de 10 s, aparecem todas com o aviso, e a resposta atrasada não tira nada', async () => {
+    let chegar = (): void => undefined;
+    let entregue = false;
+    server.use(
+      http.get(URL_RESPONDIDAS, async () => {
+        await new Promise<void>((ok) => (chegar = ok));
+        entregue = true;
+        return HttpResponse.json([P1]);
+      }),
+    );
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    montar();
+    await act(() => vi.advanceTimersByTimeAsync(9000));
+    expect(screen.queryByRole('article')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(screen.getByRole('alert')).toHaveTextContent('Não foi possível ver o que já foi respondido. Todas as perguntas aparecem.');
+    expect(screen.getAllByRole('article')).toHaveLength(ABERTOS.length);
+    expect(screen.queryByText(/Carregando/)).not.toBeInTheDocument();
+    // Quem já está digitando não perde o cartão quando a resposta enfim chega.
+    chegar();
+    await waitFor(() => expect(entregue).toBe(true));
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    expect(screen.getByRole('heading', { level: 3, name: 'Em aberto: decidir no dia 21' })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toBeInTheDocument();
   });
 
   test('se a lista não carrega, aparecem todas com um aviso; o que for enviado ainda sai', async () => {

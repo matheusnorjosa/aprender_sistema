@@ -1356,4 +1356,68 @@ describe('ApprovalsPage', () => {
     expect(within(aviso).getByText(/Conflito de agenda\./)).toBeInTheDocument();
     expect(within(aviso).queryByRole('button', { name: /Aprovar estes mesmo assim/ })).not.toBeInTheDocument();
   }, 30000);
+
+  // ------------------------------------------------------------------
+  // 17/12/2026 (decisão do Projeto): a pendente reenviada volta à fila com a marca e o último motivo da reprovação.
+  // ------------------------------------------------------------------
+
+  const MOTIVO_ANTERIOR = 'Troque o formador: ele já tem outro compromisso nesse dia.';
+
+  test('pendente reenviada leva a etiqueta "Reenviada" em texto e "Ver motivo anterior"; a comum não', async () => {
+    vi.mocked(listSolicitacoes).mockResolvedValue({
+      count: 3,
+      next: null,
+      previous: null,
+      results: [
+        pendingRow({ id: 1, municipio_nome: 'MunicipioReenviado', reenviada: true, motivo_reprovacao_anterior: MOTIVO_ANTERIOR }),
+        pendingRow({ id: 2, municipio_nome: 'MunicipioComum', reenviada: false, motivo_reprovacao_anterior: null }),
+        pendingRow({ id: 3, municipio_nome: 'MunicipioSemTexto', reenviada: true, motivo_reprovacao_anterior: null }),
+      ],
+    });
+    renderPage(APROVA);
+
+    const reenviada = (await screen.findByText('MunicipioReenviado')).closest('tr') as HTMLElement;
+    expect(within(reenviada).getByText('Reenviada')).toBeInTheDocument();
+    expect(within(reenviada).getByRole('button', { name: /^Ver motivo anterior/ })).toBeInTheDocument();
+    const comum = screen.getByText('MunicipioComum').closest('tr') as HTMLElement;
+    expect(within(comum).queryByText('Reenviada')).not.toBeInTheDocument();
+    expect(within(comum).queryByRole('button', { name: /Ver motivo anterior/ })).not.toBeInTheDocument();
+    // Decisão antiga sem texto: a marca fica, e não há motivo para abrir.
+    const semTexto = screen.getByText('MunicipioSemTexto').closest('tr') as HTMLElement;
+    expect(within(semTexto).getByText('Reenviada')).toBeInTheDocument();
+    expect(within(semTexto).queryByRole('button', { name: /Ver motivo anterior/ })).not.toBeInTheDocument();
+  }, 30000);
+
+  test('"Ver motivo anterior" abre o último motivo da reprovação, como texto (sem interpretar marcação)', async () => {
+    const informar = vi.spyOn(Modal, 'info').mockImplementation(semModal);
+    vi.mocked(listSolicitacoes).mockResolvedValue({
+      count: 1,
+      next: null,
+      previous: null,
+      results: [
+        pendingRow({
+          id: 1,
+          municipio_nome: 'MunicipioReenviado',
+          reenviada: true,
+          motivo_reprovacao_anterior: '<b>negrito</b> & <script>x</script>',
+        }),
+      ],
+    });
+    renderPage(APROVA);
+
+    fireEvent.click(
+      await screen.findByRole(
+        'button',
+        { name: 'Ver motivo anterior: 25/08/2026 10:00 · MunicipioReenviado · ProjetoTeste' },
+        { timeout: 10000 },
+      ),
+    );
+
+    expect(informar).toHaveBeenCalledTimes(1);
+    const config = informar.mock.calls[0]![0];
+    expect(config.title).toBe('Motivo da reprovação anterior');
+    const { container } = render(<>{config.content}</>);
+    expect(screen.getByText('<b>negrito</b> & <script>x</script>')).toBeInTheDocument();
+    expect(container.querySelector('b, script')).toBeNull();
+  }, 30000);
 });

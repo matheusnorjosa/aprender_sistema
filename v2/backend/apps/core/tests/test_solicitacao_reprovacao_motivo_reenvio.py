@@ -19,6 +19,8 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from django.core.cache import cache
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
 import pytest
@@ -657,3 +659,152 @@ class TestReenviar:
         r = _client(c["coord"]).post(self.url(sol), format="json")
         assert r.status_code == 400, r.content
         assert len(AuditLog.objects.filter(details__reenviada=True, details__solicitacao_id=sol.id)) == 1
+
+
+# ============================================================================ a reenviada na fila de aprovação
+# Decisão do Projeto, 17/12/2026: quem decide de novo vê a marca "Reenviada" e o último motivo da reprovação anterior.
+
+
+def _reenviada(c, motivo: str = MOTIVO, **extra) -> Solicitacao:
+    """Reprovada de verdade pela aprovadora e reenviada de verdade por quem criou: volta à fila de pendentes."""
+    sol = _reprovada(c, motivo, **extra)
+    r = _client(c["coord"]).post(f"/api/solicitacoes/{sol.id}/reenviar/", format="json")
+    assert r.status_code == 200, r.content
+    sol.refresh_from_db()
+    assert sol.status == "pendente"
+    return sol
+
+
+def _na_fila(c, sol: Solicitacao, quem: str = "aprovadora") -> dict:
+    r = _client(c[quem]).get("/api/solicitacoes/?status=pendente")
+    assert r.status_code == 200, r.content
+    return next(e for e in r.json()["results"] if e["id"] == sol.id)
+
+
+class TestMarcaDaReenviadaNaFila:
+    def test_a_aprovadora_ve_a_marca_e_o_motivo_anterior_na_fila_e_no_detalhe(self, c):
+        sol = _reenviada(c)
+        na_fila = _na_fila(c, sol)
+        no_detalhe = _client(c["aprovadora"]).get(f"/api/solicitacoes/{sol.id}/").json()
+        for corpo in (na_fila, no_detalhe):
+            assert corpo["status"] == "pendente"
+            assert corpo["reenviada"] is True
+            assert corpo["motivo_reprovacao_anterior"] == MOTIVO
+
+    def test_os_campos_que_ja_existiam_nao_mudam_na_reenviada(self, c):
+        """O motivo só aparece como `motivo_reprovacao` na reprovada, e o reenvio só se oferece nela."""
+        sol = _reenviada(c)
+        for quem in ("aprovadora", "coord"):
+            corpo = _client(c[quem]).get(f"/api/solicitacoes/{sol.id}/").json()
+            assert corpo["motivo_reprovacao"] is None
+            assert corpo["pode_reenviar"] is False
+
+    def test_quem_criou_o_evento_tambem_le_a_marca_e_o_motivo(self, c):
+        sol = _reenviada(c)
+        corpo = _client(c["coord"]).get(f"/api/solicitacoes/{sol.id}/").json()
+        assert corpo["reenviada"] is True
+        assert corpo["motivo_reprovacao_anterior"] == MOTIVO
+
+    def test_pendente_comum_nao_traz_a_marca(self, c):
+        sol = _evento(c)
+        for corpo in (_na_fila(c, sol), _client(c["aprovadora"]).get(f"/api/solicitacoes/{sol.id}/").json()):
+            assert corpo["reenviada"] is False
+            assert corpo["motivo_reprovacao_anterior"] is None
+
+    def test_a_reprovada_nao_reenviada_segue_so_com_o_motivo_de_sempre(self, c):
+        sol = _reprovada(c)
+        corpo = _client(c["aprovadora"]).get(f"/api/solicitacoes/{sol.id}/").json()
+        assert corpo["motivo_reprovacao"] == MOTIVO
+        assert corpo["reenviada"] is False
+        assert corpo["motivo_reprovacao_anterior"] is None
+
+    def test_a_marca_sai_quando_a_reenviada_e_decidida(self, c):
+        """A marca é da pendente: aprovada ou reprovada de novo, o campo volta ao vazio (e o motivo é o de sempre)."""
+        aprovada = _reenviada(c)
+        assert (
+            _client(c["aprovadora"]).patch(f"/api/solicitacoes/{aprovada.id}/approve/", format="json").status_code
+            == 200
+        )
+        corpo = _client(c["aprovadora"]).get(f"/api/solicitacoes/{aprovada.id}/").json()
+        assert (corpo["status"], corpo["reenviada"], corpo["motivo_reprovacao_anterior"]) == ("aprovado", False, None)
+
+        reprovada = _reenviada(c)
+        r = _client(c["aprovadora"]).patch(
+            f"/api/solicitacoes/{reprovada.id}/reject/", {"justificativa": "Outro"}, format="json"
+        )
+        assert r.status_code == 200, r.content
+        corpo = _client(c["aprovadora"]).get(f"/api/solicitacoes/{reprovada.id}/").json()
+        assert (corpo["status"], corpo["reenviada"], corpo["motivo_reprovacao_anterior"]) == ("reprovado", False, None)
+        assert corpo["motivo_reprovacao"] == "Outro"
+
+    def test_depois_de_dois_ciclos_vale_o_ultimo_motivo(self, c):
+        sol = _reenviada(c, "Primeiro motivo")
+        r = _client(c["aprovadora"]).patch(
+            f"/api/solicitacoes/{sol.id}/reject/", {"justificativa": "Segundo motivo"}, format="json"
+        )
+        assert r.status_code == 200, r.content
+        assert _client(c["coord"]).post(f"/api/solicitacoes/{sol.id}/reenviar/", format="json").status_code == 200
+        corpo = _na_fila(c, sol)
+        assert corpo["reenviada"] is True
+        assert corpo["motivo_reprovacao_anterior"] == "Segundo motivo"
+
+    def test_cpf_no_motivo_anterior_sai_como_cpf_entre_sinais(self, c):
+        sol = _reenviada(c, "Ligue ao formador (CPF 000.000.000-00 ou 00000000000) e troque.")
+        esperado = "Ligue ao formador (CPF <cpf> ou <cpf>) e troque."
+        assert _na_fila(c, sol)["motivo_reprovacao_anterior"] == esperado
+        assert (
+            _client(c["aprovadora"]).get(f"/api/solicitacoes/{sol.id}/").json()["motivo_reprovacao_anterior"]
+            == esperado
+        )
+
+    def test_decisao_antiga_sem_texto_reenvia_com_a_marca_e_sem_motivo(self, c):
+        sol = _evento(c, status="reprovado")
+        AuditLog.objects.create(
+            usuario=c["aprovadora"],
+            action=AuditLog.Action.REJECT,
+            model_name="Solicitacao",
+            details={"solicitacao_id": sol.id, "justificativa": ""},
+        )
+        assert _client(c["coord"]).post(f"/api/solicitacoes/{sol.id}/reenviar/", format="json").status_code == 200
+        corpo = _na_fila(c, sol)
+        assert corpo["reenviada"] is True
+        assert corpo["motivo_reprovacao_anterior"] is None
+
+    def test_quem_nao_ve_o_evento_nao_le_a_marca(self, c):
+        sol = _reenviada(c)
+        cl = _client(c["forasteira"])
+        assert cl.get(f"/api/solicitacoes/{sol.id}/").status_code == 404
+        assert cl.get("/api/solicitacoes/?status=pendente").json()["count"] == 0
+
+    def test_a_fila_inteira_le_a_marca_sem_n_mais_1(self, c):
+        """Uma consulta para a página, e mais duas só se houver reenviada: o total não cresce com as linhas."""
+        _reenviada(c)
+        url = "/api/solicitacoes/?status=pendente"
+        cl = _client(c["aprovadora"])
+        cl.get(url)  # aquece caches de sessão e de permissão
+
+        with CaptureQueriesContext(connection) as com_uma:
+            assert cl.get(url).status_code == 200
+        outras = [_reenviada(c), _reenviada(c)]
+        with CaptureQueriesContext(connection) as com_tres:
+            r = cl.get(url)
+        assert r.status_code == 200, r.content
+
+        linhas = r.json()["results"]
+        assert len(linhas) == 3
+        assert all(e["reenviada"] is True and e["motivo_reprovacao_anterior"] == MOTIVO for e in linhas)
+        assert {e["id"] for e in linhas} >= {s.id for s in outras}
+        assert len(com_tres) == len(com_uma)
+
+    def test_meus_eventos_nao_ganha_a_marca_nem_a_consulta(self, c):
+        """Sem caminho novo de leitura em Meus Eventos: a linha não traz os campos e a lista não os calcula."""
+        sol = _reenviada(c)
+        cl = _client(c["coord"])
+        with CaptureQueriesContext(connection) as consultas:
+            r = cl.get("/api/me/events/")
+        assert r.status_code == 200, r.content
+        linha = next(e for e in r.json()["results"] if e["id"] == sol.id)
+        assert linha["status"] == "pendente"
+        assert linha["motivo_reprovacao"] is None
+        assert "reenviada" not in linha and "motivo_reprovacao_anterior" not in linha
+        assert not [q for q in consultas.captured_queries if "reenviada" in q["sql"]]

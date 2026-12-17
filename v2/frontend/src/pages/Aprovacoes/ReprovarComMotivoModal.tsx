@@ -21,7 +21,11 @@ interface Props {
   titulo: string;
   /** O que vai ser reprovado, como a confirmação já dizia (o evento, ou a lista do lote). */
   descricao: ReactNode;
-  /** Recebe o motivo sem as pontas em branco. Se lançar, a mensagem aparece na caixa e ela não fecha. */
+  /**
+   * Recebe o motivo sem as pontas em branco. Se lançar, a mensagem aparece na caixa e ela não fecha. Se resolver, quem
+   * a usa a fecha: o Reprovar fica em "carregando" até ela sair, senão um clique a mais na animação de saída reprovaria
+   * de novo.
+   */
   onConfirmar: (motivo: string) => Promise<void>;
   onCancelar: () => void;
   /** A caixa terminou de fechar (e o foco já voltou): quem a usa a desmonta. */
@@ -57,7 +61,6 @@ export default function ReprovarComMotivoModal({
       await onConfirmar(texto);
     } catch (error) {
       setErro((error as Error).message || 'Não foi possível reprovar. Tente de novo.');
-    } finally {
       setEnviando(false);
     }
   };

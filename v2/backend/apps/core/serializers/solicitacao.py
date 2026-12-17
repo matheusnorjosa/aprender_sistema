@@ -61,6 +61,7 @@ from apps.core.services.solicitacao_reenvio import (
     MSG_REPROVADA_SO_QUEM_CRIOU_TROCA_O_RESPONSAVEL,
     e_de_quem_criou_ou_responde,
     motivo_que_impede_editar,
+    reenviadas_com_motivo_anterior,
     reprovadas_por_pessoa,
 )
 from apps.core.services.solicitacao_scope import EscritaEmSolicitacao, scope_publishable_solicitacoes
@@ -164,6 +165,10 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
     # lido por quem enxerga o evento) e se QUEM LÊ pode corrigi-la e reenviá-la (quem criou ou é o responsável).
     motivo_reprovacao = serializers.SerializerMethodField()
     pode_reenviar = serializers.SerializerMethodField()
+    # Pendente reenviada (decisão do Projeto, 17/12/2026): quem decide de novo vê a marca e o ÚLTIMO motivo da reprovação
+    # anterior (sem CPF). Só acrescentados: `motivo_reprovacao` segue sendo só da reprovada. Mesma visão do evento.
+    reenviada = serializers.SerializerMethodField()
+    motivo_reprovacao_anterior = serializers.SerializerMethodField()
 
     class Meta:
         model = Solicitacao
@@ -205,6 +210,8 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
             "alertas_confirmados",
             "motivo_reprovacao",
             "pode_reenviar",
+            "reenviada",
+            "motivo_reprovacao_anterior",
             "inicio",
             "fim",
             "status",
@@ -484,6 +491,22 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
 
     def get_motivo_reprovacao(self, obj: Solicitacao) -> str | None:
         return self._reprovadas_por_pessoa(obj).get(obj.pk) or None
+
+    def _reenviadas(self, obj: Solicitacao) -> dict[int, str]:
+        """{id: motivo anterior} das pendentes reenviadas da página inteira (`reenviadas_com_motivo_anterior`)."""
+        calculadas: dict[int, str] | None = cast(Any, self.context.get("_reenviadas"))
+        if calculadas is None:
+            calculadas = reenviadas_com_motivo_anterior(
+                o.pk for o in self._pagina(obj) if o.status == Solicitacao.Status.PENDENTE
+            )
+            self.context["_reenviadas"] = calculadas
+        return calculadas
+
+    def get_reenviada(self, obj: Solicitacao) -> bool:
+        return obj.status == Solicitacao.Status.PENDENTE and obj.pk in self._reenviadas(obj)
+
+    def get_motivo_reprovacao_anterior(self, obj: Solicitacao) -> str | None:
+        return self._reenviadas(obj).get(obj.pk) or None
 
     def get_pode_reenviar(self, obj: Solicitacao) -> bool:
         """O PATCH e o `reenviar` de quem lê dariam certo: reprovada por pessoa, sem trava do Google, e quem lê criou o

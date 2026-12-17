@@ -133,7 +133,8 @@ class MeEventsListView(generics.ListAPIView):
         # Os motivos das reprovadas por pessoa, uma vez para a página: a lista e as ações leem o mesmo dicionário.
         motivos = reprovadas_por_pessoa(e.pk for e in pagina if e.status == Solicitacao.Status.REPROVADO)
         contexto: dict[str, Any] = {**self.get_serializer_context(), "motivos": motivos}
-        contexto["acoes"] = self._acoes(pagina, {**contexto, "_reprovadas_por_pessoa": motivos})
+        # `_reenviadas` vazio: as ações só leem `CAMPOS_DAS_ACOES`, e a marca da reenviada não vai a Meus Eventos.
+        contexto["acoes"] = self._acoes(pagina, {**contexto, "_reprovadas_por_pessoa": motivos, "_reenviadas": {}})
         return self.get_paginated_response(MeEventSerializer(pagina, many=True, context=contexto).data)
 
     def _acoes(self, pagina: list[Solicitacao], contexto: dict[str, Any]) -> dict[int, dict[str, Any]]:

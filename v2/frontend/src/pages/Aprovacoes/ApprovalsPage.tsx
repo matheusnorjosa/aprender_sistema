@@ -12,6 +12,8 @@
  * - Reprovar pede o MOTIVO (obrigatório, até 500 caracteres; `ReprovarComMotivoModal`), no individual e no lote: vai
  *   para o AuditLog e quem pediu o evento o lê em Meus Eventos para corrigir e reenviar (17/12/2026)
  * - Coluna "Criada em" (`created_at`): a gerência vê quando a solicitação nasceu; "—" no evento do histórico
+ * - A pendente reenviada (reprovada, corrigida e devolvida à fila) leva a etiqueta "Reenviada" e "Ver motivo anterior":
+ *   quem decide de novo lê o último motivo da reprovação (decisão do Projeto, 17/12/2026)
  * - Erro ao aprovar diz quem está bloqueado e por quê; no lote, a tela lista o evento e o
  *   motivo de cada item que não foi decidido
  * - Choque de horário que só avisa (RD-01, 07/12/2026): a linha confirmada leva a Tag com quem
@@ -380,6 +382,15 @@ export default function ApprovalsPage(): JSX.Element {
     }
   }, []);
 
+  // O último motivo de quem reprovou, em texto corrido (o servidor limita a 500 caracteres): um diálogo, não a célula.
+  const verMotivoAnterior = useCallback((motivo: string): void => {
+    Modal.info({
+      title: 'Motivo da reprovação anterior',
+      content: <Paragraph className="whitespace-pre-wrap break-words mb-0">{motivo}</Paragraph>,
+      okText: 'Entendi',
+    });
+  }, []);
+
   // A decisão não se desfaz: a confirmação cita o evento e abre com o foco no Cancelar.
   const handleApprove = useCallback((row: Solicitacao): void => {
     const id = row.id;
@@ -646,6 +657,23 @@ export default function ApprovalsPage(): JSX.Element {
                 {textoDoChoqueConfirmado(record)}
               </Tag>
             )}
+            {/* 17/12/2026: reprovada, corrigida e devolvida à fila; quem decide de novo lê o último motivo */}
+            {record.reenviada === true && (
+              <Tag color="geekblue" className="mt-1" style={{ whiteSpace: 'normal' }}>Reenviada</Tag>
+            )}
+            {record.reenviada === true && record.motivo_reprovacao_anterior ? (
+              // Alvo de 40px de altura, como o "Ver motivo" de Meus Eventos; o texto do motivo vai num diálogo.
+              <div>
+                <Button
+                  type="link"
+                  className="h-10 px-0"
+                  aria-label={`Ver motivo anterior: ${rotuloDoEvento(record)}`}
+                  onClick={() => verMotivoAnterior(record.motivo_reprovacao_anterior ?? '')}
+                >
+                  Ver motivo anterior
+                </Button>
+              </div>
+            ) : null}
             {/* PA-02: quem lê não decide esta; outra pessoa aprovadora decide */}
             {motivo !== null && (
               <Tooltip title="Outra pessoa aprovadora precisa decidir">
@@ -769,7 +797,7 @@ export default function ApprovalsPage(): JSX.Element {
         return <AcoesLinha acoes={acoes} alvo={rotuloDoEvento(record)} compacto={acoesCompactas} />;
       },
     },
-  ], [handlePreview, handleApprove, handleReject, canApprove, impedimento, acoesCompactas]);
+  ], [handlePreview, handleApprove, handleReject, verMotivoAnterior, canApprove, impedimento, acoesCompactas]);
 
   return (
     <section className="p-3 sm:p-6" aria-labelledby="aprovacoes-title">

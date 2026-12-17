@@ -71,6 +71,30 @@ def reprovadas_por_pessoa(ids: Iterable[int]) -> dict[int, str]:
     }
 
 
+def reenviadas_com_motivo_anterior(ids: Iterable[int]) -> dict[int, str]:
+    """{id: motivo da reprovação anterior} das solicitações de `ids` que tiveram o reenvio (`AuditLog` `UPDATE` com
+    `details.reenviada`; decisão do Projeto, 17/12/2026: quem decide de novo vê a marca e o último motivo).
+
+    O motivo é o de `reprovadas_por_pessoa` (último `REJECT` de pessoa, sem CPF); "" na decisão antiga, que não tinha
+    texto. Quem chama passa só as pendentes: depois da decisão a marca não vale. Uma consulta, e mais duas só se
+    houver reenviada, qualquer que seja o tamanho.
+    """
+    ids = list(ids)
+    if not ids:
+        return {}
+    reenviadas = {
+        int(sol_id)
+        for sol_id in AuditLog.objects.filter(
+            model_name="Solicitacao",
+            action=AuditLog.Action.UPDATE,
+            details__reenviada=True,
+            details__solicitacao_id__in=ids,
+        ).values_list("details__solicitacao_id", flat=True)
+    }
+    motivos = reprovadas_por_pessoa(reenviadas)
+    return {sol_id: motivos.get(sol_id, "") for sol_id in reenviadas}
+
+
 def motivo_que_impede_editar(sol: Any) -> str | None:
     """Por que `sol` não se edita pelo que se sabe do Google (texto do 400), ou None. SSOT do serializer e do reenvio.
 

@@ -216,7 +216,11 @@ motivo para todas, e sem ele nenhuma é reprovada. Resposta 200:
 (não a cancelada pela cópia do Google nem pela planilha). Quem não é quem criou nem o coordenador responsável → 403
 `reenvio_so_de_quem_criou`; não reprovada por pessoa ou com trava do Google → 400 `reenvio_indisponivel`; quem não
 enxerga o evento → 404. A solicitação traz `motivo_reprovacao` e `pode_reenviar`; `GET /api/me/events/` traz
-`motivo_reprovacao` e, em `acoes`, `pode_reenviar`. O `motivo_reprovacao` sai sem CPF (`<cpf>`). Na reprovada, só quem
+`motivo_reprovacao` e, em `acoes`, `pode_reenviar`. O `motivo_reprovacao` sai sem CPF (`<cpf>`). A pendente reenviada
+traz `reenviada` (`true`) e `motivo_reprovacao_anterior` (o último motivo da reprovação, sem CPF; `null` sem texto): a
+pendente reenviada mostra marca e motivo anterior a quem decide de novo (decisão do Projeto, 17/12/2026). Os dois
+campos só existem na solicitação (fila, detalhe e a resposta do `reenviar`), para quem já a enxerga: `false`/`null` fora
+da pendente reenviada e ausentes de `GET /api/me/events/`. Na reprovada, só quem
 criou o evento (ou o superusuário) troca o `coordenador` no `PATCH`/`PUT`; quem só responde toma 400 em `errors.coordenador`.
 
 Erros de quem decide: a própria solicitação (a que criou ou de que é o coordenador responsável) → 403

@@ -168,6 +168,13 @@ export interface Solicitacao {
    * trava do Google, e quem lê criou o evento ou é o coordenador responsável. A gerência só decide (PA-02).
    */
   pode_reenviar?: boolean;
+  /**
+   * A pendente que já foi reprovada e reenviada (decisão do Projeto, 17/12/2026): volta à fila com a marca "Reenviada".
+   * Só vem verdadeiro na pendente; quem decide de novo lê o motivo anterior em `motivo_reprovacao_anterior`.
+   */
+  reenviada?: boolean;
+  /** O ÚLTIMO motivo da reprovação anterior, na pendente reenviada (sem CPF); null sem texto ou fora da reenviada. */
+  motivo_reprovacao_anterior?: string | null;
   /** VIR-17: evento do histórico (dado até a virada, sem data de criação confiável). */
   historico_marcado?: boolean;
   meet_link: string | null;

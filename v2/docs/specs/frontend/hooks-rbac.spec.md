@@ -91,7 +91,7 @@ Endpoints backend consumidos (contrato detalhado em `v2/docs/API_REFERENCE.md` e
 Interface publica dos hooks:
 
 - `useAcesso(): { caps: Capabilities; ehSuperusuario: boolean; loading: boolean }` — leitura do `AcessoContext`. `ehSuperusuario(user)` (mesmo arquivo) e o helper unico de `is_superuser`.
-- `useCapabilities(policies: readonly string[]): Capabilities` — `can(key)` + 28 flags `can*` 1:1 com as policy keys (PR 7: `canAccessMonthlyAvailability`, `canAccessAvailabilityBlocks`, `canAccessTravel`, `canExecuteRestrictedOperations`, `canCreateSolicitationWithoutPurchase`; 17/10/2026: `canManageLotacaoComum`; 24/11/2026: `canAccessIntegra`). Sem `user`.
+- `useCapabilities(policies: readonly string[]): Capabilities` — `can(key)` + 28 flags `can*` 1:1 com as policy keys (PR 7: `canAccessMonthlyAvailability`, `canAccessAvailabilityBlocks`, `canAccessTravel`, `canExecuteRestrictedOperations`, `canCreateSolicitationWithoutPurchase`; 17/10/2026: `canManageLotacaoComum`; 24/11/2026: `canAccessIntegra`; 17/12/2026: `canCreateSolicitationWithoutProject`, a capacidade de criar evento de tipo sem projeto, ligada na tela Funções). Sem `user`.
 - `useIdentity(user: CurrentUser | null): Identity` — flags de setor/funcao + `displayName` + `badge`. **Display-only.**
 - `useGoogleGuard({ googleStatus, returnTo })` (**export default**) `: { requireGoogleConnection, handleGoogleError, isConnected }`.
 - `useGoogleIntegration(): { status, loading, error, fetchStatus, disconnect }`. Quando o backend responde `disconnected=false` (Google não confirmou a revogação), `disconnect()` devolve `{ success: false, error }` com a mensagem do backend e mantém o status conectado.

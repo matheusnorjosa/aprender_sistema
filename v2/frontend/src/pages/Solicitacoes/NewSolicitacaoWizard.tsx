@@ -851,6 +851,7 @@ export default function NewSolicitacaoWizard(): JSX.Element {
               errosDoLote={errosValidos}
               comProblema={comProblema.has(evento.chave)}
               onRemover={indice > 0 ? removerEvento : undefined}
+              onAnunciar={anunciar}
             />
           ))}
 

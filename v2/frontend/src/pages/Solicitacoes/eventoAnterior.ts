@@ -64,26 +64,26 @@ export function proximoNumeroDaFormacao(
 export const responsavelFicouDeFora = (evento: EventoAnterior): boolean =>
   evento.coordenadores.length === 0 && evento.quantidade_coordenadores > 0;
 
-/** Singular e plural, por papel e motivo. */
-const MOTIVOS: Record<string, [string, string]> = {
-  'formador/inativo': ['formador que não está mais ativo', 'formadores que não estão mais ativos'],
-  'formador/fora_do_setor': ['formador que não é mais do setor', 'formadores que não são mais do setor'],
-  'formador/convidado': ['convidado sem cadastro', 'convidados sem cadastro'],
-  'coordenador/inativo': ['coordenador que não está mais ativo', 'coordenadores que não estão mais ativos'],
-  'coordenador/fora_do_setor': ['coordenador que não é mais do setor', 'coordenadores que não são mais do setor'],
-  'coordenador/convidado': ['convidado sem cadastro', 'convidados sem cadastro'],
-  'coordenador/sem_responsavel': [
-    'coordenador que acompanhava, por falta do responsável',
-    'coordenadores que acompanhavam, por falta do responsável',
-  ],
+/** O motivo, depois do nome ("Fulana de Tal (formador): não é mais do setor"). */
+const MOTIVOS: Record<QuemFicouDeFora['motivo'], string> = {
+  inativo: 'não está mais ativo',
+  fora_do_setor: 'não é mais do setor',
+  sem_responsavel: 'acompanhava, mas o coordenador responsável não pôde ser carregado',
+  convidado: 'convidado sem cadastro',
 };
 
-/** "2 formadores que não são mais do setor", uma frase por papel e motivo, na ordem da tabela acima. */
+/**
+ * Uma frase por pessoa que ficou de fora ("Fulana de Tal (formador): não é mais do setor"), na ordem do servidor, e por
+ * fim os convidados sem cadastro, que não têm nome, contados ("2 convidados sem cadastro").
+ */
 export function textosDeQuemFicouDeFora(fora: QuemFicouDeFora[]): string[] {
-  return Object.entries(MOTIVOS).flatMap(([chave, [singular, plural]]) => {
-    const n = fora.filter((f) => `${f.papel}/${f.motivo}` === chave).length;
-    return n === 0 ? [] : [`${n} ${n === 1 ? singular : plural}`];
-  });
+  const convidados = fora.filter((f) => f.motivo === 'convidado' && !f.nome).length;
+  return [
+    ...fora
+      .filter((f) => !(f.motivo === 'convidado' && !f.nome))
+      .map((f) => `${f.nome ?? 'Uma pessoa'} (${f.papel}): ${MOTIVOS[f.motivo]}`),
+    ...(convidados > 0 ? [`${convidados} ${convidados === 1 ? 'convidado sem cadastro' : 'convidados sem cadastro'}`] : []),
+  ];
 }
 
 /** Quantos formadores e coordenadores entraram, para o aviso depois de carregar ("2 formadores e 1 coordenador"). */

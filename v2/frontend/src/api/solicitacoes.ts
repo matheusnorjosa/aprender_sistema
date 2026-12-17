@@ -119,9 +119,13 @@ export interface PessoaDoEventoAnterior {
   nome: string;
 }
 
-/** Quem não voltou do evento anterior: só o papel e o motivo, sem nome nem id. */
+/**
+ * Quem não voltou do evento anterior: o papel, o motivo e, havendo conta, o nome de exibição (nunca id, login, CPF nem
+ * e-mail). Convidado sem cadastro não tem conta e vem sem nome.
+ */
 export interface QuemFicouDeFora {
   papel: 'formador' | 'coordenador';
+  nome?: string;
   /** `sem_responsavel`: o coordenador responsável não voltou, e nenhum outro sobe para o lugar dele. */
   motivo: 'inativo' | 'fora_do_setor' | 'convidado' | 'sem_responsavel';
 }

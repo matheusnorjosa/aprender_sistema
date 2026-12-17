@@ -7,7 +7,7 @@
  *
  * É um diálogo de verdade (antd Modal): o foco entra nele, Tab não sai, Esc fecha e o foco volta ao botão que o
  * abriu. Estados de carregando, vazio e erro (com "Tentar de novo"). Quem não pôde voltar do evento (pessoa
- * inativa ou fora do setor) aparece só como aviso: nome de quem não voltou não sai do servidor.
+ * inativa ou fora do setor) aparece num aviso, com o nome e o motivo.
  */
 
 import { useCallback, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
@@ -76,10 +76,15 @@ function CartaoDoEvento({ evento, onEscolher }: { evento: EventoAnterior; onEsco
         <Campo rotulo={`Coordenadores (${evento.quantidade_coordenadores})`}>{nomes(evento.coordenadores)}</Campo>
       </dl>
       {naoVoltam.length > 0 && (
-        <p className="mb-0 mt-2 break-words text-sm text-amber-800">
-          Não serão carregados: {naoVoltam.join('; ')}.
-          {responsavelFicouDeFora(evento) && ' Você escolhe o coordenador responsável.'}
-        </p>
+        <div className="mt-2 break-words text-sm text-amber-800">
+          <p className="m-0">Não serão carregados:</p>
+          <ul className="m-0 list-disc pl-5">
+            {naoVoltam.map((texto) => (
+              <li key={texto}>{texto}</li>
+            ))}
+          </ul>
+          {responsavelFicouDeFora(evento) && <p className="m-0">Você escolhe o coordenador responsável.</p>}
+        </div>
       )}
       {/* O nome acessível começa pelo texto à vista e diz de qual evento é. */}
       <Button type="primary" className="mt-3" aria-label={`Carregar este evento, de ${data}`} onClick={onEscolher}>

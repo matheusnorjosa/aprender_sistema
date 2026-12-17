@@ -17,9 +17,11 @@ acontecer, porque quem agenda o 4º, o 5º e o 6º de uma vez não pode ouvir "4
 
 As pessoas seguem o que o SALVAR aceita (`_create_participants`), para a tela não levar a um 400 nem a um descarte
 em silêncio: formador ativo e da gerência do projeto (`participantes_fora_da_gerencia`); coordenador ativo, com o
-papel COORDENADOR vigente. Quem fica de fora vem só como motivo, sem nome nem id. O coordenador responsável é
+papel COORDENADOR vigente. Quem fica de fora vem com o motivo e, se tem cadastro, o nome de exibição (decisão de
+17/12/2026: quem monta o evento precisa saber quem substituir); nunca o id, o login, o CPF nem o e-mail. Quem consulta já
+vê o evento antigo e as pessoas dele (mesmo projeto e município, no escopo de quem pode criar). O coordenador responsável é
 `coordenador` ou, sem ele, quem criou; se ele não puder voltar, nenhum outro coordenador sobe para o lugar dele.
-Convidado sem cadastro (só e-mail ou nome) não volta: a tela não cria convidado. Nunca sai CPF, login nem e-mail.
+Convidado sem cadastro (só e-mail ou nome) não volta: a tela não cria convidado, e ele vem sem nome (não há conta).
 """
 
 # pyright: reportUnknownVariableType=false, reportUnknownMemberType=false, reportUnknownParameterType=false, reportUnknownArgumentType=false, reportMissingTypeArgument=false, reportAttributeAccessIssue=false
@@ -146,6 +148,14 @@ def _motivo(u: Usuario | None) -> str:
     return MOTIVO_FORA_DO_SETOR if u.is_active else MOTIVO_INATIVO
 
 
+def _de_fora(papel: str, u: Usuario | None, motivo: str | None = None) -> dict[str, str]:
+    """Quem não volta: o papel, o motivo e, havendo conta, o nome de exibição. Sem id nem login."""
+    item = {"papel": papel, "motivo": motivo or _motivo(u)}
+    if u is not None:
+        item["nome"] = _nome(u)
+    return item
+
+
 def _evento(s: Solicitacao, pessoas: _Pessoas) -> dict[str, Any]:
     fora: list[dict[str, str]] = []
     formadores: list[dict[str, Any]] = []
@@ -158,7 +168,7 @@ def _evento(s: Solicitacao, pessoas: _Pessoas) -> dict[str, Any]:
                 {"id": p.usuario.id, "nome": _nome(p.usuario), "avaliavel": p.usuario.id in pessoas.avaliaveis}
             )
         else:
-            fora.append({"papel": "formador", "motivo": _motivo(p.usuario)})
+            fora.append(_de_fora("formador", p.usuario))
     quantidade_formadores = len(formadores) + len(fora)
 
     responsavel = _responsavel(s)
@@ -171,10 +181,10 @@ def _evento(s: Solicitacao, pessoas: _Pessoas) -> dict[str, Any]:
             if p.usuario is not None and p.usuario.id in pessoas.coordenadores:
                 coordenadores.append({"id": p.usuario.id, "nome": _nome(p.usuario)})
             else:
-                fora.append({"papel": "coordenador", "motivo": _motivo(p.usuario)})
+                fora.append(_de_fora("coordenador", p.usuario))
     else:
-        fora.append({"papel": "coordenador", "motivo": _motivo(responsavel)})
-        fora.extend({"papel": "coordenador", "motivo": MOTIVO_SEM_RESPONSAVEL} for _ in demais)
+        fora.append(_de_fora("coordenador", responsavel))
+        fora.extend(_de_fora("coordenador", p.usuario, MOTIVO_SEM_RESPONSAVEL) for p in demais)
 
     return {
         "id": s.id,

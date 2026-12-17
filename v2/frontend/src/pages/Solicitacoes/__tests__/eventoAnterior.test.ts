@@ -3,7 +3,7 @@
  *
  * - o que do evento anterior vai para o formulário (e o que não vai);
  * - o Nº da formação seguinte: o que o servidor calcula para o tipo do evento escolhido, só em tipo de formação;
- * - o aviso de quem não voltou, por papel e motivo, sem nome.
+ * - o aviso de quem não voltou: uma frase por pessoa, com o nome e o motivo; convidado sem cadastro, contado.
  */
 import { describe, expect, test } from 'vitest';
 
@@ -81,21 +81,35 @@ describe('proximoNumeroDaFormacao', () => {
 });
 
 describe('quem ficou de fora', () => {
-  const fora = (papel: QuemFicouDeFora['papel'], motivo: QuemFicouDeFora['motivo']): QuemFicouDeFora => ({ papel, motivo });
+  const fora = (
+    papel: QuemFicouDeFora['papel'],
+    motivo: QuemFicouDeFora['motivo'],
+    nome?: string,
+  ): QuemFicouDeFora => ({ papel, motivo, ...(nome ? { nome } : {}) });
 
-  test('uma frase por papel e motivo, no singular ou no plural, sem nome', () => {
+  test('uma frase por pessoa, com o nome, o papel e o motivo, na ordem do servidor', () => {
     expect(
       textosDeQuemFicouDeFora([
-        fora('coordenador', 'fora_do_setor'),
-        fora('formador', 'inativo'),
-        fora('formador', 'inativo'),
-        fora('formador', 'convidado'),
+        fora('coordenador', 'fora_do_setor', 'Carla Coordenadora'),
+        fora('formador', 'inativo', 'Eva Inativa'),
+        fora('coordenador', 'sem_responsavel', 'Dora Acompanhante'),
       ]),
     ).toEqual([
-      '2 formadores que não estão mais ativos',
-      '1 convidado sem cadastro',
-      '1 coordenador que não é mais do setor',
+      'Carla Coordenadora (coordenador): não é mais do setor',
+      'Eva Inativa (formador): não está mais ativo',
+      'Dora Acompanhante (coordenador): acompanhava, mas o coordenador responsável não pôde ser carregado',
     ]);
+  });
+
+  test('convidado sem cadastro não tem nome: vem contado, depois das pessoas', () => {
+    expect(
+      textosDeQuemFicouDeFora([
+        fora('formador', 'convidado'),
+        fora('formador', 'inativo', 'Eva Inativa'),
+        fora('coordenador', 'convidado'),
+      ]),
+    ).toEqual(['Eva Inativa (formador): não está mais ativo', '2 convidados sem cadastro']);
+    expect(textosDeQuemFicouDeFora([fora('formador', 'convidado')])).toEqual(['1 convidado sem cadastro']);
   });
 
   test('sem ninguém de fora, nenhuma frase', () => {

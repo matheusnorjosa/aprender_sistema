@@ -118,7 +118,7 @@ const evento = (extra: Partial<EventoAnterior> = {}): EventoAnterior => ({
   coordenadores: [{ id: 7, nome: 'Carla Coordenadora' }],
   quantidade_formadores: 3,
   quantidade_coordenadores: 1,
-  fora: [{ papel: 'formador', motivo: 'inativo' }],
+  fora: [{ papel: 'formador', motivo: 'inativo', nome: 'Eva Inativa' }],
   ...extra,
 });
 const RECENTE = evento({ id: 12, inicio: '2026-05-14T12:00:00+00:00', encontro: '3', historico: true });
@@ -176,7 +176,8 @@ describe('Nova Solicitação — carregar de um evento que já aconteceu', { tim
 
     expect(listarEventosAnterioresMock).toHaveBeenCalledWith({ municipioId: 456, projetoId: 123, projeto2Id: undefined });
     expect(lista).toHaveAccessibleName('Carregar de um evento que já aconteceu');
-    const cartoes = within(lista).getAllByRole('listitem');
+    // um item por evento (o aviso de quem não volta tem a sua própria lista, dentro do cartão)
+    const cartoes = [...within(lista).getByLabelText('Eventos que já aconteceram').children] as HTMLElement[];
     expect(cartoes).toHaveLength(2);
     // 14/05 vem antes de 12/03; o histórico leva a marca
     expect(cartoes[0]).toHaveTextContent('14/05/2026');
@@ -186,8 +187,9 @@ describe('Nova Solicitação — carregar de um evento que já aconteceu', { tim
     expect(cartoes[1]).toHaveTextContent('Formação nº 2 · Presencial');
     expect(cartoes[1]).toHaveTextContent('Bruno Formador, Dora Formadora');
     expect(cartoes[1]).toHaveTextContent('Formadores (3)');
-    // quem não volta aparece como aviso, sem nome
-    expect(cartoes[1]).toHaveTextContent('Não serão carregados: 1 formador que não está mais ativo.');
+    // quem não volta aparece num aviso, com o nome e o motivo
+    expect(cartoes[1]).toHaveTextContent('Não serão carregados:');
+    expect(within(cartoes[1]!).getByText('Eva Inativa (formador): não está mais ativo')).toBeInTheDocument();
   });
 
   test('escolher um evento preenche o cartão (nos campos que valem para o envio) e o evento é criado', async () => {
@@ -205,10 +207,12 @@ describe('Nova Solicitação — carregar de um evento que já aconteceu', { tim
     expect(document.querySelector('[role="alert"]')).toHaveTextContent(
       'Carregado do evento de 12/03/2026: 2 formadores e 1 coordenador',
     );
+    // e o leitor de tela ouve quem ficou de fora, com o nome
+    expect(document.querySelector('[role="alert"]')).toHaveTextContent('Eva Inativa (formador): não está mais ativo');
     // o aviso fica à vista no cartão (e a região viva da página o anuncia)
     const aviso = within(cartao(1));
     expect(aviso.getByText(/Nº da formação sugerido: 5, o seguinte ao maior já registrado deste tipo/)).toBeInTheDocument();
-    expect(aviso.getByText(/Não foram carregados: 1 formador que não está mais ativo\./)).toBeInTheDocument();
+    expect(aviso.getByText(/Não foram carregados: Eva Inativa \(formador\): não está mais ativo\./)).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('set-date'));
     fireEvent.click(within(grupoDaPergunta(PERGUNTA_ACOMPANHA)).getByLabelText('Não'));
@@ -276,8 +280,8 @@ describe('Nova Solicitação — carregar de um evento que já aconteceu', { tim
           coordenadores: [],
           quantidade_coordenadores: 2,
           fora: [
-            { papel: 'coordenador', motivo: 'fora_do_setor' },
-            { papel: 'coordenador', motivo: 'sem_responsavel' },
+            { papel: 'coordenador', motivo: 'fora_do_setor', nome: 'Carla Coordenadora' },
+            { papel: 'coordenador', motivo: 'sem_responsavel', nome: 'Dora Acompanhante' },
           ],
         }),
       ],
@@ -290,7 +294,7 @@ describe('Nova Solicitação — carregar de um evento que já aconteceu', { tim
     expect(saida('coordenadores')).toBe('');
     expect(
       within(cartao(1)).getByText(
-        /1 coordenador que não é mais do setor; 1 coordenador que acompanhava, por falta do responsável\. Escolha o coordenador responsável\./,
+        /Carla Coordenadora \(coordenador\): não é mais do setor; Dora Acompanhante \(coordenador\): acompanhava, mas o coordenador responsável não pôde ser carregado\. Escolha o coordenador responsável\./,
       ),
     ).toBeInTheDocument();
   });

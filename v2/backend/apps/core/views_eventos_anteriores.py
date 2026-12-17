@@ -53,7 +53,7 @@ class EventosAnterioresView(APIView):
             "`{eventos: [{id, inicio, encontro, tipo_evento{id,nome,de_formacao}, segmento, local, "
             "is_online, projetos[{id,nome}], historico, formadores[{id,nome,avaliavel}], "
             "coordenadores[{id,nome}], quantidade_formadores, quantidade_coordenadores, "
-            'fora[{papel,motivo}]}], tem_mais, proximo_numero_por_tipo{tipo_id: "n"}}`. O primeiro coordenador é o responsável.'
+            'fora[{papel,motivo,nome?}]}], tem_mais, proximo_numero_por_tipo{tipo_id: "n"}}`. O primeiro coordenador é o responsável.'
         ),
         tags=["solicitacoes"],
     )

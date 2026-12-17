@@ -7,7 +7,7 @@ Consulta de LEITURA com escopo próprio (não passa pelo `scope_solicitacoes`, q
 - só evento aprovado, já realizado, daquele município e daquele projeto em qualquer vaga, sem o cancelado
   na agenda; o histórico entra com a marca;
 - só dos projetos em que a pessoa pode CRIAR (a mesma regra do salvar), e fora disso a lista vem vazia;
-- as pessoas que voltam são as que o salvar aceita; quem ficou de fora vem só como motivo, sem nome nem id;
+- as pessoas que voltam são as que o salvar aceita; quem ficou de fora vem com o motivo e o nome (nunca id, login, CPF nem e-mail);
 - nenhum CPF, login nem e-mail na resposta.
 """
 
@@ -355,7 +355,7 @@ def test_projeto_que_nao_existe_vem_vazio(mundo):
 # ---------------------------------------------------------------- quem volta e quem fica de fora
 
 
-def test_quem_ficou_de_fora_vem_so_como_motivo(mundo):
+def test_quem_ficou_de_fora_vem_com_o_motivo_e_o_nome(mundo):
     m = mundo
     inativo = _pessoa("FORMADOR", m["vidas"], is_active=False)
     s = _evento(m, formadores=[m["formador"], inativo, m["formador_fluir"]])
@@ -364,16 +364,30 @@ def test_quem_ficou_de_fora_vem_so_como_motivo(mundo):
     e = _get(m["coord"], m).data["eventos"][0]
 
     assert [f["id"] for f in e["formadores"]] == [m["formador"].id]
-    assert sorted(x["motivo"] for x in e["fora"] if x["papel"] == "formador") == [
-        "convidado",
-        "fora_do_setor",
-        "inativo",
-    ]
+    de_fora = [x for x in e["fora"] if x["papel"] == "formador"]
+    assert {x["motivo"]: x.get("nome") for x in de_fora} == {
+        "inativo": inativo.get_full_name(),
+        "fora_do_setor": m["formador_fluir"].get_full_name(),
+        "convidado": None,
+    }
     assert e["quantidade_formadores"] == 4
-    resposta = str(e)
-    for sigilo in (inativo.get_full_name(), m["formador_fluir"].get_full_name(), "convidado.sigilo"):
-        assert sigilo not in resposta
-    assert all(set(x) == {"papel", "motivo"} for x in e["fora"])  # nem id, nem nome
+    # o nome é o único dado da pessoa: nem id, nem login, nem e-mail (do convidado também)
+    assert all(set(x) <= {"papel", "motivo", "nome"} for x in e["fora"])
+    assert "nome" not in next(x for x in de_fora if x["motivo"] == "convidado")
+    assert "convidado.sigilo" not in str(e)
+
+
+def test_nome_de_quem_nao_tem_nome_cadastrado_nao_vira_o_login(mundo):
+    """Sem nome, o "nome de exibição" é "Usuario #id" (o `__str__` do usuário): nunca o login, que é o CPF."""
+    m = mundo
+    sem_nome = UsuarioFactory(username="55566677788", email="sem.nome@example.invalid", is_active=False)
+    com_papel(sem_nome, "FORMADOR", m["vidas"])
+    _evento(m, formadores=[sem_nome])
+
+    e = _get(m["coord"], m).data["eventos"][0]
+
+    assert e["fora"] == [{"papel": "formador", "motivo": "inativo", "nome": f"Usuario #{sem_nome.id}"}]
+    assert "55566677788" not in str(e)
 
 
 def test_responsavel_que_ficou_de_fora_nao_passa_o_posto_a_outro_coordenador(mundo):
@@ -385,7 +399,10 @@ def test_responsavel_que_ficou_de_fora_nao_passa_o_posto_a_outro_coordenador(mun
     e = _get(m["coord"], m).data["eventos"][0]
 
     assert e["coordenadores"] == []
-    assert sorted(x["motivo"] for x in e["fora"] if x["papel"] == "coordenador") == ["fora_do_setor", "sem_responsavel"]
+    assert {x["motivo"]: x["nome"] for x in e["fora"] if x["papel"] == "coordenador"} == {
+        "fora_do_setor": saiu.get_full_name(),
+        "sem_responsavel": m["coord"].get_full_name(),
+    }
     assert e["quantidade_coordenadores"] == 2
 
 
@@ -416,10 +433,22 @@ def test_avaliavel_vem_do_lookup_e_coordenador_como_formador_nao_e_avaliavel(mun
 
 
 def test_nada_de_cpf_login_ou_email_na_resposta(mundo):
+    """Nem de quem volta, nem de quem ficou de fora (que agora vem com o nome): só o nome de exibição."""
     m = mundo
-    _evento(m, formadores=[m["formador"], m["outro_formador"]], extras=[_pessoa("COORDENADOR", m["vidas"])])
+    inativo = _pessoa("FORMADOR", m["vidas"], is_active=False)
+    saiu = _pessoa("COORDENADOR", m["vidas"])
+    EquipeGerencia.objects.filter(usuario=saiu).update(ativo=False)
+    s = _evento(
+        m,
+        formadores=[m["formador"], m["outro_formador"], inativo, m["formador_fluir"]],
+        coordenador=saiu,
+        extras=[_pessoa("COORDENADOR", m["vidas"])],
+    )
+    Participation.objects.create(solicitacao=s, guest_email="convidado.sigilo@example.invalid", role="FORMADOR")
     resp = _get(m["coord"], m)
+    assert resp.status_code == 200
     texto = resp.content.decode()
+    assert inativo.get_full_name() in texto and saiu.get_full_name() in texto  # os nomes de quem ficou de fora vêm
     for user in Usuario.objects.all():
         assert user.username not in texto
         assert user.email not in texto

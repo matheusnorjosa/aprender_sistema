@@ -110,6 +110,7 @@ describe('NewSolicitacaoWizard — apagar o projeto para trocá-lo', { timeout: 
     await apagar();
     await userEvent.tab();
     await new Promise((r) => setTimeout(r, 50));
-    expect(document.activeElement).toBe(campo('tipoEvento'));
+    // O Tipo de Evento vem antes do Projeto (17/12/2026): depois do projeto vem o Nº da formação.
+    expect(document.activeElement).toBe(campo('encontro'));
   });
 });

@@ -10,6 +10,7 @@ import type { CoordenadorItem } from '../../components/CoordenadoresPicker';
 import type { FormadorItem } from '../../components/FormadoresPicker';
 import type { PreviewParticipant } from '../../hooks/useAvailabilityPreview';
 import type { FluxoType, ID } from '../../types';
+import { tipoExigeProjeto, type Setor } from '../../utils/semProjeto';
 
 /** Item escolhido num ComboBox; o projeto traz também o que o lookup de projetos devolve. */
 export type ComboBoxValue = LookupItem & {
@@ -26,6 +27,8 @@ export type ComboBoxValue = LookupItem & {
   projeto_em_espera?: boolean;
   /** Tipo de evento (lookup de tipos, CON-09): é de formação e pede o "Nº da formação". */
   de_formacao?: boolean;
+  /** Tipo de evento (lookup de tipos): `false` = o evento não leva projeto (visita comercial e outros, 17/12/2026). */
+  exige_projeto?: boolean;
 };
 
 /** CON-09: o mesmo texto do servidor (`evento_de_formacao.MSG_NUMERO_DA_FORMACAO`). */
@@ -100,6 +103,8 @@ export interface FormDataType {
   projeto_2: ComboBoxValue | null;
   tipoEvento: ComboBoxValue | null;
   municipio: ComboBoxValue | null;
+  /** Evento de tipo sem projeto: o setor escolhido (só quando a pessoa tem mais de um; com um, vai sem pergunta). */
+  gerencia: ID | null;
   horarios: Horario[];
   // Opcionais (uma vez por cartão)
   tipo: string;
@@ -116,8 +121,11 @@ export interface FormDataType {
  * `horarios` é o lugar dos horários (cada um com a sua ordem, `ORDEM_DO_HORARIO`).
  */
 export const ORDEM_DO_CARTAO = [
-  'projeto',
+  // O tipo vem antes do projeto (17/12/2026): ele diz se o evento leva projeto.
   'tipoEvento',
+  'projeto',
+  // Evento sem projeto: o setor ocupa o lugar do projeto.
+  'gerencia',
   // "Nº da formação" fica na 1ª linha do cartão, antes do Município (03/11/2026).
   'encontro',
   'municipio',
@@ -162,6 +170,7 @@ export const FORM_INICIAL: FormDataType = {
   projeto_2: null,
   tipoEvento: null,
   municipio: null,
+  gerencia: null,
   horarios: [horarioEmBranco(1)],
   tipo: '',
   encontro: '',
@@ -177,6 +186,26 @@ export function eventoDoHorario(dados: FormDataType, horario: Horario): EventoDe
   const { chave: _chave, ...doHorario } = horario;
   return { ...doEvento, ...doHorario };
 }
+
+/** O evento é de um tipo que não leva projeto (visita comercial e outros): quem cria é o único participante. */
+export function ehSemProjetoDoCartao(dados: Pick<FormDataType, 'tipoEvento'>): boolean {
+  return !tipoExigeProjeto(dados.tipoEvento);
+}
+
+/**
+ * O setor de um evento sem projeto: o único que a pessoa tem (sem pergunta) ou o que ela escolheu entre vários.
+ * null = falta escolher, ou ela não tem setor.
+ */
+export function setorDoEvento(dados: Pick<FormDataType, 'gerencia'>, setores: readonly Setor[]): ID | null {
+  const [unico] = setores;
+  if (setores.length === 1 && unico) return unico.id;
+  return setores.some((s) => s.id === dados.gerencia) ? dados.gerencia : null;
+}
+
+/** O que a tela diz quando o evento sem projeto não tem setor para ir. */
+export const MSG_ESCOLHA_O_SETOR = 'Escolha o setor do evento.';
+export const MSG_SEM_SETOR =
+  'Você não está em nenhum setor que possa criar este evento. Peça à administração do sistema para lotar você num setor.';
 
 /** Formadores que podem ser avaliados (função Formador sem a função Coordenador). */
 export function formadoresAvaliaveisDo(dados: EventoDeUmHorario): ParticipantType[] {
@@ -212,6 +241,8 @@ export function coordenadoresExtrasDo(dados: EventoDeUmHorario): CoordenadorItem
  * formadores; sem dedup a mesma pessoa seria checada 2x).
  */
 export function participantesDo(dados: EventoDeUmHorario, me: QuemCria | null): PreviewParticipant[] {
+  // Evento sem projeto (1ª versão): só quem cria participa, e ele ocupa a agenda.
+  if (ehSemProjetoDoCartao(dados)) return me ? [{ id: me.id, nome: me.nome, criador: false }] : [];
   const responsavel = responsavelDo(dados, me);
   const nome = (p: ParticipantType): string => p.label || p.name || `#${p.id}`;
   const lista: PreviewParticipant[] = [

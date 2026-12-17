@@ -33,6 +33,7 @@ import AvailabilityConflictAlert, { AvisosDeAgenda, ChoqueAConfirmar } from '../
 import logger from '../../utils/logger';
 import type { AlertaDeChoque, BlockedParticipant } from '../../types';
 import {
+  ehSemProjetoDoCartao,
   eventoDoHorario,
   formadoresAvaliaveisDo,
   horarioEstaEmBranco,
@@ -185,6 +186,8 @@ export default function HorarioDoEvento({
   // Formadores e a caixa "Coordenador(es)" (#1666; 03/11/2026) oferecem só pessoas da gerência do
   // projeto escolhido (PR 9, P9-5: num evento da gerência A só entram pessoas da A).
   const projetoId = dados.projeto?.id;
+  // Evento de tipo sem projeto (1ª versão): só quem cria participa. Sem formadores, coordenadores nem avaliação.
+  const semProjeto = ehSemProjetoDoCartao(dados);
 
   // DateTimeRange fica fora de Form.Item, então validateFields() não o vê. O gatilho da checagem
   // (#1452) depende dele. O backend recusa fim igual ou antes do início (`errors.fim`); aqui a
@@ -414,6 +417,7 @@ export default function HorarioDoEvento({
               onChange={handleRangeChange}
             />
           </div>
+          {!semProjeto && (
           <div className="min-w-0">
             <Form.Item
               label="Formadores"
@@ -427,6 +431,8 @@ export default function HorarioDoEvento({
               />
             </Form.Item>
           </div>
+          )}
+          {!semProjeto && (
           <div className="min-w-0">
             {/* Decisão do dono (03/11/2026): mais de um; a ordem é a de escolha e o 1º é o responsável.
                 O `extra` vira a descrição acessível da caixa (aria-describedby do Form.Item). */}
@@ -462,10 +468,11 @@ export default function HorarioDoEvento({
               />
             </Form.Item>
           </div>
+          )}
         </div>
 
         {/* Avaliar o formador: obrigatória quando se aplica. */}
-        {perguntaAvaliar && (
+        {!semProjeto && perguntaAvaliar && (
           <div className="grid grid-cols-1 gap-x-4 md:grid-cols-2 xl:grid-cols-4">
             <div className="min-w-0">
               <Form.Item

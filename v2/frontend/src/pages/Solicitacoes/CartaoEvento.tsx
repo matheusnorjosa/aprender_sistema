@@ -37,6 +37,7 @@ import Alert from 'antd/es/alert';
 import Checkbox from 'antd/es/checkbox';
 import type { CheckboxChangeEvent } from 'antd/es/checkbox';
 import Modal from 'antd/es/modal';
+import Select from 'antd/es/select';
 import theme from 'antd/es/theme';
 import Typography from 'antd/es/typography';
 // icons - direct imports for tree-shaking (Issue #425)
@@ -46,21 +47,20 @@ import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
 
-import {
-  lookupMunicipiosWithFilters,
-  lookupProjetos,
-  lookupTiposEvento,
-  type LookupItem,
-} from '../../api/lookup';
+import { lookupMunicipiosWithFilters, lookupProjetos, type LookupItem } from '../../api/lookup';
 import ComboBox from '../../components/ComboBox';
 import logger from '../../utils/logger';
+import { tipoExigeProjeto, type Setor } from '../../utils/semProjeto';
 import type { ErroDoEventoNoLote } from '../../api/solicitacoes';
 import HorarioDoEvento, { type ErrosDoHorario, type HorarioDoEventoHandle, type Problema } from './HorarioDoEvento';
 import {
   AVISO_SEM_COMPRA,
+  ehSemProjetoDoCartao,
   estaEmBranco,
   eventoDoHorario,
+  MSG_ESCOLHA_O_SETOR,
   MSG_NUMERO_DA_FORMACAO,
+  MSG_SEM_SETOR,
   numeroDaFormacaoObrigatorio,
   opcaoDoMunicipio,
   ORDEM_DO_CARTAO,
@@ -84,6 +84,17 @@ const { Title } = Typography;
 
 /** Ordem dos campos do evento na tela (a do resumo e a do foco). */
 const ORDEM_DA_TELA = ORDEM_DO_CARTAO;
+
+/** O evento de tipo sem projeto não tem estes campos na tela: o erro do servidor neles vai ao topo do cartão. */
+const CAMPOS_DO_EVENTO_COM_PROJETO = [
+  'projeto',
+  'encontro',
+  'formadores',
+  'coordenadores',
+  'coordenadorAcompanha',
+  'pretendeAvaliar',
+  'formadorAvaliado',
+];
 
 /** Um motivo de o evento não poder ser criado: de um horário (a chave dele) ou do evento (null). */
 export interface MotivoDoCartao {
@@ -131,6 +142,10 @@ export interface CartaoEventoProps {
   me: QuemCria | null;
   /** Regra da compra: quem tem create_solicitation_without_purchase escolhe projeto e município sem compra. */
   dispensaCompra: boolean;
+  /** Os tipos que a pessoa pode criar (com ou sem projeto, conforme as capacidades dela). */
+  lookupTipos: (q: string) => Promise<LookupItem[]>;
+  /** Os setores onde a pessoa pode criar evento sem projeto (um só: vai sem pergunta; vários: ela escolhe). */
+  opcoesDeSetor: readonly Setor[];
   /** O que trava o "Criar", por horário: o id do alerta que diz o motivo (para o `aria-describedby`), ou null. */
   onTrava: (chaveDoHorario: number, idDoMotivo: string | null) => void;
   /** Choques de horário confirmados (as chaves) e a caixa "Confirmo que é assim" (RD-01). */
@@ -156,6 +171,8 @@ export default function CartaoEvento({
   noLimite,
   me,
   dispensaCompra,
+  lookupTipos,
+  opcoesDeSetor,
   onTrava,
   confirmadas,
   onConfirmarChoques,
@@ -165,6 +182,11 @@ export default function CartaoEvento({
   ref,
 }: CartaoEventoProps): JSX.Element {
   const [form] = Form.useForm();
+  // O tipo diz se o evento leva projeto. Sem projeto: sem Nº da formação, formadores, responsável nem avaliação,
+  // e o município não depende do projeto (17/12/2026).
+  const semProjeto = ehSemProjetoDoCartao(dados);
+  const setorUnico = semProjeto && opcoesDeSetor.length === 1 ? opcoesDeSetor[0] : undefined;
+  const escolheOSetor = semProjeto && opcoesDeSetor.length !== 1;
   const [municipioLookupHasResults, setMunicipioLookupHasResults] = useState<boolean | null>(null);
   const horarios = useRef(new Map<number, HorarioDoEventoHandle>());
   // Horários que o conflito de agenda barra: enquanto houver um, o cartão não mostra o "Sem municípios com compra".
@@ -258,12 +280,44 @@ export default function CartaoEvento({
     }
     const online = tipoEhOnline(value);
     form.setFieldsValue({ is_online: online });
+    if (tipoExigeProjeto(dados.tipoEvento) && !tipoExigeProjeto(value)) {
+      // Passou a um tipo sem projeto: o que era do projeto (e as pessoas do setor dele) sai, em todos os horários.
+      reconferencia.current += 1;
+      mudar({
+        tipoEvento: value,
+        is_online: online,
+        projeto: null,
+        projeto_2: null,
+        encontro: '',
+        municipio: dados.municipio && { ...dados.municipio, sem_compra: false },
+        horarios: dados.horarios.map((h) => ({
+          ...h,
+          formadores: [],
+          coordenadores: [],
+          coordenadorAcompanha: null,
+          pretendeAvaliar: null,
+          formadorAvaliado: null,
+        })),
+      });
+      form.setFieldsValue({ projeto: null, encontro: '' });
+      horarios.current.forEach((h) => h.limparPessoas());
+      setMunicipioLookupHasResults(null);
+      return;
+    }
+    if (!tipoExigeProjeto(dados.tipoEvento) && tipoExigeProjeto(value)) {
+      // Voltou a um tipo com projeto: o setor escolhido não vale mais; projeto e pessoas começam vazios.
+      mudar({ tipoEvento: value, is_online: online, gerencia: null });
+      form.setFieldsValue({ gerencia: undefined });
+      return;
+    }
     mudar({ tipoEvento: value, is_online: online });
   };
 
   const projetoId = dados.projeto?.id;
   const projeto2Id = dados.projeto_2?.id;
   const lookupMunicipiosElegiveis = useCallback(async (q: string): Promise<LookupItem[]> => {
+    // Evento sem projeto: não há compra a conferir, todo município serve.
+    if (semProjeto) return lookupMunicipiosWithFilters({ q });
     // Para usuário comum, exige projeto: a lista marca os municípios sem compra para ele.
     if (!dispensaCompra && !projetoId) {
       setMunicipioLookupHasResults(false);
@@ -280,8 +334,8 @@ export default function CartaoEvento({
       setMunicipioLookupHasResults(results.some((r) => r['sem_compra'] !== true));
     }
     return results;
-  }, [projetoId, projeto2Id, dispensaCompra]);
-  const semCompra = !dispensaCompra && dados.municipio?.sem_compra === true;
+  }, [projetoId, projeto2Id, dispensaCompra, semProjeto]);
+  const semCompra = !dispensaCompra && !semProjeto && dados.municipio?.sem_compra === true;
 
   // Regra da compra: projeto sem compra que o libere ("em espera") some da lista. `para_criacao`: o servidor
   // põe os combos como opção "A + B" e tira os cadastros antigos deles.
@@ -360,6 +414,8 @@ export default function CartaoEvento({
       }
       const perguntaAvaliar = perguntaAvaliarDo(eventoDoHorario(dados, horario));
       const campoNaTela = (campo: string): boolean => {
+        if (campo === 'gerencia') return escolheOSetor;
+        if (semProjeto && CAMPOS_DO_EVENTO_COM_PROJETO.includes(campo)) return false;
         if (campo === 'pretendeAvaliar') return perguntaAvaliar;
         if (campo === 'formadorAvaliado') return perguntaAvaliar && horario.pretendeAvaliar === true;
         return (campo !== 'horarios' && ORDEM_DA_TELA.includes(campo)) || (campo !== 'horario' && ORDEM_DO_HORARIO.includes(campo));
@@ -376,7 +432,7 @@ export default function CartaoEvento({
       separados.porHorario[horario.chave] = { campos: doHorario, horario: doItem.horario, bloqueados: [] };
     });
     return separados;
-  }, [errosDoLote, dados]);
+  }, [errosDoLote, dados, semProjeto, escolheOSetor]);
 
   // Os erros de campo do envio entram no Form; quando saem (a página os tira ao mexer em qualquer
   // evento), saem do campo, a menos que a validação da tela já tenha posto outro no lugar.
@@ -477,26 +533,10 @@ export default function CartaoEvento({
       )}
 
       <Form form={form} name={`evento-${chave}`} layout="vertical" autoComplete="off">
-        {/* Linha 1: Projeto | Tipo de Evento | Nº da formação | Município */}
+        {/* Linha 1: Tipo de Evento | Projeto | Nº da formação | Município. O tipo vem antes porque diz se o evento
+            leva projeto; sem projeto, o setor (quando a pessoa tem mais de um) ocupa o lugar dele e não há Nº da
+            formação. */}
         <div className="grid grid-cols-1 gap-x-4 md:grid-cols-2 xl:grid-cols-4">
-          <div className="min-w-0">
-            <Form.Item
-              label="Projeto"
-              name="projeto"
-              rules={[{ required: true, message: 'Por favor selecione um projeto' }]}
-              extra={dispensaCompra ? undefined : 'Projetos sem compra não aparecem.'}
-            >
-              <ComboBox
-                lookupFunction={lookupProjetosElegiveis}
-                onChange={handleProjetoChange}
-                value={dados.projeto}
-                placeholder="Busque ou selecione um projeto"
-                oQueCarrega="os projetos"
-                // Com um combo, apagar o texto para buscar um dos dois não tira nada: só ao sair da caixa vazia.
-                tiraSoAoSair={!!dados.projeto_2}
-              />
-            </Form.Item>
-          </div>
           <div className="min-w-0">
             <Form.Item
               label="Tipo de Evento"
@@ -504,7 +544,7 @@ export default function CartaoEvento({
               rules={[{ required: true, message: 'Por favor selecione um tipo de evento' }]}
             >
               <ComboBox
-                lookupFunction={lookupTiposEvento}
+                lookupFunction={lookupTipos}
                 onChange={handleTipoEventoChange}
                 value={dados.tipoEvento}
                 placeholder="Busque ou selecione um tipo de evento"
@@ -512,24 +552,63 @@ export default function CartaoEvento({
               />
             </Form.Item>
           </div>
-          <div className="min-w-0">
-            {/* O número da formação vai para o título do evento no Google ("4º EF", "2º Acompanhamento"). */}
-            <Form.Item
-              label="Nº da formação"
-              name="encontro"
-              rules={[
-                { required: numeroObrigatorio, whitespace: numeroObrigatorio, message: MSG_NUMERO_DA_FORMACAO },
-                { max: 100, message: 'Máximo 100 caracteres' },
-              ]}
-              extra={numeroObrigatorio ? 'Obrigatório neste tipo de evento. Só o número (ex.: 4).' : undefined}
-            >
-              <Input
-                placeholder="Ex: 4"
-                value={dados.encontro}
-                onChange={(e: ChangeEvent<HTMLInputElement>) => mudar({ encontro: e.target.value })}
-              />
-            </Form.Item>
-          </div>
+          {!semProjeto && (
+            <div className="min-w-0">
+              <Form.Item
+                label="Projeto"
+                name="projeto"
+                rules={[{ required: true, message: 'Por favor selecione um projeto' }]}
+                extra={dispensaCompra ? undefined : 'Projetos sem compra não aparecem.'}
+              >
+                <ComboBox
+                  lookupFunction={lookupProjetosElegiveis}
+                  onChange={handleProjetoChange}
+                  value={dados.projeto}
+                  placeholder="Busque ou selecione um projeto"
+                  oQueCarrega="os projetos"
+                  // Com um combo, apagar o texto para buscar um dos dois não tira nada: só ao sair da caixa vazia.
+                  tiraSoAoSair={!!dados.projeto_2}
+                />
+              </Form.Item>
+            </div>
+          )}
+          {escolheOSetor && (
+            <div className="min-w-0">
+              <Form.Item
+                label="Setor"
+                name="gerencia"
+                rules={[{ required: true, message: opcoesDeSetor.length === 0 ? MSG_SEM_SETOR : MSG_ESCOLHA_O_SETOR }]}
+              >
+                <Select
+                  placeholder={opcoesDeSetor.length === 0 ? 'Nenhum setor disponível' : 'Escolha o setor'}
+                  notFoundContent={MSG_SEM_SETOR}
+                  options={opcoesDeSetor.map((s) => ({ value: s.id, label: s.rotulo }))}
+                  value={dados.gerencia}
+                  onChange={(valor: Setor['id']) => mudar({ gerencia: valor })}
+                />
+              </Form.Item>
+            </div>
+          )}
+          {!semProjeto && (
+            <div className="min-w-0">
+              {/* O número da formação vai para o título do evento no Google ("4º EF", "2º Acompanhamento"). */}
+              <Form.Item
+                label="Nº da formação"
+                name="encontro"
+                rules={[
+                  { required: numeroObrigatorio, whitespace: numeroObrigatorio, message: MSG_NUMERO_DA_FORMACAO },
+                  { max: 100, message: 'Máximo 100 caracteres' },
+                ]}
+                extra={numeroObrigatorio ? 'Obrigatório neste tipo de evento. Só o número (ex.: 4).' : undefined}
+              >
+                <Input
+                  placeholder="Ex: 4"
+                  value={dados.encontro}
+                  onChange={(e: ChangeEvent<HTMLInputElement>) => mudar({ encontro: e.target.value })}
+                />
+              </Form.Item>
+            </div>
+          )}
           <div className="min-w-0">
             {/* O aviso vai no `extra`: o antd o liga ao campo por aria-describedby. Sem região viva por cartão. */}
             <Form.Item
@@ -540,18 +619,18 @@ export default function CartaoEvento({
             >
               <ComboBox
                 lookupFunction={lookupMunicipiosElegiveis}
-                renderOption={dispensaCompra ? undefined : opcaoDoMunicipio}
+                renderOption={dispensaCompra || semProjeto ? undefined : opcaoDoMunicipio}
                 onChange={(value: ComboBoxValue | null) => mudar({ municipio: value })}
                 value={dados.municipio}
                 placeholder={
-                  !dispensaCompra && !dados.projeto
+                  !dispensaCompra && !semProjeto && !dados.projeto
                     ? 'Selecione um projeto para carregar os municípios'
                     : 'Busque ou selecione um município'
                 }
-                disabled={!dispensaCompra && !dados.projeto}
+                disabled={!dispensaCompra && !semProjeto && !dados.projeto}
                 oQueCarrega="os municípios"
                 notFoundContent={
-                  !dispensaCompra && dados.projeto
+                  !dispensaCompra && !semProjeto && dados.projeto
                     ? 'Nenhum município encontrado'
                     : 'Nenhum resultado encontrado'
                 }
@@ -559,6 +638,12 @@ export default function CartaoEvento({
             </Form.Item>
           </div>
         </div>
+        {/* Um só setor: vai sem pergunta, mas a pessoa vê de qual é. */}
+        {setorUnico && (
+          <p className="mb-4 mt-0" style={{ color: token.colorTextSecondary }}>
+            Este evento será do setor {setorUnico.rotulo}.
+          </p>
+        )}
 
         {/* Os horários: cada um vira um evento no Google, com o seu dia e as suas pessoas. */}
         {dados.horarios.map((horario, indice) => (
@@ -669,6 +754,7 @@ export default function CartaoEvento({
 
       {/* Explica a lista de municípios vazia. Texto fixo: sem região viva por cartão. */}
       {!dispensaCompra &&
+        !semProjeto &&
         dados.projeto &&
         municipioLookupHasResults === false &&
         !Object.values(barrados).includes(true) && (

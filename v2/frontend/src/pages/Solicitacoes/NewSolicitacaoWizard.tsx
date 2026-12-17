@@ -31,14 +31,17 @@ import utc from 'dayjs/plugin/utc';
 
 import { createSolicitacoesEmLote, type ErroDoEventoNoLote } from '../../api/solicitacoes';
 import { optionalText } from './optionalText';
-import { getMe } from '../../api/availability';
+import { getGerencias, getMe } from '../../api/availability';
+import { lookupTiposEvento, type LookupItem } from '../../api/lookup';
 import { useAcesso } from '../../contexts/AcessoContext';
 import logger from '../../utils/logger';
+import { tipoExigeProjeto, type Setor } from '../../utils/semProjeto';
 import { lerAvisoDoLogin, storageKeys } from '../../utils/storage';
 import type { ID, SolicitacaoPayload } from '../../types';
 import CartaoEvento, { type CartaoEventoHandle } from './CartaoEvento';
 import {
   coordenadoresExtrasDo,
+  ehSemProjetoDoCartao,
   estaEmBranco,
   eventoDoHorario,
   FORM_INICIAL,
@@ -48,6 +51,7 @@ import {
   participantesDo,
   perguntaAvaliarDo,
   separarErrosDoServidor,
+  setorDoEvento,
   TEXTO_DO_LIMITE,
   type EventoDeUmHorario,
   type FormDataType,
@@ -119,6 +123,35 @@ export function buildSolicitacaoPayload(input: SolicitacaoWizardPayloadInput): R
   };
 }
 
+/** Entrada achatada p/ o payload do evento de tipo que não exige projeto (visita comercial e outros). */
+export interface SolicitacaoSemProjetoPayloadInput {
+  municipioId: ID;
+  /** O setor a que o evento pertence (o servidor confere se é um dos da pessoa). */
+  gerenciaId: ID;
+  tipoEventoId: ID;
+  inicio: string;
+  fim: string;
+  segmento: string;
+  observacoes: string;
+  isOnline: boolean;
+}
+
+/**
+ * Payload do evento sem projeto (17/12/2026): o setor no lugar do projeto e nenhum campo de pessoas. Só quem cria
+ * participa (o servidor o põe como responsável) e o Nº da formação não existe.
+ */
+export function buildSolicitacaoSemProjetoPayload(input: SolicitacaoSemProjetoPayloadInput): Record<string, unknown> {
+  return {
+    municipio: input.municipioId,
+    gerencia: input.gerenciaId,
+    tipo_evento: input.tipoEventoId,
+    inicio: dayjs(input.inicio).utc().format(),
+    fim: dayjs(input.fim).utc().format(),
+    segmento: input.segmento || null,
+    observacoes: optionalText(input.observacoes),
+    is_online: input.isOnline,
+  };
+}
 
 /**
  * Sem resposta (rede, ou 5xx do proxy): o lote pode ter sido criado e reenviar criaria de novo. Fica no
@@ -245,7 +278,21 @@ function soConflitos(erros: ErrosDoLote | null): ErrosDoLote | null {
  * O payload de um evento (um horário com o que é do cartão) conferido; null se faltar o que a
  * conferência já exige (só estreita o tipo).
  */
-function payloadDo(dados: EventoDeUmHorario): SolicitacaoPayload | null {
+function payloadDo(dados: EventoDeUmHorario, setores: readonly Setor[]): SolicitacaoPayload | null {
+  if (ehSemProjetoDoCartao(dados)) {
+    const setor = setorDoEvento(dados, setores);
+    if (!dados.tipoEvento || !dados.municipio || !dados.inicio || !dados.fim || setor === null) return null;
+    return buildSolicitacaoSemProjetoPayload({
+      municipioId: dados.municipio.id,
+      gerenciaId: setor,
+      tipoEventoId: dados.tipoEvento.id,
+      inicio: dados.inicio,
+      fim: dados.fim,
+      segmento: dados.segmento,
+      observacoes: dados.observacoes,
+      isOnline: !!dados.is_online,
+    });
+  }
   if (
     !dados.projeto || !dados.tipoEvento || !dados.municipio || !dados.inicio || !dados.fim ||
     dados.coordenadorAcompanha === null
@@ -338,11 +385,25 @@ export default function NewSolicitacaoWizard(): JSX.Element {
   const [loading, setLoading] = useState<boolean>(false);
   // Regra da compra: quem tem create_solicitation_without_purchase (o superusuário e, desde o PR 10, o DAT)
   // escolhe projeto e município sem compra. A mesma capacidade que o backend aceita.
-  const dispensaCompra = useAcesso().caps.canCreateSolicitationWithoutPurchase;
+  const { caps, ehSuperusuario } = useAcesso();
+  const dispensaCompra = caps.canCreateSolicitationWithoutPurchase;
+  const { canCreateSolicitation: podeComProjeto, canCreateSolicitationWithoutProject: podeSemProjeto } = caps;
   // Quem cria: é o responsável quando nenhum outro é escolhido (decisão do dono, 05/10/2026) se o
   // backend aceita o vazio para o projeto escolhido (`responsavel_padrao` do lookup de projetos: papel
   // COORDENADOR na gerência do projeto, PR 9). Só entra na checagem de agenda se acompanhar.
   const [me, setMe] = useState<QuemCria | null>(null);
+  // Evento de tipo sem projeto (17/12/2026): os setores onde a pessoa pode criá-lo (os vínculos dela; o
+  // superusuário escolhe qualquer gerência ativa).
+  const [lotacoes, setLotacoes] = useState<Setor[]>([]);
+  const [gerenciasAtivas, setGerenciasAtivas] = useState<Setor[]>([]);
+  const setores = ehSuperusuario ? gerenciasAtivas : lotacoes;
+  // Só os tipos que a pessoa pode criar: o que exige projeto pede `create_solicitation`; o que não exige, a
+  // capacidade de evento sem projeto. O servidor confere de novo.
+  const lookupTipos = useCallback(
+    async (q: string): Promise<LookupItem[]> =>
+      (await lookupTiposEvento(q)).filter((t) => (tipoExigeProjeto(t) ? podeComProjeto : podeSemProjeto)),
+    [podeComProjeto, podeSemProjeto],
+  );
 
   // Os eventos da página: começa com 1 (com o horário de chave 1). As chaves dos eventos e as dos
   // horários nunca se repetem (nem depois de remover).
@@ -465,6 +526,7 @@ export default function NewSolicitacaoWizard(): JSX.Element {
         const me = await getMe();
         if (mounted) {
           setMe({ id: me.id, nome: me.name || 'Você' });
+          setLotacoes(me.lotacoes ?? []);
         }
       } catch (error) {
         logger.warn('Falha ao carregar perfil do usuário na Nova Solicitação:', error);
@@ -476,6 +538,20 @@ export default function NewSolicitacaoWizard(): JSX.Element {
       mounted = false;
     };
   }, []);
+
+  // O superusuário cria o evento sem projeto em qualquer gerência ativa.
+  useEffect(() => {
+    if (!ehSuperusuario) return undefined;
+    let mounted = true;
+    getGerencias({ ativo: true })
+      .then((lista) => {
+        if (mounted) setGerenciasAtivas(lista.map(({ id, rotulo }) => ({ id, rotulo })));
+      })
+      .catch((error: unknown) => logger.warn('Falha ao carregar os setores na Nova Solicitação:', error));
+    return () => {
+      mounted = false;
+    };
+  }, [ehSuperusuario]);
 
   // Mexer em qualquer evento tira o resumo do último clique e o que o servidor recusou, menos o
   // conflito de agenda (ele sai quando a agenda muda); os erros de cada campo da conferência da tela
@@ -691,7 +767,7 @@ export default function NewSolicitacaoWizard(): JSX.Element {
 
     // Sempre o lote, também com 1 evento: tudo ou nada. Cada horário é um evento.
     const enviados = itens;
-    const payloads = enviados.map((e) => payloadDo(e.dados));
+    const payloads = enviados.map((e) => payloadDo(e.dados, setores));
     if (payloads.some((p) => p === null)) return;
     if (talvezCriado.current && !(await confirmarReenvio(enviados.length))) return;
     setEmVoo(true);
@@ -845,6 +921,8 @@ export default function NewSolicitacaoWizard(): JSX.Element {
               noLimite={noLimite}
               me={me}
               dispensaCompra={dispensaCompra}
+              lookupTipos={lookupTipos}
+              opcoesDeSetor={setores}
               onTrava={marcarTrava}
               confirmadas={confirmadas}
               onConfirmarChoques={confirmarChoques}

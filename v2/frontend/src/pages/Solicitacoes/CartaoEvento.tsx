@@ -609,16 +609,12 @@ export default function CartaoEvento({
 
         <div className="grid grid-cols-1 gap-x-4 md:grid-cols-2 xl:grid-cols-4">
           <div className="min-w-0">
-            <Form.Item label="Tipo" name="tipo" rules={[{ max: 50, message: 'Máximo 50 caracteres' }]}>
-              <Input
-                placeholder="Ex: evento, reunião"
-                value={dados.tipo}
-                onChange={(e: ChangeEvent<HTMLInputElement>) => mudar({ tipo: e.target.value })}
-              />
-            </Form.Item>
-          </div>
-          <div className="min-w-0">
-            <Form.Item label="Segmento" name="segmento" rules={[{ max: 100, message: 'Máximo 100 caracteres' }]}>
+            <Form.Item
+              label="Segmento"
+              name="segmento"
+              rules={[{ max: 100, message: 'Máximo 100 caracteres' }]}
+              extra="Aparece no título do evento no Google."
+            >
               <Input
                 placeholder="Ex: Fundamental I, Fundamental II"
                 value={dados.segmento}

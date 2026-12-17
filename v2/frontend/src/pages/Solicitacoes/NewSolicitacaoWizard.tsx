@@ -68,7 +68,6 @@ export interface SolicitacaoWizardPayloadInput {
   tipoEventoId: ID;
   inicio: string;
   fim: string;
-  tipo: string;
   encontro: string;
   segmento: string;
   observacoes: string;
@@ -97,7 +96,6 @@ export function buildSolicitacaoPayload(input: SolicitacaoWizardPayloadInput): R
     tipo_evento: input.tipoEventoId,
     inicio: dayjs(input.inicio).utc().format(),
     fim: dayjs(input.fim).utc().format(),
-    tipo: input.tipo || null,
     encontro: input.encontro || null,
     segmento: input.segmento || null,
     observacoes: optionalText(input.observacoes),
@@ -259,7 +257,6 @@ function payloadDo(dados: EventoDeUmHorario): SolicitacaoPayload | null {
     tipoEventoId: dados.tipoEvento.id,
     inicio: dados.inicio,
     fim: dados.fim,
-    tipo: dados.tipo,
     encontro: dados.encontro,
     segmento: dados.segmento,
     observacoes: dados.observacoes,

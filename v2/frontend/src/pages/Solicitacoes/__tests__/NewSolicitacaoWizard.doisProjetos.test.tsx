@@ -200,7 +200,6 @@ describe('buildSolicitacaoPayload — o 2º projeto', () => {
     tipoEventoId: 3,
     inicio: '2026-12-01T12:00:00Z',
     fim: '2026-12-01T15:00:00Z',
-    tipo: '',
     encontro: '',
     segmento: '',
     observacoes: '',

@@ -16,7 +16,6 @@ const base = {
   tipoEventoId: 3,
   inicio: '2026-05-10T13:00:00',
   fim: '2026-05-10T17:00:00',
-  tipo: '',
   encontro: '',
   segmento: '',
   observacoes: '',
@@ -67,6 +66,10 @@ describe('buildSolicitacaoPayload', () => {
     const nao = buildSolicitacaoPayload({ ...base, avaliar: { pretende: false, formadorAvaliadoId: null } });
     expect(nao.pretende_avaliar_formador).toBe(false);
     expect(nao.formador_avaliado).toBeNull();
+  });
+
+  it('não manda o campo livre "tipo" (saiu da tela, 17/12/2026): o evento novo nasce sem ele', () => {
+    expect(buildSolicitacaoPayload(base)).not.toHaveProperty('tipo');
   });
 
   it('mantém o contrato existente (municipio/projeto/tipo_evento + datas UTC)', () => {

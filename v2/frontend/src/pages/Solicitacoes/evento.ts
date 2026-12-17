@@ -102,7 +102,6 @@ export interface FormDataType {
   municipio: ComboBoxValue | null;
   horarios: Horario[];
   // Opcionais (uma vez por cartão)
-  tipo: string;
   encontro: string;
   segmento: string;
   observacoes: string;
@@ -122,7 +121,6 @@ export const ORDEM_DO_CARTAO = [
   'encontro',
   'municipio',
   'horarios',
-  'tipo',
   'segmento',
   'local',
   'is_online',
@@ -163,7 +161,6 @@ export const FORM_INICIAL: FormDataType = {
   tipoEvento: null,
   municipio: null,
   horarios: [horarioEmBranco(1)],
-  tipo: '',
   encontro: '',
   segmento: '',
   observacoes: '',

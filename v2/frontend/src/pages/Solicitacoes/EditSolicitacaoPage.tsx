@@ -111,7 +111,6 @@ interface FormDataType {
   municipio: ComboBoxValue | null;
   inicio: string | null;
   fim: string | null;
-  tipo: string;
   encontro: string;
   segmento: string;
   observacoes: string;
@@ -268,7 +267,6 @@ export default function EditSolicitacaoPage(): JSX.Element {
     municipio: null,
     inicio: null,
     fim: null,
-    tipo: '',
     encontro: '',
     segmento: '',
     observacoes: '',
@@ -343,7 +341,6 @@ export default function EditSolicitacaoPage(): JSX.Element {
           municipio: data.municipio ? { id: data.municipio, label: data.municipio_nome || '' } : null,
           inicio: data.inicio,
           fim: data.fim,
-          tipo: data.tipo || '',
           encontro: data.encontro || '',
           segmento: data.segmento || '',
           observacoes: data.observacoes || '',
@@ -360,7 +357,6 @@ export default function EditSolicitacaoPage(): JSX.Element {
 
         // Preencher o form do Ant Design
         form.setFieldsValue({
-          tipo: data.tipo || '',
           encontro: data.encontro || '',
           segmento: data.segmento || '',
           observacoes: data.observacoes || '',
@@ -660,7 +656,6 @@ export default function EditSolicitacaoPage(): JSX.Element {
         tipo_evento: formData.tipoEvento.id,
         inicio: dayjs(formData.inicio).utc().format(),
         fim: dayjs(formData.fim).utc().format(),
-        tipo: formData.tipo || null,
         encontro: formData.encontro || null,
         segmento: formData.segmento || null,
         observacoes: optionalText(formData.observacoes),
@@ -992,18 +987,6 @@ export default function EditSolicitacaoPage(): JSX.Element {
           />
 
           <Form.Item
-            label="Tipo"
-            name="tipo"
-            rules={[{ max: 50, message: 'Máximo 50 caracteres' }]}
-          >
-            <Input
-              placeholder="Ex: evento, reunião"
-              value={formData.tipo}
-              onChange={(e: ChangeEvent<HTMLInputElement>) => setFormData({ ...formData, tipo: e.target.value })}
-            />
-          </Form.Item>
-
-          <Form.Item
             label="Nº da formação"
             name="encontro"
             rules={[
@@ -1023,6 +1006,7 @@ export default function EditSolicitacaoPage(): JSX.Element {
             label="Segmento"
             name="segmento"
             rules={[{ max: 100, message: 'Máximo 100 caracteres' }]}
+            extra="Aparece no título do evento no Google."
           >
             <Input
               placeholder="Ex: Fundamental I, Fundamental II"

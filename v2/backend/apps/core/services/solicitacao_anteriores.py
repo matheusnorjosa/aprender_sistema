@@ -12,9 +12,7 @@ Escopo próprio, fora do `scope_solicitacoes` (que é o da lista e não filtra p
 - o projeto casa em qualquer das vagas do evento (`q_tem_projeto`); o combo aparece na lista dos dois projetos;
 - sem o cancelado na agenda; o `historico_marcado` entra com a marca.
 
-O Nº da formação seguinte (`proximo_numero_por_tipo`) NÃO sai da lista: conta também o evento pendente e o que ainda vai
-acontecer, porque quem agenda o 4º, o 5º e o 6º de uma vez não pode ouvir "4" de novo. É o maior número (pelo
-`numero_da_formacao`) de cada tipo, neste município e projeto, mais um; só o número sai.
+O Nº da formação NÃO é sugerido (decisão de 17/12/2026): a pessoa sempre digita; a resposta é só a lista e o `tem_mais`.
 
 As pessoas seguem o que o SALVAR aceita (`_create_participants`), para a tela não levar a um 400 nem a um descarte
 em silêncio: formador ativo e da gerência do projeto (`participantes_fora_da_gerencia`); coordenador ativo, com o
@@ -38,13 +36,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from django.db.models import Prefetch, QuerySet
+from django.db.models import Prefetch
 from django.utils import timezone
 
 from apps.core.models import EquipeGerencia, Participation, Projeto, Solicitacao, Usuario
 from apps.core.pii import redact_cpf
 from apps.core.rbac.helpers import filtrar_formadores_avaliaveis
-from apps.core.services.evento_de_formacao import eh_tipo_de_formacao, numero_da_formacao
+from apps.core.services.evento_de_formacao import eh_tipo_de_formacao
 from apps.core.services.solicitacao_projetos import projetos_do_evento, q_tem_projeto
 from apps.core.services.solicitacao_scope import (
     participantes_fora_da_gerencia,
@@ -74,11 +72,11 @@ def _responsavel(s: Solicitacao) -> Usuario:
 def eventos_anteriores(
     user: Any, *, municipio_id: int, projeto_id: int, projeto_2_id: int | None = None
 ) -> dict[str, Any]:
-    """`{"eventos": [...], "tem_mais": bool, "proximo_numero_por_tipo": {tipo_id: "n"}}`; ver o módulo para a regra."""
+    """`{"eventos": [...], "tem_mais": bool}`; ver o módulo para a regra."""
     achados = {p.id: p for p in Projeto.objects.filter(pk__in={projeto_id, projeto_2_id} - {None})}
     principal = achados.get(projeto_id)
     if principal is None or not _pode_criar_em(user, principal):
-        return {"eventos": [], "tem_mais": False, "proximo_numero_por_tipo": {}}
+        return {"eventos": [], "tem_mais": False}
     # O 2º projeto (a outra metade do combo) só conta se a pessoa também puder criar nele.
     outro = achados.get(projeto_2_id) if projeto_2_id else None
     ids = [principal.id] + ([outro.id] if outro is not None and _pode_criar_em(user, outro) else [])
@@ -98,20 +96,7 @@ def eventos_anteriores(
     return {
         "eventos": [_evento(s, pessoas) for s in eventos],
         "tem_mais": len(achados_eventos) > LIMITE,
-        "proximo_numero_por_tipo": _proximo_numero_por_tipo(do_par),
     }
-
-
-def _proximo_numero_por_tipo(do_par: QuerySet[Solicitacao]) -> dict[str, str]:
-    """`{tipo_evento_id: "n"}`: o maior Nº da formação de cada tipo, entre o aprovado e o pendente de qualquer data
-    (o reprovado não segura o número), mais um. Sem sugestão quando o número passaria de 999."""
-    maiores: dict[int, int] = {}
-    pedidos = do_par.filter(status__in=(Solicitacao.Status.APROVADO, Solicitacao.Status.PENDENTE))
-    for tipo_id, encontro in pedidos.values_list("tipo_evento_id", "encontro"):
-        numero = numero_da_formacao(encontro)
-        if numero is not None:
-            maiores[tipo_id] = max(maiores.get(tipo_id, 0), int(numero))
-    return {str(tipo_id): str(maior + 1) for tipo_id, maior in maiores.items() if maior < 999}
 
 
 class _Pessoas:

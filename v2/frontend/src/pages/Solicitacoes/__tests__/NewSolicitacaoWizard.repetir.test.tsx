@@ -3,7 +3,7 @@
  *
  * Depois de escolher projeto e município, o botão abre a lista dos eventos aprovados e já realizados daquele par.
  * Escolhido um, o cartão recebe o tipo de evento, o segmento, o online e as pessoas (em todos os horários; o local não);
- * a data, o horário e o Nº da formação ficam com a pessoa (o número é só sugerido, com o campo vazio). Quem não pôde
+ * a data, o horário e o Nº da formação ficam com a pessoa (o número ela sempre digita; o campo continua vazio). Quem não pôde
  * voltar vem como aviso. Os campos valem para a conferência e para o envio: o teste termina criando o evento.
  */
 import { useEffect } from 'react';
@@ -123,8 +123,6 @@ const evento = (extra: Partial<EventoAnterior> = {}): EventoAnterior => ({
 });
 const RECENTE = evento({ id: 12, inicio: '2026-05-14T12:00:00+00:00', encontro: '3', historico: true });
 const ANTIGO = evento();
-// o servidor conta também o pendente e o que ainda vai acontecer: aqui o 4º já foi pedido, então o seguinte é o 5º
-const PROXIMOS = { [String(PRESENCIAL.id)]: '5' };
 
 const botaoCarregar = (): HTMLElement => botaoDoTexto('Carregar de um evento que já aconteceu');
 const saida = (id: string): string => screen.getByTestId(id).textContent ?? '';
@@ -154,7 +152,7 @@ describe('Nova Solicitação — carregar de um evento que já aconteceu', { tim
     getMeMock.mockResolvedValue({ id: 1, name: 'Ana Coordenadora', username: 'ana', is_superuser: false });
     checkAvailabilityManyMock.mockResolvedValue({ ok: true, results: [] });
     createSolicitacoesEmLoteMock.mockResolvedValue({ eventos: [{ indice: 0, id: 1, status: 'aprovado' }] });
-    listarEventosAnterioresMock.mockResolvedValue({ eventos: [RECENTE, ANTIGO], tem_mais: false, proximo_numero_por_tipo: PROXIMOS });
+    listarEventosAnterioresMock.mockResolvedValue({ eventos: [RECENTE, ANTIGO], tem_mais: false });
   });
 
   test('o botão só vale depois de escolher o projeto e o município, e a dica diz o que falta', async () => {
@@ -203,8 +201,8 @@ describe('Nova Solicitação — carregar de um evento que já aconteceu', { tim
     expect(screen.getByLabelText('Evento online (Google Meet)')).not.toBeChecked();
     expect(saida('formadores')).toBe('Bruno Formador, Dora Formadora');
     expect(saida('coordenadores')).toBe('Carla Coordenadora');
-    // o próximo número do tipo, como o servidor calculou (não o da lista); data e horário seguem em branco
-    expect(screen.getByLabelText(/Nº da formação/)).toHaveValue('5');
+    // o Nº da formação não é sugerido (nem o do evento escolhido, nem o seguinte): a pessoa digita
+    expect(screen.getByLabelText(/Nº da formação/)).toHaveValue('');
     expect(document.querySelector('[role="alert"]')).toHaveTextContent(
       'Carregado do evento de 12/03/2026: 2 formadores e 1 coordenador',
     );
@@ -212,9 +210,10 @@ describe('Nova Solicitação — carregar de um evento que já aconteceu', { tim
     expect(document.querySelector('[role="alert"]')).toHaveTextContent('Eva Inativa (formador): não está mais ativo');
     // o aviso fica à vista no cartão (e a região viva da página o anuncia)
     const aviso = within(cartao(1));
-    expect(aviso.getByText(/Nº da formação sugerido: 5, o seguinte ao maior já registrado deste tipo/)).toBeInTheDocument();
+    expect(aviso.queryByText(/Nº da formação sugerido/)).not.toBeInTheDocument();
     expect(aviso.getByText(/Não foram carregados: Eva Inativa \(formador\): não está mais ativo\./)).toBeInTheDocument();
 
+    await userEvent.type(screen.getByLabelText(/Nº da formação/), '5');
     fireEvent.click(screen.getByTestId('set-date'));
     fireEvent.click(within(grupoDaPergunta(PERGUNTA_ACOMPANHA)).getByLabelText('Não'));
     await waitFor(() => expect(screen.queryByText(/Verificando disponibilidade/)).not.toBeInTheDocument(), ESPERA);
@@ -236,7 +235,7 @@ describe('Nova Solicitação — carregar de um evento que já aconteceu', { tim
     expect(payload.local ?? '').toBe('');
   });
 
-  test('o Nº da formação que a pessoa já digitou não é trocado pela sugestão', async () => {
+  test('o Nº da formação que a pessoa já digitou continua como está depois de carregar', async () => {
     renderNoRoteador(<NewSolicitacaoWizard />);
     await escolherProjetoEMunicipio();
     await userEvent.type(screen.getByLabelText(/Nº da formação/), '9');
@@ -246,15 +245,6 @@ describe('Nova Solicitação — carregar de um evento que já aconteceu', { tim
     await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull(), ESPERA);
 
     expect(screen.getByLabelText(/Nº da formação/)).toHaveValue('9');
-    expect(screen.queryByText(/Nº da formação sugerido/)).not.toBeInTheDocument();
-  });
-
-  test('tipo que não é de formação: o número fica em branco', async () => {
-    const livre = { ...PRESENCIAL, nome: 'Reunião', de_formacao: false };
-    listarEventosAnterioresMock.mockResolvedValue({ eventos: [evento({ tipo_evento: livre })], tem_mais: false, proximo_numero_por_tipo: { [String(PRESENCIAL.id)]: '8' } });
-    renderNoRoteador(<NewSolicitacaoWizard />);
-    await carregar('12/03/2026');
-    expect(screen.getByLabelText(/Nº da formação/)).toHaveValue('');
   });
 
   test('carregar de novo troca as pessoas e apaga a resposta sobre o responsável acompanhar', async () => {
@@ -288,7 +278,6 @@ describe('Nova Solicitação — carregar de um evento que já aconteceu', { tim
         }),
       ],
       tem_mais: false,
-      proximo_numero_por_tipo: {},
     });
     renderNoRoteador(<NewSolicitacaoWizard />);
     await carregar('12/03/2026');
@@ -306,7 +295,6 @@ describe('Nova Solicitação — carregar de um evento que já aconteceu', { tim
     listarEventosAnterioresMock.mockResolvedValue({
       eventos: [evento({ fora: [homonimo, homonimo] })],
       tem_mais: false,
-      proximo_numero_por_tipo: {},
     });
     const erro = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     renderNoRoteador(<NewSolicitacaoWizard />);
@@ -318,7 +306,7 @@ describe('Nova Solicitação — carregar de um evento que já aconteceu', { tim
   });
 
   test('sem eventos: o vazio diz o que fazer', async () => {
-    listarEventosAnterioresMock.mockResolvedValue({ eventos: [], tem_mais: false, proximo_numero_por_tipo: {} });
+    listarEventosAnterioresMock.mockResolvedValue({ eventos: [], tem_mais: false });
     renderNoRoteador(<NewSolicitacaoWizard />);
     await escolherProjetoEMunicipio();
     fireEvent.click(botaoCarregar());

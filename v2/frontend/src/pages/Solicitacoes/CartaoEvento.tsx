@@ -54,7 +54,7 @@ import {
 } from '../../api/lookup';
 import ComboBox from '../../components/ComboBox';
 import logger from '../../utils/logger';
-import type { ErroDoEventoNoLote, EventoAnterior, EventosAnteriores } from '../../api/solicitacoes';
+import type { ErroDoEventoNoLote, EventoAnterior } from '../../api/solicitacoes';
 import EventosAnterioresModal from './EventosAnterioresModal';
 import HorarioDoEvento, { type ErrosDoHorario, type HorarioDoEventoHandle, type Problema } from './HorarioDoEvento';
 import {
@@ -78,7 +78,6 @@ import {
 import {
   cargaDoEventoAnterior,
   dataDoEvento,
-  proximoNumeroDaFormacao,
   resumoDasPessoas,
   responsavelFicouDeFora,
   textosDeQuemFicouDeFora,
@@ -284,17 +283,15 @@ export default function CartaoEvento({
   };
 
   // "Carregar de um evento que já aconteceu" (17/12/2026): põe no cartão o tipo de evento, o segmento, o
-  // online e as pessoas do evento escolhido; local, data, horário e Nº da formação ficam com a pessoa (o Nº só é
-  // sugerido, e só com o campo vazio). Os campos do Form do cartão e os do Form de cada horário são quem alimenta as caixas
+  // online e as pessoas do evento escolhido; local, data, horário e Nº da formação ficam com a pessoa (o Nº ela
+  // sempre digita). Os campos do Form do cartão e os do Form de cada horário são quem alimenta as caixas
   // e a conferência: por isso o `setFields`, e não só os dados.
-  const carregarEvento = (evento: EventoAnterior, proximos: EventosAnteriores['proximo_numero_por_tipo']): void => {
+  const carregarEvento = (evento: EventoAnterior): void => {
     const carga = cargaDoEventoAnterior(evento);
-    const numero = dados.encontro.trim() === '' ? proximoNumeroDaFormacao(proximos, evento) : null;
     const doCartao = {
       tipoEvento: carga.tipoEvento,
       segmento: carga.segmento,
       is_online: carga.is_online,
-      ...(numero ? { encontro: numero } : {}),
     };
     form.setFields(Object.entries(doCartao).map(([name, value]) => ({ name, value, errors: [] })));
     mudar(doCartao);
@@ -306,9 +303,6 @@ export default function CartaoEvento({
         ? [
             `Não foram carregados: ${naoVoltam.join('; ')}.${responsavelFicouDeFora(evento) ? ' Escolha o coordenador responsável.' : ''}`,
           ]
-        : []),
-      ...(numero
-        ? [`Nº da formação sugerido: ${numero}, o seguinte ao maior já registrado deste tipo neste projeto e município. Confira antes de criar.`]
         : []),
       ...(evento.historico ? ['É um evento do histórico (dado antigo): confira as pessoas.'] : []),
     ];

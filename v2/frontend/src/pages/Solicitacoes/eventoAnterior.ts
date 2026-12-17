@@ -2,7 +2,7 @@
  * "Carregar de um evento que já aconteceu" (Nova Solicitação, 17/12/2026): o que a tela faz com o evento escolhido.
  *
  * Regras puras, sem tela. Do evento anterior só vêm o tipo de evento, o segmento, o online e as pessoas.
- * Não vêm o local, a data e a hora, o Nº da formação (a tela só SUGERE o seguinte), as respostas sobre o coordenador
+ * Não vêm o local, a data e a hora, o Nº da formação (a pessoa sempre digita), as respostas sobre o coordenador
  * acompanhar e sobre avaliar o formador, nem as observações.
  */
 
@@ -10,7 +10,7 @@ import dayjs from 'dayjs';
 import timezone from 'dayjs/plugin/timezone';
 import utc from 'dayjs/plugin/utc';
 
-import type { EventoAnterior, EventosAnteriores, QuemFicouDeFora } from '../../api/solicitacoes';
+import type { EventoAnterior, QuemFicouDeFora } from '../../api/solicitacoes';
 import type { CoordenadorItem } from '../../components/CoordenadoresPicker';
 import type { ComboBoxValue, ParticipantType } from './evento';
 
@@ -42,20 +42,6 @@ export function cargaDoEventoAnterior(evento: EventoAnterior): CargaDoEventoAnte
     formadores: evento.formadores.map((f) => ({ id: f.id, label: f.nome, name: f.nome, avaliavel: f.avaliavel })),
     coordenadores: evento.coordenadores.map((c) => ({ id: c.id, label: c.nome, name: c.nome })),
   };
-}
-
-/**
- * O Nº da formação seguinte do tipo do evento escolhido, como o servidor calcula (`proximo_numero_por_tipo`: o maior
- * já pedido ou realizado daquele tipo, neste projeto e município, mais um; a lista de eventos não serve, pois não
- * mostra o pendente nem o que ainda vai acontecer). A numeração é por tipo ("4º EF", "2º Acompanhamento"). Sem
- * sugestão (null) quando o tipo não é de formação ou o servidor não tem número para ele.
- */
-export function proximoNumeroDaFormacao(
-  proximos: EventosAnteriores['proximo_numero_por_tipo'],
-  escolhido: EventoAnterior,
-): string | null {
-  if (!escolhido.tipo_evento.de_formacao) return null;
-  return proximos[String(escolhido.tipo_evento.id)] ?? null;
 }
 
 /** O coordenador responsável do evento anterior não pôde voltar (e então nenhum coordenador volta). */

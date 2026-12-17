@@ -2,7 +2,6 @@
  * "Carregar de um evento que já aconteceu" (17/12/2026): as regras puras.
  *
  * - o que do evento anterior vai para o formulário (e o que não vai: o local, a data, o Nº da formação, as observações);
- * - o Nº da formação seguinte: o que o servidor calcula para o tipo do evento escolhido, só em tipo de formação;
  * - o aviso de quem não voltou: uma frase por pessoa, com o nome e o motivo; convidado sem cadastro e sem nome, contado.
  */
 import { describe, expect, test } from 'vitest';
@@ -11,14 +10,12 @@ import type { EventoAnterior, QuemFicouDeFora } from '../../../api/solicitacoes'
 import {
   cargaDoEventoAnterior,
   dataDoEvento,
-  proximoNumeroDaFormacao,
   responsavelFicouDeFora,
   resumoDasPessoas,
   textosDeQuemFicouDeFora,
 } from '../eventoAnterior';
 
 const FORMACAO = { id: 1, nome: 'Presencial', de_formacao: true };
-const REUNIAO = { id: 2, nome: 'Reunião', de_formacao: false };
 
 const evento = (extra: Partial<EventoAnterior> = {}): EventoAnterior => ({
   id: 1,
@@ -59,21 +56,6 @@ describe('dataDoEvento', () => {
   test('é o dia em Fortaleza, não o de Greenwich', () => {
     // 01:00 UTC de 13/03 ainda é 22:00 de 12/03 em Fortaleza
     expect(dataDoEvento({ inicio: '2026-03-13T01:00:00+00:00' })).toBe('12/03/2026');
-  });
-});
-
-describe('proximoNumeroDaFormacao', () => {
-  // o servidor calcula por tipo (a chave é o id do tipo), contando também o pendente e o que ainda vai acontecer
-  const proximos = { '1': '5', '2': '3' };
-
-  test('o número que o servidor deu para o tipo do evento escolhido, mesmo sendo um evento antigo', () => {
-    expect(proximoNumeroDaFormacao(proximos, evento({ encontro: '1' }))).toBe('5');
-  });
-
-  test('sem sugestão: tipo que não é de formação, ou tipo sem número no servidor', () => {
-    expect(proximoNumeroDaFormacao(proximos, evento({ tipo_evento: REUNIAO }))).toBeNull();
-    expect(proximoNumeroDaFormacao({}, evento())).toBeNull();
-    expect(proximoNumeroDaFormacao(proximos, evento({ tipo_evento: { ...FORMACAO, id: 3 } }))).toBeNull();
   });
 });
 

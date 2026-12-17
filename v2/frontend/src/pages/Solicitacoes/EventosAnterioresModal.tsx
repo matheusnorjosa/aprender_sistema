@@ -36,7 +36,7 @@ export interface EventosAnterioresModalProps {
   /** A outra metade do combo; a lista traz os eventos de qualquer um dos dois. */
   projeto2?: Rotulado | null | undefined;
   /** `proximos` é o Nº da formação seguinte por tipo, que o servidor calcula junto com a lista. */
-  onEscolher: (evento: EventoAnterior, proximos: EventosAnteriores['proximo_numero_por_tipo']) => void;
+  onEscolher: (evento: EventoAnterior) => void;
 }
 
 type Estado =
@@ -179,7 +179,7 @@ export default function EventosAnterioresModal({
                 <CartaoDoEvento
                   key={evento.id}
                   evento={evento}
-                  onEscolher={() => onEscolher(evento, estado.dados.proximo_numero_por_tipo)}
+                  onEscolher={() => onEscolher(evento)}
                 />
               ))}
             </ul>

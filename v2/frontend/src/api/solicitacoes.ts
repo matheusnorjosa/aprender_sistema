@@ -158,11 +158,6 @@ export interface EventosAnteriores {
   eventos: EventoAnterior[];
   /** Há eventos mais antigos que os da lista. */
   tem_mais: boolean;
-  /**
-   * O Nº da formação seguinte por tipo de evento (a chave é o id do tipo): o maior número já pedido ou realizado,
-   * mais um. Conta também o pendente e o que ainda vai acontecer, que a lista (só o já realizado) não mostra.
-   */
-  proximo_numero_por_tipo: Record<string, string>;
 }
 
 /**

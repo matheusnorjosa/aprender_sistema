@@ -227,6 +227,18 @@ FUNCTIONAL_PERMISSIONS_SEED: tuple[FunctionalPermissionSeed, ...] = (
         category="dashboard",
         group_names=("Diretoria",),
     ),
+    # Eventos sem projeto (17/12/2026; migration 0149): sem grupo e fora de todo pacote e de todo direito de papel.
+    # O superusuário a liga à função de um setor na tela Funções. É capacidade de EVENTO (`CAPACIDADES_DE_EVENTO`).
+    FunctionalPermissionSeed(
+        codename="create_solicitation_without_project",
+        label="Criar evento sem projeto",
+        description=(
+            "Criar evento de tipo que não leva projeto (visita, reunião), do setor de quem cria, já aprovado e sem "
+            "formadores. Sem grupo e fora dos pacotes: é ligada a uma função na tela Funções."
+        ),
+        category="solicitacao",
+        group_names=(),
+    ),
 )
 
 
@@ -239,8 +251,9 @@ def _validate_seed() -> None:
     # Regra da compra (14/10/2026): +1 `create_solicitation_without_purchase` (0 grupos). Total: 18.
     # PR 8 (15/10/2026): -1 `approve_solicitation_batch` (migration 0125). Total: 17.
     # Integra (24/11/2026): +1 `access_integra` (migration 0140). Total: 18.
-    if len(FUNCTIONAL_PERMISSIONS_SEED) != 18:
-        raise ValueError("Seed de permissoes funcionais deve conter exatamente 18 itens.")
+    # Eventos sem projeto (17/12/2026): +1 `create_solicitation_without_project` (migration 0149). Total: 19.
+    if len(FUNCTIONAL_PERMISSIONS_SEED) != 19:
+        raise ValueError("Seed de permissoes funcionais deve conter exatamente 19 itens.")
 
     seen: set[str] = set()
     for item in FUNCTIONAL_PERMISSIONS_SEED:

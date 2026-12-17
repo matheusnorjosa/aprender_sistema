@@ -1,7 +1,7 @@
 ---
 title: Aprovação de Solicitações
 status: canonical
-last_verified: 2026-12-07
+last_verified: 2026-12-17
 verified_at_commit: 0d27ed3e392c16ce5f4c3f4276afd4922f4ecf7c
 sources_of_truth:
   - v2/backend/apps/core/services/solicitacao_approval.py
@@ -81,6 +81,8 @@ A regra de *quem* pode decidir vive na camada de Policy RBAC; este módulo cuida
 - **`ids` é validado como lista de int** (era drift M11-04 / issue #1650, **corrigido** por #1773): até então a view lia `request.data.get("ids", [])` cru e o service só testava `not ids` e `len(ids) > 100`, ambos válidos para `str` — com `{"ids": "123"}` o Django iterava a string em `filter(id__in="123")` e o SQL virava `WHERE id IN (1,2,3)`, aprovando alvos que o cliente não nomeara. Hoje o corpo passa por `_BatchIdsSerializer` (`views_solicitacao.py`, `ids=ListField(child=IntegerField(min_value=1))`), aplicado com `is_valid(raise_exception=True)` em `batch_approve` e `batch_reject`: um `ids` que não seja lista de inteiros ≥ 1 falha com **400** antes de chegar ao service.
 - **Resiliência transitória**: `@retry_on_deadlock` reexecuta a função inteira em deadlock de banco (idempotente porque a re-leitura sob lock revalida o status).
 - **CP-04 / camadas**: regra de negócio vive no service (Single Responsibility, Epic #459); a view só orquestra e serializa.
+
+- **Evento sem projeto (17/12/2026)**: não passa pela aprovação: `resolve_initial_status(projeto=None, sem_projeto=True)` devolve `aprovado` (`reason="sem_projeto"`), com a marca no `AuditLog` `CREATE` (`details.sem_projeto`). Isso **não é exceção da PA-01 para o SUPER**: não há projeto, fluxo nem Superintendência a esperar, e o tipo de formação **nunca** fica sem projeto (a formação, que o DFF reconhece pelo título, segue a regra de sempre). O padrão (`sem_projeto=False`) é o dos importadores. Editar o evento sem projeto não o devolve para aprovação (`_rebaixar_se_mudou_campo_material`). Ver [`evento-sem-projeto.spec.md`](./evento-sem-projeto.spec.md).
 
 ## API / Interface
 

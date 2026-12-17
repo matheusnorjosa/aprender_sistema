@@ -141,12 +141,13 @@ class TestQuemPublica:
         mock_task.return_value = Mock(id="fake-task-id")
         evento, pessoas = mundo["evento"], mundo["pessoas"]
 
-        codigos = {
-            nome: _client(pessoas[nome])
-            .post(f"{URL}{evento.pk}/publish/", {"dry_run": False, "apply_blocked": True}, format="json")
-            .status_code
-            for nome in ("criadora", "apoio_b", "gerente_a", "apoio_a", "controle")
-        }
+        codigos = {}
+        for nome in ("criadora", "apoio_b", "gerente_a", "apoio_a", "controle"):
+            resposta = _client(pessoas[nome]).post(
+                f"{URL}{evento.pk}/publish/", {"dry_run": False, "apply_blocked": True}, format="json"
+            )
+            codigos[nome] = resposta.status_code
+            Solicitacao.objects.filter(pk=evento.pk).update(gcal_status="NONE")  # o pedido anterior deixou PENDING
 
         assert codigos == {
             "criadora": 403,

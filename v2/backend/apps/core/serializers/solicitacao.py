@@ -14,12 +14,13 @@ from collections import Counter
 from typing import Any, cast
 
 from django.utils import timezone
-from rest_framework import serializers  # type: ignore[attr-defined]
+from rest_framework import exceptions, serializers  # type: ignore[attr-defined]
 
 from drf_spectacular.utils import extend_schema_field
 
-from apps.core.models import AuditLog, Participation, Projeto, Solicitacao, Usuario
+from apps.core.models import AuditLog, Gerencia, Participation, Projeto, Solicitacao, TipoEvento, Usuario
 from apps.core.pii import email_sem_cpf, redact_cpf_deep
+from apps.core.rbac.helpers import user_has_any_perm
 from apps.core.rbac.permissions import PodeExcluirSolicitacao
 from apps.core.rbac.policies import user_has_policy
 from apps.core.serializers.usuario import UserSlimSerializer
@@ -37,6 +38,18 @@ from apps.core.services.evento_de_formacao import (
     eh_tipo_de_formacao,
     falta_numero_da_formacao,
     numero_da_formacao,
+)
+from apps.core.services.evento_sem_projeto import CAPACIDADE as CAPACIDADE_SEM_PROJETO
+from apps.core.services.evento_sem_projeto import (
+    MSG_GERENCIA_COM_PROJETO,
+    MSG_NAO_LEVA_PROJETO,
+    MSG_SETOR_NAO_MUDA,
+    MSG_SO_QUEM_CRIA,
+    MSG_TROCA_DE_TIPO,
+    eh_tipo_sem_projeto,
+    sem_projeto,
+    setor_do_evento,
+    tipo_exige_projeto,
 )
 from apps.core.services.solicitacao_approval import DECISAO_IMPEDIDA, decisoes_impedidas_na_lista
 from apps.core.services.solicitacao_exclusao import ids_ja_decididas, motivo_que_impede_excluir
@@ -110,6 +123,13 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
     projetos = serializers.SerializerMethodField()
     projeto_geral_nome = serializers.CharField(source="projeto.projeto_geral.nome", read_only=True, allow_null=True)
     tipo_evento_nome = serializers.CharField(source="tipo_evento.nome", read_only=True)
+    # Eventos sem projeto (17/12/2026): o tipo diz se leva projeto; o evento sem projeto é do setor de quem criou.
+    # `gerencia` só se escreve na criação, de tipo sem projeto (uma lotação vale sozinha; várias pedem a escolha) e
+    # nunca muda depois. O queryset aceita qualquer id: quem diz o que vale é `setor_do_evento` (`opcoes_de_setor`).
+    tipo_evento_exige_projeto = serializers.SerializerMethodField()
+    gerencia = serializers.PrimaryKeyRelatedField(queryset=Gerencia.objects.all(), required=False, allow_null=True)
+    gerencia_nome = serializers.CharField(source="gerencia.rotulo", read_only=True, allow_null=True)
+    sem_projeto = serializers.SerializerMethodField()
     # CON-09: o tipo é de formação (`evento_de_formacao`); a tela de edição exige o Nº da formação com ele.
     tipo_evento_de_formacao = serializers.SerializerMethodField()
     # CON-09: evento de formação sem Nº da formação válido; a Pré-agenda desabilita o Publicar com o motivo.
@@ -164,6 +184,10 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
             "projeto_geral_nome",
             "tipo_evento",
             "tipo_evento_nome",
+            "tipo_evento_exige_projeto",
+            "gerencia",
+            "gerencia_nome",
+            "sem_projeto",
             "tipo_evento_de_formacao",
             "falta_numero_da_formacao",
             "tipo",
@@ -260,6 +284,48 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
                 },
             },
         }
+
+    def _tipo_do_payload(self, data: Any) -> TipoEvento | None:
+        """O tipo de evento que a escrita vai gravar: o do payload ou, sem ele (PATCH), o do evento. None quando não dá
+        para dizer (sem tipo, id inválido ou inexistente): o erro do campo `tipo_evento` fala por si."""
+        instance = self.instance if isinstance(self.instance, Solicitacao) else None
+        bruto = data.get("tipo_evento") if hasattr(data, "get") else None
+        if bruto in (None, ""):
+            return instance.tipo_evento if instance is not None else None  # type: ignore[no-any-return]
+        try:
+            return TipoEvento.objects.filter(pk=int(bruto)).first()
+        except (TypeError, ValueError):
+            return None
+
+    def to_internal_value(self, data: Any) -> Any:
+        """Tipo que não leva projeto (eventos sem projeto, 17/12/2026): o projeto deixa de ser obrigatório no campo.
+
+        Decidido aqui, e não no `validate`, para o evento COM projeto seguir com os erros de campo de sempre (projeto
+        e município faltando voltam juntos): só o tipo sem projeto relaxa `required`/`allow_null`. Na criação, ainda
+        antes de olhar os outros campos, quem não tem a capacidade do tipo recebe 403: a de sempre (`create_solicitation`)
+        para o tipo que leva projeto e `create_solicitation_without_project` para o que não leva.
+        """
+        tipo = self._tipo_do_payload(data)
+        sem_projeto_do_tipo = eh_tipo_sem_projeto(tipo)
+        if sem_projeto_do_tipo:
+            self.fields["projeto"].required = False
+            self.fields["projeto"].allow_null = True
+        request = cast(Any, self.context.get("request"))
+        if self.instance is None and tipo is not None and request is not None:
+            precisa = CAPACIDADE_SEM_PROJETO if sem_projeto_do_tipo else "create_solicitation"
+            if not user_has_any_perm(getattr(request, "user", None), precisa):
+                raise exceptions.PermissionDenied(
+                    "Você não pode criar evento sem projeto."
+                    if sem_projeto_do_tipo
+                    else "Você não pode criar evento deste tipo."
+                )
+        return super().to_internal_value(data)
+
+    def get_tipo_evento_exige_projeto(self, obj: Solicitacao) -> bool:
+        return tipo_exige_projeto(obj.tipo_evento)
+
+    def get_sem_projeto(self, obj: Solicitacao) -> bool:
+        return sem_projeto(obj)
 
     def get_fluxo(self, obj: Solicitacao) -> str:
         """Retorna fluxo do projeto (SUPER ou NAO_SUPER), fallback para NAO_SUPER."""
@@ -486,6 +552,8 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
            combo (`_conferir_projetos`) e, na Regra 4, o
            conjunto dos projetos no lugar do projeto (todos cobertos; o 2º ou o 3º "em espera" dá 400 na vaga dele).
         7. Nº da formação (CON-09): `_conferir_numero_da_formacao`.
+        8. Evento sem projeto (17/12/2026): `_conferir_evento_sem_projeto`. O tipo diz se leva projeto; o tipo que não
+           leva é do setor de quem cria, tem só quem criou e já nasce aprovado (a view decide o status).
         """
         instance = getattr(self, "instance", None)
 
@@ -544,6 +612,9 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
                     }
                 )
 
+        # Regra 8: antes da regra do projeto, para o erro do tipo sem projeto ser o dele.
+        sem_projeto_do_tipo = self._conferir_evento_sem_projeto(attrs, instance)
+
         # Regra 4: Elegibilidade de compra por município+projeto.
         # Aplica na criação e quando o VALOR de município ou de projeto muda num
         # update. (#1738: a checagem era create-only, então um PATCH trocando o par
@@ -589,8 +660,12 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
             if fim <= inicio:
                 raise serializers.ValidationError({"fim": "O fim do evento deve ser posterior ao início."})
 
-        # Regra 5
-        if instance is None and "coordenador_acompanha" not in getattr(self, "initial_data", {}):
+        # Regra 5 (o evento sem projeto tem sempre o responsável acompanhando: `_conferir_evento_sem_projeto`)
+        if (
+            instance is None
+            and not sem_projeto_do_tipo
+            and "coordenador_acompanha" not in getattr(self, "initial_data", {})
+        ):
             raise serializers.ValidationError(
                 {"coordenador_acompanha": ["Informe se o coordenador responsável vai acompanhar o evento."]}
             )
@@ -599,6 +674,46 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
         self._conferir_numero_da_formacao(attrs, instance, fim)
 
         return super().validate(attrs)
+
+    def _conferir_evento_sem_projeto(self, attrs: dict[str, Any], instance: Any) -> bool:
+        """Eventos sem projeto (contrato de 17/12/2026): a Regra 8. Devolve se o tipo final do evento não leva projeto.
+
+        - A fronteira não se cruza na edição: nem de tipo que leva projeto para o que não leva, nem o contrário.
+        - Tipo que não leva projeto (`eh_tipo_sem_projeto`; o de formação leva sempre, qualquer que seja a flag): sem
+          `projeto`, `projeto_2` e `projeto_3` (null vale como ausente); na criação o setor sai de `setor_do_evento` (uma
+          lotação vale sozinha, várias pedem a escolha, fora da lista é 400) e o responsável é quem cria, acompanhando.
+          O setor não muda depois.
+        - Tipo que leva projeto: o setor é o do projeto, então `gerencia` não vem.
+        """
+        tipo = attrs.get("tipo_evento", getattr(instance, "tipo_evento", None))
+        if tipo is None:
+            return False  # o erro do campo `tipo_evento` já saiu
+        if instance is not None and tipo_exige_projeto(tipo) != tipo_exige_projeto(instance.tipo_evento):
+            raise serializers.ValidationError({"tipo_evento": [MSG_TROCA_DE_TIPO]})
+        if tipo_exige_projeto(tipo):
+            if attrs.get("gerencia") is not None:
+                raise serializers.ValidationError({"gerencia": [MSG_GERENCIA_COM_PROJETO]})
+            attrs.pop("gerencia", None)
+            return False
+        erros = {vaga: [MSG_NAO_LEVA_PROJETO] for vaga in VAGAS if attrs.get(vaga) is not None}
+        if erros:
+            raise serializers.ValidationError(erros)
+        user = getattr(cast(Any, self.context.get("request")), "user", None)
+        responsavel = (instance.coordenador or instance.usuario) if instance is not None else user
+        outro = attrs.get("coordenador")
+        if outro is not None and outro != responsavel:
+            raise serializers.ValidationError({"coordenador": [MSG_SO_QUEM_CRIA]})
+        if instance is None:
+            setor, erro = setor_do_evento(user, attrs.get("gerencia"))
+            if erro is not None:
+                raise serializers.ValidationError({"gerencia": [erro]})
+            attrs["gerencia"] = setor
+        else:
+            if attrs.get("gerencia") not in (None, instance.gerencia):
+                raise serializers.ValidationError({"gerencia": [MSG_SETOR_NAO_MUDA]})
+            attrs.pop("gerencia", None)
+        attrs["coordenador_acompanha"] = True
+        return True
 
     def _conferir_numero_da_formacao(self, attrs: dict[str, Any], instance: Any, fim: Any) -> None:
         """CON-09 (plano aprovado pelo dono em 23/11/2026): evento de formação (`evento_de_formacao`) leva o Nº da

@@ -84,6 +84,7 @@ related: []                   # links a specs/ADRs relacionados
 | [deslocamento.spec.md](./backend/deslocamento.spec.md) | deslocamento (gate owner-or-delegate, #1454) | canonical |
 | [dev-tools.spec.md](./backend/dev-tools.spec.md) | catálogo de seeds (CP-08) | canonical |
 | [ponte-planilha.spec.md](./backend/ponte-planilha.spec.md) | rota de leitura da agenda para o projeto.planilha (CON-11) | canonical |
+| [evento-sem-projeto.spec.md](./backend/evento-sem-projeto.spec.md) | evento de tipo sem projeto (visita comercial): tipo, setor, capacidade, escopo, Google | canonical |
 
 ### `frontend/` — pages, hooks, api clients
 

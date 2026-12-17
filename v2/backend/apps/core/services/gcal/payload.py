@@ -17,6 +17,7 @@ from django.db.models import Q
 
 from apps.core.models import Solicitacao
 from apps.core.pii import email_de_reserva
+from apps.core.services.evento_sem_projeto import sem_projeto
 from apps.core.services.solicitacao_projetos import (
     SEPARADOR_DOS_PROJETOS,
     na_ordem_do_combo,
@@ -118,7 +119,7 @@ def _build_payload(s: Solicitacao, *, enable_meet: bool = False) -> JsonDict:
     numero = (getattr(s, "encontro", "") or "").strip()
     if numero.isdigit():
         numero = f"{numero}º"
-    if numero:
+    if numero and not sem_projeto(s):
         title_parts.append(numero)
 
     # 3. Tipo de evento: "Acompanhamento" sem "EF"; os outros "EF - {nome}". Sem tipo, a modalidade.
@@ -126,7 +127,13 @@ def _build_payload(s: Solicitacao, *, enable_meet: bool = False) -> JsonDict:
     modalidade = "Online" if is_online else "Presencial"
     nome_tipo = (getattr(tipo, "nome", "") or "").strip() or modalidade
     sem_acento = "".join(c for c in unicodedata.normalize("NFKD", nome_tipo) if not unicodedata.combining(c))
-    title_parts.append("Acompanhamento" if sem_acento.casefold() == "acompanhamento" else f"EF - {nome_tipo}")
+    if sem_projeto(s):
+        # Evento sem projeto (17/12/2026): "{MUNICÍPIO} - {UF} - {Tipo} [{SETOR}]", SEM o prefixo "EF -" (o DFF
+        # reconhece formação pelo título). O número do encontro não entra: o tipo não é de formação. O ramo só roda
+        # com o setor próprio preenchido: o legado sem projeto mantém "EF - …".
+        title_parts = [" - ".join([*title_parts, nome_tipo]), f"[{s.gerencia.rotulo.upper()}]"]
+    else:
+        title_parts.append("Acompanhamento" if sem_acento.casefold() == "acompanhamento" else f"EF - {nome_tipo}")
 
     # 4. [NOME NA AGENDA segmento]: o da coleção; vazio, a coleção em maiúsculas; sem coleção, o projeto.
     # Combo (#2036; VIR-17 C): os nomes na ordem de `COMBOS_DE_PROJETOS`, não na das vagas; o que não é
@@ -200,6 +207,10 @@ def _build_payload(s: Solicitacao, *, enable_meet: bool = False) -> JsonDict:
         if tipo_nome:
             description_lines.append(f"🎯 Tipo: {tipo_nome}")
 
+    # Seção 3a: Setor do evento sem projeto (17/12/2026); o evento com projeto tem o setor no projeto.
+    if sem_projeto(s):
+        description_lines.append(f"🏢 Setor: {s.gerencia.rotulo}")
+
     # Seção 3b: Nº da formação (campo `encontro`; decisão do dono de 03/11/2026)
     encontro = (getattr(s, "encontro", "") or "").strip()
     if encontro:
@@ -250,6 +261,12 @@ def _build_payload(s: Solicitacao, *, enable_meet: bool = False) -> JsonDict:
         description_lines.append("👥 Equipe:")
         for equipe_line in equipe_parts:
             description_lines.append(f"  • {equipe_line}")
+
+    # Seção 6b: quem criou o evento sem projeto, e quando (17/12/2026). Nome de tela, nunca o login (CPF).
+    if sem_projeto(s) and _usuario is not None and s.created_at is not None:
+        criado_em = s.created_at.astimezone(fortaleza_tz).strftime("%d/%m/%Y")
+        description_lines.append("")
+        description_lines.append(f"🧾 Criado por {_usuario} em {criado_em}")
 
     # Seção 7: Links e Observações
     # LGPD arts. 6-III/33: `observacoes` é texto livre transferido ao Google — redige

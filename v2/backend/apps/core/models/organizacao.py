@@ -13,6 +13,7 @@ from datetime import date
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils import timezone
 
@@ -581,12 +582,33 @@ class TipoEvento(models.Model):
     nome = models.CharField(max_length=100, unique=True, db_index=True)
     descricao = models.TextField(blank=True)
     cor = models.CharField(max_length=7, blank=True, help_text="Cor hex (#RRGGBB)")
+    # Eventos sem projeto (17/12/2026): o TIPO diz se o evento leva projeto. Todo tipo de hoje exige (nada que existe
+    # muda); tipo de formação nunca deixa de exigir (`clean`; o serializer confere o nome na criação).
+    exige_projeto = models.BooleanField(
+        default=True,
+        db_default=True,
+        help_text=(
+            "Desmarcado: o evento deste tipo não leva projeto (visita, reunião) e é do setor de quem criou. Só quem "
+            "tem a capacidade de criar evento sem projeto cria. Presencial, Online e Workshop sempre levam projeto. "
+            "Só muda em tipo sem evento."
+        ),
+    )
 
     class Meta:  # type: ignore[misc]
         db_table = "core_tipo_evento"
         verbose_name = "Tipo de Evento"
         verbose_name_plural = "Tipos de Evento"
         ordering = ["nome"]
+
+    def clean(self) -> None:
+        """Tipo de formação (Presencial, Online, Workshop) sempre leva projeto: a Superintendência aprova pelo projeto
+        e o DFF reconhece a formação pelo título do evento (`services/evento_de_formacao`)."""
+        from apps.core.services.evento_de_formacao import eh_tipo_de_formacao
+
+        if not self.exige_projeto and eh_tipo_de_formacao(self.nome):
+            raise ValidationError(
+                {"exige_projeto": "Tipo de formação (Presencial, Online e Workshop) sempre leva projeto."}
+            )
 
     def __str__(self) -> str:
         return self.nome

@@ -58,6 +58,7 @@ EXPECTED_PUBLIC_POLICY_KEYS_SORTED: list[str] = [
     "access_solicitation_approvals",
     "access_travel",  # PR 7: Deslocamentos
     "create_solicitation",
+    "create_solicitation_without_project",  # Eventos sem projeto (17/12/2026): criar evento de tipo sem projeto
     "create_solicitation_without_purchase",  # PR 7: Nova Solicitação sem compra
     "execute_restricted_operations",  # PR 7: excluir plano de formações
     "import_availability_blocks",

@@ -228,6 +228,9 @@ ACCESS_POLICIES: Final[dict[str, frozenset[str]]] = {
     "execute_restricted_operations": frozenset({"execute_restricted_operations"}),
     # Nova Solicitação sem compra (regra da compra, 14/10/2026; 0 grupos no seed).
     "create_solicitation_without_purchase": frozenset({"create_solicitation_without_purchase"}),
+    # Criar evento de tipo sem projeto (eventos sem projeto, 17/12/2026; 0 grupos, fora dos pacotes): a Nova
+    # Solicitação libera o tipo sem projeto e o menu abre para quem só tem esta capacidade.
+    "create_solicitation_without_project": frozenset({"create_solicitation_without_project"}),
     # --- Integra (decisão do dono de 24/11/2026, Q9): composite, ver `_user_has_integra` ---
     # A capacidade vem dos pacotes DIRETORIA e SPE; a gerente da Superintendência entra pelo vínculo.
     "access_integra": frozenset({"access_integra"}),
@@ -404,6 +407,12 @@ class CanCreateSolicitationWithoutPurchase(_PolicyPermission):
     policy = "create_solicitation_without_purchase"
 
 
+class CanCreateSolicitationWithoutProject(_PolicyPermission):
+    """Criar evento de tipo sem projeto (17/12/2026): a capacidade de mesmo nome, ligada à função na tela Funções."""
+
+    policy = "create_solicitation_without_project"
+
+
 class CanAccessIntegra(_PolicyPermission):
     """Integra (protótipo, 24/11/2026): superusuário, pacotes DIRETORIA e SPE ou GERENTE vigente na Superintendência.
 
@@ -505,6 +514,8 @@ PUBLIC_POLICY_KEYS: Final[frozenset[str]] = frozenset(
         "access_travel",
         "execute_restricted_operations",
         "create_solicitation_without_purchase",
+        # Eventos sem projeto (17/12/2026): a Nova Solicitação libera o tipo sem projeto por esta policy.
+        "create_solicitation_without_project",
         # O DAT lota nas gerências comuns (17/10/2026): a tela de Usuários libera os campos de lotação.
         "manage_lotacao_comum",
         # Integra (24/11/2026): menu, rota e cartões do protótipo.
@@ -955,6 +966,7 @@ __all__ = [
     "CanAccessTravel",
     "CanExecuteRestrictedOperations",
     "CanCreateSolicitationWithoutPurchase",
+    "CanCreateSolicitationWithoutProject",
     "CanManageLotacaoComum",
     "CanAccessIntegra",
     "CanAccessIca",

@@ -167,6 +167,14 @@ vínculo de GERENTE dela (fora: 403), e só cria ou move para projeto desse alca
 (Controle e DAT) exclui qualquer uma (desde 14/12/2026), e a Apoio de Coordenação exclui o evento de outra
 pessoa que já está no Google, na gerência dela. As recusas do `perform_destroy` valem para todos.
 
+> **Evento sem projeto (17/12/2026)**: o `POST` (e o `lote`) aceita `create_solicitation` **ou**
+> `create_solicitation_without_project`, e o serializer exige a capacidade do **tipo** de cada evento. Tipo com
+> `exige_projeto=false` (item de `/api/lookup/tipos-evento/`; formação nunca) vai sem `projeto`, `projeto_2` e
+> `projeto_3`, com `gerencia` (id do setor; uma lotação vale sozinha) e nasce `aprovado`, do setor de quem criou, só
+> com quem criou. `GET /api/solicitacoes/?flow=SEM_PROJETO` é a 3ª lista da Pré-agenda. O JSON do evento ganha
+> `gerencia`, `gerencia_nome`, `sem_projeto` e `tipo_evento_exige_projeto`; `GET /api/me/` ganha `lotacoes`. Ver
+> [`evento-sem-projeto.spec.md`](./specs/backend/evento-sem-projeto.spec.md).
+
 > **PA-01 / fluxo**: o status inicial **não é sempre `pendente`**. `perform_create`
 > delega a `resolve_initial_status(projeto=..., sem_compra=...)` (`services/solicitacao_create.py`): se o
 > par município+projeto não tem compra que o libere e quem cria não é isento (superuser ou capacidade de

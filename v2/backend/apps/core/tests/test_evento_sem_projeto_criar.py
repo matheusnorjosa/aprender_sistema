@@ -145,13 +145,37 @@ class TestCriarSemProjeto:
         assert _erros(resposta)["municipio"] == ["Informe o município do evento."]
 
     @pytest.mark.parametrize("nome", ["Presencial", "Online", "Workshop", "workshop ", "ONLINE"])
-    def test_tipo_de_formacao_nunca_fica_sem_projeto(self, criadora, municipio, nome):
+    def test_tipo_de_formacao_nunca_fica_sem_projeto(self, criadora, setor, municipio, nome):
+        """A flag errada (acerto por fora do admin) não abre a Superintendência: a formação segue como tipo que leva
+        projeto, para quem tem a capacidade de sempre, e o evento sem projeto de formação não existe."""
+        com_papel(criadora, "COORDENADOR", setor)  # as duas capacidades: o erro é do projeto, não da permissão
         tipo = TipoEventoFactory(nome=nome, exige_projeto=False)
+
+        sem_projeto = _client(criadora).post(URL, _corpo(municipio, tipo, coordenador_acompanha=False), format="json")
+
+        assert sem_projeto.status_code == 400
+        assert _erros(sem_projeto)["projeto"] == ["Informe o projeto do evento."]
+        assert not Solicitacao.objects.exists()
+
+    def test_tipo_de_formacao_com_a_flag_errada_segue_criando_com_projeto(self, criadora, setor, municipio):
+        com_papel(criadora, "COORDENADOR", setor)
+        projeto = ProjetoFactory(gerencia=setor)
+        liberar_par(municipio, projeto)
+        tipo = TipoEventoFactory(nome="Presencial", exige_projeto=False)
+        corpo = _corpo(municipio, tipo, projeto=projeto.pk, coordenador_acompanha=False, encontro="3")
+
+        resposta = _client(criadora).post(URL, corpo, format="json")
+
+        assert resposta.status_code == 201, resposta.json()
+        assert resposta.json()["tipo_evento_exige_projeto"] is True
+        assert resposta.json()["sem_projeto"] is False
+
+    def test_quem_so_tem_a_capacidade_nova_nao_cria_formacao(self, criadora, municipio):
+        tipo = TipoEventoFactory(nome="Online", exige_projeto=False)
 
         resposta = _client(criadora).post(URL, _corpo(municipio, tipo), format="json")
 
-        assert resposta.status_code == 400
-        assert "tipo_evento" in _erros(resposta)
+        assert resposta.status_code == 403
         assert not Solicitacao.objects.exists()
 
     def test_so_quem_cria_participa(self, criadora, municipio, visita):

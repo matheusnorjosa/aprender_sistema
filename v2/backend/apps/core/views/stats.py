@@ -57,6 +57,7 @@ from apps.core.rbac.policies import (
 )
 from apps.core.serializers.openapi_critical_contract import HomeStatsResponseSerializer
 from apps.core.services.availability_service import cancelado_confirmado_q
+from apps.core.services.evento_sem_projeto import q_gerencia_do_evento_in
 from apps.core.services.solicitacao_approval import decisoes_impedidas
 from apps.core.services.solicitacao_scope import q_das_proprias
 
@@ -93,6 +94,7 @@ class HomeStatsView(APIView):
             user,
             "create_solicitation",  # Coordenador / Apoio / Gerente
             "manage_admin_registries",  # DAT (mantém paridade comportamental anterior)
+            "create_solicitation_without_project",  # evento sem projeto (17/12/2026): conta as próprias
         )
 
         # "Vê eventos cross-organização" — capabilities transversais.
@@ -149,7 +151,7 @@ class HomeStatsView(APIView):
             upcoming_qs = upcoming_qs.filter(Q(usuario=user) | Q(participations__usuario=user)).distinct()
         elif user_gerencias and Projeto.objects.filter(gerencia_id__in=user_gerencias).exists():
             # Coordenador / Apoio / Gerente: eventos da(s) gerência(s) vinculada(s).
-            upcoming_qs = upcoming_qs.filter(projeto__gerencia_id__in=user_gerencias)
+            upcoming_qs = upcoming_qs.filter(q_gerencia_do_evento_in(user_gerencias))
         else:
             # FAIL-SAFE: user sem capability global, sem Formador puro e sem
             # EquipeGerencia → nenhum evento. Fix #1284 — antes vazava globalmente. Devolve null

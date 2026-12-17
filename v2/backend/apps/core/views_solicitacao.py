@@ -53,6 +53,8 @@ from .serializers import SolicitacaoSerializer
 from .serializers.campos import ListaComTeto
 from .services.availability_service import coordenador_ocupante
 from .services.choque_horario import CASO_ONLINE
+from .services.evento_sem_projeto import CAPACIDADE as CAPACIDADE_SEM_PROJETO
+from .services.evento_sem_projeto import MSG_SO_QUEM_CRIA, q_gerencia_do_evento_in, sem_projeto
 from .services.solicitacao_approval import (
     approve_solicitacao,
     batch_approve_solicitacoes,
@@ -212,6 +214,9 @@ def _rebaixar_se_mudou_campo_material(
     no Google (`ERROR`, ou com `external_event_id`) e iria para aprovação por falta de compra o
     `perform_update` recusa antes de gravar. Devolve os campos que mudaram."""
     if solicitacao.status != "aprovado":
+        return []
+    # Evento sem projeto (17/12/2026): não há aprovação da Superintendência a refazer; ele segue aprovado.
+    if sem_projeto(solicitacao):
         return []
     if resolve_initial_status(projeto=solicitacao.projeto, sem_compra=sem_compra).status != "pendente":
         return []
@@ -539,7 +544,9 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         if self.action in actions_with_custom_permissions:
             return super().get_permissions()
         if self.action in ("create", "lote"):
-            return [HasPerm("create_solicitation")()]
+            # Eventos sem projeto (17/12/2026): quem só tem a capacidade nova também entra; o serializer confere a
+            # capacidade do TIPO de cada evento (403 para o tipo que a pessoa não pode criar).
+            return [HasPerm("create_solicitation") | HasPerm(CAPACIDADE_SEM_PROJETO)]
         if self.action in ["update", "partial_update"]:
             return [IsOwnerOrPrivileged()]
         if self.action == "destroy":
@@ -563,6 +570,7 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
                     "projeto_2",
                     "projeto_3",
                     "projeto__projeto_geral",
+                    "gerencia",
                     "coordenador",
                     "formador_avaliado",
                 )
@@ -585,6 +593,7 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
                 "projeto_2",
                 "projeto_3",
                 "projeto__gerencia",
+                "gerencia",
                 "coordenador",
                 "formador_avaliado",
             ).prefetch_related("participations__usuario")
@@ -615,7 +624,15 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         # PR15: Filtro por fluxo do projeto. Aceita vários, separados por vírgula: a tela de Aprovações
         # pede `SUPER,NAO_SUPER` (o NAO_SUPER pendente é o sem compra; pedido do dono, 03/11/2026).
         if flow:
-            qs = qs.filter(projeto__fluxo__in=flow.split(","))
+            fluxos = flow.split(",")
+            if "SEM_PROJETO" in fluxos:
+                # Eventos sem projeto (17/12/2026): a 3ª lista da Pré-agenda. A marca é o setor próprio preenchido,
+                # nunca `projeto__isnull` (o legado sem projeto dos importadores não entra).
+                qs = qs.filter(
+                    Q(projeto__fluxo__in=[f for f in fluxos if f != "SEM_PROJETO"]) | Q(gerencia__isnull=False)
+                )
+            else:
+                qs = qs.filter(projeto__fluxo__in=fluxos)
 
         # Histórico da fila de Aprovações (Aprovadas e Reprovadas): o SUPER, ou o que teve decisão de pessoa
         # (o NAO_SUPER sem compra que foi para aprovação), sem o NAO_SUPER auto-aprovado (03/11/2026).
@@ -626,12 +643,15 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
             # #1164: filtra por SETOR REAL (projeto.gerencia.nome_setor), não por
             # substring no nome do projeto — que fazia um projeto Fluir chamado
             # "Vidas ..." aparecer indevidamente em ?sector=Vidas.
-            qs = qs.filter(projeto__gerencia__nome_setor__iexact=sector)
+            qs = qs.filter(
+                Q(projeto__gerencia__nome_setor__iexact=sector)
+                | Q(projeto__isnull=True, gerencia__nome_setor__iexact=sector)
+            )
 
         # PR A: filtro por gerência (id) — o mesmo do resumo GCal da PreAgenda
         # (`_apply_common_filters`), para lista e KPIs contarem o mesmo conjunto.
         if gerencia_id and gerencia_id.isdecimal():  # isdigit() aceita "²", que int() rejeita
-            qs = qs.filter(projeto__gerencia_id=int(gerencia_id))
+            qs = qs.filter(q_gerencia_do_evento_in({int(gerencia_id)}))
 
         if date_from:
             try:
@@ -724,6 +744,11 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
             (coordenador responsável, `InitialStatusDecision`)
         """
         projeto = serializer.validated_data.get("projeto")
+        if serializer.validated_data.get("gerencia") is not None:
+            # Evento sem projeto (17/12/2026): só o serializer o deixa chegar aqui (tipo sem projeto, capacidade e setor
+            # conferidos). O setor já está entre os vínculos de quem cria (a restrita da Superintendência também) e o
+            # responsável é quem cria: não há projeto para o escopo, nem coordenador a resolver, nem compra.
+            return self.request.user, resolve_initial_status(projeto=None, sem_projeto=True)
         # PR 9: o projeto tem que ser de uma gerência onde quem cria tem papel G/C/A.
         self._assert_projeto_na_gerencia(projeto)
         self._assert_projeto_no_alcance_da_aprovadora(projeto)
@@ -732,6 +757,15 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         coordenador = self._resolver_coordenador_responsavel(serializer.validated_data.get("coordenador"), projeto)
         sem_compra = getattr(serializer, "par_sem_compra", False)
         return coordenador, resolve_initial_status(projeto=projeto, sem_compra=sem_compra)
+
+    def _so_quem_cria(self, extra_participants):
+        """Evento sem projeto (17/12/2026), 1ª versão: só quem cria participa. Formador ou coordenador escolhido (por id
+        ou e-mail) é 400 no campo `extra_participants`; listas vazias não pedem nada."""
+        if isinstance(extra_participants, dict) and any(
+            extra_participants.get(chave)
+            for chave in ("formador_ids", "formador_emails", "coord_acompanha_ids", "coord_acompanha_emails")
+        ):
+            raise serializers.ValidationError({"extra_participants": [MSG_SO_QUEM_CRIA]})
 
     def _gravar_evento(self, serializer, extra_participants, coordenador, initial_status):
         """Grava o evento e as Participation. Requer transação aberta (a checagem de agenda vem depois).
@@ -742,6 +776,8 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         from .services.avaliacao_formador import validar_avaliacao_formador
 
         # ASQ-002: status inicial decidido em camada de serviço (não no model.save()).
+        if serializer.validated_data.get("gerencia") is not None:
+            self._so_quem_cria(extra_participants)
         instance = serializer.save(usuario=self.request.user, status=initial_status.status, coordenador=coordenador)
 
         # PR15: Processar extra_participants
@@ -771,7 +807,15 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         `confirmados`: os choques de horário confirmados na criação (RD-01), em `details.alertas_confirmados`.
         """
         details: dict[str, Any] | None = None
-        if initial_status.reason == "sem_compra":
+        if initial_status.reason == "sem_projeto":
+            # Evento sem projeto (17/12/2026): nasce aprovado, do setor de quem criou; a marca fica no registro.
+            details = {
+                "solicitacao_id": instance.id,
+                "projeto_id": None,
+                "sem_projeto": True,
+                "gerencia_id": instance.gerencia_id,
+            }
+        elif initial_status.reason == "sem_compra":
             details = {"solicitacao_id": instance.id, "projeto_id": instance.projeto_id, "sem_compra": True}
         elif initial_status.status == "aprovado":
             details = {
@@ -1087,6 +1131,8 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         from .services.solicitacao_availability import enforce_solicitacao_availability
 
         instance = serializer.instance
+        if sem_projeto(instance):
+            self._so_quem_cria(self.request.data.get("extra_participants", {}))
 
         # Mover para outro projeto: ele tem que ser de uma gerência onde quem edita tem papel G/C/A
         # (PR 9) e, para a aprovadora, do alcance dela (regra do dono, 30/09). O EditSolicitacaoPage
@@ -1492,6 +1538,7 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
             "projeto_2_nome": instance.projeto_2.nome if instance.projeto_2 else None,
             "projeto_3_id": instance.projeto_3_id,
             "projeto_3_nome": instance.projeto_3.nome if instance.projeto_3 else None,
+            "gerencia_id": instance.gerencia_id,
             "tipo_evento_id": instance.tipo_evento_id,
             "inicio": instance.inicio.isoformat() if instance.inicio else None,
             "fim": instance.fim.isoformat() if instance.fim else None,

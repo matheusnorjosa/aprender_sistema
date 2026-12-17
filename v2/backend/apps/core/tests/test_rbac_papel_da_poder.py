@@ -309,10 +309,10 @@ class TestTravas:
         migration.forwards(django_apps, None)
         assert not PermissaoFuncional.objects.filter(codename="approve_solicitation_batch").exists()
 
-    def test_seed_tem_18_itens(self):
-        """17 depois do PR 8; +1 `access_integra` (Integra, 24/11/2026)."""
+    def test_seed_tem_19_itens(self):
+        """17 depois do PR 8; +1 `access_integra` (24/11/2026); +1 `create_solicitation_without_project` (17/12/2026)."""
         _validate_seed()
-        assert len(FUNCTIONAL_PERMISSIONS_SEED) == 18
+        assert len(FUNCTIONAL_PERMISSIONS_SEED) == 19
 
     def test_approve_solicitation_batch_nao_existe(self):
         assert "approve_solicitation_batch" not in {i.codename for i in FUNCTIONAL_PERMISSIONS_SEED}

@@ -19,6 +19,7 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.request import Request
 
 from apps.core.models import Solicitacao
+from apps.core.services.evento_sem_projeto import q_gerencia_do_evento_in
 from apps.core.services.solicitacao_projetos import q_tem_projeto
 
 
@@ -103,7 +104,7 @@ def _apply_common_filters(qs: QuerySet[Solicitacao], request: Request) -> QueryS
     - date_from (YYYY-MM-DD): início >= date_from
     - date_to (YYYY-MM-DD): início <= date_to
     - sector: nome de um dos projetos do evento (icontains; #2036, as duas vagas)
-    - gerencia_id: projeto__gerencia_id (o mesmo filtro da lista `/solicitacoes/`)
+    - gerencia_id: o setor do evento, do projeto ou do próprio evento sem projeto (o mesmo filtro da lista `/solicitacoes/`)
     - q: busca em múltiplos campos
     - status: filtra por gcal_status (NONE/PENDING/PUBLISHED/ERROR)
     """
@@ -132,7 +133,7 @@ def _apply_common_filters(qs: QuerySet[Solicitacao], request: Request) -> QueryS
     # PR A: filtro por gerência (id), igual ao da lista da PreAgenda.
     gerencia_id = request.query_params.get("gerencia_id")
     if gerencia_id and gerencia_id.isdecimal():  # isdigit() aceita "²", que int() rejeita
-        qs = qs.filter(projeto__gerencia_id=int(gerencia_id))
+        qs = qs.filter(q_gerencia_do_evento_in({int(gerencia_id)}))
 
     # Filtro por gcal_status
     gcal_status_filter = request.query_params.get("status")

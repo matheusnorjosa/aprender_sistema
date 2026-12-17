@@ -130,6 +130,7 @@ Estado após `0080_redistribute_view_all_availability` (2026-04-28, que substitu
 | `access_integra` | Diretoria (pacotes `DIRETORIA` e `SPE`, D32) | Abrir a Integra (protótipo do ICA e do Semáforo, dados simulados). A gerente da Superintendência entra pela policy composta `access_integra`, pelo vínculo GERENTE vigente, sem a capacidade (D32) |
 | `approve_solicitation` | — (pacote `ADMIN_OPERACIONAL` e `CONTROLE`, vínculo EQUIPE/GERENTE; D25/D26) | Aprovação final (PA-02). O GERENTE vigente na gerência `SUPERINTENDENCIA` aprova pela base `gerente_superintendencia` de `solicitation_approval_basis`, sem a capacidade (D18) |
 | `create_solicitation` | — (papel COORDENADOR, APOIO ou GERENTE vigente, D23) | Quem cria pedido de evento |
+| `create_solicitation_without_project` | — (sem grupo, fora de todo pacote e direito de papel: o superusuário a liga a uma função na tela Funções) | Criar evento de tipo sem projeto (visita, reunião), do setor de quem cria, aprovado e sem formadores (17/12/2026). Capacidade de EVENTO (`CAPACIDADES_DE_EVENTO`): não é poder administrativo |
 | `create_solicitation_without_purchase` | — (pacote `ADMIN_OPERACIONAL`, D25) | Isenção da regra da compra ao criar/editar evento |
 | `edit_solicitation_as_owner_or_privileged` | — (papel COORDENADOR, APOIO ou GERENTE vigente, D23) | Edição da própria solicitação ou de qualquer com privilégio |
 | `execute_restricted_operations` | — (pacote `ADMIN_OPERACIONAL`, D25) | Operações irreversíveis (bloqueio executivo) |

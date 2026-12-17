@@ -349,3 +349,65 @@ class TestAprovadoraRestritaDaSuperintendencia:
         com_papel(restrita, "GERENTE", mundo["a"])
 
         assert EscritaEmSolicitacao(restrita).no_escopo(mundo["evento"])
+
+
+class TestListasEPaineis:
+    def test_meus_eventos_traz_o_setor_e_a_marca(self, mundo):
+        corpo = _client(mundo["pessoas"]["criadora"]).get("/api/me/events/").json()
+
+        linha = next(item for item in corpo["results"] if item["id"] == mundo["evento"].pk)
+        assert (linha["sem_projeto"], linha["gerencia_nome"], linha["projeto_nome"]) == (True, "Setor A", None)
+        assert linha["meu_papel"] == "criei_participo"
+
+    def test_meus_eventos_da_gestora_mostra_o_do_setor(self, mundo):
+        corpo = _client(mundo["pessoas"]["gerente_a"]).get("/api/me/events/").json()
+
+        assert [i["id"] for i in corpo["results"]] == [mundo["evento"].pk]
+        assert corpo["results"][0]["meu_papel"] == "setor"
+
+    def test_painel_conta_o_evento_no_setor_dele(self, mundo):
+        ProjetoFactory(gerencia=mundo["b"])
+        SolicitacaoFactory(
+            projeto=ProjetoFactory(gerencia=mundo["b"]), inicio=INICIO, fim=FIM, status="aprovado",
+            tipo_evento=TipoEventoFactory(nome="Reuniao do painel"),
+        )  # fmt: skip
+
+        corpo = _client(mundo["pessoas"]["superusuario"]).get("/api/dashboard/overview/").json()
+
+        assert {i["gerencia"]: i["quantidade"] for i in corpo["por_gerencia"]} == {"Setor A": 1, "Setor B": 1}
+        assert corpo["por_fluxo"] == [{"fluxo": "NAO_SUPER", "quantidade": 1}]
+
+    def test_home_conta_os_proximos_eventos_do_setor_da_gestora(self, mundo):
+        ProjetoFactory(gerencia=mundo["a"])  # a Home só conta a gerência que tem projeto
+        SolicitacaoFactory(
+            projeto=ProjetoFactory(gerencia=mundo["a"]), inicio=INICIO, fim=FIM, status="aprovado",
+            tipo_evento=TipoEventoFactory(nome="Reuniao da home"),
+        )  # fmt: skip
+
+        corpo = _client(mundo["pessoas"]["gerente_a"]).get("/api/stats/home/").json()
+
+        assert corpo["upcoming_events"] == 2  # o evento com projeto e o sem projeto do mesmo setor
+
+    def test_home_mostra_minhas_solicitacoes_a_quem_so_cria_sem_projeto(self, mundo):
+        corpo = _client(mundo["pessoas"]["criadora"]).get("/api/stats/home/").json()
+
+        assert corpo["my_requests"] == 1
+
+
+class TestDisponibilidadeDeQuemSoCriaSemProjeto:
+    def test_consulta_a_propria_agenda_e_nao_a_dos_outros(self, mundo):
+        criadora, outra = mundo["pessoas"]["criadora"], mundo["pessoas"]["coordenadora_a"]
+        corpo = {"usuarios_ids": [criadora.pk], "inicio": "2027-05-12T12:00:00Z", "fim": "2027-05-12T15:00:00Z"}
+
+        propria = _client(criadora).post("/api/availability/check-many/", corpo, format="json")
+        alheia = _client(criadora).post(
+            "/api/availability/check-many/", {**corpo, "usuarios_ids": [outra.pk]}, format="json"
+        )
+        check = _client(criadora).get(
+            "/api/availability/check/",
+            {"usuario_id": criadora.pk, "inicio": "2027-05-12T12:00:00Z", "fim": "2027-05-12T15:00:00Z"},
+        )
+
+        assert propria.status_code == 200, propria.json()
+        assert alheia.status_code == 403
+        assert check.status_code == 200, check.json()

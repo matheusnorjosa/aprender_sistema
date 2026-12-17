@@ -214,8 +214,27 @@ class ProjetoAdmin(admin.ModelAdmin):
     list_filter = ("fluxo", "ativo")
 
 
+class TipoEventoAdminForm(forms.ModelForm):  # type: ignore[type-arg]
+    """Eventos sem projeto (17/12/2026): o tipo de formação nunca deixa de exigir projeto (`TipoEvento.clean`, que o
+    form chama) e a marca `exige_projeto` só muda em tipo que ainda não tem evento: com evento, ela reescreveria o que
+    o tipo significa para eventos já criados."""
+
+    class Meta:  # type: ignore[misc]
+        model = TipoEvento
+        fields = "__all__"
+
+    def clean(self) -> dict[str, Any]:
+        cleaned: dict[str, Any] = super().clean() or {}
+        if self.instance.pk and "exige_projeto" in self.changed_data and self.instance.solicitacoes.exists():
+            self.add_error(
+                "exige_projeto", "Já existe evento deste tipo: a marca só muda em tipo sem evento. Crie outro tipo."
+            )
+        return cleaned
+
+
 class TipoEventoAdmin(admin.ModelAdmin):
-    list_display = ("nome", "cor", "descricao")
+    form = TipoEventoAdminForm
+    list_display = ("nome", "exige_projeto", "cor", "descricao")
     search_fields = ("nome", "descricao")
     list_filter = ()
 

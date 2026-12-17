@@ -1,7 +1,7 @@
 ---
 title: Disponibilidade (serviço)
 status: canonical
-last_verified: 2026-12-14
+last_verified: 2026-12-17
 verified_at_commit: 9aa0431399a91190cf20b9813eb9c4d7ef1e0020
 sources_of_truth:
   - v2/backend/apps/core/services/availability_service.py
@@ -63,6 +63,8 @@ O coração é um **serviço puro, sem efeitos colaterais** (`check_conflicts`):
 - **Quem um evento existente ocupa** (decisão do dono, 05/10/2026; SSOT `ocupa_agenda_q` em `availability_service.py`): a pessoa é FORMADORA ou coordenadora além da responsável no evento (`participations__role__in=ENFORCED_ROLES`: FORMADOR e, desde 03/11/2026, COORD_ACOMPANHA), **ou** é a coordenadora responsável (`coordenador`; sem FK, quem criou) e o evento tem `coordenador_acompanha=True`. Ser quem criou não ocupa mais (antes `Q(usuario=usuario)` ocupava sempre), nem o papel COORDENADOR. `CONVIDADO` segue fora (achado M08-07, PR #1794). O predicado é **único**: `ocupa_agenda_q` (evento existente) e `coordenador_ocupante` (evento novo) vivem lado a lado e o guard importa os dois, então criar, editar, aprovar, lote, `check`/`check-many` e o importador de eventos usam a mesma regra.
 - **Idempotência/cache**: `check_conflicts` é cacheado por **300 s fixos** (`availability_service.py` passa `timeout=300` explícito ao decorator) com chave versionada por usuário e prefixo `availability_check:v2:` (o `v2` entrou em 02/10/2026 junto com `CheckResult.warnings`, para não servir objeto guardado antes do deploy, sem o campo; `test_cache_availability.py::test_resultado_guardado_na_chave_antiga_nao_e_lido`); mudanças nos dados do usuário fazem `invalidate_availability_cache(usuario_id)` bumpar a versão (miss natural, sem scan de Redis). A chave leva também os parâmetros vigentes (`parametros_disponibilidade()`: Buffer e teto de horas), então salvar Configurações já vale na consulta seguinte, sem esperar os 300 s (auditoria UX 30/09, rodada 4; `test_config_api.py::test_config_buffer_salvo_vale_ja_na_checagem_consultiva_com_cache`). O **jitter ≤30 s** de `cache_utils._ttl_with_jitter()` só se aplica quando `timeout=None` — hoje isso vale apenas para a grade mensal (`MonthlyAvailabilityView`), **não** para o check de conflitos. O endpoint de lote não usa cache: chama `check_conflicts_uncached` (`AvailabilityCheckManyView`).
 - **CP-03 (timezone Fortaleza)** e configuração via `config_service.get_cfg("availability", ...)` com fallback para `settings` — limites são **configuráveis**, não hardcoded.
+
+- **Evento sem projeto (17/12/2026)**: ocupa a agenda de quem criou (responsável com `coordenador_acompanha=True`; a Grade mostra "E") e o motor de conflito vale, mas **não conta na CH** (`horas_formacao.ocupacoes_aprovadas` exclui `gerencia` preenchida: nem a CH da Grade e do painel de Equipe, nem o ranking de formadores). O evento sem projeto, de qualquer lado, **barra** o choque de horário (`caso_de_aviso` não vê projeto). `check` e `check-many` aceitam quem só tem `create_solicitation_without_project`, só para a **própria** agenda. Ver [`evento-sem-projeto.spec.md`](./evento-sem-projeto.spec.md).
 
 ## API / Interface
 

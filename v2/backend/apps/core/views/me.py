@@ -93,6 +93,7 @@ class MeEventsListView(generics.ListAPIView):
             "projeto_3",
             "projeto__projeto_geral",
             "projeto__gerencia",
+            "gerencia",
             "coordenador",
             "formador_avaliado",
         ).prefetch_related(

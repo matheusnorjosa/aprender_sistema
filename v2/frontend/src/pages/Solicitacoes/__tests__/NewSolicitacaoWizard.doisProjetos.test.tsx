@@ -203,7 +203,6 @@ describe('buildSolicitacaoPayload — o 2º projeto', () => {
     encontro: '',
     segmento: '',
     observacoes: '',
-    local: '',
     isOnline: false,
     formadorIds: [],
     coordenadorResponsavelId: null,

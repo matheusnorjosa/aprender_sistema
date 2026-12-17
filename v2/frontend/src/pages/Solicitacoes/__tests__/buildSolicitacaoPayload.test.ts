@@ -19,7 +19,6 @@ const base = {
   encontro: '',
   segmento: '',
   observacoes: '',
-  local: '',
   isOnline: false,
   formadorIds: [10],
   coordenadorResponsavelId: null as number | null,
@@ -68,8 +67,10 @@ describe('buildSolicitacaoPayload', () => {
     expect(nao.formador_avaliado).toBeNull();
   });
 
-  it('não manda o campo livre "tipo" (saiu da tela, 17/12/2026): o evento novo nasce sem ele', () => {
-    expect(buildSolicitacaoPayload(base)).not.toHaveProperty('tipo');
+  it('não manda os campos livres "tipo" e "local" (saíram da tela, 17/12/2026): o evento novo nasce sem eles', () => {
+    const p = buildSolicitacaoPayload(base);
+    expect(p).not.toHaveProperty('tipo');
+    expect(p).not.toHaveProperty('local');
   });
 
   it('mantém o contrato existente (municipio/projeto/tipo_evento + datas UTC)', () => {

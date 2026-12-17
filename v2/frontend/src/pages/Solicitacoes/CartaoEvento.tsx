@@ -5,7 +5,8 @@
  * (`HorarioDoEvento`: Data | Início | Fim; Formadores | Coordenador(es), com "vai
  * acompanhar?"; a pergunta de avaliar o formador) e "+ horário" (decisão do dono, 03/11/2026: cada
  * horário vira um evento separado no Google; o que fica fora dos horários se preenche uma vez). Por
- * fim, Tipo | Segmento | Local do Evento | Evento online, e Observações, sempre à vista (14/12/2026).
+ * fim, Segmento | Evento online, e Observações, sempre à vista (14/12/2026; sem os campos livres Tipo e
+ * Local do Evento desde 17/12/2026).
  * No celular os campos empilham; nenhuma linha passa da largura da tela.
  *
  * Controlado: os dados vêm da página (`dados`) e cada mudança volta por `onChange` (o que é do
@@ -619,15 +620,6 @@ export default function CartaoEvento({
                 placeholder="Ex: Fundamental I, Fundamental II"
                 value={dados.segmento}
                 onChange={(e: ChangeEvent<HTMLInputElement>) => mudar({ segmento: e.target.value })}
-              />
-            </Form.Item>
-          </div>
-          <div className="min-w-0">
-            <Form.Item label="Local do Evento" name="local" rules={[{ max: 300, message: 'Máximo 300 caracteres' }]}>
-              <Input
-                placeholder="Ex: Escola Municipal X, Sala 5 / Secretaria de Educação"
-                value={dados.local}
-                onChange={(e: ChangeEvent<HTMLInputElement>) => mudar({ local: e.target.value })}
               />
             </Form.Item>
           </div>

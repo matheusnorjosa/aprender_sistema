@@ -266,12 +266,15 @@ describe('NewSolicitacaoWizard - página única com um cartão de evento (28/10/
     expect(within(cartao).getByTestId('coordenadores-picker')).toBeInTheDocument();
     expect(within(cartao).getByRole('radiogroup', { name: /vai acompanhar o evento/ })).toBeInTheDocument();
     // Os campos opcionais ficam à vista, sem seção recolhida (14/12/2026).
-    for (const rotulo of ['Segmento', 'Local do Evento', 'Observações', 'Evento online (Google Meet)']) {
+    for (const rotulo of ['Segmento', 'Observações', 'Evento online (Google Meet)']) {
       expect(within(cartao).getByLabelText(rotulo).closest('.ant-collapse, [hidden], [aria-hidden="true"]')).toBeNull();
     }
-    // O campo livre "Tipo" saiu da tela (17/12/2026): nada o lia; quem decide o tipo é o "Tipo de Evento".
+    // Os campos livres "Tipo" e "Local do Evento" saíram da tela (17/12/2026): nada os lia (o tipo do evento é o
+    // "Tipo de Evento"; o Google leva só o município).
     expect(within(cartao).queryByLabelText('Tipo')).not.toBeInTheDocument();
     expect(within(cartao).queryByPlaceholderText('Ex: evento, reunião')).not.toBeInTheDocument();
+    expect(within(cartao).queryByLabelText('Local do Evento')).not.toBeInTheDocument();
+    expect(within(cartao).queryByPlaceholderText(/Escola Municipal X/)).not.toBeInTheDocument();
     // O Segmento diz que vai para o título do evento no Google (`gcal/payload.py`).
     expect(within(cartao).getByLabelText('Segmento')).toHaveAccessibleDescription('Aparece no título do evento no Google.');
 
@@ -306,7 +309,6 @@ describe('NewSolicitacaoWizard - página única com um cartão de evento (28/10/
 
     const opcionais = screen.getByLabelText('Segmento').closest('.xl\\:grid-cols-4');
     expect(opcionais).toHaveClass('grid', 'grid-cols-1', 'md:grid-cols-2');
-    expect(opcionais).toContainElement(screen.getByLabelText('Local do Evento'));
     expect(opcionais).toContainElement(screen.getByLabelText('Evento online (Google Meet)'));
     expect(Array.from(opcionais!.children).every((c) => c.classList.contains('min-w-0'))).toBe(true);
   });

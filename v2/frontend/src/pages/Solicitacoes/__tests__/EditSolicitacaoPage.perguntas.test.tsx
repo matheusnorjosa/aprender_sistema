@@ -148,17 +148,19 @@ describe('EditSolicitacaoPage — responsável e perguntas', { timeout: 20000 },
     expect(payload.formador_avaliado).toBe(99);
   });
 
-  test('o campo livre "Tipo" saiu da tela e o valor antigo fica: o salvar não manda `tipo`', async () => {
-    getSolicitacaoMock.mockResolvedValue(makeSolic({ tipo: 'evento' }));
+  test('os campos livres "Tipo" e "Local do Evento" saíram da tela e o valor antigo fica: o salvar não manda `tipo` nem `local`', async () => {
+    getSolicitacaoMock.mockResolvedValue(makeSolic({ tipo: 'evento', local: 'Escola X' }));
     renderPage();
     await screen.findByText('Ana Coordenadora (responsável)');
     expect(screen.queryByLabelText('Tipo')).not.toBeInTheDocument();
     expect(screen.queryByPlaceholderText('Ex: evento, reunião')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Local do Evento')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Segmento')).toHaveAccessibleDescription('Aparece no título do evento no Google.');
     fireEvent.click(screen.getByRole('button', { name: /Salvar Alterações/ }));
     await waitFor(() => expect(updateSolicitacaoMock).toHaveBeenCalled());
     // PATCH parcial: sem a chave, o servidor não mexe no valor gravado (`test_solicitacao_edit.py`).
     expect(updateSolicitacaoMock.mock.calls[0][1]).not.toHaveProperty('tipo');
+    expect(updateSolicitacaoMock.mock.calls[0][1]).not.toHaveProperty('local');
   });
 
   test('evento antigo sem resposta de avaliar: "Não informado" e salva sem obrigar', async () => {

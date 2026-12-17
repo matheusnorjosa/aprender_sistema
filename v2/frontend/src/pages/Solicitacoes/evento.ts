@@ -105,7 +105,6 @@ export interface FormDataType {
   encontro: string;
   segmento: string;
   observacoes: string;
-  local: string;
   // PR19: Modalidade online/presencial
   is_online: boolean;
 }
@@ -122,7 +121,6 @@ export const ORDEM_DO_CARTAO = [
   'municipio',
   'horarios',
   'segmento',
-  'local',
   'is_online',
   'observacoes',
 ];
@@ -164,7 +162,6 @@ export const FORM_INICIAL: FormDataType = {
   encontro: '',
   segmento: '',
   observacoes: '',
-  local: '',
   is_online: false,
 };
 

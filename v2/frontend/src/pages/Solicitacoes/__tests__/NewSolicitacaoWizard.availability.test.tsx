@@ -345,7 +345,7 @@ describe('NewSolicitacaoWizard — aviso antecipado de disponibilidade (#1452)',
     expect(screen.getByRole('alert')).toHaveTextContent('Evento 1: Não é possível criar o evento: Bruno Formador');
     await waitFor(() => expect(criar()).toBeDisabled());
 
-    fireEvent.change(screen.getByLabelText('Local do Evento'), { target: { value: 'Escola X' } });
+    fireEvent.change(screen.getByLabelText('Observações'), { target: { value: 'Escola X' } });
     fireEvent.click(screen.getByTestId('cb-tipo'));
     expect(screen.getByText('Não é possível criar o evento')).toBeInTheDocument();
     expect(criar()).toBeDisabled();
@@ -387,7 +387,6 @@ describe('NewSolicitacaoWizard — aviso antecipado de disponibilidade (#1452)',
       tipo_evento: 789,
       coordenador: 7,
       coordenador_acompanha: false,
-      local: '',
       is_online: false,
       extra_participants: { formador_ids: [99] },
     });
@@ -463,7 +462,7 @@ describe('NewSolicitacaoWizard — aviso antecipado de disponibilidade (#1452)',
     expect(screen.queryByText('Não é possível criar o evento')).not.toBeInTheDocument();
     await waitFor(() => expect(criar()).toBeDisabled());
     // Mudar o que não pesa no choque não perde a caixa.
-    fireEvent.change(screen.getByLabelText('Local do Evento'), { target: { value: 'Escola X' } });
+    fireEvent.change(screen.getByLabelText('Observações'), { target: { value: 'Escola X' } });
     expect(confirmo()).toBeInTheDocument();
 
     expect(screen.getByText('com problema')).toBeInTheDocument();

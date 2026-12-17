@@ -1153,7 +1153,6 @@ class TestSolicitacaoEditCompraEligibility:
             "encontro": None,
             "segmento": None,
             "observacoes": "",
-            "local": "Local Original",
             "is_online": False,
             "extra_participants": {"formador_ids": [formador.id]},
             # A tela manda a resposta: com formador avaliável a pergunta passa a valer (05/10/2026).
@@ -1199,6 +1198,26 @@ class TestSolicitacaoEditCompraEligibility:
         sol.refresh_from_db()
         assert sol.tipo == "Formação presencial"
         assert sol.inicio.isoformat() == "2027-03-10T13:00:00+00:00"  # a edição valeu: só o `tipo` ficou
+
+    def test_patch_da_tela_sem_a_chave_local_preserva_o_valor_antigo(
+        self, api_client, usuario_owner, municipio, projeto, tipo_evento
+    ):
+        """O campo livre `local` ("Local do Evento") também saiu da tela (17/12/2026), com a coluna e os dados
+        antigos no lugar: o PATCH da edição não manda a chave, e o servidor não a apaga nem a muda."""
+        sol = self._solicitacao_com_data_fixa(usuario_owner, municipio, projeto, tipo_evento)
+        sol.local = "Escola Municipal X, Sala 5"
+        sol.save(update_fields=["local"])
+        api_client.force_authenticate(user=usuario_owner)
+
+        payload = self._payload_da_tela(sol, self._formador_livre(projeto.gerencia))
+        assert "local" not in payload  # o payload é o que a tela manda hoje
+        response = api_client.patch(f"/api/solicitacoes/{sol.id}/", payload, format="json")
+
+        assert response.status_code == status.HTTP_200_OK, response.data
+        assert response.data["local"] == "Escola Municipal X, Sala 5"
+        sol.refresh_from_db()
+        assert sol.local == "Escola Municipal X, Sala 5"
+        assert sol.inicio.isoformat() == "2027-03-10T13:00:00+00:00"  # a edição valeu: só o `local` ficou
 
     def test_put_com_o_mesmo_par_nao_exige_compra(self, api_client, usuario_owner, municipio, projeto, tipo_evento):
         """O mesmo vale para PUT: par igual não é reatribuição."""

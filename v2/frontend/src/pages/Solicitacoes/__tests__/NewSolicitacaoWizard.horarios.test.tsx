@@ -283,7 +283,6 @@ describe('NewSolicitacaoWizard — "+ horário" (03/11/2026)', { timeout: 60000 
       encontro: '4',
       segmento: '',
       observacoes: '',
-      local: '',
       isOnline: false,
       avaliar: null,
     };
@@ -533,7 +532,6 @@ describe('NewSolicitacaoWizard — "+ horário" (03/11/2026)', { timeout: 60000 
       encontro: '',
       segmento: '',
       observacoes: '',
-      local: '',
       isOnline: false,
       avaliar: null,
     };

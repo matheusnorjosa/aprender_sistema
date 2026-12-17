@@ -185,7 +185,6 @@ export interface SolicitacaoPayload {
   inicio?: string;
   fim?: string;
   observacoes?: string | null;
-  local?: string | null;
   is_online?: boolean;
   extra_participants?: ExtraParticipantsPayload;
 }

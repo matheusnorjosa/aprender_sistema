@@ -72,6 +72,8 @@ EXPECTED_PERMISSIONS: dict[str, tuple[str, object]] = {
     "reject": ("class", CanAccessSolicitationApprovals),
     "batch_approve": ("class", CanAccessSolicitationApprovals),
     "batch_reject": ("class", CanAccessSolicitationApprovals),
+    # 17/12/2026: reenviar a reprovada por pessoa. Mesmo gate da edição; o serviço ainda exige quem criou ou responde.
+    "reenviar": ("class", IsOwnerOrPrivileged),
     # #1656 Feature 2: GCal actions compõem `CanUseGcal | CanPublishSetorSolicitacao`
     # (Apoio de Coordenação publica escopado por setor) → resolvem para DRF OR.
     # PR B1 (decisão 5): a prévia (leitura) também abre para a aprovadora, via a policy

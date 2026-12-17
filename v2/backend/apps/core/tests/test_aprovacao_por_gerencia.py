@@ -226,9 +226,10 @@ def test_lista_da_aprovadora_tem_teto_de_queries(g1, outra_gerencia, django_asse
     # `decisao_impedida` (PR 10: contas alteradas, ids da página, edições) e, desde 27/10, as 5 de
     # `pode_excluir` (aprovação da página e o alcance de escrita da restrita, uma vez por request).
     # Desde 03/11 (sem compra), +2 de `sem_compra` (par de hoje e marca de origem) e +2 do escopo da
-    # restrita em `decisao_impedida` (`fora_do_escopo`). Teto 20 dá folga sem esconder um N+1 (1 query
-    # por linha estouraria: 5 linhas).
-    with django_assert_max_num_queries(20):
+    # restrita em `decisao_impedida` (`fora_do_escopo`). Desde 17/12, +1 da marca da pendente reenviada (uma
+    # consulta de AuditLog para a página; as outras duas só correm se houver reenviada). Teto 21 dá folga sem
+    # esconder um N+1 (1 query por linha estouraria: 5 linhas).
+    with django_assert_max_num_queries(21):
         resp = client.get("/api/solicitacoes/?flow=SUPER&status=pendente")
 
     assert resp.status_code == 200

@@ -200,19 +200,37 @@ export async function approveSolicitacao(
 }
 
 /**
- * Reprova uma solicitação pendente.
+ * Reprova uma solicitação pendente. O motivo é obrigatório (o servidor responde 400 sem ele): quem pediu o evento o
+ * lê em Meus Eventos para corrigir.
  *
  * @param id - ID da solicitação
- * @param reason - Motivo/justificativa (opcional)
+ * @param justificativa - O motivo da reprovação (até 500 caracteres)
  */
-export async function rejectSolicitacao(id: ID, reason: string = ''): Promise<Solicitacao> {
+export async function rejectSolicitacao(id: ID, justificativa: string): Promise<Solicitacao> {
   const result = await fetchAPI<Solicitacao>(`/solicitacoes/${id}/reject/`, {
     method: 'PATCH',
-    body: JSON.stringify(reason ? { reason } : {}),
+    body: JSON.stringify({ justificativa }),
   });
   syncChannel.publish('solicitacoes', { action: 'rejected' });
   syncChannel.publish('aprovacoes', { action: 'changed' });
   return result;
+}
+
+/**
+ * Devolve para aprovação a solicitação reprovada por decisão de pessoa, depois de corrigida (17/12/2026). Só quem
+ * criou o evento ou é o coordenador responsável; o evento volta a `pendente` e a reprovação fica no histórico.
+ *
+ * @param id - ID da solicitação
+ * @param confirmarAlertas - Chaves dos choques de horário confirmados (RD-01)
+ */
+export async function reenviarSolicitacao(id: ID, confirmarAlertas: string[] = []): Promise<Solicitacao> {
+  const result = await fetchAPI<{ solicitacao: Solicitacao }>(`/solicitacoes/${id}/reenviar/`, {
+    method: 'POST',
+    body: JSON.stringify(comConfirmacao(confirmarAlertas)),
+  });
+  syncChannel.publish('solicitacoes', { action: 'resubmitted' });
+  syncChannel.publish('aprovacoes', { action: 'changed' });
+  return result.solicitacao;
 }
 
 /**
@@ -383,14 +401,15 @@ export async function approveSolicitacoesBatch(
 }
 
 /**
- * Reprovar múltiplas solicitações em lote.
+ * Reprovar múltiplas solicitações em lote. O motivo é obrigatório e é o mesmo para todas.
  *
  * @param ids - IDs das solicitações a reprovar
+ * @param justificativa - O motivo da reprovação (até 500 caracteres)
  */
-export async function rejectSolicitacoesBatch(ids: ID[]): Promise<BatchOperationResult> {
+export async function rejectSolicitacoesBatch(ids: ID[], justificativa: string): Promise<BatchOperationResult> {
   const result = await fetchAPI<BatchOperationResult>('/solicitacoes/batch-reject/', {
     method: 'POST',
-    body: JSON.stringify({ ids }),
+    body: JSON.stringify({ ids, justificativa }),
   });
   syncChannel.publish('solicitacoes', { action: 'batch_rejected' });
   syncChannel.publish('aprovacoes', { action: 'changed' });

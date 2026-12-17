@@ -182,7 +182,9 @@ def test_lote_com_propria_e_alheia(aprovadora, url, contador, status_final):
     propria = _pendente(aprovadora)
     alheia = _pendente(UsuarioFactory(groups=["Coordenador"]))
 
-    resp = _client(aprovadora).post(url, {"ids": [propria.id, alheia.id]}, format="json")
+    resp = _client(aprovadora).post(
+        url, {"ids": [propria.id, alheia.id], "justificativa": "Motivo de teste."}, format="json"
+    )
 
     assert resp.status_code == 200, resp.content
     body = resp.json()
@@ -254,7 +256,9 @@ def test_lote_recusa_a_do_responsavel_e_segue(nomeada, url, contador, status_fin
     em_nome_dela = _pendente(UsuarioFactory(), responsavel=user, gerencia=gerencia)
     alheia = _pendente(UsuarioFactory(), responsavel=UsuarioFactory(), gerencia=gerencia)
 
-    resp = _client(user).post(url, {"ids": [em_nome_dela.id, alheia.id]}, format="json")
+    resp = _client(user).post(
+        url, {"ids": [em_nome_dela.id, alheia.id], "justificativa": "Motivo de teste."}, format="json"
+    )
 
     assert resp.status_code == 200, resp.content
     assert resp.json()[contador] == 1

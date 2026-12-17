@@ -35,8 +35,8 @@ export interface EventosAnterioresModalProps {
   projeto: Rotulado;
   /** A outra metade do combo; a lista traz os eventos de qualquer um dos dois. */
   projeto2?: Rotulado | null | undefined;
-  /** `todos` é a lista inteira (a sugestão do Nº da formação olha os outros eventos do mesmo tipo). */
-  onEscolher: (evento: EventoAnterior, todos: EventoAnterior[]) => void;
+  /** `proximos` é o Nº da formação seguinte por tipo, que o servidor calcula junto com a lista. */
+  onEscolher: (evento: EventoAnterior, proximos: EventosAnteriores['proximo_numero_por_tipo']) => void;
 }
 
 type Estado =
@@ -127,20 +127,18 @@ export default function EventosAnterioresModal({
     if (open) void carregar(true);
   }, [open, carregar]);
 
-  const escolher = (evento: EventoAnterior, todos: EventoAnterior[]): void => onEscolher(evento, todos);
   const onde = `${projeto2 ? `${projeto.label} / ${projeto2.label}` : projeto.label}, em ${municipio.label}`;
 
   return (
     <Modal
       open={open}
       onCancel={onClose}
-      title="Carregar de um evento que já aconteceu"
+      // O recuo à direita do título evita que ele passe por baixo do "x" no celular.
+      title={<span className="block pr-8">Carregar de um evento que já aconteceu</span>}
       footer={<Button onClick={onClose}>Fechar</Button>}
-      // O "x" do antd se chama "Close": em português. O recuo do título evita que ele passe por baixo do "x" no celular.
-      closable={{ 'aria-label': 'Fechar' }}
       width={720}
       destroyOnHidden
-      styles={{ header: { paddingRight: 32 }, body: { maxHeight: '65vh', overflowY: 'auto' } }}
+      styles={{ body: { maxHeight: '65vh', overflowY: 'auto' } }}
     >
       <p className="mt-0 break-words">
         Eventos aprovados e já realizados de <strong>{onde}</strong>, do mais novo para o mais antigo. Escolha um para
@@ -175,7 +173,7 @@ export default function EventosAnterioresModal({
                 <CartaoDoEvento
                   key={evento.id}
                   evento={evento}
-                  onEscolher={() => escolher(evento, estado.dados.eventos)}
+                  onEscolher={() => onEscolher(evento, estado.dados.proximo_numero_por_tipo)}
                 />
               ))}
             </ul>

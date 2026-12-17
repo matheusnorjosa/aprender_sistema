@@ -54,7 +54,7 @@ import {
 } from '../../api/lookup';
 import ComboBox from '../../components/ComboBox';
 import logger from '../../utils/logger';
-import type { ErroDoEventoNoLote, EventoAnterior } from '../../api/solicitacoes';
+import type { ErroDoEventoNoLote, EventoAnterior, EventosAnteriores } from '../../api/solicitacoes';
 import EventosAnterioresModal from './EventosAnterioresModal';
 import HorarioDoEvento, { type ErrosDoHorario, type HorarioDoEventoHandle, type Problema } from './HorarioDoEvento';
 import {
@@ -287,9 +287,9 @@ export default function CartaoEvento({
   // online e as pessoas do evento escolhido; data, horário e Nº da formação ficam com a pessoa (o Nº só é sugerido,
   // e só com o campo vazio). Os campos do Form do cartão e os do Form de cada horário são quem alimenta as caixas
   // e a conferência: por isso o `setFields`, e não só os dados.
-  const carregarEvento = (evento: EventoAnterior, todos: EventoAnterior[]): void => {
+  const carregarEvento = (evento: EventoAnterior, proximos: EventosAnteriores['proximo_numero_por_tipo']): void => {
     const carga = cargaDoEventoAnterior(evento);
-    const numero = dados.encontro.trim() === '' ? proximoNumeroDaFormacao(todos, evento) : null;
+    const numero = dados.encontro.trim() === '' ? proximoNumeroDaFormacao(proximos, evento) : null;
     const doCartao = {
       tipoEvento: carga.tipoEvento,
       segmento: carga.segmento,
@@ -308,7 +308,9 @@ export default function CartaoEvento({
             `Não foram carregados: ${naoVoltam.join('; ')}.${responsavelFicouDeFora(evento) ? ' Escolha o coordenador responsável.' : ''}`,
           ]
         : []),
-      ...(numero ? [`Nº da formação sugerido: ${numero}. A última deste tipo foi a ${Number(numero) - 1}; confira antes de criar.`] : []),
+      ...(numero
+        ? [`Nº da formação sugerido: ${numero}, o seguinte ao maior já registrado deste tipo neste projeto e município. Confira antes de criar.`]
+        : []),
       ...(evento.historico ? ['É um evento do histórico (dado antigo): confira as pessoas.'] : []),
     ];
     const titulo = `Carregado do evento de ${dataDoEvento(evento)}: ${resumoDasPessoas(carga)}, o tipo de evento, o segmento e o local. Preencha a data e o horário.`;

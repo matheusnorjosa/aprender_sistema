@@ -105,7 +105,6 @@ const evento = (extra: Partial<EventoAnterior> = {}): EventoAnterior => ({
   id: 11,
   inicio: '2026-03-12T12:00:00+00:00',
   encontro: '2',
-  numero: '2',
   tipo_evento: PRESENCIAL,
   segmento: 'Fundamental I',
   local: 'Escola Municipal X',
@@ -122,8 +121,10 @@ const evento = (extra: Partial<EventoAnterior> = {}): EventoAnterior => ({
   fora: [{ papel: 'formador', motivo: 'inativo' }],
   ...extra,
 });
-const RECENTE = evento({ id: 12, inicio: '2026-05-14T12:00:00+00:00', encontro: '3', numero: '3', historico: true });
+const RECENTE = evento({ id: 12, inicio: '2026-05-14T12:00:00+00:00', encontro: '3', historico: true });
 const ANTIGO = evento();
+// o servidor conta também o pendente e o que ainda vai acontecer: aqui o 4º já foi pedido, então o seguinte é o 5º
+const PROXIMOS = { [String(PRESENCIAL.id)]: '5' };
 
 const botaoCarregar = (): HTMLElement => botaoDoTexto('Carregar de um evento que já aconteceu');
 const saida = (id: string): string => screen.getByTestId(id).textContent ?? '';
@@ -153,7 +154,7 @@ describe('Nova Solicitação — carregar de um evento que já aconteceu', { tim
     getMeMock.mockResolvedValue({ id: 1, name: 'Ana Coordenadora', username: 'ana', is_superuser: false });
     checkAvailabilityManyMock.mockResolvedValue({ ok: true, results: [] });
     createSolicitacoesEmLoteMock.mockResolvedValue({ eventos: [{ indice: 0, id: 1, status: 'aprovado' }] });
-    listarEventosAnterioresMock.mockResolvedValue({ eventos: [RECENTE, ANTIGO], tem_mais: false });
+    listarEventosAnterioresMock.mockResolvedValue({ eventos: [RECENTE, ANTIGO], tem_mais: false, proximo_numero_por_tipo: PROXIMOS });
   });
 
   test('o botão só vale depois de escolher o projeto e o município, e a dica diz o que falta', async () => {
@@ -199,14 +200,14 @@ describe('Nova Solicitação — carregar de um evento que já aconteceu', { tim
     expect(screen.getByLabelText('Evento online (Google Meet)')).not.toBeChecked();
     expect(saida('formadores')).toBe('Bruno Formador, Dora Formadora');
     expect(saida('coordenadores')).toBe('Carla Coordenadora');
-    // o próximo número do tipo: o maior da lista (3) + 1; data e horário seguem em branco
-    expect(screen.getByLabelText(/Nº da formação/)).toHaveValue('4');
+    // o próximo número do tipo, como o servidor calculou (não o da lista); data e horário seguem em branco
+    expect(screen.getByLabelText(/Nº da formação/)).toHaveValue('5');
     expect(document.querySelector('[role="alert"]')).toHaveTextContent(
       'Carregado do evento de 12/03/2026: 2 formadores e 1 coordenador',
     );
     // o aviso fica à vista no cartão (e a região viva da página o anuncia)
     const aviso = within(cartao(1));
-    expect(aviso.getByText(/Nº da formação sugerido: 4\. A última deste tipo foi a 3/)).toBeInTheDocument();
+    expect(aviso.getByText(/Nº da formação sugerido: 5, o seguinte ao maior já registrado deste tipo/)).toBeInTheDocument();
     expect(aviso.getByText(/Não foram carregados: 1 formador que não está mais ativo\./)).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('set-date'));
@@ -220,7 +221,7 @@ describe('Nova Solicitação — carregar de um evento que já aconteceu', { tim
       municipio: 456,
       projeto: 123,
       tipo_evento: 789,
-      encontro: '4',
+      encontro: '5',
       segmento: 'Fundamental I',
       local: 'Escola Municipal X',
       is_online: false,
@@ -244,7 +245,7 @@ describe('Nova Solicitação — carregar de um evento que já aconteceu', { tim
 
   test('tipo que não é de formação: o número fica em branco', async () => {
     const livre = { ...PRESENCIAL, nome: 'Reunião', de_formacao: false };
-    listarEventosAnterioresMock.mockResolvedValue({ eventos: [evento({ tipo_evento: livre })], tem_mais: false });
+    listarEventosAnterioresMock.mockResolvedValue({ eventos: [evento({ tipo_evento: livre })], tem_mais: false, proximo_numero_por_tipo: { [String(PRESENCIAL.id)]: '8' } });
     renderNoRoteador(<NewSolicitacaoWizard />);
     await carregar('12/03/2026');
     expect(screen.getByLabelText(/Nº da formação/)).toHaveValue('');
@@ -281,6 +282,7 @@ describe('Nova Solicitação — carregar de um evento que já aconteceu', { tim
         }),
       ],
       tem_mais: false,
+      proximo_numero_por_tipo: {},
     });
     renderNoRoteador(<NewSolicitacaoWizard />);
     await carregar('12/03/2026');
@@ -294,7 +296,7 @@ describe('Nova Solicitação — carregar de um evento que já aconteceu', { tim
   });
 
   test('sem eventos: o vazio diz o que fazer', async () => {
-    listarEventosAnterioresMock.mockResolvedValue({ eventos: [], tem_mais: false });
+    listarEventosAnterioresMock.mockResolvedValue({ eventos: [], tem_mais: false, proximo_numero_por_tipo: {} });
     renderNoRoteador(<NewSolicitacaoWizard />);
     await escolherProjetoEMunicipio();
     fireEvent.click(botaoCarregar());

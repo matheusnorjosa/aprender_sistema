@@ -2,7 +2,7 @@
  * "Carregar de um evento que já aconteceu" (17/12/2026): as regras puras.
  *
  * - o que do evento anterior vai para o formulário (e o que não vai);
- * - o Nº da formação seguinte: o maior do mesmo tipo da lista, mais um, só em tipo de formação e até 999;
+ * - o Nº da formação seguinte: o que o servidor calcula para o tipo do evento escolhido, só em tipo de formação;
  * - o aviso de quem não voltou, por papel e motivo, sem nome.
  */
 import { describe, expect, test } from 'vitest';
@@ -24,7 +24,6 @@ const evento = (extra: Partial<EventoAnterior> = {}): EventoAnterior => ({
   id: 1,
   inicio: '2026-03-12T12:00:00+00:00',
   encontro: '2',
-  numero: '2',
   tipo_evento: FORMACAO,
   segmento: 'Fundamental I',
   local: 'Escola X',
@@ -67,28 +66,17 @@ describe('dataDoEvento', () => {
 });
 
 describe('proximoNumeroDaFormacao', () => {
-  const lista = [evento({ id: 1, numero: '2' }), evento({ id: 2, numero: '4' }), evento({ id: 3, numero: '3' })];
+  // o servidor calcula por tipo (a chave é o id do tipo), contando também o pendente e o que ainda vai acontecer
+  const proximos = { '1': '5', '2': '3' };
 
-  test('o maior número do mesmo tipo mais um, mesmo escolhendo um evento antigo', () => {
-    expect(proximoNumeroDaFormacao(lista, lista[0]!)).toBe('5');
+  test('o número que o servidor deu para o tipo do evento escolhido, mesmo sendo um evento antigo', () => {
+    expect(proximoNumeroDaFormacao(proximos, evento({ encontro: '1' }))).toBe('5');
   });
 
-  test('não conta evento de outro tipo nem o que não tem número', () => {
-    const outros = [
-      ...lista,
-      evento({ id: 4, numero: '40', tipo_evento: { ...FORMACAO, id: 3, nome: 'Workshop' } }),
-      evento({ id: 5, numero: null, encontro: 'abertura' }),
-    ];
-    expect(proximoNumeroDaFormacao(outros, outros[0]!)).toBe('5');
-  });
-
-  test('sem sugestão: tipo que não é de formação, ninguém com número, ou passaria de 999', () => {
-    const reuniao = evento({ tipo_evento: REUNIAO });
-    expect(proximoNumeroDaFormacao([reuniao], reuniao)).toBeNull();
-    const semNumero = evento({ numero: null, encontro: null });
-    expect(proximoNumeroDaFormacao([semNumero], semNumero)).toBeNull();
-    const ultimo = evento({ numero: '999' });
-    expect(proximoNumeroDaFormacao([ultimo], ultimo)).toBeNull();
+  test('sem sugestão: tipo que não é de formação, ou tipo sem número no servidor', () => {
+    expect(proximoNumeroDaFormacao(proximos, evento({ tipo_evento: REUNIAO }))).toBeNull();
+    expect(proximoNumeroDaFormacao({}, evento())).toBeNull();
+    expect(proximoNumeroDaFormacao(proximos, evento({ tipo_evento: { ...FORMACAO, id: 3 } }))).toBeNull();
   });
 });
 

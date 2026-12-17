@@ -200,7 +200,7 @@ def test_o_que_a_tela_precisa_para_preencher(mundo):
 
     assert e["id"] == s.id
     assert datetime.fromisoformat(e["inicio"]) == s.inicio
-    assert (e["encontro"], e["numero"]) == ("03º", "3")  # o texto como foi digitado e o número como se guarda
+    assert e["encontro"] == "03º"  # o texto como foi digitado
     assert e["tipo_evento"] == {"id": m["tipo"].id, "nome": "Presencial", "de_formacao": True}
     assert (e["segmento"], e["local"], e["is_online"]) == ("Fundamental I", "Escola Municipal X", True)
     assert e["projetos"] == [{"id": m["projeto"].id, "nome": "Projeto Anterior A"}]
@@ -209,11 +209,61 @@ def test_o_que_a_tela_precisa_para_preencher(mundo):
     assert (e["quantidade_formadores"], e["quantidade_coordenadores"], e["fora"]) == (1, 1, [])
 
 
-def test_numero_que_nao_e_numero_fica_sem_numero(mundo):
+def _proximos(m, **params) -> dict[str, str]:
+    resp = _get(m["coord"], m, **params)
+    assert resp.status_code == 200, resp.content
+    return resp.data["proximo_numero_por_tipo"]
+
+
+def test_proximo_numero_conta_o_pendente_e_o_que_ainda_vai_acontecer(mundo):
+    """Quem agenda o 4º, o 5º e o 6º de uma vez não pode ouvir "4" de novo: a lista de eventos já realizados não basta."""
     m = mundo
+    tipo = str(m["tipo"].id)
+    _evento(m, encontro="3")
+    assert _proximos(m) == {tipo: "4"}
+
+    _evento(m, encontro="4", status=Solicitacao.Status.PENDENTE, inicio=timezone.now() + timedelta(days=20))
+    assert _proximos(m) == {tipo: "5"}
+    _evento(m, encontro="5", inicio=timezone.now() + timedelta(days=40))  # aprovado, ainda vai acontecer
+    assert _proximos(m) == {tipo: "6"}
+
+
+def test_proximo_numero_ignora_o_que_nao_segura_o_numero(mundo):
+    m = mundo
+    tipo = str(m["tipo"].id)
+    _evento(m, encontro="3")
+    _evento(m, encontro="9", status=Solicitacao.Status.REPROVADO)
+    _evento(m, encontro="9", cancelado_na_agenda=True)
+    _evento(m, encontro="9", municipio=m["outro_municipio"])
+    _evento(m, encontro="9", projeto=m["projeto_b"])
     _evento(m, encontro="Encontro de abertura")
-    e = _get(m["coord"], m).data["eventos"][0]
-    assert (e["encontro"], e["numero"]) == ("Encontro de abertura", None)
+    assert _proximos(m) == {tipo: "4"}
+
+
+def test_proximo_numero_e_por_tipo_e_entende_a_grafia_do_numero(mundo):
+    m = mundo
+    workshop = TipoEventoFactory(nome="Workshop")
+    _evento(m, encontro="03º")
+    _evento(m, encontro="7", tipo_evento=workshop)
+    assert _proximos(m) == {str(m["tipo"].id): "4", str(workshop.id): "8"}
+
+
+def test_proximo_numero_nao_passa_de_999_e_vale_para_o_combo(mundo):
+    m = mundo
+    teto = TipoEventoFactory(nome="Online")
+    _evento(m, encontro="999", tipo_evento=teto)
+    _evento(m, projeto=m["projeto_b"], projeto_2=m["projeto"], encontro="5")
+    # o combo conta nos dois projetos; o 999 não tem seguinte
+    assert _proximos(m) == {str(m["tipo"].id): "6"}
+    assert _proximos(m, projeto_id=m["projeto_b"].id) == {str(m["tipo"].id): "6"}
+
+
+def test_proximo_numero_so_para_quem_pode_criar_no_projeto(mundo):
+    m = mundo
+    _evento(m, encontro="3")
+    coord_fluir = _pessoa("COORDENADOR", m["fluir"])
+    resp = _get(coord_fluir, m)
+    assert (resp.data["eventos"], resp.data["proximo_numero_por_tipo"]) == ([], {})
 
 
 # ---------------------------------------------------------------- quem pode consultar

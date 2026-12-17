@@ -10,7 +10,7 @@ import dayjs from 'dayjs';
 import timezone from 'dayjs/plugin/timezone';
 import utc from 'dayjs/plugin/utc';
 
-import type { EventoAnterior, QuemFicouDeFora } from '../../api/solicitacoes';
+import type { EventoAnterior, EventosAnteriores, QuemFicouDeFora } from '../../api/solicitacoes';
 import type { CoordenadorItem } from '../../components/CoordenadoresPicker';
 import type { ComboBoxValue, ParticipantType } from './evento';
 
@@ -47,18 +47,17 @@ export function cargaDoEventoAnterior(evento: EventoAnterior): CargaDoEventoAnte
 }
 
 /**
- * O Nº da formação seguinte: o maior número, entre os eventos da lista do MESMO tipo do escolhido, mais um. A
- * numeração é por tipo ("4º EF", "2º Acompanhamento"), então o do evento escolhido não serve se ele é antigo.
- * Sem sugestão (null) quando o tipo não é de formação, nenhum evento do tipo tem número ou o número passaria de 999.
+ * O Nº da formação seguinte do tipo do evento escolhido, como o servidor calcula (`proximo_numero_por_tipo`: o maior
+ * já pedido ou realizado daquele tipo, neste projeto e município, mais um; a lista de eventos não serve, pois não
+ * mostra o pendente nem o que ainda vai acontecer). A numeração é por tipo ("4º EF", "2º Acompanhamento"). Sem
+ * sugestão (null) quando o tipo não é de formação ou o servidor não tem número para ele.
  */
-export function proximoNumeroDaFormacao(eventos: EventoAnterior[], escolhido: EventoAnterior): string | null {
+export function proximoNumeroDaFormacao(
+  proximos: EventosAnteriores['proximo_numero_por_tipo'],
+  escolhido: EventoAnterior,
+): string | null {
   if (!escolhido.tipo_evento.de_formacao) return null;
-  const numeros = eventos
-    .filter((e) => e.tipo_evento.id === escolhido.tipo_evento.id && e.numero !== null)
-    .map((e) => Number(e.numero));
-  if (numeros.length === 0) return null;
-  const proximo = Math.max(...numeros) + 1;
-  return proximo <= 999 ? String(proximo) : null;
+  return proximos[String(escolhido.tipo_evento.id)] ?? null;
 }
 
 /** O coordenador responsável do evento anterior não pôde voltar (e então nenhum coordenador volta). */

@@ -294,6 +294,10 @@ Parâmetros da grade mensal (`MonthlyAvailabilityView.get`, `views_availability_
 `year` (obrigatório), `month` (obrigatório), `role` (**obrigatório**:
 `FORMADOR` ou `COORDENADOR`), `gerencia_id`, `sector`, `q` (opcionais).
 
+Resposta: `days`, `legend`, `people`, `cells`, `details_index` e `pendentes` (17/12/2026: as células
+`"linha:coluna"` com evento pendente de aprovação do fluxo SUPER; só com `gerencia_id` da Superintendência, nas
+outras vem `[]`; a legenda ganha `pendente`). Detalhe em [GUIDE_AVAILABILITY.md](GUIDE_AVAILABILITY.md).
+
 ### Resposta de Conflito
 
 A chave é `ok`, não `available` (`AvailabilityCheckView.get`, `views_availability.py`).

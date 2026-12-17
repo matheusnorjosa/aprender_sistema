@@ -217,4 +217,10 @@ export interface MonthlyGridResponse {
   // `tipo_item`: eventos, depois deslocamentos, depois bloqueios (sem motivo). Os tipos de
   // cada item ficam em `pages/Disponibilidade/DetailsDrawer.tsx` (`DetailItemType`).
   details_index: Record<string, unknown[]>;
+  /**
+   * Células "linha:coluna" com evento PENDENTE de aprovação (17/12/2026): só na visão da Superintendência (nas
+   * outras, vazia). O dia leva a bolinha cinza junto do código, que não muda; o detalhe lista o evento com
+   * `pendente: true`. Não conta horas, ranking nem choque. A legenda ganha a chave `pendente` na mesma visão.
+   */
+  pendentes?: string[];
 }

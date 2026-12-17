@@ -2,13 +2,14 @@
 title: Disponibilidade (serviço)
 status: canonical
 last_verified: 2026-12-17
-verified_at_commit: 524d5145e31278ae58a68cd79396b37bf5148b59
+verified_at_commit: 249109ca270c8e629f8cb57e4270e8472f6f2c88
 sources_of_truth:
   - v2/backend/apps/core/services/availability_service.py
   - v2/backend/apps/core/services/solicitacao_availability.py
   - v2/backend/apps/core/services/choque_horario.py
   - v2/backend/apps/core/views_availability.py
   - v2/backend/apps/core/views_availability_monthly.py
+  - v2/backend/apps/core/services/monthly_grid_service.py
   - v2/backend/apps/core/services/horas_formacao.py
   - v2/backend/apps/core/models/agenda.py
   - v2/backend/apps/core/utils/cache_utils.py
@@ -115,6 +116,7 @@ Idioma RBAC canônico: `permission_classes=[HasPerm("codename")]` (grupos direto
 - [`tests/test_seguranca_availability_check_many.py`](../../../backend/apps/core/tests/test_seguranca_availability_check_many.py) — F3: teto de 50 ids, item inteiro positivo, repetição e uma consulta para as contas.
 - [`tests/test_rbac_escopo_por_papel.py`](../../../backend/apps/core/tests/test_rbac_escopo_por_papel.py) (`TestChecagemDeDisponibilidadeF4`) — F4: escopo por gerência no `/check/` e no `/check-many/`.
 - [`tests/test_api_availability_blocks.py`](../../../backend/apps/core/tests/test_api_availability_blocks.py), [`tests/test_availability_block_idor.py`](../../../backend/apps/core/tests/test_availability_block_idor.py), [`tests/test_availability_block_autoapproval.py`](../../../backend/apps/core/tests/test_availability_block_autoapproval.py), [`tests/test_pr13_delegated_availability_blocks.py`](../../../backend/apps/core/tests/test_pr13_delegated_availability_blocks.py) — CRUD de bloqueios, escopo IDOR, auto-aprovação, delegação.
+- [`tests/test_grade_pendentes_superintendencia.py`](../../../backend/apps/core/tests/test_grade_pendentes_superintendencia.py) — a marca do evento pendente na Superintendência (dia só com pendente, com aprovado, vários dias, aba Coordenadores pela regra de ocupação, filtro de projeto), o que não aparece (reprovado, `NAO_SUPER`, outra gerência, sem gerência, fora da lista), o que não conta (CH, ranking, `2`/`X`/`D1`, motor de conflito), o acesso (Coordenador e Apoio da Superintendência veem o pendente de outra pessoa; Gerente de outra gerência e quem não tem vínculo tomam 403) e o cache (a marca aparece e some na hora; a chave v11 não é lida; a mesma grade em cache por gerência serve toda a equipe).
 - [`tests/test_availability_monthly_api.py`](../../../backend/apps/core/tests/test_availability_monthly_api.py), [`tests/test_availability_monthly_rbac.py`](../../../backend/apps/core/tests/test_availability_monthly_rbac.py) — grade mensal e RBAC por gerência.
 - [`tests/test_cache_availability.py`](../../../backend/apps/core/tests/test_cache_availability.py) — cache versionado e invalidação.
 
@@ -127,4 +129,5 @@ Idioma RBAC canônico: `permission_classes=[HasPerm("codename")]` (grupos direto
 - **`municipio=None` = cidade diferente** (RD-04): chamadas sem `municipio_id` disparam buffer; intencional (fix #588), mas pode gerar conflito D inesperado quando o município simplesmente não foi informado.
 - **Permissão por composition OR** nos endpoints de check (3 caps) é tática; se a matriz crescer, migrar para Policy class (ver `feedback_composition_or_is_tactical`).
 - **Grade mensal**: legenda/células dependem de `monthly_grid_service`; este spec cobre o contrato HTTP, não o algoritmo da grade (ver `GUIDE_AVAILABILITY.md`).
+- **Evento pendente na Superintendência (17/12/2026)**: na grade da gerência `SUPERINTENDENCIA` (`gerencia_id`), o evento `pendente` do fluxo SUPER de quem está na lista marca o dia em `pendentes` (células `"linha:coluna"`), e o detalhe o traz com `pendente: true`; a legenda ganha `pendente`. É leitura: o código do dia, a CH, o ranking e o motor de conflito (RD-01, só o aprovado ocupa) não mudam. Fora da Superintendência `pendentes` vem vazia. Na Grade Mensal da Superintendência, quem tem acesso à grade (Gerente, Coordenador e Apoio vigentes lá) vê os pendentes SUPER, por decisão do Projeto (17/12/2026); isso não vale para nenhuma outra tela nem outra grade (exceção à regra de escopo das solicitações, registrada em [`rbac.spec.md`](./rbac.spec.md)). O pendente só entra se o projeto está no escopo da Superintendência (`ESCOPO_SUPERINTENDENCIA_Q`: fluxo SUPER **e** gerência Superintendência); projeto SUPER de dado legado fora dela não marca o dia. A chave do cache é `monthly:v12:` e a invalidação segue a global (todo `save`/`delete` de Solicitacao e de Participation).
 - Throttle dev relaxado (`600/min`) vs prod (`60/min`) — não confundir limites em testes locais.

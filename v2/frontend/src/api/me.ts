@@ -44,6 +44,8 @@ export interface MeEvent {
   fim: string; // ISO 8601 datetime
   municipio_nome: string | null;
   projeto_nome: string | null;
+  /** Evento sem projeto (17/12/2026): o setor dele, que a lista mostra no lugar do projeto. */
+  gerencia_nome?: string | null;
   tipo_evento_nome: string | null;
   local: string;
   formadores: string[];

@@ -100,14 +100,15 @@ export function AppRoutes({ user }: AppRoutesProps): JSX.Element {
         {/* Endereço antigo de Minhas Solicitações (14/12/2026): segue com a trava de antes
             (create_solicitation) e a página leva para /solicitacoes/meus-eventos, com a busca do endereço. */}
         <Route path="/solicitacoes/minhas" element={<RequirePolicy policy="create_solicitation" policies={policies}><MeusEventosPage /></RequirePolicy>} />
-        <Route path="/solicitacoes/nova" element={<RequirePolicy policy="create_solicitation" policies={policies}><NewSolicitacaoWizard /></RequirePolicy>} />
+        <Route path="/solicitacoes/nova" element={<RequirePolicy policy={['create_solicitation', 'create_solicitation_without_project']} policies={policies}><NewSolicitacaoWizard /></RequirePolicy>} />
         {/* #1656: Apoio de Coordenação publica no Google Agenda os aprovados do próprio setor
             (mesma policy da API; use_gcal/Pré-agenda não dão acesso). */}
         <Route path="/solicitacoes/publicacao" element={<RequirePolicy policy="publish_setor_solicitacao" policies={policies}><PublicacaoSetorPage /></RequirePolicy>} />
         {/* :id/editar (#1169): quem pode ser dono (create_solicitation: quem cria é dono e o servidor
             deixa o dono editar; a aprovadora da Superintendência entra por ela) e o DAT. Só aprovar (o
-            Controle) não abre: o servidor recusa o salvar. O servidor segue decidindo o salvar. */}
-        <Route path="/solicitacoes/:id/editar" element={<RequirePolicy policy={['create_solicitation', 'manage_admin_registries']} policies={policies}><EditSolicitacaoPage /></RequirePolicy>} />
+            Controle) não abre: o servidor recusa o salvar. O servidor segue decidindo o salvar. Quem só tem
+            a capacidade de evento sem projeto (create_solicitation_without_project) edita o que criou. */}
+        <Route path="/solicitacoes/:id/editar" element={<RequirePolicy policy={['create_solicitation', 'create_solicitation_without_project', 'manage_admin_registries']} policies={policies}><EditSolicitacaoPage /></RequirePolicy>} />
 
         {/* Páginas movidas para sob /solicitacoes/* (com redirects abaixo) */}
         <Route path="/solicitacoes/aprovacoes" element={<RequirePolicy policy="access_solicitation_approvals" policies={policies}><ApprovalsPage /></RequirePolicy>} />

@@ -176,7 +176,6 @@ export interface SolicitacaoPayload {
   projeto?: ID;
   projeto_2?: ID | null;
   tipo_evento?: ID;
-  tipo?: string | null;
   encontro?: string | null;
   segmento?: string | null;
   coordenador_acompanha?: boolean;
@@ -186,7 +185,6 @@ export interface SolicitacaoPayload {
   inicio?: string;
   fim?: string;
   observacoes?: string | null;
-  local?: string | null;
   is_online?: boolean;
   extra_participants?: ExtraParticipantsPayload;
 }

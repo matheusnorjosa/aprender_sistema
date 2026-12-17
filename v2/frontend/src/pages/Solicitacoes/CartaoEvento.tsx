@@ -5,7 +5,8 @@
  * (`HorarioDoEvento`: Data | Início | Fim; Formadores | Coordenador(es), com "vai
  * acompanhar?"; a pergunta de avaliar o formador) e "+ horário" (decisão do dono, 03/11/2026: cada
  * horário vira um evento separado no Google; o que fica fora dos horários se preenche uma vez). Por
- * fim, Tipo | Segmento | Local do Evento | Evento online, e Observações, sempre à vista (14/12/2026).
+ * fim, Segmento | Evento online, e Observações, sempre à vista (14/12/2026; sem os campos livres Tipo e
+ * Local do Evento desde 17/12/2026).
  * No celular os campos empilham; nenhuma linha passa da largura da tela.
  *
  * Controlado: os dados vêm da página (`dados`) e cada mudança volta por `onChange` (o que é do
@@ -609,29 +610,16 @@ export default function CartaoEvento({
 
         <div className="grid grid-cols-1 gap-x-4 md:grid-cols-2 xl:grid-cols-4">
           <div className="min-w-0">
-            <Form.Item label="Tipo" name="tipo" rules={[{ max: 50, message: 'Máximo 50 caracteres' }]}>
-              <Input
-                placeholder="Ex: evento, reunião"
-                value={dados.tipo}
-                onChange={(e: ChangeEvent<HTMLInputElement>) => mudar({ tipo: e.target.value })}
-              />
-            </Form.Item>
-          </div>
-          <div className="min-w-0">
-            <Form.Item label="Segmento" name="segmento" rules={[{ max: 100, message: 'Máximo 100 caracteres' }]}>
+            <Form.Item
+              label="Segmento"
+              name="segmento"
+              rules={[{ max: 100, message: 'Máximo 100 caracteres' }]}
+              extra="Aparece no título do evento no Google."
+            >
               <Input
                 placeholder="Ex: Fundamental I, Fundamental II"
                 value={dados.segmento}
                 onChange={(e: ChangeEvent<HTMLInputElement>) => mudar({ segmento: e.target.value })}
-              />
-            </Form.Item>
-          </div>
-          <div className="min-w-0">
-            <Form.Item label="Local do Evento" name="local" rules={[{ max: 300, message: 'Máximo 300 caracteres' }]}>
-              <Input
-                placeholder="Ex: Escola Municipal X, Sala 5 / Secretaria de Educação"
-                value={dados.local}
-                onChange={(e: ChangeEvent<HTMLInputElement>) => mudar({ local: e.target.value })}
               />
             </Form.Item>
           </div>

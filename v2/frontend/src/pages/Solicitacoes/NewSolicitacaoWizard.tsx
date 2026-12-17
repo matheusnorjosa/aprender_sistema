@@ -68,11 +68,9 @@ export interface SolicitacaoWizardPayloadInput {
   tipoEventoId: ID;
   inicio: string;
   fim: string;
-  tipo: string;
   encontro: string;
   segmento: string;
   observacoes: string;
-  local: string;
   isOnline: boolean;
   formadorIds: ID[];
   /** #1666: FK do coordenador RESPONSÁVEL. null → backend usa quem cria, se for coordenador. */
@@ -97,11 +95,9 @@ export function buildSolicitacaoPayload(input: SolicitacaoWizardPayloadInput): R
     tipo_evento: input.tipoEventoId,
     inicio: dayjs(input.inicio).utc().format(),
     fim: dayjs(input.fim).utc().format(),
-    tipo: input.tipo || null,
     encontro: input.encontro || null,
     segmento: input.segmento || null,
     observacoes: optionalText(input.observacoes),
-    local: input.local || '',
     is_online: input.isOnline,
     // #1666: FK do coordenador RESPONSÁVEL. Antes ausente → backend usava o criador.
     coordenador: input.coordenadorResponsavelId,
@@ -259,11 +255,9 @@ function payloadDo(dados: EventoDeUmHorario): SolicitacaoPayload | null {
     tipoEventoId: dados.tipoEvento.id,
     inicio: dados.inicio,
     fim: dados.fim,
-    tipo: dados.tipo,
     encontro: dados.encontro,
     segmento: dados.segmento,
     observacoes: dados.observacoes,
-    local: dados.local,
     // PR19: modalidade online/presencial
     isOnline: !!dados.is_online,
     formadorIds: dados.formadores.map((f) => f.id),

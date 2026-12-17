@@ -111,11 +111,9 @@ interface FormDataType {
   municipio: ComboBoxValue | null;
   inicio: string | null;
   fim: string | null;
-  tipo: string;
   encontro: string;
   segmento: string;
   observacoes: string;
-  local: string;
   is_online: boolean;
   formadores: FormadorType[];
   /** A caixa "Coordenador(es)" (decisões do dono, 03/11/2026): o 1º é o responsável, os demais são COORD_ACOMPANHA. */
@@ -268,11 +266,9 @@ export default function EditSolicitacaoPage(): JSX.Element {
     municipio: null,
     inicio: null,
     fim: null,
-    tipo: '',
     encontro: '',
     segmento: '',
     observacoes: '',
-    local: '',
     is_online: false,
     formadores: [],
     coordenadores: [],
@@ -343,11 +339,9 @@ export default function EditSolicitacaoPage(): JSX.Element {
           municipio: data.municipio ? { id: data.municipio, label: data.municipio_nome || '' } : null,
           inicio: data.inicio,
           fim: data.fim,
-          tipo: data.tipo || '',
           encontro: data.encontro || '',
           segmento: data.segmento || '',
           observacoes: data.observacoes || '',
-          local: data.local || '',
           is_online: data.is_online || false,
           formadores,
           coordenadores,
@@ -360,11 +354,9 @@ export default function EditSolicitacaoPage(): JSX.Element {
 
         // Preencher o form do Ant Design
         form.setFieldsValue({
-          tipo: data.tipo || '',
           encontro: data.encontro || '',
           segmento: data.segmento || '',
           observacoes: data.observacoes || '',
-          local: data.local || '',
           is_online: data.is_online || false,
         });
       } catch (err) {
@@ -660,11 +652,9 @@ export default function EditSolicitacaoPage(): JSX.Element {
         tipo_evento: formData.tipoEvento.id,
         inicio: dayjs(formData.inicio).utc().format(),
         fim: dayjs(formData.fim).utc().format(),
-        tipo: formData.tipo || null,
         encontro: formData.encontro || null,
         segmento: formData.segmento || null,
         observacoes: optionalText(formData.observacoes),
-        local: formData.local || '',
         is_online: !!formData.is_online,
         // O 1º da caixa é o responsável (trocar o 1º troca o responsável; a API confere a gerência). O
         // evento antigo sem `coordenador` salvo sem trocar o 1º segue sem (o backend já usa quem criou).
@@ -992,18 +982,6 @@ export default function EditSolicitacaoPage(): JSX.Element {
           />
 
           <Form.Item
-            label="Tipo"
-            name="tipo"
-            rules={[{ max: 50, message: 'Máximo 50 caracteres' }]}
-          >
-            <Input
-              placeholder="Ex: evento, reunião"
-              value={formData.tipo}
-              onChange={(e: ChangeEvent<HTMLInputElement>) => setFormData({ ...formData, tipo: e.target.value })}
-            />
-          </Form.Item>
-
-          <Form.Item
             label="Nº da formação"
             name="encontro"
             rules={[
@@ -1023,23 +1001,12 @@ export default function EditSolicitacaoPage(): JSX.Element {
             label="Segmento"
             name="segmento"
             rules={[{ max: 100, message: 'Máximo 100 caracteres' }]}
+            extra="Aparece no título do evento no Google."
           >
             <Input
               placeholder="Ex: Fundamental I, Fundamental II"
               value={formData.segmento}
               onChange={(e: ChangeEvent<HTMLInputElement>) => setFormData({ ...formData, segmento: e.target.value })}
-            />
-          </Form.Item>
-
-          <Form.Item
-            label="Local do Evento"
-            name="local"
-            rules={[{ max: 300, message: 'Máximo 300 caracteres' }]}
-          >
-            <Input
-              placeholder="Ex: Escola Municipal X, Sala 5 / Secretaria de Educação"
-              value={formData.local}
-              onChange={(e: ChangeEvent<HTMLInputElement>) => setFormData({ ...formData, local: e.target.value })}
             />
           </Form.Item>
 

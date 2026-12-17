@@ -35,7 +35,7 @@ export interface EventosAnterioresModalProps {
   projeto: Rotulado;
   /** A outra metade do combo; a lista traz os eventos de qualquer um dos dois. */
   projeto2?: Rotulado | null | undefined;
-  /** `proximos` é o Nº da formação seguinte por tipo, que o servidor calcula junto com a lista. */
+  /** Recebe o evento escolhido; o Nº da formação a pessoa digita. */
   onEscolher: (evento: EventoAnterior) => void;
 }
 

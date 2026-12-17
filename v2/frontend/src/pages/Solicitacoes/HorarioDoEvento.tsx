@@ -95,6 +95,11 @@ export interface HorarioDoEventoHandle {
   focarTitulo: () => void;
   /** O projeto mudou: o Form esquece as pessoas e a resposta de avaliar. */
   limparPessoas: () => void;
+  /**
+   * "Carregar de um evento que já aconteceu": põe estas pessoas no lugar das que estavam, no Form e nos dados.
+   * As respostas sobre o responsável acompanhar e sobre avaliar eram de outras pessoas: saem, e a pessoa responde.
+   */
+  preencherPessoas: (formadores: ParticipantType[], coordenadores: CoordenadorItem[]) => void;
 }
 
 export interface HorarioDoEventoProps {
@@ -284,6 +289,17 @@ export default function HorarioDoEvento({
         pretendeAvaliar: undefined,
         formadorAvaliado: undefined,
       }),
+    preencherPessoas: (formadores, coordenadores) => {
+      // `setFields` põe o valor e tira o erro do campo junto: o Form é quem alimenta as caixas e a conferência.
+      form.setFields([
+        { name: 'formadores', value: formadores, errors: [] },
+        { name: 'coordenadores', value: coordenadores, errors: [] },
+        { name: 'coordenadorAcompanha', value: undefined, errors: [] },
+        { name: 'pretendeAvaliar', value: undefined, errors: [] },
+        { name: 'formadorAvaliado', value: undefined, errors: [] },
+      ]);
+      mudar({ formadores, coordenadores, coordenadorAcompanha: null, pretendeAvaliar: null, formadorAvaliado: null });
+    },
   }));
 
   const preview = useAvailabilityPreview({

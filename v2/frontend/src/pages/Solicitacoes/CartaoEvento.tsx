@@ -55,7 +55,8 @@ import {
 } from '../../api/lookup';
 import ComboBox from '../../components/ComboBox';
 import logger from '../../utils/logger';
-import type { ErroDoEventoNoLote } from '../../api/solicitacoes';
+import type { ErroDoEventoNoLote, EventoAnterior } from '../../api/solicitacoes';
+import EventosAnterioresModal from './EventosAnterioresModal';
 import HorarioDoEvento, { type ErrosDoHorario, type HorarioDoEventoHandle, type Problema } from './HorarioDoEvento';
 import {
   AVISO_SEM_COMPRA,
@@ -75,6 +76,13 @@ import {
   type Horario,
   type QuemCria,
 } from './evento';
+import {
+  cargaDoEventoAnterior,
+  dataDoEvento,
+  resumoDasPessoas,
+  responsavelFicouDeFora,
+  textosDeQuemFicouDeFora,
+} from './eventoAnterior';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -143,7 +151,15 @@ export interface CartaoEventoProps {
   comProblema: boolean;
   /** Evento extra: "Remover". O primeiro evento não tem. */
   onRemover?: ((chave: number) => void) | undefined;
+  /** A região viva da página: o que mudou sem a pessoa ver (o "Carregar de um evento que já aconteceu"). */
+  onAnunciar?: ((texto: string) => void) | undefined;
   ref?: Ref<CartaoEventoHandle>;
+}
+
+/** O que o "Carregar de um evento que já aconteceu" fez, para a pessoa conferir (fica à vista no cartão). */
+interface Carregado {
+  titulo: string;
+  avisos: string[];
 }
 
 export default function CartaoEvento({
@@ -163,6 +179,7 @@ export default function CartaoEvento({
   errosDoLote,
   comProblema,
   onRemover,
+  onAnunciar,
   ref,
 }: CartaoEventoProps): JSX.Element {
   const [form] = Form.useForm();
@@ -179,6 +196,9 @@ export default function CartaoEvento({
     },
     [onTrava],
   );
+
+  const [carregarAberto, setCarregarAberto] = useState(false);
+  const [carregado, setCarregado] = useState<Carregado | null>(null);
 
   const mudar = useCallback((parcial: Partial<FormDataType>): void => onChange(chave, parcial), [chave, onChange]);
   const mudarHorario = useCallback(
@@ -245,6 +265,7 @@ export default function CartaoEvento({
       form.setFieldsValue({ municipio: null });
       horarios.current.forEach((h) => h.limparPessoas());
       setMunicipioLookupHasResults(null);
+      setCarregado(null);
     } else if (projeto) {
       reconferirMunicipio(projeto, projeto2);
     }
@@ -261,6 +282,38 @@ export default function CartaoEvento({
     form.setFieldsValue({ is_online: online });
     mudar({ tipoEvento: value, is_online: online });
   };
+
+  // "Carregar de um evento que já aconteceu" (17/12/2026): põe no cartão o tipo de evento, o segmento, o
+  // online e as pessoas do evento escolhido; local, data, horário e Nº da formação ficam com a pessoa (o Nº ela
+  // sempre digita). Os campos do Form do cartão e os do Form de cada horário são quem alimenta as caixas
+  // e a conferência: por isso o `setFields`, e não só os dados.
+  const carregarEvento = (evento: EventoAnterior): void => {
+    const carga = cargaDoEventoAnterior(evento);
+    const doCartao = {
+      tipoEvento: carga.tipoEvento,
+      segmento: carga.segmento,
+      is_online: carga.is_online,
+    };
+    form.setFields(Object.entries(doCartao).map(([name, value]) => ({ name, value, errors: [] })));
+    mudar(doCartao);
+    horarios.current.forEach((h) => h.preencherPessoas(carga.formadores, carga.coordenadores));
+
+    const naoVoltam = textosDeQuemFicouDeFora(evento.fora);
+    const avisos = [
+      ...(naoVoltam.length > 0
+        ? [
+            `Não foram carregados: ${naoVoltam.join('; ')}.${responsavelFicouDeFora(evento) ? ' Escolha o coordenador responsável.' : ''}`,
+          ]
+        : []),
+      ...(evento.historico ? ['É um evento do histórico (dado antigo): confira as pessoas.'] : []),
+    ];
+    const titulo = `Carregado do evento de ${dataDoEvento(evento)}: ${resumoDasPessoas(carga)}, o tipo de evento e o segmento. Preencha a data e o horário.`;
+    setCarregado({ titulo, avisos });
+    setCarregarAberto(false);
+    onAnunciar?.([titulo, ...avisos].join(' '));
+  };
+  const podeCarregar = dados.projeto != null && dados.municipio != null;
+  const idDicaCarregar = `evento-${chave}-dica-carregar`;
 
   const projetoId = dados.projeto?.id;
   const projeto2Id = dados.projeto_2?.id;
@@ -561,6 +614,43 @@ export default function CartaoEvento({
           </div>
         </div>
 
+        {/* "Carregar de um evento que já aconteceu": só com projeto e município (a lista é daquele par). */}
+        <div className="mb-4">
+          <Button
+            onClick={() => setCarregarAberto(true)}
+            disabled={!podeCarregar}
+            aria-describedby={idDicaCarregar}
+            // Texto longo: no celular quebra linha em vez de alargar a página (como em PublicacaoSetorPage). O
+            // `minHeight` e o `paddingBlock` mantêm os 32 px do botão de uma linha, que o `height: auto` tiraria.
+            style={{ height: 'auto', minHeight: 32, paddingBlock: 4, whiteSpace: 'normal' }}
+          >
+            Carregar de um evento que já aconteceu
+          </Button>
+          <p id={idDicaCarregar} className="mb-0 mt-1" style={{ color: token.colorTextSecondary }}>
+            {podeCarregar
+              ? 'Repete o tipo de evento, o segmento e as pessoas de uma formação anterior.'
+              : 'Escolha o projeto e o município para ver os eventos que já aconteceram.'}
+          </p>
+          {carregado && (
+            <Alert
+              type={carregado.avisos.length > 0 ? 'warning' : 'success'}
+              showIcon
+              role="none"
+              className="mt-2"
+              message={carregado.titulo}
+              description={
+                carregado.avisos.length > 0 ? (
+                  <ul className="mb-0 pl-5">
+                    {carregado.avisos.map((aviso) => (
+                      <li key={aviso}>{aviso}</li>
+                    ))}
+                  </ul>
+                ) : undefined
+              }
+            />
+          )}
+        </div>
+
         {/* Os horários: cada um vira um evento no Google, com o seu dia e as suas pessoas. */}
         {dados.horarios.map((horario, indice) => (
           <HorarioDoEvento
@@ -654,6 +744,17 @@ export default function CartaoEvento({
           />
         </Form.Item>
       </Form>
+
+      {dados.projeto && dados.municipio && (
+        <EventosAnterioresModal
+          open={carregarAberto}
+          onClose={() => setCarregarAberto(false)}
+          municipio={dados.municipio}
+          projeto={dados.projeto}
+          projeto2={dados.projeto_2}
+          onEscolher={carregarEvento}
+        />
+      )}
 
       {/* Explica a lista de municípios vazia. Texto fixo: sem região viva por cartão. */}
       {!dispensaCompra &&

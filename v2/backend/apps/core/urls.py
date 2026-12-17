@@ -53,6 +53,7 @@ from .views_config import config_view  # Issue #187
 from .views_controle_dat import DATAcoesListCreateView
 from .views_dashboard import dashboard_overview  # Issue #311
 from .views_deslocamento import DeslocamentoViewSet  # Issue #188
+from .views_eventos_anteriores import EventosAnterioresView
 from .views_gcal import AlertsSummaryView  # Issue #97
 from .views_gcal import EventDetailAPIView  # Issue #98
 from .views_gcal import SuccessRateView  # Issue #99
@@ -328,6 +329,8 @@ urlpatterns = [
     path("integra/para-validar/respondidas/", para_validar_respondidas, name="integra-para-validar-respondidas"),
     # PR16: Validation API
     path("solicitacoes/validate/", SolicitationValidateView.as_view(), name="solicitacao-validate"),
+    # Nova Solicitação: "Carregar de um evento que já aconteceu" (17/12/2026). Antes do router: o `<pk>` o engoliria.
+    path("solicitacoes/eventos-anteriores/", EventosAnterioresView.as_view(), name="solicitacao-eventos-anteriores"),
     # Issue #187: Config API
     path("config/", config_view, name="config"),
     # Issue #311: Dashboard Overview

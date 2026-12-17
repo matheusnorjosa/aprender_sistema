@@ -86,6 +86,14 @@ on:
         description: "Retencao do artifact em dias"
         type: number
         default: 7
+      testmon_selecionar:
+        description: "Se true, restaura o .testmondata da main (cache testmon-v1-*) e roda com --testmon --testmon-forceselect --testmon-nocollect: so os testes ligados ao codigo alterado. Sem cache, o testmon nao tem mapa e roda todos. Nenhum teste selecionado (exit 5) conta como sucesso."
+        type: boolean
+        default: false
+      testmon_coletar:
+        description: "Se true, roda com --testmon --testmon-noselect (todos os testes, grava o mapa teste->codigo) e salva o .testmondata no cache (chave testmon-v1-<sha>). Nao combina com coverage_file: o testmon desliga a coleta sob outra medicao de cobertura."
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -186,8 +194,23 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/v2/backend/out_etl"
           mkdir -p "$GITHUB_WORKSPACE/v2/backend/data/csv-import"
 
+      # O mapa mais novo da main (a CI noturna salva um por commit). Um PR le o cache da branch base;
+      # o testmon compara o conteudo de cada arquivo com o que gravou, entao mapa de um commit mais
+      # velho da main so faz rodar mais testes, nunca menos.
+      - name: Restaurar o mapa do testmon
+        id: testmon_cache
+        if: ${{ inputs.testmon_selecionar }}
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v4
+        with:
+          path: v2/backend/.testmondata
+          key: testmon-v1-${{ github.sha }}
+          restore-keys: testmon-v1-
+
       - name: Run tests
         env:
+          TESTMON_COLETAR: ${{ inputs.testmon_coletar }}
+          TESTMON_SELECIONAR: ${{ inputs.testmon_selecionar }}
+          TESTMON_CACHE: ${{ steps.testmon_cache.outputs.cache-matched-key }}
           # Backend sys.monitoring do Python 3.12: coverage muito mais leve que o C-trace
           # (no-op quando nao ha --cov). #1399.
           COVERAGE_CORE: sysmon
@@ -215,6 +238,26 @@ jobs:
             export COVERAGE_FILE="${COVERAGE_FILE_INPUT}"
             pytest_cmd+=(--cov=apps --cov-report=term)
           fi
+          if [ "${TESTMON_COLETAR}" = "true" ]; then
+            if [ -n "${COVERAGE_FILE_INPUT}" ]; then
+              echo "::error::testmon_coletar com coverage_file: o testmon nao coleta sob outra medicao de cobertura." >&2
+              exit 1
+            fi
+            rm -f .testmondata
+            pytest_cmd+=(--testmon --testmon-noselect)
+          fi
+          if [ "${TESTMON_SELECIONAR}" = "true" ]; then
+            if [ -n "${COVERAGE_FILE_INPUT}" ] || [ "${TESTMON_COLETAR}" = "true" ]; then
+              echo "::error::testmon_selecionar nao combina com coverage_file nem com testmon_coletar." >&2
+              exit 1
+            fi
+            if [ -s .testmondata ]; then
+              echo "Mapa do testmon: ${TESTMON_CACHE}"
+            else
+              echo "::warning::Sem mapa do testmon no cache: rodando todos os testes."
+            fi
+            pytest_cmd+=(--testmon --testmon-forceselect --testmon-nocollect)
+          fi
 
           set +e
           if [ -n "${CAPTURE_LOG_FILE}" ]; then
@@ -225,6 +268,12 @@ jobs:
             TEST_EXIT=$?
           fi
           set -e
+
+          # Com o testmon selecionando, nenhum teste afetado e um resultado legitimo (pytest sai 5).
+          if [ "${TESTMON_SELECIONAR}" = "true" ] && [ "${TEST_EXIT}" = "5" ]; then
+            echo "Nenhum teste afetado pelo que mudou."
+            TEST_EXIT=0
+          fi
 
           END_TS=$(date +%s)
           DURATION_SEC=$((END_TS - START_TS))
@@ -256,6 +305,9 @@ jobs:
 
           {
             echo "### ${SUMMARY_TITLE}"
+            if [ "${TESTMON_SELECIONAR}" = "true" ]; then
+              echo "- Mapa do testmon: ${TESTMON_CACHE:-nenhum (rodou todos)}"
+            fi
             echo "- Duration (seconds): ${DURATION_SEC}"
             echo "- Exit code: ${TEST_EXIT}"
           } >> "${GITHUB_STEP_SUMMARY}"
@@ -266,6 +318,22 @@ jobs:
           if [ "${FAIL_ON_TEST_ERROR}" = "true" ]; then
             exit "${TEST_EXIT}"
           fi
+
+      # So depois de os testes passarem (o passo acima sai com o exit do pytest). Sem o arquivo, o
+      # job falha: um mapa que nao foi gravado nao pode passar por gravado.
+      - name: Conferir o mapa do testmon
+        if: ${{ inputs.testmon_coletar }}
+        run: |
+          set -euo pipefail
+          test -s v2/backend/.testmondata || { echo "::error::.testmondata nao foi gerado." >&2; exit 1; }
+          ls -la v2/backend/.testmondata
+
+      - name: Salvar o mapa do testmon no cache
+        if: ${{ inputs.testmon_coletar }}
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v4
+        with:
+          path: v2/backend/.testmondata
+          key: testmon-v1-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Upload test artifact
         if: always()

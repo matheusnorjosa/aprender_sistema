@@ -14,7 +14,7 @@ import Checkbox from 'antd/es/checkbox';
 import Tag from 'antd/es/tag';
 
 import type { BlockedParticipant, ConflictDetail } from '../types';
-import type { AlertaDeChoque, AvisoDeAgenda } from '../types/availability';
+import type { AlertaDeChoque, AvisoDeAgenda, AvisoDePendente } from '../types/availability';
 
 /** Cor da tag por código de conflito (RD-01..08). Só estética. */
 const COR_POR_CODIGO: Record<ConflictDetail['code'], string> = {
@@ -148,6 +148,47 @@ export function ChoqueAConfirmar({ alertas, confirmadas, onConfirmar, id }: Choq
                 Confirmo que é assim
               </Checkbox>
             </>
+          }
+        />
+      )}
+    </div>
+  );
+}
+
+export interface PendentesDeAprovacaoProps {
+  pendentes: AvisoDePendente[];
+}
+
+/**
+ * A pessoa já está em outro evento PENDENTE de aprovação no mesmo horário: se os dois forem aprovados, haverá
+ * choque. Só informa: amarelo (aviso, não o vermelho do bloqueio), sem caixa de confirmação e sem travar
+ * quem cria ou salva. O `detail` vem pronto do servidor: "#id, projeto(s), cidade, horário", ou só o horário
+ * quando o evento é oculto (`oculto`: o escopo de quem consulta o esconde, seja do mesmo setor ou de outro).
+ *
+ * A região viva (`aria-live`) fica sempre montada, como em `ChoqueAConfirmar`, e sem `role="status"`: a tela
+ * tem uma região de status só (a de `AvisosDeAgenda`).
+ */
+export function PendentesDeAprovacao({ pendentes }: PendentesDeAprovacaoProps): JSX.Element {
+  return (
+    <div aria-live="polite">
+      {pendentes.length > 0 && (
+        <Alert
+          type="warning"
+          showIcon
+          role="none"
+          className="mb-4"
+          message="Evento pendente no mesmo horário: isso não impede o evento"
+          description={
+            <ul className="list-none pl-0 m-0">
+              {pendentes.map((p, i) => (
+                <li key={`${p.usuario_id}-${p.ref_id ?? 'oculto'}-${i}`} className="mb-2 text-sm break-words">
+                  Atenção: <strong>{p.usuario_nome}</strong>
+                  {p.oculto === true
+                    ? ` já está em um evento pendente que você não acompanha, no mesmo horário (${p.detail}). Se os dois forem aprovados, haverá choque.`
+                    : ` já está em um evento pendente de aprovação no mesmo horário (${p.detail}). Se os dois forem aprovados, haverá choque.`}
+                </li>
+              ))}
+            </ul>
           }
         />
       )}

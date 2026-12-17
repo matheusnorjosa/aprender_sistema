@@ -43,6 +43,7 @@ from .views import (  # Issue #829; LIB-64 PR 2; ASQ-005: async imports; DAT Mod
 # Imports de módulos isolados (GAP-001 fix)
 from .views.feedback import FeedbackViewSet
 from .views.me import ChangePasswordView, MeEventsListView, MeExportView, MePoliciesView
+from .views.relacionamento import CategoriaDemandaViewSet, DemandaViewSet
 from .views.stats import HomeStatsView
 from .views_auth import csrf_token, login, logout, ping
 from .views_availability import AvailabilityBlockViewSet, AvailabilityCheckManyView, AvailabilityCheckView
@@ -52,6 +53,7 @@ from .views_config import config_view  # Issue #187
 from .views_controle_dat import DATAcoesListCreateView
 from .views_dashboard import dashboard_overview  # Issue #311
 from .views_deslocamento import DeslocamentoViewSet  # Issue #188
+from .views_eventos_anteriores import EventosAnterioresView
 from .views_gcal import AlertsSummaryView  # Issue #97
 from .views_gcal import EventDetailAPIView  # Issue #98
 from .views_gcal import SuccessRateView  # Issue #99
@@ -78,7 +80,7 @@ from .views_import_municipios import ImportMunicipiosView
 from .views_import_produtos import ImportProdutosView
 from .views_import_usuarios import ImportUsuariosView
 from .views_imports import ControleImportAcoesView, DATImportCadastrosView
-from .views_integra import municipios_inativos
+from .views_integra import municipios_inativos, para_validar_respondidas
 from .views_lookup import MunicipioLookup, ProjetoLookup, TipoEventoLookup, UsuarioLookup
 from .views_metrics import (
     formadores_metrics,
@@ -153,6 +155,9 @@ router.register(r"ciclos-acoes", CicloAcoesViewSet, basename="ciclo-acoes")
 router.register(r"acoes-instancia", AcaoInstanciaViewSet, basename="acao-instancia")
 router.register(r"notificacoes-internas", NotificacaoInternaViewSet, basename="notificacao-interna")
 router.register(r"feedback", FeedbackViewSet, basename="feedback")  # botão "Dar feedback" (11/11/2026)
+# Relacionamento (16/12/2026): demandas dos municípios e categorias
+router.register(r"relacionamento/demandas", DemandaViewSet, basename="relacionamento-demanda")
+router.register(r"relacionamento/categorias", CategoriaDemandaViewSet, basename="relacionamento-categoria")
 
 urlpatterns = [
     path("", api_root, name="api-root"),
@@ -321,8 +326,11 @@ urlpatterns = [
     path("lookup/usuarios/", UsuarioLookup.as_view(), name="lookup-usuarios"),
     # Integra (03/12/2026): a marca "Município Inativo" das telas vem do cadastro real
     path("integra/municipios-inativos/", municipios_inativos, name="integra-municipios-inativos"),
+    path("integra/para-validar/respondidas/", para_validar_respondidas, name="integra-para-validar-respondidas"),
     # PR16: Validation API
     path("solicitacoes/validate/", SolicitationValidateView.as_view(), name="solicitacao-validate"),
+    # Nova Solicitação: "Carregar de um evento que já aconteceu" (17/12/2026). Antes do router: o `<pk>` o engoliria.
+    path("solicitacoes/eventos-anteriores/", EventosAnterioresView.as_view(), name="solicitacao-eventos-anteriores"),
     # Issue #187: Config API
     path("config/", config_view, name="config"),
     # Issue #311: Dashboard Overview

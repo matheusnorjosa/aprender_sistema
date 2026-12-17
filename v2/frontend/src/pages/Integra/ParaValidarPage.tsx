@@ -22,15 +22,41 @@
  *
  * Desde 10/12/2026 cada cartão aberto e cada pergunta em aberto têm um campo de resposta (`RespostaDoPonto`, que
  * grava como feedback do sistema), e os textos são curtos: o que o protótipo faz hoje e o que falta decidir.
+ *
+ * Desde 16/12/2026 a pergunta que já tem resposta, de quem abre a Integra, sai da tela (`useRespondidas`; a lista de
+ * títulos vem do servidor), na hora em que o envio termina. O casamento é pelo título: mudar o título de um ponto o
+ * traz de volta. Se a lista falhar ou passar de 10 s, aparecem todas, com aviso.
  */
-import type { JSX } from 'react';
+import { useEffect, useState, type JSX } from 'react';
 import { Link } from 'react-router';
-import { Typography } from 'antd';
+import { theme, Typography } from 'antd';
+import { listarRespondidasParaValidar } from '../../api/feedback';
 import { BRAND_COLORS } from '../../contexts/ThemeContext';
-import { ACOES, PAPEIS, PERGUNTAS_EM_ABERTO, QUEM_VE, TELAS, type Acao, type Celula, type Modulo } from './quemVe';
+import { ACOES, PAPEIS, PERGUNTAS_EM_ABERTO, QUEM_VE, TELAS, type Acao, type Celula, type IdPergunta, type Modulo } from './quemVe';
 import { RespostaDoPonto } from './RespostaDoPonto';
 
 const { Title } = Typography;
+
+// ---------------------------------------------------------------- as telas de cada pergunta
+
+/** A tela sobre a qual a pergunta é. `#zona=` leva ao título daquela zona (`IntegraLayout`); `?perfil=`, ao "Ver como". */
+interface VerTela {
+  nome: string;
+  para: string;
+}
+
+const tela = (nome: string, caminho: string, zona?: string): VerTela => ({
+  nome,
+  para: `/integra/${caminho}${zona === undefined ? '' : `#zona=${encodeURIComponent(zona)}`}`,
+});
+
+const SEM = 'semaforo';
+const PAINEL_ICA = tela('Painel do ICA', 'ica');
+const SIMULADOR = tela('Simulador de remanejamento do ICA', 'ica/simulador');
+// Os municípios de exemplo são os dos dados simulados (mesma semente): 5 Horizonte-CE, vermelho; 10 Aracati-CE, amarelo;
+// 24 Petrolina-PE, com ocorrência sem resposta; 69 Maringá-PR, com ocorrência de ciclo fechado; 72 Campo Largo-PR, novo.
+const HORIZONTE = tela('Ficha de Horizonte-CE, resposta ao vermelho', `${SEM}/municipio/5`, 'Resposta ao vermelho');
+const INDICADOR_3 = tela('Painel do ciclo do coordenador, Indicador 3', `${SEM}/coordenador`, 'Prévia do Indicador 3');
 
 // ---------------------------------------------------------------- 1. sugestões e pontos em aberto
 
@@ -42,6 +68,8 @@ interface PontoAberto {
   hoje: string;
   /** A pergunta; várias viram lista. */
   paraDecidir: string | readonly string[];
+  /** As telas sobre as quais a pergunta é: o link de cada uma fica no cartão. */
+  telas: readonly VerTela[];
   decidido?: never;
 }
 
@@ -57,6 +85,8 @@ interface PontoDecidido {
 }
 
 type Ponto = PontoAberto | PontoDecidido;
+
+const semDecisao = (p: Ponto): p is PontoAberto => p.decidido === undefined;
 
 interface Tema {
   id: string;
@@ -112,12 +142,21 @@ const TEMAS: Tema[] = [
       {
         id: 'aviso-do-remanejamento',
         titulo: 'A Líder do NFP é avisada do remanejamento aplicado?',
+        telas: [
+          SIMULADOR,
+          tela('Alertas do ICA', 'ica/alertas'),
+        ],
         hoje: 'A Gerente Pedagógica propõe o remanejamento, e a SPE ou a Gerente Operacional aprova e aplica. A Líder do NFP e a Diretoria só consultam.',
         paraDecidir: 'A Líder do NFP é avisada de cada remanejamento aplicado? A resposta vale também para a Diretoria.',
       },
       {
         id: 'medias-da-equipe',
         titulo: 'ICA: a Gerente Pedagógica vê as médias da equipe?',
+        telas: [
+          PAINEL_ICA,
+          tela('Histórico semestral do ICA, dispersão', 'ica/historico', 'Dispersão da equipe'),
+          SIMULADOR,
+        ],
         hoje: 'Quem abre o ICA vê a média da equipe e a dispersão (o quanto o ICA varia entre coordenadores) no Painel, no Histórico e no Simulador. Na versão real, a Gerente Pedagógica verá só os coordenadores dela.',
         paraDecidir: 'Para a Gerente Pedagógica, a média e a dispersão somem dessas telas, continuam sendo as da equipe toda ou contam só os coordenadores dela?',
       },
@@ -158,6 +197,10 @@ const TEMAS: Tema[] = [
       {
         id: 'coordenador-dirigindo',
         titulo: 'Coordenador que vai dirigindo até o município',
+        telas: [
+          tela('Mobiliza, como o tempo é calculado', 'deslocamento/regras', 'Regras do cálculo'),
+          tela('Mobiliza, soma por coordenador', 'deslocamento/coordenadores'),
+        ],
         hoje: 'O tempo de deslocamento é o do município (ida e volta de Fortaleza, de avião ou de carro) e vale igual para qualquer coordenador. Dirigir não soma nada.',
         paraDecidir: 'Dirigir deve pesar mais? Por exemplo, contar em dobro as horas ao volante ou ter um campo próprio.',
       },
@@ -350,6 +393,10 @@ const TEMAS: Tema[] = [
       {
         id: 'parametro-novo-e-cor',
         titulo: 'Tela 11: parâmetro novo muda a cor em vigor na hora?',
+        telas: [
+          tela('Configurações do Semáforo, Tela 11 (só a SPE abre)', `${SEM}/configuracoes/parametros`, 'Vigência e registro'),
+          tela('Painel do Comitê, Tela 1', `${SEM}/comite`),
+        ],
         hoje: 'Salvar um parâmetro na Tela 11 muda na hora a cor sugerida. A cor em vigor só muda quando o Comitê decide.',
         paraDecidir: 'Se o parâmetro novo deixa um município vermelho, a cor em vigor muda na hora, como acontece com um dado novo, ou espera o Comitê? Recomendação: esperar o Comitê.',
       },
@@ -371,6 +418,7 @@ const TEMAS: Tema[] = [
       {
         id: 'chaves-das-sugestoes',
         titulo: 'Tela 11: as chaves das sugestões',
+        telas: [tela('Configurações do Semáforo, Tela 11, regras (só a SPE abre)', `${SEM}/configuracoes/parametros`, 'Regras do Semáforo')],
         hoje: 'Três regras sugeridas estão fixas, sem chave na Tela 11: NPS pela média, município "respondeu" com 1 articulador ou mais e tarefas criadas na hora no vermelho.',
         paraDecidir: 'Onde ficam essas 3 chaves na Tela 11?',
       },
@@ -390,6 +438,7 @@ const TEMAS: Tema[] = [
       {
         id: 'balanco-anual',
         titulo: 'Encontro de balanço anual: quem registra e onde',
+        telas: [tela('Visão geral da rede, encontros de balanço anual', `${SEM}/rede`, 'Encontros de balanço anual')],
         hoje: 'A Tela 5 mostra uma lista simulada dos encontros do ano, só para leitura. Ninguém registra o encontro.',
         paraDecidir: [
           'Quem registra o encontro: a gestora de referência ou a Líder do NFP?',
@@ -399,6 +448,7 @@ const TEMAS: Tema[] = [
       {
         id: 'itens-da-pesquisa',
         titulo: 'Texto dos 6 itens da pesquisa',
+        telas: [tela('Pesquisa no celular, Tela 10', `${SEM}/pesquisa`)],
         hoje: 'Os documentos só trazem o texto dos itens 2 e 3 da pesquisa. As frases dos itens 1, 4, 5 e 6 foram escritas no protótipo.',
         paraDecidir: [
           'Aprovar o item 1, "O cronograma acordado é cumprido."?',
@@ -410,6 +460,10 @@ const TEMAS: Tema[] = [
       {
         id: 'registro-de-ocorrencia',
         titulo: 'Tela 8: registro de ocorrência',
+        telas: [
+          tela('Registro de ocorrência, como o Relacionamento', `${SEM}/ocorrencia/nova`, 'De onde veio'),
+          tela('Registro de ocorrência, como a gestora de referência', `${SEM}/ocorrencia/nova?perfil=gestora_referencia`, 'De onde veio'),
+        ],
         hoje: 'Os canais são Telefone, WhatsApp, E-mail e Presencial, mas os documentos não trazem essa lista. Eles preveem as origens Relacionamento, Comercial, escuta e momento reservado; para a gestora, a origem começa vazia.',
         paraDecidir: [
           'Qual é a lista de canais?',
@@ -539,6 +593,7 @@ const TEMAS: Tema[] = [
       {
         id: 'observacao-de-formacao',
         titulo: 'Tela 6: observações e relatórios do ciclo da gestora pedagógica',
+        telas: [tela('Painel da gestora pedagógica, registro da observação', `${SEM}/pedagogica`, 'Registro da observação')],
         hoje: 'A gestora pedagógica observa uma formação por coordenador por semestre, com um roteiro sugerido pelo protótipo. Uma tarefa de observação concluída fora da Tela 6 não conta.',
         paraDecidir: [
           'Quais são os itens do roteiro da observação?',
@@ -567,6 +622,14 @@ const TEMAS: Tema[] = [
       {
         id: 'propostas-do-coordenador',
         titulo: 'Gestão do coordenador: as propostas do d3 p21 a validar com a gestão',
+        telas: [
+          tela('Início no município, Tela 7.0', `${SEM}/coordenador/inicio/72`, 'Seus registros de início'),
+          tela('Painel do ciclo do coordenador, Tela 7.1', `${SEM}/coordenador`),
+          tela('Registro rápido no celular, Tela 7.2', `${SEM}/coordenador/registrar?perfil=coordenador`),
+          tela('Relatório do ciclo, Tela 7.3', `${SEM}/coordenador/relatorio`),
+          tela('Resultados dos meus municípios', `${SEM}/coordenador/resultados`),
+          tela('Registros do ciclo', `${SEM}/coordenador/registros`),
+        ],
         hoje: 'O protótipo segue cinco propostas do documento sobre o coordenador, que ainda precisam ser validadas com a gestão. Duas telas dele não têm desenho.',
         paraDecidir: [
           'As telas do coordenador são as 7.0 a 7.3, com o resultado da pesquisa sem identificar quem respondeu?',
@@ -586,6 +649,7 @@ const TEMAS: Tema[] = [
       {
         id: 'quem-registra-o-inicio',
         titulo: 'Tela 8: quem registra o início dos 32 passos, e como',
+        telas: [tela('Registro de ocorrência, início dos 32 passos', `${SEM}/ocorrencia/nova`, 'Início dos 32 passos')],
         hoje: 'Só o perfil Relacionamento e Comercial registra, de uma vez, a entrega dos materiais e as boas-vindas. "Nova venda" pede os mesmos campos de "Novo município", e "Informado em" é o dia do registro.',
         paraDecidir: [
           'A gestora de referência também registra o início?',
@@ -597,6 +661,10 @@ const TEMAS: Tema[] = [
       {
         id: 'prazos-do-inicio',
         titulo: 'Início no município: prazos e avisos de atraso',
+        telas: [
+          tela('Registro de ocorrência, início dos 32 passos', `${SEM}/ocorrencia/nova`, 'Início dos 32 passos'),
+          tela('Início no município de Campo Largo-PR, prazos', `${SEM}/coordenador/inicio/72`, 'Prazos e situação'),
+        ],
         hoje: 'A tela não avisa atraso dos materiais (21 dias úteis) nem das boas-vindas (7). Sem a data do alinhamento, a reunião de articulação ganha prazo provisório de 10 dias úteis; o selo "no prazo" só aparece na etapa atual.',
         paraDecidir: [
           'O atraso dos materiais e das boas-vindas deve ser avisado? A quem?',
@@ -607,6 +675,10 @@ const TEMAS: Tema[] = [
       {
         id: 'primeiro-contato',
         titulo: 'Tela 7.0: o 1º contato e a reunião de articulação',
+        telas: [
+          tela('Início no município, Tela 7.0', `${SEM}/coordenador/inicio/72`, 'Seus registros de início'),
+          tela('Registro rápido no celular, Tela 7.2', `${SEM}/coordenador/registrar?perfil=coordenador`),
+        ],
         hoje: '"Sem contato" guarda a tentativa e deixa o 1º contato em aberto. As Telas 7.0 e 7.2 liberam a reunião de articulação com regras diferentes.',
         paraDecidir: [
           '"Sem contato" deve mesmo deixar o 1º contato em aberto?',
@@ -721,6 +793,7 @@ const TEMAS: Tema[] = [
       {
         id: 'ocorrencia-de-ciclo-fechado',
         titulo: 'Ocorrência de um ciclo já fechado, registrada depois: entra em qual ciclo?',
+        telas: [tela('Ficha de Maringá-PR, ocorrências', `${SEM}/municipio/69?aba=ocorrencias`)],
         hoje: 'A ocorrência fica com a data do contato e conta em todo período de 3 meses que alcança essa data, inclusive o do ciclo atual. A cor já publicada não muda.',
         paraDecidir: 'Ela entra pela data do contato, como hoje, ou no ciclo em que foi registrada?',
       },
@@ -787,12 +860,17 @@ const TEMAS: Tema[] = [
       {
         id: 'prazo-da-visita-tecnica',
         titulo: 'Visita técnica no vermelho: 6 meses depois da publicação ou até o fim do semestre do calendário (d3 p14 × p15)?',
+        telas: [HORIZONTE],
         hoje: 'A visita técnica vence 6 meses depois da publicação da cor. O documento diz "no semestre" e também a coloca no período semestral do calendário.',
         paraDecidir: 'A visita vence 6 meses depois da publicação, como hoje, ou no fim do semestre do calendário?',
       },
       {
         id: 'visita-tecnica-no-amarelo',
         titulo: 'Visita técnica: só no vermelho ou também no amarelo?',
+        telas: [
+          HORIZONTE,
+          tela('Ficha de Aracati-CE, resposta ao amarelo', `${SEM}/municipio/10`, 'Resposta ao amarelo'),
+        ],
         hoje: 'A visita técnica só é criada no vermelho, como na tabela de tarefas do documento. O calendário do mesmo documento fala em "visitas técnicas a amarelos e vermelhos".',
         paraDecidir: 'O município amarelo também recebe a visita técnica no semestre?',
       },
@@ -988,6 +1066,10 @@ const TEMAS: Tema[] = [
       {
         id: 'indicador-3-pendente',
         titulo: 'Indicador 3: "pendente", prévia e atividade reprogramada',
+        telas: [
+          INDICADOR_3,
+          tela('Relatório do ciclo, atividades não realizadas', `${SEM}/coordenador/relatorio`, 'Não realizado'),
+        ],
         hoje: 'O Indicador 3 (formações e visitas feitas ÷ previstas) só conta o que foi feito com data dentro do ciclo, e a atividade reprogramada conta como não feita. Com até 3 previstas, faltar uma já dá vermelho.',
         paraDecidir: [
           'A atividade reprogramada com justificativa dentro do mesmo ciclo conta como feita?',
@@ -1000,6 +1082,7 @@ const TEMAS: Tema[] = [
       {
         id: 'indicador-3-com-teto',
         titulo: 'Indicador 3 acima de 100%: tem teto?',
+        telas: [INDICADOR_3],
         hoje: 'O Indicador 3 divide as formações e visitas feitas pelas previstas, sem teto. Com mais feitas que previstas, passa de 100%.',
         paraDecidir: 'O Indicador 3 deve parar em 100%?',
       },
@@ -1086,6 +1169,7 @@ const TEMAS: Tema[] = [
       {
         id: 'contas-para-a-spe',
         titulo: 'Indicadores para a SPE: como o protótipo faz as contas',
+        telas: [tela('Indicadores para a SPE, satisfação média', `${SEM}/indicadores`, 'Satisfação média por')],
         hoje: 'A pesquisa é do município. Na satisfação por coordenador, entram as respostas no prazo de todos os municípios em que ele tem projeto.',
         paraDecidir: 'As respostas do município contam para cada coordenador que tem projeto nele?',
       },
@@ -1106,6 +1190,7 @@ const TEMAS: Tema[] = [
       {
         id: 'fim-do-acompanhamento-quinzenal',
         titulo: 'Acompanhamento quinzenal do vermelho: acaba ao sair do vermelho ou só quando o município volta a verde?',
+        telas: [HORIZONTE],
         hoje: 'O acompanhamento a cada 15 dias acaba quando o município sai do vermelho. O documento se contradiz: um trecho diz "até sair do vermelho" e outro, até o município voltar a verde.',
         paraDecidir: 'O acompanhamento acaba ao sair do vermelho (no amarelo em recuperação) ou só quando o município volta a verde?',
       },
@@ -1126,6 +1211,7 @@ const TEMAS: Tema[] = [
       {
         id: 'prazo-no-fim-de-semana',
         titulo: 'Prazo em dias corridos ou "no semestre" que cai no fim de semana ou feriado: vence no dia ou no dia útil seguinte?',
+        telas: [HORIZONTE],
         hoje: 'O prazo que cai no sábado, no domingo ou em feriado passa para o dia útil seguinte. O documento não diz o que fazer nesse caso.',
         paraDecidir: 'O prazo vence no próprio dia ou no dia útil seguinte, como hoje?',
       },
@@ -1175,6 +1261,10 @@ const TEMAS: Tema[] = [
       {
         id: 'reuniao-com-a-secretaria',
         titulo: 'Reunião com a Secretaria do vermelho: a ata de qualquer reunião com o município a conclui?',
+        telas: [
+          HORIZONTE,
+          tela('Registro da reunião de escuta de Horizonte-CE', `${SEM}/escuta/nova?municipio=5`),
+        ],
         hoje: 'A ata de qualquer reunião com o município, até a de escuta já marcada, conclui a "Reunião com a Secretaria" do vermelho. No documento, ela e a reunião de escuta são tarefas separadas.',
         paraDecidir: 'Uma reunião só pode cumprir as duas tarefas (a escuta e a reunião do vermelho)?',
       },
@@ -1236,6 +1326,10 @@ const TEMAS: Tema[] = [
       {
         id: 'ocorrencia-sem-resposta',
         titulo: 'Ocorrência sem resposta há mais de 48 h: conta como fora da meta?',
+        telas: [
+          tela('Indicadores para a SPE, metas do processo', `${SEM}/indicadores`, 'Metas do processo'),
+          tela('Ficha de Petrolina-PE, ocorrências', `${SEM}/municipio/24?aba=ocorrencias`),
+        ],
         hoje: 'O tempo de resposta e o "fora da meta" de 48 h contam só as ocorrências já respondidas. As sem resposta aparecem à parte, mesmo antigas.',
         paraDecidir: 'A ocorrência sem resposta há mais de 48 h deve contar como fora da meta?',
       },
@@ -1578,11 +1672,94 @@ const PARTES = [
 
 const CARTAO = 'rounded border border-[#8c8c8c] p-3';
 
-function CartaoPonto({ p }: { p: PontoAberto }): JSX.Element {
+// ---------------------------------------------------------------- o que já foi respondido
+
+/** As perguntas da pauta, na ordem da tela; `depois` é o título da página que vem depois da parte de cada uma. */
+const PERGUNTAS: readonly { titulo: string; idDoTitulo: string; depois: string }[] = [
+  ...TEMAS.flatMap((tema) => tema.pontos.filter(semDecisao)).map((p) => ({ titulo: p.titulo, idDoTitulo: `ponto-${p.id}`, depois: PARTES[1].id })),
+  ...PERGUNTAS_EM_ABERTO.map((p) => ({ titulo: p.pergunta, idDoTitulo: `pergunta-${p.id}`, depois: PARTES[2].id })),
+];
+
+interface Respostas {
+  /** Os títulos já respondidos. */
+  respondidas: ReadonlySet<string>;
+  onEnviada: (titulo: string) => void;
+}
+
+/** Quanto a tela espera pela lista antes de mostrar todas as perguntas. */
+const PRAZO_DA_LISTA_MS = 10_000;
+
+/**
+ * Os títulos já respondidos (`null` enquanto carrega). Se a leitura falhar ou passar do prazo, nenhum: pergunta não
+ * some por erro, e a resposta atrasada não tira cartão de quem já está digitando.
+ * Depois de um envio, o foco vai para o título da próxima pergunta ou, se não houver, para o título que vem depois na
+ * página; quem já foi para outro campo fica onde está.
+ */
+function useRespondidas() {
+  const [respondidas, setRespondidas] = useState<ReadonlySet<string> | null>(null);
+  const [falhou, setFalhou] = useState(false);
+  const [enviada, setEnviada] = useState<string | null>(null);
+
+  useEffect(() => {
+    // Vale o que vier primeiro: a lista, o erro ou o prazo (`null` é sem lista).
+    let decidido = false;
+    const decidir = (titulos: readonly string[] | null): void => {
+      if (decidido) return;
+      decidido = true;
+      setFalhou(titulos === null);
+      setRespondidas(new Set(titulos ?? []));
+    };
+    const prazo = setTimeout(() => decidir(null), PRAZO_DA_LISTA_MS);
+    listarRespondidasParaValidar()
+      .then(decidir, () => decidir(null))
+      .finally(() => clearTimeout(prazo));
+    return () => {
+      decidido = true;
+      clearTimeout(prazo);
+    };
+  }, []);
+
+  useEffect(() => {
+    // O cartão saiu: se o foco estava nele, sobrou no `body`.
+    if (enviada === null || document.activeElement !== document.body) return;
+    const i = PERGUNTAS.findIndex((p) => p.titulo === enviada);
+    const proxima = PERGUNTAS.slice(i + 1).find((p) => !respondidas?.has(p.titulo));
+    document.getElementById(proxima?.idDoTitulo ?? PERGUNTAS[i]!.depois)?.focus();
+  }, [enviada, respondidas]);
+
+  // O aviso é passageiro: preso no pé da janela, cobriria o que recebe foco (o botão do cartão seguinte, por exemplo).
+  useEffect(() => {
+    if (enviada === null) return;
+    const espera = setTimeout(() => setEnviada(null), 8000);
+    return () => clearTimeout(espera);
+  }, [enviada]);
+
+  const onEnviada = (titulo: string): void => {
+    setRespondidas((atual) => new Set(atual).add(titulo));
+    setEnviada(titulo);
+  };
+
+  return { respondidas, falhou, enviada, onEnviada };
+}
+
+/** Em outra aba: o texto que a pessoa está digitando no cartão não se perde. */
+function VerAsTelas({ telas }: { telas: readonly VerTela[] }): JSX.Element {
+  return (
+    <div className="mt-2 flex flex-col items-start">
+      {telas.map((t) => (
+        <Link key={t.para} to={t.para} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center underline">
+          Ver a tela: {t.nome} (abre em outra aba)
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+function CartaoPonto({ p, onEnviada }: { p: PontoAberto; onEnviada: Respostas['onEnviada'] }): JSX.Element {
   const idDoTitulo = `ponto-${p.id}`;
   return (
     <article className={CARTAO} aria-labelledby={idDoTitulo}>
-      <Title level={4} id={idDoTitulo} style={{ fontSize: 16, marginBottom: 4 }}>
+      <Title level={4} id={idDoTitulo} tabIndex={-1} style={{ fontSize: 16, marginBottom: 4 }}>
         {p.titulo}
       </Title>
       <dl className="m-0 grid gap-y-1">
@@ -1601,17 +1778,18 @@ function CartaoPonto({ p }: { p: PontoAberto }): JSX.Element {
           )}
         </dd>
       </dl>
-      <RespostaDoPonto titulo={p.titulo} idDoTitulo={idDoTitulo} />
+      <VerAsTelas telas={p.telas} />
+      <RespostaDoPonto titulo={p.titulo} idDoTitulo={idDoTitulo} onEnviada={onEnviada} />
     </article>
   );
 }
 
-/** Os temas só com os cartões em aberto; o tema sem nenhum não aparece. */
-function TemasDosPontos(): JSX.Element {
+/** Os temas só com os cartões em aberto e sem resposta; o tema sem nenhum não aparece. */
+function TemasDosPontos({ respondidas, onEnviada }: Respostas): JSX.Element {
   return (
     <>
       {TEMAS.map((tema) => {
-        const pontos = tema.pontos.filter((p): p is PontoAberto => p.decidido === undefined);
+        const pontos = tema.pontos.filter(semDecisao).filter((p) => !respondidas.has(p.titulo));
         if (pontos.length === 0) return null;
         return (
           <section key={tema.id} aria-labelledby={tema.id} className="mt-6">
@@ -1620,7 +1798,7 @@ function TemasDosPontos(): JSX.Element {
             </Title>
             <div className="grid gap-3">
               {pontos.map((p) => (
-                <CartaoPonto key={p.id} p={p} />
+                <CartaoPonto key={p.id} p={p} onEnviada={onEnviada} />
               ))}
             </div>
           </section>
@@ -1744,7 +1922,17 @@ function MatrizQuemVe(): JSX.Element {
   );
 }
 
-function QuemVeOQue(): JSX.Element {
+/** Nenhuma tela lista as 5 gerentes: os links mostram o que cada uma das duas marcas vê. */
+const TELAS_DAS_PERGUNTAS: Record<IdPergunta, readonly VerTela[]> = {
+  P1: [
+    tela('Painel da gestora pedagógica, o que essa marca vê', `${SEM}/pedagogica`),
+    tela('Visão geral da rede, como a Líder do NFP vê', `${SEM}/rede`),
+  ],
+};
+
+function QuemVeOQue({ respondidas, onEnviada }: { respondidas: ReadonlySet<string> | null; onEnviada: Respostas['onEnviada'] }): JSX.Element {
+  // Enquanto carrega, nenhuma: não pisca a pergunta que vai sumir.
+  const emAberto = respondidas === null ? [] : PERGUNTAS_EM_ABERTO.filter((p) => !respondidas.has(p.pergunta));
   return (
     <>
       <ul className="m-0 mb-4 grid list-none gap-1 p-0" aria-label="O que quer dizer cada palavra dos cartões">
@@ -1761,27 +1949,37 @@ function QuemVeOQue(): JSX.Element {
         Tríade sem se identificar. O Relacionamento e o Comercial registram ocorrências com login, na Tela 8.
       </p>
 
-      <section aria-labelledby="quem-ve-aberto" className="mt-6">
-        <Title level={3} id="quem-ve-aberto" style={{ fontSize: 18 }}>
-          Em aberto: decidir no dia 21
-        </Title>
-        <ul className="m-0 grid list-none gap-3 p-0">
-          {PERGUNTAS_EM_ABERTO.map((p) => (
-            <li key={p.id} className={CARTAO}>
-              <p id={`pergunta-${p.id}`} className="m-0 font-semibold">
-                {p.pergunta}
-              </p>
-              {p.porque !== undefined && <p className="m-0 mt-1">{p.porque}</p>}
-              <RespostaDoPonto titulo={p.pergunta} idDoTitulo={`pergunta-${p.id}`} />
-            </li>
-          ))}
-        </ul>
-      </section>
+      {respondidas === null && <p className="mt-6">Carregando as perguntas em aberto…</p>}
+
+      {emAberto.length > 0 && (
+        <section aria-labelledby="quem-ve-aberto" className="mt-6">
+          <Title level={3} id="quem-ve-aberto" style={{ fontSize: 18 }}>
+            Em aberto: decidir no dia 21
+          </Title>
+          <ul className="m-0 grid list-none gap-3 p-0">
+            {emAberto.map((p) => (
+              <li key={p.id} className={CARTAO}>
+                <p id={`pergunta-${p.id}`} tabIndex={-1} className="m-0 font-semibold">
+                  {p.pergunta}
+                </p>
+                {p.porque !== undefined && <p className="m-0 mt-1">{p.porque}</p>}
+                <VerAsTelas telas={TELAS_DAS_PERGUNTAS[p.id]} />
+                <RespostaDoPonto titulo={p.pergunta} idDoTitulo={`pergunta-${p.id}`} onEnviada={onEnviada} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </>
   );
 }
 
 export default function ParaValidarPage(): JSX.Element {
+  const { respondidas, falhou, enviada, onEnviada } = useRespondidas();
+  const { token } = theme.useToken();
+  const faltam = respondidas === null ? null : PERGUNTAS.filter((p) => !respondidas.has(p.titulo)).length;
+  const temPonto = PERGUNTAS.some((p) => p.depois === PARTES[1].id && !respondidas?.has(p.titulo));
+  const acabou = faltam === 0 ? 'Todas as perguntas foram respondidas.' : null;
   return (
     <section aria-labelledby="integra-titulo-tela" className="max-w-5xl">
       <Title level={1} id="integra-titulo-tela" style={{ fontSize: 26, marginBottom: 8 }}>
@@ -1794,6 +1992,14 @@ export default function ParaValidarPage(): JSX.Element {
       <p className="mb-4">
         <Link to="/integra">Voltar para a Integra</Link>
       </p>
+      {faltam !== null && !falhou && (
+        <p className="mb-4 font-semibold">{acabou ?? (faltam === 1 ? 'Falta 1 pergunta.' : `Faltam ${faltam} perguntas.`)}</p>
+      )}
+      {falhou && (
+        <p role="alert" className="mb-4 font-semibold">
+          Não foi possível ver o que já foi respondido. Todas as perguntas aparecem.
+        </p>
+      )}
 
       <nav aria-label="Nesta página" className="mb-6 print:hidden">
         <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0">
@@ -1809,19 +2015,25 @@ export default function ParaValidarPage(): JSX.Element {
         <Title level={2} id={PARTES[0].id} style={{ fontSize: 22 }}>
           {PARTES[0].titulo}
         </Title>
-        <p>Responda no campo de cada ponto. As respostas ficam gravadas com o seu nome.</p>
-        <TemasDosPontos />
+        {respondidas === null ? (
+          <p>Carregando as perguntas…</p>
+        ) : (
+          <>
+            <p>{temPonto ? 'Responda no campo de cada ponto. As respostas ficam gravadas com o seu nome.' : 'Todos os pontos já foram respondidos.'}</p>
+            <TemasDosPontos respondidas={respondidas} onEnviada={onEnviada} />
+          </>
+        )}
       </section>
 
       <section aria-labelledby={PARTES[1].id} className="mt-10">
-        <Title level={2} id={PARTES[1].id} style={{ fontSize: 22 }}>
+        <Title level={2} id={PARTES[1].id} tabIndex={-1} style={{ fontSize: 22 }}>
           {PARTES[1].titulo}
         </Title>
-        <QuemVeOQue />
+        <QuemVeOQue respondidas={respondidas} onEnviada={onEnviada} />
       </section>
 
       <section aria-labelledby={PARTES[2].id} className="mt-10">
-        <Title level={2} id={PARTES[2].id} style={{ fontSize: 22 }}>
+        <Title level={2} id={PARTES[2].id} tabIndex={-1} style={{ fontSize: 22 }}>
           {PARTES[2].titulo}
         </Title>
         <p>
@@ -1850,6 +2062,15 @@ export default function ParaValidarPage(): JSX.Element {
           ))}
         </ul>
       </section>
+
+      {/* Sempre montada, para o leitor de tela ouvir; presa acima do botão fixo "Dar feedback". */}
+      <div role="status" aria-live="polite" className="sticky bottom-14 z-10 print:hidden">
+        {enviada !== null && (
+          <p key={enviada} className="m-0 w-fit rounded border border-[#8c8c8c] px-3 py-2 font-semibold shadow" style={{ background: token.colorBgElevated }}>
+            Resposta enviada. Essa pergunta saiu da lista.{acabou !== null && ` ${acabou}`}
+          </p>
+        )}
+      </div>
     </section>
   );
 }

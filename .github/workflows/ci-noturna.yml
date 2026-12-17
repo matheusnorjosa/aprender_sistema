@@ -2,7 +2,8 @@ name: CI noturna
 
 # P11 (07–08/12/2026): o Vitest completo (com o piso de cobertura), o checklist (Playwright contra o
 # backend real) saíram do PR e rodam aqui, sobre a
-# ponta da main. No PR fica só o Vitest dos testes afetados (frontend-ci.yml). O promote.yml recusa
+# ponta da main. No PR fica só o Vitest dos testes afetados (frontend-ci.yml). Desde 16/12/2026, o mesmo
+# para o backend: a suíte inteira com o piso de cobertura e o mapa do testmon rodam aqui. O promote.yml recusa
 # release cujo commit não tem uma execução verde deste workflow (salvo release que já esteve em
 # produção).
 #
@@ -271,15 +272,56 @@ jobs:
         overwrite: true
         retention-days: 7
 
+  # Backend inteiro, depois do merge (16/12/2026, decisão de Matheus): o PR passa a rodar só os testes
+  # afetados (testmon) e esta é a rede que pega o que a seleção deixar passar. O piso de 85% vale aqui.
+  # Mesmo modo do gate (`--no-migrations`, `-n logical --dist loadscope`, sem os de latência, que
+  # rodam sozinhos no PR); `apps` numa execução só, como o canary (~6 min no runner de 4 vCPU).
+  backend-completo:
+    name: "[nightly] backend completo (piso de cobertura)"
+    needs: decidir
+    if: needs.decidir.outputs.rodar == 'true'
+    uses: ./.github/workflows/_backend-test.yml
+    with:
+      runner_timeout: 30
+      pytest_paths: apps
+      run_migrations: false
+      validate_test_paths: true
+      pytest_extra_args: -n logical --dist loadscope --no-migrations -m not(performance) --durations=30 --junitxml=pytest-junit-completo.xml --cov-fail-under=85
+      coverage_file: .coverage.completo
+      summary_title: Backend completo (noturna)
+      artifact_name: backend-completo
+      artifact_paths: |
+        v2/backend/.coverage.completo
+        v2/backend/pytest-junit-completo.xml
+      artifact_if_no_files: error
+
+  # O mapa teste -> código que o PR usa para escolher os testes afetados. Separado do job de cima: o
+  # testmon não coleta sob outra medição de cobertura. Salvo no cache com o SHA da main.
+  backend-testmon:
+    name: "[nightly] backend mapa do testmon"
+    needs: decidir
+    if: needs.decidir.outputs.rodar == 'true'
+    uses: ./.github/workflows/_backend-test.yml
+    with:
+      runner_timeout: 30
+      pytest_paths: apps
+      run_migrations: false
+      pytest_extra_args: -n logical --dist loadscope --no-migrations -m not(performance)
+      testmon_coletar: true
+      summary_title: Backend mapa do testmon (noturna)
+      artifact_name: backend-testmon
+      artifact_paths: v2/backend/.testmondata
+      artifact_if_no_files: error
+
   # Veredito da noite. `always()`: roda mesmo com o run cancelado ou com jobs pulados, e só passa
   # quando (a) a noturna decidiu de propósito não rodar, porque o commit já tem execução verde, ou
-  # (b) Vitest completo e checklist deram success.
+  # (b) Vitest completo, checklist, backend completo e mapa do testmon deram success.
   # É a conclusão do run que o promote.yml lê.
   veredito:
     name: "[nightly] veredito"
     runs-on: ubuntu-26.04
     timeout-minutes: 5
-    needs: [decidir, vitest, vitest-junta, checklist]
+    needs: [decidir, vitest, vitest-junta, checklist, backend-completo, backend-testmon]
     if: ${{ always() }}
     permissions:
       contents: read   # checkout da ação local avisar-falha
@@ -298,9 +340,11 @@ jobs:
         VITEST: ${{ needs.vitest.result }}
         JUNTA: ${{ needs.vitest-junta.result }}
         CHECKLIST: ${{ needs.checklist.result }}
+        BACKEND: ${{ needs.backend-completo.result }}
+        TESTMON: ${{ needs.backend-testmon.result }}
       run: |
         set -uo pipefail
-        echo "decidir=$DECIDIR rodar=$RODAR vitest=$VITEST junta=$JUNTA checklist=$CHECKLIST"
+        echo "decidir=$DECIDIR rodar=$RODAR vitest=$VITEST junta=$JUNTA checklist=$CHECKLIST backend=$BACKEND testmon=$TESTMON"
         if [ "$DECIDIR" = "success" ] && [ "$RODAR" = "false" ]; then
           echo "Commit já tinha execução verde; nada rodou."
           echo "situacao=pulou" >> "$GITHUB_OUTPUT"
@@ -308,18 +352,18 @@ jobs:
         fi
         # Cancelado (ex.: um merge novo cancelou este run): não é falha de teste, então não abre
         # issue. O run cancelado também não conta como verde para o promote.
-        if [ "$VITEST" = "cancelled" ] || [ "$JUNTA" = "cancelled" ] || [ "$CHECKLIST" = "cancelled" ]; then
+        if [ "$VITEST" = "cancelled" ] || [ "$JUNTA" = "cancelled" ] || [ "$CHECKLIST" = "cancelled" ] || [ "$BACKEND" = "cancelled" ] || [ "$TESTMON" = "cancelled" ]; then
           echo "Run cancelado; sem aviso."
           echo "situacao=cancelado" >> "$GITHUB_OUTPUT"
           exit 0
         fi
-        if [ "$VITEST" = "success" ] && [ "$JUNTA" = "success" ] && [ "$CHECKLIST" = "success" ]; then
-          echo "Vitest completo e checklist verdes em ${GITHUB_SHA}."
+        if [ "$VITEST" = "success" ] && [ "$JUNTA" = "success" ] && [ "$CHECKLIST" = "success" ] && [ "$BACKEND" = "success" ] && [ "$TESTMON" = "success" ]; then
+          echo "Vitest completo, checklist, backend completo e mapa do testmon verdes em ${GITHUB_SHA}."
           echo "situacao=verde" >> "$GITHUB_OUTPUT"
         else
           echo "situacao=vermelho" >> "$GITHUB_OUTPUT"
         fi
-        echo "detalhe=vitest=$VITEST, junção=$JUNTA, checklist=$CHECKLIST" >> "$GITHUB_OUTPUT"
+        echo "detalhe=vitest=$VITEST, junção=$JUNTA, checklist=$CHECKLIST, backend=$BACKEND, testmon=$TESTMON" >> "$GITHUB_OUTPUT"
 
     - name: Avisar (issue "CI noturna vermelha")
       if: steps.conf.outputs.situacao == 'verde' || steps.conf.outputs.situacao == 'vermelho'

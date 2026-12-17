@@ -51,6 +51,11 @@ export async function enviarFeedback(payload: FeedbackPayload): Promise<Feedback
   return fetchAPI<FeedbackRecord>('/feedback/', { method: 'POST', body: JSON.stringify(payload) });
 }
 
+/** Os títulos da pauta "Para validar" da Integra que já têm resposta (policy `access_integra`). Só os títulos. */
+export async function listarRespondidasParaValidar(): Promise<string[]> {
+  return fetchAPI<string[]>('/integra/para-validar/respondidas/');
+}
+
 export async function listFeedbacks(filtros: FeedbackFiltros = {}): Promise<PaginatedResponse<FeedbackRecord>> {
   return fetchAPI(buildUrl('/feedback/', filtros as QueryParams));
 }

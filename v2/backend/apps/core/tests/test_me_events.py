@@ -189,6 +189,8 @@ def test_serializer_exposes_expected_fields(make_user, make_solicitacao):
         "municipio_nome",
         "projeto_nome",
         "tipo_evento_nome",
+        "gerencia_nome",  # eventos sem projeto (17/12/2026)
+        "sem_projeto",
         "local",
         "formadores",
         "participantes",

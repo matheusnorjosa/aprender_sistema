@@ -429,7 +429,46 @@ class TestListasEPaineis:
         assert corpo["my_requests"] == 1
 
 
+class TestAprovadoraRestritaNoSetorDaSuperintendencia:
+    """Decisão que fica registrada: o evento sem projeto do setor da Superintendência (g1) só se escreve a quem criou.
+    A restrita, GERENTE em g1, o vê (global para ver) mas não o edita: o alcance dela exclui g1 de propósito (o
+    `NAO_SUPER` de g1 voltaria ao alcance)."""
+
+    def test_restrita_ve_e_nao_escreve_no_evento_sem_projeto_de_g1(self, mundo):
+        super_g = GerenciaFactory(nome=GERENCIA_APROVADORA_NOME, nome_setor="Superintendencia")
+        criadora = quem_cria_sem_projeto(super_g, "EQUIPE")
+        restrita = UsuarioFactory()
+        com_papel(restrita, "GERENTE", super_g)
+        evento = SolicitacaoFactory(
+            usuario=criadora, coordenador=criadora, coordenador_acompanha=True, projeto=None, gerencia=super_g,
+            tipo_evento=mundo["visita"], municipio=mundo["municipio"], inicio=INICIO, fim=FIM, status="aprovado",
+        )  # fmt: skip
+
+        assert _client(restrita).get(f"{URL}{evento.pk}/").status_code == 200
+        assert not EscritaEmSolicitacao(restrita).no_escopo(evento)
+        assert _client(restrita).patch(f"{URL}{evento.pk}/", {"observacoes": "x"}, format="json").status_code == 403
+        assert _client(criadora).patch(f"{URL}{evento.pk}/", {"observacoes": "x"}, format="json").status_code == 200
+
+
 class TestDisponibilidadeDeQuemSoCriaSemProjeto:
+    def test_a_previa_sem_projeto_enxerga_o_evento_sem_projeto_da_pessoa(self, mundo):
+        """A prévia do Nova Solicitação (check-many sem `projetos_ids`) acusa o choque com a visita que já existe,
+        como a criação faria: a tela não mostra "livre" para o que o servidor vai barrar."""
+        criadora = mundo["pessoas"]["criadora"]
+        corpo = {
+            "usuarios_ids": [criadora.pk],
+            "inicio": INICIO.isoformat(),
+            "fim": FIM.isoformat(),
+            "municipio_id": mundo["municipio"].pk,
+            "projetos_ids": [],
+        }
+
+        resposta = _client(criadora).post("/api/availability/check-many/", corpo, format="json")
+
+        assert resposta.status_code == 200, resposta.json()
+        assert resposta.json()["ok"] is False
+        assert [c["code"] for c in resposta.json()["results"][0]["conflicts"]] == ["X"]
+
     def test_consulta_a_propria_agenda_e_nao_a_dos_outros(self, mundo):
         criadora, outra = mundo["pessoas"]["criadora"], mundo["pessoas"]["coordenadora_a"]
         corpo = {"usuarios_ids": [criadora.pk], "inicio": "2027-05-12T12:00:00Z", "fim": "2027-05-12T15:00:00Z"}

@@ -245,6 +245,7 @@ _ACAO_TEXTO: dict[str, str] = {
     "create": "criar o evento",
     "update": "salvar a alteração",
     "approve": "aprovar a solicitação",
+    "reenviar": "reenviar a solicitação",
     "batch_approve": "aprovar a solicitação",
 }
 _ACAO_GENERICA = "concluir a ação"

@@ -7,7 +7,8 @@
  * - Apenas o criador ou usuários privilegiados (Superintendência/DAT) podem editar
  * - Não é possível editar solicitações já publicadas no Google Calendar, nem as que estão no Google
  *   pela planilha ou com a sincronização em andamento (PENDING)
- * - Não é possível editar solicitações reprovadas
+ * - Não é possível editar solicitações reprovadas, salvo as reprovadas por decisão de pessoa (17/12/2026): quem
+ *   criou (ou é o responsável) as corrige, lê o motivo aqui e "Salvar e reenviar" devolve o evento para aprovação
  */
 
 import { useState, useEffect, useMemo, useCallback, useRef, ChangeEvent, JSX } from 'react';
@@ -36,7 +37,7 @@ import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
 
-import { getSolicitacao, updateSolicitacao } from '../../api/solicitacoes';
+import { getSolicitacao, reenviarSolicitacao, updateSolicitacao } from '../../api/solicitacoes';
 import { useAcesso } from '../../contexts/AcessoContext';
 import { optionalText } from './optionalText';
 import { AJUDA_DO_COMBO, useTemParceiroDeCombo } from './combo';
@@ -206,7 +207,8 @@ function travaDaEdicao(s: Solicitacao): { titulo: string; texto: string; publica
       publicado: true,
     };
   }
-  if (s.status === 'reprovado') {
+  // A reprovada por decisão de pessoa se corrige (`pode_reenviar`: o servidor diz quem pode); a outra não se edita.
+  if (s.status === 'reprovado' && s.pode_reenviar !== true) {
     return {
       titulo: 'Solicitação reprovada',
       texto: 'Solicitações reprovadas não podem ser editadas. Crie uma nova solicitação se necessário.',
@@ -700,6 +702,19 @@ export default function EditSolicitacaoPage(): JSX.Element {
       const atualizada = chaves.length
         ? await updateSolicitacao(Number(id), payload, chaves)
         : await updateSolicitacao(Number(id), payload);
+      // A reprovada por pessoa: salvar corrige, e o reenvio a devolve para aprovação.
+      if (solicitacao?.status === 'reprovado') {
+        try {
+          await reenviarSolicitacao(Number(id), chaves);
+        } catch (erroDoReenvio) {
+          // As alterações já foram gravadas: a página segue aberta para tentar de novo.
+          message.error(`As alterações foram salvas, mas o reenvio para aprovação falhou: ${(erroDoReenvio as Error).message}`);
+          return;
+        }
+        message.success('Solicitação corrigida e reenviada para aprovação.');
+        void navigate('/solicitacoes/meus-eventos');
+        return;
+      }
       // RD-01: virar online com choque confirmado manda a SUPER aprovada para aprovação.
       const virouOnlineComChoque = chaves.length > 0 && !!formData.is_online && !solicitacao?.is_online;
       // Decisão do dono (14/10/2026): o backend devolve a SUPER aprovada para pendente quando
@@ -841,6 +856,27 @@ export default function EditSolicitacaoPage(): JSX.Element {
           showIcon
           className="mt-4 mb-6"
         />
+
+        {solicitacao?.status === 'reprovado' && (
+          <Alert
+            id="edit-reprovada"
+            type="warning"
+            showIcon
+            role="status"
+            message="Esta solicitação foi reprovada. Corrija e reenvie para aprovação."
+            description={
+              solicitacao.motivo_reprovacao ? (
+                <>
+                  <strong>Motivo:</strong>{' '}
+                  <span className="whitespace-pre-wrap break-words">{solicitacao.motivo_reprovacao}</span>
+                </>
+              ) : (
+                'A reprovação não trouxe um motivo escrito.'
+              )
+            }
+            className="mb-6"
+          />
+        )}
 
         <Form form={form} layout="vertical" autoComplete="off">
           <Form.Item
@@ -1111,7 +1147,9 @@ export default function EditSolicitacaoPage(): JSX.Element {
               disabled={faltaConfirmar}
               aria-describedby={descricaoDoSalvar || undefined}
             >
-              {choques.length > 0 ? 'Salvar mesmo assim' : 'Salvar Alterações'}
+              {solicitacao?.status === 'reprovado'
+                ? choques.length > 0 ? 'Salvar e reenviar mesmo assim' : 'Salvar e reenviar para aprovação'
+                : choques.length > 0 ? 'Salvar mesmo assim' : 'Salvar Alterações'}
             </Button>
           </div>
         </Form>

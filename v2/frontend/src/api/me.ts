@@ -34,6 +34,8 @@ export interface AcoesDoEvento {
   motivo_de_nao_excluir: string | null;
   pode_tirar_do_google: boolean;
   exclui_marcando_cancelado: boolean;
+  /** Reprovada por pessoa que quem lê pode corrigir e reenviar (a ação "Corrigir e reenviar"). */
+  pode_reenviar: boolean;
   fluxo: FluxoType;
   external_event_id: string | null;
 }
@@ -64,6 +66,8 @@ export interface MeEvent {
   meu_papel: MeuPapel;
   /** null nas linhas em que a pessoa só participa ou acompanha o setor. */
   acoes: AcoesDoEvento | null;
+  /** O motivo de quem reprovou, na reprovada por decisão de pessoa; null sem motivo escrito. */
+  motivo_reprovacao: string | null;
 }
 
 /**

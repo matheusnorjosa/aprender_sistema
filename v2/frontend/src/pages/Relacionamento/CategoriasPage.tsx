@@ -185,7 +185,15 @@ export default function CategoriasPage(): JSX.Element {
           }}
         />
 
-        <Form form={form} name="categoria" layout="vertical" onFinish={(v) => void adicionar(v)} className="mt-4">
+        <Form
+          form={form}
+          name="categoria"
+          layout="vertical"
+          onFinish={(v) => void adicionar(v)}
+          // Campo vazio nem chega ao `adicionar`: a confirmação anterior não pode ficar sob o erro do campo.
+          onFinishFailed={() => setAdicionada(null)}
+          className="mt-4"
+        >
           <h2 className="mb-2 text-base font-semibold">Nova categoria</h2>
           <Form.Item
             label="Nome da nova categoria"

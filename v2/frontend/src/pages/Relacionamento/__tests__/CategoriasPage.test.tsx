@@ -80,7 +80,7 @@ describe('CategoriasPage', () => {
     expect(await screen.findByText('Já existe uma categoria com esse nome.')).toBeInTheDocument();
   });
 
-  test('a 2ª categoria é recusada: a confirmação da 1ª sai, o erro fica no campo', async () => {
+  test('a 2ª categoria é recusada: a confirmação da 1ª sai, o erro fica no campo; a 3ª volta a confirmar', async () => {
     const user = userEvent.setup();
     subirServidor();
     montar();
@@ -92,11 +92,14 @@ describe('CategoriasPage', () => {
     expect(anterior).toHaveTextContent('Categoria “Elogios e sugestões” adicionada.');
 
     server.use(
-      http.post(URL_CATEGORIAS, () =>
-        HttpResponse.json(
-          { detail: 'Erro de validação.', errors: { nome: ['Já existe uma categoria com esse nome.'] } },
-          { status: 400 },
-        ),
+      http.post(
+        URL_CATEGORIAS,
+        () =>
+          HttpResponse.json(
+            { detail: 'Erro de validação.', errors: { nome: ['Já existe uma categoria com esse nome.'] } },
+            { status: 400 },
+          ),
+        { once: true },
       ),
     );
     await user.type(campo, 'Material e entrega{Enter}');
@@ -105,6 +108,33 @@ describe('CategoriasPage', () => {
     expect(anterior).not.toBeInTheDocument();
     expect(screen.queryByRole('status')).toBeNull();
     expect(campo).toHaveValue('Material e entrega');
+
+    // A 3ª tentativa dá certo: a confirmação volta, com o texto novo e o foco.
+    await user.clear(campo);
+    await user.type(campo, 'Dúvidas frequentes{Enter}');
+
+    const nova = await screen.findByRole('status');
+    expect(nova).not.toBe(anterior);
+    expect(nova).toHaveTextContent('Categoria “Dúvidas frequentes” adicionada.');
+    expect(nova).toHaveFocus();
+  });
+
+  test('enviar o campo vazio depois de adicionar: a confirmação anterior sai, o erro fica no campo', async () => {
+    const user = userEvent.setup();
+    subirServidor();
+    montar();
+    await nomeDe('Material e entrega');
+
+    await user.type(screen.getByRole('textbox', { name: 'Nome da nova categoria' }), 'Elogios e sugestões{Enter}');
+    const anterior = await screen.findByRole('status');
+    // Espera a lista recarregar: com a gravação ainda em curso o botão ignora o clique.
+    await nomeDe('Elogios e sugestões');
+
+    await user.click(screen.getByRole('button', { name: 'Adicionar categoria' }));
+
+    expect(await screen.findByText('Escreva o nome da categoria.')).toBeInTheDocument();
+    await waitFor(() => expect(anterior).not.toBeInTheDocument());
+    expect(screen.queryByRole('status')).toBeNull();
   });
 
   test('renomear grava ao confirmar com Enter, uma vez só', async () => {

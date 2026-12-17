@@ -155,13 +155,13 @@ function Conteudo({
   };
 
   const registrar = async (): Promise<void> => {
+    // A confirmação do registro anterior sai: se esta tentativa falhar (ou vier vazia), o verde não pode ficar ao lado do texto não gravado.
+    setConfirmacao(null);
     if (!texto.trim()) {
       message.warning('Escreva o encaminhamento antes de registrar.');
       campoEncaminhamento.current?.focus();
       return;
     }
-    // A confirmação do registro anterior sai: se esta tentativa falhar, o verde não pode ficar ao lado do texto não gravado.
-    setConfirmacao(null);
     setEnviando(true);
     try {
       await registrarEncaminhamento(id, texto.trim());

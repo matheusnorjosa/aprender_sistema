@@ -400,7 +400,7 @@ describe('DemandasPage — ações de quem escreve', () => {
     expect(confirmacao).toHaveFocus();
   });
 
-  test('o 2º encaminhamento falha: a confirmação do 1º sai, o texto não gravado fica no campo', async () => {
+  test('o 2º encaminhamento falha: a confirmação do 1º sai, o texto não gravado fica no campo; o 3º volta a confirmar', async () => {
     const user = userEvent.setup();
     subirServidor();
     montar();
@@ -413,7 +413,11 @@ describe('DemandasPage — ações de quem escreve', () => {
     expect(anterior).toHaveTextContent('Encaminhamento registrado.');
 
     server.use(
-      http.post(`${URL_DEMANDAS}:id/encaminhamentos/`, () => HttpResponse.json({ detail: 'Falha simulada.' }, { status: 500 })),
+      http.post(
+        `${URL_DEMANDAS}:id/encaminhamentos/`,
+        () => HttpResponse.json({ detail: 'Falha simulada.' }, { status: 500 }),
+        { once: true },
+      ),
     );
     await user.type(campo, 'Segundo encaminhamento.');
     await user.click(within(gaveta).getByRole('button', { name: 'Registrar encaminhamento' }));
@@ -422,6 +426,38 @@ describe('DemandasPage — ações de quem escreve', () => {
     expect(anterior).not.toBeInTheDocument();
     expect(screen.queryByRole('status')).toBeNull();
     expect(campo).toHaveValue('Segundo encaminhamento.');
+
+    // O mesmo texto, de novo: agora grava, e a confirmação volta (outro elemento) com o foco.
+    await user.click(within(gaveta).getByRole('button', { name: 'Registrar encaminhamento' }));
+
+    const nova = await within(gaveta).findByRole('status');
+    expect(nova).not.toBe(anterior);
+    expect(nova).toHaveTextContent('Encaminhamento registrado.');
+    expect(nova).toHaveFocus();
+    expect(await within(gaveta).findByText('Segundo encaminhamento.', { selector: 'li *' })).toBeInTheDocument();
+    expect(campo).toHaveValue('');
+  });
+
+  test('encaminhamento vazio depois de um registrado: a confirmação anterior sai, o aviso fica', async () => {
+    const user = userEvent.setup();
+    subirServidor();
+    montar();
+    const gaveta = await abrirDetalhe(user);
+    const campo = within(gaveta).getByRole('textbox', { name: 'Novo encaminhamento' });
+
+    await user.type(campo, 'Primeiro encaminhamento.');
+    await user.click(within(gaveta).getByRole('button', { name: 'Registrar encaminhamento' }));
+    const anterior = await within(gaveta).findByRole('status');
+    // Espera o detalhe recarregar: com a gravação ainda em curso o botão ignora o clique.
+    await within(gaveta).findByText('Primeiro encaminhamento.', { selector: 'li *' });
+
+    await user.type(campo, '   ');
+    await user.click(within(gaveta).getByRole('button', { name: 'Registrar encaminhamento' }));
+
+    expect(await screen.findByText('Escreva o encaminhamento antes de registrar.')).toBeInTheDocument();
+    expect(anterior).not.toBeInTheDocument();
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(campo).toHaveFocus();
   });
 });
 

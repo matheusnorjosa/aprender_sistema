@@ -270,3 +270,4 @@ class CurrentUserView(APIView):
                 details={"campos": ["telefone"]},
             )
         return self.get(request, *args, **kwargs)
+# prova (não mergear): só um comentário num módulo com função

@@ -12,6 +12,8 @@ Regra de negócio:
        PR 8 das permissões (O8-7): antes só o par Controle × Assistente Administrativo.
   - ✅ DAT (via capability `manage_admin_registries`)
   - ❌ Coordenador, Apoio, Gerente Sup, Gerente pedagógico, Diretoria, Formador
+       (aqui o alvo é de OUTRA gerência. Desde 17/12/2026 a GERENTE e a COORDENADORA vigentes delegam para o
+       formador da PRÓPRIA gerência: `test_bloqueio_formador_pela_coordenacao.py`)
 - Target precisa ser ativo e ter vínculo FORMADOR vigente (após autorizar requester; PR 8).
 - Anti-enumeração: requester não autorizado recebe 403 ANTES de qualquer
   lookup do target. ID inexistente vs existente vs inativo é

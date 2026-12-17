@@ -6,35 +6,56 @@
  * - Listar seus bloqueios existentes
  * - Excluir bloqueios
  * - Informar que importações foram centralizadas no DAT
+ *
+ * Quem delega (GERENTE/COORDENADORA para os formadores da gerência; Controle, DAT e superusuário para
+ * qualquer formador; decisão de 17/12/2026) escolhe "Quem será bloqueado": o formulário e a lista passam a
+ * valer para essa pessoa. Em branco, a própria agenda, como sempre.
  */
 
-import { useState, useEffect, JSX } from 'react';
-import { Card, Row, Col, message, Spin, Typography } from 'antd';
+import { useState, useEffect, useRef, JSX } from 'react';
+import { Card, Form, Row, Col, Select, message, Spin, Typography } from 'antd';
 import { StopOutlined } from '@ant-design/icons';
 import BlockForm from '../components/BlockForm';
-import MyBlocksTable from '../components/MyBlocksTable';
+import MyBlocksTable, { type BlockRecord } from '../components/MyBlocksTable';
 import DatImportsCentralizedBanner from '../components/DatImportsCentralizedBanner';
-import { getBlocks, createBlock as apiCreateBlock, deleteBlock as apiDeleteBlock } from '../api/availability';
-import type { ID, AvailabilityBlock, AvailabilityBlockPayload } from '../types';
+import {
+  getBlocks,
+  createBlock as apiCreateBlock,
+  deleteBlock as apiDeleteBlock,
+  listAlvosBloqueio,
+} from '../api/availability';
+import type { ID, AvailabilityBlock, AvailabilityBlockPayload, UsuarioOption } from '../types';
 
 const { Title, Text } = Typography;
+
+function nomeDaPessoa(pessoa: UsuarioOption): string {
+  return `${pessoa.first_name} ${pessoa.last_name}`.trim() || `Usuário ${pessoa.id}`;
+}
 
 export default function Disponibilidade(): JSX.Element {
   const [blocks, setBlocks] = useState<AvailabilityBlock[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
+  // Quem a pessoa pode bloquear além de si (vazio = o seletor some e vale a própria agenda).
+  const [alvos, setAlvos] = useState<UsuarioOption[]>([]);
+  const [alvoId, setAlvoId] = useState<ID | undefined>(undefined);
+  const alvo = alvos.find((pessoa) => pessoa.id === alvoId);
+  const nomeDoAlvo = alvo ? nomeDaPessoa(alvo) : undefined;
+  // Guarda de sequência: trocar de formador com a lista ainda chegando não deixa a resposta velha tomar o lugar.
+  const sequenciaRef = useRef(0);
 
   /**
-   * Carrega lista de bloqueios do usuário atual.
+   * Carrega lista de bloqueios: os do usuário atual ou, escolhido o formador, os dele.
    */
   const fetchBlocks = async (): Promise<void> => {
+    const sequencia = ++sequenciaRef.current;
     setLoading(true);
     try {
-      const data = await getBlocks({ owner: 'me' });
-      setBlocks(data);
+      const data = await getBlocks(alvoId === undefined ? { owner: 'me' } : { usuario_id: String(alvoId) });
+      if (sequencia === sequenciaRef.current) setBlocks(data);
     } catch (error) {
-      message.error(`Erro ao carregar bloqueios: ${(error as Error).message}`);
+      if (sequencia === sequenciaRef.current) message.error(`Erro ao carregar bloqueios: ${(error as Error).message}`);
     } finally {
-      setLoading(false);
+      if (sequencia === sequenciaRef.current) setLoading(false);
     }
   };
 
@@ -43,8 +64,8 @@ export default function Disponibilidade(): JSX.Element {
    */
   const handleCreate = async (data: AvailabilityBlockPayload): Promise<void> => {
     try {
-      await apiCreateBlock(data);
-      message.success('Bloqueio criado com sucesso!');
+      await apiCreateBlock(alvoId === undefined ? data : { ...data, usuario_id: alvoId });
+      message.success(nomeDoAlvo ? `Bloqueio criado para ${nomeDoAlvo}.` : 'Bloqueio criado com sucesso!');
       await fetchBlocks(); // Recarregar lista
     } catch (error) {
       // No 400 de validação o `detail` é genérico ("Erro de validação."); o motivo vem em
@@ -72,9 +93,14 @@ export default function Disponibilidade(): JSX.Element {
     }
   };
 
-  // Carregar bloqueios ao montar componente
+  // Carregar bloqueios ao montar e a cada troca de pessoa
   useEffect(() => {
     void fetchBlocks();
+  }, [alvoId]);
+
+  // Quem posso bloquear: se a lista falhar, o seletor não aparece e a pessoa segue com a própria agenda.
+  useEffect(() => {
+    listAlvosBloqueio().then(setAlvos, () => setAlvos([]));
   }, []);
 
   return (
@@ -94,11 +120,33 @@ export default function Disponibilidade(): JSX.Element {
 
       <DatImportsCentralizedBanner style={{ marginBottom: 16 }} />
 
+      {alvos.length > 0 && (
+        <Form layout="vertical" style={{ marginBottom: 16, maxWidth: 480 }}>
+          <Form.Item
+            label="Quem será bloqueado"
+            htmlFor="bloqueio-alvo"
+            extra="Escolha o formador. Em branco, o bloqueio é da sua própria agenda."
+          >
+            <Select
+              id="bloqueio-alvo"
+              allowClear
+              showSearch
+              placeholder="Minha própria agenda"
+              style={{ width: '100%' }}
+              optionFilterProp="label"
+              value={alvoId}
+              onChange={(valor: ID | undefined) => setAlvoId(valor)}
+              options={alvos.map((pessoa) => ({ value: pessoa.id, label: nomeDaPessoa(pessoa) }))}
+            />
+          </Form.Item>
+        </Form>
+      )}
+
       <Row gutter={[16, 16]}>
           {/* Card de Criacao */}
           <Col xs={24} xxl={12}>
             <article aria-label="Criar novo bloqueio">
-              <Card title="Criar Bloqueio" bordered={false}>
+              <Card title={nomeDoAlvo ? `Criar Bloqueio para ${nomeDoAlvo}` : 'Criar Bloqueio'} bordered={false}>
                 <BlockForm onSubmit={handleCreate} />
               </Card>
             </article>
@@ -106,14 +154,14 @@ export default function Disponibilidade(): JSX.Element {
 
           {/* Card de Listagem */}
           <Col xs={24} xxl={12}>
-            <article aria-label="Lista de meus bloqueios">
-              <Card title="Meus Bloqueios" bordered={false}>
+            <article aria-label={nomeDoAlvo ? `Lista de bloqueios de ${nomeDoAlvo}` : 'Lista de meus bloqueios'}>
+              <Card title={nomeDoAlvo ? `Bloqueios de ${nomeDoAlvo}` : 'Meus Bloqueios'} bordered={false}>
                 {loading ? (
                   <div style={{ textAlign: 'center', padding: '40px 0' }} role="status" aria-live="polite">
                     <Spin size="large" tip="Carregando bloqueios..." />
                   </div>
                 ) : (
-                  <MyBlocksTable blocks={blocks as unknown as Array<{ id: number; tipo: 'T' | 'P'; inicio: string; fim: string; status: 'pendente' | 'aprovado' | 'reprovado' }>} onDelete={handleDelete} loading={loading} />
+                  <MyBlocksTable blocks={blocks as unknown as BlockRecord[]} onDelete={handleDelete} loading={loading} mostrarAutoria={alvos.length > 0} />
                 )}
               </Card>
             </article>

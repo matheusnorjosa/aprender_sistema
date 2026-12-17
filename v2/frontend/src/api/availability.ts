@@ -15,6 +15,7 @@ import type {
   AvailabilityCheckManyResponse,
   MonthlyGridResponse,
   Gerencia,
+  UsuarioOption,
 } from '../types';
 import { assertCurrentUserPayload } from '../types';
 
@@ -57,6 +58,14 @@ export async function getBlocks(params: BlockFilters = { owner: 'me' }): Promise
 
   // DRF retorna { results: [...], count: N } quando paginado
   return (data as { results: AvailabilityBlock[] }).results || (data as AvailabilityBlock[]);
+}
+
+/**
+ * Quem o usuário logado pode bloquear no campo "Quem será bloqueado" (além de si). Vazio = só a própria agenda.
+ * Saída de `GET /api/availability-blocks/alvos/` (decisão de 17/12/2026).
+ */
+export async function listAlvosBloqueio(): Promise<UsuarioOption[]> {
+  return await fetchAPI<UsuarioOption[]>('/availability-blocks/alvos/');
 }
 
 /**

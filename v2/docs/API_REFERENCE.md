@@ -370,19 +370,28 @@ A rota é `/api/availability-blocks/` (registrada no router como
 | GET | `/api/availability-blocks/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Detalhe do bloqueio | IsAuthenticated |
 | PUT/PATCH | `/api/availability-blocks/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Atualizar bloqueio (próprio; de terceiro só com delegação) | IsAuthenticated |
 | DELETE | `/api/availability-blocks/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Remover bloqueio (próprio; de terceiro só com delegação) | IsAuthenticated |
+| GET | `/api/availability-blocks/alvos/` | ![Stable](https://img.shields.io/badge/-stable-green) | Quem o usuário pode bloquear além de si (`[{id, first_name, last_name}]`, sem e-mail; vazio para quem não delega) | IsAuthenticated |
 
 É um `ModelViewSet` completo com `permission_classes = [IsAuthenticated]`
 (`AvailabilityBlockViewSet`, `views_availability.py`). A restrição real é de **dado**, no
 `get_queryset`: privilegiados veem todos; quem tem papel G/C/A vigente em gerência ativa vê
 os bloqueios das pessoas dessa gerência; os demais (inclusive a formadora), só os próprios
 (`AvailabilityBlockViewSet.get_queryset`, `views_availability.py`). Em PUT/PATCH/DELETE o
-queryset de quem não é privilegiado é só o dos próprios bloqueios.
+queryset de quem não é privilegiado é o dos próprios bloqueios mais os dos formadores das
+gerências onde é GERENTE ou COORDENADOR vigente (resto: 404). `?usuario_id=N` só estreita a lista
+(nunca alarga o alcance; valor que não é número dá lista vazia). Cada bloqueio traz `usuario_nome`
+(de quem é) e `created_by_nome` (quem criou; `""` no registro antigo), nunca o login.
 
 Delegação: enviar `usuario_id` diferente do próprio no POST exige
-`user_can_delegate_availability_block` e o alvo precisa ser Formador ativo —
+`user_can_delegate_availability_block(usuario, alvo)` e o alvo precisa ser Formador ativo —
 caso contrário 403/400 (`AvailabilityBlockViewSet.perform_create`, `views_availability.py`).
+Quem pode (decisão do Projeto, 17/12/2026): superusuário, Controle e DAT, para qualquer formador; GERENTE e COORDENADOR
+vigentes, só para quem tem vínculo FORMADOR vigente numa gerência onde têm um desses papéis. Apoio e Equipe
+não. Id inexistente e formador de outra gerência dão o mesmo 403 (sem oráculo de existência).
 Editar ou apagar bloqueio de terceiro exige o mesmo gate (`_assert_can_mutate`) e grava
-`AuditLog` `DELEGATE_BLOCK_UPDATE` / `DELEGATE_BLOCK_DELETE` (`perform_update` / `perform_destroy`).
+`AuditLog` `DELEGATE_BLOCK_UPDATE` / `DELEGATE_BLOCK_DELETE` (`perform_update` / `perform_destroy`);
+os três registros levam `delegated: true`, quem fez (`usuario`) e em nome de quem (`target_formador_id`/`target_user_id`).
+`GET /api/availability-blocks/alvos/` lista exatamente quem o POST aceita (formadores ativos e vigentes).
 SSOT: [availability.spec.md](specs/backend/availability.spec.md).
 
 ---

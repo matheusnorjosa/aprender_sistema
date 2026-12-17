@@ -21,6 +21,7 @@ import { useEffect, useRef } from 'react';
 import type { JSX } from 'react';
 import dayjs from 'dayjs';
 import type { ID } from '../../types';
+import { PENDENTE_LABEL } from './codes';
 import { formatarHoras } from './horas';
 
 /** Person record from the monthly grid */
@@ -42,6 +43,8 @@ export interface EventDetailType {
   data?: string;
   inicio?: string;
   fim?: string;
+  /** Evento pendente de aprovação (só na visão da Superintendência): não conta horas nem choque. */
+  pendente?: boolean;
 }
 
 /** Deslocamento: `inicio`/`fim` são datas AAAA-MM-DD. */
@@ -114,9 +117,23 @@ function Campo({ rotulo, valor }: { rotulo: string; valor: string }): JSX.Elemen
   );
 }
 
+/** A etiqueta em texto do evento pendente: a cor sozinha não diz (cinza com borda e texto de 4,5:1). */
+function EtiquetaPendente(): JSX.Element {
+  return (
+    <span className="inline-block rounded border border-gray-400 bg-gray-100 px-1.5 py-0.5 text-xs font-medium text-gray-800">
+      {PENDENTE_LABEL}
+    </span>
+  );
+}
+
 function CartaoEvento({ d }: { d: EventDetailType }): JSX.Element {
   return (
     <>
+      {d.pendente === true && (
+        <p className="mb-1">
+          <EtiquetaPendente />
+        </p>
+      )}
       <p className="font-medium text-gray-900 break-words">{d.municipio ?? ''}</p>
       <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-0.5 text-sm">
         <Campo rotulo="Tipo" valor={d.tipo ?? ''} />
@@ -197,6 +214,11 @@ function MesDaPessoa({ details }: { details: DetailItemType[] }): JSX.Element {
                   {d.municipio ?? ''}
                   {d.tipo ? ` · ${d.tipo}` : ''}
                 </p>
+                {d.pendente === true && (
+                  <p className="mt-0.5">
+                    <EtiquetaPendente />
+                  </p>
+                )}
               </li>
             ))}
           </ul>

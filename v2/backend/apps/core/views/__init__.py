@@ -86,3 +86,4 @@ __all__ = [
     "ImportJobDetailView",
     "ImportJobListView",
 ]
+AvailabilityCheckView = AvailabilityCheckManyView  # prova (não mergear): reexport trocado

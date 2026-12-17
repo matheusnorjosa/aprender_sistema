@@ -25,7 +25,7 @@ from .models import AuditLog, AvailabilityBlock, EquipeGerencia, Municipio, Proj
 from .permissions import HasPerm
 from .serializers import AvailabilityBlockSerializer
 from .serializers.campos import ListaComTeto
-from .services.availability_service import Aviso, check_conflicts, check_conflicts_uncached
+from .services.availability_service import Aviso, check_conflicts, check_conflicts_uncached, pendentes_sobrepostos
 from .services.solicitacao_scope import scope_usuarios_por_gerencia, user_is_solicitacao_global
 
 # F3 (scan 16/10/2026): o check-many roda ~5 consultas sem cache por pessoa; o assistente manda os
@@ -38,6 +38,45 @@ class _EventoDaPreviaSerializer(serializers.Serializer):
 
     projetos_ids = ListaComTeto(child=serializers.IntegerField(min_value=1), required=False, default=list, max_length=3)
     is_online = serializers.BooleanField(required=False, default=False)
+    # O evento em edição: não conflita consigo (nem aparece como pendente de si mesmo).
+    exclude_solicitacao_id = serializers.IntegerField(min_value=1, required=False)
+
+
+class CheckManyBodySerializer(_EventoDaPreviaSerializer):
+    """O corpo do `POST /api/availability/check-many/` (só para o esquema OpenAPI; a view lê `request.data`)."""
+
+    usuarios_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1), max_length=MAX_USUARIOS_CHECK_MANY
+    )
+    inicio = serializers.DateTimeField()
+    fim = serializers.DateTimeField()
+    municipio_id = serializers.IntegerField(required=False)
+
+
+class PendenteDeAprovacaoSerializer(serializers.Serializer):
+    ref_id = serializers.IntegerField(help_text="Id do evento pendente.")
+    detail = serializers.CharField(
+        help_text='"#id, projeto(s), cidade, horário", o mesmo que o conflito com o aprovado mostra.'
+    )
+
+
+class CheckManyItemSerializer(serializers.Serializer):
+    usuario_id = serializers.IntegerField()
+    ok = serializers.BooleanField(help_text="Só o que barra (`conflicts`) muda o `ok`; `warnings` e `pendentes` não.")
+    conflicts = serializers.ListField(child=serializers.DictField())
+    warnings = serializers.ListField(child=serializers.DictField())
+    pendentes = PendenteDeAprovacaoSerializer(
+        many=True,
+        help_text=(
+            "Eventos PENDENTES de aprovação da pessoa no mesmo horário (até 5, pelo início). Só informação: "
+            "se os dois forem aprovados, haverá choque. Nunca barra nem pede confirmação."
+        ),
+    )
+
+
+class CheckManyRespostaSerializer(serializers.Serializer):
+    ok = serializers.BooleanField()
+    results = CheckManyItemSerializer(many=True)
 
 
 def _ids_da_lista(bruto: object) -> list[int] | None:
@@ -508,6 +547,10 @@ class AvailabilityCheckManyView(APIView):
     Cada item de `results` traz `ok`, `conflicts` (o que barra) e `warnings` (o choque de horário que
     só avisa, C, com a `chave` que a criação aceita em `confirmar_alertas`). Sem `projetos_ids`, toda
     sobreposição é conflito. O fluxo vem do primeiro projeto da lista (o principal).
+
+    Cada item traz também `pendentes`: os eventos PENDENTES de aprovação da pessoa no mesmo horário
+    (`pendentes_sobrepostos`). É só informação, separada do resto: não muda `ok`, `conflicts` nem `warnings`,
+    e o criar, o editar e o aprovar não a leem. `exclude_solicitacao_id` (opcional) tira o evento em edição.
     """
 
     # Issue #1222 (Epic 1 RBAC Access Policy Realignment): semântica correta
@@ -530,6 +573,16 @@ class AvailabilityCheckManyView(APIView):
     ]
     throttle_scope = "availability_check"
 
+    @extend_schema(
+        summary="Verificar disponibilidade de várias pessoas",
+        request=CheckManyBodySerializer,
+        responses={
+            200: CheckManyRespostaSerializer,
+            400: COMMON_ERROR_RESPONSES[400],
+            403: COMMON_ERROR_RESPONSES[403],
+        },
+        tags=["availability"],
+    )
     def post(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         usuarios_ids = _ids_da_lista(request.data.get("usuarios_ids"))
         if usuarios_ids is None:
@@ -594,6 +647,7 @@ class AvailabilityCheckManyView(APIView):
         entrada = _EventoDaPreviaSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
         projetos_ids = entrada.validated_data["projetos_ids"]
+        excluir_id = entrada.validated_data.get("exclude_solicitacao_id")
         avaliado: Solicitacao | None = None
         if projetos_ids:
             por_id = Projeto.objects.in_bulk(projetos_ids)
@@ -630,6 +684,7 @@ class AvailabilityCheckManyView(APIView):
                             }
                         ],
                         "warnings": [],
+                        "pendentes": [],
                     }
                 )
                 all_ok = False
@@ -644,7 +699,12 @@ class AvailabilityCheckManyView(APIView):
             # a mesma do enforcement. O throttle `availability_check` (60/min) + debounce
             # no cliente cobrem o custo de não cachear.
             result = check_conflicts_uncached(
-                usuario=usuario, inicio=inicio, fim=fim, municipio=municipio, avaliado=avaliado
+                usuario=usuario,
+                inicio=inicio,
+                fim=fim,
+                municipio=municipio,
+                exclude_solicitacao_id=excluir_id,
+                avaliado=avaliado,
             )
 
             results.append(
@@ -653,6 +713,8 @@ class AvailabilityCheckManyView(APIView):
                     "ok": result.ok,
                     "conflicts": [c.__dict__ for c in result.conflicts],
                     "warnings": [w.publico() for w in result.warnings if isinstance(w, Aviso)],
+                    # Só informação, em leitura à parte: não muda `ok` (ver `pendentes_sobrepostos`).
+                    "pendentes": pendentes_sobrepostos(usuario, inicio, fim, exclude_solicitacao_id=excluir_id),
                 }
             )
 

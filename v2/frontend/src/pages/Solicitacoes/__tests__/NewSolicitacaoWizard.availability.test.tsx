@@ -300,6 +300,42 @@ describe('NewSolicitacaoWizard — aviso antecipado de disponibilidade (#1452)',
     expect(criar()).not.toBeDisabled();
   });
 
+  test('evento pendente no mesmo horário: avisa com o nome, não pede confirmação e o Criar envia sem chave', async () => {
+    checkAvailabilityManyMock.mockResolvedValue({
+      ok: true,
+      results: [
+        {
+          usuario_id: 99,
+          ok: true,
+          conflicts: [],
+          warnings: [],
+          pendentes: [{ ref_id: 12, detail: '#12, Projeto Alfa, Sobral-CE, 06:00 01/08–08:00 01/08' }],
+        },
+      ],
+    });
+    renderComDispensa();
+    await preencherEventoComFormador();
+    await completarResponsavel();
+
+    await waitFor(() =>
+      expect(document.body).toHaveTextContent(
+        'Atenção: Bruno Formador já está em um evento pendente de aprovação no mesmo horário ' +
+          '(#12, Projeto Alfa, Sobral-CE, 06:00 01/08–08:00 01/08). Se os dois forem aprovados, haverá choque.',
+      ),
+    );
+    // É informação: sem alerta vermelho, sem caixa de confirmação, e o Criar não aponta motivo nenhum.
+    expect(screen.queryByText('Não é possível criar o evento')).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'Confirmo que é assim' })).not.toBeInTheDocument();
+    expect(criar()).not.toBeDisabled();
+    expect(criar()).not.toHaveAttribute('aria-describedby');
+
+    fireEvent.click(criar());
+    await waitFor(() => expect(createSolicitacoesEmLoteMock).toHaveBeenCalledTimes(1));
+    expect(createSolicitacoesEmLoteMock.mock.calls[0][1]).toEqual([]);
+    // Nova Solicitação não tem evento em edição para excluir.
+    expect(checkAvailabilityManyMock.mock.calls[0][0]).not.toHaveProperty('exclude_solicitacao_id');
+  });
+
   test('checagem falha (500): fail-open — Criar continua habilitado', async () => {
     checkAvailabilityManyMock.mockRejectedValue(Object.assign(new Error('boom'), { status: 500 }));
     renderComDispensa();

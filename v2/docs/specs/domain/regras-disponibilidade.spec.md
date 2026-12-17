@@ -1,7 +1,7 @@
 ---
 title: Regras de Disponibilidade (RD-01..RD-08)
 status: canonical
-last_verified: 2026-12-08
+last_verified: 2026-12-17
 sources_of_truth:
   - v2/backend/apps/core/services/availability_service.py
   - v2/backend/apps/core/services/horas_formacao.py
@@ -90,6 +90,7 @@ Codigos **emitidos pelo servico** (confirmado no codigo). `X`, `T`, `P` e `D` sa
 |--------|-------|-------------|----------|
 | `X` | RD-01 | Sobreposicao com evento aprovado | `inicio < ev.fim AND fim > ev.inicio` (overlap >= 1 min) fora dos casos do `C`. Tambem usado em "intervalo invalido". |
 | `C` | RD-01 | Choque de horario que so avisa | Mesma sobreposicao do `X`, com o evento avaliado informado: online (avaliado SUPER), ou presencial na mesma cidade sem projeto em comum, ou par ja confirmado (decisao de 07/12/2026 acima). |
+| — | RD-01 | Evento **pendente** no mesmo horario (nao e codigo) | Nao e conflito nem aviso `C`: so **informacao** da previa (`check-many/` -> `pendentes`, `pendentes_sobrepostos`), decisao do dono de 17/12/2026. Nao entra em `conflicts`, `warnings` nem `ok`; criar, editar e aprovar nao recusam nem pedem confirmacao por causa dele. O choque so existe se os dois forem aprovados. |
 | `T` | RD-02 | Bloqueio total | `AvailabilityBlock` aprovado, `tipo="T"`, interseccao com o intervalo. |
 | `P` | RD-03 | Bloqueio parcial | `AvailabilityBlock` aprovado, `tipo != "T"` (ex.: `"P"`), interseccao com o subintervalo. |
 | `D` | RD-04 | Buffer de deslocamento insuficiente | Evento vizinho (anterior/posterior) em cidade diferente com gap `< buffer_min`. |

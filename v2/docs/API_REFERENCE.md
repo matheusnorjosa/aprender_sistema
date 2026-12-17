@@ -271,7 +271,9 @@ Não existe `exclude_id` (nenhuma ocorrência no backend).
 
 Corpo de `POST /api/availability/check-many/`:
 `{"usuarios_ids": [1, 2], "inicio": "...", "fim": "...", "municipio_id": 1}`
-— a chave é `usuarios_ids` (`AvailabilityCheckManyView.post`, `views_availability.py`).
+— a chave é `usuarios_ids` (`AvailabilityCheckManyView.post`, `views_availability.py`). Opcionais:
+`projetos_ids`, `is_online` e `exclude_solicitacao_id` (o evento em edição, que não conflita consigo nem
+aparece como pendente dele mesmo).
 
 Parâmetros da grade mensal (`MonthlyAvailabilityView.get`, `views_availability_monthly.py`):
 `year` (obrigatório), `month` (obrigatório), `role` (**obrigatório**:
@@ -282,7 +284,7 @@ Parâmetros da grade mensal (`MonthlyAvailabilityView.get`, `views_availability_
 A chave é `ok`, não `available` (`AvailabilityCheckView.get`, `views_availability.py`).
 `conflicts` traz o que barra; `warnings` fica no contrato da checagem prévia (o assistente lê),
 mas vem sempre vazio (o limite diário `M` saiu em 05/10/2026, decisão do dono).
-No `check-many/`, cada item de `results` tem as mesmas três chaves, mais `usuario_id`:
+No `check-many/`, cada item de `results` tem as mesmas três chaves, mais `usuario_id` e `pendentes`:
 
 ```json
 {
@@ -295,9 +297,17 @@ No `check-many/`, cada item de `results` tem as mesmas três chaves, mais `usuar
       "ref_id": 123
     }
   ],
-  "warnings": []
+  "warnings": [],
+  "pendentes": [
+    { "ref_id": 77, "detail": "#77, Vidas, Sobral-CE, 09:00 15/01–12:00 15/01" }
+  ]
 }
 ```
+
+`pendentes` (17/12/2026): os eventos **pendentes de aprovação** da pessoa no mesmo horário (até 5, pelo início).
+É só informação, em campo à parte: não muda `ok`, `conflicts` nem `warnings`, e criar, editar e aprovar não
+recusam nem pedem confirmação por causa deles. O item traz só o id e o texto "#id, projeto(s), cidade,
+horário". O `GET /check/` não leva o campo.
 
 O erro 400 `availability_conflict` de criar, editar e aprovar traz `errors.conflicts`,
 `errors.blocked_participants[]` (`usuario_id`, `usuario_nome`, `conflicts`) e `errors.skipped_guests`

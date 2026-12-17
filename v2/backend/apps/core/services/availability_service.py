@@ -209,10 +209,15 @@ def _no_lote(ev: Solicitacao, lote: Mapping[int, int] | None) -> int | None:
     return lote.get(ev.pk) if lote else None
 
 
-def _o_que_e(ev: Solicitacao) -> str:
+def _rotulo_do_outro(ev: Solicitacao) -> str:
     """Projeto(s), cidade e "online" do outro evento (RD-08); o que falta fica de fora."""
     cidade = str(ev.municipio) if ev.municipio else None
-    texto = ", ".join(p for p in (rotulo_dos_projetos(ev), cidade, "online" if ev.is_online else None) if p)
+    return ", ".join(p for p in (rotulo_dos_projetos(ev), cidade, "online" if ev.is_online else None) if p)
+
+
+def _o_que_e(ev: Solicitacao) -> str:
+    """O `_rotulo_do_outro` na frase do conflito (": A, cidade"); vazio quando não há o que dizer."""
+    texto = _rotulo_do_outro(ev)
     return f": {texto}" if texto else ""
 
 
@@ -441,6 +446,46 @@ def _check_conflicts_impl(
     # RD-07: Retornar tudo o que foi encontrado. Só `conflicts` decide `ok`.
     # ================================================================
     return CheckResult(ok=(len(conflicts) == 0), conflicts=conflicts, warnings=warnings)
+
+
+MAX_PENDENTES = 5
+
+
+def pendentes_sobrepostos(
+    usuario: Usuario, inicio: datetime, fim: datetime, *, exclude_solicitacao_id: int | None = None
+) -> list[dict[str, object]]:
+    """Eventos PENDENTES de aprovação que ocupam a agenda de `usuario` no intervalo: só informação.
+
+    Se os dois forem aprovados haverá choque, mas o pendente ainda não é evento: não entra em `conflicts` nem
+    em `warnings`, não muda o `ok` e não pede confirmação. Por isso é uma leitura à parte, só da prévia
+    (`check-many/`): o enforcement (criar, editar, aprovar, lote, import) e a checagem com cache
+    (`check_conflicts`, cuja chave não conhece esta leitura) não a chamam.
+
+    Mesmas regras de ocupação do evento aprovado (`ocupa_agenda_q`: quem criou e o convidado não contam) e
+    o cancelado na agenda fica de fora (`cancelado_confirmado_q`). `exclude_solicitacao_id`: o evento em
+    edição, que não conflita consigo. Uma consulta, com projetos e município junto (sem N+1), os `MAX_PENDENTES`
+    primeiros pelo início.
+
+    Cada item traz só `ref_id` e `detail` ("#id, projeto(s), cidade, horário"), o que o conflito com o aprovado
+    já mostra: nada de quem criou, local, observações, e-mail ou CPF.
+    """
+    qs = (
+        Solicitacao.objects.filter(status=Solicitacao.Status.PENDENTE, inicio__lt=fim, fim__gt=inicio)
+        .exclude(cancelado_confirmado_q())
+        .filter(ocupa_agenda_q(usuario))
+    )
+    if exclude_solicitacao_id is not None:
+        qs = qs.exclude(pk=exclude_solicitacao_id)
+    achados = qs.select_related(*VAGAS, "municipio").order_by("inicio", "pk").distinct()[:MAX_PENDENTES]
+    return [
+        {
+            "ref_id": ev.pk,
+            "detail": ", ".join(
+                p for p in (f"#{ev.pk}", _rotulo_do_outro(ev), _fmt_interval_local(ev.inicio, ev.fim)) if p
+            ),
+        }
+        for ev in achados
+    ]
 
 
 @cache_availability_check(timeout=300)  # CP3: Cache 5 min (TTL curto, dados mudam frequentemente)

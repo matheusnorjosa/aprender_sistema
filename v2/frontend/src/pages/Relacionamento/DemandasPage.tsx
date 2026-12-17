@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { Button, Card, Grid, Input, Select, Tag, Typography, message, theme, type InputRef, type RefSelectProps } from 'antd';
 import { CheckOutlined, EyeOutlined } from '@ant-design/icons';
+import { useLocation, useNavigate } from 'react-router';
 
 import {
   AREAS,
@@ -34,9 +35,9 @@ import { PAGE_SIZES } from '../../constants';
 import { useAcesso } from '../../contexts/AcessoContext';
 import type { ID, PaginatedResponse } from '../../types';
 import { mensagemDoErro } from '../AdminDAT/usuario_form_helpers';
-import { dataBr, estaVencida, ultimos12Meses, useCarga } from './comum';
+import { dataBr, estaVencida, filtrarOpcao, ultimos12Meses, useCarga } from './comum';
 import DetalheDemanda from './DetalheDemanda';
-import { BotaoLink, Cabecalho, TagDaSituacao, TagDoTipo } from './pecas';
+import { BotaoLink, Cabecalho, Confirmacao, TagDaSituacao, TagDoTipo } from './pecas';
 
 const { Text } = Typography;
 
@@ -69,14 +70,27 @@ function Vazio({ titulo, texto, children }: { titulo: string; texto?: string | u
 export default function DemandasPage(): JSX.Element {
   const { caps } = useAcesso();
   const podeEscrever = caps.canManageDemandasMunicipio;
+  const telas = Grid.useBreakpoint();
   // Celular (< 576 px): a situação vai para a célula do município, e as ações para o menu.
-  const compacto = !Grid.useBreakpoint().sm;
+  const compacto = !telas.sm;
+  // Abaixo de 768 px o prazo (e o "Vencido") também vai para a célula: não precisa abrir o "+".
+  const prazoNaCelula = !telas.md;
   const { token } = theme.useToken();
   const [busca, setBusca] = useState('');
   const [filtros, setFiltros] = useState<DemandaFiltros>({});
   const [pagina, setPagina] = useState(1);
   const [selecionada, setSelecionada] = useState<Demanda | null>(null);
   const [detalheAberto, setDetalheAberto] = useState(false);
+  // O aviso de outra tela (Nova demanda registrada) vem na navegação e sai do histórico: recarregar não o repete.
+  const { pathname, state: estado } = useLocation() as { pathname: string; state: { aviso?: string } | null };
+  const navigate = useNavigate();
+  const [aviso, setAviso] = useState<string | null>(() => estado?.aviso ?? null);
+  const veioAviso = useRef(aviso !== null);
+  useEffect(() => {
+    if (!veioAviso.current) return;
+    veioAviso.current = false;
+    void navigate(pathname, { replace: true, state: null });
+  }, [navigate, pathname]);
   const campoDaBusca = useRef<InputRef>(null);
   const campoCategoria = useRef<RefSelectProps>(null);
   const campoColecao = useRef<RefSelectProps>(null);
@@ -164,7 +178,17 @@ export default function DemandasPage(): JSX.Element {
           <Text type="secondary" className="line-clamp-3 break-words">
             nº {demanda.id} · {demanda.descricao}
           </Text>
-          {compacto && <TagDaSituacao situacao={demanda.situacao} />}
+          {(compacto || prazoNaCelula) && (
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+              {compacto && <TagDaSituacao situacao={demanda.situacao} />}
+              {prazoNaCelula && (
+                <>
+                  <span className="tabular-nums">Prazo {dataBr(demanda.prazo)}</span>
+                  {estaVencida(demanda) && <Tag color="red">Vencido</Tag>}
+                </>
+              )}
+            </div>
+          )}
         </>
       ),
     },
@@ -192,19 +216,23 @@ export default function DemandasPage(): JSX.Element {
             render: (_: unknown, demanda: Demanda) => <TagDaSituacao situacao={demanda.situacao} />,
           },
         ]),
+    // Abaixo de 768 px o prazo já está na célula do município: a coluna repetiria na linha expandida.
+    ...(prazoNaCelula
+      ? []
+      : [
+          {
+            title: 'Prazo',
+            key: 'prazo',
+            width: 120,
+            render: (_: unknown, demanda: Demanda) => (
+              <span className="tabular-nums">
+                {dataBr(demanda.prazo)} {estaVencida(demanda) && <Tag color="red">Vencido</Tag>}
+              </span>
+            ),
+          },
+        ]),
     {
-      title: 'Prazo',
-      key: 'prazo',
-      width: 120,
-      responsive: VISIVEL_A_PARTIR.md,
-      render: (_, demanda) => (
-        <span className="tabular-nums">
-          {dataBr(demanda.prazo)} {estaVencida(demanda) && <Tag color="red">Vencido</Tag>}
-        </span>
-      ),
-    },
-    {
-      title: 'Registrada em',
+      title: 'Data do contato',
       key: 'data',
       width: 130,
       responsive: VISIVEL_A_PARTIR.xl,
@@ -249,6 +277,16 @@ export default function DemandasPage(): JSX.Element {
             </>
           )}
         </Cabecalho>
+
+        {aviso && (
+          <Confirmacao
+            texto={aviso}
+            onFechar={() => {
+              setAviso(null);
+              document.getElementById('demandas-titulo')?.focus();
+            }}
+          />
+        )}
 
         {resumo.erro ? (
           <FalhaAoCarregar
@@ -342,8 +380,10 @@ export default function DemandasPage(): JSX.Element {
             <Select<ID>
               id="filtro-colecao"
               ref={campoColecao}
+              showSearch
               allowClear
               placeholder="Todas"
+              filterOption={filtrarOpcao}
               className="w-full"
               value={filtros.colecao ?? null}
               onChange={(colecao) => filtrar({ colecao })}

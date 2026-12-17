@@ -52,11 +52,13 @@ describe('CategoriasPage', () => {
     await user.type(campo, '  Elogios e sugestões ');
     await user.click(screen.getByRole('button', { name: 'Adicionar categoria' }));
 
-    expect(await screen.findByText('Categoria “Elogios e sugestões” adicionada.')).toBeInTheDocument();
+    // O foco vai para a confirmação (região de status): quem usa leitor de tela ouve o resultado.
+    const confirmacao = await screen.findByRole('status');
+    expect(confirmacao).toHaveTextContent('Categoria “Elogios e sugestões” adicionada.');
+    expect(confirmacao).toHaveFocus();
     expect(servidor.feitos('POST', /categorias/)[0]!.corpo).toEqual({ nome: 'Elogios e sugestões', ativa: true });
     expect(await nomeDe('Elogios e sugestões')).toBeInTheDocument();
     expect(campo).toHaveValue('');
-    expect(campo).toHaveFocus();
   });
 
   test('nome repetido: a mensagem do servidor aparece no campo', async () => {

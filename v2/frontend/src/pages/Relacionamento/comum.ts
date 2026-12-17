@@ -2,7 +2,7 @@
  * Datas e carga de dados das telas do Relacionamento. "Hoje" é sempre o dia de Fortaleza (CP-03); as
  * datas da demanda são dias (AAAA-MM-DD), sem conversão de fuso.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import dayjs from 'dayjs';
 
 import type { Demanda } from '../../api/relacionamento';
@@ -13,6 +13,12 @@ import { mensagemDoErro } from '../AdminDAT/usuario_form_helpers';
 export function hojeFortaleza(): string {
   return dayjs().tz(FORTALEZA_TZ).format('YYYY-MM-DD');
 }
+
+const semAcento = (texto: string): string => texto.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+
+/** `filterOption` dos Select com busca por digitação: ignora acento e caixa. */
+export const filtrarOpcao = (digitado: string, opcao?: { label?: ReactNode }): boolean =>
+  semAcento(String(opcao?.label ?? '')).includes(semAcento(digitado));
 
 export function dataBr(dia: string | null): string {
   return dia ? `${dia.slice(8, 10)}/${dia.slice(5, 7)}/${dia.slice(0, 4)}` : '—';

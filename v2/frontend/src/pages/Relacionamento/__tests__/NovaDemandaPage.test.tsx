@@ -3,7 +3,8 @@
  * payload do contrato, erro do servidor no campo e categorias vazias. API simulada (MSW).
  */
 import '@ant-design/v5-patch-for-react-19'; // como o main.tsx: sem ele, os avisos do AntD não aparecem
-import { MemoryRouter, Route, Routes } from 'react-router';
+import type { JSX } from 'react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { message } from 'antd';
@@ -25,12 +26,17 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+function ListaDeDemandas(): JSX.Element {
+  const { state } = useLocation();
+  return <p>Lista de demandas: {JSON.stringify(state)}</p>;
+}
+
 function montar(): void {
   render(
     <MemoryRouter initialEntries={['/relacionamento/demandas/nova']}>
       <Routes>
         <Route path="/relacionamento/demandas/nova" element={<NovaDemandaPage />} />
-        <Route path="/relacionamento/demandas" element={<p>Lista de demandas</p>} />
+        <Route path="/relacionamento/demandas" element={<ListaDeDemandas />} />
         <Route path="*" element={<p>Outra página</p>} />
       </Routes>
     </MemoryRouter>,
@@ -141,8 +147,8 @@ describe('NovaDemandaPage', () => {
 
     await user.click(salvar());
 
-    expect(await screen.findByText('Lista de demandas')).toBeInTheDocument();
-    expect(await screen.findByText('Demanda nº 99 registrada.')).toBeInTheDocument();
+    // O aviso vai junto na navegação: a lista o mostra e leva o foco até ele.
+    expect(await screen.findByText('Lista de demandas: {"aviso":"Demanda nº 99 registrada."}')).toBeInTheDocument();
     expect(servidor.feitos('POST', /\/demandas\/$/).map((p) => p.corpo)).toEqual([
       {
         municipio: 10,
@@ -184,7 +190,7 @@ describe('NovaDemandaPage', () => {
 
     expect(await screen.findByText('Não informe telefone, e-mail ou CPF: só o cargo e o nome.')).toBeInTheDocument();
     await waitFor(() => expect(campo('Pessoa de contato no município')).toHaveFocus());
-    expect(screen.queryByText('Lista de demandas')).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Lista de demandas/)).not.toBeInTheDocument();
     expect(campo('O que o município pediu ou relatou')).toHaveValue('  Reposição de livros.  ');
   });
 
@@ -268,6 +274,43 @@ describe('NovaDemandaPage', () => {
 
     expect(servidor.feitos('POST', /demandas/)).toEqual([]);
     expect(campo('Data do contato')).toHaveValue('14/12/2026');
+  });
+
+  test('o calendário do contato não oferece data futura, e a mensagem do servidor segue valendo', async () => {
+    const user = userEvent.setup();
+    subirServidor();
+    server.use(
+      http.post(URL_DEMANDAS, () =>
+        HttpResponse.json(
+          { detail: 'Erro de validação.', errors: { data_contato: ['A data do contato não pode ser futura.'] } },
+          { status: 400 },
+        ),
+      ),
+    );
+    montar();
+    await pronta();
+
+    await user.click(campo('Data do contato'));
+    const celula = (dia: string): Element => document.querySelector(`td[title="${dia}"]`)!;
+    expect(celula('2026-12-15')).not.toHaveClass('ant-picker-cell-disabled');
+    expect(celula('2026-12-16')).toHaveClass('ant-picker-cell-disabled');
+    await user.keyboard('{Escape}');
+
+    await preencherOEssencial(user);
+    await user.click(salvar());
+    expect(await screen.findByText('A data do contato não pode ser futura.')).toBeInTheDocument();
+  });
+
+  test('a coleção tem busca por digitação, sem acento', async () => {
+    const user = userEvent.setup();
+    subirServidor();
+    montar();
+    await pronta();
+
+    await user.type(screen.getByRole('combobox', { name: 'Coleção' }), 'matematica');
+
+    expect(await screen.findByTitle('Matemática')).toBeInTheDocument();
+    expect(screen.queryByTitle('Novo Lendo')).not.toBeInTheDocument();
   });
 
   test('só as categorias ativas entram na lista', async () => {

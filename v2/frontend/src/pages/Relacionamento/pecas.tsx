@@ -1,6 +1,7 @@
 /** Peças comuns das telas do Relacionamento: cabeçalho, link com cara de botão e etiquetas. */
-import type { JSX, ReactNode } from 'react';
-import { Button, Tag, Typography, type ButtonProps } from 'antd';
+import { useEffect, useRef, type JSX, type ReactNode } from 'react';
+import { Alert, Button, Tag, Typography, type ButtonProps } from 'antd';
+import { CloseOutlined } from '@ant-design/icons';
 import { useHref, useLinkClickHandler } from 'react-router';
 
 import {
@@ -28,13 +29,45 @@ export function Cabecalho({
   return (
     <header className="mb-4 flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
-        <Title level={3} className="!m-0" id={id}>
+        <Title level={3} className="!m-0" id={id} tabIndex={-1}>
           {titulo}
         </Title>
         <Text type="secondary">{subtitulo}</Text>
       </div>
       <div className="flex flex-wrap gap-2">{children}</div>
     </header>
+  );
+}
+
+/**
+ * Confirma que uma gravação deu certo. Entra na tela com o foco: o toast do AntD não é região viva, então
+ * o leitor de tela só ouviria a mensagem se ela recebesse o foco, e quem usa o teclado não perde o lugar.
+ * Para mostrar de novo a mesma mensagem, troque a `key`.
+ */
+export function Confirmacao({
+  texto,
+  onFechar,
+  className = 'mb-4',
+}: {
+  texto: string;
+  onFechar?: () => void;
+  className?: string;
+}): JSX.Element {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.focus();
+  }, []);
+  return (
+    <div ref={ref} role="status" tabIndex={-1} className={className}>
+      {/* `presentation`: a região de status já é a que anuncia; o `alert` do AntD anunciaria duas vezes. */}
+      <Alert
+        role="presentation"
+        type="success"
+        showIcon
+        message={texto}
+        {...(onFechar && { closable: { closeIcon: <CloseOutlined />, 'aria-label': 'Fechar aviso' }, onClose: onFechar })}
+      />
+    </div>
   );
 }
 

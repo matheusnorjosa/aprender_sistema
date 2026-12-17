@@ -1,6 +1,6 @@
 /** Nova demanda (policy `manage_demandas_municipio`): o essencial; o resto em "Mais detalhes". */
 import type { JSX } from 'react';
-import { Card, message } from 'antd';
+import { Card } from 'antd';
 import { useNavigate } from 'react-router';
 
 import { criarDemanda, type DemandaPayload } from '../../api/relacionamento';
@@ -13,8 +13,8 @@ export default function NovaDemandaPage(): JSX.Element {
 
   const salvar = async (payload: DemandaPayload): Promise<void> => {
     const demanda = await criarDemanda(payload);
-    message.success(`Demanda nº ${demanda.id} registrada.`);
-    voltar();
+    // O aviso vai na navegação: a lista o mostra e leva o foco até ele.
+    void navigate('/relacionamento/demandas', { state: { aviso: `Demanda nº ${demanda.id} registrada.` } });
   };
 
   return (

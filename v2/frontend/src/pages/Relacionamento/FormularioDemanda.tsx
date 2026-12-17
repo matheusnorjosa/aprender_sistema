@@ -29,7 +29,7 @@ import { getMunicipiosOptions, getProjetosGeraisOptions, type ProjetoGeralOption
 import { FalhaAoCarregar } from '../../components/FalhaAoCarregar';
 import type { ID, MunicipioOption } from '../../types';
 import { errosDosCampos, mensagemDoErro } from '../AdminDAT/usuario_form_helpers';
-import { hojeFortaleza, useCarga } from './comum';
+import { filtrarOpcao, hojeFortaleza, useCarga } from './comum';
 
 interface Valores {
   municipio?: ID;
@@ -73,8 +73,6 @@ const grupo = (role: 'radiogroup' | 'group', rotulo: string) => ({ role, 'aria-l
 
 /** Três colunas quando cabem, uma no celular e no Drawer estreito: sem rolagem horizontal. */
 const COLUNAS = 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-x-4';
-
-const semAcento = (texto: string): string => texto.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 
 const pedeMaisPrazo = (areas: readonly AreaDemanda[]): boolean => areas.includes('LOGISTICA') || areas.includes('GALPAO');
 
@@ -149,6 +147,7 @@ export default function FormularioDemanda({ inicial, textoSalvar, onSalvar, onCa
   if (inicial?.categoria != null && !opcoesDeCategoria.some((o) => o.value === inicial.categoria)) {
     opcoesDeCategoria.push({ value: inicial.categoria, label: `${inicial.categoria_nome ?? ''} (inativa)` });
   }
+  const hoje = hojeFortaleza();
   const semCategoria = !categorias.carregando && !categorias.erro && opcoesDeCategoria.length === 0;
 
   // O calendário aberto fecha no Esc, mas deixa o evento subir: sem segurar, o mesmo Esc cancelaria a correção.
@@ -247,7 +246,7 @@ export default function FormularioDemanda({ inicial, textoSalvar, onSalvar, onCa
             loading={municipios.carregando}
             disabled={municipios.carregando || municipios.erro !== null}
             options={opcoesDeMunicipio}
-            filterOption={(digitado, opcao) => semAcento(opcao?.label ?? '').includes(semAcento(digitado))}
+            filterOption={filtrarOpcao}
           />
         </Form.Item>
         <Form.Item
@@ -266,15 +265,24 @@ export default function FormularioDemanda({ inicial, textoSalvar, onSalvar, onCa
         >
           <Select
             ref={campoColecao}
+            showSearch
             allowClear
             placeholder="Não se aplica"
+            filterOption={filtrarOpcao}
             loading={colecoes.carregando}
             disabled={colecoes.carregando || colecoes.erro !== null}
             options={opcoesDeColecao}
           />
         </Form.Item>
         <Form.Item label="Data do contato" name="data_contato">
-          <DatePicker format="DD/MM/YYYY" allowClear={false} className="w-full" {...teclasDoCalendario} />
+          <DatePicker
+            format="DD/MM/YYYY"
+            allowClear={false}
+            className="w-full"
+            // O contato já aconteceu: sem data futura (o servidor também recusa).
+            disabledDate={(dia) => dia.isAfter(hoje, 'day')}
+            {...teclasDoCalendario}
+          />
         </Form.Item>
       </div>
 

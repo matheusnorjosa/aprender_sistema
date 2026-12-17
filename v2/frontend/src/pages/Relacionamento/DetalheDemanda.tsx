@@ -28,7 +28,7 @@ import { formatFortaleza } from '../../utils/datetime';
 import { mensagemDoErro } from '../AdminDAT/usuario_form_helpers';
 import { dataBr, estaVencida, useCarga } from './comum';
 import FormularioDemanda from './FormularioDemanda';
-import { TagDaSituacao, TagDoTipo } from './pecas';
+import { Confirmacao, TagDaSituacao, TagDoTipo } from './pecas';
 
 const { Text } = Typography;
 
@@ -115,15 +115,23 @@ function Conteudo({
   const [salvandoSituacao, setSalvandoSituacao] = useState(false);
   const [texto, setTexto] = useState('');
   const [enviando, setEnviando] = useState(false);
+  // Confirmação de uma gravação, no lugar onde a pessoa estava (a `n` nova faz a mensagem receber o foco de novo).
+  const [confirmacao, setConfirmacao] = useState<{ onde: 'topo' | 'encaminhamento'; texto: string; n: number } | null>(null);
+  const confirmacoes = useRef(0);
+  const confirmar = (onde: 'topo' | 'encaminhamento', texto: string): void =>
+    setConfirmacao({ onde, texto, n: ++confirmacoes.current });
   const campoEncaminhamento = useRef<TextAreaRef>(null);
   const botaoCorrigir = useRef<HTMLButtonElement>(null);
   const tituloDaCorrecao = useRef<HTMLHeadingElement>(null);
   const estavaCorrigindo = useRef(false);
+  const salvouACorrecao = useRef(false);
 
-  // O foco acompanha a troca: entra no título da correção e volta ao "Corrigir" ao sair dela.
+  // O foco acompanha a troca: entra no título da correção; ao cancelar volta ao "Corrigir"; ao salvar vai
+  // para a confirmação (que o pega ao entrar na tela).
   useEffect(() => {
     if (corrigindo) tituloDaCorrecao.current?.focus();
-    else if (estavaCorrigindo.current) botaoCorrigir.current?.focus();
+    else if (estavaCorrigindo.current && !salvouACorrecao.current) botaoCorrigir.current?.focus();
+    salvouACorrecao.current = false;
     estavaCorrigindo.current = corrigindo;
   }, [corrigindo]);
 
@@ -156,8 +164,7 @@ function Conteudo({
     try {
       await registrarEncaminhamento(id, texto.trim());
       setTexto('');
-      message.success('Encaminhamento registrado.');
-      campoEncaminhamento.current?.focus();
+      confirmar('encaminhamento', 'Encaminhamento registrado.');
       await atualizar();
     } catch (error) {
       message.error(`Não foi possível registrar: ${mensagemDoErro(error)}`);
@@ -169,7 +176,8 @@ function Conteudo({
   const salvarCorrecao = async (payload: DemandaPayload): Promise<void> => {
     await atualizarDemanda(id, payload);
     await atualizar();
-    message.success('Demanda corrigida.');
+    salvouACorrecao.current = true;
+    confirmar('topo', 'Demanda corrigida.');
     onCorrigir(false);
   };
 
@@ -193,6 +201,7 @@ function Conteudo({
 
   return (
     <div className="flex flex-col gap-6">
+      {confirmacao?.onde === 'topo' && <Confirmacao key={confirmacao.n} texto={confirmacao.texto} className="" />}
       <section>
         <Text type="secondary" className="block mb-2">
           Demanda nº {id}
@@ -209,7 +218,15 @@ function Conteudo({
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h3 className="m-0 text-base font-semibold">Dados da demanda</h3>
           {podeEscrever && (
-            <Button ref={botaoCorrigir} size="large" icon={<EditOutlined aria-hidden="true" />} onClick={() => onCorrigir(true)}>
+            <Button
+              ref={botaoCorrigir}
+              size="large"
+              icon={<EditOutlined aria-hidden="true" />}
+              onClick={() => {
+                setConfirmacao(null);
+                onCorrigir(true);
+              }}
+            >
               Corrigir
             </Button>
           )}
@@ -241,11 +258,8 @@ function Conteudo({
             ...(demanda.observacao_interna
               ? [{ key: 'obs', label: 'Observação interna', children: demanda.observacao_interna }]
               : []),
-            {
-              key: 'registrada',
-              label: 'Registrada',
-              children: `${dataBr(demanda.data_contato)} por ${demanda.registrada_por}`,
-            },
+            { key: 'data', label: 'Data do contato', children: dataBr(demanda.data_contato) },
+            { key: 'registrada', label: 'Registrada por', children: demanda.registrada_por },
             { key: 'prazo', label: 'Prazo', children: dataBr(demanda.prazo) },
             {
               key: 'areas',
@@ -286,6 +300,9 @@ function Conteudo({
             <Button type="primary" size="large" loading={enviando} onClick={() => void registrar()}>
               Registrar encaminhamento
             </Button>
+            {confirmacao?.onde === 'encaminhamento' && (
+              <Confirmacao key={confirmacao.n} texto={confirmacao.texto} className="w-full" />
+            )}
           </div>
         )}
       </section>

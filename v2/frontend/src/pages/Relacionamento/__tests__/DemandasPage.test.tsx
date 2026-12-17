@@ -3,7 +3,7 @@
  * correção (adendo de 16/12/2026) e só leitura. API simulada (MSW) pelo contrato de `/api/relacionamento/`.
  */
 import '@ant-design/v5-patch-for-react-19'; // como o main.tsx: sem ele, os avisos do AntD não aparecem
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { MemoryRouter, RouterProvider, Route, Routes, createMemoryRouter } from 'react-router';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { message } from 'antd';
@@ -95,6 +95,82 @@ describe('DemandasPage — lista', () => {
     expect(detalhe).toHaveTextContent('Material e entrega');
     expect(detalhe).not.toHaveTextContent('Situação');
     expect(screen.getAllByText('Aberta')).toHaveLength(1);
+  });
+
+  test('a coluna da data é "Data do contato"', async () => {
+    subirServidor();
+    montar();
+    await linha();
+
+    expect(screen.getByRole('columnheader', { name: 'Data do contato' })).toBeInTheDocument();
+    expect(screen.queryByText('Registrada em')).not.toBeInTheDocument();
+  });
+
+  test.each([360, 700])('abaixo de 768 px o prazo e o "Vencido" ficam na linha, sem repetir na expandida (%i px)', async (largura) => {
+    const user = userEvent.setup();
+    definirLarguraTela(largura);
+    subirServidor({ demandas: [demanda({ prazo: '2026-12-14' })] });
+    montar();
+
+    const celula = (await linha()).closest('td')!;
+    expect(within(celula).getByText('Prazo 14/12/2026')).toBeInTheDocument();
+    expect(within(celula).getByText('Vencido')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Expandir linha de demanda 5, Sobral · CE' }));
+
+    expect(document.querySelector('.ant-table-expanded-row')).not.toHaveTextContent('Prazo');
+  });
+
+  test('em dia, a linha do celular mostra o prazo sem "Vencido"', async () => {
+    definirLarguraTela(360);
+    subirServidor({ demandas: [demanda({ prazo: '2026-12-15' })] });
+    montar();
+
+    const celula = (await linha()).closest('td')!;
+    expect(within(celula).getByText('Prazo 15/12/2026')).toBeInTheDocument();
+    expect(within(celula).queryByText('Vencido')).not.toBeInTheDocument();
+  });
+
+  test('o filtro de coleção tem busca por digitação, sem acento', async () => {
+    const user = userEvent.setup();
+    subirServidor();
+    montar();
+    await linha();
+
+    await user.type(screen.getByRole('combobox', { name: 'Coleção' }), 'matematica');
+
+    expect(await screen.findByTitle('Matemática')).toBeInTheDocument();
+    expect(screen.queryByTitle('Novo Lendo')).not.toBeInTheDocument();
+  });
+
+  test('o aviso que veio de outra tela é lido: região de status com o foco, e some do histórico', async () => {
+    const user = userEvent.setup();
+    subirServidor();
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/relacionamento/demandas',
+          element: (
+            <ComAcesso policies={ESCRITA}>
+              <DemandasPage />
+            </ComAcesso>
+          ),
+        },
+      ],
+      { initialEntries: [{ pathname: '/relacionamento/demandas', state: { aviso: 'Demanda nº 99 registrada.' } }] },
+    );
+    render(<RouterProvider router={router} />);
+
+    const aviso = await screen.findByRole('status');
+    expect(aviso).toHaveTextContent('Demanda nº 99 registrada.');
+    expect(aviso).toHaveFocus();
+    // Recarregar a página não repete o aviso.
+    await waitFor(() => expect(router.state.location.state).toBeNull());
+
+    await user.click(screen.getByRole('button', { name: 'Fechar aviso' }));
+
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Demandas dos municípios' })).toHaveFocus();
   });
 
   test('prazo vencido conta o dia de Fortaleza, e concluída nunca vence', async () => {
@@ -251,7 +327,12 @@ describe('DemandasPage — ações de quem escreve', () => {
     expect(within(gaveta).getByText('Demanda nº 5')).toBeInTheDocument();
     expect(within(gaveta).getByText('Pessoa de Teste, Secretária de Educação')).toBeInTheDocument();
     expect(within(gaveta).getByText('Ligar de manhã')).toBeInTheDocument();
-    expect(within(gaveta).getByText('10/12/2026 por Ator Teste')).toBeInTheDocument();
+    // A data é a do contato; quem registrou é outra linha.
+    expect(within(gaveta).getByText('Data do contato')).toBeInTheDocument();
+    expect(within(gaveta).getByText('10/12/2026')).toBeInTheDocument();
+    expect(within(gaveta).getByText('Registrada por')).toBeInTheDocument();
+    expect(within(gaveta).getByText('Ator Teste')).toBeInTheDocument();
+    expect(within(gaveta).queryByText('Registrada')).not.toBeInTheDocument();
     await waitFor(() => expect(gaveta.contains(document.activeElement)).toBe(true));
 
     esc();
@@ -314,7 +395,9 @@ describe('DemandasPage — ações de quem escreve', () => {
     expect(await within(gaveta).findByText('Pedi à Logística o rastreio.', { selector: 'li *' })).toBeInTheDocument();
     expect(servidor.feitos('POST', /encaminhamentos/)[0]!.corpo).toEqual({ texto: 'Pedi à Logística o rastreio.' });
     expect(campo).toHaveValue('');
-    expect(await screen.findByText('Encaminhamento registrado.')).toBeInTheDocument();
+    const confirmacao = within(gaveta).getByRole('status');
+    expect(confirmacao).toHaveTextContent('Encaminhamento registrado.');
+    expect(confirmacao).toHaveFocus();
   });
 });
 
@@ -344,7 +427,8 @@ describe('DemandasPage — corrigir', () => {
     await user.type(descricao, 'Faltou o caderno de atividades.');
     await user.click(within(gaveta).getByRole('button', { name: 'Salvar correção' }));
 
-    expect(await screen.findByText('Demanda corrigida.')).toBeInTheDocument();
+    const confirmacao = await within(gaveta).findByRole('status');
+    expect(confirmacao).toHaveTextContent('Demanda corrigida.');
     expect(servidor.feitos('PATCH', /\/demandas\/5\/$/).map((p) => p.corpo)).toEqual([
       {
         municipio: 10,
@@ -362,7 +446,8 @@ describe('DemandasPage — corrigir', () => {
       },
     ]);
     expect(await within(gaveta).findByText('Faltou o caderno de atividades.')).toBeInTheDocument();
-    expect(within(gaveta).getByRole('button', { name: 'Corrigir' })).toHaveFocus();
+    // O foco vai para a confirmação, não para o botão: quem usa leitor de tela ouve "Demanda corrigida."
+    expect(confirmacao).toHaveFocus();
   });
 
   test('trocar o município atualiza o título do painel', async () => {

@@ -3,7 +3,7 @@
  * campo) e ativar ou desativar. Não há exclusão: a demanda já registrada guarda a categoria dela.
  */
 import { useEffect, useRef, useState, type JSX } from 'react';
-import { Button, Card, Form, Grid, Input, message, type InputRef } from 'antd';
+import { Button, Card, Form, Grid, Input, message } from 'antd';
 
 import {
   NOME_CATEGORIA_MAX,
@@ -15,7 +15,7 @@ import {
 import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../components/ResponsiveTable';
 import { errosDosCampos, mensagemDoErro } from '../AdminDAT/usuario_form_helpers';
 import { useCarga } from './comum';
-import { BotaoLink, Cabecalho } from './pecas';
+import { BotaoLink, Cabecalho, Confirmacao } from './pecas';
 
 const SEM_CATEGORIAS: CategoriaDemanda[] = [];
 const SEM_NOME = 'Escreva o nome da categoria.';
@@ -72,7 +72,9 @@ export default function CategoriasPage(): JSX.Element {
   const [form] = Form.useForm<{ nome: string }>();
   const [adicionando, setAdicionando] = useState(false);
   const [alternando, setAlternando] = useState<number | null>(null);
-  const campoNovo = useRef<InputRef>(null);
+  // Confirmação do "Adicionar": recebe o foco (a `n` nova a mostra de novo, mesmo com o mesmo texto).
+  const [adicionada, setAdicionada] = useState<{ texto: string; n: number } | null>(null);
+  const adicionadas = useRef(0);
   const compacto = !Grid.useBreakpoint().sm;
 
   /** A resposta da escrita não traz o total de demandas: o que já está na tela fica. */
@@ -107,10 +109,8 @@ export default function CategoriasPage(): JSX.Element {
     setAdicionando(true);
     try {
       await criarCategoria(nome.trim());
-      message.success(`Categoria “${nome.trim()}” adicionada.`);
-      // `resetFields` recriaria o campo e levaria o foco junto: só o valor é limpo.
       form.setFieldValue('nome', '');
-      campoNovo.current?.focus();
+      setAdicionada({ texto: `Categoria “${nome.trim()}” adicionada.`, n: ++adicionadas.current });
       await categorias.recarregar();
     } catch (error) {
       const campos = errosDosCampos<{ nome: string }>(error);
@@ -190,11 +190,12 @@ export default function CategoriasPage(): JSX.Element {
             name="nome"
             rules={[{ required: true, whitespace: true, message: SEM_NOME }]}
           >
-            <Input ref={campoNovo} size="large" maxLength={NOME_CATEGORIA_MAX} placeholder="Ex.: Elogios e sugestões" />
+            <Input size="large" maxLength={NOME_CATEGORIA_MAX} placeholder="Ex.: Elogios e sugestões" />
           </Form.Item>
           <Button type="primary" size="large" htmlType="submit" loading={adicionando}>
             Adicionar categoria
           </Button>
+          {adicionada && <Confirmacao key={adicionada.n} texto={adicionada.texto} className="mt-3" />}
         </Form>
       </Card>
     </section>

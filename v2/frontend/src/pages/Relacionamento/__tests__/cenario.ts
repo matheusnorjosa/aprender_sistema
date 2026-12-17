@@ -16,7 +16,10 @@ export const MUNICIPIOS = [
   { id: 11, nome: 'Itagi', uf: 'BA' },
 ];
 
-export const COLECOES = [{ id: 3, nome: 'Novo Lendo', usa_avaliar: false }];
+export const COLECOES = [
+  { id: 3, nome: 'Novo Lendo', usa_avaliar: false },
+  { id: 4, nome: 'Matemática', usa_avaliar: false },
+];
 
 export const CATEGORIAS: readonly CategoriaDemanda[] = [
   { id: 1, nome: 'Material e entrega', ativa: true, total_demandas: 2 },

@@ -86,3 +86,4 @@ __all__ = [
     "ImportJobDetailView",
     "ImportJobListView",
 ]
+# prova (não mergear): só um comentário numa fachada sem função

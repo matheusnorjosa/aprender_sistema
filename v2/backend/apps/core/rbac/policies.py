@@ -96,6 +96,7 @@ COMPOSITE_POLICY_KEYS: Final[frozenset[str]] = frozenset(
         "access_integra",
         "access_ica",
         "manage_ica_pesos",
+        "access_demandas_municipio",
         # Sentinela vazia sem helper: só o superusuário passa.
         "view_gcal_dashboard",
     }
@@ -237,6 +238,11 @@ ACCESS_POLICIES: Final[dict[str, frozenset[str]]] = {
     "access_ica": frozenset(),
     # Vale também para as Configurações do Semáforo e do Deslocamento (decisão do dono de 03/12/2026).
     "manage_ica_pesos": frozenset(),
+    # --- Relacionamento (16/12/2026): demandas dos municípios e categorias ---
+    # Escrever: a capacidade (sem grupo e fora dos pacotes; vem da função). Ler: composite, ver
+    # `_user_has_demandas_municipio` (a capacidade OU a Diretoria).
+    "manage_demandas_municipio": frozenset({"create_demanda_municipio"}),
+    "access_demandas_municipio": frozenset({"create_demanda_municipio"}),
 }
 
 
@@ -428,6 +434,18 @@ class CanManageIcaPesos(_PolicyPermission):
     policy = "manage_ica_pesos"
 
 
+class CanManageDemandasMunicipio(_PolicyPermission):
+    """Registrar, corrigir e encaminhar demandas e manter categorias (16/12/2026)."""
+
+    policy = "manage_demandas_municipio"
+
+
+class CanAccessDemandasMunicipio(_PolicyPermission):
+    """Ler as demandas dos municípios: quem registra e a Diretoria. Ver `_user_has_demandas_municipio`."""
+
+    policy = "access_demandas_municipio"
+
+
 class CanAccessSolicitationApprovals(_PolicyPermission):
     """
     Policy composta de aprovação de solicitações (PR 3, 2026-04-29; PR B1, 2026-09-29; PR 11, 2026-10-17).
@@ -512,6 +530,9 @@ PUBLIC_POLICY_KEYS: Final[frozenset[str]] = frozenset(
         # ICA da Integra (03/12/2026): as telas do ICA e as de Pesos e faixas e Comparativo.
         "access_ica",
         "manage_ica_pesos",
+        # Relacionamento (16/12/2026): menu, rotas e botões das demandas.
+        "access_demandas_municipio",
+        "manage_demandas_municipio",
     }
 )
 
@@ -723,6 +744,22 @@ def _user_has_ica(
     )
 
 
+def _user_has_demandas_municipio(
+    user: AbstractBaseUser | AnonymousUser,
+    capacidades: AbstractSet[str] | None = None,
+) -> bool:
+    """Leitura das demandas (decisão de 16/12/2026): quem tem a capacidade de registrar OU a Diretoria, pela
+    mesma regra do ICA (`_vinculo_com_integra`: vínculo EQUIPE ou GERENTE vigente na gerência ativa `DIRETORIA`
+    e `access_integra`). Sem bypass de superuser (`user_has_policy` decide antes).
+    """
+    codenames = ACCESS_POLICIES["access_demandas_municipio"]
+    if capacidades is not None:
+        tem_capacidade = not codenames.isdisjoint(capacidades)
+    else:
+        tem_capacidade = user_has_any_perm(user, *codenames)
+    return tem_capacidade or _vinculo_com_integra(user, {GERENCIA_DIRETORIA_NOME}, capacidades)
+
+
 def _abre_tela_de_escopo(
     user: AbstractBaseUser | AnonymousUser,
     key: str,
@@ -854,6 +891,8 @@ def user_has_policy(
         return _user_has_ica(user, capacidades)
     if key == "manage_ica_pesos":
         return _user_e_da_spe(user, capacidades)
+    if key == "access_demandas_municipio":
+        return _user_has_demandas_municipio(user, capacidades)
     codenames = ACCESS_POLICIES.get(key)
     if not codenames:
         return False
@@ -959,4 +998,6 @@ __all__ = [
     "CanAccessIntegra",
     "CanAccessIca",
     "CanManageIcaPesos",
+    "CanManageDemandasMunicipio",
+    "CanAccessDemandasMunicipio",
 ]

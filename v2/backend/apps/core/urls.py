@@ -43,6 +43,7 @@ from .views import (  # Issue #829; LIB-64 PR 2; ASQ-005: async imports; DAT Mod
 # Imports de módulos isolados (GAP-001 fix)
 from .views.feedback import FeedbackViewSet
 from .views.me import ChangePasswordView, MeEventsListView, MeExportView, MePoliciesView
+from .views.relacionamento import CategoriaDemandaViewSet, DemandaViewSet
 from .views.stats import HomeStatsView
 from .views_auth import csrf_token, login, logout, ping
 from .views_availability import AvailabilityBlockViewSet, AvailabilityCheckManyView, AvailabilityCheckView
@@ -153,6 +154,9 @@ router.register(r"ciclos-acoes", CicloAcoesViewSet, basename="ciclo-acoes")
 router.register(r"acoes-instancia", AcaoInstanciaViewSet, basename="acao-instancia")
 router.register(r"notificacoes-internas", NotificacaoInternaViewSet, basename="notificacao-interna")
 router.register(r"feedback", FeedbackViewSet, basename="feedback")  # botão "Dar feedback" (11/11/2026)
+# Relacionamento (16/12/2026): demandas dos municípios e categorias
+router.register(r"relacionamento/demandas", DemandaViewSet, basename="relacionamento-demanda")
+router.register(r"relacionamento/categorias", CategoriaDemandaViewSet, basename="relacionamento-categoria")
 
 urlpatterns = [
     path("", api_root, name="api-root"),

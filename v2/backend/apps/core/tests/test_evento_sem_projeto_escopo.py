@@ -191,6 +191,41 @@ class TestEditar:
         )
         assert AuditLog.objects.filter(action=AuditLog.Action.UPDATE, details__solicitacao_id=evento.pk).exists()
 
+    def test_put_completo_como_a_tela_de_edicao_manda(self, mundo):
+        """A tela manda todos os campos em todo salvamento: o evento sem projeto passa com o corpo de sempre."""
+        evento = mundo["evento"]
+        criadora = mundo["pessoas"]["criadora"]
+        corpo = {
+            "municipio": mundo["municipio"].pk,
+            "tipo_evento": mundo["visita"].pk,
+            "projeto": None,
+            "projeto_2": None,
+            "projeto_3": None,
+            "gerencia": mundo["a"].pk,
+            "coordenador": criadora.pk,
+            "coordenador_acompanha": True,
+            "inicio": "2027-04-14T12:00:00Z",
+            "fim": "2027-04-14T15:00:00Z",
+            "observacoes": "reagendada",
+            "local": "Sala 3",
+            "is_online": False,
+            "pretende_avaliar_formador": None,
+            "formador_avaliado": None,
+            "extra_participants": {"formador_ids": [], "coord_acompanha_ids": []},
+        }
+
+        resposta = _client(criadora).put(f"{URL}{evento.pk}/", corpo, format="json")
+
+        assert resposta.status_code == 200, resposta.json()
+        evento.refresh_from_db()
+        assert (evento.status, evento.observacoes, evento.local, evento.gerencia_id) == (
+            "aprovado",
+            "reagendada",
+            "Sala 3",
+            mundo["a"].pk,
+        )
+        assert list(Participation.objects.filter(solicitacao=evento).values_list("role", flat=True)) == ["COORDENADOR"]
+
     def test_gestora_do_setor_edita_e_as_outras_nao(self, mundo):
         evento, pessoas = mundo["evento"], mundo["pessoas"]
 

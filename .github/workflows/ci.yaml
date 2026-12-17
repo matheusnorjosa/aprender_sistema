@@ -104,12 +104,14 @@ jobs:
 
         # Backend: testes afetados (16/12/2026, decisão de Matheus). O PR roda só os testes que o
         # testmon liga ao código alterado; a suíte inteira com o piso de cobertura roda na noturna,
-        # depois do merge. Falha fechada: o testmon só liga a um teste a linha que roda dentro dele,
-        # então volta para a suíte inteira tudo o que ele não vê ou vê mal: arquivo fora de
-        # v2/backend/apps ou que não seja .py (settings, requirements, infra, workflow, JSON, template),
-        # migration (o gate roda --no-migrations), conftest e factory (valem para muitos testes de uma
-        # vez), o que roda só na subida do Django ou na coleta (urls, apps.py, signals e, desde
-        # 17/12/2026, módulo sem nenhuma função) e arquivo apagado ou renomeado.
+        # depois do merge. O testmon só liga a um teste a linha que roda dentro dele. Por isso volta
+        # para a suíte inteira o que se sabe que ele não vê ou vê mal: arquivo fora de v2/backend/apps
+        # ou que não seja .py (settings, requirements, infra, workflow, JSON, template), migration (o
+        # gate roda --no-migrations), conftest e factory (valem para muitos testes de uma vez), urls,
+        # apps.py, signals e módulo sem nenhuma função (rodam só na subida do Django ou na coleta; o
+        # último desde 17/12/2026) e arquivo apagado ou renomeado. Continua de fora, e só a noturna
+        # pega: o topo de um módulo que TEM função (constante, permission_classes, argumento de
+        # decorator, Meta) quando o teste que depende dele não executa nenhuma linha desse módulo.
         BACKEND_MODO="completo"
         BACKEND_MODO_MOTIVO="sem arquivo de backend"
         if [ "$BACKEND_CHANGED" = "true" ]; then
@@ -140,6 +142,7 @@ jobs:
                 if [ "$SAIDA" = 3 ]; then
                   BACKEND_MODO="completo"; BACKEND_MODO_MOTIVO="módulo sem função (o testmon não o vê): $f"; break
                 elif [ "$SAIDA" != 0 ]; then
+                  echo "::warning::backend-impact: não deu para ler $f (saída $SAIDA); o PR roda a suíte inteira."
                   BACKEND_MODO="completo"; BACKEND_MODO_MOTIVO="não deu para ler $f (saída $SAIDA)"; break
                 fi
               fi

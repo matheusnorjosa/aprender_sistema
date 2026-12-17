@@ -20,7 +20,8 @@ import MySolicitacoesPage from '../Solicitacoes/MySolicitacoesPage';
 const { Title, Text } = Typography;
 
 export default function MeusEventosPage(): JSX.Element {
-  const podeCriar = useAcesso().caps.canCreateSolicitation;
+  const { canCreateSolicitation, canCreateSolicitationWithoutProject } = useAcesso().caps;
+  const podeCriar = canCreateSolicitation || canCreateSolicitationWithoutProject;
   const { pathname, search } = useLocation();
 
   if (pathname === '/solicitacoes/minhas') {

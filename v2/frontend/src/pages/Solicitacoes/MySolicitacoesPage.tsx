@@ -35,6 +35,7 @@ import { useAcesso } from '../../contexts/AcessoContext';
 import type { ID, Solicitacao, SolicitacaoStatus, FluxoType, GCalStatus } from '../../types';
 import { coordenadoresTexto, extrasNomes, formadoresNomes } from '../../utils/participants';
 import { formatFortaleza } from '../../utils/datetime';
+import { etiquetaSemProjeto, rotuloDoProjeto } from '../../utils/semProjeto';
 import { TEXTO_DA_TAG } from '../../components/textoDaTag';
 import {
   MOTIVO_NAO_PUBLICAVEL,
@@ -270,7 +271,7 @@ export default function MySolicitacoesPage(): JSX.Element {
   const navigate = useNavigate();
   // Editar leva a /solicitacoes/:id/editar: o botão segue a policy da rota.
   const { caps } = useAcesso();
-  const podeAbrirEdicao = caps.canCreateSolicitation || caps.canManageAdminRegistries;
+  const podeAbrirEdicao = caps.canCreateSolicitation || caps.canCreateSolicitationWithoutProject || caps.canManageAdminRegistries;
   const [loading, setLoading] = useState<boolean>(false);
   const [rows, setRows] = useState<MeEvent[]>([]);
   const [total, setTotal] = useState<number>(0);
@@ -279,8 +280,11 @@ export default function MySolicitacoesPage(): JSX.Element {
   // Paginação no servidor: antes a tela recebia as 100 primeiras e paginava no cliente.
   const [page, setPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(PAGE_SIZE);
-  // Celular (< 576 px): as ações vão todas para o menu "Mais ações".
-  const acoesCompactas = !Grid.useBreakpoint().sm;
+  // Celular (< 576 px): as ações vão todas para o menu "Mais ações". A coluna Projeto sobe para a linha
+  // expandida abaixo de `md` (768 px).
+  const telas = Grid.useBreakpoint();
+  const acoesCompactas = !telas.sm;
+  const semColunaProjeto = !telas.md;
   const listaRef = useRef<HTMLElement>(null);
 
   const [statusFilter, setStatusFilter] = useState<SolicitacaoStatus | ''>(''); // '' = Todas
@@ -399,6 +403,13 @@ export default function MySolicitacoesPage(): JSX.Element {
               <Text className="min-w-0 max-w-full break-words">{record.municipio_nome || '-'}</Text>
             </>
           ) : null}
+          {/* Evento sem projeto: o setor fica à vista sem abrir a linha, já que a coluna Projeto não cabe. */}
+          {semColunaProjeto && etiquetaSemProjeto(record) ? (
+            <>
+              <br />
+              <Text type="secondary" className="min-w-0 max-w-full break-words">{etiquetaSemProjeto(record)}</Text>
+            </>
+          ) : null}
         </>
       ),
     },
@@ -415,7 +426,7 @@ export default function MySolicitacoesPage(): JSX.Element {
       key: 'projeto',
       responsive: VISIVEL_A_PARTIR.md,
       ellipsis: true,
-      render: (_, record) => record.projeto_nome || '-',
+      render: (_, record) => rotuloDoProjeto(record),
     },
     {
       title: 'Tipo',
@@ -541,7 +552,7 @@ export default function MySolicitacoesPage(): JSX.Element {
         return <AcoesLinha compacto={acoesCompactas} alvo={nomeDoEvento(record)} acoes={acoes} />;
       },
     }] : []),
-  ], [acoesCompactas, confirmarExclusao, navigate, podeAbrirEdicao, temAcoes]);
+  ], [acoesCompactas, semColunaProjeto, confirmarExclusao, navigate, podeAbrirEdicao, temAcoes]);
 
   const filtrando = statusFilter !== '' || termoBuscado !== '';
 

@@ -58,6 +58,7 @@ import {
   type GcalRowTag,
 } from '../../utils/gcalRowActions';
 import { pausaDo429Ms } from '../../utils/retryAfter';
+import { etiquetaSemProjeto, rotuloDoProjeto } from '../../utils/semProjeto';
 
 const { Title, Text } = Typography;
 
@@ -453,7 +454,7 @@ export default function PublicacaoSetorPage(): JSX.Element {
         return (
           <Space direction="vertical" size={2} className="w-full">
             <div style={UMA_LINHA}>{formatFortaleza(row.inicio)}</div>
-            <div style={UMA_LINHA} title={row.projeto_nome || undefined}>{row.projeto_nome || '-'}</div>
+            <div style={UMA_LINHA} title={rotuloDoProjeto(row)}>{rotuloDoProjeto(row)}</div>
             <div style={UMA_LINHA} title={row.municipio_nome || undefined}>{row.municipio_nome || '-'}</div>
             <Tag color={tag.color} style={{ whiteSpace: 'normal', color: TEXTO_DA_TAG_GCAL[tag.color] }}>{rotulo}</Tag>
             {row.gcal_status === 'ERROR' && row.gcal_last_error && (
@@ -503,7 +504,7 @@ export default function PublicacaoSetorPage(): JSX.Element {
       width: celular ? 116 : 190,
       render: (_, row) => {
         const { actions, disabled } = gcalRowActions(row, { ready });
-        const evento = `${row.projeto_nome ?? 'Evento'}, ${formatFortaleza(row.inicio)}`;
+        const evento = `${row.projeto_nome ?? etiquetaSemProjeto(row) ?? 'Evento'}, ${formatFortaleza(row.inicio)}`;
         const podeExcluir = row.pode_excluir === true && estaNoGoogle(row);
         // Desabilitado: o motivo é o aviso do topo (sem ele, quando o card já explica, nada a apontar).
         const descritoPor = disabled && blocked ? MOTIVO_ID : undefined;
@@ -604,7 +605,7 @@ export default function PublicacaoSetorPage(): JSX.Element {
             columns={columns}
             dataSource={rows}
             loading={loading}
-            nomeDaLinha={(row) => `${row.projeto_nome ?? 'Evento'}, ${formatFortaleza(row.inicio)}`}
+            nomeDaLinha={(row) => `${row.projeto_nome ?? etiquetaSemProjeto(row) ?? 'Evento'}, ${formatFortaleza(row.inicio)}`}
             erro={erroCarga}
             onTentarDeNovo={() => { void load(); }}
             pagination={{

@@ -663,7 +663,6 @@ def approve_solicitacao(
                 "action": "approve",
                 "ip_address": client_ip,
                 "user_agent": request.META.get("HTTP_USER_AGENT", "")[:200],
-                "justificativa": justificativa,
                 "timestamp": timezone.now().isoformat(),
             },
         )

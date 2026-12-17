@@ -205,6 +205,17 @@ class TestMotivoObrigatorioIndividual:
         r = _client().patch(f"/api/solicitacoes/{sol.id}/reject/", {"justificativa": MOTIVO}, format="json")
         assert r.status_code in (401, 403), r.content
 
+    def test_o_texto_da_aprovacao_tambem_nao_vai_para_o_log_de_aplicacao(self, c, caplog):
+        sol = _evento(c)
+        with caplog.at_level(logging.DEBUG):
+            r = _client(c["aprovadora"]).patch(
+                f"/api/solicitacoes/{sol.id}/approve/", {"justificativa": MOTIVO}, format="json"
+            )
+        assert r.status_code == 200, r.content
+        assert not _motivo_no_log(caplog)
+        (log,) = AuditLog.objects.filter(model_name="Solicitacao", action="APPROVE", details__solicitacao_id=sol.id)
+        assert log.details["justificativa"] == MOTIVO
+
     def test_a_propria_segue_403_com_motivo(self, c):
         """PA-02: a aprovadora que criou o evento não o reprova, mesmo com motivo."""
         sol = _evento(c, usuario=c["aprovadora"])
@@ -543,6 +554,32 @@ class TestReenviar:
             r = _client(c["coord"]).post(self.url(sol), format="json")
         assert r.status_code == 200, r.content
         assert not _motivo_no_log(caplog)
+
+    def test_a_reenviada_nao_se_exclui_e_o_texto_nao_diz_que_foi_aprovada(self, c):
+        """A decisão registrada é só a reprovação: a trava da exclusão fica, e o texto diz a verdade."""
+        sol = _reprovada(c)
+        assert _client(c["coord"]).post(self.url(sol), format="json").status_code == 200
+
+        r = _client(c["coord"]).delete(f"/api/solicitacoes/{sol.id}/")
+        assert r.status_code == 400, r.content
+        assert "reprovada" in r.json()["detail"]
+        assert "já foi aprovada" not in r.json()["detail"]
+        assert Solicitacao.objects.filter(pk=sol.pk).exists()
+        linha = _client(c["coord"]).get(f"/api/solicitacoes/{sol.id}/").json()
+        assert linha["pode_excluir"] is False
+        assert linha["motivo_de_nao_excluir"] == r.json()["detail"]
+        na_lista = next(
+            e for e in _client(c["coord"]).get("/api/solicitacoes/?mine=true").json()["results"] if e["id"] == sol.id
+        )
+        assert na_lista["motivo_de_nao_excluir"] == r.json()["detail"]
+
+    def test_a_aprovada_que_voltou_a_pendente_segue_com_o_texto_de_aprovada(self, c):
+        sol = _evento(c)
+        assert _client(c["aprovadora"]).patch(f"/api/solicitacoes/{sol.id}/approve/", format="json").status_code == 200
+        Solicitacao.objects.filter(pk=sol.pk).update(status="pendente")
+        r = _client(c["coord"]).delete(f"/api/solicitacoes/{sol.id}/")
+        assert r.status_code == 400, r.content
+        assert "já foi aprovada" in r.json()["detail"]
 
     def test_duas_vezes_seguidas_a_segunda_toma_400(self, c):
         sol = _reprovada(c)

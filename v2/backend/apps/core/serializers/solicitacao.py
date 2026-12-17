@@ -39,7 +39,11 @@ from apps.core.services.evento_de_formacao import (
     numero_da_formacao,
 )
 from apps.core.services.solicitacao_approval import DECISAO_IMPEDIDA, decisoes_impedidas_na_lista
-from apps.core.services.solicitacao_exclusao import ids_ja_decididas, motivo_que_impede_excluir
+from apps.core.services.solicitacao_exclusao import (
+    ids_ja_decididas,
+    ids_so_reprovadas_antes,
+    motivo_que_impede_excluir,
+)
 from apps.core.services.solicitacao_projetos import (
     MSG_SEGUNDO_SEM_PRIMEIRO,
     MSG_TERCEIRO_SEM_SEGUNDO,
@@ -390,9 +394,15 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
                 permissao = PodeExcluirSolicitacao()
                 escrita = EscritaEmSolicitacao(user)
                 decididas = ids_ja_decididas(o.pk for o in pagina)
+                so_reprovadas = ids_so_reprovadas_antes(
+                    [o.pk for o in pagina if o.pk in decididas and o.status == Solicitacao.Status.PENDENTE]
+                )
                 for o in pagina:
                     motivo = motivo_que_impede_excluir(
-                        o, ja_decidida=o.pk in decididas, pode_tirar_do_google=self.get_pode_tirar_do_google(o)
+                        o,
+                        ja_decidida=o.pk in decididas,
+                        pode_tirar_do_google=self.get_pode_tirar_do_google(o),
+                        so_reprovada_antes=o.pk in so_reprovadas,
                     )
                     calculados[o.pk] = motivo is None and permissao.permite(user, o, escrita)
                     motivos[o.pk] = motivo

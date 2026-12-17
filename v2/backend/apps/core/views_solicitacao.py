@@ -65,6 +65,7 @@ from .services.solicitacao_create import resolve_initial_status
 from .services.solicitacao_exclusao import (
     esta_no_google,
     ids_ja_decididas,
+    ids_so_reprovadas_antes,
     motivo_que_impede_excluir,
     tem_decisao_humana,
 )
@@ -1458,10 +1459,14 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         # Recusas que se sabem sem o Google, antes dele (SSOT `motivo_que_impede_excluir`, a mesma do
         # campo `pode_excluir` da lista). Recusar depois deixaria o evento fora da agenda e no sistema.
         no_google = esta_no_google(instance)
+        ja_decidida = instance.pk in ids_ja_decididas([instance.pk])
         motivo = motivo_que_impede_excluir(
             instance,
-            ja_decidida=instance.pk in ids_ja_decididas([instance.pk]),
+            ja_decidida=ja_decidida,
             pode_tirar_do_google=no_google and can_publish_solicitacao(self.request.user, instance),
+            so_reprovada_antes=ja_decidida
+            and instance.status == Solicitacao.Status.PENDENTE
+            and instance.pk in ids_so_reprovadas_antes([instance.pk]),
         )
         if motivo:
             raise ValidationError({"detail": motivo})

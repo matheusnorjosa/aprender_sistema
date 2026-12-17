@@ -55,16 +55,16 @@ class CheckManyBodySerializer(_EventoDaPreviaSerializer):
 
 class PendenteDeAprovacaoSerializer(serializers.Serializer):
     ref_id = serializers.IntegerField(
-        required=False, help_text="Id do evento pendente. Ausente quando o pendente é de outro setor."
+        required=False, help_text="Id do evento pendente. Ausente quando o evento é oculto (`oculto`)."
     )
-    outro_setor = serializers.BooleanField(
+    oculto = serializers.BooleanField(
         required=False,
-        help_text="`true` quando o evento pendente é de outro setor (quem consulta não o enxerga): só o horário.",
+        help_text="`true` quando o escopo de quem consulta esconde o evento pendente: só o horário.",
     )
     detail = serializers.CharField(
         help_text=(
             '"#id, projeto(s), cidade, horário" (o que o conflito com o aprovado mostra) do evento que quem '
-            "consulta enxerga; só o horário quando `outro_setor`."
+            "consulta enxerga; só o horário quando `oculto`."
         )
     )
 
@@ -561,7 +561,7 @@ class AvailabilityCheckManyView(APIView):
     Cada item traz também `pendentes`: os eventos PENDENTES de aprovação da pessoa no mesmo horário
     (`pendentes_sobrepostos`). É só informação, separada do resto: não muda `ok`, `conflicts` nem `warnings`,
     e o criar, o editar e o aprovar não a leem. `exclude_solicitacao_id` (opcional) tira o evento em edição.
-    O pendente que o escopo de quem consulta esconde (de outro setor) vem só com o horário e `outro_setor`.
+    O pendente que o escopo de quem consulta esconde (do mesmo setor ou de outro) vem só com o horário e `oculto`.
     """
 
     # Issue #1222 (Epic 1 RBAC Access Policy Realignment): semântica correta

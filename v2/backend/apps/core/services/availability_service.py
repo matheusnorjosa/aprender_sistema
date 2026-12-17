@@ -472,11 +472,11 @@ def pendentes_sobrepostos(
     primeiros pelo início.
 
     `visiveis`: as solicitações que QUEM CONSULTA enxerga (`scope_solicitacoes`), obrigatório de propósito: o
-    resto do sistema esconde o pendente de outra gerência, e a checagem é por evento, não pela pessoa consultada.
-    Do evento que ele enxerga, o item traz `ref_id` e `detail` ("#id, projeto(s), cidade, horário"), o que o
-    conflito com o aprovado já mostra. Do que ele não enxerga (decisão do Projeto, 17/12/2026), só
-    `{"outro_setor": True, "detail": <horário>}`: nada de #id, projeto nem cidade. Em nenhum caso vêm quem
-    criou, local, observações, e-mail ou CPF.
+    resto do sistema esconde o pendente que o escopo não mostra, e a checagem é por evento, não pela pessoa
+    consultada. Do evento que ele enxerga, o item traz `ref_id` e `detail` ("#id, projeto(s), cidade, horário"),
+    o que o conflito com o aprovado já mostra. Do que o escopo esconde, seja de outra gerência ou de colega da
+    mesma (decisão do Projeto, 17/12/2026), só `{"oculto": True, "detail": <horário>}`: nada de #id, projeto
+    nem cidade. Em nenhum caso vêm quem criou, local, observações, e-mail ou CPF.
     """
     qs = (
         Solicitacao.objects.filter(status=Solicitacao.Status.PENDENTE, inicio__lt=fim, fim__gt=inicio)
@@ -500,7 +500,7 @@ def pendentes_sobrepostos(
                 ),
             }
             if ev.visivel
-            else {"outro_setor": True, "detail": _fmt_interval_local(ev.inicio, ev.fim)}
+            else {"oculto": True, "detail": _fmt_interval_local(ev.inicio, ev.fim)}
         )
         for ev in achados
     ]

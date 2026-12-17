@@ -307,9 +307,9 @@ No `check-many/`, cada item de `results` tem as mesmas três chaves, mais `usuar
 `pendentes` (17/12/2026): os eventos **pendentes de aprovação** da pessoa no mesmo horário (até 5, pelo início).
 É só informação, em campo à parte: não muda `ok`, `conflicts` nem `warnings`, e criar, editar e aprovar não
 recusam nem pedem confirmação por causa deles. O item traz só o id e o texto "#id, projeto(s), cidade,
-horário". Se o pendente é de outro setor (o escopo de quem consulta não o mostra), o item vem só com o horário
-e a marca: `{ "outro_setor": true, "detail": "09:00 15/01–12:00 15/01" }`, sem `ref_id`, projeto nem cidade
-(decisão do Projeto, 17/12/2026). O `GET /check/` não leva o campo.
+horário". Se o escopo de quem consulta esconde o pendente (do mesmo setor ou de outro), o item vem só com o
+horário e a marca: `{ "oculto": true, "detail": "09:00 15/01–12:00 15/01" }`, sem `ref_id`, projeto nem
+cidade (decisão do Projeto, 17/12/2026). O `GET /check/` não leva o campo.
 
 O erro 400 `availability_conflict` de criar, editar e aprovar traz `errors.conflicts`,
 `errors.blocked_participants[]` (`usuario_id`, `usuario_nome`, `conflicts`) e `errors.skipped_guests`

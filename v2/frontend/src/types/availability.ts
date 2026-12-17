@@ -124,12 +124,12 @@ export interface AvailabilityCheckManyRequest {
 /**
  * Evento PENDENTE de aprovação da pessoa no mesmo horário (`pendentes` do check-many). Só informação:
  * se os dois forem aprovados, haverá choque. `detail` vem pronto do servidor: "#id, projeto(s), cidade,
- * horário" do evento que quem consulta enxerga; só o horário (e sem `ref_id`) quando é de outro setor
- * (`outro_setor`), que o escopo de quem consulta esconde.
+ * horário" do evento que quem consulta enxerga; só o horário (e sem `ref_id`) quando o evento é oculto
+ * (`oculto`): o escopo de quem consulta o esconde, seja do mesmo setor ou de outro.
  */
 export interface PendenteDeAprovacao {
   ref_id?: ID;
-  outro_setor?: boolean;
+  oculto?: boolean;
   detail: string;
 }
 

@@ -88,11 +88,11 @@ describe('EditSolicitacaoPage — evento pendente no mesmo horário', { timeout:
     expect(salvar()).not.toHaveAttribute('aria-describedby');
   });
 
-  test('pendente de outro setor: só o horário e "outro setor", sem número nem projeto, e o Salvar segue liberado', async () => {
+  test('pendente oculto: só o horário, sem número nem projeto, e o Salvar segue liberado', async () => {
     checkAvailabilityManyMock.mockResolvedValue({
       ok: true,
       results: [
-        { usuario_id: 7, ok: true, conflicts: [], warnings: [], pendentes: [{ outro_setor: true, detail: '09:00 10/10–12:00 10/10' }] },
+        { usuario_id: 7, ok: true, conflicts: [], warnings: [], pendentes: [{ oculto: true, detail: '09:00 10/10–12:00 10/10' }] },
       ],
     });
     await abrir();
@@ -100,7 +100,7 @@ describe('EditSolicitacaoPage — evento pendente no mesmo horário', { timeout:
     await waitFor(
       () =>
         expect(document.body).toHaveTextContent(
-          'Atenção: Ana Lima já está em um evento pendente de outro setor no mesmo horário ' +
+          'Atenção: Ana Lima já está em um evento pendente que você não acompanha, no mesmo horário ' +
             '(09:00 10/10–12:00 10/10). Se os dois forem aprovados, haverá choque.',
         ),
       { timeout: 5000 },

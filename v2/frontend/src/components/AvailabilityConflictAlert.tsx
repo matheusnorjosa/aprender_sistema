@@ -163,7 +163,7 @@ export interface PendentesDeAprovacaoProps {
  * A pessoa já está em outro evento PENDENTE de aprovação no mesmo horário: se os dois forem aprovados, haverá
  * choque. Só informa: amarelo (aviso, não o vermelho do bloqueio), sem caixa de confirmação e sem travar
  * quem cria ou salva. O `detail` vem pronto do servidor: "#id, projeto(s), cidade, horário", ou só o horário
- * quando o pendente é de outro setor (`outro_setor`: quem consulta não enxerga aquele evento).
+ * quando o evento é oculto (`oculto`: o escopo de quem consulta o esconde, seja do mesmo setor ou de outro).
  *
  * A região viva (`aria-live`) fica sempre montada, como em `ChoqueAConfirmar`, e sem `role="status"`: a tela
  * tem uma região de status só (a de `AvisosDeAgenda`).
@@ -181,9 +181,11 @@ export function PendentesDeAprovacao({ pendentes }: PendentesDeAprovacaoProps): 
           description={
             <ul className="list-none pl-0 m-0">
               {pendentes.map((p, i) => (
-                <li key={`${p.usuario_id}-${p.ref_id ?? 'outro-setor'}-${i}`} className="mb-2 text-sm break-words">
+                <li key={`${p.usuario_id}-${p.ref_id ?? 'oculto'}-${i}`} className="mb-2 text-sm break-words">
                   Atenção: <strong>{p.usuario_nome}</strong>
-                  {` já está em um evento pendente de ${p.outro_setor === true ? 'outro setor' : 'aprovação'} no mesmo horário (${p.detail}). Se os dois forem aprovados, haverá choque.`}
+                  {p.oculto === true
+                    ? ` já está em um evento pendente que você não acompanha, no mesmo horário (${p.detail}). Se os dois forem aprovados, haverá choque.`
+                    : ` já está em um evento pendente de aprovação no mesmo horário (${p.detail}). Se os dois forem aprovados, haverá choque.`}
                 </li>
               ))}
             </ul>

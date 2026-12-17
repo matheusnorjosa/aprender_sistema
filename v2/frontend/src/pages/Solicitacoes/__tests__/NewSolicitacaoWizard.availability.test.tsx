@@ -336,11 +336,11 @@ describe('NewSolicitacaoWizard — aviso antecipado de disponibilidade (#1452)',
     expect(checkAvailabilityManyMock.mock.calls[0][0]).not.toHaveProperty('exclude_solicitacao_id');
   });
 
-  test('evento pendente de outro setor: só o horário, sem número nem projeto, e o Criar segue liberado', async () => {
+  test('evento pendente oculto: só o horário, sem número nem projeto, e o Criar segue liberado', async () => {
     checkAvailabilityManyMock.mockResolvedValue({
       ok: true,
       results: [
-        { usuario_id: 99, ok: true, conflicts: [], warnings: [], pendentes: [{ outro_setor: true, detail: '06:00 01/08–08:00 01/08' }] },
+        { usuario_id: 99, ok: true, conflicts: [], warnings: [], pendentes: [{ oculto: true, detail: '06:00 01/08–08:00 01/08' }] },
       ],
     });
     renderComDispensa();
@@ -349,7 +349,7 @@ describe('NewSolicitacaoWizard — aviso antecipado de disponibilidade (#1452)',
 
     await waitFor(() =>
       expect(document.body).toHaveTextContent(
-        'Atenção: Bruno Formador já está em um evento pendente de outro setor no mesmo horário ' +
+        'Atenção: Bruno Formador já está em um evento pendente que você não acompanha, no mesmo horário ' +
           '(06:00 01/08–08:00 01/08). Se os dois forem aprovados, haverá choque.',
       ),
     );

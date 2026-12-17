@@ -8,7 +8,8 @@ Testes: aviso de choque com evento PENDENTE de aprovação (só informa; nunca b
   `conflicts` nem `warnings`; `exclude_solicitacao_id` tira o evento em edição; pessoa fora do escopo
   volta sem pendentes.
 - Quem consulta só enxerga o pendente que o escopo das solicitações (`scope_solicitacoes`) mostra a ele: o
-  de outro setor vem só com o horário e a marca `outro_setor`, sem #id, projeto nem cidade (decisão de 17/12/2026).
+  que o escopo esconde (de outra gerência ou de colega da mesma) vem só com o horário e a marca `oculto`, sem
+  #id, projeto nem cidade (decisão do Projeto, 17/12/2026).
 - Criar e editar com um pendente sobreposto não barram (400) nem pedem confirmação (409): o guard só lê
   evento aprovado.
 """
@@ -303,7 +304,7 @@ class TestPendentesSobrepostos:
         assert (resultado.ok, resultado.conflicts, resultado.warnings) == (True, [], [])
 
 
-class TestPendenteDeOutroSetor:
+class TestPendenteOculto:
     """Quem consulta só enxerga o pendente que `scope_solicitacoes` mostra a ele; o resto vem só com o horário."""
 
     HORARIO = "09:00 10/03–11:00 10/03"
@@ -313,7 +314,7 @@ class TestPendenteDeOutroSetor:
 
         achados = pendentes_sobrepostos(formador, _utc(13), _utc(15), visiveis=_visiveis(coordenador))
 
-        assert achados == [{"outro_setor": True, "detail": self.HORARIO}]
+        assert achados == [{"oculto": True, "detail": self.HORARIO}]
 
     def test_o_proprio_pendente_vem_completo(self, coordenador, formador, projeto_a, cidade):
         meu = _evento(formador, projeto_a, cidade, usuario=coordenador)
@@ -336,7 +337,7 @@ class TestPendenteDeOutroSetor:
 
         achados = pendentes_sobrepostos(formador, _utc(13), _utc(15), visiveis=_visiveis(gerente))
 
-        assert achados == [{"outro_setor": True, "detail": self.HORARIO}]
+        assert achados == [{"oculto": True, "detail": self.HORARIO}]
 
     def test_pendente_de_colega_que_o_escopo_esconde_vem_so_com_o_horario(
         self, coordenador, formador, projeto_a, cidade
@@ -346,7 +347,7 @@ class TestPendenteDeOutroSetor:
 
         achados = pendentes_sobrepostos(formador, _utc(13), _utc(15), visiveis=_visiveis(coordenador))
 
-        assert achados == [{"outro_setor": True, "detail": self.HORARIO}]
+        assert achados == [{"oculto": True, "detail": self.HORARIO}]
 
     def test_quem_enxerga_tudo_ve_completo_o_de_outra_gerencia(self, aprovador, formador, projeto_reservado, cidade):
         pendente = _evento(formador, projeto_reservado, cidade)
@@ -367,7 +368,7 @@ class TestPendenteDeOutroSetor:
 
         assert achados == [
             {"ref_id": meu.pk, "detail": f"#{meu.pk}, Projeto Alfa, Sobral-CE, {self.HORARIO}"},
-            {"outro_setor": True, "detail": "09:30 10/03–11:30 10/03"},
+            {"oculto": True, "detail": "09:30 10/03–11:30 10/03"},
         ]
 
 
@@ -466,7 +467,7 @@ class TestCheckMany:
         assert resposta.status_code == 200, resposta.data
         [item] = resposta.data["results"]
         assert (item["ok"], item["conflicts"], item["warnings"]) == (True, [], [])
-        assert item["pendentes"] == [{"outro_setor": True, "detail": "09:00 10/03–11:00 10/03"}]
+        assert item["pendentes"] == [{"oculto": True, "detail": "09:00 10/03–11:00 10/03"}]
         corpo = resposta.content.decode()
         for escondido in (f"#{pendente.pk}", "ref_id", "Reservado", "Projeto", "Sobral", "SOBRAL"):
             assert escondido not in corpo
@@ -501,7 +502,7 @@ class TestCheckMany:
             coordenador, [formador], municipio_id=cidade.pk, exclude_solicitacao_id=escondido.pk
         ).data["results"]
 
-        assert item["pendentes"] == [{"outro_setor": True, "detail": "09:00 10/03–11:00 10/03"}]
+        assert item["pendentes"] == [{"oculto": True, "detail": "09:00 10/03–11:00 10/03"}]
 
     def test_exclude_solicitacao_id_do_evento_que_quem_consulta_enxerga_o_tira(
         self, coordenador, formador, projeto_a, cidade

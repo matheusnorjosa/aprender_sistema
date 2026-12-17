@@ -77,6 +77,7 @@ const TOP_LEVEL_ITEMS = [
   'Deslocamentos',
   'Dashboards',
   'Integra',
+  'Relacionamento',
   'DAT',
   'Grade Mensal',
   'Solicitações',
@@ -172,7 +173,7 @@ const ACTORS: ActorSnapshot[] = [
     // D8: Diretoria fora da Grade Mensal; só dashboards. PR 10 (02/10, nº 13): fora do painel do Google.
     // Integra (24/11/2026, Q9): pelo pacote DIRETORIA.
     actor: 'Diretoria',
-    expectedVisible: ['Página Inicial', 'Meus Eventos', 'Dashboards', 'Integra'],
+    expectedVisible: ['Página Inicial', 'Meus Eventos', 'Dashboards', 'Integra', 'Relacionamento'],
     expectedDashboardsChildren: ['Dashboard Geral', 'Dashboard Compras', 'Dashboard Equipe', 'Mapa do Brasil'],
     expectedDatChildren: [],
     expectedControleChildren: [],
@@ -519,6 +520,39 @@ describe('AppSidebar — Integra (24/11/2026)', () => {
   });
 });
 
+describe('AppSidebar — Relacionamento (16/12/2026)', () => {
+  const RELACIONAMENTO_CHILDREN = ['Demandas', 'Categorias'] as const;
+
+  test('quem escreve vê Demandas e Categorias', () => {
+    renderSidebar(['access_demandas_municipio', 'manage_demandas_municipio']);
+    expect(filhosDoSubmenu('Relacionamento', RELACIONAMENTO_CHILDREN)).toEqual(['Demandas', 'Categorias']);
+    expect(screen.getByRole('link', { name: 'Demandas' })).toHaveAttribute('href', '/relacionamento/demandas');
+    expect(screen.getByRole('link', { name: 'Categorias' })).toHaveAttribute('href', '/relacionamento/categorias');
+  });
+
+  test('quem só lê vê só Demandas', () => {
+    renderSidebar(['access_demandas_municipio']);
+    expect(filhosDoSubmenu('Relacionamento', RELACIONAMENTO_CHILDREN)).toEqual(['Demandas']);
+  });
+
+  test('sem a policy → Relacionamento escondido', () => {
+    renderSidebar([]);
+    expect(isTopLevelVisible('Relacionamento')).toBe(false);
+  });
+
+  test('em /relacionamento/demandas/nova o item Demandas fica selecionado', () => {
+    render(
+      <MemoryRouter initialEntries={['/relacionamento/demandas/nova']}>
+        <ComAcesso policies={['access_demandas_municipio', 'manage_demandas_municipio']}>
+          <AppSidebar {...SIDEBAR_PROPS} />
+        </ComAcesso>
+      </MemoryRouter>,
+    );
+    const link = screen.getByRole('link', { name: 'Demandas' });
+    expect(link.closest('li')?.className).toContain('ant-menu-item-selected');
+  });
+});
+
 describe('AppSidebar — Pendências de compras (09/11/2026)', () => {
   test('só view_compras_pendencias: o submenu Dashboards aparece, só com Pendências de compras', () => {
     renderSidebar(['view_compras_pendencias']);
@@ -719,6 +753,7 @@ const CASOS_DE_PARIDADE: readonly { ator: string; policies: readonly string[] }[
   ...ATORES_RBAC.map(({ ator, policies }) => ({ ator, policies })),
   ...PERSONAS_POR_VINCULO.map(({ ator, policies }) => ({ ator, policies })),
   { ator: 'EQUIPE na SPE (só a Integra)', policies: ['access_integra'] },
+  { ator: 'EQUIPE no Relacionamento', policies: ['access_demandas_municipio', 'manage_demandas_municipio'] },
   { ator: 'Só as pendências de compras', policies: ['view_compras_pendencias'] },
   { ator: 'Só publicar na agenda', policies: ['publish_setor_solicitacao'] },
 ];

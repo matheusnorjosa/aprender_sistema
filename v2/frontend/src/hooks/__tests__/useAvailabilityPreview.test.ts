@@ -268,4 +268,85 @@ describe('useAvailabilityPreview', () => {
     }
     expect(checkAvailabilityManyMock).toHaveBeenCalledTimes(3);
   });
+
+  describe('evento pendente no mesmo horário (só informação)', () => {
+    const PENDENTE = { ref_id: 12, detail: '#12, Projeto Alfa, Sobral-CE, 09:00 10/03–11:00 10/03' };
+
+    test('ok: sai em `pendentes`, com o nome, e não vira aviso nem choque', async () => {
+      checkAvailabilityManyMock.mockResolvedValue({
+        ok: true,
+        results: [{ usuario_id: 99, ok: true, conflicts: [], warnings: [], pendentes: [PENDENTE] }],
+      });
+      const { result } = renderHook(() => useAvailabilityPreview(baseInput()));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(DEBOUNCE);
+      });
+      expect(result.current).toEqual({
+        status: 'ok',
+        pendentes: [{ ...PENDENTE, usuario_id: 99, usuario_nome: 'Bruno Formador' }],
+      });
+    });
+
+    test('conflito de outro tipo: o pendente vem junto, sem mudar o que barra', async () => {
+      checkAvailabilityManyMock.mockResolvedValue({
+        ok: false,
+        results: [
+          {
+            usuario_id: 99,
+            ok: false,
+            conflicts: [{ code: 'X', title: 'Sobreposição', detail: 'evento #5', ref_id: 5 }],
+            pendentes: [PENDENTE],
+          },
+        ],
+      });
+      const { result } = renderHook(() => useAvailabilityPreview(baseInput()));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(DEBOUNCE);
+      });
+      if (result.current.status !== 'conflito') throw new Error(`esperava conflito, veio ${result.current.status}`);
+      expect(result.current.bloqueados).toHaveLength(1);
+      expect(result.current.pendentes).toEqual([{ ...PENDENTE, usuario_id: 99, usuario_nome: 'Bruno Formador' }]);
+    });
+
+    test('`pendentes` vazio ou ausente (backend antigo): continua só { status: ok }', async () => {
+      checkAvailabilityManyMock.mockResolvedValue({
+        ok: true,
+        results: [
+          { usuario_id: 1, ok: true, conflicts: [] },
+          { usuario_id: 99, ok: true, conflicts: [], pendentes: [] },
+        ],
+      });
+      const { result } = renderHook(() => useAvailabilityPreview(baseInput()));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(DEBOUNCE);
+      });
+      expect(result.current).toEqual({ status: 'ok' });
+    });
+
+    test('o evento em edição vai no pedido (`exclude_solicitacao_id`) e trocá-lo refaz a checagem', async () => {
+      checkAvailabilityManyMock.mockResolvedValue({ ok: true, results: [] });
+      const { rerender } = renderHook(({ p }) => useAvailabilityPreview(p), {
+        initialProps: { p: baseInput({ excluirSolicitacaoId: 42 }) },
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(DEBOUNCE);
+      });
+      expect(checkAvailabilityManyMock.mock.calls[0]?.[0]).toMatchObject({ exclude_solicitacao_id: 42 });
+
+      rerender({ p: baseInput({ excluirSolicitacaoId: 43 }) });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(DEBOUNCE);
+      });
+      expect(checkAvailabilityManyMock).toHaveBeenCalledTimes(2);
+    });
+
+    test('sem evento em edição (Nova Solicitação), o pedido não leva `exclude_solicitacao_id`', async () => {
+      checkAvailabilityManyMock.mockResolvedValue({ ok: true, results: [] });
+      renderHook(() => useAvailabilityPreview(baseInput()));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(DEBOUNCE);
+      });
+      expect(checkAvailabilityManyMock.mock.calls[0]?.[0]).not.toHaveProperty('exclude_solicitacao_id');
+    });
+  });
 });

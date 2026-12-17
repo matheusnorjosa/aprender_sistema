@@ -113,6 +113,70 @@ export async function createSolicitacoesEmLote(
   return result;
 }
 
+/** Uma pessoa de um evento que já aconteceu (só id e nome: nunca CPF, login nem e-mail). */
+export interface PessoaDoEventoAnterior {
+  id: ID;
+  nome: string;
+}
+
+/**
+ * Quem não voltou do evento anterior: o papel, o motivo e o nome de exibição (nunca login, CPF nem e-mail). Convidado
+ * sem conta vem com o nome livre que tem; sem nome nenhum, vem sem `nome`.
+ */
+export interface QuemFicouDeFora {
+  papel: 'formador' | 'coordenador';
+  nome?: string;
+  /**
+   * `nao_e_coordenador`: ativo e em algum setor, mas sem o papel de coordenador (Gerente, Apoio, DAT).
+   * `sem_responsavel`: o coordenador responsável não voltou, e nenhum outro sobe para o lugar dele.
+   */
+  motivo: 'inativo' | 'fora_do_setor' | 'nao_e_coordenador' | 'convidado' | 'sem_responsavel';
+}
+
+/** Um evento aprovado e já realizado, na lista de "Carregar de um evento que já aconteceu". */
+export interface EventoAnterior {
+  id: ID;
+  inicio: string;
+  /** O Nº da formação como foi digitado. */
+  encontro: string | null;
+  tipo_evento: { id: ID; nome: string; de_formacao: boolean };
+  segmento: string;
+  local: string;
+  is_online: boolean;
+  projetos: Array<{ id: ID; nome: string }>;
+  /** Evento do histórico (dado antigo, não confiável). */
+  historico: boolean;
+  formadores: Array<PessoaDoEventoAnterior & { avaliavel: boolean }>;
+  /** O 1º é o coordenador responsável; vazio quando ele não pôde voltar. */
+  coordenadores: PessoaDoEventoAnterior[];
+  quantidade_formadores: number;
+  quantidade_coordenadores: number;
+  fora: QuemFicouDeFora[];
+}
+
+export interface EventosAnteriores {
+  eventos: EventoAnterior[];
+  /** Há eventos mais antigos que os da lista. */
+  tem_mais: boolean;
+}
+
+/**
+ * Os eventos aprovados e já realizados daquele município e projeto (`GET /solicitacoes/eventos-anteriores/`),
+ * do mais novo para o mais antigo. `projeto2Id` é a outra metade do combo. Só leitura.
+ */
+export async function listarEventosAnteriores(params: {
+  municipioId: ID;
+  projetoId: ID;
+  projeto2Id?: ID | null | undefined;
+}): Promise<EventosAnteriores> {
+  const url = buildUrl('/solicitacoes/eventos-anteriores/', {
+    municipio_id: params.municipioId,
+    projeto_id: params.projetoId,
+    projeto_2_id: params.projeto2Id,
+  });
+  return await fetchAPI<EventosAnteriores>(url);
+}
+
 /**
  * Aprova uma solicitação pendente.
  *

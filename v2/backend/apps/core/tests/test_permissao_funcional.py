@@ -75,11 +75,12 @@ def test_seed_functional_permissions_idempotent():
     # +1 `publish_setor_solicitacao`. Regra da compra (14/10/2026): +1
     # `create_solicitation_without_purchase`. Total: 18. PR 8 (15/10/2026): -1
     # `approve_solicitation_batch`. Total: 17. Integra (24/11/2026): +1 `access_integra`. Total: 18.
-    assert len(snapshot_first) == 18
+    # Relacionamento (16/12/2026): +1 `create_demanda_municipio`. Total: 19.
+    assert len(snapshot_first) == 19
     assert snapshot_first == snapshot_second
-    assert first["permissions_created"] + first["permissions_updated"] == 18
+    assert first["permissions_created"] + first["permissions_updated"] == 19
     assert second["permissions_created"] == 0
-    assert second["permissions_updated"] == 18
+    assert second["permissions_updated"] == 19
 
 
 def test_seed_functional_permissions_has_no_default_group_links():
@@ -104,8 +105,8 @@ def test_seed_rbac_includes_functional_permissions():
     call_command("seed_rbac")
 
     # +manage_internal_actions +publish_setor_solicitacao +create_solicitation_without_purchase
-    # -approve_solicitation_batch (PR 8) +access_integra (Integra, 24/11/2026)
-    assert PermissaoFuncional.objects.count() == 18
+    # -approve_solicitation_batch (PR 8) +access_integra (Integra, 24/11/2026) +create_demanda_municipio
+    assert PermissaoFuncional.objects.count() == 19
     expected = {item.codename for item in FUNCTIONAL_PERMISSIONS_SEED}
     assert set(PermissaoFuncional.objects.values_list("codename", flat=True)) == expected
 

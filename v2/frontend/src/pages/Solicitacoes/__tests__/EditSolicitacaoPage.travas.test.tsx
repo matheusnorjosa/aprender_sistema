@@ -175,10 +175,10 @@ describe('EditSolicitacaoPage — travas antes do Salvar', { timeout: 20000 }, (
     await waitFor(() => expect(screen.getByText(VOLTA)).toBeInTheDocument());
   });
 
-  test('SUPER aprovada: mudar só o que a aprovação não olha (Local) não avisa', async () => {
+  test('SUPER aprovada: mudar só o que a aprovação não olha (Observações) não avisa', async () => {
     getSolicitacaoMock.mockResolvedValue(SOLICITACAO);
     renderPage();
-    fireEvent.change(await screen.findByLabelText('Local do Evento'), { target: { value: 'Escola X' } });
+    fireEvent.change(await screen.findByLabelText('Observações'), { target: { value: 'Escola X' } });
     expect(screen.queryByText(VOLTA)).not.toBeInTheDocument();
   });
 

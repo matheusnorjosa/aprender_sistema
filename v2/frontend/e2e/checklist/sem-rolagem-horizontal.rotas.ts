@@ -181,7 +181,7 @@ export const ROTAS_MEDIDAS: readonly RotaMedida[] = [
     marco: 'Nova Solicitação',
     // Página única desde 28/10/2026: o cartão do evento inteiro já está na tela, com os campos opcionais
     // à vista (14/12/2026).
-    dados: { em: 'label', texto: 'Local do Evento' },
+    dados: { em: 'label', texto: 'Segmento' },
   },
   {
     path: '/solicitacoes/publicacao',
@@ -424,6 +424,11 @@ export const ROTAS_MEDIDAS: readonly RotaMedida[] = [
   // Integra e volta para a página dela (a página dos cartões). As telas filhas (ICA, Semáforo, Deslocamento,
   // Para validar) não são rotas do AppRoutes: são medidas, com o axe, em `integra-telas.spec.ts`.
   { path: '/integra/*', perfil: 'superusuario', marco: 'Integra' },
+  // Relacionamento (16/12/2026): o seed não cria demanda nem categoria; mede indicadores, filtros,
+  // formulário e a tabela vazia. A capacidade não está em nenhum perfil do seed: superusuário.
+  { path: '/relacionamento/demandas', perfil: 'superusuario', marco: 'Demandas dos municípios' },
+  { path: '/relacionamento/demandas/nova', perfil: 'superusuario', marco: 'Nova demanda' },
+  { path: '/relacionamento/categorias', perfil: 'superusuario', marco: 'Categorias de demanda' },
   // Feedback de uso (11/11/2026): o seed não cria feedback; mede os filtros e a tabela vazia.
   { path: '/dat/admin/feedbacks', perfil: 'dat', marco: 'Feedbacks' },
   // Importação pela tela: só superusuário (decisão do dono, 02/10/2026).

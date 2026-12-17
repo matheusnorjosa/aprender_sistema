@@ -42,7 +42,8 @@ def _gerente_da_superintendencia() -> Usuario:
 
 
 def _resposta(comentario: str, pagina: str = "/integra/para-validar", tipo: str = Feedback.Tipo.SUGESTAO) -> Feedback:
-    return Feedback.objects.create(usuario=UsuarioFactory(), nota=5, tipo=tipo, comentario=comentario, pagina=pagina)
+    autor = UsuarioFactory(is_superuser=True)
+    return Feedback.objects.create(usuario=autor, nota=5, tipo=tipo, comentario=comentario, pagina=pagina)
 
 
 def _get(usuario: Usuario | None):
@@ -78,6 +79,34 @@ def test_so_conta_a_resposta_desta_tela():
     _resposta("Sobre o [Para validar] no meio\nx")
 
     assert _get(UsuarioFactory(is_superuser=True)).json() == ["Vale?"]
+
+
+def _envia_pela_api(autor: Usuario, comentario: str) -> None:
+    """O caminho real: `POST /api/feedback/` aceita `pagina` e `comentario` de qualquer pessoa logada."""
+    client = APIClient()
+    client.force_authenticate(user=autor)
+    corpo = {"nota": 5, "tipo": "SUGESTAO", "comentario": comentario, "pagina": "/integra/para-validar"}
+    assert client.post(reverse("core:feedback-list"), corpo, format="json").status_code == 201
+
+
+def test_envio_de_quem_nao_abre_a_integra_nao_esconde_a_pergunta():
+    _envia_pela_api(UsuarioFactory(), "[Para validar] A?\nmontado à mão")
+
+    assert _get(UsuarioFactory(is_superuser=True)).json() == []
+
+
+def test_envio_de_quem_abre_a_integra_esconde_a_pergunta():
+    _envia_pela_api(UsuarioFactory(), "[Para validar] B?\nmontado à mão")
+    _envia_pela_api(_gerente_da_superintendencia(), "[Para validar] A?\nsim")
+
+    assert _get(UsuarioFactory(is_superuser=True)).json() == ["A?"]
+
+
+def test_resposta_de_conta_removida_nao_conta():
+    resposta = _resposta("[Para validar] A?\nx")
+    Feedback.objects.filter(pk=resposta.pk).update(usuario=None)
+
+    assert _get(UsuarioFactory(is_superuser=True)).json() == []
 
 
 def test_quem_abre_a_integra_le():

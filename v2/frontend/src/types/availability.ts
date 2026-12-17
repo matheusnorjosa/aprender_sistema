@@ -117,6 +117,26 @@ export interface AvailabilityCheckManyRequest {
   /** Os projetos do evento, o principal primeiro: com eles o choque pode vir como aviso ('C'). */
   projetos_ids?: ID[];
   is_online?: boolean;
+  /** O evento em edição: não conflita consigo nem aparece como pendente dele mesmo. */
+  exclude_solicitacao_id?: ID;
+}
+
+/**
+ * Evento PENDENTE de aprovação da pessoa no mesmo horário (`pendentes` do check-many). Só informação:
+ * se os dois forem aprovados, haverá choque. `detail` vem pronto do servidor: "#id, projeto(s), cidade,
+ * horário" do evento que quem consulta enxerga; só o horário (e sem `ref_id`) quando o evento é oculto
+ * (`oculto`): o escopo de quem consulta o esconde, seja do mesmo setor ou de outro.
+ */
+export interface PendenteDeAprovacao {
+  ref_id?: ID;
+  oculto?: boolean;
+  detail: string;
+}
+
+/** O pendente com a pessoa, como a prévia entrega à tela. */
+export interface AvisoDePendente extends PendenteDeAprovacao {
+  usuario_id: ID;
+  usuario_nome: string;
 }
 
 /**
@@ -129,6 +149,8 @@ export interface AvailabilityCheckManyResult {
   conflicts: ConflictDetail[];
   /** O que só avisa ('C', choque de horário). Não muda `ok`; criar exige a confirmação. */
   warnings?: ConflictDetail[];
+  /** Eventos pendentes de aprovação no mesmo horário. Só informação: não muda `ok` nem pede confirmação. */
+  pendentes?: PendenteDeAprovacao[];
 }
 
 /**

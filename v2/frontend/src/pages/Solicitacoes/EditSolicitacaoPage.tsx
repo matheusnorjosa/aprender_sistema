@@ -46,6 +46,7 @@ import {
   MSG_PROJETO_EM_ESPERA,
   numeroDaFormacaoObrigatorio,
   opcaoDoMunicipio,
+  participantesDaAgenda,
 } from './evento';
 import {
   lookupMunicipiosWithFilters,
@@ -58,7 +59,8 @@ import ComboBox from '../../components/ComboBox';
 import CoordenadoresPicker, { type CoordenadorItem } from '../../components/CoordenadoresPicker';
 import FormadoresPicker from '../../components/FormadoresPicker';
 import logger from '../../utils/logger';
-import { ChoqueAConfirmar } from '../../components/AvailabilityConflictAlert';
+import { ChoqueAConfirmar, PendentesDeAprovacao } from '../../components/AvailabilityConflictAlert';
+import { useAvailabilityPreview } from '../../hooks/useAvailabilityPreview';
 import type { AlertaDeChoque } from '../../types';
 import { MOTIVO_NAO_PUBLICAVEL, MSG_CANCELADO_NA_AGENDA, QUEM_PUBLICA, motivoNaoPublicavel } from '../../utils/gcalRowActions';
 import type { ID, Solicitacao, SolicitacaoStatus, GCalStatus, Participation } from '../../types';
@@ -111,11 +113,9 @@ interface FormDataType {
   municipio: ComboBoxValue | null;
   inicio: string | null;
   fim: string | null;
-  tipo: string;
   encontro: string;
   segmento: string;
   observacoes: string;
-  local: string;
   is_online: boolean;
   formadores: FormadorType[];
   /** A caixa "Coordenador(es)" (decisões do dono, 03/11/2026): o 1º é o responsável, os demais são COORD_ACOMPANHA. */
@@ -249,7 +249,8 @@ export default function EditSolicitacaoPage(): JSX.Element {
 
   const [loading, setLoading] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
-  // RD-01: a Edição não tem prévia; o choque que só avisa chega no 409 do salvar, junto do formulário recusado.
+  // RD-01: o que barra e o choque a confirmar chegam só no salvar (400/409), junto do formulário recusado; a
+  // Edição não os antecipa. Da prévia ela lê só o evento pendente no mesmo horário (`pendentes`), que não impede.
   const [recusa, setRecusa] = useState<{ alertas: AlertaDeChoque[]; dados: FormDataType } | null>(null);
   const [confirmadas, setConfirmadas] = useState<ReadonlySet<string>>(new Set());
   const blocoDosChoques = useRef<HTMLDivElement>(null);
@@ -268,11 +269,9 @@ export default function EditSolicitacaoPage(): JSX.Element {
     municipio: null,
     inicio: null,
     fim: null,
-    tipo: '',
     encontro: '',
     segmento: '',
     observacoes: '',
-    local: '',
     is_online: false,
     formadores: [],
     coordenadores: [],
@@ -288,6 +287,25 @@ export default function EditSolicitacaoPage(): JSX.Element {
   useEffect(() => {
     blocoDosChoques.current?.querySelector<HTMLInputElement>('input[type="checkbox"]')?.focus();
   }, [choques]);
+
+  // Aviso antecipado do que NÃO impede salvar: alguém do evento já está em outro evento pendente de aprovação no
+  // mesmo horário. `excluirSolicitacaoId`: este evento não conta como pendente dele mesmo. Só os pendentes são
+  // lidos da prévia (conflito, choque e erro da checagem não aparecem aqui nem travam o "Salvar").
+  const [responsavelDaAgenda, ...coordenadoresExtras] = formData.coordenadores;
+  const previa = useAvailabilityPreview({
+    inicio: formData.inicio,
+    fim: formData.fim,
+    municipioId: formData.municipio?.id ?? null,
+    participantes: participantesDaAgenda(
+      responsavelDaAgenda ? { id: responsavelDaAgenda.id, nome: responsavelDaAgenda.label } : null,
+      formData.coordenadorAcompanha === true,
+      formData.formadores,
+      coordenadoresExtras,
+    ),
+    excluirSolicitacaoId: solicitacao?.id,
+    enabled: solicitacao !== null && travaDaEdicao(solicitacao) === null,
+  });
+  const pendentes = previa.status === 'ok' || previa.status === 'conflito' ? (previa.pendentes ?? []) : [];
 
   // Carregar dados da solicitação
   useEffect(() => {
@@ -343,11 +361,9 @@ export default function EditSolicitacaoPage(): JSX.Element {
           municipio: data.municipio ? { id: data.municipio, label: data.municipio_nome || '' } : null,
           inicio: data.inicio,
           fim: data.fim,
-          tipo: data.tipo || '',
           encontro: data.encontro || '',
           segmento: data.segmento || '',
           observacoes: data.observacoes || '',
-          local: data.local || '',
           is_online: data.is_online || false,
           formadores,
           coordenadores,
@@ -360,11 +376,9 @@ export default function EditSolicitacaoPage(): JSX.Element {
 
         // Preencher o form do Ant Design
         form.setFieldsValue({
-          tipo: data.tipo || '',
           encontro: data.encontro || '',
           segmento: data.segmento || '',
           observacoes: data.observacoes || '',
-          local: data.local || '',
           is_online: data.is_online || false,
         });
       } catch (err) {
@@ -660,11 +674,9 @@ export default function EditSolicitacaoPage(): JSX.Element {
         tipo_evento: formData.tipoEvento.id,
         inicio: dayjs(formData.inicio).utc().format(),
         fim: dayjs(formData.fim).utc().format(),
-        tipo: formData.tipo || null,
         encontro: formData.encontro || null,
         segmento: formData.segmento || null,
         observacoes: optionalText(formData.observacoes),
-        local: formData.local || '',
         is_online: !!formData.is_online,
         // O 1º da caixa é o responsável (trocar o 1º troca o responsável; a API confere a gerência). O
         // evento antigo sem `coordenador` salvo sem trocar o 1º segue sem (o backend já usa quem criou).
@@ -992,18 +1004,6 @@ export default function EditSolicitacaoPage(): JSX.Element {
           />
 
           <Form.Item
-            label="Tipo"
-            name="tipo"
-            rules={[{ max: 50, message: 'Máximo 50 caracteres' }]}
-          >
-            <Input
-              placeholder="Ex: evento, reunião"
-              value={formData.tipo}
-              onChange={(e: ChangeEvent<HTMLInputElement>) => setFormData({ ...formData, tipo: e.target.value })}
-            />
-          </Form.Item>
-
-          <Form.Item
             label="Nº da formação"
             name="encontro"
             rules={[
@@ -1023,23 +1023,12 @@ export default function EditSolicitacaoPage(): JSX.Element {
             label="Segmento"
             name="segmento"
             rules={[{ max: 100, message: 'Máximo 100 caracteres' }]}
+            extra="Aparece no título do evento no Google."
           >
             <Input
               placeholder="Ex: Fundamental I, Fundamental II"
               value={formData.segmento}
               onChange={(e: ChangeEvent<HTMLInputElement>) => setFormData({ ...formData, segmento: e.target.value })}
-            />
-          </Form.Item>
-
-          <Form.Item
-            label="Local do Evento"
-            name="local"
-            rules={[{ max: 300, message: 'Máximo 300 caracteres' }]}
-          >
-            <Input
-              placeholder="Ex: Escola Municipal X, Sala 5 / Secretaria de Educação"
-              value={formData.local}
-              onChange={(e: ChangeEvent<HTMLInputElement>) => setFormData({ ...formData, local: e.target.value })}
             />
           </Form.Item>
 
@@ -1088,6 +1077,8 @@ export default function EditSolicitacaoPage(): JSX.Element {
             />
           )}
 
+          <PendentesDeAprovacao pendentes={pendentes} />
+
           <div ref={blocoDosChoques}>
             <ChoqueAConfirmar
               alertas={choques}
@@ -1110,7 +1101,7 @@ export default function EditSolicitacaoPage(): JSX.Element {
 
           <div className="flex flex-wrap gap-2 justify-end">
             <Button onClick={() => navigate('/solicitacoes/meus-eventos')}>
-              Cancelar
+              Voltar sem salvar
             </Button>
             <Button
               type="primary"

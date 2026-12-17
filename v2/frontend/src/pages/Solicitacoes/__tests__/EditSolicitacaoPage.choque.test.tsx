@@ -1,6 +1,7 @@
 /**
- * EditSolicitacaoPage — choque de horário que só avisa (RD-01, 07/12/2026). A Edição não tem prévia:
- * o 409 `alertas_a_confirmar` mostra os avisos, a caixa "Confirmo que é assim" e "Salvar mesmo assim".
+ * EditSolicitacaoPage — choque de horário que só avisa (RD-01, 07/12/2026). A Edição não antecipa o choque
+ * (só o evento pendente, que não impede): o 409 `alertas_a_confirmar` mostra os avisos, a caixa
+ * "Confirmo que é assim" e "Salvar mesmo assim".
  *
  * Os campos do formulário (ComboBox/DateTimeRange/FormadoresPicker) são stubs: o formData vem do GET.
  */

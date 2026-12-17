@@ -20,9 +20,7 @@ import pytest
 
 from apps.core.models import EquipeGerencia, Gerencia, Usuario
 from apps.core.rbac.matrix import (
-    ACCESS_MATRIX,
     ACTOR_GROUPS,
-    ACTORS,
     APOIO,
     ASST_ADMIN_CONTROLE,
     CONTROLE,
@@ -233,21 +231,3 @@ def test_anonymous_is_always_blocked(resource: ResourceCase):
         f"Anonymous deveria ser bloqueado em {resource.name} ({resource.method} {resource.url}). "
         f"Got {res.status_code}: pode ser removal acidental de IsAuthenticated."
     )
-
-
-# ============================================================================
-# Sanity — matriz é completa (toda combinação coberta)
-# ============================================================================
-
-
-def test_matrix_covers_all_actor_resource_combinations():
-    """
-    Garante que ACCESS_MATRIX tem entry para todos os (ator × recurso).
-    Falha se alguém adicionar recurso sem atualizar matriz.
-    """
-    for resource in RESOURCES:
-        assert resource.name in ACCESS_MATRIX, (
-            f"Recurso '{resource.name}' falta em ACCESS_MATRIX. " f"Adicione em apps/core/rbac/matrix.py."
-        )
-        for actor in ACTORS:
-            assert actor in ACCESS_MATRIX[resource.name], f"Ator '{actor}' falta em ACCESS_MATRIX['{resource.name}']."

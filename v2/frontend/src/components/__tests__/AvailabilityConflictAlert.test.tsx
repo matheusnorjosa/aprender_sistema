@@ -5,9 +5,10 @@ import AvailabilityConflictAlert, {
   AvisosDeAgenda,
   ChoqueAConfirmar,
   ListaDeBloqueados,
+  PendentesDeAprovacao,
 } from '../AvailabilityConflictAlert';
 import type { BlockedParticipant } from '../../types';
-import type { AlertaDeChoque, AvisoDeAgenda } from '../../types/availability';
+import type { AlertaDeChoque, AvisoDeAgenda, AvisoDePendente } from '../../types/availability';
 
 describe('AvailabilityConflictAlert', () => {
   test('não renderiza nada quando não há bloqueados', () => {
@@ -168,5 +169,87 @@ describe('ChoqueAConfirmar — o choque que só avisa (RD-01, 07/12/2026)', () =
     render(<ChoqueAConfirmar alertas={duas} confirmadas={new Set(['k1'])} onConfirmar={vi.fn()} />);
 
     expect(screen.getByRole('checkbox', { name: 'Confirmo que é assim' })).not.toBeChecked();
+  });
+});
+
+describe('PendentesDeAprovacao — evento pendente no mesmo horário só informa', () => {
+  const pendentes: AvisoDePendente[] = [
+    {
+      usuario_id: 99,
+      usuario_nome: 'Bruno Formador',
+      ref_id: 12,
+      detail: '#12, Projeto Alfa, Sobral-CE, 09:00 10/03–11:00 10/03',
+    },
+  ];
+
+  test('sem pendente, a região viva já existe e está vazia', () => {
+    const { container } = render(<PendentesDeAprovacao pendentes={[]} />);
+    expect(container.querySelector('[aria-live="polite"]')).toBeEmptyDOMElement();
+  });
+
+  test('diz quem, o evento pendente e que, se os dois forem aprovados, haverá choque', () => {
+    const { container } = render(<PendentesDeAprovacao pendentes={pendentes} />);
+
+    expect(container.querySelector('[aria-live="polite"]')).toHaveTextContent(
+      'Atenção: Bruno Formador já está em um evento pendente de aprovação no mesmo horário ' +
+        '(#12, Projeto Alfa, Sobral-CE, 09:00 10/03–11:00 10/03). Se os dois forem aprovados, haverá choque.',
+    );
+  });
+
+  test('é aviso (amarelo), não erro: sem caixa de confirmação e sem alerta vermelho', () => {
+    const { container } = render(<PendentesDeAprovacao pendentes={pendentes} />);
+
+    expect(container.querySelector('.ant-alert-warning')).toBeInTheDocument();
+    expect(container.querySelector('.ant-alert-error')).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    // A tela tem uma região de status só (a dos avisos de agenda).
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  test('uma linha por pessoa e evento', () => {
+    render(
+      <PendentesDeAprovacao
+        pendentes={[
+          ...pendentes,
+          { usuario_id: 99, usuario_nome: 'Bruno Formador', ref_id: 13, detail: '#13, Projeto Beta, Crato-CE, 09:30 10/03–10:30 10/03' },
+          { usuario_id: 77, usuario_nome: 'Gil Formador', ref_id: 12, detail: '#12, Projeto Alfa, Sobral-CE, 09:00 10/03–11:00 10/03' },
+        ]}
+      />,
+    );
+
+    expect(screen.getAllByRole('listitem')).toHaveLength(3);
+  });
+
+  test('pendente oculto (o escopo de quem consulta o esconde): só o horário, sem número, projeto nem cidade', () => {
+    const { container } = render(
+      <PendentesDeAprovacao
+        pendentes={[
+          { usuario_id: 99, usuario_nome: 'Bruno Formador', oculto: true, detail: '09:00 10/03–11:00 10/03' },
+        ]}
+      />,
+    );
+
+    const regiao = container.querySelector('[aria-live="polite"]');
+    expect(regiao).toHaveTextContent(
+      'Atenção: Bruno Formador já está em um evento pendente que você não acompanha, no mesmo horário ' +
+        '(09:00 10/03–11:00 10/03). Se os dois forem aprovados, haverá choque.',
+    );
+    expect(regiao).not.toHaveTextContent('#');
+    expect(regiao).not.toHaveTextContent('de aprovação');
+    expect(regiao).not.toHaveTextContent('outro setor');
+  });
+
+  test('dois pendentes ocultos da mesma pessoa viram duas linhas', () => {
+    render(
+      <PendentesDeAprovacao
+        pendentes={[
+          { usuario_id: 99, usuario_nome: 'Bruno Formador', oculto: true, detail: '09:00 10/03–11:00 10/03' },
+          { usuario_id: 99, usuario_nome: 'Bruno Formador', oculto: true, detail: '09:00 10/03–11:00 10/03' },
+        ]}
+      />,
+    );
+
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
   });
 });

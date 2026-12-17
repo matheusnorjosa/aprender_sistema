@@ -18,7 +18,7 @@ import { checkAvailabilityMany } from '../api/availability';
 import { TIMING } from '../constants';
 import logger from '../utils/logger';
 import type { BlockedParticipant, ID } from '../types';
-import type { AlertaDeChoque, AvisoDeAgenda } from '../types/availability';
+import type { AlertaDeChoque, AvisoDeAgenda, AvisoDePendente } from '../types/availability';
 
 export interface PreviewParticipant {
   id: ID;
@@ -35,6 +35,8 @@ export interface AvailabilityPreviewInput {
   /** Os projetos do evento, o principal primeiro (o fluxo dele decide se o choque online só avisa). */
   projetosIds?: ID[];
   isOnline?: boolean;
+  /** O evento em edição: o servidor não o conta como pendente dele mesmo (Edição). */
+  excluirSolicitacaoId?: ID | undefined;
   /** Desliga a checagem (ex.: enquanto não se está no passo de participantes). */
   enabled?: boolean;
 }
@@ -43,9 +45,16 @@ export type AvailabilityPreview =
   | { status: 'idle' }
   | { status: 'checking' }
   // `choques` ('C'): o botão só libera depois da confirmação. `avisos`: avisa e não bloqueia (hoje
-  // o backend não manda nenhum; o limite diário saiu em 05/10/2026). Só existem quando há.
-  | { status: 'ok'; avisos?: AvisoDeAgenda[]; choques?: AlertaDeChoque[] }
-  | { status: 'conflito'; bloqueados: BlockedParticipant[]; avisos?: AvisoDeAgenda[]; choques?: AlertaDeChoque[] }
+  // o backend não manda nenhum; o limite diário saiu em 05/10/2026). `pendentes`: a pessoa tem outro evento
+  // pendente de aprovação no mesmo horário; só informa, não bloqueia nem pede confirmação. Só existem quando há.
+  | { status: 'ok'; avisos?: AvisoDeAgenda[]; choques?: AlertaDeChoque[]; pendentes?: AvisoDePendente[] }
+  | {
+      status: 'conflito';
+      bloqueados: BlockedParticipant[];
+      avisos?: AvisoDeAgenda[];
+      choques?: AlertaDeChoque[];
+      pendentes?: AvisoDePendente[];
+    }
   | { status: 'indisponivel'; motivo: 'throttled' | 'erro' };
 
 interface StoredResult {
@@ -66,7 +75,7 @@ function buildKey(input: AvailabilityPreviewInput): string | null {
   if (!temParticipante) return null;
 
   const ids = Array.from(new Set(input.participantes.map((p) => p.id))).sort((a, b) => Number(a) - Number(b));
-  const evento = `${(input.projetosIds ?? []).join(',')}|${input.isOnline === true}`;
+  const evento = `${(input.projetosIds ?? []).join(',')}|${input.isOnline === true}|${input.excluirSolicitacaoId ?? ''}`;
   return `${input.inicio}|${input.fim}|${input.municipioId}|${ids.join(',')}|${evento}`;
 }
 
@@ -96,6 +105,7 @@ export function useAvailabilityPreview(input: AvailabilityPreviewInput): Availab
           municipio_id: input.municipioId as ID,
           ...(input.projetosIds?.length ? { projetos_ids: input.projetosIds } : {}),
           ...(input.isOnline !== undefined ? { is_online: input.isOnline } : {}),
+          ...(input.excluirSolicitacaoId !== undefined ? { exclude_solicitacao_id: input.excluirSolicitacaoId } : {}),
         },
         { signal: controller.signal }
       )
@@ -117,7 +127,14 @@ export function useAvailabilityPreview(input: AvailabilityPreviewInput): Availab
                 : []
             )
           );
-          const comAvisos = { ...(avisos.length > 0 && { avisos }), ...(choques.length > 0 && { choques }) };
+          const pendentes: AvisoDePendente[] = resp.results.flatMap((r) =>
+            (r.pendentes ?? []).map((p) => ({ ...p, usuario_id: r.usuario_id, usuario_nome: nomeDe(r.usuario_id) }))
+          );
+          const comAvisos = {
+            ...(avisos.length > 0 && { avisos }),
+            ...(choques.length > 0 && { choques }),
+            ...(pendentes.length > 0 && { pendentes }),
+          };
           if (resp.ok) {
             setStored({ key, preview: { status: 'ok', ...comAvisos } });
             return;

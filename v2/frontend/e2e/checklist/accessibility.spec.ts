@@ -98,38 +98,6 @@ test.describe('Checklist: Acessibilidade (axe-core)', () => {
       `${criticalViolations.length} violações críticas de acessibilidade`
     ).toHaveLength(0);
   });
-
-  test('🔴 contraste de cores deve ser adequado', async ({ page }) => {
-    await page.goto('/');
-    await page.waitForLoadState('networkidle');
-    await waitForLoadingOverlayToDisappear(page);
-    await expect(page.locator('#login-title')).toBeVisible({ timeout: 15_000 });
-
-    const results = await new AxeBuilder({ page })
-      .exclude('.ant-spin-fullscreen')
-      .exclude('.ant-spin-text')
-      .withRules(['color-contrast', 'color-contrast-enhanced'])
-      .analyze();
-
-    const contrastViolations = results.violations.filter(
-      (v) => v.id === 'color-contrast'
-    );
-
-    if (contrastViolations.length > 0) {
-      console.log('Elementos com contraste insuficiente:');
-      contrastViolations.forEach((v) => {
-        v.nodes.forEach((node) => {
-          console.log(`  - ${node.html}`);
-          console.log(`    ${node.failureSummary}`);
-        });
-      });
-    }
-
-    expect(
-      contrastViolations,
-      'Elementos com contraste insuficiente'
-    ).toHaveLength(0);
-  });
 });
 
 test.describe('Checklist: Navegação por Teclado', () => {

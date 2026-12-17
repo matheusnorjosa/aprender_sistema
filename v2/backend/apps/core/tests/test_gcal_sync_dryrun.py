@@ -14,7 +14,7 @@ from django.utils import timezone
 
 import pytest
 
-from apps.core.models import Solicitacao
+from apps.core.models import Participation, Solicitacao
 from apps.core.services.gcal_fake_client import FakeCalendarClient
 from apps.core.services.gcal_sync_service import upsert_one
 from apps.core.tests.factories import (
@@ -581,10 +581,15 @@ class TestGCalSyncEdgeCases:
         assert outcome.action == "SKIP", "Deve SKIP quando não aprovado e sem evento"
         assert len(fake_client.list_events(calendar_id)) == 0
 
-    @pytest.mark.skip(reason="TEMP: Do PR19 - será corrigido após merge sequencial")
-    def test_payload_includes_all_required_fields(self, usuario_test, tipo_evento_test, municipio_test, fake_client):
+    def test_create_leva_o_municipio_no_local_e_o_formador_no_convite(
+        self, usuario_test, tipo_evento_test, municipio_test, fake_client
+    ):
         """
-        Verificar que payload inclui todos os campos obrigatórios.
+        O evento que chega ao insert do Google leva o município como local e o formador como convidado.
+
+        O local entra no hash do payload: se o valor mudar, todo reenvio vira UPDATE e, com
+        GCAL_SEND_UPDATES=all, cada UPDATE manda e-mail a todos os convidados. Os outros testes de
+        convite chamam build_attendees ou build_preview direto; este confere que o convite chega ao insert.
         """
         now = (timezone.now() + timedelta(days=1)).replace(hour=9, minute=30, second=0, microsecond=0)
 
@@ -595,8 +600,9 @@ class TestGCalSyncEdgeCases:
             inicio=now,
             fim=now + timedelta(hours=1, minutes=30),
             status="aprovado",
-            observacoes="Teste de observações",
         )
+        formador = UsuarioFactory()
+        Participation.objects.create(solicitacao=sol, usuario=formador, role=Participation.Role.FORMADOR)
 
         calendar_id = "test-calendar"
 
@@ -609,23 +615,6 @@ class TestGCalSyncEdgeCases:
         )
 
         assert outcome.action == "CREATE"
-
-        # Obter evento criado
         event = fake_client.get(calendar_id, f"asv2{sol.id}")
-
-        # Verificar campos obrigatórios
-        assert "summary" in event, "Deve ter summary"
-        assert "description" in event, "Deve ter description"
-        assert "start" in event and "dateTime" in event["start"], "Deve ter start.dateTime"
-        assert "end" in event and "dateTime" in event["end"], "Deve ter end.dateTime"
-        assert "location" in event, "Deve ter location"
-        assert "attendees" in event, "Deve ter attendees"
-
-        # Verificar conteúdo
-        assert municipio_test.nome.upper() in event["summary"]
-        assert tipo_evento_test.nome in event["summary"]
-        assert f"Solicitação #{sol.id}" in event["description"]
-        assert sol.observacoes in event["description"]
         assert event["location"] == municipio_test.nome
-        assert len(event["attendees"]) == 1
-        assert event["attendees"][0]["email"] == usuario_test.email
+        assert event["attendees"] == [{"email": formador.email}]

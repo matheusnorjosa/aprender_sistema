@@ -15,6 +15,7 @@ from collections.abc import Collection, Iterable
 from typing import Any
 
 from django.db import transaction
+from django.db.models import Q
 
 from apps.core.exceptions import APIError, ValidationAPIError
 from apps.core.models import AuditLog, Solicitacao, Usuario
@@ -72,25 +73,30 @@ def reprovadas_por_pessoa(ids: Iterable[int]) -> dict[int, str]:
 
 
 def reenviadas_com_motivo_anterior(ids: Iterable[int]) -> dict[int, str]:
-    """{id: motivo da reprovação anterior} das solicitações de `ids` que tiveram o reenvio (`AuditLog` `UPDATE` com
-    `details.reenviada`; decisão do Projeto, 17/12/2026: quem decide de novo vê a marca e o último motivo).
+    """{id: motivo da reprovação anterior} das solicitações de `ids` cujo ÚLTIMO fato do histórico é o reenvio
+    (`AuditLog` `UPDATE` com `details.reenviada`; decisão do Projeto, 17/12/2026: quem decide de novo vê a marca e o
+    último motivo).
 
-    O motivo é o de `reprovadas_por_pessoa` (último `REJECT` de pessoa, sem CPF); "" na decisão antiga, que não tinha
-    texto. Quem chama passa só as pendentes: depois da decisão a marca não vale. Uma consulta, e mais duas só se
-    houver reenviada, qualquer que seja o tamanho.
+    A marca é do ciclo em aberto: um `APPROVE` ou `REJECT` depois do reenvio a encerra. A aprovada que a edição
+    material devolveu a `pendente` é uma pendente comum, sem a reprovação velha. Sem decisão depois do reenvio, o
+    último `REJECT` é o que veio logo antes dele: o motivo é o de `reprovadas_por_pessoa` (sem CPF; "" na decisão
+    antiga, que não tinha texto). Uma consulta, e mais duas só se houver reenviada, qualquer que seja o tamanho.
     """
     ids = list(ids)
     if not ids:
         return {}
-    reenviadas = {
-        int(sol_id)
-        for sol_id in AuditLog.objects.filter(
-            model_name="Solicitacao",
-            action=AuditLog.Action.UPDATE,
-            details__reenviada=True,
-            details__solicitacao_id__in=ids,
-        ).values_list("details__solicitacao_id", flat=True)
-    }
+    ultimo: dict[int, str] = {}  # id da solicitação → ação do último fato (reenvio ou decisão) dela
+    for sol_id, action in (
+        AuditLog.objects.filter(model_name="Solicitacao", details__solicitacao_id__in=ids)
+        .filter(
+            Q(action__in=(AuditLog.Action.APPROVE, AuditLog.Action.REJECT))
+            | Q(action=AuditLog.Action.UPDATE, details__reenviada=True)
+        )
+        .order_by("created_at", "pk")
+        .values_list("details__solicitacao_id", "action")
+    ):
+        ultimo[int(sol_id)] = action
+    reenviadas = [sol_id for sol_id, action in ultimo.items() if action == AuditLog.Action.UPDATE]
     motivos = reprovadas_por_pessoa(reenviadas)
     return {sol_id: motivos.get(sol_id, "") for sol_id in reenviadas}
 

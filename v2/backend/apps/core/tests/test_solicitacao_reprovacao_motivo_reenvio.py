@@ -29,6 +29,7 @@ from apps.core.models import AuditLog, Gerencia, Solicitacao
 from apps.core.services.solicitacao_reenvio import (
     MSG_REPROVADA_SO_DE_QUEM_CRIOU,
     MSG_REPROVADA_SO_QUEM_CRIOU_TROCA_O_RESPONSAVEL,
+    reenviadas_com_motivo_anterior,
 )
 from apps.core.tests.factories import (
     MunicipioFactory,
@@ -727,6 +728,8 @@ class TestMarcaDaReenviadaNaFila:
         )
         corpo = _client(c["aprovadora"]).get(f"/api/solicitacoes/{aprovada.id}/").json()
         assert (corpo["status"], corpo["reenviada"], corpo["motivo_reprovacao_anterior"]) == ("aprovado", False, None)
+        # Não é só o status: a consulta em lote também solta a reenviada que já foi decidida.
+        assert reenviadas_com_motivo_anterior([aprovada.id]) == {}
 
         reprovada = _reenviada(c)
         r = _client(c["aprovadora"]).patch(
@@ -736,6 +739,43 @@ class TestMarcaDaReenviadaNaFila:
         corpo = _client(c["aprovadora"]).get(f"/api/solicitacoes/{reprovada.id}/").json()
         assert (corpo["status"], corpo["reenviada"], corpo["motivo_reprovacao_anterior"]) == ("reprovado", False, None)
         assert corpo["motivo_reprovacao"] == "Outro"
+        assert reenviadas_com_motivo_anterior([reprovada.id]) == {}
+
+    def _aprovada_e_editada_de_novo(self, c) -> Solicitacao:
+        """Reprovada, reenviada, aprovada e depois editada por quem criou em campo material (a data): volta a
+        `pendente` pela regra de reaprovação, de verdade, pelo PATCH."""
+        sol = _reenviada(c)
+        assert _client(c["aprovadora"]).patch(f"/api/solicitacoes/{sol.id}/approve/", format="json").status_code == 200
+        corpo = {
+            "inicio": (sol.inicio + timedelta(days=1)).isoformat(),
+            "fim": (sol.fim + timedelta(days=1)).isoformat(),
+        }
+        r = _client(c["coord"]).patch(f"/api/solicitacoes/{sol.id}/", corpo, format="json")
+        assert r.status_code == 200, r.content
+        sol.refresh_from_db()
+        assert sol.status == "pendente"
+        return sol
+
+    def test_aprovada_e_editada_de_novo_volta_a_pendente_sem_a_marca_da_reprovacao_velha(self, c):
+        """O reenvio e o motivo são de um ciclo que a aprovação já decidiu: a pendente de agora é uma pendente comum."""
+        sol = self._aprovada_e_editada_de_novo(c)
+        for corpo in (_na_fila(c, sol), _client(c["aprovadora"]).get(f"/api/solicitacoes/{sol.id}/").json()):
+            assert corpo["status"] == "pendente"
+            assert corpo["reenviada"] is False
+            assert corpo["motivo_reprovacao_anterior"] is None
+        assert reenviadas_com_motivo_anterior([sol.id]) == {}
+
+    def test_depois_da_aprovacao_o_novo_ciclo_de_reprovacao_e_reenvio_volta_a_ter_a_marca_com_o_motivo_dele(self, c):
+        sol = self._aprovada_e_editada_de_novo(c)
+        r = _client(c["aprovadora"]).patch(
+            f"/api/solicitacoes/{sol.id}/reject/", {"justificativa": "Motivo do segundo ciclo"}, format="json"
+        )
+        assert r.status_code == 200, r.content
+        assert _client(c["coord"]).post(f"/api/solicitacoes/{sol.id}/reenviar/", format="json").status_code == 200
+        corpo = _na_fila(c, sol)
+        assert corpo["reenviada"] is True
+        assert corpo["motivo_reprovacao_anterior"] == "Motivo do segundo ciclo"
+        assert reenviadas_com_motivo_anterior([sol.id]) == {sol.id: "Motivo do segundo ciclo"}
 
     def test_depois_de_dois_ciclos_vale_o_ultimo_motivo(self, c):
         sol = _reenviada(c, "Primeiro motivo")

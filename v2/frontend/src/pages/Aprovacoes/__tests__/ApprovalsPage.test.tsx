@@ -1006,6 +1006,38 @@ describe('ApprovalsPage', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   }, 30000);
 
+  // A caixa só sai de "carregando" se for fechada ou se a chamada lançar: o lote que o servidor devolve com todos os
+  // itens recusados (200, sem nenhum reprovado) também a fecha, e a lista dos recusados fica acima da tabela. Trava o
+  // invariante no caminho alcançável; os retornos antecipados de `confirmarReprovacao` (estado impossível: a caixa só
+  // monta com a reprovação em curso e o individual sempre leva um evento) não se alcançam pela tela.
+  test('Reprovar Selecionadas com todos os itens recusados: a caixa fecha e a lista mostra os recusados', async () => {
+    vi.mocked(listSolicitacoes).mockResolvedValue(pagina(2, 2));
+    vi.mocked(rejectSolicitacoesBatch).mockResolvedValue({
+      rejected: 0,
+      errors: [
+        { id: 1, detail: 'Solicitação já está reprovada.' },
+        { id: 2, detail: 'Solicitação já está reprovada.' },
+      ],
+    });
+    const sucesso = vi.spyOn(message, 'success');
+    renderPage(APROVA);
+
+    for (const municipio of ['Municipio1', 'Municipio2']) {
+      const linha = (await screen.findByText(municipio)).closest('tr') as HTMLElement;
+      fireEvent.click(await within(linha).findByRole('checkbox', {}, { timeout: 10000 }));
+    }
+    fireEvent.click(await screen.findByRole('button', { name: /Reprovar Selecionadas/ }));
+    const caixa = await screen.findByRole('dialog');
+    fireEvent.change(within(caixa).getByRole('textbox', { name: /Motivo da reprovação/ }), { target: { value: MOTIVO } });
+    fireEvent.click(within(caixa).getByRole('button', { name: 'Reprovar' }));
+
+    await waitFor(() => expect(rejectSolicitacoesBatch).toHaveBeenCalledWith([1, 2], MOTIVO));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(await screen.findByText('2 solicitação(ões) não foram reprovadas')).toBeInTheDocument();
+    expect(sucesso).not.toHaveBeenCalled();
+    sucesso.mockRestore();
+  }, 30000);
+
   // ------------------------------------------------------------------
   // 17/12/2026: a gerência vê quando a solicitação foi criada.
   // ------------------------------------------------------------------

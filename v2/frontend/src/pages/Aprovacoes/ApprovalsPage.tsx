@@ -583,8 +583,12 @@ export default function ApprovalsPage(): JSX.Element {
   };
 
   // O motivo chegou: reprova (um ou o lote). O erro do servidor sobe para a caixa, que segue aberta com o texto.
+  // Todo caminho que resolve fecha a caixa: ela só sai de "carregando" se for fechada ou se isto lançar.
   const confirmarReprovacao = async (motivo: string): Promise<void> => {
-    if (reprovando === null) return;
+    if (reprovando === null) {
+      fecharReprovacao();
+      return;
+    }
     const { eventos, lote } = reprovando;
     if (lote) {
       const result = await rejectSolicitacoesBatch(eventos.map((e) => e.id), motivo);
@@ -595,7 +599,10 @@ export default function ApprovalsPage(): JSX.Element {
       setSelectedRowKeys([]);
     } else {
       const [evento] = eventos;
-      if (evento === undefined) return;
+      if (evento === undefined) {
+        fecharReprovacao();
+        return;
+      }
       await rejectSolicitacao(evento.id, motivo);
       message.success('Solicitação reprovada.');
     }

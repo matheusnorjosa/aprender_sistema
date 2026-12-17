@@ -17,6 +17,7 @@ import {
   CheckCircleOutlined,
   TeamOutlined,
   CalendarOutlined,
+  CommentOutlined,
   FileTextOutlined,
   SafetyOutlined,
 } from '@ant-design/icons';
@@ -244,6 +245,21 @@ export default function HomePage(): JSX.Element {
             link="/solicitacoes/meus-eventos"
           />
         </Col>
+        {/* Relacionamento: mesma policy da rota /relacionamento/demandas (access_demandas_municipio). */}
+        {caps.canAccessDemandasMunicipio && (
+          <Col xs={24} sm={12} md={8}>
+            <AccessCard
+              icon={<CommentOutlined />}
+              title="Demandas dos municípios"
+              description={
+                caps.canManageDemandasMunicipio
+                  ? 'Registre e acompanhe o que os municípios pedem e relatam.'
+                  : 'Acompanhe o que os municípios pedem e relatam.'
+              }
+              link="/relacionamento/demandas"
+            />
+          </Col>
+        )}
         {podeCriarSolicitacao && (
           <Col xs={24} sm={12} md={8}>
             <AccessCard

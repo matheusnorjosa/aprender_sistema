@@ -23,7 +23,8 @@ Regra:
 - DEMAIS (Coordenador etc.): apenas as próprias.
 - PRÓPRIAS (`q_das_proprias`): as que criou e, com a capacidade de editar, aquelas em que é o coordenador
   responsável (FK `coordenador`) e COORDENADOR vigente na gerência do projeto (decisão de Matheus,
-  14/12/2026). Os demais coordenadores não contam.
+  14/12/2026). Os demais coordenadores não contam. O GERENTE responsável (`PAPEIS_DE_RESPONSAVEL`, 17/12/2026)
+  não entra aqui de propósito: o alcance dele já vem inteiro do ramo da gestora, e o nome não acrescenta nada.
 
 "Meus Eventos" (`scope_meus_eventos`, 14/12/2026) é outra lista, sem a visão global: as próprias
 (`q_das_proprias`), o aprovado em que a pessoa é nomeada responsável sem poder de coordenar a gerência, o
@@ -74,6 +75,11 @@ _GLOBAL_CAPS = ("operate_preagenda", "manage_admin_registries", "approve_solicit
 
 # Quem a tem e é o coordenador responsável trata o evento como próprio, mesmo criado por outra pessoa.
 _EDITAR = "edit_solicitation_as_owner_or_privileged"
+
+# Quem pode ser o coordenador RESPONSÁVEL de um evento, no salvar e no seletor: COORDENADOR e, desde a decisão do
+# Projeto de 17/12/2026, o GERENTE vigente em gerência ativa, sempre na gerência do projeto. Os coordenadores além do
+# responsável (COORD_ACOMPANHA) seguem só COORDENADOR.
+PAPEIS_DE_RESPONSAVEL = frozenset({"COORDENADOR", "GERENTE"})
 
 
 def _gerencias_de_coordenacao(user: Any) -> set[int]:
@@ -428,7 +434,7 @@ def scope_usuarios_por_gerencia(
 
     - Global/privilegiado (`user_is_solicitacao_global`) → sem filtro.
     - Com `projeto`: só a gerência do projeto, se `user` atua nela (P9-5); com `papeis`, só quem tem
-      um deles NESSA gerência (o responsável é COORDENADOR da gerência do projeto, como no write-path).
+      um deles NESSA gerência (o responsável é COORDENADOR ou GERENTE da gerência do projeto, como no write-path).
     - Sem `projeto`: as gerências onde `user` tem papel G/C/A vigente.
     - Sem gerência de atuação → vazio (fail-closed).
     """

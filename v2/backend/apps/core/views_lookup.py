@@ -37,6 +37,7 @@ from apps.core.services.evento_de_formacao import eh_tipo_de_formacao
 from apps.core.services.normalize import norm_text
 from apps.core.services.solicitacao_projetos import combos_entre, eh_combinado_antigo, parceiros_de_combo
 from apps.core.services.solicitacao_scope import (
+    PAPEIS_DE_RESPONSAVEL,
     scope_projetos_por_gerencia,
     scope_usuarios_por_gerencia,
     user_is_solicitacao_global,
@@ -332,6 +333,10 @@ class UsuarioLookup(APIView):
     05/10/2026: coordenador que atua no evento entra como formador) e os gerentes (11/11/2026). `avaliavel` = função
     Formador sem a função Coordenador (`filtrar_formadores_avaliaveis`).
 
+    `role=Coordenador` (a caixa "Coordenador(es)") traz também o GERENTE vigente: ele pode ser o coordenador
+    responsável (decisão do Projeto, 17/12/2026). Só o 1º da caixa é o responsável; como coordenador a mais o salvar
+    ainda recusa o gerente.
+
     PR 5 hardening RBAC (2026-04-30):
     - Capability gate: somente perfis com motivo legítimo (criar
       solicitação OU administrar cadastros) listam usuários.
@@ -378,6 +383,10 @@ class UsuarioLookup(APIView):
         papeis: frozenset[str] = frozenset()
         if roles:
             papeis = frozenset(_PAPEL_DO_ROLE[r] for r in roles if r in _PAPEL_DO_ROLE)
+            # A caixa do responsável (`role=Coordenador`) oferece também o gerente da gerência (decisão do Projeto,
+            # 17/12/2026): o salvar o aceita como responsável (`PAPEIS_DE_RESPONSAVEL`).
+            if "COORDENADOR" in papeis:
+                papeis |= PAPEIS_DE_RESPONSAVEL
             vigentes = EquipeGerencia.vigentes_em().filter(papel__in=papeis, gerencia__ativo=True)
             qs = qs.filter(id__in=vigentes.values("usuario_id"))
 

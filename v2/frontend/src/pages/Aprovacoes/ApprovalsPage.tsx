@@ -225,7 +225,11 @@ export default function ApprovalsPage(): JSX.Element {
   const [batchLoading, setBatchLoading] = useState<boolean>(false);
   const [batchErrors, setBatchErrors] = useState<BatchErrors | null>(null);
   // A reprovação em curso (individual ou em lote): a caixa do motivo fica aberta até o servidor aceitar.
-  const [reprovando, setReprovando] = useState<{ eventos: Solicitacao[]; lote: boolean } | null>(null);
+  // `aberta` cai ao fechar e a caixa só sai no `aoFechar` (o antd devolve o foco a quem a abriu); depois de reprovar
+  // o botão da linha some, e o foco vai para a lista (`listaRef`, `focarListaRef`).
+  const [reprovando, setReprovando] = useState<{ eventos: Solicitacao[]; lote: boolean; aberta: boolean } | null>(null);
+  const listaRef = useRef<HTMLElement>(null);
+  const focarListaRef = useRef(false);
 
   // Latest-wins: polling, paginação, filtros e ações disparam cargas concorrentes; só a
   // mais recente grava na tela.
@@ -437,8 +441,9 @@ export default function ApprovalsPage(): JSX.Element {
 
   // A reprovação pede o motivo: a caixa abre aqui e a chamada sai em `confirmarReprovacao`.
   const handleReject = useCallback((row: Solicitacao): void => {
-    setReprovando({ eventos: [row], lote: false });
+    setReprovando({ eventos: [row], lote: false, aberta: true });
   }, []);
+  const fecharReprovacao = (): void => setReprovando((atual) => atual && { ...atual, aberta: false });
 
   // Lote: cada item não decidido vira uma linha "evento — motivo" acima da tabela. O rótulo
   // do evento sai das linhas visíveis ANTES da recarga (o lote só tem itens da página atual).
@@ -563,7 +568,7 @@ export default function ApprovalsPage(): JSX.Element {
   };
 
   const handleBatchReject = (): void => {
-    setReprovando({ eventos: eventosSelecionados(), lote: true });
+    setReprovando({ eventos: eventosSelecionados(), lote: true, aberta: true });
   };
 
   // O motivo chegou: reprova (um ou o lote). O erro do servidor sobe para a caixa, que segue aberta com o texto.
@@ -583,7 +588,8 @@ export default function ApprovalsPage(): JSX.Element {
       await rejectSolicitacao(evento.id, motivo);
       message.success('Solicitação reprovada.');
     }
-    setReprovando(null);
+    focarListaRef.current = true;
+    fecharReprovacao();
     void loadData();
   };
 
@@ -872,7 +878,7 @@ export default function ApprovalsPage(): JSX.Element {
           )}
 
           {/* Tabela */}
-          <section aria-label="Lista de solicitações para aprovação">
+          <section ref={listaRef} tabIndex={-1} aria-label="Lista de solicitações para aprovação">
             <ConfigProvider {...(!temaEscuro && { theme: TEMA_DA_TABELA })}>
               <ResponsiveTable<Solicitacao>
                 {...(rowSelection !== undefined && { rowSelection })}
@@ -901,6 +907,7 @@ export default function ApprovalsPage(): JSX.Element {
 
       {reprovando !== null && (
         <ReprovarComMotivoModal
+          aberta={reprovando.aberta}
           titulo={reprovando.lote ? `Reprovar ${reprovando.eventos.length} solicitação(ões)?` : 'Confirmar reprovação'}
           descricao={
             reprovando.lote ? (
@@ -912,7 +919,12 @@ export default function ApprovalsPage(): JSX.Element {
             )
           }
           onConfirmar={confirmarReprovacao}
-          onCancelar={() => setReprovando(null)}
+          onCancelar={fecharReprovacao}
+          aoFechar={() => {
+            setReprovando(null);
+            if (focarListaRef.current) listaRef.current?.focus();
+            focarListaRef.current = false;
+          }}
         />
       )}
 

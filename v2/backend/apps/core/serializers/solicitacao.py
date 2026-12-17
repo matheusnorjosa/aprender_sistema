@@ -58,6 +58,7 @@ from apps.core.services.solicitacao_publish import cancelar_na_agenda_ligado, ex
 from apps.core.services.solicitacao_reenvio import (
     MSG_REPROVADA_SEM_EDICAO,
     MSG_REPROVADA_SO_DE_QUEM_CRIOU,
+    MSG_REPROVADA_SO_QUEM_CRIOU_TROCA_O_RESPONSAVEL,
     e_de_quem_criou_ou_responde,
     motivo_que_impede_editar,
     reprovadas_por_pessoa,
@@ -554,8 +555,18 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
                 if instance.pk not in reprovadas_por_pessoa([instance.pk]):
                     raise serializers.ValidationError({"non_field_errors": [MSG_REPROVADA_SEM_EDICAO]})
                 request = cast(Any, self.context.get("request"))
-                if not e_de_quem_criou_ou_responde(getattr(request, "user", None), instance):
+                user = cast(Any, getattr(request, "user", None))
+                if not e_de_quem_criou_ou_responde(user, instance):
                     raise serializers.ValidationError({"non_field_errors": [MSG_REPROVADA_SO_DE_QUEM_CRIOU]})
+                # O reenvio relê o responsável: quem só responde e o troca grava a edição e toma 403 no reenvio.
+                if (
+                    "coordenador" in attrs
+                    and getattr(attrs["coordenador"], "pk", None) != instance.coordenador_id
+                    and not (user.is_superuser or user.pk == instance.usuario_id)
+                ):
+                    raise serializers.ValidationError(
+                        {"coordenador": [MSG_REPROVADA_SO_QUEM_CRIOU_TROCA_O_RESPONSAVEL]}
+                    )
 
         # Regra 4: Elegibilidade de compra por município+projeto.
         # Aplica na criação e quando o VALOR de município ou de projeto muda num

@@ -18,6 +18,7 @@ from django.db import transaction
 
 from apps.core.exceptions import APIError, ValidationAPIError
 from apps.core.models import AuditLog, Solicitacao, Usuario
+from apps.core.pii import redact_cpf
 from apps.core.services.db_retry import retry_on_deadlock
 from apps.core.services.solicitacao_approval import ApprovalResult
 from apps.core.services.solicitacao_availability import enforce_solicitacao_availability, resumo_das_confirmacoes
@@ -34,13 +35,17 @@ MSG_REPROVADA_SO_DE_QUEM_CRIOU = (
     "Só quem criou a solicitação, ou é o coordenador responsável, corrige e reenvia uma solicitação reprovada. "
     "A gerência só decide."
 )
+# O reenvio relê o responsável: quem só responde e o troca perderia o reenvio depois de gravar a edição.
+MSG_REPROVADA_SO_QUEM_CRIOU_TROCA_O_RESPONSAVEL = "Só quem criou o evento pode trocar o responsável de uma reprovada."
 
 
 def reprovadas_por_pessoa(ids: Iterable[int]) -> dict[int, str]:
     """{id: motivo} das solicitações de `ids` cujo ÚLTIMO `REJECT` foi decisão de pessoa (`Q_DECISAO_HUMANA`).
 
-    O motivo é `details.justificativa` ("" na decisão antiga, que não o tinha). Quem não tem `REJECT`, ou cujo
-    último `REJECT` é automático (cópia do Google, planilha), fica de fora. Duas consultas, qualquer que seja o tamanho.
+    O motivo é `details.justificativa` ("" na decisão antiga, que não o tinha), sem CPF (S5: é texto livre e chega a
+    quem criou, ao responsável e à gerência, que não administram contas; o AuditLog guarda o texto como foi digitado).
+    Quem não tem `REJECT`, ou cujo último `REJECT` é automático (cópia do Google, planilha), fica de fora. Duas
+    consultas, qualquer que seja o tamanho.
     """
     ids = list(ids)
     if not ids:
@@ -60,7 +65,7 @@ def reprovadas_por_pessoa(ids: Iterable[int]) -> dict[int, str]:
         .values_list("pk", "details__justificativa")
     )
     return {
-        sol_id: motivo.strip() if isinstance(motivo := humanos[pk], str) else ""
+        sol_id: redact_cpf(motivo).strip() if isinstance(motivo := humanos[pk], str) else ""
         for sol_id, pk in ultimo.items()
         if pk in humanos
     }

@@ -5,24 +5,38 @@
  * 500 caracteres, com contador) e o erro ligado à caixa para o leitor de tela. Quem pediu o evento lê este texto em
  * Meus Eventos para corrigir e reenviar, e a tela diz isso. Se o servidor recusar, a caixa segue aberta com o texto.
  *
- * Quem a usa a monta só enquanto há reprovação em curso: cada abertura começa com a caixa vazia.
+ * Quem a usa a monta só enquanto há reprovação em curso (cada abertura começa com a caixa vazia) e a desmonta no
+ * `aoFechar`, depois de fechada: assim o antd devolve o foco a quem a abriu (WCAG 2.4.3). O foco entra no campo
+ * quando a caixa termina de abrir; o `autoFocus` do React rodava antes de o portal anexar a caixa e não fazia nada.
  */
-import { useId, useState, type JSX, type ReactNode } from 'react';
+import { useId, useRef, useState, type ComponentRef, type JSX, type ReactNode } from 'react';
 import { Alert, Input, Modal, Typography } from 'antd';
 
 /** O mesmo teto do servidor (`MAX_JUSTIFICATIVA`). */
 export const MAX_MOTIVO = 500;
 
 interface Props {
+  /** Falso enquanto a caixa fecha: o conteúdo segue na tela até o fim da animação. */
+  aberta: boolean;
   titulo: string;
   /** O que vai ser reprovado, como a confirmação já dizia (o evento, ou a lista do lote). */
   descricao: ReactNode;
   /** Recebe o motivo sem as pontas em branco. Se lançar, a mensagem aparece na caixa e ela não fecha. */
   onConfirmar: (motivo: string) => Promise<void>;
   onCancelar: () => void;
+  /** A caixa terminou de fechar (e o foco já voltou): quem a usa a desmonta. */
+  aoFechar: () => void;
 }
 
-export default function ReprovarComMotivoModal({ titulo, descricao, onConfirmar, onCancelar }: Props): JSX.Element {
+export default function ReprovarComMotivoModal({
+  aberta,
+  titulo,
+  descricao,
+  onConfirmar,
+  onCancelar,
+  aoFechar,
+}: Props): JSX.Element {
+  const campoRef = useRef<ComponentRef<typeof Input.TextArea>>(null);
   const base = useId();
   const campoId = `${base}-motivo`;
   const ajudaId = `${base}-ajuda`;
@@ -50,7 +64,7 @@ export default function ReprovarComMotivoModal({ titulo, descricao, onConfirmar,
 
   return (
     <Modal
-      open
+      open={aberta}
       centered
       title={titulo}
       okText="Reprovar"
@@ -62,6 +76,10 @@ export default function ReprovarComMotivoModal({ titulo, descricao, onConfirmar,
       onCancel={() => {
         if (!enviando) onCancelar();
       }}
+      afterOpenChange={(abriu) => {
+        if (abriu) campoRef.current?.focus();
+      }}
+      afterClose={aoFechar}
     >
       {descricao}
       <div className="mt-3">
@@ -72,6 +90,7 @@ export default function ReprovarComMotivoModal({ titulo, descricao, onConfirmar,
           Quem pediu o evento lê este motivo em Meus Eventos para corrigir e reenviar.
         </Typography.Paragraph>
         <Input.TextArea
+          ref={campoRef}
           id={campoId}
           value={motivo}
           onChange={(e) => {
@@ -81,7 +100,6 @@ export default function ReprovarComMotivoModal({ titulo, descricao, onConfirmar,
           rows={4}
           maxLength={MAX_MOTIVO}
           showCount
-          autoFocus
           aria-required="true"
           aria-invalid={erro !== null}
           aria-describedby={erro !== null ? `${ajudaId} ${erroId}` : ajudaId}

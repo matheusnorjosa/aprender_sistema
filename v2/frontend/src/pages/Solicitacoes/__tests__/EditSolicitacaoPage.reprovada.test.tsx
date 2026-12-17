@@ -144,6 +144,21 @@ describe('EditSolicitacaoPage — reprovada por decisão de pessoa', { timeout: 
     expect(reenviarSolicitacaoMock).not.toHaveBeenCalled();
   });
 
+  test('o responsável que não criou troca o responsável: a recusa do servidor aparece e nada é reenviado', async () => {
+    const recusa = 'Só quem criou o evento pode trocar o responsável de uma reprovada.';
+    updateSolicitacaoMock.mockRejectedValue(
+      Object.assign(new Error('x'), { response: { status: 400, data: { errors: { coordenador: [recusa] } } } }),
+    );
+    const user = abrir();
+
+    await user.click(await screen.findByRole('button', { name: /Salvar e reenviar para aprovação/ }));
+
+    await waitFor(() => expect(message.error).toHaveBeenCalledWith(recusa));
+    expect(reenviarSolicitacaoMock).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: /Salvar e reenviar para aprovação/ })).toBeEnabled();
+    expect(screen.getByText(MOTIVO)).toBeInTheDocument();
+  });
+
   test('sem `pode_reenviar` (outra pessoa, ou reprovada pelo Google): o formulário não abre', async () => {
     getSolicitacaoMock.mockResolvedValue({ ...SOLICITACAO, pode_reenviar: false, motivo_reprovacao: null });
     abrir();

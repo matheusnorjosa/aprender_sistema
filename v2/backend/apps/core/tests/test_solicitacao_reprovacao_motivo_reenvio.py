@@ -24,7 +24,10 @@ from rest_framework.test import APIClient
 import pytest
 
 from apps.core.models import AuditLog, Gerencia, Solicitacao
-from apps.core.services.solicitacao_reenvio import MSG_REPROVADA_SO_DE_QUEM_CRIOU
+from apps.core.services.solicitacao_reenvio import (
+    MSG_REPROVADA_SO_DE_QUEM_CRIOU,
+    MSG_REPROVADA_SO_QUEM_CRIOU_TROCA_O_RESPONSAVEL,
+)
 from apps.core.tests.factories import (
     MunicipioFactory,
     ProjetoFactory,
@@ -342,6 +345,24 @@ class TestLeituraDoMotivo:
         assert linha["motivo_reprovacao"] is None
         assert linha["acoes"]["pode_reenviar"] is False
 
+    def test_cpf_digitado_no_motivo_nao_sai_inteiro_em_nenhuma_leitura(self, c):
+        """O motivo é texto livre: CPF nele sai como `<cpf>` para quem criou, para quem aprova e na fila (S5)."""
+        sol = _reprovada(c, motivo="Ligue ao formador (CPF 000.000.000-00 ou 00000000000) e troque.")
+        esperado = "Ligue ao formador (CPF <cpf> ou <cpf>) e troque."
+
+        em_meus_eventos = next(
+            e for e in _client(c["coord"]).get("/api/me/events/").json()["results"] if e["id"] == sol.id
+        )
+        assert em_meus_eventos["motivo_reprovacao"] == esperado
+        assert _client(c["coord"]).get(f"/api/solicitacoes/{sol.id}/").json()["motivo_reprovacao"] == esperado
+        assert _client(c["aprovadora"]).get(f"/api/solicitacoes/{sol.id}/").json()["motivo_reprovacao"] == esperado
+        na_fila = next(
+            e
+            for e in _client(c["aprovadora"]).get("/api/solicitacoes/?status=reprovado").json()["results"]
+            if e["id"] == sol.id
+        )
+        assert na_fila["motivo_reprovacao"] == esperado
+
     def test_decisao_antiga_sem_texto_reenvia_sem_motivo(self, c):
         sol = _evento(c, status="reprovado")
         AuditLog.objects.create(
@@ -371,6 +392,55 @@ class TestCorrigirAReprovada:
         r = _client(c["coord"]).patch(f"/api/solicitacoes/{sol.id}/", {"observacoes": "x"}, format="json")
         assert r.status_code == 400, r.content
         assert "reprovada" in r.json()["errors"]["non_field_errors"][0]
+
+    def test_a_responsavel_que_nao_criou_nao_troca_o_responsavel_e_nao_perde_o_reenvio(self, c):
+        """A cria, B responde, reprovada: B trocar o responsável para C faria o reenvio dar 403 depois de gravar a
+        edição (o reenvio relê o responsável novo). O PATCH recusa antes, o evento fica como estava e B reenvia."""
+        outra = _pessoa()
+        com_papel(outra, "COORDENADOR", c["g"])
+        sol = _reprovada(c, usuario=c["colega"], coordenador=c["coord"])
+        antes = sol.observacoes
+        cl = _client(c["coord"])
+
+        r = cl.patch(f"/api/solicitacoes/{sol.id}/", {"coordenador": outra.id, "observacoes": "x"}, format="json")
+        assert r.status_code == 400, r.content
+        assert r.json()["errors"]["coordenador"] == [MSG_REPROVADA_SO_QUEM_CRIOU_TROCA_O_RESPONSAVEL]
+        sol.refresh_from_db()
+        assert (sol.coordenador_id, sol.observacoes, sol.status) == (c["coord"].id, antes, "reprovado")
+        assert cl.get(f"/api/solicitacoes/{sol.id}/").json()["pode_reenviar"] is True
+        assert cl.post(f"/api/solicitacoes/{sol.id}/reenviar/", format="json").status_code == 200
+
+    def test_a_responsavel_que_nao_criou_segue_editando_o_resto_com_o_mesmo_responsavel(self, c):
+        """A tela manda `coordenador` em todo salvamento: o mesmo responsável não é troca."""
+        sol = _reprovada(c, usuario=c["colega"], coordenador=c["coord"])
+        r = _client(c["coord"]).patch(
+            f"/api/solicitacoes/{sol.id}/", {"coordenador": c["coord"].id, "observacoes": "ok"}, format="json"
+        )
+        assert r.status_code == 200, r.content
+        sol.refresh_from_db()
+        assert (sol.coordenador_id, sol.observacoes) == (c["coord"].id, "ok")
+
+    def test_quem_criou_troca_o_responsavel_da_reprovada_e_reenvia(self, c):
+        outra = _pessoa()
+        com_papel(outra, "COORDENADOR", c["g"])
+        sol = _reprovada(c, usuario=c["colega"], coordenador=c["coord"])
+        cl = _client(c["colega"])
+        r = cl.patch(f"/api/solicitacoes/{sol.id}/", {"coordenador": outra.id}, format="json")
+        assert r.status_code == 200, r.content
+        sol.refresh_from_db()
+        assert sol.coordenador_id == outra.id
+        assert cl.post(f"/api/solicitacoes/{sol.id}/reenviar/", format="json").status_code == 200
+
+    def test_o_superusuario_troca_o_responsavel_da_reprovada(self, c):
+        outra = _pessoa()
+        com_papel(outra, "COORDENADOR", c["g"])
+        sol = _reprovada(c, usuario=c["colega"], coordenador=c["coord"])
+        r = _client(_pessoa(is_superuser=True)).patch(
+            f"/api/solicitacoes/{sol.id}/", {"coordenador": outra.id}, format="json"
+        )
+        assert r.status_code == 200, r.content
+        sol.refresh_from_db()
+        assert sol.coordenador_id == outra.id
 
     def test_quem_aprova_sem_privilegio_de_edicao_toma_403(self, c):
         sol = _reprovada(c)

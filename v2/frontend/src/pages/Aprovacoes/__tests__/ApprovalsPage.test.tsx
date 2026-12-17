@@ -936,6 +936,50 @@ describe('ApprovalsPage', () => {
     expect(rejectSolicitacao).not.toHaveBeenCalled();
   }, 30000);
 
+  // WCAG 2.4.3: o foco entra no campo do motivo e, ao fechar, volta a quem abriu (ou, se reprovou, à lista).
+  test('Reprovar: o foco abre no campo do motivo', async () => {
+    vi.mocked(listSolicitacoes).mockResolvedValue(pagina(1, 1));
+    renderPage(APROVA);
+
+    const caixa = await abrirReprovacaoDe('Municipio1', `Reprovar: ${EVENTO_1}`);
+
+    await waitFor(() => expect(within(caixa).getByRole('textbox', { name: /Motivo da reprovação/ })).toHaveFocus());
+  }, 30000);
+
+  test('Cancelar a caixa do motivo devolve o foco ao botão Reprovar da linha', async () => {
+    vi.mocked(listSolicitacoes).mockResolvedValue(pagina(1, 1));
+    renderPage(APROVA);
+
+    const linha = (await screen.findByText('Municipio1')).closest('tr') as HTMLElement;
+    const botao = await within(linha).findByRole('button', { name: `Reprovar: ${EVENTO_1}` }, { timeout: 10000 });
+    botao.focus();
+    fireEvent.click(botao);
+    const caixa = await screen.findByRole('dialog');
+    await waitFor(() => expect(within(caixa).getByRole('textbox', { name: /Motivo da reprovação/ })).toHaveFocus());
+    fireEvent.click(within(caixa).getByRole('button', { name: 'Cancelar' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(botao).toHaveFocus();
+  }, 30000);
+
+  test('Reprovar com motivo leva o foco à lista, não ao botão que some', async () => {
+    vi.mocked(listSolicitacoes).mockResolvedValue(pagina(1, 1));
+    vi.mocked(rejectSolicitacao).mockResolvedValue({} as Solicitacao);
+    renderPage(APROVA);
+
+    const linha = (await screen.findByText('Municipio1')).closest('tr') as HTMLElement;
+    const botao = await within(linha).findByRole('button', { name: `Reprovar: ${EVENTO_1}` }, { timeout: 10000 });
+    botao.focus();
+    fireEvent.click(botao);
+    const caixa = await screen.findByRole('dialog');
+    fireEvent.change(within(caixa).getByRole('textbox', { name: /Motivo da reprovação/ }), { target: { value: MOTIVO } });
+    fireEvent.click(within(caixa).getByRole('button', { name: 'Reprovar' }));
+
+    await waitFor(() => expect(rejectSolicitacao).toHaveBeenCalledWith(1, MOTIVO));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByRole('region', { name: 'Lista de solicitações para aprovação' })).toHaveFocus();
+  }, 30000);
+
   test('Reprovar Selecionadas: a caixa lista os eventos e o mesmo motivo vai no lote', async () => {
     vi.mocked(listSolicitacoes).mockResolvedValue(pagina(2, 2));
     vi.mocked(rejectSolicitacoesBatch).mockResolvedValue({ rejected: 2, errors: [] });

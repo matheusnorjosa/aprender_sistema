@@ -31,9 +31,11 @@ export function comoMeuEvento(s: Solicitacao): MeEvent {
       motivo_de_nao_excluir: s.motivo_de_nao_excluir ?? null,
       pode_tirar_do_google: s.pode_tirar_do_google === true,
       exclui_marcando_cancelado: s.exclui_marcando_cancelado === true,
+      pode_reenviar: s.pode_reenviar === true,
       fluxo: s.fluxo,
       external_event_id: s.external_event_id,
     },
+    motivo_reprovacao: s.motivo_reprovacao ?? null,
   };
 }
 

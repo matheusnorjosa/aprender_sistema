@@ -198,16 +198,25 @@ pessoa que já está no Google, na gerência dela. As recusas do `perform_destro
 | Método | Endpoint | Status | Descrição | Permissão |
 |--------|----------|--------|-----------|-----------|
 | **PATCH** | `/api/solicitacoes/{id}/approve/` | ![Stable](https://img.shields.io/badge/-stable-green) | Aprovar solicitação pendente (SUPER, ou NAO_SUPER sem compra; a aprovadora da Superintendência só decide o SUPER dela) | `CanAccessSolicitationApprovals` |
-| **PATCH** | `/api/solicitacoes/{id}/reject/` | ![Stable](https://img.shields.io/badge/-stable-green) | Reprovar solicitação pendente (SUPER, ou NAO_SUPER sem compra; a aprovadora da Superintendência só decide o SUPER dela) | `CanAccessSolicitationApprovals` |
+| **PATCH** | `/api/solicitacoes/{id}/reject/` | ![Stable](https://img.shields.io/badge/-stable-green) | Reprovar solicitação pendente (SUPER, ou NAO_SUPER sem compra; a aprovadora da Superintendência só decide o SUPER dela). Exige o motivo | `CanAccessSolicitationApprovals` |
+| POST | `/api/solicitacoes/{id}/reenviar/` | ![Stable](https://img.shields.io/badge/-stable-green) | Devolver para aprovação a solicitação reprovada por decisão de pessoa, depois de corrigida; só quem criou ou é o coordenador responsável | `IsOwnerOrPrivileged` |
 | POST | `/api/solicitacoes/batch-approve/` | ![Stable](https://img.shields.io/badge/-stable-green) | Aprovar em lote (máx. 100 `ids`); item barrado por agenda vem em `errors[]` com `code: availability_conflict`, `detail` (quem e por quê) e `blocked_participants`; item com choque de horário a confirmar, com `code: alertas_a_confirmar` e `alertas` (repetir com `confirmar_alertas: [chave]`) | `CanAccessSolicitationApprovals` |
-| POST | `/api/solicitacoes/batch-reject/` | ![Stable](https://img.shields.io/badge/-stable-green) | Reprovar em lote (máx. 100 `ids`) | `CanAccessSolicitationApprovals` |
+| POST | `/api/solicitacoes/batch-reject/` | ![Stable](https://img.shields.io/badge/-stable-green) | Reprovar em lote (máx. 100 `ids`), com o mesmo motivo para todas | `CanAccessSolicitationApprovals` |
 
 `approve`/`reject` são **PATCH**, não POST (actions `SolicitacaoViewSet.approve` e
 `SolicitacaoViewSet.reject`, `views_solicitacao.py`). POST nessas rotas retorna `405 Method Not Allowed`.
 
-Corpo opcional de `approve`/`reject`: `{"reason": "..."}` (aceita também
-`justificativa` como alias). Resposta 200:
+Corpo opcional de `approve`: `{"reason": "..."}` (aceita também `justificativa` como alias). O de `reject` exige o
+motivo: `{"justificativa": "..."}` (alias `reason`; até 500 caracteres): sem ele, 400 `justificativa_obrigatoria`; longo
+demais, 400 `justificativa_longa_demais`. O `batch-reject` pede `{"ids": [...], "justificativa": "..."}`, com o mesmo
+motivo para todas, e sem ele nenhuma é reprovada. Resposta 200:
 `{"detail": "...", "solicitacao": { ...SolicitacaoSerializer... }}`.
+
+`reenviar` (POST; corpo opcional `{"confirmar_alertas": [...]}`) volta a `pendente` a reprovada por decisão de pessoa
+(não a cancelada pela cópia do Google nem pela planilha). Quem não é quem criou nem o coordenador responsável → 403
+`reenvio_so_de_quem_criou`; não reprovada por pessoa ou com trava do Google → 400 `reenvio_indisponivel`; quem não
+enxerga o evento → 404. A solicitação traz `motivo_reprovacao` e `pode_reenviar`; `GET /api/me/events/` traz
+`motivo_reprovacao` e, em `acoes`, `pode_reenviar`.
 
 Erros de quem decide: a própria solicitação (a que criou ou de que é o coordenador responsável) → 403
 `self_approval_forbidden`; para a gerência da

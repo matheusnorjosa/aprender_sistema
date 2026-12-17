@@ -106,6 +106,8 @@ export default function CategoriasPage(): JSX.Element {
   };
 
   const adicionar = async ({ nome }: { nome: string }): Promise<void> => {
+    // A confirmação da categoria anterior sai: se esta tentativa for recusada, ela não pode ficar sob o erro do campo.
+    setAdicionada(null);
     setAdicionando(true);
     try {
       await criarCategoria(nome.trim());

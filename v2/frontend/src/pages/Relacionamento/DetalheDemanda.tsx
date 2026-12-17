@@ -160,6 +160,8 @@ function Conteudo({
       campoEncaminhamento.current?.focus();
       return;
     }
+    // A confirmação do registro anterior sai: se esta tentativa falhar, o verde não pode ficar ao lado do texto não gravado.
+    setConfirmacao(null);
     setEnviando(true);
     try {
       await registrarEncaminhamento(id, texto.trim());

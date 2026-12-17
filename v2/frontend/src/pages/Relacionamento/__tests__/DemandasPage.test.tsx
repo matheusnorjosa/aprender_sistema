@@ -399,6 +399,30 @@ describe('DemandasPage — ações de quem escreve', () => {
     expect(confirmacao).toHaveTextContent('Encaminhamento registrado.');
     expect(confirmacao).toHaveFocus();
   });
+
+  test('o 2º encaminhamento falha: a confirmação do 1º sai, o texto não gravado fica no campo', async () => {
+    const user = userEvent.setup();
+    subirServidor();
+    montar();
+    const gaveta = await abrirDetalhe(user);
+    const campo = within(gaveta).getByRole('textbox', { name: 'Novo encaminhamento' });
+
+    await user.type(campo, 'Primeiro encaminhamento.');
+    await user.click(within(gaveta).getByRole('button', { name: 'Registrar encaminhamento' }));
+    const anterior = await within(gaveta).findByRole('status');
+    expect(anterior).toHaveTextContent('Encaminhamento registrado.');
+
+    server.use(
+      http.post(`${URL_DEMANDAS}:id/encaminhamentos/`, () => HttpResponse.json({ detail: 'Falha simulada.' }, { status: 500 })),
+    );
+    await user.type(campo, 'Segundo encaminhamento.');
+    await user.click(within(gaveta).getByRole('button', { name: 'Registrar encaminhamento' }));
+
+    expect(await screen.findByText('Não foi possível registrar: Falha simulada.')).toBeInTheDocument();
+    expect(anterior).not.toBeInTheDocument();
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(campo).toHaveValue('Segundo encaminhamento.');
+  });
 });
 
 describe('DemandasPage — corrigir', () => {

@@ -80,6 +80,33 @@ describe('CategoriasPage', () => {
     expect(await screen.findByText('Já existe uma categoria com esse nome.')).toBeInTheDocument();
   });
 
+  test('a 2ª categoria é recusada: a confirmação da 1ª sai, o erro fica no campo', async () => {
+    const user = userEvent.setup();
+    subirServidor();
+    montar();
+    await nomeDe('Material e entrega');
+    const campo = screen.getByRole('textbox', { name: 'Nome da nova categoria' });
+
+    await user.type(campo, 'Elogios e sugestões{Enter}');
+    const anterior = await screen.findByRole('status');
+    expect(anterior).toHaveTextContent('Categoria “Elogios e sugestões” adicionada.');
+
+    server.use(
+      http.post(URL_CATEGORIAS, () =>
+        HttpResponse.json(
+          { detail: 'Erro de validação.', errors: { nome: ['Já existe uma categoria com esse nome.'] } },
+          { status: 400 },
+        ),
+      ),
+    );
+    await user.type(campo, 'Material e entrega{Enter}');
+
+    expect(await screen.findByText('Já existe uma categoria com esse nome.')).toBeInTheDocument();
+    expect(anterior).not.toBeInTheDocument();
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(campo).toHaveValue('Material e entrega');
+  });
+
   test('renomear grava ao confirmar com Enter, uma vez só', async () => {
     const user = userEvent.setup();
     const servidor = subirServidor();

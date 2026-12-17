@@ -7,6 +7,8 @@ Testes: aviso de choque com evento PENDENTE de aprovação (só informa; nunca b
 - `POST /api/availability/check-many/`: campo novo `pendentes` em cada item de `results`, sem mudar `ok`,
   `conflicts` nem `warnings`; `exclude_solicitacao_id` tira o evento em edição; pessoa fora do escopo
   volta sem pendentes.
+- Quem consulta só enxerga o pendente que o escopo das solicitações (`scope_solicitacoes`) mostra a ele: o
+  de outro setor vem só com o horário e a marca `outro_setor`, sem #id, projeto nem cidade (decisão de 17/12/2026).
 - Criar e editar com um pendente sobreposto não barram (400) nem pedem confirmação (409): o guard só lê
   evento aprovado.
 """
@@ -27,6 +29,7 @@ import pytest
 from apps.core.models import Participation, Solicitacao
 from apps.core.services.availability_service import check_conflicts_uncached, pendentes_sobrepostos
 from apps.core.services.config_service import bust_cfg
+from apps.core.services.solicitacao_scope import scope_solicitacoes
 from apps.core.tests.factories import (
     GerenciaFactory,
     MunicipioFactory,
@@ -71,6 +74,11 @@ def outra_cidade():
 
 
 @pytest.fixture
+def outra_gerencia():
+    return GerenciaFactory(pergunta_avaliar_formador=False)
+
+
+@pytest.fixture
 def tipo_evento():
     return TipoEventoFactory(nome="Formação Pendente")
 
@@ -93,9 +101,22 @@ def projeto_b(gerencia, cidade, outra_cidade):
 
 
 @pytest.fixture
+def projeto_reservado(outra_gerencia, cidade, outra_cidade):
+    """Projeto de OUTRA gerência: o evento dele o escopo da coordenadora e do gerente da `gerencia` esconde."""
+    return _projeto(outra_gerencia, cidade, outra_cidade, nome="Projeto Reservado")
+
+
+@pytest.fixture
 def coordenador(gerencia):
     user = UsuarioFactory(first_name="Ana", last_name="Coordenadora")
     com_papel(user, "COORDENADOR", gerencia)
+    return user
+
+
+@pytest.fixture
+def gerente(gerencia):
+    user = UsuarioFactory(first_name="Gil", last_name="Gerente")
+    com_papel(user, "GERENTE", gerencia)
     return user
 
 
@@ -130,11 +151,21 @@ def _evento(pessoa, projeto, municipio, *, papel="FORMADOR", inicio=None, fim=No
     return evento
 
 
+def _pendentes(pessoa, inicio, fim, **extra):
+    """`pendentes_sobrepostos` de quem enxerga tudo (global): o item sai completo."""
+    return pendentes_sobrepostos(pessoa, inicio, fim, visiveis=Solicitacao.objects.all(), **extra)
+
+
+def _visiveis(quem):
+    """O que `quem` enxerga das solicitações: o mesmo escopo da API (`scope_solicitacoes`)."""
+    return scope_solicitacoes(Solicitacao.objects.all(), quem)
+
+
 class TestPendentesSobrepostos:
     def test_formador_em_pendente_sobreposto_aparece(self, formador, projeto_a, cidade):
         pendente = _evento(formador, projeto_a, cidade)
 
-        [achado] = pendentes_sobrepostos(formador, _utc(13), _utc(15))
+        [achado] = _pendentes(formador, _utc(13), _utc(15))
 
         assert achado["ref_id"] == pendente.pk
         # Horário em Fortaleza (UTC-3), projeto e cidade: o que a tela mostra.
@@ -143,21 +174,21 @@ class TestPendentesSobrepostos:
     def test_evento_online_diz_online(self, formador, projeto_a, cidade):
         _evento(formador, projeto_a, cidade, is_online=True)
 
-        [achado] = pendentes_sobrepostos(formador, _utc(13), _utc(15))
+        [achado] = _pendentes(formador, _utc(13), _utc(15))
 
         assert "online" in achado["detail"]
 
     def test_combo_mostra_os_dois_projetos(self, formador, projeto_a, projeto_b, cidade):
         _evento(formador, projeto_a, cidade, projeto_2=projeto_b)
 
-        [achado] = pendentes_sobrepostos(formador, _utc(13), _utc(15))
+        [achado] = _pendentes(formador, _utc(13), _utc(15))
 
         assert "Projeto Alfa / Projeto Beta" in achado["detail"]
 
     def test_coordenador_que_acompanha_ocupa(self, coordenador, projeto_a, cidade):
         _evento(coordenador, projeto_a, cidade, papel="COORD_ACOMPANHA")
 
-        assert len(pendentes_sobrepostos(coordenador, _utc(13), _utc(15))) == 1
+        assert len(_pendentes(coordenador, _utc(13), _utc(15))) == 1
 
     def test_responsavel_que_acompanha_ocupa_mesmo_sem_linha_de_formador(self, coordenador, projeto_a, cidade):
         SolicitacaoFactory(
@@ -170,7 +201,7 @@ class TestPendentesSobrepostos:
             coordenador_acompanha=True,
         )
 
-        assert len(pendentes_sobrepostos(coordenador, _utc(13), _utc(15))) == 1
+        assert len(_pendentes(coordenador, _utc(13), _utc(15))) == 1
 
     def test_responsavel_que_nao_acompanha_nao_ocupa(self, coordenador, projeto_a, cidade):
         SolicitacaoFactory(
@@ -184,23 +215,23 @@ class TestPendentesSobrepostos:
         )
         _evento(coordenador, projeto_a, cidade, papel="COORDENADOR")
 
-        assert pendentes_sobrepostos(coordenador, _utc(13), _utc(15)) == []
+        assert _pendentes(coordenador, _utc(13), _utc(15)) == []
 
     def test_convidado_nao_ocupa(self, formador, projeto_a, cidade):
         _evento(formador, projeto_a, cidade, papel="CONVIDADO")
 
-        assert pendentes_sobrepostos(formador, _utc(13), _utc(15)) == []
+        assert _pendentes(formador, _utc(13), _utc(15)) == []
 
     @pytest.mark.parametrize("status", ["aprovado", "reprovado"])
     def test_so_o_pendente_conta(self, status, formador, projeto_a, cidade):
         _evento(formador, projeto_a, cidade, status=status)
 
-        assert pendentes_sobrepostos(formador, _utc(13), _utc(15)) == []
+        assert _pendentes(formador, _utc(13), _utc(15)) == []
 
     def test_cancelado_na_agenda_nao_conta(self, formador, projeto_a, cidade):
         _evento(formador, projeto_a, cidade, cancelado_na_agenda=True, gcal_status=Solicitacao.GCalStatus.PUBLISHED)
 
-        assert pendentes_sobrepostos(formador, _utc(13), _utc(15)) == []
+        assert _pendentes(formador, _utc(13), _utc(15)) == []
 
     @pytest.mark.parametrize(
         ("inicio", "fim"),
@@ -210,20 +241,20 @@ class TestPendentesSobrepostos:
     def test_sem_sobreposicao_nao_conta(self, inicio, fim, formador, projeto_a, cidade):
         _evento(formador, projeto_a, cidade)
 
-        assert pendentes_sobrepostos(formador, inicio, fim) == []
+        assert _pendentes(formador, inicio, fim) == []
 
     def test_o_proprio_evento_em_edicao_nao_conta(self, formador, projeto_a, cidade):
         proprio = _evento(formador, projeto_a, cidade)
         outro = _evento(formador, projeto_a, cidade, inicio=_utc(13), fim=_utc(15))
 
-        achados = pendentes_sobrepostos(formador, _utc(12), _utc(15), exclude_solicitacao_id=proprio.pk)
+        achados = _pendentes(formador, _utc(12), _utc(15), exclude_solicitacao_id=proprio.pk)
 
         assert [a["ref_id"] for a in achados] == [outro.pk]
 
     def test_so_a_pessoa_consultada(self, formador, projeto_a, cidade):
         _evento(UsuarioFactory(), projeto_a, cidade)
 
-        assert pendentes_sobrepostos(formador, _utc(13), _utc(15)) == []
+        assert _pendentes(formador, _utc(13), _utc(15)) == []
 
     def test_ordem_pelo_inicio_e_no_maximo_cinco(self, formador, projeto_a, cidade):
         # Criados do mais tarde para o mais cedo: a ordem do resultado é a do início, não a do id.
@@ -232,23 +263,27 @@ class TestPendentesSobrepostos:
             for m in (50, 40, 30, 20, 10, 0)
         }
 
-        achados = pendentes_sobrepostos(formador, _utc(12), _utc(15))
+        achados = _pendentes(formador, _utc(12), _utc(15))
 
         assert [a["ref_id"] for a in achados] == [por_minuto[m] for m in (0, 10, 20, 30, 40)]
 
     def test_so_o_que_a_tela_mostra(self, formador, projeto_a, cidade):
         _evento(formador, projeto_a, cidade, local="Rua Secreta 12", observacoes="nota interna")
 
-        [achado] = pendentes_sobrepostos(formador, _utc(13), _utc(15))
+        [achado] = _pendentes(formador, _utc(13), _utc(15))
 
         assert set(achado) == {"ref_id", "detail"}
         assert "Secreta" not in achado["detail"]
         assert "interna" not in achado["detail"]
 
-    def test_uma_consulta_por_pessoa_com_um_ou_varios_pendentes(self, formador, projeto_a, projeto_b, cidade):
+    def test_uma_consulta_por_pessoa_com_um_ou_varios_pendentes(
+        self, coordenador, formador, projeto_a, projeto_b, cidade
+    ):
+        visiveis = _visiveis(coordenador)  # o escopo é lido uma vez por pedido, fora da conta por pessoa
+
         def consultas() -> int:
             with CaptureQueriesContext(connection) as ctx:
-                pendentes_sobrepostos(formador, _utc(13), _utc(15))
+                pendentes_sobrepostos(formador, _utc(13), _utc(15), visiveis=visiveis)
             return len(ctx)
 
         _evento(formador, projeto_a, cidade)
@@ -266,6 +301,74 @@ class TestPendentesSobrepostos:
         resultado = check_conflicts_uncached(usuario=formador, inicio=_utc(13), fim=_utc(15), municipio=cidade)
 
         assert (resultado.ok, resultado.conflicts, resultado.warnings) == (True, [], [])
+
+
+class TestPendenteDeOutroSetor:
+    """Quem consulta só enxerga o pendente que `scope_solicitacoes` mostra a ele; o resto vem só com o horário."""
+
+    HORARIO = "09:00 10/03–11:00 10/03"
+
+    def test_de_outra_gerencia_vem_so_com_o_horario(self, coordenador, formador, projeto_reservado, cidade):
+        _evento(formador, projeto_reservado, cidade)
+
+        achados = pendentes_sobrepostos(formador, _utc(13), _utc(15), visiveis=_visiveis(coordenador))
+
+        assert achados == [{"outro_setor": True, "detail": self.HORARIO}]
+
+    def test_o_proprio_pendente_vem_completo(self, coordenador, formador, projeto_a, cidade):
+        meu = _evento(formador, projeto_a, cidade, usuario=coordenador)
+
+        achados = pendentes_sobrepostos(formador, _utc(13), _utc(15), visiveis=_visiveis(coordenador))
+
+        assert achados == [{"ref_id": meu.pk, "detail": f"#{meu.pk}, Projeto Alfa, Sobral-CE, {self.HORARIO}"}]
+
+    def test_gerente_ve_completo_o_pendente_da_gerencia_dele(self, gerente, formador, projeto_a, cidade):
+        pendente = _evento(formador, projeto_a, cidade)  # criado por outra pessoa, na gerência do gerente
+
+        achados = pendentes_sobrepostos(formador, _utc(13), _utc(15), visiveis=_visiveis(gerente))
+
+        assert achados == [
+            {"ref_id": pendente.pk, "detail": f"#{pendente.pk}, Projeto Alfa, Sobral-CE, {self.HORARIO}"}
+        ]
+
+    def test_gerente_nao_ve_o_pendente_de_outra_gerencia(self, gerente, formador, projeto_reservado, cidade):
+        _evento(formador, projeto_reservado, cidade)
+
+        achados = pendentes_sobrepostos(formador, _utc(13), _utc(15), visiveis=_visiveis(gerente))
+
+        assert achados == [{"outro_setor": True, "detail": self.HORARIO}]
+
+    def test_pendente_de_colega_que_o_escopo_esconde_vem_so_com_o_horario(
+        self, coordenador, formador, projeto_a, cidade
+    ):
+        """Mesma gerência, mas o escopo da coordenadora só mostra o pendente dela: o do colega é só horário."""
+        _evento(formador, projeto_a, cidade)
+
+        achados = pendentes_sobrepostos(formador, _utc(13), _utc(15), visiveis=_visiveis(coordenador))
+
+        assert achados == [{"outro_setor": True, "detail": self.HORARIO}]
+
+    def test_quem_enxerga_tudo_ve_completo_o_de_outra_gerencia(self, aprovador, formador, projeto_reservado, cidade):
+        pendente = _evento(formador, projeto_reservado, cidade)
+
+        achados = pendentes_sobrepostos(formador, _utc(13), _utc(15), visiveis=_visiveis(aprovador))
+
+        assert achados == [
+            {"ref_id": pendente.pk, "detail": f"#{pendente.pk}, Projeto Reservado, Sobral-CE, {self.HORARIO}"}
+        ]
+
+    def test_a_checagem_e_por_evento_e_nao_por_pessoa(
+        self, coordenador, formador, projeto_a, projeto_reservado, cidade
+    ):
+        meu = _evento(formador, projeto_a, cidade, usuario=coordenador)
+        _evento(formador, projeto_reservado, cidade, inicio=_utc(12, 30), fim=_utc(14, 30))
+
+        achados = pendentes_sobrepostos(formador, _utc(13), _utc(15), visiveis=_visiveis(coordenador))
+
+        assert achados == [
+            {"ref_id": meu.pk, "detail": f"#{meu.pk}, Projeto Alfa, Sobral-CE, {self.HORARIO}"},
+            {"outro_setor": True, "detail": "09:30 10/03–11:30 10/03"},
+        ]
 
 
 class TestCheckMany:
@@ -350,6 +453,65 @@ class TestCheckMany:
 
         [item] = resposta.data["results"]
         assert item["conflicts"][0]["title"] == "Usuário não encontrado"
+        assert item["pendentes"] == []
+
+    def test_pendente_de_outra_gerencia_so_o_horario_e_nada_do_resto(
+        self, coordenador, formador, projeto_reservado, cidade
+    ):
+        """Pessoa DENTRO do escopo de quem consulta, com pendente de OUTRA gerência: só o horário volta."""
+        pendente = _evento(formador, projeto_reservado, cidade)
+
+        resposta = self._checar(coordenador, [formador], municipio_id=cidade.pk)
+
+        assert resposta.status_code == 200, resposta.data
+        [item] = resposta.data["results"]
+        assert (item["ok"], item["conflicts"], item["warnings"]) == (True, [], [])
+        assert item["pendentes"] == [{"outro_setor": True, "detail": "09:00 10/03–11:00 10/03"}]
+        corpo = resposta.content.decode()
+        for escondido in (f"#{pendente.pk}", "ref_id", "Reservado", "Projeto", "Sobral", "SOBRAL"):
+            assert escondido not in corpo
+
+    def test_pendente_da_gerencia_de_quem_consulta_vem_completo(self, gerente, formador, projeto_a, cidade):
+        pendente = _evento(formador, projeto_a, cidade)
+
+        resposta = self._checar(gerente, [formador], municipio_id=cidade.pk)
+
+        [item] = resposta.data["results"]
+        assert item["pendentes"] == [
+            {
+                "ref_id": pendente.pk,
+                "detail": f"#{pendente.pk}, Projeto Alfa, Sobral-CE, 09:00 10/03–11:00 10/03",
+            }
+        ]
+
+    def test_pendente_de_outra_gerencia_nao_barra_nem_muda_o_ok(self, coordenador, formador, projeto_reservado, cidade):
+        _evento(formador, projeto_reservado, cidade)
+
+        resposta = self._checar(coordenador, [formador], municipio_id=cidade.pk)
+
+        assert resposta.data["ok"] is True
+
+    def test_exclude_solicitacao_id_de_evento_escondido_nao_o_revela(
+        self, coordenador, formador, projeto_reservado, cidade
+    ):
+        """Mandar o id de um pendente que o escopo esconde não o faz sumir: o #id não se descobre por tentativa."""
+        escondido = _evento(formador, projeto_reservado, cidade)
+
+        [item] = self._checar(
+            coordenador, [formador], municipio_id=cidade.pk, exclude_solicitacao_id=escondido.pk
+        ).data["results"]
+
+        assert item["pendentes"] == [{"outro_setor": True, "detail": "09:00 10/03–11:00 10/03"}]
+
+    def test_exclude_solicitacao_id_do_evento_que_quem_consulta_enxerga_o_tira(
+        self, coordenador, formador, projeto_a, cidade
+    ):
+        meu = _evento(formador, projeto_a, cidade, usuario=coordenador)
+
+        [item] = self._checar(coordenador, [formador], municipio_id=cidade.pk, exclude_solicitacao_id=meu.pk).data[
+            "results"
+        ]
+
         assert item["pendentes"] == []
 
     def test_id_inexistente_vem_com_lista_vazia(self, aprovador, cidade):

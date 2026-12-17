@@ -220,4 +220,35 @@ describe('PendentesDeAprovacao — evento pendente no mesmo horário só informa
 
     expect(screen.getAllByRole('listitem')).toHaveLength(3);
   });
+
+  test('pendente de outro setor: só o horário e "de outro setor", sem número, projeto nem cidade', () => {
+    const { container } = render(
+      <PendentesDeAprovacao
+        pendentes={[
+          { usuario_id: 99, usuario_nome: 'Bruno Formador', outro_setor: true, detail: '09:00 10/03–11:00 10/03' },
+        ]}
+      />,
+    );
+
+    const regiao = container.querySelector('[aria-live="polite"]');
+    expect(regiao).toHaveTextContent(
+      'Atenção: Bruno Formador já está em um evento pendente de outro setor no mesmo horário ' +
+        '(09:00 10/03–11:00 10/03). Se os dois forem aprovados, haverá choque.',
+    );
+    expect(regiao).not.toHaveTextContent('#');
+    expect(regiao).not.toHaveTextContent('aprovação no mesmo horário');
+  });
+
+  test('dois pendentes de outro setor da mesma pessoa viram duas linhas', () => {
+    render(
+      <PendentesDeAprovacao
+        pendentes={[
+          { usuario_id: 99, usuario_nome: 'Bruno Formador', outro_setor: true, detail: '09:00 10/03–11:00 10/03' },
+          { usuario_id: 99, usuario_nome: 'Bruno Formador', outro_setor: true, detail: '09:00 10/03–11:00 10/03' },
+        ]}
+      />,
+    );
+
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+  });
 });

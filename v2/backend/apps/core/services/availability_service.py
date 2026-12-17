@@ -27,7 +27,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q, QuerySet
 from django.utils import timezone
 
 from apps.core.models import AvailabilityBlock, Municipio, Participation, Solicitacao, Usuario
@@ -452,7 +452,12 @@ MAX_PENDENTES = 5
 
 
 def pendentes_sobrepostos(
-    usuario: Usuario, inicio: datetime, fim: datetime, *, exclude_solicitacao_id: int | None = None
+    usuario: Usuario,
+    inicio: datetime,
+    fim: datetime,
+    *,
+    visiveis: QuerySet[Solicitacao],
+    exclude_solicitacao_id: int | None = None,
 ) -> list[dict[str, object]]:
     """Eventos PENDENTES de aprovação que ocupam a agenda de `usuario` no intervalo: só informação.
 
@@ -466,8 +471,12 @@ def pendentes_sobrepostos(
     edição, que não conflita consigo. Uma consulta, com projetos e município junto (sem N+1), os `MAX_PENDENTES`
     primeiros pelo início.
 
-    Cada item traz só `ref_id` e `detail` ("#id, projeto(s), cidade, horário"), o que o conflito com o aprovado
-    já mostra: nada de quem criou, local, observações, e-mail ou CPF.
+    `visiveis`: as solicitações que QUEM CONSULTA enxerga (`scope_solicitacoes`), obrigatório de propósito: o
+    resto do sistema esconde o pendente de outra gerência, e a checagem é por evento, não pela pessoa consultada.
+    Do evento que ele enxerga, o item traz `ref_id` e `detail` ("#id, projeto(s), cidade, horário"), o que o
+    conflito com o aprovado já mostra. Do que ele não enxerga (decisão do Projeto, 17/12/2026), só
+    `{"outro_setor": True, "detail": <horário>}`: nada de #id, projeto nem cidade. Em nenhum caso vêm quem
+    criou, local, observações, e-mail ou CPF.
     """
     qs = (
         Solicitacao.objects.filter(status=Solicitacao.Status.PENDENTE, inicio__lt=fim, fim__gt=inicio)
@@ -476,14 +485,23 @@ def pendentes_sobrepostos(
     )
     if exclude_solicitacao_id is not None:
         qs = qs.exclude(pk=exclude_solicitacao_id)
-    achados = qs.select_related(*VAGAS, "municipio").order_by("inicio", "pk").distinct()[:MAX_PENDENTES]
+    achados = (
+        qs.annotate(visivel=Exists(visiveis.filter(pk=OuterRef("pk"))))
+        .select_related(*VAGAS, "municipio")
+        .order_by("inicio", "pk")
+        .distinct()[:MAX_PENDENTES]
+    )
     return [
-        {
-            "ref_id": ev.pk,
-            "detail": ", ".join(
-                p for p in (f"#{ev.pk}", _rotulo_do_outro(ev), _fmt_interval_local(ev.inicio, ev.fim)) if p
-            ),
-        }
+        (
+            {
+                "ref_id": ev.pk,
+                "detail": ", ".join(
+                    p for p in (f"#{ev.pk}", _rotulo_do_outro(ev), _fmt_interval_local(ev.inicio, ev.fim)) if p
+                ),
+            }
+            if ev.visivel
+            else {"outro_setor": True, "detail": _fmt_interval_local(ev.inicio, ev.fim)}
+        )
         for ev in achados
     ]
 

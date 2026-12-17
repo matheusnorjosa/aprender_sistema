@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import logging
+import sys
 from datetime import date
 from functools import partial
 from io import StringIO
@@ -380,6 +381,12 @@ def _mark_gcal_error(
 
     from apps.core.models import AuditLog, Solicitacao
 
+    # Todas as saídas com erro da publicação, do cancelamento e da nova tentativa passam por aqui. A task
+    # devolve o erro em vez de levantá-lo (o Celery a conta como sucesso e `task_failure` não dispara), então o
+    # log é o único aviso fora do banco. Só o id: o erro cru já vai no traceback e no AuditLog.
+    logger.error(
+        "gcal %s falhou na Solicitacao #%s", operation, solicitation_id, exc_info=sys.exc_info()[0] is not None
+    )
     if dry_run:
         return
     with transaction.atomic():

@@ -29,12 +29,14 @@ from apps.core.rbac.policies import (
     solicitation_approval_basis,
     solicitation_approval_basis_for,
 )
+from apps.core.services.compra_elegibilidade import solicitacoes_com_par_liberado
 from apps.core.services.db_retry import retry_on_deadlock
 from apps.core.services.solicitacao_availability import (
     GuardResult,
     enforce_solicitacao_availability,
     resumo_das_confirmacoes,
 )
+from apps.core.services.solicitacao_create import resolve_initial_status
 from apps.core.utils.cache_utils import invalidate_availability_cache
 from apps.core.utils.net import get_client_ip
 
@@ -647,6 +649,41 @@ def approve_solicitacao(
         new_status="aprovado",
         message="Solicitação aprovada com sucesso.",
     )
+
+
+def aprovar_se_a_compra_chegou(solicitacao: Solicitacao) -> bool:
+    """Decisão do Projeto (17/12/2026): o pendente que só esperava por falta de compra aprova sozinho.
+
+    Chamar na edição, dentro da transação e depois da checagem de agenda, só para o evento que estava
+    pendente num projeto NAO_SUPER antes dela. Aprova quando, com o evento já gravado: o par município+projeto
+    está liberado (a regra de hoje, não só a do par que a edição mudou), a última marca `sem_compra` do
+    registro é verdadeira (a causa do pendente era a compra) e ninguém decidiu (sem `APPROVE` nem `REJECT`: a
+    reprovada reenviada fica de fora). O status vem da mesma regra da criação (`resolve_initial_status`).
+
+    É decisão do sistema, como a do evento que nasce aprovado: nenhum `APPROVE`, ninguém vira "quem decidiu"
+    (PA-02 segue a olhar só as decisões de pessoa). Quem chama grava `auto_aprovada_por_compra_corrigida` no
+    `AuditLog` da edição. Devolve True se aprovou.
+    """
+    if solicitacao.status != Solicitacao.Status.PENDENTE:
+        return False
+    liberado = solicitacoes_com_par_liberado(Solicitacao.objects.filter(pk=solicitacao.pk)).exists()
+    if resolve_initial_status(projeto=solicitacao.projeto, sem_compra=not liberado).status != "aprovado":
+        return False
+    registros = AuditLog.objects.filter(model_name="Solicitacao", details__solicitacao_id=solicitacao.pk)
+    if registros.filter(action__in=(AuditLog.Action.APPROVE, AuditLog.Action.REJECT)).exists():
+        return False
+    ultima_marca = (
+        registros.filter(action__in=(AuditLog.Action.CREATE, AuditLog.Action.UPDATE), details__has_key="sem_compra")
+        .order_by("-created_at", "-pk")
+        .values_list("details__sem_compra", flat=True)
+        .first()
+    )
+    if ultima_marca is not True:
+        return False
+    solicitacao.status = Solicitacao.Status.APROVADO
+    solicitacao.save(update_fields=["status"])
+    _invalidate_participants_availability_cache(solicitacao)
+    return True
 
 
 @retry_on_deadlock(operation="solicitacao.reject")

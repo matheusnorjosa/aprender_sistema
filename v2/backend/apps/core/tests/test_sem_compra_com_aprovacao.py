@@ -12,6 +12,9 @@ Defaults levados ao dono:
 2. o projeto "em espera" (sem compra em município nenhum) segue fora das listas;
 3. na edição, mudar o VALOR do par para um sem compra rebaixa a aprovada para pendente (o registro das
    outras edições materiais); a pendente segue pendente; salvar com o mesmo par não rebaixa.
+
+Decisão do Projeto, 17/12/2026 (`TestAprovaSozinhaQuandoACompraChega`): o pendente NAO_SUPER que só espera por
+falta de compra, e que ninguém decidiu, aprova sozinho na edição que deixa o par com compra.
 """
 
 # pyright: reportMissingParameterType=false, reportUnknownParameterType=false, reportUnknownArgumentType=false, reportUnknownVariableType=false, reportUnknownMemberType=false, reportOptionalMemberAccess=false, reportAttributeAccessIssue=false, reportArgumentType=false, reportMissingTypeArgument=false, reportCallIssue=false, reportIndexIssue=false, reportOptionalSubscript=false
@@ -615,3 +618,215 @@ class TestRevisaoRodada3:
         params["projeto_id"] = c["nao_super"].id
         (item,) = _client(c["coord"]).get("/api/lookup/municipios/", params).json()
         assert item["projeto_em_espera"] is False
+
+
+# ============================================================================ a causa some (decisão de 17/12/2026)
+
+_AUTO = "auto_aprovada_por_compra_corrigida"
+
+
+def _patch(user, sol_id: int, corpo: dict[str, Any]):
+    return _client(user).patch(f"/api/solicitacoes/{sol_id}/", corpo, format="json")
+
+
+def _updates(sol_id: int) -> list[AuditLog]:
+    return sorted(_logs(sol_id, AuditLog.Action.UPDATE), key=lambda log: log.pk)
+
+
+def _com_a_flag(sol_id: int) -> list[AuditLog]:
+    return [log for log in _updates(sol_id) if log.details.get(_AUTO)]
+
+
+class TestAprovaSozinhaQuandoACompraChega:
+    """O pendente que só espera por falta de compra aprova sozinho na edição que tira a causa (o sistema decide)."""
+
+    def test_caso_real_varias_edicoes_e_a_ultima_leva_o_par_para_uma_compra(self, c, pendente_sem_compra):
+        outro_sem_compra = MunicipioFactory(nome="Municipio Sem Compra Tres", uf="CE")
+        for corpo in ({"observacoes": "ajuste 1"}, {"municipio": outro_sem_compra.id}, {"observacoes": "ajuste 2"}):
+            r = _patch(c["coord"], pendente_sem_compra, corpo)
+            assert r.status_code == 200, r.data
+            assert r.data["status"] == "pendente"
+        assert _com_a_flag(pendente_sem_compra) == []
+
+        r = _patch(c["coord"], pendente_sem_compra, {"municipio": c["com_compra"].id})
+
+        assert r.status_code == 200, r.data
+        assert r.data["status"] == "aprovado"
+        assert r.data["sem_compra"] is False
+        sol = Solicitacao.objects.get(pk=pendente_sem_compra)
+        assert sol.status == "aprovado"
+        (log,) = _com_a_flag(pendente_sem_compra)
+        assert log.details["changed_fields"]["status"] == {"old": "pendente", "new": "aprovado"}
+        assert log.details[_AUTO] is True
+        assert log.details["sem_compra"] is False
+        assert log.usuario_id == c["coord"].id  # quem editou, como em toda edição
+        assert _updates(pendente_sem_compra)[-1].pk == log.pk
+
+    def test_o_resultado_e_o_do_evento_que_nasce_aprovado(self, c, pendente_sem_compra):
+        nasceu_aprovado = _post(c, c["coord"], c["com_compra"], c["nao_super"]).data["id"]
+        assert _patch(c["coord"], pendente_sem_compra, {"municipio": c["com_compra"].id}).status_code == 200
+
+        campos = ("status", "gcal_status", "external_event_id", "cancelado_na_agenda", "publicado_fora_do_sistema")
+        depois = Solicitacao.objects.filter(pk__in=[pendente_sem_compra, nasceu_aprovado]).values(*campos, "id")
+        por_id = {linha.pop("id"): linha for linha in depois}
+        assert por_id[pendente_sem_compra] == por_id[nasceu_aprovado]
+        assert por_id[pendente_sem_compra]["status"] == "aprovado"
+        # o Google segue o caminho de sempre: quem publica é a pessoa, não a edição
+        assert por_id[pendente_sem_compra]["gcal_status"] == "NONE"
+
+    def test_quem_edita_nao_vira_quem_aprovou(self, c, pendente_sem_compra):
+        assert _patch(c["coord"], pendente_sem_compra, {"municipio": c["com_compra"].id}).status_code == 200
+
+        assert _logs(pendente_sem_compra, AuditLog.Action.APPROVE) == []
+        assert _logs(pendente_sem_compra, AuditLog.Action.REJECT) == []
+        (log,) = _com_a_flag(pendente_sem_compra)
+        # o registro é de edição: não tem o formato de decisão (`prev_status`, `new_status`, autoridade)
+        assert not {"prev_status", "new_status", "autoridade", "justificativa"} & set(log.details)
+        # para a lista é um evento sem decisão de pessoa, igual ao que nasce aprovado
+        assert _client(c["coord"]).get(f"/api/solicitacoes/{pendente_sem_compra}/").json()["pode_excluir"] is True
+        decididas = _client(_controle()).get("/api/solicitacoes/", {"com_decisao": "true", "status": "aprovado"}).json()
+        assert pendente_sem_compra not in {s["id"] for s in decididas["results"]}
+
+    @pytest.mark.parametrize(
+        "corpo",
+        [{"municipio": "outro_sem_compra"}, {"observacoes": "so a observacao"}],
+        ids=["outro_municipio_sem_compra", "mesmo_par"],
+    )
+    def test_par_ainda_sem_compra_segue_pendente(self, c, pendente_sem_compra, corpo):
+        if corpo.get("municipio") == "outro_sem_compra":
+            corpo = {"municipio": MunicipioFactory(nome="Municipio Sem Compra Quatro", uf="CE").id}
+        assert _patch(c["coord"], pendente_sem_compra, corpo).status_code == 200
+        assert Solicitacao.objects.get(pk=pendente_sem_compra).status == "pendente"
+        assert _com_a_flag(pendente_sem_compra) == []
+
+    def test_compra_cadastrada_depois_aprova_na_proxima_edicao(self, c, pendente_sem_compra):
+        liberar_par(c["sem_compra"], c["nao_super"])  # o DAT cadastrou a compra; nada mexeu no evento ainda
+        assert Solicitacao.objects.get(pk=pendente_sem_compra).status == "pendente"
+
+        r = _patch(c["coord"], pendente_sem_compra, {"observacoes": "so a observacao"})
+
+        assert r.status_code == 200, r.data
+        assert r.data["status"] == "aprovado"
+        (log,) = _com_a_flag(pendente_sem_compra)
+        assert log.details["sem_compra"] is False  # a marca da lista não fica verdadeira num evento aprovado
+        assert r.data["sem_compra"] is False
+
+    def test_super_segue_pendente(self, c):
+        r = _post(c, c["coord"], c["sem_compra"], c["super"])
+        assert r.status_code == 201 and r.data["status"] == "pendente", r.data
+        r = _patch(c["coord"], r.data["id"], {"municipio": c["com_compra"].id})
+        assert r.status_code == 200, r.data
+        assert r.data["status"] == "pendente"
+        assert _com_a_flag(r.data["id"]) == []
+
+    def test_super_que_vai_para_projeto_nao_super_segue_pendente(self, c):
+        """A causa do pendente também era o fluxo SUPER: só a falta de compra sumir não basta."""
+        r = _post(c, c["coord"], c["sem_compra"], c["super"])
+        assert r.status_code == 201 and r.data["status"] == "pendente", r.data
+        r = _patch(c["coord"], r.data["id"], {"municipio": c["com_compra"].id, "projeto": c["nao_super"].id})
+        assert r.status_code == 200, r.data
+        assert r.data["status"] == "pendente"
+        assert _com_a_flag(r.data["id"]) == []
+
+    def test_nao_super_que_vai_para_projeto_super_segue_pendente(self, c, pendente_sem_compra):
+        """PA-01: o projeto de depois da edição é SUPER, e SUPER nunca aprova sozinho, com ou sem compra."""
+        r = _patch(c["coord"], pendente_sem_compra, {"municipio": c["com_compra"].id, "projeto": c["super"].id})
+        assert r.status_code == 200, r.data
+        assert r.data["status"] == "pendente"
+        assert _com_a_flag(pendente_sem_compra) == []
+
+    def test_decidido_por_pessoa_segue_como_esta(self, c, pendente_sem_compra):
+        assert _client(_controle()).patch(f"/api/solicitacoes/{pendente_sem_compra}/approve/").status_code == 200
+        # a edição volta o evento para aprovação por falta de compra (regra de sempre) ...
+        outro_sem_compra = MunicipioFactory(nome="Municipio Sem Compra Cinco", uf="CE")
+        r = _patch(c["coord"], pendente_sem_compra, {"municipio": outro_sem_compra.id})
+        assert r.status_code == 200 and r.data["status"] == "pendente", r.data
+        # ... e a compra voltar não apaga a decisão de pessoa que já houve: o sistema não decide por cima dela
+        r = _patch(c["coord"], pendente_sem_compra, {"municipio": c["com_compra"].id})
+        assert r.status_code == 200, r.data
+        assert r.data["status"] == "pendente"
+        assert _com_a_flag(pendente_sem_compra) == []
+
+    def test_reprovada_reenviada_segue_pendente(self, c, pendente_sem_compra):
+        r = _client(_controle()).patch(
+            f"/api/solicitacoes/{pendente_sem_compra}/reject/", {"reason": "sem compra"}, format="json"
+        )
+        assert r.status_code == 200, r.content
+        # a main não tem caminho de reenvio: o ORM faz o papel dele (volta a pendente com a reprovação no registro)
+        Solicitacao.objects.filter(pk=pendente_sem_compra).update(status="pendente")
+        r = _patch(c["coord"], pendente_sem_compra, {"municipio": c["com_compra"].id})
+        assert r.status_code == 200, r.data
+        assert r.data["status"] == "pendente"
+        assert _com_a_flag(pendente_sem_compra) == []
+
+    def test_evento_antigo_sem_marca_segue_pendente(self, c):
+        """Sem a marca `sem_compra` no registro não há como saber a causa: fica como está."""
+        sol = _existente(c, c["sem_compra"], c["nao_super"], "pendente")
+        r = _patch(c["coord"], sol.id, {"municipio": c["com_compra"].id})
+        assert r.status_code == 200, r.data
+        assert r.data["status"] == "pendente"
+        assert _com_a_flag(sol.id) == []
+
+    def test_nasceu_aprovado_foi_para_par_sem_compra_e_voltou_aprova_de_novo(self, c):
+        """Ninguém decidiu: a aprovação foi do sistema nas duas pontas."""
+        r = _post(c, c["coord"], c["com_compra"], c["nao_super"])
+        assert r.status_code == 201 and r.data["status"] == "aprovado", r.data
+        sol_id = r.data["id"]
+        r = _patch(c["coord"], sol_id, {"municipio": c["sem_compra"].id})
+        assert r.status_code == 200 and r.data["status"] == "pendente", r.data
+        r = _patch(c["coord"], sol_id, {"municipio": c["com_compra"].id})
+        assert r.status_code == 200, r.data
+        assert r.data["status"] == "aprovado"
+        assert len(_com_a_flag(sol_id)) == 1
+
+    def test_duas_edicoes_seguidas_aprovam_uma_vez_so(self, c, pendente_sem_compra):
+        assert _patch(c["coord"], pendente_sem_compra, {"municipio": c["com_compra"].id}).status_code == 200
+        r = _patch(c["coord"], pendente_sem_compra, {"observacoes": "depois de aprovada"})
+        assert r.status_code == 200, r.data
+        assert r.data["status"] == "aprovado"
+        assert len(_com_a_flag(pendente_sem_compra)) == 1
+        assert _logs(pendente_sem_compra, AuditLog.Action.APPROVE) == []
+
+    def test_editor_isento_com_o_par_ainda_sem_compra_nao_aprova(self, c, pendente_sem_compra):
+        """A isenção é de quem cria; a falta de compra segue de pé e a segregação (PA-02) também."""
+        r = _patch(UsuarioFactory(superuser=True), pendente_sem_compra, {"observacoes": "ajuste do DAT"})
+        assert r.status_code == 200, r.data
+        assert r.data["status"] == "pendente"
+        assert _com_a_flag(pendente_sem_compra) == []
+
+    def test_editor_dat_com_compra_ja_cadastrada_aprova_pelo_sistema(self, c, pendente_sem_compra):
+        liberar_par(c["sem_compra"], c["nao_super"])
+        dat = _dat()
+        r = _patch(dat, pendente_sem_compra, {"observacoes": "ajuste do DAT"})
+        assert r.status_code == 200, r.data
+        assert r.data["status"] == "aprovado"
+        (log,) = _com_a_flag(pendente_sem_compra)
+        assert log.usuario_id == dat.id
+        assert _logs(pendente_sem_compra, AuditLog.Action.APPROVE) == []
+
+    def test_autoaprovacao_da_pessoa_segue_barrada(self, c):
+        """PA-02: quem criou não decide o próprio, mesmo com o poder de aprovar."""
+        criadora = _controle()
+        com_papel(criadora, "COORDENADOR", c["g"])
+        r = _post(c, criadora, c["sem_compra"], c["nao_super"])
+        assert r.status_code == 201 and r.data["status"] == "pendente", r.data
+        r = _client(criadora).patch(f"/api/solicitacoes/{r.data['id']}/approve/", format="json")
+        assert r.status_code == 403, r.content
+        assert r.json()["code"] == "self_approval_forbidden"
+
+    def test_o_formador_passa_a_ocupar_a_agenda_na_hora(self, c, pendente_sem_compra):
+        """A leitura consultiva (com cache) do formador enxerga o evento aprovado, como na criação aprovada."""
+        from apps.core.services.availability_service import check_conflicts
+
+        sol = Solicitacao.objects.get(pk=pendente_sem_compra)
+        consulta = {
+            "usuario": c["formador"],
+            "inicio": sol.inicio,
+            "fim": sol.fim,
+            "municipio": c["com_compra"],
+        }
+        assert check_conflicts(**consulta).ok is True  # pendente não ocupa; o resultado fica no cache
+
+        assert _patch(c["coord"], pendente_sem_compra, {"municipio": c["com_compra"].id}).status_code == 200
+
+        assert check_conflicts(**consulta).ok is False

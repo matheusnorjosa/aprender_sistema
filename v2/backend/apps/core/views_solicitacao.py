@@ -55,6 +55,7 @@ from .services.availability_service import coordenador_ocupante
 from .services.choque_horario import CASO_ONLINE
 from .services.solicitacao_approval import (
     approve_solicitacao,
+    aprovar_se_a_compra_chegou,
     batch_approve_solicitacoes,
     batch_reject_solicitacoes,
     reject_solicitacao,
@@ -1079,6 +1080,9 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         faz o mesmo em qualquer fluxo, e o AuditLog leva também `sem_compra` (pedido do dono, 03/11/2026).
         Aprovada que não volta porque o projeto de origem ou o de destino saiu do SUPER depois da
         aprovação (troca de fluxo) fica marcada: o AuditLog leva `editada_com_fluxo_nao_super`.
+        O pendente NAO_SUPER que só esperava por falta de compra e que ninguém decidiu passa a aprovado
+        quando a edição deixa o par com compra (`aprovar_se_a_compra_chegou`; decisão do Projeto,
+        17/12/2026): o AuditLog leva `auto_aprovada_por_compra_corrigida`.
         """
         from django.db import transaction
 
@@ -1153,6 +1157,11 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         # Trava de exclusão: a edição que parte de uma SUPER `aprovado` deixa a prova no AuditLog,
         # com ou sem APPROVE (carga antiga, admin Django, data-fix) e mesmo se ela sair do SUPER.
         aprovada_como_super = instance.status == "aprovado" and getattr(instance.projeto, "fluxo", None) == "SUPER"
+        # Decisão do Projeto (17/12/2026): o pendente NAO_SUPER pode aprovar sozinho se a causa era só a compra.
+        # O fluxo é o de ANTES da edição: o SUPER que vai para projeto NAO_SUPER segue para quem decide.
+        pendente_nao_super = (
+            instance.status == "pendente" and resolve_initial_status(projeto=instance.projeto).status == "aprovado"
+        )
 
         # Sem compra com o evento talvez ainda no Google (resync que falhou): voltar para aprovação o
         # deixaria confirmado lá. Como na regra do publicado, tira do Google antes (revisão de 03/11/2026).
@@ -1220,6 +1229,9 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
                 instance.status = "pendente"
                 instance.save(update_fields=["status"])
                 campos_reaprovacao = ["choque_online"]
+            # A edição que deixa o par com compra aprova o pendente que só esperava por ela (o sistema decide:
+            # sem APPROVE, o mesmo estado do evento que nasce aprovado).
+            auto_aprovada = pendente_nao_super and aprovar_se_a_compra_chegou(instance)
 
             # PR 10: o AuditLog UPDATE entra na transação da edição. Ele é a prova de "quem editou não
             # decide" (PA-02); gravado fora, um insert que falhasse deixaria a edição sem registro.
@@ -1276,6 +1288,11 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
                 # isento não tem o par conferido (`par_conferido`): não grava, e vale a marca anterior.
                 if getattr(serializer, "par_conferido", False):
                     details["sem_compra"] = bool(sem_compra)
+                if auto_aprovada:
+                    # `sem_compra: False` também quando o par não mudou: a marca da lista não fica verdadeira
+                    # num evento aprovado.
+                    details["auto_aprovada_por_compra_corrigida"] = True
+                    details["sem_compra"] = False
                 if aprovada_como_super:
                     details["aprovada_como_super"] = True
                 # PA-04 (decisão 5 do dono): SUPER → NAO_SUPER → edição → SUPER deixaria a aprovada com

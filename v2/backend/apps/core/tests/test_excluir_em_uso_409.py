@@ -181,6 +181,7 @@ def test_sentinela_todo_model_com_fk_protect_sai_com_acento_no_409():
         "core.DATCompra": "Compras DAT",
         "core.DATCoordenador": "Coordenadores DAT",
         "core.DATRegistro": "Registros DAT",
+        "core.Demanda": "Demandas",
         "core.Deslocamento": "Deslocamentos",
         "core.EquipeGerencia": "Equipes de Gerências",
         "core.ImportJob": "Jobs de Importação",

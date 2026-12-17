@@ -280,11 +280,9 @@ describe('NewSolicitacaoWizard — "+ horário" (03/11/2026)', { timeout: 60000 
       projetoId: 101,
       municipioId: 456,
       tipoEventoId: 789,
-      tipo: '',
       encontro: '4',
       segmento: '',
       observacoes: '',
-      local: '',
       isOnline: false,
       avaliar: null,
     };
@@ -531,11 +529,9 @@ describe('NewSolicitacaoWizard — "+ horário" (03/11/2026)', { timeout: 60000 
       projetoId: 101,
       municipioId: 456,
       tipoEventoId: 789,
-      tipo: '',
       encontro: '',
       segmento: '',
       observacoes: '',
-      local: '',
       isOnline: false,
       avaliar: null,
     };

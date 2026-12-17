@@ -120,14 +120,17 @@ export interface PessoaDoEventoAnterior {
 }
 
 /**
- * Quem não voltou do evento anterior: o papel, o motivo e, havendo conta, o nome de exibição (nunca id, login, CPF nem
- * e-mail). Convidado sem cadastro não tem conta e vem sem nome.
+ * Quem não voltou do evento anterior: o papel, o motivo e o nome de exibição (nunca login, CPF nem e-mail). Convidado
+ * sem conta vem com o nome livre que tem; sem nome nenhum, vem sem `nome`.
  */
 export interface QuemFicouDeFora {
   papel: 'formador' | 'coordenador';
   nome?: string;
-  /** `sem_responsavel`: o coordenador responsável não voltou, e nenhum outro sobe para o lugar dele. */
-  motivo: 'inativo' | 'fora_do_setor' | 'convidado' | 'sem_responsavel';
+  /**
+   * `nao_e_coordenador`: ativo e em algum setor, mas sem o papel de coordenador (Gerente, Apoio, DAT).
+   * `sem_responsavel`: o coordenador responsável não voltou, e nenhum outro sobe para o lugar dele.
+   */
+  motivo: 'inativo' | 'fora_do_setor' | 'nao_e_coordenador' | 'convidado' | 'sem_responsavel';
 }
 
 /** Um evento aprovado e já realizado, na lista de "Carregar de um evento que já aconteceu". */

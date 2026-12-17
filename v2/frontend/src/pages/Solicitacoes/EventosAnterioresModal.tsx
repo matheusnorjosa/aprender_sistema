@@ -79,8 +79,9 @@ function CartaoDoEvento({ evento, onEscolher }: { evento: EventoAnterior; onEsco
         <div className="mt-2 break-words text-sm text-amber-800">
           <p className="m-0">Não serão carregados:</p>
           <ul className="m-0 list-disc pl-5">
-            {naoVoltam.map((texto) => (
-              <li key={texto}>{texto}</li>
+            {naoVoltam.map((texto, indice) => (
+              // O texto se repete com homônimos (mesmo nome, papel e motivo): a posição desempata.
+              <li key={`${indice}-${texto}`}>{texto}</li>
             ))}
           </ul>
           {responsavelFicouDeFora(evento) && <p className="m-0">Você escolhe o coordenador responsável.</p>}
@@ -147,7 +148,7 @@ export default function EventosAnterioresModal({
     >
       <p className="mt-0 break-words">
         Eventos aprovados e já realizados de <strong>{onde}</strong>, do mais novo para o mais antigo. Escolha um para
-        repetir o tipo de evento, o segmento, o local e as pessoas. A data, o horário e o Nº da formação você preenche
+        repetir o tipo de evento, o segmento e as pessoas. O local, a data, o horário e o Nº da formação você preenche
         agora.
       </p>
       <div ref={campo} tabIndex={-1} className="outline-none">

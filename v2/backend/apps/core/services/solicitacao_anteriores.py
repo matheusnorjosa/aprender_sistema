@@ -2,8 +2,9 @@
 "Carregar de um evento que já aconteceu" (Nova Solicitação, decisões de 17/12/2026): a consulta de leitura.
 
 Dado um município e o projeto da tela, devolve os eventos aprovados e já realizados que a pessoa pode repetir,
-do mais novo para o mais antigo, com o necessário para preencher o formulário: tipo, segmento, local, online e as
-pessoas. O resto do evento (data, hora, Nº da formação, Google, avaliação, observações) não sai daqui.
+do mais novo para o mais antigo, com o necessário para preencher o formulário: tipo, segmento, online e as pessoas
+(o local vem só para a pessoa reconhecer o evento: a tela não o carrega). O resto do evento (data, hora, Nº da
+formação, Google, avaliação, observações) não sai daqui.
 
 Escopo próprio, fora do `scope_solicitacoes` (que é o da lista e não filtra por município):
 - só o projeto em que a pessoa PODE CRIAR (`projeto_fora_da_gerencia` e `projeto_fora_do_alcance_da_restrita`,
@@ -17,11 +18,18 @@ acontecer, porque quem agenda o 4º, o 5º e o 6º de uma vez não pode ouvir "4
 
 As pessoas seguem o que o SALVAR aceita (`_create_participants`), para a tela não levar a um 400 nem a um descarte
 em silêncio: formador ativo e da gerência do projeto (`participantes_fora_da_gerencia`); coordenador ativo, com o
-papel COORDENADOR vigente. Quem fica de fora vem com o motivo e, se tem cadastro, o nome de exibição (decisão de
-17/12/2026: quem monta o evento precisa saber quem substituir); nunca o id, o login, o CPF nem o e-mail. Quem consulta já
-vê o evento antigo e as pessoas dele (mesmo projeto e município, no escopo de quem pode criar). O coordenador responsável é
-`coordenador` ou, sem ele, quem criou; se ele não puder voltar, nenhum outro coordenador sobe para o lugar dele.
-Convidado sem cadastro (só e-mail ou nome) não volta: a tela não cria convidado, e ele vem sem nome (não há conta).
+papel COORDENADOR vigente. Quem fica de fora vem com o motivo e o nome de exibição (decisão de 17/12/2026: quem monta
+o evento precisa saber quem substituir): o nome da conta ou, sem nome cadastrado, "Usuario #id" (o id é aceito); do
+convidado sem conta, o nome livre (`guest_nome`). Nunca o login, o CPF nem o e-mail.
+
+Quem pode ver os nomes: quem pode CRIAR no projeto (acima), de qualquer evento aprovado e realizado dele naquele município,
+seja de quem for. Não é o escopo da lista de solicitações (`scope_solicitacoes`): nada aqui confere se a
+pessoa veria aquele evento na lista.
+
+O coordenador responsável é `coordenador` ou, sem ele, quem criou; se ele não puder voltar, nenhum outro coordenador sobe
+para o lugar dele. O motivo de um coordenador que não volta: `inativo`; `nao_e_coordenador` (ativo e com vínculo vigente
+em algum setor, mas sem o papel COORDENADOR que o salvar pede: Gerente, Apoio, DAT); `fora_do_setor` (ativo e sem vínculo
+vigente em lugar nenhum). Convidado sem cadastro (só e-mail ou nome) não volta: a tela não cria convidado.
 """
 
 # pyright: reportUnknownVariableType=false, reportUnknownMemberType=false, reportUnknownParameterType=false, reportUnknownArgumentType=false, reportMissingTypeArgument=false, reportAttributeAccessIssue=false
@@ -34,6 +42,7 @@ from django.db.models import Prefetch, QuerySet
 from django.utils import timezone
 
 from apps.core.models import EquipeGerencia, Participation, Projeto, Solicitacao, Usuario
+from apps.core.pii import redact_cpf
 from apps.core.rbac.helpers import filtrar_formadores_avaliaveis
 from apps.core.services.evento_de_formacao import eh_tipo_de_formacao, numero_da_formacao
 from apps.core.services.solicitacao_projetos import projetos_do_evento, q_tem_projeto
@@ -48,6 +57,7 @@ LIMITE = 30
 
 MOTIVO_INATIVO = "inativo"
 MOTIVO_FORA_DO_SETOR = "fora_do_setor"
+MOTIVO_NAO_E_COORDENADOR = "nao_e_coordenador"
 MOTIVO_CONVIDADO = "convidado"
 MOTIVO_SEM_RESPONSAVEL = "sem_responsavel"
 
@@ -105,12 +115,16 @@ def _proximo_numero_por_tipo(do_par: QuerySet[Solicitacao]) -> dict[str, str]:
 
 
 class _Pessoas:
-    """Quem pode voltar como formador e como coordenador, e quem é avaliável (uma conta por pessoa, por consulta)."""
+    """Quem pode voltar como formador e como coordenador, quem é avaliável e quem tem vínculo vigente em algum setor
+    (uma conta por pessoa, por consulta)."""
 
-    def __init__(self, formadores: set[int], coordenadores: set[int], avaliaveis: set[int]) -> None:
+    def __init__(
+        self, formadores: set[int], coordenadores: set[int], avaliaveis: set[int], com_vinculo: set[int]
+    ) -> None:
         self.formadores = formadores
         self.coordenadores = coordenadores
         self.avaliaveis = avaliaveis
+        self.com_vinculo = com_vinculo
 
 
 def _pessoas_que_voltam(user: Any, projeto: Projeto, eventos: list[Solicitacao]) -> _Pessoas:
@@ -126,33 +140,46 @@ def _pessoas_que_voltam(user: Any, projeto: Projeto, eventos: list[Solicitacao])
     fora_como_coordenador = {
         u.id for u in participantes_fora_da_gerencia(user, projeto, ativas, papeis=frozenset({"COORDENADOR"}))
     }
-    coordenam = set(
-        EquipeGerencia.vigentes_em()
-        .filter(papel="COORDENADOR", gerencia__ativo=True, usuario_id__in=ids)
-        .values_list("usuario_id", flat=True)
+    vinculos = list(
+        EquipeGerencia.vigentes_em().filter(gerencia__ativo=True, usuario_id__in=ids).values_list("usuario_id", "papel")
     )
+    coordenam = {usuario_id for usuario_id, papel in vinculos if papel == "COORDENADOR"}
     formadores = ids - fora_como_formador
     avaliaveis = set(
         filtrar_formadores_avaliaveis(Usuario.objects.filter(id__in=formadores)).values_list("id", flat=True)
     )
-    return _Pessoas(formadores, (ids - fora_como_coordenador) & coordenam, avaliaveis)
+    return _Pessoas(formadores, (ids - fora_como_coordenador) & coordenam, avaliaveis, {u for u, _ in vinculos})
 
 
 def _nome(u: Usuario) -> str:
     return str(u)  # nome, ou "Usuario #id": nunca o login (CPF)
 
 
-def _motivo(u: Usuario | None) -> str:
+def _nome_do_convidado(p: Participation) -> str:
+    """O nome livre de quem foi convidado sem conta; vazio se não há, ou se o "nome" é um e-mail. CPF no texto sai."""
+    nome = (p.guest_nome or "").strip()
+    return "" if "@" in nome else redact_cpf(nome)
+
+
+def _motivo(u: Usuario | None, papel: str, pessoas: _Pessoas) -> str:
     if u is None:
         return MOTIVO_CONVIDADO
-    return MOTIVO_FORA_DO_SETOR if u.is_active else MOTIVO_INATIVO
+    if not u.is_active:
+        return MOTIVO_INATIVO
+    if papel == "coordenador" and u.id in pessoas.com_vinculo:
+        return MOTIVO_NAO_E_COORDENADOR  # está em algum setor, mas não é coordenador: não "saiu do setor"
+    return MOTIVO_FORA_DO_SETOR
 
 
-def _de_fora(papel: str, u: Usuario | None, motivo: str | None = None) -> dict[str, str]:
-    """Quem não volta: o papel, o motivo e, havendo conta, o nome de exibição. Sem id nem login."""
-    item = {"papel": papel, "motivo": motivo or _motivo(u)}
-    if u is not None:
-        item["nome"] = _nome(u)
+def _de_fora(
+    papel: str, pessoas: _Pessoas, u: Usuario | None, convidado: str = "", motivo: str | None = None
+) -> dict[str, str]:
+    """Quem não volta: o papel, o motivo e o nome de exibição (o da conta ou, sem conta, o nome livre do convidado).
+    Nunca o login, o CPF nem o e-mail."""
+    item = {"papel": papel, "motivo": motivo or _motivo(u, papel, pessoas)}
+    nome = _nome(u) if u is not None else convidado
+    if nome:
+        item["nome"] = nome
     return item
 
 
@@ -168,7 +195,7 @@ def _evento(s: Solicitacao, pessoas: _Pessoas) -> dict[str, Any]:
                 {"id": p.usuario.id, "nome": _nome(p.usuario), "avaliavel": p.usuario.id in pessoas.avaliaveis}
             )
         else:
-            fora.append(_de_fora("formador", p.usuario))
+            fora.append(_de_fora("formador", pessoas, p.usuario, _nome_do_convidado(p)))
     quantidade_formadores = len(formadores) + len(fora)
 
     responsavel = _responsavel(s)
@@ -181,10 +208,12 @@ def _evento(s: Solicitacao, pessoas: _Pessoas) -> dict[str, Any]:
             if p.usuario is not None and p.usuario.id in pessoas.coordenadores:
                 coordenadores.append({"id": p.usuario.id, "nome": _nome(p.usuario)})
             else:
-                fora.append(_de_fora("coordenador", p.usuario))
+                fora.append(_de_fora("coordenador", pessoas, p.usuario, _nome_do_convidado(p)))
     else:
-        fora.append(_de_fora("coordenador", responsavel))
-        fora.extend(_de_fora("coordenador", p.usuario, MOTIVO_SEM_RESPONSAVEL) for p in demais)
+        fora.append(_de_fora("coordenador", pessoas, responsavel))
+        fora.extend(
+            _de_fora("coordenador", pessoas, p.usuario, _nome_do_convidado(p), MOTIVO_SEM_RESPONSAVEL) for p in demais
+        )
 
     return {
         "id": s.id,

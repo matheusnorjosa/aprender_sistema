@@ -283,9 +283,9 @@ export default function CartaoEvento({
     mudar({ tipoEvento: value, is_online: online });
   };
 
-  // "Carregar de um evento que já aconteceu" (17/12/2026): põe no cartão o tipo de evento, o segmento, o local, o
-  // online e as pessoas do evento escolhido; data, horário e Nº da formação ficam com a pessoa (o Nº só é sugerido,
-  // e só com o campo vazio). Os campos do Form do cartão e os do Form de cada horário são quem alimenta as caixas
+  // "Carregar de um evento que já aconteceu" (17/12/2026): põe no cartão o tipo de evento, o segmento, o
+  // online e as pessoas do evento escolhido; local, data, horário e Nº da formação ficam com a pessoa (o Nº só é
+  // sugerido, e só com o campo vazio). Os campos do Form do cartão e os do Form de cada horário são quem alimenta as caixas
   // e a conferência: por isso o `setFields`, e não só os dados.
   const carregarEvento = (evento: EventoAnterior, proximos: EventosAnteriores['proximo_numero_por_tipo']): void => {
     const carga = cargaDoEventoAnterior(evento);
@@ -293,7 +293,6 @@ export default function CartaoEvento({
     const doCartao = {
       tipoEvento: carga.tipoEvento,
       segmento: carga.segmento,
-      local: carga.local,
       is_online: carga.is_online,
       ...(numero ? { encontro: numero } : {}),
     };
@@ -313,7 +312,7 @@ export default function CartaoEvento({
         : []),
       ...(evento.historico ? ['É um evento do histórico (dado antigo): confira as pessoas.'] : []),
     ];
-    const titulo = `Carregado do evento de ${dataDoEvento(evento)}: ${resumoDasPessoas(carga)}, o tipo de evento, o segmento e o local. Preencha a data e o horário.`;
+    const titulo = `Carregado do evento de ${dataDoEvento(evento)}: ${resumoDasPessoas(carga)}, o tipo de evento e o segmento. Preencha a data e o horário.`;
     setCarregado({ titulo, avisos });
     setCarregarAberto(false);
     onAnunciar?.([titulo, ...avisos].join(' '));
@@ -626,12 +625,15 @@ export default function CartaoEvento({
             onClick={() => setCarregarAberto(true)}
             disabled={!podeCarregar}
             aria-describedby={idDicaCarregar}
+            // Texto longo: no celular quebra linha em vez de alargar a página (como em PublicacaoSetorPage). O
+            // `minHeight` e o `paddingBlock` mantêm os 32 px do botão de uma linha, que o `height: auto` tiraria.
+            style={{ height: 'auto', minHeight: 32, paddingBlock: 4, whiteSpace: 'normal' }}
           >
             Carregar de um evento que já aconteceu
           </Button>
           <p id={idDicaCarregar} className="mb-0 mt-1" style={{ color: token.colorTextSecondary }}>
             {podeCarregar
-              ? 'Repete o tipo de evento, o segmento, o local e as pessoas de uma formação anterior.'
+              ? 'Repete o tipo de evento, o segmento e as pessoas de uma formação anterior.'
               : 'Escolha o projeto e o município para ver os eventos que já aconteceram.'}
           </p>
           {carregado && (

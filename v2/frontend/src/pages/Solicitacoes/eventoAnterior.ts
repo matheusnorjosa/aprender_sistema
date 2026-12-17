@@ -1,8 +1,8 @@
 /**
  * "Carregar de um evento que já aconteceu" (Nova Solicitação, 17/12/2026): o que a tela faz com o evento escolhido.
  *
- * Regras puras, sem tela. Do evento anterior só vêm o tipo de evento, o segmento, o local, o online e as pessoas.
- * Não vêm a data e a hora, o Nº da formação (a tela só SUGERE o seguinte), as respostas sobre o coordenador
+ * Regras puras, sem tela. Do evento anterior só vêm o tipo de evento, o segmento, o online e as pessoas.
+ * Não vêm o local, a data e a hora, o Nº da formação (a tela só SUGERE o seguinte), as respostas sobre o coordenador
  * acompanhar e sobre avaliar o formador, nem as observações.
  */
 
@@ -23,7 +23,6 @@ const FUSO = 'America/Fortaleza';
 export interface CargaDoEventoAnterior {
   tipoEvento: ComboBoxValue;
   segmento: string;
-  local: string;
   is_online: boolean;
   formadores: ParticipantType[];
   /** O 1º é o responsável. */
@@ -39,7 +38,6 @@ export function cargaDoEventoAnterior(evento: EventoAnterior): CargaDoEventoAnte
   return {
     tipoEvento: { id: tipo.id, label: tipo.nome, de_formacao: tipo.de_formacao },
     segmento: evento.segmento,
-    local: evento.local,
     is_online: evento.is_online,
     formadores: evento.formadores.map((f) => ({ id: f.id, label: f.nome, name: f.nome, avaliavel: f.avaliavel })),
     coordenadores: evento.coordenadores.map((c) => ({ id: c.id, label: c.nome, name: c.nome })),
@@ -68,13 +66,14 @@ export const responsavelFicouDeFora = (evento: EventoAnterior): boolean =>
 const MOTIVOS: Record<QuemFicouDeFora['motivo'], string> = {
   inativo: 'não está mais ativo',
   fora_do_setor: 'não é mais do setor',
+  nao_e_coordenador: 'não é coordenador(a) do setor',
   sem_responsavel: 'acompanhava, mas o coordenador responsável não pôde ser carregado',
-  convidado: 'convidado sem cadastro',
+  convidado: 'sem cadastro no sistema',
 };
 
 /**
  * Uma frase por pessoa que ficou de fora ("Fulana de Tal (formador): não é mais do setor"), na ordem do servidor, e por
- * fim os convidados sem cadastro, que não têm nome, contados ("2 convidados sem cadastro").
+ * fim os convidados sem cadastro e sem nome, contados ("2 convidados sem cadastro").
  */
 export function textosDeQuemFicouDeFora(fora: QuemFicouDeFora[]): string[] {
   const convidados = fora.filter((f) => f.motivo === 'convidado' && !f.nome).length;

@@ -7,7 +7,7 @@ Consulta de LEITURA com escopo próprio (não passa pelo `scope_solicitacoes`, q
 - só evento aprovado, já realizado, daquele município e daquele projeto em qualquer vaga, sem o cancelado
   na agenda; o histórico entra com a marca;
 - só dos projetos em que a pessoa pode CRIAR (a mesma regra do salvar), e fora disso a lista vem vazia;
-- as pessoas que voltam são as que o salvar aceita; quem ficou de fora vem com o motivo e o nome (nunca id, login, CPF nem e-mail);
+- as pessoas que voltam são as que o salvar aceita; quem ficou de fora vem com o motivo e o nome (nunca login, CPF nem e-mail);
 - nenhum CPF, login nem e-mail na resposta.
 """
 
@@ -377,6 +377,32 @@ def test_quem_ficou_de_fora_vem_com_o_motivo_e_o_nome(mundo):
     assert "convidado.sigilo" not in str(e)
 
 
+def test_convidado_sem_cadastro_vem_com_o_nome_que_tem_e_nunca_com_e_mail_ou_cpf(mundo):
+    """Decisão de Matheus (17/12/2026): quem ficou de fora vem com o NOME. O nome livre do convidado é o dele."""
+    m = mundo
+    s = _evento(m)
+    for dados in (
+        {"guest_nome": "Convidada Sem Conta", "role": "FORMADOR"},
+        {"guest_email": "so.email.sigilo@example.invalid", "role": "FORMADOR"},  # sem nome: só e-mail
+        {"guest_nome": "nome.sigilo@example.invalid", "role": "FORMADOR"},  # "nome" que é e-mail
+        {"guest_nome": "Beltrano 00000000000", "role": "FORMADOR"},  # CPF dentro do nome
+        {"guest_nome": "Acompanhante Sem Conta", "role": "COORD_ACOMPANHA"},
+    ):
+        Participation.objects.create(solicitacao=s, **dados)
+
+    e = _get(m["coord"], m).data["eventos"][0]
+
+    assert e["fora"] == [
+        {"papel": "formador", "motivo": "convidado", "nome": "Convidada Sem Conta"},
+        {"papel": "formador", "motivo": "convidado"},
+        {"papel": "formador", "motivo": "convidado"},
+        {"papel": "formador", "motivo": "convidado", "nome": "Beltrano <cpf>"},
+        {"papel": "coordenador", "motivo": "convidado", "nome": "Acompanhante Sem Conta"},
+    ]
+    texto = str(e)
+    assert "sigilo" not in texto and "00000000000" not in texto and "@" not in texto
+
+
 def test_nome_de_quem_nao_tem_nome_cadastrado_nao_vira_o_login(mundo):
     """Sem nome, o "nome de exibição" é "Usuario #id" (o `__str__` do usuário): nunca o login, que é o CPF."""
     m = mundo
@@ -404,6 +430,37 @@ def test_responsavel_que_ficou_de_fora_nao_passa_o_posto_a_outro_coordenador(mun
         "sem_responsavel": m["coord"].get_full_name(),
     }
     assert e["quantidade_coordenadores"] == 2
+
+
+def test_ativo_que_nao_e_coordenador_nao_vira_fora_do_setor(mundo):
+    """Gerente, Apoio e DAT estão em algum setor: a tela não pode dizer, com o nome deles, que "não são mais do setor".
+    Só quem não tem vínculo vigente em lugar nenhum saiu do setor; o inativo tem o motivo dele."""
+    m = mundo
+    gerente = _pessoa("GERENTE", m["vidas"])
+    apoio = _pessoa("APOIO", m["vidas"])
+    dat = _pessoa(None, None)
+    com_pacote_do_dat(dat)
+    saiu = _pessoa("COORDENADOR", m["vidas"])
+    EquipeGerencia.objects.filter(usuario=saiu).update(ativo=False)
+    inativo = _pessoa("COORDENADOR", m["vidas"], is_active=False)
+    esperado = {
+        gerente: "nao_e_coordenador",
+        apoio: "nao_e_coordenador",
+        dat: "nao_e_coordenador",
+        saiu: "fora_do_setor",
+        inativo: "inativo",
+    }
+    eventos = {pessoa: _evento(m, coordenador=pessoa, inicio=_dias_atras(10 + i)) for i, pessoa in enumerate(esperado)}
+    consulta_global = _pessoa(None, None)
+    com_pacote_do_dat(consulta_global)
+
+    # o motivo é o mesmo para quem tem escopo de gerência e para quem é global
+    for quem in (m["coord"], consulta_global):
+        por_evento = {e["id"]: e for e in _get(quem, m).data["eventos"]}
+        for pessoa, motivo in esperado.items():
+            e = por_evento[eventos[pessoa].id]
+            assert e["coordenadores"] == []
+            assert e["fora"] == [{"papel": "coordenador", "motivo": motivo, "nome": pessoa.get_full_name()}], quem
 
 
 def test_responsavel_vem_primeiro_e_sem_repetir(mundo):

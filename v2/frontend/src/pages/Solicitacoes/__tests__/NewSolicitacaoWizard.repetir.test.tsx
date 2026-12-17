@@ -2,7 +2,7 @@
  * Nova Solicitação — "Carregar de um evento que já aconteceu" (17/12/2026).
  *
  * Depois de escolher projeto e município, o botão abre a lista dos eventos aprovados e já realizados daquele par.
- * Escolhido um, o cartão recebe o tipo de evento, o segmento, o local, o online e as pessoas (em todos os horários);
+ * Escolhido um, o cartão recebe o tipo de evento, o segmento, o online e as pessoas (em todos os horários; o local não);
  * a data, o horário e o Nº da formação ficam com a pessoa (o número é só sugerido, com o campo vazio). Quem não pôde
  * voltar vem como aviso. Os campos valem para a conferência e para o envio: o teste termina criando o evento.
  */
@@ -167,7 +167,9 @@ describe('Nova Solicitação — carregar de um evento que já aconteceu', { tim
     expect(botaoCarregar()).toBeDisabled();
     fireEvent.click(screen.getByTestId('cb-municipio'));
     expect(botaoCarregar()).toBeEnabled();
-    expect(botaoCarregar()).toHaveAccessibleDescription(/Repete o tipo de evento, o segmento, o local e as pessoas/);
+    expect(botaoCarregar()).toHaveAccessibleDescription(/Repete o tipo de evento, o segmento e as pessoas/);
+    // o texto é longo: no celular quebra linha em vez de alargar a página (como os botões de PublicacaoSetorPage)
+    expect(botaoCarregar()).toHaveStyle({ height: 'auto', whiteSpace: 'normal' });
   });
 
   test('a lista pede o par escolhido e mostra cada evento num cartão, do mais novo ao mais antigo', async () => {
@@ -198,7 +200,6 @@ describe('Nova Solicitação — carregar de um evento que já aconteceu', { tim
 
     expect(screen.getByTestId('cb-tipo')).toHaveTextContent('Presencial');
     expect(screen.getByLabelText('Segmento')).toHaveValue('Fundamental I');
-    expect(screen.getByLabelText('Local do Evento')).toHaveValue('Escola Municipal X');
     expect(screen.getByLabelText('Evento online (Google Meet)')).not.toBeChecked();
     expect(saida('formadores')).toBe('Bruno Formador, Dora Formadora');
     expect(saida('coordenadores')).toBe('Carla Coordenadora');
@@ -227,11 +228,12 @@ describe('Nova Solicitação — carregar de um evento que já aconteceu', { tim
       tipo_evento: 789,
       encontro: '5',
       segmento: 'Fundamental I',
-      local: 'Escola Municipal X',
       is_online: false,
       coordenador: 7,
       extra_participants: { formador_ids: [5, 6], coord_acompanha_ids: [] },
     });
+    // o local do evento escolhido ("Escola Municipal X") não vai para o novo, com ou sem o campo na tela
+    expect(payload.local ?? '').toBe('');
   });
 
   test('o Nº da formação que a pessoa já digitou não é trocado pela sugestão', async () => {
@@ -297,6 +299,22 @@ describe('Nova Solicitação — carregar de um evento que já aconteceu', { tim
         /Carla Coordenadora \(coordenador\): não é mais do setor; Dora Acompanhante \(coordenador\): acompanhava, mas o coordenador responsável não pôde ser carregado\. Escolha o coordenador responsável\./,
       ),
     ).toBeInTheDocument();
+  });
+
+  test('dois que ficaram de fora com o mesmo nome, papel e motivo aparecem os dois, sem chave repetida', async () => {
+    const homonimo: EventoAnterior['fora'][number] = { papel: 'formador', motivo: 'inativo', nome: 'Eva Inativa' };
+    listarEventosAnterioresMock.mockResolvedValue({
+      eventos: [evento({ fora: [homonimo, homonimo] })],
+      tem_mais: false,
+      proximo_numero_por_tipo: {},
+    });
+    const erro = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    renderNoRoteador(<NewSolicitacaoWizard />);
+    const lista = await abrirLista();
+
+    expect(within(lista).getAllByText('Eva Inativa (formador): não está mais ativo')).toHaveLength(2);
+    expect(erro.mock.calls.map((c) => String(c[0])).join('\n')).not.toMatch(/same key/);
+    erro.mockRestore();
   });
 
   test('sem eventos: o vazio diz o que fazer', async () => {

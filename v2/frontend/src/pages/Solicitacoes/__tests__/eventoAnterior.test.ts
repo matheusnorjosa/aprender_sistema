@@ -1,9 +1,9 @@
 /**
  * "Carregar de um evento que já aconteceu" (17/12/2026): as regras puras.
  *
- * - o que do evento anterior vai para o formulário (e o que não vai);
+ * - o que do evento anterior vai para o formulário (e o que não vai: o local, a data, o Nº da formação, as observações);
  * - o Nº da formação seguinte: o que o servidor calcula para o tipo do evento escolhido, só em tipo de formação;
- * - o aviso de quem não voltou: uma frase por pessoa, com o nome e o motivo; convidado sem cadastro, contado.
+ * - o aviso de quem não voltou: uma frase por pessoa, com o nome e o motivo; convidado sem cadastro e sem nome, contado.
  */
 import { describe, expect, test } from 'vitest';
 
@@ -39,22 +39,19 @@ const evento = (extra: Partial<EventoAnterior> = {}): EventoAnterior => ({
 });
 
 describe('cargaDoEventoAnterior', () => {
-  test('leva o tipo, o segmento, o local, o online e as pessoas no formato dos campos', () => {
+  test('leva o tipo, o segmento, o online e as pessoas no formato dos campos', () => {
     expect(cargaDoEventoAnterior(evento())).toEqual({
       tipoEvento: { id: 1, label: 'Presencial', de_formacao: true },
       segmento: 'Fundamental I',
-      local: 'Escola X',
       is_online: true,
       formadores: [{ id: 5, label: 'Bruno', name: 'Bruno', avaliavel: true }],
       coordenadores: [{ id: 7, label: 'Carla', name: 'Carla' }],
     });
   });
 
-  test('não leva data, Nº da formação nem observações', () => {
+  test('não leva local, data, Nº da formação nem observações', () => {
     const carga = cargaDoEventoAnterior(evento());
-    expect(Object.keys(carga).sort()).toEqual(
-      ['coordenadores', 'formadores', 'is_online', 'local', 'segmento', 'tipoEvento'],
-    );
+    expect(Object.keys(carga).sort()).toEqual(['coordenadores', 'formadores', 'is_online', 'segmento', 'tipoEvento']);
   });
 });
 
@@ -91,17 +88,25 @@ describe('quem ficou de fora', () => {
     expect(
       textosDeQuemFicouDeFora([
         fora('coordenador', 'fora_do_setor', 'Carla Coordenadora'),
+        fora('coordenador', 'nao_e_coordenador', 'Gil Gerente'),
         fora('formador', 'inativo', 'Eva Inativa'),
         fora('coordenador', 'sem_responsavel', 'Dora Acompanhante'),
       ]),
     ).toEqual([
       'Carla Coordenadora (coordenador): não é mais do setor',
+      'Gil Gerente (coordenador): não é coordenador(a) do setor',
       'Eva Inativa (formador): não está mais ativo',
       'Dora Acompanhante (coordenador): acompanhava, mas o coordenador responsável não pôde ser carregado',
     ]);
   });
 
-  test('convidado sem cadastro não tem nome: vem contado, depois das pessoas', () => {
+  test('convidado sem cadastro mas com nome vem como as outras pessoas, com o motivo', () => {
+    expect(textosDeQuemFicouDeFora([fora('formador', 'convidado', 'Convidada Sem Conta')])).toEqual([
+      'Convidada Sem Conta (formador): sem cadastro no sistema',
+    ]);
+  });
+
+  test('convidado sem cadastro e sem nome vem contado, depois das pessoas', () => {
     expect(
       textosDeQuemFicouDeFora([
         fora('formador', 'convidado'),

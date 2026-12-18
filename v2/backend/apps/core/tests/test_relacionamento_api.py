@@ -845,3 +845,247 @@ def test_leitor_nao_acha_demanda_pelo_nome_do_contato(api, leitor, municipio, ca
             resposta = cliente.get(DEMANDAS, {"q": termo})
             assert resposta.status_code == 200
             assert resposta.data["count"] == 0
+
+
+# ----------------------------------------------------------------------------
+# Relatório mensal (sempre pela data do contato)
+# ----------------------------------------------------------------------------
+
+RELATORIO = f"{DEMANDAS}relatorio/"
+
+
+def _relatorio(cliente: APIClient, mes: str = "2026-12") -> Any:
+    resposta = cliente.get(RELATORIO, {"mes": mes})
+    assert resposta.status_code == 200, resposta.data
+    return resposta.data
+
+
+def test_relatorio_conta_por_tipo_no_mes_e_no_anterior(api, municipio, categoria):
+    def cria(dia: date, tipo: str, vezes: int = 1) -> None:
+        for _ in range(vezes):
+            _demanda(municipio, categoria, data_contato=dia, tipo=tipo)
+
+    cria(date(2026, 12, 1), "SATISFACAO", 2)  # primeiro dia do mês
+    cria(date(2026, 12, 31), "INSATISFACAO", 3)  # último dia do mês
+    cria(date(2026, 12, 15), "PEDIDO_EXTRA")
+    cria(date(2026, 12, 15), "DUVIDA")
+    cria(date(2026, 11, 30), "INSATISFACAO", 2)
+    cria(date(2026, 11, 1), "DUVIDA")
+    cria(date(2026, 10, 31), "DUVIDA", 5)  # dois meses antes: fora
+    cria(date(2027, 1, 1), "DUVIDA", 5)  # mês seguinte: fora
+
+    corpo = _relatorio(api)
+
+    assert (corpo["mes"], corpo["mes_anterior"]) == ("2026-12", "2026-11")
+    assert (corpo["total"], corpo["total_mes_anterior"]) == (7, 3)
+    assert corpo["por_tipo"] == {
+        "SATISFACAO": {"total": 2, "total_mes_anterior": 0},
+        "INSATISFACAO": {"total": 3, "total_mes_anterior": 2},
+        "PEDIDO_EXTRA": {"total": 1, "total_mes_anterior": 0},
+        "DUVIDA": {"total": 1, "total_mes_anterior": 1},
+    }
+
+
+def test_relatorio_de_janeiro_compara_com_dezembro_do_ano_anterior(api, municipio, categoria):
+    _demanda(municipio, categoria, data_contato=date(2025, 12, 31))
+    _demanda(municipio, categoria, data_contato=date(2026, 1, 1))
+
+    corpo = _relatorio(api, "2026-01")
+
+    assert (corpo["mes_anterior"], corpo["total"], corpo["total_mes_anterior"]) == ("2025-12", 1, 1)
+
+
+def test_relatorio_agrupa_pela_data_do_contato_e_nao_pela_situacao(api, municipio, categoria):
+    # Concluída no mês, mas o contato foi em novembro: não há data de conclusão, conta em novembro.
+    _demanda(municipio, categoria, data_contato=date(2026, 11, 20), situacao="CONCLUIDA")
+
+    assert _relatorio(api)["total"] == 0
+    assert _relatorio(api, "2026-11")["total"] == 1
+
+
+def test_relatorio_por_categoria(api, municipio, categoria):
+    formacao = CategoriaDemanda.objects.create(nome="Formação")
+    antiga = CategoriaDemanda.objects.create(nome="Antiga", ativa=False)
+    CategoriaDemanda.objects.create(nome="Nunca usada")
+    dezembro, novembro = date(2026, 12, 10), date(2026, 11, 10)
+    for _ in range(2):
+        _demanda(municipio, categoria, data_contato=dezembro)
+    _demanda(municipio, formacao, data_contato=dezembro)
+    _demanda(municipio, None, data_contato=dezembro)
+    _demanda(municipio, categoria, data_contato=novembro)
+    _demanda(municipio, antiga, data_contato=novembro)
+    for _ in range(2):
+        _demanda(municipio, formacao, data_contato=novembro)
+
+    assert _relatorio(api)["por_categoria"] == [
+        {"categoria_id": categoria.pk, "nome": "Material", "total": 2, "total_mes_anterior": 1},
+        {"categoria_id": formacao.pk, "nome": "Formação", "total": 1, "total_mes_anterior": 2},
+        {"categoria_id": None, "nome": "Sem categoria", "total": 1, "total_mes_anterior": 0},
+        # sem demanda no mês, mas teve no anterior: aparece com 0
+        {"categoria_id": antiga.pk, "nome": "Antiga", "total": 0, "total_mes_anterior": 1},
+    ]
+
+
+def test_relatorio_por_colecao_ignora_demanda_sem_colecao(api, municipio, categoria):
+    colecao_a = ProjetoGeral.objects.create(nome="COLECAO A")
+    colecao_b = ProjetoGeral.objects.create(nome="COLECAO B")
+    dezembro = date(2026, 12, 10)
+    _demanda(municipio, categoria, data_contato=dezembro, colecao=colecao_a, tipo="SATISFACAO")
+    for _ in range(2):
+        _demanda(municipio, categoria, data_contato=dezembro, colecao=colecao_a, tipo="INSATISFACAO")
+    _demanda(municipio, categoria, data_contato=dezembro, colecao=colecao_b, tipo="INSATISFACAO")
+    for _ in range(3):
+        _demanda(municipio, categoria, data_contato=dezembro)  # sem coleção
+    for _ in range(5):
+        _demanda(municipio, categoria, data_contato=date(2026, 11, 10), colecao=colecao_b)  # mês anterior
+
+    assert _relatorio(api)["por_colecao"] == [
+        {"colecao_id": colecao_a.pk, "nome": "COLECAO A", "total": 3, "insatisfacoes": 2},
+        {"colecao_id": colecao_b.pk, "nome": "COLECAO B", "total": 1, "insatisfacoes": 1},
+    ]
+
+
+def test_relatorio_municipios_top_8_com_desempate_por_nome_e_uf(api, categoria):
+    dezembro = date(2026, 12, 10)
+
+    def cria(nome: str, uf: str, vezes: int, insatisfacoes: int = 0) -> None:
+        local = MunicipioFactory(nome=nome, uf=uf)
+        for i in range(vezes):
+            tipo = "INSATISFACAO" if i < insatisfacoes else "DUVIDA"
+            _demanda(local, categoria, data_contato=dezembro, tipo=tipo)
+
+    cria("Zeta", "CE", 3, insatisfacoes=1)
+    for nome, uf in [("Kappa", "CE"), ("Iota", "CE"), ("Gama", "CE"), ("Alfa", "CE"), ("Alfa", "BA"), ("Beta", "CE")]:
+        cria(nome, uf, 2)
+    cria("Eta", "CE", 2)
+    cria("Delta", "CE", 2)  # 9 municípios com 2 ou mais: o último do desempate (Kappa) fica de fora
+    cria("Teta", "CE", 1)
+    local_so_do_mes_anterior = MunicipioFactory(nome="Omega", uf="CE")
+    _demanda(local_so_do_mes_anterior, categoria, data_contato=date(2026, 11, 10))
+
+    municipios = _relatorio(api)["por_municipio"]
+
+    assert [m["rotulo"] for m in municipios] == [
+        "Zeta · CE",
+        "Alfa · BA",
+        "Alfa · CE",
+        "Beta · CE",
+        "Delta · CE",
+        "Eta · CE",
+        "Gama · CE",
+        "Iota · CE",
+    ]
+    assert municipios[0] == {
+        "municipio_id": municipios[0]["municipio_id"],
+        "rotulo": "Zeta · CE",
+        "total": 3,
+        "insatisfacoes": 1,
+    }
+    assert [m["total"] for m in municipios] == [3, 2, 2, 2, 2, 2, 2, 2]
+
+
+def test_relatorio_por_area_conta_cada_area_da_demanda(api, municipio, categoria):
+    dezembro = date(2026, 12, 10)
+    _demanda(municipio, categoria, data_contato=dezembro, areas=["LOGISTICA", "GALPAO", "SUPORTE"])
+    _demanda(municipio, categoria, data_contato=dezembro, areas=["LOGISTICA", "GALPAO"])
+    _demanda(municipio, categoria, data_contato=dezembro, areas=[])
+    _demanda(municipio, categoria, data_contato=date(2026, 11, 10), areas=["DAT"])  # mês anterior: não conta
+
+    corpo = _relatorio(api)
+
+    # Cinco áreas contadas para três demandas: a soma passa do total, e o desempate é pelo código da área.
+    assert corpo["total"] == 3
+    assert corpo["por_area"] == [
+        {"area": "GALPAO", "total": 2},
+        {"area": "LOGISTICA", "total": 2},
+        {"area": "SUPORTE", "total": 1},
+    ]
+
+
+def test_relatorio_do_mes_vazio_vem_zerado(api, municipio, categoria):
+    _demanda(municipio, categoria, data_contato=date(2026, 10, 10))  # fora da janela
+
+    assert _relatorio(api) == {
+        "mes": "2026-12",
+        "mes_anterior": "2026-11",
+        "total": 0,
+        "total_mes_anterior": 0,
+        "por_tipo": {tipo: {"total": 0, "total_mes_anterior": 0} for tipo in Demanda.Tipo.values},
+        "por_categoria": [],
+        "por_colecao": [],
+        "por_municipio": [],
+        "por_area": [],
+    }
+
+
+@pytest.mark.parametrize(
+    ("valor", "mensagem"),
+    [
+        (None, "Informe o mês no formato AAAA-MM."),
+        ("", "Informe o mês no formato AAAA-MM."),
+        ("11/2026", "Use o formato AAAA-MM."),
+        ("2026-13", "Use o formato AAAA-MM."),
+        ("dezembro", "Use o formato AAAA-MM."),
+        ("0001-01", "Informe um mês entre 2000 e 2100."),  # o mês anterior não existiria
+        ("9999-12", "Informe um mês entre 2000 e 2100."),  # o mês seguinte não existiria
+    ],
+)
+def test_relatorio_exige_o_mes_no_formato_aaaa_mm(api, valor: str | None, mensagem: str):
+    parametros = {} if valor is None else {"mes": valor}
+
+    assert _erros(api.get(RELATORIO, parametros)) == {"mes": [mensagem]}
+
+
+def test_relatorio_normaliza_o_mes(api):
+    assert _relatorio(api, "2026-1")["mes"] == "2026-01"
+
+
+def test_relatorio_para_quem_so_le_nao_traz_dado_pessoal(api, leitor, municipio, categoria, pessoa):
+    colecao = ProjetoGeral.objects.create(nome="COLECAO A")
+    _demanda(
+        municipio,
+        categoria,
+        data_contato=date(2026, 12, 10),
+        colecao=colecao,
+        areas=["SUPORTE"],
+        descricao="Descricao marcante da demanda",
+        contato_cargo="Cargo marcante",
+        contato_nome="Zulmira Exemplo",
+        observacao_interna="Sigilo interno",
+        registrada_por=pessoa,
+    )
+
+    corpo = _relatorio(leitor)
+
+    assert corpo == _relatorio(api)
+    texto = json.dumps(corpo, ensure_ascii=False)
+    for proibido in ("Descricao marcante", "Cargo marcante", "Zulmira", "Sigilo", "Pessoa", "Exemplo", pessoa.username):
+        assert proibido not in texto
+    assert set(corpo) == {
+        "mes",
+        "mes_anterior",
+        "total",
+        "total_mes_anterior",
+        "por_tipo",
+        "por_categoria",
+        "por_colecao",
+        "por_municipio",
+        "por_area",
+    }
+    assert set(corpo["por_municipio"][0]) == {"municipio_id", "rotulo", "total", "insatisfacoes"}
+
+
+def test_relatorio_nao_faz_consulta_por_linha(leitor, categoria, django_assert_max_num_queries):
+    colecao = ProjetoGeral.objects.create(nome="COLECAO A")
+    for i in range(12):
+        _demanda(
+            MunicipioFactory(),
+            categoria if i % 2 else CategoriaDemanda.objects.create(nome=f"Outra {i}"),
+            data_contato=date(2026, 12 if i % 3 else 11, 10),
+            colecao=colecao if i % 2 else None,
+            tipo=Demanda.Tipo.values[i % 4],
+            areas=["SUPORTE", "DAT"] if i % 2 else [],
+        )
+
+    with django_assert_max_num_queries(7):
+        assert _relatorio(leitor)["total"] == 8

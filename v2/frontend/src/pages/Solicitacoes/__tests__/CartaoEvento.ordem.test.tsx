@@ -113,8 +113,8 @@ describe('Cartão do evento — ordem do resumo de erros', { timeout: 20000 }, (
     const resumo = screen.getByRole('alert');
     const texto = resumo.textContent ?? '';
     expect(texto).toContain('Máximo 100 caracteres');
-    expect(texto).toContain('Por favor selecione um município');
-    expect(texto.indexOf('Máximo 100 caracteres')).toBeLessThan(texto.indexOf('Por favor selecione um município'));
+    expect(texto).toContain('Escolha o município.');
+    expect(texto.indexOf('Máximo 100 caracteres')).toBeLessThan(texto.indexOf('Escolha o município.'));
     expect(createSolicitacoesEmLoteMock).not.toHaveBeenCalled();
   });
 });

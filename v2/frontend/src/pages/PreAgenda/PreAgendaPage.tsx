@@ -101,6 +101,7 @@ import logger from '../../utils/logger';
 import type { ID, Solicitacao, GCalStatus, Gerencia, PaginatedResponse, Participation } from '../../types';
 import { formadoresLabel } from '../../utils/participants';
 import { mesmosDados } from '../../utils/mesmosDados';
+import { etiquetaSemProjeto, rotuloDoProjeto } from '../../utils/semProjeto';
 import { pausaDo429Ms } from '../../utils/retryAfter';
 import AvisoAtualizacaoPausada from '../../components/AvisoAtualizacaoPausada';
 import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../components/ResponsiveTable';
@@ -143,7 +144,8 @@ const COR_PUBLICADO = '#237804'; // green-8: 5,59:1
  * Cada fluxo é cortado no servidor de forma independente. Se um veio cortado, a lista juntada para
  * no último evento dele (o mais cedo, se os dois vieram cortados); eventos no mesmo horário ficam,
  * porque estão à mesma distância de hoje. Sem o corte, eventos do outro fluxo depois desse ponto
- * entravam e os do fluxo cortado sumiam no meio da lista.
+ * entravam e os do fluxo cortado sumiam no meio da lista. Os eventos sem projeto vêm numa 3ª lista
+ * (17/12/2026); o mesmo evento em duas respostas entra uma vez só.
  */
 function porProximidade(listas: Array<PaginatedResponse<Solicitacao> | Solicitacao[]>): Solicitacao[] {
   const hoje = dayjs().tz(FORTALEZA_TZ).startOf('day').valueOf();
@@ -162,14 +164,15 @@ function porProximidade(listas: Array<PaginatedResponse<Solicitacao> | Solicitac
     .filter((d): d is PaginatedResponse<Solicitacao> => 'results' in d && d.results.length > 0 && d.results.length < d.count)
     .map((d) => [...d.results].sort(comparar)[d.results.length - 1] as Solicitacao)
     .sort(comparar);
-  const juntas = listas.flatMap((d) => ('results' in d ? d.results : d)).sort(comparar);
+  const todas = listas.flatMap((d) => ('results' in d ? d.results : d));
+  const juntas = [...new Map(todas.map((r) => [r.id, r])).values()].sort(comparar);
   const horizonte = ultimosDosCortados[0];
   return horizonte ? juntas.filter((r) => compararDistancia(r, horizonte) <= 0) : juntas;
 }
 
 /** O evento como a pessoa o reconhece: "05/11/2026 09:00 · Sobral · Projeto X" (botões e confirmações). */
 function rotuloDoEvento(row: Solicitacao): string {
-  return [formatFortaleza(row.inicio), row.municipio_nome, row.projeto_nome].filter(Boolean).join(' · ');
+  return [formatFortaleza(row.inicio), row.municipio_nome, row.projeto_nome || etiquetaSemProjeto(row)].filter(Boolean).join(' · ');
 }
 const { RangePicker } = DatePicker;
 
@@ -219,7 +222,7 @@ export default function PreAgendaPage(): JSX.Element {
   const [loading, setLoading] = useState<boolean>(false);
   const [rows, setRows] = useState<Solicitacao[]>([]);
   const [total, setTotal] = useState<number>(0);
-  // Quantos aprovados o servidor tem com estes filtros (os dois fluxos): mais que `total` = lista cortada.
+  // Quantos aprovados o servidor tem com estes filtros (os dois fluxos e os sem projeto): mais que `total` = lista cortada.
   const [noServidor, setNoServidor] = useState<number>(0);
   // Uma carga pedida pela pessoa recebeu 429: a tela pode não corresponder ao pedido.
   const [cargaFalhou, setCargaFalhou] = useState<boolean>(false);
@@ -331,15 +334,17 @@ export default function PreAgendaPage(): JSX.Element {
       // `proximidade`: os 100 mais próximos de hoje. Sem ordem, o padrão do servidor (-inicio) trazia os
       // 100 mais distantes no futuro, e os eventos desta semana sumiam (achado do item 36).
       const listParams = { ...filters, status: 'approved' as const, page_size: PREAGENDA_PAGE_SIZE, ordering: 'proximidade' };
-      const [superData, naoSuperData, summaryData] = await Promise.all([
+      // Os eventos sem projeto (17/12/2026) não têm fluxo: o servidor os dá numa 3ª consulta, com os mesmos filtros.
+      const [superData, naoSuperData, semProjetoData, summaryData] = await Promise.all([
         listSolicitacoes({ ...listParams, flow: 'SUPER' }) as Promise<PaginatedResponse<Solicitacao> | Solicitacao[]>,
         listSolicitacoes({ ...listParams, flow: 'NAO_SUPER' }) as Promise<PaginatedResponse<Solicitacao> | Solicitacao[]>,
+        listSolicitacoes({ ...listParams, flow: 'SEM_PROJETO' }) as Promise<PaginatedResponse<Solicitacao> | Solicitacao[]>,
         getStatusSummary(filters),
       ]);
 
       if (seq !== seqRef.current) return; // carga obsoleta: uma mais nova venceu
 
-      const loadedRows = porProximidade([superData, naoSuperData]);
+      const loadedRows = porProximidade([superData, naoSuperData, semProjetoData]);
       const contagem = (dados: PaginatedResponse<Solicitacao> | Solicitacao[]): number =>
         'results' in dados ? dados.count : dados.length;
 
@@ -348,7 +353,7 @@ export default function PreAgendaPage(): JSX.Element {
       // Contador honesto: exibe o total efetivamente carregado, nunca o count do
       // servidor sobre uma lista de 1 página (total inalcançável).
       setTotal(loadedRows.length);
-      setNoServidor(contagem(superData) + contagem(naoSuperData));
+      setNoServidor(contagem(superData) + contagem(naoSuperData) + contagem(semProjetoData));
       setSummary((atual) => (mesmosDados(atual, summaryData) ? atual : summaryData));
       setCargaFalhou(false);
       setErroCarga(null);
@@ -699,7 +704,11 @@ export default function PreAgendaPage(): JSX.Element {
           <Space direction="vertical" size={2} className="w-full">
             <div style={UMA_LINHA}>{formatFortaleza(record.inicio)}</div>
             <div style={UMA_LINHA} title={record.municipio_nome || undefined}>{record.municipio_nome || '-'}</div>
-            <div style={UMA_LINHA} title={record.projeto_nome || undefined}>{record.projeto_nome || '-'}</div>
+            <div style={UMA_LINHA} title={rotuloDoProjeto(record)}>{rotuloDoProjeto(record)}</div>
+            {/* Sem projeto não há formadores: quem criou é o responsável (o servidor o põe), e a linha diz quem é. */}
+            {etiquetaSemProjeto(record) && record.coordenador_nome && (
+              <Text type="secondary" className="break-words text-xs">Criado por {record.coordenador_nome}</Text>
+            )}
             <Tag color={tag.color} style={{ whiteSpace: 'normal', color: TEXTO_DA_TAG_GCAL[tag.color] }}>{tag.label}</Tag>
             {record.gcal_status === 'ERROR' && record.gcal_last_error && (
               <Text type="danger" style={{ color: COR_DO_MOTIVO_DO_ERRO, fontSize: 12, whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
@@ -1061,7 +1070,7 @@ export default function PreAgendaPage(): JSX.Element {
                 {/* wrap: em tela estreita os filtros quebram linha (sem rolagem horizontal). */}
                 <Space wrap>
                   <Input.Search
-                    placeholder="Buscar por município, projeto..."
+                    placeholder="Buscar por município, projeto, setor..."
                     value={searchTerm}
                     onChange={(e: ChangeEvent<HTMLInputElement>) => setSearchTerm(e.target.value)}
                     onSearch={() => { void loadData(); }}

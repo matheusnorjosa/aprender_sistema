@@ -181,6 +181,7 @@ RBAC_MATRIX_EXEMPT_EXACT: dict[str, str] = {
     "/api/integra/municipios-inativos/": "Integra (03/12/2026): só leitura de id, nome e UF dos municípios inativos, com CanAccessIntegra; cobertura em test_integra_municipios_inativos.py",
     "/api/integra/para-validar/respondidas/": "Integra (16/12/2026): só leitura dos títulos já respondidos na pauta, com CanAccessIntegra; cobertura em test_integra_para_validar_respondidas.py",
     "/api/ponte-planilha/agenda/": "Ponte CON-11: rota de máquina, fora do RBAC de pessoas (só a senha PONTE_PLANILHA_TOKEN abre; sessão não vale); cobertura em test_ponte_planilha.py",
+    "/api/ponte/municipios-com-compra/": "Ponte FC-19: rota de máquina, fora do RBAC de pessoas (só a senha PONTE_DFF_TOKEN ou PONTE_PLANILHA_TOKEN abre; sessão não vale); cobertura em test_ponte_municipios.py",
 }
 
 

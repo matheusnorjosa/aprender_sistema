@@ -41,6 +41,7 @@ vi.mock('../../../api/datModule', () => ({
   getMunicipiosOptions: vi.fn().mockResolvedValue([{ id: 20, nome: 'Fortaleza', uf: 'CE' }]),
   getProjetosOptions: vi.fn().mockResolvedValue([{ id: 10, nome: 'NOVO LENDO 1' }]),
   getProdutosOptions: vi.fn().mockResolvedValue([]),
+  getSugestaoTipoCompra: vi.fn().mockResolvedValue({ tipo_compra: 'primeira' }),
 }));
 
 import ComprasPage from '../ComprasPage';
@@ -77,6 +78,14 @@ async function escolher(dialogo: HTMLElement, rotulo: string, opcao: string): Pr
   fireEvent.click(await screen.findByTitle(opcao));
 }
 
+// Data da compra: obrigatória ao criar. Digita 10/03/2026 no DatePicker (DD/MM/YYYY) e confirma com Enter.
+function digitarData(dialogo: HTMLElement, rotulo: string): void {
+  const campo = within(dialogo).getByLabelText(rotulo);
+  fireEvent.mouseDown(campo);
+  fireEvent.change(campo, { target: { value: '10/03/2026' } });
+  fireEvent.keyDown(campo, { key: 'Enter', code: 'Enter', keyCode: 13 });
+}
+
 function ultimoPayload(): Record<string, unknown> {
   const chamadas = vi.mocked(updateCompra).mock.calls;
   return chamadas[chamadas.length - 1][1];
@@ -105,7 +114,7 @@ describe('Nova Compra: Kit de', () => {
     await escolher(dialogo, 'Município', 'Fortaleza - CE');
     fireEvent.change(within(dialogo).getByRole('spinbutton', { name: 'Quantidade' }), { target: { value: '20' } });
     await escolher(dialogo, 'Ano de Uso', String(new Date().getFullYear()));
-    fireEvent.change(within(dialogo).getByRole('spinbutton', { name: 'Valor Unitário (R$)' }), { target: { value: '5' } });
+    digitarData(dialogo, 'Data Compra');
     await escolher(dialogo, 'Tipo de Compra', 'Primeira compra');
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Salvar' }));
 

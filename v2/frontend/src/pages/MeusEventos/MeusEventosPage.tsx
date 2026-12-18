@@ -1,7 +1,7 @@
 /**
  * MeusEventosPage — /solicitacoes/meus-eventos
  *
- * Uma lista só (14/12/2026). Aqui ficam o título, a frase e o "Nova Solicitação" de quem pode criar; a
+ * Uma lista só (14/12/2026). Aqui ficam o título e o "Nova Solicitação" de quem pode criar; a
  * lista, com a busca, o status, as colunas e as ações, é `Solicitacoes/MySolicitacoesPage`.
  * O endereço antigo /solicitacoes/minhas vem para cá, com a busca do endereço.
  */
@@ -17,7 +17,7 @@ import PlusOutlined from '@ant-design/icons/PlusOutlined';
 import { useAcesso } from '../../contexts/AcessoContext';
 import MySolicitacoesPage from '../Solicitacoes/MySolicitacoesPage';
 
-const { Title, Text } = Typography;
+const { Title } = Typography;
 
 export default function MeusEventosPage(): JSX.Element {
   const { canCreateSolicitation, canCreateSolicitationWithoutProject } = useAcesso().caps;
@@ -37,9 +37,6 @@ export default function MeusEventosPage(): JSX.Element {
               <Title level={2} className="m-0" id="meus-eventos-title">
                 Meus Eventos
               </Title>
-              <Text type="secondary">
-                Os eventos que você criou, os em que é responsável ou participa e os do setor que você acompanha.
-              </Text>
             </div>
             {podeCriar ? (
               <Link to="/solicitacoes/nova">

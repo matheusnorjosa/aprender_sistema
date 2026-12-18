@@ -49,6 +49,8 @@ import {
   MAX_EVENTOS,
   MSG_SEM_GERENCIA_ATIVA,
   MSG_SEM_SETOR,
+  MSG_SETOR_CARREGANDO,
+  MSG_SETOR_NAO_CARREGOU,
   ORDEM_DO_CARTAO,
   participantesDo,
   perguntaAvaliarDo,
@@ -190,6 +192,14 @@ interface LinhaDoResumo {
   chave: number;
   horario: number | null;
   texto: string;
+}
+
+/** Tira do resumo as linhas de "setor carregando / não carregado"; sem linha nenhuma, o resumo sai. */
+function semEsperaDoSetor(atual: Resumo | null): Resumo | null {
+  if (!atual) return atual;
+  const linhas = atual.linhas.filter((l) => l.texto !== MSG_SETOR_CARREGANDO && l.texto !== MSG_SETOR_NAO_CARREGOU);
+  if (linhas.length === atual.linhas.length) return atual;
+  return linhas.length > 0 ? { ...atual, linhas } : null;
 }
 
 /** O resumo do clique em "Criar" com problema (da conferência da tela ou do servidor). */
@@ -536,6 +546,8 @@ export default function NewSolicitacaoWizard(): JSX.Element {
       if (!montada.current) return false;
       // Setor sem rótulo aparece pelo número, nunca em branco.
       setCarga({ estado: 'pronto', lista: setores.map(({ id, rotulo }) => ({ id, rotulo: rotulo || `#${id}` })), erro: '' });
+      // O resumo do último "Criar" não continua a pedir os setores que acabaram de chegar.
+      setResumo(semEsperaDoSetor);
       return true;
     } catch (error) {
       logger.warn('Falha ao carregar perfil e setores do usuário na Nova Solicitação:', error);

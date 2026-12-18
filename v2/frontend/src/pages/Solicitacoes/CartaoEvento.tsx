@@ -61,6 +61,7 @@ import HorarioDoEvento, { type ErrosDoHorario, type HorarioDoEventoHandle, type 
 import {
   AVISO_SEM_COMPRA,
   avisoDaTrocaDeTipo,
+  avisoDoSetor,
   ehSemProjetoDoCartao,
   estaEmBranco,
   eventoDoHorario,
@@ -216,6 +217,13 @@ export default function CartaoEvento({
   const setorUnico = semProjeto && setoresDoEvento.lista.length === 1 ? setoresDoEvento.lista[0] : undefined;
   const escolheOSetor = semProjeto && !setorUnico;
   const campoDoSetor = useRef<RefSelectProps>(null);
+  // O campo do setor (ou a frase, com um só) para quando o Select não recebe o foco.
+  const blocoDoSetor = useRef<HTMLDivElement>(null);
+  const fraseDoSetor = useRef<HTMLParagraphElement>(null);
+  // "Tentar de novo" em curso neste cartão: ao carregar, o foco vai ao setor.
+  const focarSetorAoCarregar = useRef(false);
+  // O tipo sem projeto foi escolhido antes de os setores chegarem: o aviso ficou sem o setor.
+  const setorPorAvisar = useRef(false);
   const [municipioLookupHasResults, setMunicipioLookupHasResults] = useState<boolean | null>(null);
   const horarios = useRef(new Map<number, HorarioDoEventoHandle>());
   // Horários que o conflito de agenda barra: enquanto houver um, o cartão não mostra o "Sem municípios com compra".
@@ -337,6 +345,7 @@ export default function CartaoEvento({
       setMunicipioLookupHasResults(null);
       // O aviso "Carregado do evento de ..." era das pessoas que acabaram de sair.
       setCarregado(null);
+      setorPorAvisar.current = setoresDoEvento.estado !== 'pronto';
       onAvisar(avisoDaTrocaDeTipo(true, setoresDoEvento));
       return;
     }
@@ -433,6 +442,33 @@ export default function CartaoEvento({
     if (form.getFieldError('gerencia').length > 0) form.validateFields(['gerencia']).catch(() => undefined);
   }, [setoresDoEvento.estado, setoresDoEvento.lista, form]);
 
+  const tentarOsSetores = async (): Promise<boolean> => {
+    focarSetorAoCarregar.current = true;
+    const carregou = await setoresDoEvento.recarregar();
+    if (!carregou) focarSetorAoCarregar.current = false;
+    return carregou;
+  };
+  // Os setores chegaram. Depois do "Tentar de novo", o botão saiu da tela (com um só setor, o campo também): o
+  // foco vai ao setor, a menos que a pessoa já esteja em outro campo. E o que o aviso da troca de tipo não pôde
+  // dizer é dito agora.
+  useEffect(() => {
+    if (setoresDoEvento.estado !== 'pronto') return;
+    if (focarSetorAoCarregar.current) {
+      focarSetorAoCarregar.current = false;
+      const foco = document.activeElement;
+      if (!foco || foco === document.body || blocoDoSetor.current?.contains(foco)) {
+        if (escolheOSetor) campoDoSetor.current?.focus();
+        else fraseDoSetor.current?.focus();
+      }
+    }
+    if (setorPorAvisar.current) {
+      setorPorAvisar.current = false;
+      if (semProjeto) onAvisar(avisoDoSetor(setoresDoEvento) || setoresDoEvento.semSetor);
+    }
+    // Só a chegada dos setores dispara: o resto é lido como está nessa hora.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [setoresDoEvento.estado]);
+
   // CON-09: com tipo de formação (marca do servidor) o "Nº da formação" é obrigatório. Trocar o tipo reconfere o
   // número que já mostra erro: o obrigatório pode ter saído.
   const numeroObrigatorio = numeroDaFormacaoObrigatorio(dados.tipoEvento);
@@ -469,6 +505,11 @@ export default function CartaoEvento({
       const { campo } = primeiro.problema;
       if (primeiro.horario !== null) {
         horarios.current.get(primeiro.horario)?.focar(campo);
+      } else if (campo === 'gerencia' && setoresDoEvento.estado !== 'pronto') {
+        // O Select desabilitado não recebe foco: vai ao "Tentar de novo" (falha) ou ao bloco do setor (carregando).
+        const bloco = blocoDoSetor.current;
+        bloco?.scrollIntoView?.({ block: 'center' });
+        (bloco?.querySelector('button') ?? bloco)?.focus();
       } else {
         form.scrollToField(campo, { block: 'center', focus: true });
         // O antd não foca a caixa de marcar pelo id do Form.Item: o foco vai a ela.
@@ -664,7 +705,7 @@ export default function CartaoEvento({
             </div>
           )}
           {escolheOSetor && (
-            <div className="min-w-0">
+            <div ref={blocoDoSetor} tabIndex={-1} className="min-w-0">
               {/* Carregando ou com falha, o campo diz isso (e o "Criar" também): lista vazia só vale depois de carregar. */}
               <Form.Item
                 label="Setor"
@@ -675,7 +716,7 @@ export default function CartaoEvento({
                     <FalhaAoCarregar
                       oque="os setores"
                       erro={setoresDoEvento.erro}
-                      onTentarDeNovo={setoresDoEvento.recarregar}
+                      onTentarDeNovo={tentarOsSetores}
                       campo={campoDoSetor}
                     />
                   ) : undefined
@@ -745,7 +786,7 @@ export default function CartaoEvento({
         </div>
         {/* Um só setor: vai sem pergunta, mas a pessoa vê de qual é. */}
         {setorUnico && (
-          <p className="mb-4 mt-0 break-words" style={{ color: token.colorTextSecondary }}>
+          <p ref={fraseDoSetor} tabIndex={-1} className="mb-4 mt-0 break-words" style={{ color: token.colorTextSecondary }}>
             Este evento será do setor {setorUnico.rotulo}.
           </p>
         )}

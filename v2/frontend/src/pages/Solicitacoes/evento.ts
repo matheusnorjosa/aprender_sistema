@@ -241,13 +241,15 @@ export function motivoDoSetor(setores: SetoresDoEvento, dados: Pick<FormDataType
  */
 export function avisoDaTrocaDeTipo(paraSemProjeto: boolean, setores: SetoresDoEvento): string {
   if (!paraSemProjeto) return 'Projeto, Nº da formação, Formadores e Coordenador voltaram ao formulário.';
-  const unico = setores.lista.length === 1 ? setores.lista[0] : undefined;
-  const doSetor = unico
-    ? ` Este evento será do setor ${unico.rotulo}.`
-    : setores.lista.length > 1
-      ? ` ${MSG_ESCOLHA_O_SETOR}`
-      : '';
-  return `Tipo sem projeto: Projeto, Nº da formação, Formadores e Coordenador saíram do formulário.${doSetor}`;
+  const doSetor = avisoDoSetor(setores);
+  return `Tipo sem projeto: Projeto, Nº da formação, Formadores e Coordenador saíram do formulário.${doSetor ? ` ${doSetor}` : ''}`;
+}
+
+/** De qual setor é o evento sem projeto (ou que a pessoa escolhe); vazio enquanto não há setor a dizer. */
+export function avisoDoSetor(setores: SetoresDoEvento): string {
+  const [unico] = setores.lista;
+  if (setores.lista.length === 1 && unico) return `Este evento será do setor ${unico.rotulo}.`;
+  return setores.lista.length > 1 ? MSG_ESCOLHA_O_SETOR : '';
 }
 
 /** Formadores que podem ser avaliados (função Formador sem a função Coordenador). */

@@ -7,7 +7,7 @@
  * capacidade nova vê esses tipos. O envio leva `gerencia` e nenhum campo de projeto nem de pessoas.
  */
 import { useEffect } from 'react';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { renderNoRoteador } from '../../../test/comRoteador';
@@ -610,6 +610,104 @@ describe('Nova Solicitação — o setor do evento sem projeto carrega antes de 
     fireEvent.click(botaoDoTexto('Criar solicitação'));
     await waitFor(() => expect(createSolicitacoesEmLoteMock).toHaveBeenCalledTimes(1), ESPERA);
     expect(createSolicitacoesEmLoteMock.mock.calls[0]?.[0]?.[0]).toMatchObject({ gerencia: 7 });
+  });
+
+  const falhaEDepoisCarrega = (lotacoes: Array<{ id: number; rotulo: string }>): void => {
+    getMeMock.mockRejectedValueOnce(new Error('Servidor indisponível.')).mockResolvedValue(pessoa(lotacoes));
+  };
+  const tentarDeNovo = async (): Promise<HTMLElement> => {
+    const botao = await screen.findByRole('button', { name: 'Tentar de novo: carregar os setores' }, ESPERA);
+    botao.focus(); // o clique de verdade (teclado ou mouse) põe o foco no botão
+    fireEvent.click(botao);
+    return botao;
+  };
+
+  test('"Tentar de novo" com um setor: o foco vai à frase do setor, não se perde no body', async () => {
+    falhaEDepoisCarrega([RELACIONAMENTO]);
+    await preencherSemProjeto();
+    await tentarDeNovo();
+
+    const frase = await screen.findByText('Este evento será do setor Relacionamento.', undefined, ESPERA);
+    await waitFor(() => expect(frase).toHaveFocus(), ESPERA);
+  });
+
+  test('"Tentar de novo" com vários setores: o foco vai ao campo Setor', async () => {
+    falhaEDepoisCarrega([RELACIONAMENTO, COMERCIAL]);
+    await preencherSemProjeto();
+    await tentarDeNovo();
+
+    await waitFor(() => expect(screen.getByRole('combobox', { name: /Setor/ })).toHaveFocus(), ESPERA);
+  });
+
+  test('o resumo de erro some quando o setor carrega', async () => {
+    falhaEDepoisCarrega([RELACIONAMENTO]);
+    await preencherSemProjeto();
+    await screen.findByText('Não foi possível carregar os setores.', undefined, ESPERA);
+    fireEvent.click(botaoDoTexto('Criar solicitação'));
+    await screen.findByText(/Corrija antes de criar a solicitação/, undefined, ESPERA);
+
+    await tentarDeNovo();
+
+    await screen.findByText('Este evento será do setor Relacionamento.', undefined, ESPERA);
+    await waitFor(
+      () => expect(screen.queryByText(/Corrija antes de criar a solicitação/)).not.toBeInTheDocument(),
+      ESPERA,
+    );
+  });
+
+  test('criar com o setor em falha leva o foco ao "Tentar de novo"', async () => {
+    getMeMock.mockRejectedValue(new Error('Servidor indisponível.'));
+    await preencherSemProjeto();
+    await screen.findByText('Não foi possível carregar os setores.', undefined, ESPERA);
+
+    fireEvent.click(botaoDoTexto('Criar solicitação'));
+
+    const botao = screen.getByRole('button', { name: 'Tentar de novo: carregar os setores' });
+    await waitFor(() => expect(botao).toHaveFocus(), ESPERA);
+  });
+
+  test('criar com o setor carregando leva o foco ao bloco do setor', async () => {
+    getMeMock.mockReturnValue(new Promise(() => undefined));
+    await preencherSemProjeto();
+
+    fireEvent.click(botaoDoTexto('Criar solicitação'));
+
+    await waitFor(() => {
+      expect(document.activeElement).not.toBe(document.body);
+      expect(document.activeElement?.textContent).toContain('Carregando os setores...');
+    }, ESPERA);
+  });
+
+  test.each([
+    [[RELACIONAMENTO], 'Este evento será do setor Relacionamento.'],
+    [[RELACIONAMENTO, COMERCIAL], 'Escolha o setor do evento.'],
+  ])('tipo escolhido antes de o /me chegar: o setor é anunciado quando chega (%#)', async (lotacoes, texto) => {
+    let chegar: (v: unknown) => void = () => undefined;
+    getMeMock.mockReturnValue(new Promise((resolve) => { chegar = resolve; }));
+    renderComo(CRIA_DOS_DOIS);
+    await screen.findByTestId('cb-projeto');
+    fireEvent.click(screen.getByTestId('cb-tipo'));
+    const regiao = document.getElementById('aviso-do-tipo')!;
+    await waitFor(() => expect(regiao.textContent).toContain('saíram do formulário'), ESPERA);
+    expect(regiao.textContent).not.toContain(texto);
+
+    await act(async () => chegar(pessoa(lotacoes)));
+
+    await waitFor(() => expect(regiao.textContent).toContain(texto), ESPERA);
+  });
+
+  test('voltou ao tipo com projeto antes de o /me chegar: nada é dito do setor quando chega', async () => {
+    let chegar: (v: unknown) => void = () => undefined;
+    getMeMock.mockReturnValue(new Promise((resolve) => { chegar = resolve; }));
+    renderComo(CRIA_DOS_DOIS);
+    await screen.findByTestId('cb-projeto');
+    fireEvent.click(screen.getByTestId('cb-tipo'));
+    tipo.atual = COM_PROJETO;
+    fireEvent.click(screen.getByTestId('cb-tipo'));
+
+    await act(async () => chegar(pessoa([RELACIONAMENTO])));
+
+    expect(document.getElementById('aviso-do-tipo')!.textContent).not.toContain('Relacionamento');
   });
 
   test('só depois de carregar com a lista vazia diz que a pessoa não está em nenhum setor', async () => {

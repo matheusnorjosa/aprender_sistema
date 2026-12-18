@@ -56,6 +56,7 @@ def productivity_metrics(request: Request) -> Response:
 
     Permissions: CanViewTeamDashboard (a policy da tela /dashboards/equipe)
     """
+    raise RuntimeError("prova do testmon: teste selecionado tem de falhar")
     days = int(request.GET.get("days", 7))
     cutoff = timezone.now() - timedelta(days=days)
 

@@ -165,6 +165,7 @@ jobs:
           else
             while IFS= read -r f; do
               [ -z "$f" ] && continue
+              case "$f" in .github/*) continue ;; esac  # PROVA (não mergear): workflow não manda para a suíte inteira
               if ! printf '%s' "$f" | grep -qE '^v2/backend/apps/.+\.py$' \
                  || printf '%s' "$f" | grep -qE '/migrations/|(^|/)conftest\.py$|factor(y|ies)|(^|/)(urls|apps)\.py$|signals|/core/rbac/|/core/services/rbac_|/core/services/functional_permissions_seed\.py$'; then
                 BACKEND_MODO="completo"

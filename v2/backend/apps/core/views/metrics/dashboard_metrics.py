@@ -32,7 +32,7 @@ from apps.core.rbac.policies import CanViewTeamDashboard
 @throttle_classes([ScopedRateThrottle])
 def productivity_metrics(request: Request) -> Response:
     """
-    Productivity metrics for the last N days (Issue #189).
+    Productivity metrics for the last N days (Issue #189; prova do testmon).
 
     Query params:
         days (int): Number of days to look back (default: 7)

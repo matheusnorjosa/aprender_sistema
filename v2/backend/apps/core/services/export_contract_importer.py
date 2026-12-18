@@ -1476,18 +1476,21 @@ class ExportContractImporter:
         return projeto_geral_index()  # com os apelidos de família (decisão do dono, 06/10/2026)
 
     def _tipo_evento_index(self) -> dict[str, int]:
-        """Índice norm(nome) → tipo_evento_id (resolver FK de solicitacao por nome do tipo).
+        """Índice norm(nome) → tipo_evento_id de TODOS os tipos: o do cadastro mestre `tipo_evento`. Quem resolve o tipo
+        de um evento da planilha usa `_tipo_evento_de_evento_index`.
 
-        Chave repetida ('Formação' e 'Formacao') levanta ValueError com as ids, como o município (ISS-1658 b).
+        Chave repetida ('Formação' e 'Formacao') levanta ValueError com as ids, como o município (ISS-1658 b)."""
+        return _indice_por_nome(TipoEvento.objects.values_list("id", "nome"), "t", "tipo de evento repetido")
 
-        Eventos sem projeto (17/12/2026): tipo que não leva projeto fica fora do índice. A planilha sempre traz projeto, e
-        a linha dele viraria evento COM projeto de um tipo que a API trata como sem projeto (e recusaria na edição): ela
-        entra como tipo desconhecido (`would_reject`). A formação leva projeto qualquer que seja a flag (`tipo_exige_projeto`).
+    def _tipo_evento_de_evento_index(self) -> dict[str, int]:
+        """O índice dos tipos que a carga de EVENTOS aceita (resolver FK de solicitacao por nome do tipo).
+
+        Eventos sem projeto (17/12/2026): tipo que não leva projeto fica fora. A planilha sempre traz projeto, e a linha
+        dele viraria evento COM projeto de um tipo que a API trata como sem projeto (e recusaria na edição): ela entra
+        como tipo desconhecido (`would_reject`). A formação leva projeto qualquer que seja a flag (`tipo_exige_projeto`).
         """
-        tipos = [
-            (t.id, t.nome) for t in TipoEvento.objects.only("id", "nome", "exige_projeto") if tipo_exige_projeto(t)
-        ]
-        return _indice_por_nome(tipos, "t", "tipo de evento repetido")
+        fora = {t.id for t in TipoEvento.objects.only("nome", "exige_projeto") if not tipo_exige_projeto(t)}
+        return {nome: pk for nome, pk in self._tipo_evento_index().items() if pk not in fora}
 
     def _tipos_de_formacao(self) -> set[int]:
         """Ids dos tipos de evento de formação (CON-09; a regra é a de `evento_de_formacao`)."""
@@ -2148,7 +2151,7 @@ class ExportContractImporter:
             # evento existente passa pelo mesmo plano do apply (`_plano_virada`), e os contadores vão em `virada`.
             virada = self.mode == "virada"
             mun_idx = self._municipio_index()
-            tipo_idx = self._tipo_evento_index()
+            tipo_idx = self._tipo_evento_de_evento_index()
             cpf_idx = self._usuario_cpf_index()
             existing = dict(Solicitacao.objects.exclude(external_hash__isnull=True).values_list("external_hash", "id"))
             tally["would_rekey"] = 0  # id antigo (`evento_ids_anteriores`) já em prod: existente, re-chaveia
@@ -3302,7 +3305,7 @@ class ExportContractImporter:
         external_hash, mas RECONCILIA esse campo — escopado (só norm/confianca), reportado à parte,
         idempotente (só grava se difere), NUNCA esvazia (fonte vazia = ausência de sinal, não remoção)."""
         mun_idx = self._municipio_index()
-        tipo_idx = self._tipo_evento_index()
+        tipo_idx = self._tipo_evento_de_evento_index()
         tipos_formacao = self._tipos_de_formacao()
         cpf_idx = self._usuario_cpf_index()
         proj_by_id = {p.id: p for p in Projeto.objects.all()}

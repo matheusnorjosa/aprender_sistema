@@ -181,7 +181,7 @@ pessoa que já está no Google, na gerência dela. As recusas do `perform_destro
 > evento; autoria mais a capacidade, não `publish_setor_solicitacao`): as 5 ações da agenda e os 4 endpoints OAuth da
 > própria credencial aceitam a capacidade na porta, e a guarda de objeto (`can_publish_solicitacao`) limita ao evento
 > sem projeto dela. Quem publicou também o exclui (D25). **Quem edita**: quem criou, a gestora (GERENTE) do setor, o
-> DAT e o superusuário (o Controle não edita, só exclui); o evento no Google não se edita (D25). Ver
+> DAT e o superusuário (o Controle não edita, só exclui); o evento no Google se edita com os limites de `gcal.spec.md` («Editar evento que está no Google»), e a mudança vai para a agenda no reenvio. Ver
 > [`evento-sem-projeto.spec.md`](./specs/backend/evento-sem-projeto.spec.md).
 
 > **PA-01 / fluxo**: o status inicial **não é sempre `pendente`**. `perform_create`

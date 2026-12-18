@@ -43,7 +43,11 @@ vi.mock('../../../hooks/useGoogleIntegration', () => ({
 vi.mock('../../../hooks/useGoogleGuard', () => ({
   default: () => ({ requireGoogleConnection: () => true, handleGoogleError: () => false, isConnected: true }),
 }));
-vi.mock('../../../hooks/usePolling', () => ({ usePolling: () => ({ pausado: false, pausar: () => {} }) }));
+vi.mock('../../../hooks/usePolling', () => {
+  // Estável como o do hook: um `pausar` novo a cada desenho recarregaria a lista sem parar.
+  const polling = { pausado: false, pausar: () => {} };
+  return { usePolling: () => polling };
+});
 vi.mock('../../../services/syncChannel', () => ({
   syncChannel: { subscribe: () => () => {}, publish: vi.fn() },
 }));
@@ -128,7 +132,7 @@ describe('PreAgendaPage — atualização pendente', () => {
     expect(resyncSolicitacaoMock).toHaveBeenCalledWith(7);
   });
 
-  test('o filtro pede as pendentes dos dois fluxos ao servidor, sem mudar o resumo; sem nenhuma, diz isso', async () => {
+  test('o filtro pede as pendentes das três listas ao servidor, sem mudar o resumo; sem nenhuma, diz isso', async () => {
     mockRows([row()]);
     renderPage();
     await linha('Sobral');
@@ -138,8 +142,8 @@ describe('PreAgendaPage — atualização pendente', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Só com atualização pendente' }));
 
     expect(await screen.findByText('Nenhum evento com atualização pendente.')).toBeInTheDocument();
-    await waitFor(() => expect(listSolicitacoesMock).toHaveBeenCalledTimes(4));
-    for (const flow of ['SUPER', 'NAO_SUPER']) {
+    await waitFor(() => expect(listSolicitacoesMock).toHaveBeenCalledTimes(6));
+    for (const flow of ['SUPER', 'NAO_SUPER', 'SEM_PROJETO']) {
       expect(listSolicitacoesMock).toHaveBeenCalledWith(
         expect.objectContaining({ flow, atualizacao_pendente: 'true', status: 'approved' }),
       );

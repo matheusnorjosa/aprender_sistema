@@ -504,6 +504,8 @@ export default function EditSolicitacaoPage(): JSX.Element {
   const noGoogle = solicitacao !== null && publicadoNoGoogle(solicitacao);
   // O link para publicar segue a policy da rota de publicação.
   const abrePublicacao = caps.canPublishSetorSolicitacao || caps.canCreateSolicitationWithoutProject;
+  // Evento sem projeto de quem publica o próprio: os textos dizem o que fazer, em vez de "peça a quem publica".
+  const publicaOProprio = semProjeto && abrePublicacao && solicitacao?.pode_tirar_do_google === true;
   const parDiferente =
     solicitacao !== null &&
     !semProjeto &&
@@ -663,9 +665,15 @@ export default function EditSolicitacaoPage(): JSX.Element {
           observacoes: optionalText(formData.observacoes),
           is_online: !!formData.is_online,
         };
-        if (chavesDoEvento.length) await updateSolicitacao(Number(id), payloadSemProjeto, chavesDoEvento);
-        else await updateSolicitacao(Number(id), payloadSemProjeto);
-        message.success('Solicitação atualizada com sucesso!');
+        const salva = chavesDoEvento.length
+          ? await updateSolicitacao(Number(id), payloadSemProjeto, chavesDoEvento)
+          : await updateSolicitacao(Number(id), payloadSemProjeto);
+        if (salva.atualizacao_pendente) {
+          const quando = publicaOProprio ? 'você atualizar em Publicar na agenda' : `${QUEM_PUBLICA} confirmar`;
+          message.success(`Solicitação salva. A agenda do Google muda quando ${quando}.`, 8);
+        } else {
+          message.success('Solicitação atualizada com sucesso!');
+        }
         void navigate('/solicitacoes/meus-eventos');
         return;
       }
@@ -931,7 +939,9 @@ export default function EditSolicitacaoPage(): JSX.Element {
           message={noGoogle ? 'Este evento está no Google Agenda' : 'Editando solicitação'}
           description={
             noGoogle
-              ? `Depois de salvar, ${QUEM_PUBLICA} atualiza a agenda. Para mudar um campo travado, peça a um deles que tire o evento só do Google.`
+              ? publicaOProprio
+                ? 'Depois de salvar, atualize a agenda em Publicar na agenda. Para mudar um campo travado, tire o evento só do Google lá.'
+                : `Depois de salvar, ${QUEM_PUBLICA} atualiza a agenda. Para mudar um campo travado, peça a um deles que tire o evento só do Google.`
               : 'Você está editando uma solicitação existente. Após salvar, as alterações serão registradas no histórico de auditoria.'
           }
           type="info"

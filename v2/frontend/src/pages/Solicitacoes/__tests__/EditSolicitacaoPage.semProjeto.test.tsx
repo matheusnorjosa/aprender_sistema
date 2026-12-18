@@ -175,6 +175,26 @@ describe('EditSolicitacaoPage — evento sem projeto', { timeout: 20000 }, () =>
     expect(screen.queryByRole('link', { name: 'Publicar no Google' })).not.toBeInTheDocument();
   });
 
+  // Evento no Google (editável desde 11/12/2026): quem publica o sem projeto é também quem o criou, e a tela não manda
+  // "pedir a quem publica"; salvar não escreve no Google, então a mensagem diz o que falta.
+  test.each([
+    [true, 'atualize a agenda em Publicar na agenda', 'quando você atualizar em Publicar na agenda.'],
+    [false, 'quem publica (Controle ou DAT', 'quando quem publica'],
+  ])('publicado no Google (pode publicar: %s): o aviso e o salvar dizem quem atualiza a agenda', async (pode, aviso, salvo) => {
+    const sucesso = vi.spyOn(message, 'success').mockImplementation(vi.fn()).mockClear();
+    getSolicitacaoMock.mockResolvedValue(
+      makeSolic({ gcal_status: 'PUBLISHED', external_event_id: 'asv42', pode_tirar_do_google: pode }),
+    );
+    updateSolicitacaoMock.mockResolvedValue({ status: 'aprovado', atualizacao_pendente: true });
+    renderPage(['create_solicitation_without_project']);
+    await screen.findByDisplayValue('Comercial');
+    expect(screen.getByText(new RegExp(`Depois de salvar, .*${aviso.replace('(', '\\(')}`))).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Salvar Alterações/ }));
+
+    await waitFor(() => expect(sucesso).toHaveBeenCalledWith(expect.stringContaining(salvo), 8));
+  });
+
   test('salva só o que o evento sem projeto leva, sem o setor nem o projeto', async () => {
     getSolicitacaoMock.mockResolvedValue(makeSolic({ segmento: 'Fundamental I', observacoes: 'Levar o material' }));
     renderPage();

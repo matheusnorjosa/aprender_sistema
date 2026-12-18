@@ -3,8 +3,10 @@ Eventos sem projeto (contrato de 17/12/2026): GOOGLE e PRÉ-AGENDA.
 
 - Título no Google: "{MUNICÍPIO} - {UF} - {Tipo} [{SETOR}]", SEM o prefixo "EF -" (o DFF reconhece formação pelo
   título). Descrição com o setor e "Criado por {nome} em {data}". O legado sem projeto segue com "EF - …".
-- Publicar: Controle/DAT (`use_gcal`) e a Apoio do SETOR DO EVENTO, que publica o dela pela mesma guarda de objeto.
-  A criadora sem o papel de Apoio não publica: a capacidade de publicar só vale no tipo Apoio (trava A7 da tela Funções).
+- Publicar: Controle/DAT (`use_gcal`), a Apoio do SETOR DO EVENTO e, por decisão do Projeto de 17/12/2026, QUEM CRIOU o
+  evento sem projeto (autoria + a capacidade de criar no setor dele). A trava A7 da tela Funções (publicar só no tipo
+  Apoio) não muda: a criadora publica por autoria, nunca por `publish_setor_solicitacao`. Outra pessoa do setor,
+  mesmo com a capacidade de criar, não publica o evento que não é dela. Sem poder novo no evento COM projeto.
 - Pré-agenda: `flow=SEM_PROJETO` é a 3ª lista; as listas SUPER e NAO_SUPER não mudam.
 """
 
@@ -12,9 +14,10 @@ Eventos sem projeto (contrato de 17/12/2026): GOOGLE e PRÉ-AGENDA.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from datetime import datetime
 from datetime import timezone as dt_timezone
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 from django.core.cache import cache
 from rest_framework.test import APIClient
@@ -32,6 +35,7 @@ from apps.core.tests.factories import (
     TipoEventoFactory,
     UsuarioFactory,
     com_pacote_do_controle,
+    com_pacote_do_dat,
     com_papel,
     quem_cria_sem_projeto,
 )
@@ -83,6 +87,11 @@ def mundo():
         com_papel(pessoas[nome], papel, gerencia)
     pessoas["controle"] = UsuarioFactory()
     com_pacote_do_controle(pessoas["controle"])
+    pessoas["dat"] = UsuarioFactory()
+    com_pacote_do_dat(pessoas["dat"])
+    pessoas["superusuario"] = UsuarioFactory(superuser=True)
+    # Outra pessoa do mesmo setor, com a MESMA capacidade de criar, mas que não criou este evento.
+    pessoas["colega"] = quem_cria_sem_projeto(a, "EQUIPE", first_name="Beto", last_name="Colega")
     return {"a": a, "b": b, "visita": visita, "municipio": municipio, "evento": evento, "pessoas": pessoas}
 
 
@@ -119,7 +128,7 @@ class TestTituloEDescricao:
 
 
 class TestQuemPublica:
-    def test_apoio_do_setor_do_evento_publica_e_as_outras_nao(self, mundo):
+    def test_criadora_e_apoio_do_setor_publicam_e_as_outras_nao(self, mundo):
         evento, pessoas = mundo["evento"], mundo["pessoas"]
 
         pode = {nome: can_publish_solicitacao(user, evento) for nome, user in pessoas.items()}
@@ -129,9 +138,43 @@ class TestQuemPublica:
             for nome, user in pessoas.items()
         }
 
-        esperado = {"criadora": False, "apoio_a": True, "apoio_b": False, "gerente_a": False, "controle": True}
+        esperado = {
+            "criadora": True,
+            "colega": False,
+            "apoio_a": True,
+            "apoio_b": False,
+            "gerente_a": False,
+            "controle": True,
+            "dat": True,
+            "superusuario": True,
+        }
         assert pode == esperado
         assert na_lista == esperado
+
+    def test_a_criadora_perde_a_publicacao_se_perde_a_capacidade_no_setor(self, mundo):
+        from apps.core.models import FuncaoSetor, PermissaoFuncional
+        from apps.core.services.rbac_permissions import bump_functional_permissions_cache_version
+
+        funcao = FuncaoSetor.objects.get(gerencia=mundo["a"], papel_base="EQUIPE", padrao=True)
+        funcao.capacidades.remove(PermissaoFuncional.objects.get(codename="create_solicitation_without_project"))
+        bump_functional_permissions_cache_version()
+
+        assert not can_publish_solicitacao(mundo["pessoas"]["criadora"], mundo["evento"])
+
+    def test_o_evento_com_projeto_da_criadora_nao_ganha_publicacao(self, mundo):
+        """A autoria só abre o evento sem projeto: o COM projeto, mesmo do mesmo setor e dela, segue fechado."""
+        criadora = mundo["pessoas"]["criadora"]
+        com_projeto = SolicitacaoFactory(
+            usuario=criadora, coordenador=criadora, projeto=ProjetoFactory(gerencia=mundo["a"]),
+            municipio=mundo["municipio"], tipo_evento=TipoEventoFactory(nome="Reuniao com projeto"),
+            inicio=INICIO, fim=FIM, status="aprovado",
+        )  # fmt: skip
+        legado = SolicitacaoFactory(usuario=criadora, projeto=None, municipio=mundo["municipio"], status="aprovado")
+
+        for evento in (com_projeto, legado):
+            assert not can_publish_solicitacao(criadora, evento)
+        lista = set(scope_publishable_solicitacoes(Solicitacao.objects.all(), criadora).values_list("pk", flat=True))
+        assert lista == {mundo["evento"].pk}
 
     @patch("apps.core.tasks.task_publish_solicitacao_to_gcal.delay")
     @patch("django.conf.settings.GCAL_CLIENT", "fake")
@@ -140,27 +183,177 @@ class TestQuemPublica:
     def test_publicar_pela_api(self, _t1, _t2, mock_task, mundo):
         mock_task.return_value = Mock(id="fake-task-id")
         evento, pessoas = mundo["evento"], mundo["pessoas"]
+        criadora = pessoas["criadora"]
+        com_projeto = SolicitacaoFactory(
+            usuario=criadora, coordenador=criadora, projeto=ProjetoFactory(gerencia=mundo["a"]),
+            municipio=mundo["municipio"], tipo_evento=TipoEventoFactory(nome="Reuniao com projeto"),
+            inicio=INICIO, fim=FIM, status="aprovado",
+        )  # fmt: skip
 
         codigos = {}
-        for nome in ("criadora", "apoio_b", "gerente_a", "apoio_a", "controle"):
+        for nome in ("criadora", "colega", "apoio_b", "gerente_a", "apoio_a", "controle", "dat"):
             resposta = _client(pessoas[nome]).post(
                 f"{URL}{evento.pk}/publish/", {"dry_run": False, "apply_blocked": True}, format="json"
             )
             codigos[nome] = resposta.status_code
             Solicitacao.objects.filter(pk=evento.pk).update(gcal_status="NONE")  # o pedido anterior deixou PENDING
+        do_projeto = _client(criadora).post(
+            f"{URL}{com_projeto.pk}/publish/", {"dry_run": False, "apply_blocked": True}, format="json"
+        )
 
         assert codigos == {
-            "criadora": 403,
+            "criadora": 202,
+            "colega": 404,
             "apoio_b": 404,
             "gerente_a": 403,
             "apoio_a": 202,
             "controle": 202,
+            "dat": 202,
+        }
+        assert do_projeto.status_code == 404
+
+    @patch("apps.core.tasks.task_publish_solicitacao_to_gcal.delay")
+    @patch("django.conf.settings.GCAL_CLIENT", "fake")
+    @patch("rest_framework.throttling.AnonRateThrottle.allow_request", return_value=True)
+    @patch("rest_framework.throttling.UserRateThrottle.allow_request", return_value=True)
+    def test_as_outras_acoes_da_agenda_seguem_a_mesma_guarda(self, _t1, _t2, mock_task, mundo):
+        mock_task.return_value = Mock(id="fake-task-id")
+        evento, pessoas = mundo["evento"], mundo["pessoas"]
+
+        for acao in ("preview-gcal", "resync-gcal", "cancel-gcal"):
+            codigos = {
+                nome: _client(pessoas[nome]).post(f"{URL}{evento.pk}/{acao}/", {}, format="json").status_code
+                for nome in ("criadora", "colega", "gerente_a")
+            }
+            Solicitacao.objects.filter(pk=evento.pk).update(gcal_status="NONE")
+            assert codigos["colega"] == 404 and codigos["gerente_a"] == 403, acao
+            # Passa da porta e da guarda de objeto (o resync pode recusar por regra própria do serviço: 400).
+            assert codigos["criadora"] not in (403, 404), (acao, codigos)
+
+    def test_a_lista_publicavel_da_apoio_e_da_criadora(self, mundo):
+        for nome in ("apoio_a", "criadora"):
+            corpo = _client(mundo["pessoas"][nome]).get(URL, {"publishable": "true", "page_size": 100}).json()
+
+            assert {item["id"] for item in corpo.get("results", corpo)} == {mundo["evento"].pk}, nome
+        corpo = _client(mundo["pessoas"]["colega"]).get(URL, {"publishable": "true", "page_size": 100}).json()
+        assert corpo.get("results", corpo) == []
+
+
+GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth?client_id=teste"
+
+
+class TestCriadoraConectaOGoogle:
+    """Em produção a publicação usa a credencial Google de quem age (`GCAL_AUTH_MODE=oauth`): sem poder conectar a
+    própria conta, a criadora tomaria `google_not_connected` mesmo com a guarda de objeto aberta."""
+
+    @patch("apps.core.views_oauth.build_authorization_url", return_value=GOOGLE_AUTH_URL)
+    def test_start_status_e_disconnect_abrem_para_a_criadora(self, _build, mundo, settings):
+        settings.GCAL_AUTH_MODE = "oauth"
+        cliente = _client(mundo["pessoas"]["criadora"])
+
+        start = cliente.get("/api/oauth/google/start/", {"return_to": "/solicitacoes/publicacao"})
+        status = cliente.get("/api/integrations/google/status/")
+        desconectar = cliente.post("/api/integrations/google/disconnect/")
+
+        assert (start.status_code, start.url) == (302, GOOGLE_AUTH_URL)
+        assert status.status_code == 200
+        assert status.json()["publish_block_reason"] == "google_not_connected"
+        assert desconectar.status_code == 404  # passou da porta; não há conexão a desfazer
+
+    def test_quem_nao_publica_nada_segue_sem_o_google(self, mundo):
+        cliente = _client(mundo["pessoas"]["gerente_a"])
+
+        assert cliente.get("/api/integrations/google/status/").status_code == 403
+        assert cliente.get("/api/oauth/google/start/").status_code == 403
+
+    def test_o_calendario_e_o_da_organizacao_e_continua_fechado_para_ela(self, mundo):
+        cliente = _client(mundo["pessoas"]["criadora"])
+
+        assert cliente.get("/api/integrations/google/calendars/").status_code == 403
+        assert cliente.get("/api/integrations/google/events/").status_code == 403
+        assert cliente.post("/api/integrations/google/select-calendar/", {}, format="json").status_code == 403
+
+
+CALENDARIO = "org@group.calendar.google.com"
+
+
+@pytest.fixture
+def google() -> Iterator[MagicMock]:
+    """Cliente Google falso (service account): acesso ao calendário e delete que dá certo."""
+    client = MagicMock()
+    client.calendar_accessible.return_value = True
+    with (
+        patch(
+            "apps.core.services.gcal_client_factory.get_gcal_client_and_calendar_id",
+            return_value=(client, CALENDARIO),
+        ),
+        patch(
+            "apps.core.services.gcal.sync._retry_with_circuit_breaker",
+            side_effect=lambda func, operation_name=None: func(),
+        ),
+    ):
+        yield client
+
+
+class TestDepoisDePublicado:
+    """Quem publica o evento sem projeto também o edita e o exclui, sem pedir ao Controle (D25)."""
+
+    @pytest.fixture
+    def no_google(self, mundo):
+        Solicitacao.objects.filter(pk=mundo["evento"].pk).update(
+            gcal_status="PUBLISHED", external_event_id="evt-sem-projeto-1"
+        )
+        return mundo["evento"]
+
+    def test_a_criadora_exclui_o_que_publicou(self, mundo, no_google, google):
+        resposta = _client(mundo["pessoas"]["criadora"]).delete(f"{URL}{no_google.pk}/")
+
+        assert resposta.status_code == 204, resposta.json()
+        assert not Solicitacao.objects.filter(pk=no_google.pk).exists()
+        google.delete.assert_called_once_with(CALENDARIO, "evt-sem-projeto-1")
+
+    def test_a_apoio_publica_e_depois_exclui(self, mundo, no_google, google):
+        resposta = _client(mundo["pessoas"]["apoio_a"]).delete(f"{URL}{no_google.pk}/")
+
+        assert resposta.status_code == 204, resposta.json()
+        assert not Solicitacao.objects.filter(pk=no_google.pk).exists()
+
+    @pytest.mark.parametrize("nome", ["controle", "dat", "superusuario"])
+    def test_o_escopo_global_exclui_dos_dois_lados(self, mundo, no_google, google, nome):
+        resposta = _client(mundo["pessoas"][nome]).delete(f"{URL}{no_google.pk}/")
+
+        assert resposta.status_code == 204, resposta.json()
+        assert not Solicitacao.objects.filter(pk=no_google.pk).exists()
+
+    def test_a_criadora_tira_do_google_e_depois_edita(self, mundo, no_google):
+        """O evento no Google não se edita (D25): quem publica o tira só de lá, e a criadora é quem publica."""
+        cliente = _client(mundo["pessoas"]["criadora"])
+        bloqueada = cliente.patch(f"{URL}{no_google.pk}/", {"observacoes": "x"}, format="json")
+
+        with patch("apps.core.tasks.task_cancel_solicitacao_from_gcal.delay", return_value=Mock(id="t")):
+            tirou = cliente.post(f"{URL}{no_google.pk}/cancel-gcal/", {}, format="json")
+        Solicitacao.objects.filter(pk=no_google.pk).update(gcal_status="NONE", external_event_id=None)
+        editou = cliente.patch(f"{URL}{no_google.pk}/", {"observacoes": "mudou"}, format="json")
+
+        assert bloqueada.status_code == 400
+        assert tirou.status_code == 202, tirou.json()
+        assert editou.status_code == 200, editou.json()
+
+    def test_quem_nao_publica_nao_exclui_o_publicado(self, mundo, no_google, google):
+        codigos = {
+            nome: _client(mundo["pessoas"][nome]).delete(f"{URL}{no_google.pk}/").status_code
+            for nome in ("colega", "apoio_b", "gerente_a")
         }
 
-    def test_a_lista_publicavel_da_apoio(self, mundo):
-        corpo = _client(mundo["pessoas"]["apoio_a"]).get(URL, {"publishable": "true", "page_size": 100}).json()
+        assert codigos == {"colega": 404, "apoio_b": 404, "gerente_a": 400}, codigos
+        assert Solicitacao.objects.filter(pk=no_google.pk).exists()
 
-        assert {item["id"] for item in corpo.get("results", corpo)} == {mundo["evento"].pk}
+    def test_a_lista_diz_a_criadora_que_pode_tirar_do_google(self, mundo, no_google):
+        corpo = _client(mundo["pessoas"]["criadora"]).get(URL, {"page_size": 100}).json()
+
+        linha = next(item for item in corpo.get("results", corpo) if item["id"] == no_google.pk)
+        assert linha["pode_tirar_do_google"] is True
+        assert linha["pode_excluir"] is True
 
 
 class TestPreAgenda:

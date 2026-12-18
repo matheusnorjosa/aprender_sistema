@@ -46,6 +46,7 @@ from .permissions import HasPerm, IsOwnerOrPrivileged, PodeExcluirSolicitacao
 from .rbac.helpers import user_e_coordenador
 from .rbac.policies import (
     CanAccessSolicitationApprovals,
+    CanCreateSolicitationWithoutProject,
     CanPublishSetorSolicitacao,
     CanUseGcal,
     user_has_policy,
@@ -1761,8 +1762,8 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         """`get_object()` + guarda de OBJETO por gerência (#1656 Feature 2; PR 9).
 
         Global (`use_gcal`: Controle/Super) publica qualquer evento; Apoio só evento
-        de gerência onde ela é APOIO, inclusive o próprio. Fora do escopo → 404
-        (indistinguível de inexistente, alinhado ao get_object).
+        de gerência onde ela é APOIO, inclusive o próprio; quem criou o evento sem projeto, o próprio. Fora do escopo
+        → 404 (indistinguível de inexistente, alinhado ao get_object).
         """
         solicitacao = self.get_object()
         if not can_publish_solicitacao(self.request.user, solicitacao):
@@ -1779,7 +1780,12 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         # (Apoio de Coordenação), escopado por gerência via `scope_solicitacoes`.
         # PR B1 (decisão 5): OU a policy de aprovação — a prévia é leitura e a tela de
         # Aprovações a oferece; publicar continua exigindo `use_gcal` ou a gerência.
-        permission_classes=[CanUseGcal | CanPublishSetorSolicitacao | CanAccessSolicitationApprovals],
+        permission_classes=[
+            CanUseGcal
+            | CanPublishSetorSolicitacao
+            | CanCreateSolicitationWithoutProject
+            | CanAccessSolicitationApprovals
+        ],
         url_path="preview-gcal",
     )
     def preview_gcal(self, request, pk=None):
@@ -1811,12 +1817,14 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         methods=["post"],
         # Issue #1233 (Epic 4.2.a): operações GCal usam Policy `use_gcal`
         # (Controle + Super). #1656 Feature 2: OU `publish_setor_solicitacao`
-        # (Apoio de Coordenação), escopado por gerência via `scope_solicitacoes`.
-        permission_classes=[CanUseGcal | CanPublishSetorSolicitacao],
+        # (Apoio de Coordenação), escopado por gerência via `scope_solicitacoes`. Eventos sem projeto (17/12/2026): OU
+        # a capacidade de criá-los, que só passa a porta: o objeto é de quem criou (`can_publish_solicitacao`).
+        permission_classes=[CanUseGcal | CanPublishSetorSolicitacao | CanCreateSolicitationWithoutProject],
         url_path="publish",
     )
     def publish(self, request, pk=None):
-        """Publica solicitação no Google Calendar via Celery (`use_gcal`, ou Apoio da gerência do evento)."""
+        """Publica solicitação no Google Calendar via Celery (`use_gcal`, Apoio da gerência do evento, ou quem criou o
+        evento sem projeto)."""
         solicitacao = self._get_publishable_solicitacao()
         dry_run = request.data.get("dry_run", False)
         apply_blocked = request.data.get("apply_blocked", False)
@@ -1844,8 +1852,9 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         methods=["post"],
         # Issue #1233 (Epic 4.2.a): operações GCal usam Policy `use_gcal`
         # (Controle + Super). #1656 Feature 2: OU `publish_setor_solicitacao`
-        # (Apoio de Coordenação), escopado por gerência via `scope_solicitacoes`.
-        permission_classes=[CanUseGcal | CanPublishSetorSolicitacao],
+        # (Apoio de Coordenação), escopado por gerência via `scope_solicitacoes`. Eventos sem projeto (17/12/2026): OU
+        # a capacidade de criá-los, que só passa a porta: o objeto é de quem criou (`can_publish_solicitacao`).
+        permission_classes=[CanUseGcal | CanPublishSetorSolicitacao | CanCreateSolicitationWithoutProject],
         url_path="resync-gcal",
     )
     def resync_gcal(self, request, pk=None):
@@ -1878,8 +1887,9 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         methods=["post"],
         # Issue #1233 (Epic 4.2.a): operações GCal usam Policy `use_gcal`
         # (Controle + Super). #1656 Feature 2: OU `publish_setor_solicitacao`
-        # (Apoio de Coordenação), escopado por gerência via `scope_solicitacoes`.
-        permission_classes=[CanUseGcal | CanPublishSetorSolicitacao],
+        # (Apoio de Coordenação), escopado por gerência via `scope_solicitacoes`. Eventos sem projeto (17/12/2026): OU
+        # a capacidade de criá-los, que só passa a porta: o objeto é de quem criou (`can_publish_solicitacao`).
+        permission_classes=[CanUseGcal | CanPublishSetorSolicitacao | CanCreateSolicitationWithoutProject],
         url_path="cancel-gcal",
     )
     def cancel_gcal(self, request, pk=None):
@@ -1911,7 +1921,7 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         detail=True,
         methods=["post"],
         # CON-08: o mesmo gate do cancel-gcal (quem tira do Google cancela na agenda); nenhum poder novo.
-        permission_classes=[CanUseGcal | CanPublishSetorSolicitacao],
+        permission_classes=[CanUseGcal | CanPublishSetorSolicitacao | CanCreateSolicitationWithoutProject],
         url_path="cancelar-na-agenda",
     )
     def cancelar_na_agenda(self, request, pk=None):

@@ -33,7 +33,12 @@ from rest_framework.throttling import UserRateThrottle
 
 from apps.core.exceptions import APIError, ServiceUnavailableError
 from apps.core.models import AuditLog, GoogleOAuthCredential
-from apps.core.rbac.policies import CanPublishSetorSolicitacao, CanUseGcal, user_has_policy
+from apps.core.rbac.policies import (
+    CanCreateSolicitationWithoutProject,
+    CanPublishSetorSolicitacao,
+    CanUseGcal,
+    user_has_policy,
+)
 from apps.core.services.google_oauth import build_authorization_url, exchange_code_for_tokens, revoke_token
 from apps.core.services.oauth.oauth_flow import _is_safe_url as is_safe_url  # noqa: PLC2701
 from apps.core.services.oauth.token_manager import (
@@ -276,14 +281,15 @@ class OAuthThrottle(UserRateThrottle):
 
 
 @api_view(["GET"])
-@permission_classes([CanUseGcal | CanPublishSetorSolicitacao])
+@permission_classes([CanUseGcal | CanPublishSetorSolicitacao | CanCreateSolicitationWithoutProject])
 @throttle_classes([OAuthThrottle])
 def google_oauth_start(request: Request) -> Response:
     """
     Inicia fluxo OAuth 2.0 com Google.
 
-    **Permissão**: `use_gcal` ou `publish_setor_solicitacao` (Apoio de Coordenação com setor vigente;
-    sem setor → volta para ``return_to`` com ``?google=error&reason=no_setor_scope``)
+    **Permissão**: `use_gcal`, `publish_setor_solicitacao` (Apoio de Coordenação com setor vigente) ou
+    `create_solicitation_without_project` (quem cria evento sem projeto e o publica). Sem setor onde publicar →
+    volta para ``return_to`` com ``?google=error&reason=no_setor_scope``
     **Throttling**: 10 requests/hour por usuário (GAP-3)
 
     Query Params:
@@ -331,7 +337,7 @@ def google_oauth_start(request: Request) -> Response:
 
 @api_view(["GET"])
 # M12-15 (#1652): só quem pode publicar recebe credencial GCal — `use_gcal` ou a Apoio do setor (#1656).
-@permission_classes([CanUseGcal | CanPublishSetorSolicitacao])
+@permission_classes([CanUseGcal | CanPublishSetorSolicitacao | CanCreateSolicitationWithoutProject])
 def google_oauth_callback(request: Request) -> Response:
     """
     Callback OAuth 2.0 após autorização do usuário no Google.
@@ -472,12 +478,13 @@ def google_oauth_callback(request: Request) -> Response:
 
 
 @api_view(["GET"])
-@permission_classes([CanUseGcal | CanPublishSetorSolicitacao])
+@permission_classes([CanUseGcal | CanPublishSetorSolicitacao | CanCreateSolicitationWithoutProject])
 def google_oauth_status(request: Request) -> Response:
     """
     Retorna status da conexão OAuth do usuário.
 
-    **Permissão**: `use_gcal` ou `publish_setor_solicitacao` (a própria credencial)
+    **Permissão**: `use_gcal`, `publish_setor_solicitacao` ou `create_solicitation_without_project` (a própria
+    credencial)
 
     Returns:
         200 OK: {
@@ -549,12 +556,13 @@ def google_oauth_status(request: Request) -> Response:
 
 
 @api_view(["POST"])
-@permission_classes([CanUseGcal | CanPublishSetorSolicitacao])
+@permission_classes([CanUseGcal | CanPublishSetorSolicitacao | CanCreateSolicitationWithoutProject])
 def google_oauth_disconnect(request: Request) -> Response:
     """
     Desconecta conta Google (revoga refresh_token).
 
-    **Permissão**: `use_gcal` ou `publish_setor_solicitacao` (a própria credencial)
+    **Permissão**: `use_gcal`, `publish_setor_solicitacao` ou `create_solicitation_without_project` (a própria
+    credencial)
 
     Returns:
         200 OK: {"message": ..., "google_email": ..., "disconnected": bool}

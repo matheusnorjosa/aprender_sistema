@@ -66,8 +66,9 @@ from apps.core.rbac.policies import (
     user_has_policy,
 )
 from apps.core.rbac_helpers import user_has_any_perm
+from apps.core.services.evento_sem_projeto import CAPACIDADE as CAPACIDADE_SEM_PROJETO
 from apps.core.services.evento_sem_projeto import gerencia_do_evento_id, q_gerencia_do_evento_in, sem_projeto
-from apps.core.services.rbac_permissions import get_user_functional_permissions
+from apps.core.services.rbac_permissions import gerencias_com_capacidade, get_user_functional_permissions
 from apps.core.services.solicitacao_exclusao import esta_no_google
 
 # `approve_solicitation` vem do pacote do DAT (PR 10) e do Controle (PR 11); nenhum grupo a tem —
@@ -340,48 +341,58 @@ def can_publish_solicitacao(user: Any, obj: Any) -> bool:
       e uma pessoa da DAT que também fosse Apoio publicaria evento de qualquer gerência.
     - `publish_setor_solicitacao` (Apoio) → só evento cujo setor (`projeto.gerencia_id`, ou o setor próprio do evento
       sem projeto, 17/12/2026) está entre as gerências onde ela é APOIO vigente (PR 9). Sem setor → False
-      (fail-closed). A trava A7 (publicar só no tipo Apoio) segue: quem cria e não é Apoio do setor não publica.
+      (fail-closed). A trava A7 (publicar só no tipo Apoio) segue.
+    - Quem CRIOU o evento sem projeto (decisão do Projeto, 17/12/2026, só para este evento): publica o próprio, no
+      setor onde a função dela ainda tem a capacidade de criar. É autoria mais capacidade, nunca
+      `publish_setor_solicitacao`: o evento COM projeto, o legado e o evento sem projeto de outra pessoa seguem fechados.
     """
-    is_global, gerencias = _publish_tier(user)
+    is_global, gerencias, criadora = _publish_tier(user)
     if is_global:
+        return True
+    if sem_projeto(obj) and obj.usuario_id == user.pk and obj.gerencia_id in criadora:
         return True
     gerencia_id = gerencia_do_evento_id(obj)
     return gerencia_id is not None and gerencia_id in gerencias
 
 
-def _publish_tier(user: Any) -> tuple[bool, frozenset[int]]:
-    """(global?, gerências de APOIO) de quem publica no GCal — SSOT da guarda de objeto e da lista.
+def _publish_tier(user: Any) -> tuple[bool, frozenset[int], frozenset[int]]:
+    """(global?, gerências de APOIO, setores onde cria evento sem projeto) de quem publica no GCal: SSOT da guarda de
+    objeto e da lista.
 
     `can_publish_solicitacao` (objeto) e `scope_publishable_solicitacoes` (lista) leem
-    daqui, então a lista nunca mostra evento que as 5 ações recusariam.
+    daqui, então a lista nunca mostra evento que as 5 ações recusariam. O 3º item só vale para o PRÓPRIO evento sem
+    projeto; para o global ele vem vazio, que já publica tudo.
     """
     if not user or not getattr(user, "is_authenticated", False):
-        return False, frozenset()
+        return False, frozenset(), frozenset()
     if user_has_policy(user, "use_gcal"):
-        return True, frozenset()
-    if user_has_any_perm(user, "publish_setor_solicitacao"):
-        return False, frozenset(_gerencias_de_apoio(user))
-    return False, frozenset()
+        return True, frozenset(), frozenset()
+    apoio = (
+        frozenset(_gerencias_de_apoio(user)) if user_has_any_perm(user, "publish_setor_solicitacao") else frozenset()
+    )
+    return False, apoio, frozenset(gerencias_com_capacidade(user.pk, CAPACIDADE_SEM_PROJETO))
 
 
 def scope_publishable_solicitacoes(qs: QuerySet, user: Any) -> QuerySet:
     """Restringe `qs` ao que `user` pode publicar no GCal (`?publishable=true`, #1656).
 
-    Global → tudo; Apoio → eventos das gerências onde ela é APOIO vigente; sem gerência de APOIO,
-    ou sem nenhuma das duas permissões → vazio. Mesma regra da guarda de objeto.
+    Global → tudo; Apoio → eventos das gerências onde ela é APOIO vigente; quem criou evento sem projeto → os próprios,
+    nos setores onde ainda cria (marca `gerencia`, nunca `projeto__isnull`); sem nenhum dos três → vazio. Mesma regra
+    da guarda de objeto.
     """
-    is_global, gerencias = _publish_tier(user)
+    is_global, gerencias, criadora = _publish_tier(user)
     if is_global:
         return qs
-    if not gerencias:
+    if not gerencias and not criadora:
         return qs.none()
-    return qs.filter(q_gerencia_do_evento_in(gerencias))
+    return qs.filter(q_gerencia_do_evento_in(gerencias) | Q(usuario=user, gerencia_id__in=criadora))
 
 
 def has_publish_scope(user: Any) -> bool:
-    """True sse `user` pode publicar ALGUM evento (global, ou APOIO vigente em alguma gerência)."""
-    is_global, gerencias = _publish_tier(user)
-    return is_global or bool(gerencias)
+    """True sse `user` pode publicar ALGUM evento (global, APOIO vigente em alguma gerência, ou criadora de evento sem
+    projeto em algum setor)."""
+    is_global, gerencias, criadora = _publish_tier(user)
+    return is_global or bool(gerencias) or bool(criadora)
 
 
 def _gerencia_do_evento(creator: Any, projeto: Any) -> int | None:

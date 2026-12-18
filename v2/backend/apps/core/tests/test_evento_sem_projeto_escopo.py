@@ -30,6 +30,7 @@ from apps.core.tests.factories import (
     TipoEventoFactory,
     UsuarioFactory,
     com_pacote_do_controle,
+    com_pacote_do_dat,
     com_papel,
     quem_cria_sem_projeto,
 )
@@ -361,6 +362,46 @@ class TestExcluir:
             "gerente_a": 204,
             "criadora": 204,
         }
+
+
+class TestEscopoGlobalEscreve:
+    """O que o código faz com o escopo global, igual ao evento com projeto: o DAT e o superusuário editam e excluem; o
+    Controle exclui (opera a Pré-agenda) mas não edita (o pacote dele não tem a capacidade de edição)."""
+
+    @pytest.fixture
+    def global_(self, mundo, request):
+        if request.param == "dat":
+            user = UsuarioFactory()
+            com_pacote_do_dat(user)
+            return user
+        return mundo["pessoas"][request.param]
+
+    @pytest.mark.parametrize(
+        ("global_", "edita"), [("controle", 403), ("dat", 200), ("superusuario", 200)], indirect=["global_"]
+    )
+    def test_edita_e_exclui(self, mundo, global_, edita):
+        evento = mundo["evento"]
+
+        editou = _client(global_).patch(f"{URL}{evento.pk}/", {"observacoes": "do global"}, format="json")
+        excluiu = _client(global_).delete(f"{URL}{evento.pk}/")
+
+        assert editou.status_code == edita, editou.json()
+        assert excluiu.status_code == 204
+        assert not Solicitacao.objects.filter(pk=evento.pk).exists()
+
+    def test_o_controle_exclui_o_evento_com_projeto_e_nao_o_edita_tambem(self, mundo):
+        """A mesma foto do evento com projeto: o Controle não é o caso novo."""
+        controle = mundo["pessoas"]["controle"]
+        coordenadora = mundo["pessoas"]["coordenadora_a"]
+        evento = SolicitacaoFactory(
+            usuario=coordenadora, coordenador=coordenadora, projeto=ProjetoFactory(gerencia=mundo["a"]),
+            tipo_evento=TipoEventoFactory(nome="Reuniao do controle"), municipio=mundo["municipio"],
+            inicio=INICIO, fim=FIM, status="aprovado",
+        )  # fmt: skip
+
+        editou = _client(controle).patch(f"{URL}{evento.pk}/", {"observacoes": "x"}, format="json")
+
+        assert editou.status_code == 403
 
 
 class TestAprovadoraRestritaDaSuperintendencia:

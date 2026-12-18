@@ -336,7 +336,9 @@ class UsuarioLookup(APIView):
     `role=Coordenador` (a caixa "Coordenador(es)") traz também o GERENTE vigente: ele pode ser o coordenador
     responsável (decisão do Projeto, 17/12/2026). Só o 1º da caixa é o responsável; como coordenador a mais o salvar
     ainda recusa o gerente. Com `projeto_id`, esse gerente é sempre o da gerência do projeto, também para o alcance
-    global (que não é filtrado por gerência); quem pede `Gerente` por conta própria recebe o de toda gerência.
+    global (que não é filtrado por gerência). Quem pede `Gerente` por conta própria recebe o de toda gerência só se
+    tem alcance global; os demais ficam no escopo de `scope_usuarios_por_gerencia`: com `projeto_id`, só o da
+    gerência do projeto (nenhum, se não atuam nela); sem ele, o das gerências onde atuam.
 
     PR 5 hardening RBAC (2026-04-30):
     - Capability gate: somente perfis com motivo legítimo (criar
@@ -393,7 +395,9 @@ class UsuarioLookup(APIView):
             vigentes = EquipeGerencia.vigentes_em().filter(papel__in=papeis, gerencia__ativo=True)
             if papeis != pedidos and projeto is not None:
                 # O gerente que ninguém pediu (veio só pela caixa do responsável) é o da gerência do projeto, também
-                # para o alcance global, que o escopo abaixo não filtra. Quem pede `Gerente` recebe o de toda gerência.
+                # para o alcance global, que o escopo abaixo não filtra. Quem pede `Gerente` não passa por aqui: com
+                # alcance global recebe o de toda gerência; quem não tem fica no escopo abaixo (a gerência do projeto,
+                # com `projeto_id`; senão, as de atuação).
                 vigentes = vigentes.filter(Q(papel__in=pedidos) | Q(gerencia_id=projeto.gerencia_id))
             qs = qs.filter(id__in=vigentes.values("usuario_id"))
 

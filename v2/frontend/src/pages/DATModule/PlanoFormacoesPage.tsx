@@ -56,6 +56,7 @@ import {
   VideoCameraOutlined,
   InfoCircleOutlined,
 } from '@ant-design/icons';
+import { errosDosCampos, mensagemDoErro } from '../AdminDAT/usuario_form_helpers';
 import dayjs, { Dayjs } from 'dayjs';
 
 import {
@@ -395,7 +396,8 @@ export default function PlanoFormacoesPage(): JSX.Element {
       form.resetFields();
       void refresh();
     } catch (error) {
-      message.error(`Erro: ${(error as Error).message}`);
+      form.setFields(errosDosCampos(error));
+      message.error(`Erro: ${mensagemDoErro(error)}`);
     }
   };
 
@@ -428,7 +430,8 @@ export default function PlanoFormacoesPage(): JSX.Element {
       setFormacaoModalVisible(false);
       void refresh();
     } catch (error) {
-      message.error(`Erro: ${(error as Error).message}`);
+      formacaoForm.setFields(errosDosCampos(error));
+      message.error(`Erro: ${mensagemDoErro(error)}`);
     }
   };
 
@@ -460,7 +463,8 @@ export default function PlanoFormacoesPage(): JSX.Element {
       setAcompModalVisible(false);
       void refresh();
     } catch (error) {
-      message.error(`Erro: ${(error as Error).message}`);
+      acompForm.setFields(errosDosCampos(error));
+      message.error(`Erro: ${mensagemDoErro(error)}`);
     }
   };
 
@@ -487,7 +491,8 @@ export default function PlanoFormacoesPage(): JSX.Element {
       setProvaModalVisible(false);
       void refresh();
     } catch (error) {
-      message.error(`Erro: ${(error as Error).message}`);
+      provaForm.setFields(errosDosCampos(error));
+      message.error(`Erro: ${mensagemDoErro(error)}`);
     }
   };
 

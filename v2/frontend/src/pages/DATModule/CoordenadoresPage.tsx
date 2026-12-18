@@ -67,6 +67,7 @@ import {
   getProjetosOptions,
   getMunicipiosOptions,
 } from '../../api/datModule';
+import { errosDosCampos, mensagemDoErro } from '../AdminDAT/usuario_form_helpers';
 import dayjs, { type Dayjs } from 'dayjs';
 import logger from '../../utils/logger';
 import {
@@ -303,7 +304,8 @@ export default function CoordenadoresPage(): JSX.Element {
       form.resetFields();
       void refresh();
     } catch (error) {
-      message.error(`Erro: ${(error as Error).message}`);
+      form.setFields(errosDosCampos(error));
+      message.error(`Erro: ${mensagemDoErro(error)}`);
     }
   };
 

@@ -180,6 +180,8 @@ RBAC_MATRIX_EXEMPT_EXACT: dict[str, str] = {
     "/api/setores/<int:gerencia_id>/funcoes/historico/": "Histórico de versões das funções do setor — SuperuserOnly; cobertura em test_funcoes_setor_edicao.py",
     "/api/integra/municipios-inativos/": "Integra (03/12/2026): só leitura de id, nome e UF dos municípios inativos, com CanAccessIntegra; cobertura em test_integra_municipios_inativos.py",
     "/api/integra/para-validar/respondidas/": "Integra (16/12/2026): só leitura dos títulos já respondidos na pauta, com CanAccessIntegra; cobertura em test_integra_para_validar_respondidas.py",
+    "/api/integra/ica/carteira/": "ICA-3a (18/12/2026): carteira do ICA (GET ?data= e POST), só manage_ica_pesos (SPE e superusuário), sem PUT, PATCH nem DELETE; cobertura em test_ica_carteira_rbac.py e test_ica_carteira_api.py",
+    "/api/integra/ica/carteira/<id>/encerrar/": "ICA-3a (18/12/2026): encerra o vínculo da carteira (nunca apaga), só manage_ica_pesos; cobertura em test_ica_carteira_rbac.py e test_ica_carteira_api.py",
     "/api/ponte-planilha/agenda/": "Ponte CON-11: rota de máquina, fora do RBAC de pessoas (só a senha PONTE_PLANILHA_TOKEN abre; sessão não vale); cobertura em test_ponte_planilha.py",
 }
 

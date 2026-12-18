@@ -35,7 +35,17 @@ from django.utils import timezone
 
 import factory
 
-from apps.core.models import DATCompra, EquipeGerencia, Gerencia, Municipio, Projeto, Solicitacao, TipoEvento, Usuario
+from apps.core.models import (
+    CarteiraVinculo,
+    DATCompra,
+    EquipeGerencia,
+    Gerencia,
+    Municipio,
+    Projeto,
+    Solicitacao,
+    TipoEvento,
+    Usuario,
+)
 from apps.core.services.equipe_gerencia import PAPEL_POR_FUNCAO
 
 # Papel de gerência → grupo de função (inverso do cadastro). EQUIPE não tem grupo.
@@ -266,6 +276,20 @@ class ProjetoFactory(factory.django.DjangoModelFactory[Projeto]):
 
     class Params:
         super = factory.Trait(fluxo="SUPER")
+
+
+class CarteiraVinculoFactory(factory.django.DjangoModelFactory[CarteiraVinculo]):
+    """Vínculo da carteira do ICA (ICA-3a), só com dado fictício. Aberto desde 2000-01-01, como `com_papel`: segue
+    vigente com a data congelada. Passe `valid_from`/`valid_to` quando o teste depende da janela."""
+
+    class Meta:
+        model = CarteiraVinculo
+
+    coordenador = factory.SubFactory(UsuarioFactory)
+    municipio = factory.SubFactory(MunicipioFactory)
+    projeto = factory.SubFactory(ProjetoFactory)
+    criado_por = factory.SubFactory(UsuarioFactory)
+    valid_from = _INICIO_VINCULO
 
 
 class TipoEventoFactory(factory.django.DjangoModelFactory[TipoEvento]):

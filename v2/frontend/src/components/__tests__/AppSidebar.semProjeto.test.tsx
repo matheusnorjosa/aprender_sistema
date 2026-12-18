@@ -10,6 +10,7 @@ import { describe, expect, test } from 'vitest';
 
 import { AppSidebar } from '../AppSidebar';
 import { ComAcesso } from '../../test/comAcesso';
+import { resumoDoMenu } from '../../pages/AdminDAT/usuario_form_helpers';
 
 const PROPS = {
   gcalErrorCount: 0,
@@ -52,5 +53,10 @@ describe('AppSidebar — evento sem projeto', () => {
 
   test('sem nenhuma das duas de criar, o submenu não mostra Nova Solicitação', () => {
     expect(filhosDeSolicitacoes(['publish_setor_solicitacao'])).toEqual(['Publicar na agenda']);
+  });
+
+  test('o resumo "o que vê no menu" da tela Usuários lista Solicitações para quem só tem a capacidade nova', () => {
+    expect(resumoDoMenu(['create_solicitation_without_project']).itens).toContain('Solicitações');
+    expect(resumoDoMenu([]).itens).not.toContain('Solicitações');
   });
 });

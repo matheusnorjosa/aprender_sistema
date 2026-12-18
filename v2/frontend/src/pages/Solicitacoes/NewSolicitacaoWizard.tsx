@@ -35,7 +35,7 @@ import { getGerencias, getMe } from '../../api/availability';
 import { lookupTiposEvento, type LookupItem } from '../../api/lookup';
 import { useAcesso } from '../../contexts/AcessoContext';
 import logger from '../../utils/logger';
-import { tipoExigeProjeto, type Setor } from '../../utils/semProjeto';
+import { tipoExigeProjeto } from '../../utils/semProjeto';
 import { lerAvisoDoLogin, storageKeys } from '../../utils/storage';
 import type { ID, SolicitacaoPayload } from '../../types';
 import CartaoEvento, { type CartaoEventoHandle } from './CartaoEvento';
@@ -47,6 +47,8 @@ import {
   FORM_INICIAL,
   horarioEmBranco,
   MAX_EVENTOS,
+  MSG_SEM_GERENCIA_ATIVA,
+  MSG_SEM_SETOR,
   ORDEM_DO_CARTAO,
   participantesDo,
   perguntaAvaliarDo,
@@ -57,6 +59,7 @@ import {
   type FormDataType,
   type Horario,
   type QuemCria,
+  type SetoresDoEvento,
 } from './evento';
 
 dayjs.extend(utc);
@@ -213,7 +216,7 @@ interface ErrosDoLote {
  * O que o servidor recusou só vale enquanto isso for o do envio (o choque pode ser com outro evento
  * enviado); um evento que não estava no envio não pesa, e um enviado que sai conta como mudança.
  */
-function agendaDe(itens: ItemDoLote[], enviados: number[], me: QuemCria | null): string {
+function agendaDe(itens: ItemDoLote[], enviados: number[], me: QuemCria | null, soSemProjeto: boolean): string {
   return itens
     .filter((e) => enviados.includes(e.chave))
     .map(({ chave, dados }) =>
@@ -225,7 +228,7 @@ function agendaDe(itens: ItemDoLote[], enviados: number[], me: QuemCria | null):
         dados.projeto?.id,
         dados.projeto_2?.id,
         dados.is_online,
-        participantesDo(dados, me).map((p) => p.id).sort((a, b) => Number(a) - Number(b)).join(','),
+        participantesDo(dados, me, soSemProjeto).map((p) => p.id).sort((a, b) => Number(a) - Number(b)).join(','),
       ].join('|'),
     )
     .join(';');
@@ -255,8 +258,9 @@ function agendaDoErro(
   itens: ItemDoLote[],
   enviados: number[],
   me: QuemCria | null,
+  soSemProjeto: boolean,
 ): string {
-  return agendaDe(itens, eventosDoChoque(item, chave, enviados), me);
+  return agendaDe(itens, eventosDoChoque(item, chave, enviados), me, soSemProjeto);
 }
 
 /** Mudar outra coisa tira o que o servidor recusou, menos o conflito e o choque a confirmar, que continuam valendo. */
@@ -274,9 +278,9 @@ function soConflitos(erros: ErrosDoLote | null): ErrosDoLote | null {
  * O payload de um evento (um horário com o que é do cartão) conferido; null se faltar o que a
  * conferência já exige (só estreita o tipo).
  */
-function payloadDo(dados: EventoDeUmHorario, setores: readonly Setor[]): SolicitacaoPayload | null {
-  if (ehSemProjetoDoCartao(dados)) {
-    const setor = setorDoEvento(dados, setores);
+function payloadDo(dados: EventoDeUmHorario, setores: SetoresDoEvento, soSemProjeto: boolean): SolicitacaoPayload | null {
+  if (ehSemProjetoDoCartao(dados, soSemProjeto)) {
+    const setor = setorDoEvento(dados, setores.lista);
     if (!dados.tipoEvento || !dados.municipio || !dados.inicio || !dados.fim || setor === null) return null;
     return buildSolicitacaoSemProjetoPayload({
       municipioId: dados.municipio.id,
@@ -382,15 +386,20 @@ export default function NewSolicitacaoWizard(): JSX.Element {
   const { caps, ehSuperusuario } = useAcesso();
   const dispensaCompra = caps.canCreateSolicitationWithoutPurchase;
   const { canCreateSolicitation: podeComProjeto, canCreateSolicitationWithoutProject: podeSemProjeto } = caps;
+  // Quem só pode criar evento sem projeto vê só os tipos sem projeto: o cartão já abre assim, antes de escolher o tipo.
+  const soSemProjeto = podeSemProjeto && !podeComProjeto;
   // Quem cria: é o responsável quando nenhum outro é escolhido (decisão do dono, 05/10/2026) se o
   // backend aceita o vazio para o projeto escolhido (`responsavel_padrao` do lookup de projetos: papel
   // COORDENADOR na gerência do projeto, PR 9). Só entra na checagem de agenda se acompanhar.
   const [me, setMe] = useState<QuemCria | null>(null);
-  // Evento de tipo sem projeto (17/12/2026): os setores onde a pessoa pode criá-lo (os vínculos dela; o
-  // superusuário escolhe qualquer gerência ativa).
-  const [lotacoes, setLotacoes] = useState<Setor[]>([]);
-  const [gerenciasAtivas, setGerenciasAtivas] = useState<Setor[]>([]);
-  const setores = ehSuperusuario ? gerenciasAtivas : lotacoes;
+  // Evento de tipo sem projeto (17/12/2026): os setores onde a pessoa pode criá-lo (os vínculos dela no /me; o
+  // superusuário escolhe qualquer gerência ativa). Enquanto carregam ou se falharem, o cartão diz isso: "sem setor"
+  // só vale com a lista pronta e vazia.
+  const [carga, setCarga] = useState<Pick<SetoresDoEvento, 'estado' | 'lista' | 'erro'>>({
+    estado: 'carregando',
+    lista: [],
+    erro: '',
+  });
   // Só os tipos que a pessoa pode criar: o que exige projeto pede `create_solicitation`; o que não exige, a
   // capacidade de evento sem projeto. O servidor confere de novo.
   const lookupTipos = useCallback(
@@ -409,9 +418,11 @@ export default function NewSolicitacaoWizard(): JSX.Element {
   const itens = useMemo(() => itensDe(eventos), [eventos]);
   // O que trava o "Criar", por horário: o id do alerta que diz o motivo.
   const [travas, setTravas] = useState<Record<number, string>>({});
-  // Resumo do clique em "Criar" com problema e o anúncio de adicionar/remover: a única região viva.
+  // Resumo do clique em "Criar" com problema e o anúncio de adicionar/remover: a região viva que interrompe (alerta).
+  // O aviso de que a tela trocou campos ao escolher o tipo vai na outra, educada, que não interrompe a leitura.
   const [resumo, setResumo] = useState<Resumo | null>(null);
   const [anuncio, setAnuncio] = useState<{ texto: string; vez: number } | null>(null);
+  const [avisoDoTipo, setAvisoDoTipo] = useState<{ texto: string; vez: number } | null>(null);
   // O que o servidor recusou no último envio. O conflito de agenda vale enquanto a agenda dos eventos
   // enviados for a do envio (o choque pode ser com outro evento); o resto sai com qualquer mudança.
   const [errosDoLote, setErrosDoLote] = useState<ErrosDoLote | null>(null);
@@ -513,39 +524,39 @@ export default function NewSolicitacaoWizard(): JSX.Element {
     return () => window.removeEventListener('beforeunload', aoDescarregar);
   }, [preenchido]);
 
-  useEffect(() => {
-    let mounted = true;
-    const loadUserRole = async (): Promise<void> => {
-      try {
-        const me = await getMe();
-        if (mounted) {
-          setMe({ id: me.id, nome: me.name || 'Você' });
-          setLotacoes(me.lotacoes ?? []);
-        }
-      } catch (error) {
-        logger.warn('Falha ao carregar perfil do usuário na Nova Solicitação:', error);
+  // O /me (quem cria e os vínculos dela) e, para o superusuário, as gerências ativas. Devolve se carregou: a falha
+  // fica na tela (com "Tentar de novo") até a resposta.
+  const montada = useRef(true);
+  const carregarSetores = useCallback(async (): Promise<boolean> => {
+    try {
+      const usuario = await getMe();
+      if (!montada.current) return false;
+      setMe({ id: usuario.id, nome: usuario.name || 'Você' });
+      const setores = ehSuperusuario ? await getGerencias({ ativo: true }) : (usuario.lotacoes ?? []);
+      if (!montada.current) return false;
+      // Setor sem rótulo aparece pelo número, nunca em branco.
+      setCarga({ estado: 'pronto', lista: setores.map(({ id, rotulo }) => ({ id, rotulo: rotulo || `#${id}` })), erro: '' });
+      return true;
+    } catch (error) {
+      logger.warn('Falha ao carregar perfil e setores do usuário na Nova Solicitação:', error);
+      if (montada.current) {
+        setCarga({ estado: 'erro', lista: [], erro: (error as Error)?.message || 'Tente de novo em instantes.' });
       }
-    };
-
-    void loadUserRole();
-    return () => {
-      mounted = false;
-    };
-  }, []);
-
-  // O superusuário cria o evento sem projeto em qualquer gerência ativa.
-  useEffect(() => {
-    if (!ehSuperusuario) return undefined;
-    let mounted = true;
-    getGerencias({ ativo: true })
-      .then((lista) => {
-        if (mounted) setGerenciasAtivas(lista.map(({ id, rotulo }) => ({ id, rotulo })));
-      })
-      .catch((error: unknown) => logger.warn('Falha ao carregar os setores na Nova Solicitação:', error));
-    return () => {
-      mounted = false;
-    };
+      return false;
+    }
   }, [ehSuperusuario]);
+  useEffect(() => {
+    montada.current = true;
+    void carregarSetores();
+    return () => {
+      montada.current = false;
+    };
+  }, [carregarSetores]);
+  const setoresDoEvento: SetoresDoEvento = {
+    ...carga,
+    semSetor: ehSuperusuario ? MSG_SEM_GERENCIA_ATIVA : MSG_SEM_SETOR,
+    recarregar: carregarSetores,
+  };
 
   // Mexer em qualquer evento tira o resumo do último clique e o que o servidor recusou, menos o
   // conflito de agenda (ele sai quando a agenda muda); os erros de cada campo da conferência da tela
@@ -574,6 +585,7 @@ export default function NewSolicitacaoWizard(): JSX.Element {
   }, []);
 
   const anunciar = (texto: string): void => setAnuncio((atual) => ({ texto, vez: (atual?.vez ?? 0) + 1 }));
+  const avisar = (texto: string): void => setAvisoDoTipo((atual) => ({ texto, vez: (atual?.vez ?? 0) + 1 }));
 
   // O foco vai ao título do cartão (ou do horário), ou à Data do horário, depois de a lista mudar na tela.
   useEffect(() => {
@@ -710,7 +722,7 @@ export default function NewSolicitacaoWizard(): JSX.Element {
     }
     const chaves = enviados.map((e) => e.chave);
     const agendas = Object.fromEntries(
-      Object.entries(porChave).map(([chave, item]) => [chave, agendaDoErro(item, Number(chave), enviados, chaves, me)]),
+      Object.entries(porChave).map(([chave, item]) => [chave, agendaDoErro(item, Number(chave), enviados, chaves, me, soSemProjeto)]),
     );
     setErrosDoLote({ agendas, enviados: chaves, porChave, rotulos });
     // Com 1 evento, o "1 de 1 eventos" do servidor não diz nada a quem fez uma solicitação só.
@@ -761,7 +773,7 @@ export default function NewSolicitacaoWizard(): JSX.Element {
 
     // Sempre o lote, também com 1 evento: tudo ou nada. Cada horário é um evento.
     const enviados = itens;
-    const payloads = enviados.map((e) => payloadDo(e.dados, setores));
+    const payloads = enviados.map((e) => payloadDo(e.dados, setoresDoEvento, soSemProjeto));
     if (payloads.some((p) => p === null)) return;
     if (talvezCriado.current && !(await confirmarReenvio(enviados.length))) return;
     setEmVoo(true);
@@ -818,12 +830,12 @@ export default function NewSolicitacaoWizard(): JSX.Element {
             Object.entries(errosDoLote.porChave)
               .filter(
                 ([chave, item]) =>
-                  errosDoLote.agendas[Number(chave)] === agendaDoErro(item, Number(chave), itens, errosDoLote.enviados, me),
+                  errosDoLote.agendas[Number(chave)] === agendaDoErro(item, Number(chave), itens, errosDoLote.enviados, me, soSemProjeto),
               )
               .map(([chave, item]) => [chave, paraExibir(item, errosDoLote.rotulos)]),
           ) as Record<number, ErroDoEventoNoLote>)
         : null,
-    [errosDoLote, itens, me],
+    [errosDoLote, itens, me, soSemProjeto],
   );
   // RD-01: o choque já confirmado não é mais erro. Sai do resumo e da marca do cartão; a caixa fica.
   const confirmados = new Set(
@@ -859,8 +871,8 @@ export default function NewSolicitacaoWizard(): JSX.Element {
           <Title level={2} className="mb-2" id="nova-solicitacao-title">Nova Solicitação</Title>
         </header>
 
-        {/* A única região viva da página: sempre montada (vazia sem problema), para o leitor de
-            tela anunciar o resumo e o "Evento N adicionado/removido" quando eles entram. */}
+        {/* A região viva que interrompe: sempre montada (vazia sem problema), para o leitor de tela anunciar o
+            resumo e o "Evento N adicionado/removido" quando eles entram. */}
         <div role="alert">
           {anuncio && (
             <span key={anuncio.vez} className="sr-only">
@@ -896,6 +908,12 @@ export default function NewSolicitacaoWizard(): JSX.Element {
           )}
         </div>
 
+        {/* Região viva educada, sempre montada: o que mudou na tela ao escolher o tipo (campos que saem ou voltam e o
+            setor do evento), sem interromper quem está lendo. */}
+        <div id="aviso-do-tipo" aria-live="polite" aria-atomic="true" className="sr-only">
+          {avisoDoTipo && <span key={avisoDoTipo.vez}>{avisoDoTipo.texto}</span>}
+        </div>
+
         {/* Inerte com o lote em voo: no navegador, nem clique, nem teclado, nem foco entram. */}
         <div inert={emVoo}>
           {eventos.map((evento, indice) => (
@@ -916,7 +934,9 @@ export default function NewSolicitacaoWizard(): JSX.Element {
               me={me}
               dispensaCompra={dispensaCompra}
               lookupTipos={lookupTipos}
-              opcoesDeSetor={setores}
+              setoresDoEvento={setoresDoEvento}
+              soSemProjeto={soSemProjeto}
+              onAvisar={avisar}
               onTrava={marcarTrava}
               confirmadas={confirmadas}
               onConfirmarChoques={confirmarChoques}
@@ -938,7 +958,9 @@ export default function NewSolicitacaoWizard(): JSX.Element {
             </Button>
             {!noLimite && (
               <p id="dica-outro-evento" className="mb-0 mt-1" style={{ color: token.colorTextSecondary }}>
-                Outra formação: outro número, projeto ou município.
+                {eventos.every((e) => ehSemProjetoDoCartao(e.dados, soSemProjeto))
+                  ? 'Outro evento: outro município ou outro dia.'
+                  : 'Outra formação: outro número, projeto ou município.'}
               </p>
             )}
           </div>

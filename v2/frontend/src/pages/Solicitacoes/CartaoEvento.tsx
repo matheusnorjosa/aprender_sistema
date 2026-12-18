@@ -1,7 +1,9 @@
 /**
  * CartaoEvento — um evento da Nova Solicitação, com os campos lado a lado (decisão do dono, 28/10/2026).
  *
- * Linha 1: Projeto | Tipo de Evento | Nº da formação | Município. Depois, os horários
+ * Linha 1: Tipo de Evento | Projeto | Nº da formação | Município. O tipo vem primeiro porque diz se o evento leva
+ * projeto; no evento sem projeto (17/12/2026) saem o projeto e o Nº da formação, e o setor ocupa o lugar do projeto
+ * quando a pessoa tem mais de um (com um só, a tela diz de qual é). Depois, os horários
  * (`HorarioDoEvento`: Data | Início | Fim; Formadores | Coordenador(es), com "vai
  * acompanhar?"; a pergunta de avaliar o formador) e "+ horário" (decisão do dono, 03/11/2026: cada
  * horário vira um evento separado no Google; o que fica fora dos horários se preenche uma vez). Por
@@ -38,7 +40,7 @@ import Alert from 'antd/es/alert';
 import Checkbox from 'antd/es/checkbox';
 import type { CheckboxChangeEvent } from 'antd/es/checkbox';
 import Modal from 'antd/es/modal';
-import Select from 'antd/es/select';
+import Select, { type RefSelectProps } from 'antd/es/select';
 import theme from 'antd/es/theme';
 import Typography from 'antd/es/typography';
 // icons - direct imports for tree-shaking (Issue #425)
@@ -50,19 +52,20 @@ import timezone from 'dayjs/plugin/timezone';
 
 import { lookupMunicipiosWithFilters, lookupProjetos, type LookupItem } from '../../api/lookup';
 import ComboBox from '../../components/ComboBox';
+import { FalhaAoCarregar } from '../../components/FalhaAoCarregar';
 import logger from '../../utils/logger';
-import { tipoExigeProjeto, type Setor } from '../../utils/semProjeto';
+import type { ID } from '../../types';
 import type { ErroDoEventoNoLote, EventoAnterior } from '../../api/solicitacoes';
 import EventosAnterioresModal from './EventosAnterioresModal';
 import HorarioDoEvento, { type ErrosDoHorario, type HorarioDoEventoHandle, type Problema } from './HorarioDoEvento';
 import {
   AVISO_SEM_COMPRA,
+  avisoDaTrocaDeTipo,
   ehSemProjetoDoCartao,
   estaEmBranco,
   eventoDoHorario,
-  MSG_ESCOLHA_O_SETOR,
+  motivoDoSetor,
   MSG_NUMERO_DA_FORMACAO,
-  MSG_SEM_SETOR,
   numeroDaFormacaoObrigatorio,
   opcaoDoMunicipio,
   ORDEM_DO_CARTAO,
@@ -75,6 +78,7 @@ import {
   type FormDataType,
   type Horario,
   type QuemCria,
+  type SetoresDoEvento,
 } from './evento';
 import {
   cargaDoEventoAnterior,
@@ -153,8 +157,12 @@ export interface CartaoEventoProps {
   dispensaCompra: boolean;
   /** Os tipos que a pessoa pode criar (com ou sem projeto, conforme as capacidades dela). */
   lookupTipos: (q: string) => Promise<LookupItem[]>;
-  /** Os setores onde a pessoa pode criar evento sem projeto (um só: vai sem pergunta; vários: ela escolhe). */
-  opcoesDeSetor: readonly Setor[];
+  /** Os setores onde a pessoa pode criar evento sem projeto e em que pé está a carga (um só: vai sem pergunta; vários: ela escolhe). */
+  setoresDoEvento: SetoresDoEvento;
+  /** Só pode criar evento sem projeto: o cartão abre já assim, antes de escolher o tipo (os tipos dela são todos sem projeto). */
+  soSemProjeto: boolean;
+  /** Aviso ao leitor de tela, em região viva educada: a tela trocou os campos ao escolher o tipo. */
+  onAvisar: (texto: string) => void;
   /** O que trava o "Criar", por horário: o id do alerta que diz o motivo (para o `aria-describedby`), ou null. */
   onTrava: (chaveDoHorario: number, idDoMotivo: string | null) => void;
   /** Choques de horário confirmados (as chaves) e a caixa "Confirmo que é assim" (RD-01). */
@@ -189,7 +197,9 @@ export default function CartaoEvento({
   me,
   dispensaCompra,
   lookupTipos,
-  opcoesDeSetor,
+  setoresDoEvento,
+  soSemProjeto,
+  onAvisar,
   onTrava,
   confirmadas,
   onConfirmarChoques,
@@ -202,9 +212,10 @@ export default function CartaoEvento({
   const [form] = Form.useForm();
   // O tipo diz se o evento leva projeto. Sem projeto: sem Nº da formação, formadores, responsável nem avaliação,
   // e o município não depende do projeto (17/12/2026).
-  const semProjeto = ehSemProjetoDoCartao(dados);
-  const setorUnico = semProjeto && opcoesDeSetor.length === 1 ? opcoesDeSetor[0] : undefined;
-  const escolheOSetor = semProjeto && opcoesDeSetor.length !== 1;
+  const semProjeto = ehSemProjetoDoCartao(dados, soSemProjeto);
+  const setorUnico = semProjeto && setoresDoEvento.lista.length === 1 ? setoresDoEvento.lista[0] : undefined;
+  const escolheOSetor = semProjeto && !setorUnico;
+  const campoDoSetor = useRef<RefSelectProps>(null);
   const [municipioLookupHasResults, setMunicipioLookupHasResults] = useState<boolean | null>(null);
   const horarios = useRef(new Map<number, HorarioDoEventoHandle>());
   // Horários que o conflito de agenda barra: enquanto houver um, o cartão não mostra o "Sem municípios com compra".
@@ -302,7 +313,7 @@ export default function CartaoEvento({
     }
     const online = tipoEhOnline(value);
     form.setFieldsValue({ is_online: online });
-    if (tipoExigeProjeto(dados.tipoEvento) && !tipoExigeProjeto(value)) {
+    if (!semProjeto && ehSemProjetoDoCartao({ tipoEvento: value })) {
       // Passou a um tipo sem projeto: o que era do projeto (e as pessoas do setor dele) sai, em todos os horários.
       reconferencia.current += 1;
       mudar({
@@ -326,12 +337,15 @@ export default function CartaoEvento({
       setMunicipioLookupHasResults(null);
       // O aviso "Carregado do evento de ..." era das pessoas que acabaram de sair.
       setCarregado(null);
+      onAvisar(avisoDaTrocaDeTipo(true, setoresDoEvento));
       return;
     }
-    if (!tipoExigeProjeto(dados.tipoEvento) && tipoExigeProjeto(value)) {
+    // Quem só cria sem projeto não tem projeto a que voltar: o tipo dela nunca muda a classe do evento.
+    if (semProjeto && !soSemProjeto && !ehSemProjetoDoCartao({ tipoEvento: value })) {
       // Voltou a um tipo com projeto: o setor escolhido não vale mais; projeto e pessoas começam vazios.
       mudar({ tipoEvento: value, is_online: online, gerencia: null });
       form.setFieldsValue({ gerencia: undefined });
+      onAvisar(avisoDaTrocaDeTipo(false, setoresDoEvento));
       return;
     }
     mudar({ tipoEvento: value, is_online: online });
@@ -400,6 +414,24 @@ export default function CartaoEvento({
       lookupProjetos(q, { ...(dispensaCompra ? {} : { com_compra: true }), para_criacao: true }),
     [dispensaCompra],
   );
+
+  // O texto do setor do evento sem projeto: o que a pessoa lê no campo enquanto ele não está pronto.
+  const placeholderDoSetor =
+    setoresDoEvento.estado === 'carregando'
+      ? 'Carregando os setores...'
+      : setoresDoEvento.estado === 'erro'
+        ? 'Setores não carregados'
+        : setoresDoEvento.lista.length === 0
+          ? 'Nenhum setor disponível'
+          : 'Escolha o setor';
+  const validarSetor = (valor: ID | null): Promise<void> => {
+    const motivo = motivoDoSetor(setoresDoEvento, { gerencia: valor });
+    return motivo ? Promise.reject(new Error(motivo)) : Promise.resolve();
+  };
+  // O setor carregou (ou falhou de novo) depois de a pessoa ver o erro dele: o erro velho sai ou muda.
+  useEffect(() => {
+    if (form.getFieldError('gerencia').length > 0) form.validateFields(['gerencia']).catch(() => undefined);
+  }, [setoresDoEvento.estado, setoresDoEvento.lista, form]);
 
   // CON-09: com tipo de formação (marca do servidor) o "Nº da formação" é obrigatório. Trocar o tipo reconfere o
   // número que já mostra erro: o obrigatório pode ter saído.
@@ -605,6 +637,9 @@ export default function CartaoEvento({
                 value={dados.tipoEvento}
                 placeholder="Busque ou selecione um tipo de evento"
                 oQueCarrega="os tipos de evento"
+                // Apagar o texto para buscar outro tipo não tira o escolhido: a tela troca de campos e perderia o setor
+                // e o "online" no meio da digitação. Só ao sair da caixa vazia o tipo sai.
+                tiraSoAoSair
               />
             </Form.Item>
           </div>
@@ -630,17 +665,31 @@ export default function CartaoEvento({
           )}
           {escolheOSetor && (
             <div className="min-w-0">
+              {/* Carregando ou com falha, o campo diz isso (e o "Criar" também): lista vazia só vale depois de carregar. */}
               <Form.Item
                 label="Setor"
                 name="gerencia"
-                rules={[{ required: true, message: opcoesDeSetor.length === 0 ? MSG_SEM_SETOR : MSG_ESCOLHA_O_SETOR }]}
+                rules={[{ validator: (_regra, valor: ID | null | undefined) => validarSetor(valor ?? null) }]}
+                extra={
+                  setoresDoEvento.estado === 'erro' ? (
+                    <FalhaAoCarregar
+                      oque="os setores"
+                      erro={setoresDoEvento.erro}
+                      onTentarDeNovo={setoresDoEvento.recarregar}
+                      campo={campoDoSetor}
+                    />
+                  ) : undefined
+                }
               >
                 <Select
-                  placeholder={opcoesDeSetor.length === 0 ? 'Nenhum setor disponível' : 'Escolha o setor'}
-                  notFoundContent={MSG_SEM_SETOR}
-                  options={opcoesDeSetor.map((s) => ({ value: s.id, label: s.rotulo }))}
+                  ref={campoDoSetor}
+                  placeholder={placeholderDoSetor}
+                  loading={setoresDoEvento.estado === 'carregando'}
+                  disabled={setoresDoEvento.estado !== 'pronto'}
+                  notFoundContent={setoresDoEvento.semSetor}
+                  options={setoresDoEvento.lista.map((s) => ({ value: s.id, label: s.rotulo }))}
                   value={dados.gerencia}
-                  onChange={(valor: Setor['id']) => mudar({ gerencia: valor })}
+                  onChange={(valor: ID) => mudar({ gerencia: valor })}
                 />
               </Form.Item>
             </div>
@@ -696,7 +745,7 @@ export default function CartaoEvento({
         </div>
         {/* Um só setor: vai sem pergunta, mas a pessoa vê de qual é. */}
         {setorUnico && (
-          <p className="mb-4 mt-0" style={{ color: token.colorTextSecondary }}>
+          <p className="mb-4 mt-0 break-words" style={{ color: token.colorTextSecondary }}>
             Este evento será do setor {setorUnico.rotulo}.
           </p>
         )}
@@ -752,6 +801,7 @@ export default function CartaoEvento({
             chaveDoEvento={chave}
             numeroDoEvento={numero}
             dados={dados}
+            semProjeto={semProjeto}
             horario={horario}
             indice={indice}
             total={dados.horarios.length}
@@ -783,7 +833,7 @@ export default function CartaoEvento({
           </Button>
           {!noLimite && (
             <p id={idDicaHorario} className="mb-0 mt-1" style={{ color: token.colorTextSecondary }}>
-              Mesma formação em outro turno ou dia (ex.: manhã e tarde).
+              {semProjeto ? 'Mesmo evento' : 'Mesma formação'} em outro turno ou dia (ex.: manhã e tarde).
             </p>
           )}
         </div>
@@ -794,7 +844,11 @@ export default function CartaoEvento({
               label="Segmento"
               name="segmento"
               rules={[{ max: 100, message: 'Máximo 100 caracteres' }]}
-              extra="Aparece no título do evento no Google."
+              extra={
+                semProjeto
+                  ? 'Não aparece no título nem na descrição do evento no Google.'
+                  : 'Aparece no título do evento no Google.'
+              }
             >
               <Input
                 placeholder="Ex: Fundamental I, Fundamental II"

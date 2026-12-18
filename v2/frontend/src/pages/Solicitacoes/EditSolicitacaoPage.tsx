@@ -971,10 +971,11 @@ export default function EditSolicitacaoPage(): JSX.Element {
             </Form.Item>
           )}
 
-          {/* Evento sem projeto: o setor é de quem criou e não muda por aqui. */}
+          {/* Evento sem projeto: o setor é de quem criou e não muda por aqui. Campo só de leitura, com o rótulo
+              ligado a ele: o leitor de tela diz "Setor, ..., somente leitura". */}
           {semProjeto && (
-            <Form.Item label="Setor">
-              <Text strong>{solicitacao?.gerencia_nome || '-'}</Text>
+            <Form.Item label="Setor" htmlFor="edit-setor">
+              <Input id="edit-setor" readOnly value={solicitacao?.gerencia_nome || '-'} />
             </Form.Item>
           )}
 
@@ -1120,7 +1121,12 @@ export default function EditSolicitacaoPage(): JSX.Element {
             label="Segmento"
             name="segmento"
             rules={[{ max: 100, message: 'Máximo 100 caracteres' }]}
-            extra="Aparece no título do evento no Google."
+            // O evento sem projeto tem título próprio: o servidor não manda o segmento para o título nem para a descrição.
+            extra={
+              semProjeto
+                ? 'Não aparece no título nem na descrição do evento no Google.'
+                : 'Aparece no título do evento no Google.'
+            }
           >
             <Input
               placeholder="Ex: Fundamental I, Fundamental II"

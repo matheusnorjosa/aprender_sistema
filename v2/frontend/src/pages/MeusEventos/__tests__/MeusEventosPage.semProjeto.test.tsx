@@ -7,6 +7,7 @@
  */
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import Modal from 'antd/es/modal';
 import { MemoryRouter } from 'react-router';
 
 const { getMyEventsMock } = vi.hoisted(() => ({ getMyEventsMock: vi.fn() }));
@@ -112,6 +113,27 @@ describe('Meus Eventos — evento sem projeto', () => {
     expect(within(linha).queryByText(/Sem projeto/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /^Expandir linha/ }));
     expect(await screen.findByText('Vidas')).toBeInTheDocument();
+  });
+
+  test('a confirmação de excluir diz o setor do evento, não "sem projeto"', async () => {
+    const confirmar = vi.spyOn(Modal, 'confirm').mockImplementation(() => ({ destroy: vi.fn(), update: vi.fn() }));
+    mostrar([evento()]);
+    renderComo(['create_solicitation_without_project']);
+    await screen.findByText('Sobral');
+
+    fireEvent.click(screen.getByRole('button', { name: /^Excluir/ }));
+
+    const config = confirmar.mock.calls[0]![0];
+    confirmar.mockRestore();
+    expect(config.content).toBe('10/05/2026 10:00 · Sobral · Sem projeto (Comercial). Esta ação não pode ser desfeita.');
+  });
+
+  test('o campo de busca diz que acha também pelo setor', async () => {
+    mostrar([evento()]);
+    renderComo(['create_solicitation_without_project']);
+    await screen.findByText('Sobral');
+
+    expect(screen.getByPlaceholderText('Buscar por município, projeto, setor...')).toBeInTheDocument();
   });
 
   test('quem só tem a capacidade de evento sem projeto vê "Nova Solicitação" e o Editar do que criou', async () => {

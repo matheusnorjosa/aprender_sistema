@@ -134,7 +134,7 @@ describe('PreAgendaPage — ciclo de requisições (#1668 / M12-19)', () => {
 
     const before = listSolicitacoesMock.mock.calls.length;
 
-    const busca = screen.getByPlaceholderText('Buscar por município, projeto...');
+    const busca = screen.getByPlaceholderText('Buscar por município, projeto, setor...');
     fireEvent.change(busca, { target: { value: 'a' } });
     fireEvent.change(busca, { target: { value: 'ab' } });
     fireEvent.change(busca, { target: { value: 'abc' } });

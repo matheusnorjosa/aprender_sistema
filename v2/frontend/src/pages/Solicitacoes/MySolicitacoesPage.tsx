@@ -607,7 +607,7 @@ export default function MySolicitacoesPage(): JSX.Element {
           </Select>
 
           <Input.Search
-            placeholder="Buscar por município, projeto..."
+            placeholder="Buscar por município, projeto, setor..."
             value={searchTerm}
             onChange={(e: ChangeEvent<HTMLInputElement>) => {
               setSearchTerm(e.target.value);

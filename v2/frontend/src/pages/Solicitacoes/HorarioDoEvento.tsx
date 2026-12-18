@@ -37,7 +37,6 @@ import AvailabilityConflictAlert, {
 import logger from '../../utils/logger';
 import type { AlertaDeChoque, BlockedParticipant } from '../../types';
 import {
-  ehSemProjetoDoCartao,
   eventoDoHorario,
   formadoresAvaliaveisDo,
   horarioEstaEmBranco,
@@ -108,6 +107,8 @@ export interface HorarioDoEventoProps {
   numeroDoEvento: number;
   /** O evento inteiro: projeto e município valem para todos os horários. */
   dados: FormDataType;
+  /** O evento não leva projeto (pelo tipo, ou porque só se cria assim): só quem cria participa, sem formadores nem avaliação. */
+  semProjeto: boolean;
   horario: Horario;
   /** Posição no cartão (0 = o 1º) e quantos horários o cartão tem. */
   indice: number;
@@ -133,6 +134,7 @@ export default function HorarioDoEvento({
   chaveDoEvento,
   numeroDoEvento,
   dados,
+  semProjeto,
   horario,
   indice,
   total,
@@ -195,8 +197,6 @@ export default function HorarioDoEvento({
   // Formadores e a caixa "Coordenador(es)" (#1666; 03/11/2026) oferecem só pessoas da gerência do
   // projeto escolhido (PR 9, P9-5: num evento da gerência A só entram pessoas da A).
   const projetoId = dados.projeto?.id;
-  // Evento de tipo sem projeto (1ª versão): só quem cria participa. Sem formadores, coordenadores nem avaliação.
-  const semProjeto = ehSemProjetoDoCartao(dados);
 
   // DateTimeRange fica fora de Form.Item, então validateFields() não o vê. O gatilho da checagem
   // (#1452) depende dele. O backend recusa fim igual ou antes do início (`errors.fim`); aqui a
@@ -243,7 +243,7 @@ export default function HorarioDoEvento({
   const formadoresAvaliaveis = formadoresAvaliaveisDo(evento);
   const perguntaAvaliar = perguntaAvaliarDo(evento);
   // A agenda de cada pessoa é conferida só no horário dela (decisão do dono, 03/11/2026).
-  const participantes = useMemo(() => participantesDo(evento, me), [evento, me]);
+  const participantes = useMemo(() => participantesDo(evento, me, semProjeto), [evento, me, semProjeto]);
 
   // Trocar a lista de formadores: se o escolhido para avaliação saiu, a escolha é limpa.
   const handleFormadoresChange = (value: ParticipantType[]): void => {

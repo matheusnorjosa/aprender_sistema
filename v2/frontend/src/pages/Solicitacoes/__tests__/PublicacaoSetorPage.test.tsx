@@ -764,6 +764,32 @@ describe('PublicacaoSetorPage — evento que já terminou', () => {
 describe('PublicacaoSetorPage — excluir evento que está no Google (decisão do dono, 27/10)', () => {
   const NO_GOOGLE = { gcal_status: 'PUBLISHED' as const, external_event_id: 'asv27' };
 
+  // Evento sem projeto (17/12/2026): o setor ocupa o lugar do projeto na coluna, nos nomes dos botões e na confirmação.
+  const SEM_PROJETO = { projeto: null, projeto_nome: null, gerencia: 7, gerencia_nome: 'Relacionamento', sem_projeto: true };
+
+  test('evento sem projeto: a coluna, os botões e a confirmação de excluir dizem o setor', async () => {
+    listResponse = pageOf([makeSolic({ ...SEM_PROJETO, ...NO_GOOGLE, pode_excluir: true })]);
+    renderPage();
+
+    expect(await screen.findByText('Sem projeto (Relacionamento)')).toBeInTheDocument();
+    expect(screen.getByLabelText('Excluir: Sem projeto (Relacionamento), 10/10/2099 09:00')).toBeInTheDocument();
+    expect(screen.getByLabelText('Tirar só do Google: Sem projeto (Relacionamento), 10/10/2099 09:00')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText('Excluir: Sem projeto (Relacionamento), 10/10/2099 09:00'));
+    const dialogo = await screen.findByRole('dialog');
+    expect(dialogo).toHaveTextContent(
+      '10/10/2099 09:00 · Sobral · Sem projeto (Relacionamento). Ele sai do sistema e do Google Agenda. Não dá para desfazer.',
+    );
+  });
+
+  test('o antigo sem projeto e sem setor segue com "-" na coluna e "Evento" no nome do botão', async () => {
+    listResponse = pageOf([makeSolic({ projeto: null, projeto_nome: null, gerencia: null, gerencia_nome: null, ...NO_GOOGLE, pode_excluir: true })]);
+    renderPage();
+
+    expect(await screen.findByLabelText('Excluir: Evento, 10/10/2099 09:00')).toBeInTheDocument();
+    expect(screen.queryByText(/Sem projeto/)).not.toBeInTheDocument();
+  });
+
   test('Excluir só aparece na linha que está no Google e que o servidor diz que dá para excluir', async () => {
     listResponse = pageOf([
       makeSolic({ id: 7, projeto_nome: 'Pode Excluir', ...NO_GOOGLE, pode_excluir: true }),

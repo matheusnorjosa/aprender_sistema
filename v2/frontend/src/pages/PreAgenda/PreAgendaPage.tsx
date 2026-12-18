@@ -1066,7 +1066,7 @@ export default function PreAgendaPage(): JSX.Element {
                 {/* wrap: em tela estreita os filtros quebram linha (sem rolagem horizontal). */}
                 <Space wrap>
                   <Input.Search
-                    placeholder="Buscar por município, projeto..."
+                    placeholder="Buscar por município, projeto, setor..."
                     value={searchTerm}
                     onChange={(e: ChangeEvent<HTMLInputElement>) => setSearchTerm(e.target.value)}
                     onSearch={() => { void loadData(); }}

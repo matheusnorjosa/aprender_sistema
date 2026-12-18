@@ -141,8 +141,10 @@ describe('EditSolicitacaoPage — evento sem projeto', { timeout: 20000 }, () =>
     getSolicitacaoMock.mockResolvedValue(makeSolic());
     renderPage();
 
-    expect(await screen.findByText('Comercial')).toBeInTheDocument();
-    expect(screen.getByText('Setor')).toBeInTheDocument();
+    // O setor é só para ler, mas é um campo com rótulo: o leitor de tela diz "Setor, Comercial, somente leitura".
+    const setor = await screen.findByLabelText('Setor');
+    expect(setor).toHaveValue('Comercial');
+    expect(setor).toHaveAttribute('readonly');
     expect(screen.queryByTestId('edit-projeto')).not.toBeInTheDocument();
     expect(screen.queryByTestId('edit-projeto-2')).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Nº da formação/)).not.toBeInTheDocument();
@@ -158,7 +160,7 @@ describe('EditSolicitacaoPage — evento sem projeto', { timeout: 20000 }, () =>
   test('salva só o que o evento sem projeto leva, sem o setor nem o projeto', async () => {
     getSolicitacaoMock.mockResolvedValue(makeSolic({ segmento: 'Fundamental I', observacoes: 'Levar o material' }));
     renderPage();
-    await screen.findByText('Comercial');
+    await screen.findByDisplayValue('Comercial');
 
     fireEvent.click(screen.getByRole('button', { name: /Salvar Alterações/ }));
 
@@ -175,10 +177,51 @@ describe('EditSolicitacaoPage — evento sem projeto', { timeout: 20000 }, () =>
     expect(message.error).not.toHaveBeenCalled();
   });
 
+  test('trocar o município salva só o que o evento sem projeto leva, com o município novo', async () => {
+    getSolicitacaoMock.mockResolvedValue(makeSolic({ segmento: 'Fundamental I', observacoes: 'Levar o material', is_online: true }));
+    renderPage();
+    await screen.findByDisplayValue('Comercial');
+
+    fireEvent.click(screen.getByTestId('edit-municipio'));
+    fireEvent.click(screen.getByRole('button', { name: /Salvar Alterações/ }));
+
+    await waitFor(() => expect(updateSolicitacaoMock).toHaveBeenCalledTimes(1));
+    // É o que a tela manda de verdade (PATCH): nada de setor, projeto, coordenador nem pessoas.
+    expect(updateSolicitacaoMock.mock.calls[0]?.[1]).toEqual({
+      municipio: 6,
+      tipo_evento: 900,
+      inicio: '2099-10-10T12:00:00Z',
+      fim: '2099-10-10T15:00:00Z',
+      segmento: 'Fundamental I',
+      observacoes: 'Levar o material',
+      is_online: true,
+    });
+    expect(updateSolicitacaoMock.mock.calls[0]).toHaveLength(2);
+  });
+
+  test('a ajuda do Segmento não promete o título do Google: o servidor não o manda no evento sem projeto', async () => {
+    getSolicitacaoMock.mockResolvedValue(makeSolic());
+    renderPage();
+    await screen.findByDisplayValue('Comercial');
+
+    expect(screen.getByText('Não aparece no título nem na descrição do evento no Google.')).toBeInTheDocument();
+    expect(screen.queryByText('Aparece no título do evento no Google.')).not.toBeInTheDocument();
+  });
+
+  test('no evento com projeto a ajuda do Segmento segue prometendo o título', async () => {
+    getSolicitacaoMock.mockResolvedValue(
+      makeSolic({ projeto: 10, projeto_nome: 'Vidas', gerencia: null, gerencia_nome: null, sem_projeto: false, tipo_evento: 2 }),
+    );
+    renderPage();
+    await screen.findByTestId('edit-projeto');
+
+    expect(screen.getByText('Aparece no título do evento no Google.')).toBeInTheDocument();
+  });
+
   test('o município é buscado sem projeto nem regra de compra', async () => {
     getSolicitacaoMock.mockResolvedValue(makeSolic());
     renderPage();
-    await screen.findByText('Comercial');
+    await screen.findByDisplayValue('Comercial');
 
     fireEvent.click(screen.getByTestId('edit-municipio'));
 
@@ -188,7 +231,7 @@ describe('EditSolicitacaoPage — evento sem projeto', { timeout: 20000 }, () =>
   test('o evento sem projeto só troca para tipo que não exige projeto', async () => {
     getSolicitacaoMock.mockResolvedValue(makeSolic());
     renderPage();
-    await screen.findByText('Comercial');
+    await screen.findByDisplayValue('Comercial');
 
     fireEvent.click(screen.getByTestId('edit-tipo-evento'));
 
@@ -234,7 +277,7 @@ describe('EditSolicitacaoPage — evento sem projeto', { timeout: 20000 }, () =>
   test('mudar o município do evento sem projeto não o devolve para aprovação, nem se o fluxo vier SUPER', async () => {
     getSolicitacaoMock.mockResolvedValue(makeSolic({ fluxo: 'SUPER' }));
     renderPage();
-    await screen.findByText('Comercial');
+    await screen.findByDisplayValue('Comercial');
 
     fireEvent.click(screen.getByTestId('edit-municipio'));
 

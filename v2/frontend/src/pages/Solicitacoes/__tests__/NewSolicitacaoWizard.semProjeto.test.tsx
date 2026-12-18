@@ -12,11 +12,22 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { renderNoRoteador } from '../../../test/comRoteador';
 import { ComAcesso } from '../../../test/comAcesso';
+import { motivoDoSetor, setorDoEvento } from '../evento';
 import { botaoDoTexto, grupoDaPergunta, PERGUNTA_ACOMPANHA } from './localizadores';
 
-const { getMeMock, checkAvailabilityManyMock, createSolicitacoesEmLoteMock, lookupMunicipiosMock, lookupTiposMock, tipo, vistos } =
+const {
+  getMeMock,
+  getGerenciasMock,
+  checkAvailabilityManyMock,
+  createSolicitacoesEmLoteMock,
+  lookupMunicipiosMock,
+  lookupTiposMock,
+  tipo,
+  vistos,
+} =
   vi.hoisted(() => ({
     getMeMock: vi.fn(),
+    getGerenciasMock: vi.fn(),
     checkAvailabilityManyMock: vi.fn(),
     createSolicitacoesEmLoteMock: vi.fn(),
     lookupMunicipiosMock: vi.fn(),
@@ -33,6 +44,7 @@ vi.mock('react-router', async () => {
 vi.mock('../../../api/solicitacoes', () => ({ createSolicitacoesEmLote: createSolicitacoesEmLoteMock }));
 vi.mock('../../../api/availability', () => ({
   getMe: getMeMock,
+  getGerencias: getGerenciasMock,
   checkAvailabilityMany: checkAvailabilityManyMock,
 }));
 vi.mock('../../../api/lookup', () => ({
@@ -116,17 +128,17 @@ function pessoa(lotacoes: Array<{ id: number; rotulo: string }>) {
   return { id: 1, name: 'Ana Coordenadora', username: 'ana', is_superuser: false, lotacoes };
 }
 
-function renderComo(policies: readonly string[]) {
+function renderComo(policies: readonly string[], superusuario = false) {
   return renderNoRoteador(
-    <ComAcesso policies={policies}>
+    <ComAcesso policies={policies} superusuario={superusuario}>
       <NewSolicitacaoWizard />
     </ComAcesso>,
   );
 }
 
 /** Escolhe o tipo, o município e o horário (o que falta num evento sem projeto de um só setor). */
-async function preencherSemProjeto(policies: readonly string[] = CRIA_SEM_PROJETO): Promise<void> {
-  renderComo(policies);
+async function preencherSemProjeto(policies: readonly string[] = CRIA_SEM_PROJETO, superusuario = false): Promise<void> {
+  renderComo(policies, superusuario);
   await screen.findByTestId('cb-tipo');
   fireEvent.click(screen.getByTestId('cb-tipo'));
   fireEvent.click(screen.getByTestId('cb-municipio'));
@@ -380,6 +392,82 @@ describe('Nova Solicitação — tipo que não exige projeto', { timeout: 30000 
   });
 });
 
+describe('Nova Solicitação — os textos do evento sem projeto não falam de formação', { timeout: 30000 }, () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    tipo.atual = SEM_PROJETO;
+    getMeMock.mockResolvedValue(pessoa([RELACIONAMENTO]));
+    checkAvailabilityManyMock.mockResolvedValue({ ok: true, results: [] });
+    lookupMunicipiosMock.mockResolvedValue([]);
+    lookupTiposMock.mockResolvedValue([COM_PROJETO, SEM_PROJETO]);
+  });
+
+  test('sem projeto: "outro turno ou dia", o Segmento fora do Google e "outro evento", sem "formação"', async () => {
+    renderComo(CRIA_SEM_PROJETO);
+    await screen.findByTestId('cb-tipo');
+
+    expect(screen.getByText('Mesmo evento em outro turno ou dia (ex.: manhã e tarde).')).toBeInTheDocument();
+    expect(screen.getByText('Outro evento: outro município ou outro dia.')).toBeInTheDocument();
+    expect(screen.getByText('Não aparece no título nem na descrição do evento no Google.')).toBeInTheDocument();
+    expect(screen.queryByText(/formação/i)).not.toBeInTheDocument();
+    expect(screen.queryByText('Aparece no título do evento no Google.')).not.toBeInTheDocument();
+  });
+
+  test('com projeto (e antes de escolher o tipo) os textos são os de sempre', async () => {
+    renderComo(CRIA_DOS_DOIS);
+    await screen.findByTestId('cb-projeto');
+
+    expect(screen.getByText('Mesma formação em outro turno ou dia (ex.: manhã e tarde).')).toBeInTheDocument();
+    expect(screen.getByText('Outra formação: outro número, projeto ou município.')).toBeInTheDocument();
+    expect(screen.getByText('Aparece no título do evento no Google.')).toBeInTheDocument();
+  });
+
+  test('os textos acompanham o tipo escolhido no cartão', async () => {
+    renderComo(CRIA_DOS_DOIS);
+    await screen.findByTestId('cb-projeto');
+    fireEvent.click(screen.getByTestId('cb-tipo'));
+
+    expect(await screen.findByText('Não aparece no título nem na descrição do evento no Google.')).toBeInTheDocument();
+    expect(screen.getByText('Mesmo evento em outro turno ou dia (ex.: manhã e tarde).')).toBeInTheDocument();
+    expect(screen.getByText('Outro evento: outro município ou outro dia.')).toBeInTheDocument();
+  });
+});
+
+describe('setorDoEvento e motivoDoSetor', () => {
+  const lista = [RELACIONAMENTO, COMERCIAL];
+  const pronto = (setores: typeof lista) => ({
+    estado: 'pronto' as const,
+    lista: setores,
+    erro: '',
+    semSetor: 'sem setor',
+    recarregar: async () => true,
+  });
+
+  test('um setor só vale sem pergunta, seja qual for a escolha guardada', () => {
+    expect(setorDoEvento({ gerencia: null }, [RELACIONAMENTO])).toBe(7);
+    expect(setorDoEvento({ gerencia: 99 }, [RELACIONAMENTO])).toBe(7);
+  });
+
+  test('com vários, só vale o escolhido que está na lista: id fora da lista não passa', () => {
+    expect(setorDoEvento({ gerencia: 8 }, lista)).toBe(8);
+    expect(setorDoEvento({ gerencia: 99 }, lista)).toBeNull();
+    expect(setorDoEvento({ gerencia: null }, lista)).toBeNull();
+    expect(setorDoEvento({ gerencia: 7 }, [])).toBeNull();
+  });
+
+  test('o motivo muda com o estado: carregando e falha não são "sem setor"', () => {
+    expect(motivoDoSetor({ ...pronto([]), estado: 'carregando' }, { gerencia: null })).toBe('Espere o setor do evento carregar.');
+    expect(motivoDoSetor({ ...pronto([]), estado: 'erro', erro: 'x' }, { gerencia: null })).toBe(
+      'Não foi possível carregar os setores. Use "Tentar de novo".',
+    );
+    expect(motivoDoSetor(pronto([]), { gerencia: null })).toBe('sem setor');
+    expect(motivoDoSetor(pronto(lista), { gerencia: null })).toBe('Escolha o setor do evento.');
+    expect(motivoDoSetor(pronto(lista), { gerencia: 99 })).toBe('Escolha o setor do evento.');
+    expect(motivoDoSetor(pronto(lista), { gerencia: 8 })).toBeNull();
+    expect(motivoDoSetor(pronto([RELACIONAMENTO]), { gerencia: null })).toBeNull();
+  });
+});
+
 describe('buildSolicitacaoSemProjetoPayload', () => {
   test('só o que o evento sem projeto leva', () => {
     expect(
@@ -403,5 +491,355 @@ describe('buildSolicitacaoSemProjetoPayload', () => {
       observacoes: 'levar o material',
       is_online: true,
     });
+  });
+});
+
+const SEM_LOTACAO = /Você não está em nenhum setor/;
+
+describe('Nova Solicitação — quem só tem a capacidade de evento sem projeto', { timeout: 30000 }, () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    tipo.atual = SEM_PROJETO;
+    getMeMock.mockResolvedValue(pessoa([RELACIONAMENTO]));
+    checkAvailabilityManyMock.mockResolvedValue({ ok: true, results: [] });
+    createSolicitacoesEmLoteMock.mockResolvedValue({ eventos: [{ indice: 0, id: 1, status: 'aprovado' }] });
+    lookupMunicipiosMock.mockResolvedValue([]);
+    lookupTiposMock.mockResolvedValue([COM_PROJETO, SEM_PROJETO]);
+  });
+
+  test('abre já sem projeto, Nº da formação, formadores e responsável, antes de escolher o tipo', async () => {
+    renderComo(CRIA_SEM_PROJETO);
+    await screen.findByTestId('cb-tipo');
+
+    expect(screen.queryByTestId('cb-projeto')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Nº da formação/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('pick-formador')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('cb-responsavel')).not.toBeInTheDocument();
+    expect(screen.queryByText(PERGUNTA_ACOMPANHA)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Carregar de um evento que já aconteceu' })).not.toBeInTheDocument();
+    // O município não espera por um projeto que ela não pode escolher.
+    expect(screen.getByTestId('cb-municipio')).not.toBeDisabled();
+    expect(await screen.findByText('Este evento será do setor Relacionamento.')).toBeInTheDocument();
+  });
+
+  test('cria o evento sem ter de escolher projeto: o envio leva o setor e nenhum campo de projeto', async () => {
+    renderComo(CRIA_SEM_PROJETO);
+    await screen.findByText('Este evento será do setor Relacionamento.');
+    fireEvent.click(screen.getByTestId('cb-tipo'));
+    fireEvent.click(screen.getByTestId('cb-municipio'));
+    fireEvent.click(screen.getByTestId('set-date'));
+    fireEvent.click(botaoDoTexto('Criar solicitação'));
+
+    await waitFor(() => expect(createSolicitacoesEmLoteMock).toHaveBeenCalledTimes(1), ESPERA);
+    expect(createSolicitacoesEmLoteMock.mock.calls[0]?.[0]).toEqual([
+      {
+        municipio: 456,
+        gerencia: 7,
+        tipo_evento: 900,
+        inicio: '2099-08-01T12:00:00Z',
+        fim: '2099-08-01T14:00:00Z',
+        segmento: null,
+        observacoes: '',
+        is_online: false,
+      },
+    ]);
+  });
+
+  test('o evento sem tipo escolhido pede o tipo, não o projeto', async () => {
+    renderComo(CRIA_SEM_PROJETO);
+    await screen.findByText('Este evento será do setor Relacionamento.');
+    fireEvent.click(screen.getByTestId('cb-municipio'));
+    fireEvent.click(screen.getByTestId('set-date'));
+    fireEvent.click(botaoDoTexto('Criar solicitação'));
+
+    const resumo = (await screen.findByText(/Corrija antes de criar a solicitação/, undefined, ESPERA)).closest('[role="alert"]');
+    expect(resumo?.textContent).toContain('Por favor selecione um tipo de evento');
+    expect(resumo?.textContent).not.toContain('projeto');
+    expect(createSolicitacoesEmLoteMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('Nova Solicitação — o setor do evento sem projeto carrega antes de dizer que falta', { timeout: 30000 }, () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    tipo.atual = SEM_PROJETO;
+    checkAvailabilityManyMock.mockResolvedValue({ ok: true, results: [] });
+    createSolicitacoesEmLoteMock.mockResolvedValue({ eventos: [{ indice: 0, id: 1, status: 'aprovado' }] });
+    lookupMunicipiosMock.mockResolvedValue([]);
+    lookupTiposMock.mockResolvedValue([COM_PROJETO, SEM_PROJETO]);
+  });
+
+  test('enquanto o /me não chega: mostra que carrega e não manda pedir lotação, nem ao clicar em Criar', async () => {
+    getMeMock.mockReturnValue(new Promise(() => undefined));
+    await preencherSemProjeto();
+
+    expect(screen.getByText('Carregando os setores...')).toBeInTheDocument();
+    expect(screen.queryByText(SEM_LOTACAO)).not.toBeInTheDocument();
+
+    fireEvent.click(botaoDoTexto('Criar solicitação'));
+    const resumo = (await screen.findByText(/Corrija antes de criar a solicitação/, undefined, ESPERA)).closest('[role="alert"]');
+    expect(resumo?.textContent).toContain('Espere o setor do evento carregar.');
+    expect(document.body.textContent).not.toMatch(SEM_LOTACAO);
+    expect(createSolicitacoesEmLoteMock).not.toHaveBeenCalled();
+  });
+
+  test('o /me falhou: diz que não carregou, com "Tentar de novo", e não manda pedir lotação', async () => {
+    getMeMock.mockRejectedValueOnce(new Error('Servidor indisponível.'));
+    await preencherSemProjeto();
+
+    expect(await screen.findByText('Não foi possível carregar os setores.', undefined, ESPERA)).toBeInTheDocument();
+    expect(screen.getByText('Servidor indisponível.')).toBeInTheDocument();
+    expect(screen.queryByText(SEM_LOTACAO)).not.toBeInTheDocument();
+
+    fireEvent.click(botaoDoTexto('Criar solicitação'));
+    const resumo = (await screen.findByText(/Corrija antes de criar a solicitação/, undefined, ESPERA)).closest('[role="alert"]');
+    expect(resumo?.textContent).toContain('Não foi possível carregar os setores. Use "Tentar de novo".');
+    expect(document.body.textContent).not.toMatch(SEM_LOTACAO);
+    expect(createSolicitacoesEmLoteMock).not.toHaveBeenCalled();
+  });
+
+  test('"Tentar de novo" carrega o setor e o evento passa a ser criado com ele', async () => {
+    getMeMock.mockRejectedValueOnce(new Error('Servidor indisponível.')).mockResolvedValue(pessoa([RELACIONAMENTO]));
+    await preencherSemProjeto();
+    await screen.findByText('Não foi possível carregar os setores.', undefined, ESPERA);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo: carregar os setores' }));
+
+    expect(await screen.findByText('Este evento será do setor Relacionamento.', undefined, ESPERA)).toBeInTheDocument();
+    expect(screen.queryByText('Não foi possível carregar os setores.')).not.toBeInTheDocument();
+    fireEvent.click(botaoDoTexto('Criar solicitação'));
+    await waitFor(() => expect(createSolicitacoesEmLoteMock).toHaveBeenCalledTimes(1), ESPERA);
+    expect(createSolicitacoesEmLoteMock.mock.calls[0]?.[0]?.[0]).toMatchObject({ gerencia: 7 });
+  });
+
+  test('só depois de carregar com a lista vazia diz que a pessoa não está em nenhum setor', async () => {
+    getMeMock.mockResolvedValue(pessoa([]));
+    await preencherSemProjeto();
+
+    expect(await screen.findByText('Nenhum setor disponível', undefined, ESPERA)).toBeInTheDocument();
+    fireEvent.click(botaoDoTexto('Criar solicitação'));
+    const resumo = (await screen.findByText(/Corrija antes de criar a solicitação/, undefined, ESPERA)).closest('[role="alert"]');
+    expect(resumo?.textContent).toContain('Você não está em nenhum setor que possa criar este evento');
+    expect(createSolicitacoesEmLoteMock).not.toHaveBeenCalled();
+  });
+
+  test('quem não cria sem projeto não vê erro de setor se o /me falhar: o evento com projeto segue como sempre', async () => {
+    getMeMock.mockRejectedValue(new Error('Servidor indisponível.'));
+    tipo.atual = COM_PROJETO;
+    renderComo(CRIA_DOS_DOIS);
+    await screen.findByTestId('cb-projeto');
+    fireEvent.click(screen.getByTestId('cb-tipo'));
+
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText('Não foi possível carregar os setores.')).not.toBeInTheDocument();
+    expect(screen.getByTestId('cb-projeto')).toBeInTheDocument();
+  });
+});
+
+describe('Nova Solicitação — superusuário cria o evento sem projeto em qualquer gerência ativa', { timeout: 30000 }, () => {
+  const GERENCIAS = [
+    { id: 7, nome: 'Relacionamento', nome_setor: 'Relacionamento', nome_exibicao: 'Relacionamento', rotulo: 'Relacionamento', ativo: true },
+    { id: 8, nome: 'Comercial', nome_setor: 'Comercial', nome_exibicao: 'Comercial', rotulo: 'Comercial', ativo: true },
+  ];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    tipo.atual = SEM_PROJETO;
+    getMeMock.mockResolvedValue({ ...pessoa([]), is_superuser: true });
+    getGerenciasMock.mockResolvedValue(GERENCIAS);
+    checkAvailabilityManyMock.mockResolvedValue({ ok: true, results: [] });
+    createSolicitacoesEmLoteMock.mockResolvedValue({ eventos: [{ indice: 0, id: 1, status: 'aprovado' }] });
+    lookupMunicipiosMock.mockResolvedValue([]);
+    lookupTiposMock.mockResolvedValue([COM_PROJETO, SEM_PROJETO]);
+  });
+
+  test('oferece as gerências ativas (não as lotações dele) e envia a escolhida', async () => {
+    renderComo(CRIA_SEM_PROJETO, true);
+    await screen.findByTestId('cb-tipo');
+    fireEvent.click(screen.getByTestId('cb-tipo'));
+    fireEvent.click(screen.getByTestId('cb-municipio'));
+    fireEvent.click(screen.getByTestId('set-date'));
+    const user = userEvent.setup();
+    await waitFor(() => expect(screen.getByLabelText('Setor')).not.toBeDisabled(), ESPERA);
+    await user.click(screen.getByLabelText('Setor'));
+    await user.click(await screen.findByTitle('Comercial'));
+    fireEvent.click(botaoDoTexto('Criar solicitação'));
+
+    await waitFor(() => expect(createSolicitacoesEmLoteMock).toHaveBeenCalledTimes(1), ESPERA);
+    expect(getGerenciasMock).toHaveBeenCalledWith({ ativo: true });
+    expect(createSolicitacoesEmLoteMock.mock.calls[0]?.[0]?.[0]).toMatchObject({ gerencia: 8, tipo_evento: 900 });
+  });
+
+  test('sem escolher o setor, pede o setor (não manda pedir lotação)', async () => {
+    renderComo(CRIA_SEM_PROJETO, true);
+    await screen.findByTestId('cb-tipo');
+    fireEvent.click(screen.getByTestId('cb-tipo'));
+    fireEvent.click(screen.getByTestId('cb-municipio'));
+    fireEvent.click(screen.getByTestId('set-date'));
+    await waitFor(() => expect(screen.getByLabelText('Setor')).not.toBeDisabled(), ESPERA);
+    fireEvent.click(botaoDoTexto('Criar solicitação'));
+
+    const resumo = (await screen.findByText(/Corrija antes de criar a solicitação/, undefined, ESPERA)).closest('[role="alert"]');
+    expect(resumo?.textContent).toContain('Escolha o setor do evento');
+    expect(document.body.textContent).not.toMatch(SEM_LOTACAO);
+    expect(createSolicitacoesEmLoteMock).not.toHaveBeenCalled();
+  });
+
+  test('só uma gerência ativa: vai sem pergunta, com o nome dela', async () => {
+    getGerenciasMock.mockResolvedValue([GERENCIAS[1]]);
+    renderComo(CRIA_SEM_PROJETO, true);
+
+    expect(await screen.findByText('Este evento será do setor Comercial.', undefined, ESPERA)).toBeInTheDocument();
+  });
+
+  test('gerência sem rótulo: o setor aparece pelo número, nunca em branco', async () => {
+    getGerenciasMock.mockResolvedValue([{ ...GERENCIAS[0], id: 9, rotulo: '' }]);
+    renderComo(CRIA_SEM_PROJETO, true);
+
+    expect(await screen.findByText('Este evento será do setor #9.', undefined, ESPERA)).toBeInTheDocument();
+  });
+
+  test('nenhuma gerência ativa: diz isso, sem mandar pedir lotação ao superusuário', async () => {
+    getGerenciasMock.mockResolvedValue([]);
+    await preencherSemProjeto(CRIA_SEM_PROJETO, true);
+    await screen.findByText('Nenhum setor disponível', undefined, ESPERA);
+
+    fireEvent.click(botaoDoTexto('Criar solicitação'));
+    const resumo = (await screen.findByText(/Corrija antes de criar a solicitação/, undefined, ESPERA)).closest('[role="alert"]');
+    expect(resumo?.textContent).toContain('Não há nenhuma gerência ativa para receber o evento');
+    expect(document.body.textContent).not.toMatch(SEM_LOTACAO);
+  });
+
+  test('a lista de gerências falhou: diz que não carregou e deixa tentar de novo', async () => {
+    getGerenciasMock.mockRejectedValueOnce(new Error('Servidor indisponível.')).mockResolvedValue(GERENCIAS);
+    renderComo(CRIA_SEM_PROJETO, true);
+
+    expect(await screen.findByText('Não foi possível carregar os setores.', undefined, ESPERA)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo: carregar os setores' }));
+    await waitFor(() => expect(screen.queryByText('Não foi possível carregar os setores.')).not.toBeInTheDocument(), ESPERA);
+    expect(getGerenciasMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('Nova Solicitação — um lote com evento sem projeto e evento com projeto', { timeout: 30000 }, () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    getMeMock.mockResolvedValue(pessoa([RELACIONAMENTO]));
+    checkAvailabilityManyMock.mockResolvedValue({ ok: true, results: [] });
+    createSolicitacoesEmLoteMock.mockResolvedValue({
+      eventos: [
+        { indice: 0, id: 1, status: 'aprovado' },
+        { indice: 1, id: 2, status: 'aprovado' },
+      ],
+    });
+    lookupMunicipiosMock.mockResolvedValue([]);
+    lookupTiposMock.mockResolvedValue([COM_PROJETO, SEM_PROJETO]);
+  });
+
+  test('cada evento leva o payload da sua classe, na ordem da tela', async () => {
+    renderComo(CRIA_DOS_DOIS);
+    await screen.findByTestId('cb-tipo');
+    tipo.atual = SEM_PROJETO;
+    fireEvent.click(screen.getByTestId('cb-tipo'));
+    fireEvent.click(screen.getByTestId('cb-municipio'));
+    fireEvent.click(screen.getByTestId('set-date'));
+
+    fireEvent.click(botaoDoTexto('Adicionar outro evento'));
+    await waitFor(() => expect(screen.getAllByTestId('cb-tipo')).toHaveLength(2), ESPERA);
+    tipo.atual = COM_PROJETO;
+    fireEvent.click(screen.getAllByTestId('cb-tipo')[1] as HTMLElement);
+    fireEvent.click(screen.getByTestId('cb-projeto'));
+    fireEvent.click(screen.getAllByTestId('cb-municipio')[1] as HTMLElement);
+    fireEvent.click(screen.getAllByTestId('set-date')[1] as HTMLElement);
+    fireEvent.click(screen.getByTestId('pick-formador'));
+    fireEvent.click(within(grupoDaPergunta(PERGUNTA_ACOMPANHA)).getByLabelText('Não'));
+    fireEvent.click(botaoDoTexto('Criar 2 eventos'));
+
+    await waitFor(() => expect(createSolicitacoesEmLoteMock).toHaveBeenCalledTimes(1), ESPERA);
+    expect(createSolicitacoesEmLoteMock.mock.calls[0]?.[0]).toEqual([
+      {
+        municipio: 456,
+        gerencia: 7,
+        tipo_evento: 900,
+        inicio: '2099-08-01T12:00:00Z',
+        fim: '2099-08-01T14:00:00Z',
+        segmento: null,
+        observacoes: '',
+        is_online: false,
+      },
+      {
+        municipio: 456,
+        projeto: 123,
+        tipo_evento: 789,
+        inicio: '2099-08-01T12:00:00Z',
+        fim: '2099-08-01T14:00:00Z',
+        encontro: null,
+        segmento: null,
+        observacoes: '',
+        is_online: false,
+        coordenador: null,
+        coordenador_acompanha: false,
+        extra_participants: { formador_ids: [99], coord_acompanha_ids: [] },
+      },
+    ]);
+  });
+});
+
+describe('Nova Solicitação — o aviso de que a tela mudou ao escolher o tipo', { timeout: 30000 }, () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    tipo.atual = SEM_PROJETO;
+    getMeMock.mockResolvedValue(pessoa([RELACIONAMENTO]));
+    checkAvailabilityManyMock.mockResolvedValue({ ok: true, results: [] });
+    lookupMunicipiosMock.mockResolvedValue([]);
+    lookupTiposMock.mockResolvedValue([COM_PROJETO, SEM_PROJETO]);
+  });
+
+  /** A região viva educada da página (não interrompe quem está lendo). */
+  const avisos = (): HTMLElement => {
+    const regiao = document.getElementById('aviso-do-tipo');
+    expect(regiao).not.toBeNull();
+    return regiao!;
+  };
+
+  test('tipo sem projeto: a região educada diz o que saiu do formulário e de qual setor é o evento', async () => {
+    renderComo(CRIA_DOS_DOIS);
+    await screen.findByTestId('cb-projeto');
+    expect(avisos()).toHaveAttribute('aria-live', 'polite');
+    expect(avisos()).toBeEmptyDOMElement();
+
+    fireEvent.click(screen.getByTestId('cb-tipo'));
+
+    await waitFor(() => expect(avisos().textContent).toContain('Este evento será do setor Relacionamento.'), ESPERA);
+    expect(avisos().textContent).toContain('Projeto, Nº da formação, Formadores e Coordenador saíram do formulário');
+  });
+
+  test('com vários setores, o aviso pede o setor', async () => {
+    getMeMock.mockResolvedValue(pessoa([RELACIONAMENTO, COMERCIAL]));
+    renderComo(CRIA_DOS_DOIS);
+    await screen.findByTestId('cb-projeto');
+    fireEvent.click(screen.getByTestId('cb-tipo'));
+
+    await waitFor(() => expect(avisos().textContent).toContain('Escolha o setor do evento.'), ESPERA);
+  });
+
+  test('voltar ao tipo com projeto: o aviso diz que os campos voltaram', async () => {
+    renderComo(CRIA_DOS_DOIS);
+    await screen.findByTestId('cb-projeto');
+    fireEvent.click(screen.getByTestId('cb-tipo'));
+    await waitFor(() => expect(screen.queryByTestId('cb-projeto')).not.toBeInTheDocument(), ESPERA);
+    tipo.atual = COM_PROJETO;
+    fireEvent.click(screen.getByTestId('cb-tipo'));
+
+    await waitFor(() => expect(avisos().textContent).toContain('Projeto, Nº da formação, Formadores e Coordenador voltaram ao formulário'), ESPERA);
+  });
+
+  test('quem só cria sem projeto não recebe aviso: nada mudou na tela', async () => {
+    renderComo(CRIA_SEM_PROJETO);
+    await screen.findByTestId('cb-tipo');
+    fireEvent.click(screen.getByTestId('cb-tipo'));
+    await screen.findByText('Este evento será do setor Relacionamento.');
+
+    expect(avisos()).toBeEmptyDOMElement();
   });
 });

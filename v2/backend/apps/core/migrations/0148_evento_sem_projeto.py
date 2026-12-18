@@ -5,8 +5,9 @@
   com ele vazio.
 - CHECK `gerencia IS NULL OR projeto IS NULL`: o evento legado (com projeto, ou sem os dois) passa.
 
-Numeração: a main termina na 0145; as 0146 e 0147 são da API de Relacionamento (#2401, ainda aberta). Quem entrar
-depois na main aponta esta dependência para a 0147 (até lá, o Django acusa duas folhas).
+Numeração: a main termina na 0147 (as 0146 e 0147 são da API de Relacionamento, #2401, já na main); esta migração
+depende dela. Quem entrar na main antes desta PR obriga a renumerar: a dependência aponta para a nova folha (senão o
+Django acusa duas folhas).
 """
 
 import django.db.models.deletion
@@ -16,7 +17,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("core", "0145_solicitacao_alertas_confirmados"),
+        ("core", "0147_seed_create_demanda_municipio_capability"),
     ]
 
     operations = [

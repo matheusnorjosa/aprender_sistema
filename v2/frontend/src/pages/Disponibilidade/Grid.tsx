@@ -12,12 +12,16 @@
  *
  * Grade enxuta (27/11/2026): sem título (a página já tem o h2), quadradinho baixo, horas só
  * quando passam de zero, todo código abre o dia e o nome abre o mês da pessoa.
+ *
+ * Visão da Superintendência (17/12/2026): o dia com evento pendente de aprovação leva uma bolinha cinza junto
+ * do código de sempre (ou sozinha, no dia sem código). A cor não basta: o nome acessível e o título do botão
+ * dizem "pendente de aprovação", e a legenda explica a bolinha.
  */
 
 import type { JSX } from 'react';
 import dayjs from 'dayjs';
 import { FORTALEZA_TZ } from '../../utils/datetime';
-import { CODE_LABEL } from './codes';
+import { AVISO_PENDENTE, CODE_LABEL, PENDENTE_LABEL } from './codes';
 import { formatarHoras } from './horas';
 import type { ID } from '../../types';
 
@@ -45,6 +49,8 @@ interface GridProps {
   diasVisiveis: readonly number[];
   people: GridPersonType[];
   cells: CellCode[][];
+  /** Células "linha:coluna" com evento pendente de aprovação (só na Superintendência; o servidor manda vazia fora dela). */
+  pendentes?: readonly string[] | undefined;
   onSelect: (rowIdx: number, dayIdx: number) => void;
   /** Clique no nome: o mês da pessoa. */
   onSelectPessoa: (rowIdx: number) => void;
@@ -93,10 +99,12 @@ export default function Grid({
   diasVisiveis,
   people,
   cells,
+  pendentes,
   onSelect,
   onSelectPessoa,
   selected,
 }: GridProps): JSX.Element {
+  const comPendente = new Set(pendentes ?? []);
   return (
     <div className="bg-white rounded-lg shadow-sm overflow-hidden">
       {/* Tabela sem rolagem: colunas dos dias repartem o que sobra do Nome */}
@@ -155,6 +163,7 @@ export default function Grid({
                   const sel = selected?.rowIdx === rowIdx && selected?.dayIdx === dayIdx;
                   const today = isToday(year, month, day);
                   const conflict = code === 'X';
+                  const pendente = comPendente.has(`${rowIdx}:${dayIdx}`);
 
                   // Classes da célula
                   let cellClass = 'border-l border-gray-100';
@@ -167,21 +176,38 @@ export default function Grid({
                       key={dayIdx}
                       className={`px-px py-px text-center relative ${cellClass}`}
                     >
-                      {code && (
+                      {(code || pendente) && (
                         <button
                           type="button"
-                          title={CODE_LABEL[code as keyof typeof CODE_LABEL] || code}
-                          aria-label={`${code}, ${(CODE_LABEL[code as keyof typeof CODE_LABEL] || code).toLowerCase()}: ${person.name}, dia ${day}`}
+                          title={
+                            code
+                              ? `${CODE_LABEL[code as keyof typeof CODE_LABEL] || code}${pendente ? `. ${AVISO_PENDENTE}` : ''}`
+                              : PENDENTE_LABEL
+                          }
+                          aria-label={
+                            code
+                              ? `${code}, ${(CODE_LABEL[code as keyof typeof CODE_LABEL] || code).toLowerCase()}: ${person.name}, dia ${day}${pendente ? `. ${AVISO_PENDENTE}` : ''}`
+                              : `${PENDENTE_LABEL}: ${person.name}, dia ${day}`
+                          }
                           onClick={() => onSelect(rowIdx, dayIdx)}
                           className={`
-                            w-full max-w-10 mx-auto min-w-0 h-4 rounded-sm flex items-center justify-center
+                            relative w-full max-w-10 mx-auto min-w-0 h-4 rounded-sm flex items-center justify-center
                             hover:opacity-80 cursor-pointer ${FOCO}
-                            ${CODE_COLOR[code]}
+                            ${code ? CODE_COLOR[code] : ''}
                           `}
                         >
-                          <span className="text-white text-[10px] leading-none font-bold">
-                            {code}
-                          </span>
+                          {code && (
+                            <span className="text-white text-[10px] leading-none font-bold">
+                              {code}
+                            </span>
+                          )}
+                          {pendente && (
+                            <span
+                              data-pendente="true"
+                              aria-hidden="true"
+                              className={`h-2 w-2 rounded-full bg-gray-500 ring-1 ring-white ${code ? 'absolute -top-0.5 -right-0.5' : ''}`}
+                            />
+                          )}
                         </button>
                       )}
                     </td>

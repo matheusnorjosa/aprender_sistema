@@ -266,9 +266,17 @@ describe('NewSolicitacaoWizard - página única com um cartão de evento (28/10/
     expect(within(cartao).getByTestId('coordenadores-picker')).toBeInTheDocument();
     expect(within(cartao).getByRole('radiogroup', { name: /vai acompanhar o evento/ })).toBeInTheDocument();
     // Os campos opcionais ficam à vista, sem seção recolhida (14/12/2026).
-    for (const rotulo of ['Tipo', 'Segmento', 'Local do Evento', 'Observações', 'Evento online (Google Meet)']) {
+    for (const rotulo of ['Segmento', 'Observações', 'Evento online (Google Meet)']) {
       expect(within(cartao).getByLabelText(rotulo).closest('.ant-collapse, [hidden], [aria-hidden="true"]')).toBeNull();
     }
+    // Os campos livres "Tipo" e "Local do Evento" saíram da tela (17/12/2026): nada os lia (o tipo do evento é o
+    // "Tipo de Evento"; o Google leva só o município).
+    expect(within(cartao).queryByLabelText('Tipo')).not.toBeInTheDocument();
+    expect(within(cartao).queryByPlaceholderText('Ex: evento, reunião')).not.toBeInTheDocument();
+    expect(within(cartao).queryByLabelText('Local do Evento')).not.toBeInTheDocument();
+    expect(within(cartao).queryByPlaceholderText(/Escola Municipal X/)).not.toBeInTheDocument();
+    // O Segmento diz que vai para o título do evento no Google (`gcal/payload.py`).
+    expect(within(cartao).getByLabelText('Segmento')).toHaveAccessibleDescription('Aparece no título do evento no Google.');
 
     expect(screen.getByRole('button', { name: 'Criar solicitação' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Próximo|proximo passo|Anterior|passo anterior/i })).not.toBeInTheDocument();
@@ -301,7 +309,6 @@ describe('NewSolicitacaoWizard - página única com um cartão de evento (28/10/
 
     const opcionais = screen.getByLabelText('Segmento').closest('.xl\\:grid-cols-4');
     expect(opcionais).toHaveClass('grid', 'grid-cols-1', 'md:grid-cols-2');
-    expect(opcionais).toContainElement(screen.getByLabelText('Local do Evento'));
     expect(opcionais).toContainElement(screen.getByLabelText('Evento online (Google Meet)'));
     expect(Array.from(opcionais!.children).every((c) => c.classList.contains('min-w-0'))).toBe(true);
   });

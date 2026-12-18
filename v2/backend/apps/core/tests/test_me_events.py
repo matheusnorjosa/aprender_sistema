@@ -203,6 +203,7 @@ def test_serializer_exposes_expected_fields(make_user, make_solicitacao):
         "publicado_fora_do_sistema",
         "meu_papel",
         "acoes",
+        "motivo_reprovacao",
     }
     assert set(item.keys()) == expected_fields
     assert item["local"] == "Escola Municipal X"

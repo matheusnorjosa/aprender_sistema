@@ -33,6 +33,7 @@ CAMPOS_DAS_ACOES = (
     "motivo_de_nao_excluir",
     "pode_tirar_do_google",
     "exclui_marcando_cancelado",
+    "pode_reenviar",
     "fluxo",
     "external_event_id",
 )
@@ -46,6 +47,7 @@ class AcoesDoEventoSerializer(serializers.Serializer):
     motivo_de_nao_excluir = serializers.CharField(allow_null=True)
     pode_tirar_do_google = serializers.BooleanField()
     exclui_marcando_cancelado = serializers.BooleanField()
+    pode_reenviar = serializers.BooleanField()
     fluxo = serializers.CharField()
     external_event_id = serializers.CharField(allow_null=True)
 
@@ -74,6 +76,9 @@ class MeEventSerializer(serializers.ModelSerializer):
     meu_papel = serializers.SerializerMethodField()
     # Só nas linhas que a pessoa criou ou em que é responsável; a view calcula a página inteira.
     acoes = serializers.SerializerMethodField()
+    # O motivo de quem reprovou (17/12/2026), nas reprovadas por decisão de pessoa: lê quem enxerga o evento (criou,
+    # é responsável ou é gerente do setor), que é quem a lista já mostra. A view calcula a página inteira.
+    motivo_reprovacao = serializers.SerializerMethodField()
 
     class Meta:
         model = Solicitacao
@@ -98,6 +103,7 @@ class MeEventSerializer(serializers.ModelSerializer):
             "publicado_fora_do_sistema",  # a etiqueta "Na agenda" e o motivo de não editar
             "meu_papel",
             "acoes",
+            "motivo_reprovacao",
         ]
         read_only_fields = fields
 
@@ -121,6 +127,9 @@ class MeEventSerializer(serializers.ModelSerializer):
     @extend_schema_field(AcoesDoEventoSerializer(allow_null=True))
     def get_acoes(self, obj: Solicitacao) -> dict[str, object] | None:
         return cast("dict[int, dict[str, object]]", self.context.get("acoes", {})).get(obj.pk)
+
+    def get_motivo_reprovacao(self, obj: Solicitacao) -> str | None:
+        return cast("dict[int, str]", self.context.get("motivos", {})).get(obj.pk) or None
 
     def get_projeto_nome(self, obj: Solicitacao) -> str | None:
         return rotulo_dos_projetos(obj)

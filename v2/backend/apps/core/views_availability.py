@@ -25,8 +25,8 @@ from .models import AuditLog, AvailabilityBlock, EquipeGerencia, Municipio, Proj
 from .permissions import HasPerm
 from .serializers import AvailabilityBlockSerializer
 from .serializers.campos import ListaComTeto
-from .services.availability_service import Aviso, check_conflicts, check_conflicts_uncached
-from .services.solicitacao_scope import scope_usuarios_por_gerencia, user_is_solicitacao_global
+from .services.availability_service import Aviso, check_conflicts, check_conflicts_uncached, pendentes_sobrepostos
+from .services.solicitacao_scope import scope_solicitacoes, scope_usuarios_por_gerencia, user_is_solicitacao_global
 
 # F3 (scan 16/10/2026): o check-many roda ~5 consultas sem cache por pessoa; o assistente manda os
 # participantes de UM evento. Acima disso é abuso (a lista crua prendia o worker por minutos).
@@ -38,6 +38,54 @@ class _EventoDaPreviaSerializer(serializers.Serializer):
 
     projetos_ids = ListaComTeto(child=serializers.IntegerField(min_value=1), required=False, default=list, max_length=3)
     is_online = serializers.BooleanField(required=False, default=False)
+    # O evento em edição: não conflita consigo (nem aparece como pendente de si mesmo).
+    exclude_solicitacao_id = serializers.IntegerField(min_value=1, required=False)
+
+
+class CheckManyBodySerializer(_EventoDaPreviaSerializer):
+    """O corpo do `POST /api/availability/check-many/` (só para o esquema OpenAPI; a view lê `request.data`)."""
+
+    usuarios_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1), max_length=MAX_USUARIOS_CHECK_MANY
+    )
+    inicio = serializers.DateTimeField()
+    fim = serializers.DateTimeField()
+    municipio_id = serializers.IntegerField(required=False)
+
+
+class PendenteDeAprovacaoSerializer(serializers.Serializer):
+    ref_id = serializers.IntegerField(
+        required=False, help_text="Id do evento pendente. Ausente quando o evento é oculto (`oculto`)."
+    )
+    oculto = serializers.BooleanField(
+        required=False,
+        help_text="`true` quando o escopo de quem consulta esconde o evento pendente: só o horário.",
+    )
+    detail = serializers.CharField(
+        help_text=(
+            '"#id, projeto(s), cidade, horário" (o que o conflito com o aprovado mostra) do evento que quem '
+            "consulta enxerga; só o horário quando `oculto`."
+        )
+    )
+
+
+class CheckManyItemSerializer(serializers.Serializer):
+    usuario_id = serializers.IntegerField()
+    ok = serializers.BooleanField(help_text="Só o que barra (`conflicts`) muda o `ok`; `warnings` e `pendentes` não.")
+    conflicts = serializers.ListField(child=serializers.DictField())
+    warnings = serializers.ListField(child=serializers.DictField())
+    pendentes = PendenteDeAprovacaoSerializer(
+        many=True,
+        help_text=(
+            "Eventos PENDENTES de aprovação da pessoa no mesmo horário (até 5, pelo início). Só informação: "
+            "se os dois forem aprovados, haverá choque. Nunca barra nem pede confirmação."
+        ),
+    )
+
+
+class CheckManyRespostaSerializer(serializers.Serializer):
+    ok = serializers.BooleanField()
+    results = CheckManyItemSerializer(many=True)
 
 
 def _ids_da_lista(bruto: object) -> list[int] | None:
@@ -502,9 +550,10 @@ class AvailabilityCheckManyView(APIView):
     """
     Endpoint de checagem de disponibilidade em lote.
 
-    Ferramenta consultiva restrita a perfis Controle/Superintendência.
-    Não é usada em tempo real na UX; decisões de disponibilidade são
-    feitas manualmente pela Superintendência via Grade Mensal.
+    Quem pode: `view_all_availability`, `create_solicitation` ou `approve_solicitation` (Controle e DAT,
+    coordenação, apoio e gerência ao criar ou editar, quem aprova). Quem não tem alcance global só consulta as
+    pessoas das gerências onde atua e a si mesmo; as demais voltam como "Usuário não encontrado". É a prévia
+    da Nova Solicitação e da Edição (o enforcement é o criar, o editar e o aprovar).
 
     POST /api/availability/check-many/
     Body: {"usuarios_ids": [1, 2], "inicio": "...", "fim": "...", "municipio_id": ...,
@@ -513,6 +562,11 @@ class AvailabilityCheckManyView(APIView):
     Cada item de `results` traz `ok`, `conflicts` (o que barra) e `warnings` (o choque de horário que
     só avisa, C, com a `chave` que a criação aceita em `confirmar_alertas`). Sem `projetos_ids`, toda
     sobreposição é conflito. O fluxo vem do primeiro projeto da lista (o principal).
+
+    Cada item traz também `pendentes`: os eventos PENDENTES de aprovação da pessoa no mesmo horário
+    (`pendentes_sobrepostos`). É só informação, separada do resto: não muda `ok`, `conflicts` nem `warnings`,
+    e o criar, o editar e o aprovar não a leem. `exclude_solicitacao_id` (opcional) tira o evento em edição.
+    O pendente que o escopo de quem consulta esconde (do mesmo setor ou de outro) vem só com o horário e `oculto`.
     """
 
     # Issue #1222 (Epic 1 RBAC Access Policy Realignment): semântica correta
@@ -539,6 +593,16 @@ class AvailabilityCheckManyView(APIView):
     ]
     throttle_scope = "availability_check"
 
+    @extend_schema(
+        summary="Verificar disponibilidade de várias pessoas",
+        request=CheckManyBodySerializer,
+        responses={
+            200: CheckManyRespostaSerializer,
+            400: COMMON_ERROR_RESPONSES[400],
+            403: COMMON_ERROR_RESPONSES[403],
+        },
+        tags=["availability"],
+    )
     def post(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         usuarios_ids = _ids_da_lista(request.data.get("usuarios_ids"))
         if usuarios_ids is None:
@@ -603,6 +667,7 @@ class AvailabilityCheckManyView(APIView):
         entrada = _EventoDaPreviaSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
         projetos_ids = entrada.validated_data["projetos_ids"]
+        excluir_id = entrada.validated_data.get("exclude_solicitacao_id")
         avaliado: Solicitacao | None = None
         if projetos_ids:
             por_id = Projeto.objects.in_bulk(projetos_ids)
@@ -622,6 +687,11 @@ class AvailabilityCheckManyView(APIView):
         all_ok = True
         # F4: quem está fora do escopo volta como "Usuário não encontrado", igual a id inexistente.
         usuarios_por_id = Usuario.objects.in_bulk(sorted(_alvos_no_escopo(request.user, usuarios_ids)))
+        # O pendente é informação de outra pessoa: de cada um só se mostra o que quem consulta já enxergaria.
+        visiveis = scope_solicitacoes(Solicitacao.objects.all(), request.user)
+        # O evento em edição sempre está no escopo de quem edita; um id fora dele não tira nada do pendente, para
+        # o #id de um evento escondido não se achar por tentativa (ele sumiria da lista).
+        excluir_pendente = excluir_id if excluir_id is not None and visiveis.filter(pk=excluir_id).exists() else None
 
         for usuario_id in usuarios_ids:
             usuario = usuarios_por_id.get(usuario_id)
@@ -639,6 +709,7 @@ class AvailabilityCheckManyView(APIView):
                             }
                         ],
                         "warnings": [],
+                        "pendentes": [],
                     }
                 )
                 all_ok = False
@@ -653,7 +724,12 @@ class AvailabilityCheckManyView(APIView):
             # a mesma do enforcement. O throttle `availability_check` (60/min) + debounce
             # no cliente cobrem o custo de não cachear.
             result = check_conflicts_uncached(
-                usuario=usuario, inicio=inicio, fim=fim, municipio=municipio, avaliado=avaliado
+                usuario=usuario,
+                inicio=inicio,
+                fim=fim,
+                municipio=municipio,
+                exclude_solicitacao_id=excluir_id,
+                avaliado=avaliado,
             )
 
             results.append(
@@ -662,6 +738,10 @@ class AvailabilityCheckManyView(APIView):
                     "ok": result.ok,
                     "conflicts": [c.__dict__ for c in result.conflicts],
                     "warnings": [w.publico() for w in result.warnings if isinstance(w, Aviso)],
+                    # Só informação, em leitura à parte: não muda `ok` (ver `pendentes_sobrepostos`).
+                    "pendentes": pendentes_sobrepostos(
+                        usuario, inicio, fim, visiveis=visiveis, exclude_solicitacao_id=excluir_pendente
+                    ),
                 }
             )
 

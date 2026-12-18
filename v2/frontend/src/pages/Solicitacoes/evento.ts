@@ -102,11 +102,9 @@ export interface FormDataType {
   municipio: ComboBoxValue | null;
   horarios: Horario[];
   // Opcionais (uma vez por cartão)
-  tipo: string;
   encontro: string;
   segmento: string;
   observacoes: string;
-  local: string;
   // PR19: Modalidade online/presencial
   is_online: boolean;
 }
@@ -122,9 +120,7 @@ export const ORDEM_DO_CARTAO = [
   'encontro',
   'municipio',
   'horarios',
-  'tipo',
   'segmento',
-  'local',
   'is_online',
   'observacoes',
 ];
@@ -163,11 +159,9 @@ export const FORM_INICIAL: FormDataType = {
   tipoEvento: null,
   municipio: null,
   horarios: [horarioEmBranco(1)],
-  tipo: '',
   encontro: '',
   segmento: '',
   observacoes: '',
-  local: '',
   is_online: false,
 };
 
@@ -209,20 +203,32 @@ export function coordenadoresExtrasDo(dados: EventoDeUmHorario): CoordenadorItem
  * Quem entra na checagem de disponibilidade. Espelha o backend: todos os formadores e os
  * coordenadores além do responsável (decisão do dono, 03/11/2026); o responsável só se vai
  * acompanhar (05/10/2026). Deduplicado por id (o responsável pode estar também na lista de
- * formadores; sem dedup a mesma pessoa seria checada 2x).
+ * formadores; sem dedup a mesma pessoa seria checada 2x). A Nova Solicitação e a Edição usam esta regra.
  */
-export function participantesDo(dados: EventoDeUmHorario, me: QuemCria | null): PreviewParticipant[] {
-  const responsavel = responsavelDo(dados, me);
+export function participantesDaAgenda(
+  responsavel: QuemCria | null,
+  acompanha: boolean,
+  formadores: ParticipantType[],
+  coordenadoresExtras: ParticipantType[],
+): PreviewParticipant[] {
   const nome = (p: ParticipantType): string => p.label || p.name || `#${p.id}`;
   const lista: PreviewParticipant[] = [
-    ...(dados.coordenadorAcompanha === true && responsavel
-      ? [{ id: responsavel.id, nome: responsavel.nome, criador: false }]
-      : []),
-    ...dados.formadores.map((f) => ({ id: f.id, nome: nome(f), criador: false })),
-    ...coordenadoresExtrasDo(dados).map((c) => ({ id: c.id, nome: nome(c), criador: false })),
+    ...(acompanha && responsavel ? [{ id: responsavel.id, nome: responsavel.nome, criador: false }] : []),
+    ...formadores.map((f) => ({ id: f.id, nome: nome(f), criador: false })),
+    ...coordenadoresExtras.map((c) => ({ id: c.id, nome: nome(c), criador: false })),
   ];
   const vistos = new Set<ID>();
   return lista.filter((p) => (vistos.has(p.id) ? false : (vistos.add(p.id), true)));
+}
+
+/** `participantesDaAgenda` do evento de um horário da Nova Solicitação. */
+export function participantesDo(dados: EventoDeUmHorario, me: QuemCria | null): PreviewParticipant[] {
+  return participantesDaAgenda(
+    responsavelDo(dados, me),
+    dados.coordenadorAcompanha === true,
+    dados.formadores,
+    coordenadoresExtrasDo(dados),
+  );
 }
 
 /** O horário continua como nasceu (nada preenchido): "Remover horário" não pergunta. */

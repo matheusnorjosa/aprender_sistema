@@ -1,7 +1,7 @@
 ---
 title: Specs de Backend
 status: active
-last_verified: 2026-10-19
+last_verified: 2026-12-16
 owner: backend
 related:
   - ../INDEX_SDD.md
@@ -48,6 +48,7 @@ Django no mesmo compose.
 | [`deslocamento.spec.md`](./deslocamento.spec.md) | cadastro de deslocamentos + grade | `views_deslocamento.py`, `services/deslocamentos_import.py` |
 | [`dev-tools.spec.md`](./dev-tools.spec.md) | catálogo de seeds (CP-08) | `apps/dev_tools/`, `config/settings.py` |
 | [`ponte-planilha.spec.md`](./ponte-planilha.spec.md) | leitura da agenda pelo projeto.planilha (CON-11) | `views_ponte.py`, `services/ponte_planilha.py` |
+| [`relacionamento.spec.md`](./relacionamento.spec.md) | demandas dos municípios e categorias | `views/relacionamento.py`, `models/relacionamento.py` |
 | [`evento-sem-projeto.spec.md`](./evento-sem-projeto.spec.md) | evento de tipo sem projeto (visita comercial) | `services/evento_sem_projeto.py`, `serializers/solicitacao.py`, `services/solicitacao_scope.py` |
 
 ## Histórico

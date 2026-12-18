@@ -137,18 +137,19 @@ def test_labels_follow_infinitive_verb_form():
     )
 
 
-def test_seed_count_is_nineteen_post_eventos_sem_projeto():
+def test_seed_count_is_twenty_post_eventos_sem_projeto():
     """
     Pós-Onda 1 C3 (2026-04-27): 16 codenames `verb_noun` (+`manage_internal_actions`).
     #1656 Feature 2: +1 `publish_setor_solicitacao` (Apoio de Coordenação). Total: 17.
     Regra da compra (14/10/2026): +1 `create_solicitation_without_purchase` (sem grupo). Total: 18.
     PR 8 das permissões (15/10/2026): -1 `approve_solicitation_batch` (migration 0125). Total: 17.
     Integra (24/11/2026): +1 `access_integra` (migration 0140). Total: 18.
-    Eventos sem projeto (17/12/2026): +1 `create_solicitation_without_project` (migration 0149). Total: 19.
+    Relacionamento (16/12/2026): +1 `create_demanda_municipio` (migration 0147). Total: 19.
+    Eventos sem projeto (17/12/2026): +1 `create_solicitation_without_project` (migration 0149). Total: 20.
     """
     assert (
-        len(FUNCTIONAL_PERMISSIONS_SEED) == 19
-    ), f"Seed deve conter exatamente 19 permissões pós-eventos sem projeto. Achei {len(FUNCTIONAL_PERMISSIONS_SEED)}."
+        len(FUNCTIONAL_PERMISSIONS_SEED) == 20
+    ), f"Seed deve conter exatamente 20 permissões pós-eventos sem projeto. Achei {len(FUNCTIONAL_PERMISSIONS_SEED)}."
 
 
 def test_old_pode_codenames_absent_post_epic_4_3():

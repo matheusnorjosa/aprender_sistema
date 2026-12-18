@@ -52,6 +52,7 @@ EXPECTED_PUBLIC_POLICY_KEYS_SORTED: list[str] = [
     "access_audit_logs",
     "access_availability_blocks",  # PR 7 das permissões (15/10/2026): Bloqueios
     "access_controle_section",
+    "access_demandas_municipio",  # Relacionamento (16/12/2026): quem registra e a Diretoria, só leitura
     "access_ica",  # ICA da Integra (03/12/2026): SPE, gerentes da Superintendência, Diretoria (04/12) e superusuário
     "access_integra",  # Integra (24/11/2026): protótipo das ferramentas do gestor pedagógico
     "access_monthly_availability",  # PR 7: Grade Mensal
@@ -64,6 +65,7 @@ EXPECTED_PUBLIC_POLICY_KEYS_SORTED: list[str] = [
     "import_availability_blocks",
     "import_generic_spreadsheet",
     "manage_admin_registries",
+    "manage_demandas_municipio",  # Relacionamento (16/12/2026): registrar e corrigir demandas
     "manage_ica_pesos",  # ICA da Integra (03/12/2026): Pesos e faixas e Comparativo, só SPE e superusuário
     "manage_internal_actions",
     "manage_lotacao_comum",  # O DAT lota nas gerências comuns (17/10/2026)

@@ -12,6 +12,12 @@ Retorna uma grade mensal (ano/mês) com códigos por dia/pessoa:
 
 Precedência: X > D1 > 2 > E > T/P > D
 
+Na visão da Superintendência (`gerencia_id` da gerência `GERENCIA_APROVADORA_NOME`), o evento PENDENTE de aprovação
+do fluxo SUPER de alguém da lista marca o dia à parte (`pendentes`, as células "linha:coluna"), sem mexer no código
+nem em horas, ranking ou choque; o detalhe da célula o lista com `pendente: true` (decisão de 17/12/2026). Quem abre
+a grade da Superintendência (Gerente, Coordenador e Apoio vigentes lá) vê todos os pendentes: exceção consciente
+à regra de escopo das solicitações, só nesta grade.
+
 Calcula CH mês/ano (services/horas_formacao.py, teto por evento), ranking por CH mês (denso).
 Details_index para toda célula com código: eventos, depois deslocamentos, depois bloqueios, cada
 item com `tipo_item`. Nunca leva o motivo do bloqueio nem a observação do deslocamento (podem ser
@@ -31,9 +37,18 @@ from typing import Any
 from django.db.models import Q
 from django.utils import timezone
 
-from apps.core.models import AvailabilityBlock, Deslocamento, EquipeGerencia, Participation, Solicitacao, Usuario
+from apps.core.models import (
+    AvailabilityBlock,
+    Deslocamento,
+    EquipeGerencia,
+    Gerencia,
+    Participation,
+    Solicitacao,
+    Usuario,
+)
 from apps.core.pii import busca_por_nome, email_sem_cpf
 from apps.core.rbac.helpers import GERENCIA_APROVADORA_NOME
+from apps.core.rbac.policies import ESCOPO_SUPERINTENDENCIA_Q
 from apps.core.services.availability_service import (
     ENFORCED_ROLES,
     cancelado_confirmado_q,
@@ -80,10 +95,15 @@ def build_monthly_grid(
             "legend": {...},
             "people": [{"id", "name", "email", "ch_month", "ch_year", "position_month"}],
             "cells": [[code_row0_day1, ...], [code_row1_day1, ...]] (matriz 2D),
-            "details_index": {"row:day": [{"tipo_item": "evento"|"deslocamento"|"bloqueio", ...}]}
+            "details_index": {"row:day": [{"tipo_item": "evento"|"deslocamento"|"bloqueio", ...}]},
+            "pendentes": ["row:day", ...] (células com evento pendente; só na Superintendência)
         }
     """
     tz = timezone.get_current_timezone()
+    # Só na visão da Superintendência o evento pendente (SUPER) entra, como marca à parte.
+    com_pendentes = (
+        gerencia_id is not None and Gerencia.objects.filter(pk=gerencia_id, nome=GERENCIA_APROVADORA_NOME).exists()
+    )
 
     # Limites do mês em TZ local
     first_day = date(year, month, 1)
@@ -144,7 +164,7 @@ def build_monthly_grid(
         user_ids = [uid for uid in user_ids if uid in allowed_set]
 
     if not user_ids:
-        return _grade_vazia(days_in_month)
+        return _grade_vazia(days_in_month, com_pendentes)
 
     # 1.5. CH mês e ano por usuário: a contagem única de horas de formação (teto por
     # evento, dia do início, formador + responsável que acompanha, qualquer projeto;
@@ -178,21 +198,23 @@ def build_monthly_grid(
             .values_list("id", flat=True)
         )
         if not user_ids:
-            return _grade_vazia(days_in_month)
+            return _grade_vazia(days_in_month, com_pendentes)
 
-    # 2. Eventos aprovados do mês (por pessoa). Coordenadores: só o que ocupa a agenda, a
-    # mesma regra do motor de conflito (o responsável que não acompanha não ocupa).
+    # 2. Eventos aprovados do mês (por pessoa) e, na Superintendência, os pendentes do fluxo SUPER, que só marcam o
+    # dia (`pendentes_by_user_day`). Coordenadores: só o que ocupa a agenda, a mesma regra do motor de conflito
+    # (o responsável que não acompanha não ocupa).
+    status_q = Q(status="aprovado")
+    if com_pendentes:
+        status_q |= Q(status="pendente") & ESCOPO_SUPERINTENDENCIA_Q
     if role == "COORDENADOR":
-        events_q = Solicitacao.objects.filter(status="aprovado").filter(
-            reduce(or_, (ocupa_agenda_q(uid) for uid in user_ids))
-        )
+        events_q = Solicitacao.objects.filter(status_q).filter(reduce(or_, (ocupa_agenda_q(uid) for uid in user_ids)))
     else:
         # Formadores: o dia marca o que ocupa a agenda, como a CH (`horas_formacao`): o papel
         # (`ENFORCED_ROLES`: formador e coordenador além do responsável, 03/11/2026) ou ser o
         # responsável que acompanha (sem a FK, quem criou). A lista de pessoas da aba não muda. É o
         # `ocupa_agenda_q` em lote (um `IN` em vez de um OR por pessoa).
         responsavel_da_lista = Q(coordenador_id__in=user_ids) | Q(coordenador__isnull=True, usuario_id__in=user_ids)
-        events_q = Solicitacao.objects.filter(status="aprovado").filter(
+        events_q = Solicitacao.objects.filter(status_q).filter(
             Q(participations__role__in=ENFORCED_ROLES, participations__usuario_id__in=user_ids)
             | (Q(coordenador_acompanha=True) & responsavel_da_lista)
         )
@@ -268,6 +290,7 @@ def build_monthly_grid(
     # than triple-nested dict access, especially on hot paths (#777 phase 2).
     user_ids_set = set(user_ids)
     events_by_user_day: dict[tuple[int, int], list[Any]] = defaultdict(list)
+    pendentes_by_user_day: dict[tuple[int, int], list[Any]] = defaultdict(list)
     blocks_by_user_day: dict[tuple[int, int], list[Any]] = defaultdict(list)
     desloc_by_user_day: dict[tuple[int, int], list[Any]] = defaultdict(list)
 
@@ -288,11 +311,12 @@ def build_monthly_grid(
             continue
 
         event_users = event_to_users.get(event.id, ())
+        destino = pendentes_by_user_day if event.status == "pendente" else events_by_user_day
         current = day_start
         while current <= day_end:
             day_num = current.day
             for uid in event_users:
-                events_by_user_day[(uid, day_num)].append(event)
+                destino[(uid, day_num)].append(event)
             current += timedelta(days=1)
 
     # 6. Distribuir bloqueios por dia/pessoa
@@ -363,6 +387,7 @@ def build_monthly_grid(
     num_rows = len(people)
     cells: list[list[str]] = [["" for _ in range(days_in_month)] for _ in range(num_rows)]
     details_index: dict[str, Any] = {}
+    pendentes: list[str] = []
 
     for p in people:
         uid = p["id"]
@@ -372,6 +397,7 @@ def build_monthly_grid(
             events_day = events_by_user_day.get((uid, day_num), [])
             blocks_day = blocks_by_user_day.get((uid, day_num), [])
             deslocamentos_day = desloc_by_user_day.get((uid, day_num), [])
+            pendentes_day = pendentes_by_user_day.get((uid, day_num), [])
 
             n_events = len(events_day)
             has_event = n_events > 0
@@ -391,36 +417,43 @@ def build_monthly_grid(
                 code = "T" if any(b.tipo == "T" for b in blocks_day) else "P"
             elif has_desloc:
                 code = "D"
+            elif pendentes_day:
+                code = ""  # só o evento pendente: a marca abre o detalhe, sem código
             else:
                 continue  # cell already ""
 
             col_idx = day_num - 1
             cells[row_idx][col_idx] = code
 
-            # Todo quadradinho abre detalhe (27/11/2026): eventos, deslocamentos, bloqueios.
+            # Todo quadradinho abre detalhe (27/11/2026): eventos, os pendentes (17/12/2026), deslocamentos, bloqueios.
             details_index[f"{row_idx}:{col_idx}"] = (
                 [_event_to_detail(e, tz) for e in events_day]
+                + [_event_to_detail(e, tz) for e in pendentes_day]
                 + [_desloc_to_detail(d) for d in deslocamentos_day]
                 + [_block_to_detail(b, tz) for b in blocks_day]
             )
+            if pendentes_day:
+                pendentes.append(f"{row_idx}:{col_idx}")
 
     return {
         "days": list(range(1, days_in_month + 1)),
-        "legend": _build_legend(),
+        "legend": _build_legend(com_pendentes),
         "people": people,
         "cells": cells,
         "details_index": details_index,
+        "pendentes": pendentes,
     }
 
 
-def _grade_vazia(days_in_month: int) -> dict[str, Any]:
+def _grade_vazia(days_in_month: int, com_pendentes: bool = False) -> dict[str, Any]:
     """Grade sem ninguém: os dias e a legenda, sem linhas."""
     return {
         "days": list(range(1, days_in_month + 1)),
-        "legend": _build_legend(),
+        "legend": _build_legend(com_pendentes),
         "people": [],
         "cells": [],
         "details_index": {},
+        "pendentes": [],
     }
 
 
@@ -445,7 +478,7 @@ def _event_to_detail(event: Solicitacao, tz) -> dict[str, Any]:
     start_local = event.inicio.astimezone(tz)
     end_local = event.fim.astimezone(tz)
 
-    return {
+    detalhe = {
         "tipo_item": "evento",
         "id": event.id,
         "municipio": event.municipio.nome if event.municipio else "",
@@ -454,6 +487,9 @@ def _event_to_detail(event: Solicitacao, tz) -> dict[str, Any]:
         "fim": end_local.strftime("%H:%M"),
         "tipo": event.tipo_evento.nome,
     }
+    if event.status == "pendente":
+        detalhe["pendente"] = True  # a tela escreve "Pendente de aprovação" (só na Superintendência)
+    return detalhe
 
 
 def _desloc_to_detail(desloc: Deslocamento) -> dict[str, Any]:
@@ -487,9 +523,9 @@ def _block_to_detail(block: AvailabilityBlock, tz) -> dict[str, Any]:
     }
 
 
-def _build_legend() -> dict[str, Any]:
-    """Constrói legenda de códigos."""
-    return {
+def _build_legend(com_pendentes: bool = False) -> dict[str, Any]:
+    """Constrói legenda de códigos; `pendente` (a bolinha cinza) só na visão da Superintendência."""
+    legenda = {
         "E": "1 evento",
         "2": "≥2 eventos",
         "P": "Bloqueio parcial",
@@ -498,3 +534,6 @@ def _build_legend() -> dict[str, Any]:
         "D": "Deslocamento",
         "D1": "Evento + deslocamento",
     }
+    if com_pendentes:
+        legenda["pendente"] = "Pendente de aprovação"
+    return legenda

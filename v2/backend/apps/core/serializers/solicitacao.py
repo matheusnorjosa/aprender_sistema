@@ -21,7 +21,7 @@ from drf_spectacular.utils import extend_schema_field
 from apps.core.models import AuditLog, Gerencia, Participation, Projeto, Solicitacao, TipoEvento, Usuario
 from apps.core.pii import email_sem_cpf, redact_cpf_deep
 from apps.core.rbac.helpers import user_has_any_perm
-from apps.core.rbac.permissions import PodeExcluirSolicitacao
+from apps.core.rbac.permissions import IsOwnerOrPrivileged, PodeExcluirSolicitacao
 from apps.core.rbac.policies import user_has_policy
 from apps.core.serializers.usuario import UserSlimSerializer
 from apps.core.services.avaliacao_formador import formadores_avaliaveis_ids, gerencia_pergunta
@@ -52,7 +52,11 @@ from apps.core.services.evento_sem_projeto import (
     tipo_exige_projeto,
 )
 from apps.core.services.solicitacao_approval import DECISAO_IMPEDIDA, decisoes_impedidas_na_lista
-from apps.core.services.solicitacao_exclusao import ids_ja_decididas, motivo_que_impede_excluir
+from apps.core.services.solicitacao_exclusao import (
+    ids_ja_decididas,
+    ids_so_reprovadas_antes,
+    motivo_que_impede_excluir,
+)
 from apps.core.services.solicitacao_projetos import (
     MSG_SEGUNDO_SEM_PRIMEIRO,
     MSG_TERCEIRO_SEM_SEGUNDO,
@@ -64,6 +68,15 @@ from apps.core.services.solicitacao_projetos import (
     rotulo_dos_projetos,
 )
 from apps.core.services.solicitacao_publish import cancelar_na_agenda_ligado, excluir_marca_cancelado
+from apps.core.services.solicitacao_reenvio import (
+    MSG_REPROVADA_SEM_EDICAO,
+    MSG_REPROVADA_SO_DE_QUEM_CRIOU,
+    MSG_REPROVADA_SO_QUEM_CRIOU_TROCA_O_RESPONSAVEL,
+    e_de_quem_criou_ou_responde,
+    motivo_que_impede_editar,
+    reenviadas_com_motivo_anterior,
+    reprovadas_por_pessoa,
+)
 from apps.core.services.solicitacao_scope import EscritaEmSolicitacao, scope_publishable_solicitacoes
 
 
@@ -168,6 +181,14 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
     # RD-01 (07/12/2026): os choques de horário confirmados neste evento, com o nome de quem confirmou (a fila
     # de aprovações mostra). Campo calculado, então só leitura; a impressão gravada não sai.
     alertas_confirmados = serializers.SerializerMethodField()
+    # Reprovada por decisão de pessoa (17/12/2026): o motivo de quem reprovou (último AuditLog REJECT; dado de gestão,
+    # lido por quem enxerga o evento) e se QUEM LÊ pode corrigi-la e reenviá-la (quem criou ou é o responsável).
+    motivo_reprovacao = serializers.SerializerMethodField()
+    pode_reenviar = serializers.SerializerMethodField()
+    # Pendente reenviada (decisão do Projeto, 17/12/2026): quem decide de novo vê a marca e o ÚLTIMO motivo da reprovação
+    # anterior (sem CPF). Só acrescentados: `motivo_reprovacao` segue sendo só da reprovada. Mesma visão do evento.
+    reenviada = serializers.SerializerMethodField()
+    motivo_reprovacao_anterior = serializers.SerializerMethodField()
 
     class Meta:
         model = Solicitacao
@@ -211,6 +232,10 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
             "motivo_de_nao_excluir",
             "sem_compra",
             "alertas_confirmados",
+            "motivo_reprovacao",
+            "pode_reenviar",
+            "reenviada",
+            "motivo_reprovacao_anterior",
             "inicio",
             "fim",
             "status",
@@ -443,9 +468,15 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
                 permissao = PodeExcluirSolicitacao()
                 escrita = EscritaEmSolicitacao(user)
                 decididas = ids_ja_decididas(o.pk for o in pagina)
+                so_reprovadas = ids_so_reprovadas_antes(
+                    [o.pk for o in pagina if o.pk in decididas and o.status == Solicitacao.Status.PENDENTE]
+                )
                 for o in pagina:
                     motivo = motivo_que_impede_excluir(
-                        o, ja_decidida=o.pk in decididas, pode_tirar_do_google=self.get_pode_tirar_do_google(o)
+                        o,
+                        ja_decidida=o.pk in decididas,
+                        pode_tirar_do_google=self.get_pode_tirar_do_google(o),
+                        so_reprovada_antes=o.pk in so_reprovadas,
                     )
                     calculados[o.pk] = motivo is None and permissao.permite(user, o, escrita)
                     motivos[o.pk] = motivo
@@ -514,6 +545,50 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
             self.context["_sem_compra"] = calculados
         return calculados[obj.pk]
 
+    def _reprovadas_por_pessoa(self, obj: Solicitacao) -> dict[int, str]:
+        """{id: motivo} das reprovadas por decisão de pessoa da página inteira (`reprovadas_por_pessoa`)."""
+        calculadas: dict[int, str] | None = cast(Any, self.context.get("_reprovadas_por_pessoa"))
+        if calculadas is None:
+            calculadas = reprovadas_por_pessoa(
+                o.pk for o in self._pagina(obj) if o.status == Solicitacao.Status.REPROVADO
+            )
+            self.context["_reprovadas_por_pessoa"] = calculadas
+        return calculadas
+
+    def get_motivo_reprovacao(self, obj: Solicitacao) -> str | None:
+        return self._reprovadas_por_pessoa(obj).get(obj.pk) or None
+
+    def _reenviadas(self, obj: Solicitacao) -> dict[int, str]:
+        """{id: motivo anterior} das pendentes reenviadas da página inteira (`reenviadas_com_motivo_anterior`)."""
+        calculadas: dict[int, str] | None = cast(Any, self.context.get("_reenviadas"))
+        if calculadas is None:
+            calculadas = reenviadas_com_motivo_anterior(
+                o.pk for o in self._pagina(obj) if o.status == Solicitacao.Status.PENDENTE
+            )
+            self.context["_reenviadas"] = calculadas
+        return calculadas
+
+    def get_reenviada(self, obj: Solicitacao) -> bool:
+        return obj.status == Solicitacao.Status.PENDENTE and obj.pk in self._reenviadas(obj)
+
+    def get_motivo_reprovacao_anterior(self, obj: Solicitacao) -> str | None:
+        return self._reenviadas(obj).get(obj.pk) or None
+
+    def get_pode_reenviar(self, obj: Solicitacao) -> bool:
+        """O PATCH e o `reenviar` de quem lê dariam certo: reprovada por pessoa, sem trava do Google, e quem lê criou o
+        evento ou é o responsável (a gerência só decide, PA-02) e pode editá-lo (`IsOwnerOrPrivileged`)."""
+        request: Any = self.context.get("request")
+        user: Any = getattr(request, "user", None)
+        if (
+            user is None
+            or not getattr(user, "is_authenticated", False)
+            or obj.pk not in self._reprovadas_por_pessoa(obj)
+            or motivo_que_impede_editar(obj) is not None
+            or not e_de_quem_criou_ou_responde(user, obj)
+        ):
+            return False
+        return IsOwnerOrPrivileged().permite(user, obj, EscritaEmSolicitacao(user))
+
     def get_exclui_marcando_cancelado(self, obj: Solicitacao) -> bool:
         return excluir_marca_cancelado(obj)
 
@@ -537,7 +612,8 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
            (gcal_status == 'PUBLISHED') para evitar drift, e das que estão lá pela planilha
            (`publicado_fora_do_sistema`, mesma regra). A cancelada na agenda (`cancelado_na_agenda`,
            CON-08) não se edita em estado nenhum, nem em ERROR.
-        3. Bloqueia edição de solicitações reprovadas.
+        3. Bloqueia edição de solicitações reprovadas, salvo as reprovadas por decisão de pessoa, que quem criou
+           (ou é o responsável) corrige e reenvia.
         4. Confere a compra que libera o par município+projeto (regra única em
            `services/compra_elegibilidade`) na criação e quando o VALOR de município ou de
            projeto muda na edição. Par sem compra não é mais recusado (pedido do dono, 03/11/2026):
@@ -557,60 +633,31 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
         """
         instance = getattr(self, "instance", None)
 
-        # Regra 2: Bloquear edição durante a sincronização com o GCal.
+        # Regra 2: as travas do Google (no Google pela planilha, cancelado na agenda, publicado, sincronizando),
+        # em qualquer status. SSOT: `motivo_que_impede_editar`, a mesma do reenvio.
         if instance is not None:
-            # Evento no Google pela planilha (carga da virada): segue a regra do publicado pelo
-            # sistema, e mudar aqui não muda a agenda (decisão do dono, 19/10/2026).
-            if getattr(instance, "publicado_fora_do_sistema", False):
-                raise serializers.ValidationError(
-                    {
-                        "non_field_errors": [
-                            "Este evento está no Google Agenda pela planilha e o sistema não o adotou: mudar aqui não "
-                            "muda a agenda. Ajuste no Google, ou peça a adoção."
-                        ]
-                    }
-                )
-            # CON-08: cancelado na agenda não se edita, nem em ERROR: o evento fica no Google como cancelado.
-            if getattr(instance, "cancelado_na_agenda", False):
-                raise serializers.ValidationError(
-                    {"non_field_errors": ["Este evento foi cancelado na agenda: não se edita nem se publica de novo."]}
-                )
-            if getattr(instance, "gcal_status", None) == "PUBLISHED":
-                raise serializers.ValidationError(
-                    {
-                        "non_field_errors": [
-                            # D25: quem pediu não cancela o evento; quem publica o tira só do Google. Desde
-                            # 14/12/2026 o Apoio só publica no Fluir e na Gestão Escolar.
-                            "Este evento já está no Google Agenda. Para editar, peça a quem publica (Controle ou "
-                            "DAT; no Fluir e na Gestão Escolar, também o Apoio de Coordenação) que tire o evento "
-                            "só do Google; depois disso, você consegue editar aqui."
-                        ]
-                    }
-                )
+            trava = motivo_que_impede_editar(instance)
+            if trava is not None:
+                raise serializers.ValidationError({"non_field_errors": [trava]})
 
-            # M10-03 (#1625): PENDING = task Celery de publish/resync/cancel já
-            # enfileirada. Editar nessa janela faz a task publicar o conteúdo
-            # corrente em vez do snapshot aprovado (TOCTOU / drift).
-            if getattr(instance, "gcal_status", None) == "PENDING":
-                raise serializers.ValidationError(
-                    {
-                        "non_field_errors": [
-                            "Não é possível editar enquanto a sincronização com o Google Calendar está "
-                            "em andamento. Aguarde a conclusão da publicação."
-                        ]
-                    }
-                )
-
-            # Regra 3: Bloquear edição de solicitações reprovadas
+            # Regra 3: a reprovada POR DECISÃO DE PESSOA se corrige (17/12/2026), só por quem criou ou é o
+            # responsável, e se reenvia por `reenviar`; a reprovada pela cópia do Google ou pela planilha não se edita.
             if getattr(instance, "status", None) == "reprovado":
-                raise serializers.ValidationError(
-                    {
-                        "non_field_errors": [
-                            "Não é possível editar uma solicitação reprovada. "
-                            "Crie uma nova solicitação se necessário."
-                        ]
-                    }
-                )
+                if instance.pk not in reprovadas_por_pessoa([instance.pk]):
+                    raise serializers.ValidationError({"non_field_errors": [MSG_REPROVADA_SEM_EDICAO]})
+                request = cast(Any, self.context.get("request"))
+                user = cast(Any, getattr(request, "user", None))
+                if not e_de_quem_criou_ou_responde(user, instance):
+                    raise serializers.ValidationError({"non_field_errors": [MSG_REPROVADA_SO_DE_QUEM_CRIOU]})
+                # O reenvio relê o responsável: quem só responde e o troca grava a edição e toma 403 no reenvio.
+                if (
+                    "coordenador" in attrs
+                    and getattr(attrs["coordenador"], "pk", None) != instance.coordenador_id
+                    and not (user.is_superuser or user.pk == instance.usuario_id)
+                ):
+                    raise serializers.ValidationError(
+                        {"coordenador": [MSG_REPROVADA_SO_QUEM_CRIOU_TROCA_O_RESPONSAVEL]}
+                    )
 
         # Regra 8: antes da regra do projeto, para o erro do tipo sem projeto ser o dele.
         sem_projeto_do_tipo = self._conferir_evento_sem_projeto(attrs, instance)

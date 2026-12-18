@@ -49,6 +49,7 @@ Django no mesmo compose.
 | [`dev-tools.spec.md`](./dev-tools.spec.md) | catálogo de seeds (CP-08) | `apps/dev_tools/`, `config/settings.py` |
 | [`ponte-planilha.spec.md`](./ponte-planilha.spec.md) | leitura da agenda pelo projeto.planilha (CON-11) | `views_ponte.py`, `services/ponte_planilha.py` |
 | [`relacionamento.spec.md`](./relacionamento.spec.md) | demandas dos municípios e categorias | `views/relacionamento.py`, `models/relacionamento.py` |
+| [`virada-de-ano.spec.md`](./virada-de-ano.spec.md) | visibilidade por ano: núcleo desligado (PR 1 de 7) | `services/visibilidade_ano.py`, `models/liberacao_historico.py` |
 
 ## Histórico
 

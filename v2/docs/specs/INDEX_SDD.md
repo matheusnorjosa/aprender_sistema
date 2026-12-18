@@ -85,6 +85,7 @@ related: []                   # links a specs/ADRs relacionados
 | [dev-tools.spec.md](./backend/dev-tools.spec.md) | catálogo de seeds (CP-08) | canonical |
 | [ponte-planilha.spec.md](./backend/ponte-planilha.spec.md) | rota de leitura da agenda para o projeto.planilha (CON-11) | canonical |
 | [relacionamento.spec.md](./backend/relacionamento.spec.md) | demandas dos municípios e categorias | canonical |
+| [virada-de-ano.spec.md](./backend/virada-de-ano.spec.md) | visibilidade por ano: núcleo desligado (virada de ano, PR 1 de 7) | draft |
 
 ### `frontend/` — pages, hooks, api clients
 

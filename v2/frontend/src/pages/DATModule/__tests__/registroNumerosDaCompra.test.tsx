@@ -10,7 +10,7 @@ import { MemoryRouter } from 'react-router';
 import { ComAcesso } from '../../../test/comAcesso';
 import { updateDATRegistro } from '../../../api/datModule';
 
-const { daCompra, digitado } = vi.hoisted(() => {
+const { daCompra, digitado, vazioDaCompra } = vi.hoisted(() => {
   const base = {
     municipio: 20, municipio_nome: 'Fortaleza', municipio_uf: 'CE',
     projeto_geral: 5, projeto_geral_nome: 'NOVO LENDO', projeto: 10, projeto_nome: 'NOVO LENDO 1', ano: 2026,
@@ -24,11 +24,13 @@ const { daCompra, digitado } = vi.hoisted(() => {
   return {
     daCompra: { ...base, id: 1, aluno_qtde: 40, professor_qtde: 15, numeros_da_compra: true },
     digitado: { ...base, id: 2, municipio: 21, municipio_nome: 'Crato', aluno_qtde: 7, professor_qtde: 3, numeros_da_compra: false },
+    // Marcado sem número (o modelo aceita nulo): a regra "Obrigatório" do campo desabilitado não pode barrar o Salvar.
+    vazioDaCompra: { ...base, id: 3, municipio: 22, municipio_nome: 'Sobral', aluno_qtde: null, professor_qtde: null, numeros_da_compra: true },
   };
 });
 
 vi.mock('../../../api/datModule', () => ({
-  listDATRegistros: vi.fn().mockResolvedValue({ results: [daCompra, digitado], count: 2, next: null, previous: null }),
+  listDATRegistros: vi.fn().mockResolvedValue({ results: [daCompra, digitado, vazioDaCompra], count: 3, next: null, previous: null }),
   createDATRegistro: vi.fn().mockResolvedValue({}),
   updateDATRegistro: vi.fn().mockResolvedValue({}),
   deleteDATRegistro: vi.fn().mockResolvedValue({}),
@@ -73,9 +75,20 @@ describe('Registro criado pela compra', () => {
 
   test('salvar não é barrado pelo "Obrigatório" dos campos desabilitados', async () => {
     renderPagina();
-    const dialogo = await abrirEdicao('Fortaleza - CE · NOVO LENDO 1 · 2026');
+    const dialogo = await abrirEdicao('Sobral - CE · NOVO LENDO 1 · 2026');
+    expect(within(dialogo).getByRole('spinbutton', { name: 'Qtde Alunos' })).toHaveValue('');
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Salvar' }));
     await vi.waitFor(() => expect(updateDATRegistro).toHaveBeenCalledTimes(1));
+    expect(within(dialogo).queryByText('Obrigatório')).not.toBeInTheDocument();
+  });
+
+  test('no registro digitado "Qtde Alunos" continua obrigatório', async () => {
+    renderPagina();
+    const dialogo = await abrirEdicao('Crato - CE · NOVO LENDO 1 · 2026');
+    fireEvent.change(within(dialogo).getByRole('spinbutton', { name: 'Qtde Alunos' }), { target: { value: '' } });
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Salvar' }));
+    expect(await within(dialogo).findByText('Obrigatório', {}, { timeout: 10000 })).toBeInTheDocument();
+    expect(updateDATRegistro).not.toHaveBeenCalled();
   });
 
   test('o registro digitado continua editável e obrigatório', async () => {

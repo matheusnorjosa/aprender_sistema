@@ -8,7 +8,7 @@
  * 1.798 registros, 502.771 itens, 307 produtos, 94 municípios
  */
 
-import { useState, useEffect, useMemo, type JSX } from 'react';
+import { useState, useEffect, useMemo, useRef, type JSX } from 'react';
 import {
   Button,
   Input,
@@ -264,9 +264,21 @@ export default function ComprasPage(): JSX.Element {
   const anoEscolhido = Form.useWatch('ano_uso', form);
   const dataEscolhida = Form.useWatch('data_compra', form);
   const [tipoSugerido, setTipoSugerido] = useState<boolean>(false);
+  // O tipo que está no campo veio da sugestão (e não da pessoa)? A ref guia o efeito sem pô-lo nas dependências.
+  const valeSugestao = useRef<boolean>(false);
+  const esquecerSugestao = () => {
+    valeSugestao.current = false;
+    setTipoSugerido(false);
+  };
 
   useEffect(() => {
-    if (editingCompra || !municipioEscolhido || !projetoEscolhido || !anoEscolhido || !dataEscolhida) return;
+    if (editingCompra) return;
+    // Os dados mudaram: a sugestão anterior não vale mais (o que a pessoa escolheu, sim).
+    if (valeSugestao.current) {
+      form.setFieldValue('tipo_compra', undefined);
+      esquecerSugestao();
+    }
+    if (!municipioEscolhido || !projetoEscolhido || !anoEscolhido || !dataEscolhida) return;
     let atual = true;
     const sugerir = async () => {
       try {
@@ -278,6 +290,7 @@ export default function ComprasPage(): JSX.Element {
         });
         if (atual && !form.isFieldTouched('tipo_compra')) {
           form.setFieldValue('tipo_compra', tipo_compra);
+          valeSugestao.current = true;
           setTipoSugerido(true);
         }
       } catch {
@@ -332,14 +345,14 @@ export default function ComprasPage(): JSX.Element {
   const handleCreate = () => {
     setEditingCompra(null);
     form.resetFields();
-    setTipoSugerido(false);
+    esquecerSugestao();
     setModalVisible(true);
   };
 
   const handleEdit = (record: CompraRecord) => {
     setEditingCompra(record);
     form.resetFields();
-    setTipoSugerido(false);
+    esquecerSugestao();
     form.setFieldsValue({
       ...record,
       data_compra: record.data_compra ? dayjs(record.data_compra) : null,
@@ -877,7 +890,14 @@ export default function ComprasPage(): JSX.Element {
         width={800}
         styles={{ body: { maxHeight: 'calc(100vh - 250px)', overflowY: 'auto' } }}
       >
-        <Form form={form} layout="vertical" autoComplete="off" onFinish={handleSave}>
+        <Form
+          form={form}
+          layout="vertical"
+          autoComplete="off"
+          onFinish={handleSave}
+          // O corpo do modal rola por dentro: sem isto o erro de um campo de baixo fica fora da vista.
+          scrollToFirstError={{ focus: true }}
+        >
           {/* Identificação */}
           <Card size="small" title="Identificação do Material" className="mb-4">
             <Row gutter={16}>
@@ -1016,7 +1036,7 @@ export default function ComprasPage(): JSX.Element {
                     placeholder={exigeTipo ? 'Selecione...' : 'Não informado'}
                     options={TIPO_COMPRA_OPTIONS}
                     allowClear
-                    onChange={() => setTipoSugerido(false)}
+                    onChange={esquecerSugestao}
                   />
                 </Form.Item>
               </Col>

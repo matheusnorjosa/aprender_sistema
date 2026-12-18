@@ -79,12 +79,18 @@ async function escolher(dialogo: HTMLElement, rotulo: string, opcao: string): Pr
   fireEvent.click(await screen.findByTitle(opcao));
 }
 
-// Digita 10/03/2026 no DatePicker (formato DD/MM/YYYY) e confirma com Enter.
-function digitarData(dialogo: HTMLElement): void {
+// Digita a data no DatePicker (formato DD/MM/YYYY) e confirma com Enter.
+function digitarData(dialogo: HTMLElement, data = '10/03/2026'): void {
   const campo = within(dialogo).getByLabelText('Data Compra');
   fireEvent.mouseDown(campo);
-  fireEvent.change(campo, { target: { value: '10/03/2026' } });
+  fireEvent.change(campo, { target: { value: data } });
   fireEvent.keyDown(campo, { key: 'Enter', code: 'Enter', keyCode: 13 });
+}
+
+// O Select de "Tipo de Compra" sem nenhum valor escolhido.
+function semValorEscolhido(dialogo: HTMLElement, rotulo: string): boolean {
+  const select = within(dialogo).getByLabelText(rotulo).closest('.ant-select') as HTMLElement;
+  return select.querySelector('.ant-select-selection-item') === null;
 }
 
 function valorEscolhido(dialogo: HTMLElement, rotulo: string): HTMLElement {
@@ -113,6 +119,23 @@ describe('Nova Compra: sem valor unitário', () => {
 });
 
 describe('Nova Compra: data obrigatória', () => {
+  test('salvar sem a data leva o foco ao campo da data (o erro não fica fora da vista)', async () => {
+    renderPagina();
+    const dialogo = await abrirNovaCompra();
+    await escolher(dialogo, 'Projeto', 'NOVO LENDO 1');
+    fireEvent.change(within(dialogo).getByLabelText('Descrição'), { target: { value: 'Kit do aluno' } });
+    await escolher(dialogo, 'Kit de', 'Aluno');
+    await escolher(dialogo, 'Município', 'Fortaleza - CE');
+    fireEvent.change(within(dialogo).getByRole('spinbutton', { name: 'Quantidade' }), { target: { value: '20' } });
+    await escolher(dialogo, 'Ano de Uso', String(ANO));
+
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Salvar' }));
+
+    expect(await within(dialogo).findByText('Informe a data da compra', {}, { timeout: 10000 })).toBeInTheDocument();
+    await waitFor(() => expect(within(dialogo).getByLabelText('Data Compra')).toHaveFocus());
+    expect(createCompra).not.toHaveBeenCalled();
+  });
+
   test('salvar sem a data pede a data e não cria', async () => {
     renderPagina();
     const dialogo = await abrirNovaCompra();
@@ -194,7 +217,46 @@ describe('Nova Compra: tipo de compra sugerido', () => {
     digitarData(dialogo);
 
     await waitFor(() => expect(getSugestaoTipoCompra).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 200)); // dá tempo de o catch rodar
+    expect(semValorEscolhido(dialogo, 'Tipo de Compra')).toBe(true);
     expect(within(dialogo).queryByText(AJUDA)).not.toBeInTheDocument();
+  });
+
+  test('mudar a data depois da sugestão tira o rótulo e o tipo sugerido, até a nova sugestão chegar', async () => {
+    vi.mocked(getSugestaoTipoCompra)
+      .mockResolvedValueOnce({ tipo_compra: 'adicional_1' })
+      .mockReturnValueOnce(new Promise(() => {})); // a 2ª sugestão ainda não voltou
+    renderPagina();
+    const dialogo = await abrirNovaCompra();
+    await escolher(dialogo, 'Projeto', 'NOVO LENDO 1');
+    await escolher(dialogo, 'Município', 'Fortaleza - CE');
+    await escolher(dialogo, 'Ano de Uso', String(ANO));
+    digitarData(dialogo);
+    expect(await within(dialogo).findByText(AJUDA)).toBeInTheDocument();
+    expect(valorEscolhido(dialogo, 'Tipo de Compra')).toHaveTextContent('Compra adicional 1');
+
+    digitarData(dialogo, '11/03/2026');
+
+    await waitFor(() => expect(getSugestaoTipoCompra).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(within(dialogo).queryByText(AJUDA)).not.toBeInTheDocument());
+    expect(semValorEscolhido(dialogo, 'Tipo de Compra')).toBe(true); // a sugestão velha não fica valendo
+  });
+
+  test('o tipo que a pessoa escolheu depois da sugestão sobrevive à mudança dos dados', async () => {
+    renderPagina();
+    const dialogo = await abrirNovaCompra();
+    await escolher(dialogo, 'Projeto', 'NOVO LENDO 1');
+    await escolher(dialogo, 'Município', 'Fortaleza - CE');
+    await escolher(dialogo, 'Ano de Uso', String(ANO));
+    digitarData(dialogo);
+    expect(await within(dialogo).findByText(AJUDA)).toBeInTheDocument();
+    await escolher(dialogo, 'Tipo de Compra', 'Compra adicional 3');
+
+    digitarData(dialogo, '11/03/2026');
+
+    await waitFor(() => expect(getSugestaoTipoCompra).toHaveBeenCalledTimes(2));
+    await new Promise((r) => setTimeout(r, 200));
+    expect(valorEscolhido(dialogo, 'Tipo de Compra')).toHaveTextContent('Compra adicional 3');
   });
 
   test('na edição a sugestão não é chamada', async () => {

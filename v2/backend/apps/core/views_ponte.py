@@ -41,6 +41,7 @@ from apps.core.utils.net import get_client_ip
 logger = logging.getLogger(__name__)
 
 _TAMANHO_MINIMO_DA_SENHA = 32
+_TODAS_AS_SENHAS = ("PONTE_DFF_TOKEN", "PONTE_PLANILHA_TOKEN")
 
 
 def _quem_confere(request: Request, senhas: dict[str, str]) -> str | None:
@@ -94,6 +95,10 @@ class _PonteDeMaquinaView(APIView):
             valida = valida or tamanho >= _TAMANHO_MINIMO_DA_SENHA
             if 0 < tamanho < _TAMANHO_MINIMO_DA_SENHA:
                 logger.warning("%s tem menos de %d caracteres: a senha não vale.", variavel, _TAMANHO_MINIMO_DA_SENHA)
+        senhas = [getattr(settings, variavel, "") for variavel in _TODAS_AS_SENHAS]
+        if senhas[0] and senhas[0] == senhas[1]:
+            # Com a mesma senha, o DFF abriria a agenda, que devolve CPF. O valor nunca vai para o log.
+            logger.warning("PONTE_DFF_TOKEN e PONTE_PLANILHA_TOKEN são iguais: os valores têm de ser diferentes.")
         if not valida:
             raise Http404  # antes do DRF: o mesmo 404 de um caminho que não existe
         return super().dispatch(request, *args, **kwargs)
@@ -159,7 +164,10 @@ class MunicipiosComCompraPonteView(_PonteDeMaquinaView):
 
     def get(self, request: Request) -> Response:
         municipios = municipios_liberados(Municipio.objects.all(), None).order_by("uf", "nome")
-        lista = [{"Município": nome, "UF": uf} for nome, uf in municipios.values_list("nome", "uf")]
+        # Em MAIÚSCULAS e com acento, como a aba COMPRAS e a ponte da agenda: o DFF grava o nome como veio, e
+        # "Acopiara" ao lado do "ACOPIARA" já gravado viraria outro município.
+        pares = dict.fromkeys((nome.upper(), uf) for nome, uf in municipios.values_list("nome", "uf"))
+        lista = [{"Município": nome, "UF": uf} for nome, uf in pares]
         registrar_auditoria(
             actor=None,
             action=AuditLog.Action.PONTE_MUNICIPIOS_LEITURA,

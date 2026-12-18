@@ -164,9 +164,14 @@ Authorization: Bearer <PONTE_DFF_TOKEN ou PONTE_PLANILHA_TOKEN>
 - **Sem parâmetros.** Tudo que vier na query é ignorado.
 - **Conjunto:** `municipios_liberados(Municipio.objects.all(), None)` (`services/compra_elegibilidade.py`): municípios
   com alguma `DATCompra` **ativa** e de **quantidade maior que 0**, de qualquer ano de uso e qualquer tipo. É a regra
-  que libera evento, então "aparece no DFF/FRV" e "pode ter evento" não se separam. Não filtra `Municipio.ativo`.
-- **Um item por município**, sem repetir, em ordem de `UF` e depois `nome`. A grafia é a do cadastro do sistema
-  (`Municipio.nome` e `uf`), não a da planilha.
+  que libera evento, então "aparece no DFF/FRV" e "pode ter evento" não se separam. Compra sem ano de uso ou sem
+  código de produto também conta.
+- **Não filtra `Municipio.ativo`.** Município inativo com compra aparece nesta lista, mas não no formulário de evento,
+  que só oferece município ativo (`views_lookup.py`). Para tirá-lo das duas, desative a compra.
+- **Um item por município**, sem repetir, em ordem de `UF` e depois `nome`. O nome é o do cadastro em
+  **MAIÚSCULAS, com acento** (`nome.upper()`: "Teotônio Vilela" sai "TEOTÔNIO VILELA"), como na aba COMPRAS e na
+  ponte da agenda. O DFF grava o nome como recebe: "Acopiara" ao lado do "ACOPIARA" já gravado viraria outro
+  município. Dois cadastros que só diferem na caixa saem uma vez.
 - **Chaves exatas** `"Município"` (com acento) e `"UF"`, texto. Nenhuma outra chave sai: o teste confere o conjunto.
 - **Cabeçalhos:** `Cache-Control: no-store` e `X-Ponte-Resumo: {"total": N}`, para quem chama conferir sem contar.
 
@@ -186,7 +191,9 @@ Cada uma diz **quem** leu, e dá para trocar uma sem derrubar a outra:
 | DFF | `PONTE_DFF_TOKEN` | `dff` |
 | FRV | `PONTE_PLANILHA_TOKEN` (o FRV é do mesmo Apps Script e já guarda essa senha) | `projeto.planilha` |
 
-A senha do DFF **nunca** abre a agenda, que devolve CPF: a agenda só confere a `PONTE_PLANILHA_TOKEN`. Senha
+A senha do DFF **nunca** abre a agenda, que devolve CPF: a agenda só confere a `PONTE_PLANILHA_TOKEN`. Por isso
+**os valores têm de ser diferentes**: com as duas iguais, a senha do DFF abriria a agenda. O sistema não recusa,
+mas o log avisa em toda chamada às duas rotas (sem mostrar o valor). Senha
 configurada com menos de 32 caracteres não vale e o log avisa o nome da variável (nunca o valor), mesmo que a outra
 mantenha a rota ligada.
 
@@ -203,6 +210,15 @@ Gerar a senha (`openssl rand -base64 48`), criar `PONTE_PLANILHA_TOKEN` nas vari
 recriar o `web` (*Update the stack*, sem *re-pull*). No Apps Script, a mesma senha vai numa Script Property.
 Para desligar, esvaziar a variável e recriar o `web`.
 
-Rota de municípios: criar `PONTE_DFF_TOKEN` do mesmo jeito (a senha do DFF fica no ambiente dele, nunca no chat) e recriar o
-`web`. O FRV não precisa de variável nova: manda a senha da planilha que o Apps Script já tem. Esvaziar a
-`PONTE_DFF_TOKEN` desliga só o DFF.
+Rota de municípios: são **duas senhas diferentes**, uma por consumidor, geradas uma de cada vez.
+
+1. Matheus cria `PONTE_DFF_TOKEN` e `PONTE_PLANILHA_TOKEN` nas **variáveis de ambiente da stack** no Portainer,
+   **sem editar o compose**: um byte diferente nele faz a promoção seguinte ser recusada por `compose_drift`.
+2. *Update the stack* **sem re-pull**, depois das 18h.
+3. A senha do DFF vai para o ambiente do DFF; a da planilha, para uma Script Property do projeto.planilha
+   (`SB_TOKEN_SISTEMA`, ou o nome que o projeto usar). Nenhuma passa pelo chat nem entra em repositório.
+
+⚠️ A `PONTE_PLANILHA_TOKEN` **também liga a rota da agenda** (CON-11), que devolve nome e CPF. Criá-la para o FRV
+liga as duas. Em 18/12/2026 ela não existia em produção, pelos registros.
+
+Esvaziar a `PONTE_DFF_TOKEN` desliga só o DFF; esvaziar a `PONTE_PLANILHA_TOKEN` desliga o FRV e a agenda.

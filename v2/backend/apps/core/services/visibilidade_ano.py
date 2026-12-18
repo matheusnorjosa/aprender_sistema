@@ -102,13 +102,19 @@ def interruptor_ligado() -> bool:
 
 @lru_cache(maxsize=8)
 def _avisar_ano_fixado_invalido(valor: str) -> None:
-    """Um aviso por valor e por processo: `ano_vigente()` roda em toda leitura e inundaria o log (valor de config)."""
+    """Um aviso por valor e por processo: `ano_vigente()` roda em toda leitura e inundaria o log."""
     logger.warning(
         "virada_de_ano: ano_fixado=%s ignorado (inteiro de %s a %s); vale o ano do calendário",
         valor,
         ANO_MINIMO,
         ANO_MAXIMO,
     )
+
+
+def _descrever(fixado: Any) -> str:
+    """O que vai para o log: o número, se for um inteiro de tamanho normal, senão só o TIPO. O `Config` é texto livre
+    e o aviso nunca repete o que alguém digitou nele (pode ser nome, e-mail)."""
+    return str(fixado) if type(fixado) is int and abs(fixado) < 10**9 else type(fixado).__name__
 
 
 def ano_vigente() -> int:
@@ -122,7 +128,7 @@ def ano_vigente() -> int:
         if fixado is not None:
             if type(fixado) is int and ANO_MINIMO <= fixado <= ANO_MAXIMO:  # não `isinstance`: `True` também é `int`
                 return fixado
-            _avisar_ano_fixado_invalido(repr(fixado)[:40])
+            _avisar_ano_fixado_invalido(_descrever(fixado))
     return timezone.localdate(timezone=FORTALEZA).year
 
 

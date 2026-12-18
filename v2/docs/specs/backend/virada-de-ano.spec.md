@@ -38,7 +38,8 @@ só decide o que cada pessoa vê nas telas, nos relatórios e nas exportações.
 - **Ano fixado** (exceção, só do superusuário; a rota é do PR 6): `Config` `virada_de_ano`, campo `ano_fixado`. Só vale
   com o mecanismo ligado (os dois níveis). O `Config` é JSON livre: valor que não seja inteiro de **1900 a 2200** (texto,
   booleano, decimal, lista, `0`, `10000`) é **ignorado** e vale o ano do calendário, com um aviso no log (um por valor e por
-  processo, sem dado pessoal). Nenhuma leitura cai por causa dele.
+  processo). O aviso diz o número, se for um inteiro de tamanho normal, e senão só o **tipo** do que veio: o `Config` é
+  texto livre e o log nunca repete o que alguém digitou nele. Nenhuma leitura cai por causa dele.
 - **Carência** = hoje (Fortaleza) <= 31/01 do ano vigente, o dia inteiro. Na carência o ano anterior vale como vigente
   para todos. Com ano fixado a regra é a mesma, aplicada ao ano fixado.
 - **Regra de visibilidade para todos:** `ano_de_referencia >= ano_vigente`, ou `== ano_vigente - 1` na carência. É `>=`,
@@ -180,7 +181,7 @@ A guarda tem duas partes, e o scanner mora num script que roda sozinho:
   padrão, sem Django): um scanner por AST acha toda leitura `Modelo.objects` de view ou de serviço de leitura que não está
   coberta pelo filtro, e ela precisa constar na `ALLOWLIST` com rótulo (`maquina`, `regra` ou `pendente`) e comentário.
   - **Cobertura por instrução, não por import:** a leitura só está coberta se a **própria cadeia de queryset** recebe uma
-    chamada da visibilidade, ou é argumento direto de uma função de escopo viva, ou é atribuída a uma variável que uma
+    chamada de um `q_visivel_*`, ou é argumento direto de uma função de escopo viva, ou é atribuída a uma variável que uma
     instrução seguinte da mesma função usa **com** a visibilidade. Importar o módulo, ou usar o filtro em outra instrução,
     não cobre. `scope_solicitacoes` e `scope_meus_eventos` só valem como cobertura quando a definição deles (em
     `services/solicitacao_scope.py`) usa a visibilidade; hoje não usam (o PR 2 põe o filtro por dentro), então quem passa
@@ -195,8 +196,13 @@ A guarda tem duas partes, e o scanner mora num script que roda sozinho:
     a 5 cobrir cada uma ou reclassificar como `maquina` ou `regra`. Uma leitura nova sem rótulo reprova, e uma entrada sem
     leitura correspondente (cobriu a leitura e esqueceu de tirar a entrada) também. No PR 7, `pendente` sobrando só pode
     ligar se virar `vaza_aceito` (tela, motivo e data do aceite, a "lista escrita das telas que vazam").
-- **Limite declarado:** só enxerga `Modelo.objects`, não o manager reverso (`municipio.solicitacoes`, `Count("demandas")`)
-  nem o `apps.get_model`. Escrita não passa pela guarda: tem um teste por ação (PRs 2 a 5).
+  - Só os `q_visivel_*` cobrem (por nome, com apelido ou pelo módulo): `ano_vigente()`, `casa_tudo()`, `ve_historico()` e os
+    demais nomes do módulo não filtram nada e não cobrem.
+- **Limites declarados:** só enxerga `Modelo.objects`, não o manager reverso (`municipio.solicitacoes`, `Count("demandas")`)
+  nem o `apps.get_model`. A regra da variável não vê o uso **antes** do filtro (`qs = X.objects.all(); n = qs.count();
+  qs = qs.filter(q_visivel_...(u))`: o `count` vaza e a leitura passa como coberta). O sufixo `#2`, `#3` da chave é
+  **posicional**: ao reclassificar as entradas de uma mesma função, o rótulo acompanha a posição da leitura, não a leitura
+  em si. Escrita não passa pela guarda: tem um teste por ação (PRs 2 a 5).
 - **Por que o script e não só o teste do pytest:** a CI de PR roda só os testes que o testmon liga ao código alterado, e o
   teste da guarda lê as views com `ast` sem executar linha nenhuma delas. Um PR que só acrescenta uma leitura numa view não
   seleciona o teste, e o PR fica verde. O script roda sem testmon. **A ligação dele ao job de lint da CI** (o mesmo do

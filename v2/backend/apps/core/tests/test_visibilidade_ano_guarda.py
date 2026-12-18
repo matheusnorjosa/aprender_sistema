@@ -167,7 +167,8 @@ class Painel:
 
 IMPORTS = """\
 from apps.core.models import Solicitacao, Outra
-from apps.core.services.visibilidade_ano import q_visivel_solicitacao
+from apps.core.services import visibilidade_ano as va
+from apps.core.services.visibilidade_ano import ano_vigente, casa_tudo, q_visivel_solicitacao, ve_historico
 
 
 """
@@ -194,6 +195,7 @@ def test_leitura_nova_fora_da_lista_e_achada():
         "return Solicitacao.objects.filter(q_visivel_solicitacao(request.user))",
         "return Solicitacao.objects.filter(status='x').filter(Q(a=1) | q_visivel_solicitacao(request.user)).count()",
         "return Solicitacao.objects.filter(q_visivel_solicitacao(request.user))[:10]",
+        "return Solicitacao.objects.filter(va.q_visivel_solicitacao(request.user))",
         "return list(Solicitacao.objects.select_related('a').filter(q_visivel_solicitacao(request.user)))",
         # a cadeia é argumento direto de uma função da visibilidade (ou de escopo vivo)
         "return scope_solicitacoes(Solicitacao.objects.all(), request.user)",
@@ -222,6 +224,12 @@ def test_leitura_coberta_pela_instrucao_nao_e_achada(corpo):
         # a função de escopo não está viva (não aplica o filtro por dentro)
         "return scope_solicitacoes(Solicitacao.objects.all(), request.user)",
         "return Solicitacao.objects.filter(a=1).count()",
+        # nomes do módulo que NÃO montam o filtro não cobrem (só os `q_visivel_*` cobrem)
+        "return Solicitacao.objects.filter(inicio__year=ano_vigente())",
+        "return Solicitacao.objects.filter(casa_tudo())",
+        "return Solicitacao.objects.filter(pk__in=[1] if ve_historico(request.user) else [])",
+        "return Solicitacao.objects.filter(va.casa_tudo())",
+        "return Solicitacao.objects.filter(a=va.ano_vigente())",
     ],
 )
 def test_importar_ou_usar_o_filtro_em_outra_instrucao_nao_cobre(corpo):

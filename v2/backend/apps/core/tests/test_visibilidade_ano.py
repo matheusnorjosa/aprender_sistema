@@ -1269,13 +1269,35 @@ class TestAnoFixadoInvalido:
             assert va.ano_vigente() == 2027
         assert caplog.records == []
 
-    def test_o_aviso_nao_leva_dado_pessoal(self, settings, caplog):
+    @pytest.mark.parametrize("texto", ["ano 2030 da Maria", "maria@exemplo.org", ["Maria"], {"nome": "Maria"}])
+    def test_o_aviso_nao_leva_o_texto_digitado_no_config(self, settings, caplog, texto):
+        """O `Config` é texto livre: o aviso diz o TIPO do que veio, nunca o que alguém digitou (pode ser nome)."""
         settings.VIRADA_DE_ANO_ATIVA = True
-        gravar_config(ativo=True, ano_fixado="ano 2030 da Maria")
+        gravar_config(ativo=True, ano_fixado=texto)
         with hoje(2027, 6, 15), caplog.at_level(logging.WARNING, logger=va.__name__):
             va.ano_vigente()
         assert len(caplog.records) == 1
-        assert len(caplog.records[0].getMessage()) < 300
+        mensagem = caplog.records[0].getMessage()
+        assert "Maria" not in mensagem and "maria" not in mensagem and "@" not in mensagem
+        assert type(texto).__name__ in mensagem
+
+    def test_o_aviso_de_um_inteiro_fora_da_faixa_diz_o_numero(self, settings, caplog):
+        settings.VIRADA_DE_ANO_ATIVA = True
+        gravar_config(ativo=True, ano_fixado=3000)
+        with hoje(2027, 6, 15), caplog.at_level(logging.WARNING, logger=va.__name__):
+            va.ano_vigente()
+        assert "ano_fixado=3000 " in caplog.records[0].getMessage()
+
+    def test_inteiro_gigante_nao_estoura_o_aviso(self, settings, caplog):
+        """`str(10**5000)` estoura no Python 3.12 (limite de dígitos): o aviso diz só o tipo."""
+        settings.VIRADA_DE_ANO_ATIVA = True
+        Config.objects.update_or_create(
+            key="virada_de_ano",
+            defaults={"value": {"ativo": True, "ano_fixado": 10**30}, "effective_at": datetime.now(UTC)},
+        )
+        with hoje(2027, 6, 15), caplog.at_level(logging.WARNING, logger=va.__name__):
+            assert va.ano_vigente() == 2027
+        assert "ano_fixado=int " in caplog.records[0].getMessage()
 
 
 # ---------------------------------------------------------------------------------------------------------------

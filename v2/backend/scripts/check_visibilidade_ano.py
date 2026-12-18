@@ -36,9 +36,15 @@ Escrita não é leitura: a cadeia que termina em create, bulk_create, bulk_updat
 update_or_create é ignorada (a escrita sobre histórico tem o teste dela, por ação). `select_for_update` não é escrita:
 é o lock do lote de aprovar, que o desenho manda filtrar.
 
+Só os `q_visivel_*` (e as funções de escopo vivas) cobrem: `ano_vigente()`, `casa_tudo()`, `ve_historico()` e os demais
+nomes do módulo não filtram nada.
+
 Limites declarados: só enxerga `Modelo.objects` (também `_default_manager`, `_base_manager`, apelido de import e
-`modulo.Modelo.objects`), não o manager reverso (`municipio.solicitacoes`) nem o `apps.get_model`. A chave
-"arquivo::função::Modelo" distingue a 2ª leitura da mesma função com o sufixo `#2`, `#3`, na ordem do arquivo.
+`modulo.Modelo.objects`), não o manager reverso (`municipio.solicitacoes`) nem o `apps.get_model`. A regra da variável
+não vê o uso ANTES do filtro: em `qs = X.objects.all(); n = qs.count(); qs = qs.filter(q_visivel_...(u))` o `count`
+vaza e a leitura passa como coberta. A chave "arquivo::função::Modelo" distingue a 2ª leitura da mesma função com o
+sufixo `#2`, `#3`, que é POSICIONAL (a ordem no arquivo): ao reclassificar as entradas de uma função, o rótulo
+acompanha a posição da leitura e não a leitura em si.
 """
 
 from __future__ import annotations
@@ -71,6 +77,8 @@ SERVICOS_DE_LEITURA: tuple[str, ...] = (
     "solicitacao_scope.py",  # onde o filtro entra no PR 2
 )
 MODULO_DA_VISIBILIDADE = "visibilidade_ano"
+# Só as funções que MONTAM o filtro cobrem uma leitura: `ano_vigente()`, `casa_tudo()` e `ve_historico()` não filtram nada.
+PREFIXO_DO_FILTRO = "q_visivel_"
 # Funções de escopo que o PR 2 faz aplicar o filtro por dentro: valem como cobertura SÓ quando a definição os usa.
 ESCOPOS: frozenset[str] = frozenset({"scope_solicitacoes", "scope_meus_eventos"})
 ARQUIVO_DOS_ESCOPOS = "services/solicitacao_scope.py"
@@ -151,6 +159,11 @@ ALLOWLIST: dict[str, tuple[str, str]] = {
 }
 
 
+class _Filtros(NamedTuple):
+    nomes: frozenset[str]  # `q_visivel_*` importado por nome (com o apelido): `q_visivel_solicitacao`, `visivel`
+    modulos: frozenset[str]  # o módulo importado (com o apelido): `va`, `apps.core.services.visibilidade_ano`
+
+
 class Achados(NamedTuple):
     fora_da_lista: list[str]  # leitura sem filtro e sem entrada na lista
     obsoletas: list[str]  # entrada da lista sem leitura correspondente
@@ -177,31 +190,36 @@ def _pontilhado(no: ast.AST) -> str | None:
     return None
 
 
-def _importacoes(arvore: ast.AST) -> tuple[set[str], dict[str, str]]:
-    """(nomes locais que apontam para a visibilidade, apelido local -> nome do modelo)."""
-    visibilidade: set[str] = set()
+def _importacoes(arvore: ast.AST) -> tuple[_Filtros, dict[str, str]]:
+    """(como a visibilidade aparece no arquivo, apelido local -> nome do modelo)."""
+    nomes: set[str] = set()
+    modulos: set[str] = set()
     modelos = {nome: nome for nome in MODELOS_COM_ANO}
     for no in ast.walk(arvore):
         if isinstance(no, ast.ImportFrom):
             do_modulo = (no.module or "").split(".")[-1] == MODULO_DA_VISIBILIDADE
             for alias in no.names:
-                if do_modulo or alias.name == MODULO_DA_VISIBILIDADE:  # from ..visibilidade_ano import a as b
-                    visibilidade.add(alias.asname or alias.name)  # from .. import visibilidade_ano as va
+                if do_modulo and alias.name.startswith(PREFIXO_DO_FILTRO):  # from ..visibilidade_ano import a as b
+                    nomes.add(alias.asname or alias.name)
+                elif alias.name == MODULO_DA_VISIBILIDADE:  # from .. import visibilidade_ano as va
+                    modulos.add(alias.asname or alias.name)
                 elif alias.asname and alias.name in MODELOS_COM_ANO:
                     modelos[alias.asname] = alias.name
         elif isinstance(no, ast.Import):
             for alias in no.names:
                 if alias.name.split(".")[-1] == MODULO_DA_VISIBILIDADE:
-                    visibilidade.add(alias.asname or alias.name)
-    return visibilidade, modelos
+                    modulos.add(alias.asname or alias.name)
+    return _Filtros(frozenset(nomes), frozenset(modulos)), modelos
 
 
-def _aplica_o_filtro(no: ast.AST, visibilidade: set[str], escopos: frozenset[str]) -> bool:
-    """O trecho usa algo da visibilidade (nome importado, com apelido ou pelo módulo) ou uma função de escopo viva."""
+def _aplica_o_filtro(no: ast.AST, filtros: _Filtros, escopos: frozenset[str]) -> bool:
+    """O trecho chama um `q_visivel_*` (importado por nome, com apelido ou pelo módulo) ou uma função de escopo viva."""
     for filho in ast.walk(no):
         if isinstance(filho, (ast.Name, ast.Attribute)):
             texto = _pontilhado(filho)
-            if texto and any(texto == p or texto.startswith(p + ".") for p in visibilidade):
+            if texto and (
+                texto in filtros.nomes or any(texto.startswith(f"{m}.{PREFIXO_DO_FILTRO}") for m in filtros.modulos)
+            ):
                 return True
             if (filho.id if isinstance(filho, ast.Name) else filho.attr) in escopos:
                 return True
@@ -245,15 +263,15 @@ def _coberta(
     topo: ast.AST,
     pais: dict[ast.AST, ast.AST],
     funcao: ast.AST,
-    visibilidade: set[str],
+    filtros: _Filtros,
     escopos: frozenset[str],
 ) -> bool:
-    if _aplica_o_filtro(topo, visibilidade, escopos):  # a própria cadeia (inclui os argumentos dela)
+    if _aplica_o_filtro(topo, filtros, escopos):  # a própria cadeia (inclui os argumentos dela)
         return True
     pai = pais.get(topo)
     if isinstance(pai, ast.keyword):
         pai = pais.get(pai)
-    if isinstance(pai, ast.Call) and pai.func is not topo and _aplica_o_filtro(pai.func, visibilidade, escopos):
+    if isinstance(pai, ast.Call) and pai.func is not topo and _aplica_o_filtro(pai.func, filtros, escopos):
         return True  # argumento direto de uma função de escopo/visibilidade
     atribuicao = pais.get(topo)
     if isinstance(atribuicao, ast.Assign) and len(atribuicao.targets) == 1:
@@ -268,7 +286,7 @@ def _coberta(
         if isinstance(instrucao, ast.stmt) and instrucao.lineno > atribuicao.lineno:
             for parte in _cabecalhos(instrucao):
                 if any(isinstance(n, ast.Name) and n.id == alvo.id for n in ast.walk(parte)) and _aplica_o_filtro(
-                    parte, visibilidade, escopos
+                    parte, filtros, escopos
                 ):
                     return True
     return False
@@ -277,7 +295,7 @@ def _coberta(
 def achar_leituras(fonte: str, caminho: str, escopos: frozenset[str] = frozenset()) -> list[str]:
     """Chaves ("caminho::função::Modelo") das leituras `Modelo.objects` que nenhum filtro cobre. Ver o módulo."""
     arvore = ast.parse(fonte)
-    visibilidade, modelos = _importacoes(arvore)
+    filtros, modelos = _importacoes(arvore)
     pais = {filho: pai for pai in ast.walk(arvore) for filho in ast.iter_child_nodes(pai)}
     achadas: list[tuple[int, int, str]] = []
     for no in ast.walk(arvore):
@@ -306,12 +324,10 @@ def achar_leituras(fonte: str, caminho: str, escopos: frozenset[str] = frozenset
             nomes.append("get_queryset")
             escopo = donos[-1]
             coberta_pelo_get_queryset = any(
-                isinstance(m, ast.FunctionDef)
-                and m.name == "get_queryset"
-                and _aplica_o_filtro(m, visibilidade, escopos)
+                isinstance(m, ast.FunctionDef) and m.name == "get_queryset" and _aplica_o_filtro(m, filtros, escopos)
                 for m in donos[-1].body
             )
-        if coberta_pelo_get_queryset or _coberta(topo, pais, escopo, visibilidade, escopos):
+        if coberta_pelo_get_queryset or _coberta(topo, pais, escopo, filtros, escopos):
             continue
         achadas.append((no.lineno, no.col_offset, f"{caminho}::{'.'.join(nomes) or '<modulo>'}::{modelo}"))
     vistas: dict[str, int] = {}
@@ -328,11 +344,11 @@ def escopos_que_aplicam_o_filtro(raiz: Path) -> frozenset[str]:
     if not arquivo.exists():
         return frozenset()
     arvore = ast.parse(arquivo.read_text(encoding="utf-8"))
-    visibilidade, _ = _importacoes(arvore)
+    filtros, _ = _importacoes(arvore)
     return frozenset(
         no.name
         for no in ast.walk(arvore)
-        if isinstance(no, ast.FunctionDef) and no.name in ESCOPOS and _aplica_o_filtro(no, visibilidade, frozenset())
+        if isinstance(no, ast.FunctionDef) and no.name in ESCOPOS and _aplica_o_filtro(no, filtros, frozenset())
     )
 
 

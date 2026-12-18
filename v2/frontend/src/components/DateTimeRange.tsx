@@ -9,7 +9,7 @@
  */
 
 import { useState, useEffect, type JSX } from 'react';
-import { DatePicker, TimePicker, Space, Typography } from 'antd';
+import { DatePicker, TimePicker, Space, Typography, theme } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
@@ -46,6 +46,8 @@ export interface DateTimeRangeProps {
   idPrefix?: string;
   /** Trava só a Data (os horários seguem) e mostra o motivo debaixo dela. */
   motivoDaDataTravada?: string | undefined;
+  /** Marca Data, Início e Fim com o asterisco e `aria-required`, como os campos do Form. */
+  obrigatorio?: boolean;
 }
 
 const ID_DO_ERRO = 'data-horario-erro';
@@ -66,7 +68,9 @@ export default function DateTimeRange({
   layout,
   idPrefix = '',
   motivoDaDataTravada,
+  obrigatorio = false,
 }: DateTimeRangeProps): JSX.Element {
+  const { token } = theme.useToken();
   const [date, setDate] = useState<Dayjs | null>(value.date ? dayjs(value.date) : null);
   const [start, setStart] = useState<Dayjs | null>(value.start ? dayjs(value.start, 'HH:mm') : null);
   const [end, setEnd] = useState<Dayjs | null>(value.end ? dayjs(value.end, 'HH:mm') : null);
@@ -106,10 +110,17 @@ export default function DateTimeRange({
   // Com erro: os campos vazios; com tudo preenchido, o Fim (a ordem dos horários).
   const algumVazio = !date || !start || !end;
   const idDoErro = `${idPrefix}${ID_DO_ERRO}`;
-  const marcar = (vazio: boolean, ehFim = false): { 'aria-invalid'?: 'true'; 'aria-describedby'?: string; status?: 'error'; 'data-campo-horario': true } =>
-    erro && (algumVazio ? vazio : ehFim)
-      ? { 'aria-invalid': 'true', 'aria-describedby': idDoErro, status: 'error', 'data-campo-horario': true }
-      : { 'data-campo-horario': true };
+  const marcar = (vazio: boolean, ehFim = false): { 'aria-invalid'?: 'true'; 'aria-describedby'?: string; 'aria-required'?: 'true'; status?: 'error'; 'data-campo-horario': true } => ({
+    'data-campo-horario': true,
+    ...(obrigatorio ? { 'aria-required': 'true' as const } : {}),
+    ...(erro && (algumVazio ? vazio : ehFim)
+      ? { 'aria-invalid': 'true' as const, 'aria-describedby': idDoErro, status: 'error' as const }
+      : {}),
+  });
+  // Vazio e com o "*" no CSS: o rótulo do campo segue "Data:", sem o asterisco no texto.
+  const asterisco = obrigatorio ? (
+    <span aria-hidden="true" className="mr-1 before:content-['*']" style={{ color: token.colorError }} />
+  ) : null;
 
   // Na linha, cada campo encolhe com a coluna (min-w-0) e nada passa da largura da tela.
   const emLinha = layout === 'linha';
@@ -118,6 +129,7 @@ export default function DateTimeRange({
   const campoData = (
     <div className={celula}>
       <label htmlFor={`${idPrefix}date-picker`}>
+        {asterisco}
         <Text strong>Data:</Text>
       </label>
       <DatePicker
@@ -141,6 +153,7 @@ export default function DateTimeRange({
   const campoInicio = (
     <div className={celula} style={metade}>
       <label htmlFor={`${idPrefix}time-start`}>
+        {asterisco}
         <Text strong>Início:</Text>
       </label>
       <TimePicker
@@ -160,6 +173,7 @@ export default function DateTimeRange({
   const campoFim = (
     <div className={celula} style={metade}>
       <label htmlFor={`${idPrefix}time-end`}>
+        {asterisco}
         <Text strong>Fim:</Text>
       </label>
       <TimePicker

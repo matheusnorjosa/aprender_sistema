@@ -45,6 +45,7 @@ import { TEXTO_DA_TAG } from '../../components/textoDaTag';
 import { OAuthRetornoAlert } from '../../components/google/OAuthRetornoAlert';
 import { lerOAuthRetorno, type OAuthRetorno } from '../../utils/oauthRetorno';
 import { TIMING } from '../../constants/timing';
+import { useAcesso } from '../../contexts/AcessoContext';
 import useGoogleIntegration from '../../hooks/useGoogleIntegration';
 import { usePolling } from '../../hooks/usePolling';
 import { syncChannel } from '../../services/syncChannel';
@@ -62,6 +63,7 @@ import {
   type GcalRowTag,
 } from '../../utils/gcalRowActions';
 import { pausaDo429Ms } from '../../utils/retryAfter';
+import { etiquetaSemProjeto, rotuloDoProjeto } from '../../utils/semProjeto';
 
 const { Title, Text } = Typography;
 
@@ -209,6 +211,9 @@ export default function PublicacaoSetorPage(): JSX.Element {
   const location = useLocation();
   const navigate = useNavigate();
   const { status, error: statusError, fetchStatus, disconnect } = useGoogleIntegration();
+  // Quem só cria evento sem projeto publica os próprios: os textos não falam "do seu setor".
+  const { caps } = useAcesso();
+  const soOsProprios = caps.canCreateSolicitationWithoutProject && !caps.canPublishSetorSolicitacao;
 
   const [rows, setRows] = useState<Solicitacao[]>([]);
   // CON-08 B: a chave CON08_CANCELAR_NA_AGENDA chega por linha (`cancelar_na_agenda_ligado`). Com ela desligada,
@@ -468,7 +473,7 @@ export default function PublicacaoSetorPage(): JSX.Element {
         return (
           <Space direction="vertical" size={2} className="w-full">
             <div style={UMA_LINHA}>{formatFortaleza(row.inicio)}</div>
-            <div style={UMA_LINHA} title={row.projeto_nome || undefined}>{row.projeto_nome || '-'}</div>
+            <div style={UMA_LINHA} title={rotuloDoProjeto(row)}>{rotuloDoProjeto(row)}</div>
             <div style={UMA_LINHA} title={row.municipio_nome || undefined}>{row.municipio_nome || '-'}</div>
             <Tag color={tag.color} style={{ whiteSpace: 'normal', color: TEXTO_DA_TAG_GCAL[tag.color] }}>{rotulo}</Tag>
             {row.atualizacao_pendente && (
@@ -521,7 +526,7 @@ export default function PublicacaoSetorPage(): JSX.Element {
       width: celular ? 116 : 190,
       render: (_, row) => {
         const { actions, disabled } = gcalRowActions(row, { ready });
-        const evento = `${row.projeto_nome ?? 'Evento'}, ${formatFortaleza(row.inicio)}`;
+        const evento = `${row.projeto_nome ?? etiquetaSemProjeto(row) ?? 'Evento'}, ${formatFortaleza(row.inicio)}`;
         const podeExcluir = row.pode_excluir === true && estaNoGoogle(row);
         // Desabilitado: o motivo é o aviso do topo (sem ele, quando o card já explica, nada a apontar).
         const descritoPor = disabled && blocked ? MOTIVO_ID : undefined;
@@ -580,19 +585,34 @@ export default function PublicacaoSetorPage(): JSX.Element {
               Publicar na agenda do Google
             </Title>
             <Text type="secondary">
-              Eventos aprovados do seu setor, a partir de hoje. Publique ou atualize cada um na agenda
-              oficial da organização.{' '}
-              Tirar só do Google deixa o evento no sistema; Excluir tira dos dois lados
-              {excluiMarcando
-                ? `, ${excluiMarcando}, que sai do sistema e fica no Google Agenda com (CANCELADO) no título.`
-                : '.'}
-              {cancelarLigado &&
-                ' Cancelar evento, só no evento de formação, põe (CANCELADO) no título lá e deixa o evento nos dois lados.'}
+              {soOsProprios
+                ? 'Eventos sem projeto que você criou, a partir de hoje.'
+                : 'Eventos aprovados do seu setor, a partir de hoje.'}{' '}
+              {soOsProprios ? (
+                // Sem projeto não há evento de formação: nada das exceções do CON-08.
+                'Publique cada um na agenda oficial da organização. Depois de publicado, você poderá atualizar, ' +
+                'tirar só do Google (o evento fica no sistema) ou excluir (sai dos dois).'
+              ) : (
+                <>
+                  Publique ou atualize cada um na agenda oficial da organização.{' '}
+                  Tirar só do Google deixa o evento no sistema; Excluir tira dos dois lados
+                  {excluiMarcando
+                    ? `, ${excluiMarcando}, que sai do sistema e fica no Google Agenda com (CANCELADO) no título.`
+                    : '.'}
+                  {cancelarLigado &&
+                    ' Cancelar evento, só no evento de formação, põe (CANCELADO) no título lá e deixa o evento nos dois lados.'}
+                </>
+              )}
             </Text>
           </header>
         </Card>
 
-        {oauthReturn && <OAuthRetornoAlert retorno={oauthReturn} textoSucesso={OAUTH_SUCCESS_TEXT} />}
+        {oauthReturn && (
+          <OAuthRetornoAlert
+            retorno={oauthReturn}
+            textoSucesso={soOsProprios ? 'Conta Google conectada. Você já pode publicar os seus eventos.' : OAUTH_SUCCESS_TEXT}
+          />
+        )}
 
         {pollingPausado && <AvisoAtualizacaoPausada />}
 
@@ -633,7 +653,7 @@ export default function PublicacaoSetorPage(): JSX.Element {
             columns={columns}
             dataSource={rows}
             loading={loading}
-            nomeDaLinha={(row) => `${row.projeto_nome ?? 'Evento'}, ${formatFortaleza(row.inicio)}`}
+            nomeDaLinha={(row) => `${row.projeto_nome ?? etiquetaSemProjeto(row) ?? 'Evento'}, ${formatFortaleza(row.inicio)}`}
             erro={erroCarga}
             onTentarDeNovo={() => { void load(); }}
             pagination={{
@@ -651,6 +671,11 @@ export default function PublicacaoSetorPage(): JSX.Element {
                   description={
                     soPendentes ? (
                       'Nenhum evento com atualização pendente.'
+                    ) : soOsProprios ? (
+                      <span>
+                        Nenhum evento seu para publicar a partir de hoje. Os eventos sem projeto criados em{' '}
+                        <Link to="/solicitacoes/nova">Nova Solicitação</Link> aparecem aqui.
+                      </span>
                     ) : (
                       <span>
                         Nenhum evento aprovado do seu setor a partir de hoje. Eventos criados em{' '}

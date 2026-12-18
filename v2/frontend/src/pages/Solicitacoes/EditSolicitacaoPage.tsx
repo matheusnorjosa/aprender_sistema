@@ -42,8 +42,10 @@ import timezone from 'dayjs/plugin/timezone';
 import { getSolicitacao, reenviarSolicitacao, updateSolicitacao } from '../../api/solicitacoes';
 import { useAcesso } from '../../contexts/AcessoContext';
 import { optionalText } from './optionalText';
+import { LinkPublicarNoGoogle } from './LinkPublicarNoGoogle';
 import { AJUDA_DO_COMBO, useTemParceiroDeCombo } from './combo';
 import {
+  AJUDA_DO_SEGMENTO_SEM_PROJETO,
   AVISO_SEM_COMPRA,
   MSG_NUMERO_DA_FORMACAO,
   MSG_PROJETO_EM_ESPERA,
@@ -62,6 +64,7 @@ import ComboBox from '../../components/ComboBox';
 import CoordenadoresPicker, { type CoordenadorItem } from '../../components/CoordenadoresPicker';
 import FormadoresPicker from '../../components/FormadoresPicker';
 import logger from '../../utils/logger';
+import { ehSemProjeto, tipoExigeProjeto } from '../../utils/semProjeto';
 import { ChoqueAConfirmar, PendentesDeAprovacao } from '../../components/AvailabilityConflictAlert';
 import { useAvailabilityPreview } from '../../hooks/useAvailabilityPreview';
 import type { AlertaDeChoque } from '../../types';
@@ -106,6 +109,8 @@ interface ComboBoxValue {
   projeto_em_espera?: boolean;
   /** Tipo de evento (lookup de tipos e detalhe, CON-09): é de formação e pede o "Nº da formação". */
   de_formacao?: boolean;
+  /** Tipo de evento: `false` = o evento não leva projeto (17/12/2026). */
+  exige_projeto?: boolean;
 }
 
 /** Formador type */
@@ -365,7 +370,12 @@ export default function EditSolicitacaoPage(): JSX.Element {
           projeto: vaga(data.projeto, 0),
           projeto_2: vaga(data.projeto_2, 1),
           tipoEvento: data.tipo_evento
-            ? { id: data.tipo_evento, label: data.tipo_evento_nome || '', de_formacao: data.tipo_evento_de_formacao === true }
+            ? {
+                id: data.tipo_evento,
+                label: data.tipo_evento_nome || '',
+                de_formacao: data.tipo_evento_de_formacao === true,
+                exige_projeto: data.tipo_evento_exige_projeto !== false,
+              }
             : null,
           municipio: data.municipio ? { id: data.municipio, label: data.municipio_nome || '' } : null,
           inicio: data.inicio,
@@ -447,6 +457,15 @@ export default function EditSolicitacaoPage(): JSX.Element {
     };
   }, [formData.inicio, formData.fim]);
 
+  // Evento sem projeto (17/12/2026): do setor de quem criou, sem projeto, Nº da formação nem pessoas. A fronteira não
+  // se cruza: ele só troca para tipo que não exige projeto, e o com projeto só para tipo que exige.
+  const semProjeto = solicitacao !== null && ehSemProjeto(solicitacao);
+  const lookupTiposDaMesmaClasse = useCallback(
+    async (q: string): Promise<LookupItem[]> =>
+      (await lookupTiposEvento(q)).filter((t) => tipoExigeProjeto(t) !== semProjeto),
+    [semProjeto],
+  );
+
   // Regra da compra: o projeto "em espera" some da lista. A de municípios traz também os sem compra
   // para o projeto, marcados (pedido do dono, 03/11/2026: o evento ali vai para aprovação). Quem é
   // isento (superusuário ou a capacidade) recebe tudo do servidor, sem marca. O par já gravado
@@ -466,21 +485,28 @@ export default function EditSolicitacaoPage(): JSX.Element {
   const temParceiroDeCombo = useTemParceiroDeCombo(lookupProjetosCompativeis, projetoId);
   const lookupMunicipiosElegiveis = useCallback(
     (q: string): Promise<LookupItem[]> =>
-      lookupMunicipiosWithFilters({
-        q,
-        com_compra: true,
-        marcar_sem_compra: true,
-        projeto_id: projetoId,
-        ...(projeto2Id ? { projeto_2_id: projeto2Id } : {}),
-      }),
-    [projetoId, projeto2Id],
+      // Sem projeto não há compra a conferir: todo município serve.
+      semProjeto
+        ? lookupMunicipiosWithFilters({ q })
+        : lookupMunicipiosWithFilters({
+            q,
+            com_compra: true,
+            marcar_sem_compra: true,
+            projeto_id: projetoId,
+            ...(projeto2Id ? { projeto_2_id: projeto2Id } : {}),
+          }),
+    [projetoId, projeto2Id, semProjeto],
   );
   // A marca vem do município escolhido na lista, ou da reconferência ao trocar o projeto. Só avisa
   // quando o par difere do gravado: salvar com o mesmo par não muda o status.
-  const dispensaCompra = useAcesso().caps.canCreateSolicitationWithoutPurchase;
+  const { caps } = useAcesso();
+  const dispensaCompra = caps.canCreateSolicitationWithoutPurchase;
   const noGoogle = solicitacao !== null && publicadoNoGoogle(solicitacao);
+  // O link para publicar segue a policy da rota de publicação.
+  const abrePublicacao = caps.canPublishSetorSolicitacao || caps.canCreateSolicitationWithoutProject;
   const parDiferente =
     solicitacao !== null &&
+    !semProjeto &&
     (formData.municipio?.id !== solicitacao.municipio ||
       idsDosProjetos(formData.projeto?.id, formData.projeto_2?.id) !==
         idsDosProjetos(solicitacao.projeto, solicitacao.projeto_2));
@@ -491,6 +517,7 @@ export default function EditSolicitacaoPage(): JSX.Element {
   // 03/11 e 04/11/2026). A tela avisa antes do Salvar; o par sem compra ou em espera já tem o aviso dele.
   const voltaParaAprovacao =
     solicitacao?.status === 'aprovado' &&
+    !semProjeto &&
     (formData.projeto?.fluxo ?? solicitacao.fluxo) === 'SUPER' &&
     !semCompra &&
     !emEspera &&
@@ -500,6 +527,7 @@ export default function EditSolicitacaoPage(): JSX.Element {
   // outro evento já era online, e a tela não sabe disso.
   const podeVoltarPeloChoque =
     !voltaParaAprovacao &&
+    !semProjeto &&
     solicitacao?.status === 'aprovado' &&
     (formData.projeto?.fluxo ?? solicitacao.fluxo) === 'SUPER' &&
     formData.is_online &&
@@ -614,6 +642,31 @@ export default function EditSolicitacaoPage(): JSX.Element {
       if (!formData.municipio) {
         message.error('Por favor, selecione um município');
         setSaving(false);
+        return;
+      }
+
+      // Evento sem projeto: só tipo, município, horário, segmento, observações e online. O setor e quem participa
+      // (só quem criou) não mudam por aqui.
+      if (semProjeto) {
+        if (!formData.tipoEvento) {
+          message.error('Por favor, selecione um tipo de evento');
+          setSaving(false);
+          return;
+        }
+        const chavesDoEvento = choques.map((c) => c.chave).filter((chave) => confirmadas.has(chave));
+        const payloadSemProjeto = {
+          municipio: formData.municipio.id,
+          tipo_evento: formData.tipoEvento.id,
+          inicio: dayjs(formData.inicio).utc().format(),
+          fim: dayjs(formData.fim).utc().format(),
+          segmento: formData.segmento || null,
+          observacoes: optionalText(formData.observacoes),
+          is_online: !!formData.is_online,
+        };
+        if (chavesDoEvento.length) await updateSolicitacao(Number(id), payloadSemProjeto, chavesDoEvento);
+        else await updateSolicitacao(Number(id), payloadSemProjeto);
+        message.success('Solicitação atualizada com sucesso!');
+        void navigate('/solicitacoes/meus-eventos');
         return;
       }
 
@@ -868,6 +921,11 @@ export default function EditSolicitacaoPage(): JSX.Element {
             <> | Google Agenda: <strong>{ROTULO_DO_GCAL[solicitacao.gcal_status] ?? solicitacao.gcal_status}</strong></>
           )}
         </Text>
+        {solicitacao?.pode_publicar && abrePublicacao ? (
+          <p className="mb-0 mt-2">
+            <LinkPublicarNoGoogle />
+          </p>
+        ) : null}
 
         <Alert
           message={noGoogle ? 'Este evento está no Google Agenda' : 'Editando solicitação'}
@@ -903,6 +961,7 @@ export default function EditSolicitacaoPage(): JSX.Element {
         )}
 
         <Form form={form} layout="vertical" autoComplete="off">
+          {!semProjeto && (
           <Form.Item
             label="Projeto"
             htmlFor="edit-projeto"
@@ -922,6 +981,7 @@ export default function EditSolicitacaoPage(): JSX.Element {
               tiraSoAoSair={!!formData.projeto_2}
             />
           </Form.Item>
+          )}
 
           {/* Combo (#2036; VIR-17 F, decisão do dono de 02/12/2026): os dois projetos juntos, sem principal, só nos
               combos. Sem `name`, o antd não liga a ajuda nem o erro ao campo: os ids vão no aria-describedby. */}
@@ -949,6 +1009,14 @@ export default function EditSolicitacaoPage(): JSX.Element {
             </Form.Item>
           )}
 
+          {/* Evento sem projeto: o setor é de quem criou e não muda por aqui. Campo só de leitura, com o rótulo
+              ligado a ele: o leitor de tela diz "Setor, ..., somente leitura". */}
+          {semProjeto && (
+            <Form.Item label="Setor" htmlFor="edit-setor">
+              <Input id="edit-setor" readOnly value={solicitacao?.gerencia_nome || '-'} />
+            </Form.Item>
+          )}
+
           <Form.Item
             label="Tipo de Evento"
             htmlFor="edit-tipo-evento"
@@ -959,7 +1027,7 @@ export default function EditSolicitacaoPage(): JSX.Element {
               id="edit-tipo-evento"
               disabled={noGoogle}
               aria-describedby={noGoogle ? 'edit-tipo-travado' : undefined}
-              lookupFunction={lookupTiposEvento}
+              lookupFunction={lookupTiposDaMesmaClasse}
               onChange={(value: ComboBoxValue | null) => setFormData({ ...formData, tipoEvento: value })}
               value={formData.tipoEvento as unknown as { id: ID; label: string; [key: string]: unknown } | null}
               placeholder="Busque ou selecione um tipo de evento"
@@ -984,7 +1052,7 @@ export default function EditSolicitacaoPage(): JSX.Element {
               id="edit-municipio"
               disabled={noGoogle}
               lookupFunction={lookupMunicipiosElegiveis}
-              renderOption={opcaoDoMunicipio}
+              renderOption={semProjeto ? undefined : opcaoDoMunicipio}
               aria-describedby={
                 noGoogle ? 'edit-municipio-travado' : semCompra || emEspera ? 'edit-municipio-sem-compra' : undefined
               }
@@ -994,6 +1062,7 @@ export default function EditSolicitacaoPage(): JSX.Element {
             />
           </Form.Item>
 
+          {!semProjeto && (<>
           <Form.Item
             label="Formadores"
             htmlFor="edit-formadores"
@@ -1069,6 +1138,7 @@ export default function EditSolicitacaoPage(): JSX.Element {
               />
             </Form.Item>
           )}
+          </>)}
 
           <DateTimeRange
             value={rangeValue}
@@ -1076,6 +1146,7 @@ export default function EditSolicitacaoPage(): JSX.Element {
             motivoDaDataTravada={noGoogle ? MOTIVO_DATA_TRAVADA : undefined}
           />
 
+          {!semProjeto && (
           <Form.Item
             label="Nº da formação"
             name="encontro"
@@ -1091,12 +1162,14 @@ export default function EditSolicitacaoPage(): JSX.Element {
               onChange={(e: ChangeEvent<HTMLInputElement>) => setFormData({ ...formData, encontro: e.target.value })}
             />
           </Form.Item>
+          )}
 
           <Form.Item
             label="Segmento"
             name="segmento"
             rules={[{ max: 100, message: 'Máximo 100 caracteres' }]}
-            extra="Aparece no título do evento no Google."
+            // O evento sem projeto tem título próprio: o servidor não manda o segmento para o título nem para a descrição.
+            extra={semProjeto ? AJUDA_DO_SEGMENTO_SEM_PROJETO : 'Aparece no título do evento no Google.'}
           >
             <Input
               placeholder="Ex: Fundamental I, Fundamental II"

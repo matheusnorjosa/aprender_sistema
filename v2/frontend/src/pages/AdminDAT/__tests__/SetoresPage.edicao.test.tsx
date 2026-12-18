@@ -138,6 +138,18 @@ describe('SetoresPage: o superusuário edita as funções', { timeout: 30000 }, 
     expect(caixa(painel, 'Gerente', /^Operar a pré-agenda.*mexe na agenda/)).toBeEnabled();
   });
 
+  test('o texto do topo não promete "sistema inteiro" para "Criar evento sem projeto"', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const painel = await abrir(user);
+
+    expect(
+      within(painel).getByText(
+        /A permissão vale no sistema inteiro, não só neste setor\. Exceção: "Criar evento sem projeto" vale só no setor onde a função a tem\./,
+      ),
+    ).toBeInTheDocument();
+  });
+
   test('salvar só com a prévia do estado marcado e o motivo; mexer depois exige nova prévia', async () => {
     const user = userEvent.setup();
     renderPage();

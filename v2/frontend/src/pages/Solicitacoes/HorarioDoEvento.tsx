@@ -107,6 +107,8 @@ export interface HorarioDoEventoProps {
   numeroDoEvento: number;
   /** O evento inteiro: projeto e município valem para todos os horários. */
   dados: FormDataType;
+  /** O evento não leva projeto (pelo tipo, ou porque só se cria assim): só quem cria participa, sem formadores nem avaliação. */
+  semProjeto: boolean;
   horario: Horario;
   /** Posição no cartão (0 = o 1º) e quantos horários o cartão tem. */
   indice: number;
@@ -132,6 +134,7 @@ export default function HorarioDoEvento({
   chaveDoEvento,
   numeroDoEvento,
   dados,
+  semProjeto,
   horario,
   indice,
   total,
@@ -240,7 +243,7 @@ export default function HorarioDoEvento({
   const formadoresAvaliaveis = formadoresAvaliaveisDo(evento);
   const perguntaAvaliar = perguntaAvaliarDo(evento);
   // A agenda de cada pessoa é conferida só no horário dela (decisão do dono, 03/11/2026).
-  const participantes = useMemo(() => participantesDo(evento, me), [evento, me]);
+  const participantes = useMemo(() => participantesDo(evento, me, semProjeto), [evento, me, semProjeto]);
 
   // Trocar a lista de formadores: se o escolhido para avaliação saiu, a escolha é limpa.
   const handleFormadoresChange = (value: ParticipantType[]): void => {
@@ -432,12 +435,14 @@ export default function HorarioDoEvento({
           <div className="mb-6 min-w-0 md:col-span-2">
             <DateTimeRange
               layout="linha"
+              obrigatorio
               idPrefix={`${nomeDoForm}-`}
               erro={erroDoHorario}
               value={rangeValue}
               onChange={handleRangeChange}
             />
           </div>
+          {!semProjeto && (
           <div className="min-w-0">
             <Form.Item
               label="Formadores"
@@ -451,6 +456,8 @@ export default function HorarioDoEvento({
               />
             </Form.Item>
           </div>
+          )}
+          {!semProjeto && (
           <div className="min-w-0">
             {/* Decisão do dono (03/11/2026): mais de um; a ordem é a de escolha e o 1º é o responsável.
                 O `extra` vira a descrição acessível da caixa (aria-describedby do Form.Item). */}
@@ -486,10 +493,11 @@ export default function HorarioDoEvento({
               />
             </Form.Item>
           </div>
+          )}
         </div>
 
         {/* Avaliar o formador: obrigatória quando se aplica. */}
-        {perguntaAvaliar && (
+        {!semProjeto && perguntaAvaliar && (
           <div className="grid grid-cols-1 gap-x-4 md:grid-cols-2 xl:grid-cols-4">
             <div className="min-w-0">
               <Form.Item

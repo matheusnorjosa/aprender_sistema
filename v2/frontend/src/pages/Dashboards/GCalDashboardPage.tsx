@@ -58,6 +58,7 @@ import logger from '../../utils/logger';
 import { formatFortaleza } from '../../utils/datetime';
 import { TIMING } from '../../constants';
 import { participantLabel } from '../../utils/participants';
+import { rotuloDoProjeto } from '../../utils/semProjeto';
 import { gcalRowActions, MOTIVO_NAO_PUBLICAVEL } from '../../utils/gcalRowActions';
 import {
   getDashboardMetrics,
@@ -866,7 +867,7 @@ export default function GCalDashboardPage(): JSX.Element {
             <Descriptions title="Resumo" bordered column={1} size="small">
               <Descriptions.Item label="ID">{eventDetail.id}</Descriptions.Item>
               <Descriptions.Item label="Município">{eventDetail.municipio_nome || '-'}</Descriptions.Item>
-              <Descriptions.Item label="Projeto">{eventDetail.projeto_nome || '-'}</Descriptions.Item>
+              <Descriptions.Item label="Projeto">{rotuloDoProjeto(eventDetail)}</Descriptions.Item>
               <Descriptions.Item label="Tipo de Evento">{eventDetail.tipo_evento_nome || '-'}</Descriptions.Item>
               <Descriptions.Item label="Início">
                 {eventDetail.inicio ? formatFortaleza(eventDetail.inicio) : '-'}

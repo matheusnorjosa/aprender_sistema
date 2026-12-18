@@ -134,15 +134,15 @@ describe('PreAgendaPage — ciclo de requisições (#1668 / M12-19)', () => {
 
     const before = listSolicitacoesMock.mock.calls.length;
 
-    const busca = screen.getByPlaceholderText('Buscar por município, projeto...');
+    const busca = screen.getByPlaceholderText('Buscar por município, projeto, setor...');
     fireEvent.change(busca, { target: { value: 'a' } });
     fireEvent.change(busca, { target: { value: 'ab' } });
     fireEvent.change(busca, { target: { value: 'abc' } });
 
     await vi.advanceTimersByTimeAsync(TIMING.DEBOUNCE_SEARCH_MS + 10);
 
-    // Uma única recarga = 2 chamadas (fluxo SUPER + NAO_SUPER).
-    expect(listSolicitacoesMock.mock.calls.length - before).toBe(2);
+    // Uma única recarga = 3 chamadas (fluxo SUPER + NAO_SUPER + SEM_PROJETO).
+    expect(listSolicitacoesMock.mock.calls.length - before).toBe(3);
   });
 
   test('3. latest-wins: resposta obsoleta não sobrescreve a mais recente', async () => {
@@ -153,8 +153,8 @@ describe('PreAgendaPage — ciclo de requisições (#1668 / M12-19)', () => {
     );
 
     render(<PreAgendaPage />);
-    // Carga do mount: 2 chamadas (SUPER + NAO_SUPER).
-    await waitFor(() => expect(deferreds.length).toBe(2));
+    // Carga do mount: 3 chamadas (SUPER + NAO_SUPER + SEM_PROJETO).
+    await waitFor(() => expect(deferreds.length).toBe(3));
     await act(async () => {
       deferreds.forEach((d) => d.resolve({ results: [], count: 0 }));
     });
@@ -167,12 +167,13 @@ describe('PreAgendaPage — ciclo de requisições (#1668 / M12-19)', () => {
     act(() => {
       void poll.fn?.(); // carga #2 (mais recente)
     });
-    await waitFor(() => expect(deferreds.length).toBe(4));
+    await waitFor(() => expect(deferreds.length).toBe(6));
 
-    // Resolve a MAIS RECENTE (#2, índices 2 e 3) primeiro.
+    // Resolve a MAIS RECENTE (#2, índices 3 a 5) primeiro.
     await act(async () => {
-      deferreds[2].resolve({ results: [row(99, 'FRESH')], count: 1 });
-      deferreds[3].resolve({ results: [], count: 0 });
+      deferreds[3].resolve({ results: [row(99, 'FRESH')], count: 1 });
+      deferreds[4].resolve({ results: [], count: 0 });
+      deferreds[5].resolve({ results: [], count: 0 });
     });
     await screen.findByText('FRESH');
 
@@ -180,6 +181,7 @@ describe('PreAgendaPage — ciclo de requisições (#1668 / M12-19)', () => {
     await act(async () => {
       deferreds[0].resolve({ results: [row(11, 'STALE')], count: 1 });
       deferreds[1].resolve({ results: [], count: 0 });
+      deferreds[2].resolve({ results: [], count: 0 });
     });
     await new Promise((r) => setTimeout(r, 30));
 
@@ -271,7 +273,7 @@ describe('PreAgendaPage — ciclo de requisições (#1668 / M12-19)', () => {
 
     await act(async () => { await poll.fn?.(); });
 
-    expect(listSolicitacoesMock.mock.calls.length).toBe(cargasAntes + 2);
+    expect(listSolicitacoesMock.mock.calls.length).toBe(cargasAntes + 3);
     expect(formadoresLabelMock.mock.calls.length).toBe(desenhosAntes);
   });
 

@@ -27,6 +27,7 @@
  */
 import type { GCalStatus, Solicitacao } from '../types';
 import { formatFortaleza } from './datetime';
+import { etiquetaSemProjeto } from './semProjeto';
 
 export type GcalRowAction = 'publicar' | 'tentar' | 'atualizar' | 'remover' | 'cancelar';
 
@@ -191,12 +192,15 @@ export function excluirMarcaCancelado(row: Partial<Pick<Solicitacao, 'exclui_mar
   return row.exclui_marcando_cancelado === true;
 }
 
-type EventoDaExclusao = Pick<Solicitacao, 'inicio' | 'municipio_nome' | 'projeto_nome'>;
+type EventoDaExclusao = Pick<Solicitacao, 'inicio' | 'municipio_nome' | 'projeto_nome' | 'gerencia_nome'>;
 
-/** O evento nas confirmações de excluir: "10/05/2026 09:00 · Crato · Vidas Em Rede". */
+/**
+ * O evento nas confirmações de excluir: "10/05/2026 09:00 · Crato · Vidas Em Rede". O evento sem projeto diz o setor
+ * ("Sem projeto (Relacionamento)"); o antigo, sem projeto e sem setor, "sem projeto".
+ */
 export function resumoDoEvento(row: EventoDaExclusao): string {
   const quando = formatFortaleza(row.inicio, 'DD/MM/YYYY HH:mm');
-  return `${quando} · ${row.municipio_nome || 'sem município'} · ${row.projeto_nome || 'sem projeto'}`;
+  return `${quando} · ${row.municipio_nome || 'sem município'} · ${row.projeto_nome || etiquetaSemProjeto(row) || 'sem projeto'}`;
 }
 
 /**

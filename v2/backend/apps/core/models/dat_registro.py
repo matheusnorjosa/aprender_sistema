@@ -103,6 +103,15 @@ class DATRegistro(models.Model):
         help_text="Total de professores (necessário para cálculo de códigos)",
     )
 
+    # Registro criado pela compra (tela de Compras ou comando criar_registros_das_compras): alunos e
+    # professores vêm da soma das compras ativas do par/ano e não se digitam. Registro sem a marca
+    # (os digitados e os da carga) nunca é recalculado nesses dois campos.
+    numeros_da_compra = models.BooleanField(
+        default=False,
+        verbose_name="Números da compra",
+        help_text="Alunos e professores vêm das compras (soma das compras ativas do município, projeto e ano).",
+    )
+
     # ═══════════════════════════════════════════════════════════════
     # SEÇÃO 2: PLATAFORMA FORMAR
     # ═══════════════════════════════════════════════════════════════
@@ -240,6 +249,12 @@ class DATRegistro(models.Model):
 
         # Calcular nr_codigos
         self.nr_codigos = self._calcular_nr_codigos()
+
+        # Registro criado pela compra: alunos e professores são a soma das compras (import local: ciclo).
+        if self.numeros_da_compra:
+            from apps.core.services.dat_codigos import quantidades_compradas
+
+            self.aluno_qtde, self.professor_qtde = quantidades_compradas(self)
 
         # Atualizar status AVALIAR se não usa
         if not self.usa_avaliar:

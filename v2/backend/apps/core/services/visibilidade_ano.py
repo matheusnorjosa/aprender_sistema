@@ -137,6 +137,8 @@ def ve_liberacao(user: UsuarioOuNulo) -> bool:
 
 
 def _classe(user: UsuarioOuNulo) -> _Classe:
+    if not interruptor_ligado():
+        return _Classe.HISTORICO  # desligado, ninguém é filtrado (nem anônimo): todo Q volta vazio
     if ve_historico(user):
         return _Classe.HISTORICO
     if ve_liberacao(user):
@@ -179,15 +181,16 @@ def _q_por_data(user: UsuarioOuNulo, campo_inicio: str, campo_fim: str | None, c
     classe = _classe(user)
     if classe is _Classe.HISTORICO:
         return Q()
-    ano = ano_vigente()
-    q = Q(**{f"{campo_inicio}__gte": converter(date(_primeiro_ano_visivel(ano), 1, 1))})
+    primeiro = _primeiro_ano_visivel(ano_vigente())
+    q = Q(**{f"{campo_inicio}__gte": converter(date(primeiro, 1, 1))})
     if campo_fim is not None:
-        # Cláusula estreita de quem cruza a virada: começa em 31/12 do ano anterior e termina em 01/01 do vigente ou depois.
+        # Cláusula estreita de quem cruza a virada: começa em 31/12 do ano anterior ao primeiro ano visível e termina
+        # em 01/01 dele ou depois. Na carência o ano anterior é tratado como vigente, então o "ano novo" é o dele.
         q |= Q(
             **{
-                f"{campo_inicio}__gte": converter(date(ano - 1, 12, 31)),
-                f"{campo_inicio}__lt": converter(date(ano, 1, 1)),
-                f"{campo_fim}__gte": converter(date(ano, 1, 1)),
+                f"{campo_inicio}__gte": converter(date(primeiro - 1, 12, 31)),
+                f"{campo_inicio}__lt": converter(date(primeiro, 1, 1)),
+                f"{campo_fim}__gte": converter(date(primeiro, 1, 1)),
             }
         )
     if classe is _Classe.LIBERACAO:

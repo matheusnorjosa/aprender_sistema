@@ -43,8 +43,8 @@ só decide o que cada pessoa vê nas telas, nos relatórios e nas exportações.
 
 ## Interruptor em dois níveis
 
-Só filtra com os **dois** ligados. Desligado em qualquer nível, nenhuma função filtra, todo `Q` volta vazio e o sistema
-se comporta como hoje.
+Só filtra com os **dois** ligados. Desligado em qualquer nível, nenhuma função filtra, todo `Q` volta vazio (para qualquer
+usuário, até o anônimo e o nulo) e o sistema se comporta como hoje.
 
 | Nível | Onde | Quem muda | Padrão |
 |---|---|---|---|
@@ -92,9 +92,11 @@ filtra. A liberação só é lida do banco para a classe liberação.
 | `q_visivel_demanda(user)` | demanda do Relacionamento | `data_contato` | a demanda **aberta** (não concluída) continua visível até ser concluída |
 | `q_visivel_solicitacao(user)` | evento | `inicio` e `fim` | **sem exceção para o pendente**: o pendente do ano anterior vira histórico depois de 31/01 |
 
-- **Cláusula de quem cruza a virada** (só com `fim` informado): começa em 31/12 do ano **anterior ao vigente** e termina
-  em 01/01 do vigente ou depois, então continua visível no ano novo. É do ano vigente, não do primeiro ano visível: o que
-  cruzou de 2025 para 2026 não volta em 2027. O evento de 31/12 que acaba no mesmo dia é histórico; o de 01/01 é do ano novo.
+- **Cláusula de quem cruza a virada** (só com `fim` informado): começa em 31/12 do ano anterior ao **primeiro ano
+  visível** e termina em 01/01 dele ou depois (`fim >= 01/01`, inclusive), então continua visível no ano novo. Na carência
+  o ano anterior é tratado como vigente (e o primeiro ano visível é ele), então em janeiro de 2027 também aparece o que
+  passou de 2025 para 2026; em 01/02 a cláusula passa a ser a de 2026 para 2027. O evento de 31/12 que acaba no mesmo dia
+  é histórico; o de 01/01 é do ano novo. Leitura adotada, sem decisão expressa sobre o ano em que a cláusula conta durante a carência.
 - **Liberação por mês ou ano inteiro (só para a classe liberação):** `LiberacaoHistorico` ativa com `mes` libera os
   eventos, bloqueios, deslocamentos e demandas **daquele mês** (limite do mês em Fortaleza, não em UTC); com `mes` nulo
   libera o **ano inteiro**, e só ele alcança os dados que só têm "ano". Liberar dezembro não mostra nenhuma compra, plano

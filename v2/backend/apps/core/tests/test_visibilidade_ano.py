@@ -449,13 +449,11 @@ class TestQSolicitacao:
     ):
         for usuario in (controle, coordenadora, gerente_da_superintendencia):
             with hoje(2027, 1, 15):
-                assert visiveis(eventos, usuario) == CORRENTES | TODOS_DE_2026
+                assert visiveis(eventos, usuario) == CORRENTES | TODOS_DE_2026 | {"cruza_a_virada_de_2025"}
 
     def test_na_carencia_o_ano_retrasado_nao_aparece(self, ligada, eventos, coordenadora):
         with hoje(2027, 1, 15):
-            achados = visiveis(eventos, coordenadora)
-        assert "de_2025" not in achados
-        assert "cruza_a_virada_de_2025" not in achados
+            assert "de_2025" not in visiveis(eventos, coordenadora)
 
     def test_depois_da_carencia_o_ano_anterior_vira_historico(self, ligada, eventos, controle, coordenadora):
         for usuario in (controle, coordenadora):
@@ -484,9 +482,12 @@ class TestQSolicitacao:
         assert "cruza_a_virada" in achados
         assert "so_31_de_dezembro" not in achados
 
-    def test_cruzar_a_virada_so_vale_para_o_ano_vigente(self, ligada, eventos, coordenadora):
-        """A cláusula é de quem passa para o ano VIGENTE: o que cruzou de 2025 para 2026 não volta em 2027."""
+    def test_na_carencia_a_virada_e_a_do_ano_anterior_tratado_como_vigente(self, ligada, eventos, coordenadora):
+        """Na carência o ano anterior vale como vigente, então o evento que passou de 2025 para 2026 aparece em janeiro
+        de 2027 (é do "ano novo" da janela visível) e vira histórico em 01/02, com o resto de 2026 e de 2025."""
         with hoje(2027, 1, 15):
+            assert "cruza_a_virada_de_2025" in visiveis(eventos, coordenadora)
+        with hoje(2027, 2, 15):
             assert "cruza_a_virada_de_2025" not in visiveis(eventos, coordenadora)
 
     def test_o_primeiro_instante_do_ano_conta_como_do_ano_novo(self, ligada, coordenadora):
@@ -521,11 +522,12 @@ class TestQSolicitacao:
             assert visiveis(eventos, coordenadora) == CORRENTES | TODOS_DE_2026 | {"cruza_a_virada_de_2025"}
 
     def test_ano_fixado_para_frente_mantem_o_ano_de_hoje_pela_carencia(self, settings, eventos, coordenadora):
-        """Fixar 2028 em junho de 2027: a carência de 2028 mantém 2027, e 2026 é histórico."""
+        """Fixar 2028 em junho de 2027: a carência de 2028 mantém 2027 (com a virada de 2026 para 2027), e o resto de
+        2026 é histórico."""
         settings.VIRADA_DE_ANO_ATIVA = True
         gravar_config(ativo=True, ano_fixado=2028)
         with hoje(2027, 6, 15):
-            assert visiveis(eventos, coordenadora) == CORRENTES
+            assert visiveis(eventos, coordenadora) == CORRENTES | {"cruza_a_virada"}
 
     @pytest.mark.parametrize(("mestre", "ativo"), [(False, False), (False, True), (True, False)])
     def test_desligado_em_qualquer_nivel_nada_e_filtrado(self, settings, eventos, coordenadora, mestre, ativo):
@@ -604,7 +606,7 @@ class TestLiberacaoDeEventos:
         liberar(dat, 2025)
         with hoje(2027, 1, 15):
             assert visiveis(eventos, controle) == CORRENTES | TODOS_DE_2026 | {"de_2025", "cruza_a_virada_de_2025"}
-            assert visiveis(eventos, coordenadora) == CORRENTES | TODOS_DE_2026
+            assert visiveis(eventos, coordenadora) == CORRENTES | TODOS_DE_2026 | {"cruza_a_virada_de_2025"}
 
     def test_liberacoes_so_sao_lidas_para_o_controle(self, ligada, dat, coordenadora, controle):
         with hoje(2027, 2, 15), mock.patch.object(va, "_liberacoes", wraps=va._liberacoes) as lidas:
@@ -798,13 +800,42 @@ class TestQDemanda:
             assert "concluida_2026" in self.achados(demandas, controle)
 
 
+def _todos_os_q(pessoa: Usuario | AnonymousUser | None) -> list[Q]:
+    return [
+        va.q_visivel_solicitacao(pessoa),
+        va.q_visivel_datado(pessoa, "inicio", "fim"),
+        va.q_visivel_data(pessoa, "start_date", "end_date"),
+        va.q_visivel_ano(pessoa, "ano_uso"),
+        va.q_visivel_demanda(pessoa),
+    ]
+
+
+@pytest.mark.parametrize("pessoa", [AnonymousUser(), None], ids=["anonimo", "nulo"])
+@pytest.mark.parametrize(("mestre", "ativo"), [(False, False), (False, True), (True, False)])
+def test_desligado_nenhum_q_filtra_nem_para_anonimo_e_nulo(settings, pessoa, mestre, ativo):
+    """Desligado, nenhuma função filtra nada: o anônimo e o nulo não são exceção (a view barra quem não entrou)."""
+    settings.VIRADA_DE_ANO_ATIVA = mestre
+    gravar_config(ativo=ativo)
+    antigo = _evento(em(2020, 3, 10, 9))
+    with hoje(2027, 2, 15):
+        assert not any(_todos_os_q(pessoa))
+        assert antigo.pk in set(
+            Solicitacao.objects.filter(va.q_visivel_solicitacao(pessoa)).values_list("pk", flat=True)
+        )
+
+
+@pytest.mark.parametrize("pessoa", [AnonymousUser(), None], ids=["anonimo", "nulo"])
+def test_ligado_anonimo_e_nulo_nao_ganham_nada(ligada, pessoa):
+    """Ligado, quem não é de classe nenhuma só vê o corrente."""
+    antigo = _evento(em(2020, 3, 10, 9))
+    atual = _evento(em(2027, 3, 10, 9))
+    with hoje(2027, 2, 15):
+        achados = set(Solicitacao.objects.filter(va.q_visivel_solicitacao(pessoa)).values_list("pk", flat=True))
+    assert achados == {atual.pk}
+    assert antigo.pk not in achados
+
+
 def test_q_do_historico_e_vazio_e_nao_um_filtro_sempre_falso(ligada, dat):
-    for q in (
-        va.q_visivel_solicitacao(dat),
-        va.q_visivel_datado(dat, "inicio", "fim"),
-        va.q_visivel_data(dat, "start_date", "end_date"),
-        va.q_visivel_ano(dat, "ano_uso"),
-        va.q_visivel_demanda(dat),
-    ):
+    for q in _todos_os_q(dat):
         assert isinstance(q, Q)
         assert not q

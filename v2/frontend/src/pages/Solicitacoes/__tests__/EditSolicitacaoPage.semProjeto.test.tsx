@@ -163,10 +163,10 @@ describe('EditSolicitacaoPage — evento sem projeto', { timeout: 20000 }, () =>
   test('com pode_publicar, o detalhe leva à tela de publicação; sem ele, não', async () => {
     getSolicitacaoMock.mockResolvedValue(makeSolic({ pode_publicar: true }));
     const { unmount } = renderPage(['create_solicitation_without_project']);
-    expect(await screen.findByRole('link', { name: 'Publicar no Google' })).toHaveAttribute(
-      'href',
-      '/solicitacoes/publicacao',
-    );
+    const link = await screen.findByRole('link', { name: 'Publicar no Google' });
+    expect(link).toHaveAttribute('href', '/solicitacoes/publicacao');
+    // O mesmo link de Meus Eventos: parece link e mostra o foco do teclado.
+    expect(link).toHaveClass('underline', 'focus:underline', 'focus-visible:outline');
     unmount();
 
     getSolicitacaoMock.mockResolvedValue(makeSolic({ pode_publicar: false }));

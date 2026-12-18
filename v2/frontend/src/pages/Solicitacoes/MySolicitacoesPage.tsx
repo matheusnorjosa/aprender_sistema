@@ -11,7 +11,7 @@
  */
 
 import { useState, useEffect, useCallback, useMemo, useRef, ChangeEvent, JSX } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 // antd - direct imports for tree-shaking (Issue #424)
 import Select from 'antd/es/select';
 import Input from 'antd/es/input';
@@ -22,7 +22,6 @@ import Typography from 'antd/es/typography';
 import message from 'antd/es/message';
 import Modal from 'antd/es/modal';
 import Grid from 'antd/es/grid';
-import theme from 'antd/es/theme';
 import type { TablePaginationConfig } from 'antd/es/table';
 // icons - direct imports for tree-shaking (Issue #425)
 import SearchOutlined from '@ant-design/icons/SearchOutlined';
@@ -37,6 +36,7 @@ import { MeetLink } from '../../components/MeetLink';
 import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../components/ResponsiveTable';
 import { AcoesLinha, larguraAcoesLinha, type AcaoDaLinha } from '../../components/AcoesLinha';
 import { useAcesso } from '../../contexts/AcessoContext';
+import { LinkPublicarNoGoogle } from './LinkPublicarNoGoogle';
 import type { ID, Solicitacao, SolicitacaoStatus, FluxoType, GCalStatus } from '../../types';
 import { coordenadoresTexto, extrasNomes, formadoresNomes } from '../../utils/participants';
 import { formatFortaleza } from '../../utils/datetime';
@@ -296,7 +296,6 @@ export default function MySolicitacoesPage(): JSX.Element {
   const telas = Grid.useBreakpoint();
   const acoesCompactas = !telas.sm;
   const semColunaProjeto = !telas.md;
-  const { token } = theme.useToken();
   const listaRef = useRef<HTMLElement>(null);
 
   const [statusFilter, setStatusFilter] = useState<SolicitacaoStatus | ''>(''); // '' = Todas
@@ -522,15 +521,10 @@ export default function MySolicitacoesPage(): JSX.Element {
             </Button>
           ) : null}
           {record.acoes?.pode_publicar && abrePublicacao ? (
-            <Link
-              to="/solicitacoes/publicacao"
-              // Parece link e mostra o foco: o reset do AntD tira o contorno de `a:focus` (WCAG 2.4.7).
-              className="inline-flex min-h-10 items-center underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
-              style={{ color: token.colorLink }}
-              aria-label={`Publicar no Google: ${nomeDoEvento(record)}`}
-            >
-              Publicar no Google
-            </Link>
+            <LinkPublicarNoGoogle
+              className="inline-flex min-h-10 items-center"
+              nome={`Publicar no Google: ${nomeDoEvento(record)}`}
+            />
           ) : null}
         </Space>
       ),
@@ -597,7 +591,7 @@ export default function MySolicitacoesPage(): JSX.Element {
         return <AcoesLinha compacto={acoesCompactas} alvo={nomeDoEvento(record)} acoes={acoes} />;
       },
     }] : []),
-  ], [abrePublicacao, acoesCompactas, semColunaProjeto, confirmarExclusao, navigate, podeAbrirEdicao, temAcoes, token.colorLink, verMotivo]);
+  ], [abrePublicacao, acoesCompactas, semColunaProjeto, confirmarExclusao, navigate, podeAbrirEdicao, temAcoes, verMotivo]);
 
   const filtrando = statusFilter !== '' || termoBuscado !== '';
 

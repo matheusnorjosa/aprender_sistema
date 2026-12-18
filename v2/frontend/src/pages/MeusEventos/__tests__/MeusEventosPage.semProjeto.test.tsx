@@ -178,7 +178,7 @@ describe('Meus Eventos — publicar o próprio evento no Google', () => {
 
     const link = await screen.findByRole('link', { name: nomeDoLink });
     // O reset do AntD tira o contorno de `a:focus`; a classe de `focus-visible` é mais forte.
-    expect(link).toHaveClass('underline', 'focus-visible:outline', 'focus-visible:outline-2');
+    expect(link).toHaveClass('underline', 'focus:underline', 'focus-visible:outline', 'focus-visible:outline-2');
     expect(link.style.color).not.toBe('');
   });
 

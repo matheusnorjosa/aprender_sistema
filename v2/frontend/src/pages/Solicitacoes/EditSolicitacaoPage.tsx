@@ -12,7 +12,7 @@
  */
 
 import { useState, useEffect, useMemo, useCallback, useRef, ChangeEvent, JSX } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 // antd - direct imports for tree-shaking (Issue #424)
 import Form from 'antd/es/form';
 import Input from 'antd/es/input';
@@ -40,6 +40,7 @@ import timezone from 'dayjs/plugin/timezone';
 import { getSolicitacao, reenviarSolicitacao, updateSolicitacao } from '../../api/solicitacoes';
 import { useAcesso } from '../../contexts/AcessoContext';
 import { optionalText } from './optionalText';
+import { LinkPublicarNoGoogle } from './LinkPublicarNoGoogle';
 import { AJUDA_DO_COMBO, useTemParceiroDeCombo } from './combo';
 import {
   AJUDA_DO_SEGMENTO_SEM_PROJETO,
@@ -902,7 +903,7 @@ export default function EditSolicitacaoPage(): JSX.Element {
         </Text>
         {solicitacao?.pode_publicar && abrePublicacao ? (
           <p className="mb-0 mt-2">
-            <Link to="/solicitacoes/publicacao">Publicar no Google</Link>
+            <LinkPublicarNoGoogle />
           </p>
         ) : null}
 

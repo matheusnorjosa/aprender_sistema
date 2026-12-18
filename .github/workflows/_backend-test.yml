@@ -206,6 +206,49 @@ jobs:
           key: testmon-v1-${{ github.sha }}
           restore-keys: testmon-v1-
 
+      # O testmon descarta o mapa inteiro quando a lista de pacotes instalados difere da gravada
+      # (compara major.minor; nos types-* a data também conta). Dos 196 pacotes, 132 são dependências
+      # transitivas sem versão fixa, e o PR instala o que saiu no PyPI depois da noturna: em 17/12 foi o
+      # types-cffi, em 18/12 o platformdirs, e todo PR rodou a suíte inteira. No modo afetados a diferença
+      # nunca vem do PR (requirements, .python-version e settings mandam para a suíte inteira), e a noturna
+      # testa a main com o que sair. Por isso o PR grava no mapa os pacotes de agora; a versão do Python
+      # continua conferida. Qualquer surpresa deixa o mapa como veio, e o testmon roda todos.
+      - name: Alinhar os pacotes do mapa do testmon
+        if: ${{ inputs.testmon_selecionar && steps.testmon_cache.outputs.cache-matched-key != '' }}
+        working-directory: v2/backend
+        run: |
+          if ! python - <<'PY'
+          import sqlite3
+
+          from testmon.common import drop_patch_version, get_system_packages
+
+          # O mesmo texto que o plugin calcula (o pytest.ini não define testmon_ignore_dependencies).
+          agora = drop_patch_version(get_system_packages())
+          con = sqlite3.connect(".testmondata")
+          with con:
+              linhas = con.execute(
+                  "SELECT system_packages FROM environment WHERE environment_name = 'default'"
+              ).fetchall()
+              if len(linhas) != 1:
+                  raise SystemExit(f"esperava 1 ambiente 'default' no mapa, achei {len(linhas)}")
+              if linhas[0][0] == agora:
+                  print("Pacotes iguais aos do mapa.")
+              else:
+                  mapa, pr = set(linhas[0][0].split(", ")), set(agora.split(", "))
+                  print("Pacotes diferentes dos do mapa (o PR grava os de agora):")
+                  for pacote in sorted(mapa - pr):
+                      print(f"  mapa: {pacote}")
+                  for pacote in sorted(pr - mapa):
+                      print(f"  PR:   {pacote}")
+                  con.execute(
+                      "UPDATE environment SET system_packages = ? WHERE environment_name = 'default'",
+                      (agora,),
+                  )
+          PY
+          then
+            echo "::warning::Não deu para alinhar os pacotes do mapa do testmon; se mudaram, o testmon roda todos os testes."
+          fi
+
       - name: Run tests
         env:
           TESTMON_COLETAR: ${{ inputs.testmon_coletar }}

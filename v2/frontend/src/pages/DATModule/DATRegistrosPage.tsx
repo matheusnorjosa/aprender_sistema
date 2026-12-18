@@ -199,6 +199,8 @@ export default function DATRegistrosPage(): JSX.Element {
   // Modal states
   const [modalVisible, setModalVisible] = useState<boolean>(false);
   const [editingRegistro, setEditingRegistro] = useState<DATRegistroRecord | null>(null);
+  // Registro criado pela compra: alunos e professores são a soma das compras (o servidor ignora o que for digitado).
+  const numerosDaCompra = Boolean(editingRegistro?.numeros_da_compra);
 
   const [form] = Form.useForm<DATRegistroFormValues>();
 
@@ -710,14 +712,19 @@ export default function DATRegistrosPage(): JSX.Element {
                 <Form.Item
                   name="aluno_qtde"
                   label="Qtde Alunos"
-                  rules={[{ required: true, message: 'Obrigatório' }]}
+                  rules={[{ required: !numerosDaCompra, message: 'Obrigatório' }]}
+                  extra={numerosDaCompra ? 'Vem das compras' : undefined}
                 >
-                  <InputNumber min={0} style={{ width: '100%' }} placeholder="0" />
+                  <InputNumber min={0} style={{ width: '100%' }} placeholder="0" disabled={numerosDaCompra} />
                 </Form.Item>
               </Col>
               <Col xs={12} sm={6}>
-                <Form.Item name="professor_qtde" label="Qtde Professores">
-                  <InputNumber min={0} style={{ width: '100%' }} placeholder="0" />
+                <Form.Item
+                  name="professor_qtde"
+                  label="Qtde Professores"
+                  extra={numerosDaCompra ? 'Vem das compras' : undefined}
+                >
+                  <InputNumber min={0} style={{ width: '100%' }} placeholder="0" disabled={numerosDaCompra} />
                 </Form.Item>
               </Col>
             </Row>

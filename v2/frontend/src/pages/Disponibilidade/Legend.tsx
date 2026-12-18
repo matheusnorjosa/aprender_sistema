@@ -6,10 +6,10 @@
  */
 
 import type { JSX } from 'react';
-import { CODE_LABEL } from './codes';
+import { CODE_LABEL, PENDENTE_LABEL } from './codes';
 
 /** Legend code type */
-type LegendCode = 'T' | 'P' | 'D' | 'X' | 'E' | '2' | 'D1';
+type LegendCode = 'T' | 'P' | 'D' | 'X' | 'E' | '2' | 'D1' | 'pendente';
 
 /** Legend map type */
 type LegendMapType = Record<string, string>;
@@ -27,6 +27,7 @@ const CODE_COLOR: Record<LegendCode, string> = {
   E: '#22c55e',     // Evento - verde (green-500)
   '2': '#16a34a',   // >=2 eventos - verde escuro (green-600)
   D1: '#3b82f6',    // Evento + deslocamento - azul (blue-500)
+  pendente: '#6b7280', // Evento pendente de aprovação (só na Superintendência) - cinza (gray-500)
 };
 
 export default function Legend({ legend }: LegendProps): JSX.Element {
@@ -43,12 +44,18 @@ export default function Legend({ legend }: LegendProps): JSX.Element {
         {entries.map(([code, label]) => (
           <div key={code} className="flex items-center gap-2">
             <div
+              {...(code === 'pendente' ? { 'data-pendente': 'true' } : {})}
               className="w-3 h-3 rounded-full flex-shrink-0"
               style={{ backgroundColor: CODE_COLOR[code as LegendCode] }}
             ></div>
-            <span className="text-xs text-gray-700 whitespace-nowrap">
-              <span className="font-semibold">{code}</span> - {label}
-            </span>
+            {code === 'pendente' ? (
+              // A bolinha vai junto do código do dia: a legenda a chama pelo texto, não por uma letra.
+              <span className="text-xs text-gray-700 whitespace-nowrap">{label || PENDENTE_LABEL}</span>
+            ) : (
+              <span className="text-xs text-gray-700 whitespace-nowrap">
+                <span className="font-semibold">{code}</span> - {label}
+              </span>
+            )}
           </div>
         ))}
       </div>

@@ -279,6 +279,7 @@ export function resumoDoMenu(policies: readonly string[]): { itens: string[]; fr
     itens.push('Dashboards');
   }
   if (caps.canAccessIntegra) itens.push('Integra');
+  if (caps.canAccessDemandasMunicipio) itens.push('Relacionamento');
   if (caps.canManageAdminRegistries) itens.push('DAT');
   if (caps.canAccessMonthlyAvailability) itens.push('Grade Mensal');
   if (caps.canCreateSolicitation) itens.push('Solicitações');

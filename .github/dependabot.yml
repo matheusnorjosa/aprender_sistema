@@ -90,10 +90,6 @@ updates:
       - "automated"
       - "low-priority"
     
-    # Reviewers (optional)
-    reviewers:
-      - "matheusnorjosa"
-    
     # Only security updates for major versions
     ignore:
       - dependency-name: "*"
@@ -197,18 +193,5 @@ updates:
         update-types:
           - "version-update:semver-major"
 
-# ================================
-# SECURITY AND VULNERABILITY UPDATES
-# ================================
-# Note: Dependabot automatically creates PRs for security vulnerabilities
-# regardless of the schedule configuration above.
-#
-# Security updates will have:
-# - Priority: HIGH
-# - Labels: ["security", "automated"]  
-# - Auto-merge: Enabled for patch-level security fixes
-#
-# For critical security updates:
-# 1. PR will be created immediately
-# 2. Multiple reviewers will be assigned
-# 3. Slack notification (if configured)
+# Updates de seguranca: o Dependabot abre o PR fora do agendamento acima. Nao ha
+# auto-merge, Slack nem revisor extra; o PR passa pelos checks [required] e o merge e a mao.

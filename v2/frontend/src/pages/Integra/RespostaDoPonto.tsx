@@ -1,7 +1,7 @@
 /**
  * O campo de resposta de um ponto da pauta "Para validar no dia 21". Reusa o feedback do sistema, sem tabela nem API
  * novas: cada resposta é um feedback do tipo sugestão, com o título do ponto na primeira linha do comentário. A página
- * e as respostas são temporárias.
+ * e as respostas são temporárias. Depois do envio o ponto sai da tela: quem avisa é a página (`onEnviada`).
  */
 import { useId, useState, type FormEvent, type JSX } from 'react';
 import { Button, Input, Typography } from 'antd';
@@ -15,19 +15,23 @@ function mensagemDeErro(falha: unknown): string {
   return `Não foi possível enviar a resposta. O seu texto continua no campo. ${(falha as Error).message}`;
 }
 
-/** `idDoTitulo`: o elemento com o título do ponto, que entra no nome acessível do campo. */
-export function RespostaDoPonto({ titulo, idDoTitulo }: { titulo: string; idDoTitulo: string }): JSX.Element {
+interface Props {
+  titulo: string;
+  /** O elemento com o título do ponto, que entra no nome acessível do campo. */
+  idDoTitulo: string;
+  onEnviada: (titulo: string) => void;
+}
+
+export function RespostaDoPonto({ titulo, idDoTitulo, onEnviada }: Props): JSX.Element {
   const id = useId();
   const [texto, setTexto] = useState('');
   const [enviando, setEnviando] = useState(false);
-  const [enviada, setEnviada] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const prefixo = `[Para validar] ${titulo}\n`;
 
   const enviar = async (evento: FormEvent): Promise<void> => {
     evento.preventDefault();
     setEnviando(true);
-    setEnviada(false);
     setErro(null);
     try {
       await enviarFeedback({
@@ -36,8 +40,7 @@ export function RespostaDoPonto({ titulo, idDoTitulo }: { titulo: string; idDoTi
         comentario: `${prefixo}${texto.trim()}`,
         pagina: '/integra/para-validar',
       });
-      setTexto('');
-      setEnviada(true);
+      onEnviada(titulo);
     } catch (falha) {
       setErro(mensagemDeErro(falha));
     } finally {
@@ -57,15 +60,11 @@ export function RespostaDoPonto({ titulo, idDoTitulo }: { titulo: string; idDoTi
         maxLength={COMENTARIO_MAX - prefixo.length}
         value={texto}
         readOnly={enviando}
-        onChange={(e) => {
-          setTexto(e.target.value);
-          setEnviada(false);
-        }}
+        onChange={(e) => setTexto(e.target.value)}
       />
       <Button type="primary" htmlType="submit" className="mt-2" loading={enviando} disabled={enviando || texto.trim() === ''}>
         Enviar resposta
       </Button>
-      <div aria-live="polite">{enviada && <p className="m-0 mt-1">Resposta enviada.</p>}</div>
       {erro !== null && (
         <p role="alert" className="m-0 mt-1">
           <Typography.Text type="danger">{erro}</Typography.Text>

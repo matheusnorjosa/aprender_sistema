@@ -21,7 +21,7 @@ from drf_spectacular.utils import extend_schema_field
 
 from apps.core.models import AuditLog, Participation, Projeto, Solicitacao, Usuario
 from apps.core.pii import email_sem_cpf, redact_cpf_deep
-from apps.core.rbac.permissions import PodeExcluirSolicitacao
+from apps.core.rbac.permissions import IsOwnerOrPrivileged, PodeExcluirSolicitacao
 from apps.core.rbac.policies import user_has_policy
 from apps.core.serializers.usuario import UserSlimSerializer
 from apps.core.services.avaliacao_formador import formadores_avaliaveis_ids, gerencia_pergunta
@@ -40,7 +40,11 @@ from apps.core.services.evento_de_formacao import (
     numero_da_formacao,
 )
 from apps.core.services.solicitacao_approval import DECISAO_IMPEDIDA, decisoes_impedidas_na_lista
-from apps.core.services.solicitacao_exclusao import ids_ja_decididas, motivo_que_impede_excluir
+from apps.core.services.solicitacao_exclusao import (
+    ids_ja_decididas,
+    ids_so_reprovadas_antes,
+    motivo_que_impede_excluir,
+)
 from apps.core.services.solicitacao_projetos import (
     MSG_SEGUNDO_SEM_PRIMEIRO,
     MSG_TERCEIRO_SEM_SEGUNDO,
@@ -56,6 +60,15 @@ from apps.core.services.solicitacao_publish import (
     cancelar_na_agenda_ligado,
     excluir_marca_cancelado,
     publicado_no_google,
+)
+from apps.core.services.solicitacao_reenvio import (
+    MSG_REPROVADA_SEM_EDICAO,
+    MSG_REPROVADA_SO_DE_QUEM_CRIOU,
+    MSG_REPROVADA_SO_QUEM_CRIOU_TROCA_O_RESPONSAVEL,
+    e_de_quem_criou_ou_responde,
+    motivo_que_impede_editar,
+    reenviadas_com_motivo_anterior,
+    reprovadas_por_pessoa,
 )
 from apps.core.services.solicitacao_scope import EscritaEmSolicitacao, scope_publishable_solicitacoes
 
@@ -175,6 +188,14 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
     # Edição de evento no Google que ainda não foi enviada para lá (11/12/2026): quem publica usa Atualizar no
     # Google. A regra é `atualizacao_pendente` (a mesma do filtro `?atualizacao_pendente=true`).
     atualizacao_pendente = serializers.SerializerMethodField()
+    # Reprovada por decisão de pessoa (17/12/2026): o motivo de quem reprovou (último AuditLog REJECT; dado de gestão,
+    # lido por quem enxerga o evento) e se QUEM LÊ pode corrigi-la e reenviá-la (quem criou ou é o responsável).
+    motivo_reprovacao = serializers.SerializerMethodField()
+    pode_reenviar = serializers.SerializerMethodField()
+    # Pendente reenviada (decisão do Projeto, 17/12/2026): quem decide de novo vê a marca e o ÚLTIMO motivo da reprovação
+    # anterior (sem CPF). Só acrescentados: `motivo_reprovacao` segue sendo só da reprovada. Mesma visão do evento.
+    reenviada = serializers.SerializerMethodField()
+    motivo_reprovacao_anterior = serializers.SerializerMethodField()
 
     class Meta:
         model = Solicitacao
@@ -214,6 +235,10 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
             "motivo_de_nao_excluir",
             "sem_compra",
             "alertas_confirmados",
+            "motivo_reprovacao",
+            "pode_reenviar",
+            "reenviada",
+            "motivo_reprovacao_anterior",
             "inicio",
             "fim",
             "status",
@@ -405,9 +430,15 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
                 permissao = PodeExcluirSolicitacao()
                 escrita = EscritaEmSolicitacao(user)
                 decididas = ids_ja_decididas(o.pk for o in pagina)
+                so_reprovadas = ids_so_reprovadas_antes(
+                    [o.pk for o in pagina if o.pk in decididas and o.status == Solicitacao.Status.PENDENTE]
+                )
                 for o in pagina:
                     motivo = motivo_que_impede_excluir(
-                        o, ja_decidida=o.pk in decididas, pode_tirar_do_google=self.get_pode_tirar_do_google(o)
+                        o,
+                        ja_decidida=o.pk in decididas,
+                        pode_tirar_do_google=self.get_pode_tirar_do_google(o),
+                        so_reprovada_antes=o.pk in so_reprovadas,
                     )
                     calculados[o.pk] = motivo is None and permissao.permite(user, o, escrita)
                     motivos[o.pk] = motivo
@@ -479,6 +510,50 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
     def get_atualizacao_pendente(self, obj: Solicitacao) -> bool:
         return atualizacao_pendente(obj)
 
+    def _reprovadas_por_pessoa(self, obj: Solicitacao) -> dict[int, str]:
+        """{id: motivo} das reprovadas por decisão de pessoa da página inteira (`reprovadas_por_pessoa`)."""
+        calculadas: dict[int, str] | None = cast(Any, self.context.get("_reprovadas_por_pessoa"))
+        if calculadas is None:
+            calculadas = reprovadas_por_pessoa(
+                o.pk for o in self._pagina(obj) if o.status == Solicitacao.Status.REPROVADO
+            )
+            self.context["_reprovadas_por_pessoa"] = calculadas
+        return calculadas
+
+    def get_motivo_reprovacao(self, obj: Solicitacao) -> str | None:
+        return self._reprovadas_por_pessoa(obj).get(obj.pk) or None
+
+    def _reenviadas(self, obj: Solicitacao) -> dict[int, str]:
+        """{id: motivo anterior} das pendentes reenviadas da página inteira (`reenviadas_com_motivo_anterior`)."""
+        calculadas: dict[int, str] | None = cast(Any, self.context.get("_reenviadas"))
+        if calculadas is None:
+            calculadas = reenviadas_com_motivo_anterior(
+                o.pk for o in self._pagina(obj) if o.status == Solicitacao.Status.PENDENTE
+            )
+            self.context["_reenviadas"] = calculadas
+        return calculadas
+
+    def get_reenviada(self, obj: Solicitacao) -> bool:
+        return obj.status == Solicitacao.Status.PENDENTE and obj.pk in self._reenviadas(obj)
+
+    def get_motivo_reprovacao_anterior(self, obj: Solicitacao) -> str | None:
+        return self._reenviadas(obj).get(obj.pk) or None
+
+    def get_pode_reenviar(self, obj: Solicitacao) -> bool:
+        """O PATCH e o `reenviar` de quem lê dariam certo: reprovada por pessoa, sem trava do Google, e quem lê criou o
+        evento ou é o responsável (a gerência só decide, PA-02) e pode editá-lo (`IsOwnerOrPrivileged`)."""
+        request: Any = self.context.get("request")
+        user: Any = getattr(request, "user", None)
+        if (
+            user is None
+            or not getattr(user, "is_authenticated", False)
+            or obj.pk not in self._reprovadas_por_pessoa(obj)
+            or motivo_que_impede_editar(obj) is not None
+            or not e_de_quem_criou_ou_responde(user, obj)
+        ):
+            return False
+        return IsOwnerOrPrivileged().permite(user, obj, EscritaEmSolicitacao(user))
+
     def get_exclui_marcando_cancelado(self, obj: Solicitacao) -> bool:
         return excluir_marca_cancelado(obj)
 
@@ -501,7 +576,9 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
         2. Bloqueia a edição durante a sincronização (PENDING), a do evento que está no Google pela planilha
            (`publicado_fora_do_sistema`) e a do cancelado na agenda (`cancelado_na_agenda`, CON-08; nem em
            ERROR). O publicado pelo sistema se edita, com limites (`_conferir_edicao_no_google`).
-        3. Bloqueia edição de solicitações reprovadas.
+        3. Bloqueia edição de solicitações reprovadas, salvo as reprovadas por decisão de pessoa, que quem criou
+           (ou é o responsável) corrige e reenvia. Nelas valem as travas do reenvio (`motivo_que_impede_editar`),
+           inclusive a do publicado no Google.
         4. Confere a compra que libera o par município+projeto (regra única em
            `services/compra_elegibilidade`) na criação e quando o VALOR de município ou de
            projeto muda na edição. Par sem compra não é mais recusado (pedido do dono, 03/11/2026):
@@ -550,16 +627,29 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
                     }
                 )
 
-            # Regra 3: Bloquear edição de solicitações reprovadas
+            # Regra 3: a reprovada POR DECISÃO DE PESSOA se corrige (17/12/2026), só por quem criou ou é o
+            # responsável, e se reenvia por `reenviar`; a reprovada pela cópia do Google ou pela planilha não se edita.
+            # Nela valem as travas do reenvio (`motivo_que_impede_editar`), inclusive a do publicado no Google: o
+            # `reenviar` a recusaria depois de a correção já estar gravada.
             if getattr(instance, "status", None) == "reprovado":
-                raise serializers.ValidationError(
-                    {
-                        "non_field_errors": [
-                            "Não é possível editar uma solicitação reprovada. "
-                            "Crie uma nova solicitação se necessário."
-                        ]
-                    }
-                )
+                trava = motivo_que_impede_editar(instance)
+                if trava is not None:
+                    raise serializers.ValidationError({"non_field_errors": [trava]})
+                if instance.pk not in reprovadas_por_pessoa([instance.pk]):
+                    raise serializers.ValidationError({"non_field_errors": [MSG_REPROVADA_SEM_EDICAO]})
+                request = cast(Any, self.context.get("request"))
+                user = cast(Any, getattr(request, "user", None))
+                if not e_de_quem_criou_ou_responde(user, instance):
+                    raise serializers.ValidationError({"non_field_errors": [MSG_REPROVADA_SO_DE_QUEM_CRIOU]})
+                # O reenvio relê o responsável: quem só responde e o troca grava a edição e toma 403 no reenvio.
+                if (
+                    "coordenador" in attrs
+                    and getattr(attrs["coordenador"], "pk", None) != instance.coordenador_id
+                    and not (user.is_superuser or user.pk == instance.usuario_id)
+                ):
+                    raise serializers.ValidationError(
+                        {"coordenador": [MSG_REPROVADA_SO_QUEM_CRIOU_TROCA_O_RESPONSAVEL]}
+                    )
 
             if publicado_no_google(instance):
                 self._conferir_edicao_no_google(attrs, instance)

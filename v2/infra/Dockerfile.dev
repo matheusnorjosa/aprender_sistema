@@ -12,6 +12,10 @@ COPY backend/requirements-dev.txt /app/requirements-dev.txt
 RUN pip install --no-cache-dir -r /app/requirements.txt \
  && pip install --no-cache-dir -r /app/requirements-dev.txt
 
+# Pyright with Node bundled: without the extra it downloads Node on first run and fails in this
+# image, so `make verify` could not type-check. Version comes from requirements-dev.txt.
+RUN pip install --no-cache-dir "$(grep '^pyright==' /app/requirements-dev.txt | sed 's/^pyright/pyright[nodejs]/')"
+
 # Dev tools are intentionally present only in Dockerfile.dev.
 # postgresql-client is required by backup scripts (Issue #562 C-05).
 RUN apt-get update \

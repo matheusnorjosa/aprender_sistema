@@ -9,7 +9,8 @@
  *   município, projetos, tipo e modalidade ficam travados, e o que já terminou não se edita
  * - Não é possível editar as que estão no Google pela planilha, as canceladas na agenda nem com a
  *   sincronização em andamento (PENDING)
- * - Não é possível editar solicitações reprovadas
+ * - Não é possível editar solicitações reprovadas, salvo as reprovadas por decisão de pessoa (17/12/2026): quem
+ *   criou (ou é o responsável) as corrige, lê o motivo aqui e "Salvar e reenviar" devolve o evento para aprovação
  */
 
 import { useState, useEffect, useMemo, useCallback, useRef, ChangeEvent, JSX } from 'react';
@@ -38,7 +39,7 @@ import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
 
-import { getSolicitacao, updateSolicitacao } from '../../api/solicitacoes';
+import { getSolicitacao, reenviarSolicitacao, updateSolicitacao } from '../../api/solicitacoes';
 import { useAcesso } from '../../contexts/AcessoContext';
 import { optionalText } from './optionalText';
 import { AJUDA_DO_COMBO, useTemParceiroDeCombo } from './combo';
@@ -48,6 +49,7 @@ import {
   MSG_PROJETO_EM_ESPERA,
   numeroDaFormacaoObrigatorio,
   opcaoDoMunicipio,
+  participantesDaAgenda,
 } from './evento';
 import {
   lookupMunicipiosWithFilters,
@@ -60,7 +62,8 @@ import ComboBox from '../../components/ComboBox';
 import CoordenadoresPicker, { type CoordenadorItem } from '../../components/CoordenadoresPicker';
 import FormadoresPicker from '../../components/FormadoresPicker';
 import logger from '../../utils/logger';
-import { ChoqueAConfirmar } from '../../components/AvailabilityConflictAlert';
+import { ChoqueAConfirmar, PendentesDeAprovacao } from '../../components/AvailabilityConflictAlert';
+import { useAvailabilityPreview } from '../../hooks/useAvailabilityPreview';
 import type { AlertaDeChoque } from '../../types';
 import {
   MOTIVO_NAO_PUBLICAVEL,
@@ -123,11 +126,9 @@ interface FormDataType {
   municipio: ComboBoxValue | null;
   inicio: string | null;
   fim: string | null;
-  tipo: string;
   encontro: string;
   segmento: string;
   observacoes: string;
-  local: string;
   is_online: boolean;
   formadores: FormadorType[];
   /** A caixa "Coordenador(es)" (decisões do dono, 03/11/2026): o 1º é o responsável, os demais são COORD_ACOMPANHA. */
@@ -213,7 +214,8 @@ function travaDaEdicao(s: Solicitacao): { titulo: string; texto: string; publica
       publicado: true,
     };
   }
-  if (s.status === 'reprovado') {
+  // A reprovada por decisão de pessoa se corrige (`pode_reenviar`: o servidor diz quem pode); a outra não se edita.
+  if (s.status === 'reprovado' && s.pode_reenviar !== true) {
     return {
       titulo: 'Solicitação reprovada',
       texto: 'Solicitações reprovadas não podem ser editadas. Crie uma nova solicitação se necessário.',
@@ -256,7 +258,8 @@ export default function EditSolicitacaoPage(): JSX.Element {
 
   const [loading, setLoading] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
-  // RD-01: a Edição não tem prévia; o choque que só avisa chega no 409 do salvar, junto do formulário recusado.
+  // RD-01: o que barra e o choque a confirmar chegam só no salvar (400/409), junto do formulário recusado; a
+  // Edição não os antecipa. Da prévia ela lê só o evento pendente no mesmo horário (`pendentes`), que não impede.
   const [recusa, setRecusa] = useState<{ alertas: AlertaDeChoque[]; dados: FormDataType } | null>(null);
   const [confirmadas, setConfirmadas] = useState<ReadonlySet<string>>(new Set());
   const blocoDosChoques = useRef<HTMLDivElement>(null);
@@ -275,11 +278,9 @@ export default function EditSolicitacaoPage(): JSX.Element {
     municipio: null,
     inicio: null,
     fim: null,
-    tipo: '',
     encontro: '',
     segmento: '',
     observacoes: '',
-    local: '',
     is_online: false,
     formadores: [],
     coordenadores: [],
@@ -295,6 +296,25 @@ export default function EditSolicitacaoPage(): JSX.Element {
   useEffect(() => {
     blocoDosChoques.current?.querySelector<HTMLInputElement>('input[type="checkbox"]')?.focus();
   }, [choques]);
+
+  // Aviso antecipado do que NÃO impede salvar: alguém do evento já está em outro evento pendente de aprovação no
+  // mesmo horário. `excluirSolicitacaoId`: este evento não conta como pendente dele mesmo. Só os pendentes são
+  // lidos da prévia (conflito, choque e erro da checagem não aparecem aqui nem travam o "Salvar").
+  const [responsavelDaAgenda, ...coordenadoresExtras] = formData.coordenadores;
+  const previa = useAvailabilityPreview({
+    inicio: formData.inicio,
+    fim: formData.fim,
+    municipioId: formData.municipio?.id ?? null,
+    participantes: participantesDaAgenda(
+      responsavelDaAgenda ? { id: responsavelDaAgenda.id, nome: responsavelDaAgenda.label } : null,
+      formData.coordenadorAcompanha === true,
+      formData.formadores,
+      coordenadoresExtras,
+    ),
+    excluirSolicitacaoId: solicitacao?.id,
+    enabled: solicitacao !== null && travaDaEdicao(solicitacao) === null,
+  });
+  const pendentes = previa.status === 'ok' || previa.status === 'conflito' ? (previa.pendentes ?? []) : [];
 
   // Carregar dados da solicitação
   useEffect(() => {
@@ -350,11 +370,9 @@ export default function EditSolicitacaoPage(): JSX.Element {
           municipio: data.municipio ? { id: data.municipio, label: data.municipio_nome || '' } : null,
           inicio: data.inicio,
           fim: data.fim,
-          tipo: data.tipo || '',
           encontro: data.encontro || '',
           segmento: data.segmento || '',
           observacoes: data.observacoes || '',
-          local: data.local || '',
           is_online: data.is_online || false,
           formadores,
           coordenadores,
@@ -367,11 +385,9 @@ export default function EditSolicitacaoPage(): JSX.Element {
 
         // Preencher o form do Ant Design
         form.setFieldsValue({
-          tipo: data.tipo || '',
           encontro: data.encontro || '',
           segmento: data.segmento || '',
           observacoes: data.observacoes || '',
-          local: data.local || '',
           is_online: data.is_online || false,
         });
       } catch (err) {
@@ -668,11 +684,9 @@ export default function EditSolicitacaoPage(): JSX.Element {
         tipo_evento: formData.tipoEvento.id,
         inicio: dayjs(formData.inicio).utc().format(),
         fim: dayjs(formData.fim).utc().format(),
-        tipo: formData.tipo || null,
         encontro: formData.encontro || null,
         segmento: formData.segmento || null,
         observacoes: optionalText(formData.observacoes),
-        local: formData.local || '',
         is_online: !!formData.is_online,
         // O 1º da caixa é o responsável (trocar o 1º troca o responsável; a API confere a gerência). O
         // evento antigo sem `coordenador` salvo sem trocar o 1º segue sem (o backend já usa quem criou).
@@ -696,6 +710,19 @@ export default function EditSolicitacaoPage(): JSX.Element {
       const atualizada = chaves.length
         ? await updateSolicitacao(Number(id), payload, chaves)
         : await updateSolicitacao(Number(id), payload);
+      // A reprovada por pessoa: salvar corrige, e o reenvio a devolve para aprovação.
+      if (solicitacao?.status === 'reprovado') {
+        try {
+          await reenviarSolicitacao(Number(id), chaves);
+        } catch (erroDoReenvio) {
+          // As alterações já foram gravadas: a página segue aberta para tentar de novo.
+          message.error(`As alterações foram salvas, mas o reenvio para aprovação falhou: ${(erroDoReenvio as Error).message}`);
+          return;
+        }
+        message.success('Solicitação corrigida e reenviada para aprovação.');
+        void navigate('/solicitacoes/meus-eventos');
+        return;
+      }
       // RD-01: virar online com choque confirmado manda a SUPER aprovada para aprovação.
       const virouOnlineComChoque = chaves.length > 0 && !!formData.is_online && !solicitacao?.is_online;
       // Decisão do dono (14/10/2026): o backend devolve a SUPER aprovada para pendente quando
@@ -853,6 +880,27 @@ export default function EditSolicitacaoPage(): JSX.Element {
           showIcon
           className="mt-4 mb-6"
         />
+
+        {solicitacao?.status === 'reprovado' && (
+          <Alert
+            id="edit-reprovada"
+            type="warning"
+            showIcon
+            role="status"
+            message="Esta solicitação foi reprovada. Corrija e reenvie para aprovação."
+            description={
+              solicitacao.motivo_reprovacao ? (
+                <>
+                  <strong>Motivo:</strong>{' '}
+                  <span className="whitespace-pre-wrap break-words">{solicitacao.motivo_reprovacao}</span>
+                </>
+              ) : (
+                'A reprovação não trouxe um motivo escrito.'
+              )
+            }
+            className="mb-6"
+          />
+        )}
 
         <Form form={form} layout="vertical" autoComplete="off">
           <Form.Item
@@ -1029,18 +1077,6 @@ export default function EditSolicitacaoPage(): JSX.Element {
           />
 
           <Form.Item
-            label="Tipo"
-            name="tipo"
-            rules={[{ max: 50, message: 'Máximo 50 caracteres' }]}
-          >
-            <Input
-              placeholder="Ex: evento, reunião"
-              value={formData.tipo}
-              onChange={(e: ChangeEvent<HTMLInputElement>) => setFormData({ ...formData, tipo: e.target.value })}
-            />
-          </Form.Item>
-
-          <Form.Item
             label="Nº da formação"
             name="encontro"
             rules={[
@@ -1060,23 +1096,12 @@ export default function EditSolicitacaoPage(): JSX.Element {
             label="Segmento"
             name="segmento"
             rules={[{ max: 100, message: 'Máximo 100 caracteres' }]}
+            extra="Aparece no título do evento no Google."
           >
             <Input
               placeholder="Ex: Fundamental I, Fundamental II"
               value={formData.segmento}
               onChange={(e: ChangeEvent<HTMLInputElement>) => setFormData({ ...formData, segmento: e.target.value })}
-            />
-          </Form.Item>
-
-          <Form.Item
-            label="Local do Evento"
-            name="local"
-            rules={[{ max: 300, message: 'Máximo 300 caracteres' }]}
-          >
-            <Input
-              placeholder="Ex: Escola Municipal X, Sala 5 / Secretaria de Educação"
-              value={formData.local}
-              onChange={(e: ChangeEvent<HTMLInputElement>) => setFormData({ ...formData, local: e.target.value })}
             />
           </Form.Item>
 
@@ -1130,6 +1155,8 @@ export default function EditSolicitacaoPage(): JSX.Element {
             />
           )}
 
+          <PendentesDeAprovacao pendentes={pendentes} />
+
           <div ref={blocoDosChoques}>
             <ChoqueAConfirmar
               alertas={choques}
@@ -1152,7 +1179,7 @@ export default function EditSolicitacaoPage(): JSX.Element {
 
           <div className="flex flex-wrap gap-2 justify-end">
             <Button onClick={() => navigate('/solicitacoes/meus-eventos')}>
-              Cancelar
+              Voltar sem salvar
             </Button>
             <Button
               type="primary"
@@ -1162,7 +1189,9 @@ export default function EditSolicitacaoPage(): JSX.Element {
               disabled={faltaConfirmar}
               aria-describedby={descricaoDoSalvar || undefined}
             >
-              {choques.length > 0 ? 'Salvar mesmo assim' : 'Salvar Alterações'}
+              {solicitacao?.status === 'reprovado'
+                ? choques.length > 0 ? 'Salvar e reenviar mesmo assim' : 'Salvar e reenviar para aprovação'
+                : choques.length > 0 ? 'Salvar mesmo assim' : 'Salvar Alterações'}
             </Button>
           </div>
         </Form>

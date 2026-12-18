@@ -5,6 +5,8 @@
  * - `GET /api/me/events/`: o que a pessoa criou, o em que é responsável ou participa e, para Gerente e
  *   Apoio, o do setor. A coluna "Meu papel" diz por quê. Busca e filtro de status sobre a lista toda.
  * - Editar e Excluir só onde o servidor manda `acoes` (criou ou é a responsável) e permite.
+ * - Reprovada por decisão de pessoa (17/12/2026): "Ver motivo" lê o motivo de quem reprovou, e "Corrigir e reenviar"
+ *   (só de quem criou ou é a responsável, `acoes.pode_reenviar`) leva à edição, que salva e reenvia para aprovação.
  * - Tabela sem rolagem horizontal (ResponsiveTable), paginada no servidor.
  */
 
@@ -14,6 +16,7 @@ import { useNavigate } from 'react-router';
 import Select from 'antd/es/select';
 import Input from 'antd/es/input';
 import Space from 'antd/es/space';
+import Button from 'antd/es/button';
 import Tag from 'antd/es/tag';
 import Typography from 'antd/es/typography';
 import message from 'antd/es/message';
@@ -25,6 +28,7 @@ import SearchOutlined from '@ant-design/icons/SearchOutlined';
 import EditOutlined from '@ant-design/icons/EditOutlined';
 import DeleteOutlined from '@ant-design/icons/DeleteOutlined';
 import InfoCircleOutlined from '@ant-design/icons/InfoCircleOutlined';
+import RedoOutlined from '@ant-design/icons/RedoOutlined';
 
 import { getMyEvents, type MeEvent, type MeuPapel } from '../../api/me';
 import { deleteSolicitacao } from '../../api/solicitacoes';
@@ -49,7 +53,7 @@ import {
   resumoDoEvento,
 } from '../../utils/gcalRowActions';
 
-const { Text } = Typography;
+const { Text, Paragraph } = Typography;
 
 // Cores de preset que passam no AA (components/textoDaTag.ts): blue e red; o resto fica neutro.
 const COR_DO_CANCELADO = { processing: 'blue', error: 'red', default: undefined, success: undefined } as const;
@@ -68,6 +72,7 @@ type LinhaDeAcoes = Pick<
   | 'pode_tirar_do_google'
   | 'pode_excluir'
   | 'motivo_de_nao_excluir'
+  | 'pode_reenviar'
 >;
 
 /** "Cancelado na agenda", "Cancelando…" ou "Erro ao cancelar" (a mesma regra de gcalRowActions). */
@@ -136,7 +141,8 @@ function nomeDoEvento(record: MeEvent): string {
 /**
  * O que a dona pode fazer na linha e, quando não pode, por quê (texto visível por um botão, e não
  * só no Tooltip de um botão desabilitado, que o teclado e o toque não alcançam). Editar: se não
- * estiver reprovado nem cancelado; o evento no Google também (11/12/2026; quem publica atualiza a
+ * estiver reprovado (a reprovada por decisão de pessoa se corrige e se reenvia: `pode_reenviar`, do
+ * servidor) nem cancelado; o evento no Google também (11/12/2026; quem publica atualiza a
  * agenda), menos o que já terminou. Excluir, no fluxo SUPER, só enquanto pendente. Evento no Google
  * Agenda pela planilha (`publicado_fora_do_sistema`) não se edita (mudar aqui deixaria a agenda com o
  * dado antigo) nem se exclui.
@@ -160,7 +166,8 @@ function permissoesDaLinha(record: LinhaDeAcoes): { podeEditar: boolean; podeExc
   const marcaCancelado = excluirMarcaCancelado(record);
   const isSuper = record.fluxo === ('SUPER' as FluxoType);
   const superForaDePendente = isSuper && record.status !== 'pendente';
-  const podeEditar = !cancelado && !naPlanilha && !passadoNoGoogle && record.status !== 'reprovado';
+  const podeEditar =
+    !cancelado && !naPlanilha && !passadoNoGoogle && (record.status !== 'reprovado' || record.pode_reenviar === true);
   const deduzido = !naPlanilha && (!noGoogle || podeTirarDoGoogle) && !superForaDePendente;
   const podeExcluir = deduzido && record.pode_excluir !== false;
   const motivos: string[] = [];
@@ -233,7 +240,9 @@ function permissoesDaLinha(record: LinhaDeAcoes): { podeEditar: boolean; podeExc
       : 'excluir aqui também o tiraria de lá';
     motivos.push(`Este evento pode estar no Google Agenda, e ${efeito}. ${saida}`);
   } else if (record.status === 'reprovado') {
-    motivos.push('Solicitações reprovadas não podem ser editadas.');
+    motivos.push(
+      'Solicitações reprovadas só se corrigem quando a reprovação foi decisão de uma pessoa; esta não foi. Crie uma nova solicitação se necessário.'
+    );
   }
   // O servidor recusa o que a tela não deduz (decisão registrada, sincronização com o Google em
   // andamento): o motivo vem dele; sem motivo, o texto da decisão registrada.
@@ -364,6 +373,15 @@ export default function MySolicitacoesPage(): JSX.Element {
   // A coluna de ações só existe quando há linha que a pessoa criou ou responde.
   const temAcoes = rows.some((evento) => evento.acoes !== null);
 
+  // O motivo de quem reprovou, em texto corrido (o servidor limita a 500 caracteres): um diálogo, não a célula.
+  const verMotivo = useCallback((motivo: string): void => {
+    Modal.info({
+      title: 'Motivo da reprovação',
+      content: <Paragraph className="whitespace-pre-wrap break-words mb-0">{motivo}</Paragraph>,
+      okText: 'Entendi',
+    });
+  }, []);
+
   // Sem rolagem horizontal (padrão responsivo): sempre na linha a data, o status e as ações; o
   // município também (no celular, junto da data). O resto sobe por largura e, abaixo dela, vai
   // para a linha expandida.
@@ -466,6 +484,17 @@ export default function MySolicitacoesPage(): JSX.Element {
           ) : record.publicado_fora_do_sistema || record.gcal_status === ('PUBLISHED' as GCalStatus) ? (
             <Tag color="blue" style={{ marginInlineEnd: 0 }}>Na agenda</Tag>
           ) : null}
+          {record.status === 'reprovado' && record.motivo_reprovacao ? (
+            // Alvo de 40px de altura, como o resto dos controles novos; o texto do motivo vai num diálogo.
+            <Button
+              type="link"
+              className="h-10 px-0"
+              aria-label={`Ver o motivo da reprovação: ${nomeDoEvento(record)}`}
+              onClick={() => verMotivo(record.motivo_reprovacao ?? '')}
+            >
+              Ver motivo
+            </Button>
+          ) : null}
         </Space>
       ),
     },
@@ -495,10 +524,12 @@ export default function MySolicitacoesPage(): JSX.Element {
         const { podeExcluir, motivos } = permissoes;
         const acoes: AcaoDaLinha[] = [];
         if (podeEditar) {
+          // A reprovada por pessoa: a edição salva e reenvia para aprovação (EditSolicitacaoPage).
+          const reenvia = record.status === 'reprovado';
           acoes.push({
             chave: 'editar',
-            rotulo: 'Editar',
-            icone: <EditOutlined />,
+            rotulo: reenvia ? 'Corrigir e reenviar' : 'Editar',
+            icone: reenvia ? <RedoOutlined /> : <EditOutlined />,
             onClick: () => void navigate(`/solicitacoes/${record.id}/editar`),
           });
         }
@@ -529,7 +560,7 @@ export default function MySolicitacoesPage(): JSX.Element {
         return <AcoesLinha compacto={acoesCompactas} alvo={nomeDoEvento(record)} acoes={acoes} />;
       },
     }] : []),
-  ], [acoesCompactas, confirmarExclusao, navigate, podeAbrirEdicao, temAcoes]);
+  ], [acoesCompactas, confirmarExclusao, navigate, podeAbrirEdicao, temAcoes, verMotivo]);
 
   const filtrando = statusFilter !== '' || termoBuscado !== '';
 

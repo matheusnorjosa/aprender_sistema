@@ -46,8 +46,38 @@ function useTopoAoTrocarDeTela(): void {
   }, [pathname, tipo]);
 }
 
+/**
+ * `#zona=Prazos` leva ao título daquela zona (os links do "Para validar", em outra aba): o "#seção" do navegador não
+ * alcança uma tela que só se desenha depois de carregada, então espera o título aparecer.
+ */
+function useIrAteAZona(): void {
+  const { hash } = useLocation();
+  useEffect(() => {
+    const zona = new URLSearchParams(hash.slice(1)).get('zona');
+    if (!zona) return undefined;
+    const ir = (): boolean => {
+      const titulo = Array.from(document.querySelectorAll<HTMLElement>('.integra h2, .integra h3')).find((t) =>
+        t.textContent?.includes(zona),
+      );
+      if (!titulo) return false;
+      titulo.setAttribute('tabindex', '-1');
+      titulo.focus({ preventScroll: true });
+      // O jsdom dos testes não tem `scrollIntoView`.
+      titulo.scrollIntoView?.({ block: 'start' });
+      return true;
+    };
+    if (ir()) return undefined;
+    const olho = new MutationObserver(() => {
+      if (ir()) olho.disconnect();
+    });
+    olho.observe(document.body, { childList: true, subtree: true });
+    return () => olho.disconnect();
+  }, [hash]);
+}
+
 export default function IntegraLayout(): JSX.Element {
   useTopoAoTrocarDeTela();
+  useIrAteAZona();
   // A pauta do dia 21 grava as respostas: lá a faixa não diz "Nada é gravado".
   const { pathname } = useLocation();
   // Desenho do DFF (decisão do dono, 26/11/2026) só no tema claro: o DFF não tem modo escuro. Sem o ThemeProvider

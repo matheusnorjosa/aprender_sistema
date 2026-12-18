@@ -113,6 +113,70 @@ export async function createSolicitacoesEmLote(
   return result;
 }
 
+/** Uma pessoa de um evento que já aconteceu (só id e nome: nunca CPF, login nem e-mail). */
+export interface PessoaDoEventoAnterior {
+  id: ID;
+  nome: string;
+}
+
+/**
+ * Quem não voltou do evento anterior: o papel, o motivo e o nome de exibição (nunca login, CPF nem e-mail). Convidado
+ * sem conta vem com o nome livre que tem; sem nome nenhum, vem sem `nome`.
+ */
+export interface QuemFicouDeFora {
+  papel: 'formador' | 'coordenador';
+  nome?: string;
+  /**
+   * `nao_e_coordenador`: ativo e em algum setor, mas sem o papel de coordenador (Gerente, Apoio, DAT).
+   * `sem_responsavel`: o coordenador responsável não voltou, e nenhum outro sobe para o lugar dele.
+   */
+  motivo: 'inativo' | 'fora_do_setor' | 'nao_e_coordenador' | 'convidado' | 'sem_responsavel';
+}
+
+/** Um evento aprovado e já realizado, na lista de "Carregar de um evento que já aconteceu". */
+export interface EventoAnterior {
+  id: ID;
+  inicio: string;
+  /** O Nº da formação como foi digitado. */
+  encontro: string | null;
+  tipo_evento: { id: ID; nome: string; de_formacao: boolean };
+  segmento: string;
+  local: string;
+  is_online: boolean;
+  projetos: Array<{ id: ID; nome: string }>;
+  /** Evento do histórico (dado antigo, não confiável). */
+  historico: boolean;
+  formadores: Array<PessoaDoEventoAnterior & { avaliavel: boolean }>;
+  /** O 1º é o coordenador responsável; vazio quando ele não pôde voltar. */
+  coordenadores: PessoaDoEventoAnterior[];
+  quantidade_formadores: number;
+  quantidade_coordenadores: number;
+  fora: QuemFicouDeFora[];
+}
+
+export interface EventosAnteriores {
+  eventos: EventoAnterior[];
+  /** Há eventos mais antigos que os da lista. */
+  tem_mais: boolean;
+}
+
+/**
+ * Os eventos aprovados e já realizados daquele município e projeto (`GET /solicitacoes/eventos-anteriores/`),
+ * do mais novo para o mais antigo. `projeto2Id` é a outra metade do combo. Só leitura.
+ */
+export async function listarEventosAnteriores(params: {
+  municipioId: ID;
+  projetoId: ID;
+  projeto2Id?: ID | null | undefined;
+}): Promise<EventosAnteriores> {
+  const url = buildUrl('/solicitacoes/eventos-anteriores/', {
+    municipio_id: params.municipioId,
+    projeto_id: params.projetoId,
+    projeto_2_id: params.projeto2Id,
+  });
+  return await fetchAPI<EventosAnteriores>(url);
+}
+
 /**
  * Aprova uma solicitação pendente.
  *
@@ -136,19 +200,37 @@ export async function approveSolicitacao(
 }
 
 /**
- * Reprova uma solicitação pendente.
+ * Reprova uma solicitação pendente. O motivo é obrigatório (o servidor responde 400 sem ele): quem pediu o evento o
+ * lê em Meus Eventos para corrigir.
  *
  * @param id - ID da solicitação
- * @param reason - Motivo/justificativa (opcional)
+ * @param justificativa - O motivo da reprovação (até 500 caracteres)
  */
-export async function rejectSolicitacao(id: ID, reason: string = ''): Promise<Solicitacao> {
+export async function rejectSolicitacao(id: ID, justificativa: string): Promise<Solicitacao> {
   const result = await fetchAPI<Solicitacao>(`/solicitacoes/${id}/reject/`, {
     method: 'PATCH',
-    body: JSON.stringify(reason ? { reason } : {}),
+    body: JSON.stringify({ justificativa }),
   });
   syncChannel.publish('solicitacoes', { action: 'rejected' });
   syncChannel.publish('aprovacoes', { action: 'changed' });
   return result;
+}
+
+/**
+ * Devolve para aprovação a solicitação reprovada por decisão de pessoa, depois de corrigida (17/12/2026). Só quem
+ * criou o evento ou é o coordenador responsável; o evento volta a `pendente` e a reprovação fica no histórico.
+ *
+ * @param id - ID da solicitação
+ * @param confirmarAlertas - Chaves dos choques de horário confirmados (RD-01)
+ */
+export async function reenviarSolicitacao(id: ID, confirmarAlertas: string[] = []): Promise<Solicitacao> {
+  const result = await fetchAPI<{ solicitacao: Solicitacao }>(`/solicitacoes/${id}/reenviar/`, {
+    method: 'POST',
+    body: JSON.stringify(comConfirmacao(confirmarAlertas)),
+  });
+  syncChannel.publish('solicitacoes', { action: 'resubmitted' });
+  syncChannel.publish('aprovacoes', { action: 'changed' });
+  return result.solicitacao;
 }
 
 /**
@@ -320,14 +402,15 @@ export async function approveSolicitacoesBatch(
 }
 
 /**
- * Reprovar múltiplas solicitações em lote.
+ * Reprovar múltiplas solicitações em lote. O motivo é obrigatório e é o mesmo para todas.
  *
  * @param ids - IDs das solicitações a reprovar
+ * @param justificativa - O motivo da reprovação (até 500 caracteres)
  */
-export async function rejectSolicitacoesBatch(ids: ID[]): Promise<BatchOperationResult> {
+export async function rejectSolicitacoesBatch(ids: ID[], justificativa: string): Promise<BatchOperationResult> {
   const result = await fetchAPI<BatchOperationResult>('/solicitacoes/batch-reject/', {
     method: 'POST',
-    body: JSON.stringify({ ids }),
+    body: JSON.stringify({ ids, justificativa }),
   });
   syncChannel.publish('solicitacoes', { action: 'batch_rejected' });
   syncChannel.publish('aprovacoes', { action: 'changed' });

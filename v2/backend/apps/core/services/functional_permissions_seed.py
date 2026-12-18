@@ -227,6 +227,19 @@ FUNCTIONAL_PERMISSIONS_SEED: tuple[FunctionalPermissionSeed, ...] = (
         category="dashboard",
         group_names=("Diretoria",),
     ),
+    # Relacionamento (16/12/2026; migration 0147): sem grupo e fora de todo pacote. O superusuário a liga à
+    # função de uma gerência na tela Funções; a Diretoria só lê, pela policy composta
+    # `access_demandas_municipio`.
+    FunctionalPermissionSeed(
+        codename="create_demanda_municipio",
+        label="Gerenciar demandas dos municípios",
+        description=(
+            "Registrar, corrigir e encaminhar as demandas que chegam dos municípios e manter as categorias de "
+            "demanda. Sem grupo e fora dos pacotes: é ligada a uma função na tela Funções."
+        ),
+        category="operacao",
+        group_names=(),
+    ),
 )
 
 
@@ -239,8 +252,9 @@ def _validate_seed() -> None:
     # Regra da compra (14/10/2026): +1 `create_solicitation_without_purchase` (0 grupos). Total: 18.
     # PR 8 (15/10/2026): -1 `approve_solicitation_batch` (migration 0125). Total: 17.
     # Integra (24/11/2026): +1 `access_integra` (migration 0140). Total: 18.
-    if len(FUNCTIONAL_PERMISSIONS_SEED) != 18:
-        raise ValueError("Seed de permissoes funcionais deve conter exatamente 18 itens.")
+    # Relacionamento (16/12/2026): +1 `create_demanda_municipio` (migration 0147). Total: 19.
+    if len(FUNCTIONAL_PERMISSIONS_SEED) != 19:
+        raise ValueError("Seed de permissoes funcionais deve conter exatamente 19 itens.")
 
     seen: set[str] = set()
     for item in FUNCTIONAL_PERMISSIONS_SEED:

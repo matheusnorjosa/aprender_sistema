@@ -37,9 +37,12 @@ jobs:
     name: "[info] backend xdist canary (w=${{ matrix.workers }},dist=${{ matrix.dist }})"
     strategy:
       fail-fast: false
+      # Uma celula, igual a do gate (`-n logical --dist loadscope`, ci.yaml): o que o canary
+      # mede e o banco MIGRADO. As outras 3 (w=2, loadfile) eram do experimento de 2026-06,
+      # que promoveu o xdist ao gate; nenhum caminho usa loadfile (Plano 25).
       matrix:
-        workers: ["2", "auto"]
-        dist: ["loadscope", "loadfile"]
+        workers: ["logical"]
+        dist: ["loadscope"]
     # Setup (services/env/migrate/dirs) centralizado no reusable; matrix fica aqui no
     # caller e passa workers/dist via inputs. #1401.
     uses: ./.github/workflows/_backend-test.yml
@@ -87,15 +90,17 @@ jobs:
       - name: Download xdist canary artifacts
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
         with:
-          # So as celulas (xdist-canary-<w>w-<dist>). `xdist-canary-*` tambem casaria o
-          # xdist-canary-report de uma tentativa anterior, e ele contaria como 5a celula.
-          pattern: xdist-canary-*w-*
-          path: xdist-canary-artifacts
+          # A celula pelo nome, numa subpasta com o nome dela: o relatorio le uma subpasta por
+          # celula, e com um artefato so o download-artifact extrai direto no `path` (sem a
+          # subpasta). Mudou a matriz? Mude o nome aqui; se esquecer, o download falha e o
+          # relatorio sai "nao mediu" (vermelho), nunca "limpo".
+          name: xdist-canary-logicalw-loadscope
+          path: xdist-canary-artifacts/xdist-canary-logicalw-loadscope
           digest-mismatch: warn
 
       # O script decide o alerta (estado/acao no JSON) e tem teste:
       # v2/backend/apps/core/tests/test_xdist_canary_report.py.
-      # --expected-cells = celulas da matriz acima (2 workers x 2 dist). Mudou a matriz? Mude
+      # --expected-cells = celulas da matriz acima (1). Mudou a matriz? Mude
       # aqui; se esquecer, o run vira "nao mediu" (vermelho), nunca "limpo".
       - name: Build consolidated canary report
         if: ${{ !cancelled() }}
@@ -109,7 +114,7 @@ jobs:
             --output-md xdist-canary-report.md \
             --ref="$CANARY_REF" \
             --extra-pytest-args="$EXTRA_PYTEST_ARGS" \
-            --expected-cells=4
+            --expected-cells=1
 
       - name: Upload consolidated report artifact
         if: always()

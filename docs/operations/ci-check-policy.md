@@ -50,7 +50,8 @@ agregadores. Mecanismos (coluna **Enforcement**):
 | `[backend] backend rbac-lint` | `ci.yaml` | via agregador `[required] backend` |
 | `prod compose contract` | `ci.yaml` | via agregador `[required] backend` |
 | `[backend] backend impact` | `ci.yaml` | via agregador `[required] backend` |
-| `[backend] backend tests (runner)` | `ci.yaml` | via agregador `[required] backend` |
+| `[backend] backend tests (runner)` | `ci.yaml` | via agregador `[required] backend` (só no modo `completo`) |
+| `[backend] backend tests afetados (testmon)` | `ci.yaml` | via agregador `[required] backend` (só no modo `afetados`) |
 | `[backend] backend typecheck (pyright)` | `ci.yaml` | via agregador `[required] backend` |
 | `[backend] backend migrate-integrity` | `ci.yaml` | via agregador `[required] backend` |
 | `[required] frontend` | `frontend-ci.yml` (agregador do frontend) | ruleset (direto) |
@@ -61,7 +62,7 @@ agregadores. Mecanismos (coluna **Enforcement**):
 | `[seguranca] dependency review` | `security-scan.yml` | via agregador `[required] seguranca` |
 | `[seguranca] Python Dependencies` | `security-scan.yml` | via agregador `[required] seguranca` |
 | `[seguranca] Frontend Dependencies` | `security-scan.yml` | via agregador `[required] seguranca` |
-| `[weekly] Container Scan` | `security-scan.yml`, chamado pelo `semanal.yml` | fora do PR; o Trivy do `deploy.yaml` barra a tag a cada merge |
+| `[weekly] Container Scan` | `security-scan.yml`, chamado pelo `semanal.yml` | fora do PR; escaneia as imagens em produção (digest do `deploy-pointer`); o Trivy do `deploy.yaml` barra a tag a cada merge |
 | `[seguranca] Secret Detection` | `security-scan.yml` | via agregador `[required] seguranca` |
 | `[required] guardrails` | `pr-guardrails.yml` (agregador dos guardrails) | ruleset (direto) |
 | `[guardrails] docs (links, frontmatter, ADRs, âncoras, instruções, drift)` | `pr-guardrails.yml` | via agregador `[required] guardrails` |

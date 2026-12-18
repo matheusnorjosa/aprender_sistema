@@ -160,6 +160,25 @@ export interface Solicitacao {
   alertas_confirmados?: ChoqueConfirmado[];
   /** Por que esta linha não se exclui (texto do servidor, `motivo_que_impede_excluir`); null sem recusa. */
   motivo_de_nao_excluir?: string | null;
+  /**
+   * O motivo de quem reprovou (17/12/2026), na reprovada por decisão de pessoa: lido do último AuditLog REJECT. Dado
+   * de gestão; null sem decisão de pessoa (cópia do Google, planilha) ou na decisão antiga, que não tinha texto.
+   */
+  motivo_reprovacao?: string | null;
+  /**
+   * Quem lê pode corrigir esta reprovada e reenviá-la para aprovação: ela foi reprovada por decisão de pessoa, sem
+   * trava do Google, e quem lê criou o evento ou é o coordenador responsável. A gerência só decide (PA-02).
+   */
+  pode_reenviar?: boolean;
+  /**
+   * A pendente que já foi reprovada e reenviada (decisão do Projeto, 17/12/2026): volta à fila com a marca "Reenviada".
+   * Só vem verdadeiro na pendente; quem decide de novo lê o motivo anterior em `motivo_reprovacao_anterior`.
+   */
+  reenviada?: boolean;
+  /** O ÚLTIMO motivo da reprovação anterior, na pendente reenviada (sem CPF); null sem texto ou fora da reenviada. */
+  motivo_reprovacao_anterior?: string | null;
+  /** VIR-17: evento do histórico (dado até a virada, sem data de criação confiável). */
+  historico_marcado?: boolean;
   meet_link: string | null;
 }
 
@@ -178,7 +197,6 @@ export interface SolicitacaoPayload {
   projeto?: ID;
   projeto_2?: ID | null;
   tipo_evento?: ID;
-  tipo?: string | null;
   encontro?: string | null;
   segmento?: string | null;
   coordenador_acompanha?: boolean;
@@ -188,7 +206,6 @@ export interface SolicitacaoPayload {
   inicio?: string;
   fim?: string;
   observacoes?: string | null;
-  local?: string | null;
   is_online?: boolean;
   extra_participants?: ExtraParticipantsPayload;
 }

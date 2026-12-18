@@ -22,6 +22,10 @@
  *   ICA da Integra (03/12/2026): `access_ica` para o superusuário e a Gerente da Superintendência (a Diretoria
  *   não); `manage_ica_pesos` só para o superusuário (e a SPE, que não é ator da matriz).
  *   11/12/2026: `view_gcal_dashboard` (Dashboard GCal) só para o superusuário.
+ *   Relacionamento (16/12/2026): `access_demandas_municipio` para o superusuário e a Diretoria (mesma regra do
+ *   ICA: vínculo na gerência DIRETORIA e `access_integra`); `manage_demandas_municipio` só para o superusuário (e a
+ *   função que receber a capacidade, que não é ator da matriz). Conferido na matriz do backend (`rbac/matrix.py`,
+ *   `relacionamento_leitura` e `relacionamento_escrita`).
  *   Mudou o seed ou uma policy? Meça de novo e atualize aqui; o backend trava a fórmula em
  *   `test_rbac_politicas_de_tela.py`.
  *
@@ -98,6 +102,7 @@ export const ATORES_RBAC: readonly AtorRbac[] = [
       'access_audit_logs',
       'access_availability_blocks',
       'access_controle_section',
+      'access_demandas_municipio',
       'access_ica',
       'access_integra',
       'access_monthly_availability',
@@ -109,6 +114,7 @@ export const ATORES_RBAC: readonly AtorRbac[] = [
       'import_availability_blocks',
       'import_generic_spreadsheet',
       'manage_admin_registries',
+      'manage_demandas_municipio',
       'manage_ica_pesos',
       'manage_internal_actions',
       'manage_lotacao_comum',
@@ -182,6 +188,7 @@ export const ATORES_RBAC: readonly AtorRbac[] = [
     ator: 'Diretoria',
     user: usuarioDeTeste({ setores: ['Diretoria'] }),
     policies: [
+      'access_demandas_municipio',
       'access_integra',
       'view_compras_dashboard',
       'view_compras_pendencias',

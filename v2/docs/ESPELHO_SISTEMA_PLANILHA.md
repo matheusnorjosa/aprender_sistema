@@ -81,7 +81,7 @@ planilha). SUPER → pendente de aprovação (PA-01..07); NAO_SUPER → auto-apr
 
 ### 1.4 Solicitação → participantes → Google Agenda
 
-`Solicitacao(projeto, municipio, ...)` → `Participation` (papéis `COORDENADOR`,
+`Solicitacao(projeto, municipio, ...)` (o evento de tipo sem projeto, de 17/12/2026, leva `gerencia` no lugar do projeto e fica fora da planilha) → `Participation` (papéis `COORDENADOR`,
 `FORMADOR`, `COORD_ACOMPANHA`, `CONVIDADO`) → aprovação → publicação no GCal.
 Contrato em [`solicitacao-approval.spec.md`](./specs/backend/solicitacao-approval.spec.md).
 
@@ -244,7 +244,8 @@ não pelo setor:
    escopo: o lint V006 proíbe o setor nos arquivos de escopo;
 2. `projeto.gerencia` — a medição de 2026-08-26 (124/125 vazio) é histórica; hoje há 0 projetos
    ativos sem gerência em produção (`ACHADOS_REAIS`, M10-04);
-3. o predicado — `solicitacao_scope.py` filtra por `projeto__gerencia_id`;
+3. o predicado — `solicitacao_scope.py` filtra por `projeto__gerencia_id` (e, no evento sem projeto de 17/12/2026, pelo
+   setor próprio `Solicitacao.gerencia`, lido por `q_gerencia_do_evento_in`: [`evento-sem-projeto.spec.md`](./specs/backend/evento-sem-projeto.spec.md));
    `participantes_fora_da_gerencia` (P9-5) só aceita participante com vínculo vigente com escopo
    (papel ≠ `EQUIPE`) na gerência do projeto, e só se quem cria tem papel GERENTE/COORDENADOR/APOIO
    nela; fail-closed (projeto sem gerência ou criador sem papel lá → todos fora). Global/privilegiado

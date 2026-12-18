@@ -3,7 +3,7 @@
  *
  * Sem o lado, a compra lançada pela tela conta 0 códigos. O campo é obrigatório na criação e, na
  * edição, só quando a compra já tem lado (P#32: a carga antiga sem lado continua editável). O PATCH
- * leva o lado, mas não a marca "conta para códigos", que fica fora da tela. O lado aparece na
+ * leva o lado e a marca "conta para códigos" (FC-05, ver ComprasPage.contaParaCodigos.test.tsx). O lado aparece na
  * linha expandida da lista, sem coluna nova.
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -124,7 +124,7 @@ describe('Nova Compra: Kit de', () => {
 });
 
 describe('Editar Compra: Kit de', () => {
-  test('a compra com lado mostra o lado e o PATCH o leva, sem a marca de códigos', async () => {
+  test('a compra com lado mostra o lado e o PATCH o leva, junto com a marca de códigos', async () => {
     renderPagina();
     const dialogo = await abrirEdicao('Livro do Aluno · Fortaleza - CE');
     expect(within(within(dialogo).getByLabelText('Kit de').closest('.ant-select') as HTMLElement).getByText('Aluno'))
@@ -134,7 +134,7 @@ describe('Editar Compra: Kit de', () => {
     await waitFor(() => expect(updateCompra).toHaveBeenCalledTimes(1));
     const payload = ultimoPayload();
     expect(payload.tipo).toBe('Aluno');
-    expect(payload).not.toHaveProperty('conta_para_codigos');
+    expect(payload.conta_para_codigos).toBe(true);
   });
 
   test('a compra antiga sem lado salva sem pedir o lado', async () => {

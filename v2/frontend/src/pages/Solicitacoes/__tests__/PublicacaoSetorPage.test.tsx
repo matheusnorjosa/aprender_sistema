@@ -1507,3 +1507,46 @@ describe('PublicacaoSetorPage — quem só cria evento sem projeto', () => {
     );
   });
 });
+
+// As duas juntas: quem só cria evento sem projeto envia a edição do próprio evento publicado.
+describe('PublicacaoSetorPage — evento sem projeto com atualização pendente', { timeout: 20000 }, () => {
+  const SEM_PROJETO = {
+    id: 40,
+    projeto: null,
+    projeto_nome: null,
+    gerencia_nome: 'Comercial',
+    sem_projeto: true,
+    gcal_status: 'PUBLISHED' as const,
+    external_event_id: 'asv40',
+    atualizacao_pendente: true,
+  };
+  const abre = () =>
+    render(
+      <MemoryRouter initialEntries={['/solicitacoes/publicacao']}>
+        <ComAcesso policies={['create_solicitation_without_project']}>
+          <PublicacaoSetorPage />
+        </ComAcesso>
+      </MemoryRouter>,
+    );
+
+  test('a linha diz o setor, ganha "Atualização" e envia pelo resync-gcal', async () => {
+    listResponse = pageOf([makeSolic(SEM_PROJETO)]);
+    abre();
+
+    expect(await screen.findByText('Atualização')).toBeInTheDocument();
+    expect(screen.getByText('Sem projeto (Comercial)')).toBeInTheDocument();
+    await confirmAction(/^Atualizar na agenda: Sem projeto \(Comercial\)/, 'Atualizar na agenda', 'Atualizar');
+
+    await waitFor(() => expect(actionCalls()[0]?.[0]).toBe('/solicitacoes/40/resync-gcal/'));
+  });
+
+  test('o filtro vazio fala da atualização pendente, não de "nenhum evento seu"', async () => {
+    abre();
+    await screen.findByText(/Nenhum evento seu para publicar a partir de hoje/);
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Só com atualização pendente' }));
+
+    expect(await screen.findByText('Nenhum evento com atualização pendente.')).toBeInTheDocument();
+    expect(screen.queryByText(/Nenhum evento seu/)).not.toBeInTheDocument();
+  });
+});

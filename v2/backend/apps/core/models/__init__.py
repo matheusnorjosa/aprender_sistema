@@ -32,7 +32,8 @@ Estrutura:
     ├── acompanhamento.py    # Acompanhamento
     └── prova.py             # Prova
     ├── acoes_notificacao.py # Acoes/notificacoes internas (32 passos)
-    └── relacionamento.py    # CategoriaDemanda, Demanda, EncaminhamentoDemanda
+    ├── relacionamento.py    # CategoriaDemanda, Demanda, EncaminhamentoDemanda
+    └── ica_carteira.py      # CarteiraVinculo (ICA-3a)
 
 Type-checked with Pyright (strict mode).
 """
@@ -63,6 +64,7 @@ from apps.core.models.formacao import Formacao
 from apps.core.models.funcao_setor import FuncaoSetor, FuncoesSetorVersao
 from apps.core.models.gcal_copia import GCalCopiaCursor
 from apps.core.models.group_classificacao import GroupClassificacao
+from apps.core.models.ica_carteira import CarteiraVinculo
 from apps.core.models.import_job import ImportJob
 from apps.core.models.integracao import GoogleOAuthCredential
 from apps.core.models.organizacao import (
@@ -146,4 +148,6 @@ __all__ = [
     "CategoriaDemanda",
     "Demanda",
     "EncaminhamentoDemanda",
+    # ICA
+    "CarteiraVinculo",
 ]

@@ -26,6 +26,7 @@ COUNT_KEYS = (
     "events_as_formador_to_evaluate",
     "availability_blocks",
     "approvals_made",
+    "carteira_vinculos",
 )
 
 # Campos do evento nas secoes que listam eventos pelo titular. A observacao do evento fica de fora: e texto
@@ -65,6 +66,7 @@ def build_lgpd_export_data(user: Any, *, include_audit: bool = True, include_gca
     from apps.core.models import (
         AuditLog,
         AvailabilityBlock,
+        CarteiraVinculo,
         DATCoordenador,
         GoogleOAuthCredential,
         Participation,
@@ -162,6 +164,23 @@ def build_lgpd_export_data(user: Any, *, include_audit: bool = True, include_gca
             "inicio",
             "fim",
             "motivo",
+            "created_at",
+        )
+    )
+
+    # Carteira do ICA em que o titular é o coordenador, inclusive o vínculo anulado. Quem criou, encerrou ou anulou é
+    # id de outra pessoa e fica de fora.
+    data["carteira_vinculos"] = list(
+        CarteiraVinculo.objects.filter(coordenador=user)
+        .order_by("valid_from", "id")
+        .values(
+            "id",
+            "municipio__nome",
+            "municipio__uf",
+            "projeto__nome",
+            "valid_from",
+            "valid_to",
+            "anulado_em",
             "created_at",
         )
     )

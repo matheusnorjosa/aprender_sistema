@@ -175,6 +175,7 @@ def test_sentinela_todo_model_com_fk_protect_sai_com_acento_no_409():
         "core.AcaoTemplate": "Ações Template",
         "core.AcaoTemplateExecutor": "Executores de Ações Template",
         "core.AvailabilityBlock": "Bloqueios de Disponibilidade",
+        "core.CarteiraVinculo": "Vínculos da carteira",
         "core.CicloAcoes": "Ciclos de Ações",
         "core.DATAcao": "Ações DAT",
         "core.DATCadastro": "Cadastros DAT",

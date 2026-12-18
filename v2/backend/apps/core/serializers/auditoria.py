@@ -23,6 +23,9 @@ _PII_KEYS_TO_REMOVE = {"user_agent"}
 # `target_username` pode ser um CPF (username=cpf no import de usuarios) — mascarar
 # para nao-superuser na trilha de privilegio (#1672).
 _PII_KEYS_TO_MASK = {"ip_address", "google_email", "target_username"}
+# Carteira do ICA: quem lê o AuditLog (DAT e Controle) não abre a carteira, então não a remonta pela trilha
+# (quem cuida de qual município e projeto). Fica o id do vínculo, quais campos mudaram e, na leitura, a contagem.
+_CARTEIRA_SO_IDS = ("vinculo_id", "campos", "rota", "data", "quantidade")
 
 
 def _mask_ip(ip: str) -> str:
@@ -112,6 +115,8 @@ class AuditLogSerializer(serializers.ModelSerializer):
             return raw  # Superuser sees everything
 
         redigido = _redact_details(raw)
+        if obj.model_name == "CarteiraVinculo" and isinstance(redigido, dict):
+            return {k: v for k, v in redigido.items() if k in _CARTEIRA_SO_IDS}
         if obj.action == AuditLog.Action.FUNCOES_SETOR_ALTERADAS and isinstance(redigido, dict):
             # A8: o motivo e quem ganhou ou perdeu, como o histórico de versões, ficam só para o superusuário.
             return {k: v for k, v in redigido.items() if k not in ("motivo", "pessoas")}

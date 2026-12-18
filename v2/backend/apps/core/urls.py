@@ -42,6 +42,7 @@ from .views import (  # Issue #829; LIB-64 PR 2; ASQ-005: async imports; DAT Mod
 
 # Imports de módulos isolados (GAP-001 fix)
 from .views.feedback import FeedbackViewSet
+from .views.ica_carteira import CarteiraViewSet
 from .views.me import ChangePasswordView, MeEventsListView, MeExportView, MePoliciesView
 from .views.relacionamento import CategoriaDemandaViewSet, DemandaViewSet
 from .views.stats import HomeStatsView
@@ -158,6 +159,8 @@ router.register(r"feedback", FeedbackViewSet, basename="feedback")  # botão "Da
 # Relacionamento (16/12/2026): demandas dos municípios e categorias
 router.register(r"relacionamento/demandas", DemandaViewSet, basename="relacionamento-demanda")
 router.register(r"relacionamento/categorias", CategoriaDemandaViewSet, basename="relacionamento-categoria")
+# ICA (18/12/2026): a carteira de municípios e projetos de cada coordenador (só SPE e superusuário)
+router.register(r"integra/ica/carteira", CarteiraViewSet, basename="integra-ica-carteira")
 
 urlpatterns = [
     path("", api_root, name="api-root"),

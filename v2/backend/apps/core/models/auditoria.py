@@ -127,6 +127,8 @@ class AuditLog(models.Model):
         USER_SELF_UPDATE = "USER_SELF_UPDATE", "Autocorrecao de dados pelo titular (LGPD art. 18-III)"
         # CON-11: o projeto.planilha leu a agenda (sai CPF); usuario=None, details sem CPF nem nomes
         PONTE_PLANILHA_LEITURA = "PONTE_PLANILHA_LEITURA", "Agenda lida pela planilha"
+        # ICA-3a: quem leu a carteira do ICA e a data consultada (details só com a rota e a data, sem ids de vínculo)
+        ICA_CARTEIRA_LEITURA = "ICA_CARTEIRA_LEITURA", "Carteira do ICA lida"
 
     usuario = models.ForeignKey(  # type: ignore[misc]
         "core.Usuario",

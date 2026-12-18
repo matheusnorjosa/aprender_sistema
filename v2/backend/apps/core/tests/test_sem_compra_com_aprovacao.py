@@ -189,6 +189,7 @@ class TestCriacao:
             "solicitacao_id": sem["id"],
             "projeto_id": c["nao_super"].id,
             "sem_compra": True,
+            "fluxo_do_projeto": "NAO_SUPER",
             "lote": True,
         }
 
@@ -830,3 +831,91 @@ class TestAprovaSozinhaQuandoACompraChega:
         assert _patch(c["coord"], pendente_sem_compra, {"municipio": c["com_compra"].id}).status_code == 200
 
         assert check_conflicts(**consulta).ok is False
+
+
+class TestSoAprovaSozinhoQuemNuncaFoiSuper:
+    """Revisão independente do PR: a marca `sem_compra` não diz em que fluxo o evento estava quando foi gravada.
+
+    O pendente que ficou pendente por ser SUPER (ou que passou por projeto SUPER) não aprova por esta regra,
+    ainda que a última marca seja `sem_compra: true` e a compra tenha chegado (PA-01: SUPER nunca aprova sozinho).
+    """
+
+    def test_super_que_vira_nao_super_sem_mexer_no_par_nao_aprova_na_edicao_seguinte(self, c):
+        """O caso do revisor: a marca true do CREATE sobrevive à troca de projeto, e a compra chega depois."""
+        r = _post(c, c["coord"], c["sem_compra"], c["super"])
+        assert r.status_code == 201 and r.data["status"] == "pendente", r.data
+        sol_id = r.data["id"]
+        r = _patch(c["coord"], sol_id, {"projeto": c["nao_super"].id})  # o município segue sem compra
+        assert r.status_code == 200 and r.data["status"] == "pendente", r.data
+        liberar_par(c["sem_compra"], c["nao_super"])
+
+        r = _patch(c["coord"], sol_id, {"observacoes": "depois da compra"})
+
+        assert r.status_code == 200, r.data
+        assert r.data["status"] == "pendente"
+        assert _com_a_flag(sol_id) == []
+
+    def test_super_sem_registro_de_criacao_que_vira_nao_super_nao_aprova_na_edicao_seguinte(self, c):
+        """O SUPER criado com compra não grava CREATE; a edição que o leva a NAO_SUPER sem compra grava a marca true."""
+        r = _post(c, c["coord"], c["com_compra"], c["super"])
+        assert r.status_code == 201 and r.data["status"] == "pendente", r.data
+        sol_id = r.data["id"]
+        assert _logs(sol_id, AuditLog.Action.CREATE) == []
+        r = _patch(c["coord"], sol_id, {"projeto": c["nao_super"].id, "municipio": c["sem_compra"].id})
+        assert r.status_code == 200 and r.data["status"] == "pendente", r.data
+
+        r = _patch(c["coord"], sol_id, {"municipio": c["com_compra"].id})
+
+        assert r.status_code == 200, r.data
+        assert r.data["status"] == "pendente"
+        assert _com_a_flag(sol_id) == []
+
+    def test_nao_super_que_passou_por_super_e_voltou_nao_aprova(self, c, pendente_sem_compra):
+        """NAO_SUPER → SUPER → NAO_SUPER: a passagem pelo SUPER fica no registro, mesmo sem ninguém decidir."""
+        for projeto in (c["super"], c["nao_super"]):
+            r = _patch(c["coord"], pendente_sem_compra, {"projeto": projeto.id})  # o município segue sem compra
+            assert r.status_code == 200 and r.data["status"] == "pendente", r.data
+        liberar_par(c["sem_compra"], c["nao_super"])
+
+        r = _patch(c["coord"], pendente_sem_compra, {"observacoes": "depois da compra"})
+
+        assert r.status_code == 200, r.data
+        assert r.data["status"] == "pendente"
+        assert _com_a_flag(pendente_sem_compra) == []
+
+    def test_projeto_trocado_por_fora_para_super_e_de_volta_pela_api_nao_aprova(self, c, pendente_sem_compra):
+        """Admin ou data-fix pôs o evento num SUPER; a edição da API o leva de volta: o fluxo de ANTES fica no registro."""
+        Solicitacao.objects.filter(pk=pendente_sem_compra).update(projeto=c["super"])
+        r = _patch(c["coord"], pendente_sem_compra, {"projeto": c["nao_super"].id})
+        assert r.status_code == 200 and r.data["status"] == "pendente", r.data
+        liberar_par(c["sem_compra"], c["nao_super"])
+
+        r = _patch(c["coord"], pendente_sem_compra, {"observacoes": "depois da compra"})
+
+        assert r.status_code == 200, r.data
+        assert r.data["status"] == "pendente"
+        assert _com_a_flag(pendente_sem_compra) == []
+
+    def test_marca_sem_o_fluxo_do_criador_nao_aprova(self, c):
+        """Evento antigo ou importado: o CREATE tem `sem_compra: true` mas não diz o fluxo; sem prova, não aprova."""
+        sol = _existente(c, c["sem_compra"], c["nao_super"], "pendente")
+        AuditLog.objects.create(
+            usuario=c["coord"],
+            action=AuditLog.Action.CREATE,
+            model_name="Solicitacao",
+            details={"solicitacao_id": sol.id, "projeto_id": c["nao_super"].id, "sem_compra": True},
+        )
+
+        r = _patch(c["coord"], sol.id, {"municipio": c["com_compra"].id})
+
+        assert r.status_code == 200, r.data
+        assert r.data["status"] == "pendente"
+        assert _com_a_flag(sol.id) == []
+
+    def test_o_registro_leva_o_fluxo_do_projeto_na_criacao_e_nas_edicoes(self, c, pendente_sem_compra):
+        (criacao,) = _logs(pendente_sem_compra, AuditLog.Action.CREATE)
+        assert criacao.details["fluxo_do_projeto"] == "NAO_SUPER"
+        assert _patch(c["coord"], pendente_sem_compra, {"projeto": c["super"].id}).status_code == 200
+        (edicao,) = _updates(pendente_sem_compra)
+        assert edicao.details["fluxo_do_projeto_antes"] == "NAO_SUPER"
+        assert edicao.details["fluxo_do_projeto"] == "SUPER"

@@ -523,6 +523,53 @@ class TestCompra:
         assert log.details["reaprovacao"]["campos"] == ["projetos"]
         assert resp.data["sem_compra"] is True
 
+    def test_pendente_de_dois_projetos_so_aprova_sozinho_com_os_dois_com_compra(self, coord, g, m, tipo, nao_super):
+        """A aprovação sozinha de 17/12/2026 usa a mesma regra da marca: só o 1º com compra não basta."""
+        a, _ = nao_super
+        sem_compra_aqui = _projeto(
+            g, "NAO_SUPER", MunicipioFactory(nome="Outra Cidade Combo 3", uf="CE"), nome="Projeto Amma"
+        )
+        resp = _client(coord).post("/api/solicitacoes/", _payload(m, tipo, a, sem_compra_aqui), format="json")
+        assert resp.status_code == 201 and resp.data["status"] == "pendente", resp.content
+        sol = Solicitacao.objects.get(pk=resp.data["id"])
+
+        resp = _patch(coord, sol, {"observacoes": "o 1º tem compra, o 2º não"})
+
+        assert resp.status_code == 200, resp.content
+        assert resp.data["status"] == "pendente"
+        assert resp.data["sem_compra"] is True
+        liberar_par(m, sem_compra_aqui)  # agora os dois têm compra
+
+        resp = _patch(coord, sol, {"observacoes": "os dois têm compra"})
+
+        assert resp.status_code == 200, resp.content
+        assert resp.data["status"] == "aprovado"
+        assert _ultimo_update(sol).details["auto_aprovada_por_compra_corrigida"] is True
+
+    def test_segundo_sem_compra_posto_na_edicao_segura_o_pendente_cujo_1o_ganhou_compra(
+        self, coord, g, m, tipo, nao_super
+    ):
+        a, _ = nao_super
+        sem_compra_no_m = MunicipioFactory(nome="Cidade Sem Compra Combo", uf="CE")
+        resp = _client(coord).post("/api/solicitacoes/", _payload(sem_compra_no_m, tipo, a), format="json")
+        assert resp.status_code == 201 and resp.data["status"] == "pendente", resp.content
+        sol = Solicitacao.objects.get(pk=resp.data["id"])
+        liberar_par(sem_compra_no_m, a)  # o 1º ganhou a compra; nada mexeu no evento ainda
+        segundo = _projeto(g, "NAO_SUPER", m, nome="Projeto Amma")  # com compra em `m`, sem compra na cidade do evento
+
+        resp = _patch(coord, sol, {"projeto_2": segundo.id})
+
+        assert resp.status_code == 200, resp.content
+        assert resp.data["status"] == "pendente"
+        assert resp.data["sem_compra"] is True
+        assert "auto_aprovada_por_compra_corrigida" not in _ultimo_update(sol).details
+        liberar_par(sem_compra_no_m, segundo)
+
+        resp = _patch(coord, sol, {"observacoes": "os dois têm compra"})
+
+        assert resp.status_code == 200, resp.content
+        assert resp.data["status"] == "aprovado"
+
 
 # =============================================================================
 # /lote

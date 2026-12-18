@@ -175,8 +175,8 @@ pessoa que já está no Google, na gerência dela. As recusas do `perform_destro
 > `fluxo=SUPER` nasce `pendente` e `fluxo=NAO_SUPER` nasce `aprovado` (`SolicitacaoViewSet.perform_create`, `views_solicitacao.py`).
 >
 > **PATCH/PUT pode devolver `aprovado` para quem estava `pendente`** (decisão do Projeto, 17/12/2026): o
-> `NAO_SUPER` pendente só por falta de compra, que ninguém decidiu, passa a `aprovado` na edição que deixa o
-> par com compra (`aprovar_se_a_compra_chegou`). Não é decisão de pessoa: nenhum `APPROVE` é gravado, e o
+> `NAO_SUPER` pendente só por falta de compra, que ninguém decidiu e que nunca esteve em projeto `SUPER`, passa a
+> `aprovado` na edição que deixa o par com compra (`aprovar_se_a_compra_chegou`). Não é decisão de pessoa: nenhum `APPROVE` é gravado, e o
 > `AuditLog` `UPDATE` leva `auto_aprovada_por_compra_corrigida: true`. O corpo e os campos da resposta não mudam.
 
 > **Responsável e perguntas (decisão do dono, 05/10/2026)** — detalhe em

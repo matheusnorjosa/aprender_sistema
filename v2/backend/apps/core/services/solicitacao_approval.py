@@ -684,8 +684,12 @@ def aprovar_se_a_compra_chegou(solicitacao: Solicitacao) -> bool:
     Chamar na edição, dentro da transação e depois da checagem de agenda, só para o evento que estava
     pendente num projeto NAO_SUPER antes dela. Aprova quando, com o evento já gravado: o par município+projeto
     está liberado (a regra de hoje, não só a do par que a edição mudou), a última marca `sem_compra` do
-    registro é verdadeira (a causa do pendente era a compra) e ninguém decidiu (sem `APPROVE` nem `REJECT`: a
-    reprovada reenviada fica de fora). O status vem da mesma regra da criação (`resolve_initial_status`).
+    registro é verdadeira (a causa do pendente era a compra), ninguém decidiu (sem `APPROVE` nem `REJECT`: a
+    reprovada reenviada fica de fora) e o evento nunca esteve em projeto SUPER. Essa última prova vem do
+    `fluxo_do_projeto` que o `AuditLog` grava na criação (obrigatório: o `CREATE` sem ele é de evento antigo ou
+    importado) e, nas edições, no `fluxo_do_projeto_antes` e no `fluxo_do_projeto`; qualquer `SUPER` recusa
+    (PA-01: o pendente por ser SUPER não aprova por esta regra). O status vem da mesma regra da criação
+    (`resolve_initial_status`).
 
     É decisão do sistema, como a do evento que nasce aprovado: nenhum `APPROVE`, ninguém vira "quem decidiu"
     (PA-02 segue a olhar só as decisões de pessoa). Quem chama grava `auto_aprovada_por_compra_corrigida` no
@@ -699,13 +703,18 @@ def aprovar_se_a_compra_chegou(solicitacao: Solicitacao) -> bool:
     registros = AuditLog.objects.filter(model_name="Solicitacao", details__solicitacao_id=solicitacao.pk)
     if registros.filter(action__in=(AuditLog.Action.APPROVE, AuditLog.Action.REJECT)).exists():
         return False
+    marcas = registros.filter(action__in=(AuditLog.Action.CREATE, AuditLog.Action.UPDATE))
     ultima_marca = (
-        registros.filter(action__in=(AuditLog.Action.CREATE, AuditLog.Action.UPDATE), details__has_key="sem_compra")
+        marcas.filter(details__has_key="sem_compra")
         .order_by("-created_at", "-pk")
         .values_list("details__sem_compra", flat=True)
         .first()
     )
     if ultima_marca is not True:
+        return False
+    if not marcas.filter(action=AuditLog.Action.CREATE, details__has_key="fluxo_do_projeto").exists():
+        return False
+    if marcas.filter(Q(details__fluxo_do_projeto="SUPER") | Q(details__fluxo_do_projeto_antes="SUPER")).exists():
         return False
     solicitacao.status = Solicitacao.Status.APROVADO
     solicitacao.save(update_fields=["status"])

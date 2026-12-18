@@ -795,6 +795,8 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
             details = details or {"solicitacao_id": instance.id, "projeto_id": instance.projeto_id}
             details["alertas_confirmados"] = resumo_das_confirmacoes(confirmados)
         if details is not None:
+            # O fluxo de quando o evento nasceu: sem ele a aprovação sozinha da compra (17/12/2026) não vale.
+            details["fluxo_do_projeto"] = initial_status.fluxo
             # Evento de até três projetos (#2036, VIR-17): o 2º e o 3º só entram no registro quando existem (o de um
             # projeto fica igual).
             if instance.projeto_2_id is not None:
@@ -1092,7 +1094,9 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         aprovação (troca de fluxo) fica marcada: o AuditLog leva `editada_com_fluxo_nao_super`.
         O pendente NAO_SUPER que só esperava por falta de compra e que ninguém decidiu passa a aprovado
         quando a edição deixa o par com compra (`aprovar_se_a_compra_chegou`; decisão do Projeto,
-        17/12/2026): o AuditLog leva `auto_aprovada_por_compra_corrigida`.
+        17/12/2026): o AuditLog leva `auto_aprovada_por_compra_corrigida`. Só vale para o evento que nunca
+        esteve em projeto SUPER: toda criação com registro e toda edição gravam o fluxo do projeto
+        (`fluxo_do_projeto`; a edição também o de antes, `fluxo_do_projeto_antes`).
         """
         from django.db import transaction
 
@@ -1168,7 +1172,9 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         # com ou sem APPROVE (carga antiga, admin Django, data-fix) e mesmo se ela sair do SUPER.
         aprovada_como_super = instance.status == "aprovado" and getattr(instance.projeto, "fluxo", None) == "SUPER"
         # Decisão do Projeto (17/12/2026): o pendente NAO_SUPER pode aprovar sozinho se a causa era só a compra.
-        # O fluxo é o de ANTES da edição: o SUPER que vai para projeto NAO_SUPER segue para quem decide.
+        # O fluxo é o de ANTES da edição: o SUPER que vai para projeto NAO_SUPER segue para quem decide. O
+        # registro guarda esse fluxo (`fluxo_do_projeto_antes`) para a regra saber que o evento já foi SUPER.
+        fluxo_antes = getattr(instance.projeto, "fluxo", None)
         pendente_nao_super = (
             instance.status == "pendente" and resolve_initial_status(projeto=instance.projeto).status == "aprovado"
         )
@@ -1298,6 +1304,8 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
                 # isento não tem o par conferido (`par_conferido`): não grava, e vale a marca anterior.
                 if getattr(serializer, "par_conferido", False):
                     details["sem_compra"] = bool(sem_compra)
+                details["fluxo_do_projeto_antes"] = fluxo_antes
+                details["fluxo_do_projeto"] = getattr(instance.projeto, "fluxo", None)
                 if auto_aprovada:
                     # `sem_compra: False` também quando o par não mudou: a marca da lista não fica verdadeira
                     # num evento aprovado.

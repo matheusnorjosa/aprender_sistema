@@ -14,6 +14,7 @@ class Migration(migrations.Migration):
             model_name="datregistro",
             name="numeros_da_compra",
             field=models.BooleanField(
+                db_default=False,
                 default=False,
                 help_text="Alunos e professores vêm das compras (soma das compras ativas do município, projeto e ano).",
                 verbose_name="Números da compra",

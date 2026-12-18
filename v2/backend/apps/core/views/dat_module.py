@@ -467,7 +467,21 @@ class DATCompraViewSet(LockOnWriteMixin, viewsets.ModelViewSet):
                         "para": c.tipo,
                     },
                 )
-            garantir_registro(c, self.request.user)
+            registro = garantir_registro(c, self.request.user)
+            if registro is not None:
+                AuditLog.objects.create(
+                    usuario=self.request.user,
+                    action=AuditLog.Action.CREATE,
+                    model_name="DATRegistro",
+                    details={
+                        "registro_id": registro.id,
+                        "dat_compra_id": c.id,
+                        "municipio_id": registro.municipio_id,
+                        "projeto_id": registro.projeto_id,
+                        "ano": registro.ano,
+                        "origem": "tela_compras",
+                    },
+                )
             recompute_registros(c.municipio_id, c.projeto_id)
             if (c.municipio_id, c.projeto_id) != old_pair:
                 recompute_registros(*old_pair)

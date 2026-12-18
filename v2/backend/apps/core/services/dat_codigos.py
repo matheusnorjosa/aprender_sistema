@@ -102,13 +102,15 @@ def garantir_registro(compra: DATCompra, usuario: Usuario) -> DATRegistro | None
     """
     Cria o registro de chaves que a compra pede, marcado `numeros_da_compra=True`; devolve o criado.
 
-    Devolve `None` (nada criado) quando o projeto não tem coleção ou já existe registro do par
-    (município, projeto, ano) — procurado SEM a coleção, para não duplicar o registro de um par cuja
+    Devolve `None` (nada criado) quando a compra está desativada (a soma e o comando só contam compra ativa),
+    o projeto não tem coleção ou já existe registro do par (município, projeto, ano) — procurado SEM a coleção, para não duplicar o registro de um par cuja
     coleção difere. `.exists()` + `create`, e não `get_or_create`: o `get` dele estoura
     `MultipleObjectsReturned` justamente nesse caso. Quem chama recalcula (`recompute_registros`).
     """
     from apps.core.models.dat_registro import DATRegistro
 
+    if not compra.ativo:
+        return None
     projeto_geral_id = compra.projeto.projeto_geral_id
     if projeto_geral_id is None:
         return None
@@ -123,6 +125,46 @@ def garantir_registro(compra: DATCompra, usuario: Usuario) -> DATRegistro | None
         ano=compra.ano_uso,
         numeros_da_compra=True,
         created_by=usuario,
+    )
+
+
+# Campos que só saem do padrão quando alguém digitou (ou a planilha trouxe): número, turma, etapa, data, observação.
+_CAMPOS_DO_REGISTRO_VAZIO = (
+    "aluno_qtde",
+    "professor_qtde",
+    "nr_codigos_planilha",
+    "reuniao_dat",
+    "turma_formar_id",
+    "turma_formar_status",
+    "chaves_inscricao_status",
+    "chaves_inscricao_data",
+    "instrucoes_status",
+    "instrucoes_data",
+    "envio_codigos_status",
+    "envio_codigos_data",
+    "obs_formar",
+    "alunos_recebidos_status",
+    "alunos_recebidos_datas",
+    "alunos_validados_status",
+    "alunos_validados_datas",
+    "alunos_importados_status",
+    "alunos_importados_datas",
+    "obs_avaliar",
+)
+
+
+def registro_vazio_a_preencher(registro: DATRegistro) -> bool:
+    """
+    Registro sem a marca que ainda está como nasceu (o que o `split_dat_registros` deixa para o ano de compra
+    que faltava): números nulos, sem turma e com todas as etapas, datas e observações no padrão do modelo.
+
+    Não há dado digitado a proteger, então o comando `criar_registros_das_compras` o marca e o preenche com a
+    soma das compras. Qualquer número, turma, etapa, data ou observação já gravados tiram o registro daqui.
+    """
+    if registro.numeros_da_compra:
+        return False
+    return all(
+        getattr(registro, nome) == registro._meta.get_field(nome).get_default() for nome in _CAMPOS_DO_REGISTRO_VAZIO
     )
 
 

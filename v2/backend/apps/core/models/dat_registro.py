@@ -108,6 +108,8 @@ class DATRegistro(models.Model):
     # (os digitados e os da carga) nunca é recalculado nesses dois campos.
     numeros_da_compra = models.BooleanField(
         default=False,
+        # A migration roda antes da troca do container: o código antigo (e um rollback de imagem) grava sem a coluna.
+        db_default=False,
         verbose_name="Números da compra",
         help_text="Alunos e professores vêm das compras (soma das compras ativas do município, projeto e ano).",
     )

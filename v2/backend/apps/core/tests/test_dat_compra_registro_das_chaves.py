@@ -14,14 +14,19 @@ registro de chaves que falta, marcado como "números da compra".
 
 from __future__ import annotations
 
+import importlib
 import uuid
 from datetime import date
 from decimal import Decimal
 
+from django.db import connection, models
+from django.db.migrations import AddField, RunPython
 from rest_framework import status
 
+import pytest
+
 from apps.core.models import AuditLog, DATCompra, DATRegistro, ProjetoGeral
-from apps.core.tests.factories import ProjetoFactory
+from apps.core.tests.factories import MunicipioFactory, ProjetoFactory, UsuarioFactory, com_pacote_do_controle
 from apps.core.tests.test_dat_module import DATModuleAPITestCase
 
 COMPRAS_URL = "/api/dat/compras-materiais/"
@@ -464,3 +469,189 @@ class RegistroMarcadoNaoSeDigitaTests(_Base):
         livre.refresh_from_db()
         assert (marcado.aluno_qtde, marcado.professor_qtde) == (40, 15)
         assert (livre.aluno_qtde, livre.professor_qtde) == (7, 3)
+
+
+class TrilhaDoRegistroCriadoPelaEdicaoTests(_Base):
+    def test_editar_a_compra_para_par_sem_registro_grava_auditlog_create_do_registro(self):
+        r = self.client.post(COMPRAS_URL, self._payload(tipo="Aluno", quantidade=40), format="json")
+        compra_id = r.data["id"]
+        antes = AuditLog.objects.filter(model_name="DATRegistro").count()
+        r = self.client.patch(f"{COMPRAS_URL}{compra_id}/", {"ano_uso": 2027}, format="json")
+        assert r.status_code == status.HTTP_200_OK, f"recusou: {r.data}"
+        novo = self._registros(ano=2027).get()
+        assert AuditLog.objects.filter(model_name="DATRegistro").count() == antes + 1
+        log = AuditLog.objects.get(model_name="DATRegistro", action=AuditLog.Action.CREATE)
+        assert log.usuario_id == self.dat_user.id
+        assert log.details == {
+            "registro_id": novo.id,
+            "dat_compra_id": compra_id,
+            "municipio_id": self.municipio.id,
+            "projeto_id": self.proj.id,
+            "ano": 2027,
+            "origem": "tela_compras",
+        }
+
+    def test_editar_a_compra_sem_criar_registro_nao_grava_trilha_de_registro(self):
+        r = self.client.post(COMPRAS_URL, self._payload(), format="json")
+        self.client.patch(f"{COMPRAS_URL}{r.data['id']}/", {"quantidade": 41}, format="json")
+        assert not AuditLog.objects.filter(model_name="DATRegistro").exists()
+
+
+class ControleCriaORegistroPelaCompraTests(_Base):
+    """A tela de Compras é do Controle: o pacote CONTROLE cria o registro pela compra (efeito do desenho,
+    decisão registrada em dat.spec), embora a API de registros (`manage_admin_registries`) o negue."""
+
+    def setUp(self):
+        super().setUp()
+        self.controle = UsuarioFactory(username=f"ctl_{uuid.uuid4().hex[:6]}", cpf=f"55{uuid.uuid4().int % 10**9:09d}")
+        com_pacote_do_controle(self.controle)
+        self.client.force_authenticate(user=self.controle)
+
+    def test_usuario_do_controle_cria_compra_e_o_registro_marcado(self):
+        r = self.client.post(COMPRAS_URL, self._payload(tipo="Aluno", quantidade=40), format="json")
+        assert r.status_code == status.HTTP_201_CREATED, f"recusou: {r.status_code} {r.data}"
+        reg = self._registros().get()
+        assert (reg.numeros_da_compra, reg.aluno_qtde, reg.created_by_id) == (True, 40, self.controle.id)
+
+    def test_o_mesmo_usuario_continua_sem_criar_registro_direto_pela_api_de_registros(self):
+        r = self.client.post(
+            REGISTROS_URL,
+            {"municipio": self.municipio.id, "projeto_geral": self.pg.id, "projeto": self.proj.id, "ano": 2026},
+            format="json",
+        )
+        assert r.status_code == status.HTTP_403_FORBIDDEN
+        assert not self._registros().exists()
+
+
+class BordasDaCompraTests(_Base):
+    def test_compra_desativada_nao_entra_na_soma_nem_cria_registro(self):
+        r = self.client.post(COMPRAS_URL, self._payload(tipo="Aluno", quantidade=40), format="json")
+        r2 = self.client.post(
+            COMPRAS_URL,
+            self._payload(tipo="Aluno", quantidade=20, data_compra="2026-04-01", ativo=False),
+            format="json",
+        )
+        assert r2.status_code == status.HTTP_201_CREATED, f"recusou: {r2.data}"
+        reg = self._registros().get()
+        assert reg.aluno_qtde == 40  # a desativada não soma
+        self.client.patch(f"{COMPRAS_URL}{r2.data['id']}/", {"ativo": True}, format="json")
+        reg.refresh_from_db()
+        assert reg.aluno_qtde == 60
+        self.client.patch(f"{COMPRAS_URL}{r.data['id']}/", {"ativo": False}, format="json")
+        reg.refresh_from_db()
+        assert reg.aluno_qtde == 20
+
+    def test_compra_desativada_em_par_sem_registro_nao_cria_registro(self):
+        r = self.client.post(COMPRAS_URL, self._payload(ativo=False), format="json")
+        assert r.status_code == status.HTTP_201_CREATED, f"recusou: {r.data}"
+        assert not self._registros().exists()
+        log = AuditLog.objects.get(model_name="DATCompra", action=AuditLog.Action.CREATE)
+        assert "registro_criado_id" not in log.details
+
+    def test_editar_compra_desativada_nao_cria_registro(self):
+        compra = self._compra(ativo=False)
+        r = self.client.patch(f"{COMPRAS_URL}{compra.id}/", {"quantidade": 11}, format="json")
+        assert r.status_code == status.HTTP_200_OK, f"recusou: {r.data}"
+        assert not self._registros().exists()
+
+    def test_ano_de_uso_vazio_cria_registro_sem_ano_e_a_segunda_compra_o_reaproveita(self):
+        r = self.client.post(COMPRAS_URL, self._payload(ano_uso=None, quantidade=40), format="json")
+        assert r.status_code == status.HTTP_201_CREATED, f"recusou: {r.data}"
+        reg = self._registros().get()
+        assert (reg.ano, reg.numeros_da_compra, reg.aluno_qtde) == (None, True, 40)
+        self.client.post(
+            COMPRAS_URL, self._payload(ano_uso=None, quantidade=10, data_compra="2026-04-01"), format="json"
+        )
+        reg = self._registros().get()  # o mesmo, não um segundo
+        assert reg.aluno_qtde == 50
+        outro_ano = self.client.post(COMPRAS_URL, self._payload(ano_uso=2026, quantidade=7), format="json")
+        assert outro_ano.status_code == status.HTTP_201_CREATED
+        assert self._registros(ano=2026).get().aluno_qtde == 7  # compra com ano não cai no balde sem ano
+
+    def test_quantidade_zero_cria_registro_zerado(self):
+        r = self.client.post(COMPRAS_URL, self._payload(quantidade=0), format="json")
+        assert r.status_code == status.HTTP_201_CREATED, f"recusou: {r.data}"
+        reg = self._registros().get()
+        assert (reg.numeros_da_compra, reg.aluno_qtde, reg.professor_qtde, reg.nr_codigos) == (True, 0, 0, 0)
+
+    def test_compra_antiga_sem_lado_cria_registro_zerado_ao_ser_editada(self):
+        compra = self._compra(tipo=None, quantidade=30)
+        r = self.client.patch(f"{COMPRAS_URL}{compra.id}/", {"quantidade": 31}, format="json")
+        assert r.status_code == status.HTTP_200_OK, f"recusou: {r.data}"
+        reg = self._registros().get()
+        assert (reg.numeros_da_compra, reg.aluno_qtde, reg.professor_qtde) == (True, 0, 0)
+
+    def test_trocar_o_ano_de_registro_marcado_recalcula_pelo_ano_novo(self):
+        """O gancho do `save()`: sem ele o registro de 2027 ficaria com as quantidades de 2026."""
+        self.client.post(COMPRAS_URL, self._payload(tipo="Aluno", quantidade=40), format="json")
+        reg = self._registros().get()
+        r = self.client.patch(f"{REGISTROS_URL}{reg.id}/", {"ano": 2027}, format="json")
+        assert r.status_code == status.HTTP_200_OK, f"recusou: {r.data}"
+        reg.refresh_from_db()
+        assert (reg.ano, reg.aluno_qtde, reg.professor_qtde) == (2027, 0, 0)
+
+    def test_data_impossivel_na_sugestao_retorna_400(self):
+        r = self.client.get(
+            SUGESTAO_URL,
+            {"municipio": self.municipio.id, "projeto": self.proj.id, "ano_uso": 2026, "data_compra": "2026-02-30"},
+        )
+        assert r.status_code == status.HTTP_400_BAD_REQUEST
+
+
+def test_garantir_registro_ignora_compra_desativada():
+    from apps.core.services.dat_codigos import garantir_registro
+
+    class _Compra:  # só o que a função lê
+        ativo = False
+
+    assert garantir_registro(_Compra(), None) is None  # type: ignore[arg-type]
+
+
+@pytest.mark.migrations
+def test_migracao_0148_so_schema_com_db_default():
+    """Só AddField com `db_default`: a versão anterior do código segue gravando durante a troca."""
+    migracao = importlib.import_module("apps.core.migrations.0148_datregistro_numeros_da_compra").Migration
+    ops = migracao.operations
+
+    assert not any(isinstance(op, RunPython) for op in ops)
+    assert all(isinstance(op, AddField) for op in ops)
+    por_nome = {op.name: op.field for op in ops}
+    assert sorted(por_nome) == ["numeros_da_compra"]
+    assert por_nome["numeros_da_compra"].default is False
+    assert por_nome["numeros_da_compra"].db_default is False
+    assert DATRegistro._meta.get_field("numeros_da_compra").db_default is False
+    assert DATRegistro._meta.get_field("numeros_da_compra").db_default is not models.NOT_PROVIDED
+
+
+@pytest.mark.django_db
+def test_insert_sem_a_coluna_numeros_da_compra_nasce_falso_pelo_default_do_banco():
+    """Deploy: a migration roda antes da troca do container; o código antigo não conhece a coluna.
+
+    O INSERT dele (sem `numeros_da_compra`) precisa passar pelo DEFAULT do banco (`db_default`), senão falha
+    com NOT NULL ao criar `DATRegistro` (tela, carga e `split_dat_registros`) durante o deploy ou num rollback.
+    """
+    autor = UsuarioFactory(username=f"autor_{uuid.uuid4().hex[:6]}", cpf=f"66{uuid.uuid4().int % 10**9:09d}")
+    pg = ProjetoGeral.objects.create(nome=f"PG db_default {uuid.uuid4().hex[:6]}", usa_avaliar=False)
+    projeto = ProjetoFactory(nome=f"Proj db_default {uuid.uuid4().hex[:6]}", codigo="DB01", projeto_geral=pg)
+    base = DATRegistro.objects.create(
+        municipio=MunicipioFactory(nome=f"Mun db_default {uuid.uuid4().hex[:6]}", uf="CE"),
+        projeto_geral=pg,
+        projeto=projeto,
+        ano=2026,
+        created_by=autor,
+    )
+    with connection.cursor() as cursor:
+        colunas = [
+            c.name
+            for c in connection.introspection.get_table_description(cursor, DATRegistro._meta.db_table)
+            if c.name not in {"id", "numeros_da_compra", "external_hash", "ano"}
+        ]
+        lista = ", ".join(connection.ops.quote_name(c) for c in colunas)
+        tabela = connection.ops.quote_name(DATRegistro._meta.db_table)
+        cursor.execute(
+            f"INSERT INTO {tabela} ({lista}, ano) SELECT {lista}, 2099 FROM {tabela} WHERE id = %s RETURNING id",  # noqa: S608  # nosec B608 (nomes da introspecção; valor parametrizado)
+            [base.pk],
+        )
+        linha = cursor.fetchone()
+    assert linha is not None
+    assert DATRegistro.objects.get(pk=linha[0]).numeros_da_compra is False

@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("core", "0147_seed_create_demanda_municipio_capability"),
+        ("core", "0150_seed_create_solicitation_without_project_capability"),
     ]
 
     operations = [

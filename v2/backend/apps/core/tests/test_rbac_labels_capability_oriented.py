@@ -145,7 +145,7 @@ def test_seed_count_is_twenty_post_eventos_sem_projeto():
     PR 8 das permissões (15/10/2026): -1 `approve_solicitation_batch` (migration 0125). Total: 17.
     Integra (24/11/2026): +1 `access_integra` (migration 0140). Total: 18.
     Relacionamento (16/12/2026): +1 `create_demanda_municipio` (migration 0147). Total: 19.
-    Eventos sem projeto (17/12/2026): +1 `create_solicitation_without_project` (migration 0149). Total: 20.
+    Eventos sem projeto (17/12/2026): +1 `create_solicitation_without_project` (migration 0150). Total: 20.
     """
     assert (
         len(FUNCTIONAL_PERMISSIONS_SEED) == 20

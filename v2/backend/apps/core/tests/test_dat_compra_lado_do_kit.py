@@ -38,6 +38,7 @@ class DATCompraLadoDoKitTests(DATModuleAPITestCase):
             "quantidade": 10,
             "valor_unitario": "5.00",
             "ano_uso": 2026,
+            "data_compra": "2026-03-10",
         }
         base.update(overrides)
         return base

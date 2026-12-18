@@ -35,5 +35,5 @@ def backwards(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-    dependencies = [("core", "0148_evento_sem_projeto")]
+    dependencies = [("core", "0149_evento_sem_projeto")]
     operations = [migrations.RunPython(forwards, backwards)]

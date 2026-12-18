@@ -218,7 +218,7 @@ class TestCapacidade:
         assert CAPACIDADE not in _client(sem).get("/api/me/policies/").json()
 
     def test_a_migracao_de_dados_cria_a_capacidade_sem_grupo_e_e_idempotente(self):
-        migracao = import_module("apps.core.migrations.0149_seed_create_solicitation_without_project_capability")
+        migracao = import_module("apps.core.migrations.0150_seed_create_solicitation_without_project_capability")
         PermissaoFuncional.objects.filter(codename=CAPACIDADE).delete()
 
         migracao.forwards(django_apps, None)

@@ -1,0 +1,488 @@
+"""Comando `criar_registros_das_compras`: depois da carga da virada, cria os registros de chaves (marcados
+"números da compra") que faltam para as compras ativas e preenche os registros vazios que o split deixou.
+
+Dry-run por padrão e só com números (nenhum nome de município ou de pessoa). `--apply` exige `--as-user`
+(CPF) e `--esperado N` (o "A gravar" que o dry-run mostrou): se a lista recalculada tiver outro tamanho,
+aborta sem gravar. Grava `AuditLog` CREATE (registro criado) ou UPDATE (registro vazio preenchido), só com ids.
+"""
+
+# pyright: reportMissingParameterType=false, reportUnknownParameterType=false, reportUnknownArgumentType=false, reportUnknownVariableType=false, reportUnknownMemberType=false, reportAttributeAccessIssue=false, reportOptionalMemberAccess=false
+
+from __future__ import annotations
+
+import re
+from datetime import date
+from io import StringIO
+from unittest.mock import patch
+
+from django.core.management import call_command
+from django.core.management.base import CommandError
+
+import pytest
+
+from apps.core.models import AuditLog, DATCompra, DATRegistro, ProjetoGeral
+from apps.core.services.dat_codigos import garantir_registro as garantir_registro_real
+from apps.core.tests.factories import MunicipioFactory, ProjetoFactory, UsuarioFactory
+
+pytestmark = pytest.mark.django_db
+
+CPF = "11144477735"
+CPF_COM_MASCARA = "111.444.777-35"
+ORIGEM = "criar_registros_das_compras"
+
+
+@pytest.fixture
+def ator():
+    return UsuarioFactory(username=CPF, password="x", cpf=CPF, first_name="Fulana", last_name="Operadora")
+
+
+@pytest.fixture
+def cenario(ator):
+    """Dois municípios, uma coleção com 2 projetos, um projeto sem coleção e uma coleção sem cálculo."""
+    pg = ProjetoGeral.objects.create(
+        nome="PG Comando", usa_avaliar=False, tipo_calculo_codigos="por_aluno", divisor_aluno=20
+    )
+    pg_na = ProjetoGeral.objects.create(nome="PG Sem Calculo", usa_avaliar=False, tipo_calculo_codigos="nao_aplicavel")
+    return {
+        "ator": ator,
+        "pg": pg,
+        "mun_a": MunicipioFactory(nome="Cidade Sigilosa A", uf="CE", ativo=True),
+        "mun_b": MunicipioFactory(nome="Cidade Sigilosa B", uf="CE", ativo=True),
+        "proj": ProjetoFactory(nome="Proj Comando 1", codigo="CM01", projeto_geral=pg),
+        "proj2": ProjetoFactory(nome="Proj Comando 2", codigo="CM02", projeto_geral=pg),
+        "solto": ProjetoFactory(nome="Proj Solto", codigo="CM03"),
+        "proj_na": ProjetoFactory(nome="Proj Sem Calculo", codigo="CM04", projeto_geral=pg_na),
+    }
+
+
+def _compra(c, municipio, projeto, quantidade, tipo: str | None = "Aluno", ano: int | None = 2026, **kw):
+    dados = {
+        "municipio": c[municipio],
+        "projeto": c[projeto],
+        "descricao_produto": "Kit",
+        "tipo": tipo,
+        "quantidade": quantidade,
+        "ano_uso": ano,
+        "data_compra": date(2026, 3, 10),
+        "created_by": c["ator"],
+    }
+    dados.update(kw)
+    return DATCompra.objects.create(**dados)
+
+
+def _registro(c, municipio, projeto, ano: int | None = 2026, **kw):
+    return DATRegistro.objects.create(
+        municipio=c[municipio], projeto_geral=c["pg"], projeto=c[projeto], ano=ano, created_by=c["ator"], **kw
+    )
+
+
+def _roda(*args):
+    out = StringIO()
+    call_command("criar_registros_das_compras", *args, stdout=out)
+    return out.getvalue()
+
+
+def _aplica(esperado, *extra):
+    return _roda("--apply", "--as-user", CPF_COM_MASCARA, "--esperado", str(esperado), *extra)
+
+
+def _numero(saida, rotulo):
+    achou = re.search(rf"^{re.escape(rotulo)}: (\d+)$", saida, flags=re.MULTILINE)
+    assert achou, f"linha '{rotulo}' ausente na saída:\n{saida}"
+    return int(achou.group(1))
+
+
+# --- dry-run ------------------------------------------------------------------------------------------------
+
+
+def test_dry_run_nao_grava_e_conta(cenario):
+    c = cenario
+    _compra(c, "mun_a", "proj", 40)
+    _compra(c, "mun_b", "proj", 20)
+    saida = _roda()
+    assert DATRegistro.objects.count() == 0
+    assert AuditLog.objects.filter(model_name="DATRegistro").count() == 0
+    assert _numero(saida, "Município+projeto+ano com compra ativa") == 2
+    assert _numero(saida, "Município+projeto+ano sem registro") == 2
+    assert _numero(saida, "A gravar (criar + preencher)") == 2
+    assert _numero(saida, "Criados") == 0
+    assert _numero(saida, "Preenchidos") == 0
+    assert _numero(saida, "Já existiam") == 0
+    assert _numero(saida, "Vazios a preencher") == 0
+    assert _numero(saida, "Sem coleção") == 0
+
+
+def test_dry_run_explicito_com_as_user_tambem_nao_grava(cenario):
+    _compra(cenario, "mun_a", "proj", 40)
+    _roda("--as-user", CPF)
+    assert DATRegistro.objects.count() == 0
+
+
+def test_dry_run_mostra_os_numeros_que_o_dono_precisa_ver(cenario):
+    c = cenario
+    _compra(c, "mun_a", "proj", 40)  # normal, 2026
+    _compra(c, "mun_b", "proj", 20, ano=None)  # sem ano
+    _compra(c, "mun_a", "proj2", 0, ano=2027)  # soma 0 (quantidade 0)
+    _compra(c, "mun_b", "proj2", 10, tipo=None)  # lado vazio: soma 0
+    _compra(c, "mun_b", "proj", 15, ano=2027, conta_para_codigos=False)  # só compra que não conta para códigos
+    _compra(c, "mun_a", "proj_na", 30)  # coleção sem cálculo de códigos
+    _compra(c, "mun_a", "proj", 9, ano=2028)
+    _registro(c, "mun_a", "proj", ano=2028, aluno_qtde=7)  # já existe, digitado
+    _compra(c, "mun_b", "proj2", 5, ano=2027)
+    _registro(c, "mun_b", "proj2", ano=2027)  # vazio deixado pelo split
+    _compra(c, "mun_a", "solto", 8)  # sem coleção
+
+    saida = _roda()
+
+    assert _numero(saida, "Município+projeto+ano com compra ativa") == 9
+    assert _numero(saida, "Sem coleção") == 1
+    assert _numero(saida, "Já existiam") == 1
+    assert _numero(saida, "Vazios a preencher") == 1
+    assert _numero(saida, "Município+projeto+ano sem registro") == 6
+    assert _numero(saida, "A criar em 2026") == 3  # normal, lado vazio, coleção sem cálculo
+    assert _numero(saida, "A criar em 2027") == 2  # soma 0, só não contam
+    assert _numero(saida, "A criar sem ano") == 1
+    assert _numero(saida, "A gravar (criar + preencher)") == 7
+    assert _numero(saida, "A gravar com soma 0") == 2
+    assert _numero(saida, "A gravar com compra de lado vazio") == 1
+    assert _numero(saida, "A gravar só com compras que não contam para códigos") == 1
+    assert _numero(saida, "A gravar em coleção sem cálculo de códigos") == 1
+    assert DATRegistro.objects.count() == 2  # os dois que já existiam; o dry-run não grava
+
+
+def test_sem_ano_aparece_sempre_mesmo_zerado_e_ano_ausente_nao_ganha_linha(cenario):
+    """Zero em "sem ano" é um número que Matheus precisa ver; ano que não tem compra sem registro não ganha linha."""
+    _compra(cenario, "mun_a", "proj", 40, ano=2026)
+    saida = _roda()
+    assert _numero(saida, "A criar em 2026") == 1
+    assert _numero(saida, "A criar sem ano") == 0
+    assert "A criar em 2027" not in saida
+
+
+# --- --apply: criar ----------------------------------------------------------------------------------------
+
+
+def test_apply_cria_so_os_que_faltam_marcados_e_com_as_somas(cenario):
+    c = cenario
+    _compra(c, "mun_a", "proj", 40, tipo="Aluno")
+    _compra(c, "mun_a", "proj", 15, tipo="Professor", data_compra=date(2026, 4, 1))
+    _compra(c, "mun_b", "proj", 20, tipo="Aluno")
+    # já existe (digitado, sem marca): não se toca
+    existente = _registro(c, "mun_b", "proj2", aluno_qtde=7, professor_qtde=3)
+    _compra(c, "mun_b", "proj2", 500)
+
+    saida = _aplica(2)
+
+    assert _numero(saida, "Município+projeto+ano sem registro") == 2
+    assert _numero(saida, "Criados") == 2
+    assert _numero(saida, "Preenchidos") == 0
+    assert _numero(saida, "Já existiam") == 1
+    assert _numero(saida, "Sem coleção") == 0
+    criados = DATRegistro.objects.exclude(pk=existente.pk)
+    assert criados.count() == 2
+    a = criados.get(municipio=c["mun_a"])
+    b = criados.get(municipio=c["mun_b"])
+    assert (a.numeros_da_compra, a.aluno_qtde, a.professor_qtde, a.ano, a.projeto_geral_id) == (
+        True,
+        40,
+        15,
+        2026,
+        c["pg"].id,
+    )
+    assert (b.numeros_da_compra, b.aluno_qtde, b.professor_qtde) == (True, 20, 0)
+    assert a.created_by_id == c["ator"].id
+    assert a.nr_codigos == 2  # ceil(40/20)
+    existente.refresh_from_db()
+    assert (existente.numeros_da_compra, existente.aluno_qtde, existente.professor_qtde) == (False, 7, 3)
+
+
+def test_apply_cria_tambem_os_casos_de_borda_que_o_dry_run_mostrou(cenario):
+    """Ano vazio, quantidade 0 e compra sem lado viram registro marcado (decisão de Matheus, no dry-run)."""
+    c = cenario
+    _compra(c, "mun_b", "proj", 20, ano=None)
+    _compra(c, "mun_a", "proj2", 0, ano=2027)
+    _compra(c, "mun_b", "proj2", 10, tipo=None)
+    _aplica(3)
+    sem_ano = DATRegistro.objects.get(municipio=c["mun_b"], projeto=c["proj"])
+    zero = DATRegistro.objects.get(municipio=c["mun_a"], projeto=c["proj2"])
+    sem_lado = DATRegistro.objects.get(municipio=c["mun_b"], projeto=c["proj2"])
+    assert (sem_ano.ano, sem_ano.numeros_da_compra, sem_ano.aluno_qtde) == (None, True, 20)
+    assert (zero.ano, zero.numeros_da_compra, zero.aluno_qtde, zero.professor_qtde) == (2027, True, 0, 0)
+    assert (sem_lado.numeros_da_compra, sem_lado.aluno_qtde, sem_lado.professor_qtde) == (True, 0, 0)
+
+
+def test_segunda_execucao_cria_zero(cenario):
+    c = cenario
+    _compra(c, "mun_a", "proj", 40)
+    _aplica(1)
+    assert DATRegistro.objects.count() == 1
+    saida = _aplica(0)
+    assert DATRegistro.objects.count() == 1
+    assert _numero(saida, "Criados") == 0
+    assert _numero(saida, "Preenchidos") == 0
+    assert _numero(saida, "Município+projeto+ano sem registro") == 0
+    assert _numero(saida, "Já existiam") == 1
+    assert AuditLog.objects.filter(model_name="DATRegistro").count() == 1
+
+
+def test_projeto_sem_colecao_e_ignorado(cenario):
+    c = cenario
+    _compra(c, "mun_a", "solto", 40)
+    saida = _aplica(0)
+    assert DATRegistro.objects.count() == 0
+    assert _numero(saida, "Sem coleção") == 1
+    assert _numero(saida, "Criados") == 0
+    assert _numero(saida, "Município+projeto+ano sem registro") == 0
+
+
+def test_compra_inativa_nao_gera_registro(cenario):
+    _compra(cenario, "mun_a", "proj", 40, ativo=False)
+    saida = _aplica(0)
+    assert DATRegistro.objects.count() == 0
+    assert _numero(saida, "Município+projeto+ano sem registro") == 0
+
+
+def test_registro_do_par_com_outra_colecao_conta_como_ja_existia(cenario):
+    c = cenario
+    outra = ProjetoGeral.objects.create(nome="PG Outra", usa_avaliar=False)
+    DATRegistro.objects.create(
+        municipio=c["mun_a"], projeto_geral=outra, projeto=c["proj"], ano=2026, aluno_qtde=3, created_by=c["ator"]
+    )
+    _compra(c, "mun_a", "proj", 40)
+    saida = _aplica(0)
+    assert DATRegistro.objects.filter(municipio=c["mun_a"], projeto=c["proj"]).count() == 1
+    assert _numero(saida, "Já existiam") == 1
+    assert _numero(saida, "Criados") == 0
+
+
+def test_anos_diferentes_geram_um_registro_por_ano(cenario):
+    c = cenario
+    _compra(c, "mun_a", "proj", 40, ano=2026)
+    _compra(c, "mun_a", "proj", 60, ano=2027)
+    _aplica(2)
+    assert sorted(DATRegistro.objects.values_list("ano", "aluno_qtde")) == [(2026, 40), (2027, 60)]
+
+
+# --- --apply: preencher o registro vazio ---------------------------------------------------------------------
+
+
+def test_apply_marca_e_preenche_o_registro_vazio_do_split(cenario):
+    c = cenario
+    vazio = _registro(c, "mun_a", "proj", ano=2027)  # como o split o deixa: sem número, sem turma, tudo pendente
+    assert (vazio.aluno_qtde, vazio.professor_qtde, vazio.numeros_da_compra) == (None, None, False)
+    _compra(c, "mun_a", "proj", 40, ano=2027, tipo="Aluno")
+    _compra(c, "mun_a", "proj", 15, ano=2027, tipo="Professor", data_compra=date(2027, 2, 1))
+
+    saida = _aplica(1)
+
+    assert _numero(saida, "Vazios a preencher") == 1
+    assert _numero(saida, "Preenchidos") == 1
+    assert _numero(saida, "Criados") == 0
+    assert _numero(saida, "Já existiam") == 0
+    vazio.refresh_from_db()
+    assert (vazio.numeros_da_compra, vazio.aluno_qtde, vazio.professor_qtde) == (True, 40, 15)
+    assert vazio.nr_codigos == 2  # ceil(40/20)
+    assert vazio.created_by_id == c["ator"].id
+    assert DATRegistro.objects.count() == 1  # preencheu, não criou outro
+    log = AuditLog.objects.get(model_name="DATRegistro", action=AuditLog.Action.UPDATE)
+    assert log.usuario_id == c["ator"].id
+    assert log.details == {
+        "registro_id": vazio.id,
+        "municipio_id": c["mun_a"].id,
+        "projeto_id": c["proj"].id,
+        "ano": 2027,
+        "origem": ORIGEM,
+    }
+    assert not AuditLog.objects.filter(model_name="DATRegistro", action=AuditLog.Action.CREATE).exists()
+
+
+@pytest.mark.parametrize(
+    "digitado",
+    [
+        {"aluno_qtde": 5},
+        {"professor_qtde": 3},
+        {"aluno_qtde": 0},
+        {"turma_formar_id": 99},
+        {"turma_formar_status": "criada"},
+        {"reuniao_dat": date(2026, 5, 2)},
+        {"chaves_inscricao_status": "concluido"},
+        {"instrucoes_status": "em_andamento"},
+        {"envio_codigos_status": "concluido"},
+        {"envio_codigos_data": date(2026, 5, 2)},
+        {"nr_codigos_planilha": 10},
+        {"obs_formar": "falei com a secretaria"},
+    ],
+    ids=lambda d: next(iter(d)),
+)
+def test_registro_com_numero_turma_ou_etapa_digitada_nao_muda(cenario, digitado):
+    c = cenario
+    reg = _registro(c, "mun_a", "proj", **digitado)
+    _compra(c, "mun_a", "proj", 40)
+    campos = ["numeros_da_compra", "aluno_qtde", "professor_qtde", "turma_formar_id", "turma_formar_status", *digitado]
+    antes = {k: getattr(reg, k) for k in campos}
+
+    saida = _aplica(0)
+
+    reg.refresh_from_db()
+    assert {k: getattr(reg, k) for k in campos} == antes
+    assert reg.numeros_da_compra is False
+    assert _numero(saida, "Já existiam") == 1
+    assert _numero(saida, "Vazios a preencher") == 0
+    assert _numero(saida, "Preenchidos") == 0
+    assert not AuditLog.objects.filter(model_name="DATRegistro").exists()
+
+
+def test_registro_ja_marcado_nao_e_tocado_de_novo(cenario):
+    c = cenario
+    _compra(c, "mun_a", "proj", 40)
+    _aplica(1)
+    saida = _aplica(0)
+    assert _numero(saida, "Já existiam") == 1
+    assert _numero(saida, "Vazios a preencher") == 0
+    assert AuditLog.objects.filter(model_name="DATRegistro").count() == 1
+
+
+# --- --esperado e --as-user ----------------------------------------------------------------------------------
+
+
+def test_apply_sem_as_user_falha_e_nao_grava(cenario):
+    _compra(cenario, "mun_a", "proj", 40)
+    with pytest.raises(CommandError, match="--as-user"):
+        _roda("--apply", "--esperado", "1")
+    assert DATRegistro.objects.count() == 0
+
+
+def test_as_user_inexistente_falha_alto(cenario):
+    _compra(cenario, "mun_a", "proj", 40)
+    with pytest.raises(CommandError, match="não encontrado"):
+        _roda("--apply", "--as-user", "00000000191", "--esperado", "1")
+    assert DATRegistro.objects.count() == 0
+
+
+def test_apply_sem_esperado_falha_e_nao_grava(cenario):
+    _compra(cenario, "mun_a", "proj", 40)
+    with pytest.raises(CommandError, match="--esperado"):
+        _roda("--apply", "--as-user", CPF)
+    assert DATRegistro.objects.count() == 0
+    assert not AuditLog.objects.filter(model_name="DATRegistro").exists()
+
+
+@pytest.mark.parametrize("esperado", [0, 1, 3])
+def test_esperado_diferente_da_lista_recalculada_aborta_sem_gravar(cenario, esperado):
+    c = cenario
+    _compra(c, "mun_a", "proj", 40)  # criar
+    _registro(c, "mun_b", "proj")  # vazio a preencher
+    _compra(c, "mun_b", "proj", 10)
+    with pytest.raises(CommandError) as erro:
+        _aplica(esperado)
+    mensagem = str(erro.value)
+    assert "2" in mensagem and str(esperado) in mensagem  # só números: o que a lista tem e o que se esperava
+    for proibido in ("Sigilosa", "Fulana", "Operadora", "Proj Comando", CPF, CPF_COM_MASCARA):
+        assert proibido not in mensagem
+    assert DATRegistro.objects.count() == 1  # só o vazio de antes
+    assert DATRegistro.objects.get().numeros_da_compra is False
+    assert not AuditLog.objects.filter(model_name="DATRegistro").exists()
+
+
+def test_esperado_igual_a_soma_de_criar_e_preencher_grava_os_dois(cenario):
+    c = cenario
+    _compra(c, "mun_a", "proj", 40)
+    vazio = _registro(c, "mun_b", "proj")
+    _compra(c, "mun_b", "proj", 10)
+    saida = _aplica(2)
+    assert (_numero(saida, "Criados"), _numero(saida, "Preenchidos")) == (1, 1)
+    vazio.refresh_from_db()
+    assert (vazio.numeros_da_compra, vazio.aluno_qtde) == (True, 10)
+
+
+def test_o_dry_run_diz_o_numero_que_o_apply_vai_pedir(cenario):
+    c = cenario
+    _compra(c, "mun_a", "proj", 40)
+    _compra(c, "mun_b", "proj", 20)
+    esperado = _numero(_roda(), "A gravar (criar + preencher)")
+    assert _numero(_aplica(esperado), "Criados") == esperado
+
+
+# --- split que parece não ter rodado -----------------------------------------------------------------------
+
+
+def test_avisa_sem_abortar_quando_o_split_parece_nao_ter_rodado(cenario):
+    """Registro plano (sem ano) no mesmo município+projeto das compras: o split ainda reataria o ano dele."""
+    c = cenario
+    plano = _registro(c, "mun_a", "proj", ano=None, aluno_qtde=30, turma_formar_id=123)
+    _compra(c, "mun_a", "proj", 40, ano=2026)
+
+    dry = _roda()
+    assert _numero(dry, "Com registro sem ano ao lado (split pendente?)") == 1
+    assert "split_dat_registros" in dry
+
+    saida = _aplica(1)  # avisa, mas não aborta
+    assert "split_dat_registros" in saida
+    assert _numero(saida, "Criados") == 1
+    plano.refresh_from_db()
+    assert (plano.ano, plano.aluno_qtde, plano.turma_formar_id, plano.numeros_da_compra) == (None, 30, 123, False)
+
+
+def test_sem_registro_plano_nao_avisa_do_split(cenario):
+    _compra(cenario, "mun_a", "proj", 40)
+    saida = _roda()
+    assert _numero(saida, "Com registro sem ano ao lado (split pendente?)") == 0
+    assert "split_dat_registros" not in saida
+
+
+# --- trilha, saída e falha no meio ---------------------------------------------------------------------------
+
+
+def test_apply_grava_auditlog_create_por_registro_so_com_ids(cenario):
+    c = cenario
+    _compra(c, "mun_a", "proj", 40)
+    _compra(c, "mun_b", "proj", 20, ano=2027)
+    _aplica(2)
+    logs = AuditLog.objects.filter(model_name="DATRegistro", action=AuditLog.Action.CREATE)
+    assert logs.count() == 2
+    for log in logs:
+        reg = DATRegistro.objects.get(pk=log.details["registro_id"])
+        assert log.usuario_id == c["ator"].id
+        assert log.details == {
+            "registro_id": reg.id,
+            "municipio_id": reg.municipio_id,
+            "projeto_id": reg.projeto_id,
+            "ano": reg.ano,
+            "origem": ORIGEM,
+        }
+
+
+def test_falha_no_meio_do_apply_desfaz_tudo(cenario):
+    c = cenario
+    _compra(c, "mun_a", "proj", 40)
+    _compra(c, "mun_b", "proj", 20)
+    chamadas = []
+
+    def falha_na_segunda(compra, usuario):
+        chamadas.append(compra.pk)
+        if len(chamadas) == 2:
+            raise RuntimeError("boom")
+        return garantir_registro_real(compra, usuario)
+
+    with patch("apps.core.management.commands.criar_registros_das_compras.garantir_registro", falha_na_segunda):
+        with pytest.raises(RuntimeError):
+            _aplica(2)
+    assert len(chamadas) == 2
+    assert DATRegistro.objects.count() == 0
+    assert not AuditLog.objects.filter(model_name="DATRegistro").exists()
+
+
+def test_saida_so_tem_numeros_sem_nome_de_municipio_nem_de_pessoa(cenario):
+    c = cenario
+    _compra(c, "mun_a", "proj", 40)
+    _compra(c, "mun_b", "solto", 20)
+    _registro(c, "mun_b", "proj2")
+    _compra(c, "mun_b", "proj2", 5)
+    for args in ((), ("--apply", "--as-user", CPF, "--esperado", "2")):
+        saida = _roda(*args)
+        for proibido in ("Sigilosa", "Fulana", "Operadora", "Proj Comando", CPF, CPF_COM_MASCARA):
+            assert proibido not in saida, f"'{proibido}' vazou na saída ({args}):\n{saida}"
+        for linha in saida.splitlines():
+            assert (
+                re.match(r"^[^:]+: \d+$", linha) or "split_dat_registros" in linha or linha.startswith("Dry-run")
+            ), linha

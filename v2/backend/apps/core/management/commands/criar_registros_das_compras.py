@@ -10,8 +10,9 @@ com backup de menos de 24 h, dry-run e o OK de Matheus; a carga em si não muda.
 - Preencher: registro sem a marca, sem número, sem turma e com as etapas no estado inicial vira marcado e recebe a
   soma das compras (`registro_vazio_a_preencher`); `AuditLog` UPDATE por registro. O que tem dado digitado não muda.
   No `--apply` o registro é relido com trava (`select_for_update(of=("self",))`, sem JOIN) e conferido de novo antes
-  de gravar; cada criação relê a compra (ainda ativa?) e roda num savepoint. O que mudou nesse intervalo (digitado,
-  apagado, compra desativada, par que ganhou registro, `IntegrityError` da unique) é pulado e contado em "Mudou
+  de gravar, e só marca se o trio ainda tem compra ativa; cada criação relê a compra (ainda ativa?) e roda num
+  savepoint. O que mudou nesse intervalo (digitado, apagado, compra desativada, par que ganhou registro,
+  `IntegrityError` da unique) é pulado e contado em "Mudou
   durante a gravação"; com esse número acima de 0 o comando grava o resto, confirma a transação e só então termina
   com `CommandError` (código de saída 2).
 - Município+projeto+ano com mais de um registro (coleções diferentes) não é criado nem preenchido: só é contado.
@@ -171,7 +172,17 @@ class Command(BaseCommand):
                     # A leitura do dry-run pode estar velha: relê com trava e confere de novo antes de regravar a linha.
                     # `of=("self",)` e `order_by()`: sem eles o `Meta.ordering` juntaria `core_municipio` e o trava também.
                     registro = DATRegistro.objects.select_for_update(of=("self",)).order_by().filter(pk=lido.pk).first()
-                    if registro is None or not registro_vazio_a_preencher(registro):
+                    # Também a compra: marcar o registro sem compra ativa gravaria 0/0, que a tela não corrige.
+                    if (
+                        registro is None
+                        or not registro_vazio_a_preencher(registro)
+                        or not DATCompra.objects.filter(
+                            municipio_id=registro.municipio_id,
+                            projeto_id=registro.projeto_id,
+                            ano_uso=registro.ano,
+                            ativo=True,
+                        ).exists()
+                    ):
                         mudaram += 1
                         continue
                     registro.numeros_da_compra = True
@@ -205,9 +216,8 @@ class Command(BaseCommand):
         if not apply:
             if com_plano_ao_lado:
                 aviso = f"PARE: {com_plano_ao_lado} a criar têm registro sem ano no mesmo município+projeto; o split "
-                aviso += (
-                    "parece não ter rodado. Rode split_dat_registros_por_ano antes do --apply e refaça este dry-run."
-                )
+                aviso += "parece não ter rodado. Rode primeiro split_dat_registros_por_ano --dry-run; só grave (ele "
+                aviso += "grava por padrão e não deixa AuditLog) com backup do dia e OK de Matheus; depois refaça este dry-run."
                 escrever(self.style.WARNING(aviso))
             escrever(f"Dry-run: nada foi gravado. Para gravar: --apply --as-user <cpf> --esperado {len(a_gravar)}.")
         if mudaram:

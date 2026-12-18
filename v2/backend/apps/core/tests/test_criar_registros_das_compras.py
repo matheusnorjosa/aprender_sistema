@@ -516,6 +516,32 @@ def test_compra_desativada_durante_a_gravacao_nao_cria_registro_e_conta_em_mudou
     assert AuditLog.objects.filter(model_name="DATRegistro", action=AuditLog.Action.CREATE).count() == 0
 
 
+def test_vazio_cuja_unica_compra_foi_desativada_durante_a_gravacao_nao_e_marcado(cenario):
+    """Marcar sem compra ativa gravaria 0/0 e a tela não corrige número marcado: tem de ficar de fora."""
+    c = cenario
+    vazio = _registro(c, "mun_a", "proj")
+    unica = _compra(c, "mun_a", "proj", 10)
+    desativou = []
+
+    def desativa_a_unica_compra_depois_de_contar(registro):
+        resultado = vazio_real(registro)
+        if registro.pk == vazio.pk and not desativou:
+            desativou.append(True)
+            DATCompra.objects.filter(pk=unica.pk).update(ativo=False)
+        return resultado
+
+    with patch(f"{COMANDO}.registro_vazio_a_preencher", desativa_a_unica_compra_depois_de_contar):
+        saida, erro = _aplica_que_sai_com_erro(1)
+
+    assert desativou
+    vazio.refresh_from_db()
+    assert (vazio.numeros_da_compra, vazio.aluno_qtde, vazio.professor_qtde) == (False, None, None)
+    assert (_numero(saida, "Criados"), _numero(saida, "Preenchidos")) == (0, 0)
+    assert _numero(saida, "Mudou durante a gravação (não gravado)") == 1
+    assert erro.returncode == 2
+    assert not AuditLog.objects.filter(model_name="DATRegistro", action=AuditLog.Action.UPDATE).exists()
+
+
 def test_corrida_na_criacao_desfaz_so_aquele_registro_e_o_resto_e_gravado(cenario):
     """A unique do banco recusa a segunda criação do mesmo trio: o savepoint desfaz só essa, não a transação."""
     c = cenario
@@ -676,6 +702,31 @@ def test_o_aviso_do_split_cita_um_comando_que_existe(cenario):
         citados = set(re.findall(r"split_dat_registros\w*", saida))
         assert citados == {COMANDO_DO_SPLIT}, citados  # nem o nome do serviço, nem outro
     assert COMANDO_DO_SPLIT in get_commands()
+
+
+def test_o_pare_manda_rodar_o_split_primeiro_com_dry_run_e_so_gravar_com_backup_e_ok(cenario):
+    """O split GRAVA por padrão e não deixa AuditLog: o aviso não pode mandar "rode o split" sem a ressalva."""
+    c = cenario
+    _registro(c, "mun_a", "proj", ano=None)
+    _compra(c, "mun_a", "proj", 40, ano=2026)
+    pare = next(linha for linha in _roda().splitlines() if linha.startswith("PARE"))
+    assert f"{COMANDO_DO_SPLIT} --dry-run" in pare
+    assert "backup do dia" in pare
+    assert "OK de Matheus" in pare
+
+
+def test_o_dry_run_do_split_nao_grava(cenario):
+    """O `--dry-run` que o aviso manda usar existe no comando do split e não grava nada."""
+    c = cenario
+    plano = _registro(c, "mun_a", "proj", ano=None, aluno_qtde=30)
+    _compra(c, "mun_a", "proj", 40, ano=2026)
+    _compra(c, "mun_a", "proj", 15, ano=2027, data_compra=date(2027, 2, 1))
+    out = StringIO()
+    call_command(COMANDO_DO_SPLIT, "--dry-run", stdout=out)
+    assert "DRY-RUN" in out.getvalue()
+    plano.refresh_from_db()
+    assert (plano.ano, plano.aluno_qtde) == (None, 30)  # sem --dry-run ele iria para 2026
+    assert DATRegistro.objects.count() == 1  # e criaria o de 2027
 
 
 def test_aviso_do_split_sai_antes_da_primeira_gravacao_e_uma_vez_so(cenario):

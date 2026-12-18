@@ -167,7 +167,7 @@ Authorization: Bearer <PONTE_DFF_TOKEN ou PONTE_PLANILHA_TOKEN>
   que libera evento, então "aparece no DFF/FRV" e "pode ter evento" não se separam. Compra sem ano de uso ou sem
   código de produto também conta.
 - **Não filtra `Municipio.ativo`.** Município inativo com compra aparece nesta lista, mas não no formulário de evento,
-  que só oferece município ativo (`views_lookup.py`). Para tirá-lo das duas, desative a compra.
+  que só oferece município ativo (`views_lookup.py`). Para tirá-lo das duas, a compra teria de ficar inativa; a tela de Compras não tem botão para isso, só a API.
 - **Um item por município**, sem repetir, em ordem de `UF` e depois `nome`. O nome é o do cadastro em
   **MAIÚSCULAS, com acento** (`nome.upper()`: "Teotônio Vilela" sai "TEOTÔNIO VILELA"), como na aba COMPRAS e na
   ponte da agenda. O DFF grava o nome como recebe: "Acopiara" ao lado do "ACOPIARA" já gravado viraria outro
@@ -189,7 +189,7 @@ Cada uma diz **quem** leu, e dá para trocar uma sem derrubar a outra:
 | Consumidor | Variável | `quem` na trilha |
 |---|---|---|
 | DFF | `PONTE_DFF_TOKEN` | `dff` |
-| FRV | `PONTE_PLANILHA_TOKEN` (o FRV é do mesmo Apps Script e já guarda essa senha) | `projeto.planilha` |
+| FRV | `PONTE_PLANILHA_TOKEN` (o FRV é do mesmo Apps Script; a variável não existia em produção em 18/12 e precisa ser criada) | `projeto.planilha` |
 
 A senha do DFF **nunca** abre a agenda, que devolve CPF: a agenda só confere a `PONTE_PLANILHA_TOKEN`. Por isso
 **os valores têm de ser diferentes**: com as duas iguais, a senha do DFF abriria a agenda. O sistema não recusa,

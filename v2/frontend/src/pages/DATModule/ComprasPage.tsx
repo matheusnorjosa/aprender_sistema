@@ -1055,7 +1055,7 @@ export default function ComprasPage(): JSX.Element {
                   name="conta_para_codigos"
                   label="Conta para códigos"
                   valuePropName="checked"
-                  extra="Marque Não para kits que não geram chave de inscrição na Formar, como os kits Avaliar da Gestão Escolar."
+                  extra="Marque Não para kits que não geram chave de inscrição na Formar, como os kits Avaliar da Gestão Escolar. Não tira só das chaves: alunos e professores do registro continuam somando."
                 >
                   <Switch checkedChildren="Sim" unCheckedChildren="Não" />
                 </Form.Item>

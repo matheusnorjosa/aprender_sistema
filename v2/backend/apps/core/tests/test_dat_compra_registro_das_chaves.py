@@ -21,6 +21,7 @@ from decimal import Decimal
 
 from django.db import connection, models
 from django.db.migrations import AddField, RunPython
+from django.db.models import Q
 from rest_framework import status
 
 import pytest
@@ -356,6 +357,17 @@ class TrilhaDaCompraTests(_Base):
         assert "registro_criado_id" not in log.details
         assert log.details["quantidade"] == 5
 
+    def test_a_consulta_da_spec_acha_o_create_do_registro_criado_pelo_post(self):
+        """O POST grava só o log da compra (com `registro_criado_id`); a consulta da dat.spec une as três origens."""
+        self.client.post(COMPRAS_URL, self._payload(), format="json")
+        registro = self._registros().get()
+        achados = AuditLog.objects.filter(action=AuditLog.Action.CREATE).filter(
+            Q(model_name="DATRegistro", details__registro_id=registro.id)
+            | Q(model_name="DATCompra", details__registro_criado_id=registro.id)
+        )
+        assert [log.model_name for log in achados] == ["DATCompra"]
+        assert not AuditLog.objects.filter(model_name="DATRegistro").exists()  # nenhum segundo log
+
     def test_apagar_grava_auditlog_delete_com_ids_da_compra_apagada(self):
         r = self.client.post(COMPRAS_URL, self._payload(tipo="Professor", quantidade=12), format="json")
         compra_id = r.data["id"]
@@ -490,6 +502,24 @@ class TrilhaDoRegistroCriadoPelaEdicaoTests(_Base):
             "municipio_id": self.municipio.id,
             "projeto_id": self.proj.id,
             "ano": 2027,
+            "origem": "tela_compras",
+        }
+
+    def test_editar_so_a_quantidade_de_compra_do_orm_cria_o_registro_e_grava_a_trilha(self):
+        """A compra veio da carga (sem registro do par): qualquer edição pela tela cria o registro, mesmo só a quantidade."""
+        compra = self._compra(quantidade=30)
+        r = self.client.patch(f"{COMPRAS_URL}{compra.id}/", {"quantidade": 31}, format="json")
+        assert r.status_code == status.HTTP_200_OK, f"recusou: {r.data}"
+        reg = self._registros().get()
+        assert (reg.numeros_da_compra, reg.aluno_qtde, reg.created_by_id) == (True, 31, self.dat_user.id)
+        log = AuditLog.objects.get(model_name="DATRegistro", action=AuditLog.Action.CREATE)
+        assert log.usuario_id == self.dat_user.id
+        assert log.details == {
+            "registro_id": reg.id,
+            "dat_compra_id": compra.id,
+            "municipio_id": self.municipio.id,
+            "projeto_id": self.proj.id,
+            "ano": 2026,
             "origem": "tela_compras",
         }
 

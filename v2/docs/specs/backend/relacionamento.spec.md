@@ -46,6 +46,7 @@ Funções. Nenhum grupo dá acesso.
 | PATCH `/api/relacionamento/demandas/{id}/` | escrita | muda a situação e corrige; responde o detalhe |
 | POST `/api/relacionamento/demandas/{id}/encaminhamentos/` `{texto}` | escrita | responde o encaminhamento criado |
 | GET `/api/relacionamento/demandas/resumo/` | leitura | `em_aberto`, `prazo_vencido`, `insatisfacoes_em_aberto`, `concluidas_30_dias` |
+| GET `/api/relacionamento/demandas/relatorio/?mes=AAAA-MM` | leitura | o relatório mensal (seção abaixo); `mes` é obrigatório |
 | GET `/api/relacionamento/categorias/` | leitura | paginada, ordem alfabética, com `total_demandas` |
 | POST `/api/relacionamento/categorias/`, PATCH `/api/relacionamento/categorias/{id}/` `{nome, ativa}` | escrita | |
 
@@ -105,6 +106,31 @@ Sobre todas as demandas (os filtros da lista não se aplicam), com o dia de Fort
 - prazo vencido: em aberto com prazo antes de hoje (sem prazo não vence);
 - insatisfações em aberto;
 - concluídas em 30 dias: concluídas com **data do contato** nos últimos 30 dias (não há data de conclusão).
+
+## Relatório mensal
+
+`GET /api/relacionamento/demandas/relatorio/?mes=AAAA-MM`: o que o Relacionamento leva primeiro à Diretoria.
+Lê quem lê as demandas (`access_demandas_municipio`, a Diretoria inclusive). `mes` falta ou não é `AAAA-MM`: 400
+(`Informe o mês no formato AAAA-MM.` / `Use o formato AAAA-MM.`); só valem os anos de 2000 a 2100. Os filtros da
+lista não se aplicam, e `2026-1` vale como `2026-01` (a resposta traz `mes` normalizado).
+
+**Conta pela data do contato** (`data_contato`, um dia, sem fuso), como o filtro `mes` e os indicadores: não há
+data de conclusão, então uma demanda concluída em dezembro com contato em novembro conta em novembro. Situação
+não entra na conta. O mês anterior é o mês-calendário anterior (janeiro compara com dezembro do ano anterior).
+
+| Campo | Conteúdo |
+|---|---|
+| `mes`, `mes_anterior` | `AAAA-MM` |
+| `total`, `total_mes_anterior` | demandas de cada mês |
+| `por_tipo` | `{SATISFACAO, INSATISFACAO, PEDIDO_EXTRA, DUVIDA: {total, total_mes_anterior}}`, sempre os quatro |
+| `por_categoria` | `[{categoria_id, nome, total, total_mes_anterior}]`; sem categoria vira "Sem categoria" (`categoria_id` nulo); a categoria sem demanda no mês entra (total 0) só se teve no anterior; ordem: total, nome |
+| `por_colecao` | `[{colecao_id, nome, total, insatisfacoes}]` do mês, sem as demandas sem coleção |
+| `por_municipio` | os 8 com mais demandas no mês, `[{municipio_id, rotulo "Nome · UF", total, insatisfacoes}]`; empate por nome, UF e id |
+| `por_area` | `[{area, total}]` do mês, só áreas com demanda; cada área da demanda conta uma vez, então a soma pode passar do `total` |
+
+Só contagens e nomes de categoria, coleção e município: nunca descrição, cargo, nome ou observação do contato,
+nem nome de quem registrou (o corpo é igual para quem escreve e para quem só lê). Cinco consultas, qualquer que
+seja o número de demandas. Não há "marcar como enviado à Diretoria": o envio segue fora do sistema.
 
 ## Pontos de atenção
 

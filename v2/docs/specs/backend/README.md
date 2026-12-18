@@ -49,6 +49,7 @@ Django no mesmo compose.
 | [`dev-tools.spec.md`](./dev-tools.spec.md) | catálogo de seeds (CP-08) | `apps/dev_tools/`, `config/settings.py` |
 | [`ponte-planilha.spec.md`](./ponte-planilha.spec.md) | leitura da agenda pelo projeto.planilha (CON-11) | `views_ponte.py`, `services/ponte_planilha.py` |
 | [`relacionamento.spec.md`](./relacionamento.spec.md) | demandas dos municípios e categorias | `views/relacionamento.py`, `models/relacionamento.py` |
+| [`integra-ica.spec.md`](./integra-ica.spec.md) | ICA da Integra: a carteira de municípios e projetos de cada coordenador | `views/ica_carteira.py`, `services/ica_carteira.py`, `models/ica_carteira.py` |
 
 ## Histórico
 

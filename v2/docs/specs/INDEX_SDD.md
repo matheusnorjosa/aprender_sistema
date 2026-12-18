@@ -85,6 +85,7 @@ related: []                   # links a specs/ADRs relacionados
 | [dev-tools.spec.md](./backend/dev-tools.spec.md) | catálogo de seeds (CP-08) | canonical |
 | [ponte-planilha.spec.md](./backend/ponte-planilha.spec.md) | rota de leitura da agenda para o projeto.planilha (CON-11) | canonical |
 | [relacionamento.spec.md](./backend/relacionamento.spec.md) | demandas dos municípios e categorias | canonical |
+| [integra-ica.spec.md](./backend/integra-ica.spec.md) | ICA da Integra: a carteira (município e projeto de cada coordenador, com início e fim) | canonical |
 
 ### `frontend/` — pages, hooks, api clients
 

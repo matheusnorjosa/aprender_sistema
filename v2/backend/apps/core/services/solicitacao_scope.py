@@ -370,7 +370,14 @@ def _publish_tier(user: Any) -> tuple[bool, frozenset[int], frozenset[int]]:
     apoio = (
         frozenset(_gerencias_de_apoio(user)) if user_has_any_perm(user, "publish_setor_solicitacao") else frozenset()
     )
-    return False, apoio, frozenset(gerencias_com_capacidade(user.pk, CAPACIDADE_SEM_PROJETO))
+    # A consulta por setor só roda para quem tem a capacidade (as capacidades já vêm do cache da requisição): a lista
+    # de quem não cria evento sem projeto não ganha consulta.
+    criadora = (
+        frozenset(gerencias_com_capacidade(user.pk, CAPACIDADE_SEM_PROJETO))
+        if user_has_any_perm(user, CAPACIDADE_SEM_PROJETO)
+        else frozenset()
+    )
+    return False, apoio, criadora
 
 
 def scope_publishable_solicitacoes(qs: QuerySet, user: Any) -> QuerySet:

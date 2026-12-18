@@ -43,6 +43,7 @@ from apps.core.serializers.usuario import ChangePasswordSerializer
 from apps.core.services.audit import registrar_auditoria
 from apps.core.services.lgpd_export_service import build_lgpd_export_data, export_counts
 from apps.core.services.solicitacao_projetos import q_tem_projeto
+from apps.core.services.solicitacao_reenvio import reprovadas_por_pessoa
 from apps.core.services.solicitacao_scope import EscritaEmSolicitacao, q_das_proprias, scope_meus_eventos
 from apps.core.utils.net import get_client_ip
 
@@ -129,10 +130,14 @@ class MeEventsListView(generics.ListAPIView):
 
     def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         pagina = cast("list[Solicitacao]", self.paginate_queryset(self.filter_queryset(self.get_queryset())))
-        contexto = {**self.get_serializer_context(), "acoes": self._acoes(pagina)}
+        # Os motivos das reprovadas por pessoa, uma vez para a página: a lista e as ações leem o mesmo dicionário.
+        motivos = reprovadas_por_pessoa(e.pk for e in pagina if e.status == Solicitacao.Status.REPROVADO)
+        contexto: dict[str, Any] = {**self.get_serializer_context(), "motivos": motivos}
+        # `_reenviadas` vazio: as ações só leem `CAMPOS_DAS_ACOES`, e a marca da reenviada não vai a Meus Eventos.
+        contexto["acoes"] = self._acoes(pagina, {**contexto, "_reprovadas_por_pessoa": motivos, "_reenviadas": {}})
         return self.get_paginated_response(MeEventSerializer(pagina, many=True, context=contexto).data)
 
-    def _acoes(self, pagina: list[Solicitacao]) -> dict[int, dict[str, Any]]:
+    def _acoes(self, pagina: list[Solicitacao], contexto: dict[str, Any]) -> dict[int, dict[str, Any]]:
         """Editar e excluir, só no que a pessoa criou ou em que é a coordenadora responsável.
 
         Quem decide é o servidor, com as mesmas regras da escrita: `pode_editar` é o teste do PATCH
@@ -140,7 +145,7 @@ class MeEventsListView(generics.ListAPIView):
         """
         user = cast(Usuario, self.request.user)
         dela = [e for e in pagina if user.pk in (e.usuario_id, e.coordenador_id)]
-        serializer = SolicitacaoSerializer(dela, many=True, context=self.get_serializer_context())
+        serializer = SolicitacaoSerializer(dela, many=True, context=contexto)
         linhas = cast("list[dict[str, Any]]", serializer.data)
         escrita = EscritaEmSolicitacao(user)
         regra = IsOwnerOrPrivileged()

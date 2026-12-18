@@ -33,7 +33,7 @@ ALLOW_PAYLOAD_INVALID = 400
 
 
 # ============================================================================
-# Snapshot literal — 10 atores × 14 recursos
+# Snapshot literal — 10 atores × 16 recursos
 # ============================================================================
 #
 # REGRA:
@@ -206,6 +206,30 @@ EXPECTED_MATRIX: dict[str, dict[str, int]] = {
     "feedback_leitura": {
         "Superuser": ALLOW,
         "DAT": ALLOW,
+        "Controle": DENY,
+        "Diretoria": DENY,
+        "Gerente": DENY,
+        "Gerente da Superintendência": DENY,
+        "Assistente Administrativo do Controle": DENY,
+        "Coordenador": DENY,
+        "Apoio de Coordenação": DENY,
+        "Formador": DENY,
+    },
+    "relacionamento_leitura": {
+        "Superuser": ALLOW,
+        "DAT": DENY,
+        "Controle": DENY,
+        "Diretoria": ALLOW,
+        "Gerente": DENY,
+        "Gerente da Superintendência": DENY,
+        "Assistente Administrativo do Controle": DENY,
+        "Coordenador": DENY,
+        "Apoio de Coordenação": DENY,
+        "Formador": DENY,
+    },
+    "relacionamento_escrita": {
+        "Superuser": ALLOW_PAYLOAD_INVALID,
+        "DAT": DENY,
         "Controle": DENY,
         "Diretoria": DENY,
         "Gerente": DENY,

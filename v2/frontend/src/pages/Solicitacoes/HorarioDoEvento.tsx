@@ -29,7 +29,11 @@ import { useAvailabilityPreview } from '../../hooks/useAvailabilityPreview';
 import DateTimeRange, { type DateTimeRangeValue } from '../../components/DateTimeRange';
 import CoordenadoresPicker, { type CoordenadorItem } from '../../components/CoordenadoresPicker';
 import FormadoresPicker from '../../components/FormadoresPicker';
-import AvailabilityConflictAlert, { AvisosDeAgenda, ChoqueAConfirmar } from '../../components/AvailabilityConflictAlert';
+import AvailabilityConflictAlert, {
+  AvisosDeAgenda,
+  ChoqueAConfirmar,
+  PendentesDeAprovacao,
+} from '../../components/AvailabilityConflictAlert';
 import logger from '../../utils/logger';
 import type { AlertaDeChoque, BlockedParticipant } from '../../types';
 import {
@@ -92,6 +96,11 @@ export interface HorarioDoEventoHandle {
   focarTitulo: () => void;
   /** O projeto mudou: o Form esquece as pessoas e a resposta de avaliar. */
   limparPessoas: () => void;
+  /**
+   * "Carregar de um evento que já aconteceu": põe estas pessoas no lugar das que estavam, no Form e nos dados.
+   * As respostas sobre o responsável acompanhar e sobre avaliar eram de outras pessoas: saem, e a pessoa responde.
+   */
+  preencherPessoas: (formadores: ParticipantType[], coordenadores: CoordenadorItem[]) => void;
 }
 
 export interface HorarioDoEventoProps {
@@ -283,6 +292,17 @@ export default function HorarioDoEvento({
         pretendeAvaliar: undefined,
         formadorAvaliado: undefined,
       }),
+    preencherPessoas: (formadores, coordenadores) => {
+      // `setFields` põe o valor e tira o erro do campo junto: o Form é quem alimenta as caixas e a conferência.
+      form.setFields([
+        { name: 'formadores', value: formadores, errors: [] },
+        { name: 'coordenadores', value: coordenadores, errors: [] },
+        { name: 'coordenadorAcompanha', value: undefined, errors: [] },
+        { name: 'pretendeAvaliar', value: undefined, errors: [] },
+        { name: 'formadorAvaliado', value: undefined, errors: [] },
+      ]);
+      mudar({ formadores, coordenadores, coordenadorAcompanha: null, pretendeAvaliar: null, formadorAvaliado: null });
+    },
   }));
 
   const preview = useAvailabilityPreview({
@@ -355,6 +375,10 @@ export default function HorarioDoEvento({
   // sempre montada (vazia sem aviso) para o leitor de tela anunciar quando o texto entrar.
   const avisosDaPrevia =
     preview.status === 'ok' || preview.status === 'conflito' ? (preview.avisos ?? []) : [];
+  // Evento pendente de aprovação no mesmo horário: só informa. Fica fora de `barrado` e de `idDaTrava`
+  // (acima): não trava o "Criar" nem pede confirmação.
+  const pendentesDaPrevia =
+    preview.status === 'ok' || preview.status === 'conflito' ? (preview.pendentes ?? []) : [];
 
   const idPerguntaAcompanha = `pergunta-acompanha-${sufixo}`;
   const idPerguntaAvaliar = `pergunta-avaliar-${sufixo}`;
@@ -516,6 +540,7 @@ export default function HorarioDoEvento({
       )}
       <ChoqueAConfirmar alertas={choques} confirmadas={confirmadas} onConfirmar={onConfirmarChoques} id={idChoque} />
       <AvisosDeAgenda avisos={avisosDaPrevia} />
+      <PendentesDeAprovacao pendentes={pendentesDaPrevia} />
       {contextoDoModal}
     </div>
   );

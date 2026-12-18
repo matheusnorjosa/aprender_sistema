@@ -9,7 +9,11 @@
  *   lote vale para a página visível
  * - Botões para preview, aprovar e reprovar
  * - Modal com a prévia do evento no Google Agenda
- * - Confirmação simples para reprovação (sem justificativa obrigatória)
+ * - Reprovar pede o MOTIVO (obrigatório, até 500 caracteres; `ReprovarComMotivoModal`), no individual e no lote: vai
+ *   para o AuditLog e quem pediu o evento o lê em Meus Eventos para corrigir e reenviar (17/12/2026)
+ * - Coluna "Criada em" (`created_at`): a gerência vê quando a solicitação nasceu; "—" no evento do histórico
+ * - A pendente reenviada (reprovada, corrigida e devolvida à fila) leva a etiqueta "Reenviada" e "Ver motivo anterior":
+ *   quem decide de novo lê o último motivo da reprovação (decisão do Projeto, 17/12/2026)
  * - Erro ao aprovar diz quem está bloqueado e por quê; no lote, a tela lista o evento e o
  *   motivo de cada item que não foi decidido
  * - Choque de horário que só avisa (RD-01, 07/12/2026): a linha confirmada leva a Tag com quem
@@ -90,6 +94,7 @@ import AvisoAtualizacaoPausada from '../../components/AvisoAtualizacaoPausada';
 import { TEXTO_DA_TAG } from '../../components/textoDaTag';
 import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../components/ResponsiveTable';
 import { AcoesLinha, larguraAcoesLinha, type AcaoDaLinha } from '../../components/AcoesLinha';
+import ReprovarComMotivoModal from './ReprovarComMotivoModal';
 
 const { Title, Paragraph, Text } = Typography;
 
@@ -221,6 +226,12 @@ export default function ApprovalsPage(): JSX.Element {
   const [selectedRowKeys, setSelectedRowKeys] = useState<Key[]>([]);
   const [batchLoading, setBatchLoading] = useState<boolean>(false);
   const [batchErrors, setBatchErrors] = useState<BatchErrors | null>(null);
+  // A reprovação em curso (individual ou em lote): a caixa do motivo fica aberta até o servidor aceitar.
+  // `aberta` cai ao fechar e a caixa só sai no `aoFechar` (o antd devolve o foco a quem a abriu); depois de reprovar
+  // o botão da linha some, e o foco vai para a lista (`listaRef`, `focarListaRef`).
+  const [reprovando, setReprovando] = useState<{ eventos: Solicitacao[]; lote: boolean; aberta: boolean } | null>(null);
+  const listaRef = useRef<HTMLElement>(null);
+  const focarListaRef = useRef(false);
 
   // Latest-wins: polling, paginação, filtros e ações disparam cargas concorrentes; só a
   // mais recente grava na tela.
@@ -371,6 +382,15 @@ export default function ApprovalsPage(): JSX.Element {
     }
   }, []);
 
+  // O último motivo de quem reprovou, em texto corrido (o servidor limita a 500 caracteres): um diálogo, não a célula.
+  const verMotivoAnterior = useCallback((motivo: string): void => {
+    Modal.info({
+      title: 'Motivo da reprovação anterior',
+      content: <Paragraph className="whitespace-pre-wrap break-words mb-0">{motivo}</Paragraph>,
+      okText: 'Entendi',
+    });
+  }, []);
+
   // A decisão não se desfaz: a confirmação cita o evento e abre com o foco no Cancelar.
   const handleApprove = useCallback((row: Solicitacao): void => {
     const id = row.id;
@@ -430,26 +450,11 @@ export default function ApprovalsPage(): JSX.Element {
     });
   }, [loadData]);
 
+  // A reprovação pede o motivo: a caixa abre aqui e a chamada sai em `confirmarReprovacao`.
   const handleReject = useCallback((row: Solicitacao): void => {
-    const id = row.id;
-    Modal.confirm({
-      title: 'Confirmar reprovação',
-      content: `Reprovar o evento ${rotuloDoEvento(row)}? Esta ação não pode ser desfeita.`,
-      okText: 'Reprovar',
-      okType: 'danger',
-      cancelText: 'Cancelar',
-      autoFocusButton: 'cancel',
-      onOk: async () => {
-        try {
-          await rejectSolicitacao(id);
-          message.success('Solicitação reprovada.');
-          void loadData();
-        } catch (error) {
-          message.error('Erro ao reprovar: ' + (error as Error).message);
-        }
-      },
-    });
-  }, [loadData]);
+    setReprovando({ eventos: [row], lote: false, aberta: true });
+  }, []);
+  const fecharReprovacao = (): void => setReprovando((atual) => atual && { ...atual, aberta: false });
 
   // Lote: cada item não decidido vira uma linha "evento — motivo" acima da tabela. O rótulo
   // do evento sai das linhas visíveis ANTES da recarga (o lote só tem itens da página atual).
@@ -470,10 +475,12 @@ export default function ApprovalsPage(): JSX.Element {
   };
 
   // Lote: a confirmação lista os eventos selecionados (os da página visível).
-  const conteudoDoLote = (): JSX.Element => {
+  const eventosSelecionados = (): Solicitacao[] => {
     const selecionadas = new Set<Key>(selectedRowKeys);
-    const eventos = rows.filter((r) => selecionadas.has(r.id));
-    const resto = selectedRowKeys.length - Math.min(eventos.length, EVENTOS_NA_CONFIRMACAO);
+    return rows.filter((r) => selecionadas.has(r.id));
+  };
+  const conteudoDoLote = (eventos: Solicitacao[]): JSX.Element => {
+    const resto = eventos.length - Math.min(eventos.length, EVENTOS_NA_CONFIRMACAO);
     return (
       <>
         <ul className="pl-5 my-2">
@@ -491,7 +498,7 @@ export default function ApprovalsPage(): JSX.Element {
   const handleBatchApprove = (): void => {
     Modal.confirm({
       title: `Aprovar ${selectedRowKeys.length} solicitação(ões)?`,
-      content: conteudoDoLote(),
+      content: conteudoDoLote(eventosSelecionados()),
       okText: 'Aprovar Todas',
       okType: 'primary',
       cancelText: 'Cancelar',
@@ -572,32 +579,36 @@ export default function ApprovalsPage(): JSX.Element {
   };
 
   const handleBatchReject = (): void => {
-    Modal.confirm({
-      title: `Reprovar ${selectedRowKeys.length} solicitação(ões)?`,
-      content: conteudoDoLote(),
-      okText: 'Reprovar Todas',
-      okType: 'danger',
-      cancelText: 'Cancelar',
-      autoFocusButton: 'cancel',
-      onOk: async () => {
-        try {
-          setBatchLoading(true);
-          const result = await rejectSolicitacoesBatch(selectedRowKeys as ID[]);
+    setReprovando({ eventos: eventosSelecionados(), lote: true, aberta: true });
+  };
 
-          if (result.rejected && result.rejected > 0) {
-            message.success(`${result.rejected} solicitação(ões) reprovada(s)!`);
-          }
-          reportBatchErrors('reprovadas', result.errors);
-
-          setSelectedRowKeys([]);
-          void loadData();
-        } catch (error) {
-          message.error('Erro ao reprovar em lote: ' + (error as Error).message);
-        } finally {
-          setBatchLoading(false);
-        }
-      },
-    });
+  // O motivo chegou: reprova (um ou o lote). O erro do servidor sobe para a caixa, que segue aberta com o texto.
+  // Todo caminho que resolve fecha a caixa: ela só sai de "carregando" se for fechada ou se isto lançar.
+  const confirmarReprovacao = async (motivo: string): Promise<void> => {
+    if (reprovando === null) {
+      fecharReprovacao();
+      return;
+    }
+    const { eventos, lote } = reprovando;
+    if (lote) {
+      const result = await rejectSolicitacoesBatch(eventos.map((e) => e.id), motivo);
+      if (result.rejected && result.rejected > 0) {
+        message.success(`${result.rejected} solicitação(ões) reprovada(s)!`);
+      }
+      reportBatchErrors('reprovadas', result.errors);
+      setSelectedRowKeys([]);
+    } else {
+      const [evento] = eventos;
+      if (evento === undefined) {
+        fecharReprovacao();
+        return;
+      }
+      await rejectSolicitacao(evento.id, motivo);
+      message.success('Solicitação reprovada.');
+    }
+    focarListaRef.current = true;
+    fecharReprovacao();
+    void loadData();
   };
 
   // Configuração de seleção de linhas
@@ -653,6 +664,23 @@ export default function ApprovalsPage(): JSX.Element {
                 {textoDoChoqueConfirmado(record)}
               </Tag>
             )}
+            {/* 17/12/2026: reprovada, corrigida e devolvida à fila; quem decide de novo lê o último motivo */}
+            {record.reenviada === true && (
+              <Tag color="geekblue" className="mt-1" style={{ whiteSpace: 'normal' }}>Reenviada</Tag>
+            )}
+            {record.reenviada === true && record.motivo_reprovacao_anterior ? (
+              // Alvo de 40px de altura, como o "Ver motivo" de Meus Eventos; o texto do motivo vai num diálogo.
+              <div>
+                <Button
+                  type="link"
+                  className="h-10 px-0"
+                  aria-label={`Ver motivo anterior: ${rotuloDoEvento(record)}`}
+                  onClick={() => verMotivoAnterior(record.motivo_reprovacao_anterior ?? '')}
+                >
+                  Ver motivo anterior
+                </Button>
+              </div>
+            ) : null}
             {/* PA-02: quem lê não decide esta; outra pessoa aprovadora decide */}
             {motivo !== null && (
               <Tooltip title="Outra pessoa aprovadora precisa decidir">
@@ -731,6 +759,22 @@ export default function ApprovalsPage(): JSX.Element {
       },
     },
     {
+      // A gerência vê quando a solicitação nasceu. O evento do histórico (dado da virada) não tem data confiável.
+      title: 'Criada em',
+      key: 'created_at',
+      responsive: VISIVEL_A_PARTIR.md,
+      width: 120,
+      render: (_, record) =>
+        record.historico_marcado || !record.created_at ? (
+          <span title="Sem data de criação: evento do histórico">
+            <span aria-hidden="true">—</span>
+            <span className="sr-only">Sem data de criação</span>
+          </span>
+        ) : (
+          <span className="tabular-nums">{formatFortaleza(record.created_at)}</span>
+        ),
+    },
+    {
       title: 'Status',
       dataIndex: 'status',
       key: 'status',
@@ -760,7 +804,7 @@ export default function ApprovalsPage(): JSX.Element {
         return <AcoesLinha acoes={acoes} alvo={rotuloDoEvento(record)} compacto={acoesCompactas} />;
       },
     },
-  ], [handlePreview, handleApprove, handleReject, canApprove, impedimento, acoesCompactas]);
+  ], [handlePreview, handleApprove, handleReject, verMotivoAnterior, canApprove, impedimento, acoesCompactas]);
 
   return (
     <section className="p-3 sm:p-6" aria-labelledby="aprovacoes-title">
@@ -869,7 +913,7 @@ export default function ApprovalsPage(): JSX.Element {
           )}
 
           {/* Tabela */}
-          <section aria-label="Lista de solicitações para aprovação">
+          <section ref={listaRef} tabIndex={-1} aria-label="Lista de solicitações para aprovação">
             <ConfigProvider {...(!temaEscuro && { theme: TEMA_DA_TABELA })}>
               <ResponsiveTable<Solicitacao>
                 {...(rowSelection !== undefined && { rowSelection })}
@@ -895,6 +939,29 @@ export default function ApprovalsPage(): JSX.Element {
           </section>
         </Space>
       </Card>
+
+      {reprovando !== null && (
+        <ReprovarComMotivoModal
+          aberta={reprovando.aberta}
+          titulo={reprovando.lote ? `Reprovar ${reprovando.eventos.length} solicitação(ões)?` : 'Confirmar reprovação'}
+          descricao={
+            reprovando.lote ? (
+              conteudoDoLote(reprovando.eventos)
+            ) : (
+              <Paragraph className="mb-0">
+                {`Reprovar o evento ${reprovando.eventos[0] ? rotuloDoEvento(reprovando.eventos[0]) : ''}? Esta ação não pode ser desfeita.`}
+              </Paragraph>
+            )
+          }
+          onConfirmar={confirmarReprovacao}
+          onCancelar={fecharReprovacao}
+          aoFechar={() => {
+            setReprovando(null);
+            if (focarListaRef.current) listaRef.current?.focus();
+            focarListaRef.current = false;
+          }}
+        />
+      )}
 
       {/* Modal Preview - Visualização Amigável */}
       <Modal

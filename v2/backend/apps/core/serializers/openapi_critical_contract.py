@@ -34,6 +34,8 @@ class MonthlyAvailabilityResponseSerializer(serializers.Serializer):
     people = MonthlyAvailabilityPersonSerializer(many=True)
     cells = serializers.ListField(child=serializers.ListField(child=serializers.CharField(allow_blank=True)))
     details_index = serializers.DictField(child=serializers.ListField(child=serializers.JSONField()))
+    # Células "linha:coluna" com evento pendente de aprovação (só na visão da Superintendência; vazia nas outras).
+    pendentes = serializers.ListField(child=serializers.CharField())
 
 
 class MonthlyAvailabilityErrorResponseSerializer(serializers.Serializer):

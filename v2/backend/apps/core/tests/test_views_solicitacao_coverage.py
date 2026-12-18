@@ -951,7 +951,7 @@ class TestBatchReject:
 
         response = api_client.post(
             "/api/solicitacoes/batch-reject/",
-            {"ids": [sol1.id, sol2.id]},
+            {"ids": [sol1.id, sol2.id], "justificativa": "Motivo de teste."},
             format="json",
         )
 
@@ -1039,7 +1039,7 @@ class TestBatchReject:
 
         response = api_client.post(
             "/api/solicitacoes/batch-reject/",
-            {"ids": [sol_pendente.id, sol_reprovado.id]},
+            {"ids": [sol_pendente.id, sol_reprovado.id], "justificativa": "Motivo de teste."},
             format="json",
         )
 
@@ -1074,7 +1074,7 @@ class TestBatchReject:
 
         response = api_client.post(
             "/api/solicitacoes/batch-reject/",
-            {"ids": [sol.id, 888888]},  # 888888 doesn't exist
+            {"ids": [sol.id, 888888], "justificativa": "Motivo de teste."},  # 888888 doesn't exist
             format="json",
         )
 

@@ -178,6 +178,23 @@ describe('Nova Solicitação — tipo que não exige projeto', { timeout: 30000 
     expect(screen.getByLabelText('Observações')).toBeInTheDocument();
   });
 
+  test('"Carregar de um evento que já aconteceu" some com tipo sem projeto (não há par projeto e município) e volta com o tipo que exige', async () => {
+    renderComo(CRIA_DOS_DOIS);
+    await screen.findByTestId('cb-projeto');
+    const carregar = (): HTMLElement | null => screen.queryByRole('button', { name: 'Carregar de um evento que já aconteceu' });
+    expect(carregar()).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('cb-tipo'));
+    await waitFor(() => expect(screen.queryByTestId('cb-projeto')).not.toBeInTheDocument(), ESPERA);
+    expect(carregar()).not.toBeInTheDocument();
+    expect(screen.queryByText(/Escolha o projeto e o município para ver os eventos/)).not.toBeInTheDocument();
+
+    tipo.atual = COM_PROJETO;
+    fireEvent.click(screen.getByTestId('cb-tipo'));
+    await waitFor(() => expect(screen.getByTestId('cb-projeto')).toBeInTheDocument(), ESPERA);
+    expect(carregar()).toBeInTheDocument();
+  });
+
   test('o município não depende do projeto: habilitado e buscado sem projeto nem marca de compra', async () => {
     renderComo(CRIA_SEM_PROJETO);
     await screen.findByTestId('cb-tipo');

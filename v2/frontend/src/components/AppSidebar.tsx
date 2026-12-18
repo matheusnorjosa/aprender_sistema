@@ -7,6 +7,7 @@ import {
   CarOutlined,
   CheckCircleOutlined,
   CloseOutlined,
+  CommentOutlined,
   FileTextOutlined,
   SafetyOutlined,
   BarChartOutlined,
@@ -62,6 +63,8 @@ const ROUTE_TO_MENU_KEY: Record<string, string> = {
   '/mapa-brasil': 'mapa-brasil',
   // Integra: o prefixo cobre as telas filhas (/integra/ica, /integra/semaforo...).
   '/integra': 'integra',
+  '/relacionamento/demandas': 'relacionamento-demandas',
+  '/relacionamento/categorias': 'relacionamento-categorias',
   '/dat/admin': 'dat-admin',
   '/dat/admin/equipe-gerencia': 'dat-importacoes',
   '/dat/admin/feedbacks': 'dat-feedbacks',
@@ -94,6 +97,8 @@ const MENU_KEY_TO_PARENT: Record<string, string> = {
   'dat-importacoes': 'dat-submenu',
   'dat-registros': 'dat-submenu',
   'dat-feedbacks': 'dat-submenu',
+  'relacionamento-demandas': 'relacionamento-submenu',
+  'relacionamento-categorias': 'relacionamento-submenu',
   'nova-solicitacao': 'solicitacoes-submenu',
   'publicacao-setor': 'solicitacoes-submenu',
 };
@@ -412,6 +417,16 @@ export function AppSidebar({
               <Menu.Item key="integra" icon={<AppstoreOutlined />} onClick={closeAllSubmenus}>
                 <Link to="/integra">Integra</Link>
               </Menu.Item>
+            )}
+
+            {/* Relacionamento (16/12/2026): demandas dos municípios. Quem só lê (Diretoria) não vê Categorias. */}
+            {caps.canAccessDemandasMunicipio && (
+              <SubMenu key="relacionamento-submenu" icon={<CommentOutlined />} title="Relacionamento">
+                <Menu.Item key="relacionamento-demandas"><Link to="/relacionamento/demandas">Demandas</Link></Menu.Item>
+                {caps.canManageDemandasMunicipio && (
+                  <Menu.Item key="relacionamento-categorias"><Link to="/relacionamento/categorias">Categorias</Link></Menu.Item>
+                )}
+              </SubMenu>
             )}
 
             {caps.canManageAdminRegistries && (

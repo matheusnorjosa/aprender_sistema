@@ -142,6 +142,31 @@ describe('MonthlyPage — grade mensal', () => {
     expect(screen.getByLabelText('Gerência')).toHaveValue('7');
   });
 
+  // 17/12/2026: na visão da Superintendência o servidor manda `pendentes` e a chave `pendente` na legenda.
+  test('Superintendência: a bolinha do evento pendente chega às grades, com a legenda e o detalhe', async () => {
+    vi.mocked(getMonthlyAvailability).mockResolvedValue({
+      days: [1, 2, 3],
+      legend: { E: '1 evento', pendente: 'Pendente de aprovação' },
+      people: [{ id: 1, name: 'Ana Formadora' }],
+      cells: [['E', '', '']],
+      details_index: {
+        '0:0': [{ tipo_item: 'evento', id: 5, municipio: 'Crato', tipo: 'Formação', data: '2026-12-01', inicio: '08:00', fim: '12:00' }],
+        '0:1': [{ tipo_item: 'evento', id: 6, municipio: 'Sobral', tipo: 'Formação', data: '2026-12-02', inicio: '08:00', fim: '12:00', pendente: true }],
+      },
+      pendentes: ['0:1'],
+    } as never);
+    render(<MonthlyPage />);
+
+    const botoes = await screen.findAllByRole('button', { name: /^Pendente de aprovação: Ana Formadora, dia 2$/ }, ESPERA);
+    expect(botoes).toHaveLength(2); // uma por grade (Formadores e Coordenadores), as duas leem a mesma resposta
+    expect(screen.getAllByText('Pendente de aprovação').length).toBeGreaterThan(0); // a legenda
+
+    fireEvent.click(botoes[0] as HTMLElement);
+    const gaveta = await screen.findByRole('dialog');
+    expect(within(gaveta).getByText('Pendente de aprovação')).toBeInTheDocument();
+    expect(within(gaveta).getByText('Sobral')).toBeInTheDocument();
+  });
+
   // Liberação 2026-10: a atualização automática não desmonta as grades nem pisca.
   test('atualização em segundo plano mantém as duas grades na tela, sem "Carregando..."', async () => {
     await renderEDeixarResolver();

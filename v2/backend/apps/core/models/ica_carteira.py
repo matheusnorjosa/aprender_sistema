@@ -3,7 +3,8 @@ AS v2 — ICA: a carteira (ICA-3a, 18/12/2026).
 
 `CarteiraVinculo` diz quem cuida de qual município e projeto, com início e fim. É a futura fonte única da carteira
 (decisões de Matheus de 18/12: tabela nova, só dela, que nasce vazia e é digitada pela tela em 2027, sem importação).
-Não se apaga: encerra-se (`valid_to`). As cinco FK são PROTECT. A regra de sobreposição mora em
+Não se apaga: encerra-se (`valid_to`) e, se foi digitado errado, anula-se (`anulado_em`). As cinco FK são PROTECT (e a
+de quem anulou também). A regra de sobreposição e a marca de co-liderança (calculada, sem coluna) moram em
 `services/ica_carteira.py`. Spec: `docs/specs/backend/integra-ica.spec.md`.
 Type-checked with Pyright (strict mode).
 """
@@ -30,8 +31,6 @@ class CarteiraVinculo(models.Model):
     )
     valid_from = models.DateField(default=timezone.localdate, verbose_name="Início (inclusive)")
     valid_to = models.DateField(null=True, blank=True, verbose_name="Fim (inclusive; vazio = aberto)")
-    # Marca explícita de que outro coordenador cuida do mesmo município e projeto ao mesmo tempo.
-    co_lideranca = models.BooleanField(default=False, verbose_name="Co-liderança")
     criado_por = models.ForeignKey(  # type: ignore[misc]
         "core.Usuario", on_delete=models.PROTECT, related_name="carteira_vinculos_criados", verbose_name="Criado por"
     )
@@ -42,6 +41,16 @@ class CarteiraVinculo(models.Model):
         blank=True,
         related_name="carteira_vinculos_encerrados",
         verbose_name="Encerrado por",
+    )
+    # Vínculo digitado errado: fica gravado e não conta em nada (vigência, sobreposição, co-liderança, cálculo).
+    anulado_em = models.DateTimeField(null=True, blank=True, verbose_name="Anulado em")
+    anulado_por = models.ForeignKey(  # type: ignore[misc]
+        "core.Usuario",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="carteira_vinculos_anulados",
+        verbose_name="Anulado por",
     )
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="Criado em")
     updated_at = models.DateTimeField(auto_now=True, verbose_name="Alterado em")
@@ -54,11 +63,11 @@ class CarteiraVinculo(models.Model):
                 condition=models.Q(valid_to__isnull=True) | models.Q(valid_to__gte=models.F("valid_from")),
                 name="carteira_vinculo_janela_valida",
             ),
-            # Um só vínculo aberto por coordenador, município e projeto. Janelas fechadas que se cruzam não têm
+            # Um só vínculo aberto (e não anulado) por coordenador, município e projeto. Janelas fechadas que se cruzam não têm
             # constraint no banco (seria ExclusionConstraint, que pede btree_gist): quem recusa é o serviço.
             models.UniqueConstraint(
                 fields=["coordenador", "municipio", "projeto"],
-                condition=models.Q(valid_to__isnull=True),
+                condition=models.Q(valid_to__isnull=True, anulado_em__isnull=True),
                 name="carteira_vinculo_aberto_unico",
             ),
         ]

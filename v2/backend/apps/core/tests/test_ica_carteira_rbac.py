@@ -153,12 +153,17 @@ ROTAS = (
     ("get", lambda v: URL, lambda v: None, 200),
     ("post", lambda v: URL, _corpo_de_criacao, 201),
     ("post", lambda v: f"{URL}{v.pk}/encerrar/", lambda v: {}, 200),
+    ("post", lambda v: f"{URL}{v.pk}/anular/", lambda v: {}, 200),
 )
 
 
 def _estado() -> tuple[Any, ...]:
     return (
-        list(CarteiraVinculo.objects.order_by("pk").values_list("pk", "valid_to", "encerrado_por_id", "co_lideranca")),
+        list(
+            CarteiraVinculo.objects.order_by("pk").values_list(
+                "pk", "valid_to", "encerrado_por_id", "anulado_em", "anulado_por_id"
+            )
+        ),
         AuditLog.objects.count(),
     )
 
@@ -234,12 +239,26 @@ def test_nao_ha_put_patch_nem_delete(metodo: str, caminho: str, vinculo):
     assert _estado() == antes
 
 
-def test_encerrar_so_aceita_post(vinculo):
+@pytest.mark.parametrize("ator", ["gerente_da_superintendencia", "dat", "sem_vinculo"])
+@pytest.mark.parametrize("metodo", ["put", "patch", "delete"])
+def test_put_patch_e_delete_de_quem_nao_tem_a_policy_nao_mudam_nada(ator: str, metodo: str, vinculo):
+    """Na lista a permissão vem antes do método (403); no detalhe não há rota (404)."""
+    cliente = _cliente(SEM_ACESSO[ator]())
+    antes = _estado()
+
+    for url, esperado in ((URL, 403), (f"{URL}{vinculo.pk}/", 404)):
+        resposta = getattr(cliente, metodo)(url, {"valid_to": "2030-01-01"}, format="json")
+        assert resposta.status_code == esperado
+    assert _estado() == antes
+
+
+@pytest.mark.parametrize("acao", ["encerrar", "anular"])
+def test_encerrar_e_anular_so_aceitam_post(acao: str, vinculo):
     cliente = _cliente(ESCREVEM["superusuario"]())
 
-    assert cliente.get(f"{URL}{vinculo.pk}/encerrar/").status_code == 405
-    assert cliente.patch(f"{URL}{vinculo.pk}/encerrar/", {}, format="json").status_code == 405
-    assert CarteiraVinculo.objects.get(pk=vinculo.pk).valid_to is None
+    assert cliente.get(f"{URL}{vinculo.pk}/{acao}/").status_code == 405
+    assert cliente.patch(f"{URL}{vinculo.pk}/{acao}/", {}, format="json").status_code == 405
+    assert CarteiraVinculo.objects.filter(pk=vinculo.pk, valid_to=None, anulado_em=None).exists()
 
 
 def test_a_carteira_nao_muda_quem_abre_o_plano_anual():
@@ -248,10 +267,55 @@ def test_a_carteira_nao_muda_quem_abre_o_plano_anual():
 
     assert spe.get(URL).status_code == 200
     assert spe.get("/api/dat/plano-formacoes/").status_code == 403
-    assert _cliente(_com_pacote(com_pacote_do_dat)).get(URL).status_code == 403
+    dat = _cliente(_com_pacote(com_pacote_do_dat))
+    assert dat.get("/api/dat/plano-formacoes/").status_code == 200  # controle positivo: a rota abre para ele
+    assert dat.get(URL).status_code == 403
 
 
 def test_nenhuma_policy_nova_a_carteira_usa_a_dos_pesos():
     from apps.core.views.ica_carteira import CarteiraViewSet
 
     assert [classe.policy for classe in CarteiraViewSet.permission_classes] == [PESOS]
+
+
+# ----------------------------------------------------------------------------
+# A trilha de auditoria não entrega a carteira a quem só lê o AuditLog
+# ----------------------------------------------------------------------------
+
+
+def _escrever_e_ler_a_carteira() -> None:
+    """Cria, lê, encerra e anula pela API, como a SPE: deixa os quatro tipos de registro na trilha."""
+    cliente = _cliente(_spe())
+    corpo = _corpo_de_criacao(CarteiraVinculo())
+    criado = cliente.post(URL, corpo, format="json").json()
+    cliente.get(URL)
+    cliente.post(f"{URL}{criado['id']}/encerrar/", {}, format="json")
+    cliente.post(f"{URL}{criado['id']}/anular/", {}, format="json")
+
+
+def _detalhes_na_api_de_auditoria(usuario: Usuario) -> list[dict[str, Any]]:
+    resposta = _cliente(usuario).get("/api/audit-logs/", {"model_name": "CarteiraVinculo"})
+    assert resposta.status_code == 200, resposta.content
+    return [linha["details"] for linha in resposta.json()["results"]]
+
+
+@pytest.mark.parametrize("pacote", [com_pacote_do_dat, com_pacote_do_controle], ids=["dat", "controle"])
+def test_dat_e_controle_veem_no_auditlog_so_o_id_e_a_contagem(pacote):
+    _escrever_e_ler_a_carteira()
+
+    detalhes = _detalhes_na_api_de_auditoria(_com_pacote(pacote))
+
+    assert len(detalhes) == 4
+    chaves = {chave for d in detalhes for chave in d}
+    assert chaves <= {"vinculo_id", "campos", "rota", "data", "quantidade"}
+    assert {d.get("quantidade") for d in detalhes if "rota" in d} == {1}  # a leitura guarda quantos, não quais
+
+
+def test_o_superusuario_continua_vendo_a_trilha_inteira_no_auditlog():
+    _escrever_e_ler_a_carteira()
+
+    detalhes = _detalhes_na_api_de_auditoria(UsuarioFactory(superuser=True))
+
+    criacao = next(d for d in detalhes if "coordenador" in d)
+    assert {"municipio_id", "projeto_id", "valid_from", "valid_to", "co_lideranca"} <= set(criacao)
+    assert any("antes" in d and "depois" in d for d in detalhes)

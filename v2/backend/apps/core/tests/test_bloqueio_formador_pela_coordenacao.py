@@ -157,11 +157,11 @@ class TestCriar:
         assert AvailabilityBlock.objects.count() == 0
 
     def test_formador_inativo_da_propria_gerencia_nao_recebe_bloqueio_novo(self, coordenadora, formador):
+        """Conta desativada está fora do alcance da coordenação: a regra recusa (403), como no editar e no apagar."""
         formador.is_active = False
         formador.save()
         resposta = _cliente(coordenadora).post(URL, _payload(formador.id), format="json")
-        assert resposta.status_code == 400
-        assert "usuario_id" in str(resposta.data)
+        assert resposta.status_code == 403
         assert AvailabilityBlock.objects.count() == 0
 
     def test_recusa_colega_coordenador_e_gerente(self, coordenadora, gerencia):
@@ -252,6 +252,27 @@ class TestEditarEApagar:
         assert cliente.patch(f"{URL}{bloco.id}/", {"motivo": "Invasão"}, format="json").status_code == 404
         assert cliente.delete(f"{URL}{bloco.id}/").status_code == 404
         assert AvailabilityBlock.objects.filter(pk=bloco.pk, motivo="Do dono").exists()
+
+    @pytest.mark.parametrize("quem", ["coordenadora", "gerente"])
+    def test_formador_inativo_nao_tem_bloqueio_editado_nem_apagado_pela_coordenacao(self, quem, formador, request):
+        """Alinhado ao criar: conta desativada fica fora do alcance (404, nem a existência aparece)."""
+        ator = request.getfixturevalue(quem)
+        bloco = _bloqueio(formador)
+        formador.is_active = False
+        formador.save()
+
+        cliente = _cliente(ator)
+        assert cliente.patch(f"{URL}{bloco.id}/", {"motivo": "Invasão"}, format="json").status_code == 404
+        assert cliente.delete(f"{URL}{bloco.id}/").status_code == 404
+        assert AvailabilityBlock.objects.filter(pk=bloco.pk, motivo="Do dono").exists()
+        assert not AuditLog.objects.filter(action__startswith="DELEGATE_BLOCK").exists()
+
+    def test_formador_inativo_segue_com_a_regra_de_antes_para_superusuario(self, formador):
+        """A regra dos outros papéis não muda: o superusuário ainda apaga o bloqueio de conta desativada."""
+        bloco = _bloqueio(formador)
+        formador.is_active = False
+        formador.save()
+        assert _cliente(UsuarioFactory(superuser=True)).delete(f"{URL}{bloco.id}/").status_code == 204
 
     def test_vinculo_vencido_da_coordenadora_perde_o_acesso(self, gerencia, formador):
         vencida = _pessoa("COORDENADOR", gerencia, valid_to=timezone.localdate() - timedelta(days=1))
@@ -359,7 +380,7 @@ class TestMedicaoDoQueOSaveAcrescenta:
     Cenário fictício, por gerência (são duas): 1 gerente, 2 coordenadoras, 1 apoio, 1 equipe, 2 formadores
     ativos e vigentes, 1 formador com vínculo vencido e 1 formador inativo. A diferença entre o gate novo e o
     antigo (sem alvo) tem de ser exatamente (GERENTE ou COORDENADOR da gerência) x (formador ativo e vigente
-    da MESMA gerência): nada de Apoio, Equipe, formador vencido nem de outra gerência.
+    da MESMA gerência): nada de Apoio, Equipe, formador vencido, conta desativada nem de outra gerência.
     """
 
     def test_o_save_acrescenta_so_gerente_e_coordenador_x_formador_da_mesma_gerencia(self):
@@ -377,12 +398,61 @@ class TestMedicaoDoQueOSaveAcrescenta:
             esperado |= {(d.id, f.id) for d, f in product(decisores, formadores)}
 
         antes = {(a.id, b.id) for a, b in product(pessoas, pessoas) if user_can_delegate_availability_block(a)}
+        # Sem filtro de `is_active` aqui de propósito: a conta desativada tem de ficar fora pela própria regra.
         depois = {
             (a.id, b.id)
             for a, b in product(pessoas, pessoas)
-            if a.id != b.id and b.is_active and user_can_delegate_availability_block(a, b)
+            if a.id != b.id and user_can_delegate_availability_block(a, b)
         }
 
         assert antes == set()  # sem alvo, ninguém desse cenário delegava (o gate de antes)
         assert depois == esperado
         assert len(depois) == 2 * 3 * 2  # 2 gerências x (1 gerente + 2 coordenadoras) x 2 formadores
+
+
+class TestPessoaComDoisPapeisNaMesmaGerencia:
+    """Consequência aceita da regra literal (decisão do Projeto, 17/12/2026).
+
+    Quem é COORDENADOR ou GERENTE e também FORMADOR vigente na mesma gerência é formador dali, então entra no
+    alcance de qualquer gerente ou coordenadora da gerência (a colega inclusive). Não ganha nada além do que já
+    tinha sobre a própria agenda, que sempre foi livre, e fora da gerência ninguém a alcança.
+    """
+
+    @pytest.mark.parametrize("papel", ["COORDENADOR", "GERENTE"])
+    def test_colega_cria_edita_e_apaga_bloqueio_de_quem_tambem_e_formador(self, papel, coordenadora, gerencia):
+        dupla = _pessoa(papel, gerencia)
+        com_papel(dupla, "FORMADOR", gerencia)
+        cliente = _cliente(coordenadora)
+
+        assert dupla.id in {item["id"] for item in cliente.get(f"{URL}alvos/").data}
+        criado = cliente.post(URL, _payload(dupla.id), format="json")
+        assert criado.status_code == 201, criado.data
+        bloco = AvailabilityBlock.objects.get(pk=criado.data["id"])
+        assert (bloco.usuario_id, bloco.created_by_id) == (dupla.id, coordenadora.id)
+        assert cliente.patch(f"{URL}{bloco.id}/", {"motivo": "Ajustado"}, format="json").status_code == 200
+        assert cliente.delete(f"{URL}{bloco.id}/").status_code == 204
+
+    def test_nao_e_alvo_de_si_mesma_alem_do_que_ja_podia(self, gerencia):
+        dupla = _pessoa("COORDENADOR", gerencia)
+        com_papel(dupla, "FORMADOR", gerencia)
+        cliente = _cliente(dupla)
+
+        assert dupla.id not in {item["id"] for item in cliente.get(f"{URL}alvos/").data}
+        criado = cliente.post(URL, _payload(dupla.id), format="json")  # escolher a si mesma = a própria agenda
+        assert criado.status_code == 201, criado.data
+        bloco = AvailabilityBlock.objects.get(pk=criado.data["id"])
+        assert (bloco.usuario_id, bloco.created_by_id) == (dupla.id, dupla.id)
+        assert cliente.patch(f"{URL}{bloco.id}/", {"motivo": "Meu"}, format="json").status_code == 200
+        assert cliente.delete(f"{URL}{bloco.id}/").status_code == 204
+        assert not AuditLog.objects.filter(action__startswith="DELEGATE_BLOCK").exists()  # nada de delegação
+
+    def test_coordenadora_de_outra_gerencia_nao_alcanca(self, gerencia, outra_gerencia):
+        dupla = _pessoa("COORDENADOR", gerencia)
+        com_papel(dupla, "FORMADOR", gerencia)
+        de_fora = _pessoa("COORDENADOR", outra_gerencia)
+        bloco = _bloqueio(dupla)
+
+        cliente = _cliente(de_fora)
+        assert cliente.post(URL, _payload(dupla.id), format="json").status_code == 403
+        assert cliente.patch(f"{URL}{bloco.id}/", {"motivo": "Invasão"}, format="json").status_code == 404
+        assert cliente.delete(f"{URL}{bloco.id}/").status_code == 404

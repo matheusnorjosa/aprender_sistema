@@ -791,15 +791,17 @@ PAPEIS_QUE_DELEGAM_BLOQUEIO: Final[frozenset[str]] = frozenset({"GERENTE", "COOR
 
 
 def vinculos_de_formador_delegaveis_bloqueio(user: AbstractBaseUser | AnonymousUser | None) -> QuerySet[EquipeGerencia]:
-    """Vínculos FORMADOR vigentes nas gerências onde `user` é GERENTE ou COORDENADOR vigente (e só nelas).
+    """Vínculos FORMADOR vigentes de conta ativa, nas gerências onde `user` é GERENTE ou COORDENADOR vigente.
 
     SSOT do alcance da delegação por gerência: a policy, o queryset de editar/apagar e o seletor de alvos
-    (`alvos`) partem daqui, então não divergem.
+    (`alvos`) partem daqui, então não divergem. Conta desativada fica fora para criar, editar e apagar.
+    Quem tem os dois papéis na mesma gerência (COORDENADOR ou GERENTE e também FORMADOR) entra no alcance de
+    qualquer gerente ou coordenadora dali: consequência aceita da regra literal (decisão do Projeto, 17/12/2026).
     """
     if not user or not getattr(user, "is_authenticated", False):
         return EquipeGerencia.objects.none()
     gerencias = EquipeGerencia.gerencias_com_papel(user, PAPEIS_QUE_DELEGAM_BLOQUEIO)
-    return EquipeGerencia.vigentes_em().filter(papel="FORMADOR", gerencia_id__in=gerencias)
+    return EquipeGerencia.vigentes_em().filter(papel="FORMADOR", gerencia_id__in=gerencias, usuario__is_active=True)
 
 
 def user_can_delegate_availability_block(user: AbstractBaseUser | AnonymousUser | None, alvo: Any = None) -> bool:
@@ -812,8 +814,8 @@ def user_can_delegate_availability_block(user: AbstractBaseUser | AnonymousUser 
     - `operate_preagenda` (Controle, pelo grupo ou pelo pacote do perfil CONTROLE), qualquer alvo
     - `manage_admin_registries` (DAT, pelo grupo ou pelo pacote do ADMIN_OPERACIONAL), qualquer alvo
     - GERENTE ou COORDENADOR vigente (decisão do Projeto, 17/12/2026), só para `alvo` (usuário ou id) com vínculo
-      FORMADOR vigente numa gerência onde tem um desses papéis (`vinculos_de_formador_delegaveis_bloqueio`).
-      Sem `alvo` → False.
+      FORMADOR vigente e conta ativa numa gerência onde tem um desses papéis
+      (`vinculos_de_formador_delegaveis_bloqueio`). Sem `alvo` → False.
 
     Antes do PR 8 a base era o par Controle × Assistente Administrativo: a função saiu da regra
     (o cargo não dá poder) e o Controle puro passou a delegar (O8-7). Demais (Apoio, Equipe, Formador) → False.

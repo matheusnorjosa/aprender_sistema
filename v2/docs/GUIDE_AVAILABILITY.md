@@ -161,8 +161,9 @@ aplicado em `get_queryset`, invariante travado por `test_availability_privileged
 superuser, o Controle (`operate_preagenda`) e o DAT (`manage_admin_registries`) criem bloqueio **em nome de** um Formador
 e editem ou apaguem bloqueio alheio (`AvailabilityBlockViewSet._assert_can_mutate`).
 Desde a decisão do Projeto, 17/12/2026, a GERENTE e a COORDENADORA vigentes também: só para quem tem
-vínculo FORMADOR vigente numa gerência onde elas têm um desses papéis (Apoio e Equipe não; formador de outra gerência
-é recusado). Na tela de Bloqueios, quem delega vê o campo "Quem será bloqueado" (`GET /api/availability-blocks/alvos/`);
+vínculo FORMADOR vigente e conta ativa numa gerência onde elas têm um desses papéis (Apoio e Equipe não; formador de
+outra gerência e conta desativada são recusados). Quem é COORDENADOR ou GERENTE e também FORMADOR na mesma gerência
+entra no alcance de qualquer gerente ou coordenadora dali, a colega inclusive. Na tela de Bloqueios, quem delega vê o campo "Quem será bloqueado" (`GET /api/availability-blocks/alvos/`);
 em branco vale a própria agenda.
 Cada operação registra `AuditLog`: `DELEGATE_BLOCK_CREATE`, `DELEGATE_BLOCK_UPDATE` ou `DELEGATE_BLOCK_DELETE`.
 

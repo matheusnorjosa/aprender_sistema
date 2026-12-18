@@ -386,8 +386,10 @@ Delegação: enviar `usuario_id` diferente do próprio no POST exige
 `user_can_delegate_availability_block(usuario, alvo)` e o alvo precisa ser Formador ativo —
 caso contrário 403/400 (`AvailabilityBlockViewSet.perform_create`, `views_availability.py`).
 Quem pode (decisão do Projeto, 17/12/2026): superusuário, Controle e DAT, para qualquer formador; GERENTE e COORDENADOR
-vigentes, só para quem tem vínculo FORMADOR vigente numa gerência onde têm um desses papéis. Apoio e Equipe
-não. Id inexistente e formador de outra gerência dão o mesmo 403 (sem oráculo de existência).
+vigentes, só para quem tem vínculo FORMADOR vigente e conta ativa numa gerência onde têm um desses papéis. Apoio e
+Equipe não. Id inexistente, formador de outra gerência e conta desativada dão o mesmo 403 (sem oráculo de
+existência); editar ou apagar o bloqueio deles dá 404. Quem é COORDENADOR ou GERENTE e também FORMADOR na mesma
+gerência entra no alcance de qualquer gerente ou coordenadora dali, a colega inclusive.
 Editar ou apagar bloqueio de terceiro exige o mesmo gate (`_assert_can_mutate`) e grava
 `AuditLog` `DELEGATE_BLOCK_UPDATE` / `DELEGATE_BLOCK_DELETE` (`perform_update` / `perform_destroy`);
 os três registros levam `delegated: true`, quem fez (`usuario`) e em nome de quem (`target_formador_id`/`target_user_id`).

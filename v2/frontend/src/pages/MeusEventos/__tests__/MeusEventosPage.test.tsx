@@ -71,15 +71,12 @@ describe('MeusEventosPage', () => {
     expect(await screen.findByRole('heading', { name: /meus eventos/i })).toBeInTheDocument();
   });
 
-  // Lista única (14/12/2026).
-  test('explica o que a lista junta', async () => {
+  // Sem frase sob o título (pedido de Matheus, 18/12/2026).
+  test('não mostra frase explicativa sob o título', async () => {
     getMyEventsMock.mockResolvedValueOnce(makePage([]));
     renderPage();
-    expect(
-      await screen.findByText(
-        'Os eventos que você criou, os em que é responsável ou participa e os do setor que você acompanha.'
-      )
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /meus eventos/i })).toBeInTheDocument();
+    expect(screen.queryByText(/os eventos que você criou/i)).not.toBeInTheDocument();
   });
 
   test('exibe eventos retornados pela API com municipio, projeto e formadores', async () => {

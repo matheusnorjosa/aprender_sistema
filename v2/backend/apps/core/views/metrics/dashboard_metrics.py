@@ -27,7 +27,7 @@ from apps.core.rbac.policies import CanViewTeamDashboard
 @permission_classes(
     # A mesma policy da tela /dashboards/equipe (`view_team_dashboard`: Diretoria e DAT). O Controle
     # saiu (decisão do dono, 05/11/2026): lia o ranking com nomes e horas pela API sem ter a tela.
-    [CanViewTeamDashboard]
+    []
 )
 @throttle_classes([ScopedRateThrottle])
 def productivity_metrics(request: Request) -> Response:

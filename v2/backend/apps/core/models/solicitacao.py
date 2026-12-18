@@ -287,6 +287,10 @@ class Solicitacao(models.Model):
         blank=True,
         help_text="SHA1 do payload aplicado no GCal (drift detection)",
     )
+    # Editar evento que está no Google (11/12/2026) não escreve lá: este instante diz que o Google ainda mostra o
+    # conteúdo antigo. Sai quando um envio dá certo ou o evento sai do Google (`mark_gcal`, `desvincular_do_google`).
+    # Não dá para derivar de `updated_at`: falha e pedido de envio também carimbam `gcal_last_sync_at`.
+    gcal_atualizacao_pendente_em = models.DateTimeField(null=True, blank=True, editable=False)
     gcal_pedido = models.CharField(
         max_length=32,
         blank=True,
@@ -464,6 +468,11 @@ class Solicitacao(models.Model):
 
         if meet_link is not None:
             update_fields.append("meet_link")
+
+        # PUBLISHED: o Google tem o conteúdo atual. NONE: o evento saiu de lá. PENDING e ERROR mantêm a marca.
+        if status in (self.GCalStatus.PUBLISHED, self.GCalStatus.NONE):
+            self.gcal_atualizacao_pendente_em = None
+            update_fields.append("gcal_atualizacao_pendente_em")
 
         self.save(update_fields=update_fields)
 

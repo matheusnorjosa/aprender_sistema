@@ -15,7 +15,9 @@ importa se o evento está vivo: `vivo_no_google_sem_aprovacao`, ou `nao_aprovado
 Somam-se, e a mesma linha pode estar em mais de um motivo: `marca_cancelado_diferente` (o título tem a marca de
 cancelado que o sistema e o DFF leem, `titulo_ja_marcado`, e a linha não, ou o contrário), `id_duplicado` (mesmo Event
 ID em mais de uma linha; não é lido), `publicado_sem_event_id`, `sincronizacao_com_erro` e `sincronizacao_pendente`
-(aprovadas, com ou sem Event ID) e `aprovado_futuro_sem_publicar` (só informativo).
+(aprovadas, com ou sem Event ID) e `aprovado_futuro_sem_publicar` (só informativo). O horário diferente de um evento
+editado no sistema que ainda espera quem publica reenviar ao Google (`gcal_atualizacao_pendente_em`) sai como
+`atualizacao_pendente`, também só informativo: é o esperado até o reenvio, não uma divergência.
 
 Código de saída: 0 = nenhuma diferença; 1 = achou diferença; 2 = não deu para conferir (erro de leitura, sincronização
 pendente, nenhum evento lido ou falha geral). Com os dois, vale o 2. Sem a linha "conferir_agenda: conferidos=" na
@@ -70,7 +72,10 @@ DIFERENCAS = (
 # Qualquer um destes faz o código 2 (e o 2 vence o 1).
 NAO_CONCLUSIVOS = ("erro_de_leitura", "sincronizacao_pendente")
 INFORMATIVO = "aprovado_futuro_sem_publicar"
-MOTIVOS = ("horario_igual", *DIFERENCAS, "nao_aprovado_fora_do_google", *NAO_CONCLUSIVOS, INFORMATIVO)
+# Editado no sistema e ainda não reenviado ao Google por quem publica: horário diferente esperado, só informativo.
+ATUALIZACAO_PENDENTE = "atualizacao_pendente"
+INFORMATIVOS = (INFORMATIVO, ATUALIZACAO_PENDENTE)
+MOTIVOS = ("horario_igual", *DIFERENCAS, "nao_aprovado_fora_do_google", *NAO_CONCLUSIVOS, *INFORMATIVOS)
 MAX_IDS = 50
 
 
@@ -125,7 +130,10 @@ def _motivos(evento: dict[str, Any] | None, linha: dict[str, Any], agenda: str) 
         return ["cancelado_no_google"]
     if _organizador_de_fora(evento, agenda):
         return ["fora_da_agenda"]
-    motivos = [_horario(evento, linha["inicio"], linha["fim"])]
+    horario = _horario(evento, linha["inicio"], linha["fim"])
+    if horario == "horario_diferente" and linha.get("gcal_atualizacao_pendente_em") is not None:
+        horario = ATUALIZACAO_PENDENTE
+    motivos = [horario]
     # A mesma definição de título cancelado do sistema e do DFF (no começo ou no fim), não só o nosso prefixo.
     if titulo_ja_marcado(evento.get("summary")) != linha["cancelado_na_agenda"]:
         motivos.append("marca_cancelado_diferente")
@@ -210,7 +218,9 @@ class Command(BaseCommand):
         # Toda linha com Event ID, de qualquer situação: listar aqui os valores de `gcal_status` deixaria um de fora.
         a_conferir = de_hoje.exclude(sem_id).order_by("pk")
         conferidos = 0
-        for linha in a_conferir.values("pk", "external_event_id", "status", "inicio", "fim", "cancelado_na_agenda"):
+        for linha in a_conferir.values(
+            "pk", "external_event_id", "status", "inicio", "fim", "cancelado_na_agenda", "gcal_atualizacao_pendente_em"
+        ):
             pk, event_id = linha["pk"], linha["external_event_id"]
             if event_id in repetidos:
                 ids["id_duplicado"].append(f"s{pk}")
@@ -247,7 +257,7 @@ class Command(BaseCommand):
                 linha_do_resumo += f" [{' '.join(lista[:MAX_IDS])}]"
                 if len(lista) > MAX_IDS:
                     linha_do_resumo += f" e mais {len(lista) - MAX_IDS}"
-            if motivo == INFORMATIVO:
+            if motivo in INFORMATIVOS:
                 linha_do_resumo += " (informativo)"
             out.write(linha_do_resumo)
         if conferidos == 0:

@@ -237,6 +237,7 @@ Superintendência por vínculo, solicitação que não é do fluxo SUPER da Supe
 ```
 ?mine=true                       # só as próprias: criadas e, com a cap de edição, de que é o responsável onde coordena
 ?publishable=true                # só o que o usuário pode publicar no Google Agenda (#1656); use com status=aprovado
+?atualizacao_pendente=true       # no Google com edição ainda não enviada para lá (ver specs/backend/gcal.spec.md)
 ?status=pendente|aprovado|reprovado
 ?status=pending|approved|rejected # aliases em inglês (mapeados)
 ?flow=SUPER|NAO_SUPER            # fluxo do projeto

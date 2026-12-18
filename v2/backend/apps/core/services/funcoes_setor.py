@@ -51,11 +51,15 @@ GERENCIAS_COM_INTEGRA: frozenset[str] = frozenset({"DIRETORIA", "SPE"})
 # A7: publicar no Google só vale no tipo APOIO (`solicitacao_scope`); em outro tipo a prévia mostraria ganho falso.
 PUBLICAR = "publish_setor_solicitacao"
 # A3 (regra estrita): fora destas, toda capacidade é poder administrativo, inclusive painel só de leitura.
+# Eventos sem projeto (17/12/2026): criar evento de tipo sem projeto também é capacidade de evento.
+CRIAR_SEM_PROJETO = "create_solicitation_without_project"
 CAPACIDADES_DE_EVENTO: frozenset[str] = frozenset(
-    {"create_solicitation", "edit_solicitation_as_owner_or_privileged", PUBLICAR}
+    {"create_solicitation", "edit_solicitation_as_owner_or_privileged", PUBLICAR, CRIAR_SEM_PROJETO}
 )
 # Escrevem na agenda do Google: a tela marca "mexe na agenda".
-MEXEM_NA_AGENDA: frozenset[str] = frozenset({"operate_preagenda", "run_daily_operations", PUBLICAR})
+MEXEM_NA_AGENDA: frozenset[str] = frozenset(
+    {"operate_preagenda", "run_daily_operations", PUBLICAR, CRIAR_SEM_PROJETO}  # quem cria publica o próprio evento
+)
 
 # Onde cada capacidade travada pode estar (nome da gerência, tipo); fora disso é trava violada. Chave → tipo da trava.
 _ONDE_PODE: dict[str, tuple[str, Callable[[str, str], bool]]] = {

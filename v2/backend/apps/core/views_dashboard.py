@@ -12,6 +12,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 from django.db.models import Count, Q
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.request import Request
@@ -115,9 +116,15 @@ def dashboard_overview(request: Request) -> Response:
 
     # Por Gerência (últimos 30 dias). PR A: agrupa pela gerência (id, não funde rótulos
     # iguais) e mostra o rótulo (`nome_exibicao or nome_setor`), nunca o `nome` técnico.
+    # O setor do evento: o do projeto ou, no evento sem projeto (17/12/2026), o próprio (`Solicitacao.gerencia`).
     por_gerencia_raw = (
-        qs_30d.exclude(projeto__gerencia__isnull=True)
-        .values("projeto__gerencia_id", "projeto__gerencia__nome_exibicao", "projeto__gerencia__nome_setor")
+        qs_30d.annotate(
+            gerencia_do_evento=Coalesce("projeto__gerencia_id", "gerencia_id"),
+            nome_exibicao=Coalesce("projeto__gerencia__nome_exibicao", "gerencia__nome_exibicao"),
+            nome_setor=Coalesce("projeto__gerencia__nome_setor", "gerencia__nome_setor"),
+        )
+        .exclude(gerencia_do_evento__isnull=True)
+        .values("gerencia_do_evento", "nome_exibicao", "nome_setor")
         .annotate(quantidade=Count("id"))
         .order_by("-quantidade")
     )
@@ -126,9 +133,7 @@ def dashboard_overview(request: Request) -> Response:
 
     por_gerencia = [
         {
-            "gerencia": item["projeto__gerencia__nome_exibicao"]
-            or item["projeto__gerencia__nome_setor"]
-            or "Sem Gerência",
+            "gerencia": item["nome_exibicao"] or item["nome_setor"] or "Sem Gerência",
             "quantidade": item["quantidade"],
             "porcentagem": round((item["quantidade"] / total_gerencia * 100) if total_gerencia > 0 else 0, 1),
         }

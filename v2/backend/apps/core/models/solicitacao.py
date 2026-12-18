@@ -105,6 +105,21 @@ class Solicitacao(models.Model):
     tipo_evento = models.ForeignKey(  # type: ignore[misc]
         "core.TipoEvento", on_delete=models.PROTECT, related_name="solicitacoes"
     )
+    # Eventos sem projeto (17/12/2026): o setor do evento que não tem projeto. É a MARCA do evento novo (só a API
+    # preenche; o legado sem projeto, dos importadores, fica com ele vazio): nenhum filtro usa `projeto__isnull`.
+    # Leitura única em `services/evento_sem_projeto`.
+    gerencia = models.ForeignKey(  # type: ignore[misc]
+        "core.Gerencia",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        editable=False,
+        related_name="eventos_sem_projeto",
+        help_text=(
+            "Setor do evento sem projeto (tipo com exige_projeto desmarcado): o setor de quem criou. Só existe com o "
+            "projeto vazio; o evento com projeto (e o legado) tem o setor no projeto."
+        ),
+    )
 
     inicio = models.DateTimeField(help_text="Inicio do evento (UTC)")
     fim = models.DateTimeField(help_text="Fim do evento (UTC)")
@@ -414,6 +429,11 @@ class Solicitacao(models.Model):
                     & ~models.Q(projeto_3=models.F("projeto_2"))
                 ),
                 name="solicitacao_projeto_3_valido",
+            ),
+            # Eventos sem projeto: o setor próprio só existe sem projeto (o legado, sem os dois, passa).
+            models.CheckConstraint(
+                condition=models.Q(gerencia__isnull=True) | models.Q(projeto__isnull=True),
+                name="solicitacao_gerencia_so_sem_projeto",
             ),
         ]
 

@@ -495,7 +495,8 @@ task Celery operaria sobre um registro já removido. Aguarde a conclusão da sin
 
 **Permissão**: `CanUseGcal` (policy `use_gcal` = `{operate_preagenda, approve_solicitation}`,
 entrada `use_gcal` de `ACCESS_POLICIES` em `apps/core/rbac/policies.py`) **ou** `CanPublishSetorSolicitacao`
-(a Apoio de Coordenação com setor vigente, `publish_setor_solicitacao`; `views_solicitacao.py`). *(Corrigido em 2026-07-24: a classe `IsControleOrSuper`
+(a Apoio de Coordenação com setor vigente, `publish_setor_solicitacao`) **ou** `CanCreateSolicitationWithoutProject`
+(quem criou o evento sem projeto, só o próprio; `views_solicitacao.py`). *(Corrigido em 2026-07-24: a classe `IsControleOrSuper`
 não existe no codebase.)*
 
 **Fluxo**:
@@ -534,7 +535,8 @@ curl -X POST http://localhost:8002/api/solicitacoes/123/resync-gcal/ \
 
 **Permissão**: `CanUseGcal` (policy `use_gcal` = `{operate_preagenda, approve_solicitation}`,
 entrada `use_gcal` de `ACCESS_POLICIES` em `apps/core/rbac/policies.py`) **ou** `CanPublishSetorSolicitacao`
-(a Apoio de Coordenação com setor vigente, `publish_setor_solicitacao`; `views_solicitacao.py`). *(Corrigido em 2026-07-24: a classe `IsControleOrSuper`
+(a Apoio de Coordenação com setor vigente, `publish_setor_solicitacao`) **ou** `CanCreateSolicitationWithoutProject`
+(quem criou o evento sem projeto, só o próprio; `views_solicitacao.py`). *(Corrigido em 2026-07-24: a classe `IsControleOrSuper`
 não existe no codebase.)*
 
 **Fluxo**:
@@ -571,7 +573,7 @@ curl -X POST http://localhost:8002/api/solicitacoes/123/cancel-gcal/ \
 
 **Descrição** (CON-08 B, 23/11/2026): cancelar na agenda um evento de formação (Presencial, Online ou Workshop). O título no Google ganha `(CANCELADO) ` na frente e nada mais muda; o evento fica lá, sem e-mail aos convidados (`sendUpdates="none"`). A linha passa a `cancelado_na_agenda` já no pedido e, com a marca, não se publica, reenvia, tira do Google nem edita. Pela tela não há desfazer; com a chave ligada, só a tarefa tira a marca, quando o Event ID adotado não é achado e nenhum Cancelar anterior terminou (ver o fluxo abaixo e o item "A tarefa" da [`gcal.spec.md`](specs/backend/gcal.spec.md)). Com a chave desligada, a linha marcada sem Cancelar confirmado sai do Google pelo Tirar ou pelo Excluir, e a marca sai junto (item "A chave" da mesma spec).
 
-**Permissão**: a mesma do `cancel-gcal` (`CanUseGcal` ou `CanPublishSetorSolicitacao`, com a guarda de objeto por gerência).
+**Permissão**: a mesma do `cancel-gcal` (`CanUseGcal`, `CanPublishSetorSolicitacao` ou `CanCreateSolicitationWithoutProject`, com a guarda de objeto).
 
 **Chave**: só com `CON08_CANCELAR_NA_AGENDA=1` no ambiente do `web` e do `worker`. Desligada (o padrão), responde 409 `cancelar_na_agenda_desligado`, as telas não mostram o botão e o Excluir de evento de formação tira o evento do Google, como antes do CON-08 B. Como ligar e desligar: [`deploy.spec.md`](specs/infra/deploy.spec.md), «Chave do CON-08 B».
 
@@ -773,8 +775,8 @@ docker compose exec web python manage.py preagenda_to_gcal --help
 ```
 
 Para publicar uma solicitação específica, o caminho suportado é o endpoint
-`POST /api/solicitacoes/{id}/publish/` (gate `CanUseGcal` OU `CanPublishSetorSolicitacao`, a Apoio de
-Coordenação com setor vigente), que despacha a task
+`POST /api/solicitacoes/{id}/publish/` (gate `CanUseGcal`, `CanPublishSetorSolicitacao`, a Apoio de
+Coordenação com setor vigente, ou `CanCreateSolicitationWithoutProject`, quem criou o evento sem projeto), que despacha a task
 `task_publish_solicitacao_to_gcal`.
 
 ### Testes

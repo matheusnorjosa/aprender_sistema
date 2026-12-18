@@ -3,7 +3,8 @@
 Os 7 endpoints OAuth eram só `CanUseGcal` (global). A Apoio — que publica os eventos do setor
 (`publish_setor_solicitacao`, #2043) — não conseguia conectar a conta, então todo publish dela dava
 403 `google_not_connected`. Abrem para ela só os 4 que agem sobre a credencial da própria pessoa
-(start, callback, status, disconnect). `events`, `calendars` e `select-calendar` seguem fechados: o
+(start, callback, status, disconnect). Eventos sem projeto (17/12/2026): quem cria esse evento o publica, então os
+mesmos 4 abrem também para a capacidade `create_solicitation_without_project`. `events`, `calendars` e `select-calendar` seguem fechados: o
 calendário de publicação é o da organização, decidido no servidor.
 
 Também: o retorno do OAuth leva a pessoa a uma página que ela consegue abrir (a Apoio não abre
@@ -30,7 +31,7 @@ import pytest
 
 from apps.core import views_oauth
 from apps.core.models import EquipeGerencia, Gerencia, GoogleOAuthCredential, PermissaoFuncional
-from apps.core.rbac.policies import CanPublishSetorSolicitacao, CanUseGcal
+from apps.core.rbac.policies import CanCreateSolicitationWithoutProject, CanPublishSetorSolicitacao, CanUseGcal
 from apps.core.services.oauth.oauth_flow import _is_safe_url
 from apps.core.services.oauth.token_manager import encrypt_token
 from apps.core.tests.factories import GroupFactory, UsuarioFactory, com_pacote_do_controle
@@ -315,12 +316,19 @@ def test_status_publish_block_reason_matriz(cenario, motivo, gerencia_fluir, set
 # ---------------------------------------------------------------------------
 
 
+def _folhas(permissao) -> set:
+    """As classes de permissão de uma composição `A | B | C` (cada `|` vira um OperandHolder aninhado)."""
+    if hasattr(permissao, "op1_class"):
+        return _folhas(permissao.op1_class) | _folhas(permissao.op2_class)
+    return {permissao}
+
+
 @pytest.mark.parametrize(
     "nome", ["google_oauth_start", "google_oauth_callback", "google_oauth_status", "google_oauth_disconnect"]
 )
 def test_oauth_views_da_propria_credencial_abrem_para_a_apoio(nome):
     (permissao,) = getattr(views_oauth, nome).cls.permission_classes
-    assert {permissao.op1_class, permissao.op2_class} == {CanUseGcal, CanPublishSetorSolicitacao}
+    assert _folhas(permissao) == {CanUseGcal, CanPublishSetorSolicitacao, CanCreateSolicitationWithoutProject}
 
 
 @pytest.mark.parametrize(

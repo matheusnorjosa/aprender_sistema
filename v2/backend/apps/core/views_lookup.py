@@ -34,6 +34,7 @@ from apps.core.services.compra_elegibilidade import (
     projetos_liberados,
 )
 from apps.core.services.evento_de_formacao import eh_tipo_de_formacao
+from apps.core.services.evento_sem_projeto import tipo_exige_projeto
 from apps.core.services.normalize import norm_text
 from apps.core.services.solicitacao_projetos import combos_entre, eh_combinado_antigo, parceiros_de_combo
 from apps.core.services.solicitacao_scope import (
@@ -289,10 +290,13 @@ class ProjetoLookup(APIView):
 class TipoEventoLookup(APIView):
     """
     GET /api/lookup/tipos-evento/?q=formacao
-    Retorna: [{id, label, kind: "tipo_evento", de_formacao}]
+    Retorna: [{id, label, kind: "tipo_evento", de_formacao, exige_projeto}]
 
     `de_formacao` (CON-09) = o tipo é de formação (`evento_de_formacao`): a Nova Solicitação e a edição
     exigem o Nº da formação com ele.
+
+    `exige_projeto` (eventos sem projeto, 17/12/2026) = o evento deste tipo leva projeto. Falso: a tela esconde o
+    projeto, o Nº da formação, o responsável e os formadores, e pede o setor. O tipo de formação leva sempre.
     """
 
     permission_classes = [IsAuthenticated]
@@ -313,6 +317,7 @@ class TipoEventoLookup(APIView):
                     "label": tipo.nome,
                     "kind": "tipo_evento",
                     "de_formacao": eh_tipo_de_formacao(tipo.nome),
+                    "exige_projeto": tipo_exige_projeto(tipo),
                 }
             )
 

@@ -11,7 +11,7 @@
  */
 
 import { useState, useEffect, useCallback, useMemo, useRef, ChangeEvent, JSX } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 // antd - direct imports for tree-shaking (Issue #424)
 import Select from 'antd/es/select';
 import Input from 'antd/es/input';
@@ -280,6 +280,8 @@ export default function MySolicitacoesPage(): JSX.Element {
   // Editar leva a /solicitacoes/:id/editar: o botão segue a policy da rota.
   const { caps } = useAcesso();
   const podeAbrirEdicao = caps.canCreateSolicitation || caps.canCreateSolicitationWithoutProject || caps.canManageAdminRegistries;
+  // Publicar leva à tela de publicação (é lá que se conecta a conta Google): o link segue a policy da rota.
+  const abrePublicacao = caps.canPublishSetorSolicitacao || caps.canCreateSolicitationWithoutProject;
   const [loading, setLoading] = useState<boolean>(false);
   const [rows, setRows] = useState<MeEvent[]>([]);
   const [total, setTotal] = useState<number>(0);
@@ -517,6 +519,15 @@ export default function MySolicitacoesPage(): JSX.Element {
               Ver motivo
             </Button>
           ) : null}
+          {record.acoes?.pode_publicar && abrePublicacao ? (
+            <Link
+              to="/solicitacoes/publicacao"
+              className="inline-flex min-h-10 items-center"
+              aria-label={`Publicar no Google: ${nomeDoEvento(record)}`}
+            >
+              Publicar no Google
+            </Link>
+          ) : null}
         </Space>
       ),
     },
@@ -582,7 +593,7 @@ export default function MySolicitacoesPage(): JSX.Element {
         return <AcoesLinha compacto={acoesCompactas} alvo={nomeDoEvento(record)} acoes={acoes} />;
       },
     }] : []),
-  ], [acoesCompactas, semColunaProjeto, confirmarExclusao, navigate, podeAbrirEdicao, temAcoes, verMotivo]);
+  ], [abrePublicacao, acoesCompactas, semColunaProjeto, confirmarExclusao, navigate, podeAbrirEdicao, temAcoes, verMotivo]);
 
   const filtrando = statusFilter !== '' || termoBuscado !== '';
 

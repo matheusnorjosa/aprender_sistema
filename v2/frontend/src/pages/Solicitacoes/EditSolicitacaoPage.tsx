@@ -12,7 +12,7 @@
  */
 
 import { useState, useEffect, useMemo, useCallback, useRef, ChangeEvent, JSX } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 // antd - direct imports for tree-shaking (Issue #424)
 import Form from 'antd/es/form';
 import Input from 'antd/es/input';
@@ -490,7 +490,10 @@ export default function EditSolicitacaoPage(): JSX.Element {
   );
   // A marca vem do município escolhido na lista, ou da reconferência ao trocar o projeto. Só avisa
   // quando o par difere do gravado: salvar com o mesmo par não muda o status.
-  const dispensaCompra = useAcesso().caps.canCreateSolicitationWithoutPurchase;
+  const { caps } = useAcesso();
+  const dispensaCompra = caps.canCreateSolicitationWithoutPurchase;
+  // O link para publicar segue a policy da rota de publicação.
+  const abrePublicacao = caps.canPublishSetorSolicitacao || caps.canCreateSolicitationWithoutProject;
   const parDiferente =
     solicitacao !== null &&
     !semProjeto &&
@@ -896,6 +899,11 @@ export default function EditSolicitacaoPage(): JSX.Element {
             <> | Google Agenda: <strong>{ROTULO_DO_GCAL[solicitacao.gcal_status] ?? solicitacao.gcal_status}</strong></>
           )}
         </Text>
+        {solicitacao?.pode_publicar && abrePublicacao ? (
+          <p className="mb-0 mt-2">
+            <Link to="/solicitacoes/publicacao">Publicar no Google</Link>
+          </p>
+        ) : null}
 
         <Alert
           message="Editando solicitação"

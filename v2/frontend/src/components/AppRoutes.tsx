@@ -112,7 +112,7 @@ export function AppRoutes({ user }: AppRoutesProps): JSX.Element {
         <Route path="/solicitacoes/nova" element={<RequirePolicy policy={['create_solicitation', 'create_solicitation_without_project']} policies={policies}><NewSolicitacaoWizard /></RequirePolicy>} />
         {/* #1656: Apoio de Coordenação publica no Google Agenda os aprovados do próprio setor
             (mesma policy da API; use_gcal/Pré-agenda não dão acesso). */}
-        <Route path="/solicitacoes/publicacao" element={<RequirePolicy policy="publish_setor_solicitacao" policies={policies}><PublicacaoSetorPage /></RequirePolicy>} />
+        <Route path="/solicitacoes/publicacao" element={<RequirePolicy policy={['publish_setor_solicitacao', 'create_solicitation_without_project']} policies={policies}><PublicacaoSetorPage /></RequirePolicy>} />
         {/* :id/editar (#1169): quem pode ser dono (create_solicitation: quem cria é dono e o servidor
             deixa o dono editar; a aprovadora da Superintendência entra por ela) e o DAT. Só aprovar (o
             Controle) não abre: o servidor recusa o salvar. O servidor segue decidindo o salvar. Quem só tem

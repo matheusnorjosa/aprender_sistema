@@ -41,6 +41,7 @@ import GoogleIntegrationCard from '../../components/google/GoogleIntegrationCard
 import { OAuthRetornoAlert } from '../../components/google/OAuthRetornoAlert';
 import { lerOAuthRetorno, type OAuthRetorno } from '../../utils/oauthRetorno';
 import { TIMING } from '../../constants/timing';
+import { useAcesso } from '../../contexts/AcessoContext';
 import useGoogleIntegration from '../../hooks/useGoogleIntegration';
 import { usePolling } from '../../hooks/usePolling';
 import { syncChannel } from '../../services/syncChannel';
@@ -199,6 +200,9 @@ export default function PublicacaoSetorPage(): JSX.Element {
   const location = useLocation();
   const navigate = useNavigate();
   const { status, error: statusError, fetchStatus, disconnect } = useGoogleIntegration();
+  // Quem só cria evento sem projeto publica os próprios: os textos não falam "do seu setor".
+  const { caps } = useAcesso();
+  const soOsProprios = caps.canCreateSolicitationWithoutProject && !caps.canPublishSetorSolicitacao;
 
   const [rows, setRows] = useState<Solicitacao[]>([]);
   // CON-08 B: a chave CON08_CANCELAR_NA_AGENDA chega por linha (`cancelar_na_agenda_ligado`). Com ela desligada,
@@ -563,8 +567,10 @@ export default function PublicacaoSetorPage(): JSX.Element {
               Publicar na agenda do Google
             </Title>
             <Text type="secondary">
-              Eventos aprovados do seu setor, a partir de hoje. Publique ou atualize cada um na agenda
-              oficial da organização.{' '}
+              {soOsProprios
+                ? 'Eventos sem projeto que você criou, a partir de hoje.'
+                : 'Eventos aprovados do seu setor, a partir de hoje.'}{' '}
+              Publique ou atualize cada um na agenda oficial da organização.{' '}
               Tirar só do Google deixa o evento no sistema; Excluir tira dos dois lados
               {excluiMarcando
                 ? `, ${excluiMarcando}, que sai do sistema e fica no Google Agenda com (CANCELADO) no título.`
@@ -575,7 +581,12 @@ export default function PublicacaoSetorPage(): JSX.Element {
           </header>
         </Card>
 
-        {oauthReturn && <OAuthRetornoAlert retorno={oauthReturn} textoSucesso={OAUTH_SUCCESS_TEXT} />}
+        {oauthReturn && (
+          <OAuthRetornoAlert
+            retorno={oauthReturn}
+            textoSucesso={soOsProprios ? 'Conta Google conectada. Você já pode publicar os seus eventos.' : OAUTH_SUCCESS_TEXT}
+          />
+        )}
 
         {pollingPausado && <AvisoAtualizacaoPausada />}
 
@@ -621,11 +632,18 @@ export default function PublicacaoSetorPage(): JSX.Element {
                 <Empty
                   image={Empty.PRESENTED_IMAGE_SIMPLE}
                   description={
-                    <span>
-                      Nenhum evento aprovado do seu setor a partir de hoje. Eventos criados em{' '}
-                      <Link to="/solicitacoes/nova">Nova Solicitação</Link> aparecem aqui depois de
-                      aprovados.
-                    </span>
+                    soOsProprios ? (
+                      <span>
+                        Nenhum evento seu para publicar a partir de hoje. Os eventos sem projeto criados em{' '}
+                        <Link to="/solicitacoes/nova">Nova Solicitação</Link> aparecem aqui.
+                      </span>
+                    ) : (
+                      <span>
+                        Nenhum evento aprovado do seu setor a partir de hoje. Eventos criados em{' '}
+                        <Link to="/solicitacoes/nova">Nova Solicitação</Link> aparecem aqui depois de
+                        aprovados.
+                      </span>
+                    )
                   }
                 />
               ),

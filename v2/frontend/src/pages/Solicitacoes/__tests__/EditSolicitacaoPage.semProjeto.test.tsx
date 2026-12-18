@@ -57,6 +57,7 @@ vi.mock('../../../components/DateTimeRange', () => ({ default: () => null }));
 vi.mock('../../../components/FormadoresPicker', () => ({ default: () => <div data-testid="formadores-picker" /> }));
 vi.mock('../../../components/CoordenadoresPicker', () => ({ default: () => <div data-testid="coordenadores-picker" /> }));
 
+import { ComAcesso } from '../../../test/comAcesso';
 import EditSolicitacaoPage from '../EditSolicitacaoPage';
 import type { Solicitacao } from '../../../types';
 
@@ -102,12 +103,14 @@ function makeSolic(extra: Partial<Solicitacao> = {}): Solicitacao {
   };
 }
 
-function renderPage() {
+function renderPage(policies: readonly string[] = []) {
   return render(
     <MemoryRouter initialEntries={['/solicitacoes/42/editar']}>
-      <Routes>
-        <Route path="/solicitacoes/:id/editar" element={<EditSolicitacaoPage />} />
-      </Routes>
+      <ComAcesso policies={policies}>
+        <Routes>
+          <Route path="/solicitacoes/:id/editar" element={<EditSolicitacaoPage />} />
+        </Routes>
+      </ComAcesso>
     </MemoryRouter>,
   );
 }
@@ -155,6 +158,21 @@ describe('EditSolicitacaoPage — evento sem projeto', { timeout: 20000 }, () =>
     // O que vale para qualquer evento fica.
     expect(screen.getByTestId('edit-tipo-evento')).toBeInTheDocument();
     expect(screen.getByTestId('edit-municipio')).toBeInTheDocument();
+  });
+
+  test('com pode_publicar, o detalhe leva à tela de publicação; sem ele, não', async () => {
+    getSolicitacaoMock.mockResolvedValue(makeSolic({ pode_publicar: true }));
+    const { unmount } = renderPage(['create_solicitation_without_project']);
+    expect(await screen.findByRole('link', { name: 'Publicar no Google' })).toHaveAttribute(
+      'href',
+      '/solicitacoes/publicacao',
+    );
+    unmount();
+
+    getSolicitacaoMock.mockResolvedValue(makeSolic({ pode_publicar: false }));
+    renderPage(['create_solicitation_without_project']);
+    await screen.findByDisplayValue('Comercial');
+    expect(screen.queryByRole('link', { name: 'Publicar no Google' })).not.toBeInTheDocument();
   });
 
   test('salva só o que o evento sem projeto leva, sem o setor nem o projeto', async () => {

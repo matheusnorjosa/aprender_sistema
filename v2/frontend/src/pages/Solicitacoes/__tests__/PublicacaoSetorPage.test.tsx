@@ -13,6 +13,7 @@
  */
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
+import { ComAcesso } from '../../../test/comAcesso';
 import { message } from 'antd';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
@@ -1434,5 +1435,21 @@ describe('PublicacaoSetorPage — chave do CON-08 B desligada', { timeout: 20000
     await waitFor(() =>
       expect(message.success).toHaveBeenCalledWith('Evento excluído do sistema e do Google Agenda.'),
     );
+  });
+});
+
+describe('PublicacaoSetorPage — quem só cria evento sem projeto', () => {
+  test('os textos falam dos eventos que a pessoa criou, não dos "do seu setor"', async () => {
+    render(
+      <MemoryRouter initialEntries={['/solicitacoes/publicacao']}>
+        <ComAcesso policies={['create_solicitation_without_project']}>
+          <PublicacaoSetorPage />
+        </ComAcesso>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText(/Nenhum evento seu para publicar a partir de hoje/)).toBeInTheDocument();
+    expect(screen.getByText(/Eventos sem projeto que você criou, a partir de hoje/)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/do seu setor/);
   });
 });

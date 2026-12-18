@@ -40,8 +40,11 @@ function filhosDeSolicitacoes(policies: readonly string[]): string[] {
 }
 
 describe('AppSidebar — evento sem projeto', () => {
-  test('só create_solicitation_without_project: o submenu aparece, com Nova Solicitação', () => {
-    expect(filhosDeSolicitacoes(['create_solicitation_without_project'])).toEqual(['Nova Solicitação']);
+  test('só create_solicitation_without_project: Nova Solicitação e Publicar na agenda (publica o próprio)', () => {
+    expect(filhosDeSolicitacoes(['create_solicitation_without_project'])).toEqual([
+      'Nova Solicitação',
+      'Publicar na agenda',
+    ]);
   });
 
   test('create_solicitation_without_project e publicar: Nova Solicitação e Publicar na agenda', () => {

@@ -145,3 +145,47 @@ describe('Meus Eventos — evento sem projeto', () => {
     expect(screen.getByRole('button', { name: /^Editar/ })).toBeInTheDocument();
   });
 });
+
+describe('Meus Eventos — publicar o próprio evento no Google', () => {
+  beforeEach(() => {
+    getMyEventsMock.mockReset();
+  });
+
+  const PUBLICAVEL: AcoesDoEvento = { ...ACOES, pode_publicar: true };
+  const nomeDoLink = /^Publicar no Google: 10\/05\/2026 · Sobral$/;
+
+  test.each([['create_solicitation_without_project'], ['publish_setor_solicitacao']])(
+    'com pode_publicar e %s, a linha leva à tela de publicação (onde se conecta a conta Google)',
+    async (policy) => {
+      mostrar([evento({ acoes: PUBLICAVEL })]);
+      renderComo([policy]);
+
+      expect(await screen.findByRole('link', { name: nomeDoLink })).toHaveAttribute('href', '/solicitacoes/publicacao');
+    },
+  );
+
+  test('no celular o link continua à vista, na coluna Status', async () => {
+    mostrar([evento({ acoes: PUBLICAVEL })]);
+    renderComo(['create_solicitation_without_project']);
+    await screen.findByText('Sobral');
+    act(() => definirLarguraTela(360));
+
+    expect(screen.getByRole('link', { name: nomeDoLink })).toBeInTheDocument();
+  });
+
+  test('sem pode_publicar (já publicado, pendente ou de outra pessoa) não há link', async () => {
+    mostrar([evento({ acoes: { ...ACOES, pode_publicar: false } }), evento({ id: 2, municipio_nome: 'Crato', acoes: null })]);
+    renderComo(['create_solicitation_without_project']);
+    await screen.findByText('Sobral');
+
+    expect(screen.queryByRole('link', { name: /Publicar no Google/ })).not.toBeInTheDocument();
+  });
+
+  test('quem não abre a tela de publicação (publica na Pré-agenda) não ganha um link sem saída', async () => {
+    mostrar([evento({ acoes: PUBLICAVEL })]);
+    renderComo(['create_solicitation', 'use_gcal']);
+    await screen.findByText('Sobral');
+
+    expect(screen.queryByRole('link', { name: /Publicar no Google/ })).not.toBeInTheDocument();
+  });
+});

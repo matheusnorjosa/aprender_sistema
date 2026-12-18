@@ -33,6 +33,8 @@ export interface AcoesDoEvento {
   pode_excluir: boolean;
   motivo_de_nao_excluir: string | null;
   pode_tirar_do_google: boolean;
+  /** O Publicar daria certo agora: a lista leva à tela de publicação (eventos sem projeto: quem cria publica). */
+  pode_publicar?: boolean;
   exclui_marcando_cancelado: boolean;
   /** Reprovada por pessoa que quem lê pode corrigir e reenviar (a ação "Corrigir e reenviar"). */
   pode_reenviar: boolean;

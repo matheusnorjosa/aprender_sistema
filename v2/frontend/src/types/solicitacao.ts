@@ -145,6 +145,11 @@ export interface Solicitacao {
    */
   pode_tirar_do_google?: boolean;
   /**
+   * O Publicar de quem lê daria certo agora (guarda de publicação, aprovado e nada que o servidor recuse). Falta só
+   * a conta Google conectada, que a tela de publicação confere.
+   */
+  pode_publicar?: boolean;
+  /**
    * CON-08 B: o Excluir desta linha, no Google, marca o título com (CANCELADO) em vez de tirá-la de lá
    * (`excluir_marca_cancelado` do servidor, a decisão dele). Na linha não marcada, só com a chave
    * CON08_CANCELAR_NA_AGENDA ligada (o evento de formação, que ganha o "Cancelar evento"). Na linha já cancelada na

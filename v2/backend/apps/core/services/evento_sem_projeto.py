@@ -14,7 +14,8 @@ Leituras (todo ponto de escopo, filtro e lista passa por aqui):
 
 - `sem_projeto(s)`: o evento é do tipo novo (projeto vazio e setor preenchido);
 - `gerencia_do_evento_id(s)`: o setor do evento, venha do projeto ou do próprio evento;
-- `q_gerencia_do_evento_in(ids)`: o mesmo, como filtro (`Q(projeto__gerencia_id__in) | Q(gerencia_id__in)`).
+- `q_gerencia_do_evento_in(ids)`: o mesmo, como filtro (`Q(projeto__gerencia_id__in) | Q(gerencia_id__in)`);
+- `q_rotulo_do_setor(q)`: a busca `q` das listas pelo rótulo do setor do evento sem projeto.
 
 Regra de criação: `opcoes_de_setor`, `setor_do_evento` (uma opção vale sozinha; várias exigem a escolha), `lotacoes`
 (a lista que o `/api/me/` entrega) e `eh_tipo_sem_projeto`.
@@ -45,6 +46,7 @@ MSG_SETOR_NAO_MUDA = "O setor do evento não muda."
 MSG_GERENCIA_COM_PROJETO = "Este tipo de evento leva projeto: o setor é o do projeto."
 MSG_TROCA_DE_TIPO = "Não dá para trocar entre tipo que leva projeto e tipo que não leva."
 MSG_EVENTO_SEM_PROJETO_NO_ADMIN = "Evento sem projeto não leva projeto."
+MSG_CRIAR_SEM_PROJETO_NO_ADMIN = "Evento de tipo sem projeto se cria pela Nova Solicitação: o admin não grava o setor."
 
 
 def sem_projeto(s: Any) -> bool:
@@ -67,6 +69,11 @@ def q_gerencia_do_evento_in(ids: Iterable[int], prefixo: str = "") -> Q:
     return Q(**{f"{prefixo}projeto__gerencia_id__in": ids}) | Q(
         **{f"{prefixo}projeto__isnull": True, f"{prefixo}gerencia_id__in": ids}
     )
+
+
+def q_rotulo_do_setor(q: str) -> Q:
+    """Busca pelo setor do evento sem projeto, pelo nome que a tela mostra (`Gerencia.rotulo`)."""
+    return Q(gerencia__nome_exibicao__icontains=q) | Q(gerencia__nome_exibicao="", gerencia__nome_setor__icontains=q)
 
 
 def tipo_exige_projeto(tipo: Any) -> bool:

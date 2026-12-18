@@ -56,7 +56,7 @@ from .serializers.campos import ListaComTeto
 from .services.availability_service import coordenador_ocupante
 from .services.choque_horario import CASO_ONLINE
 from .services.evento_sem_projeto import CAPACIDADE as CAPACIDADE_SEM_PROJETO
-from .services.evento_sem_projeto import MSG_SO_QUEM_CRIA, q_gerencia_do_evento_in, sem_projeto
+from .services.evento_sem_projeto import MSG_SO_QUEM_CRIA, q_gerencia_do_evento_in, q_rotulo_do_setor, sem_projeto
 from .services.solicitacao_approval import (
     approve_solicitacao,
     batch_approve_solicitacoes,
@@ -710,6 +710,7 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
                 | Q(observacoes__icontains=q)
                 | Q(usuario__first_name__icontains=q)
                 | Q(usuario__last_name__icontains=q)
+                | q_rotulo_do_setor(q)
             )
 
         # DEF-30 (ART-20): a edição relê a linha travada e espera a task do Google que a trava (publicação,
@@ -1808,7 +1809,8 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         url_path="preview-gcal",
     )
     def preview_gcal(self, request, pk=None):
-        """Preview do payload GCal sem publicar (`use_gcal`, Apoio da gerência do evento, ou aprovadora)."""
+        """Preview do payload GCal sem publicar (`use_gcal`, Apoio da gerência do evento, quem criou o evento sem
+        projeto, ou aprovadora)."""
         # A aprovadora enxerga toda solicitação (visão global da policy); a guarda de
         # publicabilidade por gerência só vale para quem chega pelas vias de publicação.
         if user_has_policy(request.user, "access_solicitation_approvals"):
@@ -1880,7 +1882,8 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         """
         Republicar solicitação no Google Calendar (força UPDATE) - Fase 4.
 
-        Permissão: `use_gcal` (global) ou `publish_setor_solicitacao` (gerência do evento)
+        Permissão: `use_gcal` (global), `publish_setor_solicitacao` (gerência do evento) ou quem criou o evento sem
+        projeto (`create_solicitation_without_project`, só o próprio)
         Returns: 202 Accepted (processamento assíncrono)
         """
         solicitacao = self._get_publishable_solicitacao()
@@ -1915,7 +1918,8 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         """
         Cancelar evento no Google Calendar e limpar campos - Fase 4.
 
-        Permissão: `use_gcal` (global) ou `publish_setor_solicitacao` (gerência do evento)
+        Permissão: `use_gcal` (global), `publish_setor_solicitacao` (gerência do evento) ou quem criou o evento sem
+        projeto (`create_solicitation_without_project`, só o próprio)
         Returns: 202 Accepted (processamento assíncrono)
         """
         solicitacao = self._get_publishable_solicitacao()
@@ -1948,7 +1952,8 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         Cancelar na agenda um evento de formação: o título no Google ganha "(CANCELADO) " (CON-08).
 
         O evento fica no Google; a linha nunca mais é publicada, reenviada nem tirada de lá.
-        Permissão: `use_gcal` (global) ou `publish_setor_solicitacao` (gerência do evento).
+        Permissão: `use_gcal` (global), `publish_setor_solicitacao` (gerência do evento) ou quem criou o evento sem
+        projeto (`create_solicitation_without_project`, só o próprio).
         Com a chave `CON08_CANCELAR_NA_AGENDA` desligada (o padrão), o serviço recusa com 409
         `cancelar_na_agenda_desligado`, sem gravar nada.
         Returns: 202 Accepted (processamento assíncrono)

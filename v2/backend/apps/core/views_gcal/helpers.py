@@ -19,7 +19,7 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.request import Request
 
 from apps.core.models import Solicitacao
-from apps.core.services.evento_sem_projeto import q_gerencia_do_evento_in
+from apps.core.services.evento_sem_projeto import q_gerencia_do_evento_in, q_rotulo_do_setor
 from apps.core.services.solicitacao_projetos import q_tem_projeto
 
 
@@ -150,6 +150,7 @@ def _apply_common_filters(qs: QuerySet[Solicitacao], request: Request) -> QueryS
             | Q(observacoes__icontains=q)
             | Q(usuario__first_name__icontains=q)
             | Q(usuario__last_name__icontains=q)
+            | q_rotulo_do_setor(q)
         )
 
     return qs

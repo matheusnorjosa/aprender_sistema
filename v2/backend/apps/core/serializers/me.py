@@ -32,6 +32,7 @@ CAMPOS_DAS_ACOES = (
     "pode_excluir",
     "motivo_de_nao_excluir",
     "pode_tirar_do_google",
+    "pode_publicar",
     "exclui_marcando_cancelado",
     "pode_reenviar",
     "fluxo",
@@ -46,6 +47,7 @@ class AcoesDoEventoSerializer(serializers.Serializer):
     pode_excluir = serializers.BooleanField()
     motivo_de_nao_excluir = serializers.CharField(allow_null=True)
     pode_tirar_do_google = serializers.BooleanField()
+    pode_publicar = serializers.BooleanField()
     exclui_marcando_cancelado = serializers.BooleanField()
     pode_reenviar = serializers.BooleanField()
     fluxo = serializers.CharField()

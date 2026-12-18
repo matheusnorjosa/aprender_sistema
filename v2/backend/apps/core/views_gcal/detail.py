@@ -218,7 +218,14 @@ class EventDetailAPIView(APIView):
         try:
             solicitacao = (
                 Solicitacao.objects.select_related(
-                    "usuario", "municipio", "tipo_evento", "projeto", "projeto_2", "projeto_3", "coordenador"
+                    "usuario",
+                    "municipio",
+                    "tipo_evento",
+                    "projeto",
+                    "projeto_2",
+                    "projeto_3",
+                    "coordenador",
+                    "gerencia",
                 )
                 .prefetch_related("participations__usuario")
                 .get(pk=pk)

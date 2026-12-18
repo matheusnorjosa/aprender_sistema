@@ -38,6 +38,7 @@ from apps.core.tests.factories import (
     com_pacote_do_controle,
     com_pacote_do_dat,
     com_papel,
+    liga_evento_sem_projeto,
     quem_cria_sem_projeto,
 )
 
@@ -163,6 +164,28 @@ class TestQuemPublica:
         bump_functional_permissions_cache_version()
 
         assert not can_publish_solicitacao(mundo["pessoas"]["criadora"], mundo["evento"])
+
+    def test_a_criadora_so_publica_no_setor_onde_ainda_cria(self, mundo):
+        """A restrição é POR SETOR: ter a capacidade em outro setor não publica o evento deste."""
+        from apps.core.models import FuncaoSetor, PermissaoFuncional
+        from apps.core.services.rbac_permissions import bump_functional_permissions_cache_version
+
+        criadora, a, b = mundo["pessoas"]["criadora"], mundo["a"], mundo["b"]
+        liga_evento_sem_projeto(b, "EQUIPE")
+        com_papel(criadora, "EQUIPE", b)
+        no_outro_setor = SolicitacaoFactory(
+            usuario=criadora, coordenador=criadora, projeto=None, gerencia=b, tipo_evento=mundo["visita"],
+            municipio=mundo["municipio"], inicio=INICIO, fim=FIM, status="aprovado",
+        )  # fmt: skip
+        funcao = FuncaoSetor.objects.get(gerencia=a, papel_base="EQUIPE", padrao=True)
+        funcao.capacidades.remove(PermissaoFuncional.objects.get(codename="create_solicitation_without_project"))
+        bump_functional_permissions_cache_version()
+
+        assert can_publish_solicitacao(criadora, no_outro_setor)
+        assert not can_publish_solicitacao(criadora, mundo["evento"])
+        lista = set(scope_publishable_solicitacoes(Solicitacao.objects.all(), criadora).values_list("pk", flat=True))
+        assert lista == {no_outro_setor.pk}
+        assert _client(criadora).post(f"{URL}{mundo['evento'].pk}/publish/").status_code == 404
 
     def test_o_evento_com_projeto_da_criadora_nao_ganha_publicacao(self, mundo):
         """A autoria só abre o evento sem projeto: o COM projeto, mesmo do mesmo setor e dela, segue fechado."""
@@ -389,3 +412,88 @@ class TestPreAgenda:
     def test_a_pessoa_so_ve_a_propria_lista_sem_projeto(self, mundo):
         assert self._ids(mundo["pessoas"]["apoio_b"], flow="SEM_PROJETO") == set()
         assert self._ids(mundo["pessoas"]["criadora"], flow="SEM_PROJETO") == {mundo["evento"].pk}
+
+
+class TestOQueAsTelasLeem:
+    """`pode_publicar` no JSON do evento e nas `acoes` de Meus Eventos, o setor no detalhe do painel e a busca."""
+
+    def _lido(self, mundo, nome, evento) -> bool:
+        resposta = _client(mundo["pessoas"][nome]).get(f"{URL}{evento.pk}/")
+        assert resposta.status_code == 200, (nome, resposta.content)
+        return resposta.json()["pode_publicar"]
+
+    def _minha_linha(self, mundo):
+        (linha,) = _client(mundo["pessoas"]["criadora"]).get("/api/me/events/").json()["results"]
+        return linha
+
+    def test_pode_publicar_segue_a_guarda_de_quem_le(self, mundo):
+        evento = mundo["evento"]
+
+        lidos = {nome: self._lido(mundo, nome, evento) for nome in ("criadora", "apoio_a", "gerente_a", "controle")}
+
+        assert lidos == {"criadora": True, "apoio_a": True, "gerente_a": False, "controle": True}
+        assert self._minha_linha(mundo)["acoes"]["pode_publicar"] is True
+
+    def test_pode_publicar_e_falso_no_evento_com_projeto_de_quem_so_cria_sem_projeto(self, mundo):
+        criadora = mundo["pessoas"]["criadora"]
+        com_projeto = SolicitacaoFactory(
+            usuario=criadora, coordenador=criadora, projeto=ProjetoFactory(gerencia=mundo["a"]),
+            municipio=mundo["municipio"], tipo_evento=TipoEventoFactory(nome="Reuniao com projeto"),
+            inicio=INICIO, fim=FIM, status="aprovado",
+        )  # fmt: skip
+
+        assert self._lido(mundo, "criadora", com_projeto) is False
+
+    @pytest.mark.parametrize(
+        ("estado", "pode"),
+        [
+            ({"gcal_status": "ERROR"}, True),
+            ({"status": "pendente"}, False),
+            ({"status": "reprovado"}, False),
+            ({"gcal_status": "PENDING"}, False),
+            ({"gcal_status": "PUBLISHED"}, False),
+            ({"inicio": INICIO - timedelta(days=30), "fim": FIM - timedelta(days=30)}, False),
+            ({"cancelado_na_agenda": True}, False),
+            ({"publicado_fora_do_sistema": True}, False),
+        ],
+    )
+    def test_pode_publicar_so_quando_o_publicar_daria_certo(self, mundo, estado, pode):
+        Solicitacao.objects.filter(pk=mundo["evento"].pk).update(**estado)
+
+        assert self._lido(mundo, "criadora", mundo["evento"]) is pode
+        assert self._minha_linha(mundo)["acoes"]["pode_publicar"] is pode
+
+    def test_o_detalhe_do_painel_traz_o_rotulo_do_setor(self, mundo):
+        mundo["a"].nome_exibicao = "Superativar"
+        mundo["a"].save()
+        com_projeto = SolicitacaoFactory(projeto=ProjetoFactory(gerencia=mundo["b"]), status="aprovado")
+        controle = _client(mundo["pessoas"]["controle"])
+
+        def setor(evento):
+            return controle.get(f"/api/gcal/dashboard/events/{evento.pk}/detail/").json()["gerencia_nome"]
+
+        assert (setor(mundo["evento"]), setor(com_projeto)) == ("Superativar", None)
+
+    @pytest.mark.parametrize("url", [URL, "/api/me/events/"])
+    def test_a_busca_acha_pelo_rotulo_do_setor(self, mundo, url):
+        criadora = _client(mundo["pessoas"]["criadora"])
+
+        def achados(q):
+            return [item["id"] for item in criadora.get(url, {"q": q}).json()["results"]]
+
+        assert achados("setor da vis") == [mundo["evento"].pk]
+        mundo["a"].nome_exibicao = "Superativar"
+        mundo["a"].save()
+        assert achados("superativ") == [mundo["evento"].pk]
+        assert achados("setor da vis") == []  # o nome que a tela já não mostra não acha
+
+    def test_o_resumo_do_google_busca_pelo_mesmo_rotulo_que_a_lista(self, mundo):
+        """A Pré-agenda manda o mesmo `q` para a lista e para o resumo: os dois contam o mesmo conjunto."""
+        mundo["a"].nome_exibicao = "Superativar"
+        mundo["a"].save()
+        controle = _client(mundo["pessoas"]["controle"])
+
+        def total(q):
+            return controle.get("/api/gcal/status-summary/", {"q": q}).json()["total"]
+
+        assert (total("superativ"), total("setor da vis")) == (1, 0)

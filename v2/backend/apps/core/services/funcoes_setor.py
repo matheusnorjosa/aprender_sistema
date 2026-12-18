@@ -57,7 +57,9 @@ CAPACIDADES_DE_EVENTO: frozenset[str] = frozenset(
     {"create_solicitation", "edit_solicitation_as_owner_or_privileged", PUBLICAR, CRIAR_SEM_PROJETO}
 )
 # Escrevem na agenda do Google: a tela marca "mexe na agenda".
-MEXEM_NA_AGENDA: frozenset[str] = frozenset({"operate_preagenda", "run_daily_operations", PUBLICAR})
+MEXEM_NA_AGENDA: frozenset[str] = frozenset(
+    {"operate_preagenda", "run_daily_operations", PUBLICAR, CRIAR_SEM_PROJETO}  # quem cria publica o próprio evento
+)
 
 # Onde cada capacidade travada pode estar (nome da gerência, tipo); fora disso é trava violada. Chave → tipo da trava.
 _ONDE_PODE: dict[str, tuple[str, Callable[[str, str], bool]]] = {

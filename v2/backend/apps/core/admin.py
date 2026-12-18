@@ -36,8 +36,10 @@ from .models import (
 )
 from .rbac.helpers import MSG_FLUXO_SUPER_SO_NA_SUPERINTENDENCIA, fluxo_super_fora_da_superintendencia
 from .services.evento_sem_projeto import (
+    MSG_CRIAR_SEM_PROJETO_NO_ADMIN,
     MSG_EVENTO_SEM_PROJETO_NO_ADMIN,
     MSG_TROCA_DE_TIPO,
+    eh_tipo_sem_projeto,
     sem_projeto,
     tipo_exige_projeto,
 )
@@ -267,13 +269,17 @@ class SolicitacaoAdminForm(forms.ModelForm):  # type: ignore[type-arg]
         """Eventos sem projeto (17/12/2026): o admin não cruza a fronteira que a API não cruza. `gerencia` é
         `editable=False` (fora do formulário), então o Django não confere o CHECK `gerencia IS NULL OR projeto IS NULL`:
         projeto no evento sem projeto estourava IntegrityError (500). O mesmo vale para o tipo (leva x não leva
-        projeto). Roda antes da troca de campos do `instance`, então ele ainda é o evento de antes."""
+        projeto). Na criação (tela "adicionar"), tipo que não leva projeto não entra: com projeto seria o evento que a API
+        recusa, e sem projeto ficaria sem setor. Roda antes da troca de campos do `instance`, então ele ainda é o evento
+        de antes."""
         evento = self.instance
+        tipo = cleaned.get("tipo_evento")
         if evento.pk is None:
+            if eh_tipo_sem_projeto(tipo):
+                self.add_error("tipo_evento", MSG_CRIAR_SEM_PROJETO_NO_ADMIN)
             return
         if sem_projeto(evento) and cleaned.get("projeto") is not None:
             self.add_error("projeto", MSG_EVENTO_SEM_PROJETO_NO_ADMIN)
-        tipo = cleaned.get("tipo_evento")
         if "tipo_evento" in self.changed_data and tipo is not None:
             if tipo_exige_projeto(tipo) != tipo_exige_projeto(evento.tipo_evento):
                 self.add_error("tipo_evento", MSG_TROCA_DE_TIPO)

@@ -68,7 +68,11 @@ from apps.core.services.solicitacao_projetos import (
     projetos_do_evento,
     rotulo_dos_projetos,
 )
-from apps.core.services.solicitacao_publish import cancelar_na_agenda_ligado, excluir_marca_cancelado
+from apps.core.services.solicitacao_publish import (
+    cancelar_na_agenda_ligado,
+    excluir_marca_cancelado,
+    motivo_nao_publicavel,
+)
 from apps.core.services.solicitacao_reenvio import (
     MSG_REPROVADA_SEM_EDICAO,
     MSG_REPROVADA_SO_DE_QUEM_CRIOU,
@@ -170,6 +174,9 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
     # Quem lê pode tirar este evento do Google (`can_publish_solicitacao`)? Minhas Solicitações só
     # mostra Excluir de evento no Google a quem pode as duas coisas (a exclusão tira de lá também).
     pode_tirar_do_google = serializers.SerializerMethodField()
+    # O Publicar de quem lê daria certo agora (eventos sem projeto, 17/12/2026: quem cria publica o próprio)? A mesma
+    # guarda de objeto (`_publish_tier`) mais o estado que o Publicar confere. As telas mostram o botão com ele.
+    pode_publicar = serializers.SerializerMethodField()
     # CON-08 B: o Excluir desta linha, no Google, marca o título com "(CANCELADO) " em vez de tirá-la de lá
     # (`excluir_marca_cancelado`, a decisão do servidor nos dois estados da chave). Na linha não marcada, só com a
     # chave ligada; na marcada, com a chave ligada ou com o Cancelar confirmado. Falso na linha marcada é a que o
@@ -236,6 +243,7 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
             "projeto_pergunta_avaliar_formador",
             "decisao_impedida",
             "pode_tirar_do_google",
+            "pode_publicar",
             "exclui_marcando_cancelado",
             "cancelar_na_agenda_ligado",
             "pode_excluir",
@@ -462,6 +470,15 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
             calculados.update({sol_id: sol_id in publicaveis for sol_id in ids})
             self.context["_pode_tirar_do_google"] = calculados
         return calculados[obj.pk]
+
+    def get_pode_publicar(self, obj: Solicitacao) -> bool:
+        """O que `publish_to_gcal` confere antes de enfileirar (guarda de objeto, aprovado, `motivo_nao_publicavel`),
+        sem a conexão da conta Google, que é do `/integrations/google/status/`."""
+        return (
+            obj.status == Solicitacao.Status.APROVADO
+            and motivo_nao_publicavel(obj) is None
+            and self.get_pode_tirar_do_google(obj)  # o mesmo `_publish_tier`, calculado uma vez para a página
+        )
 
     def get_pode_excluir(self, obj: Solicitacao) -> bool:
         """O DELETE de quem lê daria certo (salvo o Google recusar)? Para a página inteira de uma vez.
@@ -898,6 +915,9 @@ class EventDetailSerializer(serializers.ModelSerializer):
     Endpoint: GET /api/gcal/dashboard/events/{id}/detail/
     """
 
+    # Eventos sem projeto (17/12/2026): o setor do evento (nulo no evento com projeto), como na lista e em Meus Eventos.
+    gerencia_nome = serializers.CharField(source="gerencia.rotulo", read_only=True, allow_null=True)
+
     # Campos legíveis (nomes em vez de IDs). `projeto_nome`: o rótulo "A / B" do evento de dois projetos.
     municipio_nome = serializers.CharField(source="municipio.nome", read_only=True)
     projeto_nome = serializers.SerializerMethodField()
@@ -918,6 +938,7 @@ class EventDetailSerializer(serializers.ModelSerializer):
             "id",
             "municipio_nome",
             "projeto_nome",
+            "gerencia_nome",
             "tipo_evento_nome",
             "inicio",
             "fim",

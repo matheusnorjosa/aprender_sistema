@@ -22,7 +22,11 @@ import pytest
 from apps.core.admin import SolicitacaoAdminForm
 from apps.core.admin_site import admin_site
 from apps.core.models import Solicitacao
-from apps.core.services.evento_sem_projeto import MSG_EVENTO_SEM_PROJETO_NO_ADMIN, MSG_TROCA_DE_TIPO
+from apps.core.services.evento_sem_projeto import (
+    MSG_CRIAR_SEM_PROJETO_NO_ADMIN,
+    MSG_EVENTO_SEM_PROJETO_NO_ADMIN,
+    MSG_TROCA_DE_TIPO,
+)
 from apps.core.tests.factories import (
     GerenciaFactory,
     MunicipioFactory,
@@ -140,3 +144,24 @@ class TestPostNoAdmin:
         assert resposta.status_code == 302, resposta.content.decode()[:2000]
         evento_sem_projeto.refresh_from_db()
         assert (evento_sem_projeto.observacoes, evento_sem_projeto.projeto_id) == ("ajustada no admin", None)
+
+    @pytest.mark.parametrize("com_projeto", [True, False])
+    def test_adicionar_evento_de_tipo_sem_projeto_nao_grava(self, admin, com_projeto):
+        """A tela "adicionar": com projeto seria o evento que a API recusa; sem projeto, um evento sem setor."""
+        modelo = SolicitacaoFactory(projeto=ProjetoFactory(), inicio=INICIO, fim=FIM)
+        sem = TipoEventoFactory(nome="Visita comercial", exige_projeto=False)
+        dados = _dados_do_admin(modelo, tipo_evento=sem.pk, **({} if com_projeto else {"projeto": None}))
+
+        resposta = admin.post(reverse("admin:core_solicitacao_add"), dados)
+
+        assert resposta.status_code == 200
+        assert MSG_CRIAR_SEM_PROJETO_NO_ADMIN in resposta.content.decode()
+        assert list(Solicitacao.objects.values_list("pk", flat=True)) == [modelo.pk]
+
+    def test_adicionar_evento_com_projeto_segue_como_sempre(self, admin):
+        modelo = SolicitacaoFactory(projeto=ProjetoFactory(), inicio=INICIO, fim=FIM)
+
+        resposta = admin.post(reverse("admin:core_solicitacao_add"), _dados_do_admin(modelo))
+
+        assert resposta.status_code == 302, resposta.content.decode()[:2000]
+        assert Solicitacao.objects.count() == 2

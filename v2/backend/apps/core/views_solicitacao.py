@@ -66,6 +66,7 @@ from .services.solicitacao_exclusao import (
     esta_no_google,
     ids_ja_decididas,
     ids_so_reprovadas_antes,
+    motivo_da_decisao_agora,
     motivo_que_impede_excluir,
     tem_decisao_humana,
 )
@@ -1527,14 +1528,17 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
             # alguém publicou e cancelou depois da checagem: o título pode estar sem a marca, então recusa.
             # Depois do remover, PENDING só pode ser um Cancelar concorrente, que acharia o título já marcado.
             # Desvincular antes daria a janela em que um Publicar adotaria o `asv2{id}` e tiraria a marca.
-            atual = (
-                Solicitacao.objects.select_for_update()
-                .filter(pk=instance.pk)
-                .values_list("gcal_status", "external_event_id", "cancelado_na_agenda")
-                .first()
-            )
-            aceita_marcada = no_google and atual is not None and atual[2]
-            if atual is not None and not aceita_marcada and (atual[0] != "NONE" or atual[1]):
+            atual = Solicitacao.objects.select_for_update().filter(pk=instance.pk).first()
+            # A decisão de outra pessoa pode ter commitado entre a checagem do começo (sem trava) e esta trava: sem reler
+            # aqui, a aprovada ou reprovada era apagada junto com o registro da decisão (C1, auditoria de 08/12/2026).
+            # ponytail: com o evento no Google, o remover acima já correu; se a decisão chegou nessa janela, a recusa
+            # deixa a linha decidida e fora do Google (Publicar refaz). Reler também antes do Google pede passar o
+            # teste por `remover_do_google_agora`, que serve a outras ações.
+            motivo_decisao = motivo_da_decisao_agora(atual) if atual is not None else None
+            if motivo_decisao:
+                raise ValidationError({"detail": motivo_decisao})
+            aceita_marcada = no_google and atual is not None and atual.cancelado_na_agenda
+            if atual is not None and not aceita_marcada and (atual.gcal_status != "NONE" or atual.external_event_id):
                 raise ValidationError(
                     {
                         "detail": "O evento mudou no Google Agenda enquanto você excluía (alguém publicou ou "

@@ -76,6 +76,7 @@ from .services.solicitacao_publish import preview_gcal as preview_gcal_service
 from .services.solicitacao_publish import publish_to_gcal, remover_do_google_agora, resync_to_gcal
 from .services.solicitacao_reenvio import reenviar_solicitacao
 from .services.solicitacao_scope import (
+    PAPEIS_DE_RESPONSAVEL,
     can_publish_solicitacao,
     participantes_fora_da_gerencia,
     projeto_fora_da_gerencia,
@@ -828,7 +829,9 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
             )
 
     _MSG_RESPONSAVEL_OBRIGATORIO = "Informe o coordenador responsável pelo evento."
-    _MSG_RESPONSAVEL_FORA_DA_GERENCIA = "O coordenador responsável precisa ser coordenador da gerência do projeto."
+    _MSG_RESPONSAVEL_FORA_DA_GERENCIA = (
+        "O coordenador responsável precisa ser coordenador ou gerente da gerência do projeto."
+    )
 
     def _resolver_coordenador_responsavel(self, coordenador, projeto):
         """Decisão do dono (05/10/2026): UM coordenador responsável por evento.
@@ -836,31 +839,38 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         Informado → passa por `_assert_coordenador_na_gerencia` (ele ocupa a agenda quando acompanha;
         crítica ALTA do desenho). Não informado → quem cria, se tem o papel COORDENADOR vigente (PR 8)
         na gerência do projeto (PR 9; global/privilegiado em qualquer gerência); senão 400 (DAT, apoio,
-        gerente, superusuário precisam escolher).
+        gerente, superusuário precisam escolher). O gerente que também coordena OUTRA gerência não vira o
+        padrão: o papel pedido é COORDENADOR na gerência do projeto, não o `PAPEIS_DE_RESPONSAVEL`.
         """
         user = self.request.user
         if coordenador is None:
-            if user_e_coordenador(user) and not self._coordenador_fora_da_gerencia(projeto, user):
+            if user_e_coordenador(user) and not self._coordenador_fora_da_gerencia(
+                projeto, user, papeis=frozenset({"COORDENADOR"})
+            ):
                 return user
             raise serializers.ValidationError({"coordenador": [self._MSG_RESPONSAVEL_OBRIGATORIO]})
         self._assert_coordenador_na_gerencia(projeto, coordenador)
         return coordenador
 
-    def _coordenador_fora_da_gerencia(self, projeto, coordenador) -> bool:
-        """PR 9: True se o responsável NÃO tem o papel COORDENADOR vigente na gerência do projeto (P9-5),
-        como o seletor da tela (`role=Coordenador&projeto_id`). Vale também para quem cria se nomear;
+    def _coordenador_fora_da_gerencia(self, projeto, coordenador, papeis=PAPEIS_DE_RESPONSAVEL) -> bool:
+        """PR 9: True se o responsável NÃO tem um dos `papeis` vigente na gerência do projeto (P9-5; por padrão
+        COORDENADOR ou GERENTE, `PAPEIS_DE_RESPONSAVEL`, o gerente desde 17/12/2026), como o seletor da tela
+        (`role=Coordenador&projeto_id`). Vale também para quem cria se nomear;
         criador global/privilegiado é isento (`participantes_fora_da_gerencia`). Sem projeto não há
         gerência a conferir: quem cria segue podendo ser a própria responsável (como antes do PR 9)."""
         creator = getattr(getattr(self, "request", None), "user", None)
         if projeto is None and coordenador.pk == getattr(creator, "pk", None):
             return False
-        return bool(participantes_fora_da_gerencia(creator, projeto, [coordenador], papeis=frozenset({"COORDENADOR"})))
+        return bool(participantes_fora_da_gerencia(creator, projeto, [coordenador], papeis=papeis))
 
     def _assert_coordenador_na_gerencia(self, projeto, coordenador):
         if self._coordenador_fora_da_gerencia(projeto, coordenador):
             raise serializers.ValidationError({"coordenador": [self._MSG_RESPONSAVEL_FORA_DA_GERENCIA]})
 
     _MSG_EXTRA_FORA_DA_GERENCIA = "Cada coordenador precisa ser coordenador da gerência do projeto."
+    _MSG_EXTRA_GERENTE = (
+        "O gerente da gerência só pode ser o coordenador responsável (o primeiro da caixa Coordenador(es))."
+    )
     _MSG_EXTRA_E_O_RESPONSAVEL = "O coordenador responsável já está no evento; não o repita entre os demais."
 
     def _coordenadores_extras(self, projeto, ids):
@@ -874,9 +884,22 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         if not ids:
             return []
         usuarios = {u.id: u for u in Usuario.objects.filter(id__in=ids, is_active=True)}
-        if len(usuarios) != len(set(ids)) or self._extras_que_nao_coordenam(projeto, list(usuarios.values())):
-            raise serializers.ValidationError({"coord_acompanha_ids": [self._MSG_EXTRA_FORA_DA_GERENCIA]})
+        recusados = self._extras_que_nao_coordenam(projeto, list(usuarios.values()))
+        if len(usuarios) != len(set(ids)) or recusados:
+            motivo = self._motivo_do_extra_recusado(projeto, recusados)
+            raise serializers.ValidationError({"coord_acompanha_ids": [motivo]})
         return [usuarios[i] for i in ids]
+
+    def _motivo_do_extra_recusado(self, projeto, recusados):
+        """O seletor oferece o gerente da gerência (ele pode ser o responsável, 17/12/2026); como coordenador a mais
+        não vale. Quem o pôs em 2º lugar na caixa recebe a razão certa, não a de quem é de outra gerência."""
+        from .models import EquipeGerencia
+
+        gerencia_id = getattr(projeto, "gerencia_id", None)
+        e_gerente = gerencia_id is not None and any(
+            gerencia_id in EquipeGerencia.gerencias_com_papel(u, {"GERENTE"}) for u in recusados
+        )
+        return self._MSG_EXTRA_GERENTE if e_gerente else self._MSG_EXTRA_FORA_DA_GERENCIA
 
     def _extras_que_nao_coordenam(self, projeto, usuarios):
         """Os `usuarios` que não podem ser coordenador além do responsável num evento de `projeto`.

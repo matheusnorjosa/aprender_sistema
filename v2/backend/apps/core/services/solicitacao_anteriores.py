@@ -16,9 +16,11 @@ O Nº da formação NÃO é sugerido (decisão de 17/12/2026): a pessoa sempre d
 
 As pessoas seguem o que o SALVAR aceita (`_create_participants`), para a tela não levar a um 400 nem a um descarte
 em silêncio: formador ativo e da gerência do projeto (`participantes_fora_da_gerencia`); coordenador ativo, com o
-papel COORDENADOR vigente. Quem fica de fora vem com o motivo e o nome de exibição (decisão de 17/12/2026: quem monta
-o evento precisa saber quem substituir): o nome da conta ou, sem nome cadastrado, "Usuario #id" (o id é aceito); do
-convidado sem conta, o nome livre (`guest_nome`). Nunca o login, o CPF nem o e-mail.
+papel COORDENADOR vigente e, só para o responsável, também o GERENTE vigente na gerência do projeto (decisão do
+Projeto, 17/12/2026: `PAPEIS_DE_RESPONSAVEL`; o salvar o recusa como coordenador a mais). Quem fica de fora vem com o
+motivo e o nome de exibição (decisão de 17/12/2026: quem monta o evento precisa saber quem substituir): o nome da conta
+ou, sem nome cadastrado, "Usuario #id" (o id é aceito); do convidado sem conta, o nome livre (`guest_nome`). Nunca o
+login, o CPF nem o e-mail.
 
 Quem pode ver os nomes: quem pode CRIAR no projeto (acima), de qualquer evento aprovado e realizado dele naquele município,
 seja de quem for. Não é o escopo da lista de solicitações (`scope_solicitacoes`): nada aqui confere se a
@@ -26,8 +28,8 @@ pessoa veria aquele evento na lista.
 
 O coordenador responsável é `coordenador` ou, sem ele, quem criou; se ele não puder voltar, nenhum outro coordenador sobe
 para o lugar dele. O motivo de um coordenador que não volta: `inativo`; `nao_e_coordenador` (ativo e com vínculo vigente
-em algum setor, mas sem o papel COORDENADOR que o salvar pede: Gerente, Apoio, DAT); `fora_do_setor` (ativo e sem vínculo
-vigente em lugar nenhum). Convidado sem cadastro (só e-mail ou nome) não volta: a tela não cria convidado.
+em algum setor, mas sem o papel que o salvar pede: Apoio, DAT, o gerente de outra gerência e o gerente como coordenador
+a mais); `fora_do_setor` (ativo e sem vínculo vigente em lugar nenhum). Convidado sem cadastro (só e-mail ou nome) não volta: a tela não cria convidado.
 """
 
 # pyright: reportUnknownVariableType=false, reportUnknownMemberType=false, reportUnknownParameterType=false, reportUnknownArgumentType=false, reportMissingTypeArgument=false, reportAttributeAccessIssue=false
@@ -45,6 +47,7 @@ from apps.core.rbac.helpers import filtrar_formadores_avaliaveis
 from apps.core.services.evento_de_formacao import eh_tipo_de_formacao
 from apps.core.services.solicitacao_projetos import projetos_do_evento, q_tem_projeto
 from apps.core.services.solicitacao_scope import (
+    PAPEIS_DE_RESPONSAVEL,
     participantes_fora_da_gerencia,
     projeto_fora_da_gerencia,
     projeto_fora_do_alcance_da_restrita,
@@ -100,13 +103,19 @@ def eventos_anteriores(
 
 
 class _Pessoas:
-    """Quem pode voltar como formador e como coordenador, quem é avaliável e quem tem vínculo vigente em algum setor
-    (uma conta por pessoa, por consulta)."""
+    """Quem pode voltar como formador, como responsável e como coordenador a mais, quem é avaliável e quem tem vínculo
+    vigente em algum setor (uma conta por pessoa, por consulta)."""
 
     def __init__(
-        self, formadores: set[int], coordenadores: set[int], avaliaveis: set[int], com_vinculo: set[int]
+        self,
+        formadores: set[int],
+        responsaveis: set[int],
+        coordenadores: set[int],
+        avaliaveis: set[int],
+        com_vinculo: set[int],
     ) -> None:
         self.formadores = formadores
+        self.responsaveis = responsaveis
         self.coordenadores = coordenadores
         self.avaliaveis = avaliaveis
         self.com_vinculo = com_vinculo
@@ -125,15 +134,25 @@ def _pessoas_que_voltam(user: Any, projeto: Projeto, eventos: list[Solicitacao])
     fora_como_coordenador = {
         u.id for u in participantes_fora_da_gerencia(user, projeto, ativas, papeis=frozenset({"COORDENADOR"}))
     }
+    fora_como_responsavel = {
+        u.id for u in participantes_fora_da_gerencia(user, projeto, ativas, papeis=PAPEIS_DE_RESPONSAVEL)
+    }
     vinculos = list(
         EquipeGerencia.vigentes_em().filter(gerencia__ativo=True, usuario_id__in=ids).values_list("usuario_id", "papel")
     )
     coordenam = {usuario_id for usuario_id, papel in vinculos if papel == "COORDENADOR"}
+    respondem = {usuario_id for usuario_id, papel in vinculos if papel in PAPEIS_DE_RESPONSAVEL}
     formadores = ids - fora_como_formador
     avaliaveis = set(
         filtrar_formadores_avaliaveis(Usuario.objects.filter(id__in=formadores)).values_list("id", flat=True)
     )
-    return _Pessoas(formadores, (ids - fora_como_coordenador) & coordenam, avaliaveis, {u for u, _ in vinculos})
+    return _Pessoas(
+        formadores,
+        (ids - fora_como_responsavel) & respondem,
+        (ids - fora_como_coordenador) & coordenam,
+        avaliaveis,
+        {u for u, _ in vinculos},
+    )
 
 
 def _nome(u: Usuario) -> str:
@@ -187,7 +206,7 @@ def _evento(s: Solicitacao, pessoas: _Pessoas) -> dict[str, Any]:
     # O responsável repetido entre os demais não conta duas vezes (o salvar o recusa).
     demais = [p for p in extras if p.usuario is None or p.usuario.id != responsavel.id]
     coordenadores: list[dict[str, Any]] = []
-    if responsavel.id in pessoas.coordenadores:
+    if responsavel.id in pessoas.responsaveis:
         coordenadores.append({"id": responsavel.id, "nome": _nome(responsavel)})
         for p in demais:
             if p.usuario is not None and p.usuario.id in pessoas.coordenadores:

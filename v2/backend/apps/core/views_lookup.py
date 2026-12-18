@@ -37,6 +37,7 @@ from apps.core.services.evento_de_formacao import eh_tipo_de_formacao
 from apps.core.services.normalize import norm_text
 from apps.core.services.solicitacao_projetos import combos_entre, eh_combinado_antigo, parceiros_de_combo
 from apps.core.services.solicitacao_scope import (
+    PAPEIS_DE_RESPONSAVEL,
     scope_projetos_por_gerencia,
     scope_usuarios_por_gerencia,
     user_is_solicitacao_global,
@@ -332,6 +333,13 @@ class UsuarioLookup(APIView):
     05/10/2026: coordenador que atua no evento entra como formador) e os gerentes (11/11/2026). `avaliavel` = função
     Formador sem a função Coordenador (`filtrar_formadores_avaliaveis`).
 
+    `role=Coordenador` (a caixa "Coordenador(es)") traz também o GERENTE vigente: ele pode ser o coordenador
+    responsável (decisão do Projeto, 17/12/2026). Só o 1º da caixa é o responsável; como coordenador a mais o salvar
+    ainda recusa o gerente. Com `projeto_id`, esse gerente é sempre o da gerência do projeto, também para o alcance
+    global (que não é filtrado por gerência). Quem pede `Gerente` por conta própria recebe o de toda gerência só se
+    tem alcance global; os demais ficam no escopo de `scope_usuarios_por_gerencia`: com `projeto_id`, só o da
+    gerência do projeto (nenhum, se não atuam nela); sem ele, o das gerências onde atuam.
+
     PR 5 hardening RBAC (2026-04-30):
     - Capability gate: somente perfis com motivo legítimo (criar
       solicitação OU administrar cadastros) listam usuários.
@@ -376,9 +384,21 @@ class UsuarioLookup(APIView):
         # Filtrar por papel vigente ANTES do slice (vários papéis separados por vírgula = OU)
         roles = [p.strip().lower() for p in role.split(",") if p.strip()]
         papeis: frozenset[str] = frozenset()
+        projeto = _projeto_do_parametro(request.GET.get("projeto_id", ""))
         if roles:
             papeis = frozenset(_PAPEL_DO_ROLE[r] for r in roles if r in _PAPEL_DO_ROLE)
+            pedidos = papeis
+            # A caixa do responsável (`role=Coordenador`) oferece também o gerente da gerência (decisão do Projeto,
+            # 17/12/2026): o salvar o aceita como responsável (`PAPEIS_DE_RESPONSAVEL`).
+            if "COORDENADOR" in papeis:
+                papeis |= PAPEIS_DE_RESPONSAVEL
             vigentes = EquipeGerencia.vigentes_em().filter(papel__in=papeis, gerencia__ativo=True)
+            if papeis != pedidos and projeto is not None:
+                # O gerente que ninguém pediu (veio só pela caixa do responsável) é o da gerência do projeto, também
+                # para o alcance global, que o escopo abaixo não filtra. Quem pede `Gerente` não passa por aqui: com
+                # alcance global recebe o de toda gerência; quem não tem fica no escopo abaixo (a gerência do projeto,
+                # com `projeto_id`; senão, as de atuação).
+                vigentes = vigentes.filter(Q(papel__in=pedidos) | Q(gerencia_id=projeto.gerencia_id))
             qs = qs.filter(id__in=vigentes.values("usuario_id"))
 
         # PR 9: só pessoas das gerências onde quem busca tem papel G/C/A vigente; com `projeto_id`,
@@ -386,9 +406,7 @@ class UsuarioLookup(APIView):
         # papel na mesma gerência que o write-path exige do responsável). O seletor da Nova
         # Solicitação consome este lookup → FE já filtrado, sem 400. Global/privilegiado
         # (superuser, Superintendência, Controle, DAT) isento.
-        qs = scope_usuarios_por_gerencia(
-            qs, request.user, _projeto_do_parametro(request.GET.get("projeto_id", "")), papeis
-        )
+        qs = scope_usuarios_por_gerencia(qs, request.user, projeto, papeis)
 
         # Aplicar ordenação e limite
         usuarios = list(qs.order_by("-id")[: 50 if q else 20])

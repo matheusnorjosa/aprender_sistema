@@ -127,7 +127,7 @@ export interface QuemFicouDeFora {
   papel: 'formador' | 'coordenador';
   nome?: string;
   /**
-   * `nao_e_coordenador`: ativo e em algum setor, mas sem o papel de coordenador (Gerente, Apoio, DAT).
+   * `nao_e_coordenador`: ativo e em algum setor, mas sem o papel que o salvar pede (Apoio, DAT, gerente de outra gerência, gerente como coordenador a mais).
    * `sem_responsavel`: o coordenador responsável não voltou, e nenhum outro sobe para o lugar dele.
    */
   motivo: 'inativo' | 'fora_do_setor' | 'nao_e_coordenador' | 'convidado' | 'sem_responsavel';

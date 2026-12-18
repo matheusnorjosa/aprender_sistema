@@ -59,6 +59,9 @@ export interface Capabilities {
   // superusuário) e as de Configurações (ICA, Semáforo e Deslocamento) e Comparativo (SPE e superusuário).
   canAccessIca: boolean;
   canManageIcaPesos: boolean;
+  // Relacionamento (16/12/2026): demandas dos municípios. Ler (a capacidade ou a Diretoria) e escrever.
+  canAccessDemandasMunicipio: boolean;
+  canManageDemandasMunicipio: boolean;
 }
 
 /** Versão pura (sem React) — usada em tests e call sites sem render. */
@@ -99,6 +102,8 @@ export function computeCapabilities(policies: readonly string[]): Capabilities {
     canAccessIntegra: can('access_integra'),
     canAccessIca: can('access_ica'),
     canManageIcaPesos: can('manage_ica_pesos'),
+    canAccessDemandasMunicipio: can('access_demandas_municipio'),
+    canManageDemandasMunicipio: can('manage_demandas_municipio'),
   };
 }
 

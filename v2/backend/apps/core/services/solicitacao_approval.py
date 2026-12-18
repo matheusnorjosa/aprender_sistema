@@ -497,6 +497,34 @@ def _decision_details(
     return details
 
 
+JUSTIFICATIVA_OBRIGATORIA_CODE = "justificativa_obrigatoria"
+JUSTIFICATIVA_LONGA_CODE = "justificativa_longa_demais"
+# O motivo cabe no AuditLog e na tela de quem corrige; o texto vem de quem reprova, então tem teto.
+MAX_JUSTIFICATIVA = 500
+
+
+def exigir_justificativa(texto: str) -> str:
+    """O motivo de quem reprova (PA-05): obrigatório em decisão de pessoa, sem as pontas em branco e com teto.
+
+    Vale para o individual e para o lote. O texto é dado de gestão e pode citar gente: o erro não o repete
+    e ele não vai para o log de aplicação, só para o AuditLog.
+    """
+    motivo = texto.strip()
+    if not motivo:
+        raise ValidationAPIError(
+            message="Informe o motivo da reprovação: quem pediu o evento lê o motivo para corrigir.",
+            field="justificativa",
+            code=JUSTIFICATIVA_OBRIGATORIA_CODE,
+        )
+    if len(motivo) > MAX_JUSTIFICATIVA:
+        raise ValidationAPIError(
+            message=f"O motivo da reprovação tem no máximo {MAX_JUSTIFICATIVA} caracteres.",
+            field="justificativa",
+            code=JUSTIFICATIVA_LONGA_CODE,
+        )
+    return motivo
+
+
 def _raise_invalid_status_error(solicitacao: Solicitacao) -> None:
     """Raise ValidationAPIError for non-pending solicitacao status."""
     if solicitacao.status == "aprovado":
@@ -635,7 +663,6 @@ def approve_solicitacao(
                 "action": "approve",
                 "ip_address": client_ip,
                 "user_agent": request.META.get("HTTP_USER_AGENT", "")[:200],
-                "justificativa": justificativa,
                 "timestamp": timezone.now().isoformat(),
             },
         )
@@ -663,14 +690,15 @@ def reject_solicitacao(
         solicitacao: The solicitacao to reject
         user: The user performing the rejection
         request: The HTTP request (for IP/user-agent logging)
-        justificativa: Optional justification text
+        justificativa: The reason (required, up to `MAX_JUSTIFICATIVA` characters); goes to the AuditLog
 
     Returns:
         ApprovalResult with operation details
 
     Raises:
-        ValidationAPIError: If solicitacao is not pending
+        ValidationAPIError: If the reason is missing or too long, or the solicitacao is not pending
     """
+    justificativa = exigir_justificativa(justificativa)
     client_ip = get_client_ip(request)
     with transaction.atomic():
         solicitacao = Solicitacao.objects.select_for_update().get(pk=solicitacao.pk)
@@ -708,7 +736,6 @@ def reject_solicitacao(
                 "action": "reject",
                 "ip_address": client_ip,
                 "user_agent": request.META.get("HTTP_USER_AGENT", "")[:200],
-                "justificativa": justificativa,
                 "timestamp": timezone.now().isoformat(),
             },
         )
@@ -855,6 +882,7 @@ def batch_reject_solicitacoes(
     ids: list[int],
     user: Usuario,
     request: Any,
+    justificativa: str = "",
 ) -> BatchApprovalResult:
     """
     Reject multiple solicitacoes in batch.
@@ -863,12 +891,13 @@ def batch_reject_solicitacoes(
         ids: List of solicitacao IDs to reject
         user: The user performing the rejection
         request: The HTTP request (for IP/user-agent logging)
+        justificativa: The reason (required); the same text goes to the AuditLog of each item
 
     Returns:
         BatchApprovalResult with counts and errors
 
     Raises:
-        ValidationAPIError: If ids is empty or exceeds limit
+        ValidationAPIError: If ids is empty or exceeds limit, or the reason is missing or too long
     """
     if not ids:
         raise ValidationAPIError(
@@ -881,6 +910,7 @@ def batch_reject_solicitacoes(
             message="Máximo 100 solicitações por vez.",
             code="batch_limit_exceeded",
         )
+    justificativa = exigir_justificativa(justificativa)
 
     rejected = 0
     errors: list[dict[str, Any]] = []
@@ -927,6 +957,7 @@ def batch_reject_solicitacoes(
                     "solicitacao_id": sol.id,
                     "prev_status": prev_status,
                     "new_status": "reprovado",
+                    "justificativa": justificativa,
                     "batch": True,
                     "ip_address": client_ip,
                     "user_agent": request.META.get("HTTP_USER_AGENT", "")[:200],

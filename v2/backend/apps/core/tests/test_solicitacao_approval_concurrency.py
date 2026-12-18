@@ -259,11 +259,12 @@ def test_lote_item_que_outra_pessoa_decide_agora_volta_como_ocupado(
 
     req = SimpleNamespace(META={"REMOTE_ADDR": "127.0.0.1", "HTTP_USER_AGENT": "pytest"})
     lote = batch_approve_solicitacoes if acao == "aprovar" else batch_reject_solicitacoes
+    motivo = {} if acao == "aprovar" else {"justificativa": "Motivo de teste."}
     with ThreadPoolExecutor(max_workers=1) as executor:
         futuro = executor.submit(outra_pessoa_decidindo)
         try:
             assert travada.wait(timeout=10)
-            result = lote(ids=[solicitacao.id], user=usuario_superintendencia, request=req)
+            result = lote(ids=[solicitacao.id], user=usuario_superintendencia, request=req, **motivo)
         finally:
             soltar.set()
             futuro.result(timeout=10)

@@ -24,6 +24,7 @@ import {
   publishSolicitacao,
   rejectSolicitacao,
   rejectSolicitacoesBatch,
+  reenviarSolicitacao,
   resyncSolicitacao,
   updateSolicitacao,
 } from '../solicitacoes';
@@ -166,7 +167,28 @@ describe('solicitacoes API (MSW)', () => {
     expect(requests).toHaveLength(1);
     expect(new URL(requests[0].url).pathname).toBe('/api/solicitacoes/7/reject/');
     expect(requests[0].method).toBe('PATCH');
-    expect(requests[0].body).toEqual({ reason: 'fora de prazo' });
+    expect(requests[0].body).toEqual({ justificativa: 'fora de prazo' });
+  });
+
+  test('reenviarSolicitacao posta em reenviar/ e devolve a solicitação', async () => {
+    server.use(
+      capturePost('/solicitacoes/7/reenviar/', { detail: 'ok', solicitacao: { id: 7, status: 'pendente' } }, requests),
+    );
+
+    const resposta = await reenviarSolicitacao(7);
+
+    expect(new URL(requests[0].url).pathname).toBe('/api/solicitacoes/7/reenviar/');
+    expect(requests[0].method).toBe('POST');
+    expect(requests[0].body).toEqual({});
+    expect(resposta).toMatchObject({ id: 7, status: 'pendente' });
+  });
+
+  test('reenviarSolicitacao leva as chaves dos choques confirmados', async () => {
+    server.use(capturePost('/solicitacoes/7/reenviar/', { solicitacao: { id: 7 } }, requests));
+
+    await reenviarSolicitacao(7, ['a|b']);
+
+    expect(requests[0].body).toEqual({ confirmar_alertas: ['a|b'] });
   });
 
   test('getSolicitacao usa GET no detalhe', async () => {
@@ -294,11 +316,11 @@ describe('solicitacoes API (MSW)', () => {
   test('rejectSolicitacoesBatch posta em batch-reject/ com ids', async () => {
     server.use(capturePost('/solicitacoes/batch-reject/', { rejected: 1, errors: [] }, requests));
 
-    await rejectSolicitacoesBatch([25]);
+    await rejectSolicitacoesBatch([25], 'fora de prazo');
 
     expect(requests).toHaveLength(1);
     expect(new URL(requests[0].url).pathname).toBe('/api/solicitacoes/batch-reject/');
     expect(requests[0].method).toBe('POST');
-    expect(requests[0].body).toEqual({ ids: [25] });
+    expect(requests[0].body).toEqual({ ids: [25], justificativa: 'fora de prazo' });
   });
 });

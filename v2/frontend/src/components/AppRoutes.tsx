@@ -48,6 +48,9 @@ const ProdutosPage = lazy(() => import('../pages/AdminDAT/ProdutosPage'));
 const ProjetosGeraisPage = lazy(() => import('../pages/AdminDAT/ProjetosGeraisPage'));
 const FeedbacksPage = lazy(() => import('../pages/AdminDAT/FeedbacksPage'));
 const IntegraLayout = lazy(() => import('../pages/Integra/IntegraLayout'));
+const DemandasPage = lazy(() => import('../pages/Relacionamento/DemandasPage'));
+const NovaDemandaPage = lazy(() => import('../pages/Relacionamento/NovaDemandaPage'));
+const CategoriasDeDemandaPage = lazy(() => import('../pages/Relacionamento/CategoriasPage'));
 
 function PageLoader(): JSX.Element {
   return (
@@ -94,6 +97,12 @@ export function AppRoutes({ user }: AppRoutesProps): JSX.Element {
         {/* Integra (protótipo com dados simulados, 24/11/2026): superusuário, Diretoria, SPE e a gerente
             da Superintendência (policy composta no servidor). As telas filhas ficam em IntegraRoutes. */}
         <Route path="/integra/*" element={<RequirePolicy policy="access_integra" policies={policies}><IntegraLayout /></RequirePolicy>} />
+
+        {/* Relacionamento (16/12/2026): demandas dos municípios. Ler: a capacidade ou a Diretoria;
+            registrar e as categorias: só quem tem a capacidade. */}
+        <Route path="/relacionamento/demandas" element={<RequirePolicy policy="access_demandas_municipio" policies={policies}><DemandasPage /></RequirePolicy>} />
+        <Route path="/relacionamento/demandas/nova" element={<RequirePolicy policy="manage_demandas_municipio" policies={policies}><NovaDemandaPage /></RequirePolicy>} />
+        <Route path="/relacionamento/categorias" element={<RequirePolicy policy="manage_demandas_municipio" policies={policies}><CategoriasDeDemandaPage /></RequirePolicy>} />
 
         {/* === Solicitações (agrupamento — Epic 3, Issue #1227) === */}
         {/* Páginas pré-existentes mantidas */}

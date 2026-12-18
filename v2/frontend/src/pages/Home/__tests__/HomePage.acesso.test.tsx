@@ -35,6 +35,7 @@ const CARTOES = [
   'Solicitações de Aprovação',
   'Desempenho da Equipe',
   'Meus Eventos',
+  'Demandas dos municípios',
   'Enviar Solicitação',
   // Saiu em 14/12: a lista segue no que se procura, para acusar se voltar.
   'Minhas Solicitações',
@@ -58,6 +59,7 @@ const ESPERADO: Record<string, readonly Cartao[]> = {
     'Solicitações de Aprovação',
     'Desempenho da Equipe', // E2: ganha (view_team_dashboard)
     'Meus Eventos',
+    'Demandas dos municípios', // 17/12: access_demandas_municipio (Relacionamento)
     'Enviar Solicitação',
   ],
   // E1: perde Enviar/Minhas (sem create_solicitation: a rota negava). E2: ganha Desempenho.
@@ -65,7 +67,8 @@ const ESPERADO: Record<string, readonly Cartao[]> = {
   DAT: ['Solicitações de Aprovação', 'Desempenho da Equipe', 'Meus Eventos', 'Enviar Solicitação'],
   // PR 12a: vínculo EQUIPE na gerência CONTROLE; o pacote aprova (D1 de 06/10).
   Controle: ['Solicitações de Aprovação', 'Meus Eventos'],
-  Diretoria: ['Desempenho da Equipe', 'Meus Eventos'], // E2: ganha
+  // E2: ganha Desempenho. 17/12: a Diretoria lê as demandas dos municípios (só leitura).
+  Diretoria: ['Desempenho da Equipe', 'Meus Eventos', 'Demandas dos municípios'],
   // E1: ganha Enviar/Minhas (create_solicitation).
   'Gerente da Superintendência': ['Solicitações de Aprovação', 'Meus Eventos', 'Enviar Solicitação'],
   'Gerente pedagógico (Vidas)': ['Meus Eventos', 'Enviar Solicitação'], // E1: ganha
@@ -107,6 +110,21 @@ describe('Página Inicial — cartões por pessoa', () => {
     await cartoesVisiveis(formador!);
     const link = screen.getByRole('heading', { name: 'Meus Eventos', level: 5 }).closest('a');
     expect(link).toHaveAttribute('href', '/solicitacoes/meus-eventos');
+  });
+
+  test('"Demandas dos municípios" leva à lista e o texto muda para quem só lê (17/12)', async () => {
+    const leitor = { ator: 'só lê', user: usuarioDeTeste({}), policies: ['access_demandas_municipio'] };
+    await cartoesVisiveis(leitor);
+    const link = screen.getByRole('heading', { name: 'Demandas dos municípios', level: 5 }).closest('a');
+    expect(link).toHaveAttribute('href', '/relacionamento/demandas');
+    expect(screen.getByText('Acompanhe o que os municípios pedem e relatam.')).toBeInTheDocument();
+  });
+
+  test('quem registra demandas vê o texto de registrar e acompanhar (17/12)', async () => {
+    const superusuario = PESSOAS.find((p) => p.ator === 'Superuser');
+    expect(superusuario).toBeDefined();
+    await cartoesVisiveis(superusuario!);
+    expect(screen.getByText('Registre e acompanhe o que os municípios pedem e relatam.')).toBeInTheDocument();
   });
 
   test('o KPI "Meus pedidos" segue create_solicitation', async () => {

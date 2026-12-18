@@ -60,6 +60,7 @@ import {
   getProjetosOptions,
   getCoordenadoresOptions,
 } from '../../api/datModule';
+import { errosDosCampos, mensagemDoErro } from '../AdminDAT/usuario_form_helpers';
 import dayjs, { type Dayjs } from 'dayjs';
 import { UF_OPTIONS } from '../../constants';
 import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../components/ResponsiveTable';
@@ -285,7 +286,8 @@ export default function AcoesPage(): JSX.Element {
       form.resetFields();
       void refresh();
     } catch (error) {
-      message.error(`Erro: ${(error as Error).message}`);
+      form.setFields(errosDosCampos(error));
+      message.error(`Erro: ${mensagemDoErro(error)}`);
     }
   };
 

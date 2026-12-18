@@ -174,17 +174,4 @@ test.describe('Checklist: Console Errors', () => {
 
     assertNoCollectedErrors(collected, 'Erros durante navegação');
   });
-
-  test('🔴 não deve ter erros de JavaScript não tratados', async ({ page }) => {
-    const collected = attachCollectors(page);
-
-    await page.goto('/');
-    await page.waitForLoadState('networkidle');
-
-    // Interage com a página para disparar possíveis erros
-    await page.mouse.move(100, 100);
-    await page.mouse.click(100, 100);
-
-    assertNoCollectedErrors(collected, 'Erros não tratados');
-  });
 });

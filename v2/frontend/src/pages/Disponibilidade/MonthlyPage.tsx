@@ -266,6 +266,7 @@ export default function MonthlyPage(): JSX.Element {
                   diasVisiveis={diasVisiveis}
                   people={formadores.data.people}
                   cells={formadores.data.cells}
+                  pendentes={formadores.data.pendentes}
                   onSelect={onSelectFormador}
                   onSelectPessoa={onSelectPessoaFormador}
                   selected={
@@ -319,6 +320,7 @@ export default function MonthlyPage(): JSX.Element {
                   diasVisiveis={diasVisiveis}
                   people={coordenadores.data.people}
                   cells={coordenadores.data.cells}
+                  pendentes={coordenadores.data.pendentes}
                   onSelect={onSelectCoordenador}
                   onSelectPessoa={onSelectPessoaCoordenador}
                   selected={

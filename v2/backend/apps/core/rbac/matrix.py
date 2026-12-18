@@ -166,6 +166,11 @@ RESOURCES: Final[tuple[ResourceCase, ...]] = (
     # Feedback de uso (11/11/2026): a leitura representa lista e exportar (mesmo gate em
     # `FeedbackViewSet.get_permissions`); o envio (POST) é de qualquer pessoa logada.
     ResourceCase("feedback_leitura", "GET", "/api/feedback/"),
+    # Relacionamento (16/12/2026): a leitura representa as 4 rotas GET (policy `access_demandas_municipio`); a
+    # escrita representa POST e PATCH (policy `manage_demandas_municipio`). Corpo vazio: o gate aprova e o
+    # serializer responde 400. Método a método em test_relacionamento_rbac.py.
+    ResourceCase("relacionamento_leitura", "GET", "/api/relacionamento/demandas/"),
+    ResourceCase("relacionamento_escrita", "POST", "/api/relacionamento/demandas/"),
 )
 
 
@@ -383,6 +388,33 @@ ACCESS_MATRIX: Final[dict[str, dict[str, int]]] = {
     "feedback_leitura": {
         SUPERUSER: ALLOW,
         DAT: ALLOW,  # manage_admin_registries (pacote ADMIN_OPERACIONAL)
+        CONTROLE: DENY,
+        DIRETORIA: DENY,
+        GERENTE: DENY,
+        GERENTE_SUPER: DENY,
+        ASST_ADMIN_CONTROLE: DENY,
+        COORDENADOR: DENY,
+        APOIO: DENY,
+        FORMADOR: DENY,
+    },
+    #
+    # Relacionamento (16/12/2026): só registra quem tem `create_demanda_municipio`, que nasce sem grupo e fora
+    # de todo pacote (o superusuário a liga à função na tela Funções). A Diretoria só lê, pela regra do ICA.
+    "relacionamento_leitura": {
+        SUPERUSER: ALLOW,
+        DAT: DENY,
+        CONTROLE: DENY,
+        DIRETORIA: ALLOW,
+        GERENTE: DENY,
+        GERENTE_SUPER: DENY,
+        ASST_ADMIN_CONTROLE: DENY,
+        COORDENADOR: DENY,
+        APOIO: DENY,
+        FORMADOR: DENY,
+    },
+    "relacionamento_escrita": {
+        SUPERUSER: ALLOW_PAYLOAD_INVALID,
+        DAT: DENY,
         CONTROLE: DENY,
         DIRETORIA: DENY,
         GERENTE: DENY,

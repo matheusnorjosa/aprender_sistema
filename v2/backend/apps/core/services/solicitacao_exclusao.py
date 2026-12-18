@@ -9,7 +9,7 @@ SSOT das recusas do `SolicitacaoViewSet.perform_destroy` (que as levanta como 40
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from typing import Any
 
 from django.db.models import CharField, Exists, OuterRef, Q
@@ -68,11 +68,30 @@ def ids_ja_decididas(ids: Iterable[int]) -> set[int]:
     return {int(sol_id) for sol_id in achados}
 
 
-def motivo_que_impede_excluir(sol: Any, *, ja_decidida: bool, pode_tirar_do_google: bool) -> str | None:
+def ids_so_reprovadas_antes(decididas: Collection[int]) -> set[int]:
+    """Das já decididas (`ids_ja_decididas`), as que só têm decisão de reprovação: nenhum `APPROVE` nem edição
+    de SUPER aprovada. É a reprovada que voltou a `pendente` pelo reenvio (17/12/2026): a decisão fica
+    registrada e ela não se exclui, mas o texto não pode dizer que foi aprovada. Uma consulta; nenhuma sem decididas.
+    """
+    ids = list(decididas)
+    if not ids:
+        return set()
+    aprovadas = (
+        AuditLog.objects.filter(model_name="Solicitacao", details__solicitacao_id__in=ids)
+        .filter(Q(action=AuditLog.Action.APPROVE) | Q(action=AuditLog.Action.UPDATE, details__aprovada_como_super=True))
+        .values_list("details__solicitacao_id", flat=True)
+    )
+    return set(ids) - {int(sol_id) for sol_id in aprovadas}
+
+
+def motivo_que_impede_excluir(
+    sol: Any, *, ja_decidida: bool, pode_tirar_do_google: bool, so_reprovada_antes: bool = False
+) -> str | None:
     """Por que `sol` não se exclui (texto do 400), ou None. Na ordem em que o `perform_destroy` recusa.
 
     `ja_decidida`: `sol.pk in ids_ja_decididas(...)`. `pode_tirar_do_google`: `can_publish_solicitacao` de
-    quem exclui (só conta se o evento está no Google, e a exclusão o tira de lá).
+    quem exclui (só conta se o evento está no Google, e a exclusão o tira de lá). `so_reprovada_antes`:
+    `sol.pk in ids_so_reprovadas_antes(...)`, só muda o texto da pendente decidida.
     """
     if sol.publicado_fora_do_sistema:
         return (
@@ -102,6 +121,8 @@ def motivo_que_impede_excluir(sol: Any, *, ja_decidida: bool, pode_tirar_do_goog
         # Pendente sai pela reprovação; aprovada não pendente: só a administração.
         if sol.status == "pendente":
             saida = "Para tirar o evento, peça a reprovação a quem aprova: assim a saída fica registrada."
+            if so_reprovada_antes:
+                return f"Esta solicitação foi reprovada e reenviada para aprovação: a decisão fica registrada e ela não pode ser excluída. {saida}"
         else:
             saida = (
                 "Como ela não está pendente, não há reprovação a pedir: para tirar o evento, "

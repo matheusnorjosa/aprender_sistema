@@ -160,6 +160,59 @@ def test_cancel_excecao_marca_error_e_mantem_external_event_id():
     assert _ultimo_erro(sol).details["operation"] == "cancel"
 
 
+def _confere_log_de_erro(logger_falso, sol, *, com_traceback):
+    """A falha vira registro de log (e chega ao Sentry): antes só o banco sabia, e a task terminava "com sucesso"."""
+    logger_falso.error.assert_called_once()
+    args, kwargs = logger_falso.error.call_args
+    assert sol.id in args
+    assert kwargs["exc_info"] is com_traceback
+
+
+@OAUTH
+def test_publish_que_falha_registra_log_de_erro_com_traceback():
+    operador = UsuarioFactory()
+    sol = _pendente_gcal()
+
+    with (
+        patch("apps.core.tasks.logger") as logger_falso,
+        patch(CLIENT_FACTORY, return_value=_cliente_fake()),
+        patch("apps.core.services.gcal_sync_service.apply_one_solicitacao", side_effect=RuntimeError("boom")),
+    ):
+        resultado = task_publish_solicitacao_to_gcal(sol.id, operator_user_id=operador.pk)
+
+    assert resultado["action"] == "ERROR"  # o contrato da task não muda
+    sol.refresh_from_db()
+    assert sol.gcal_status == Solicitacao.GCalStatus.ERROR
+    _confere_log_de_erro(logger_falso, sol, com_traceback=True)
+
+
+@OAUTH
+def test_cancel_que_falha_registra_log_de_erro_com_traceback():
+    operador = UsuarioFactory()
+    sol = _pendente_gcal(external_event_id="asv2x3")
+
+    with (
+        patch("apps.core.tasks.logger") as logger_falso,
+        patch(CLIENT_FACTORY, return_value=_cliente_fake()),
+        patch("apps.core.services.gcal_sync_service.cancel_solicitacao", side_effect=RuntimeError("boom")),
+    ):
+        task_cancel_solicitacao_from_gcal(sol.id, operator_user_id=operador.pk)
+
+    _confere_log_de_erro(logger_falso, sol, com_traceback=True)
+
+
+@OAUTH
+def test_saida_sem_excecao_tambem_registra_log_mas_sem_traceback():
+    """Sem operador no modo OAuth não há exceção: loga o erro, sem o 'NoneType: None' de um traceback vazio."""
+    sol = _pendente_gcal()
+
+    with patch("apps.core.tasks.logger") as logger_falso:
+        resultado = task_publish_solicitacao_to_gcal(sol.id, operator_user_id=None)
+
+    assert resultado["error"] == "missing_operator_user_id"
+    _confere_log_de_erro(logger_falso, sol, com_traceback=False)
+
+
 def test_mensagem_invalid_grant_nao_cita_pre_agenda():
     """A Apoio não abre a Pré-agenda: a mensagem de token revogado não pode mandá-la para lá."""
     from apps.core.services.oauth import token_manager

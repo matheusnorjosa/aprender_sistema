@@ -756,8 +756,8 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         projeto = serializer.validated_data.get("projeto")
         if serializer.validated_data.get("gerencia") is not None:
             # Evento sem projeto (17/12/2026): só o serializer o deixa chegar aqui (tipo sem projeto, capacidade e setor
-            # conferidos). O setor já está entre os vínculos de quem cria (a restrita da Superintendência também) e o
-            # responsável é quem cria: não há projeto para o escopo, nem coordenador a resolver, nem compra.
+            # conferidos). O setor é um onde a função de quem cria tem a capacidade (a restrita da Superintendência também) e
+            # o responsável é quem cria: não há projeto para o escopo, nem coordenador a resolver, nem compra.
             return self.request.user, resolve_initial_status(projeto=None, sem_projeto=True)
         # PR 9: o projeto tem que ser de uma gerência onde quem cria tem papel G/C/A.
         self._assert_projeto_na_gerencia(projeto)

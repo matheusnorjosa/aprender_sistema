@@ -238,6 +238,7 @@ class TestSetorDoEvento:
 
     def test_varias_lotacoes_exigem_a_escolha(self, criadora, setor, municipio, visita):
         outro = GerenciaFactory(nome_setor="Outro Setor")
+        liga_evento_sem_projeto(outro, "EQUIPE")
         com_papel(criadora, "EQUIPE", outro)
 
         sem_escolha = _client(criadora).post(URL, _corpo(municipio, visita), format="json")
@@ -293,6 +294,67 @@ class TestSetorDoEvento:
         assert inativo_escolhido.status_code == 400
         assert escolhido.status_code == 201, escolhido.json()
         assert escolhido.json()["gerencia"] == alvo.pk
+
+
+class TestCapacidadeNoSetorEscolhido:
+    """A capacidade vale por função de um setor: o evento só nasce no setor onde a função da pessoa a tem (S1-RBAC-01).
+
+    A criadora tem a capacidade como EQUIPE do setor A e um vínculo sem ela (FORMADOR) no setor B.
+    """
+
+    @pytest.fixture
+    def setor_b(self, criadora):
+        b = GerenciaFactory(nome_setor="Setor B Sem Capacidade")
+        com_papel(criadora, "FORMADOR", b)
+        return b
+
+    def test_no_setor_sem_a_capacidade_da_403_e_no_setor_com_ela_da_201(
+        self, criadora, setor, setor_b, municipio, visita
+    ):
+        em_b = _client(criadora).post(URL, _corpo(municipio, visita, gerencia=setor_b.pk), format="json")
+        assert em_b.status_code == 403
+        assert not Solicitacao.objects.exists()
+
+        em_a = _client(criadora).post(URL, _corpo(municipio, visita, gerencia=setor.pk), format="json")
+        assert em_a.status_code == 201, em_a.json()
+        assert em_a.json()["gerencia"] == setor.pk
+
+    def test_sem_escolha_o_setor_com_a_capacidade_vale_sozinho(self, criadora, setor, setor_b, municipio, visita):
+        resposta = _client(criadora).post(URL, _corpo(municipio, visita), format="json")
+
+        assert resposta.status_code == 201, resposta.json()
+        assert resposta.json()["gerencia"] == setor.pk
+
+    def test_lote_misto_nao_cria_nenhum(self, criadora, setor, setor_b, municipio, visita):
+        itens = [_corpo(municipio, visita, gerencia=setor.pk), _corpo(municipio, visita, gerencia=setor_b.pk)]
+
+        resposta = _client(criadora).post(LOTE, {"eventos": itens}, format="json")
+
+        assert resposta.status_code == 403
+        assert not Solicitacao.objects.exists()
+
+    def test_o_papel_com_a_capacidade_em_outra_gerencia_nao_serve(self, criadora, setor, municipio, visita):
+        """A capacidade é da função DO setor: EQUIPE no B, cuja função não a tem, não herda a do A."""
+        b = GerenciaFactory(nome_setor="Setor B Tambem EQUIPE")
+        com_papel(criadora, "EQUIPE", b)
+
+        resposta = _client(criadora).post(URL, _corpo(municipio, visita, gerencia=b.pk), format="json")
+
+        assert resposta.status_code == 403
+
+    def test_superusuario_segue_escolhendo_qualquer_setor_ativo(self, municipio, visita):
+        alvo = GerenciaFactory(nome_setor="Setor Do Superusuario")
+        su = UsuarioFactory(superuser=True)
+        com_papel(su, "FORMADOR", GerenciaFactory(nome_setor="Setor Do Vinculo"))
+
+        resposta = _client(su).post(URL, _corpo(municipio, visita, gerencia=alvo.pk), format="json")
+
+        assert resposta.status_code == 201, resposta.json()
+
+    def test_o_me_lista_so_os_setores_onde_ela_cria(self, criadora, setor, setor_b):
+        resposta = _client(criadora).get("/api/me/")
+
+        assert [item["id"] for item in resposta.json()["lotacoes"]] == [setor.pk]
 
 
 class TestCapacidadeDeCriar:

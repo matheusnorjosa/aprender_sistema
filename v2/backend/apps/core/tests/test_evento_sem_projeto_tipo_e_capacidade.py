@@ -5,7 +5,8 @@ Eventos sem projeto (contrato de 17/12/2026): o TIPO, a CAPACIDADE e o que a tel
   em tipo sem evento.
 - Capacidade `create_solicitation_without_project`: nasce sem grupo e fora de todo pacote; é capacidade de EVENTO (não
   pode virar poder administrativo nem travar a lotação); policy pública de mesmo nome.
-- `/api/me/`: `lotacoes` ([{id, rotulo}], todos os vínculos vigentes em gerência ativa, EQUIPE incluída).
+- `/api/me/`: `lotacoes` ([{id, rotulo}], os setores onde a função do vínculo vigente, em gerência ativa, tem a
+  capacidade: o servidor só deixa criar neles; EQUIPE incluída).
 - `/api/lookup/tipos-evento/`: `exige_projeto` em cada tipo.
 - A carga da virada cria tipo com `exige_projeto=True`.
 """
@@ -240,21 +241,38 @@ class TestLotacoesNoMe:
         assert resposta.status_code == 200
         return resposta.json()
 
-    def test_todos_os_vinculos_vigentes_em_gerencia_ativa_com_equipe_inclusa(self):
+    def test_so_os_vinculos_vigentes_em_gerencia_ativa_cuja_funcao_tem_a_capacidade(self):
         usuario = UsuarioFactory()
         a = GerenciaFactory(nome_setor="Zeta Setor")
         b = GerenciaFactory(nome_setor="Alfa Setor", nome_exibicao="Setor Alfa")
+        sem_a_capacidade = GerenciaFactory(nome_setor="Setor Sem Capacidade")
         inativa = GerenciaFactory(nome_setor="Setor Inativo", ativo=False)
         encerrada = GerenciaFactory(nome_setor="Setor Encerrado")
         com_papel(usuario, "EQUIPE", a)
         com_papel(usuario, "COORDENADOR", a)  # dois papéis na mesma gerência: um item só
         com_papel(usuario, "APOIO", b)
+        com_papel(usuario, "EQUIPE", sem_a_capacidade)
         com_papel(usuario, "FORMADOR", inativa)
         com_papel(usuario, "GERENTE", encerrada, valid_to=timezone.localdate() - timedelta(days=1))
+        for gerencia, papel in (
+            (a, "EQUIPE"),
+            (a, "COORDENADOR"),
+            (b, "APOIO"),
+            (inativa, "FORMADOR"),
+            (encerrada, "GERENTE"),
+        ):
+            liga_evento_sem_projeto(gerencia, papel)
 
         lotacoes = self._me(usuario)["lotacoes"]
 
         assert lotacoes == [{"id": b.pk, "rotulo": "Setor Alfa"}, {"id": a.pk, "rotulo": "Zeta Setor"}]
+
+    def test_o_superusuario_recebe_os_vinculos_dele(self):
+        su = UsuarioFactory(superuser=True)
+        a = GerenciaFactory(nome_setor="Setor Do Vinculo")
+        com_papel(su, "FORMADOR", a)
+
+        assert self._me(su)["lotacoes"] == [{"id": a.pk, "rotulo": a.rotulo}]
 
     def test_sem_vinculo_vem_vazio(self):
         assert self._me(UsuarioFactory())["lotacoes"] == []

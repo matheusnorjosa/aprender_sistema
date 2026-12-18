@@ -43,6 +43,7 @@ from apps.core.services.evento_sem_projeto import CAPACIDADE as CAPACIDADE_SEM_P
 from apps.core.services.evento_sem_projeto import (
     MSG_GERENCIA_COM_PROJETO,
     MSG_NAO_LEVA_PROJETO,
+    MSG_SEM_A_CAPACIDADE_NO_SETOR,
     MSG_SETOR_NAO_MUDA,
     MSG_SO_QUEM_CRIA,
     MSG_TROCA_DE_TIPO,
@@ -728,7 +729,8 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
         - A fronteira não se cruza na edição: nem de tipo que leva projeto para o que não leva, nem o contrário.
         - Tipo que não leva projeto (`eh_tipo_sem_projeto`; o de formação leva sempre, qualquer que seja a flag): sem
           `projeto`, `projeto_2` e `projeto_3` (null vale como ausente); na criação o setor sai de `setor_do_evento` (uma
-          lotação vale sozinha, várias pedem a escolha, fora da lista é 400) e o responsável é quem cria, acompanhando.
+          lotação com a capacidade vale sozinha, várias pedem a escolha, fora da lista é 400 e vínculo sem a capacidade
+          naquele setor é 403) e o responsável é quem cria, acompanhando.
           O setor não muda depois.
         - Tipo que leva projeto: o setor é o do projeto, então `gerencia` não vem.
         """
@@ -752,6 +754,8 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"coordenador": [MSG_SO_QUEM_CRIA]})
         if instance is None:
             setor, erro = setor_do_evento(user, attrs.get("gerencia"))
+            if erro == MSG_SEM_A_CAPACIDADE_NO_SETOR:
+                raise exceptions.PermissionDenied(erro)  # 403 também no lote: nada é criado
             if erro is not None:
                 raise serializers.ValidationError({"gerencia": [erro]})
             attrs["gerencia"] = setor

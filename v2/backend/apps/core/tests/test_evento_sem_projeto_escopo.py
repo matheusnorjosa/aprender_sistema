@@ -10,10 +10,10 @@ enxerga o evento (404). A fronteira com o evento com projeto não se cruza pela 
 
 from __future__ import annotations
 
-from datetime import datetime
-from datetime import timezone as dt_timezone
+from datetime import timedelta
 
 from django.core.cache import cache
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 import pytest
@@ -38,8 +38,10 @@ from apps.core.tests.factories import (
 pytestmark = pytest.mark.django_db
 
 URL = "/api/solicitacoes/"
-INICIO = datetime(2027, 4, 12, 12, 0, tzinfo=dt_timezone.utc)
-FIM = datetime(2027, 4, 12, 15, 0, tzinfo=dt_timezone.utc)
+# Datas relativas ao hoje: o painel conta os últimos 30 dias, a Home os próximos eventos e a publicação exige evento
+# futuro. Data fixa em 2027 deixava a suíte vermelha sozinha a partir de abril de 2027.
+INICIO = (timezone.now() + timedelta(days=10)).replace(hour=12, minute=0, second=0, microsecond=0)
+FIM = INICIO + timedelta(hours=3)
 NAO_LEVA_PROJETO = "Este tipo de evento não leva projeto."
 
 

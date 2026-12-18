@@ -174,7 +174,7 @@ export async function getSugestaoTipoCompra(params: {
   ano_uso: number;
   data_compra: string;
 }): Promise<{ tipo_compra: TipoCompraSugerido }> {
-  return fetchAPI(buildUrl('/dat/compras-materiais/sugestao-tipo/', params as unknown as QueryParams));
+  return fetchAPI(buildUrl('/dat/compras-materiais/sugestao-tipo/', params));
 }
 
 // Dashboard de Compras

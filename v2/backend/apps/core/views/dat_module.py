@@ -364,6 +364,7 @@ def _grava_trilha(usuario: Any, acao: Any, compra: Any, registro_criado_id: int 
         "projeto_id": compra.projeto_id,
         "quantidade": compra.quantidade,
         "tipo": compra.tipo,
+        "conta_para_codigos": compra.conta_para_codigos,
     }
     if registro_criado_id is not None:
         details["registro_criado_id"] = registro_criado_id
@@ -446,27 +447,30 @@ class DATCompraViewSet(LockOnWriteMixin, viewsets.ModelViewSet):
     def perform_update(self, serializer: Any) -> None:
         """Set updated_by e recalcula nr_codigos (par novo e, se mudou, o antigo).
 
-        DEF-02: o lado do kit (`tipo`) muda o nr_codigos; a troca fica no AuditLog (de/para).
+        DEF-02: o lado do kit (`tipo`) e a marca `conta_para_codigos` mudam o nr_codigos; cada troca fica no
+        AuditLog (de/para).
         A compra que passa para um par sem registro cria o registro dele (marcado).
         """
         with transaction.atomic():
             old_pair = (serializer.instance.municipio_id, serializer.instance.projeto_id)
-            old_tipo = serializer.instance.tipo
+            campos = ("tipo", "conta_para_codigos")
+            antes = {campo: getattr(serializer.instance, campo) for campo in campos}
             serializer.save(updated_by=self.request.user)
             c = serializer.instance
-            if c.tipo != old_tipo:
-                AuditLog.objects.create(
-                    usuario=self.request.user,
-                    action=AuditLog.Action.UPDATE,
-                    model_name="DATCompra",
-                    details={
-                        "dat_compra_id": c.id,
-                        "origem": "tela_compras",
-                        "campo": "tipo",
-                        "de": old_tipo,
-                        "para": c.tipo,
-                    },
-                )
+            for campo, de in antes.items():
+                if getattr(c, campo) != de:
+                    AuditLog.objects.create(
+                        usuario=self.request.user,
+                        action=AuditLog.Action.UPDATE,
+                        model_name="DATCompra",
+                        details={
+                            "dat_compra_id": c.id,
+                            "origem": "tela_compras",
+                            "campo": campo,
+                            "de": de,
+                            "para": getattr(c, campo),
+                        },
+                    )
             registro = garantir_registro(c, self.request.user)
             if registro is not None:
                 AuditLog.objects.create(

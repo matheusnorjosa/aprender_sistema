@@ -343,6 +343,7 @@ class TrilhaDaCompraTests(_Base):
             "projeto_id": self.proj.id,
             "quantidade": 40,
             "tipo": "Aluno",
+            "conta_para_codigos": True,
             "registro_criado_id": registro.id,
         }
 
@@ -369,6 +370,7 @@ class TrilhaDaCompraTests(_Base):
             "projeto_id": self.proj.id,
             "quantidade": 12,
             "tipo": "Professor",
+            "conta_para_codigos": True,
         }
 
 
@@ -564,6 +566,34 @@ class MarcaContaParaCodigosTests(_Base):
         assert religou.status_code == status.HTTP_200_OK, f"recusou: {religou.data}"
         reg.refresh_from_db()
         assert reg.nr_codigos == 2
+
+    def test_criar_com_a_marca_desligada_fica_na_trilha(self):
+        r = self.client.post(COMPRAS_URL, self._payload(conta_para_codigos=False), format="json")
+        log = AuditLog.objects.get(model_name="DATCompra", action=AuditLog.Action.CREATE)
+        assert log.details["dat_compra_id"] == r.data["id"]
+        assert log.details["conta_para_codigos"] is False
+
+    def test_virar_a_marca_grava_de_para_na_trilha(self):
+        r = self.client.post(COMPRAS_URL, self._payload(), format="json")
+        self.client.patch(f"{COMPRAS_URL}{r.data['id']}/", {"conta_para_codigos": False}, format="json")
+        self.client.patch(f"{COMPRAS_URL}{r.data['id']}/", {"conta_para_codigos": True}, format="json")
+        trocas = AuditLog.objects.filter(
+            model_name="DATCompra", action=AuditLog.Action.UPDATE, details__campo="conta_para_codigos"
+        ).order_by("id")
+        assert [(t.details["de"], t.details["para"]) for t in trocas] == [(True, False), (False, True)]
+        assert all(t.usuario_id == self.dat_user.id and t.details["dat_compra_id"] == r.data["id"] for t in trocas)
+
+    def test_editar_sem_virar_a_marca_nao_grava_troca(self):
+        r = self.client.post(COMPRAS_URL, self._payload(), format="json")
+        self.client.patch(f"{COMPRAS_URL}{r.data['id']}/", {"quantidade": 7}, format="json")
+        assert not AuditLog.objects.filter(model_name="DATCompra", action=AuditLog.Action.UPDATE).exists()
+
+    def test_a_lista_devolve_a_marca_que_o_modal_de_edicao_usa(self):
+        self.client.post(COMPRAS_URL, self._payload(conta_para_codigos=False), format="json")
+        r = self.client.get(COMPRAS_URL)
+        assert r.status_code == status.HTTP_200_OK
+        itens = r.data["results"] if isinstance(r.data, dict) else r.data
+        assert [item["conta_para_codigos"] for item in itens] == [False]
 
 
 class BordasDaCompraTests(_Base):

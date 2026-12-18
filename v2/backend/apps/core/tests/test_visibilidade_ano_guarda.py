@@ -1,0 +1,575 @@
+"""
+Guarda estrutural da visibilidade por ano (virada de ano; desenho §4.1).
+
+Duas garantias:
+
+1. O filtro NUNCA entra no `Manager`. As regras de domínio (choque de horário, regra da compra, aprovação), o
+   importador, a ponte, o Google e o Celery leem o gerenciador padrão e precisam ver todos os anos. Quem lê para
+   pessoas passa pelo `Q` de `visibilidade_ano`, explicitamente.
+2. A catraca contra o "leitor esquecido": toda leitura direta (`Modelo.objects`) dos modelos com ano, nas views e nos
+   serviços de leitura para pessoas, ou está coberta pelo filtro (por instrução, não por import) ou consta na
+   `ALLOWLIST` de `scripts/check_visibilidade_ano.py` com rótulo e comentário. A lista foi semeada com TODAS as leituras
+   de hoje como `pendente`: o teste passa agora e reprova quando alguém acrescenta uma leitura sem rótulo, ou cobre uma
+   leitura e esquece de tirar a entrada.
+
+O scanner mora no script, que roda sozinho (`python scripts/check_visibilidade_ano.py`). Este arquivo prova o
+mecanismo e roda o mesmo script sobre a árvore real. Ele NÃO basta como trava na CI: o testmon só liga a um teste as
+linhas que ele executa, e este teste lê as views com `ast` sem executar nenhuma. Um PR que só acrescenta uma leitura
+numa view não seleciona este arquivo e fica verde; quem pega é o script, no job de lint (PR de CI à parte).
+"""
+
+# pyright: reportMissingParameterType=false, reportUnknownParameterType=false, reportUnknownArgumentType=false, reportUnknownVariableType=false, reportUnknownMemberType=false, reportAttributeAccessIssue=false, reportMissingTypeStubs=false
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+import sys
+from datetime import datetime
+from datetime import timezone as dt_timezone
+from pathlib import Path
+from unittest import mock
+
+from django.apps import apps
+from django.db import models
+
+import pytest
+
+from apps.core.models import Solicitacao
+from apps.core.tests.factories import SolicitacaoFactory
+from apps.core.tests.virada_apoio import em, gravar_config
+
+# parents[0]=tests, [1]=core, [2]=apps, [3]=raiz do backend (local: v2/backend; no container: /app)
+RAIZ = Path(__file__).resolve().parents[3]
+APPS_CORE = RAIZ / "apps" / "core"
+SCRIPT = RAIZ / "scripts" / "check_visibilidade_ano.py"
+if str(SCRIPT.parent) not in sys.path:
+    sys.path.insert(0, str(SCRIPT.parent))
+
+import check_visibilidade_ano as guarda  # noqa: E402
+
+# Fora dos 11 modelos de propósito: a tabela de liberações não tem ano de referência, mas também não pode ter filtro
+# no gerenciador.
+MODELOS_SEM_FILTRO_NO_MANAGER: tuple[str, ...] = (*guarda.MODELOS_COM_ANO, "LiberacaoHistorico")
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# 1. O filtro nunca entra no Manager
+# ---------------------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("nome", MODELOS_SEM_FILTRO_NO_MANAGER)
+def test_o_manager_do_banco_e_o_padrao_do_django(nome):
+    modelo = apps.get_model("core", nome)
+    assert [type(m) for m in modelo._meta.managers] == [models.Manager]
+    assert type(modelo._default_manager) is models.Manager
+    assert type(modelo._base_manager) is models.Manager
+    assert "WHERE" not in str(modelo.objects.all().query)
+
+
+def test_nenhum_model_importa_a_visibilidade():
+    """A dependência é de cima para baixo: serviços e views conhecem o model, o model não conhece o filtro."""
+    nomes = [
+        arquivo.name
+        for arquivo in sorted((APPS_CORE / "models").glob("*.py"))
+        if guarda.MODULO_DA_VISIBILIDADE in arquivo.read_text(encoding="utf-8")
+    ]
+    assert nomes == []
+
+
+@pytest.mark.django_db
+def test_o_manager_continua_vendo_todos_os_anos_com_o_mecanismo_ligado(settings):
+    """Com os dois níveis ligados e a data de 2027, o evento de 2020 segue em `Solicitacao.objects`."""
+    settings.VIRADA_DE_ANO_ATIVA = True
+    gravar_config(ativo=True)
+    antigo = SolicitacaoFactory(inicio=em(2020, 3, 10, 9), status="aprovado")
+    agora = datetime(2027, 2, 15, 12, tzinfo=dt_timezone.utc)
+    with mock.patch("django.utils.timezone.now", return_value=agora):
+        assert antigo.pk in set(Solicitacao.objects.values_list("pk", flat=True))
+        assert Solicitacao.objects.filter(pk=antigo.pk).exists()
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# 2. A árvore de hoje
+# ---------------------------------------------------------------------------------------------------------------
+
+
+def test_a_arvore_de_hoje_passa_com_a_lista_semeada():
+    achados = guarda.verificar(APPS_CORE)
+    assert achados.fora_da_lista == []
+    assert achados.obsoletas == []
+    assert achados.invalidas == []
+
+
+def test_a_lista_foi_semeada_com_as_leituras_de_hoje():
+    """Cada leitura que aparece é `pendente` até o PR de leitura dela cobrir ou reclassificar."""
+    assert len(guarda.ALLOWLIST) >= 60
+    assert {rotulo for rotulo, _ in guarda.ALLOWLIST.values()} <= guarda.ROTULOS
+    # os leitores que o desenho §4.2 manda filtrar, um por família, estão na lista
+    for chave in (
+        "views_solicitacao.py::SolicitacaoViewSet.get_queryset::Solicitacao",
+        "views/me.py::MeEventsListView.get_queryset::Solicitacao",
+        "views/stats.py::HomeStatsView.get::Solicitacao",
+        "views_preagenda.py::PreAgendaListView.get_queryset::Solicitacao",
+        "views_gcal/batch.py::GCalPublishBatchView.post::Solicitacao",
+        "views_gcal/detail.py::EventDetailAPIView.get::Solicitacao",
+        "views_reports.py::reports_status_counts::Solicitacao",
+        "services/solicitacao_approval.py::batch_approve_solicitacoes::Solicitacao",
+        "services/solicitacao_approval.py::batch_reject_solicitacoes::Solicitacao",
+        "services/monthly_grid_service.py::build_monthly_grid::AvailabilityBlock",
+        "services/solicitacao_anteriores.py::eventos_anteriores::Solicitacao",
+        "views_availability.py::AvailabilityBlockViewSet.get_queryset::AvailabilityBlock",
+        "views_deslocamento.py::DeslocamentoViewSet.get_queryset::Deslocamento",
+        "views/dat_module.py::DATCompraViewSet.get_queryset::DATCompra",
+        "views/dat_module.py::DATAcaoViewSet.get_queryset::DATAcao",
+        "views/dat.py::DATRegistroViewSet.get_queryset::DATRegistro",
+        "views/plano_formacoes.py::PlanoFormacoesViewSet.get_queryset::PlanoFormacoes",
+        "views/relacionamento.py::DemandaViewSet.get_queryset::Demanda",
+        "views/metrics/map_metrics.py::metrics_map::Solicitacao",
+    ):
+        assert chave in guarda.ALLOWLIST, chave
+
+
+def test_a_selecao_de_arquivos_cobre_views_e_servicos_de_leitura():
+    arquivos = {arquivo.relative_to(APPS_CORE).as_posix() for arquivo in guarda.arquivos_de_leitura(APPS_CORE)}
+    assert "views_solicitacao.py" in arquivos
+    assert "views_availability_monthly.py" in arquivos
+    assert any(a.startswith("views_gcal/") for a in arquivos)
+    assert any(a.startswith("views/") for a in arquivos)
+    assert "views/metrics/formador_metrics.py" in arquivos
+    assert not any(a.startswith("tests/") for a in arquivos)
+    for nome in guarda.SERVICOS_DE_LEITURA:
+        assert any(a.endswith(nome) for a in arquivos), f"{nome} não existe mais: atualize SERVICOS_DE_LEITURA"
+
+
+def test_os_modelos_da_guarda_existem():
+    for nome in MODELOS_SEM_FILTRO_NO_MANAGER:
+        assert apps.get_model("core", nome)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# 3. O mecanismo (código sintético): cobertura por instrução
+# ---------------------------------------------------------------------------------------------------------------
+
+VIEW_QUE_ESQUECEU = """\
+from apps.core.models import Solicitacao
+
+
+def listar(request):
+    return Solicitacao.objects.filter(status="aprovado")
+
+
+class Painel:
+    def total(self):
+        return Solicitacao.objects.count()
+"""
+
+
+IMPORTS = """\
+from apps.core.models import Solicitacao, Outra
+from apps.core.services import visibilidade_ano as va
+from apps.core.services.visibilidade_ano import ano_vigente, casa_tudo, q_visivel_solicitacao, ve_historico
+
+
+"""
+SO_O_MODELO = "from apps.core.models import Solicitacao\n\n\n"
+
+
+def achar(fonte: str, escopos: frozenset[str] = frozenset()) -> list[str]:
+    return guarda.achar_leituras(fonte, "views_x.py", escopos)
+
+
+def listar(corpo: str, cabecalho: str = IMPORTS) -> str:
+    """Uma `listar(request)` com este corpo (as linhas seguintes do corpo levam 4 espaços)."""
+    return cabecalho + "def listar(request):\n    " + corpo + "\n"
+
+
+def test_leitura_nova_fora_da_lista_e_achada():
+    assert achar(VIEW_QUE_ESQUECEU) == ["views_x.py::Painel.total::Solicitacao", "views_x.py::listar::Solicitacao"]
+
+
+@pytest.mark.parametrize(
+    "corpo",
+    [
+        # o Q aplicado na própria cadeia
+        "return Solicitacao.objects.filter(q_visivel_solicitacao(request.user))",
+        "return Solicitacao.objects.filter(status='x').filter(Q(a=1) | q_visivel_solicitacao(request.user)).count()",
+        "return Solicitacao.objects.filter(q_visivel_solicitacao(request.user))[:10]",
+        "return Solicitacao.objects.filter(va.q_visivel_solicitacao(request.user))",
+        "return list(Solicitacao.objects.select_related('a').filter(q_visivel_solicitacao(request.user)))",
+        # a cadeia é argumento direto de uma função da visibilidade (ou de escopo vivo)
+        "return scope_solicitacoes(Solicitacao.objects.all(), request.user)",
+        "return scope_solicitacoes(qs=Solicitacao.objects.all(), user=request.user)",
+        # a leitura vai para uma variável e uma instrução seguinte usa a variável COM o filtro
+        "qs = Solicitacao.objects.all()\n    qs = qs.filter(q_visivel_solicitacao(request.user))\n    return qs",
+        "qs = Solicitacao.objects.all()\n    if request.GET:\n        qs = qs.filter(q_visivel_solicitacao(request.user))\n    return qs",
+        "qs = Solicitacao.objects.all()\n    return scope_solicitacoes(qs, request.user)",
+        "for e in Solicitacao.objects.filter(q_visivel_solicitacao(request.user)):\n        yield e",
+    ],
+)
+def test_leitura_coberta_pela_instrucao_nao_e_achada(corpo):
+    assert achar(listar(corpo), frozenset({"scope_solicitacoes"})) == []
+
+
+@pytest.mark.parametrize(
+    "corpo",
+    [
+        # importou, mas a leitura não passa pelo filtro (outra instrução usa o filtro)
+        "q = q_visivel_solicitacao(request.user)\n    return Solicitacao.objects.all()",
+        "return Solicitacao.objects.all(), Outra.objects.filter(q_visivel_solicitacao(request.user))",
+        # a variável usa o filtro, mas não é a da leitura
+        "qs = Solicitacao.objects.all()\n    outra = Outra.objects.filter(q_visivel_solicitacao(request.user))\n    return qs",
+        # o filtro é aplicado ANTES da leitura, em outra coisa
+        "limite = q_visivel_solicitacao(request.user)\n    qs = Solicitacao.objects.all()\n    return qs",
+        # a função de escopo não está viva (não aplica o filtro por dentro)
+        "return scope_solicitacoes(Solicitacao.objects.all(), request.user)",
+        "return Solicitacao.objects.filter(a=1).count()",
+        # nomes do módulo que NÃO montam o filtro não cobrem (só os `q_visivel_*` cobrem)
+        "return Solicitacao.objects.filter(inicio__year=ano_vigente())",
+        "return Solicitacao.objects.filter(casa_tudo())",
+        "return Solicitacao.objects.filter(pk__in=[1] if ve_historico(request.user) else [])",
+        "return Solicitacao.objects.filter(va.casa_tudo())",
+        "return Solicitacao.objects.filter(a=va.ano_vigente())",
+    ],
+)
+def test_importar_ou_usar_o_filtro_em_outra_instrucao_nao_cobre(corpo):
+    assert achar(listar(corpo)) == ["views_x.py::listar::Solicitacao"]
+
+
+def test_a_cobertura_de_uma_leitura_nao_cobre_a_outra_da_mesma_funcao():
+    fonte = (
+        "from apps.core.models import Solicitacao\n"
+        "from apps.core.services.visibilidade_ano import q_visivel_solicitacao\n\n\n"
+        "def listar(request):\n"
+        "    a = Solicitacao.objects.filter(q_visivel_solicitacao(request.user))\n"
+        "    b = Solicitacao.objects.count()\n"
+        "    return a, b\n"
+    )
+    assert achar(fonte) == ["views_x.py::listar::Solicitacao"]
+
+
+def test_a_segunda_leitura_da_mesma_funcao_tem_chave_propria():
+    """Sem isso, uma leitura nova numa função já listada passaria na chave da primeira."""
+    fonte = (
+        "from apps.core.models import Solicitacao\n\n\n"
+        "def listar(request):\n"
+        "    a = Solicitacao.objects.all()\n"
+        "    b = Solicitacao.objects.count()\n"
+        "    c = Solicitacao.objects.first()\n"
+        "    return a, b, c\n"
+    )
+    assert achar(fonte) == [
+        "views_x.py::listar::Solicitacao",
+        "views_x.py::listar::Solicitacao#2",
+        "views_x.py::listar::Solicitacao#3",
+    ]
+
+
+@pytest.mark.parametrize(
+    "cabecalho",
+    [
+        "import apps.core.services.visibilidade_ano as va",
+        "from apps.core.services import visibilidade_ano as va",
+    ],
+)
+def test_visibilidade_importada_com_apelido_ou_pelo_modulo_cobre(cabecalho):
+    corpo = "return Solicitacao.objects.filter(va.q_visivel_solicitacao(request.user))"
+    assert achar(listar(corpo, "from apps.core.models import Solicitacao\n" + cabecalho + "\n\n\n")) == []
+
+
+def test_nome_importado_com_apelido_cobre():
+    fonte = (
+        "from apps.core.models import Solicitacao\n"
+        "from apps.core.services.visibilidade_ano import q_visivel_solicitacao as visivel\n\n\n"
+        "def listar(request):\n    return Solicitacao.objects.filter(visivel(request.user))\n"
+    )
+    assert achar(fonte) == []
+
+
+def test_import_pelo_caminho_completo_cobre():
+    fonte = (
+        "import apps.core.services.visibilidade_ano\n"
+        "from apps.core.models import Solicitacao\n\n\n"
+        "def listar(request):\n"
+        "    return Solicitacao.objects.filter(apps.core.services.visibilidade_ano.q_visivel_solicitacao(request.user))\n"
+    )
+    assert achar(fonte) == []
+
+
+def test_modelo_importado_com_apelido_ou_pelo_modulo_tambem_e_achado():
+    apelido = "from apps.core.models import Solicitacao as Evento\n\n\ndef f():\n    return Evento.objects.all()\n"
+    modulo = "from apps.core import models\n\n\ndef f():\n    return models.Solicitacao.objects.all()\n"
+    assert achar(apelido) == ["views_x.py::f::Solicitacao"]
+    assert achar(modulo) == ["views_x.py::f::Solicitacao"]
+
+
+def test_outros_modelos_e_o_que_nao_e_o_gerenciador_nao_contam():
+    fonte = "from x import Municipio\n\ndef f():\n    Municipio.objects.all()\n    return Solicitacao.por_fora\n"
+    assert achar(fonte) == []
+
+
+def test_leitura_no_nivel_do_modulo_tem_chave_propria():
+    assert achar("X = Solicitacao.objects.all()\n") == ["views_x.py::<modulo>::Solicitacao"]
+
+
+@pytest.mark.parametrize(
+    "escrita",
+    [
+        "Solicitacao.objects.create(a=1)",
+        "Solicitacao.objects.bulk_create([])",
+        "Solicitacao.objects.bulk_update([], ['a'])",
+        "Solicitacao.objects.filter(pk=1).update(a=1)",
+        "Solicitacao.objects.filter(pk=1).delete()",
+        "Solicitacao.objects.get_or_create(a=1)",
+        "Solicitacao.objects.update_or_create(a=1)",
+        "Solicitacao.objects.filter(pk__in=ids).exclude(a=1).update(a=2)",
+    ],
+)
+def test_escrita_nao_conta_como_leitura(escrita):
+    assert achar(f"def f(ids):\n    {escrita}\n") == []
+
+
+def test_select_for_update_e_leitura_nao_escrita():
+    """É o lock do lote de aprovar, que o desenho manda filtrar."""
+    fonte = "def f(ids):\n    return Solicitacao.objects.select_for_update().filter(id__in=ids)\n"
+    assert achar(fonte) == ["views_x.py::f::Solicitacao"]
+
+
+def test_o_queryset_de_classe_tem_o_mesmo_rotulo_do_get_queryset():
+    so_o_atributo = "class V:\n    queryset = Solicitacao.objects.all()\n"
+    so_o_metodo = "class V:\n    def get_queryset(self):\n        return Solicitacao.objects.all()\n"
+    assert achar(so_o_atributo) == achar(so_o_metodo) == ["views_x.py::V.get_queryset::Solicitacao"]
+
+
+def test_o_queryset_de_classe_coberto_pelo_get_queryset_da_mesma_classe():
+    fonte = (
+        "from apps.core.services.visibilidade_ano import q_visivel_solicitacao\n\n\n"
+        "class V:\n"
+        "    queryset = Solicitacao.objects.all()\n\n"
+        "    def get_queryset(self):\n"
+        "        return super().get_queryset().filter(q_visivel_solicitacao(self.request.user))\n"
+    )
+    assert achar(fonte) == []
+
+
+def test_o_queryset_de_classe_sem_filtro_no_get_queryset_e_achado():
+    fonte = (
+        "from apps.core.services.visibilidade_ano import q_visivel_solicitacao\n\n\n"
+        "class V:\n"
+        "    queryset = Solicitacao.objects.all()\n\n"
+        "    def get_queryset(self):\n        return super().get_queryset()\n\n"
+        "    def outro(self):\n        return q_visivel_solicitacao(self.request.user)\n"
+    )
+    assert achar(fonte) == ["views_x.py::V.get_queryset::Solicitacao"]
+
+
+def test_o_queryset_com_o_filtro_na_propria_cadeia_nao_e_achado():
+    fonte = (
+        "from apps.core.services.visibilidade_ano import q_visivel_solicitacao\n\n\n"
+        "class V:\n    queryset = Solicitacao.objects.filter(q_visivel_solicitacao(None))\n"
+    )
+    assert achar(fonte) == []
+
+
+def test_funcao_aninhada_e_classe_dentro_de_funcao_tem_o_caminho_completo():
+    fonte = "def a():\n    def b():\n        return Solicitacao.objects.all()\n    return b\n"
+    assert achar(fonte) == ["views_x.py::a.b::Solicitacao"]
+
+
+def test_leitura_em_metodo_assincrono():
+    fonte = "class V:\n    async def get(self):\n        return Solicitacao.objects.all()\n"
+    assert achar(fonte) == ["views_x.py::V.get::Solicitacao"]
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# 4. A lista: rótulo, comentário e entradas vencidas
+# ---------------------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "entrada",
+    [("", "sem rótulo"), ("talvez", "rótulo que não existe"), ("regra", ""), ("pendente", "   ")],
+)
+def test_entrada_sem_rotulo_conhecido_ou_sem_comentario_reprova(entrada):
+    assert guarda.entradas_invalidas({"a.py::f::Solicitacao": entrada}) == ["a.py::f::Solicitacao"]
+
+
+def test_so_os_tres_rotulos_do_pr_1_valem():
+    """`vaza_aceito` só nasce no PR 7, com tela, motivo e data do aceite de Matheus."""
+    assert guarda.ROTULOS == {"maquina", "regra", "pendente"}
+
+
+@pytest.fixture
+def arvore_sintetica(tmp_path):
+    """Uma árvore mínima no formato de `apps/core`, com uma view que lê `Solicitacao` sem filtro."""
+    raiz = tmp_path / "core"
+    raiz.mkdir()
+    (raiz / "views_x.py").write_text(VIEW_QUE_ESQUECEU, encoding="utf-8")
+    return raiz
+
+
+CHAVES_DA_VIEW = ["views_x.py::Painel.total::Solicitacao", "views_x.py::listar::Solicitacao"]
+
+
+def test_leitura_nova_numa_arvore_sem_lista_reprova_e_nomeia_a_leitura(arvore_sintetica):
+    achados = guarda.verificar(arvore_sintetica, allowlist={})
+    assert achados.fora_da_lista == CHAVES_DA_VIEW
+    assert achados.obsoletas == [] and achados.invalidas == []
+    assert not achados.vazio()
+
+
+def test_leitura_listada_com_rotulo_e_comentario_passa(arvore_sintetica):
+    lista = {
+        "views_x.py::listar::Solicitacao": ("pendente", "PR 2 aplica o filtro"),
+        "views_x.py::Painel.total::Solicitacao": ("maquina", "contagem da rota de máquina"),
+    }
+    assert guarda.verificar(arvore_sintetica, allowlist=lista).vazio()
+
+
+def test_so_uma_das_duas_leituras_listada_continua_reprovando_a_outra(arvore_sintetica):
+    lista = {"views_x.py::listar::Solicitacao": ("regra", "choque de horário")}
+    assert guarda.verificar(arvore_sintetica, allowlist=lista).fora_da_lista == [
+        "views_x.py::Painel.total::Solicitacao"
+    ]
+
+
+def test_entrada_vencida_reprova(arvore_sintetica):
+    """Cobriu ou apagou a leitura? A entrada tem de sair, senão a lista guarda lixo."""
+    lista = {chave: ("pendente", "x") for chave in CHAVES_DA_VIEW}
+    lista["views_x.py::antiga::Solicitacao"] = ("pendente", "a função não existe mais")
+    achados = guarda.verificar(arvore_sintetica, allowlist=lista)
+    assert achados.obsoletas == ["views_x.py::antiga::Solicitacao"]
+    assert achados.fora_da_lista == []
+
+
+def test_leitura_coberta_com_entrada_na_lista_reprova_como_vencida(arvore_sintetica):
+    corpo = "return Solicitacao.objects.filter(q_visivel_solicitacao(request.user))"
+    (arvore_sintetica / "views_x.py").write_text(listar(corpo), encoding="utf-8")
+    lista = {"views_x.py::listar::Solicitacao": ("pendente", "x")}
+    assert guarda.verificar(arvore_sintetica, allowlist=lista).obsoletas == ["views_x.py::listar::Solicitacao"]
+
+
+ESCOPO_VIVO = """\
+from apps.core.services.visibilidade_ano import q_visivel_solicitacao
+
+
+def scope_solicitacoes(qs, user):
+    return qs.filter(q_visivel_solicitacao(user))
+
+
+def scope_meus_eventos(qs, user):
+    return qs
+"""
+
+
+def test_a_funcao_de_escopo_so_cobre_quando_a_definicao_dela_usa_a_visibilidade(tmp_path):
+    raiz = tmp_path / "core"
+    (raiz / "services").mkdir(parents=True)
+    corpo = "return scope_solicitacoes(Solicitacao.objects.all(), request.user)"
+    (raiz / "views_x.py").write_text(listar(corpo, SO_O_MODELO), encoding="utf-8")
+    escopo = raiz / "services" / "solicitacao_scope.py"
+    escopo.write_text("def scope_solicitacoes(qs, user):\n    return qs\n", encoding="utf-8")
+    assert guarda.escopos_que_aplicam_o_filtro(raiz) == frozenset()
+    assert guarda.verificar(raiz, allowlist={}).fora_da_lista == ["views_x.py::listar::Solicitacao"]
+    # o PR 2 põe o filtro por dentro: as leituras que passam por ela ficam cobertas, e as entradas dela vencem
+    escopo.write_text(ESCOPO_VIVO, encoding="utf-8")
+    assert guarda.escopos_que_aplicam_o_filtro(raiz) == frozenset({"scope_solicitacoes"})
+    assert guarda.verificar(raiz, allowlist={}).vazio()
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# 5. Leitura nova na árvore REAL e o script de linha de comando
+# ---------------------------------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def copia_da_arvore(tmp_path):
+    """Os arquivos que a guarda varre, copiados para fora do repositório (nada é escrito na árvore real)."""
+    raiz = tmp_path / "core"
+    for arquivo in [*guarda.arquivos_de_leitura(APPS_CORE), APPS_CORE / guarda.ARQUIVO_DOS_ESCOPOS]:
+        destino = raiz / arquivo.relative_to(APPS_CORE)
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(arquivo, destino)
+    return raiz
+
+
+def test_a_copia_da_arvore_passa(copia_da_arvore):
+    assert guarda.verificar(copia_da_arvore).vazio()
+
+
+def test_leitura_nova_numa_view_real_reprova_sem_rotulo(copia_da_arvore):
+    view = copia_da_arvore / "views_solicitacao.py"
+    view.write_text(
+        view.read_text(encoding="utf-8")
+        + "\n\ndef leitor_esquecido(request):\n    return Solicitacao.objects.filter(status='aprovado')\n",
+        encoding="utf-8",
+    )
+    achados = guarda.verificar(copia_da_arvore)
+    assert achados.fora_da_lista == ["views_solicitacao.py::leitor_esquecido::Solicitacao"]
+    assert achados.obsoletas == [] and achados.invalidas == []
+
+
+def test_segunda_leitura_numa_funcao_ja_listada_reprova(copia_da_arvore):
+    view = copia_da_arvore / "views_dashboard.py"
+    fonte = view.read_text(encoding="utf-8")
+    assert "def dashboard_overview" in fonte
+    view.write_text(
+        fonte + "\n\ndef dashboard_overview_extra(request):\n    return Solicitacao.objects.count()\n", encoding="utf-8"
+    )
+    assert guarda.verificar(copia_da_arvore).fora_da_lista == [
+        "views_dashboard.py::dashboard_overview_extra::Solicitacao"
+    ]
+
+
+def test_leitura_nova_num_arquivo_novo_de_view_reprova(copia_da_arvore):
+    (copia_da_arvore / "views_novo.py").write_text(VIEW_QUE_ESQUECEU, encoding="utf-8")
+    novas = ["views_novo.py::Painel.total::Solicitacao", "views_novo.py::listar::Solicitacao"]
+    assert guarda.verificar(copia_da_arvore).fora_da_lista == novas
+
+
+def test_leitura_nova_num_servico_de_leitura_reprova(copia_da_arvore):
+    servico = copia_da_arvore / "services" / "solicitacao_approval.py"
+    servico.write_text(
+        servico.read_text(encoding="utf-8")
+        + "\n\ndef lote_novo(ids):\n    return Solicitacao.objects.filter(id__in=ids)\n",
+        encoding="utf-8",
+    )
+    assert guarda.verificar(copia_da_arvore).fora_da_lista == [
+        "services/solicitacao_approval.py::lote_novo::Solicitacao"
+    ]
+
+
+def _rodar_o_script(*args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True, text=True, check=False)
+
+
+def test_o_script_passa_na_arvore_de_hoje():
+    resultado = _rodar_o_script()
+    assert resultado.returncode == 0, resultado.stdout + resultado.stderr
+    assert "nenhuma fora da lista" in resultado.stdout
+
+
+def test_o_script_reprova_e_nomeia_a_leitura_nova(copia_da_arvore):
+    view = copia_da_arvore / "views_solicitacao.py"
+    view.write_text(
+        view.read_text(encoding="utf-8") + "\n\ndef leitor_esquecido(request):\n    return Solicitacao.objects.all()\n",
+        encoding="utf-8",
+    )
+    resultado = _rodar_o_script(str(copia_da_arvore))
+    assert resultado.returncode == 1
+    assert (
+        "leitura sem o filtro de visibilidade e fora da lista: views_solicitacao.py::leitor_esquecido::Solicitacao"
+        in resultado.stdout
+    )
+    assert resultado.stdout.count("fora da lista:") == 1  # nada além da leitura injetada
+
+
+def test_o_script_reprova_a_entrada_vencida(copia_da_arvore):
+    """A leitura some (função apagada): a entrada da lista passa a ser lixo e o script diz qual."""
+    view = copia_da_arvore / "views_dashboard.py"
+    fonte = view.read_text(encoding="utf-8").replace("Solicitacao.objects", "Outra.objects")
+    view.write_text(fonte, encoding="utf-8")
+    resultado = _rodar_o_script(str(copia_da_arvore))
+    assert resultado.returncode == 1
+    assert "views_dashboard.py::dashboard_overview::Solicitacao" in resultado.stdout
+    assert "sem leitura correspondente" in resultado.stdout

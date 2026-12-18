@@ -84,6 +84,11 @@ Definições das variáveis de composição estão no topo de [`v2/infra/Makefil
   Django não dá poder; `uniao` é a volta de emergência e soma os grupos. Valor inválido derruba a subida. Os
   `.env.*.example` a deixam comentada. Em produção a volta é `RBAC_FONTE=uniao` no Environment da stack, sem
   deploy de código: passo a passo e conferências em [DEPLOY_CHECKLIST.md §9](../../DEPLOY_CHECKLIST.md).
+- **`VIRADA_DE_ANO_ATIVA` (virada de ano, interruptor mestre).** Lido pelo `settings.py` (`ler_virada_de_ano_ativa`):
+  `true` ou `1` ligam; ausente, vazia, `false` ou `0` desligam (o padrão); qualquer outro valor **derruba a subida** (um
+  erro de digitação no kill switch não passa calado). Só filtra se o campo `ativo` do `Config` `virada_de_ano` também
+  estiver ligado. Está nos seis gabaritos (`v2/.env.example` e os cinco `v2/infra/.env.*example`). Trocar exige recriar a
+  stack pelo procedimento de produção, nunca `docker restart`: [virada-de-ano.spec](../backend/virada-de-ano.spec.md).
 - **`.env.*` versionados são templates.** `SECRET_KEY=CHANGE_ME_*` e senhas placeholder. Segredos reais de
   produção vivem no `stack.env` do Portainer, **não** no repo.
 - **Observabilidade é DEV-only.** Prometheus+Grafana sobem só via `make up-obs` (compose de observabilidade é

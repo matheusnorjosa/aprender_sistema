@@ -51,6 +51,7 @@ const IntegraLayout = lazy(() => import('../pages/Integra/IntegraLayout'));
 const DemandasPage = lazy(() => import('../pages/Relacionamento/DemandasPage'));
 const NovaDemandaPage = lazy(() => import('../pages/Relacionamento/NovaDemandaPage'));
 const CategoriasDeDemandaPage = lazy(() => import('../pages/Relacionamento/CategoriasPage'));
+const RelatorioDeDemandasPage = lazy(() => import('../pages/Relacionamento/RelatorioPage'));
 
 function PageLoader(): JSX.Element {
   return (
@@ -103,6 +104,7 @@ export function AppRoutes({ user }: AppRoutesProps): JSX.Element {
         <Route path="/relacionamento/demandas" element={<RequirePolicy policy="access_demandas_municipio" policies={policies}><DemandasPage /></RequirePolicy>} />
         <Route path="/relacionamento/demandas/nova" element={<RequirePolicy policy="manage_demandas_municipio" policies={policies}><NovaDemandaPage /></RequirePolicy>} />
         <Route path="/relacionamento/categorias" element={<RequirePolicy policy="manage_demandas_municipio" policies={policies}><CategoriasDeDemandaPage /></RequirePolicy>} />
+        <Route path="/relacionamento/relatorio" element={<RequirePolicy policy="access_demandas_municipio" policies={policies}><RelatorioDeDemandasPage /></RequirePolicy>} />
 
         {/* === Solicitações (agrupamento — Epic 3, Issue #1227) === */}
         {/* Páginas pré-existentes mantidas */}

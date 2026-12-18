@@ -521,18 +521,23 @@ describe('AppSidebar — Integra (24/11/2026)', () => {
 });
 
 describe('AppSidebar — Relacionamento (16/12/2026)', () => {
-  const RELACIONAMENTO_CHILDREN = ['Demandas', 'Categorias'] as const;
+  const RELACIONAMENTO_CHILDREN = ['Demandas', 'Relatório mensal', 'Categorias'] as const;
 
-  test('quem escreve vê Demandas e Categorias', () => {
+  test('quem escreve vê Demandas, Relatório mensal e Categorias', () => {
     renderSidebar(['access_demandas_municipio', 'manage_demandas_municipio']);
-    expect(filhosDoSubmenu('Relacionamento', RELACIONAMENTO_CHILDREN)).toEqual(['Demandas', 'Categorias']);
+    expect(filhosDoSubmenu('Relacionamento', RELACIONAMENTO_CHILDREN)).toEqual([
+      'Demandas',
+      'Relatório mensal',
+      'Categorias',
+    ]);
     expect(screen.getByRole('link', { name: 'Demandas' })).toHaveAttribute('href', '/relacionamento/demandas');
+    expect(screen.getByRole('link', { name: 'Relatório mensal' })).toHaveAttribute('href', '/relacionamento/relatorio');
     expect(screen.getByRole('link', { name: 'Categorias' })).toHaveAttribute('href', '/relacionamento/categorias');
   });
 
-  test('quem só lê vê só Demandas', () => {
+  test('quem só lê vê Demandas e Relatório mensal, sem Categorias', () => {
     renderSidebar(['access_demandas_municipio']);
-    expect(filhosDoSubmenu('Relacionamento', RELACIONAMENTO_CHILDREN)).toEqual(['Demandas']);
+    expect(filhosDoSubmenu('Relacionamento', RELACIONAMENTO_CHILDREN)).toEqual(['Demandas', 'Relatório mensal']);
   });
 
   test('sem a policy → Relacionamento escondido', () => {
@@ -550,6 +555,19 @@ describe('AppSidebar — Relacionamento (16/12/2026)', () => {
     );
     const link = screen.getByRole('link', { name: 'Demandas' });
     expect(link.closest('li')?.className).toContain('ant-menu-item-selected');
+  });
+
+  test('em /relacionamento/relatorio o item Relatório mensal fica selecionado, e não o Demandas', () => {
+    render(
+      <MemoryRouter initialEntries={['/relacionamento/relatorio']}>
+        <ComAcesso policies={['access_demandas_municipio']}>
+          <AppSidebar {...SIDEBAR_PROPS} />
+        </ComAcesso>
+      </MemoryRouter>,
+    );
+    const relatorio = screen.getByRole('link', { name: 'Relatório mensal' });
+    expect(relatorio.closest('li')?.className).toContain('ant-menu-item-selected');
+    expect(screen.getByRole('link', { name: 'Demandas' }).closest('li')?.className).not.toContain('ant-menu-item-selected');
   });
 });
 

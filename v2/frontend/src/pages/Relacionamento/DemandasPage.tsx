@@ -266,6 +266,9 @@ export default function DemandasPage(): JSX.Element {
           titulo="Demandas dos municípios"
           subtitulo="Tudo o que chega por WhatsApp, e-mail, telefone ou visita, num só lugar, com categoria, áreas envolvidas e prazo."
         >
+          <BotaoLink para="/relacionamento/relatorio" size="large">
+            Relatório mensal
+          </BotaoLink>
           {podeEscrever && (
             <>
               <BotaoLink para="/relacionamento/categorias" size="large">

@@ -206,6 +206,10 @@ jobs:
           key: testmon-v1-${{ github.sha }}
           restore-keys: testmon-v1-
 
+      - name: "PROVA (não mergear): platformdirs diferente do mapa"
+        if: ${{ inputs.testmon_selecionar }}
+        run: pip install "platformdirs==4.15.1"
+
       - name: Run tests
         env:
           TESTMON_COLETAR: ${{ inputs.testmon_coletar }}

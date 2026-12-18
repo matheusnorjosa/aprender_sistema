@@ -140,7 +140,7 @@ Registro durável da verificação adversarial de 2026-08-26 (11 afirmações de
 |---|---|---|
 | **`DATCoordenador`** | cadastro paralelo: 12 campos de conteúdo, **sem FK de identidade** para `Usuario`. Refatorar p/ `(usuario_fk, area)` resolvendo por CPF (épico #1833) | "o importer preenche todos" — **falso**; grava 4 (`_apply_dat_coordenador` em `export_contract_importer.py`) |
 | `AcaoDAT` | endpoint `/dat/acoes/` é candidato a deprecação (nenhuma tela React lê) | comentário "LEGACY" está **certo**; o model **é escrito** pelo import (`_process_row` em `dat_cadastros_import.py`); são 2 serializers, não 1 |
-| `DATCompra` | só `valor_unitario`/`qtd_utilizada` são digitação manual | `quantidade` **é importada e load-bearing** no cálculo de códigos. Manter |
+| `DATCompra` | só `qtd_utilizada` é digitação manual (o `valor_unitario` saiu da tela em 18/12/2026; a compra nova nasce com 0,00) | `quantidade` **é importada e load-bearing** no cálculo de códigos. Manter |
 | ~~`DATFormacao`~~ | **removido depois**: o model saiu na migração `0109` (#1978); a formação real vive em `PlanoFormacoes` | na época: 29 campos (não 24), CRUD vivo, domínio distinto |
 | pares status/data (`dat_registro.py`) | **manter os 7** | conflacionou `DATRegistro` (emite 7) com `DATCadastro` (4 colunas) |
 

@@ -705,9 +705,10 @@ A rota é `/api/dat/compras-materiais/` (basename `dat-compra-material`, `v2/bac
 | Método | Endpoint | Status | Descrição | Permissão |
 |--------|----------|--------|-----------|-----------|
 | GET | `/api/dat/compras-materiais/` | ![Stable](https://img.shields.io/badge/-stable-green) | Listar compras/materiais | `CanViewComprasStats` |
-| POST | `/api/dat/compras-materiais/` | ![Stable](https://img.shields.io/badge/-stable-green) | Registrar compra (`tipo` = `Aluno`/`Professor` obrigatório desde o DEF-02) | `CanViewComprasStats` |
-| PUT/PATCH | `/api/dat/compras-materiais/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Atualizar compra (não apaga o `tipo` de quem já tem) | `CanViewComprasStats` |
+| POST | `/api/dat/compras-materiais/` | ![Stable](https://img.shields.io/badge/-stable-green) | Registrar compra (`tipo` = `Aluno`/`Professor` obrigatório desde o DEF-02; `data_compra` obrigatória; cria o registro de chaves do par se faltar, [dat.spec](./specs/backend/dat.spec.md)) | `CanViewComprasStats` |
+| PUT/PATCH | `/api/dat/compras-materiais/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Atualizar compra (não apaga o `tipo` nem a `data_compra` de quem já tem) | `CanViewComprasStats` |
 | DELETE | `/api/dat/compras-materiais/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Excluir compra | `execute_restricted_operations` |
+| GET | `/api/dat/compras-materiais/sugestao-tipo/` | ![Stable](https://img.shields.io/badge/-stable-green) | Tipo de compra sugerido (`?municipio=&projeto=&ano_uso=&data_compra=AAAA-MM-DD` → `{"tipo_compra"}`) | `CanViewComprasStats` |
 | GET | `/api/dat/compras-materiais/dashboard/` | ![Stable](https://img.shields.io/badge/-stable-green) | Dashboard de compras | `CanViewComprasDashboard` |
 | GET | `/api/dat/compras-materiais/pendencias/` | ![Stable](https://img.shields.io/badge/-stable-green) | Painel de pendências | `CanViewComprasPendencias` |
 

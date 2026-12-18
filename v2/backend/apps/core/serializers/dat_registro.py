@@ -48,6 +48,7 @@ class DATRegistroListSerializer(serializers.ModelSerializer["DATRegistro"]):
             "ano",
             "aluno_qtde",
             "professor_qtde",
+            "numeros_da_compra",
             # FORMAR
             "reuniao_dat",
             "turma_formar_id",
@@ -81,6 +82,7 @@ class DATRegistroListSerializer(serializers.ModelSerializer["DATRegistro"]):
         read_only_fields = [
             "id",
             "nr_codigos",
+            "numeros_da_compra",
             "usa_avaliar",
             "status_geral",
             "turma_formar_url",
@@ -206,6 +208,12 @@ class DATRegistroUpdateSerializer(serializers.ModelSerializer["DATRegistro"]):
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         """Validate professor_qtde for por_professor calculation."""
         instance = self.instance
+        if instance and instance.numeros_da_compra:
+            # Registro criado pela compra: alunos e professores vêm das compras (`DATRegistro.save`), então o
+            # que a tela enviar é ignorado e a exigência de professor_qtde não vale.
+            attrs.pop("aluno_qtde", None)
+            attrs.pop("professor_qtde", None)
+            return attrs
         if instance and instance.projeto_geral:
             if instance.projeto_geral.tipo_calculo_codigos == "por_professor":
                 professor_qtde = attrs.get("professor_qtde", instance.professor_qtde)

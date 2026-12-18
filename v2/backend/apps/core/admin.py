@@ -35,6 +35,12 @@ from .models import (
     Usuario,
 )
 from .rbac.helpers import MSG_FLUXO_SUPER_SO_NA_SUPERINTENDENCIA, fluxo_super_fora_da_superintendencia
+from .services.evento_sem_projeto import (
+    MSG_EVENTO_SEM_PROJETO_NO_ADMIN,
+    MSG_TROCA_DE_TIPO,
+    sem_projeto,
+    tipo_exige_projeto,
+)
 from .services.solicitacao_projetos import (
     MSG_SEGUNDO_SEM_PRIMEIRO,
     combo_nao_permitido,
@@ -257,8 +263,24 @@ class SolicitacaoAdminForm(forms.ModelForm):  # type: ignore[type-arg]
         model = Solicitacao
         fields = "__all__"
 
+    def _conferir_fronteira_do_projeto(self, cleaned: dict[str, Any]) -> None:
+        """Eventos sem projeto (17/12/2026): o admin não cruza a fronteira que a API não cruza. `gerencia` é
+        `editable=False` (fora do formulário), então o Django não confere o CHECK `gerencia IS NULL OR projeto IS NULL`:
+        projeto no evento sem projeto estourava IntegrityError (500). O mesmo vale para o tipo (leva x não leva
+        projeto). Roda antes da troca de campos do `instance`, então ele ainda é o evento de antes."""
+        evento = self.instance
+        if evento.pk is None:
+            return
+        if sem_projeto(evento) and cleaned.get("projeto") is not None:
+            self.add_error("projeto", MSG_EVENTO_SEM_PROJETO_NO_ADMIN)
+        tipo = cleaned.get("tipo_evento")
+        if "tipo_evento" in self.changed_data and tipo is not None:
+            if tipo_exige_projeto(tipo) != tipo_exige_projeto(evento.tipo_evento):
+                self.add_error("tipo_evento", MSG_TROCA_DE_TIPO)
+
     def clean(self) -> dict[str, Any]:
         cleaned: dict[str, Any] = super().clean() or {}
+        self._conferir_fronteira_do_projeto(cleaned)
         outros = [p for p in (self.instance.projeto_2, self.instance.projeto_3) if p is not None]
         if not outros or "projeto" not in self.changed_data or "projeto" not in cleaned:
             return cleaned

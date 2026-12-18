@@ -359,6 +359,27 @@ def test_tudo_igual_sai_0_mesmo_com_o_informativo(ator):
     assert _linha(out, "aprovado_futuro_sem_publicar").startswith(f"aprovado_futuro_sem_publicar: 1 [s{s.id}]")
 
 
+def test_evento_sem_projeto_e_conferido_como_os_outros(ator):
+    """Eventos sem projeto (17/12/2026): a conferência lê horário e Event ID, nunca o projeto; o evento do setor, sem
+    projeto, entra na contagem sem erro e sem vazar o nome do setor."""
+    from apps.core.tests.factories import GerenciaFactory, TipoEventoFactory
+
+    sem_projeto = _sol(
+        ator,
+        "g-sem-projeto",
+        projeto=None,
+        gerencia=GerenciaFactory(nome_setor="Setor Secreto"),
+        tipo_evento=TipoEventoFactory(nome="Visita comercial", exige_projeto=False),
+    )
+    com_projeto = _sol(ator, "g-com-projeto")
+    out, codigo = _rodar(ator, _google({"g-sem-projeto": _evento(sem_projeto), "g-com-projeto": _evento(com_projeto)}))
+
+    assert codigo == 0, out
+    assert out.startswith("conferir_agenda: conferidos=2 ")
+    assert _linha(out, "horario_igual") == f"horario_igual: 2 [{_ids(sem_projeto, com_projeto)}]"
+    assert "Setor Secreto" not in out
+
+
 @pytest.mark.parametrize(
     "google_diz",
     [

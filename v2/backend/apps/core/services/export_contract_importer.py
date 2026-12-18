@@ -84,6 +84,7 @@ from apps.core.services.equipe_gerencia_import import (
     vinculo_exige_superusuario,
 )
 from apps.core.services.evento_de_formacao import eh_tipo_de_formacao, numero_da_formacao
+from apps.core.services.evento_sem_projeto import tipo_exige_projeto
 from apps.core.services.eventos_import import _compute_external_hash
 from apps.core.services.export_contract_projeto_resolver import (
     build_projeto_index,
@@ -1477,8 +1478,16 @@ class ExportContractImporter:
     def _tipo_evento_index(self) -> dict[str, int]:
         """Índice norm(nome) → tipo_evento_id (resolver FK de solicitacao por nome do tipo).
 
-        Chave repetida ('Formação' e 'Formacao') levanta ValueError com as ids, como o município (ISS-1658 b)."""
-        return _indice_por_nome(TipoEvento.objects.values_list("id", "nome"), "t", "tipo de evento repetido")
+        Chave repetida ('Formação' e 'Formacao') levanta ValueError com as ids, como o município (ISS-1658 b).
+
+        Eventos sem projeto (17/12/2026): tipo que não leva projeto fica fora do índice. A planilha sempre traz projeto, e
+        a linha dele viraria evento COM projeto de um tipo que a API trata como sem projeto (e recusaria na edição): ela
+        entra como tipo desconhecido (`would_reject`). A formação leva projeto qualquer que seja a flag (`tipo_exige_projeto`).
+        """
+        tipos = [
+            (t.id, t.nome) for t in TipoEvento.objects.only("id", "nome", "exige_projeto") if tipo_exige_projeto(t)
+        ]
+        return _indice_por_nome(tipos, "t", "tipo de evento repetido")
 
     def _tipos_de_formacao(self) -> set[int]:
         """Ids dos tipos de evento de formação (CON-09; a regra é a de `evento_de_formacao`)."""

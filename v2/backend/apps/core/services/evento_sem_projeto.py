@@ -44,6 +44,7 @@ MSG_SEM_SETOR = "Você não tem setor para registrar este evento."
 MSG_SETOR_NAO_MUDA = "O setor do evento não muda."
 MSG_GERENCIA_COM_PROJETO = "Este tipo de evento leva projeto: o setor é o do projeto."
 MSG_TROCA_DE_TIPO = "Não dá para trocar entre tipo que leva projeto e tipo que não leva."
+MSG_EVENTO_SEM_PROJETO_NO_ADMIN = "Evento sem projeto não leva projeto."
 
 
 def sem_projeto(s: Any) -> bool:

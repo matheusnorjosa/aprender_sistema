@@ -11,6 +11,12 @@
  * - D1: Evento + deslocamento
  */
 
+/** O evento pendente de aprovação (bolinha cinza da visão da Superintendência, 17/12/2026). */
+export const PENDENTE_LABEL = 'Pendente de aprovação';
+
+/** Fora da cor: o texto que acompanha a bolinha no nome acessível e no título do botão. */
+export const AVISO_PENDENTE = 'Há evento pendente de aprovação.';
+
 /**
  * Available code types for availability grid
  */

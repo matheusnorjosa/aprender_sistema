@@ -56,7 +56,14 @@ vi.mock('../../../utils/participants', async (importOriginal) => {
 });
 
 import ApprovalsPage from '../ApprovalsPage';
-import { approveSolicitacao, approveSolicitacoesBatch, listSolicitacoes, previewSolicitacao } from '../../../api/solicitacoes';
+import {
+  approveSolicitacao,
+  approveSolicitacoesBatch,
+  listSolicitacoes,
+  previewSolicitacao,
+  rejectSolicitacao,
+  rejectSolicitacoesBatch,
+} from '../../../api/solicitacoes';
 import { getMyPolicies } from '../../../api/me';
 import { getMe } from '../../../api/availability';
 import { usePolling } from '../../../hooks/usePolling';
@@ -827,23 +834,232 @@ describe('ApprovalsPage', () => {
   // evento e começa no Cancelar (ux-principios: ação destrutiva começa no Cancelar e cita o nome).
   const EVENTO_1 = '25/08/2026 10:00 · Municipio1 · ProjetoTeste';
 
-  test.each([
-    ['Aprovar', 'Confirmar aprovação'],
-    ['Reprovar', 'Confirmar reprovação'],
-  ] as const)('%s de uma linha: o botão e a confirmação citam o evento, e o foco abre no Cancelar', async (acao, titulo) => {
+  test('Aprovar de uma linha: o botão e a confirmação citam o evento, e o foco abre no Cancelar', async () => {
     vi.mocked(listSolicitacoes).mockResolvedValue(pagina(1, 1));
 
     renderPage(APROVA);
 
     await screen.findByText('Municipio1');
     const confirmacao = vi.spyOn(Modal, 'confirm').mockImplementation(semModal);
-    fireEvent.click(await screen.findByRole('button', { name: `${acao}: ${EVENTO_1}` }, { timeout: 10000 }));
+    fireEvent.click(await screen.findByRole('button', { name: `Aprovar: ${EVENTO_1}` }, { timeout: 10000 }));
 
     await waitFor(() => expect(confirmacao).toHaveBeenCalledTimes(1));
     const config = confirmacao.mock.calls[0]?.[0];
-    expect(config).toMatchObject({ autoFocusButton: 'cancel', title: titulo });
+    expect(config).toMatchObject({ autoFocusButton: 'cancel', title: 'Confirmar aprovação' });
     render(<>{config?.content}</>);
     expect(screen.getByText(EVENTO_1, { exact: false })).toBeInTheDocument();
+  }, 30000);
+
+  // ------------------------------------------------------------------
+  // 17/12/2026: Reprovar pede o MOTIVO, no individual e no lote.
+  // ------------------------------------------------------------------
+
+  const MOTIVO = 'Troque o formador: ele já tem outro compromisso nesse dia.';
+
+  async function abrirReprovacaoDe(municipio: string, nomeDoBotao: string): Promise<HTMLElement> {
+    const linha = (await screen.findByText(municipio)).closest('tr') as HTMLElement;
+    fireEvent.click(await within(linha).findByRole('button', { name: nomeDoBotao }, { timeout: 10000 }));
+    return await screen.findByRole('dialog');
+  }
+
+  test('Reprovar de uma linha: a caixa cita o evento e pede o motivo, com contador', async () => {
+    vi.mocked(listSolicitacoes).mockResolvedValue(pagina(1, 1));
+    const confirmacao = vi.spyOn(Modal, 'confirm').mockImplementation(semModal);
+    renderPage(APROVA);
+
+    const caixa = await abrirReprovacaoDe('Municipio1', `Reprovar: ${EVENTO_1}`);
+
+    expect(within(caixa).getByText('Confirmar reprovação')).toBeInTheDocument();
+    expect(within(caixa).getByText(EVENTO_1, { exact: false })).toBeInTheDocument();
+    const campo = within(caixa).getByRole('textbox', { name: /Motivo da reprovação/ });
+    expect(campo).toBeRequired();
+    expect(campo).not.toBeInvalid();
+    expect(within(caixa).getByText('0 / 500')).toBeInTheDocument();
+    expect(confirmacao).not.toHaveBeenCalled();
+    expect(rejectSolicitacao).not.toHaveBeenCalled();
+  }, 30000);
+
+  test('Reprovar sem motivo: o erro fica ligado à caixa e nada é enviado', async () => {
+    vi.mocked(listSolicitacoes).mockResolvedValue(pagina(1, 1));
+    renderPage(APROVA);
+
+    const caixa = await abrirReprovacaoDe('Municipio1', `Reprovar: ${EVENTO_1}`);
+    fireEvent.change(within(caixa).getByRole('textbox', { name: /Motivo da reprovação/ }), { target: { value: '   ' } });
+    fireEvent.click(within(caixa).getByRole('button', { name: 'Reprovar' }));
+
+    const alerta = await within(caixa).findByRole('alert');
+    expect(alerta).toHaveTextContent('Informe o motivo da reprovação.');
+    const campo = within(caixa).getByRole('textbox', { name: /Motivo da reprovação/ });
+    expect(campo).toBeInvalid();
+    expect(campo.getAttribute('aria-describedby')).toContain(alerta.id);
+    expect(rejectSolicitacao).not.toHaveBeenCalled();
+  }, 30000);
+
+  test('Reprovar com motivo: envia o texto sem as pontas em branco e fecha a caixa', async () => {
+    vi.mocked(listSolicitacoes).mockResolvedValue(pagina(1, 1));
+    vi.mocked(rejectSolicitacao).mockResolvedValue({} as Solicitacao);
+    const sucesso = vi.spyOn(message, 'success');
+    renderPage(APROVA);
+
+    const caixa = await abrirReprovacaoDe('Municipio1', `Reprovar: ${EVENTO_1}`);
+    fireEvent.change(within(caixa).getByRole('textbox', { name: /Motivo da reprovação/ }), { target: { value: `  ${MOTIVO}\n` } });
+    fireEvent.click(within(caixa).getByRole('button', { name: 'Reprovar' }));
+
+    await waitFor(() => expect(rejectSolicitacao).toHaveBeenCalledWith(1, MOTIVO));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(sucesso).toHaveBeenCalledWith('Solicitação reprovada.');
+    sucesso.mockRestore();
+  }, 30000);
+
+  test('Reprovar recusado pelo servidor: a caixa segue aberta com o texto e a mensagem', async () => {
+    vi.mocked(listSolicitacoes).mockResolvedValue(pagina(1, 1));
+    vi.mocked(rejectSolicitacao).mockRejectedValue(new Error('Solicitação já está reprovada.'));
+    renderPage(APROVA);
+
+    const caixa = await abrirReprovacaoDe('Municipio1', `Reprovar: ${EVENTO_1}`);
+    fireEvent.change(within(caixa).getByRole('textbox', { name: /Motivo da reprovação/ }), { target: { value: MOTIVO } });
+    fireEvent.click(within(caixa).getByRole('button', { name: 'Reprovar' }));
+
+    expect(await within(caixa).findByRole('alert')).toHaveTextContent('Solicitação já está reprovada.');
+    expect(within(caixa).getByRole('textbox', { name: /Motivo da reprovação/ })).toHaveValue(MOTIVO);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  }, 30000);
+
+  test('Cancelar a caixa do motivo não reprova', async () => {
+    vi.mocked(listSolicitacoes).mockResolvedValue(pagina(1, 1));
+    renderPage(APROVA);
+
+    const caixa = await abrirReprovacaoDe('Municipio1', `Reprovar: ${EVENTO_1}`);
+    fireEvent.click(within(caixa).getByRole('button', { name: 'Cancelar' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(rejectSolicitacao).not.toHaveBeenCalled();
+  }, 30000);
+
+  // WCAG 2.4.3: o foco entra no campo do motivo e, ao fechar, volta a quem abriu (ou, se reprovou, à lista).
+  test('Reprovar: o foco abre no campo do motivo', async () => {
+    vi.mocked(listSolicitacoes).mockResolvedValue(pagina(1, 1));
+    renderPage(APROVA);
+
+    const caixa = await abrirReprovacaoDe('Municipio1', `Reprovar: ${EVENTO_1}`);
+
+    await waitFor(() => expect(within(caixa).getByRole('textbox', { name: /Motivo da reprovação/ })).toHaveFocus());
+  }, 30000);
+
+  test('Cancelar a caixa do motivo devolve o foco ao botão Reprovar da linha', async () => {
+    vi.mocked(listSolicitacoes).mockResolvedValue(pagina(1, 1));
+    renderPage(APROVA);
+
+    const linha = (await screen.findByText('Municipio1')).closest('tr') as HTMLElement;
+    const botao = await within(linha).findByRole('button', { name: `Reprovar: ${EVENTO_1}` }, { timeout: 10000 });
+    botao.focus();
+    fireEvent.click(botao);
+    const caixa = await screen.findByRole('dialog');
+    await waitFor(() => expect(within(caixa).getByRole('textbox', { name: /Motivo da reprovação/ })).toHaveFocus());
+    fireEvent.click(within(caixa).getByRole('button', { name: 'Cancelar' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(botao).toHaveFocus();
+  }, 30000);
+
+  test('Reprovar com motivo leva o foco à lista, não ao botão que some', async () => {
+    vi.mocked(listSolicitacoes).mockResolvedValue(pagina(1, 1));
+    vi.mocked(rejectSolicitacao).mockResolvedValue({} as Solicitacao);
+    renderPage(APROVA);
+
+    const linha = (await screen.findByText('Municipio1')).closest('tr') as HTMLElement;
+    const botao = await within(linha).findByRole('button', { name: `Reprovar: ${EVENTO_1}` }, { timeout: 10000 });
+    botao.focus();
+    fireEvent.click(botao);
+    const caixa = await screen.findByRole('dialog');
+    fireEvent.change(within(caixa).getByRole('textbox', { name: /Motivo da reprovação/ }), { target: { value: MOTIVO } });
+    fireEvent.click(within(caixa).getByRole('button', { name: 'Reprovar' }));
+
+    await waitFor(() => expect(rejectSolicitacao).toHaveBeenCalledWith(1, MOTIVO));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByRole('region', { name: 'Lista de solicitações para aprovação' })).toHaveFocus();
+  }, 30000);
+
+  test('Reprovar Selecionadas: a caixa lista os eventos e o mesmo motivo vai no lote', async () => {
+    vi.mocked(listSolicitacoes).mockResolvedValue(pagina(2, 2));
+    vi.mocked(rejectSolicitacoesBatch).mockResolvedValue({ rejected: 2, errors: [] });
+    renderPage(APROVA);
+
+    for (const municipio of ['Municipio1', 'Municipio2']) {
+      const linha = (await screen.findByText(municipio)).closest('tr') as HTMLElement;
+      fireEvent.click(await within(linha).findByRole('checkbox', {}, { timeout: 10000 }));
+    }
+    fireEvent.click(await screen.findByRole('button', { name: /Reprovar Selecionadas/ }));
+
+    const caixa = await screen.findByRole('dialog');
+    expect(within(caixa).getByText('Reprovar 2 solicitação(ões)?')).toBeInTheDocument();
+    expect(within(caixa).getByText(EVENTO_1)).toBeInTheDocument();
+    expect(within(caixa).getByText('25/08/2026 10:00 · Municipio2 · ProjetoTeste')).toBeInTheDocument();
+    fireEvent.click(within(caixa).getByRole('button', { name: 'Reprovar' }));
+    expect(await within(caixa).findByRole('alert')).toHaveTextContent('Informe o motivo da reprovação.');
+    expect(rejectSolicitacoesBatch).not.toHaveBeenCalled();
+
+    fireEvent.change(within(caixa).getByRole('textbox', { name: /Motivo da reprovação/ }), { target: { value: MOTIVO } });
+    fireEvent.click(within(caixa).getByRole('button', { name: 'Reprovar' }));
+
+    await waitFor(() => expect(rejectSolicitacoesBatch).toHaveBeenCalledWith([1, 2], MOTIVO));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  }, 30000);
+
+  // A caixa só sai de "carregando" se for fechada ou se a chamada lançar: o lote que o servidor devolve com todos os
+  // itens recusados (200, sem nenhum reprovado) também a fecha, e a lista dos recusados fica acima da tabela. Trava o
+  // invariante no caminho alcançável; os retornos antecipados de `confirmarReprovacao` (estado impossível: a caixa só
+  // monta com a reprovação em curso e o individual sempre leva um evento) não se alcançam pela tela.
+  test('Reprovar Selecionadas com todos os itens recusados: a caixa fecha e a lista mostra os recusados', async () => {
+    vi.mocked(listSolicitacoes).mockResolvedValue(pagina(2, 2));
+    vi.mocked(rejectSolicitacoesBatch).mockResolvedValue({
+      rejected: 0,
+      errors: [
+        { id: 1, detail: 'Solicitação já está reprovada.' },
+        { id: 2, detail: 'Solicitação já está reprovada.' },
+      ],
+    });
+    const sucesso = vi.spyOn(message, 'success');
+    renderPage(APROVA);
+
+    for (const municipio of ['Municipio1', 'Municipio2']) {
+      const linha = (await screen.findByText(municipio)).closest('tr') as HTMLElement;
+      fireEvent.click(await within(linha).findByRole('checkbox', {}, { timeout: 10000 }));
+    }
+    fireEvent.click(await screen.findByRole('button', { name: /Reprovar Selecionadas/ }));
+    const caixa = await screen.findByRole('dialog');
+    fireEvent.change(within(caixa).getByRole('textbox', { name: /Motivo da reprovação/ }), { target: { value: MOTIVO } });
+    fireEvent.click(within(caixa).getByRole('button', { name: 'Reprovar' }));
+
+    await waitFor(() => expect(rejectSolicitacoesBatch).toHaveBeenCalledWith([1, 2], MOTIVO));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(await screen.findByText('2 solicitação(ões) não foram reprovadas')).toBeInTheDocument();
+    expect(sucesso).not.toHaveBeenCalled();
+    sucesso.mockRestore();
+  }, 30000);
+
+  // ------------------------------------------------------------------
+  // 17/12/2026: a gerência vê quando a solicitação foi criada.
+  // ------------------------------------------------------------------
+
+  test('coluna "Criada em": a data de criação em Fortaleza; "—" no evento do histórico', async () => {
+    vi.mocked(listSolicitacoes).mockResolvedValue({
+      count: 2,
+      next: null,
+      previous: null,
+      results: [
+        pendingRow({ id: 1, municipio_nome: 'MunicipioNovo', created_at: '2026-12-15T17:30:00Z' }),
+        pendingRow({ id: 2, municipio_nome: 'MunicipioAntigo', created_at: '2026-01-02T12:00:00Z', historico_marcado: true }),
+      ],
+    });
+    renderPage(APROVA);
+
+    const novo = (await screen.findByText('MunicipioNovo')).closest('tr') as HTMLElement;
+    expect(within(novo).getByText('15/12/2026 14:30')).toBeInTheDocument();
+    const antigo = screen.getByText('MunicipioAntigo').closest('tr') as HTMLElement;
+    expect(within(antigo).queryByText('02/01/2026 09:00')).not.toBeInTheDocument();
+    expect(within(antigo).getByText('Sem data de criação')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Criada em' })).toBeInTheDocument();
   }, 30000);
 
   test('o olho de cada linha diz de qual evento é a prévia', async () => {
@@ -858,7 +1074,6 @@ describe('ApprovalsPage', () => {
 
   test.each([
     ['Aprovar Selecionadas'],
-    ['Reprovar Selecionadas'],
   ] as const)('%s: a confirmação lista os eventos e o foco abre no Cancelar', async (botao) => {
     vi.mocked(listSolicitacoes).mockResolvedValue(pagina(2, 2));
 
@@ -903,12 +1118,10 @@ describe('ApprovalsPage', () => {
     expect(screen.getByRole('button', { name: `Reprovar: ${manha}` })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: `Reprovar: ${tarde}` })).toBeInTheDocument();
 
-    const confirmacao = vi.spyOn(Modal, 'confirm').mockImplementation(semModal);
     fireEvent.click(await screen.findByRole('button', { name: /Reprovar Selecionadas/ }));
-    await waitFor(() => expect(confirmacao).toHaveBeenCalledTimes(1));
-    render(<>{confirmacao.mock.calls[0]?.[0]?.content}</>);
-    expect(screen.getByText(manha)).toBeInTheDocument();
-    expect(screen.getByText(tarde)).toBeInTheDocument();
+    const caixa = await screen.findByRole('dialog');
+    expect(within(caixa).getByText(manha)).toBeInTheDocument();
+    expect(within(caixa).getByText(tarde)).toBeInTheDocument();
   }, 30000);
 
   test('aprovar um com outro erro segue na mensagem curta', async () => {
@@ -1174,5 +1387,69 @@ describe('ApprovalsPage', () => {
     expect(within(aviso).getByText('1 solicitação(ões) não foram aprovadas')).toBeInTheDocument();
     expect(within(aviso).getByText(/Conflito de agenda\./)).toBeInTheDocument();
     expect(within(aviso).queryByRole('button', { name: /Aprovar estes mesmo assim/ })).not.toBeInTheDocument();
+  }, 30000);
+
+  // ------------------------------------------------------------------
+  // 17/12/2026 (decisão do Projeto): a pendente reenviada volta à fila com a marca e o último motivo da reprovação.
+  // ------------------------------------------------------------------
+
+  const MOTIVO_ANTERIOR = 'Troque o formador: ele já tem outro compromisso nesse dia.';
+
+  test('pendente reenviada leva a etiqueta "Reenviada" em texto e "Ver motivo anterior"; a comum não', async () => {
+    vi.mocked(listSolicitacoes).mockResolvedValue({
+      count: 3,
+      next: null,
+      previous: null,
+      results: [
+        pendingRow({ id: 1, municipio_nome: 'MunicipioReenviado', reenviada: true, motivo_reprovacao_anterior: MOTIVO_ANTERIOR }),
+        pendingRow({ id: 2, municipio_nome: 'MunicipioComum', reenviada: false, motivo_reprovacao_anterior: null }),
+        pendingRow({ id: 3, municipio_nome: 'MunicipioSemTexto', reenviada: true, motivo_reprovacao_anterior: null }),
+      ],
+    });
+    renderPage(APROVA);
+
+    const reenviada = (await screen.findByText('MunicipioReenviado')).closest('tr') as HTMLElement;
+    expect(within(reenviada).getByText('Reenviada')).toBeInTheDocument();
+    expect(within(reenviada).getByRole('button', { name: /^Ver motivo anterior/ })).toBeInTheDocument();
+    const comum = screen.getByText('MunicipioComum').closest('tr') as HTMLElement;
+    expect(within(comum).queryByText('Reenviada')).not.toBeInTheDocument();
+    expect(within(comum).queryByRole('button', { name: /Ver motivo anterior/ })).not.toBeInTheDocument();
+    // Decisão antiga sem texto: a marca fica, e não há motivo para abrir.
+    const semTexto = screen.getByText('MunicipioSemTexto').closest('tr') as HTMLElement;
+    expect(within(semTexto).getByText('Reenviada')).toBeInTheDocument();
+    expect(within(semTexto).queryByRole('button', { name: /Ver motivo anterior/ })).not.toBeInTheDocument();
+  }, 30000);
+
+  test('"Ver motivo anterior" abre o último motivo da reprovação, como texto (sem interpretar marcação)', async () => {
+    const informar = vi.spyOn(Modal, 'info').mockImplementation(semModal);
+    vi.mocked(listSolicitacoes).mockResolvedValue({
+      count: 1,
+      next: null,
+      previous: null,
+      results: [
+        pendingRow({
+          id: 1,
+          municipio_nome: 'MunicipioReenviado',
+          reenviada: true,
+          motivo_reprovacao_anterior: '<b>negrito</b> & <script>x</script>',
+        }),
+      ],
+    });
+    renderPage(APROVA);
+
+    fireEvent.click(
+      await screen.findByRole(
+        'button',
+        { name: 'Ver motivo anterior: 25/08/2026 10:00 · MunicipioReenviado · ProjetoTeste' },
+        { timeout: 10000 },
+      ),
+    );
+
+    expect(informar).toHaveBeenCalledTimes(1);
+    const config = informar.mock.calls[0]![0];
+    expect(config.title).toBe('Motivo da reprovação anterior');
+    const { container } = render(<>{config.content}</>);
+    expect(screen.getByText('<b>negrito</b> & <script>x</script>')).toBeInTheDocument();
+    expect(container.querySelector('b, script')).toBeNull();
   }, 30000);
 });

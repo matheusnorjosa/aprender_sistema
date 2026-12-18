@@ -74,7 +74,7 @@ def chave_cache_grade(
     setor = (sector or "").strip() or None
     busca = (q or "").strip().lower()
     parametros = json.dumps([year, month, role, escopo, setor, busca, str(teto)], ensure_ascii=False)
-    return f"monthly:v11:{monthly_ver}:{hashlib.sha256(parametros.encode('utf-8')).hexdigest()}"
+    return f"monthly:v12:{monthly_ver}:{hashlib.sha256(parametros.encode('utf-8')).hexdigest()}"
 
 
 class MonthlyAvailabilityView(APIView):
@@ -251,7 +251,8 @@ class MonthlyAvailabilityView(APIView):
         # no nome nem no e-mail e `q` sem e-mail se tem dígito (16/10/2026): a grade em cache levava os dois.
         # v8: chave por hash dos parâmetros (F8). v9: aba Coordenadores pela regra de ocupação
         # (`ocupa_agenda_q`; item 38, 20/10/2026): a grade em cache marcava quem não acompanha. v10:
-        # detalhe em toda célula. v11: Gerente/Apoio formador nos Coordenadores da Superintendência.
+        # detalhe em toda célula. v11: Gerente/Apoio formador nos Coordenadores da Superintendência. v12: `pendentes` e
+        # o `pendente` do detalhe na Superintendência (17/12/2026): a grade guardada antes não leva a marca.
         teto = parametros_disponibilidade()["AVAILABILITY_DAILY_LIMIT_HOURS"]
         cache_key = chave_cache_grade(
             monthly_ver=monthly_ver,

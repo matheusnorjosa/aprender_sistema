@@ -152,6 +152,7 @@ Cookie: sessionid=<session_id>
 | PATCH | `/api/solicitacoes/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Atualizar parcialmente | `IsOwnerOrPrivileged` |
 | DELETE | `/api/solicitacoes/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Excluir solicitação (204; 200 com `aviso` quando o evento já cancelado na agenda não foi achado no Google, ou quando o evento de formação já não estava no Google e nada foi marcado) | `PodeExcluirSolicitacao` |
 | POST | `/api/solicitacoes/lote/` | ![Stable](https://img.shields.io/badge/-stable-green) | Criar de 1 a 10 eventos numa transação (tudo ou nada). Corpo `{"eventos": [<payload do POST de 1 evento>, ...]}`; 201 `{"eventos": [{"indice", "id", "status"}]}`; 400 `lote_invalido` com `errors.itens[]` = `{indice, code, detail, errors? \| blocked_participants? \| alertas?}`; `confirmar_alertas: [chave]` (uma lista para o lote) confirma o choque de horário que só avisa | `create_solicitation` |
+| GET | `/api/solicitacoes/eventos-anteriores/` | ![Stable](https://img.shields.io/badge/-stable-green) | "Carregar de um evento que já aconteceu" (Nova Solicitação). Query `municipio_id` e `projeto_id` obrigatórios (ausente ou inválido → 400), `projeto_2_id` opcional (a outra metade do combo). Só leitura: até 30 eventos aprovados e já realizados daquele município e projeto, do mais novo para o mais antigo, `{eventos: [{id, inicio, encontro, tipo_evento, segmento, local, is_online, projetos, historico, formadores, coordenadores, quantidade_formadores, quantidade_coordenadores, fora: [{papel, motivo, nome?}]}], tem_mais}` (o Nº da formação não é sugerido: a pessoa digita). Projeto fora do que a pessoa pode criar → 200 com a lista vazia. Nunca leva login, CPF nem e-mail. Regras em `specs/backend/solicitacao-approval.spec.md` | `create_solicitation` |
 | POST | `/api/solicitacoes/validate/` | ![Stable](https://img.shields.io/badge/-stable-green) | Validar payload antes de criar | `create_solicitation` ou `manage_admin_registries` |
 
 Gates em `SolicitacaoViewSet.get_permissions` (`views_solicitacao.py`). `IsOwnerOrPrivileged` é object-level:
@@ -203,16 +204,30 @@ pessoa que já está no Google, na gerência dela. As recusas do `perform_destro
 | Método | Endpoint | Status | Descrição | Permissão |
 |--------|----------|--------|-----------|-----------|
 | **PATCH** | `/api/solicitacoes/{id}/approve/` | ![Stable](https://img.shields.io/badge/-stable-green) | Aprovar solicitação pendente (SUPER, ou NAO_SUPER sem compra; a aprovadora da Superintendência só decide o SUPER dela) | `CanAccessSolicitationApprovals` |
-| **PATCH** | `/api/solicitacoes/{id}/reject/` | ![Stable](https://img.shields.io/badge/-stable-green) | Reprovar solicitação pendente (SUPER, ou NAO_SUPER sem compra; a aprovadora da Superintendência só decide o SUPER dela) | `CanAccessSolicitationApprovals` |
+| **PATCH** | `/api/solicitacoes/{id}/reject/` | ![Stable](https://img.shields.io/badge/-stable-green) | Reprovar solicitação pendente (SUPER, ou NAO_SUPER sem compra; a aprovadora da Superintendência só decide o SUPER dela). Exige o motivo | `CanAccessSolicitationApprovals` |
+| POST | `/api/solicitacoes/{id}/reenviar/` | ![Stable](https://img.shields.io/badge/-stable-green) | Devolver para aprovação a solicitação reprovada por decisão de pessoa, depois de corrigida; só quem criou ou é o coordenador responsável | `IsOwnerOrPrivileged` |
 | POST | `/api/solicitacoes/batch-approve/` | ![Stable](https://img.shields.io/badge/-stable-green) | Aprovar em lote (máx. 100 `ids`); item barrado por agenda vem em `errors[]` com `code: availability_conflict`, `detail` (quem e por quê) e `blocked_participants`; item com choque de horário a confirmar, com `code: alertas_a_confirmar` e `alertas` (repetir com `confirmar_alertas: [chave]`) | `CanAccessSolicitationApprovals` |
-| POST | `/api/solicitacoes/batch-reject/` | ![Stable](https://img.shields.io/badge/-stable-green) | Reprovar em lote (máx. 100 `ids`) | `CanAccessSolicitationApprovals` |
+| POST | `/api/solicitacoes/batch-reject/` | ![Stable](https://img.shields.io/badge/-stable-green) | Reprovar em lote (máx. 100 `ids`), com o mesmo motivo para todas | `CanAccessSolicitationApprovals` |
 
 `approve`/`reject` são **PATCH**, não POST (actions `SolicitacaoViewSet.approve` e
 `SolicitacaoViewSet.reject`, `views_solicitacao.py`). POST nessas rotas retorna `405 Method Not Allowed`.
 
-Corpo opcional de `approve`/`reject`: `{"reason": "..."}` (aceita também
-`justificativa` como alias). Resposta 200:
+Corpo opcional de `approve`: `{"reason": "..."}` (aceita também `justificativa` como alias). O de `reject` exige o
+motivo: `{"justificativa": "..."}` (alias `reason`; até 500 caracteres): sem ele, 400 `justificativa_obrigatoria`; longo
+demais, 400 `justificativa_longa_demais`. O `batch-reject` pede `{"ids": [...], "justificativa": "..."}`, com o mesmo
+motivo para todas, e sem ele nenhuma é reprovada. Resposta 200:
 `{"detail": "...", "solicitacao": { ...SolicitacaoSerializer... }}`.
+
+`reenviar` (POST; corpo opcional `{"confirmar_alertas": [...]}`) volta a `pendente` a reprovada por decisão de pessoa
+(não a cancelada pela cópia do Google nem pela planilha). Quem não é quem criou nem o coordenador responsável → 403
+`reenvio_so_de_quem_criou`; não reprovada por pessoa ou com trava do Google → 400 `reenvio_indisponivel`; quem não
+enxerga o evento → 404. A solicitação traz `motivo_reprovacao` e `pode_reenviar`; `GET /api/me/events/` traz
+`motivo_reprovacao` e, em `acoes`, `pode_reenviar`. O `motivo_reprovacao` sai sem CPF (`<cpf>`). A pendente reenviada
+traz `reenviada` (`true`) e `motivo_reprovacao_anterior` (o último motivo da reprovação, sem CPF; `null` sem texto): a
+pendente reenviada mostra marca e motivo anterior a quem decide de novo (decisão do Projeto, 17/12/2026). Os dois
+campos só existem na solicitação (fila, detalhe e a resposta do `reenviar`), para quem já a enxerga: `false`/`null` fora
+da pendente reenviada e ausentes de `GET /api/me/events/`. Na reprovada, só quem
+criou o evento (ou o superusuário) troca o `coordenador` no `PATCH`/`PUT`; quem só responde toma 400 em `errors.coordenador`.
 
 Erros de quem decide: a própria solicitação (a que criou ou de que é o coordenador responsável) → 403
 `self_approval_forbidden`; para a gerência da
@@ -276,18 +291,24 @@ Não existe `exclude_id` (nenhuma ocorrência no backend).
 
 Corpo de `POST /api/availability/check-many/`:
 `{"usuarios_ids": [1, 2], "inicio": "...", "fim": "...", "municipio_id": 1}`
-— a chave é `usuarios_ids` (`AvailabilityCheckManyView.post`, `views_availability.py`).
+— a chave é `usuarios_ids` (`AvailabilityCheckManyView.post`, `views_availability.py`). Opcionais:
+`projetos_ids`, `is_online` e `exclude_solicitacao_id` (o evento em edição, que não conflita consigo nem
+aparece como pendente dele mesmo).
 
 Parâmetros da grade mensal (`MonthlyAvailabilityView.get`, `views_availability_monthly.py`):
 `year` (obrigatório), `month` (obrigatório), `role` (**obrigatório**:
 `FORMADOR` ou `COORDENADOR`), `gerencia_id`, `sector`, `q` (opcionais).
+
+Resposta: `days`, `legend`, `people`, `cells`, `details_index` e `pendentes` (17/12/2026: as células
+`"linha:coluna"` com evento pendente de aprovação do fluxo SUPER; só com `gerencia_id` da Superintendência, nas
+outras vem `[]`; a legenda ganha `pendente`). Detalhe em [GUIDE_AVAILABILITY.md](GUIDE_AVAILABILITY.md).
 
 ### Resposta de Conflito
 
 A chave é `ok`, não `available` (`AvailabilityCheckView.get`, `views_availability.py`).
 `conflicts` traz o que barra; `warnings` fica no contrato da checagem prévia (o assistente lê),
 mas vem sempre vazio (o limite diário `M` saiu em 05/10/2026, decisão do dono).
-No `check-many/`, cada item de `results` tem as mesmas três chaves, mais `usuario_id`:
+No `check-many/`, cada item de `results` tem as mesmas três chaves, mais `usuario_id` e `pendentes`:
 
 ```json
 {
@@ -300,9 +321,19 @@ No `check-many/`, cada item de `results` tem as mesmas três chaves, mais `usuar
       "ref_id": 123
     }
   ],
-  "warnings": []
+  "warnings": [],
+  "pendentes": [
+    { "ref_id": 77, "detail": "#77, Vidas, Sobral-CE, 09:00 15/01–12:00 15/01" }
+  ]
 }
 ```
+
+`pendentes` (17/12/2026): os eventos **pendentes de aprovação** da pessoa no mesmo horário (até 5, pelo início).
+É só informação, em campo à parte: não muda `ok`, `conflicts` nem `warnings`, e criar, editar e aprovar não
+recusam nem pedem confirmação por causa deles. O item traz só o id e o texto "#id, projeto(s), cidade,
+horário". Se o escopo de quem consulta esconde o pendente (do mesmo setor ou de outro), o item vem só com o
+horário e a marca: `{ "oculto": true, "detail": "09:00 15/01–12:00 15/01" }`, sem `ref_id`, projeto nem
+cidade (decisão do Projeto, 17/12/2026). O `GET /check/` não leva o campo.
 
 O erro 400 `availability_conflict` de criar, editar e aprovar traz `errors.conflicts`,
 `errors.blocked_participants[]` (`usuario_id`, `usuario_nome`, `conflicts`) e `errors.skipped_guests`

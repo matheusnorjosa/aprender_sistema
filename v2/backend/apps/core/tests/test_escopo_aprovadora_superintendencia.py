@@ -347,7 +347,7 @@ def test_alheia_fora_do_escopo_ja_decidida_para_no_escopo(aprovadora, outra_gere
 def test_lote_propria_fora_do_escopo_para_na_autoaprovacao(aprovadora, outra_gerencia, url):
     sol = _sol("SUPER", outra_gerencia, dono=aprovadora)
 
-    resp = _client(aprovadora).post(url, {"ids": [sol.id]}, format="json")
+    resp = _client(aprovadora).post(url, {"ids": [sol.id], "justificativa": "Motivo de teste."}, format="json")
 
     assert resp.status_code == 200, resp.content
     assert [e["code"] for e in resp.json()["errors"]] == ["self_approval_forbidden"]
@@ -384,7 +384,11 @@ def test_lote_so_decide_o_escopo(aprovadora, g1, outra_gerencia, caplog, url, co
     propria = _sol("SUPER", g1, dono=aprovadora)
 
     with caplog.at_level(logging.WARNING, logger=_SERVICE_LOGGER):
-        resp = _client(aprovadora).post(url, {"ids": [dentro.id, *(s.id for s in fora), propria.id]}, format="json")
+        resp = _client(aprovadora).post(
+            url,
+            {"ids": [dentro.id, *(s.id for s in fora), propria.id], "justificativa": "Motivo de teste."},
+            format="json",
+        )
 
     assert resp.status_code == 200, resp.content
     body = resp.json()
@@ -410,12 +414,14 @@ def test_lote_fora_do_escopo_nao_faz_query_por_item(aprovadora, outra_gerencia, 
     um = [_sol("SUPER", outra_gerencia).id]
     vinte = [_sol("SUPER", outra_gerencia).id for _ in range(20)]
     client = _client(aprovadora)
-    client.post(url, {"ids": um}, format="json")  # aquece caches de RBAC fora da medição
+    client.post(
+        url, {"ids": um, "justificativa": "Motivo de teste."}, format="json"
+    )  # aquece caches de RBAC fora da medição
 
     with CaptureQueriesContext(connection) as com_um:
-        client.post(url, {"ids": um}, format="json")
+        client.post(url, {"ids": um, "justificativa": "Motivo de teste."}, format="json")
     with CaptureQueriesContext(connection) as com_vinte:
-        resp = client.post(url, {"ids": vinte}, format="json")
+        resp = client.post(url, {"ids": vinte, "justificativa": "Motivo de teste."}, format="json")
 
     assert resp.json()[contador] == 0
     assert len(com_vinte.captured_queries) == len(com_um.captured_queries)
@@ -431,7 +437,7 @@ def test_lote_da_gerente_de_g1_no_controle_grava_autoridade_por_item(
     dentro = _sol("SUPER", g1)
     fora = _sol("SUPER", outra_gerencia)
 
-    resp = _client(user).post(url, {"ids": [dentro.id, fora.id]}, format="json")
+    resp = _client(user).post(url, {"ids": [dentro.id, fora.id], "justificativa": "Motivo de teste."}, format="json")
 
     assert resp.status_code == 200, resp.content
     assert resp.json()[contador] == 2

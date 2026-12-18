@@ -9,6 +9,7 @@ Solicitacao ViewSet (views ativas)
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from datetime import datetime
 from typing import Any
 
@@ -65,6 +66,7 @@ from .services.solicitacao_create import resolve_initial_status
 from .services.solicitacao_exclusao import (
     esta_no_google,
     ids_ja_decididas,
+    ids_so_reprovadas_antes,
     motivo_que_impede_excluir,
     tem_decisao_humana,
 )
@@ -73,6 +75,7 @@ from .services.solicitacao_publish import MSG_LINHA_OCUPADA, cancel_from_gcal
 from .services.solicitacao_publish import cancelar_na_agenda as cancelar_na_agenda_service
 from .services.solicitacao_publish import preview_gcal as preview_gcal_service
 from .services.solicitacao_publish import publish_to_gcal, remover_do_google_agora, resync_to_gcal
+from .services.solicitacao_reenvio import reenviar_solicitacao
 from .services.solicitacao_scope import (
     can_publish_solicitacao,
     participantes_fora_da_gerencia,
@@ -155,6 +158,13 @@ def _chaves_confirmadas(data: Any) -> set[str]:
     entrada = _ConfirmarAlertasSerializer(data=data)
     entrada.is_valid(raise_exception=True)
     return set(entrada.validated_data["confirmar_alertas"])
+
+
+def _justificativa_da_decisao(data: Any) -> str:
+    """O motivo do corpo da reprovação: `reason` ou `justificativa`. O que não é texto vale como ausente, e o
+    serviço (`exigir_justificativa`) recusa com 400."""
+    bruto = (data.get("reason") or data.get("justificativa")) if isinstance(data, Mapping) else None
+    return bruto if isinstance(bruto, str) else ""
 
 
 def _choque_online_novo(guarda: GuardResult, *, era_online: bool, ficou_online: bool) -> bool:
@@ -541,7 +551,7 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
             return super().get_permissions()
         if self.action in ("create", "lote"):
             return [HasPerm("create_solicitation")()]
-        if self.action in ["update", "partial_update"]:
+        if self.action in ["update", "partial_update", "reenviar"]:
             return [IsOwnerOrPrivileged()]
         if self.action == "destroy":
             return [PodeExcluirSolicitacao()]
@@ -1466,10 +1476,14 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         # Recusas que se sabem sem o Google, antes dele (SSOT `motivo_que_impede_excluir`, a mesma do
         # campo `pode_excluir` da lista). Recusar depois deixaria o evento fora da agenda e no sistema.
         no_google = esta_no_google(instance)
+        ja_decidida = instance.pk in ids_ja_decididas([instance.pk])
         motivo = motivo_que_impede_excluir(
             instance,
-            ja_decidida=instance.pk in ids_ja_decididas([instance.pk]),
+            ja_decidida=ja_decidida,
             pode_tirar_do_google=no_google and can_publish_solicitacao(self.request.user, instance),
+            so_reprovada_antes=ja_decidida
+            and instance.status == Solicitacao.Status.PENDENTE
+            and instance.pk in ids_so_reprovadas_antes([instance.pk]),
         )
         if motivo:
             raise ValidationError({"detail": motivo})
@@ -1627,14 +1641,18 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
     @extend_schema(
         summary="Reprovar solicitação",
         description=(
-            "Reprova uma solicitação pendente. Requer justificativa e a policy "
-            "access_solicitation_approvals (PA-02): gerência da Superintendência, "
-            "o DAT, o Controle ou superuser. Quem criou a solicitação "
+            "Reprova uma solicitação pendente. Exige o motivo (`justificativa`, ou `reason`; até 500 "
+            "caracteres): sem ele, 400 com code=justificativa_obrigatoria. O motivo vai para o AuditLog e "
+            "quem pediu o evento o lê. Requer a policy access_solicitation_approvals (PA-02): gerência da "
+            "Superintendência, o DAT, o Controle ou superuser. Quem criou a solicitação "
             "não a reprova: 403 com code=self_approval_forbidden (superuser pode; o AuditLog "
             "marca autoaprovacao=true). A gerência da Superintendência (vínculo) só decide projeto "
             "do fluxo SUPER da Superintendência: fora disso, 403 com code=out_of_approval_scope."
         ),
-        request=None,
+        request=inline_serializer(
+            "SolicitacaoReprovarRequest",
+            fields={"justificativa": serializers.CharField(max_length=500)},
+        ),
         responses={
             200: SolicitacaoSerializer,
             400: COMMON_ERROR_RESPONSES[400],
@@ -1651,20 +1669,60 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
     def reject(self, request, pk=None):
         """Reprovar solicitação (PA-02; a própria → 403 `self_approval_forbidden`, salvo superuser)."""
         solicitacao = self.get_object()
-        justificativa = request.data.get("reason") or request.data.get("justificativa", "")
 
         # §1 Epic #459: Delegate to service layer
         result = reject_solicitacao(
             solicitacao=solicitacao,
             user=request.user,
             request=request,
-            justificativa=justificativa,
+            justificativa=_justificativa_da_decisao(request.data),
         )
 
         return Response(
             {
                 "detail": result.message,
                 "solicitacao": SolicitacaoSerializer(result.solicitacao).data,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    @extend_schema(
+        summary="Reenviar solicitação reprovada",
+        description=(
+            "Devolve para aprovação (`pendente`) o evento reprovado POR DECISÃO DE PESSOA (não a cópia do Google "
+            "nem a planilha), depois de corrigido. Só quem criou o evento ou é o coordenador responsável: outra "
+            "pessoa que o enxerga toma 403 com code=reenvio_so_de_quem_criou, e quem não o enxerga, 404. Não "
+            "sendo reprovada por pessoa, ou com trava do Google (as da edição), 400 com code=reenvio_indisponivel. "
+            "Como na criação, o evento pendente não nasce com participante ocupado: 400 availability_conflict, ou "
+            "409 alertas_a_confirmar (repita com as chaves em `confirmar_alertas`). Grava um AuditLog `UPDATE` com "
+            "`reenviada=true`; a reprovação segue no histórico. Quem criou não aprova o próprio (PA-02)."
+        ),
+        request=inline_serializer(
+            "SolicitacaoReenviarRequest",
+            fields={"confirmar_alertas": serializers.ListField(child=serializers.CharField(), required=False)},
+        ),
+        responses={
+            200: SolicitacaoSerializer,
+            400: COMMON_ERROR_RESPONSES[400],
+            403: COMMON_ERROR_RESPONSES[403],
+            404: COMMON_ERROR_RESPONSES[404],
+            409: {"type": "object"},
+        },
+        tags=["solicitacoes"],
+    )
+    @action(detail=True, methods=["post"], url_path="reenviar")
+    def reenviar(self, request, pk=None):
+        """Reenviar a reprovada por pessoa para aprovação (`IsOwnerOrPrivileged` + só quem criou ou responde)."""
+        result = reenviar_solicitacao(
+            solicitacao=self.get_object(),
+            user=request.user,
+            request=request,
+            confirmar_alertas=_chaves_confirmadas(request.data),
+        )
+        return Response(
+            {
+                "detail": result.message,
+                "solicitacao": SolicitacaoSerializer(result.solicitacao, context=self.get_serializer_context()).data,
             },
             status=status.HTTP_200_OK,
         )
@@ -1914,13 +1972,21 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
     @extend_schema(
         summary="Reprovar em lote",
         description=(
-            "Reprova múltiplas solicitações em lote (PA-05). Máx 100 por requisição. "
+            "Reprova múltiplas solicitações em lote (PA-05). Máx 100 por requisição. Exige o motivo "
+            "(`justificativa`, ou `reason`; até 500 caracteres), o mesmo para todas: sem ele, 400 com "
+            "code=justificativa_obrigatoria e nenhuma é reprovada. "
             "Item que não pode ser reprovado vai para errors[] e o resto segue; a solicitação "
             "do próprio aprovador sai com errors[].code=self_approval_forbidden e, para a gerência "
             "da Superintendência (vínculo), a que não é do fluxo SUPER da Superintendência sai com "
             "errors[].code=out_of_approval_scope."
         ),
-        request=_BatchIdsSerializer,
+        request=inline_serializer(
+            "SolicitacaoReprovarLoteRequest",
+            fields={
+                "ids": serializers.ListField(child=serializers.IntegerField(min_value=1)),
+                "justificativa": serializers.CharField(max_length=500),
+            },
+        ),
         responses={200: _batch_response_schema("rejected")},
         tags=["solicitacoes"],
     )
@@ -1935,7 +2001,7 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         Reprovar múltiplas solicitações em lote.
 
         POST /api/solicitacoes/batch-reject/
-        Body: { "ids": [1, 2, 3] }
+        Body: { "ids": [1, 2, 3], "justificativa": "motivo, o mesmo para todas" }
 
         Response 200: { "rejected": 2, "errors": [{"id": 3, "detail": "..."}] }
         (a própria solicitação: {"id": 4, "code": "self_approval_forbidden", "detail": "..."})
@@ -1955,6 +2021,7 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
             ids=ids,
             user=request.user,
             request=request,
+            justificativa=_justificativa_da_decisao(request.data),
         )
 
         return Response(

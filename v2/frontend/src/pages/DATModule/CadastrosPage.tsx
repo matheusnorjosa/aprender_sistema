@@ -69,6 +69,7 @@ import {
 import { getColumnsFormar, getColumnsAvaliar, nomeDoCadastro, type ColumnHandlers } from './Cadastros/columns';
 import ResponsiveTable from '../../components/ResponsiveTable';
 import type { CadastroRecord } from './Cadastros/types';
+import { errosDosCampos, mensagemDoErro } from '../AdminDAT/usuario_form_helpers';
 import dayjs, { type Dayjs } from 'dayjs';
 
 const { Title, Text } = Typography;
@@ -255,7 +256,8 @@ export default function CadastrosPage(): JSX.Element {
       form.resetFields();
       void refresh();
     } catch (error) {
-      message.error(`Erro: ${(error as Error).message}`);
+      form.setFields(errosDosCampos(error));
+      message.error(`Erro: ${mensagemDoErro(error)}`);
     }
   };
 

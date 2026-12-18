@@ -262,7 +262,9 @@ class TestAprovacaoDoDat:
         assert _reject(dat, b).status_code == 200
         resp = _client(dat).post("/api/solicitacoes/batch-approve/", {"ids": [c.id]}, format="json")
         assert resp.status_code == 200 and resp.data["approved"] == 1, resp.data
-        resp = _client(dat).post("/api/solicitacoes/batch-reject/", {"ids": [d.id]}, format="json")
+        resp = _client(dat).post(
+            "/api/solicitacoes/batch-reject/", {"ids": [d.id], "justificativa": "Motivo de teste."}, format="json"
+        )
         assert resp.status_code == 200 and resp.data["rejected"] == 1, resp.data
 
         logs = AuditLog.objects.filter(model_name="Solicitacao", usuario=dat)
@@ -450,7 +452,11 @@ class TestSegregacaoPorHistorico:
         assert resp.data["errors"] == [
             {"id": bloqueada.id, "code": ALTERED, "detail": solicitacao_approval.mensagem_impedida(ALTERED, "aprovar")}
         ]
-        resp = _client(dat).post("/api/solicitacoes/batch-reject/", {"ids": [bloqueada.id]}, format="json")
+        resp = _client(dat).post(
+            "/api/solicitacoes/batch-reject/",
+            {"ids": [bloqueada.id], "justificativa": "Motivo de teste."},
+            format="json",
+        )
         assert resp.data["errors"][0]["code"] == ALTERED
 
     def test_d2_lote_numero_de_queries_constante(self, g19, g1):
@@ -563,7 +569,9 @@ class TestSegregacaoPorHistorico:
             assert resp.status_code == 403, resp.data
             assert resp.data["code"] == ALTERED_BY_AUTHOR
         for rota in ("batch-approve", "batch-reject"):
-            resp = _client(alvo).post(f"/api/solicitacoes/{rota}/", {"ids": [sol.id]}, format="json")
+            resp = _client(alvo).post(
+                f"/api/solicitacoes/{rota}/", {"ids": [sol.id], "justificativa": "Motivo de teste."}, format="json"
+            )
             assert resp.data["errors"][0]["code"] == ALTERED_BY_AUTHOR
         sol.refresh_from_db()
         assert sol.status == "pendente"
@@ -661,7 +669,9 @@ class TestSuperusuarioNaoTravaAD2:
         for sol in (individual, lote):
             assert _editar(root, sol, {"municipio": MunicipioFactory().id}).status_code == 200
         assert _approve(aprovadora, individual).status_code == 200
-        resp = _client(aprovadora).post("/api/solicitacoes/batch-reject/", {"ids": [lote.id]}, format="json")
+        resp = _client(aprovadora).post(
+            "/api/solicitacoes/batch-reject/", {"ids": [lote.id], "justificativa": "Motivo de teste."}, format="json"
+        )
         assert resp.data["rejected"] == 1 and resp.data["errors"] == []
 
     def test_compliance_audit_nao_acusa_autor_superusuario(self, root, g1):
@@ -691,7 +701,9 @@ class TestMesmaPessoaAlterouAutorEAprovadora:
             assert resp.status_code == 403, resp.data
             assert resp.data["code"] == SAME_ALTERER
         for rota in ("batch-approve", "batch-reject"):
-            resp = _client(aprovadora).post(f"/api/solicitacoes/{rota}/", {"ids": [sol.id]}, format="json")
+            resp = _client(aprovadora).post(
+                f"/api/solicitacoes/{rota}/", {"ids": [sol.id], "justificativa": "Motivo de teste."}, format="json"
+            )
             assert resp.data["errors"] == [
                 {
                     "id": sol.id,
@@ -964,7 +976,9 @@ class TestQuemEditouNaoDecide:
             assert resp.status_code == 403, resp.data
             assert resp.data["code"] == esperado
         for rota in ("batch-approve", "batch-reject"):
-            resp = _client(aprovadora).post(f"/api/solicitacoes/{rota}/", {"ids": [sol.id]}, format="json")
+            resp = _client(aprovadora).post(
+                f"/api/solicitacoes/{rota}/", {"ids": [sol.id], "justificativa": "Motivo de teste."}, format="json"
+            )
             assert resp.data["errors"][0]["code"] == esperado
         sol.refresh_from_db()
         assert sol.status == "pendente"
@@ -1027,7 +1041,9 @@ class TestQuemEditouNaoDecide:
             assert resp.status_code == 403, resp.data
             assert resp.data["code"] == EDITED
         for rota in ("batch-approve", "batch-reject"):
-            resp = _client(aprovadora).post(f"/api/solicitacoes/{rota}/", {"ids": [sol.id]}, format="json")
+            resp = _client(aprovadora).post(
+                f"/api/solicitacoes/{rota}/", {"ids": [sol.id], "justificativa": "Motivo de teste."}, format="json"
+            )
             assert resp.data["errors"][0]["code"] == EDITED
         sol.refresh_from_db()
         assert sol.status == "pendente"

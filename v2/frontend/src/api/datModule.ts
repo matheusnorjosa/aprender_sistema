@@ -165,6 +165,18 @@ export async function deleteCompra(id: ID): Promise<void> {
   await fetchWithErrorMapping(`/dat/compras-materiais/${id}/`, { method: 'DELETE' }, DAT_ERROR_MAP);
 }
 
+export type TipoCompraSugerido = 'primeira' | 'adicional_1' | 'adicional_2' | 'adicional_3';
+
+/** Tipo de compra sugerido pelas compras anteriores da coleção (só ajuda: a pessoa pode trocar). */
+export async function getSugestaoTipoCompra(params: {
+  municipio: ID;
+  projeto: ID;
+  ano_uso: number;
+  data_compra: string;
+}): Promise<{ tipo_compra: TipoCompraSugerido }> {
+  return fetchAPI(buildUrl('/dat/compras-materiais/sugestao-tipo/', params as unknown as QueryParams));
+}
+
 // Dashboard de Compras
 export interface ComprasDashboardKpis {
   municipios_atendidos: number;

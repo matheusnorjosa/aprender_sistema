@@ -45,6 +45,7 @@ import {
   getMunicipiosOptions,
   getProjetosOptions,
   getProdutosOptions,
+  getSugestaoTipoCompra,
 } from '../../api/datModule';
 import type { PaginatedResponse } from '../../types';
 import { useTableFilters, type TableFilterParams } from '../../hooks/useTableFilters';
@@ -100,7 +101,6 @@ interface CompraFormValues {
   quantidade: number;
   quantidade_utilizada?: number | null;
   ano_uso?: number | null;
-  valor_unitario?: number | null;
   data_compra?: Dayjs | null;
   observacoes?: string | null;
 }
@@ -110,7 +110,8 @@ interface CompraFormValues {
  * - datas viram `YYYY-MM-DD`;
  * - `uf` NÃO vai (é só filtro de UI; o `municipio` já carrega a UF);
  * - `status_uso` NÃO vai (é read-only, recalculado no `save()` do backend — enviar
- *   `esgotado` gravava `em_uso`).
+ *   `esgotado` gravava `em_uso`);
+ * - `valor_unitario` NÃO vai (saiu da tela em 18/12/2026; a edição semeia o form com a linha toda).
  */
 export function buildCompraPayload(values: CompraFormValues): Record<string, unknown> {
   const payload: Record<string, unknown> = {
@@ -125,7 +126,15 @@ export function buildCompraPayload(values: CompraFormValues): Record<string, unk
   // O DAT nao envia: uf/status_uso (read-only/derivado) + os campos de procurement
   // (fornecedor/NF/data_entrega, que sao do CONTROLE — #1637) + codigo_produto (derivado
   // de Produto, read-only). Colocar ownership no lado errado = perda silenciosa de dado.
-  for (const k of ['uf', 'status_uso', 'codigo_produto', 'fornecedor', 'numero_nota_fiscal', 'data_entrega']) {
+  for (const k of [
+    'uf',
+    'status_uso',
+    'valor_unitario',
+    'codigo_produto',
+    'fornecedor',
+    'numero_nota_fiscal',
+    'data_entrega',
+  ]) {
     delete payload[k];
   }
   return payload;
@@ -243,8 +252,43 @@ export default function ComprasPage(): JSX.Element {
   // (a compra importada não tem, e exigir obrigava a inventar dado para mudar outro campo).
   const exigeTipo = !editingCompra || Boolean(editingCompra.tipo_compra);
   const exigeAno = !editingCompra || editingCompra.ano_uso != null;
+  // A data da compra também: obrigatória ao criar; a compra antiga sem data continua editável (o servidor recusa igual).
+  const exigeData = !editingCompra || Boolean(editingCompra.data_compra);
   // DEF-02: mesmo critério para o lado do kit (o servidor recusa criar sem ele e apagá-lo).
   const exigeLado = !editingCompra || Boolean(editingCompra.tipo);
+
+  // Tipo de compra sugerido: com município, projeto, ano de uso e data preenchidos (só ao criar) o sistema
+  // sugere primeira/adicional pelas compras anteriores da coleção. Quem já mexeu no campo não é sobrescrito.
+  const municipioEscolhido = Form.useWatch('municipio', form);
+  const projetoEscolhido = Form.useWatch('projeto', form);
+  const anoEscolhido = Form.useWatch('ano_uso', form);
+  const dataEscolhida = Form.useWatch('data_compra', form);
+  const [tipoSugerido, setTipoSugerido] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (editingCompra || !municipioEscolhido || !projetoEscolhido || !anoEscolhido || !dataEscolhida) return;
+    let atual = true;
+    const sugerir = async () => {
+      try {
+        const { tipo_compra } = await getSugestaoTipoCompra({
+          municipio: municipioEscolhido,
+          projeto: projetoEscolhido,
+          ano_uso: anoEscolhido,
+          data_compra: dataEscolhida.format('YYYY-MM-DD'),
+        });
+        if (atual && !form.isFieldTouched('tipo_compra')) {
+          form.setFieldValue('tipo_compra', tipo_compra);
+          setTipoSugerido(true);
+        }
+      } catch {
+        // A sugestão é só uma ajuda: sem ela a pessoa escolhe o tipo, como antes.
+      }
+    };
+    void sugerir();
+    return () => {
+      atual = false;
+    };
+  }, [editingCompra, municipioEscolhido, projetoEscolhido, anoEscolhido, dataEscolhida, form]);
 
   const {
     data: compras,
@@ -288,12 +332,14 @@ export default function ComprasPage(): JSX.Element {
   const handleCreate = () => {
     setEditingCompra(null);
     form.resetFields();
+    setTipoSugerido(false);
     setModalVisible(true);
   };
 
   const handleEdit = (record: CompraRecord) => {
     setEditingCompra(record);
     form.resetFields();
+    setTipoSugerido(false);
     form.setFieldsValue({
       ...record,
       data_compra: record.data_compra ? dayjs(record.data_compra) : null,
@@ -919,7 +965,7 @@ export default function ComprasPage(): JSX.Element {
           {/* Quantidades */}
           <Card size="small" title="Quantidades e Uso" className="mb-4">
             <Row gutter={16}>
-              <Col xs={12} sm={6}>
+              <Col xs={12} sm={8}>
                 <Form.Item
                   name="quantidade"
                   label="Quantidade"
@@ -928,30 +974,18 @@ export default function ComprasPage(): JSX.Element {
                   <InputNumber min={0} style={{ width: '100%' }} placeholder="0" />
                 </Form.Item>
               </Col>
-              <Col xs={12} sm={6}>
+              <Col xs={12} sm={8}>
                 <Form.Item name="quantidade_utilizada" label="Utilizada">
                   <InputNumber min={0} style={{ width: '100%' }} placeholder="0" />
                 </Form.Item>
               </Col>
-              <Col xs={12} sm={6}>
+              <Col xs={12} sm={8}>
                 <Form.Item
                   name="ano_uso"
                   label="Ano de Uso"
                   rules={[{ required: exigeAno, message: 'Selecione o ano de uso' }]}
                 >
                   <Select placeholder={exigeAno ? 'Selecione...' : 'Sem ano (pendente)'} options={ANO_OPTIONS} allowClear />
-                </Form.Item>
-              </Col>
-              <Col xs={12} sm={6}>
-                {/* M15-10: valor_unitario existe no serializer mas nao tinha campo -> toda compra
-                    nascia com valor 0.00 e zerava o dashboard financeiro. status_uso saiu daqui
-                    (era read-only, recalculado no backend). */}
-                <Form.Item
-                  name="valor_unitario"
-                  label="Valor Unitário (R$)"
-                  rules={[{ required: true, message: 'Informe o valor unitário' }]}
-                >
-                  <InputNumber min={0} precision={2} style={{ width: '100%' }} placeholder="0,00" />
                 </Form.Item>
               </Col>
             </Row>
@@ -963,7 +997,11 @@ export default function ComprasPage(): JSX.Element {
           <Card size="small" title="Dados da Compra" className="mb-4">
             <Row gutter={16}>
               <Col xs={24} sm={12}>
-                <Form.Item name="data_compra" label="Data Compra">
+                <Form.Item
+                  name="data_compra"
+                  label="Data Compra"
+                  rules={[{ required: exigeData, message: 'Informe a data da compra' }]}
+                >
                   <DatePicker style={{ width: '100%' }} format="DD/MM/YYYY" />
                 </Form.Item>
               </Col>
@@ -972,11 +1010,13 @@ export default function ComprasPage(): JSX.Element {
                   name="tipo_compra"
                   label="Tipo de Compra"
                   rules={[{ required: exigeTipo, message: 'Selecione o tipo de compra' }]}
+                  extra={tipoSugerido ? 'Sugerido pelo sistema; confira.' : undefined}
                 >
                   <Select
                     placeholder={exigeTipo ? 'Selecione...' : 'Não informado'}
                     options={TIPO_COMPRA_OPTIONS}
                     allowClear
+                    onChange={() => setTipoSugerido(false)}
                   />
                 </Form.Item>
               </Col>

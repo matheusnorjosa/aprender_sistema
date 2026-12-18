@@ -6,7 +6,8 @@ import { buildCompraPayload } from '../ComprasPage';
 /**
  * M15-10: o form de Nova Compra enviava `uf` (inexistente no serializer) e `status_uso`
  * (read-only, recalculado no backend — enviar 'esgotado' gravava 'em_uso'), e nunca
- * mandava `valor_unitario` de forma confiável. Estas asserções travam o contrato do payload.
+ * mandava `valor_unitario` de forma confiável (o campo saiu da tela em 18/12/2026). Estas asserções
+ * travam o contrato do payload.
  */
 describe('buildCompraPayload (M15-10)', () => {
   const base = { projeto: 1, produto: 2, municipio: 3, quantidade: 10, uf: 'CE' };
@@ -19,8 +20,9 @@ describe('buildCompraPayload (M15-10)', () => {
     expect(buildCompraPayload({ ...base, status_uso: 'esgotado' })).not.toHaveProperty('status_uso');
   });
 
-  it('envia valor_unitario (destrava o dashboard financeiro)', () => {
-    expect(buildCompraPayload({ ...base, valor_unitario: 12.5 }).valor_unitario).toBe(12.5);
+  it('não envia valor_unitario (saiu da tela em 18/12/2026; a edição semeia o form com a linha toda)', () => {
+    const values = { ...base, valor_unitario: 12.5 } as Parameters<typeof buildCompraPayload>[0];
+    expect(buildCompraPayload(values)).not.toHaveProperty('valor_unitario');
   });
 
   it('formata data_compra para YYYY-MM-DD (nunca datetime ISO)', () => {

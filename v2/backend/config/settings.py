@@ -703,6 +703,25 @@ def ler_rbac_fonte(valor: str | None) -> str:
 RBAC_FONTE = ler_rbac_fonte(os.getenv("RBAC_FONTE"))
 
 
+def ler_virada_de_ano_ativa(valor: str | None) -> bool:
+    """Interruptor mestre da visibilidade por ano (virada de ano, PR 1). Padrão DESLIGADO.
+
+    "true" ou "1" ligam; ausente, vazio, "false" e "0" desligam; qualquer outro valor derruba a subida (um erro de
+    digitação no kill switch não pode passar calado). É o nível de implantação: trocar exige recriar a stack, como o
+    `RBAC_FONTE`. O nível operacional é o campo `ativo` do `Config` `virada_de_ano`; o mecanismo só filtra com os
+    dois ligados. Ver `docs/specs/backend/virada-de-ano.spec.md`.
+    """
+    texto = (valor or "").strip().lower()
+    if texto in ("", "false", "0"):
+        return False
+    if texto in ("true", "1"):
+        return True
+    raise ImproperlyConfigured("VIRADA_DE_ANO_ATIVA deve ser 'true' ou 'false'")
+
+
+VIRADA_DE_ANO_ATIVA = ler_virada_de_ano_ativa(os.getenv("VIRADA_DE_ANO_ATIVA"))
+
+
 def ler_congelamento(valor: str | None) -> tuple[date, date] | None:
     """Janela em que a edição das funções do setor fica congelada (LIB-64 PR 3, decisão A10 do dono de 02/12/2026).
 

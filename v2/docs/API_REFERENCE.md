@@ -409,18 +409,19 @@ SSOT: [availability.spec.md](specs/backend/availability.spec.md).
 
 As transições por solicitação são **actions do `SolicitacaoViewSet`**, não rotas
 sob `/api/gcal/`. Exigem `CanUseGcal` (policy `use_gcal` =
-`operate_preagenda` OU `approve_solicitation`) **ou** `CanPublishSetorSolicitacao` — actions `preview_gcal`/`publish`/`resync_gcal`/`cancel_gcal`/`cancelar_na_agenda` do `SolicitacaoViewSet` (`views_solicitacao.py`).
+`operate_preagenda` OU `approve_solicitation`), `CanPublishSetorSolicitacao` **ou** `CanCreateSolicitationWithoutProject` (só o próprio evento sem projeto) — actions `preview_gcal`/`publish`/`resync_gcal`/`cancel_gcal`/`cancelar_na_agenda` do `SolicitacaoViewSet` (`views_solicitacao.py`).
 Com `CanPublishSetorSolicitacao` (Apoio de Coordenação) só vale evento **aprovado do próprio setor**: `Projeto.setor` do evento ∈ setores do vínculo vigente da pessoa (`can_publish_solicitacao`); fora disso, 404.
+Com `CanCreateSolicitationWithoutProject` (eventos sem projeto) a pessoa só age no evento que **ela criou**, sem projeto, de setor onde a função dela ainda tem a capacidade; fora disso, 404. O JSON do evento (e `acoes` em `/api/me/events/`) traz `pode_publicar`: o Publicar de quem lê daria certo (essa guarda, aprovado e nada que o recuse; a conexão da conta Google é do `status`).
 Em modo OAuth, publish/resync/cancel/cancelar-na-agenda recusam **antes** de marcar PENDING: 403 `google_not_connected` (sem credencial Google) e 409 `google_calendar_not_configured` (sem calendário de publicação — nem o pino `GCAL_OAUTH_CALENDAR_ID`, nem escolha na credencial; ver `GUIDE_GCAL.md`).
 Fora da prévia (`dry_run`), os quatro (publish, resync, cancel e cancelar-na-agenda) fazem o pedido com a linha travada e enfileiram a task na mesma transação (DEF-32): respondem **409** com `errors.code = linha_ocupada` quando outra operação segura a linha há mais de 10 s, e **503** `fila_indisponivel` quando a fila recusa a task. Nos dois casos nada muda e a ação pode ser repetida. Outro erro ao enfileirar (defeito de código) responde 500, também sem mudar a linha. Regra em [gcal.spec.md](specs/backend/gcal.spec.md) («Pedido de operação no Google»).
 
 | Método | Endpoint | Status | Descrição | Permissão |
 |--------|----------|--------|-----------|-----------|
-| POST | `/api/solicitacoes/{id}/preview-gcal/` | ![Stable](https://img.shields.io/badge/-stable-green) | Preview do payload (não publica) | `CanUseGcal` ou `CanPublishSetorSolicitacao` |
-| POST | `/api/solicitacoes/{id}/publish/` | ![Stable](https://img.shields.io/badge/-stable-green) | Publicar no Google Calendar (202) | `CanUseGcal` ou `CanPublishSetorSolicitacao` |
-| POST | `/api/solicitacoes/{id}/resync-gcal/` | ![Beta](https://img.shields.io/badge/-beta-yellow) | Resincronizar evento (202) | `CanUseGcal` ou `CanPublishSetorSolicitacao` |
-| POST | `/api/solicitacoes/{id}/cancel-gcal/` | ![Stable](https://img.shields.io/badge/-stable-green) | Cancelar evento no GCal (202) | `CanUseGcal` ou `CanPublishSetorSolicitacao` |
-| POST | `/api/solicitacoes/{id}/cancelar-na-agenda/` | ![Stable](https://img.shields.io/badge/-stable-green) | Evento de formação: título no Google ganha "(CANCELADO) " e a linha não se publica mais (202; CON-08; 409 `ja_cancelado_na_agenda` na linha já cancelada; 409 `cancelar_na_agenda_desligado` com a chave `CON08_CANCELAR_NA_AGENDA` desligada, o padrão) | `CanUseGcal` ou `CanPublishSetorSolicitacao` |
+| POST | `/api/solicitacoes/{id}/preview-gcal/` | ![Stable](https://img.shields.io/badge/-stable-green) | Preview do payload (não publica) | `CanUseGcal`, `CanPublishSetorSolicitacao`, `CanCreateSolicitationWithoutProject` ou `CanAccessSolicitationApprovals` |
+| POST | `/api/solicitacoes/{id}/publish/` | ![Stable](https://img.shields.io/badge/-stable-green) | Publicar no Google Calendar (202) | `CanUseGcal`, `CanPublishSetorSolicitacao` ou `CanCreateSolicitationWithoutProject` |
+| POST | `/api/solicitacoes/{id}/resync-gcal/` | ![Beta](https://img.shields.io/badge/-beta-yellow) | Resincronizar evento (202) | `CanUseGcal`, `CanPublishSetorSolicitacao` ou `CanCreateSolicitationWithoutProject` |
+| POST | `/api/solicitacoes/{id}/cancel-gcal/` | ![Stable](https://img.shields.io/badge/-stable-green) | Cancelar evento no GCal (202) | `CanUseGcal`, `CanPublishSetorSolicitacao` ou `CanCreateSolicitationWithoutProject` |
+| POST | `/api/solicitacoes/{id}/cancelar-na-agenda/` | ![Stable](https://img.shields.io/badge/-stable-green) | Evento de formação: título no Google ganha "(CANCELADO) " e a linha não se publica mais (202; CON-08; 409 `ja_cancelado_na_agenda` na linha já cancelada; 409 `cancelar_na_agenda_desligado` com a chave `CON08_CANCELAR_NA_AGENDA` desligada, o padrão) | `CanUseGcal`, `CanPublishSetorSolicitacao` ou `CanCreateSolicitationWithoutProject` |
 | POST | `/api/gcal/publish-batch/` | ![Stable](https://img.shields.io/badge/-stable-green) | Publicar múltiplas solicitações (202) | `IsAuthenticated` + `CanUseGcal` |
 
 `POST /api/gcal/publish-batch/` espera **`solicitacao_ids`** (não `ids`), máx. 500;
@@ -495,15 +496,16 @@ As rotas OAuth ficam sob `/api/oauth/google/` e `/api/integrations/google/` —
 
 | Método | Endpoint | Status | Descrição | Permissão |
 |--------|----------|--------|-----------|-----------|
-| GET | `/api/oauth/google/start/` | ![Stable](https://img.shields.io/badge/-stable-green) | Iniciar fluxo OAuth (redirect) | `CanUseGcal \| CanPublishSetorSolicitacao` + throttle `oauth`; sem setor vigente → redirect para `return_to?google=error&reason=no_setor_scope`; configuração OAuth quebrada → `reason=server_error` (item 38) |
-| GET | `/api/oauth/google/callback/` | ![Stable](https://img.shields.io/badge/-stable-green) | Callback do Google (redirect p/ frontend) | `CanUseGcal \| CanPublishSetorSolicitacao` |
-| GET | `/api/integrations/google/status/` | ![Stable](https://img.shields.io/badge/-stable-green) | Status da conexão OAuth + `publish_ready`/`publish_block_reason`/`reconnect_required` | `CanUseGcal \| CanPublishSetorSolicitacao` |
-| POST | `/api/integrations/google/disconnect/` | ![Stable](https://img.shields.io/badge/-stable-green) | Revogar/desconectar credenciais | `CanUseGcal \| CanPublishSetorSolicitacao` |
+| GET | `/api/oauth/google/start/` | ![Stable](https://img.shields.io/badge/-stable-green) | Iniciar fluxo OAuth (redirect) | `CanUseGcal \| CanPublishSetorSolicitacao \| CanCreateSolicitationWithoutProject` + throttle `oauth`; sem setor onde publicar → redirect para `return_to?google=error&reason=no_setor_scope`; configuração OAuth quebrada → `reason=server_error` (item 38) |
+| GET | `/api/oauth/google/callback/` | ![Stable](https://img.shields.io/badge/-stable-green) | Callback do Google (redirect p/ frontend) | `CanUseGcal \| CanPublishSetorSolicitacao \| CanCreateSolicitationWithoutProject` |
+| GET | `/api/integrations/google/status/` | ![Stable](https://img.shields.io/badge/-stable-green) | Status da conexão OAuth + `publish_ready`/`publish_block_reason`/`reconnect_required` | `CanUseGcal \| CanPublishSetorSolicitacao \| CanCreateSolicitationWithoutProject` |
+| POST | `/api/integrations/google/disconnect/` | ![Stable](https://img.shields.io/badge/-stable-green) | Revogar/desconectar credenciais | `CanUseGcal \| CanPublishSetorSolicitacao \| CanCreateSolicitationWithoutProject` |
 | GET | `/api/integrations/google/calendars/` | ![Stable](https://img.shields.io/badge/-stable-green) | Calendários da conta conectada | `CanUseGcal` |
 | POST | `/api/integrations/google/select-calendar/` | ![Stable](https://img.shields.io/badge/-stable-green) | Escolher calendário de trabalho | `CanUseGcal` |
 | GET | `/api/integrations/google/events/` | ![Stable](https://img.shields.io/badge/-stable-green) | Eventos da conta conectada | `CanUseGcal` |
 
-A Apoio de Coordenação (`CanPublishSetorSolicitacao`, #1656) conecta a própria conta, mas não escolhe
+A Apoio de Coordenação (`CanPublishSetorSolicitacao`, #1656) e quem cria evento sem projeto
+(`CanCreateSolicitationWithoutProject`) conectam a própria conta, mas não escolhem
 calendário nem lista eventos: publica sempre no calendário da organização. `return_to` padrão:
 `/pre-agenda` para quem tem `use_gcal`; `/solicitacoes/publicacao` para os demais (vale também para os
 redirects de erro do callback). `publish_block_reason` do `status`: `no_setor_scope` (sem setor vigente),

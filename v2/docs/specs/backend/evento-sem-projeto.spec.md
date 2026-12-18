@@ -18,8 +18,8 @@ sources_of_truth:
   - v2/backend/apps/core/services/ponte_planilha.py
   - v2/backend/apps/core/models/solicitacao.py
   - v2/backend/apps/core/models/organizacao.py
-  - v2/backend/apps/core/migrations/0148_evento_sem_projeto.py
-  - v2/backend/apps/core/migrations/0149_seed_create_solicitation_without_project_capability.py
+  - v2/backend/apps/core/migrations/0149_evento_sem_projeto.py
+  - v2/backend/apps/core/migrations/0150_seed_create_solicitation_without_project_capability.py
   - v2/backend/apps/core/tests/test_evento_sem_projeto_regressao.py
   - v2/backend/apps/core/tests/test_evento_sem_projeto_criar.py
   - v2/backend/apps/core/tests/test_evento_sem_projeto_admin.py
@@ -59,7 +59,7 @@ superusuário criar um tipo com `exige_projeto` desmarcado e ligar a capacidade 
    (`reason="sem_projeto"`); o padrão (`False`) dos importadores segue `pendente`. O `AuditLog` `CREATE` leva
    `details.sem_projeto = true`, `gerencia_id` e `projeto_id = null`; `usuario` e `created_at` registram quem e quando.
 4. **Quem cria.** Só quem tem a capacidade `create_solicitation_without_project` (rótulo "Criar evento sem projeto"),
-   ligada na tela **Funções** por setor e função. Ela nasce por migração (0149) **sem grupo e fora de todo pacote e de
+   ligada na tela **Funções** por setor e função. Ela nasce por migração (0150) **sem grupo e fora de todo pacote e de
    todo direito de papel**: até alguém ligá-la a uma função, só o superusuário cria. É capacidade de evento
    (`CAPACIDADES_DE_EVENTO`): não é poder administrativo e não trava a lotação. Policy pública de mesmo nome
    (`/api/me/policies/`). **Ela vale por setor**: a pessoa só cria no setor onde a função padrão ativa do papel
@@ -136,10 +136,10 @@ O alcance do evento sem projeto é o do setor dele, lido por `q_gerencia_do_even
   (`GCAL_AUTH_MODE=oauth`) publicar exige a credencial Google de quem age. `events`, `calendars` e `select-calendar`
   seguem só `use_gcal`: o calendário de publicação é o da organização. A conta Google de quem cria precisa de escrita
   nesse calendário.
-- **Pendência de desenho** (para o Projeto): a tela Funções marca como "mexe na agenda" só as capacidades de
-  `MEXEM_NA_AGENDA`; a capacidade nova agora também escreve no Google e ainda não está lá. A tela do evento (PR de
-  telas) precisa mostrar o Publicar à criadora e abrir a página de publicação para ela (a rota hoje lê a policy
-  `publish_setor_solicitacao`).
+- **O que as telas leem**: a tela Funções marca a capacidade como "mexe na agenda" (`MEXEM_NA_AGENDA`). O JSON do
+  evento e as `acoes` de Meus Eventos trazem `pode_publicar` (a guarda de objeto, aprovado e nada que o Publicar
+  recuse), e o detalhe do painel do Google traz `gerencia_nome`. A busca `q` de `/api/solicitacoes/`, `/api/me/events/`
+  e dos painéis do Google acha o evento pelo rótulo do setor (`q_rotulo_do_setor`).
 - **Pré-agenda**: `GET /api/solicitacoes/?flow=SEM_PROJETO` é a 3ª lista (`gerencia IS NOT NULL`); `SUPER` e
   `NAO_SUPER` não mudam e nunca a incluem. `flow` aceita vários separados por vírgula.
 
@@ -150,7 +150,8 @@ O alcance do evento sem projeto é o do setor dele, lido por `q_gerencia_do_even
   `projeto` posto num evento sem projeto e a troca de `tipo_evento` que cruza a fronteira (leva x não leva projeto),
   como a API faz; antes, projeto no evento sem projeto dava IntegrityError (500).
 - **Carga da virada e `import_export_contract`** (create-only e `virada`): só leem e escrevem o que tem
-  `external_hash`, que o evento sem projeto da tela não tem: ficam intocados e sem erro. O índice de tipos da carga
+  `external_hash`, que o evento sem projeto da tela não tem: ficam intocados e sem erro. O cadastro mestre
+  `tipo_evento` reconhece todo tipo como existente; o índice de tipos dos **eventos** da carga
   deixa de fora o tipo que não leva projeto (`tipo_exige_projeto`; a formação leva sempre): a linha da planilha, que
   sempre traz projeto, entra como tipo desconhecido (`would_reject`) em vez de virar evento COM projeto de um tipo
   que a API trata como sem projeto. O importador de eventos pela tela (`eventos_import.py`) está **sem rota** desde o
@@ -173,7 +174,8 @@ aceitam quem só tem a capacidade nova, **só para a própria agenda** (`can_che
 
 Capacidade e policy `create_solicitation_without_project`; `exige_projeto` em cada item de
 `/api/lookup/tipos-evento/`; campo `gerencia` (id) no payload de criação; no JSON do evento, `gerencia`, `gerencia_nome`,
-`sem_projeto` e `tipo_evento_exige_projeto` (todos só acrescentam: as chaves de antes seguem); `lotacoes` no `/api/me/`;
+`sem_projeto` e `tipo_evento_exige_projeto` (todos só acrescentam: as chaves de antes seguem); `pode_publicar` no JSON
+do evento e nas `acoes` de `/api/me/events/`; `gerencia_nome` no detalhe do painel do Google; `lotacoes` no `/api/me/`;
 `flow=SEM_PROJETO` na lista.
 
 ## Fora desta entrega

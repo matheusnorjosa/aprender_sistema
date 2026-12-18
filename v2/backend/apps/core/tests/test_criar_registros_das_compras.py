@@ -15,8 +15,10 @@ from datetime import date
 from io import StringIO
 from unittest.mock import patch
 
-from django.core.management import call_command
+from django.core.management import call_command, get_commands
 from django.core.management.base import CommandError
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 
 import pytest
 
@@ -35,6 +37,7 @@ CPF = "11144477735"
 CPF_COM_MASCARA = "111.444.777-35"
 ORIGEM = "criar_registros_das_compras"
 COMANDO = "apps.core.management.commands.criar_registros_das_compras"
+COMANDO_DO_SPLIT = "split_dat_registros_por_ano"  # o management command; `split_dat_registros` é só a função do serviço
 
 # Um valor fora do padrão do modelo para CADA campo que `registro_vazio_a_preencher` confere.
 NAO_VAZIO = {
@@ -114,6 +117,22 @@ def _roda(*args):
 
 def _aplica(esperado, *extra):
     return _roda("--apply", "--as-user", CPF_COM_MASCARA, "--esperado", str(esperado), *extra)
+
+
+def _aplica_que_sai_com_erro(esperado):
+    """`--apply` que grava o que pôde e termina com CommandError (algo mudou durante a gravação)."""
+    out = StringIO()
+    with pytest.raises(CommandError) as erro:
+        call_command(
+            "criar_registros_das_compras",
+            "--apply",
+            "--as-user",
+            CPF_COM_MASCARA,
+            "--esperado",
+            str(esperado),
+            stdout=out,
+        )
+    return out.getvalue(), erro.value
 
 
 def _numero(saida, rotulo):
@@ -386,20 +405,146 @@ def test_registro_digitado_depois_da_contagem_nao_e_sobrescrito_pelo_apply(cenar
         return resultado
 
     with patch(f"{COMANDO}.registro_vazio_a_preencher", digita_depois_de_contar):
-        saida = _aplica(2)
+        saida, erro = _aplica_que_sai_com_erro(2)
 
     assert contou
+    assert erro.returncode == 2  # gravou o resto e termina diferente de zero: ninguém lê "ok" sem querer
     vazio.refresh_from_db()
     assert vazio.obs_formar == "digitado depois do dry-run"
     assert (vazio.numeros_da_compra, vazio.aluno_qtde, vazio.professor_qtde) == (False, None, None)
     assert (_numero(saida, "Criados"), _numero(saida, "Preenchidos")) == (1, 0)
-    assert _numero(saida, "Mudou desde o dry-run (não gravado)") == 1
+    assert _numero(saida, "Mudou durante a gravação (não gravado)") == 1
     assert not AuditLog.objects.filter(model_name="DATRegistro", action=AuditLog.Action.UPDATE).exists()
+    assert DATRegistro.objects.filter(municipio=c["mun_a"], numeros_da_compra=True).count() == 1  # o resto ficou
+    avisos = [linha for linha in saida.splitlines() if linha.startswith("ATENÇÃO")]
+    assert len(avisos) == 1  # destaque em maiúsculas
+    assert avisos[0] == avisos[0].upper()
+    assert "1" in avisos[0] and "Sigilosa" not in avisos[0]
+    assert "1" in str(erro)
 
 
-def test_mudou_desde_o_dry_run_aparece_zerado_quando_nada_mudou(cenario):
+def test_mudou_durante_a_gravacao_aparece_zerado_e_sem_erro_quando_nada_mudou(cenario):
     _compra(cenario, "mun_a", "proj", 40)
-    assert _numero(_aplica(1), "Mudou desde o dry-run (não gravado)") == 0
+    assert _numero(_aplica(1), "Mudou durante a gravação (não gravado)") == 0  # e não levanta CommandError
+
+
+def test_o_select_for_update_trava_so_o_registro_e_nao_junta_o_municipio(cenario):
+    """Sem `of=("self",)` e com o `Meta.ordering` do modelo, o FOR UPDATE juntaria e travaria o município."""
+    c = cenario
+    _registro(c, "mun_a", "proj")
+    _compra(c, "mun_a", "proj", 40)
+    with CaptureQueriesContext(connection) as consultas:
+        _aplica(1)
+    travas = [q["sql"] for q in consultas.captured_queries if "FOR UPDATE" in q["sql"]]
+    assert travas, "o apply tem de reler o registro com select_for_update"
+    for sql in travas:
+        assert 'FOR UPDATE OF "core_dat_registro"' in sql, sql
+        assert "core_municipio" not in sql, sql
+
+
+def test_par_que_ganhou_registro_durante_a_gravacao_conta_em_mudou_e_a_soma_fecha(cenario):
+    c = cenario
+    _compra(c, "mun_a", "proj", 40)  # a criar; vem antes na ordem das compras
+    vazio = _registro(c, "mun_b", "proj")
+    _compra(c, "mun_b", "proj", 10)  # a preencher
+    criou = []
+
+    def outro_cria_o_registro_do_par_a_criar(registro):
+        resultado = vazio_real(registro)
+        if registro.pk == vazio.pk and not criou:  # a contagem já viu o par de mun_a sem registro
+            criou.append(_registro(c, "mun_a", "proj"))
+        return resultado
+
+    with patch(f"{COMANDO}.registro_vazio_a_preencher", outro_cria_o_registro_do_par_a_criar):
+        saida, erro = _aplica_que_sai_com_erro(2)
+
+    assert criou
+    criados, preenchidos = _numero(saida, "Criados"), _numero(saida, "Preenchidos")
+    mudaram = _numero(saida, "Mudou durante a gravação (não gravado)")
+    assert (criados, preenchidos, mudaram) == (0, 1, 1)
+    assert criados + preenchidos + mudaram == 2  # o N do --esperado
+    assert erro.returncode == 2
+    assert DATRegistro.objects.filter(municipio=c["mun_a"]).count() == 1  # o do outro; nenhum duplicado
+
+
+def test_registro_apagado_durante_a_gravacao_conta_em_mudou_e_a_soma_fecha(cenario):
+    c = cenario
+    _compra(c, "mun_a", "proj", 40)  # a criar
+    vazio = _registro(c, "mun_b", "proj")
+    _compra(c, "mun_b", "proj", 10)  # a preencher
+    apagou = []
+
+    def apaga_o_vazio_depois_de_contar(registro):
+        resultado = vazio_real(registro)
+        if registro.pk == vazio.pk and not apagou:
+            apagou.append(True)
+            DATRegistro.objects.filter(pk=vazio.pk).delete()
+        return resultado
+
+    with patch(f"{COMANDO}.registro_vazio_a_preencher", apaga_o_vazio_depois_de_contar):
+        saida, _ = _aplica_que_sai_com_erro(2)
+
+    assert apagou
+    criados, preenchidos = _numero(saida, "Criados"), _numero(saida, "Preenchidos")
+    mudaram = _numero(saida, "Mudou durante a gravação (não gravado)")
+    assert (criados, preenchidos, mudaram) == (1, 0, 1)
+    assert criados + preenchidos + mudaram == 2
+    assert not DATRegistro.objects.filter(municipio=c["mun_b"]).exists()  # apagado e não recriado
+
+
+def test_compra_desativada_durante_a_gravacao_nao_cria_registro_e_conta_em_mudou(cenario):
+    c = cenario
+    compra_a_criar = _compra(c, "mun_a", "proj", 40)
+    vazio = _registro(c, "mun_b", "proj")
+    _compra(c, "mun_b", "proj", 10)
+    desativou = []
+
+    def desativa_a_compra_depois_de_contar(registro):
+        resultado = vazio_real(registro)
+        if registro.pk == vazio.pk and not desativou:
+            desativou.append(True)
+            DATCompra.objects.filter(pk=compra_a_criar.pk).update(ativo=False)
+        return resultado
+
+    with patch(f"{COMANDO}.registro_vazio_a_preencher", desativa_a_compra_depois_de_contar):
+        saida, _ = _aplica_que_sai_com_erro(2)
+
+    assert desativou
+    assert (_numero(saida, "Criados"), _numero(saida, "Preenchidos")) == (0, 1)
+    assert _numero(saida, "Mudou durante a gravação (não gravado)") == 1
+    assert not DATRegistro.objects.filter(municipio=c["mun_a"]).exists()
+    assert AuditLog.objects.filter(model_name="DATRegistro", action=AuditLog.Action.CREATE).count() == 0
+
+
+def test_corrida_na_criacao_desfaz_so_aquele_registro_e_o_resto_e_gravado(cenario):
+    """A unique do banco recusa a segunda criação do mesmo trio: o savepoint desfaz só essa, não a transação."""
+    c = cenario
+    _compra(c, "mun_a", "proj", 40)
+    _compra(c, "mun_b", "proj", 20)
+    chamadas = []
+
+    def outra_requisicao_cria_o_mesmo_trio(compra, usuario):
+        registro = garantir_registro_real(compra, usuario)
+        chamadas.append(compra.pk)
+        if len(chamadas) == 1:
+            DATRegistro.objects.create(  # o IntegrityError é do banco, não simulado
+                municipio_id=registro.municipio_id,
+                projeto_geral_id=registro.projeto_geral_id,
+                projeto_id=registro.projeto_id,
+                ano=registro.ano,
+                created_by=usuario,
+            )
+        return registro
+
+    with patch(f"{COMANDO}.garantir_registro", outra_requisicao_cria_o_mesmo_trio):
+        saida, erro = _aplica_que_sai_com_erro(2)
+
+    assert len(chamadas) == 2  # a segunda criação veio depois do IntegrityError: a transação seguiu viva
+    assert (_numero(saida, "Criados"), _numero(saida, "Preenchidos")) == (1, 0)
+    assert _numero(saida, "Mudou durante a gravação (não gravado)") == 1
+    assert erro.returncode == 2
+    assert DATRegistro.objects.count() == 1
+    assert AuditLog.objects.filter(model_name="DATRegistro", action=AuditLog.Action.CREATE).count() == 1
 
 
 # --- município+projeto+ano com mais de um registro -----------------------------------------------------------
@@ -513,13 +658,24 @@ def test_avisa_sem_abortar_quando_o_split_parece_nao_ter_rodado(cenario):
 
     dry = _roda()
     assert _numero(dry, "Com registro sem ano ao lado (split pendente?)") == 1
-    assert "split_dat_registros" in dry
+    assert COMANDO_DO_SPLIT in dry
+    assert "PARE" in dry  # o dry-run manda parar e rodar o split antes
 
     saida = _aplica(1)  # avisa, mas não aborta
-    assert "split_dat_registros" in saida
+    assert COMANDO_DO_SPLIT in saida
     assert _numero(saida, "Criados") == 1
     plano.refresh_from_db()
     assert (plano.ano, plano.aluno_qtde, plano.turma_formar_id, plano.numeros_da_compra) == (None, 30, 123, False)
+
+
+def test_o_aviso_do_split_cita_um_comando_que_existe(cenario):
+    c = cenario
+    _registro(c, "mun_a", "proj", ano=None)
+    _compra(c, "mun_a", "proj", 40, ano=2026)
+    for saida in (_roda(), _aplica(1)):
+        citados = set(re.findall(r"split_dat_registros\w*", saida))
+        assert citados == {COMANDO_DO_SPLIT}, citados  # nem o nome do serviço, nem outro
+    assert COMANDO_DO_SPLIT in get_commands()
 
 
 def test_aviso_do_split_sai_antes_da_primeira_gravacao_e_uma_vez_so(cenario):
@@ -537,9 +693,9 @@ def test_aviso_do_split_sai_antes_da_primeira_gravacao_e_uma_vez_so(cenario):
         call_command("criar_registros_das_compras", "--apply", "--as-user", CPF, "--esperado", "1", stdout=out)
 
     assert len(saida_na_gravacao) == 1
-    assert "split_dat_registros" in saida_na_gravacao[0]
+    assert COMANDO_DO_SPLIT in saida_na_gravacao[0]
     assert "antes de gravar" in saida_na_gravacao[0]
-    assert out.getvalue().count("split_dat_registros") == 1  # não repete no fim
+    assert out.getvalue().count(COMANDO_DO_SPLIT) == 1  # não repete no fim
     assert _numero(out.getvalue(), "Criados") == 1  # avisa e segue: não aborta
 
 
@@ -547,7 +703,7 @@ def test_sem_registro_plano_nao_avisa_do_split(cenario):
     _compra(cenario, "mun_a", "proj", 40)
     saida = _roda()
     assert _numero(saida, "Com registro sem ano ao lado (split pendente?)") == 0
-    assert "split_dat_registros" not in saida
+    assert COMANDO_DO_SPLIT not in saida
 
 
 # --- trilha, saída e falha no meio ---------------------------------------------------------------------------
@@ -631,6 +787,4 @@ def test_saida_so_tem_numeros_sem_nome_de_municipio_nem_de_pessoa(cenario):
         for proibido in ("Sigilosa", "Fulana", "Operadora", "Proj Comando", CPF, CPF_COM_MASCARA):
             assert proibido not in saida, f"'{proibido}' vazou na saída ({args}):\n{saida}"
         for linha in saida.splitlines():
-            assert (
-                re.match(r"^[^:]+: \d+$", linha) or "split_dat_registros" in linha or linha.startswith("Dry-run")
-            ), linha
+            assert re.match(r"^[^:]+: \d+$", linha) or COMANDO_DO_SPLIT in linha or linha.startswith("Dry-run"), linha

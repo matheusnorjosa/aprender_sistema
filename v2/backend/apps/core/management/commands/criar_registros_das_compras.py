@@ -1,6 +1,6 @@
 """
 Cria os registros de chaves (`DATRegistro`, marcados `numeros_da_compra`) que faltam para as compras ativas e
-preenche os registros vazios que o `split_dat_registros` deixou. Roda DEPOIS da carga da virada (e do split dela),
+preenche os registros vazios que o `split_dat_registros_por_ano` deixou. Roda DEPOIS da carga da virada (e do split dela),
 com backup de menos de 24 h, dry-run e o OK de Matheus; a carga em si não muda.
 
 - Dry-run por padrão: só números (nenhum nome de município ou de pessoa), por município+projeto+ano.
@@ -9,8 +9,11 @@ com backup de menos de 24 h, dry-run e o OK de Matheus; a carga em si não muda.
 - Criar: pela mesma `garantir_registro` da tela de Compras; `AuditLog` CREATE por registro.
 - Preencher: registro sem a marca, sem número, sem turma e com as etapas no estado inicial vira marcado e recebe a
   soma das compras (`registro_vazio_a_preencher`); `AuditLog` UPDATE por registro. O que tem dado digitado não muda.
-  No `--apply` o registro é relido com trava (`select_for_update`) e conferido de novo antes de gravar: o que alguém
-  digitou depois do dry-run é pulado e contado em "Mudou desde o dry-run".
+  No `--apply` o registro é relido com trava (`select_for_update(of=("self",))`, sem JOIN) e conferido de novo antes
+  de gravar; cada criação relê a compra (ainda ativa?) e roda num savepoint. O que mudou nesse intervalo (digitado,
+  apagado, compra desativada, par que ganhou registro, `IntegrityError` da unique) é pulado e contado em "Mudou
+  durante a gravação"; com esse número acima de 0 o comando grava o resto, confirma a transação e só então termina
+  com `CommandError` (código de saída 2).
 - Município+projeto+ano com mais de um registro (coleções diferentes) não é criado nem preenchido: só é contado.
 - Idempotente: rodar de novo grava 0.
 """
@@ -23,7 +26,7 @@ from collections import Counter
 from typing import Any
 
 from django.core.management.base import BaseCommand, CommandError, CommandParser
-from django.db import transaction
+from django.db import IntegrityError, transaction
 
 from apps.core.imports.normalization import normalize_cpf_digits
 from apps.core.models import AuditLog, DATCompra, DATRegistro, Usuario
@@ -139,20 +142,35 @@ class Command(BaseCommand):
         if apply and ator is not None:
             if com_plano_ao_lado:  # antes de qualquer gravação; avisa e segue, não aborta
                 aviso = f"Atenção, antes de gravar: {com_plano_ao_lado} a criar têm registro sem ano no mesmo "
-                aviso += "município+projeto; o split_dat_registros parece não ter rodado. Gravando mesmo assim."
+                aviso += "município+projeto; o split_dat_registros_por_ano parece não ter rodado. Gravando mesmo assim."
                 escrever(self.style.WARNING(aviso))
             with transaction.atomic():
-                for (mid, pid, _), trio in criar:
-                    registro = garantir_registro(trio["compra"], ator)
-                    if registro is None:  # criado entre a contagem e aqui
+                for (mid, pid, ano), trio in criar:
+                    # A compra do dry-run pode ter sido desativada: vale a primeira ainda ativa do trio, se houver.
+                    compra = (
+                        DATCompra.objects.filter(municipio_id=mid, projeto_id=pid, ano_uso=ano, ativo=True)
+                        .select_related("projeto")
+                        .order_by("id")
+                        .first()
+                    )
+                    registro = None
+                    try:
+                        with transaction.atomic():  # savepoint: a unique que pegar uma corrida desfaz só esta criação
+                            if compra is not None:
+                                registro = garantir_registro(compra, ator)
+                            if registro is not None:
+                                _trilha(ator, AuditLog.Action.CREATE, registro)
+                                recompute_registros(mid, pid)
+                    except IntegrityError:
+                        registro = None
+                    if registro is None:  # sem compra ativa, criado por outro entre a contagem e aqui, ou corrida
                         mudaram += 1
                         continue
-                    _trilha(ator, AuditLog.Action.CREATE, registro)
-                    recompute_registros(mid, pid)
                     criados += 1
                 for lido, _ in preencher:
                     # A leitura do dry-run pode estar velha: relê com trava e confere de novo antes de regravar a linha.
-                    registro = DATRegistro.objects.select_for_update().filter(pk=lido.pk).first()
+                    # `of=("self",)` e `order_by()`: sem eles o `Meta.ordering` juntaria `core_municipio` e o trava também.
+                    registro = DATRegistro.objects.select_for_update(of=("self",)).order_by().filter(pk=lido.pk).first()
                     if registro is None or not registro_vazio_a_preencher(registro):
                         mudaram += 1
                         continue
@@ -183,10 +201,21 @@ class Command(BaseCommand):
         escrever(f"A gravar (criar + preencher): {len(a_gravar)}")
         escrever(f"Criados: {criados}")
         escrever(f"Preenchidos: {preenchidos}")
-        escrever(f"Mudou desde o dry-run (não gravado): {mudaram}")
+        escrever(f"Mudou durante a gravação (não gravado): {mudaram}")
         if not apply:
             if com_plano_ao_lado:
-                aviso = f"Atenção: {com_plano_ao_lado} a criar têm registro sem ano no mesmo município+projeto; o "
-                aviso += "split_dat_registros parece não ter rodado. Rode o split antes de gravar."
+                aviso = f"PARE: {com_plano_ao_lado} a criar têm registro sem ano no mesmo município+projeto; o split "
+                aviso += (
+                    "parece não ter rodado. Rode split_dat_registros_por_ano antes do --apply e refaça este dry-run."
+                )
                 escrever(self.style.WARNING(aviso))
             escrever(f"Dry-run: nada foi gravado. Para gravar: --apply --as-user <cpf> --esperado {len(a_gravar)}.")
+        if mudaram:
+            # Depois do `with transaction.atomic()`: o que foi gravado já está confirmado. O código 2 só avisa o operador.
+            aviso = (
+                f"ATENÇÃO: {mudaram} NÃO GRAVADOS PORQUE MUDARAM DURANTE A GRAVAÇÃO; O RESTO FOI GRAVADO E CONFIRMADO."
+            )
+            escrever(self.style.WARNING(aviso))
+            raise CommandError(
+                f"{mudaram} não gravados (mudaram durante a gravação); o resto foi gravado e confirmado.", returncode=2
+            )

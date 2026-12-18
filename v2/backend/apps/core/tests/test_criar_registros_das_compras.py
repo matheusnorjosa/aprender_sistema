@@ -6,7 +6,7 @@ Dry-run por padrão e só com números (nenhum nome de município ou de pessoa).
 aborta sem gravar. Grava `AuditLog` CREATE (registro criado) ou UPDATE (registro vazio preenchido), só com ids.
 """
 
-# pyright: reportMissingParameterType=false, reportUnknownParameterType=false, reportUnknownArgumentType=false, reportUnknownVariableType=false, reportUnknownMemberType=false, reportAttributeAccessIssue=false, reportOptionalMemberAccess=false
+# pyright: reportMissingParameterType=false, reportUnknownParameterType=false, reportUnknownArgumentType=false, reportUnknownVariableType=false, reportUnknownMemberType=false, reportAttributeAccessIssue=false, reportOptionalMemberAccess=false, reportPrivateUsage=false
 
 from __future__ import annotations
 
@@ -20,8 +20,13 @@ from django.core.management.base import CommandError
 
 import pytest
 
+from apps.core.management.commands.criar_registros_das_compras import _trilha as trilha_real
 from apps.core.models import AuditLog, DATCompra, DATRegistro, ProjetoGeral
+from apps.core.services.dat_codigos import (
+    _CAMPOS_DO_REGISTRO_VAZIO,
+)
 from apps.core.services.dat_codigos import garantir_registro as garantir_registro_real
+from apps.core.services.dat_codigos import registro_vazio_a_preencher as vazio_real
 from apps.core.tests.factories import MunicipioFactory, ProjetoFactory, UsuarioFactory
 
 pytestmark = pytest.mark.django_db
@@ -29,6 +34,31 @@ pytestmark = pytest.mark.django_db
 CPF = "11144477735"
 CPF_COM_MASCARA = "111.444.777-35"
 ORIGEM = "criar_registros_das_compras"
+COMANDO = "apps.core.management.commands.criar_registros_das_compras"
+
+# Um valor fora do padrão do modelo para CADA campo que `registro_vazio_a_preencher` confere.
+NAO_VAZIO = {
+    "aluno_qtde": 5,
+    "professor_qtde": 3,
+    "nr_codigos_planilha": 10,
+    "reuniao_dat": date(2026, 5, 2),
+    "turma_formar_id": 99,
+    "turma_formar_status": "criada",
+    "chaves_inscricao_status": "concluido",
+    "chaves_inscricao_data": date(2026, 5, 2),
+    "instrucoes_status": "em_andamento",
+    "instrucoes_data": date(2026, 5, 2),
+    "envio_codigos_status": "concluido",
+    "envio_codigos_data": date(2026, 5, 2),
+    "obs_formar": "falei com a secretaria",
+    "alunos_recebidos_status": "concluido",
+    "alunos_recebidos_datas": ["2026-05-02"],
+    "alunos_validados_status": "concluido",
+    "alunos_validados_datas": ["2026-05-02"],
+    "alunos_importados_status": "concluido",
+    "alunos_importados_datas": ["2026-05-02"],
+    "obs_avaliar": "conferir com a escola",
+}
 
 
 @pytest.fixture
@@ -296,27 +326,25 @@ def test_apply_marca_e_preenche_o_registro_vazio_do_split(cenario):
     assert not AuditLog.objects.filter(model_name="DATRegistro", action=AuditLog.Action.CREATE).exists()
 
 
+def test_a_tabela_de_campos_nao_vazios_cobre_todos_os_campos_que_o_servico_confere():
+    """Campo novo na tupla do serviço sem caso aqui deixa de ser provado; valor igual ao padrão não prova nada."""
+    assert set(NAO_VAZIO) == set(_CAMPOS_DO_REGISTRO_VAZIO)
+    for campo, valor in NAO_VAZIO.items():
+        assert valor != DATRegistro._meta.get_field(campo).get_default(), campo
+
+
 @pytest.mark.parametrize(
-    "digitado",
-    [
-        {"aluno_qtde": 5},
-        {"professor_qtde": 3},
-        {"aluno_qtde": 0},
-        {"turma_formar_id": 99},
-        {"turma_formar_status": "criada"},
-        {"reuniao_dat": date(2026, 5, 2)},
-        {"chaves_inscricao_status": "concluido"},
-        {"instrucoes_status": "em_andamento"},
-        {"envio_codigos_status": "concluido"},
-        {"envio_codigos_data": date(2026, 5, 2)},
-        {"nr_codigos_planilha": 10},
-        {"obs_formar": "falei com a secretaria"},
-    ],
-    ids=lambda d: next(iter(d)),
+    ("campo", "valor"),
+    [*NAO_VAZIO.items(), pytest.param("aluno_qtde", 0, id="aluno_qtde_zero")],
 )
-def test_registro_com_numero_turma_ou_etapa_digitada_nao_muda(cenario, digitado):
+def test_registro_com_qualquer_campo_digitado_nao_muda(cenario, campo, valor):
     c = cenario
-    reg = _registro(c, "mun_a", "proj", **digitado)
+    reg = _registro(c, "mun_a", "proj")
+    # `update` e não o `create(**campo)`: o `save()` força "nao_aplicavel" nas etapas do AVALIAR desta coleção.
+    DATRegistro.objects.filter(pk=reg.pk).update(**{campo: valor})
+    reg.refresh_from_db()
+    assert not vazio_real(reg)
+    digitado = {campo: valor}
     _compra(c, "mun_a", "proj", 40)
     campos = ["numeros_da_compra", "aluno_qtde", "professor_qtde", "turma_formar_id", "turma_formar_status", *digitado]
     antes = {k: getattr(reg, k) for k in campos}
@@ -340,6 +368,77 @@ def test_registro_ja_marcado_nao_e_tocado_de_novo(cenario):
     assert _numero(saida, "Já existiam") == 1
     assert _numero(saida, "Vazios a preencher") == 0
     assert AuditLog.objects.filter(model_name="DATRegistro").count() == 1
+
+
+def test_registro_digitado_depois_da_contagem_nao_e_sobrescrito_pelo_apply(cenario):
+    """O vazio foi contado, alguém digitou nele, e só então o apply chegou nele: a leitura velha não vale."""
+    c = cenario
+    vazio = _registro(c, "mun_b", "proj")
+    _compra(c, "mun_b", "proj", 10)
+    _compra(c, "mun_a", "proj", 40)  # a criar: o apply grava este e só depois chega no vazio
+    contou = []
+
+    def digita_depois_de_contar(registro):
+        resultado = vazio_real(registro)
+        if registro.pk == vazio.pk and not contou:  # a primeira conferência é a da contagem
+            contou.append(True)
+            DATRegistro.objects.filter(pk=vazio.pk).update(obs_formar="digitado depois do dry-run")
+        return resultado
+
+    with patch(f"{COMANDO}.registro_vazio_a_preencher", digita_depois_de_contar):
+        saida = _aplica(2)
+
+    assert contou
+    vazio.refresh_from_db()
+    assert vazio.obs_formar == "digitado depois do dry-run"
+    assert (vazio.numeros_da_compra, vazio.aluno_qtde, vazio.professor_qtde) == (False, None, None)
+    assert (_numero(saida, "Criados"), _numero(saida, "Preenchidos")) == (1, 0)
+    assert _numero(saida, "Mudou desde o dry-run (não gravado)") == 1
+    assert not AuditLog.objects.filter(model_name="DATRegistro", action=AuditLog.Action.UPDATE).exists()
+
+
+def test_mudou_desde_o_dry_run_aparece_zerado_quando_nada_mudou(cenario):
+    _compra(cenario, "mun_a", "proj", 40)
+    assert _numero(_aplica(1), "Mudou desde o dry-run (não gravado)") == 0
+
+
+# --- município+projeto+ano com mais de um registro -----------------------------------------------------------
+
+
+def test_trio_com_mais_de_um_registro_nao_e_criado_nem_preenchido(cenario):
+    """A unique do banco inclui a coleção: dois registros do mesmo trio só existem com coleções diferentes."""
+    c = cenario
+    outra = ProjetoGeral.objects.create(nome="PG Outra", usa_avaliar=False)
+    primeiro = _registro(c, "mun_a", "proj")  # vazio: sozinho, seria preenchido
+    segundo = DATRegistro.objects.create(
+        municipio=c["mun_a"], projeto_geral=outra, projeto=c["proj"], ano=2026, created_by=c["ator"]
+    )
+    _compra(c, "mun_a", "proj", 40)
+    _compra(c, "mun_b", "proj", 20)  # trio normal: este é criado
+    rotulo = "Município+projeto+ano com mais de um registro (não mexido)"
+
+    dry = _roda()
+    assert _numero(dry, rotulo) == 1
+    assert _numero(dry, "Vazios a preencher") == 0
+    assert _numero(dry, "Já existiam") == 0
+    assert _numero(dry, "Município+projeto+ano sem registro") == 1
+    assert _numero(dry, "A gravar (criar + preencher)") == 1
+
+    saida = _aplica(1)
+
+    assert _numero(saida, rotulo) == 1
+    assert (_numero(saida, "Criados"), _numero(saida, "Preenchidos")) == (1, 0)
+    for registro in (primeiro, segundo):
+        registro.refresh_from_db()
+        assert registro.numeros_da_compra is False
+    assert DATRegistro.objects.filter(municipio=c["mun_a"], projeto=c["proj"]).count() == 2
+    assert not AuditLog.objects.filter(model_name="DATRegistro", action=AuditLog.Action.UPDATE).exists()
+
+
+def test_o_trio_com_mais_de_um_registro_aparece_zerado_quando_nao_ha(cenario):
+    _compra(cenario, "mun_a", "proj", 40)
+    saida = _roda()
+    assert _numero(saida, "Município+projeto+ano com mais de um registro (não mexido)") == 0
 
 
 # --- --esperado e --as-user ----------------------------------------------------------------------------------
@@ -423,6 +522,27 @@ def test_avisa_sem_abortar_quando_o_split_parece_nao_ter_rodado(cenario):
     assert (plano.ano, plano.aluno_qtde, plano.turma_formar_id, plano.numeros_da_compra) == (None, 30, 123, False)
 
 
+def test_aviso_do_split_sai_antes_da_primeira_gravacao_e_uma_vez_so(cenario):
+    c = cenario
+    _registro(c, "mun_a", "proj", ano=None, aluno_qtde=30)
+    _compra(c, "mun_a", "proj", 40, ano=2026)
+    out = StringIO()
+    saida_na_gravacao = []
+
+    def espia_a_saida(compra, usuario):
+        saida_na_gravacao.append(out.getvalue())
+        return garantir_registro_real(compra, usuario)
+
+    with patch(f"{COMANDO}.garantir_registro", espia_a_saida):
+        call_command("criar_registros_das_compras", "--apply", "--as-user", CPF, "--esperado", "1", stdout=out)
+
+    assert len(saida_na_gravacao) == 1
+    assert "split_dat_registros" in saida_na_gravacao[0]
+    assert "antes de gravar" in saida_na_gravacao[0]
+    assert out.getvalue().count("split_dat_registros") == 1  # não repete no fim
+    assert _numero(out.getvalue(), "Criados") == 1  # avisa e segue: não aborta
+
+
 def test_sem_registro_plano_nao_avisa_do_split(cenario):
     _compra(cenario, "mun_a", "proj", 40)
     saida = _roda()
@@ -469,6 +589,34 @@ def test_falha_no_meio_do_apply_desfaz_tudo(cenario):
             _aplica(2)
     assert len(chamadas) == 2
     assert DATRegistro.objects.count() == 0
+    assert not AuditLog.objects.filter(model_name="DATRegistro").exists()
+
+
+def test_falha_ao_preencher_desfaz_o_que_ja_foi_criado_e_preenchido(cenario):
+    """A falha vem na fase de preencher, depois de uma criação e de um preenchimento já feitos."""
+    c = cenario
+    _compra(c, "mun_a", "proj", 40)  # criar
+    vazios = [_registro(c, "mun_b", "proj"), _registro(c, "mun_b", "proj2")]
+    _compra(c, "mun_b", "proj", 10)
+    _compra(c, "mun_b", "proj2", 5)
+    atualizacoes = []
+
+    def falha_na_segunda_atualizacao(ator, acao, registro):
+        if acao == AuditLog.Action.UPDATE:
+            atualizacoes.append(registro.pk)
+            if len(atualizacoes) == 2:
+                raise RuntimeError("boom")
+        return trilha_real(ator, acao, registro)
+
+    with patch(f"{COMANDO}._trilha", falha_na_segunda_atualizacao):
+        with pytest.raises(RuntimeError):
+            _aplica(3)
+
+    assert len(atualizacoes) == 2  # a primeira passou e foi desfeita junto
+    assert DATRegistro.objects.count() == 2  # o criado se foi; sobraram os dois vazios de antes
+    for vazio in vazios:
+        vazio.refresh_from_db()
+        assert (vazio.numeros_da_compra, vazio.aluno_qtde, vazio.professor_qtde) == (False, None, None)
     assert not AuditLog.objects.filter(model_name="DATRegistro").exists()
 
 

@@ -9,6 +9,9 @@ com backup de menos de 24 h, dry-run e o OK de Matheus; a carga em si não muda.
 - Criar: pela mesma `garantir_registro` da tela de Compras; `AuditLog` CREATE por registro.
 - Preencher: registro sem a marca, sem número, sem turma e com as etapas no estado inicial vira marcado e recebe a
   soma das compras (`registro_vazio_a_preencher`); `AuditLog` UPDATE por registro. O que tem dado digitado não muda.
+  No `--apply` o registro é relido com trava (`select_for_update`) e conferido de novo antes de gravar: o que alguém
+  digitou depois do dry-run é pulado e contado em "Mudou desde o dry-run".
+- Município+projeto+ano com mais de um registro (coleções diferentes) não é criado nem preenchido: só é contado.
 - Idempotente: rodar de novo grava 0.
 """
 
@@ -97,20 +100,20 @@ class Command(BaseCommand):
 
         criar: list[tuple[tuple[int, int, int | None], dict[str, Any]]] = []
         preencher: list[tuple[DATRegistro, dict[str, Any]]] = []
-        ja_existiam = sem_colecao = 0
+        ja_existiam = sem_colecao = com_varios = 0
         for chave, trio in trios.items():
             if trio["compra"].projeto.projeto_geral_id is None:
                 sem_colecao += 1
                 continue
-            registro = (
-                DATRegistro.objects.filter(municipio_id=chave[0], projeto_id=chave[1], ano=chave[2])
-                .order_by("id")
-                .first()
+            registros = list(
+                DATRegistro.objects.filter(municipio_id=chave[0], projeto_id=chave[1], ano=chave[2]).order_by("id")[:2]
             )
-            if registro is None:
+            if len(registros) > 1:  # a unique inclui a coleção: só coexistem com coleções diferentes; ninguém mexe
+                com_varios += 1
+            elif not registros:
                 criar.append((chave, trio))
-            elif registro_vazio_a_preencher(registro):
-                preencher.append((registro, trio))
+            elif registro_vazio_a_preencher(registros[0]):
+                preencher.append((registros[0], trio))
             else:
                 ja_existiam += 1
 
@@ -131,17 +134,28 @@ class Command(BaseCommand):
                 + f"preencher), e o esperado era {esperado}. Nada foi gravado."
             )
 
-        criados = preenchidos = 0
+        escrever = self.stdout.write
+        criados = preenchidos = mudaram = 0
         if apply and ator is not None:
+            if com_plano_ao_lado:  # antes de qualquer gravação; avisa e segue, não aborta
+                aviso = f"Atenção, antes de gravar: {com_plano_ao_lado} a criar têm registro sem ano no mesmo "
+                aviso += "município+projeto; o split_dat_registros parece não ter rodado. Gravando mesmo assim."
+                escrever(self.style.WARNING(aviso))
             with transaction.atomic():
                 for (mid, pid, _), trio in criar:
                     registro = garantir_registro(trio["compra"], ator)
                     if registro is None:  # criado entre a contagem e aqui
+                        mudaram += 1
                         continue
                     _trilha(ator, AuditLog.Action.CREATE, registro)
                     recompute_registros(mid, pid)
                     criados += 1
-                for registro, _ in preencher:
+                for lido, _ in preencher:
+                    # A leitura do dry-run pode estar velha: relê com trava e confere de novo antes de regravar a linha.
+                    registro = DATRegistro.objects.select_for_update().filter(pk=lido.pk).first()
+                    if registro is None or not registro_vazio_a_preencher(registro):
+                        mudaram += 1
+                        continue
                     registro.numeros_da_compra = True
                     registro.updated_by = ator
                     registro.save()  # a soma das compras e o nr_codigos saem do save() dos marcados
@@ -149,12 +163,12 @@ class Command(BaseCommand):
                     recompute_registros(registro.municipio_id, registro.projeto_id)
                     preenchidos += 1
 
-        escrever = self.stdout.write
         escrever(f"Município+projeto+ano com compra ativa: {len(trios)}")
         escrever(f"Sem coleção: {sem_colecao}")
         escrever(f"Já existiam: {ja_existiam}")
         escrever(f"Vazios a preencher: {len(preencher)}")
         escrever(f"Município+projeto+ano sem registro: {len(criar)}")
+        escrever(f"Município+projeto+ano com mais de um registro (não mexido): {com_varios}")
         for ano in sorted(a for a in por_ano if a is not None):
             escrever(f"A criar em {ano}: {por_ano[ano]}")
         escrever(f"A criar sem ano: {por_ano[None]}")  # sempre: zero é um número que o dry-run precisa mostrar
@@ -169,9 +183,10 @@ class Command(BaseCommand):
         escrever(f"A gravar (criar + preencher): {len(a_gravar)}")
         escrever(f"Criados: {criados}")
         escrever(f"Preenchidos: {preenchidos}")
-        if com_plano_ao_lado:
-            aviso = f"Atenção: {com_plano_ao_lado} a criar têm registro sem ano no mesmo município+projeto; o "
-            aviso += "split_dat_registros parece não ter rodado. Rode o split antes de gravar."
-            escrever(self.style.WARNING(aviso))
+        escrever(f"Mudou desde o dry-run (não gravado): {mudaram}")
         if not apply:
+            if com_plano_ao_lado:
+                aviso = f"Atenção: {com_plano_ao_lado} a criar têm registro sem ano no mesmo município+projeto; o "
+                aviso += "split_dat_registros parece não ter rodado. Rode o split antes de gravar."
+                escrever(self.style.WARNING(aviso))
             escrever(f"Dry-run: nada foi gravado. Para gravar: --apply --as-user <cpf> --esperado {len(a_gravar)}.")

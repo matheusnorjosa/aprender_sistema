@@ -848,3 +848,44 @@ class TestMarcaDaReenviadaNaFila:
         assert linha["motivo_reprovacao"] is None
         assert "reenviada" not in linha and "motivo_reprovacao_anterior" not in linha
         assert not [q for q in consultas.captured_queries if "reenviada" in q["sql"]]
+
+
+class TestCorrigirComEventoNoGoogle:
+    """Junção do #2350 (editar o evento publicado) com o #2409 (corrigir e reenviar a reprovada).
+
+    A reprovada publicada não se corrige: o reenvio a recusaria depois, com a correção já gravada.
+    A reprovada em ERROR com id se corrige dentro dos limites do evento no Google e se reenvia.
+    A aprovada publicada edita e fica com a atualização pendente.
+    """
+
+    def test_reprovada_publicada_nao_se_corrige(self, c):
+        sol = _reprovada(c)
+        Solicitacao.objects.filter(pk=sol.pk).update(gcal_status="PUBLISHED", external_event_id="evt-x")
+        r = _client(c["coord"]).patch(f"/api/solicitacoes/{sol.id}/", {"observacoes": "x"}, format="json")
+        assert r.status_code == 400, r.content
+        assert "já está no Google Agenda" in r.json()["errors"]["non_field_errors"][0]
+        sol.refresh_from_db()
+        assert sol.observacoes != "x"
+        assert _client(c["coord"]).get(f"/api/solicitacoes/{sol.id}/").json()["pode_reenviar"] is False
+
+    def test_reprovada_em_error_com_id_corrige_e_reenvia(self, c):
+        sol = _reprovada(c)
+        Solicitacao.objects.filter(pk=sol.pk).update(gcal_status="ERROR", external_event_id="evt-y")
+        assert _client(c["coord"]).get(f"/api/solicitacoes/{sol.id}/").json()["pode_reenviar"] is True
+        r = _client(c["coord"]).patch(f"/api/solicitacoes/{sol.id}/", {"observacoes": "ok"}, format="json")
+        assert r.status_code == 200, r.content
+        outro = MunicipioFactory(nome="Outro Municipio Reprova", uf="CE")
+        r = _client(c["coord"]).patch(f"/api/solicitacoes/{sol.id}/", {"municipio": outro.id}, format="json")
+        assert r.status_code == 400, r.content
+        assert "municipio" in r.json()["errors"]
+        r = _client(c["coord"]).post(f"/api/solicitacoes/{sol.id}/reenviar/", format="json")
+        assert r.status_code == 200, r.content
+        sol.refresh_from_db()
+        assert (sol.status, sol.observacoes) == ("pendente", "ok")
+
+    def test_aprovada_publicada_edita(self, c):
+        sol = _evento(c, status="aprovado", gcal_status="PUBLISHED", external_event_id="evt-z")
+        r = _client(c["coord"]).patch(f"/api/solicitacoes/{sol.id}/", {"observacoes": "nova"}, format="json")
+        assert r.status_code == 200, r.content
+        sol.refresh_from_db()
+        assert (sol.observacoes, sol.status) == ("nova", "aprovado")

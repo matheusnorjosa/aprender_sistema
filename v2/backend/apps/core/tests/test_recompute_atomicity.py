@@ -93,6 +93,7 @@ class TestDATCompraRecomputeAtomic:
                     "tipo": "Professor",
                     "quantidade": 5,
                     "ano_uso": 2025,
+                    "data_compra": "2025-03-10",
                 },
                 format="json",
             )

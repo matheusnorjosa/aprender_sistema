@@ -9,12 +9,12 @@ Sem threads: o gancho em `ids_ja_decididas` (a checagem sem trava) responde o es
 faz a decisão pela API, como se outra pessoa tivesse decidido no intervalo entre a checagem e a trava.
 """
 
-# pyright: reportMissingParameterType=false, reportUnknownParameterType=false, reportUnknownArgumentType=false, reportUnknownVariableType=false, reportUnknownMemberType=false, reportOptionalMemberAccess=false, reportAttributeAccessIssue=false, reportArgumentType=false, reportMissingTypeArgument=false, reportCallIssue=false, reportIndexIssue=false, reportOptionalSubscript=false
+# pyright: reportMissingParameterType=false, reportUnknownParameterType=false, reportUnknownArgumentType=false, reportUnknownVariableType=false, reportUnknownMemberType=false, reportOptionalMemberAccess=false, reportAttributeAccessIssue=false, reportArgumentType=false, reportMissingTypeArgument=false, reportCallIssue=false, reportIndexIssue=false, reportOptionalSubscript=false, reportUnknownLambdaType=false
 
 from __future__ import annotations
 
 from datetime import timedelta
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -141,3 +141,55 @@ def test_sem_decisao_no_intervalo_a_pendente_continua_excluivel(coordenador, mun
 
     assert resp.status_code == 204, getattr(resp, "data", None)
     assert not Solicitacao.objects.filter(pk=sol.pk).exists()
+
+
+# ----------------------------------------------------------------------------------------------------------
+# Ajustes da revisão independente de 18/12 (C-1 e C-3)
+# ----------------------------------------------------------------------------------------------------------
+
+
+def test_outro_excluir_ja_apagou_a_linha_nao_grava_segundo_delete(coordenador, municipio):
+    """C-3: duas exclusões ao mesmo tempo. A segunda acha a linha já apagada: nada a apagar e nada a auditar de novo."""
+    sol = _pendente(coordenador, municipio, "SUPER")
+
+    def outro_excluir_apaga():
+        Solicitacao.objects.filter(pk=sol.pk).delete()
+
+    with _decisao_no_intervalo(outro_excluir_apaga):
+        resp = _client(coordenador).delete(f"/api/solicitacoes/{sol.id}/")
+
+    assert resp.status_code == 204, getattr(resp, "data", None)
+    assert not AuditLog.objects.filter(action="DELETE", model_name="Solicitacao").exists()
+
+
+def test_decisao_no_intervalo_recusa_antes_de_chamar_o_google(coordenador, aprovador, municipio):
+    """C-1: evento já no Google (ERROR com id) e a aprovação chega antes da chamada ao Google: recusa sem tocar nele."""
+    sol = _pendente(coordenador, municipio, "SUPER")
+    Solicitacao.objects.filter(pk=sol.pk).update(gcal_status="ERROR", external_event_id="evt-corrida-1")
+    quem_exclui = UsuarioFactory(is_superuser=True, is_staff=True)
+
+    def aprovar():
+        outro = UsuarioFactory(is_superuser=True, is_staff=True)  # quem criou não aprova a própria; superuser decide
+        resp = _client(outro).patch(f"/api/solicitacoes/{sol.id}/approve/", {}, format="json")
+        assert resp.status_code == 200, resp.data
+
+    google = MagicMock()
+    google.calendar_accessible.return_value = True
+    with (
+        patch(
+            "apps.core.services.gcal_client_factory.get_gcal_client_and_calendar_id",
+            return_value=(google, "org@group.calendar.google.com"),
+        ),
+        patch(
+            "apps.core.services.gcal.sync._retry_with_circuit_breaker",
+            side_effect=lambda func, operation_name=None: func(),
+        ),
+        _decisao_no_intervalo(aprovar),
+    ):
+        resp = _client(quem_exclui).delete(f"/api/solicitacoes/{sol.id}/")
+
+    assert resp.status_code == 400, resp.data
+    assert not google.delete.called  # o Google não foi chamado: o evento continua lá
+    sol.refresh_from_db()
+    assert sol.status == "aprovado"
+    assert not AuditLog.objects.filter(action="DELETE", model_name="Solicitacao").exists()

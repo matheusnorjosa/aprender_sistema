@@ -27,6 +27,7 @@ import {
   Col,
   Progress,
   Grid,
+  Switch,
 } from 'antd';
 import {
   ReloadOutlined,
@@ -78,6 +79,8 @@ interface CompraRecord {
   descricao_produto?: string | null;
   tipo_compra?: string | null;
   tipo?: LadoDoKit | null;
+  // FC-05: false tira a compra do nr_codigos (kit sem chave de inscrição na Formar, ex.: Avaliar da Gestão Escolar).
+  conta_para_codigos?: boolean;
   uf?: string;
   municipio_uf?: string;
   municipio: number;
@@ -96,6 +99,7 @@ interface CompraFormValues {
   descricao_produto?: string | null;
   tipo_compra?: string | null;
   tipo?: LadoDoKit | null;
+  conta_para_codigos?: boolean;
   uf?: string;
   municipio: number;
   quantidade: number;
@@ -894,6 +898,8 @@ export default function ComprasPage(): JSX.Element {
           form={form}
           layout="vertical"
           autoComplete="off"
+          // FC-05: a compra nova conta para códigos; o resetFields de cada Nova Compra volta a este valor.
+          initialValues={{ conta_para_codigos: true }}
           onFinish={handleSave}
           // O corpo do modal rola por dentro: sem isto o erro de um campo de baixo fica fora da vista.
           scrollToFirstError={{ focus: true }}
@@ -1038,6 +1044,20 @@ export default function ComprasPage(): JSX.Element {
                     allowClear
                     onChange={esquecerSugestao}
                   />
+                </Form.Item>
+              </Col>
+            </Row>
+            <Row gutter={16}>
+              <Col xs={24}>
+                {/* FC-05: kit que não gera chave de inscrição na Formar sai do nr_codigos. A marca é escolha da
+                    pessoa, sem regra por nome de projeto ou produto. */}
+                <Form.Item
+                  name="conta_para_codigos"
+                  label="Conta para códigos"
+                  valuePropName="checked"
+                  extra="Marque Não para kits que não geram chave de inscrição na Formar, como os kits Avaliar da Gestão Escolar. Com Não, a compra sai só das chaves de inscrição; alunos e professores do registro continuam somando."
+                >
+                  <Switch checkedChildren="Sim" unCheckedChildren="Não" />
                 </Form.Item>
               </Col>
             </Row>

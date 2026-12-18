@@ -24,6 +24,7 @@ from rest_framework.test import APIClient
 import pytest
 
 from apps.core.models import FuncaoSetor, GCalCopiaCursor, PermissaoFuncional, Solicitacao
+from apps.core.services.evento_sem_projeto import MSG_NAO_LEVA_PROJETO, MSG_TROCA_DE_TIPO
 from apps.core.services.rbac_permissions import bump_functional_permissions_cache_version
 from apps.core.tests.factories import (
     GerenciaFactory,
@@ -378,34 +379,23 @@ class TestTravasNoPublicado:
         assert r.status_code == 400, r.data
         assert _foto(publicado) == antes
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason=(
-            "A trava do Google (#2350) roda antes da Regra 8 (#2414) e manda tirar o evento do Google e editar; "
-            "depois de tirado, a troca com/sem projeto continua recusada."
-        ),
-    )
     @pytest.mark.parametrize("qual", ["tipo_com_projeto", "projeto"])
-    def test_a_saida_que_a_mensagem_ensina_existe(self, mundo, publicado, fila, qual):
-        criadora = mundo["p"]["criadora"]
+    def test_troca_que_a_regra_8_recusa_nao_manda_tirar_do_google(self, mundo, publicado, qual):
+        """Tirar do Google não liberaria a troca com/sem projeto: a recusa é a da Regra 8, sem ensinar essa saída."""
         monta, campos = TRAVADOS[qual]
-        primeira = _editar(criadora, publicado, monta(mundo))
-        (frase,) = primeira.json()["errors"][next(iter(campos))]
-        assert "tire o evento só do Google e depois edite aqui" in frase
 
-        _acao(criadora, publicado.pk, "cancel-gcal", fila)
+        r = _editar(mundo["p"]["criadora"], publicado, monta(mundo))
 
-        assert _editar(criadora, publicado, monta(mundo)).status_code == 200
+        assert r.status_code == 400, r.data
+        (frase,) = r.json()["errors"][next(iter(campos))]
+        assert frase in (MSG_TROCA_DE_TIPO, MSG_NAO_LEVA_PROJETO)
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="A mensagem do campo travado (#2350) manda a criadora, que publica o próprio, pedir a quem publica.",
-    )
     def test_a_mensagem_nao_manda_a_criadora_pedir_a_outro(self, mundo, publicado):
         r = _editar(mundo["p"]["criadora"], publicado, {"municipio": mundo["outro_municipio"].pk})
 
         (frase,) = r.json()["errors"]["municipio"]
         assert "peça a quem publica" not in frase
+        assert "tire o evento só do Google em Publicar na agenda e depois edite aqui" in frase
 
 
 # persona -> resposta do PATCH e do PUT no publicado: 403 para quem vê e não edita, 404 para quem nem vê.

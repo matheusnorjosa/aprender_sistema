@@ -102,8 +102,10 @@ _MSG_PASSADO_NO_GOOGLE = (
 _MSG_FIM_NO_PASSADO = "Com esse horário o evento já teria terminado, e o sistema não atualiza evento passado no Google."
 
 
-def _msg_travado_no_google(o_que: str) -> str:
-    return f"Este evento está no Google Agenda: {o_que}. Para mudar, {_COMO_TIRAR_DO_GOOGLE} e depois edite aqui."
+def _msg_travado_no_google(o_que: str, sem_projeto_do_tipo: bool) -> str:
+    # O evento sem projeto quem tira do Google é quem o publica, a própria criadora (contrato de 17/12/2026).
+    como = "tire o evento só do Google em Publicar na agenda" if sem_projeto_do_tipo else _COMO_TIRAR_DO_GOOGLE
+    return f"Este evento está no Google Agenda: {o_que}. Para mudar, {como} e depois edite aqui."
 
 
 class ProjetoDoEventoSerializer(serializers.Serializer):
@@ -749,11 +751,12 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
                         {"coordenador": [MSG_REPROVADA_SO_QUEM_CRIOU_TROCA_O_RESPONSAVEL]}
                     )
 
-            if publicado_no_google(instance):
-                self._conferir_edicao_no_google(attrs, instance)
-
-        # Regra 8: antes da regra do projeto, para o erro do tipo sem projeto ser o dele.
+        # Regra 8: antes da regra do projeto, para o erro do tipo sem projeto ser o dele, e antes da trava do Google,
+        # que mandaria tirar do Google para fazer uma troca que esta regra recusa de qualquer jeito.
         sem_projeto_do_tipo = self._conferir_evento_sem_projeto(attrs, instance)
+
+        if instance is not None and publicado_no_google(instance):
+            self._conferir_edicao_no_google(attrs, instance)
 
         # Regra 4: Elegibilidade de compra por município+projeto.
         # Aplica na criação e quando o VALOR de município ou de projeto muda num
@@ -849,7 +852,10 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
 
         if travados:
             raise serializers.ValidationError(
-                {campo: [_msg_travado_no_google(o_que)] for campo, o_que in travados.items()}
+                {
+                    campo: [_msg_travado_no_google(o_que, eh_tipo_sem_projeto(instance.tipo_evento))]
+                    for campo, o_que in travados.items()
+                }
             )
 
     def _conferir_evento_sem_projeto(self, attrs: dict[str, Any], instance: Any) -> bool:

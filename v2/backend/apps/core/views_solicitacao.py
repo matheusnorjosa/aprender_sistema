@@ -408,6 +408,14 @@ class _BatchIdsSerializer(_ConfirmarAlertasSerializer):
                 "status", OpenApiTypes.STR, description="Filtrar por status (pendente/aprovado/reprovado)"
             ),
             OpenApiParameter(
+                "flow",
+                OpenApiTypes.STR,
+                description=(
+                    "Fluxo do projeto: `SUPER`, `NAO_SUPER` ou `SEM_PROJETO` (o evento de tipo sem projeto, do setor "
+                    "de quem criou; a 3ª lista da Pré-agenda). Aceita vários, separados por vírgula."
+                ),
+            ),
+            OpenApiParameter(
                 "mine",
                 OpenApiTypes.BOOL,
                 description="Se true, só as próprias: criadas por ele ou de que é o responsável onde coordena",
@@ -444,9 +452,15 @@ class _BatchIdsSerializer(_ConfirmarAlertasSerializer):
    `POST /api/solicitacoes/lote/` (1 a N eventos, tudo ou nada). Este endpoint cria um evento só.
 2. Backend valida disponibilidade (RD-01~08) de formadores, coordenadores além do responsável e do
    responsável que acompanha.
-3. Status inicial: `pendente` (SUPER, ou par sem compra) ou `aprovado` (NAO_SUPER) conforme PA-01.
+3. Status inicial: `pendente` (SUPER, ou par sem compra) ou `aprovado` (NAO_SUPER, ou o tipo sem projeto)
+   conforme PA-01 (o fluxo SUPER nunca auto-aprova).
 4. `coordenador` é o responsável (sem ele, quem cria, se coordena na gerência do projeto). Só ele
    ganha a linha COORDENADOR (convite do Google); quem cadastra para outra pessoa não.
+5. `projeto` é obrigatório quando o tipo de evento leva projeto. No tipo que não leva (`exige_projeto=false`
+   em `/api/lookup/tipos-evento/`; a formação nunca) o evento vai sem `projeto`, `projeto_2` e `projeto_3`,
+   com `gerencia` (o setor onde a função de quem cria tem a capacidade `create_solicitation_without_project`),
+   nasce `aprovado`, do setor de quem criou, e leva só quem criou. A capacidade exigida é a do tipo de cada
+   evento (`create_solicitation` ou `create_solicitation_without_project`; sem ela, 403).
 
 ## Exemplo curl
 ```bash
@@ -500,7 +514,9 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
     """
     ViewSet para Solicitações de Evento.
 
-    PA-01: Status sempre começa pendente.
+    PA-01: o fluxo SUPER nunca auto-aprova (nasce pendente). As auto-aprovações são as explícitas de
+    `resolve_initial_status`: a de projeto NAO_SUPER e, desde 17/12/2026, a do evento de tipo sem projeto
+    (`TipoEvento.exige_projeto=False`, do setor de quem criou; a formação sempre leva projeto).
     PA-02 (Adaptada): aprovar/reprovar exige a policy `access_solicitation_approvals`
     (CanAccessSolicitationApprovals) — GERENTE vigente na gerência SUPERINTENDENCIA
     (vínculo), o DAT ou o Controle pela capacidade `approve_solicitation` (pacote do
@@ -510,7 +526,10 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
     no AuditLog.
     Criar: capacidade `create_solicitation`, que vem do papel vigente COORDENADOR, GERENTE ou
     APOIO (`DIREITOS_PAPEL`, PR 8) ou do pacote ADMIN_OPERACIONAL (DAT); desde o PR 9, quem
-    cria pelo papel só cria em projeto da gerência onde atua (o DAT, em qualquer projeto).
+    cria pelo papel só cria em projeto da gerência onde atua (o DAT, em qualquer projeto). O evento de
+    tipo sem projeto pede `create_solicitation_without_project` (17/12/2026), no setor onde a função
+    de quem cria a tem. Editar: quem criou, a gestora do setor, o DAT e o superusuário (o Controle só
+    exclui). Publicar no Google: Controle, DAT, a Apoio do setor e, só no evento sem projeto, quem o criou.
     """
 
     queryset = Solicitacao.objects.select_related(
@@ -2077,7 +2096,8 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         description=(
             f"Cria de 1 a {MAX_EVENTOS_LOTE} eventos numa transação só: tudo ou nada. Cada item de "
             "`eventos` é o mesmo payload do POST de 1 evento, com as mesmas regras por evento (escopo do "
-            "projeto, compra, perguntas obrigatórias, PA-01/PA-04 e RD-01..08). Os eventos do lote se "
+            "projeto (obrigatório quando o tipo leva projeto; o tipo sem projeto vai com `gerencia` e nasce aprovado), "
+            "compra, perguntas obrigatórias, PA-01/PA-04 e RD-01..08). Os eventos do lote se "
             "enxergam na checagem de agenda mesmo pendentes: a mesma pessoa em dois deles no mesmo horário "
             "(ou sem o intervalo de deslocamento) é erro. Qualquer erro → 400 `lote_invalido`, nada é "
             "criado e `errors.itens[]` traz `{indice, code, detail}` por evento com problema, mais "

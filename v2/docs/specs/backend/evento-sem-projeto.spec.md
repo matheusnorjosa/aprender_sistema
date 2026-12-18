@@ -1,12 +1,17 @@
 ---
 title: Eventos sem projeto (visita comercial e outros)
 status: canonical
-last_verified: 2026-12-17
+last_verified: 2026-12-18
 sources_of_truth:
   - v2/backend/apps/core/services/evento_sem_projeto.py
   - v2/backend/apps/core/serializers/solicitacao.py
   - v2/backend/apps/core/views_solicitacao.py
   - v2/backend/apps/core/services/solicitacao_scope.py
+  - v2/backend/apps/core/services/rbac_permissions.py
+  - v2/backend/apps/core/services/functional_permissions_seed.py
+  - v2/backend/apps/core/services/export_contract_importer.py
+  - v2/backend/apps/core/views_oauth.py
+  - v2/backend/apps/core/admin.py
   - v2/backend/apps/core/services/solicitacao_create.py
   - v2/backend/apps/core/services/gcal/payload.py
   - v2/backend/apps/core/services/horas_formacao.py
@@ -17,6 +22,7 @@ sources_of_truth:
   - v2/backend/apps/core/migrations/0149_seed_create_solicitation_without_project_capability.py
   - v2/backend/apps/core/tests/test_evento_sem_projeto_regressao.py
   - v2/backend/apps/core/tests/test_evento_sem_projeto_criar.py
+  - v2/backend/apps/core/tests/test_evento_sem_projeto_admin.py
   - v2/backend/apps/core/tests/test_evento_sem_projeto_escopo.py
   - v2/backend/apps/core/tests/test_evento_sem_projeto_google.py
   - v2/backend/apps/core/tests/test_evento_sem_projeto_horas_ponte.py
@@ -56,7 +62,9 @@ superusuário criar um tipo com `exige_projeto` desmarcado e ligar a capacidade 
    ligada na tela **Funções** por setor e função. Ela nasce por migração (0149) **sem grupo e fora de todo pacote e de
    todo direito de papel**: até alguém ligá-la a uma função, só o superusuário cria. É capacidade de evento
    (`CAPACIDADES_DE_EVENTO`): não é poder administrativo e não trava a lotação. Policy pública de mesmo nome
-   (`/api/me/policies/`).
+   (`/api/me/policies/`). **Ela vale por setor**: a pessoa só cria no setor onde a função padrão ativa do papel
+   vigente dela a tem (`rbac_permissions.gerencias_com_capacidade`); o vínculo em outro setor, cuja função não a tem,
+   não vale (um EQUIPE no Comercial com a capacidade não cria em Vidas, onde é só Formador).
 5. **1ª versão.** Só quem cria participa (sem formadores, sem outro responsável: 400 em `extra_participants` e
    `coordenador`); o responsável é quem cria, com `coordenador_acompanha = True` (a Grade o mostra ocupado, o convite
    do Google vai para ele). **Município continua obrigatório.** A pergunta "pretende avaliar o formador" não se aplica.
@@ -81,10 +89,13 @@ quem decide é o **tipo de cada evento**):
   projeto." no campo. Com tipo que leva projeto, o mesmo erro e o mesmo campo de sempre ("Informe o projeto do
   evento."), na mesma semântica de `required`/`allow_null` (os erros de campo seguem juntos; a flag do tipo só relaxa
   o campo no tipo sem projeto, em `SolicitacaoSerializer.to_internal_value`).
-- **Setor**: o campo `gerencia` (id), só para tipo sem projeto (com tipo que leva projeto, 400). As opções são os
-  vínculos vigentes da pessoa em gerência ativa, **EQUIPE incluída** (exceção deliberada; `opcoes_de_setor`). Uma
-  opção vale sozinha; várias exigem a escolha (400 em `gerencia`); fora da lista, 400; o superusuário escolhe qualquer
-  gerência ativa. A chave `lotacoes: [{id, rotulo}]` do `/api/me/` entrega os setores onde a pessoa trabalha.
+- **Setor**: o campo `gerencia` (id), só para tipo sem projeto (com tipo que leva projeto, 400). As opções
+  (`opcoes_de_setor`) são as gerências ativas onde o vínculo vigente da pessoa, **EQUIPE incluída** (exceção
+  deliberada), tem a capacidade na função. Uma opção vale sozinha; várias exigem a escolha (400 em `gerencia`); setor
+  onde ela tem vínculo vigente e a função **não** tem a capacidade é **403** (no lote, 403 e nada é criado); setor
+  sem vínculo, encerrado ou inativo, 400; o superusuário escolhe qualquer gerência ativa. A chave
+  `lotacoes: [{id, rotulo}]` do `/api/me/` entrega exatamente essas opções (para o superusuário, os vínculos
+  dele; a tela dele usa todas as gerências ativas).
 - A aprovadora restrita da Superintendência (GERENTE na gerência aprovadora, sem capacidade global) deixa de receber
   400 por "projeto vazio": vale o setor do evento entre os vínculos dela.
 - O choque de horário com evento sem projeto, de qualquer lado, **sempre barra** (`services/choque_horario.py`).
@@ -97,21 +108,60 @@ O alcance do evento sem projeto é o do setor dele, lido por `q_gerencia_do_even
 - **Vê**: quem criou, o global (superusuário, Controle, DAT, quem aprova), a gestora (GERENTE) do setor e a Apoio do
   setor (só o aprovado, com `publish_setor_solicitacao`). A coordenadora de outro setor, e a do mesmo setor que não
   criou, não enxergam: 404.
-- **Edita**: quem criou e a gestora do setor. Nunca cruza a fronteira: não ganha projeto, não troca entre tipo que
-  leva e tipo que não leva (400 em `tipo_evento`), não troca de setor. O evento sem projeto **não volta para
-  aprovação** ao ser editado.
-- **Exclui**: como o `NAO_SUPER` de hoje (`PodeExcluirSolicitacao`, sem formador, sem aprovação a defender).
+- **Edita** (o que o código faz, `IsOwnerOrPrivileged`): quem criou, a gestora (GERENTE) do setor, o **DAT** e o
+  superusuário. O **Controle não edita** (o pacote dele não tem a capacidade de edição), como no evento com projeto.
+  A aprovadora restrita da Superintendência vê o evento do setor `g1` mas só o edita no alcance dela. A Apoio vê e
+  não edita. Nunca cruza a fronteira: não ganha projeto, não troca entre tipo que leva e tipo que não leva (400 em
+  `tipo_evento`), não troca de setor. O evento sem projeto **não volta para aprovação** ao ser editado. O evento já
+  no Google não se edita (D25): quem publica o tira só de lá antes, e quem criou é quem publica.
+- **Exclui** (`PodeExcluirSolicitacao`, sem formador, sem aprovação a defender): quem edita **mais** o Controle e o
+  DAT (`operate_preagenda`) e, no evento que já está no Google, a Apoio do setor. Se o evento está no Google, só
+  exclui (dos dois lados, numa ação) quem pode tirá-lo de lá (`can_publish_solicitacao`: Controle, DAT, superusuário,
+  a Apoio do setor e quem criou); a gestora que não publica recebe 400 pedindo ao Controle ou ao DAT.
 
 ## Google e Pré-agenda
 
 - **Título**: `"{MUNICÍPIO} - {UF} - {Tipo} [{SETOR}]"`, **sem o prefixo "EF -"** (o DFF reconhece a formação pelo
   título). Descrição com `Setor: …` e `Criado por {nome} em {data}`. O ramo só roda com `gerencia_id` preenchida: o
   legado sem projeto mantém "… EF - …".
-- **Quem publica**: o Controle e o DAT (`use_gcal`), e a **Apoio do setor do evento** (`publish_setor_solicitacao`, que
-  só vale no tipo Apoio: trava A7 da tela Funções). Quem criou e não é Apoio **não publica o próprio** evento. A guarda
-  de objeto e a lista `?publishable=true` leem o setor do evento (`can_publish_solicitacao`, `_publish_tier`).
+- **Quem publica**: o Controle e o DAT (`use_gcal`), a **Apoio do setor do evento** (`publish_setor_solicitacao`, que
+  só vale no tipo Apoio: trava A7 da tela Funções) e, **só para este evento**, **quem o criou** (decisão do Projeto de
+  17/12/2026): autoria (`usuario`) mais a capacidade de criar no setor do evento (`gerencias_com_capacidade`), o 3º
+  item de `_publish_tier`. Ela publica por autoria, nunca por `publish_setor_solicitacao`: **a A7 não muda** e o
+  evento COM projeto, o legado e o evento sem projeto de outra pessoa (mesmo com a capacidade) seguem fechados. Se ela
+  perder a capacidade no setor, perde a publicação. A guarda de objeto (`can_publish_solicitacao`), a lista
+  `?publishable=true` e `has_publish_scope` leem o mesmo `_publish_tier`; as 5 ações da agenda
+  (`preview-gcal`, `publish`, `resync-gcal`, `cancel-gcal`, `cancelar-na-agenda`) e os 4 endpoints OAuth da própria
+  credencial (`start`, `callback`, `status`, `disconnect`) aceitam a capacidade na porta, porque em produção
+  (`GCAL_AUTH_MODE=oauth`) publicar exige a credencial Google de quem age. `events`, `calendars` e `select-calendar`
+  seguem só `use_gcal`: o calendário de publicação é o da organização. A conta Google de quem cria precisa de escrita
+  nesse calendário.
+- **Pendência de desenho** (para o Projeto): a tela Funções marca como "mexe na agenda" só as capacidades de
+  `MEXEM_NA_AGENDA`; a capacidade nova agora também escreve no Google e ainda não está lá. A tela do evento (PR de
+  telas) precisa mostrar o Publicar à criadora e abrir a página de publicação para ela (a rota hoje lê a policy
+  `publish_setor_solicitacao`).
 - **Pré-agenda**: `GET /api/solicitacoes/?flow=SEM_PROJETO` é a 3ª lista (`gerencia IS NOT NULL`); `SUPER` e
   `NAO_SUPER` não mudam e nunca a incluem. `flow` aceita vários separados por vírgula.
+
+## Admin, cargas e rollback
+
+- **Admin do Django** (`SolicitacaoAdminForm`): `Solicitacao.gerencia` é `editable=False`, então o formulário não a vê
+  e o Django não confere o CHECK `gerencia IS NULL OR projeto IS NULL`. Por isso o formulário recusa, em campo, o
+  `projeto` posto num evento sem projeto e a troca de `tipo_evento` que cruza a fronteira (leva x não leva projeto),
+  como a API faz; antes, projeto no evento sem projeto dava IntegrityError (500).
+- **Carga da virada e `import_export_contract`** (create-only e `virada`): só leem e escrevem o que tem
+  `external_hash`, que o evento sem projeto da tela não tem: ficam intocados e sem erro. O índice de tipos da carga
+  deixa de fora o tipo que não leva projeto (`tipo_exige_projeto`; a formação leva sempre): a linha da planilha, que
+  sempre traz projeto, entra como tipo desconhecido (`would_reject`) em vez de virar evento COM projeto de um tipo
+  que a API trata como sem projeto. O importador de eventos pela tela (`eventos_import.py`) está **sem rota** desde o
+  #1628 e não consulta o tipo: se a rota voltar, ele precisa da mesma recusa.
+- **`conferir_agenda`** (conferência diária, só leitura) compara horário e Event ID, nunca o projeto: o evento sem
+  projeto entra na contagem como os outros.
+- **Rollback de imagem**: só é neutro enquanto **não existir** evento sem projeto. Com um criado, o código anterior
+  (que lê só `projeto.gerencia_id`) não enxerga o setor do evento: a gestora e a Apoio do setor deixam de vê-lo, ele
+  cai no legado "sem projeto" nas horas e na ponte e a Pré-agenda não o separa; só quem criou e o global seguem
+  vendo. A coluna e o CHECK ficam (a migração não se desfaz). Até alguém ligar a capacidade a uma função e criar um
+  tipo sem projeto, nada disso existe.
 
 ## Disponibilidade
 

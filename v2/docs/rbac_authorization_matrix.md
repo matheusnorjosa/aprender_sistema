@@ -259,7 +259,7 @@ Nenhuma pendência aberta (C2 foi para "Concluído").
 - **C3 — Ações Internas**: `[IsAdminUser]` substituído pela capability `manage_internal_actions`
   (migration `0079_add_manage_internal_actions`); `CicloAcoesViewSet`/`AcaoInstanciaViewSet` usam
   `HasPerm("manage_internal_actions")`.
-- **A1 — `SolicitacaoViewSet.create`**: a action `create` já exige `HasPerm("create_solicitation")`.
+- **A1 — `SolicitacaoViewSet.create`**: a action `create` exige `HasPerm("create_solicitation")`; desde 17/12/2026, `create_solicitation` **ou** `create_solicitation_without_project` (também no `lote`), e o serializer confere a capacidade do tipo de cada evento (403 sem ela).
 - **Onda 3 — Matriz Viva**: entregue — `apps/core/rbac/matrix.py` é o SSOT lido pelos testes
   sentinela (`test_rbac_matrix_living.py`, `test_rbac_matrix_contract.py`,
   `test_rbac_matrix_endpoint_coverage.py`, `test_rbac_matrix_scope.py`); o bloco AUTOGEN desta

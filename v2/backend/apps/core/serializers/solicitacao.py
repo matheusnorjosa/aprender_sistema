@@ -141,7 +141,16 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
     # `gerencia` só se escreve na criação, de tipo sem projeto (uma lotação vale sozinha; várias pedem a escolha) e
     # nunca muda depois. O queryset aceita qualquer id: quem diz o que vale é `setor_do_evento` (`opcoes_de_setor`).
     tipo_evento_exige_projeto = serializers.SerializerMethodField()
-    gerencia = serializers.PrimaryKeyRelatedField(queryset=Gerencia.objects.all(), required=False, allow_null=True)
+    gerencia = serializers.PrimaryKeyRelatedField(
+        queryset=Gerencia.objects.all(),
+        required=False,
+        allow_null=True,
+        help_text=(
+            "Setor do evento sem projeto, só na criação e só em tipo que não leva projeto: um setor onde a função de "
+            "quem cria tem a capacidade `create_solicitation_without_project` (uma opção vale sozinha; várias exigem "
+            "a escolha). Nunca muda depois."
+        ),
+    )
     gerencia_nome = serializers.CharField(source="gerencia.rotulo", read_only=True, allow_null=True)
     sem_projeto = serializers.SerializerMethodField()
     # CON-09: o tipo é de formação (`evento_de_formacao`); a tela de edição exige o Nº da formação com ele.
@@ -290,12 +299,18 @@ class SolicitacaoSerializer(serializers.ModelSerializer):
         ]
         # Projeto obrigatório na escrita (revisão do #2149): sem ele o evento nascia pendente e pulava
         # a regra da compra e o escopo de gerência do projeto. O FK segue `null=True` por causa do dado
-        # legado e dos importadores, que gravam pelo ORM. PATCH sem a chave não é afetado.
+        # legado e dos importadores, que gravam pelo ORM. PATCH sem a chave não é afetado. Só o tipo que não leva
+        # projeto (17/12/2026) o dispensa: `to_internal_value` relaxa o campo para ele, e o esquema gerado
+        # (OpenAPI) mostra `required` porque o relaxamento é de execução; o `help_text` diz a exceção.
         # Município idem, para todos (isentos inclusive): sem ele a Regra 4 não tinha par para conferir.
         extra_kwargs = {
             "projeto": {
                 "required": True,
                 "allow_null": False,
+                "help_text": (
+                    "Obrigatório quando o tipo de evento leva projeto (`exige_projeto`). No tipo que não leva "
+                    "(evento sem projeto) não vai: ausente ou null; com valor, 400."
+                ),
                 "error_messages": {
                     "required": "Informe o projeto do evento.",
                     "null": "Informe o projeto do evento.",

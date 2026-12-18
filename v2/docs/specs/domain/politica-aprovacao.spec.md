@@ -56,7 +56,7 @@ related:
 
 A Política de Aprovação governa o fluxo de aprovação manual de `Solicitacao` (pré-agenda de eventos). É a materialização da Cláusula Pétrea **CP-02**: nenhuma solicitação de projeto que exige decisão humana entra na agenda sem aprovação explícita de um perfil autorizado, e nenhuma integração externa (Google Calendar / Meet) executa antes disso. O objetivo é manter a Superintendência como ponto de decisão com contexto humano que o sistema não captura (exceções, prioridades organizacionais, negociações).
 
-A política distingue dois fluxos de projeto: `SUPER` (requer aprovação manual, nasce `pendente`) e `NAO_SUPER` (auto-aprovado na criação, nasce `aprovado`). Essa distinção é decidida em camada de serviço no momento da criação — não no `save()` do model — para que PA-01 (sem auto-aprovação implícita) seja inviolável por gravações de campo subsequentes.
+A política distingue dois fluxos de projeto: `SUPER` (requer aprovação manual, nasce `pendente`) e `NAO_SUPER` (auto-aprovado na criação, nasce `aprovado`). Essa distinção é decidida em camada de serviço no momento da criação — não no `save()` do model — para que PA-01 (sem auto-aprovação implícita) seja inviolável por gravações de campo subsequentes. Desde 17/12/2026 há um terceiro caminho, sem fluxo: o evento de tipo sem projeto nasce `aprovado` (adendo da PA-04 abaixo).
 
 ## Fonte de verdade no código
 
@@ -70,7 +70,7 @@ A política distingue dois fluxos de projeto: `SUPER` (requer aprovação manual
 
 ## Contratos e invariantes
 
-- **PA-01 — Sem auto-aprovação implícita**: `Solicitacao.save()` / `full_clean()` nunca promovem `pendente → aprovado`. A única auto-aprovação válida é a explícita de projeto `NAO_SUPER` no `perform_create`, via `resolve_initial_status`.
+- **PA-01 — Sem auto-aprovação implícita**: `Solicitacao.save()` / `full_clean()` nunca promovem `pendente → aprovado`. As únicas auto-aprovações válidas são as explícitas, decididas por `resolve_initial_status` no `perform_create` e no `lote`: a de projeto `NAO_SUPER` e, desde 17/12/2026, a do evento de tipo sem projeto (`sem_projeto=True`, adendo da PA-04 abaixo). O fluxo `SUPER` nunca auto-aprova.
 - **PA-02 — Perfil exigido** (PR B1, 2026-09-29; DAT no PR 10, decisão do dono de 02/10, nº 16; Controle e fonte única no PR 11, D1 de 06/10): aprovar e reprovar exigem, nesta ordem (`solicitation_approval_basis` em [`policies.py`](../../../backend/apps/core/rbac/policies.py), que devolve a base gravada no AuditLog):
   1. **superuser** (`superuser`);
   2. **gerente da Superintendência por vínculo** (`gerente_superintendencia`): `EquipeGerencia` **vigente** (`vigentes_em()`: `ativo` + janela `valid_from`/`valid_to`) com papel `GERENTE` na gerência cujo `Gerencia.nome == "SUPERINTENDENCIA"` (`GERENCIA_APROVADORA_NOME`). Sem grupo e sem checar `Gerencia.ativo` (o vínculo tem o próprio desligamento). A chave é `nome` — técnica e imutável pela API —, não `nome_setor`/rótulo, `setor_canonico` ou id. Decide só no escopo da Superintendência (bullet "Escopo da aprovadora por vínculo" abaixo);

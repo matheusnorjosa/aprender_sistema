@@ -103,7 +103,7 @@ def _recusa(resposta) -> str:
     """O texto da recusa de regra (400 em `non_field_errors`)."""
     assert resposta.status_code == 400, resposta.content
     corpo = resposta.json()
-    assert list(corpo["errors"]) == ["non_field_errors"]
+    assert (corpo["code"], list(corpo["errors"])) == ("INVALID", ["non_field_errors"])
     return corpo["detail"]
 
 
@@ -162,7 +162,7 @@ def test_data_futura_mostra_o_que_ja_esta_agendado(cliente, par):
 def test_data_invalida_da_400(cliente, data):
     resposta = cliente.get(URL, {"data": data})
 
-    assert resposta.status_code == 400
+    assert (resposta.status_code, resposta.json()["code"]) == (400, "INVALID")
     assert list(resposta.json()["errors"]) == ["data"]
     assert resposta.json()["errors"]["data"][0].startswith("Formato de data inválido.")
     assert not AuditLog.objects.filter(action=ACAO_LEITURA).exists()  # não leu nada: não registra leitura
@@ -315,7 +315,7 @@ def test_campo_obrigatorio_ou_inexistente_da_400(cliente, par, campo):
 
     for corpo in (sem, inexistente):
         resposta = cliente.post(URL, corpo, format="json")
-        assert resposta.status_code == 400
+        assert (resposta.status_code, resposta.json()["code"]) == (400, "INVALID")
         rotulo = {"coordenador": "coordenador", "municipio": "município", "projeto": "projeto"}[campo]
         assert resposta.json()["errors"] == {campo: [f"Escolha o {rotulo}."]}
     assert not CarteiraVinculo.objects.exists()
@@ -775,6 +775,7 @@ def test_anular_marca_quem_e_quando_sem_apagar(cliente, gestora, par):
     assert resposta.status_code == 200, resposta.content
     vinculo.refresh_from_db()
     assert vinculo.anulado_por == gestora
+    assert vinculo.anulado_em is not None
     assert antes <= vinculo.anulado_em <= timezone.now()
     assert (vinculo.valid_from, vinculo.valid_to, vinculo.encerrado_por) == (_dia(-10), None, None)
     assert resposta.json()["anulado_por"] == gestora.pk
@@ -889,7 +890,7 @@ def test_ler_e_encerrar_com_data_fora_do_intervalo_da_400(cliente, par, data):
     encerramento = cliente.post(f"{URL}{vinculo.pk}/encerrar/", {"data": data}, format="json")
 
     for resposta in (leitura, encerramento):
-        assert resposta.status_code == 400
+        assert (resposta.status_code, resposta.json()["code"]) == (400, "INVALID")
         assert resposta.json()["errors"] == {"data": [FORA]}
     vinculo.refresh_from_db()
     assert vinculo.valid_to is None

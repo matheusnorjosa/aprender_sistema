@@ -1,8 +1,8 @@
 # 📡 API Reference — Aprender Sistema v2
 
-**Última Atualização**: 2026-09-29 (PR A: `/me/.gerencias`, nomes da gerência, `gerencia_id`; última varredura de veracidade 2026-07-24)
+**Última Atualização**: 2026-12-18 (carteira do ICA e contagem de ViewSets; última varredura de veracidade 2026-07-24)
 **Base canônica**: `/api`
-**ViewSets registrados no router**: 22 (bloco `router.register(...)`, `v2/backend/apps/core/urls.py`)
+**ViewSets registrados no router**: 26 (bloco `router.register(...)`, `v2/backend/apps/core/urls.py`)
 **Contagem total de endpoints**: não re-derivada nesta varredura — a fonte
 executável é o schema OpenAPI em `/api/schema/`.
 
@@ -635,6 +635,22 @@ Carga inicial dos 13 nomes de prod: comando
 | Método | Endpoint | Status | Descrição | Permissão |
 |--------|----------|--------|-----------|-----------|
 | GET | `/api/audit-logs/` | ![Stable](https://img.shields.io/badge/-stable-green) | Listar AuditLog (read-only) | `CanAccessAuditLogs` (`manage_admin_registries` \| `operate_preagenda`) |
+
+Quem não é superusuário recebe os `details` sem dado pessoal; nos registros da carteira do ICA (`CarteiraVinculo`),
+só `vinculo_id`, `campos`, `rota`, `data` e `quantidade`.
+
+---
+
+## 🧭 Integra: carteira do ICA
+
+Contrato e regras em [integra-ica.spec.md](./specs/backend/integra-ica.spec.md). Só sessão de pessoa, resposta sem cache.
+
+| Método | Endpoint | Status | Descrição | Permissão |
+|--------|----------|--------|-----------|-----------|
+| GET | `/api/integra/ica/carteira/?data=AAAA-MM-DD` | ![Beta](https://img.shields.io/badge/-beta-yellow) | Carteira vigente na data (padrão: hoje) | `manage_ica_pesos` |
+| POST | `/api/integra/ica/carteira/` | ![Beta](https://img.shields.io/badge/-beta-yellow) | Pôr um coordenador na carteira (devolve `aviso` na passagem) | `manage_ica_pesos` |
+| POST | `/api/integra/ica/carteira/{id}/encerrar/` | ![Beta](https://img.shields.io/badge/-beta-yellow) | Grava ou antecipa o fim; nunca apaga | `manage_ica_pesos` |
+| POST | `/api/integra/ica/carteira/{id}/anular/` | ![Beta](https://img.shields.io/badge/-beta-yellow) | Anula o vínculo digitado errado; nunca apaga | `manage_ica_pesos` |
 
 ---
 

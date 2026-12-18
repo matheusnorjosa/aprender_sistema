@@ -128,13 +128,13 @@ def _passar_o_bastao(anteriores: list[CarteiraVinculo], inicio: date, *, por: Us
             _mudar_fim(anterior, vespera, por=por)
         return
     texto = (
-        f"Outro coordenador já cuida deste município e projeto ({_periodo(anteriores[0])}). "
-        "Para dividir, marque co-liderança."
+        f"Outro coordenador já cuida deste município e projeto ({_periodo(anteriores[0])})."
+        + " Para dividir, marque co-liderança."
     )
     if all(v.valid_from < inicio for v in anteriores):
         raise CarteiraRecusada(
             f"{texto} Para passar a carteira em {inicio:%d/%m/%Y}, encerre o vínculo anterior na véspera, "
-            f"{vespera:%d/%m/%Y} (o fim é inclusive)."
+            + f"{vespera:%d/%m/%Y} (o fim é inclusive)."
         )
     raise CarteiraRecusada(f"{texto} Se aquele vínculo está errado, anule-o.")
 
@@ -174,8 +174,8 @@ def vincular(
             do_mesmo = [v for v in cruzam if v.coordenador_id == coordenador.pk]
             if do_mesmo:
                 raise CarteiraRecusada(
-                    "Esse coordenador já tem este município e projeto na carteira "
-                    f"({_periodo(do_mesmo[0])}). Se aquele vínculo está errado, anule-o."
+                    f"Esse coordenador já tem este município e projeto na carteira ({_periodo(do_mesmo[0])})."
+                    + " Se aquele vínculo está errado, anule-o."
                 )
             if co_lideranca and not cruzam:
                 raise CarteiraRecusada(
@@ -222,8 +222,8 @@ def encerrar(vinculo: CarteiraVinculo, *, por: Usuario, data: date | None = None
             raise CarteiraRecusada("Este vínculo foi anulado.")
         if atual.valid_to is not None and fim >= atual.valid_to:
             raise CarteiraRecusada(
-                f"Este vínculo já termina em {atual.valid_to:%d/%m/%Y}. "
-                "Encerrar só antecipa o fim: informe uma data anterior."
+                f"Este vínculo já termina em {atual.valid_to:%d/%m/%Y}."
+                + " Encerrar só antecipa o fim: informe uma data anterior."
             )
         if fim < atual.valid_from:
             raise CarteiraRecusada(

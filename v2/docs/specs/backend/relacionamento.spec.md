@@ -1,7 +1,7 @@
 ---
 title: Relacionamento (demandas dos municípios e categorias)
 status: canonical
-last_verified: 2026-12-16
+last_verified: 2026-12-18
 sources_of_truth:
   - v2/backend/apps/core/models/relacionamento.py
   - v2/backend/apps/core/serializers/relacionamento.py
@@ -83,7 +83,8 @@ mais novo.
 - Quem só lê **não recebe** `contato_nome` nem `observacao_interna` (as chaves não vêm).
 - `origem` é sempre `RELACIONAMENTO` pela API e, como `registrada_por`, nunca muda. As outras origens são para as
   entradas do Semáforo, quando ele gravar. Momento reservado da Integra não entra aqui.
-- Satisfação nasce `CONCLUIDA`; o resto nasce `ABERTA`.
+- Satisfação nasce `CONCLUIDA`; o resto nasce `ABERTA`. A situação muda de qualquer valor para qualquer outro: não há
+  regra de transição, e uma demanda concluída pode ser reaberta.
 - Categoria não se apaga: desativa. Categoria desativada não entra em demanda nova nem em correção, mas a que a
   demanda já tem continua aceita. Nome único sem diferenciar maiúsculas (400 também quando duas pessoas gravam
   o mesmo nome ao mesmo tempo).
@@ -110,3 +111,5 @@ Sobre todas as demandas (os filtros da lista não se aplicam), com o dia de Fort
 - O nome de quem registrou ou corrigiu fica escrito no texto da linha do tempo: a anonimização da conta
   (`services/anonimizacao.py`) não reescreve esse texto.
 - O nome e o cargo do contato no município são dado pessoal de terceiro, sem prazo de retenção definido.
+- Só a API confere `areas` (não há constraint no banco) e o prazo não é comparado com a data do contato. Uma
+  entrada que grave fora da API (o Semáforo, por exemplo) precisa repetir essas conferências.

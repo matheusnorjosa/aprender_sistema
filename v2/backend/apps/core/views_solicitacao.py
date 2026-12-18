@@ -839,26 +839,29 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         Informado → passa por `_assert_coordenador_na_gerencia` (ele ocupa a agenda quando acompanha;
         crítica ALTA do desenho). Não informado → quem cria, se tem o papel COORDENADOR vigente (PR 8)
         na gerência do projeto (PR 9; global/privilegiado em qualquer gerência); senão 400 (DAT, apoio,
-        gerente, superusuário precisam escolher).
+        gerente, superusuário precisam escolher). O gerente que também coordena OUTRA gerência não vira o
+        padrão: o papel pedido é COORDENADOR na gerência do projeto, não o `PAPEIS_DE_RESPONSAVEL`.
         """
         user = self.request.user
         if coordenador is None:
-            if user_e_coordenador(user) and not self._coordenador_fora_da_gerencia(projeto, user):
+            if user_e_coordenador(user) and not self._coordenador_fora_da_gerencia(
+                projeto, user, papeis=frozenset({"COORDENADOR"})
+            ):
                 return user
             raise serializers.ValidationError({"coordenador": [self._MSG_RESPONSAVEL_OBRIGATORIO]})
         self._assert_coordenador_na_gerencia(projeto, coordenador)
         return coordenador
 
-    def _coordenador_fora_da_gerencia(self, projeto, coordenador) -> bool:
-        """PR 9: True se o responsável NÃO tem o papel COORDENADOR ou GERENTE vigente na gerência do projeto (P9-5;
-        `PAPEIS_DE_RESPONSAVEL`, o gerente desde 17/12/2026), como o seletor da tela (`role=Coordenador&projeto_id`).
-        Vale também para quem cria se nomear;
+    def _coordenador_fora_da_gerencia(self, projeto, coordenador, papeis=PAPEIS_DE_RESPONSAVEL) -> bool:
+        """PR 9: True se o responsável NÃO tem um dos `papeis` vigente na gerência do projeto (P9-5; por padrão
+        COORDENADOR ou GERENTE, `PAPEIS_DE_RESPONSAVEL`, o gerente desde 17/12/2026), como o seletor da tela
+        (`role=Coordenador&projeto_id`). Vale também para quem cria se nomear;
         criador global/privilegiado é isento (`participantes_fora_da_gerencia`). Sem projeto não há
         gerência a conferir: quem cria segue podendo ser a própria responsável (como antes do PR 9)."""
         creator = getattr(getattr(self, "request", None), "user", None)
         if projeto is None and coordenador.pk == getattr(creator, "pk", None):
             return False
-        return bool(participantes_fora_da_gerencia(creator, projeto, [coordenador], papeis=PAPEIS_DE_RESPONSAVEL))
+        return bool(participantes_fora_da_gerencia(creator, projeto, [coordenador], papeis=papeis))
 
     def _assert_coordenador_na_gerencia(self, projeto, coordenador):
         if self._coordenador_fora_da_gerencia(projeto, coordenador):

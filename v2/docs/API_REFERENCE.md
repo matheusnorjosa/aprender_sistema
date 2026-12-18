@@ -859,7 +859,7 @@ Registro das rotas em `v2/backend/apps/core/urls.py` (paths `options-*`). **Não
 Desde 05/10/2026: `/api/lookup/projetos/` devolve `pergunta_avaliar_formador` por projeto (da gerência;
 `true` sem gerência); `/api/lookup/usuarios/` aceita vários papéis em `role` separados por vírgula
 (`?role=Formador,Coordenador`, OU) e devolve `avaliavel` (função Formador sem a função Coordenador).
-Desde 17/12/2026, `role=Coordenador` (a caixa do responsável) traz também o GERENTE vigente da gerência do projeto.
+Desde 17/12/2026, `role=Coordenador` (a caixa do responsável) traz também o GERENTE vigente da gerência do projeto (com `projeto_id`, sempre o dessa gerência, também para o alcance global; quem pede `Gerente` por conta própria recebe o de toda gerência).
 Desde 16/10/2026 (PR 9): `/api/lookup/projetos/` devolve também `responsavel_padrao` por projeto — `true` quando
 deixar o coordenador responsável vazio faz de quem busca a responsável (papel COORDENADOR vigente na gerência do
 projeto; global/privilegiado, em qualquer gerência), a mesma regra do `POST /api/solicitacoes/`.

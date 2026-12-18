@@ -5,9 +5,10 @@ em gerência ativa, na gerência do projeto. Fora disso, 400 em português. Os c
 (`coord_acompanha_ids`) seguem só COORDENADOR.
 
 Aqui ficam: o seletor (`/lookup/usuarios/?role=Coordenador`), o salvar (criar, editar, lote, mover de gerência) e a
-medida do que o nome ACRESCENTA ao gerente: nada em ver ou editar (ela já é a gestora da gerência), a decisão da PA-02
-fica igual, e a agenda, o convite do Google, o rótulo em "Meus Eventos" e o reenvio da reprovada (#2409) passam a existir
-para ela como para qualquer responsável.
+medida do que o nome ACRESCENTA ao gerente: nada em ver ou editar o evento comum (ela já é a gestora da gerência) e a
+decisão da PA-02 fica igual; passam a existir para ela, como para qualquer responsável, a agenda, o convite do Google,
+o rótulo e as ações em "Meus Eventos" e, na reprovada por pessoa, a edição e o reenvio (#2409), que são só de quem
+criou ou responde.
 """
 
 # pyright: reportMissingParameterType=false, reportUnknownParameterType=false, reportUnknownArgumentType=false, reportUnknownVariableType=false, reportUnknownMemberType=false, reportAttributeAccessIssue=false, reportArgumentType=false, reportOptionalMemberAccess=false, reportIndexIssue=false, reportGeneralTypeIssues=false, reportCallIssue=false, reportOptionalSubscript=false
@@ -26,6 +27,7 @@ import pytest
 from apps.core.models import AuditLog, EquipeGerencia, Gerencia, Participation, Solicitacao, Usuario
 from apps.core.services.availability_service import ocupa_agenda_q
 from apps.core.services.gcal.payload import build_attendees_for_solicitacao
+from apps.core.services.solicitacao_reenvio import MSG_REPROVADA_SO_DE_QUEM_CRIOU
 from apps.core.tests.factories import (
     GerenciaFactory,
     MunicipioFactory,
@@ -176,14 +178,28 @@ class TestSeletorDoResponsavel:
         ids = _ids(_cliente(m["coord_a"]).get(f"/api/lookup/usuarios/?role=Formador&projeto_id={m['projeto_a'].id}"))
         assert ids == {m["formador_a"].id}
 
-    def test_quem_tem_alcance_global_segue_sem_filtro_de_gerencia(self, mundo):
-        """O alcance global não é filtrado por gerência (regra de hoje, igual à dos coordenadores): vê os dois gerentes."""
+    def test_alcance_global_ve_o_gerente_so_da_gerencia_do_projeto(self, mundo):
+        """O gerente que a caixa do responsável acrescenta é sempre o da gerência do projeto, também para o alcance
+        global; os coordenadores seguem como sempre (sem filtro de gerência, regra anterior a este PR)."""
         m = mundo
+        coord_b = _pessoa("COORDENADOR", m["b"])
         dat = UsuarioFactory()
         com_pacote_do_dat(dat)
         ids = _ids(_cliente(dat).get(f"/api/lookup/usuarios/?role=Coordenador&projeto_id={m['projeto_a'].id}"))
-        assert {m["coord_a"].id, m["gerente_a"].id, m["gerente_b"].id} <= ids
+        assert {m["coord_a"].id, m["gerente_a"].id, coord_b.id} <= ids
+        assert m["gerente_b"].id not in ids
         assert not ids & {m["apoio_a"].id, m["equipe_a"].id, m["formador_a"].id}
+
+    def test_quando_o_gerente_e_pedido_de_fato_o_alcance_global_ve_o_de_toda_gerencia(self, mundo):
+        """A lista de formadores da tela pede `Gerente` por conta própria: a restrição é só do gerente da caixa do
+        responsável, não vale para quem pediu o papel."""
+        m = mundo
+        dat = UsuarioFactory()
+        com_pacote_do_dat(dat)
+        ids = _ids(
+            _cliente(dat).get(f"/api/lookup/usuarios/?role=Formador,Coordenador,Gerente&projeto_id={m['projeto_a'].id}")
+        )
+        assert {m["gerente_a"].id, m["gerente_b"].id} <= ids
 
 
 # ============================================================================
@@ -210,6 +226,22 @@ class TestSalvarComGerenteResponsavel:
         vazio = _cria(m, m["gerente_a"])
         assert vazio.status_code == 400
         assert "coordenador" in _erros(vazio)
+
+    def test_caixa_vazia_so_vale_para_quem_e_coordenador_na_gerencia_do_projeto(self, mundo):
+        """Gerente aqui e coordenador em outra gerência não vira responsável por padrão: o padrão pede o papel
+        COORDENADOR na gerência do projeto (o mesmo do `responsavel_padrao` do /lookup/projetos/)."""
+        m = mundo
+        misto = _pessoa("GERENTE", m["a"])
+        com_papel(misto, "COORDENADOR", m["b"])
+        recusada = _cria(m, misto)
+        assert recusada.status_code == 400
+        assert "coordenador" in _erros(recusada)
+        assert not Solicitacao.objects.exists()
+
+        # O controle positivo: a coordenadora da gerência do projeto segue sendo o padrão.
+        aceita = _cria(m, m["coord_a"])
+        assert aceita.status_code == 201, aceita.data
+        assert Solicitacao.objects.get(pk=aceita.data["id"]).coordenador_id == m["coord_a"].id
 
     @pytest.mark.parametrize("quem", ["gerente_b", "apoio_a", "equipe_a", "formador_a"])
     def test_recusa_com_400_quem_nao_e_coordenador_nem_gerente_da_gerencia(self, mundo, quem):
@@ -311,7 +343,7 @@ class TestSalvarComGerenteResponsavel:
 
 
 class TestOQueONomeAcrescenta:
-    def test_ver_e_editar_ficam_iguais_porque_ela_ja_e_a_gestora_da_gerencia(self, mundo):
+    def test_ver_e_editar_o_evento_comum_ficam_iguais_porque_ela_ja_e_a_gestora_da_gerencia(self, mundo):
         m = mundo
         evento = _evento_de(m, m["coord_a"])
         cliente = _cliente(m["gerente_a"])
@@ -343,22 +375,31 @@ class TestOQueONomeAcrescenta:
         assert evento.id not in _ids(cliente.get("/api/me/events/"))
         assert cliente.patch(f"/api/solicitacoes/{evento.id}/", {"local": "x"}, format="json").status_code == 404
 
-    def test_meus_eventos_passa_a_chamar_a_gerente_de_responsavel(self, mundo):
+    def test_meus_eventos_chama_a_gerente_de_responsavel_e_passa_a_dar_as_acoes_na_linha(self, mundo):
+        """Em "Meus Eventos" as ações (editar, excluir, reenviar) só vêm no que a pessoa criou ou em que é a
+        responsável: nomeada, a linha dela ganha as ações. O poder de editar e excluir o evento comum não muda (o ramo
+        da gestora já o dava pela tela de Solicitações; o PATCH iguala antes e depois no teste acima)."""
         m = mundo
         evento = _evento_de(m, m["coord_a"])
         cliente = _cliente(m["gerente_a"])
 
-        def papel() -> str:
+        def linha() -> dict[str, Any]:
             itens = cliente.get("/api/me/events/").data["results"]
-            return next(i["meu_papel"] for i in itens if i["id"] == evento.id)
+            return next(i for i in itens if i["id"] == evento.id)
 
-        assert papel() == "setor"
+        antes = linha()
+        assert antes["meu_papel"] == "setor"
+        assert antes["acoes"] is None
         evento.coordenador = m["gerente_a"]
         evento.save(update_fields=["coordenador"])
-        assert papel() == "responsavel"
+        depois = linha()
+        assert depois["meu_papel"] == "responsavel"
+        assert depois["acoes"]["pode_editar"] is True
 
-    def test_reenviar_a_reprovada_passa_a_ser_dela_so_depois_de_nomeada(self, mundo):
-        """O reenvio é de quem criou ou é o responsável (#2409): nomeada, ela reenvia; sem o nome, 403 como antes."""
+    def test_editar_e_reenviar_a_reprovada_passam_a_ser_dela_so_depois_de_nomeada(self, mundo):
+        """A reprovada por pessoa se corrige e se reenvia só por quem criou ou é o responsável (#2409, "a gerência só
+        decide"). Sem o nome, a gerente toma 400 ao editar e 403 ao reenviar; nomeada, edita e reenvia. É o único ganho
+        em ver/editar que o nome traz a ela."""
         m = mundo
         projeto_super = ProjetoFactory(gerencia=m["a"], fluxo="SUPER")
         liberar_par(m["municipio"], projeto_super)
@@ -370,17 +411,27 @@ class TestOQueONomeAcrescenta:
         )
         assert reprova.status_code == 200, reprova.content
         gerente = _cliente(m["gerente_a"])
+        url = f"/api/solicitacoes/{evento.id}/"
 
-        sem_nome = gerente.post(f"/api/solicitacoes/{evento.id}/reenviar/", format="json")
-        assert sem_nome.status_code == 403, sem_nome.content
-        assert sem_nome.json()["code"] == "reenvio_so_de_quem_criou"
+        edita_sem_nome = gerente.patch(url, {"local": "Sala nova"}, format="json")
+        assert edita_sem_nome.status_code == 400, edita_sem_nome.content
+        assert _erros(edita_sem_nome)["non_field_errors"] == [MSG_REPROVADA_SO_DE_QUEM_CRIOU]
+        reenvia_sem_nome = gerente.post(f"{url}reenviar/", format="json")
+        assert reenvia_sem_nome.status_code == 403, reenvia_sem_nome.content
+        assert reenvia_sem_nome.json()["code"] == "reenvio_so_de_quem_criou"
+        evento.refresh_from_db()
+        assert evento.status == "reprovado"
+        assert evento.local != "Sala nova"
 
         evento.coordenador = m["gerente_a"]
         evento.save(update_fields=["coordenador"])
-        nomeada = gerente.post(f"/api/solicitacoes/{evento.id}/reenviar/", format="json")
-        assert nomeada.status_code == 200, nomeada.content
+        edita = gerente.patch(url, {"local": "Sala nova"}, format="json")
+        assert edita.status_code == 200, edita.content
+        reenvia = gerente.post(f"{url}reenviar/", format="json")
+        assert reenvia.status_code == 200, reenvia.content
         evento.refresh_from_db()
         assert evento.status == "pendente"
+        assert evento.local == "Sala nova"
 
     def test_a_agenda_dela_so_fica_ocupada_quando_o_responsavel_acompanha(self, mundo):
         m = mundo

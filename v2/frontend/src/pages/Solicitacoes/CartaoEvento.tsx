@@ -59,6 +59,7 @@ import type { ErroDoEventoNoLote, EventoAnterior } from '../../api/solicitacoes'
 import EventosAnterioresModal from './EventosAnterioresModal';
 import HorarioDoEvento, { type ErrosDoHorario, type HorarioDoEventoHandle, type Problema } from './HorarioDoEvento';
 import {
+  AJUDA_DO_SEGMENTO_SEM_PROJETO,
   AVISO_SEM_COMPRA,
   avisoDaTrocaDeTipo,
   avisoDoSetor,
@@ -710,6 +711,7 @@ export default function CartaoEvento({
               <Form.Item
                 label="Setor"
                 name="gerencia"
+                required
                 rules={[{ validator: (_regra, valor: ID | null | undefined) => validarSetor(valor ?? null) }]}
                 extra={
                   setoresDoEvento.estado === 'erro' ? (
@@ -760,7 +762,7 @@ export default function CartaoEvento({
             <Form.Item
               label="Município"
               name="municipio"
-              rules={[{ required: true, message: 'Por favor selecione um município' }]}
+              rules={[{ required: true, message: 'Escolha o município.' }]}
               extra={semCompra ? <Alert type="warning" showIcon role="none" message={AVISO_SEM_COMPRA} /> : undefined}
             >
               <ComboBox
@@ -885,11 +887,7 @@ export default function CartaoEvento({
               label="Segmento"
               name="segmento"
               rules={[{ max: 100, message: 'Máximo 100 caracteres' }]}
-              extra={
-                semProjeto
-                  ? 'Não aparece no título nem na descrição do evento no Google.'
-                  : 'Aparece no título do evento no Google.'
-              }
+              extra={semProjeto ? AJUDA_DO_SEGMENTO_SEM_PROJETO : 'Aparece no título do evento no Google.'}
             >
               <Input
                 placeholder="Ex: Fundamental I, Fundamental II"

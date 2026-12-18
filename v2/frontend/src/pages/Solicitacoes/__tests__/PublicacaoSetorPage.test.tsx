@@ -1451,5 +1451,10 @@ describe('PublicacaoSetorPage — quem só cria evento sem projeto', () => {
     expect(await screen.findByText(/Nenhum evento seu para publicar a partir de hoje/)).toBeInTheDocument();
     expect(screen.getByText(/Eventos sem projeto que você criou, a partir de hoje/)).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/do seu setor/);
+    // Antes de publicar só há o "Publicar": o que vem depois é dito como o que vem depois.
+    expect(document.body.textContent).toContain(
+      'Depois de publicado, você poderá atualizar, tirar só do Google (o evento fica no sistema) ou excluir (sai ' +
+        'dos dois).',
+    );
   });
 });

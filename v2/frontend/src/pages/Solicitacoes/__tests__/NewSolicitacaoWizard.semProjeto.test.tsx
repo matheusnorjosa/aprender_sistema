@@ -54,8 +54,8 @@ vi.mock('../../../api/lookup', () => ({
   lookupUsuarios: vi.fn().mockResolvedValue([]),
 }));
 vi.mock('../../../components/DateTimeRange', () => ({
-  default: ({ onChange }: { onChange?: (v: unknown) => void }) => (
-    <button type="button" data-testid="set-date" onClick={() => onChange?.({ date: '2099-08-01', start: '09:00', end: '11:00' })}>
+  default: ({ onChange, obrigatorio }: { onChange?: (v: unknown) => void; obrigatorio?: boolean }) => (
+    <button type="button" data-testid="set-date" data-obrigatorio={String(obrigatorio === true)} onClick={() => onChange?.({ date: '2099-08-01', start: '09:00', end: '11:00' })}>
       set-date
     </button>
   ),
@@ -247,6 +247,16 @@ describe('Nova Solicitação — tipo que não exige projeto', { timeout: 30000 
     ]);
   });
 
+  test('Setor, Data, Início e Fim são marcados como obrigatórios', async () => {
+    getMeMock.mockResolvedValue(pessoa([RELACIONAMENTO, COMERCIAL]));
+    await preencherSemProjeto();
+
+    const rotuloDoSetor = document.querySelector('label[for$="_gerencia"]');
+    expect(rotuloDoSetor).toHaveClass('ant-form-item-required');
+    // Data, Início e Fim: o horário pede a marca ao DateTimeRange (a marca em si é testada nele).
+    expect(screen.getByTestId('set-date')).toHaveAttribute('data-obrigatorio', 'true');
+  });
+
   test('a prévia de agenda confere quem cria (é o único participante)', async () => {
     await preencherSemProjeto();
 
@@ -408,7 +418,7 @@ describe('Nova Solicitação — os textos do evento sem projeto não falam de f
 
     expect(screen.getByText('Mesmo evento em outro turno ou dia (ex.: manhã e tarde).')).toBeInTheDocument();
     expect(screen.getByText('Outro evento: outro município ou outro dia.')).toBeInTheDocument();
-    expect(screen.getByText('Não aparece no título nem na descrição do evento no Google.')).toBeInTheDocument();
+    expect(screen.getByText('Fica só no sistema; não vai para o Google.')).toBeInTheDocument();
     expect(screen.queryByText(/formação/i)).not.toBeInTheDocument();
     expect(screen.queryByText('Aparece no título do evento no Google.')).not.toBeInTheDocument();
   });
@@ -427,7 +437,7 @@ describe('Nova Solicitação — os textos do evento sem projeto não falam de f
     await screen.findByTestId('cb-projeto');
     fireEvent.click(screen.getByTestId('cb-tipo'));
 
-    expect(await screen.findByText('Não aparece no título nem na descrição do evento no Google.')).toBeInTheDocument();
+    expect(await screen.findByText('Fica só no sistema; não vai para o Google.')).toBeInTheDocument();
     expect(screen.getByText('Mesmo evento em outro turno ou dia (ex.: manhã e tarde).')).toBeInTheDocument();
     expect(screen.getByText('Outro evento: outro município ou outro dia.')).toBeInTheDocument();
   });
@@ -680,7 +690,7 @@ describe('Nova Solicitação — o setor do evento sem projeto carrega antes de 
 
   test.each([
     [[RELACIONAMENTO], 'Este evento será do setor Relacionamento.'],
-    [[RELACIONAMENTO, COMERCIAL], 'Escolha o setor do evento.'],
+    [[RELACIONAMENTO, COMERCIAL], 'Escolha o setor.'],
   ])('tipo escolhido antes de o /me chegar: o setor é anunciado quando chega (%#)', async (lotacoes, texto) => {
     let chegar: (v: unknown) => void = () => undefined;
     getMeMock.mockReturnValue(new Promise((resolve) => { chegar = resolve; }));
@@ -688,7 +698,7 @@ describe('Nova Solicitação — o setor do evento sem projeto carrega antes de 
     await screen.findByTestId('cb-projeto');
     fireEvent.click(screen.getByTestId('cb-tipo'));
     const regiao = document.getElementById('aviso-do-tipo')!;
-    await waitFor(() => expect(regiao.textContent).toContain('saíram do formulário'), ESPERA);
+    await waitFor(() => expect(regiao.textContent).toContain('não tem projeto'), ESPERA);
     expect(regiao.textContent).not.toContain(texto);
 
     await act(async () => chegar(pessoa(lotacoes)));
@@ -909,7 +919,9 @@ describe('Nova Solicitação — o aviso de que a tela mudou ao escolher o tipo'
     fireEvent.click(screen.getByTestId('cb-tipo'));
 
     await waitFor(() => expect(avisos().textContent).toContain('Este evento será do setor Relacionamento.'), ESPERA);
-    expect(avisos().textContent).toContain('Projeto, Nº da formação, Formadores e Coordenador saíram do formulário');
+    expect(avisos().textContent).toContain(
+      'Este tipo de evento não tem projeto, por isso não pede Nº da formação, Formadores nem Coordenador.',
+    );
   });
 
   test('com vários setores, o aviso pede o setor', async () => {
@@ -918,7 +930,7 @@ describe('Nova Solicitação — o aviso de que a tela mudou ao escolher o tipo'
     await screen.findByTestId('cb-projeto');
     fireEvent.click(screen.getByTestId('cb-tipo'));
 
-    await waitFor(() => expect(avisos().textContent).toContain('Escolha o setor do evento.'), ESPERA);
+    await waitFor(() => expect(avisos().textContent).toContain('nem Coordenador. Escolha o setor.'), ESPERA);
   });
 
   test('voltar ao tipo com projeto: o aviso diz que os campos voltaram', async () => {

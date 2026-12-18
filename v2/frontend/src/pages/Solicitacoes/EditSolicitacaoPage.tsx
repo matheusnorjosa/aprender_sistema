@@ -42,6 +42,7 @@ import { useAcesso } from '../../contexts/AcessoContext';
 import { optionalText } from './optionalText';
 import { AJUDA_DO_COMBO, useTemParceiroDeCombo } from './combo';
 import {
+  AJUDA_DO_SEGMENTO_SEM_PROJETO,
   AVISO_SEM_COMPRA,
   MSG_NUMERO_DA_FORMACAO,
   MSG_PROJETO_EM_ESPERA,
@@ -1130,11 +1131,7 @@ export default function EditSolicitacaoPage(): JSX.Element {
             name="segmento"
             rules={[{ max: 100, message: 'Máximo 100 caracteres' }]}
             // O evento sem projeto tem título próprio: o servidor não manda o segmento para o título nem para a descrição.
-            extra={
-              semProjeto
-                ? 'Não aparece no título nem na descrição do evento no Google.'
-                : 'Aparece no título do evento no Google.'
-            }
+            extra={semProjeto ? AJUDA_DO_SEGMENTO_SEM_PROJETO : 'Aparece no título do evento no Google.'}
           >
             <Input
               placeholder="Ex: Fundamental I, Fundamental II"

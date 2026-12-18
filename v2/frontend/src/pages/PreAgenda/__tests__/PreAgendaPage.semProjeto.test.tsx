@@ -108,6 +108,20 @@ describe('PreAgendaPage — eventos sem projeto', () => {
     expect(within(screen.getByText('Crato').closest('tr') as HTMLElement).getByText('Projeto Teste')).toBeInTheDocument();
   });
 
+  test('a linha do evento sem projeto diz quem criou; a do evento com projeto, não', async () => {
+    mockListas({
+      SUPER: [row({ id: 1, municipio_nome: 'Crato', coordenador_nome: 'Bia Souza' })],
+      SEM_PROJETO: [
+        row({ id: 2, municipio_nome: 'Sobral', projeto_nome: null, gerencia_nome: 'Comercial', coordenador_nome: 'Ana Lima' }),
+      ],
+    });
+    render(<PreAgendaPage />);
+
+    const linha = (await screen.findByText('Sobral')).closest('tr') as HTMLElement;
+    expect(within(linha).getByText('Criado por Ana Lima')).toBeInTheDocument();
+    expect(screen.queryByText(/Bia Souza/)).not.toBeInTheDocument();
+  });
+
   test('o antigo sem projeto e sem setor segue com "-" (não é evento sem projeto)', async () => {
     mockListas({ NAO_SUPER: [row({ id: 3, municipio_nome: 'Iguatu', projeto_nome: null })] });
     render(<PreAgendaPage />);

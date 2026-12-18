@@ -222,7 +222,7 @@ describe('EditSolicitacaoPage — evento sem projeto', { timeout: 20000 }, () =>
     renderPage();
     await screen.findByDisplayValue('Comercial');
 
-    expect(screen.getByText('Não aparece no título nem na descrição do evento no Google.')).toBeInTheDocument();
+    expect(screen.getByText('Fica só no sistema; não vai para o Google.')).toBeInTheDocument();
     expect(screen.queryByText('Aparece no título do evento no Google.')).not.toBeInTheDocument();
   });
 

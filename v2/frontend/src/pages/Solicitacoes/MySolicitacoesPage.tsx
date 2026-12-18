@@ -22,6 +22,7 @@ import Typography from 'antd/es/typography';
 import message from 'antd/es/message';
 import Modal from 'antd/es/modal';
 import Grid from 'antd/es/grid';
+import theme from 'antd/es/theme';
 import type { TablePaginationConfig } from 'antd/es/table';
 // icons - direct imports for tree-shaking (Issue #425)
 import SearchOutlined from '@ant-design/icons/SearchOutlined';
@@ -295,6 +296,7 @@ export default function MySolicitacoesPage(): JSX.Element {
   const telas = Grid.useBreakpoint();
   const acoesCompactas = !telas.sm;
   const semColunaProjeto = !telas.md;
+  const { token } = theme.useToken();
   const listaRef = useRef<HTMLElement>(null);
 
   const [statusFilter, setStatusFilter] = useState<SolicitacaoStatus | ''>(''); // '' = Todas
@@ -444,8 +446,8 @@ export default function MySolicitacoesPage(): JSX.Element {
       dataIndex: 'projeto_nome',
       key: 'projeto',
       responsive: VISIVEL_A_PARTIR.md,
-      ellipsis: true,
-      render: (_, record) => rotuloDoProjeto(record),
+      // Quebra linha: cortado, o setor de "Sem projeto (setor)" sumia entre 1280 e 1440 px.
+      render: (_, record) => <Text className="min-w-0 max-w-full break-words">{rotuloDoProjeto(record)}</Text>,
     },
     {
       title: 'Tipo',
@@ -522,7 +524,9 @@ export default function MySolicitacoesPage(): JSX.Element {
           {record.acoes?.pode_publicar && abrePublicacao ? (
             <Link
               to="/solicitacoes/publicacao"
-              className="inline-flex min-h-10 items-center"
+              // Parece link e mostra o foco: o reset do AntD tira o contorno de `a:focus` (WCAG 2.4.7).
+              className="inline-flex min-h-10 items-center underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
+              style={{ color: token.colorLink }}
               aria-label={`Publicar no Google: ${nomeDoEvento(record)}`}
             >
               Publicar no Google
@@ -593,7 +597,7 @@ export default function MySolicitacoesPage(): JSX.Element {
         return <AcoesLinha compacto={acoesCompactas} alvo={nomeDoEvento(record)} acoes={acoes} />;
       },
     }] : []),
-  ], [abrePublicacao, acoesCompactas, semColunaProjeto, confirmarExclusao, navigate, podeAbrirEdicao, temAcoes, verMotivo]);
+  ], [abrePublicacao, acoesCompactas, semColunaProjeto, confirmarExclusao, navigate, podeAbrirEdicao, temAcoes, token.colorLink, verMotivo]);
 
   const filtrando = statusFilter !== '' || termoBuscado !== '';
 

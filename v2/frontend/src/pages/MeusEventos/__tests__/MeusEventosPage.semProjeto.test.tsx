@@ -83,6 +83,14 @@ describe('Meus Eventos — evento sem projeto', () => {
     expect(within(linha).getByText('Sem projeto (Comercial)')).toBeInTheDocument();
   });
 
+  test('a coluna Projeto quebra linha em vez de cortar o "Sem projeto (setor)"', async () => {
+    mostrar([evento({ gerencia_nome: 'Vidas' })]);
+    renderComo(['create_solicitation_without_project']);
+
+    const celula = (await screen.findByText('Sem projeto (Vidas)')).closest('td') as HTMLElement;
+    expect(celula).not.toHaveClass('ant-table-cell-ellipsis');
+  });
+
   test('o evento antigo sem projeto e sem setor segue com "-"', async () => {
     mostrar([evento({ gerencia_nome: null })]);
     renderComo(['create_solicitation']);
@@ -163,6 +171,16 @@ describe('Meus Eventos — publicar o próprio evento no Google', () => {
       expect(await screen.findByRole('link', { name: nomeDoLink })).toHaveAttribute('href', '/solicitacoes/publicacao');
     },
   );
+
+  test('o link parece link (sublinhado) e mostra o foco do teclado (WCAG 2.4.7)', async () => {
+    mostrar([evento({ acoes: PUBLICAVEL })]);
+    renderComo(['create_solicitation_without_project']);
+
+    const link = await screen.findByRole('link', { name: nomeDoLink });
+    // O reset do AntD tira o contorno de `a:focus`; a classe de `focus-visible` é mais forte.
+    expect(link).toHaveClass('underline', 'focus-visible:outline', 'focus-visible:outline-2');
+    expect(link.style.color).not.toBe('');
+  });
 
   test('no celular o link continua à vista, na coluna Status', async () => {
     mostrar([evento({ acoes: PUBLICAVEL })]);

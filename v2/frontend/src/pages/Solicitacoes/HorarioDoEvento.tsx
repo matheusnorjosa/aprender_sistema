@@ -435,6 +435,7 @@ export default function HorarioDoEvento({
           <div className="mb-6 min-w-0 md:col-span-2">
             <DateTimeRange
               layout="linha"
+              obrigatorio
               idPrefix={`${nomeDoForm}-`}
               erro={erroDoHorario}
               value={rangeValue}

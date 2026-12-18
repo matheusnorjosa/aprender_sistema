@@ -200,6 +200,9 @@ export function setorDoEvento(dados: Pick<FormDataType, 'gerencia'>, setores: re
   return setores.some((s) => s.id === dados.gerencia) ? dados.gerencia : null;
 }
 
+/** A ajuda do Segmento no evento sem projeto: o servidor não o manda para o título nem para a descrição. */
+export const AJUDA_DO_SEGMENTO_SEM_PROJETO = 'Fica só no sistema; não vai para o Google.';
+
 /** O que a tela diz quando o evento sem projeto não tem setor para ir. */
 export const MSG_ESCOLHA_O_SETOR = 'Escolha o setor do evento.';
 export const MSG_SEM_SETOR =
@@ -242,14 +245,14 @@ export function motivoDoSetor(setores: SetoresDoEvento, dados: Pick<FormDataType
 export function avisoDaTrocaDeTipo(paraSemProjeto: boolean, setores: SetoresDoEvento): string {
   if (!paraSemProjeto) return 'Projeto, Nº da formação, Formadores e Coordenador voltaram ao formulário.';
   const doSetor = avisoDoSetor(setores);
-  return `Tipo sem projeto: Projeto, Nº da formação, Formadores e Coordenador saíram do formulário.${doSetor ? ` ${doSetor}` : ''}`;
+  return `Este tipo de evento não tem projeto, por isso não pede Nº da formação, Formadores nem Coordenador.${doSetor ? ` ${doSetor}` : ''}`;
 }
 
 /** De qual setor é o evento sem projeto (ou que a pessoa escolhe); vazio enquanto não há setor a dizer. */
 export function avisoDoSetor(setores: SetoresDoEvento): string {
   const [unico] = setores.lista;
   if (setores.lista.length === 1 && unico) return `Este evento será do setor ${unico.rotulo}.`;
-  return setores.lista.length > 1 ? MSG_ESCOLHA_O_SETOR : '';
+  return setores.lista.length > 1 ? 'Escolha o setor.' : '';
 }
 
 /** Formadores que podem ser avaliados (função Formador sem a função Coordenador). */

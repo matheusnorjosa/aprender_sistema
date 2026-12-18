@@ -705,6 +705,10 @@ export default function PreAgendaPage(): JSX.Element {
             <div style={UMA_LINHA}>{formatFortaleza(record.inicio)}</div>
             <div style={UMA_LINHA} title={record.municipio_nome || undefined}>{record.municipio_nome || '-'}</div>
             <div style={UMA_LINHA} title={rotuloDoProjeto(record)}>{rotuloDoProjeto(record)}</div>
+            {/* Sem projeto não há formadores: quem criou é o responsável (o servidor o põe), e a linha diz quem é. */}
+            {etiquetaSemProjeto(record) && record.coordenador_nome && (
+              <Text type="secondary" className="break-words text-xs">Criado por {record.coordenador_nome}</Text>
+            )}
             <Tag color={tag.color} style={{ whiteSpace: 'normal', color: TEXTO_DA_TAG_GCAL[tag.color] }}>{tag.label}</Tag>
             {record.gcal_status === 'ERROR' && record.gcal_last_error && (
               <Text type="danger" style={{ color: COR_DO_MOTIVO_DO_ERRO, fontSize: 12, whiteSpace: 'normal', overflowWrap: 'anywhere' }}>

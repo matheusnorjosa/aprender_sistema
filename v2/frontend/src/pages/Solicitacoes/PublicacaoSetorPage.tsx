@@ -570,13 +570,21 @@ export default function PublicacaoSetorPage(): JSX.Element {
               {soOsProprios
                 ? 'Eventos sem projeto que você criou, a partir de hoje.'
                 : 'Eventos aprovados do seu setor, a partir de hoje.'}{' '}
-              Publique ou atualize cada um na agenda oficial da organização.{' '}
-              Tirar só do Google deixa o evento no sistema; Excluir tira dos dois lados
-              {excluiMarcando
-                ? `, ${excluiMarcando}, que sai do sistema e fica no Google Agenda com (CANCELADO) no título.`
-                : '.'}
-              {cancelarLigado &&
-                ' Cancelar evento, só no evento de formação, põe (CANCELADO) no título lá e deixa o evento nos dois lados.'}
+              {soOsProprios ? (
+                // Sem projeto não há evento de formação: nada das exceções do CON-08.
+                'Publique cada um na agenda oficial da organização. Depois de publicado, você poderá atualizar, ' +
+                'tirar só do Google (o evento fica no sistema) ou excluir (sai dos dois).'
+              ) : (
+                <>
+                  Publique ou atualize cada um na agenda oficial da organização.{' '}
+                  Tirar só do Google deixa o evento no sistema; Excluir tira dos dois lados
+                  {excluiMarcando
+                    ? `, ${excluiMarcando}, que sai do sistema e fica no Google Agenda com (CANCELADO) no título.`
+                    : '.'}
+                  {cancelarLigado &&
+                    ' Cancelar evento, só no evento de formação, põe (CANCELADO) no título lá e deixa o evento nos dois lados.'}
+                </>
+              )}
             </Text>
           </header>
         </Card>

@@ -292,7 +292,7 @@ describe('NewSolicitacaoWizard — vários eventos (PR 5)', { timeout: 30000 }, 
     // A região viva é atômica (role=alert): o "Evento 2 adicionado" de antes não é relido com o resumo.
     expect(resumo).not.toHaveTextContent('adicionado');
     const linhas = within(resumo).getAllByRole('button');
-    expect(linhas[0]).toHaveTextContent('Evento 1: Por favor selecione um município');
+    expect(linhas[0]).toHaveTextContent('Evento 1: Escolha o município.');
     expect(linhas.filter((l) => l.textContent.startsWith('Evento 2:')).length).toBeGreaterThan(1);
     expect(createSolicitacoesEmLoteMock).not.toHaveBeenCalled();
     // Os dois ficam marcados com texto (a cor não é o único sinal).

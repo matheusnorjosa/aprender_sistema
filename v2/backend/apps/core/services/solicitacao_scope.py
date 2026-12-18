@@ -133,7 +133,8 @@ def scope_solicitacoes(qs: QuerySet, user: Any) -> QuerySet:
     # #1656 Feature 2: Apoio de Coordenação com `publish_setor_solicitacao` enxerga
     # (para publicar/preview/resync/cancel) as solicitações APROVADAS das gerências onde é APOIO,
     # além das suas (estas em qualquer status, pois é dona). O ramo filtra `status="aprovado"` para
-    # não expor PII de eventos pendentes/reprovados de terceiros. PR 9: a gerência do evento é
+    # não expor PII de eventos pendentes/reprovados de terceiros (exceto na Grade Mensal da Superintendência, onde a
+    # equipe com acesso vê o pendente SUPER, por decisão do Projeto de 17/12/2026). PR 9: a gerência do evento é
     # `projeto.gerencia_id` (antes era o texto do setor do projeto). Soma-se ao da gestora (GERENTE
     # em A e APOIO em B publica em B). Tier de LEITURA apenas: `user_can_access_solicitacao` (edição)
     # NÃO muda. A guarda fica AQUI de propósito: este é o escopo de toda a API de solicitações (lista,
@@ -166,7 +167,8 @@ def scope_meus_eventos(qs: QuerySet, user: Any) -> QuerySet:
     )
     # GERENTE é o ramo de `scope_solicitacoes`; o de APOIO é o mesmo, sem a guarda de `publish_setor_solicitacao`.
     # Nomeado responsável sem poder (sem vínculo de COORDENADOR vigente na gerência do projeto, ou sem a capacidade
-    # de editar) só vê o APROVADO: o pendente e o reprovado são de quem tem a gerência.
+    # de editar) só vê o APROVADO: o pendente e o reprovado são de quem tem a gerência (exceto na Grade Mensal da
+    # Superintendência, onde a equipe com acesso vê o pendente SUPER, por decisão do Projeto de 17/12/2026).
     return qs.annotate(participa=Exists(participacao)).filter(
         q_das_proprias(user)
         | Q(coordenador=user, status="aprovado")

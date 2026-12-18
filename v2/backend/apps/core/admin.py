@@ -274,6 +274,28 @@ class SolicitacaoAdmin(admin.ModelAdmin):
     readonly_fields = ("created_at", "updated_at", "external_event_id", "projeto_2", "projeto_3")
     date_hierarchy = "inicio"
 
+    def save_model(self, request: HttpRequest, obj: Solicitacao, form: Any, change: bool) -> None:
+        """PA-05: o admin segue liberado (saída de emergência), mas mudar o `status` deixa registro.
+
+        `UPDATE`, não `APPROVE`/`REJECT`: esses contam como decisão de pessoa (trava do Excluir, contadores).
+        `imediato=True`: o admin roda dentro do atomic da requisição, então registro e mudança entram juntos.
+        """
+        from apps.core.services.audit import registrar_auditoria
+
+        super().save_model(request, obj, form, change)
+        if change and "status" in form.changed_data:
+            registrar_auditoria(
+                actor=request.user,
+                action=AuditLog.Action.UPDATE,
+                model_name="Solicitacao",
+                details={
+                    "solicitacao_id": obj.pk,
+                    "changed_fields": {"status": {"old": form.initial["status"], "new": obj.status}},
+                    "via": "django_admin",
+                },
+                imediato=True,
+            )
+
 
 class ParticipationAdmin(admin.ModelAdmin):
     list_display = ("solicitacao", "usuario", "role", "ch_horas", "created_at")

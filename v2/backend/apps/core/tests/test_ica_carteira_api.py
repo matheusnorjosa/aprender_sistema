@@ -470,8 +470,9 @@ def test_recusa_nao_grava_nem_no_registro_de_auditoria(cliente, par):
     _vinculo(par, valid_from=_dia(-10))
     antes = AuditLog.objects.count()
 
-    assert cliente.post(URL, _corpo(par), format="json").status_code == 400
+    resposta = cliente.post(URL, _corpo(par), format="json")
 
+    assert _recusa(resposta).startswith("Esse coordenador já tem este município e projeto na carteira (")
     assert (CarteiraVinculo.objects.count(), AuditLog.objects.count()) == (1, antes)
 
 
@@ -590,7 +591,10 @@ def test_vinculo_que_ainda_nao_comecou_se_anula(cliente, par):
 def test_encerrar_com_data_invalida_da_400(cliente, par, data):
     vinculo = _vinculo(par, valid_from=_dia(-10))
 
-    assert cliente.post(f"{URL}{vinculo.pk}/encerrar/", {"data": data}, format="json").status_code == 400
+    resposta = cliente.post(f"{URL}{vinculo.pk}/encerrar/", {"data": data}, format="json")
+
+    assert (resposta.status_code, resposta.json()["code"]) == (400, "INVALID")
+    assert resposta.json()["errors"]["data"][0].startswith("Formato de data inválido.")
     assert CarteiraVinculo.objects.get().valid_to is None
 
 

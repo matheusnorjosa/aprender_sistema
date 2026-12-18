@@ -636,6 +636,14 @@ Carga inicial dos 13 nomes de prod: comando
 |--------|----------|--------|-----------|-----------|
 | GET | `/api/audit-logs/` | ![Stable](https://img.shields.io/badge/-stable-green) | Listar AuditLog (read-only) | `CanAccessAuditLogs` (`manage_admin_registries` \| `operate_preagenda`) |
 
+### Rotas de máquina (ponte)
+
+Fora do RBAC de pessoas e do schema OpenAPI: abrem só com senha de máquina (`Authorization: Bearer ...`, mínimo de 32 caracteres); sessão não vale. Contrato: [`ponte-planilha.spec.md`](specs/backend/ponte-planilha.spec.md).
+
+| Método | Endpoint | Status | Descrição | Permissão |
+|--------|----------|--------|-----------|-----------|
+| GET | `/api/ponte/municipios-com-compra/` | ![Beta](https://img.shields.io/badge/-beta-yellow) | Municípios com compra válida, para o DFF e o FRV: `[{"Município", "UF"}]` por UF e nome, sem repetir; cabeçalho `X-Ponte-Resumo` com o total (FC-19) | senha `PONTE_DFF_TOKEN` (DFF) ou `PONTE_PLANILHA_TOKEN` (FRV); 404 sem nenhuma, 403 senha errada |
+
 ---
 
 ## 📊 Módulo DAT
@@ -1080,6 +1088,7 @@ Valores de produção — `REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]` (`v2/backen
 | `login` | 30/minute | `/auth/login/`, por IP |
 | `change_password` | 20/min | Troca de senha self-service |
 | `oauth` | 10/hour | `/api/oauth/google/start/` |
+| `ponte_municipios` | 60/hour | `/api/ponte/municipios-com-compra/`, por consumidor (e por IP, para senha errada) |
 
 **Por que estes valores (2026-10)**: `user` precisa caber as telas que se atualizam sozinhas — Pré-agenda
 (3 pedidos a cada 20 s), Aprovações (1 a cada 20 s) e Grade Mensal (2 a cada 30 s) somam ~960/h com as três

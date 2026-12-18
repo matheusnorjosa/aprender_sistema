@@ -121,7 +121,13 @@ def test_get_do_superusuario_traz_as_capacidades_e_as_travas(su, g):
     codenames = {c["codename"] for c in dados["capacidades_disponiveis"]}
     assert {"view_map_metrics", "approve_solicitation", "import_spreadsheet"} <= codenames
     agenda = {c["codename"] for c in dados["capacidades_disponiveis"] if c["mexe_na_agenda"]}
-    assert agenda == {"operate_preagenda", "run_daily_operations", "publish_setor_solicitacao"}
+    # Quem cria evento sem projeto publica o próprio no Google: a capacidade também avisa que mexe na agenda.
+    assert agenda == {
+        "operate_preagenda",
+        "run_daily_operations",
+        "publish_setor_solicitacao",
+        "create_solicitation_without_project",
+    }
     coord = next(i for i in dados["itens"] if i["papel_base"] == "COORDENADOR")
     apoio = next(i for i in dados["itens"] if i["papel_base"] == "APOIO")
     assert {"approve_solicitation", "access_integra", "import_spreadsheet", "publish_setor_solicitacao"} <= set(

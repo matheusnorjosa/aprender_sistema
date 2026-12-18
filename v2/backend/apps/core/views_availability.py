@@ -417,8 +417,13 @@ class AvailabilityCheckView(APIView):
     # global mas continua precisando do check para aprovações. Idem Coord
     # para fluxo de criação. Filtro fino (consulta própria vs outros) é
     # aplicado em runtime via `is_privileged_user`.
+    # Eventos sem projeto (17/12/2026): quem só tem `create_solicitation_without_project` entra para consultar a PRÓPRIA
+    # agenda (a regra de "outros" não muda: `can_check_availability_for_others` segue sem ela).
     permission_classes = [
-        HasPerm("view_all_availability") | HasPerm("create_solicitation") | HasPerm("approve_solicitation")
+        HasPerm("view_all_availability")
+        | HasPerm("create_solicitation")
+        | HasPerm("approve_solicitation")
+        | HasPerm("create_solicitation_without_project")
     ]
     throttle_scope = "availability_check"
 
@@ -579,8 +584,12 @@ class AvailabilityCheckManyView(APIView):
     # global mas continua precisando do check para aprovações. Idem Coord
     # para fluxo de criação. Filtro fino (consulta própria vs outros) é
     # aplicado em runtime via `is_privileged_user`.
+    # Eventos sem projeto (17/12/2026): só a PRÓPRIA agenda para quem tem apenas `create_solicitation_without_project`.
     permission_classes = [
-        HasPerm("view_all_availability") | HasPerm("create_solicitation") | HasPerm("approve_solicitation")
+        HasPerm("view_all_availability")
+        | HasPerm("create_solicitation")
+        | HasPerm("approve_solicitation")
+        | HasPerm("create_solicitation_without_project")
     ]
     throttle_scope = "availability_check"
 

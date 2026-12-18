@@ -51,7 +51,9 @@ Outros parâmetros são ignorados. A data é o dia do **início** do evento em `
 
 Entram **pendentes e aprovados**. Saem os **reprovados** e os **cancelados na agenda** (`cancelado_na_agenda`; o
 cancelado segue publicado no Google, por isso o filtro é explícito). A marca de histórico não filtra: a conferência
-de outubro/2026 precisa desses eventos.
+de outubro/2026 precisa desses eventos. Fica de fora o **evento sem projeto** (visita comercial e afins, 17/12/2026:
+`Solicitacao.gerencia` preenchida; [`evento-sem-projeto.spec.md`](./evento-sem-projeto.spec.md)), em todas as abas,
+inclusive "Outros": não é formação. O legado sem projeto (importadores) segue em "Outros".
 
 ## Em qual aba
 

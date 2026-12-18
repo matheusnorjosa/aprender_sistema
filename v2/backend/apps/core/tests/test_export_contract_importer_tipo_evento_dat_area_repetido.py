@@ -112,3 +112,18 @@ def test_comando_mostra_o_tipo_repetido_como_erro_do_comando(tmp_path):
 
     with pytest.raises(CommandError, match="tipo de evento repetido no cadastro"):
         call_command("import_export_contract", path=path, stdout=io.StringIO())
+
+
+@pytest.mark.parametrize("nome_na_carga", ["Visita comercial", "Visíta Comercial"])
+def test_cadastro_mestre_reconhece_o_tipo_que_nao_leva_projeto(tmp_path, nome_na_carga):
+    """Eventos sem projeto: quem fica fora do tipo sem projeto é a carga de EVENTOS. No cadastro mestre a linha é de um
+    tipo que já existe: não vira "novo" no ensaio nem tentativa de criar de novo (nome único) na gravação."""
+    TipoEvento.objects.create(nome="Visita comercial", cor="#111111", exige_projeto=False)
+    path = _write_export(tmp_path, {"tipo_evento": f"{TIPO_HEADER}\n{nome_na_carga},,#111111\n"})
+
+    seco = ExportContractImporter(path=path).run()["por_entidade"]["tipo_evento"]
+    r = ExportContractImporter(path=path, apply=True, allow=("tipo_evento",)).run()
+
+    assert (seco["would_skip_same"], seco["would_create"]) == (1, 0)
+    assert r["applied"]["tipo_evento"] == 0
+    assert TipoEvento.objects.count() == 1

@@ -27,6 +27,7 @@ from .rbac.helpers import separar_setores_e_funcoes
 from .rbac.policies import user_has_policy
 from .serializers import CurrentUserSerializer, MeContactUpdateSerializer
 from .services.audit import registrar_auditoria
+from .services.evento_sem_projeto import lotacoes
 from .services.rbac_permissions import get_user_functional_permissions
 
 
@@ -156,6 +157,7 @@ class CurrentUserView(APIView):
                 {"id": int, "rotulo": str, "papeis": list[str]}
             ],
             "setores_da_lotacao": list[str],  # Só exibição: gerências de todos os vínculos (EQUIPE inclusa)
+            "lotacoes": [{"id": int, "rotulo": str}],  # Os mesmos setores, com o id (eventos sem projeto, 17/12/2026)
             "is_superuser": bool,
             "is_superintendencia": bool,
             "can_approve_super": bool,  # Legado: = policy access_solicitation_approvals (DAT aprova: PR 10)
@@ -224,6 +226,7 @@ class CurrentUserView(APIView):
                 "funcoes": funcoes,
                 "gerencias": gerencias,
                 "setores_da_lotacao": _setores_da_lotacao(user),
+                "lotacoes": lotacoes(user),
                 "is_superuser": user.is_superuser,
                 "is_superintendencia": is_superintendencia,
                 "can_approve_super": can_approve_super,

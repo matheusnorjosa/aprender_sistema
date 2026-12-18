@@ -31,6 +31,7 @@ from typing import cast
 from apps.core.exceptions import ValidationAPIError
 from apps.core.models import Participation, Solicitacao, Usuario
 from apps.core.rbac.helpers import filtrar_formadores_avaliaveis
+from apps.core.services.evento_sem_projeto import sem_projeto
 
 MSG_INFORME = "Informe se você pretende avaliar o formador neste evento."
 MSG_NAO_SE_APLICA = (
@@ -59,7 +60,10 @@ def _erro(campo: str, mensagem: str) -> ValidationAPIError:
 
 
 def gerencia_pergunta(solicitacao: Solicitacao) -> bool:
-    """A gerência do projeto usa a pergunta? Sem projeto ou sem gerência: usa (nada a desligá-la)."""
+    """A gerência do projeto usa a pergunta? Sem projeto ou sem gerência: usa (nada a desligá-la). O evento de tipo sem
+    projeto (17/12/2026) não pergunta: só quem criou participa, e não há formador a avaliar."""
+    if sem_projeto(solicitacao):
+        return False
     gerencia = getattr(getattr(solicitacao, "projeto", None), "gerencia", None)
     return gerencia is None or bool(gerencia.pergunta_avaliar_formador)
 

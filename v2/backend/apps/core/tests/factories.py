@@ -225,6 +225,31 @@ def com_pacote_da_diretoria(user: Usuario) -> EquipeGerencia:
     return vinculo
 
 
+CAPACIDADE_EVENTO_SEM_PROJETO = "create_solicitation_without_project"
+
+
+def liga_evento_sem_projeto(gerencia: Gerencia, papel: str = "EQUIPE") -> None:
+    """Liga a capacidade de criar evento sem projeto à função padrão `papel` da gerência (a tela Funções, depois do deploy).
+
+    A capacidade nasce sem grupo e fora de todo pacote: só existe por esta ligação (e para o superusuário).
+    """
+    from apps.core.models import FuncaoSetor, PermissaoFuncional
+    from apps.core.services.rbac_permissions import bump_functional_permissions_cache_version
+
+    garantir_seed_rbac()
+    funcao = FuncaoSetor.objects.get(gerencia=gerencia, papel_base=papel, padrao=True)
+    funcao.capacidades.add(PermissaoFuncional.objects.get(codename=CAPACIDADE_EVENTO_SEM_PROJETO))
+    bump_functional_permissions_cache_version()
+
+
+def quem_cria_sem_projeto(gerencia: Gerencia, papel: str = "EQUIPE", **dados: Any) -> Usuario:
+    """Pessoa lotada em `gerencia` com `papel`, numa função que tem a capacidade de criar evento sem projeto."""
+    liga_evento_sem_projeto(gerencia, papel)
+    usuario = UsuarioFactory(**dados)
+    com_papel(usuario, papel, gerencia)
+    return usuario
+
+
 # Grupo de setor com capacidade → o vínculo que dá o mesmo poder pelo lugar (PR 12a). Em produção os
 # membros desses grupos têm esse vínculo (medição de 16/10); a factory espelha isso.
 PACOTE_DO_GRUPO_DE_SETOR = {

@@ -206,6 +206,10 @@ jobs:
           key: testmon-v1-${{ github.sha }}
           restore-keys: testmon-v1-
 
+      - name: "PROVA (não mergear): platformdirs diferente do mapa"
+        if: ${{ inputs.testmon_selecionar }}
+        run: pip install "platformdirs==4.15.1"
+
       # O testmon descarta o mapa inteiro quando a lista de pacotes instalados difere da gravada
       # (compara major.minor; nos types-* a data também conta). Dos 196 pacotes, 132 são dependências
       # transitivas sem versão fixa, e o PR instala o que saiu no PyPI depois da noturna: em 17/12 foi o

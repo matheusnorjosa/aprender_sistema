@@ -150,11 +150,13 @@ def test_dry_run_mostra_os_numeros_que_o_dono_precisa_ver(cenario):
     assert DATRegistro.objects.count() == 2  # os dois que já existiam; o dry-run não grava
 
 
-def test_ano_que_nao_aparece_nao_ganha_linha_de_zero(cenario):
+def test_sem_ano_aparece_sempre_mesmo_zerado_e_ano_ausente_nao_ganha_linha(cenario):
+    """Zero em "sem ano" é um número que Matheus precisa ver; ano que não tem compra sem registro não ganha linha."""
     _compra(cenario, "mun_a", "proj", 40, ano=2026)
     saida = _roda()
+    assert _numero(saida, "A criar em 2026") == 1
+    assert _numero(saida, "A criar sem ano") == 0
     assert "A criar em 2027" not in saida
-    assert "A criar sem ano" not in saida
 
 
 # --- --apply: criar ----------------------------------------------------------------------------------------

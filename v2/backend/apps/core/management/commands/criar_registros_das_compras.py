@@ -155,8 +155,9 @@ class Command(BaseCommand):
         escrever(f"Já existiam: {ja_existiam}")
         escrever(f"Vazios a preencher: {len(preencher)}")
         escrever(f"Município+projeto+ano sem registro: {len(criar)}")
-        for ano in sorted(por_ano, key=lambda a: (a is None, a or 0)):
-            escrever(f"A criar em {ano}: {por_ano[ano]}" if ano is not None else f"A criar sem ano: {por_ano[ano]}")
+        for ano in sorted(a for a in por_ano if a is not None):
+            escrever(f"A criar em {ano}: {por_ano[ano]}")
+        escrever(f"A criar sem ano: {por_ano[None]}")  # sempre: zero é um número que o dry-run precisa mostrar
         escrever(f"A gravar com soma 0: {sum(1 for t in a_gravar if t['soma'] == 0)}")
         escrever(f"A gravar com compra de lado vazio: {sum(1 for t in a_gravar if t['lado_vazio'])}")
         escrever(f"A gravar só com compras que não contam para códigos: {sum(1 for t in a_gravar if not t['conta'])}")

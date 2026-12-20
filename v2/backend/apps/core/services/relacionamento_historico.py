@@ -63,6 +63,16 @@ def _formacoes_por_ano(formacoes: list[Formacao]) -> list[dict[str, Any]]:
     return sorted(anos.values(), key=lambda a: _ano_decrescente(a["ano"]))
 
 
+def _titulo_da_formacao(formacao: Formacao) -> str:
+    """Com a situação só quando ela diz algo: a carga deixa tudo em "agendada", mesmo o que já aconteceu."""
+    partes = [f"Formação {formacao.numero_formacao}", formacao.plano.projeto.nome]
+    if formacao.realizada:
+        partes.append("Realizada")
+    elif formacao.status != "agendada" or (formacao.data_formacao and formacao.data_formacao >= timezone.localdate()):
+        partes.append(formacao.get_status_display())
+    return " · ".join(partes)
+
+
 def _linha_do_tempo(
     demandas: list[Demanda], compras: list[DATCompra], formacoes: list[Formacao], eventos: list[Solicitacao]
 ) -> list[dict[str, Any]]:
@@ -78,15 +88,7 @@ def _linha_do_tempo(
             itens.append((dia, "compra", c.pk, f"Compra de {nome_do_produto(c)}{sem_data}"))
     for f in formacoes:
         if f.data_formacao is not None:
-            situacao = "Realizada" if f.realizada else f.get_status_display()
-            itens.append(
-                (
-                    f.data_formacao,
-                    "formacao",
-                    f.pk,
-                    f"Formação {f.numero_formacao} · {f.plano.projeto.nome} · {situacao}",
-                )
-            )
+            itens.append((f.data_formacao, "formacao", f.pk, _titulo_da_formacao(f)))
     for e in eventos:
         # O dia de Fortaleza (RD-06): 01:30 UTC ainda é o dia anterior.
         itens.append((timezone.localtime(e.inicio).date(), "evento", e.pk, titulo_do_evento(e)))

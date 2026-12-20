@@ -17,7 +17,7 @@ import {
 } from '../../api/relacionamento';
 import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../components/ResponsiveTable';
 import { formatFortaleza } from '../../utils/datetime';
-import { dataBr, reais } from './comum';
+import { dataBr, hojeFortaleza, notaDasRealizadas, reais } from './comum';
 import { TagDaSituacao, TagDoTipo } from './pecas';
 
 const { Text } = Typography;
@@ -162,13 +162,13 @@ export function TabelaDeCompras({ compras, porAno }: { compras: CompraDoMunicipi
       className: 'tabular-nums',
       render: (_, c) => dataBr(c.data_compra),
     },
-    { title: 'Compra', key: 'tipo_compra', width: 160, responsive: VISIVEL_A_PARTIR.lg, render: (_, c) => c.tipo_compra ?? '—' },
-    { title: 'Kit de', key: 'tipo', width: 100, responsive: VISIVEL_A_PARTIR.lg, render: (_, c) => c.tipo ?? '—' },
+    { title: 'Compra', key: 'tipo_compra', width: 160, responsive: VISIVEL_A_PARTIR.xxl, render: (_, c) => c.tipo_compra ?? '—' },
+    { title: 'Kit de', key: 'tipo', width: 100, responsive: VISIVEL_A_PARTIR.xl, render: (_, c) => c.tipo ?? '—' },
     {
       title: 'Valor unitário',
       key: 'unitario',
       width: 130,
-      responsive: VISIVEL_A_PARTIR.lg,
+      responsive: VISIVEL_A_PARTIR.xxl,
       className: 'tabular-nums',
       render: (_, c) => reais(c.valor_unitario),
     },
@@ -228,7 +228,12 @@ export function TabelaDeFormacoes({
       key: 'situacao',
       width: 130,
       responsive: VISIVEL_A_PARTIR.sm,
-      render: (_, f) => (f.realizada ? 'Realizada' : SITUACAO_DA_FORMACAO[f.status]),
+      render: (_, f) => {
+        if (f.realizada) return 'Realizada';
+        // A carga deixa tudo em "agendada": só vale para a que tem data e ainda não passou.
+        const passouOuSemData = !f.data_formacao || f.data_formacao < hojeFortaleza();
+        return f.status === 'agendada' && passouOuSemData ? '—' : SITUACAO_DA_FORMACAO[f.status];
+      },
     },
     { title: 'Ano do plano', key: 'ano', width: 120, responsive: VISIVEL_A_PARTIR.md, render: (_, f) => ano(f.ano) },
     {
@@ -242,7 +247,7 @@ export function TabelaDeFormacoes({
       title: 'Carga horária',
       key: 'ch',
       width: 120,
-      responsive: VISIVEL_A_PARTIR.lg,
+      responsive: VISIVEL_A_PARTIR.xl,
       className: 'tabular-nums',
       render: (_, f) => `${Number(f.carga_horaria).toLocaleString('pt-BR')} h`,
     },
@@ -254,7 +259,8 @@ export function TabelaDeFormacoes({
         titulo="Formações por ano"
         linhas={porAno.map((a) => (
           <>
-            <strong>{ano(a.ano)}:</strong> {a.realizadas} de {plural(a.previstas, 'prevista', 'previstas')} realizadas
+            <strong>{ano(a.ano)}:</strong> {plural(a.previstas, 'formação', 'formações')} com data marcada
+            {notaDasRealizadas(a.realizadas)}
           </>
         ))}
       />

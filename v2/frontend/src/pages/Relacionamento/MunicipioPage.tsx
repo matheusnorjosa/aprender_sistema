@@ -12,7 +12,7 @@ import { FalhaAoCarregar } from '../../components/FalhaAoCarregar';
 import { useAcesso } from '../../contexts/AcessoContext';
 import { formatFortaleza } from '../../utils/datetime';
 import { LinhaDoTempo, TabelaDeCompras, TabelaDeDemandas, TabelaDeEventos, TabelaDeFormacoes } from './abasDoMunicipio';
-import { hojeFortaleza, useCarga } from './comum';
+import { hojeFortaleza, notaDasRealizadas, useCarga } from './comum';
 import DetalheDemanda from './DetalheDemanda';
 import { BotaoLink, Cabecalho } from './pecas';
 
@@ -35,8 +35,8 @@ function Indicadores({ historico }: { historico: HistoricoMunicipio }): JSX.Elem
     { rotulo: 'Anos com compra', valor: String(anosComCompra), nota: historico.compras.length === 1 ? '1 item comprado' : `${historico.compras.length} itens comprados` },
     {
       rotulo: `Formações em ${anoAtual}`,
-      valor: `${formacoes?.realizadas ?? 0} de ${formacoes?.previstas ?? 0}`,
-      nota: 'realizadas, das que têm data',
+      valor: String(formacoes?.previstas ?? 0),
+      nota: `com data marcada${notaDasRealizadas(formacoes?.realizadas ?? 0)}`,
     },
     {
       rotulo: 'Último evento',

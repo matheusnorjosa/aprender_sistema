@@ -9,7 +9,7 @@ aqui o que ela devolve, e o que nunca devolve.
 from __future__ import annotations
 
 import json
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from datetime import timezone as fuso
 from decimal import Decimal
 from typing import Any
@@ -17,6 +17,7 @@ from typing import Any
 from django.core.cache import cache
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 import pytest
@@ -357,7 +358,8 @@ def test_linha_do_tempo_mistura_os_quatro_do_mais_novo_ao_mais_antigo(api, munic
     assert titulos[("2026-03-10", "compra")] == "Compra de Kit do Professor"
     assert titulos[("2026-01-01", "compra")] == "Compra de Kit do Professor (sem data; ano de uso 2026)"
     assert titulos[("2026-04-05", "formacao")] == "Formação 1 · PROJETO A · Realizada"
-    assert titulos[("2026-06-01", "formacao")] == "Formação 2 · PROJETO A · Agendada"
+    # A data passou e ninguém marcou "realizada": não diz que ainda está agendada.
+    assert titulos[("2026-06-01", "formacao")] == "Formação 2 · PROJETO A"
     # a compra sem data e sem ano (Caderno) e a formação sem data não entram
     assert not any("Caderno" in t or "Formação 3" in t for t in titulos.values())
 
@@ -477,3 +479,21 @@ def test_consultas_nao_crescem_com_o_numero_de_linhas(leitor, municipio, autor):
     # Seis vezes mais linhas de cada tipo, as mesmas consultas: nenhuma por linha.
     assert len(com_12) == len(com_2)
     assert len(com_2) <= 12
+
+
+@pytest.mark.parametrize(
+    ("dias", "status", "titulo"),
+    [
+        (0, "agendada", "Formação 1 · PROJETO C · Agendada"),
+        (5, "agendada", "Formação 1 · PROJETO C · Agendada"),
+        (-1, "agendada", "Formação 1 · PROJETO C"),
+        (-1, "cancelada", "Formação 1 · PROJETO C · Cancelada"),
+    ],
+)
+def test_linha_do_tempo_so_diz_agendada_ate_o_dia(api, municipio, autor, dias, status, titulo):
+    plano = PlanoFormacoes.objects.create(
+        municipio=municipio, projeto=ProjetoFactory(nome="PROJETO C"), ano=2026, created_by=autor
+    )
+    dia = timezone.localdate() + timedelta(days=dias)
+    Formacao.objects.create(plano=plano, numero_formacao=1, data_formacao=dia, status=status)
+    assert [i["titulo"] for i in api.get(_url(municipio)).json()["linha_do_tempo"]] == [titulo]

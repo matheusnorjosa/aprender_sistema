@@ -3,7 +3,7 @@
  * eventos. API simulada (MSW) pelo contrato de `/api/relacionamento/municipios/{id}/`.
  */
 import '@ant-design/v5-patch-for-react-19'; // como o main.tsx: sem ele, os avisos do AntD não aparecem
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { Link, MemoryRouter, Route, Routes } from 'react-router';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import MunicipioPage from '../MunicipioPage';
 import { ComAcesso } from '../../../test/comAcesso';
 import { server } from '../../../test/mocks/server';
-import { URL_MUNICIPIOS, subirServidor } from './cenario';
+import { URL_MUNICIPIOS, historico, subirServidor } from './cenario';
 
 const LEITURA = ['access_demandas_municipio'];
 const RS = (valor: string): string => `R$\u00a0${valor}`;
@@ -37,6 +37,7 @@ function montar(id = 10, policies: readonly string[] = LEITURA): void {
           <Route path="/relacionamento/municipios/:id" element={<MunicipioPage />} />
           <Route path="/relacionamento/municipios" element={<p>Lista de municípios</p>} />
         </Routes>
+        <Link to="/relacionamento/municipios/11">Ir para o 11</Link>
       </ComAcesso>
     </MemoryRouter>,
   );
@@ -55,7 +56,7 @@ describe('MunicipioPage', () => {
     expect(textos(within(resumo).getAllByRole('listitem'))).toEqual([
       'Demandas em aberto1de 1 no total',
       'Anos com compra12 itens comprados',
-      'Formações em 20261 de 1realizadas, das que têm data',
+      'Formações em 20261com data marcada, 1 marcada como realizada',
       'Último evento10/12/2026Acompanhamento · Matemática 2',
     ]);
 
@@ -114,7 +115,9 @@ describe('MunicipioPage', () => {
     ]);
     const tabela = screen.getByRole('table');
     expect(within(tabela).getByText(NA_TELA('3.703,50'))).toBeInTheDocument();
-    expect(within(tabela).getByText(NA_TELA('1.234,50'))).toBeInTheDocument();
+    // O valor unitário fica no detalhe da linha (na linha só em tela bem larga, para o produto caber).
+    await user.click(within(tabela).getAllByRole('button', { name: /Expandir linha de compra de/ })[0]);
+    expect(await within(tabela).findByText(NA_TELA('1.234,50'))).toBeInTheDocument();
     expect(within(tabela).getByText('Caderno do aluno')).toBeInTheDocument();
     expect(within(tabela).getByText('Sem ano')).toBeInTheDocument();
   });
@@ -129,9 +132,10 @@ describe('MunicipioPage', () => {
 
     const tabela = await screen.findByRole('table');
     expect(within(tabela).getByText('Não agendada')).toBeInTheDocument();
+    expect(within(tabela).queryByText('Agendada')).not.toBeInTheDocument(); // não se contradiz na coluna Situação
     expect(within(tabela).getByText('05/04/2026')).toBeInTheDocument();
     const porAno = screen.getByRole('list', { name: 'Formações por ano' });
-    expect(textos(within(porAno).getAllByRole('listitem'))).toEqual(['2026: 1 de 1 prevista realizadas']);
+    expect(textos(within(porAno).getAllByRole('listitem'))).toEqual(['2026: 1 formação com data marcada, 1 marcada como realizada']);
   });
 
   test('eventos: data de Fortaleza, equipe e o aviso do registro antigo', async () => {
@@ -162,7 +166,7 @@ describe('MunicipioPage', () => {
     expect(textos(within(resumo).getAllByRole('listitem'))).toEqual([
       'Demandas em aberto0de 0 no total',
       'Anos com compra00 itens comprados',
-      'Formações em 20260 de 0realizadas, das que têm data',
+      'Formações em 20260com data marcada',
       'Último evento—nenhum evento aprovado até hoje',
     ]);
     await user.click(screen.getByRole('tab', { name: 'Compras (0)' }));
@@ -188,5 +192,54 @@ describe('MunicipioPage', () => {
     expect(screen.getByText('Carregando o histórico do município…')).toBeInTheDocument();
     await screen.findByRole('heading', { name: 'Sobral · CE' });
     expect(screen.queryByText('Carregando o histórico do município…')).not.toBeInTheDocument();
+  });
+
+  test('trocar de município: enquanto a resposta não chega, o histórico do anterior não fica na tela', async () => {
+    const user = userEvent.setup();
+    subirServidor();
+    let liberar = (): void => {};
+    const espera = new Promise<void>((ok) => {
+      liberar = ok;
+    });
+    montar();
+    await screen.findByRole('heading', { name: 'Sobral · CE' });
+    server.use(
+      http.get(`${URL_MUNICIPIOS}11/`, async () => {
+        await espera;
+        return HttpResponse.json(historico({ municipio: { id: 11, nome: 'Itagi', uf: 'BA', ativo: true } }));
+      }),
+    );
+
+    await user.click(screen.getByRole('link', { name: 'Ir para o 11' }));
+    expect(screen.queryByRole('heading', { name: 'Sobral · CE' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Linha do tempo' })).not.toBeInTheDocument();
+
+    liberar();
+    expect(await screen.findByRole('heading', { name: 'Itagi · BA' })).toBeInTheDocument();
+  });
+
+  test('formação que já passou sem marca de realizada: nem "Agendada" nem "0 realizadas"', async () => {
+    const user = userEvent.setup();
+    const base = historico();
+    const passada = { ...base.formacoes[0], status: 'agendada' as const, realizada: false };
+    const futura = { ...passada, numero_formacao: 3, data_formacao: '2026-12-15' }; // hoje ainda vale
+    server.use(
+      http.get(`${URL_MUNICIPIOS}10/`, () =>
+        HttpResponse.json({
+          ...base,
+          formacoes: [passada, futura],
+          formacoes_por_ano: [{ ano: 2026, previstas: 2, realizadas: 0 }],
+          linha_do_tempo: [],
+        }),
+      ),
+    );
+    montar();
+    await screen.findByRole('heading', { name: 'Sobral · CE' });
+    expect(screen.getByText('com data marcada')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: 'Formações (2)' }));
+    expect(await screen.findByText('2 formações com data marcada', { exact: false })).toBeInTheDocument();
+    expect(screen.queryByText(/realizada/i)).not.toBeInTheDocument();
+    expect(screen.getAllByText('Agendada')).toHaveLength(1);
   });
 });

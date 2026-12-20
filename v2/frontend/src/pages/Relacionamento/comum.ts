@@ -92,3 +92,7 @@ export function useCarga<T>(buscar: () => Promise<T>, inicial: T) {
 
   return { dados, setDados, erro, carregando, recarregar };
 }
+
+/** "Realizada" é marcada à mão e a carga não a traz: o zero não quer dizer que nada aconteceu, então não aparece. */
+export const notaDasRealizadas = (n: number): string =>
+  n === 0 ? '' : `, ${n} ${n === 1 ? 'marcada como realizada' : 'marcadas como realizadas'}`;

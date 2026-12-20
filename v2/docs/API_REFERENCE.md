@@ -177,7 +177,8 @@ pessoa que já está no Google, na gerência dela. As recusas do `perform_destro
 > **Responsável e perguntas (decisão do dono, 05/10/2026)** — detalhe em
 > [`solicitacao-approval.spec.md`](specs/backend/solicitacao-approval.spec.md):
 > - `coordenador` (id): sem valor, quem cria se tem a função Coordenador; senão **400** no campo.
->   Mesmo escopo de setor dos formadores. Recebe o convite do Google mesmo sem acompanhar.
+>   Mesmo escopo de setor dos formadores. Recebe o convite do Google mesmo sem acompanhar. Aceita o
+>   COORDENADOR ou o GERENTE vigente na gerência do projeto (o gerente, desde 17/12/2026); outro → **400**.
 > - `coordenador_acompanha` (bool): **obrigatório no POST** (ausente ou `null` → 400). Só com `true`
 >   a agenda do responsável é conferida; trocar para `true` com conflito → 400 `availability_conflict`.
 > - `pretende_avaliar_formador` (bool|null) e `formador_avaliado` (id|null): obrigatórios quando a
@@ -190,7 +191,7 @@ pessoa que já está no Google, na gerência dela. As recusas do `perform_destro
 > - `extra_participants.coord_acompanha_ids` (03/11/2026): coordenadores além do responsável. Cada um
 >   precisa do papel COORDENADOR vigente na gerência do projeto (quem cria com alcance global: em alguma
 >   gerência ativa), de conta ativa, sem repetir e sem repetir o responsável; fora disso, 400 no campo
->   `coord_acompanha_ids`. Gravados como `COORD_ACOMPANHA`, eles sempre ocupam a agenda (`ENFORCED_ROLES`).
+>   `coord_acompanha_ids` (o gerente da gerência vale só como responsável, não aqui). Gravados como `COORD_ACOMPANHA`, eles sempre ocupam a agenda (`ENFORCED_ROLES`).
 >   Na edição a lista é reconciliada, e chave ausente não mexe nela. `coord_acompanha_emails` com itens
 >   → 400 (coordenador só pelo cadastro).
 
@@ -867,6 +868,7 @@ Registro das rotas em `v2/backend/apps/core/urls.py` (paths `options-*`). **Não
 Desde 05/10/2026: `/api/lookup/projetos/` devolve `pergunta_avaliar_formador` por projeto (da gerência;
 `true` sem gerência); `/api/lookup/usuarios/` aceita vários papéis em `role` separados por vírgula
 (`?role=Formador,Coordenador`, OU) e devolve `avaliavel` (função Formador sem a função Coordenador).
+Desde 17/12/2026, `role=Coordenador` (a caixa do responsável) traz também o GERENTE vigente da gerência do projeto (com `projeto_id`, sempre o dessa gerência, também para o alcance global). Quem pede `Gerente` por conta própria recebe o de toda gerência só se tem alcance global; quem não tem recebe, com `projeto_id`, só o da gerência do projeto (nenhum, se não atua nela) e, sem ele, o das gerências onde atua.
 Desde 16/10/2026 (PR 9): `/api/lookup/projetos/` devolve também `responsavel_padrao` por projeto — `true` quando
 deixar o coordenador responsável vazio faz de quem busca a responsável (papel COORDENADOR vigente na gerência do
 projeto; global/privilegiado, em qualquer gerência), a mesma regra do `POST /api/solicitacoes/`.

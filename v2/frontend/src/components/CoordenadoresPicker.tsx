@@ -3,7 +3,7 @@
  *
  * Wrapper fino de UsuarioPicker: papel 'Coordenador', Tag roxa. Decisão do dono (03/11/2026): a
  * caixa aceita mais de um; a ordem é a de escolha e o 1º é o responsável (a tag dele diz "(responsável)"). Com `projetoId`, só quem
- * é coordenador na gerência do projeto (PR 9, P9-5); o backend aplica a mesma regra.
+ * é coordenador ou gerente na gerência do projeto (PR 9, P9-5; o gerente só vale como o 1º, o responsável, 17/12/2026); o backend aplica a mesma regra.
  */
 
 import { type JSX } from 'react';

@@ -468,12 +468,13 @@ class TestCoordenadorResponsavel:
         assert response.status_code == 400
         assert "coordenador" in _erros(response)
 
-    def test_gerente_nao_se_nomeia_responsavel_400(self, a_b):
+    def test_gerente_se_nomeia_responsavel_201(self, a_b):
+        """Decisão do Projeto, 17/12/2026: o gerente da gerência também pode ser o responsável (antes: 400)."""
         a, _ = a_b
         gerente = _pessoa(("GERENTE", a))
         response = _cria(gerente, _projeto(a), coordenador=gerente.id)
-        assert response.status_code == 400
-        assert "coordenador" in _erros(response)
+        assert response.status_code == 201, response.data
+        assert Solicitacao.objects.get(pk=response.data["id"]).coordenador_id == gerente.id
 
     def test_coordenadora_em_B_apoio_em_A_sem_informar_responsavel_400(self, a_b):
         """O padrão "quem cria" vale só para quem é COORDENADOR na gerência do projeto."""

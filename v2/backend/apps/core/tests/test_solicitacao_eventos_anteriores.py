@@ -396,10 +396,9 @@ def test_responsavel_que_ficou_de_fora_nao_passa_o_posto_a_outro_coordenador(mun
 
 
 def test_ativo_que_nao_e_coordenador_nao_vira_fora_do_setor(mundo):
-    """Gerente, Apoio e DAT estão em algum setor: a tela não pode dizer, com o nome deles, que "não são mais do setor".
+    """Apoio e DAT estão em algum setor: a tela não pode dizer, com o nome deles, que "não são mais do setor".
     Só quem não tem vínculo vigente em lugar nenhum saiu do setor; o inativo tem o motivo dele."""
     m = mundo
-    gerente = _pessoa("GERENTE", m["vidas"])
     apoio = _pessoa("APOIO", m["vidas"])
     dat = _pessoa(None, None)
     com_pacote_do_dat(dat)
@@ -407,7 +406,6 @@ def test_ativo_que_nao_e_coordenador_nao_vira_fora_do_setor(mundo):
     EquipeGerencia.objects.filter(usuario=saiu).update(ativo=False)
     inativo = _pessoa("COORDENADOR", m["vidas"], is_active=False)
     esperado = {
-        gerente: "nao_e_coordenador",
         apoio: "nao_e_coordenador",
         dat: "nao_e_coordenador",
         saiu: "fora_do_setor",
@@ -424,6 +422,36 @@ def test_ativo_que_nao_e_coordenador_nao_vira_fora_do_setor(mundo):
             e = por_evento[eventos[pessoa].id]
             assert e["coordenadores"] == []
             assert e["fora"] == [{"papel": "coordenador", "motivo": motivo, "nome": pessoa.get_full_name()}], quem
+
+
+def test_gerente_da_gerencia_do_projeto_volta_como_responsavel_e_so_como_responsavel(mundo):
+    """O salvar aceita o gerente da gerência do projeto como responsável (17/12/2026), não como coordenador a mais."""
+    m = mundo
+    gerente = _pessoa("GERENTE", m["vidas"])
+    como_responsavel = _evento(m, coordenador=gerente, inicio=_dias_atras(10))
+    como_extra = _evento(m, extras=[gerente], inicio=_dias_atras(11))
+    gerente_de_fora = _pessoa("GERENTE", m["fluir"])
+    de_outra_gerencia = _evento(m, coordenador=gerente_de_fora, inicio=_dias_atras(12))
+    consulta_global = _pessoa(None, None)
+    com_pacote_do_dat(consulta_global)
+
+    for quem in (m["coord"], consulta_global):
+        por_evento = {e["id"]: e for e in _get(quem, m).data["eventos"]}
+        e = por_evento[como_responsavel.id]
+        assert e["coordenadores"] == [{"id": gerente.id, "nome": gerente.get_full_name()}], quem
+        assert e["fora"] == []
+        assert e["quantidade_coordenadores"] == 1
+        e = por_evento[como_extra.id]
+        assert [c["id"] for c in e["coordenadores"]] == [m["coord"].id], quem
+        assert e["fora"] == [{"papel": "coordenador", "motivo": "nao_e_coordenador", "nome": gerente.get_full_name()}]
+        assert e["quantidade_coordenadores"] == 2
+
+    # o gerente de outra gerência não volta para quem tem escopo de gerência (o alcance global não filtra por gerência)
+    e = {x["id"]: x for x in _get(m["coord"], m).data["eventos"]}[de_outra_gerencia.id]
+    assert e["coordenadores"] == []
+    assert e["fora"] == [
+        {"papel": "coordenador", "motivo": "nao_e_coordenador", "nome": gerente_de_fora.get_full_name()}
+    ]
 
 
 def test_responsavel_vem_primeiro_e_sem_repetir(mundo):

@@ -24,6 +24,7 @@ from drf_spectacular.utils import extend_schema_field
 
 from apps.core.models import Participation, Solicitacao, Usuario
 from apps.core.pii import email_sem_cpf
+from apps.core.services.evento_sem_projeto import sem_projeto
 from apps.core.services.solicitacao_projetos import rotulo_dos_projetos
 
 # Os campos de `SolicitacaoSerializer` que a tela lê para Editar, Excluir e os motivos.
@@ -31,6 +32,7 @@ CAMPOS_DAS_ACOES = (
     "pode_excluir",
     "motivo_de_nao_excluir",
     "pode_tirar_do_google",
+    "pode_publicar",
     "exclui_marcando_cancelado",
     "pode_reenviar",
     "fluxo",
@@ -45,6 +47,7 @@ class AcoesDoEventoSerializer(serializers.Serializer):
     pode_excluir = serializers.BooleanField()
     motivo_de_nao_excluir = serializers.CharField(allow_null=True)
     pode_tirar_do_google = serializers.BooleanField()
+    pode_publicar = serializers.BooleanField()
     exclui_marcando_cancelado = serializers.BooleanField()
     pode_reenviar = serializers.BooleanField()
     fluxo = serializers.CharField()
@@ -68,6 +71,9 @@ class MeEventSerializer(serializers.ModelSerializer):
     # `coordenador_nome` das listas de solicitação. `str(Usuario)` = nome ou "Usuario #id", nunca o
     # login (CPF). Os extras vêm em `participantes` (papel COORD_ACOMPANHA).
     coordenador_nome = serializers.SerializerMethodField()
+    # Eventos sem projeto (17/12/2026): o setor do evento e a marca, para a lista mostrar o setor sem projeto.
+    gerencia_nome = serializers.CharField(source="gerencia.rotulo", read_only=True, allow_null=True)
+    sem_projeto = serializers.SerializerMethodField()
     # Por que a linha está na lista: "criei", "criei_participo", "responsavel", "participo" ou "setor".
     meu_papel = serializers.SerializerMethodField()
     # Só nas linhas que a pessoa criou ou em que é responsável; a view calcula a página inteira.
@@ -85,6 +91,8 @@ class MeEventSerializer(serializers.ModelSerializer):
             "municipio_nome",
             "projeto_nome",
             "tipo_evento_nome",
+            "gerencia_nome",
+            "sem_projeto",
             "local",
             "formadores",
             "participantes",
@@ -100,6 +108,9 @@ class MeEventSerializer(serializers.ModelSerializer):
             "motivo_reprovacao",
         ]
         read_only_fields = fields
+
+    def get_sem_projeto(self, obj: Solicitacao) -> bool:
+        return sem_projeto(obj)
 
     def get_meu_papel(self, obj: Solicitacao) -> str | None:
         request = cast("Request | None", self.context.get("request"))

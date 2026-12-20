@@ -590,6 +590,7 @@ class DATCompraAPITests(DATModuleAPITestCase):
             "quantidade": 100,
             "valor_unitario": "50.00",
             "ano_uso": 2025,
+            "data_compra": "2025-03-10",
         }
         response = self.client.post(url, data)
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)

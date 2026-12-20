@@ -756,6 +756,7 @@ const CASOS_DE_PARIDADE: readonly { ator: string; policies: readonly string[] }[
   { ator: 'EQUIPE no Relacionamento', policies: ['access_demandas_municipio', 'manage_demandas_municipio'] },
   { ator: 'Só as pendências de compras', policies: ['view_compras_pendencias'] },
   { ator: 'Só publicar na agenda', policies: ['publish_setor_solicitacao'] },
+  { ator: 'Só criar evento sem projeto', policies: ['create_solicitation_without_project'] },
 ];
 
 describe('AppSidebar — paridade com resumoDoMenu (tela de Usuários)', () => {

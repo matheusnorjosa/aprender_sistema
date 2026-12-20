@@ -33,6 +33,8 @@ export interface AcoesDoEvento {
   pode_excluir: boolean;
   motivo_de_nao_excluir: string | null;
   pode_tirar_do_google: boolean;
+  /** O Publicar daria certo agora: a lista leva à tela de publicação (eventos sem projeto: quem cria publica). */
+  pode_publicar?: boolean;
   exclui_marcando_cancelado: boolean;
   /** Reprovada por pessoa que quem lê pode corrigir e reenviar (a ação "Corrigir e reenviar"). */
   pode_reenviar: boolean;
@@ -46,6 +48,8 @@ export interface MeEvent {
   fim: string; // ISO 8601 datetime
   municipio_nome: string | null;
   projeto_nome: string | null;
+  /** Evento sem projeto (17/12/2026): o setor dele, que a lista mostra no lugar do projeto. */
+  gerencia_nome?: string | null;
   tipo_evento_nome: string | null;
   local: string;
   formadores: string[];

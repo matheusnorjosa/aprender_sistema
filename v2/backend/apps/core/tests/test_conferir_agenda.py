@@ -71,6 +71,7 @@ PROIBIDOS = (
 MOTIVOS_DE_LEITURA = (
     "horario_igual",
     "horario_diferente",
+    "atualizacao_pendente",
     "horario_nao_confiavel",
     "ausente_no_google",
     "cancelado_no_google",
@@ -357,6 +358,27 @@ def test_tudo_igual_sai_0_mesmo_com_o_informativo(ator):
     assert out.startswith("conferir_agenda: conferidos=2 ")
     assert _linha(out, "horario_igual") == f"horario_igual: 2 [s{a.id} s{b.id}]"
     assert _linha(out, "aprovado_futuro_sem_publicar").startswith(f"aprovado_futuro_sem_publicar: 1 [s{s.id}]")
+
+
+def test_evento_sem_projeto_e_conferido_como_os_outros(ator):
+    """Eventos sem projeto (17/12/2026): a conferência lê horário e Event ID, nunca o projeto; o evento do setor, sem
+    projeto, entra na contagem sem erro e sem vazar o nome do setor."""
+    from apps.core.tests.factories import GerenciaFactory, TipoEventoFactory
+
+    sem_projeto = _sol(
+        ator,
+        "g-sem-projeto",
+        projeto=None,
+        gerencia=GerenciaFactory(nome_setor="Setor Secreto"),
+        tipo_evento=TipoEventoFactory(nome="Visita comercial", exige_projeto=False),
+    )
+    com_projeto = _sol(ator, "g-com-projeto")
+    out, codigo = _rodar(ator, _google({"g-sem-projeto": _evento(sem_projeto), "g-com-projeto": _evento(com_projeto)}))
+
+    assert codigo == 0, out
+    assert out.startswith("conferir_agenda: conferidos=2 ")
+    assert _linha(out, "horario_igual") == f"horario_igual: 2 [{_ids(sem_projeto, com_projeto)}]"
+    assert "Setor Secreto" not in out
 
 
 @pytest.mark.parametrize(
@@ -769,3 +791,33 @@ def test_publicado_sem_event_id_so_conta_de_hoje_em_diante(ator):
 
     assert codigo == 1, out
     assert _linha(out, "publicado_sem_event_id") == f"publicado_sem_event_id: 1 [s{dentro.id}]"
+
+
+# --- evento editado no sistema que ainda espera o reenvio ao Google (#2350) ---
+
+
+def test_horario_diferente_com_atualizacao_pendente_so_informa_e_sai_0(ator):
+    s = _sol(ator, "g-a", gcal_atualizacao_pendente_em=AGORA)
+    out, codigo = _rodar(ator, _google({"g-a": _evento(s, start=_horario(s.inicio + timedelta(hours=1)))}))
+
+    assert codigo == 0, out
+    assert _linha(out, "atualizacao_pendente").startswith(f"atualizacao_pendente: 1 [s{s.id}]")
+    assert "informativo" in _linha(out, "atualizacao_pendente")
+    assert _contagem(out, "horario_diferente") == 0
+
+
+def test_horario_igual_com_atualizacao_pendente_continua_igual(ator):
+    s = _sol(ator, "g-a", gcal_atualizacao_pendente_em=AGORA)
+    out, codigo = _rodar(ator, _google({"g-a": _evento(s)}))
+
+    assert codigo == 0, out
+    assert _linha(out, "horario_igual") == f"horario_igual: 1 [s{s.id}]"
+    assert _contagem(out, "atualizacao_pendente") == 0
+
+
+def test_sem_atualizacao_pendente_horario_diferente_continua_diferenca(ator):
+    s = _sol(ator, "g-a")
+    out, codigo = _rodar(ator, _google({"g-a": _evento(s, start=_horario(s.inicio + timedelta(hours=1)))}))
+
+    assert codigo == 1, out
+    assert _linha(out, "horario_diferente") == f"horario_diferente: 1 [s{s.id}]"

@@ -46,6 +46,7 @@ from .permissions import HasPerm, IsOwnerOrPrivileged, PodeExcluirSolicitacao
 from .rbac.helpers import user_e_coordenador
 from .rbac.policies import (
     CanAccessSolicitationApprovals,
+    CanCreateSolicitationWithoutProject,
     CanPublishSetorSolicitacao,
     CanUseGcal,
     user_has_policy,
@@ -54,6 +55,8 @@ from .serializers import SolicitacaoSerializer
 from .serializers.campos import ListaComTeto
 from .services.availability_service import coordenador_ocupante
 from .services.choque_horario import CASO_ONLINE
+from .services.evento_sem_projeto import CAPACIDADE as CAPACIDADE_SEM_PROJETO
+from .services.evento_sem_projeto import MSG_SO_QUEM_CRIA, q_gerencia_do_evento_in, q_rotulo_do_setor, sem_projeto
 from .services.solicitacao_approval import (
     approve_solicitacao,
     batch_approve_solicitacoes,
@@ -66,14 +69,27 @@ from .services.solicitacao_exclusao import (
     esta_no_google,
     ids_ja_decididas,
     ids_so_reprovadas_antes,
+    motivo_da_decisao_agora,
     motivo_que_impede_excluir,
     tem_decisao_humana,
 )
 from .services.solicitacao_projetos import ids_dos_projetos, q_tem_projeto
-from .services.solicitacao_publish import MSG_LINHA_OCUPADA, cancel_from_gcal
+from .services.solicitacao_publish import (
+    MSG_LINHA_OCUPADA,
+    atualizacao_pendente_q,
+    cancel_from_gcal,
+)
 from .services.solicitacao_publish import cancelar_na_agenda as cancelar_na_agenda_service
+from .services.solicitacao_publish import (
+    conteudo_no_google,
+)
 from .services.solicitacao_publish import preview_gcal as preview_gcal_service
-from .services.solicitacao_publish import publish_to_gcal, remover_do_google_agora, resync_to_gcal
+from .services.solicitacao_publish import (
+    publicado_no_google,
+    publish_to_gcal,
+    remover_do_google_agora,
+    resync_to_gcal,
+)
 from .services.solicitacao_reenvio import reenviar_solicitacao
 from .services.solicitacao_scope import (
     can_publish_solicitacao,
@@ -218,10 +234,13 @@ def _rebaixar_se_mudou_campo_material(
     material mudado volta para `pendente`.
     NAO_SUPER e quem não está aprovada não mudam, salvo `sem_compra` (a edição levou o par a um sem
     compra; pedido do dono, 03/11/2026): aí o fluxo exige aprovação. Só troca o status: não toca no
-    Google Agenda. `PUBLISHED` e `PENDING` nem chegam aqui (o serializer recusa editar); a que pode estar
-    no Google (`ERROR`, ou com `external_event_id`) e iria para aprovação por falta de compra o
-    `perform_update` recusa antes de gravar. Devolve os campos que mudaram."""
+    Google Agenda. `PENDING` nem chega aqui (o serializer recusa editar). No evento que está no Google
+    (`publicado_no_google`) o `perform_update` desfaz a edição que o rebaixaria. Devolve os campos que
+    mudaram."""
     if solicitacao.status != "aprovado":
+        return []
+    # Evento sem projeto (17/12/2026): não há aprovação da Superintendência a refazer; ele segue aprovado.
+    if sem_projeto(solicitacao):
         return []
     if resolve_initial_status(projeto=solicitacao.projeto, sem_compra=sem_compra).status != "pendente":
         return []
@@ -402,6 +421,14 @@ class _BatchIdsSerializer(_ConfirmarAlertasSerializer):
                 "status", OpenApiTypes.STR, description="Filtrar por status (pendente/aprovado/reprovado)"
             ),
             OpenApiParameter(
+                "flow",
+                OpenApiTypes.STR,
+                description=(
+                    "Fluxo do projeto: `SUPER`, `NAO_SUPER` ou `SEM_PROJETO` (o evento de tipo sem projeto, do setor "
+                    "de quem criou; a 3ª lista da Pré-agenda). Aceita vários, separados por vírgula."
+                ),
+            ),
+            OpenApiParameter(
                 "mine",
                 OpenApiTypes.BOOL,
                 description="Se true, só as próprias: criadas por ele ou de que é o responsável onde coordena",
@@ -418,6 +445,14 @@ class _BatchIdsSerializer(_ConfirmarAlertasSerializer):
                 "publishable",
                 OpenApiTypes.BOOL,
                 description="Se true, retorna só as solicitações que o usuário pode publicar no Google Agenda",
+            ),
+            OpenApiParameter(
+                "atualizacao_pendente",
+                OpenApiTypes.BOOL,
+                description=(
+                    "Se true, retorna só os eventos no Google com edição ainda não enviada para lá (aprovados, não "
+                    "terminados e não cancelados na agenda)"
+                ),
             ),
         ],
         responses={200: SolicitacaoSerializer(many=True), **COMMON_ERROR_RESPONSES},
@@ -438,9 +473,15 @@ class _BatchIdsSerializer(_ConfirmarAlertasSerializer):
    `POST /api/solicitacoes/lote/` (1 a N eventos, tudo ou nada). Este endpoint cria um evento só.
 2. Backend valida disponibilidade (RD-01~08) de formadores, coordenadores além do responsável e do
    responsável que acompanha.
-3. Status inicial: `pendente` (SUPER, ou par sem compra) ou `aprovado` (NAO_SUPER) conforme PA-01.
+3. Status inicial: `pendente` (SUPER, ou par sem compra) ou `aprovado` (NAO_SUPER, ou o tipo sem projeto)
+   conforme PA-01 (o fluxo SUPER nunca auto-aprova).
 4. `coordenador` é o responsável (sem ele, quem cria, se coordena na gerência do projeto). Só ele
    ganha a linha COORDENADOR (convite do Google); quem cadastra para outra pessoa não.
+5. `projeto` é obrigatório quando o tipo de evento leva projeto. No tipo que não leva (`exige_projeto=false`
+   em `/api/lookup/tipos-evento/`; a formação nunca) o evento vai sem `projeto`, `projeto_2` e `projeto_3`,
+   com `gerencia` (o setor onde a função de quem cria tem a capacidade `create_solicitation_without_project`),
+   nasce `aprovado`, do setor de quem criou, e leva só quem criou. A capacidade exigida é a do tipo de cada
+   evento (`create_solicitation` ou `create_solicitation_without_project`; sem ela, 403).
 
 ## Exemplo curl
 ```bash
@@ -494,7 +535,9 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
     """
     ViewSet para Solicitações de Evento.
 
-    PA-01: Status sempre começa pendente.
+    PA-01: o fluxo SUPER nunca auto-aprova (nasce pendente). As auto-aprovações são as explícitas de
+    `resolve_initial_status`: a de projeto NAO_SUPER e, desde 17/12/2026, a do evento de tipo sem projeto
+    (`TipoEvento.exige_projeto=False`, do setor de quem criou; a formação sempre leva projeto).
     PA-02 (Adaptada): aprovar/reprovar exige a policy `access_solicitation_approvals`
     (CanAccessSolicitationApprovals) — GERENTE vigente na gerência SUPERINTENDENCIA
     (vínculo), o DAT ou o Controle pela capacidade `approve_solicitation` (pacote do
@@ -504,7 +547,10 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
     no AuditLog.
     Criar: capacidade `create_solicitation`, que vem do papel vigente COORDENADOR, GERENTE ou
     APOIO (`DIREITOS_PAPEL`, PR 8) ou do pacote ADMIN_OPERACIONAL (DAT); desde o PR 9, quem
-    cria pelo papel só cria em projeto da gerência onde atua (o DAT, em qualquer projeto).
+    cria pelo papel só cria em projeto da gerência onde atua (o DAT, em qualquer projeto). O evento de
+    tipo sem projeto pede `create_solicitation_without_project` (17/12/2026), no setor onde a função
+    de quem cria a tem. Editar: quem criou, a gestora do setor, o DAT e o superusuário (o Controle só
+    exclui). Publicar no Google: Controle, DAT, a Apoio do setor e, só no evento sem projeto, quem o criou.
     """
 
     queryset = Solicitacao.objects.select_related(
@@ -549,7 +595,9 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         if self.action in actions_with_custom_permissions:
             return super().get_permissions()
         if self.action in ("create", "lote"):
-            return [HasPerm("create_solicitation")()]
+            # Eventos sem projeto (17/12/2026): quem só tem a capacidade nova também entra; o serializer confere a
+            # capacidade do TIPO de cada evento (403 para o tipo que a pessoa não pode criar).
+            return [HasPerm("create_solicitation") | HasPerm(CAPACIDADE_SEM_PROJETO)]
         if self.action in ["update", "partial_update", "reenviar"]:
             return [IsOwnerOrPrivileged()]
         if self.action == "destroy":
@@ -573,6 +621,7 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
                     "projeto_2",
                     "projeto_3",
                     "projeto__projeto_geral",
+                    "gerencia",
                     "coordenador",
                     "formador_avaliado",
                 )
@@ -595,6 +644,7 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
                 "projeto_2",
                 "projeto_3",
                 "projeto__gerencia",
+                "gerencia",
                 "coordenador",
                 "formador_avaliado",
             ).prefetch_related("participations__usuario")
@@ -604,6 +654,10 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         # regra da guarda de objeto das 4 ações GCal — a lista nunca oferece o que elas recusam).
         if self.request.query_params.get("publishable") == "true":
             qs = scope_publishable_solicitacoes(qs, self.request.user)
+
+        # Edições que o Google ainda não mostra (11/12/2026): o que quem publica tem a enviar.
+        if self.request.query_params.get("atualizacao_pendente") == "true":
+            qs = qs.filter(atualizacao_pendente_q())
 
         # PR15: Filtros adicionais via query params
         sector = self.request.query_params.get("sector")
@@ -625,7 +679,15 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         # PR15: Filtro por fluxo do projeto. Aceita vários, separados por vírgula: a tela de Aprovações
         # pede `SUPER,NAO_SUPER` (o NAO_SUPER pendente é o sem compra; pedido do dono, 03/11/2026).
         if flow:
-            qs = qs.filter(projeto__fluxo__in=flow.split(","))
+            fluxos = flow.split(",")
+            if "SEM_PROJETO" in fluxos:
+                # Eventos sem projeto (17/12/2026): a 3ª lista da Pré-agenda. A marca é o setor próprio preenchido,
+                # nunca `projeto__isnull` (o legado sem projeto dos importadores não entra).
+                qs = qs.filter(
+                    Q(projeto__fluxo__in=[f for f in fluxos if f != "SEM_PROJETO"]) | Q(gerencia__isnull=False)
+                )
+            else:
+                qs = qs.filter(projeto__fluxo__in=fluxos)
 
         # Histórico da fila de Aprovações (Aprovadas e Reprovadas): o SUPER, ou o que teve decisão de pessoa
         # (o NAO_SUPER sem compra que foi para aprovação), sem o NAO_SUPER auto-aprovado (03/11/2026).
@@ -636,12 +698,15 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
             # #1164: filtra por SETOR REAL (projeto.gerencia.nome_setor), não por
             # substring no nome do projeto — que fazia um projeto Fluir chamado
             # "Vidas ..." aparecer indevidamente em ?sector=Vidas.
-            qs = qs.filter(projeto__gerencia__nome_setor__iexact=sector)
+            qs = qs.filter(
+                Q(projeto__gerencia__nome_setor__iexact=sector)
+                | Q(projeto__isnull=True, gerencia__nome_setor__iexact=sector)
+            )
 
         # PR A: filtro por gerência (id) — o mesmo do resumo GCal da PreAgenda
         # (`_apply_common_filters`), para lista e KPIs contarem o mesmo conjunto.
         if gerencia_id and gerencia_id.isdecimal():  # isdigit() aceita "²", que int() rejeita
-            qs = qs.filter(projeto__gerencia_id=int(gerencia_id))
+            qs = qs.filter(q_gerencia_do_evento_in({int(gerencia_id)}))
 
         if date_from:
             try:
@@ -670,11 +735,12 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
                 | Q(observacoes__icontains=q)
                 | Q(usuario__first_name__icontains=q)
                 | Q(usuario__last_name__icontains=q)
+                | q_rotulo_do_setor(q)
             )
 
         # DEF-30 (ART-20): a edição relê a linha travada e espera a task do Google que a trava (publicação,
-        # nova tentativa, cancelamento); a regra "não editar o que está publicado ou pendente" do serializer
-        # vê o que a task gravou, e o save da linha inteira não desfaz o PUBLISHED. Só editar: aprovar e
+        # nova tentativa, cancelamento); as regras de edição do serializer (PENDING, evento no Google)
+        # veem o que a task gravou, e o save da linha inteira não desfaz o PUBLISHED. Só editar: aprovar e
         # recusar são PATCH fora de transação, e o apagar tira do Google fora dela (e relê com trava no
         # `perform_destroy`). `of=self`: o select_related de FK opcional vira OUTER JOIN, e o FOR UPDATE
         # no lado nulo dá erro.
@@ -734,6 +800,11 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
             (coordenador responsável, `InitialStatusDecision`)
         """
         projeto = serializer.validated_data.get("projeto")
+        if serializer.validated_data.get("gerencia") is not None:
+            # Evento sem projeto (17/12/2026): só o serializer o deixa chegar aqui (tipo sem projeto, capacidade e setor
+            # conferidos). O setor é um onde a função de quem cria tem a capacidade (a restrita da Superintendência também) e
+            # o responsável é quem cria: não há projeto para o escopo, nem coordenador a resolver, nem compra.
+            return self.request.user, resolve_initial_status(projeto=None, sem_projeto=True)
         # PR 9: o projeto tem que ser de uma gerência onde quem cria tem papel G/C/A.
         self._assert_projeto_na_gerencia(projeto)
         self._assert_projeto_no_alcance_da_aprovadora(projeto)
@@ -742,6 +813,15 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         coordenador = self._resolver_coordenador_responsavel(serializer.validated_data.get("coordenador"), projeto)
         sem_compra = getattr(serializer, "par_sem_compra", False)
         return coordenador, resolve_initial_status(projeto=projeto, sem_compra=sem_compra)
+
+    def _so_quem_cria(self, extra_participants):
+        """Evento sem projeto (17/12/2026), 1ª versão: só quem cria participa. Formador ou coordenador escolhido (por id
+        ou e-mail) é 400 no campo `extra_participants`; listas vazias não pedem nada."""
+        if isinstance(extra_participants, dict) and any(
+            extra_participants.get(chave)
+            for chave in ("formador_ids", "formador_emails", "coord_acompanha_ids", "coord_acompanha_emails")
+        ):
+            raise serializers.ValidationError({"extra_participants": [MSG_SO_QUEM_CRIA]})
 
     def _gravar_evento(self, serializer, extra_participants, coordenador, initial_status):
         """Grava o evento e as Participation. Requer transação aberta (a checagem de agenda vem depois).
@@ -752,6 +832,8 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         from .services.avaliacao_formador import validar_avaliacao_formador
 
         # ASQ-002: status inicial decidido em camada de serviço (não no model.save()).
+        if serializer.validated_data.get("gerencia") is not None:
+            self._so_quem_cria(extra_participants)
         instance = serializer.save(usuario=self.request.user, status=initial_status.status, coordenador=coordenador)
 
         # PR15: Processar extra_participants
@@ -781,7 +863,15 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         `confirmados`: os choques de horário confirmados na criação (RD-01), em `details.alertas_confirmados`.
         """
         details: dict[str, Any] | None = None
-        if initial_status.reason == "sem_compra":
+        if initial_status.reason == "sem_projeto":
+            # Evento sem projeto (17/12/2026): nasce aprovado, do setor de quem criou; a marca fica no registro.
+            details = {
+                "solicitacao_id": instance.id,
+                "projeto_id": None,
+                "sem_projeto": True,
+                "gerencia_id": instance.gerencia_id,
+            }
+        elif initial_status.reason == "sem_compra":
             details = {"solicitacao_id": instance.id, "projeto_id": instance.projeto_id, "sem_compra": True}
         elif initial_status.status == "aprovado":
             details = {
@@ -952,8 +1042,7 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         PR15: Cria Participation entries baseado em extra_participants.
 
         IMPORTANTE: Mantemos o role original (FORMADOR, COORD_ACOMPANHA) mesmo para
-        guest emails, pois build_attendees_for_solicitacao só considera esses roles
-        ao montar a lista de participantes do Google Calendar.
+        guest emails: o formador sem conta continua formador do evento.
 
         Formato esperado:
         {
@@ -1032,6 +1121,12 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         "e seguiria confirmado lá. Tire o evento do Google antes de mudar para online."
     )
 
+    _MSG_VOLTARIA_PARA_APROVACAO = (
+        "Este evento está no Google Agenda e, com essa mudança, voltaria para aprovação. Nada foi salvo. Para "
+        "fazer a mudança, peça a quem publica (Controle ou DAT; no Fluir e na Gestão Escolar, também o Apoio de "
+        "Coordenação) que tire o evento só do Google e depois edite aqui."
+    )
+
     # DEF-30: teto da espera pela trava da linha (task do Google ou aprovação). Abaixo do statement_timeout
     # de produção (30 s), para a edição desistir com 400 "tente de novo", e não com o 500 do statement
     # cancelado, sem prender a thread do gunicorn enquanto o Google está lento.
@@ -1089,14 +1184,20 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         faz o mesmo em qualquer fluxo, e o AuditLog leva também `sem_compra` (pedido do dono, 03/11/2026).
         Aprovada que não volta porque o projeto de origem ou o de destino saiu do SUPER depois da
         aprovação (troca de fluxo) fica marcada: o AuditLog leva `editada_com_fluxo_nao_super`.
+
+        Evento que está no Google (`publicado_no_google`; 11/12/2026): a edição não escreve lá. Se ela
+        deixaria o evento fora de `aprovado`, é desfeita inteira (400); se muda algo que o Google mostra,
+        grava `gcal_atualizacao_pendente_em`, e quem publica envia pelo Atualizar no Google.
         """
         from django.db import transaction
 
-        from .models import Usuario
+        from .models import Participation, Usuario
         from .services.avaliacao_formador import pergunta_se_aplica, validar_avaliacao_formador
         from .services.solicitacao_availability import enforce_solicitacao_availability
 
         instance = serializer.instance
+        if sem_projeto(instance):
+            self._so_quem_cria(self.request.data.get("extra_participants", {}))
 
         # Mover para outro projeto: ele tem que ser de uma gerência onde quem edita tem papel G/C/A
         # (PR 9) e, para a aprovadora, do alcance dela (regra do dono, 30/09). O EditSolicitacaoPage
@@ -1160,6 +1261,9 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         }
 
         materiais_antes = _campos_materiais(instance, old_formador_ids, old_coord_ids)
+        # O que o Google mostra hoje, lido antes do save, para saber se a edição muda alguma coisa lá.
+        no_google = publicado_no_google(instance)
+        google_antes = conteudo_no_google(instance) if no_google else None
         # Trava de exclusão: a edição que parte de uma SUPER `aprovado` deixa a prova no AuditLog,
         # com ou sem APPROVE (carga antiga, admin Django, data-fix) e mesmo se ela sair do SUPER.
         aprovada_como_super = instance.status == "aprovado" and getattr(instance.projeto, "fluxo", None) == "SUPER"
@@ -1208,8 +1312,24 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
             if instance.coordenador_id != coordenador_antigo_id:
                 self._trocar_convite_do_responsavel(instance, coordenador_antigo_id)
             self._assert_responsavel_fora_dos_extras(instance)
+            # A planilha pôs muita gente da equipe também como CONVIDADO: quem sai do evento perde essa
+            # linha, senão segue convidado no Google (11/12/2026).
+            saiu = (old_formador_ids | old_coord_ids | {coordenador_antigo_id or instance.usuario_id}) - (
+                _ids_no_papel(instance, "FORMADOR")
+                | _ids_no_papel(instance, "COORD_ACOMPANHA")
+                | {instance.coordenador_id or instance.usuario_id}
+            )
+            convites = Participation.objects.filter(solicitacao=instance, role="CONVIDADO", usuario_id__in=saiu)
+            convidados_removidos = sorted(convites.values_list("usuario_id", flat=True))
+            convites.delete()
 
             campos_reaprovacao = _rebaixar_se_mudou_campo_material(instance, materiais_antes, sem_compra=sem_compra)
+            # Guarda de raiz: no Google, o evento não pode deixar de estar aprovado por uma edição, porque o
+            # sync APAGA de lá a linha não aprovada que tem o id. Antes da agenda, para não pedir a confirmação
+            # de um choque numa edição que será recusada. O choque online novo, que rebaixa mais abaixo, é
+            # recusado por `_recusar_choque_online_no_google`. A linha que já não estava aprovada segue editável.
+            if no_google and old_data["status"] == "aprovado" and instance.status != "aprovado":
+                raise serializers.ValidationError({"non_field_errors": [self._MSG_VOLTARIA_PARA_APROVACAO]})
 
             validar_avaliacao_formador(
                 instance,
@@ -1235,6 +1355,10 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
             # decide" (PA-02); gravado fora, um insert que falhasse deixaria a edição sem registro.
             # Coleta dados novos após save
             instance.refresh_from_db()
+
+            if no_google and conteudo_no_google(instance) != google_antes:
+                instance.gcal_atualizacao_pendente_em = timezone.now()
+                instance.save(update_fields=["gcal_atualizacao_pendente_em"])
 
             # Captura formadores e coordenadores além do responsável novos
             new_formador_ids = _ids_no_papel(instance, "FORMADOR")
@@ -1267,6 +1391,8 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
             changed_fields = {
                 k: {"old": old_data[k], "new": new_data[k]} for k in old_data if old_data[k] != new_data[k]
             }
+            if convidados_removidos:
+                changed_fields["convidados_removidos"] = {"old": convidados_removidos, "new": []}
 
             # Se houver alterações, registra no AuditLog
             if changed_fields or guarda.confirmados_agora:
@@ -1506,6 +1632,7 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
             "projeto_2_nome": instance.projeto_2.nome if instance.projeto_2 else None,
             "projeto_3_id": instance.projeto_3_id,
             "projeto_3_nome": instance.projeto_3.nome if instance.projeto_3 else None,
+            "gerencia_id": instance.gerencia_id,
             "tipo_evento_id": instance.tipo_evento_id,
             "inicio": instance.inicio.isoformat() if instance.inicio else None,
             "fim": instance.fim.isoformat() if instance.fim else None,
@@ -1527,14 +1654,20 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
             # alguém publicou e cancelou depois da checagem: o título pode estar sem a marca, então recusa.
             # Depois do remover, PENDING só pode ser um Cancelar concorrente, que acharia o título já marcado.
             # Desvincular antes daria a janela em que um Publicar adotaria o `asv2{id}` e tiraria a marca.
-            atual = (
-                Solicitacao.objects.select_for_update()
-                .filter(pk=instance.pk)
-                .values_list("gcal_status", "external_event_id", "cancelado_na_agenda")
-                .first()
-            )
-            aceita_marcada = no_google and atual is not None and atual[2]
-            if atual is not None and not aceita_marcada and (atual[0] != "NONE" or atual[1]):
+            atual = Solicitacao.objects.select_for_update().filter(pk=instance.pk).first()
+            if atual is None:
+                # Outro Excluir apagou a linha desde a checagem: nada a apagar e nada a auditar de novo (C-3).
+                return aviso
+            # A decisão de outra pessoa pode ter commitado entre a checagem do começo (sem trava) e esta trava: sem reler
+            # aqui, a aprovada ou reprovada era apagada junto com o registro da decisão (C1, auditoria de 08/12/2026).
+            # Com o evento no Google, `remover_do_google_agora` já releu a decisão sob a trava ANTES de chamar o Google.
+            # ponytail: só a decisão que chega depois dele cai aqui, e a recusa deixa a linha decidida e fora do Google
+            # (Publicar refaz, salvo linha cancelada na agenda ou evento passado).
+            motivo_decisao = motivo_da_decisao_agora(atual)
+            if motivo_decisao:
+                raise ValidationError({"detail": motivo_decisao})
+            aceita_marcada = no_google and atual.cancelado_na_agenda
+            if not aceita_marcada and (atual.gcal_status != "NONE" or atual.external_event_id):
                 raise ValidationError(
                     {
                         "detail": "O evento mudou no Google Agenda enquanto você excluía (alguém publicou ou "
@@ -1714,8 +1847,8 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         """`get_object()` + guarda de OBJETO por gerência (#1656 Feature 2; PR 9).
 
         Global (`use_gcal`: Controle/Super) publica qualquer evento; Apoio só evento
-        de gerência onde ela é APOIO, inclusive o próprio. Fora do escopo → 404
-        (indistinguível de inexistente, alinhado ao get_object).
+        de gerência onde ela é APOIO, inclusive o próprio; quem criou o evento sem projeto, o próprio. Fora do escopo
+        → 404 (indistinguível de inexistente, alinhado ao get_object).
         """
         solicitacao = self.get_object()
         if not can_publish_solicitacao(self.request.user, solicitacao):
@@ -1732,11 +1865,17 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         # (Apoio de Coordenação), escopado por gerência via `scope_solicitacoes`.
         # PR B1 (decisão 5): OU a policy de aprovação — a prévia é leitura e a tela de
         # Aprovações a oferece; publicar continua exigindo `use_gcal` ou a gerência.
-        permission_classes=[CanUseGcal | CanPublishSetorSolicitacao | CanAccessSolicitationApprovals],
+        permission_classes=[
+            CanUseGcal
+            | CanPublishSetorSolicitacao
+            | CanCreateSolicitationWithoutProject
+            | CanAccessSolicitationApprovals
+        ],
         url_path="preview-gcal",
     )
     def preview_gcal(self, request, pk=None):
-        """Preview do payload GCal sem publicar (`use_gcal`, Apoio da gerência do evento, ou aprovadora)."""
+        """Preview do payload GCal sem publicar (`use_gcal`, Apoio da gerência do evento, quem criou o evento sem
+        projeto, ou aprovadora)."""
         # A aprovadora enxerga toda solicitação (visão global da policy); a guarda de
         # publicabilidade por gerência só vale para quem chega pelas vias de publicação.
         if user_has_policy(request.user, "access_solicitation_approvals"):
@@ -1764,12 +1903,14 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         methods=["post"],
         # Issue #1233 (Epic 4.2.a): operações GCal usam Policy `use_gcal`
         # (Controle + Super). #1656 Feature 2: OU `publish_setor_solicitacao`
-        # (Apoio de Coordenação), escopado por gerência via `scope_solicitacoes`.
-        permission_classes=[CanUseGcal | CanPublishSetorSolicitacao],
+        # (Apoio de Coordenação), escopado por gerência via `scope_solicitacoes`. Eventos sem projeto (17/12/2026): OU
+        # a capacidade de criá-los, que só passa a porta: o objeto é de quem criou (`can_publish_solicitacao`).
+        permission_classes=[CanUseGcal | CanPublishSetorSolicitacao | CanCreateSolicitationWithoutProject],
         url_path="publish",
     )
     def publish(self, request, pk=None):
-        """Publica solicitação no Google Calendar via Celery (`use_gcal`, ou Apoio da gerência do evento)."""
+        """Publica solicitação no Google Calendar via Celery (`use_gcal`, Apoio da gerência do evento, ou quem criou o
+        evento sem projeto)."""
         solicitacao = self._get_publishable_solicitacao()
         dry_run = request.data.get("dry_run", False)
         apply_blocked = request.data.get("apply_blocked", False)
@@ -1797,15 +1938,17 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         methods=["post"],
         # Issue #1233 (Epic 4.2.a): operações GCal usam Policy `use_gcal`
         # (Controle + Super). #1656 Feature 2: OU `publish_setor_solicitacao`
-        # (Apoio de Coordenação), escopado por gerência via `scope_solicitacoes`.
-        permission_classes=[CanUseGcal | CanPublishSetorSolicitacao],
+        # (Apoio de Coordenação), escopado por gerência via `scope_solicitacoes`. Eventos sem projeto (17/12/2026): OU
+        # a capacidade de criá-los, que só passa a porta: o objeto é de quem criou (`can_publish_solicitacao`).
+        permission_classes=[CanUseGcal | CanPublishSetorSolicitacao | CanCreateSolicitationWithoutProject],
         url_path="resync-gcal",
     )
     def resync_gcal(self, request, pk=None):
         """
         Republicar solicitação no Google Calendar (força UPDATE) - Fase 4.
 
-        Permissão: `use_gcal` (global) ou `publish_setor_solicitacao` (gerência do evento)
+        Permissão: `use_gcal` (global), `publish_setor_solicitacao` (gerência do evento) ou quem criou o evento sem
+        projeto (`create_solicitation_without_project`, só o próprio)
         Returns: 202 Accepted (processamento assíncrono)
         """
         solicitacao = self._get_publishable_solicitacao()
@@ -1831,15 +1974,17 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         methods=["post"],
         # Issue #1233 (Epic 4.2.a): operações GCal usam Policy `use_gcal`
         # (Controle + Super). #1656 Feature 2: OU `publish_setor_solicitacao`
-        # (Apoio de Coordenação), escopado por gerência via `scope_solicitacoes`.
-        permission_classes=[CanUseGcal | CanPublishSetorSolicitacao],
+        # (Apoio de Coordenação), escopado por gerência via `scope_solicitacoes`. Eventos sem projeto (17/12/2026): OU
+        # a capacidade de criá-los, que só passa a porta: o objeto é de quem criou (`can_publish_solicitacao`).
+        permission_classes=[CanUseGcal | CanPublishSetorSolicitacao | CanCreateSolicitationWithoutProject],
         url_path="cancel-gcal",
     )
     def cancel_gcal(self, request, pk=None):
         """
         Cancelar evento no Google Calendar e limpar campos - Fase 4.
 
-        Permissão: `use_gcal` (global) ou `publish_setor_solicitacao` (gerência do evento)
+        Permissão: `use_gcal` (global), `publish_setor_solicitacao` (gerência do evento) ou quem criou o evento sem
+        projeto (`create_solicitation_without_project`, só o próprio)
         Returns: 202 Accepted (processamento assíncrono)
         """
         solicitacao = self._get_publishable_solicitacao()
@@ -1864,7 +2009,7 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         detail=True,
         methods=["post"],
         # CON-08: o mesmo gate do cancel-gcal (quem tira do Google cancela na agenda); nenhum poder novo.
-        permission_classes=[CanUseGcal | CanPublishSetorSolicitacao],
+        permission_classes=[CanUseGcal | CanPublishSetorSolicitacao | CanCreateSolicitationWithoutProject],
         url_path="cancelar-na-agenda",
     )
     def cancelar_na_agenda(self, request, pk=None):
@@ -1872,7 +2017,8 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         Cancelar na agenda um evento de formação: o título no Google ganha "(CANCELADO) " (CON-08).
 
         O evento fica no Google; a linha nunca mais é publicada, reenviada nem tirada de lá.
-        Permissão: `use_gcal` (global) ou `publish_setor_solicitacao` (gerência do evento).
+        Permissão: `use_gcal` (global), `publish_setor_solicitacao` (gerência do evento) ou quem criou o evento sem
+        projeto (`create_solicitation_without_project`, só o próprio).
         Com a chave `CON08_CANCELAR_NA_AGENDA` desligada (o padrão), o serviço recusa com 409
         `cancelar_na_agenda_desligado`, sem gravar nada.
         Returns: 202 Accepted (processamento assíncrono)
@@ -2020,7 +2166,8 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         description=(
             f"Cria de 1 a {MAX_EVENTOS_LOTE} eventos numa transação só: tudo ou nada. Cada item de "
             "`eventos` é o mesmo payload do POST de 1 evento, com as mesmas regras por evento (escopo do "
-            "projeto, compra, perguntas obrigatórias, PA-01/PA-04 e RD-01..08). Os eventos do lote se "
+            "projeto (obrigatório quando o tipo leva projeto; o tipo sem projeto vai com `gerencia` e nasce aprovado), "
+            "compra, perguntas obrigatórias, PA-01/PA-04 e RD-01..08). Os eventos do lote se "
             "enxergam na checagem de agenda mesmo pendentes: a mesma pessoa em dois deles no mesmo horário "
             "(ou sem o intervalo de deslocamento) é erro. Qualquer erro → 400 `lote_invalido`, nada é "
             "criado e `errors.itens[]` traz `{indice, code, detail}` por evento com problema, mais "

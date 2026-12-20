@@ -3,7 +3,7 @@
  *
  * Sem o lado, a compra lançada pela tela conta 0 códigos. O campo é obrigatório na criação e, na
  * edição, só quando a compra já tem lado (P#32: a carga antiga sem lado continua editável). O PATCH
- * leva o lado, mas não a marca "conta para códigos", que fica fora da tela. O lado aparece na
+ * leva o lado e a marca "conta para códigos" (FC-05, ver ComprasPage.contaParaCodigos.test.tsx). O lado aparece na
  * linha expandida da lista, sem coluna nova.
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -41,6 +41,7 @@ vi.mock('../../../api/datModule', () => ({
   getMunicipiosOptions: vi.fn().mockResolvedValue([{ id: 20, nome: 'Fortaleza', uf: 'CE' }]),
   getProjetosOptions: vi.fn().mockResolvedValue([{ id: 10, nome: 'NOVO LENDO 1' }]),
   getProdutosOptions: vi.fn().mockResolvedValue([]),
+  getSugestaoTipoCompra: vi.fn().mockResolvedValue({ tipo_compra: 'primeira' }),
 }));
 
 import ComprasPage from '../ComprasPage';
@@ -77,6 +78,14 @@ async function escolher(dialogo: HTMLElement, rotulo: string, opcao: string): Pr
   fireEvent.click(await screen.findByTitle(opcao));
 }
 
+// Data da compra: obrigatória ao criar. Digita 10/03/2026 no DatePicker (DD/MM/YYYY) e confirma com Enter.
+function digitarData(dialogo: HTMLElement, rotulo: string): void {
+  const campo = within(dialogo).getByLabelText(rotulo);
+  fireEvent.mouseDown(campo);
+  fireEvent.change(campo, { target: { value: '10/03/2026' } });
+  fireEvent.keyDown(campo, { key: 'Enter', code: 'Enter', keyCode: 13 });
+}
+
 function ultimoPayload(): Record<string, unknown> {
   const chamadas = vi.mocked(updateCompra).mock.calls;
   return chamadas[chamadas.length - 1][1];
@@ -105,7 +114,7 @@ describe('Nova Compra: Kit de', () => {
     await escolher(dialogo, 'Município', 'Fortaleza - CE');
     fireEvent.change(within(dialogo).getByRole('spinbutton', { name: 'Quantidade' }), { target: { value: '20' } });
     await escolher(dialogo, 'Ano de Uso', String(new Date().getFullYear()));
-    fireEvent.change(within(dialogo).getByRole('spinbutton', { name: 'Valor Unitário (R$)' }), { target: { value: '5' } });
+    digitarData(dialogo, 'Data Compra');
     await escolher(dialogo, 'Tipo de Compra', 'Primeira compra');
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Salvar' }));
 
@@ -115,7 +124,7 @@ describe('Nova Compra: Kit de', () => {
 });
 
 describe('Editar Compra: Kit de', () => {
-  test('a compra com lado mostra o lado e o PATCH o leva, sem a marca de códigos', async () => {
+  test('a compra com lado mostra o lado e o PATCH o leva, junto com a marca de códigos', async () => {
     renderPagina();
     const dialogo = await abrirEdicao('Livro do Aluno · Fortaleza - CE');
     expect(within(within(dialogo).getByLabelText('Kit de').closest('.ant-select') as HTMLElement).getByText('Aluno'))
@@ -125,7 +134,7 @@ describe('Editar Compra: Kit de', () => {
     await waitFor(() => expect(updateCompra).toHaveBeenCalledTimes(1));
     const payload = ultimoPayload();
     expect(payload.tipo).toBe('Aluno');
-    expect(payload).not.toHaveProperty('conta_para_codigos');
+    expect(payload.conta_para_codigos).toBe(true);
   });
 
   test('a compra antiga sem lado salva sem pedir o lado', async () => {

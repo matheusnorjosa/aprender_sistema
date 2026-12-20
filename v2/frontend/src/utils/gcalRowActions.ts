@@ -27,6 +27,7 @@
  */
 import type { GCalStatus, Solicitacao } from '../types';
 import { formatFortaleza } from './datetime';
+import { etiquetaSemProjeto } from './semProjeto';
 
 export type GcalRowAction = 'publicar' | 'tentar' | 'atualizar' | 'remover' | 'cancelar';
 
@@ -160,6 +161,15 @@ export function estaNoGoogle(row: Pick<Solicitacao, 'gcal_status' | 'external_ev
 }
 
 /**
+ * O `publicado_no_google` do backend (11/12/2026): o evento está no Google, e a edição dele se envia depois pelo
+ * Atualizar na agenda. PUBLISHED, ou ERROR com o id de lá. Não é o `estaNoGoogle` da exclusão, que conta o ERROR
+ * sem id.
+ */
+export function publicadoNoGoogle(row: Pick<Solicitacao, 'gcal_status' | 'external_event_id'>): boolean {
+  return row.gcal_status === 'PUBLISHED' || (row.gcal_status === 'ERROR' && Boolean(row.external_event_id));
+}
+
+/**
  * Linha marcada em ERROR cujo Cancelar não terminou, com a chave CON08_CANCELAR_NA_AGENDA desligada: na linha
  * marcada, `exclui_marcando_cancelado: false` é a decisão do servidor de que o Excluir não marca (chave desligada e
  * sem Cancelar confirmado). O título lá pode não ter "(CANCELADO)", e o servidor a trata como não cancelada: o
@@ -182,12 +192,15 @@ export function excluirMarcaCancelado(row: Partial<Pick<Solicitacao, 'exclui_mar
   return row.exclui_marcando_cancelado === true;
 }
 
-type EventoDaExclusao = Pick<Solicitacao, 'inicio' | 'municipio_nome' | 'projeto_nome'>;
+type EventoDaExclusao = Pick<Solicitacao, 'inicio' | 'municipio_nome' | 'projeto_nome' | 'gerencia_nome'>;
 
-/** O evento nas confirmações de excluir: "10/05/2026 09:00 · Crato · Vidas Em Rede". */
+/**
+ * O evento nas confirmações de excluir: "10/05/2026 09:00 · Crato · Vidas Em Rede". O evento sem projeto diz o setor
+ * ("Sem projeto (Relacionamento)"); o antigo, sem projeto e sem setor, "sem projeto".
+ */
 export function resumoDoEvento(row: EventoDaExclusao): string {
   const quando = formatFortaleza(row.inicio, 'DD/MM/YYYY HH:mm');
-  return `${quando} · ${row.municipio_nome || 'sem município'} · ${row.projeto_nome || 'sem projeto'}`;
+  return `${quando} · ${row.municipio_nome || 'sem município'} · ${row.projeto_nome || etiquetaSemProjeto(row) || 'sem projeto'}`;
 }
 
 /**

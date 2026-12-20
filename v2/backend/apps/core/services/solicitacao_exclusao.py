@@ -84,27 +84,11 @@ def ids_so_reprovadas_antes(decididas: Collection[int]) -> set[int]:
     return set(ids) - {int(sol_id) for sol_id in aprovadas}
 
 
-def motivo_que_impede_excluir(
-    sol: Any, *, ja_decidida: bool, pode_tirar_do_google: bool, so_reprovada_antes: bool = False
-) -> str | None:
-    """Por que `sol` não se exclui (texto do 400), ou None. Na ordem em que o `perform_destroy` recusa.
+def motivo_por_decisao(sol: Any, *, ja_decidida: bool, so_reprovada_antes: bool = False) -> str | None:
+    """Só a parte da DECISÃO das recusas: SUPER fora de `pendente` e "já decidida" (texto do 400), ou None.
 
-    `ja_decidida`: `sol.pk in ids_ja_decididas(...)`. `pode_tirar_do_google`: `can_publish_solicitacao` de
-    quem exclui (só conta se o evento está no Google, e a exclusão o tira de lá). `so_reprovada_antes`:
-    `sol.pk in ids_so_reprovadas_antes(...)`, só muda o texto da pendente decidida.
+    É o que `motivo_que_impede_excluir` aplica nessa posição e o que o `perform_destroy` relê sob a trava.
     """
-    if sol.publicado_fora_do_sistema:
-        return (
-            "Este evento está no Google Agenda pela planilha e o sistema não o adotou: "
-            "excluir aqui deixaria o evento no Google. Ajuste no Google, ou peça a adoção."
-        )
-    # M10-03 (#1625): PENDING = task Celery de sincronização já enfileirada;
-    # excluir nessa janela deixa a task operar sobre um registro removido.
-    if sol.gcal_status == "PENDING":
-        return (
-            "Não é possível excluir enquanto a sincronização com o Google Calendar está "
-            "em andamento. Aguarde a conclusão."
-        )
     projeto_fluxo = sol.projeto.fluxo if sol.projeto else None
     if projeto_fluxo == "SUPER" and sol.status != "pendente":
         return (
@@ -129,6 +113,44 @@ def motivo_que_impede_excluir(
                 "fale com a administração do sistema."
             )
         return f"Esta solicitação já foi aprovada e não pode ser excluída. {saida}"
+    return None
+
+
+def motivo_da_decisao_agora(sol: Any) -> str | None:
+    """`motivo_por_decisao` com a decisão lida do banco neste instante. Chamar com a linha já TRAVADA
+    (`select_for_update`): uma aprovação ou reprovação que commitou depois da checagem sem trava aparece aqui."""
+    ja_decidida = sol.pk in ids_ja_decididas([sol.pk])
+    return motivo_por_decisao(
+        sol,
+        ja_decidida=ja_decidida,
+        so_reprovada_antes=ja_decidida and sol.status == "pendente" and sol.pk in ids_so_reprovadas_antes([sol.pk]),
+    )
+
+
+def motivo_que_impede_excluir(
+    sol: Any, *, ja_decidida: bool, pode_tirar_do_google: bool, so_reprovada_antes: bool = False
+) -> str | None:
+    """Por que `sol` não se exclui (texto do 400), ou None. Na ordem em que o `perform_destroy` recusa.
+
+    `ja_decidida`: `sol.pk in ids_ja_decididas(...)`. `pode_tirar_do_google`: `can_publish_solicitacao` de
+    quem exclui (só conta se o evento está no Google, e a exclusão o tira de lá). `so_reprovada_antes`:
+    `sol.pk in ids_so_reprovadas_antes(...)`, só muda o texto da pendente decidida.
+    """
+    if sol.publicado_fora_do_sistema:
+        return (
+            "Este evento está no Google Agenda pela planilha e o sistema não o adotou: "
+            "excluir aqui deixaria o evento no Google. Ajuste no Google, ou peça a adoção."
+        )
+    # M10-03 (#1625): PENDING = task Celery de sincronização já enfileirada;
+    # excluir nessa janela deixa a task operar sobre um registro removido.
+    if sol.gcal_status == "PENDING":
+        return (
+            "Não é possível excluir enquanto a sincronização com o Google Calendar está "
+            "em andamento. Aguarde a conclusão."
+        )
+    motivo = motivo_por_decisao(sol, ja_decidida=ja_decidida, so_reprovada_antes=so_reprovada_antes)
+    if motivo:
+        return motivo
     if esta_no_google(sol) and not pode_tirar_do_google:
         # D25: exclui dos dois lados o Controle e o DAT (Pré-agenda) ou o Apoio que publica (Publicar na agenda;
         # desde 14/12/2026, Fluir e Gestão Escolar). Com a chave

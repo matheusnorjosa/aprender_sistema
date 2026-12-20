@@ -163,6 +163,24 @@ describe('PreAgendaPage — Excluir (G27)', () => {
     sucesso.mockRestore();
   });
 
+  test('evento sem projeto: o botão e a confirmação dizem o setor, não "sem projeto" nem "-"', async () => {
+    const confirmar = vi.spyOn(Modal, 'confirm').mockImplementation(() => ({ destroy: vi.fn(), update: vi.fn() }));
+    mockRows([row({ id: 11, municipio_nome: 'Sobral', projeto_nome: null, gerencia_nome: 'Relacionamento' })]);
+    renderComo(DAT);
+    const botao = within(await linha('Sobral')).getByLabelText(EXCLUIR);
+    expect(botao).toHaveAttribute('aria-label', 'Excluir evento: 05/11/2099 09:00 · Sobral · Sem projeto (Relacionamento)');
+    expect(within(await linha('Sobral')).getByLabelText(/^Remover do Google Agenda:/)).toHaveAttribute(
+      'aria-label',
+      'Remover do Google Agenda: 05/11/2099 09:00 · Sobral · Sem projeto (Relacionamento)',
+    );
+    fireEvent.click(botao);
+    const config = confirmar.mock.calls[0]![0];
+    confirmar.mockRestore();
+    expect(config.content).toBe(
+      '05/11/2099 09:00 · Sobral · Sem projeto (Relacionamento). Ele sai do sistema e do Google Agenda. Não dá para desfazer.',
+    );
+  });
+
   test('o evento que não está no Google: a confirmação não fala do Google', async () => {
     const confirmar = vi.spyOn(Modal, 'confirm').mockImplementation(() => ({ destroy: vi.fn(), update: vi.fn() }));
     mockRows([row({ id: 5, municipio_nome: 'Aracati', gcal_status: 'NONE', external_event_id: null })]);

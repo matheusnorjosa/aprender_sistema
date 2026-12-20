@@ -515,7 +515,8 @@ task Celery operaria sobre um registro já removido. Aguarde a conclusão da sin
 
 **Permissão**: `CanUseGcal` (policy `use_gcal` = `{operate_preagenda, approve_solicitation}`,
 entrada `use_gcal` de `ACCESS_POLICIES` em `apps/core/rbac/policies.py`) **ou** `CanPublishSetorSolicitacao`
-(a Apoio de Coordenação com setor vigente, `publish_setor_solicitacao`; `views_solicitacao.py`). *(Corrigido em 2026-07-24: a classe `IsControleOrSuper`
+(a Apoio de Coordenação com setor vigente, `publish_setor_solicitacao`) **ou** `CanCreateSolicitationWithoutProject`
+(quem criou o evento sem projeto, só o próprio; `views_solicitacao.py`). *(Corrigido em 2026-07-24: a classe `IsControleOrSuper`
 não existe no codebase.)*
 
 **Fluxo**:
@@ -554,7 +555,8 @@ curl -X POST http://localhost:8002/api/solicitacoes/123/resync-gcal/ \
 
 **Permissão**: `CanUseGcal` (policy `use_gcal` = `{operate_preagenda, approve_solicitation}`,
 entrada `use_gcal` de `ACCESS_POLICIES` em `apps/core/rbac/policies.py`) **ou** `CanPublishSetorSolicitacao`
-(a Apoio de Coordenação com setor vigente, `publish_setor_solicitacao`; `views_solicitacao.py`). *(Corrigido em 2026-07-24: a classe `IsControleOrSuper`
+(a Apoio de Coordenação com setor vigente, `publish_setor_solicitacao`) **ou** `CanCreateSolicitationWithoutProject`
+(quem criou o evento sem projeto, só o próprio; `views_solicitacao.py`). *(Corrigido em 2026-07-24: a classe `IsControleOrSuper`
 não existe no codebase.)*
 
 **Fluxo**:
@@ -591,7 +593,7 @@ curl -X POST http://localhost:8002/api/solicitacoes/123/cancel-gcal/ \
 
 **Descrição** (CON-08 B, 23/11/2026): cancelar na agenda um evento de formação (Presencial, Online ou Workshop). O título no Google ganha `(CANCELADO) ` na frente e nada mais muda; o evento fica lá. Os convidados recebem o aviso de evento atualizado, com o título novo, quando `GCAL_SEND_UPDATES` não é `none` (desde 16/12/2026; antes o aviso era sempre desligado). A linha passa a `cancelado_na_agenda` já no pedido e, com a marca, não se publica, reenvia, tira do Google nem edita. Pela tela não há desfazer; com a chave ligada, só a tarefa tira a marca, quando o Event ID adotado não é achado e nenhum Cancelar anterior terminou (ver o fluxo abaixo e o item "A tarefa" da [`gcal.spec.md`](specs/backend/gcal.spec.md)). Com a chave desligada, a linha marcada sem Cancelar confirmado sai do Google pelo Tirar ou pelo Excluir, e a marca sai junto (item "A chave" da mesma spec).
 
-**Permissão**: a mesma do `cancel-gcal` (`CanUseGcal` ou `CanPublishSetorSolicitacao`, com a guarda de objeto por gerência).
+**Permissão**: a mesma do `cancel-gcal` (`CanUseGcal`, `CanPublishSetorSolicitacao` ou `CanCreateSolicitationWithoutProject`, com a guarda de objeto).
 
 **Chave**: só com `CON08_CANCELAR_NA_AGENDA=1` no ambiente do `web` e do `worker`. Desligada (o padrão), responde 409 `cancelar_na_agenda_desligado`, as telas não mostram o botão e o Excluir de evento de formação tira o evento do Google, como antes do CON-08 B. Como ligar e desligar: [`deploy.spec.md`](specs/infra/deploy.spec.md), «Chave do CON-08 B».
 
@@ -696,11 +698,11 @@ outcome = cancel_solicitacao(solicitacao)
 
 ### UI: Publicar na agenda (Apoio de Coordenação, #1656)
 
-**Arquivo**: `v2/frontend/src/pages/Solicitacoes/PublicacaoSetorPage.tsx`, rota `/solicitacoes/publicacao`. O gate é a policy `publish_setor_solicitacao`, a mesma da API; `use_gcal` não abre esta página, e a Apoio continua sem acesso à Pré-agenda.
+**Arquivo**: `v2/frontend/src/pages/Solicitacoes/PublicacaoSetorPage.tsx`, rota `/solicitacoes/publicacao`. O gate é a policy `publish_setor_solicitacao` ou `create_solicitation_without_project` (quem cria evento sem projeto publica os próprios; a lista só traz o que ela pode publicar); `use_gcal` não abre esta página, e a Apoio continua sem acesso à Pré-agenda.
 
 Fluxo da Apoio de Coordenação:
 
-1. **Menu**: *Solicitações → Publicar na agenda*. O item só aparece para quem tem `publish_setor_solicitacao`.
+1. **Menu**: *Solicitações → Publicar na agenda*. O item só aparece para quem tem `publish_setor_solicitacao` ou `create_solicitation_without_project`. Meus Eventos e a edição do evento levam para cá pelo link *Publicar no Google* quando o evento tem `pode_publicar`.
 2. **Conectar uma vez**: no card "Integração Google Calendar", *Conectar conta Google* abre o OAuth com `return_to=/solicitacoes/publicacao`. A conexão é da **própria** conta corporativa dela. Na volta, a página mostra o resultado (`?google=connected` ou `?google=error&reason=…`), limpa a URL e relê o status. O card não oferece escolha de calendário, porque os eventos vão para o calendário oficial da organização, e não mostra a expiração do access token (o refresh token o renova sozinho).
 3. **Publicar**: a tabela lista os eventos **aprovados do setor dela, a partir de hoje** (data de Fortaleza), 20 por página: `GET /api/solicitacoes/?status=aprovado&publishable=true&date_from=…&ordering=inicio`. Cada ação pede confirmação antes de chamar a API: *Publicar* (status NONE) e *Tentar de novo* (ERROR sem evento no Google) chamam `/publish/`; *Atualizar no Google* chama `/resync-gcal/`; *Remover do Google* chama `/cancel-gcal/`. Uma linha PENDING não tem ação.
 4. **Acompanhar**: a coluna *Google Agenda* mostra Não publicado, Publicando…, Publicado ou Erro, com a mensagem do erro visível na linha. Enquanto alguma linha está PENDING, a página recarrega a lista a cada 5 s; sem PENDING, não há polling.
@@ -793,8 +795,8 @@ docker compose exec web python manage.py preagenda_to_gcal --help
 ```
 
 Para publicar uma solicitação específica, o caminho suportado é o endpoint
-`POST /api/solicitacoes/{id}/publish/` (gate `CanUseGcal` OU `CanPublishSetorSolicitacao`, a Apoio de
-Coordenação com setor vigente), que despacha a task
+`POST /api/solicitacoes/{id}/publish/` (gate `CanUseGcal`, `CanPublishSetorSolicitacao`, a Apoio de
+Coordenação com setor vigente, ou `CanCreateSolicitationWithoutProject`, quem criou o evento sem projeto), que despacha a task
 `task_publish_solicitacao_to_gcal`.
 
 ### Testes

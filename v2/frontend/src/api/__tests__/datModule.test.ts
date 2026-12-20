@@ -10,7 +10,7 @@ vi.mock('../../services/syncChannel', () => ({
   syncChannel: { publish: vi.fn(), subscribe: vi.fn(() => () => {}) },
 }));
 
-import { getCoordenadorAlocacoes, updateCadastroEtapa } from '../datModule';
+import { getCoordenadorAlocacoes, getSugestaoTipoCompra, updateCadastroEtapa } from '../datModule';
 
 type RequestLog = { url: string; method: string; body?: unknown };
 
@@ -35,6 +35,23 @@ describe('datModule API (MSW)', () => {
     expect(response).toEqual(payload);
     expect(requests).toHaveLength(1);
     expect(requests[0].body).toEqual({ etapa: 'chaves', status: 'concluido' });
+  });
+
+  test('getSugestaoTipoCompra chama GET /dat/compras-materiais/sugestao-tipo/ com os quatro parâmetros', async () => {
+    server.use(
+      http.get(apiUrl('/dat/compras-materiais/sugestao-tipo/'), ({ request }) => {
+        requests.push({ url: request.url, method: request.method });
+        return HttpResponse.json({ tipo_compra: 'adicional_1' });
+      }),
+    );
+
+    const resposta = await getSugestaoTipoCompra({ municipio: 20, projeto: 10, ano_uso: 2026, data_compra: '2026-03-10' });
+
+    expect(resposta).toEqual({ tipo_compra: 'adicional_1' });
+    expect(requests).toHaveLength(1);
+    expect(requests[0].method).toBe('GET');
+    const parametros = Object.fromEntries(new URL(requests[0].url).searchParams);
+    expect(parametros).toEqual({ municipio: '20', projeto: '10', ano_uso: '2026', data_compra: '2026-03-10' });
   });
 
   test('getCoordenadorAlocacoes devolve as ações do objeto {acoes,total_acoes} (M18-04)', async () => {

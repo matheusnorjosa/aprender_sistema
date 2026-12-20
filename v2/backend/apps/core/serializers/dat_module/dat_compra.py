@@ -115,6 +115,10 @@ class DATCompraSerializer(serializers.ModelSerializer["DATCompra"]):
         # o de quem já tem; a compra antiga sem lado continua editável (mesmo critério da tela).
         if not eff("tipo") and (instance is None or instance.tipo):
             errors["tipo"] = "Informe se o kit é de aluno ou de professor."
+        # A data conta as compras anteriores (tipo sugerido) e o registro de chaves nasce dela. Mesmo critério:
+        # obrigatória ao criar, sem apagar a de quem já tem; a compra antiga sem data continua editável.
+        if not eff("data_compra") and (instance is None or instance.data_compra):
+            errors["data_compra"] = "Informe a data da compra."
 
         if errors:
             raise serializers.ValidationError(errors)

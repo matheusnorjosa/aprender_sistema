@@ -123,7 +123,7 @@ Legenda dos status codes (matriz executável):
 
 ## 4. Capability ↔ grupo (estado canônico pós migration 0126)
 
-Estado após `0080_redistribute_view_all_availability` (2026-04-28, que substituiu a 0078), `0125_funcoes_sem_capacidade` (PR 8 das permissões, 15/10/2026: grupo de função sem capacidade; criar, editar e publicar vêm do papel vigente, `DIREITOS_PAPEL`; ver D23) e `0126_dat_admin_operacional_grupos` (PR 10, D25: tira `import_spreadsheet` do grupo DAT e `approve_solicitation`/`execute_restricted_operations` do grupo Superintendência). SSOT: `FUNCTIONAL_PERMISSIONS_SEED[*].group_names` em `apps/core/services/functional_permissions_seed.py` (19 capacidades desde a `0147_seed_create_demanda_municipio_capability`, D37) e `PACOTE`/`DIREITOS_PAPEL` em `apps/core/services/rbac_pacotes.py`; quando esta tabela diverge deles, valem eles (`rbac_diff --auditar` confere o banco contra o seed). Mudanças exigem seed + migration data-only nova (D21) + atualização desta tabela.
+Estado após `0080_redistribute_view_all_availability` (2026-04-28, que substituiu a 0078), `0125_funcoes_sem_capacidade` (PR 8 das permissões, 15/10/2026: grupo de função sem capacidade; criar, editar e publicar vêm do papel vigente, `DIREITOS_PAPEL`; ver D23) e `0126_dat_admin_operacional_grupos` (PR 10, D25: tira `import_spreadsheet` do grupo DAT e `approve_solicitation`/`execute_restricted_operations` do grupo Superintendência). SSOT: `FUNCTIONAL_PERMISSIONS_SEED[*].group_names` em `apps/core/services/functional_permissions_seed.py` (20 capacidades desde a `0150_seed_create_solicitation_without_project_capability`; eram 19 desde a `0147_seed_create_demanda_municipio_capability`, D37) e `PACOTE`/`DIREITOS_PAPEL` em `apps/core/services/rbac_pacotes.py`; quando esta tabela diverge deles, valem eles (`rbac_diff --auditar` confere o banco contra o seed). Mudanças exigem seed + migration data-only nova (D21) + atualização desta tabela.
 
 > Com `RBAC_FONTE=lotacao` (padrão desde o PR 12, D27) a coluna "Grupos atribuídos" é **etiqueta**: o grupo não soma capacidade. Ela só vale na volta de emergência `RBAC_FONTE=uniao`. O poder vem do pacote do perfil da gerência (vínculo EQUIPE/GERENTE) e dos direitos do papel vigente.
 
@@ -133,6 +133,7 @@ Estado após `0080_redistribute_view_all_availability` (2026-04-28, que substitu
 | `approve_solicitation` | — (pacote `ADMIN_OPERACIONAL` e `CONTROLE`, vínculo EQUIPE/GERENTE; D25/D26) | Aprovação final (PA-02). O GERENTE vigente na gerência `SUPERINTENDENCIA` aprova pela base `gerente_superintendencia` de `solicitation_approval_basis`, sem a capacidade (D18) |
 | `create_demanda_municipio` | — (nenhum grupo nem pacote: o superusuário a liga à função na tela Funções, D37) | Registrar, corrigir e encaminhar demandas dos municípios e manter as categorias |
 | `create_solicitation` | — (papel COORDENADOR, APOIO ou GERENTE vigente, D23) | Quem cria pedido de evento |
+| `create_solicitation_without_project` | — (sem grupo, fora de todo pacote e direito de papel: o superusuário a liga a uma função na tela Funções) | Criar evento de tipo sem projeto (visita, reunião), do setor de quem cria, aprovado e sem formadores (17/12/2026). Capacidade de EVENTO (`CAPACIDADES_DE_EVENTO`): não é poder administrativo |
 | `create_solicitation_without_purchase` | — (pacote `ADMIN_OPERACIONAL`, D25) | Isenção da regra da compra ao criar/editar evento |
 | `edit_solicitation_as_owner_or_privileged` | — (papel COORDENADOR, APOIO ou GERENTE vigente, D23) | Edição da própria solicitação ou de qualquer com privilégio |
 | `execute_restricted_operations` | — (pacote `ADMIN_OPERACIONAL`, D25) | Operações irreversíveis (bloqueio executivo) |
@@ -258,7 +259,7 @@ Nenhuma pendência aberta (C2 foi para "Concluído").
 - **C3 — Ações Internas**: `[IsAdminUser]` substituído pela capability `manage_internal_actions`
   (migration `0079_add_manage_internal_actions`); `CicloAcoesViewSet`/`AcaoInstanciaViewSet` usam
   `HasPerm("manage_internal_actions")`.
-- **A1 — `SolicitacaoViewSet.create`**: a action `create` já exige `HasPerm("create_solicitation")`.
+- **A1 — `SolicitacaoViewSet.create`**: a action `create` exige `HasPerm("create_solicitation")`; desde 17/12/2026, `create_solicitation` **ou** `create_solicitation_without_project` (também no `lote`), e o serializer confere a capacidade do tipo de cada evento (403 sem ela).
 - **Onda 3 — Matriz Viva**: entregue — `apps/core/rbac/matrix.py` é o SSOT lido pelos testes
   sentinela (`test_rbac_matrix_living.py`, `test_rbac_matrix_contract.py`,
   `test_rbac_matrix_endpoint_coverage.py`, `test_rbac_matrix_scope.py`); o bloco AUTOGEN desta

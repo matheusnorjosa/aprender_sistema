@@ -126,6 +126,13 @@ class GerenciaVinculoSerializer(serializers.Serializer):  # type: ignore[misc]
     papeis = serializers.ListField(child=serializers.CharField())
 
 
+class LotacaoSerializer(serializers.Serializer):  # type: ignore[misc]
+    """Setor onde o usuário trabalha (item de `/api/me/.lotacoes`; eventos sem projeto, 17/12/2026)."""
+
+    id = serializers.IntegerField()
+    rotulo = serializers.CharField()
+
+
 class AvisoSenhaRedefinidaSerializer(serializers.Serializer):  # type: ignore[misc]
     """F1: aviso à pessoa cuja senha foi redefinida por outra (rótulo de quem redefiniu + data)."""
 
@@ -153,6 +160,8 @@ class CurrentUserSerializer(serializers.Serializer):  # type: ignore[misc]
     funcoes = serializers.ListField(child=serializers.CharField())
     # PR A: vínculos EquipeGerencia vigentes em gerência ativa (escolha de gerência na Grade).
     gerencias = GerenciaVinculoSerializer(many=True)
+    # Eventos sem projeto (17/12/2026): os setores de todos os vínculos vigentes em gerência ativa, EQUIPE inclusa.
+    lotacoes = LotacaoSerializer(many=True)
     is_superuser = serializers.BooleanField()
     is_superintendencia = serializers.BooleanField()
     can_approve_super = serializers.BooleanField()

@@ -108,6 +108,9 @@ export default function MunicipioPage(): JSX.Element {
           <>
             <Indicadores historico={historico} />
             <Tabs
+              // No celular as cinco abas não cabem numa linha: quebram em duas, sem o menu "mais" do AntD, que fica
+              // dentro do tablist e o axe reprova (aria-required-children).
+              className="max-sm:[&_.ant-tabs-ink-bar]:hidden max-sm:[&_.ant-tabs-nav-list]:flex-wrap max-sm:[&_.ant-tabs-nav-list]:gap-x-5 max-sm:[&_.ant-tabs-tab+.ant-tabs-tab]:!ml-0 max-sm:[&_.ant-tabs-tab]:!py-2 max-sm:[&_.ant-tabs-tab-active]:font-semibold max-sm:[&_.ant-tabs-tab-active]:underline"
               items={[
                 {
                   key: 'linha',

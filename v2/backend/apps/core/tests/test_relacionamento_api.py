@@ -1087,8 +1087,14 @@ def test_relatorio_nao_faz_consulta_por_linha(leitor, categoria, django_assert_m
             areas=["SUPORTE", "DAT"] if i % 2 else [],
         )
 
-    with django_assert_max_num_queries(7):
+    _relatorio(leitor)  # a primeira chamada aquece o que a permissão guarda em cache
+    with CaptureQueriesContext(connection) as consultas:
         assert _relatorio(leitor)["total"] == 8
+    # A spec promete cinco consultas às demandas, qualquer que seja o mês; o resto é da permissão.
+    das_demandas = [c["sql"] for c in consultas.captured_queries if 'FROM "core_demanda"' in c["sql"]]
+    assert len(das_demandas) == 5, das_demandas
+    with django_assert_max_num_queries(7):
+        _relatorio(leitor)
 
 
 def test_esquema_do_relatorio_tem_os_quatro_tipos():

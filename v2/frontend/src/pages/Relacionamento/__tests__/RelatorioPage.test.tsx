@@ -17,9 +17,9 @@ import { URL_DEMANDAS, relatorio, subirServidor } from './cenario';
 const LEITURA = ['access_demandas_municipio'];
 
 beforeEach(() => {
-  // 16/12 às 02:00 UTC é 15/12 às 23:00 em Fortaleza: o mês atual é dezembro de 2026.
+  // 01/01/2027 às 02:00 UTC ainda é 31/12/2026 em Fortaleza: o mês atual é dezembro de 2026, não janeiro.
   vi.useFakeTimers({ toFake: ['Date'] });
-  vi.setSystemTime(new Date('2026-12-16T02:00:00Z'));
+  vi.setSystemTime(new Date('2027-01-01T02:00:00Z'));
 });
 
 afterEach(() => {

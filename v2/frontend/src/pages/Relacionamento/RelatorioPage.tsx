@@ -96,7 +96,7 @@ function Tabela({
         <thead>
           <tr className="border-0 border-b-2 border-solid border-gray-300">
             {colunas.map((c) => (
-              <th key={c.rotulo} scope="col" className={`px-2 py-2 font-semibold ${c.className ?? ''}`}>
+              <th key={c.rotulo} scope="col" className={`px-2 py-2 font-semibold [overflow-wrap:anywhere] ${c.className ?? ''}`}>
                 {c.rotulo}
               </th>
             ))}
@@ -119,7 +119,8 @@ function Tabela({
 }
 
 const LINHA = 'border-0 border-b border-solid border-gray-200 align-top';
-const CELULA = 'px-2 py-2';
+// Palavra longa ("Quixeramobim", "Insatisfações") quebra na célula: sem isso a tabela passa da tela no celular.
+const CELULA = 'px-2 py-2 [overflow-wrap:anywhere]';
 const CELULA_DA_BARRA = `${CELULA} w-2/5 min-w-[6.5rem]`;
 
 function Relatorio({ r, mes }: { r: RelatorioMensal; mes: string }): JSX.Element {

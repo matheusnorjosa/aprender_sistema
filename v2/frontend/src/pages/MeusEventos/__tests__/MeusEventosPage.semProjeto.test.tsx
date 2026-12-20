@@ -152,6 +152,23 @@ describe('Meus Eventos — evento sem projeto', () => {
     expect(screen.getByRole('button', { name: /Nova Solicitação/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Editar/ })).toBeInTheDocument();
   });
+
+  // Junto com a edição do publicado (11/12/2026): a linha que está no Google segue editável por quem a criou.
+  test.each(['PUBLISHED', 'ERROR'] as const)('o sem projeto no Google (%s) segue com Editar', async (gcal_status) => {
+    mostrar([
+      evento({
+        inicio: '2099-05-10T13:00:00Z',
+        fim: '2099-05-10T17:00:00Z',
+        gcal_status,
+        acoes: { ...ACOES, pode_tirar_do_google: true, pode_publicar: false, external_event_id: 'asv42' },
+      }),
+    ]);
+    renderComo(['create_solicitation_without_project']);
+    await screen.findByText('Sobral');
+
+    expect(screen.getByRole('button', { name: /^Editar/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Por que não dá para editar/ })).not.toBeInTheDocument();
+  });
 });
 
 describe('Meus Eventos — publicar o próprio evento no Google', () => {

@@ -1438,6 +1438,55 @@ describe('PublicacaoSetorPage — chave do CON-08 B desligada', { timeout: 20000
   });
 });
 
+// Evento editado depois de publicado (11/12/2026): quem publica vê "Atualização" e envia com um clique.
+describe('PublicacaoSetorPage — atualização pendente', { timeout: 20000 }, () => {
+  const PENDENTE = { gcal_status: 'PUBLISHED' as const, external_event_id: 'asv40', atualizacao_pendente: true };
+  const filtro = () => screen.getByRole('checkbox', { name: 'Só com atualização pendente' });
+  const ultimaBusca = () => new URL(String(listCalls().at(-1)?.[0]), 'https://x').searchParams;
+
+  test('a linha ganha a etiqueta "Atualização" (AA) e o botão "Atualizar na agenda", que envia pelo resync-gcal', async () => {
+    listResponse = pageOf([makeSolic({ id: 40, ...PENDENTE })]);
+    renderPage();
+
+    const etiqueta = await screen.findByText('Atualização');
+    expect(etiqueta).toHaveStyle({ color: '#ad4e00' });
+    expect(screen.queryByLabelText(/^Atualizar no Google:/)).not.toBeInTheDocument();
+    expect(screen.getByText('Atualizar na agenda')).toBeInTheDocument();
+
+    await confirmAction(/^Atualizar na agenda: Vidas Em Rede/, 'Atualizar na agenda', 'Atualizar');
+
+    await waitFor(() => expect(actionCalls()).toHaveLength(1));
+    expect(actionCalls()[0]?.[0]).toBe('/solicitacoes/40/resync-gcal/');
+  });
+
+  test('publicado sem edição pendente: sem a etiqueta, e o botão segue "Atualizar no Google"', async () => {
+    listResponse = pageOf([makeSolic({ ...PENDENTE, atualizacao_pendente: false })]);
+    renderPage();
+
+    expect(await screen.findByLabelText(/^Atualizar no Google: Vidas Em Rede/)).toBeInTheDocument();
+    expect(screen.queryByText('Atualização')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Atualizar na agenda:/)).not.toBeInTheDocument();
+  });
+
+  test('o filtro busca todas no servidor, da página 1 e sem o corte por data; sem nenhuma, diz isso', async () => {
+    listResponse = pageOf([makeSolic()], 45);
+    renderPage();
+    fireEvent.click(await screen.findByTitle('2'));
+    await waitFor(() => expect(ultimaBusca().get('page')).toBe('2'));
+    expect(ultimaBusca().has('atualizacao_pendente')).toBe(false);
+
+    listResponse = pageOf([]);
+    fireEvent.click(filtro());
+
+    expect(await screen.findByText('Nenhum evento com atualização pendente.')).toBeInTheDocument();
+    expect(ultimaBusca().get('atualizacao_pendente')).toBe('true');
+    expect(ultimaBusca().get('publishable')).toBe('true');
+    expect(ultimaBusca().get('page')).toBe('1');
+    // O servidor já tira o que terminou; o corte por início esconderia o evento que começou ontem.
+    expect(ultimaBusca().has('date_from')).toBe(false);
+  });
+});
+
 describe('PublicacaoSetorPage — quem só cria evento sem projeto', () => {
   test('os textos falam dos eventos que a pessoa criou, não dos "do seu setor"', async () => {
     render(
@@ -1456,5 +1505,48 @@ describe('PublicacaoSetorPage — quem só cria evento sem projeto', () => {
       'Depois de publicado, você poderá atualizar, tirar só do Google (o evento fica no sistema) ou excluir (sai ' +
         'dos dois).',
     );
+  });
+});
+
+// As duas juntas: quem só cria evento sem projeto envia a edição do próprio evento publicado.
+describe('PublicacaoSetorPage — evento sem projeto com atualização pendente', { timeout: 20000 }, () => {
+  const SEM_PROJETO = {
+    id: 40,
+    projeto: null,
+    projeto_nome: null,
+    gerencia_nome: 'Comercial',
+    sem_projeto: true,
+    gcal_status: 'PUBLISHED' as const,
+    external_event_id: 'asv40',
+    atualizacao_pendente: true,
+  };
+  const abre = () =>
+    render(
+      <MemoryRouter initialEntries={['/solicitacoes/publicacao']}>
+        <ComAcesso policies={['create_solicitation_without_project']}>
+          <PublicacaoSetorPage />
+        </ComAcesso>
+      </MemoryRouter>,
+    );
+
+  test('a linha diz o setor, ganha "Atualização" e envia pelo resync-gcal', async () => {
+    listResponse = pageOf([makeSolic(SEM_PROJETO)]);
+    abre();
+
+    expect(await screen.findByText('Atualização')).toBeInTheDocument();
+    expect(screen.getByText('Sem projeto (Comercial)')).toBeInTheDocument();
+    await confirmAction(/^Atualizar na agenda: Sem projeto \(Comercial\)/, 'Atualizar na agenda', 'Atualizar');
+
+    await waitFor(() => expect(actionCalls()[0]?.[0]).toBe('/solicitacoes/40/resync-gcal/'));
+  });
+
+  test('o filtro vazio fala da atualização pendente, não de "nenhum evento seu"', async () => {
+    abre();
+    await screen.findByText(/Nenhum evento seu para publicar a partir de hoje/);
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Só com atualização pendente' }));
+
+    expect(await screen.findByText('Nenhum evento com atualização pendente.')).toBeInTheDocument();
+    expect(screen.queryByText(/Nenhum evento seu/)).not.toBeInTheDocument();
   });
 });

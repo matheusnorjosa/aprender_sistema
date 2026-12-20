@@ -175,7 +175,7 @@ describe('EditSolicitacaoPage — evento pendente no mesmo horário', { timeout:
     expect(document.body).not.toHaveTextContent('pendente de aprovação no mesmo horário');
   });
 
-  test('evento que não se edita (já publicado) não consulta a agenda', async () => {
+  test('evento que não se edita (no Google e já terminou) não consulta a agenda', async () => {
     getSolicitacaoMock.mockResolvedValue({ ...SOLICITACAO, status: 'aprovado', gcal_status: 'PUBLISHED' });
     render(
       <MemoryRouter initialEntries={['/solicitacoes/42/editar']}>
@@ -184,7 +184,7 @@ describe('EditSolicitacaoPage — evento pendente no mesmo horário', { timeout:
         </Routes>
       </MemoryRouter>,
     );
-    await screen.findByText('Solicitação já publicada');
+    await screen.findByText('Evento já terminou');
     await new Promise((r) => setTimeout(r, 700)); // passa o debounce da checagem
 
     expect(checkAvailabilityManyMock).not.toHaveBeenCalled();

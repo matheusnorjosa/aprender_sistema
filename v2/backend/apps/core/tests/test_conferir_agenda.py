@@ -71,6 +71,7 @@ PROIBIDOS = (
 MOTIVOS_DE_LEITURA = (
     "horario_igual",
     "horario_diferente",
+    "atualizacao_pendente",
     "horario_nao_confiavel",
     "ausente_no_google",
     "cancelado_no_google",
@@ -790,3 +791,33 @@ def test_publicado_sem_event_id_so_conta_de_hoje_em_diante(ator):
 
     assert codigo == 1, out
     assert _linha(out, "publicado_sem_event_id") == f"publicado_sem_event_id: 1 [s{dentro.id}]"
+
+
+# --- evento editado no sistema que ainda espera o reenvio ao Google (#2350) ---
+
+
+def test_horario_diferente_com_atualizacao_pendente_so_informa_e_sai_0(ator):
+    s = _sol(ator, "g-a", gcal_atualizacao_pendente_em=AGORA)
+    out, codigo = _rodar(ator, _google({"g-a": _evento(s, start=_horario(s.inicio + timedelta(hours=1)))}))
+
+    assert codigo == 0, out
+    assert _linha(out, "atualizacao_pendente").startswith(f"atualizacao_pendente: 1 [s{s.id}]")
+    assert "informativo" in _linha(out, "atualizacao_pendente")
+    assert _contagem(out, "horario_diferente") == 0
+
+
+def test_horario_igual_com_atualizacao_pendente_continua_igual(ator):
+    s = _sol(ator, "g-a", gcal_atualizacao_pendente_em=AGORA)
+    out, codigo = _rodar(ator, _google({"g-a": _evento(s)}))
+
+    assert codigo == 0, out
+    assert _linha(out, "horario_igual") == f"horario_igual: 1 [s{s.id}]"
+    assert _contagem(out, "atualizacao_pendente") == 0
+
+
+def test_sem_atualizacao_pendente_horario_diferente_continua_diferenca(ator):
+    s = _sol(ator, "g-a")
+    out, codigo = _rodar(ator, _google({"g-a": _evento(s, start=_horario(s.inicio + timedelta(hours=1)))}))
+
+    assert codigo == 1, out
+    assert _linha(out, "horario_diferente") == f"horario_diferente: 1 [s{s.id}]"

@@ -108,6 +108,7 @@ describe('RelatorioPage', () => {
     await screen.findByRole('table', { name: 'Por coleção' });
 
     expect(linhasDe('Por coleção')).toEqual([['Novo Lendo', '7 (70%)', '2']]);
+    expect(screen.getByText('3 demandas não têm coleção informada.')).toBeInTheDocument(); // 7 + 3 = as 10 do mês
     expect(linhasDe('Municípios com mais demandas')).toEqual([
       ['Sobral · CE', '5', '2'],
       ['Itagi · BA', '2', '1'],
@@ -139,6 +140,31 @@ describe('RelatorioPage', () => {
     ]);
     expect(screen.queryByText('Sobral · CE')).not.toBeInTheDocument();
     expect(screen.queryByText('Dezembro de 2026 (em andamento)', { selector: 'h4' })).not.toBeInTheDocument();
+  });
+
+  test('trocar o mês: enquanto a resposta não chega, os números do anterior não ficam na tela', async () => {
+    const user = userEvent.setup();
+    subirServidor();
+    let liberar = (): void => {};
+    const espera = new Promise<void>((ok) => {
+      liberar = ok;
+    });
+    montar();
+    await screen.findByRole('table', { name: 'Por categoria' });
+    server.use(
+      http.get(`${URL_DEMANDAS}relatorio/`, async () => {
+        await espera;
+        return HttpResponse.json(relatorio({ mes: '2026-10' }));
+      }),
+    );
+
+    await user.click(screen.getByRole('combobox', { name: 'Mês' }));
+    await user.click(await screen.findByTitle('Outubro de 2026'));
+    expect(await screen.findByText('Carregando o relatório…')).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'Por categoria' })).not.toBeInTheDocument();
+
+    liberar();
+    expect(await screen.findByRole('table', { name: 'Por categoria' })).toBeInTheDocument();
   });
 
   test('mês sem demandas: tudo zerado, sem variação e com o aviso em cada tabela', async () => {

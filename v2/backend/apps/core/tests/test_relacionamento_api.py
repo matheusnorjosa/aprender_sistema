@@ -1089,3 +1089,10 @@ def test_relatorio_nao_faz_consulta_por_linha(leitor, categoria, django_assert_m
 
     with django_assert_max_num_queries(7):
         assert _relatorio(leitor)["total"] == 8
+
+
+def test_esquema_do_relatorio_tem_os_quatro_tipos():
+    from drf_spectacular.generators import SchemaGenerator
+
+    por_tipo = SchemaGenerator().get_schema(request=None, public=True)["components"]["schemas"]["RelatorioPorTipo"]
+    assert set(por_tipo["properties"]) == set(Demanda.Tipo.values)

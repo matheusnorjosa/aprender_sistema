@@ -124,7 +124,7 @@ não entra na conta. O mês anterior é o mês-calendário anterior (janeiro com
 | `total`, `total_mes_anterior` | demandas de cada mês |
 | `por_tipo` | `{SATISFACAO, INSATISFACAO, PEDIDO_EXTRA, DUVIDA: {total, total_mes_anterior}}`, sempre os quatro |
 | `por_categoria` | `[{categoria_id, nome, total, total_mes_anterior}]`; sem categoria vira "Sem categoria" (`categoria_id` nulo); a categoria sem demanda no mês entra (total 0) só se teve no anterior; ordem: total, nome |
-| `por_colecao` | `[{colecao_id, nome, total, insatisfacoes}]` do mês, sem as demandas sem coleção |
+| `por_colecao` | `[{colecao_id, nome, total, insatisfacoes}]` do mês, sem as demandas sem coleção (a tela diz quantas são, pela diferença para o `total`) |
 | `por_municipio` | os 8 com mais demandas no mês, `[{municipio_id, rotulo "Nome · UF", total, insatisfacoes}]`; empate por nome, UF e id |
 | `por_area` | `[{area, total}]` do mês, só áreas com demanda; cada área da demanda conta uma vez, então a soma pode passar do `total` |
 

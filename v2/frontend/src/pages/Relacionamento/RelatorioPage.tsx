@@ -127,6 +127,7 @@ function Relatorio({ r, mes }: { r: RelatorioMensal; mes: string }): JSX.Element
   const maior = (valores: number[]): number => Math.max(0, ...valores);
   const maiorCategoria = maior(r.por_categoria.map((c) => c.total));
   const maiorColecao = maior(r.por_colecao.map((c) => c.total));
+  const semColecao = r.total - r.por_colecao.reduce((soma, c) => soma + c.total, 0);
   const maiorMunicipio = maior(r.por_municipio.map((m) => m.total));
   const maiorArea = maior(r.por_area.map((a) => a.total));
 
@@ -216,6 +217,11 @@ function Relatorio({ r, mes }: { r: RelatorioMensal; mes: string }): JSX.Element
           </tr>
         ))}
       />
+      {r.por_colecao.length > 0 && semColecao > 0 && (
+        <p className="mb-6">
+          {semColecao === 1 ? '1 demanda não tem coleção informada.' : `${semColecao} demandas não têm coleção informada.`}
+        </p>
+      )}
 
       <Tabela
         titulo="Municípios com mais demandas"

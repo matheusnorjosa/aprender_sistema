@@ -86,9 +86,13 @@ def _ler_mes(valor: str | None) -> date:
     return inicio
 
 
-_CONTAGEM_DO_TIPO = inline_serializer(
-    "RelatorioContagemDoTipo", {"total": serializers.IntegerField(), "total_mes_anterior": serializers.IntegerField()}
-)
+class RelatorioContagemDoTipoSerializer(serializers.Serializer):
+    """Só para o esquema da API. Uma instância por tipo: a mesma em quatro campos deixava só o último."""
+
+    total = serializers.IntegerField()
+    total_mes_anterior = serializers.IntegerField()
+
+
 RELATORIO_SCHEMA = inline_serializer(
     "RelatorioDemandas",
     {
@@ -96,7 +100,9 @@ RELATORIO_SCHEMA = inline_serializer(
         "mes_anterior": serializers.CharField(),
         "total": serializers.IntegerField(),
         "total_mes_anterior": serializers.IntegerField(),
-        "por_tipo": inline_serializer("RelatorioPorTipo", {tipo: _CONTAGEM_DO_TIPO for tipo in Demanda.Tipo.values}),
+        "por_tipo": inline_serializer(
+            "RelatorioPorTipo", {tipo: RelatorioContagemDoTipoSerializer() for tipo in Demanda.Tipo.values}
+        ),
         "por_categoria": inline_serializer(
             "RelatorioPorCategoria",
             {

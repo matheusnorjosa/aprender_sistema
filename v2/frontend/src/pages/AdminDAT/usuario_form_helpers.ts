@@ -282,7 +282,7 @@ export function resumoDoMenu(policies: readonly string[]): { itens: string[]; fr
   if (caps.canAccessDemandasMunicipio) itens.push('Relacionamento');
   if (caps.canManageAdminRegistries) itens.push('DAT');
   if (caps.canAccessMonthlyAvailability) itens.push('Grade Mensal');
-  if (caps.canCreateSolicitation) itens.push('Solicitações');
+  if (caps.canCreateSolicitation || caps.canCreateSolicitationWithoutProject) itens.push('Solicitações');
   if (caps.canPublishSetorSolicitacao) itens.push('Publicar na agenda');
   const basico = itens.join('|');
   const frase =

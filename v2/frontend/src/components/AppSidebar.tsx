@@ -450,13 +450,14 @@ export function AppSidebar({
             )}
 
             {/* #1656: cada item pelo próprio gate; "Publicar na agenda" é da Apoio de
-                Coordenação (publish_setor_solicitacao), não de quem cria solicitação. */}
-            {(caps.canCreateSolicitation || caps.canPublishSetorSolicitacao) && (
+                Coordenação (publish_setor_solicitacao), não de quem cria solicitação, e de quem cria
+                evento sem projeto, que publica o próprio (17/12/2026). */}
+            {(caps.canCreateSolicitation || caps.canCreateSolicitationWithoutProject || caps.canPublishSetorSolicitacao) && (
               <SubMenu key="solicitacoes-submenu" icon={<FileTextOutlined />} title="Solicitações">
-                {caps.canCreateSolicitation && (
+                {(caps.canCreateSolicitation || caps.canCreateSolicitationWithoutProject) && (
                   <Menu.Item key="nova-solicitacao"><Link to="/solicitacoes/nova">Nova Solicitação</Link></Menu.Item>
                 )}
-                {caps.canPublishSetorSolicitacao && (
+                {(caps.canPublishSetorSolicitacao || caps.canCreateSolicitationWithoutProject) && (
                   <Menu.Item key="publicacao-setor"><Link to="/solicitacoes/publicacao">Publicar na agenda</Link></Menu.Item>
                 )}
               </SubMenu>

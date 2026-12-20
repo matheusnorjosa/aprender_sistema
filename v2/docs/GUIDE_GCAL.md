@@ -678,11 +678,11 @@ outcome = cancel_solicitacao(solicitacao)
 
 ### UI: Publicar na agenda (Apoio de Coordenação, #1656)
 
-**Arquivo**: `v2/frontend/src/pages/Solicitacoes/PublicacaoSetorPage.tsx`, rota `/solicitacoes/publicacao`. O gate é a policy `publish_setor_solicitacao`, a mesma da API; `use_gcal` não abre esta página, e a Apoio continua sem acesso à Pré-agenda.
+**Arquivo**: `v2/frontend/src/pages/Solicitacoes/PublicacaoSetorPage.tsx`, rota `/solicitacoes/publicacao`. O gate é a policy `publish_setor_solicitacao` ou `create_solicitation_without_project` (quem cria evento sem projeto publica os próprios; a lista só traz o que ela pode publicar); `use_gcal` não abre esta página, e a Apoio continua sem acesso à Pré-agenda.
 
 Fluxo da Apoio de Coordenação:
 
-1. **Menu**: *Solicitações → Publicar na agenda*. O item só aparece para quem tem `publish_setor_solicitacao`.
+1. **Menu**: *Solicitações → Publicar na agenda*. O item só aparece para quem tem `publish_setor_solicitacao` ou `create_solicitation_without_project`. Meus Eventos e a edição do evento levam para cá pelo link *Publicar no Google* quando o evento tem `pode_publicar`.
 2. **Conectar uma vez**: no card "Integração Google Calendar", *Conectar conta Google* abre o OAuth com `return_to=/solicitacoes/publicacao`. A conexão é da **própria** conta corporativa dela. Na volta, a página mostra o resultado (`?google=connected` ou `?google=error&reason=…`), limpa a URL e relê o status. O card não oferece escolha de calendário, porque os eventos vão para o calendário oficial da organização, e não mostra a expiração do access token (o refresh token o renova sozinho).
 3. **Publicar**: a tabela lista os eventos **aprovados do setor dela, a partir de hoje** (data de Fortaleza), 20 por página: `GET /api/solicitacoes/?status=aprovado&publishable=true&date_from=…&ordering=inicio`. Cada ação pede confirmação antes de chamar a API: *Publicar* (status NONE) e *Tentar de novo* (ERROR sem evento no Google) chamam `/publish/`; *Atualizar no Google* chama `/resync-gcal/`; *Remover do Google* chama `/cancel-gcal/`. Uma linha PENDING não tem ação.
 4. **Acompanhar**: a coluna *Google Agenda* mostra Não publicado, Publicando…, Publicado ou Erro, com a mensagem do erro visível na linha. Enquanto alguma linha está PENDING, a página recarrega a lista a cada 5 s; sem PENDING, não há polling.

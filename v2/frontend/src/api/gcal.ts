@@ -188,6 +188,8 @@ export interface GCalDashboardEventDetail {
   id: number;
   municipio_nome: string | null;
   projeto_nome: string | null;
+  /** O setor do evento sem projeto (o que o painel mostra no lugar do projeto); null no evento com projeto. */
+  gerencia_nome?: string | null;
   tipo_evento_nome: string | null;
   inicio: string | null;
   fim: string | null;

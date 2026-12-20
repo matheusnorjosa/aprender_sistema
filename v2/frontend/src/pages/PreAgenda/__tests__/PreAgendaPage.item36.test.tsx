@@ -259,7 +259,9 @@ describe('PreAgendaPage — os mais próximos primeiro, e aviso quando a lista �
     const dia = (d: number) => ({ inicio: `2099-03-${d}T12:00:00Z`, fim: `2099-03-${d}T15:00:00Z` });
     listSolicitacoesMock.mockImplementation((f: { flow: string }) =>
       Promise.resolve(
-        f.flow === 'SUPER'
+        f.flow === 'SEM_PROJETO'
+          ? { results: [], count: 0 }
+          : f.flow === 'SUPER'
           ? {
               results: [
                 row({ id: 1, municipio_nome: 'SuperDia10', ...dia(10) }),

@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import MunicipioPage from '../MunicipioPage';
 import { ComAcesso } from '../../../test/comAcesso';
 import { server } from '../../../test/mocks/server';
-import { URL_MUNICIPIOS, historico, subirServidor } from './cenario';
+import { HISTORICO_VAZIO, URL_MUNICIPIOS, historico, subirServidor } from './cenario';
 
 const LEITURA = ['access_demandas_municipio'];
 const RS = (valor: string): string => `R$\u00a0${valor}`;
@@ -243,3 +243,70 @@ describe('MunicipioPage', () => {
     expect(screen.getAllByText('Agendada')).toHaveLength(1);
   });
 });
+  test('vazio de cada aba', async () => {
+    const user = userEvent.setup();
+    subirServidor();
+    montar(11);
+    await screen.findByRole('heading', { name: 'Itagi · BA' });
+
+    for (const [aba, texto] of [
+      ['Demandas (0)', 'Este município ainda não tem demandas.'],
+      ['Formações (0)', 'Este município ainda não tem formações.'],
+      ['Eventos (0)', 'Este município ainda não tem eventos aprovados.'],
+    ]) {
+      await user.click(screen.getByRole('tab', { name: aba }));
+      expect(await screen.findByText(texto)).toBeInTheDocument();
+    }
+  });
+
+  test('só registros sem data: a linha do tempo manda ver as abas, não diz que não há nada', async () => {
+    const base = historico();
+    server.use(
+      http.get(`${URL_MUNICIPIOS}10/`, () =>
+        HttpResponse.json({ ...HISTORICO_VAZIO, municipio: base.municipio, compras: [base.compras[1]], linha_do_tempo: [] }),
+      ),
+    );
+    montar();
+    expect(await screen.findByText('Nada com data para pôr na linha do tempo: veja as outras abas.')).toBeInTheDocument();
+    expect(screen.queryByText('Ainda não há nada registrado para este município.')).not.toBeInTheDocument();
+  });
+
+  test('"Tentar de novo" que dá certo troca o erro pelo histórico', async () => {
+    const user = userEvent.setup();
+    subirServidor();
+    server.use(
+      http.get(`${URL_MUNICIPIOS}10/`, () => HttpResponse.json({ detail: 'Falha simulada.' }, { status: 500 }), { once: true }),
+    );
+    montar();
+    expect(await screen.findByText('Falha simulada.')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Tentar de novo: carregar o histórico do município' }));
+    expect(await screen.findByRole('heading', { name: 'Sobral · CE' })).toBeInTheDocument();
+    expect(screen.queryByText('Falha simulada.')).not.toBeInTheDocument();
+  });
+
+  test('do município que deu erro para outro: o erro não fica enquanto o novo carrega', async () => {
+    const user = userEvent.setup();
+    subirServidor();
+    let liberar = (): void => {};
+    const espera = new Promise<void>((ok) => {
+      liberar = ok;
+    });
+    server.use(http.get(`${URL_MUNICIPIOS}10/`, () => HttpResponse.json({ detail: 'Falha simulada.' }, { status: 500 })));
+    server.use(
+      http.get(`${URL_MUNICIPIOS}11/`, async () => {
+        await espera;
+        return HttpResponse.json(HISTORICO_VAZIO);
+      }),
+    );
+    montar();
+    expect(await screen.findByText('Falha simulada.')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('link', { name: 'Ir para o 11' }));
+    expect(screen.queryByText('Falha simulada.')).not.toBeInTheDocument();
+    expect(screen.getByText('Carregando o histórico do município…')).toBeInTheDocument();
+
+    liberar();
+    expect(await screen.findByRole('heading', { name: 'Itagi · BA' })).toBeInTheDocument();
+  });
+

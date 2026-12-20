@@ -35,6 +35,7 @@ from apps.core.models import (
     Usuario,
 )
 from apps.core.tests.factories import (
+    GerenciaFactory,
     MunicipioFactory,
     ProjetoFactory,
     SolicitacaoFactory,
@@ -497,3 +498,34 @@ def test_linha_do_tempo_so_diz_agendada_ate_o_dia(api, municipio, autor, dias, s
     dia = timezone.localdate() + timedelta(days=dias)
     Formacao.objects.create(plano=plano, numero_formacao=1, data_formacao=dia, status=status)
     assert [i["titulo"] for i in api.get(_url(municipio)).json()["linha_do_tempo"]] == [titulo]
+
+
+def test_ano_de_uso_absurdo_nao_derruba_a_pagina(api, municipio, autor):
+    _compra(municipio, ProjetoFactory(nome="PROJETO D"), autor, descricao_produto="Livro", ano_uso=20260)
+    resposta = api.get(_url(municipio))
+    assert resposta.status_code == 200
+    assert resposta.json()["compras"][0]["ano_uso"] == 20260
+    assert resposta.json()["linha_do_tempo"] == []  # sem data e sem ano que vire data
+
+
+def test_evento_sem_projeto_de_outro_setor_entra_no_historico(leitor, municipio):
+    """Decisão de Matheus (20/12/2026): o evento sem projeto de qualquer setor aparece no histórico do município,
+    para quem só lê também: data, hora, tipo e quem criou."""
+    criador = UsuarioFactory(first_name="Quem", last_name="Criou")
+    evento = SolicitacaoFactory(
+        municipio=municipio,
+        projeto=None,
+        gerencia=GerenciaFactory(nome_setor="Comercial"),
+        tipo_evento=TipoEventoFactory(nome="Visita comercial", exige_projeto=False),
+        status=Solicitacao.Status.APROVADO,
+        usuario=criador,
+        coordenador=None,
+    )
+    corpo = leitor.get(_url(municipio)).json()
+
+    [saida] = corpo["eventos"]
+    assert (saida["id"], saida["titulo"], saida["tipo_evento"]) == (evento.pk, "Visita comercial", "Visita comercial")
+    assert saida["projetos"] is None
+    assert saida["coordenador"] == "Quem Criou"
+    assert [i["titulo"] for i in corpo["linha_do_tempo"]] == ["Visita comercial"]
+    assert "Comercial" not in json.dumps(corpo)  # o setor do evento não sai

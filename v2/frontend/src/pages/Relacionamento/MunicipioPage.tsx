@@ -112,7 +112,14 @@ export default function MunicipioPage(): JSX.Element {
                 {
                   key: 'linha',
                   label: 'Linha do tempo',
-                  children: <LinhaDoTempo itens={historico.linha_do_tempo} />,
+                  children: (
+                    <LinhaDoTempo
+                      itens={historico.linha_do_tempo}
+                      haRegistros={
+                        historico.demandas.length + historico.compras.length + historico.formacoes.length + historico.eventos.length > 0
+                      }
+                    />
+                  ),
                 },
                 {
                   key: 'demandas',

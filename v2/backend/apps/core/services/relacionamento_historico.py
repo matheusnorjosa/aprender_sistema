@@ -82,7 +82,8 @@ def _linha_do_tempo(
         categoria = d.categoria.nome if d.categoria else SEM_CATEGORIA
         itens.append((d.data_contato, "demanda", d.pk, f"Demanda nº {d.pk}: {d.get_tipo_display()}, {categoria}"))
     for c in compras:
-        dia = c.data_compra or (date(c.ano_uso, 1, 1) if c.ano_uso else None)
+        # Ano de uso fora de 1..9999 (erro de digitação) não vira data: sem isso a página inteira dava 500.
+        dia = c.data_compra or (date(c.ano_uso, 1, 1) if c.ano_uso and 1 <= c.ano_uso <= 9999 else None)
         if dia is not None:
             sem_data = "" if c.data_compra else f" (sem data; ano de uso {c.ano_uso})"
             itens.append((dia, "compra", c.pk, f"Compra de {nome_do_produto(c)}{sem_data}"))

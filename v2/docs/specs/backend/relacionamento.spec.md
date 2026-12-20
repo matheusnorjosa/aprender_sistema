@@ -162,6 +162,9 @@ formadores), qualquer que seja o número de linhas.
 - **Dinheiro e carga horária saem como texto** (`"1234.50"`), em `Decimal`; os totais por ano são somados no
   servidor, sobre as linhas lidas, sem `float`.
 - **`titulo` do evento**: a Solicitação não tem título; é "Tipo do evento · Projeto A / Projeto B".
+- **Evento sem projeto** (o S1, de 17/12/2026), **de qualquer setor**, entra nos eventos e na linha do tempo
+  (decisão de Matheus, 20/12/2026): sai com a data, a hora, o tipo (que é o título) e quem criou; o setor não sai.
+- **`ano_uso` fora de 1 a 9999** (erro de digitação) não vira data: a compra fica fora da linha do tempo.
 - **`coordenador`**: o responsável pelo evento; sem responsável, quem criou (como Meus Eventos). **`formadores`**: os
   participantes com papel `FORMADOR` que têm conta. Os dois pelo nome (`str(usuario)`), nunca pelo login (CPF).
   Convidado externo (só e-mail ou nome) e quem apenas acompanha não saem.

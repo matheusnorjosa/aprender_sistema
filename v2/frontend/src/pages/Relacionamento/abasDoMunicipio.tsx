@@ -43,8 +43,15 @@ function Vazio({ children }: { children: ReactNode }): JSX.Element {
   return <p className="py-4 text-center">{children}</p>;
 }
 
-export function LinhaDoTempo({ itens }: { itens: ItemDaLinhaDoTempo[] }): JSX.Element {
-  if (itens.length === 0) return <Vazio>Ainda não há nada registrado para este município.</Vazio>;
+export function LinhaDoTempo({ itens, haRegistros }: { itens: ItemDaLinhaDoTempo[]; haRegistros: boolean }): JSX.Element {
+  if (itens.length === 0)
+    return (
+      <Vazio>
+        {haRegistros
+          ? 'Nada com data para pôr na linha do tempo: veja as outras abas.'
+          : 'Ainda não há nada registrado para este município.'}
+      </Vazio>
+    );
   return (
     <ol aria-label="Linha do tempo" className="m-0 list-none p-0">
       {itens.map((item, i) => (

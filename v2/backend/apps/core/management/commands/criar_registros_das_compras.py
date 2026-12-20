@@ -14,7 +14,8 @@ com backup de menos de 24 h, dry-run e o OK de Matheus; a carga em si não muda.
   savepoint. O que mudou nesse intervalo (digitado, apagado, compra desativada, par que ganhou registro,
   `IntegrityError` da unique) é pulado e contado em "Mudou
   durante a gravação"; com esse número acima de 0 o comando grava o resto, confirma a transação e só então termina
-  com `CommandError` (código de saída 2).
+  com `CommandError` de código de saída 3 (o 2 é do argparse, para argumento errado, e o 1 é o erro que não grava).
+  A causa de cada `IntegrityError` vai para o log (só ids e a mensagem do banco).
 - Município+projeto+ano com mais de um registro (coleções diferentes) não é criado nem preenchido: só é contado.
 - Idempotente: rodar de novo grava 0.
 """
@@ -23,6 +24,7 @@ com backup de menos de 24 h, dry-run e o OK de Matheus; a carga em si não muda.
 
 from __future__ import annotations
 
+import logging
 from collections import Counter
 from typing import Any
 
@@ -34,6 +36,10 @@ from apps.core.models import AuditLog, DATCompra, DATRegistro, Usuario
 from apps.core.services.dat_codigos import garantir_registro, recompute_registros, registro_vazio_a_preencher
 
 ORIGEM = "criar_registros_das_compras"
+# 3, e não 2: o argparse sai com 2 quando um argumento está errado, e aí nada foi gravado.
+CODIGO_DE_SAIDA_MUDOU = 3
+
+logger = logging.getLogger(__name__)
 
 
 def _trilha(ator: Usuario, acao: Any, registro: DATRegistro) -> None:
@@ -162,7 +168,15 @@ class Command(BaseCommand):
                             if registro is not None:
                                 _trilha(ator, AuditLog.Action.CREATE, registro)
                                 recompute_registros(mid, pid)
-                    except IntegrityError:
+                    except IntegrityError as erro:
+                        logger.warning(
+                            "criar_registros_das_compras: IntegrityError no trio municipio=%s projeto=%s ano=%s, "
+                            "não gravado: %s",
+                            mid,
+                            pid,
+                            ano,
+                            erro,
+                        )
                         registro = None
                     if registro is None:  # sem compra ativa, criado por outro entre a contagem e aqui, ou corrida
                         mudaram += 1
@@ -221,11 +235,13 @@ class Command(BaseCommand):
                 escrever(self.style.WARNING(aviso))
             escrever(f"Dry-run: nada foi gravado. Para gravar: --apply --as-user <cpf> --esperado {len(a_gravar)}.")
         if mudaram:
-            # Depois do `with transaction.atomic()`: o que foi gravado já está confirmado. O código 2 só avisa o operador.
+            # Depois do `with transaction.atomic()`: o que foi gravado já está confirmado. O código 3 só avisa o operador.
             aviso = (
                 f"ATENÇÃO: {mudaram} NÃO GRAVADOS PORQUE MUDARAM DURANTE A GRAVAÇÃO; O RESTO FOI GRAVADO E CONFIRMADO."
             )
             escrever(self.style.WARNING(aviso))
+            escrever('Não repita o --apply: refaça o dry-run, leia o novo "A gravar" e só grave com o OK de Matheus.')
             raise CommandError(
-                f"{mudaram} não gravados (mudaram durante a gravação); o resto foi gravado e confirmado.", returncode=2
+                f"{mudaram} não gravados (mudaram durante a gravação); o resto foi gravado e confirmado.",
+                returncode=CODIGO_DE_SAIDA_MUDOU,
             )

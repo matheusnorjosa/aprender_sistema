@@ -344,6 +344,7 @@ class TrilhaDaCompraTests(_Base):
             "projeto_id": self.proj.id,
             "quantidade": 40,
             "tipo": "Aluno",
+            "conta_para_codigos": True,
             "registro_criado_id": registro.id,
         }
 
@@ -381,6 +382,7 @@ class TrilhaDaCompraTests(_Base):
             "projeto_id": self.proj.id,
             "quantidade": 12,
             "tipo": "Professor",
+            "conta_para_codigos": True,
         }
 
 
@@ -551,6 +553,77 @@ class ControleCriaORegistroPelaCompraTests(_Base):
         )
         assert r.status_code == status.HTTP_403_FORBIDDEN
         assert not self._registros().exists()
+
+
+class MarcaContaParaCodigosTests(_Base):
+    """FC-05 (Matheus, 18/12/2026): a marca "Conta para códigos" vem da tela da Nova Compra. Compra com a marca
+    desligada (kit que não gera chave de inscrição na Formar) não entra no `nr_codigos`; sem a marca no payload,
+    a compra nasce contando."""
+
+    def test_post_sem_a_marca_grava_true_e_conta(self):
+        r = self.client.post(COMPRAS_URL, self._payload(tipo="Aluno", quantidade=40), format="json")
+        assert r.status_code == status.HTTP_201_CREATED, f"recusou: {r.data}"
+        assert DATCompra.objects.get(pk=r.data["id"]).conta_para_codigos is True
+        assert self._registros().get().nr_codigos == 2  # ceil(40 / 20)
+
+    def test_post_com_a_marca_desligada_grava_false_e_nao_entra_no_nr_codigos(self):
+        r = self.client.post(
+            COMPRAS_URL, self._payload(tipo="Aluno", quantidade=40, conta_para_codigos=False), format="json"
+        )
+        assert r.status_code == status.HTTP_201_CREATED, f"recusou: {r.data}"
+        assert r.data["conta_para_codigos"] is False
+        assert DATCompra.objects.get(pk=r.data["id"]).conta_para_codigos is False
+        assert self._registros().get().nr_codigos == 0
+
+    def test_so_a_compra_com_a_marca_ligada_entra_no_nr_codigos(self):
+        self.client.post(
+            COMPRAS_URL, self._payload(tipo="Aluno", quantidade=40, conta_para_codigos=False), format="json"
+        )
+        self.client.post(
+            COMPRAS_URL, self._payload(tipo="Aluno", quantidade=40, data_compra="2026-04-01"), format="json"
+        )
+        assert self._registros().get().nr_codigos == 2  # só a segunda: ceil(40 / 20), e não 4
+
+    def test_patch_da_marca_recalcula_o_nr_codigos(self):
+        r = self.client.post(COMPRAS_URL, self._payload(tipo="Aluno", quantidade=40), format="json")
+        reg = self._registros().get()
+        assert reg.nr_codigos == 2
+        desligou = self.client.patch(f"{COMPRAS_URL}{r.data['id']}/", {"conta_para_codigos": False}, format="json")
+        assert desligou.status_code == status.HTTP_200_OK, f"recusou: {desligou.data}"
+        reg.refresh_from_db()
+        assert reg.nr_codigos == 0
+        religou = self.client.patch(f"{COMPRAS_URL}{r.data['id']}/", {"conta_para_codigos": True}, format="json")
+        assert religou.status_code == status.HTTP_200_OK, f"recusou: {religou.data}"
+        reg.refresh_from_db()
+        assert reg.nr_codigos == 2
+
+    def test_criar_com_a_marca_desligada_fica_na_trilha(self):
+        r = self.client.post(COMPRAS_URL, self._payload(conta_para_codigos=False), format="json")
+        log = AuditLog.objects.get(model_name="DATCompra", action=AuditLog.Action.CREATE)
+        assert log.details["dat_compra_id"] == r.data["id"]
+        assert log.details["conta_para_codigos"] is False
+
+    def test_virar_a_marca_grava_de_para_na_trilha(self):
+        r = self.client.post(COMPRAS_URL, self._payload(), format="json")
+        self.client.patch(f"{COMPRAS_URL}{r.data['id']}/", {"conta_para_codigos": False}, format="json")
+        self.client.patch(f"{COMPRAS_URL}{r.data['id']}/", {"conta_para_codigos": True}, format="json")
+        trocas = AuditLog.objects.filter(
+            model_name="DATCompra", action=AuditLog.Action.UPDATE, details__campo="conta_para_codigos"
+        ).order_by("id")
+        assert [(t.details["de"], t.details["para"]) for t in trocas] == [(True, False), (False, True)]
+        assert all(t.usuario_id == self.dat_user.id and t.details["dat_compra_id"] == r.data["id"] for t in trocas)
+
+    def test_editar_sem_virar_a_marca_nao_grava_troca(self):
+        r = self.client.post(COMPRAS_URL, self._payload(), format="json")
+        self.client.patch(f"{COMPRAS_URL}{r.data['id']}/", {"quantidade": 7}, format="json")
+        assert not AuditLog.objects.filter(model_name="DATCompra", action=AuditLog.Action.UPDATE).exists()
+
+    def test_a_lista_devolve_a_marca_que_o_modal_de_edicao_usa(self):
+        self.client.post(COMPRAS_URL, self._payload(conta_para_codigos=False), format="json")
+        r = self.client.get(COMPRAS_URL)
+        assert r.status_code == status.HTTP_200_OK
+        itens = r.data["results"] if isinstance(r.data, dict) else r.data
+        assert [item["conta_para_codigos"] for item in itens] == [False]
 
 
 class BordasDaCompraTests(_Base):

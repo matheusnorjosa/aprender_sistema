@@ -408,7 +408,7 @@ def test_registro_digitado_depois_da_contagem_nao_e_sobrescrito_pelo_apply(cenar
         saida, erro = _aplica_que_sai_com_erro(2)
 
     assert contou
-    assert erro.returncode == 2  # gravou o resto e termina diferente de zero: ninguém lê "ok" sem querer
+    assert erro.returncode == 3  # gravou o resto e termina diferente de zero: ninguém lê "ok" sem querer
     vazio.refresh_from_db()
     assert vazio.obs_formar == "digitado depois do dry-run"
     assert (vazio.numeros_da_compra, vazio.aluno_qtde, vazio.professor_qtde) == (False, None, None)
@@ -463,7 +463,7 @@ def test_par_que_ganhou_registro_durante_a_gravacao_conta_em_mudou_e_a_soma_fech
     mudaram = _numero(saida, "Mudou durante a gravação (não gravado)")
     assert (criados, preenchidos, mudaram) == (0, 1, 1)
     assert criados + preenchidos + mudaram == 2  # o N do --esperado
-    assert erro.returncode == 2
+    assert erro.returncode == 3
     assert DATRegistro.objects.filter(municipio=c["mun_a"]).count() == 1  # o do outro; nenhum duplicado
 
 
@@ -538,7 +538,7 @@ def test_vazio_cuja_unica_compra_foi_desativada_durante_a_gravacao_nao_e_marcado
     assert (vazio.numeros_da_compra, vazio.aluno_qtde, vazio.professor_qtde) == (False, None, None)
     assert (_numero(saida, "Criados"), _numero(saida, "Preenchidos")) == (0, 0)
     assert _numero(saida, "Mudou durante a gravação (não gravado)") == 1
-    assert erro.returncode == 2
+    assert erro.returncode == 3
     assert not AuditLog.objects.filter(model_name="DATRegistro", action=AuditLog.Action.UPDATE).exists()
 
 
@@ -568,9 +568,89 @@ def test_corrida_na_criacao_desfaz_so_aquele_registro_e_o_resto_e_gravado(cenari
     assert len(chamadas) == 2  # a segunda criação veio depois do IntegrityError: a transação seguiu viva
     assert (_numero(saida, "Criados"), _numero(saida, "Preenchidos")) == (1, 0)
     assert _numero(saida, "Mudou durante a gravação (não gravado)") == 1
-    assert erro.returncode == 2
+    assert erro.returncode == 3
     assert DATRegistro.objects.count() == 1
     assert AuditLog.objects.filter(model_name="DATRegistro", action=AuditLog.Action.CREATE).count() == 1
+
+
+def test_o_codigo_de_saida_de_mudou_nao_e_o_do_argparse():
+    """O argparse sai com 2 em argumento errado (nada gravado); "gravou e pulou" precisa de outro número."""
+    from apps.core.management.commands.criar_registros_das_compras import CODIGO_DE_SAIDA_MUDOU
+
+    assert CODIGO_DE_SAIDA_MUDOU not in (0, 1, 2)
+
+
+def test_a_mensagem_de_mudou_manda_refazer_o_dry_run_e_nao_repetir_o_apply(cenario):
+    c = cenario
+    vazio = _registro(c, "mun_a", "proj")
+    unica = _compra(c, "mun_a", "proj", 10)
+
+    def desativa_a_unica_compra_depois_de_contar(registro):
+        resultado = vazio_real(registro)
+        if registro.pk == vazio.pk:
+            DATCompra.objects.filter(pk=unica.pk).update(ativo=False)
+        return resultado
+
+    with patch(f"{COMANDO}.registro_vazio_a_preencher", desativa_a_unica_compra_depois_de_contar):
+        saida, _ = _aplica_que_sai_com_erro(1)
+
+    assert "Não repita o --apply: refaça o dry-run" in saida
+
+
+def test_a_causa_do_integrity_error_vai_para_o_log_so_com_ids(cenario, caplog):
+    c = cenario
+    _compra(c, "mun_a", "proj", 40)
+
+    def outra_requisicao_cria_o_mesmo_trio(compra, usuario):
+        registro = garantir_registro_real(compra, usuario)
+        DATRegistro.objects.create(
+            municipio_id=registro.municipio_id,
+            projeto_geral_id=registro.projeto_geral_id,
+            projeto_id=registro.projeto_id,
+            ano=registro.ano,
+            created_by=usuario,
+        )
+        return registro
+
+    with patch(f"{COMANDO}.garantir_registro", outra_requisicao_cria_o_mesmo_trio):
+        _aplica_que_sai_com_erro(1)
+
+    [linha] = [r for r in caplog.records if "IntegrityError" in r.getMessage()]
+    assert f"municipio={c['mun_a'].pk} projeto={c['proj'].pk} ano=2026" in linha.getMessage()
+    assert "Cidade Sigilosa" not in linha.getMessage()  # só ids: nome de município não vai para o log
+
+
+def test_a_criacao_usa_a_primeira_compra_ainda_ativa_do_trio(cenario):
+    """A compra do dry-run desativada entre a contagem e a gravação: vale a primeira ainda ativa do mesmo trio."""
+    c = cenario
+    primeira = _compra(c, "mun_a", "proj", 40)
+    segunda = _compra(c, "mun_a", "proj", 20, data_compra=date(2026, 4, 1))
+    terceira = _compra(c, "mun_a", "proj", 10, data_compra=date(2026, 5, 1))
+    vazio = _registro(c, "mun_b", "proj")  # o gancho da contagem: o vazio é conferido antes de gravar
+    _compra(c, "mun_b", "proj", 5)
+    usadas = []
+
+    def desativa_a_primeira_depois_de_contar(registro):
+        resultado = vazio_real(registro)
+        if registro.pk == vazio.pk:
+            DATCompra.objects.filter(pk=primeira.pk).update(ativo=False)
+        return resultado
+
+    def espia(compra, usuario):
+        usadas.append(compra.pk)
+        return garantir_registro_real(compra, usuario)
+
+    with (
+        patch(f"{COMANDO}.registro_vazio_a_preencher", desativa_a_primeira_depois_de_contar),
+        patch(f"{COMANDO}.garantir_registro", espia),
+    ):
+        saida = _aplica(2)
+
+    assert usadas == [segunda.pk]  # nem a desativada nem a terceira
+    assert terceira.pk > segunda.pk
+    assert (_numero(saida, "Criados"), _numero(saida, "Mudou durante a gravação (não gravado)")) == (1, 0)
+    registro = DATRegistro.objects.get(municipio=c["mun_a"], projeto=c["proj"], ano=2026)
+    assert registro.aluno_qtde == 30  # a soma só das ativas
 
 
 # --- município+projeto+ano com mais de um registro -----------------------------------------------------------

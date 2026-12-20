@@ -521,23 +521,43 @@ describe('AppSidebar — Integra (24/11/2026)', () => {
 });
 
 describe('AppSidebar — Relacionamento (16/12/2026)', () => {
-  const RELACIONAMENTO_CHILDREN = ['Demandas', 'Relatório mensal', 'Categorias'] as const;
+  const RELACIONAMENTO_CHILDREN = ['Demandas', 'Municípios', 'Relatório mensal', 'Categorias'] as const;
 
-  test('quem escreve vê Demandas, Relatório mensal e Categorias', () => {
+  test('quem escreve vê Demandas, Municípios, Relatório mensal e Categorias', () => {
     renderSidebar(['access_demandas_municipio', 'manage_demandas_municipio']);
     expect(filhosDoSubmenu('Relacionamento', RELACIONAMENTO_CHILDREN)).toEqual([
       'Demandas',
+      'Municípios',
       'Relatório mensal',
       'Categorias',
     ]);
+    expect(screen.getByRole('link', { name: 'Municípios' })).toHaveAttribute('href', '/relacionamento/municipios');
     expect(screen.getByRole('link', { name: 'Demandas' })).toHaveAttribute('href', '/relacionamento/demandas');
     expect(screen.getByRole('link', { name: 'Relatório mensal' })).toHaveAttribute('href', '/relacionamento/relatorio');
     expect(screen.getByRole('link', { name: 'Categorias' })).toHaveAttribute('href', '/relacionamento/categorias');
   });
 
-  test('quem só lê vê Demandas e Relatório mensal, sem Categorias', () => {
+  test('quem só lê vê Demandas, Municípios e Relatório mensal, sem Categorias', () => {
     renderSidebar(['access_demandas_municipio']);
-    expect(filhosDoSubmenu('Relacionamento', RELACIONAMENTO_CHILDREN)).toEqual(['Demandas', 'Relatório mensal']);
+    expect(filhosDoSubmenu('Relacionamento', RELACIONAMENTO_CHILDREN)).toEqual([
+      'Demandas',
+      'Municípios',
+      'Relatório mensal',
+    ]);
+  });
+
+  test('em /relacionamento/municipios/10 o item Municípios fica selecionado (o destaque não cai em Início)', () => {
+    render(
+      <MemoryRouter initialEntries={['/relacionamento/municipios/10']}>
+        <ComAcesso policies={['access_demandas_municipio']}>
+          <AppSidebar {...SIDEBAR_PROPS} />
+        </ComAcesso>
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('link', { name: 'Municípios' }).closest('li')?.className).toContain('ant-menu-item-selected');
+    expect(screen.getByRole('link', { name: 'Página Inicial' }).closest('li')?.className).not.toContain(
+      'ant-menu-item-selected',
+    );
   });
 
   test('sem a policy → Relacionamento escondido', () => {

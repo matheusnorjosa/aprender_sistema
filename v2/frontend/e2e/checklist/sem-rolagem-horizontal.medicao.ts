@@ -245,6 +245,14 @@ export async function medirAssentada(page: Page): Promise<Medicao> {
  * do próprio coordenador (pendente e sem GCal é editável), semeada com texto longo.
  */
 async function resolverUrl(page: Page, rota: RotaMedida): Promise<string> {
+  if (rota.parametro === 'municipioDoSeed') {
+    const resposta = await page.request.get('/api/options/municipios/');
+    expect(resposta.ok(), '[rolagem] não listou municípios para abrir o histórico').toBeTruthy();
+    const corpo = (await resposta.json()) as { id: number }[] | { results?: { id: number }[] };
+    const id = (Array.isArray(corpo) ? corpo : (corpo.results ?? []))[0]?.id;
+    expect(id, '[rolagem] o seed não deixou município').toBeDefined();
+    return rota.path.replace(':id', String(id));
+  }
   if (rota.parametro !== 'solicitacaoEditavel') return rota.path;
   const resposta = await page.request.get('/api/solicitacoes/?mine=true&status=pendente&page_size=1');
   expect(resposta.ok(), '[rolagem] não listou solicitações para abrir a edição').toBeTruthy();

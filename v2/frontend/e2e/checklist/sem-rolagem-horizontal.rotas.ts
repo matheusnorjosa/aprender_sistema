@@ -92,7 +92,7 @@ export interface RotaMedida {
    */
   outrosPerfis?: readonly Perfil[];
   /** Rota com parâmetro: o spec descobre o id pela API antes de navegar. */
-  parametro?: 'solicitacaoEditavel';
+  parametro?: 'solicitacaoEditavel' | 'municipioDoSeed';
   /** Título próprio da tela (h1-h5, heading ou título de Card dentro de `main`). */
   marco: string;
   /** Nas telas com tabela ou lista: a linha com o texto do seed. */
@@ -430,6 +430,10 @@ export const ROTAS_MEDIDAS: readonly RotaMedida[] = [
   { path: '/relacionamento/demandas/nova', perfil: 'superusuario', marco: 'Nova demanda' },
   { path: '/relacionamento/categorias', perfil: 'superusuario', marco: 'Categorias de demanda' },
   { path: '/relacionamento/relatorio', perfil: 'superusuario', marco: 'Relatório mensal das demandas' },
+  { path: '/relacionamento/municipios', perfil: 'superusuario', marco: 'Municípios' },
+  // O histórico de um município do seed (o primeiro de /api/options/municipios/). O título só ganha o "·" entre o
+  // nome e a UF quando o histórico chega: o marco prova que carregou, não o texto do seed.
+  { path: '/relacionamento/municipios/:id', perfil: 'superusuario', parametro: 'municipioDoSeed', marco: '·' },
   // Feedback de uso (11/11/2026): o seed não cria feedback; mede os filtros e a tabela vazia.
   { path: '/dat/admin/feedbacks', perfil: 'dat', marco: 'Feedbacks' },
   // Importação pela tela: só superusuário (decisão do dono, 02/10/2026).

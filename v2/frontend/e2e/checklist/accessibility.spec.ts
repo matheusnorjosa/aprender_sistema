@@ -408,6 +408,7 @@ test.describe('Checklist: Acessibilidade — telas do Programa C (axe-core, back
     '/relacionamento/demandas/nova',
     '/relacionamento/categorias',
     '/relacionamento/relatorio',
+    '/relacionamento/municipios',
   ];
 
   // O sw.js (modo offline) esconde as requisições dos eventos de rede que `verificarTela` lê.

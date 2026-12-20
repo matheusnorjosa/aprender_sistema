@@ -52,6 +52,8 @@ const DemandasPage = lazy(() => import('../pages/Relacionamento/DemandasPage'));
 const NovaDemandaPage = lazy(() => import('../pages/Relacionamento/NovaDemandaPage'));
 const CategoriasDeDemandaPage = lazy(() => import('../pages/Relacionamento/CategoriasPage'));
 const RelatorioDeDemandasPage = lazy(() => import('../pages/Relacionamento/RelatorioPage'));
+const MunicipiosDoRelacionamentoPage = lazy(() => import('../pages/Relacionamento/MunicipiosPage'));
+const MunicipioDoRelacionamentoPage = lazy(() => import('../pages/Relacionamento/MunicipioPage'));
 
 function PageLoader(): JSX.Element {
   return (
@@ -105,6 +107,8 @@ export function AppRoutes({ user }: AppRoutesProps): JSX.Element {
         <Route path="/relacionamento/demandas/nova" element={<RequirePolicy policy="manage_demandas_municipio" policies={policies}><NovaDemandaPage /></RequirePolicy>} />
         <Route path="/relacionamento/categorias" element={<RequirePolicy policy="manage_demandas_municipio" policies={policies}><CategoriasDeDemandaPage /></RequirePolicy>} />
         <Route path="/relacionamento/relatorio" element={<RequirePolicy policy="access_demandas_municipio" policies={policies}><RelatorioDeDemandasPage /></RequirePolicy>} />
+        <Route path="/relacionamento/municipios" element={<RequirePolicy policy="access_demandas_municipio" policies={policies}><MunicipiosDoRelacionamentoPage /></RequirePolicy>} />
+        <Route path="/relacionamento/municipios/:id" element={<RequirePolicy policy="access_demandas_municipio" policies={policies}><MunicipioDoRelacionamentoPage /></RequirePolicy>} />
 
         {/* === Solicitações (agrupamento — Epic 3, Issue #1227) === */}
         {/* Páginas pré-existentes mantidas */}

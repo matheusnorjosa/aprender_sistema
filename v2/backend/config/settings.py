@@ -559,6 +559,8 @@ REST_FRAMEWORK = {
         "feedback": "120/hour",
         # Ponte CON-11: o Apps Script lê 6 abas a cada 15 min (24/h), com folga para rodada manual.
         "ponte_planilha": "120/hour",
+        # Ponte FC-19: o FRV guarda a lista em cache por 10 min e o DFF importa por rotina; 60/h por consumidor.
+        "ponte_municipios": "60/hour",
     },
     # Bind throttle identity to the real client behind NUM_PROXIES trusted hops
     # (#1660). Without it, get_ident concatenates the whole X-Forwarded-For chain,
@@ -640,6 +642,7 @@ if ENVIRONMENT == "development":
         "oauth": "1000/hour",
         "feedback": "1000/hour",
         "ponte_planilha": "1000/hour",
+        "ponte_municipios": "1000/hour",
     }
 
 # ================================================================
@@ -683,6 +686,10 @@ CON08_CANCELAR_NA_AGENDA = ler_chave_con08(os.getenv("CON08_CANCELAR_NA_AGENDA")
 # Ponte CON-11: senha de máquina de GET /api/ponte-planilha/agenda/, que entrega CPF ao projeto.planilha.
 # Ausente, vazia ou com menos de 32 caracteres = rota desligada (404). Ver docs/specs/backend/ponte-planilha.spec.md.
 PONTE_PLANILHA_TOKEN = os.getenv("PONTE_PLANILHA_TOKEN", "").strip()
+
+# Ponte FC-19: senha de máquina do DFF em GET /api/ponte/municipios-com-compra/ (o FRV usa a PONTE_PLANILHA_TOKEN).
+# Vazia ou com menos de 32 caracteres = a do DFF não vale. Não abre a agenda. Ver o mesmo spec.
+PONTE_DFF_TOKEN = os.getenv("PONTE_DFF_TOKEN", "").strip()
 
 
 def ler_rbac_fonte(valor: str | None) -> str:

@@ -870,6 +870,7 @@ def remover_do_google_agora(solicitacao: Solicitacao, user: Usuario) -> tuple[st
         cancel_solicitacao,
         marcar_cancelado_no_google,
     )
+    from apps.core.services.solicitacao_exclusao import motivo_da_decisao_agora
     from apps.core.tasks import (  # pyright: ignore[reportPrivateUsage]
         _MSG_CREDENCIAL_GOOGLE,
         _MSG_SEM_ACESSO_CALENDARIO,
@@ -891,6 +892,10 @@ def remover_do_google_agora(solicitacao: Solicitacao, user: Usuario) -> tuple[st
             s = Solicitacao.objects.select_for_update().get(pk=solicitacao.pk)
             if s.gcal_status == Solicitacao.GCalStatus.PENDING:
                 raise ValidationAPIError(message=_MSG_SINCRONIZACAO_EM_ANDAMENTO, code="gcal_cancel_failed")
+            # Só o Excluir chama esta função: a decisão que commitou depois da checagem sem trava recusa ANTES do Google.
+            motivo_decisao = motivo_da_decisao_agora(s)
+            if motivo_decisao:
+                raise ValidationAPIError(message=motivo_decisao, code="exclusao_recusada")
             if s.gcal_status == Solicitacao.GCalStatus.ERROR and not s.external_event_id:
                 s.external_event_id = _event_id_for(s)
             external_event_id = s.external_event_id

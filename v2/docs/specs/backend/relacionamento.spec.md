@@ -1,15 +1,17 @@
 ---
 title: Relacionamento (demandas dos municípios e categorias)
 status: canonical
-last_verified: 2026-12-18
+last_verified: 2026-12-20
 sources_of_truth:
   - v2/backend/apps/core/models/relacionamento.py
   - v2/backend/apps/core/serializers/relacionamento.py
   - v2/backend/apps/core/views/relacionamento.py
+  - v2/backend/apps/core/services/relacionamento_historico.py
   - v2/backend/apps/core/rbac/policies.py
   - v2/backend/apps/core/migrations/0147_seed_create_demanda_municipio_capability.py
   - v2/backend/apps/core/tests/test_relacionamento_api.py
   - v2/backend/apps/core/tests/test_relacionamento_rbac.py
+  - v2/backend/apps/core/tests/test_relacionamento_municipio.py
 owner: backend
 related:
   - ../INDEX_SDD.md
@@ -36,6 +38,12 @@ para as outras áreas segue por fora do sistema (e-mail ou WhatsApp) e é anotad
 deploy só o superusuário registra. Quem liga a capacidade à função de uma gerência é o superusuário, na tela
 Funções. Nenhum grupo dá acesso.
 
+**18/12/2026, decisão de Matheus: quem lê as demandas lê também compras, formações e eventos do município.** É uma
+ampliação de leitura consciente, pela mesma policy `access_demandas_municipio` (a pessoa do Relacionamento, a
+Diretoria e o superusuário): não há policy nova, e nada muda em `ACCESS_POLICIES` nem na matriz de recursos. A
+rota é a do histórico do município (seção abaixo); quem só lê continua sem o nome do contato e sem a observação
+interna das demandas.
+
 ## API
 
 | Método e rota | Policy | Observação |
@@ -47,6 +55,7 @@ Funções. Nenhum grupo dá acesso.
 | POST `/api/relacionamento/demandas/{id}/encaminhamentos/` `{texto}` | escrita | responde o encaminhamento criado |
 | GET `/api/relacionamento/demandas/resumo/` | leitura | `em_aberto`, `prazo_vencido`, `insatisfacoes_em_aberto`, `concluidas_30_dias` |
 | GET `/api/relacionamento/demandas/relatorio/?mes=AAAA-MM` | leitura | o relatório mensal (seção abaixo); `mes` é obrigatório |
+| GET `/api/relacionamento/municipios/{id}/` | leitura | o histórico do município (seção abaixo); não há lista nem escrita |
 | GET `/api/relacionamento/categorias/` | leitura | paginada, ordem alfabética, com `total_demandas` |
 | POST `/api/relacionamento/categorias/`, PATCH `/api/relacionamento/categorias/{id}/` `{nome, ativa}` | escrita | |
 
@@ -131,6 +140,36 @@ não entra na conta. O mês anterior é o mês-calendário anterior (janeiro com
 Só contagens e nomes de categoria, coleção e município: nunca descrição, cargo, nome ou observação do contato,
 nem nome de quem registrou (o corpo é igual para quem escreve e para quem só lê). Cinco consultas, qualquer que
 seja o número de demandas. Não há "marcar como enviado à Diretoria": o envio segue fora do sistema.
+
+## Histórico do município
+
+`GET /api/relacionamento/municipios/{id}/`: tudo do município num lugar só. Lê quem lê as demandas (decisão de
+18/12/2026, em "Quem acessa"); a rota não aceita escrita (405 para quem escreve, 403 para quem não). Abre também o
+**município inativo** (`ativo: false`); id que não existe: 404. Seis consultas (o município e uma por seção, mais os
+formadores), qualquer que seja o número de linhas.
+
+| Campo | Conteúdo |
+|---|---|
+| `municipio` | `{id, nome, uf, ativo}` |
+| `demandas` | todas as do município, no mesmo formato da lista (`DemandaSerializer`): quem só lê não recebe `contato_nome` nem `observacao_interna` |
+| `compras` | `DATCompra` ativas do município, do ano de uso mais novo ao mais antigo (sem ano por último): `ano_uso`, `data_compra`, `colecao` (a do projeto; pode ser nula), `projeto`, `produto` (o cadastrado, ou a descrição escrita na compra), `tipo_compra` (rótulo), `tipo` (Aluno ou Professor), `quantidade`, `valor_unitario`, `valor_total` |
+| `compras_por_ano` | `[{ano, itens, quantidade, valor_total}]`; `ano` nulo = "Sem ano", por último |
+| `formacoes` | `Formacao` dos planos **ativos** do município: `ano` (do plano), `projeto`, `numero_formacao`, `data_formacao` (nula = não agendada), `status`, `realizada`, `modalidade`, `carga_horaria`, `formador_nome` |
+| `formacoes_por_ano` | `[{ano, previstas, realizadas}]`: como o resumo por projeto do DAT, só conta a formação **com data**; `realizadas` é `realizada=True` |
+| `eventos` | `Solicitacao` **aprovadas** do município, do mais novo ao mais antigo, sem as canceladas na agenda com o Cancelar confirmado (`cancelado_confirmado_q`): `id`, `inicio`, `fim` (com o fuso de Fortaleza, -03:00), `titulo`, `tipo_evento`, `projetos` ("A / B"), `coordenador`, `formadores`, `historico_marcado` |
+| `linha_do_tempo` | `[{data, tipo (demanda, compra, formacao ou evento), titulo}]`, do mais novo ao mais antigo |
+
+- **Dinheiro e carga horária saem como texto** (`"1234.50"`), em `Decimal`; os totais por ano são somados no
+  servidor, sobre as linhas lidas, sem `float`.
+- **`titulo` do evento**: a Solicitação não tem título; é "Tipo do evento · Projeto A / Projeto B".
+- **`coordenador`**: o responsável pelo evento; sem responsável, quem criou (como Meus Eventos). **`formadores`**: os
+  participantes com papel `FORMADOR` que têm conta. Os dois pelo nome (`str(usuario)`), nunca pelo login (CPF).
+  Convidado externo (só e-mail ou nome) e quem apenas acompanha não saem.
+- **Linha do tempo**: a `data` do evento é o dia de Fortaleza (01:30 UTC ainda é o dia anterior). A compra sem
+  `data_compra` entra no dia 1º de janeiro do ano de uso, e o título diz "sem data; ano de uso"; a compra sem data e
+  sem ano e a formação sem data ficam de fora. O título da demanda é o tipo e a categoria, nunca a descrição.
+- **Nunca sai**: `observacoes` (da compra, do plano e do evento), `local`, e-mail, convidados, quem gravou
+  (`created_by`) e login. Os testes procuram esses textos no JSON inteiro.
 
 ## Pontos de atenção
 

@@ -117,6 +117,25 @@ class TestEquipeEFormadorNaoDelegam:
         assert _ids(cliente.get(ALVOS_URL, {"papel": "coordenador"})) == []
 
 
+class TestSemAlvoNaoDelega:
+    """A policy sem `alvo` (ninguém em particular) só diz sim a quem delega para qualquer pessoa (Controle, DAT,
+    superusuário): quem delega só por gerência precisa de um alvo dentro do alcance."""
+
+    @pytest.mark.parametrize("papel_do_ator", ATORES)
+    def test_quem_delega_so_por_gerencia_nao_delega_sem_alvo(self, papel_do_ator, minha):
+        ator = _pessoa(papel_do_ator, minha)
+        _pessoa("FORMADOR", minha)
+        assert user_can_delegate_deslocamento(ator) is False
+        assert user_can_delegate_deslocamento(ator, None) is False
+
+    @pytest.mark.parametrize("quem", ["superusuario", "controle", "dat"])
+    def test_quem_delega_para_qualquer_pessoa_delega_sem_alvo(self, quem):
+        ator = {"superusuario": lambda: UsuarioFactory(superuser=True), "controle": _do_controle, "dat": _do_dat}[
+            quem
+        ]()
+        assert user_can_delegate_deslocamento(ator) is True
+
+
 class TestVigenciaPeloDiaDeFortaleza:
     """RD-06: "hoje" é o dia de Fortaleza, não o de UTC (sem freezegun: `timezone.now` trocado só aqui).
 

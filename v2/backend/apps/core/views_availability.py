@@ -187,6 +187,33 @@ def _alvos_no_escopo(user: Any, ids: list[int]) -> set[int]:
     return alcance
 
 
+def _janela_no_log(inicio: Any, fim: Any) -> dict[str, str]:
+    """`inicio` e `fim` do bloqueio como o AuditLog os guarda: o mesmo fuso (Fortaleza, RD-06) e o mesmo formato.
+
+    Sem isto o mesmo registro misturava origens: o campo que o PATCH acabou de gravar vem no fuso da requisição
+    e o que não mudou vem do banco, em UTC.
+    """
+    return {"inicio": timezone.localtime(inicio).isoformat(), "fim": timezone.localtime(fim).isoformat()}
+
+
+def _detalhes_do_bloqueio_delegado(ator_id: int, block: Any, **extra: Any) -> dict[str, Any]:
+    """`details` do AuditLog de criar, editar e apagar bloqueio de outra pessoa: as mesmas chaves nos três.
+
+    Sem o motivo nem dado da pessoa (só ids). `target_formador_id` é o nome histórico do criar (já gravado e
+    documentado) e fica como alias de `target_user_id`; vale também quando o alvo é coordenador.
+    """
+    return {
+        "delegate_user_id": ator_id,
+        "target_user_id": block.usuario_id,
+        "target_formador_id": block.usuario_id,
+        "block_id": block.pk,
+        **_janela_no_log(block.inicio, block.fim),
+        "origem": "delegated",
+        "delegated": True,
+        **extra,
+    }
+
+
 class AvailabilityBlockViewSet(viewsets.ModelViewSet):
     """
     ViewSet para Bloqueios de Disponibilidade.
@@ -353,15 +380,7 @@ class AvailabilityBlockViewSet(viewsets.ModelViewSet):
             usuario=request_user,
             action=AuditLog.Action.DELEGATE_BLOCK_CREATE,
             model_name="AvailabilityBlock",
-            details={
-                "delegate_user_id": request_user.id,
-                "target_formador_id": target.id,
-                "block_id": block.id,
-                "inicio": block.inicio.isoformat(),
-                "fim": block.fim.isoformat(),
-                "origem": "delegated",
-                "delegated": True,
-            },
+            details=_detalhes_do_bloqueio_delegado(request_user.id, block),
         )
 
     def _assert_can_mutate(self, instance) -> bool:
@@ -389,21 +408,13 @@ class AvailabilityBlockViewSet(viewsets.ModelViewSet):
             raise PermissionDenied("Você não tem permissão para editar ou apagar bloqueio de outro usuário.")
         return True
 
-    def _audit_block_mutation(self, block, action) -> None:
+    def _audit_block_mutation(self, block, action, **extra: Any) -> None:
         """Trilha de auditoria da mutação delegada de bloqueio de terceiro (GAP-1)."""
         AuditLog.objects.create(
             usuario=self.request.user,
             action=action,
             model_name="AvailabilityBlock",
-            details={
-                "delegate_user_id": self.request.user.pk,
-                "target_user_id": block.usuario_id,
-                "block_id": block.pk,
-                "inicio": block.inicio.isoformat(),
-                "fim": block.fim.isoformat(),
-                "origem": "delegated",
-                "delegated": True,
-            },
+            details=_detalhes_do_bloqueio_delegado(self.request.user.pk, block, **extra),
         )
 
     def perform_update(self, serializer):
@@ -430,9 +441,10 @@ class AvailabilityBlockViewSet(viewsets.ModelViewSet):
         target_id = serializer.validated_data.pop("usuario_id", None)
         if target_id is not None and target_id != instance.usuario_id:
             raise PermissionDenied("Não é possível transferir a titularidade de um bloqueio pela edição.")
+        antes = _janela_no_log(instance.inicio, instance.fim)  # antes do save: ele muda `instance` no lugar
         serializer.save()
         if is_delegated:
-            self._audit_block_mutation(instance, AuditLog.Action.DELEGATE_BLOCK_UPDATE)
+            self._audit_block_mutation(instance, AuditLog.Action.DELEGATE_BLOCK_UPDATE, antes=antes)
 
     def perform_destroy(self, instance):
         """

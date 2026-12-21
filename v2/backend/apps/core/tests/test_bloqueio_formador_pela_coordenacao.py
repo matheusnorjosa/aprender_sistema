@@ -16,10 +16,12 @@ Os asserts comparam identidade (ids), não só contagem.
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, date, datetime, timedelta
 from itertools import count, product
 from typing import Any
 from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -849,3 +851,79 @@ class TestVigenciaPeloDiaDeFortaleza:
     def test_vinculo_que_termina_hoje_em_fortaleza_ainda_vale(self, lado, gerencia):
         ator, alvo = self._par(lado, gerencia, valid_to=date(2026, 12, 21))
         assert _codigos(ator, alvo) == ACEITO
+
+
+def _fortaleza(quando: datetime) -> str:
+    """A hora como o AuditLog a guarda: no fuso de Fortaleza (RD-06), em ISO 8601. Calculada aqui, sem a view."""
+    return quando.astimezone(ZoneInfo("America/Fortaleza")).isoformat()
+
+
+class TestRastroDaDelegacao:
+    """AuditLog de criar, editar e apagar bloqueio de outra pessoa: as mesmas chaves, a janela num fuso só e, na
+    edição, a janela de antes. Sem dado pessoal (nem o motivo do bloqueio, nem nome, e-mail ou login)."""
+
+    def test_editar_so_o_inicio_grava_a_janela_de_antes_e_a_nova_no_mesmo_fuso(self, coordenadora, formador):
+        """O PATCH de um campo só mistura origens: o que mudou vem no fuso da requisição, o resto vem do banco (UTC)."""
+        bloco = _bloqueio(formador, created_by=formador)
+        inicio_antes, fim_antes = bloco.inicio, bloco.fim
+        inicio_novo = inicio_antes + timedelta(hours=1)
+
+        resposta = _cliente(coordenadora).patch(f"{URL}{bloco.id}/", {"inicio": inicio_novo.isoformat()}, format="json")
+
+        assert resposta.status_code == 200, resposta.data
+        details = AuditLog.objects.get(action=AuditLog.Action.DELEGATE_BLOCK_UPDATE).details
+        assert details["antes"] == {"inicio": _fortaleza(inicio_antes), "fim": _fortaleza(fim_antes)}
+        assert details["inicio"] == _fortaleza(inicio_novo)
+        assert details["fim"] == _fortaleza(fim_antes)  # não mudou, mas sai no mesmo fuso do `inicio`
+        horas = [details["antes"]["inicio"], details["antes"]["fim"], details["inicio"], details["fim"]]
+        assert {hora[-6:] for hora in horas} == {"-03:00"}
+
+    def test_editar_so_o_motivo_grava_antes_igual_a_janela_nova(self, coordenadora, formador):
+        bloco = _bloqueio(formador)
+        resposta = _cliente(coordenadora).patch(f"{URL}{bloco.id}/", {"motivo": "Ajustado"}, format="json")
+        assert resposta.status_code == 200, resposta.data
+        details = AuditLog.objects.get(action=AuditLog.Action.DELEGATE_BLOCK_UPDATE).details
+        assert details["antes"] == {"inicio": details["inicio"], "fim": details["fim"]}
+        assert details["antes"] == {"inicio": _fortaleza(bloco.inicio), "fim": _fortaleza(bloco.fim)}
+
+    def test_apagar_grava_a_janela_que_foi_apagada_no_mesmo_fuso(self, coordenadora, formador):
+        bloco = _bloqueio(formador)
+        assert _cliente(coordenadora).delete(f"{URL}{bloco.id}/").status_code == 204
+        details = AuditLog.objects.get(action=AuditLog.Action.DELEGATE_BLOCK_DELETE).details
+        assert (details["inicio"], details["fim"]) == (_fortaleza(bloco.inicio), _fortaleza(bloco.fim))
+        assert "antes" not in details
+
+    @pytest.mark.parametrize("papel_do_alvo", ["FORMADOR", "COORDENADOR"])
+    def test_criar_editar_e_apagar_gravam_as_mesmas_chaves_sem_dado_pessoal(
+        self, papel_do_alvo, coordenadora, gerencia
+    ):
+        """`target_user_id` é o nome do alvo nos três; `target_formador_id` (nome histórico do criar, que já está
+        gravado e documentado) segue como alias, e vale também para o coordenador."""
+        alvo = _pessoa(papel_do_alvo, gerencia)
+        cliente = _cliente(coordenadora)
+        dados = _payload(alvo.id) | {"motivo": "Consulta médica de Fulana"}
+        criado = cliente.post(URL, dados, format="json")
+        assert criado.status_code == 201, criado.data
+        bloco_id = criado.data["id"]
+        assert (
+            cliente.patch(f"{URL}{bloco_id}/", {"motivo": "Retorno da consulta de Fulana"}, format="json").status_code
+            == 200
+        )
+        assert cliente.delete(f"{URL}{bloco_id}/").status_code == 204
+
+        logs = {log.action: log.details for log in AuditLog.objects.filter(action__startswith="DELEGATE_BLOCK")}
+        criar, editar, apagar = (
+            logs[AuditLog.Action.DELEGATE_BLOCK_CREATE],
+            logs[AuditLog.Action.DELEGATE_BLOCK_UPDATE],
+            logs[AuditLog.Action.DELEGATE_BLOCK_DELETE],
+        )
+        assert set(editar) - {"antes"} == set(criar) == set(apagar)
+        for details in (criar, editar, apagar):
+            assert details["delegate_user_id"] == coordenadora.id
+            assert details["target_user_id"] == details["target_formador_id"] == alvo.id
+            assert details["block_id"] == bloco_id
+            assert (details["origem"], details["delegated"]) == ("delegated", True)
+            assert {details["inicio"][-6:], details["fim"][-6:]} == {"-03:00"}
+            texto = json.dumps(details)
+            for pessoal in ("Fulana", alvo.first_name, alvo.last_name, alvo.email, alvo.username):
+                assert pessoal not in texto, pessoal

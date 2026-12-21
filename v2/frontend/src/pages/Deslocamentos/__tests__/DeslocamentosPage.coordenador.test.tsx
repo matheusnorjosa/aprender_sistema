@@ -80,11 +80,11 @@ async function abrirNovo(): Promise<HTMLElement> {
   return await screen.findByRole('dialog', {}, { timeout: 10000 });
 }
 
-async function abrirEdicao(nomeDoDono: string): Promise<HTMLElement> {
+async function abrirEdicao(nomeDoTitular: string): Promise<HTMLElement> {
   await renderPage();
   const botao = await screen.findByRole(
     'button',
-    { name: `Editar: deslocamento de ${nomeDoDono} em 10/11/2026` },
+    { name: `Editar: deslocamento de ${nomeDoTitular} em 10/11/2026` },
     { timeout: 15000 },
   );
   fireEvent.click(botao);

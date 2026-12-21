@@ -251,18 +251,18 @@ class TestAlvoRecusado:
     @pytest.mark.parametrize("papel_do_ator", ATORES)
     def test_nao_passa_o_registro_para_quem_esta_fora_do_alcance(self, papel_do_ator, caso, minha, outra):
         ator = _pessoa(papel_do_ator, minha)
-        dono = _pessoa("FORMADOR", minha)
-        viagem = _viagem_de(dono)
+        titular = _pessoa("FORMADOR", minha)
+        viagem = _viagem_de(titular)
         alvo_id = ALVOS_RECUSADOS[caso](minha, outra)
         response = _cliente(ator).patch(f"{URL}{viagem.id}/", {"usuario": alvo_id}, format="json")
         assert response.status_code == 403, (caso, response.data)
         viagem.refresh_from_db()
-        assert viagem.usuario_id == dono.id
+        assert viagem.usuario_id == titular.id
 
-    def test_resposta_identica_na_troca_de_dono(self, minha, outra):
+    def test_resposta_identica_na_troca_de_titular(self, minha, outra):
         ator = _pessoa("COORDENADOR", minha)
-        dono = _pessoa("FORMADOR", minha)
-        viagem = _viagem_de(dono)
+        titular = _pessoa("FORMADOR", minha)
+        viagem = _viagem_de(titular)
         client = _cliente(ator)
         respostas = [
             client.patch(f"{URL}{viagem.id}/", {"usuario": montar(minha, outra)}, format="json")

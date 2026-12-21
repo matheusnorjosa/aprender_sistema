@@ -184,8 +184,8 @@ class TestChavesIguaisNosTresRegistros:
         assert editar["new_values"] == {"destino": "Crato"}
 
     def test_no_proprio_registro_o_flag_e_falso_nos_tres(self, minha):
-        dono = _pessoa("COORDENADOR", minha)
-        cliente = _cliente(dono)
+        titular = _pessoa("COORDENADOR", minha)
+        cliente = _cliente(titular)
         criado = cliente.post(URL, _payload(), format="json")
         assert criado.status_code == 201, criado.data
         viagem_id = criado.data["id"]
@@ -199,7 +199,7 @@ class TestChavesIguaisNosTresRegistros:
         ):
             details = _log(acao, viagem_id)
             assert details["delegated"] is False, acao
-            assert details["target_user_id"] == details["usuario_id"] == dono.id
+            assert details["target_user_id"] == details["usuario_id"] == titular.id
 
     def test_apagar_em_nome_de_outra_pessoa_grava_antes_de_apagar_sem_dado_pessoal(self, minha):
         ator = _pessoa("COORDENADOR", minha, nome="Zuleide")

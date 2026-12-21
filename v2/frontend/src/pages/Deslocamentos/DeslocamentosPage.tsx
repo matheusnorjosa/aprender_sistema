@@ -263,12 +263,12 @@ export default function DeslocamentosPage(): JSX.Element {
   const handleEdit = (record: DeslocamentoRecord): void => {
     setModalMode('edit');
     setCurrentRecord(record);
-    // O dono vai no seletor do papel dele: Coordenador só se ele não é formador alvo (o resto fica como antes).
-    const donoEhCoordenador =
+    // A pessoa do registro vai no seletor do papel dela: Coordenador só se ela não é formadora alvo (o resto fica como antes).
+    const titularEhCoordenador =
       alvosCoordenadores.some((u) => u.id === record.usuario) && !alvos.some((u) => u.id === record.usuario);
     form.setFieldsValue({
-      usuario: donoEhCoordenador ? undefined : record.usuario,
-      coordenador: donoEhCoordenador ? record.usuario : undefined,
+      usuario: titularEhCoordenador ? undefined : record.usuario,
+      coordenador: titularEhCoordenador ? record.usuario : undefined,
       origem: record.origem,
       destino: record.destino,
       start_date: dayjs(record.start_date),
@@ -418,7 +418,7 @@ export default function DeslocamentosPage(): JSX.Element {
     },
   ];
 
-  // Opções do campo "Formador": os alvos; na edição, também o dono do registro (para mostrar o nome), a não ser
+  // Opções do campo "Formador": os alvos; na edição, também a pessoa do registro (para mostrar o nome), a não ser
   // que ele seja um coordenador alvo (esse aparece no campo "Coordenador").
   const opcoesFormador: UsuarioOptionType[] =
     currentRecord &&

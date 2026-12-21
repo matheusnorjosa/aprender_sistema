@@ -712,10 +712,10 @@ class TestDetalheDeTodaCelula:
 
 
 @pytest.mark.django_db
-class TestPosicaoNoMesComBusca:
-    """A posição no mês é sobre as pessoas da grade, antes da busca por nome (2ª revisão do PR 8).
+class TestBuscaPorNomeSemRanking:
+    """A busca por nome só tira linhas: a CH de quem sobra é a mesma, e a pessoa não traz ranking.
 
-    Antes, o ranking era feito depois do `q`: quem a busca achava ficava sempre em 1º.
+    O produto não trabalha com posição de pessoas: `position_month` saiu da resposta da grade.
     """
 
     @pytest.fixture(autouse=True)
@@ -738,16 +738,19 @@ class TestPosicaoNoMesComBusca:
             )
             Participation.objects.create(solicitacao=sol, usuario=pessoa, role="FORMADOR")
 
-    def test_busca_nao_muda_a_posicao(self):
+    def test_busca_nao_muda_a_ch_e_a_pessoa_nao_traz_ranking(self):
         sem_busca = build_monthly_grid(year=2025, month=10, role="FORMADOR")
-        posicao = {p["name"]: p["position_month"] for p in sem_busca["people"]}
-        assert posicao == {"Alfa Ranking": 1, "Beta Ranking": 2, "Gama Ranking": 3}
+        assert [(p["name"], p["ch_month"], p["ch_year"]) for p in sem_busca["people"]] == [
+            ("Alfa Ranking", 6.0, 6.0),
+            ("Beta Ranking", 4.0, 4.0),
+            ("Gama Ranking", 2.0, 2.0),
+        ]
 
         com_busca = build_monthly_grid(year=2025, month=10, role="FORMADOR", q="gama")
 
-        assert [(p["name"], p["ch_month"], p["position_month"]) for p in com_busca["people"]] == [
-            ("Gama Ranking", 2.0, 3)
-        ]
+        assert [(p["name"], p["ch_month"], p["ch_year"]) for p in com_busca["people"]] == [("Gama Ranking", 2.0, 2.0)]
+        for pessoa in sem_busca["people"] + com_busca["people"]:
+            assert "position_month" not in pessoa
 
     def test_busca_acrescenta_no_maximo_uma_consulta(self, django_assert_max_num_queries):
         with CaptureQueriesContext(connection) as sem_busca:

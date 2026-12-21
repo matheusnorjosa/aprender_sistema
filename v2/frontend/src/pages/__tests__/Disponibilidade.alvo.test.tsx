@@ -8,6 +8,7 @@
  */
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { message } from 'antd';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 const { getBlocksMock, createBlockMock, listAlvosMock } = vi.hoisted(() => ({
@@ -173,16 +174,52 @@ describe('Disponibilidade — quem será bloqueado', { timeout: 20000 }, () => {
     expect(createBlockMock.mock.calls[0]![0]).not.toHaveProperty('usuario_id');
   });
 
-  test('o campo vazio não diz "minha própria agenda" quando o outro tem alguém escolhido', async () => {
+  test('o campo vazio não é descrito como "a própria agenda" quando o outro tem alguém escolhido', async () => {
     listasDeAlvos([ANA], [CAIO]);
     const user = userEvent.setup();
-    render(<Disponibilidade />);
+    const { container } = render(<Disponibilidade />);
 
     await escolher(user, 'Formador', 'Ana Formadora');
 
     await screen.findByText('Bloqueios de Ana Formadora');
     expect(screen.getByText('Buscar coordenador')).toBeInTheDocument();
-    expect(screen.queryByText('Minha própria agenda')).not.toBeInTheDocument();
+    for (const campo of ['Formador', 'Coordenador']) {
+      const caixa = screen.getByRole('combobox', { name: campo });
+      expect(caixa).toHaveAccessibleDescription(/em nome de Ana Formadora/);
+      expect(caixa).not.toHaveAccessibleDescription(/própria agenda/);
+      expect(caixa).not.toHaveAccessibleDescription(/Deixe em branco/);
+    }
+
+    // Limpada a escolha, o texto de antes volta.
+    await user.click(container.querySelector<HTMLElement>('.ant-select-clear')!);
+    await screen.findByText('Meus Bloqueios');
+    expect(screen.getByRole('combobox', { name: 'Coordenador' })).toHaveAccessibleDescription(
+      /Deixe em branco para bloquear a sua própria agenda\./,
+    );
+  });
+
+  test('trocar de pessoa com o envio em andamento: a lista que fica é a da pessoa de agora', async () => {
+    listasDeAlvos([ANA, BIA], []);
+    const sucessoSpy = vi.spyOn(message, 'success');
+    let concluirEnvio: (valor: unknown) => void = () => undefined;
+    createBlockMock.mockReturnValue(new Promise((resolver) => (concluirEnvio = resolver)));
+    const user = userEvent.setup();
+    render(<Disponibilidade />);
+
+    await escolher(user, 'Formador', 'Ana Formadora');
+    await screen.findByText('Bloqueios de Ana Formadora');
+    await user.click(screen.getByText('enviar-bloqueio')); // o POST da Ana fica pendente
+    await escolher(user, 'Formador', 'Bia Formadora');
+    await screen.findByText('Bloqueios de Bia Formadora');
+    getBlocksMock.mockClear();
+
+    concluirEnvio({});
+
+    await waitFor(() => expect(sucessoSpy).toHaveBeenCalledWith('Bloqueio criado para Ana Formadora.'));
+    await waitFor(() => expect(getBlocksMock).toHaveBeenCalled());
+    expect(getBlocksMock).not.toHaveBeenCalledWith({ usuario_id: '7' }); // a lista velha não volta
+    expect(getBlocksMock).toHaveBeenLastCalledWith({ usuario_id: '9' });
+    expect(screen.getByText('Bloqueios de Bia Formadora')).toBeInTheDocument();
   });
 
   test('só aparece o campo que tem gente para escolher', async () => {

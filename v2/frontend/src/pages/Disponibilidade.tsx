@@ -50,8 +50,17 @@ export default function Disponibilidade(): JSX.Element {
   const alvo = escolha ? alvos[escolha.papel].find((pessoa) => pessoa.id === escolha.id) : undefined;
   const nomeDoAlvo = alvo ? nomeDaPessoa(alvo) : undefined;
   const podeBloquearOutros = alvos.FORMADOR.length + alvos.COORDENADOR.length > 0;
+  // Os dois campos têm o mesmo texto de ajuda (`aria-describedby`), então ele descreve o estado, não um campo só.
+  const rotuloDaEscolha = CAMPOS_DE_ALVO.find(({ papel }) => papel === escolha?.papel)?.rotulo ?? '';
+  const textoDeAjuda = nomeDoAlvo
+    ? `O bloqueio será em nome de ${nomeDoAlvo}. Para voltar à sua agenda, limpe o campo ${rotuloDaEscolha}.`
+    : 'Escolha um formador ou um coordenador. Deixe em branco para bloquear a sua própria agenda.';
   // Guarda de sequência: trocar de pessoa com a lista ainda chegando não deixa a resposta velha tomar o lugar.
   const sequenciaRef = useRef(0);
+  // Pede a recarga depois de criar ou apagar. Passa pelo efeito (e não por `fetchBlocks` direto) para recarregar a
+  // lista da pessoa escolhida AGORA: a função da época do clique ainda enxergaria a pessoa de antes.
+  const [recarga, setRecarga] = useState<number>(0);
+  const recarregar = (): void => setRecarga((n) => n + 1);
 
   /**
    * Carrega lista de bloqueios: os do usuário atual ou, escolhida a pessoa, os dela.
@@ -76,7 +85,7 @@ export default function Disponibilidade(): JSX.Element {
     try {
       await apiCreateBlock(alvoId === undefined ? data : { ...data, usuario_id: alvoId });
       message.success(nomeDoAlvo ? `Bloqueio criado para ${nomeDoAlvo}.` : 'Bloqueio criado com sucesso!');
-      await fetchBlocks(); // Recarregar lista
+      recarregar();
     } catch (error) {
       // No 400 de validação o `detail` é genérico ("Erro de validação."); o motivo vem em
       // `errors.<campo>` (ex.: fim igual ao início).
@@ -97,17 +106,17 @@ export default function Disponibilidade(): JSX.Element {
     try {
       await apiDeleteBlock(id);
       message.success('Bloqueio removido com sucesso!');
-      await fetchBlocks(); // Recarregar lista
+      recarregar();
     } catch (error) {
       message.error(`Erro ao remover bloqueio: ${(error as Error).message}`);
     }
   };
 
-  // Carregar bloqueios ao montar e a cada troca de pessoa
+  // Carregar bloqueios ao montar, a cada troca de pessoa e a cada criação ou exclusão (`recarga`)
   useEffect(() => {
     void fetchBlocks();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- fetchBlocks é recriada a cada render; só a pessoa escolhida dispara a recarga
-  }, [alvoId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fetchBlocks é recriada a cada render; só a pessoa escolhida e o pedido de recarga disparam
+  }, [alvoId, recarga]);
 
   // Quem posso bloquear: se a lista de um papel falhar, o campo não aparece e a pessoa segue com a própria agenda.
   useEffect(() => {
@@ -142,7 +151,7 @@ export default function Disponibilidade(): JSX.Element {
             Quem será bloqueado
           </Text>
           <Text type="secondary" id="bloqueio-alvo-ajuda" style={{ display: 'block' }}>
-            Escolha um formador ou um coordenador. Deixe em branco para bloquear a sua própria agenda.
+            {textoDeAjuda}
           </Text>
           <Form layout="vertical" style={{ marginTop: 8 }}>
             <Row gutter={16}>

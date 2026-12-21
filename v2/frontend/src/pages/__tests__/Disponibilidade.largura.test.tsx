@@ -10,6 +10,7 @@ vi.mock('../../api/availability', () => ({
   getBlocks: vi.fn().mockResolvedValue([]),
   createBlock: vi.fn(),
   deleteBlock: vi.fn(),
+  listAlvosBloqueio: vi.fn().mockResolvedValue([]),
 }));
 
 vi.mock('../../components/BlockForm', () => ({ default: () => <div>formulario-bloqueio</div> }));

@@ -39,7 +39,7 @@ vi.setConfig({ testTimeout: 20_000 });
 
 const BIA = { id: 5, first_name: 'Bia', last_name: 'DaGerencia' };
 const CAIO = { id: 7, first_name: 'Caio', last_name: 'DaGerencia' };
-const AJUDA = 'Deixe em branco para registrar o seu próprio deslocamento.';
+const AJUDA = 'Escolha um formador ou um coordenador. Deixe em branco para registrar o seu próprio deslocamento.';
 
 /** O que o servidor devolve para cada `papel` (sem argumento = formadores, o contrato de antes). */
 function servidorDevolve(formadores: unknown[], coordenadores: unknown[]): void {

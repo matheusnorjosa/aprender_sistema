@@ -82,7 +82,30 @@ const MEIOS_TRANSPORTE: { value: MeioTransporte; label: string }[] = [
   { value: 'OUTRO', label: 'Outro' },
 ];
 
-const AJUDA_DO_ALVO = 'Deixe em branco para registrar o seu próprio deslocamento.';
+const ID_AJUDA_DO_ALVO = 'deslocamento-alvo-ajuda';
+
+/**
+ * Ajuda dos campos "Formador" e "Coordenador" (os dois partilham o texto por `aria-describedby`), então ela descreve
+ * o ESTADO, não um campo só: em nome de quem o deslocamento vai ficar e, ao criar, qual campo limpar para voltar.
+ * Na edição o campo que traz a pessoa do registro não limpa: sem escolha o servidor mantém a pessoa, e dizer
+ * "sucesso" sem nome enganava.
+ */
+function textoDeAjudaDoAlvo(
+  modo: 'create' | 'edit',
+  escolhida: string | undefined,
+  rotuloDoCampo: string,
+  titularAtual: string,
+  trocou: boolean,
+): string {
+  if (modo === 'create') {
+    return escolhida
+      ? `O deslocamento será em nome de ${escolhida}. Para voltar à sua agenda, limpe o campo ${rotuloDoCampo}.`
+      : 'Escolha um formador ou um coordenador. Deixe em branco para registrar o seu próprio deslocamento.';
+  }
+  return trocou && escolhida
+    ? `Ao salvar, o deslocamento passa para o nome de ${escolhida}.`
+    : `Este deslocamento está em nome de ${titularAtual}. Para passá-lo a outra pessoa, escolha-a em um dos campos.`;
+}
 
 /** Form values type */
 /** Quem a linha representa: nomeia o expandir e as ações ("Editar: deslocamento de Maria em 10/11/2026"). */
@@ -124,6 +147,8 @@ export default function DeslocamentosPage(): JSX.Element {
   const [modalMode, setModalMode] = useState<'create' | 'edit'>('create');
   const [currentRecord, setCurrentRecord] = useState<DeslocamentoRecord | null>(null);
   const [form] = Form.useForm<FormValuesType>();
+  const formadorEscolhido = Form.useWatch('usuario', form);
+  const coordenadorEscolhido = Form.useWatch('coordenador', form);
   const acoesCompactas = !Grid.useBreakpoint().sm;
 
   // M09-06 (#1622): guarda de sequência (latest-wins). O debounce reduz mas não
@@ -153,6 +178,13 @@ export default function DeslocamentosPage(): JSX.Element {
       if (seq === seqRef.current) setTableLoading(false);
     }
   }, [filters]);
+
+  // Recarga depois de criar, editar ou excluir: sempre com os filtros e a página de AGORA. A função da época do
+  // clique ainda enxergava os filtros de antes (a lista do filtro novo era trocada pela do filtro velho).
+  const recarregarRef = useRef<() => void>(() => undefined);
+  recarregarRef.current = (): void => {
+    void loadDeslocamentos(pagination.current);
+  };
 
   // Load formadores do setor do usuário logado (filtro) e quem ele pode registrar (formulário)
   const loadFormadores = useCallback(async (): Promise<void> => {
@@ -276,7 +308,7 @@ export default function DeslocamentosPage(): JSX.Element {
 
       setModalVisible(false);
       form.resetFields();
-      void loadDeslocamentos(pagination.current);
+      recarregarRef.current();
     } catch (error) {
       // Campo vazio no formulário: o antd já marca o campo; não há resposta do servidor.
       if ((error as { errorFields?: unknown }).errorFields) return;
@@ -303,7 +335,7 @@ export default function DeslocamentosPage(): JSX.Element {
     try {
       await deleteDeslocamento(id);
       message.success('Deslocamento excluído.');
-      void loadDeslocamentos(pagination.current);
+      recarregarRef.current();
     } catch (error) {
       message.error(mensagemDoErro(error) || 'Não foi possível excluir o deslocamento.');
     }
@@ -394,6 +426,17 @@ export default function DeslocamentosPage(): JSX.Element {
     !alvosCoordenadores.some((u) => u.id === currentRecord.usuario)
       ? [...alvos, { id: currentRecord.usuario, first_name: currentRecord.usuario_nome, last_name: '' }]
       : alvos;
+
+  const haAlvos = alvos.length > 0 || alvosCoordenadores.length > 0;
+  const idDaEscolha = formadorEscolhido ?? coordenadorEscolhido;
+  const pessoaEscolhida = [...opcoesFormador, ...alvosCoordenadores].find((u) => u.id === idDaEscolha);
+  const textoDeAjuda = textoDeAjudaDoAlvo(
+    modalMode,
+    pessoaEscolhida ? `${pessoaEscolhida.first_name} ${pessoaEscolhida.last_name}`.trim() : undefined,
+    formadorEscolhido !== undefined ? 'Formador' : 'Coordenador',
+    currentRecord?.usuario_nome ?? '',
+    idDaEscolha !== undefined && idDaEscolha !== currentRecord?.usuario,
+  );
 
   // Permission check
   if (pageLoading) {
@@ -505,14 +548,20 @@ export default function DeslocamentosPage(): JSX.Element {
         width={600}
       >
         <Form form={form} layout="vertical" autoComplete="off" className="mt-4">
-          {(alvos.length > 0 || alvosCoordenadores.length > 0) && (
+          {haAlvos && (
+            <Text type="secondary" id={ID_AJUDA_DO_ALVO} style={{ display: 'block', marginBottom: 8 }}>
+              {textoDeAjuda}
+            </Text>
+          )}
+          {haAlvos && (
             <Row gutter={16}>
               {alvos.length > 0 && (
                 <Col xs={24} sm={12}>
-                  <Form.Item name="usuario" label="Formador" extra={AJUDA_DO_ALVO}>
+                  <Form.Item name="usuario" label="Formador">
                     <Select
+                      aria-describedby={ID_AJUDA_DO_ALVO}
                       placeholder="Você"
-                      allowClear
+                      allowClear={modalMode === 'create'}
                       showSearch
                       optionFilterProp="children"
                       onChange={(valor?: ID) => {
@@ -530,10 +579,11 @@ export default function DeslocamentosPage(): JSX.Element {
               )}
               {alvosCoordenadores.length > 0 && (
                 <Col xs={24} sm={12}>
-                  <Form.Item name="coordenador" label="Coordenador" extra={AJUDA_DO_ALVO}>
+                  <Form.Item name="coordenador" label="Coordenador">
                     <Select
+                      aria-describedby={ID_AJUDA_DO_ALVO}
                       placeholder="Você"
-                      allowClear
+                      allowClear={modalMode === 'create'}
                       showSearch
                       optionFilterProp="children"
                       onChange={(valor?: ID) => {

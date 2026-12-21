@@ -2,8 +2,9 @@
  * PR 8 das permissões (P16; decisão do dono O8-5, 15/10/2026): no formulário de deslocamento, o
  * campo "Formador" aparece só para quem pode registrar o deslocamento de outra pessoa e oferece só
  * esses formadores (`GET /api/deslocamentos/alvos/`): a gerente e a coordenadora veem os formadores
- * das próprias gerências. Quem não delega (ex.: Apoio) registra o próprio, sem o campo. Antes o
- * campo listava os formadores do setor para todos, e o servidor respondia 403.
+ * das próprias gerências. Quem não delega (ex.: a formadora) registra o próprio, sem o campo. Antes o
+ * campo listava os formadores do setor para todos, e o servidor respondia 403. Desde 21/12/2026 o Apoio
+ * também delega e há o seletor "Coordenador" (ver `DeslocamentosPage.coordenador.test.tsx`).
  */
 
 import { fireEvent, render, screen, within } from '@testing-library/react';

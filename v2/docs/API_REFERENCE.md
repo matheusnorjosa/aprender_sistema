@@ -410,7 +410,7 @@ o bloqueio deles dá 404. Quem tem dois papéis na mesma gerência (por exemplo 
 alcance de qualquer gerente, coordenadora ou apoio dali, a colega inclusive.
 Editar ou apagar bloqueio de terceiro exige o mesmo gate (`_assert_can_mutate`) e grava
 `AuditLog` `DELEGATE_BLOCK_UPDATE` / `DELEGATE_BLOCK_DELETE` (`perform_update` / `perform_destroy`);
-os três registros levam `delegated: true`, quem fez (`usuario`) e em nome de quem (`target_formador_id`/`target_user_id`; `target_formador_id` é o nome histórico e vale para o coordenador).
+os três registros levam as mesmas chaves: `delegated: true`, quem fez (`usuario`, `delegate_user_id`) e em nome de quem (`target_user_id`; `target_formador_id` é o nome histórico do criar, mantido como alias, e vale para o coordenador), `block_id`, `inicio` e `fim` (fuso de Fortaleza, mesmo formato), sem o motivo; o de edição traz também `antes` (`inicio` e `fim` anteriores).
 `GET /api/availability-blocks/alvos/?papel=` lista exatamente quem o POST aceita (formadores ou coordenadores ativos e vigentes).
 SSOT: [availability.spec.md](specs/backend/availability.spec.md).
 

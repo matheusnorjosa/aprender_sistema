@@ -927,3 +927,45 @@ class TestRastroDaDelegacao:
             texto = json.dumps(details)
             for pessoal in ("Fulana", alvo.first_name, alvo.last_name, alvo.email, alvo.username):
                 assert pessoal not in texto, pessoal
+
+
+class TestEfeitosAceitosPorDecisaoDe21Dez:
+    """Efeitos que o Projeto aceitou em 21/12/2026 (ver "Efeitos aceitos" em `availability.spec.md`): o teste os
+    fixa para que ninguém os "corrija" sem uma decisão nova."""
+
+    def test_o_bloqueio_e_da_pessoa_e_nao_da_gerencia(self, coordenadora, gerencia, outra_gerencia):
+        """Quem é formador em A e em B tem o bloqueio da coordenação de A editável e apagável pela de B, e o
+        bloqueio feito por B barra a pessoa em qualquer evento (o motor olha a pessoa, não a gerência)."""
+        pessoa = _pessoa("FORMADOR", gerencia)
+        com_papel(pessoa, "FORMADOR", outra_gerencia)
+        coordenadora_de_b = _pessoa("COORDENADOR", outra_gerencia)
+        de_a = AvailabilityBlock.objects.get(
+            pk=_cliente(coordenadora).post(URL, _payload(pessoa.id), format="json").data["id"]
+        )
+        cliente_b = _cliente(coordenadora_de_b)
+
+        assert cliente_b.patch(f"{URL}{de_a.id}/", {"motivo": "Ajustado por B"}, format="json").status_code == 200
+        de_b = AvailabilityBlock.objects.get(
+            pk=cliente_b.post(URL, _payload(pessoa.id, dias=9), format="json").data["id"]
+        )
+        assert (de_b.usuario_id, de_b.created_by_id) == (pessoa.id, coordenadora_de_b.id)
+        assert _barra(pessoa, de_b)
+        assert cliente_b.delete(f"{URL}{de_a.id}/").status_code == 204
+
+    @pytest.mark.parametrize("quem", ["apoio", "coordenadora", "gerente"])
+    @pytest.mark.parametrize("criador", ["controle", "dat", "superusuario", "carga"])
+    def test_coordenacao_edita_e_apaga_bloqueio_lancado_por_controle_dat_administrador_ou_carga(
+        self, quem, criador, formador, request
+    ):
+        """O gate olha a pessoa bloqueada, não quem lançou o bloqueio (`created_by` nulo é o da carga)."""
+        lancou = {
+            "carga": None,
+            "controle": UsuarioFactory(groups=["Controle"]),
+            "dat": UsuarioFactory(groups=["DAT"]),
+            "superusuario": UsuarioFactory(superuser=True),
+        }[criador]
+        bloco = _bloqueio(formador, created_by=lancou)
+        cliente = _cliente(request.getfixturevalue(quem))
+
+        assert cliente.patch(f"{URL}{bloco.id}/", {"motivo": "Ajustado"}, format="json").status_code == 200
+        assert cliente.delete(f"{URL}{bloco.id}/").status_code == 204

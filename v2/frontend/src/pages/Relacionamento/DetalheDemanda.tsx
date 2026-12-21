@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState, type JSX } from 'react';
 import { Alert, Button, Descriptions, Drawer, Input, Select, Skeleton, Tag, Typography, message } from 'antd';
 import type { TextAreaRef } from 'antd/es/input/TextArea';
 import { EditOutlined } from '@ant-design/icons';
+import { Link } from 'react-router';
 
 import {
   AREAS,
@@ -37,12 +38,21 @@ interface Props {
   demanda: Demanda | null;
   aberto: boolean;
   podeEscrever: boolean;
+  /** Link "Ver histórico do município" (some na própria página do histórico). */
+  mostrarMunicipio?: boolean;
   onFechar: () => void;
   /** Algo foi gravado: a lista e os indicadores precisam recarregar. */
   onMudou: () => void;
 }
 
-export default function DetalheDemanda({ demanda, aberto, podeEscrever, onFechar, onMudou }: Props): JSX.Element {
+export default function DetalheDemanda({
+  demanda,
+  aberto,
+  podeEscrever,
+  mostrarMunicipio = true,
+  onFechar,
+  onMudou,
+}: Props): JSX.Element {
   const [corrigindo, setCorrigindo] = useState(false);
   const corpo = useRef<HTMLDivElement>(null);
   // Depende do objeto, não do id: cada abertura busca de novo (a lista pode ter mudado a demanda).
@@ -84,6 +94,7 @@ export default function DetalheDemanda({ demanda, aberto, podeEscrever, onFechar
             demanda={detalhe}
             recarregar={carga.recarregar}
             podeEscrever={podeEscrever}
+            mostrarMunicipio={mostrarMunicipio}
             corrigindo={corrigindo}
             onCorrigir={setCorrigindo}
             onMudou={onMudou}
@@ -100,6 +111,7 @@ function Conteudo({
   demanda,
   recarregar,
   podeEscrever,
+  mostrarMunicipio,
   corrigindo,
   onCorrigir,
   onMudou,
@@ -107,6 +119,7 @@ function Conteudo({
   demanda: Detalhada;
   recarregar: () => Promise<boolean>;
   podeEscrever: boolean;
+  mostrarMunicipio: boolean;
   corrigindo: boolean;
   onCorrigir: (corrigindo: boolean) => void;
   onMudou: () => void;
@@ -237,6 +250,21 @@ function Conteudo({
           size="small"
           column={1}
           items={[
+            {
+              key: 'municipio',
+              label: 'Município',
+              children: (
+                <>
+                  {demanda.municipio_rotulo}
+                  {mostrarMunicipio && (
+                    <>
+                      {' · '}
+                      <Link to={`/relacionamento/municipios/${demanda.municipio}`}>Ver histórico do município</Link>
+                    </>
+                  )}
+                </>
+              ),
+            },
             {
               key: 'situacao',
               label: 'Situação',

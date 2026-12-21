@@ -140,6 +140,80 @@ export interface RelatorioMensal extends ContagemDoTipo {
   por_area: Array<{ area: AreaDemanda; total: number }>;
 }
 
+export interface CompraDoMunicipio {
+  /** `null` = "Sem ano". */
+  ano_uso: number | null;
+  data_compra: ISODate | null;
+  colecao: string | null;
+  projeto: string;
+  /** O produto cadastrado ou, se não estiver, a descrição escrita na compra. */
+  produto: string;
+  /** Rótulo ("Primeira compra"). */
+  tipo_compra: string | null;
+  tipo: 'Aluno' | 'Professor' | null;
+  quantidade: number;
+}
+
+export interface CompraPorAno {
+  ano: number | null;
+  itens: number;
+  quantidade: number;
+}
+
+export interface FormacaoDoMunicipio {
+  ano: number | null;
+  projeto: string;
+  numero_formacao: number;
+  /** `null` = "não agendada". */
+  data_formacao: ISODate | null;
+  status: 'agendada' | 'realizada' | 'cancelada' | 'reagendada';
+  realizada: boolean;
+  modalidade: 'presencial' | 'online';
+  carga_horaria: string;
+  formador_nome: string;
+}
+
+export interface FormacaoPorAno {
+  ano: number | null;
+  /** As que têm data. */
+  previstas: number;
+  realizadas: number;
+}
+
+export interface EventoDoMunicipio {
+  id: ID;
+  inicio: ISODateTime;
+  fim: ISODateTime;
+  titulo: string;
+  tipo_evento: string;
+  projetos: string | null;
+  coordenador: string;
+  formadores: string[];
+  /** Registro antigo (até a virada): pode estar incompleto. */
+  historico_marcado: boolean;
+}
+
+export type TipoDoItemDoTempo = 'demanda' | 'compra' | 'formacao' | 'evento';
+
+export interface ItemDaLinhaDoTempo {
+  data: ISODate;
+  tipo: TipoDoItemDoTempo;
+  titulo: string;
+}
+
+/** Tudo do município (18/12/2026): quem lê as demandas lê também compras, formações e eventos. */
+export interface HistoricoMunicipio {
+  municipio: { id: ID; nome: string; uf: string; ativo: boolean };
+  /** Sem `contato_nome` nem `observacao_interna` para quem só lê. */
+  demandas: Demanda[];
+  compras: CompraDoMunicipio[];
+  compras_por_ano: CompraPorAno[];
+  formacoes: FormacaoDoMunicipio[];
+  formacoes_por_ano: FormacaoPorAno[];
+  eventos: EventoDoMunicipio[];
+  linha_do_tempo: ItemDaLinhaDoTempo[];
+}
+
 export interface CategoriaDemanda {
   id: ID;
   nome: string;
@@ -173,6 +247,10 @@ export async function getResumoDemandas(): Promise<ResumoDemandas> {
 /** `mes` em AAAA-MM. */
 export async function getRelatorioMensal(mes: string): Promise<RelatorioMensal> {
   return fetchAPI(buildUrl(`${DEMANDAS}relatorio/`, { mes }));
+}
+
+export async function getHistoricoMunicipio(id: ID): Promise<HistoricoMunicipio> {
+  return fetchAPI(`/relacionamento/municipios/${id}/`);
 }
 
 export async function getDemanda(id: ID): Promise<DemandaDetalhe> {

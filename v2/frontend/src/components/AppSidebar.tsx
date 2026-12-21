@@ -66,6 +66,7 @@ const ROUTE_TO_MENU_KEY: Record<string, string> = {
   '/relacionamento/demandas': 'relacionamento-demandas',
   '/relacionamento/categorias': 'relacionamento-categorias',
   '/relacionamento/relatorio': 'relacionamento-relatorio',
+  '/relacionamento/municipios': 'relacionamento-municipios',
   '/dat/admin': 'dat-admin',
   '/dat/admin/equipe-gerencia': 'dat-importacoes',
   '/dat/admin/feedbacks': 'dat-feedbacks',
@@ -101,6 +102,7 @@ const MENU_KEY_TO_PARENT: Record<string, string> = {
   'relacionamento-demandas': 'relacionamento-submenu',
   'relacionamento-categorias': 'relacionamento-submenu',
   'relacionamento-relatorio': 'relacionamento-submenu',
+  'relacionamento-municipios': 'relacionamento-submenu',
   'nova-solicitacao': 'solicitacoes-submenu',
   'publicacao-setor': 'solicitacoes-submenu',
 };
@@ -425,6 +427,7 @@ export function AppSidebar({
             {caps.canAccessDemandasMunicipio && (
               <SubMenu key="relacionamento-submenu" icon={<CommentOutlined />} title="Relacionamento">
                 <Menu.Item key="relacionamento-demandas"><Link to="/relacionamento/demandas">Demandas</Link></Menu.Item>
+                <Menu.Item key="relacionamento-municipios"><Link to="/relacionamento/municipios">Municípios</Link></Menu.Item>
                 <Menu.Item key="relacionamento-relatorio"><Link to="/relacionamento/relatorio">Relatório mensal</Link></Menu.Item>
                 {caps.canManageDemandasMunicipio && (
                   <Menu.Item key="relacionamento-categorias"><Link to="/relacionamento/categorias">Categorias</Link></Menu.Item>

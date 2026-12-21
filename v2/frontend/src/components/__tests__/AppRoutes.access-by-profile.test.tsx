@@ -97,6 +97,12 @@ vi.mock('../../pages/Relacionamento/CategoriasPage', () => ({
 vi.mock('../../pages/Relacionamento/RelatorioPage', () => ({
   default: () => 'RELATORIO_PAGE',
 }));
+vi.mock('../../pages/Relacionamento/MunicipiosPage', () => ({
+  default: () => 'MUNICIPIOS_PAGE',
+}));
+vi.mock('../../pages/Relacionamento/MunicipioPage', () => ({
+  default: () => 'MUNICIPIO_PAGE',
+}));
 vi.mock('../../api/stats', () => ({
   getHomeStats: vi.fn().mockResolvedValue({}),
 }));
@@ -187,6 +193,8 @@ const CRITICAL_ROUTES = [
   '/relacionamento/demandas/nova',
   '/relacionamento/categorias',
   '/relacionamento/relatorio',
+  '/relacionamento/municipios',
+  '/relacionamento/municipios/10',
 ] as const;
 
 type CriticalRoute = (typeof CRITICAL_ROUTES)[number];
@@ -275,6 +283,8 @@ const ACTORS: ActorSnapshot[] = [
       // Relacionamento (16/12/2026): a Diretoria só lê (sem Nova demanda nem Categorias), e lê o relatório mensal.
       '/relacionamento/demandas': true,
       '/relacionamento/relatorio': true,
+      '/relacionamento/municipios': true,
+      '/relacionamento/municipios/10': true,
     },
   },
   {
@@ -356,6 +366,8 @@ describe('AppRoutes — Relacionamento: quem escreve e quem só lê', () => {
     '/relacionamento/demandas/nova': 'NOVA_DEMANDA_PAGE',
     '/relacionamento/categorias': 'CATEGORIAS_PAGE',
     '/relacionamento/relatorio': 'RELATORIO_PAGE',
+    '/relacionamento/municipios': 'MUNICIPIOS_PAGE',
+    '/relacionamento/municipios/10': 'MUNICIPIO_PAGE',
   } as const;
 
   test.each(Object.entries(ROTAS))('com as duas policies, %s abre', async (rota, pagina) => {
@@ -366,15 +378,20 @@ describe('AppRoutes — Relacionamento: quem escreve e quem só lê', () => {
   test.each([
     ['/relacionamento/demandas', 'DEMANDAS_PAGE'],
     ['/relacionamento/relatorio', 'RELATORIO_PAGE'],
+    ['/relacionamento/municipios', 'MUNICIPIOS_PAGE'],
+    ['/relacionamento/municipios/10', 'MUNICIPIO_PAGE'],
   ])('só leitura: %s abre (Nova demanda e Categorias não)', async (rota, pagina) => {
     renderRoute(rota, BASE_USER, ['access_demandas_municipio']);
     expect(await screen.findByText(pagina)).toBeInTheDocument();
   });
 
-  test('sem policy nenhuma, o relatório mensal → Recurso indisponível', async () => {
-    renderRoute('/relacionamento/relatorio', BASE_USER, []);
-    expect(await screen.findByText(FORBIDDEN_TEXT)).toBeInTheDocument();
-  });
+  test.each(['/relacionamento/relatorio', '/relacionamento/municipios', '/relacionamento/municipios/10'])(
+    'sem policy nenhuma, %s → Recurso indisponível',
+    async (rota) => {
+      renderRoute(rota, BASE_USER, []);
+      expect(await screen.findByText(FORBIDDEN_TEXT)).toBeInTheDocument();
+    },
+  );
 
   test.each(['/relacionamento/demandas/nova', '/relacionamento/categorias'])(
     'só leitura em %s → Recurso indisponível',

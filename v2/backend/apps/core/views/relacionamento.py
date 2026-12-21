@@ -29,7 +29,7 @@ from django_filters import rest_framework as filters
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
 
-from apps.core.models import AuditLog, CategoriaDemanda, Demanda, EncaminhamentoDemanda
+from apps.core.models import AuditLog, CategoriaDemanda, Demanda, EncaminhamentoDemanda, Municipio
 from apps.core.rbac import CanAccessDemandasMunicipio, CanManageDemandasMunicipio
 from apps.core.rbac.policies import user_has_policy
 from apps.core.serializers.relacionamento import (
@@ -39,9 +39,11 @@ from apps.core.serializers.relacionamento import (
     DemandaEscritaSerializer,
     DemandaSerializer,
     EncaminhamentoDemandaSerializer,
+    HistoricoMunicipioSerializer,
     linha_do_tempo,
 )
 from apps.core.services.audit import registrar_auditoria
+from apps.core.services.relacionamento_historico import historico_do_municipio
 from apps.core.views.mixins import LockOnWriteMixin
 
 MES_INVALIDO = "Use o formato AAAA-MM."
@@ -154,6 +156,11 @@ class _RelacionamentoViewSet(viewsets.GenericViewSet):
             return [CanAccessDemandasMunicipio()]
         return [CanManageDemandasMunicipio()]
 
+    def get_serializer_context(self) -> dict[str, Any]:
+        contexto = super().get_serializer_context()
+        contexto["pode_escrever"] = user_has_policy(self.request.user, "manage_demandas_municipio")
+        return contexto
+
     def _auditar(self, acao: str, modelo: str, **detalhes: Any) -> None:
         registrar_auditoria(actor=self.request.user, action=acao, model_name=modelo, details=detalhes)
 
@@ -182,11 +189,6 @@ class DemandaViewSet(
         if self.action in ("create", "partial_update"):
             return DemandaEscritaSerializer
         return DemandaDetalheSerializer if self.action == "retrieve" else DemandaSerializer
-
-    def get_serializer_context(self) -> dict[str, Any]:
-        contexto = super().get_serializer_context()
-        contexto["pode_escrever"] = user_has_policy(self.request.user, "manage_demandas_municipio")
-        return contexto
 
     def _anotar(self, demanda: Demanda, *textos: str) -> None:
         for texto in textos:
@@ -400,3 +402,18 @@ class CategoriaDemandaViewSet(
                 campos=mudados,
                 ativa=categoria.ativa,
             )
+
+
+class MunicipioHistoricoViewSet(mixins.RetrieveModelMixin, _RelacionamentoViewSet):
+    """Tudo do município num lugar: demandas, compras, formações e eventos (só leitura, sem lista).
+
+    18/12/2026, decisão de Matheus: quem lê as demandas lê também as compras, as formações e os eventos do
+    município. Vale o município inativo.
+    """
+
+    queryset = Municipio.objects.all()
+
+    @extend_schema(responses=HistoricoMunicipioSerializer, summary="O histórico do município")
+    def retrieve(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        historico = historico_do_municipio(self.get_object())
+        return Response(HistoricoMunicipioSerializer(historico, context=self.get_serializer_context()).data)

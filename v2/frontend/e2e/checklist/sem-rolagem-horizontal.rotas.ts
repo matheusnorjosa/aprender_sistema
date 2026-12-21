@@ -49,6 +49,8 @@ export const TEXTOS_DO_SEED = {
   projeto: 'Aaa Alfabetização e Letramento',
   projetoGeral: 'Aaa Alfabetização na Idade Certa',
   produto: 'Aaa Kit Pedagógico de Alfabetização',
+  tipoEvento: 'Aaa Formação Presencial com Oficina',
+  categoriaDemanda: 'Aaa Material Pedagógico',
   gerencia: 'Aaa Gerência de Formação Continuada',
   grupo: 'Aaa Grupo de Teste de Largura',
   coordenadorDat: 'Aaa Coordenadora Regional Josefa',
@@ -92,7 +94,7 @@ export interface RotaMedida {
    */
   outrosPerfis?: readonly Perfil[];
   /** Rota com parâmetro: o spec descobre o id pela API antes de navegar. */
-  parametro?: 'solicitacaoEditavel';
+  parametro?: 'solicitacaoEditavel' | 'municipioDoSeed';
   /** Título próprio da tela (h1-h5, heading ou título de Card dentro de `main`). */
   marco: string;
   /** Nas telas com tabela ou lista: a linha com o texto do seed. */
@@ -424,12 +426,29 @@ export const ROTAS_MEDIDAS: readonly RotaMedida[] = [
   // Integra e volta para a página dela (a página dos cartões). As telas filhas (ICA, Semáforo, Deslocamento,
   // Para validar) não são rotas do AppRoutes: são medidas, com o axe, em `integra-telas.spec.ts`.
   { path: '/integra/*', perfil: 'superusuario', marco: 'Integra' },
-  // Relacionamento (16/12/2026): o seed não cria demanda nem categoria; mede indicadores, filtros,
-  // formulário e a tabela vazia. A capacidade não está em nenhum perfil do seed: superusuário.
+  // Relacionamento (16/12/2026): desde 20/12 o seed cria uma demanda (no município de nome longo), que a lista
+  // mostra; mede indicadores, filtros, formulário e a tabela. A capacidade não está em nenhum perfil do seed: superusuário.
   { path: '/relacionamento/demandas', perfil: 'superusuario', marco: 'Demandas dos municípios' },
   { path: '/relacionamento/demandas/nova', perfil: 'superusuario', marco: 'Nova demanda' },
   { path: '/relacionamento/categorias', perfil: 'superusuario', marco: 'Categorias de demanda' },
   { path: '/relacionamento/relatorio', perfil: 'superusuario', marco: 'Relatório mensal das demandas' },
+  { path: '/relacionamento/municipios', perfil: 'superusuario', marco: 'Municípios' },
+  // O histórico de um município do seed (o primeiro de /api/options/municipios/, o de nome longo, que tem uma linha
+  // em cada aba). O título só ganha o "·" entre o nome e a UF quando o histórico chega: o marco prova que carregou.
+  // Cada aba com dados é uma vista medida (20/12/2026).
+  {
+    path: '/relacionamento/municipios/:id',
+    perfil: 'superusuario',
+    parametro: 'municipioDoSeed',
+    marco: '·',
+    dados: { em: '.ant-tabs-tabpane-active', texto: T.produto },
+    estados: [
+      { nome: 'demandas', clicar: '.ant-tabs-tab:has-text("Demandas")', dados: { em: '.ant-tabs-tabpane-active', texto: T.categoriaDemanda } },
+      { nome: 'compras', clicar: '.ant-tabs-tab:has-text("Compras")', dados: { em: '.ant-tabs-tabpane-active', texto: T.produto } },
+      { nome: 'formacoes', clicar: '.ant-tabs-tab:has-text("Formações")', dados: { em: '.ant-tabs-tabpane-active', texto: 'Formação 1' } },
+      { nome: 'eventos', clicar: '.ant-tabs-tab:has-text("Eventos")', dados: { em: '.ant-tabs-tabpane-active', texto: T.tipoEvento } },
+    ],
+  },
   // Feedback de uso (11/11/2026): o seed não cria feedback; mede os filtros e a tabela vazia.
   { path: '/dat/admin/feedbacks', perfil: 'dat', marco: 'Feedbacks' },
   // Importação pela tela: só superusuário (decisão do dono, 02/10/2026).

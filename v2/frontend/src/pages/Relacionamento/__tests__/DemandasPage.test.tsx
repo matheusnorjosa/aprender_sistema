@@ -57,6 +57,19 @@ async function abrirDetalhe(user: ReturnType<typeof userEvent.setup>): Promise<H
 }
 
 describe('DemandasPage — lista', () => {
+  test('o detalhe da demanda leva ao histórico do município', async () => {
+    const user = userEvent.setup();
+    subirServidor();
+    montar(LEITURA);
+
+    const gaveta = await abrirDetalhe(user);
+
+    expect(within(gaveta).getByRole('link', { name: 'Ver histórico do município' })).toHaveAttribute(
+      'href',
+      '/relacionamento/municipios/10',
+    );
+  });
+
   test('pede 10 por página e mostra indicadores, contagem e linhas', async () => {
     const servidor = subirServidor();
     montar();

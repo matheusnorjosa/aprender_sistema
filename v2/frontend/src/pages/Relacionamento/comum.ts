@@ -53,8 +53,8 @@ export function ultimos12Meses(): { value: string; label: string }[] {
 }
 
 /**
- * Carrega `buscar` ao montar e sempre que ela mudar. Só a resposta do pedido mais recente vale, e o erro
- * fica até uma carga dar certo. `buscar` precisa ser estável (função do módulo ou `useCallback`).
+ * Carrega `buscar` ao montar e sempre que ela mudar. Só a resposta do pedido mais recente vale. O erro fica até
+ * uma carga dar certo ou `buscar` mudar (no "Tentar de novo" ele fica, para o foco não sumir com o botão). `buscar` precisa ser estável (função do módulo ou `useCallback`).
  */
 export function useCarga<T>(buscar: () => Promise<T>, inicial: T) {
   const [dados, setDados] = useState<T>(inicial);
@@ -80,8 +80,13 @@ export function useCarga<T>(buscar: () => Promise<T>, inicial: T) {
   }, [buscar]);
 
   useEffect(() => {
+    setErro(null); // outra busca (outro município, outro mês): o erro da anterior não fica na tela
     void recarregar();
   }, [recarregar]);
 
   return { dados, setDados, erro, carregando, recarregar };
 }
+
+/** "Realizada" é marcada à mão e a carga não a traz: o zero não quer dizer que nada aconteceu, então não aparece. */
+export const notaDasRealizadas = (n: number): string =>
+  n === 0 ? '' : `, ${n} ${n === 1 ? 'marcada como realizada' : 'marcadas como realizadas'}`;

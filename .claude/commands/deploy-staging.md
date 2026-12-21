@@ -41,13 +41,13 @@ servidor remoto. Localmente, `make staging-full` (em `v2/infra/`) só serve para
 
 - [ ] **All backend tests passing** (Docker-only)
   ```bash
-  docker exec aprender_dev-web-1 pytest apps/core/tests/ -v
+  docker exec ${PROJECT:-aprender_dev}-web-1 pytest apps/core/tests/ -v
   # Expected: All tests GREEN
   ```
 
 - [ ] **Coverage threshold met** (gate = 85%)
   ```bash
-  docker exec aprender_dev-web-1 pytest --cov=apps --cov-fail-under=85
+  docker exec ${PROJECT:-aprender_dev}-web-1 pytest --cov=apps --cov-fail-under=85
   # Expected: Coverage >= 85%
   ```
 
@@ -59,16 +59,16 @@ servidor remoto. Localmente, `make staging-full` (em `v2/infra/`) só serve para
 
 - [ ] **Linting clean** (flake8, black, isort)
   ```bash
-  docker exec aprender_dev-web-1 flake8 apps/
-  docker exec aprender_dev-web-1 black --check apps/
-  docker exec aprender_dev-web-1 isort --check apps/
+  docker exec ${PROJECT:-aprender_dev}-web-1 flake8 apps/
+  docker exec ${PROJECT:-aprender_dev}-web-1 black --check apps/
+  docker exec ${PROJECT:-aprender_dev}-web-1 isort --check apps/
   # Expected: No errors
   ```
 
 - [ ] **Migrations valid**
   ```bash
-  docker exec aprender_dev-web-1 python manage.py makemigrations --check
-  docker exec aprender_dev-web-1 python manage.py check
+  docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py makemigrations --check
+  docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py check
   # Expected: No issues detected
   ```
   > Em produção as migrations rodam **sozinhas e bloqueantes** (serviço one-shot `migrate`, #1456):

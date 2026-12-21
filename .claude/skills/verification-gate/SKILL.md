@@ -23,11 +23,11 @@ Antes de afirmar status, "pronto" ou satisfação:
 
 | Claim | Comando | Evidência necessária |
 |-------|---------|----------------------|
-| "Testes passam" | `docker exec aprender_dev-web-1 pytest apps/core/tests/ -v` | `passed` + exit code 0 |
+| "Testes passam" | `docker exec ${PROJECT:-aprender_dev}-web-1 pytest apps/core/tests/ -v` | `passed` + exit code 0 |
 | "Sem erros pyright" | `cd v2/backend && pyright apps/core config` | `0 errors` no output |
 | "Build frontend OK" | `cd v2/frontend && npm run build` | exit code 0, sem erros |
 | "Lint passa" | `cd v2/frontend && npm run lint` | exit code 0 |
-| "Migration OK" | `docker exec aprender_dev-web-1 python manage.py migrate --check` | exit code 0 |
+| "Migration OK" | `docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py migrate --check` | exit code 0 |
 | "Bug corrigido" | o teste que falhava agora passa | `passed` no teste-alvo |
 | "CI passou" | `gh pr checks PR_NUMBER` | todos os checks verdes |
 
@@ -41,20 +41,20 @@ Antes de afirmar status, "pronto" ou satisfação:
 
 **Após implementar feature:**
 ```bash
-docker exec aprender_dev-web-1 pytest apps/core/tests/test_FEATURE.py -v
+docker exec ${PROJECT:-aprender_dev}-web-1 pytest apps/core/tests/test_FEATURE.py -v
 cd v2/backend && pyright apps/core config
 cd v2/frontend && npm run lint   # se tocou frontend
 ```
 
 **Após fix de bug** (reproduzir → corrigir → confirmar):
 ```bash
-docker exec aprender_dev-web-1 pytest apps/core/tests/test_BUG.py -x   # deve FALHAR antes do fix
-docker exec aprender_dev-web-1 pytest apps/core/tests/test_BUG.py -v   # deve PASSAR depois
+docker exec ${PROJECT:-aprender_dev}-web-1 pytest apps/core/tests/test_BUG.py -x   # deve FALHAR antes do fix
+docker exec ${PROJECT:-aprender_dev}-web-1 pytest apps/core/tests/test_BUG.py -v   # deve PASSAR depois
 ```
 
 **Antes de push** (o CI roda os mesmos gates — rode local primeiro):
 ```bash
-docker exec aprender_dev-web-1 pytest apps/core/tests/ -v
+docker exec ${PROJECT:-aprender_dev}-web-1 pytest apps/core/tests/ -v
 cd v2/backend && pyright apps/core config
 cd v2/frontend && npm run lint && npm run build
 ```
@@ -72,7 +72,7 @@ Implementei a feature de bloqueio parcial. Os testes devem passar agora.
 ```
 Implementei a feature de bloqueio parcial.
 
-$ docker exec aprender_dev-web-1 pytest apps/core/tests/test_availability_service.py -v
+$ docker exec ${PROJECT:-aprender_dev}-web-1 pytest apps/core/tests/test_availability_service.py -v
 15 passed in 2.3s
 $ cd v2/backend && pyright apps/core config
 0 errors, 0 warnings

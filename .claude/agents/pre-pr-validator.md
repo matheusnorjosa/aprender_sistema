@@ -12,9 +12,9 @@ Roda todas as validações necessárias antes de abrir um PR. Equivale a rodar o
 
 ### 1. Backend Lint (isort + black + flake8)
 ```bash
-docker exec aprender_dev-web-1 isort --check-only apps/ config/
-docker exec aprender_dev-web-1 black --check apps/ config/
-docker exec aprender_dev-web-1 flake8 apps/ config/
+docker exec ${PROJECT:-aprender_dev}-web-1 isort --check-only apps/ config/
+docker exec ${PROJECT:-aprender_dev}-web-1 black --check apps/ config/
+docker exec ${PROJECT:-aprender_dev}-web-1 flake8 apps/ config/
 ```
 
 Se falhar: rode `isort` e `black` sem `--check` para auto-fix, depois re-verifique.
@@ -22,13 +22,13 @@ Se falhar: rode `isort` e `black` sem `--check` para auto-fix, depois re-verifiq
 ### 2. Backend: tipos, RBAC e migrações (checks `[required]` da CI)
 ```bash
 cd v2/backend && pyright apps/core config && python scripts/rbac_lint.py apps/
-docker exec aprender_dev-web-1 python manage.py makemigrations --check --dry-run
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py makemigrations --check --dry-run
 ```
 Esperado: 0 errors, nenhuma violação e nenhuma migração por criar.
 
 ### 3. Backend Tests
 ```bash
-docker exec aprender_dev-web-1 pytest apps/core/tests apps/dev_tools/tests --no-header -q
+docker exec ${PROJECT:-aprender_dev}-web-1 pytest apps/core/tests apps/dev_tools/tests --no-header -q
 ```
 Esperado: 0 failed (todos passed). Critério relativo, não baseline numérico — a suíte cresce.
 

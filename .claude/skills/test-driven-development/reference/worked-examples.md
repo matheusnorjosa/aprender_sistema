@@ -3,7 +3,7 @@
 Run tests inside the dev container (CP-01: v2 roda APENAS em Docker):
 
 ```bash
-docker exec aprender_dev-web-1 pytest apps/core/tests/test_dat_registros.py -v
+docker exec ${PROJECT:-aprender_dev}-web-1 pytest apps/core/tests/test_dat_registros.py -v
 ```
 
 The 85% coverage gate is enforced by `fail_under = 85` in `v2/backend/pytest.ini`
@@ -31,7 +31,7 @@ class ProjetoGeralStrTests(TestCase):
 **Verify RED**
 
 ```bash
-$ docker exec aprender_dev-web-1 pytest apps/core/tests/test_dat_registros.py::ProjetoGeralStrTests -v
+$ docker exec ${PROJECT:-aprender_dev}-web-1 pytest apps/core/tests/test_dat_registros.py::ProjetoGeralStrTests -v
 FAILED — AssertionError: '✅' not found in 'Com'
 ```
 
@@ -48,7 +48,7 @@ def __str__(self) -> str:
 **Verify GREEN**
 
 ```bash
-$ docker exec aprender_dev-web-1 pytest apps/core/tests/test_dat_registros.py::ProjetoGeralStrTests -v
+$ docker exec ${PROJECT:-aprender_dev}-web-1 pytest apps/core/tests/test_dat_registros.py::ProjetoGeralStrTests -v
 2 passed
 ```
 

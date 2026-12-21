@@ -30,7 +30,7 @@ No ruleset `Protect main` (4 desde 15/12/2026; eram 5, conferido em 09/12/2026, 
 ## Procedimento: deixar um PR verde
 
 1. **Localize a falha:** `gh run view <id> --log-failed` (ou `gh pr checks <PR>`).
-2. **Reproduza local** (CP-01, Docker): `docker exec aprender_dev-web-1 pytest apps/core/tests/ -q`; pyright via `cd v2/backend && pyright apps/core config`; lint com black+isort+flake8 nos arquivos tocados.
+2. **Reproduza local** (CP-01, Docker): `docker exec ${PROJECT:-aprender_dev}-web-1 pytest apps/core/tests/ -q`; pyright via `cd v2/backend && pyright apps/core config`; lint com black+isort+flake8 nos arquivos tocados.
 3. **Staging gate:** não é etapa do PR (ver abaixo); nada a colar no corpo.
 4. **Base mudou →** não precisa `gh pr update-branch`: o strict está desligado desde 07/12/2026, e o conflito semântico entre PRs é pego pela CI noturna. Só atualize se houver conflito de merge (merge da `main` na branch, nunca rebase de branch publicada).
 5. **Done quando:** `gh pr view <PR> --json mergeStateStatus` = `CLEAN` e 0 checks `FAILURE`/pending.

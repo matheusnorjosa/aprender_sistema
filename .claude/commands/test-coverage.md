@@ -22,21 +22,21 @@ Run tests with coverage: ${ARGUMENTS:-all tests}
 
 ```bash
 # All tests with coverage
-docker exec aprender_dev-web-1 pytest --cov=apps --cov-report=term-missing --cov-report=html
+docker exec ${PROJECT:-aprender_dev}-web-1 pytest --cov=apps --cov-report=term-missing --cov-report=html
 
 # Specific app
-docker exec aprender_dev-web-1 pytest apps/core/tests/ --cov=apps.core --cov-report=term-missing
+docker exec ${PROJECT:-aprender_dev}-web-1 pytest apps/core/tests/ --cov=apps.core --cov-report=term-missing
 
 # Specific module
-docker exec aprender_dev-web-1 pytest apps/core/tests/test_availability_service.py \
+docker exec ${PROJECT:-aprender_dev}-web-1 pytest apps/core/tests/test_availability_service.py \
   --cov=apps.core.services.availability_service \
   --cov-report=term-missing
 
 # With minimum threshold (fail if below the 85% gate)
-docker exec aprender_dev-web-1 pytest --cov=apps --cov-fail-under=85
+docker exec ${PROJECT:-aprender_dev}-web-1 pytest --cov=apps --cov-fail-under=85
 
 # Generate XML report (for CI)
-docker exec aprender_dev-web-1 pytest --cov=apps --cov-report=xml --cov-report=term
+docker exec ${PROJECT:-aprender_dev}-web-1 pytest --cov=apps --cov-report=xml --cov-report=term
 ```
 
 ### 3. Interpret Coverage Report
@@ -64,7 +64,7 @@ TOTAL                                         1000     50    95%
 
 ```bash
 # Generate HTML report
-docker exec aprender_dev-web-1 pytest --cov=apps --cov-report=html
+docker exec ${PROJECT:-aprender_dev}-web-1 pytest --cov=apps --cov-report=html
 
 # View report (opens in browser)
 # File: htmlcov/index.html
@@ -241,7 +241,7 @@ Mesma lista de `/check-conflicts`.
 
 **Validation**:
 ```bash
-docker exec aprender_dev-web-1 pytest apps/core/tests/test_availability_service.py \
+docker exec ${PROJECT:-aprender_dev}-web-1 pytest apps/core/tests/test_availability_service.py \
   --cov=apps.core.services.availability_service \
   --cov-report=term-missing \
   --cov-fail-under=100
@@ -260,7 +260,7 @@ docker exec aprender_dev-web-1 pytest apps/core/tests/test_availability_service.
 
 **Validation**:
 ```bash
-docker exec aprender_dev-web-1 pytest apps/core/tests/test_approval_policy_PA.py \
+docker exec ${PROJECT:-aprender_dev}-web-1 pytest apps/core/tests/test_approval_policy_PA.py \
   --cov=apps.core.services.solicitacao_create \
   --cov=apps.core.views_solicitacao \
   --cov-report=term-missing \
@@ -316,19 +316,19 @@ the pipeline in an ad-hoc workflow — reference the reusable workflow instead.
 
 ```bash
 # Models
-docker exec aprender_dev-web-1 pytest apps/core/tests/test_models.py \
+docker exec ${PROJECT:-aprender_dev}-web-1 pytest apps/core/tests/test_models.py \
   --cov=apps.core.models --cov-report=term-missing
 
 # Serializers
-docker exec aprender_dev-web-1 pytest apps/core/tests/test_serializers.py \
+docker exec ${PROJECT:-aprender_dev}-web-1 pytest apps/core/tests/test_serializers.py \
   --cov=apps.core.serializers --cov-report=term-missing
 
 # Views
-docker exec aprender_dev-web-1 pytest apps/core/tests/test_views.py \
+docker exec ${PROJECT:-aprender_dev}-web-1 pytest apps/core/tests/test_views.py \
   --cov=apps.core.views --cov-report=term-missing
 
 # Services
-docker exec aprender_dev-web-1 pytest apps/core/tests/test_availability_service.py \
+docker exec ${PROJECT:-aprender_dev}-web-1 pytest apps/core/tests/test_availability_service.py \
   --cov=apps.core.services --cov-report=term-missing
 ```
 
@@ -337,10 +337,10 @@ docker exec aprender_dev-web-1 pytest apps/core/tests/test_availability_service.
 **Generate summary report**:
 ```bash
 # Terminal summary
-docker exec aprender_dev-web-1 pytest --cov=apps --cov-report=term
+docker exec ${PROJECT:-aprender_dev}-web-1 pytest --cov=apps --cov-report=term
 
 # Generate badge (for README)
-docker exec aprender_dev-web-1 pytest --cov=apps --cov-report=term | grep TOTAL
+docker exec ${PROJECT:-aprender_dev}-web-1 pytest --cov=apps --cov-report=term | grep TOTAL
 ```
 
 **Example output**:
@@ -366,7 +366,7 @@ TOTAL    1000     50    95%
 **Example**:
 ```bash
 # Step 1: Run coverage
-docker exec aprender_dev-web-1 pytest --cov=apps.core.services.availability_service \
+docker exec ${PROJECT:-aprender_dev}-web-1 pytest --cov=apps.core.services.availability_service \
   --cov-report=term-missing
 
 # Output shows:
@@ -379,7 +379,7 @@ docker exec aprender_dev-web-1 pytest --cov=apps.core.services.availability_serv
 # (Create test_daily_capacity_exceeded)
 
 # Step 4: Re-run coverage
-docker exec aprender_dev-web-1 pytest --cov=apps.core.services.availability_service \
+docker exec ${PROJECT:-aprender_dev}-web-1 pytest --cov=apps.core.services.availability_service \
   --cov-report=term-missing
 
 # Output shows:

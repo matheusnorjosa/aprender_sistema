@@ -29,12 +29,12 @@ Root causes:
 
 Fix:
   # If conflict between branches:
-  docker exec aprender_dev-web-1 python manage.py makemigrations --merge
+  docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py makemigrations --merge
 
   # If local DB out of sync:
-  docker exec aprender_dev-web-1 python manage.py showmigrations core
+  docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py showmigrations core
   # Fake reverse if needed:
-  docker exec aprender_dev-web-1 python manage.py migrate core <target> --fake
+  docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py migrate core <target> --fake
 ```
 
 ### Celery Task Not Running
@@ -63,7 +63,7 @@ Triage:
 3. Retry exhausted? → check Solicitacao.gcal_last_error
 
 Tools:
-  docker exec aprender_dev-web-1 python manage.py shell
+  docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py shell
   >>> from apps.core.models import Solicitacao
   >>> from apps.core.services.gcal import resync_solicitacao
   >>> resync_solicitacao(Solicitacao.objects.get(pk=<pk>))

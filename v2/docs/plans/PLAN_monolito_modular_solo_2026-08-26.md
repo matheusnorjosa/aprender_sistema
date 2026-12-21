@@ -87,7 +87,7 @@ Hoje `apps/core/tests/test_architecture_boundaries.py` só prova que `apps.dat_i
   - Allowlist de arquivos (ex. migrations, factories, seeds `dev_tools`).
 - [ ] **2.3** Estender `test_architecture_boundaries.py` (AST ou grep de call-sites) para essa allowlist. **Calibrar na `main` atual:** se já está vermelho, a Onda 2 **só lista** os ofensores e abre issues; **não** promove o teste a `[required]` até a Onda 3/4 limpar. Skill `gate-calibration`: precisão alta, limpar antes de trancar.
 
-**Verificação:** `docker exec aprender_dev-web-1 pytest apps/core/tests/test_architecture_boundaries.py -v` (ou equivalente). Se o teste for advisory, documentar no `ci.spec.md` como `[info]` até limpar.
+**Verificação:** `docker exec ${PROJECT:-aprender_dev}-web-1 pytest apps/core/tests/test_architecture_boundaries.py -v` (ou equivalente). Se o teste for advisory, documentar no `ci.spec.md` como `[info]` até limpar.
 
 ### Onda 3 — Ator × alvo (código + testes)
 
@@ -102,7 +102,7 @@ Depende de D6/D7 confirmados. Issues: **#1656**, **#1666**, residual `M10-04`, `
 **Verificação:**
 
 ```text
-docker exec aprender_dev-web-1 pytest apps/core/tests/test_extra_participants_validation_1626.py apps/core/tests/test_availability_monthly_rbac.py apps/core/tests/test_solicitacao_gerencia_scope_1623.py -v --no-migrations
+docker exec ${PROJECT:-aprender_dev}-web-1 pytest apps/core/tests/test_extra_participants_validation_1626.py apps/core/tests/test_availability_monthly_rbac.py apps/core/tests/test_solicitacao_gerencia_scope_1623.py -v --no-migrations
 cd v2/backend && pyright apps/core/views_solicitacao.py apps/core/rbac/permissions.py
 ```
 

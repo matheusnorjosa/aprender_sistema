@@ -9,7 +9,7 @@ O acompanhamento pelo Lighthouse saiu da CI em 15/12/2026; o tamanho do bundle s
 ## Bundle Analysis
 
 ```bash
-docker exec aprender_dev-web-1 bash -c "cd /app/frontend && npm run build -- --mode production && du -sh dist/assets/*.js | sort -h"
+docker exec ${PROJECT:-aprender_dev}-web-1 bash -c "cd /app/frontend && npm run build -- --mode production && du -sh dist/assets/*.js | sort -h"
 
 # Or visualise
 cd v2/frontend && npm run build && npx vite-bundle-visualizer

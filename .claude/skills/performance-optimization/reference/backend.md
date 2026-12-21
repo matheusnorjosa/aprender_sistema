@@ -7,7 +7,7 @@ Anti-pattern catalogue and profiling recipes. Inline workflow lives in `SKILL.md
 Count queries inside a view using the dev shell (debug toolbar lives in `dev_tools`):
 
 ```bash
-docker exec aprender_dev-web-1 python manage.py shell
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py shell
 ```
 
 ```python

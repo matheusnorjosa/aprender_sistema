@@ -30,7 +30,7 @@ Make the failure happen reliably.
 
 ```bash
 # Specific test (fastest feedback)
-docker exec aprender_dev-web-1 pytest apps/core/tests/test_<module>.py::TestClass::test_method -vv
+docker exec ${PROJECT:-aprender_dev}-web-1 pytest apps/core/tests/test_<module>.py::TestClass::test_method -vv
 
 # Specific frontend test
 cd v2/frontend && npx vitest run src/path/to.test.tsx
@@ -63,7 +63,7 @@ Which layer is failing?
 |-------|---------------|--------------|
 | React (UI) | Browser console, React DevTools | `console.error`, error boundaries |
 | Fetch/API | Network tab, `fetchAPI` errors | Check CSRF token, status codes |
-| Django views | Gunicorn logs, Django shell | `docker exec aprender_dev-web-1 python manage.py shell` |
+| Django views | Gunicorn logs, Django shell | `docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py shell` |
 | Services | Celery worker logs | `docker logs aprender_dev-worker-1` |
 | Database | PostgreSQL logs, query plan | `docker exec aprender_dev-db-1 psql` + `EXPLAIN ANALYZE` |
 | Docker | Container status, volumes | `docker ps`, `docker compose logs` |
@@ -78,7 +78,7 @@ git bisect bad HEAD
 git bisect good <known-good-sha>
 
 # Run test at each midpoint — git auto-tests
-git bisect run docker exec aprender_dev-web-1 pytest apps/core/tests/test_failing.py
+git bisect run docker exec ${PROJECT:-aprender_dev}-web-1 pytest apps/core/tests/test_failing.py
 ```
 
 ### Step 4: Reduce to Minimal Repro
@@ -147,10 +147,10 @@ def test_solicitacao_formadores_no_duplicates(self):
 
 ```bash
 # Run the specific test
-docker exec aprender_dev-web-1 pytest apps/core/tests/test_<name>.py -v
+docker exec ${PROJECT:-aprender_dev}-web-1 pytest apps/core/tests/test_<name>.py -v
 
 # Run full suite (check for regressions)
-docker exec aprender_dev-web-1 pytest apps/core/tests/
+docker exec ${PROJECT:-aprender_dev}-web-1 pytest apps/core/tests/
 
 # Type check
 cd v2/backend && pyright apps/core config

@@ -95,12 +95,12 @@ scope_for_list(user) · scope_for_edit(user) · scope_for_approval(user) · can_
 ## Gates de verificação (por PR)
 ```bash
 # Backend
-docker exec aprender_dev-web-1 pytest <testes-alvo> -v --no-migrations
-docker exec aprender_dev-web-1 python scripts/rbac_lint.py apps/
-docker exec aprender_dev-web-1 pytest apps/core/tests/ -q --no-migrations
+docker exec ${PROJECT:-aprender_dev}-web-1 pytest <testes-alvo> -v --no-migrations
+docker exec ${PROJECT:-aprender_dev}-web-1 python scripts/rbac_lint.py apps/
+docker exec ${PROJECT:-aprender_dev}-web-1 pytest apps/core/tests/ -q --no-migrations
 cd v2/backend && pyright apps/core config
 # PR com migration:
-docker exec aprender_dev-web-1 python manage.py makemigrations --check --dry-run
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py makemigrations --check --dry-run
 # Frontend (host):
 cd v2/frontend && npm test -- --run <alvo> && npm run typecheck && npm run lint && npm run build && npm run test:checklist
 # Antes de Ready:

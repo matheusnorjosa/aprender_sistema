@@ -23,7 +23,7 @@ Faça uma varredura completa do projeto Aprender Sistema v2 e reporte problemas 
 ### 3. Dead code / imports não usados
 ```bash
 # Backend: imports não usados (flake8 F401)
-docker exec aprender_dev-web-1 flake8 apps/ config/ --select=F401 --exclude=__pycache__,migrations 2>&1 | head -20
+docker exec ${PROJECT:-aprender_dev}-web-1 flake8 apps/ config/ --select=F401 --exclude=__pycache__,migrations 2>&1 | head -20
 
 # Frontend: imports não usados (TypeScript)
 cd v2/frontend && npx tsc --noEmit 2>&1 | grep "declared but" | head -20

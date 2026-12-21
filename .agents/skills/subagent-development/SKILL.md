@@ -85,7 +85,7 @@ Constraints:
 - USE freezegun para fixar tempo
 
 Deliverable:
-- Testes passando (docker exec aprender_dev-web-1 pytest ...)
+- Testes passando (docker exec ${PROJECT:-aprender_dev}-web-1 pytest ...)
 ```
 
 #### Prompt RUIM

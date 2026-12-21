@@ -21,16 +21,16 @@ Before creating migrations:
 
 ```bash
 # All apps (default)
-docker exec aprender_dev-web-1 python manage.py makemigrations
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py makemigrations
 
 # Specific app
-docker exec aprender_dev-web-1 python manage.py makemigrations $ARGUMENTS
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py makemigrations $ARGUMENTS
 
 # Dry-run (see what would be created)
-docker exec aprender_dev-web-1 python manage.py makemigrations --dry-run
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py makemigrations --dry-run
 
 # With custom name
-docker exec aprender_dev-web-1 python manage.py makemigrations --name add_prioridade_field
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py makemigrations --name add_prioridade_field
 ```
 
 ### 3. Inspect Generated Migrations
@@ -38,10 +38,10 @@ docker exec aprender_dev-web-1 python manage.py makemigrations --name add_priori
 **Check migration file**:
 ```bash
 # List migrations
-docker exec aprender_dev-web-1 python manage.py showmigrations
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py showmigrations
 
 # View SQL (before applying)
-docker exec aprender_dev-web-1 python manage.py sqlmigrate core 0024
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py sqlmigrate core 0024
 ```
 
 **Review checklist**:
@@ -55,13 +55,13 @@ docker exec aprender_dev-web-1 python manage.py sqlmigrate core 0024
 
 ```bash
 # Check for issues
-docker exec aprender_dev-web-1 python manage.py check
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py check
 
 # Detect conflicts
-docker exec aprender_dev-web-1 python manage.py makemigrations --check
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py makemigrations --check
 
 # Run migrations (dry-run equivalent)
-docker exec aprender_dev-web-1 python manage.py migrate --plan
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py migrate --plan
 ```
 
 **Common issues**:
@@ -99,16 +99,16 @@ docker compose up -d
 
 ```bash
 # Development (local)
-docker exec aprender_dev-web-1 python manage.py migrate
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py migrate
 
 # Specific app
-docker exec aprender_dev-web-1 python manage.py migrate core
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py migrate core
 
 # Specific migration
-docker exec aprender_dev-web-1 python manage.py migrate core 0024
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py migrate core 0024
 
 # With verbosity
-docker exec aprender_dev-web-1 python manage.py migrate --verbosity 2
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py migrate --verbosity 2
 ```
 
 **Watch for**:
@@ -120,13 +120,13 @@ docker exec aprender_dev-web-1 python manage.py migrate --verbosity 2
 
 ```bash
 # Run checks
-docker exec aprender_dev-web-1 python manage.py check
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py check
 
 # Run tests (critical)
-docker exec aprender_dev-web-1 pytest apps/core/tests/ -v
+docker exec ${PROJECT:-aprender_dev}-web-1 pytest apps/core/tests/ -v
 
 # Verify data integrity
-docker exec aprender_dev-web-1 python manage.py shell
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py shell
 
 >>> from apps.core.models import Solicitacao
 >>> Solicitacao.objects.count()  # Should match pre-migration
@@ -247,7 +247,7 @@ migrations.AddField(...),
 
 **Detection**:
 ```bash
-docker exec aprender_dev-web-1 python manage.py makemigrations --check
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py makemigrations --check
 # Error: Conflicting migrations detected
 ```
 
@@ -263,11 +263,11 @@ git rebase main
 
 # Step 3: Recreate migration
 rm apps/core/migrations/0024_*.py  # Remove conflicting
-docker exec aprender_dev-web-1 python manage.py makemigrations
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py makemigrations
 
 # Step 4: Test
-docker exec aprender_dev-web-1 python manage.py migrate
-docker exec aprender_dev-web-1 pytest -v
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py migrate
+docker exec ${PROJECT:-aprender_dev}-web-1 pytest -v
 ```
 
 ### 10. Rollback Migrations (local/dev — **não** em produção)
@@ -280,13 +280,13 @@ docker exec aprender_dev-web-1 pytest -v
 **Revert to specific migration**:
 ```bash
 # Rollback last migration
-docker exec aprender_dev-web-1 python manage.py migrate core 0023
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py migrate core 0023
 
 # Rollback all migrations for app
-docker exec aprender_dev-web-1 python manage.py migrate core zero
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py migrate core zero
 
 # See migration history
-docker exec aprender_dev-web-1 python manage.py showmigrations core
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py showmigrations core
 ```
 
 **When to rollback**:
@@ -374,10 +374,10 @@ ou destrutiva precisa do padrão expand/contract (§8) espalhado por releases se
 **How to squash**:
 ```bash
 # Squash migrations 0010-0025 into single migration
-docker exec aprender_dev-web-1 python manage.py squashmigrations core 0010 0025
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py squashmigrations core 0010 0025
 
 # Test squashed migration
-docker exec aprender_dev-web-1 python manage.py migrate
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py migrate
 
 # After testing, delete old migrations (keep squashed)
 ```
@@ -449,25 +449,25 @@ ROLLBACK RECOMMENDED
 # Edit model
 # Add: prioridade = models.IntegerField(default=3)
 
-docker exec aprender_dev-web-1 python manage.py makemigrations
-docker exec aprender_dev-web-1 python manage.py migrate
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py makemigrations
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py migrate
 ```
 
 #### Add Non-Nullable Field (Existing Data)
 ```bash
 # Step 1: Add nullable with default
 # prioridade = models.IntegerField(default=3, null=True)
-docker exec aprender_dev-web-1 python manage.py makemigrations
-docker exec aprender_dev-web-1 python manage.py migrate
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py makemigrations
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py migrate
 
 # Step 2: Populate (data migration)
 # Create 0025_populate_prioridade.py
-docker exec aprender_dev-web-1 python manage.py migrate
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py migrate
 
 # Step 3: Remove null
 # prioridade = models.IntegerField(default=3)
-docker exec aprender_dev-web-1 python manage.py makemigrations
-docker exec aprender_dev-web-1 python manage.py migrate
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py makemigrations
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py migrate
 ```
 
 #### Rename Model
@@ -478,22 +478,22 @@ docker exec aprender_dev-web-1 python manage.py migrate
 # Migration will be:
 # migrations.RenameModel(old_name='Solicitacao', new_name='Pedido')
 
-docker exec aprender_dev-web-1 python manage.py makemigrations
-docker exec aprender_dev-web-1 python manage.py migrate
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py makemigrations
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py migrate
 ```
 
 #### Add Unique Constraint (Existing Data)
 ```bash
 # Step 1: Check for duplicates
-docker exec aprender_dev-web-1 python manage.py shell
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py shell
 >>> Solicitacao.objects.values('projeto', 'inicio').annotate(count=Count('id')).filter(count__gt=1)
 
 # Step 2: Handle duplicates (data migration)
 
 # Step 3: Add constraint
 # Meta: constraints = [models.UniqueConstraint(fields=['projeto', 'inicio'], name='...')]
-docker exec aprender_dev-web-1 python manage.py makemigrations
-docker exec aprender_dev-web-1 python manage.py migrate
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py makemigrations
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py migrate
 ```
 
 ## Reference

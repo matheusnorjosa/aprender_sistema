@@ -12,9 +12,9 @@ Permissions (#1454):
 - IsAuthenticated. Escrita é owner-forced: cada usuário registra a própria
   viagem. Registrar/transferir em nome de outro exige delegação
   (`user_can_delegate_deslocamento`: operate_preagenda | view_all_availability, ou
-  o P16 do PR 8 — GERENTE/COORDENADOR para o formador da própria gerência).
+  o P16 do PR 8 — GERENTE/COORDENADOR/APOIO para o formador ou coordenador da própria gerência).
   Leitura escopada por EquipeGerencia + próprio (owner).
-- GET /api/deslocamentos/alvos/ - Quem o usuário pode pôr no campo Formador (seletor)
+- GET /api/deslocamentos/alvos/?papel=formador|coordenador - Quem o usuário pode pôr no campo (seletor)
 
 Filters:
 - usuario_id: Filter by usuario ID
@@ -35,30 +35,57 @@ Pagination:
 
 from __future__ import annotations
 
+from typing import Any
+
 from django.db import transaction
 from django.db.models import Exists, OuterRef, Q, QuerySet
 from rest_framework import viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.filters import OrderingFilter
 from rest_framework.pagination import PageNumberPagination
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import SAFE_METHODS, BasePermission, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
 from django_filters.rest_framework import DjangoFilterBackend
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 
 from .models import AuditLog, Deslocamento, EquipeGerencia, Usuario
 from .rbac.helpers import user_has_any_perm
 from .rbac.policies import (
-    gerencias_que_delegam_deslocamento,
     user_can_delegate_deslocamento,
     user_delega_deslocamento_de_qualquer_um,
+    vinculos_alvo_deslocamento,
 )
 from .serializers import DeslocamentoSerializer, UsuarioOptionSerializer
 from .utils.net import get_client_ip
 from .views_options import formadores_do_setor
+
+# `?papel=` do seletor `alvos` → papel do vínculo. Sem o parâmetro vale `formador` (contrato de antes de 21/12/2026).
+PAPEL_DO_ALVO = {"formador": "FORMADOR", "coordenador": "COORDENADOR"}
+
+
+class PodeColocarEssaPessoa(BasePermission):
+    """Escrita com `usuario` de outra pessoa: 403 para quem não delega para ela, antes de qualquer validação.
+
+    Olha o `usuario` cru do corpo e pergunta à policy só pelo id, sem buscar o usuário. Por isso id que não
+    existe, conta inativa, outra gerência, vínculo vencido e papel errado recebem o MESMO 403 (nada revela
+    quais contas existem) e quem não delega leva 403 até para um id inventado. Valor ausente ou mal formado
+    segue para o serializer (400). As checagens de `perform_create`/`perform_update` ficam como segunda trava,
+    sobre o usuário já resolvido pelo serializer.
+    """
+
+    message = "Você não tem permissão para registrar deslocamento em nome de outro usuário."
+
+    def has_permission(self, request: Request, view: Any) -> bool:
+        if request.method in SAFE_METHODS:
+            return True
+        try:
+            alvo_id = int(request.data.get("usuario"))
+        except (AttributeError, TypeError, ValueError):  # corpo que não é objeto, ou `usuario` ausente ou torto
+            return True
+        return alvo_id == request.user.id or user_can_delegate_deslocamento(request.user, alvo_id)
 
 
 class DeslocamentoPagination(PageNumberPagination):
@@ -79,7 +106,7 @@ class DeslocamentoViewSet(viewsets.ModelViewSet):
         - IsAuthenticated. Escrita owner-forced (self-service); delegação
           (registrar/transferir p/ outro) exige `user_can_delegate_deslocamento`
           (operate_preagenda | view_all_availability, ou o P16 do PR 8 para o
-          formador da gerência). Leitura escopada por EquipeGerencia + owner.
+          formador ou coordenador da gerência). Leitura escopada por EquipeGerencia + owner.
 
     Filters:
         - usuario_id: Filter by usuario ID
@@ -109,7 +136,7 @@ class DeslocamentoViewSet(viewsets.ModelViewSet):
     # tem cai em filtro por gerência via `EquipeGerencia` (aplicado em `get_queryset`). Gerente/Coord/Apoio
     # veem os próprios e os de usuários das gerências onde têm o papel (PR 9).
     # A formadora vê só os próprios (P9-1).
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, PodeColocarEssaPessoa]
     pagination_class = DeslocamentoPagination
     filter_backends = [DjangoFilterBackend, OrderingFilter]
     ordering_fields = ["start_date", "end_date", "origem", "destino"]
@@ -188,30 +215,34 @@ class DeslocamentoViewSet(viewsets.ModelViewSet):
             raise PermissionDenied("Você não tem permissão para alterar deslocamento de outro usuário.")
 
     @extend_schema(
-        summary="Quem posso pôr no campo Formador do deslocamento",
+        summary="Quem posso pôr no campo Formador ou Coordenador do deslocamento",
         description=(
-            "Usuários (além de si) para quem o usuário registra deslocamento: a lista de formadores do "
-            "setor para Controle, DAT e superusuário; os formadores das gerências onde é GERENTE ou "
-            "COORDENADOR vigente (P16); vazio para os demais (registram só a própria viagem)."
+            "Usuários (além de si) para quem o usuário registra deslocamento, do papel pedido em `papel` "
+            "(`formador`, o padrão, ou `coordenador`): os de todas as gerências ativas para Controle, DAT e "
+            "superusuário; os da gerência onde é GERENTE, COORDENADOR ou APOIO vigente (P16); vazio para os "
+            "demais (registram só a própria viagem). Nunca inclui o próprio usuário."
         ),
+        parameters=[OpenApiParameter("papel", str, enum=sorted(PAPEL_DO_ALVO), required=False)],
         responses=UsuarioOptionSerializer(many=True),
     )
     @action(detail=False, methods=["get"], pagination_class=None)
     def alvos(self, request: Request) -> Response:
         """Seletor da tela de Deslocamentos: só quem `user_can_delegate_deslocamento` aceita (P16, O8-5)."""
         user = request.user
-        if user_delega_deslocamento_de_qualquer_um(user):
+        papel = request.query_params.get("papel", "formador")
+        if papel not in PAPEL_DO_ALVO:
+            raise ValidationError({"papel": "Use formador ou coordenador."})
+        de_qualquer_um = user_delega_deslocamento_de_qualquer_um(user)
+        if de_qualquer_um and papel == "formador":
             usuarios = formadores_do_setor(user)
         else:
-            gerencias = gerencias_que_delegam_deslocamento(user)
-            formadores = EquipeGerencia.vigentes_em().filter(
-                papel="FORMADOR", gerencia_id__in=gerencias, gerencia__ativo=True
+            vinculos = (
+                EquipeGerencia.vigentes_em().filter(papel=PAPEL_DO_ALVO[papel], gerencia__ativo=True)
+                if de_qualquer_um
+                else vinculos_alvo_deslocamento(user, {PAPEL_DO_ALVO[papel]})
             )
-            usuarios = (
-                Usuario.objects.filter(is_active=True, id__in=formadores.values("usuario_id"))
-                .exclude(pk=user.pk)
-                .order_by("first_name", "last_name")
-            )
+            usuarios = Usuario.objects.filter(is_active=True, id__in=vinculos.values("usuario_id"))
+        usuarios = usuarios.exclude(pk=user.pk).order_by("first_name", "last_name")
         return Response(UsuarioOptionSerializer(usuarios, many=True).data)
 
     def perform_create(self, serializer: DeslocamentoSerializer) -> None:

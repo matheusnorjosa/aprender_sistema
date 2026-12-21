@@ -277,12 +277,17 @@ class ProjetoLookup(APIView):
                 "responsavel_padrao": coordena_em_qualquer or proj.gerencia_id in coordena,
             }
 
-        # Combos no começo: são poucos e ficam à vista ao abrir a lista.
+        # Combos no começo: são poucos e ficam à vista ao abrir a lista. Combos e projetos em ordem de dicionário (sem
+        # caixa nem acento), desempate pelo id; o do combo é texto, então desempata pelos pks.
+        # ponytail: o banco corta em 200 pela collation (ela ignora o espaço: "ACerta" antes de "A Cor da Gente") e a
+        # ordem final é em Python. Passando de 200 projetos, o corte na fronteira seguiria a collation.
         results: list[dict[str, Any]] = [
             {"id": f"{a.pk}+{b.pk}", "label": f"{a.nome} + {b.nome}", "kind": "combo", "projetos": [item(a), item(b)]}
-            for a, b in combos
+            for a, b in sorted(
+                combos, key=lambda par: (norm_text(f"{par[0].nome} + {par[1].nome}"), par[0].pk, par[1].pk)
+            )
         ]
-        results += [item(proj) for proj in qs]
+        results += [item(proj) for proj in sorted(qs, key=lambda p: (norm_text(p.nome), p.pk))]
 
         return Response(dedup_by_id(results))
 
@@ -368,7 +373,7 @@ class UsuarioLookup(APIView):
         role = request.GET.get("role", "").strip()
 
         # Começar com queryset base
-        qs = Usuario.objects.filter(is_active=True)
+        qs: QuerySet[Usuario] = Usuario.objects.filter(is_active=True)
 
         # Aplicar filtro de busca: nome para todos (e e-mail se o termo não tem dígito); CPF/e-mail
         # exatos só para quem administra contas.
@@ -395,8 +400,10 @@ class UsuarioLookup(APIView):
             qs, request.user, _projeto_do_parametro(request.GET.get("projeto_id", "")), papeis
         )
 
-        # Aplicar ordenação e limite
-        usuarios = list(qs.order_by("-id")[: 50 if q else 20])
+        # Ordem de dicionário (sem caixa nem acento), desempate pelo id; o teto vale depois da ordem.
+        # ponytail: a lista é carregada inteira antes do corte. Com centenas de pessoas é ok; com milhares,
+        # ordenar no banco (a collation dele ignora o espaço, então não serve direto).
+        usuarios = sorted(qs, key=lambda u: (norm_text(str(u)), u.pk))[: 50 if q else 200]
         avaliaveis = set(
             filtrar_formadores_avaliaveis(Usuario.objects.filter(id__in=[u.id for u in usuarios])).values_list(
                 "id", flat=True

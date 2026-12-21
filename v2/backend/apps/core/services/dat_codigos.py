@@ -18,6 +18,7 @@ from datetime import date
 from decimal import ROUND_CEILING, Decimal
 from typing import TYPE_CHECKING
 
+from django.db import IntegrityError, transaction
 from django.db.models import Count, Q, Sum
 from django.db.models.functions import Coalesce
 
@@ -106,6 +107,9 @@ def garantir_registro(compra: DATCompra, usuario: Usuario) -> DATRegistro | None
     o projeto não tem coleção ou já existe registro do par (município, projeto, ano) — procurado SEM a coleção, para não duplicar o registro de um par cuja
     coleção difere. `.exists()` + `create`, e não `get_or_create`: o `get` dele estoura
     `MultipleObjectsReturned` justamente nesse caso. Quem chama recalcula (`recompute_registros`).
+
+    FC-07: outra requisição pode gravar o registro do mesmo par entre o `.exists()` e o `create`; a unique
+    pega e o savepoint desfaz só a criação, sem derrubar a compra de quem chamou. Outro IntegrityError sobe.
     """
     from apps.core.models.dat_registro import DATRegistro
 
@@ -114,18 +118,25 @@ def garantir_registro(compra: DATCompra, usuario: Usuario) -> DATRegistro | None
     projeto_geral_id = compra.projeto.projeto_geral_id
     if projeto_geral_id is None:
         return None
-    if DATRegistro.objects.filter(
+    do_par = DATRegistro.objects.filter(
         municipio_id=compra.municipio_id, projeto_id=compra.projeto_id, ano=compra.ano_uso
-    ).exists():
-        return None
-    return DATRegistro.objects.create(
-        municipio_id=compra.municipio_id,
-        projeto_id=compra.projeto_id,
-        projeto_geral_id=projeto_geral_id,
-        ano=compra.ano_uso,
-        numeros_da_compra=True,
-        created_by=usuario,
     )
+    if do_par.exists():
+        return None
+    try:
+        with transaction.atomic():
+            return DATRegistro.objects.create(
+                municipio_id=compra.municipio_id,
+                projeto_id=compra.projeto_id,
+                projeto_geral_id=projeto_geral_id,
+                ano=compra.ano_uso,
+                numeros_da_compra=True,
+                created_by=usuario,
+            )
+    except IntegrityError:
+        if do_par.exists():
+            return None
+        raise
 
 
 # Campos que só saem do padrão quando alguém digitou (ou a planilha trouxe): número, turma, etapa, data, observação.

@@ -250,6 +250,7 @@ export default function ComprasPage(): JSX.Element {
   // Modal states
   const [modalVisible, setModalVisible] = useState<boolean>(false);
   const [editingCompra, setEditingCompra] = useState<CompraRecord | null>(null);
+  const [salvando, setSalvando] = useState<boolean>(false);
 
   const [form] = Form.useForm<CompraFormValues>();
   // P#32: tipo e ano são obrigatórios na criação; na edição, só se o registro já tem valor
@@ -367,6 +368,7 @@ export default function ComprasPage(): JSX.Element {
   const handleSave = async (values: CompraFormValues) => {
     const payload = buildCompraPayload(values);
 
+    setSalvando(true);
     try {
       if (editingCompra) {
         await updateCompra(editingCompra.id, payload);
@@ -394,6 +396,8 @@ export default function ComprasPage(): JSX.Element {
       } else {
         message.error(`Erro: ${err.message}`);
       }
+    } finally {
+      setSalvando(false);
     }
   };
 
@@ -885,7 +889,7 @@ export default function ComprasPage(): JSX.Element {
             </div>
             <Space>
               <Button onClick={() => setModalVisible(false)}>Cancelar</Button>
-              <Button type="primary" onClick={() => form.submit()}>
+              <Button type="primary" loading={salvando} onClick={() => form.submit()}>
                 Salvar
               </Button>
             </Space>

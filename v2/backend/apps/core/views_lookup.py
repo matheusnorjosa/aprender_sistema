@@ -102,7 +102,7 @@ class MunicipioLookup(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
-        _sonda_ip = request.META.get("HTTP_X_FORWARDED_FOR")  # SONDA: guarda tem de cair
+        request.META.get("HTTP_X_FORWARDED_FOR")  # SONDA: guarda tem de cair
         q = request.GET.get("q", "").strip()
         com_compra = request.GET.get("com_compra", "false").lower() in {"1", "true", "t", "yes", "y"}
         include_hubs = request.GET.get("include_hubs", "false").lower() in {"1", "true", "t", "yes", "y"}

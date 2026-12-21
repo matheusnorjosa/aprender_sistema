@@ -197,6 +197,9 @@ class ProjetoLookup(APIView):
 
     Retorna: [{id, label, kind: "projeto", fluxo, pergunta_avaliar_formador, responsavel_padrao}]
 
+    Ordem de dicionário (sem caixa nem acento, desempate pelo id), com os combos no começo; o teto de 200 projetos
+    vale depois da ordem.
+
     `pergunta_avaliar_formador` = a gerência do projeto usa a pergunta "Você pretende avaliar o
     formador?" (projeto sem gerência: True). Decisão do dono, 05/10/2026.
 
@@ -254,13 +257,11 @@ class ProjetoLookup(APIView):
             if q:
                 combos = [(a, b) for a, b in combos if q.casefold() in f"{a.nome} + {b.nome}".casefold()]
 
-        # Teto amplo: com os kits fora, o catálogo de projetos-evento cabe na lista (a busca `q`
-        # ainda filtra ao digitar). Antes era 50 → cortava projetos alfabeticamente ao fim.
-        if not q:
-            qs = qs.order_by("nome")[:200]
-        else:
+        # A busca `q` filtra ao digitar. Ordem e teto de 200 ficam abaixo, em Python: com os kits fora, o catálogo
+        # de projetos-evento cabe na lista, e o banco não ordena como o dicionário.
+        if q:
             _q_norm = norm_text(q)  # noqa: F841 - reserved for future normalized search
-            qs = qs.filter(Q(nome__icontains=q) | Q(codigo__icontains=q)).order_by("nome")[:200]
+            qs = qs.filter(Q(nome__icontains=q) | Q(codigo__icontains=q))
 
         coordena = EquipeGerencia.gerencias_com_papel(request.user, {"COORDENADOR"})
         coordena_em_qualquer = bool(coordena) and user_is_solicitacao_global(request.user)
@@ -278,16 +279,17 @@ class ProjetoLookup(APIView):
             }
 
         # Combos no começo: são poucos e ficam à vista ao abrir a lista. Combos e projetos em ordem de dicionário (sem
-        # caixa nem acento), desempate pelo id; o do combo é texto, então desempata pelos pks.
-        # ponytail: o banco corta em 200 pela collation (ela ignora o espaço: "ACerta" antes de "A Cor da Gente") e a
-        # ordem final é em Python. Passando de 200 projetos, o corte na fronteira seguiria a collation.
+        # caixa nem acento), desempate pelo id; o do combo é texto, então desempata pelos pks. Só os projetos têm teto,
+        # e ele vale depois da ordem.
+        # ponytail: os projetos ativos são carregados inteiros antes do corte (o catálogo tem centenas). Com milhares,
+        # a ordenação teria de ir para o banco (a collation dele ignora o espaço, então não serve direto).
         results: list[dict[str, Any]] = [
             {"id": f"{a.pk}+{b.pk}", "label": f"{a.nome} + {b.nome}", "kind": "combo", "projetos": [item(a), item(b)]}
             for a, b in sorted(
                 combos, key=lambda par: (norm_text(f"{par[0].nome} + {par[1].nome}"), par[0].pk, par[1].pk)
             )
         ]
-        results += [item(proj) for proj in sorted(qs, key=lambda p: (norm_text(p.nome), p.pk))]
+        results += [item(proj) for proj in sorted(qs, key=lambda p: (norm_text(p.nome), p.pk))[:200]]
 
         return Response(dedup_by_id(results))
 
@@ -332,7 +334,8 @@ class TipoEventoLookup(APIView):
 class UsuarioLookup(APIView):
     """
     GET /api/lookup/usuarios/?q=maria&role=formador&projeto_id=12
-    Retorna: [{id, label, kind: "usuario", avaliavel}]
+    Retorna: [{id, label, kind: "usuario", avaliavel}], em ordem de dicionário (sem caixa nem acento, desempate pelo
+    id); o teto (300 sem busca, 50 com busca) vale depois da ordem.
 
     `projeto_id` (PR 9, P9-5): só pessoas da gerência do projeto do evento. Sem ele, as das gerências
     onde quem busca tem papel G/C/A (`scope_usuarios_por_gerencia`).
@@ -401,9 +404,9 @@ class UsuarioLookup(APIView):
         )
 
         # Ordem de dicionário (sem caixa nem acento), desempate pelo id; o teto vale depois da ordem.
-        # ponytail: a lista é carregada inteira antes do corte. Com centenas de pessoas é ok; com milhares,
-        # ordenar no banco (a collation dele ignora o espaço, então não serve direto).
-        usuarios = sorted(qs, key=lambda u: (norm_text(str(u)), u.pk))[: 50 if q else 200]
+        # ponytail: a lista é carregada inteira antes do corte; o teto só apara a resposta. Com centenas de pessoas é
+        # ok; com milhares, ordenar no banco (a collation dele ignora o espaço, então não serve direto).
+        usuarios = sorted(qs, key=lambda u: (norm_text(str(u)), u.pk))[: 50 if q else 300]
         avaliaveis = set(
             filtrar_formadores_avaliaveis(Usuario.objects.filter(id__in=[u.id for u in usuarios])).values_list(
                 "id", flat=True

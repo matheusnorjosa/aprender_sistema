@@ -911,6 +911,10 @@ cada combo cujos dois projetos passam pelos filtros, como `{id: "a+b", label: "A
 projetos: [item A, item B]}`, e deixa de fora os cadastros antigos que juntavam os dois num só
 (`COMBINADOS_ANTIGOS`); sem o parâmetro a lista não muda, e a validação do `POST` é a mesma.
 
+Desde 21/12/2026: `/api/lookup/usuarios/` e `/api/lookup/projetos/` devolvem em ordem de dicionário (sem caixa
+nem acento, desempate pelo id; os combos seguem no começo), e o teto vale depois da ordem: usuários 300 sem busca
+e 50 com busca, projetos 200.
+
 ---
 
 ## ❤️ Health Checks

@@ -403,7 +403,7 @@ class TestLookupParaCriacao:
         itens = _lista(coord, para_criacao="true", com_compra="true")
 
         # Em ordem de dicionário pelo rótulo (21/12/2026), e não na ordem de `COMBOS_DE_PROJETOS`.
-        assert _combos(itens) == sorted(f"{a} + {b}" for a, b in COMBOS)
+        assert _combos(itens) == [f"{NOVO_LENDO} + {AMMA}", f"{UDT} + {CATAVENTOS}", f"{UDT} + {MIUDEZAS}"]
         primeiro = next(i for i in itens if i["label"] == f"{UDT} + {CATAVENTOS}")
         assert [(p["id"], p["label"], p["fluxo"]) for p in primeiro["projetos"]] == [
             (cat[UDT].id, UDT, "SUPER"),

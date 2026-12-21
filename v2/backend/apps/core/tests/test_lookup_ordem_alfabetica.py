@@ -7,8 +7,8 @@ vinham na ordem de `COMBOS_DE_PROJETOS` e o banco ordenava os projetos pela coll
 espaço ("ACerta" antes de "A Cor da Gente").
 
 A regra: ordem de dicionário, palavra por palavra, sem caixa nem acento (`norm_text`), desempate pelo id. Os combos
-continuam no começo, ordenados entre si pelo rótulo. O teto de usuários sem busca é 200 (o mesmo dos projetos); com
-busca, 50. A ordem vale ANTES do corte: com mais pessoas que o teto, entram as primeiras do alfabeto.
+continuam no começo, ordenados entre si pelo rótulo. O teto de usuários sem busca é 300 e o de projetos, 200; com
+busca, 50 usuários. A ordem vale ANTES do corte: com mais itens que o teto, entram os primeiros do alfabeto.
 
 Os nomes são inventados (o repositório é público).
 """
@@ -83,26 +83,28 @@ def test_usuarios_com_busca_tambem_em_ordem_alfabetica(coord, gerencia):
     assert [i["label"] for i in itens] == [f"{n} {SOBRENOME}" for n in NOMES_EM_ORDEM]
 
 
+# `antes` pessoas "Bbb###", 1 "Zzz" e `depois` pessoas "Ccc###", criadas nessa ordem: o último do alfabeto ("Zzz") fica com
+# o id no MEIO. Cortar por id ANTES de ordenar, crescente ou decrescente, muda quem entra; só ordenar antes do corte
+# devolve as primeiras do alfabeto e deixa o "Zzz" de fora quando passa do teto.
 @pytest.mark.parametrize(
-    ("params", "total", "esperado"),
+    ("params", "antes", "depois", "teto"),
     [
-        pytest.param({}, 25, 25, id="sem-busca-acima-de-20-nao-corta"),
-        pytest.param({}, 201, 200, id="sem-busca-teto-200"),
-        pytest.param({"q": SOBRENOME}, 60, 50, id="com-busca-teto-50"),
+        pytest.param({}, 12, 12, 300, id="sem-busca-25-passa-do-teto-antigo-de-20"),
+        pytest.param({}, 150, 149, 300, id="sem-busca-300-cabe-tudo"),
+        pytest.param({}, 150, 150, 300, id="sem-busca-301-corta-o-ultimo-do-alfabeto"),
+        pytest.param({"q": SOBRENOME}, 25, 24, 50, id="com-busca-50-cabe-tudo"),
+        pytest.param({"q": SOBRENOME}, 25, 25, 50, id="com-busca-51-corta-o-ultimo-do-alfabeto"),
     ],
 )
-def test_usuarios_o_teto_e_depois_da_ordem(coord, gerencia, params, total, esperado):
-    # O de menor id é o 1º do alfabeto: cortar por id antes de ordenar deixaria "Aaa" de fora.
-    _formador(gerencia, "Aaa")
-    for i in range(1, total):
-        _formador(gerencia, f"Zzz{i:03d}")
+def test_usuarios_o_teto_e_depois_da_ordem(coord, gerencia, params, antes, depois, teto):
+    bbb = [f"Bbb{i:03d}" for i in range(1, antes + 1)]
+    ccc = [f"Ccc{i:03d}" for i in range(1, depois + 1)]
+    for nome in [*bbb, "Zzz", *ccc]:
+        _formador(gerencia, nome)
 
     itens = _get(coord, "usuarios", role="Formador", **params)
 
-    labels = [i["label"] for i in itens]
-    assert len(labels) == esperado
-    assert labels[0] == f"Aaa {SOBRENOME}"
-    assert labels == sorted(labels)
+    assert [i["label"] for i in itens] == [f"{nome} {SOBRENOME}" for nome in [*bbb, *ccc, "Zzz"][:teto]]
 
 
 def test_usuarios_mesmo_nome_desempata_pelo_id(coord, gerencia):
@@ -142,6 +144,25 @@ def test_projetos_com_busca_tambem_em_ordem(coord, gerencia):
     assert [i["label"] for i in itens] == PROJETOS_EM_ORDEM
 
 
+# 205 projetos, todos com "Quimera" no fim (a busca acha todos). Em ordem de dicionário saem os 200 primeiros:
+# "aaa", depois "Mm Zzz" (o espaço vem antes de qualquer letra), depois "Mmm###", e os 5 últimos "Mmm" ficam de fora.
+# O banco ordena de outro jeito, e conforme a collation: no "C" a minúscula "aaa" vai para o fim; no glibc o espaço é
+# ignorado e "Mm Zzz" vai para o fim. Cortar em 200 no banco antes de ordenar deixa de fora um desses dois grupos.
+PROJETOS_MINUSCULOS = [f"aaa {i} {SOBRENOME}" for i in range(1, 6)]
+PROJETOS_COM_ESPACO = [f"Mm Zzz {i} {SOBRENOME}" for i in range(1, 6)]
+PROJETOS_COMUNS = [f"Mmm{i:03d} {SOBRENOME}" for i in range(1, 196)]
+
+
+@pytest.mark.parametrize("params", [pytest.param({}, id="sem-busca"), pytest.param({"q": SOBRENOME}, id="com-busca")])
+def test_projetos_o_teto_de_200_e_depois_da_ordem(coord, gerencia, params):
+    for nome in [*PROJETOS_COMUNS, *PROJETOS_MINUSCULOS, *PROJETOS_COM_ESPACO]:
+        ProjetoFactory(nome=nome, gerencia=gerencia)
+
+    itens = _get(coord, "projetos", **params)
+
+    assert [i["label"] for i in itens] == [*PROJETOS_MINUSCULOS, *PROJETOS_COM_ESPACO, *PROJETOS_COMUNS[:190]]
+
+
 def test_projetos_de_mesmo_nome_desempatam_pelo_id(gerencia):
     # Nomes iguais sem caixa (dois cadastros): o de menor id vem primeiro, e não o "PROJETO" maiúsculo do banco.
     primeiro = ProjetoFactory(nome="Projeto Gama", gerencia=gerencia)
@@ -156,6 +177,7 @@ def test_projetos_de_mesmo_nome_desempatam_pelo_id(gerencia):
 
 def test_combos_continuam_no_comeco_e_em_ordem_entre_si(coord, gerencia):
     # `COMBOS_DE_PROJETOS` não está em ordem alfabética: os combos têm de sair ordenados pelo rótulo mesmo assim.
+    # Acoplado de propósito a essa tabela: se um combo entrar ou sair, os rótulos esperados abaixo mudam junto.
     nomes = {nome for par in COMBOS_DE_PROJETOS for nome in par}
     for nome in sorted(nomes) + ["ACerta", "Zeta Sozinho"]:
         ProjetoFactory(nome=nome, gerencia=gerencia, fluxo="SUPER")

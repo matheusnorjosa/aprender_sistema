@@ -3,7 +3,7 @@ Grade Mensal: o evento PENDENTE de aprovação aparece na visão da Superintend�
 
 O dia com evento pendente (fluxo SUPER) de alguém da lista ganha uma marca cinza (`pendentes`: as células
 "linha:dia"), junto do código de sempre, e o detalhe da célula lista o evento com `pendente: true`.
-A marca NÃO entra em horas, ranking nem choque: o código do dia (E, 2, X, D1...) segue o que já era.
+A marca NÃO entra em horas nem choque: o código do dia (E, 2, X, D1...) segue o que já era.
 Só vale na gerência Superintendência; reprovado e o NAO_SUPER pendente não aparecem. O cache da grade
 acompanha cada transição de status do evento.
 """
@@ -244,11 +244,11 @@ class TestQuemNaoAparece:
         assert data["pendentes"] == []
 
 
-# ============================================================================ não entra em horas, ranking nem choque
+# ============================================================================ não entra em horas nem choque
 
 
 class TestNaoContaNada:
-    def test_horas_e_ranking_so_do_aprovado(self, c):
+    def test_horas_so_do_aprovado(self, c):
         outro = _pessoa()
         com_papel(outro, "FORMADOR", c["g"])
         _evento(c, 3, status="aprovado")  # formador: 4 h
@@ -257,15 +257,15 @@ class TestNaoContaNada:
         antes = _grade(c)
         _evento(c, 10, status="pendente")  # +4 h só se a pendente contasse
         _evento(c, 11, status="pendente")
-        _evento(c, 12, status="pendente")  # o formador passaria à frente de `outro`
+        _evento(c, 12, status="pendente")
         depois = _grade(c)
 
         def por_id(data):
-            return {p["id"]: (p["ch_month"], p["ch_year"], p["position_month"]) for p in data["people"]}
+            return {p["id"]: (p["ch_month"], p["ch_year"]) for p in data["people"]}
 
         assert por_id(depois) == por_id(antes)
         assert por_id(depois)[c["formador"].id][0] == 4.0
-        assert por_id(depois)[c["formador"].id][2] > por_id(depois)[outro.id][2]
+        assert por_id(depois)[outro.id][0] == 8.0
 
     def test_dois_eventos_no_dia_com_um_pendente_segue_E_e_nao_2(self, c):
         _evento(c, 3, status="aprovado")

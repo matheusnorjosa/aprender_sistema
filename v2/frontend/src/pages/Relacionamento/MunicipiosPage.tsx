@@ -6,7 +6,7 @@ import { useRef, type JSX } from 'react';
 import { Card, Select, type RefSelectProps } from 'antd';
 import { useNavigate } from 'react-router';
 
-import { getMunicipiosOptions } from '../../api/datModule';
+import { getMunicipiosDoRelacionamento } from '../../api/relacionamento';
 import { FalhaAoCarregar } from '../../components/FalhaAoCarregar';
 import type { ID, MunicipioOption } from '../../types';
 import { filtrarOpcao, useCarga } from './comum';
@@ -17,7 +17,7 @@ const SEM_MUNICIPIOS: MunicipioOption[] = [];
 export default function MunicipiosPage(): JSX.Element {
   const navigate = useNavigate();
   const campo = useRef<RefSelectProps>(null);
-  const municipios = useCarga(getMunicipiosOptions, SEM_MUNICIPIOS);
+  const municipios = useCarga(getMunicipiosDoRelacionamento, SEM_MUNICIPIOS);
 
   return (
     <section

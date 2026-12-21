@@ -47,6 +47,9 @@ from apps.core.tests.factories import (
 pytestmark = pytest.mark.django_db
 
 
+LISTA = "/api/relacionamento/municipios/"
+
+
 def _url(municipio) -> str:
     return f"/api/relacionamento/municipios/{municipio.pk}/"
 
@@ -434,7 +437,8 @@ def test_so_leitura(api, leitor, municipio):
     assert api.post(_url(municipio), {}, format="json").status_code == 405
     assert api.patch(_url(municipio), {}, format="json").status_code == 405
     assert leitor.post(_url(municipio), {}, format="json").status_code == 403
-    assert api.get("/api/relacionamento/municipios/").status_code == 404  # não há lista
+    assert api.post(LISTA, {}, format="json").status_code == 405
+    assert leitor.post(LISTA, {}, format="json").status_code == 403
 
 
 def test_consultas_nao_crescem_com_o_numero_de_linhas(leitor, municipio, autor):
@@ -529,3 +533,44 @@ def test_evento_sem_projeto_de_outro_setor_entra_no_historico(leitor, municipio)
     assert saida["coordenador"] == "Quem Criou"
     assert [i["titulo"] for i in corpo["linha_do_tempo"]] == ["Visita comercial"]
     assert "Comercial" not in json.dumps(corpo)  # o setor do evento não sai
+
+
+def test_lista_so_municipios_com_compra_ou_demanda(leitor, autor):
+    """21/12/2026, Matheus: a busca mostra só quem tem compra; quem tem demanda e nenhuma compra também."""
+    projeto = ProjetoFactory()
+    com_compra = MunicipioFactory(nome="Bela Vista", uf="CE")
+    _compra(com_compra, projeto, autor)
+    _compra(com_compra, projeto, autor)  # duas compras: o município sai uma vez só
+    com_demanda = MunicipioFactory(nome="Alto Alegre", uf="BA", ativo=False)  # inativo também entra
+    Demanda.objects.create(
+        municipio=com_demanda,
+        categoria=CategoriaDemanda.objects.create(nome="Material"),
+        tipo=Demanda.Tipo.DUVIDA,
+        descricao="Duvida",
+        contato_cargo="Secretaria",
+    )
+    so_inativa = MunicipioFactory(nome="Compra Apagada", uf="CE")
+    _compra(so_inativa, projeto, autor, ativo=False)
+    zerada = MunicipioFactory(nome="Compra Zerada", uf="CE")
+    _compra(zerada, projeto, autor, quantidade=0)
+    MunicipioFactory(nome="Sem Nada", uf="CE")
+
+    resposta = leitor.get(LISTA)
+
+    assert resposta.status_code == 200
+    assert resposta.json() == [
+        {"id": com_demanda.pk, "nome": "Alto Alegre", "uf": "BA"},
+        {"id": com_compra.pk, "nome": "Bela Vista", "uf": "CE"},
+    ]
+
+
+def test_lista_em_uma_consulta(leitor, autor):
+    projeto = ProjetoFactory()
+    for i in range(5):
+        _compra(MunicipioFactory(nome=f"Cidade {i}", uf="CE"), projeto, autor)
+    leitor.get(LISTA)  # aquece sessão e permissão
+
+    with CaptureQueriesContext(connection) as consultas:
+        assert len(leitor.get(LISTA).json()) == 5
+
+    assert len([q for q in consultas.captured_queries if 'FROM "core_municipio"' in q["sql"]]) == 1

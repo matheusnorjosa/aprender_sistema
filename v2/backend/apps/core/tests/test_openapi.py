@@ -239,6 +239,10 @@ class TestOpenAPISchema(TestCase):
                 f"Missing field '{field}' in /api/availability/monthly/ OpenAPI response schema",
             )
 
+        # A pessoa traz a CH do mês e do ano e nenhum ranking (o produto não trabalha com posição de pessoas).
+        pessoa = self._resolve_schema_properties(schema, properties["people"])
+        self.assertEqual(set(pessoa), {"id", "name", "email", "ch_month", "ch_year"})
+
         parameters = schema.get("paths", {}).get("/api/availability/monthly/", {}).get("get", {}).get("parameters", [])
         parameter_names = {param.get("name") for param in parameters}
         for param_name in ["year", "month", "role", "gerencia_id", "sector", "q"]:

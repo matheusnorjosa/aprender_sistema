@@ -13,7 +13,7 @@ on:
   # + os 4 agregadores [required], desde 15/12/2026). A CI noturna (ci-noturna.yml) voltou a
   # provar a main depois do merge (P11).
   pull_request:
-    branches: [ main ]
+    branches: [ main, ci/sobras-auditoria ]  # TEMPORARIO: prova do #2452; sai antes do merge
 
 permissions:
   contents: read

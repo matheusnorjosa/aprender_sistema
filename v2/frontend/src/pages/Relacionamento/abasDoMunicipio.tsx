@@ -125,7 +125,7 @@ export function TabelaDeDemandas({
   );
 }
 
-/** Um resumo por ano, em lista: cada linha lê sozinha ("2026: 2 itens, 10 unidades, R$ 3.704,20"). */
+/** Um resumo por ano, em lista: cada linha lê sozinha ("2026: 2 itens, 10 unidades"). */
 function ResumoPorAno({ titulo, linhas }: { titulo: string; linhas: ReactNode[] }): JSX.Element | null {
   if (linhas.length === 0) return null;
   return (

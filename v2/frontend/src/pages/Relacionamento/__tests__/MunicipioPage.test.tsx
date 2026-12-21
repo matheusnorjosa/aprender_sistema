@@ -15,9 +15,6 @@ import { server } from '../../../test/mocks/server';
 import { HISTORICO_VAZIO, URL_MUNICIPIOS, historico, subirServidor } from './cenario';
 
 const LEITURA = ['access_demandas_municipio'];
-const RS = (valor: string): string => `R$\u00a0${valor}`;
-/** O Testing Library junta o espaço sem quebra com o comum ao comparar o texto da tela. */
-const NA_TELA = (valor: string): string => `R$ ${valor}`;
 
 beforeEach(() => {
   // 16/12 às 02:00 UTC é 15/12 às 23:00 em Fortaleza: "hoje" é 15/12/2026 (o evento de 20/12 ainda não aconteceu).
@@ -100,7 +97,7 @@ describe('MunicipioPage', () => {
     expect(within(gaveta).queryByRole('button', { name: /Corrigir/ })).not.toBeInTheDocument();
   });
 
-  test('compras: valores em reais pelo texto do servidor, totais por ano e a compra sem ano', async () => {
+  test('compras: totais por ano, a compra sem ano e nenhum valor em dinheiro', async () => {
     const user = userEvent.setup();
     subirServidor();
     montar();
@@ -109,16 +106,13 @@ describe('MunicipioPage', () => {
     await user.click(screen.getByRole('tab', { name: 'Compras (2)' }));
 
     const porAno = await screen.findByRole('list', { name: 'Compras por ano' });
-    expect(textos(within(porAno).getAllByRole('listitem'))).toEqual([
-      `2026: 1 item, 3 unidades, ${RS('3.703,50')}`,
-      `Sem ano: 1 item, 3 unidades, ${RS('0,30')}`,
-    ]);
+    expect(textos(within(porAno).getAllByRole('listitem'))).toEqual(['2026: 1 item, 3 unidades', 'Sem ano: 1 item, 3 unidades']);
     const tabela = screen.getByRole('table');
-    expect(within(tabela).getByText(NA_TELA('3.703,50'))).toBeInTheDocument();
-    // O valor unitário fica no detalhe da linha (na linha só em tela bem larga, para o produto caber).
+    // A compra não registra valor desde 18/12/2026: nem coluna, nem total, nem no detalhe da linha.
+    expect(textos(within(tabela).getAllByRole('columnheader')).join(' ')).not.toMatch(/Valor/);
     await user.click(within(tabela).getAllByRole('button', { name: /Expandir linha de compra de/ })[0]);
-    expect(await within(tabela).findByText(NA_TELA('1.234,50'))).toBeInTheDocument();
-    expect(within(tabela).getByText('Caderno do aluno')).toBeInTheDocument();
+    expect(await within(tabela).findByText('Caderno do aluno')).toBeInTheDocument();
+    expect(screen.queryByText(/R\$/)).not.toBeInTheDocument();
     expect(within(tabela).getByText('Sem ano')).toBeInTheDocument();
   });
 

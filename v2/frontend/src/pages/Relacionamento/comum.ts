@@ -24,13 +24,6 @@ export function dataBr(dia: string | null): string {
   return dia ? `${dia.slice(8, 10)}/${dia.slice(5, 7)}/${dia.slice(0, 4)}` : '—';
 }
 
-const REAIS = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
-
-/** "1234.50" (texto do servidor) → "R$ 1.234,50". Só formata: o servidor é quem soma. */
-export function reais(valor: string): string {
-  return REAIS.format(Number(valor));
-}
-
 export function estaVencida(demanda: Pick<Demanda, 'situacao' | 'prazo'>): boolean {
   return demanda.situacao !== 'CONCLUIDA' && demanda.prazo !== null && demanda.prazo < hojeFortaleza();
 }

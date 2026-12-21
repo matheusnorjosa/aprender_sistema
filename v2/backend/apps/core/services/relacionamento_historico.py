@@ -12,7 +12,6 @@ com o número de linhas.
 from __future__ import annotations
 
 from datetime import date
-from decimal import Decimal
 from typing import Any
 
 from django.db.models import F, Prefetch
@@ -40,15 +39,12 @@ def _ano_decrescente(ano: int | None) -> tuple[bool, int]:
 
 
 def _compras_por_ano(compras: list[DATCompra]) -> list[dict[str, Any]]:
-    """Os totais saem das linhas já lidas, em Decimal: nada de float, nenhuma consulta a mais."""
+    """Os totais saem das linhas já lidas: nenhuma consulta a mais. Sem valor em dinheiro: a compra não o registra desde 18/12/2026."""
     anos: dict[int | None, dict[str, Any]] = {}
     for compra in compras:
-        ano = anos.setdefault(
-            compra.ano_uso, {"ano": compra.ano_uso, "itens": 0, "quantidade": 0, "valor_total": Decimal(0)}
-        )
+        ano = anos.setdefault(compra.ano_uso, {"ano": compra.ano_uso, "itens": 0, "quantidade": 0})
         ano["itens"] += 1
         ano["quantidade"] += compra.quantidade
-        ano["valor_total"] += compra.valor_total
     return sorted(anos.values(), key=lambda a: _ano_decrescente(a["ano"]))
 
 

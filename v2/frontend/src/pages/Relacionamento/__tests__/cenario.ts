@@ -107,8 +107,6 @@ export function historico(parcial: Partial<HistoricoMunicipio> = {}): HistoricoM
         tipo_compra: 'Primeira compra',
         tipo: 'Professor',
         quantidade: 3,
-        valor_unitario: '1234.50',
-        valor_total: '3703.50',
       },
       {
         ano_uso: null,
@@ -119,13 +117,11 @@ export function historico(parcial: Partial<HistoricoMunicipio> = {}): HistoricoM
         tipo_compra: null,
         tipo: 'Aluno',
         quantidade: 3,
-        valor_unitario: '0.10',
-        valor_total: '0.30',
       },
     ],
     compras_por_ano: [
-      { ano: 2026, itens: 1, quantidade: 3, valor_total: '3703.50' },
-      { ano: null, itens: 1, quantidade: 3, valor_total: '0.30' },
+      { ano: 2026, itens: 1, quantidade: 3 },
+      { ano: null, itens: 1, quantidade: 3 },
     ],
     formacoes: [
       {

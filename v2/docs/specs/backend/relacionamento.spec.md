@@ -152,8 +152,8 @@ formadores), qualquer que seja o número de linhas.
 |---|---|
 | `municipio` | `{id, nome, uf, ativo}` |
 | `demandas` | todas as do município, no mesmo formato da lista (`DemandaSerializer`): quem só lê não recebe `contato_nome` nem `observacao_interna` |
-| `compras` | `DATCompra` ativas do município, do ano de uso mais novo ao mais antigo (sem ano por último): `ano_uso`, `data_compra`, `colecao` (a do projeto; pode ser nula), `projeto`, `produto` (o cadastrado, ou a descrição escrita na compra), `tipo_compra` (rótulo), `tipo` (Aluno ou Professor), `quantidade`, `valor_unitario`, `valor_total` |
-| `compras_por_ano` | `[{ano, itens, quantidade, valor_total}]`; `ano` nulo = "Sem ano", por último |
+| `compras` | `DATCompra` ativas do município, do ano de uso mais novo ao mais antigo (sem ano por último): `ano_uso`, `data_compra`, `colecao` (a do projeto; pode ser nula), `projeto`, `produto` (o cadastrado, ou a descrição escrita na compra), `tipo_compra` (rótulo), `tipo` (Aluno ou Professor), `quantidade`. Sem valor em dinheiro: a tela de Compras não o pede desde 18/12/2026 e a compra nasce com `valor_unitario=0.00`, então o que estiver no banco não diz quanto custou |
+| `compras_por_ano` | `[{ano, itens, quantidade}]`; `ano` nulo = "Sem ano", por último |
 | `formacoes` | `Formacao` dos planos **ativos** do município: `ano` (do plano), `projeto`, `numero_formacao`, `data_formacao` (nula = não agendada), `status`, `realizada`, `modalidade`, `carga_horaria`, `formador_nome` |
 | `formacoes_por_ano` | `[{ano, previstas, realizadas}]`: como o resumo por projeto do DAT, só conta a formação **com data**; `realizadas` é `realizada=True`, marcada à mão: a carga não a traz, então zero não quer dizer que nada aconteceu |
 | `eventos` | `Solicitacao` **aprovadas** do município, do mais novo ao mais antigo, sem as canceladas na agenda com o Cancelar confirmado (`cancelado_confirmado_q`): `id`, `inicio`, `fim` (com o fuso de Fortaleza, -03:00), `titulo`, `tipo_evento`, `projetos` ("A / B"), `coordenador`, `formadores`, `historico_marcado` |

@@ -254,7 +254,6 @@ class CompraDoMunicipioSerializer(serializers.ModelSerializer):
     projeto = serializers.CharField(source="projeto.nome", read_only=True)
     produto = serializers.SerializerMethodField()
     tipo_compra = serializers.CharField(source="get_tipo_compra_display", read_only=True)
-    valor_total = serializers.DecimalField(max_digits=None, decimal_places=2, read_only=True)
 
     class Meta:  # type: ignore[misc]
         model = DATCompra
@@ -267,8 +266,6 @@ class CompraDoMunicipioSerializer(serializers.ModelSerializer):
             "tipo_compra",
             "tipo",
             "quantidade",
-            "valor_unitario",
-            "valor_total",
         ]
         read_only_fields = fields
 
@@ -280,7 +277,6 @@ class CompraPorAnoSerializer(serializers.Serializer):
     ano = serializers.IntegerField(allow_null=True)
     itens = serializers.IntegerField()
     quantidade = serializers.IntegerField()
-    valor_total = serializers.DecimalField(max_digits=None, decimal_places=2)
 
 
 class FormacaoDoMunicipioSerializer(serializers.ModelSerializer):

@@ -17,7 +17,7 @@ import {
 } from '../../api/relacionamento';
 import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../components/ResponsiveTable';
 import { formatFortaleza } from '../../utils/datetime';
-import { dataBr, hojeFortaleza, notaDasRealizadas, reais } from './comum';
+import { dataBr, hojeFortaleza, notaDasRealizadas } from './comum';
 import { TagDaSituacao, TagDoTipo } from './pecas';
 
 const { Text } = Typography;
@@ -159,7 +159,6 @@ export function TabelaDeCompras({ compras, porAno }: { compras: CompraDoMunicipi
       className: 'tabular-nums',
       render: (_, c) => c.quantidade,
     },
-    { title: 'Valor total', key: 'total', width: 120, className: 'tabular-nums', render: (_, c) => reais(c.valor_total) },
     { title: 'Ano de uso', key: 'ano', width: 100, responsive: VISIVEL_A_PARTIR.md, render: (_, c) => ano(c.ano_uso) },
     {
       title: 'Data da compra',
@@ -171,14 +170,6 @@ export function TabelaDeCompras({ compras, porAno }: { compras: CompraDoMunicipi
     },
     { title: 'Compra', key: 'tipo_compra', width: 160, responsive: VISIVEL_A_PARTIR.xxl, render: (_, c) => c.tipo_compra ?? '—' },
     { title: 'Kit de', key: 'tipo', width: 100, responsive: VISIVEL_A_PARTIR.xl, render: (_, c) => c.tipo ?? '—' },
-    {
-      title: 'Valor unitário',
-      key: 'unitario',
-      width: 130,
-      responsive: VISIVEL_A_PARTIR.xxl,
-      className: 'tabular-nums',
-      render: (_, c) => reais(c.valor_unitario),
-    },
   ];
   return (
     <>
@@ -186,8 +177,7 @@ export function TabelaDeCompras({ compras, porAno }: { compras: CompraDoMunicipi
         titulo="Compras por ano"
         linhas={porAno.map((a) => (
           <>
-            <strong>{ano(a.ano)}:</strong> {plural(a.itens, 'item', 'itens')}, {plural(a.quantidade, 'unidade', 'unidades')},{' '}
-            {reais(a.valor_total)}
+            <strong>{ano(a.ano)}:</strong> {plural(a.itens, 'item', 'itens')}, {plural(a.quantidade, 'unidade', 'unidades')}
           </>
         ))}
       />

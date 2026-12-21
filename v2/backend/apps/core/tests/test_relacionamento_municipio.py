@@ -104,7 +104,7 @@ def cenario(municipio, autor):
     kit = Produto.objects.create(codigo="KIT-1", nome="Kit do Professor", projeto=projeto_a)
     outro = MunicipioFactory(nome="Outra Vila", uf="BA")
 
-    # Compras: 3 x 1234,50 e 7 x 0,10 em 2026 (7 x 0,1 em float não dá 0,7 certinho); 3 x 0,10 sem ano.
+    # Compras com valor antigo no banco (a tela não pede mais valor): nenhum deles pode sair na resposta.
     _compra(
         municipio,
         projeto_a,
@@ -263,25 +263,25 @@ def test_traz_o_municipio_e_so_o_que_e_dele(api, municipio, cenario):
     assert (len(corpo["compras"]), len(corpo["formacoes"]), len(corpo["eventos"])) == (3, 4, 3)
 
 
-def test_compras_em_decimal_certo_com_total_por_ano(api, municipio, cenario):
+def test_compras_sem_valor_em_dinheiro_e_total_por_ano(api, municipio, cenario):
     corpo = _historico(api, municipio)
 
-    por_valor = {c["valor_unitario"]: c for c in corpo["compras"]}
-    kit = por_valor["1234.50"]
+    kit = next(c for c in corpo["compras"] if c["data_compra"] == "2026-03-10")
     assert kit["produto"] == "Kit do Professor"
-    assert kit["valor_total"] == "3703.50"
-    assert (kit["ano_uso"], kit["data_compra"], kit["quantidade"]) == (2026, "2026-03-10", 3)
+    assert (kit["ano_uso"], kit["quantidade"]) == (2026, 3)
     assert (kit["colecao"], kit["projeto"]) == ("COLECAO GERAL", "PROJETO A")
     assert (kit["tipo_compra"], kit["tipo"]) == ("Primeira compra", "Professor")
     # sem produto cadastrado vale a descrição; projeto sem coleção vem sem coleção
     caderno = next(c for c in corpo["compras"] if c["produto"] == "Caderno do aluno")
     assert caderno["colecao"] is None
-    assert (caderno["valor_total"], caderno["ano_uso"], caderno["data_compra"]) == ("0.30", None, None)
-    # os totais saem das linhas, sem float: 7 x 0,10 e 3 x 1234,50 somam 3704.20
+    assert (caderno["ano_uso"], caderno["data_compra"]) == (None, None)
     assert corpo["compras_por_ano"] == [
-        {"ano": 2026, "itens": 2, "quantidade": 10, "valor_total": "3704.20"},
-        {"ano": None, "itens": 1, "quantidade": 3, "valor_total": "0.30"},
+        {"ano": 2026, "itens": 2, "quantidade": 10},
+        {"ano": None, "itens": 1, "quantidade": 3},
     ]
+    # A compra não registra valor desde 18/12/2026; o que sobrou no banco (1234,50 aqui) não sai na resposta.
+    assert all("valor" not in campo for c in corpo["compras"] for campo in c)
+    assert "1234.5" not in json.dumps(corpo)
 
 
 def test_formacoes_do_municipio_e_contagem_por_ano(api, municipio, cenario):

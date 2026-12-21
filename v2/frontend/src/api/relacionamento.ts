@@ -152,16 +152,12 @@ export interface CompraDoMunicipio {
   tipo_compra: string | null;
   tipo: 'Aluno' | 'Professor' | null;
   quantidade: number;
-  /** Dinheiro vem como texto do servidor ("1234.50"): só se formata, não se soma no navegador. */
-  valor_unitario: string;
-  valor_total: string;
 }
 
 export interface CompraPorAno {
   ano: number | null;
   itens: number;
   quantidade: number;
-  valor_total: string;
 }
 
 export interface FormacaoDoMunicipio {

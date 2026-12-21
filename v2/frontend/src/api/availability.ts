@@ -60,12 +60,15 @@ export async function getBlocks(params: BlockFilters = { owner: 'me' }): Promise
   return (data as { results: AvailabilityBlock[] }).results || (data as AvailabilityBlock[]);
 }
 
+/** Papéis que o bloqueio em nome de outra pessoa aceita: um campo da tela para cada (decisão de 21/12/2026). */
+export type PapelAlvoBloqueio = 'FORMADOR' | 'COORDENADOR';
+
 /**
- * Quem o usuário logado pode bloquear no campo "Quem será bloqueado" (além de si). Vazio = só a própria agenda.
- * Saída de `GET /api/availability-blocks/alvos/` (decisão de 17/12/2026).
+ * Quem o usuário logado pode bloquear nos campos "Formador" e "Coordenador" (além de si), do papel pedido.
+ * Vazio = só a própria agenda. Saída de `GET /api/availability-blocks/alvos/?papel=` (decisões de 17/12 e 21/12/2026).
  */
-export async function listAlvosBloqueio(): Promise<UsuarioOption[]> {
-  return await fetchAPI<UsuarioOption[]>('/availability-blocks/alvos/');
+export async function listAlvosBloqueio(papel: PapelAlvoBloqueio = 'FORMADOR'): Promise<UsuarioOption[]> {
+  return await fetchAPI<UsuarioOption[]>(`/availability-blocks/alvos/?papel=${papel}`);
 }
 
 /**

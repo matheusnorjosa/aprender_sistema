@@ -1,8 +1,8 @@
 ---
 title: Páginas (React)
 status: canonical
-last_verified: 2026-12-20
-verified_at_commit: 75d0efa3
+last_verified: 2026-12-21
+verified_at_commit: da72eff6
 sources_of_truth:
   - v2/frontend/src/App.tsx
   - v2/frontend/src/components/AppRoutes.tsx
@@ -305,7 +305,7 @@ Inventário por domínio (rota → componente → guard **como o código aplica 
 
 > **Bloqueios: tipo sem valor de fábrica (item 38, 26/10/2026).** No formulário de novo bloqueio (`components/BlockForm`), o Tipo (Total/Parcial) começa vazio e é obrigatório ("Escolha o tipo do bloqueio."). Antes vinha "Total" marcado, e o Enter no campo de data enviava o formulário e criava um bloqueio total sem a pessoa escolher. A explicação dos tipos, das datas e do motivo fica abaixo do campo (`extra`), para não esconder as mensagens de validação (o `help` as substituiria). Teste: `BlockForm.tipoObrigatorio.test.tsx`.
 
-> **Bloqueios: "Quem será bloqueado" (decisão do Projeto, 17/12/2026).** Quem delega (`GET /api/availability-blocks/alvos/` não vazio: GERENTE e COORDENADORA para os formadores das gerências delas; Controle, DAT e superusuário para qualquer formador) vê, acima dos dois cartões, o campo "Quem será bloqueado" (em branco, a própria agenda, como antes). Escolhido o formador, o formulário cria o bloqueio para ele (`usuario_id`), o título vira "Criar Bloqueio para <nome>" e a lista mostra os bloqueios dele (`?usuario_id=`), com "De quem" e "Criado por" na linha expandida da tabela (`mostrarAutoria`; sem coluna nova na linha, porque o cartão divide a largura em telas largas). Quem não delega não vê o campo nem muda nada. Testes: `Disponibilidade.alvo.test.tsx`, `MyBlocksTable.responsivo.test.tsx`.
+> **Bloqueios: "Quem será bloqueado" (decisões do Projeto, 17/12 e 21/12/2026).** Quem delega (`GET /api/availability-blocks/alvos/?papel=` não vazio para um dos dois papéis: GERENTE, COORDENADORA e APOIO para os formadores e coordenadores das gerências delas; Controle, DAT e superusuário para qualquer um dos dois) vê, acima dos dois cartões, o grupo "Quem será bloqueado" com os campos "Formador" e "Coordenador" (cada um só aparece se a lista do papel tem gente; um campo por vez: escolher num limpa o outro; em branco nos dois, a própria agenda, como antes; o texto de ajuda "Deixe em branco para bloquear a sua própria agenda." é lido junto de cada campo por `aria-describedby`). Escolhida a pessoa, o formulário cria o bloqueio para ela (`usuario_id`), o título vira "Criar Bloqueio para <nome>" e a lista mostra os bloqueios dele (`?usuario_id=`), com "De quem" e "Criado por" na linha expandida da tabela (`mostrarAutoria`; sem coluna nova na linha, porque o cartão divide a largura em telas largas). Quem não delega não vê os campos nem muda nada. A lista da pessoa escolhida é também como quem registrou bloqueio de outra pessoa o vê e o apaga (a lista de bloqueios criados por mim, em todas as pessoas, não existe; `?owner=me` segue só com a própria agenda). Testes: `Disponibilidade.alvo.test.tsx`, `MyBlocksTable.responsivo.test.tsx`.
 
 > **Bloqueios e Deslocamentos sem rolagem horizontal (G30, 06/11/2026).** As duas tabelas são o `ResponsiveTable`, com Excluir (e, em Deslocamentos, Editar) no `AcoesLinha` (no celular, o menu "Mais ações") e a exclusão num modal que cita o registro e começa no Cancelar. Bloqueios: início, status e ações na linha (abaixo de 576 px o status vai junto do início), o Fim a partir de `sm` e Tipo e Motivo de `md`; a lista só divide a largura com o formulário a partir de `xxl`. Deslocamentos: formador e ações na linha, Data Início de `sm`, Destino e Data Fim de `md`, Origem de `lg` e o Meio de transporte e a Observação só de `xxl`. O formulário tem o Select opcional "Meio de transporte" (11/11/2026; opções `MEIOS_TRANSPORTE` na própria página, vazio envia `null`) e a lista mostra o rótulo (`DeslocamentosPage.meioTransporte.test.tsx`).
 

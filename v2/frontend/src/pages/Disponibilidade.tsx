@@ -7,9 +7,10 @@
  * - Excluir bloqueios
  * - Informar que importações foram centralizadas no DAT
  *
- * Quem delega (GERENTE/COORDENADORA para os formadores da gerência; Controle, DAT e superusuário para
- * qualquer formador; decisão de 17/12/2026) escolhe "Quem será bloqueado": o formulário e a lista passam a
- * valer para essa pessoa. Em branco, a própria agenda, como sempre.
+ * Quem delega (GERENTE, COORDENADORA e APOIO para os formadores e coordenadores da gerência; Controle, DAT e
+ * superusuário para qualquer um dos dois; decisões de 17/12 e 21/12/2026) escolhe "Quem será bloqueado" num dos
+ * campos "Formador" ou "Coordenador": o formulário e a lista passam a valer para essa pessoa. Em branco, a
+ * própria agenda, como sempre.
  */
 
 import { useState, useEffect, useRef, JSX } from 'react';
@@ -23,10 +24,16 @@ import {
   createBlock as apiCreateBlock,
   deleteBlock as apiDeleteBlock,
   listAlvosBloqueio,
+  type PapelAlvoBloqueio,
 } from '../api/availability';
 import type { ID, AvailabilityBlock, AvailabilityBlockPayload, UsuarioOption } from '../types';
 
 const { Title, Text } = Typography;
+
+const CAMPOS_DE_ALVO: { papel: PapelAlvoBloqueio; rotulo: string }[] = [
+  { papel: 'FORMADOR', rotulo: 'Formador' },
+  { papel: 'COORDENADOR', rotulo: 'Coordenador' },
+];
 
 function nomeDaPessoa(pessoa: UsuarioOption): string {
   return `${pessoa.first_name} ${pessoa.last_name}`.trim() || `Usuário ${pessoa.id}`;
@@ -35,16 +42,19 @@ function nomeDaPessoa(pessoa: UsuarioOption): string {
 export default function Disponibilidade(): JSX.Element {
   const [blocks, setBlocks] = useState<AvailabilityBlock[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
-  // Quem a pessoa pode bloquear além de si (vazio = o seletor some e vale a própria agenda).
-  const [alvos, setAlvos] = useState<UsuarioOption[]>([]);
-  const [alvoId, setAlvoId] = useState<ID | undefined>(undefined);
-  const alvo = alvos.find((pessoa) => pessoa.id === alvoId);
+  // Quem a pessoa pode bloquear além de si, por papel (vazio nos dois = os campos somem e vale a própria agenda).
+  const [alvos, setAlvos] = useState<Record<PapelAlvoBloqueio, UsuarioOption[]>>({ FORMADOR: [], COORDENADOR: [] });
+  // Uma pessoa por vez: escolher num campo limpa o outro (o valor de cada campo sai desta escolha).
+  const [escolha, setEscolha] = useState<{ id: ID; papel: PapelAlvoBloqueio } | undefined>(undefined);
+  const alvoId = escolha?.id;
+  const alvo = escolha ? alvos[escolha.papel].find((pessoa) => pessoa.id === escolha.id) : undefined;
   const nomeDoAlvo = alvo ? nomeDaPessoa(alvo) : undefined;
-  // Guarda de sequência: trocar de formador com a lista ainda chegando não deixa a resposta velha tomar o lugar.
+  const podeBloquearOutros = alvos.FORMADOR.length + alvos.COORDENADOR.length > 0;
+  // Guarda de sequência: trocar de pessoa com a lista ainda chegando não deixa a resposta velha tomar o lugar.
   const sequenciaRef = useRef(0);
 
   /**
-   * Carrega lista de bloqueios: os do usuário atual ou, escolhido o formador, os dele.
+   * Carrega lista de bloqueios: os do usuário atual ou, escolhida a pessoa, os dela.
    */
   const fetchBlocks = async (): Promise<void> => {
     const sequencia = ++sequenciaRef.current;
@@ -98,9 +108,14 @@ export default function Disponibilidade(): JSX.Element {
     void fetchBlocks();
   }, [alvoId]);
 
-  // Quem posso bloquear: se a lista falhar, o seletor não aparece e a pessoa segue com a própria agenda.
+  // Quem posso bloquear: se a lista de um papel falhar, o campo não aparece e a pessoa segue com a própria agenda.
   useEffect(() => {
-    listAlvosBloqueio().then(setAlvos, () => setAlvos([]));
+    CAMPOS_DE_ALVO.forEach(({ papel }) => {
+      listAlvosBloqueio(papel).then(
+        (lista) => setAlvos((atual) => ({ ...atual, [papel]: lista })),
+        () => undefined,
+      );
+    });
   }, []);
 
   return (
@@ -120,26 +135,37 @@ export default function Disponibilidade(): JSX.Element {
 
       <DatImportsCentralizedBanner style={{ marginBottom: 16 }} />
 
-      {alvos.length > 0 && (
-        <Form layout="vertical" style={{ marginBottom: 16, maxWidth: 480 }}>
-          <Form.Item
-            label="Quem será bloqueado"
-            htmlFor="bloqueio-alvo"
-            extra="Escolha o formador. Em branco, o bloqueio é da sua própria agenda."
-          >
-            <Select
-              id="bloqueio-alvo"
-              allowClear
-              showSearch
-              placeholder="Minha própria agenda"
-              style={{ width: '100%' }}
-              optionFilterProp="label"
-              value={alvoId}
-              onChange={(valor: ID | undefined) => setAlvoId(valor)}
-              options={alvos.map((pessoa) => ({ value: pessoa.id, label: nomeDaPessoa(pessoa) }))}
-            />
-          </Form.Item>
-        </Form>
+      {podeBloquearOutros && (
+        <div role="group" aria-labelledby="bloqueio-alvo-titulo" style={{ marginBottom: 16, maxWidth: 720 }}>
+          <Text strong id="bloqueio-alvo-titulo">
+            Quem será bloqueado
+          </Text>
+          <Text type="secondary" id="bloqueio-alvo-ajuda" style={{ display: 'block' }}>
+            Escolha um formador ou um coordenador. Deixe em branco para bloquear a sua própria agenda.
+          </Text>
+          <Form layout="vertical" style={{ marginTop: 8 }}>
+            <Row gutter={16}>
+              {CAMPOS_DE_ALVO.filter(({ papel }) => alvos[papel].length > 0).map(({ papel, rotulo }) => (
+                <Col xs={24} md={12} key={papel}>
+                  <Form.Item label={rotulo} htmlFor={`bloqueio-alvo-${papel.toLowerCase()}`}>
+                    <Select
+                      id={`bloqueio-alvo-${papel.toLowerCase()}`}
+                      aria-describedby="bloqueio-alvo-ajuda"
+                      allowClear
+                      showSearch
+                      placeholder="Minha própria agenda"
+                      style={{ width: '100%' }}
+                      optionFilterProp="label"
+                      value={escolha?.papel === papel ? escolha.id : undefined}
+                      onChange={(valor: ID | undefined) => setEscolha(valor === undefined ? undefined : { id: valor, papel })}
+                      options={alvos[papel].map((pessoa) => ({ value: pessoa.id, label: nomeDaPessoa(pessoa) }))}
+                    />
+                  </Form.Item>
+                </Col>
+              ))}
+            </Row>
+          </Form>
+        </div>
       )}
 
       <Row gutter={[16, 16]}>
@@ -161,7 +187,7 @@ export default function Disponibilidade(): JSX.Element {
                     <Spin size="large" tip="Carregando bloqueios..." />
                   </div>
                 ) : (
-                  <MyBlocksTable blocks={blocks as unknown as BlockRecord[]} onDelete={handleDelete} loading={loading} mostrarAutoria={alvos.length > 0} />
+                  <MyBlocksTable blocks={blocks as unknown as BlockRecord[]} onDelete={handleDelete} loading={loading} mostrarAutoria={podeBloquearOutros} />
                 )}
               </Card>
             </article>

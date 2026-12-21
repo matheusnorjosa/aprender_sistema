@@ -37,7 +37,9 @@ const SITUACAO_DA_FORMACAO: Record<FormacaoDoMunicipio['status'], string> = {
 };
 
 const ano = (valor: number | null): string => (valor === null ? 'Sem ano' : String(valor));
-const plural = (n: number, um: string, varios: string): string => `${n} ${n === 1 ? um : varios}`;
+/** 15757 → "15.757": quantidades de compra passam de mil. */
+const numero = (n: number): string => n.toLocaleString('pt-BR');
+const plural = (n: number, um: string, varios: string): string => `${numero(n)} ${n === 1 ? um : varios}`;
 
 function Vazio({ children }: { children: ReactNode }): JSX.Element {
   return <p className="py-4 text-center">{children}</p>;
@@ -157,7 +159,7 @@ export function TabelaDeCompras({ compras, porAno }: { compras: CompraDoMunicipi
       width: 110,
       responsive: VISIVEL_A_PARTIR.sm,
       className: 'tabular-nums',
-      render: (_, c) => c.quantidade,
+      render: (_, c) => numero(c.quantidade),
     },
     { title: 'Ano de uso', key: 'ano', width: 100, responsive: VISIVEL_A_PARTIR.md, render: (_, c) => ano(c.ano_uso) },
     {

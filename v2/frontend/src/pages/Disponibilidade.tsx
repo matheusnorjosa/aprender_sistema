@@ -106,6 +106,7 @@ export default function Disponibilidade(): JSX.Element {
   // Carregar bloqueios ao montar e a cada troca de pessoa
   useEffect(() => {
     void fetchBlocks();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fetchBlocks é recriada a cada render; só a pessoa escolhida dispara a recarga
   }, [alvoId]);
 
   // Quem posso bloquear: se a lista de um papel falhar, o campo não aparece e a pessoa segue com a própria agenda.

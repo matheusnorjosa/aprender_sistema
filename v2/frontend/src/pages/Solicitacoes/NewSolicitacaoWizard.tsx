@@ -40,6 +40,7 @@ import { lerAvisoDoLogin, storageKeys } from '../../utils/storage';
 import type { ID, SolicitacaoPayload } from '../../types';
 import CartaoEvento, { type CartaoEventoHandle } from './CartaoEvento';
 import {
+  acompanhaDoEvento,
   coordenadoresExtrasDo,
   ehSemProjetoDoCartao,
   estaEmBranco,
@@ -303,9 +304,11 @@ function payloadDo(dados: EventoDeUmHorario, setores: SetoresDoEvento, soSemProj
       isOnline: !!dados.is_online,
     });
   }
+  // Onde o formador é opcional e não há nenhum, a resposta é Sim sozinha (decisão de 21/12/2026).
+  const acompanha = acompanhaDoEvento(dados);
   if (
     !dados.projeto || !dados.tipoEvento || !dados.municipio || !dados.inicio || !dados.fim ||
-    dados.coordenadorAcompanha === null
+    acompanha === null
   ) {
     return null;
   }
@@ -325,7 +328,7 @@ function payloadDo(dados: EventoDeUmHorario, setores: SetoresDoEvento, soSemProj
     // #1666: FK do coordenador responsável, o 1º da caixa (null → quem cria, se coordenador).
     coordenadorResponsavelId: dados.coordenadores[0]?.id ?? null,
     coordenadorExtraIds: coordenadoresExtrasDo(dados).map((c) => c.id),
-    coordenadorAcompanha: dados.coordenadorAcompanha,
+    coordenadorAcompanha: acompanha,
     avaliar: perguntaAvaliarDo(dados)
       ? { pretende: dados.pretendeAvaliar === true, formadorAvaliadoId: dados.formadorAvaliado }
       : null,

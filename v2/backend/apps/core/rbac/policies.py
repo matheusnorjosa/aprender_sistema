@@ -795,41 +795,49 @@ def _abre_tela_de_escopo(
     return bool(EquipeGerencia.gerencias_com_papel(user, papeis_da_tela))
 
 
-# Decisão do Projeto, 17/12/2026: quem gere a agenda do formador da própria gerência. Apoio e Equipe ficam de fora
-# de propósito (bloqueio é barreira dura no motor de disponibilidade); não reaproveita a P16 do deslocamento, que
-# pode mudar sozinha.
-PAPEIS_QUE_DELEGAM_BLOQUEIO: Final[frozenset[str]] = frozenset({"GERENTE", "COORDENADOR"})
+# Decisão do Projeto, 17/12/2026 (GERENTE e COORDENADOR), ampliada em 21/12/2026 (APOIO, e o coordenador como alvo):
+# quem gere a agenda das pessoas da própria gerência. Equipe fica de fora (bloqueio é barreira dura no motor de
+# disponibilidade). Hoje coincide com `EquipeGerencia.PAPEIS_DE_ATUACAO` (G/C/A), mas é constante própria: um papel
+# novo de atuação não ganha, sozinho, o poder de bloquear a agenda de outra pessoa (nem a P16 do deslocamento
+# arrasta esta regra).
+PAPEIS_QUE_DELEGAM_BLOQUEIO: Final[frozenset[str]] = frozenset({"GERENTE", "COORDENADOR", "APOIO"})
+# Quem pode ser bloqueado em nome de outra pessoa: o vínculo vigente de FORMADOR ou de COORDENADOR (21/12/2026).
+PAPEIS_ALVO_DE_BLOQUEIO: Final[frozenset[str]] = frozenset({"FORMADOR", "COORDENADOR"})
 
 
-def vinculos_de_formador_delegaveis_bloqueio(user: AbstractBaseUser | AnonymousUser | None) -> QuerySet[EquipeGerencia]:
-    """Vínculos FORMADOR vigentes de conta ativa, nas gerências onde `user` é GERENTE ou COORDENADOR vigente.
+def vinculos_delegaveis_bloqueio(user: AbstractBaseUser | AnonymousUser | None) -> QuerySet[EquipeGerencia]:
+    """Vínculos FORMADOR ou COORDENADOR vigentes de conta ativa, nas gerências onde `user` é GERENTE, COORDENADOR
+    ou APOIO vigente.
 
     SSOT do alcance da delegação por gerência: a policy, o queryset de editar/apagar e o seletor de alvos
     (`alvos`) partem daqui, então não divergem. Conta desativada fica fora para criar, editar e apagar.
-    Quem tem os dois papéis na mesma gerência (COORDENADOR ou GERENTE e também FORMADOR) entra no alcance de
-    qualquer gerente ou coordenadora dali: consequência aceita da regra literal (decisão do Projeto, 17/12/2026).
+    Quem tem dois papéis na mesma gerência (por exemplo COORDENADOR e também FORMADOR) entra no alcance de
+    qualquer gerente, coordenadora ou apoio dali, a colega inclusive: consequência aceita da regra literal
+    (decisões do Projeto, 17/12 e 21/12/2026).
     """
     if not user or not getattr(user, "is_authenticated", False):
         return EquipeGerencia.objects.none()
     gerencias = EquipeGerencia.gerencias_com_papel(user, PAPEIS_QUE_DELEGAM_BLOQUEIO)
-    return EquipeGerencia.vigentes_em().filter(papel="FORMADOR", gerencia_id__in=gerencias, usuario__is_active=True)
+    return EquipeGerencia.vigentes_em().filter(
+        papel__in=PAPEIS_ALVO_DE_BLOQUEIO, gerencia_id__in=gerencias, usuario__is_active=True
+    )
 
 
 def user_can_delegate_availability_block(user: AbstractBaseUser | AnonymousUser | None, alvo: Any = None) -> bool:
     """
-    Autoriza criar bloqueio em nome de outro Formador e editar ou apagar bloqueio alheio
+    Autoriza criar bloqueio em nome de outro Formador ou Coordenador e editar ou apagar bloqueio alheio
     (PR 13 hardening RBAC, 2026-05-04; base nova no PR 8 das permissões, 15/10/2026).
 
     Habilitado para:
     - Superuser (bypass), qualquer alvo
     - `operate_preagenda` (Controle, pelo grupo ou pelo pacote do perfil CONTROLE), qualquer alvo
     - `manage_admin_registries` (DAT, pelo grupo ou pelo pacote do ADMIN_OPERACIONAL), qualquer alvo
-    - GERENTE ou COORDENADOR vigente (decisão do Projeto, 17/12/2026), só para `alvo` (usuário ou id) com vínculo
-      FORMADOR vigente e conta ativa numa gerência onde tem um desses papéis
-      (`vinculos_de_formador_delegaveis_bloqueio`). Sem `alvo` → False.
+    - GERENTE, COORDENADOR ou APOIO vigente (decisões do Projeto, 17/12 e 21/12/2026), só para `alvo` (usuário ou
+      id) com vínculo FORMADOR ou COORDENADOR vigente e conta ativa numa gerência onde tem um desses papéis
+      (`vinculos_delegaveis_bloqueio`). Sem `alvo` → False.
 
     Antes do PR 8 a base era o par Controle × Assistente Administrativo: a função saiu da regra
-    (o cargo não dá poder) e o Controle puro passou a delegar (O8-7). Demais (Apoio, Equipe, Formador) → False.
+    (o cargo não dá poder) e o Controle puro passou a delegar (O8-7). Demais (Equipe, Formador) → False.
     """
     if not user or not getattr(user, "is_authenticated", False):
         return False
@@ -837,7 +845,7 @@ def user_can_delegate_availability_block(user: AbstractBaseUser | AnonymousUser 
         return True
     if user_has_any_perm(user, "operate_preagenda", "manage_admin_registries"):
         return True
-    return alvo is not None and vinculos_de_formador_delegaveis_bloqueio(user).filter(usuario=alvo).exists()
+    return alvo is not None and vinculos_delegaveis_bloqueio(user).filter(usuario=alvo).exists()
 
 
 # P16 (PR 8 das permissões; decisão do dono O8-5, 15/10/2026): papéis que registram o deslocamento
@@ -1006,7 +1014,7 @@ __all__ = [
     "solicitation_approval_basis",
     "solicitation_approval_basis_for",
     "user_can_delegate_availability_block",
-    "vinculos_de_formador_delegaveis_bloqueio",
+    "vinculos_delegaveis_bloqueio",
     "user_can_delegate_deslocamento",
     "user_has_policy",
     "resolve_public_policies",

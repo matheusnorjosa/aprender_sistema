@@ -24,7 +24,11 @@ from drf_spectacular.utils import OpenApiExample, OpenApiParameter, extend_schem
 from .api_schemas import AVAILABILITY_CONFLICT_EXAMPLE, AVAILABILITY_OK_EXAMPLE, COMMON_ERROR_RESPONSES
 from .models import AuditLog, AvailabilityBlock, EquipeGerencia, Municipio, Projeto, Solicitacao, Usuario
 from .permissions import HasPerm
-from .rbac.policies import user_can_delegate_availability_block, vinculos_de_formador_delegaveis_bloqueio
+from .rbac.policies import (
+    PAPEIS_ALVO_DE_BLOQUEIO,
+    user_can_delegate_availability_block,
+    vinculos_delegaveis_bloqueio,
+)
 from .serializers import AvailabilityBlockSerializer, UsuarioOptionSerializer
 from .serializers.campos import ListaComTeto
 from .services.availability_service import Aviso, check_conflicts, check_conflicts_uncached, pendentes_sobrepostos
@@ -197,9 +201,10 @@ class AvailabilityBlockViewSet(viewsets.ModelViewSet):
         - Gerente, coordenadora e apoio: bloqueios das pessoas das gerências onde têm o papel
         - Demais (a formadora): só os próprios
 
-    Escrita em nome de outra pessoa (17/12/2026): além de superusuário, Controle e DAT, a GERENTE e a COORDENADORA
-    vigentes criam, editam e apagam bloqueio de quem tem vínculo FORMADOR vigente nas gerências delas
-    (`user_can_delegate_availability_block`). Apoio e Equipe não.
+    Escrita em nome de outra pessoa (17/12/2026, ampliada em 21/12/2026): além de superusuário, Controle e DAT
+    (qualquer formador ou coordenador), a GERENTE, a COORDENADORA e o APOIO vigentes criam, editam e apagam
+    bloqueio de quem tem vínculo FORMADOR ou COORDENADOR vigente nas gerências delas
+    (`user_can_delegate_availability_block`). Equipe não.
     """
 
     queryset = AvailabilityBlock.objects.select_related("usuario", "created_by").all()
@@ -220,11 +225,12 @@ class AvailabilityBlockViewSet(viewsets.ModelViewSet):
             # Privilegiados (superusuário; `view_all_availability` pelo pacote: Controle e DAT) veem todos
             qs = AvailabilityBlock.objects.select_related("usuario", "created_by").all()
         elif self.action in {"update", "partial_update", "destroy"}:
-            # update/delete: os próprios, mais os dos formadores das gerências onde é GERENTE/COORDENADOR (17/12/2026).
-            # Outra gerência, colega, Apoio e Equipe seguem em 404 (nem a existência aparece).
-            formadores = vinculos_de_formador_delegaveis_bloqueio(user).values("usuario_id")
+            # update/delete: os próprios, mais os dos formadores e coordenadores das gerências onde é GERENTE,
+            # COORDENADOR ou APOIO (17/12 e 21/12/2026). Outra gerência, colega sem papel-alvo e Equipe seguem em
+            # 404 (nem a existência aparece).
+            pessoas = vinculos_delegaveis_bloqueio(user).values("usuario_id")
             qs = AvailabilityBlock.objects.select_related("usuario", "created_by").filter(
-                Q(usuario=user) | Q(usuario_id__in=formadores)
+                Q(usuario=user) | Q(usuario_id__in=pessoas)
             )
         else:
             # P9-1 (decisão do dono, 15/10/2026): só o papel G/C/A dá os bloqueios dos colegas.
@@ -247,7 +253,7 @@ class AvailabilityBlockViewSet(viewsets.ModelViewSet):
         if self.request.query_params.get("owner") == "me":
             qs = qs.filter(usuario=user)
 
-        # ?usuario_id=N (tela de Bloqueios, quem delega escolhe o formador): só estreita, nunca alarga o alcance.
+        # ?usuario_id=N (tela de Bloqueios, quem delega escolhe a pessoa): só estreita, nunca alarga o alcance.
         usuario_id = self.request.query_params.get("usuario_id")
         if usuario_id:
             qs = qs.filter(usuario_id=usuario_id) if usuario_id.isascii() and usuario_id.isdigit() else qs.none()
@@ -255,25 +261,38 @@ class AvailabilityBlockViewSet(viewsets.ModelViewSet):
         return qs
 
     @extend_schema(
-        summary="Quem posso bloquear (campo Formador do bloqueio)",
+        summary="Quem posso bloquear (campos Formador e Coordenador do bloqueio)",
         description=(
-            "Formadores ativos para quem o usuário cria bloqueio em nome de outra pessoa: todos os formadores "
-            "vigentes para superusuário, Controle e DAT; os das gerências onde é GERENTE ou COORDENADOR vigente "
-            "(decisão de 17/12/2026); vazio para os demais (bloqueiam só a própria agenda). Cada item enviado "
-            "como `usuario_id` no POST é aceito."
+            "Pessoas ativas para quem o usuário cria bloqueio em nome de outra pessoa, do papel pedido em `papel` "
+            "(`FORMADOR`, o padrão, ou `COORDENADOR`; outro valor devolve lista vazia): todos os vigentes para "
+            "superusuário, Controle e DAT; os das gerências onde é GERENTE, COORDENADOR ou APOIO vigente "
+            "(decisões de 17/12 e 21/12/2026); vazio para os demais (bloqueiam só a própria agenda). Cada item "
+            "enviado como `usuario_id` no POST é aceito."
         ),
+        parameters=[
+            OpenApiParameter(
+                "papel",
+                OpenApiTypes.STR,
+                required=False,
+                enum=sorted(PAPEIS_ALVO_DE_BLOQUEIO),
+                description="Papel da pessoa a bloquear (padrão FORMADOR)",
+            )
+        ],
         responses=UsuarioOptionSerializer(many=True),
     )
     @action(detail=False, methods=["get"], pagination_class=None)
     def alvos(self, request: Request) -> Response:
-        """Seletor da tela de Bloqueios: o mesmo critério do `perform_create`, para a lista nunca prometer o que dá 403."""
+        """Seletores da tela de Bloqueios: o mesmo critério do `perform_create`, para a lista nunca prometer o que dá 403."""
         user = request.user
+        papel = request.query_params.get("papel", "FORMADOR")
+        if papel not in PAPEIS_ALVO_DE_BLOQUEIO:
+            return Response([])
         if user_can_delegate_availability_block(user):
-            vinculos = EquipeGerencia.vigentes_em().filter(papel="FORMADOR", gerencia__ativo=True)
+            vinculos = EquipeGerencia.vigentes_em().filter(gerencia__ativo=True)
         else:
-            vinculos = vinculos_de_formador_delegaveis_bloqueio(user)
+            vinculos = vinculos_delegaveis_bloqueio(user)
         usuarios = (
-            Usuario.objects.filter(is_active=True, id__in=vinculos.values("usuario_id"))
+            Usuario.objects.filter(is_active=True, id__in=vinculos.filter(papel=papel).values("usuario_id"))
             .exclude(pk=user.pk)
             .order_by("first_name", "last_name")
         )
@@ -291,10 +310,10 @@ class AvailabilityBlockViewSet(viewsets.ModelViewSet):
         - Sem `usuario_id` (ou == request.user.id): comportamento original.
           `usuario = created_by = request.user`.
         - Com `usuario_id != request.user.id`: requer permissão de delegar
-          (`user_can_delegate_availability_block`, com o alvo: a GERENTE/COORDENADORA só alcança o formador das
-          gerências dela, 17/12/2026). Anti-enumeração: 403 é avaliado ANTES de qualquer lookup do target e
-          responde igual para id inexistente e alvo fora do alcance.
-          Após autorizar: valida que target é Formador ativo (400 caso
+          (`user_can_delegate_availability_block`, com o alvo: a GERENTE, a COORDENADORA e o APOIO só alcançam o
+          formador e o coordenador das gerências deles, 17/12 e 21/12/2026). Anti-enumeração: 403 é avaliado ANTES
+          de qualquer lookup do target e responde igual para id inexistente e alvo fora do alcance.
+          Após autorizar: valida que target é Formador ou Coordenador ativo (400 caso
           contrário), salva `usuario=target, created_by=request.user` e
           registra AuditLog `DELEGATE_BLOCK_CREATE`.
         """
@@ -323,9 +342,9 @@ class AvailabilityBlockViewSet(viewsets.ModelViewSet):
         if not target.is_active:
             raise ValidationError({"usuario_id": "Usuário alvo está inativo."})
 
-        # PR 8: o alvo é quem tem o papel FORMADOR vigente (o mesmo do seletor), não o grupo.
-        if not EquipeGerencia.gerencias_com_papel(target, {"FORMADOR"}):
-            raise ValidationError({"usuario_id": "Usuário alvo não tem vínculo de Formador vigente."})
+        # PR 8: o alvo é quem tem o papel FORMADOR ou COORDENADOR vigente (21/12/2026; o mesmo do seletor), não o grupo.
+        if not EquipeGerencia.gerencias_com_papel(target, PAPEIS_ALVO_DE_BLOQUEIO):
+            raise ValidationError({"usuario_id": "Usuário alvo não tem vínculo de Formador ou Coordenador vigente."})
 
         block = serializer.save(usuario=target, created_by=request_user, status="aprovado")
 

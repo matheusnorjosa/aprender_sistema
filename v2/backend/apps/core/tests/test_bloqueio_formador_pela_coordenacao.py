@@ -1,12 +1,14 @@
 """
-Bloqueio de agenda do formador pela coordenação (decisão do Projeto, 17/12/2026).
+Bloqueio de agenda de outra pessoa pela coordenação (decisões do Projeto, 17/12/2026 e 21/12/2026).
 
-GERENTE e COORDENADOR vigentes de uma gerência criam, editam e apagam bloqueio de agenda de quem tem
-vínculo FORMADOR vigente numa gerência onde eles atuam, e só nela. Apoio e Equipe não entram; a própria
-pessoa segue gerindo o próprio bloqueio; Controle, DAT e superusuário seguem como antes.
+GERENTE, COORDENADOR e APOIO vigentes de uma gerência criam, editam e apagam bloqueio de agenda de quem tem
+vínculo FORMADOR ou COORDENADOR vigente numa gerência onde eles atuam, e só nela. Equipe não entra (nem o
+Formador comum); a própria pessoa segue gerindo o próprio bloqueio; Controle, DAT e superusuário seguem como antes
+(qualquer pessoa com um desses dois papéis). Em 17/12 eram só GERENTE e COORDENADOR, só para o formador; em 21/12 o
+Projeto abriu para o APOIO e para o coordenador como alvo.
 
-Bloqueio é barreira dura no motor de disponibilidade (RD-02/RD-03, sem override): criar barra o formador,
-apagar libera. O alvo fora do alcance responde igual a "não existe" (403 no create, 404 no PATCH/DELETE).
+Bloqueio é barreira dura no motor de disponibilidade (RD-02/RD-03, sem override): criar barra a pessoa, apagar
+libera. O alvo fora do alcance responde igual a "não existe" (403 no create, 404 no PATCH/DELETE).
 Os asserts comparam identidade (ids), não só contagem.
 """
 
@@ -26,7 +28,8 @@ import pytest
 from apps.core.models import AuditLog, AvailabilityBlock, Gerencia, Usuario
 from apps.core.rbac.policies import user_can_delegate_availability_block
 from apps.core.services.availability_service import check_conflicts_uncached
-from apps.core.tests.factories import GerenciaFactory, UsuarioFactory, com_papel
+from apps.core.services.solicitacao_availability import check_solicitacao_availability
+from apps.core.tests.factories import GerenciaFactory, SolicitacaoFactory, UsuarioFactory, com_papel
 
 pytestmark = pytest.mark.django_db
 
@@ -41,9 +44,10 @@ def _cliente(usuario: Usuario) -> APIClient:
 
 
 def _pessoa(papel: str, gerencia: Gerencia, **vinculo: Any) -> Usuario:
-    """Usuário com o papel `papel` vigente na `gerencia`. APOIO precisa de um coordenador supervisor."""
+    """Usuário com o papel `papel` vigente na `gerencia`. APOIO precisa de um coordenador supervisor (cria um
+    COORDENADOR da mesma gerência, que também entra no alcance; passe `coordenador_supervisor` para escolher)."""
     usuario = UsuarioFactory(first_name=papel.title(), last_name=f"Teste{next(_SEQ)}")
-    if papel == "APOIO":
+    if papel == "APOIO" and "coordenador_supervisor" not in vinculo:
         vinculo["coordenador_supervisor"] = _pessoa("COORDENADOR", gerencia)
     com_papel(usuario, papel, gerencia, **vinculo)
     return usuario
@@ -95,6 +99,11 @@ def formador(gerencia) -> Usuario:
 @pytest.fixture
 def formador_de_outra(outra_gerencia) -> Usuario:
     return _pessoa("FORMADOR", outra_gerencia)
+
+
+@pytest.fixture
+def apoio(gerencia) -> Usuario:
+    return _pessoa("APOIO", gerencia)
 
 
 def _barra(formador: Usuario, bloco: AvailabilityBlock) -> bool:
@@ -164,15 +173,14 @@ class TestCriar:
         assert resposta.status_code == 403
         assert AvailabilityBlock.objects.count() == 0
 
-    def test_recusa_colega_coordenador_e_gerente(self, coordenadora, gerencia):
-        colega = _pessoa("COORDENADOR", gerencia)
+    def test_recusa_gerente_que_nao_e_formador_nem_coordenador(self, coordenadora, gerencia):
+        """Desde 21/12 o colega COORDENADOR é alvo (ver `TestApoioECoordenadorDecisaoDe21Dez`); o GERENTE puro não."""
         gerente = _pessoa("GERENTE", gerencia)
-        for alvo in (colega, gerente):
-            assert _cliente(coordenadora).post(URL, _payload(alvo.id), format="json").status_code == 403
+        assert _cliente(coordenadora).post(URL, _payload(gerente.id), format="json").status_code == 403
         assert AvailabilityBlock.objects.count() == 0
 
-    @pytest.mark.parametrize("papel", ["APOIO", "EQUIPE", "FORMADOR"])
-    def test_recusa_apoio_equipe_e_outro_formador(self, papel, gerencia, formador):
+    @pytest.mark.parametrize("papel", ["EQUIPE", "FORMADOR"])
+    def test_recusa_equipe_e_outro_formador(self, papel, gerencia, formador):
         ator = _pessoa(papel, gerencia)
         assert _cliente(ator).post(URL, _payload(formador.id), format="json").status_code == 403
         assert not AvailabilityBlock.objects.filter(usuario=formador).exists()
@@ -236,17 +244,16 @@ class TestEditarEApagar:
         assert bloco.motivo == "Do dono"
         assert not AuditLog.objects.filter(action__startswith="DELEGATE_BLOCK").exists()
 
-    def test_nao_mexe_em_bloqueio_de_colega_coordenador(self, coordenadora, gerencia):
-        colega = _pessoa("COORDENADOR", gerencia)
-        bloco = _bloqueio(colega)
+    def test_nao_mexe_em_bloqueio_de_gerente_que_nao_e_formador_nem_coordenador(self, coordenadora, gerencia):
+        gerente = _pessoa("GERENTE", gerencia)
+        bloco = _bloqueio(gerente)
         cliente = _cliente(coordenadora)
         assert cliente.patch(f"{URL}{bloco.id}/", {"motivo": "Invasão"}, format="json").status_code == 404
         assert cliente.delete(f"{URL}{bloco.id}/").status_code == 404
         assert AvailabilityBlock.objects.filter(pk=bloco.pk, motivo="Do dono").exists()
 
-    @pytest.mark.parametrize("papel", ["APOIO", "EQUIPE"])
-    def test_apoio_e_equipe_nao_mexem_em_bloqueio_de_formador(self, papel, gerencia, formador):
-        ator = _pessoa(papel, gerencia)
+    def test_equipe_nao_mexe_em_bloqueio_de_formador(self, gerencia, formador):
+        ator = _pessoa("EQUIPE", gerencia)
         bloco = _bloqueio(formador)
         cliente = _cliente(ator)
         assert cliente.patch(f"{URL}{bloco.id}/", {"motivo": "Invasão"}, format="json").status_code == 404
@@ -321,22 +328,26 @@ class TestAlvosELista:
         assert {item["id"] for item in resposta.data} == {formador.id, outro.id}
         assert set(resposta.data[0]) == {"id", "first_name", "last_name"}  # sem e-mail nem login
 
-    @pytest.mark.parametrize("papel", ["APOIO", "EQUIPE", "FORMADOR"])
-    def test_quem_nao_delega_recebe_lista_vazia(self, papel, gerencia, formador):
-        assert _cliente(_pessoa(papel, gerencia)).get(f"{URL}alvos/").data == []
+    @pytest.mark.parametrize("papel", ["EQUIPE", "FORMADOR"])
+    @pytest.mark.parametrize("pedido", [{}, {"papel": "COORDENADOR"}])
+    def test_quem_nao_delega_recebe_lista_vazia(self, papel, pedido, gerencia, formador):
+        assert _cliente(_pessoa(papel, gerencia)).get(f"{URL}alvos/", pedido).data == []
 
-    def test_todo_alvo_listado_aceita_o_post(self, coordenadora, gerente, formador, gerencia, outra_gerencia):
+    @pytest.mark.parametrize("papel", ["FORMADOR", "COORDENADOR"])
+    def test_todo_alvo_listado_aceita_o_post(self, papel, coordenadora, gerente, formador, gerencia, outra_gerencia):
         _pessoa("FORMADOR", gerencia)
         _pessoa("FORMADOR", outra_gerencia)
+        _pessoa("COORDENADOR", outra_gerencia)
+        apoio = _pessoa("APOIO", gerencia)
         superusuario = UsuarioFactory(superuser=True)
-        for ator in (coordenadora, gerente, superusuario):
-            alvos = _cliente(ator).get(f"{URL}alvos/").data
-            assert alvos, ator
+        for ator in (coordenadora, gerente, apoio, superusuario):
+            alvos = _cliente(ator).get(f"{URL}alvos/", {"papel": papel}).data
+            assert alvos, (ator, papel)
             for alvo in alvos:
                 resposta = _cliente(ator).post(URL, _payload(alvo["id"]), format="json")
                 assert resposta.status_code == 201, (ator, alvo, resposta.data)
 
-    def test_alvos_do_superusuario_sao_formadores_e_nao_coordenadores(self, coordenadora, formador):
+    def test_alvos_sem_papel_sao_so_formadores(self, coordenadora, formador):
         ids = {item["id"] for item in _cliente(UsuarioFactory(superuser=True)).get(f"{URL}alvos/").data}
         assert formador.id in ids
         assert coordenadora.id not in ids
@@ -378,36 +389,47 @@ class TestMedicaoDoQueOSaveAcrescenta:
     """Quantos pares (quem age, de quem) passam a poder escrever bloqueio, só por contagem.
 
     Cenário fictício, por gerência (são duas): 1 gerente, 2 coordenadoras, 1 apoio, 1 equipe, 2 formadores
-    ativos e vigentes, 1 formador com vínculo vencido e 1 formador inativo. A diferença entre o gate novo e o
-    antigo (sem alvo) tem de ser exatamente (GERENTE ou COORDENADOR da gerência) x (formador ativo e vigente
-    da MESMA gerência): nada de Apoio, Equipe, formador vencido, conta desativada nem de outra gerência.
+    ativos e vigentes, 1 formador com vínculo vencido, 1 formador inativo, 1 coordenadora com vínculo vencido e
+    1 coordenadora inativa. A diferença entre o gate novo e o antigo (sem alvo) tem de ser exatamente
+    (GERENTE, COORDENADOR ou APOIO da gerência) x (formador ou coordenador ativo e vigente da MESMA gerência),
+    sem o par (x, x): nada de Equipe, vínculo vencido, conta desativada nem de outra gerência, e o GERENTE só
+    é alvo se também for formador ou coordenador.
     """
 
-    def test_o_save_acrescenta_so_gerente_e_coordenador_x_formador_da_mesma_gerencia(self):
+    def test_o_save_acrescenta_so_gerente_coordenador_e_apoio_x_formador_e_coordenador_da_mesma_gerencia(self):
         ontem = timezone.localdate() - timedelta(days=1)
         pessoas: list[Usuario] = []
         esperado: set[tuple[int, int]] = set()
         for g in (GerenciaFactory(), GerenciaFactory()):
-            decisores = [_pessoa("GERENTE", g), _pessoa("COORDENADOR", g), _pessoa("COORDENADOR", g)]
+            gerente, coord1, coord2 = _pessoa("GERENTE", g), _pessoa("COORDENADOR", g), _pessoa("COORDENADOR", g)
+            apoio = _pessoa("APOIO", g, coordenador_supervisor=coord1)
             formadores = [_pessoa("FORMADOR", g), _pessoa("FORMADOR", g)]
             inativo = _pessoa("FORMADOR", g)
             inativo.is_active = False
             inativo.save()
-            outros = [_pessoa("APOIO", g), _pessoa("EQUIPE", g), _pessoa("FORMADOR", g, valid_to=ontem), inativo]
-            pessoas += decisores + formadores + outros
-            esperado |= {(d.id, f.id) for d, f in product(decisores, formadores)}
+            coord_inativa = _pessoa("COORDENADOR", g)
+            coord_inativa.is_active = False
+            coord_inativa.save()
+            decisores = [gerente, coord1, coord2, apoio]
+            alvos = formadores + [coord1, coord2]
+            fora = [_pessoa("EQUIPE", g), _pessoa("FORMADOR", g, valid_to=ontem), inativo]
+            fora += [_pessoa("COORDENADOR", g, valid_to=ontem), coord_inativa]
+            pessoas += decisores + formadores + fora
+            esperado |= {(d.id, a.id) for d, a in product(decisores, alvos) if d.id != a.id}
 
         antes = {(a.id, b.id) for a, b in product(pessoas, pessoas) if user_can_delegate_availability_block(a)}
-        # Sem filtro de `is_active` aqui de propósito: a conta desativada tem de ficar fora pela própria regra.
+        # Quem age tem de poder entrar (`is_active`: conta desativada não autentica). Sem filtro de `is_active`
+        # no alvo de propósito: a conta desativada tem de ficar fora pela própria regra.
         depois = {
             (a.id, b.id)
             for a, b in product(pessoas, pessoas)
-            if a.id != b.id and user_can_delegate_availability_block(a, b)
+            if a.id != b.id and a.is_active and user_can_delegate_availability_block(a, b)
         }
 
         assert antes == set()  # sem alvo, ninguém desse cenário delegava (o gate de antes)
         assert depois == esperado
-        assert len(depois) == 2 * 3 * 2  # 2 gerências x (1 gerente + 2 coordenadoras) x 2 formadores
+        # 2 gerências x 4 decisores x 4 alvos (2 formadores + 2 coordenadoras) - 2 pares (x, x) das coordenadoras
+        assert len(depois) == 2 * (4 * 4 - 2)
 
 
 class TestPessoaComDoisPapeisNaMesmaGerencia:
@@ -456,3 +478,256 @@ class TestPessoaComDoisPapeisNaMesmaGerencia:
         assert cliente.post(URL, _payload(dupla.id), format="json").status_code == 403
         assert cliente.patch(f"{URL}{bloco.id}/", {"motivo": "Invasão"}, format="json").status_code == 404
         assert cliente.delete(f"{URL}{bloco.id}/").status_code == 404
+
+
+class TestApoioECoordenadorDecisaoDe21Dez:
+    """Decisão do Projeto, 21/12/2026: o APOIO também delega, e o coordenador passa a ser alvo (além do formador).
+
+    Mesma regra de alcance do 17/12: só a gerência onde quem age tem o papel (vigente, gerência ativa) e só a
+    conta ativa com vínculo vigente de FORMADOR ou COORDENADOR. Fora disso, o mesmo 403 de sempre.
+    """
+
+    @pytest.mark.parametrize("quem", ["apoio", "coordenadora", "gerente"])
+    @pytest.mark.parametrize("papel_do_alvo", ["FORMADOR", "COORDENADOR"])
+    def test_cria_para_formador_e_para_coordenador_do_proprio_setor_e_audita(
+        self, quem, papel_do_alvo, gerencia, request
+    ):
+        ator = request.getfixturevalue(quem)
+        alvo = _pessoa(papel_do_alvo, gerencia)
+
+        resposta = _cliente(ator).post(URL, _payload(alvo.id), format="json")
+
+        assert resposta.status_code == 201, resposta.data
+        bloco = AvailabilityBlock.objects.get(pk=resposta.data["id"])
+        assert (bloco.usuario_id, bloco.created_by_id, bloco.status) == (alvo.id, ator.id, "aprovado")
+        assert _barra(alvo, bloco)
+        log = AuditLog.objects.get(action=AuditLog.Action.DELEGATE_BLOCK_CREATE)
+        assert log.usuario_id == ator.id
+        assert log.details["delegated"] is True
+        assert log.details["delegate_user_id"] == ator.id
+        assert log.details["target_formador_id"] == alvo.id  # nome histórico da chave; vale para o coordenador
+        assert log.details["block_id"] == bloco.id
+
+    def test_apoio_nao_alcanca_ninguem_fora_do_setor_e_a_resposta_e_a_mesma_para_todos(
+        self, apoio, gerencia, outra_gerencia
+    ):
+        """Anti-enumeração: inexistente, outro setor, sem papel-alvo, conta desativada e vínculo vencido são iguais."""
+        ontem = timezone.localdate() - timedelta(days=1)
+        inativo = _pessoa("COORDENADOR", gerencia)
+        inativo.is_active = False
+        inativo.save()
+        casos = {
+            "inexistente": 99999999,
+            "formador_de_outro_setor": _pessoa("FORMADOR", outra_gerencia).id,
+            "coordenador_de_outro_setor": _pessoa("COORDENADOR", outra_gerencia).id,
+            "gerente_puro": _pessoa("GERENTE", gerencia).id,
+            "outro_apoio": _pessoa("APOIO", gerencia).id,
+            "equipe": _pessoa("EQUIPE", gerencia).id,
+            "coordenador_desativado": inativo.id,
+            "coordenador_com_vinculo_vencido": _pessoa("COORDENADOR", gerencia, valid_to=ontem).id,
+            "formador_com_vinculo_vencido": _pessoa("FORMADOR", gerencia, valid_to=ontem).id,
+        }
+
+        respostas = {nome: _cliente(apoio).post(URL, _payload(alvo), format="json") for nome, alvo in casos.items()}
+
+        assert {nome: r.status_code for nome, r in respostas.items()} == dict.fromkeys(casos, 403)
+        assert {r.data["detail"] for r in respostas.values()} == {respostas["inexistente"].data["detail"]}
+        assert [r.data for r in respostas.values()] == [respostas["inexistente"].data] * len(casos)
+        assert AvailabilityBlock.objects.count() == 0
+        assert not AuditLog.objects.filter(action__startswith="DELEGATE_BLOCK").exists()
+
+    @pytest.mark.parametrize("papel", ["APOIO", "COORDENADOR", "GERENTE"])
+    @pytest.mark.parametrize("papel_do_alvo", ["FORMADOR", "COORDENADOR"])
+    def test_vinculo_vencido_de_quem_age_tira_o_poder(self, papel, papel_do_alvo, gerencia):
+        ator = _pessoa(papel, gerencia, valid_to=timezone.localdate() - timedelta(days=1))
+        alvo = _pessoa(papel_do_alvo, gerencia)
+        assert _cliente(ator).post(URL, _payload(alvo.id), format="json").status_code == 403
+        assert not AvailabilityBlock.objects.filter(usuario=alvo).exists()
+
+    def test_apoio_de_outra_gerencia_nao_alcanca_o_coordenador(self, outra_gerencia, gerencia):
+        de_fora = _pessoa("APOIO", outra_gerencia)
+        coordenador = _pessoa("COORDENADOR", gerencia)
+        assert _cliente(de_fora).post(URL, _payload(coordenador.id), format="json").status_code == 403
+
+    @pytest.mark.parametrize("papel_do_dono", ["FORMADOR", "COORDENADOR"])
+    def test_apoio_edita_e_apaga_bloqueio_de_formador_e_de_coordenador_do_setor_e_audita(
+        self, papel_do_dono, apoio, gerencia
+    ):
+        dono = _pessoa(papel_do_dono, gerencia)
+        bloco = _bloqueio(dono, created_by=dono)
+        assert _barra(dono, bloco)
+        cliente = _cliente(apoio)
+
+        editado = cliente.patch(f"{URL}{bloco.id}/", {"motivo": "Ajustado"}, format="json")
+        assert editado.status_code == 200, editado.data
+        bloco.refresh_from_db()
+        assert (bloco.motivo, bloco.usuario_id) == ("Ajustado", dono.id)
+        log = AuditLog.objects.get(action=AuditLog.Action.DELEGATE_BLOCK_UPDATE)
+        assert (log.usuario_id, log.details["target_user_id"], log.details["block_id"]) == (apoio.id, dono.id, bloco.id)
+
+        assert cliente.delete(f"{URL}{bloco.id}/").status_code == 204
+        assert not AvailabilityBlock.objects.filter(pk=bloco.pk).exists()
+        assert check_conflicts_uncached(usuario=dono, inicio=bloco.inicio, fim=bloco.fim).ok
+        log = AuditLog.objects.get(action=AuditLog.Action.DELEGATE_BLOCK_DELETE)
+        assert (log.usuario_id, log.details["target_user_id"]) == (apoio.id, dono.id)
+
+    def test_coordenadora_edita_e_apaga_bloqueio_da_colega_coordenadora(self, coordenadora, gerencia):
+        colega = _pessoa("COORDENADOR", gerencia)
+        bloco = _bloqueio(colega)
+        cliente = _cliente(coordenadora)
+        assert cliente.patch(f"{URL}{bloco.id}/", {"motivo": "Ajustado"}, format="json").status_code == 200
+        assert cliente.delete(f"{URL}{bloco.id}/").status_code == 204
+        assert AuditLog.objects.filter(action=AuditLog.Action.DELEGATE_BLOCK_DELETE, usuario=coordenadora).exists()
+
+    def test_apoio_nao_mexe_em_bloqueio_de_quem_esta_fora_do_alcance(self, apoio, gerencia, outra_gerencia):
+        donos = [
+            _pessoa("GERENTE", gerencia),
+            _pessoa("EQUIPE", gerencia),
+            _pessoa("COORDENADOR", outra_gerencia),
+            _pessoa("FORMADOR", outra_gerencia),
+        ]
+        cliente = _cliente(apoio)
+        for dono in donos:
+            bloco = _bloqueio(dono)
+            assert cliente.patch(f"{URL}{bloco.id}/", {"motivo": "Invasão"}, format="json").status_code == 404
+            assert cliente.delete(f"{URL}{bloco.id}/").status_code == 404
+            assert AvailabilityBlock.objects.filter(pk=bloco.pk, motivo="Do dono").exists()
+        assert not AuditLog.objects.filter(action__startswith="DELEGATE_BLOCK").exists()
+
+    def test_edicao_nao_passa_o_bloqueio_do_coordenador_para_outro_setor(self, apoio, gerencia, outra_gerencia):
+        coordenador = _pessoa("COORDENADOR", gerencia)
+        de_fora = _pessoa("COORDENADOR", outra_gerencia)
+        bloco = _bloqueio(coordenador)
+        resposta = _cliente(apoio).patch(f"{URL}{bloco.id}/", {"usuario_id": de_fora.id}, format="json")
+        assert resposta.status_code == 403
+        bloco.refresh_from_db()
+        assert bloco.usuario_id == coordenador.id
+
+    def test_bloqueio_proprio_do_apoio_segue_livre_e_sem_auditoria_de_delegacao(self, apoio):
+        bloco = _bloqueio(apoio)
+        assert _cliente(apoio).patch(f"{URL}{bloco.id}/", {"motivo": "Meu"}, format="json").status_code == 200
+        assert _cliente(apoio).delete(f"{URL}{bloco.id}/").status_code == 204
+        assert not AuditLog.objects.filter(action__startswith="DELEGATE_BLOCK").exists()
+
+
+class TestAlvosDeCoordenador:
+    def test_alvos_de_coordenador_do_apoio_sao_so_os_da_gerencia_dele(self, gerencia, outra_gerencia):
+        c1, c2 = _pessoa("COORDENADOR", gerencia), _pessoa("COORDENADOR", gerencia)
+        apoio = _pessoa("APOIO", gerencia, coordenador_supervisor=c1)
+        inativo = _pessoa("COORDENADOR", gerencia)
+        inativo.is_active = False
+        inativo.save()
+        _pessoa("COORDENADOR", gerencia, valid_to=timezone.localdate() - timedelta(days=1))
+        _pessoa("COORDENADOR", outra_gerencia)
+        _pessoa("FORMADOR", gerencia)
+        _pessoa("GERENTE", gerencia)
+
+        resposta = _cliente(apoio).get(f"{URL}alvos/", {"papel": "COORDENADOR"})
+
+        assert resposta.status_code == 200
+        assert {item["id"] for item in resposta.data} == {c1.id, c2.id}
+        assert set(resposta.data[0]) == {"id", "first_name", "last_name"}
+
+    def test_alvos_de_formador_do_apoio_sao_os_formadores_da_gerencia_dele(self, apoio, formador, formador_de_outra):
+        assert {item["id"] for item in _cliente(apoio).get(f"{URL}alvos/", {"papel": "FORMADOR"}).data} == {formador.id}
+        assert (
+            _cliente(apoio).get(f"{URL}alvos/").data == _cliente(apoio).get(f"{URL}alvos/", {"papel": "FORMADOR"}).data
+        )
+
+    def test_quem_e_coordenador_e_formador_aparece_nas_duas_listas(self, coordenadora, gerencia):
+        dupla = _pessoa("COORDENADOR", gerencia)
+        com_papel(dupla, "FORMADOR", gerencia)
+        for papel in ("FORMADOR", "COORDENADOR"):
+            ids = {item["id"] for item in _cliente(coordenadora).get(f"{URL}alvos/", {"papel": papel}).data}
+            assert dupla.id in ids, papel
+
+    def test_alvos_de_coordenador_do_superusuario_sao_todos_os_vigentes_e_ativos_menos_ele(
+        self, coordenadora, formador, gerente, formador_de_outra, outra_gerencia
+    ):
+        de_outra = _pessoa("COORDENADOR", outra_gerencia)
+        superusuario = UsuarioFactory(superuser=True)
+        com_papel(superusuario, "COORDENADOR", outra_gerencia)
+        ids = {item["id"] for item in _cliente(superusuario).get(f"{URL}alvos/", {"papel": "COORDENADOR"}).data}
+        assert {coordenadora.id, de_outra.id} <= ids
+        assert not ({formador.id, gerente.id, formador_de_outra.id, superusuario.id} & ids)
+
+    @pytest.mark.parametrize("papel", ["GERENTE", "APOIO", "EQUIPE", "formador", "", "FORMADOR,COORDENADOR"])
+    def test_papel_fora_dos_dois_volta_lista_vazia_sem_erro(self, papel, coordenadora, formador):
+        resposta = _cliente(coordenadora).get(f"{URL}alvos/", {"papel": papel})
+        assert resposta.status_code == 200
+        assert resposta.data == []
+
+
+class TestDeleganteGlobalComCoordenadorDeAlvo:
+    """Superusuário, Controle e DAT: qualquer pessoa com vínculo FORMADOR ou COORDENADOR; o resto segue 400."""
+
+    @pytest.fixture(params=["superusuario", "controle", "dat"])
+    def global_(self, request) -> Usuario:
+        if request.param == "superusuario":
+            return UsuarioFactory(superuser=True)
+        return UsuarioFactory(groups=["Controle" if request.param == "controle" else "DAT"])
+
+    def test_cria_para_coordenador_de_qualquer_setor(self, global_, outra_gerencia):
+        alvo = _pessoa("COORDENADOR", outra_gerencia)
+        resposta = _cliente(global_).post(URL, _payload(alvo.id), format="json")
+        assert resposta.status_code == 201, resposta.data
+        bloco = AvailabilityBlock.objects.get(pk=resposta.data["id"])
+        assert (bloco.usuario_id, bloco.created_by_id) == (alvo.id, global_.id)
+        assert _barra(alvo, bloco)
+        assert AuditLog.objects.get(action=AuditLog.Action.DELEGATE_BLOCK_CREATE).usuario_id == global_.id
+
+    def test_continua_recusando_com_400_quem_nao_e_alvo(self, global_, gerencia):
+        ontem = timezone.localdate() - timedelta(days=1)
+        inativo = _pessoa("COORDENADOR", gerencia)
+        inativo.is_active = False
+        inativo.save()
+        recusados = {
+            "inexistente": 99999999,
+            "gerente_puro": _pessoa("GERENTE", gerencia).id,
+            "apoio": _pessoa("APOIO", gerencia).id,
+            "equipe": _pessoa("EQUIPE", gerencia).id,
+            "coordenador_desativado": inativo.id,
+            "coordenador_com_vinculo_vencido": _pessoa("COORDENADOR", gerencia, valid_to=ontem).id,
+        }
+        for nome, alvo in recusados.items():
+            resposta = _cliente(global_).post(URL, _payload(alvo), format="json")
+            assert resposta.status_code == 400, (nome, resposta.status_code)
+            assert "usuario_id" in str(resposta.data), nome
+        assert AvailabilityBlock.objects.count() == 0
+
+
+class TestBloqueioDeCoordenadorNoMotor:
+    """O bloqueio do coordenador conta quando ele acompanha o evento (e só então)."""
+
+    def test_bloqueio_feito_pelo_apoio_barra_o_evento_que_o_coordenador_acompanha(self, apoio, gerencia):
+        coordenador = _pessoa("COORDENADOR", gerencia)
+        criado = _cliente(apoio).post(URL, _payload(coordenador.id), format="json")
+        assert criado.status_code == 201, criado.data
+        bloco = AvailabilityBlock.objects.get(pk=criado.data["id"])
+
+        evento = SolicitacaoFactory(
+            usuario=coordenador,
+            coordenador=coordenador,
+            coordenador_acompanha=True,
+            inicio=bloco.inicio,
+            fim=bloco.fim,
+        )
+        resultado = check_solicitacao_availability(evento, lock=False)
+
+        assert not resultado.ok
+        assert [p.usuario_id for p in resultado.blocked] == [coordenador.id]
+        assert [c.ref_id for c in resultado.blocked[0].conflicts] == [bloco.id]
+
+    def test_coordenador_que_nao_acompanha_nao_e_barrado_pelo_bloqueio(self, apoio, gerencia):
+        coordenador = _pessoa("COORDENADOR", gerencia)
+        bloco = AvailabilityBlock.objects.get(
+            pk=_cliente(apoio).post(URL, _payload(coordenador.id), format="json").data["id"]
+        )
+        evento = SolicitacaoFactory(
+            usuario=coordenador,
+            coordenador=coordenador,
+            coordenador_acompanha=False,
+            inicio=bloco.inicio,
+            fim=bloco.fim,
+        )
+        assert check_solicitacao_availability(evento, lock=False).ok

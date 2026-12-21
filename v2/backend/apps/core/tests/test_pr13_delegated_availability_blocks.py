@@ -221,8 +221,10 @@ class TestTargetValidation:
         assert "usuario_id" in errors
 
     def test_target_nao_formador_recebe_400(self):
+        # 21/12/2026: o Coordenador passou a ser alvo válido (como o Formador); o exemplo de quem NÃO é alvo agora é
+        # o Gerente (papel que não é FORMADOR nem COORDENADOR). A expectativa (400 com `usuario_id`) é a mesma.
         delegate = _user_in_groups("Controle", "Assistente Administrativo", label="asst_nf")
-        non_formador = _user_in_groups("Coordenador", label="non_formador_target")
+        non_formador = _user_in_groups("Gerente", label="non_formador_target")
         client = APIClient()
         client.force_authenticate(delegate)
         response = _post(client, _make_block_payload(usuario_id=non_formador.id))

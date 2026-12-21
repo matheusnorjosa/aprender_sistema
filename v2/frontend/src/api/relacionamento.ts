@@ -6,7 +6,7 @@
  */
 import { buildUrl, fetchAPI, type QueryParams } from './config';
 import { unwrapList } from './unwrapList';
-import type { ID, ISODate, ISODateTime, PaginatedResponse } from '../types';
+import type { ID, ISODate, ISODateTime, MunicipioOption, PaginatedResponse } from '../types';
 
 export type CanalDemanda = 'WHATSAPP' | 'EMAIL' | 'TELEFONE' | 'VISITA';
 export type TipoDemanda = 'SATISFACAO' | 'INSATISFACAO' | 'PEDIDO_EXTRA' | 'DUVIDA';
@@ -247,6 +247,11 @@ export async function getResumoDemandas(): Promise<ResumoDemandas> {
 /** `mes` em AAAA-MM. */
 export async function getRelatorioMensal(mes: string): Promise<RelatorioMensal> {
   return fetchAPI(buildUrl(`${DEMANDAS}relatorio/`, { mes }));
+}
+
+/** Os municípios da busca: só os que têm compra ou alguma demanda (21/12/2026); o inativo também vem. */
+export async function getMunicipiosDoRelacionamento(): Promise<MunicipioOption[]> {
+  return fetchAPI('/relacionamento/municipios/');
 }
 
 export async function getHistoricoMunicipio(id: ID): Promise<HistoricoMunicipio> {

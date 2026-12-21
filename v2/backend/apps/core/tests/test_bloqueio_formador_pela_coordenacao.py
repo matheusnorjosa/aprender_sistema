@@ -16,9 +16,10 @@ Os asserts comparam identidade (ids), não só contagem.
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import UTC, date, datetime, timedelta
 from itertools import count, product
 from typing import Any
+from unittest.mock import patch
 
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -69,6 +70,40 @@ def _payload(alvo_id: int | None, dias: int = 5) -> dict[str, Any]:
 def _bloqueio(dono: Usuario, dias: int = 5, **extra: Any) -> AvailabilityBlock:
     inicio, fim = _janela(dias)
     return AvailabilityBlock.objects.create(usuario=dono, tipo="T", inicio=inicio, fim=fim, motivo="Do dono", **extra)
+
+
+# Três jeitos de o vínculo não valer hoje (`EquipeGerencia.vigentes_em`): venceu, ainda não começou, foi desligado.
+FORA_DE_VIGENCIA = ["vencido", "futuro", "desligado"]
+
+
+def _fora_de_vigencia(jeito: str) -> dict[str, Any]:
+    hoje = timezone.localdate()
+    return {
+        "vencido": {"valid_to": hoje - timedelta(days=1)},
+        "futuro": {"valid_from": hoje + timedelta(days=1)},
+        "desligado": {"ativo": False},
+    }[jeito]
+
+
+def _codigos(ator: Usuario, alvo: Usuario) -> tuple[int, int, int]:
+    """(criar, editar, apagar): o que `ator` recebe ao tentar os três em cima da agenda de `alvo`."""
+    cliente = _cliente(ator)
+    bloco = _bloqueio(alvo)
+    return (
+        cliente.post(URL, _payload(alvo.id), format="json").status_code,
+        cliente.patch(f"{URL}{bloco.id}/", {"motivo": "Ajustado"}, format="json").status_code,
+        cliente.delete(f"{URL}{bloco.id}/").status_code,
+    )
+
+
+RECUSADO = (403, 404, 404)  # criar recusa com 403; editar e apagar respondem "não existe" (404)
+ACEITO = (201, 200, 204)
+
+
+def _com_papel_em_outra(pessoa: Usuario, papel: str, gerencia: Gerencia) -> None:
+    """Dá a `pessoa` o mesmo papel, vigente, numa segunda gerência (o APOIO leva o seu coordenador supervisor)."""
+    extra = {"coordenador_supervisor": _pessoa("COORDENADOR", gerencia)} if papel == "APOIO" else {}
+    com_papel(pessoa, papel, gerencia, **extra)
 
 
 @pytest.fixture
@@ -185,13 +220,18 @@ class TestCriar:
         assert _cliente(ator).post(URL, _payload(formador.id), format="json").status_code == 403
         assert not AvailabilityBlock.objects.filter(usuario=formador).exists()
 
-    def test_recusa_quando_o_vinculo_da_coordenadora_venceu(self, gerencia, formador):
-        vencida = _pessoa("COORDENADOR", gerencia, valid_to=timezone.localdate() - timedelta(days=1))
-        assert _cliente(vencida).post(URL, _payload(formador.id), format="json").status_code == 403
+    @pytest.mark.parametrize("fora", FORA_DE_VIGENCIA)
+    def test_recusa_quando_o_vinculo_da_coordenadora_nao_vale_hoje(self, fora, gerencia, formador):
+        fora_do_cargo = _pessoa("COORDENADOR", gerencia, **_fora_de_vigencia(fora))
+        assert _cliente(fora_do_cargo).post(URL, _payload(formador.id), format="json").status_code == 403
+        assert not AvailabilityBlock.objects.filter(usuario=formador).exists()
 
-    def test_recusa_quando_o_vinculo_do_formador_venceu(self, coordenadora, gerencia):
-        ex_formador = _pessoa("FORMADOR", gerencia, valid_to=timezone.localdate() - timedelta(days=1))
+    @pytest.mark.parametrize("fora", FORA_DE_VIGENCIA)
+    def test_recusa_quando_o_vinculo_do_formador_nao_vale_hoje(self, fora, coordenadora, gerencia):
+        """403 exato, e não o 400 do `perform_create` (que também revalida o alvo): a policy é que recusa."""
+        ex_formador = _pessoa("FORMADOR", gerencia, **_fora_de_vigencia(fora))
         assert _cliente(coordenadora).post(URL, _payload(ex_formador.id), format="json").status_code == 403
+        assert not AvailabilityBlock.objects.filter(usuario=ex_formador).exists()
 
     def test_recusa_gerencia_inativa(self, coordenadora, gerencia, formador):
         gerencia.ativo = False
@@ -281,11 +321,26 @@ class TestEditarEApagar:
         formador.save()
         assert _cliente(UsuarioFactory(superuser=True)).delete(f"{URL}{bloco.id}/").status_code == 204
 
-    def test_vinculo_vencido_da_coordenadora_perde_o_acesso(self, gerencia, formador):
-        vencida = _pessoa("COORDENADOR", gerencia, valid_to=timezone.localdate() - timedelta(days=1))
+    @pytest.mark.parametrize("fora", FORA_DE_VIGENCIA)
+    def test_vinculo_da_coordenadora_que_nao_vale_hoje_perde_o_acesso(self, fora, gerencia, formador):
+        fora_do_cargo = _pessoa("COORDENADOR", gerencia, **_fora_de_vigencia(fora))
         bloco = _bloqueio(formador)
-        assert _cliente(vencida).delete(f"{URL}{bloco.id}/").status_code == 404
-        assert AvailabilityBlock.objects.filter(pk=bloco.pk).exists()
+        cliente = _cliente(fora_do_cargo)
+        assert cliente.patch(f"{URL}{bloco.id}/", {"motivo": "Invasão"}, format="json").status_code == 404
+        assert cliente.delete(f"{URL}{bloco.id}/").status_code == 404
+        assert AvailabilityBlock.objects.filter(pk=bloco.pk, motivo="Do dono").exists()
+        assert not AuditLog.objects.filter(action__startswith="DELEGATE_BLOCK").exists()
+
+    @pytest.mark.parametrize("fora", FORA_DE_VIGENCIA)
+    def test_vinculo_do_formador_que_nao_vale_hoje_tira_o_bloqueio_do_alcance(self, fora, coordenadora, gerencia):
+        """Sem o `perform_create` por trás: o PATCH e o DELETE só têm a policy, então a mutação aparece aqui."""
+        ex_formador = _pessoa("FORMADOR", gerencia, **_fora_de_vigencia(fora))
+        bloco = _bloqueio(ex_formador)
+        cliente = _cliente(coordenadora)
+        assert cliente.patch(f"{URL}{bloco.id}/", {"motivo": "Invasão"}, format="json").status_code == 404
+        assert cliente.delete(f"{URL}{bloco.id}/").status_code == 404
+        assert AvailabilityBlock.objects.filter(pk=bloco.pk, motivo="Do dono").exists()
+        assert not AuditLog.objects.filter(action__startswith="DELEGATE_BLOCK").exists()
 
     def test_edicao_nao_passa_o_bloqueio_para_formador_de_outra_gerencia(
         self, coordenadora, formador, formador_de_outra
@@ -318,7 +373,8 @@ class TestAlvosELista:
         inativo = _pessoa("FORMADOR", gerencia)
         inativo.is_active = False
         inativo.save()
-        _pessoa("FORMADOR", gerencia, valid_to=timezone.localdate() - timedelta(days=1))
+        for fora in FORA_DE_VIGENCIA:
+            _pessoa("FORMADOR", gerencia, **_fora_de_vigencia(fora))
         _pessoa("COORDENADOR", gerencia)
         _pessoa("APOIO", gerencia)
 
@@ -527,6 +583,8 @@ class TestApoioECoordenadorDecisaoDe21Dez:
             "coordenador_desativado": inativo.id,
             "coordenador_com_vinculo_vencido": _pessoa("COORDENADOR", gerencia, valid_to=ontem).id,
             "formador_com_vinculo_vencido": _pessoa("FORMADOR", gerencia, valid_to=ontem).id,
+            "coordenador_com_vinculo_futuro": _pessoa("COORDENADOR", gerencia, **_fora_de_vigencia("futuro")).id,
+            "formador_com_vinculo_desligado": _pessoa("FORMADOR", gerencia, **_fora_de_vigencia("desligado")).id,
         }
 
         respostas = {nome: _cliente(apoio).post(URL, _payload(alvo), format="json") for nome, alvo in casos.items()}
@@ -537,13 +595,37 @@ class TestApoioECoordenadorDecisaoDe21Dez:
         assert AvailabilityBlock.objects.count() == 0
         assert not AuditLog.objects.filter(action__startswith="DELEGATE_BLOCK").exists()
 
+    @pytest.mark.parametrize("fora", FORA_DE_VIGENCIA)
     @pytest.mark.parametrize("papel", ["APOIO", "COORDENADOR", "GERENTE"])
     @pytest.mark.parametrize("papel_do_alvo", ["FORMADOR", "COORDENADOR"])
-    def test_vinculo_vencido_de_quem_age_tira_o_poder(self, papel, papel_do_alvo, gerencia):
-        ator = _pessoa(papel, gerencia, valid_to=timezone.localdate() - timedelta(days=1))
+    def test_vinculo_de_quem_age_que_nao_vale_hoje_tira_o_poder(self, fora, papel, papel_do_alvo, gerencia):
+        ator = _pessoa(papel, gerencia, **_fora_de_vigencia(fora))
         alvo = _pessoa(papel_do_alvo, gerencia)
-        assert _cliente(ator).post(URL, _payload(alvo.id), format="json").status_code == 403
-        assert not AvailabilityBlock.objects.filter(usuario=alvo).exists()
+        assert _codigos(ator, alvo) == RECUSADO
+        assert AvailabilityBlock.objects.filter(usuario=alvo).count() == 1  # só o que já existia
+
+    @pytest.mark.parametrize("fora", FORA_DE_VIGENCIA)
+    @pytest.mark.parametrize("papel_do_alvo", ["FORMADOR", "COORDENADOR"])
+    def test_alvo_fora_de_vigencia_na_minha_gerencia_e_vigente_em_outra(
+        self, fora, papel_do_alvo, coordenadora, gerencia, outra_gerencia
+    ):
+        """O vínculo que conta é o da gerência de quem age: valer em outra gerência não alcança a minha."""
+        alvo = _pessoa(papel_do_alvo, gerencia, **_fora_de_vigencia(fora))
+        com_papel(alvo, papel_do_alvo, outra_gerencia)  # vigente lá, mas a coordenadora é daqui
+        assert _codigos(coordenadora, alvo) == RECUSADO
+        assert AvailabilityBlock.objects.filter(usuario=alvo).count() == 1
+
+    @pytest.mark.parametrize("fora", FORA_DE_VIGENCIA)
+    @pytest.mark.parametrize("papel", ["APOIO", "COORDENADOR", "GERENTE"])
+    def test_quem_age_fora_de_vigencia_na_gerencia_do_alvo_e_vigente_em_outra(
+        self, fora, papel, gerencia, outra_gerencia
+    ):
+        """O espelho: o papel de quem age vale na outra gerência, mas a pessoa a bloquear é desta."""
+        ator = _pessoa(papel, gerencia, **_fora_de_vigencia(fora))
+        _com_papel_em_outra(ator, papel, outra_gerencia)
+        alvo = _pessoa("FORMADOR", gerencia)
+        assert _codigos(ator, alvo) == RECUSADO
+        assert AvailabilityBlock.objects.filter(usuario=alvo).count() == 1
 
     def test_apoio_de_outra_gerencia_nao_alcanca_o_coordenador(self, outra_gerencia, gerencia):
         de_fora = _pessoa("APOIO", outra_gerencia)
@@ -734,3 +816,36 @@ class TestBloqueioDeCoordenadorNoMotor:
             fim=bloco.fim,
         )
         assert check_solicitacao_availability(evento, lock=False).ok
+
+
+class TestVigenciaPeloDiaDeFortaleza:
+    """RD-06: "hoje" é o dia de Fortaleza, não o de UTC (sem freezegun: `timezone.now` trocado só aqui).
+
+    Às 01:30 UTC de 22/12 ainda são 22:30 de 21/12 em Fortaleza. O vínculo que começa em 22/12 ainda não vale,
+    e o que termina em 21/12 ainda vale. Os dois lados (quem age e a pessoa a bloquear) usam o mesmo "hoje".
+    """
+
+    @pytest.fixture(autouse=True)
+    def relogio(self):
+        with patch("django.utils.timezone.now", return_value=datetime(2026, 12, 22, 1, 30, tzinfo=UTC)):
+            assert timezone.now().date() == date(2026, 12, 22)  # o dia em UTC
+            assert timezone.localdate() == date(2026, 12, 21)  # o dia em Fortaleza
+            yield
+
+    @staticmethod
+    def _par(lado: str, gerencia: Gerencia, **vinculo: Any) -> tuple[Usuario, Usuario]:
+        """(quem age, a pessoa a bloquear); o `vinculo` vai só para o lado pedido."""
+        ator = _pessoa("COORDENADOR", gerencia, **(vinculo if lado == "ator" else {}))
+        alvo = _pessoa("FORMADOR", gerencia, **(vinculo if lado == "alvo" else {}))
+        return ator, alvo
+
+    @pytest.mark.parametrize("lado", ["ator", "alvo"])
+    def test_vinculo_que_comeca_amanha_em_fortaleza_ainda_nao_vale(self, lado, gerencia):
+        ator, alvo = self._par(lado, gerencia, valid_from=date(2026, 12, 22))
+        assert _codigos(ator, alvo) == RECUSADO
+        assert AvailabilityBlock.objects.filter(usuario=alvo).count() == 1
+
+    @pytest.mark.parametrize("lado", ["ator", "alvo"])
+    def test_vinculo_que_termina_hoje_em_fortaleza_ainda_vale(self, lado, gerencia):
+        ator, alvo = self._par(lado, gerencia, valid_to=date(2026, 12, 21))
+        assert _codigos(ator, alvo) == ACEITO

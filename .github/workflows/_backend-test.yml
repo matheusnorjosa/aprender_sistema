@@ -318,12 +318,14 @@ jobs:
             TEST_EXIT=0
           fi
 
-          # Guardas (marker `guarda`, pytest.ini) leem o código como texto. O testmon só liga um teste às
-          # linhas que ele executa, então não as seleciona quando o arquivo varrido muda (21/12/2026: o
+          # Guardas (marker `guarda`, pytest.ini) leem o código como texto ou o rodam em subprocesso. O testmon
+          # só liga um teste às linhas que ele executa, então não as seleciona quando o arquivo lido muda (21/12/2026: o
           # PR #2447 mexeu em views_lookup.py e a sentinela que lê esse arquivo não rodou). Rodam todas
           # aqui, fora do testmon. Nenhum arquivo marcado ou nenhum teste coletado é erro, não verde.
           if [ "${TESTMON_SELECIONAR}" = "true" ]; then
-            mapfile -t GUARDAS < <(grep -rlE --include='test_*.py' '^[[:space:]]*(@pytest\.mark\.guarda|pytestmark = pytest\.mark\.guarda)' apps | sort)
+            # Qualquer grafia do marker (decorator, pytestmark sozinho ou em lista, `from pytest import mark`)
+            # nos arquivos que o pytest.ini coleta; o `-m guarda` abaixo filtra o que for só menção.
+            mapfile -t GUARDAS < <(grep -rlE --include='test_*.py' --include='*_tests.py' --include='tests.py' 'mark\.guarda\b' apps | sort)
             if [ "${#GUARDAS[@]}" -eq 0 ]; then
               echo "::error::Nenhum arquivo de teste com o marker guarda: a busca não achou o que devia rodar."
               GUARDA_EXIT=1

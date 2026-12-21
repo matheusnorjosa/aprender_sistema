@@ -429,6 +429,7 @@ export const ROTAS_MEDIDAS: readonly RotaMedida[] = [
   { path: '/relacionamento/demandas', perfil: 'superusuario', marco: 'Demandas dos municípios' },
   { path: '/relacionamento/demandas/nova', perfil: 'superusuario', marco: 'Nova demanda' },
   { path: '/relacionamento/categorias', perfil: 'superusuario', marco: 'Categorias de demanda' },
+  { path: '/relacionamento/relatorio', perfil: 'superusuario', marco: 'Relatório mensal das demandas' },
   // Feedback de uso (11/11/2026): o seed não cria feedback; mede os filtros e a tabela vazia.
   { path: '/dat/admin/feedbacks', perfil: 'dat', marco: 'Feedbacks' },
   // Importação pela tela: só superusuário (decisão do dono, 02/10/2026).

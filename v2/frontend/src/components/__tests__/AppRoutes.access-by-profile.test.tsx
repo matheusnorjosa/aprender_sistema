@@ -94,6 +94,9 @@ vi.mock('../../pages/Relacionamento/NovaDemandaPage', () => ({
 vi.mock('../../pages/Relacionamento/CategoriasPage', () => ({
   default: () => 'CATEGORIAS_PAGE',
 }));
+vi.mock('../../pages/Relacionamento/RelatorioPage', () => ({
+  default: () => 'RELATORIO_PAGE',
+}));
 vi.mock('../../api/stats', () => ({
   getHomeStats: vi.fn().mockResolvedValue({}),
 }));
@@ -183,6 +186,7 @@ const CRITICAL_ROUTES = [
   '/relacionamento/demandas',
   '/relacionamento/demandas/nova',
   '/relacionamento/categorias',
+  '/relacionamento/relatorio',
 ] as const;
 
 type CriticalRoute = (typeof CRITICAL_ROUTES)[number];
@@ -268,8 +272,9 @@ const ACTORS: ActorSnapshot[] = [
       // D8: fora da Grade Mensal.
       // Integra (24/11/2026, Q9): pelo pacote DIRETORIA.
       ...INTEGRA,
-      // Relacionamento (16/12/2026): a Diretoria só lê (sem Nova demanda nem Categorias).
+      // Relacionamento (16/12/2026): a Diretoria só lê (sem Nova demanda nem Categorias), e lê o relatório mensal.
       '/relacionamento/demandas': true,
+      '/relacionamento/relatorio': true,
     },
   },
   {
@@ -350,6 +355,7 @@ describe('AppRoutes — Relacionamento: quem escreve e quem só lê', () => {
     '/relacionamento/demandas': 'DEMANDAS_PAGE',
     '/relacionamento/demandas/nova': 'NOVA_DEMANDA_PAGE',
     '/relacionamento/categorias': 'CATEGORIAS_PAGE',
+    '/relacionamento/relatorio': 'RELATORIO_PAGE',
   } as const;
 
   test.each(Object.entries(ROTAS))('com as duas policies, %s abre', async (rota, pagina) => {
@@ -357,9 +363,17 @@ describe('AppRoutes — Relacionamento: quem escreve e quem só lê', () => {
     expect(await screen.findByText(pagina)).toBeInTheDocument();
   });
 
-  test('só leitura: a lista abre; Nova demanda e Categorias não', async () => {
-    renderRoute('/relacionamento/demandas', BASE_USER, ['access_demandas_municipio']);
-    expect(await screen.findByText('DEMANDAS_PAGE')).toBeInTheDocument();
+  test.each([
+    ['/relacionamento/demandas', 'DEMANDAS_PAGE'],
+    ['/relacionamento/relatorio', 'RELATORIO_PAGE'],
+  ])('só leitura: %s abre (Nova demanda e Categorias não)', async (rota, pagina) => {
+    renderRoute(rota, BASE_USER, ['access_demandas_municipio']);
+    expect(await screen.findByText(pagina)).toBeInTheDocument();
+  });
+
+  test('sem policy nenhuma, o relatório mensal → Recurso indisponível', async () => {
+    renderRoute('/relacionamento/relatorio', BASE_USER, []);
+    expect(await screen.findByText(FORBIDDEN_TEXT)).toBeInTheDocument();
   });
 
   test.each(['/relacionamento/demandas/nova', '/relacionamento/categorias'])(

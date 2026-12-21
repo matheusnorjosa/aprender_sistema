@@ -166,7 +166,7 @@ RESOURCES: Final[tuple[ResourceCase, ...]] = (
     # Feedback de uso (11/11/2026): a leitura representa lista e exportar (mesmo gate em
     # `FeedbackViewSet.get_permissions`); o envio (POST) é de qualquer pessoa logada.
     ResourceCase("feedback_leitura", "GET", "/api/feedback/"),
-    # Relacionamento (16/12/2026): a leitura representa as 4 rotas GET (policy `access_demandas_municipio`); a
+    # Relacionamento (16/12/2026): a leitura representa as 5 rotas GET (policy `access_demandas_municipio`); a
     # escrita representa POST e PATCH (policy `manage_demandas_municipio`). Corpo vazio: o gate aprova e o
     # serializer responde 400. Método a método em test_relacionamento_rbac.py.
     ResourceCase("relacionamento_leitura", "GET", "/api/relacionamento/demandas/"),

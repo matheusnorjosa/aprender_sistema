@@ -78,6 +78,7 @@ MATRIX_ENDPOINT_COVERAGE: dict[str, list[str]] = {
         "/api/relacionamento/demandas/",
         "/api/relacionamento/demandas/<id>/",
         "/api/relacionamento/demandas/resumo/",
+        "/api/relacionamento/demandas/relatorio/",
         "/api/relacionamento/categorias/",
     ],
     "relacionamento_escrita": [

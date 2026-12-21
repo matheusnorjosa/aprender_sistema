@@ -117,6 +117,29 @@ export interface ResumoDemandas {
   concluidas_30_dias: number;
 }
 
+/** Contagem de um tipo (ou do total) no mês do relatório e no anterior. */
+export interface ContagemDoTipo {
+  total: number;
+  total_mes_anterior: number;
+}
+
+/**
+ * Relatório mensal: só contagens, sem texto nem pessoa. Agrupa pela data do contato (não há data de
+ * conclusão). `mes` e `mes_anterior` vêm em AAAA-MM.
+ */
+export interface RelatorioMensal extends ContagemDoTipo {
+  mes: string;
+  mes_anterior: string;
+  por_tipo: Record<TipoDemanda, ContagemDoTipo>;
+  /** `categoria_id` é nulo na linha "Sem categoria". Inclui a que só teve demanda no mês anterior (total 0). */
+  por_categoria: Array<{ categoria_id: ID | null; nome: string; total: number; total_mes_anterior: number }>;
+  por_colecao: Array<{ colecao_id: ID; nome: string; total: number; insatisfacoes: number }>;
+  /** Os 8 com mais demandas no mês. */
+  por_municipio: Array<{ municipio_id: ID; rotulo: string; total: number; insatisfacoes: number }>;
+  /** Cada área da demanda conta uma vez: a soma pode passar do total. */
+  por_area: Array<{ area: AreaDemanda; total: number }>;
+}
+
 export interface CategoriaDemanda {
   id: ID;
   nome: string;
@@ -145,6 +168,11 @@ export async function listDemandas(filtros: DemandaFiltros = {}): Promise<Pagina
 
 export async function getResumoDemandas(): Promise<ResumoDemandas> {
   return fetchAPI(`${DEMANDAS}resumo/`);
+}
+
+/** `mes` em AAAA-MM. */
+export async function getRelatorioMensal(mes: string): Promise<RelatorioMensal> {
+  return fetchAPI(buildUrl(`${DEMANDAS}relatorio/`, { mes }));
 }
 
 export async function getDemanda(id: ID): Promise<DemandaDetalhe> {

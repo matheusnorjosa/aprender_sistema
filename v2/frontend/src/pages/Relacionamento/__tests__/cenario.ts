@@ -4,7 +4,7 @@
  */
 import { http, HttpResponse } from 'msw';
 
-import type { CategoriaDemanda, DemandaDetalhe, ResumoDemandas } from '../../../api/relacionamento';
+import type { CategoriaDemanda, DemandaDetalhe, RelatorioMensal, ResumoDemandas } from '../../../api/relacionamento';
 import { apiUrl } from '../../../test/mocks/handlers';
 import { server } from '../../../test/mocks/server';
 
@@ -32,6 +32,56 @@ export const RESUMO: ResumoDemandas = {
   prazo_vencido: 3,
   insatisfacoes_em_aberto: 2,
   concluidas_30_dias: 12,
+};
+
+/** O relatório de dezembro de 2026 (mês anterior: novembro), com 10 demandas contra 8. */
+export function relatorio(parcial: Partial<RelatorioMensal> = {}): RelatorioMensal {
+  return {
+    mes: '2026-12',
+    mes_anterior: '2026-11',
+    total: 10,
+    total_mes_anterior: 8,
+    por_tipo: {
+      SATISFACAO: { total: 4, total_mes_anterior: 4 },
+      INSATISFACAO: { total: 3, total_mes_anterior: 1 },
+      PEDIDO_EXTRA: { total: 2, total_mes_anterior: 3 },
+      DUVIDA: { total: 1, total_mes_anterior: 0 },
+    },
+    por_categoria: [
+      { categoria_id: 1, nome: 'Material e entrega', total: 6, total_mes_anterior: 3 },
+      { categoria_id: 2, nome: 'Formação e agenda', total: 3, total_mes_anterior: 3 },
+      { categoria_id: null, nome: 'Sem categoria', total: 1, total_mes_anterior: 0 },
+      // Sem demanda no mês, mas teve no anterior: o servidor a manda com total 0.
+      { categoria_id: 9, nome: 'Categoria antiga', total: 0, total_mes_anterior: 2 },
+    ],
+    por_colecao: [{ colecao_id: 3, nome: 'Novo Lendo', total: 7, insatisfacoes: 2 }],
+    por_municipio: [
+      { municipio_id: 10, rotulo: 'Sobral · CE', total: 5, insatisfacoes: 2 },
+      { municipio_id: 11, rotulo: 'Itagi · BA', total: 2, insatisfacoes: 1 },
+    ],
+    por_area: [
+      { area: 'LOGISTICA', total: 6 },
+      { area: 'PEDAGOGICO', total: 5 },
+    ],
+    ...parcial,
+  };
+}
+
+export const RELATORIO_VAZIO: RelatorioMensal = {
+  mes: '2026-10',
+  mes_anterior: '2026-09',
+  total: 0,
+  total_mes_anterior: 0,
+  por_tipo: {
+    SATISFACAO: { total: 0, total_mes_anterior: 0 },
+    INSATISFACAO: { total: 0, total_mes_anterior: 0 },
+    PEDIDO_EXTRA: { total: 0, total_mes_anterior: 0 },
+    DUVIDA: { total: 0, total_mes_anterior: 0 },
+  },
+  por_categoria: [],
+  por_colecao: [],
+  por_municipio: [],
+  por_area: [],
 };
 
 export function demanda(parcial: Partial<DemandaDetalhe> = {}): DemandaDetalhe {
@@ -72,6 +122,8 @@ export interface Servidor {
   pedidos: Pedido[];
   demandas: DemandaDetalhe[];
   categorias: CategoriaDemanda[];
+  /** O relatório de cada mês (AAAA-MM); o mês que não está aqui vem vazio. */
+  relatorios: Record<string, RelatorioMensal>;
   /** Pedidos de um método num caminho (fim do pathname). */
   feitos(metodo: string, caminho: RegExp): Pedido[];
 }
@@ -80,11 +132,17 @@ export interface Servidor {
 export function subirServidor({
   demandas = [demanda()],
   categorias = CATEGORIAS.map((c) => ({ ...c })),
-}: { demandas?: DemandaDetalhe[]; categorias?: CategoriaDemanda[] } = {}): Servidor {
+  relatorios = { '2026-12': relatorio() },
+}: {
+  demandas?: DemandaDetalhe[];
+  categorias?: CategoriaDemanda[];
+  relatorios?: Record<string, RelatorioMensal>;
+} = {}): Servidor {
   const estado: Servidor = {
     pedidos: [],
     demandas,
     categorias,
+    relatorios,
     feitos: (metodo, caminho) => estado.pedidos.filter((p) => p.metodo === metodo && caminho.test(p.url.pathname)),
   };
   const anotar = async (request: Request): Promise<unknown> => {
@@ -98,6 +156,12 @@ export function subirServidor({
     http.get(`${URL_DEMANDAS}resumo/`, async ({ request }) => {
       await anotar(request);
       return HttpResponse.json(RESUMO);
+    }),
+    // Antes de `:id/`, senão "relatorio" casaria como o número de uma demanda.
+    http.get(`${URL_DEMANDAS}relatorio/`, async ({ request }) => {
+      await anotar(request);
+      const mes = new URL(request.url).searchParams.get('mes') ?? '';
+      return HttpResponse.json(estado.relatorios[mes] ?? { ...RELATORIO_VAZIO, mes });
     }),
     http.get(URL_DEMANDAS, async ({ request }) => {
       await anotar(request);

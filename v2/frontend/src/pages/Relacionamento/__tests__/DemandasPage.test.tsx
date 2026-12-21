@@ -78,6 +78,7 @@ describe('DemandasPage — lista', () => {
     expect(screen.getByRole('cell', { name: /Kit do professor chegou incompleto/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Nova demanda' })).toHaveAttribute('href', '/relacionamento/demandas/nova');
     expect(screen.getByRole('link', { name: 'Categorias' })).toHaveAttribute('href', '/relacionamento/categorias');
+    expect(screen.getByRole('link', { name: 'Relatório mensal' })).toHaveAttribute('href', '/relacionamento/relatorio');
   });
 
   test('no celular a situação fica na célula do município, sem repetir na linha expandida', async () => {
@@ -575,6 +576,8 @@ describe('DemandasPage — só leitura', () => {
 
     expect(screen.queryByRole('link', { name: 'Nova demanda' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Categorias' })).not.toBeInTheDocument();
+    // O relatório mensal é leitura: quem só lê também chega a ele daqui.
+    expect(screen.getByRole('link', { name: 'Relatório mensal' })).toHaveAttribute('href', '/relacionamento/relatorio');
     expect(screen.queryByRole('button', { name: /^Marcar como concluída/ })).not.toBeInTheDocument();
 
     const gaveta = await abrirDetalhe(user);

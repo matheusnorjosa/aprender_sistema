@@ -113,7 +113,7 @@ O alcance do evento sem projeto é o do setor dele, lido por `q_gerencia_do_even
   A aprovadora restrita da Superintendência vê o evento do setor `g1` mas só o edita no alcance dela. A Apoio vê e
   não edita. Nunca cruza a fronteira: não ganha projeto, não troca entre tipo que leva e tipo que não leva (400 em
   `tipo_evento`), não troca de setor. O evento sem projeto **não volta para aprovação** ao ser editado. O evento já
-  no Google não se edita (D25): quem publica o tira só de lá antes, e quem criou é quem publica.
+  no Google se edita com os limites de sempre (data, município, tipo e modalidade não mudam; [`gcal.spec.md`](./gcal.spec.md), «Editar evento que está no Google»), e quem criou, que é quem publica, envia a mudança pelo Atualizar na agenda ou tira o evento só do Google para mudar um campo travado.
 - **Exclui** (`PodeExcluirSolicitacao`, sem formador, sem aprovação a defender): quem edita **mais** o Controle e o
   DAT (`operate_preagenda`) e, no evento que já está no Google, a Apoio do setor. Se o evento está no Google, só
   exclui (dos dois lados, numa ação) quem pode tirá-lo de lá (`can_publish_solicitacao`: Controle, DAT, superusuário,

@@ -351,17 +351,35 @@ class TestDepoisDePublicado:
         assert resposta.status_code == 204, resposta.json()
         assert not Solicitacao.objects.filter(pk=no_google.pk).exists()
 
-    def test_a_criadora_tira_do_google_e_depois_edita(self, mundo, no_google):
-        """O evento no Google não se edita (D25): quem publica o tira só de lá, e a criadora é quem publica."""
+    def test_a_criadora_edita_o_publicado_e_envia_a_atualizacao(self, mundo, no_google):
+        """O publicado se edita (11/12/2026), e no evento sem projeto quem envia a mudança é a própria criadora."""
         cliente = _client(mundo["pessoas"]["criadora"])
-        bloqueada = cliente.patch(f"{URL}{no_google.pk}/", {"observacoes": "x"}, format="json")
+
+        editou = cliente.patch(f"{URL}{no_google.pk}/", {"observacoes": "mudou"}, format="json")
+        pendentes = cliente.get(URL, {"publishable": "true", "atualizacao_pendente": "true"}).json()
+        with (
+            patch("django.conf.settings.GCAL_CLIENT", "fake"),
+            patch("apps.core.tasks.task_publish_solicitacao_to_gcal.delay", return_value=Mock(id="t")),
+        ):
+            enviou = cliente.post(f"{URL}{no_google.pk}/resync-gcal/", {}, format="json")
+
+        assert editou.status_code == 200, editou.json()
+        assert editou.json()["status"] == "aprovado" and editou.json()["atualizacao_pendente"] is True
+        assert [item["id"] for item in pendentes.get("results", pendentes)] == [no_google.pk]
+        assert enviou.status_code == 202, enviou.json()
+
+    def test_no_publicado_o_tipo_nao_muda_e_a_criadora_tira_do_google_para_mudar(self, mundo, no_google):
+        cliente = _client(mundo["pessoas"]["criadora"])
+        outro = TipoEventoFactory(nome="Reunião interna", exige_projeto=False)
+        mudanca = {"tipo_evento": outro.pk}
+        bloqueada = cliente.patch(f"{URL}{no_google.pk}/", mudanca, format="json")
 
         with patch("apps.core.tasks.task_cancel_solicitacao_from_gcal.delay", return_value=Mock(id="t")):
             tirou = cliente.post(f"{URL}{no_google.pk}/cancel-gcal/", {}, format="json")
         Solicitacao.objects.filter(pk=no_google.pk).update(gcal_status="NONE", external_event_id=None)
-        editou = cliente.patch(f"{URL}{no_google.pk}/", {"observacoes": "mudou"}, format="json")
+        editou = cliente.patch(f"{URL}{no_google.pk}/", mudanca, format="json")
 
-        assert bloqueada.status_code == 400
+        assert bloqueada.status_code == 400 and "tipo_evento" in str(bloqueada.json()), bloqueada.json()
         assert tirou.status_code == 202, tirou.json()
         assert editou.status_code == 200, editou.json()
 

@@ -7,6 +7,8 @@
  * - Exibe resumo de status GCal no topo
  * - Botões para preview e publish
  * - Operações em lote (Reapply/Resync) via seleção múltipla
+ * - Evento editado depois de publicado (`atualizacao_pendente`, 11/12/2026): etiqueta "Atualização" e o reenvio
+ *   se chama "Atualizar na agenda". O filtro "Só com atualização pendente" pede só esses ao servidor.
  * - Excluir: o DAT (decisão de 05/11/2026) e o Controle (14/12/2026), pela policy `use_gcal`, e só na
  *   linha em que o servidor deixa (`pode_excluir`); tira dos dois lados.
  */
@@ -14,6 +16,7 @@
 import { useState, useEffect, useCallback, useContext, useMemo, useRef, ChangeEvent, CSSProperties, Key, JSX } from 'react';
 import {
   Card,
+  Checkbox,
   ConfigProvider,
   Grid,
   Input,
@@ -74,6 +77,7 @@ import {
 } from '../../api/solicitacoes';
 import { getStatusSummary, reapplyBatch, resyncBatch, type GCalStatusSummary } from '../../api/gcal';
 import { MeetLink } from '../../components/MeetLink';
+import { TEXTO_DA_TAG } from '../../components/textoDaTag';
 import { getGerencias } from '../../api/availability';
 import { useAcesso } from '../../contexts/AcessoContext';
 import ThemeContext from '../../contexts/ThemeContext';
@@ -239,6 +243,7 @@ export default function PreAgendaPage(): JSX.Element {
   const [gerenciaFilter, setGerenciaFilter] = useState<ID | null>(null);
   const [gerencias, setGerencias] = useState<Gerencia[]>([]);
   const [dateRange, setDateRange] = useState<[Dayjs | null, Dayjs | null]>([null, null]);
+  const [soPendentes, setSoPendentes] = useState(false);
 
   const [previewVisible, setPreviewVisible] = useState<boolean>(false);
   const [previewData, setPreviewData] = useState<PreviewDataType | null>(null);
@@ -298,8 +303,8 @@ export default function PreAgendaPage(): JSX.Element {
   // - 429: o polling é pausado pelo tempo do Retry-After (usePolling.pausar).
   // - filtersRef: mantém loadData estável (não recria a cada tecla).
   const seqRef = useRef(0);
-  const filtersRef = useRef({ searchTerm, gerenciaFilter, dateRange });
-  filtersRef.current = { searchTerm, gerenciaFilter, dateRange };
+  const filtersRef = useRef({ searchTerm, gerenciaFilter, dateRange, soPendentes });
+  filtersRef.current = { searchTerm, gerenciaFilter, dateRange, soPendentes };
 
   // RT-02: polling para sync cross-device (#1032; intervalo em constants/timing.ts).
   // immediate:false → a carga inicial é do efeito de filtro (sem carga dupla).
@@ -320,7 +325,7 @@ export default function PreAgendaPage(): JSX.Element {
     try {
       if (!silencioso) setLoading(true);
 
-      const { searchTerm, gerenciaFilter, dateRange } = filtersRef.current;
+      const { searchTerm, gerenciaFilter, dateRange, soPendentes } = filtersRef.current;
       const filters: Record<string, string> = {};
       if (searchTerm) filters['q'] = searchTerm;
       if (gerenciaFilter) filters['gerencia_id'] = String(gerenciaFilter);
@@ -333,7 +338,14 @@ export default function PreAgendaPage(): JSX.Element {
       // conta só aprovados) — mandar `approved` lá zerava os KPIs.
       // `proximidade`: os 100 mais próximos de hoje. Sem ordem, o padrão do servidor (-inicio) trazia os
       // 100 mais distantes no futuro, e os eventos desta semana sumiam (achado do item 36).
-      const listParams = { ...filters, status: 'approved' as const, page_size: PREAGENDA_PAGE_SIZE, ordering: 'proximidade' };
+      // O filtro de pendentes também vai só na lista: o resumo não o conhece.
+      const listParams = {
+        ...filters,
+        ...(soPendentes && { atualizacao_pendente: 'true' as const }),
+        status: 'approved' as const,
+        page_size: PREAGENDA_PAGE_SIZE,
+        ordering: 'proximidade',
+      };
       // Os eventos sem projeto (17/12/2026) não têm fluxo: o servidor os dá numa 3ª consulta, com os mesmos filtros.
       const [superData, naoSuperData, semProjetoData, summaryData] = await Promise.all([
         listSolicitacoes({ ...listParams, flow: 'SUPER' }) as Promise<PaginatedResponse<Solicitacao> | Solicitacao[]>,
@@ -397,7 +409,7 @@ export default function PreAgendaPage(): JSX.Element {
       void loadData();
     }, TIMING.DEBOUNCE_SEARCH_MS);
     return () => clearTimeout(timer);
-  }, [searchTerm, gerenciaFilter, dateRange, loadData]);
+  }, [searchTerm, gerenciaFilter, dateRange, soPendentes, loadData]);
 
   // RT-02: BroadcastChannel for instant cross-tab sync
   useEffect(() => {
@@ -446,14 +458,17 @@ export default function PreAgendaPage(): JSX.Element {
     });
   }, [requireGoogleConnection, handleGoogleError, loadData]);
 
-  const handleResync = useCallback((id: ID): void => {
+  const handleResync = useCallback((record: Solicitacao): void => {
     // Section 4 Epic #459: Use consolidated Google guard
     if (!requireGoogleConnection('reenviar eventos')) return;
+    const pendente = record.atualizacao_pendente === true;
 
     Modal.confirm({
-      title: 'Confirmar Reenvio',
+      title: pendente ? `Atualizar na agenda: ${rotuloDoEvento(record)}?` : 'Confirmar Reenvio',
       icon: <SyncOutlined className="text-yellow-500" />,
-      content: (
+      content: pendente ? (
+        'O evento no Google passa a ter os dados atuais do sistema.'
+      ) : (
         <div>
           <p>Deseja reenviar este evento ao Google Agenda?</p>
           <p className="text-gray-500 text-xs">
@@ -461,13 +476,17 @@ export default function PreAgendaPage(): JSX.Element {
           </p>
         </div>
       ),
-      okText: 'Reenviar',
+      okText: pendente ? 'Atualizar na agenda' : 'Reenviar',
       okType: 'default',
       cancelText: 'Cancelar',
       onOk: async () => {
         try {
-          await resyncSolicitacao(id);
-          message.success('Reenvio solicitado! O evento será atualizado em instantes.');
+          await resyncSolicitacao(record.id);
+          message.success(
+            pendente
+              ? 'Atualização enviada; a agenda muda em alguns segundos.'
+              : 'Reenvio solicitado! O evento será atualizado em instantes.',
+          );
           void loadData();
         } catch (error) {
           // Section 4 Epic #459: Use consolidated error handler
@@ -710,6 +729,9 @@ export default function PreAgendaPage(): JSX.Element {
               <Text type="secondary" className="break-words text-xs">Criado por {record.coordenador_nome}</Text>
             )}
             <Tag color={tag.color} style={{ whiteSpace: 'normal', color: TEXTO_DA_TAG_GCAL[tag.color] }}>{tag.label}</Tag>
+            {record.atualizacao_pendente && (
+              <Tag color="orange" style={{ whiteSpace: 'normal', color: TEXTO_DA_TAG['orange'] }}>Atualização</Tag>
+            )}
             {record.gcal_status === 'ERROR' && record.gcal_last_error && (
               <Text type="danger" style={{ color: COR_DO_MOTIVO_DO_ERRO, fontSize: 12, whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
                 {record.gcal_last_error}
@@ -813,8 +835,13 @@ export default function PreAgendaPage(): JSX.Element {
                 size="small"
                 type="default"
                 icon={<SyncOutlined />}
-                onClick={() => handleResync(record.id)}
-                aria-label="Reenviar evento (forçar atualização)"
+                onClick={() => handleResync(record)}
+                aria-label={
+                  record.atualizacao_pendente
+                    ? `Atualizar na agenda: ${rotuloDoEvento(record)}`
+                    : 'Reenviar evento (forçar atualização)'
+                }
+                title={record.atualizacao_pendente ? 'Atualizar na agenda' : undefined}
                 style={{ color: COR_PENDENTE, borderColor: COR_PENDENTE }}
               />
             )}
@@ -1094,6 +1121,9 @@ export default function PreAgendaPage(): JSX.Element {
                     format="DD/MM/YYYY"
                     placeholder={['Data inicial', 'Data final']}
                   />
+                  <Checkbox checked={soPendentes} onChange={(e) => setSoPendentes(e.target.checked)}>
+                    Só com atualização pendente
+                  </Checkbox>
                 </Space>
               </Space>
             </Card>
@@ -1151,6 +1181,7 @@ export default function PreAgendaPage(): JSX.Element {
                   rowKey="id"
                   rowSelection={rowSelection}
                   nomeDaLinha={rotuloDoEvento}
+                  {...(soPendentes && { locale: { emptyText: 'Nenhum evento com atualização pendente.' } })}
                   erro={erroCarga}
                   onTentarDeNovo={() => { void loadData(); }}
                   pagination={{

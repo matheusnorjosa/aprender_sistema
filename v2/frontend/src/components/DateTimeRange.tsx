@@ -44,6 +44,8 @@ export interface DateTimeRangeProps {
   layout?: 'linha';
   /** Prefixo dos ids (campos e erro), para dois cartões na mesma página não repetirem id. */
   idPrefix?: string;
+  /** Trava só a Data (os horários seguem) e mostra o motivo debaixo dela. */
+  motivoDaDataTravada?: string | undefined;
   /** Marca Data, Início e Fim com o asterisco e `aria-required`, como os campos do Form. */
   obrigatorio?: boolean;
 }
@@ -65,6 +67,7 @@ export default function DateTimeRange({
   erro = null,
   layout,
   idPrefix = '',
+  motivoDaDataTravada,
   obrigatorio = false,
 }: DateTimeRangeProps): JSX.Element {
   const { token } = theme.useToken();
@@ -138,7 +141,13 @@ export default function DateTimeRange({
         placeholder={emLinha ? 'DD/MM/AAAA' : 'Selecione a data'}
         className="w-full mt-2"
         {...marcar(!date)}
+        {...(motivoDaDataTravada && { disabled: true, 'aria-describedby': `${idPrefix}data-travada` })}
       />
+      {motivoDaDataTravada && (
+        <div id={`${idPrefix}data-travada`}>
+          <Text type="secondary">{motivoDaDataTravada}</Text>
+        </div>
+      )}
     </div>
   );
   const campoInicio = (

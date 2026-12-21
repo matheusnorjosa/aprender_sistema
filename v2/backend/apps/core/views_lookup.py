@@ -14,6 +14,8 @@ Retorna: [{id, label, kind, alias?}]
 
 from __future__ import annotations
 
+import re
+from itertools import islice
 from typing import Any
 
 from django.db.models import Q, QuerySet
@@ -55,6 +57,20 @@ _PAPEL_DO_ROLE: dict[str, str] = {
 }
 
 
+def _chave_de_busca(texto: str) -> str:
+    """O texto sem caixa nem acento, só letras e números, um espaço entre as palavras.
+
+    "São Lourenço - MG", "São Lourenço-MG" e "SAO LOURENCO MG" dão "sao lourenco mg". O `icontains` do PostgreSQL não
+    ignora acento e a extensão `unaccent` não está instalada: a busca dos lookups casa em Python, com esta chave nos dois lados.
+    """
+    return " ".join(re.findall(r"[a-z0-9]+", norm_text(texto)))
+
+
+def _casa(busca: str, *textos: str) -> bool:
+    """`busca` (já passada por `_chave_de_busca`) está em algum dos textos. Busca sem letra nem número não casa ninguém."""
+    return bool(busca) and any(busca in _chave_de_busca(texto) for texto in textos)
+
+
 def _projeto_do_parametro(valor: str) -> Projeto | None:
     """`projeto_id` da query (P9-5: o seletor de pessoas do evento é o da gerência do projeto). Inválido → None."""
     try:
@@ -78,6 +94,8 @@ def dedup_by_id(items):
 class MunicipioLookup(APIView):
     """
     GET /api/lookup/municipios/?q=fortaleza
+
+    `q` casa o nome e a UF juntos, sem caixa nem acento ("são lourenço - mg" acha São Lourenço-MG), antes do teto de 50.
 
     Query params adicionais:
     - com_compra=true|false: só municípios com alguma compra válida (regra única em
@@ -158,11 +176,12 @@ class MunicipioLookup(APIView):
             # Retornar municípios (max 100)
             qs = qs.order_by(*ordem)[:100]
         else:
-            # Normalizar query
-            _q_norm = norm_text(q)  # noqa: F841 - reserved for future normalized search
-
-            # Buscar por nome ou UF
-            qs = qs.filter(Q(nome__icontains=q) | Q(uf__icontains=q)).order_by(*ordem)[:50]
+            # Nome e UF juntos ("São Lourenço MG"), sem caixa nem acento, ANTES do teto de 50: casa em Python sobre os
+            # candidatos, na ordem de sempre, e uma consulta a mais traz os escolhidos (com a marca `sem_compra`).
+            busca = _chave_de_busca(q)
+            linhas = qs.order_by(*ordem).values_list("pk", "nome", "uf")
+            achados = list(islice((pk for pk, nome, uf in linhas if _casa(busca, f"{nome} {uf}")), 50))
+            qs = qs.filter(pk__in=achados).order_by(*ordem)
 
         results = []
         for mun in qs:
@@ -180,6 +199,8 @@ class MunicipioLookup(APIView):
 class ProjetoLookup(APIView):
     """
     GET /api/lookup/projetos/?q=acerta
+
+    `q` casa o nome ou o código (e o rótulo dos combos), sem caixa nem acento.
 
     Query params adicionais:
     - com_compra=true|false: esconde o projeto "em espera" (sem compra que o libere em município
@@ -249,19 +270,18 @@ class ProjetoLookup(APIView):
         qs = scope_projetos_por_gerencia(qs, request.user)
         qs = qs.distinct()
 
+        busca = _chave_de_busca(q)
         combos: list[tuple[Projeto, Projeto]] = []
         if request.GET.get("para_criacao", "false").lower() in {"1", "true", "t", "yes", "y"}:
             # Antes da busca `q` e do teto: o combo só existe quando os dois passaram pelos filtros acima.
             qs = qs.exclude(pk__in=[pk for pk, nome in qs.values_list("pk", "nome") if eh_combinado_antigo(nome)])
             combos = combos_entre(qs)
             if q:
-                combos = [(a, b) for a, b in combos if q.casefold() in f"{a.nome} + {b.nome}".casefold()]
+                combos = [(a, b) for a, b in combos if _casa(busca, f"{a.nome} + {b.nome}")]
 
-        # A busca `q` filtra ao digitar. Ordem e teto de 200 ficam abaixo, em Python: com os kits fora, o catálogo
-        # de projetos-evento cabe na lista, e o banco não ordena como o dicionário.
-        if q:
-            _q_norm = norm_text(q)  # noqa: F841 - reserved for future normalized search
-            qs = qs.filter(Q(nome__icontains=q) | Q(codigo__icontains=q))
+        # A busca `q` filtra ao digitar (nome ou código, sem caixa nem acento). Ordem e teto de 200 ficam abaixo, em
+        # Python: com os kits fora, o catálogo de projetos-evento cabe na lista, e o banco não ordena como o dicionário.
+        projetos = [proj for proj in qs if _casa(busca, proj.nome, proj.codigo)] if q else list(qs)
 
         coordena = EquipeGerencia.gerencias_com_papel(request.user, {"COORDENADOR"})
         coordena_em_qualquer = bool(coordena) and user_is_solicitacao_global(request.user)
@@ -289,7 +309,7 @@ class ProjetoLookup(APIView):
                 combos, key=lambda par: (norm_text(f"{par[0].nome} + {par[1].nome}"), par[0].pk, par[1].pk)
             )
         ]
-        results += [item(proj) for proj in sorted(qs, key=lambda p: (norm_text(p.nome), p.pk))[:200]]
+        results += [item(proj) for proj in sorted(projetos, key=lambda p: (norm_text(p.nome), p.pk))[:200]]
 
         return Response(dedup_by_id(results))
 
@@ -311,13 +331,13 @@ class TipoEventoLookup(APIView):
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         q = request.GET.get("q", "").strip()
 
-        if not q:
-            qs = TipoEvento.objects.all().order_by("nome")[:50]
-        else:
-            qs = TipoEvento.objects.filter(nome__icontains=q)[:50]
+        tipos = TipoEvento.objects.order_by("nome")
+        if q:  # sem caixa nem acento, antes do teto de 50 (são poucos tipos)
+            busca = _chave_de_busca(q)
+            tipos = [tipo for tipo in tipos if _casa(busca, tipo.nome)]
 
         results = []
-        for tipo in qs:
+        for tipo in tipos[:50]:
             results.append(
                 {
                     "id": tipo.id,

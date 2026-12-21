@@ -518,6 +518,7 @@ class TestApoioECoordenadorDecisaoDe21Dez:
         inativo.save()
         casos = {
             "inexistente": 99999999,
+            "sem_vinculo_nenhum": UsuarioFactory().id,
             "formador_de_outro_setor": _pessoa("FORMADOR", outra_gerencia).id,
             "coordenador_de_outro_setor": _pessoa("COORDENADOR", outra_gerencia).id,
             "gerente_puro": _pessoa("GERENTE", gerencia).id,
@@ -549,27 +550,29 @@ class TestApoioECoordenadorDecisaoDe21Dez:
         coordenador = _pessoa("COORDENADOR", gerencia)
         assert _cliente(de_fora).post(URL, _payload(coordenador.id), format="json").status_code == 403
 
+    @pytest.mark.parametrize("quem", ["apoio", "coordenadora", "gerente"])
     @pytest.mark.parametrize("papel_do_dono", ["FORMADOR", "COORDENADOR"])
-    def test_apoio_edita_e_apaga_bloqueio_de_formador_e_de_coordenador_do_setor_e_audita(
-        self, papel_do_dono, apoio, gerencia
+    def test_quem_delega_edita_e_apaga_bloqueio_de_formador_e_de_coordenador_do_setor_e_audita(
+        self, quem, papel_do_dono, gerencia, request
     ):
+        ator = request.getfixturevalue(quem)
         dono = _pessoa(papel_do_dono, gerencia)
         bloco = _bloqueio(dono, created_by=dono)
         assert _barra(dono, bloco)
-        cliente = _cliente(apoio)
+        cliente = _cliente(ator)
 
         editado = cliente.patch(f"{URL}{bloco.id}/", {"motivo": "Ajustado"}, format="json")
         assert editado.status_code == 200, editado.data
         bloco.refresh_from_db()
         assert (bloco.motivo, bloco.usuario_id) == ("Ajustado", dono.id)
         log = AuditLog.objects.get(action=AuditLog.Action.DELEGATE_BLOCK_UPDATE)
-        assert (log.usuario_id, log.details["target_user_id"], log.details["block_id"]) == (apoio.id, dono.id, bloco.id)
+        assert (log.usuario_id, log.details["target_user_id"], log.details["block_id"]) == (ator.id, dono.id, bloco.id)
 
         assert cliente.delete(f"{URL}{bloco.id}/").status_code == 204
         assert not AvailabilityBlock.objects.filter(pk=bloco.pk).exists()
         assert check_conflicts_uncached(usuario=dono, inicio=bloco.inicio, fim=bloco.fim).ok
         log = AuditLog.objects.get(action=AuditLog.Action.DELEGATE_BLOCK_DELETE)
-        assert (log.usuario_id, log.details["target_user_id"]) == (apoio.id, dono.id)
+        assert (log.usuario_id, log.details["target_user_id"]) == (ator.id, dono.id)
 
     def test_coordenadora_edita_e_apaga_bloqueio_da_colega_coordenadora(self, coordenadora, gerencia):
         colega = _pessoa("COORDENADOR", gerencia)

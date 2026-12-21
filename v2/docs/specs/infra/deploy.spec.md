@@ -58,7 +58,7 @@ auto-load), `docker-compose.staging-gate.yml` (gate), `docker-compose.observabil
 > cutover (#1515) e o job `deploy` foi **deletado** na Fase 4 (#1516). O texto abaixo é o fluxo atual.
 
 **Merge na `main` NÃO deploya.** Ele dispara `deploy.yaml` (hoje *"Build, sign and release"*), que faz
-build → scan → push no Docker Hub → **assina** as imagens (cosign keyless + provenance SLSA) → cria a tag
+build → scan (Trivy) → smoke das imagens (action `smoke-producao`; se falhar, a tag não nasce) → push no Docker Hub → **assina** as imagens (cosign keyless + provenance SLSA) → cria a tag
 imutável `vYYYY.MM.DD-<sha7>` e o GitHub Release (criado com `--latest=false`: build não é produção). Fim.
 Merge só de docs ou de instruções de agente (`**/*.md`, `docs/`, `v2/docs/`, `.claude/`, `.agents/`,
 `mkdocs.yml`) não dispara o `deploy.yaml` nem a CI noturna (`paths-ignore`, a mesma lista nos dois; Plano 25):
@@ -67,8 +67,8 @@ não há tag nova, e a anterior continua a promovível.
 Produção muda em **dois passos deliberados**:
 
 1. **`promote.yml`** (`workflow_dispatch`, gated no GitHub Environment `production` com *required reviewer*):
-   **exige** que o commit da release tenha execução verde da CI noturna (`ci-noturna.yml`: Vitest completo e
-   checklist; dispensado só para release que já esteve em produção, por repromoção ou rollback — para um commit
+   **exige** que o commit da release tenha execução verde da CI noturna (`ci-noturna.yml`: Vitest completo com a
+   junção, checklist, backend completo com o piso de 85% e o mapa do testmon; dispensado só para release que já esteve em produção, por repromoção ou rollback — para um commit
    que a noturna ainda não viu, como um que acabou de entrar, espere a execução que o merge dispara, ~1 h, ou rode `gh workflow run ci-noturna.yml --ref <tag>`), resolve tag→digest,
    **exige** que as imagens estejam assinadas, monta o `production.json` (release, digests,
    `sequence` monotônica, `expires_at`) e o **assina** (`cosign sign-blob`, identidade OIDC do próprio workflow).

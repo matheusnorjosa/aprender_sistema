@@ -31,6 +31,8 @@ import sys
 
 import pytest
 
+from apps.core.tests.repo_git import commita, cria_repo, escreve
+
 # parents[0]=tests, [1]=core, [2]=apps, [3]=backend root (local: v2/backend, container: /app)
 BACKEND_ROOT = pathlib.Path(__file__).resolve().parents[3]
 SCRIPT = BACKEND_ROOT / "scripts" / "check_agent_instructions.py"
@@ -50,10 +52,6 @@ def _escreve(base: pathlib.Path, nome: str, conteudo: str) -> pathlib.Path:
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(conteudo, encoding="utf-8")
     return p
-
-
-def test_script_existe():
-    assert SCRIPT.exists(), f"check_agent_instructions.py nao encontrado em {SCRIPT}"
 
 
 def test_baseline_limpo_passa(tmp_path):
@@ -76,13 +74,15 @@ def test_baseline_limpo_passa(tmp_path):
 def test_caminho_de_maquina_reprova(tmp_path, caminho):
     _escreve(tmp_path, "hooks/h.md", f"Rode `py -3 {caminho}/hooks/x.py`\n")
     r = _run(tmp_path)
-    assert r.returncode != 0, f"caminho de maquina passou despercebido: {caminho}"
+    assert r.returncode == 1, f"caminho de maquina passou despercebido: {caminho}"
+    assert "hooks/h.md:1" in r.stdout.replace("\\", "/"), r.stdout + r.stderr
 
 
 def test_credencial_em_dsn_reprova(tmp_path):
     _escreve(tmp_path, "settings.json", '{"env": {"DSN": "postgresql://aprender:aprender@localhost:5432/db"}}\n')
     r = _run(tmp_path)
-    assert r.returncode != 0, "DSN com credencial passou"
+    assert r.returncode == 1, "DSN com credencial passou"
+    assert "settings.json:1" in r.stdout, r.stdout + r.stderr
 
 
 @pytest.mark.parametrize(
@@ -97,7 +97,8 @@ def test_credencial_em_dsn_reprova(tmp_path):
 def test_token_conhecido_reprova(tmp_path, token):
     _escreve(tmp_path, "commands/c.md", f"Use o token {token} para autenticar.\n")
     r = _run(tmp_path)
-    assert r.returncode != 0, f"token passou despercebido: {token[:12]}..."
+    assert r.returncode == 1, f"token passou despercebido: {token[:12]}..."
+    assert "commands/c.md:1" in r.stdout.replace("\\", "/"), r.stdout + r.stderr
 
 
 @pytest.mark.parametrize("variavel", ["$CLAUDE_PROJECT_DIR", "$HOME", "${HOME}"])
@@ -135,3 +136,45 @@ def test_diretorio_inexistente_falha_explicito(tmp_path):
     r = _run(tmp_path / "nao-existe")
     assert r.returncode != 0
     assert "nao encontrado" in (r.stdout + r.stderr).lower()
+
+
+# --tracked-only e o modo que a CI usa (pr-guardrails.yml): so os arquivos que o git rastreia.
+def _run_rastreados(raiz: pathlib.Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(SCRIPT), "--tracked-only", ".claude"],
+        cwd=raiz,
+        capture_output=True,
+        text=True,
+        check=False,
+        encoding="utf-8",
+    )
+
+
+def test_tracked_only_reprova_arquivo_rastreado_sujo(tmp_path):
+    raiz = cria_repo(tmp_path)
+    escreve(raiz, ".claude/hooks/h.md", "rode /home/alguem/x.py aqui\n")
+    commita(raiz, "docs: hook")
+    r = _run_rastreados(raiz)
+    assert r.returncode == 1, f"arquivo rastreado sujo passou:\n{r.stdout}\n{r.stderr}"
+    assert ".claude/hooks/h.md:1" in r.stdout, r.stdout
+
+
+def test_tracked_only_ignora_arquivo_fora_do_git(tmp_path):
+    raiz = cria_repo(tmp_path)
+    escreve(raiz, ".claude/hooks/ok.md", "# nada aqui\n")
+    commita(raiz, "docs: hook")
+    escreve(raiz, ".claude/settings.local.json", '{"x": "/home/alguem/x.py"}\n')
+    r = _run_rastreados(raiz)
+    assert r.returncode == 0, f"arquivo fora do git foi varrido:\n{r.stdout}\n{r.stderr}"
+    assert "OK 1 arquivo(s) varrido(s)" in r.stdout, r.stdout
+
+
+def test_tracked_only_sem_arquivo_rastreado_reprova(tmp_path):
+    """Filtro que nao acha nada deixaria o gate cego e verde."""
+    raiz = cria_repo(tmp_path)
+    escreve(raiz, "README.md", "# repo\n")
+    commita(raiz, "docs: readme")
+    escreve(raiz, ".claude/hooks/h.md", "# fora do git\n")
+    r = _run_rastreados(raiz)
+    assert r.returncode == 1, f"nada varrido e o gate passou:\n{r.stdout}\n{r.stderr}"
+    assert "nenhum arquivo rastreado" in r.stderr

@@ -65,11 +65,6 @@ def _run(raiz: pathlib.Path):
     )
 
 
-def test_script_existe():
-    script = _script()
-    assert script.exists(), f"check_doc_links.py nao encontrado em {script}"
-
-
 def test_baseline_limpo_passa(tmp_path):
     _monta(tmp_path, {"docs/a.md": "# A\n\n[b](b.md)\n", "docs/b.md": "# B\n"})
     r = _run(tmp_path)

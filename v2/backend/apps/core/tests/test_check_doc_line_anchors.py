@@ -76,10 +76,6 @@ def _run(raiz: pathlib.Path):
     )
 
 
-def test_script_existe():
-    assert SCRIPT.exists(), f"check_doc_line_anchors.py nao encontrado em {SCRIPT}"
-
-
 def test_corpus_limpo_passa(tmp_path):
     """Sem isto o gate nasce vermelho e alguem o desliga."""
     _spec(

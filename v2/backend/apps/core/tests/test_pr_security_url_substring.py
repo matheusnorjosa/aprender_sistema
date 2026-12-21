@@ -12,6 +12,7 @@ teste, trocando ``"meet.google.com" in url`` por ``urlparse(url).hostname == "me
 from __future__ import annotations
 
 import importlib.util
+import os
 from pathlib import Path
 
 import pytest
@@ -43,6 +44,10 @@ def _load_validate_oauth_config():
 
 _module = _load_validate_oauth_config()
 if _module is None:
+    # Na CI o checkout tem v2/infra: a ausência é defeito (o script mudou de lugar ou sumiu), e pular aqui
+    # deixava o módulo inteiro verde sem rodar nada. Só o container de dev, que monta só v2/backend, pula.
+    if os.environ.get("CI") or os.environ.get("GITHUB_ACTIONS"):
+        pytest.fail("validate_oauth_config.py não encontrado; na CI ele tem de existir", pytrace=False)
     pytest.skip(
         "validate_oauth_config.py indisponível (v2/infra não montado neste ambiente)",
         allow_module_level=True,

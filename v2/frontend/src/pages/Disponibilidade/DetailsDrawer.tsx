@@ -5,7 +5,7 @@
  * - dia (clique num código): um cartão por item do `details_index` da célula: evento,
  *   deslocamento ou bloqueio. Do bloqueio, só o tipo e o período: o motivo pode ser pessoal, e o
  *   servidor nem o manda. Item sem `tipo_item` (formato antigo) é evento.
- * - pessoa (clique no nome): CH do mês e do ano, posição no mês e as listas de eventos e de
+ * - pessoa (clique no nome): CH do mês e do ano e as listas de eventos e de
  *   deslocamentos do mês, juntadas de todas as células da linha, sem repetir o mesmo id.
  *
  * Sem rolagem horizontal (C4): cada item é um cartão (lista), não uma tabela, e texto longo
@@ -31,7 +31,6 @@ export interface PersonType {
   email?: string | null;
   ch_month?: number;
   ch_year?: number;
-  position_month?: number | string;
 }
 
 /** Evento do dia (sem `tipo_item` no formato antigo). */
@@ -325,7 +324,7 @@ export default function DetailsDrawer({ open, onClose, person, day, details, mod
 
         {/* Métricas */}
         <div className="px-3 py-2 sm:p-4 border-b bg-gray-50">
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 gap-2">
             <div className="text-center">
               <div className="text-lg sm:text-2xl font-bold text-blue-600">
                 {formatarHoras(person.ch_month ?? 0)}
@@ -337,12 +336,6 @@ export default function DetailsDrawer({ open, onClose, person, day, details, mod
                 {formatarHoras(person.ch_year ?? 0)}
               </div>
               <div className="text-xs text-gray-600">CH Ano</div>
-            </div>
-            <div className="text-center">
-              <div className="text-lg sm:text-2xl font-bold text-purple-600">
-                {person.position_month ?? '-'}
-              </div>
-              <div className="text-xs text-gray-600">Posição no mês</div>
             </div>
           </div>
         </div>

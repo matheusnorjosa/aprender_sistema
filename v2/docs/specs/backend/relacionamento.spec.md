@@ -1,7 +1,7 @@
 ---
 title: Relacionamento (demandas dos municípios e categorias)
 status: canonical
-last_verified: 2026-12-20
+last_verified: 2026-12-21
 sources_of_truth:
   - v2/backend/apps/core/models/relacionamento.py
   - v2/backend/apps/core/serializers/relacionamento.py
@@ -55,7 +55,8 @@ interna das demandas.
 | POST `/api/relacionamento/demandas/{id}/encaminhamentos/` `{texto}` | escrita | responde o encaminhamento criado |
 | GET `/api/relacionamento/demandas/resumo/` | leitura | `em_aberto`, `prazo_vencido`, `insatisfacoes_em_aberto`, `concluidas_30_dias` |
 | GET `/api/relacionamento/demandas/relatorio/?mes=AAAA-MM` | leitura | o relatório mensal (seção abaixo); `mes` é obrigatório |
-| GET `/api/relacionamento/municipios/{id}/` | leitura | o histórico do município (seção abaixo); não há lista nem escrita |
+| GET `/api/relacionamento/municipios/` | leitura | os municípios da busca, `[{id, nome, uf}]` em ordem de nome, sem paginação: só os que têm compra válida (ativa e com quantidade, a regra de `municipios_liberados`) ou alguma demanda; o inativo também entra (Matheus, 21/12/2026). Uma consulta |
+| GET `/api/relacionamento/municipios/{id}/` | leitura | o histórico do município (seção abaixo); não há escrita |
 | GET `/api/relacionamento/categorias/` | leitura | paginada, ordem alfabética, com `total_demandas` |
 | POST `/api/relacionamento/categorias/`, PATCH `/api/relacionamento/categorias/{id}/` `{nome, ativa}` | escrita | |
 

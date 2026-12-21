@@ -284,6 +284,7 @@ export function subirServidor({
       const results = lista.map(({ encaminhamentos: _linha, ...resto }) => resto);
       return HttpResponse.json({ count: lista.length, next: null, previous: null, results });
     }),
+    http.get(URL_MUNICIPIOS, () => HttpResponse.json(MUNICIPIOS)),
     http.get(`${URL_MUNICIPIOS}:id/`, async ({ request, params }) => {
       await anotar(request);
       const historico = estado.historicos[Number(params['id'])];

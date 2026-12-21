@@ -60,7 +60,7 @@ describe('DetailsDrawer', () => {
  * bloqueio pode ser pessoal: nunca aparece (o servidor nem manda; a tela também não mostra).
  */
 describe('DetailsDrawer — modo dia, por tipo de item', () => {
-  const pessoa = { id: 1, name: 'Maria', ch_month: 4.5, ch_year: 12, position_month: 2 };
+  const pessoa = { id: 1, name: 'Maria', ch_month: 4.5, ch_year: 12 };
 
   test('deslocamento: origem → destino, a data e o meio de transporte', () => {
     render(
@@ -146,12 +146,21 @@ describe('DetailsDrawer — modo dia, por tipo de item', () => {
     expect(within(evento).getByText('15/10/2025')).toBeInTheDocument();
     expect(within(bloqueio).getByText('Bloqueio total')).toBeInTheDocument();
   });
+
+  test('os números do topo são só CH Mês e CH Ano, sem posição de pessoa', () => {
+    render(<DetailsDrawer open onClose={vi.fn()} person={pessoa} day={3} details={[]} />);
+
+    expect(screen.getByText('4,5h')).toBeInTheDocument();
+    expect(screen.getByText('12h')).toBeInTheDocument();
+    expect(screen.queryByText(/posição/i)).not.toBeInTheDocument();
+    expect(screen.getByText('CH Ano').parentElement?.parentElement?.children).toHaveLength(2);
+  });
 });
 
 describe('DetailsDrawer — modo pessoa (o mês dela)', () => {
-  const pessoa = { id: 1, name: 'Maria', ch_month: 4.5, ch_year: 12, position_month: 2 };
+  const pessoa = { id: 1, name: 'Maria', ch_month: 4.5, ch_year: 12 };
 
-  test('CH do mês e do ano no formato brasileiro, posição no mês e as listas do mês, sem repetir id', () => {
+  test('CH do mês e do ano no formato brasileiro e as listas do mês, sem repetir id', () => {
     render(
       <DetailsDrawer
         open
@@ -174,7 +183,11 @@ describe('DetailsDrawer — modo pessoa (o mês dela)', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Mês de Maria' })).toBeInTheDocument();
     expect(screen.getByText('4,5h')).toBeInTheDocument();
     expect(screen.getByText('12h')).toBeInTheDocument();
-    expect(screen.getByText('Posição no mês')).toBeInTheDocument();
+    expect(screen.getByText('CH Mês')).toBeInTheDocument();
+    expect(screen.getByText('CH Ano')).toBeInTheDocument();
+    // Não trabalhamos com ranking de pessoas: só as duas colunas de CH, nada de posição.
+    expect(screen.queryByText(/posição/i)).not.toBeInTheDocument();
+    expect(screen.getByText('CH Mês').parentElement?.parentElement?.children).toHaveLength(2);
 
     const eventos = within(screen.getByRole('region', { name: 'Eventos do mês' })).getAllByRole('listitem');
     expect(eventos).toHaveLength(2);

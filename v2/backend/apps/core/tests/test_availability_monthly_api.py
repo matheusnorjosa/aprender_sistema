@@ -4,7 +4,7 @@ Testes integrados para API /availability/monthly.
 Valida:
 - Códigos E/2/P/T/X por dia/pessoa
 - CH mês/ano corretos (horas decimais)
-- Ranking denso por mês
+- Sem ranking de pessoas (o produto não trabalha com posição no mês)
 - Cache Redis 5 minutos
 - Details_index para toda célula com código
 """
@@ -278,16 +278,12 @@ def test_monthly_availability_codes(api_client, user_auth, setup_data):
     assert detail["tipo_item"] == "evento"
 
 
-def test_monthly_availability_ch_and_ranking(api_client, user_auth, setup_data):
+def test_monthly_availability_ch_sem_ranking(api_client, user_auth, setup_data):
     """
-    Testa CH mês/ano e ranking denso.
+    Testa CH mês/ano e que a resposta NÃO traz ranking de pessoas (`position_month`).
 
     Ana: 4h (dia 3) + 2h + 2h (dia 8) + 4h (dia 20) = 12h mês
     Bruno: 4h (dia 1) = 4h mês
-
-    Ranking denso:
-    - Ana: 12h → posição 1
-    - Bruno: 4h → posição 2
     """
     api_client.force_authenticate(user=user_auth)
 
@@ -310,13 +306,15 @@ def test_monthly_availability_ch_and_ranking(api_client, user_auth, setup_data):
     assert ana_data["email"] == "ana@example.com"
     assert bruno_data["email"] == "bruno@example.com"
 
-    # Validar CH mês
+    # Validar CH mês e ano (os eventos são todos de outubro de 2025)
     assert ana_data["ch_month"] == 12.0
     assert bruno_data["ch_month"] == 4.0
+    assert ana_data["ch_year"] == 12.0
+    assert bruno_data["ch_year"] == 4.0
 
-    # Validar ranking denso
-    assert ana_data["position_month"] == 1
-    assert bruno_data["position_month"] == 2
+    # Sem ranking: a pessoa traz só estes campos
+    for pessoa in people:
+        assert set(pessoa) == {"id", "name", "email", "ch_month", "ch_year"}
 
 
 def test_monthly_availability_cache(api_client, user_auth, setup_data):
@@ -409,9 +407,9 @@ def test_f8_chave_nao_colide_por_dois_pontos_nem_por_setor_ausente():
 
 
 def test_grade_guardada_na_chave_antiga_nao_e_lida(api_client, user_auth):
-    """A grade guardada antes do deploy não pode ser servida por até 5 min. Hoje (14/12/2026) a
-    chave antiga é a v11, sem a marca do evento pendente na Superintendência (a v10 saiu antes: sem o Gerente/Apoio
-    formador nos Coordenadores da Superintendência)."""
+    """A grade guardada antes do deploy não pode ser servida por até 5 min. Hoje (21/12/2026) a
+    chave antiga é a v12, que ainda leva a posição no mês de cada pessoa (a v11 saiu antes: sem a marca do evento
+    pendente na Superintendência; a v10, sem o Gerente/Apoio formador nos Coordenadores da Superintendência)."""
     from unittest.mock import patch
 
     api_client.force_authenticate(user=user_auth)
@@ -419,7 +417,7 @@ def test_grade_guardada_na_chave_antiga_nao_e_lida(api_client, user_auth):
 
     def get_com_chave_antiga_povoada(key, *args, **kwargs):
         lidas.append(key)
-        return {"grade": "ANTIGA"} if key.startswith(("monthly:v10:", "monthly:v11:")) else None
+        return {"grade": "ANTIGA"} if key.startswith(("monthly:v10:", "monthly:v11:", "monthly:v12:")) else None
 
     with patch("apps.core.views_availability_monthly.cache") as cache_mock:
         cache_mock.get.side_effect = get_com_chave_antiga_povoada
@@ -427,7 +425,7 @@ def test_grade_guardada_na_chave_antiga_nao_e_lida(api_client, user_auth):
 
     assert resposta.status_code == 200
     assert resposta.json() != {"grade": "ANTIGA"}
-    assert lidas and not any(key.startswith(("monthly:v10:", "monthly:v11:")) for key in lidas)
+    assert lidas and not any(key.startswith(("monthly:v10:", "monthly:v11:", "monthly:v12:")) for key in lidas)
 
 
 def test_item38_bloqueio_de_ana_aparece_e_some_na_hora_na_grade_vista_por_outra_pessoa(user_auth, setup_data):

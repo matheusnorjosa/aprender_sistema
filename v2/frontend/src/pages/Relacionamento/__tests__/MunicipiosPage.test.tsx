@@ -12,7 +12,7 @@ import MunicipiosPage from '../MunicipiosPage';
 import { ComAcesso } from '../../../test/comAcesso';
 import { apiUrl } from '../../../test/mocks/handlers';
 import { server } from '../../../test/mocks/server';
-import { subirServidor } from './cenario';
+import { MUNICIPIOS, URL_MUNICIPIOS, subirServidor } from './cenario';
 
 function montar(): void {
   render(
@@ -41,11 +41,25 @@ describe('MunicipiosPage', () => {
     expect(await screen.findByText('Histórico do município')).toBeInTheDocument();
   });
 
+  test('só oferece os municípios que o Relacionamento devolve (com compra ou demanda), não o cadastro inteiro', async () => {
+    const user = userEvent.setup();
+    subirServidor();
+    server.use(
+      http.get(URL_MUNICIPIOS, () => HttpResponse.json([MUNICIPIOS[1]])),
+      http.get(apiUrl('/options/municipios/'), () => HttpResponse.json(MUNICIPIOS)),
+    );
+    montar();
+
+    await user.click(screen.getByRole('combobox', { name: 'Município' }));
+    expect(await screen.findByTitle('Itagi · BA')).toBeInTheDocument();
+    expect(screen.queryByTitle('Sobral · CE')).not.toBeInTheDocument();
+  });
+
   test('erro ao carregar os municípios: o motivo e "Tentar de novo"', async () => {
     const user = userEvent.setup();
     subirServidor();
     server.use(
-      http.get(apiUrl('/options/municipios/'), () => HttpResponse.json({ detail: 'Falha simulada.' }, { status: 500 }), {
+      http.get(URL_MUNICIPIOS, () => HttpResponse.json({ detail: 'Falha simulada.' }, { status: 500 }), {
         once: true,
       }),
     );

@@ -153,7 +153,7 @@ export default function Disponibilidade(): JSX.Element {
                       aria-describedby="bloqueio-alvo-ajuda"
                       allowClear
                       showSearch
-                      placeholder="Minha própria agenda"
+                      placeholder={`Buscar ${rotulo.toLowerCase()}`}
                       style={{ width: '100%' }}
                       optionFilterProp="label"
                       value={escolha?.papel === papel ? escolha.id : undefined}

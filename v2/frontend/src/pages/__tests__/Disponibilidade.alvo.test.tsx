@@ -173,6 +173,18 @@ describe('Disponibilidade — quem será bloqueado', { timeout: 20000 }, () => {
     expect(createBlockMock.mock.calls[0]![0]).not.toHaveProperty('usuario_id');
   });
 
+  test('o campo vazio não diz "minha própria agenda" quando o outro tem alguém escolhido', async () => {
+    listasDeAlvos([ANA], [CAIO]);
+    const user = userEvent.setup();
+    render(<Disponibilidade />);
+
+    await escolher(user, 'Formador', 'Ana Formadora');
+
+    await screen.findByText('Bloqueios de Ana Formadora');
+    expect(screen.getByText('Buscar coordenador')).toBeInTheDocument();
+    expect(screen.queryByText('Minha própria agenda')).not.toBeInTheDocument();
+  });
+
   test('só aparece o campo que tem gente para escolher', async () => {
     listasDeAlvos([ANA], []);
     render(<Disponibilidade />);

@@ -313,7 +313,7 @@ export function acompanhaAoMudarFormadores(dados: ParaFormadorOpcional, novos: r
 
 /** A ajuda do campo Formadores onde ele é opcional e está vazio (descrição acessível do campo); null nos demais casos. */
 export const AJUDA_SEM_FORMADOR = 'Opcional neste evento. Sem formador, o coordenador acompanha e a agenda dele é conferida.';
-export const AJUDA_SEM_FORMADOR_NEM_COORDENADOR = 'Opcional neste evento. Sem formador e sem o coordenador, nenhuma agenda é conferida.';
+export const AJUDA_SEM_FORMADOR_NEM_COORDENADOR = 'Opcional neste evento. Sem formador e sem o coordenador responsável acompanhando, a agenda dele não é conferida.';
 /** O texto da ajuda dos Formadores; null com formador ou onde ele é obrigatório. */
 export function ajudaDosFormadoresDo(dados: ParaFormadorOpcional): string | null {
   if (!formadorOpcionalDo(dados) || dados.formadores.length > 0) return null;

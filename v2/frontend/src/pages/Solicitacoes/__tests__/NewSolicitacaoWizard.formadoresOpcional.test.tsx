@@ -74,6 +74,7 @@ vi.mock('../../../components/CoordenadoresPicker', () => ({
   default: () => <span data-testid="cb-responsavel" />,
 }));
 
+// O `label` do lookup de projetos e de tipos é o nome puro (`views_lookup.py`): a regra compara esse nome.
 let projetoEscolhido: Record<string, unknown> = {};
 let tipoEscolhido: Record<string, unknown> = {};
 
@@ -114,6 +115,7 @@ function MockComboBox({
 vi.mock('../../../components/ComboBox', () => ({ default: MockComboBox }));
 
 import NewSolicitacaoWizard from '../NewSolicitacaoWizard';
+import { AJUDA_SEM_FORMADOR_NEM_COORDENADOR } from '../evento';
 
 const COORDENADORA = {
   id: 1,
@@ -328,6 +330,8 @@ describe('NewSolicitacaoWizard — Formadores opcional (21/12/2026)', { timeout:
     await waitFor(() => expect(resposta('Sim')).toBeChecked());
     fireEvent.click(resposta('Não'));
     expect(resposta('Não')).toBeChecked();
+    // A ajuda deixa de dizer que o coordenador acompanha.
+    expect(screen.getByTestId('pick-formador')).toHaveAccessibleDescription(AJUDA_SEM_FORMADOR_NEM_COORDENADOR);
     fireEvent.click(criar());
     await waitFor(() => expect(createSolicitacoesEmLoteMock).toHaveBeenCalled());
     expect(createSolicitacoesEmLoteMock.mock.calls[0][0][0].coordenador_acompanha).toBe(false);

@@ -25,6 +25,7 @@ from django.db.models.functions import Coalesce, Greatest
 from django.utils.dateparse import parse_date
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
 from rest_framework.filters import OrderingFilter, SearchFilter
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -40,6 +41,7 @@ from apps.core.models import (
     DATCompra,
     DATCoordenador,
     MunicipioReferencia,
+    Projeto,
     Solicitacao,
 )
 from apps.core.permissions import HasPerm
@@ -59,7 +61,7 @@ from apps.core.serializers import (
 )
 from apps.core.services.availability_service import cancelado_confirmado_q
 from apps.core.services.compra_elegibilidade import COMBOS
-from apps.core.services.dat_codigos import recompute_registros
+from apps.core.services.dat_codigos import garantir_registro, recompute_registros, tipo_de_compra_sugerido
 from apps.core.services.solicitacao_projetos import q_tem_projeto
 from apps.core.views.mixins import LockOnWriteMixin
 
@@ -353,6 +355,22 @@ class DATCompraFilter(filters.FilterSet):
         ]
 
 
+def _grava_trilha(usuario: Any, acao: Any, compra: Any, registro_criado_id: int | None = None) -> None:
+    """AuditLog da compra criada/apagada pela tela, só com ids e números (LGPD: sem nome, CPF ou e-mail)."""
+    details: dict[str, Any] = {
+        "dat_compra_id": compra.id,
+        "origem": "tela_compras",
+        "municipio_id": compra.municipio_id,
+        "projeto_id": compra.projeto_id,
+        "quantidade": compra.quantidade,
+        "tipo": compra.tipo,
+        "conta_para_codigos": compra.conta_para_codigos,
+    }
+    if registro_criado_id is not None:
+        details["registro_criado_id"] = registro_criado_id
+    AuditLog.objects.create(usuario=usuario, action=acao, model_name="DATCompra", details=details)
+
+
 class DATCompraViewSet(LockOnWriteMixin, viewsets.ModelViewSet):
     """
     ViewSet para CRUD de Compras DAT.
@@ -408,38 +426,64 @@ class DATCompraViewSet(LockOnWriteMixin, viewsets.ModelViewSet):
         return [CanViewComprasStats()]
 
     def perform_create(self, serializer: Any) -> None:
-        """Set created_by e recalcula nr_codigos do par (município, projeto).
+        """Set created_by, cria o registro de chaves que falta e recalcula nr_codigos do par.
 
-        Mutação + recompute no mesmo `atomic()`: se o recompute do valor derivado
-        (`DATRegistro.nr_codigos`) falhar, a Compra não fica persistida sem o
-        recompute (ATOMIC_REQUESTS=False → a request não é atômica por si).
+        Mutação + registro + recompute + trilha no mesmo `atomic()`: se o recompute do valor derivado
+        (`DATRegistro.nr_codigos`) falhar, a Compra não fica persistida sem o recompute
+        (ATOMIC_REQUESTS=False → a request não é atômica por si).
         """
         with transaction.atomic():
             serializer.save(created_by=self.request.user)
             c = serializer.instance
+            registro = garantir_registro(c, self.request.user)
             recompute_registros(c.municipio_id, c.projeto_id)
+            _grava_trilha(
+                self.request.user,
+                AuditLog.Action.CREATE,
+                c,
+                registro_criado_id=registro.id if registro else None,
+            )
 
     def perform_update(self, serializer: Any) -> None:
         """Set updated_by e recalcula nr_codigos (par novo e, se mudou, o antigo).
 
-        DEF-02: o lado do kit (`tipo`) muda o nr_codigos; a troca fica no AuditLog (de/para).
+        DEF-02: o lado do kit (`tipo`) e a marca `conta_para_codigos` mudam o nr_codigos; cada troca fica no
+        AuditLog (de/para).
+        A compra que passa para um par sem registro cria o registro dele (marcado).
         """
         with transaction.atomic():
             old_pair = (serializer.instance.municipio_id, serializer.instance.projeto_id)
-            old_tipo = serializer.instance.tipo
+            campos = ("tipo", "conta_para_codigos")
+            antes = {campo: getattr(serializer.instance, campo) for campo in campos}
             serializer.save(updated_by=self.request.user)
             c = serializer.instance
-            if c.tipo != old_tipo:
+            for campo, de in antes.items():
+                if getattr(c, campo) != de:
+                    AuditLog.objects.create(
+                        usuario=self.request.user,
+                        action=AuditLog.Action.UPDATE,
+                        model_name="DATCompra",
+                        details={
+                            "dat_compra_id": c.id,
+                            "origem": "tela_compras",
+                            "campo": campo,
+                            "de": de,
+                            "para": getattr(c, campo),
+                        },
+                    )
+            registro = garantir_registro(c, self.request.user)
+            if registro is not None:
                 AuditLog.objects.create(
                     usuario=self.request.user,
-                    action=AuditLog.Action.UPDATE,
-                    model_name="DATCompra",
+                    action=AuditLog.Action.CREATE,
+                    model_name="DATRegistro",
                     details={
+                        "registro_id": registro.id,
                         "dat_compra_id": c.id,
+                        "municipio_id": registro.municipio_id,
+                        "projeto_id": registro.projeto_id,
+                        "ano": registro.ano,
                         "origem": "tela_compras",
-                        "campo": "tipo",
-                        "de": old_tipo,
-                        "para": c.tipo,
                     },
                 )
             recompute_registros(c.municipio_id, c.projeto_id)
@@ -447,11 +491,50 @@ class DATCompraViewSet(LockOnWriteMixin, viewsets.ModelViewSet):
                 recompute_registros(*old_pair)
 
     def perform_destroy(self, instance: Any) -> None:
-        """Deleta e recalcula nr_codigos do par afetado."""
+        """Deleta e recalcula nr_codigos do par afetado. O registro de chaves fica: nunca é apagado."""
         with transaction.atomic():
+            # A trilha vai antes do `delete()` (que zera o pk) e, se a exclusão falhar, o `atomic()` a desfaz.
+            _grava_trilha(self.request.user, AuditLog.Action.DELETE, instance)
             municipio_id, projeto_id = instance.municipio_id, instance.projeto_id
             instance.delete()
             recompute_registros(municipio_id, projeto_id)
+
+    @action(
+        detail=False,
+        methods=["get"],
+        url_path="sugestao-tipo",
+        # NOTA: get_permissions() do ViewSet decide (CanViewComprasStats); declarado igual aqui.
+        permission_classes=[CanViewComprasStats],
+    )
+    def sugestao_tipo(self, request: Request) -> Response:
+        """
+        Tipo de compra sugerido para a compra que a pessoa está lançando.
+
+        GET /api/dat/compras-materiais/sugestao-tipo/?municipio=&projeto=&ano_uso=&data_compra=YYYY-MM-DD
+
+        Returns: {"tipo_compra": "primeira" | "adicional_1" | "adicional_2" | "adicional_3"}
+        A regra e o porquê da data estritamente anterior estão em `dat_codigos.tipo_de_compra_sugerido`.
+        """
+        params = request.query_params
+        erros: dict[str, str] = {}
+        ids: dict[str, int] = {}
+        for campo in ("municipio", "projeto", "ano_uso"):
+            try:
+                ids[campo] = int(params.get(campo, ""))
+            except ValueError:
+                erros[campo] = "Informe um número."
+        try:
+            data = parse_date(params.get("data_compra", ""))
+        except ValueError:  # formato certo, dia impossível (2026-02-30)
+            data = None
+        if data is None:
+            erros["data_compra"] = "Informe a data no formato AAAA-MM-DD."
+        projeto = Projeto.objects.filter(pk=ids["projeto"]).first() if "projeto" in ids else None
+        if "projeto" in ids and projeto is None:
+            erros["projeto"] = "Projeto não encontrado."
+        if erros:
+            raise ValidationError(erros)
+        return Response({"tipo_compra": tipo_de_compra_sugerido(ids["municipio"], projeto, ids["ano_uso"], data)})
 
     @action(
         detail=False,

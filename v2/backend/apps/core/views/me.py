@@ -41,6 +41,7 @@ from apps.core.serializers.me import CAMPOS_DAS_ACOES, MeEventSerializer
 from apps.core.serializers.solicitacao import SolicitacaoSerializer
 from apps.core.serializers.usuario import ChangePasswordSerializer
 from apps.core.services.audit import registrar_auditoria
+from apps.core.services.evento_sem_projeto import q_rotulo_do_setor
 from apps.core.services.lgpd_export_service import build_lgpd_export_data, export_counts
 from apps.core.services.solicitacao_projetos import q_tem_projeto
 from apps.core.services.solicitacao_reenvio import reprovadas_por_pessoa
@@ -61,7 +62,9 @@ from apps.core.utils.net import get_client_ip
             "criou ou é responsável. `q` e `status` filtram a lista inteira, sem mostrar nada a mais."
         ),
         parameters=[
-            OpenApiParameter("q", str, description="Busca em município, projeto, tipo de evento e nome de quem criou"),
+            OpenApiParameter(
+                "q", str, description="Busca em município, projeto, setor, tipo de evento e nome de quem criou"
+            ),
             OpenApiParameter("status", str, enum=["pendente", "aprovado", "reprovado"]),
         ],
         responses={
@@ -94,6 +97,7 @@ class MeEventsListView(generics.ListAPIView):
             "projeto_3",
             "projeto__projeto_geral",
             "projeto__gerencia",
+            "gerencia",
             "coordenador",
             "formador_avaliado",
         ).prefetch_related(
@@ -113,7 +117,7 @@ class MeEventsListView(generics.ListAPIView):
         status = self.request.query_params.get("status")
         if status:
             qs = qs.filter(status=status)
-        q = self.request.query_params.get("q")
+        q = cast("str | None", self.request.query_params.get("q"))
         if q:
             user = cast(Usuario, self.request.user)
             qs = qs.filter(
@@ -122,6 +126,7 @@ class MeEventsListView(generics.ListAPIView):
                 | Q(tipo_evento__nome__icontains=q)
                 | Q(usuario__first_name__icontains=q)
                 | Q(usuario__last_name__icontains=q)
+                | q_rotulo_do_setor(q)
                 # As linhas de quem só participa, só foi nomeado ou só acompanha não mostram as observações:
                 # procurar nelas só no que é da pessoa (`q_das_proprias`), senão a busca vira oráculo.
                 | Q(observacoes__icontains=q) & q_das_proprias(user)

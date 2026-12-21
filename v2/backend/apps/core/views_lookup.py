@@ -34,6 +34,7 @@ from apps.core.services.compra_elegibilidade import (
     projetos_liberados,
 )
 from apps.core.services.evento_de_formacao import eh_tipo_de_formacao
+from apps.core.services.evento_sem_projeto import tipo_exige_projeto
 from apps.core.services.normalize import norm_text
 from apps.core.services.solicitacao_projetos import combos_entre, eh_combinado_antigo, parceiros_de_combo
 from apps.core.services.solicitacao_scope import (
@@ -196,6 +197,9 @@ class ProjetoLookup(APIView):
 
     Retorna: [{id, label, kind: "projeto", fluxo, pergunta_avaliar_formador, responsavel_padrao}]
 
+    Ordem de dicionário (sem caixa nem acento, desempate pelo id), com os combos no começo; o teto de 200 projetos
+    vale depois da ordem.
+
     `pergunta_avaliar_formador` = a gerência do projeto usa a pergunta "Você pretende avaliar o
     formador?" (projeto sem gerência: True). Decisão do dono, 05/10/2026.
 
@@ -253,13 +257,11 @@ class ProjetoLookup(APIView):
             if q:
                 combos = [(a, b) for a, b in combos if q.casefold() in f"{a.nome} + {b.nome}".casefold()]
 
-        # Teto amplo: com os kits fora, o catálogo de projetos-evento cabe na lista (a busca `q`
-        # ainda filtra ao digitar). Antes era 50 → cortava projetos alfabeticamente ao fim.
-        if not q:
-            qs = qs.order_by("nome")[:200]
-        else:
+        # A busca `q` filtra ao digitar. Ordem e teto de 200 ficam abaixo, em Python: com os kits fora, o catálogo
+        # de projetos-evento cabe na lista, e o banco não ordena como o dicionário.
+        if q:
             _q_norm = norm_text(q)  # noqa: F841 - reserved for future normalized search
-            qs = qs.filter(Q(nome__icontains=q) | Q(codigo__icontains=q)).order_by("nome")[:200]
+            qs = qs.filter(Q(nome__icontains=q) | Q(codigo__icontains=q))
 
         coordena = EquipeGerencia.gerencias_com_papel(request.user, {"COORDENADOR"})
         coordena_em_qualquer = bool(coordena) and user_is_solicitacao_global(request.user)
@@ -276,12 +278,18 @@ class ProjetoLookup(APIView):
                 "responsavel_padrao": coordena_em_qualquer or proj.gerencia_id in coordena,
             }
 
-        # Combos no começo: são poucos e ficam à vista ao abrir a lista.
+        # Combos no começo: são poucos e ficam à vista ao abrir a lista. Combos e projetos em ordem de dicionário (sem
+        # caixa nem acento), desempate pelo id; o do combo é texto, então desempata pelos pks. Só os projetos têm teto,
+        # e ele vale depois da ordem.
+        # ponytail: os projetos ativos são carregados inteiros antes do corte (o catálogo tem centenas). Com milhares,
+        # a ordenação teria de ir para o banco (a collation dele ignora o espaço, então não serve direto).
         results: list[dict[str, Any]] = [
             {"id": f"{a.pk}+{b.pk}", "label": f"{a.nome} + {b.nome}", "kind": "combo", "projetos": [item(a), item(b)]}
-            for a, b in combos
+            for a, b in sorted(
+                combos, key=lambda par: (norm_text(f"{par[0].nome} + {par[1].nome}"), par[0].pk, par[1].pk)
+            )
         ]
-        results += [item(proj) for proj in qs]
+        results += [item(proj) for proj in sorted(qs, key=lambda p: (norm_text(p.nome), p.pk))[:200]]
 
         return Response(dedup_by_id(results))
 
@@ -289,10 +297,13 @@ class ProjetoLookup(APIView):
 class TipoEventoLookup(APIView):
     """
     GET /api/lookup/tipos-evento/?q=formacao
-    Retorna: [{id, label, kind: "tipo_evento", de_formacao}]
+    Retorna: [{id, label, kind: "tipo_evento", de_formacao, exige_projeto}]
 
     `de_formacao` (CON-09) = o tipo é de formação (`evento_de_formacao`): a Nova Solicitação e a edição
     exigem o Nº da formação com ele.
+
+    `exige_projeto` (eventos sem projeto, 17/12/2026) = o evento deste tipo leva projeto. Falso: a tela esconde o
+    projeto, o Nº da formação, o responsável e os formadores, e pede o setor. O tipo de formação leva sempre.
     """
 
     permission_classes = [IsAuthenticated]
@@ -313,6 +324,7 @@ class TipoEventoLookup(APIView):
                     "label": tipo.nome,
                     "kind": "tipo_evento",
                     "de_formacao": eh_tipo_de_formacao(tipo.nome),
+                    "exige_projeto": tipo_exige_projeto(tipo),
                 }
             )
 
@@ -322,7 +334,8 @@ class TipoEventoLookup(APIView):
 class UsuarioLookup(APIView):
     """
     GET /api/lookup/usuarios/?q=maria&role=formador&projeto_id=12
-    Retorna: [{id, label, kind: "usuario", avaliavel}]
+    Retorna: [{id, label, kind: "usuario", avaliavel}], em ordem de dicionário (sem caixa nem acento, desempate pelo
+    id); o teto (300 sem busca, 50 com busca) vale depois da ordem.
 
     `projeto_id` (PR 9, P9-5): só pessoas da gerência do projeto do evento. Sem ele, as das gerências
     onde quem busca tem papel G/C/A (`scope_usuarios_por_gerencia`).
@@ -363,7 +376,7 @@ class UsuarioLookup(APIView):
         role = request.GET.get("role", "").strip()
 
         # Começar com queryset base
-        qs = Usuario.objects.filter(is_active=True)
+        qs: QuerySet[Usuario] = Usuario.objects.filter(is_active=True)
 
         # Aplicar filtro de busca: nome para todos (e e-mail se o termo não tem dígito); CPF/e-mail
         # exatos só para quem administra contas.
@@ -390,8 +403,10 @@ class UsuarioLookup(APIView):
             qs, request.user, _projeto_do_parametro(request.GET.get("projeto_id", "")), papeis
         )
 
-        # Aplicar ordenação e limite
-        usuarios = list(qs.order_by("-id")[: 50 if q else 20])
+        # Ordem de dicionário (sem caixa nem acento), desempate pelo id; o teto vale depois da ordem.
+        # ponytail: a lista é carregada inteira antes do corte; o teto só apara a resposta. Com centenas de pessoas é
+        # ok; com milhares, ordenar no banco (a collation dele ignora o espaço, então não serve direto).
+        usuarios = sorted(qs, key=lambda u: (norm_text(str(u)), u.pk))[: 50 if q else 300]
         avaliaveis = set(
             filtrar_formadores_avaliaveis(Usuario.objects.filter(id__in=[u.id for u in usuarios])).values_list(
                 "id", flat=True

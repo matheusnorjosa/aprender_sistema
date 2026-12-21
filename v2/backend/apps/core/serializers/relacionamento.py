@@ -18,7 +18,18 @@ from django.db.models import Prefetch, prefetch_related_objects
 from django.utils import timezone
 from rest_framework import serializers
 
-from apps.core.models import CategoriaDemanda, Demanda, EncaminhamentoDemanda, Usuario
+from apps.core.models import (
+    CategoriaDemanda,
+    DATCompra,
+    Demanda,
+    EncaminhamentoDemanda,
+    Formacao,
+    Municipio,
+    Solicitacao,
+    Usuario,
+)
+from apps.core.services.relacionamento_historico import nome_do_produto, titulo_do_evento
+from apps.core.services.solicitacao_projetos import rotulo_dos_projetos
 
 SO_DE_QUEM_ESCREVE = ("contato_nome", "observacao_interna")
 CATEGORIA_REPETIDA = "Já existe uma categoria com esse nome."
@@ -223,3 +234,128 @@ class DemandaEscritaSerializer(serializers.ModelSerializer):
         """A resposta de criar e corrigir é o detalhe."""
         prefetch_related_objects([instance], linha_do_tempo())
         return DemandaDetalheSerializer(instance, context=self.context).data
+
+
+# ----------------------------------------------------------------------------
+# Histórico do município (18/12/2026): o que sai de compras, formações e eventos é só o que o painel mostra.
+# Nunca: observações, local, convidados, e-mail, quem gravou. Dinheiro e carga horária saem como texto ("1234.50").
+# ----------------------------------------------------------------------------
+
+
+class MunicipioDoHistoricoSerializer(serializers.ModelSerializer):
+    class Meta:  # type: ignore[misc]
+        model = Municipio
+        fields = ["id", "nome", "uf", "ativo"]
+        read_only_fields = fields
+
+
+class CompraDoMunicipioSerializer(serializers.ModelSerializer):
+    colecao = serializers.CharField(source="projeto.projeto_geral.nome", read_only=True, default=None)
+    projeto = serializers.CharField(source="projeto.nome", read_only=True)
+    produto = serializers.SerializerMethodField()
+    tipo_compra = serializers.CharField(source="get_tipo_compra_display", read_only=True)
+
+    class Meta:  # type: ignore[misc]
+        model = DATCompra
+        fields = [
+            "ano_uso",
+            "data_compra",
+            "colecao",
+            "projeto",
+            "produto",
+            "tipo_compra",
+            "tipo",
+            "quantidade",
+        ]
+        read_only_fields = fields
+
+    def get_produto(self, obj: DATCompra) -> str:
+        return nome_do_produto(obj)
+
+
+class CompraPorAnoSerializer(serializers.Serializer):
+    ano = serializers.IntegerField(allow_null=True)
+    itens = serializers.IntegerField()
+    quantidade = serializers.IntegerField()
+
+
+class FormacaoDoMunicipioSerializer(serializers.ModelSerializer):
+    ano = serializers.IntegerField(source="plano.ano", read_only=True)
+    projeto = serializers.CharField(source="plano.projeto.nome", read_only=True)
+
+    class Meta:  # type: ignore[misc]
+        model = Formacao
+        fields = [
+            "ano",
+            "projeto",
+            "numero_formacao",
+            "data_formacao",
+            "status",
+            "realizada",
+            "modalidade",
+            "carga_horaria",
+            "formador_nome",
+        ]
+        read_only_fields = fields
+
+
+class FormacaoPorAnoSerializer(serializers.Serializer):
+    ano = serializers.IntegerField(allow_null=True)
+    previstas = serializers.IntegerField()
+    realizadas = serializers.IntegerField()
+
+
+class EventoDoMunicipioSerializer(serializers.ModelSerializer):
+    titulo = serializers.SerializerMethodField()
+    tipo_evento = serializers.CharField(source="tipo_evento.nome", read_only=True)
+    projetos = serializers.SerializerMethodField()
+    coordenador = serializers.SerializerMethodField()
+    formadores = serializers.SerializerMethodField()
+
+    class Meta:  # type: ignore[misc]
+        model = Solicitacao
+        fields = [
+            "id",
+            "inicio",
+            "fim",
+            "titulo",
+            "tipo_evento",
+            "projetos",
+            "coordenador",
+            "formadores",
+            "historico_marcado",
+        ]
+        read_only_fields = fields
+
+    def get_titulo(self, obj: Solicitacao) -> str:
+        return titulo_do_evento(obj)
+
+    def get_projetos(self, obj: Solicitacao) -> str | None:
+        return rotulo_dos_projetos(obj)
+
+    def get_coordenador(self, obj: Solicitacao) -> str:
+        # Sem responsável, vale quem criou (como em Meus Eventos). Pelo nome, nunca pelo login (CPF).
+        return _nome(obj.coordenador or obj.usuario)
+
+    def get_formadores(self, obj: Solicitacao) -> list[str]:
+        # Do `Prefetch` do serviço: só os formadores com conta. Convidado externo (e-mail) não sai.
+        return [_nome(p.usuario) for p in obj.participations.all()]
+
+
+class ItemDaLinhaDoTempoSerializer(serializers.Serializer):
+    data = serializers.DateField()
+    tipo = serializers.ChoiceField(choices=["demanda", "compra", "formacao", "evento"])
+    titulo = serializers.CharField()
+
+
+class HistoricoMunicipioSerializer(serializers.Serializer):
+    """Lê o dicionário de `services.relacionamento_historico.historico_do_municipio`."""
+
+    municipio = MunicipioDoHistoricoSerializer()
+    demandas = DemandaSerializer(many=True)  # quem só lê não recebe o nome nem a observação do contato
+    compras = CompraDoMunicipioSerializer(many=True)
+    compras_por_ano = CompraPorAnoSerializer(many=True)
+    formacoes = FormacaoDoMunicipioSerializer(many=True)
+    formacoes_por_ano = FormacaoPorAnoSerializer(many=True)
+    eventos = EventoDoMunicipioSerializer(many=True)
+    linha_do_tempo = ItemDaLinhaDoTempoSerializer(many=True)

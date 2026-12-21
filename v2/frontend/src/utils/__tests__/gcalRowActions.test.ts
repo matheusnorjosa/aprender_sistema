@@ -230,6 +230,24 @@ describe('gcalRowActions — cancelar evento de formação', () => {
     );
   });
 
+  test('confirmação de excluir evento sem projeto diz o setor, não "sem projeto"', () => {
+    const evento = {
+      inicio: '2099-10-10T12:00:00Z',
+      municipio_nome: 'Sobral',
+      projeto_nome: null,
+      gerencia_nome: 'Relacionamento',
+      gcal_status: 'PUBLISHED' as const,
+      meet_link: null,
+    };
+    expect(confirmacaoDeExcluirNoGoogle(evento).content).toBe(
+      '10/10/2099 09:00 · Sobral · Sem projeto (Relacionamento). Ele sai do sistema e do Google Agenda. Não dá para desfazer.',
+    );
+    // O evento antigo, sem projeto e sem setor, segue como sempre.
+    expect(confirmacaoDeExcluirNoGoogle({ ...evento, gerencia_nome: null }).content).toBe(
+      '10/10/2099 09:00 · Sobral · sem projeto. Ele sai do sistema e do Google Agenda. Não dá para desfazer.',
+    );
+  });
+
   test('chave desligada: o Excluir da formação tira do Google, e o da linha já marcada segue marcando', () => {
     const evento = {
       inicio: '2099-10-10T12:00:00Z',

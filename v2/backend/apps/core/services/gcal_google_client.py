@@ -198,12 +198,13 @@ class GoogleCalendarClient(CalendarClientAdapter):
         return _update()
 
     def patch_titulo(self, calendar_id: CalendarId, event_id: EventId, titulo: str) -> JsonDict:
-        """PATCH só do título, sem e-mail aos convidados e sem `status` (CON-08; ver o cliente OAuth)."""
+        """PATCH só do título, com o `sendUpdates` do GCAL_SEND_UPDATES e sem `status` (CON-08; ver o cliente OAuth)."""
+        send_updates = getattr(settings, "GCAL_SEND_UPDATES", "none")
 
         def _patch():
             return (
                 self.service.events()
-                .patch(calendarId=calendar_id, eventId=event_id, body={"summary": titulo}, sendUpdates="none")
+                .patch(calendarId=calendar_id, eventId=event_id, body={"summary": titulo}, sendUpdates=send_updates)
                 .execute(num_retries=NUM_RETRIES_GOOGLE)
             )
 

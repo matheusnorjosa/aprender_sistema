@@ -66,6 +66,11 @@ export interface CurrentUser {
    * Controle). Não é escopo: para isso é `gerencias`. Fora do guard: payload antigo sem o campo vale [].
    */
   setores_da_lotacao?: string[];
+  /**
+   * Os setores em que a pessoa pode criar evento sem projeto: vínculos vigentes (Equipe inclusa) em gerência ativa
+   * (`id` da gerência e o rótulo para mostrar). Fora do guard: payload antigo sem o campo vale [].
+   */
+  lotacoes?: Array<{ id: ID; rotulo: string }>;
   is_superuser: boolean;
   is_superintendencia: boolean;
   can_approve_super: boolean;

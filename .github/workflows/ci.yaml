@@ -104,12 +104,55 @@ jobs:
 
         # Backend: testes afetados (16/12/2026, decisão de Matheus). O PR roda só os testes que o
         # testmon liga ao código alterado; a suíte inteira com o piso de cobertura roda na noturna,
-        # depois do merge. Falha fechada: o testmon só enxerga código Python executado, então volta
-        # para a suíte inteira tudo o que ele não vê ou vê mal: arquivo fora de v2/backend/apps ou
-        # que não seja .py (settings, requirements, infra, workflow, JSON, template), migration (o
+        # depois do merge. O testmon só liga a um teste a linha que roda dentro dele. Por isso volta
+        # para a suíte inteira o que se sabe que ele não vê ou vê mal: arquivo fora de v2/backend/apps
+        # ou que não seja .py (settings, requirements, infra, workflow, JSON, template), migration (o
         # gate roda --no-migrations), conftest e factory (valem para muitos testes de uma vez), urls,
-        # apps.py e signals (ligados na subida do Django, antes de qualquer teste), e arquivo
-        # apagado ou renomeado.
+        # apps.py, signals e módulo sem nenhuma função (rodam só na subida do Django ou na coleta; o
+        # último desde 17/12/2026), arquivo apagado ou renomeado e, desde 18/12/2026, o que mexe em
+        # acesso: arquivo de RBAC (core/rbac/, services/rbac_*, a matriz do
+        # services/functional_permissions_seed.py) e declaração de acesso alterada (ver ACESSO_PY).
+        # Continua de fora, e só a noturna pega: outro topo de módulo que TEM função (constante, Meta)
+        # quando o teste que depende dele não executa nenhuma linha desse módulo.
+        #
+        # ACESSO_PY: declarações de acesso de um .py, comparadas por AST (que ignora comentário e
+        # quebra de linha) entre a base (arquivo 1) e o head (arquivo 2): os atributos
+        # permission_classes, authentication_classes, throttle_classes, throttle_scope e
+        # http_method_names (de classe, ou de função como f.throttle_scope = ...) e os decorators
+        # permission_classes, authentication_classes, throttle_classes, action, api_view e
+        # method_decorator. Sai 3 se alguma mudou, 0 se não, outro valor se não deu para ler.
+        ACESSO_PY='
+        import ast, sys
+        ATTRS = {"permission_classes", "authentication_classes", "throttle_classes", "throttle_scope", "http_method_names"}
+        DECOS = ATTRS | {"action", "api_view", "method_decorator"}
+        def nome(d):
+            f = d.func if isinstance(d, ast.Call) else d
+            return f.attr if isinstance(f, ast.Attribute) else getattr(f, "id", "")
+        def decl(caminho):
+            with open(caminho, "rb") as arq:
+                dados = arq.read()
+            out = set()
+            def anda(no, pre):
+                for filho in ast.iter_child_nodes(no):
+                    if isinstance(filho, (ast.Assign, ast.AnnAssign)):
+                        alvos = filho.targets if isinstance(filho, ast.Assign) else [filho.target]
+                        for alvo in alvos:
+                            if isinstance(alvo, ast.Attribute):
+                                chave = alvo.attr
+                            elif isinstance(alvo, ast.Name) and isinstance(no, ast.ClassDef):
+                                chave = alvo.id
+                            else:
+                                chave = None
+                            if chave in ATTRS and filho.value is not None:
+                                out.add((pre, ast.unparse(alvo), ast.unparse(filho.value)))
+                    if isinstance(filho, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+                        q = pre + filho.name
+                        out.update((q, "@", ast.unparse(d)) for d in filho.decorator_list if nome(d) in DECOS)
+                        anda(filho, q + ".")
+            anda(ast.parse(dados), "")
+            return out
+        sys.exit(3 if decl(sys.argv[1]) != decl(sys.argv[2]) else 0)
+        '
         BACKEND_MODO="completo"
         BACKEND_MODO_MOTIVO="sem arquivo de backend"
         if [ "$BACKEND_CHANGED" = "true" ]; then
@@ -123,11 +166,50 @@ jobs:
             while IFS= read -r f; do
               [ -z "$f" ] && continue
               if ! printf '%s' "$f" | grep -qE '^v2/backend/apps/.+\.py$' \
-                 || printf '%s' "$f" | grep -qE '/migrations/|(^|/)conftest\.py$|factor(y|ies)|(^|/)(urls|apps)\.py$|signals'; then
+                 || printf '%s' "$f" | grep -qE '/migrations/|(^|/)conftest\.py$|factor(y|ies)|(^|/)(urls|apps)\.py$|signals|/core/rbac/|/core/services/rbac_|/core/services/functional_permissions_seed\.py$'; then
                 BACKEND_MODO="completo"
                 BACKEND_MODO_MOTIVO="$f"
                 break
               fi
+              # Módulo sem nenhuma função (fachada de reexport, constantes, tipos, serializer só com
+              # Meta) roda inteiro na subida do Django ou na coleta, fora de qualquer teste, e não tem
+              # fingerprint no mapa: mudar ele não seleciona teste nenhum (provado em 17/12/2026 com
+              # reexport trocado em views/__init__.py: 0 testes selecionados, PR verde). Lido na base,
+              # a versão que o mapa conhece. Arquivo novo fica de fora: o mapa não o conhece e quem o
+              # importa também mudou. Sem conseguir ler (python3 ausente ou velho), suíte inteira.
+              if git cat-file -e "$BASE_SHA:$f" 2>/dev/null; then
+                SAIDA=0
+                git show "$BASE_SHA:$f" | python3 -c 'import ast, sys; sys.exit(0 if any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) for n in ast.walk(ast.parse(sys.stdin.buffer.read()))) else 3)' || SAIDA=$?
+                if [ "$SAIDA" = 3 ]; then
+                  BACKEND_MODO="completo"; BACKEND_MODO_MOTIVO="módulo sem função (o testmon não o vê): $f"; break
+                elif [ "$SAIDA" != 0 ]; then
+                  echo "::warning::backend-impact: não deu para ler $f (saída $SAIDA); o PR roda a suíte inteira."
+                  BACKEND_MODO="completo"; BACKEND_MODO_MOTIVO="não deu para ler $f (saída $SAIDA)"; break
+                fi
+              fi
+              # Acesso: atributo de classe e argumento de decorator são topo de módulo. O testmon só liga
+              # o topo ao teste que executa alguma linha do arquivo, e o teste que espera 401/403 não
+              # executa nenhuma (o DRF recusa antes da view): afrouxar um acesso não selecionava quem
+              # pegaria, e o PR saía verde. Declaração de acesso diferente entre base e head (ACESSO_PY),
+              # fora de teste, manda para a suíte inteira; sem conseguir comparar, também.
+              case "$f" in
+                */tests/*) ;;
+                *)
+                  SAIDA=0
+                  { git show "$BASE_SHA:$f" 2>/dev/null || true; } > "$RUNNER_TEMP/acesso_base.py"
+                  if git show "$HEAD_SHA:$f" > "$RUNNER_TEMP/acesso_head.py"; then
+                    python3 -c "$ACESSO_PY" "$RUNNER_TEMP/acesso_base.py" "$RUNNER_TEMP/acesso_head.py" || SAIDA=$?
+                  else
+                    SAIDA=git
+                  fi
+                  if [ "$SAIDA" = 3 ]; then
+                    BACKEND_MODO="completo"; BACKEND_MODO_MOTIVO="declaração de acesso mudou (o teste de 403 não é selecionado): $f"; break
+                  elif [ "$SAIDA" != 0 ]; then
+                    echo "::warning::backend-impact: não deu para comparar o acesso de $f (saída $SAIDA); o PR roda a suíte inteira."
+                    BACKEND_MODO="completo"; BACKEND_MODO_MOTIVO="não deu para comparar o acesso de $f (saída $SAIDA)"; break
+                  fi
+                  ;;
+              esac
             done <<< "$BACKEND_MATCHED_FILES"
           fi
         fi

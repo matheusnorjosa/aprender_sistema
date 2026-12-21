@@ -32,7 +32,9 @@ aprovado em que participa, tudo da gerência onde é GERENTE e o aprovado da ger
 API de solicitações e segue pedindo a permissão.
 
 PR 9 (16/10/2026): o alcance é a gerência do PROJETO (`projeto.gerencia_id`), nunca o texto do setor
-(o lint V006 proíbe o setor nos arquivos de escopo). Cada superfície conta só o papel vigente certo em
+(o lint V006 proíbe o setor nos arquivos de escopo). Eventos sem projeto (17/12/2026): o evento sem projeto tem o setor
+próprio (`Solicitacao.gerencia`), e o alcance é o mesmo, lido por `q_gerencia_do_evento_in` e `gerencia_do_evento_id`
+(`services/evento_sem_projeto`): quem criou, o global, a gestora e a Apoio do setor; a coordenadora de outro setor não vê. Cada superfície conta só o papel vigente certo em
 gerência ativa (`EquipeGerencia.gerencias_com_papel`); a falta de dado nega (fail-closed).
 
 Consumido tanto pelo `get_queryset` do `SolicitacaoViewSet` quanto pelo
@@ -64,7 +66,9 @@ from apps.core.rbac.policies import (
     user_has_policy,
 )
 from apps.core.rbac_helpers import user_has_any_perm
-from apps.core.services.rbac_permissions import get_user_functional_permissions
+from apps.core.services.evento_sem_projeto import CAPACIDADE as CAPACIDADE_SEM_PROJETO
+from apps.core.services.evento_sem_projeto import gerencia_do_evento_id, q_gerencia_do_evento_in, sem_projeto
+from apps.core.services.rbac_permissions import gerencias_com_capacidade, get_user_functional_permissions
 from apps.core.services.solicitacao_exclusao import esta_no_google
 
 # `approve_solicitation` vem do pacote do DAT (PR 10) e do Controle (PR 11); nenhum grupo a tem —
@@ -89,7 +93,7 @@ def q_das_proprias(user: Any) -> Q:
     e o projeto é de uma gerência que ele coordena."""
     filtro = Q(usuario=user)
     if user_has_any_perm(user, _EDITAR):
-        filtro |= Q(coordenador=user, projeto__gerencia_id__in=_gerencias_de_coordenacao(user))
+        filtro |= Q(coordenador=user) & q_gerencia_do_evento_in(_gerencias_de_coordenacao(user))
     return filtro
 
 
@@ -129,7 +133,7 @@ def scope_solicitacoes(qs: QuerySet, user: Any) -> QuerySet:
     filtro = q_das_proprias(user)
     gestora = _gerencias_da_gestora(user)
     if gestora:
-        filtro |= Q(projeto__gerencia_id__in=gestora)
+        filtro |= q_gerencia_do_evento_in(gestora)
     # #1656 Feature 2: Apoio de Coordenação com `publish_setor_solicitacao` enxerga
     # (para publicar/preview/resync/cancel) as solicitações APROVADAS das gerências onde é APOIO,
     # além das suas (estas em qualquer status, pois é dona). O ramo filtra `status="aprovado"` para
@@ -143,7 +147,7 @@ def scope_solicitacoes(qs: QuerySet, user: Any) -> QuerySet:
     if user_has_any_perm(user, "publish_setor_solicitacao"):
         apoio = _gerencias_de_apoio(user)
         if apoio:
-            filtro |= Q(projeto__gerencia_id__in=apoio, status="aprovado")
+            filtro |= q_gerencia_do_evento_in(apoio) & Q(status="aprovado")
     return qs.filter(filtro)
 
 
@@ -173,8 +177,8 @@ def scope_meus_eventos(qs: QuerySet, user: Any) -> QuerySet:
         q_das_proprias(user)
         | Q(coordenador=user, status="aprovado")
         | Q(participa=True, status="aprovado")
-        | Q(projeto__gerencia_id__in=_gerencias_da_gestora(user))
-        | Q(projeto__gerencia_id__in=_gerencias_de_apoio(user), status="aprovado")
+        | q_gerencia_do_evento_in(_gerencias_da_gestora(user))
+        | (q_gerencia_do_evento_in(_gerencias_de_apoio(user)) & Q(status="aprovado"))
     )
 
 
@@ -278,6 +282,13 @@ class EscritaEmSolicitacao:
         gerencia_id = getattr(projeto, "gerencia_id", None)
         return gerencia_id is None or gerencia_id not in self._gerencias_de_gestor_sem_g1
 
+    def fora_do_alcance_da_restrita_do_evento(self, obj: Any) -> bool:
+        """`fora_do_alcance_da_restrita` do evento. O evento sem projeto (17/12/2026) não tem fluxo: vale o setor dele
+        entre os outros vínculos de GERENTE dela (fail-closed, como o projeto sem gerência)."""
+        if sem_projeto(obj):
+            return self.restrita and obj.gerencia_id not in self._gerencias_de_gestor_sem_g1
+        return self.fora_do_alcance_da_restrita(getattr(obj, "projeto", None))
+
     def no_escopo(self, obj: Any) -> bool:
         """`user_can_access_solicitacao`."""
         user = self.user
@@ -285,15 +296,15 @@ class EscritaEmSolicitacao:
             return False
         if getattr(obj, "usuario_id", None) == getattr(user, "id", None):
             return True
+        gerencia_id = gerencia_do_evento_id(obj)
         if (
             getattr(obj, "coordenador_id", None) == user.id
-            and getattr(getattr(obj, "projeto", None), "gerencia_id", None) in self._gerencias_de_coordenacao
+            and gerencia_id in self._gerencias_de_coordenacao
             and _EDITAR in self.capacidades
         ):
             return True
         if self._global:
-            return not self.fora_do_alcance_da_restrita(getattr(obj, "projeto", None))
-        gerencia_id = getattr(getattr(obj, "projeto", None), "gerencia_id", None)
+            return not self.fora_do_alcance_da_restrita_do_evento(obj)
         return gerencia_id is not None and gerencia_id in self._gerencias_da_gestora
 
     def apoio_pode_excluir_do_google(self, obj: Any) -> bool:
@@ -313,7 +324,7 @@ class EscritaEmSolicitacao:
         # passaria só por aqui num pendente com Event ID adotado.
         if getattr(obj, "status", None) != "aprovado":
             return False
-        gerencia_id = getattr(getattr(obj, "projeto", None), "gerencia_id", None)
+        gerencia_id = gerencia_do_evento_id(obj)
         return gerencia_id is not None and gerencia_id in self._gerencias_de_apoio
 
 
@@ -328,49 +339,67 @@ def can_publish_solicitacao(user: Any, obj: Any) -> bool:
     - Global (`use_gcal`: superuser / Controle / Superintendência) → qualquer evento.
       ⚑ É o `use_gcal`, NÃO `user_is_solicitacao_global`: este inclui a DAT para VER tudo,
       e uma pessoa da DAT que também fosse Apoio publicaria evento de qualquer gerência.
-    - `publish_setor_solicitacao` (Apoio) → só evento cujo `projeto.gerencia_id` está entre as
-      gerências onde ela é APOIO vigente (PR 9). Projeto sem gerência → False (fail-closed).
+    - `publish_setor_solicitacao` (Apoio) → só evento cujo setor (`projeto.gerencia_id`, ou o setor próprio do evento
+      sem projeto, 17/12/2026) está entre as gerências onde ela é APOIO vigente (PR 9). Sem setor → False
+      (fail-closed). A trava A7 (publicar só no tipo Apoio) segue.
+    - Quem CRIOU o evento sem projeto (decisão do Projeto, 17/12/2026, só para este evento): publica o próprio, no
+      setor onde a função dela ainda tem a capacidade de criar. É autoria mais capacidade, nunca
+      `publish_setor_solicitacao`: o evento COM projeto, o legado e o evento sem projeto de outra pessoa seguem fechados.
     """
-    is_global, gerencias = _publish_tier(user)
+    is_global, gerencias, criadora = _publish_tier(user)
     if is_global:
         return True
-    gerencia_id = getattr(getattr(obj, "projeto", None), "gerencia_id", None)
+    if sem_projeto(obj) and obj.usuario_id == user.pk and obj.gerencia_id in criadora:
+        return True
+    gerencia_id = gerencia_do_evento_id(obj)
     return gerencia_id is not None and gerencia_id in gerencias
 
 
-def _publish_tier(user: Any) -> tuple[bool, frozenset[int]]:
-    """(global?, gerências de APOIO) de quem publica no GCal — SSOT da guarda de objeto e da lista.
+def _publish_tier(user: Any) -> tuple[bool, frozenset[int], frozenset[int]]:
+    """(global?, gerências de APOIO, setores onde cria evento sem projeto) de quem publica no GCal: SSOT da guarda de
+    objeto e da lista.
 
     `can_publish_solicitacao` (objeto) e `scope_publishable_solicitacoes` (lista) leem
-    daqui, então a lista nunca mostra evento que as 5 ações recusariam.
+    daqui, então a lista nunca mostra evento que as 5 ações recusariam. O 3º item só vale para o PRÓPRIO evento sem
+    projeto; para o global ele vem vazio, que já publica tudo.
     """
     if not user or not getattr(user, "is_authenticated", False):
-        return False, frozenset()
+        return False, frozenset(), frozenset()
     if user_has_policy(user, "use_gcal"):
-        return True, frozenset()
-    if user_has_any_perm(user, "publish_setor_solicitacao"):
-        return False, frozenset(_gerencias_de_apoio(user))
-    return False, frozenset()
+        return True, frozenset(), frozenset()
+    apoio = (
+        frozenset(_gerencias_de_apoio(user)) if user_has_any_perm(user, "publish_setor_solicitacao") else frozenset()
+    )
+    # A consulta por setor só roda para quem tem a capacidade (as capacidades já vêm do cache da requisição): a lista
+    # de quem não cria evento sem projeto não ganha consulta.
+    criadora = (
+        frozenset(gerencias_com_capacidade(user.pk, CAPACIDADE_SEM_PROJETO))
+        if user_has_any_perm(user, CAPACIDADE_SEM_PROJETO)
+        else frozenset()
+    )
+    return False, apoio, criadora
 
 
 def scope_publishable_solicitacoes(qs: QuerySet, user: Any) -> QuerySet:
     """Restringe `qs` ao que `user` pode publicar no GCal (`?publishable=true`, #1656).
 
-    Global → tudo; Apoio → eventos das gerências onde ela é APOIO vigente; sem gerência de APOIO,
-    ou sem nenhuma das duas permissões → vazio. Mesma regra da guarda de objeto.
+    Global → tudo; Apoio → eventos das gerências onde ela é APOIO vigente; quem criou evento sem projeto → os próprios,
+    nos setores onde ainda cria (marca `gerencia`, nunca `projeto__isnull`); sem nenhum dos três → vazio. Mesma regra
+    da guarda de objeto.
     """
-    is_global, gerencias = _publish_tier(user)
+    is_global, gerencias, criadora = _publish_tier(user)
     if is_global:
         return qs
-    if not gerencias:
+    if not gerencias and not criadora:
         return qs.none()
-    return qs.filter(projeto__gerencia_id__in=gerencias)
+    return qs.filter(q_gerencia_do_evento_in(gerencias) | Q(usuario=user, gerencia_id__in=criadora))
 
 
 def has_publish_scope(user: Any) -> bool:
-    """True sse `user` pode publicar ALGUM evento (global, ou APOIO vigente em alguma gerência)."""
-    is_global, gerencias = _publish_tier(user)
-    return is_global or bool(gerencias)
+    """True sse `user` pode publicar ALGUM evento (global, APOIO vigente em alguma gerência, ou criadora de evento sem
+    projeto em algum setor)."""
+    is_global, gerencias, criadora = _publish_tier(user)
+    return is_global or bool(gerencias) or bool(criadora)
 
 
 def _gerencia_do_evento(creator: Any, projeto: Any) -> int | None:

@@ -43,7 +43,7 @@ from .views import (  # Issue #829; LIB-64 PR 2; ASQ-005: async imports; DAT Mod
 # Imports de módulos isolados (GAP-001 fix)
 from .views.feedback import FeedbackViewSet
 from .views.me import ChangePasswordView, MeEventsListView, MeExportView, MePoliciesView
-from .views.relacionamento import CategoriaDemandaViewSet, DemandaViewSet
+from .views.relacionamento import CategoriaDemandaViewSet, DemandaViewSet, MunicipioHistoricoViewSet
 from .views.stats import HomeStatsView
 from .views_auth import csrf_token, login, logout, ping
 from .views_availability import AvailabilityBlockViewSet, AvailabilityCheckManyView, AvailabilityCheckView
@@ -108,7 +108,7 @@ from .views_options import (
     tipos_evento_options,
     usuarios_options,
 )
-from .views_ponte import AgendaPontePlanilhaView
+from .views_ponte import AgendaPontePlanilhaView, MunicipiosComCompraPonteView
 from .views_preagenda import PreAgendaListView
 from .views_reports import reports_by_uf, reports_status_counts, reports_top_projects, reports_weekly_approved
 from .views_solicitacao import SolicitacaoViewSet
@@ -158,6 +158,7 @@ router.register(r"feedback", FeedbackViewSet, basename="feedback")  # botão "Da
 # Relacionamento (16/12/2026): demandas dos municípios e categorias
 router.register(r"relacionamento/demandas", DemandaViewSet, basename="relacionamento-demanda")
 router.register(r"relacionamento/categorias", CategoriaDemandaViewSet, basename="relacionamento-categoria")
+router.register(r"relacionamento/municipios", MunicipioHistoricoViewSet, basename="relacionamento-municipio")
 
 urlpatterns = [
     path("", api_root, name="api-root"),
@@ -183,6 +184,8 @@ urlpatterns = [
     path("stats/home/", HomeStatsView.as_view(), name="stats-home"),
     # CON-11: agenda para o projeto.planilha, só com a senha de máquina (docs/specs/backend/ponte-planilha.spec.md)
     path("ponte-planilha/agenda/", AgendaPontePlanilhaView.as_view(), name="ponte-planilha-agenda"),
+    # FC-19: municípios com compra para o DFF e o FRV, cada um com a sua senha (mesma spec)
+    path("ponte/municipios-com-compra/", MunicipiosComCompraPonteView.as_view(), name="ponte-municipios-com-compra"),
     # CSRF Token (Issue #135)
     path("csrf/", csrf_token, name="csrf-token"),
     # Authentication

@@ -8,7 +8,8 @@ SSOT da contagem usada pela Grade Mensal e pelo painel de Equipe:
 - As CH do dia se somam: não há teto por dia (5 h + 5 h = 10 h).
 - O evento conta inteiro no dia local (America/Fortaleza) do INÍCIO, mesmo cruzando a
   meia-noite. Sem desconto de almoço. Online conta igual.
-- Só evento aprovado, de qualquer projeto ou gerência. O cancelado na agenda (`cancelado_na_agenda`, CON-08 B)
+- Só evento aprovado, de qualquer projeto ou gerência. O evento sem projeto (visita comercial e afins, 17/12/2026,
+  `Solicitacao.gerencia` preenchida) não é formação e não conta. O cancelado na agenda (`cancelado_na_agenda`, CON-08 B)
   segue aprovado, mas não vai acontecer: com o Cancelar confirmado, não conta (decisão do dono, 24/11/2026;
   `cancelado_confirmado_q`).
 - Conta sempre quem ocupa a agenda pelo papel (`ENFORCED_ROLES`: FORMADOR e, desde 03/11/2026,
@@ -67,18 +68,21 @@ def ocupacoes_aprovadas(
     janela_inicio = datetime.combine(de, time.min, tzinfo=tz)
     janela_fim = datetime.combine(ate + timedelta(days=1), time.min, tzinfo=tz)
 
+    # Evento sem projeto (17/12/2026; `gerencia` preenchida) não é formação: fica fora da CH e do ranking.
     formadores = Participation.objects.filter(
         role__in=ENFORCED_ROLES,
         usuario__isnull=False,
         solicitacao__status=Solicitacao.Status.APROVADO,
         solicitacao__inicio__gte=janela_inicio,
         solicitacao__inicio__lt=janela_fim,
+        solicitacao__gerencia__isnull=True,
     ).exclude(cancelado_confirmado_q("solicitacao__"))
     acompanhados = Solicitacao.objects.filter(
         status=Solicitacao.Status.APROVADO,
         coordenador_acompanha=True,
         inicio__gte=janela_inicio,
         inicio__lt=janela_fim,
+        gerencia__isnull=True,
     ).exclude(cancelado_confirmado_q())
     if usuario_ids is not None:
         ids = set(usuario_ids)

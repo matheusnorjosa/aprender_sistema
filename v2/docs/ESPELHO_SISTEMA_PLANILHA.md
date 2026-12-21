@@ -81,7 +81,7 @@ planilha). SUPER → pendente de aprovação (PA-01..07); NAO_SUPER → auto-apr
 
 ### 1.4 Solicitação → participantes → Google Agenda
 
-`Solicitacao(projeto, municipio, ...)` → `Participation` (papéis `COORDENADOR`,
+`Solicitacao(projeto, municipio, ...)` (o evento de tipo sem projeto, de 17/12/2026, leva `gerencia` no lugar do projeto e fica fora da planilha) → `Participation` (papéis `COORDENADOR`,
 `FORMADOR`, `COORD_ACOMPANHA`, `CONVIDADO`) → aprovação → publicação no GCal.
 Contrato em [`solicitacao-approval.spec.md`](./specs/backend/solicitacao-approval.spec.md).
 
@@ -140,7 +140,7 @@ Registro durável da verificação adversarial de 2026-08-26 (11 afirmações de
 |---|---|---|
 | **`DATCoordenador`** | cadastro paralelo: 12 campos de conteúdo, **sem FK de identidade** para `Usuario`. Refatorar p/ `(usuario_fk, area)` resolvendo por CPF (épico #1833) | "o importer preenche todos" — **falso**; grava 4 (`_apply_dat_coordenador` em `export_contract_importer.py`) |
 | `AcaoDAT` | endpoint `/dat/acoes/` é candidato a deprecação (nenhuma tela React lê) | comentário "LEGACY" está **certo**; o model **é escrito** pelo import (`_process_row` em `dat_cadastros_import.py`); são 2 serializers, não 1 |
-| `DATCompra` | só `valor_unitario`/`qtd_utilizada` são digitação manual | `quantidade` **é importada e load-bearing** no cálculo de códigos. Manter |
+| `DATCompra` | só `qtd_utilizada` é digitação manual (o `valor_unitario` saiu da tela em 18/12/2026; a compra nova nasce com 0,00) | `quantidade` **é importada e load-bearing** no cálculo de códigos. Manter |
 | ~~`DATFormacao`~~ | **removido depois**: o model saiu na migração `0109` (#1978); a formação real vive em `PlanoFormacoes` | na época: 29 campos (não 24), CRUD vivo, domínio distinto |
 | pares status/data (`dat_registro.py`) | **manter os 7** | conflacionou `DATRegistro` (emite 7) com `DATCadastro` (4 colunas) |
 
@@ -244,7 +244,8 @@ não pelo setor:
    escopo: o lint V006 proíbe o setor nos arquivos de escopo;
 2. `projeto.gerencia` — a medição de 2026-08-26 (124/125 vazio) é histórica; hoje há 0 projetos
    ativos sem gerência em produção (`ACHADOS_REAIS`, M10-04);
-3. o predicado — `solicitacao_scope.py` filtra por `projeto__gerencia_id`;
+3. o predicado — `solicitacao_scope.py` filtra por `projeto__gerencia_id` (e, no evento sem projeto de 17/12/2026, pelo
+   setor próprio `Solicitacao.gerencia`, lido por `q_gerencia_do_evento_in`: [`evento-sem-projeto.spec.md`](./specs/backend/evento-sem-projeto.spec.md));
    `participantes_fora_da_gerencia` (P9-5) só aceita participante com vínculo vigente com escopo
    (papel ≠ `EQUIPE`) na gerência do projeto, e só se quem cria tem papel GERENTE/COORDENADOR/APOIO
    nela; fail-closed (projeto sem gerência ou criador sem papel lá → todos fora). Global/privilegiado

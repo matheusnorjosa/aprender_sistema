@@ -82,7 +82,7 @@ incluía um grupo **"Gerência"** que não existe.
 | **Controle** | Setor de Controle (operações) | - |
 | **Diretoria** | Acesso a dashboards | - |
 | **Comercial** | Operação de ações/notificações | - |
-| **Relacionamento** | Operação de ações/notificações | - |
+| **Relacionamento** | Operação de ações/notificações (o grupo é etiqueta: o módulo Relacionamento, das demandas dos municípios, vem da capacidade `create_demanda_municipio` na função; ver [`relacionamento.spec.md`](specs/backend/relacionamento.spec.md)) | - |
 | **Logística Viagens** | Operação de ações/notificações | - |
 | **Logística Galpão** | Operação de ações/notificações | - |
 

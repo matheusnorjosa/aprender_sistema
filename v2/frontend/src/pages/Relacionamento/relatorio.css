@@ -1,0 +1,39 @@
+/*
+ * Impressão (e "Salvar como PDF") do relatório mensal do Relacionamento.
+ *
+ * Só vale quando a página tem a classe `.relatorio-relacionamento`: as outras telas do sistema imprimem
+ * como antes. Sai o menu lateral, o cabeçalho e o botão de feedback (o que vem depois de #main); o conteúdo
+ * ocupa a largura toda. O botão de imprimir e o seletor de mês levam `print:hidden` (o mês fica no título).
+ */
+@media print {
+  body:has(.relatorio-relacionamento) .ant-layout-sider,
+  body:has(.relatorio-relacionamento) .ant-layout-header,
+  body:has(.relatorio-relacionamento) .mobile-sidebar-overlay,
+  body:has(.relatorio-relacionamento) #main ~ * {
+    display: none !important;
+  }
+
+  body:has(.relatorio-relacionamento) .ant-layout {
+    margin-left: 0 !important;
+    min-height: 0 !important;
+    background: #fff !important;
+  }
+
+  .relatorio-relacionamento {
+    padding: 0 !important;
+    background: #fff !important;
+    min-height: 0 !important;
+  }
+
+  .relatorio-relacionamento section,
+  .relatorio-relacionamento li,
+  .relatorio-relacionamento tr {
+    break-inside: avoid;
+  }
+
+  /* Cores das barras também no papel. */
+  .relatorio-relacionamento {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

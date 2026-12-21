@@ -89,8 +89,9 @@ classificar() {
       parar=1
       continue
     fi
+    ops="${ops% }"
     echo "  [ok]    $arq (${ops:-sem operações})"
-    case " $ops" in *" AddField "*) addfield="${addfield:+$addfield, }$arq" ;; esac
+    case " $ops " in *" AddField "*) addfield="${addfield:+$addfield, }$arq" ;; esac
   done <<< "$lista"
 
   if [ "$total" -eq 0 ]; then
@@ -240,7 +241,7 @@ disparar() { # $1 = tag
     erro "a tag digitada não confere; nada foi disparado."
     return 1
   fi
-  ultimo="$(runs_promote | awk 'NR == 1 || $1 > m { m = $1 } END { print m + 0 }')" || {
+  ultimo="$(runs_promote | awk '$1 > m { m = $1 } END { printf "%.0f\n", m }')" || {
     erro "não consegui listar os runs do promote; nada foi disparado."
     return 1
   }

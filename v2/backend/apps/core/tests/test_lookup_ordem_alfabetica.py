@@ -164,15 +164,20 @@ def test_projetos_o_teto_de_200_e_depois_da_ordem(coord, gerencia, params):
 
 
 def test_projetos_de_mesmo_nome_desempatam_pelo_id(gerencia):
-    # Nomes iguais sem caixa (dois cadastros): o de menor id vem primeiro, e não o "PROJETO" maiúsculo do banco.
+    # Três cadastros do mesmo nome, só na caixa. Sem o `p.pk` na chave, o `sorted` herda a ordem do banco (`Meta.ordering`),
+    # então o id crescente tem de diferir da ordem do banco nas DUAS collations: no "C" (Postgres Alpine, stack local)
+    # a maiúscula vem antes ("PROJETO GAMA", "Projeto Gama", "projeto gama"); no glibc (Postgres Debian, a CI) vem
+    # depois ("projeto gama", "Projeto Gama", "PROJETO GAMA"). Criados como "Projeto", "PROJETO", "projeto", nenhuma
+    # das duas coincide com a ordem dos ids. O glibc foi medido em SQL num contêiner `postgres:16.16`; a suíte roda no Alpine.
     primeiro = ProjetoFactory(nome="Projeto Gama", gerencia=gerencia)
     segundo = ProjetoFactory(nome="PROJETO GAMA", gerencia=gerencia)
+    terceiro = ProjetoFactory(nome="projeto gama", gerencia=gerencia)
     ProjetoFactory(nome="Alfa", gerencia=gerencia)
     super_ = UsuarioFactory(superuser=True)
 
     itens = _get(super_, "projetos")
 
-    assert [i["id"] for i in itens][1:] == [primeiro.id, segundo.id]
+    assert [i["id"] for i in itens][1:] == [primeiro.id, segundo.id, terceiro.id]
 
 
 def test_combos_continuam_no_comeco_e_em_ordem_entre_si(coord, gerencia):
@@ -203,4 +208,20 @@ def test_combos_continuam_no_comeco_e_em_ordem_entre_si(coord, gerencia):
         "Projeto Miudezas e Descobertas",
         "Uni Duni Tê",
         "Zeta Sozinho",
+    ]
+
+
+def test_combos_ordenados_entre_si_sem_caixa_nem_acento(coord, gerencia):
+    # Os nomes casam com o catálogo sem caixa nem acento (`norm_text`), mas o rótulo sai com a grafia do cadastro. Na
+    # ordem crua "UNI..." (maiúscula) vem antes de "novo..." (minúscula); a ordem de dicionário põe "novo" antes de
+    # "UNI". O teste acima usa a grafia do catálogo, onde a ordem crua e a normalizada coincidem, e não pega isso.
+    for nome in ["UNI DUNI TÊ", "Cataventos", "Projeto Miudezas e Descobertas", "novo lendo", "PROJETO AMMA"]:
+        ProjetoFactory(nome=nome, gerencia=gerencia, fluxo="SUPER")
+
+    itens = _get(coord, "projetos", para_criacao="true")
+
+    assert [i["label"] for i in itens if i["kind"] == "combo"] == [
+        "novo lendo + PROJETO AMMA",
+        "UNI DUNI TÊ + Cataventos",
+        "UNI DUNI TÊ + Projeto Miudezas e Descobertas",
     ]

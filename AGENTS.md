@@ -3,6 +3,9 @@
 > Instruções de projeto para agentes de coding (Codex e afins). Espelha a substância do
 > `.claude/CLAUDE.md` para manter a MESMA qualidade. Convenções de commit/PR já estão no
 > `~/.codex/config.toml` global — aqui ficam as regras de PROJETO.
+>
+> Mapa do código, invariantes de código e protocolos de bug e feature estão no `CLAUDE.md` da raiz.
+> O Codex não o carrega sozinho: leia-o antes de editar.
 
 ## Stack
 - **Backend**: Python 3.12, Django 5.2, DRF, PostgreSQL 16 em produção e na CI (o `docker-compose.yml` de desenvolvimento ainda sobe 15: #2445), Redis 7, Docker

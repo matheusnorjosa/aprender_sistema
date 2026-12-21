@@ -65,6 +65,45 @@ from .views_options import formadores_do_setor
 # `?papel=` do seletor `alvos` → papel do vínculo. Sem o parâmetro vale `formador` (contrato de antes de 21/12/2026).
 PAPEL_DO_ALVO = {"formador": "FORMADOR", "coordenador": "COORDENADOR"}
 
+# Campos que a edição compara para o rastro (`usuario` à parte: guarda o id de antes e o de depois).
+CAMPOS_DO_DIFF = ("origem", "destino", "start_date", "end_date", "observacao", "meio_transporte")
+# O texto livre não vai para o AuditLog (pode citar pessoa): o diff diz que o campo mudou, sem o valor.
+CAMPOS_SEM_VALOR_NO_LOG = frozenset({"observacao"})
+
+
+def _valor_no_log(valor: Any) -> Any:
+    """Como o diff do AuditLog guarda um valor: id continua número, data vira ISO, vazio vira texto vazio."""
+    if isinstance(valor, int):
+        return valor
+    if hasattr(valor, "isoformat"):
+        return valor.isoformat()
+    return str(valor) if valor else ""
+
+
+def _detalhes_do_deslocamento(
+    request: Request, deslocamento: Deslocamento, *, delegated: bool, **extra: Any
+) -> dict[str, Any]:
+    """`details` do AuditLog de criar, editar e apagar deslocamento: as mesmas chaves nos três.
+
+    Só ids, datas, municípios e o meio de transporte: sem nome, e-mail nem login de ninguém e sem o texto livre da
+    observação. `usuario_id` é o nome histórico (já gravado e documentado) e fica como alias de `target_user_id`:
+    a pessoa do registro (na edição, depois de salvar). Quem agiu é o `usuario` do próprio AuditLog.
+    """
+    return {
+        "deslocamento_id": deslocamento.id,
+        "usuario_id": deslocamento.usuario_id,
+        "target_user_id": deslocamento.usuario_id,
+        "origem": deslocamento.origem,
+        "destino": deslocamento.destino,
+        "start_date": deslocamento.start_date.isoformat(),
+        "end_date": deslocamento.end_date.isoformat(),
+        "meio_transporte": deslocamento.meio_transporte or "",
+        "delegated": delegated,
+        "ip_address": get_client_ip(request),
+        "user_agent": request.META.get("HTTP_USER_AGENT", "")[:200],
+        **extra,
+    }
+
 
 class PodeColocarEssaPessoa(BasePermission):
     """Escrita com `usuario` de outra pessoa: 403 para quem não delega para ela, antes de qualquer validação.
@@ -257,8 +296,7 @@ class DeslocamentoViewSet(viewsets.ModelViewSet):
 
         AuditLog records:
         - action: CREATE_DESLOCAMENTO
-        - details: usuario_id, origem, destino, start_date, end_date, delegated,
-          ip_address, user_agent
+        - details: `_detalhes_do_deslocamento` (as mesmas chaves de editar e apagar)
         """
         request_user = self.request.user
         target = serializer.validated_data.get("usuario")
@@ -278,18 +316,7 @@ class DeslocamentoViewSet(viewsets.ModelViewSet):
             usuario=self.request.user,
             action=AuditLog.Action.CREATE_DESLOCAMENTO,
             model_name="Deslocamento",
-            details={
-                "deslocamento_id": deslocamento.id,
-                "usuario_id": deslocamento.usuario_id,
-                "origem": deslocamento.origem,
-                "destino": deslocamento.destino,
-                "start_date": deslocamento.start_date.isoformat(),
-                "end_date": deslocamento.end_date.isoformat(),
-                "observacao": deslocamento.observacao or "",
-                "delegated": delegated,
-                "ip_address": get_client_ip(self.request),
-                "user_agent": self.request.META.get("HTTP_USER_AGENT", "")[:200],
-            },
+            details=_detalhes_do_deslocamento(self.request, deslocamento, delegated=delegated),
         )
 
     def perform_update(self, serializer: DeslocamentoSerializer) -> None:
@@ -298,7 +325,8 @@ class DeslocamentoViewSet(viewsets.ModelViewSet):
 
         AuditLog records:
         - action: UPDATE_DESLOCAMENTO
-        - details: deslocamento_id, changed_fields, prev_values, new_values, ip_address, user_agent
+        - details: `_detalhes_do_deslocamento` (depois de salvar) mais o diff: changed_fields, prev_values e
+          new_values. A troca de `usuario` é um campo do diff (ids de antes e de depois) e basta para gravar.
         """
         instance = self.get_object()
 
@@ -317,45 +345,44 @@ class DeslocamentoViewSet(viewsets.ModelViewSet):
         ):
             raise PermissionDenied("Você não tem permissão para transferir deslocamento para outro usuário.")
 
-        # Track changed fields
-        changed_fields = {}
-        prev_values = {}
-        new_values = {}
-
-        for field in ["origem", "destino", "start_date", "end_date", "observacao"]:
-            old_value = getattr(instance, field, None)
-            new_value = serializer.validated_data.get(field, old_value)
-
-            # Convert dates to ISO format for comparison
-            if field in ["start_date", "end_date"]:
-                old_value_str = old_value.isoformat() if old_value else None
-                new_value_str = new_value.isoformat() if new_value else None
-            else:
-                old_value_str = str(old_value) if old_value else ""
-                new_value_str = str(new_value) if new_value else ""
-
-            if old_value_str != new_value_str:
-                changed_fields[field] = True
-                prev_values[field] = old_value_str
-                new_values[field] = new_value_str
+        # Track changed fields (`usuario` leva o id de antes e o de depois; `observacao`, só o nome do campo)
+        antes_e_depois = {
+            "usuario": (
+                instance.usuario_id,
+                reassign_target.id if reassign_target is not None else instance.usuario_id,
+            ),
+            **{
+                campo: (getattr(instance, campo), serializer.validated_data.get(campo, getattr(instance, campo)))
+                for campo in CAMPOS_DO_DIFF
+            },
+        }
+        changed_fields: list[str] = []
+        prev_values: dict[str, Any] = {}
+        new_values: dict[str, Any] = {}
+        for campo, (antes, depois) in antes_e_depois.items():
+            antes_no_log, depois_no_log = _valor_no_log(antes), _valor_no_log(depois)
+            if antes_no_log != depois_no_log:
+                changed_fields.append(campo)
+                if campo not in CAMPOS_SEM_VALOR_NO_LOG:
+                    prev_values[campo], new_values[campo] = antes_no_log, depois_no_log
 
         deslocamento = serializer.save()
 
         # Create AuditLog if there are changes
         if changed_fields:
+            delegated = not (instance.usuario_id == request_user.id == deslocamento.usuario_id)
             AuditLog.objects.create(
                 usuario=self.request.user,
                 action=AuditLog.Action.UPDATE_DESLOCAMENTO,
                 model_name="Deslocamento",
-                details={
-                    "deslocamento_id": deslocamento.id,
-                    "usuario_id": deslocamento.usuario_id,
-                    "changed_fields": list(changed_fields.keys()),
-                    "prev_values": prev_values,
-                    "new_values": new_values,
-                    "ip_address": get_client_ip(self.request),
-                    "user_agent": self.request.META.get("HTTP_USER_AGENT", "")[:200],
-                },
+                details=_detalhes_do_deslocamento(
+                    self.request,
+                    deslocamento,
+                    delegated=delegated,
+                    changed_fields=changed_fields,
+                    prev_values=prev_values,
+                    new_values=new_values,
+                ),
             )
 
     def perform_destroy(self, instance: Deslocamento) -> None:
@@ -364,7 +391,7 @@ class DeslocamentoViewSet(viewsets.ModelViewSet):
 
         AuditLog records:
         - action: DELETE_DESLOCAMENTO
-        - details: deslocamento_id, usuario_id, origem, destino, start_date, end_date, ip_address, user_agent
+        - details: `_detalhes_do_deslocamento` (as mesmas chaves de criar e editar)
         """
         # #1454 (audit 2026-07-10): só o dono (ou delegado) remove a viagem.
         self._ensure_owner_or_delegate(instance)
@@ -379,17 +406,9 @@ class DeslocamentoViewSet(viewsets.ModelViewSet):
                 usuario=self.request.user,
                 action=AuditLog.Action.DELETE_DESLOCAMENTO,
                 model_name="Deslocamento",
-                details={
-                    "deslocamento_id": instance.id,
-                    "usuario_id": instance.usuario_id,
-                    "origem": instance.origem,
-                    "destino": instance.destino,
-                    "start_date": instance.start_date.isoformat(),
-                    "end_date": instance.end_date.isoformat(),
-                    "observacao": instance.observacao or "",
-                    "ip_address": get_client_ip(self.request),
-                    "user_agent": self.request.META.get("HTTP_USER_AGENT", "")[:200],
-                },
+                details=_detalhes_do_deslocamento(
+                    self.request, instance, delegated=instance.usuario_id != self.request.user.id
+                ),
             )
 
             # Delete instance

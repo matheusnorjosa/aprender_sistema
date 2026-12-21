@@ -16,7 +16,7 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Q, QuerySet
+from django.db.models import Count, Exists, OuterRef, Q, QuerySet
 from django.db.models.functions import Lower
 from django.utils import timezone
 from rest_framework import mixins, serializers, status, viewsets
@@ -32,6 +32,7 @@ from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serial
 from apps.core.models import AuditLog, CategoriaDemanda, Demanda, EncaminhamentoDemanda, Municipio
 from apps.core.rbac import CanAccessDemandasMunicipio, CanManageDemandasMunicipio
 from apps.core.rbac.policies import user_has_policy
+from apps.core.serializers.organizacao import MunicipioOptionSerializer
 from apps.core.serializers.relacionamento import (
     CATEGORIA_REPETIDA,
     CategoriaDemandaSerializer,
@@ -43,6 +44,7 @@ from apps.core.serializers.relacionamento import (
     linha_do_tempo,
 )
 from apps.core.services.audit import registrar_auditoria
+from apps.core.services.compra_elegibilidade import municipios_liberados
 from apps.core.services.relacionamento_historico import historico_do_municipio
 from apps.core.views.mixins import LockOnWriteMixin
 
@@ -405,13 +407,23 @@ class CategoriaDemandaViewSet(
 
 
 class MunicipioHistoricoViewSet(mixins.RetrieveModelMixin, _RelacionamentoViewSet):
-    """Tudo do município num lugar: demandas, compras, formações e eventos (só leitura, sem lista).
+    """Tudo do município num lugar: demandas, compras, formações e eventos (só leitura).
 
     18/12/2026, decisão de Matheus: quem lê as demandas lê também as compras, as formações e os eventos do
     município. Vale o município inativo.
     """
 
     queryset = Municipio.objects.all()
+    pagination_class = None
+
+    @extend_schema(responses=MunicipioOptionSerializer(many=True), summary="Os municípios da busca")
+    def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """Só quem tem compra válida, ou alguma demanda (Matheus, 21/12/2026); o inativo também entra."""
+        com_compra = municipios_liberados(Municipio.objects.all(), None)
+        municipios = Municipio.objects.filter(
+            Q(pk__in=com_compra.values("pk")) | Q(Exists(Demanda.objects.filter(municipio_id=OuterRef("pk"))))
+        ).order_by("nome", "uf")
+        return Response(MunicipioOptionSerializer(municipios, many=True).data)
 
     @extend_schema(responses=HistoricoMunicipioSerializer, summary="O histórico do município")
     def retrieve(self, request: Request, *args: Any, **kwargs: Any) -> Response:

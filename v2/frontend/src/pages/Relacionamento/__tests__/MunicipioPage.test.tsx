@@ -116,6 +116,28 @@ describe('MunicipioPage', () => {
     expect(within(tabela).getByText('Sem ano')).toBeInTheDocument();
   });
 
+  test('compras: quantidade grande com o ponto de milhar, no resumo e na tabela', async () => {
+    const user = userEvent.setup();
+    const base = historico();
+    subirServidor({
+      historicos: {
+        10: {
+          ...base,
+          compras: [{ ...base.compras[0], quantidade: 15757 }],
+          compras_por_ano: [{ ano: 2026, itens: 1, quantidade: 15757 }],
+        },
+      },
+    });
+    montar();
+    await screen.findByRole('heading', { name: 'Sobral · CE' });
+
+    await user.click(screen.getByRole('tab', { name: 'Compras (1)' }));
+
+    const porAno = await screen.findByRole('list', { name: 'Compras por ano' });
+    expect(textos(within(porAno).getAllByRole('listitem'))).toEqual(['2026: 1 item, 15.757 unidades']);
+    expect(within(screen.getByRole('table')).getByText('15.757')).toBeInTheDocument();
+  });
+
   test('formações: "Não agendada" quando não há data, e o total por ano', async () => {
     const user = userEvent.setup();
     subirServidor();

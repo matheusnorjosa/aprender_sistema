@@ -14,11 +14,11 @@ Precedência: X > D1 > 2 > E > T/P > D
 
 Na visão da Superintendência (`gerencia_id` da gerência `GERENCIA_APROVADORA_NOME`), o evento PENDENTE de aprovação
 do fluxo SUPER de alguém da lista marca o dia à parte (`pendentes`, as células "linha:coluna"), sem mexer no código
-nem em horas, ranking ou choque; o detalhe da célula o lista com `pendente: true` (decisão de 17/12/2026). Quem abre
+nem em horas ou choque; o detalhe da célula o lista com `pendente: true` (decisão de 17/12/2026). Quem abre
 a grade da Superintendência (Gerente, Coordenador e Apoio vigentes lá) vê todos os pendentes: exceção consciente
 à regra de escopo das solicitações, só nesta grade.
 
-Calcula CH mês/ano (services/horas_formacao.py, teto por evento), ranking por CH mês (denso).
+Calcula CH mês/ano (services/horas_formacao.py, teto por evento). Não há ranking de pessoas.
 Details_index para toda célula com código: eventos, depois deslocamentos, depois bloqueios, cada
 item com `tipo_item`. Nunca leva o motivo do bloqueio nem a observação do deslocamento (podem ser
 pessoais).
@@ -86,14 +86,14 @@ def build_monthly_grid(
         sector: Filtro opcional pelo nome de um dos projetos do evento (#2036: qualquer vaga)
         q: Filtro opcional por nome (icontains); o e-mail só entra quando o termo não tem
             dígito (acha "Conceição" por "conceicao" sem virar oráculo de CPF). Só filtra as
-            linhas: a posição no mês é calculada antes, sobre todas as pessoas da grade.
+            linhas: a CH de quem sobra é a mesma.
         allowed_user_ids: Lista de IDs de usuários permitidos (None = todos)
 
     Returns:
         {
             "days": [1, 2, 3, ..., ND] (lista de dias do mês),
             "legend": {...},
-            "people": [{"id", "name", "email", "ch_month", "ch_year", "position_month"}],
+            "people": [{"id", "name", "email", "ch_month", "ch_year"}],
             "cells": [[code_row0_day1, ...], [code_row1_day1, ...]] (matriz 2D),
             "details_index": {"row:day": [{"tipo_item": "evento"|"deslocamento"|"bloqueio", ...}]},
             "pendentes": ["row:day", ...] (células com evento pendente; só na Superintendência)
@@ -177,18 +177,6 @@ def build_monthly_grid(
     for uid, ch in horas.items():
         ch_year_by_user[uid] = round(ch.total, 2)
         ch_month_by_user[uid] = round(sum(h for dia, h in ch.por_dia.items() if dia.month == month), 2)
-
-    # 1.6. Posição no mês: ranking denso por CH mês (desc) sobre TODAS as pessoas da grade, antes
-    # da busca por nome. Senão quem a busca acha fica sempre em 1º (2ª revisão do PR 8).
-    position_by_user: dict[int, int] = {}
-    rank = 0
-    last_ch = None
-    for uid in sorted(user_ids, key=lambda u: ch_month_by_user.get(u, 0.0), reverse=True):
-        ch_mes = ch_month_by_user.get(uid, 0.0)
-        if ch_mes != last_ch:
-            rank += 1
-            last_ch = ch_mes
-        position_by_user[uid] = rank
 
     # 1.7. Busca por nome: só agora, e só tira linhas.
     if q and q.strip():
@@ -371,7 +359,6 @@ def build_monthly_grid(
                 "email": email_sem_cpf(row["email"]),
                 "ch_month": ch_month_by_user.get(uid, 0.0),
                 "ch_year": ch_year_by_user.get(uid, 0.0),
-                "position_month": position_by_user[uid],
             }
         )
 

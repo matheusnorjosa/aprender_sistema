@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# staging-gate.sh — build das imagens prod + up + migrate + smoke (8 checks).
+# staging-gate.sh — build das imagens prod + up + migrate + smoke (9 checks).
 # Desde 15/12/2026 roda sozinho no build do merge (.github/actions/smoke-producao, com
 # --imagens-prontas), antes do push; localmente serve para reproduzir uma falha dele.
 #
@@ -162,7 +162,7 @@ echo "==> [4/5] up + migrate"
 GATE up -d --no-build || fail "up" 5
 GATE run --rm web python manage.py migrate --noinput || fail "migrate" 6
 
-echo "==> [5/5] smoke (8 checks)"
+echo "==> [5/5] smoke (9 checks)"
 BACKEND_URL="http://localhost:${STAGING_BACKEND_PORT}" \
 FRONTEND_URL="http://localhost:${STAGING_FRONTEND_PORT}" \
 STAGING_TAG="$TAG" \
@@ -170,9 +170,9 @@ STAGING_PROJECT="$PROJECT_STAGING" \
 PYTHON=python bash scripts/smoke_test_staging.sh | tee "$LOG"
 SMOKE=${PIPESTATUS[0]}
 
-if [ "$SMOKE" -ne 0 ] || ! grep -q "ALL 8 CHECKS PASSED" "$LOG"; then
+if [ "$SMOKE" -ne 0 ] || ! grep -q "ALL 9 CHECKS PASSED" "$LOG"; then
   fail "smoke NAO passou (exit=$SMOKE)" 7
 fi
-echo "[gate] ✅ ALL 8 CHECKS PASSED"
+echo "[gate] ✅ ALL 9 CHECKS PASSED"
 
 exit 0

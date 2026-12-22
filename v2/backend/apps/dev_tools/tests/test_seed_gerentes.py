@@ -120,6 +120,7 @@ def test_dados_sinteticos_falham_no_digito_verificador():
     assert not any(is_valid_cpf(g["cpf"]) for g in GERENTES_SINTETICOS)
 
 
+@pytest.mark.guarda
 def test_codigo_do_comando_nao_traz_dado_pessoal():
     """F5: o comando não traz CPF que passe no dígito verificador nem e-mail da empresa."""
     fonte = (Path(__file__).resolve().parents[1] / "management" / "commands" / "seed_gerentes.py").read_text(

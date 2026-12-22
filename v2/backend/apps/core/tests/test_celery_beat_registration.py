@@ -27,6 +27,9 @@ import sys
 
 import pytest
 
+# A sonda roda em subprocesso, que o testmon não acompanha: ele não liga este teste às tasks.
+pytestmark = pytest.mark.guarda
+
 # Reproduz o boot do worker: django.setup() -> app -> import_default_modules().
 _SONDA = """
 import json, os, django

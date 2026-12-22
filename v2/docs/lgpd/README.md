@@ -8,7 +8,7 @@ Reúne a parte **organizacional** da conformidade LGPD. Veredito da auditoria de
 
 | Item | Onde | Estado |
 |------|------|--------|
-| Política de Privacidade | `components/lgpd/PoliticaPrivacidadeContent.tsx` + rota `/politica-privacidade` + link na PerfilPage | conteúdo técnico real; jurídico completa os `[A PREENCHER]` |
+| Política de Privacidade | `components/lgpd/PoliticaPrivacidadeContent.tsx` + rota `/politica-privacidade` | conteúdo técnico real; jurídico completa os `[A PREENCHER]`. O link na PerfilPage está escondido desde 22/12/2026 (Matheus) e volta quando o texto estiver completo; a rota continua |
 | Aviso de transparência no login (art. 9º) | `components/lgpd/AvisoTransparenciaLGPD.tsx` (na LoginPage) | pronto; falta base legal + contato do DPO |
 | Runbook de incidente (art. 48) | `RUNBOOK_INCIDENTE_ANPD.md` | template; falta contatos/prazos internos |
 

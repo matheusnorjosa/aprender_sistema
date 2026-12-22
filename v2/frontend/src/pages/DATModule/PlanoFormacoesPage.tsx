@@ -862,6 +862,7 @@ export default function PlanoFormacoesPage(): JSX.Element {
               <Text type="secondary" style={{ fontSize: 12, textTransform: 'uppercase' }}>Ano</Text>
             </div>
             <CampoAno
+              aria-label="Filtrar por ano"
               style={{ width: '100%' }}
               placeholder="Todos"
               value={filters.ano ?? null}

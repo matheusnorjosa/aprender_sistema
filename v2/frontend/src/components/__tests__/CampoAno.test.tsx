@@ -107,6 +107,28 @@ describe('CampoAno', () => {
     expect(aoSalvar.mock.calls[1]?.[0]).toEqual({ ano: 2100 });
   });
 
+  test('Enter depois de digitar fica com o que foi digitado (não troca pelo 1º ano do menu)', async () => {
+    const user = userEvent.setup();
+    const aoSalvar = montar();
+
+    // O Enter dentro do formulário já envia: vale 2050, não o 2026 que está no topo do menu.
+    await user.type(campo(), '2050{Enter}');
+    await waitFor(() => expect(aoSalvar).toHaveBeenCalledTimes(1));
+    expect(aoSalvar.mock.calls[0]?.[0]).toEqual({ ano: 2050 });
+    expect(campo()).toHaveValue('2050');
+
+    // Pela metade ("203"), o Enter não troca por ano nenhum e não envia: o campo segue como está.
+    await user.clear(campo());
+    await user.type(campo(), '203{Enter}');
+    expect(campo()).toHaveValue('203');
+    expect(await screen.findByText('Informe o ano')).toBeInTheDocument();
+    expect(aoSalvar).toHaveBeenCalledTimes(1);
+
+    await user.type(campo(), '0{Enter}');
+    await waitFor(() => expect(aoSalvar).toHaveBeenCalledTimes(2));
+    expect(aoSalvar.mock.calls[1]?.[0]).toEqual({ ano: 2030 });
+  });
+
   test('vazio, ou com menos de 4 dígitos, cai no "obrigatório" de sempre', async () => {
     const user = userEvent.setup();
     const aoSalvar = montar();

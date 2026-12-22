@@ -517,6 +517,7 @@ export default function DATRegistrosPage(): JSX.Element {
               </Text>
             </div>
             <CampoAno
+              aria-label="Filtrar por ano"
               style={{ width: '100%' }}
               placeholder="Todos"
               value={filters.ano ?? null}

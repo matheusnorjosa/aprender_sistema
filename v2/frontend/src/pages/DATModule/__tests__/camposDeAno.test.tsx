@@ -149,14 +149,9 @@ describe('Registros: editar o registro de 2025', () => {
   });
 });
 
-/** O campo "Ano" do filtro: fica na coluna do rótulo "Ano", dentro da barra de filtros. */
-function campoDoFiltro(): HTMLElement {
-  const barra = screen.getByRole('navigation', { name: 'Filtros de busca' });
-  return within(barra)
-    .getByText('Ano', { selector: 'span.ant-typography' })
-    .closest<HTMLElement>('.ant-col')!
-    .querySelector<HTMLElement>('input[role="combobox"]')!;
-}
+/** O campo "Ano" do filtro, pelo nome que o leitor de tela lê. */
+const campoDoFiltro = (): HTMLElement =>
+  within(screen.getByRole('navigation', { name: 'Filtros de busca' })).getByRole('combobox', { name: 'Filtrar por ano' });
 
 const anosPedidos = (lista: typeof listDATRegistros | typeof listPlanoFormacoes): unknown[] =>
   vi.mocked(lista).mock.calls.map(([parametros]) => (parametros as Record<string, unknown>)['ano']);

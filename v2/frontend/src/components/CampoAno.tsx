@@ -16,6 +16,8 @@ export interface CampoAnoProps {
   onChange?: (ano: number | null) => void;
   onBlur?: FocusEventHandler<HTMLElement>;
   placeholder?: string;
+  /** Para o campo sem rótulo ligado (os filtros): o nome que o leitor de tela lê. */
+  'aria-label'?: string;
   allowClear?: boolean;
   disabled?: boolean;
   style?: CSSProperties;

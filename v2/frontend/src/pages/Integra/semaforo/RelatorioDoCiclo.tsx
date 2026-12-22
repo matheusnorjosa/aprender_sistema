@@ -146,8 +146,10 @@ export default function RelatorioDoCiclo({ leitura }: { leitura?: { coordenador:
   const gravada = (acao: number) => linhas.flatMap((l) => l.relatorio.justificativas).find((j) => j.acao_plano === acao);
   const frase = (acao: number): { texto: string; nova: string } => frases[acao] ?? { texto: gravada(acao)?.texto ?? '', nova: gravada(acao)?.nova_data ?? '' };
   const semFrase = faltam.filter((a) => frase(a.id).texto.trim() === '').length;
-  const pronto = conferi && justifiquei && semFrase === 0;
-  const motivo = [!conferi && 'marque "Conferi os números com os meus registros"', !justifiquei && 'marque "Justifiquei tudo o que não foi realizado"', semFrase > 0 && `escreva ${plural(semFrase, 'justificativa', 'justificativas')}`].filter(Boolean) as string[];
+  // Sem nada a justificar, a 2ª confirmação não tem o que dizer e não aparece (Matheus, 22/12/2026).
+  const faltaJustificar = faltam.length > 0 && !justifiquei;
+  const pronto = conferi && !faltaJustificar && semFrase === 0;
+  const motivo = [!conferi && 'marque "Conferi os números com os meus registros"', faltaJustificar && 'marque "Justifiquei tudo o que não foi realizado"', semFrase > 0 && `escreva ${plural(semFrase, 'justificativa', 'justificativas')}`].filter(Boolean) as string[];
 
   const enviar = (): void => {
     if (!pronto) return;
@@ -413,10 +415,12 @@ export default function RelatorioDoCiclo({ leitura }: { leitura?: { coordenador:
                 <input id={idConferi} type="checkbox" className="mt-1 size-4" checked={conferi} onChange={(e) => setConferi(e.target.checked)} />
                 <label htmlFor={idConferi}>Conferi os números com os meus registros</label>
               </p>
-              <p className="m-0 mt-2 flex items-start gap-2">
-                <input id={idJustifiquei} type="checkbox" className="mt-1 size-4" checked={justifiquei} onChange={(e) => setJustifiquei(e.target.checked)} />
-                <label htmlFor={idJustifiquei}>Justifiquei tudo o que não foi realizado</label>
-              </p>
+              {faltam.length > 0 && (
+                <p className="m-0 mt-2 flex items-start gap-2">
+                  <input id={idJustifiquei} type="checkbox" className="mt-1 size-4" checked={justifiquei} onChange={(e) => setJustifiquei(e.target.checked)} />
+                  <label htmlFor={idJustifiquei}>Justifiquei tudo o que não foi realizado</label>
+                </p>
+              )}
               <div className="mt-3">
                 <BotaoPrincipal block aria-disabled={!pronto} aria-describedby={pronto ? undefined : idMotivo} onClick={enviar} style={pronto ? undefined : DESABILITADO}>
                   Enviar relatório do ciclo
@@ -509,7 +513,7 @@ export function ComoLerDoRelatorio(): JSX.Element {
             texto: 'a única escrita do fim do ciclo: uma frase de justificativa e a nova data, que já entra no ciclo seguinte.',
           },
           { titulo: 'Origem dos números:', texto: 'cada número abre os registros e as evidências que o sustentam.' },
-          { titulo: 'Conferir e enviar:', texto: 'duas confirmações e um botão. Depois do envio, só a gestora pedagógica reabre.' },
+          { titulo: 'Conferir e enviar:', texto: 'a confirmação dos números, a das justificativas (quando há algo a justificar) e um botão. Depois do envio, só a gestora pedagógica reabre.' },
           { titulo: 'O que acontece depois:', texto: 'o caminho do relatório até o Comitê, para o coordenador saber para que serve.' },
         ]}
         porQue="O relatório deixa de ser um documento a escrever e vira uma conferência de 10 minutos, quatro vezes por ano. O coordenador só escreve sobre o que não aconteceu."

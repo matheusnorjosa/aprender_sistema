@@ -808,6 +808,10 @@ function montarAviso({ quem: celulas, complemento }: Linha): string {
   return partes.join(' ');
 }
 
+/** Quem lê o momento reservado (o `complemento` de `escuta` e da Ficha), para as telas não escreverem outra lista. */
+export const QUEM_LE_O_RESERVADO =
+  'a gestora de referência do município, a SPE, a Gerente Operacional, a Líder do NFP, a Diretoria e os superusuários';
+
 export const TELAS = Object.keys(LINHAS) as ChaveTela[];
 
 export const QUEM_VE: Record<ChaveTela, TelaQuemVe> = Object.fromEntries(

@@ -849,8 +849,11 @@ def user_can_delegate_availability_block(user: AbstractBaseUser | AnonymousUser 
 
 
 # P16 (PR 8 das permissões; decisão do dono O8-5, 15/10/2026): papéis que registram o deslocamento
-# do formador da própria gerência.
-PAPEIS_QUE_DELEGAM_DESLOCAMENTO: Final[frozenset[str]] = frozenset({"GERENTE", "COORDENADOR"})
+# de quem trabalha na própria gerência. Decisão do Projeto, 21/12/2026: o APOIO entra (antes só GERENTE e
+# COORDENADOR) e o alvo passa a ser FORMADOR ou COORDENADOR (antes só FORMADOR).
+PAPEIS_QUE_DELEGAM_DESLOCAMENTO: Final[frozenset[str]] = frozenset({"GERENTE", "COORDENADOR", "APOIO"})
+# Papéis que a gerência pode pôr no campo do deslocamento. GERENTE, APOIO e EQUIPE ficam de fora.
+PAPEIS_ALVO_DESLOCAMENTO: Final[frozenset[str]] = frozenset({"FORMADOR", "COORDENADOR"})
 
 
 def user_delega_deslocamento_de_qualquer_um(user: AbstractBaseUser | AnonymousUser | None) -> bool:
@@ -863,10 +866,30 @@ def user_delega_deslocamento_de_qualquer_um(user: AbstractBaseUser | AnonymousUs
 
 
 def gerencias_que_delegam_deslocamento(user: AbstractBaseUser | AnonymousUser | None) -> set[int]:
-    """P16: gerências onde `user` é GERENTE ou COORDENADOR vigente (registra o deslocamento dos formadores)."""
+    """P16: gerências onde `user` é GERENTE, COORDENADOR ou APOIO vigente (registra o deslocamento de quem é alvo)."""
     if not user or not getattr(user, "is_authenticated", False):
         return set()
     return EquipeGerencia.gerencias_com_papel(user, PAPEIS_QUE_DELEGAM_DESLOCAMENTO)
+
+
+def vinculos_alvo_deslocamento(
+    user: AbstractBaseUser | AnonymousUser | None,
+    papeis: AbstractSet[str] = PAPEIS_ALVO_DESLOCAMENTO,
+) -> QuerySet[EquipeGerencia]:
+    """Vínculos de `papeis` (padrão `PAPEIS_ALVO_DESLOCAMENTO`) que `user` alcança pela delegação P16.
+
+    SSOT do alcance por gerência: a policy, o seletor `alvos` e o `pode_editar` da lista partem daqui, então
+    não divergem. Vale o vínculo vigente (hoje em Fortaleza) em gerência ativa, numa gerência onde `user`
+    delega (`gerencias_que_delegam_deslocamento`), e de conta ativa: conta desativada fica fora para
+    registrar, editar e apagar. Quem tem dois papéis na mesma gerência (por exemplo COORDENADOR e GERENTE)
+    entra pelo papel de alvo que tiver. Quem delega de qualquer um não passa por aqui.
+    """
+    return EquipeGerencia.vigentes_em().filter(
+        papel__in=papeis,
+        gerencia_id__in=gerencias_que_delegam_deslocamento(user),
+        gerencia__ativo=True,
+        usuario__is_active=True,
+    )
 
 
 def user_can_delegate_deslocamento(
@@ -878,17 +901,17 @@ def user_can_delegate_deslocamento(
 
     Habilitado para:
     - qualquer alvo: `user_delega_deslocamento_de_qualquer_um` (superuser, Controle, DAT);
-    - P16 (PR 8): GERENTE ou COORDENADOR vigente, para `alvo` com vínculo FORMADOR vigente numa
-      gerência onde ela tem um desses papéis (`gerencias_que_delegam_deslocamento`). Sem `alvo` → False.
+    - P16 (PR 8; ampliada em 21/12/2026): GERENTE, COORDENADOR ou APOIO vigente, para `alvo` (usuário ou id)
+      com vínculo FORMADOR ou COORDENADOR vigente e conta ativa numa gerência onde ela tem um desses papéis
+      (`vinculos_alvo_deslocamento`). Sem `alvo` → False.
 
-    Demais (Apoio, Diretoria, Formador) → False; cada um registra a própria viagem.
+    Demais (Diretoria, Formador) → False; cada um registra a própria viagem.
     """
     if user_delega_deslocamento_de_qualquer_um(user):
         return True
     if alvo is None:
         return False
-    gerencias = gerencias_que_delegam_deslocamento(user)
-    return bool(gerencias & EquipeGerencia.gerencias_com_papel(alvo, {"FORMADOR"}))
+    return vinculos_alvo_deslocamento(user).filter(usuario=alvo).exists()
 
 
 def user_has_policy(

@@ -414,6 +414,22 @@ os três registros levam as mesmas chaves: `delegated: true`, quem fez (`usuario
 `GET /api/availability-blocks/alvos/?papel=` lista exatamente quem o POST aceita (formadores ou coordenadores ativos e vigentes).
 SSOT: [availability.spec.md](specs/backend/availability.spec.md).
 
+### Deslocamento em nome de outra pessoa (21/12/2026)
+
+`POST /api/deslocamentos/` com `usuario` de outra pessoa, e PUT/PATCH/DELETE do registro dela, exigem
+`user_can_delegate_deslocamento`: superusuário, Controle e DAT para qualquer pessoa; GERENTE, COORDENADOR e APOIO vigentes
+só para quem tem vínculo FORMADOR ou COORDENADOR vigente e conta ativa numa gerência onde têm um desses papéis. Id
+inexistente, outra gerência, vínculo fora de vigência, conta desativada e papel errado dão o mesmo 403.
+`GET /api/deslocamentos/alvos/?papel=formador|coordenador` lista quem o POST aceita (sem o próprio usuário).
+O `AuditLog` `CREATE_DESLOCAMENTO` / `UPDATE_DESLOCAMENTO` / `DELETE_DESLOCAMENTO` leva as mesmas chaves nos três:
+`deslocamento_id`, `usuario_id` (nome histórico) e `target_user_id` (a pessoa do registro; na edição, depois de salvar),
+`origem`, `destino`, `start_date`, `end_date`, `meio_transporte`, `delegated`, `ip_address`, `user_agent` (quem agiu é o
+`usuario` do registro). A edição acrescenta `changed_fields`, `prev_values` e `new_values`; passar o registro a outra
+pessoa entra como `usuario` (o id de antes e o de depois), sozinha ou junto de outro campo. Criar e apagar levam também
+`observacao` (o texto digitado, como sempre foi); a edição o leva só no diff, quando muda. De pessoa só o id: sem nome,
+e-mail, login nem CPF.
+SSOT: [deslocamento.spec.md](specs/backend/deslocamento.spec.md).
+
 ---
 
 ## 📆 Google Calendar (RF05/RF06)

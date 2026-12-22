@@ -22,10 +22,11 @@ import {
   type TipoDoItemDoTempo,
 } from '../../api/relacionamento';
 import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../components/ResponsiveTable';
+import { opcoesDeAno } from '../../utils/anos';
 import { formatFortaleza } from '../../utils/datetime';
 import BarraDeFiltros from './BarraDeFiltros';
 import { dataBr, hojeFortaleza, notaDasRealizadas, numero, plural } from './comum';
-import { rotuloDaAba, useFiltroDaAba, type DescricaoDaAba, type FiltroDaAba } from './filtrosDoMunicipio';
+import { rotuloDaAba, useFiltroDaAba, type DescricaoDaAba, type FiltroDaAba, type Opcao } from './filtrosDoMunicipio';
 import { TagDaSituacao, TagDoTipo, type Volta } from './pecas';
 
 const { Text } = Typography;
@@ -65,8 +66,17 @@ const SEM_SITUACAO = 'Sem situação';
 
 /** Do ano mais novo ao mais antigo, com "Sem ano" no fim. */
 const maisNovoPrimeiro = (a: number | null, b: number | null): number => (a === null ? 1 : b === null ? -1 : b - a);
-const deAno = (texto: string): number | null => (texto === ano(null) ? null : Number(texto));
-const ordemDeAno = (a: string, b: string): number => maisNovoPrimeiro(deAno(a), deAno(b));
+
+/**
+ * As opções do filtro de ano: sempre 2036 a 2026 (pedido de 21/12/2026), e não só os anos que as linhas têm; "Sem ano"
+ * no fim, só se alguma linha não tem ano. A linha de outro ano (2025) segue na tabela e entra em "Todos".
+ */
+const opcoesDoAno =
+  <T,>(anoDe: (registro: T) => number | null) =>
+  (registros: readonly T[]): Opcao[] => [
+    ...opcoesDeAno(undefined, 'decrescente').map(({ label }) => ({ value: label, label })),
+    ...(registros.some((registro) => anoDe(registro) === null) ? [{ value: ano(null), label: ano(null) }] : []),
+  ];
 
 const ABA_LINHA_DO_TEMPO: DescricaoDaAba<ItemDaLinhaDoTempo> = {
   id: 'linha',
@@ -117,7 +127,7 @@ const ABA_COMPRAS: DescricaoDaAba<CompraDoMunicipio> = {
   dia: (c) => c.data_compra,
   campos: [
     { chave: 'projeto', rotulo: 'Projeto', todos: 'Todos', valores: (c) => [c.projeto] },
-    { chave: 'ano', rotulo: 'Ano de uso', todos: 'Todos', valores: (c) => [ano(c.ano_uso)], ordem: ordemDeAno },
+    { chave: 'ano', rotulo: 'Ano de uso', todos: 'Todos', valores: (c) => [ano(c.ano_uso)], opcoes: opcoesDoAno((c) => c.ano_uso) },
     { chave: 'tipo_compra', rotulo: 'Tipo da compra', todos: 'Todos', valores: (c) => [c.tipo_compra ?? SEM_INFORMACAO] },
     { chave: 'tipo', rotulo: 'Kit de', todos: 'Todos', valores: (c) => [c.tipo ?? SEM_INFORMACAO] },
   ],
@@ -135,7 +145,7 @@ const ABA_FORMACOES: DescricaoDaAba<FormacaoDoMunicipio> = {
   dia: (f) => f.data_formacao,
   campos: [
     { chave: 'projeto', rotulo: 'Projeto', todos: 'Todos', valores: (f) => [f.projeto] },
-    { chave: 'ano', rotulo: 'Ano do plano', todos: 'Todos', valores: (f) => [ano(f.ano)], ordem: ordemDeAno },
+    { chave: 'ano', rotulo: 'Ano do plano', todos: 'Todos', valores: (f) => [ano(f.ano)], opcoes: opcoesDoAno((f) => f.ano) },
     {
       chave: 'situacao',
       rotulo: 'Situação',

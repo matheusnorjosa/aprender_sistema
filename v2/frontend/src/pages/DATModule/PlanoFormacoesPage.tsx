@@ -72,6 +72,8 @@ import {
 import { getMunicipiosOptions, getProjetosOptions } from '../../api/datModule';
 import { useAcesso } from '../../contexts/AcessoContext';
 import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../components/ResponsiveTable';
+import CampoAno from '../../components/CampoAno';
+import { REGRA_DO_ANO, anoDentroDoAceito } from '../../utils/anos';
 import { AcoesLinha, larguraAcoesLinha, type AcaoDaLinha } from '../../components/AcoesLinha';
 
 const { Title, Text } = Typography;
@@ -859,14 +861,12 @@ export default function PlanoFormacoesPage(): JSX.Element {
             <div className="mb-1">
               <Text type="secondary" style={{ fontSize: 12, textTransform: 'uppercase' }}>Ano</Text>
             </div>
-            <InputNumber<number>
+            <CampoAno
+              aria-label="Filtrar por ano"
               style={{ width: '100%' }}
               placeholder="Todos"
-              min={2020}
-              max={2100}
-              controls={false}
-              {...(filters.ano !== undefined && { value: filters.ano })}
-              onChange={(val) => setFilters((prev) => ({ ...prev, ano: val ?? undefined }))}
+              value={filters.ano ?? null}
+              onChange={(ano) => setFilters((prev) => ({ ...prev, ano: anoDentroDoAceito(ano) ? ano : undefined }))}
             />
           </Col>
         </Row>
@@ -950,9 +950,9 @@ export default function PlanoFormacoesPage(): JSX.Element {
               <Form.Item
                 name="ano"
                 label="Ano"
-                rules={[{ required: true, message: 'Informe o ano' }]}
+                rules={[{ required: true, message: 'Informe o ano' }, REGRA_DO_ANO]}
               >
-                <InputNumber style={{ width: '100%' }} min={2020} max={2100} controls={false} />
+                <CampoAno style={{ width: '100%' }} />
               </Form.Item>
             </Col>
             {/* Campo de coordenador removido do form (#1849, opção B): é a pessoa que coordenou,

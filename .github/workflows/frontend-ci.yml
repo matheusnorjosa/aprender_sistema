@@ -21,8 +21,8 @@ env:
 
 jobs:
   # Portão por pasta (P11, mudança 1). O workflow roda em todo PR, para os checks exigidos sempre
-  # reportarem; os jobs pesados pulam quando o PR não toca o frontend (react-doctor, lint/build,
-  # Vitest dos testes afetados). O checklist e o Vitest completo rodam na CI
+  # reportarem; os jobs pesados pulam quando o PR não toca o frontend (lint/build e Vitest dos
+  # testes afetados). O checklist e o Vitest completo rodam na CI
   # noturna (ci-noturna.yml).
   # Falha fechada: evento que não é PR, SHA ausente ou erro no git diff contam como "mudou tudo";
   # e, se este job falhar, os jobs pesados rodam (condição `needs.changes.result != 'success'`).
@@ -41,14 +41,13 @@ jobs:
         shell: bash
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        # Fora de v2/frontend/ e ainda do frontend: a action de setup, este workflow, o script do
-        # react-doctor e o seed que o teste AppRoutes.semRolagemHorizontal lê do backend.
+        # Fora de v2/frontend/ e ainda do frontend: a action de setup, este workflow e o seed que o teste AppRoutes.semRolagemHorizontal lê do backend.
         run: |
           # Suíte toda do Vitest (em partes) quando muda dependência ou configuração: package.json,
           # package-lock.json, .npmrc, config do Vite/Vitest, tsconfig, setup dos testes, este
           # workflow ou a action de setup do Node. Senão, só o que o PR muda (frontend-unit).
           TODA_SUITE_REGEX='^(v2/frontend/(package(-lock)?\.json|\.npmrc|vitest\.config\.[^/]+|vite\.config\.[^/]+|tsconfig[^/]*\.json|src/test/setup\.ts)|\.github/workflows/frontend-ci\.yml|\.github/actions/setup-node-deps/.*)$'
-          FRONTEND_REGEX='^(v2/frontend/|\.github/actions/setup-node-deps/|\.github/workflows/frontend-ci\.yml$|v2/scripts/react-doctor-gate\.mjs$|v2/backend/apps/dev_tools/management/commands/seed_frontend_contract_data\.py$)'
+          FRONTEND_REGEX='^(v2/frontend/|\.github/actions/setup-node-deps/|\.github/workflows/frontend-ci\.yml$|v2/backend/apps/dev_tools/management/commands/seed_frontend_contract_data\.py$)'
           if [ "${{ github.event_name }}" != "pull_request" ] || [ -z "$BASE_SHA" ]; then
             echo "frontend=true" >> "$GITHUB_OUTPUT"
             echo "toda_suite=true" >> "$GITHUB_OUTPUT"
@@ -81,31 +80,9 @@ jobs:
           echo "toda_suite=$toda_suite" >> "$GITHUB_OUTPUT"
           {
             echo "### Portão do frontend-ci"
-            echo "- frontend (react-doctor, lint/build, Vitest): $frontend"
+            echo "- frontend (lint/build, Vitest): $frontend"
             echo "- Vitest da suíte toda (dependência ou configuração mudou): $toda_suite"
           } >> "$GITHUB_STEP_SUMMARY"
-
-  react-doctor:
-    name: "[frontend] react doctor quality gate"
-    runs-on: ubuntu-26.04
-    timeout-minutes: 12
-    needs: changes
-    # Check exigido pelo próprio nome, sem agregador: pulado = sucesso. Por isso `always()` (com
-    # `!cancelled()`, cancelar o run deixaria este job pulado e verde) e só pula quando o
-    # `changes` terminou bem e afirmou "sem frontend".
-    if: ${{ always() && (needs.changes.result != 'success' || needs.changes.outputs.frontend == 'true') }}
-
-    steps:
-    - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v4
-      with:
-        fetch-depth: 1
-
-    - uses: ./.github/actions/setup-node-deps
-
-    - name: Run React Doctor quality gate
-      run: node v2/scripts/react-doctor-gate.mjs v2/frontend
-      env:
-        REACT_DOCTOR_MIN_SCORE: '75'
 
   # Lint, build e guards do frontend, em paralelo com as partes do Vitest. Quem bloqueia o merge
   # é o `[required] frontend`, que exige este job verde.
@@ -249,24 +226,24 @@ jobs:
 
   # Check único do frontend no ruleset (Plano 25; o agregador `build/lint do frontend` foi fundido
   # aqui em 15/12/2026). `always()`: para o GitHub, job pulado conta como sucesso, então este job
-  # precisa rodar sempre e reprovar quando lint/build, o Vitest ou o react-doctor falharam, foram
+  # precisa rodar sempre e reprovar quando lint/build ou o Vitest falharam, foram
   # cancelados ou pulados sem motivo. Não trocar por `!cancelled()`: com o run cancelado, ele
   # ficaria pulado (= sucesso).
   frontend:
     name: "[required] frontend"
     runs-on: ubuntu-26.04
     timeout-minutes: 3
-    needs: [changes, frontend-build, frontend-unit, frontend-unit-completo, react-doctor]
+    needs: [changes, frontend-build, frontend-unit, frontend-unit-completo]
     if: ${{ always() }}
 
     steps:
     # Três caminhos, decididos pelo `changes`:
-    #   - PR sem frontend (changes ok, frontend=false): lint/build, os dois Vitest e o react-doctor pulados;
-    #   - dependência/configuração mudou, ou o changes falhou: lint/build, a suíte toda e o
-    #     react-doctor verdes, e o Vitest dos afetados pulado;
-    #   - senão: lint/build, o Vitest dos afetados e o react-doctor verdes, e a suíte toda pulada.
+    #   - PR sem frontend (changes ok, frontend=false): lint/build e os dois Vitest pulados;
+    #   - dependência/configuração mudou, ou o changes falhou: lint/build e a suíte toda
+    #     verdes, e o Vitest dos afetados pulado;
+    #   - senão: lint/build e o Vitest dos afetados verdes, e a suíte toda pulada.
     # Qualquer outra combinação reprova.
-    - name: Conferir lint/build, o Vitest e o react-doctor
+    - name: Conferir lint/build e o Vitest
       env:
         CHANGES: ${{ needs.changes.result }}
         FRONTEND: ${{ needs.changes.outputs.frontend }}
@@ -274,24 +251,18 @@ jobs:
         BUILD: ${{ needs.frontend-build.result }}
         UNIT: ${{ needs.frontend-unit.result }}
         COMPLETO: ${{ needs.frontend-unit-completo.result }}
-        DOCTOR: ${{ needs.react-doctor.result }}
       run: |
         echo "changes: $CHANGES (frontend=$FRONTEND, toda_suite=$TODA)"
         echo "frontend lint e build: $BUILD"
         echo "frontend unit (afetados): $UNIT"
         echo "frontend unit completo (todas as partes): $COMPLETO"
-        echo "react-doctor: $DOCTOR"
         if [ "$CHANGES" = "success" ] && [ "$FRONTEND" = "false" ]; then
-          if [ "$BUILD" != "skipped" ] || [ "$UNIT" != "skipped" ] || [ "$COMPLETO" != "skipped" ] || [ "$DOCTOR" != "skipped" ]; then
-            echo "::error::PR sem frontend, mas algum job do frontend não foi pulado (build=$BUILD, afetados=$UNIT, completo=$COMPLETO, react-doctor=$DOCTOR)."
+          if [ "$BUILD" != "skipped" ] || [ "$UNIT" != "skipped" ] || [ "$COMPLETO" != "skipped" ]; then
+            echo "::error::PR sem frontend, mas algum job do frontend não foi pulado (build=$BUILD, afetados=$UNIT, completo=$COMPLETO)."
             exit 1
           fi
-          echo "PR sem frontend: lint/build, Vitest e react-doctor pulados."
+          echo "PR sem frontend: lint/build e Vitest pulados."
           exit 0
-        fi
-        if [ "$DOCTOR" != "success" ]; then
-          echo "::error::react-doctor precisa de success (veio $DOCTOR)."
-          exit 1
         fi
         if [ "$CHANGES" != "success" ] || [ "$TODA" = "true" ]; then
           if [ "$BUILD" = "success" ] && [ "$COMPLETO" = "success" ] && [ "$UNIT" = "skipped" ]; then

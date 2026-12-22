@@ -4,6 +4,7 @@ PR 8 das permissões (15/10/2026): o cargo deixa de dar poder; vale o papel vige
 Plano: `liberacao/relatorios/plano_permissoes_PR8_PR9_2026-10-15.md`, seção "PR 8". Decisões do
 dono de 15/10: a delegação de deslocamento (P16) vale para GERENTE e COORDENADOR vigentes, para
 alvo com vínculo FORMADOR vigente na mesma gerência (O8-5); a GERENTE não publica no Google (O8-4).
+Em 21/12/2026 o Projeto ampliou a P16: o APOIO também delega e o alvo pode ser FORMADOR ou COORDENADOR.
 
 "Papel vigente" = vínculo `EquipeGerencia` vigente (`vigentes_em`) em gerência ativa
 (`EquipeGerencia.gerencias_com_papel`). O grupo de função sozinho não dá nada.
@@ -351,7 +352,7 @@ class TestTravas:
 
 
 # ============================================================================
-# P16: deslocamento em nome do formador da gerência (GERENTE e COORDENADOR, O8-5)
+# P16: deslocamento em nome do formador ou coordenador da gerência (GERENTE, COORDENADOR e APOIO; O8-5 e 21/12/2026)
 # ============================================================================
 
 
@@ -371,7 +372,8 @@ def duas_gerencias():
 
 
 class TestP16Deslocamento:
-    @pytest.mark.parametrize("papel", ["GERENTE", "COORDENADOR"])
+    # Decisão do Projeto, 21/12/2026: o APOIO entra entre quem delega (antes só GERENTE e COORDENADOR, O8-5).
+    @pytest.mark.parametrize("papel", ["GERENTE", "COORDENADOR", "APOIO"])
     def test_registra_edita_e_exclui_o_do_formador_da_gerencia(self, papel, duas_gerencias):
         minha, _ = duas_gerencias
         gestora = _so_vinculo(papel, minha)
@@ -389,7 +391,7 @@ class TestP16Deslocamento:
         assert editado.status_code == 200, editado.data
         assert client.delete(f"/api/deslocamentos/{deslocamento.id}/").status_code == 204
 
-    @pytest.mark.parametrize("papel", ["GERENTE", "COORDENADOR"])
+    @pytest.mark.parametrize("papel", ["GERENTE", "COORDENADOR", "APOIO"])
     def test_recusa_formador_de_outra_gerencia(self, papel, duas_gerencias):
         minha, outra = duas_gerencias
         gestora = _so_vinculo(papel, minha)
@@ -399,20 +401,24 @@ class TestP16Deslocamento:
         )
         assert response.status_code == 403
 
-    def test_alvo_da_gerencia_sem_vinculo_formador_recusado(self, duas_gerencias):
+    # 21/12/2026: o alvo é FORMADOR ou COORDENADOR; Gerente, Apoio e Equipe da gerência seguem fora.
+    # (Antes este teste usava um COORDENADOR como colega recusado; agora ele é alvo válido.)
+    @pytest.mark.parametrize("papel_do_alvo", ["GERENTE", "APOIO", "EQUIPE"])
+    def test_alvo_da_gerencia_sem_papel_de_alvo_recusado(self, papel_do_alvo, duas_gerencias):
         minha, _ = duas_gerencias
         gerente = _so_vinculo("GERENTE", minha)
-        colega = _so_vinculo("COORDENADOR", minha)
+        colega = _so_vinculo(papel_do_alvo, minha)
         response = _cliente(gerente).post(
             "/api/deslocamentos/", _payload_deslocamento(usuario=colega.id), format="json"
         )
         assert response.status_code == 403
 
-    def test_apoio_segue_so_com_o_proprio(self, duas_gerencias):
+    def test_grupo_apoio_sem_papel_nao_delega(self, duas_gerencias):
+        """O grupo de função sozinho não dá poder (PR 8); vale também para o Apoio, que passou a delegar."""
         minha, _ = duas_gerencias
-        apoio = _so_vinculo("APOIO", minha)
+        usuario = _so_grupo("Apoio de Coordenação")
         formador = _so_vinculo("FORMADOR", minha)
-        response = _cliente(apoio).post(
+        response = _cliente(usuario).post(
             "/api/deslocamentos/", _payload_deslocamento(usuario=formador.id), format="json"
         )
         assert response.status_code == 403
@@ -440,11 +446,14 @@ class TestP16Deslocamento:
         deslocamento.refresh_from_db()
         assert deslocamento.usuario_id == formador.id
 
-    def test_ve_mas_nao_edita_nem_apaga_o_do_colega_coordenador(self, duas_gerencias):
-        """Trava de alvo no PATCH/DELETE: o escopo de leitura entrega o colega, a delegação não."""
+    def test_ve_mas_nao_edita_nem_apaga_o_do_colega_gerente(self, duas_gerencias):
+        """Trava de alvo no PATCH/DELETE: o escopo de leitura entrega o colega, a delegação não.
+
+        Era o colega COORDENADOR até 21/12/2026; o coordenador virou alvo válido, o gerente não.
+        """
         minha, _ = duas_gerencias
         gerente = _so_vinculo("GERENTE", minha)
-        colega = _so_vinculo("COORDENADOR", minha)
+        colega = _so_vinculo("GERENTE", minha)
         deslocamento = Deslocamento.objects.create(usuario=colega, **_payload_deslocamento())
         client = _cliente(gerente)
 
@@ -491,10 +500,11 @@ class TestP16Deslocamento:
         assert formador.id in [u["id"] for u in response.data]
 
     def test_sem_delegacao_alvos_vazio(self, duas_gerencias):
+        """Quem não delega (aqui, a formadora; o Apoio passou a delegar em 21/12/2026) recebe lista vazia."""
         minha, _ = duas_gerencias
-        apoio = _so_vinculo("APOIO", minha)
+        formadora = _so_vinculo("FORMADOR", minha)
         _so_vinculo("FORMADOR", minha)
-        response = _cliente(apoio).get("/api/deslocamentos/alvos/")
+        response = _cliente(formadora).get("/api/deslocamentos/alvos/")
         assert response.status_code == 200
         assert response.data == []
 
@@ -527,23 +537,24 @@ class TestPodeEditarDeslocamento:
             status_code = client.patch(f"/api/deslocamentos/{pk}/", {"destino": "Crato"}, format="json").status_code
             assert status_code == (200 if pode else 403), (pk, pode, status_code)
 
-    def test_apoio_so_o_proprio(self, gerencia_com_registros):
+    # 21/12/2026: o Apoio delega e o coordenador virou alvo. As três expectativas abaixo eram False (O8-5).
+    def test_apoio_o_proprio_o_do_formador_e_o_do_coordenador(self, gerencia_com_registros):
         minha, registros = gerencia_com_registros
         apoio = _so_vinculo("APOIO", minha)
         proprio = Deslocamento.objects.create(usuario=apoio, **_payload_deslocamento())
         self._confere_com_a_escrita(
-            apoio, {proprio.id: True, registros["formador"].id: False, registros["coord_colega"].id: False}
+            apoio, {proprio.id: True, registros["formador"].id: True, registros["coord_colega"].id: True}
         )
 
-    def test_coordenadora_o_do_formador_sim_o_da_outra_coordenadora_nao(self, gerencia_com_registros):
+    def test_coordenadora_o_do_formador_e_o_da_outra_coordenadora(self, gerencia_com_registros):
         minha, registros = gerencia_com_registros
         coord = _so_vinculo("COORDENADOR", minha)
-        self._confere_com_a_escrita(coord, {registros["formador"].id: True, registros["coord_colega"].id: False})
+        self._confere_com_a_escrita(coord, {registros["formador"].id: True, registros["coord_colega"].id: True})
 
-    def test_gerente_o_do_formador_sim_o_da_coordenadora_nao(self, gerencia_com_registros):
+    def test_gerente_o_do_formador_e_o_da_coordenadora(self, gerencia_com_registros):
         minha, registros = gerencia_com_registros
         gerente = _so_vinculo("GERENTE", minha)
-        self._confere_com_a_escrita(gerente, {registros["formador"].id: True, registros["coord_colega"].id: False})
+        self._confere_com_a_escrita(gerente, {registros["formador"].id: True, registros["coord_colega"].id: True})
 
     def test_dono_formador_edita_o_proprio(self, gerencia_com_registros):
         _, registros = gerencia_com_registros

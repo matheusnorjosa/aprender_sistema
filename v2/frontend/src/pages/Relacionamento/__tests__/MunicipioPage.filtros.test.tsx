@@ -19,6 +19,7 @@ import type {
 } from '../../../api/relacionamento';
 import MunicipioPage from '../MunicipioPage';
 import { ComAcesso } from '../../../test/comAcesso';
+import { DE_2026_A_2036 } from '../../../test/anosDoMenu';
 import { demanda, historico, subirServidor } from './cenario';
 
 const LEITURA = ['access_demandas_municipio'];
@@ -48,7 +49,7 @@ const compra = (parcial: Partial<CompraDoMunicipio>): CompraDoMunicipio => ({
 
 const COMPRAS: CompraDoMunicipio[] = [
   compra({ data_compra: '2026-03-10', colecao: 'Novo Lendo', produto: 'Kit do Professor', tipo_compra: 'Primeira compra', tipo: 'Professor', quantidade: 3 }),
-  compra({ ano_uso: 2025, data_compra: '2025-08-20', colecao: 'Matemática', projeto: 'Matemática 2', produto: 'Caderno do Aluno', tipo_compra: 'Reposição', tipo: 'Aluno', quantidade: 20 }),
+  compra({ ano_uso: 2027, data_compra: '2025-08-20', colecao: 'Matemática', projeto: 'Matemática 2', produto: 'Caderno do Aluno', tipo_compra: 'Reposição', tipo: 'Aluno', quantidade: 20 }),
   compra({ ano_uso: 2025, colecao: 'Novo Lendo', projeto: 'Novo Lendo 2', produto: 'Kit do Aluno', tipo: 'Aluno', quantidade: 5 }),
   compra({ ano_uso: null, projeto: 'Matemática 2', produto: 'Cartilha extra', quantidade: 4 }),
 ];
@@ -71,7 +72,7 @@ const FORMACOES: FormacaoDoMunicipio[] = [
   formacao({ numero_formacao: 1, data_formacao: '2026-04-05', status: 'realizada', realizada: true, formador_nome: 'Formadora Teste' }),
   formacao({ numero_formacao: 2, modalidade: 'online' }),
   formacao({ projeto: 'Matemática 2', numero_formacao: 1, data_formacao: '2026-12-20', formador_nome: 'Formadora Teste' }),
-  formacao({ ano: 2025, projeto: 'Matemática 2', numero_formacao: 3, data_formacao: '2025-05-10', formador_nome: 'Formador Teste 2' }),
+  formacao({ ano: 2027, projeto: 'Matemática 2', numero_formacao: 3, data_formacao: '2025-05-10', formador_nome: 'Formador Teste 2' }),
   formacao({ ano: 2025, projeto: 'Matemática 2', numero_formacao: 2, data_formacao: '2025-03-01', status: 'cancelada', formador_nome: 'Formador Teste 2' }),
 ];
 
@@ -110,14 +111,16 @@ function municipioCheio(parcial: Partial<HistoricoMunicipio> = {}): HistoricoMun
     demandas: DEMANDAS,
     compras: COMPRAS,
     compras_por_ano: [
+      { ano: 2027, itens: 1, quantidade: 20 },
       { ano: 2026, itens: 1, quantidade: 3 },
-      { ano: 2025, itens: 2, quantidade: 25 },
+      { ano: 2025, itens: 1, quantidade: 5 },
       { ano: null, itens: 1, quantidade: 4 },
     ],
     formacoes: FORMACOES,
     formacoes_por_ano: [
+      { ano: 2027, previstas: 1, realizadas: 0 },
       { ano: 2026, previstas: 2, realizadas: 1 },
-      { ano: 2025, previstas: 2, realizadas: 0 },
+      { ano: 2025, previstas: 1, realizadas: 0 },
     ],
     eventos: EVENTOS,
     linha_do_tempo: [
@@ -217,7 +220,7 @@ describe('filtros das abas do município', () => {
     expect(aviso(painel, '2 de 4 compras')).toBeInTheDocument();
     const porAno = painel.getByRole('list', { name: 'Compras por ano' });
     expect(within(porAno).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
-      '2025: 1 item, 20 unidades',
+      '2027: 1 item, 20 unidades',
       'Sem ano: 1 item, 4 unidades',
     ]);
   });
@@ -246,11 +249,12 @@ describe('filtros das abas do município', () => {
     expect(linhas(painel)).toHaveLength(1);
     expect(linhas(painel)[0]).toContain('Cartilha extra');
 
-    await escolher(user, painel, 'Ano de uso', '2025');
-    expect(linhas(painel)).toHaveLength(2);
+    await escolher(user, painel, 'Ano de uso', '2027');
+    expect(linhas(painel)).toHaveLength(1);
+    expect(linhas(painel)[0]).toContain('Caderno do Aluno');
 
     await escolher(user, painel, 'Kit de', 'Aluno');
-    expect(linhas(painel)).toHaveLength(2);
+    expect(linhas(painel)).toHaveLength(1);
     await escolher(user, painel, 'Projeto', 'Matemática 2');
     expect(linhas(painel)).toHaveLength(1);
     expect(linhas(painel)[0]).toContain('Caderno do Aluno');
@@ -274,14 +278,41 @@ describe('filtros das abas do município', () => {
     expect(painel.getByRole('button', { name: 'Expandir linha de compra de Cartilha extra' })).toHaveAttribute('aria-expanded', 'false');
   });
 
-  test('compras: as opções de ano vêm do mais novo ao mais antigo, com "Sem ano" no fim', async () => {
+  test('compras: as opções de ano são sempre 2036 a 2026, do mais novo ao mais antigo, com "Sem ano" no fim', async () => {
     const user = userEvent.setup();
     await abrir();
     const painel = await irParaAba(user, 'Compras (4)');
 
     const menu = await menuDe(user, painel, 'Ano de uso');
     const opcoes = Array.from(menu.querySelectorAll('.ant-select-item-option')).map((o) => o.getAttribute('title'));
-    expect(opcoes).toEqual(['2026', '2025', 'Sem ano']);
+    // Antes saíam só os anos que a aba tinha (2026, 2027, 2025). Agora é a faixa inteira, e 2025 não é oferecido.
+    expect(opcoes).toEqual([...DE_2026_A_2036].reverse().concat('Sem ano'));
+    expect(opcoes).not.toContain('2025');
+  });
+
+  test('compras: a compra de 2025 continua na tabela (e em "Todos"), mesmo sem o ano na lista do filtro', async () => {
+    const user = userEvent.setup();
+    await abrir();
+    const painel = await irParaAba(user, 'Compras (4)');
+
+    expect(linhas(painel).filter((linha) => linha.includes('Kit do Aluno') && linha.includes('2025'))).toHaveLength(1);
+    await escolher(user, painel, 'Ano de uso', '2026');
+    expect(linhas(painel)).toHaveLength(1);
+    await user.click(painel.getByRole('button', { name: 'Limpar filtros' }));
+    expect(linhas(painel)).toHaveLength(4);
+  });
+
+  test('compras: sem nenhuma compra sem ano, "Sem ano" não é oferecido', async () => {
+    const user = userEvent.setup();
+    const comAno = COMPRAS.filter((c) => c.ano_uso !== null);
+    subirServidor({ demandas: DEMANDAS_COM_DETALHE, historicos: { 10: municipioCheio({ compras: comAno }) } });
+    montar();
+    await screen.findByRole('heading', { name: 'Sobral · CE' });
+    const painel = await irParaAba(user, 'Compras (3)');
+
+    const menu = await menuDe(user, painel, 'Ano de uso');
+    const opcoes = Array.from(menu.querySelectorAll('.ant-select-item-option')).map((o) => o.getAttribute('title'));
+    expect(opcoes).toEqual([...DE_2026_A_2036].reverse());
   });
 
   test('compras: o período usa a data da compra, e os sem data ficam de fora, com aviso', async () => {
@@ -306,7 +337,7 @@ describe('filtros das abas do município', () => {
     await abrir();
     const painel = await irParaAba(user, 'Compras (4)');
     await user.type(painel.getByRole('searchbox', { name: 'Buscar' }), 'kit');
-    await escolher(user, painel, 'Ano de uso', '2025');
+    await escolher(user, painel, 'Ano de uso', '2027');
     datas(painel, '2025-01-01', '2025-12-31');
     expect(screen.getByRole('tab', { name: /^Compras \(\d+ de 4\)$/ })).toBeInTheDocument();
 
@@ -429,17 +460,32 @@ describe('filtros das abas do município', () => {
     expect(aviso(painel, '2 de 5 formações. 1 sem data não entra no período.')).toBeInTheDocument();
   });
 
+  test('formações: o "Ano do plano" oferece 2036 a 2026 e não 2025; a formação de 2025 segue na tabela', async () => {
+    const user = userEvent.setup();
+    await abrir();
+    const painel = await irParaAba(user, 'Formações (5)');
+
+    const menu = await menuDe(user, painel, 'Ano do plano');
+    const opcoes = Array.from(menu.querySelectorAll('.ant-select-item-option')).map((o) => o.getAttribute('title'));
+    expect(opcoes).toEqual([...DE_2026_A_2036].reverse());
+    expect(linhas(painel).filter((linha) => linha.includes('01/03/2025'))).toHaveLength(1);
+  });
+
   test('formações: o resumo por ano acompanha o filtro e volta ao do servidor sem ele', async () => {
     const user = userEvent.setup();
     await abrir();
     const painel = await irParaAba(user, 'Formações (5)');
     const porAno = (): string[] =>
       within(painel.getByRole('list', { name: 'Formações por ano' })).getAllByRole('listitem').map((li) => li.textContent ?? '');
-    const doServidor = ['2026: 2 formações com data marcada, 1 marcada como realizada', '2025: 2 formações com data marcada'];
+    const doServidor = [
+      '2027: 1 formação com data marcada',
+      '2026: 2 formações com data marcada, 1 marcada como realizada',
+      '2025: 1 formação com data marcada',
+    ];
     expect(porAno()).toEqual(doServidor);
 
-    await escolher(user, painel, 'Ano do plano', '2025');
-    expect(porAno()).toEqual(['2025: 2 formações com data marcada']);
+    await escolher(user, painel, 'Ano do plano', '2027');
+    expect(porAno()).toEqual(['2027: 1 formação com data marcada']);
 
     await escolher(user, painel, 'Ano do plano', '2026');
     await escolher(user, painel, 'Formador', 'Formadora Teste');

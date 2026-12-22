@@ -19,8 +19,8 @@ export interface CampoDoFiltro<T> {
   todos: string;
   /** O que a linha tem neste campo; a linha com mais de um valor (vários formadores) casa por qualquer um. */
   valores: (registro: T) => string[];
-  /** Opções fixas. Sem elas, saem dos próprios dados. */
-  opcoes?: ReadonlyArray<Opcao>;
+  /** Opções fixas, ou calculadas das linhas (ex.: os anos de 2026 a 2036, mais "Sem ano" se houver). Sem elas, saem dos próprios dados. */
+  opcoes?: ReadonlyArray<Opcao> | ((registros: readonly T[]) => Opcao[]);
   /** Ordem das opções tiradas dos dados (padrão: alfabética, sem ligar para o acento). */
   ordem?: (a: string, b: string) => number;
 }
@@ -83,6 +83,7 @@ export function filtrar<T>(registros: readonly T[], aba: DescricaoDaAba<T>, f: F
 const ALFABETICA = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true }).compare;
 
 export function opcoesDoCampo<T>(registros: readonly T[], campo: CampoDoFiltro<T>): Opcao[] {
+  if (typeof campo.opcoes === 'function') return campo.opcoes(registros);
   if (campo.opcoes) return [...campo.opcoes];
   const valores = new Set(registros.flatMap((registro) => campo.valores(registro)));
   return [...valores].sort(campo.ordem ?? ALFABETICA).map((valor) => ({ value: valor, label: valor }));

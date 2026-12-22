@@ -83,7 +83,7 @@ As classes são exclusivas e a primeira que valer ganha (`_classe` em `visibilid
 | Classe | Quem | Como se reconhece | Vê |
 |---|---|---|---|
 | histórico | superusuário e o DAT | `ve_historico(user)`: mecanismo desligado, superusuário ou capacidade `manage_admin_registries` | tudo; lê e escreve |
-| liberação | o Controle | `ve_liberacao(user)`: vínculo EQUIPE ou GERENTE **vigente** na gerência **ativa** `CONTROLE`, por lotação | o corrente mais o que o DAT liberou; **só leitura** |
+| liberação | o Controle | `ve_liberacao(user)`: **qualquer** vínculo **vigente**, de qualquer papel, na gerência **ativa** `CONTROLE`, por lotação | o corrente mais o que o DAT liberou; **só leitura** |
 | nenhuma | os demais | | só o corrente |
 
 - **Capacidade e lotação, nunca grupo, com `RBAC_FONTE=lotacao` (o padrão).** Dar o grupo `DAT` ou `Controle` sem o
@@ -95,7 +95,11 @@ As classes são exclusivas e a primeira que valer ganha (`_classe` em `visibilid
 - **Acoplamento registrado:** quem receber `manage_admin_registries` pela tela Funções, em qualquer gerência, passa a ver
   o histórico (e a escrever nele). Travar a capacidade na gerência DAT é um PR próprio depois de 04/01 (fora do
   congelamento da tela Funções, 21/12 a 04/01).
-- O gerente da Superintendência aprova, mas **não** é do Controle: não recebe liberação.
+- **Quem é do Controle (decisão de Matheus, 22/12/2026):** qualquer vínculo vigente na gerência ativa `CONTROLE`, de qualquer
+  papel (EQUIPE, GERENTE, COORDENADOR, APOIO ou FORMADOR). O poder vem só do vínculo vigente (a lotação), nunca de grupo ou
+  etiqueta; vínculo vencido, desligado, ainda por começar ou de outra gerência não vale, e quem só vê por liberação continua
+  sem escrever no histórico. Um teste trava cada papel e cada exclusão.
+- O gerente da Superintendência aprova, mas **não** é do Controle (outra gerência): não recebe liberação.
 - Mecanismo desligado: nenhum `Q` filtra, para ninguém, o anônimo e o nulo incluídos (quem barra quem não entrou é a view),
   e `historico_so_leitura` é falso para todos. Já `ve_historico` e `ve_liberacao` respondem só por usuário autenticado:
   `ve_historico` vale para todo autenticado (ninguém é escondido), `ve_liberacao` é sempre falso, e para o anônimo e o
@@ -231,7 +235,7 @@ A guarda tem duas partes, e o scanner mora num script que roda sozinho:
 - D6: a demanda aberta do Relacionamento continua visível até ser concluída.
 - Propostas fechadas: o evento, bloqueio ou deslocamento que cruza 31/12 para 01/01 aparece também no ano novo; registro,
   cadastro, ação e compra sem ano ficam sempre visíveis; fixar o ano é só do superusuário; "o Controle" da liberação é quem
-  tem vínculo vigente na gerência Controle, por lotação.
+  tem vínculo vigente (qualquer papel) na gerência Controle, por lotação.
 
 ## O que ainda NÃO existe (PRs 2 a 7)
 
@@ -243,19 +247,17 @@ A guarda tem duas partes, e o scanner mora num script que roda sozinho:
   `LIBERAR_HISTORICO` e `REVOGAR_HISTORICO` do `AuditLog` (PR 6).
 - Ligar: varredura do URLconf, medições em produção (só contagens), ensaio no clone com a data de corte simulada (PR 7).
 
-## Decisões pendentes de Matheus (#2458)
+## Decisões de Matheus de 22/12/2026 (#2458)
 
-Nenhuma das duas foi escolhida: o código segue a leitura marcada abaixo, e trocar de leitura é mudança pequena e isolada.
+Os dois pontos que a primeira versão deixou em aberto estão decididos.
 
-- **Decisão pendente de Matheus: quem do Controle pode receber a liberação (pergunta 14).** O texto da decisão diz "toda
-  pessoa com vínculo vigente na gerência Controle", e a parte entre parênteses lista EQUIPE ou GERENTE (inclusive o
-  Assistente Administrativo do Controle). O código segue a lista: entram EQUIPE e GERENTE com vínculo vigente numa gerência
-  ativa `CONTROLE`; coordenador, apoio e formador lotados lá, mesmo com vínculo vigente, ficam de fora. Se a frase literal
-  (qualquer vínculo vigente) valer, o `papel__in` de `ve_liberacao` cai.
-- **Decisão pendente de Matheus: bloqueio e deslocamento que começam antes de 31/12 e seguem em 2027 (S10).** Um bloqueio de
-  20/12/2026 a 10/01/2027 é histórico pela data de início e some da lista a partir da data de corte, mas o choque de horário
-  continua barrando a agenda do formador por causa dele (a regra não filtra). Quem o vê só na Grade (mês consultado) e não o
-  acha na lista de Bloqueios. Esconder, ou manter visível enquanto o bloqueio ainda barrar a agenda? Nada foi mudado.
+- **Quem do Controle pode receber a liberação: qualquer vínculo vigente na gerência Controle, de qualquer papel.** A
+  divergência anotada antes (a frase "toda pessoa com vínculo vigente" contra a lista EQUIPE ou GERENTE) acabou: o
+  `papel__in` de `ve_liberacao` caiu. Continua valendo: só a lotação vigente dá a liberação (nunca grupo), e a liberação é só
+  leitura.
+- **Bloqueio ou deslocamento que começa antes de 31/12 e segue em 2027: o caso não existe.** Não há tratamento especial. A
+  regra segue a data de início, como nas demais leituras (a única cláusula é a de quem começa em 31/12 e termina em 01/01 ou
+  depois, que já existia). Se aparecer um caso desses, a decisão é reaberta.
 
 ### Leitura adotada, sem decisão expressa
 

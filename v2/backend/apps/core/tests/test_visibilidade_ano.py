@@ -41,6 +41,7 @@ from apps.core.models import (
     DATCompra,
     Demanda,
     Deslocamento,
+    Gerencia,
     PlanoFormacoes,
     Solicitacao,
     Usuario,
@@ -100,6 +101,12 @@ def gerente_da_superintendencia() -> Usuario:
 @pytest.fixture
 def coordenadora() -> Usuario:
     return UsuarioFactory(groups=["Coordenador"])
+
+
+def _no_controle(usuario: Usuario, papel: str, **extra: Any) -> None:
+    """Vínculo de `papel` na gerência `CONTROLE`, sem o pacote do perfil: só a lotação, que é o que a liberação lê."""
+    gerencia, _ = Gerencia.objects.get_or_create(nome="CONTROLE", defaults={"nome_setor": "Controle"})
+    com_papel(usuario, papel, gerencia, **extra)
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -515,7 +522,7 @@ class TestVeLiberacao:
         assert va.ve_liberacao(dat) is False
 
     def test_gerente_da_superintendencia_fica_de_fora(self, ligada, gerente_da_superintendencia):
-        """Aprova, mas não é do Controle (pergunta 14)."""
+        """Aprova, mas é de outra gerência: não é do Controle."""
         assert va.ve_liberacao(gerente_da_superintendencia) is False
 
     def test_coordenadora_fica_de_fora(self, ligada, coordenadora):
@@ -529,11 +536,29 @@ class TestVeLiberacao:
         assert so_o_grupo.groups.filter(name="Controle").exists()
         assert va.ve_liberacao(so_o_grupo) is False
 
-    def test_papel_sem_pacote_na_gerencia_nao_vale(self, ligada):
-        """Quem tem a lotação como coordenador na gerência Controle não ganha o pacote, e nem a liberação."""
+    @pytest.mark.parametrize("papel", ["EQUIPE", "GERENTE", "COORDENADOR", "APOIO", "FORMADOR"])
+    def test_qualquer_papel_vigente_no_controle_vale(self, ligada, papel):
+        """Decisão de Matheus (22/12/2026): qualquer vínculo vigente na gerência Controle, de qualquer papel."""
         usuario = UsuarioFactory()
-        com_papel(usuario, "COORDENADOR", GerenciaFactory(nome="CONTROLE", nome_setor="Controle"))
+        _no_controle(usuario, papel)
+        assert va.ve_liberacao(usuario) is True
+
+    @pytest.mark.parametrize("papel", ["EQUIPE", "GERENTE", "COORDENADOR", "APOIO", "FORMADOR"])
+    def test_vinculo_vigente_em_outra_gerencia_nao_vale(self, ligada, papel):
+        usuario = UsuarioFactory()
+        com_papel(usuario, papel, GerenciaFactory(nome="OUTRA_GERENCIA", nome_setor="Outra"))
         assert va.ve_liberacao(usuario) is False
+
+    @pytest.mark.parametrize("papel", ["EQUIPE", "COORDENADOR"])
+    def test_vinculo_ainda_por_comecar_nao_vale(self, ligada, papel):
+        usuario = UsuarioFactory()
+        _no_controle(usuario, papel, valid_from=date(2999, 1, 1))
+        assert va.ve_liberacao(usuario) is False
+
+    def test_a_etiqueta_do_grupo_de_funcao_sem_o_vinculo_no_controle_nao_vale(self, ligada):
+        """Poder vem só do vínculo vigente: o grupo (etiqueta) de Coordenador, Formador ou Controle não basta."""
+        for grupo in ("Coordenador", "Formador", "Controle"):
+            assert va.ve_liberacao(UsuarioFactory(groups=[grupo], groups__vinculo=False)) is False
 
     def test_vinculo_encerrado_nao_vale(self, ligada):
         usuario = UsuarioFactory()
@@ -797,6 +822,84 @@ class TestLiberacaoDeEventos:
             lidas.assert_not_called()
             va.q_visivel_solicitacao(controle)
             lidas.assert_called_once()
+
+
+class TestControleDeQualquerPapel:
+    """Quem é do Controle para a liberação: qualquer vínculo vigente na gerência, de qualquer papel (22/12/2026)."""
+
+    PAPEIS = ["EQUIPE", "GERENTE", "COORDENADOR", "APOIO", "FORMADOR"]
+    DEZEMBRO = CORRENTES | {
+        "dezembro_2026",
+        "pendente_dezembro_2026",
+        "cruza_a_virada",
+        "so_31_de_dezembro",
+        "madrugada_de_1_de_dezembro",
+    }
+
+    @pytest.mark.parametrize("papel", PAPEIS)
+    def test_qualquer_papel_vigente_ve_so_o_mes_liberado(self, ligada, eventos, dat, papel):
+        pessoa = UsuarioFactory()
+        _no_controle(pessoa, papel)
+        liberar(dat, 2026, 12)
+        with hoje(2027, 2, 15):
+            assert visiveis(eventos, pessoa) == self.DEZEMBRO
+            assert "novembro_2026" not in visiveis(eventos, pessoa)
+
+    @pytest.mark.parametrize("papel", PAPEIS)
+    def test_sem_liberacao_ve_so_o_corrente(self, ligada, eventos, papel):
+        pessoa = UsuarioFactory()
+        _no_controle(pessoa, papel)
+        with hoje(2027, 2, 15):
+            assert visiveis(eventos, pessoa) == CORRENTES | {"cruza_a_virada"}
+
+    @pytest.mark.parametrize("papel", PAPEIS)
+    def test_vinculo_vencido_nao_ve_o_liberado(self, ligada, eventos, dat, papel):
+        pessoa = UsuarioFactory()
+        _no_controle(pessoa, papel, valid_to=date(2026, 1, 1))
+        liberar(dat, 2026, 12)
+        with hoje(2027, 2, 15):
+            assert visiveis(eventos, pessoa) == CORRENTES | {"cruza_a_virada"}
+
+    @pytest.mark.parametrize("papel", PAPEIS)
+    def test_vinculo_de_outra_gerencia_nao_ve_o_liberado(self, ligada, eventos, dat, papel):
+        pessoa = UsuarioFactory()
+        com_papel(pessoa, papel, GerenciaFactory(nome="OUTRA_GERENCIA", nome_setor="Outra"))
+        liberar(dat, 2026, 12)
+        with hoje(2027, 2, 15):
+            assert visiveis(eventos, pessoa) == CORRENTES | {"cruza_a_virada"}
+
+    def test_vinculo_desligado_nao_ve_o_liberado(self, ligada, eventos, dat):
+        pessoa = UsuarioFactory()
+        _no_controle(pessoa, "COORDENADOR", ativo=False)
+        liberar(dat, 2026, 12)
+        with hoje(2027, 2, 15):
+            assert visiveis(eventos, pessoa) == CORRENTES | {"cruza_a_virada"}
+
+    def test_o_grupo_sem_o_vinculo_nao_ve_o_liberado(self, ligada, eventos, dat):
+        pessoa = UsuarioFactory(groups=["Controle"], groups__vinculo=False)
+        liberar(dat, 2026, 12)
+        with hoje(2027, 2, 15):
+            assert visiveis(eventos, pessoa) == CORRENTES | {"cruza_a_virada"}
+
+    @pytest.mark.parametrize("papel", PAPEIS)
+    def test_quem_so_ve_por_liberacao_nao_escreve_no_historico(self, ligada, dat, papel):
+        pessoa = UsuarioFactory()
+        _no_controle(pessoa, papel)
+        liberar(dat, 2026, 12)
+        with hoje(2027, 2, 15):
+            assert va.historico_so_leitura(pessoa, em(2026, 12, 10)) is True
+            assert va.historico_so_leitura(pessoa, 2026) is True
+            assert va.historico_so_leitura(pessoa, em(2027, 3, 10)) is False
+            assert va.historico_so_leitura(dat, em(2026, 12, 10)) is False
+
+    def test_quem_e_do_controle_e_tambem_do_dat_continua_escrevendo(self, ligada, dat):
+        """A precedência do histórico sobre a liberação não muda com o papel."""
+        pessoa = UsuarioFactory()
+        com_pacote_do_dat(pessoa)
+        _no_controle(pessoa, "COORDENADOR")
+        with hoje(2027, 2, 15):
+            assert va.ve_liberacao(pessoa) is True
+            assert va.historico_so_leitura(pessoa, em(2026, 12, 10)) is False
 
 
 def _bloqueio(inicio: datetime, fim: datetime) -> AvailabilityBlock:

@@ -9,7 +9,8 @@ de corte é o primeiro dia em que o ano anterior some: padrão 01/02 do ano vige
 Quem lê o quê (as classes são exclusivas, e a primeira que valer ganha: HISTÓRICO antes de LIBERAÇÃO):
 - HISTÓRICO: o superusuário e quem tem a capacidade `manage_admin_registries` (o DAT). Lê e escreve em tudo. Quem é
   do Controle e também tem a capacidade (ou o superusuário lotado no Controle) fica aqui, e continua escrevendo.
-- LIBERAÇÃO: o Controle, por lotação (vínculo EQUIPE ou GERENTE vigente na gerência ativa `CONTROLE`; nunca por grupo).
+- LIBERAÇÃO: o Controle, por lotação (qualquer vínculo vigente, de qualquer papel, na gerência ativa `CONTROLE`; nunca por
+  grupo nem por etiqueta).
   Além do corrente, lê só o que o DAT liberou (`LiberacaoHistorico`), e só para leitura.
 - NENHUMA: todos os outros.
 
@@ -62,7 +63,6 @@ from apps.core.models import Demanda, EquipeGerencia, LiberacaoHistorico
 from apps.core.models.liberacao_historico import ANO_MAXIMO, ANO_MINIMO
 from apps.core.rbac.helpers import user_has_any_perm
 from apps.core.services.config_service import get_cfg
-from apps.core.services.rbac_pacotes import PAPEIS_COM_PACOTE
 
 logger = logging.getLogger(__name__)
 
@@ -204,10 +204,11 @@ def ve_historico(user: UsuarioOuNulo) -> bool:
 
 
 def ve_liberacao(user: UsuarioOuNulo) -> bool:
-    """O Controle: vínculo vigente na gerência ativa `CONTROLE`, por lotação (nunca por grupo).
+    """O Controle: qualquer vínculo vigente, de qualquer papel, na gerência ativa `CONTROLE`, por lotação (nunca por
+    grupo nem por etiqueta; decisão de Matheus de 22/12/2026).
 
-    Só lê, e só o que o DAT liberou. O gerente da Superintendência, que aprova, fica de fora. Entram EQUIPE e GERENTE,
-    os papéis que recebem o pacote da gerência (`PAPEIS_COM_PACOTE`).
+    Só lê, e só o que o DAT liberou. O gerente da Superintendência, que aprova, fica de fora (outra gerência), e o
+    vínculo vencido, desligado ou ainda por começar também.
     """
     if not _autenticado(user) or not interruptor_ligado():
         return False
@@ -215,7 +216,6 @@ def ve_liberacao(user: UsuarioOuNulo) -> bool:
         EquipeGerencia.vigentes_em()
         .filter(
             usuario=user,
-            papel__in=PAPEIS_COM_PACOTE,
             gerencia__nome=GERENCIA_DO_CONTROLE,
             gerencia__ativo=True,
         )

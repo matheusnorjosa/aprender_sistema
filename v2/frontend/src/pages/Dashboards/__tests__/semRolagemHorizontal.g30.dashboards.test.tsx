@@ -42,7 +42,7 @@ vi.mock('../../../api/gcal', () => ({
   listDashboardEvents: vi.fn().mockResolvedValue({
     count: 1,
     results: [
-      { id: 7, summary: 'Formação em Sobral', gcal_status: 'PUBLISHED', gcal_last_sync_at: null, gcal_last_error: null },
+      { id: 7, municipio_nome: 'Formação em Sobral', gcal_status: 'PUBLISHED', gcal_last_sync_at: null, gcal_last_error: null },
     ],
   }),
   getDashboardSuccessRate: vi.fn().mockResolvedValue({ published: 0, error: 0, pending: 0, none: 0, rate: 0 }),
@@ -139,7 +139,7 @@ describe('Dashboards (/dashboards) sem rolagem horizontal (G30)', { timeout: 200
     const { container } = renderPagina(<DashboardsPage />);
     const celula = await screen.findByText('Maria Coordenadora', {}, { timeout: 15000 });
 
-    await esperarCabecalhos(() => celula, ['Posicao', 'Coordenador', 'Eventos', 'Progresso']);
+    await esperarCabecalhos(() => celula, ['Posição', 'Solicitante', 'Eventos', 'Progresso']);
     semLarguraForcada(container);
   });
 
@@ -148,10 +148,10 @@ describe('Dashboards (/dashboards) sem rolagem horizontal (G30)', { timeout: 200
     renderPagina(<DashboardsPage />);
     const celula = await screen.findByText('Maria Coordenadora', {}, { timeout: 15000 });
 
-    await esperarCabecalhos(() => celula, ['Coordenador', 'Eventos']);
+    await esperarCabecalhos(() => celula, ['Solicitante', 'Eventos']);
     fireEvent.click(screen.getByRole('button', { name: 'Expandir linha de Maria Coordenadora' }));
     const expandida = within(document.querySelector<HTMLElement>('.ant-table-expanded-row')!);
-    expect(expandida.getByText('Posicao')).toBeInTheDocument();
+    expect(expandida.getByText('Posição')).toBeInTheDocument();
     expect(expandida.getByText('Progresso')).toBeInTheDocument();
   });
 
@@ -190,18 +190,18 @@ describe('Dashboard Google Calendar sem rolagem horizontal (G30)', { timeout: 20
     const evento = await screen.findByText('Formação em Sobral', {}, { timeout: 15000 });
     const insight = await screen.findByText('Sobral', { selector: 'td, td *' });
 
-    await esperarCabecalhos(() => evento, ['ID', 'Resumo', 'Status GCal', 'Última Sincronização', 'Erro']);
+    await esperarCabecalhos(() => evento, ['ID', 'Evento', 'Status GCal', 'Última Sincronização', 'Erro']);
     await esperarCabecalhos(() => insight, ['Nome', 'Total', 'Publicados', 'Erros', 'Taxa (%)']);
     semLarguraForcada(container);
   });
 
-  test('a 360 px: resumo e status na linha; o detalhe do evento ocupa a tela', async () => {
+  test('a 360 px: evento e status na linha; o detalhe do evento ocupa a tela', async () => {
     definirLarguraTela(360);
     renderPagina(<GCalDashboardPage />);
     const evento = await screen.findByText('Formação em Sobral', {}, { timeout: 15000 });
     const insight = await screen.findByText('Sobral', { selector: 'td, td *' });
 
-    await esperarCabecalhos(() => evento, ['Resumo', 'Status GCal']);
+    await esperarCabecalhos(() => evento, ['Evento', 'Status GCal']);
     await esperarCabecalhos(() => insight, ['Nome', 'Total', 'Taxa (%)']);
 
     fireEvent.click(evento);

@@ -56,6 +56,7 @@ import {
 import dayjs from 'dayjs';
 import logger from '../../utils/logger';
 import { formatFortaleza } from '../../utils/datetime';
+import { contagem, numero } from '../../utils/formato';
 import { TIMING } from '../../constants';
 import { participantLabel } from '../../utils/participants';
 import { rotuloDoProjeto } from '../../utils/semProjeto';
@@ -86,7 +87,13 @@ const { RangePicker } = DatePicker;
 type GCalStatus = 'NONE' | 'PENDING' | 'PUBLISHED' | 'ERROR';
 
 type MetricsData = GCalDashboardMetricsResponse;
-type EventRecord = GCalDashboardEventRecord;
+/** O servidor manda na lista os mesmos campos do evento que as outras telas leem; estes dizem qual é o evento. */
+interface EventRecord extends GCalDashboardEventRecord {
+  municipio_nome?: string | null;
+  projeto_nome?: string | null;
+  gerencia_nome?: string | null;
+  inicio?: string | null;
+}
 type EventDetail = GCalDashboardEventDetail;
 type SuccessRateData = GCalSuccessRateResponse;
 type TopInsightItem = GCalTopInsightItem;
@@ -206,6 +213,18 @@ function rotuloDoRegistro(log: { action: string; details?: Record<string, unknow
     }
   }
   return ACAO_LABELS[log.action] ?? 'Registro do Google';
+}
+
+/** "05/11/2026 09:00 · Projeto": com o município, diz qual é o evento da linha. */
+function dataEProjeto(evento: EventRecord): string {
+  const projeto = rotuloDoProjeto({ projeto_nome: evento.projeto_nome ?? null, gerencia_nome: evento.gerencia_nome ?? null });
+  return [formatFortaleza(evento.inicio), projeto].filter(Boolean).join(' · ');
+}
+
+/** Cor da taxa de sucesso: verde de 80% para cima, laranja de 50%, vermelho abaixo (as três com contraste AA). */
+function corDaTaxa(taxa: number): string {
+  if (taxa >= 0.8) return '#237804';
+  return taxa >= 0.5 ? '#ad4e00' : '#cf1322';
 }
 
 // Papel do participante em português (COORD_ACOMPANHA é o coordenador extra da caixa "Coordenador(es)").
@@ -472,6 +491,9 @@ export default function GCalDashboardPage(): JSX.Element {
   // CON-08: o evento cancelado na agenda não se atualiza nem se reenvia (o servidor recusa).
   const canceladoNaAgenda = eventDetail?.cancelado_na_agenda === true;
 
+  // Só publicado e erro contam como tentativa; sem nenhuma, o servidor manda taxa 0.
+  const tentativas = successRate ? successRate.published + successRate.error : 0;
+
   // Menu items para dropdown de Export (memoized §16 Epic #459)
   const exportMenuItems: MenuProps['items'] = useMemo(() => [
     {
@@ -498,11 +520,28 @@ export default function GCalDashboardPage(): JSX.Element {
       width: 72,
     },
     {
-      title: 'Resumo',
-      dataIndex: 'summary',
-      key: 'summary',
-      ellipsis: true,
-      render: (text: string) => text || '-',
+      // Identidade: município, data e projeto. O botão abre o detalhe também pelo teclado (a linha só abre com o mouse).
+      title: 'Evento',
+      key: 'evento',
+      render: (_: unknown, record: EventRecord) => {
+        const municipio = record.municipio_nome || 'Sem município';
+        return (
+          <>
+            <Button
+              type="link"
+              style={{ height: 'auto', maxWidth: '100%', padding: 0, whiteSpace: 'normal', textAlign: 'left' }}
+              aria-label={`${municipio}, ${dataEProjeto(record)}: ver detalhes`}
+              onClick={(evento) => {
+                evento.stopPropagation(); // o clique da linha abriria o detalhe outra vez
+                void handleRowClick(record);
+              }}
+            >
+              {municipio}
+            </Button>
+            <Text type="secondary" className="block">{dataEProjeto(record)}</Text>
+          </>
+        );
+      },
     },
     {
       title: 'Status GCal',
@@ -580,11 +619,13 @@ export default function GCalDashboardPage(): JSX.Element {
       key: 'rate',
       width: 80,
       align: 'center',
-      render: (rate: number) => {
-        const percentage = (rate * 100).toFixed(1);
-        const color = rate >= 0.8 ? '#52c41a' : rate >= 0.5 ? '#faad14' : '#f5222d';
-        return <Text style={{ color, fontWeight: 'bold' }}>{percentage}%</Text>;
-      },
+      // Sem nenhuma tentativa (publicado ou erro) não há taxa: o servidor manda 0.
+      render: (rate: number, item: TopInsightItem) =>
+        item.published + item.error === 0 ? (
+          <Text type="secondary">-</Text>
+        ) : (
+          <Text strong style={{ color: corDaTaxa(rate) }}>{numero(rate * 100, 1)}%</Text>
+        ),
     },
   ], []);
 
@@ -636,10 +677,10 @@ export default function GCalDashboardPage(): JSX.Element {
             />
           </div>
           <Tooltip title="Recarregar dados">
-            <ReloadOutlined
+            <Button
+              aria-label="Recarregar dados"
+              icon={<ReloadOutlined spin={loading || tableLoading} />}
               onClick={handleRefresh}
-              style={{ fontSize: 18, cursor: 'pointer', color: '#1890ff' }}
-              spin={loading || tableLoading}
             />
           </Tooltip>
           <Dropdown menu={{ items: exportMenuItems }} placement="bottomRight">
@@ -663,6 +704,7 @@ export default function GCalDashboardPage(): JSX.Element {
                 <Statistic
                   title={<span style={{ color: 'white' }}>Não Publicado</span>}
                   value={metrics?.counts?.NONE || 0}
+                  groupSeparator="."
                   prefix={<MinusCircleOutlined />}
                   valueStyle={{ color: 'white' }}
                 />
@@ -673,6 +715,7 @@ export default function GCalDashboardPage(): JSX.Element {
                 <Statistic
                   title={<span style={{ color: 'white' }}>Pendente</span>}
                   value={metrics?.counts?.PENDING || 0}
+                  groupSeparator="."
                   prefix={<SyncOutlined spin />}
                   valueStyle={{ color: 'white' }}
                 />
@@ -683,6 +726,7 @@ export default function GCalDashboardPage(): JSX.Element {
                 <Statistic
                   title={<span style={{ color: 'white' }}>Publicado</span>}
                   value={metrics?.counts?.PUBLISHED || 0}
+                  groupSeparator="."
                   prefix={<CheckCircleOutlined />}
                   valueStyle={{ color: 'white' }}
                 />
@@ -693,6 +737,7 @@ export default function GCalDashboardPage(): JSX.Element {
                 <Statistic
                   title={<span style={{ color: 'white' }}>Erro</span>}
                   value={metrics?.counts?.ERROR || 0}
+                  groupSeparator="."
                   prefix={<ExclamationCircleOutlined />}
                   valueStyle={{ color: 'white' }}
                 />
@@ -735,48 +780,27 @@ export default function GCalDashboardPage(): JSX.Element {
       ) : (
         <>
           <Row gutter={[16, 16]} className="mb-6">
-            {/* Success Rate Cards */}
             <Col xs={24} md={8}>
               <Card bordered={false}>
-                <Statistic
-                  title="Taxa de Sucesso"
-                  value={successRate?.rate ? (successRate.rate * 100).toFixed(1) : 0}
-                  suffix="%"
-                  valueStyle={{
-                    color: (successRate?.rate || 0) >= 0.8 ? '#52c41a' : '#f5222d',
-                    fontSize: 32,
-                    fontWeight: 'bold',
-                  }}
-                />
-                <Space size="small" className="mt-4">
-                  <Text type="secondary">Publicados:</Text>
-                  <Text strong style={{ color: '#52c41a' }}>{successRate?.published || 0}</Text>
-                </Space>
-                <br />
-                <Space size="small">
-                  <Text type="secondary">Erros:</Text>
-                  <Text strong type="danger">{successRate?.error || 0}</Text>
-                </Space>
-              </Card>
-            </Col>
-            <Col xs={24} md={8}>
-              <Card bordered={false}>
-                <Statistic
-                  title="Publicados"
-                  value={successRate?.published || 0}
-                  valueStyle={{ color: '#52c41a' }}
-                  prefix={<CheckCircleOutlined />}
-                />
-              </Card>
-            </Col>
-            <Col xs={24} md={8}>
-              <Card bordered={false}>
-                <Statistic
-                  title="Erros"
-                  value={successRate?.error || 0}
-                  valueStyle={{ color: '#f5222d' }}
-                  prefix={<CloseCircleOutlined />}
-                />
+                {!successRate ? (
+                  // Carregando, ou a carga falhou: ainda não se sabe se houve publicação.
+                  <Statistic title="Taxa de Sucesso" value="-" />
+                ) : tentativas === 0 ? (
+                  <Statistic title="Taxa de Sucesso" value="Sem publicações no período" valueStyle={{ fontSize: 20 }} />
+                ) : (
+                  <>
+                    <Statistic
+                      title="Taxa de Sucesso"
+                      value={numero(successRate.rate * 100, 1)}
+                      suffix="%"
+                      valueStyle={{ color: corDaTaxa(successRate.rate), fontSize: 32, fontWeight: 'bold' }}
+                    />
+                    <Text type="secondary" className="block mt-4">
+                      {contagem(successRate.published, 'publicado', 'publicados')} e{' '}
+                      {contagem(successRate.error, 'erro', 'erros')}
+                    </Text>
+                  </>
+                )}
               </Card>
             </Col>
           </Row>
@@ -825,7 +849,7 @@ export default function GCalDashboardPage(): JSX.Element {
           loading={tableLoading}
           pagination={pagination}
           onChange={handleTableChange}
-          nomeDaLinha={(evento) => `evento #${evento.id}`}
+          nomeDaLinha={(evento) => `${evento.municipio_nome || `evento #${evento.id}`}, ${dataEProjeto(evento)}`}
           onRow={(record) => ({
             onClick: () => handleRowClick(record),
             style: { cursor: 'pointer' },
@@ -920,7 +944,7 @@ export default function GCalDashboardPage(): JSX.Element {
                         {/* S5: o e-mail vem null quando é o de reserva ou leva CPF; o rótulo é o nome. */}
                         <Text strong>{participantLabel(p)}</Text>
                         <Tag>{ROLE_LABELS[p.role] ?? p.role}</Tag>
-                        {p.ch_horas && <Text type="secondary">{p.ch_horas}h</Text>}
+                        {p.ch_horas && <Text type="secondary">{Number(p.ch_horas).toLocaleString('pt-BR')}h</Text>}
                       </Space>
                       {p.observacao && (
                         <div className="mt-2">

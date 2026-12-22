@@ -33,7 +33,7 @@ interface FakeFeature {
 
 vi.mock('react-leaflet', () => ({
   MapContainer: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  useMap: () => ({ flyTo: vi.fn(), flyToBounds: vi.fn() }),
+  useMap: () => ({ flyToBounds: vi.fn(), fitBounds: vi.fn(), on: vi.fn(), off: vi.fn() }),
   GeoJSON: ({
     data,
     onEachFeature,

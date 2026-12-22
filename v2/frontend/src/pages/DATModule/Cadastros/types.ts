@@ -12,10 +12,9 @@ export interface CadastroRecord {
   id: ID;
   projeto_geral_nome: string;
   municipio_nome: string;
-  uf: string;
-  quantidade_alunos?: number;
-  quantidade_professores?: number;
-  quantidade_codigos?: number;
+  // Ano, UF, datas e quantidades só vêm no detalhe (DATCadastroListSerializer): na lista, aparecem se vierem.
+  uf?: string;
+  ano?: number | null;
   status_criacao_curso?: string;
   data_criacao_curso?: string;
   status_chaves?: string;
@@ -30,7 +29,5 @@ export interface CadastroRecord {
   quantidade_validados?: number;
   status_importados?: string;
   quantidade_importados?: number;
-  link_planilha?: string;
-  link_plataforma?: string;
   [key: string]: unknown;
 }

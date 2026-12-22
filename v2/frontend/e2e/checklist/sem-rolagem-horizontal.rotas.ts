@@ -458,8 +458,8 @@ export const ROTAS_MEDIDAS: readonly RotaMedida[] = [
     perfil: 'dat',
     marco: 'Gestão de Cadastros em Plataformas',
     dados: { em: LINHA, texto: T.municipio },
-    // G30: Alunos, Profs. e Códs. só entram na linha de xxl: há linha expandida em toda largura.
-    estados: [expandida(T.municipio, 'Alunos')],
+    // As etapas entram na linha a partir de md: a linha expandida só existe abaixo disso.
+    estados: [expandida(T.municipio, 'Criação Curso', [360])],
   },
   { path: '/dat/importacoes', perfil: 'superusuario', marco: 'DAT > Importações' },
   {

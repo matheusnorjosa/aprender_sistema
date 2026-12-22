@@ -34,7 +34,6 @@ import {
   DatePicker,
   InputNumber,
   message,
-  Tooltip,
   Divider,
   Checkbox,
   Tabs,
@@ -126,7 +125,7 @@ interface PlanoFormacaoRecord {
   coordenador: number | null;
   coordenador_nome: string | null;
   ch_estudo: number | null;
-  ch_anual: number;
+  ch_anual: number | string;
   observacoes: string | null;
   formacoes_list: FormacaoItem[];
   acompanhamentos_list: AcompanhamentoItem[];
@@ -136,6 +135,11 @@ interface PlanoFormacaoRecord {
 /** Quem a linha representa: nomeia o expandir e as ações ("Editar: Fortaleza - CE · Projeto X · 2026"). */
 function nomeDoPlano(plano: PlanoFormacaoRecord): string {
   return `${plano.municipio_nome} - ${plano.municipio_uf} · ${plano.projeto_nome} · ${plano.ano ?? 'sem ano'}`;
+}
+
+/** Carga horária como se lê aqui: o servidor manda decimal em texto ("0.00" → "0h", "4.50" → "4,5h"). */
+function horas(ch: number | string): string {
+  return `${Number(ch).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}h`;
 }
 
 /** Resumo da coluna Progresso: realizados sobre os previstos de cada tipo. */
@@ -192,9 +196,6 @@ interface ProvaInlineFormValues {
 interface PlanoFormacoesStats {
   total_planos: number;
   total_formacoes: number;
-  total_realizadas: number;
-  taxa_realizacao: string;
-  ch_total: number;
 }
 
 interface MunicipioOption {
@@ -531,7 +532,7 @@ export default function PlanoFormacoesPage(): JSX.Element {
               color={modalidadeConfig?.color || 'default'}
               style={{ fontSize: 10, margin: 0 }}
             >
-              {formacao.ch}h {formacao.modalidade === 'online' ? 'Onl.' : 'Pres.'}
+              {horas(formacao.ch)} {formacao.modalidade === 'online' ? 'Onl.' : 'Pres.'}
             </Tag>
             {formacao.realizada && (
               <CheckCircleOutlined className="text-green-500 text-[10px] ml-0.5" />
@@ -679,7 +680,7 @@ export default function PlanoFormacoesPage(): JSX.Element {
       responsive: VISIVEL_A_PARTIR.md,
       width: 64,
       align: 'center' as const,
-      render: (ch: number) => <Text strong>{ch}h</Text>,
+      render: (ch: number | string) => <Text strong>{horas(ch)}</Text>,
     },
     // A edição célula a célula (antes F1-F15, A1-A2 e P1-P3 na linha) fica só na linha aberta.
     {
@@ -761,49 +762,26 @@ export default function PlanoFormacoesPage(): JSX.Element {
       )}
       {stats && (
         <Row gutter={16} className="mb-4">
-          <Col xs={24} sm={12} md={6}>
+          <Col xs={24} sm={12}>
             <Card>
               <Statistic
                 title="Total de planos"
                 value={stats.total_planos}
+                groupSeparator="."
                 prefix={<ProjectOutlined />}
               />
             </Card>
           </Col>
-          <Col xs={24} sm={12} md={6}>
+          {/* Sem "Realizadas" (é marcada à mão, e a importação não a traz) nem "CH Total" (só é recalculada
+              ao editar o plano): o número pareceria um fato. */}
+          <Col xs={24} sm={12}>
             <Card>
-              <Tooltip title="Aguardando reprocessamento dos dados (parser de Formações por ano)">
-                <Statistic
-                  title={`Formações ${new Date().getFullYear()}`}
-                  value="—"
-                  valueStyle={{ color: '#bfbfbf' }}
-                  prefix={<CalendarOutlined />}
-                />
-              </Tooltip>
-            </Card>
-          </Col>
-          <Col xs={24} sm={12} md={6}>
-            <Card>
-              <Tooltip title="Aguardando reprocessamento dos dados (cálculo de Formacao.realizada)">
-                <Statistic
-                  title="Realizadas"
-                  value="—"
-                  valueStyle={{ color: '#bfbfbf' }}
-                  prefix={<CheckCircleOutlined />}
-                />
-              </Tooltip>
-            </Card>
-          </Col>
-          <Col xs={24} sm={12} md={6}>
-            <Card>
-              <Tooltip title="Aguardando recálculo de CH total (PlanoFormacoes.recalcular_ch)">
-                <Statistic
-                  title="CH Total"
-                  value="—"
-                  valueStyle={{ color: '#bfbfbf' }}
-                  prefix={<ClockCircleOutlined />}
-                />
-              </Tooltip>
+              <Statistic
+                title="Formações com data"
+                value={stats.total_formacoes}
+                groupSeparator="."
+                prefix={<CalendarOutlined />}
+              />
             </Card>
           </Col>
         </Row>
@@ -1070,7 +1048,7 @@ export default function PlanoFormacoesPage(): JSX.Element {
                     columns={[
                       { title: '#', dataIndex: 'numero', width: 48 },
                       { title: 'Data', dataIndex: 'data', render: (d: string | null) => d ? dayjs(d).format('DD/MM/YYYY') : '-' },
-                      { title: 'CH', dataIndex: 'ch', responsive: VISIVEL_A_PARTIR.sm, render: (_v, f) => `${f.ch}h` },
+                      { title: 'CH', dataIndex: 'ch', responsive: VISIVEL_A_PARTIR.sm, render: (_v, f) => horas(f.ch) },
                       { title: 'Modalidade', dataIndex: 'modalidade', responsive: VISIVEL_A_PARTIR.sm, render: (m) => m === 'online' ? 'Online' : 'Presencial' },
                       { title: 'Realizada', dataIndex: 'realizada', width: 96, render: (v) => v ? <CheckCircleOutlined className="text-green-500" /> : '-' },
                     ]}

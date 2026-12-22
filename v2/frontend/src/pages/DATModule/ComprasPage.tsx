@@ -25,7 +25,6 @@ import {
   Divider,
   Row,
   Col,
-  Progress,
   Grid,
   Switch,
 } from 'antd';
@@ -56,6 +55,7 @@ import { UF_OPTIONS } from '../../constants';
 import { useAcesso } from '../../contexts/AcessoContext';
 import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../components/ResponsiveTable';
 import { opcoesDeAno } from '../../utils/anos';
+import { contagem } from '../../utils/formato';
 import { AcoesLinha, larguraAcoesLinha } from '../../components/AcoesLinha';
 import { TEXTO_DA_TAG } from '../../components/textoDaTag';
 
@@ -225,12 +225,15 @@ const buildComprasParams = (f: ComprasFilters): TableFilterParams => ({
   ...(f.tipo_compra && { tipo_compra: f.tipo_compra }),
 });
 
+/** Produto do catálogo ou, sem ele, a descrição que o servidor exige no lugar (vazia só em compra antiga). */
+const produtoDaCompra = (record: CompraRecord): string | null => record.produto_nome || record.descricao_produto || null;
+
 /**
  * Quem a linha representa: nomeia as ações, o botão de expandir e a confirmação de exclusão.
- * Compra sem produto vai pelo projeto (item 38: a confirmação dizia 'Deseja excluir "null"?').
+ * Compra sem produto nem descrição vai pelo projeto (item 38: a confirmação dizia 'Deseja excluir "null"?').
  */
 const nomeDaCompra = (record: CompraRecord): string =>
-  `${record.produto_nome ?? record.projeto_nome} · ${record.municipio_nome} - ${record.municipio_uf ?? record.uf ?? ''}`;
+  `${produtoDaCompra(record) ?? record.projeto_nome} · ${record.municipio_nome} - ${record.municipio_uf ?? record.uf ?? ''}`;
 
 export default function ComprasPage(): JSX.Element {
   // Celular (abaixo de sm): o projeto e o município vão junto do produto e as ações para o menu.
@@ -448,9 +451,13 @@ export default function ComprasPage(): JSX.Element {
       title: 'Produto',
       dataIndex: 'produto_nome',
       key: 'produto',
-      render: (nome: string | null, record: CompraRecord) => (
+      render: (_: unknown, record: CompraRecord) => (
         <div>
-          <Text strong className="break-words">{nome}</Text>
+          {produtoDaCompra(record) ? (
+            <Text strong className="break-words">{produtoDaCompra(record)}</Text>
+          ) : (
+            <Text type="secondary">Sem produto</Text>
+          )}
           {record.codigo_produto && (
             <div>
               <Text type="secondary" style={{ fontSize: 12 }}>
@@ -544,22 +551,10 @@ export default function ComprasPage(): JSX.Element {
       align: 'right' as const,
       render: (_: unknown, record: CompraRecord) => {
         const disponivel = calcularDisponivel(record.quantidade, record.quantidade_utilizada);
-        const percent = record.quantidade > 0 ? Math.round((disponivel / record.quantidade) * 100) : 0;
-
         return (
-          <Space direction="vertical" size={0} align="end">
-            <Text strong style={{ color: disponivel > 0 ? COR_DO_DISPONIVEL : COR_DO_ESGOTADO }}>
-              {disponivel.toLocaleString('pt-BR')}
-            </Text>
-            <Progress
-              aria-label={`Disponível: ${percent}% da quantidade`}
-              percent={percent}
-              size="small"
-              showInfo={false}
-              strokeColor={percent > 20 ? '#52c41a' : percent > 10 ? '#faad14' : '#ff4d4f'}
-              style={{ width: '100%', maxWidth: 60 }}
-            />
-          </Space>
+          <Text strong style={{ color: disponivel > 0 ? COR_DO_DISPONIVEL : COR_DO_ESGOTADO }}>
+            {disponivel.toLocaleString('pt-BR')}
+          </Text>
         );
       },
     },
@@ -799,13 +794,7 @@ export default function ComprasPage(): JSX.Element {
       <section aria-label="Resultados da busca">
       <Card
         bodyStyle={{ padding: 0 }}
-        title={
-          <Space>
-            <Text strong>Resultados:</Text>
-            <Text type="danger" strong>{pagination.total}</Text>
-            <Text>registros</Text>
-          </Space>
-        }
+        title={contagem(pagination.total, 'registro', 'registros')}
       >
         <ResponsiveTable<CompraRecord>
           columns={columns}
@@ -816,7 +805,7 @@ export default function ComprasPage(): JSX.Element {
           pagination={{
             ...pagination,
             showSizeChanger: true,
-            showTotal: (total, range) => `Mostrando ${range[0]} a ${range[1]} de ${total} registros`,
+            showTotal: (total, range) => `Mostrando ${range[0]} a ${range[1]} de ${contagem(total, 'registro', 'registros')}`,
             onChange: handleTableChange,
           }}
           // Item 38: os totais numa linha só, fora das colunas (que mudam com a largura da tela).

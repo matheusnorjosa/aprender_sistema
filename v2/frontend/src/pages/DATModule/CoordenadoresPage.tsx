@@ -15,6 +15,7 @@ import { useState, useEffect, useCallback, useMemo, useRef, type JSX } from 'rea
 import { useTableFilters, type TableFilterParams } from '../../hooks/useTableFilters';
 import type { PaginatedResponse, ProjetoOption, MunicipioOption } from '../../types';
 import {
+  Alert,
   Button,
   Input,
   Space,
@@ -27,6 +28,7 @@ import {
   Form,
   Avatar,
   Tooltip,
+  Pagination,
   Divider,
   Row,
   Col,
@@ -51,7 +53,6 @@ import {
   EnvironmentOutlined,
   ProjectOutlined,
   BarsOutlined,
-  EyeOutlined,
   CheckCircleOutlined,
   PhoneOutlined,
   MailOutlined,
@@ -70,14 +71,17 @@ import {
 import { errosDosCampos, mensagemDoErro } from '../AdminDAT/usuario_form_helpers';
 import dayjs, { type Dayjs } from 'dayjs';
 import logger from '../../utils/logger';
+import { contagem, numero } from '../../utils/formato';
 import {
   AREAS_DEFAULT,
   AREA_COLORS,
   DEFAULT_FILTERS,
+  FUNDO_DO_AVATAR,
   VIEW_MODES,
 } from './Coordenadores/constants';
-import { getColumns, type CoordenadorRecord } from './Coordenadores/columns';
+import { acoesDoCoordenador, getColumns, type CoordenadorRecord } from './Coordenadores/columns';
 import ResponsiveTable from '../../components/ResponsiveTable';
+import { AcoesLinha } from '../../components/AcoesLinha';
 import { getAreaColor, getInitials, groupByArea, type CoordenadorForGroup } from './Coordenadores/helpers';
 import { useAcesso } from '../../contexts/AcessoContext';
 
@@ -110,7 +114,7 @@ interface CoordenadoresStats {
   total: number;
   ativos: number;
   areas: number;
-  media_projetos: string | number;
+  media_projetos: string;
 }
 
 
@@ -161,34 +165,56 @@ export default function CoordenadoresPage(): JSX.Element {
   // KPIs GLOBAIS, não da página. A lista é paginada (pageSize 15), então derivar
   // áreas/média/ativos de `coordenadores` (só a página) dava números inconsistentes com o
   // total global — e um % de ativos quebrado (numerador da página / denominador global).
-  // Coordenador é entidade pequena: busca-se a lista completa (respeitando os filtros) só
-  // para os cards de resumo. `total` continua vindo do count autoritativo da paginação.
-  const [statsSource, setStatsSource] = useState<CoordenadorRecord[]>([]);
-  useEffect(() => {
-    const params: TableFilterParams = {
-      ...(filters.search && { search: filters.search }),
-      ...(filters.area && { area: filters.area }),
-      ...(filters.ativo !== undefined && { ativo: filters.ativo }),
-      page_size: 500,
-    };
-    (listCoordenadoresDAT as unknown as (p: TableFilterParams) => Promise<PaginatedResponse<CoordenadorRecord>>)(params)
-      .then((r) => setStatsSource(r.results ?? []))
-      .catch(() => setStatsSource([]));
+  // Coordenador é entidade pequena: busca-se a lista completa (respeitando os filtros) para os
+  // cards de resumo e para a vista "Por Área". `total` continua vindo do count da paginação.
+  const [todos, setTodos] = useState<CoordenadorRecord[]>([]);
+  const [erroTodos, setErroTodos] = useState<string | null>(null);
+  const [carregandoTodos, setCarregandoTodos] = useState<boolean>(true);
+  const pedidoTodosRef = useRef(0); // só a resposta do pedido mais recente vale
+  const carregarTodos = useCallback(async (): Promise<void> => {
+    const pedido = ++pedidoTodosRef.current;
+    setCarregandoTodos(true);
+    try {
+      const resposta = await (listCoordenadoresDAT as unknown as (p: TableFilterParams) => Promise<PaginatedResponse<CoordenadorRecord>>)({
+        ...(filters.search && { search: filters.search }),
+        ...(filters.area && { area: filters.area }),
+        ...(filters.ativo !== undefined && { ativo: filters.ativo }),
+        page_size: 500,
+      });
+      if (pedido !== pedidoTodosRef.current) return;
+      setTodos(resposta.results ?? []);
+      setErroTodos(null);
+    } catch (error) {
+      if (pedido !== pedidoTodosRef.current) return;
+      setTodos([]);
+      setErroTodos((error as Error).message);
+    } finally {
+      if (pedido === pedidoTodosRef.current) setCarregandoTodos(false);
+    }
   }, [filters.search, filters.area, filters.ativo]);
+  useEffect(() => {
+    void carregarTodos();
+  }, [carregarTodos]);
+
+  /** Depois de gravar ou no Atualizar: a página da lista e a lista completa. */
+  const recarregar = useCallback((): void => {
+    void refresh();
+    void carregarTodos();
+  }, [refresh, carregarTodos]);
 
   const stats = useMemo<CoordenadoresStats>(() => {
-    const results = statsSource;
+    const results = todos;
     const ativos = results.filter((c) => c.ativo !== false).length;
     const areasUnicas = [...new Set(results.map((c) => c.area))].filter(Boolean).length;
     const totalProjetos = results.reduce((sum, c) => sum + (c.total_projetos || 0), 0);
-    const mediaProjetos = results.length > 0 ? (totalProjetos / results.length).toFixed(1) : 0;
+    const mediaProjetos = results.length > 0 ? totalProjetos / results.length : 0;
     return {
       total: pagination.total,
       ativos,
       areas: areasUnicas,
-      media_projetos: mediaProjetos,
+      media_projetos: numero(mediaProjetos, 1),
     };
-  }, [statsSource, pagination.total]);
+  }, [todos, pagination.total]);
 
   // Options for dropdowns (projetos/municipios reserved for future use)
   const [areas, setAreas] = useState<(AreaOption | string)[]>([]);
@@ -302,7 +328,7 @@ export default function CoordenadoresPage(): JSX.Element {
       }
       setModalVisible(false);
       form.resetFields();
-      void refresh();
+      recarregar();
     } catch (error) {
       form.setFields(errosDosCampos(error));
       message.error(`Erro: ${mensagemDoErro(error)}`);
@@ -329,33 +355,33 @@ export default function CoordenadoresPage(): JSX.Element {
         try {
           await deleteCoordenadorDAT(record.id);
           message.success('Coordenador excluído com sucesso');
-          void refresh();
+          recarregar();
         } catch (error) {
           message.error(`Erro ao excluir: ${(error as Error).message}`);
         }
       },
     });
-  }, [refresh]);
+  }, [recarregar]);
 
   const handleToggleAtivo = useCallback(async (record: CoordenadorRecord) => {
     try {
       await updateCoordenadorDAT(record.id, { ativo: !record.ativo });
       message.success(`Coordenador ${record.ativo ? 'desativado' : 'ativado'}`);
-      void refresh();
+      recarregar();
     } catch (error) {
       message.error(`Erro: ${(error as Error).message}`);
     }
-  }, [refresh]);
+  }, [recarregar]);
 
   // Issue #303: Helper functions extracted to ./Coordenadores/helpers.js
-  // Group coordenadores by area using extracted helper - memoized (§2 Epic #459)
+  // Todos os coordenadores do filtro, não a página: cada área mostra o número real dela.
   const coordenadoresByArea = useMemo(
     () =>
-      groupByArea(coordenadores as CoordenadorForGroup[]) as Record<
+      groupByArea(todos as CoordenadorForGroup[]) as Record<
         string,
         CoordenadorRecord[]
       >,
-    [coordenadores]
+    [todos]
   );
 
   // Issue #303: Column definitions extracted to ./Coordenadores/columns.jsx
@@ -383,27 +409,26 @@ export default function CoordenadoresPage(): JSX.Element {
               borderLeft: `4px solid ${coord.area && AREA_COLORS[coord.area] ? `var(--ant-${AREA_COLORS[coord.area]}-color)` : '#d9d9d9'}`,
             }}
             actions={[
-              <Tooltip key="view" title="Ver detalhes">
-                <EyeOutlined onClick={() => handleView(coord)} />
-              </Tooltip>,
-              <Tooltip key="edit" title="Editar">
-                <EditOutlined onClick={() => handleEdit(coord)} />
-              </Tooltip>,
-              ...(podeExcluir
-                ? [
-                    <Tooltip key="delete" title="Excluir">
-                      <DeleteOutlined onClick={() => handleDelete(coord)} />
-                    </Tooltip>,
-                  ]
-                : []),
+              // O mesmo AcoesLinha da lista: botões de verdade, no Tab e com nome ("Editar: Maria").
+              <div key="acoes" className="flex justify-center">
+                <AcoesLinha
+                  alvo={coord.nome}
+                  acoes={acoesDoCoordenador(coord, {
+                    onView: handleView,
+                    onEdit: handleEdit,
+                    onDelete: handleDelete,
+                    podeExcluir,
+                  })}
+                />
+              </div>,
             ]}
           >
             <Card.Meta
               avatar={
                 <Avatar
-                  src={coord.foto_url}
+                  src={coord.foto_url || undefined}
                   size={64}
-                  style={{ backgroundColor: getAreaColor(coord.area) }}
+                  style={{ backgroundColor: FUNDO_DO_AVATAR }}
                 >
                   {getInitials(coord.nome)}
                 </Avatar>
@@ -447,12 +472,12 @@ export default function CoordenadoresPage(): JSX.Element {
               <Row gutter={8}>
                 <Col span={12}>
                   <Text type="secondary" style={{ fontSize: 12 }}>
-                    <EnvironmentOutlined /> {coord.total_municipios || 0} municípios
+                    <EnvironmentOutlined /> {contagem(coord.total_municipios || 0, 'município', 'municípios')}
                   </Text>
                 </Col>
                 <Col span={12}>
                   <Text type="secondary" style={{ fontSize: 12 }}>
-                    <ProjectOutlined /> {coord.total_projetos || 0} projetos
+                    <ProjectOutlined /> {contagem(coord.total_projetos || 0, 'projeto', 'projetos')}
                   </Text>
                 </Col>
               </Row>
@@ -472,8 +497,7 @@ export default function CoordenadoresPage(): JSX.Element {
           header={
             <Space wrap>
               <Tag color={getAreaColor(area)} style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>{area}</Tag>
-              <Text strong>{coords.length}</Text>
-              <Text type="secondary">coordenador{coords.length !== 1 ? 'es' : ''}</Text>
+              <Text strong>{contagem(coords.length, 'coordenador', 'coordenadores')}</Text>
             </Space>
           }
         >
@@ -485,13 +509,22 @@ export default function CoordenadoresPage(): JSX.Element {
                 <Card
                   size="small"
                   hoverable
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Ver detalhes: ${coord.nome}`}
                   onClick={() => handleView(coord)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      void handleView(coord);
+                    }
+                  }}
                   style={{ opacity: coord.ativo === false ? 0.6 : 1 }}
                 >
                   <Space>
                     <Avatar
-                      src={coord.foto_url}
-                      style={{ backgroundColor: getAreaColor(area) }}
+                      src={coord.foto_url || undefined}
+                      style={{ backgroundColor: FUNDO_DO_AVATAR }}
                     >
                       {getInitials(coord.nome)}
                     </Avatar>
@@ -512,6 +545,16 @@ export default function CoordenadoresPage(): JSX.Element {
       ))}
     </Collapse>
   );
+
+  const titulo = contagem(pagination.total, 'coordenador', 'coordenadores');
+  // A mesma paginação na lista e nos cartões: as duas vistas mostram uma página por vez.
+  const paginacao = {
+    ...pagination,
+    showSizeChanger: true,
+    showTotal: (total: number, range: [number, number]) =>
+      `Mostrando ${range[0]} a ${range[1]} de ${contagem(total, 'coordenador', 'coordenadores')}`,
+    onChange: handleTableChange,
+  };
 
   return (
     <section className="p-6 bg-gray-100" style={{ minHeight: 'calc(100vh - 64px)' }} aria-labelledby="coordenadores-title">
@@ -671,7 +714,14 @@ export default function CoordenadoresPage(): JSX.Element {
               <Button icon={<ClearOutlined />} onClick={handleClearFilters}>
                 Limpar
               </Button>
-              <Button icon={<ReloadOutlined />} onClick={() => fetchData(1)} loading={loading}>
+              <Button
+                icon={<ReloadOutlined />}
+                onClick={() => {
+                  void fetchData(1);
+                  void carregarTodos();
+                }}
+                loading={loading}
+              >
                 Atualizar
               </Button>
               <Button type="primary" icon={<FilterOutlined />} onClick={() => fetchData(1)}>
@@ -688,13 +738,7 @@ export default function CoordenadoresPage(): JSX.Element {
       {viewMode === 'table' ? (
         <Card
           bodyStyle={{ padding: 0 }}
-          title={
-            <Space>
-              <Text strong>Coordenadores:</Text>
-              <Text type="danger" strong>{pagination.total}</Text>
-              <Text>registros</Text>
-            </Space>
-          }
+          title={titulo}
         >
           <ResponsiveTable<CoordenadorRecord>
             columns={columns}
@@ -702,28 +746,35 @@ export default function CoordenadoresPage(): JSX.Element {
             rowKey="id"
             loading={loading}
             nomeDaLinha={(coord) => coord.nome}
-            pagination={{
-              ...pagination,
-              showSizeChanger: true,
-              showTotal: (total, range) => `Mostrando ${range[0]} a ${range[1]} de ${total} coordenadores`,
-              onChange: handleTableChange,
-            }}
+            pagination={paginacao}
             size="middle"
           />
         </Card>
       ) : viewMode === 'area' ? (
         <Card title="Coordenadores por Área">
-          {renderAreaView()}
+          {erroTodos ? (
+            <Alert
+              type="error"
+              showIcon
+              message="Não foi possível carregar os coordenadores por área."
+              description={erroTodos}
+              action={
+                <Button size="small" onClick={() => void carregarTodos()} loading={carregandoTodos}>
+                  Tentar de novo
+                </Button>
+              }
+            />
+          ) : todos.length > 0 ? (
+            renderAreaView()
+          ) : (
+            <div style={{ textAlign: 'center', padding: 40 }}>
+              <Text type="secondary">{carregandoTodos ? 'Carregando...' : 'Nenhum coordenador encontrado'}</Text>
+            </div>
+          )}
         </Card>
       ) : (
         <Card
-          title={
-            <Space>
-              <Text strong>Coordenadores:</Text>
-              <Text type="danger" strong>{pagination.total}</Text>
-              <Text>registros</Text>
-            </Space>
-          }
+          title={titulo}
         >
           {loading ? (
             <div style={{ textAlign: 'center', padding: 40 }}>
@@ -736,6 +787,8 @@ export default function CoordenadoresPage(): JSX.Element {
               <Text type="secondary">Nenhum coordenador encontrado</Text>
             </div>
           )}
+          {/* Fora do "Carregando...": o foco não se perde ao trocar de página pelo teclado. */}
+          {coordenadores.length > 0 && <Pagination {...paginacao} align="end" className="mt-4" />}
         </Card>
       )}
       </section>
@@ -903,9 +956,9 @@ export default function CoordenadoresPage(): JSX.Element {
             {/* Header */}
             <div className="flex gap-4 mb-6">
               <Avatar
-                src={viewingCoordenador.foto_url}
+                src={viewingCoordenador.foto_url || undefined}
                 size={80}
-                style={{ backgroundColor: getAreaColor(viewingCoordenador.area) }}
+                style={{ backgroundColor: FUNDO_DO_AVATAR }}
               >
                 {getInitials(viewingCoordenador.nome)}
               </Avatar>

@@ -13,7 +13,8 @@
 
 import { useState, useEffect, type JSX } from 'react';
 import { Card, Form, InputNumber, Button, Space, Typography, Spin, Alert, Divider, message } from 'antd';
-import { SaveOutlined, ReloadOutlined, SettingOutlined } from '@ant-design/icons';
+import { Link } from 'react-router';
+import { SaveOutlined, SettingOutlined, UndoOutlined } from '@ant-design/icons';
 import { useConfig } from '../../hooks/useConfig';
 import type { SystemConfig } from '../../api/systemConfig';
 
@@ -88,6 +89,10 @@ export default function ConfiguracoesPage(): JSX.Element {
 
   return (
     <section className="p-6" aria-labelledby="configuracoes-title">
+      <nav className="mb-4" aria-label="Navegação">
+        <Link to="/dat/admin">← Voltar para Admin DAT</Link>
+      </nav>
+
       <Card>
         <header className="mb-6">
           <Title level={2} id="configuracoes-title">
@@ -106,7 +111,12 @@ export default function ConfiguracoesPage(): JSX.Element {
             showIcon
             className="mb-4"
             message="Não foi possível carregar as configurações"
-            description={`${loadError} — o Salvar fica desabilitado até carregar. Use "Recarregar do Servidor".`}
+            description={`${loadError} — o Salvar fica desabilitado até carregar.`}
+            action={
+              <Button size="small" onClick={() => void reload()}>
+                Tentar de novo
+              </Button>
+            }
           />
         )}
 
@@ -155,21 +165,12 @@ export default function ConfiguracoesPage(): JSX.Element {
             </Button>
 
             <Button
-              icon={<ReloadOutlined />}
+              icon={<UndoOutlined />}
               onClick={handleReset}
               disabled={saving || !config}
               size="large"
             >
-              Restaurar Valores
-            </Button>
-
-            <Button
-              icon={<ReloadOutlined />}
-              onClick={reload}
-              disabled={saving}
-              size="large"
-            >
-              Recarregar do Servidor
+              Desfazer alterações
             </Button>
           </Space>
         </Form>

@@ -4,7 +4,7 @@
  * Issue #303: Refactored - extracted constants, columns, and helpers to ./DATRegistros/
  *
  * Interface de gestão de registros DAT com filtros avançados,
- * tabela com cabeçalhos agrupados e legenda de status.
+ * tabela com o status escrito em cada etapa (por isso não há legenda de ícones).
  */
 
 import { useState, useEffect, type JSX } from 'react';
@@ -35,11 +35,6 @@ import {
   DownloadOutlined,
   FilterOutlined,
   ClearOutlined,
-  CheckCircleFilled,
-  ClockCircleFilled,
-  ExclamationCircleFilled,
-  MinusCircleFilled,
-  CloseCircleFilled,
   DatabaseOutlined,
   BookOutlined,
   BarChartOutlined,
@@ -69,7 +64,7 @@ import { getColumns, nomeDoRegistro, type DATRegistroRecord } from './DATRegistr
 import ResponsiveTable from '../../components/ResponsiveTable';
 import CampoAno from '../../components/CampoAno';
 import { REGRA_DO_ANO, anoDentroDoAceito } from '../../utils/anos';
-import { TEXTO_DA_TAG } from '../../components/textoDaTag';
+import { contagem } from '../../utils/formato';
 
 const { Title, Text } = Typography;
 
@@ -544,13 +539,7 @@ export default function DATRegistrosPage(): JSX.Element {
       <section aria-label="Resultados da busca">
       <Card
         bodyStyle={{ padding: 0 }}
-        title={
-          <Space>
-            <Text strong>Resultados:</Text>
-            <Text type="danger" strong>{pagination.total}</Text>
-            <Text>registros</Text>
-          </Space>
-        }
+        title={contagem(pagination.total, 'registro', 'registros')}
       >
         {/* Item 38: saiu o cabeçalho de grupos (Dados Básicos 720 px, Detalhes FORMAR 580 px, Detalhes
             AVALIAR), que só se alinhava com todas as colunas na linha e obrigava a tela a ter mais de
@@ -565,50 +554,12 @@ export default function DATRegistrosPage(): JSX.Element {
           pagination={{
             ...pagination,
             showSizeChanger: true,
-            showTotal: (total, range) => `Mostrando ${range[0]} a ${range[1]} de ${total} registros`,
+            showTotal: (total, range) => `Mostrando ${range[0]} a ${range[1]} de ${contagem(total, 'registro', 'registros')}`,
             onChange: handleTableChange,
           }}
         />
       </Card>
       </section>
-
-      {/* Legend */}
-      <aside aria-label="Legenda de icones">
-      <Card className="mt-4" size="small">
-        <Space size="large" wrap>
-          <Text strong style={{ textTransform: 'uppercase', fontSize: 12 }}>
-            Legenda de Ícones:
-          </Text>
-          <Space>
-            <CheckCircleFilled className="text-green-500" />
-            <Text type="secondary">Concluído</Text>
-          </Space>
-          <Space>
-            <ClockCircleFilled className="text-yellow-500" />
-            <Text type="secondary">Em Andamento</Text>
-          </Space>
-          <Space>
-            <ExclamationCircleFilled className="text-red-500" />
-            <Text type="secondary">Pendente</Text>
-          </Space>
-          <Space>
-            <MinusCircleFilled className="text-gray-400" />
-            <Text type="secondary">Não Aplicável</Text>
-          </Space>
-          <Space>
-            <CloseCircleFilled className="text-red-600" />
-            <Text type="secondary">Erro</Text>
-          </Space>
-          <Divider type="vertical" />
-          <Space>
-            <Tag color="green" style={{ color: TEXTO_DA_TAG['green'] }}>Chaves Geradas</Tag>
-          </Space>
-          <Space>
-            <Tag color="gold" style={{ color: TEXTO_DA_TAG['gold'] }}>Chaves Pendentes</Tag>
-          </Space>
-        </Space>
-      </Card>
-      </aside>
 
       {/* Create/Edit Modal */}
       <Modal

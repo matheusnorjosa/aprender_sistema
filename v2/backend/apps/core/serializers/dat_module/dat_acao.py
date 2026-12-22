@@ -78,6 +78,7 @@ class DATAcaoListSerializer(serializers.ModelSerializer["DATAcao"]):
     """List serializer for DATAcao (table view)."""
 
     municipio_nome = serializers.CharField(source="municipio.nome", read_only=True)
+    municipio_uf = serializers.CharField(source="municipio.uf", read_only=True)
     projeto_nome = serializers.CharField(source="projeto.nome", read_only=True)
     projeto_geral_nome = serializers.CharField(source="projeto.projeto_geral.nome", read_only=True, allow_null=True)
     coordenador_nome = serializers.CharField(source="coordenador.nome", read_only=True, allow_null=True)
@@ -90,15 +91,20 @@ class DATAcaoListSerializer(serializers.ModelSerializer["DATAcao"]):
             "id",
             "municipio",
             "municipio_nome",
+            "municipio_uf",
             "projeto",
             "projeto_nome",
             "projeto_geral_nome",
             "coordenador",
             "coordenador_nome",
             "status_carta",
+            "data_carta",
             "status_contato",
+            "data_contato",
             "status_reuniao",
+            "data_reuniao",
             "status_entrega",
+            "data_entrega",
             "progresso",
             "etapa_atual",
             "prioridade",

@@ -2,13 +2,13 @@
 #
 # Usada pelo deploy.yaml, depois do Trivy e antes do push: as MESMAS imagens que serão publicadas e
 # assinadas sobem com o compose de staging (db, redis, web, celery worker e beat, nginx do frontend),
-# migram e passam nos 8 checks do smoke (v2/infra/scripts/smoke_test_staging.sh). Também confere que o
+# migram e passam nos 9 checks do smoke (v2/infra/scripts/smoke_test_staging.sh). Também confere que o
 # template prod-like (.env.prodlike.example) passa pelas travas de produção do settings.
 #
 # Substitui o staging gate manual do PR (o desenvolvedor rodava na própria máquina e colava a evidência)
 # e o docker parity da CI noturna (que buildava a imagem do backend de novo só para testá-la).
 name: 'Smoke das imagens de produção'
-description: 'Sobe a stack de staging com as imagens já construídas, migra, roda os 8 checks e o check de produção'
+description: 'Sobe a stack de staging com as imagens já construídas, migra, roda os 9 checks e o check de produção'
 
 inputs:
   backend-image:
@@ -21,7 +21,7 @@ inputs:
 runs:
   using: 'composite'
   steps:
-    - name: Smoke de staging nas imagens (8 checks)
+    - name: Smoke de staging nas imagens (9 checks)
       shell: bash
       working-directory: ${{ github.workspace }}
       env:

@@ -7,9 +7,13 @@
  * A tela abre o último ciclo fechado em que o sistema montou o relatório do coordenador da demonstração. Os números de
  * Formações e Visitas levam aos registros do ciclo do município (N56) e o "ver os N registros do ciclo", a todos (N57).
  * Os nomes dos municípios não são link (D5).
+ *
+ * `RelatorioParaLeitura` é a mesma tela para a gestora pedagógica (`pedagogica/relatorios/:coordenador?ciclo=`), só com
+ * os coordenadores que respondem a ela: sem campos, sem envio e sem os links para os registros, que abrem sempre os do
+ * coordenador da demonstração.
  */
 import { useEffect, useId, useRef, useState, type JSX, type ReactNode } from 'react';
-import { Link } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 
 import { formatarDia } from '../ica/componentes/estilos';
 import { VISUAL_SEMAFORO } from '../visual';
@@ -29,10 +33,10 @@ import { Bolinha, BotaoPrincipal, CartaoZona, ComoLerEstaTela, Selo, SeloNeutro 
 import { AvisoQuemVe } from './componentes/PecasDoRegistro';
 import { cicloDaData, nomeDoCiclo, periodoDoCiclo } from './dados';
 import { RAIZ } from './navegacao';
-import { parametrosDoRelatorio, situacaoDoRelatorio } from './pedagogica';
+import { ciclosDoAno, parametrosDoRelatorio, situacaoDoRelatorio } from './pedagogica';
 import { corCronograma, ROTULO_COR, somarDias } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
-import type { RelatorioCiclo } from './tipos';
+import type { Ciclo, RelatorioCiclo } from './tipos';
 
 const { tons } = VISUAL_SEMAFORO;
 const APOIO = { color: VISUAL_SEMAFORO.apoio };
@@ -66,10 +70,10 @@ function NoCelular({ children }: { children: ReactNode }): JSX.Element {
 /**
  * "previstas / realizadas", com o link para os registros do município e da família (N56). O contexto vai em texto oculto
  * em volta do número: o nome do link contém o que aparece ("2 / 2"), para quem usa comando de voz (WCAG 2.5.3). O
- * "0 / 0" fica em texto: não há registro para abrir.
+ * "0 / 0" fica em texto: não há registro para abrir. Sem `para` (a leitura da gestora pedagógica), também.
  */
-function NumeroComLink({ previstas, realizadas, para, rotulo }: { previstas: number; realizadas: number; para: string; rotulo: string }): JSX.Element {
-  if (previstas === 0 && realizadas === 0) return <span>0 / 0</span>;
+function NumeroComLink({ previstas, realizadas, para, rotulo }: { previstas: number; realizadas: number; para: string | undefined; rotulo: string }): JSX.Element {
+  if (para === undefined || (previstas === 0 && realizadas === 0)) return <span>{previstas} / {realizadas}</span>;
   return (
     <Link to={para}>
       <span className="sr-only">{rotulo}, previstas / realizadas:</span> {previstas} / {realizadas}
@@ -78,11 +82,11 @@ function NumeroComLink({ previstas, realizadas, para, rotulo }: { previstas: num
   );
 }
 
-export default function RelatorioDoCiclo(): JSX.Element {
+export default function RelatorioDoCiclo({ leitura }: { leitura?: { coordenador: number; ciclo: Ciclo } }): JSX.Element {
   const { dados, reaberturas, parametrosDaData, enviarRelatorioDoCiclo } = useSemaforoDemo();
   const hoje = dados.data_referencia;
-  const coordenador = coordenadorDaDemonstracao(dados);
-  const ciclo = cicloDoRelatorio(dados, coordenador);
+  const coordenador = leitura?.coordenador ?? coordenadorDaDemonstracao(dados);
+  const ciclo = leitura?.ciclo ?? cicloDoRelatorio(dados, coordenador);
   const idConferi = useId();
   const idJustifiquei = useId();
   const idMotivo = useId();
@@ -156,7 +160,8 @@ export default function RelatorioDoCiclo(): JSX.Element {
     if (resultado.length === 0) setEnviadoAgora(true);
   };
 
-  const registrosDe = (municipio: number, familia: 'A' | 'C'): string => `${RAIZ}/coordenador/registros?municipio=${municipio}&familia=${familia}`;
+  const registrosDe = (municipio: number, familia: 'A' | 'C'): string | undefined =>
+    leitura ? undefined : `${RAIZ}/coordenador/registros?municipio=${municipio}&familia=${familia}`;
 
   return (
     <div className="space-y-6">
@@ -165,6 +170,7 @@ export default function RelatorioDoCiclo(): JSX.Element {
           <h2 id="rel-z1" className="m-0 flex items-start gap-2 text-[22px] font-bold">
             <Bolinha numero={1} className="mt-1" />
             Relatório do {nomeDoCiclo(ciclo)}
+            {leitura && ` · ${dados.coordenadores.find((c) => c.id === coordenador)?.nome ?? ''}`}
           </h2>
           <p className="m-0 ml-8 text-sm" style={APOIO}>
             {diaMes(inicio)} a {diaMes(fim)} · montado automaticamente a partir de {plural(registros.length, 'registro', 'registros')}
@@ -195,7 +201,7 @@ export default function RelatorioDoCiclo(): JSX.Element {
             Resumo por município
           </h2>
           <p className="m-0 text-sm" style={APOIO}>
-            previstas / realizadas · clique em um número para ver os registros
+            previstas / realizadas{!leitura && ' · clique em um número para ver os registros'}
           </p>
         </div>
         <table className="w-full border-collapse text-left max-md:block">
@@ -309,46 +315,55 @@ export default function RelatorioDoCiclo(): JSX.Element {
                       <strong>{ACOES_DO_PLANO[a.acao]!.nome}</strong>
                       <span style={APOIO}>prazo {diaMes(a.prazo)}</span>
                     </p>
-                    <label htmlFor={idTexto} className="mt-2 block font-semibold">
-                      Justificativa <span aria-hidden="true">*</span>
-                    </label>
-                    <input
-                      id={idTexto}
-                      required
-                      aria-required="true"
-                      readOnly={enviado}
-                      aria-describedby={idAcao}
-                      className="mt-1 min-h-10 w-full rounded-md border border-solid border-[#8c8c8c] bg-white px-3"
-                      placeholder={`motivo da ${a.familia === 'C' ? 'visita' : 'formação'} não realizada`}
-                      value={f.texto}
-                      onChange={(e) => mudar({ texto: e.target.value })}
-                    />
-                    <label htmlFor={idNova} className="mt-2 block font-semibold">
-                      Nova data (reprogramação)
-                    </label>
-                    <input
-                      id={idNova}
-                      type="date"
-                      // A nova data vem depois do fim do ciclo e não antes de hoje: a ação não nasce atrasada.
-                      min={hoje > fim ? hoje : somarDias(fim, 1)}
-                      readOnly={enviado}
-                      aria-describedby={`${idAcao} ${idCiclo}`}
-                      aria-invalid={antesDeHoje ? true : undefined}
-                      className="mt-1 min-h-10 w-full rounded-md border border-solid border-[#8c8c8c] bg-white px-3"
-                      value={f.nova}
-                      onChange={(e) => mudar({ nova: e.target.value })}
-                    />
-                    {antesDeHoje ? (
-                      // O erro é anunciado quando aparece, sem sair do campo.
-                      <p id={idCiclo} role="alert" className="m-0 mt-1 text-sm" style={{ color: tons.vermelho.texto }}>
-                        A nova data não pode ser antes de hoje ({formatarDia(hoje)}).
-                      </p>
+                    {leitura ? (
+                      <>
+                        <p className="m-0 mt-2">{f.texto || 'Sem justificativa registrada.'}</p>
+                        {f.nova && <p className="m-0 mt-1 text-sm">Nova data: {formatarDia(f.nova)}</p>}
+                      </>
                     ) : (
-                      <p id={idCiclo} className="m-0 mt-1 text-sm" style={APOIO}>
-                        {dataValida && f.nova > fim
-                          ? `${formatarDia(f.nova)} · entra no ${nomeDoCiclo(cicloDaData(f.nova)).replace(/ · \d+$/, '')}`
-                          : 'A nova data entra no ciclo dela; neste ciclo, a atividade conta como não realizada.'}
-                      </p>
+                      <>
+                        <label htmlFor={idTexto} className="mt-2 block font-semibold">
+                          Justificativa <span aria-hidden="true">*</span>
+                        </label>
+                        <input
+                          id={idTexto}
+                          required
+                          aria-required="true"
+                          readOnly={enviado}
+                          aria-describedby={idAcao}
+                          className="mt-1 min-h-10 w-full rounded-md border border-solid border-[#8c8c8c] bg-white px-3"
+                          placeholder={`motivo da ${a.familia === 'C' ? 'visita' : 'formação'} não realizada`}
+                          value={f.texto}
+                          onChange={(e) => mudar({ texto: e.target.value })}
+                        />
+                        <label htmlFor={idNova} className="mt-2 block font-semibold">
+                          Nova data (reprogramação)
+                        </label>
+                        <input
+                          id={idNova}
+                          type="date"
+                          // A nova data vem depois do fim do ciclo e não antes de hoje: a ação não nasce atrasada.
+                          min={hoje > fim ? hoje : somarDias(fim, 1)}
+                          readOnly={enviado}
+                          aria-describedby={`${idAcao} ${idCiclo}`}
+                          aria-invalid={antesDeHoje ? true : undefined}
+                          className="mt-1 min-h-10 w-full rounded-md border border-solid border-[#8c8c8c] bg-white px-3"
+                          value={f.nova}
+                          onChange={(e) => mudar({ nova: e.target.value })}
+                        />
+                        {antesDeHoje ? (
+                          // O erro é anunciado quando aparece, sem sair do campo.
+                          <p id={idCiclo} role="alert" className="m-0 mt-1 text-sm" style={{ color: tons.vermelho.texto }}>
+                            A nova data não pode ser antes de hoje ({formatarDia(hoje)}).
+                          </p>
+                        ) : (
+                          <p id={idCiclo} className="m-0 mt-1 text-sm" style={APOIO}>
+                            {dataValida && f.nova > fim
+                              ? `${formatarDia(f.nova)} · entra no ${nomeDoCiclo(cicloDaData(f.nova)).replace(/ · \d+$/, '')}`
+                              : 'A nova data entra no ciclo dela; neste ciclo, a atividade conta como não realizada.'}
+                          </p>
+                        )}
+                      </>
                     )}
                   </li>
                 );
@@ -376,15 +391,21 @@ export default function RelatorioDoCiclo(): JSX.Element {
               ))}
             </ul>
           )}
-          <p className="m-0 mt-3">
-            <Link to={`${RAIZ}/coordenador/registros`}>ver os {plural(registros.length, 'registro', 'registros')} do ciclo</Link>
-          </p>
+          {!leitura && (
+            <p className="m-0 mt-3">
+              <Link to={`${RAIZ}/coordenador/registros`}>ver os {plural(registros.length, 'registro', 'registros')} do ciclo</Link>
+            </p>
+          )}
         </CartaoZona>
 
-        <CartaoZona numero={5} className="lg:col-start-2 lg:row-start-1" titulo="Conferir e enviar" destaque="verde">
+        <CartaoZona numero={5} className="lg:col-start-2 lg:row-start-1" titulo={leitura ? 'Situação do envio' : 'Conferir e enviar'} destaque="verde">
           {enviado ? (
             <p ref={refEnviado} tabIndex={-1} className="m-0">
               Relatório enviado{enviadoEm && ` em ${formatarDia(enviadoEm)}`}.
+            </p>
+          ) : leitura ? (
+            <p className="m-0">
+              {situacao === 'reaberto' ? 'Relatório reaberto: aguarda o reenvio do coordenador.' : 'O coordenador ainda não enviou este relatório.'}
             </p>
           ) : (
             <>
@@ -436,6 +457,35 @@ export default function RelatorioDoCiclo(): JSX.Element {
         </CartaoZona>
       </div>
     </div>
+  );
+}
+
+/**
+ * O relatório de um coordenador, só para leitura. O endereço com um coordenador que não responde a ela, um ciclo que não
+ * existe ou sem relatório montado não abre nada.
+ */
+export function RelatorioParaLeitura(): JSX.Element {
+  const { dados, coordenadoresDaPedagogica } = useSemaforoDemo();
+  const { coordenador: id } = useParams();
+  const [busca] = useSearchParams();
+  const coordenador = coordenadoresDaPedagogica.find((c) => String(c.id) === id);
+  const ciclo = ciclosDoAno(dados).find((c) => c === busca.get('ciclo'));
+  const aberto = ciclo !== undefined && dados.data_referencia <= periodoDoCiclo(ciclo).fim;
+  return (
+    <>
+      <p className="m-0 mb-4 print:hidden">
+        <Link to={`${RAIZ}/pedagogica/relatorios`}>Voltar aos relatórios</Link>
+      </p>
+      {coordenador && ciclo && !aberto && relatoriosDoCoordenador(dados, coordenador.id, ciclo).length > 0 ? (
+        <RelatorioDoCiclo leitura={{ coordenador: coordenador.id, ciclo }} />
+      ) : (
+        <p role="note" className="m-0 rounded-[10px] border border-solid p-4" style={{ background: VISUAL_SEMAFORO.caixa, borderColor: VISUAL_SEMAFORO.caixaBorda }}>
+          {coordenador && ciclo && aberto
+            ? `O relatório do ${nomeDoCiclo(ciclo)} é montado no fim do ciclo, em ${diaMes(periodoDoCiclo(ciclo).fim)}.`
+            : 'Não há relatório para mostrar neste endereço. Escolha um coordenador na lista de relatórios.'}
+        </p>
+      )}
+    </>
   );
 }
 

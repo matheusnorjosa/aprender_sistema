@@ -17,7 +17,7 @@ import { Link } from 'react-router';
 import { Grid, Modal } from 'antd';
 
 import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../../../components/ResponsiveTable';
-import { CLASSE_CAMPO, CLASSE_ROTULO, formatarDia } from '../../ica/componentes/estilos';
+import { CLASSE_CAMPO, CLASSE_ROTULO, formatarPrazo } from '../../ica/componentes/estilos';
 import { VISUAL_SEMAFORO } from '../../visual';
 import type { MunicipioSemaforo } from '../dados';
 import { horaDoPrazo, type LinhaTarefa } from '../listaDeTarefas';
@@ -79,8 +79,20 @@ export function TabelaDeTarefas({ titulo, linhas, vazio, aoRegistrar, aoCancelar
   // T3-05: o prazo com hora (o de 48 h, no motor do PR F) vem com ela, como no desenho ("hoje 17h").
   const prazo = (l: LinhaTarefa): string => {
     if (l.prazo === null) return '—';
-    const dia = l.prazo.slice(0, 10) === hoje ? 'hoje' : formatarDia(l.prazo).slice(0, 5);
+    const dia = l.prazo.slice(0, 10) === hoje ? 'hoje' : formatarPrazo(l.prazo, hoje);
     return `${dia}${horaDoPrazo(l.prazo)}`;
+  };
+  const prazoNaColuna = (l: LinhaTarefa): ReactNode => {
+    const [diaMes, ano] = prazo(l).split(/(?<=\/\d\d\/)/);
+    return ano === undefined ? (
+      diaMes
+    ) : (
+      <>
+        {diaMes}
+        <wbr />
+        {ano}
+      </>
+    );
   };
   const temAcao = COM_ACAO.includes(perfil.chave);
 
@@ -208,19 +220,22 @@ export function TabelaDeTarefas({ titulo, linhas, vazio, aoRegistrar, aoCancelar
     // 128), para ela não quebrar em 3 linhas a partir de 1900 px (a tabela em 2/3 do painel). T3-09: o Município cabe o
     // nome numa linha ("Balneário Camboriú-SC", 169 px, mais os 16 de recuo); só os mais longos, que aparecem no filtro
     // da pesquisa, quebram entre as palavras.
+    // O Prazo cabe a data com o ano ("31/05/2027", 72 px, mais os 16 de recuo) na tela Tarefas a partir de 1200 px;
+    // abaixo, e na Tela 3, o ano desce para a 2ª linha: a Tarefa não perde largura, e "Acompanhamento" não parte no meio.
     { title: 'Município', key: 'municipio', width: 184, className: 'break-words', render: (_v, l) => nome(l.municipio) },
     { title: 'Cor', key: 'cor', width: 128, responsive: VISIVEL_A_PARTIR.lg, render: (_v, l) => <PilulaCor cor={l.cor} /> },
     { title: 'Tarefa', key: 'tarefa', className: 'break-words', render: (_v, l) => l.tarefa },
-    { title: 'Prazo', key: 'prazo', width: 64, className: 'tabular-nums', render: (_v, l) => prazo(l) },
+    { title: 'Prazo', key: 'prazo', width: comEvidencia && telas.xl ? 92 : 64, className: 'tabular-nums', render: (_v, l) => prazoNaColuna(l) },
     { title: 'Situação', key: 'situacao', width: 108, render: (_v, l) => <SeloPrazo situacao={l.situacao} /> },
   ];
   // d3 p14: a evidência que conclui, a partir de 1200 px (abaixo, a tarefa ficaria estreita demais); o cartão do celular
   // a mostra, e o diálogo de "Registrar" também.
-  if (comEvidencia) colunas.push({ title: 'Evidência que conclui', key: 'evidencia', width: 168, className: 'break-words', responsive: VISIVEL_A_PARTIR.xl, render: (_v, l) => l.evidencia });
+  if (comEvidencia) colunas.push({ title: 'Evidência que conclui', key: 'evidencia', width: 136, className: 'break-words', responsive: VISIVEL_A_PARTIR.xl, render: (_v, l) => l.evidencia });
   // O desenho deixa a coluna do botão sem título; o leitor de tela ouve "Ação".
   if (temAcao) colunas.push({ title: <span className="sr-only">Ação</span>, key: 'acao', width: 112, render: (_v, l) => acao(l) });
   return (
     <ResponsiveTable<LinhaTarefa>
+      className="integra-cabecalho-preso"
       caption={<span className="sr-only">{titulo}</span>}
       rowKey={(l) => l.chave}
       columns={colunas}

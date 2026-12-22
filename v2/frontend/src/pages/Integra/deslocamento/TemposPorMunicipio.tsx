@@ -278,6 +278,7 @@ export default function TemposPorMunicipio(): JSX.Element {
         </button>
       </div>
       <ResponsiveTable<MunicipioDeslocamento>
+        className="integra-cabecalho-preso"
         aria-labelledby="deslocamento-tabela-titulo"
         columns={COLUNAS}
         dataSource={mostrados}

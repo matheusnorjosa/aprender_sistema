@@ -140,7 +140,7 @@ export const FAIXAS_DESLOCAMENTO: readonly InfoFaixaDeslocamento[] = [
   },
 ];
 
-/** "1. Como o tempo foi calculado" (páginas 2 e 3 do PDF). */
+/** "1. Como o tempo foi calculado" (páginas 2 e 3 do PDF). Na escolha do modal, o número é o que vale (23), e não o 16 do PDF. */
 export const REGRAS_DO_CALCULO: readonly RegraDoCalculo[] = [
   {
     componente: 'Traslado e antecedência no aeroporto de Fortaleza',
@@ -175,7 +175,7 @@ export const REGRAS_DO_CALCULO: readonly RegraDoCalculo[] = [
   {
     componente: 'Escolha do modal',
     tempo: 'Regra',
-    criterio: 'Terrestre para os 16 municípios definidos pela gestão como de deslocamento exclusivamente terrestre (Ceará, Paraíba, Afrânio, Lagoa Grande, Petrolina e Filadélfia), e também quando a viagem de carro leva até 6 horas por trecho ou é mais rápida que a melhor opção aérea. Nos demais casos, a combinação aérea mais rápida. A coluna “Alternativa” mostra o outro modal, apenas para comparação.',
+    criterio: 'Terrestre para os 23 municípios definidos pela gestão como de deslocamento exclusivamente terrestre (Ceará, Paraíba, Afrânio, Lagoa Grande, Petrolina e Filadélfia; o relatório escreve 16), e também quando a viagem de carro leva até 6 horas por trecho ou é mais rápida que a melhor opção aérea. Nos demais casos, a combinação aérea mais rápida. A coluna “Alternativa” mostra o outro modal, apenas para comparação.',
   },
   {
     componente: 'Ida e volta',

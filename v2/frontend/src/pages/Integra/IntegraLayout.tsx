@@ -9,7 +9,7 @@
  * As rotas filhas ficam em `IntegraRoutes` (um `<Routes>` descendente) e não em `<Route>` aninhado no
  * AppRoutes: o teste de cobertura sem rolagem horizontal lê o AppRoutes e não aceita rota aninhada.
  */
-import { useContext, useEffect, useRef, type JSX } from 'react';
+import { useContext, useEffect, useLayoutEffect, useRef, type JSX, type RefObject } from 'react';
 import { useLocation, useNavigationType } from 'react-router';
 import { ConfigProvider } from 'antd';
 import { ExperimentOutlined } from '@ant-design/icons';
@@ -75,7 +75,26 @@ function useIrAteAZona(): void {
   }, [hash]);
 }
 
+/**
+ * A altura da faixa (1 a 3 linhas, conforme a largura) em `--integra-altura-faixa`, na moldura: o cabeçalho preso das
+ * tabelas longas (`integra-cabecalho-preso`, integra.css) para logo abaixo dela.
+ */
+function useAlturaDaFaixa(): RefObject<HTMLParagraphElement | null> {
+  const faixa = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    const el = faixa.current;
+    if (!el) return undefined;
+    const medir = (): void => el.parentElement?.style.setProperty('--integra-altura-faixa', `${el.offsetHeight}px`);
+    medir();
+    const observador = new ResizeObserver(medir);
+    observador.observe(el);
+    return () => observador.disconnect();
+  }, []);
+  return faixa;
+}
+
 export default function IntegraLayout(): JSX.Element {
+  const faixa = useAlturaDaFaixa();
   useTopoAoTrocarDeTela();
   useIrAteAZona();
   // A pauta do dia 21 grava as respostas: lá a faixa não diz "Nada é gravado".
@@ -88,6 +107,7 @@ export default function IntegraLayout(): JSX.Element {
       <ConfigProvider theme={escuro ? {} : TEMA_DA_INTEGRA}>
         <div className={escuro ? 'integra' : 'integra integra-dff'} style={escuro ? undefined : VARIAVEIS_DFF}>
           <p
+            ref={faixa}
             role="note"
             className="sticky top-0 z-10 m-0 flex flex-wrap items-center gap-x-2 px-6 py-2 text-sm print:static"
             style={{ background: FAIXA.fundo, color: FAIXA.texto, borderBottom: `2px solid ${FAIXA.borda}` }}

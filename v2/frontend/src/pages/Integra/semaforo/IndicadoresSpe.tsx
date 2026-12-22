@@ -9,12 +9,13 @@
  * municípios. A cor de um município no ciclo é a publicada pelo Comitê; no ciclo ainda sem publicação, a sugerida,
  * como no Comitê (Tela 1). DADOS SIMULADOS: `useSemaforoDemo`; nada é enviado.
  */
-import { Fragment, useEffect, useId, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useMemo, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router';
 
 import { gerarDadosSimulados } from '../dados/gerador';
+import { marcarInativos, useMunicipiosInativos, type MarcaDeInativos } from '../dados/municipiosInativos';
 import { calcularEquipe, META_ICA } from '../ica/calculo';
-import { formatarDia } from '../ica/componentes/estilos';
+import { formatarPrazo } from '../ica/componentes/estilos';
 import { baixarCsv } from '../ica/exportar';
 import { VISUAL_SEMAFORO, type TomSemaforo } from '../visual';
 import { nomeDoMunicipio } from './componentes/corEAlerta';
@@ -100,18 +101,18 @@ interface IcaDoCoordenador {
   ica: number;
 }
 
-/** O ICA publicado do semestre (pesos em vigor) dos coordenadores com carteira, da mesma semente. Calculado uma vez. */
-let icaPublicado: { semestre: string; porCoordenador: ReadonlyMap<number, IcaDoCoordenador> } | null = null;
-function lerIca(): NonNullable<typeof icaPublicado> {
-  if (icaPublicado) return icaPublicado;
+/**
+ * O ICA publicado do semestre (pesos em vigor) dos coordenadores com carteira, da mesma semente. O município inativo
+ * segue a marca do cadastro, como no Painel do ICA (`IntegraDemoContext`): as duas telas dão o mesmo número.
+ */
+function lerIca(ehInativo: MarcaDeInativos['ehInativo']): { semestre: string; porCoordenador: ReadonlyMap<number, IcaDoCoordenador> } {
   const ica = gerarDadosSimulados(SEMENTE_SEMAFORO);
   const pesos = (ica.versoes_pesos.find((v) => v.id === ica.versao_vigente) ?? ica.versoes_pesos[0]!).pesos;
-  const comCarteira = calcularEquipe(ica.base, pesos).coordenadores.filter((c) => !c.semMunicipios);
-  icaPublicado = {
+  const comCarteira = calcularEquipe(marcarInativos(ica.base, ehInativo), pesos).coordenadores.filter((c) => !c.semMunicipios);
+  return {
     semestre: ica.semestre_atual,
     porCoordenador: new Map(comCarteira.map((c) => [c.coordenador.id, { nome: c.coordenador.nome, ica: c.conta.icaExibido }])),
   };
-  return icaPublicado;
 }
 
 /** As faixas do histograma (o ICA é inteiro e a meta, de 70 a 130, fixa: decisão 65); a meta cobre as três do meio. */
@@ -380,6 +381,9 @@ export default function IndicadoresSpe(): JSX.Element {
   }, [endereco, busca, setBusca]);
   const { periodo: ciclo, gestora, projeto, agrupar: agrupamento, medida } = filtros;
 
+  const { ehInativo } = useMunicipiosInativos();
+  const ica = useMemo(() => lerIca(ehInativo), [ehInativo]);
+
   const hoje = dados.data_referencia;
   const { inicio, fim } = periodoDoCiclo(ciclo);
   // Os parâmetros do ciclo do Período, passados a cada regra: os da Tela 11 valem do ciclo aberto em diante.
@@ -449,7 +453,7 @@ export default function IndicadoresSpe(): JSX.Element {
       fracao: ativas.length === 0 ? 0 : Math.min(1, (responderam * 100) / (ativas.length * META_RESPOSTA_PCT)),
       extra: pesquisaAberta && (
         <p className="m-0 mt-2 text-sm" style={APOIO}>
-          pesquisa aberta até {formatarDia(abertaAte).slice(0, 5)}
+          pesquisa aberta até {formatarPrazo(abertaAte, hoje)}
         </p>
       ),
     },
@@ -559,7 +563,6 @@ export default function IndicadoresSpe(): JSX.Element {
   );
 
   // ---- Z5: distribuição do ICA dos coordenadores dos municípios do filtro
-  const ica = lerIca();
   const coordenadoresDoFiltro = new Set(projetosDoFiltro.flatMap((p) => (p.coordenador === null ? [] : [p.coordenador])));
   const comIca = [...coordenadoresDoFiltro].flatMap((id) => {
     const c = ica.porCoordenador.get(id);
@@ -784,7 +787,7 @@ export default function IndicadoresSpe(): JSX.Element {
                   <p className="m-0 mt-3 text-sm" style={APOIO}>
                     {/* Como `lista`, mas com o rótulo: por município, o nome é o link para a Ficha (L5). */}
                     {/* Com a pesquisa aberta, o prazo ainda corre (como o "pesquisa aberta até" da Z1). */}
-                    {pesquisaAberta ? `Ainda sem resposta (pesquisa aberta até ${formatarDia(abertaAte).slice(0, 5)}):` : 'Sem resposta no ciclo:'}{' '}
+                    {pesquisaAberta ? `Ainda sem resposta (pesquisa aberta até ${formatarPrazo(abertaAte, hoje)}):` : 'Sem resposta no ciclo:'}{' '}
                     {semValor.map((l, i) => (
                       <Fragment key={l.chave}>
                         {i === 0 ? '' : i === semValor.length - 1 ? ' e ' : ', '}

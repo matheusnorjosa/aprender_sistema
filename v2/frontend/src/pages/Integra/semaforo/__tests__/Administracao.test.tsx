@@ -182,11 +182,11 @@ describe('Tela 11 · Configurações', { timeout: 60000 }, () => {
     await abrir();
     const faixas = screen.getByRole('region', { name: /Faixas de cor dos indicadores/ });
     for (const linha of within(faixas).getAllByRole('rowheader').map((h) => h.closest('tr')!)) {
-      expect(within(linha).getAllByRole('cell').map((c) => c.querySelector('.sem-selo')?.textContent)).toEqual([
-        '● Verde a partir de',
-        '● Amarelo a partir de',
-        '● Vermelho',
-      ]);
+      // "a partir de" só nas linhas com número: nas de texto fixo, lia-se "Verde a partir de nenhuma".
+      const comNumero = within(linha).queryAllByRole('textbox').length > 0;
+      expect(within(linha).getAllByRole('cell').map((c) => c.querySelector('.sem-selo')?.textContent)).toEqual(
+        comNumero ? ['● Verde a partir de', '● Amarelo a partir de', '● Vermelho'] : ['● Verde', '● Amarelo', '● Vermelho'],
+      );
     }
   });
 

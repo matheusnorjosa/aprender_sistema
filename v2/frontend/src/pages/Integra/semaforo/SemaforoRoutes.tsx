@@ -51,7 +51,7 @@ import PesquisaArticulador, { ComoLerAPesquisa, DemonstracaoDaPesquisa } from '.
 import PlanoDeAcao from './PlanoDeAcao';
 import RegistroEscuta, { ComoLerEscuta } from './RegistroEscuta';
 import RegistroRapido, { ComoLerRegistro } from './RegistroRapido';
-import RelatorioDoCiclo, { ComoLerDoRelatorio } from './RelatorioDoCiclo';
+import RelatorioDoCiclo, { ComoLerDoRelatorio, RelatorioParaLeitura } from './RelatorioDoCiclo';
 import { AvisoDoCoordenador, RegistrosDoCiclo, ResultadosDosMeusMunicipios } from './ResultadosDoCoordenador';
 import { SemaforoDemoProvider } from './SemaforoDemoContext';
 import Tarefas from './Tarefas';
@@ -115,7 +115,7 @@ export default function SemaforoRoutes({ dados }: SemaforoRoutesProps): JSX.Elem
   // tema claro (`ThemeContext`); no escuro, o Semáforo ainda não foi conferido.
   const escuro = useContext(ThemeContext)?.isDark ?? false;
   const { policies } = useAcesso().caps;
-  const { comite, ficha, planoAcao, gestora, tarefas, rede, municipios, coordenador, inicio, registrar, relatorioCiclo, resultados, registros, ocorrencia, ocorrencias, escuta, pesquisa, pedagogica, relatorios } =
+  const { comite, ficha, planoAcao, gestora, tarefas, rede, municipios, coordenador, inicio, registrar, relatorioCiclo, resultados, registros, ocorrencia, ocorrencias, escuta, pesquisa, pedagogica, relatorios, relatorioLeitura } =
     TELAS_DO_DESENHO;
   return (
     <SemaforoDemoProvider {...(dados && { dados })}>
@@ -180,6 +180,14 @@ export default function SemaforoRoutes({ dados }: SemaforoRoutesProps): JSX.Elem
                 element={<TelaDoDesenho tela={pedagogica} comoLer={<ComoLerDaPedagogica />}><PainelPedagogica /></TelaDoDesenho>}
               />
               <Route path="pedagogica/relatorios" element={<TelaDoDesenho tela={relatorios}><RelatoriosDoCicloDaPedagogica /></TelaDoDesenho>} />
+              <Route
+                path="pedagogica/relatorios/:coordenador"
+                element={
+                  <TelaDoDesenho tela={relatorioLeitura} comoLer={<div className="mt-4 print:hidden"><AvisoQuemVe tela="ciclo-coordenador" /></div>}>
+                    <RelatorioParaLeitura />
+                  </TelaDoDesenho>
+                }
+              />
               <Route
                 path="configuracoes/:aba"
                 element={

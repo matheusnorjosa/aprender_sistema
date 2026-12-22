@@ -73,6 +73,7 @@ class HomeStatsView(APIView):
     {
         "pending_approvals": int | null,  // null se não pode aprovar
         "upcoming_events": int | null,    // null se não tem escopo de eventos
+        "upcoming_events_escopo": "organizacao" | "gerencias" | "proprios" | null,
         "my_requests": int | null,        // null se não pode criar
     }
     """
@@ -142,16 +143,20 @@ class HomeStatsView(APIView):
         # O cancelado na agenda (CON-08 B) segue aprovado, mas não vai acontecer (decisão do dono, 24/11/2026).
         upcoming_qs = Solicitacao.objects.filter(status="aprovado", inicio__gte=now).exclude(cancelado_confirmado_q())
         upcoming_events: int | None = None
+        # De quem são os eventos contados: a Página Inicial diz isso no rótulo.
+        upcoming_events_escopo: str | None = None
 
         if can_view_global_events:
             # Superuser, DAT e Controle: cross-org por capability legítima.
-            pass
+            upcoming_events_escopo = "organizacao"
         elif is_formador_only:
             # Formador: ownership (organizador OU participante).
             upcoming_qs = upcoming_qs.filter(Q(usuario=user) | Q(participations__usuario=user)).distinct()
+            upcoming_events_escopo = "proprios"
         elif user_gerencias and Projeto.objects.filter(gerencia_id__in=user_gerencias).exists():
             # Coordenador / Apoio / Gerente: eventos da(s) gerência(s) vinculada(s).
             upcoming_qs = upcoming_qs.filter(q_gerencia_do_evento_in(user_gerencias))
+            upcoming_events_escopo = "gerencias"
         else:
             # FAIL-SAFE: user sem capability global, sem Formador puro e sem
             # EquipeGerencia → nenhum evento. Fix #1284 — antes vazava globalmente. Devolve null
@@ -172,6 +177,7 @@ class HomeStatsView(APIView):
             {
                 "pending_approvals": pending_approvals,
                 "upcoming_events": upcoming_events,
+                "upcoming_events_escopo": upcoming_events_escopo,
                 "my_requests": my_requests,
             },
             status=http_status.HTTP_200_OK,

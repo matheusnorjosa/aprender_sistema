@@ -67,6 +67,33 @@ def test_o_manager_do_banco_e_o_padrao_do_django(nome):
     assert "WHERE" not in str(modelo.objects.all().query)
 
 
+# Referência permanente (decisão de 21/12/2026, #2458): nunca some com a virada. Nenhum deles tem ano de referência nem
+# entra no filtro; a guarda só vigia os 11 modelos com ano.
+REFERENCIA_PERMANENTE: tuple[str, ...] = (
+    "Usuario",
+    "Produto",
+    "Projeto",
+    "Municipio",
+    "Gerencia",
+    "FuncaoSetor",
+    "PermissaoFuncional",
+    "TipoEvento",
+    "CategoriaDemanda",
+)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("nome", REFERENCIA_PERMANENTE)
+def test_a_referencia_permanente_nao_tem_ano_nem_filtro_com_o_mecanismo_ligado(settings, nome):
+    settings.VIRADA_DE_ANO_ATIVA = True
+    gravar_config(ativo=True)
+    assert nome not in guarda.MODELOS_COM_ANO
+    modelo = apps.get_model("core", nome)
+    agora = datetime(2027, 2, 15, 12, tzinfo=dt_timezone.utc)
+    with mock.patch("django.utils.timezone.now", return_value=agora):
+        assert "WHERE" not in str(modelo.objects.all().query)
+
+
 def test_nenhum_model_importa_a_visibilidade():
     """A dependência é de cima para baixo: serviços e views conhecem o model, o model não conhece o filtro."""
     nomes = [
@@ -125,6 +152,8 @@ def test_a_lista_foi_semeada_com_as_leituras_de_hoje():
         "views/dat.py::DATRegistroViewSet.get_queryset::DATRegistro",
         "views/plano_formacoes.py::PlanoFormacoesViewSet.get_queryset::PlanoFormacoes",
         "views/relacionamento.py::DemandaViewSet.get_queryset::Demanda",
+        "views/relacionamento.py::DemandaViewSet.relatorio::Demanda",
+        "views/relacionamento.py::MunicipioHistoricoViewSet.list::Demanda",
         "views/metrics/map_metrics.py::metrics_map::Solicitacao",
     ):
         assert chave in guarda.ALLOWLIST, chave

@@ -88,6 +88,10 @@ ESCRITAS: frozenset[str] = frozenset(
 )
 
 _SEMENTE = "semeada em 18/12/2026 (PR 1); o PR de leitura cobre com o filtro ou reclassifica como maquina ou regra"
+_SEMENTE_RELACIONAMENTO = (
+    "entrou na main depois da semeadura de 18/12/2026 (relatório e histórico do Relacionamento, #2455); "
+    "o PR de leitura cobre com o filtro ou reclassifica como maquina ou regra"
+)
 
 # "arquivo/relativo/a/apps/core::Classe.função::Modelo[#n]": (rótulo, comentário). Semeada de forma mecânica com TODAS as
 # leituras da árvore de hoje como `pendente`: classificar cada uma (maquina, regra ou filtrar) é decisão dos PRs 2 a 5.
@@ -121,7 +125,9 @@ ALLOWLIST: dict[str, tuple[str, str]] = {
     "views/metrics/map_metrics.py::metrics_map_coordinators::Solicitacao": ("pendente", _SEMENTE),
     "views/plano_formacoes.py::PlanoFormacoesViewSet.get_queryset::PlanoFormacoes": ("pendente", _SEMENTE),
     "views/relacionamento.py::DemandaViewSet.get_queryset::Demanda": ("pendente", _SEMENTE),
+    "views/relacionamento.py::DemandaViewSet.relatorio::Demanda": ("pendente", _SEMENTE_RELACIONAMENTO),
     "views/relacionamento.py::DemandaViewSet.resumo::Demanda": ("pendente", _SEMENTE),
+    "views/relacionamento.py::MunicipioHistoricoViewSet.list::Demanda": ("pendente", _SEMENTE_RELACIONAMENTO),
     "views/stats.py::HomeStatsView.get::Solicitacao": ("pendente", _SEMENTE),
     "views/stats.py::HomeStatsView.get::Solicitacao#2": ("pendente", _SEMENTE),
     "views/stats.py::HomeStatsView.get::Solicitacao#3": ("pendente", _SEMENTE),

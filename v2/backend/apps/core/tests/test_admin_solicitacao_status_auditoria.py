@@ -13,6 +13,7 @@ Excluir, e os contadores de aprovação). Mudar só outro campo não grava nada.
 
 from __future__ import annotations
 
+from datetime import datetime
 from unittest.mock import patch
 
 from django.forms import MultiWidget
@@ -149,6 +150,11 @@ def test_excluir_no_admin_grava_auditoria_de_delete(admin_client):
     assert retrato["id"] == sol.pk
     assert retrato["external_hash"] == "hash-admin-1"
     assert retrato["status"] == "pendente"
+    # O retrato antigo (sem `external_hash`) casa por município, projeto e início: as três chaves têm de vir.
+    assert retrato["municipio_id"] == sol.municipio_id
+    assert retrato["projeto_id"] == sol.projeto_id
+    assert datetime.fromisoformat(retrato["inicio"]) == sol.inicio
+    assert log.details["ip_address"] == "127.0.0.1"
 
 
 def test_excluir_em_massa_no_admin_grava_uma_auditoria_por_linha(admin_client):

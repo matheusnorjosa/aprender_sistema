@@ -224,8 +224,12 @@ describe('Dashboard de Compras sem rolagem horizontal (G30)', { timeout: 20000 }
     const comprador = screen.getByText('Crato');
 
     await esperarCabecalhos(() => pendente, ['Município', 'Projeto', 'Itens', 'Compras', 'Última compra']);
-    await esperarCabecalhos(() => comprador, ['Município', 'Itens', 'Entregues', 'Compras', 'Comparativo']);
+    await esperarCabecalhos(() => comprador, ['Município', 'Itens', 'Entregues', 'Compras']);
     semLarguraForcada(container);
+
+    // O Comparativo só entra na linha onde sobra largura para o nome do município não partir no meio.
+    act(() => definirLarguraTela(1600));
+    await esperarCabecalhos(() => comprador, ['Município', 'Itens', 'Entregues', 'Compras', 'Comparativo']);
   });
 
   test('a 360 px: só o município na linha; o resto na linha expandida', async () => {

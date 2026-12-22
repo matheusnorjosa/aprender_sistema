@@ -73,6 +73,8 @@ export interface ImportUploaderProps {
   description?: string;
 }
 
+const ehXls = (arquivo: File): boolean => arquivo.name.toLowerCase().endsWith('.xls');
+
 export default function ImportUploader({ label, onDryRun, onApply, description }: ImportUploaderProps): JSX.Element {
   const [file, setFile] = useState<File | null>(null);
   const [validationResult, setValidationResult] = useState<ValidationResult | null>(null);
@@ -94,6 +96,12 @@ export default function ImportUploader({ label, onDryRun, onApply, description }
     setValidationResult(null);
     setApplyResult(null);
     setError(null);
+  };
+
+  /** O servidor não lê o .xls: a tela diz o que fazer, sem deixar o arquivo anterior pronto para validar. */
+  const recusarXls = (): void => {
+    handleReset();
+    setError('Salve a planilha como .xlsx e envie de novo.');
   };
 
   /**
@@ -151,14 +159,22 @@ export default function ImportUploader({ label, onDryRun, onApply, description }
    * Props do upload
    */
   const uploadProps: UploadProps = {
-    accept: '.csv,.xlsx,.xls',
+    accept: '.csv,.xlsx',
     maxCount: 1,
     beforeUpload: (selectedFile: File) => {
+      if (ehXls(selectedFile)) {
+        recusarXls();
+        return false;
+      }
       setFile(selectedFile);
       setValidationResult(null);
       setApplyResult(null);
       setError(null);
       return false; // Prevent auto upload
+    },
+    // O arquivo arrastado fora do `accept` some sem passar pelo beforeUpload: a recusa do .xls é dita aqui.
+    onDrop: (evento) => {
+      if (!loading && !loadingApply && Array.from(evento.dataTransfer.files).some(ehXls)) recusarXls();
     },
     onRemove: () => {
       handleReset();
@@ -240,7 +256,7 @@ export default function ImportUploader({ label, onDryRun, onApply, description }
                 Clique ou arraste o arquivo aqui
               </p>
               <p className="ant-upload-hint">
-                Formatos aceitos: CSV, XLSX, XLS
+                Formatos aceitos: CSV, XLSX
               </p>
             </Dragger>
           </div>

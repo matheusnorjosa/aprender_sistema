@@ -69,7 +69,6 @@ interface BarListProps {
   valueKey: string;
   percentKey?: string;
   color: string;
-  colorScale?: (percent: number, value: number, label: string) => string;
   valueFormatter?: (value: number) => string;
   emptyLabel: string;
 }
@@ -94,7 +93,6 @@ function BarList({
   valueKey,
   percentKey,
   color,
-  colorScale,
   valueFormatter = formatNumber,
   emptyLabel,
 }: BarListProps): JSX.Element {
@@ -112,13 +110,11 @@ function BarList({
         const label = String(item[labelKey] ?? 'Sem nome');
         const percentValue = percentKey ? toNumber(item[percentKey]) : null;
 
-        const fillColor = colorScale ? colorScale(percent, value, label) : color;
-
         return (
           <div className="bar-row" key={`${label}-${value}`}>
             <div className="bar-label">{label}</div>
             <div className="bar-track">
-              <div className="bar-fill" style={{ width: `${percent}%`, background: fillColor }} />
+              <div className="bar-fill" style={{ width: `${percent}%`, background: color }} />
             </div>
             <div className="bar-value">
               {valueFormatter(value)}
@@ -170,31 +166,6 @@ function porAnoDeUso(data: ComprasDashboardData['por_ano']): ComprasDashboardDat
   return [...data]
     .sort((a, b) => (toNumber(a['ano_uso']) || Infinity) - (toNumber(b['ano_uso']) || Infinity))
     .map((item) => ({ ...item, ano_uso: item['ano_uso'] || 'Sem ano' }));
-}
-
-const percentColorScale = (percent: number): string => {
-  if (percent < 20) return '#e03131';
-  if (percent < 40) return '#f08c00';
-  if (percent < 60) return '#f2c94c';
-  if (percent < 80) return '#74c0fc';
-  return '#2f9e44';
-};
-
-function PercentLegend(): JSX.Element {
-  const labels = ['0-20%', '20-40%', '40-60%', '60-80%', '80-100%'];
-  const colors = ['#e03131', '#f08c00', '#f2c94c', '#74c0fc', '#2f9e44'];
-  return (
-    <div className="percent-legend">
-      <Text type="secondary" className="percent-legend-label">Percentual</Text>
-      <div className="percent-legend-bar">
-        {colors.map((color, idx) => (
-          <div key={color} className="percent-legend-segment" style={{ background: color }}>
-            <span>{labels[idx]}</span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
 }
 
 export default function ComprasDashboardPage(): JSX.Element {
@@ -321,7 +292,8 @@ export default function ComprasDashboardPage(): JSX.Element {
     {
       title: 'Comparativo',
       key: 'comparativo',
-      responsive: VISIVEL_A_PARTIR.xl,
+      // Só na tela larga: a 1366 px a barra tomava metade da sobra e o nome do município partia no meio.
+      responsive: VISIVEL_A_PARTIR.xxl,
       render: (_: unknown, record) => {
         const maxQuantidade = Math.max(
           ...(data?.top_municipios || []).map((item) => toNumber(item['quantidade'])),
@@ -711,10 +683,6 @@ export default function ComprasDashboardPage(): JSX.Element {
                 </Space>
               )}>
                 <MiniBars data={porAnoDeUso(data.por_ano)} labelKey="ano_uso" valueKey="quantidade" />
-                <div className="legend-line mt-4">
-                  <span className="legend-dot" />
-                  <span>Distribuição anual do volume comprado</span>
-                </div>
               </Card>
             </Col>
           </Row>
@@ -732,11 +700,9 @@ export default function ComprasDashboardPage(): JSX.Element {
                   labelKey="municipio"
                   valueKey="compras"
                   color="linear-gradient(90deg, #20c997, #12b886)"
-                  colorScale={percentColorScale}
                   emptyLabel="Sem dados de frequência"
                   valueFormatter={(value) => contagem(value, 'compra', 'compras')}
                 />
-                <PercentLegend />
               </Card>
             </Col>
             <Col xs={24} lg={12}>
@@ -752,6 +718,7 @@ export default function ComprasDashboardPage(): JSX.Element {
                   valueKey="quantidade"
                   color="linear-gradient(90deg, #ffa94d, #ff922b)"
                   emptyLabel="Sem dados de tipo de compra"
+                  valueFormatter={(value) => contagem(value, 'item', 'itens')}
                 />
               </Card>
             </Col>

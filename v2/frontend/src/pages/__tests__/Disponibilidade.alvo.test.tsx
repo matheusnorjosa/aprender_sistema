@@ -272,3 +272,37 @@ describe('Disponibilidade — quem será bloqueado', { timeout: 20000 }, () => {
     expect(screen.queryByText('Quem será bloqueado')).not.toBeInTheDocument();
   });
 });
+
+describe('Disponibilidade — falha ao carregar a lista', { timeout: 20000 }, () => {
+  const DA_ANA = { id: 1, inicio: '2026-11-10T12:00:00Z', fim: '2026-11-10T14:00:00Z', tipo: 'T', status: 'aprovado', motivo: 'Férias da Ana' };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  test('diz o motivo e tenta de novo, em vez de "Nenhum bloqueio cadastrado"', async () => {
+    listasDeAlvos([], []);
+    getBlocksMock.mockRejectedValueOnce(new Error('Sem conexão com o servidor.')).mockResolvedValue([]);
+    render(<Disponibilidade />);
+
+    expect(await screen.findByText('Sem conexão com o servidor.')).toBeInTheDocument();
+    expect(screen.queryByText('Nenhum bloqueio cadastrado')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
+    expect(await screen.findByText('Nenhum bloqueio cadastrado')).toBeInTheDocument();
+  });
+
+  test('ao trocar de pessoa, os bloqueios da anterior não ficam sob o nome da nova', async () => {
+    const user = userEvent.setup();
+    listasDeAlvos([ANA, BIA], []);
+    getBlocksMock.mockResolvedValue([DA_ANA]);
+    render(<Disponibilidade />);
+    await screen.findByText('10/11/2026 09:00');
+
+    getBlocksMock.mockRejectedValue(new Error('Sem conexão com o servidor.'));
+    await escolher(user, 'Formador', 'Bia Formadora');
+
+    expect(await screen.findByText('Sem conexão com o servidor.')).toBeInTheDocument();
+    expect(screen.queryByText('10/11/2026 09:00')).not.toBeInTheDocument();
+  });
+});

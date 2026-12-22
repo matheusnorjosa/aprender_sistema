@@ -1,8 +1,8 @@
 import type { CSSProperties, JSX } from 'react';
 import { useEffect, useState } from 'react';
 import { Alert } from 'antd';
-import { Link } from 'react-router';
 import { getMe } from '../api/availability';
+import { LinkDeTexto } from './LinkDeTexto';
 import { ehSuperusuario } from '../contexts/AcessoContext';
 
 export const DAT_IMPORTS_CENTRALIZED_MESSAGE =
@@ -56,7 +56,7 @@ export default function DatImportsCentralizedBanner({
       message={
         <>
           Importações foram centralizadas em{' '}
-          <Link to="/dat/importacoes">DAT &gt; Importações</Link>.
+          <LinkDeTexto to="/dat/importacoes">DAT &gt; Importações</LinkDeTexto>.
         </>
       }
     />

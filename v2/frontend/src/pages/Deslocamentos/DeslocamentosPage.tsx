@@ -19,7 +19,8 @@
  * Sem rolagem horizontal (G30, padrão responsivo): ResponsiveTable. Sempre na linha o formador e
  * as ações (AcoesLinha; no celular, o menu "Mais ações"); Data Início sobe a partir de sm, Destino
  * e Data Fim de md, Origem de lg e o Meio de transporte e a Observação (texto longo) só de xxl. O
- * que some vai para a linha expandida.
+ * que some vai para a linha expandida. No celular, o período e "origem → destino" vão na célula do nome: só o nome
+ * não diz qual é a viagem.
  */
 
 import { useState, useEffect, useCallback, useRef, ChangeEvent, JSX } from 'react';
@@ -65,6 +66,7 @@ import { mensagemDoErro } from '../AdminDAT/usuario_form_helpers';
 import DatImportsCentralizedBanner from '../../components/DatImportsCentralizedBanner';
 import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../components/ResponsiveTable';
 import { AcoesLinha, larguraAcoesLinha } from '../../components/AcoesLinha';
+import type { ErroHttp } from '../../api/config';
 import logger from '../../utils/logger';
 import type { ID } from '../../types';
 
@@ -113,6 +115,13 @@ function nomeDoDeslocamento(registro: DeslocamentoRecord): string {
   return `deslocamento de ${registro.usuario_nome} em ${dayjs(registro.start_date).format('DD/MM/YYYY')}`;
 }
 
+/** "10/11/2026" ou, em mais de um dia, "10/11/2026 a 12/11/2026". */
+function periodoDoDeslocamento(registro: DeslocamentoRecord): string {
+  const inicio = dayjs(registro.start_date).format('DD/MM/YYYY');
+  const fim = dayjs(registro.end_date).format('DD/MM/YYYY');
+  return inicio === fim ? inicio : `${inicio} a ${fim}`;
+}
+
 interface FormValuesType {
   /** Formador escolhido no seletor "Formador" (opcional; exclusivo com `coordenador`). */
   usuario?: ID | undefined;
@@ -136,6 +145,8 @@ export default function DeslocamentosPage(): JSX.Element {
   const canAccess = caps.canAccessTravel;
   const [tableLoading, setTableLoading] = useState<boolean>(false);
   const [deslocamentos, setDeslocamentos] = useState<DeslocamentoRecord[]>([]);
+  // Falha ao carregar: o motivo e "Tentar de novo" no lugar das linhas, não uma lista vazia.
+  const [erro, setErro] = useState<string | null>(null);
   const [usuarios, setUsuarios] = useState<UsuarioOptionType[]>([]);
   // P16 (PR 8): quem a pessoa pode pôr nos campos "Formador" e "Coordenador". Lista vazia = o campo some; sem
   // nenhuma, ela registra o próprio. Decisão do Projeto, 21/12/2026: o alvo pode ser formador ou coordenador.
@@ -156,15 +167,20 @@ export default function DeslocamentosPage(): JSX.Element {
   // atual, ele sobrescreveria a tabela com o resultado errado. Espelha o idioma
   // canônico de useAvailabilityPreview.ts (seqRef + AbortController).
   const seqRef = useRef(0);
+  // A última página pedida (a que falhou também): é ela que "Tentar de novo" repete.
+  const paginaPedida = useRef(1);
+  const recarregarRef = useRef<() => void>(() => undefined);
 
   // Load deslocamentos
   const loadDeslocamentos = useCallback(async (page = 1, signal?: AbortSignal): Promise<void> => {
     const seq = ++seqRef.current;
+    paginaPedida.current = page;
     setTableLoading(true);
     try {
       const data = await listDeslocamentos({ ...filters, page }, { signal });
       if (seq !== seqRef.current) return; // resposta obsoleta: um filtro/página mais novo venceu
       setDeslocamentos(data.results || []);
+      setErro(null);
       setPagination({
         current: page,
         pageSize: 50,
@@ -173,7 +189,13 @@ export default function DeslocamentosPage(): JSX.Element {
     } catch (error) {
       if (signal?.aborted) return; // cancelamento no cleanup não é falha
       if (seq !== seqRef.current) return; // erro de request obsoleto: não polui a UI atual
-      message.error((error as Error).message);
+      // A página deixou de existir (ex.: o último item dela foi excluído): volta uma.
+      if ((error as ErroHttp).status === 404 && page > 1) {
+        paginaPedida.current = page - 1;
+        recarregarRef.current();
+        return;
+      }
+      setErro((error as Error).message || 'Tente de novo em instantes.');
     } finally {
       if (seq === seqRef.current) setTableLoading(false);
     }
@@ -181,9 +203,8 @@ export default function DeslocamentosPage(): JSX.Element {
 
   // Recarga depois de criar, editar ou excluir: sempre com os filtros e a página de AGORA. A função da época do
   // clique ainda enxergava os filtros de antes (a lista do filtro novo era trocada pela do filtro velho).
-  const recarregarRef = useRef<() => void>(() => undefined);
   recarregarRef.current = (): void => {
-    void loadDeslocamentos(pagination.current);
+    void loadDeslocamentos(paginaPedida.current);
   };
 
   // Load formadores do setor do usuário logado (filtro) e quem ele pode registrar (formulário)
@@ -347,6 +368,18 @@ export default function DeslocamentosPage(): JSX.Element {
       title: 'Formador',
       dataIndex: 'usuario_nome',
       key: 'usuario_nome',
+      render: (_, record) =>
+        acoesCompactas ? (
+          <>
+            {record.usuario_nome}
+            <br />
+            <Text type="secondary">{periodoDoDeslocamento(record)}</Text>
+            <br />
+            <Text className="break-words">{`${record.origem} → ${record.destino}`}</Text>
+          </>
+        ) : (
+          record.usuario_nome
+        ),
     },
     {
       title: 'Origem',
@@ -531,6 +564,8 @@ export default function DeslocamentosPage(): JSX.Element {
           pagination={pagination}
           onChange={handleTableChange}
           nomeDaLinha={nomeDoDeslocamento}
+          erro={erro}
+          onTentarDeNovo={() => recarregarRef.current()}
         />
       </Card>
 

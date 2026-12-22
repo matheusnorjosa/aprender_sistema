@@ -3,7 +3,7 @@
  * lista toda; "Meu papel" diz por que a linha está ali;
  * Editar e Excluir só onde o servidor manda `acoes` (criou ou é a responsável) e permite.
  */
-import { fireEvent, render, screen, type RenderResult } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, type RenderResult } from '@testing-library/react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import type { JSX } from 'react';
@@ -183,5 +183,37 @@ describe('Meus Eventos numa lista só', { timeout: 20000 }, () => {
     expect(await screen.findByText('Recurso indisponível', undefined, { timeout: 10000 })).toBeInTheDocument();
     expect(enderecoAtual(router)).toBe('/solicitacoes/minhas');
     expect(getMyEventsMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('Meus Eventos: filtro, busca e página no endereço', { timeout: 20000 }, () => {
+  beforeEach(() => {
+    getMyEventsMock.mockReset();
+  });
+
+  test('abre a lista como o endereço pede; valor desconhecido vira o padrão', async () => {
+    mostrar([evento(1, 'Crato', 'criei', ACOES)]);
+    renderEm(`${ENDERECO}?status=reprovado&q=Crato&pagina=3&por_pagina=7`);
+
+    await screen.findByText('Crato');
+    expect(getMyEventsMock).toHaveBeenCalledTimes(1);
+    expect(getMyEventsMock).toHaveBeenCalledWith({ page: 3, page_size: 20, status: 'reprovado', q: 'Crato' });
+    expect(screen.getByRole('searchbox', { name: 'Buscar solicitações' })).toHaveValue('Crato');
+  });
+
+  test('a busca vai para o endereço, e Editar leva junto para onde voltar', async () => {
+    mostrar([evento(1, 'Crato', 'criei', ACOES)]);
+    const { router } = renderEm(ENDERECO);
+    await screen.findByText('Crato');
+    expect(enderecoAtual(router)).toBe(ENDERECO);
+
+    const busca = screen.getByRole('searchbox', { name: 'Buscar solicitações' });
+    fireEvent.change(busca, { target: { value: 'Crato' } });
+    await waitFor(() => expect(enderecoAtual(router)).toBe(`${ENDERECO}?q=Crato`));
+    expect(busca.closest('.ant-input-search')).toHaveStyle({ width: '400px', maxWidth: '100%' });
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Editar: .*Crato$/ }));
+    await waitFor(() => expect(enderecoAtual(router)).toBe('/solicitacoes/1/editar'));
+    expect(router.state.location.state).toEqual({ voltarPara: `${ENDERECO}?q=Crato` });
   });
 });

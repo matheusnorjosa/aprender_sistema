@@ -111,7 +111,8 @@ const MENU_KEY_TO_PARENT: Record<string, string> = {
 // Internal hooks (moved from App.tsx)
 // ============================================================================
 
-function useSelectedMenuKey(): string {
+/** Item marcado no menu; `undefined` nas telas fora dele (Perfil, Política de Privacidade). */
+function useSelectedMenuKey(): string | undefined {
   const location = useLocation();
   return useMemo(() => {
     const exact = ROUTE_TO_MENU_KEY[location.pathname];
@@ -123,7 +124,7 @@ function useSelectedMenuKey(): string {
         return key;
       }
     }
-    return 'home';
+    return /^\/solicitacoes\/\d+\/editar$/.test(location.pathname) ? 'meus-eventos' : undefined;
   }, [location.pathname]);
 }
 
@@ -160,7 +161,7 @@ function SidebarMenu({ recolhido, openKeys, onOpenChange, onItemClick, children 
 
   // Abre o submenu pai da página atual também ao expandir (sair de recolhido): recolher fecha todos.
   useEffect(() => {
-    const parentKey = MENU_KEY_TO_PARENT[selectedKey];
+    const parentKey = selectedKey && MENU_KEY_TO_PARENT[selectedKey];
     if (parentKey && !recolhido && !openKeys.includes(parentKey)) {
       onOpenChange([parentKey]);
     }
@@ -170,7 +171,7 @@ function SidebarMenu({ recolhido, openKeys, onOpenChange, onItemClick, children 
     <Menu
       theme="dark"
       mode="inline"
-      selectedKeys={[selectedKey]}
+      selectedKeys={selectedKey ? [selectedKey] : []}
       openKeys={openKeys}
       onOpenChange={onOpenChange}
       {...(onItemClick !== undefined && { onClick: onItemClick })}
@@ -367,7 +368,7 @@ export function AppSidebar({
             {caps.canManageInternalActions && (
               <SubMenu
                 key="acoes-notificacao-submenu"
-                icon={<Badge count={unreadNotifications} size="small" offset={[6, 0]}><BellOutlined /></Badge>}
+                icon={<Badge count={unreadNotifications} size="small" offset={[-2, 0]}><BellOutlined /></Badge>}
                 title="Ações Internas"
               >
                 <Menu.Item key="acoes-notificacao-ciclo"><Link to="/acoes-notificacao">Ciclos e Ações</Link></Menu.Item>

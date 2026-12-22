@@ -174,10 +174,10 @@ export default function ImportUploader({ label, onDryRun, onApply, description }
   return (
     <Card
       title={
-        <Space>
-          <FileExcelOutlined />
-          <span>{label}</span>
-        </Space>
+        <span className="block whitespace-normal py-2">
+          <FileExcelOutlined className="mr-2" />
+          {label}
+        </span>
       }
       extra={
         (validationResult || applyResult) && (

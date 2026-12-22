@@ -8,7 +8,7 @@
  * - SUPER aprovada: mudar o que a aprovação aprovou avisa antes do Salvar que volta para aprovação.
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import message from 'antd/es/message';
 
@@ -39,6 +39,7 @@ vi.mock('../../../components/FormadoresPicker', () => ({ default: () => null }))
 vi.mock('../../../components/CoordenadoresPicker', () => ({ default: () => null }));
 
 import EditSolicitacaoPage from '../EditSolicitacaoPage';
+import { RoteadorDeDados } from './roteadorDeDados';
 
 const SOLICITACAO = {
   id: 42,
@@ -72,11 +73,11 @@ const VOLTA = 'Esta mudança volta o evento para aprovação.';
 
 function renderPage(): void {
   render(
-    <MemoryRouter initialEntries={['/solicitacoes/42/editar']}>
+    <RoteadorDeDados initialEntries={['/solicitacoes/42/editar']}>
       <Routes>
         <Route path="/solicitacoes/:id/editar" element={<EditSolicitacaoPage />} />
       </Routes>
-    </MemoryRouter>,
+    </RoteadorDeDados>,
   );
 }
 

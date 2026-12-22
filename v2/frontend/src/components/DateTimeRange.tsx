@@ -117,7 +117,7 @@ export default function DateTimeRange({
       ? { 'aria-invalid': 'true' as const, 'aria-describedby': idDoErro, status: 'error' as const }
       : {}),
   });
-  // Vazio e com o "*" no CSS: o rótulo do campo segue "Data:", sem o asterisco no texto.
+  // Vazio e com o "*" no CSS: o rótulo do campo segue "Data", sem o asterisco no texto.
   const asterisco = obrigatorio ? (
     <span aria-hidden="true" className="mr-1 before:content-['*']" style={{ color: token.colorError }} />
   ) : null;
@@ -130,7 +130,7 @@ export default function DateTimeRange({
     <div className={celula}>
       <label htmlFor={`${idPrefix}date-picker`}>
         {asterisco}
-        <Text strong>Data:</Text>
+        <Text>Data</Text>
       </label>
       <DatePicker
         id={`${idPrefix}date-picker`}
@@ -154,7 +154,7 @@ export default function DateTimeRange({
     <div className={celula} style={metade}>
       <label htmlFor={`${idPrefix}time-start`}>
         {asterisco}
-        <Text strong>Início:</Text>
+        <Text>Início</Text>
       </label>
       <TimePicker
         id={`${idPrefix}time-start`}
@@ -174,7 +174,7 @@ export default function DateTimeRange({
     <div className={celula} style={metade}>
       <label htmlFor={`${idPrefix}time-end`}>
         {asterisco}
-        <Text strong>Fim:</Text>
+        <Text>Fim</Text>
       </label>
       <TimePicker
         id={`${idPrefix}time-end`}
@@ -201,7 +201,13 @@ export default function DateTimeRange({
     <fieldset
       // Na linha: a legenda escondida (absoluta) fica dentro do fieldset e não alarga a página
       // (o reset do antd dá `width: 100%` à legend); min-width 0 deixa o fieldset encolher na coluna.
-      style={{ border: 'none', padding: 0, margin: 0, ...(emLinha ? { position: 'relative', minWidth: 0 } : {}) }}
+      // Fora da linha (Edição), a margem de um Form.Item: o campo seguinte não cola nos horários.
+      style={{
+        border: 'none',
+        padding: 0,
+        margin: 0,
+        ...(emLinha ? { position: 'relative', minWidth: 0 } : { marginBottom: token.marginLG }),
+      }}
     >
       <legend className="sr-only">Data e horário do evento</legend>
       {emLinha ? (

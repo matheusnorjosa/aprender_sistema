@@ -96,7 +96,8 @@ body {
     flex-wrap: wrap !important;
   }
 
-  .ant-space-horizontal > .ant-space-item {
+  /* Só em formulário: fora dele, cada pedaço de um texto caía numa linha (22/12/2026). */
+  .ant-form .ant-space-horizontal > .ant-space-item {
     width: 100% !important;
   }
 
@@ -112,22 +113,10 @@ body {
   }
 }
 
-/* #548: Horizontal scroll indicator for tables */
+/* #548: rede de segurança; as telas usam o ResponsiveTable e não rolam para o lado */
 @media (max-width: 768px) {
   .ant-table-wrapper {
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
-  }
-
-  .ant-table-wrapper::after {
-    content: '';
-    position: absolute;
-    top: 0;
-    right: 0;
-    width: 20px;
-    height: 100%;
-    background: linear-gradient(to left, rgba(0, 0, 0, 0.05), transparent);
-    pointer-events: none;
-    z-index: 1;
   }
 }

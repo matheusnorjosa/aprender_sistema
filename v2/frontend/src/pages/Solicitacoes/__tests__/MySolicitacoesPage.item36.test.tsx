@@ -11,7 +11,7 @@
  */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { MemoryRouter } from 'react-router';
+import { Link, MemoryRouter } from 'react-router';
 import Modal from 'antd/es/modal';
 import message from 'antd/es/message';
 
@@ -39,9 +39,10 @@ import MySolicitacoesPage from '../MySolicitacoesPage';
 import { ComAcesso } from '../../../test/comAcesso';
 import type { Solicitacao } from '../../../types';
 
-function renderPage() {
+function renderPage(endereco = '/solicitacoes/meus-eventos') {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[endereco]}>
+      <Link to="/solicitacoes/meus-eventos">menu</Link>
       <ComAcesso policies={['create_solicitation']}>
         <MySolicitacoesPage />
       </ComAcesso>
@@ -92,6 +93,30 @@ describe('MySolicitacoesPage — item 36', { timeout: 20000 }, () => {
   beforeEach(() => {
     listSolicitacoesMock.mockReset();
     deleteSolicitacaoMock.mockReset();
+  });
+
+  test('o endereço pede uma página que não existe: vai direto à primeira', async () => {
+    listSolicitacoesMock.mockImplementation(async ({ page }: { page: number }) => {
+      if (page > 1) throw Object.assign(new Error('Página inválida.'), { status: 404 });
+      return pagina([makeSolic({ municipio_nome: 'Crato' })]);
+    });
+    renderPage('/solicitacoes/meus-eventos?pagina=500');
+
+    expect(await screen.findByText(/Crato/)).toBeInTheDocument();
+    expect(listSolicitacoesMock).toHaveBeenCalledTimes(2);
+  });
+
+  test('"Meus Eventos" no menu, com a lista filtrada, tira o filtro da lista também', async () => {
+    listSolicitacoesMock.mockResolvedValue(pagina([makeSolic({ municipio_nome: 'Crato' })]));
+    renderPage('/solicitacoes/meus-eventos?status=reprovado');
+    await screen.findByText(/Crato/);
+    expect(listSolicitacoesMock).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'reprovado' }));
+
+    fireEvent.click(screen.getByRole('link', { name: 'menu' }));
+
+    await waitFor(() =>
+      expect(listSolicitacoesMock).toHaveBeenLastCalledWith(expect.not.objectContaining({ status: 'reprovado' })),
+    );
   });
 
   test('pagina no servidor: a página 2 é pedida ao backend', async () => {

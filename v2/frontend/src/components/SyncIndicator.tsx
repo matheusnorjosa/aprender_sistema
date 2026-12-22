@@ -2,14 +2,14 @@
  * SyncIndicator — Visual feedback for real-time data sync.
  *
  * Shows a subtle green dot (pulsing) + "updated X ago" timestamp.
- * Clicking the refresh icon triggers an immediate refetch.
+ * Clicking the refresh button triggers an immediate refetch.
  *
  * @module components/SyncIndicator
  * @see Epic #1032, Issue #1036
  */
 
 import { SyncOutlined, CheckCircleFilled } from '@ant-design/icons';
-import { Tooltip, Space } from 'antd';
+import { Button, Tooltip, Space, theme } from 'antd';
 import { useEffect, useState } from 'react';
 
 interface SyncIndicatorProps {
@@ -19,6 +19,8 @@ interface SyncIndicatorProps {
   loading?: boolean;
   /** Callback to trigger immediate refetch */
   onRefresh?: () => void;
+  /** Accessible name of the refresh button */
+  nomeDoBotao?: string;
 }
 
 function formatElapsed(timestamp: number | null): string {
@@ -31,7 +33,8 @@ function formatElapsed(timestamp: number | null): string {
   return `há ${Math.floor(minutes / 60)}h`;
 }
 
-export default function SyncIndicator({ lastUpdated, loading, onRefresh }: SyncIndicatorProps) {
+export default function SyncIndicator({ lastUpdated, loading, onRefresh, nomeDoBotao = 'Atualizar' }: SyncIndicatorProps) {
+  const { token } = theme.useToken();
   const [elapsed, setElapsed] = useState(() => formatElapsed(lastUpdated));
 
   // Update elapsed every 5s
@@ -43,7 +46,7 @@ export default function SyncIndicator({ lastUpdated, loading, onRefresh }: SyncI
 
   return (
     <Tooltip title={`Sincronização automática ativa — atualizado ${elapsed}`}>
-      <Space size={4} style={{ fontSize: 12, color: '#8c8c8c', cursor: 'default' }}>
+      <Space size={4} style={{ fontSize: 12, color: token.colorTextSecondary, cursor: 'default' }}>
         {loading ? (
           <SyncOutlined spin style={{ color: '#1890ff', fontSize: 12 }} />
         ) : (
@@ -51,9 +54,12 @@ export default function SyncIndicator({ lastUpdated, loading, onRefresh }: SyncI
         )}
         <span>{elapsed}</span>
         {onRefresh && (
-          <SyncOutlined
+          <Button
+            type="text"
+            size="small"
+            icon={<SyncOutlined style={{ color: token.colorPrimary, fontSize: 12 }} />}
+            aria-label={nomeDoBotao}
             onClick={onRefresh}
-            style={{ cursor: 'pointer', color: '#1890ff', fontSize: 12, marginLeft: 4 }}
           />
         )}
       </Space>

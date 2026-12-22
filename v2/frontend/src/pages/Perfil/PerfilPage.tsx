@@ -11,7 +11,7 @@
 import { useState } from 'react';
 import { Button, Card, Descriptions, Form, Input, Space, Tag, Typography, message } from 'antd';
 import { DownloadOutlined, LockOutlined, PhoneOutlined, UserOutlined } from '@ant-design/icons';
-import { Link } from 'react-router';
+import { LinkDeTexto } from '../../components/LinkDeTexto';
 
 import type { CurrentUser } from '../../types/usuario';
 import { changeMyPassword, exportMyData, updateMyContact } from '../../api/me';
@@ -159,7 +159,7 @@ export default function PerfilPage({ user }: { user: CurrentUser }) {
             </Typography.Text>
           </div>
           <div className="mt-3">
-            <Link to="/politica-privacidade">Política de Privacidade</Link>
+            <LinkDeTexto to="/politica-privacidade">Política de Privacidade</LinkDeTexto>
           </div>
         </Card>
 

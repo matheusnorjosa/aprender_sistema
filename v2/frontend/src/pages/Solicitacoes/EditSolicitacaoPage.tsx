@@ -14,7 +14,7 @@
  */
 
 import { useState, useEffect, useMemo, useCallback, useRef, ChangeEvent, JSX } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { useBlocker, useLocation, useNavigate, useParams, type BlockerFunction } from 'react-router';
 // antd - direct imports for tree-shaking (Issue #424)
 import Form from 'antd/es/form';
 import Input from 'antd/es/input';
@@ -22,6 +22,7 @@ import Button from 'antd/es/button';
 import Card from 'antd/es/card';
 import Alert from 'antd/es/alert';
 import message from 'antd/es/message';
+import Modal from 'antd/es/modal';
 import Typography from 'antd/es/typography';
 import Spin from 'antd/es/spin';
 import Checkbox from 'antd/es/checkbox';
@@ -43,6 +44,7 @@ import { getSolicitacao, reenviarSolicitacao, updateSolicitacao } from '../../ap
 import { useAcesso } from '../../contexts/AcessoContext';
 import { optionalText } from './optionalText';
 import { LinkPublicarNoGoogle } from './LinkPublicarNoGoogle';
+import { useAvisoAoFechar } from './useAvisoAoFechar';
 import { AJUDA_DO_COMBO, useTemParceiroDeCombo } from './combo';
 import {
   AJUDA_DO_SEGMENTO_SEM_PROJETO,
@@ -234,6 +236,23 @@ function travaDaEdicao(s: Solicitacao): { titulo: string; texto: string; publica
   return null;
 }
 
+/** De onde a pessoa veio (Meus Eventos manda o endereço com o filtro e a página); aberta direto, Meus Eventos. */
+function origemDaEdicao(estado: unknown): string {
+  const origem = (estado as { voltarPara?: unknown } | null)?.voltarPara;
+  return typeof origem === 'string' ? origem : '/solicitacoes/meus-eventos';
+}
+
+/** O erro de um campo sem `name` (o antd não o liga sozinho): o texto leva id, para o `aria-describedby` do campo. */
+function erroDoCampo(id: string, texto: string | false): { validateStatus?: 'error'; help?: JSX.Element } {
+  return texto ? { validateStatus: 'error', help: <span id={`${id}-erro`}>{texto}</span> } : {};
+}
+
+/** O `aria-describedby` com os ids que valem agora (erro e ajuda do campo); sem nenhum, nada. */
+function descritoPor(...ids: Array<string | false | null>): { 'aria-describedby'?: string } {
+  const presentes = ids.filter(Boolean).join(' ');
+  return presentes ? { 'aria-describedby': presentes } : {};
+}
+
 /** Os projetos do evento como conjunto (combo, #2036): a ordem das vagas não conta. */
 function idsDosProjetos(...ids: Array<ID | null | undefined>): string {
   return ids.filter(i => i != null).map(String).sort().join(',');
@@ -258,10 +277,22 @@ function camposMateriais(d: FormDataType): string {
   ]);
 }
 
+/** O formulário inteiro pelo valor, não pelo texto: 08:00-03:00 e 11:00Z são o mesmo horário. */
+function valoresDoFormulario(d: FormDataType): string {
+  return JSON.stringify([
+    camposMateriais(d),
+    [d.projeto, d.projeto_2, d.tipoEvento].map((item) => item?.id ?? null),
+    d.coordenadores.map((c) => c.id),
+    d.coordenadorAcompanha,
+    [d.encontro, d.segmento, d.observacoes, d.is_online, d.pretendeAvaliar, d.formadorAvaliado],
+  ]);
+}
+
 const SEM_CHOQUES: AlertaDeChoque[] = [];
 
 export default function EditSolicitacaoPage(): JSX.Element {
   const navigate = useNavigate();
+  const voltarPara = origemDaEdicao(useLocation().state);
   const { id } = useParams<{ id: string }>();
   const [form] = Form.useForm();
 
@@ -297,6 +328,27 @@ export default function EditSolicitacaoPage(): JSX.Element {
     pretendeAvaliar: null,
     formadorAvaliado: null,
   });
+
+  // Sair descarta o que mudou: pergunta antes, como a Nova Solicitação. Toda saída para outra página passa pelo
+  // `useBlocker` do data router (App.tsx): os botões da tela, o Voltar do navegador, o menu e os outros links.
+  const mudou = carregado !== null && valoresDoFormulario(formData) !== valoresDoFormulario(carregado);
+  // Depois de salvar, sai sem perguntar.
+  const saidaLiberada = useRef(false);
+  const deveSegurar = useCallback<BlockerFunction>(
+    ({ currentLocation, nextLocation }) =>
+      mudou && !saidaLiberada.current && currentLocation.pathname !== nextLocation.pathname,
+    [mudou],
+  );
+  const bloqueio = useBlocker(deveSegurar);
+  useAvisoAoFechar(mudou);
+  const sairDepoisDeSalvar = (): void => {
+    saidaLiberada.current = true;
+    void navigate(voltarPara);
+  };
+
+  // O que falta para salvar, no próprio campo, desde a 1ª tentativa; some quando o campo é preenchido.
+  // Só mostra: quem barra o envio é o `handleSubmit`.
+  const [tentouSalvar, setTentouSalvar] = useState<boolean>(false);
 
   // Mudou um campo, o aviso era de outro horário/lugar: ele sai, e o próximo salvar traz o atual.
   const choques = recusa?.dados === formData ? recusa.alertas : SEM_CHOQUES;
@@ -469,6 +521,14 @@ export default function EditSolicitacaoPage(): JSX.Element {
   // Evento sem projeto (17/12/2026): do setor de quem criou, sem projeto, Nº da formação nem pessoas. A fronteira não
   // se cruza: ele só troca para tipo que não exige projeto, e o com projeto só para tipo que exige.
   const semProjeto = solicitacao !== null && ehSemProjeto(solicitacao);
+  const faltaProjeto = tentouSalvar && !semProjeto && !formData.projeto && 'Selecione um projeto.';
+  const faltaTipo = tentouSalvar && !formData.tipoEvento && 'Selecione um tipo de evento.';
+  const faltaMunicipio = tentouSalvar && !formData.municipio && 'Selecione um município.';
+  const faltaFormador =
+    tentouSalvar && !formadorOpcional && formData.formadores.length === 0 && 'Selecione pelo menos um formador.';
+  const faltaCoordenador =
+    tentouSalvar && formData.coordenadores.length === 0 && 'Escolha o coordenador responsável pelo evento.';
+  const faltaHorario = tentouSalvar && (!formData.inicio || !formData.fim) && 'Preencha a data, o início e o fim.';
   const lookupTiposDaMesmaClasse = useCallback(
     async (q: string): Promise<LookupItem[]> =>
       (await lookupTiposEvento(q)).filter((t) => tipoExigeProjeto(t) !== semProjeto),
@@ -612,6 +672,11 @@ export default function EditSolicitacaoPage(): JSX.Element {
     (solicitacao.avaliaveis_ids ?? []).length > 0;
   const avaliarObrigatoria =
     perguntaAvaliar && (solicitacao?.pretende_avaliar_formador != null || !avaliarAplicavaAoCarregar);
+  const faltaAcompanha =
+    tentouSalvar && acompanha === null && 'Responda se o coordenador responsável vai acompanhar o evento.';
+  const faltaAvaliar =
+    tentouSalvar && avaliarObrigatoria && formData.pretendeAvaliar === null && 'Informe se você pretende avaliar o formador.';
+  const faltaAvaliado = tentouSalvar && formData.formadorAvaliado === null && 'Escolha o formador que você pretende avaliar.';
 
   // CON-09 (a regra do servidor): o "Nº da formação" é obrigatório no evento de formação (marca do servidor) que
   // ainda não terminou. Trocar o tipo ou a data reconfere o número que já mostra erro.
@@ -643,6 +708,7 @@ export default function EditSolicitacaoPage(): JSX.Element {
   // Submit
   const handleSubmit = async (): Promise<void> => {
     setSaving(true);
+    setTentouSalvar(true);
     try {
       // Validações
       if (!formData.inicio || !formData.fim) {
@@ -684,7 +750,7 @@ export default function EditSolicitacaoPage(): JSX.Element {
         } else {
           message.success('Solicitação atualizada com sucesso!');
         }
-        void navigate('/solicitacoes/meus-eventos');
+        sairDepoisDeSalvar();
         return;
       }
 
@@ -786,12 +852,13 @@ export default function EditSolicitacaoPage(): JSX.Element {
         try {
           await reenviarSolicitacao(Number(id), chaves);
         } catch (erroDoReenvio) {
-          // As alterações já foram gravadas: a página segue aberta para tentar de novo.
+          // As alterações já foram gravadas: a página segue aberta para tentar de novo, e sair não perde nada.
+          setCarregado(formData);
           message.error(`As alterações foram salvas, mas o reenvio para aprovação falhou: ${(erroDoReenvio as Error).message}`);
           return;
         }
         message.success('Solicitação corrigida e reenviada para aprovação.');
-        void navigate('/solicitacoes/meus-eventos');
+        sairDepoisDeSalvar();
         return;
       }
       // RD-01: virar online com choque confirmado manda a SUPER aprovada para aprovação.
@@ -817,7 +884,7 @@ export default function EditSolicitacaoPage(): JSX.Element {
       } else {
         message.success('Solicitação atualizada com sucesso!');
       }
-      void navigate('/solicitacoes/meus-eventos');
+      sairDepoisDeSalvar();
     } catch (err) {
       logger.error('Erro ao atualizar solicitação:', err);
       const apiErr = err as ApiErrorResponse;
@@ -886,7 +953,7 @@ export default function EditSolicitacaoPage(): JSX.Element {
           title="Erro ao carregar"
           subTitle={error}
           extra={[
-            <Button key="back" onClick={() => navigate('/solicitacoes/meus-eventos')}>
+            <Button key="back" onClick={() => navigate(voltarPara)}>
               Voltar para Meus Eventos
             </Button>,
           ]}
@@ -904,7 +971,7 @@ export default function EditSolicitacaoPage(): JSX.Element {
         <Card>
           <Button
             icon={<ArrowLeftOutlined />}
-            onClick={() => navigate('/solicitacoes/meus-eventos')}
+            onClick={() => navigate(voltarPara)}
             className="mb-4"
           >
             Voltar
@@ -926,7 +993,7 @@ export default function EditSolicitacaoPage(): JSX.Element {
       <Card>
         <Button
           icon={<ArrowLeftOutlined />}
-          onClick={() => navigate('/solicitacoes/meus-eventos')}
+          onClick={() => navigate(voltarPara)}
           className="mb-4"
         >
           Voltar
@@ -945,19 +1012,19 @@ export default function EditSolicitacaoPage(): JSX.Element {
           </p>
         ) : null}
 
-        <Alert
-          message={noGoogle ? 'Este evento está no Google Agenda' : 'Editando solicitação'}
-          description={
-            noGoogle
-              ? publicaOProprio
+        {noGoogle && (
+          <Alert
+            message="Este evento está no Google Agenda"
+            description={
+              publicaOProprio
                 ? 'Depois de salvar, atualize a agenda em Publicar na agenda. Para mudar um campo travado, tire o evento só do Google lá.'
                 : `Depois de salvar, ${QUEM_PUBLICA} atualiza a agenda. Para mudar um campo travado, peça a um deles que tire o evento só do Google.`
-              : 'Você está editando uma solicitação existente. Após salvar, as alterações serão registradas no histórico de auditoria.'
-          }
-          type="info"
-          showIcon
-          className="mt-4 mb-6"
-        />
+            }
+            type="info"
+            showIcon
+            className="mt-4"
+          />
+        )}
 
         {solicitacao?.status === 'reprovado' && (
           <Alert
@@ -976,22 +1043,24 @@ export default function EditSolicitacaoPage(): JSX.Element {
                 'A reprovação não trouxe um motivo escrito.'
               )
             }
-            className="mb-6"
+            className="mt-4"
           />
         )}
 
-        <Form form={form} layout="vertical" autoComplete="off">
+        <Form form={form} layout="vertical" autoComplete="off" className="mt-6">
           {!semProjeto && (
           <Form.Item
             label="Projeto"
             htmlFor="edit-projeto"
-            rules={[{ required: true, message: 'Por favor selecione um projeto' }]}
+            required
+            {...erroDoCampo('edit-projeto', faltaProjeto)}
             extra={noGoogle ? <span id="edit-projeto-travado">{MOTIVO_TRAVADO}</span> : undefined}
           >
             <ComboBox
               id="edit-projeto"
               disabled={noGoogle}
-              aria-describedby={noGoogle ? 'edit-projeto-travado' : undefined}
+              {...descritoPor(faltaProjeto && 'edit-projeto-erro', noGoogle && 'edit-projeto-travado')}
+              aria-invalid={!!faltaProjeto}
               lookupFunction={lookupProjetosElegiveis}
               onChange={handleProjetoChange}
               value={formData.projeto as unknown as { id: ID; label: string; [key: string]: unknown } | null}
@@ -1040,13 +1109,15 @@ export default function EditSolicitacaoPage(): JSX.Element {
           <Form.Item
             label="Tipo de Evento"
             htmlFor="edit-tipo-evento"
-            rules={[{ required: true, message: 'Por favor selecione um tipo de evento' }]}
+            required
+            {...erroDoCampo('edit-tipo-evento', faltaTipo)}
             extra={noGoogle ? <span id="edit-tipo-travado">{MOTIVO_TRAVADO}</span> : undefined}
           >
             <ComboBox
               id="edit-tipo-evento"
               disabled={noGoogle}
-              aria-describedby={noGoogle ? 'edit-tipo-travado' : undefined}
+              {...descritoPor(faltaTipo && 'edit-tipo-evento-erro', noGoogle && 'edit-tipo-travado')}
+              aria-invalid={!!faltaTipo}
               lookupFunction={lookupTiposDaMesmaClasse}
               onChange={(value: ComboBoxValue | null) => setFormData({ ...formData, tipoEvento: value })}
               value={formData.tipoEvento as unknown as { id: ID; label: string; [key: string]: unknown } | null}
@@ -1057,7 +1128,8 @@ export default function EditSolicitacaoPage(): JSX.Element {
           <Form.Item
             label="Município"
             htmlFor="edit-municipio"
-            rules={[{ required: true, message: 'Por favor selecione um município' }]}
+            required
+            {...erroDoCampo('edit-municipio', faltaMunicipio)}
             extra={
               noGoogle ? (
                 <span id="edit-municipio-travado">{MOTIVO_TRAVADO}</span>
@@ -1073,9 +1145,11 @@ export default function EditSolicitacaoPage(): JSX.Element {
               disabled={noGoogle}
               lookupFunction={lookupMunicipiosElegiveis}
               renderOption={semProjeto ? undefined : opcaoDoMunicipio}
-              aria-describedby={
-                noGoogle ? 'edit-municipio-travado' : semCompra || emEspera ? 'edit-municipio-sem-compra' : undefined
-              }
+              {...descritoPor(
+                faltaMunicipio && 'edit-municipio-erro',
+                noGoogle ? 'edit-municipio-travado' : (semCompra || emEspera) && 'edit-municipio-sem-compra',
+              )}
+              aria-invalid={!!faltaMunicipio}
               onChange={(value: ComboBoxValue | null) => setFormData({ ...formData, municipio: value })}
               value={formData.municipio as unknown as { id: ID; label: string; [key: string]: unknown } | null}
               placeholder="Busque ou selecione um município"
@@ -1087,11 +1161,16 @@ export default function EditSolicitacaoPage(): JSX.Element {
             label="Formadores"
             htmlFor="edit-formadores"
             required={!formadorOpcional}
+            {...erroDoCampo('edit-formadores', faltaFormador)}
             {...(ajudaDosFormadores && { extra: <span id="edit-formadores-explica">{ajudaDosFormadores}</span> })}
           >
             <FormadoresPicker
               id="edit-formadores"
-              {...(ajudaDosFormadores && { 'aria-describedby': 'edit-formadores-explica' })}
+              {...descritoPor(
+                faltaFormador && 'edit-formadores-erro',
+                ajudaDosFormadores && 'edit-formadores-explica',
+              )}
+              aria-invalid={!!faltaFormador}
               value={formData.formadores}
               onChange={handleFormadoresChange}
               projetoId={projetoId}
@@ -1103,11 +1182,14 @@ export default function EditSolicitacaoPage(): JSX.Element {
           <Form.Item
             label="Coordenador(es)"
             htmlFor="edit-coordenadores"
+            required
+            {...erroDoCampo('edit-coordenadores', faltaCoordenador)}
             extra={<span id="edit-coordenadores-explica">O 1º escolhido é o coordenador responsável.</span>}
           >
             <CoordenadoresPicker
               id="edit-coordenadores"
-              aria-describedby="edit-coordenadores-explica"
+              {...descritoPor(faltaCoordenador && 'edit-coordenadores-erro', 'edit-coordenadores-explica')}
+              aria-invalid={!!faltaCoordenador}
               value={formData.coordenadores}
               onChange={handleCoordenadoresChange}
               projetoId={projetoId}
@@ -1116,11 +1198,14 @@ export default function EditSolicitacaoPage(): JSX.Element {
 
           <Form.Item
             label={<span id="edit-pergunta-acompanha">O coordenador responsável vai acompanhar o evento?</span>}
+            required
+            {...erroDoCampo('edit-acompanha', faltaAcompanha)}
           >
             <Radio.Group
               // role e aria-* vão ao <div> do grupo (o tipo do antd não declara role)
               {...{ role: 'radiogroup' }}
               aria-labelledby="edit-pergunta-acompanha"
+              {...descritoPor(faltaAcompanha && 'edit-acompanha-erro')}
               name="coordenador_acompanha"
               options={SIM_NAO}
               value={acompanha}
@@ -1134,11 +1219,13 @@ export default function EditSolicitacaoPage(): JSX.Element {
             <Form.Item
               label={<span id="edit-pergunta-avaliar">Você pretende avaliar o formador nesse evento?</span>}
               required={avaliarObrigatoria}
+              {...erroDoCampo('edit-avaliar', faltaAvaliar)}
               extra={formData.pretendeAvaliar === null && !avaliarObrigatoria ? 'Não informado' : undefined}
             >
               <Radio.Group
                 {...{ role: 'radiogroup' }}
                 aria-labelledby="edit-pergunta-avaliar"
+                {...descritoPor(faltaAvaliar && 'edit-avaliar-erro')}
                 name="pretende_avaliar_formador"
                 options={SIM_NAO}
                 value={formData.pretendeAvaliar}
@@ -1150,9 +1237,15 @@ export default function EditSolicitacaoPage(): JSX.Element {
           )}
 
           {perguntaAvaliar && formData.pretendeAvaliar === true && (
-            <Form.Item label="Qual formador você pretende avaliar?" htmlFor="edit-formador-avaliado">
+            <Form.Item
+              label="Qual formador você pretende avaliar?"
+              htmlFor="edit-formador-avaliado"
+              required
+              {...erroDoCampo('edit-formador-avaliado', faltaAvaliado)}
+            >
               <Select
                 id="edit-formador-avaliado"
+                {...descritoPor(faltaAvaliado && 'edit-formador-avaliado-erro')}
                 placeholder="Escolha um formador"
                 {...(formData.formadorAvaliado !== null && { value: formData.formadorAvaliado })}
                 options={formadoresAvaliaveis.map(f => ({ value: f.id, label: f.label }))}
@@ -1166,6 +1259,8 @@ export default function EditSolicitacaoPage(): JSX.Element {
             value={rangeValue}
             onChange={handleRangeChange as unknown as (value: { date?: string | null; start?: string | null; end?: string | null }) => void}
             motivoDaDataTravada={noGoogle ? MOTIVO_DATA_TRAVADA : undefined}
+            obrigatorio
+            erro={faltaHorario || null}
           />
 
           {!semProjeto && (
@@ -1213,7 +1308,17 @@ export default function EditSolicitacaoPage(): JSX.Element {
             />
           </Form.Item>
 
-          <Form.Item name="is_online" valuePropName="checked" extra={noGoogle ? MOTIVO_TRAVADO : undefined}>
+          <Form.Item
+            name="is_online"
+            valuePropName="checked"
+            extra={
+              noGoogle
+                ? MOTIVO_TRAVADO
+                : formData.is_online
+                  ? 'Link do Google Meet será gerado automaticamente após publicação do evento no calendário.'
+                  : 'Evento presencial: nenhum link de reunião será gerado.'
+            }
+          >
             <Checkbox
               disabled={noGoogle}
               checked={formData.is_online}
@@ -1222,18 +1327,6 @@ export default function EditSolicitacaoPage(): JSX.Element {
               Evento online (Google Meet)
             </Checkbox>
           </Form.Item>
-
-          <Alert
-            message="Modalidade do evento"
-            description={
-              formData.is_online
-                ? 'Link do Google Meet será gerado automaticamente após publicação do evento no calendário.'
-                : 'Evento presencial - nenhum link de reunião será gerado.'
-            }
-            type={formData.is_online ? 'info' : 'warning'}
-            showIcon
-            className="mb-6"
-          />
 
           {voltaParaAprovacao && (
             <Alert
@@ -1273,7 +1366,7 @@ export default function EditSolicitacaoPage(): JSX.Element {
           )}
 
           <div className="flex flex-wrap gap-2 justify-end">
-            <Button onClick={() => navigate('/solicitacoes/meus-eventos')}>
+            <Button onClick={() => navigate(voltarPara)}>
               Voltar sem salvar
             </Button>
             <Button
@@ -1291,6 +1384,24 @@ export default function EditSolicitacaoPage(): JSX.Element {
           </div>
         </Form>
       </Card>
+
+      {/* Ação destrutiva: começa em "Continuar editando" (ux-principios). Com o envio em curso, sair não o cancela. */}
+      <Modal
+        open={bloqueio.state === 'blocked'}
+        title={saving ? 'As mudanças estão sendo salvas' : 'Sair sem salvar?'}
+        okText="Sair e descartar"
+        okButtonProps={{ danger: true, disabled: saving }}
+        cancelText="Continuar editando"
+        cancelButtonProps={{ id: 'edit-continuar' }}
+        afterOpenChange={(aberta) => {
+          if (aberta) document.getElementById('edit-continuar')?.focus();
+        }}
+        destroyOnHidden
+        onOk={() => bloqueio.proceed?.()}
+        onCancel={() => bloqueio.reset?.()}
+      >
+        {saving ? 'Sair agora não cancela o envio. Espere a resposta.' : 'O que você mudou será perdido.'}
+      </Modal>
     </div>
   );
 }

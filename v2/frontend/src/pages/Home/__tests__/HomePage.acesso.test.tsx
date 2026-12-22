@@ -16,6 +16,10 @@
  *
  * Em 14/12 Minhas Solicitações e Meus Eventos viraram uma página só: o cartão "Minhas Solicitações"
  * saiu (o "Meus Eventos" leva aos dois) e o KPI passou a se chamar "Meus pedidos".
+ *
+ * Em 22/12 os cartões ficaram com o nome do menu ("Enviar Solicitação" virou "Nova Solicitação", "Solicitações de
+ * Aprovação" virou "Aprovações", "Desempenho da Equipe" virou "Dashboard Equipe" e "Análises" virou "Dashboard
+ * Geral") e passaram a uma grade só.
  */
 import { MemoryRouter } from 'react-router';
 import { render, screen } from '@testing-library/react';
@@ -31,12 +35,12 @@ vi.mock('../../../api/stats', () => ({
 
 const CARTOES = [
   'Gerenciamento de Usuários',
-  'Análises',
-  'Solicitações de Aprovação',
-  'Desempenho da Equipe',
+  'Dashboard Geral',
+  'Aprovações',
+  'Dashboard Equipe',
   'Meus Eventos',
   'Demandas dos municípios',
-  'Enviar Solicitação',
+  'Nova Solicitação',
   // Saiu em 14/12: a lista segue no que se procura, para acusar se voltar.
   'Minhas Solicitações',
 ] as const;
@@ -55,27 +59,27 @@ const GERENTE_DO_SETOR_GERENCIA: Pessoa = {
 const ESPERADO: Record<string, readonly Cartao[]> = {
   Superuser: [
     'Gerenciamento de Usuários',
-    'Análises',
-    'Solicitações de Aprovação',
-    'Desempenho da Equipe', // E2: ganha (view_team_dashboard)
+    'Dashboard Geral',
+    'Aprovações',
+    'Dashboard Equipe', // E2: ganha (view_team_dashboard)
     'Meus Eventos',
     'Demandas dos municípios', // 17/12: access_demandas_municipio (Relacionamento)
-    'Enviar Solicitação',
+    'Nova Solicitação',
   ],
   // E1: perde Enviar/Minhas (sem create_solicitation: a rota negava). E2: ganha Desempenho.
   // PR 10: o DAT aprova e cria (pacote final do administrador operacional).
-  DAT: ['Solicitações de Aprovação', 'Desempenho da Equipe', 'Meus Eventos', 'Enviar Solicitação'],
+  DAT: ['Aprovações', 'Dashboard Equipe', 'Meus Eventos', 'Nova Solicitação'],
   // PR 12a: vínculo EQUIPE na gerência CONTROLE; o pacote aprova (D1 de 06/10).
-  Controle: ['Solicitações de Aprovação', 'Meus Eventos'],
+  Controle: ['Aprovações', 'Meus Eventos'],
   // E2: ganha Desempenho. 17/12: a Diretoria lê as demandas dos municípios (só leitura).
-  Diretoria: ['Desempenho da Equipe', 'Meus Eventos', 'Demandas dos municípios'],
+  Diretoria: ['Dashboard Equipe', 'Meus Eventos', 'Demandas dos municípios'],
   // E1: ganha Enviar/Minhas (create_solicitation).
-  'Gerente da Superintendência': ['Solicitações de Aprovação', 'Meus Eventos', 'Enviar Solicitação'],
-  'Gerente pedagógico (Vidas)': ['Meus Eventos', 'Enviar Solicitação'], // E1: ganha
-  Coordenador: ['Meus Eventos', 'Enviar Solicitação'],
-  'Apoio de Coordenação': ['Meus Eventos', 'Enviar Solicitação'],
+  'Gerente da Superintendência': ['Aprovações', 'Meus Eventos', 'Nova Solicitação'],
+  'Gerente pedagógico (Vidas)': ['Meus Eventos', 'Nova Solicitação'], // E1: ganha
+  Coordenador: ['Meus Eventos', 'Nova Solicitação'],
+  'Apoio de Coordenação': ['Meus Eventos', 'Nova Solicitação'],
   Formador: ['Meus Eventos'],
-  'Assistente Administrativo Controle': ['Solicitações de Aprovação', 'Meus Eventos'],
+  'Assistente Administrativo Controle': ['Aprovações', 'Meus Eventos'],
   // E2: perde Desempenho (sem view_team_dashboard: a rota negava). Desde o PR 12 os grupos
   // não dão poder e ela não tem vínculo: fica só com o cartão aberto a todos.
   'Gerente do setor Gerência': ['Meus Eventos'],
@@ -91,7 +95,7 @@ async function cartoesVisiveis(pessoa: Pessoa): Promise<Cartao[]> {
       </ComAcesso>
     </MemoryRouter>,
   );
-  await screen.findByRole('heading', { name: 'Acesso Geral' });
+  await screen.findByRole('heading', { name: 'Atalhos' });
   return CARTOES.filter((c) => screen.queryByRole('heading', { name: c, level: 5 }) !== null);
 }
 

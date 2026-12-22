@@ -7,7 +7,7 @@
  * (mudar o que foi aprovado devolveria o evento para aprovação sem ninguém mexer).
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import message from 'antd/es/message';
 
@@ -42,6 +42,7 @@ vi.mock('../../../components/FormadoresPicker', () => ({
 }));
 
 import EditSolicitacaoPage from '../EditSolicitacaoPage';
+import { RoteadorDeDados } from './roteadorDeDados';
 import type { Solicitacao } from '../../../types';
 
 function makeSolic(extra: Partial<Solicitacao> = {}): Solicitacao {
@@ -95,11 +96,11 @@ function makeSolic(extra: Partial<Solicitacao> = {}): Solicitacao {
 
 function renderPage() {
   return render(
-    <MemoryRouter initialEntries={['/solicitacoes/42/editar']}>
+    <RoteadorDeDados initialEntries={['/solicitacoes/42/editar']}>
       <Routes>
         <Route path="/solicitacoes/:id/editar" element={<EditSolicitacaoPage />} />
       </Routes>
-    </MemoryRouter>,
+    </RoteadorDeDados>,
   );
 }
 

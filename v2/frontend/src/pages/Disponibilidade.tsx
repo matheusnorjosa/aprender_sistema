@@ -1,5 +1,5 @@
 /**
- * Página de Gerenciamento de Disponibilidade
+ * Página de Bloqueios (o nome do menu)
  *
  * Permite ao usuário:
  * - Criar bloqueios de disponibilidade (Total ou Parcial)
@@ -42,6 +42,8 @@ function nomeDaPessoa(pessoa: UsuarioOption): string {
 export default function Disponibilidade(): JSX.Element {
   const [blocks, setBlocks] = useState<AvailabilityBlock[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
+  // Falha ao carregar a lista: o motivo e "Tentar de novo" no lugar dela (não "Nenhum bloqueio" nem a de outra pessoa).
+  const [erro, setErro] = useState<string | null>(null);
   // Quem a pessoa pode bloquear além de si, por papel (vazio nos dois = os campos somem e vale a própria agenda).
   const [alvos, setAlvos] = useState<Record<PapelAlvoBloqueio, UsuarioOption[]>>({ FORMADOR: [], COORDENADOR: [] });
   // Uma pessoa por vez: escolher num campo limpa o outro (o valor de cada campo sai desta escolha).
@@ -70,9 +72,13 @@ export default function Disponibilidade(): JSX.Element {
     setLoading(true);
     try {
       const data = await getBlocks(alvoId === undefined ? { owner: 'me' } : { usuario_id: String(alvoId) });
-      if (sequencia === sequenciaRef.current) setBlocks(data);
+      if (sequencia !== sequenciaRef.current) return;
+      setBlocks(data);
+      setErro(null);
     } catch (error) {
-      if (sequencia === sequenciaRef.current) message.error(`Erro ao carregar bloqueios: ${(error as Error).message}`);
+      if (sequencia !== sequenciaRef.current) return;
+      setBlocks([]);
+      setErro((error as Error).message || 'Tente de novo em instantes.');
     } finally {
       if (sequencia === sequenciaRef.current) setLoading(false);
     }
@@ -135,7 +141,7 @@ export default function Disponibilidade(): JSX.Element {
         <div>
           <Title level={2} style={{ marginBottom: 0 }}>
             <StopOutlined style={{ marginRight: 8 }} />
-            Gerenciar Disponibilidade
+            Bloqueios
           </Title>
           <Text type="secondary">
             Crie e gerencie bloqueios de disponibilidade (Total ou Parcial)
@@ -192,12 +198,12 @@ export default function Disponibilidade(): JSX.Element {
           <Col xs={24} xxl={12}>
             <article aria-label={nomeDoAlvo ? `Lista de bloqueios de ${nomeDoAlvo}` : 'Lista de meus bloqueios'}>
               <Card title={nomeDoAlvo ? `Bloqueios de ${nomeDoAlvo}` : 'Meus Bloqueios'} bordered={false}>
-                {loading ? (
+                {loading && !erro ? (
                   <div style={{ textAlign: 'center', padding: '40px 0' }} role="status" aria-live="polite">
                     <Spin size="large" tip="Carregando bloqueios..." />
                   </div>
                 ) : (
-                  <MyBlocksTable blocks={blocks as unknown as BlockRecord[]} onDelete={handleDelete} loading={loading} mostrarAutoria={podeBloquearOutros} />
+                  <MyBlocksTable blocks={blocks as unknown as BlockRecord[]} onDelete={handleDelete} loading={loading} erro={erro} onTentarDeNovo={recarregar} mostrarAutoria={podeBloquearOutros} />
                 )}
               </Card>
             </article>

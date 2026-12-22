@@ -22,7 +22,6 @@ import {
   Select,
   Modal,
   Form,
-  InputNumber,
   DatePicker,
   Tooltip,
   Divider,
@@ -64,6 +63,8 @@ import { errosDosCampos, mensagemDoErro } from '../AdminDAT/usuario_form_helpers
 import dayjs, { type Dayjs } from 'dayjs';
 import { UF_OPTIONS } from '../../constants';
 import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../components/ResponsiveTable';
+import CampoAno from '../../components/CampoAno';
+import { REGRA_DO_ANO } from '../../utils/anos';
 import { AcoesLinha, larguraAcoesLinha } from '../../components/AcoesLinha';
 import { useAcesso } from '../../contexts/AcessoContext';
 
@@ -860,9 +861,9 @@ export default function AcoesPage(): JSX.Element {
                 <Form.Item
                   name="ano"
                   label="Ano"
-                  rules={[{ required: true, message: 'Informe o ano' }]}
+                  rules={[{ required: true, message: 'Informe o ano' }, REGRA_DO_ANO]}
                 >
-                  <InputNumber min={2020} max={2100} style={{ width: '100%' }} placeholder="Ex: 2026" />
+                  <CampoAno style={{ width: '100%' }} placeholder="Ex: 2026" />
                 </Form.Item>
               </Col>
             </Row>

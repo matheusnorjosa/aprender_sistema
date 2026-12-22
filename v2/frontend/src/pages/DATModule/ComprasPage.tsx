@@ -55,6 +55,7 @@ import dayjs, { type Dayjs } from 'dayjs';
 import { UF_OPTIONS } from '../../constants';
 import { useAcesso } from '../../contexts/AcessoContext';
 import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../components/ResponsiveTable';
+import { opcoesDeAno } from '../../utils/anos';
 import { AcoesLinha, larguraAcoesLinha } from '../../components/AcoesLinha';
 import { TEXTO_DA_TAG } from '../../components/textoDaTag';
 
@@ -198,11 +199,8 @@ const LADO_DO_KIT_OPTIONS: { label: string; value: LadoDoKit }[] = [
   { label: 'Professor', value: 'Professor' },
 ];
 
-// Ano de uso options (dinâmico: ano atual ± 1)
-const currentYear = new Date().getFullYear();
-const ANO_OPTIONS = [currentYear - 1, currentYear, currentYear + 1].map(
-  (year) => ({ label: String(year), value: year })
-);
+// Ano de uso: de 2026 a 2036 (utils/anos), para os anos futuros já estarem prontos.
+const ANO_OPTIONS = opcoesDeAno();
 
 const DEFAULT_COMPRAS_FILTERS: ComprasFilters = {
   search: '',
@@ -746,6 +744,7 @@ export default function ComprasPage(): JSX.Element {
               value={filters.ano_uso}
               onChange={(val) => setFilters((prev) => ({ ...prev, ano_uso: val }))}
               options={ANO_OPTIONS}
+              virtual={false}
             />
           </Col>
           <Col xs={24} sm={12} md={8} lg={3}>
@@ -1015,7 +1014,7 @@ export default function ComprasPage(): JSX.Element {
                   label="Ano de Uso"
                   rules={[{ required: exigeAno, message: 'Selecione o ano de uso' }]}
                 >
-                  <Select placeholder={exigeAno ? 'Selecione...' : 'Sem ano (pendente)'} options={ANO_OPTIONS} allowClear />
+                  <Select placeholder={exigeAno ? 'Selecione...' : 'Sem ano (pendente)'} options={opcoesDeAno(editingCompra?.ano_uso)} virtual={false} allowClear />
                 </Form.Item>
               </Col>
             </Row>

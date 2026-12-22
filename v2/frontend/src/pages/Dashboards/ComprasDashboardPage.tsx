@@ -51,6 +51,7 @@ import {
 import { UF_OPTIONS } from '../../constants';
 import { useAcesso } from '../../contexts/AcessoContext';
 import { buildCsvRow } from '../../utils/csvSanitize';
+import { opcoesDeAno } from '../../utils/anos';
 import './ComprasDashboardPage.css';
 
 const { Title, Text } = Typography;
@@ -252,13 +253,7 @@ export default function ComprasDashboardPage(): JSX.Element {
     void loadOptions();
   }, []);
 
-  const anoOptions = useMemo(() => {
-    const currentYear = new Date().getFullYear();
-    return Array.from({ length: 6 }, (_, i) => currentYear - i).map((year) => ({
-      label: String(year),
-      value: year,
-    }));
-  }, []);
+  const anoOptions = useMemo(() => opcoesDeAno(undefined, 'decrescente'), []);
 
   const tipoCompraOptions = [
     { label: 'Primeira compra', value: 'primeira' },
@@ -494,6 +489,7 @@ export default function ComprasDashboardPage(): JSX.Element {
               value={filters.ano_uso}
               onChange={(value) => setFilters((prev) => ({ ...prev, ano_uso: value }))}
               options={anoOptions}
+              virtual={false}
             />
           </Col>
           <Col xs={24} sm={12} md={6}>

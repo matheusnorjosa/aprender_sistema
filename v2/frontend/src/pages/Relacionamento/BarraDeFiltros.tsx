@@ -52,6 +52,7 @@ export default function BarraDeFiltros<T>({ filtro }: { filtro: FiltroDaAba<T> }
               allowClear
               // Opção fixa é curta e dá para ler toda; a tirada dos dados pode ser longa ou ter muitas.
               showSearch={campo.opcoes === undefined}
+              virtual={campo.opcoes === undefined}
               filterOption={filtrarOpcao}
               // O menu abre na largura do nome mais comprido: no celular o campo é estreito e cortaria "Novo Lendo 1" de "Novo Lendo 2".
               popupMatchSelectWidth={false}

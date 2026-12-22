@@ -272,7 +272,7 @@ def pedir_operacao_gcal(solicitacao_id: int, operacao: OperacaoGcal) -> str:
     with connection.cursor() as cursor:
         cursor.execute("SELECT set_config('lock_timeout', %s, true)", [_PEDIDO_LOCK_TIMEOUT])
     try:
-        s = travar_solicitacao(solicitacao_id)
+        s = Solicitacao.objects.select_for_update().get(pk=solicitacao_id)
     except OperationalError as exc:
         if _extract_pgcode(exc) != "55P03":  # lock_not_available
             raise

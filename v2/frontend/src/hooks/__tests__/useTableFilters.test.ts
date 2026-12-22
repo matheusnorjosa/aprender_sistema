@@ -92,6 +92,19 @@ describe('useTableFilters', () => {
     expect(result.current.pagination.total).toBe(50);
   });
 
+  test('a página que deixou de existir volta uma, sem avisar erro', async () => {
+    const { result } = renderHook(() =>
+      useTableFilters<MockFilters, MockRecord, MockStats>({ defaultFilters, listFn: mockListFn, autoFetch: false }),
+    );
+    mockListFn.mockRejectedValueOnce(Object.assign(new Error('Página inválida.'), { status: 404 }));
+    await act(async () => result.current.fetchData(3));
+
+    expect(mockListFn.mock.calls.map(([params]) => params.page)).toEqual([3, 2]);
+    expect(result.current.pagination.current).toBe(2);
+    expect(result.current.loading).toBe(false);
+    expect(message.error).not.toHaveBeenCalled();
+  });
+
   test('autoFetch=false skips initial fetch', async () => {
     renderHook(() =>
       useTableFilters<MockFilters, MockRecord, MockStats>({

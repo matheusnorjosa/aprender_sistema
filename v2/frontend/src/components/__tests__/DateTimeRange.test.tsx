@@ -20,9 +20,9 @@ describe('DateTimeRange', () => {
     render(<DateTimeRange />)
 
     // Labels
-    expect(screen.getByText('Data:')).toBeInTheDocument()
-    expect(screen.getByText('Início:')).toBeInTheDocument()
-    expect(screen.getByText('Fim:')).toBeInTheDocument()
+    expect(screen.getByText('Data')).toBeInTheDocument()
+    expect(screen.getByText('Início')).toBeInTheDocument()
+    expect(screen.getByText('Fim')).toBeInTheDocument()
 
     // Inputs (DatePicker e TimePickers)
     expect(screen.getByPlaceholderText('Selecione a data')).toBeInTheDocument()
@@ -86,7 +86,7 @@ describe('DateTimeRange', () => {
     render(<DateTimeRange />)
 
     // Verifica que os labels estão presentes
-    const labels = screen.getAllByText(/Data:|Início:|Fim:/i)
+    const labels = screen.getAllByText(/^(Data|Início|Fim)$/)
     expect(labels).toHaveLength(3)
   })
 
@@ -110,23 +110,23 @@ describe('DateTimeRange', () => {
     )
     const aviso = screen.getByRole('alert')
     expect(aviso).toHaveTextContent('O horário de fim precisa ser depois do início.')
-    const fim = screen.getByLabelText('Fim:')
+    const fim = screen.getByLabelText('Fim')
     expect(fim).toHaveAttribute('aria-invalid', 'true')
     expect(fim.getAttribute('aria-describedby')).toBe(aviso.id)
-    expect(screen.getByLabelText('Início:')).not.toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByLabelText('Início')).not.toHaveAttribute('aria-invalid', 'true')
   })
 
   test('com erro e campos vazios, marca os vazios', () => {
     render(<DateTimeRange value={{ date: '2026-08-01' }} erro="Escolha a data e os horários de início e de fim do evento." />)
-    expect(screen.getByLabelText('Data:')).not.toHaveAttribute('aria-invalid', 'true')
-    expect(screen.getByLabelText('Início:')).toHaveAttribute('aria-invalid', 'true')
-    expect(screen.getByLabelText('Fim:')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByLabelText('Data')).not.toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByLabelText('Início')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByLabelText('Fim')).toHaveAttribute('aria-invalid', 'true')
   })
 
   test('o horário escolhido no painel vale sem apertar OK', async () => {
     const onChange = vi.fn()
     render(<DateTimeRange value={{ date: '2026-08-01' }} onChange={onChange} />)
-    const inicio = screen.getByLabelText('Início:')
+    const inicio = screen.getByLabelText('Início')
     fireEvent.mouseDown(inicio)
     fireEvent.click(inicio)
     const painel = await waitFor(() => {
@@ -160,14 +160,14 @@ describe('DateTimeRange', () => {
     expect(grade).toHaveClass('grid', 'grid-cols-1')
     // min-w-0: o campo encolhe com a coluna e nada passa da largura da tela.
     expect(Array.from(grade!.children).map((c) => c.classList.contains('min-w-0'))).toEqual([true, true, true])
-    expect(grade).toHaveTextContent('Data:')
-    expect(grade).toHaveTextContent('Início:')
-    expect(grade).toHaveTextContent('Fim:')
+    expect(grade).toHaveTextContent('Data')
+    expect(grade).toHaveTextContent('Início')
+    expect(grade).toHaveTextContent('Fim')
   })
 
   test('layout em linha: o texto de exemplo da data é curto, para não cortar na coluna estreita', () => {
     render(<DateTimeRange layout="linha" />)
-    expect(screen.getByLabelText('Data:')).toHaveAttribute('placeholder', 'DD/MM/AAAA')
+    expect(screen.getByLabelText('Data')).toHaveAttribute('placeholder', 'DD/MM/AAAA')
   })
 
   test('layout em linha: o erro não é região viva (quem anuncia é o resumo da página), mas segue ligado ao campo', () => {
@@ -175,7 +175,7 @@ describe('DateTimeRange', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     const erro = document.getElementById('evento-1-data-horario-erro');
     expect(erro).toHaveTextContent('Escolha a data e os horários de início e de fim do evento.');
-    expect(screen.getByLabelText('Data:')).toHaveAttribute('aria-describedby', 'evento-1-data-horario-erro');
+    expect(screen.getByLabelText('Data')).toHaveAttribute('aria-describedby', 'evento-1-data-horario-erro');
   });
 
   test('idPrefix prefixa os ids dos campos e o do erro (dois cartões não repetem id)', () => {
@@ -189,14 +189,14 @@ describe('DateTimeRange', () => {
     expect(new Set(ids).size).toBe(ids.length)
     expect(document.getElementById('evento-1-date-picker')).toBeInTheDocument()
     expect(document.getElementById('evento-2-time-end')).toBeInTheDocument()
-    const inicio = screen.getAllByLabelText('Início:')[1]!
+    const inicio = screen.getAllByLabelText('Início')[1]!
     expect(inicio.getAttribute('aria-describedby')).toBe('evento-2-data-horario-erro')
     expect(document.getElementById('evento-2-data-horario-erro')).toHaveTextContent('Escolha os horários.')
   })
 
   test('obrigatorio: Data, Início e Fim com o asterisco e aria-required, sem mudar o nome do campo', () => {
     render(<DateTimeRange obrigatorio />)
-    for (const rotulo of ['Data:', 'Início:', 'Fim:']) {
+    for (const rotulo of ['Data', 'Início', 'Fim']) {
       const campo = screen.getByLabelText(rotulo)
       expect(campo).toHaveAttribute('aria-required', 'true')
       expect(screen.getByText(rotulo).closest('label')!.querySelector('[aria-hidden="true"]')).not.toBeNull()
@@ -205,7 +205,19 @@ describe('DateTimeRange', () => {
 
   test('sem obrigatorio: nem asterisco nem aria-required', () => {
     render(<DateTimeRange />)
-    expect(screen.getByLabelText('Data:')).not.toHaveAttribute('aria-required')
-    expect(screen.getByText('Data:').closest('label')!.querySelector('[aria-hidden="true"]')).toBeNull()
+    expect(screen.getByLabelText('Data')).not.toHaveAttribute('aria-required')
+    expect(screen.getByText('Data').closest('label')!.querySelector('[aria-hidden="true"]')).toBeNull()
+  })
+})
+
+describe('DateTimeRange: rótulo e margem como os outros campos', () => {
+  test('sem negrito; só fora da linha leva a margem de baixo de um campo', () => {
+    const { container, unmount } = render(<DateTimeRange />)
+    expect(container.querySelector('label strong')).toBeNull()
+    expect(container.querySelector('fieldset')).toHaveStyle({ marginBottom: '24px' })
+    unmount()
+
+    const { container: naLinha } = render(<DateTimeRange layout="linha" />)
+    expect(naLinha.querySelector('fieldset')).toHaveStyle({ marginBottom: '0' })
   })
 })

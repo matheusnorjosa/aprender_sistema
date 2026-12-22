@@ -7,7 +7,7 @@
  * ComboBox e DateTimeRange são os reais, para conferir o que fica desabilitado.
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import message from 'antd/es/message';
 
@@ -30,6 +30,7 @@ vi.mock('../../../components/FormadoresPicker', () => ({ default: () => null }))
 vi.mock('../../../components/CoordenadoresPicker', () => ({ default: () => null }));
 
 import EditSolicitacaoPage from '../EditSolicitacaoPage';
+import { RoteadorDeDados } from './roteadorDeDados';
 
 const SOLICITACAO = {
   id: 42,
@@ -60,11 +61,11 @@ const DATA_TRAVADA = 'A data não muda enquanto o evento está no Google Agenda.
 async function abrir(solicitacao: Record<string, unknown> = SOLICITACAO): Promise<void> {
   getSolicitacaoMock.mockResolvedValue(solicitacao);
   render(
-    <MemoryRouter initialEntries={['/solicitacoes/42/editar']}>
+    <RoteadorDeDados initialEntries={['/solicitacoes/42/editar']}>
       <Routes>
         <Route path="/solicitacoes/:id/editar" element={<EditSolicitacaoPage />} />
       </Routes>
-    </MemoryRouter>,
+    </RoteadorDeDados>,
   );
   await screen.findByText('Editar Solicitação #42');
 }
@@ -109,10 +110,10 @@ describe('EditSolicitacaoPage — evento no Google Agenda', { timeout: 20000 }, 
 
   test('a data fica travada e o horário continua editável', async () => {
     await abrir();
-    expect(screen.getByLabelText('Data:')).toBeDisabled();
-    expect(screen.getByLabelText('Data:')).toHaveAccessibleDescription(DATA_TRAVADA);
-    expect(screen.getByLabelText('Início:')).toBeEnabled();
-    expect(screen.getByLabelText('Fim:')).toBeEnabled();
+    expect(screen.getByLabelText('Data')).toBeDisabled();
+    expect(screen.getByLabelText('Data')).toHaveAccessibleDescription(DATA_TRAVADA);
+    expect(screen.getByLabelText('Início')).toBeEnabled();
+    expect(screen.getByLabelText('Fim')).toBeEnabled();
   });
 
   test('sem 2º projeto gravado, o Combo não aparece, mesmo havendo parceiro', async () => {
@@ -126,7 +127,7 @@ describe('EditSolicitacaoPage — evento no Google Agenda', { timeout: 20000 }, 
     await abrir({ ...SOLICITACAO, gcal_status: 'ERROR', external_event_id: null });
     expect(screen.queryByText(AVISO)).not.toBeInTheDocument();
     expect(screen.getByLabelText('Município')).toBeEnabled();
-    expect(screen.getByLabelText('Data:')).toBeEnabled();
+    expect(screen.getByLabelText('Data')).toBeEnabled();
     expect(screen.queryByText(TRAVADO)).not.toBeInTheDocument();
   });
 

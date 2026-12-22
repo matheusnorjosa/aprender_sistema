@@ -57,6 +57,9 @@ export interface MyBlocksTableProps {
   blocks: BlockRecord[];
   onDelete: (id: ID) => void;
   loading: boolean;
+  /** Falha ao carregar: o motivo no lugar das linhas, com "Tentar de novo" (não "Nenhum bloqueio"). */
+  erro?: string | null;
+  onTentarDeNovo?: () => void;
   /** Mostra "De quem" e "Criado por" na linha expandida (quem lança bloqueio de outra pessoa). */
   mostrarAutoria?: boolean;
 }
@@ -91,7 +94,7 @@ function tagDoStatus(status: BlockStatus): JSX.Element {
   );
 }
 
-export default function MyBlocksTable({ blocks, onDelete, loading, mostrarAutoria = false }: MyBlocksTableProps): JSX.Element {
+export default function MyBlocksTable({ blocks, onDelete, loading, erro, onTentarDeNovo, mostrarAutoria = false }: MyBlocksTableProps): JSX.Element {
   const telas = Grid.useBreakpoint();
   const acoesCompactas = !telas.sm;
 
@@ -218,7 +221,7 @@ export default function MyBlocksTable({ blocks, onDelete, loading, mostrarAutori
   /**
    * Renderiza estado vazio.
    */
-  if (!loading && blocks.length === 0) {
+  if (!loading && !erro && blocks.length === 0) {
     return (
       <Empty
         description="Nenhum bloqueio cadastrado"
@@ -234,6 +237,8 @@ export default function MyBlocksTable({ blocks, onDelete, loading, mostrarAutori
       rowKey="id"
       loading={loading}
       nomeDaLinha={nomeDoBloqueio}
+      {...(erro && { erro })}
+      {...(onTentarDeNovo && { onTentarDeNovo })}
       pagination={{
         pageSize: 5,
         size: 'small',

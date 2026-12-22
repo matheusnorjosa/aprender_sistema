@@ -10,7 +10,7 @@
  */
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 const { getSolicitacaoMock, updateSolicitacaoMock, escolha } = vi.hoisted(() => ({
@@ -43,6 +43,7 @@ vi.mock('../../../components/FormadoresPicker', () => ({ default: () => null }))
 import message from 'antd/es/message';
 import { ComAcesso } from '../../../test/comAcesso';
 import EditSolicitacaoPage from '../EditSolicitacaoPage';
+import { RoteadorDeDados } from './roteadorDeDados';
 
 const SOLICITACAO = {
   id: 42,
@@ -67,11 +68,11 @@ async function salvar(policies: readonly string[] = [], escolherMunicipio = fals
   const user = userEvent.setup();
   render(
     <ComAcesso policies={policies}>
-      <MemoryRouter initialEntries={['/solicitacoes/42/editar']}>
+      <RoteadorDeDados initialEntries={['/solicitacoes/42/editar']}>
         <Routes>
           <Route path="/solicitacoes/:id/editar" element={<EditSolicitacaoPage />} />
         </Routes>
-      </MemoryRouter>
+      </RoteadorDeDados>
     </ComAcesso>,
   );
   await screen.findByText('Editar Solicitação #42');

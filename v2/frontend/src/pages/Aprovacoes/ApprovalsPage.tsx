@@ -817,11 +817,12 @@ export default function ApprovalsPage(): JSX.Element {
 
           {/* Filtros */}
           <nav aria-label="Filtros de busca">
-            <Space wrap className="w-full">
+            {/* Filhos diretos do flex (não do Space): a largura de cada campo vale e encolhe no celular. */}
+            <div className="flex flex-wrap gap-2">
               <Select
                 value={statusFilter}
                 onChange={handleStatusChange}
-                style={{ width: '100%', maxWidth: 200 }}
+                style={{ width: 200, maxWidth: '100%' }}
                 placeholder="Status"
                 aria-label="Filtrar por status"
               >
@@ -835,11 +836,11 @@ export default function ApprovalsPage(): JSX.Element {
                 value={searchTerm}
                 onChange={(e: ChangeEvent<HTMLInputElement>) => handleSearchChange(e.target.value)}
                 onSearch={(valor: string) => { if (valor === busca) { void loadData(); } else { setBusca(valor); } }}
-                style={{ width: '100%', maxWidth: 400 }}
+                style={{ width: 400, maxWidth: '100%' }}
                 allowClear
                 aria-label="Buscar solicitações"
               />
-            </Space>
+            </div>
           </nav>
 
           {(pollingPausado || cargaFalhou) && <AvisoAtualizacaoPausada cargaFalhou={cargaFalhou} />}
@@ -848,7 +849,8 @@ export default function ApprovalsPage(): JSX.Element {
           {statusFilter === 'pendente' && total > 0 && !erroCarga && (
             <aside aria-label="Contador de pendentes">
               <Paragraph>
-                <Tag color="orange" style={{ color: TEXTO_DA_TAG['orange'] }}>{total}</Tag> solicitações aguardando aprovação
+                <Tag color="orange" style={{ color: TEXTO_DA_TAG['orange'] }}>{total}</Tag>{' '}
+                {total === 1 ? 'solicitação aguardando' : 'solicitações aguardando'} aprovação
               </Paragraph>
             </aside>
           )}

@@ -1550,3 +1550,33 @@ describe('PublicacaoSetorPage — evento sem projeto com atualização pendente'
     expect(screen.queryByText(/Nenhum evento seu/)).not.toBeInTheDocument();
   });
 });
+
+describe('PublicacaoSetorPage — o que a pessoa lê antes de publicar', () => {
+  test('a confirmação diz o município', async () => {
+    listResponse = pageOf([makeSolic({ municipio_nome: 'São Sebastião dos Lajedos-CE' })]);
+    renderPage();
+
+    fireEvent.click(await screen.findByLabelText(/^Publicar: Vidas Em Rede/));
+
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Município: São Sebastião dos Lajedos-CE');
+  });
+
+  test('no celular, projeto e município quebram linha em vez de cortar', async () => {
+    definirLarguraTela(390);
+    listResponse = pageOf([makeSolic({ municipio_nome: 'São Sebastião dos Lajedos-CE' })]);
+    renderPage();
+
+    const municipio = await screen.findByTitle('São Sebastião dos Lajedos-CE');
+    expect(municipio).not.toHaveStyle({ whiteSpace: 'nowrap' });
+    expect(screen.getByTitle('Vidas Em Rede')).not.toHaveStyle({ whiteSpace: 'nowrap' });
+  });
+
+  test('sem link do Meet, a célula mostra "—"', async () => {
+    definirLarguraTela(1366);
+    listResponse = pageOf([makeSolic({ meet_link: null })]);
+    renderPage();
+
+    const linha = (await screen.findByLabelText(/^Publicar: Vidas Em Rede/)).closest('tr')!;
+    expect(within(linha).getByText('—')).toBeInTheDocument();
+  });
+});

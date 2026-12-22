@@ -1,5 +1,5 @@
 /**
- * G30 — Gerenciar Disponibilidade: o cartão "Meus Bloqueios" só divide a largura com o formulário a
+ * G30 — Bloqueios: o cartão "Meus Bloqueios" só divide a largura com o formulário a
  * partir de xxl (1600 px). Na metade da tela (de 992 px em diante, antes), início, fim, tipo, status,
  * motivo e ações não cabiam, e a tabela rolava para o lado (`scroll.x` 800).
  */

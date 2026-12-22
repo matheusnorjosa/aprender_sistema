@@ -217,7 +217,7 @@ export const ROTAS_MEDIDAS: readonly RotaMedida[] = [
   {
     path: '/solicitacoes/bloqueios',
     perfil: 'coordenador',
-    marco: 'Gerenciar Disponibilidade',
+    marco: 'Bloqueios',
     // G30: o Motivo só entra na linha a partir de md; o status (o seed é aprovado) fica na linha
     // em toda largura. A 360 px, o motivo longo do seed é medido na linha expandida.
     dados: { em: LINHA, texto: 'Aprovado' },

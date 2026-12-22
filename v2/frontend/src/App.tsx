@@ -383,7 +383,9 @@ function AppContent(): JSX.Element {
             <Content
               id="main"
               role="main"
-              style={{ padding: '0', minHeight: 'calc(100vh - 64px)', background: colors.pageBackground }}
+              // Espaço para o botão fixo de feedback não cobrir o fim da página.
+              className="!pb-14"
+              style={{ minHeight: 'calc(100vh - 64px)', background: colors.pageBackground }}
             >
               <AppRoutes user={user} />
             </Content>

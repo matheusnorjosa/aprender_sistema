@@ -94,9 +94,9 @@ async function preencherEvento(
   await escolher(page, c.getByLabel('Tipo de Evento', { exact: true }), '', /./);
   await escolher(page, c.getByLabel('Município', { exact: true }), dados.municipio, new RegExp(dados.municipio));
 
-  await digitarData(c.getByLabel('Data:'), dados.data);
-  await digitarData(c.getByLabel('Início:'), dados.inicio);
-  await digitarData(c.getByLabel('Fim:'), dados.fim);
+  await digitarData(c.getByLabel('Data', { exact: true }), dados.data);
+  await digitarData(c.getByLabel('Início', { exact: true }), dados.inicio);
+  await digitarData(c.getByLabel('Fim', { exact: true }), dados.fim);
 
   await escolher(page, c.getByRole('combobox', { name: /Formadores/ }), dados.formador, new RegExp(dados.formador));
   await c.getByRole('radiogroup', { name: /vai acompanhar o evento/ }).getByLabel('Não').check();

@@ -268,3 +268,12 @@ describe('PerfilPage', { timeout: 20000 }, () => {
     ).toBeInTheDocument();
   });
 });
+
+test('a Política de Privacidade parece link (sublinhado e na cor de link)', () => {
+  renderPage();
+
+  const link = screen.getByRole('link', { name: 'Política de Privacidade' });
+  expect(link).toHaveAttribute('href', '/politica-privacidade');
+  expect(link).toHaveClass('underline');
+  expect(link.style.color).not.toBe('');
+});

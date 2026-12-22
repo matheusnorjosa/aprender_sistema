@@ -8,7 +8,7 @@
  */
 import { useEffect } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 const { getSolicitacaoMock, lookupProjetosMock, lookupMunicipiosWithFiltersMock, escolha } = vi.hoisted(() => ({
@@ -55,14 +55,15 @@ function MockComboBox({
 vi.mock('../../../components/ComboBox', () => ({ default: MockComboBox }));
 
 import EditSolicitacaoPage from '../EditSolicitacaoPage';
+import { RoteadorDeDados } from './roteadorDeDados';
 
 function renderPage() {
   return render(
-    <MemoryRouter initialEntries={['/solicitacoes/42/editar']}>
+    <RoteadorDeDados initialEntries={['/solicitacoes/42/editar']}>
       <Routes>
         <Route path="/solicitacoes/:id/editar" element={<EditSolicitacaoPage />} />
       </Routes>
-    </MemoryRouter>,
+    </RoteadorDeDados>,
   );
 }
 

@@ -153,7 +153,7 @@ describe('DAT Imports PR-D — remoção de entrypoints legados', () => {
   test('Disponibilidade remove Importar bloqueios e mantém criação/listagem', async () => {
     renderPage(<Disponibilidade />);
 
-    expect(screen.getByRole('heading', { name: /Gerenciar Disponibilidade/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Bloqueios/, level: 2 })).toBeInTheDocument();
     expect(screen.getByText('Criar Bloqueio')).toBeInTheDocument();
     expect(screen.getByText('Meus Bloqueios')).toBeInTheDocument();
     // Controle não é superusuário: o aviso de DAT > Importações não aparece (02/10/2026).

@@ -7,11 +7,12 @@
  * - Editar e Excluir só onde o servidor manda `acoes` (criou ou é a responsável) e permite.
  * - Reprovada por decisão de pessoa (17/12/2026): "Ver motivo" lê o motivo de quem reprovou, e "Corrigir e reenviar"
  *   (só de quem criou ou é a responsável, `acoes.pode_reenviar`) leva à edição, que salva e reenvia para aprovação.
+ * - Status, busca e página ficam no endereço: a volta da edição (e recarregar) não recomeça a lista.
  * - Tabela sem rolagem horizontal (ResponsiveTable), paginada no servidor.
  */
 
 import { useState, useEffect, useCallback, useMemo, useRef, ChangeEvent, JSX } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 // antd - direct imports for tree-shaking (Issue #424)
 import Select from 'antd/es/select';
 import Input from 'antd/es/input';
@@ -108,8 +109,22 @@ const STATUS_LABELS: Record<SolicitacaoStatus, string> = {
 
 /** Tamanho de página padrão; 100 é o limite que a tela oferece. */
 const PAGE_SIZE = 20;
+const TAMANHOS_DE_PAGINA = [20, 50, 100];
 /** Espera depois da última letra antes de buscar (uma requisição por termo, não por letra). */
 const ESPERA_BUSCA_MS = 350;
+
+/** O que o endereço pede (status, busca e página); valor que a tela não conhece vira o padrão. */
+function lerEndereco(busca: URLSearchParams): { status: SolicitacaoStatus | ''; q: string; pagina: number; porPagina: number } {
+  const status = busca.get('status');
+  const pagina = Number(busca.get('pagina'));
+  const porPagina = Number(busca.get('por_pagina'));
+  return {
+    status: status === 'pendente' || status === 'aprovado' || status === 'reprovado' ? status : '',
+    q: busca.get('q') ?? '',
+    pagina: Number.isInteger(pagina) && pagina > 0 ? pagina : 1,
+    porPagina: TAMANHOS_DE_PAGINA.includes(porPagina) ? porPagina : PAGE_SIZE,
+  };
+}
 
 /** Por que o evento está na lista. */
 const ROTULO_DO_PAPEL: Record<MeuPapel, string> = {
@@ -272,14 +287,16 @@ export default function MySolicitacoesPage(): JSX.Element {
   const podeAbrirEdicao = caps.canCreateSolicitation || caps.canCreateSolicitationWithoutProject || caps.canManageAdminRegistries;
   // Publicar leva à tela de publicação (é lá que se conecta a conta Google): o link segue a policy da rota.
   const abrePublicacao = caps.canPublishSetorSolicitacao || caps.canCreateSolicitationWithoutProject;
+  const [parametros, setParametros] = useSearchParams();
+  const [inicial] = useState(() => lerEndereco(parametros));
   const [loading, setLoading] = useState<boolean>(false);
   const [rows, setRows] = useState<MeEvent[]>([]);
   const [total, setTotal] = useState<number>(0);
   // Falha ao carregar: o motivo e "Tentar de novo" no lugar das linhas (não as da carga anterior).
   const [erro, setErro] = useState<string | null>(null);
   // Paginação no servidor: antes a tela recebia as 100 primeiras e paginava no cliente.
-  const [page, setPage] = useState<number>(1);
-  const [pageSize, setPageSize] = useState<number>(PAGE_SIZE);
+  const [page, setPage] = useState<number>(inicial.pagina);
+  const [pageSize, setPageSize] = useState<number>(inicial.porPagina);
   // Celular (< 576 px): as ações vão todas para o menu "Mais ações". A coluna Projeto sobe para a linha
   // expandida abaixo de `md` (768 px).
   const telas = Grid.useBreakpoint();
@@ -287,17 +304,45 @@ export default function MySolicitacoesPage(): JSX.Element {
   const semColunaProjeto = !telas.md;
   const listaRef = useRef<HTMLElement>(null);
 
-  const [statusFilter, setStatusFilter] = useState<SolicitacaoStatus | ''>(''); // '' = Todas
-  const [searchTerm, setSearchTerm] = useState<string>('');
+  const [statusFilter, setStatusFilter] = useState<SolicitacaoStatus | ''>(inicial.status); // '' = Todas
+  const [searchTerm, setSearchTerm] = useState<string>(inicial.q);
   // O termo que vai ao servidor: o digitado, depois de a pessoa parar de digitar.
-  const [termoBuscado, setTermoBuscado] = useState<string>('');
+  const [termoBuscado, setTermoBuscado] = useState<string>(inicial.q);
   // A última carga vence: uma resposta antiga não substitui a lista do filtro atual.
   const seqRef = useRef(0);
+  const jaCarregou = useRef(false);
 
   useEffect(() => {
     const espera = setTimeout(() => setTermoBuscado(searchTerm), ESPERA_BUSCA_MS);
     return () => clearTimeout(espera);
   }, [searchTerm]);
+
+  // O endereço acompanha a lista (sem criar entrada no histórico); só o que saiu do padrão aparece nele.
+  const busca = useMemo(() => {
+    const nova = new URLSearchParams();
+    if (statusFilter) nova.set('status', statusFilter);
+    if (termoBuscado) nova.set('q', termoBuscado);
+    if (page > 1) nova.set('pagina', String(page));
+    if (pageSize !== PAGE_SIZE) nova.set('por_pagina', String(pageSize));
+    return nova.toString();
+  }, [statusFilter, termoBuscado, page, pageSize]);
+  const buscaGravada = useRef(busca);
+  useEffect(() => {
+    if (busca === buscaGravada.current) return;
+    buscaGravada.current = busca;
+    setParametros(busca, { replace: true });
+  }, [busca, setParametros]);
+  // O endereço mudou por fora da lista (ex.: "Meus Eventos" no menu): a lista acompanha.
+  useEffect(() => {
+    if (parametros.toString() === buscaGravada.current) return;
+    buscaGravada.current = parametros.toString();
+    const pedido = lerEndereco(parametros);
+    setStatusFilter(pedido.status);
+    setSearchTerm(pedido.q);
+    setTermoBuscado(pedido.q);
+    setPage(pedido.pagina);
+    setPageSize(pedido.porPagina);
+  }, [parametros]);
 
   const loadData = useCallback(async (): Promise<void> => {
     const seq = ++seqRef.current;
@@ -310,6 +355,7 @@ export default function MySolicitacoesPage(): JSX.Element {
         ...(termoBuscado ? { q: termoBuscado } : {}),
       });
       if (seq !== seqRef.current) return;
+      jaCarregou.current = true;
       setRows(data.results);
       setTotal(data.count);
       setErro(null);
@@ -317,7 +363,8 @@ export default function MySolicitacoesPage(): JSX.Element {
       if (seq !== seqRef.current) return;
       // A página deixou de existir (ex.: o último item dela foi excluído): volta uma.
       if ((error as ApiErrorResponse).status === 404 && page > 1) {
-        setPage((p) => Math.max(1, p - 1));
+        // Antes da 1ª carga a página veio do endereço, sem limite: vai direto à primeira.
+        setPage((p) => (jaCarregou.current ? Math.max(1, p - 1) : 1));
         return;
       }
       setErro((error as Error).message || 'Tente de novo em instantes.');
@@ -550,7 +597,10 @@ export default function MySolicitacoesPage(): JSX.Element {
             chave: 'editar',
             rotulo: reenvia ? 'Corrigir e reenviar' : 'Editar',
             icone: reenvia ? <RedoOutlined /> : <EditOutlined />,
-            onClick: () => void navigate(`/solicitacoes/${record.id}/editar`),
+            onClick: () =>
+              void navigate(`/solicitacoes/${record.id}/editar`, {
+                state: { voltarPara: `/solicitacoes/meus-eventos${busca ? `?${busca}` : ''}` },
+              }),
           });
         }
         if (podeExcluir) {
@@ -580,14 +630,15 @@ export default function MySolicitacoesPage(): JSX.Element {
         return <AcoesLinha compacto={acoesCompactas} alvo={nomeDoEvento(record)} acoes={acoes} />;
       },
     }] : []),
-  ], [abrePublicacao, acoesCompactas, semColunaProjeto, confirmarExclusao, navigate, podeAbrirEdicao, temAcoes, verMotivo]);
+  ], [abrePublicacao, acoesCompactas, busca, semColunaProjeto, confirmarExclusao, navigate, podeAbrirEdicao, temAcoes, verMotivo]);
 
   const filtrando = statusFilter !== '' || termoBuscado !== '';
 
   return (
     <Space direction="vertical" style={{ width: '100%' }} size="large">
       <nav aria-label="Filtros de busca">
-        <Space wrap>
+        {/* Filhos diretos do flex (não do Space): a largura de cada campo vale e encolhe no celular. */}
+        <div className="flex flex-wrap gap-2">
           <Select
             value={statusFilter}
             onChange={(valor: SolicitacaoStatus | '') => {
@@ -617,11 +668,11 @@ export default function MySolicitacoesPage(): JSX.Element {
               setPage(1);
             }}
             enterButton={<SearchOutlined />}
-            style={{ width: 300, maxWidth: '100%' }}
+            style={{ width: 400, maxWidth: '100%' }}
             allowClear
             aria-label="Buscar solicitações"
           />
-        </Space>
+        </div>
       </nav>
 
       {/* Tabela. tabIndex -1: recebe o foco depois de excluir (fora do Tab). */}
@@ -643,7 +694,7 @@ export default function MySolicitacoesPage(): JSX.Element {
             pageSize,
             total,
             showSizeChanger: true,
-            pageSizeOptions: ['20', '50', '100'],
+            pageSizeOptions: TAMANHOS_DE_PAGINA,
             showTotal: (totalCount) => `Total: ${totalCount} ${totalCount === 1 ? 'evento' : 'eventos'}`,
           }}
         />

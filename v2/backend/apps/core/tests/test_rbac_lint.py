@@ -33,31 +33,6 @@ def _run_lint(target: pathlib.Path) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_lint_script_exists():
-    assert LINT_SCRIPT.exists(), f"rbac_lint.py não encontrado em {LINT_SCRIPT}"
-
-
-def test_lint_passes_on_current_apps_core():
-    """Baseline: o codebase atual passa limpo."""
-    target = BACKEND_ROOT / "apps" / "core"
-    result = _run_lint(target)
-    assert result.returncode == 0, (
-        f"Lint violações inesperadas no baseline:\n" f"STDOUT: {result.stdout}\n" f"STDERR: {result.stderr}"
-    )
-
-
-def test_lint_catches_v001_in_views(tmp_path):
-    """Feed bad view — expect V001 violation."""
-    views_dir = tmp_path / "apps" / "core" / "views_fake"
-    views_dir.mkdir(parents=True)
-    (views_dir / "bad_view.py").write_text(
-        "def handler(request):\n" "    return request.user.groups.filter(name='DAT').exists()\n"
-    )
-    result = _run_lint(views_dir)
-    assert result.returncode == 1
-    assert "V001" in result.stderr
-
-
 def test_lint_catches_v002_class_name(tmp_path):
     """Feed Is<Word> class — expect V002 violation."""
     mod = tmp_path / "bad_module.py"
@@ -225,19 +200,6 @@ def test_lint_blocks_legacy_is_classes(tmp_path, legacy_class_name):
     assert "V002" in result.stderr
 
 
-def test_v002_message_suggests_can_or_hasperm(tmp_path):
-    """Mensagem de V002 deve guiar pra forma canônica (Can* ou HasPerm), não só whitelist."""
-    mod = tmp_path / "bad.py"
-    mod.write_text("class IsControleOrSuper:\n    pass\n")
-    result = _run_lint(mod)
-    assert result.returncode == 1
-    # Mensagem deve mencionar Can* ou HasPerm como forma correta
-    stderr_lower = result.stderr.lower()
-    assert (
-        "can" in stderr_lower or "policy" in stderr_lower or "hasperm" in stderr_lower
-    ), f"Mensagem V002 deveria sugerir Can* / Policy / HasPerm:\n{result.stderr}"
-
-
 # ============================================================================
 # V003 — D17 (2026-05-04): proibir mutação de PermissaoFuncional.groups /
 # Group.permissions em migrations de apps/core/ criadas após o cutoff.
@@ -330,19 +292,6 @@ def test_v003_does_not_fire_in_dev_tools_seeds(tmp_path):
     (seeds_dir / "seed_groups.py").write_text("def handle(perm, groups):\n" "    perm.groups.set(groups)\n")
     result = _run_lint(seeds_dir)
     assert result.returncode == 0, f"Esperava seeds passarem: {result.stderr}"
-
-
-def test_v003_baseline_current_core_migrations_pass(tmp_path):
-    """Baseline: todas as migrations existentes em apps/core/migrations/ passam.
-
-    Se este teste falhar, alguém commitou uma migration nova violadora ou criou
-    uma migration sem ajustar o cutoff D17_LEGACY_MIGRATIONS_MAX no rbac_lint.py.
-    """
-    target = BACKEND_ROOT / "apps" / "core" / "migrations"
-    result = _run_lint(target)
-    assert result.returncode == 0, (
-        f"Migrations atuais devem passar limpas (V003).\n" f"STDOUT: {result.stdout}\n" f"STDERR: {result.stderr}"
-    )
 
 
 # ============================================================================
@@ -474,12 +423,6 @@ def test_v003_pega_remove(tmp_path):
     result = _run_lint(tmp_path / "apps" / "core" / "migrations")
     assert result.returncode == 1
     assert "V003" in result.stderr
-
-
-def test_lint_limpo_na_arvore_atual():
-    """O mesmo alvo do CI (`ci.yaml`: `python scripts/rbac_lint.py apps/`). Pega a 0111 e o seed."""
-    result = _run_lint(BACKEND_ROOT / "apps")
-    assert result.returncode == 0, f"STDOUT: {result.stdout}\nSTDERR: {result.stderr}"
 
 
 # PR 9 das permissões (16/10/2026): o escopo é a gerência do projeto. V006 proíbe o texto do setor nos

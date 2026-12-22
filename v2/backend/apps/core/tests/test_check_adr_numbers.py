@@ -71,10 +71,6 @@ def _run(raiz: pathlib.Path):
     )
 
 
-def test_script_existe():
-    assert SCRIPT.exists(), f"check_adr_numbers.py nao encontrado em {SCRIPT}"
-
-
 def test_sem_colisao_passa(tmp_path):
     """Sem isto o gate nasce vermelho e alguem o desliga."""
     _monta(tmp_path, [f"{A}/ADR-001-um.md", f"{A}/ADR-002-dois.md", f"{B}/ADR-019-tres.md"])

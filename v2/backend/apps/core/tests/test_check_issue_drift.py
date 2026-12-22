@@ -109,10 +109,6 @@ last_verified: 2026-08-01
 """
 
 
-def test_script_existe():
-    assert SCRIPT.exists(), f"check_issue_drift.py nao encontrado em {SCRIPT}"
-
-
 def test_baseline_limpo_passa(tmp_path):
     _monta(tmp_path, {"v2/docs/x.md": "---\nstatus: canonical\n---\n\nTudo em ordem.\n"})
     r = _run(tmp_path, fechadas=[1611], piso={})

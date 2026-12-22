@@ -84,10 +84,6 @@ jobs:
 """
 
 
-def test_script_existe():
-    assert SCRIPT.exists(), f"check_required_checks.py nao encontrado em {SCRIPT}"
-
-
 def test_baseline_limpo_passa(tmp_path):
     """Sem isto o gate nasce vermelho e alguem o desliga."""
     _monta(tmp_path, {"ci.yml": WF})
@@ -145,10 +141,34 @@ def test_conjunto_exigido_vazio_e_falha_de_medida(tmp_path):
     ), f"conjunto vazio foi lido como aprovacao:\n{r.stdout}\n{r.stderr}"
 
 
-def test_sem_acesso_a_api_avisa_e_sai_zero(tmp_path):
-    """CI nao pode depender da disponibilidade da API do GitHub."""
+def test_conjunto_exigido_vazio_reprova_com_falhar_sem_leitura(tmp_path):
+    """Na CI, zero contexts exigidos e o gate cego: tem de reprovar, como o ruleset ilegivel."""
     _monta(tmp_path, {"ci.yml": WF})
-    r = _run(tmp_path, None)  # sem --enforced-from e sem gh disponivel no container
+    f = tmp_path / "_exigidos.json"
+    f.write_text("[]", encoding="utf-8")
+    r = subprocess.run(
+        [sys.executable, str(SCRIPT), "--repo-root", str(tmp_path), "--enforced-from", str(f), "--falhar-sem-leitura"],
+        capture_output=True,
+        text=True,
+        check=False,
+        encoding="utf-8",
+    )
+    assert r.returncode == 1, f"conjunto vazio passou na CI:\n{r.stdout}\n{r.stderr}"
+    assert "zero contexts exigidos" in r.stderr
+
+
+def test_sem_acesso_a_api_avisa_e_sai_zero(tmp_path):
+    """Fora da CI, sem a API do GitHub, so avisa."""
+    _monta(tmp_path, {"ci.yml": WF})
+    # PATH vazio: sem `gh`. Sem isto o teste lia o ruleset real quando o gh estava logado e caia.
+    r = subprocess.run(
+        [sys.executable, str(SCRIPT), "--repo-root", str(tmp_path)],
+        capture_output=True,
+        text=True,
+        check=False,
+        encoding="utf-8",
+        env={**os.environ, "PATH": ""},
+    )
     assert r.returncode == 0, f"falta de API derrubou o build:\n{r.stdout}\n{r.stderr}"
     assert "AVISO" in (r.stdout + r.stderr), "o skip precisa ser barulhento"
 

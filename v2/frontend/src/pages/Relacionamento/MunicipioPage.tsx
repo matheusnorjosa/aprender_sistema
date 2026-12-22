@@ -4,14 +4,14 @@
  */
 import { useCallback, useRef, useState, type JSX } from 'react';
 import dayjs from 'dayjs';
-import { Card, Skeleton, Tabs, Tag, Typography } from 'antd';
+import { Card, Skeleton, Tag, Typography } from 'antd';
 import { useParams } from 'react-router';
 
 import { getHistoricoMunicipio, type Demanda, type HistoricoMunicipio } from '../../api/relacionamento';
 import { FalhaAoCarregar } from '../../components/FalhaAoCarregar';
 import { useAcesso } from '../../contexts/AcessoContext';
 import { formatFortaleza } from '../../utils/datetime';
-import { LinhaDoTempo, TabelaDeCompras, TabelaDeDemandas, TabelaDeEventos, TabelaDeFormacoes } from './abasDoMunicipio';
+import { AbasDoMunicipio } from './abasDoMunicipio';
 import { hojeFortaleza, notaDasRealizadas, useCarga } from './comum';
 import DetalheDemanda from './DetalheDemanda';
 import { BotaoLink, Cabecalho } from './pecas';
@@ -107,45 +107,7 @@ export default function MunicipioPage(): JSX.Element {
         ) : historico ? (
           <>
             <Indicadores historico={historico} />
-            <Tabs
-              // No celular as cinco abas não cabem numa linha: quebram em duas, sem o menu "mais" do AntD, que fica
-              // dentro do tablist e o axe reprova (aria-required-children).
-              className="max-sm:[&_.ant-tabs-ink-bar]:hidden max-sm:[&_.ant-tabs-nav-list]:flex-wrap max-sm:[&_.ant-tabs-nav-list]:gap-x-5 max-sm:[&_.ant-tabs-tab+.ant-tabs-tab]:!ml-0 max-sm:[&_.ant-tabs-tab]:!py-2 max-sm:[&_.ant-tabs-tab-active]:font-semibold max-sm:[&_.ant-tabs-tab-active]:underline"
-              items={[
-                {
-                  key: 'linha',
-                  label: 'Linha do tempo',
-                  children: (
-                    <LinhaDoTempo
-                      itens={historico.linha_do_tempo}
-                      haRegistros={
-                        historico.demandas.length + historico.compras.length + historico.formacoes.length + historico.eventos.length > 0
-                      }
-                    />
-                  ),
-                },
-                {
-                  key: 'demandas',
-                  label: `Demandas (${historico.demandas.length})`,
-                  children: <TabelaDeDemandas demandas={historico.demandas} onAbrir={abrir} />,
-                },
-                {
-                  key: 'compras',
-                  label: `Compras (${historico.compras.length})`,
-                  children: <TabelaDeCompras compras={historico.compras} porAno={historico.compras_por_ano} />,
-                },
-                {
-                  key: 'formacoes',
-                  label: `Formações (${historico.formacoes.length})`,
-                  children: <TabelaDeFormacoes formacoes={historico.formacoes} porAno={historico.formacoes_por_ano} />,
-                },
-                {
-                  key: 'eventos',
-                  label: `Eventos (${historico.eventos.length})`,
-                  children: <TabelaDeEventos eventos={historico.eventos} />,
-                },
-              ]}
-            />
+            <AbasDoMunicipio key={historico.municipio.id} historico={historico} onAbrir={abrir} />
           </>
         ) : (
           <div role="status">

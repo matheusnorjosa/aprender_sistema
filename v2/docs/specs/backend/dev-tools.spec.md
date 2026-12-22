@@ -1,7 +1,7 @@
 ---
 title: dev_tools — Catálogo de Seeds
 status: canonical
-last_verified: 2026-12-15
+last_verified: 2026-12-21
 sources_of_truth:
   - v2/backend/apps/dev_tools/__init__.py
   - v2/backend/apps/dev_tools/apps.py
@@ -81,9 +81,9 @@ Não há endpoints HTTP — a interface pública são os **management commands**
 
 ```bash
 # dev / CI (INCLUDE_DEV_TOOLS=true)
-docker exec aprender_dev-web-1 python manage.py seed_rbac
-docker exec aprender_dev-web-1 python manage.py seed_e2e_users
-docker exec aprender_dev-web-1 python manage.py cleanup_e2e_data
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py seed_rbac
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py seed_e2e_users
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py cleanup_e2e_data
 ```
 
 O `FreezeTimeMiddleware` (congelava `timezone.now()` pelo header `X-E2E-Frozen-Time`, com `DEBUG_E2E` e `INCLUDE_DEV_TOOLS` ligados) saiu em 15/12/2026, junto com `DEBUG_E2E`: quem mandava o header era a fixture de tempo dos journeys do frontend, apagada com eles no mesmo dia.

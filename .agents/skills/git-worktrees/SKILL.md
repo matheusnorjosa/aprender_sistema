@@ -73,7 +73,7 @@ git worktree add ../as-review origin/feat/their-feature
 # Review, test, comment (v2 is Docker-only, CP-01)
 cd ../as-review
 cd v2 && make up
-docker exec aprender_dev-web-1 pytest apps/core/tests/ -v
+docker exec ${PROJECT:-aprender_dev}-web-1 pytest apps/core/tests/ -v
 
 # Cleanup
 cd ../aprender_sistema

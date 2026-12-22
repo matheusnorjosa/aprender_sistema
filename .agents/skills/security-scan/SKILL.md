@@ -110,7 +110,7 @@ grep -rn --include="*.py" \
 
 ```bash
 # Check Django security settings (v2 is Docker-only, CP-01)
-docker exec aprender_dev-web-1 python -c "
+docker exec ${PROJECT:-aprender_dev}-web-1 python -c "
 import os
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings')
 import django; django.setup()

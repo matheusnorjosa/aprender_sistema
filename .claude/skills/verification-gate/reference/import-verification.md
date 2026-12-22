@@ -11,7 +11,7 @@ ETL legado (`apps.dat_ingest`) foi REMOVIDO. Import atual:
 make import-acoes-dry FILE=...
 
 # pipeline export-contract (sem --apply = dry-run por padrão; --path é obrigatório)
-docker exec aprender_dev-web-1 python manage.py import_export_contract --path /caminho/export-contract
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py import_export_contract --path /caminho/export-contract
 ```
 
 ## 2. Contagens corretas
@@ -19,7 +19,7 @@ docker exec aprender_dev-web-1 python manage.py import_export_contract --path /c
 O command imprime por entidade `create=`/`update=`/`skip=`. Confira os números:
 
 ```bash
-docker exec aprender_dev-web-1 python manage.py import_export_contract --path /caminho/export-contract \
+docker exec ${PROJECT:-aprender_dev}-web-1 python manage.py import_export_contract --path /caminho/export-contract \
   | grep -E "create=|update=|skip="
 ```
 

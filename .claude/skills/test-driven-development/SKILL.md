@@ -94,7 +94,7 @@ Vague name, pokes a mocked view internal instead of the real request/RBAC path.
 **MANDATORY. Never skip.** Tests run inside the dev container (CP-01):
 
 ```bash
-docker exec aprender_dev-web-1 pytest apps/core/tests/test_dat_registros.py -v
+docker exec ${PROJECT:-aprender_dev}-web-1 pytest apps/core/tests/test_dat_registros.py -v
 ```
 
 Confirm:
@@ -133,7 +133,7 @@ Don't add features, refactor other code, or "improve" beyond the test.
 **MANDATORY.**
 
 ```bash
-docker exec aprender_dev-web-1 pytest apps/core/tests/test_dat_registros.py -v
+docker exec ${PROJECT:-aprender_dev}-web-1 pytest apps/core/tests/test_dat_registros.py -v
 ```
 
 Confirm:

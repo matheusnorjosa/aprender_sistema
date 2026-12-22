@@ -4,8 +4,8 @@ Run before marking any wave complete. ALL must pass.
 
 ```bash
 # Backend
-docker exec aprender_dev-web-1 pytest apps/core/tests/ -q
-docker exec aprender_dev-web-1 pytest apps/dev_tools/tests/ -q
+docker exec ${PROJECT:-aprender_dev}-web-1 pytest apps/core/tests/ -q
+docker exec ${PROJECT:-aprender_dev}-web-1 pytest apps/dev_tools/tests/ -q
 cd v2/backend && pyright apps/core config
 
 # Frontend (if modified)

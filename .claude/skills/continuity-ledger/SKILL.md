@@ -60,7 +60,7 @@ Updated: <ISO timestamp>
 <Active files, branch, test commands>
 - Branch: `feat/xyz`
 - Key files: `v2/backend/apps/core/`, `v2/backend/apps/core/tests/`
-- Test cmd: `docker exec aprender_dev-web-1 pytest apps/core/tests/ -v`
+- Test cmd: `docker exec ${PROJECT:-aprender_dev}-web-1 pytest apps/core/tests/ -v`
 - Type check: `cd v2/backend && pyright apps/core config`
 ```
 

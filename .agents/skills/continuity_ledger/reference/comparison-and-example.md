@@ -19,7 +19,7 @@ Updated: 2026-06-20T14:30:00Z
 Migrate views to canonical `permission_classes = [HasPerm("codename")]`. Done when all tests pass, pyright clean, and no legacy permission classes remain in scope.
 
 ## Constraints
-- v2 Docker-only (CP-01): tests via `docker exec aprender_dev-web-1 pytest`
+- v2 Docker-only (CP-01): tests via `docker exec ${PROJECT:-aprender_dev}-web-1 pytest`
 - Import only `from apps.core.rbac import HasPerm` (apps/core/permissions.py is a shim)
 - `scripts/rbac_lint.py` bans `user.groups.filter(name=...)` — keep CI green
 - Coverage gate = 85%
@@ -40,5 +40,5 @@ Migrate views to canonical `permission_classes = [HasPerm("codename")]`. Done wh
 ## Working Set
 - Branch: `feat/rbac-capability-rename`
 - Key files: `v2/backend/apps/core/rbac/`, `v2/backend/apps/core/views/`
-- Test cmd: `docker exec aprender_dev-web-1 pytest apps/core/tests/ -v`
+- Test cmd: `docker exec ${PROJECT:-aprender_dev}-web-1 pytest apps/core/tests/ -v`
 ```

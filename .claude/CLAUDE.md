@@ -63,18 +63,7 @@ só lê server-defs de `.mcp.json`, arquivo local e não versionado — `.gitign
 
 ## Arquitetura
 
-```text
-v2/backend/apps/
-  core/           40 models, serializers/, services/
-  dev_tools/      14 seed commands (prod disabled)
-
-v2/frontend/src/
-  pages/          42 lazy-loaded (AppRoutes.tsx)
-  components/     25 reutilizáveis (+ access/, google/, lgpd/)
-  hooks/          13 custom hooks
-  api/            16 clientes API (fetch) + config.ts + unwrapList.ts
-  types/          TypeScript definitions
-```
+Mapa do código: ver o `CLAUDE.md` da raiz ('Onde mora cada coisa').
 
 ## RBAC
 
@@ -107,24 +96,7 @@ v2/frontend/src/
 
 Redis 7 (cache/sessions/broker) roda como **container na stack da VM01** (serviço `redis`, rede `backend-internal`, sem porta no host) — não é mais VM dedicada. SSOT: `v2/infra/README.md`, `v2/infra/ENVIRONMENTS.md`.
 
-## Planos em Andamento
-
-Versão em produção não se fixa aqui: é a última tag promovida por `.github/workflows/promote.yml`
-(input `release`, tag imutável `vYYYY.MM.DD-<sha7>`; ver `v2/infra/ENVIRONMENTS.md`). As linhas de 2026-06 abaixo são histórico já concluído.
-
-| Plano                       | Epic / PRs |
-|-----------------------------|------------|
-| Backend Code Formatting     | #450 |
-| TypeScript Migration        | #477 |
-| Import Pages Web            | ---  |
-| Pipeline Sheets→Sistema (export-contract) | #1372 resolver · #1373 skeleton · #1375 masters (8 entid.) · #1384 dat_acao+plano_formacao (dry-run) **MERGEADO** |
-| Dependabot sweep + pin policy (2026-06-16) | 12 PRs + 8 alertas → **0**; pin policy #1420 (base-image só patch); a11y resgatada #1424 (memória `pr-sweep-session-2026-06-16`) |
-| CI/CD audit + perf roadmap (2026-06) | 4 milestones (M1-M4) + issues **#1391–#1404**; **M1 MERGEADO** 2026-06-17 (#1391-#1395; #1394 via #1442). **M2 6/6 MERGEADO** (#1396/#1398/#1399/#1400/#1397 + #1401 reusable workflow via #1449). **M3 2/2 MERGEADO** 2026-06-19 (#1402 `a5b9c3a` — 537 falhas xdist→0/4, causa=`transaction=True` trunca seed RBAC; fix `ensure_rbac_seed`; #1403 `e4276b0` — `-n auto --dist loadscope` no gate, ~15min→~5min, cobertura 85% ok). **M4 #1404 MERGEADO** 2026-06-22 (#1481 `1b2af16` — `pytest --no-migrations` no gate, setup DB −69%; seeds RBAC via fixtures; 141 testes→factory_boy; job `backend-migrate-integrity` exercita a cadeia RunPython em DB limpo). **Roadmap M1–M4 = 100%**. Memórias `m4-no-migrations-1404`, `m3-xdist-stabilization-2026-06-19`, `xdist-transaction-truncates-seed` |
-| Dependency sweep (2026-06-17) | #1391 destravou **12 PRs Dependabot** de backend → todos mergeados (0 major, pin policy ok); validação combinada `staging-full` 8/8 |
-| Baseline-drift / nó circular CI | #1390 (deps) MERGEADO+deployado · #1407 (cache-bust OS-CVE imagens + dependabot docker dir) · #1408 (dependabot day válido) — todos mergeados |
-| Segurança de imagem / deploy gate | #1407 cache-bust `apt/apk upgrade` por GIT_SHA (gate Trivy travava por CVE de SO); memória `image-os-cve-deploy-gate-2026-06` |
-
-### Estado da pipeline export-contract (atualizado 2026-10-19; SSOT `v2/docs/specs/backend/imports.spec.md`)
+## Estado da pipeline export-contract (atualizado 2026-10-19; SSOT `v2/docs/specs/backend/imports.spec.md`)
 
 - **Catálogo Projeto** consolidado 137→123 (E1 aplicado; E2 Caminho A: variantes numeradas = KEEP).
   Rename Superativar Língua Portuguesa N → **Superativar Linguagens N** (dev DB).

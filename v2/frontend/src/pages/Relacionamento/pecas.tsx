@@ -1,13 +1,17 @@
 /** Peças comuns das telas do Relacionamento: cabeçalho, link com cara de botão e etiquetas. */
 import { useEffect, useRef, type JSX, type ReactNode } from 'react';
 import { Alert, Button, Tag, Typography, type ButtonProps } from 'antd';
-import { CloseOutlined } from '@ant-design/icons';
-import { useHref, useLinkClickHandler } from 'react-router';
+import { ArrowLeftOutlined, CloseOutlined } from '@ant-design/icons';
+import { Link, useHref, useLinkClickHandler } from 'react-router';
 
 import {
+  RESULTADOS,
   SITUACOES,
+  SITUACOES_DA_VISITA,
   TIPOS_DEMANDA,
   rotuloDe,
+  type ResultadoDaVisita,
+  type SituacaoDaVisita,
   type SituacaoDemanda,
   type TipoDemanda,
 } from '../../api/relacionamento';
@@ -19,16 +23,25 @@ export function Cabecalho({
   id,
   titulo,
   subtitulo,
+  voltar,
   children,
 }: {
   id: string;
   titulo: string;
   subtitulo: string;
+  /** O caminho de volta, sempre no mesmo lugar: acima do título. */
+  voltar?: { para: string; texto: string };
   children?: ReactNode;
 }): JSX.Element {
   return (
     <header className="mb-4 flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
+        {voltar && (
+          <Link to={voltar.para} className="mb-1 inline-flex min-h-6 items-center gap-2 underline print:hidden">
+            <ArrowLeftOutlined aria-hidden />
+            {voltar.texto}
+          </Link>
+        )}
         <Title level={3} className="!m-0" id={id} tabIndex={-1}>
           {titulo}
         </Title>
@@ -106,4 +119,27 @@ export function TagDoTipo({ tipo }: { tipo: TipoDemanda }): JSX.Element {
 
 export function TagDaSituacao({ situacao }: { situacao: SituacaoDemanda }): JSX.Element {
   return <Etiqueta cor={COR_DA_SITUACAO[situacao]}>{rotuloDe(SITUACOES, situacao)}</Etiqueta>;
+}
+
+const COR_DA_VISITA: Record<SituacaoDaVisita, string> = {
+  EM_PREPARACAO: 'blue',
+  REALIZADA: 'gold',
+  CONCLUIDA: 'green',
+  ADIADA: 'orange',
+  CANCELADA: 'default',
+};
+
+const COR_DO_RESULTADO: Record<ResultadoDaVisita, string> = {
+  FECHADO: 'green',
+  EM_NEGOCIACAO: 'gold',
+  NAO_FECHOU: 'red',
+};
+
+export function TagDaVisita({ situacao }: { situacao: SituacaoDaVisita }): JSX.Element {
+  return <Etiqueta cor={COR_DA_VISITA[situacao]}>{rotuloDe(SITUACOES_DA_VISITA, situacao)}</Etiqueta>;
+}
+
+export function TagDoResultado({ resultado }: { resultado: ResultadoDaVisita | '' }): JSX.Element {
+  if (!resultado) return <Etiqueta cor="default">Sem resultado</Etiqueta>;
+  return <Etiqueta cor={COR_DO_RESULTADO[resultado]}>{rotuloDe(RESULTADOS, resultado)}</Etiqueta>;
 }

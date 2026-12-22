@@ -27,6 +27,7 @@ const ROTULO_DO_ITEM: Record<TipoDoItemDoTempo, { rotulo: string; cor: string }>
   compra: { rotulo: 'Compra', cor: 'purple' },
   formacao: { rotulo: 'Formação', cor: 'geekblue' },
   evento: { rotulo: 'Evento', cor: 'red' },
+  visita: { rotulo: 'Visita', cor: 'magenta' },
 };
 
 const SITUACAO_DA_FORMACAO: Record<FormacaoDoMunicipio['status'], string> = {

@@ -161,7 +161,7 @@ formadores), qualquer que seja o número de linhas.
 | `formacoes` | `Formacao` dos planos **ativos** do município: `ano` (do plano), `projeto`, `numero_formacao`, `data_formacao` (nula = não agendada), `status`, `realizada`, `modalidade`, `carga_horaria`, `formador_nome` |
 | `formacoes_por_ano` | `[{ano, previstas, realizadas}]`: como o resumo por projeto do DAT, só conta a formação **com data**; `realizadas` é `realizada=True`, marcada à mão: a carga não a traz, então zero não quer dizer que nada aconteceu |
 | `eventos` | `Solicitacao` **aprovadas** do município, do mais novo ao mais antigo, sem as canceladas na agenda com o Cancelar confirmado (`cancelado_confirmado_q`): `id`, `inicio`, `fim` (com o fuso de Fortaleza, -03:00), `titulo`, `tipo_evento`, `projetos` ("A / B"), `coordenador`, `formadores`, `historico_marcado` |
-| `linha_do_tempo` | `[{data, tipo (demanda, compra, formacao ou evento), titulo}]`, do mais novo ao mais antigo |
+| `linha_do_tempo` | `[{data, tipo (demanda, compra, formacao, evento ou visita), titulo}]`, do mais novo ao mais antigo |
 
 - **Dinheiro e carga horária saem como texto** (`"1234.50"`), em `Decimal`; os totais por ano são somados no
   servidor, sobre as linhas lidas, sem `float`.
@@ -175,7 +175,8 @@ formadores), qualquer que seja o número de linhas.
 - **Linha do tempo**: a `data` do evento é o dia de Fortaleza (01:30 UTC ainda é o dia anterior). A compra sem
   `data_compra` entra no dia 1º de janeiro do ano de uso, e o título diz "sem data; ano de uso"; a compra sem data e
   sem ano e a formação sem data ficam de fora. O título da demanda é o tipo e a categoria, nunca a descrição.
-  O da formação só diz "Agendada" até o dia dela.
+  O da formação só diz "Agendada" até o dia dela. A visita da Expedição entra na data dela, com o parceiro no título
+  e "(marcada)" até a etapa 9; a sem data, a adiada e a cancelada ficam de fora.
 - **Nunca sai**: `observacoes` (da compra, do plano e do evento), `local`, e-mail, convidados, quem gravou
   (`created_by`) e login. Os testes procuram esses textos no JSON inteiro.
 

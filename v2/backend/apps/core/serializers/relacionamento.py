@@ -351,7 +351,7 @@ class EventoDoMunicipioSerializer(serializers.ModelSerializer):
 
 class ItemDaLinhaDoTempoSerializer(serializers.Serializer):
     data = serializers.DateField()
-    tipo = serializers.ChoiceField(choices=["demanda", "compra", "formacao", "evento"])
+    tipo = serializers.ChoiceField(choices=["demanda", "compra", "formacao", "evento", "visita"])
     titulo = serializers.CharField()
 
 

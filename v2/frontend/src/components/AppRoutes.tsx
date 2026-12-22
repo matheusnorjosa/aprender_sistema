@@ -54,6 +54,10 @@ const CategoriasDeDemandaPage = lazy(() => import('../pages/Relacionamento/Categ
 const RelatorioDeDemandasPage = lazy(() => import('../pages/Relacionamento/RelatorioPage'));
 const MunicipiosDoRelacionamentoPage = lazy(() => import('../pages/Relacionamento/MunicipiosPage'));
 const MunicipioDoRelacionamentoPage = lazy(() => import('../pages/Relacionamento/MunicipioPage'));
+const ExpedicoesPage = lazy(() => import('../pages/Relacionamento/ExpedicoesPage'));
+const NovaVisitaPage = lazy(() => import('../pages/Relacionamento/NovaVisitaPage'));
+const BoletimDasVisitasPage = lazy(() => import('../pages/Relacionamento/BoletimPage'));
+const VisitaPage = lazy(() => import('../pages/Relacionamento/VisitaPage'));
 
 function PageLoader(): JSX.Element {
   return (
@@ -109,6 +113,10 @@ export function AppRoutes({ user }: AppRoutesProps): JSX.Element {
         <Route path="/relacionamento/relatorio" element={<RequirePolicy policy="access_demandas_municipio" policies={policies}><RelatorioDeDemandasPage /></RequirePolicy>} />
         <Route path="/relacionamento/municipios" element={<RequirePolicy policy="access_demandas_municipio" policies={policies}><MunicipiosDoRelacionamentoPage /></RequirePolicy>} />
         <Route path="/relacionamento/municipios/:id" element={<RequirePolicy policy="access_demandas_municipio" policies={policies}><MunicipioDoRelacionamentoPage /></RequirePolicy>} />
+        <Route path="/relacionamento/expedicoes" element={<RequirePolicy policy="access_demandas_municipio" policies={policies}><ExpedicoesPage /></RequirePolicy>} />
+        <Route path="/relacionamento/expedicoes/nova" element={<RequirePolicy policy="manage_demandas_municipio" policies={policies}><NovaVisitaPage /></RequirePolicy>} />
+        <Route path="/relacionamento/expedicoes/boletim" element={<RequirePolicy policy="access_demandas_municipio" policies={policies}><BoletimDasVisitasPage /></RequirePolicy>} />
+        <Route path="/relacionamento/expedicoes/:id" element={<RequirePolicy policy="access_demandas_municipio" policies={policies}><VisitaPage /></RequirePolicy>} />
 
         {/* === Solicitações (agrupamento — Epic 3, Issue #1227) === */}
         {/* Páginas pré-existentes mantidas */}

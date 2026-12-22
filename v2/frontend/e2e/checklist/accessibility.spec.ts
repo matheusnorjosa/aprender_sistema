@@ -409,6 +409,10 @@ test.describe('Checklist: Acessibilidade — telas do Programa C (axe-core, back
     '/relacionamento/categorias',
     '/relacionamento/relatorio',
     '/relacionamento/municipios',
+    '/relacionamento/expedicoes', // Expedição Aprender (21/12/2026)
+    '/relacionamento/expedicoes/nova',
+    '/relacionamento/expedicoes/boletim',
+    '/relacionamento/expedicoes/:id',
     '/relacionamento/municipios/:id', // o histórico do município de nome longo do seed (20/12/2026)
   ];
 

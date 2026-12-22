@@ -40,6 +40,6 @@ Consultado sob demanda pela skill `ci-github-actions`. Nomes (`name:`) e arquivo
 
 ## Composite actions (`.github/actions/`)
 
-- **`setup-python-deps/action.yml`** — instala deps Python (`requirements*.txt`). **No `BACKEND_IMPACT_REGEX`?** — gap conhecido (#1459): editar essa action sozinha pode dar false-green no gate.
+- **`setup-python-deps/action.yml`** — instala deps Python (`requirements*.txt`). Está no `BACKEND_IMPACT_REGEX` do `ci.yaml` (#1459): editar essa action roda a suíte do backend.
 - **`setup-node-deps/action.yml`** — instala deps Node/npm.
 - **`smoke-producao/action.yml`** — usada pelo `deploy.yaml`: sobe as imagens escaneadas com o compose de staging, migra, roda os 8 checks (`staging-gate.sh --imagens-prontas`) e o `manage.py check` com `.env.prodlike.example`. Substituiu o `staging-gate-audit.yml` e o docker parity da noturna (15/12/2026).

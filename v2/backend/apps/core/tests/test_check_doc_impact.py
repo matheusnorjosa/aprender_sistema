@@ -110,10 +110,6 @@ O defeito #1610 continua **aberto**: o calculo ignora desconto.
 """
 
 
-def test_script_existe():
-    assert SCRIPT.exists(), f"check_doc_impact.py nao encontrado em {SCRIPT}"
-
-
 def test_baseline_limpo_passa(tmp_path):
     """PR que nao toca codigo declarado nem resolve issue citada."""
     _monta(tmp_path, {"v2/docs/specs/backend/pagamento.spec.md": SPEC})

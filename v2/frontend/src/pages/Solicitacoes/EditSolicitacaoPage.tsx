@@ -49,6 +49,10 @@ import {
   AVISO_SEM_COMPRA,
   MSG_NUMERO_DA_FORMACAO,
   MSG_PROJETO_EM_ESPERA,
+  acompanhaAoMudarFormadores,
+  acompanhaDoEvento,
+  ajudaDosFormadoresDo,
+  formadorOpcionalDo,
   numeroDaFormacaoObrigatorio,
   opcaoDoMunicipio,
   participantesDaAgenda,
@@ -250,7 +254,7 @@ function camposMateriais(d: FormDataType): string {
     instante(d.fim),
     ids(d.formadores),
     ids(d.coordenadores.slice(1)),
-    d.coordenadorAcompanha ? (d.coordenadores[0]?.id ?? null) : null,
+    acompanhaDoEvento(d) ? (d.coordenadores[0]?.id ?? null) : null,
   ]);
 }
 
@@ -302,6 +306,11 @@ export default function EditSolicitacaoPage(): JSX.Element {
     blocoDosChoques.current?.querySelector<HTMLInputElement>('input[type="checkbox"]')?.focus();
   }, [choques]);
 
+  // Decisão de 21/12/2026: em Gestão Escolar + Acompanhamento o formador é opcional e, sem ele, o coordenador acompanha.
+  const formadorOpcional = formadorOpcionalDo(formData);
+  const acompanha = acompanhaDoEvento(formData);
+  const ajudaDosFormadores = ajudaDosFormadoresDo(formData);
+
   // Aviso antecipado do que NÃO impede salvar: alguém do evento já está em outro evento pendente de aprovação no
   // mesmo horário. `excluirSolicitacaoId`: este evento não conta como pendente dele mesmo. Só os pendentes são
   // lidos da prévia (conflito, choque e erro da checagem não aparecem aqui nem travam o "Salvar").
@@ -312,7 +321,7 @@ export default function EditSolicitacaoPage(): JSX.Element {
     municipioId: formData.municipio?.id ?? null,
     participantes: participantesDaAgenda(
       responsavelDaAgenda ? { id: responsavelDaAgenda.id, nome: responsavelDaAgenda.label } : null,
-      formData.coordenadorAcompanha === true,
+      acompanha === true,
       formData.formadores,
       coordenadoresExtras,
     ),
@@ -627,6 +636,7 @@ export default function EditSolicitacaoPage(): JSX.Element {
       ...prev,
       formadores: value,
       formadorAvaliado: value.some(f => f.avaliavel && f.id === prev.formadorAvaliado) ? prev.formadorAvaliado : null,
+      coordenadorAcompanha: acompanhaAoMudarFormadores(prev, value),
     }));
   };
 
@@ -705,7 +715,7 @@ export default function EditSolicitacaoPage(): JSX.Element {
       // Garantir que formadores é um array
       const formadores = Array.isArray(formData.formadores) ? formData.formadores : [];
 
-      if (formadores.length === 0) {
+      if (formadores.length === 0 && !formadorOpcional) {
         message.error('Por favor, selecione pelo menos um formador');
         setSaving(false);
         return;
@@ -719,7 +729,7 @@ export default function EditSolicitacaoPage(): JSX.Element {
         return;
       }
 
-      if (formData.coordenadorAcompanha === null) {
+      if (acompanha === null) {
         message.error('Responda se o coordenador responsável vai acompanhar o evento.');
         setSaving(false);
         return;
@@ -754,7 +764,7 @@ export default function EditSolicitacaoPage(): JSX.Element {
         ...((solicitacao?.coordenador || (solicitacao && responsavel.id !== responsavelEfetivoDe(solicitacao))) && {
           coordenador: responsavel.id,
         }),
-        coordenador_acompanha: formData.coordenadorAcompanha,
+        coordenador_acompanha: acompanha,
         // Pergunta que não se aplica: a resposta não vai (a gravada fica; o backend recusa
         // apagá-la e recusa tirar da lista o formador escolhido).
         ...(perguntaAvaliar && {
@@ -1076,10 +1086,12 @@ export default function EditSolicitacaoPage(): JSX.Element {
           <Form.Item
             label="Formadores"
             htmlFor="edit-formadores"
-            rules={[{ required: true, message: 'Por favor selecione pelo menos um formador' }]}
+            required={!formadorOpcional}
+            {...(ajudaDosFormadores && { extra: <span id="edit-formadores-explica">{ajudaDosFormadores}</span> })}
           >
             <FormadoresPicker
               id="edit-formadores"
+              {...(ajudaDosFormadores && { 'aria-describedby': 'edit-formadores-explica' })}
               value={formData.formadores}
               onChange={handleFormadoresChange}
               projetoId={projetoId}
@@ -1111,7 +1123,7 @@ export default function EditSolicitacaoPage(): JSX.Element {
               aria-labelledby="edit-pergunta-acompanha"
               name="coordenador_acompanha"
               options={SIM_NAO}
-              value={formData.coordenadorAcompanha}
+              value={acompanha}
               onChange={(e: RadioChangeEvent) =>
                 setFormData(prev => ({ ...prev, coordenadorAcompanha: e.target.value as boolean }))
               }

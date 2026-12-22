@@ -159,6 +159,13 @@ aplicado em `get_queryset`, invariante travado por `test_availability_privileged
 `user_can_delegate_availability_block` (`apps/core/rbac/policies.py`) permite que
 superuser, o Controle (`operate_preagenda`) e o DAT (`manage_admin_registries`) criem bloqueio **em nome de** um Formador
 e editem ou apaguem bloqueio alheio (`AvailabilityBlockViewSet._assert_can_mutate`).
+Desde a decisão do Projeto, 17/12/2026, a GERENTE e a COORDENADORA vigentes também, e desde 21/12/2026 o APOIO e o
+coordenador como alvo: só para quem tem vínculo FORMADOR ou COORDENADOR vigente e conta ativa numa gerência onde elas
+têm um desses papéis (Equipe não; pessoa de outra gerência, GERENTE e APOIO puros e conta desativada são recusados).
+Quem tem dois papéis na mesma gerência (por exemplo COORDENADOR e também FORMADOR) entra no alcance de qualquer
+gerente, coordenadora ou apoio dali, a colega inclusive. Na tela de Bloqueios, quem delega vê os campos "Formador" e
+"Coordenador" (`GET /api/availability-blocks/alvos/?papel=`); em branco nos dois vale a própria agenda. O bloqueio do
+coordenador só pesa num evento quando ele o acompanha.
 Cada operação registra `AuditLog`: `DELEGATE_BLOCK_CREATE`, `DELEGATE_BLOCK_UPDATE` ou `DELEGATE_BLOCK_DELETE`.
 
 ⚠️ O **import** de bloqueios (rota só do superusuário, `SuperuserOnly` em

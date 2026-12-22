@@ -134,7 +134,7 @@ export default function PesosFaixas(): JSX.Element {
         Demonstração: a mudança vale até recarregar a página. Gravar de verdade entra na versão real.
       </p>
       <p className="mb-4">
-        Os pesos dizem quanto cada componente conta no ICA e somam 100%. Pelo PDF, só a SPE muda os pesos; no protótipo,
+        Os pesos dizem quanto cada componente conta no ICA e somam 100%. Na versão real, só a SPE muda os pesos; no protótipo,
         quem tem acesso pode testar. Cada mudança cria uma versão nova, com data, autor e justificativa. Na versão real, os
         semestres já calculados guardam a versão que usaram; no protótipo, 2025.2 e 2026.1 foram refeitos com a revisada
         (ver Histórico).
@@ -284,8 +284,9 @@ export default function PesosFaixas(): JSX.Element {
           Faixas
         </Title>
         <FaixasLegenda />
+        {/* Decisão 65. */}
         <p className="mt-2 text-sm">
-          Como no protótipo, as faixas ficam fixas também na versão real (decisão 65). Só os pesos mudam.
+          Como no protótipo, as faixas ficam fixas também na versão real. Só os pesos mudam.
         </p>
       </section>
     </section>

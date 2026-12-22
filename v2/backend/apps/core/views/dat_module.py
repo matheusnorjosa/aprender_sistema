@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any
 
 from django.db import transaction
 from django.db.models import BooleanField, Count, Exists, ExpressionWrapper, F, Max, OuterRef, Q, Sum, Value
-from django.db.models.functions import Coalesce, Greatest
+from django.db.models.functions import Coalesce, Greatest, NullIf
 from django.utils.dateparse import parse_date
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -709,10 +709,15 @@ class DATCompraViewSet(LockOnWriteMixin, viewsets.ModelViewSet):
             "adicional_3": "Compra adicional 3",
             None: "Não informado",
         }
-        tipo_raw = qs.values("tipo_compra").annotate(quantidade=Sum("quantidade")).order_by("-quantidade")
+        # O campo aceita nulo e texto vazio; os dois são "Não informado" e somam numa linha só.
+        tipo_raw = (
+            qs.values(tipo_informado=NullIf("tipo_compra", Value("")))
+            .annotate(quantidade=Sum("quantidade"))
+            .order_by("-quantidade")
+        )
         por_tipo_compra = [
             {
-                "tipo_compra": tipo_labels.get(item["tipo_compra"], item["tipo_compra"] or "Não informado"),
+                "tipo_compra": tipo_labels.get(item["tipo_informado"], item["tipo_informado"]),
                 "quantidade": item["quantidade"] or 0,
             }
             for item in tipo_raw

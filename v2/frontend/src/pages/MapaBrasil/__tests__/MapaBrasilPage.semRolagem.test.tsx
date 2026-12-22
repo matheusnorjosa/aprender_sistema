@@ -35,7 +35,7 @@ interface FakeFeature {
 
 vi.mock('react-leaflet', () => ({
   MapContainer: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  useMap: () => ({ flyTo: vi.fn(), flyToBounds: vi.fn() }),
+  useMap: () => ({ flyToBounds: vi.fn(), fitBounds: vi.fn(), on: vi.fn(), off: vi.fn() }),
   GeoJSON: ({
     data,
     onEachFeature,
@@ -173,7 +173,7 @@ describe('Mapa de Eventos sem rolagem horizontal (G30)', { timeout: 30000 }, () 
       expect(coluna).toHaveClass('ant-col-xs-24', 'ant-col-xxl-12');
       expect(coluna).not.toHaveClass('ant-col-lg-12');
     }
-    expect(screen.getByText('1 Eventos').closest('.ant-space')).toHaveStyle({ flexWrap: 'wrap' });
+    expect(screen.getByText('1 evento').closest('.ant-space')).toHaveStyle({ flexWrap: 'wrap' });
     expect((await screen.findByText('Com eventos', {}, { timeout: 15000 })).closest('.ant-space')).toHaveStyle({ flexWrap: 'wrap' });
   });
 
@@ -183,7 +183,7 @@ describe('Mapa de Eventos sem rolagem horizontal (G30)', { timeout: 30000 }, () 
 
     fireEvent.click(screen.getByText('Lista'));
     const item = (await screen.findByText('Fortaleza-CE')).closest<HTMLElement>('.ant-list-item')!;
-    expect(within(item).getByText('1 eventos').closest('.ant-space')).toHaveStyle({ flexWrap: 'wrap' });
+    expect(within(item).getByText('1 evento').closest('.ant-space')).toHaveStyle({ flexWrap: 'wrap' });
   });
 
   test('estado clicado: coordenadores e municípios no ResponsiveTable, com projetos que quebram linha', async () => {

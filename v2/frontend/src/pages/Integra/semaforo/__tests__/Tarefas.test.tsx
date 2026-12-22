@@ -339,6 +339,27 @@ describe('Tarefas (X-01)', { timeout: 30000 }, () => {
     expect(screen.getByRole('table', { name: 'Tarefas em aberto' })).toBeInTheDocument();
   });
 
+  test('no celular, 20 tarefas e o "Mostrar mais", com o foco na 1ª nova; no papel, todas', async () => {
+    const user = userEvent.setup();
+    await abrir();
+    const todas = linhas().length;
+    act(() => definirLarguraTela(375));
+    const cartoes = () => within(screen.getByRole('list', { name: 'Tarefas em aberto' })).getAllByRole('listitem');
+    expect(cartoes()).toHaveLength(20);
+    act(() => {
+      window.dispatchEvent(new Event('beforeprint'));
+    });
+    expect(cartoes()).toHaveLength(todas);
+    act(() => {
+      window.dispatchEvent(new Event('afterprint'));
+    });
+    await user.click(screen.getByRole('button', { name: `Mostrar mais (20 de ${todas})` }));
+    expect(cartoes()).toHaveLength(Math.min(40, todas));
+    expect(cartoes()[20]).toHaveFocus();
+    while (screen.queryByRole('button', { name: /^Mostrar mais/ })) await user.click(screen.getByRole('button', { name: /^Mostrar mais/ }));
+    expect(cartoes()).toHaveLength(todas);
+  });
+
   test('a faixa da demonstração diz quem vê a tela Tarefas na versão real', async () => {
     await abrir();
     const faixa = screen.getByText(/^Na versão real, quem vê esta tela:/).closest('[data-faixa-demonstracao]');

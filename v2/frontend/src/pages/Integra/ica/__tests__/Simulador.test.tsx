@@ -212,7 +212,7 @@ describe('Simulador de remanejamento', { timeout: 60000 }, () => {
 
     // Decisão 20, revista em 07/12 (documento do ICA): a SPE ou a Gerente Operacional aprova e aplica; a Líder só consulta.
     expect(screen.getByText(/a gestora pedagógica propõe; a SPE ou a Gerente Operacional aprova e aplica/i)).toBeInTheDocument();
-    expect(screen.getByText(/A Líder do NFP só consulta, e a Diretoria também/)).toBeInTheDocument();
+    expect(screen.getByText(/A Líder do NFP e a Diretoria só consultam/)).toBeInTheDocument();
     expect(screen.queryByText(/marca de cargo/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Líder do NFP/ })).not.toBeInTheDocument();
     const propostas = screen.getByRole('list', { name: 'Propostas desta sessão' });

@@ -10,8 +10,8 @@
  *
  * Os nomes dos municípios não são link (D5).
  */
-import { useMemo, type JSX } from 'react';
-import { useSearchParams } from 'react-router';
+import { useMemo, useRef, type JSX } from 'react';
+import { Link, useSearchParams } from 'react-router';
 
 import { formatarDia } from '../ica/componentes/estilos';
 import { VISUAL_SEMAFORO } from '../visual';
@@ -23,10 +23,12 @@ import {
   resultadoDaPesquisa,
 } from './cicloDoCoordenador';
 import { ACOES_DO_PLANO } from './coordenador';
+import { useAosPoucos } from './componentes/aosPoucos';
 import { nomeDoMunicipio } from './componentes/corEAlerta';
-import { CartaoZona, FAMILIAS, LinhaDeFiltros, PilulaCor, Selo, SeloFamilia } from './componentes/PecasDoDesenho';
+import { BotaoMostrarMais, BotaoSecundario, CartaoZona, FAMILIAS, LinhaDeFiltros, PilulaCor, Selo, SeloFamilia } from './componentes/PecasDoDesenho';
 import { AvisoQuemVe } from './componentes/PecasDoRegistro';
 import { HISTORIA_DO_COORDENADOR, nomeDoCiclo, periodoDoCiclo } from './dados';
+import { RAIZ } from './navegacao';
 import { municipiosDoCoordenador } from './pedagogica';
 import { corMediaPesquisa, corNps, duasCasas, ROTULO_COR } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
@@ -223,6 +225,8 @@ export function RegistrosDoCiclo(): JSX.Element {
       { replace: true },
     );
   const linhas = todos.filter((r) => (municipio === '' || String(r.municipio) === municipio) && (familia === '' || r.familia === familia));
+  const { visiveis, lista, mostrarMais } = useAosPoucos<(typeof linhas)[number], HTMLTableSectionElement>(linhas);
+  const contagem = useRef<HTMLParagraphElement>(null);
   const nomeDe = (id: number): string => {
     const m = dados.municipios.find((x) => x.id === id);
     return m ? nomeDoMunicipio(m) : '';
@@ -230,6 +234,9 @@ export function RegistrosDoCiclo(): JSX.Element {
 
   return (
     <CartaoZona titulo={`Registros do ${nomeDoCiclo(ciclo)}`}>
+      <p className="m-0 mb-3 print:hidden">
+        <Link to={`${RAIZ}/coordenador/relatorio`}>Voltar ao relatório do ciclo</Link>
+      </p>
       <LinhaDeFiltros
         filtros={[
           {
@@ -248,23 +255,39 @@ export function RegistrosDoCiclo(): JSX.Element {
           },
         ]}
       />
-      <p className="m-0 mt-3 text-sm" style={APOIO} aria-live="polite">
+      <p ref={contagem} tabIndex={-1} className="m-0 mt-3 text-sm" style={APOIO} aria-live="polite">
         {linhas.length === 1 ? '1 registro' : `${linhas.length} registros`}
       </p>
+      {linhas.length === 0 && (
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          <p className="m-0">{todos.length === 0 ? 'Nenhum registro neste ciclo.' : 'Nenhum registro do ciclo com estes filtros.'}</p>
+          {todos.length > 0 && (
+            <BotaoSecundario
+              onClick={() => {
+                // O botão some com o clique: o foco vai para a contagem.
+                contagem.current?.focus();
+                setBusca({}, { replace: true });
+              }}
+            >
+              Limpar filtros
+            </BotaoSecundario>
+          )}
+        </div>
+      )}
       {linhas.length > 0 && (
         <table className="mt-2 w-full border-collapse text-left max-md:block">
           <caption className="sr-only">Registros do {nomeDoCiclo(ciclo)}</caption>
           <thead className="max-md:hidden">
             <tr className="border-0 border-b-2 border-solid" style={BORDA}>
-              {['Data', 'Família', 'Ação', 'Município', 'Evidência', 'Presentes'].map((c) => (
+              {['Data', 'Família', 'Ação', 'Município', 'Evidência', 'Resultado'].map((c) => (
                 <th key={c} scope="col" className="px-2 py-2">
                   {c}
                 </th>
               ))}
             </tr>
           </thead>
-          <tbody className="max-md:block">
-            {linhas.map((r) => (
+          <tbody ref={lista} className="max-md:block">
+            {visiveis.map((r) => (
               <tr key={r.chave} className={LINHA} style={BORDA}>
                 <td className={CELULA}>
                   <NoCelular>Data:</NoCelular>
@@ -290,7 +313,7 @@ export function RegistrosDoCiclo(): JSX.Element {
                   {r.evidencia ? <Selo tom="verde">{r.evidencia}</Selo> : <Selo tom="amarelo">evidência faltando</Selo>}
                 </td>
                 <td className={CELULA}>
-                  <NoCelular>Presentes:</NoCelular>
+                  <NoCelular>Resultado:</NoCelular>
                   {r.detalhe || '—'}
                 </td>
               </tr>
@@ -298,6 +321,7 @@ export function RegistrosDoCiclo(): JSX.Element {
           </tbody>
         </table>
       )}
+      <BotaoMostrarMais visiveis={visiveis.length} total={linhas.length} aoClicar={mostrarMais} />
     </CartaoZona>
   );
 }

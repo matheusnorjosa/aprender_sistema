@@ -46,13 +46,6 @@
   opacity: 0.9;
 }
 
-.compras-dashboard .dashboard-title {
-  color: #7cb342;
-  border-bottom: 4px solid #7cb342;
-  display: inline-block;
-  padding-bottom: 4px;
-}
-
 .compras-dashboard .kpi-card.kpi-1 {
   background: linear-gradient(135deg, #ff6b6b 0%, #c92a2a 100%);
 }
@@ -135,7 +128,6 @@
   grid-template-columns: repeat(auto-fit, minmax(48px, 1fr));
   align-items: end;
   gap: 14px;
-  height: 180px;
   padding: 8px 4px 0;
 }
 
@@ -152,6 +144,12 @@
   background: linear-gradient(180deg, #339af0 0%, #1c7ed6 100%);
   min-height: 12px;
   transition: height 0.3s ease;
+}
+
+.compras-dashboard .mini-bar-value {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dash-text);
 }
 
 .compras-dashboard .mini-bar-label {
@@ -228,9 +226,5 @@
 
   .compras-dashboard .bar-value {
     text-align: left;
-  }
-
-  .compras-dashboard .mini-bars {
-    height: 140px;
   }
 }

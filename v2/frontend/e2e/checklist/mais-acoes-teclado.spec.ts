@@ -40,6 +40,10 @@ for (const { acao, setas, dialogo } of [
     const menu = page.getByRole('menu');
     await expect(menu).toBeVisible();
     await expect(maisAcoes(page)).toHaveAttribute('aria-expanded', 'true');
+    // Com `autoFocus`, o rc-dropdown leva o foco ao menu 3 quadros depois de abri-lo (`raf(focusMenu, 3)`
+    // em useAccessibility.js; ~40 ms medidos). O Playwright aperta a seta antes disso, com o foco ainda
+    // no botão. Quem usa o teclado espera o anel de foco no 1º item; o teste também.
+    await expect(menu.getByRole('menuitem').first()).toBeFocused();
     for (let i = 0; i < setas; i++) await page.keyboard.press('ArrowDown');
     // exact: o nome do item é só o rótulo, sem o do ícone em inglês ("delete Excluir").
     await expect(menu.getByRole('menuitem', { name: acao, exact: true })).toBeFocused();

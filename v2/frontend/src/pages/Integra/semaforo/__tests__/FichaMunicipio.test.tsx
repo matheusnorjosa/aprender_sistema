@@ -208,7 +208,7 @@ describe('Ficha do município — Z2, linha do tempo das cores (T2-05, N12)', { 
   test('um ponto por ciclo publicado, com o ciclo e o nome da cor; o atual é o último', async () => {
     await abrir(HORIZONTE);
     expect(screen.getByRole('heading', { level: 2, name: 'Linha do tempo das cores' })).toBeInTheDocument();
-    expect(screen.getByText('passe o mouse para ver a decisão do Comitê')).toBeInTheDocument();
+    expect(screen.getByText('toque ou passe o mouse em um ponto para ver a decisão do Comitê')).toBeInTheDocument();
     const pontos = within(screen.getByRole('list', { name: LINHA })).getAllByRole('button');
     expect(pontos.map((p) => p.textContent)).toEqual([
       'C2 · 2025,verde',

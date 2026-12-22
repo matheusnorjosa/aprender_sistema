@@ -135,10 +135,10 @@ export const ROTAS_MEDIDAS: readonly RotaMedida[] = [
   {
     path: '/dashboards',
     perfil: 'superusuario',
-    marco: 'Dashboards e Análises',
+    marco: 'Dashboard Geral',
     dados: { em: LINHA, texto: T.pessoa },
-    // Posicao (< 576) e Progresso (< 768) vão para a linha expandida.
-    estados: [expandida(T.pessoa, 'Posicao', [360])],
+    // Posição (< 576) e Progresso (< 768) vão para a linha expandida.
+    estados: [expandida(T.pessoa, 'Posição', [360])],
   },
   {
     path: '/dashboards/compras',
@@ -169,7 +169,7 @@ export const ROTAS_MEDIDAS: readonly RotaMedida[] = [
   {
     path: '/mapa-brasil',
     perfil: 'superusuario',
-    marco: 'Mapa de Eventos',
+    marco: 'Mapa do Brasil',
     dados: { em: LINHA, texto: 'BA' },
     estados: [
       { nome: 'lista', clicar: 'label.ant-radio-button-wrapper:has-text("Lista")', dados: { em: '.ant-list-item', texto: T.municipio } },
@@ -301,7 +301,7 @@ export const ROTAS_MEDIDAS: readonly RotaMedida[] = [
   {
     path: '/acoes-notificacao',
     perfil: 'superusuario',
-    marco: 'Ações Internas',
+    marco: 'Ciclos e Ações',
     dados: { em: LINHA, texto: T.acao },
     // G30: Ordem e Estado (< 576), Vencimento (< 768), Âncora (< 992) e Realização (< 1200) vão para
     // a linha expandida.
@@ -310,7 +310,7 @@ export const ROTAS_MEDIDAS: readonly RotaMedida[] = [
   {
     path: '/acoes-notificacao/timeline',
     perfil: 'superusuario',
-    marco: 'Timeline das Ações',
+    marco: 'Linha do tempo',
     dados: { em: '.ant-timeline-item', texto: T.acao },
   },
   {
@@ -469,8 +469,8 @@ export const ROTAS_MEDIDAS: readonly RotaMedida[] = [
     perfil: 'dat',
     marco: 'Gestão de Cadastros em Plataformas',
     dados: { em: LINHA, texto: T.municipio },
-    // G30: Alunos, Profs. e Códs. só entram na linha de xxl: há linha expandida em toda largura.
-    estados: [expandida(T.municipio, 'Alunos')],
+    // As etapas entram na linha a partir de md: a linha expandida só existe abaixo disso.
+    estados: [expandida(T.municipio, 'Criação Curso', [360])],
   },
   { path: '/dat/importacoes', perfil: 'superusuario', marco: 'DAT > Importações' },
   {

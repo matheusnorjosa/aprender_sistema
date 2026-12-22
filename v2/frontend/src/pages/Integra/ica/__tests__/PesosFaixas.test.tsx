@@ -169,7 +169,7 @@ describe('Pesos e faixas', { timeout: 60000 }, () => {
     await abrir();
     expect(screen.getByRole('list', { name: 'Faixas do ICA' })).toBeInTheDocument();
     // Decisão 65: as faixas são fixas; a tela não promete mudar faixa na versão real.
-    expect(screen.getByText(/as faixas ficam fixas/i)).toHaveTextContent(/decisão 65/);
+    expect(screen.getByText(/as faixas ficam fixas/i)).toHaveTextContent('as faixas ficam fixas também na versão real. Só os pesos mudam.');
     expect(document.body).not.toHaveTextContent(/mudar uma faixa/i);
   });
 });

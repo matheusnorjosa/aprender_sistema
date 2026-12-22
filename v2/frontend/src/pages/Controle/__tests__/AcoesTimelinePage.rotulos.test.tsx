@@ -3,6 +3,7 @@
  * datas DD/MM/AAAA e busca o ciclo no servidor (projeto e município).
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { describe, it, expect, vi } from 'vitest';
 
 import type { AcaoInstancia, CicloAcoes } from '../../../types/acoesNotificacao';
@@ -47,14 +48,14 @@ import AcoesTimelinePage from '../AcoesTimelinePage';
 
 describe('AcoesTimelinePage — rótulos e busca de ciclo', { timeout: 20000 }, () => {
   it('mostra o estado em português e datas DD/MM/AAAA (B#36)', async () => {
-    render(<AcoesTimelinePage />);
+    render(<AcoesTimelinePage />, { wrapper: MemoryRouter });
     expect(await screen.findByText('Estado: Em andamento')).toBeInTheDocument();
     expect(screen.getByText('Âncora: 02/03/2026')).toBeInTheDocument();
     expect(screen.getByText('Vencimento: 10/03/2026')).toBeInTheDocument();
   });
 
   it('digitar no seletor busca o ciclo no servidor (B#37)', async () => {
-    render(<AcoesTimelinePage />);
+    render(<AcoesTimelinePage />, { wrapper: MemoryRouter });
     await screen.findByText('Estado: Em andamento');
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'Caucaia' } });
     await waitFor(() =>

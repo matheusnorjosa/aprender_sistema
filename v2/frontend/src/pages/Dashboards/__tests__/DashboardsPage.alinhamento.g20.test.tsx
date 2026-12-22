@@ -22,7 +22,7 @@ vi.mock('../../../api/dashboard', () => ({
 describe('DashboardsPage (G20)', { timeout: 20000 }, () => {
   test('não mostra o botão Exportar para CSV', async () => {
     render(<DashboardsPage />);
-    await screen.findByText('Dashboards e Análises');
+    await screen.findByText('Dashboard Geral');
     expect(screen.queryByRole('button', { name: /exportar/i })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /atualizar/i })).toBeInTheDocument();
   });
@@ -37,9 +37,9 @@ describe('DashboardsPage (G20)', { timeout: 20000 }, () => {
 
   test('textos acentuados', async () => {
     render(<DashboardsPage />);
-    await screen.findByText('Dashboards e Análises');
+    await screen.findByText('Dashboard Geral');
     expect(screen.getByText('Aprovações Pendentes')).toBeInTheDocument();
-    expect(screen.getByText(/Eventos por Fluxo \(últimos 30 dias\)/)).toBeInTheDocument();
-    expect(screen.getByText(/Eventos por Gerência \(últimos 30 dias\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Eventos por Fluxo \(últimos 30 dias e futuros\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Eventos por Gerência \(últimos 30 dias e futuros\)/)).toBeInTheDocument();
   });
 });

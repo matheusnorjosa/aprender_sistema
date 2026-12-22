@@ -434,6 +434,9 @@ describe('Tela 7.3 · Relatório do ciclo: conferir e enviar', { timeout: 30000 
     expect(linha).toHaveTextContent('100% · Verde');
     const total = within(tabela).getByRole('row', { name: /^Total/ });
     expect(within(total).queryByRole('link')).toBeNull();
+    // O "0 / 0" não tem registro para abrir: fica em texto.
+    expect(within(tabela).getAllByText('0 / 0', { selector: 'td span' }).length).toBeGreaterThan(0);
+    expect(within(tabela).queryByRole('link', { name: /: 0 \/ 0;/ })).toBeNull();
     expect(total).toHaveTextContent(/(\d+) de \1$/);
   });
 
@@ -631,5 +634,22 @@ describe('Resultados dos meus municípios (X-05) e Registros do ciclo (X-08)', {
     expect(within(linhas[0]!).getByText(FAMILIAS.A.nome, { selector: '[aria-hidden="true"]' })).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText('Família'), '');
     expect(within(screen.getByRole('table')).getAllByRole('row').length - 1).toBeGreaterThan(linhas.length);
+    // A coluna traz presença, etapa concluída ou nada, conforme a família.
+    expect(screen.getByRole('columnheader', { name: 'Resultado' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Voltar ao relatório do ciclo' })).toHaveAttribute('href', `${R}/coordenador/relatorio`);
+  });
+
+  test('X-08: 20 registros e o "Mostrar mais"; filtro sem resultado diz isso e oferece "Limpar filtros"', async () => {
+    const user = userEvent.setup();
+    renderTelaSemaforo(`${R}/coordenador/registros?municipio=0`, DADOS);
+    expect(await screen.findByText('Nenhum registro do ciclo com estes filtros.')).toBeInTheDocument();
+    expect(screen.queryByRole('table')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Limpar filtros' }));
+    expect(screen.getByText(/^\d+ registros$/)).toHaveFocus();
+    const linhas = () => within(screen.getByRole('table')).getAllByRole('row').slice(1);
+    expect(linhas()).toHaveLength(20);
+    await user.click(screen.getByRole('button', { name: /^Mostrar mais \(20 de \d+\)$/ }));
+    expect(linhas().length).toBeGreaterThan(20);
+    expect(linhas()[20]).toHaveFocus();
   });
 });

@@ -44,12 +44,13 @@ import {
   FullscreenOutlined,
 } from '@ant-design/icons';
 import { MapContainer, GeoJSON, useMap } from 'react-leaflet';
-import type { Map as LeafletMap, Layer, GeoJSON as LeafletGeoJSON, PathOptions, LatLngBounds } from 'leaflet';
+import type { LatLngBoundsLiteral, Map as LeafletMap, Layer, GeoJSON as LeafletGeoJSON, PathOptions, LatLngBounds } from 'leaflet';
 import type { Feature, Geometry, FeatureCollection } from 'geojson';
 import 'leaflet/dist/leaflet.css';
 import { fetchAPI, buildUrl, type QueryParams } from '../../api/config';
 import { unwrapList } from '../../api/unwrapList';
 import logger from '../../utils/logger';
+import { contagem } from '../../utils/formato';
 import type { ID } from '../../types';
 import {
   normalizeMapMetricsResponse,
@@ -130,14 +131,32 @@ interface GeoJSONRefType {
 /** Map controller props */
 interface MapControllerProps {
   mapRef: MutableRefObject<LeafletMap | null>;
+  comEstadoEscolhido: boolean;
 }
 
+// Os extremos do Brasil no GeoJSON (sudoeste e nordeste): o mapa abre e volta neste quadro, em qualquer tamanho de tela.
+const BRASIL: LatLngBoundsLiteral = [[-33.75, -74], [5.28, -34.79]];
+
+const semAcento = (texto: string): string => texto.normalize('NFD').replace(/\p{Diacritic}/gu, '').trim().toLowerCase();
+
 // Componente para capturar a instância do mapa
-function MapController({ mapRef }: MapControllerProps): null {
+function MapController({ mapRef, comEstadoEscolhido }: MapControllerProps): null {
   const map = useMap();
   useEffect(() => {
     mapRef.current = map;
   }, [map, mapRef]);
+
+  // Girou o celular ou mudou a janela: o Brasil volta a caber inteiro. Com um estado escolhido, o zoom fica nele.
+  useEffect(() => {
+    if (comEstadoEscolhido) return undefined;
+    const enquadrar = (): void => {
+      map.fitBounds(BRASIL);
+    };
+    map.on('resize', enquadrar);
+    return () => {
+      map.off('resize', enquadrar);
+    };
+  }, [map, comEstadoEscolhido]);
   return null;
 }
 
@@ -331,11 +350,26 @@ export default function MapaBrasilPage(): JSX.Element {
   const handleResetSelection = (): void => {
     setSelectedState(null);
     if (mapRef.current) {
-      mapRef.current.flyTo([-15.5, -54.0], 4, {
-        duration: 0.8,
-      });
+      mapRef.current.flyToBounds(BRASIL, { duration: 0.8 });
     }
   };
+
+  // Busca por município ou estado (sigla ou nome), sem acento. O estado que casa traz os municípios dele.
+  const busca = semAcento(searchTerm);
+  const estadoCasa = useCallback((sigla: string): boolean => {
+    const nome = brazilGeoJSON?.features.find((estado) => estado.properties.sigla === sigla)?.properties.name ?? '';
+    return semAcento(sigla) === busca || semAcento(nome).includes(busca);
+  }, [brazilGeoJSON, busca]);
+  const municipiosDaBusca = useMemo(
+    () => municipiosData.filter((item) => !busca || semAcento(item.municipio).includes(busca) || estadoCasa(item.uf)),
+    [municipiosData, busca, estadoCasa],
+  );
+  const estadoNaBusca = useCallback(
+    (sigla: string): boolean => !busca || estadoCasa(sigla) || municipiosDaBusca.some((item) => item.uf === sigla),
+    [busca, estadoCasa, municipiosDaBusca],
+  );
+  const estadosDaBusca = Object.values(estadosData).filter((estado) => estadoNaBusca(estado.uf));
+  const vazioDaBusca = busca ? `Nenhum município ou estado no mapa com “${searchTerm.trim()}”` : 'Nenhum evento encontrado';
 
   // Calcular estilo do estado - estilo SimpleMaps (flat, clean)
   // Hover é controlado apenas por CSS, não por React state
@@ -350,6 +384,11 @@ export default function MapaBrasilPage(): JSX.Element {
         color: COLORS.border,  // Borda branca fixa
         weight: 2,
       };
+    }
+
+    // Fora da busca: quase sem cor
+    if (!estadoNaBusca(sigla)) {
+      return { fillColor: COLORS.dimmed, fillOpacity: 1, color: COLORS.border, weight: 2 };
     }
 
     // Quando há um estado selecionado, outros ficam dimmed
@@ -369,7 +408,7 @@ export default function MapaBrasilPage(): JSX.Element {
       color: COLORS.border,
       weight: 2,  // Borda mais grossa para separação visual
     };
-  }, [estadosData, selectedState]);
+  }, [estadosData, selectedState, estadoNaBusca]);
 
   // Atualizar estilos quando seleção muda (não no hover - hover é CSS puro)
   useEffect(() => {
@@ -444,9 +483,7 @@ export default function MapaBrasilPage(): JSX.Element {
             // Desselecionar e voltar para view inicial
             setSelectedState(null);
             if (mapRef.current) {
-              mapRef.current.flyTo([-15.5, -54.0], 4, {
-                duration: 0.8,
-              });
+              mapRef.current.flyToBounds(BRASIL, { duration: 0.8 });
             }
           } else {
             // Selecionar e fazer zoom para o estado
@@ -618,9 +655,9 @@ export default function MapaBrasilPage(): JSX.Element {
         <div>
           <Title level={2} style={{ marginBottom: 0 }}>
             <EnvironmentOutlined style={{ marginRight: 8 }} />
-            Mapa de Eventos
+            Mapa do Brasil
           </Title>
-          <Text type="secondary">Visualização geográfica do Brasil</Text>
+          <Text type="secondary">Eventos por estado e município</Text>
         </div>
         <Radio.Group value={viewMode} onChange={(e: RadioChangeEvent) => setViewMode(e.target.value as ViewMode)} buttonStyle="solid">
           <Radio.Button value="map">Mapa</Radio.Button>
@@ -632,12 +669,23 @@ export default function MapaBrasilPage(): JSX.Element {
       <Card style={{ marginBottom: 16 }}>
         <Input
           size="large"
-          placeholder="Buscar por localização"
+          placeholder="Buscar por município ou estado"
+          aria-label="Buscar por município ou estado"
           prefix={<SearchOutlined />}
           value={searchTerm}
           onChange={(e: ChangeEvent<HTMLInputElement>) => setSearchTerm(e.target.value)}
           allowClear
         />
+        {/* Sempre na página: o leitor de tela só anuncia o que muda numa região que já existe. */}
+        <div role="status">
+          {busca && !loading && (
+            <Text type="secondary" className="mt-2 block">
+              {estadosDaBusca.length === 0
+                ? vazioDaBusca
+                : `${contagem(municipiosDaBusca.length, 'município', 'municípios')} em ${contagem(estadosDaBusca.length, 'estado', 'estados')}`}
+            </Text>
+          )}
+        </div>
       </Card>
 
       <Row gutter={16}>
@@ -673,7 +721,7 @@ export default function MapaBrasilPage(): JSX.Element {
                     <Text type="secondary" style={{ fontSize: 12 }}>Data Inicial</Text>
                     <DatePicker
                       style={{ width: '100%' }}
-                      placeholder="mm/dd/yyyy"
+                      placeholder="dd/mm/aaaa"
                       format="DD/MM/YYYY"
                       value={dateRange?.[0]}
                       onChange={(date) => setDateRange([date ?? null, dateRange?.[1] || null])}
@@ -681,7 +729,7 @@ export default function MapaBrasilPage(): JSX.Element {
                     <Text type="secondary" style={{ fontSize: 12 }}>Data Final</Text>
                     <DatePicker
                       style={{ width: '100%' }}
-                      placeholder="mm/dd/yyyy"
+                      placeholder="dd/mm/aaaa"
                       format="DD/MM/YYYY"
                       value={dateRange?.[1]}
                       onChange={(date) => setDateRange([dateRange?.[0] || null, date ?? null])}
@@ -851,9 +899,9 @@ export default function MapaBrasilPage(): JSX.Element {
                   </Button>
                 )}
                 <MapContainer
-                  center={[-15.5, -54.0]}
-                  zoom={4}
-                  minZoom={4}
+                  bounds={BRASIL}
+                  zoomSnap={0} // zoom fracionado: o quadro cabe justo, sem arredondar
+                  minZoom={2}
                   maxZoom={7}
                   style={{ height: '100%', width: '100%', background: '#f8f9fa' }}
                   scrollWheelZoom={false}
@@ -863,7 +911,7 @@ export default function MapaBrasilPage(): JSX.Element {
                   touchZoom={false}
                 >
                   {/* Controller para capturar referência do mapa */}
-                  <MapController mapRef={mapRef} />
+                  <MapController mapRef={mapRef} comEstadoEscolhido={selectedState !== null} />
 
                   {/* GeoJSON layer for states */}
                   {brazilGeoJSON && (
@@ -953,6 +1001,7 @@ export default function MapaBrasilPage(): JSX.Element {
                   {/* Estatísticas em destaque */}
                   <Col xs={12} md={6}>
                     <Statistic
+                      groupSeparator="."
                       title="Total de Eventos"
                       value={estadosData[selectedState].eventos}
                       valueStyle={{ color: '#1890ff' }}
@@ -960,6 +1009,7 @@ export default function MapaBrasilPage(): JSX.Element {
                   </Col>
                   <Col xs={12} md={6}>
                     <Statistic
+                      groupSeparator="."
                       title="Total de Projetos"
                       value={estadosData[selectedState].projetos}
                       valueStyle={{ color: '#722ed1' }}
@@ -967,6 +1017,7 @@ export default function MapaBrasilPage(): JSX.Element {
                   </Col>
                   <Col xs={12} md={6}>
                     <Statistic
+                      groupSeparator="."
                       title="Coordenadores"
                       value={estadosData[selectedState].coordenadores}
                       valueStyle={{ color: '#52c41a' }}
@@ -974,6 +1025,7 @@ export default function MapaBrasilPage(): JSX.Element {
                   </Col>
                   <Col xs={12} md={6}>
                     <Statistic
+                      groupSeparator="."
                       title="Compras"
                       value={estadosData[selectedState].compras}
                       valueStyle={{ color: '#fa8c16' }}
@@ -1052,21 +1104,22 @@ export default function MapaBrasilPage(): JSX.Element {
           ) : (
             <Card title="Lista de Municípios" style={{ marginBottom: 16, borderRadius: '12px' }} loading={loading}>
               <List
-                dataSource={municipiosData}
+                dataSource={municipiosDaBusca}
+                locale={{ emptyText: vazioDaBusca }}
                 renderItem={(item) => (
                   <List.Item
                     extra={
                       <Space wrap size={[4, 4]}>
-                        <Tag color="purple">{item.projetos} projetos</Tag>
-                        <Tag color="blue">{item.eventos} eventos</Tag>
-                        <Tag color="orange">{item.compras} compras</Tag>
+                        <Tag color="purple">{contagem(item.projetos, 'projeto', 'projetos')}</Tag>
+                        <Tag color="blue">{contagem(item.eventos, 'evento', 'eventos')}</Tag>
+                        <Tag color="orange">{contagem(item.compras, 'compra', 'compras')}</Tag>
                       </Space>
                     }
                   >
                     <List.Item.Meta
                       avatar={<EnvironmentOutlined className="text-2xl text-blue-500" />}
                       title={`${item.municipio}-${item.uf}`}
-                      description={`${item.coordenadores} coordenadores`}
+                      description={contagem(item.coordenadores, 'coordenador', 'coordenadores')}
                     />
                   </List.Item>
                 )}
@@ -1080,19 +1133,20 @@ export default function MapaBrasilPage(): JSX.Element {
             <Col xs={24} xxl={12}>
               <Card title="Eventos por Estado" bordered={false} loading={loading} style={{ borderRadius: '12px' }}>
                 <List
-                  dataSource={Object.entries(estadosData).sort((a, b) => b[1].eventos - a[1].eventos)}
-                  renderItem={([uf, data]) => (
+                  dataSource={[...estadosDaBusca].sort((a, b) => b.eventos - a.eventos)}
+                  locale={{ emptyText: vazioDaBusca }}
+                  renderItem={(data) => (
                     <List.Item>
                       <div className="w-full flex justify-between gap-2">
                         <div>
-                          <Text strong>{uf}</Text>
+                          <Text strong>{data.uf}</Text>
                           <br />
-                          <Text type="secondary" style={{ fontSize: 12 }}>{data.municipiosTotal} municípios</Text>
+                          <Text type="secondary" style={{ fontSize: 12 }}>{contagem(data.municipiosTotal, 'município', 'municípios')}</Text>
                         </div>
                         <Space wrap size={[4, 4]}>
-                          <Tag color="blue">{data.eventos} Eventos</Tag>
-                          <Tag color="purple">{data.projetos} Projetos</Tag>
-                          <Tag color="orange">{data.compras} Compras</Tag>
+                          <Tag color="blue">{contagem(data.eventos, 'evento', 'eventos')}</Tag>
+                          <Tag color="purple">{contagem(data.projetos, 'projeto', 'projetos')}</Tag>
+                          <Tag color="orange">{contagem(data.compras, 'compra', 'compras')}</Tag>
                         </Space>
                       </div>
                     </List.Item>
@@ -1105,7 +1159,8 @@ export default function MapaBrasilPage(): JSX.Element {
             <Col xs={24} xxl={12}>
               <Card title="Detalhes por Estado" bordered={false} loading={loading} style={{ borderRadius: '12px' }}>
                 <ResponsiveTable<EstadoTableRowType>
-                  dataSource={Object.values(estadosData)}
+                  dataSource={estadosDaBusca}
+                  locale={{ emptyText: vazioDaBusca }}
                   rowKey="uf"
                   pagination={false}
                   size="small"

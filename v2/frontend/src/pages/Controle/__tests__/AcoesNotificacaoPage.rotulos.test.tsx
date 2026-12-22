@@ -3,6 +3,7 @@
  * datas DD/MM/AAAA e busca o ciclo no servidor (projeto e município), não só nos 100 primeiros.
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { describe, it, expect, vi } from 'vitest';
 
 import type { AcaoInstancia, CicloAcoes } from '../../../types/acoesNotificacao';
@@ -49,7 +50,7 @@ import AcoesNotificacaoPage from '../AcoesNotificacaoPage';
 
 describe('AcoesNotificacaoPage — rótulos e busca de ciclo', { timeout: 20000 }, () => {
   it('mostra o estado em português e a data DD/MM/AAAA (B#36)', async () => {
-    render(<AcoesNotificacaoPage />);
+    render(<AcoesNotificacaoPage />, { wrapper: MemoryRouter });
     expect(await screen.findByText('Aguardando âncora')).toBeInTheDocument();
     expect(screen.getByText('10/03/2026')).toBeInTheDocument();
     expect(screen.queryByText('AGUARDANDO_ANCORA')).not.toBeInTheDocument();
@@ -57,7 +58,7 @@ describe('AcoesNotificacaoPage — rótulos e busca de ciclo', { timeout: 20000 
   });
 
   it('digitar no seletor busca o ciclo no servidor (B#37)', async () => {
-    render(<AcoesNotificacaoPage />);
+    render(<AcoesNotificacaoPage />, { wrapper: MemoryRouter });
     await screen.findByText('Aguardando âncora');
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'Caucaia' } });
     await waitFor(() =>

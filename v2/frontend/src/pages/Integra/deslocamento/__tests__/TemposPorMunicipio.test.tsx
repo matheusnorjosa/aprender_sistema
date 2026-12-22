@@ -8,6 +8,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, test } from 'vitest';
 
 import { definirLarguraTela } from '../../../../test/larguraTela';
+import { DESLOCAMENTO_MUNICIPIOS } from '../../dados/deslocamento';
 import { definirMunicipiosInativos } from '../../dados/municipiosInativos';
 import { renderTelaDeslocamento } from './telaDeslocamento';
 
@@ -50,10 +51,10 @@ describe('Deslocamento — tempos por município', { timeout: 60000 }, () => {
     expect(document.body).not.toHaveTextContent('17h48');
   });
 
-  test('rodada 5 (decisões 53 e 54): o resumo e as faixas dizem que os números corrigidos diferem do PDF', async () => {
+  test('rodada 5: o resumo e as faixas dizem que os números corrigidos diferem do PDF', async () => {
     await abrir();
     expect(screen.getByText(/^Com as correções do Projeto/)).toHaveTextContent(
-      'Com as correções do Projeto, estes números diferem do PDF: 23 municípios só por terra, e não os 16 da página 1 (decisão 53); Craíbas-AL fica em Longo, e não em Muito longo (decisão 54), o que dá Longo 35 e Muito longo 43, onde o PDF escreve 34 e 44.',
+      'Com as correções do Projeto, estes números diferem do PDF: 23 municípios só por terra, e não os 16 da página 1; Craíbas-AL fica em Longo, e não em Muito longo, o que dá Longo 35 e Muito longo 43, onde o PDF escreve 34 e 44.',
     );
   });
 
@@ -124,6 +125,28 @@ describe('Deslocamento — tempos por município', { timeout: 60000 }, () => {
     await user.click(screen.getByRole('button', { name: 'Limpar filtros' }));
     expect(linhas()).toHaveLength(92);
     expect(screen.getByLabelText('Meio de transporte')).toHaveValue('');
+  });
+
+  test('busca por parte do nome, sem acento; soma com os filtros e o "Limpar filtros" apaga', async () => {
+    const user = userEvent.setup();
+    await abrir();
+    const campo = screen.getByRole('searchbox', { name: 'Município' });
+    await user.type(campo, 'maracanau ');
+    expect(linhas().map((l) => l.textContent)).toEqual([expect.stringContaining('Maracanaú-CE')]);
+    expect(screen.getByRole('status')).toHaveTextContent('Mostrando 1 de 92 municípios.');
+    await user.selectOptions(screen.getByLabelText('Faixa'), 'longo');
+    expect(screen.getByRole('status')).toHaveTextContent('Nenhum município com estes filtros.');
+    await user.click(screen.getByRole('button', { name: 'Limpar filtros' }));
+    expect(campo).toHaveValue('');
+    expect(linhas()).toHaveLength(92);
+  });
+
+  test('a diferença entre a ida e volta e o dobro da ida não passa dos 5 minutos que a tela diz', async () => {
+    await abrir();
+    expect(screen.getByText(/pode ter até 5 minutos a mais ou a menos que o dobro da ida/)).toBeInTheDocument();
+    for (const m of DESLOCAMENTO_MUNICIPIOS) {
+      expect(Math.abs(Math.round((m.ida_volta_horas - 2 * m.ida_horas) * 60)), m.nome).toBeLessThanOrEqual(5);
+    }
   });
 
   test('filtro sem resultado avisa em texto', async () => {

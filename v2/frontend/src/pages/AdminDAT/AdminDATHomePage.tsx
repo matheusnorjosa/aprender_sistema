@@ -53,7 +53,7 @@ export default function AdminDATHomePage(): JSX.Element {
     {
       key: 'municipios',
       title: 'Municípios',
-      description: 'CRUD de municípios com indicadores (UF, ativo)',
+      description: 'Cadastrar, editar e inativar municípios',
       icon: <EnvironmentOutlined className="text-5xl text-green-500" />,
       path: '/dat/admin/municipios',
       status: 'Disponível',
@@ -89,7 +89,7 @@ export default function AdminDATHomePage(): JSX.Element {
     {
       key: 'gerencias',
       title: 'Gerências',
-      description: 'Gerenciar gerências organizacionais',
+      description: 'Cadastrar e editar as gerências',
       icon: <BankOutlined className="text-5xl text-indigo-500" />,
       path: '/dat/admin/gerencias',
       status: 'Disponível',
@@ -97,7 +97,7 @@ export default function AdminDATHomePage(): JSX.Element {
     {
       key: 'produtos',
       title: 'Produtos',
-      description: 'Gerenciar produtos por projeto',
+      description: 'Cadastrar e editar os produtos de cada projeto',
       icon: <ShoppingOutlined className="text-5xl text-orange-500" />,
       path: '/dat/admin/produtos',
       status: 'Disponível',
@@ -105,7 +105,7 @@ export default function AdminDATHomePage(): JSX.Element {
     {
       key: 'projetos',
       title: 'Projetos',
-      description: 'CRUD de projetos, fluxo (SUPER/NAO_SUPER) e municípios',
+      description: 'Cadastrar projetos e dizer se o evento deles precisa de aprovação',
       icon: <ProjectOutlined className="text-5xl text-purple-600" />,
       path: '/dat/admin/projetos',
       status: 'Disponível',
@@ -158,13 +158,11 @@ export default function AdminDATHomePage(): JSX.Element {
               <Text type="secondary" style={{ fontSize: '12px', display: 'block', marginBottom: '8px' }}>
                 {module.description}
               </Text>
-              <Text
-                type={module.status === 'Disponível' ? 'success' : 'warning'}
-                strong
-                style={{ fontSize: '12px' }}
-              >
-                {module.status}
-              </Text>
+              {module.status !== 'Disponível' && (
+                <Text type="warning" strong style={{ fontSize: '12px' }}>
+                  {module.status}
+                </Text>
+              )}
             </Card>
           );
           return (

@@ -260,9 +260,12 @@ describe('Painel do ICA', { timeout: 60000 }, () => {
     await user.selectOptions(screen.getByLabelText('Carga'), 'Sobrecarga');
     await user.selectOptions(screen.getByLabelText('Semestre'), '2026.1');
     const [primeira] = await barras();
-    await user.click(within(primeira as HTMLElement).getByRole('link'));
+    const nome = within(primeira as HTMLElement).getByRole('link');
+    // Com classe própria, o link perde o sublinhado do integra.css: a tela manda clicar no nome.
+    expect(nome).toHaveClass('underline');
+    await user.click(nome);
     await screen.findByRole('heading', { level: 1, name: 'Ficha do coordenador' });
-    await user.click(screen.getByRole('link', { name: 'Voltar ao painel' }));
+    await user.click(screen.getAllByRole('link', { name: 'Voltar ao painel' })[0]!);
     await screen.findByRole('heading', { level: 1, name: 'Painel do ICA' });
     expect(screen.getByLabelText('Gerência')).toHaveValue('2');
     expect(screen.getByLabelText('Carga')).toHaveValue('sobrecarga');

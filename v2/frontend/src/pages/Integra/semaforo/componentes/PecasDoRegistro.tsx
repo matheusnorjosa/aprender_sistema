@@ -181,7 +181,7 @@ function RegistroFeito({ retorno }: { retorno: Extract<Retorno, { ok: true }> })
             ? `na hora desde ${formatarDia(situacao.decisao_vigente.publicada_em)}: as tarefas do vermelho começaram nessa data. O Comitê confirma ou desfaz depois.`
             : `Mudou na hora com este registro: as tarefas do vermelho começaram em ${formatarDia(situacao.decisao_vigente.publicada_em)}. O Comitê confirma ou desfaz depois.`
           : desfeito
-            ? `O Comitê desfez o vermelho em ${formatarDia(desfeito.publicada_em)}; um registro novo com a sugerida vermelha volta a mudar a cor na hora (d3 p13).`
+            ? `O Comitê desfez o vermelho em ${formatarDia(desfeito.publicada_em)}; um registro novo com a sugerida vermelha volta a mudar a cor na hora.`
             : 'Só o vermelho muda a cor em vigor na hora; as outras mudanças esperam o Comitê.'}
       </p>
       {/* d3 p20 (seção 11) e p13: só a piora para vermelho avisa; o amarelo espera o Comitê, sem alerta. */}

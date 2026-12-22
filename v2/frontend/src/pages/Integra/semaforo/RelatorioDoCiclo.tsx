@@ -65,9 +65,11 @@ function NoCelular({ children }: { children: ReactNode }): JSX.Element {
 
 /**
  * "previstas / realizadas", com o link para os registros do município e da família (N56). O contexto vai em texto oculto
- * em volta do número: o nome do link contém o que aparece ("2 / 2"), para quem usa comando de voz (WCAG 2.5.3).
+ * em volta do número: o nome do link contém o que aparece ("2 / 2"), para quem usa comando de voz (WCAG 2.5.3). O
+ * "0 / 0" fica em texto: não há registro para abrir.
  */
 function NumeroComLink({ previstas, realizadas, para, rotulo }: { previstas: number; realizadas: number; para: string; rotulo: string }): JSX.Element {
+  if (previstas === 0 && realizadas === 0) return <span>0 / 0</span>;
   return (
     <Link to={para}>
       <span className="sr-only">{rotulo}, previstas / realizadas:</span> {previstas} / {realizadas}

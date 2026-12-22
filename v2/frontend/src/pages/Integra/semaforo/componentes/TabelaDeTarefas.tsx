@@ -26,8 +26,9 @@ import { daReferencia } from '../rede';
 import { respostaPorCor } from '../regras';
 import { useSemaforoDemo, type Resultado } from '../SemaforoDemoContext';
 import { useEstadoDaFicha } from '../voltarDaFicha';
+import { useAosPoucos } from './aosPoucos';
 import { nomeDoMunicipio } from './corEAlerta';
-import { BotaoSecundario, LinkBotao, PilulaCor, SeloPrazo } from './PecasDoDesenho';
+import { BotaoMostrarMais, BotaoSecundario, LinkBotao, PilulaCor, SeloPrazo } from './PecasDoDesenho';
 
 /**
  * O nome sem partir no hífen ("Candeias-" e "BA" em duas linhas; T3-09): o "-UF" não quebra, e a quebra fica entre as
@@ -64,6 +65,7 @@ export function TabelaDeTarefas({ titulo, linhas, vazio, aoRegistrar, aoCancelar
   const { dados, parametros, registrarEnvio } = useSemaforoDemo();
   const hoje = dados.data_referencia;
   const telas = Grid.useBreakpoint();
+  const { visiveis, lista, mostrarMais } = useAosPoucos<LinhaTarefa, HTMLUListElement>(linhas);
   // L5 e D5: o nome leva à Ficha para quem pode abri-la. No desenho, o link (L6) vem em semi-negrito; com classe, o
   // link perde o verde e o sublinhado de `.integra a:not([class])`, e os dois vêm de `sem-link` e `underline`.
   const nome = (m: MunicipioSemaforo): ReactNode =>
@@ -164,37 +166,40 @@ export function TabelaDeTarefas({ titulo, linhas, vazio, aoRegistrar, aoCancelar
     if (linhas.length === 0) return <p className="m-0">{vazio}</p>;
     const rotulo = 'font-semibold';
     return (
-      <ul aria-label={titulo} className="m-0 list-none space-y-2 p-0">
-        {linhas.map((l) => {
-          const daLinha = temAcao ? acao(l) : null;
-          return (
-            <li key={l.chave} className="rounded-[10px] border border-solid bg-white p-3" style={{ borderColor: VISUAL_SEMAFORO.borda }}>
-              <p className="m-0 font-semibold">{nome(l.municipio)}</p>
-              <dl className="m-0 mt-2 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1">
-                <dt className={rotulo}>Cor</dt>
-                <dd className="m-0">
-                  <PilulaCor cor={l.cor} />
-                </dd>
-                <dt className={rotulo}>Tarefa</dt>
-                <dd className="m-0">{l.tarefa}</dd>
-                <dt className={rotulo}>Prazo</dt>
-                <dd className="m-0 tabular-nums">{prazo(l)}</dd>
-                <dt className={rotulo}>Situação</dt>
-                <dd className="m-0">
-                  <SeloPrazo situacao={l.situacao} />
-                </dd>
-                {comEvidencia && (
-                  <>
-                    <dt className={rotulo}>Evidência que conclui</dt>
-                    <dd className="m-0">{l.evidencia}</dd>
-                  </>
-                )}
-              </dl>
-              {daLinha && <div className="mt-2">{daLinha}</div>}
-            </li>
-          );
-        })}
-      </ul>
+      <>
+        <ul ref={lista} aria-label={titulo} className="m-0 list-none space-y-2 p-0">
+          {visiveis.map((l) => {
+            const daLinha = temAcao ? acao(l) : null;
+            return (
+              <li key={l.chave} className="rounded-[10px] border border-solid bg-white p-3" style={{ borderColor: VISUAL_SEMAFORO.borda }}>
+                <p className="m-0 font-semibold">{nome(l.municipio)}</p>
+                <dl className="m-0 mt-2 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1">
+                  <dt className={rotulo}>Cor</dt>
+                  <dd className="m-0">
+                    <PilulaCor cor={l.cor} />
+                  </dd>
+                  <dt className={rotulo}>Tarefa</dt>
+                  <dd className="m-0">{l.tarefa}</dd>
+                  <dt className={rotulo}>Prazo</dt>
+                  <dd className="m-0 tabular-nums">{prazo(l)}</dd>
+                  <dt className={rotulo}>Situação</dt>
+                  <dd className="m-0">
+                    <SeloPrazo situacao={l.situacao} />
+                  </dd>
+                  {comEvidencia && (
+                    <>
+                      <dt className={rotulo}>Evidência que conclui</dt>
+                      <dd className="m-0">{l.evidencia}</dd>
+                    </>
+                  )}
+                </dl>
+                {daLinha && <div className="mt-2">{daLinha}</div>}
+              </li>
+            );
+          })}
+        </ul>
+        <BotaoMostrarMais visiveis={visiveis.length} total={linhas.length} aoClicar={mostrarMais} />
+      </>
     );
   }
 

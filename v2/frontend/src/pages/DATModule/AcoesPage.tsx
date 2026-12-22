@@ -65,6 +65,7 @@ import { UF_OPTIONS } from '../../constants';
 import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../components/ResponsiveTable';
 import CampoAno from '../../components/CampoAno';
 import { REGRA_DO_ANO } from '../../utils/anos';
+import { contagem } from '../../utils/formato';
 import { AcoesLinha, larguraAcoesLinha } from '../../components/AcoesLinha';
 import { useAcesso } from '../../contexts/AcessoContext';
 
@@ -78,7 +79,8 @@ interface AcaoRecord {
   id: number;
   municipio: number;
   municipio_nome: string;
-  municipio_uf: string;
+  // A lista ainda não manda a UF: vem das opções de município (`acoesComUf`).
+  municipio_uf?: string;
   projeto: number;
   projeto_nome: string;
   // Família do projeto (read-only do serializer) — coluna ao lado da variante. H.1/#1897.
@@ -120,14 +122,16 @@ interface AcoesFilters {
   municipio: number | undefined;
   projeto: number | undefined;
   coordenador: number | undefined;
-  status_geral: string | undefined;
+  status_carta: string | undefined;
+  status_contato: string | undefined;
+  status_reuniao: string | undefined;
+  status_entrega: string | undefined;
 }
 
 interface AcoesStats {
   total: number;
-  cartas_enviadas: number;
-  reunioes_realizadas: number;
-  entregas_concluidas: number;
+  /** Por etapa, quantas ações em cada status; status sem ação não vem na resposta. */
+  por_etapa?: Partial<Record<'carta' | 'contato' | 'reuniao' | 'entrega', Partial<Record<string, number>>>>;
 }
 
 interface MunicipioOption {
@@ -147,13 +151,21 @@ interface CoordenadorOption {
 }
 
 
-// Status options para cada etapa
+// Status de cada etapa: os mesmos de DATAcao.StatusEtapa (outro valor volta 400 ao salvar).
 const STATUS_OPTIONS = [
   { label: 'Pendente', value: 'pendente' },
   { label: 'Em Andamento', value: 'em_andamento' },
   { label: 'Concluído', value: 'concluido' },
-  { label: 'N/A', value: 'na' },
+  { label: 'Cancelado', value: 'cancelado' },
 ];
+
+// O servidor filtra por etapa (DATAcaoFilter); o `status_geral` de antes era ignorado e a lista voltava inteira.
+const FILTROS_DE_ETAPA = [
+  { campo: 'status_carta', rotulo: 'Status da carta' },
+  { campo: 'status_contato', rotulo: 'Status do contato' },
+  { campo: 'status_reuniao', rotulo: 'Status da reunião' },
+  { campo: 'status_entrega', rotulo: 'Status da entrega' },
+] as const;
 
 const DEFAULT_FILTERS: AcoesFilters = {
   search: '',
@@ -161,7 +173,10 @@ const DEFAULT_FILTERS: AcoesFilters = {
   municipio: undefined,
   projeto: undefined,
   coordenador: undefined,
-  status_geral: undefined,
+  status_carta: undefined,
+  status_contato: undefined,
+  status_reuniao: undefined,
+  status_entrega: undefined,
 };
 
 // Backend filterset (DATAcaoFilter) expõe `municipio`, `projeto`, `coordenador`
@@ -172,12 +187,18 @@ const buildAcoesParams = (f: AcoesFilters): TableFilterParams => ({
   ...(f.municipio !== undefined && { municipio: f.municipio }),
   ...(f.projeto !== undefined && { projeto: f.projeto }),
   ...(f.coordenador !== undefined && { coordenador: f.coordenador }),
-  ...(f.status_geral && { status_geral: f.status_geral }),
+  ...(f.status_carta && { status_carta: f.status_carta }),
+  ...(f.status_contato && { status_contato: f.status_contato }),
+  ...(f.status_reuniao && { status_reuniao: f.status_reuniao }),
+  ...(f.status_entrega && { status_entrega: f.status_entrega }),
 });
+
+const municipioComUf = (record: AcaoRecord): string =>
+  record.municipio_uf ? `${record.municipio_nome} - ${record.municipio_uf}` : record.municipio_nome;
 
 /** Quem a linha representa: nomeia as ações e o botão de expandir ("Editar: Fortaleza - CE · Projeto"). */
 const nomeDaAcao = (record: AcaoRecord): string =>
-  `${record.municipio_nome} - ${record.municipio_uf} · ${record.projeto_nome}`;
+  `${municipioComUf(record)} · ${record.projeto_nome}`;
 
 export default function AcoesPage(): JSX.Element {
   // Celular (abaixo de sm): o projeto vai junto do município e as ações para o menu.
@@ -208,6 +229,14 @@ export default function AcoesPage(): JSX.Element {
   const [municipios, setMunicipios] = useState<MunicipioOption[]>([]);
   const [projetos, setProjetos] = useState<ProjetoOption[]>([]);
   const [coordenadores, setCoordenadores] = useState<CoordenadorOption[]>([]);
+
+  const acoesComUf = useMemo(() => {
+    const ufs = new Map(municipios.map((m) => [m.id, m.uf]));
+    return acoes.map((acao) => {
+      const uf = acao.municipio_uf ?? ufs.get(acao.municipio);
+      return uf ? { ...acao, municipio_uf: uf } : acao;
+    });
+  }, [acoes, municipios]);
 
   // Modal states
   const [modalVisible, setModalVisible] = useState<boolean>(false);
@@ -320,7 +349,7 @@ export default function AcoesPage(): JSX.Element {
         return <ClockCircleFilled className="text-blue-500 text-lg" />;
       case 'pendente':
         return <ExclamationCircleFilled className="text-yellow-500 text-lg" />;
-      case 'na':
+      case 'cancelado':
         return <MinusCircleFilled className="text-gray-400 text-lg" />;
       default:
         return <MinusCircleFilled className="text-gray-400 text-lg" />;
@@ -349,7 +378,7 @@ export default function AcoesPage(): JSX.Element {
       render: (_: unknown, record: AcaoRecord) => (
         <>
           <Text strong>
-            {record.municipio_nome} - {record.municipio_uf}
+            {municipioComUf(record)}
           </Text>
           {acoesCompactas ? (
             <>
@@ -405,9 +434,11 @@ export default function AcoesPage(): JSX.Element {
       render: (_: unknown, record: AcaoRecord) => (
         <Space direction="vertical" size={0} align="center">
           {renderStatusIcon(record.status_carta)}
-          <Text type="secondary" style={{ fontSize: 12 }}>
-            {record.data_carta ? dayjs(record.data_carta).format('DD/MM') : '-'}
-          </Text>
+          {record.data_carta && (
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              {dayjs(record.data_carta).format('DD/MM')}
+            </Text>
+          )}
         </Space>
       ),
     },
@@ -427,9 +458,11 @@ export default function AcoesPage(): JSX.Element {
       render: (_: unknown, record: AcaoRecord) => (
         <Space direction="vertical" size={0} align="center">
           {renderStatusIcon(record.status_contato)}
-          <Text type="secondary" style={{ fontSize: 12 }}>
-            {record.data_contato ? dayjs(record.data_contato).format('DD/MM') : '-'}
-          </Text>
+          {record.data_contato && (
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              {dayjs(record.data_contato).format('DD/MM')}
+            </Text>
+          )}
         </Space>
       ),
     },
@@ -449,9 +482,11 @@ export default function AcoesPage(): JSX.Element {
       render: (_: unknown, record: AcaoRecord) => (
         <Space direction="vertical" size={0} align="center">
           {renderStatusIcon(record.status_reuniao)}
-          <Text type="secondary" style={{ fontSize: 12 }}>
-            {record.data_reuniao ? dayjs(record.data_reuniao).format('DD/MM') : '-'}
-          </Text>
+          {record.data_reuniao && (
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              {dayjs(record.data_reuniao).format('DD/MM')}
+            </Text>
+          )}
         </Space>
       ),
     },
@@ -471,9 +506,11 @@ export default function AcoesPage(): JSX.Element {
       render: (_: unknown, record: AcaoRecord) => (
         <Space direction="vertical" size={0} align="center">
           {renderStatusIcon(record.status_entrega)}
-          <Text type="secondary" style={{ fontSize: 12 }}>
-            {record.data_entrega ? dayjs(record.data_entrega).format('DD/MM') : '-'}
-          </Text>
+          {record.data_entrega && (
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              {dayjs(record.data_entrega).format('DD/MM')}
+            </Text>
+          )}
         </Space>
       ),
     },
@@ -557,44 +594,39 @@ export default function AcoesPage(): JSX.Element {
               <Statistic
                 title="Total de Ações"
                 value={stats.total || pagination.total}
+                groupSeparator="."
                 prefix={<RocketOutlined />}
               />
             </Card>
           </Col>
           <Col xs={24} sm={12} md={6}>
             <Card>
-              <Tooltip title="Aguardando reprocessamento dos dados (parser de etapas Carta/Contato/Reunião/Entrega)">
-                <Statistic
-                  title="Cartas Enviadas"
-                  value="—"
-                  valueStyle={{ color: '#bfbfbf' }}
-                  prefix={<MailOutlined />}
-                />
-              </Tooltip>
+              <Statistic
+                title="Cartas Enviadas"
+                value={stats.por_etapa?.carta?.['concluido'] ?? 0}
+                groupSeparator="."
+                prefix={<MailOutlined />}
+              />
             </Card>
           </Col>
           <Col xs={24} sm={12} md={6}>
             <Card>
-              <Tooltip title="Aguardando reprocessamento dos dados (parser de etapas Carta/Contato/Reunião/Entrega)">
-                <Statistic
-                  title="Reuniões Realizadas"
-                  value="—"
-                  valueStyle={{ color: '#bfbfbf' }}
-                  prefix={<TeamOutlined />}
-                />
-              </Tooltip>
+              <Statistic
+                title="Reuniões Realizadas"
+                value={stats.por_etapa?.reuniao?.['concluido'] ?? 0}
+                groupSeparator="."
+                prefix={<TeamOutlined />}
+              />
             </Card>
           </Col>
           <Col xs={24} sm={12} md={6}>
             <Card>
-              <Tooltip title="Aguardando reprocessamento dos dados (parser de etapas Carta/Contato/Reunião/Entrega)">
-                <Statistic
-                  title="Entregas Concluídas"
-                  value="—"
-                  valueStyle={{ color: '#bfbfbf' }}
-                  prefix={<CheckCircleFilled />}
-                />
-              </Tooltip>
+              <Statistic
+                title="Entregas Concluídas"
+                value={stats.por_etapa?.entrega?.['concluido'] ?? 0}
+                groupSeparator="."
+                prefix={<CheckCircleFilled />}
+              />
             </Card>
           </Col>
         </Row>
@@ -604,7 +636,7 @@ export default function AcoesPage(): JSX.Element {
       <nav aria-label="Filtros de busca">
       <Card className="mb-4" bodyStyle={{ paddingBottom: 12 }}>
         <Row gutter={[16, 16]}>
-          <Col xs={24} sm={12} md={8} lg={4}>
+          <Col xs={24} sm={12} md={8} lg={5}>
             <div className="mb-1">
               <Text type="secondary" style={{ fontSize: 12, textTransform: 'uppercase' }}>
                 Buscar
@@ -635,7 +667,7 @@ export default function AcoesPage(): JSX.Element {
               showSearch
             />
           </Col>
-          <Col xs={24} sm={12} md={8} lg={5}>
+          <Col xs={24} sm={12} md={8} lg={6}>
             <div className="mb-1">
               <Text type="secondary" style={{ fontSize: 12, textTransform: 'uppercase' }}>
                 Município
@@ -653,7 +685,7 @@ export default function AcoesPage(): JSX.Element {
               options={municipios.map((m) => ({ label: `${m.nome} - ${m.uf}`, value: m.id }))}
             />
           </Col>
-          <Col xs={24} sm={12} md={8} lg={4}>
+          <Col xs={24} sm={12} md={8} lg={5}>
             <div className="mb-1">
               <Text type="secondary" style={{ fontSize: 12, textTransform: 'uppercase' }}>
                 Projeto
@@ -671,7 +703,7 @@ export default function AcoesPage(): JSX.Element {
               options={projetos.map((p) => ({ label: p.nome, value: p.id }))}
             />
           </Col>
-          <Col xs={24} sm={12} md={8} lg={4}>
+          <Col xs={24} sm={12} md={8} lg={5}>
             <div className="mb-1">
               <Text type="secondary" style={{ fontSize: 12, textTransform: 'uppercase' }}>
                 Coordenador
@@ -689,26 +721,24 @@ export default function AcoesPage(): JSX.Element {
               options={coordenadores.map((c) => ({ label: c.nome, value: c.id }))}
             />
           </Col>
-          <Col xs={24} sm={12} md={8} lg={4}>
-            <div className="mb-1">
-              <Text type="secondary" style={{ fontSize: 12, textTransform: 'uppercase' }}>
-                Status
-              </Text>
-            </div>
-            <Select
-              aria-label="Status"
-              style={{ width: '100%' }}
-              placeholder="Todos"
-              allowClear
-              value={filters.status_geral}
-              onChange={(val) => setFilters((prev) => ({ ...prev, status_geral: val }))}
-              options={[
-                { label: 'Em Andamento', value: 'em_andamento' },
-                { label: 'Concluídos', value: 'concluido' },
-                { label: 'Pendentes', value: 'pendente' },
-              ]}
-            />
-          </Col>
+          {FILTROS_DE_ETAPA.map(({ campo, rotulo }) => (
+            <Col xs={24} sm={12} md={6} key={campo}>
+              <div className="mb-1">
+                <Text type="secondary" style={{ fontSize: 12, textTransform: 'uppercase' }}>
+                  {rotulo}
+                </Text>
+              </div>
+              <Select
+                aria-label={rotulo}
+                style={{ width: '100%' }}
+                placeholder="Todos"
+                allowClear
+                value={filters[campo]}
+                onChange={(val: string | undefined) => setFilters((prev) => ({ ...prev, [campo]: val }))}
+                options={STATUS_OPTIONS}
+              />
+            </Col>
+          ))}
         </Row>
         <Divider className="my-4 mb-3" />
         <div className="flex justify-end gap-2">
@@ -729,27 +759,21 @@ export default function AcoesPage(): JSX.Element {
       <section aria-label="Resultados da busca">
       <Card
         bodyStyle={{ padding: 0 }}
-        title={
-          <Space>
-            <Text strong>Resultados:</Text>
-            <Text type="danger" strong>{pagination.total}</Text>
-            <Text>ações</Text>
-          </Space>
-        }
+        title={contagem(pagination.total, 'ação', 'ações')}
       >
         {/* Item 38: saiu o cabeçalho de grupos (Identificação 620 px, Fluxo 400 px, Detalhes), que só
             se alinhava com todas as colunas na linha e obrigava a tela a ter mais de 1000 px. O fluxo
             Carta → Contato → Reunião → Entrega segue no subtítulo da página. */}
         <ResponsiveTable<AcaoRecord>
           columns={columns}
-          dataSource={acoes}
+          dataSource={acoesComUf}
           rowKey="id"
           loading={loading}
           nomeDaLinha={nomeDaAcao}
           pagination={{
             ...pagination,
             showSizeChanger: true,
-            showTotal: (total, range) => `Mostrando ${range[0]} a ${range[1]} de ${total} ações`,
+            showTotal: (total, range) => `Mostrando ${range[0]} a ${range[1]} de ${contagem(total, 'ação', 'ações')}`,
             onChange: handleTableChange,
           }}
         />
@@ -777,7 +801,7 @@ export default function AcoesPage(): JSX.Element {
           </Space>
           <Space>
             <MinusCircleFilled className="text-gray-400" />
-            <Text type="secondary">N/A</Text>
+            <Text type="secondary">Cancelado</Text>
           </Space>
         </Space>
       </Card>

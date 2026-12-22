@@ -71,14 +71,14 @@ export function situacaoDoAlerta(tipo: TipoAlerta): string {
   switch (tipo) {
     case 'sobrecarga':
     case 'fora_da_meta':
-      return 'Aberto: sai no próximo recálculo, se o ICA voltar para a faixa.';
+      return 'Aberto: fecha no próximo recálculo, se o ICA voltar para a faixa.';
     case 'sem_municipios':
-      return 'Aberto: sai quando a coordenadora ou o coordenador receber um município.';
+      return 'Aberto: fecha quando a coordenadora ou o coordenador receber um município.';
     case 'contrato_sem_coordenador':
-      return 'Aberto: sai quando o projeto tiver um coordenador definido.';
+      return 'Aberto: fecha quando o projeto tiver um coordenador definido.';
     case 'dado_incompleto':
     case 'dado_improvavel':
-      return 'Aberto: sai quando o cadastro for corrigido ou conferido.';
+      return 'Aberto: fecha quando o cadastro for corrigido ou conferido.';
   }
 }
 

@@ -15,7 +15,7 @@ vi.mock('../../../api/gcal', () => ({
   listDashboardEvents: vi.fn().mockResolvedValue({
     count: 1,
     results: [
-      { id: 7, summary: 'Formação em Sobral', gcal_status: 'PUBLISHED', gcal_last_sync_at: null, gcal_last_error: null },
+      { id: 7, municipio_nome: 'Formação em Sobral', gcal_status: 'PUBLISHED', gcal_last_sync_at: null, gcal_last_error: null },
     ],
   }),
   getDashboardSuccessRate: vi.fn().mockResolvedValue({ published: 0, error: 0, pending: 0, none: 0, rate: 0 }),

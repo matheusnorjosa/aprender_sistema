@@ -387,6 +387,14 @@ describe('PreAgendaPage — sem rolagem horizontal', () => {
     );
   });
 
+  test('o aviso do lote diz quais eventos dá para selecionar', async () => {
+    mockRows([row({ id: 1, municipio_nome: 'Crato' })]);
+    render(<PreAgendaPage />);
+    await screen.findByText('Crato');
+
+    expect(screen.getByText(/Só dá para selecionar\s+eventos que o sistema já enviou ao Google e que ainda não terminaram/)).toBeInTheDocument();
+  });
+
   test('a barra do lote quebra linha', async () => {
     mockRows([row({ id: 1, municipio_nome: 'Crato', gcal_status: 'PUBLISHED', external_event_id: 'asv1' })]);
     render(<PreAgendaPage />);

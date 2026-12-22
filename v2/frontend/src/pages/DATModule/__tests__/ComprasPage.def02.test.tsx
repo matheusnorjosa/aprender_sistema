@@ -139,7 +139,7 @@ describe('Editar Compra: Kit de', () => {
 
   test('a compra antiga sem lado salva sem pedir o lado', async () => {
     renderPagina();
-    const dialogo = await abrirEdicao('ACERTA 2 · Crato - CE');
+    const dialogo = await abrirEdicao('Kit importado · Crato - CE');
     fireEvent.change(within(dialogo).getByRole('spinbutton', { name: 'Quantidade' }), { target: { value: '70' } });
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Salvar' }));
 

@@ -32,7 +32,7 @@ def _gerencia(**kwargs) -> Gerencia:
     return Gerencia.objects.create(**kwargs)
 
 
-def _aprovadas(gerencia: Gerencia, quantidade: int) -> None:
+def _aprovadas(gerencia: Gerencia | None, quantidade: int) -> None:
     projeto = ProjetoFactory(gerencia=gerencia)
     inicio = timezone.now() - timedelta(days=2)
     for _ in range(quantidade):
@@ -55,3 +55,18 @@ def test_por_gerencia_usa_rotulo_e_nao_funde_mesmo_nome_setor():
     linhas = [(item["gerencia"], item["quantidade"]) for item in resp.data["por_gerencia"]]
     assert linhas == [("Individual", 3), ("Individual", 2), ("Superativar", 1)]
     assert not any(re.match(r"^GERENCIA \d", rotulo) for rotulo, _ in linhas)
+
+
+def test_evento_sem_gerencia_entra_na_conta_e_fica_por_ultimo():
+    """Revisão das telas (22/12/2026): o evento sem gerência sumia, e a tela dizia que não havia evento."""
+    for i in range(6):
+        _aprovadas(_gerencia(nome_setor=f"Setor {i}"), 1)
+    _aprovadas(None, 4)
+
+    client = APIClient()
+    client.force_authenticate(user=UsuarioFactory(superuser=True))
+    linhas = client.get("/api/dashboard/overview/").data["por_gerencia"]
+
+    # As 5 gerências do Top 5 seguem lá, embora o "Sem gerência" tenha mais eventos que todas.
+    assert len(linhas) == 6
+    assert linhas[-1] == {"gerencia": "Sem gerência", "quantidade": 4, "porcentagem": 40.0}

@@ -123,7 +123,6 @@ def dashboard_overview(request: Request) -> Response:
             nome_exibicao=Coalesce("projeto__gerencia__nome_exibicao", "gerencia__nome_exibicao"),
             nome_setor=Coalesce("projeto__gerencia__nome_setor", "gerencia__nome_setor"),
         )
-        .exclude(gerencia_do_evento__isnull=True)
         .values("gerencia_do_evento", "nome_exibicao", "nome_setor")
         .annotate(quantidade=Count("id"))
         .order_by("-quantidade")
@@ -131,13 +130,18 @@ def dashboard_overview(request: Request) -> Response:
 
     total_gerencia = sum(item["quantidade"] for item in por_gerencia_raw)
 
+    # Top 5 gerências; o evento sem gerência entra na conta e fica por último, sem disputar o Top 5.
+    linhas_por_gerencia = [item for item in por_gerencia_raw if item["gerencia_do_evento"]][:5] + [
+        item for item in por_gerencia_raw if not item["gerencia_do_evento"]
+    ]
+
     por_gerencia = [
         {
-            "gerencia": item["nome_exibicao"] or item["nome_setor"] or "Sem Gerência",
+            "gerencia": item["nome_exibicao"] or item["nome_setor"] or "Sem gerência",
             "quantidade": item["quantidade"],
             "porcentagem": round((item["quantidade"] / total_gerencia * 100) if total_gerencia > 0 else 0, 1),
         }
-        for item in por_gerencia_raw[:5]  # Top 5
+        for item in linhas_por_gerencia
     ]
 
     # Top Coordenadores (por eventos criados nos últimos 30 dias). S5: agrupa pela conta

@@ -172,6 +172,34 @@ def test_corrigir_troca_municipios_e_visitantes(api, vila, serra):
     assert corpo["data"] == _dia(5)
 
 
+@pytest.mark.parametrize("falta", ["nome", "cargo", "municipio"])
+def test_corrigir_visitante_exige_os_mesmos_campos_do_registro(api, vila, falta):
+    """No PATCH o DRF não cobra campo obrigatório de item aninhado."""
+    visita = _criar(api, vila, visitantes=[_visitante(vila)])
+    incompleto = {k: v for k, v in _visitante(vila).items() if k != falta}
+
+    assert "visitantes" in _erros(_patch(api, visita, visitantes=[incompleto]))
+    assert list(VisitaExpedicao.objects.get().visitantes.values_list("nome", flat=True)) == [NOME]
+
+
+def test_corrigir_a_data_nao_vence_os_nomes(api, vila):
+    """Ano digitado errado: a tarefa da madrugada apagaria os nomes, sem volta."""
+    visita = _criar(api, vila, data=_dia(5), visitantes=[_visitante(vila)])
+
+    assert "data" in _erros(_patch(api, visita, data=_dia(-365)))
+    assert _patch(api, visita, data=_dia(-364)).status_code == 200
+    # Sem nomes guardados, a data antiga vale.
+    assert _patch(api, visita, data=_dia(-365), visitantes=[]).status_code == 200
+    assert _patch(api, visita, data=_dia(-400)).status_code == 200
+
+
+def test_corrigir_tirar_a_data_de_visita_antiga_nao_vence_os_nomes(api, vila):
+    visita = _criar(api, vila, data=_dia(5), visitantes=[_visitante(vila)])
+    VisitaExpedicao.objects.update(created_at=timezone.now() - timedelta(days=400))
+
+    assert "data" in _erros(_patch(api, visita, data=None))
+
+
 def test_corrigir_sem_mudanca_nao_audita(api, vila, django_capture_on_commit_callbacks):
     visita = _criar(api, vila, visitantes=[_visitante(vila)])
     igual = {"parceiro": "Parceiro Exemplo", "municipios": [vila.pk], "visitantes": [_visitante(vila)], "colecoes": []}

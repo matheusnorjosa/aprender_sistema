@@ -209,7 +209,7 @@ demandas, sem capacidade nova. Uma visita não se apaga: cancela-se.
 - **Visitantes** (nome, cargo, função, município, transporte): telefone, e-mail e CPF nunca, como no contato da
   demanda. **Quem só lê não recebe `nome`.** A tarefa diária `apagar_nomes_de_visitantes` (03:30) apaga o nome 365
   dias depois da visita (sem data, do registro) e deixa cargo, função e município. Visita mais antiga que isso não
-  aceita visitantes.
+  aceita visitantes, e a que tem nomes guardados não aceita data que os deixe vencidos (erro de ano digitado).
 - **AuditLog** (`VisitaExpedicao`): ids, contagens, escolhas e nomes dos campos. Nunca nome, parceiro ou relatório.
 
 Fora desta entrega: área do parceiro, hospedagem, brindes e acesso do parceiro ao sistema.

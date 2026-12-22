@@ -19,10 +19,16 @@ const { dashboard, pendencias } = vi.hoisted(() => ({
     por_colecao: [{ colecao: 'Novo Lendo', quantidade: 880, percentual: 49.3 }],
     top_produtos: [],
     top_municipios: [],
-    top_frequencia: [{ municipio: 'Crato', uf: 'CE', compras: 1, quantidade: 3 }],
+    top_frequencia: [
+      { municipio: 'Sobral', uf: 'CE', compras: 3, quantidade: 9 },
+      { municipio: 'Crato', uf: 'CE', compras: 1, quantidade: 3 },
+    ],
     // A ordem do servidor: `-ano_uso`, com o nulo primeiro.
     por_ano: [{ ano_uso: null, quantidade: 81 }, { ano_uso: 2026, quantidade: 1400 }, { ano_uso: 2025, quantidade: 305 }],
-    por_tipo_compra: [],
+    por_tipo_compra: [
+      { tipo_compra: 'Primeira compra', quantidade: 1400 },
+      { tipo_compra: 'Compra adicional 1', quantidade: 1 },
+    ],
   },
   pendencias: (municipio: string) => ({
     total_com_compra: 9, total_com_evento: 2, total_pendentes: 7, percentual_pendentes: 77.8,
@@ -116,6 +122,19 @@ describe('ComprasDashboardPage: revisão das telas', { timeout: 25000 }, () => {
     expect(screen.getByText('880 (49,3%)')).toBeInTheDocument();
     expect(screen.getByText(/de 80 \(2,5%\)/)).toBeInTheDocument();
     expect(screen.getByText('1 compra')).toBeInTheDocument();
+    expect(screen.getByText('1.400 itens')).toBeInTheDocument();
+    expect(screen.getByText('1 item')).toBeInTheDocument();
+  });
+
+  test('"Quem compra mais vezes" tem uma cor só, sem a legenda de percentual, e o gráfico por ano não repete o título', async () => {
+    await abrir();
+    const cor = (municipio: string) =>
+      screen.getByText(municipio).closest('.bar-row')!.querySelector<HTMLElement>('.bar-fill')!.style.background;
+
+    expect(cor('Crato')).not.toBe('');
+    expect(cor('Crato')).toBe(cor('Sobral'));
+    expect(screen.queryByText('Percentual')).not.toBeInTheDocument();
+    expect(screen.queryByText('Distribuição anual do volume comprado')).not.toBeInTheDocument();
   });
 
   test('no celular, o projeto aparece embaixo do município', async () => {

@@ -28,7 +28,7 @@ import GCalDashboardPage from '../GCalDashboardPage';
 
 const evento = (over: Record<string, unknown> = {}) => ({
   id: 7,
-  summary: 'Formação em Sobral',
+  municipio_nome: 'Formação em Sobral',
   gcal_status: 'PUBLISHED',
   gcal_last_sync_at: null,
   gcal_last_error: null,
@@ -77,7 +77,7 @@ beforeEach(() => {
 
 describe('GCalDashboardPage — evento cancelado na agenda', { timeout: 20000 }, () => {
   test('a lista mostra "Cancelado na agenda", não "Publicado"; a linha sem a marca segue "Publicado"', async () => {
-    listar(evento(), evento({ id: 8, summary: 'Formação em Crato', cancelado_na_agenda: false }));
+    listar(evento(), evento({ id: 8, municipio_nome: 'Formação em Crato', cancelado_na_agenda: false }));
     render(<GCalDashboardPage />);
 
     const sobral = (await screen.findByText('Formação em Sobral')).closest('tr') as HTMLElement;

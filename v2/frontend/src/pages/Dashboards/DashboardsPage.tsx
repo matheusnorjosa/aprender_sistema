@@ -29,6 +29,7 @@ import {
 } from 'antd';
 import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../components/ResponsiveTable';
 import logger from '../../utils/logger';
+import { contagem } from '../../utils/formato';
 import {
   getDashboardOverview,
   type DashboardOverviewResponse,
@@ -131,18 +132,18 @@ export default function DashboardsPage(): JSX.Element {
   // Columns for top coordenadores table
   const columns: ColunaResponsiva<DashboardCoordenadorItem>[] = [
     {
-      title: 'Posicao',
+      title: 'Posição',
       key: 'posicao',
       responsive: VISIVEL_A_PARTIR.sm,
       width: 88,
       render: (_, __, index) => (
         <Tag color={index < 3 ? 'gold' : 'default'}>
-          {index + 1}o
+          {index + 1}º
         </Tag>
       ),
     },
     {
-      title: 'Coordenador',
+      title: 'Solicitante',
       dataIndex: 'nome',
       key: 'nome',
     },
@@ -172,7 +173,7 @@ export default function DashboardsPage(): JSX.Element {
     <section className="p-6" aria-labelledby="dashboards-title">
       <header className="mb-6 flex flex-wrap justify-between items-center gap-3">
         <div>
-          <Title level={2} id="dashboards-title">Dashboards e Análises</Title>
+          <Title level={2} id="dashboards-title">Dashboard Geral</Title>
           <Text type="secondary">
             Visualize métricas detalhadas e relatórios do sistema
           </Text>
@@ -195,6 +196,7 @@ export default function DashboardsPage(): JSX.Element {
             }}
           >
             <Statistic
+              groupSeparator="."
               title={<span style={{ color: 'white' }}>Eventos Futuros</span>}
               value={kpis.eventos_futuros}
               prefix={<CalendarOutlined />}
@@ -211,6 +213,7 @@ export default function DashboardsPage(): JSX.Element {
             }}
           >
             <Statistic
+              groupSeparator="."
               title={<span style={{ color: 'white' }}>Aprovados</span>}
               value={kpis.eventos_aprovados}
               prefix={<CheckCircleOutlined />}
@@ -226,6 +229,7 @@ export default function DashboardsPage(): JSX.Element {
             }}
           >
             <Statistic
+              groupSeparator="."
               title={<span style={{ color: 'white' }}>Total Formadores</span>}
               value={kpis.total_formadores}
               prefix={<TeamOutlined />}
@@ -241,6 +245,7 @@ export default function DashboardsPage(): JSX.Element {
             }}
           >
             <Statistic
+              groupSeparator="."
               title={
                 <span style={{ color: 'white' }}>Aprovações Pendentes</span>
               }
@@ -260,14 +265,15 @@ export default function DashboardsPage(): JSX.Element {
         <Col xs={24} md={12}>
           <Card
             title={
-              <Space>
-                <BarChartOutlined /> Eventos por Fluxo (últimos 30 dias)
-              </Space>
+              <span className="whitespace-normal">
+                <BarChartOutlined className="mr-2" />
+                Eventos por Fluxo (últimos 30 dias e futuros)
+              </span>
             }
             bordered={false}
           >
             {por_fluxo.length === 0 ? (
-              <Empty description="Nenhum evento no período" />
+              <Empty description="Nenhum evento aprovado no período" />
             ) : (
               <Space direction="vertical" style={{ width: '100%' }} size="large">
                 {por_fluxo.map((item) => (
@@ -276,7 +282,7 @@ export default function DashboardsPage(): JSX.Element {
                       <Tag color={FLUXO_COLORS[item.fluxo] || '#666'}>
                         {FLUXO_ROTULO[item.fluxo] ?? item.fluxo}
                       </Tag>
-                      <Text strong>{item.quantidade} eventos</Text>
+                      <Text strong>{contagem(item.quantidade, 'evento', 'eventos')}</Text>
                     </div>
                     <Progress
                       percent={(item.quantidade / maxFluxo) * 100}
@@ -294,14 +300,16 @@ export default function DashboardsPage(): JSX.Element {
         <Col xs={24} md={12}>
           <Card
             title={
-              <Space>
-                <PieChartOutlined /> Eventos por Gerência (últimos 30 dias)
-              </Space>
+              <span className="whitespace-normal">
+                <PieChartOutlined className="mr-2" />
+                Eventos por Gerência (últimos 30 dias e futuros)
+              </span>
             }
             bordered={false}
           >
+            {/* O servidor só conta aqui o evento com gerência: vazio não quer dizer período sem evento. */}
             {por_gerencia.length === 0 ? (
-              <Empty description="Nenhum evento no período" />
+              <Empty description="Nenhum evento com gerência no período" />
             ) : (
               <Space
                 direction="vertical"
@@ -312,7 +320,7 @@ export default function DashboardsPage(): JSX.Element {
                   <div key={item.gerencia}>
                     <div className="flex justify-between mb-1">
                       <Text>{item.gerencia}</Text>
-                      <Text strong>{item.porcentagem}%</Text>
+                      <Text strong>{item.porcentagem.toLocaleString('pt-BR')}%</Text>
                     </div>
                     <Progress
                       percent={item.porcentagem}
@@ -322,6 +330,7 @@ export default function DashboardsPage(): JSX.Element {
                           GERENCIA_COLORS[idx % GERENCIA_COLORS.length],
                       })}
                       size="small"
+                      showInfo={false}
                     />
                   </div>
                 ))}
@@ -333,15 +342,16 @@ export default function DashboardsPage(): JSX.Element {
       </section>
 
       {/* Top Coordenadores */}
-      <section aria-label="Ranking de coordenadores">
+      <section aria-label="Solicitantes com mais eventos">
       <Row gutter={[16, 16]}>
         <Col xs={24}>
           <Card
-            title="Top 5 Coordenadores (por numero de eventos - ultimos 30 dias)"
+            title="Solicitantes com mais eventos"
             bordered={false}
           >
+            <Text type="secondary" className="block mb-4">Os 5 primeiros, pelos eventos aprovados dos últimos 30 dias e futuros</Text>
             {top_coordenadores.length === 0 ? (
-              <Empty description="Nenhum coordenador no periodo" />
+              <Empty description="Nenhum evento aprovado no período" />
             ) : (
               <ResponsiveTable<DashboardCoordenadorItem>
                 dataSource={top_coordenadores}

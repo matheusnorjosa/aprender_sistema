@@ -1095,13 +1095,13 @@ export default function PreAgendaPage(): JSX.Element {
             <Card size="small">
               <Space direction="vertical" style={{ width: '100%' }}>
                 {/* wrap: em tela estreita os filtros quebram linha (sem rolagem horizontal). */}
-                <Space wrap>
+                <div className="flex flex-wrap items-center gap-2">
                   <Input.Search
                     placeholder="Buscar por município, projeto, setor..."
                     value={searchTerm}
                     onChange={(e: ChangeEvent<HTMLInputElement>) => setSearchTerm(e.target.value)}
                     onSearch={() => { void loadData(); }}
-                    style={{ width: '100%', maxWidth: 300 }}
+                    style={{ width: 400, maxWidth: '100%' }}
                     allowClear
                   />
                   <Select
@@ -1124,7 +1124,7 @@ export default function PreAgendaPage(): JSX.Element {
                   <Checkbox checked={soPendentes} onChange={(e) => setSoPendentes(e.target.checked)}>
                     Só com atualização pendente
                   </Checkbox>
-                </Space>
+                </div>
               </Space>
             </Card>
 
@@ -1198,7 +1198,8 @@ export default function PreAgendaPage(): JSX.Element {
               message="Operações em Lote"
               description={
                 <Text>
-                  Selecione múltiplos eventos na tabela para atualizar ou republicar no Google Calendar.
+                  Selecione eventos na tabela para atualizar ou republicar no Google Calendar. Só dá para selecionar
+                  eventos que o sistema já enviou ao Google e que ainda não terminaram.
                 </Text>
               }
               type="info"

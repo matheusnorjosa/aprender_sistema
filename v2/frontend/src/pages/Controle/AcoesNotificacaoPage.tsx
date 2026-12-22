@@ -1,12 +1,12 @@
 /**
- * Ações Internas (32 passos): registro de âncora e conclusão por ciclo.
+ * Ciclos e Ações (as 32 ações internas): registro de âncora e conclusão por ciclo.
  *
  * Sem rolagem horizontal (G30): ResponsiveTable. Sempre na linha o nome da ação (abaixo de sm, com o
  * estado embaixo) e as ações (AcoesLinha: "Registrar âncora" e "Concluir"; no celular, o menu "Mais
  * ações"); Ordem e Estado sobem a partir de sm, Vencimento de md, Âncora de lg e Realização de xl.
  * O que some vai para a linha expandida.
  */
-import { useEffect, useState, type JSX } from 'react';
+import { useEffect, useRef, useState, type JSX } from 'react';
 import {
   Card,
   DatePicker,
@@ -22,12 +22,14 @@ import {
 } from 'antd';
 import { CheckOutlined, PushpinOutlined } from '@ant-design/icons';
 import dayjs, { type Dayjs } from 'dayjs';
+import { LinkDeTexto } from '../../components/LinkDeTexto';
 
 import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../components/ResponsiveTable';
 import { AcoesLinha, larguraAcoesLinha, type AcaoDaLinha } from '../../components/AcoesLinha';
 
-import { concluirAcao, listAcoesByCiclo, listCiclosAcoes, registrarAncora } from '../../api/acoesNotificacao';
+import { concluirAcao, listAcoesByCiclo, registrarAncora } from '../../api/acoesNotificacao';
 import type { AcaoInstancia, CicloAcoes } from '../../types/acoesNotificacao';
+import { useCicloEscolhido } from './useCicloEscolhido';
 
 const { Title, Text } = Typography;
 
@@ -61,13 +63,9 @@ interface AcaoNotificacaoFormValues {
 }
 
 export default function AcoesNotificacaoPage(): JSX.Element {
-  const [cycles, setCycles] = useState<CicloAcoes[]>([]);
-  const [cycleSearch, setCycleSearch] = useState<string>('');
-  // Guarda o ciclo escolhido inteiro: a busca troca a lista e ele pode sair dela.
-  const [selectedCycle, setSelectedCycle] = useState<CicloAcoes | null>(null);
+  const { ciclo: selectedCycle, escolher, opcoes: cycleOptions, buscar, carregando: loadingCycles } = useCicloEscolhido();
   const selectedCycleId = selectedCycle?.id ?? null;
   const [actions, setActions] = useState<AcaoInstancia[]>([]);
-  const [loadingCycles, setLoadingCycles] = useState<boolean>(false);
   const [loadingActions, setLoadingActions] = useState<boolean>(false);
   const [saving, setSaving] = useState<boolean>(false);
 
@@ -77,47 +75,20 @@ export default function AcoesNotificacaoPage(): JSX.Element {
   const [form] = Form.useForm<AcaoNotificacaoFormValues>();
   const acoesCompactas = !Grid.useBreakpoint().sm;
 
+  // Só a última carga vale: trocar de ciclo depressa não pode deixar as ações do anterior na tela.
+  const ultimaCarga = useRef(0);
   const loadActions = async (cycleId: number) => {
+    const carga = ++ultimaCarga.current;
     setLoadingActions(true);
     try {
       const data = await listAcoesByCiclo(cycleId);
-      setActions(data);
+      if (carga === ultimaCarga.current) setActions(data);
     } catch (error) {
       message.error(`Erro ao carregar ações: ${(error as Error).message}`);
     } finally {
-      setLoadingActions(false);
+      if (carga === ultimaCarga.current) setLoadingActions(false);
     }
   };
-
-  // Busca no servidor (projeto e município): a lista traz até 100 ciclos por vez.
-  useEffect(() => {
-    let ignore = false;
-    const timer = window.setTimeout(
-      () => {
-        setLoadingCycles(true);
-        listCiclosAcoes({ page_size: 100, ordering: '-ano', search: cycleSearch })
-          .then((data) => {
-            if (ignore) return;
-            setCycles(data.results);
-            const firstCycle = data.results[0];
-            if (firstCycle) {
-              setSelectedCycle((current) => current ?? firstCycle);
-            }
-          })
-          .catch((error: unknown) => {
-            if (!ignore) message.error(`Erro ao carregar ciclos: ${(error as Error).message}`);
-          })
-          .finally(() => {
-            if (!ignore) setLoadingCycles(false);
-          });
-      },
-      cycleSearch ? 300 : 0,
-    );
-    return () => {
-      ignore = true;
-      window.clearTimeout(timer);
-    };
-  }, [cycleSearch]);
 
   useEffect(() => {
     if (selectedCycleId) {
@@ -126,8 +97,6 @@ export default function AcoesNotificacaoPage(): JSX.Element {
   }, [selectedCycleId]);
 
   const selectedCycleLabel = selectedCycle ? cycleLabel(selectedCycle) : '';
-  const cycleOptions =
-    selectedCycle && !cycles.some((cycle) => cycle.id === selectedCycle.id) ? [selectedCycle, ...cycles] : cycles;
 
   const openActionModal = (mode: ModalMode, action: AcaoInstancia) => {
     setModalMode(mode);
@@ -249,9 +218,9 @@ export default function AcoesNotificacaoPage(): JSX.Element {
       <Space direction="vertical" size={16} style={{ width: '100%' }}>
         <div>
           <Title level={3} style={{ marginBottom: 0 }}>
-            Ações Internas (32 Passos)
+            Ciclos e Ações
           </Title>
-          <Text type="secondary">Registro de âncora e conclusão por ciclo.</Text>
+          <Text type="secondary">As 32 ações internas de cada ciclo: registro de âncora e conclusão.</Text>
         </div>
 
         <Card>
@@ -260,17 +229,18 @@ export default function AcoesNotificacaoPage(): JSX.Element {
             <Select
               aria-label="Ciclo"
               loading={loadingCycles}
-              value={selectedCycleId ?? undefined}
-              onChange={(value) => setSelectedCycle(cycleOptions.find((cycle) => cycle.id === value) ?? null)}
+              value={selectedCycleId}
+              onChange={escolher}
               placeholder="Busque por projeto ou município"
               showSearch
               filterOption={false}
-              onSearch={setCycleSearch}
+              onSearch={buscar}
               notFoundContent={loadingCycles ? 'Buscando...' : 'Nenhum ciclo encontrado'}
               options={cycleOptions.map((cycle) => ({ value: cycle.id, label: cycleLabel(cycle) }))}
               style={{ width: 520, maxWidth: '100%' }}
             />
             {selectedCycleLabel && <Text type="secondary">Ciclo ativo: {selectedCycleLabel}</Text>}
+            {selectedCycleId && <LinkDeTexto to={`/acoes-notificacao/timeline?ciclo=${selectedCycleId}`}>Ver linha do tempo</LinkDeTexto>}
           </Space>
         </Card>
 

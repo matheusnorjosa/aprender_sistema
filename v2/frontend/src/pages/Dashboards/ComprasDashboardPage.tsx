@@ -13,13 +13,14 @@
  * aceita os mesmos.
  */
 
-import { useCallback, useEffect, useMemo, useState, type JSX } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import {
   Alert,
   Button,
   Card,
   Col,
   Empty,
+  Grid,
   Progress,
   Row,
   Select,
@@ -52,6 +53,7 @@ import { UF_OPTIONS } from '../../constants';
 import { useAcesso } from '../../contexts/AcessoContext';
 import { buildCsvRow } from '../../utils/csvSanitize';
 import { opcoesDeAno } from '../../utils/anos';
+import { contagem } from '../../utils/formato';
 import './ComprasDashboardPage.css';
 
 const { Title, Text } = Typography;
@@ -120,7 +122,7 @@ function BarList({
             </div>
             <div className="bar-value">
               {valueFormatter(value)}
-              {percentValue !== null && percentValue > 0 ? ` (${percentValue}%)` : ''}
+              {percentValue !== null && percentValue > 0 ? ` (${formatNumber(percentValue)}%)` : ''}
             </div>
           </div>
         );
@@ -153,6 +155,7 @@ function MiniBars({
 
         return (
           <div className="mini-bar" key={`${label}-${value}`}>
+            <div className="mini-bar-value">{formatNumber(value)}</div>
             <div className="mini-bar-fill" style={{ height }} />
             <div className="mini-bar-label">{label}</div>
           </div>
@@ -160,6 +163,13 @@ function MiniBars({
       })}
     </div>
   );
+}
+
+/** Os anos do mais antigo ao mais novo; a compra sem ano de uso (nulo no servidor) vai no fim, com nome. */
+function porAnoDeUso(data: ComprasDashboardData['por_ano']): ComprasDashboardData['por_ano'] {
+  return [...data]
+    .sort((a, b) => (toNumber(a['ano_uso']) || Infinity) - (toNumber(b['ano_uso']) || Infinity))
+    .map((item) => ({ ...item, ano_uso: item['ano_uso'] || 'Sem ano' }));
 }
 
 const percentColorScale = (percent: number): string => {
@@ -188,6 +198,7 @@ function PercentLegend(): JSX.Element {
 }
 
 export default function ComprasDashboardPage(): JSX.Element {
+  const telas = Grid.useBreakpoint();
   const veDashboard = useAcesso().caps.canViewComprasDashboard;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -205,7 +216,11 @@ export default function ComprasDashboardPage(): JSX.Element {
     tipo_compra: undefined as string | undefined,
   });
 
+  // Os filtros ficam na tela durante a carga: só a resposta da última escolha vale.
+  const ultimaCarga = useRef(0);
+
   const loadDashboard = useCallback(async () => {
+    const carga = ++ultimaCarga.current;
     setLoading(true);
     setError(null);
 
@@ -223,13 +238,16 @@ export default function ComprasDashboardPage(): JSX.Element {
         veDashboard ? getComprasDashboard(dashboardParams) : Promise.resolve(null),
         getComprasPendencias(dashboardParams),
       ]);
+      if (carga !== ultimaCarga.current) return;
       setData(dashboardResponse);
       setPendencias(pendenciasResponse);
     } catch (err) {
+      if (carga !== ultimaCarga.current) return;
       setError((err as Error).message || (veDashboard ? 'Erro ao carregar dashboard' : 'Erro ao carregar pendências'));
+      setData(null);
       setPendencias(null);
     } finally {
-      setLoading(false);
+      if (carga === ultimaCarga.current) setLoading(false);
     }
   }, [filters, veDashboard]);
 
@@ -329,10 +347,14 @@ export default function ComprasDashboardPage(): JSX.Element {
       dataIndex: 'municipio',
       key: 'municipio',
       render: (value: string, record) => (
-        <Space>
-          <Tag color="gold">{record.uf}</Tag>
-          <Text strong>{value}</Text>
-        </Space>
+        <>
+          <Space>
+            <Tag color="gold">{record.uf}</Tag>
+            <Text strong>{value}</Text>
+          </Space>
+          {/* A linha é do par: sem a coluna Projeto (abaixo de md), o projeto vai embaixo do município. */}
+          {!telas.md && <Text type="secondary" className="block">{record.projeto}</Text>}
+        </>
       ),
     },
     {
@@ -375,14 +397,14 @@ export default function ComprasDashboardPage(): JSX.Element {
     if (!pendencias || pendencias.pendentes.length === 0) return;
 
     const header = [
-      'municipio_id',
-      'municipio',
-      'uf',
-      'projeto_id',
-      'projeto',
-      'total_itens',
-      'total_compras',
-      'ultima_compra',
+      'ID do município',
+      'Município',
+      'UF',
+      'ID do projeto',
+      'Projeto',
+      'Itens',
+      'Compras',
+      'Última compra',
     ];
 
     // Sanitiza contra formula injection e aplica quoting RFC-4180 (SEC-007).
@@ -400,7 +422,8 @@ export default function ComprasDashboardPage(): JSX.Element {
     );
 
     const csv = `${buildCsvRow(header, ';')}\n${lines.join('\n')}`;
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    // A marca UTF-8 no começo: sem ela, o Excel quebra os acentos.
+    const blob = new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8;' });
     const url = window.URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -414,45 +437,11 @@ export default function ComprasDashboardPage(): JSX.Element {
     window.URL.revokeObjectURL(url);
   };
 
-  if (loading) {
-    return (
-      <div className="p-6 flex justify-center items-center min-h-96">
-        <Spin size="large" tip={veDashboard ? 'Carregando dashboard...' : 'Carregando pendências...'} />
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="p-6">
-        <Alert
-          message={veDashboard ? 'Erro ao carregar dashboard' : 'Erro ao carregar pendências'}
-          description={error}
-          type="error"
-          showIcon
-          action={(
-            <Button size="small" onClick={loadDashboard} icon={<ReloadOutlined />}>
-              Tentar novamente
-            </Button>
-          )}
-        />
-      </div>
-    );
-  }
-
-  if (veDashboard && !data) {
-    return (
-      <div className="p-6">
-        <Empty description="Nenhum dado disponível" />
-      </div>
-    );
-  }
-
   return (
     <section className="compras-dashboard p-6" aria-labelledby="compras-dashboard-title">
       <header className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <Title level={2} id="compras-dashboard-title" className="dashboard-title">
+          <Title level={2} id="compras-dashboard-title">
             {veDashboard ? 'Dashboard de Compras' : 'Pendências de compras'}
           </Title>
           <Text type="secondary">
@@ -529,6 +518,29 @@ export default function ComprasDashboardPage(): JSX.Element {
         </Row>
       </Card>
 
+      {error ? (
+        <Alert
+          message={veDashboard ? 'Erro ao carregar dashboard' : 'Erro ao carregar pendências'}
+          description={error}
+          type="error"
+          showIcon
+          action={(
+            <Button size="small" onClick={loadDashboard} icon={<ReloadOutlined />}>
+              Tentar novamente
+            </Button>
+          )}
+        />
+      ) : (
+      <Spin
+        size="large"
+        spinning={loading}
+        tip={veDashboard ? 'Carregando dashboard...' : 'Carregando pendências...'}
+      >
+      {!pendencias ? (
+        // Primeira carga (ou a que vem depois de um erro): só o espaço do carregando.
+        <div className="min-h-96" />
+      ) : (
+      <>
       {data && (
         <Row gutter={[16, 16]} className="mb-6">
           <Col xs={24} sm={12} md={8} xxl={4}>
@@ -539,7 +551,7 @@ export default function ComprasDashboardPage(): JSX.Element {
                   <div className="kpi-value">{formatNumber(data.kpis.municipios_atendidos)}</div>
                   {data.kpis.total_municipios_referencia ? (
                     <div className="kpi-subtitle">
-                      de {formatNumber(data.kpis.total_municipios_referencia)} ({data.kpis.cobertura_percentual}%)
+                      de {formatNumber(data.kpis.total_municipios_referencia)} ({formatNumber(data.kpis.cobertura_percentual)}%)
                     </div>
                   ) : null}
                 </div>
@@ -607,31 +619,32 @@ export default function ComprasDashboardPage(): JSX.Element {
           <Button
             icon={<DownloadOutlined />}
             onClick={handleExportPendenciasCsv}
-            disabled={!pendencias || pendencias.pendentes.length === 0}
+            disabled={loading || pendencias.pendentes.length === 0}
           >
             Exportar CSV
           </Button>
         )}
       >
-        {pendencias ? (
-          <Space direction="vertical" size={12} style={{ width: '100%' }}>
-            <Text type="secondary">
-              {formatNumber(pendencias.total_com_compra)} com compra · {formatNumber(pendencias.total_com_evento)} com
-              evento · <Text strong>{formatNumber(pendencias.total_pendentes)} pendentes</Text>
-              {' '}({pendencias.percentual_pendentes}%)
-            </Text>
-            <ResponsiveTable<CompraPendenteItem>
-              dataSource={pendencias.pendentes}
-              columns={pendenciasColumns}
-              nomeDaLinha={(item) => `${item.municipio} - ${item.uf} · ${item.projeto}`}
-              rowKey={(record) => `${record.municipio_id}-${record.projeto_id}`}
-              pagination={{ pageSize: 10, showSizeChanger: false }}
-              locale={{ emptyText: 'Sem pendências para os filtros selecionados' }}
-            />
-          </Space>
-        ) : (
-          <Empty description="Sem dados de pendências" />
-        )}
+        <Space direction="vertical" size={12} style={{ width: '100%' }}>
+          <Text type="secondary">
+            {contagem(
+              pendencias.total_com_compra,
+              'par de município e projeto com compra',
+              'pares de município e projeto com compra',
+            )}
+            {' · '}{formatNumber(pendencias.total_com_evento)} com evento ·{' '}
+            <Text strong>{contagem(pendencias.total_pendentes, 'pendente', 'pendentes')}</Text>
+            {' '}({formatNumber(pendencias.percentual_pendentes)}%)
+          </Text>
+          <ResponsiveTable<CompraPendenteItem>
+            dataSource={pendencias.pendentes}
+            columns={pendenciasColumns}
+            nomeDaLinha={(item) => `${item.municipio} - ${item.uf} · ${item.projeto}`}
+            rowKey={(record) => `${record.municipio_id}-${record.projeto_id}`}
+            pagination={{ pageSize: 10, showSizeChanger: false }}
+            locale={{ emptyText: 'Sem pendências para os filtros selecionados' }}
+          />
+        </Space>
       </Card>
 
       {data && (
@@ -697,7 +710,7 @@ export default function ComprasDashboardPage(): JSX.Element {
                   <span className="chart-title">Compras por Ano de Uso</span>
                 </Space>
               )}>
-                <MiniBars data={data.por_ano} labelKey="ano_uso" valueKey="quantidade" />
+                <MiniBars data={porAnoDeUso(data.por_ano)} labelKey="ano_uso" valueKey="quantidade" />
                 <div className="legend-line mt-4">
                   <span className="legend-dot" />
                   <span>Distribuição anual do volume comprado</span>
@@ -721,7 +734,7 @@ export default function ComprasDashboardPage(): JSX.Element {
                   color="linear-gradient(90deg, #20c997, #12b886)"
                   colorScale={percentColorScale}
                   emptyLabel="Sem dados de frequência"
-                  valueFormatter={(value) => `${formatNumber(value)} compras`}
+                  valueFormatter={(value) => contagem(value, 'compra', 'compras')}
                 />
                 <PercentLegend />
               </Card>
@@ -744,6 +757,10 @@ export default function ComprasDashboardPage(): JSX.Element {
             </Col>
           </Row>
         </>
+      )}
+      </>
+      )}
+      </Spin>
       )}
     </section>
   );

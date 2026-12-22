@@ -236,7 +236,7 @@ function travaDaEdicao(s: Solicitacao): { titulo: string; texto: string; publica
   return null;
 }
 
-/** De onde a pessoa veio (Meus Eventos manda o endereço com o filtro e a página); aberta direto, Meus Eventos. */
+/** De onde a pessoa veio (Meus Eventos e Aprovações mandam o endereço com o filtro e a página); aberta direto, Meus Eventos. */
 function origemDaEdicao(estado: unknown): string {
   const origem = (estado as { voltarPara?: unknown } | null)?.voltarPara;
   return typeof origem === 'string' ? origem : '/solicitacoes/meus-eventos';
@@ -954,7 +954,7 @@ export default function EditSolicitacaoPage(): JSX.Element {
           subTitle={error}
           extra={[
             <Button key="back" onClick={() => navigate(voltarPara)}>
-              Voltar para Meus Eventos
+              Voltar
             </Button>,
           ]}
         />

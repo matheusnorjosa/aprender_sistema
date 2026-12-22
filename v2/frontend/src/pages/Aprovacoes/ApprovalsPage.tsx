@@ -25,6 +25,8 @@
  *   superusuários. Nenhum grupo aprova.
  * - PA-02 (segregação): a própria solicitação sai sem checkbox e sem Aprovar/Reprovar,
  *   com a Tag "Sua solicitação" — outra pessoa aprovadora decide (superusuário pode).
+ * - "Editar" na pendente só para o DAT e o superusuário (Matheus, 22/12/2026), com o aviso de que quem edita não
+ *   decide. A gerente da Superintendência segue sem: quem corrige é quem pediu (17/12/2026).
  * - Conformidade ISO 9241-110: Controle explícito (usuário vê apenas ações permitidas)
  */
 
@@ -56,8 +58,9 @@ import {
   MailOutlined,
   VideoCameraOutlined,
 } from '@ant-design/icons';
-import { CheckOutlined, CloseOutlined, EyeOutlined } from '@ant-design/icons';
+import { CheckOutlined, CloseOutlined, EditOutlined, EyeOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
+import { useNavigate, useSearchParams } from 'react-router';
 
 import {
   listSolicitacoes,
@@ -192,10 +195,24 @@ function textoDoVazio(status: string, busca: string): string {
   return 'Nenhuma solicitação aguardando aprovação.';
 }
 
+/** A busca, a página e o tamanho com que a edição devolve a pessoa à lista; valor inválido cai no padrão. */
+function lerEndereco(parametros: URLSearchParams): { q: string; pagina: number; porPagina: number } {
+  const pagina = Number(parametros.get('pagina'));
+  const porPagina = Number(parametros.get('por_pagina'));
+  return {
+    q: parametros.get('q') ?? '',
+    pagina: Number.isInteger(pagina) && pagina > 0 ? pagina : 1,
+    porPagina: PAGE_SIZE_OPTIONS.includes(porPagina) ? porPagina : DEFAULT_PAGE_SIZE,
+  };
+}
+
 /** Quantos eventos a confirmação do lote lista pelo nome; o resto vai na contagem. */
 const EVENTOS_NA_CONFIRMACAO = 10;
 
 export default function ApprovalsPage(): JSX.Element {
+  const navigate = useNavigate();
+  const [parametros] = useSearchParams();
+  const [inicial] = useState(() => lerEndereco(parametros));
   const [loading, setLoading] = useState<boolean>(false);
   const [rows, setRows] = useState<Solicitacao[]>([]);
   const [total, setTotal] = useState<number>(0);
@@ -205,12 +222,12 @@ export default function ApprovalsPage(): JSX.Element {
   const [erroCarga, setErroCarga] = useState<string | null>(null);
 
   const [statusFilter, setStatusFilter] = useState<SolicitacaoStatus | (string & {})>('pendente');
-  const [searchTerm, setSearchTerm] = useState<string>('');
+  const [searchTerm, setSearchTerm] = useState<string>(inicial.q);
   // DEF-01: o que vai ao servidor. Segue o que se digita 350 ms depois da última tecla (uma consulta por busca,
   // não por tecla); o Enter aplica na hora.
-  const [busca, setBusca] = useState<string>('');
-  const [page, setPage] = useState<number>(1);
-  const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
+  const [busca, setBusca] = useState<string>(inicial.q);
+  const [page, setPage] = useState<number>(inicial.pagina);
+  const [pageSize, setPageSize] = useState<number>(inicial.porPagina);
 
   const [previewVisible, setPreviewVisible] = useState<boolean>(false);
   const [previewData, setPreviewData] = useState<PreviewDataType | null>(null);
@@ -218,7 +235,10 @@ export default function ApprovalsPage(): JSX.Element {
   // PA-06: permissão de aprovar (policy `access_solicitation_approvals`), do acesso da sessão:
   // a mesma policy que abriu a rota. Uma 2ª busca aqui podia falhar sozinha e sumir com os
   // botões sem aviso (achado do item 36, 19/10/2026).
-  const canApprove = useAcesso().caps.canAccessApprovals;
+  const { caps, ehSuperusuario: souSuperusuario } = useAcesso();
+  const canApprove = caps.canAccessApprovals;
+  // O DAT (e o superusuário) salva o evento de qualquer pessoa; a gerente da Superintendência e o Controle não têm.
+  const podeEditar = caps.canManageAdminRegistries;
   // PA-02 (segregação): usuário logado, para reconhecer a própria solicitação
   const [me, setMe] = useState<CurrentUser | null>(null);
 
@@ -390,6 +410,41 @@ export default function ApprovalsPage(): JSX.Element {
       okText: 'Entendi',
     });
   }, []);
+
+  // PA-02: quem muda campo material não decide mais. O aviso sai só para quem ainda decide esta linha.
+  const handleEditar = useCallback((row: Solicitacao): void => {
+    const endereco = new URLSearchParams();
+    if (busca) endereco.set('q', busca);
+    if (page > 1) endereco.set('pagina', String(page));
+    if (pageSize !== DEFAULT_PAGE_SIZE) endereco.set('por_pagina', String(pageSize));
+    const query = endereco.toString();
+    const abrir = (): void => {
+      void navigate(`/solicitacoes/${row.id}/editar`, {
+        state: { voltarPara: `/solicitacoes/aprovacoes${query ? `?${query}` : ''}` },
+      });
+    };
+    if (souSuperusuario || impedimento(row) !== null) {
+      abrir();
+      return;
+    }
+    Modal.confirm({
+      title: 'Editar pode impedir você de decidir',
+      content: (
+        <>
+          <Paragraph>{rotuloDoEvento(row)}</Paragraph>
+          <Paragraph>
+            Se mudar data, horário, município, projeto, formadores, coordenadores ou se o responsável acompanha, você não
+            poderá mais aprovar nem reprovar este evento: outra pessoa aprovadora decide.
+          </Paragraph>
+          <Paragraph className="mb-0">Mudar só as observações não impede.</Paragraph>
+        </>
+      ),
+      okText: 'Editar mesmo assim',
+      cancelText: 'Cancelar',
+      autoFocusButton: 'cancel',
+      onOk: abrir,
+    });
+  }, [busca, page, pageSize, navigate, souSuperusuario, impedimento]);
 
   // A decisão não se desfaz: a confirmação cita o evento e abre com o foco no Cancelar.
   const handleApprove = useCallback((row: Solicitacao): void => {
@@ -789,7 +844,7 @@ export default function ApprovalsPage(): JSX.Element {
     {
       title: 'Ações',
       key: 'actions',
-      width: larguraAcoesLinha(3, acoesCompactas),
+      width: larguraAcoesLinha(podeEditar ? 4 : 3, acoesCompactas),
       render: (_, record) => {
         const acoes: AcaoDaLinha[] = [
           { chave: 'ver', rotulo: 'Ver prévia do evento', icone: <EyeOutlined />, onClick: () => void handlePreview(record.id) },
@@ -801,10 +856,13 @@ export default function ApprovalsPage(): JSX.Element {
             { chave: 'reprovar', rotulo: 'Reprovar', icone: <CloseOutlined />, onClick: () => handleReject(record), perigo: true },
           );
         }
+        if (record.status === 'pendente' && podeEditar) {
+          acoes.push({ chave: 'editar', rotulo: 'Editar', icone: <EditOutlined />, onClick: () => handleEditar(record) });
+        }
         return <AcoesLinha acoes={acoes} alvo={rotuloDoEvento(record)} compacto={acoesCompactas} />;
       },
     },
-  ], [handlePreview, handleApprove, handleReject, verMotivoAnterior, canApprove, impedimento, acoesCompactas]);
+  ], [handlePreview, handleApprove, handleReject, handleEditar, verMotivoAnterior, canApprove, podeEditar, impedimento, acoesCompactas]);
 
   return (
     <section className="p-3 sm:p-6" aria-labelledby="aprovacoes-title">

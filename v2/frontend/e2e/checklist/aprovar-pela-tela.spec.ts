@@ -109,3 +109,58 @@ test('aprovar pela tela: "Aprovar" na linha e a confirmação deixam o evento SU
     await coord.dispose();
   }
 });
+
+/**
+ * "Editar" na pendente (Matheus, 22/12/2026): o DAT lê o aviso (o diálogo de verdade: no jsdom ele não monta), edita,
+ * volta para Aprovações e deixa de decidir. A aprovadora da Superintendência não tem Editar.
+ */
+test('editar pela tela de Aprovações: o DAT lê o aviso, volta para a lista e deixa de decidir', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  test.setTimeout(60_000);
+  const coord = await playwright.request.newContext({ baseURL });
+  let id: number | undefined;
+  try {
+    const login = await coord.post('/api/auth/login/', {
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': await csrf(coord) },
+      data: { username: PERFIS.coordenador, password: SENHA_PERFIS },
+    });
+    expect(login.ok(), `login do coordenador falhou (${login.status()})`).toBeTruthy();
+    id = await criarPendenteSuper(coord);
+    const linha = page.locator(`tr[data-row-key="${id}"]`);
+
+    await entrar(page, 'aprovador', 1280);
+    await page.goto('/solicitacoes/aprovacoes');
+    await expect(linha.getByRole('button', { name: /^Aprovar/ })).toBeVisible({ timeout: 15_000 });
+    await expect(linha.getByRole('button', { name: /^(Mais ações|Editar)/ })).toHaveCount(0);
+
+    await entrar(page, 'dat', 1280);
+    await page.goto('/solicitacoes/aprovacoes');
+    await linha.getByRole('button', { name: /^Mais ações/ }).click();
+    await page.getByRole('menuitem', { name: 'Editar' }).click();
+    const aviso = page.getByRole('dialog', { name: 'Editar pode impedir você de decidir' });
+    await expect(aviso.getByRole('button', { name: 'Cancelar' })).toBeFocused();
+    await aviso.getByRole('button', { name: 'Editar mesmo assim' }).click();
+    await expect(page.getByRole('heading', { name: `Editar Solicitação #${id}` })).toBeVisible();
+    await page.getByRole('button', { name: /Voltar$/ }).click();
+    await expect(page).toHaveURL(/\/solicitacoes\/aprovacoes$/);
+
+    // Muda um campo material (o fim) pela API da edição: o DAT deixa de decidir e o aviso não tem mais o que dizer.
+    const evento = (await (await page.request.get(`/api/solicitacoes/${id}/`)).json()) as { fim: string };
+    const salvou = await page.request.patch(`/api/solicitacoes/${id}/`, {
+      headers: { 'X-CSRFToken': await csrf(page.request) },
+      data: { fim: new Date(Date.parse(evento.fim) - 30 * 60 * 1000).toISOString() },
+    });
+    expect(salvou.ok(), `PATCH do DAT falhou (${salvou.status()})`).toBeTruthy();
+    await page.reload();
+    await expect(linha.getByText('Você editou esta solicitação')).toBeVisible({ timeout: 15_000 });
+    await expect(linha.getByRole('button', { name: /^Aprovar/ })).toHaveCount(0);
+    await linha.getByRole('button', { name: /^Editar/ }).click();
+    await expect(page.getByRole('heading', { name: `Editar Solicitação #${id}` })).toBeVisible();
+  } finally {
+    if (id !== undefined) await coord.delete(`/api/solicitacoes/${id}/`, { headers: { 'X-CSRFToken': await csrf(coord) } });
+    await coord.dispose();
+  }
+});

@@ -14,7 +14,8 @@ from rest_framework import serializers
 
 class HomeStatsResponseSerializer(serializers.Serializer):
     pending_approvals = serializers.IntegerField(allow_null=True)
-    upcoming_events = serializers.IntegerField()
+    upcoming_events = serializers.IntegerField(allow_null=True)
+    upcoming_events_escopo = serializers.ChoiceField(choices=["organizacao", "gerencias", "proprios"], allow_null=True)
     my_requests = serializers.IntegerField(allow_null=True)
 
 

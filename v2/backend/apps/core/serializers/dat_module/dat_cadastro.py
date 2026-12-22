@@ -80,6 +80,7 @@ class DATCadastroListSerializer(serializers.ModelSerializer["DATCadastro"]):
     """List serializer for DATCadastro (table view)."""
 
     municipio_nome = serializers.CharField(source="municipio.nome", read_only=True)
+    uf = serializers.CharField(source="municipio.uf", read_only=True)
     projeto_geral_nome = serializers.CharField(source="projeto_geral.nome", read_only=True)
     progresso = serializers.IntegerField(read_only=True)
 
@@ -88,16 +89,25 @@ class DATCadastroListSerializer(serializers.ModelSerializer["DATCadastro"]):
         fields = [
             "id",
             "municipio_nome",
+            "uf",
+            "ano",
             "projeto_geral_nome",
             "plataforma",
             # Quick status view
             "status_criacao_curso",
+            "data_criacao_curso",
             "status_chaves",
+            "data_chaves",
             "status_instrucoes",
+            "data_instrucoes",
             "status_envio",
+            "data_envio",
             "status_recebidos",
+            "quantidade_recebidos",
             "status_validados",
+            "quantidade_validados",
             "status_importados",
+            "quantidade_importados",
             "progresso",
             "ativo",
         ]

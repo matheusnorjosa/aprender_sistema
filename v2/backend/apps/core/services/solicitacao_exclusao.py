@@ -116,15 +116,16 @@ def motivo_por_decisao(sol: Any, *, ja_decidida: bool, so_reprovada_antes: bool 
     return None
 
 
+def e_so_reprovada_antes(sol: Any, ja_decidida: bool) -> bool:
+    """`ids_so_reprovadas_antes` para uma linha. Só vale para a decidida que voltou a `pendente`: é o que muda o texto."""
+    return ja_decidida and sol.status == "pendente" and sol.pk in ids_so_reprovadas_antes([sol.pk])
+
+
 def motivo_da_decisao_agora(sol: Any) -> str | None:
     """`motivo_por_decisao` com a decisão lida do banco neste instante. Chamar com a linha já TRAVADA
     (`select_for_update`): uma aprovação ou reprovação que commitou depois da checagem sem trava aparece aqui."""
     ja_decidida = sol.pk in ids_ja_decididas([sol.pk])
-    return motivo_por_decisao(
-        sol,
-        ja_decidida=ja_decidida,
-        so_reprovada_antes=ja_decidida and sol.status == "pendente" and sol.pk in ids_so_reprovadas_antes([sol.pk]),
-    )
+    return motivo_por_decisao(sol, ja_decidida=ja_decidida, so_reprovada_antes=e_so_reprovada_antes(sol, ja_decidida))
 
 
 def motivo_que_impede_excluir(

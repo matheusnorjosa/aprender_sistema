@@ -66,9 +66,9 @@ from .services.solicitacao_approval import (
 from .services.solicitacao_availability import GuardResult, resumo_das_confirmacoes
 from .services.solicitacao_create import resolve_initial_status
 from .services.solicitacao_exclusao import (
+    e_so_reprovada_antes,
     esta_no_google,
     ids_ja_decididas,
-    ids_so_reprovadas_antes,
     motivo_da_decisao_agora,
     motivo_que_impede_excluir,
     tem_decisao_humana,
@@ -1590,9 +1590,7 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
             instance,
             ja_decidida=ja_decidida,
             pode_tirar_do_google=no_google and can_publish_solicitacao(self.request.user, instance),
-            so_reprovada_antes=ja_decidida
-            and instance.status == Solicitacao.Status.PENDENTE
-            and instance.pk in ids_so_reprovadas_antes([instance.pk]),
+            so_reprovada_antes=e_so_reprovada_antes(instance, ja_decidida),
         )
         if motivo:
             raise ValidationError({"detail": motivo})
@@ -1621,26 +1619,6 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
             elif resultado == "ja_saiu":
                 aviso = _AVISO_EVENTO_JA_SAIU_DO_GOOGLE
 
-        # Capturar dados antes da exclusão para o AuditLog
-        solicitacao_data = {
-            "id": instance.id,
-            "municipio_id": instance.municipio_id,
-            "municipio_nome": instance.municipio.nome if instance.municipio else None,
-            "projeto_id": instance.projeto_id,
-            "projeto_nome": instance.projeto.nome if instance.projeto else None,
-            "projeto_2_id": instance.projeto_2_id,
-            "projeto_2_nome": instance.projeto_2.nome if instance.projeto_2 else None,
-            "projeto_3_id": instance.projeto_3_id,
-            "projeto_3_nome": instance.projeto_3.nome if instance.projeto_3 else None,
-            "gerencia_id": instance.gerencia_id,
-            "tipo_evento_id": instance.tipo_evento_id,
-            "inicio": instance.inicio.isoformat() if instance.inicio else None,
-            "fim": instance.fim.isoformat() if instance.fim else None,
-            "status": instance.status,
-            # Virada: a carga da planilha não recria o evento que a tela apagou (lê este retrato).
-            "external_hash": instance.external_hash,
-        }
-
         client_ip = get_client_ip(self.request)
 
         # AuditLog + delete no MESMO atomic(): se o delete falhar, o AuditLog(DELETE)
@@ -1654,7 +1632,12 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
             # alguém publicou e cancelou depois da checagem: o título pode estar sem a marca, então recusa.
             # Depois do remover, PENDING só pode ser um Cancelar concorrente, que acharia o título já marcado.
             # Desvincular antes daria a janela em que um Publicar adotaria o `asv2{id}` e tiraria a marca.
-            atual = Solicitacao.objects.select_for_update().filter(pk=instance.pk).first()
+            atual = (
+                Solicitacao.objects.select_related("municipio", "projeto", "projeto_2", "projeto_3")
+                .select_for_update(of=("self",))
+                .filter(pk=instance.pk)
+                .first()
+            )
             if atual is None:
                 # Outro Excluir apagou a linha desde a checagem: nada a apagar e nada a auditar de novo (C-3).
                 return aviso
@@ -1674,6 +1657,26 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
                         "reenviou agora). Nada foi excluído: recarregue a lista e tente de novo."
                     }
                 )
+
+            # Retrato para o AuditLog, lido da linha TRAVADA: o `instance` é de antes da trava e pode estar velho (C-4)
+            solicitacao_data = {
+                "id": atual.id,
+                "municipio_id": atual.municipio_id,
+                "municipio_nome": atual.municipio.nome if atual.municipio else None,
+                "projeto_id": atual.projeto_id,
+                "projeto_nome": atual.projeto.nome if atual.projeto else None,
+                "projeto_2_id": atual.projeto_2_id,
+                "projeto_2_nome": atual.projeto_2.nome if atual.projeto_2 else None,
+                "projeto_3_id": atual.projeto_3_id,
+                "projeto_3_nome": atual.projeto_3.nome if atual.projeto_3 else None,
+                "gerencia_id": atual.gerencia_id,
+                "tipo_evento_id": atual.tipo_evento_id,
+                "inicio": atual.inicio.isoformat() if atual.inicio else None,
+                "fim": atual.fim.isoformat() if atual.fim else None,
+                "status": atual.status,
+                # Virada: a carga da planilha não recria o evento que a tela apagou (lê este retrato).
+                "external_hash": atual.external_hash,
+            }
 
             # Registrar exclusão no AuditLog ANTES de deletar
             AuditLog.objects.create(

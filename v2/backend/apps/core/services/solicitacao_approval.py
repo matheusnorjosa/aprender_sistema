@@ -35,6 +35,7 @@ from apps.core.services.solicitacao_availability import (
     enforce_solicitacao_availability,
     resumo_das_confirmacoes,
 )
+from apps.core.services.solicitacao_trava import travar_solicitacao
 from apps.core.utils.cache_utils import invalidate_availability_cache
 from apps.core.utils.net import get_client_ip
 
@@ -615,7 +616,7 @@ def approve_solicitacao(
     """
     client_ip = get_client_ip(request)
     with transaction.atomic():
-        solicitacao = Solicitacao.objects.select_for_update().get(pk=solicitacao.pk)
+        solicitacao = travar_solicitacao(solicitacao.pk)
         marcas = _bloquear_decisao_impedida(solicitacao, user, "aprovar")
         autoridade = _autoridade_no_escopo(solicitacao, user, "aprovar")
         if solicitacao.status != "pendente":
@@ -701,7 +702,7 @@ def reject_solicitacao(
     justificativa = exigir_justificativa(justificativa)
     client_ip = get_client_ip(request)
     with transaction.atomic():
-        solicitacao = Solicitacao.objects.select_for_update().get(pk=solicitacao.pk)
+        solicitacao = travar_solicitacao(solicitacao.pk)
         marcas = _bloquear_decisao_impedida(solicitacao, user, "reprovar")
         autoridade = _autoridade_no_escopo(solicitacao, user, "reprovar")
         if solicitacao.status != "pendente":

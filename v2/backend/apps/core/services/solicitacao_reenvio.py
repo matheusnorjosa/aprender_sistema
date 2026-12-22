@@ -24,6 +24,7 @@ from apps.core.services.db_retry import retry_on_deadlock
 from apps.core.services.solicitacao_approval import ApprovalResult
 from apps.core.services.solicitacao_availability import enforce_solicitacao_availability, resumo_das_confirmacoes
 from apps.core.services.solicitacao_exclusao import Q_DECISAO_HUMANA
+from apps.core.services.solicitacao_trava import travar_solicitacao
 from apps.core.utils.net import get_client_ip
 
 logger = logging.getLogger(__name__)
@@ -157,7 +158,7 @@ def reenviar_solicitacao(
     """
     client_ip = get_client_ip(request)
     with transaction.atomic():
-        solicitacao = Solicitacao.objects.select_for_update().get(pk=solicitacao.pk)
+        solicitacao = travar_solicitacao(solicitacao.pk)
         if not e_de_quem_criou_ou_responde(user, solicitacao):
             raise APIError(code=REENVIO_SO_DE_QUEM_CRIOU_CODE, message=MSG_REPROVADA_SO_DE_QUEM_CRIOU, status_code=403)
         if solicitacao.status != Solicitacao.Status.REPROVADO or solicitacao.pk not in reprovadas_por_pessoa(

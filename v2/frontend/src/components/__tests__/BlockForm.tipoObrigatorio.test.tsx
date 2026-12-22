@@ -41,8 +41,10 @@ describe('BlockForm: mensagens de validação das datas aparecem', () => {
 
     await user.click(screen.getByRole('button', { name: 'Criar Bloqueio' }));
 
+    // Cada campo do Form mostra o erro depois de um setTimeout próprio (AntD, useDebounce): esperar um
+    // não garante o outro.
     expect(await screen.findByText('Informe a data/hora de início!')).toBeInTheDocument();
-    expect(screen.getByText('Informe a data/hora de fim!')).toBeInTheDocument();
+    expect(await screen.findByText('Informe a data/hora de fim!')).toBeInTheDocument();
     expect(screen.getByText(/Total: dias inteiros fora .* Parcial: só uma parte do dia/)).toBeInTheDocument();
     expect(screen.queryByText(/Selecione a data e hora de/)).not.toBeInTheDocument();
     expect(onSubmit).not.toHaveBeenCalled();

@@ -13,8 +13,8 @@ from typing import Any, cast
 
 from rest_framework import serializers  # type: ignore[attr-defined]
 
-from apps.core.models import AcaoDAT, Deslocamento, EquipeGerencia, Usuario
-from apps.core.rbac.policies import gerencias_que_delegam_deslocamento, user_delega_deslocamento_de_qualquer_um
+from apps.core.models import AcaoDAT, Deslocamento, Usuario
+from apps.core.rbac.policies import user_delega_deslocamento_de_qualquer_um, vinculos_alvo_deslocamento
 
 
 class AcaoDATSerializer(serializers.ModelSerializer):
@@ -141,24 +141,16 @@ class DeslocamentoSerializer(serializers.ModelSerializer):
         return alvos is None or obj.usuario_id in alvos
 
     def _alvos_que_delega(self, user: Any) -> set[int] | None:
-        """Ids dos formadores que `user` delega (None = qualquer um), calculado uma vez por requisição.
+        """Ids de quem `user` delega (None = qualquer um), calculado uma vez por requisição.
 
         Na lista, o `child` do ListSerializer é uma instância só: o cache no `self` vale para a página toda.
         """
         if not hasattr(self, "_cache_alvos_que_delega"):
-            if user_delega_deslocamento_de_qualquer_um(user):
-                alvos: set[int] | None = None
-            else:
-                gerencias = gerencias_que_delegam_deslocamento(user)
-                alvos = (
-                    set(
-                        EquipeGerencia.vigentes_em()
-                        .filter(papel="FORMADOR", gerencia_id__in=gerencias, gerencia__ativo=True)
-                        .values_list("usuario_id", flat=True)
-                    )
-                    if gerencias
-                    else set()
-                )
+            alvos: set[int] | None = (
+                None
+                if user_delega_deslocamento_de_qualquer_um(user)
+                else set(vinculos_alvo_deslocamento(user).values_list("usuario_id", flat=True))
+            )
             self._cache_alvos_que_delega = alvos
         return self._cache_alvos_que_delega
 

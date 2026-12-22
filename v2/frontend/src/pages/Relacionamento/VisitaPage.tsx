@@ -35,9 +35,9 @@ import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../
 import { useAcesso } from '../../contexts/AcessoContext';
 import type { ID } from '../../types';
 import { mensagemDoErro } from '../AdminDAT/usuario_form_helpers';
-import { dataBr, hojeFortaleza, useCarga } from './comum';
+import { dataBr, dataDaVisita, hojeFortaleza, useCarga } from './comum';
 import FormularioVisita from './FormularioVisita';
-import { Cabecalho, Confirmacao, TagDaVisita, TagDoResultado } from './pecas';
+import { AvisoDeSaida, Cabecalho, Confirmacao, TagDaVisita, TagDoResultado, type Volta } from './pecas';
 
 const { Text } = Typography;
 
@@ -273,7 +273,11 @@ function Municipios({ visita, podeEscrever, onMudou }: DaVisita): JSX.Element {
             key={m.municipio}
             className="flex flex-wrap items-center gap-x-3 gap-y-1 border-0 border-b border-solid border-gray-200 py-2"
           >
-            <Link to={`/relacionamento/municipios/${m.municipio}`} className="min-w-0 basis-full break-words underline">
+            <Link
+              to={`/relacionamento/municipios/${m.municipio}`}
+              state={{ voltar: { para: `${LISTA}/${visita.id}`, texto: 'Voltar à visita' } satisfies Volta }}
+              className="min-w-0 basis-full break-words underline"
+            >
               {m.rotulo}
             </Link>
             {aconteceu && (
@@ -460,8 +464,18 @@ function Visitantes({ visita, podeEscrever, onMudou }: DaVisita): JSX.Element {
   );
 }
 
-function Relatorio({ visita, podeEscrever, onMudou }: DaVisita): JSX.Element {
-  const [texto, setTexto] = useState(visita.relatorio);
+function Relatorio({
+  visita,
+  podeEscrever,
+  onMudou,
+  rascunho,
+  onRascunho,
+}: DaVisita & {
+  /** O texto ainda não salvo; `null`: vale o da visita. Fica na página, para não sumir quando "Corrigir dados" abre. */
+  rascunho: string | null;
+  onRascunho: (texto: string | null) => void;
+}): JSX.Element {
+  const texto = rascunho ?? visita.relatorio;
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
@@ -470,7 +484,7 @@ function Relatorio({ visita, podeEscrever, onMudou }: DaVisita): JSX.Element {
     setErro(null);
     try {
       const nova = await atualizarVisita(visita.id, { relatorio: texto.trim() });
-      setTexto(nova.relatorio);
+      onRascunho(null);
       onMudou(nova);
       message.success('Relatório salvo.');
     } catch (error) {
@@ -494,7 +508,7 @@ function Relatorio({ visita, podeEscrever, onMudou }: DaVisita): JSX.Element {
             rows={6}
             maxLength={RELATORIO_MAX}
             value={texto}
-            onChange={(evento) => setTexto(evento.target.value)}
+            onChange={(evento) => onRascunho(evento.target.value)}
           />
           {erro && <Alert type="error" showIcon className="mt-3" message={erro} />}
           <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -531,8 +545,12 @@ export default function VisitaPage(): JSX.Element {
   const { caps } = useAcesso();
   const podeEscrever = caps.canManageDemandasMunicipio;
   const [corrigindo, setCorrigindo] = useState(false);
+  const [rascunho, setRascunho] = useState<{ visita: ID; texto: string } | null>(null);
   // O aviso da Nova visita vem na navegação e sai do histórico: recarregar não o repete.
-  const { pathname, state: estado } = useLocation() as { pathname: string; state: { aviso?: string } | null };
+  const { pathname, state: estado } = useLocation() as {
+    pathname: string;
+    state: { aviso?: string; voltar?: Volta } | null;
+  };
   const navigate = useNavigate();
   const [aviso, setAviso] = useState<string | null>(() => estado?.aviso ?? null);
   const veioAviso = useRef(aviso !== null);
@@ -571,6 +589,10 @@ export default function VisitaPage(): JSX.Element {
     });
   };
 
+  // O rascunho é da visita em que foi escrito: em outra visita, não vale.
+  const relatorioNaoSalvo = visita && rascunho?.visita === visita.id ? rascunho.texto : null;
+  const faltaSalvarRelatorio = relatorioNaoSalvo !== null && relatorioNaoSalvo.trim() !== visita?.relatorio;
+
   const partes = visita && { visita, podeEscrever, onMudou: (nova: VisitaDetalhe) => carga.setDados(nova) };
   const suspensa = visita?.situacao === 'ADIADA' || visita?.situacao === 'CANCELADA';
   const aberta = visita?.situacao === 'EM_PREPARACAO' || suspensa;
@@ -581,8 +603,8 @@ export default function VisitaPage(): JSX.Element {
         <Cabecalho
           id="visita-titulo"
           titulo={visita ? `Visita com ${visita.parceiro}` : 'Visita'}
-          subtitulo={visita ? (visita.data ? `Data da visita: ${dataBr(visita.data)}` : 'Data a combinar') : 'Expedição Aprender'}
-          voltar={{ para: LISTA, texto: 'Voltar às visitas' }}
+          subtitulo={visita ? `Data da visita: ${dataDaVisita(visita, 'a combinar')}` : 'Expedição Aprender'}
+          voltar={estado?.voltar ?? { para: LISTA, texto: 'Voltar às visitas' }}
         >
           {visita && !corrigindo && (
             <>
@@ -627,6 +649,7 @@ export default function VisitaPage(): JSX.Element {
         ) : corrigindo ? (
           <FormularioVisita
             inicial={visita}
+            faltaSalvarFora={faltaSalvarRelatorio}
             textoSalvar="Salvar correção"
             onSalvar={async (dados) => {
               await mudar(dados, 'Visita corrigida.');
@@ -640,6 +663,7 @@ export default function VisitaPage(): JSX.Element {
           />
         ) : (
           <div key={visita.id}>
+            <AvisoDeSaida quando={faltaSalvarRelatorio} />
             <Descriptions
               size="small"
               column={1}
@@ -658,7 +682,11 @@ export default function VisitaPage(): JSX.Element {
               <Municipios {...partes} />
             </div>
             <Visitantes {...partes} />
-            <Relatorio {...partes} />
+            <Relatorio
+              {...partes}
+              rascunho={relatorioNaoSalvo}
+              onRascunho={(texto) => setRascunho(texto === null ? null : { visita: visita.id, texto })}
+            />
           </div>
         )}
       </Card>

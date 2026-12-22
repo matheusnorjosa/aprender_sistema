@@ -15,7 +15,7 @@ import {
 } from '../../api/relacionamento';
 import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../components/ResponsiveTable';
 import { useAcesso } from '../../contexts/AcessoContext';
-import { dataBr, filtrarOpcao, useCarga } from './comum';
+import { dataDaVisita, filtrarOpcao, useCarga } from './comum';
 import { BotaoLink, Cabecalho, TagDaVisita } from './pecas';
 
 const { Text } = Typography;
@@ -70,7 +70,7 @@ export default function ExpedicoesPage(): JSX.Element {
           {compacto && (
             <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
               <TagDaVisita situacao={v.situacao} />
-              <span className="tabular-nums">{v.data ? dataBr(v.data) : 'Data a combinar'}</span>
+              <span className="tabular-nums">{dataDaVisita(v, 'Data a combinar')}</span>
             </div>
           )}
         </>
@@ -84,7 +84,7 @@ export default function ExpedicoesPage(): JSX.Element {
             title: 'Data',
             key: 'data',
             width: 120,
-            render: (_, v) => <span className="tabular-nums">{v.data ? dataBr(v.data) : 'A combinar'}</span>,
+            render: (_, v) => <span className="tabular-nums">{dataDaVisita(v)}</span>,
           },
           { title: 'Situação', key: 'situacao', width: 170, render: (_, v) => <TagDaVisita situacao={v.situacao} /> },
         ] satisfies ColunaResponsiva<Visita>[])),

@@ -9,14 +9,16 @@ import { Link } from 'react-router';
 
 import { getBoletimDasVisitas, type BoletimDasVisitas } from '../../api/relacionamento';
 import { FalhaAoCarregar } from '../../components/FalhaAoCarregar';
-import { dataBr, hojeFortaleza, useCarga } from './comum';
+import { dataBr, hojeFortaleza, plural, useCarga } from './comum';
 import { Cabecalho } from './pecas';
 import './relatorio.css';
 
 const { Title, Text } = Typography;
 
 const ANOS = 5; // o ano corrente e os quatro anteriores
-const CELULA = 'px-2 py-2 [overflow-wrap:anywhere]';
+const CELULA = 'px-2 py-2';
+// No celular as três colunas de número somem: os números vão para baixo do nome da visita.
+const CELULA_DO_NUMERO = `${CELULA} max-sm:hidden`;
 
 const porcento = (n: number | null): string => (n === null ? '—' : `${n}%`);
 
@@ -38,7 +40,7 @@ function Boletim({ b }: { b: BoletimDasVisitas }): JSX.Element {
   ];
   return (
     <>
-      <Title level={4} className="!mb-3">
+      <Title level={2} className="!mb-3 !text-xl">
         Visitas de {b.ano}
       </Title>
       <ul aria-label="Indicadores do ano" className="m-0 mb-6 grid list-none grid-cols-2 gap-3 p-0 lg:grid-cols-4">
@@ -70,8 +72,11 @@ function Boletim({ b }: { b: BoletimDasVisitas }): JSX.Element {
           <caption className="mb-1 text-left text-base font-semibold">Visita por visita</caption>
           <thead>
             <tr className="border-0 border-b-2 border-solid border-gray-300">
-              {['Visita', 'Municípios', 'Fechados', 'Conversão'].map((c) => (
-                <th key={c} scope="col" className={`${CELULA} font-semibold`}>
+              <th scope="col" className={`${CELULA} font-semibold`}>
+                Visita
+              </th>
+              {['Municípios', 'Fechados', 'Conversão'].map((c) => (
+                <th key={c} scope="col" className={`${CELULA_DO_NUMERO} font-semibold`}>
                   {c}
                 </th>
               ))}
@@ -80,17 +85,21 @@ function Boletim({ b }: { b: BoletimDasVisitas }): JSX.Element {
           <tbody>
             {b.visitas.map((v) => (
               <tr key={v.id} className="border-0 border-b border-solid border-gray-200 align-top">
-                <th scope="row" className={`${CELULA} font-normal`}>
+                <th scope="row" className={`${CELULA} font-normal [overflow-wrap:anywhere]`}>
                   <Link to={`/relacionamento/expedicoes/${v.id}`} className="font-semibold underline">
                     {v.parceiro}
                   </Link>
                   <div className="tabular-nums">
                     {dataBr(v.data)} · conta até {dataBr(v.apuracao_ate)}
                   </div>
+                  <div className="tabular-nums sm:hidden">
+                    {plural(v.municipios, 'município', 'municípios')} · {plural(v.fechados, 'fechado', 'fechados')} · conversão{' '}
+                    {porcento(v.conversao)}
+                  </div>
                 </th>
-                <td className={`${CELULA} tabular-nums`}>{v.municipios}</td>
-                <td className={`${CELULA} tabular-nums`}>{v.fechados}</td>
-                <td className={`${CELULA} tabular-nums`}>{porcento(v.conversao)}</td>
+                <td className={`${CELULA_DO_NUMERO} tabular-nums`}>{v.municipios}</td>
+                <td className={`${CELULA_DO_NUMERO} tabular-nums`}>{v.fechados}</td>
+                <td className={`${CELULA_DO_NUMERO} tabular-nums`}>{porcento(v.conversao)}</td>
               </tr>
             ))}
           </tbody>

@@ -98,7 +98,7 @@ def _linha_do_tempo(
         if v.data is not None:
             marcada = "" if ETAPA_VISITA in v.concluidas else " (marcada)"
             itens.append((v.data, "visita", v.pk, f"Visita à Aprender com {v.parceiro}{marcada}"))
-    return [{"data": d, "tipo": t, "titulo": titulo} for d, t, _, titulo in sorted(itens, reverse=True)]
+    return [{"id": pk, "data": d, "tipo": t, "titulo": titulo} for d, t, pk, titulo in sorted(itens, reverse=True)]
 
 
 def historico_do_municipio(municipio: Municipio) -> dict[str, Any]:

@@ -350,6 +350,7 @@ class EventoDoMunicipioSerializer(serializers.ModelSerializer):
 
 
 class ItemDaLinhaDoTempoSerializer(serializers.Serializer):
+    id = serializers.IntegerField()  # da demanda, da visita...: a linha abre o registro
     data = serializers.DateField()
     tipo = serializers.ChoiceField(choices=["demanda", "compra", "formacao", "evento", "visita"])
     titulo = serializers.CharField()

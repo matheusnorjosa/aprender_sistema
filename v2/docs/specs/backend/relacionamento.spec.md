@@ -66,7 +66,7 @@ interna das demandas.
 Não há DELETE nem PUT (405 para quem escreve).
 
 Filtros da lista: `categoria`, `tipo`, `situacao`, `colecao`, `municipio`, `mes` (`AAAA-MM`, pela data do
-contato) e `q` (parte do nome do município ou da descrição, ou o número da demanda; não ignora acento).
+contato), `vencida` (em aberto e com o prazo passado, como o indicador) e `q` (parte do nome do município ou da descrição, ou o número da demanda; não ignora acento).
 
 Campos da demanda: `id`, `municipio` e `municipio_rotulo` ("Município · UF"), `colecao` e `colecao_nome`
 (`ProjetoGeral`), `data_contato`, `canal`, `tipo`, `categoria` e `categoria_nome`, `descricao`, `prazo`,
@@ -161,7 +161,7 @@ formadores), qualquer que seja o número de linhas.
 | `formacoes` | `Formacao` dos planos **ativos** do município: `ano` (do plano), `projeto`, `numero_formacao`, `data_formacao` (nula = não agendada), `status`, `realizada`, `modalidade`, `carga_horaria`, `formador_nome` |
 | `formacoes_por_ano` | `[{ano, previstas, realizadas}]`: como o resumo por projeto do DAT, só conta a formação **com data**; `realizadas` é `realizada=True`, marcada à mão: a carga não a traz, então zero não quer dizer que nada aconteceu |
 | `eventos` | `Solicitacao` **aprovadas** do município, do mais novo ao mais antigo, sem as canceladas na agenda com o Cancelar confirmado (`cancelado_confirmado_q`): `id`, `inicio`, `fim` (com o fuso de Fortaleza, -03:00), `titulo`, `tipo_evento`, `projetos` ("A / B"), `coordenador`, `formadores`, `historico_marcado` |
-| `linha_do_tempo` | `[{data, tipo (demanda, compra, formacao, evento ou visita), titulo}]`, do mais novo ao mais antigo |
+| `linha_do_tempo` | `[{id, data, tipo (demanda, compra, formacao, evento ou visita), titulo}]`, do mais novo ao mais antigo |
 
 - **Dinheiro e carga horária saem como texto** (`"1234.50"`), em `Decimal`; os totais por ano são somados no
   servidor, sobre as linhas lidas, sem `float`.

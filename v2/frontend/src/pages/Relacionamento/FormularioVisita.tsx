@@ -17,6 +17,7 @@ import { FalhaAoCarregar } from '../../components/FalhaAoCarregar';
 import type { ID, MunicipioOption } from '../../types';
 import { errosDosCampos, mensagemDoErro } from '../AdminDAT/usuario_form_helpers';
 import { filtrarOpcao, useCarga } from './comum';
+import { AvisoDeSaida } from './pecas';
 
 interface Valores {
   parceiro: string;
@@ -45,13 +46,22 @@ interface Props {
   /** A visita a corrigir; sem ela, é uma nova. */
   inicial?: VisitaDetalhe;
   textoSalvar: string;
+  /** Há texto não salvo em outra parte da página (o relatório): sair também pergunta. */
+  faltaSalvarFora?: boolean;
   onSalvar: (payload: VisitaPayload) => Promise<void>;
   onCancelar: () => void;
 }
 
-export default function FormularioVisita({ inicial, textoSalvar, onSalvar, onCancelar }: Props): JSX.Element {
+export default function FormularioVisita({
+  inicial,
+  textoSalvar,
+  faltaSalvarFora = false,
+  onSalvar,
+  onCancelar,
+}: Props): JSX.Element {
   const [form] = Form.useForm<Valores>();
   const [salvando, setSalvando] = useState(false);
+  const [mexeu, setMexeu] = useState(false);
   const campoMunicipios = useRef<RefSelectProps>(null);
   const campoColecoes = useRef<RefSelectProps>(null);
   const municipios = useCarga(getMunicipiosOptions, SEM_MUNICIPIOS);
@@ -104,12 +114,14 @@ export default function FormularioVisita({ inicial, textoSalvar, onSalvar, onCan
         colecoes: inicial?.colecoes.map((c) => c.id) ?? [],
       }}
       // O erro do servidor em campo sem regra não sai sozinho: o que a pessoa mexeu fica sem erro.
-      onValuesChange={(mudou: Partial<Valores>) =>
-        form.setFields((Object.keys(mudou) as (keyof Valores)[]).map((name) => ({ name, errors: [] })))
-      }
+      onValuesChange={(mudou: Partial<Valores>) => {
+        setMexeu(true);
+        form.setFields((Object.keys(mudou) as (keyof Valores)[]).map((name) => ({ name, errors: [] })));
+      }}
       onFinish={(v) => void enviar(v)}
       onFinishFailed={({ errorFields }) => focar(String(errorFields[0]?.name[0]))}
     >
+      <AvisoDeSaida quando={mexeu || faltaSalvarFora} />
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-x-4">
         <Form.Item
           label="Parceiro"

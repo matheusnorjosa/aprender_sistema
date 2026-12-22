@@ -599,3 +599,4 @@ def test_linha_do_tempo_traz_as_visitas_da_expedicao(api, municipio, autor):
         ("visita", "Visita à Aprender com Parceiro B (marcada)"),
         ("visita", "Visita à Aprender com Parceiro A"),
     ]
+    assert linha[1]["id"] == VisitaExpedicao.objects.get(parceiro="Parceiro A").pk

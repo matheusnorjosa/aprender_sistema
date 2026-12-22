@@ -196,6 +196,8 @@ export interface EventoDoMunicipio {
 export type TipoDoItemDoTempo = 'demanda' | 'compra' | 'formacao' | 'evento' | 'visita';
 
 export interface ItemDaLinhaDoTempo {
+  /** O id da demanda, da visita...: único só dentro do tipo. */
+  id: ID;
   data: ISODate;
   tipo: TipoDoItemDoTempo;
   titulo: string;
@@ -229,6 +231,8 @@ export interface DemandaFiltros {
   colecao?: ID | undefined;
   /** AAAA-MM. */
   mes?: string | undefined;
+  /** Em aberto e com o prazo passado, como o indicador "Prazo vencido". */
+  vencida?: true | undefined;
   page?: number;
   page_size?: number;
 }

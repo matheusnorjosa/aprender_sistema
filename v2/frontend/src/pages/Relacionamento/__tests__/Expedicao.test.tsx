@@ -3,7 +3,7 @@
  * boletim. API simulada (MSW), no contrato de `/api/relacionamento/expedicoes/`. Dados de teste, sem pessoa real.
  */
 import '@ant-design/v5-patch-for-react-19'; // como o main.tsx: sem ele, os diálogos e avisos estáticos do AntD não aparecem
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { Route, RouterProvider, Routes, createMemoryRouter } from 'react-router';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Modal, message } from 'antd';
@@ -16,6 +16,7 @@ import { apiUrl } from '../../../test/mocks/handlers';
 import { server } from '../../../test/mocks/server';
 import BoletimPage from '../BoletimPage';
 import ExpedicoesPage from '../ExpedicoesPage';
+import MunicipioPage from '../MunicipioPage';
 import NovaVisitaPage from '../NovaVisitaPage';
 import VisitaPage from '../VisitaPage';
 import { subirServidor } from './cenario';
@@ -122,18 +123,19 @@ function subir(atual: VisitaDetalhe, resposta: VisitaDetalhe = atual, lista: Vis
 }
 
 function abrir(rota: string, policies: string[] = ESCREVE): void {
-  render(
-    <MemoryRouter initialEntries={[rota]}>
-      <ComAcesso policies={policies}>
-        <Routes>
-          <Route path="/relacionamento/expedicoes" element={<ExpedicoesPage />} />
-          <Route path="/relacionamento/expedicoes/nova" element={<NovaVisitaPage />} />
-          <Route path="/relacionamento/expedicoes/boletim" element={<BoletimPage />} />
-          <Route path="/relacionamento/expedicoes/:id" element={<VisitaPage />} />
-        </Routes>
-      </ComAcesso>
-    </MemoryRouter>,
+  // Data router, como o App monta: o aviso de saída (`useBlocker`) só funciona nele.
+  const telas = (
+    <ComAcesso policies={policies}>
+      <Routes>
+        <Route path="/relacionamento/expedicoes" element={<ExpedicoesPage />} />
+        <Route path="/relacionamento/expedicoes/nova" element={<NovaVisitaPage />} />
+        <Route path="/relacionamento/expedicoes/boletim" element={<BoletimPage />} />
+        <Route path="/relacionamento/expedicoes/:id" element={<VisitaPage />} />
+        <Route path="/relacionamento/municipios/:id" element={<MunicipioPage />} />
+      </Routes>
+    </ComAcesso>
   );
+  render(<RouterProvider router={createMemoryRouter([{ path: '*', element: telas }], { initialEntries: [rota] })} />);
 }
 
 const VISITA = '/relacionamento/expedicoes/5';
@@ -180,6 +182,19 @@ describe('ExpedicoesPage', () => {
 
     await user.type(busca, 'xyz');
     expect(screen.getByText('Nenhuma visita com esses filtros.')).toBeInTheDocument();
+  });
+
+  test('a adiada mostra a data antiga só como lembrança; sem data, "A combinar"', async () => {
+    subir(visita(), undefined, [
+      visita({ situacao: 'ADIADA' }),
+      visita({ id: 6, parceiro: 'Outro Parceiro', data: null }),
+      visita({ id: 7, parceiro: 'Terceiro Parceiro' }),
+    ]);
+    abrir('/relacionamento/expedicoes');
+    const linhaDe = async (nome: string): Promise<HTMLElement> => (await screen.findByRole('link', { name: nome })).closest('tr')!;
+    expect(await linhaDe('Distribuidora Exemplo')).toHaveTextContent('ombinar (era 10/12/2026)');
+    expect(await linhaDe('Outro Parceiro')).toHaveTextContent('ombinar');
+    expect(await linhaDe('Terceiro Parceiro')).not.toHaveTextContent('ombinar');
   });
 
   test('quem só lê não vê Nova visita', async () => {
@@ -340,6 +355,84 @@ describe('VisitaPage', () => {
     expect(pedidos).toEqual([{ rota: 'corrigir', corpo: { relatorio: 'Boa visita.' } }]);
   });
 
+  test('"Corrigir dados" não apaga o relatório ainda não salvo', async () => {
+    const user = userEvent.setup();
+    subir(visita({}, 9));
+    abrir(VISITA);
+    await user.type(await screen.findByRole('textbox', { name: 'Relatório da visita' }), 'Texto novo');
+    await user.click(screen.getByRole('button', { name: 'Corrigir dados' }));
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(screen.getByRole('textbox', { name: 'Relatório da visita' })).toHaveValue('Texto novo');
+  });
+
+  test('sair com texto não salvo pergunta antes, no relatório e na correção', async () => {
+    const user = userEvent.setup();
+    subir(visita({}, 9));
+    abrir(VISITA);
+    await user.type(await screen.findByRole('textbox', { name: 'Relatório da visita' }), 'Texto novo');
+    await user.click(screen.getByRole('link', { name: 'Voltar às visitas' }));
+    let aviso = await screen.findByRole('dialog', { name: 'Sair sem salvar?' });
+    await waitFor(() => expect(within(aviso).getByRole('button', { name: 'Continuar preenchendo' })).toHaveFocus());
+    await user.click(within(aviso).getByRole('button', { name: 'Continuar preenchendo' }));
+    expect(screen.getByRole('textbox', { name: 'Relatório da visita', hidden: true })).toHaveValue('Texto novo');
+
+    // Na correção sem nada mexido, o relatório por salvar ainda segura a saída.
+    await user.click(screen.getByRole('button', { name: 'Corrigir dados', hidden: true }));
+    await user.click(screen.getByRole('link', { name: 'Voltar às visitas', hidden: true }));
+    aviso = await screen.findByRole('dialog', { name: 'Sair sem salvar?' });
+    await user.click(within(aviso).getByRole('button', { name: 'Sair e descartar' }));
+    expect(await screen.findByRole('heading', { name: 'Expedição Aprender' })).toBeInTheDocument();
+  });
+
+  test('o relatório que termina de gravar com a pergunta aberta libera a saída', async () => {
+    const user = userEvent.setup();
+    subir(visita({}, 9));
+    let responder: () => void = () => undefined;
+    const espera = new Promise<void>((resolve) => {
+      responder = resolve;
+    });
+    server.use(
+      http.patch(`${URL}:id/`, async () => {
+        await espera;
+        return HttpResponse.json(visita({ relatorio: 'Texto novo' }, 9));
+      }),
+    );
+    abrir(VISITA);
+    await user.type(await screen.findByRole('textbox', { name: 'Relatório da visita' }), 'Texto novo');
+    await user.click(screen.getByRole('button', { name: 'Salvar relatório' }));
+    await user.click(screen.getByRole('link', { name: 'Voltar às visitas' }));
+    await screen.findByRole('dialog', { name: 'Sair sem salvar?' });
+
+    responder();
+    expect(await screen.findByRole('heading', { name: 'Expedição Aprender' })).toBeInTheDocument();
+  });
+
+  test('sem texto por salvar, o Voltar sai sem perguntar', async () => {
+    const user = userEvent.setup();
+    subir(visita());
+    abrir(VISITA);
+    await screen.findByRole('textbox', { name: 'Relatório da visita' });
+    await user.click(screen.getByRole('link', { name: 'Voltar às visitas' }));
+    expect(await screen.findByRole('heading', { name: 'Expedição Aprender' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  test('a visita adiada diz que a data é a combinar; o título da página é o de nível 1', async () => {
+    subir(visita({ situacao: 'ADIADA' }));
+    abrir(VISITA);
+    expect(await screen.findByText('Data da visita: a combinar (era 10/12/2026)')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Visita com Distribuidora Exemplo');
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(4);
+  });
+
+  test('o município aberto pela visita volta para a visita', async () => {
+    const user = userEvent.setup();
+    subir(visita());
+    abrir(VISITA);
+    await user.click(await screen.findByRole('link', { name: 'Sobral · CE' }));
+    expect(await screen.findByRole('link', { name: 'Voltar à visita' })).toHaveAttribute('href', VISITA);
+  });
+
   test('cancelar pede confirmação; cancelada, as etapas ficam sem botão e dá para retomar', async () => {
     const user = userEvent.setup();
     const pedidos = subir(visita(), visita({ situacao: 'CANCELADA' }));
@@ -398,7 +491,10 @@ describe('BoletimPage', () => {
     expect(await screen.findByRole('heading', { name: 'Visitas de 2026' })).toBeInTheDocument();
     const indicadores = within(screen.getByRole('list', { name: 'Indicadores do ano' })).getAllByRole('listitem');
     expect(indicadores[3]).toHaveTextContent('Conversão25%');
-    expect(screen.getByRole('row', { name: /Distribuidora Exemplo.*conta até 10\/12\/2027 4 1 25%/ })).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: /Distribuidora Exemplo.*conta até 10\/12\/2027.* 4 1 25%$/ })).toBeInTheDocument();
+    // No celular os números vão para baixo do nome, e as colunas deles somem.
+    expect(screen.getByText('4 municípios · 1 fechado · conversão 25%')).toHaveClass('sm:hidden');
+    expect(screen.getByRole('columnheader', { name: 'Conversão' })).toHaveClass('max-sm:hidden');
     await user.click(screen.getByRole('button', { name: /Imprimir/ }));
     expect(imprimir).toHaveBeenCalledOnce();
     imprimir.mockRestore();

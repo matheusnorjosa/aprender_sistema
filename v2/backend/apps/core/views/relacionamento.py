@@ -68,10 +68,16 @@ MES_INVALIDO = "Use o formato AAAA-MM."
 SEM_CATEGORIA = "Sem categoria"
 
 
+def prazo_vencido_q() -> Q:
+    """A demanda em aberto cujo prazo passou (dia de Fortaleza): o indicador e o filtro contam a mesma coisa."""
+    return ~Q(situacao=Demanda.Situacao.CONCLUIDA) & Q(prazo__isnull=False, prazo__lt=timezone.localdate())
+
+
 class DemandaFilter(filters.FilterSet):
-    """categoria, tipo, situacao, colecao, municipio, mes (AAAA-MM, pela data do contato) e q."""
+    """categoria, tipo, situacao, colecao, municipio, mes (AAAA-MM, pela data do contato), vencida e q."""
 
     mes = filters.CharFilter(method="filtrar_mes")
+    vencida = filters.BooleanFilter(method="filtrar_vencida")
     q = filters.CharFilter(method="filtrar_q")
 
     class Meta:  # type: ignore[misc]
@@ -84,6 +90,9 @@ class DemandaFilter(filters.FilterSet):
         except ValueError:
             raise ValidationError({"mes": [MES_INVALIDO]}) from None
         return queryset.filter(data_contato__year=mes.year, data_contato__month=mes.month)
+
+    def filtrar_vencida(self, queryset: QuerySet[Demanda], name: str, value: bool) -> QuerySet[Demanda]:
+        return queryset.filter(prazo_vencido_q()) if value else queryset.exclude(prazo_vencido_q())
 
     def filtrar_q(self, queryset: QuerySet[Demanda], name: str, value: str) -> QuerySet[Demanda]:
         # ponytail: `icontains` não ignora acento; se fizer falta, extensão `unaccent` do PostgreSQL.
@@ -289,7 +298,7 @@ class DemandaViewSet(
         return Response(
             Demanda.objects.aggregate(
                 em_aberto=Count("id", filter=aberta),
-                prazo_vencido=Count("id", filter=aberta & Q(prazo__lt=hoje)),
+                prazo_vencido=Count("id", filter=prazo_vencido_q()),
                 insatisfacoes_em_aberto=Count("id", filter=aberta & Q(tipo=Demanda.Tipo.INSATISFACAO)),
                 concluidas_30_dias=Count(
                     "id",

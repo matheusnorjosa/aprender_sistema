@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router';
 
 import { criarVisita, type VisitaPayload } from '../../api/relacionamento';
 import FormularioVisita from './FormularioVisita';
-import { Cabecalho } from './pecas';
+import { Cabecalho, DEPOIS_DE_GRAVAR } from './pecas';
 
 const LISTA = '/relacionamento/expedicoes';
 
@@ -17,7 +17,10 @@ export default function NovaVisitaPage(): JSX.Element {
     // Abre a visita, no lugar do formulário: o Voltar do navegador leva à lista, e não a um formulário vazio.
     void navigate(`${LISTA}/${visita.id}`, {
       replace: true,
-      state: { aviso: 'Visita registrada. Agora marque as etapas e, quando tiver, inclua os visitantes.' },
+      state: {
+        ...DEPOIS_DE_GRAVAR,
+        aviso: 'Visita registrada. Agora marque as etapas e, quando tiver, inclua os visitantes.',
+      },
     });
   };
 

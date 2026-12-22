@@ -1,8 +1,8 @@
-/** Peças comuns das telas do Relacionamento: cabeçalho, link com cara de botão e etiquetas. */
+/** Peças comuns das telas do Relacionamento: cabeçalho, avisos, link com cara de botão e etiquetas. */
 import { useEffect, useRef, type JSX, type ReactNode } from 'react';
-import { Alert, Button, Tag, Typography, type ButtonProps } from 'antd';
+import { Alert, Button, Modal, Tag, Typography, type ButtonProps } from 'antd';
 import { ArrowLeftOutlined, CloseOutlined } from '@ant-design/icons';
-import { Link, useHref, useLinkClickHandler } from 'react-router';
+import { Link, useBlocker, useHref, useLinkClickHandler } from 'react-router';
 
 import {
   RESULTADOS,
@@ -19,6 +19,12 @@ import { TEXTO_DA_TAG } from '../../components/textoDaTag';
 
 const { Title, Text } = Typography;
 
+/** O caminho de volta do cabeçalho; vai também no `state` do link para o município, que volta à tela de origem. */
+export interface Volta {
+  para: string;
+  texto: string;
+}
+
 export function Cabecalho({
   id,
   titulo,
@@ -30,25 +36,63 @@ export function Cabecalho({
   titulo: string;
   subtitulo: string;
   /** O caminho de volta, sempre no mesmo lugar: acima do título. */
-  voltar?: { para: string; texto: string };
+  voltar?: Volta;
   children?: ReactNode;
 }): JSX.Element {
   return (
     <header className="mb-4 flex flex-wrap items-start justify-between gap-3">
-      <div className="min-w-0">
+      {/* A base de 20rem deixa o subtítulo longo quebrar no lugar dos botões, que ficam no alto à direita. */}
+      <div className="min-w-0 grow basis-80">
         {voltar && (
           <Link to={voltar.para} className="mb-1 inline-flex min-h-6 items-center gap-2 underline print:hidden">
             <ArrowLeftOutlined aria-hidden />
             {voltar.texto}
           </Link>
         )}
-        <Title level={3} className="!m-0" id={id} tabIndex={-1}>
+        <Title level={1} className="!m-0 !text-2xl" id={id} tabIndex={-1}>
           {titulo}
         </Title>
         <Text type="secondary">{subtitulo}</Text>
       </div>
-      <div className="flex flex-wrap gap-2">{children}</div>
+      {children && <div className="flex flex-wrap gap-2">{children}</div>}
     </header>
+  );
+}
+
+/** `state` da navegação que a própria gravação faz: essa não pergunta, porque nada se perde. */
+export const DEPOIS_DE_GRAVAR = { gravou: true } as const;
+
+/**
+ * Pergunta antes de ir para outro endereço com texto não salvo (menu, links e o Voltar do navegador), como na Nova
+ * Solicitação. O roteador só aceita um bloqueio por vez: uma tela não pode montar dois destes juntos.
+ */
+export function AvisoDeSaida({ quando }: { quando: boolean }): JSX.Element {
+  const bloqueio = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      quando &&
+      currentLocation.pathname !== nextLocation.pathname &&
+      !(nextLocation.state as { gravou?: boolean } | null)?.gravou,
+  );
+  // Salvou com a pergunta aberta: não há mais o que perder, e a saída pedida segue.
+  useEffect(() => {
+    if (!quando && bloqueio.state === 'blocked') bloqueio.proceed();
+  }, [quando, bloqueio]);
+  return (
+    <Modal
+      open={bloqueio.state === 'blocked'}
+      title="Sair sem salvar?"
+      okText="Sair e descartar"
+      okButtonProps={{ danger: true }}
+      cancelText="Continuar preenchendo"
+      cancelButtonProps={{ id: 'aviso-de-saida-continuar' }}
+      // Ação que descarta: o foco começa no botão que não perde nada.
+      afterOpenChange={(abriu) => abriu && document.getElementById('aviso-de-saida-continuar')?.focus()}
+      maskClosable={false}
+      onOk={() => bloqueio.proceed?.()}
+      onCancel={() => bloqueio.reset?.()}
+    >
+      O que você preencheu e não salvou será perdido.
+    </Modal>
   );
 }
 
@@ -105,7 +149,7 @@ const COR_DA_SITUACAO: Record<SituacaoDemanda, string> = {
   CONCLUIDA: 'green',
 };
 
-function Etiqueta({ cor, children }: { cor: string; children: ReactNode }): JSX.Element {
+export function Etiqueta({ cor, children }: { cor: string; children: ReactNode }): JSX.Element {
   return (
     <Tag color={cor} style={{ color: TEXTO_DA_TAG[cor], whiteSpace: 'normal' }}>
       {children}

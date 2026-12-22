@@ -5,6 +5,7 @@
  */
 import { useMemo, type JSX, type ReactNode } from 'react';
 import { Button, Tabs, Tag, Typography } from 'antd';
+import { Link } from 'react-router';
 
 import {
   SITUACOES,
@@ -25,7 +26,7 @@ import { formatFortaleza } from '../../utils/datetime';
 import BarraDeFiltros from './BarraDeFiltros';
 import { dataBr, hojeFortaleza, notaDasRealizadas, numero, plural } from './comum';
 import { rotuloDaAba, useFiltroDaAba, type DescricaoDaAba, type FiltroDaAba } from './filtrosDoMunicipio';
-import { TagDaSituacao, TagDoTipo } from './pecas';
+import { TagDaSituacao, TagDoTipo, type Volta } from './pecas';
 
 const { Text } = Typography;
 
@@ -209,9 +210,12 @@ const textoDoVazio = (filtro: { ativo: boolean; aba: { nenhum: string } }, semRe
 export function LinhaDoTempo({
   filtro,
   haRegistros,
+  conteudo,
 }: {
   filtro: FiltroDaAba<ItemDaLinhaDoTempo>;
   haRegistros: boolean;
+  /** O título do item: abre a demanda ou a visita; os outros não têm página própria. */
+  conteudo: (item: ItemDaLinhaDoTempo) => ReactNode;
 }): JSX.Element {
   if (filtro.registros.length === 0)
     return (
@@ -228,16 +232,16 @@ export function LinhaDoTempo({
         <Vazio>{textoDoVazio(filtro, '')}</Vazio>
       ) : (
         <ol aria-label="Linha do tempo" className="m-0 list-none p-0">
-          {filtro.filtrados.map((item, i) => (
+          {filtro.filtrados.map((item) => (
             <li
-              key={i}
+              key={`${item.tipo}-${item.id}`}
               className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-0 border-b border-solid border-gray-200 py-2"
             >
               <span className="w-24 shrink-0 tabular-nums">{dataBr(item.data)}</span>
               <Tag color={ROTULO_DO_ITEM[item.tipo].cor} className="m-0">
                 {ROTULO_DO_ITEM[item.tipo].rotulo}
               </Tag>
-              <span className="min-w-0 basis-full break-words sm:basis-0 sm:grow">{item.titulo}</span>
+              <span className="min-w-0 basis-full break-words sm:basis-0 sm:grow">{conteudo(item)}</span>
             </li>
           ))}
         </ol>
@@ -521,6 +525,23 @@ export function AbasDoMunicipio({
   const formacoes = useFiltroDaAba(historico.formacoes, ABA_FORMACOES);
   const eventos = useFiltroDaAba(historico.eventos, ABA_EVENTOS);
   const haRegistros = demandas.registros.length + compras.registros.length + formacoes.registros.length + eventos.registros.length > 0;
+  const tituloDoItem = (item: ItemDaLinhaDoTempo): ReactNode => {
+    if (item.tipo === 'visita') {
+      const voltar: Volta = { para: `/relacionamento/municipios/${historico.municipio.id}`, texto: 'Voltar ao município' };
+      return (
+        <Link to={`/relacionamento/expedicoes/${item.id}`} state={{ voltar }} className="underline">
+          {item.titulo}
+        </Link>
+      );
+    }
+    const demanda = item.tipo === 'demanda' && historico.demandas.find((d) => d.id === item.id);
+    if (!demanda) return item.titulo;
+    return (
+      <Button type="link" className="!h-auto !whitespace-normal !p-0 text-left underline" onClick={() => onAbrir(demanda)}>
+        {item.titulo}
+      </Button>
+    );
+  };
   return (
     <Tabs
       // No celular e no tablet (abaixo de 992 px) as cinco abas não cabem numa linha, ainda mais com o "3 de 10" do
@@ -528,7 +549,7 @@ export function AbasDoMunicipio({
       // (aria-required-children).
       className="max-lg:[&_.ant-tabs-ink-bar]:hidden max-lg:[&_.ant-tabs-nav-list]:flex-wrap max-lg:[&_.ant-tabs-nav-list]:gap-x-5 max-lg:[&_.ant-tabs-tab+.ant-tabs-tab]:!ml-0 max-lg:[&_.ant-tabs-tab]:!py-2 max-lg:[&_.ant-tabs-tab-active]:font-semibold max-lg:[&_.ant-tabs-tab-active]:underline"
       items={[
-        { key: 'linha', label: 'Linha do tempo', children: <LinhaDoTempo filtro={linha} haRegistros={haRegistros} /> },
+        { key: 'linha', label: 'Linha do tempo', children: <LinhaDoTempo filtro={linha} haRegistros={haRegistros} conteudo={tituloDoItem} /> },
         {
           key: 'demandas',
           label: rotuloDaAba('Demandas', demandas),

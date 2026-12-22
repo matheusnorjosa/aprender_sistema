@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router';
 
 import { criarDemanda, type DemandaPayload } from '../../api/relacionamento';
 import FormularioDemanda from './FormularioDemanda';
-import { Cabecalho } from './pecas';
+import { Cabecalho, DEPOIS_DE_GRAVAR } from './pecas';
 
 export default function NovaDemandaPage(): JSX.Element {
   const navigate = useNavigate();
@@ -14,7 +14,9 @@ export default function NovaDemandaPage(): JSX.Element {
   const salvar = async (payload: DemandaPayload): Promise<void> => {
     const demanda = await criarDemanda(payload);
     // O aviso vai na navegação: a lista o mostra e leva o foco até ele.
-    void navigate('/relacionamento/demandas', { state: { aviso: `Demanda nº ${demanda.id} registrada.` } });
+    void navigate('/relacionamento/demandas', {
+      state: { ...DEPOIS_DE_GRAVAR, aviso: `Demanda nº ${demanda.id} registrada.` },
+    });
   };
 
   return (
@@ -24,6 +26,7 @@ export default function NovaDemandaPage(): JSX.Element {
           id="nova-demanda-titulo"
           titulo="Nova demanda"
           subtitulo="Só o essencial. O restante fica em “Mais detalhes”. Os campos com * são obrigatórios."
+          voltar={{ para: '/relacionamento/demandas', texto: 'Voltar às demandas' }}
         />
         <FormularioDemanda textoSalvar="Salvar demanda" onSalvar={salvar} onCancelar={voltar} />
       </Card>

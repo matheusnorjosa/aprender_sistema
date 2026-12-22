@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import dayjs from 'dayjs';
 
-import type { Demanda } from '../../api/relacionamento';
+import type { Demanda, Visita } from '../../api/relacionamento';
 import { FORTALEZA_TZ } from '../../utils/datetime';
 import { mensagemDoErro } from '../AdminDAT/usuario_form_helpers';
 
@@ -26,6 +26,12 @@ export const plural = (n: number, um: string, varios: string): string => `${nume
 
 export function dataBr(dia: string | null): string {
   return dia ? `${dia.slice(8, 10)}/${dia.slice(5, 7)}/${dia.slice(0, 4)}` : '—';
+}
+
+/** A visita adiada guarda a data antiga, que não vale mais: ela aparece só como lembrança. */
+export function dataDaVisita(visita: Pick<Visita, 'data' | 'situacao'>, aCombinar = 'A combinar'): string {
+  if (!visita.data) return aCombinar;
+  return visita.situacao === 'ADIADA' ? `${aCombinar} (era ${dataBr(visita.data)})` : dataBr(visita.data);
 }
 
 export function estaVencida(demanda: Pick<Demanda, 'situacao' | 'prazo'>): boolean {

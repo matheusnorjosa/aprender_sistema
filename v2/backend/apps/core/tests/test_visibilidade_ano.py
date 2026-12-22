@@ -6,7 +6,8 @@ Desenho: `docs/specs/backend/virada-de-ano.spec.md`. O que estes testes travam, 
 
 - o ano vigente vem do calendário de Fortaleza (31/12 às 23h30 em Fortaleza ainda é o ano velho, mesmo já sendo
   01/01 em UTC) e só o ano fixado do Config o troca, com os dois interruptores ligados;
-- a carência vai até 31/01 do ano vigente, inclusive o dia inteiro em Fortaleza;
+- a carência vai até a data de corte (padrão 01/02 do ano vigente; o campo `corte` do Config a troca, só no ano em que
+  cai), pela meia-noite de Fortaleza;
 - o interruptor tem dois níveis (variável de ambiente e campo `ativo` do Config): desligado em qualquer um, nada
   é filtrado e ninguém é "do histórico";
 - quem lê o histórico é capacidade (`manage_admin_registries`) e quem lê só o liberado é lotação (vínculo vigente na
@@ -242,6 +243,211 @@ class TestCarencia:
         gravar_config(ativo=True, ano_fixado=2027)
         with hoje(2027, 1, 15):
             assert va.carencia_ativa() is True
+
+
+class TestCorteConfiguravel:
+    """A data de corte é o primeiro dia em que o ano anterior some para quem não é do histórico (decisão de Matheus,
+    #2458). O padrão é 01/02 do ano vigente (a carência de sempre, até 31/01); o campo `corte` do `Config` o troca."""
+
+    @pytest.fixture(autouse=True)
+    def _avisos_zerados(self):
+        va._avisar_corte_invalido.cache_clear()
+        yield
+        va._avisar_corte_invalido.cache_clear()
+
+    @pytest.fixture
+    def corte_6_de_janeiro(self, settings):
+        settings.VIRADA_DE_ANO_ATIVA = True
+        gravar_config(ativo=True, corte="2027-01-06")
+
+    def test_sem_corte_o_padrao_e_primeiro_de_fevereiro_do_ano_vigente(self, ligada):
+        with hoje(2027, 3, 1):
+            assert va.data_de_corte() == date(2027, 2, 1)
+        with hoje(2028, 1, 10):
+            assert va.data_de_corte() == date(2028, 2, 1)
+
+    def test_config_antigo_sem_a_chave_corte_usa_o_padrao(self, settings):
+        """O `Config` gravado antes do campo existir (`{"ativo": true}`) segue valendo, sem aviso."""
+        settings.VIRADA_DE_ANO_ATIVA = True
+        Config.objects.update_or_create(
+            key="virada_de_ano", defaults={"value": {"ativo": True}, "effective_at": datetime.now(UTC)}
+        )
+        with hoje(2027, 3, 1):
+            assert va.data_de_corte() == date(2027, 2, 1)
+
+    def test_o_corte_configurado_vale_no_ano_em_que_cai(self, corte_6_de_janeiro):
+        with hoje(2027, 1, 15):
+            assert va.data_de_corte() == date(2027, 1, 6)
+
+    @pytest.mark.parametrize(
+        ("quando", "esperado"),
+        [
+            ((2027, 1, 1, 12), True),
+            ((2027, 1, 5, 23, 59), True),
+            ((2027, 1, 6, 0, 0), False),
+            ((2027, 1, 6, 12), False),
+            ((2027, 1, 31, 12), False),
+        ],
+    )
+    def test_a_carencia_acaba_no_dia_do_corte(self, corte_6_de_janeiro, quando, esperado):
+        with hoje(*quando):
+            assert va.carencia_ativa() is esperado
+
+    def test_o_dia_do_corte_comeca_a_meia_noite_de_fortaleza(self, corte_6_de_janeiro):
+        """06/01 02h59 UTC é 05/01 23h59 em Fortaleza (ainda carência); 03h00 UTC já é 06/01."""
+        with agora_utc(2027, 1, 6, 2, 59):
+            assert va.carencia_ativa() is True
+        with agora_utc(2027, 1, 6, 3, 0):
+            assert va.carencia_ativa() is False
+
+    def test_corte_depois_de_primeiro_de_fevereiro_alonga_a_carencia(self, settings):
+        settings.VIRADA_DE_ANO_ATIVA = True
+        gravar_config(ativo=True, corte="2027-03-01")
+        with hoje(2027, 2, 15):
+            assert va.carencia_ativa() is True
+        with hoje(2027, 3, 1):
+            assert va.carencia_ativa() is False
+
+    def test_corte_em_primeiro_de_janeiro_nao_deixa_carencia(self, settings):
+        settings.VIRADA_DE_ANO_ATIVA = True
+        gravar_config(ativo=True, corte="2027-01-01")
+        with hoje(2027, 1, 1, 0, 0):
+            assert va.carencia_ativa() is False
+
+    def test_corte_de_outro_ano_nao_vale_e_nao_avisa(self, corte_6_de_janeiro, caplog):
+        """Só vale no ano em que cai: em 2028 o padrão volta (01/02/2028), e em dezembro de 2026 ele ainda não vale."""
+        with caplog.at_level(logging.WARNING, logger=va.__name__):
+            with hoje(2028, 1, 15):
+                assert va.data_de_corte() == date(2028, 2, 1)
+                assert va.carencia_ativa() is True
+            with hoje(2026, 12, 20):
+                assert va.data_de_corte() == date(2026, 2, 1)
+                assert va.carencia_ativa() is False
+        assert caplog.records == []
+
+    def test_configurado_em_dezembro_vale_em_janeiro(self, corte_6_de_janeiro):
+        with hoje(2026, 12, 20):
+            assert va.carencia_ativa() is False
+        with hoje(2027, 1, 3):
+            assert va.carencia_ativa() is True
+        with hoje(2027, 1, 8):
+            assert va.carencia_ativa() is False
+
+    def test_segue_o_ano_fixado(self, settings):
+        settings.VIRADA_DE_ANO_ATIVA = True
+        gravar_config(ativo=True, ano_fixado=2028, corte="2028-01-10")
+        with hoje(2027, 6, 15):
+            assert va.data_de_corte() == date(2028, 1, 10)
+            assert va.carencia_ativa() is True
+        gravar_config(ativo=True, ano_fixado=2027, corte="2028-01-10")
+        with hoje(2027, 6, 15):
+            assert va.data_de_corte() == date(2027, 2, 1)
+
+    @pytest.mark.parametrize(
+        "lixo",
+        [
+            "2027-1-6",
+            "20270106",
+            "06/01/2027",
+            "2027-02-30",
+            "2027-01-06T10:00:00",
+            " 2027-01-06",
+            "2027-W01-3",
+            "",
+            20270106,
+            True,
+            1.5,
+            ["2027-01-06"],
+            {"dia": "2027-01-06"},
+        ],
+    )
+    def test_corte_malformado_cai_no_padrao_e_avisa(self, settings, caplog, lixo):
+        settings.VIRADA_DE_ANO_ATIVA = True
+        gravar_config(ativo=True, corte=lixo)
+        with hoje(2027, 1, 15), caplog.at_level(logging.WARNING, logger=va.__name__):
+            assert va.data_de_corte() == date(2027, 2, 1)
+            assert va.carencia_ativa() is True
+        avisos = [r for r in caplog.records if r.name == va.__name__ and r.levelno == logging.WARNING]
+        assert len(avisos) == 1
+        assert "corte" in avisos[0].getMessage()
+
+    def test_o_aviso_diz_o_tipo_e_nunca_o_texto_digitado(self, settings, caplog):
+        settings.VIRADA_DE_ANO_ATIVA = True
+        gravar_config(ativo=True, corte="maria@exemplo.org")
+        with hoje(2027, 1, 15), caplog.at_level(logging.WARNING, logger=va.__name__):
+            va.data_de_corte()
+        mensagem = caplog.records[0].getMessage()
+        assert "maria" not in mensagem and "@" not in mensagem
+        assert "str" in mensagem
+
+    def test_avisa_uma_vez_por_valor_e_nao_a_cada_leitura(self, settings, caplog):
+        settings.VIRADA_DE_ANO_ATIVA = True
+        gravar_config(ativo=True, corte="2027-1-6")
+        with hoje(2027, 1, 15), caplog.at_level(logging.WARNING, logger=va.__name__):
+            for _ in range(5):
+                va.data_de_corte()
+        assert len([r for r in caplog.records if r.name == va.__name__]) == 1
+
+    def test_corte_nulo_nao_avisa(self, settings, caplog):
+        settings.VIRADA_DE_ANO_ATIVA = True
+        gravar_config(ativo=True, corte=None)
+        with hoje(2027, 1, 15), caplog.at_level(logging.WARNING, logger=va.__name__):
+            assert va.data_de_corte() == date(2027, 2, 1)
+        assert caplog.records == []
+
+    @pytest.mark.parametrize(("mestre", "ativo"), [(False, True), (True, False)])
+    def test_desligado_o_corte_nao_muda_nada(self, settings, coordenadora, mestre, ativo):
+        """Desligado em qualquer nível o `corte` do `Config` é ignorado e nenhum `Q` filtra."""
+        settings.VIRADA_DE_ANO_ATIVA = mestre
+        gravar_config(ativo=ativo, corte="2027-01-06")
+        SolicitacaoFactory(inicio=em(2026, 12, 10, 9), fim=em(2026, 12, 10, 11), status="aprovado")
+        with hoje(2027, 1, 15):
+            assert va.data_de_corte() == date(2027, 2, 1)
+            assert Solicitacao.objects.filter(va.q_visivel_solicitacao(coordenadora)).count() == 1
+            assert va.historico_so_leitura(coordenadora, em(2026, 12, 10)) is False
+
+    def test_o_corte_antecipado_esconde_2026_de_quem_nao_e_do_historico(
+        self, corte_6_de_janeiro, eventos, controle, coordenadora, dat
+    ):
+        com_2026 = CORRENTES | TODOS_DE_2026 | {"cruza_a_virada_de_2025"}
+        for usuario in (controle, coordenadora):
+            with hoje(2027, 1, 5, 23, 59):
+                assert visiveis(eventos, usuario) == com_2026
+            with hoje(2027, 1, 6, 0, 0):
+                assert visiveis(eventos, usuario) == CORRENTES | {"cruza_a_virada"}
+        with hoje(2027, 1, 6, 12):
+            assert visiveis(eventos, dat) == set(eventos)
+            assert visiveis(eventos, UsuarioFactory(superuser=True)) == set(eventos)
+
+    def test_o_controle_so_ve_o_que_o_dat_liberou_depois_do_corte(
+        self, corte_6_de_janeiro, eventos, controle, coordenadora, dat
+    ):
+        liberar(dat, 2026, 12)
+        with hoje(2027, 1, 6, 12):
+            assert visiveis(eventos, controle) == CORRENTES | {
+                "cruza_a_virada",
+                "dezembro_2026",
+                "pendente_dezembro_2026",
+                "so_31_de_dezembro",
+                "madrugada_de_1_de_dezembro",
+            }
+            assert visiveis(eventos, coordenadora) == CORRENTES | {"cruza_a_virada"}
+
+    def test_a_escrita_no_historico_segue_o_corte(self, corte_6_de_janeiro, coordenadora, controle, dat):
+        """Antes do corte todos escrevem em 2026; depois, só o histórico (o DAT e o superusuário) escreve."""
+        with hoje(2027, 1, 5):
+            assert va.historico_so_leitura(coordenadora, em(2026, 12, 10)) is False
+        with hoje(2027, 1, 6):
+            assert va.historico_so_leitura(coordenadora, em(2026, 12, 10)) is True
+            assert va.historico_so_leitura(controle, em(2026, 12, 10)) is True
+            assert va.historico_so_leitura(dat, em(2026, 12, 10)) is False
+
+    def test_a_impressao_de_visibilidade_muda_no_dia_do_corte(self, corte_6_de_janeiro, coordenadora):
+        with hoje(2027, 1, 5):
+            antes = va.impressao_visibilidade(coordenadora)
+        with hoje(2027, 1, 6):
+            depois = va.impressao_visibilidade(coordenadora)
+        assert antes != depois
 
 
 # ---------------------------------------------------------------------------------------------------------------

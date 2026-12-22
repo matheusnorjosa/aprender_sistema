@@ -1,7 +1,7 @@
 ---
 title: Virada de ano (visibilidade por ano, núcleo)
 status: draft
-last_verified: 2026-12-18
+last_verified: 2026-12-22
 sources_of_truth:
   - v2/backend/apps/core/services/visibilidade_ano.py
   - v2/backend/apps/core/models/liberacao_historico.py
@@ -23,15 +23,16 @@ related:
 
 > **Estado: só o núcleo (PR 1 de 7), DESLIGADO e sem nenhuma view ligada.** Nada do que está aqui muda o que alguém
 > vê hoje. Os PRs 2 a 7 ligam as telas, a tela de liberação e o interruptor, e nenhum deles entra na `main` antes da
-> carga da virada (02 ou 04/01/2027). Enquanto isso o status desta spec é `draft`.
+> carga da virada (02 ou 04/01/2027). Enquanto isso o status desta spec é `draft`. A data em que o ano anterior some é
+> **configurável** (decisão de Matheus de 21/12/2026, #2458); sem configuração vale 01/02 do ano vigente.
 
 ## Propósito
 
 Um mecanismo permanente, que dispensa comando manual a cada 01/01: cada dado tem um **ano de referência**, e quem não
-é do histórico enxerga só o ano vigente e os seguintes (mais o ano anterior até 31/01). **Nada é apagado.** O sistema
+é do histórico enxerga só o ano vigente e os seguintes (mais o ano anterior até a data de corte). **Nada é apagado.** O sistema
 só decide o que cada pessoa vê nas telas, nos relatórios e nas exportações.
 
-## Ano vigente e carência
+## Ano vigente, carência e data de corte
 
 - **Ano vigente** = ano de hoje em `America/Fortaleza`, derivado do calendário (`timezone.localdate(timezone=FORTALEZA)`,
   não o fuso ativo da requisição). 31/12 às 23h30 em Fortaleza ainda é o ano velho, mesmo já sendo 01/01 em UTC.
@@ -40,9 +41,19 @@ só decide o que cada pessoa vê nas telas, nos relatórios e nas exportações.
   booleano, decimal, lista, `0`, `10000`) é **ignorado** e vale o ano do calendário, com um aviso no log (um por valor e por
   processo). O aviso diz o número, se for um inteiro de tamanho normal, e senão só o **tipo** do que veio: o `Config` é
   texto livre e o log nunca repete o que alguém digitou nele. Nenhuma leitura cai por causa dele.
-- **Carência** = hoje (Fortaleza) <= 31/01 do ano vigente, o dia inteiro. Na carência o ano anterior vale como vigente
-  para todos. Com ano fixado a regra é a mesma, aplicada ao ano fixado.
-- **Regra de visibilidade para todos:** `ano_de_referencia >= ano_vigente`, ou `== ano_vigente - 1` na carência. É `>=`,
+- **Data de corte** = o **primeiro dia** em que o ano anterior some para quem não é do histórico (`data_de_corte()`).
+  Vem do campo `corte` do `Config` `virada_de_ano`, no formato `AAAA-MM-DD` (por exemplo `"2027-01-06"`), e vale **só no
+  ano em que cai**: um `corte` de 2027 não muda 2028 (lá vale o padrão), e um `corte` de 2027 gravado em dezembro de 2026
+  já está pronto para janeiro (ainda não vale em 2026). **Padrão, quando o campo falta, é nulo ou é inválido: 01/02 do ano
+  vigente** (a decisão da #2458: "o mais breve possível; se não der antes, em 01/02"). Só vale com o mecanismo ligado (os dois
+  níveis). O `Config` é JSON livre: texto fora de `AAAA-MM-DD`, dia que não existe, número, booleano, lista ou objeto é
+  **ignorado** (vale o padrão) com um aviso no log, um por tipo e por processo, que diz só o **tipo** do que veio, nunca o
+  que foi digitado. Campo ausente ou nulo não avisa. Nenhuma leitura cai por causa dele.
+- **Carência** = hoje (Fortaleza) **antes** da data de corte, o dia inteiro anterior a ela (a meia-noite de Fortaleza
+  vira o dia). Na carência o ano anterior vale como vigente para todos. Sem `corte` válido no `Config`, a carência acaba no padrão (01/02).
+  Com ano fixado a regra é a mesma, aplicada ao ano fixado (o `corte` precisa cair nesse ano).
+- **Regra de visibilidade para todos:** `ano_de_referencia >= ano_vigente`, ou `== ano_vigente - 1` antes da data de corte
+  (na carência). É `>=`,
   não `==`: o que tem ano futuro nunca some.
 
 ## Interruptor em dois níveis
@@ -53,7 +64,7 @@ usuário, até o anônimo e o nulo) e o sistema se comporta como hoje.
 | Nível | Onde | Quem muda | Padrão |
 |---|---|---|---|
 | mestre (implantação) | variável de ambiente `VIRADA_DE_ANO_ATIVA` lida em `settings.py` (`ler_virada_de_ano_ativa`) | quem recria a stack | **desligado** |
-| operacional | campo `ativo` do `Config` `virada_de_ano` (`{"ativo": bool, "ano_fixado": int \| null}`) | só o superusuário (rota do PR 6) | desligado (sem a chave) |
+| operacional | campo `ativo` do `Config` `virada_de_ano` (`{"ativo": bool, "ano_fixado": int \| null, "corte": "AAAA-MM-DD" \| null}`) | só o superusuário (rota do PR 6) | desligado (sem a chave); corte 01/02 |
 
 - `VIRADA_DE_ANO_ATIVA`: `true` ou `1` ligam; ausente, vazio, `false` e `0` desligam; qualquer outro valor derruba a
   subida (erro de digitação no kill switch não passa calado). É lida **na hora da chamada** (`settings.VIRADA_DE_ANO_ATIVA`),
@@ -109,13 +120,13 @@ não filtra. A liberação só é lida do banco para a classe liberação.
 | `q_visivel_data(user, inicio, fim=None)` | `DateField`: deslocamento, demanda | a data de início | comparação por data simples, sem fuso |
 | `q_visivel_ano(user, campo)` | compra (`ano_uso`), registro, cadastro, ação, plano, ciclo | o campo `ano` | **ano nulo é sempre visível** (o DAT classifica) |
 | `q_visivel_demanda(user)` | demanda do Relacionamento | `data_contato` | a demanda **aberta** (não concluída) continua visível até ser concluída |
-| `q_visivel_solicitacao(user)` | evento | `inicio` e `fim` | **sem exceção para o pendente**: o pendente do ano anterior vira histórico depois de 31/01 |
+| `q_visivel_solicitacao(user)` | evento | `inicio` e `fim` | **sem exceção para o pendente**: o pendente do ano anterior vira histórico a partir da data de corte |
 
 - **Cláusula de quem cruza a virada** (só com `fim` informado): começa em 31/12 do ano anterior ao **primeiro ano
   visível** (`inicio >= 31/12`) e termina em 01/01 dele ou depois (`fim >= 01/01`, inclusive), então continua visível no ano
   novo. Sem teto no início: o que começa em 01/01 ou depois já passa pela condição 1. Na carência
   o ano anterior é tratado como vigente (e o primeiro ano visível é ele), então em janeiro de 2027 também aparece o que
-  passou de 2025 para 2026; em 01/02 a cláusula passa a ser a de 2026 para 2027. O evento de 31/12 que acaba no mesmo dia
+  passou de 2025 para 2026; a partir da data de corte a cláusula passa a ser a de 2026 para 2027. O evento de 31/12 que acaba no mesmo dia
   é histórico; o de 01/01 é do ano novo. Leitura adotada, sem decisão expressa sobre o ano em que a cláusula conta durante a carência.
 - **Liberação por mês ou ano inteiro (só para a classe liberação):** `LiberacaoHistorico` ativa com `mes` libera os
   eventos, bloqueios e deslocamentos **daquele mês** (limite do mês em Fortaleza, não em UTC); com `mes` nulo
@@ -166,6 +177,7 @@ não filtra. A liberação só é lida do banco para a classe liberação.
   tabulações ou quebras de linha passa pelo banco, e a API do PR 6 normaliza o texto antes de gravar.
 - A liberação **não tem destinatário na tabela**: vale sempre para o Controle, só leitura.
 - Migração `0152`, reversível (apaga a tabela; zero linhas antes da primeira liberação). Desligar o mecanismo não exige migração.
+  O número é **provisório**: outro PR da fila pode disputar a 0152 até a carga, e quem entrar depois renumera.
 
 ## Regra de ouro e guarda estrutural
 
@@ -192,7 +204,7 @@ A guarda tem duas partes, e o scanner mora num script que roda sozinho:
     `arquivo::função::Modelo` leva `#2`, `#3` na segunda leitura da mesma função.
   - Varre `views*.py`, `views/**`, `views_gcal/**` e os serviços `monthly_grid_service`, `solicitacao_anteriores`,
     `solicitacao_approval` (os lotes de aprovar e rejeitar) e `solicitacao_scope`.
-  - **A `ALLOWLIST` está semeada com todas as leituras de hoje como `pendente`** (64, de forma mecânica): é decisão dos PRs 2
+  - **A `ALLOWLIST` está semeada com todas as leituras de hoje como `pendente`** (66: as 64 de 18/12 mais 2 do Relacionamento que a main trouxe depois, de forma mecânica): é decisão dos PRs 2
     a 5 cobrir cada uma ou reclassificar como `maquina` ou `regra`. Uma leitura nova sem rótulo reprova, e uma entrada sem
     leitura correspondente (cobriu a leitura e esqueceu de tirar a entrada) também. No PR 7, `pendente` sobrando só pode
     ligar se virar `vaza_aceito` (tela, motivo e data do aceite, a "lista escrita das telas que vazam").
@@ -211,7 +223,7 @@ A guarda tem duas partes, e o scanner mora num script que roda sozinho:
 
 ## Decisões do projeto (18/12/2026) que o núcleo implementa
 
-- D1: o evento pendente do ano anterior vira histórico depois de 31/01, sem exceção (também nos lotes).
+- D1: o evento pendente do ano anterior vira histórico a partir da data de corte, sem exceção (também nos lotes).
 - D2: a regra da compra continua aceitando compra de qualquer ano.
 - D4: a liberação é **só leitura** e **só para o Controle** (o DAT já vê tudo); escrita em histórico é só do superusuário e do DAT.
 - D5: dados só com ano liberam pelo ano inteiro; o mês libera eventos, bloqueios e deslocamentos (a demanda, os registros e
@@ -227,23 +239,29 @@ A guarda tem duas partes, e o scanner mora num script que roda sozinho:
 - A **aplicação** da recusa de escrita nas views (403 "somente leitura" e 404 para quem não vê): o predicado
   `historico_so_leitura` existe, e cada PR de leitura o chama nas telas dele. Também falta o uso da `impressao_visibilidade`
   na chave do cache da Grade e o `mes_visivel` da Grade (PRs 2 e 3).
-- A API `/api/historico/...`, a tela de liberação, a rota do superusuário que grava `ativo` e `ano_fixado`, as entradas
+- A API `/api/historico/...`, a tela de liberação, a rota do superusuário que grava `ativo`, `ano_fixado` e `corte`, as entradas
   `LIBERAR_HISTORICO` e `REVOGAR_HISTORICO` do `AuditLog` (PR 6).
-- Ligar: varredura do URLconf, medições em produção (só contagens), ensaio no clone com 01/02 simulado (PR 7).
+- Ligar: varredura do URLconf, medições em produção (só contagens), ensaio no clone com a data de corte simulada (PR 7).
 
-## Pontos a confirmar com Matheus
+## Decisões pendentes de Matheus (#2458)
 
-- **"O Controle" (pergunta 14).** O texto da decisão diz "toda pessoa com vínculo vigente na gerência Controle", e a
-  parte entre parênteses lista EQUIPE ou GERENTE (inclusive o Assistente Administrativo do Controle). O código segue a
-  lista: entram EQUIPE e GERENTE com vínculo vigente numa gerência ativa `CONTROLE`; coordenador, apoio e formador lotados
-  lá, mesmo com vínculo vigente, ficam de fora. Se a frase literal valer, o `papel__in` de `ve_liberacao` cai.
-- **Cláusula da virada na carência.** Em janeiro o "ano novo" da cláusula é o do primeiro ano visível (o ano anterior ao
-  vigente), então em janeiro de 2027 aparece também o que passou de 2025 para 2026. Fica como está; o desenho não decide
-  esse recorte.
-- **Bloqueio e deslocamento que começam antes de 31/12 e seguem em 2027 (S10).** Um bloqueio de 20/12/2026 a 10/01/2027 é
-  histórico na lista em 01/02/2027 e some dela, mas o choque de horário continua barrando a agenda do formador por causa
-  dele (a regra não filtra). Quem o vê só na Grade (mês consultado) e não o acha na lista de Bloqueios. Pergunta de negócio:
-  esconder, ou manter visível enquanto o bloqueio ainda barrar a agenda? Nada foi mudado.
+Nenhuma das duas foi escolhida: o código segue a leitura marcada abaixo, e trocar de leitura é mudança pequena e isolada.
+
+- **Decisão pendente de Matheus: quem do Controle pode receber a liberação (pergunta 14).** O texto da decisão diz "toda
+  pessoa com vínculo vigente na gerência Controle", e a parte entre parênteses lista EQUIPE ou GERENTE (inclusive o
+  Assistente Administrativo do Controle). O código segue a lista: entram EQUIPE e GERENTE com vínculo vigente numa gerência
+  ativa `CONTROLE`; coordenador, apoio e formador lotados lá, mesmo com vínculo vigente, ficam de fora. Se a frase literal
+  (qualquer vínculo vigente) valer, o `papel__in` de `ve_liberacao` cai.
+- **Decisão pendente de Matheus: bloqueio e deslocamento que começam antes de 31/12 e seguem em 2027 (S10).** Um bloqueio de
+  20/12/2026 a 10/01/2027 é histórico pela data de início e some da lista a partir da data de corte, mas o choque de horário
+  continua barrando a agenda do formador por causa dele (a regra não filtra). Quem o vê só na Grade (mês consultado) e não o
+  acha na lista de Bloqueios. Esconder, ou manter visível enquanto o bloqueio ainda barrar a agenda? Nada foi mudado.
+
+### Leitura adotada, sem decisão expressa
+
+- **Cláusula da virada na carência.** Antes da data de corte o "ano novo" da cláusula é o do primeiro ano visível (o ano
+  anterior ao vigente), então em janeiro de 2027 aparece também o que passou de 2025 para 2026. Fica como está; o desenho
+  não decide esse recorte.
 
 ## Como provar
 

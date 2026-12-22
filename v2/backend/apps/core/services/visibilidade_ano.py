@@ -3,7 +3,8 @@ AS v2 — Visibilidade por ano (virada de ano, PR 1 de 7). Nasce DESLIGADA e nã
 
 Nada é apagado: o mecanismo só decide o que cada pessoa enxerga. Cada dado tem um ano de referência (o dia do início
 para evento, bloqueio e deslocamento; `ano_uso` na compra; o campo `ano` nos registros, cadastros, ações, planos e
-ciclos). Quem não é do histórico vê o ano vigente e os seguintes e, até 31/01, o ano anterior (carência).
+ciclos). Quem não é do histórico vê o ano vigente e os seguintes e, até a data de corte, o ano anterior (carência). A data
+de corte é o primeiro dia em que o ano anterior some: padrão 01/02 do ano vigente, e o campo `corte` do `Config` a troca.
 
 Quem lê o quê (as classes são exclusivas, e a primeira que valer ganha: HISTÓRICO antes de LIBERAÇÃO):
 - HISTÓRICO: o superusuário e quem tem a capacidade `manage_admin_registries` (o DAT). Lê e escreve em tudo. Quem é
@@ -22,8 +23,8 @@ anônimo e o nulo as duas são sempre falsas. `historico_so_leitura` é falso pa
 
 Interruptor em dois níveis, os dois precisam estar ligados: a variável de ambiente `VIRADA_DE_ANO_ATIVA`
 (`settings.VIRADA_DE_ANO_ATIVA`, padrão desligada, lida na hora da chamada) e o campo `ativo` do `Config`
-`virada_de_ano` (`{"ativo": bool, "ano_fixado": int | None}`). Desligado, `ano_fixado` também não vale e todo `Q`
-é o `casa_tudo()`, que não filtra nada.
+`virada_de_ano` (`{"ativo": bool, "ano_fixado": int | None, "corte": "AAAA-MM-DD" | None}`). Desligado, `ano_fixado` e
+`corte` também não valem e todo `Q` é o `casa_tudo()`, que não filtra nada.
 
 Sobre o `Config` (`get_cfg` ordena por `-effective_at`, e no Postgres o NULL vem primeiro no decrescente): gravar
 SEMPRE UMA linha só para esta chave (`update_or_create`) e com `effective_at` preenchido; nunca agendar por ele nem
@@ -45,6 +46,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
 from datetime import date, datetime
 from enum import Enum
 from functools import lru_cache
@@ -66,6 +68,9 @@ logger = logging.getLogger(__name__)
 
 FORTALEZA = ZoneInfo("America/Fortaleza")
 CHAVE_CONFIG = "virada_de_ano"
+# Data de corte quando o `Config` não traz uma válida para o ano: 01/02 (mês, dia). Até 31/01 o ano anterior ainda vale.
+CORTE_PADRAO = (2, 1)
+_FORMATO_DO_CORTE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 # Quem lê e escreve no histórico: a capacidade de administração do DAT, não o grupo.
 CAPACIDADE_DO_HISTORICO = "manage_admin_registries"
 # `Gerencia.nome` do Controle (a chave técnica, a mesma de `PERFIL_PERMITIDO` e `GERENCIAS_QUE_APROVAM`).
@@ -132,12 +137,50 @@ def ano_vigente() -> int:
     return timezone.localdate(timezone=FORTALEZA).year
 
 
+@lru_cache(maxsize=8)
+def _avisar_corte_invalido(tipo: str) -> None:
+    """Um aviso por tipo e por processo (como o do ano fixado). Só o TIPO: o `Config` é texto livre e o log nunca
+    repete o que alguém digitou nele."""
+    logger.warning("virada_de_ano: corte do tipo %s ignorado (esperado AAAA-MM-DD); vale 01/02 do ano vigente", tipo)
+
+
+def _corte_do_config() -> date | None:
+    """O `corte` do `Config` como data, só com o mecanismo ligado. Ausente ou nulo: `None`, sem aviso. Torto (tipo
+    errado, formato fora de `AAAA-MM-DD`, dia que não existe): `None` e um aviso."""
+    if not interruptor_ligado():
+        return None
+    bruto = _config().get("corte")
+    if bruto is None:
+        return None
+    if type(bruto) is str and _FORMATO_DO_CORTE.fullmatch(bruto):
+        try:
+            return date.fromisoformat(bruto)
+        except ValueError:
+            pass
+    _avisar_corte_invalido(type(bruto).__name__)
+    return None
+
+
+def _corte(ano: int) -> date:
+    """O primeiro dia em que o ano anterior a `ano` some. O `corte` do `Config` só vale no ano em que cai (um valor de
+    outro ano, antigo ou ainda por vir, não muda este ano); fora isso vale o padrão, 01/02 de `ano`."""
+    configurado = _corte_do_config()
+    if configurado is not None and configurado.year == ano:
+        return configurado
+    return date(ano, *CORTE_PADRAO)
+
+
 def _carencia(ano: int) -> bool:
-    return timezone.localdate(timezone=FORTALEZA) <= date(ano, 1, 31)
+    return timezone.localdate(timezone=FORTALEZA) < _corte(ano)
+
+
+def data_de_corte() -> date:
+    """O dia (Fortaleza) em que o ano anterior some para quem não é do histórico, no ano vigente. Para a tela do PR 6."""
+    return _corte(ano_vigente())
 
 
 def carencia_ativa() -> bool:
-    """Hoje (Fortaleza) até 31/01 do ano vigente, inclusive: o ano anterior ainda vale como vigente para todos."""
+    """Hoje (Fortaleza) antes da data de corte: o ano anterior ainda vale como vigente para todos."""
     return _carencia(ano_vigente())
 
 

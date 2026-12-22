@@ -37,12 +37,15 @@ def agora_utc(*args: int):
     return mock.patch("django.utils.timezone.now", return_value=datetime(*args, tzinfo=UTC))
 
 
-def gravar_config(*, ativo: bool = True, ano_fixado: Any = None) -> None:
+def gravar_config(*, ativo: bool = True, ano_fixado: Any = None, corte: Any = None) -> None:
     """Uma linha só (`update_or_create`) e com `effective_at`: o `get_cfg` ordena por `-effective_at` e, no
-    Postgres, o NULL vem primeiro no decrescente."""
+    Postgres, o NULL vem primeiro no decrescente. `corte` é o primeiro dia em que o ano anterior some (`AAAA-MM-DD`)."""
     Config.objects.update_or_create(
         key="virada_de_ano",
-        defaults={"value": {"ativo": ativo, "ano_fixado": ano_fixado}, "effective_at": datetime.now(UTC)},
+        defaults={
+            "value": {"ativo": ativo, "ano_fixado": ano_fixado, "corte": corte},
+            "effective_at": datetime.now(UTC),
+        },
     )
 
 

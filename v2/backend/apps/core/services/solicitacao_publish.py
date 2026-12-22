@@ -26,6 +26,7 @@ from apps.core.models import AuditLog, GoogleOAuthCredential, Solicitacao, Usuar
 from apps.core.services.availability_service import cancelado_confirmado
 from apps.core.services.db_retry import _extract_pgcode  # pyright: ignore[reportPrivateUsage]
 from apps.core.services.evento_de_formacao import eh_evento_de_formacao, falta_numero_da_formacao
+from apps.core.services.solicitacao_trava import travar_solicitacao
 from apps.core.utils.net import get_client_ip
 
 logger = logging.getLogger(__name__)
@@ -928,7 +929,7 @@ def remover_do_google_agora(solicitacao: Solicitacao, user: Usuario) -> tuple[st
                 raise ValidationAPIError(message=_MSG_CREDENCIAL_GOOGLE, code="gcal_cancel_failed") from e
 
         with transaction.atomic():
-            s = Solicitacao.objects.select_for_update().get(pk=solicitacao.pk)
+            s = travar_solicitacao(solicitacao.pk)
             if s.gcal_status == Solicitacao.GCalStatus.PENDING:
                 raise ValidationAPIError(message=_MSG_SINCRONIZACAO_EM_ANDAMENTO, code="gcal_cancel_failed")
             # Só o Excluir chama esta função: a decisão que commitou depois da checagem sem trava recusa ANTES do Google.

@@ -31,9 +31,9 @@ agregadores. Mecanismos (coluna **Enforcement**):
     com `backend_changed`; fora disso o assert exige `skipped`). Até 15/12/2026 os condicionais
     passavam por um agregador intermediário, `[backend] tests`, fundido no `[required] backend`.
   - `[required] frontend` exige `frontend lint e build`, o Vitest (dos testes afetados ou, quando
-    muda dependência ou configuração, a suíte toda em partes) e o `[frontend] react doctor quality
-    gate`. Até 15/12/2026 o lint/build e o Vitest passavam pelo agregador `[frontend] build/lint do
-    frontend`, fundido no `[required] frontend`. O Vitest completo, o piso de cobertura e o checklist
+    muda dependência ou configuração, a suíte toda em partes). O `[frontend] react doctor quality
+    gate` saiu em 21/12/2026. Até 15/12/2026 o lint/build e o Vitest passavam pelo agregador
+    `[frontend] build/lint do frontend`, fundido no `[required] frontend`. O Vitest completo, o piso de cobertura e o checklist
     rodam na CI noturna (`ci-noturna.yml`), e o `promote.yml` recusa release sem execução verde
     dela (P11, 07/12/2026).
   - `[required] seguranca` agrega as dependências Python e npm, a detecção de segredos e o
@@ -61,7 +61,6 @@ agregadores. Mecanismos (coluna **Enforcement**):
 | `[frontend] frontend lint e build` | `frontend-ci.yml` | via agregador `[required] frontend` |
 | `[frontend] frontend unit (afetados)` | `frontend-ci.yml` | via agregador `[required] frontend` |
 | `[frontend] frontend unit completo (parte N/3)` | `frontend-ci.yml` | via agregador `[required] frontend` (quando o `changes` pede a suíte toda) |
-| `[frontend] react doctor quality gate` | `frontend-ci.yml` | via agregador `[required] frontend` |
 | `[required] seguranca` | `security-scan.yml` (agregador de segurança, só em PR) | ruleset (direto) |
 | `[seguranca] dependency review` | `security-scan.yml` | via agregador `[required] seguranca` |
 | `[seguranca] Python Dependencies` | `security-scan.yml` | via agregador `[required] seguranca` |

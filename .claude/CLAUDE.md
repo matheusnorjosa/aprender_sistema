@@ -143,7 +143,6 @@ Versão em produção não se fixa aqui: é a última tag promovida por `.github
 - **REGRA**: antes de qualquer `--apply` com dado real: dry-run verde, OK do dono e backup do alvo.
   Re-import cego sobrescreveria os data-fixes manuais (D2/C3-A/C4.4); a carga da virada é uma só.
 - **PA-01** no importer de eventos corrigido (#1370): SUPER nunca auto-aprova (mesmo evento passado).
-- **react-doctor gate**: score depende de telemetria remota → exige `--offline` (memória `react-doctor-offline-determinism`).
 
 ## SDD — Specs vivas (consultar PRIMEIRO)
 

@@ -8,6 +8,7 @@ from typing import Any
 from django import forms
 from django.conf import settings
 from django.contrib import admin
+from django.db import transaction
 from django.db.models import QuerySet
 from django.http import HttpRequest, HttpResponse
 
@@ -50,6 +51,7 @@ from .services.solicitacao_projetos import (
     mudanca_de_grupo_bloqueada,
 )
 from .utils.csv_sanitize import sanitize_csv_value
+from .utils.net import get_client_ip
 
 # pyright: reportMissingTypeArgument=false, reportAttributeAccessIssue=false, reportUnknownMemberType=false, reportUnknownArgumentType=false, reportUnknownVariableType=false
 
@@ -331,17 +333,77 @@ class SolicitacaoAdmin(admin.ModelAdmin):
 
         super().save_model(request, obj, form, change)
         if change and "status" in form.changed_data:
+            details: dict[str, Any] = {
+                "solicitacao_id": obj.pk,
+                "changed_fields": {"status": {"old": form.initial["status"], "new": obj.status}},
+                "via": "django_admin",
+            }
+            # Trava do Excluir (PA-04): a SUPER que sai de `aprovado` deixa a prova no AuditLog, como a edição pela
+            # API. Sem ela, a aprovada sem `APPROVE` (carga antiga, data-fix) e devolvida a `pendente` aqui
+            # voltava a ser excluível. O fluxo é o de ANTES (o admin pode trocar o projeto na mesma gravação).
+            if form.initial["status"] == Solicitacao.Status.APROVADO and self._fluxo_antes(form, obj) == "SUPER":
+                details["aprovada_como_super"] = True
             registrar_auditoria(
                 actor=request.user,
                 action=AuditLog.Action.UPDATE,
                 model_name="Solicitacao",
-                details={
-                    "solicitacao_id": obj.pk,
-                    "changed_fields": {"status": {"old": form.initial["status"], "new": obj.status}},
-                    "via": "django_admin",
-                },
+                details=details,
                 imediato=True,
             )
+
+    @staticmethod
+    def _fluxo_antes(form: Any, obj: Solicitacao) -> str | None:
+        if "projeto" not in form.changed_data:
+            return getattr(obj.projeto, "fluxo", None)
+        return Projeto.objects.filter(pk=form.initial.get("projeto")).values_list("fluxo", flat=True).first()
+
+    @staticmethod
+    def _retrato_do_excluido(sol: Solicitacao) -> dict[str, Any]:
+        """As chaves do retrato do `perform_destroy` que a carga da virada lê (`external_hash`, ou município,
+        projeto e início quando ele falta). Sem os nomes: seria uma consulta por linha no excluir em massa."""
+        return {
+            "id": sol.pk,
+            "municipio_id": sol.municipio_id,
+            "projeto_id": sol.projeto_id,
+            "projeto_2_id": sol.projeto_2_id,
+            "projeto_3_id": sol.projeto_3_id,
+            "gerencia_id": sol.gerencia_id,
+            "tipo_evento_id": sol.tipo_evento_id,
+            "inicio": sol.inicio.isoformat() if sol.inicio else None,
+            "fim": sol.fim.isoformat() if sol.fim else None,
+            "status": sol.status,
+            "external_hash": sol.external_hash,
+        }
+
+    def _auditar_exclusao(self, request: HttpRequest, sol: Solicitacao) -> None:
+        """Excluir pelo admin segue liberado (saída de emergência), mas deixa o mesmo `AuditLog` `DELETE` da API.
+        Sem ele a carga da virada recriava o evento apagado, e a exclusão não tinha autor nem retrato."""
+        from apps.core.services.audit import registrar_auditoria
+
+        registrar_auditoria(
+            actor=request.user,
+            action=AuditLog.Action.DELETE,
+            model_name="Solicitacao",
+            details={
+                "solicitacao_id": sol.pk,
+                "solicitacao_data": self._retrato_do_excluido(sol),
+                "ip_address": get_client_ip(request),
+                "user_agent": request.META.get("HTTP_USER_AGENT", "")[:200],
+                "via": "django_admin",
+            },
+            imediato=True,
+        )
+
+    def delete_model(self, request: HttpRequest, obj: Solicitacao) -> None:
+        with transaction.atomic():
+            self._auditar_exclusao(request, obj)
+            super().delete_model(request, obj)
+
+    def delete_queryset(self, request: HttpRequest, queryset: QuerySet[Solicitacao]) -> None:
+        with transaction.atomic():
+            for sol in queryset:
+                self._auditar_exclusao(request, sol)
+            super().delete_queryset(request, queryset)
 
 
 class ParticipationAdmin(admin.ModelAdmin):

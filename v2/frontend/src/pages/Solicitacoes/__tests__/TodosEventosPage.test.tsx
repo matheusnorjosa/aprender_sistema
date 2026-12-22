@@ -280,6 +280,34 @@ describe('Todos os Eventos', { timeout: 30000 }, () => {
     );
   });
 
+  test('os seletores pedem também o projeto inativo e a pessoa desligada, marcados, para o evento antigo ser achável', async () => {
+    lookupProjetosMock.mockResolvedValue([
+      { id: 10, label: 'Vidas', kind: 'projeto' },
+      { id: 13, label: 'Antigo (inativo)', kind: 'projeto' },
+    ]);
+    lookupUsuariosMock.mockResolvedValue([
+      { id: 21, label: 'Maria Silva', kind: 'usuario' },
+      { id: 23, label: 'Bia Desligada (desligado)', kind: 'usuario' },
+    ]);
+    mostrar([evento(1, 'Crato')]);
+    renderEm();
+    await screen.findByText('Crato');
+
+    expect(lookupProjetosMock).toHaveBeenCalledWith('', { incluir_inativos: true });
+    expect(lookupUsuariosMock).toHaveBeenCalled();
+    for (const chamada of lookupUsuariosMock.mock.calls) {
+      expect(chamada.slice(1)).toEqual(['', undefined, { incluirInativos: true }]);
+    }
+
+    fireEvent.mouseDown(campo('Projeto'));
+    fireEvent.click(await screen.findByTitle('Antigo (inativo)'));
+    await waitFor(() => expect(listSolicitacoesMock).toHaveBeenLastCalledWith({ ...BASE, projeto: 13 }));
+
+    fireEvent.change(campo('Formador'), { target: { value: 'Bia' } });
+    fireEvent.click(await screen.findByTitle('Bia Desligada (desligado)'));
+    await waitFor(() => expect(listSolicitacoesMock).toHaveBeenLastCalledWith({ ...BASE, projeto: 13, formador: 23 }));
+  });
+
   test('município, formador e coordenador se buscam pelo nome e vão como id', async () => {
     mostrar([evento(1, 'Crato')]);
     const { router } = renderEm();

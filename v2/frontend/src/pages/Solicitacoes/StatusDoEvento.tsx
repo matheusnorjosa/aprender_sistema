@@ -2,9 +2,10 @@
  * O que a coluna Status de "Todos os Eventos" mostra, com as mesmas etiquetas de Meus Eventos
  * (`MySolicitacoesPage`): o status, "Na agenda" ou "Cancelado na agenda" (a etiqueta do cancelamento vem do estado do
  * Google, `gcalRowActions`), a edição que o Google ainda não mostra e, na reprovada, "Ver motivo".
- * Só leitura: "Publicar no Google" é de quem publica e não aparece aqui.
+ * Em Todos os Eventos é só leitura: "Publicar no Google" é de quem publica e não aparece. Meus Eventos usa o mesmo
+ * componente e põe o link de publicar em `children`.
  */
-import type { JSX } from 'react';
+import type { JSX, ReactNode } from 'react';
 import Button from 'antd/es/button';
 import Space from 'antd/es/space';
 import Tag from 'antd/es/tag';
@@ -57,9 +58,11 @@ interface StatusDoEventoProps {
   /** Quem a linha é ("10/05/2026 · Crato"): completa o nome do botão "Ver motivo". */
   nome: string;
   onVerMotivo: (motivo: string) => void;
+  /** O que só uma lista acrescenta no fim da coluna (Meus Eventos: o link "Publicar no Google"). */
+  children?: ReactNode;
 }
 
-export function StatusDoEvento({ evento, nome, onVerMotivo }: StatusDoEventoProps): JSX.Element {
+export function StatusDoEvento({ evento, nome, onVerMotivo, children }: StatusDoEventoProps): JSX.Element {
   const cor = COR_DO_STATUS[evento.status];
   return (
     <Space direction="vertical" size={4}>
@@ -88,6 +91,7 @@ export function StatusDoEvento({ evento, nome, onVerMotivo }: StatusDoEventoProp
           Ver motivo
         </Button>
       ) : null}
+      {children}
     </Space>
   );
 }

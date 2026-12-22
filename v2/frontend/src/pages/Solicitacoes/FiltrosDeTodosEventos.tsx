@@ -58,7 +58,9 @@ const filtrarOpcao = (digitado: string, opcao?: { label?: unknown }): boolean =>
 
 // Fora do componente: a identidade estável da função é o que impede o ComboBox de recarregar a cada render.
 const buscarMunicipios = (q: string): Promise<LookupItem[]> => lookupMunicipiosWithFilters({ q });
-const buscarPessoas = (q: string): Promise<LookupItem[]> => lookupUsuarios(q);
+// Projeto inativo e pessoa desligada também: "todos os eventos" inclui o evento antigo, e só dá para filtrar por quem a lista
+// oferece. O servidor marca o rótulo ("(inativo)", "(desligado)") e só atende DAT e superusuário (a tela já é só deles).
+const buscarPessoas = (q: string): Promise<LookupItem[]> => lookupUsuarios(q, '', undefined, { incluirInativos: true });
 // O município tem consulta por id (`municipio_id`); a pessoa não, e o nome sai das linhas.
 const nomeDoMunicipio = async (id: ID): Promise<string | null> =>
   (await lookupMunicipiosWithFilters({ municipio_id: id }))[0]?.label ?? null;
@@ -183,7 +185,11 @@ export default function FiltrosDeTodosEventos({
 
   const carregarOpcoes = useCallback(async (): Promise<boolean> => {
     try {
-      const [gerencias, projetosLidos, tiposLidos] = await Promise.all([getGerencias(), lookupProjetos(''), lookupTiposEvento('')]);
+      const [gerencias, projetosLidos, tiposLidos] = await Promise.all([
+        getGerencias(),
+        lookupProjetos('', { incluir_inativos: true }),
+        lookupTiposEvento(''),
+      ]);
       setSetores(gerencias.map((g) => ({ value: g.id, label: g.rotulo || g.nome })));
       setProjetos(projetosLidos.map((p) => ({ value: p.id, label: p.label })));
       setTipos(tiposLidos.map((t) => ({ value: t.id, label: t.label })));

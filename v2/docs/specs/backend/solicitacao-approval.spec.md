@@ -1,8 +1,8 @@
 ---
 title: Aprovação de Solicitações
 status: canonical
-last_verified: 2026-12-22
-verified_at_commit: 54dae49c84d5575064f292f4fbe1ce20b2d6738b
+last_verified: 2026-12-17
+verified_at_commit: 524d5145e31278ae58a68cd79396b37bf5148b59
 sources_of_truth:
   - v2/backend/apps/core/services/solicitacao_approval.py
   - v2/backend/apps/core/services/solicitacao_reenvio.py

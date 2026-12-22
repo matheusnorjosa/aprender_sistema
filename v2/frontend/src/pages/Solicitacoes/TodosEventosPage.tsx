@@ -76,7 +76,6 @@ export default function TodosEventosPage(): JSX.Element {
   const [erro, setErro] = useState<string | null>(null);
   // A última carga vence: uma resposta antiga não substitui a lista do filtro atual.
   const sequencia = useRef(0);
-  const jaCarregou = useRef(false);
 
   const endereco = useMemo(() => gravarEndereco(estado), [estado]);
   const enderecoGravado = useRef(endereco);
@@ -116,7 +115,6 @@ export default function TodosEventosPage(): JSX.Element {
       setCarregando(true);
       const dados = await listSolicitacoes(paraOServidor(estado));
       if (minha !== sequencia.current) return;
-      jaCarregou.current = true;
       setLinhas(dados.results);
       setTotal(dados.count);
       setErro(null);

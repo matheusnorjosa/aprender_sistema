@@ -1,8 +1,8 @@
 ---
 title: Páginas (React)
 status: canonical
-last_verified: 2026-12-22
-verified_at_commit: 54dae49c
+last_verified: 2026-12-21
+verified_at_commit: 75d0efa3
 sources_of_truth:
   - v2/frontend/src/App.tsx
   - v2/frontend/src/components/AppRoutes.tsx

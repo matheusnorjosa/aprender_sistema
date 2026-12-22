@@ -425,8 +425,9 @@ O `AuditLog` `CREATE_DESLOCAMENTO` / `UPDATE_DESLOCAMENTO` / `DELETE_DESLOCAMENT
 `deslocamento_id`, `usuario_id` (nome histórico) e `target_user_id` (a pessoa do registro; na edição, depois de salvar),
 `origem`, `destino`, `start_date`, `end_date`, `meio_transporte`, `delegated`, `ip_address`, `user_agent` (quem agiu é o
 `usuario` do registro). A edição acrescenta `changed_fields`, `prev_values` e `new_values`; passar o registro a outra
-pessoa entra como `usuario` (o id de antes e o de depois), sozinha ou junto de outro campo. Sem nome, e-mail, login nem o
-texto livre da observação (dela só o nome do campo, em `changed_fields`).
+pessoa entra como `usuario` (o id de antes e o de depois), sozinha ou junto de outro campo. Criar e apagar levam também
+`observacao` (o texto digitado, como sempre foi); a edição o leva só no diff, quando muda. De pessoa só o id: sem nome,
+e-mail, login nem CPF.
 SSOT: [deslocamento.spec.md](specs/backend/deslocamento.spec.md).
 
 ---

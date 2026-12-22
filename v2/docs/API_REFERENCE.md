@@ -261,6 +261,17 @@ Superintendência por vínculo, solicitação que não é do fluxo SUPER da Supe
 ?gerencia_id=4                   # setor do evento: projeto.gerencia_id ou, no evento sem projeto, gerencia_id (PR A; o mesmo do /gcal/status-summary/); não numérico é ignorado
 ?date_from=2026-01-01            # inicio__date__gte
 ?date_to=2026-12-31              # inicio__date__lte
+?projeto=12                      # o projeto em qualquer das 3 vagas do evento (`services/solicitacao_filtros_lista.py`)
+?municipio=345                   # o município do evento
+?uf=CE                           # a UF do município (duas letras, sem diferença de caixa)
+?tipo_evento=7                   # o tipo do evento
+?formador=21                     # a pessoa está no evento como FORMADOR
+?coordenador=22                  # a pessoa é a coordenadora responsável (FK) ou está como COORD_ACOMPANHA
+?gcal=sim|nao|cancelado|pendente # Google: na agenda (não cancelado) | fora | cancelado na agenda | edição não enviada
+?online=true|false               # só os online | só os presenciais (só minúsculas; `True`, `1` e afins são 400)
+                                 # Os 8 acima (22/12/2026, tela Todos os Eventos): só a ação `list`, só restringem o que o escopo
+                                 # deixa ver. Formato inválido (não inteiro de 1 a 2147483647, UF sem duas letras, valor fora da
+                                 # lista) → 400 `VALIDATION_ERROR` com o parâmetro em `errors`; id que não existe → lista vazia.
 ?q=texto                         # municipio/projeto/tipo_evento/observacoes/usuário
 ?search=texto                    # SearchFilter (usuário, município, observações)
 ?ordering=inicio|fim|id          # campos ordenáveis (aceita prefixo "-"); default -inicio
@@ -942,6 +953,12 @@ projetos: [item A, item B]}`, e deixa de fora os cadastros antigos que juntavam 
 Desde 21/12/2026: `/api/lookup/usuarios/` e `/api/lookup/projetos/` devolvem em ordem de dicionário (sem caixa
 nem acento, desempate pelo id; os combos seguem no começo), e o teto vale depois da ordem: usuários 300 sem busca
 e 50 com busca, projetos 200.
+
+Desde 22/12/2026 (tela "Todos os Eventos"): `/api/lookup/projetos/?incluir_inativos=true` e
+`/api/lookup/usuarios/?incluir_inativos=true` trazem também o projeto inativo (rótulo "… (inativo)") e a pessoa desligada
+("… (desligado)"), para o evento antigo ser achável. Só vale para `manage_admin_registries` e superusuário; para os demais
+é ignorado, sem erro e sem mudar a resposta. Com o parâmetro, o teto de projetos sobe de 200 para 1000. A série
+(`eh_serie`) segue fora do lookup de projetos, ativa ou não. O item é o mesmo de sempre (sem CPF, login, e-mail nem telefone).
 
 ---
 

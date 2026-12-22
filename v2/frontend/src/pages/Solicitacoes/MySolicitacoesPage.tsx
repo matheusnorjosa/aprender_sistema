@@ -17,7 +17,6 @@ import { useNavigate, useSearchParams } from 'react-router';
 import Select from 'antd/es/select';
 import Input from 'antd/es/input';
 import Space from 'antd/es/space';
-import Button from 'antd/es/button';
 import Tag from 'antd/es/tag';
 import Typography from 'antd/es/typography';
 import message from 'antd/es/message';
@@ -38,11 +37,11 @@ import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../
 import { AcoesLinha, larguraAcoesLinha, type AcaoDaLinha } from '../../components/AcoesLinha';
 import { useAcesso } from '../../contexts/AcessoContext';
 import { LinkPublicarNoGoogle } from './LinkPublicarNoGoogle';
+import { StatusDoEvento } from './StatusDoEvento';
 import type { ID, Solicitacao, SolicitacaoStatus, FluxoType, GCalStatus } from '../../types';
 import { coordenadoresTexto, extrasNomes, formadoresNomes } from '../../utils/participants';
 import { formatFortaleza } from '../../utils/datetime';
 import { etiquetaSemProjeto, rotuloDoProjeto } from '../../utils/semProjeto';
-import { TEXTO_DA_TAG } from '../../components/textoDaTag';
 import {
   MOTIVO_NAO_PUBLICAVEL,
   MSG_CANCELADO_NA_AGENDA,
@@ -50,16 +49,12 @@ import {
   confirmacaoDeExcluirNoGoogle,
   estaNoGoogle,
   excluirMarcaCancelado,
-  gcalRowActions,
   motivoNaoPublicavel,
   publicadoNoGoogle,
   resumoDoEvento,
 } from '../../utils/gcalRowActions';
 
 const { Text, Paragraph } = Typography;
-
-// Cores de preset que passam no AA (components/textoDaTag.ts): blue e red; o resto fica neutro.
-const COR_DO_CANCELADO = { processing: 'blue', error: 'red', default: undefined, success: undefined } as const;
 
 /** O que Editar, Excluir e os motivos leem de uma linha. */
 type LinhaDeAcoes = Pick<
@@ -77,35 +72,6 @@ type LinhaDeAcoes = Pick<
   | 'motivo_de_nao_excluir'
   | 'pode_reenviar'
 >;
-
-/** "Cancelado na agenda", "Cancelando…" ou "Erro ao cancelar" (a mesma regra de gcalRowActions). */
-function EtiquetaDoCancelado({ record }: { record: MeEvent }): JSX.Element {
-  const { tag } = gcalRowActions(
-    { gcal_status: record.gcal_status, external_event_id: null, cancelado_na_agenda: true },
-    { ready: true },
-  );
-  const cor = COR_DO_CANCELADO[tag.color];
-  return (
-    // A coluna Status tem largura fixa: a etiqueta quebra linha em vez de passar por baixo de Ações (revisão da rodada 6).
-    <Tag {...(cor ? { color: cor } : {})} style={{ whiteSpace: 'normal', marginInlineEnd: 0 }}>
-      {tag.label}
-    </Tag>
-  );
-}
-
-/** Status colors */
-const STATUS_COLORS: Record<SolicitacaoStatus, string> = {
-  pendente: 'orange',
-  aprovado: 'green',
-  reprovado: 'red',
-};
-
-/** Status labels */
-const STATUS_LABELS: Record<SolicitacaoStatus, string> = {
-  pendente: 'Pendente',
-  aprovado: 'Aprovado',
-  reprovado: 'Reprovado',
-};
 
 /** Tamanho de página padrão; 100 é o limite que a tela oferece. */
 const PAGE_SIZE = 20;
@@ -531,38 +497,16 @@ export default function MySolicitacoesPage(): JSX.Element {
       dataIndex: 'status',
       key: 'status',
       width: 104,
+      // As etiquetas do status são as de "Todos os Eventos" (`StatusDoEvento`); o link de publicar é só desta lista.
       render: (_, record) => (
-        <Space direction="vertical" size={4}>
-          <Tag
-            color={STATUS_COLORS[record.status]}
-            style={{ marginInlineEnd: 0, color: TEXTO_DA_TAG[STATUS_COLORS[record.status]] }}
-          >
-            {STATUS_LABELS[record.status] || record.status}
-          </Tag>
-          {record.cancelado_na_agenda ? (
-            // Pelo estado, como em Publicar na agenda: "Cancelado" só depois que o Google confirmou.
-            <EtiquetaDoCancelado record={record} />
-          ) : record.publicado_fora_do_sistema || record.gcal_status === ('PUBLISHED' as GCalStatus) ? (
-            <Tag color="blue" style={{ marginInlineEnd: 0 }}>Na agenda</Tag>
-          ) : null}
-          {record.status === 'reprovado' && record.motivo_reprovacao ? (
-            // Alvo de 40px de altura, como o resto dos controles novos; o texto do motivo vai num diálogo.
-            <Button
-              type="link"
-              className="h-10 px-0"
-              aria-label={`Ver o motivo da reprovação: ${nomeDoEvento(record)}`}
-              onClick={() => verMotivo(record.motivo_reprovacao ?? '')}
-            >
-              Ver motivo
-            </Button>
-          ) : null}
+        <StatusDoEvento evento={record} nome={nomeDoEvento(record)} onVerMotivo={verMotivo}>
           {record.acoes?.pode_publicar && abrePublicacao ? (
             <LinkPublicarNoGoogle
               className="inline-flex min-h-10 items-center"
               nome={`Publicar no Google: ${nomeDoEvento(record)}`}
             />
           ) : null}
-        </Space>
+        </StatusDoEvento>
       ),
     },
     {

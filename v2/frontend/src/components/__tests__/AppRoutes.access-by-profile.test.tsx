@@ -126,6 +126,10 @@ vi.mock('../../pages/Solicitacoes/NewSolicitacaoWizard', () => ({
 vi.mock('../../pages/Solicitacoes/MySolicitacoesPage', () => ({
   default: () => 'MINHAS_PAGE',
 }));
+// Todos os Eventos (22/12/2026): o teste cobre o gate, não a página.
+vi.mock('../../pages/Solicitacoes/TodosEventosPage', () => ({
+  default: () => 'TODOS_EVENTOS_PAGE',
+}));
 
 // ============================================================================
 // Setup
@@ -179,6 +183,7 @@ const CRITICAL_ROUTES = [
   '/solicitacoes/deslocamentos',
   '/solicitacoes/nova',
   '/solicitacoes/minhas',
+  '/solicitacoes/todos-eventos',
   EDITAR,
   '/controle/acoes',
   '/controle/compras',
@@ -248,6 +253,8 @@ const ACTORS: ActorSnapshot[] = [
       ...COMPRAS,
       '/dat/admin': true,
       '/dat/admin/feedbacks': true, // Feedbacks (11/11/2026): manage_admin_registries
+      // Todos os Eventos (22/12/2026): manage_admin_registries, só o DAT e o superusuário; o Controle não.
+      '/solicitacoes/todos-eventos': true,
       // PR 10: o DAT aprova (base 5) e opera a pré-agenda (seção Controle).
       '/solicitacoes/aprovacoes': true,
       '/controle/acoes': true,
@@ -357,6 +364,36 @@ describe('AppRoutes — gates de rota por perfil canônico', () => {
       }
     });
   }
+});
+
+// Todos os Eventos (22/12/2026): a tela abre para quem tem manage_admin_registries (superusuário e DAT) e para mais ninguém.
+describe('AppRoutes — Todos os Eventos: só o superusuário e o DAT', () => {
+  const ROTA = '/solicitacoes/todos-eventos';
+
+  test.each<NomeDoAtor>(['Superuser', 'DAT'])('%s abre a página', async (ator) => {
+    renderRotaDoAtor(ROTA, atorRbac(ator));
+    expect(await screen.findByText('TODOS_EVENTOS_PAGE')).toBeInTheDocument();
+  });
+
+  test.each<NomeDoAtor>([
+    'Controle',
+    'Diretoria',
+    'Gerente da Superintendência',
+    'Gerente pedagógico (Vidas)',
+    'Coordenador',
+    'Apoio de Coordenação',
+    'Formador',
+    'Assistente Administrativo Controle',
+  ])('%s → Recurso indisponível, e a página nem monta', async (ator) => {
+    renderRotaDoAtor(ROTA, atorRbac(ator));
+    expect(await screen.findByText(FORBIDDEN_TEXT)).toBeInTheDocument();
+    expect(screen.queryByText('TODOS_EVENTOS_PAGE')).not.toBeInTheDocument();
+  });
+
+  test('só a policy manage_admin_registries abre: as de criar e aprovar não bastam', async () => {
+    renderRoute(ROTA, BASE_USER, ['create_solicitation', 'access_solicitation_approvals', 'access_controle_section', 'manage_lotacao_comum']);
+    expect(await screen.findByText(FORBIDDEN_TEXT)).toBeInTheDocument();
+  });
 });
 
 // Relacionamento (16/12/2026): ler e escrever são policies diferentes.

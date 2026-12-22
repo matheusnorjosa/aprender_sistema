@@ -87,6 +87,8 @@ describe('resumoDoMenu', () => {
       'Dashboards',
       'Integra',
       'DAT',
+      // A policy do DAT também abre o submenu Solicitações ("Todos os Eventos", 22/12/2026).
+      'Solicitações',
     ]);
   });
 

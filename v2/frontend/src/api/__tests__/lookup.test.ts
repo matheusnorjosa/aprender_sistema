@@ -55,6 +55,17 @@ describe('lookup API filters (MSW)', () => {
     expect(requests[0].params.has('projeto_id')).toBe(false);
   });
 
+  test('lookupUsuarios e lookupProjetos só mandam incluir_inativos quando pedido (tela Todos os Eventos)', async () => {
+    await lookupUsuarios('ana', 'Formador');
+    await lookupProjetos('Ace');
+    await lookupUsuarios('ana', '', undefined, { incluirInativos: true });
+    await lookupProjetos('Ace', { incluir_inativos: true });
+
+    expect(requests.map((r) => r.params.get('incluir_inativos'))).toEqual([null, null, 'true', 'true']);
+    expect(requests[2].params.get('q')).toBe('ana');
+    expect(requests[2].params.has('role')).toBe(false);
+  });
+
   test('lookupMunicipiosWithFilters envia com_compra + projeto_id', async () => {
     await lookupMunicipiosWithFilters({ q: '', com_compra: true, projeto_id: 123 });
 

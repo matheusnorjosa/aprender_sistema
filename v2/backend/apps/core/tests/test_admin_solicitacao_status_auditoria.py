@@ -13,6 +13,8 @@ Excluir, e os contadores de aprovação). Mudar só outro campo não grava nada.
 
 from __future__ import annotations
 
+from unittest.mock import patch
+
 from django.forms import MultiWidget
 from django.test import Client
 from rest_framework.test import APIClient
@@ -20,6 +22,7 @@ from rest_framework.test import APIClient
 import pytest
 
 from apps.core.models import AuditLog, Solicitacao
+from apps.core.services.export_contract_importer import _apagados_no_sistema  # pyright: ignore[reportPrivateUsage]
 from apps.core.services.solicitacao_exclusao import ids_ja_decididas
 from apps.core.tests.factories import ProjetoFactory, SolicitacaoFactory, UsuarioFactory
 
@@ -167,3 +170,105 @@ def test_excluir_em_massa_no_admin_grava_uma_auditoria_por_linha(admin_client):
         for log in AuditLog.objects.filter(model_name="Solicitacao", action=AuditLog.Action.DELETE)
     }
     assert hashes == {"hash-massa-a", "hash-massa-b"}
+
+
+# --- achados da revisão independente do #2472 (21/12/2026) ------------------------------------------------------
+
+
+def _api_exclui(sol: Solicitacao):
+    api = APIClient()
+    api.force_authenticate(sol.usuario)
+    return api.delete(f"/api/solicitacoes/{sol.pk}/")
+
+
+def test_trocar_so_o_projeto_de_super_aprovada_no_admin_deixa_a_prova(admin_client):
+    """O furo que a revisão reproduziu: SUPER `aprovado` movida para NAO_SUPER pelo admin, sem mexer no status. A API
+    grava `aprovada_como_super` em toda edição que parte de SUPER aprovada; sem a marca aqui, o criador apagava (204).
+    """
+    client, _ = admin_client
+    sol = _super(Solicitacao.Status.APROVADO)
+    projeto_antes = sol.projeto_id
+    outro = ProjetoFactory(fluxo="NAO_SUPER")
+
+    assert _salvar_no_admin(client, sol, projeto=outro.pk) == 302
+
+    sol.refresh_from_db()
+    assert (sol.projeto_id, sol.status) == (outro.pk, Solicitacao.Status.APROVADO)
+    log = _auditorias_da(sol).get()
+    assert log.details["aprovada_como_super"] is True
+    assert log.details["changed_fields"] == {"projeto": {"old": projeto_antes, "new": outro.pk}}
+    assert ids_ja_decididas([sol.pk]) == {sol.pk}
+    resp = _api_exclui(sol)
+    assert resp.status_code == 400, getattr(resp, "data", None)
+    assert Solicitacao.objects.filter(pk=sol.pk).exists()
+
+
+def test_trocar_projeto_e_status_na_mesma_gravacao_usa_o_fluxo_de_antes(admin_client):
+    """SUPER aprovada vira NAO_SUPER pendente de uma vez: o fluxo que vale é o de antes. O contrário não ganha marca."""
+    client, _ = admin_client
+    super_aprovada = _super(Solicitacao.Status.APROVADO)
+    nao_super = ProjetoFactory(fluxo="NAO_SUPER")
+    assert _salvar_no_admin(client, super_aprovada, projeto=nao_super.pk, status=Solicitacao.Status.PENDENTE) == 302
+    log = _auditorias_da(super_aprovada).get()
+    assert log.details["aprovada_como_super"] is True
+    assert set(log.details["changed_fields"]) == {"status", "projeto"}
+
+    nao_super_aprovada = SolicitacaoFactory(
+        projeto=ProjetoFactory(fluxo="NAO_SUPER"), status=Solicitacao.Status.APROVADO
+    )
+    super_projeto = ProjetoFactory(fluxo="SUPER")
+    assert (
+        _salvar_no_admin(client, nao_super_aprovada, projeto=super_projeto.pk, status=Solicitacao.Status.PENDENTE)
+        == 302
+    )
+    assert "aprovada_como_super" not in _auditorias_da(nao_super_aprovada).get().details
+
+
+@pytest.mark.parametrize(
+    ("fluxo", "status"),
+    [
+        ("NAO_SUPER", Solicitacao.Status.APROVADO),  # não é SUPER
+        ("SUPER", Solicitacao.Status.PENDENTE),  # não estava aprovada
+    ],
+)
+def test_trocar_so_o_projeto_sem_ser_super_aprovada_nao_grava_nada(admin_client, fluxo, status):
+    client, _ = admin_client
+    sol = SolicitacaoFactory(projeto=ProjetoFactory(fluxo=fluxo), status=status)
+    outro = ProjetoFactory(fluxo="NAO_SUPER")
+
+    assert _salvar_no_admin(client, sol, projeto=outro.pk) == 302
+
+    assert not _auditorias_da(sol).exists()
+
+
+def test_excluir_em_massa_e_atomico_com_o_registro(admin_client):
+    """O `delete_selected` do Django não roda em transação: sem o `atomic()` do `delete_queryset`, uma falha no meio
+    deixava `DELETE` gravado para linha que continua existindo."""
+    client, _ = admin_client
+    a = SolicitacaoFactory(status=Solicitacao.Status.PENDENTE)
+    b = SolicitacaoFactory(status=Solicitacao.Status.PENDENTE)
+
+    with patch("django.contrib.admin.options.ModelAdmin.delete_queryset", side_effect=RuntimeError("falhou")):
+        with pytest.raises(RuntimeError):
+            client.post(
+                "/admin/core/solicitacao/",
+                {"action": "delete_selected", "_selected_action": [a.pk, b.pk], "post": "yes"},
+            )
+
+    assert Solicitacao.objects.filter(pk__in=[a.pk, b.pk]).count() == 2
+    assert not AuditLog.objects.filter(model_name="Solicitacao", action=AuditLog.Action.DELETE).exists()
+
+
+def test_o_retrato_do_excluido_guarda_o_status_e_a_carga_o_le(admin_client):
+    """Evento aprovado apagado pelo admin: o retrato guarda o `status` real, e `_apagados_no_sistema` (o que a carga da
+    virada lê) devolve o `external_hash`, então ela não recria o evento."""
+    client, _ = admin_client
+    sol = SolicitacaoFactory(status=Solicitacao.Status.APROVADO, external_hash="hash-aprovado-admin")
+
+    resp = client.post(f"/admin/core/solicitacao/{sol.pk}/delete/", {"post": "yes"})
+
+    assert resp.status_code == 302
+    log = AuditLog.objects.get(model_name="Solicitacao", action=AuditLog.Action.DELETE)
+    assert log.details["solicitacao_data"]["status"] == "aprovado"
+    hashes, _vagas = _apagados_no_sistema()
+    assert "hash-aprovado-admin" in hashes

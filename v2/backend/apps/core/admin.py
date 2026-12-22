@@ -332,16 +332,29 @@ class SolicitacaoAdmin(admin.ModelAdmin):
         from apps.core.services.audit import registrar_auditoria
 
         super().save_model(request, obj, form, change)
-        if change and "status" in form.changed_data:
+        if not change:
+            return
+        # Trava do Excluir (PA-04): a SUPER aprovada que muda de status OU de projeto deixa a prova no AuditLog, como
+        # a edição pela API (`aprovada_como_super`, com ou sem troca de status). Sem ela, a aprovada sem `APPROVE`
+        # (carga antiga, data-fix) e devolvida a `pendente`, ou movida para NAO_SUPER, voltava a ser excluível.
+        # O fluxo é o de ANTES da gravação (o admin pode trocar o projeto na mesma tela).
+        era_super_aprovada = (
+            form.initial.get("status") == Solicitacao.Status.APROVADO and self._fluxo_antes(form, obj) == "SUPER"
+        )
+        status_mudou = "status" in form.changed_data
+        projeto_mudou = "projeto" in form.changed_data
+        if status_mudou or (projeto_mudou and era_super_aprovada):
+            changed_fields: dict[str, Any] = {}
+            if status_mudou:
+                changed_fields["status"] = {"old": form.initial["status"], "new": obj.status}
+            if projeto_mudou:
+                changed_fields["projeto"] = {"old": form.initial.get("projeto"), "new": obj.projeto_id}
             details: dict[str, Any] = {
                 "solicitacao_id": obj.pk,
-                "changed_fields": {"status": {"old": form.initial["status"], "new": obj.status}},
+                "changed_fields": changed_fields,
                 "via": "django_admin",
             }
-            # Trava do Excluir (PA-04): a SUPER que sai de `aprovado` deixa a prova no AuditLog, como a edição pela
-            # API. Sem ela, a aprovada sem `APPROVE` (carga antiga, data-fix) e devolvida a `pendente` aqui
-            # voltava a ser excluível. O fluxo é o de ANTES (o admin pode trocar o projeto na mesma gravação).
-            if form.initial["status"] == Solicitacao.Status.APROVADO and self._fluxo_antes(form, obj) == "SUPER":
+            if era_super_aprovada:
                 details["aprovada_como_super"] = True
             registrar_auditoria(
                 actor=request.user,

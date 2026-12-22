@@ -224,7 +224,7 @@ Inventário por domínio (rota → componente → guard **como o código aplica 
 | Rota | Página | Guard (`AppRoutes.tsx`) |
 |---|---|---|
 | `/perfil` | `Perfil/PerfilPage` | `allow={!!user}` |
-| `/politica-privacidade` | `Politica/PoliticaPrivacidadePage` | `allow={!!user}` |
+| `/politica-privacidade` | `Politica/PoliticaPrivacidadePage` | `allow={!!user}`; sem link em tela nenhuma desde 22/12/2026, até o jurídico completar o texto |
 
 > **F1 (scan de segurança, 16/10/2026):** com `redefinicoes_senha` não vazio (`/api/me/`), o Perfil mostra o cartão "Redefinições da sua senha nos últimos 30 dias" (quem e quando, lista com `aria-labelledby`) e pede para avisar a administração se a pessoa não reconhecer alguma.
 

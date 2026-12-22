@@ -269,11 +269,8 @@ describe('PerfilPage', { timeout: 20000 }, () => {
   });
 });
 
-test('a Política de Privacidade parece link (sublinhado e na cor de link)', () => {
+test('o link da Política de Privacidade fica escondido enquanto o texto tem [A PREENCHER]', async () => {
   renderPage();
-
-  const link = screen.getByRole('link', { name: 'Política de Privacidade' });
-  expect(link).toHaveAttribute('href', '/politica-privacidade');
-  expect(link).toHaveClass('underline');
-  expect(link.style.color).not.toBe('');
+  expect(await screen.findByRole('button', { name: /Exportar meus dados/ })).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Política de Privacidade' })).not.toBeInTheDocument();
 });

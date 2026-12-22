@@ -11,7 +11,6 @@
 import { useState } from 'react';
 import { Button, Card, Descriptions, Form, Input, Space, Tag, Typography, message } from 'antd';
 import { DownloadOutlined, LockOutlined, PhoneOutlined, UserOutlined } from '@ant-design/icons';
-import { LinkDeTexto } from '../../components/LinkDeTexto';
 
 import type { CurrentUser } from '../../types/usuario';
 import { changeMyPassword, exportMyData, updateMyContact } from '../../api/me';
@@ -158,9 +157,7 @@ export default function PerfilPage({ user }: { user: CurrentUser }) {
               Baixa uma cópia dos seus dados (portabilidade — LGPD art. 18-V).
             </Typography.Text>
           </div>
-          <div className="mt-3">
-            <LinkDeTexto to="/politica-privacidade">Política de Privacidade</LinkDeTexto>
-          </div>
+          {/* Sem o link da Política de Privacidade enquanto o texto tem [A PREENCHER] (Matheus, 22/12/2026); ver docs/lgpd/README.md. */}
         </Card>
 
         {/* F1: redefinições da senha por outra pessoa (AuditLog, 30 dias). Ficam mesmo depois da troca. */}

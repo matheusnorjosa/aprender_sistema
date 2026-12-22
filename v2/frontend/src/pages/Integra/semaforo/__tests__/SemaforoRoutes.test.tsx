@@ -305,6 +305,15 @@ describe('Semáforo — faixa da demonstração (G9 e A11)', { timeout: 60000 },
       'O que você registrar ou publicar no Semáforo vale só enquanto estiver nele: ir para outra parte da Integra ou recarregar a página volta tudo ao original.',
     );
     expect(faixa.querySelector('.sem-barra')).toBeNull();
+    // No celular, os textos ficam recolhidos; o caminho de volta e o "Ver como" continuam à vista.
+    const sobre = within(faixa).getByRole('button', { name: 'Sobre a demonstração' });
+    const texto = within(faixa).getByText(/^O que você registrar ou publicar/);
+    expect(sobre).toHaveAttribute('aria-expanded', 'false');
+    expect(texto).toHaveClass('max-sm:hidden');
+    expect(verComo.closest('.max-sm\\:hidden')).toBeNull();
+    fireEvent.click(sobre);
+    expect(sobre).toHaveAttribute('aria-expanded', 'true');
+    expect(texto).not.toHaveClass('max-sm:hidden');
   });
 
   test('"Ver como" troca o perfil também na tela aberta direto pelo endereço', async () => {

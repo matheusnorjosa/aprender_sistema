@@ -1,6 +1,6 @@
 /**
  * ICA — Visão por gerência (PDF do ICA, seção 5): municípios, coordenadores e professores de cada
- * gerência e o ICA médio dos coordenadores dela. Gráfico de barras com a tabela ao lado.
+ * gerência e o ICA médio dos coordenadores dela. Gráfico de barras com a tabela embaixo, na largura toda.
  *
  * DADOS SIMULADOS: lê a carteira e os pesos vigentes na sessão (`useIntegraDemo`).
  */
@@ -18,6 +18,7 @@ import { EtiquetaEstrato } from './componentes/EtiquetaEstrato';
 import { FaixasLegendaCurta } from './componentes/FaixasLegenda';
 import { formatarNumero } from './componentes/estilos';
 import { baixarCsv } from './exportar';
+import { vindoDe } from './voltarDaFicha';
 
 const { Title } = Typography;
 
@@ -94,11 +95,12 @@ export default function VisaoGerencia(): JSX.Element {
       </Title>
       <p className="mb-4">
         Municípios, coordenadores e professores de cada gerência, e o ICA médio dos coordenadores dela. Só entra na
-        média quem tem pelo menos um município ativo. Pesos usados: <strong>{versaoVigente.nome}</strong>.
+        média quem tem pelo menos um município ativo. O município dividido entre coordenadores conta uma vez no total da
+        gerência. Pesos usados: <strong>{versaoVigente.nome}</strong>.
       </p>
       <BotoesExportar aoBaixarPlanilha={baixarPlanilha} />
 
-      <div className="grid gap-6 xl:grid-cols-2">
+      <div className="grid gap-6">
         <figure aria-labelledby="gerencias-grafico-titulo" className="m-0">
           <Title level={2} id="gerencias-grafico-titulo" style={{ fontSize: 20 }}>
             ICA médio por gerência
@@ -150,7 +152,9 @@ export default function VisaoGerencia(): JSX.Element {
               {ordenados.map((c) => (
                 <li key={c.coordenador.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                   <span className="min-w-0">
-                    <Link to={`/integra/ica/coordenador/${c.coordenador.id}`}>{c.coordenador.nome}</Link>
+                    <Link to={`/integra/ica/coordenador/${c.coordenador.id}`} state={vindoDe('gerencias')}>
+                      {c.coordenador.nome}
+                    </Link>
                     <span className="block text-sm">
                       {formatarNumero(c.valores.municipios)} {c.valores.municipios === 1 ? 'município ativo' : 'municípios ativos'} ·{' '}
                       {formatarNumero(c.valores.professores)} {c.valores.professores === 1 ? 'professor' : 'professores'}

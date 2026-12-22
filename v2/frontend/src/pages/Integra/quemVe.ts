@@ -502,8 +502,9 @@ const LINHAS: Record<ChaveTela, Linha> = {
       coordenador: COORDENADOR_SEM_ESTA_TELA,
       superusuario: { faz: 've', nota: 'inclusive o momento reservado' },
     }),
+    // d3 p4 e p5; decisões 62 e 78, revistas em 04/12.
     complemento:
-      'O momento reservado só é lido pela gestora de referência do município, pela SPE, pela Gerente Operacional, pela Líder do NFP, pela Diretoria e pelos superusuários (d3 p4 e p5; decisões 62 e 78, revistas em 04/12).',
+      'O momento reservado só é lido pela gestora de referência do município, pela SPE, pela Gerente Operacional, pela Líder do NFP, pela Diretoria e pelos superusuários.',
   },
   // Tela 3 refeita no desenho (PR H): o d3 p18 (10.4, "Público: cada gestora") e a linha "Tarefas de resposta" da matriz
   // do d3 (p5). Quem só vê as tarefas vê pela tela Tarefas ou pela Ficha, não por este painel.
@@ -547,8 +548,9 @@ const LINHAS: Record<ChaveTela, Linha> = {
       coordenador: { faz: 'registra', foraDaTela: true, nota: 'só as suas, nas telas dele (d3 p5, "E (suas)")' },
       superusuario: SUPER_VE,
     }),
+    // d3 p4; d3 p14, regra 3.
     complemento:
-      'Cada gestora de referência vê só a própria carteira; a SPE e a Gerente Operacional, todas. Cancelar é da SPE e da Gerente Operacional, o mesmo perfil (d3 p4; d3 p14, regra 3).',
+      'Cada gestora de referência vê só a própria carteira; a SPE e a Gerente Operacional, todas. Cancelar é da SPE e da Gerente Operacional, o mesmo perfil.',
   },
   // Plano de ação (X-06, sem desenho no PDF): d3 p14, "Quem age" do plano de ação pactuado.
   planoAcao: {
@@ -563,7 +565,7 @@ const LINHAS: Record<ChaveTela, Linha> = {
       superusuario: SUPER_VE,
     }),
     complemento:
-      'A gestora de referência, nos municípios da carteira dela, e a gestora pedagógica cadastram o plano (d3 p14); cadastrar conclui a tarefa "Plano de ação pactuado". A SPE, a Líder do NFP e a Diretoria consultam.',
+      'A gestora de referência, nos municípios da carteira dela, e a gestora pedagógica cadastram o plano; cadastrar conclui a tarefa "Plano de ação pactuado". A SPE, a Líder do NFP e a Diretoria consultam.',
   },
   pesquisa: {
     modulo: 'Semáforo',
@@ -618,8 +620,9 @@ const LINHAS: Record<ChaveTela, Linha> = {
       },
       superusuario: { faz: 've', nota: 'a ata e o momento reservado' },
     }),
+    // d3 p4 e p5; decisões 62 e 78, revistas em 04/12.
     complemento:
-      'Só a gestora de referência do município registra. O momento reservado só é lido pela gestora de referência do município, pela SPE, pela Gerente Operacional, pela Líder do NFP, pela Diretoria e pelos superusuários (d3 p4 e p5; decisões 62 e 78, revistas em 04/12).',
+      'Só a gestora de referência do município registra. O momento reservado só é lido pela gestora de referência do município, pela SPE, pela Gerente Operacional, pela Líder do NFP, pela Diretoria e pelos superusuários.',
   },
   // As telas do coordenador do Interfaces v4 (7.1, 7.3, Resultados dos meus municípios e Registros do ciclo), pela matriz
   // do Desenho V3 novo (d3 p04 e p05, "Relatório do ciclo do coordenador" e "Registros de atividades"). A 7.0 tem linha
@@ -691,7 +694,7 @@ const LINHAS: Record<ChaveTela, Linha> = {
       superusuario: { faz: 'registra' },
     }),
     complemento:
-      'O Relacionamento e o Comercial entram com login e registram. A decisão 22 (registro por link, sem conta) caiu no plano de 02/12. A SPE, a Gerente Operacional, a Líder do NFP e a Diretoria veem as ocorrências na Ficha do município.',
+      'O Relacionamento e o Comercial entram com login e registram. A SPE, a Gerente Operacional, a Líder do NFP e a Diretoria veem as ocorrências na Ficha do município.',
   },
   // "Minhas ocorrências" (X-03, sem desenho): pela navegação, só o Relacionamento tem a tela no menu.
   ocorrencias: {
@@ -703,7 +706,7 @@ const LINHAS: Record<ChaveTela, Linha> = {
       comercial: { faz: 've', nota: 'só o que registrou, sem a cor do município' },
       superusuario: SUPER_VE,
     }),
-    complemento: 'A gestora de referência acompanha as que registrou na zona 5 da Tela 8.',
+    complemento: 'A gestora de referência acompanha as que registrou no quadro "Minhas ocorrências" da tela Registro de ocorrência.',
   },
   // Tela 11 (d3 p19, 10.8: o d3 dá a Administração à SPE e à gestora operacional). Chama-se Configurações do Semáforo
   // desde 03/12/2026. Em 07/12 o dono mandou seguir o documento (antes, só a SPE). No protótipo, a trava continua só da

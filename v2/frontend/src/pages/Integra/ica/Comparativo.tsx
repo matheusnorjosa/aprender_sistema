@@ -22,6 +22,7 @@ import { BotoesExportar } from './componentes/c2/BotoesExportar';
 import { EtiquetaEstrato } from './componentes/EtiquetaEstrato';
 import { CLASSE_CAMPO, CLASSE_ROTULO, formatarVariacao } from './componentes/estilos';
 import { baixarCsv } from './exportar';
+import { vindoDe } from './voltarDaFicha';
 
 const { Title } = Typography;
 
@@ -39,7 +40,7 @@ const COLUNAS: ColunaResponsiva<ComparacaoCoordenador>[] = [
   {
     title: 'Coordenador',
     key: 'nome',
-    render: (_v, l) => <Link to={`/integra/ica/coordenador/${l.coordenadorId}`}>{l.nome}</Link>,
+    render: (_v, l) => <Link to={`/integra/ica/coordenador/${l.coordenadorId}`} state={vindoDe('comparativo')}>{l.nome}</Link>,
   },
   {
     title: 'ICA com a versão A',

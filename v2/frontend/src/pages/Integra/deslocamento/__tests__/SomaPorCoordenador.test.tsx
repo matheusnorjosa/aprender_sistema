@@ -72,6 +72,8 @@ describe('Deslocamento — soma por coordenador', { timeout: 60000 }, () => {
     const rogerio = within(tabela).getByRole('link', { name: 'Rogério Assunção' }).closest('tr') as HTMLElement;
     expect(rogerio).toHaveTextContent('Amigos do Bem (Mauriti)-CE com o tempo do meio (estimado)');
     expect(rogerio).not.toHaveTextContent('mediana');
+    // Por faixa fecha com os 8 municípios ativos: o estimado, sem faixa no relatório, também aparece.
+    expect(rogerio).toHaveTextContent('2 Longo · 5 Muito longo · 1 estimado');
     const jucelia = within(tabela).getByRole('link', { name: 'Jucélia Montenegro' }).closest('tr') as HTMLElement;
     expect(jucelia).toHaveTextContent('Fora da soma (inativo): Capivari-SP');
     expect(within(jucelia).getByRole('img', { name: 'Município Inativo' })).toBeInTheDocument();

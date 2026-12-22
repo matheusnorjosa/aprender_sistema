@@ -1003,7 +1003,7 @@ function Ficha(): JSX.Element {
           <span className="flex flex-wrap items-baseline gap-x-2">
             <span>Linha do tempo das cores</span>
             <span aria-hidden="true" className="text-sm font-normal" style={APOIO}>
-              passe o mouse para ver a decisão do Comitê
+              toque ou passe o mouse em um ponto para ver a decisão do Comitê
             </span>
           </span>
         }

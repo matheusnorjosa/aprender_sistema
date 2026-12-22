@@ -60,11 +60,11 @@ describe('ICA — Histórico semestral', { timeout: 60000 }, () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Histórico semestral' })).toBeInTheDocument();
     // Decisão 72: conferência da SPE e publicação em até 5 dias úteis.
     expect(screen.getByText(/guardado como foi publicado/)).toHaveTextContent(
-      /a SPE confere o cálculo e o ICA é publicado em até 5 dias úteis depois da conferência \(decisão 72\)/,
+      /a SPE confere o cálculo e o ICA é publicado em até 5 dias úteis depois da conferência\./,
     );
     // Os retratos passados são recalculados com a regra de frentes da decisão 59: a tela não pode dizer que são os publicados.
     expect(screen.getByText(/guardado como foi publicado/)).toHaveTextContent(
-      /No protótipo, 2025\.2 e 2026\.1 foram refeitos com a regra de frentes da decisão 59/,
+      /No protótipo, 2025\.2 e 2026\.1 foram refeitos com a regra de frentes atual \(cada ano de cada coleção conta como uma\)/,
     );
     // 03/12/2026: a v5 saiu; 2025.2 e 2026.1 usam os pesos revisados, e a tela diz que não são os publicados.
     expect(screen.getByText(/guardado como foi publicado/)).toHaveTextContent(

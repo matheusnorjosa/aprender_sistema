@@ -17,6 +17,7 @@ import MarcaMunicipioInativo from '../MarcaMunicipioInativo';
 import { FAIXAS_DESLOCAMENTO } from '../dados/deslocamento';
 import { formatarHoras } from '../ica/calculo';
 import { formatarNumero } from '../ica/componentes/estilos';
+import { vindoDe } from '../ica/voltarDaFicha';
 import { somaPorCoordenador, type SomaDoCoordenador } from './contas';
 
 const { Title } = Typography;
@@ -28,6 +29,8 @@ function textoDaSoma(s: SomaDoCoordenador): string {
 
 function textoPorFaixa(s: SomaDoCoordenador): string {
   const partes = FAIXAS_DESLOCAMENTO.filter((f) => s.porFaixa[f.faixa] > 0).map((f) => `${s.porFaixa[f.faixa]} ${f.rotulo}`);
+  // O estimado não tem faixa no relatório: sem ele, a coluna somava menos que os municípios ativos.
+  if (s.estimados.length > 0) partes.push(`${s.estimados.length} ${s.estimados.length === 1 ? 'estimado' : 'estimados'}`);
   return partes.length > 0 ? partes.join(' · ') : '—';
 }
 
@@ -55,7 +58,11 @@ function ForaDaSoma({ inativos }: { inativos: SomaDoCoordenador['inativos'] }): 
 function NomeDoCoordenador({ soma }: { soma: SomaDoCoordenador }): JSX.Element {
   const { caps } = useAcesso();
   const { id, nome } = soma.coordenador;
-  return caps.canAccessIca ? <Link to={`/integra/ica/coordenador/${id}`}>{nome}</Link> : <>{nome}</>;
+  return caps.canAccessIca ? (
+    <Link to={`/integra/ica/coordenador/${id}`} state={vindoDe('soma')}>
+      {nome}
+    </Link>
+  ) : <>{nome}</>;
 }
 
 const COLUNAS: ColunaResponsiva<SomaDoCoordenador>[] = [

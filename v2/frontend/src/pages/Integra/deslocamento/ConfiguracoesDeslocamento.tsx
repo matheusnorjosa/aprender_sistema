@@ -43,9 +43,10 @@ export default function ConfiguracoesDeslocamento(): JSX.Element {
         <Title level={2} id="deslocamento-config-meio" style={TITULO}>
           Tempo do meio
         </Title>
+        {/* Decisão 55. */}
         <p className="m-0">
           {formatarHoras(TEMPO_DO_MEIO_HORAS)} de ida e volta, a mediana do relatório. O ICA usa esse tempo, marcado como
-          estimado, para o município sem localidade definida (decisão 55).
+          estimado, para o município sem localidade definida.
         </p>
       </section>
 

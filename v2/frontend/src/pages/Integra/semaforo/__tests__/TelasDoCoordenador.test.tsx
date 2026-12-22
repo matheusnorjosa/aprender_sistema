@@ -526,6 +526,22 @@ describe('Tela 7.3 · Relatório do ciclo: conferir e enviar', { timeout: 30000 
     expect(dela()).toHaveTextContent('Reaberto em 07/12/2026 pela gestora pedagógica: Faltou a evidência. · reenviado pelo coordenador em 07/12/2026');
   });
 
+  test('sem nada a justificar, só "Conferi os números" libera o envio (Matheus, 22/12/2026)', async () => {
+    const user = userEvent.setup();
+    renderTelaSemaforo(`${R}/coordenador/relatorio`, DADOS);
+    expect(await screen.findByText(/^Nada a justificar/)).toBeInTheDocument();
+    const z5 = zona(/Conferir e enviar/);
+    expect(within(z5).getAllByRole('checkbox')).toHaveLength(1);
+    const enviar = within(z5).getByRole('button', { name: 'Enviar relatório do ciclo' });
+    expect(enviar).toHaveAttribute('aria-disabled', 'true');
+    expect(enviar).toHaveAccessibleDescription('Para enviar, marque "Conferi os números com os meus registros".');
+
+    await user.click(within(z5).getByLabelText('Conferi os números com os meus registros'));
+    expect(enviar).toHaveAttribute('aria-disabled', 'false');
+    await user.click(enviar);
+    expect(within(z5).getByText('Relatório enviado em 07/12/2026.')).toHaveFocus();
+  });
+
   test('WCAG 1.3.1: com 2 atividades não realizadas, cada campo diz de qual ação e município é', async () => {
     const { dados, acoes } = comDoisNaoRealizados(DADOS);
     renderTelaSemaforo(`${R}/coordenador/relatorio`, dados);

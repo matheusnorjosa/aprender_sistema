@@ -22,6 +22,7 @@ import { formatarDia } from '../ica/componentes/estilos';
 import { imprimirPagina } from '../ica/exportar';
 import MarcaMunicipioInativo from '../MarcaMunicipioInativo';
 import { VISUAL_SEMAFORO } from '../visual';
+import { QUEM_LE_O_RESERVADO } from '../quemVe';
 import { Abas, type Aba } from './componentes/Abas';
 import { coordenadoresDoMunicipio } from './componentes/corEAlerta';
 import { LinhaDoTempoDasCores, type PontoDaLinha } from './componentes/LinhaDoTempoDasCores';
@@ -853,8 +854,7 @@ function Ficha(): JSX.Element {
     reservado: () => (
       <>
         <p className="m-0 mb-2 text-sm">
-          <AbaConfidencial>Confidencial:</AbaConfidencial> visível só para a gestora de referência, a SPE e a Líder do NFP. Nunca aparece
-          para o coordenador.
+          <AbaConfidencial>Confidencial:</AbaConfidencial> visível só para {QUEM_LE_O_RESERVADO}. Nunca aparece para o coordenador.
         </p>
         {momentos.length === 0 && reservadas.length === 0 && <Vazio />}
         {momentos.length > 0 && (

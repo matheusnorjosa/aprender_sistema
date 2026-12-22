@@ -675,7 +675,7 @@ describe('Ficha do município — Z4, histórico em 6 abas (T2-07 a T2-09, N13)'
     await abrir(HORIZONTE, COM_RESERVADA);
     expect(linhas('Ocorrências')[0]).toBe('04/12Momento reservadoleve confidencialaberta—');
     await user.click(screen.getByRole('tab', { name: 'Momento reservado · restrito' }));
-    expect(screen.getByText(/visível só para a gestora de referência, a SPE e a Líder do NFP/)).toBeInTheDocument();
+    expect(screen.getByText(/visível só para a gestora de referência do município, a SPE, a Gerente Operacional, a Líder do NFP, a Diretoria e os superusuários/)).toBeInTheDocument();
     expect(linhas('Ocorrências do momento reservado')).toEqual(['04/12leveaberta—']);
   });
 

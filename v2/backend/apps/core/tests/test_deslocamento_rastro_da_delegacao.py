@@ -5,8 +5,9 @@ O que estes testes travam:
 - criar, editar e apagar gravam as MESMAS chaves (a edição acrescenta só o diff), com o flag `delegated` nos três;
 - trocar só a pessoa do registro grava um UPDATE e guarda a pessoa de ANTES e a de DEPOIS (só ids);
 - o meio de transporte entra no diff;
-- nada de dado pessoal no registro: nem nome, e-mail ou login de ninguém, nem o texto livre da observação (o nome
-  do campo que mudou entra; o texto não).
+- nada de dado pessoal no registro: nem nome, e-mail, login ou CPF de ninguém (só ids);
+- a observação segue como sempre foi (decisão de Matheus, 21/12/2026: "manter o texto como era"): criar e apagar
+  gravam o texto em `observacao`; a edição o grava só no diff (`prev_values` e `new_values`), e só quando ele muda.
 """
 
 # pyright: reportMissingParameterType=false, reportUnknownParameterType=false, reportUnknownArgumentType=false, reportUnknownVariableType=false, reportUnknownMemberType=false, reportAttributeAccessIssue=false, reportArgumentType=false, reportOptionalMemberAccess=false, reportIndexIssue=false, reportGeneralTypeIssues=false, reportPrivateUsage=false, reportUnusedImport=false
@@ -33,7 +34,7 @@ from apps.core.tests.test_deslocamento_delegacao_por_papel import (  # noqa: F40
 pytestmark = pytest.mark.django_db
 
 CHAVES_DO_DIFF = {"changed_fields", "prev_values", "new_values"}
-TEXTO_LIVRE = "Levar a filha de Fulana de Tal"
+TEXTO_LIVRE = "Levar o material da formação"
 
 
 def _log(acao: str, viagem_id: int) -> dict[str, Any]:
@@ -41,13 +42,11 @@ def _log(acao: str, viagem_id: int) -> dict[str, Any]:
 
 
 def _sem_dado_pessoal(details: dict[str, Any], *pessoas: Usuario) -> None:
-    """Nem nome, e-mail ou login de ninguém, nem o texto livre, em lugar nenhum do registro."""
+    """Nem nome, e-mail, login (o CPF) de ninguém em lugar nenhum do registro: só ids."""
     texto = json.dumps(details, ensure_ascii=False)
     for pessoa in pessoas:
         for dado in (pessoa.first_name, pessoa.last_name, pessoa.email, pessoa.username):
             assert dado and dado not in texto, dado
-    assert "Fulana" not in texto
-    assert TEXTO_LIVRE not in texto
 
 
 class TestTrocaDeQuemEOTitular:
@@ -173,15 +172,33 @@ class TestChavesIguaisNosTresRegistros:
         criar = _log(AuditLog.Action.CREATE_DESLOCAMENTO, viagem_id)
         editar = _log(AuditLog.Action.UPDATE_DESLOCAMENTO, viagem_id)
         apagar = _log(AuditLog.Action.DELETE_DESLOCAMENTO, viagem_id)
-        assert set(editar) - CHAVES_DO_DIFF == set(criar) == set(apagar)
+        # Criar e apagar levam também `observacao` (como sempre); a edição a leva só no diff.
+        assert set(editar) - CHAVES_DO_DIFF == set(criar) - {"observacao"} == set(apagar) - {"observacao"}
+        assert criar["observacao"] == TEXTO_LIVRE  # o texto de quando foi criado
+        assert apagar["observacao"] == TEXTO_LIVRE + " e a neta"  # o de quando foi apagado, já editado
+        assert "observacao" not in editar
         for details in (criar, editar, apagar):
             assert details["deslocamento_id"] == viagem_id
             assert details["target_user_id"] == details["usuario_id"] == alvo.id
             assert details["delegated"] is True
             _sem_dado_pessoal(details, ator, alvo)
-        assert editar["changed_fields"] == ["destino", "observacao"]  # o campo muda; o texto livre não vai
-        assert editar["prev_values"] == {"destino": "Sobral"}
-        assert editar["new_values"] == {"destino": "Crato"}
+        assert editar["changed_fields"] == ["destino", "observacao"]
+        assert editar["prev_values"] == {"destino": "Sobral", "observacao": TEXTO_LIVRE}
+        assert editar["new_values"] == {"destino": "Crato", "observacao": TEXTO_LIVRE + " e a neta"}
+
+    def test_editar_sem_mexer_na_observacao_nao_a_grava_no_registro(self, minha):
+        ator = _pessoa("COORDENADOR", minha)
+        alvo = _pessoa("FORMADOR", minha)
+        viagem = _viagem_de(alvo)
+        Deslocamento.objects.filter(pk=viagem.pk).update(observacao=TEXTO_LIVRE)
+
+        resposta = _cliente(ator).patch(f"{URL}{viagem.id}/", {"destino": "Crato"}, format="json")
+
+        assert resposta.status_code == 200, resposta.data
+        details = _log(AuditLog.Action.UPDATE_DESLOCAMENTO, viagem.id)
+        assert details["changed_fields"] == ["destino"]
+        assert "observacao" not in details
+        assert TEXTO_LIVRE not in json.dumps(details, ensure_ascii=False)
 
     def test_no_proprio_registro_o_flag_e_falso_nos_tres(self, minha):
         titular = _pessoa("COORDENADOR", minha)
@@ -201,7 +218,7 @@ class TestChavesIguaisNosTresRegistros:
             assert details["delegated"] is False, acao
             assert details["target_user_id"] == details["usuario_id"] == titular.id
 
-    def test_apagar_em_nome_de_outra_pessoa_grava_antes_de_apagar_sem_dado_pessoal(self, minha):
+    def test_apagar_em_nome_de_outra_pessoa_grava_antes_de_apagar_com_a_observacao_e_sem_dado_pessoal(self, minha):
         ator = _pessoa("COORDENADOR", minha, nome="Zuleide")
         alvo = _pessoa("FORMADOR", minha, nome="Anacleto")
         viagem = _viagem_de(alvo)
@@ -211,5 +228,6 @@ class TestChavesIguaisNosTresRegistros:
 
         details = _log(AuditLog.Action.DELETE_DESLOCAMENTO, viagem.id)
         assert (details["origem"], details["destino"]) == ("Fortaleza", "Sobral")
+        assert details["observacao"] == TEXTO_LIVRE
         assert details["delegated"] is True
         _sem_dado_pessoal(details, ator, alvo)

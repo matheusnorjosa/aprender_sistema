@@ -67,8 +67,6 @@ PAPEL_DO_ALVO = {"formador": "FORMADOR", "coordenador": "COORDENADOR"}
 
 # Campos que a edição compara para o rastro (`usuario` à parte: guarda o id de antes e o de depois).
 CAMPOS_DO_DIFF = ("origem", "destino", "start_date", "end_date", "observacao", "meio_transporte")
-# O texto livre não vai para o AuditLog (pode citar pessoa): o diff diz que o campo mudou, sem o valor.
-CAMPOS_SEM_VALOR_NO_LOG = frozenset({"observacao"})
 
 
 def _valor_no_log(valor: Any) -> Any:
@@ -85,9 +83,10 @@ def _detalhes_do_deslocamento(
 ) -> dict[str, Any]:
     """`details` do AuditLog de criar, editar e apagar deslocamento: as mesmas chaves nos três.
 
-    Só ids, datas, municípios e o meio de transporte: sem nome, e-mail nem login de ninguém e sem o texto livre da
-    observação. `usuario_id` é o nome histórico (já gravado e documentado) e fica como alias de `target_user_id`:
-    a pessoa do registro (na edição, depois de salvar). Quem agiu é o `usuario` do próprio AuditLog.
+    Só ids, datas, municípios e o meio de transporte: sem nome, e-mail nem login de ninguém. A observação segue como
+    sempre foi (decisão de Matheus, 21/12/2026): criar e apagar a gravam em `observacao` (via `extra`); a edição a
+    grava só no diff, quando ela muda. `usuario_id` é o nome histórico (já gravado e documentado) e fica como alias de
+    `target_user_id`: a pessoa do registro (na edição, depois de salvar). Quem agiu é o `usuario` do próprio AuditLog.
     """
     return {
         "deslocamento_id": deslocamento.id,
@@ -316,7 +315,9 @@ class DeslocamentoViewSet(viewsets.ModelViewSet):
             usuario=self.request.user,
             action=AuditLog.Action.CREATE_DESLOCAMENTO,
             model_name="Deslocamento",
-            details=_detalhes_do_deslocamento(self.request, deslocamento, delegated=delegated),
+            details=_detalhes_do_deslocamento(
+                self.request, deslocamento, delegated=delegated, observacao=deslocamento.observacao or ""
+            ),
         )
 
     def perform_update(self, serializer: DeslocamentoSerializer) -> None:
@@ -345,7 +346,7 @@ class DeslocamentoViewSet(viewsets.ModelViewSet):
         ):
             raise PermissionDenied("Você não tem permissão para transferir deslocamento para outro usuário.")
 
-        # Track changed fields (`usuario` leva o id de antes e o de depois; `observacao`, só o nome do campo)
+        # Track changed fields (`usuario` leva o id de antes e o de depois)
         antes_e_depois = {
             "usuario": (
                 instance.usuario_id,
@@ -363,8 +364,7 @@ class DeslocamentoViewSet(viewsets.ModelViewSet):
             antes_no_log, depois_no_log = _valor_no_log(antes), _valor_no_log(depois)
             if antes_no_log != depois_no_log:
                 changed_fields.append(campo)
-                if campo not in CAMPOS_SEM_VALOR_NO_LOG:
-                    prev_values[campo], new_values[campo] = antes_no_log, depois_no_log
+                prev_values[campo], new_values[campo] = antes_no_log, depois_no_log
 
         deslocamento = serializer.save()
 
@@ -407,7 +407,10 @@ class DeslocamentoViewSet(viewsets.ModelViewSet):
                 action=AuditLog.Action.DELETE_DESLOCAMENTO,
                 model_name="Deslocamento",
                 details=_detalhes_do_deslocamento(
-                    self.request, instance, delegated=instance.usuario_id != self.request.user.id
+                    self.request,
+                    instance,
+                    delegated=instance.usuario_id != self.request.user.id,
+                    observacao=instance.observacao or "",
                 ),
             )
 

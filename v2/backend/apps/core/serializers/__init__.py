@@ -62,9 +62,7 @@ from apps.core.serializers.plano_formacoes import (
     ProvaSerializer,
 )
 from apps.core.serializers.solicitacao import (
-    AuditLogTimelineSerializer,
     EventDetailSerializer,
-    ParticipationNestedSerializer,
     SolicitacaoSerializer,
 )
 from apps.core.serializers.usuario import (
@@ -72,7 +70,6 @@ from apps.core.serializers.usuario import (
     GroupSerializer,
     MeContactUpdateSerializer,
     PermissaoFuncionalSerializer,
-    UserSlimSerializer,
     UsuarioAdminSerializer,
     UsuarioOptionSerializer,
 )
@@ -92,7 +89,6 @@ __all__ = [
     # Usuario
     "CurrentUserSerializer",
     "MeContactUpdateSerializer",
-    "UserSlimSerializer",
     "UsuarioOptionSerializer",
     "UsuarioAdminSerializer",
     "GroupSerializer",
@@ -109,9 +105,7 @@ __all__ = [
     "ProdutoSerializer",
     "ProdutoOptionSerializer",
     # Solicitacao
-    "ParticipationNestedSerializer",
     "SolicitacaoSerializer",
-    "AuditLogTimelineSerializer",
     "EventDetailSerializer",
     # Agenda
     "AvailabilityBlockSerializer",

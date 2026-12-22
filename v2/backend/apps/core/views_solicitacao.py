@@ -73,6 +73,7 @@ from .services.solicitacao_exclusao import (
     motivo_que_impede_excluir,
     tem_decisao_humana,
 )
+from .services.solicitacao_filtros_lista import filtrar_lista_de_eventos
 from .services.solicitacao_projetos import ids_dos_projetos, q_tem_projeto
 from .services.solicitacao_publish import (
     MSG_LINHA_OCUPADA,
@@ -454,6 +455,28 @@ class _BatchIdsSerializer(_ConfirmarAlertasSerializer):
                     "terminados e não cancelados na agenda)"
                 ),
             ),
+            # Tela "Todos os Eventos" (22/12/2026): `services/solicitacao_filtros_lista.py`. Só a lista lê estes.
+            # Valor fora do formato é 400; id que não existe é lista vazia. Só restringem o que o escopo deixa ver.
+            OpenApiParameter("projeto", OpenApiTypes.INT, description="Eventos com este projeto em qualquer das vagas"),
+            OpenApiParameter("municipio", OpenApiTypes.INT, description="Eventos deste município"),
+            OpenApiParameter("uf", OpenApiTypes.STR, description="UF do município do evento (duas letras)"),
+            OpenApiParameter("tipo_evento", OpenApiTypes.INT, description="Eventos deste tipo"),
+            OpenApiParameter("formador", OpenApiTypes.INT, description="Eventos em que a pessoa é formadora"),
+            OpenApiParameter(
+                "coordenador",
+                OpenApiTypes.INT,
+                description="Eventos em que a pessoa é a coordenadora responsável ou acompanha como coordenadora",
+            ),
+            OpenApiParameter(
+                "gcal",
+                OpenApiTypes.STR,
+                enum=["sim", "nao", "cancelado", "pendente"],
+                description=(
+                    "Google Agenda: `sim` (na agenda, não cancelado), `nao` (fora da agenda, não cancelado), "
+                    "`cancelado` (cancelado na agenda) ou `pendente` (edição que o Google ainda não mostra)"
+                ),
+            ),
+            OpenApiParameter("online", OpenApiTypes.BOOL, description="`true` só os online, `false` só os presenciais"),
         ],
         responses={200: SolicitacaoSerializer(many=True), **COMMON_ERROR_RESPONSES},
         tags=["solicitacoes"],
@@ -649,6 +672,9 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
                 "formador_avaliado",
             ).prefetch_related("participations__usuario")
             qs = scope_solicitacoes(base, self.request.user)
+
+        # Filtros da tela "Todos os Eventos" (22/12/2026): só a lista, e só restringem o que o escopo acima deixou ver.
+        qs = filtrar_lista_de_eventos(qs, self.request.query_params, acao=self.action)
 
         # #1656: `?publishable=true` = só o que a pessoa pode publicar no Google (mesma
         # regra da guarda de objeto das 4 ações GCal — a lista nunca oferece o que elas recusam).

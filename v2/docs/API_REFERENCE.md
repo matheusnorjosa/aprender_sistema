@@ -261,6 +261,17 @@ Superintendência por vínculo, solicitação que não é do fluxo SUPER da Supe
 ?gerencia_id=4                   # setor do evento: projeto.gerencia_id ou, no evento sem projeto, gerencia_id (PR A; o mesmo do /gcal/status-summary/); não numérico é ignorado
 ?date_from=2026-01-01            # inicio__date__gte
 ?date_to=2026-12-31              # inicio__date__lte
+?projeto=12                      # o projeto em qualquer das 3 vagas do evento (`services/solicitacao_filtros_lista.py`)
+?municipio=345                   # o município do evento
+?uf=CE                           # a UF do município (duas letras, sem diferença de caixa)
+?tipo_evento=7                   # o tipo do evento
+?formador=21                     # a pessoa está no evento como FORMADOR
+?coordenador=22                  # a pessoa é a coordenadora responsável (FK) ou está como COORD_ACOMPANHA
+?gcal=sim|nao|cancelado|pendente # Google: na agenda (não cancelado) | fora | cancelado na agenda | edição não enviada
+?online=true|false               # só os online | só os presenciais
+                                 # Os 8 acima (22/12/2026, tela Todos os Eventos): só a ação `list`, só restringem o que o escopo
+                                 # deixa ver. Formato inválido (não inteiro de 1 a 2147483647, UF sem duas letras, valor fora da
+                                 # lista) → 400 `VALIDATION_ERROR` com o parâmetro em `errors`; id que não existe → lista vazia.
 ?q=texto                         # municipio/projeto/tipo_evento/observacoes/usuário
 ?search=texto                    # SearchFilter (usuário, município, observações)
 ?ordering=inicio|fim|id          # campos ordenáveis (aceita prefixo "-"); default -inicio

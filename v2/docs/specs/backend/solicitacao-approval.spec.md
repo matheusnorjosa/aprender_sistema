@@ -1,8 +1,8 @@
 ---
 title: Aprovação de Solicitações
 status: canonical
-last_verified: 2026-12-17
-verified_at_commit: 524d5145e31278ae58a68cd79396b37bf5148b59
+last_verified: 2026-12-22
+verified_at_commit: 54dae49c84d5575064f292f4fbe1ce20b2d6738b
 sources_of_truth:
   - v2/backend/apps/core/services/solicitacao_approval.py
   - v2/backend/apps/core/services/solicitacao_reenvio.py
@@ -18,6 +18,7 @@ sources_of_truth:
   - v2/backend/apps/core/services/solicitacao_create.py
   - v2/backend/apps/core/services/solicitacao_availability.py
   - v2/backend/apps/core/services/solicitacao_scope.py
+  - v2/backend/apps/core/services/solicitacao_filtros_lista.py
   - v2/backend/apps/core/services/compra_elegibilidade.py
   - v2/backend/apps/core/services/solicitacao_projetos.py
   - v2/backend/apps/core/views_lookup.py
@@ -116,6 +117,8 @@ Endpoints do `SolicitacaoViewSet` (prefixo `/api/solicitacoes/`). Catálogo comp
 
 **Lista para a tela de Aprovações**: Pendentes → `GET /api/solicitacoes/?flow=SUPER,NAO_SUPER&status=pendente&ordering=proximidade&page=N&page_size=20|50|100` (o NAO_SUPER pendente é o sem compra). Aprovadas e Reprovadas → `status=aprovado|reprovado&com_decisao=true`, sem `flow` (o SUPER ou o que teve decisão de pessoa; ver a regra da compra acima). `ordering=proximidade` (`_SolicitacaoOrderingFilter`, em `views_solicitacao.py`) ordena de hoje em diante do mais próximo ao mais distante e depois os passados do mais recente ao mais antigo, com desempate por `id`; "hoje" é o início do dia em `America/Fortaleza`. É só ordem: o queryset passa pelo mesmo `scope_solicitacoes` e pelos mesmos filtros, e nenhuma linha é escondida. Os demais valores de `ordering` (`inicio`, `fim`, `id`) e o default `-inicio` não mudaram. Cobertura: `tests/test_solicitacoes_filters.py`.
 
+**Lista para a tela "Todos os Eventos" (22/12/2026, pedido de Matheus)**: `GET /api/solicitacoes/` sem `mine` (escopo global do superusuário, do DAT e do Controle; a tela só abre para o superusuário e o DAT, policy `manage_admin_registries`, no front). Filtros novos, em `services/solicitacao_filtros_lista.py`, chamados por uma linha do `get_queryset` DEPOIS do escopo e só na ação `list` (detalhe, edição, exclusão e as ações de aprovar e publicar não leem os parâmetros): `projeto` (as 3 vagas, `q_tem_projeto`), `municipio`, `uf` (duas letras, sem diferença de caixa), `tipo_evento`, `formador` (participação `FORMADOR`), `coordenador` (a FK `coordenador` ou uma participação `COORD_ACOMPANHA`, a coluna Coordenador(es)), `gcal` e `online`. `gcal` segue as etiquetas da lista: `sim` = "Na agenda" (`PUBLISHED` ou `publicado_fora_do_sistema`, e não cancelado), `cancelado` = "Cancelado na agenda", `nao` = fora da agenda e não cancelado (os três repartem a lista sem sobrepor) e `pendente` = `atualizacao_pendente_q` (a mesma regra do filtro `atualizacao_pendente`). Participação entra por `Exists`: sem junção que multiplique linha, então a lista não repete evento e o `count` da paginação confere. Só o FORMATO é validado: inteiro fora de 1..2147483647 (o inteiro do banco), UF que não são duas letras ou valor fora da lista é 400 (`ValidationAPIError`, `{detail, code: VALIDATION_ERROR, errors: {<parâmetro>: [...]}}`); id que NÃO existe é lista vazia, e não erro (senão cada parâmetro diria quem existe); valor vazio vale como ausente. Os filtros só restringem o que `scope_solicitacoes` deixou ver: quem não é global, com qualquer deles, vê no máximo o que já via. A tela pede `ordering=-inicio,id` (ou `inicio,id`): o `id` de desempate mantém a paginação estável. Sem consulta por linha: o mesmo número de consultas com 1 e com 3 eventos. Teste: `tests/test_solicitacoes_filtros_lista.py`.
+
 Interface de serviço (chamável internamente): `approve_solicitacao(solicitacao, user, request, justificativa="") -> ApprovalResult` e simétricos; lote recebe `ids: list[int]` e devolve `BatchApprovalResult(approved_count, rejected_count, errors)`.
 
 ## Fluxos principais
@@ -180,6 +183,7 @@ Serviço `reenviar_solicitacao` (`services/solicitacao_reenvio.py`); view `Solic
 ## Testes que cobrem
 
 - [`tests/test_pr3_approvals_policy.py`](../../../backend/apps/core/tests/test_pr3_approvals_policy.py) — personas permitidas/proibidas (403) nos 4 endpoints; superuser permitido; anônimo bloqueado.
+- [`tests/test_solicitacoes_filtros_lista.py`](../../../backend/apps/core/tests/test_solicitacoes_filtros_lista.py) — os filtros da tela Todos os Eventos: cada um acha o que a coluna mostra (projeto nas 3 vagas, coordenador responsável ou extra, as 4 faixas do Google, online) sem repetir evento; formato inválido é 400 padrão e id inexistente é lista vazia; o escopo vem primeiro (quem não é global vê no máximo o que já via, e o id de outro setor nunca aparece; superusuário, DAT e Controle veem tudo); mesmo número de consultas com 1 e com 3 eventos; o detalhe ignora os parâmetros.
 - [`tests/test_aprovacao_por_gerencia.py`](../../../backend/apps/core/tests/test_aprovacao_por_gerencia.py) — aprovação por vínculo (PR B1), visão global da aprovadora, teto de queries da lista, `solicitation_approval_basis`, sentinela do seed.
 - [`tests/test_autoaprovacao_bloqueada.py`](../../../backend/apps/core/tests/test_autoaprovacao_bloqueada.py) — segregação: 403 na própria (quem criou ou o coordenador responsável), lote com `errors[].code`, superuser marcado, `details.autoridade`, logs sem `username`.
 - [`tests/test_rbac_pr10_dat_admin_operacional.py`](../../../backend/apps/core/tests/test_rbac_pr10_dat_admin_operacional.py) — PR 10: pacote `ADMIN_OPERACIONAL`, segregação por histórico (conta alterada, nos dois sentidos, e dois fantoches) com a janela de 30 dias, quem editou não decide, break-glass marcado no AuditLog.

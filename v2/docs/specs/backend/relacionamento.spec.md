@@ -149,7 +149,7 @@ seja o número de demandas. Não há "marcar como enviado à Diretoria": o envio
 
 `GET /api/relacionamento/municipios/{id}/`: tudo do município num lugar só. Lê quem lê as demandas (decisão de
 18/12/2026, em "Quem acessa"); a rota não aceita escrita (405 para quem escreve, 403 para quem não). Abre também o
-**município inativo** (`ativo: false`); id que não existe: 404. Seis consultas (o município e uma por seção, mais os
+**município inativo** (`ativo: false`); id que não existe: 404. Oito consultas (o município e uma por seção, mais os
 formadores), qualquer que seja o número de linhas.
 
 | Campo | Conteúdo |

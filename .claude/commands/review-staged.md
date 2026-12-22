@@ -73,7 +73,7 @@ git diff --cached --name-only
 
 ## Files Changed
 - `apps/core/services/new_service.py` (new)
-- `apps/core/views/solicitacao.py` (modified)
+- `apps/core/views_solicitacao.py` (modified)
 
 ## Issues Found
 

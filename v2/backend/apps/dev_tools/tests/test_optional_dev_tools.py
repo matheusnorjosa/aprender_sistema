@@ -47,7 +47,6 @@ class TestDevToolsCommands:
             "seed_produtos",
             "seed_rbac",
             "seed_tipos_evento",
-            "seed_projetos_fluxo_from_csv",
             "seed_projetos_fluxo_from_sheets",
         ]
 

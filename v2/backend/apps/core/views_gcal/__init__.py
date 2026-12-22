@@ -26,9 +26,6 @@ from apps.core.views_gcal.detail import (
 # Core GCal views (from old views_gcal.py)
 from apps.core.views_gcal.gcal import gcal_calendars, gcal_circuit_breaker_state, gcal_health
 
-# Helpers
-from apps.core.views_gcal.helpers import DashboardEventsPagination, _apply_common_filters, _filter_events_queryset
-
 # Insights views
 from apps.core.views_gcal.insights import SuccessRateView, TopInsightsView
 
@@ -40,10 +37,6 @@ __all__ = [
     "gcal_calendars",
     "gcal_circuit_breaker_state",
     "gcal_health",
-    # Helpers
-    "DashboardEventsPagination",
-    "_apply_common_filters",
-    "_filter_events_queryset",
     # Summary
     "AlertsSummaryView",
     "DashboardMetricsView",

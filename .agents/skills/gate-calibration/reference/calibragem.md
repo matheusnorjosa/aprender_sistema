@@ -14,7 +14,7 @@ número medido, a calibragem seria chute.
 | `check_required_checks` | rótulo `[required]` × ruleset | 19 declaram, 10 exigidos, **9 falsos** | **avisa** (conserto é de admin) |
 | `check_required_checks` | context exigido sem job | **zero** hoje | **bloqueia** (trava merge; conserta no PR) |
 | `check_doc_links` F.5 | caminho em crase que não resolve | 211 refs, 22 não resolvem, **~11 acionáveis** (50%) | **avisa** — abaixo da barra |
-| `check_issue_drift` | issue fechada descrita como aberta | 146 citadas em 305 lugares; **59 suspeitas** após filtro | **ratchet** — nem bloqueia nem avisa |
+| `check_issue_drift` | issue fechada descrita como aberta | 146 citadas em 305 lugares; **59 suspeitas** após filtro | **ratchet** — nem bloqueia nem avisa; **arquivado em 21/12/2026**: 0 de 2 bloqueios eram reais, dependia da API do GitHub e era contornável pelo status |
 | `doc_drift_report` | drift em repouso | 21/21 em drift, 95% recebem commit em 7 dias | **relatório** — barrar sempre = barrar sempre |
 
 ## Os três padrões que este repositório prova que funcionam
@@ -29,9 +29,9 @@ três dele no dia seguinte).
 **Ratchet sobre piso medido** — cobertura vitest, subida 3× em 4 dias e depois
 parada 79 dias (#1867 a FER-55), com a cobertura subindo de ~45% para ~82%: a
 regra «sobe a cada leva de testes» não dizia quem sobe nem quando. Ratchet sem
-dono e sem gatilho vira piso morto; o FER-55 deu os dois. O padrão também é usado no
-`check_issue_drift`. O piso é por raiz, e o gate imprime «aperte o piso» quando
-a contagem cai. **Aperte no mesmo PR**: entre dois merges o piso ficou 27 com a
+dono e sem gatilho vira piso morto; o FER-55 deu os dois. O padrão também foi usado no
+`check_issue_drift` (arquivado em 21/12/2026). O piso era por raiz, e o gate imprimia «aperte o piso» quando
+a contagem caía. **Aperte no mesmo PR**: entre dois merges o piso ficou 27 com a
 realidade em 22, e 5 vagas de folga não quebram nada visivelmente — que é o que
 as torna o pior desfecho.
 

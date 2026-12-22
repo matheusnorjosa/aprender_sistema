@@ -3,6 +3,7 @@
  * Issue #303: Split large DATModule pages
  */
 
+import type { JSX } from 'react';
 import { Tag, Typography, Tooltip } from 'antd';
 import { EditOutlined, DeleteOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
@@ -59,6 +60,16 @@ export interface ColumnHandlers {
 /** Quem a linha representa (a listagem é por ano): nomeia as ações e o botão de expandir. */
 export function nomeDoRegistro(record: DATRegistroRecord): string {
   return `${record.municipio_nome} - ${record.municipio_uf} · ${record.projeto_nome ?? '-'} · ${record.ano ?? 'ano pendente'}`;
+}
+
+/** Etapa na linha aberta: o ícone e, ao lado, o status por escrito (o ícone sozinho pedia uma legenda). */
+function etapa(status: string | undefined): JSX.Element {
+  return (
+    <span className="inline-flex items-center gap-1">
+      <span aria-hidden="true">{renderStatusIcon(status)}</span>
+      {ETAPA_STATUS_OPTIONS.find((s) => s.value === status)?.label ?? status ?? 'Não informado'}
+    </span>
+  );
 }
 
 /**
@@ -206,13 +217,17 @@ export function getColumns({ onEdit, onDelete, compacto = false }: ColumnHandler
         };
         const labels: Record<string, string> = {
           concluido: 'Geradas',
-          em_andamento: 'Pend.',
-          pendente: 'Pend.',
+          em_andamento: 'Em andamento',
+          pendente: 'Pendente',
           nao_aplicavel: 'N/A',
           erro: 'Erro',
         };
         const cor = colors[status] ?? 'default';
-        return <Tag color={cor} style={{ color: TEXTO_DA_TAG[cor] }}>{labels[status] ?? status}</Tag>;
+        return (
+          <Tag color={cor} className="whitespace-normal" style={{ color: TEXTO_DA_TAG[cor] }}>
+            {labels[status] ?? status}
+          </Tag>
+        );
       },
     },
     {
@@ -222,11 +237,7 @@ export function getColumns({ onEdit, onDelete, compacto = false }: ColumnHandler
       responsive: VISIVEL_A_PARTIR.detalhe,
       width: 70,
       align: 'center',
-      render: (status: string | undefined) => (
-        <Tooltip title={ETAPA_STATUS_OPTIONS.find((s) => s.value === status)?.label || status}>
-          {renderStatusIcon(status)}
-        </Tooltip>
-      ),
+      render: (status: string | undefined) => etapa(status),
     },
     {
       title: 'Obs. FORMAR',
@@ -259,7 +270,7 @@ export function getColumns({ onEdit, onDelete, compacto = false }: ColumnHandler
       responsive: VISIVEL_A_PARTIR.detalhe,
       width: 90,
       align: 'center',
-      render: (status: string | undefined) => renderStatusIcon(status),
+      render: (status: string | undefined) => etapa(status),
     },
     {
       title: 'Validados',
@@ -268,7 +279,7 @@ export function getColumns({ onEdit, onDelete, compacto = false }: ColumnHandler
       responsive: VISIVEL_A_PARTIR.detalhe,
       width: 90,
       align: 'center',
-      render: (status: string | undefined) => renderStatusIcon(status),
+      render: (status: string | undefined) => etapa(status),
     },
     {
       title: 'Importados',
@@ -277,7 +288,7 @@ export function getColumns({ onEdit, onDelete, compacto = false }: ColumnHandler
       responsive: VISIVEL_A_PARTIR.detalhe,
       width: 90,
       align: 'center',
-      render: (status: string | undefined) => renderStatusIcon(status),
+      render: (status: string | undefined) => etapa(status),
     },
     {
       title: 'Obs. AVALIAR',

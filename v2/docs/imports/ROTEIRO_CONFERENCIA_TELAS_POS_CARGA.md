@@ -88,7 +88,7 @@ Em cada passo: **N do relatório = diferença da `foto()` = número da tela.** O
 
 | Tela | O que conferir | Conta no banco |
 |---|---|---|
-| Compras (`/controle/compras`, `ComprasPage`) | "Resultados: N registros" sem filtro; com filtro Projeto, para 3 projetos | `DATCompra.objects.count()`; `DATCompra.objects.filter(projeto_id=P).count()` |
+| Compras (`/controle/compras`, `ComprasPage`) | "N registros" (título da tabela) sem filtro; com filtro Projeto, para 3 projetos | `DATCompra.objects.count()`; `DATCompra.objects.filter(projeto_id=P).count()` |
 | Compras | Compras sem produto caem em `would_ligar_produto` (soma do l.154 fecha) | `foto()["compras_sem_produto"]` |
 | Painel de Compras (`/dashboards/compras`) | Linha "N com compra · M com evento · K pendentes" (`ComprasDashboardPage.tsx` l.611): N = M + K | N = `foto()["pares_com_compra"]` (`views/dat_module.py` l.648-736) |
 | Mapa (`/mapa-brasil`), UF X, cartão "Compras" | Pares município × projeto com compra | `DATCompra.objects.filter(ativo=True, quantidade__gt=0, municipio__uf=X).values("municipio_id","projeto_id").distinct().count()` (`dat.spec.md`, item "DATCompra libera par") |

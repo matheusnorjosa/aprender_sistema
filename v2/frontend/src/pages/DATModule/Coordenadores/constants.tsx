@@ -45,6 +45,10 @@ export const AREA_COLORS: Record<string, string> = {
   Suporte: 'geekblue',
 };
 
+// Fundo do avatar sem foto: o verde do tema, em que as iniciais brancas têm contraste AA (9:1). A cor
+// da área fica na etiqueta: no avatar, "gold", "cyan" e o cinza das áreas sem cor escondiam as iniciais.
+export const FUNDO_DO_AVATAR = 'var(--as-primary)';
+
 // Default filter state
 export const DEFAULT_FILTERS: CoordenadoresFilters = {
   search: '',

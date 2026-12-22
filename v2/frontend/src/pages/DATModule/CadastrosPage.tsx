@@ -70,6 +70,7 @@ import { getColumnsFormar, getColumnsAvaliar, nomeDoCadastro, type ColumnHandler
 import ResponsiveTable from '../../components/ResponsiveTable';
 import CampoAno from '../../components/CampoAno';
 import { REGRA_DO_ANO } from '../../utils/anos';
+import { contagem } from '../../utils/formato';
 import type { CadastroRecord } from './Cadastros/types';
 import { errosDosCampos, mensagemDoErro } from '../AdminDAT/usuario_form_helpers';
 import dayjs, { type Dayjs } from 'dayjs';
@@ -365,6 +366,7 @@ export default function CadastrosPage(): JSX.Element {
                 <Statistic
                   title="Total Cadastros"
                   value={stats.por_plataforma?.[activeTab] ?? 0}
+                  groupSeparator="."
                   prefix={currentPlataforma.icon}
                 />
               </Card>
@@ -374,6 +376,7 @@ export default function CadastrosPage(): JSX.Element {
                 <Statistic
                   title="Concluídos"
                   value={(activeTab === 'FORMAR' ? stats.formar_completos : stats.avaliar_completos) ?? 0}
+                  groupSeparator="."
                   valueStyle={{ color: '#52c41a' }}
                   prefix={<CheckCircleFilled />}
                 />
@@ -493,9 +496,7 @@ export default function CadastrosPage(): JSX.Element {
         title={
           <Space>
             {currentPlataforma.icon}
-            <Text strong>Cadastros {currentPlataforma.label}:</Text>
-            <Text type="danger" strong>{pagination.total}</Text>
-            <Text>registros</Text>
+            {`Cadastros ${currentPlataforma.label}: ${contagem(pagination.total, 'registro', 'registros')}`}
           </Space>
         }
         extra={
@@ -518,7 +519,7 @@ export default function CadastrosPage(): JSX.Element {
           pagination={{
             ...pagination,
             showSizeChanger: true,
-            showTotal: (total, range) => `Mostrando ${range[0]} a ${range[1]} de ${total} cadastros`,
+            showTotal: (total, range) => `Mostrando ${range[0]} a ${range[1]} de ${contagem(total, 'cadastro', 'cadastros')}`,
             onChange: handleTableChange,
           }}
           size="middle"

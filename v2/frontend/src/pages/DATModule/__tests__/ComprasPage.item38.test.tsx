@@ -44,6 +44,7 @@ vi.mock('../../../api/datModule', () => ({
 }));
 
 import ComprasPage from '../ComprasPage';
+import { listCompras } from '../../../api/datModule';
 
 // Tela pesada (AntD + filtros + tabela + modal): na CI passa dos 5 s padrão.
 vi.setConfig({ testTimeout: 30_000 });
@@ -126,6 +127,35 @@ describe('Compras: Excluir só para quem pode', () => {
     expect(conteudo).toBe(`Deseja excluir a compra "${COMPRA_SEM_PRODUTO}"? Esta ação não pode ser desfeita.`);
     expect(conteudo).not.toMatch(/null/);
     confirmar.mockRestore();
+  });
+});
+
+describe('Compras: produto, disponível e contagem', () => {
+  test('sem produto do catálogo: a descrição; sem os dois, "Sem produto"', async () => {
+    vi.mocked(listCompras).mockResolvedValueOnce({
+      results: [semProduto, { ...semProduto, id: 3, descricao_produto: 'Caderno do aluno' }],
+      count: 2, next: null, previous: null,
+    });
+    renderPagina();
+    const linha = await linhaPelaAcao('Editar: Caderno do aluno · Crato - CE');
+    expect(within(linha).getByText('Caderno do aluno')).toBeInTheDocument();
+    const vazia = await linhaPelaAcao(`Editar: ${COMPRA_SEM_PRODUTO}`);
+    expect(within(vazia).getByText('Sem produto')).toBeInTheDocument();
+  });
+
+  test('Disponível é só o número (a barra invisível o empurrava para cima)', async () => {
+    renderPagina();
+    const linha = await linhaPelaAcao(`Editar: ${COMPRA}`);
+    expect(within(linha).queryByRole('progressbar')).not.toBeInTheDocument();
+  });
+
+  test('a contagem é uma frase só, com o singular certo', async () => {
+    vi.mocked(listCompras).mockResolvedValueOnce({ results: [comProduto], count: 1, next: null, previous: null });
+    renderPagina();
+    await linhaPelaAcao(`Editar: ${COMPRA}`);
+    expect(screen.getByText('1 registro')).toBeInTheDocument();
+    expect(screen.getByText('Mostrando 1 a 1 de 1 registro')).toBeInTheDocument();
+    expect(screen.queryByText('Resultados:')).not.toBeInTheDocument();
   });
 });
 

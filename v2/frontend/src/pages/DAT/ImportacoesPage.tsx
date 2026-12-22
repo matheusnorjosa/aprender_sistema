@@ -109,7 +109,8 @@ const CADASTROS_BASE: ImportCard[] = [
   {
     key: 'vinculos',
     label: 'Importar VÍNCULOS (Equipe-Gerência)',
-    description: 'CSV/XLSX: usuario (cpf ou email), gerencia, funcao (obrigatórios)',
+    description: 
+      'CSV/XLSX: setor ou gerencia, papel, usuario_cpf ou usuario_email (obrigatórios); para APOIO, também coordenador_supervisor',
     importFn: importEquipeGerencia,
   },
 ];

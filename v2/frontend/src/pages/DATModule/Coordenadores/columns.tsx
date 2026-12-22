@@ -20,6 +20,7 @@ import {
   CloseCircleOutlined,
   EyeOutlined,
 } from '@ant-design/icons';
+import { FUNDO_DO_AVATAR } from './constants';
 import { getAreaColor, getInitials } from './helpers';
 import { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../../components/ResponsiveTable';
 import { AcoesLinha, larguraAcoesLinha, type AcaoDaLinha } from '../../../components/AcoesLinha';
@@ -58,15 +59,30 @@ export interface ColumnHandlers {
   podeExcluir: boolean;
 }
 
+/** Ver, Editar e Excluir (este só para quem pode): as mesmas na lista e no cartão. */
+export function acoesDoCoordenador(
+  record: CoordenadorRecord,
+  { onView, onEdit, onDelete, podeExcluir }: Omit<ColumnHandlers, 'onToggleAtivo'>,
+): AcaoDaLinha[] {
+  return [
+    { chave: 'ver', rotulo: 'Ver detalhes', icone: <EyeOutlined />, onClick: () => onView(record) },
+    { chave: 'editar', rotulo: 'Editar', icone: <EditOutlined />, onClick: () => onEdit(record) },
+    ...(podeExcluir
+      ? [{ chave: 'excluir', rotulo: 'Excluir', icone: <DeleteOutlined />, onClick: () => onDelete(record), perigo: true }]
+      : []),
+  ];
+}
+
 /**
  * Creates column definitions for coordenadores table
  * @param handlers - Event handlers object
  * @returns Column definitions
  */
 export function getColumns(
-  { onView, onEdit, onDelete, onToggleAtivo, podeExcluir }: ColumnHandlers,
+  handlers: ColumnHandlers,
   acoesCompactas = false,
 ): ColunaResponsiva<CoordenadorRecord>[] {
+  const { onToggleAtivo, podeExcluir } = handlers;
   return [
     {
       title: <span className="sr-only">Foto</span>,
@@ -76,9 +92,9 @@ export function getColumns(
       width: 64,
       render: (foto: string | undefined, record) => (
         <Avatar
-          src={foto}
+          src={foto || undefined}
           size={40}
-          style={{ backgroundColor: getAreaColor(record.area) }}
+          style={{ backgroundColor: FUNDO_DO_AVATAR }}
         >
           {getInitials(record.nome)}
         </Avatar>
@@ -205,16 +221,9 @@ export function getColumns(
       title: 'Ações',
       key: 'acoes',
       width: larguraAcoesLinha(podeExcluir ? 3 : 2, acoesCompactas),
-      render: (_, record) => {
-        const acoes: AcaoDaLinha[] = [
-          { chave: 'ver', rotulo: 'Ver detalhes', icone: <EyeOutlined />, onClick: () => onView(record) },
-          { chave: 'editar', rotulo: 'Editar', icone: <EditOutlined />, onClick: () => onEdit(record) },
-          ...(podeExcluir
-            ? [{ chave: 'excluir', rotulo: 'Excluir', icone: <DeleteOutlined />, onClick: () => onDelete(record), perigo: true }]
-            : []),
-        ];
-        return <AcoesLinha compacto={acoesCompactas} alvo={record.nome} acoes={acoes} />;
-      },
+      render: (_, record) => (
+        <AcoesLinha compacto={acoesCompactas} alvo={record.nome} acoes={acoesDoCoordenador(record, handlers)} />
+      ),
     },
   ];
 }

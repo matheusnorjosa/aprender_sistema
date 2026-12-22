@@ -116,6 +116,10 @@ test.describe('Checklist: Security Headers', () => {
       }
     });
 
+    test('a página pede para não ser listada em buscador', async ({ request }) => {
+      expect(await (await request.get('/')).text()).toMatch(/<meta name="robots" content="noindex/);
+    });
+
     test('Permissions-Policy se presente deve ser válido', async ({ request }) => {
       const response = await request.get('/');
       const header =

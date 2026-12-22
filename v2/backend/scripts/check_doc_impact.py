@@ -280,9 +280,9 @@ def main(argv: list[str]) -> int:
         # detector 4 — REBAIXAMENTO DE STATUS. Roda ANTES do skip abaixo, porque
         # e justamente o skip que ele protege.
         #
-        # Tres gates pulam um doc quando o status esta em STATUS_ESCONDE:
-        # doc_drift_report, check_issue_drift e o detector 1 logo abaixo. Trocar
-        # UMA palavra faz a spec sumir dos tres. Medido em 2026-08-26 com
+        # Gates que pulam um doc quando o status esta em STATUS_ESCONDE:
+        # doc_drift_report e o detector 1 logo abaixo (e o check_issue_drift, ate
+        # sair em 21/12/2026). Trocar UMA palavra faz a spec sumir deles. Medido em 2026-08-26 com
         # rbac.spec.md: o achado do check_issue_drift some (54 -> 53), e o ratchet
         # responde OK e ainda SUGERE APERTAR O PISO — evasao lida como progresso.
         # E pior que encolher `sources_of_truth`: la a contagem ficava igual,

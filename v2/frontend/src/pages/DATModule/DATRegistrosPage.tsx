@@ -67,6 +67,8 @@ import {
 } from './DATRegistros/constants';
 import { getColumns, nomeDoRegistro, type DATRegistroRecord } from './DATRegistros/columns';
 import ResponsiveTable from '../../components/ResponsiveTable';
+import CampoAno from '../../components/CampoAno';
+import { REGRA_DO_ANO, anoDentroDoAceito } from '../../utils/anos';
 import { TEXTO_DA_TAG } from '../../components/textoDaTag';
 
 const { Title, Text } = Typography;
@@ -514,14 +516,12 @@ export default function DATRegistrosPage(): JSX.Element {
                 Ano
               </Text>
             </div>
-            <InputNumber<number>
+            <CampoAno
+              aria-label="Filtrar por ano"
               style={{ width: '100%' }}
               placeholder="Todos"
-              min={2020}
-              max={2100}
-              controls={false}
               value={filters.ano ?? null}
-              onChange={(val) => setFilters((prev) => ({ ...prev, ano: val ?? undefined }))}
+              onChange={(ano) => setFilters((prev) => ({ ...prev, ano: anoDentroDoAceito(ano) ? ano : undefined }))}
             />
           </Col>
         </Row>
@@ -701,9 +701,9 @@ export default function DATRegistrosPage(): JSX.Element {
                 <Form.Item
                   name="ano"
                   label="Ano"
-                  rules={[{ required: true, message: 'Informe o ano' }]}
+                  rules={[{ required: true, message: 'Informe o ano' }, REGRA_DO_ANO]}
                 >
-                  <InputNumber min={2020} max={2100} style={{ width: '100%' }} placeholder="Ex: 2026" />
+                  <CampoAno style={{ width: '100%' }} placeholder="Ex: 2026" />
                 </Form.Item>
               </Col>
             </Row>

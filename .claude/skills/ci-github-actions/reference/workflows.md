@@ -9,7 +9,7 @@ Consultado sob demanda pela skill `ci-github-actions`. Nomes (`name:`) e arquivo
 
 ## Frontend
 
-- **`frontend-ci.yml`** — *frontend-ci*. Portão por pasta (`changes`), lint/build, o Vitest do que o PR muda, `[frontend] react doctor quality gate` (exige `--offline`) e o check exigido `[required] frontend`, que agrega todos (o `[frontend] build/lint do frontend` foi fundido nele em 15/12/2026). O `size-limit` roda no build e bloqueia; Lighthouse e relatório no PR saíram em 15/12/2026.
+- **`frontend-ci.yml`** — *frontend-ci*. Portão por pasta (`changes`), lint/build, o Vitest do que o PR muda e o check exigido `[required] frontend`, que agrega todos (o `[frontend] build/lint do frontend` foi fundido nele em 15/12/2026). O `size-limit` roda no build e bloqueia; Lighthouse e relatório no PR saíram em 15/12/2026.
 - **`ci-noturna.yml`** — *CI noturna* (a cada merge na `main` via `push`, exceto merge só de docs ou de agente (`paths-ignore`, a mesma lista do `deploy.yaml`), mais `schedule` 03:17 como rede e `workflow_dispatch`). Vitest completo em 3 partes com o piso de cobertura, checklist (meta, a11y, security) em 3 partes e `[nightly] veredito`, que abre/fecha a issue "CI noturna vermelha". Condição do `promote.yml`. O docker parity do backend saiu em 15/12/2026 (o smoke no build cobre a imagem de produção).
 
 ## Segurança / supply-chain

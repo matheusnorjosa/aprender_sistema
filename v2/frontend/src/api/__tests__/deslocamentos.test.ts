@@ -9,6 +9,7 @@ import { apiUrl } from '../../test/mocks/handlers';
 import {
   createDeslocamento,
   deleteDeslocamento,
+  listAlvosDeslocamento,
   listDeslocamentos,
   listFormadoresDoSetor,
   updateDeslocamento,
@@ -50,6 +51,23 @@ describe('deslocamentos API (MSW)', () => {
     expect(u.searchParams.get('origem')).toBe('Fortaleza');
     expect(u.searchParams.get('destino')).toBe('Sobral');
     expect(u.searchParams.get('page')).toBe('2');
+  });
+
+  test('listAlvosDeslocamento: sem papel (formadores) e com papel=coordenador', async () => {
+    server.use(
+      http.get(apiUrl('/deslocamentos/alvos/'), ({ request }) => {
+        requests.push({ url: request.url, method: request.method });
+        return HttpResponse.json([]);
+      }),
+    );
+
+    await listAlvosDeslocamento();
+    await listAlvosDeslocamento('coordenador');
+
+    expect(requests).toHaveLength(2);
+    expect(new URL(requests[0].url).pathname).toBe('/api/deslocamentos/alvos/');
+    expect(new URL(requests[0].url).searchParams.has('papel')).toBe(false);
+    expect(new URL(requests[1].url).searchParams.get('papel')).toBe('coordenador');
   });
 
   test('listFormadoresDoSetor usa GET /options/formadores-do-setor/', async () => {

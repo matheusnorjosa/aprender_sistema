@@ -343,6 +343,7 @@ HTTPS; repassa `X-Real-IP` e `X-Forwarded-For` com o endereço do cliente; `clie
 
 | Item | Valor | Por quê |
 |---|---|---|
+| Buscadores | `X-Robots-Tag: noindex, nofollow, noarchive` em `security-headers.conf` e o mesmo no `<meta name="robots">` do `index.html` (22/12/2026) | Sistema interno: não aparece no Google. O `robots.txt` segue com `Allow: /` de propósito: bloqueado, o buscador não lê o `noindex` |
 | IP do cliente | `real_ip_header X-Real-IP` + `set_real_ip_from` 172.16.0.0/12, 10.0.0.0/8, 192.168.0.0/16 + `real_ip_recursive on` | Quem conecta é sempre o NPM; sem isto o `limit_req` era um balde único para todos. O cabeçalho só vale quando a conexão vem de faixa privada (rede Docker). |
 | Limite de taxa em `/api/` | `limit_req` 30 r/s por cliente, `burst=60 nodelay`, resposta **429** (`limit_req_status`) | Válvula antes do Django; o limite por pessoa é o throttle do DRF ([API_REFERENCE](../../API_REFERENCE.md), Rate Limiting). |
 | Limite de taxa no admin | `location = /admin/login/`: zona própria `admin`, 30 r/min por cliente, `burst=10 nodelay`, resposta **429**. O resto de `/admin/` usa a zona `api` (30 r/s, `burst=60`), a mesma da API | Cada POST em `/admin/login/` roda um PBKDF2: segura força bruta e esgotamento dos workers sem travar a navegação e o autocomplete do admin. Os estáticos do admin vão por `/static/`, sem limite. O bloqueio por conta é o mesmo da API (`views_auth.conta_bloqueada` + receptor de `user_login_failed`). |

@@ -330,59 +330,6 @@ class TestFluxoPorProjeto(TestCase):
         self.assertIsNotNone(item)
         self.assertEqual(item["fluxo"], "SUPER")
 
-    def test_comando_seed_atualiza_fluxo_projetos(self):
-        """
-        Testa que o comando seed_projetos_fluxo_from_csv funciona.
-
-        Skip se CSV não existe (ex: CI sem dados de produção).
-        """
-        from io import StringIO
-        from pathlib import Path
-
-        from django.conf import settings
-        from django.core.management import call_command
-
-        import pytest
-
-        # Path absoluto do CSV (não depende do CWD)
-        csv_path = Path(settings.BASE_DIR) / "apps/core/data/projetos_fluxo.csv"
-
-        # Skip se CSV não existe (CI sem dados de produção)
-        if not csv_path.exists():
-            pytest.skip(f"CSV não encontrado: {csv_path}")
-
-        # Criar projeto para atualizar
-        projeto_teste = ProjetoFactory(
-            nome="Lendo e Escrevendo",  # Nome no CSV como SUPER
-            codigo="",  # Explicitly set empty string (default)
-            fluxo="NAO_SUPER",  # Começar com NAO_SUPER
-            ativo=True,
-        )
-
-        out = StringIO()
-        call_command(
-            "seed_projetos_fluxo_from_csv",
-            f"--csv={csv_path}",
-            "--dry-run",
-            "--verbose",
-            stdout=out,
-        )
-
-        output = out.getvalue()
-        self.assertIn("Lendo e Escrevendo", output)
-        self.assertIn("NAO_SUPER → SUPER", output)
-
-        # Verificar que dry-run não alterou
-        projeto_teste.refresh_from_db()
-        self.assertEqual(projeto_teste.fluxo, "NAO_SUPER")
-
-        # Executar sem dry-run
-        call_command("seed_projetos_fluxo_from_csv", f"--csv={csv_path}")
-
-        # Verificar que foi atualizado
-        projeto_teste.refresh_from_db()
-        self.assertEqual(projeto_teste.fluxo, "SUPER")
-
     # -----------------------------------------------------------------
     # Casos adversariais: autenticação, permissão e elegibilidade
     # -----------------------------------------------------------------

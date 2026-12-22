@@ -66,12 +66,12 @@ só lê server-defs de `.mcp.json`, arquivo local e não versionado — `.gitign
 ```text
 v2/backend/apps/
   core/           40 models, serializers/, services/
-  dev_tools/      14 seed commands (prod disabled)
+  dev_tools/      13 seed commands (prod disabled)
 
 v2/frontend/src/
   pages/          42 lazy-loaded (AppRoutes.tsx)
   components/     25 reutilizáveis (+ access/, google/, lgpd/)
-  hooks/          13 custom hooks
+  hooks/          12 custom hooks
   api/            16 clientes API (fetch) + config.ts + unwrapList.ts
   types/          TypeScript definitions
 ```
@@ -143,7 +143,6 @@ Versão em produção não se fixa aqui: é a última tag promovida por `.github
 - **REGRA**: antes de qualquer `--apply` com dado real: dry-run verde, OK do dono e backup do alvo.
   Re-import cego sobrescreveria os data-fixes manuais (D2/C3-A/C4.4); a carga da virada é uma só.
 - **PA-01** no importer de eventos corrigido (#1370): SUPER nunca auto-aprova (mesmo evento passado).
-- **react-doctor gate**: score depende de telemetria remota → exige `--offline` (memória `react-doctor-offline-determinism`).
 
 ## SDD — Specs vivas (consultar PRIMEIRO)
 

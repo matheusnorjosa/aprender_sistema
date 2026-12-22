@@ -153,6 +153,23 @@ describe('opcoesDoCampo', () => {
     expect(opcoesDoCampo(LINHAS, { chave: 's', rotulo: 'S', todos: 'Todas', valores: () => [], opcoes: fixas })).toEqual(fixas);
   });
 
+  test('as opções podem ser calculadas das linhas (a função recebe todas elas)', () => {
+    const vistas: number[] = [];
+    const campo = {
+      chave: 'a',
+      rotulo: 'A',
+      todos: 'Todos',
+      valores: () => [],
+      opcoes: (linhas: readonly Linha[]) => {
+        vistas.push(linhas.length);
+        return [{ value: 'fixa', label: 'Fixa' }, ...(linhas.some((l) => l.dia === null) ? [{ value: 'sem', label: 'Sem data' }] : [])];
+      },
+    };
+    expect(opcoesDoCampo(LINHAS, campo).map((o) => o.value)).toEqual(['fixa', 'sem']);
+    expect(opcoesDoCampo(LINHAS.filter((l) => l.dia !== null), campo).map((o) => o.value)).toEqual(['fixa']);
+    expect(vistas[0]).toBe(LINHAS.length);
+  });
+
   test('a ordem do campo manda, quando ele traz uma', () => {
     const campo = {
       chave: 'a',

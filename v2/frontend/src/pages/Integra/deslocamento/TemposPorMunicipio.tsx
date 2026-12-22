@@ -2,7 +2,7 @@
  * Deslocamento — tempos por município (dados REAIS do relatório de nov/2026).
  *
  * No topo, os números da página 1 do relatório; depois, as faixas (gráfico de barras com o número
- * escrito e a tabela ao lado) e a tabela dos 92 municípios com filtro por faixa e meio de transporte
+ * escrito e a tabela ao lado) e a tabela dos 92 municípios com busca por nome e filtro por faixa e meio de transporte
  * (o filtro por estado saiu em 03/12/2026, a pedido do dono; a sigla depois do nome fica). A tabela é o `ResponsiveTable`: no celular, as colunas que não cabem vão para a linha
  * expandida, sem rolagem horizontal.
  */
@@ -91,22 +91,27 @@ const COLUNAS: ColunaResponsiva<MunicipioDeslocamento>[] = [
 
 const TODOS = '';
 
+/** Sem acento e em minúsculas: "maracanau" acha Maracanaú. */
+const semAcento = (texto: string): string => texto.normalize('NFD').replace(/\p{Diacritic}/gu, '').trim().toLowerCase();
+
 export default function TemposPorMunicipio(): JSX.Element {
   const [faixa, setFaixa] = useState<FaixaDeslocamento | typeof TODOS>(TODOS);
   const [meio, setMeio] = useState<MeioDeslocamento | typeof TODOS>(TODOS);
+  const [nome, setNome] = useState('');
 
   const mostrados = useMemo(
     () =>
       filtrarDeslocamento(DESLOCAMENTO_MUNICIPIOS, {
         ...(faixa === TODOS ? {} : { faixa }),
         ...(meio === TODOS ? {} : { meio }),
-      }),
-    [faixa, meio],
+      }).filter((m) => semAcento(nomeUf(m)).includes(semAcento(nome))),
+    [faixa, meio, nome],
   );
 
   const limpar = (): void => {
     setFaixa(TODOS);
     setMeio(TODOS);
+    setNome('');
   };
 
   return (
@@ -142,7 +147,7 @@ export default function TemposPorMunicipio(): JSX.Element {
       {/* Rodada 5: quem confere com o PDF na reunião vê por que os números diferem (decisões 53 e 54). */}
       <p className="mb-2 text-sm">
         Com as correções do Projeto, estes números diferem do PDF: {RESUMO.porMeio.carro} municípios só por terra, e não os
-        16 da página 1 (decisão 53); Craíbas-AL fica em Longo, e não em Muito longo (decisão 54), o que dá Longo{' '}
+        16 da página 1; Craíbas-AL fica em Longo, e não em Muito longo, o que dá Longo{' '}
         {RESUMO.porFaixa.longo} e Muito longo {RESUMO.porFaixa.muito_longo}, onde o PDF escreve 34 e 44.
       </p>
       <p className="mb-6 text-sm">
@@ -206,7 +211,24 @@ export default function TemposPorMunicipio(): JSX.Element {
       <Title level={2} id="deslocamento-tabela-titulo" style={{ fontSize: 20 }}>
         Tempo de cada município
       </Title>
-      <div className="mb-3 grid gap-3 sm:grid-cols-2 print:hidden">
+      {/* No relatório, ida e volta e ida são arredondadas cada uma: em metade dos municípios diferem 5 minutos. */}
+      <p className="mb-3 text-sm">
+        A ida e volta é a do relatório e pode ter até 5 minutos a mais ou a menos que o dobro da ida.
+      </p>
+      <div className="mb-3 grid gap-3 sm:grid-cols-3 print:hidden">
+        <div>
+          <label htmlFor="deslocamento-municipio" className={CLASSE_ROTULO}>
+            Município
+          </label>
+          <input
+            id="deslocamento-municipio"
+            type="search"
+            autoComplete="off"
+            className={CLASSE_CAMPO}
+            value={nome}
+            onChange={(e) => setNome(e.target.value)}
+          />
+        </div>
         <div>
           <label htmlFor="deslocamento-faixa" className={CLASSE_ROTULO}>
             Faixa

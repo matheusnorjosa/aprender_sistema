@@ -45,10 +45,15 @@ export function LogoA({ tamanho }: { tamanho: number }): JSX.Element {
  * lista só guarda a escolha: percorrê-la pelas setas não troca de tela (no Chrome, cada seta já dispara o `change`); o
  * "Abrir" leva à porta do perfil. `aviso`: outro aviso que só existe na demonstração (ex.: quem vê na versão real),
  * abaixo do "Ver como".
+ *
+ * No celular (abaixo de 640 px), só o caminho de volta e o "Ver como", numa linha cada: os textos da demonstração abrem
+ * no botão "Sobre a demonstração", para o conteúdo da tela não começar uma tela abaixo.
  */
 export function FaixaDaDemonstracao({ aviso }: { aviso?: string | undefined }): JSX.Element {
   const { perfil, escolher } = usePerfil();
   const navegar = useNavigate();
+  const [textosAbertos, setTextosAbertos] = useState(false);
+  const soAberto = textosAbertos ? '' : 'max-sm:hidden';
   const noMapa = caminhoDe(useLocation().pathname) === '';
   const abrir = (e: FormEvent<HTMLFormElement>): void => {
     e.preventDefault();
@@ -62,12 +67,22 @@ export function FaixaDaDemonstracao({ aviso }: { aviso?: string | undefined }): 
       className="mb-4 rounded border-l-4 border-solid p-3 text-sm print:hidden"
       style={{ background: FAIXA.fundo, color: FAIXA.texto, borderColor: FAIXA.borda }}
     >
-      <p className="m-0">
-        <Link to="/integra">Integra</Link>
-        <span aria-hidden="true"> › </span>
-        {noMapa ? <span aria-current="page">Semáforo</span> : <Link to={RAIZ}>Semáforo</Link>}
-      </p>
-      <p className="m-0 mt-1">
+      <div className="flex flex-wrap items-center justify-between gap-x-3">
+        <p className="m-0">
+          <Link to="/integra">Integra</Link>
+          <span aria-hidden="true"> › </span>
+          {noMapa ? <span aria-current="page">Semáforo</span> : <Link to={RAIZ}>Semáforo</Link>}
+        </p>
+        <button
+          type="button"
+          aria-expanded={textosAbertos}
+          className="sem-link min-h-6 cursor-pointer border-0 bg-transparent p-0 font-[inherit] underline sm:hidden"
+          onClick={() => setTextosAbertos((a) => !a)}
+        >
+          Sobre a demonstração
+        </button>
+      </div>
+      <p className={`m-0 mt-1 ${soAberto}`}>
         O que você registrar ou publicar no Semáforo vale só enquanto estiver nele: ir para outra parte da Integra ou
         recarregar a página volta tudo ao original.
       </p>
@@ -75,7 +90,7 @@ export function FaixaDaDemonstracao({ aviso }: { aviso?: string | undefined }): 
         <label htmlFor="semaforo-ver-como" className="font-semibold">
           Ver como
         </label>
-        <div className="w-full sm:w-72">
+        <div className="min-w-24 flex-1 sm:w-72 sm:flex-none">
           {/* A chave remonta a lista quando o perfil muda por fora (o "voltar" do navegador, um link do Mapa). */}
           <select
             key={perfil.chave}
@@ -95,9 +110,9 @@ export function FaixaDaDemonstracao({ aviso }: { aviso?: string | undefined }): 
         <Button htmlType="submit" size="large">
           Abrir
         </Button>
-        <span id="semaforo-ver-como-ajuda">Escolha o perfil e clique em Abrir: abre a porta de entrada dele.</span>
+        <span id="semaforo-ver-como-ajuda" className={soAberto}>Escolha o perfil e clique em Abrir: abre a porta de entrada dele.</span>
       </form>
-      {aviso && <p className="m-0 mt-2">{aviso}</p>}
+      {aviso && <p className={`m-0 mt-2 ${soAberto}`}>{aviso}</p>}
     </div>
   );
 }

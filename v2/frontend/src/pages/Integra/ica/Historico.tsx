@@ -24,6 +24,7 @@ import { EtiquetaEstrato } from './componentes/EtiquetaEstrato';
 import { FaixasLegendaCurta } from './componentes/FaixasLegenda';
 import { formatarDia, formatarNumero, formatarVariacao } from './componentes/estilos';
 import { baixarCsv } from './exportar';
+import { vindoDe } from './voltarDaFicha';
 
 const { Title } = Typography;
 
@@ -86,7 +87,7 @@ export default function Historico(): JSX.Element {
     {
       title: 'Coordenador',
       key: 'nome',
-      render: (_v, l) => <Link to={`/integra/ica/coordenador/${l.coordenador.id}`}>{l.coordenador.nome}</Link>,
+      render: (_v, l) => <Link to={`/integra/ica/coordenador/${l.coordenador.id}`} state={vindoDe('historico')}>{l.coordenador.nome}</Link>,
     },
     ...retratos.map(
       (rt, i): ColunaResponsiva<LinhaCoordenador> => ({
@@ -176,10 +177,11 @@ export default function Historico(): JSX.Element {
       <Title level={1} id="integra-titulo-tela" style={{ fontSize: 26, marginBottom: 8 }}>
         Histórico semestral
       </Title>
+      {/* Decisões 72 (publicação em 5 dias úteis) e 59 (frentes). */}
       <p className="mb-4">
         Na versão real, cada semestre é calculado com a versão de pesos que vale na época e fica guardado como foi
-        publicado; a SPE confere o cálculo e o ICA é publicado em até 5 dias úteis depois da conferência (decisão 72).
-        No protótipo, 2025.2 e 2026.1 foram refeitos com a regra de frentes da decisão 59 (cada ano de cada coleção) e,
+        publicado; a SPE confere o cálculo e o ICA é publicado em até 5 dias úteis depois da conferência.
+        No protótipo, 2025.2 e 2026.1 foram refeitos com a regra de frentes atual (cada ano de cada coleção conta como uma) e,
         desde 03/12/2026, também com os pesos revisados (nov/2026): esses números não são os que foram publicados na
         época. O semestre atual acompanha a marca de município inativo do cadastro de hoje.
       </p>

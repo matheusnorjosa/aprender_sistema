@@ -301,7 +301,7 @@ describe('Integra — troca de tela', { timeout: 60000 }, () => {
     expect(rolar).toHaveBeenCalledWith(0, 0);
 
     rolar.mockClear();
-    await user.click(screen.getByRole('link', { name: 'Voltar ao painel' }));
+    await user.click(screen.getAllByRole('link', { name: 'Voltar ao painel' })[1]!);
     const painel = await screen.findByRole('heading', { level: 1, name: 'Painel do ICA' });
     await waitFor(() => expect(painel).toHaveFocus());
     expect(rolar).toHaveBeenCalledWith(0, 0);

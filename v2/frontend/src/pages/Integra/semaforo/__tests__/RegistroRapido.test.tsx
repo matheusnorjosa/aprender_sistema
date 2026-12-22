@@ -276,6 +276,9 @@ describe('Tela 7.2 · Registro rápido da atividade', { timeout: 20000 }, () => 
     await user.click(screen.getByRole('button', { name: 'Abrir' }));
     await screen.findByRole('heading', { level: 3, name: 'O que você fez hoje?' });
     expect(screen.queryByRole('button', { name: 'Salvar · 3 min' })).toBeNull();
+    // A legenda também não traz o passo do feedback, que não é dele.
+    const passos = within(screen.getByRole('list', { name: 'Passos do registro' })).getAllByRole('listitem');
+    expect(passos.map((p) => p.textContent)).toEqual(['1Escolher o que registrar', '2Ficha A · Formação', '3Confirmação com efeito no ciclo']);
   });
 
   test('i4 p10, celular 2: "Registrar esta" abre a ficha A sem o campo "Atividade"', async () => {

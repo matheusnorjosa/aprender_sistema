@@ -85,6 +85,23 @@ def _projeto_do_parametro(valor: str) -> Projeto | None:
     return Projeto.objects.filter(pk=projeto_id).first()
 
 
+# Quantos projetos o lookup devolve com `incluir_inativos`: o catálogo todo, e não os 200 primeiros (o teto de sempre vale
+# sem o parâmetro). O cadastro inteiro, ativo ou não, tem centenas de projetos.
+_TETO_DE_PROJETOS = 200
+_TETO_DE_PROJETOS_COM_INATIVOS = 1000
+
+
+def _pede_inativos(request: Request) -> bool:
+    """`incluir_inativos=true`: o projeto inativo e a pessoa desligada também vêm (tela "Todos os Eventos", 22/12/2026).
+
+    Só vale para quem administra cadastros (`manage_admin_registries`, o DAT) e para o superusuário; para os demais é
+    ignorado, sem erro e sem mudar a resposta. Mesma regra que já deixa o DAT achar a conta pelo CPF exato.
+    """
+    pedido = request.GET.get("incluir_inativos", "false").lower() in {"1", "true", "t", "yes", "y"}
+    user = request.user
+    return pedido and bool(user.is_superuser or user_has_any_perm(user, "manage_admin_registries"))
+
+
 def dedup_by_id(items):
     """Remove duplicatas mantendo primeiro elemento por ID"""
     seen = set()
@@ -219,6 +236,10 @@ class ProjetoLookup(APIView):
       `{id: "a+b", label: "A + B", kind: "combo", projetos: [item A, item B]}`, só quando os dois projetos
       passam pelos filtros (`combos_entre`); os cadastros antigos de `COMBINADOS_ANTIGOS` saem
 
+    - incluir_inativos=true (tela "Todos os Eventos"): o projeto inativo também vem, com "(inativo)" no rótulo, e o teto
+      sobe para `_TETO_DE_PROJETOS_COM_INATIVOS`. Só vale para `manage_admin_registries` e superusuário; para os demais é
+      ignorado. A série (`eh_serie`) segue fora, ativa ou não.
+
     Os filtros de compra não valem para quem é isento da regra (superuser ou a capacidade).
 
     Retorna: [{id, label, kind: "projeto", fluxo, pergunta_avaliar_formador, responsavel_padrao}]
@@ -249,7 +270,10 @@ class ProjetoLookup(APIView):
         except ValueError:
             municipio_id = None
 
-        qs: QuerySet[Projeto] = Projeto.objects.filter(ativo=True).select_related("gerencia")
+        incluir_inativos = _pede_inativos(request)
+        qs: QuerySet[Projeto] = Projeto.objects.select_related("gerencia")
+        if not incluir_inativos:
+            qs = qs.filter(ativo=True)
         mesmo_grupo_raw = request.GET.get("mesmo_grupo_de", "").strip()
         if mesmo_grupo_raw:
             try:  # um id só: o evento tem no máximo dois projetos
@@ -296,7 +320,7 @@ class ProjetoLookup(APIView):
             # "A_COR_DA_GENTE - A COR DA GENTE" era ruído redundante — não desambigua nada.
             return {
                 "id": proj.id,
-                "label": proj.nome,
+                "label": proj.nome if proj.ativo else f"{proj.nome} (inativo)",
                 "kind": "projeto",
                 "fluxo": proj.fluxo,
                 "pergunta_avaliar_formador": proj.gerencia is None or proj.gerencia.pergunta_avaliar_formador,
@@ -314,7 +338,8 @@ class ProjetoLookup(APIView):
                 combos, key=lambda par: (norm_text(f"{par[0].nome} + {par[1].nome}"), par[0].pk, par[1].pk)
             )
         ]
-        results += [item(proj) for proj in sorted(projetos, key=lambda p: (norm_text(p.nome), p.pk))[:200]]
+        teto = _TETO_DE_PROJETOS_COM_INATIVOS if incluir_inativos else _TETO_DE_PROJETOS
+        results += [item(proj) for proj in sorted(projetos, key=lambda p: (norm_text(p.nome), p.pk))[:teto]]
 
         return Response(dedup_by_id(results))
 
@@ -370,6 +395,10 @@ class UsuarioLookup(APIView):
     05/10/2026: coordenador que atua no evento entra como formador) e os gerentes (11/11/2026). `avaliavel` = função
     Formador sem a função Coordenador (`filtrar_formadores_avaliaveis`).
 
+    `incluir_inativos=true` (tela "Todos os Eventos", 22/12/2026): a pessoa desligada (`is_active=False`) também vem, com
+    "(desligado)" no rótulo, para o evento antigo ser achável. Só vale para `manage_admin_registries` e superusuário; para os
+    demais é ignorado, sem erro. O item segue sendo só id, rótulo, kind e avaliável: nunca CPF, e-mail nem telefone.
+
     PR 5 hardening RBAC (2026-04-30):
     - Capability gate: somente perfis com motivo legítimo (criar
       solicitação OU administrar cadastros) listam usuários.
@@ -401,7 +430,8 @@ class UsuarioLookup(APIView):
         role = request.GET.get("role", "").strip()
 
         # Começar com queryset base
-        qs: QuerySet[Usuario] = Usuario.objects.filter(is_active=True)
+        incluir_inativos = _pede_inativos(request)
+        qs: QuerySet[Usuario] = Usuario.objects.all() if incluir_inativos else Usuario.objects.filter(is_active=True)
 
         # Aplicar filtro de busca: nome para todos (e e-mail se o termo não tem dígito); CPF/e-mail
         # exatos só para quem administra contas.
@@ -441,6 +471,8 @@ class UsuarioLookup(APIView):
         results = []
         for user in usuarios:
             label = str(user)  # nome, ou "Usuario #id": nunca o login (CPF)
+            if not user.is_active:
+                label = f"{label} (desligado)"
             results.append(
                 {
                     "id": user.id,

@@ -27,7 +27,9 @@ from rest_framework.test import APIClient
 
 import pytest
 
-from apps.core.models import Participation, Solicitacao
+from apps.core.models import FuncaoSetor, Gerencia, Participation, PermissaoFuncional, Solicitacao
+from apps.core.rbac.helpers import GERENCIA_APROVADORA_NOME
+from apps.core.services.rbac_permissions import invalidate_user_functional_permissions_cache
 from apps.core.tests.factories import (
     GerenciaFactory,
     MunicipioFactory,
@@ -73,6 +75,17 @@ class Mundo:
         self.controle = UsuarioFactory()
         com_pacote_do_controle(self.controle)
         self.super = UsuarioFactory(superuser=True)
+        # Os outros dois jeitos de ser global para LER (`user_is_solicitacao_global`): a aprovadora por vínculo (GERENTE
+        # vigente na Superintendência) e quem tem a capacidade `approve_solicitation` (aqui, pela função de um papel comum).
+        superintendencia, _ = Gerencia.objects.get_or_create(
+            nome=GERENCIA_APROVADORA_NOME, defaults={"nome_setor": "Super", "ativo": True}
+        )
+        self.aprovadora = self.pessoa("GERENTE", superintendencia)
+        gerencia_c = GerenciaFactory()
+        self.com_approve = self.pessoa("COORDENADOR", gerencia_c)
+        funcao = FuncaoSetor.objects.get(gerencia=gerencia_c, papel_base="COORDENADOR", padrao=True)
+        funcao.capacidades.add(PermissaoFuncional.objects.get(codename="approve_solicitation"))
+        invalidate_user_functional_permissions_cache(self.com_approve.pk)
         self._n = 0
 
         # e1: setor A, Crato/CE, formação, aprovado, no Google, presencial, um formador, responsável coord_a.
@@ -171,9 +184,11 @@ def test_sem_filtro_o_dat_ve_os_quatro(mundo: Mundo) -> None:
     assert _achados(mundo.dat) == mundo.todos
 
 
-@pytest.mark.parametrize("ator", ["dat", "super", "controle"])
+# Global para ler: superusuário, DAT, Controle, a aprovadora por vínculo e quem tem `approve_solicitation`.
+@pytest.mark.parametrize("ator", ["dat", "super", "controle", "aprovadora", "com_approve"])
 def test_quem_e_global_ve_o_sistema_inteiro_com_os_filtros(mundo: Mundo, ator: str) -> None:
     user = getattr(mundo, ator)
+    assert _achados(user) == mundo.todos
     assert _achados(user, uf="CE") == {mundo.e1.pk, mundo.e2.pk, mundo.e4.pk}
     assert _achados(user, projeto=mundo.projeto_b.pk) == {mundo.e3.pk, mundo.e4.pk}
 
@@ -246,6 +261,64 @@ def test_google_cada_estado_cai_em_um_so_grupo(mundo: Mundo, gcal_status: str) -
     assert grupos == (["sim"] if gcal_status == "PUBLISHED" else ["nao"])
 
 
+def _evento_do_google(mundo: Mundo, *, passado: bool = False, **campos: Any) -> Solicitacao:
+    """Evento aprovado do setor A, com os campos do Google dados (e, se `passado`, que já terminou)."""
+    inicio = timezone.now() + timedelta(days=-5 if passado else 9)
+    campos = {"status": "aprovado", **campos}
+    return SolicitacaoFactory(
+        usuario=mundo.coord_a,
+        projeto=mundo.projeto_a,
+        municipio=mundo.crato,
+        tipo_evento=mundo.formacao,
+        coordenador=mundo.coord_a,
+        inicio=inicio,
+        fim=inicio + timedelta(hours=2),
+        **campos,
+    )
+
+
+@pytest.mark.parametrize("gcal_status", ["NONE", "PENDING", "PUBLISHED", "ERROR"])
+@pytest.mark.parametrize("fora_do_sistema", [False, True])
+def test_google_cancelado_cai_so_em_cancelado_em_qualquer_estado(
+    mundo: Mundo, gcal_status: str, fora_do_sistema: bool
+) -> None:
+    # O pedido de cancelar grava `cancelado_na_agenda` antes de o Google confirmar: nesse intervalo o status é PENDING (ou
+    # ERROR, se falhou), não PUBLISHED. A lista mostra "Cancelando…"/"Erro ao cancelar" no lugar de "Na agenda".
+    cancelado = _evento_do_google(
+        mundo, cancelado_na_agenda=True, gcal_status=gcal_status, publicado_fora_do_sistema=fora_do_sistema
+    )
+
+    grupos = [valor for valor in ("sim", "nao", "cancelado") if cancelado.pk in _achados(mundo.dat, gcal=valor)]
+
+    assert grupos == ["cancelado"]
+
+
+def test_google_pendente_so_o_que_o_google_ainda_vai_receber(mundo: Mundo) -> None:
+    agora = timezone.now()
+    esperado = _evento_do_google(mundo, gcal_status="PUBLISHED", gcal_atualizacao_pendente_em=agora)
+    # Cada um destes TEM a marca de edição não enviada e, por isso, mostra que a regra olha o resto:
+    ja_terminou = _evento_do_google(mundo, passado=True, gcal_status="PUBLISHED", gcal_atualizacao_pendente_em=agora)
+    aguardando_aprovacao = _evento_do_google(
+        mundo, status="pendente", gcal_status="PUBLISHED", gcal_atualizacao_pendente_em=agora
+    )
+    reprovado = _evento_do_google(
+        mundo, status="reprovado", gcal_status="PUBLISHED", gcal_atualizacao_pendente_em=agora
+    )
+    cancelado = _evento_do_google(
+        mundo, gcal_status="PUBLISHED", cancelado_na_agenda=True, gcal_atualizacao_pendente_em=agora
+    )
+    sem_a_marca = _evento_do_google(mundo, gcal_status="PUBLISHED")
+
+    achados = _achados(mundo.dat, gcal="pendente")
+
+    assert esperado.pk in achados
+    for fora in (ja_terminou, aguardando_aprovacao, reprovado, cancelado, sem_a_marca):
+        assert fora.pk not in achados
+    # O mesmo que a lista chama de `atualizacao_pendente` em cada linha: o filtro e a etiqueta não divergem.
+    linhas = _cliente(mundo.dat).get(LISTA, {"page_size": 100}).json()["results"]
+    assert achados == {linha["id"] for linha in linhas if linha["atualizacao_pendente"]}
+
+
 def test_filtros_se_somam(mundo: Mundo) -> None:
     assert _achados(mundo.dat, uf="CE", tipo_evento=mundo.formacao.pk) == {mundo.e1.pk}
     assert _achados(mundo.dat, municipio=mundo.crato.pk, formador=mundo.formador_a.pk, gcal="sim") == {
@@ -284,7 +357,7 @@ def test_ordenacao_estavel_por_data_e_id(mundo: Mundo) -> None:
 # --- formato inválido é 400, nunca 500 --------------------------------------------------------------------------
 
 INTEIROS = ("projeto", "municipio", "tipo_evento", "formador", "coordenador")
-LIXO_INTEIRO = ("abc", "-1", "0", "1.5", "1e3", "²", " 1", "1 ", "99999999999999999999", "2147483648", "٣")
+LIXO_INTEIRO = ("abc", "-1", "0", "1.5", "1e3", "²", " 1", "1 ", "99999999999999999999", "2147483648", "٣", "1٣")
 
 
 @pytest.mark.parametrize("valor", LIXO_INTEIRO)

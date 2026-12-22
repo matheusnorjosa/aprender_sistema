@@ -86,6 +86,44 @@ describe('solicitacoes API (MSW)', () => {
     expect(u.searchParams.get('mine')).toBe('true');
   });
 
+  test('listSolicitacoes manda os filtros de Todos os Eventos e a ordem estável, e deixa de fora o que está vazio', async () => {
+    server.use(captureGet('/solicitacoes/', { count: 0, next: null, previous: null, results: [] }, requests));
+
+    await listSolicitacoes({
+      projeto: 12,
+      municipio: 345,
+      uf: 'CE',
+      tipo_evento: 7,
+      formador: 21,
+      coordenador: 22,
+      gcal: 'pendente',
+      online: 'false',
+      gerencia_id: '3',
+      flow: 'SEM_PROJETO',
+      date_from: '2026-05-01',
+      date_to: '2026-05-31',
+      ordering: '-inicio,id',
+      q: '',
+    });
+
+    const u = new URL(requests[0].url);
+    expect(Object.fromEntries(u.searchParams)).toEqual({
+      projeto: '12',
+      municipio: '345',
+      uf: 'CE',
+      tipo_evento: '7',
+      formador: '21',
+      coordenador: '22',
+      gcal: 'pendente',
+      online: 'false',
+      gerencia_id: '3',
+      flow: 'SEM_PROJETO',
+      date_from: '2026-05-01',
+      date_to: '2026-05-31',
+      ordering: '-inicio,id',
+    });
+  });
+
   test('createSolicitacoesEmLote posta {eventos} em /solicitacoes/lote/ e avisa as outras telas uma vez', async () => {
     const resposta = {
       eventos: [

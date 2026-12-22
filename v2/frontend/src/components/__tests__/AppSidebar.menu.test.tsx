@@ -99,7 +99,9 @@ type DashboardsChild = (typeof DASHBOARDS_CHILDREN)[number];
 
 const DAT_CHILDREN = ['Administração', 'Cadastros', 'Importações', 'Registros de Turmas', 'Feedbacks'] as const;
 const CONTROLE_CHILDREN = ['Ações', 'Compras', 'Coordenadores', 'Plano Anual', 'Pré-agenda'] as const;
-const SOLICITACOES_CHILDREN = ['Nova Solicitação', 'Publicar na agenda'] as const;
+const SOLICITACOES_CHILDREN = ['Nova Solicitação', 'Publicar na agenda', 'Todos os Eventos'] as const;
+/** O que a Apoio de Coordenação vê em Solicitações (#1656): Todos os Eventos é do superusuário e do DAT. */
+const SOLICITACOES_DA_APOIO = ['Nova Solicitação', 'Publicar na agenda'] as const;
 
 interface ActorSnapshot {
   actor: NomeDoAtor;
@@ -147,8 +149,9 @@ const ACTORS: ActorSnapshot[] = [
     // Feedbacks (11/11/2026): manage_admin_registries, como o resto do submenu.
     expectedDatChildren: ['Administração', 'Cadastros', 'Registros de Turmas', 'Feedbacks'],
     expectedControleChildren: TODO_O_CONTROLE,
-    // Sem "Publicar na agenda" (é da Apoio de Coordenação, `publish_setor_solicitacao`).
-    expectedSolicitacoesChildren: ['Nova Solicitação'],
+    // Sem "Publicar na agenda" (é da Apoio de Coordenação, `publish_setor_solicitacao`). "Todos os Eventos"
+    // (22/12/2026) é de quem tem manage_admin_registries: o DAT e o superusuário.
+    expectedSolicitacoesChildren: ['Nova Solicitação', 'Todos os Eventos'],
   },
   {
     // PR 12a: vínculo EQUIPE na gerência CONTROLE; o pacote aprova (D1 de 06/10).
@@ -241,7 +244,7 @@ const ACTORS: ActorSnapshot[] = [
     expectedDatChildren: [],
     expectedControleChildren: [],
     // #1656: a Apoio publica na agenda os aprovados do próprio setor.
-    expectedSolicitacoesChildren: [...SOLICITACOES_CHILDREN],
+    expectedSolicitacoesChildren: [...SOLICITACOES_DA_APOIO],
   },
   {
     // RD-02/03: o Formador declara o próprio bloqueio; fora da Grade (D8).
@@ -466,7 +469,7 @@ describe('AppSidebar — "Publicar na agenda" (#1656)', () => {
 
   test('Apoio de Coordenação vê Nova e Publicar na agenda (→ /solicitacoes/publicacao)', () => {
     renderSidebar(APOIO_POLICIES);
-    expect(getSolicitacoesChildren()).toEqual(SOLICITACOES_CHILDREN);
+    expect(getSolicitacoesChildren()).toEqual(SOLICITACOES_DA_APOIO);
     expect(
       screen.getByRole('link', { name: /^Publicar na agenda$/i }).getAttribute('href'),
     ).toBe('/solicitacoes/publicacao');
@@ -492,6 +495,48 @@ describe('AppSidebar — "Publicar na agenda" (#1656)', () => {
       </MemoryRouter>,
     );
     const link = screen.getByRole('link', { name: /^Publicar na agenda$/i });
+    expect(link.closest('li')?.className).toContain('ant-menu-item-selected');
+  });
+});
+
+// ============================================================================
+// Solicitações → "Todos os Eventos" (22/12/2026, policy manage_admin_registries)
+// ============================================================================
+
+describe('AppSidebar — "Todos os Eventos" (22/12/2026)', () => {
+  test('com manage_admin_registries, o item leva a /solicitacoes/todos-eventos', () => {
+    renderSidebar(['manage_admin_registries']);
+    expect(getSolicitacoesChildren()).toEqual(['Todos os Eventos']); // abre o submenu
+    expect(screen.getByRole('link', { name: /^Todos os Eventos$/i }).getAttribute('href')).toBe('/solicitacoes/todos-eventos');
+  });
+
+  test('só a policy do DAT abre o submenu Solicitações, só com Todos os Eventos', () => {
+    renderSidebar(['manage_admin_registries']);
+    expect(isTopLevelVisible('Solicitações')).toBe(true);
+    expect(getSolicitacoesChildren()).toEqual(['Todos os Eventos']);
+  });
+
+  test.each([
+    ['criar solicitação', ['create_solicitation']],
+    ['aprovar', ['access_solicitation_approvals']],
+    ['o Controle', ['access_controle_section', 'manage_purchases_and_materials', 'manage_solicitacao_status']],
+    ['publicar no setor', ['publish_setor_solicitacao']],
+    ['o alias da lotação comum', ['manage_lotacao_comum']],
+  ])('sem manage_admin_registries (%s), o item não aparece', (_quem, policies) => {
+    renderSidebar(policies);
+    expect(getSolicitacoesChildren()).not.toContain('Todos os Eventos');
+    expect(screen.queryByRole('link', { name: /^Todos os Eventos$/i })).not.toBeInTheDocument();
+  });
+
+  test('em /solicitacoes/todos-eventos abre o submenu e seleciona o item', () => {
+    render(
+      <MemoryRouter initialEntries={['/solicitacoes/todos-eventos']}>
+        <ComAcesso policies={['manage_admin_registries']}>
+          <AppSidebar {...SIDEBAR_PROPS} />
+        </ComAcesso>
+      </MemoryRouter>,
+    );
+    const link = screen.getByRole('link', { name: /^Todos os Eventos$/i });
     expect(link.closest('li')?.className).toContain('ant-menu-item-selected');
   });
 });
@@ -795,6 +840,7 @@ const CASOS_DE_PARIDADE: readonly { ator: string; policies: readonly string[] }[
   { ator: 'Só as pendências de compras', policies: ['view_compras_pendencias'] },
   { ator: 'Só publicar na agenda', policies: ['publish_setor_solicitacao'] },
   { ator: 'Só criar evento sem projeto', policies: ['create_solicitation_without_project'] },
+  { ator: 'Só a policy do DAT (Todos os Eventos)', policies: ['manage_admin_registries'] },
 ];
 
 describe('AppSidebar — paridade com resumoDoMenu (tela de Usuários)', () => {

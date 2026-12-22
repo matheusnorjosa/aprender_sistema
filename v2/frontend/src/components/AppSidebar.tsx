@@ -39,6 +39,7 @@ const ROUTE_TO_MENU_KEY: Record<string, string> = {
   '/solicitacoes/meus-eventos': 'meus-eventos',
   '/solicitacoes/nova': 'nova-solicitacao',
   '/solicitacoes/publicacao': 'publicacao-setor',
+  '/solicitacoes/todos-eventos': 'todos-eventos',
   // Backward-compat: rotas legadas redirecionam, mas o menu key segue válido para deep-links cacheados
   '/aprovacoes': 'aprovacoes',
   '/bloqueios': 'bloqueios',
@@ -105,6 +106,7 @@ const MENU_KEY_TO_PARENT: Record<string, string> = {
   'relacionamento-municipios': 'relacionamento-submenu',
   'nova-solicitacao': 'solicitacoes-submenu',
   'publicacao-setor': 'solicitacoes-submenu',
+  'todos-eventos': 'solicitacoes-submenu',
 };
 
 // ============================================================================
@@ -459,13 +461,20 @@ export function AppSidebar({
             {/* #1656: cada item pelo próprio gate; "Publicar na agenda" é da Apoio de
                 Coordenação (publish_setor_solicitacao), não de quem cria solicitação, e de quem cria
                 evento sem projeto, que publica o próprio (17/12/2026). */}
-            {(caps.canCreateSolicitation || caps.canCreateSolicitationWithoutProject || caps.canPublishSetorSolicitacao) && (
+            {(caps.canCreateSolicitation ||
+              caps.canCreateSolicitationWithoutProject ||
+              caps.canPublishSetorSolicitacao ||
+              caps.canManageAdminRegistries) && (
               <SubMenu key="solicitacoes-submenu" icon={<FileTextOutlined />} title="Solicitações">
                 {(caps.canCreateSolicitation || caps.canCreateSolicitationWithoutProject) && (
                   <Menu.Item key="nova-solicitacao"><Link to="/solicitacoes/nova">Nova Solicitação</Link></Menu.Item>
                 )}
                 {(caps.canPublishSetorSolicitacao || caps.canCreateSolicitationWithoutProject) && (
                   <Menu.Item key="publicacao-setor"><Link to="/solicitacoes/publicacao">Publicar na agenda</Link></Menu.Item>
+                )}
+                {/* Todos os Eventos (22/12/2026): superusuário e DAT (manage_admin_registries); o Controle não. */}
+                {caps.canManageAdminRegistries && (
+                  <Menu.Item key="todos-eventos"><Link to="/solicitacoes/todos-eventos">Todos os Eventos</Link></Menu.Item>
                 )}
               </SubMenu>
             )}

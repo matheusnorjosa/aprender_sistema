@@ -257,6 +257,20 @@ export interface SolicitacaoFilters {
   publishable?: 'true';
   /** Só os eventos com edição ainda não enviada ao Google Agenda. */
   atualizacao_pendente?: 'true';
+  // Tela "Todos os Eventos" (22/12/2026), `services/solicitacao_filtros_lista.py`: só restringem o que o escopo mostra.
+  /** O projeto em qualquer das vagas do evento. */
+  projeto?: ID;
+  municipio?: ID;
+  /** Duas letras (a do município do evento). */
+  uf?: string;
+  tipo_evento?: ID;
+  /** Quem está no evento como formador. */
+  formador?: ID;
+  /** A coordenadora responsável ou quem acompanha como coordenadora. */
+  coordenador?: ID;
+  /** Google Agenda: `sim` (na agenda), `nao` (fora), `cancelado` (cancelado na agenda) ou `pendente` (edição não enviada). */
+  gcal?: 'sim' | 'nao' | 'cancelado' | 'pendente';
+  online?: 'true' | 'false';
   search?: string;
 }
 

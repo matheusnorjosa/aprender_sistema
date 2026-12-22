@@ -242,6 +242,17 @@ export const ROTAS_MEDIDAS: readonly RotaMedida[] = [
     // expandida: há linha expandida em toda largura.
     estados: [expandida(T.municipio, 'Reunião')],
   },
+  {
+    // Todos os Eventos (22/12/2026): só o superusuário e o DAT (manage_admin_registries); medida com o DAT.
+    path: '/solicitacoes/todos-eventos',
+    perfil: 'dat',
+    marco: 'Todos os Eventos',
+    dados: { em: LINHA, texto: T.municipio },
+    // As mesmas colunas de Meus Eventos, sem "Meu papel": Município (< 576, vai junto da data), Projeto (< 768),
+    // Local, Formadores e Coordenador(es) (< 1200) e Tipo e Reunião (< 1600) vão para a linha expandida: há linha
+    // expandida em toda largura.
+    estados: [expandida(T.municipio, 'Reunião')],
+  },
   { path: '/perfil', perfil: 'coordenador', marco: 'Meu perfil' },
   { path: '/politica-privacidade', perfil: 'coordenador', marco: 'Política de Privacidade' },
   {

@@ -9,7 +9,8 @@ planilha do dia. Regras cobertas (numeração da §6.1 do plano):
   conta.
 - Por evento: projeto (só pela disciplina) → data e hora → formadores → status (cancelado → reprovado;
   senão mudança material em SUPER aprovado → pendente; nunca aprova, nunca tira de reprovado) → AuditLog.
-- Participantes: só FORMADOR troca; CONVIDADO só acrescenta; COORDENADOR e COORD_ACOMPANHA nunca mudam.
+- Participantes: só FORMADOR troca; CONVIDADO só acrescenta (salvo o do formador que sai); COORDENADOR e
+  COORD_ACOMPANHA nunca mudam.
 - Passado novo é criado. Evento apagado no sistema não é recriado. Linha incompleta não esconde o evento.
 - Marca `publicado_fora_do_sistema` em quem está no Google pela planilha. A carga nunca chama o Google.
 
@@ -609,6 +610,30 @@ def test_13c_convidado_so_acrescenta(tmp_path, m):
         Participation.objects.filter(solicitacao=s, role="CONVIDADO").values_list("usuario__username", flat=True)
     )
     assert convidados == {"form2", "form3"}
+
+
+@pytest.mark.parametrize("ainda_convidado", [False, True], ids=["so_era_formador", "planilha_ainda_o_convida"])
+def test_13e_formador_que_sai_perde_o_convite_salvo_se_a_planilha_ainda_o_convida(tmp_path, m, ainda_convidado):
+    """A linha CONVIDADO dele o manteria no convite do Google (11/12/2026)."""
+    s = _existente(m, formadores=(m.f1,))
+    for pessoa in (m.f1, m.f3):
+        Participation.objects.create(solicitacao=s, usuario=pessoa, role="CONVIDADO")
+    parts = [_part("EV1", _CPF_F2)] + ([_part("EV1", _CPF_F1, "CONVIDADO")] if ainda_convidado else [])
+    path = _export(tmp_path, [_sol()], parts)
+
+    dry = _dry(path)
+    assert dry["would_update_virada"].get("convidados_removidos", 0) == (0 if ainda_convidado else 1)
+    assert _virada(path)["virada_aplicada"] == dry
+
+    assert _formadores(s) == {"form2"}
+    convidados = Participation.objects.filter(solicitacao=s, role="CONVIDADO")
+    assert set(convidados.values_list("usuario__username", flat=True)) == (
+        {"form1", "form3"} if ainda_convidado else {"form3"}
+    )
+    registro = AuditLog.objects.get(action="UPDATE", details__solicitacao_id=s.id)
+    assert registro.details["changed_fields"].get("convidados_removidos") == (
+        None if ainda_convidado else {"old": [m.f1.id], "new": []}
+    )
 
 
 def test_13d_formador_inativo_nao_entra_em_evento_futuro(tmp_path, m):
@@ -1859,3 +1884,55 @@ def test_con09_comando_em_texto_mostra_a_lista(tmp_path, m):
     out = io.StringIO()
     call_command("import_export_contract", "--path", _export(tmp_path, _linhas_con09()), "--mode", "virada", stdout=out)
     assert "formacao_sem_numero=2 formacao_sem_numero_eventos=['EVSEM', 'EVTXT']" in out.getvalue()
+
+
+# ---------- eventos sem projeto (contrato de 17/12/2026) ----------
+def _sem_projeto_da_tela(m) -> Solicitacao:
+    """O evento que a API cria: sem `external_hash`, sem projeto, do setor, de tipo que não leva projeto. Criado DEPOIS
+    de `_existente`, que lê o único tipo do banco (`TipoEvento.objects.get()`)."""
+    return Solicitacao.objects.create(
+        usuario=m.coord,
+        coordenador=m.coord,
+        municipio=Municipio.objects.get(nome="Cidade X"),
+        projeto=None,
+        gerencia=GerenciaFactory(nome_setor="Setor Sem Projeto"),
+        tipo_evento=TipoEventoFactory(nome="Visita comercial", exige_projeto=False),
+        inicio=_aware(FUTURO, 8),
+        fim=_aware(FUTURO, 12),
+        status="aprovado",
+    )
+
+
+@pytest.mark.parametrize("modo", ["create-only", "virada"])
+def test_a_carga_nao_toca_no_evento_sem_projeto_da_tela(tmp_path, m, modo):
+    """A carga só lê o que tem `external_hash`; o evento do setor, sem projeto, fica como está e sem erro."""
+    com_projeto = _existente(m)
+    sem_projeto = _sem_projeto_da_tela(m)
+    antes = AuditLog.objects.count()
+    path = _export(tmp_path, [_sol(hora_inicio="09:00", hora_fim="11:00")])
+
+    ExportContractImporter(path=path, mode=modo, apply=True, allow=("solicitacao", "participation")).run()
+
+    assert _hora(com_projeto) == ((9, 11) if modo == "virada" else (8, 12))
+    sem_projeto.refresh_from_db()
+    assert (sem_projeto.inicio, sem_projeto.fim, sem_projeto.status) == (
+        _aware(FUTURO, 8),
+        _aware(FUTURO, 12),
+        "aprovado",
+    )
+    assert not AuditLog.objects.filter(details__solicitacao_id=sem_projeto.id).exists()
+    assert AuditLog.objects.count() - antes == (1 if modo == "virada" else 0)  # só o UPDATE da virada no com projeto
+
+
+@pytest.mark.parametrize("modo", ["create-only", "virada"])
+def test_a_carga_recusa_linha_de_tipo_que_nao_leva_projeto(tmp_path, m, modo):
+    """A planilha sempre traz projeto. Linha de tipo que não leva projeto não vira evento COM projeto de um tipo que a
+    API trata como sem projeto (e recusaria na edição): entra como tipo desconhecido, em `would_reject`."""
+    TipoEventoFactory(nome="Visita comercial", exige_projeto=False)
+    path = _export(tmp_path, [_sol(evento_id="EVSEM", tipo_evento="Visita comercial")])
+
+    tally = ExportContractImporter(path=path, mode=modo).run()["por_entidade"]["solicitacao"]
+    ExportContractImporter(path=path, mode=modo, apply=True, allow=("solicitacao", "participation")).run()
+
+    assert (tally["would_reject"], tally["would_create"]) == (1, 0)
+    assert not Solicitacao.objects.exists()

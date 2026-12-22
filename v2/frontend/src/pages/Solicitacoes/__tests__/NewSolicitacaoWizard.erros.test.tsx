@@ -212,13 +212,16 @@ describe('NewSolicitacaoWizard — erros que a pessoa consegue corrigir (item 36
     fireEvent.click(screen.getByTestId('set-date'));
     fireEvent.click(criar());
 
-    await waitFor(() => expect(screen.getByTestId('cb-projeto')).toHaveFocus(), ESPERA_VALIDACAO);
+    // O Tipo de Evento vem antes do Projeto (17/12/2026): é o primeiro campo com erro.
+    await waitFor(() => expect(screen.getByTestId('cb-tipo')).toHaveFocus(), ESPERA_VALIDACAO);
     // Uma só região viva: o resumo. Ele diz o evento e o que falta, na ordem dos campos.
     const alertas = screen.getAllByRole('alert');
     expect(alertas).toHaveLength(1);
     const resumo = alertas[0]!;
     expect(resumo).toHaveTextContent('Corrija antes de criar a solicitação');
-    expect(resumo).toHaveTextContent('Evento 1: Por favor selecione um projeto');
+    expect(resumo).toHaveTextContent('Evento 1: Por favor selecione um tipo de evento');
+    expect(resumo).toHaveTextContent('Por favor selecione um projeto');
+    expect(resumo.textContent.indexOf('tipo de evento')).toBeLessThan(resumo.textContent.indexOf('projeto'));
     expect(resumo).toHaveTextContent('Responda se o coordenador responsável vai acompanhar o evento.');
     expect(resumo.textContent.indexOf('projeto')).toBeLessThan(resumo.textContent.indexOf('formador'));
     expect(createSolicitacoesEmLoteMock).not.toHaveBeenCalled();

@@ -6,8 +6,6 @@
  * autorização no frontend (PR 7 das permissões: `usePermissions`/`useCanAccess` saíram);
  * o backend permanece autoritativo. Os componentes leem via `useAcesso().caps`.
  *
- * Para "quem é o usuário" (setor/função, display) use `useIdentity`.
- *
  * Cada flag `can*` espelha 1:1 uma policy key. Ao adicionar uma policy pública nova
  * no backend, adicione a flag correspondente aqui + um caso no teste de completude.
  */
@@ -51,6 +49,9 @@ export interface Capabilities {
   // Botões: excluir plano de formações e Nova Solicitação sem compra.
   canExecuteRestrictedOperations: boolean;
   canCreateSolicitationWithoutPurchase: boolean;
+  // Evento sem projeto (visita comercial e outros, 17/12/2026): quem recebe a capacidade na tela Funções cria
+  // eventos de tipo que não exige projeto, no setor dele.
+  canCreateSolicitationWithoutProject: boolean;
   // O DAT lota nas gerências comuns pela tela de Usuários (17/10/2026).
   canManageLotacaoComum: boolean;
   // Integra (24/11/2026, decisão Q9): superusuário, Diretoria e a gerente da Superintendência.
@@ -98,6 +99,7 @@ export function computeCapabilities(policies: readonly string[]): Capabilities {
     canAccessTravel: can('access_travel'),
     canExecuteRestrictedOperations: can('execute_restricted_operations'),
     canCreateSolicitationWithoutPurchase: can('create_solicitation_without_purchase'),
+    canCreateSolicitationWithoutProject: can('create_solicitation_without_project'),
     canManageLotacaoComum: can('manage_lotacao_comum'),
     canAccessIntegra: can('access_integra'),
     canAccessIca: can('access_ica'),

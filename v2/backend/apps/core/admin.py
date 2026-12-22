@@ -35,6 +35,14 @@ from .models import (
     Usuario,
 )
 from .rbac.helpers import MSG_FLUXO_SUPER_SO_NA_SUPERINTENDENCIA, fluxo_super_fora_da_superintendencia
+from .services.evento_sem_projeto import (
+    MSG_CRIAR_SEM_PROJETO_NO_ADMIN,
+    MSG_EVENTO_SEM_PROJETO_NO_ADMIN,
+    MSG_TROCA_DE_TIPO,
+    eh_tipo_sem_projeto,
+    sem_projeto,
+    tipo_exige_projeto,
+)
 from .services.solicitacao_projetos import (
     MSG_SEGUNDO_SEM_PRIMEIRO,
     combo_nao_permitido,
@@ -214,8 +222,27 @@ class ProjetoAdmin(admin.ModelAdmin):
     list_filter = ("fluxo", "ativo")
 
 
+class TipoEventoAdminForm(forms.ModelForm):  # type: ignore[type-arg]
+    """Eventos sem projeto (17/12/2026): o tipo de formação nunca deixa de exigir projeto (`TipoEvento.clean`, que o
+    form chama) e a marca `exige_projeto` só muda em tipo que ainda não tem evento: com evento, ela reescreveria o que
+    o tipo significa para eventos já criados."""
+
+    class Meta:  # type: ignore[misc]
+        model = TipoEvento
+        fields = "__all__"
+
+    def clean(self) -> dict[str, Any]:
+        cleaned: dict[str, Any] = super().clean() or {}
+        if self.instance.pk and "exige_projeto" in self.changed_data and self.instance.solicitacoes.exists():
+            self.add_error(
+                "exige_projeto", "Já existe evento deste tipo: a marca só muda em tipo sem evento. Crie outro tipo."
+            )
+        return cleaned
+
+
 class TipoEventoAdmin(admin.ModelAdmin):
-    list_display = ("nome", "cor", "descricao")
+    form = TipoEventoAdminForm
+    list_display = ("nome", "exige_projeto", "cor", "descricao")
     search_fields = ("nome", "descricao")
     list_filter = ()
 
@@ -238,8 +265,28 @@ class SolicitacaoAdminForm(forms.ModelForm):  # type: ignore[type-arg]
         model = Solicitacao
         fields = "__all__"
 
+    def _conferir_fronteira_do_projeto(self, cleaned: dict[str, Any]) -> None:
+        """Eventos sem projeto (17/12/2026): o admin não cruza a fronteira que a API não cruza. `gerencia` é
+        `editable=False` (fora do formulário), então o Django não confere o CHECK `gerencia IS NULL OR projeto IS NULL`:
+        projeto no evento sem projeto estourava IntegrityError (500). O mesmo vale para o tipo (leva x não leva
+        projeto). Na criação (tela "adicionar"), tipo que não leva projeto não entra: com projeto seria o evento que a API
+        recusa, e sem projeto ficaria sem setor. Roda antes da troca de campos do `instance`, então ele ainda é o evento
+        de antes."""
+        evento = self.instance
+        tipo = cleaned.get("tipo_evento")
+        if evento.pk is None:
+            if eh_tipo_sem_projeto(tipo):
+                self.add_error("tipo_evento", MSG_CRIAR_SEM_PROJETO_NO_ADMIN)
+            return
+        if sem_projeto(evento) and cleaned.get("projeto") is not None:
+            self.add_error("projeto", MSG_EVENTO_SEM_PROJETO_NO_ADMIN)
+        if "tipo_evento" in self.changed_data and tipo is not None:
+            if tipo_exige_projeto(tipo) != tipo_exige_projeto(evento.tipo_evento):
+                self.add_error("tipo_evento", MSG_TROCA_DE_TIPO)
+
     def clean(self) -> dict[str, Any]:
         cleaned: dict[str, Any] = super().clean() or {}
+        self._conferir_fronteira_do_projeto(cleaned)
         outros = [p for p in (self.instance.projeto_2, self.instance.projeto_3) if p is not None]
         if not outros or "projeto" not in self.changed_data or "projeto" not in cleaned:
             return cleaned

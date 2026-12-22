@@ -31,9 +31,9 @@ agregadores. Mecanismos (coluna **Enforcement**):
     com `backend_changed`; fora disso o assert exige `skipped`). Até 15/12/2026 os condicionais
     passavam por um agregador intermediário, `[backend] tests`, fundido no `[required] backend`.
   - `[required] frontend` exige `frontend lint e build`, o Vitest (dos testes afetados ou, quando
-    muda dependência ou configuração, a suíte toda em partes) e o `[frontend] react doctor quality
-    gate`. Até 15/12/2026 o lint/build e o Vitest passavam pelo agregador `[frontend] build/lint do
-    frontend`, fundido no `[required] frontend`. O Vitest completo, o piso de cobertura e o checklist
+    muda dependência ou configuração, a suíte toda em partes). O `[frontend] react doctor quality
+    gate` saiu em 21/12/2026. Até 15/12/2026 o lint/build e o Vitest passavam pelo agregador
+    `[frontend] build/lint do frontend`, fundido no `[required] frontend`. O Vitest completo, o piso de cobertura e o checklist
     rodam na CI noturna (`ci-noturna.yml`), e o `promote.yml` recusa release sem execução verde
     dela (P11, 07/12/2026).
   - `[required] seguranca` agrega as dependências Python e npm, a detecção de segredos e o
@@ -50,14 +50,17 @@ agregadores. Mecanismos (coluna **Enforcement**):
 | `[backend] backend rbac-lint` | `ci.yaml` | via agregador `[required] backend` |
 | `prod compose contract` | `ci.yaml` | via agregador `[required] backend` |
 | `[backend] backend impact` | `ci.yaml` | via agregador `[required] backend` |
+| `[backend] backend tests core (parte N/2)` | `ci.yaml` | via agregador `[required] backend` (só no modo `completo`) |
+| `[backend] backend tests dev_tools (runner)` | `ci.yaml` | via agregador `[required] backend` (só no modo `completo`) |
 | `[backend] backend tests (runner)` | `ci.yaml` | via agregador `[required] backend` (só no modo `completo`) |
-| `[backend] backend tests afetados (testmon)` | `ci.yaml` | via agregador `[required] backend` (só no modo `afetados`) |
+| `[backend] backend tests afetados (testmon)` | `ci.yaml` | via agregador `[required] backend` (só no modo `afetados`; roda também, fora do testmon, os testes com o marker `guarda`) |
+| `[backend] backend tests de latência (sozinhos)` | `ci.yaml` | via agregador `[required] backend` (quando o backend muda) |
 | `[backend] backend typecheck (pyright)` | `ci.yaml` | via agregador `[required] backend` |
 | `[backend] backend migrate-integrity` | `ci.yaml` | via agregador `[required] backend` |
 | `[required] frontend` | `frontend-ci.yml` (agregador do frontend) | ruleset (direto) |
 | `[frontend] frontend lint e build` | `frontend-ci.yml` | via agregador `[required] frontend` |
 | `[frontend] frontend unit (afetados)` | `frontend-ci.yml` | via agregador `[required] frontend` |
-| `[frontend] react doctor quality gate` | `frontend-ci.yml` | via agregador `[required] frontend` |
+| `[frontend] frontend unit completo (parte N/3)` | `frontend-ci.yml` | via agregador `[required] frontend` (quando o `changes` pede a suíte toda) |
 | `[required] seguranca` | `security-scan.yml` (agregador de segurança, só em PR) | ruleset (direto) |
 | `[seguranca] dependency review` | `security-scan.yml` | via agregador `[required] seguranca` |
 | `[seguranca] Python Dependencies` | `security-scan.yml` | via agregador `[required] seguranca` |
@@ -92,8 +95,6 @@ juntou nos agregadores e apagou `docs-quality.yml`, `architecture-guardrails.yml
 
 Estes checks não bloqueiam merge:
 
-- `[info] backend tests core (parte N/2)` (`ci.yaml`)
-- `[info] backend tests dev_tools (runner)` (`ci.yaml`)
 - `[info] backend xdist canary (w=...,dist=...)` (`backend-xdist-canary.yml`) — schedule reduzido p/ mensal (2026-09)
 - `[info] backend test` (`_backend-test.yml`, workflow reutilizável — o nome efetivo
   vem do job que o chama)
@@ -136,7 +137,7 @@ Executados por `schedule`, `workflow_dispatch` ou `workflow_run`:
 - Todos os jobs rodam na versão **fixa** do runner, `ubuntu-26.04`, desde 17/11/2026 (FER-58), e não em
   `ubuntu-latest`: a troca de Ubuntu passa a ser decisão nossa, num PR, em vez de chegar em silêncio (o
   `ubuntu-latest` virou 26.04 em 19/10 sem aviso no repo). Nenhum job usa `ubuntu-slim` hoje
-  (`security-scan.yml:248` registra que ele deixou o `npm ci` 81% mais lento); levar um job leve para ele é
+  (o comentário do job `[seguranca] Frontend Dependencies`, no `security-scan.yml`, registra que ele deixou o `npm ci` 81% mais lento); levar um job leve para ele é
   decisão de PR.
 - Ações de terceiros fixadas por SHA, com a versão no comentário; ação que ainda roda no Node 20 é trocada pela
   versão no Node 24 (FER-58).

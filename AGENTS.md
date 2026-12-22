@@ -3,9 +3,12 @@
 > Instruções de projeto para agentes de coding (Codex e afins). Espelha a substância do
 > `.claude/CLAUDE.md` para manter a MESMA qualidade. Convenções de commit/PR já estão no
 > `~/.codex/config.toml` global — aqui ficam as regras de PROJETO.
+>
+> Mapa do código, invariantes de código e protocolos de bug e feature estão no `CLAUDE.md` da raiz.
+> O Codex não o carrega sozinho: leia-o antes de editar.
 
 ## Stack
-- **Backend**: Python 3.12, Django 5.2, DRF, PostgreSQL 15, Redis 7, Docker
+- **Backend**: Python 3.12, Django 5.2, DRF, PostgreSQL 16 em produção e na CI (o `docker-compose.yml` de desenvolvimento ainda sobe 15: #2445), Redis 7, Docker
 - **Frontend**: React 19, Vite 7, Ant Design 5, Tailwind
 - **Timezone**: `America/Fortaleza` (storage em UTC)
 - **Type checking**: Pyright strict (PEP 695)
@@ -68,7 +71,7 @@ PR abre como **Draft**; promove a Ready com a CI verde. Squash merge. Base `main
 - **Tools do Codex**: edição = `apply_patch` (não `Edit`/`Write`); shell = `shell`/`local_shell`. As regras acima são tool-agnósticas.
 
 ## Produção
-2 VMs (VM01 App: Nginx/Gunicorn/Celery/React + Redis 7 em container na rede interna `backend-internal` · VM02 DB: PostgreSQL 15). SSOT: `v2/infra/README.md`.
+2 VMs (VM01 App: Nginx/Gunicorn/Celery/React + Redis 7 em container na rede interna `backend-internal` · VM02 DB: PostgreSQL 16). SSOT: `v2/infra/README.md`.
 
 **Deploy pull-based (ADR-018).** Produção **puxa**; o CI não empurra:
 

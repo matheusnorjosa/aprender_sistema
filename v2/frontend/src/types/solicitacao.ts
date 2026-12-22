@@ -75,6 +75,16 @@ export interface Solicitacao {
   /** O outro projeto do combo (#2036): sem principal; `projeto_nome` junta os dois. */
   projeto_2?: ID | null;
   projeto_nome: string | null;
+  /**
+   * Evento sem projeto (17/12/2026): o setor (gerência) a que ele pertence, que só ele tem; null no evento com
+   * projeto e no antigo sem projeto. `gerencia_nome` é o rótulo, que as listas mostram no lugar do projeto.
+   */
+  gerencia?: ID | null;
+  gerencia_nome?: string | null;
+  /** O servidor marca o evento sem projeto (setor gravado, nenhum projeto). */
+  sem_projeto?: boolean;
+  /** O tipo do evento exige projeto (a Edição só oferece tipos da mesma classe do evento). */
+  tipo_evento_exige_projeto?: boolean;
   /** Os projetos do evento, na ordem das vagas (1 ou 2). */
   projetos?: Array<{ id: ID; nome: string }>;
   tipo_evento: ID | null;
@@ -119,6 +129,8 @@ export interface Solicitacao {
   gcal_status: GCalStatus;
   gcal_last_sync_at: ISODateTime | null;
   gcal_last_error: string | null;
+  /** Editado depois de ir ao Google e ainda não enviado para lá: quem publica usa "Atualizar na agenda". */
+  atualizacao_pendente?: boolean;
   /** No Google Agenda pela planilha e não adotado (virada): o sistema não publica. */
   publicado_fora_do_sistema?: boolean;
   /**
@@ -134,6 +146,11 @@ export interface Solicitacao {
    * (CANCELADO) no título do evento de formação, que fica lá (CON-08).
    */
   pode_tirar_do_google?: boolean;
+  /**
+   * O Publicar de quem lê daria certo agora (guarda de publicação, aprovado e nada que o servidor recuse). Falta só
+   * a conta Google conectada, que a tela de publicação confere.
+   */
+  pode_publicar?: boolean;
   /**
    * CON-08 B: o Excluir desta linha, no Google, marca o título com (CANCELADO) em vez de tirá-la de lá
    * (`excluir_marca_cancelado` do servidor, a decisão dele). Na linha não marcada, só com a chave
@@ -192,6 +209,8 @@ export interface ExtraParticipantsPayload {
  */
 export interface SolicitacaoPayload {
   municipio?: ID;
+  /** Só no evento de tipo sem projeto: o setor a que ele pertence (nunca junto de `projeto`). */
+  gerencia?: ID;
   projeto?: ID;
   projeto_2?: ID | null;
   tipo_evento?: ID;
@@ -214,8 +233,11 @@ export interface SolicitacaoPayload {
 export interface SolicitacaoFilters {
   status?: SolicitacaoStatus | 'pending' | 'approved' | 'rejected';
   mine?: string;
-  /** Um fluxo, ou os dois separados por vírgula (a fila de Aprovações pede `SUPER,NAO_SUPER`). */
-  flow?: FluxoType | `${FluxoType},${FluxoType}`;
+  /**
+   * Um fluxo, ou os dois separados por vírgula (a fila de Aprovações pede `SUPER,NAO_SUPER`). `SEM_PROJETO`: os
+   * eventos sem projeto, que não têm fluxo (a 3ª lista da Pré-agenda).
+   */
+  flow?: FluxoType | `${FluxoType},${FluxoType}` | 'SEM_PROJETO';
   /** Histórico de Aprovações: o SUPER ou o que teve decisão de pessoa (sem o NAO_SUPER auto-aprovado). */
   com_decisao?: boolean;
   q?: string;
@@ -233,6 +255,8 @@ export interface SolicitacaoFilters {
   ordering?: string;
   /** #1656: só as solicitações que o usuário pode publicar no Google Agenda. */
   publishable?: 'true';
+  /** Só os eventos com edição ainda não enviada ao Google Agenda. */
+  atualizacao_pendente?: 'true';
   search?: string;
 }
 

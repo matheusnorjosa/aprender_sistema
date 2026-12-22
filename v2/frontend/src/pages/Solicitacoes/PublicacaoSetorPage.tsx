@@ -14,6 +14,9 @@
  *   desabilitadas, com o motivo visível.
  * - Polling só enquanto alguma linha está PENDING (a cada 20 s, sem ligar o carregando; um 429 o pausa);
  *   `seqRef` descarta resposta obsoleta.
+ * - Evento editado depois de publicado (`atualizacao_pendente`, 11/12/2026): etiqueta "Atualização" e o reenvio
+ *   se chama "Atualizar na agenda". O filtro "Só com atualização pendente" busca todos no servidor, sem o corte
+ *   por data (o servidor já tira o que terminou).
  * - Evento de hoje que já terminou: Publicar, Tentar de novo e Atualizar ficam desabilitados, com o
  *   motivo (o servidor recusa com `evento_passado`); Tirar do Google e Cancelar evento seguem.
  * - Evento de formação no Google (CON-08, decisão do dono de 23/11): "Cancelar evento" ao lado do "Tirar só do
@@ -24,7 +27,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type JSX } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { Alert, Button, Card, Empty, Grid, Modal, Space, Tag, Typography, message } from 'antd';
+import { Alert, Button, Card, Checkbox, Empty, Grid, Modal, Space, Tag, Typography, message } from 'antd';
 
 import {
   cancelSolicitacao,
@@ -38,9 +41,11 @@ import AvisoAtualizacaoPausada from '../../components/AvisoAtualizacaoPausada';
 import { MeetLink } from '../../components/MeetLink';
 import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../components/ResponsiveTable';
 import GoogleIntegrationCard from '../../components/google/GoogleIntegrationCard';
+import { TEXTO_DA_TAG } from '../../components/textoDaTag';
 import { OAuthRetornoAlert } from '../../components/google/OAuthRetornoAlert';
 import { lerOAuthRetorno, type OAuthRetorno } from '../../utils/oauthRetorno';
 import { TIMING } from '../../constants/timing';
+import { useAcesso } from '../../contexts/AcessoContext';
 import useGoogleIntegration from '../../hooks/useGoogleIntegration';
 import { usePolling } from '../../hooks/usePolling';
 import { syncChannel } from '../../services/syncChannel';
@@ -58,6 +63,7 @@ import {
   type GcalRowTag,
 } from '../../utils/gcalRowActions';
 import { pausaDo429Ms } from '../../utils/retryAfter';
+import { etiquetaSemProjeto, rotuloDoProjeto } from '../../utils/semProjeto';
 
 const { Title, Text } = Typography;
 
@@ -168,6 +174,13 @@ const ACTIONS: Record<GcalRowAction, ActionConfig> = {
   },
 };
 
+/** Na linha editada depois de publicada, o reenvio é o que a pessoa tem a fazer, e leva o nome disso. */
+function configDaAcao(row: Solicitacao, action: GcalRowAction): ActionConfig {
+  if (action !== 'atualizar' || !row.atualizacao_pendente) return ACTIONS[action];
+  const nome = 'Atualizar na agenda';
+  return { ...ACTIONS.atualizar, label: nome, labelCurto: nome, confirmTitle: nome };
+}
+
 /** Tag da linha em voo (PENDING) depois da ação feita nesta tela; sem ela, fica o "Publicando…" de sempre. */
 const ROTULO_EM_VOO: Partial<Record<GcalRowAction, string>> = {
   atualizar: 'Atualizando…',
@@ -198,6 +211,9 @@ export default function PublicacaoSetorPage(): JSX.Element {
   const location = useLocation();
   const navigate = useNavigate();
   const { status, error: statusError, fetchStatus, disconnect } = useGoogleIntegration();
+  // Quem só cria evento sem projeto publica os próprios: os textos não falam "do seu setor".
+  const { caps } = useAcesso();
+  const soOsProprios = caps.canCreateSolicitationWithoutProject && !caps.canPublishSetorSolicitacao;
 
   const [rows, setRows] = useState<Solicitacao[]>([]);
   // CON-08 B: a chave CON08_CANCELAR_NA_AGENDA chega por linha (`cancelar_na_agenda_ligado`). Com ela desligada,
@@ -210,6 +226,7 @@ export default function PublicacaoSetorPage(): JSX.Element {
       : null;
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
+  const [soPendentes, setSoPendentes] = useState(false);
   const [loading, setLoading] = useState(false);
   // A lista não carregou: o motivo vai no lugar das linhas. Antes só um toast de 3 s, e a tabela
   // ficava no vazio "Nenhum evento aprovado do seu setor", como se não houvesse o que publicar.
@@ -243,7 +260,10 @@ export default function PublicacaoSetorPage(): JSX.Element {
       const data = await listSolicitacoes({
         status: 'aprovado',
         publishable: 'true',
-        date_from: formatFortaleza(new Date(), 'YYYY-MM-DD'),
+        // Com o filtro, sem o corte por início: o evento que começou ontem e não terminou também espera.
+        ...(soPendentes
+          ? { atualizacao_pendente: 'true' as const }
+          : { date_from: formatFortaleza(new Date(), 'YYYY-MM-DD') }),
         ordering: 'inicio',
         page,
         page_size: PAGE_SIZE,
@@ -279,7 +299,7 @@ export default function PublicacaoSetorPage(): JSX.Element {
     } finally {
       if (seq === seqRef.current) setLoading(false);
     }
-  }, [page, pausarPolling]);
+  }, [page, soPendentes, pausarPolling]);
   loadRef.current = load;
 
   useEffect(() => {
@@ -351,7 +371,7 @@ export default function PublicacaoSetorPage(): JSX.Element {
   // não para o body (o Tab recomeçaria do topo da página a cada evento).
   const [modal, contextoDoModal] = Modal.useModal();
   const confirmar = useCallback((row: Solicitacao, action: GcalRowAction, evento: string): void => {
-    const config = ACTIONS[action];
+    const config = configDaAcao(row, action);
     const gatilho = document.activeElement;
     void modal.confirm({
       afterClose: () => {
@@ -453,9 +473,12 @@ export default function PublicacaoSetorPage(): JSX.Element {
         return (
           <Space direction="vertical" size={2} className="w-full">
             <div style={UMA_LINHA}>{formatFortaleza(row.inicio)}</div>
-            <div style={UMA_LINHA} title={row.projeto_nome || undefined}>{row.projeto_nome || '-'}</div>
+            <div style={UMA_LINHA} title={rotuloDoProjeto(row)}>{rotuloDoProjeto(row)}</div>
             <div style={UMA_LINHA} title={row.municipio_nome || undefined}>{row.municipio_nome || '-'}</div>
             <Tag color={tag.color} style={{ whiteSpace: 'normal', color: TEXTO_DA_TAG_GCAL[tag.color] }}>{rotulo}</Tag>
+            {row.atualizacao_pendente && (
+              <Tag color="orange" style={{ whiteSpace: 'normal', color: TEXTO_DA_TAG['orange'] }}>Atualização</Tag>
+            )}
             {row.gcal_status === 'ERROR' && row.gcal_last_error && (
               // O motivo do Google tem até 500 caracteres: quebra linha na célula em vez de esticar a tabela.
               <Text type="danger" style={{ color: COR_DO_MOTIVO_DO_ERRO, fontSize: 12, whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
@@ -503,7 +526,7 @@ export default function PublicacaoSetorPage(): JSX.Element {
       width: celular ? 116 : 190,
       render: (_, row) => {
         const { actions, disabled } = gcalRowActions(row, { ready });
-        const evento = `${row.projeto_nome ?? 'Evento'}, ${formatFortaleza(row.inicio)}`;
+        const evento = `${row.projeto_nome ?? etiquetaSemProjeto(row) ?? 'Evento'}, ${formatFortaleza(row.inicio)}`;
         const podeExcluir = row.pode_excluir === true && estaNoGoogle(row);
         // Desabilitado: o motivo é o aviso do topo (sem ele, quando o card já explica, nada a apontar).
         const descritoPor = disabled && blocked ? MOTIVO_ID : undefined;
@@ -514,7 +537,7 @@ export default function PublicacaoSetorPage(): JSX.Element {
         return (
           <Space wrap size="small">
             {actions.map((action) => {
-              const config = ACTIONS[action];
+              const config = configDaAcao(row, action);
               const recusada = jaTerminou && action !== 'remover' && action !== 'cancelar';
               return (
                 <Button
@@ -562,19 +585,34 @@ export default function PublicacaoSetorPage(): JSX.Element {
               Publicar na agenda do Google
             </Title>
             <Text type="secondary">
-              Eventos aprovados do seu setor, a partir de hoje. Publique ou atualize cada um na agenda
-              oficial da organização.{' '}
-              Tirar só do Google deixa o evento no sistema; Excluir tira dos dois lados
-              {excluiMarcando
-                ? `, ${excluiMarcando}, que sai do sistema e fica no Google Agenda com (CANCELADO) no título.`
-                : '.'}
-              {cancelarLigado &&
-                ' Cancelar evento, só no evento de formação, põe (CANCELADO) no título lá e deixa o evento nos dois lados.'}
+              {soOsProprios
+                ? 'Eventos sem projeto que você criou, a partir de hoje.'
+                : 'Eventos aprovados do seu setor, a partir de hoje.'}{' '}
+              {soOsProprios ? (
+                // Sem projeto não há evento de formação: nada das exceções do CON-08.
+                'Publique cada um na agenda oficial da organização. Depois de publicado, você poderá atualizar, ' +
+                'tirar só do Google (o evento fica no sistema) ou excluir (sai dos dois).'
+              ) : (
+                <>
+                  Publique ou atualize cada um na agenda oficial da organização.{' '}
+                  Tirar só do Google deixa o evento no sistema; Excluir tira dos dois lados
+                  {excluiMarcando
+                    ? `, ${excluiMarcando}, que sai do sistema e fica no Google Agenda com (CANCELADO) no título.`
+                    : '.'}
+                  {cancelarLigado &&
+                    ' Cancelar evento, só no evento de formação, põe (CANCELADO) no título lá e deixa o evento nos dois lados.'}
+                </>
+              )}
             </Text>
           </header>
         </Card>
 
-        {oauthReturn && <OAuthRetornoAlert retorno={oauthReturn} textoSucesso={OAUTH_SUCCESS_TEXT} />}
+        {oauthReturn && (
+          <OAuthRetornoAlert
+            retorno={oauthReturn}
+            textoSucesso={soOsProprios ? 'Conta Google conectada. Você já pode publicar os seus eventos.' : OAUTH_SUCCESS_TEXT}
+          />
+        )}
 
         {pollingPausado && <AvisoAtualizacaoPausada />}
 
@@ -599,12 +637,23 @@ export default function PublicacaoSetorPage(): JSX.Element {
         )}
 
         <Card ref={listaRef} {...(celular && { styles: { body: { padding: 12 } } })}>
+          <div className="mb-3">
+            <Checkbox
+              checked={soPendentes}
+              onChange={(e) => {
+                setSoPendentes(e.target.checked);
+                setPage(1);
+              }}
+            >
+              Só com atualização pendente
+            </Checkbox>
+          </div>
           <ResponsiveTable<Solicitacao>
             rowKey="id"
             columns={columns}
             dataSource={rows}
             loading={loading}
-            nomeDaLinha={(row) => `${row.projeto_nome ?? 'Evento'}, ${formatFortaleza(row.inicio)}`}
+            nomeDaLinha={(row) => `${row.projeto_nome ?? etiquetaSemProjeto(row) ?? 'Evento'}, ${formatFortaleza(row.inicio)}`}
             erro={erroCarga}
             onTentarDeNovo={() => { void load(); }}
             pagination={{
@@ -620,11 +669,20 @@ export default function PublicacaoSetorPage(): JSX.Element {
                 <Empty
                   image={Empty.PRESENTED_IMAGE_SIMPLE}
                   description={
-                    <span>
-                      Nenhum evento aprovado do seu setor a partir de hoje. Eventos criados em{' '}
-                      <Link to="/solicitacoes/nova">Nova Solicitação</Link> aparecem aqui depois de
-                      aprovados.
-                    </span>
+                    soPendentes ? (
+                      'Nenhum evento com atualização pendente.'
+                    ) : soOsProprios ? (
+                      <span>
+                        Nenhum evento seu para publicar a partir de hoje. Os eventos sem projeto criados em{' '}
+                        <Link to="/solicitacoes/nova">Nova Solicitação</Link> aparecem aqui.
+                      </span>
+                    ) : (
+                      <span>
+                        Nenhum evento aprovado do seu setor a partir de hoje. Eventos criados em{' '}
+                        <Link to="/solicitacoes/nova">Nova Solicitação</Link> aparecem aqui depois de
+                        aprovados.
+                      </span>
+                    )
                   }
                 />
               ),

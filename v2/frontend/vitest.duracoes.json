@@ -67,7 +67,6 @@
   "src/hooks/__tests__/useConfig.test.ts": 0.4,
   "src/hooks/__tests__/useGCalAlertsPolling.test.ts": 0.5,
   "src/hooks/__tests__/useGoogleIntegration.test.ts": 0.6,
-  "src/hooks/__tests__/useIdentity.test.ts": 0,
   "src/hooks/__tests__/useOnlineStatus.test.ts": 0,
   "src/hooks/__tests__/usePolling.test.ts": 0.1,
   "src/hooks/__tests__/useResponsive.test.ts": 0,

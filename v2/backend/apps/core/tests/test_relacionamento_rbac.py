@@ -196,6 +196,9 @@ ROTAS_DE_LEITURA = (
     lambda d: "/api/relacionamento/demandas/",
     lambda d: f"/api/relacionamento/demandas/{d['demanda'].pk}/",
     lambda d: "/api/relacionamento/demandas/resumo/",
+    lambda d: "/api/relacionamento/demandas/relatorio/?mes=2026-12",
+    lambda d: "/api/relacionamento/municipios/",
+    lambda d: f"/api/relacionamento/municipios/{d['demanda'].municipio_id}/",
     lambda d: "/api/relacionamento/categorias/",
 )
 

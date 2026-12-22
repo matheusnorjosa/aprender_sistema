@@ -63,9 +63,11 @@ _SEM_PESSOA = ("", "")
 
 def _eventos(aba: str, de: date, ate: date | None) -> QuerySet[Solicitacao]:
     # `__date` converte para o fuso do sistema (Fortaleza, RD-06).
+    # O evento sem projeto (17/12/2026, `gerencia` preenchida) não é formação e não vai para a planilha, nem na "Outros".
     qs = Solicitacao.objects.filter(
         status__in=[Solicitacao.Status.PENDENTE, Solicitacao.Status.APROVADO],
         cancelado_na_agenda=False,
+        gerencia__isnull=True,
         inicio__date__gte=de,
     )
     if ate is not None:

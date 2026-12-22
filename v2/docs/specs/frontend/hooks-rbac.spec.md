@@ -1,12 +1,11 @@
 ---
 title: Hooks de RBAC e Guards (Frontend)
 status: canonical
-last_verified: 2026-12-03
+last_verified: 2026-12-21
 sources_of_truth:
   - v2/frontend/src/contexts/AcessoContext.ts
   - v2/frontend/src/test/lint/acessoSoPorPolicy.test.ts
   - v2/frontend/src/hooks/useCapabilities.ts
-  - v2/frontend/src/hooks/useIdentity.ts
   - v2/frontend/src/hooks/useGoogleGuard.tsx
   - v2/frontend/src/hooks/useGoogleIntegration.ts
   - v2/frontend/src/components/access/RequirePolicy.tsx
@@ -20,7 +19,6 @@ sources_of_truth:
   - v2/frontend/src/test/atoresRbac.ts
   - v2/frontend/src/pages/Home/__tests__/HomePage.acesso.test.tsx
   - v2/frontend/src/hooks/__tests__/useCapabilities.test.ts
-  - v2/frontend/src/hooks/__tests__/useIdentity.test.ts
   - v2/frontend/src/hooks/__tests__/rbac_matrix.test.ts
   - v2/backend/apps/core/views/me.py
   - v2/backend/apps/core/rbac/policies.py
@@ -45,12 +43,11 @@ Ha tambem um guard transversal de integracao Google (OAuth): antes de operacoes 
 
 ## Fonte de verdade no codigo
 
-Um contexto e dois hooks (#1269 concluido no PR 7; `usePermissions` e `useCanAccess` foram apagados).
+Um contexto e um hook (#1269 concluido no PR 7; `usePermissions` e `useCanAccess` foram apagados; `useIdentity`, sem importador desde o #1587, saiu em 21/12/2026).
 
 - **Acesso (fonte unica)**: [`v2/frontend/src/contexts/AcessoContext.ts`](../../../frontend/src/contexts/AcessoContext.ts) — `AcessoContext` + `useAcesso(): { caps, ehSuperusuario, loading }`, montado uma vez por `App.tsx` (`montarAcesso(policies, user, loading)`) com o que ele ja carrega. `caps` = `computeCapabilities(policies)`; `ehSuperusuario(user)` e o helper unico para `is_superuser`, usado so onde a regra e o superusuario: importacao pela tela, PA-02 do proprio (ApprovalsPage), campos que so ele grava (Usuarios, Grupos, Municipios) e o widget de debug da Pre-agenda. Sem provedor, ninguem pode nada.
 - **Capabilities (autorizacao, policy-pura)**: [`v2/frontend/src/hooks/useCapabilities.ts`](../../../frontend/src/hooks/useCapabilities.ts) — funcao pura `computeCapabilities(policies)` + hook `useCapabilities(policies)`. Sem organograma: cada flag `can*` espelha 1:1 uma policy key, cobrindo as **28** `PUBLIC_POLICY_KEYS` do backend (`rbac/policies.py`).
-- **Identidade (display-only)**: [`v2/frontend/src/hooks/useIdentity.ts`](../../../frontend/src/hooks/useIdentity.ts) — `computeIdentity(user)` / `useIdentity(user)`. Setor/funcao + `displayName` + `badge`. **Nao decide autorizacao.**
-- **Trava**: [`src/test/lint/acessoSoPorPolicy.test.ts`](../../../frontend/src/test/lint/acessoSoPorPolicy.test.ts) — recusa ler `.setores`, `.funcoes`, `.groups`, `.permissions`, `is_superintendencia`, `can_approve_super` e `.is_superuser` em `src/` fora da allowlist de exibicao e cadastro (`ALLOWLIST`: `AcessoContext`, `types/usuario.ts`, `GruposPage`, `useIdentity`, `PerfilPage`, `UsuariosPage` e `usuario_form_helpers.ts`), com controles positivos e allowlist por identidade.
+- **Trava**: [`src/test/lint/acessoSoPorPolicy.test.ts`](../../../frontend/src/test/lint/acessoSoPorPolicy.test.ts) — recusa ler `.setores`, `.funcoes`, `.groups`, `.permissions`, `is_superintendencia`, `can_approve_super` e `.is_superuser` em `src/` fora da allowlist de exibicao e cadastro (`ALLOWLIST`: `AcessoContext`, `types/usuario.ts`, `GruposPage`, `PerfilPage`, `UsuariosPage` e `usuario_form_helpers.ts`), com controles positivos e allowlist por identidade.
 - **Guard de rota**: [`v2/frontend/src/components/access/RequirePolicy.tsx`](../../../frontend/src/components/access/RequirePolicy.tsx) — `policy="<key>"` ou uma lista (`policy={['a', 'b']}`, qualquer uma basta) e nega com um `Result` generico. `allow=` so para "autenticado" e para o que e do superusuario. Fail-secure quando faltam `policy` e `allow`.
 - **Guard Google OAuth**: [`v2/frontend/src/hooks/useGoogleGuard.tsx`](../../../frontend/src/hooks/useGoogleGuard.tsx) — **export default**; devolve `requireGoogleConnection(action)`, `handleGoogleError(error)`, `isConnected`.
 - **Status da integracao Google**: [`v2/frontend/src/hooks/useGoogleIntegration.ts`](../../../frontend/src/hooks/useGoogleIntegration.ts) — `fetchStatus()` le `GET /api/integrations/google/status/`; expoe `status.connected` consumido pelo guard e `status.publishReady`/`status.publishBlockReason` (#1656) consumidos pela pagina "Publicar na agenda" (`pages/Solicitacoes/PublicacaoSetorPage.tsx`).
@@ -63,8 +60,8 @@ Um contexto e dois hooks (#1269 concluido no PR 7; `usePermissions` e `useCanAcc
 
 - **O frontend NUNCA e autoridade.** Toda flag e cosmetica; o backend revalida via `HasPerm`/Policy. Esconder um botao nao substitui o gate de endpoint.
 - **SSOT de capability esta no backend.** O frontend reflete `PUBLIC_POLICY_KEYS` recebidas em `/api/me/policies/`; nunca infere acesso a partir de grupo, setor, funcao ou vinculo do `/me` (trava: `acessoSoPorPolicy.test.ts`). O que antes o front calculava sobre o organograma virou policy composta no servidor (PR 7): `access_monthly_availability` (Grade), `access_availability_blocks` (Bloqueios) e `access_travel` (Deslocamentos) = `view_all_availability` OU papel vigente em gerencia ativa listado em `TELAS_DE_ESCOPO` (GERENTE/COORDENADOR/APOIO; Bloqueios tambem FORMADOR) — `_abre_tela_de_escopo` em `rbac/policies.py`. O grupo de setor (Controle, DAT) listado em `TELAS_DE_ESCOPO` so abre a tela com `RBAC_FONTE=uniao` (volta de emergencia do PR 12); no padrao `lotacao` ele e etiqueta. No PR 7 a formula foi copia fiel da do front (provada pessoa a pessoa em `test_rbac_politicas_de_tela.py`); o PR 8 trocou o grupo de funcao pelo papel e o PR 12 tirou o grupo de setor do modo padrao. Quem trabalha numa gerencia com perfil (pacote, ADR-020) recebe as mesmas policies do grupo equivalente e ve as mesmas telas, mais as que so o pacote abre (Aprovacoes no DAT e no Controle; `PR10_TELAS_DO_DAT`/`PR11_TELAS_DO_CONTROLE` em `test_rbac_politicas_de_tela.py`).
-- **"Quem e" != "o que pode" (#1269).** `useIdentity` e display-only; autorizacao sai de `useAcesso().caps`. Cumprido desde o PR 7.
-- **Paridade de flags `useCapabilities` x `PUBLIC_POLICY_KEYS`.** As 32 keys do backend (`rbac/policies.py`; `import_compras` saiu no G29, etapa 2; `access_integra` entrou em 24/11/2026; `access_ica` e `manage_ica_pesos`, flags `canAccessIca` e `canManageIcaPesos`, em 03/12/2026; `access_demandas_municipio` e `manage_demandas_municipio`, flags `canAccessDemandasMunicipio` e `canManageDemandasMunicipio`, em 16/12/2026) tem flag nomeada correspondente em `computeCapabilities` (`useCapabilities.ts`); o teste de completude confere a contagem e o conjunto. Policy publica nova = flag nova + caso no teste.
+- **"Quem e" != "o que pode" (#1269).** Setor e funcao do `/me` sao so exibicao; autorizacao sai de `useAcesso().caps`. Cumprido desde o PR 7.
+- **Paridade de flags `useCapabilities` x `PUBLIC_POLICY_KEYS`.** As 33 keys do backend (`rbac/policies.py`; `import_compras` saiu no G29, etapa 2; `access_integra` entrou em 24/11/2026; `access_ica` e `manage_ica_pesos`, flags `canAccessIca` e `canManageIcaPesos`, em 03/12/2026; `access_demandas_municipio` e `manage_demandas_municipio`, flags `canAccessDemandasMunicipio` e `canManageDemandasMunicipio`, em 16/12/2026; `create_solicitation_without_project`, flag `canCreateSolicitationWithoutProject`, em 17/12/2026, a capacidade de criar evento de tipo sem projeto: o servidor a entrega em `/api/me/policies/`, a flag vem no PR das telas) tem flag nomeada correspondente em `computeCapabilities` (`useCapabilities.ts`); o teste de completude confere a contagem e o conjunto. Policy publica nova = flag nova + caso no teste.
 - **Estabilidade do contrato de policy keys.** As keys de `PUBLIC_POLICY_KEYS` sao imutaveis apos release: renomear = breaking change; adicionar = compativel. Remover exige periodo de depreciacao de 2 releases (ver `v2/docs/RBAC_NAMING.md` §9). Excecao registrada: `import_compras` saiu de uma vez no G29 etapa 2 (decisao do dono de 05/11/2026), porque nenhuma tela nem rota a consumia desde a etapa 1 (#2178) e frontend e backend sobem na mesma imagem. Os fixtures de `rbac_matrix.test.ts` e o snapshot do backend (`PUBLIC_POLICY_KEYS`) precisam permanecer simetricos.
 - **Anonymous nao chama `/me/policies/`.** `App.tsx` so busca policies **depois** de `getMe()` retornar com sucesso, evitando `403`/`401` espurio pre-login. Falha em policies degrada para `[]` (fail-closed: nenhuma capability publica).
 - **`policies = []` e ambiguo por design**: significa "ainda carregando" OU "anonymous". A distincao e feita pela flag `loading` em `App.tsx`, nao pelo array vazio.
@@ -91,8 +88,7 @@ Endpoints backend consumidos (contrato detalhado em `v2/docs/API_REFERENCE.md` e
 Interface publica dos hooks:
 
 - `useAcesso(): { caps: Capabilities; ehSuperusuario: boolean; loading: boolean }` — leitura do `AcessoContext`. `ehSuperusuario(user)` (mesmo arquivo) e o helper unico de `is_superuser`.
-- `useCapabilities(policies: readonly string[]): Capabilities` — `can(key)` + 32 flags `can*` 1:1 com as policy keys (PR 7: `canAccessMonthlyAvailability`, `canAccessAvailabilityBlocks`, `canAccessTravel`, `canExecuteRestrictedOperations`, `canCreateSolicitationWithoutPurchase`; 17/10/2026: `canManageLotacaoComum`; 24/11/2026: `canAccessIntegra`; 03/12/2026: `canAccessIca`, `canManageIcaPesos`; 16/12/2026: `canAccessDemandasMunicipio`, `canManageDemandasMunicipio`). Sem `user`.
-- `useIdentity(user: CurrentUser | null): Identity` — flags de setor/funcao + `displayName` + `badge`. **Display-only.**
+- `useCapabilities(policies: readonly string[]): Capabilities` — `can(key)` + 33 flags `can*` 1:1 com as policy keys (PR 7: `canAccessMonthlyAvailability`, `canAccessAvailabilityBlocks`, `canAccessTravel`, `canExecuteRestrictedOperations`, `canCreateSolicitationWithoutPurchase`; 17/10/2026: `canManageLotacaoComum`; 24/11/2026: `canAccessIntegra`; 03/12/2026: `canAccessIca`, `canManageIcaPesos`; 16/12/2026: `canAccessDemandasMunicipio`, `canManageDemandasMunicipio`; 17/12/2026: `canCreateSolicitationWithoutProject`, a capacidade de criar evento de tipo sem projeto, ligada na tela Funções). Sem `user`.
 - `useGoogleGuard({ googleStatus, returnTo })` (**export default**) `: { requireGoogleConnection, handleGoogleError, isConnected }`.
 - `useGoogleIntegration(): { status, loading, error, fetchStatus, disconnect }`. Quando o backend responde `disconnected=false` (Google não confirmou a revogação), `disconnect()` devolve `{ success: false, error }` com a mensagem do backend e mantém o status conectado.
 
@@ -130,7 +126,6 @@ Guard de rota (componente, nao hook):
 - [`v2/frontend/src/test/atoresRbac.ts`](../../../frontend/src/test/atoresRbac.ts) — os 10 atores de `matrix.py` (payload de /me + policies medidas no backend) e as personas por pacote ("Ana" ≡ DAT, "Bruno" ≡ Controle): fonte unica das matrizes persona × tela. O ator "Controle" (vinculo EQUIPE na gerencia CONTROLE, PR 12a) e o "Bruno" tem `access_solicitation_approvals` e `aprovador: true` pelo pacote CONTROLE (PR 11; `PR11_TELAS_DO_CONTROLE` em `test_rbac_politicas_de_tela.py`), remedidos em 19/10/2026 com `RBAC_FONTE=lotacao` (#2125); o menu (`AppSidebar.menu.test.tsx`) mostra Aprovacoes para o Controle.
 - [`v2/frontend/src/test/lint/acessoSoPorPolicy.test.ts`](../../../frontend/src/test/lint/acessoSoPorPolicy.test.ts) — a trava (controles positivos, allowlist por identidade).
 - [`v2/frontend/src/pages/Home/__tests__/HomePage.acesso.test.tsx`](../../../frontend/src/pages/Home/__tests__/HomePage.acesso.test.tsx) — cartoes da Pagina Inicial por ator (excecoes E1–E3 anotadas).
-- [`v2/frontend/src/hooks/__tests__/useIdentity.test.ts`](../../../frontend/src/hooks/__tests__/useIdentity.test.ts) — `computeIdentity` (setor/funcao, `displayName`, prioridade do `badge`).
 - [`v2/frontend/src/hooks/__tests__/rbac_matrix.test.ts`](../../../frontend/src/hooks/__tests__/rbac_matrix.test.ts) — **matriz viva** parametrizada por ator: capabilities derivadas das policies medidas; falha em drift.
 - [`v2/frontend/src/components/__tests__/AppRoutes.access-by-profile.test.tsx`](../../../frontend/src/components/__tests__/AppRoutes.access-by-profile.test.tsx) — guards de rota por perfil (10 atores x 16 rotas criticas, incluindo Editar e as 3 de Compras) e personas por pacote.
 - [`v2/frontend/src/components/access/__tests__/RequirePolicy.test.tsx`](../../../frontend/src/components/access/__tests__/RequirePolicy.test.tsx) — o guard em si: concede/nega e nao pisca 403 enquanto `loading`.

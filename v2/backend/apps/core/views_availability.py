@@ -8,10 +8,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from rest_framework import serializers, status, viewsets
+from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -23,7 +24,12 @@ from drf_spectacular.utils import OpenApiExample, OpenApiParameter, extend_schem
 from .api_schemas import AVAILABILITY_CONFLICT_EXAMPLE, AVAILABILITY_OK_EXAMPLE, COMMON_ERROR_RESPONSES
 from .models import AuditLog, AvailabilityBlock, EquipeGerencia, Municipio, Projeto, Solicitacao, Usuario
 from .permissions import HasPerm
-from .serializers import AvailabilityBlockSerializer
+from .rbac.policies import (
+    PAPEIS_ALVO_DE_BLOQUEIO,
+    user_can_delegate_availability_block,
+    vinculos_delegaveis_bloqueio,
+)
+from .serializers import AvailabilityBlockSerializer, UsuarioOptionSerializer
 from .serializers.campos import ListaComTeto
 from .services.availability_service import Aviso, check_conflicts, check_conflicts_uncached, pendentes_sobrepostos
 from .services.solicitacao_scope import scope_solicitacoes, scope_usuarios_por_gerencia, user_is_solicitacao_global
@@ -181,6 +187,33 @@ def _alvos_no_escopo(user: Any, ids: list[int]) -> set[int]:
     return alcance
 
 
+def _janela_no_log(inicio: Any, fim: Any) -> dict[str, str]:
+    """`inicio` e `fim` do bloqueio como o AuditLog os guarda: o mesmo fuso (Fortaleza, RD-06) e o mesmo formato.
+
+    Sem isto o mesmo registro misturava origens: o campo que o PATCH acabou de gravar vem no fuso da requisição
+    e o que não mudou vem do banco, em UTC.
+    """
+    return {"inicio": timezone.localtime(inicio).isoformat(), "fim": timezone.localtime(fim).isoformat()}
+
+
+def _detalhes_do_bloqueio_delegado(ator_id: int, block: Any, **extra: Any) -> dict[str, Any]:
+    """`details` do AuditLog de criar, editar e apagar bloqueio de outra pessoa: as mesmas chaves nos três.
+
+    Sem o motivo nem dado da pessoa (só ids). `target_formador_id` é o nome histórico do criar (já gravado e
+    documentado) e fica como alias de `target_user_id`; vale também quando o alvo é coordenador.
+    """
+    return {
+        "delegate_user_id": ator_id,
+        "target_user_id": block.usuario_id,
+        "target_formador_id": block.usuario_id,
+        "block_id": block.pk,
+        **_janela_no_log(block.inicio, block.fim),
+        "origem": "delegated",
+        "delegated": True,
+        **extra,
+    }
+
+
 class AvailabilityBlockViewSet(viewsets.ModelViewSet):
     """
     ViewSet para Bloqueios de Disponibilidade.
@@ -194,9 +227,14 @@ class AvailabilityBlockViewSet(viewsets.ModelViewSet):
           veem todos; a gerente da Superintendência segue o escopo do papel
         - Gerente, coordenadora e apoio: bloqueios das pessoas das gerências onde têm o papel
         - Demais (a formadora): só os próprios
+
+    Escrita em nome de outra pessoa (17/12/2026, ampliada em 21/12/2026): além de superusuário, Controle e DAT
+    (qualquer formador ou coordenador), a GERENTE, a COORDENADORA e o APOIO vigentes criam, editam e apagam
+    bloqueio de quem tem vínculo FORMADOR ou COORDENADOR vigente nas gerências delas
+    (`user_can_delegate_availability_block`). Equipe não.
     """
 
-    queryset = AvailabilityBlock.objects.select_related("usuario").all()
+    queryset = AvailabilityBlock.objects.select_related("usuario", "created_by").all()
     serializer_class = AvailabilityBlockSerializer
     # Issue #1237 (Epic 1.6 fix CI E2E): Formador define os próprios bloqueios
     # (regra RD-02/RD-03 — bloqueio é fato declarado pelo formador). Escopo
@@ -212,16 +250,21 @@ class AvailabilityBlockViewSet(viewsets.ModelViewSet):
         # Escopo por papel (segurança C-03: nunca AFROUXA; owner=me abaixo só NARROWS).
         if is_privileged_user(user):
             # Privilegiados (superusuário; `view_all_availability` pelo pacote: Controle e DAT) veem todos
-            qs = AvailabilityBlock.objects.select_related("usuario").all()
+            qs = AvailabilityBlock.objects.select_related("usuario", "created_by").all()
         elif self.action in {"update", "partial_update", "destroy"}:
-            # update/delete: usuários comuns só veem seus próprios bloqueios
-            qs = AvailabilityBlock.objects.select_related("usuario").filter(usuario=user)
+            # update/delete: os próprios, mais os dos formadores e coordenadores das gerências onde é GERENTE,
+            # COORDENADOR ou APOIO (17/12 e 21/12/2026). Outra gerência, colega sem papel-alvo e Equipe seguem em
+            # 404 (nem a existência aparece).
+            pessoas = vinculos_delegaveis_bloqueio(user).values("usuario_id")
+            qs = AvailabilityBlock.objects.select_related("usuario", "created_by").filter(
+                Q(usuario=user) | Q(usuario_id__in=pessoas)
+            )
         else:
             # P9-1 (decisão do dono, 15/10/2026): só o papel G/C/A dá os bloqueios dos colegas.
             gerencias_ids = EquipeGerencia.gerencias_de_atuacao(user)
             if not gerencias_ids:
                 # Sem gerência de atuação (a formadora), vê apenas os próprios
-                qs = AvailabilityBlock.objects.select_related("usuario").filter(usuario=user)
+                qs = AvailabilityBlock.objects.select_related("usuario", "created_by").filter(usuario=user)
             else:
                 # Bloqueios de usuários das suas gerências
                 usuarios_na_gerencia = (
@@ -229,13 +272,58 @@ class AvailabilityBlockViewSet(viewsets.ModelViewSet):
                     .filter(gerencia_id__in=gerencias_ids)
                     .values_list("usuario_id", flat=True)
                 )
-                qs = AvailabilityBlock.objects.select_related("usuario").filter(usuario_id__in=usuarios_na_gerencia)
+                qs = AvailabilityBlock.objects.select_related("usuario", "created_by").filter(
+                    usuario_id__in=usuarios_na_gerencia
+                )
 
         # ?owner=me (MyBlocks): restringe aos do próprio requester, mesmo para quem vê todos.
         if self.request.query_params.get("owner") == "me":
             qs = qs.filter(usuario=user)
 
+        # ?usuario_id=N (tela de Bloqueios, quem delega escolhe a pessoa): só estreita, nunca alarga o alcance.
+        usuario_id = self.request.query_params.get("usuario_id")
+        if usuario_id:
+            qs = qs.filter(usuario_id=usuario_id) if usuario_id.isascii() and usuario_id.isdigit() else qs.none()
+
         return qs
+
+    @extend_schema(
+        summary="Quem posso bloquear (campos Formador e Coordenador do bloqueio)",
+        description=(
+            "Pessoas ativas para quem o usuário cria bloqueio em nome de outra pessoa, do papel pedido em `papel` "
+            "(`FORMADOR`, o padrão, ou `COORDENADOR`; outro valor devolve lista vazia): todos os vigentes para "
+            "superusuário, Controle e DAT; os das gerências onde é GERENTE, COORDENADOR ou APOIO vigente "
+            "(decisões de 17/12 e 21/12/2026); vazio para os demais (bloqueiam só a própria agenda). Cada item "
+            "enviado como `usuario_id` no POST é aceito."
+        ),
+        parameters=[
+            OpenApiParameter(
+                "papel",
+                OpenApiTypes.STR,
+                required=False,
+                enum=sorted(PAPEIS_ALVO_DE_BLOQUEIO),
+                description="Papel da pessoa a bloquear (padrão FORMADOR)",
+            )
+        ],
+        responses=UsuarioOptionSerializer(many=True),
+    )
+    @action(detail=False, methods=["get"], pagination_class=None)
+    def alvos(self, request: Request) -> Response:
+        """Seletores da tela de Bloqueios: o mesmo critério do `perform_create`, para a lista nunca prometer o que dá 403."""
+        user = request.user
+        papel = request.query_params.get("papel", "FORMADOR")
+        if papel not in PAPEIS_ALVO_DE_BLOQUEIO:
+            return Response([])
+        if user_can_delegate_availability_block(user):
+            vinculos = EquipeGerencia.vigentes_em().filter(gerencia__ativo=True)
+        else:
+            vinculos = vinculos_delegaveis_bloqueio(user)
+        usuarios = (
+            Usuario.objects.filter(is_active=True, id__in=vinculos.filter(papel=papel).values("usuario_id"))
+            .exclude(pk=user.pk)
+            .order_by("first_name", "last_name")
+        )
+        return Response(UsuarioOptionSerializer(usuarios, many=True).data)
 
     def perform_create(self, serializer):
         """
@@ -249,16 +337,16 @@ class AvailabilityBlockViewSet(viewsets.ModelViewSet):
         - Sem `usuario_id` (ou == request.user.id): comportamento original.
           `usuario = created_by = request.user`.
         - Com `usuario_id != request.user.id`: requer permissão de delegar
-          (`user_can_delegate_availability_block`). Anti-enumeração: 403
-          é avaliado ANTES de qualquer lookup do target.
-          Após autorizar: valida que target é Formador ativo (400 caso
+          (`user_can_delegate_availability_block`, com o alvo: a GERENTE, a COORDENADORA e o APOIO só alcançam o
+          formador e o coordenador das gerências deles, 17/12 e 21/12/2026). Anti-enumeração: 403 é avaliado ANTES
+          de qualquer lookup do target e responde igual para id inexistente e alvo fora do alcance.
+          Após autorizar: valida que target é Formador ou Coordenador ativo (400 caso
           contrário), salva `usuario=target, created_by=request.user` e
           registra AuditLog `DELEGATE_BLOCK_CREATE`.
         """
         from rest_framework.exceptions import PermissionDenied, ValidationError
 
         from apps.core.models import AuditLog, Usuario
-        from apps.core.rbac.policies import user_can_delegate_availability_block
 
         request_user = self.request.user
         target_id = serializer.validated_data.pop("usuario_id", None)
@@ -269,7 +357,7 @@ class AvailabilityBlockViewSet(viewsets.ModelViewSet):
             return
 
         # Caso 2: delegação. Anti-enumeração: 403 ANTES de qualquer lookup.
-        if not user_can_delegate_availability_block(request_user):
+        if not user_can_delegate_availability_block(request_user, target_id):
             raise PermissionDenied("Você não tem permissão para criar bloqueio em nome de outro usuário.")
 
         # Autorizado: agora podemos buscar target sem vazar enumeração.
@@ -281,9 +369,9 @@ class AvailabilityBlockViewSet(viewsets.ModelViewSet):
         if not target.is_active:
             raise ValidationError({"usuario_id": "Usuário alvo está inativo."})
 
-        # PR 8: o alvo é quem tem o papel FORMADOR vigente (o mesmo do seletor), não o grupo.
-        if not EquipeGerencia.gerencias_com_papel(target, {"FORMADOR"}):
-            raise ValidationError({"usuario_id": "Usuário alvo não tem vínculo de Formador vigente."})
+        # PR 8: o alvo é quem tem o papel FORMADOR ou COORDENADOR vigente (21/12/2026; o mesmo do seletor), não o grupo.
+        if not EquipeGerencia.gerencias_com_papel(target, PAPEIS_ALVO_DE_BLOQUEIO):
+            raise ValidationError({"usuario_id": "Usuário alvo não tem vínculo de Formador ou Coordenador vigente."})
 
         block = serializer.save(usuario=target, created_by=request_user, status="aprovado")
 
@@ -292,14 +380,7 @@ class AvailabilityBlockViewSet(viewsets.ModelViewSet):
             usuario=request_user,
             action=AuditLog.Action.DELEGATE_BLOCK_CREATE,
             model_name="AvailabilityBlock",
-            details={
-                "delegate_user_id": request_user.id,
-                "target_formador_id": target.id,
-                "block_id": block.id,
-                "inicio": block.inicio.isoformat(),
-                "fim": block.fim.isoformat(),
-                "origem": "delegated",
-            },
+            details=_detalhes_do_bloqueio_delegado(request_user.id, block),
         )
 
     def _assert_can_mutate(self, instance) -> bool:
@@ -320,29 +401,20 @@ class AvailabilityBlockViewSet(viewsets.ModelViewSet):
         """
         from rest_framework.exceptions import PermissionDenied
 
-        from apps.core.rbac.policies import user_can_delegate_availability_block
-
         user = self.request.user
         if instance.usuario_id == user.pk:
             return False
-        if not user_can_delegate_availability_block(user):
+        if not user_can_delegate_availability_block(user, instance.usuario_id):
             raise PermissionDenied("Você não tem permissão para editar ou apagar bloqueio de outro usuário.")
         return True
 
-    def _audit_block_mutation(self, block, action) -> None:
+    def _audit_block_mutation(self, block, action, **extra: Any) -> None:
         """Trilha de auditoria da mutação delegada de bloqueio de terceiro (GAP-1)."""
         AuditLog.objects.create(
             usuario=self.request.user,
             action=action,
             model_name="AvailabilityBlock",
-            details={
-                "delegate_user_id": self.request.user.pk,
-                "target_user_id": block.usuario_id,
-                "block_id": block.pk,
-                "inicio": block.inicio.isoformat(),
-                "fim": block.fim.isoformat(),
-                "origem": "delegated",
-            },
+            details=_detalhes_do_bloqueio_delegado(self.request.user.pk, block, **extra),
         )
 
     def perform_update(self, serializer):
@@ -369,9 +441,10 @@ class AvailabilityBlockViewSet(viewsets.ModelViewSet):
         target_id = serializer.validated_data.pop("usuario_id", None)
         if target_id is not None and target_id != instance.usuario_id:
             raise PermissionDenied("Não é possível transferir a titularidade de um bloqueio pela edição.")
+        antes = _janela_no_log(instance.inicio, instance.fim)  # antes do save: ele muda `instance` no lugar
         serializer.save()
         if is_delegated:
-            self._audit_block_mutation(instance, AuditLog.Action.DELEGATE_BLOCK_UPDATE)
+            self._audit_block_mutation(instance, AuditLog.Action.DELEGATE_BLOCK_UPDATE, antes=antes)
 
     def perform_destroy(self, instance):
         """
@@ -417,8 +490,13 @@ class AvailabilityCheckView(APIView):
     # global mas continua precisando do check para aprovações. Idem Coord
     # para fluxo de criação. Filtro fino (consulta própria vs outros) é
     # aplicado em runtime via `is_privileged_user`.
+    # Eventos sem projeto (17/12/2026): quem só tem `create_solicitation_without_project` entra para consultar a PRÓPRIA
+    # agenda (a regra de "outros" não muda: `can_check_availability_for_others` segue sem ela).
     permission_classes = [
-        HasPerm("view_all_availability") | HasPerm("create_solicitation") | HasPerm("approve_solicitation")
+        HasPerm("view_all_availability")
+        | HasPerm("create_solicitation")
+        | HasPerm("approve_solicitation")
+        | HasPerm("create_solicitation_without_project")
     ]
     throttle_scope = "availability_check"
 
@@ -579,8 +657,12 @@ class AvailabilityCheckManyView(APIView):
     # global mas continua precisando do check para aprovações. Idem Coord
     # para fluxo de criação. Filtro fino (consulta própria vs outros) é
     # aplicado em runtime via `is_privileged_user`.
+    # Eventos sem projeto (17/12/2026): só a PRÓPRIA agenda para quem tem apenas `create_solicitation_without_project`.
     permission_classes = [
-        HasPerm("view_all_availability") | HasPerm("create_solicitation") | HasPerm("approve_solicitation")
+        HasPerm("view_all_availability")
+        | HasPerm("create_solicitation")
+        | HasPerm("approve_solicitation")
+        | HasPerm("create_solicitation_without_project")
     ]
     throttle_scope = "availability_check"
 

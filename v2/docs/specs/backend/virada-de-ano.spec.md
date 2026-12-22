@@ -5,7 +5,7 @@ last_verified: 2026-12-18
 sources_of_truth:
   - v2/backend/apps/core/services/visibilidade_ano.py
   - v2/backend/apps/core/models/liberacao_historico.py
-  - v2/backend/apps/core/migrations/0148_liberacao_historico.py
+  - v2/backend/apps/core/migrations/0152_liberacao_historico.py
   - v2/backend/config/settings.py
   - v2/backend/apps/core/tests/test_visibilidade_ano.py
   - v2/backend/apps/core/tests/test_liberacao_historico_modelo.py
@@ -165,7 +165,7 @@ não filtra. A liberação só é lida do banco para a classe liberação.
   trigger: um `QuerySet.update()` passa por fora (a API do PR 6 não o usa). O `trim` do banco tira só espaços: um motivo de
   tabulações ou quebras de linha passa pelo banco, e a API do PR 6 normaliza o texto antes de gravar.
 - A liberação **não tem destinatário na tabela**: vale sempre para o Controle, só leitura.
-- Migração `0148`, reversível (apaga a tabela; zero linhas antes da primeira liberação). Desligar o mecanismo não exige migração.
+- Migração `0152`, reversível (apaga a tabela; zero linhas antes da primeira liberação). Desligar o mecanismo não exige migração.
 
 ## Regra de ouro e guarda estrutural
 

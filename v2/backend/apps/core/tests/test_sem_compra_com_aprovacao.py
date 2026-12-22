@@ -601,9 +601,17 @@ class TestRevisaoRodada3:
         assert "Google" in str(r.data)
         sol.refresh_from_db()
         assert (sol.status, sol.municipio_id) == ("aprovado", c["com_compra"].id)
-        # par com compra no Google em ERROR segue editável como antes
+        # no Google o município não muda nem para um par com compra (11/12/2026)
         outro = MunicipioFactory(nome="Municipio Com Compra Dois", uf="CE")
         liberar_par(outro, c["nao_super"])
+        r = _client(c["coord"]).patch(f"/api/solicitacoes/{sol.id}/", {"municipio": outro.id}, format="json")
+        assert r.status_code == 400, r.data
+        assert "o município não muda" in str(r.data["errors"]["municipio"])
+        # sem o id (a publicação não criou o evento) segue editável, e o par sem compra segue recusado
+        Solicitacao.objects.filter(pk=sol.pk).update(external_event_id=None)
+        r = _client(c["coord"]).patch(f"/api/solicitacoes/{sol.id}/", {"municipio": c["sem_compra"].id}, format="json")
+        assert r.status_code == 400, r.data
+        assert "voltaria para aprovação" in str(r.data["errors"]["non_field_errors"])
         r = _client(c["coord"]).patch(f"/api/solicitacoes/{sol.id}/", {"municipio": outro.id}, format="json")
         assert r.status_code == 200, r.data
 

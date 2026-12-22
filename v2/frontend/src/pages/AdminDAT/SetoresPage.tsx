@@ -453,7 +453,7 @@ function PainelDeFuncoes({ gerencia, edita, open, onFechar, afterClose }: Painel
             ? 'Aqui é só para ver: só o superusuário muda estas funções. Cada pessoa lotada nesta gerência recebe as permissões da função do papel dela.'
             : dados?.congelada
               ? 'Por enquanto dá só para ver as funções e o histórico, e voltar para a versão atual se algo mudou por fora dela.'
-              : 'Marque as permissões de cada função. Antes de salvar, veja quem ganha e quem perde. A permissão vale no sistema inteiro, não só neste setor.'}
+              : 'Marque as permissões de cada função. Antes de salvar, veja quem ganha e quem perde. A permissão vale no sistema inteiro, não só neste setor. Exceção: "Criar evento sem projeto" vale só no setor onde a função a tem.'}
         </Paragraph>
       )}
       {aviso !== null && (
@@ -573,7 +573,8 @@ export default function SetoresPage(): JSX.Element {
     {
       title: 'Funções',
       key: 'acoes',
-      width: larguraAcoesLinha(1, compacto),
+      // Piso para o título "Funções" não quebrar no meio da palavra (o botão sozinho pediria 64 px).
+      width: Math.max(larguraAcoesLinha(1, compacto), 88),
       render: (_, g) => (
         <Tooltip title={acao} trigger={['hover', 'focus']}>
           <Button

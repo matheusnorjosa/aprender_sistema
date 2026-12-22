@@ -2,7 +2,7 @@
 # ================================================================
 # smoke_test_staging.sh — Staging Gate Smoke Test (Epic #838)
 # ================================================================
-# 8 checks validating prod-like staging stack health.
+# 9 checks validating prod-like staging stack health.
 # Follows test_dr.sh patterns: colored output, numbered steps, exit codes.
 #
 # Usage:
@@ -67,7 +67,7 @@ YELLOW='\033[1;33m'
 NC='\033[0m'
 
 # ── State ────────────────────────────────────────────────────────
-TOTAL=8
+TOTAL=9
 PASSED=0
 FAILED=0
 CHECK=0
@@ -242,7 +242,7 @@ else
 fi
 echo ""
 
-# ── [8/8] Frontend health ────────────────────────────────────────
+# ── [8/9] Frontend health ────────────────────────────────────────
 echo -n "[8/${TOTAL}] Frontend health: "
 frontend_health_check() {
   local code
@@ -253,6 +253,39 @@ if retry 12 5 frontend_health_check; then
   pass "Frontend health"
 else
   fail "Frontend health" "not 200 after 12 attempts"
+fi
+echo ""
+
+# ── [9/9] Security headers ───────────────────────────────────────
+# M27-24 (#1647): um `add_header` numa location do nginx descarta os herdados do server, e a
+# produção ficou sem nenhum cabeçalho de segurança com a CI verde. Esta é a imagem que vira a
+# tag, e a borda de produção só repassa o que o nginx dela manda. Confere a rota SPA, um arquivo
+# de /assets/ (location ^~ própria), uma imagem (location de regex própria) e /health.
+echo -n "[9/${TOTAL}] Security headers: "
+CABECALHOS=(x-frame-options x-content-type-options content-security-policy strict-transport-security)
+cabecalhos_check() {
+  local index asset rota faltam=""
+  index="$(curl -sf "${FRONTEND_URL}/" 2>/dev/null)" || return 1
+  asset="$(printf '%s' "$index" | grep -oE '/assets/[^"]+\.js' | head -n1)"
+  if [ -z "$asset" ]; then
+    CABECALHOS_FALTA="nenhum /assets/*.js no index.html"
+    return 1
+  fi
+  for rota in / "$asset" /logo.svg /health; do
+    local h
+    h="$(curl -sf -o /dev/null -D - "${FRONTEND_URL}${rota}" 2>/dev/null | tr 'A-Z' 'a-z')" || { faltam+=" ${rota}(sem resposta)"; continue; }
+    for c in "${CABECALHOS[@]}"; do
+      printf '%s' "$h" | grep -q "^${c}:" || faltam+=" ${rota}:${c}"
+    done
+  done
+  CABECALHOS_FALTA="$faltam"
+  [ -z "$faltam" ]
+}
+CABECALHOS_FALTA=""
+if retry 6 5 cabecalhos_check; then
+  pass "Security headers" "/, /assets, imagem e /health"
+else
+  fail "Security headers" "faltando:${CABECALHOS_FALTA}"
 fi
 echo ""
 

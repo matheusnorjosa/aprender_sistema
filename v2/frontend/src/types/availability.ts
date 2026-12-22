@@ -26,6 +26,8 @@ export interface AvailabilityBlock {
   usuario: ID;
   usuario_username?: string;
   usuario_nome?: string;
+  /** Quem criou o bloqueio ("" no registro antigo). Quem delega não é o dono (decisão de 17/12/2026). */
+  created_by_nome?: string;
   tipo: BlockType;
   inicio: ISODateTime;
   fim: ISODateTime;
@@ -39,6 +41,8 @@ export interface AvailabilityBlock {
  * Availability block create payload
  */
 export interface AvailabilityBlockPayload {
+  /** Bloqueio em nome de outro formador; sem ele, a própria agenda. */
+  usuario_id?: ID;
   tipo: BlockType;
   inicio: string;
   fim: string;
@@ -205,7 +209,6 @@ export interface MonthlyGridPerson {
   email?: string;
   ch_month?: number;
   ch_year?: number;
-  position_month?: number;
 }
 
 export interface MonthlyGridResponse {
@@ -220,7 +223,7 @@ export interface MonthlyGridResponse {
   /**
    * Células "linha:coluna" com evento PENDENTE de aprovação (17/12/2026): só na visão da Superintendência (nas
    * outras, vazia). O dia leva a bolinha cinza junto do código, que não muda; o detalhe lista o evento com
-   * `pendente: true`. Não conta horas, ranking nem choque. A legenda ganha a chave `pendente` na mesma visão.
+   * `pendente: true`. Não conta horas nem choque. A legenda ganha a chave `pendente` na mesma visão.
    */
   pendentes?: string[];
 }

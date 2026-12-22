@@ -31,6 +31,7 @@ from apps.core.management.commands.rbac_matrix_doc import (
     render_matrix_block,
     replace_block,
 )
+from apps.core.tests.ambiente_repo import exige_raiz_do_repo
 
 # ============================================================================
 # render_matrix_block — função pura (sem I/O)
@@ -149,7 +150,7 @@ class TestCommandWrite:
         call_command("rbac_matrix_doc", "--write", f"--doc-path={doc_fixture}")
         out = io.StringIO()
         call_command("rbac_matrix_doc", "--write", f"--doc-path={doc_fixture}", stdout=out)
-        assert "ja estava em sync" in out.getvalue() or "j" in out.getvalue()
+        assert "já estava em sync" in out.getvalue(), out.getvalue()
 
 
 class TestCommandErrors:
@@ -184,7 +185,10 @@ class TestRealDocInSync:
         """
         doc_path = _default_doc_path()
         if not doc_path.exists():
-            pytest.skip(f"Doc real não acessível em {doc_path} (ambiente CI?)")
+            # Sem a raiz do repositório (o container monta só v2/backend), pula; na CI falha. Com a raiz,
+            # o doc sumido é defeito: antes isto pulava em qualquer ambiente e o teste saía verde.
+            exige_raiz_do_repo()
+            pytest.fail(f"Doc canônico não encontrado em {doc_path}")
 
         # Sem CommandError → passa.
         call_command("rbac_matrix_doc", "--check", f"--doc-path={doc_path}")

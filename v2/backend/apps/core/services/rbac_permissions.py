@@ -17,7 +17,7 @@ from typing import Iterable
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
-from django.db.models import Exists, OuterRef
+from django.db.models import Exists, OuterRef, QuerySet
 
 from apps.core.models import EquipeGerencia, FuncaoSetor, PermissaoFuncional
 
@@ -98,25 +98,42 @@ def capacidades_dos_grupos(user_id: int, *, fonte: str | None = None) -> set[str
     return capacidades
 
 
-def capacidades_sem_cache(user_id: int, *, fonte: str | None = None) -> set[str]:
-    """
-    Capacidades efetivas, por consulta direta: as da funcao padrao do papel de cada vinculo vigente
-    (`EquipeGerencia.vigentes_em`) em gerencia ATIVA (LIB-64 PR 2), mais os grupos so no modo "uniao"
-    (`grupos_dao_poder`; `fonte` vale so para o simulador `rbac_diff`). Uma consulta: as capacidades das
-    funcoes cujo (gerencia, papel) tem vinculo vigente (`Exists` sobre `vigentes_em`, a SSOT da vigencia).
-    """
-
-    capacidades = capacidades_dos_grupos(user_id, fonte=fonte)
+def _funcoes_vigentes(user_id: int) -> QuerySet[FuncaoSetor]:
+    """As funcoes padrao ativas do papel de cada vinculo VIGENTE do usuario em gerencia ATIVA (`Exists` sobre
+    `EquipeGerencia.vigentes_em`, a SSOT da vigencia). Dela saem as capacidades e as gerencias onde cada uma vale."""
     vinculo_vigente = (
         EquipeGerencia.vigentes_em()
         .filter(usuario_id=user_id, gerencia__ativo=True)
         .filter(gerencia_id=OuterRef("gerencia_id"), papel=OuterRef("papel_base"))
     )
-    funcoes = FuncaoSetor.objects.filter(Exists(vinculo_vigente), padrao=True, ativa=True)
+    return FuncaoSetor.objects.filter(Exists(vinculo_vigente), padrao=True, ativa=True)
+
+
+def capacidades_sem_cache(user_id: int, *, fonte: str | None = None) -> set[str]:
+    """
+    Capacidades efetivas, por consulta direta: as da funcao padrao do papel de cada vinculo vigente
+    (`EquipeGerencia.vigentes_em`) em gerencia ATIVA (LIB-64 PR 2), mais os grupos so no modo "uniao"
+    (`grupos_dao_poder`; `fonte` vale so para o simulador `rbac_diff`). Uma consulta: as capacidades das
+    funcoes cujo (gerencia, papel) tem vinculo vigente (`_funcoes_vigentes`).
+    """
+
+    capacidades = capacidades_dos_grupos(user_id, fonte=fonte)
     capacidades |= set(
-        PermissaoFuncional.objects.filter(funcoes_setor__in=funcoes).order_by().values_list("codename", flat=True)
+        PermissaoFuncional.objects.filter(funcoes_setor__in=_funcoes_vigentes(user_id))
+        .order_by()
+        .values_list("codename", flat=True)
     )
     return capacidades
+
+
+def gerencias_com_capacidade(user_id: int, codename: str) -> set[int]:
+    """Ids das gerencias ATIVAS onde a funcao padrao do papel vigente do usuario tem `codename`.
+
+    A mesma regra de `capacidades_sem_cache`, so que dizendo ONDE a capacidade vale: a capacidade e da funcao de
+    um setor, entao quem a tem num setor nao a tem no outro. So a funcao da (gerencia, papel) conta; o grupo nao
+    entra (a capacidade de evento sem projeto nasce sem grupo). Sem cache: a vigencia muda na hora.
+    """
+    return set(_funcoes_vigentes(user_id).filter(capacidades__codename=codename).values_list("gerencia_id", flat=True))
 
 
 def get_user_functional_permissions(user: object) -> set[str]:

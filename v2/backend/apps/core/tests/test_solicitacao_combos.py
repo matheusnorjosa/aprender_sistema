@@ -402,7 +402,8 @@ class TestLookupParaCriacao:
     def test_os_combos_viram_opcao_e_os_projetos_sozinhos_continuam(self, coord, cat):
         itens = _lista(coord, para_criacao="true", com_compra="true")
 
-        assert _combos(itens) == [f"{a} + {b}" for a, b in COMBOS]
+        # Em ordem de dicionário pelo rótulo (21/12/2026), e não na ordem de `COMBOS_DE_PROJETOS`.
+        assert _combos(itens) == [f"{NOVO_LENDO} + {AMMA}", f"{UDT} + {CATAVENTOS}", f"{UDT} + {MIUDEZAS}"]
         primeiro = next(i for i in itens if i["label"] == f"{UDT} + {CATAVENTOS}")
         assert [(p["id"], p["label"], p["fluxo"]) for p in primeiro["projetos"]] == [
             (cat[UDT].id, UDT, "SUPER"),
@@ -437,14 +438,14 @@ class TestLookupParaCriacao:
 
         combos = _combos(_lista(coord, para_criacao="true", com_compra="true"))
 
-        assert combos == [f"{UDT} + {MIUDEZAS}", f"{NOVO_LENDO} + {AMMA}"]
+        assert combos == [f"{NOVO_LENDO} + {AMMA}", f"{UDT} + {MIUDEZAS}"]
 
     def test_outra_gerencia_nao_forma_combo_nem_para_o_superusuario(self, cat):
         Projeto.objects.filter(pk=cat[CATAVENTOS].pk).update(gerencia=GerenciaFactory())
 
         combos = _combos(_lista(UsuarioFactory(is_superuser=True), para_criacao="true"))
 
-        assert combos == [f"{UDT} + {MIUDEZAS}", f"{NOVO_LENDO} + {AMMA}"]
+        assert combos == [f"{NOVO_LENDO} + {AMMA}", f"{UDT} + {MIUDEZAS}"]
 
     def test_quem_nao_tem_papel_na_gerencia_nao_ve_o_combo(self, cat):
         assert _combos(_lista(UsuarioFactory(), para_criacao="true")) == []

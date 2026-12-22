@@ -63,6 +63,7 @@ def _lancar_compra(client: APIClient, *, municipio, projeto, descricao: str) -> 
             "tipo": "Professor",
             "quantidade": 10,
             "ano_uso": 2026,
+            "data_compra": "2026-03-10",
         },
         format="json",
         secure=True,

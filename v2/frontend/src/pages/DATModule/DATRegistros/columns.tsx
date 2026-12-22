@@ -30,6 +30,8 @@ export interface DATRegistroRecord {
   ano?: number;
   aluno_qtde?: number;
   professor_qtde?: number;
+  // Registro criado pela compra: alunos e professores vêm das compras e não se digitam.
+  numeros_da_compra?: boolean;
   reuniao_dat?: string;
   turma_formar_id?: string;
   nr_codigos?: number;

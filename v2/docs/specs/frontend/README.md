@@ -1,7 +1,7 @@
 ---
 title: Specs de Frontend
 status: active
-last_verified: 2026-10-19
+last_verified: 2026-12-21
 owner: frontend
 related:
   - ../INDEX_SDD.md
@@ -17,7 +17,7 @@ Voltar ao [índice SDD](../INDEX_SDD.md).
 | Spec | Cobre | Código | Status |
 |---|---|---|---|
 | [`pages.spec.md`](./pages.spec.md) | inventário de rotas × páginas × guard aplicado | `src/components/AppRoutes.tsx`, `src/components/access/RequirePolicy.tsx`, `src/pages/` (16 diretórios de domínio) | canonical |
-| [`hooks-rbac.spec.md`](./hooks-rbac.spec.md) | camada de identidade/capability e guards | `contexts/AcessoContext` (`useAcesso`), `hooks/useCapabilities`, `useIdentity`, `useGoogleGuard` | canonical |
+| [`hooks-rbac.spec.md`](./hooks-rbac.spec.md) | camada de identidade/capability e guards | `contexts/AcessoContext` (`useAcesso`), `hooks/useCapabilities`, `useGoogleGuard` | canonical |
 | [`api-clients.spec.md`](./api-clients.spec.md) | wrapper `fetch` + CSRF + clientes por domínio | `src/api/` (17 arquivos: `config.ts`, `unwrapList.ts` + 15 clientes) | canonical |
 
 Números conferidos contra o código em 2026-10-20: **43 páginas lazy-loaded** (41 em

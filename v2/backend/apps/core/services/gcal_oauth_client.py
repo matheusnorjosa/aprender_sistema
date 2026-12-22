@@ -329,17 +329,19 @@ class OAuthCalendarClient(CalendarClientAdapter):
 
     def patch_titulo(self, calendar_id: CalendarId, event_id: EventId, titulo: str) -> JsonDict:
         """
-        PATCH só do título, com `sendUpdates='none'` qualquer que seja o GCAL_SEND_UPDATES (CON-08).
+        PATCH só do título, com o `sendUpdates` do GCAL_SEND_UPDATES (CON-08).
 
-        Usado pelo Cancelar evento de formação, que põe "(CANCELADO) " na frente do título. Não manda `status`
-        (o `confirmed` traria de volta um evento apagado) nem horário, descrição ou convidados.
+        Usado pelo Cancelar evento de formação, que põe "(CANCELADO) " na frente do título: com a chave ligada,
+        os convidados recebem o aviso de evento atualizado com o título novo. Não manda `status` (o `confirmed`
+        traria de volta um evento apagado) nem horário, descrição ou convidados.
         """
         calendar_id = self._resolve_calendar_id(calendar_id)
+        send_updates = getattr(settings, "GCAL_SEND_UPDATES", "none")
 
         def _patch():
             return (
                 self.service.events()
-                .patch(calendarId=calendar_id, eventId=event_id, body={"summary": titulo}, sendUpdates="none")
+                .patch(calendarId=calendar_id, eventId=event_id, body={"summary": titulo}, sendUpdates=send_updates)
                 .execute(num_retries=NUM_RETRIES_GOOGLE)
             )
 

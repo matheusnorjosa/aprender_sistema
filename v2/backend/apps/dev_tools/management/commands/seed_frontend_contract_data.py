@@ -25,14 +25,17 @@ from apps.core.models import (
     AcaoInstancia,
     AcaoTemplate,
     AvailabilityBlock,
+    CategoriaDemanda,
     CicloAcoes,
     DATAcao,
     DATCadastro,
     DATCompra,
     DATCoordenador,
     DATRegistro,
+    Demanda,
     Deslocamento,
     EquipeGerencia,
+    Formacao,
     FuncoesSetorVersao,
     Gerencia,
     Municipio,
@@ -103,6 +106,7 @@ NOTIFICACAO_LONGA = (
     "Prazo da ação se aproxima: enviar o ofício de confirmação da formação à secretaria municipal "
     "com a lista de escolas"
 )
+CATEGORIA_DEMANDA_LONGA = "Aaa Material Pedagógico, Entrega nas Escolas e Reposição de Kits"
 ANO_TEXTOS_LONGOS = 2026
 ORDEM_ACAO_TEMPLATE_LONGA = 900
 
@@ -373,6 +377,30 @@ class Command(BaseCommand):
             defaults={"observacoes": TEXTO_OBSERVACAO_LONGO, "created_by": dat_e2e},
         )
         plano.coordenadores.set([pessoa_longa])
+        # Relacionamento (20/12/2026): o histórico do município é medido com uma linha em cada aba (demanda, compra,
+        # formação e evento). A demanda também aparece na lista de demandas.
+        Formacao.objects.update_or_create(
+            plano=plano,
+            numero_formacao=1,
+            defaults={
+                "data_formacao": hoje - timedelta(days=10),
+                "carga_horaria": Decimal("4.00"),
+                "formador_nome": f"{NOME_LONGO} {SOBRENOME_LONGO}",
+            },
+        )
+        categoria_demanda, _ = CategoriaDemanda.objects.get_or_create(nome=CATEGORIA_DEMANDA_LONGA)
+        Demanda.objects.update_or_create(
+            municipio=municipio,
+            descricao=TEXTO_OBSERVACAO_LONGO,
+            defaults={
+                "tipo": Demanda.Tipo.PEDIDO_EXTRA,
+                "categoria": categoria_demanda,
+                "colecao": projeto_geral,
+                "areas": [Demanda.Area.PEDAGOGICO, Demanda.Area.LOGISTICA],
+                "contato_cargo": CARGO_LONGO,
+                "data_contato": hoje,
+            },
+        )
         DATCadastro.objects.update_or_create(
             municipio=municipio,
             projeto_geral=projeto_geral,

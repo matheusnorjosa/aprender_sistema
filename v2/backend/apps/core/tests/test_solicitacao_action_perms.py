@@ -39,6 +39,7 @@ import pytest
 
 from apps.core.rbac import (
     CanAccessSolicitationApprovals,
+    CanCreateSolicitationWithoutProject,
     CanPublishSetorSolicitacao,
     CanUseGcal,
     IsOwnerOrPrivileged,
@@ -55,13 +56,16 @@ _STANDARD_ACTIONS = ("create", "update", "partial_update", "destroy", "list", "r
 # Valor: (kind, spec)
 #   ("class", Cls)          -> get_permissions() retorna instância de Cls
 #   ("has_perm", codename)  -> retorna HasPerm com self.codename == codename
+#   ("has_perm_or", (codenames...)) -> retorna DRF OR cujos operandos são HasPerm desses codenames, em ordem
 #   ("or", (ClsA, ClsB, ...)) -> retorna DRF OR cujos operandos (achatados, em ordem)
 #                                são instâncias de ClsA, ClsB, ...
 EXPECTED_PERMISSIONS: dict[str, tuple[str, object]] = {
     # override-path (get_permissions retorna a instância diretamente)
-    "create": ("has_perm", "create_solicitation"),
+    # Eventos sem projeto (17/12/2026): quem só tem a capacidade nova também chega ao POST; o serializer confere a
+    # capacidade do TIPO de cada evento (`test_evento_sem_projeto_criar.py`).
+    "create": ("has_perm_or", ("create_solicitation", "create_solicitation_without_project")),
     # Lote de criação (28/10): o mesmo gate do POST de 1 evento, sem poder novo.
-    "lote": ("has_perm", "create_solicitation"),
+    "lote": ("has_perm_or", ("create_solicitation", "create_solicitation_without_project")),
     "update": ("class", IsOwnerOrPrivileged),
     "partial_update": ("class", IsOwnerOrPrivileged),
     "destroy": ("class", IsOwnerOrPrivileged),
@@ -78,12 +82,17 @@ EXPECTED_PERMISSIONS: dict[str, tuple[str, object]] = {
     # (Apoio de Coordenação publica escopado por setor) → resolvem para DRF OR.
     # PR B1 (decisão 5): a prévia (leitura) também abre para a aprovadora, via a policy
     # de aprovação; publish/resync/cancel seguem exigindo `use_gcal` ou o setor.
-    "preview_gcal": ("or", (CanUseGcal, CanPublishSetorSolicitacao, CanAccessSolicitationApprovals)),
-    "publish": ("or", (CanUseGcal, CanPublishSetorSolicitacao)),
-    "resync_gcal": ("or", (CanUseGcal, CanPublishSetorSolicitacao)),
-    "cancel_gcal": ("or", (CanUseGcal, CanPublishSetorSolicitacao)),
+    # Eventos sem projeto (17/12/2026): a capacidade de criá-los também passa a porta das 5 ações da agenda; o objeto
+    # só é de quem criou o evento sem projeto (`can_publish_solicitacao`, `test_evento_sem_projeto_google.py`).
+    "preview_gcal": (
+        "or",
+        (CanUseGcal, CanPublishSetorSolicitacao, CanCreateSolicitationWithoutProject, CanAccessSolicitationApprovals),
+    ),
+    "publish": ("or", (CanUseGcal, CanPublishSetorSolicitacao, CanCreateSolicitationWithoutProject)),
+    "resync_gcal": ("or", (CanUseGcal, CanPublishSetorSolicitacao, CanCreateSolicitationWithoutProject)),
+    "cancel_gcal": ("or", (CanUseGcal, CanPublishSetorSolicitacao, CanCreateSolicitationWithoutProject)),
     # CON-08: o Cancelar evento de formação tem o gate do cancel-gcal (quem tira do Google cancela na agenda).
-    "cancelar_na_agenda": ("or", (CanUseGcal, CanPublishSetorSolicitacao)),
+    "cancelar_na_agenda": ("or", (CanUseGcal, CanPublishSetorSolicitacao, CanCreateSolicitationWithoutProject)),
 }
 
 
@@ -137,6 +146,14 @@ class TestSolicitacaoActionPermissionSentinel:
                 f"action '{action}' operandos esperados {nomes}, "
                 f"got {'|'.join(type(o).__name__ for o in operandos)}"
             )
+        elif kind == "has_perm_or":
+            assert isinstance(spec, tuple)
+            assert isinstance(
+                perm, OR
+            ), f"action '{action}' deveria ser um DRF OR de HasPerm, got {type(perm).__name__}"
+            operandos = _or_operands(perm)
+            assert [type(o).__name__ for o in operandos] == ["HasPerm"] * len(spec)
+            assert [o.codename for o in operandos] == list(spec), f"action '{action}' codenames: {operandos}"
         else:  # has_perm
             assert (
                 type(perm).__name__ == "HasPerm"

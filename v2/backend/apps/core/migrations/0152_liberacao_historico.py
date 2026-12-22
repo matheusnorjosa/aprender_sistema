@@ -11,7 +11,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("core", "0147_seed_create_demanda_municipio_capability"),
+        ("core", "0151_solicitacao_gcal_atualizacao_pendente_em"),
     ]
 
     operations = [

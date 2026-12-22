@@ -105,6 +105,21 @@ class Solicitacao(models.Model):
     tipo_evento = models.ForeignKey(  # type: ignore[misc]
         "core.TipoEvento", on_delete=models.PROTECT, related_name="solicitacoes"
     )
+    # Eventos sem projeto (17/12/2026): o setor do evento que não tem projeto. É a MARCA do evento novo (só a API
+    # preenche; o legado sem projeto, dos importadores, fica com ele vazio): nenhum filtro usa `projeto__isnull`.
+    # Leitura única em `services/evento_sem_projeto`.
+    gerencia = models.ForeignKey(  # type: ignore[misc]
+        "core.Gerencia",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        editable=False,
+        related_name="eventos_sem_projeto",
+        help_text=(
+            "Setor do evento sem projeto (tipo com exige_projeto desmarcado): o setor de quem criou. Só existe com o "
+            "projeto vazio; o evento com projeto (e o legado) tem o setor no projeto."
+        ),
+    )
 
     inicio = models.DateTimeField(help_text="Inicio do evento (UTC)")
     fim = models.DateTimeField(help_text="Fim do evento (UTC)")
@@ -287,6 +302,10 @@ class Solicitacao(models.Model):
         blank=True,
         help_text="SHA1 do payload aplicado no GCal (drift detection)",
     )
+    # Editar evento que está no Google (11/12/2026) não escreve lá: este instante diz que o Google ainda mostra o
+    # conteúdo antigo. Sai quando um envio dá certo ou o evento sai do Google (`mark_gcal`, `desvincular_do_google`).
+    # Não dá para derivar de `updated_at`: falha e pedido de envio também carimbam `gcal_last_sync_at`.
+    gcal_atualizacao_pendente_em = models.DateTimeField(null=True, blank=True, editable=False)
     gcal_pedido = models.CharField(
         max_length=32,
         blank=True,
@@ -411,6 +430,11 @@ class Solicitacao(models.Model):
                 ),
                 name="solicitacao_projeto_3_valido",
             ),
+            # Eventos sem projeto: o setor próprio só existe sem projeto (o legado, sem os dois, passa).
+            models.CheckConstraint(
+                condition=models.Q(gerencia__isnull=True) | models.Q(projeto__isnull=True),
+                name="solicitacao_gerencia_so_sem_projeto",
+            ),
         ]
 
     def __str__(self) -> str:
@@ -464,6 +488,11 @@ class Solicitacao(models.Model):
 
         if meet_link is not None:
             update_fields.append("meet_link")
+
+        # PUBLISHED: o Google tem o conteúdo atual. NONE: o evento saiu de lá. PENDING e ERROR mantêm a marca.
+        if status in (self.GCalStatus.PUBLISHED, self.GCalStatus.NONE):
+            self.gcal_atualizacao_pendente_em = None
+            update_fields.append("gcal_atualizacao_pendente_em")
 
         self.save(update_fields=update_fields)
 

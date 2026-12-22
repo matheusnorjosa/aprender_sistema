@@ -68,6 +68,8 @@ import {
 } from './Cadastros/constants';
 import { getColumnsFormar, getColumnsAvaliar, nomeDoCadastro, type ColumnHandlers } from './Cadastros/columns';
 import ResponsiveTable from '../../components/ResponsiveTable';
+import CampoAno from '../../components/CampoAno';
+import { REGRA_DO_ANO } from '../../utils/anos';
 import type { CadastroRecord } from './Cadastros/types';
 import { errosDosCampos, mensagemDoErro } from '../AdminDAT/usuario_form_helpers';
 import dayjs, { type Dayjs } from 'dayjs';
@@ -633,9 +635,9 @@ export default function CadastrosPage(): JSX.Element {
                 <Form.Item
                   name="ano"
                   label="Ano"
-                  rules={[{ required: true, message: 'Informe o ano' }]}
+                  rules={[{ required: true, message: 'Informe o ano' }, REGRA_DO_ANO]}
                 >
-                  <InputNumber min={2020} max={2100} style={{ width: '100%' }} placeholder="Ex: 2026" />
+                  <CampoAno style={{ width: '100%' }} placeholder="Ex: 2026" />
                 </Form.Item>
               </Col>
             </Row>

@@ -41,7 +41,7 @@ from collections.abc import Set as AbstractSet
 from typing import Any, Final, Literal
 
 from django.contrib.auth.models import AbstractBaseUser, AnonymousUser
-from django.db.models import Q
+from django.db.models import Q, QuerySet
 from rest_framework import permissions
 from rest_framework.request import Request
 from rest_framework.views import APIView
@@ -229,6 +229,9 @@ ACCESS_POLICIES: Final[dict[str, frozenset[str]]] = {
     "execute_restricted_operations": frozenset({"execute_restricted_operations"}),
     # Nova Solicitação sem compra (regra da compra, 14/10/2026; 0 grupos no seed).
     "create_solicitation_without_purchase": frozenset({"create_solicitation_without_purchase"}),
+    # Criar evento de tipo sem projeto (eventos sem projeto, 17/12/2026; 0 grupos, fora dos pacotes): a Nova
+    # Solicitação libera o tipo sem projeto e o menu abre para quem só tem esta capacidade.
+    "create_solicitation_without_project": frozenset({"create_solicitation_without_project"}),
     # --- Integra (decisão do dono de 24/11/2026, Q9): composite, ver `_user_has_integra` ---
     # A capacidade vem dos pacotes DIRETORIA e SPE; a gerente da Superintendência entra pelo vínculo.
     "access_integra": frozenset({"access_integra"}),
@@ -410,6 +413,12 @@ class CanCreateSolicitationWithoutPurchase(_PolicyPermission):
     policy = "create_solicitation_without_purchase"
 
 
+class CanCreateSolicitationWithoutProject(_PolicyPermission):
+    """Criar evento de tipo sem projeto (17/12/2026): a capacidade de mesmo nome, ligada à função na tela Funções."""
+
+    policy = "create_solicitation_without_project"
+
+
 class CanAccessIntegra(_PolicyPermission):
     """Integra (protótipo, 24/11/2026): superusuário, pacotes DIRETORIA e SPE ou GERENTE vigente na Superintendência.
 
@@ -523,6 +532,8 @@ PUBLIC_POLICY_KEYS: Final[frozenset[str]] = frozenset(
         "access_travel",
         "execute_restricted_operations",
         "create_solicitation_without_purchase",
+        # Eventos sem projeto (17/12/2026): a Nova Solicitação libera o tipo sem projeto por esta policy.
+        "create_solicitation_without_project",
         # O DAT lota nas gerências comuns (17/10/2026): a tela de Usuários libera os campos de lotação.
         "manage_lotacao_comum",
         # Integra (24/11/2026): menu, rota e cartões do protótipo.
@@ -784,29 +795,65 @@ def _abre_tela_de_escopo(
     return bool(EquipeGerencia.gerencias_com_papel(user, papeis_da_tela))
 
 
-def user_can_delegate_availability_block(user: AbstractBaseUser | AnonymousUser | None) -> bool:
+# Decisão do Projeto, 17/12/2026 (GERENTE e COORDENADOR), ampliada em 21/12/2026 (APOIO, e o coordenador como alvo):
+# quem gere a agenda das pessoas da própria gerência. Equipe fica de fora (bloqueio é barreira dura no motor de
+# disponibilidade). Hoje coincide com `EquipeGerencia.PAPEIS_DE_ATUACAO` (G/C/A), mas é constante própria: um papel
+# novo de atuação não ganha, sozinho, o poder de bloquear a agenda de outra pessoa (nem a P16 do deslocamento
+# arrasta esta regra).
+PAPEIS_QUE_DELEGAM_BLOQUEIO: Final[frozenset[str]] = frozenset({"GERENTE", "COORDENADOR", "APOIO"})
+# Quem pode ser bloqueado em nome de outra pessoa: o vínculo vigente de FORMADOR ou de COORDENADOR (21/12/2026).
+PAPEIS_ALVO_DE_BLOQUEIO: Final[frozenset[str]] = frozenset({"FORMADOR", "COORDENADOR"})
+
+
+def vinculos_delegaveis_bloqueio(user: AbstractBaseUser | AnonymousUser | None) -> QuerySet[EquipeGerencia]:
+    """Vínculos FORMADOR ou COORDENADOR vigentes de conta ativa, nas gerências onde `user` é GERENTE, COORDENADOR
+    ou APOIO vigente.
+
+    SSOT do alcance da delegação por gerência: a policy, o queryset de editar/apagar e o seletor de alvos
+    (`alvos`) partem daqui, então não divergem. Conta desativada fica fora para criar, editar e apagar.
+    Quem tem dois papéis na mesma gerência (por exemplo COORDENADOR e também FORMADOR) entra no alcance de
+    qualquer gerente, coordenadora ou apoio dali, a colega inclusive: consequência aceita da regra literal
+    (decisões do Projeto, 17/12 e 21/12/2026).
     """
-    Autoriza criar bloqueio em nome de outro Formador e editar ou apagar bloqueio alheio
+    if not user or not getattr(user, "is_authenticated", False):
+        return EquipeGerencia.objects.none()
+    gerencias = EquipeGerencia.gerencias_com_papel(user, PAPEIS_QUE_DELEGAM_BLOQUEIO)
+    return EquipeGerencia.vigentes_em().filter(
+        papel__in=PAPEIS_ALVO_DE_BLOQUEIO, gerencia_id__in=gerencias, usuario__is_active=True
+    )
+
+
+def user_can_delegate_availability_block(user: AbstractBaseUser | AnonymousUser | None, alvo: Any = None) -> bool:
+    """
+    Autoriza criar bloqueio em nome de outro Formador ou Coordenador e editar ou apagar bloqueio alheio
     (PR 13 hardening RBAC, 2026-05-04; base nova no PR 8 das permissões, 15/10/2026).
 
     Habilitado para:
-    - Superuser (bypass)
-    - `operate_preagenda` (Controle, pelo grupo ou pelo pacote do perfil CONTROLE)
-    - `manage_admin_registries` (DAT, pelo grupo ou pelo pacote do ADMIN_OPERACIONAL)
+    - Superuser (bypass), qualquer alvo
+    - `operate_preagenda` (Controle, pelo grupo ou pelo pacote do perfil CONTROLE), qualquer alvo
+    - `manage_admin_registries` (DAT, pelo grupo ou pelo pacote do ADMIN_OPERACIONAL), qualquer alvo
+    - GERENTE, COORDENADOR ou APOIO vigente (decisões do Projeto, 17/12 e 21/12/2026), só para `alvo` (usuário ou
+      id) com vínculo FORMADOR ou COORDENADOR vigente e conta ativa numa gerência onde tem um desses papéis
+      (`vinculos_delegaveis_bloqueio`). Sem `alvo` → False.
 
     Antes do PR 8 a base era o par Controle × Assistente Administrativo: a função saiu da regra
-    (o cargo não dá poder) e o Controle puro passou a delegar (O8-7). Demais → False.
+    (o cargo não dá poder) e o Controle puro passou a delegar (O8-7). Demais (Equipe, Formador) → False.
     """
     if not user or not getattr(user, "is_authenticated", False):
         return False
     if getattr(user, "is_superuser", False):
         return True
-    return user_has_any_perm(user, "operate_preagenda", "manage_admin_registries")
+    if user_has_any_perm(user, "operate_preagenda", "manage_admin_registries"):
+        return True
+    return alvo is not None and vinculos_delegaveis_bloqueio(user).filter(usuario=alvo).exists()
 
 
 # P16 (PR 8 das permissões; decisão do dono O8-5, 15/10/2026): papéis que registram o deslocamento
-# do formador da própria gerência.
-PAPEIS_QUE_DELEGAM_DESLOCAMENTO: Final[frozenset[str]] = frozenset({"GERENTE", "COORDENADOR"})
+# de quem trabalha na própria gerência. Decisão do Projeto, 21/12/2026: o APOIO entra (antes só GERENTE e
+# COORDENADOR) e o alvo passa a ser FORMADOR ou COORDENADOR (antes só FORMADOR).
+PAPEIS_QUE_DELEGAM_DESLOCAMENTO: Final[frozenset[str]] = frozenset({"GERENTE", "COORDENADOR", "APOIO"})
+# Papéis que a gerência pode pôr no campo do deslocamento. GERENTE, APOIO e EQUIPE ficam de fora.
+PAPEIS_ALVO_DESLOCAMENTO: Final[frozenset[str]] = frozenset({"FORMADOR", "COORDENADOR"})
 
 
 def user_delega_deslocamento_de_qualquer_um(user: AbstractBaseUser | AnonymousUser | None) -> bool:
@@ -819,10 +866,30 @@ def user_delega_deslocamento_de_qualquer_um(user: AbstractBaseUser | AnonymousUs
 
 
 def gerencias_que_delegam_deslocamento(user: AbstractBaseUser | AnonymousUser | None) -> set[int]:
-    """P16: gerências onde `user` é GERENTE ou COORDENADOR vigente (registra o deslocamento dos formadores)."""
+    """P16: gerências onde `user` é GERENTE, COORDENADOR ou APOIO vigente (registra o deslocamento de quem é alvo)."""
     if not user or not getattr(user, "is_authenticated", False):
         return set()
     return EquipeGerencia.gerencias_com_papel(user, PAPEIS_QUE_DELEGAM_DESLOCAMENTO)
+
+
+def vinculos_alvo_deslocamento(
+    user: AbstractBaseUser | AnonymousUser | None,
+    papeis: AbstractSet[str] = PAPEIS_ALVO_DESLOCAMENTO,
+) -> QuerySet[EquipeGerencia]:
+    """Vínculos de `papeis` (padrão `PAPEIS_ALVO_DESLOCAMENTO`) que `user` alcança pela delegação P16.
+
+    SSOT do alcance por gerência: a policy, o seletor `alvos` e o `pode_editar` da lista partem daqui, então
+    não divergem. Vale o vínculo vigente (hoje em Fortaleza) em gerência ativa, numa gerência onde `user`
+    delega (`gerencias_que_delegam_deslocamento`), e de conta ativa: conta desativada fica fora para
+    registrar, editar e apagar. Quem tem dois papéis na mesma gerência (por exemplo COORDENADOR e GERENTE)
+    entra pelo papel de alvo que tiver. Quem delega de qualquer um não passa por aqui.
+    """
+    return EquipeGerencia.vigentes_em().filter(
+        papel__in=papeis,
+        gerencia_id__in=gerencias_que_delegam_deslocamento(user),
+        gerencia__ativo=True,
+        usuario__is_active=True,
+    )
 
 
 def user_can_delegate_deslocamento(
@@ -834,17 +901,17 @@ def user_can_delegate_deslocamento(
 
     Habilitado para:
     - qualquer alvo: `user_delega_deslocamento_de_qualquer_um` (superuser, Controle, DAT);
-    - P16 (PR 8): GERENTE ou COORDENADOR vigente, para `alvo` com vínculo FORMADOR vigente numa
-      gerência onde ela tem um desses papéis (`gerencias_que_delegam_deslocamento`). Sem `alvo` → False.
+    - P16 (PR 8; ampliada em 21/12/2026): GERENTE, COORDENADOR ou APOIO vigente, para `alvo` (usuário ou id)
+      com vínculo FORMADOR ou COORDENADOR vigente e conta ativa numa gerência onde ela tem um desses papéis
+      (`vinculos_alvo_deslocamento`). Sem `alvo` → False.
 
-    Demais (Apoio, Diretoria, Formador) → False; cada um registra a própria viagem.
+    Demais (Diretoria, Formador) → False; cada um registra a própria viagem.
     """
     if user_delega_deslocamento_de_qualquer_um(user):
         return True
     if alvo is None:
         return False
-    gerencias = gerencias_que_delegam_deslocamento(user)
-    return bool(gerencias & EquipeGerencia.gerencias_com_papel(alvo, {"FORMADOR"}))
+    return vinculos_alvo_deslocamento(user).filter(usuario=alvo).exists()
 
 
 def user_has_policy(
@@ -970,6 +1037,7 @@ __all__ = [
     "solicitation_approval_basis",
     "solicitation_approval_basis_for",
     "user_can_delegate_availability_block",
+    "vinculos_delegaveis_bloqueio",
     "user_can_delegate_deslocamento",
     "user_has_policy",
     "resolve_public_policies",
@@ -994,6 +1062,7 @@ __all__ = [
     "CanAccessTravel",
     "CanExecuteRestrictedOperations",
     "CanCreateSolicitationWithoutPurchase",
+    "CanCreateSolicitationWithoutProject",
     "CanManageLotacaoComum",
     "CanAccessIntegra",
     "CanAccessIca",

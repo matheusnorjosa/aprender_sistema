@@ -73,6 +73,8 @@ describe('computeCapabilities — flags nomeadas por ator', () => {
       ['canAccessTravel', 'access_travel'],
       ['canExecuteRestrictedOperations', 'execute_restricted_operations'],
       ['canCreateSolicitationWithoutPurchase', 'create_solicitation_without_purchase'],
+      // Evento sem projeto (17/12/2026).
+      ['canCreateSolicitationWithoutProject', 'create_solicitation_without_project'],
       ['canManageLotacaoComum', 'manage_lotacao_comum'],
       ['canAccessIntegra', 'access_integra'],
       // ICA da Integra (03/12/2026).
@@ -82,8 +84,8 @@ describe('computeCapabilities — flags nomeadas por ator', () => {
       ['canAccessDemandasMunicipio', 'access_demandas_municipio'],
       ['canManageDemandasMunicipio', 'manage_demandas_municipio'],
     ];
-    // Uma flag por PUBLIC_POLICY_KEY do backend (test_rbac_policies_contract.py: 32 chaves).
-    expect(CASES).toHaveLength(32);
+    // Uma flag por PUBLIC_POLICY_KEY do backend (test_rbac_policies_contract.py: 33 chaves).
+    expect(CASES).toHaveLength(33);
     const flags = Object.keys(computeCapabilities([])).filter((k) => k.startsWith('can') && k !== 'can');
     expect(flags.sort()).toEqual(CASES.map(([flag]) => String(flag)).sort());
     for (const [flag, policy] of CASES) {

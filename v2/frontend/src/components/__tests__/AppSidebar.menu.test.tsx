@@ -521,18 +521,43 @@ describe('AppSidebar — Integra (24/11/2026)', () => {
 });
 
 describe('AppSidebar — Relacionamento (16/12/2026)', () => {
-  const RELACIONAMENTO_CHILDREN = ['Demandas', 'Categorias'] as const;
+  const RELACIONAMENTO_CHILDREN = ['Demandas', 'Municípios', 'Relatório mensal', 'Categorias'] as const;
 
-  test('quem escreve vê Demandas e Categorias', () => {
+  test('quem escreve vê Demandas, Municípios, Relatório mensal e Categorias', () => {
     renderSidebar(['access_demandas_municipio', 'manage_demandas_municipio']);
-    expect(filhosDoSubmenu('Relacionamento', RELACIONAMENTO_CHILDREN)).toEqual(['Demandas', 'Categorias']);
+    expect(filhosDoSubmenu('Relacionamento', RELACIONAMENTO_CHILDREN)).toEqual([
+      'Demandas',
+      'Municípios',
+      'Relatório mensal',
+      'Categorias',
+    ]);
+    expect(screen.getByRole('link', { name: 'Municípios' })).toHaveAttribute('href', '/relacionamento/municipios');
     expect(screen.getByRole('link', { name: 'Demandas' })).toHaveAttribute('href', '/relacionamento/demandas');
+    expect(screen.getByRole('link', { name: 'Relatório mensal' })).toHaveAttribute('href', '/relacionamento/relatorio');
     expect(screen.getByRole('link', { name: 'Categorias' })).toHaveAttribute('href', '/relacionamento/categorias');
   });
 
-  test('quem só lê vê só Demandas', () => {
+  test('quem só lê vê Demandas, Municípios e Relatório mensal, sem Categorias', () => {
     renderSidebar(['access_demandas_municipio']);
-    expect(filhosDoSubmenu('Relacionamento', RELACIONAMENTO_CHILDREN)).toEqual(['Demandas']);
+    expect(filhosDoSubmenu('Relacionamento', RELACIONAMENTO_CHILDREN)).toEqual([
+      'Demandas',
+      'Municípios',
+      'Relatório mensal',
+    ]);
+  });
+
+  test('em /relacionamento/municipios/10 o item Municípios fica selecionado (o destaque não cai em Início)', () => {
+    render(
+      <MemoryRouter initialEntries={['/relacionamento/municipios/10']}>
+        <ComAcesso policies={['access_demandas_municipio']}>
+          <AppSidebar {...SIDEBAR_PROPS} />
+        </ComAcesso>
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('link', { name: 'Municípios' }).closest('li')?.className).toContain('ant-menu-item-selected');
+    expect(screen.getByRole('link', { name: 'Página Inicial' }).closest('li')?.className).not.toContain(
+      'ant-menu-item-selected',
+    );
   });
 
   test('sem a policy → Relacionamento escondido', () => {
@@ -550,6 +575,19 @@ describe('AppSidebar — Relacionamento (16/12/2026)', () => {
     );
     const link = screen.getByRole('link', { name: 'Demandas' });
     expect(link.closest('li')?.className).toContain('ant-menu-item-selected');
+  });
+
+  test('em /relacionamento/relatorio o item Relatório mensal fica selecionado, e não o Demandas', () => {
+    render(
+      <MemoryRouter initialEntries={['/relacionamento/relatorio']}>
+        <ComAcesso policies={['access_demandas_municipio']}>
+          <AppSidebar {...SIDEBAR_PROPS} />
+        </ComAcesso>
+      </MemoryRouter>,
+    );
+    const relatorio = screen.getByRole('link', { name: 'Relatório mensal' });
+    expect(relatorio.closest('li')?.className).toContain('ant-menu-item-selected');
+    expect(screen.getByRole('link', { name: 'Demandas' }).closest('li')?.className).not.toContain('ant-menu-item-selected');
   });
 });
 
@@ -756,6 +794,7 @@ const CASOS_DE_PARIDADE: readonly { ator: string; policies: readonly string[] }[
   { ator: 'EQUIPE no Relacionamento', policies: ['access_demandas_municipio', 'manage_demandas_municipio'] },
   { ator: 'Só as pendências de compras', policies: ['view_compras_pendencias'] },
   { ator: 'Só publicar na agenda', policies: ['publish_setor_solicitacao'] },
+  { ator: 'Só criar evento sem projeto', policies: ['create_solicitation_without_project'] },
 ];
 
 describe('AppSidebar — paridade com resumoDoMenu (tela de Usuários)', () => {

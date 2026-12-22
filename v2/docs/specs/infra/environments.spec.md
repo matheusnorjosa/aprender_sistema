@@ -163,7 +163,7 @@ PostgreSQL externo da VM02; Redis é local na stack. Backend em `:28000`, fronte
   [`v2/infra/Makefile`](../../../infra/Makefile) batem em `/api/readyz/`.
 - **Config validation:** `check-env-dev` / `check-env-staging` / `check-env-prod` / `check-env-prod-like`
   rodam `docker compose config` para falhar cedo em compose inválido.
-- O smoke (8 checks) roda no build do merge, antes do push das imagens; falhou, a tag não nasce (ver
+- O smoke (9 checks) roda no build do merge, antes do push das imagens; falhou, a tag não nasce (ver
   [ci.spec](./ci.spec.md) e [deploy.spec](./deploy.spec.md)).
 
 ## Pontos de atenção / dívidas conhecidas

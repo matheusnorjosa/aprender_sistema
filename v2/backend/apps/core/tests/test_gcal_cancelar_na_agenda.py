@@ -1,12 +1,12 @@
 """CON-08 B — "Cancelar evento" de formação: o título no Google ganha "(CANCELADO) " e a linha nunca mais vai ao Google.
 
 Desenho aprovado em 23/11/2026 (relatório `con08b_desenho_2026-11-23.md`, com as decisões do dono: o botão fica ao
-lado do "Tirar só do Google"; o Excluir de evento de formação no Google marca e apaga a linha; sem e-mail aos
-convidados). O que se prova aqui:
+lado do "Tirar só do Google"; o Excluir de evento de formação no Google marca e apaga a linha). O "sem e-mail aos
+convidados" de 23/11 caiu em 16/12/2026: o cancelamento avisa como o resto, pelo GCAL_SEND_UPDATES. O que se prova aqui:
 
 - o pedido grava a marca `cancelado_na_agenda` sob a trava, já no PENDING, e só aceita evento de formação;
 - nenhum caminho que publica, reenvia, reaplica ou tira do Google age sobre a linha marcada;
-- o serviço só troca o título (PATCH de `summary`, `sendUpdates="none"`), põe o marcador uma vez, nunca traz de
+- o serviço só troca o título (PATCH de `summary`, `sendUpdates` do GCAL_SEND_UPDATES), põe o marcador uma vez, nunca traz de
   volta evento apagado e nunca esquece onde o evento está;
 - a tarefa volta a linha a PUBLISHED, registra o desfecho e, na falha, marca ERROR sem enfileirar nova tentativa;
 - o Excluir de evento de formação no Google marca o título e só então apaga a linha.
@@ -568,7 +568,7 @@ def _servico(chamadas: list[dict[str, Any]]) -> Any:
     return _Servico()
 
 
-def test_patch_titulo_oauth_manda_so_summary(settings):
+def test_patch_titulo_oauth_manda_so_summary_e_avisa_como_a_chave(settings):
     from apps.core.services.gcal_oauth_client import OAuthCalendarClient
 
     settings.GCAL_SEND_UPDATES = "all"
@@ -584,12 +584,12 @@ def test_patch_titulo_oauth_manda_so_summary(settings):
             "calendarId": "org@group.calendar.google.com",
             "eventId": "evt1",
             "body": {"summary": "(CANCELADO) t"},
-            "sendUpdates": "none",
+            "sendUpdates": "all",
         }
     ]
 
 
-def test_patch_titulo_service_account_manda_so_summary(settings):
+def test_patch_titulo_service_account_manda_so_summary_e_avisa_como_a_chave(settings):
     from apps.core.services.gcal_google_client import GoogleCalendarClient
 
     settings.GCAL_SEND_UPDATES = "all"
@@ -600,7 +600,7 @@ def test_patch_titulo_service_account_manda_so_summary(settings):
     cliente.patch_titulo("cal", "evt1", "(CANCELADO) t")
 
     assert chamadas == [
-        {"calendarId": "cal", "eventId": "evt1", "body": {"summary": "(CANCELADO) t"}, "sendUpdates": "none"}
+        {"calendarId": "cal", "eventId": "evt1", "body": {"summary": "(CANCELADO) t"}, "sendUpdates": "all"}
     ]
 
 

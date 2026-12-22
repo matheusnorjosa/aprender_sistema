@@ -69,8 +69,7 @@ GET /api/availability/monthly?year=2026&month=1&role=FORMADOR&gerencia_id=2&sect
       "name": "João Silva",
       "email": "joao@example.com",
       "ch_month": 40.5,
-      "ch_year": 320.0,
-      "position_month": 1
+      "ch_year": 320.0
     }
   ],
   "cells": [["E", "", "2", ...], ...],
@@ -98,8 +97,8 @@ na grade, porque podem ser pessoais.
 `SUPERINTENDENCIA`, o evento **pendente** de aprovação do fluxo SUPER (não o `NAO_SUPER` sem compra, nem o
 reprovado) de quem está na lista marca o dia à parte: `pendentes` é a lista das células `"linha:coluna"` com
 pendente, a legenda ganha a chave `"pendente": "Pendente de aprovação"` e o detalhe da célula lista o evento,
-logo depois dos aprovados, com `"pendente": true`. O **código do dia não muda** e a CH, a posição no mês e o
-choque também não: a pendente não conta horas (`horas_formacao` lê só o aprovado), não entra no ranking e não vira
+logo depois dos aprovados, com `"pendente": true`. O **código do dia não muda** e a CH e o
+choque também não: a pendente não conta horas (`horas_formacao` lê só o aprovado) e não vira
 `2`, `X` ou `D1`. O dia só com pendente fica com código vazio, mas com detalhe. Em qualquer outra gerência, e sem
 `gerencia_id`, `pendentes` vem vazia e a legenda não tem a chave. A tela mostra a bolinha cinza junto do código (ou
 sozinha), com o texto "Pendente de aprovação" no nome acessível e no título do botão, na legenda e no detalhe.
@@ -160,6 +159,13 @@ aplicado em `get_queryset`, invariante travado por `test_availability_privileged
 `user_can_delegate_availability_block` (`apps/core/rbac/policies.py`) permite que
 superuser, o Controle (`operate_preagenda`) e o DAT (`manage_admin_registries`) criem bloqueio **em nome de** um Formador
 e editem ou apaguem bloqueio alheio (`AvailabilityBlockViewSet._assert_can_mutate`).
+Desde a decisão do Projeto, 17/12/2026, a GERENTE e a COORDENADORA vigentes também, e desde 21/12/2026 o APOIO e o
+coordenador como alvo: só para quem tem vínculo FORMADOR ou COORDENADOR vigente e conta ativa numa gerência onde elas
+têm um desses papéis (Equipe não; pessoa de outra gerência, GERENTE e APOIO puros e conta desativada são recusados).
+Quem tem dois papéis na mesma gerência (por exemplo COORDENADOR e também FORMADOR) entra no alcance de qualquer
+gerente, coordenadora ou apoio dali, a colega inclusive. Na tela de Bloqueios, quem delega vê os campos "Formador" e
+"Coordenador" (`GET /api/availability-blocks/alvos/?papel=`); em branco nos dois vale a própria agenda. O bloqueio do
+coordenador só pesa num evento quando ele o acompanha.
 Cada operação registra `AuditLog`: `DELEGATE_BLOCK_CREATE`, `DELEGATE_BLOCK_UPDATE` ou `DELEGATE_BLOCK_DELETE`.
 
 ⚠️ O **import** de bloqueios (rota só do superusuário, `SuperuserOnly` em
@@ -209,7 +215,7 @@ A grade mensal é cacheada no Redis por 5 minutos + jitter de até 30 s
 Chave real (`chave_cache_grade` em `views_availability_monthly.py`, a SSOT):
 
 ```
-monthly:v12:{monthly_ver}:{sha256 do JSON [year, month, role, cache_scope, setor, busca, teto]}
+monthly:v13:{monthly_ver}:{sha256 do JSON [year, month, role, cache_scope, setor, busca, teto]}
 ```
 
 - `v8` (F8, scan de 16/10/2026): os parâmetros entram num JSON e a chave usa o hash dele. O setor
@@ -227,6 +233,8 @@ monthly:v12:{monthly_ver}:{sha256 do JSON [year, month, role, cache_scope, setor
   cache não tinha a marca. A chave já separa a Superintendência das outras gerências (`cache_scope`
   `gerencia:{id}`), e toda mudança de status do evento (criar, aprovar, reprovar, reenviar, excluir) passa pelo
   `save`/`delete` da Solicitacao, que sobe a versão global: a marca aparece e some na consulta seguinte.
+- `v13` (21/12/2026): a pessoa deixou de trazer `position_month`. O produto não trabalha com ranking de
+  pessoas; a grade antiga do cache ainda levava o campo.
 
 - `teto` = o teto de horas por evento vigente (`parametros_disponibilidade()`); salvar um teto
   novo em Configurações vale na consulta seguinte. `v6` entrou em 05/10/2026 com a CH com teto;

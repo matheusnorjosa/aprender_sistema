@@ -1,0 +1,130 @@
+/**
+ * Histórico do município (18/12/2026, decisão de Matheus): demandas, compras, formações e eventos num lugar só,
+ * para quem já lê as demandas (`access_demandas_municipio`). Só leitura; as demandas abrem o detalhe de sempre.
+ */
+import { useCallback, useRef, useState, type JSX } from 'react';
+import dayjs from 'dayjs';
+import { Card, Skeleton, Tag, Typography } from 'antd';
+import { useParams } from 'react-router';
+
+import { getHistoricoMunicipio, type Demanda, type HistoricoMunicipio } from '../../api/relacionamento';
+import { FalhaAoCarregar } from '../../components/FalhaAoCarregar';
+import { useAcesso } from '../../contexts/AcessoContext';
+import { formatFortaleza } from '../../utils/datetime';
+import { AbasDoMunicipio } from './abasDoMunicipio';
+import { hojeFortaleza, notaDasRealizadas, useCarga } from './comum';
+import DetalheDemanda from './DetalheDemanda';
+import { BotaoLink, Cabecalho } from './pecas';
+
+const { Text } = Typography;
+
+/** O último evento que já começou (a lista vem do mais novo para o mais antigo, e inclui os que ainda vão acontecer). */
+function ultimoEvento(historico: HistoricoMunicipio) {
+  const agora = dayjs();
+  return historico.eventos.find((e) => !dayjs(e.inicio).isAfter(agora));
+}
+
+function Indicadores({ historico }: { historico: HistoricoMunicipio }): JSX.Element {
+  const emAberto = historico.demandas.filter((d) => d.situacao !== 'CONCLUIDA').length;
+  const anosComCompra = historico.compras_por_ano.filter((a) => a.ano !== null).length;
+  const anoAtual = Number(hojeFortaleza().slice(0, 4));
+  const formacoes = historico.formacoes_por_ano.find((a) => a.ano === anoAtual);
+  const evento = ultimoEvento(historico);
+  const cartoes: ReadonlyArray<{ rotulo: string; valor: string; nota: string }> = [
+    { rotulo: 'Demandas em aberto', valor: String(emAberto), nota: `de ${historico.demandas.length} no total` },
+    { rotulo: 'Anos com compra', valor: String(anosComCompra), nota: historico.compras.length === 1 ? '1 item comprado' : `${historico.compras.length} itens comprados` },
+    {
+      rotulo: `Formações em ${anoAtual}`,
+      valor: String(formacoes?.previstas ?? 0),
+      nota: `com data marcada${notaDasRealizadas(formacoes?.realizadas ?? 0)}`,
+    },
+    {
+      rotulo: 'Último evento',
+      valor: evento ? formatFortaleza(evento.inicio, 'DD/MM/YYYY') : '—',
+      nota: evento ? evento.titulo : 'nenhum evento aprovado até hoje',
+    },
+  ];
+  return (
+    <ul aria-label="Resumo do município" className="m-0 mb-4 grid list-none grid-cols-2 gap-3 p-0 lg:grid-cols-4">
+      {cartoes.map((c) => (
+        <li key={c.rotulo}>
+          <Card size="small" className="h-full">
+            <div>{c.rotulo}</div>
+            <div className="text-2xl font-semibold tabular-nums">{c.valor}</div>
+            <Text type="secondary" className="break-words">
+              {c.nota}
+            </Text>
+          </Card>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export default function MunicipioPage(): JSX.Element {
+  const { id } = useParams<{ id: string }>();
+  const { caps } = useAcesso();
+  const [selecionada, setSelecionada] = useState<Demanda | null>(null);
+  const [detalheAberto, setDetalheAberto] = useState(false);
+  const titulo = useRef({ focus: () => document.getElementById('municipio-titulo')?.focus() });
+
+  const buscar = useCallback(() => getHistoricoMunicipio(Number(id)), [id]);
+  const carga = useCarga<HistoricoMunicipio | null>(buscar, null);
+  // Trocou de município e a resposta ainda não chegou: o histórico do outro não fica sob o nome novo.
+  const historico = carga.dados?.municipio.id === Number(id) ? carga.dados : null;
+
+  const abrir = (demanda: Demanda): void => {
+    setSelecionada({ ...demanda }); // objeto novo a cada abertura: o detalhe busca de novo
+    setDetalheAberto(true);
+  };
+
+  const { municipio } = historico ?? {};
+  return (
+    <section
+      className="p-3 sm:p-6 bg-gray-100"
+      style={{ minHeight: 'calc(100vh - 64px)' }}
+      aria-labelledby="municipio-titulo"
+    >
+      <Card>
+        <Cabecalho
+          id="municipio-titulo"
+          titulo={municipio ? `${municipio.nome} · ${municipio.uf}` : 'Município'}
+          subtitulo="Demandas, compras, formações e eventos deste município, num lugar só."
+        >
+          {municipio && !municipio.ativo && <Tag className="m-0 self-center">Município inativo</Tag>}
+          <BotaoLink para="/relacionamento/municipios" size="large">
+            Outro município
+          </BotaoLink>
+        </Cabecalho>
+
+        {carga.erro ? (
+          <FalhaAoCarregar
+            oque="o histórico do município"
+            erro={carga.erro}
+            onTentarDeNovo={carga.recarregar}
+            campo={titulo}
+          />
+        ) : historico ? (
+          <>
+            <Indicadores historico={historico} />
+            <AbasDoMunicipio key={historico.municipio.id} historico={historico} onAbrir={abrir} />
+          </>
+        ) : (
+          <div role="status">
+            <Skeleton active paragraph={{ rows: 8 }} />
+            <span className="sr-only">Carregando o histórico do município…</span>
+          </div>
+        )}
+      </Card>
+
+      <DetalheDemanda
+        demanda={selecionada}
+        aberto={detalheAberto}
+        podeEscrever={caps.canManageDemandasMunicipio}
+        mostrarMunicipio={false}
+        onFechar={() => setDetalheAberto(false)}
+        onMudou={() => void carga.recarregar()}
+      />
+    </section>
+  );
+}

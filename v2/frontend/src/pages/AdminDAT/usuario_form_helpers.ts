@@ -13,7 +13,6 @@
  * Esta lógica é extraída em função pura para ser testável sem render do form.
  */
 
-import type { FormInstance } from 'antd';
 import { computeCapabilities } from '../../hooks/useCapabilities';
 import type { ID } from '../../types';
 
@@ -215,33 +214,8 @@ export function funcoesProntasParaSalvar(opts: {
   return opts.hidratouComFuncoes || opts.funcoesTocadas;
 }
 
-/**
- * #2071: texto do erro de API para o usuário. A validação do backend chega como
- * `{detail: "Erro de validação.", errors: {campo: [...]}}`; o motivo está em `errors`.
- */
-export function mensagemDoErro(error: unknown): string {
-  const err = error as Error & { response?: { data?: { errors?: Record<string, unknown> } } };
-  const errors = err.response?.data?.errors;
-  if (errors && typeof errors === 'object') {
-    const textos = Object.values(errors).flatMap((v) => (Array.isArray(v) ? v.map(String) : [String(v)]));
-    if (textos.length > 0) return textos.join(' ');
-  }
-  return err.message;
-}
-
-/**
- * C2: os erros de validação do backend (`errors: {campo: [...]}`) no formato do `form.setFields`,
- * para a mensagem aparecer no campo a corrigir (ex.: código repetido), e não só num toast.
- */
-export function errosDosCampos<Valores>(error: unknown): Parameters<FormInstance<Valores>['setFields']>[0] {
-  const errors = (error as { response?: { data?: { errors?: unknown } } }).response?.data?.errors;
-  if (!errors || typeof errors !== 'object') return [];
-  // O nome vem do backend: um campo que o formulário não tem só não aparece.
-  return Object.entries(errors).map(([name, v]) => ({
-    name: name as Parameters<FormInstance<Valores>['setFields']>[0][number]['name'],
-    errors: Array.isArray(v) ? v.map(String) : [String(v)],
-  }));
-}
+// Moveram para utils/errors.ts; o re-export mantém quem importa daqui.
+export { errosDosCampos, mensagemDoErro } from '../../utils/errors';
 
 /** E-mail de reserva `<cpf>@placeholder.local` da conta importada sem e-mail (D15); espelha `pii.email_de_reserva`. */
 function emailDeReserva(email: string): boolean {
@@ -282,7 +256,7 @@ export function resumoDoMenu(policies: readonly string[]): { itens: string[]; fr
   if (caps.canAccessDemandasMunicipio) itens.push('Relacionamento');
   if (caps.canManageAdminRegistries) itens.push('DAT');
   if (caps.canAccessMonthlyAvailability) itens.push('Grade Mensal');
-  if (caps.canCreateSolicitation) itens.push('Solicitações');
+  if (caps.canCreateSolicitation || caps.canCreateSolicitationWithoutProject) itens.push('Solicitações');
   if (caps.canPublishSetorSolicitacao) itens.push('Publicar na agenda');
   const basico = itens.join('|');
   const frase =

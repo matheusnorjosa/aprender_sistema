@@ -146,12 +146,12 @@ Cookie: sessionid=<session_id>
 | Método | Endpoint | Status | Descrição | Permissão |
 |--------|----------|--------|-----------|-----------|
 | GET | `/api/solicitacoes/` | ![Stable](https://img.shields.io/badge/-stable-green) | Listar solicitações (paginado, queryset com escopo) | IsAuthenticated |
-| POST | `/api/solicitacoes/` | ![Stable](https://img.shields.io/badge/-stable-green) | Criar nova solicitação (`projeto` e `municipio` obrigatórios: ausente ou `null` → 400 no campo; `null` no PATCH/PUT também). `projeto_2` e `projeto_3` opcionais e nulos (vale também no PUT, no PATCH e em cada item do `lote`; PATCH sem a chave não mexe na vaga). Desde o VIR-17 F (02/12/2026), quando o conjunto muda, só os combos da lista passam, no máximo dois: o par fora da lista dá 400 em `projeto_2`, e o 3º preenchido, 400 em `projeto_3`. Regra do grupo, combos e reaprovação nos adendos da PA-04 em `specs/domain/politica-aprovacao.spec.md` | `HasPerm("create_solicitation")` |
+| POST | `/api/solicitacoes/` | ![Stable](https://img.shields.io/badge/-stable-green) | Criar nova solicitação (`municipio` sempre obrigatório; `projeto` obrigatório quando o tipo de evento leva projeto: ausente ou `null` → 400 no campo, `null` no PATCH/PUT também. No tipo que não leva projeto (`exige_projeto=false`, evento sem projeto de 17/12/2026) `projeto`, `projeto_2` e `projeto_3` ficam de fora e o setor vai em `gerencia`). `projeto_2` e `projeto_3` opcionais e nulos (vale também no PUT, no PATCH e em cada item do `lote`; PATCH sem a chave não mexe na vaga). Desde o VIR-17 F (02/12/2026), quando o conjunto muda, só os combos da lista passam, no máximo dois: o par fora da lista dá 400 em `projeto_2`, e o 3º preenchido, 400 em `projeto_3`. Regra do grupo, combos e reaprovação nos adendos da PA-04 em `specs/domain/politica-aprovacao.spec.md` | `HasPerm("create_solicitation") \| HasPerm("create_solicitation_without_project")`; o serializer exige a capacidade do **tipo** de cada evento (403 sem ela) |
 | GET | `/api/solicitacoes/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Detalhes de uma solicitação (inclui, só leitura, `historico_marcado`, `historico_marcado_em` e `historico_marcado_motivo`: evento até 31/12/2026 marcado como histórico, VIR-17 D; também na lista, fora de Meus Eventos e do CSV do Google) | IsAuthenticated |
 | PUT | `/api/solicitacoes/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Atualizar solicitação completa | `IsOwnerOrPrivileged` |
 | PATCH | `/api/solicitacoes/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Atualizar parcialmente | `IsOwnerOrPrivileged` |
 | DELETE | `/api/solicitacoes/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Excluir solicitação (204; 200 com `aviso` quando o evento já cancelado na agenda não foi achado no Google, ou quando o evento de formação já não estava no Google e nada foi marcado) | `PodeExcluirSolicitacao` |
-| POST | `/api/solicitacoes/lote/` | ![Stable](https://img.shields.io/badge/-stable-green) | Criar de 1 a 10 eventos numa transação (tudo ou nada). Corpo `{"eventos": [<payload do POST de 1 evento>, ...]}`; 201 `{"eventos": [{"indice", "id", "status"}]}`; 400 `lote_invalido` com `errors.itens[]` = `{indice, code, detail, errors? \| blocked_participants? \| alertas?}`; `confirmar_alertas: [chave]` (uma lista para o lote) confirma o choque de horário que só avisa | `create_solicitation` |
+| POST | `/api/solicitacoes/lote/` | ![Stable](https://img.shields.io/badge/-stable-green) | Criar de 1 a 10 eventos numa transação (tudo ou nada). Corpo `{"eventos": [<payload do POST de 1 evento>, ...]}`; 201 `{"eventos": [{"indice", "id", "status"}]}`; 400 `lote_invalido` com `errors.itens[]` = `{indice, code, detail, errors? \| blocked_participants? \| alertas?}`; `confirmar_alertas: [chave]` (uma lista para o lote) confirma o choque de horário que só avisa | o mesmo do `POST` de 1 evento: `create_solicitation` ou `create_solicitation_without_project`, conferida por tipo |
 | GET | `/api/solicitacoes/eventos-anteriores/` | ![Stable](https://img.shields.io/badge/-stable-green) | "Carregar de um evento que já aconteceu" (Nova Solicitação). Query `municipio_id` e `projeto_id` obrigatórios (ausente ou inválido → 400), `projeto_2_id` opcional (a outra metade do combo). Só leitura: até 30 eventos aprovados e já realizados daquele município e projeto, do mais novo para o mais antigo, `{eventos: [{id, inicio, encontro, tipo_evento, segmento, local, is_online, projetos, historico, formadores, coordenadores, quantidade_formadores, quantidade_coordenadores, fora: [{papel, motivo, nome?}]}], tem_mais}` (o Nº da formação não é sugerido: a pessoa digita). Projeto fora do que a pessoa pode criar → 200 com a lista vazia. Nunca leva login, CPF nem e-mail. Regras em `specs/backend/solicitacao-approval.spec.md` | `create_solicitation` |
 | POST | `/api/solicitacoes/validate/` | ![Stable](https://img.shields.io/badge/-stable-green) | Validar payload antes de criar | `create_solicitation` ou `manage_admin_registries` |
 
@@ -167,6 +167,22 @@ vínculo de GERENTE dela (fora: 403), e só cria ou move para projeto desse alca
 `PodeExcluirSolicitacao` (só o `DELETE`) é o `IsOwnerOrPrivileged` e mais: quem tem `operate_preagenda`
 (Controle e DAT) exclui qualquer uma (desde 14/12/2026), e a Apoio de Coordenação exclui o evento de outra
 pessoa que já está no Google, na gerência dela. As recusas do `perform_destroy` valem para todos.
+
+> **Evento sem projeto (17/12/2026)**: o `POST` (e o `lote`) aceita `create_solicitation` **ou**
+> `create_solicitation_without_project`, e o serializer exige a capacidade do **tipo** de cada evento. Tipo com
+> `exige_projeto=false` (item de `/api/lookup/tipos-evento/`; formação nunca) vai sem `projeto`, `projeto_2` e
+> `projeto_3`, com `gerencia` (id do setor; só vale um setor onde a **função** da pessoa tem a capacidade: com um só,
+> ele vale sozinho; com vários, a escolha é obrigatória; setor onde ela tem vínculo e a função não tem a capacidade é
+> 403, e setor sem vínculo é 400) e nasce `aprovado`, do setor de quem criou, só com quem criou. O superusuário
+> escolhe qualquer setor ativo. `GET /api/solicitacoes/?flow=SEM_PROJETO` é a 3ª lista da Pré-agenda. O JSON do
+> evento ganha `gerencia`, `gerencia_nome`, `sem_projeto` e `tipo_evento_exige_projeto`; `GET /api/me/` ganha
+> `lotacoes` (os setores onde a pessoa cria evento sem projeto, o que a tela oferece como escolha). **Quem publica**:
+> Controle e DAT (`use_gcal`), a Apoio do setor do evento e **quem criou o evento** (decisão do Projeto, só para este
+> evento; autoria mais a capacidade, não `publish_setor_solicitacao`): as 5 ações da agenda e os 4 endpoints OAuth da
+> própria credencial aceitam a capacidade na porta, e a guarda de objeto (`can_publish_solicitacao`) limita ao evento
+> sem projeto dela. Quem publicou também o exclui (D25). **Quem edita**: quem criou, a gestora (GERENTE) do setor, o
+> DAT e o superusuário (o Controle não edita, só exclui); o evento no Google se edita com os limites de `gcal.spec.md` («Editar evento que está no Google»), e a mudança vai para a agenda no reenvio. Ver
+> [`evento-sem-projeto.spec.md`](./specs/backend/evento-sem-projeto.spec.md).
 
 > **PA-01 / fluxo**: o status inicial **não é sempre `pendente`**. `perform_create`
 > delega a `resolve_initial_status(projeto=..., sem_compra=...)` (`services/solicitacao_create.py`): se o
@@ -237,11 +253,12 @@ Superintendência por vínculo, solicitação que não é do fluxo SUPER da Supe
 ```
 ?mine=true                       # só as próprias: criadas e, com a cap de edição, de que é o responsável onde coordena
 ?publishable=true                # só o que o usuário pode publicar no Google Agenda (#1656); use com status=aprovado
+?atualizacao_pendente=true       # no Google com edição ainda não enviada para lá (ver specs/backend/gcal.spec.md)
 ?status=pendente|aprovado|reprovado
 ?status=pending|approved|rejected # aliases em inglês (mapeados)
-?flow=SUPER|NAO_SUPER            # fluxo do projeto
-?sector=Vidas                    # projeto.gerencia.nome_setor (iexact) — legado, ainda aceito
-?gerencia_id=4                   # projeto.gerencia_id (PR A; o mesmo do /gcal/status-summary/); não numérico é ignorado
+?flow=SUPER|NAO_SUPER|SEM_PROJETO # fluxo do projeto; SEM_PROJETO é o evento sem projeto (`gerencia` preenchida), 3ª lista da Pré-agenda; aceita vários, separados por vírgula
+?sector=Vidas                    # setor do evento: projeto.gerencia.nome_setor ou, no evento sem projeto, gerencia.nome_setor (iexact) — legado, ainda aceito
+?gerencia_id=4                   # setor do evento: projeto.gerencia_id ou, no evento sem projeto, gerencia_id (PR A; o mesmo do /gcal/status-summary/); não numérico é ignorado
 ?date_from=2026-01-01            # inicio__date__gte
 ?date_to=2026-12-31              # inicio__date__lte
 ?q=texto                         # municipio/projeto/tipo_evento/observacoes/usuário
@@ -265,8 +282,8 @@ desconhecido cai no default `-inicio`).
 
 | Método | Endpoint | Status | Descrição | Permissão |
 |--------|----------|--------|-----------|-----------|
-| GET | `/api/availability/check/` | ![Stable](https://img.shields.io/badge/-stable-green) | Verificar conflitos (individual) | `view_all_availability` OU `create_solicitation` OU `approve_solicitation` |
-| POST | `/api/availability/check-many/` | ![Stable](https://img.shields.io/badge/-stable-green) | Verificar conflitos em lote | idem acima |
+| GET | `/api/availability/check/` | ![Stable](https://img.shields.io/badge/-stable-green) | Verificar conflitos (individual) | `view_all_availability` OU `create_solicitation` OU `approve_solicitation` OU `create_solicitation_without_project` (esta só consulta a **própria** agenda) |
+| POST | `/api/availability/check-many/` | ![Stable](https://img.shields.io/badge/-stable-green) | Verificar conflitos em lote | idem acima (a capacidade de evento sem projeto, só com a própria pessoa em `usuarios_ids`) |
 | GET | `/api/availability/monthly/` | ![Stable](https://img.shields.io/badge/-stable-green) | Grade mensal de disponibilidade | `IsAuthenticated` + (`CanViewAllAvailability` \| `HasSectorAccess`) |
 
 Gates: `AvailabilityCheckView` e `AvailabilityCheckManyView` (`views_availability.py`); `MonthlyAvailabilityView` (`views_availability_monthly.py`).
@@ -370,20 +387,48 @@ A rota é `/api/availability-blocks/` (registrada no router como
 | GET | `/api/availability-blocks/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Detalhe do bloqueio | IsAuthenticated |
 | PUT/PATCH | `/api/availability-blocks/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Atualizar bloqueio (próprio; de terceiro só com delegação) | IsAuthenticated |
 | DELETE | `/api/availability-blocks/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Remover bloqueio (próprio; de terceiro só com delegação) | IsAuthenticated |
+| GET | `/api/availability-blocks/alvos/` | ![Stable](https://img.shields.io/badge/-stable-green) | Quem o usuário pode bloquear além de si, do papel pedido em `?papel=FORMADOR` (padrão) ou `?papel=COORDENADOR` (`[{id, first_name, last_name}]`, sem e-mail; vazio para quem não delega ou para outro valor de `papel`) | IsAuthenticated |
 
 É um `ModelViewSet` completo com `permission_classes = [IsAuthenticated]`
 (`AvailabilityBlockViewSet`, `views_availability.py`). A restrição real é de **dado**, no
 `get_queryset`: privilegiados veem todos; quem tem papel G/C/A vigente em gerência ativa vê
 os bloqueios das pessoas dessa gerência; os demais (inclusive a formadora), só os próprios
 (`AvailabilityBlockViewSet.get_queryset`, `views_availability.py`). Em PUT/PATCH/DELETE o
-queryset de quem não é privilegiado é só o dos próprios bloqueios.
+queryset de quem não é privilegiado é o dos próprios bloqueios mais os dos formadores e coordenadores
+das gerências onde é GERENTE, COORDENADOR ou APOIO vigente (resto: 404). `?usuario_id=N` só estreita a lista
+(nunca alarga o alcance; valor que não é número dá lista vazia). Cada bloqueio traz `usuario_nome`
+(de quem é) e `created_by_nome` (quem criou; `""` no registro antigo), nunca o login.
 
 Delegação: enviar `usuario_id` diferente do próprio no POST exige
-`user_can_delegate_availability_block` e o alvo precisa ser Formador ativo —
+`user_can_delegate_availability_block(usuario, alvo)` e o alvo precisa ser Formador ou Coordenador ativo —
 caso contrário 403/400 (`AvailabilityBlockViewSet.perform_create`, `views_availability.py`).
+Quem pode (decisões do Projeto, 17/12 e 21/12/2026): superusuário, Controle e DAT, para qualquer formador ou
+coordenador; GERENTE, COORDENADOR e APOIO vigentes, só para quem tem vínculo FORMADOR ou COORDENADOR vigente e conta
+ativa numa gerência onde têm um desses papéis. Equipe não. Id inexistente, pessoa de outra gerência, quem não tem
+papel-alvo (GERENTE e APOIO puros) e conta desativada dão o mesmo 403 (sem oráculo de existência); editar ou apagar
+o bloqueio deles dá 404. Quem tem dois papéis na mesma gerência (por exemplo COORDENADOR e também FORMADOR) entra no
+alcance de qualquer gerente, coordenadora ou apoio dali, a colega inclusive.
 Editar ou apagar bloqueio de terceiro exige o mesmo gate (`_assert_can_mutate`) e grava
-`AuditLog` `DELEGATE_BLOCK_UPDATE` / `DELEGATE_BLOCK_DELETE` (`perform_update` / `perform_destroy`).
+`AuditLog` `DELEGATE_BLOCK_UPDATE` / `DELEGATE_BLOCK_DELETE` (`perform_update` / `perform_destroy`);
+os três registros levam as mesmas chaves: `delegated: true`, quem fez (`usuario`, `delegate_user_id`) e em nome de quem (`target_user_id`; `target_formador_id` é o nome histórico do criar, mantido como alias, e vale para o coordenador), `block_id`, `inicio` e `fim` (fuso de Fortaleza, mesmo formato), sem o motivo; o de edição traz também `antes` (`inicio` e `fim` anteriores).
+`GET /api/availability-blocks/alvos/?papel=` lista exatamente quem o POST aceita (formadores ou coordenadores ativos e vigentes).
 SSOT: [availability.spec.md](specs/backend/availability.spec.md).
+
+### Deslocamento em nome de outra pessoa (21/12/2026)
+
+`POST /api/deslocamentos/` com `usuario` de outra pessoa, e PUT/PATCH/DELETE do registro dela, exigem
+`user_can_delegate_deslocamento`: superusuário, Controle e DAT para qualquer pessoa; GERENTE, COORDENADOR e APOIO vigentes
+só para quem tem vínculo FORMADOR ou COORDENADOR vigente e conta ativa numa gerência onde têm um desses papéis. Id
+inexistente, outra gerência, vínculo fora de vigência, conta desativada e papel errado dão o mesmo 403.
+`GET /api/deslocamentos/alvos/?papel=formador|coordenador` lista quem o POST aceita (sem o próprio usuário).
+O `AuditLog` `CREATE_DESLOCAMENTO` / `UPDATE_DESLOCAMENTO` / `DELETE_DESLOCAMENTO` leva as mesmas chaves nos três:
+`deslocamento_id`, `usuario_id` (nome histórico) e `target_user_id` (a pessoa do registro; na edição, depois de salvar),
+`origem`, `destino`, `start_date`, `end_date`, `meio_transporte`, `delegated`, `ip_address`, `user_agent` (quem agiu é o
+`usuario` do registro). A edição acrescenta `changed_fields`, `prev_values` e `new_values`; passar o registro a outra
+pessoa entra como `usuario` (o id de antes e o de depois), sozinha ou junto de outro campo. Criar e apagar levam também
+`observacao` (o texto digitado, como sempre foi); a edição o leva só no diff, quando muda. De pessoa só o id: sem nome,
+e-mail, login nem CPF.
+SSOT: [deslocamento.spec.md](specs/backend/deslocamento.spec.md).
 
 ---
 
@@ -393,18 +438,19 @@ SSOT: [availability.spec.md](specs/backend/availability.spec.md).
 
 As transições por solicitação são **actions do `SolicitacaoViewSet`**, não rotas
 sob `/api/gcal/`. Exigem `CanUseGcal` (policy `use_gcal` =
-`operate_preagenda` OU `approve_solicitation`) **ou** `CanPublishSetorSolicitacao` — actions `preview_gcal`/`publish`/`resync_gcal`/`cancel_gcal`/`cancelar_na_agenda` do `SolicitacaoViewSet` (`views_solicitacao.py`).
+`operate_preagenda` OU `approve_solicitation`), `CanPublishSetorSolicitacao` **ou** `CanCreateSolicitationWithoutProject` (só o próprio evento sem projeto) — actions `preview_gcal`/`publish`/`resync_gcal`/`cancel_gcal`/`cancelar_na_agenda` do `SolicitacaoViewSet` (`views_solicitacao.py`).
 Com `CanPublishSetorSolicitacao` (Apoio de Coordenação) só vale evento **aprovado do próprio setor**: `Projeto.setor` do evento ∈ setores do vínculo vigente da pessoa (`can_publish_solicitacao`); fora disso, 404.
+Com `CanCreateSolicitationWithoutProject` (eventos sem projeto) a pessoa só age no evento que **ela criou**, sem projeto, de setor onde a função dela ainda tem a capacidade; fora disso, 404. O JSON do evento (e `acoes` em `/api/me/events/`) traz `pode_publicar`: o Publicar de quem lê daria certo (essa guarda, aprovado e nada que o recuse; a conexão da conta Google é do `status`).
 Em modo OAuth, publish/resync/cancel/cancelar-na-agenda recusam **antes** de marcar PENDING: 403 `google_not_connected` (sem credencial Google) e 409 `google_calendar_not_configured` (sem calendário de publicação — nem o pino `GCAL_OAUTH_CALENDAR_ID`, nem escolha na credencial; ver `GUIDE_GCAL.md`).
 Fora da prévia (`dry_run`), os quatro (publish, resync, cancel e cancelar-na-agenda) fazem o pedido com a linha travada e enfileiram a task na mesma transação (DEF-32): respondem **409** com `errors.code = linha_ocupada` quando outra operação segura a linha há mais de 10 s, e **503** `fila_indisponivel` quando a fila recusa a task. Nos dois casos nada muda e a ação pode ser repetida. Outro erro ao enfileirar (defeito de código) responde 500, também sem mudar a linha. Regra em [gcal.spec.md](specs/backend/gcal.spec.md) («Pedido de operação no Google»).
 
 | Método | Endpoint | Status | Descrição | Permissão |
 |--------|----------|--------|-----------|-----------|
-| POST | `/api/solicitacoes/{id}/preview-gcal/` | ![Stable](https://img.shields.io/badge/-stable-green) | Preview do payload (não publica) | `CanUseGcal` ou `CanPublishSetorSolicitacao` |
-| POST | `/api/solicitacoes/{id}/publish/` | ![Stable](https://img.shields.io/badge/-stable-green) | Publicar no Google Calendar (202) | `CanUseGcal` ou `CanPublishSetorSolicitacao` |
-| POST | `/api/solicitacoes/{id}/resync-gcal/` | ![Beta](https://img.shields.io/badge/-beta-yellow) | Resincronizar evento (202) | `CanUseGcal` ou `CanPublishSetorSolicitacao` |
-| POST | `/api/solicitacoes/{id}/cancel-gcal/` | ![Stable](https://img.shields.io/badge/-stable-green) | Cancelar evento no GCal (202) | `CanUseGcal` ou `CanPublishSetorSolicitacao` |
-| POST | `/api/solicitacoes/{id}/cancelar-na-agenda/` | ![Stable](https://img.shields.io/badge/-stable-green) | Evento de formação: título no Google ganha "(CANCELADO) " e a linha não se publica mais (202; CON-08; 409 `ja_cancelado_na_agenda` na linha já cancelada; 409 `cancelar_na_agenda_desligado` com a chave `CON08_CANCELAR_NA_AGENDA` desligada, o padrão) | `CanUseGcal` ou `CanPublishSetorSolicitacao` |
+| POST | `/api/solicitacoes/{id}/preview-gcal/` | ![Stable](https://img.shields.io/badge/-stable-green) | Preview do payload (não publica) | `CanUseGcal`, `CanPublishSetorSolicitacao`, `CanCreateSolicitationWithoutProject` ou `CanAccessSolicitationApprovals` |
+| POST | `/api/solicitacoes/{id}/publish/` | ![Stable](https://img.shields.io/badge/-stable-green) | Publicar no Google Calendar (202) | `CanUseGcal`, `CanPublishSetorSolicitacao` ou `CanCreateSolicitationWithoutProject` |
+| POST | `/api/solicitacoes/{id}/resync-gcal/` | ![Beta](https://img.shields.io/badge/-beta-yellow) | Resincronizar evento (202) | `CanUseGcal`, `CanPublishSetorSolicitacao` ou `CanCreateSolicitationWithoutProject` |
+| POST | `/api/solicitacoes/{id}/cancel-gcal/` | ![Stable](https://img.shields.io/badge/-stable-green) | Cancelar evento no GCal (202) | `CanUseGcal`, `CanPublishSetorSolicitacao` ou `CanCreateSolicitationWithoutProject` |
+| POST | `/api/solicitacoes/{id}/cancelar-na-agenda/` | ![Stable](https://img.shields.io/badge/-stable-green) | Evento de formação: título no Google ganha "(CANCELADO) " e a linha não se publica mais (202; CON-08; 409 `ja_cancelado_na_agenda` na linha já cancelada; 409 `cancelar_na_agenda_desligado` com a chave `CON08_CANCELAR_NA_AGENDA` desligada, o padrão) | `CanUseGcal`, `CanPublishSetorSolicitacao` ou `CanCreateSolicitationWithoutProject` |
 | POST | `/api/gcal/publish-batch/` | ![Stable](https://img.shields.io/badge/-stable-green) | Publicar múltiplas solicitações (202) | `IsAuthenticated` + `CanUseGcal` |
 
 `POST /api/gcal/publish-batch/` espera **`solicitacao_ids`** (não `ids`), máx. 500;
@@ -426,7 +472,7 @@ Todas com `permission_classes = [IsAuthenticated, CanUseGcal]`.
 
 | Método | Endpoint | Status | Descrição | Permissão |
 |--------|----------|--------|-----------|-----------|
-| GET | `/api/gcal/status-summary/` | ![Stable](https://img.shields.io/badge/-stable-green) | Resumo por `gcal_status` (só aprovados). Filtros `date_from`, `date_to`, `sector` (`projeto__nome__icontains`), `gerencia_id` (`projeto__gerencia_id`, PR A), `q`, `status` (= `gcal_status`, não o status da solicitação) | `CanUseGcal` |
+| GET | `/api/gcal/status-summary/` | ![Stable](https://img.shields.io/badge/-stable-green) | Resumo por `gcal_status` (só aprovados). Filtros `date_from`, `date_to`, `sector` (`projeto__nome__icontains`), `gerencia_id` (o setor do evento: `projeto__gerencia_id` ou, no evento sem projeto, o próprio `gerencia_id`; PR A), `q`, `status` (= `gcal_status`, não o status da solicitação) | `CanUseGcal` |
 | GET | `/api/gcal/list/` | ![Stable](https://img.shields.io/badge/-stable-green) | Lista de eventos sincronizados | `CanUseGcal` |
 | GET | `/api/gcal/drift/` | ![Beta](https://img.shields.io/badge/-beta-yellow) | Divergências entre AS e GCal | `CanUseGcal` |
 | GET | `/api/gcal/dashboard/metrics/` | ![Stable](https://img.shields.io/badge/-stable-green) | Métricas de publicação | `CanUseGcal` |
@@ -479,15 +525,16 @@ As rotas OAuth ficam sob `/api/oauth/google/` e `/api/integrations/google/` —
 
 | Método | Endpoint | Status | Descrição | Permissão |
 |--------|----------|--------|-----------|-----------|
-| GET | `/api/oauth/google/start/` | ![Stable](https://img.shields.io/badge/-stable-green) | Iniciar fluxo OAuth (redirect) | `CanUseGcal \| CanPublishSetorSolicitacao` + throttle `oauth`; sem setor vigente → redirect para `return_to?google=error&reason=no_setor_scope`; configuração OAuth quebrada → `reason=server_error` (item 38) |
-| GET | `/api/oauth/google/callback/` | ![Stable](https://img.shields.io/badge/-stable-green) | Callback do Google (redirect p/ frontend) | `CanUseGcal \| CanPublishSetorSolicitacao` |
-| GET | `/api/integrations/google/status/` | ![Stable](https://img.shields.io/badge/-stable-green) | Status da conexão OAuth + `publish_ready`/`publish_block_reason`/`reconnect_required` | `CanUseGcal \| CanPublishSetorSolicitacao` |
-| POST | `/api/integrations/google/disconnect/` | ![Stable](https://img.shields.io/badge/-stable-green) | Revogar/desconectar credenciais | `CanUseGcal \| CanPublishSetorSolicitacao` |
+| GET | `/api/oauth/google/start/` | ![Stable](https://img.shields.io/badge/-stable-green) | Iniciar fluxo OAuth (redirect) | `CanUseGcal \| CanPublishSetorSolicitacao \| CanCreateSolicitationWithoutProject` + throttle `oauth`; sem setor onde publicar → redirect para `return_to?google=error&reason=no_setor_scope`; configuração OAuth quebrada → `reason=server_error` (item 38) |
+| GET | `/api/oauth/google/callback/` | ![Stable](https://img.shields.io/badge/-stable-green) | Callback do Google (redirect p/ frontend) | `CanUseGcal \| CanPublishSetorSolicitacao \| CanCreateSolicitationWithoutProject` |
+| GET | `/api/integrations/google/status/` | ![Stable](https://img.shields.io/badge/-stable-green) | Status da conexão OAuth + `publish_ready`/`publish_block_reason`/`reconnect_required` | `CanUseGcal \| CanPublishSetorSolicitacao \| CanCreateSolicitationWithoutProject` |
+| POST | `/api/integrations/google/disconnect/` | ![Stable](https://img.shields.io/badge/-stable-green) | Revogar/desconectar credenciais | `CanUseGcal \| CanPublishSetorSolicitacao \| CanCreateSolicitationWithoutProject` |
 | GET | `/api/integrations/google/calendars/` | ![Stable](https://img.shields.io/badge/-stable-green) | Calendários da conta conectada | `CanUseGcal` |
 | POST | `/api/integrations/google/select-calendar/` | ![Stable](https://img.shields.io/badge/-stable-green) | Escolher calendário de trabalho | `CanUseGcal` |
 | GET | `/api/integrations/google/events/` | ![Stable](https://img.shields.io/badge/-stable-green) | Eventos da conta conectada | `CanUseGcal` |
 
-A Apoio de Coordenação (`CanPublishSetorSolicitacao`, #1656) conecta a própria conta, mas não escolhe
+A Apoio de Coordenação (`CanPublishSetorSolicitacao`, #1656) e quem cria evento sem projeto
+(`CanCreateSolicitationWithoutProject`) conectam a própria conta, mas não escolhem
 calendário nem lista eventos: publica sempre no calendário da organização. `return_to` padrão:
 `/pre-agenda` para quem tem `use_gcal`; `/solicitacoes/publicacao` para os demais (vale também para os
 redirects de erro do callback). `publish_block_reason` do `status`: `no_setor_scope` (sem setor vigente),
@@ -636,6 +683,14 @@ Carga inicial dos 13 nomes de prod: comando
 |--------|----------|--------|-----------|-----------|
 | GET | `/api/audit-logs/` | ![Stable](https://img.shields.io/badge/-stable-green) | Listar AuditLog (read-only) | `CanAccessAuditLogs` (`manage_admin_registries` \| `operate_preagenda`) |
 
+### Rotas de máquina (ponte)
+
+Fora do RBAC de pessoas e do schema OpenAPI: abrem só com senha de máquina (`Authorization: Bearer ...`, mínimo de 32 caracteres); sessão não vale. Contrato: [`ponte-planilha.spec.md`](specs/backend/ponte-planilha.spec.md).
+
+| Método | Endpoint | Status | Descrição | Permissão |
+|--------|----------|--------|-----------|-----------|
+| GET | `/api/ponte/municipios-com-compra/` | ![Beta](https://img.shields.io/badge/-beta-yellow) | Municípios com compra válida, para o DFF e o FRV: `[{"Município", "UF"}]` por UF e nome, sem repetir; cabeçalho `X-Ponte-Resumo` com o total (FC-19) | senha `PONTE_DFF_TOKEN` (DFF) ou `PONTE_PLANILHA_TOKEN` (FRV); 404 sem nenhuma, 403 senha errada |
+
 ---
 
 ## 📊 Módulo DAT
@@ -705,9 +760,10 @@ A rota é `/api/dat/compras-materiais/` (basename `dat-compra-material`, `v2/bac
 | Método | Endpoint | Status | Descrição | Permissão |
 |--------|----------|--------|-----------|-----------|
 | GET | `/api/dat/compras-materiais/` | ![Stable](https://img.shields.io/badge/-stable-green) | Listar compras/materiais | `CanViewComprasStats` |
-| POST | `/api/dat/compras-materiais/` | ![Stable](https://img.shields.io/badge/-stable-green) | Registrar compra (`tipo` = `Aluno`/`Professor` obrigatório desde o DEF-02) | `CanViewComprasStats` |
-| PUT/PATCH | `/api/dat/compras-materiais/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Atualizar compra (não apaga o `tipo` de quem já tem) | `CanViewComprasStats` |
+| POST | `/api/dat/compras-materiais/` | ![Stable](https://img.shields.io/badge/-stable-green) | Registrar compra (`tipo` = `Aluno`/`Professor` obrigatório desde o DEF-02; `data_compra` obrigatória; cria o registro de chaves do par se faltar, [dat.spec](./specs/backend/dat.spec.md)) | `CanViewComprasStats` |
+| PUT/PATCH | `/api/dat/compras-materiais/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Atualizar compra (não apaga o `tipo` nem a `data_compra` de quem já tem) | `CanViewComprasStats` |
 | DELETE | `/api/dat/compras-materiais/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Excluir compra | `execute_restricted_operations` |
+| GET | `/api/dat/compras-materiais/sugestao-tipo/` | ![Stable](https://img.shields.io/badge/-stable-green) | Tipo de compra sugerido (`?municipio=&projeto=&ano_uso=&data_compra=AAAA-MM-DD` → `{"tipo_compra"}`) | `CanViewComprasStats` |
 | GET | `/api/dat/compras-materiais/dashboard/` | ![Stable](https://img.shields.io/badge/-stable-green) | Dashboard de compras | `CanViewComprasDashboard` |
 | GET | `/api/dat/compras-materiais/pendencias/` | ![Stable](https://img.shields.io/badge/-stable-green) | Painel de pendências | `CanViewComprasPendencias` |
 
@@ -882,6 +938,10 @@ um id). `/api/lookup/projetos/?para_criacao=true` (14/12/2026, campo Projeto da 
 cada combo cujos dois projetos passam pelos filtros, como `{id: "a+b", label: "A + B", kind: "combo",
 projetos: [item A, item B]}`, e deixa de fora os cadastros antigos que juntavam os dois num só
 (`COMBINADOS_ANTIGOS`); sem o parâmetro a lista não muda, e a validação do `POST` é a mesma.
+
+Desde 21/12/2026: `/api/lookup/usuarios/` e `/api/lookup/projetos/` devolvem em ordem de dicionário (sem caixa
+nem acento, desempate pelo id; os combos seguem no começo), e o teto vale depois da ordem: usuários 300 sem busca
+e 50 com busca, projetos 200.
 
 ---
 
@@ -1079,6 +1139,7 @@ Valores de produção — `REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]` (`v2/backen
 | `login` | 30/minute | `/auth/login/`, por IP |
 | `change_password` | 20/min | Troca de senha self-service |
 | `oauth` | 10/hour | `/api/oauth/google/start/` |
+| `ponte_municipios` | 60/hour | `/api/ponte/municipios-com-compra/`, por consumidor (e por IP, para senha errada) |
 
 **Por que estes valores (2026-10)**: `user` precisa caber as telas que se atualizam sozinhas — Pré-agenda
 (3 pedidos a cada 20 s), Aprovações (1 a cada 20 s) e Grade Mensal (2 a cada 30 s) somam ~960/h com as três

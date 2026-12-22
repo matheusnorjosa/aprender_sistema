@@ -55,6 +55,7 @@ class DATCompraInvariantesAPITests(DATModuleAPITestCase):
             "quantidade_utilizada": 0,
             "valor_unitario": "5.00",
             "ano_uso": 2026,
+            "data_compra": "2026-03-10",
         }
         base.update(overrides)
         return base
@@ -192,6 +193,7 @@ class DATCompraProdutoDaMesmaColecaoTests(DATModuleAPITestCase):
                 "quantidade_utilizada": 0,
                 "valor_unitario": "5.00",
                 "ano_uso": 2026,
+                "data_compra": "2026-03-10",
             },
             format="json",
         )
@@ -210,6 +212,7 @@ class DATCompraProdutoDaMesmaColecaoTests(DATModuleAPITestCase):
                 "quantidade_utilizada": 0,
                 "valor_unitario": "5.00",
                 "ano_uso": 2026,
+                "data_compra": "2026-03-10",
             },
             format="json",
         )
@@ -235,6 +238,7 @@ class DATCompraProdutoDaMesmaColecaoTests(DATModuleAPITestCase):
                 "quantidade_utilizada": 0,
                 "valor_unitario": "5.00",
                 "ano_uso": 2026,
+                "data_compra": "2026-03-10",
             },
             format="json",
         )

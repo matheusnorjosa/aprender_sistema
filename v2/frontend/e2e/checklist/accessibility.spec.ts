@@ -407,6 +407,9 @@ test.describe('Checklist: Acessibilidade — telas do Programa C (axe-core, back
     '/relacionamento/demandas', // Relacionamento (16/12/2026)
     '/relacionamento/demandas/nova',
     '/relacionamento/categorias',
+    '/relacionamento/relatorio',
+    '/relacionamento/municipios',
+    '/relacionamento/municipios/:id', // o histórico do município de nome longo do seed (20/12/2026)
   ];
 
   // O sw.js (modo offline) esconde as requisições dos eventos de rede que `verificarTela` lê.

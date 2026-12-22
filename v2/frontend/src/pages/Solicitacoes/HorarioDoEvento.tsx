@@ -37,7 +37,11 @@ import AvailabilityConflictAlert, {
 import logger from '../../utils/logger';
 import type { AlertaDeChoque, BlockedParticipant } from '../../types';
 import {
+  acompanhaAoMudarFormadores,
+  acompanhaDoEvento,
+  ajudaDosFormadoresDo,
   eventoDoHorario,
+  formadorOpcionalDo,
   formadoresAvaliaveisDo,
   horarioEstaEmBranco,
   ORDEM_DO_HORARIO,
@@ -107,6 +111,8 @@ export interface HorarioDoEventoProps {
   numeroDoEvento: number;
   /** O evento inteiro: projeto e município valem para todos os horários. */
   dados: FormDataType;
+  /** O evento não leva projeto (pelo tipo, ou porque só se cria assim): só quem cria participa, sem formadores nem avaliação. */
+  semProjeto: boolean;
   horario: Horario;
   /** Posição no cartão (0 = o 1º) e quantos horários o cartão tem. */
   indice: number;
@@ -132,6 +138,7 @@ export default function HorarioDoEvento({
   chaveDoEvento,
   numeroDoEvento,
   dados,
+  semProjeto,
   horario,
   indice,
   total,
@@ -239,13 +246,33 @@ export default function HorarioDoEvento({
   const evento = useMemo(() => eventoDoHorario(dados, horario), [dados, horario]);
   const formadoresAvaliaveis = formadoresAvaliaveisDo(evento);
   const perguntaAvaliar = perguntaAvaliarDo(evento);
+  // Decisão de 21/12/2026: em Gestão Escolar + Acompanhamento o formador é opcional e, sem ele, o coordenador acompanha.
+  const formadorOpcional = formadorOpcionalDo(evento);
+  const acompanha = acompanhaDoEvento(evento);
+  const ajudaDosFormadores = ajudaDosFormadoresDo(evento);
   // A agenda de cada pessoa é conferida só no horário dela (decisão do dono, 03/11/2026).
-  const participantes = useMemo(() => participantesDo(evento, me), [evento, me]);
+  const participantes = useMemo(() => participantesDo(evento, me, semProjeto), [evento, me, semProjeto]);
+
+  // O Form do antd é quem alimenta a pergunta e a conferência: o Sim automático (e a resposta que some quando a regra
+  // deixa de valer) entra nele, sem a pessoa clicar. A resposta da própria pessoa já está lá e não muda.
+  useEffect(() => {
+    if ((form.getFieldValue('coordenadorAcompanha') ?? null) !== acompanha) {
+      form.setFields([{ name: 'coordenadorAcompanha', value: acompanha ?? undefined, errors: [] }]);
+    }
+  });
+  // Formador que passou a ser opcional: o aviso "selecione pelo menos um formador" que estava na tela sai.
+  useEffect(() => {
+    if (formadorOpcional && form.getFieldError('formadores').length > 0) form.setFields([{ name: 'formadores', errors: [] }]);
+  }, [formadorOpcional, form]);
 
   // Trocar a lista de formadores: se o escolhido para avaliação saiu, a escolha é limpa.
   const handleFormadoresChange = (value: ParticipantType[]): void => {
     const aindaAvaliavel = value.some((f) => f.avaliavel && f.id === horario.formadorAvaliado);
-    mudar({ formadores: value, formadorAvaliado: aindaAvaliavel ? horario.formadorAvaliado : null });
+    mudar({
+      formadores: value,
+      formadorAvaliado: aindaAvaliavel ? horario.formadorAvaliado : null,
+      coordenadorAcompanha: acompanhaAoMudarFormadores(evento, value),
+    });
     if (!value.some((f) => f.avaliavel && f.id === form.getFieldValue('formadorAvaliado'))) {
       form.setFieldsValue({ formadorAvaliado: undefined });
     }
@@ -432,17 +459,20 @@ export default function HorarioDoEvento({
           <div className="mb-6 min-w-0 md:col-span-2">
             <DateTimeRange
               layout="linha"
+              obrigatorio
               idPrefix={`${nomeDoForm}-`}
               erro={erroDoHorario}
               value={rangeValue}
               onChange={handleRangeChange}
             />
           </div>
+          {!semProjeto && (
           <div className="min-w-0">
             <Form.Item
               label="Formadores"
               name="formadores"
-              rules={[{ required: true, message: 'Por favor selecione pelo menos um formador' }]}
+              rules={formadorOpcional ? [] : [{ required: true, message: 'Por favor selecione pelo menos um formador' }]}
+              {...(ajudaDosFormadores && { extra: ajudaDosFormadores })}
             >
               <FormadoresPicker
                 value={horario.formadores}
@@ -451,6 +481,8 @@ export default function HorarioDoEvento({
               />
             </Form.Item>
           </div>
+          )}
+          {!semProjeto && (
           <div className="min-w-0">
             {/* Decisão do dono (03/11/2026): mais de um; a ordem é a de escolha e o 1º é o responsável.
                 O `extra` vira a descrição acessível da caixa (aria-describedby do Form.Item). */}
@@ -486,10 +518,11 @@ export default function HorarioDoEvento({
               />
             </Form.Item>
           </div>
+          )}
         </div>
 
         {/* Avaliar o formador: obrigatória quando se aplica. */}
-        {perguntaAvaliar && (
+        {!semProjeto && perguntaAvaliar && (
           <div className="grid grid-cols-1 gap-x-4 md:grid-cols-2 xl:grid-cols-4">
             <div className="min-w-0">
               <Form.Item

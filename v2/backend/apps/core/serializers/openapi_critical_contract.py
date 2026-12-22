@@ -25,7 +25,6 @@ class MonthlyAvailabilityPersonSerializer(serializers.Serializer):
     email = serializers.EmailField(allow_blank=True, allow_null=True)
     ch_month = serializers.FloatField()
     ch_year = serializers.FloatField()
-    position_month = serializers.IntegerField()
 
 
 class MonthlyAvailabilityResponseSerializer(serializers.Serializer):

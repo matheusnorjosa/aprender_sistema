@@ -10,6 +10,7 @@ import type { CoordenadorItem } from '../../components/CoordenadoresPicker';
 import type { FormadorItem } from '../../components/FormadoresPicker';
 import type { PreviewParticipant } from '../../hooks/useAvailabilityPreview';
 import type { FluxoType, ID } from '../../types';
+import { tipoExigeProjeto, type Setor } from '../../utils/semProjeto';
 
 /** Item escolhido num ComboBox; o projeto traz também o que o lookup de projetos devolve. */
 export type ComboBoxValue = LookupItem & {
@@ -26,6 +27,8 @@ export type ComboBoxValue = LookupItem & {
   projeto_em_espera?: boolean;
   /** Tipo de evento (lookup de tipos, CON-09): é de formação e pede o "Nº da formação". */
   de_formacao?: boolean;
+  /** Tipo de evento (lookup de tipos): `false` = o evento não leva projeto (visita comercial e outros, 17/12/2026). */
+  exige_projeto?: boolean;
 };
 
 /** CON-09: o mesmo texto do servidor (`evento_de_formacao.MSG_NUMERO_DA_FORMACAO`). */
@@ -100,6 +103,8 @@ export interface FormDataType {
   projeto_2: ComboBoxValue | null;
   tipoEvento: ComboBoxValue | null;
   municipio: ComboBoxValue | null;
+  /** Evento de tipo sem projeto: o setor escolhido (só quando a pessoa tem mais de um; com um, vai sem pergunta). */
+  gerencia: ID | null;
   horarios: Horario[];
   // Opcionais (uma vez por cartão)
   encontro: string;
@@ -114,8 +119,11 @@ export interface FormDataType {
  * `horarios` é o lugar dos horários (cada um com a sua ordem, `ORDEM_DO_HORARIO`).
  */
 export const ORDEM_DO_CARTAO = [
-  'projeto',
+  // O tipo vem antes do projeto (17/12/2026): ele diz se o evento leva projeto.
   'tipoEvento',
+  'projeto',
+  // Evento sem projeto: o setor ocupa o lugar do projeto.
+  'gerencia',
   // "Nº da formação" fica na 1ª linha do cartão, antes do Município (03/11/2026).
   'encontro',
   'municipio',
@@ -158,6 +166,7 @@ export const FORM_INICIAL: FormDataType = {
   projeto_2: null,
   tipoEvento: null,
   municipio: null,
+  gerencia: null,
   horarios: [horarioEmBranco(1)],
   encontro: '',
   segmento: '',
@@ -170,6 +179,145 @@ export function eventoDoHorario(dados: FormDataType, horario: Horario): EventoDe
   const { horarios: _horarios, ...doEvento } = dados;
   const { chave: _chave, ...doHorario } = horario;
   return { ...doEvento, ...doHorario };
+}
+
+/**
+ * O evento é de um tipo que não leva projeto (visita comercial e outros): quem cria é o único participante. Quem só
+ * tem a capacidade de criar evento sem projeto (`soSemProjeto`) já abre assim, antes de escolher o tipo: os tipos
+ * que ela vê são todos sem projeto.
+ */
+export function ehSemProjetoDoCartao(dados: Pick<FormDataType, 'tipoEvento'>, soSemProjeto = false): boolean {
+  return soSemProjeto || !tipoExigeProjeto(dados.tipoEvento);
+}
+
+/**
+ * O setor de um evento sem projeto: o único que a pessoa tem (sem pergunta) ou o que ela escolheu entre vários.
+ * null = falta escolher, ou ela não tem setor.
+ */
+export function setorDoEvento(dados: Pick<FormDataType, 'gerencia'>, setores: readonly Setor[]): ID | null {
+  const [unico] = setores;
+  if (setores.length === 1 && unico) return unico.id;
+  return setores.some((s) => s.id === dados.gerencia) ? dados.gerencia : null;
+}
+
+/** A ajuda do Segmento no evento sem projeto: o servidor não o manda para o título nem para a descrição. */
+export const AJUDA_DO_SEGMENTO_SEM_PROJETO = 'Fica só no sistema; não vai para o Google.';
+
+/** O que a tela diz quando o evento sem projeto não tem setor para ir. */
+export const MSG_ESCOLHA_O_SETOR = 'Escolha o setor do evento.';
+export const MSG_SEM_SETOR =
+  'Você não está em nenhum setor que possa criar este evento. Peça à administração do sistema para lotar você num setor.';
+/** O superusuário escolhe entre as gerências ativas: lista vazia é falta de cadastro, não de lotação dele. */
+export const MSG_SEM_GERENCIA_ATIVA = 'Não há nenhuma gerência ativa para receber o evento.';
+export const MSG_SETOR_CARREGANDO = 'Espere o setor do evento carregar.';
+export const MSG_SETOR_NAO_CARREGOU = 'Não foi possível carregar os setores. Use "Tentar de novo".';
+
+/**
+ * Os setores onde a pessoa pode criar o evento sem projeto, e em que pé está a carga deles (o `/me` para quem tem
+ * vínculos, as gerências ativas para o superusuário). Só depois de `pronto` a lista vazia quer dizer "sem setor".
+ */
+export interface SetoresDoEvento {
+  estado: 'carregando' | 'erro' | 'pronto';
+  lista: readonly Setor[];
+  /** O motivo da falha (estado `erro`). */
+  erro: string;
+  /** O que dizer quando a lista pronta veio vazia (a de quem tem vínculos e a do superusuário são diferentes). */
+  semSetor: string;
+  /** Tenta carregar de novo; devolve se carregou. */
+  recarregar: () => Promise<boolean>;
+}
+
+/**
+ * Por que o evento sem projeto ainda não tem setor para ir (o texto da tela), ou null se tem. Carregando e falha
+ * não são "sem setor": a pessoa espera ou tenta de novo, e não é mandada pedir lotação.
+ */
+export function motivoDoSetor(setores: SetoresDoEvento, dados: Pick<FormDataType, 'gerencia'>): string | null {
+  if (setores.estado === 'carregando') return MSG_SETOR_CARREGANDO;
+  if (setores.estado === 'erro') return MSG_SETOR_NAO_CARREGOU;
+  if (setorDoEvento(dados, setores.lista) !== null) return null;
+  return setores.lista.length === 0 ? setores.semSetor : MSG_ESCOLHA_O_SETOR;
+}
+
+/**
+ * O que o leitor de tela ouve quando o tipo passa de uma classe à outra: a tela troca campos que a pessoa não vê
+ * mudar. Sem projeto, diz também de qual setor é o evento (ou que ela escolhe, havendo vários).
+ */
+export function avisoDaTrocaDeTipo(paraSemProjeto: boolean, setores: SetoresDoEvento): string {
+  if (!paraSemProjeto) return 'Projeto, Nº da formação, Formadores e Coordenador voltaram ao formulário.';
+  const doSetor = avisoDoSetor(setores);
+  return `Este tipo de evento não tem projeto, por isso não pede Nº da formação, Formadores nem Coordenador.${doSetor ? ` ${doSetor}` : ''}`;
+}
+
+/** De qual setor é o evento sem projeto (ou que a pessoa escolhe); vazio enquanto não há setor a dizer. */
+export function avisoDoSetor(setores: SetoresDoEvento): string {
+  const [unico] = setores.lista;
+  if (setores.lista.length === 1 && unico) return `Este evento será do setor ${unico.rotulo}.`;
+  return setores.lista.length > 1 ? 'Escolha o setor.' : '';
+}
+
+/**
+ * Decisão de 21/12/2026: o evento só pode ir sem formador neste par de projeto e tipo. Os nomes se comparam por
+ * igualdade exata, sem acento, sem maiúscula e sem espaço sobrando (como o servidor compara o nome do tipo):
+ * as séries "Gestão Escolar 1" a "Gestão Escolar 9" NÃO entram. Para ampliar a regra, acrescente o nome aqui.
+ */
+export const PROJETOS_SEM_FORMADOR = ['Gestão Escolar'];
+export const TIPOS_SEM_FORMADOR = ['Acompanhamento'];
+
+const nomeNormalizado = (nome: string): string =>
+  nome.normalize('NFKD').replace(/\p{M}/gu, '').replace(/\s+/gu, ' ').trim().toLowerCase();
+const PROJETOS_SEM_FORMADOR_NORMALIZADOS = new Set(PROJETOS_SEM_FORMADOR.map(nomeNormalizado));
+const TIPOS_SEM_FORMADOR_NORMALIZADOS = new Set(TIPOS_SEM_FORMADOR.map(nomeNormalizado));
+
+type ComNome = { label: string } | null | undefined;
+
+/** O que a regra do "formador opcional" lê do evento (as duas telas têm estes campos). */
+interface ParaFormadorOpcional {
+  projeto: ComNome;
+  projeto_2: ComNome;
+  tipoEvento: ComNome;
+  formadores: readonly unknown[];
+  coordenadorAcompanha: boolean | null;
+}
+
+/**
+ * Projeto e tipo deste evento dispensam o formador? Num combo "A + B" os dois projetos têm de ser da lista;
+ * a tela não compara id, que muda entre ambientes.
+ */
+export function formadorOpcionalDo(dados: Pick<ParaFormadorOpcional, 'projeto' | 'projeto_2' | 'tipoEvento'>): boolean {
+  const { projeto, projeto_2, tipoEvento } = dados;
+  if (!projeto || !tipoEvento) return false;
+  return (
+    [projeto, projeto_2].every((p) => !p || PROJETOS_SEM_FORMADOR_NORMALIZADOS.has(nomeNormalizado(p.label))) &&
+    TIPOS_SEM_FORMADOR_NORMALIZADOS.has(nomeNormalizado(tipoEvento.label))
+  );
+}
+
+/**
+ * "O coordenador responsável vai acompanhar?" como vale: a resposta da pessoa ou, onde o formador é opcional e não
+ * há nenhum, Sim (para a agenda do coordenador ser conferida, RD-01). Não é guardado: com a regra fora ou com
+ * formador, volta a ser "sem resposta" sozinho. null = a pessoa ainda precisa responder.
+ */
+export function acompanhaDoEvento(dados: ParaFormadorOpcional): boolean | null {
+  if (dados.coordenadorAcompanha !== null) return dados.coordenadorAcompanha;
+  return formadorOpcionalDo(dados) && dados.formadores.length === 0 ? true : null;
+}
+
+/**
+ * A lista de formadores esvaziou onde ele é opcional: o "Não" dado quando havia formador não vale sem ele, e a
+ * resposta volta a ser a automática (a pessoa muda se quiser). Nos demais casos a resposta fica como estava.
+ */
+export function acompanhaAoMudarFormadores(dados: ParaFormadorOpcional, novos: readonly unknown[]): boolean | null {
+  const esvaziou = novos.length === 0 && dados.formadores.length > 0;
+  return esvaziou && dados.coordenadorAcompanha === false && formadorOpcionalDo(dados) ? null : dados.coordenadorAcompanha;
+}
+
+/** A ajuda do campo Formadores onde ele é opcional e está vazio (descrição acessível do campo); null nos demais casos. */
+export const AJUDA_SEM_FORMADOR = 'Opcional neste evento. Sem formador, o coordenador acompanha e a agenda dele é conferida.';
+export const AJUDA_SEM_FORMADOR_NEM_COORDENADOR = 'Opcional neste evento. Sem formador e sem o coordenador responsável acompanhando, a agenda dele não é conferida.';
+/** O texto da ajuda dos Formadores; null com formador ou onde ele é obrigatório. */
+export function ajudaDosFormadoresDo(dados: ParaFormadorOpcional): string | null {
+  if (!formadorOpcionalDo(dados) || dados.formadores.length > 0) return null;
+  return acompanhaDoEvento(dados) === false ? AJUDA_SEM_FORMADOR_NEM_COORDENADOR : AJUDA_SEM_FORMADOR;
 }
 
 /** Formadores que podem ser avaliados (função Formador sem a função Coordenador). */
@@ -222,10 +370,12 @@ export function participantesDaAgenda(
 }
 
 /** `participantesDaAgenda` do evento de um horário da Nova Solicitação. */
-export function participantesDo(dados: EventoDeUmHorario, me: QuemCria | null): PreviewParticipant[] {
+export function participantesDo(dados: EventoDeUmHorario, me: QuemCria | null, soSemProjeto = false): PreviewParticipant[] {
+  // Evento sem projeto (1ª versão): só quem cria participa, e ele ocupa a agenda.
+  if (ehSemProjetoDoCartao(dados, soSemProjeto)) return me ? [{ id: me.id, nome: me.nome, criador: false }] : [];
   return participantesDaAgenda(
     responsavelDo(dados, me),
-    dados.coordenadorAcompanha === true,
+    acompanhaDoEvento(dados) === true,
     dados.formadores,
     coordenadoresExtrasDo(dados),
   );

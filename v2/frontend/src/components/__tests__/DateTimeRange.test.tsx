@@ -193,4 +193,19 @@ describe('DateTimeRange', () => {
     expect(inicio.getAttribute('aria-describedby')).toBe('evento-2-data-horario-erro')
     expect(document.getElementById('evento-2-data-horario-erro')).toHaveTextContent('Escolha os horários.')
   })
+
+  test('obrigatorio: Data, Início e Fim com o asterisco e aria-required, sem mudar o nome do campo', () => {
+    render(<DateTimeRange obrigatorio />)
+    for (const rotulo of ['Data:', 'Início:', 'Fim:']) {
+      const campo = screen.getByLabelText(rotulo)
+      expect(campo).toHaveAttribute('aria-required', 'true')
+      expect(screen.getByText(rotulo).closest('label')!.querySelector('[aria-hidden="true"]')).not.toBeNull()
+    }
+  })
+
+  test('sem obrigatorio: nem asterisco nem aria-required', () => {
+    render(<DateTimeRange />)
+    expect(screen.getByLabelText('Data:')).not.toHaveAttribute('aria-required')
+    expect(screen.getByText('Data:').closest('label')!.querySelector('[aria-hidden="true"]')).toBeNull()
+  })
 })

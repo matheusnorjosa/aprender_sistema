@@ -14,6 +14,9 @@ Retorna: [{id, label, kind, alias?}]
 
 from __future__ import annotations
 
+import re
+import unicodedata
+from itertools import islice
 from typing import Any
 
 from django.db.models import Q, QuerySet
@@ -34,6 +37,7 @@ from apps.core.services.compra_elegibilidade import (
     projetos_liberados,
 )
 from apps.core.services.evento_de_formacao import eh_tipo_de_formacao
+from apps.core.services.evento_sem_projeto import tipo_exige_projeto
 from apps.core.services.normalize import norm_text
 from apps.core.services.solicitacao_projetos import combos_entre, eh_combinado_antigo, parceiros_de_combo
 from apps.core.services.solicitacao_scope import (
@@ -52,6 +56,24 @@ _PAPEL_DO_ROLE: dict[str, str] = {
     "apoio de coordenação": "APOIO",
     "gerente": "GERENTE",
 }
+
+
+def _chave_de_busca(texto: str) -> str:
+    """O texto sem caixa nem acento, só letras e números, um espaço entre as palavras.
+
+    "São Lourenço - MG", "São Lourenço-MG" e "SAO LOURENCO MG" dão "sao lourenco mg". O `icontains` do PostgreSQL não
+    ignora acento e a extensão `unaccent` não está instalada: a busca dos lookups casa em Python, com esta chave nos dois lados.
+    Todo caractere que não é letra nem número separa as palavras, inclusive os que não são ASCII (meia-risca, travessão,
+    hífen não separável, apóstrofo tipográfico): por isso a chave não passa pelo `norm_text`, que os descartaria e juntaria
+    "Lourenço–MG" em "lourencomg". Só as marcas de acento saem (NFKD), então o texto composto e o decomposto dão a mesma chave.
+    """
+    sem_marcas = "".join(c for c in unicodedata.normalize("NFKD", texto) if not unicodedata.combining(c))
+    return " ".join(re.findall(r"[a-z0-9]+", sem_marcas.lower()))
+
+
+def _casa(busca: str, *textos: str) -> bool:
+    """`busca` (já passada por `_chave_de_busca`) está em algum dos textos. Busca sem letra nem número não casa ninguém."""
+    return bool(busca) and any(busca in _chave_de_busca(texto) for texto in textos)
 
 
 def _projeto_do_parametro(valor: str) -> Projeto | None:
@@ -77,6 +99,8 @@ def dedup_by_id(items):
 class MunicipioLookup(APIView):
     """
     GET /api/lookup/municipios/?q=fortaleza
+
+    `q` casa o nome e a UF juntos, sem caixa nem acento ("são lourenço - mg" acha São Lourenço-MG), antes do teto de 50.
 
     Query params adicionais:
     - com_compra=true|false: só municípios com alguma compra válida (regra única em
@@ -157,11 +181,12 @@ class MunicipioLookup(APIView):
             # Retornar municípios (max 100)
             qs = qs.order_by(*ordem)[:100]
         else:
-            # Normalizar query
-            _q_norm = norm_text(q)  # noqa: F841 - reserved for future normalized search
-
-            # Buscar por nome ou UF
-            qs = qs.filter(Q(nome__icontains=q) | Q(uf__icontains=q)).order_by(*ordem)[:50]
+            # Nome e UF juntos ("São Lourenço MG"), sem caixa nem acento, ANTES do teto de 50: casa em Python sobre os
+            # candidatos, na ordem de sempre, e uma consulta a mais traz os escolhidos (com a marca `sem_compra`).
+            busca = _chave_de_busca(q)
+            linhas = qs.order_by(*ordem).values_list("pk", "nome", "uf")
+            achados = list(islice((pk for pk, nome, uf in linhas if _casa(busca, f"{nome} {uf}")), 50))
+            qs = qs.filter(pk__in=achados).order_by(*ordem)
 
         results = []
         for mun in qs:
@@ -180,6 +205,8 @@ class ProjetoLookup(APIView):
     """
     GET /api/lookup/projetos/?q=acerta
 
+    `q` casa o nome ou o código (e o rótulo dos combos), sem caixa nem acento.
+
     Query params adicionais:
     - com_compra=true|false: esconde o projeto "em espera" (sem compra que o libere em município
       nenhum; regra única em `services/compra_elegibilidade`)
@@ -195,6 +222,9 @@ class ProjetoLookup(APIView):
     Os filtros de compra não valem para quem é isento da regra (superuser ou a capacidade).
 
     Retorna: [{id, label, kind: "projeto", fluxo, pergunta_avaliar_formador, responsavel_padrao}]
+
+    Ordem de dicionário (sem caixa nem acento, desempate pelo id), com os combos no começo; o teto de 200 projetos
+    vale depois da ordem.
 
     `pergunta_avaliar_formador` = a gerência do projeto usa a pergunta "Você pretende avaliar o
     formador?" (projeto sem gerência: True). Decisão do dono, 05/10/2026.
@@ -245,21 +275,18 @@ class ProjetoLookup(APIView):
         qs = scope_projetos_por_gerencia(qs, request.user)
         qs = qs.distinct()
 
+        busca = _chave_de_busca(q)
         combos: list[tuple[Projeto, Projeto]] = []
         if request.GET.get("para_criacao", "false").lower() in {"1", "true", "t", "yes", "y"}:
             # Antes da busca `q` e do teto: o combo só existe quando os dois passaram pelos filtros acima.
             qs = qs.exclude(pk__in=[pk for pk, nome in qs.values_list("pk", "nome") if eh_combinado_antigo(nome)])
             combos = combos_entre(qs)
             if q:
-                combos = [(a, b) for a, b in combos if q.casefold() in f"{a.nome} + {b.nome}".casefold()]
+                combos = [(a, b) for a, b in combos if _casa(busca, f"{a.nome} + {b.nome}")]
 
-        # Teto amplo: com os kits fora, o catálogo de projetos-evento cabe na lista (a busca `q`
-        # ainda filtra ao digitar). Antes era 50 → cortava projetos alfabeticamente ao fim.
-        if not q:
-            qs = qs.order_by("nome")[:200]
-        else:
-            _q_norm = norm_text(q)  # noqa: F841 - reserved for future normalized search
-            qs = qs.filter(Q(nome__icontains=q) | Q(codigo__icontains=q)).order_by("nome")[:200]
+        # A busca `q` filtra ao digitar (nome ou código, sem caixa nem acento). Ordem e teto de 200 ficam abaixo, em
+        # Python: com os kits fora, o catálogo de projetos-evento cabe na lista, e o banco não ordena como o dicionário.
+        projetos = [proj for proj in qs if _casa(busca, proj.nome, proj.codigo)] if q else list(qs)
 
         coordena = EquipeGerencia.gerencias_com_papel(request.user, {"COORDENADOR"})
         coordena_em_qualquer = bool(coordena) and user_is_solicitacao_global(request.user)
@@ -276,12 +303,18 @@ class ProjetoLookup(APIView):
                 "responsavel_padrao": coordena_em_qualquer or proj.gerencia_id in coordena,
             }
 
-        # Combos no começo: são poucos e ficam à vista ao abrir a lista.
+        # Combos no começo: são poucos e ficam à vista ao abrir a lista. Combos e projetos em ordem de dicionário (sem
+        # caixa nem acento), desempate pelo id; o do combo é texto, então desempata pelos pks. Só os projetos têm teto,
+        # e ele vale depois da ordem.
+        # ponytail: os projetos ativos são carregados inteiros antes do corte (o catálogo tem centenas). Com milhares,
+        # a ordenação teria de ir para o banco (a collation dele ignora o espaço, então não serve direto).
         results: list[dict[str, Any]] = [
             {"id": f"{a.pk}+{b.pk}", "label": f"{a.nome} + {b.nome}", "kind": "combo", "projetos": [item(a), item(b)]}
-            for a, b in combos
+            for a, b in sorted(
+                combos, key=lambda par: (norm_text(f"{par[0].nome} + {par[1].nome}"), par[0].pk, par[1].pk)
+            )
         ]
-        results += [item(proj) for proj in qs]
+        results += [item(proj) for proj in sorted(projetos, key=lambda p: (norm_text(p.nome), p.pk))[:200]]
 
         return Response(dedup_by_id(results))
 
@@ -289,10 +322,13 @@ class ProjetoLookup(APIView):
 class TipoEventoLookup(APIView):
     """
     GET /api/lookup/tipos-evento/?q=formacao
-    Retorna: [{id, label, kind: "tipo_evento", de_formacao}]
+    Retorna: [{id, label, kind: "tipo_evento", de_formacao, exige_projeto}]
 
     `de_formacao` (CON-09) = o tipo é de formação (`evento_de_formacao`): a Nova Solicitação e a edição
     exigem o Nº da formação com ele.
+
+    `exige_projeto` (eventos sem projeto, 17/12/2026) = o evento deste tipo leva projeto. Falso: a tela esconde o
+    projeto, o Nº da formação, o responsável e os formadores, e pede o setor. O tipo de formação leva sempre.
     """
 
     permission_classes = [IsAuthenticated]
@@ -300,19 +336,20 @@ class TipoEventoLookup(APIView):
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         q = request.GET.get("q", "").strip()
 
-        if not q:
-            qs = TipoEvento.objects.all().order_by("nome")[:50]
-        else:
-            qs = TipoEvento.objects.filter(nome__icontains=q)[:50]
+        tipos = TipoEvento.objects.order_by("nome")
+        if q:  # sem caixa nem acento, antes do teto de 50 (são poucos tipos)
+            busca = _chave_de_busca(q)
+            tipos = [tipo for tipo in tipos if _casa(busca, tipo.nome)]
 
         results = []
-        for tipo in qs:
+        for tipo in tipos[:50]:
             results.append(
                 {
                     "id": tipo.id,
                     "label": tipo.nome,
                     "kind": "tipo_evento",
                     "de_formacao": eh_tipo_de_formacao(tipo.nome),
+                    "exige_projeto": tipo_exige_projeto(tipo),
                 }
             )
 
@@ -322,7 +359,8 @@ class TipoEventoLookup(APIView):
 class UsuarioLookup(APIView):
     """
     GET /api/lookup/usuarios/?q=maria&role=formador&projeto_id=12
-    Retorna: [{id, label, kind: "usuario", avaliavel}]
+    Retorna: [{id, label, kind: "usuario", avaliavel}], em ordem de dicionário (sem caixa nem acento, desempate pelo
+    id); o teto (300 sem busca, 50 com busca) vale depois da ordem.
 
     `projeto_id` (PR 9, P9-5): só pessoas da gerência do projeto do evento. Sem ele, as das gerências
     onde quem busca tem papel G/C/A (`scope_usuarios_por_gerencia`).
@@ -363,7 +401,7 @@ class UsuarioLookup(APIView):
         role = request.GET.get("role", "").strip()
 
         # Começar com queryset base
-        qs = Usuario.objects.filter(is_active=True)
+        qs: QuerySet[Usuario] = Usuario.objects.filter(is_active=True)
 
         # Aplicar filtro de busca: nome para todos (e e-mail se o termo não tem dígito); CPF/e-mail
         # exatos só para quem administra contas.
@@ -390,8 +428,10 @@ class UsuarioLookup(APIView):
             qs, request.user, _projeto_do_parametro(request.GET.get("projeto_id", "")), papeis
         )
 
-        # Aplicar ordenação e limite
-        usuarios = list(qs.order_by("-id")[: 50 if q else 20])
+        # Ordem de dicionário (sem caixa nem acento), desempate pelo id; o teto vale depois da ordem.
+        # ponytail: a lista é carregada inteira antes do corte; o teto só apara a resposta. Com centenas de pessoas é
+        # ok; com milhares, ordenar no banco (a collation dele ignora o espaço, então não serve direto).
+        usuarios = sorted(qs, key=lambda u: (norm_text(str(u)), u.pk))[: 50 if q else 300]
         avaliaveis = set(
             filtrar_formadores_avaliaveis(Usuario.objects.filter(id__in=[u.id for u in usuarios])).values_list(
                 "id", flat=True
